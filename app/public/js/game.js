@@ -88,6 +88,7 @@ export class Game {
 		this.embers = {};
 		this.passives = {};
 		this.pvals = {};
+		this.relics = [];
 		this.offer = null;
 		this.posTimer = 0;
 		this.lastSent = { x: NaN, y: NaN };
@@ -155,6 +156,7 @@ export class Game {
 		this.resetClock();
 		this.passives = {};
 		this.pvals = {};
+		this.relics = []; // #40: the relic slot (message `rel`), shown in the HUD
 		this.embers = {}; // v20: embers taken so far (message `emb`), shown in the HUD
 		this.offer = null;
 		this.shots.clear();
@@ -1133,6 +1135,12 @@ export class Game {
 			case 'down':
 				this.onEvent('down', ev[1]);
 				if (ev[1] === this.me) this.shake = 16;
+				break;
+			case 'relic': // #40: a relic taken from a boss chest
+				this.onEvent('relic', ev[1], ev[2]);
+				break;
+			case 'save': // #40: the totem turned a lethal hit away
+				this.onEvent('save', ev[1]);
 				break;
 			case 'up':
 				this.onEvent('up', ev[1]);
