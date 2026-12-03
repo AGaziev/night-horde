@@ -34,6 +34,7 @@ import { HORDE_ARENA, HORDE_LIMITS, HORDE_MAX_HEROES, HORDE_RULESET, HORDE_SECON
 import { movingCircleImpact, circleOverlapsRect } from '../public/shared/combat-geometry.js';
 import { requestDash, stepMobility, mobilitySnapshot, dashContactTime, hasActualDash } from './mobility.js';
 import { contactFrame, applyContact, finishContactFrame } from '../public/shared/contact-time.js';
+import { Chat } from './chat.js';
 
 const SNAPSHOT_EVERY = Math.max(1, Math.round(TICK_HZ / SNAPSHOT_HZ));
 const HORDE_POS_JITTER_SECONDS = 0.2;
@@ -285,6 +286,7 @@ export class Room {
 		this.members = new Map(); // pid -> {pid, name, hero, ready, color}
 		this.host = null;
 		this.heroes = new Map();
+		this.chat = new Chat(); // lives with the room through lobby, run and results; memory only
 	}
 
 	get size() {
@@ -359,7 +361,12 @@ export class Room {
 		this.members.set(pid, { pid, name, hero: pick, role: 'hero', ready: false, color, unlocked, uid });
 		if (this.host === null) this.host = pid;
 		this.sendLobby();
+		this.sendChat(pid);
 		return null;
+	}
+
+	sendChat(pid) {
+		this.send(pid, { t: 'chat', code: this.code, log: this.chat.snapshot() });
 	}
 
 	removePlayer(pid) {
@@ -492,6 +499,7 @@ export class Room {
 			this.send(pid, { t: 'err', msg: 'Игра обновилась — обновите страницу (F5), чтобы играть за орду' });
 			return;
 		}
+		this.sendChat(pid);
 		if (this.state === 'lobby') {
 			this.send(pid, this.lobbyMsg());
 			return;
@@ -522,6 +530,13 @@ export class Room {
 			return;
 		}
 		switch (msg.t) {
+			case 'chat': {
+				const r = this.chat.accept(pid, m.name, msg.text, msg.cid);
+				if (r.error) this.send(pid, { t: 'chat-err', code: this.code, cid: r.cid, msg: r.error });
+				else if (r.duplicate) this.send(pid, { t: 'chat', code: this.code, m: r.message });
+				else this.broadcast({ t: 'chat', code: this.code, m: r.message });
+				break;
+			}
 			case 'ruleset': {
 				if (this.state !== 'lobby') break;
 				const error = pid === this.host ? this.setRuleset(msg.id) : 'Правила выбирает хост';
