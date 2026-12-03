@@ -200,7 +200,15 @@ export class UI {
 			const cond = el('div', 'hero-cond');
 			card.append(lock, cond);
 			card.addEventListener('click', () => this.onHero && this.onHero(id));
-			grid.appendChild(card);
+			// Issue #43: the story button sits next to the card (a button cannot hold another button).
+			const story = el('button', 'btn btn-ghost btn-small hero-story-btn', 'История героя');
+			story.type = 'button';
+			story.dataset.heroStory = id;
+			story.setAttribute('aria-haspopup', 'dialog');
+			story.setAttribute('aria-label', `История героя: ${h.name}`);
+			const slot = el('div', 'hero-slot');
+			slot.append(card, story);
+			grid.appendChild(slot);
 			this.heroCards.set(id, { card, cv, img, lock, cond });
 		}
 		this.selectHero(selected, '#90a4ae');

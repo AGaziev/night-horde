@@ -12,6 +12,7 @@ import { setupRunHistory } from './run-history.js';
 import { setupFeedback } from './feedback.js';
 import { setupCombinations } from './combinations.js';
 import { setupLobbyInvites } from './lobby-invites.js';
+import { setupHeroStories } from './hero-stories.js';
 import { HORDE_RULESET, HORDE_SECONDS } from '/shared/horde-content.js';
 import { HordeUI } from './horde-ui.js';
 import { VISUAL_KEY, loadVisual, saveVisual, syncVisual } from './visual.js';
@@ -27,6 +28,7 @@ const ui = new UI();
 const runHistory = setupRunHistory();
 const feedback = setupFeedback(() => net.sid);
 setupCombinations();
+const heroStories = setupHeroStories();
 const lobbyInvites = setupLobbyInvites(net, (msg) => ui.toast(msg, 'info'));
 const game = new Game(net);
 const canvas = $('game');
@@ -76,6 +78,7 @@ const state = {
 
 function goMenu() {
 	lobbyInvites.update(null);
+	heroStories.close();
 	game.stop();
 	hordeUI.stop();
 	input.setEnabled(false);
@@ -90,6 +93,7 @@ function goMenu() {
 function goGame() {
 	lobbyInvites.update(null);
 	runHistory.close();
+	heroStories.close();
 	if (ui.screen !== 'game') {
 		ui.resetHud();
 		ui.show('game');
