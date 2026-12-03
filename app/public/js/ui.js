@@ -944,7 +944,8 @@ export class UI {
 			const rs = (game.relics ?? []).filter((id) => RELICS[id]);
 			const box = $('hud-relics');
 			box.hidden = !rs.length;
-			fillIcons(box, rs.map((id) => [RELICS[id].icon, '', `${RELICS[id].name} — реликвия. ${RELICS[id].desc}`, 'hud-icon-relic']), `${rs.length}/${MAX_RELICS}`, 'Слот реликвии');
+			if (!rs.length) box.textContent = '';
+			else fillIcons(box, rs.map((id) => [RELICS[id].icon, '', `${RELICS[id].name} — реликвия. ${RELICS[id].desc}`, 'hud-icon-relic']), `${rs.length}/${MAX_RELICS}`, 'Слот реликвии');
 		}
 
 		// v20: embers taken so far with their total effect.
