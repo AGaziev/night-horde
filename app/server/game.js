@@ -19,6 +19,7 @@ import {
 	OVERCLOCKS, weaponLevel, attackLevel, overclockId, BANS_START, FORGE_MIN_LEVEL, forgeRecipe,
 	AFFINITY, AFFINITY_IDS, AFFINITY_WINDOW, AFFINITY_EVERY, affinityOf,
 	DUO_SIGNATURE_POWER, duoPartLevel, duoLineagePower,
+	RELICS, RELIC_IDS, MAX_RELICS, RELIC_TOTEM,
 } from '../public/shared/content.js';
 import { OUTPOST, updateOutposts, guardKilled, openOutpostChest, closeOutposts, confineGuard as confineOutpostGuard, outpostSnapshot, boundGuardShot } from './outposts.js';
 import { CARAVAN, updateCaravan, caravanGuardKilled, confineCaravanGuard, caravanSnapshot } from './caravans.js';
@@ -256,6 +257,7 @@ function makeHero(member, x, y) {
 		forgeUsed: false, forgeDefer: 0, buildChestDone: false, swapPending: false, swapUsed: false, fused: new Set(), duoDefer: {}, offerNo: 0, startWeapon: h.weapon, evolved: new Set(), embers: {}, ward: 0, wardMax: 0,
 		guard: 0, blockCharge: 0, bondMul: 1, bannerT: 0, fireW: !!WEAPONS[h.weapon].tags?.includes('fire'),
 		bans: BANS_START, banned: new Set(), spinQueue: 0, offerSpin: false,
+		relics: new Set(), relicTaken: false, offerRelic: null, // #40: the relic slot; one relic per run
 		affN: Object.fromEntries(AFFINITY_IDS.map((id) => [id, 0])), affSeen: new Set(), // v24 affinity triggers
 		// v23 results card: the strongest single hit [dmg, source, time], kill times of the last STREAK_WINDOW s, best streak [kills, time].
 		bestHit: [0, null, 0], kq: [], kqi: 0, bestStreak: [0, 0],
@@ -503,6 +505,7 @@ export class Room {
 			if (h) {
 				this.sendEmbers(h);
 				this.sendPassives(h);
+				this.sendRelics(h);
 				if (h.lastReforge) this.send(pid, h.lastReforge);
 			}
 			if (h?.offer) this.sendOffer(h);
@@ -895,6 +898,11 @@ export class Room {
 		this.send(h.pid, { t: 'ps', levels: Object.fromEntries(h.passives), values: { ...h.pval } });
 	}
 
+	// #40: the relic slot for the HUD (a spent totem leaves it empty).
+	sendRelics(h) {
+		this.send(h.pid, { t: 'rel', ids: [...h.relics] });
+	}
+
 	// `rerolled` marks the reply to an accepted reroll, so the client deals it as a new draw.
 	sendOffer(h, rerolled = false) {
 		const signature = JSON.stringify(h.offer);
@@ -909,6 +917,7 @@ export class Room {
 			t: 'lvl', choices: closed ? null : h.offer, closed: closed || undefined, offerEpoch: h.offerEpoch, pending: h.queue, rerolls: swap ? 0 : h.rerolls, bans: h.bans, spin: !swap && h.offerSpin ? 1 : undefined, skipXp: swap ? 0 : SKIP_XP,
 			rerolled: rerolled || undefined,
 			slots: [h.weapons.size, MAX_WEAPONS, h.passives.size, MAX_PASSIVES],
+			relicSlots: [h.relics.size, MAX_RELICS],
 		});
 	}
 
@@ -945,6 +954,8 @@ export class Room {
 			h.offerFloor = h.floors.shift() ?? 0;
 			h.offerSpin = h.spinQueue > 0;
 			if (h.offerSpin) h.spinQueue--;
+			// #40: a boss chest brings a relic; a reroll or a banish of this offer keeps it (no new draw).
+			h.offerRelic = h.offerSpin ? this.rollRelic(h) : null;
 		} else h.offerSpin = false;
 		const boost = h.offerBoost;
 		h.offerNo++;
@@ -1060,6 +1071,8 @@ export class Room {
 			const rare = (boost ? CHEST_RARE_CHANCE : RARE_CHANCE) * (1 + h.mods.luck);
 			if (Math.random() < rare && this.reforgePool(h).length) out[slot3] = { ...FORGE_CARD };
 		}
+		// #40: the boss chest relic takes slot 3 (healing / «Кузня удачи» give way); slots 1–2 keep the build going.
+		if (h.offerRelic) out[slot3] = this.relicCard(h.offerRelic);
 		this.rollRarities(h, out, h.offerFloor);
 		return out;
 	}
@@ -1491,12 +1504,47 @@ export class Room {
 			this.sendPassives(h);
 		} else if (c.kind === 'rare') {
 			this.legendaryReforge(h);
+		} else if (c.kind === 'relic') {
+			this.takeRelic(h, c.id);
 		} else if (c.kind === 'heal' && h.st === 0) {
 			h.hp = Math.min(h.maxHp, h.hp + HEAL_AMOUNT);
 		}
 		if (c.kind === 'weapon' || c.kind === 'rare' || c.kind === 'duo' || c.kind === 'evo' || c.kind === 'imprint') this.updateCombos(h);
 		this.runLog?.picked(this, h);
 		this.nextOffer(h);
+	}
+
+	// #40: no relics in the Daily (its rating) and the Horde (its own rules); one per run, the slot must be free.
+	// The first step has a single relic, so no random draw: the offers keep their RNG sequence.
+	rollRelic(h) {
+		if (this.isHorde || this.daily || h.relicTaken || h.relics.size >= MAX_RELICS) return null;
+		return RELIC_IDS.find((id) => !h.relics.has(id)) ?? null;
+	}
+
+	relicCard(id) {
+		const R = RELICS[id];
+		return { id, kind: 'relic', name: R.name, icon: R.icon, desc: R.desc, level: 0 };
+	}
+
+	takeRelic(h, id) {
+		if (!RELICS[id] || h.relicTaken || h.relics.size >= MAX_RELICS) return false;
+		h.relics.add(id);
+		h.relicTaken = true;
+		this.fx.push(['relic', h.pid, id]);
+		this.runLog?.relic(this, h, id);
+		this.sendRelics(h);
+		return true;
+	}
+
+	// #40: the totem turns a lethal hit into totem hp and a short invulnerability, once; it is spent on the spot.
+	tryTotem(h, from) {
+		if (h.st !== 0 || h.offline || !h.relics.has('totem')) return false;
+		h.relics.delete('totem');
+		h.hp = Math.max(1, Math.round(h.maxHp * RELIC_TOTEM.hpFrac));
+		this.fx.push(['save', h.pid]);
+		this.runLog?.save(this, h, from);
+		this.sendRelics(h);
+		return true;
 	}
 
 	// A duo card that was not taken (another card or «Отказаться») comes back after DUO_DEFER_OFFERS offers.
@@ -1533,6 +1581,7 @@ export class Room {
 
 	nextOffer(h) {
 		h.offer = null;
+		h.offerRelic = null;
 		if (h.queue > 0) {
 			h.queue--;
 			h.offer = this.makeChoices(h);
@@ -3445,8 +3494,9 @@ export class Room {
 		if (h.altarCurseT > this.time) dmg *= ALTAR_DEALS[1].takenMul;
 		const lost = Math.min(h.hp, Math.max(1, dmg * h.trait.dmgTaken - h.mods.armor - guard));
 		h.hp -= lost;
+		const saved = h.hp <= 0 && this.tryTotem(h, from);
 		this.runLog?.hurt(this, h, lost, from);
-		h.iframes = PLAYER_IFRAMES;
+		h.iframes = saved ? Math.max(PLAYER_IFRAMES, RELIC_TOTEM.iframes) : PLAYER_IFRAMES;
 		this.fx.push(['hurt', h.pid]);
 		if (h.hp <= 0) {
 			h.hp = 0;

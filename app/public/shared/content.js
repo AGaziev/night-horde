@@ -1359,6 +1359,17 @@ export const ITEMS = {
 	star: { name: 'Осколок звезды', desc: 'Всем: треть уровня опыта и +20 здоровья' },
 };
 export const ITEM_TYPES = Object.keys(ITEMS);
+// #40 relics: a boss-chest reward in its own slot (MAX_RELICS), at most one per run, outside the 6 + 6 build slots.
+// First step: the Totem of salvation only. Its numbers are the Issue's starting hypothesis, not approved balance.
+export const RELIC_TOTEM = { hpFrac: 0.5, iframes: 1 };
+export const RELICS = {
+	totem: {
+		name: 'Тотем спасения', icon: '🗿',
+		desc: `Один раз спасает от смертельного удара: ${Math.round(RELIC_TOTEM.hpFrac * 100)}% здоровья и ${RELIC_TOTEM.iframes} с неуязвимости, затем рассыпается`,
+	},
+};
+export const RELIC_IDS = Object.keys(RELICS);
+export const MAX_RELICS = 1;
 // v15: kills sometimes drop «Чаша росы», far more often for a hero below lowHp of max (live runs died of slow bleeding).
 export const DEW_DROP = { chance: 0.001, lowHp: 0.45, lowMul: 60 };
 export const ITEM_LIFE = 90;

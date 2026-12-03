@@ -69,6 +69,7 @@ export class RunLog {
 				hpMin: [], minuteMin: h.hp, dps: [], lastDmgBy: {}, hits: [], deaths: [], declinedW: 0, declinedLonely: 0, drops: [],
 				// v20: overclock offers (per weapon, both variants count once) / taken, banished cards, when the 6 + 4 slots filled up.
 				ovr: { seen: 0, took: [] }, bans: [], slotsFullT: null,
+				relics: [], saves: [], // #40: relics taken (kept after a totem is spent) and totem saves [time, source]
 			});
 		}
 	}
@@ -236,6 +237,15 @@ export class RunLog {
 		if (b && b.killedAt === null) b.absorbed = true;
 	}
 
+	// #40: a relic taken from a boss chest / a lethal hit the totem turned away.
+	relic(room, h, id) {
+		this.p.get(h.pid)?.relics.push(id);
+	}
+
+	save(room, h, from) {
+		this.p.get(h.pid)?.saves.push([r1(room.time), from]);
+	}
+
 	// A down: by a hit (from hurt) or without one (v19: dropped connection, from = 'offline').
 	down(room, h, from) {
 		const p = this.p.get(h.pid);
@@ -365,7 +375,9 @@ export class RunLog {
 					passives: [...h.passives].map(([id, l]) => `${id}${l}`),
 					embers: { ...h.embers },
 					ovr: [...h.weapons].filter(([, w]) => w.oc).map(([id, w]) => `${id}~${w.oc}`),
+					relics: [...(p.relics ?? [])],
 				},
+				saves: p.saves ?? [],
 				ovr: { seen: p.ovr.seen, took: p.ovr.took }, bans: p.bans, slotsFullAt: p.slotsFullT,
 				late: { picks: late.length, embers: lateEmb, emberShare: late.length ? Math.round((lateEmb / late.length) * 100) : null },
 				picks: p.picks, reforges: p.reforges ?? [],
