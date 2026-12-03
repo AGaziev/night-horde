@@ -1,0 +1,304 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { test } from 'node:test';
+import { Room } from './game.js';
+
+// #81: actual Room messages -> the actual main.js handlers -> production UI. Only the DOM, clock and timers are adapted.
+const gameSource = fs.readFileSync(new URL('../public/js/game.js', import.meta.url), 'utf8').replaceAll("'/shared/", "'" + new URL('../public/shared/', import.meta.url).href);
+const gameUrl = 'data:text/javascript;base64,' + Buffer.from(gameSource).toString('base64');
+const uiSource = fs.readFileSync(new URL('../public/js/ui.js', import.meta.url), 'utf8')
+	.replaceAll("'/shared/", "'" + new URL('../public/shared/', import.meta.url).href)
+	.replace("import { drawHeroPreview } from './render.js';", '')
+	.replace("import { sprites } from './sprites.js';", '')
+	.replace("import { renderResults } from './results.js';", '')
+	.replace("'./game.js'", JSON.stringify(gameUrl));
+const mainSource = fs.readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
+const FLIP_MS = 280, READ_MS = 5000;
+
+class Node {
+	constructor(tag = 'div') {
+		this.tagName = tag.toUpperCase(); this.children = []; this.parent = null; this.style = {}; this.hidden = true;
+		this.classes = new Set(); this.attrs = {};
+		const self = this;
+		this.classList = {
+			add: (c) => self.classes.add(c), remove: (c) => self.classes.delete(c),
+			toggle: (c, on) => ((on ?? !self.classes.has(c)) ? self.classes.add(c) : self.classes.delete(c)),
+			contains: (c) => self.classes.has(c),
+		};
+	}
+	set className(v) { this.classes = new Set(String(v).split(/\s+/).filter(Boolean)); }
+	get className() { return [...this.classes].join(' '); }
+	set textContent(v) { for (const c of this.children) c.parent = null; this.text = v; this.children = []; }
+	get textContent() { return (this.text ?? '') + this.children.map((c) => c.textContent).join(' '); }
+	appendChild(child) { child.parent?.children.splice(child.parent.children.indexOf(child), 1); child.parent = this; this.children.push(child); return child; }
+	append(...nodes) { for (const n of nodes) this.appendChild(n); }
+	remove() { if (this.parent) { this.parent.children.splice(this.parent.children.indexOf(this), 1); this.parent = null; } }
+	addEventListener() {}
+	setAttribute(k, v) { this.attrs[k] = String(v); }
+	removeAttribute(k) { delete this.attrs[k]; }
+	contains(n) { for (; n; n = n.parent) if (n === this) return true; return false; }
+	descendants() { return this.children.flatMap((c) => [c, ...c.descendants()]); }
+	querySelectorAll(sel) {
+		const tags = sel.split(',').map((s) => s.trim()).filter((s) => /^[a-z]+$/.test(s)).map((s) => s.toUpperCase());
+		const classes = sel.split(/[\s,]+/).filter((s) => s.startsWith('.')).map((s) => s.slice(1));
+		return this.descendants().filter((n) => tags.includes(n.tagName) || classes.some((c) => n.classes.has(c)));
+	}
+	focus() { globalThis.document.activeElement = this; }
+}
+
+function fixed(value, action) { const old = Math.random; Math.random = () => value; try { return action(); } finally { Math.random = old; } }
+
+async function harness({ reduce = false } = {}) {
+	const nodes = new Map(), node = (id) => { if (!nodes.has(id)) nodes.set(id, new Node()); return nodes.get(id); };
+	const saved = { document: globalThis.document, now: performance.now, setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout, matchMedia: globalThis.matchMedia };
+	let clock = 0, timers = [];
+	globalThis.document = { getElementById: node, createElement: (tag) => new Node(tag), querySelectorAll: () => [], activeElement: null, hidden: false };
+	globalThis.matchMedia = (q) => ({ matches: reduce && q.includes('prefers-reduced-motion') });
+	performance.now = () => clock;
+	globalThis.setTimeout = (fn, ms) => { const t = { fn, at: clock + ms }; timers.push(t); return t; };
+	globalThis.clearTimeout = (t) => { timers = timers.filter((x) => x !== t); };
+	const { UI } = await import('data:text/javascript;base64,' + Buffer.from(uiSource).toString('base64'));
+	const { Game } = await import(gameUrl);
+	const ui = Object.create(UI.prototype); ui.levelup = node('levelup'); ui.offerKey = ''; ui.revealTimers = [];
+	node('levelup-continue').hidden = true;
+	const toasts = []; ui.toast = (text) => toasts.push(text);
+	const advance = (ms) => {
+		const end = clock + ms;
+		for (;;) {
+			const due = timers.filter((x) => x.at <= end).sort((a, b) => a.at - b.at)[0];
+			if (!due) break;
+			clock = Math.max(clock, due.at); timers = timers.filter((x) => x !== due); due.fn();
+		}
+		clock = end;
+	};
+	const restore = () => {
+		globalThis.document = saved.document; performance.now = saved.now; globalThis.matchMedia = saved.matchMedia;
+		globalThis.setTimeout = saved.setTimeout; globalThis.clearTimeout = saved.clearTimeout;
+	};
+	return { ui, Game, node, box: node('levelup-cards'), cont: node('levelup-continue'), advance, toasts, restore };
+}
+
+// The actual main.js handlers (`lvl`, `reforge`, the card's close hook) and pick/reroll/skip/ban over a real Game.
+function wire(ui, Game, r, sent, pid) {
+	const outbox = [], game = new Game({ send: (msg) => outbox.push(msg) }); game.me = pid; game.begin(r.startMsg());
+	ui.screen = 'game';
+	const handlers = new Map();
+	const net = { on: (name, fn) => handlers.set(name, fn), emit: (name, msg) => handlers.get(name)?.(msg) };
+	const lvl = mainSource.match(/net\.on\('lvl', \(msg\) => \{[\s\S]*?\n\}\);/)?.[0];
+	const reforge = mainSource.match(/net\.on\('reforge', \(msg\) => \{[\s\S]*?\n\}\);\n[\s\S]*?ui\.onForgeClose = [\s\S]*?\n\};/)?.[0];
+	const actions = mainSource.slice(mainSource.indexOf('function pick(i, drop) {'), mainSource.indexOf('ui.onSkip = input.onSkip = skip;') + 'ui.onSkip = input.onSkip = skip;'.length);
+	assert.ok(lvl && reforge && actions.includes('function reroll()'), 'actual main.js handlers found');
+	const input = {}, sounds = [], sound = { card: (k) => sounds.push(k), legendary: () => sounds.push('legendary') };
+	const paused = [];
+	new Function('net', 'game', 'ui', 'sound', lvl)(net, game, ui, sound);
+	new Function('net', 'game', 'ui', 'sound', 'togglePause', reforge)(net, game, ui, sound, (on) => paused.push(on));
+	new Function('game', 'ui', 'input', 'sound', actions)(game, ui, input, sound);
+	let seen = 0;
+	const deliver = () => {
+		const fresh = sent.slice(seen).filter((x) => x.pid === pid).map((x) => x.msg);
+		seen = sent.length;
+		for (const msg of fresh) handlers.get(msg.t)?.(msg);
+		return fresh;
+	};
+	return { game, input, outbox, deliver, sounds, paused, net };
+}
+
+const FORGE = { id: 'forge', kind: 'rare', name: 'Кузня удачи', icon: '⚒', desc: 'Случайный предмет: +1 уровень с легендарным бонусом', level: 0 };
+
+// A coop room: the hero has an open offer whose second card is «Кузня удачи», one more offer waits in the queue.
+function scene({ weapons = [['frost', 3]], passives = [] } = {}) {
+	const sent = [], r = new Room('FORGE-FLIP', (pid, msg) => sent.push({ pid, msg: structuredClone(msg) }));
+	r.addPlayer(1, 'One', 'knight'); r.addPlayer(2, 'Two', 'witch'); r.start();
+	const h = r.heroes.get(1);
+	h.weapons = new Map(weapons.map(([id, lvl]) => [id, { lvl, t: 0 }]));
+	h.passives = new Map(passives); h.pval = {};
+	h.forgeUsed = true;
+	r.recalcMods(h); r.updateCombos(h);
+	const base = fixed(0.5, () => r.makeChoices(h));
+	h.offer = [base[0], { ...FORGE }, base[1] ?? base[0]];
+	r.sendOffer(h); h.queue = 1;
+	return { r, h, sent };
+}
+
+async function picked(opts = {}, harnessOpts = {}) {
+	const env = await harness(harnessOpts);
+	const s = scene(opts);
+	const w = wire(env.ui, env.Game, s.r, s.sent, s.h.pid);
+	w.deliver();
+	assert.equal(w.game.offer.choices[1].id, 'forge');
+	const card = env.box.children[1].children[0];
+	return { ...env, ...s, ...w, card };
+}
+
+const offerMessages = (outbox) => outbox.filter((m) => ['pick', 'reroll', 'skip', 'ban'].includes(m.t));
+
+test('#81: a weapon result flips the same card, holds 5 s, then the queued offer appears once', async () => {
+	const { ui, box, cont, card, r, h, outbox, deliver, advance, toasts, sounds, restore } = await picked({ weapons: [['frost', 3]] });
+	try {
+		const rerolls = h.rerolls;
+		ui.onPick(1); // a click on «Кузня удачи»
+		assert.equal(outbox.at(-1).t, 'pick');
+		assert.equal(ui.levelup.hidden, false, 'the panel stays open after the pick');
+		assert.deepEqual(box.children.map((w) => w.children[0]), [card], 'only the same card is left');
+		assert.equal(box.children[0].querySelectorAll('.card-ban').length, 0, 'no banish button on the held card');
+
+		r.handle(h.pid, outbox.at(-1));
+		const got = deliver();
+		assert.deepEqual(got.map((m) => m.t).filter((t) => t === 'reforge' || t === 'lvl'), ['reforge', 'lvl'], 'the result comes before the next offer');
+		assert.equal(h.weapons.get('frost').lvl, 4); assert.equal(h.rerolls, rerolls + 1);
+		assert.deepEqual(toasts, [], 'no toast: the result is on the card');
+		assert.ok(sounds.includes('legendary'));
+
+		assert.equal(box.children[0].children[0], card, 'the same card turned over');
+		assert.ok(box.children[0].classes.has('card-reveal'), 'it flips');
+		const back = card.textContent;
+		assert.match(back, /Иней/); assert.match(back, /3 → 4/); assert.match(back, /\+1 переброс/);
+		assert.equal(box.children[0].attrs.role, 'status', 'the result is announced');
+		assert.equal(cont.hidden, false); assert.equal(cont.disabled, true, '«Продолжить» waits until the back is readable');
+
+		advance(FLIP_MS);
+		assert.equal(cont.disabled, false); assert.equal(document.activeElement, cont, 'focus moves to «Продолжить»');
+		advance(READ_MS - 1);
+		assert.equal(ui.levelup.hidden, false, 'still readable at 4.999 s');
+		assert.equal(box.children.length, 1, 'the next offer does not cover the result');
+		advance(1);
+		assert.equal(cont.hidden, true);
+		assert.equal(ui.levelup.hidden, false, 'the queued offer is shown');
+		assert.equal(box.children.length, h.offer.length);
+		assert.ok(!box.children.some((w) => w.children[0] === card));
+		const before = offerMessages(outbox).length;
+		advance(10000);
+		assert.equal(offerMessages(outbox).length, before, 'no second pick');
+		assert.equal(h.weapons.get('frost').lvl, 4, 'the reward is applied once');
+	} finally { restore(); }
+});
+
+test('#81: an artifact result names the level and the exact bonus', async () => {
+	const { ui, card, r, h, outbox, deliver, restore } = await picked({ weapons: [['frost', 8]], passives: [['might', 2]] });
+	try {
+		h.weapons.get('frost').lvl = 99; // nothing to forge among weapons
+		ui.onPick(1);
+		r.handle(h.pid, outbox.at(-1));
+		const res = deliver().find((m) => m.t === 'reforge').result;
+		assert.equal(res.kind, 'passive'); assert.equal(res.id, 'might');
+		assert.equal(h.passives.get('might'), 3);
+		assert.match(card.textContent, new RegExp(res.name)); assert.match(card.textContent, /2 → 3/);
+		assert.ok(res.bonus && card.textContent.includes(res.bonus), `the bonus «${res.bonus}» is shown`);
+	} finally { restore(); }
+});
+
+test('#81: «Продолжить» closes earlier, not before the back is readable', async () => {
+	const { ui, box, cont, r, h, outbox, deliver, advance, restore } = await picked();
+	try {
+		ui.onPick(1);
+		r.handle(h.pid, outbox.at(-1));
+		deliver();
+		assert.equal(ui.closeForge(), false, 'a tap during the flip is ignored');
+		assert.equal(box.children.length, 1);
+		advance(FLIP_MS + 1000);
+		assert.equal(ui.closeForge(), true, '«Продолжить» after 1.3 s');
+		assert.equal(cont.hidden, true);
+		assert.equal(box.children.length, h.offer.length, 'the queued offer at once');
+		const n = offerMessages(outbox).length;
+		advance(READ_MS);
+		assert.equal(box.children.length, h.offer.length, 'the old timer does not close the new offer');
+		assert.equal(ui.levelup.hidden, false);
+		assert.equal(offerMessages(outbox).length, n);
+	} finally { restore(); }
+});
+
+test('#81: with reduced motion the back is readable at once and still held 5 s', async () => {
+	const { ui, cont, r, h, outbox, deliver, advance, box, restore } = await picked({}, { reduce: true });
+	try {
+		ui.onPick(1);
+		r.handle(h.pid, outbox.at(-1));
+		deliver();
+		assert.equal(cont.disabled, false, 'readable without the flip');
+		assert.ok(!box.children[0].classes.has('card-reveal'), 'no flip animation');
+		advance(READ_MS - 1);
+		assert.equal(box.children.length, 1);
+		advance(1);
+		assert.equal(box.children.length, h.offer.length);
+	} finally { restore(); }
+});
+
+test('#81: an empty result states the reason without an invented upgrade', async () => {
+	const { ui, card, cont, advance, restore } = await picked();
+	try {
+		ui.onPick(1);
+		assert.ok(ui.showForgeResult({ t: 'reforge', source: 'forge', result: null }));
+		assert.match(card.textContent, /максимального уровня/);
+		assert.doesNotMatch(card.textContent, /→|\+1/);
+		advance(FLIP_MS);
+		assert.equal(cont.disabled, false);
+	} finally { restore(); }
+});
+
+test('#81: an outpost reforge keeps its toast and does not fill the waiting card', async () => {
+	const { ui, card, net, toasts, restore } = await picked();
+	try {
+		ui.onPick(1);
+		const front = card.textContent;
+		net.emit('reforge', { t: 'reforge', source: 'outpost', result: { id: 'whip', kind: 'weapon', name: 'Кнут', from: 2, to: 3, bonus: '+1 переброс' } });
+		assert.equal(toasts.length, 1);
+		assert.equal(card.textContent, front, 'the card still waits for its own result');
+		assert.ok(ui.forgeBusy());
+	} finally { restore(); }
+});
+
+test('#81: an offer that comes instead of a result drops the waiting card', async () => {
+	const { ui, box, h, r, deliver, toasts, restore } = await picked();
+	try {
+		ui.onPick(1);
+		h.offerEpochRequired = true; r.sendOffer(h); // the server refused the pick and sent the current offer
+		deliver();
+		assert.equal(ui.forgeBusy(), false);
+		assert.equal(ui.levelup.hidden, false);
+		assert.equal(box.children.length, h.offer.length, 'the current offer is shown at once');
+		assert.deepEqual(toasts, []);
+	} finally { restore(); }
+});
+
+test('#81: digits, reroll, skip and banish do nothing while the card is held', async () => {
+	const { ui, input, outbox, r, h, deliver, advance, restore } = await picked();
+	try {
+		ui.onPick(1);
+		const n = offerMessages(outbox).length;
+		for (const act of [() => ui.onPick(0), () => input.onDigit?.(0), () => ui.onReroll(), () => ui.onSkip(), () => input.onBan(), () => ui.onBan(0)]) act();
+		r.handle(h.pid, outbox.at(-1));
+		deliver();
+		advance(FLIP_MS);
+		for (const act of [() => ui.onPick(0), () => input.onDigit?.(0), () => ui.onReroll(), () => ui.onSkip(), () => input.onBan(), () => ui.onBan(0)]) act();
+		assert.equal(offerMessages(outbox).length, n, 'nothing is sent while the result is on screen');
+	} finally { restore(); }
+});
+
+test('#81: a reconnect resending the result does not restart the timer or repeat the sound', async () => {
+	const { ui, box, r, h, outbox, deliver, advance, net, sounds, toasts, restore } = await picked();
+	try {
+		ui.onPick(1);
+		r.handle(h.pid, outbox.at(-1));
+		deliver();
+		advance(3000);
+		const legendary = sounds.filter((s) => s === 'legendary').length;
+		net.emit('reforge', structuredClone(h.lastReforge));
+		assert.equal(sounds.filter((s) => s === 'legendary').length, legendary);
+		assert.deepEqual(toasts, []);
+		advance(FLIP_MS + READ_MS - 3000);
+		assert.equal(box.children.length, h.offer.length, 'closed on the original schedule');
+	} finally { restore(); }
+});
+
+test('#81: leaving the offer (run over) drops the card without showing the queued offer', async () => {
+	const { ui, box, r, h, outbox, deliver, advance, restore } = await picked();
+	try {
+		ui.onPick(1);
+		r.handle(h.pid, outbox.at(-1));
+		deliver();
+		ui.hideOffer();
+		assert.equal(ui.forgeBusy(), false);
+		advance(READ_MS * 2);
+		assert.equal(ui.levelup.hidden, true);
+		assert.equal(box.children.length, 1);
+	} finally { restore(); }
+});
