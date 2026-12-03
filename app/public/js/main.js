@@ -319,6 +319,8 @@ function takeAchievements(msg) {
 function showOver(msg) {
 	rememberDaily(null, msg);
 	game.stop();
+	// The HUD stays under the results; watch buttons must not stay reachable by Tab there.
+	$('hud-spectate').hidden = true;
 	ui.showPause(false);
 	msg.unlockedNow ??= takeAchievements(msg);
 	if (msg.unlockedNow.length) sound.legendary();
