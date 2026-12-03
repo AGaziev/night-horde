@@ -230,6 +230,7 @@ input[type="text"]:focus { border-color: var(--accent); }
 .hero-slot { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .hero-slot > .hero-card { flex: 1; }
 .hero-story-btn { justify-content: center; font-size: 0.75rem; }
+@media (pointer: coarse) { .hero-story-btn { min-height: 44px; } }
 .hero-pic { width: 64px; height: 64px; display: flex; align-items: center; justify-content: center; }
 .portrait { image-rendering: pixelated; flex: none; }
 .hero-pic .portrait { width: 64px; height: 64px; }
@@ -647,7 +648,6 @@ input[type="text"]:focus { border-color: var(--accent); }
 	.hero-grid { gap: 6px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 	.hero-card { padding: 10px 6px; gap: 4px; }
 	.hero-slot { gap: 4px; }
-	.hero-story-btn { min-height: 40px; }
 	.hero-name { font-size: 0.95rem; }
 	.hero-trait { font-size: 0.68rem; padding: 3px 5px; }
 	.hero-card canvas { width: 44px; height: 44px; }
