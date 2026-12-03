@@ -52,8 +52,13 @@ try {
 		if (name !== 'draw' && (name.startsWith('draw') || name === 'trackSlowPuddles')) d[name] = () => calls.push(name);
 	}
 	Object.assign(d, { ctx, w: 800, h: 600, dpr: 1, baseZoom: 1, idle: 0 });
-	const game = { isDirector: () => false, running: true, view: { b: { e: [], tm: 1 } }, local: { x: 0, y: 0 }, shake: 0, visual: {}, blines: [], warns: [] };
-	try { d.draw(game, 0.016); } catch (err) { /* overlay/HUD after the world pass may need a DOM; the world order is recorded */ }
+	const local = { x: 0, y: 0 };
+	const game = {
+		isDirector: () => false, cameraAnchor: () => local, running: true, view: { b: { e: [], tm: 1 } }, local,
+		shake: 0, visual: {}, blines: [], warns: [],
+	};
+	// Only the overlay/HUD after the world pass may need a DOM; any failure before the heroes are drawn is a real error.
+	try { d.draw(game, 0.016); } catch (err) { if (!calls.includes('drawPlayers')) throw err; }
 	const at = (n) => calls.indexOf(n);
 	assert.ok(at('drawWarns') >= 0 && at('drawWarns') < at('drawEnemies'), 'telegraph areas under the horde');
 	assert.ok(at('drawEnemies') < at('drawWarnEdges') && at('drawWarnEdges') < at('drawPlayers'), `edges between horde and heroes: ${calls.join(',')}`);
