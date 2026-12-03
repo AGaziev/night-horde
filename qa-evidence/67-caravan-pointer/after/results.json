@@ -1,0 +1,2983 @@
+{
+  "node": "v24.18.0",
+  "head": "3dce84453a12ea7a530a8f55688caae408d8412a",
+  "displaySource": "worktree",
+  "rows": [
+    {
+      "width": 568,
+      "height": 320,
+      "state": "closed",
+      "obstacles": [
+        {
+          "name": "card",
+          "x": 52,
+          "y": 96,
+          "width": 290,
+          "height": 54.21875,
+          "top": 96,
+          "right": 342,
+          "bottom": 150.21875,
+          "left": 52
+        },
+        {
+          "name": "hud0",
+          "x": 10,
+          "y": 22,
+          "width": 220,
+          "height": 16,
+          "top": 22,
+          "right": 230,
+          "bottom": 38,
+          "left": 10
+        },
+        {
+          "name": "hud1",
+          "x": 44.234375,
+          "y": 44,
+          "width": 30,
+          "height": 30,
+          "top": 44,
+          "right": 74.234375,
+          "bottom": 74,
+          "left": 44.234375
+        },
+        {
+          "name": "hud2",
+          "x": 262,
+          "y": 22,
+          "width": 242,
+          "height": 30,
+          "top": 22,
+          "right": 504,
+          "bottom": 52,
+          "left": 262
+        },
+        {
+          "name": "hud3",
+          "x": 262,
+          "y": 50,
+          "width": 242,
+          "height": 13,
+          "top": 50,
+          "right": 504,
+          "bottom": 63,
+          "left": 262
+        },
+        {
+          "name": "hud7",
+          "x": 262,
+          "y": 63,
+          "width": 242,
+          "height": 16,
+          "top": 63,
+          "right": 504,
+          "bottom": 79,
+          "left": 262
+        },
+        {
+          "name": "hud8",
+          "x": 514,
+          "y": 22,
+          "width": 38,
+          "height": 38,
+          "top": 22,
+          "right": 552,
+          "bottom": 60,
+          "left": 514
+        },
+        {
+          "name": "radar",
+          "x": 456,
+          "y": 184,
+          "width": 104,
+          "height": 104,
+          "top": 184,
+          "right": 560,
+          "bottom": 288,
+          "left": 456
+        },
+        {
+          "name": "sound",
+          "x": 6,
+          "y": 134.390625,
+          "width": 34,
+          "height": 60,
+          "top": 134.390625,
+          "right": 40,
+          "bottom": 194.390625,
+          "left": 6
+        }
+      ],
+      "hero": {
+        "x": 284,
+        "y": 160
+      },
+      "anchor": {
+        "x": 152,
+        "y": 292
+      },
+      "svg": {
+        "x": 131.6355743408203,
+        "y": 271.63507080078125,
+        "width": 40.728851318359375,
+        "height": 40.7298583984375,
+        "top": 271.63507080078125,
+        "right": 172.3644256591797,
+        "bottom": 312.36492919921875,
+        "left": 131.6355743408203
+      },
+      "label": {
+        "x": 241.89999389648438,
+        "y": 262.9440002441406,
+        "width": 84,
+        "height": 27,
+        "top": 262.9440002441406,
+        "right": 325.8999938964844,
+        "bottom": 289.9440002441406,
+        "left": 241.89999389648438
+      },
+      "labelText": "◆ Караван · 2546 ед.",
+      "labelAria": null,
+      "fontSize": "11px",
+      "expectedDist": 2546,
+      "open": false,
+      "panelOpen": false,
+      "focus": "game",
+      "overlaps": [
+        {
+          "name": "card",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud0",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud1",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud2",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud3",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud7",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud8",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "radar",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "sound",
+          "icon": 0,
+          "label": 0
+        }
+      ],
+      "inViewport": true
+    },
+    {
+      "width": 568,
+      "height": 320,
+      "state": "panels",
+      "obstacles": [
+        {
+          "name": "card",
+          "x": 52,
+          "y": 96,
+          "width": 290,
+          "height": 186.984375,
+          "top": 96,
+          "right": 342,
+          "bottom": 282.984375,
+          "left": 52
+        },
+        {
+          "name": "hud0",
+          "x": 10,
+          "y": 22,
+          "width": 220,
+          "height": 16,
+          "top": 22,
+          "right": 230,
+          "bottom": 38,
+          "left": 10
+        },
+        {
+          "name": "hud1",
+          "x": 44.234375,
+          "y": 44,
+          "width": 30,
+          "height": 30,
+          "top": 44,
+          "right": 74.234375,
+          "bottom": 74,
+          "left": 44.234375
+        },
+        {
+          "name": "hud2",
+          "x": 262,
+          "y": 22,
+          "width": 242,
+          "height": 30,
+          "top": 22,
+          "right": 504,
+          "bottom": 52,
+          "left": 262
+        },
+        {
+          "name": "hud3",
+          "x": 262,
+          "y": 50,
+          "width": 242,
+          "height": 13,
+          "top": 50,
+          "right": 504,
+          "bottom": 63,
+          "left": 262
+        },
+        {
+          "name": "hud7",
+          "x": 262,
+          "y": 63,
+          "width": 242,
+          "height": 16,
+          "top": 63,
+          "right": 504,
+          "bottom": 79,
+          "left": 262
+        },
+        {
+          "name": "hud8",
+          "x": 514,
+          "y": 22,
+          "width": 38,
+          "height": 38,
+          "top": 22,
+          "right": 552,
+          "bottom": 60,
+          "left": 514
+        },
+        {
+          "name": "radar",
+          "x": 456,
+          "y": 184,
+          "width": 104,
+          "height": 104,
+          "top": 184,
+          "right": 560,
+          "bottom": 288,
+          "left": 456
+        },
+        {
+          "name": "sound",
+          "x": 6,
+          "y": 134.390625,
+          "width": 34,
+          "height": 60,
+          "top": 134.390625,
+          "right": 40,
+          "bottom": 194.390625,
+          "left": 6
+        },
+        {
+          "name": "panel",
+          "x": 48,
+          "y": 134.390625,
+          "width": 240,
+          "height": 177.59375,
+          "top": 134.390625,
+          "right": 288,
+          "bottom": 311.984375,
+          "left": 48
+        }
+      ],
+      "hero": {
+        "x": 284,
+        "y": 160
+      },
+      "anchor": {
+        "x": 26.59,
+        "y": 292
+      },
+      "svg": {
+        "x": 9.280237197875977,
+        "y": 274.6898193359375,
+        "width": 34.619529724121094,
+        "height": 34.620361328125,
+        "top": 274.6898193359375,
+        "right": 43.89976692199707,
+        "bottom": 309.3101806640625,
+        "left": 9.280237197875977
+      },
+      "label": {
+        "x": 4.1399993896484375,
+        "y": 258.5899963378906,
+        "width": 39.859375,
+        "height": 12,
+        "top": 258.5899963378906,
+        "right": 43.99937438964844,
+        "bottom": 270.5899963378906,
+        "left": 4.1399993896484375
+      },
+      "labelText": "◆ 2546",
+      "labelAria": "◆ Караван · 2546 ед.",
+      "fontSize": "10px",
+      "expectedDist": 2546,
+      "open": true,
+      "panelOpen": true,
+      "focus": "snd-more",
+      "overlaps": [
+        {
+          "name": "card",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud0",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud1",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud2",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud3",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud7",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud8",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "radar",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "sound",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "panel",
+          "icon": 0,
+          "label": 0
+        }
+      ],
+      "inViewport": true
+    },
+    {
+      "width": 568,
+      "height": 320,
+      "state": "restored",
+      "obstacles": [
+        {
+          "name": "card",
+          "x": 52,
+          "y": 96,
+          "width": 290,
+          "height": 186.984375,
+          "top": 96,
+          "right": 342,
+          "bottom": 282.984375,
+          "left": 52
+        },
+        {
+          "name": "hud0",
+          "x": 10,
+          "y": 22,
+          "width": 220,
+          "height": 16,
+          "top": 22,
+          "right": 230,
+          "bottom": 38,
+          "left": 10
+        },
+        {
+          "name": "hud1",
+          "x": 44.234375,
+          "y": 44,
+          "width": 30,
+          "height": 30,
+          "top": 44,
+          "right": 74.234375,
+          "bottom": 74,
+          "left": 44.234375
+        },
+        {
+          "name": "hud2",
+          "x": 262,
+          "y": 22,
+          "width": 242,
+          "height": 30,
+          "top": 22,
+          "right": 504,
+          "bottom": 52,
+          "left": 262
+        },
+        {
+          "name": "hud3",
+          "x": 262,
+          "y": 50,
+          "width": 242,
+          "height": 13,
+          "top": 50,
+          "right": 504,
+          "bottom": 63,
+          "left": 262
+        },
+        {
+          "name": "hud7",
+          "x": 262,
+          "y": 63,
+          "width": 242,
+          "height": 16,
+          "top": 63,
+          "right": 504,
+          "bottom": 79,
+          "left": 262
+        },
+        {
+          "name": "hud8",
+          "x": 514,
+          "y": 22,
+          "width": 38,
+          "height": 38,
+          "top": 22,
+          "right": 552,
+          "bottom": 60,
+          "left": 514
+        },
+        {
+          "name": "radar",
+          "x": 456,
+          "y": 184,
+          "width": 104,
+          "height": 104,
+          "top": 184,
+          "right": 560,
+          "bottom": 288,
+          "left": 456
+        },
+        {
+          "name": "sound",
+          "x": 6,
+          "y": 134.390625,
+          "width": 34,
+          "height": 60,
+          "top": 134.390625,
+          "right": 40,
+          "bottom": 194.390625,
+          "left": 6
+        }
+      ],
+      "hero": {
+        "x": 284,
+        "y": 160
+      },
+      "anchor": {
+        "x": 27.536,
+        "y": 292
+      },
+      "svg": {
+        "x": 7.171571731567383,
+        "y": 271.63507080078125,
+        "width": 40.728858947753906,
+        "height": 40.7298583984375,
+        "top": 271.63507080078125,
+        "right": 47.90043067932129,
+        "bottom": 312.36492919921875,
+        "left": 7.171571731567383
+      },
+      "label": {
+        "x": 166.1429901123047,
+        "y": 286.9840087890625,
+        "width": 84,
+        "height": 27,
+        "top": 286.9840087890625,
+        "right": 250.1429901123047,
+        "bottom": 313.9840087890625,
+        "left": 166.1429901123047
+      },
+      "labelText": "◆ Караван · 2546 ед.",
+      "labelAria": null,
+      "fontSize": "11px",
+      "expectedDist": 2546,
+      "open": true,
+      "panelOpen": false,
+      "focus": "BODY",
+      "overlaps": [
+        {
+          "name": "card",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud0",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud1",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud2",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud3",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud7",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud8",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "radar",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "sound",
+          "icon": 0,
+          "label": 0
+        }
+      ],
+      "inViewport": true
+    },
+    {
+      "width": 568,
+      "height": 320,
+      "state": "cache",
+      "cache": {
+        "steadyCalls": 120,
+        "boundsReads": 0,
+        "sizeReads": 0,
+        "instrumentedMs": 0.6,
+        "usPerCall": 3.33
+      }
+    },
+    {
+      "width": 320,
+      "height": 568,
+      "state": "closed",
+      "obstacles": [
+        {
+          "name": "card",
+          "x": 52,
+          "y": 136,
+          "width": 256,
+          "height": 54.21875,
+          "top": 136,
+          "right": 308,
+          "bottom": 190.21875,
+          "left": 52
+        },
+        {
+          "name": "hud0",
+          "x": 10,
+          "y": 18,
+          "width": 118,
+          "height": 16,
+          "top": 18,
+          "right": 128,
+          "bottom": 34,
+          "left": 10
+        },
+        {
+          "name": "hud1",
+          "x": 44.234375,
+          "y": 40,
+          "width": 26,
+          "height": 26,
+          "top": 40,
+          "right": 70.234375,
+          "bottom": 66,
+          "left": 44.234375
+        },
+        {
+          "name": "hud2",
+          "x": 138,
+          "y": 18,
+          "width": 118,
+          "height": 24,
+          "top": 18,
+          "right": 256,
+          "bottom": 42,
+          "left": 138
+        },
+        {
+          "name": "hud3",
+          "x": 138,
+          "y": 40,
+          "width": 118,
+          "height": 26,
+          "top": 40,
+          "right": 256,
+          "bottom": 66,
+          "left": 138
+        },
+        {
+          "name": "hud7",
+          "x": 138,
+          "y": 66,
+          "width": 118,
+          "height": 16,
+          "top": 66,
+          "right": 256,
+          "bottom": 82,
+          "left": 138
+        },
+        {
+          "name": "hud8",
+          "x": 266,
+          "y": 18,
+          "width": 38,
+          "height": 38,
+          "top": 18,
+          "right": 304,
+          "bottom": 56,
+          "left": 266
+        },
+        {
+          "name": "radar",
+          "x": 236,
+          "y": 460,
+          "width": 76,
+          "height": 76,
+          "top": 460,
+          "right": 312,
+          "bottom": 536,
+          "left": 236
+        },
+        {
+          "name": "sound",
+          "x": 6,
+          "y": 238.546875,
+          "width": 34,
+          "height": 60,
+          "top": 238.546875,
+          "right": 40,
+          "bottom": 298.546875,
+          "left": 6
+        }
+      ],
+      "hero": {
+        "x": 160,
+        "y": 284
+      },
+      "anchor": {
+        "x": 28,
+        "y": 413.382
+      },
+      "svg": {
+        "x": 7.63557243347168,
+        "y": 393.0170593261719,
+        "width": 40.728851318359375,
+        "height": 40.7298583984375,
+        "top": 393.0170593261719,
+        "right": 48.364423751831055,
+        "bottom": 433.7469177246094,
+        "left": 7.63557243347168
+      },
+      "label": {
+        "x": 117.9000015258789,
+        "y": 384.48199462890625,
+        "width": 83.99999237060547,
+        "height": 27,
+        "top": 384.48199462890625,
+        "right": 201.89999389648438,
+        "bottom": 411.48199462890625,
+        "left": 117.9000015258789
+      },
+      "labelText": "◆ Караван · 2546 ед.",
+      "labelAria": null,
+      "fontSize": "11px",
+      "expectedDist": 2546,
+      "open": false,
+      "panelOpen": false,
+      "focus": "game",
+      "overlaps": [
+        {
+          "name": "card",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud0",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud1",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud2",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud3",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud7",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud8",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "radar",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "sound",
+          "icon": 0,
+          "label": 0
+        }
+      ],
+      "inViewport": true
+    },
+    {
+      "width": 320,
+      "height": 568,
+      "state": "panels",
+      "obstacles": [
+        {
+          "name": "card",
+          "x": 52,
+          "y": 136,
+          "width": 256,
+          "height": 203.09375,
+          "top": 136,
+          "right": 308,
+          "bottom": 339.09375,
+          "left": 52
+        },
+        {
+          "name": "hud0",
+          "x": 10,
+          "y": 18,
+          "width": 118,
+          "height": 16,
+          "top": 18,
+          "right": 128,
+          "bottom": 34,
+          "left": 10
+        },
+        {
+          "name": "hud1",
+          "x": 44.234375,
+          "y": 40,
+          "width": 26,
+          "height": 26,
+          "top": 40,
+          "right": 70.234375,
+          "bottom": 66,
+          "left": 44.234375
+        },
+        {
+          "name": "hud2",
+          "x": 138,
+          "y": 18,
+          "width": 118,
+          "height": 24,
+          "top": 18,
+          "right": 256,
+          "bottom": 42,
+          "left": 138
+        },
+        {
+          "name": "hud3",
+          "x": 138,
+          "y": 40,
+          "width": 118,
+          "height": 26,
+          "top": 40,
+          "right": 256,
+          "bottom": 66,
+          "left": 138
+        },
+        {
+          "name": "hud7",
+          "x": 138,
+          "y": 66,
+          "width": 118,
+          "height": 16,
+          "top": 66,
+          "right": 256,
+          "bottom": 82,
+          "left": 138
+        },
+        {
+          "name": "hud8",
+          "x": 266,
+          "y": 18,
+          "width": 38,
+          "height": 38,
+          "top": 18,
+          "right": 304,
+          "bottom": 56,
+          "left": 266
+        },
+        {
+          "name": "radar",
+          "x": 236,
+          "y": 460,
+          "width": 76,
+          "height": 76,
+          "top": 460,
+          "right": 312,
+          "bottom": 536,
+          "left": 236
+        },
+        {
+          "name": "sound",
+          "x": 6,
+          "y": 238.546875,
+          "width": 34,
+          "height": 60,
+          "top": 238.546875,
+          "right": 40,
+          "bottom": 298.546875,
+          "left": 6
+        },
+        {
+          "name": "panel",
+          "x": 48,
+          "y": 238.546875,
+          "width": 240,
+          "height": 260.90625,
+          "top": 238.546875,
+          "right": 288,
+          "bottom": 499.453125,
+          "left": 48
+        }
+      ],
+      "hero": {
+        "x": 160,
+        "y": 284
+      },
+      "anchor": {
+        "x": 28,
+        "y": 525.918
+      },
+      "svg": {
+        "x": 7.63557243347168,
+        "y": 505.5531005859375,
+        "width": 40.728851318359375,
+        "height": 40.7298583984375,
+        "top": 505.5531005859375,
+        "right": 48.364423751831055,
+        "bottom": 546.282958984375,
+        "left": 7.63557243347168
+      },
+      "label": {
+        "x": 117.9000015258789,
+        "y": 505.4530334472656,
+        "width": 83.99999237060547,
+        "height": 26.999969482421875,
+        "top": 505.4530334472656,
+        "right": 201.89999389648438,
+        "bottom": 532.4530029296875,
+        "left": 117.9000015258789
+      },
+      "labelText": "◆ Караван · 2546 ед.",
+      "labelAria": null,
+      "fontSize": "11px",
+      "expectedDist": 2546,
+      "open": true,
+      "panelOpen": true,
+      "focus": "snd-more",
+      "overlaps": [
+        {
+          "name": "card",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud0",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud1",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud2",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud3",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud7",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud8",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "radar",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "sound",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "panel",
+          "icon": 0,
+          "label": 0
+        }
+      ],
+      "inViewport": true
+    },
+    {
+      "width": 320,
+      "height": 568,
+      "state": "restored",
+      "obstacles": [
+        {
+          "name": "card",
+          "x": 52,
+          "y": 136,
+          "width": 256,
+          "height": 203.09375,
+          "top": 136,
+          "right": 308,
+          "bottom": 339.09375,
+          "left": 52
+        },
+        {
+          "name": "hud0",
+          "x": 10,
+          "y": 18,
+          "width": 118,
+          "height": 16,
+          "top": 18,
+          "right": 128,
+          "bottom": 34,
+          "left": 10
+        },
+        {
+          "name": "hud1",
+          "x": 44.234375,
+          "y": 40,
+          "width": 26,
+          "height": 26,
+          "top": 40,
+          "right": 70.234375,
+          "bottom": 66,
+          "left": 44.234375
+        },
+        {
+          "name": "hud2",
+          "x": 138,
+          "y": 18,
+          "width": 118,
+          "height": 24,
+          "top": 18,
+          "right": 256,
+          "bottom": 42,
+          "left": 138
+        },
+        {
+          "name": "hud3",
+          "x": 138,
+          "y": 40,
+          "width": 118,
+          "height": 26,
+          "top": 40,
+          "right": 256,
+          "bottom": 66,
+          "left": 138
+        },
+        {
+          "name": "hud7",
+          "x": 138,
+          "y": 66,
+          "width": 118,
+          "height": 16,
+          "top": 66,
+          "right": 256,
+          "bottom": 82,
+          "left": 138
+        },
+        {
+          "name": "hud8",
+          "x": 266,
+          "y": 18,
+          "width": 38,
+          "height": 38,
+          "top": 18,
+          "right": 304,
+          "bottom": 56,
+          "left": 266
+        },
+        {
+          "name": "radar",
+          "x": 236,
+          "y": 460,
+          "width": 76,
+          "height": 76,
+          "top": 460,
+          "right": 312,
+          "bottom": 536,
+          "left": 236
+        },
+        {
+          "name": "sound",
+          "x": 6,
+          "y": 238.546875,
+          "width": 34,
+          "height": 60,
+          "top": 238.546875,
+          "right": 40,
+          "bottom": 298.546875,
+          "left": 6
+        }
+      ],
+      "hero": {
+        "x": 160,
+        "y": 284
+      },
+      "anchor": {
+        "x": 28,
+        "y": 416
+      },
+      "svg": {
+        "x": 7.63557243347168,
+        "y": 395.63507080078125,
+        "width": 40.728851318359375,
+        "height": 40.7298583984375,
+        "top": 395.63507080078125,
+        "right": 48.364423751831055,
+        "bottom": 436.36492919921875,
+        "left": 7.63557243347168
+      },
+      "label": {
+        "x": 42.141998291015625,
+        "y": 345.093994140625,
+        "width": 84,
+        "height": 27,
+        "top": 345.093994140625,
+        "right": 126.14199829101562,
+        "bottom": 372.093994140625,
+        "left": 42.141998291015625
+      },
+      "labelText": "◆ Караван · 2546 ед.",
+      "labelAria": null,
+      "fontSize": "11px",
+      "expectedDist": 2546,
+      "open": true,
+      "panelOpen": false,
+      "focus": "BODY",
+      "overlaps": [
+        {
+          "name": "card",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud0",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud1",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud2",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud3",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud7",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud8",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "radar",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "sound",
+          "icon": 0,
+          "label": 0
+        }
+      ],
+      "inViewport": true
+    },
+    {
+      "width": 320,
+      "height": 568,
+      "state": "cache",
+      "cache": {
+        "steadyCalls": 120,
+        "boundsReads": 0,
+        "sizeReads": 0,
+        "instrumentedMs": 15.4,
+        "usPerCall": 61.17
+      }
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "state": "closed",
+      "obstacles": [
+        {
+          "name": "card",
+          "x": 52,
+          "y": 136,
+          "width": 290,
+          "height": 54.21875,
+          "top": 136,
+          "right": 342,
+          "bottom": 190.21875,
+          "left": 52
+        },
+        {
+          "name": "hud0",
+          "x": 10,
+          "y": 18,
+          "width": 153,
+          "height": 16,
+          "top": 18,
+          "right": 163,
+          "bottom": 34,
+          "left": 10
+        },
+        {
+          "name": "hud1",
+          "x": 44.234375,
+          "y": 40,
+          "width": 26,
+          "height": 26,
+          "top": 40,
+          "right": 70.234375,
+          "bottom": 66,
+          "left": 44.234375
+        },
+        {
+          "name": "hud2",
+          "x": 173,
+          "y": 18,
+          "width": 153,
+          "height": 24,
+          "top": 18,
+          "right": 326,
+          "bottom": 42,
+          "left": 173
+        },
+        {
+          "name": "hud3",
+          "x": 173,
+          "y": 40,
+          "width": 153,
+          "height": 13,
+          "top": 40,
+          "right": 326,
+          "bottom": 53,
+          "left": 173
+        },
+        {
+          "name": "hud7",
+          "x": 173,
+          "y": 53,
+          "width": 153,
+          "height": 16,
+          "top": 53,
+          "right": 326,
+          "bottom": 69,
+          "left": 173
+        },
+        {
+          "name": "hud8",
+          "x": 336,
+          "y": 18,
+          "width": 38,
+          "height": 38,
+          "top": 18,
+          "right": 374,
+          "bottom": 56,
+          "left": 336
+        },
+        {
+          "name": "radar",
+          "x": 306,
+          "y": 736,
+          "width": 76,
+          "height": 76,
+          "top": 736,
+          "right": 382,
+          "bottom": 812,
+          "left": 306
+        },
+        {
+          "name": "sound",
+          "x": 6,
+          "y": 354.46875,
+          "width": 34,
+          "height": 60,
+          "top": 354.46875,
+          "right": 40,
+          "bottom": 414.46875,
+          "left": 6
+        }
+      ],
+      "hero": {
+        "x": 195,
+        "y": 422
+      },
+      "anchor": {
+        "x": 28,
+        "y": 589
+      },
+      "svg": {
+        "x": 7.63557243347168,
+        "y": 568.6350708007812,
+        "width": 40.728851318359375,
+        "height": 40.7298583984375,
+        "top": 568.6350708007812,
+        "right": 48.364423751831055,
+        "bottom": 609.3649291992188,
+        "left": 7.63557243347168
+      },
+      "label": {
+        "x": 152.89999389648438,
+        "y": 559.9439697265625,
+        "width": 84,
+        "height": 27,
+        "top": 559.9439697265625,
+        "right": 236.89999389648438,
+        "bottom": 586.9439697265625,
+        "left": 152.89999389648438
+      },
+      "labelText": "◆ Караван · 2546 ед.",
+      "labelAria": null,
+      "fontSize": "11px",
+      "expectedDist": 2546,
+      "open": false,
+      "panelOpen": false,
+      "focus": "game",
+      "overlaps": [
+        {
+          "name": "card",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud0",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud1",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud2",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud3",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud7",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud8",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "radar",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "sound",
+          "icon": 0,
+          "label": 0
+        }
+      ],
+      "inViewport": true
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "state": "panels",
+      "obstacles": [
+        {
+          "name": "card",
+          "x": 52,
+          "y": 136,
+          "width": 290,
+          "height": 186.984375,
+          "top": 136,
+          "right": 342,
+          "bottom": 322.984375,
+          "left": 52
+        },
+        {
+          "name": "hud0",
+          "x": 10,
+          "y": 18,
+          "width": 153,
+          "height": 16,
+          "top": 18,
+          "right": 163,
+          "bottom": 34,
+          "left": 10
+        },
+        {
+          "name": "hud1",
+          "x": 44.234375,
+          "y": 40,
+          "width": 26,
+          "height": 26,
+          "top": 40,
+          "right": 70.234375,
+          "bottom": 66,
+          "left": 44.234375
+        },
+        {
+          "name": "hud2",
+          "x": 173,
+          "y": 18,
+          "width": 153,
+          "height": 24,
+          "top": 18,
+          "right": 326,
+          "bottom": 42,
+          "left": 173
+        },
+        {
+          "name": "hud3",
+          "x": 173,
+          "y": 40,
+          "width": 153,
+          "height": 13,
+          "top": 40,
+          "right": 326,
+          "bottom": 53,
+          "left": 173
+        },
+        {
+          "name": "hud7",
+          "x": 173,
+          "y": 53,
+          "width": 153,
+          "height": 16,
+          "top": 53,
+          "right": 326,
+          "bottom": 69,
+          "left": 173
+        },
+        {
+          "name": "hud8",
+          "x": 336,
+          "y": 18,
+          "width": 38,
+          "height": 38,
+          "top": 18,
+          "right": 374,
+          "bottom": 56,
+          "left": 336
+        },
+        {
+          "name": "radar",
+          "x": 306,
+          "y": 736,
+          "width": 76,
+          "height": 76,
+          "top": 736,
+          "right": 382,
+          "bottom": 812,
+          "left": 306
+        },
+        {
+          "name": "sound",
+          "x": 6,
+          "y": 354.46875,
+          "width": 34,
+          "height": 60,
+          "top": 354.46875,
+          "right": 40,
+          "bottom": 414.46875,
+          "left": 6
+        },
+        {
+          "name": "panel",
+          "x": 48,
+          "y": 354.46875,
+          "width": 240,
+          "height": 260.90625,
+          "top": 354.46875,
+          "right": 288,
+          "bottom": 615.375,
+          "left": 48
+        }
+      ],
+      "hero": {
+        "x": 195,
+        "y": 422
+      },
+      "anchor": {
+        "x": 28,
+        "y": 641.84
+      },
+      "svg": {
+        "x": 7.63557243347168,
+        "y": 621.47509765625,
+        "width": 40.728851318359375,
+        "height": 40.7298583984375,
+        "top": 621.47509765625,
+        "right": 48.364423751831055,
+        "bottom": 662.2049560546875,
+        "left": 7.63557243347168
+      },
+      "label": {
+        "x": 152.89999389648438,
+        "y": 621.375,
+        "width": 84,
+        "height": 27,
+        "top": 621.375,
+        "right": 236.89999389648438,
+        "bottom": 648.375,
+        "left": 152.89999389648438
+      },
+      "labelText": "◆ Караван · 2546 ед.",
+      "labelAria": null,
+      "fontSize": "11px",
+      "expectedDist": 2546,
+      "open": true,
+      "panelOpen": true,
+      "focus": "snd-more",
+      "overlaps": [
+        {
+          "name": "card",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud0",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud1",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud2",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud3",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud7",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud8",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "radar",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "sound",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "panel",
+          "icon": 0,
+          "label": 0
+        }
+      ],
+      "inViewport": true
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "state": "restored",
+      "obstacles": [
+        {
+          "name": "card",
+          "x": 52,
+          "y": 136,
+          "width": 290,
+          "height": 186.984375,
+          "top": 136,
+          "right": 342,
+          "bottom": 322.984375,
+          "left": 52
+        },
+        {
+          "name": "hud0",
+          "x": 10,
+          "y": 18,
+          "width": 153,
+          "height": 16,
+          "top": 18,
+          "right": 163,
+          "bottom": 34,
+          "left": 10
+        },
+        {
+          "name": "hud1",
+          "x": 44.234375,
+          "y": 40,
+          "width": 26,
+          "height": 26,
+          "top": 40,
+          "right": 70.234375,
+          "bottom": 66,
+          "left": 44.234375
+        },
+        {
+          "name": "hud2",
+          "x": 173,
+          "y": 18,
+          "width": 153,
+          "height": 24,
+          "top": 18,
+          "right": 326,
+          "bottom": 42,
+          "left": 173
+        },
+        {
+          "name": "hud3",
+          "x": 173,
+          "y": 40,
+          "width": 153,
+          "height": 13,
+          "top": 40,
+          "right": 326,
+          "bottom": 53,
+          "left": 173
+        },
+        {
+          "name": "hud7",
+          "x": 173,
+          "y": 53,
+          "width": 153,
+          "height": 16,
+          "top": 53,
+          "right": 326,
+          "bottom": 69,
+          "left": 173
+        },
+        {
+          "name": "hud8",
+          "x": 336,
+          "y": 18,
+          "width": 38,
+          "height": 38,
+          "top": 18,
+          "right": 374,
+          "bottom": 56,
+          "left": 336
+        },
+        {
+          "name": "radar",
+          "x": 306,
+          "y": 736,
+          "width": 76,
+          "height": 76,
+          "top": 736,
+          "right": 382,
+          "bottom": 812,
+          "left": 306
+        },
+        {
+          "name": "sound",
+          "x": 6,
+          "y": 354.46875,
+          "width": 34,
+          "height": 60,
+          "top": 354.46875,
+          "right": 40,
+          "bottom": 414.46875,
+          "left": 6
+        }
+      ],
+      "hero": {
+        "x": 195,
+        "y": 422
+      },
+      "anchor": {
+        "x": 28,
+        "y": 589
+      },
+      "svg": {
+        "x": 7.63557243347168,
+        "y": 568.6350708007812,
+        "width": 40.728851318359375,
+        "height": 40.7298583984375,
+        "top": 568.6350708007812,
+        "right": 48.364423751831055,
+        "bottom": 609.3649291992188,
+        "left": 7.63557243347168
+      },
+      "label": {
+        "x": 152.89999389648438,
+        "y": 559.9439697265625,
+        "width": 84,
+        "height": 27,
+        "top": 559.9439697265625,
+        "right": 236.89999389648438,
+        "bottom": 586.9439697265625,
+        "left": 152.89999389648438
+      },
+      "labelText": "◆ Караван · 2546 ед.",
+      "labelAria": null,
+      "fontSize": "11px",
+      "expectedDist": 2546,
+      "open": true,
+      "panelOpen": false,
+      "focus": "BODY",
+      "overlaps": [
+        {
+          "name": "card",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud0",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud1",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud2",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud3",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud7",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud8",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "radar",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "sound",
+          "icon": 0,
+          "label": 0
+        }
+      ],
+      "inViewport": true
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "state": "cache",
+      "cache": {
+        "steadyCalls": 120,
+        "boundsReads": 0,
+        "sizeReads": 0,
+        "instrumentedMs": 0.7,
+        "usPerCall": 4.5
+      }
+    },
+    {
+      "width": 844,
+      "height": 390,
+      "state": "closed",
+      "obstacles": [
+        {
+          "name": "card",
+          "x": 52,
+          "y": 96,
+          "width": 290,
+          "height": 54.21875,
+          "top": 96,
+          "right": 342,
+          "bottom": 150.21875,
+          "left": 52
+        },
+        {
+          "name": "hud0",
+          "x": 10,
+          "y": 22,
+          "width": 220,
+          "height": 16,
+          "top": 22,
+          "right": 230,
+          "bottom": 38,
+          "left": 10
+        },
+        {
+          "name": "hud1",
+          "x": 44.234375,
+          "y": 44,
+          "width": 30,
+          "height": 30,
+          "top": 44,
+          "right": 74.234375,
+          "bottom": 74,
+          "left": 44.234375
+        },
+        {
+          "name": "hud2",
+          "x": 357.390625,
+          "y": 22,
+          "width": 129.21875,
+          "height": 30,
+          "top": 22,
+          "right": 486.609375,
+          "bottom": 52,
+          "left": 357.390625
+        },
+        {
+          "name": "hud3",
+          "x": 357.390625,
+          "y": 50,
+          "width": 129.21875,
+          "height": 13,
+          "top": 50,
+          "right": 486.609375,
+          "bottom": 63,
+          "left": 357.390625
+        },
+        {
+          "name": "hud7",
+          "x": 357.390625,
+          "y": 63,
+          "width": 129.21875,
+          "height": 16,
+          "top": 63,
+          "right": 486.609375,
+          "bottom": 79,
+          "left": 357.390625
+        },
+        {
+          "name": "hud8",
+          "x": 640,
+          "y": 22,
+          "width": 38,
+          "height": 38,
+          "top": 22,
+          "right": 678,
+          "bottom": 60,
+          "left": 640
+        },
+        {
+          "name": "radar",
+          "x": 732,
+          "y": 254,
+          "width": 104,
+          "height": 104,
+          "top": 254,
+          "right": 836,
+          "bottom": 358,
+          "left": 732
+        },
+        {
+          "name": "sound",
+          "x": 6,
+          "y": 163.796875,
+          "width": 34,
+          "height": 60,
+          "top": 163.796875,
+          "right": 40,
+          "bottom": 223.796875,
+          "left": 6
+        }
+      ],
+      "hero": {
+        "x": 422,
+        "y": 195
+      },
+      "anchor": {
+        "x": 161.046,
+        "y": 362
+      },
+      "svg": {
+        "x": 140.68157958984375,
+        "y": 341.63507080078125,
+        "width": 40.728851318359375,
+        "height": 40.7298583984375,
+        "top": 341.63507080078125,
+        "right": 181.41043090820312,
+        "bottom": 382.36492919921875,
+        "left": 140.68157958984375
+      },
+      "label": {
+        "x": 177.89199829101562,
+        "y": 181.60000610351562,
+        "width": 84,
+        "height": 27,
+        "top": 181.60000610351562,
+        "right": 261.8919982910156,
+        "bottom": 208.60000610351562,
+        "left": 177.89199829101562
+      },
+      "labelText": "◆ Караван · 2546 ед.",
+      "labelAria": null,
+      "fontSize": "11px",
+      "expectedDist": 2546,
+      "open": false,
+      "panelOpen": false,
+      "focus": "game",
+      "overlaps": [
+        {
+          "name": "card",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud0",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud1",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud2",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud3",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud7",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud8",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "radar",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "sound",
+          "icon": 0,
+          "label": 0
+        }
+      ],
+      "inViewport": true
+    },
+    {
+      "width": 844,
+      "height": 390,
+      "state": "panels",
+      "obstacles": [
+        {
+          "name": "card",
+          "x": 52,
+          "y": 96,
+          "width": 290,
+          "height": 186.984375,
+          "top": 96,
+          "right": 342,
+          "bottom": 282.984375,
+          "left": 52
+        },
+        {
+          "name": "hud0",
+          "x": 10,
+          "y": 22,
+          "width": 220,
+          "height": 16,
+          "top": 22,
+          "right": 230,
+          "bottom": 38,
+          "left": 10
+        },
+        {
+          "name": "hud1",
+          "x": 44.234375,
+          "y": 44,
+          "width": 30,
+          "height": 30,
+          "top": 44,
+          "right": 74.234375,
+          "bottom": 74,
+          "left": 44.234375
+        },
+        {
+          "name": "hud2",
+          "x": 357.390625,
+          "y": 22,
+          "width": 129.21875,
+          "height": 30,
+          "top": 22,
+          "right": 486.609375,
+          "bottom": 52,
+          "left": 357.390625
+        },
+        {
+          "name": "hud3",
+          "x": 357.390625,
+          "y": 50,
+          "width": 129.21875,
+          "height": 13,
+          "top": 50,
+          "right": 486.609375,
+          "bottom": 63,
+          "left": 357.390625
+        },
+        {
+          "name": "hud7",
+          "x": 357.390625,
+          "y": 63,
+          "width": 129.21875,
+          "height": 16,
+          "top": 63,
+          "right": 486.609375,
+          "bottom": 79,
+          "left": 357.390625
+        },
+        {
+          "name": "hud8",
+          "x": 640,
+          "y": 22,
+          "width": 38,
+          "height": 38,
+          "top": 22,
+          "right": 678,
+          "bottom": 60,
+          "left": 640
+        },
+        {
+          "name": "radar",
+          "x": 732,
+          "y": 254,
+          "width": 104,
+          "height": 104,
+          "top": 254,
+          "right": 836,
+          "bottom": 358,
+          "left": 732
+        },
+        {
+          "name": "sound",
+          "x": 6,
+          "y": 163.796875,
+          "width": 34,
+          "height": 60,
+          "top": 163.796875,
+          "right": 40,
+          "bottom": 223.796875,
+          "left": 6
+        },
+        {
+          "name": "panel",
+          "x": 48,
+          "y": 163.796875,
+          "width": 240,
+          "height": 218.1875,
+          "top": 163.796875,
+          "right": 288,
+          "bottom": 381.984375,
+          "left": 48
+        }
+      ],
+      "hero": {
+        "x": 422,
+        "y": 195
+      },
+      "anchor": {
+        "x": 314.464,
+        "y": 362
+      },
+      "svg": {
+        "x": 294.09954833984375,
+        "y": 341.63507080078125,
+        "width": 40.7288818359375,
+        "height": 40.7298583984375,
+        "top": 341.63507080078125,
+        "right": 334.82843017578125,
+        "bottom": 382.36492919921875,
+        "left": 294.09954833984375
+      },
+      "label": {
+        "x": 379.8999938964844,
+        "y": 332.9440002441406,
+        "width": 84,
+        "height": 27,
+        "top": 332.9440002441406,
+        "right": 463.8999938964844,
+        "bottom": 359.9440002441406,
+        "left": 379.8999938964844
+      },
+      "labelText": "◆ Караван · 2546 ед.",
+      "labelAria": null,
+      "fontSize": "11px",
+      "expectedDist": 2546,
+      "open": true,
+      "panelOpen": true,
+      "focus": "snd-more",
+      "overlaps": [
+        {
+          "name": "card",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud0",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud1",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud2",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud3",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud7",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud8",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "radar",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "sound",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "panel",
+          "icon": 0,
+          "label": 0
+        }
+      ],
+      "inViewport": true
+    },
+    {
+      "width": 844,
+      "height": 390,
+      "state": "restored",
+      "obstacles": [
+        {
+          "name": "card",
+          "x": 52,
+          "y": 96,
+          "width": 290,
+          "height": 186.984375,
+          "top": 96,
+          "right": 342,
+          "bottom": 282.984375,
+          "left": 52
+        },
+        {
+          "name": "hud0",
+          "x": 10,
+          "y": 22,
+          "width": 220,
+          "height": 16,
+          "top": 22,
+          "right": 230,
+          "bottom": 38,
+          "left": 10
+        },
+        {
+          "name": "hud1",
+          "x": 44.234375,
+          "y": 44,
+          "width": 30,
+          "height": 30,
+          "top": 44,
+          "right": 74.234375,
+          "bottom": 74,
+          "left": 44.234375
+        },
+        {
+          "name": "hud2",
+          "x": 357.390625,
+          "y": 22,
+          "width": 129.21875,
+          "height": 30,
+          "top": 22,
+          "right": 486.609375,
+          "bottom": 52,
+          "left": 357.390625
+        },
+        {
+          "name": "hud3",
+          "x": 357.390625,
+          "y": 50,
+          "width": 129.21875,
+          "height": 13,
+          "top": 50,
+          "right": 486.609375,
+          "bottom": 63,
+          "left": 357.390625
+        },
+        {
+          "name": "hud7",
+          "x": 357.390625,
+          "y": 63,
+          "width": 129.21875,
+          "height": 16,
+          "top": 63,
+          "right": 486.609375,
+          "bottom": 79,
+          "left": 357.390625
+        },
+        {
+          "name": "hud8",
+          "x": 640,
+          "y": 22,
+          "width": 38,
+          "height": 38,
+          "top": 22,
+          "right": 678,
+          "bottom": 60,
+          "left": 640
+        },
+        {
+          "name": "radar",
+          "x": 732,
+          "y": 254,
+          "width": 104,
+          "height": 104,
+          "top": 254,
+          "right": 836,
+          "bottom": 358,
+          "left": 732
+        },
+        {
+          "name": "sound",
+          "x": 6,
+          "y": 163.796875,
+          "width": 34,
+          "height": 60,
+          "top": 163.796875,
+          "right": 40,
+          "bottom": 223.796875,
+          "left": 6
+        }
+      ],
+      "hero": {
+        "x": 422,
+        "y": 195
+      },
+      "anchor": {
+        "x": 255,
+        "y": 362
+      },
+      "svg": {
+        "x": 234.6355743408203,
+        "y": 341.63507080078125,
+        "width": 40.72886657714844,
+        "height": 40.7298583984375,
+        "top": 341.63507080078125,
+        "right": 275.36444091796875,
+        "bottom": 382.36492919921875,
+        "left": 234.6355743408203
+      },
+      "label": {
+        "x": 379.8999938964844,
+        "y": 332.9440002441406,
+        "width": 84,
+        "height": 27,
+        "top": 332.9440002441406,
+        "right": 463.8999938964844,
+        "bottom": 359.9440002441406,
+        "left": 379.8999938964844
+      },
+      "labelText": "◆ Караван · 2546 ед.",
+      "labelAria": null,
+      "fontSize": "11px",
+      "expectedDist": 2546,
+      "open": true,
+      "panelOpen": false,
+      "focus": "BODY",
+      "overlaps": [
+        {
+          "name": "card",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud0",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud1",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud2",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud3",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud7",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud8",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "radar",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "sound",
+          "icon": 0,
+          "label": 0
+        }
+      ],
+      "inViewport": true
+    },
+    {
+      "width": 844,
+      "height": 390,
+      "state": "cache",
+      "cache": {
+        "steadyCalls": 120,
+        "boundsReads": 0,
+        "sizeReads": 0,
+        "instrumentedMs": 0.7,
+        "usPerCall": 4.75
+      }
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "state": "closed",
+      "obstacles": [
+        {
+          "name": "card",
+          "x": 52,
+          "y": 136,
+          "width": 290,
+          "height": 54.21875,
+          "top": 136,
+          "right": 342,
+          "bottom": 190.21875,
+          "left": 52
+        },
+        {
+          "name": "hud0",
+          "x": 10,
+          "y": 22,
+          "width": 220,
+          "height": 16,
+          "top": 22,
+          "right": 230,
+          "bottom": 38,
+          "left": 10
+        },
+        {
+          "name": "hud1",
+          "x": 44.234375,
+          "y": 44,
+          "width": 30,
+          "height": 30,
+          "top": 44,
+          "right": 74.234375,
+          "bottom": 74,
+          "left": 44.234375
+        },
+        {
+          "name": "hud2",
+          "x": 575.390625,
+          "y": 22,
+          "width": 129.21875,
+          "height": 30,
+          "top": 22,
+          "right": 704.609375,
+          "bottom": 52,
+          "left": 575.390625
+        },
+        {
+          "name": "hud3",
+          "x": 575.390625,
+          "y": 50,
+          "width": 129.21875,
+          "height": 13,
+          "top": 50,
+          "right": 704.609375,
+          "bottom": 63,
+          "left": 575.390625
+        },
+        {
+          "name": "hud7",
+          "x": 575.390625,
+          "y": 63,
+          "width": 129.21875,
+          "height": 16,
+          "top": 63,
+          "right": 704.609375,
+          "bottom": 79,
+          "left": 575.390625
+        },
+        {
+          "name": "hud8",
+          "x": 1076,
+          "y": 22,
+          "width": 38,
+          "height": 38,
+          "top": 22,
+          "right": 1114,
+          "bottom": 60,
+          "left": 1076
+        },
+        {
+          "name": "radar",
+          "x": 1168,
+          "y": 584,
+          "width": 104,
+          "height": 104,
+          "top": 584,
+          "right": 1272,
+          "bottom": 688,
+          "left": 1168
+        },
+        {
+          "name": "sound",
+          "x": 6,
+          "y": 302.390625,
+          "width": 34,
+          "height": 60,
+          "top": 302.390625,
+          "right": 40,
+          "bottom": 362.390625,
+          "left": 6
+        }
+      ],
+      "hero": {
+        "x": 640,
+        "y": 360
+      },
+      "anchor": {
+        "x": 308,
+        "y": 692
+      },
+      "svg": {
+        "x": 287.63555908203125,
+        "y": 671.6350708007812,
+        "width": 40.7288818359375,
+        "height": 40.7298583984375,
+        "top": 671.6350708007812,
+        "right": 328.36444091796875,
+        "bottom": 712.3649291992188,
+        "left": 287.63555908203125
+      },
+      "label": {
+        "x": 597.9000244140625,
+        "y": 662.9439697265625,
+        "width": 84,
+        "height": 27,
+        "top": 662.9439697265625,
+        "right": 681.9000244140625,
+        "bottom": 689.9439697265625,
+        "left": 597.9000244140625
+      },
+      "labelText": "◆ Караван · 2546 ед.",
+      "labelAria": null,
+      "fontSize": "11px",
+      "expectedDist": 2546,
+      "open": false,
+      "panelOpen": false,
+      "focus": "game",
+      "overlaps": [
+        {
+          "name": "card",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud0",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud1",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud2",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud3",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud7",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud8",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "radar",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "sound",
+          "icon": 0,
+          "label": 0
+        }
+      ],
+      "inViewport": true
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "state": "panels",
+      "obstacles": [
+        {
+          "name": "card",
+          "x": 52,
+          "y": 136,
+          "width": 290,
+          "height": 186.984375,
+          "top": 136,
+          "right": 342,
+          "bottom": 322.984375,
+          "left": 52
+        },
+        {
+          "name": "hud0",
+          "x": 10,
+          "y": 22,
+          "width": 220,
+          "height": 16,
+          "top": 22,
+          "right": 230,
+          "bottom": 38,
+          "left": 10
+        },
+        {
+          "name": "hud1",
+          "x": 44.234375,
+          "y": 44,
+          "width": 30,
+          "height": 30,
+          "top": 44,
+          "right": 74.234375,
+          "bottom": 74,
+          "left": 44.234375
+        },
+        {
+          "name": "hud2",
+          "x": 575.390625,
+          "y": 22,
+          "width": 129.21875,
+          "height": 30,
+          "top": 22,
+          "right": 704.609375,
+          "bottom": 52,
+          "left": 575.390625
+        },
+        {
+          "name": "hud3",
+          "x": 575.390625,
+          "y": 50,
+          "width": 129.21875,
+          "height": 13,
+          "top": 50,
+          "right": 704.609375,
+          "bottom": 63,
+          "left": 575.390625
+        },
+        {
+          "name": "hud7",
+          "x": 575.390625,
+          "y": 63,
+          "width": 129.21875,
+          "height": 16,
+          "top": 63,
+          "right": 704.609375,
+          "bottom": 79,
+          "left": 575.390625
+        },
+        {
+          "name": "hud8",
+          "x": 1076,
+          "y": 22,
+          "width": 38,
+          "height": 38,
+          "top": 22,
+          "right": 1114,
+          "bottom": 60,
+          "left": 1076
+        },
+        {
+          "name": "radar",
+          "x": 1168,
+          "y": 584,
+          "width": 104,
+          "height": 104,
+          "top": 584,
+          "right": 1272,
+          "bottom": 688,
+          "left": 1168
+        },
+        {
+          "name": "sound",
+          "x": 6,
+          "y": 302.390625,
+          "width": 34,
+          "height": 60,
+          "top": 302.390625,
+          "right": 40,
+          "bottom": 362.390625,
+          "left": 6
+        },
+        {
+          "name": "panel",
+          "x": 48,
+          "y": 302.390625,
+          "width": 240,
+          "height": 285.90625,
+          "top": 302.390625,
+          "right": 288,
+          "bottom": 588.296875,
+          "left": 48
+        }
+      ],
+      "hero": {
+        "x": 640,
+        "y": 360
+      },
+      "anchor": {
+        "x": 308,
+        "y": 692
+      },
+      "svg": {
+        "x": 287.63555908203125,
+        "y": 671.6350708007812,
+        "width": 40.7288818359375,
+        "height": 40.7298583984375,
+        "top": 671.6350708007812,
+        "right": 328.36444091796875,
+        "bottom": 712.3649291992188,
+        "left": 287.63555908203125
+      },
+      "label": {
+        "x": 597.9000244140625,
+        "y": 662.9439697265625,
+        "width": 84,
+        "height": 27,
+        "top": 662.9439697265625,
+        "right": 681.9000244140625,
+        "bottom": 689.9439697265625,
+        "left": 597.9000244140625
+      },
+      "labelText": "◆ Караван · 2546 ед.",
+      "labelAria": null,
+      "fontSize": "11px",
+      "expectedDist": 2546,
+      "open": true,
+      "panelOpen": true,
+      "focus": "snd-more",
+      "overlaps": [
+        {
+          "name": "card",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud0",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud1",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud2",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud3",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud7",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud8",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "radar",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "sound",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "panel",
+          "icon": 0,
+          "label": 0
+        }
+      ],
+      "inViewport": true
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "state": "restored",
+      "obstacles": [
+        {
+          "name": "card",
+          "x": 52,
+          "y": 136,
+          "width": 290,
+          "height": 186.984375,
+          "top": 136,
+          "right": 342,
+          "bottom": 322.984375,
+          "left": 52
+        },
+        {
+          "name": "hud0",
+          "x": 10,
+          "y": 22,
+          "width": 220,
+          "height": 16,
+          "top": 22,
+          "right": 230,
+          "bottom": 38,
+          "left": 10
+        },
+        {
+          "name": "hud1",
+          "x": 44.234375,
+          "y": 44,
+          "width": 30,
+          "height": 30,
+          "top": 44,
+          "right": 74.234375,
+          "bottom": 74,
+          "left": 44.234375
+        },
+        {
+          "name": "hud2",
+          "x": 575.390625,
+          "y": 22,
+          "width": 129.21875,
+          "height": 30,
+          "top": 22,
+          "right": 704.609375,
+          "bottom": 52,
+          "left": 575.390625
+        },
+        {
+          "name": "hud3",
+          "x": 575.390625,
+          "y": 50,
+          "width": 129.21875,
+          "height": 13,
+          "top": 50,
+          "right": 704.609375,
+          "bottom": 63,
+          "left": 575.390625
+        },
+        {
+          "name": "hud7",
+          "x": 575.390625,
+          "y": 63,
+          "width": 129.21875,
+          "height": 16,
+          "top": 63,
+          "right": 704.609375,
+          "bottom": 79,
+          "left": 575.390625
+        },
+        {
+          "name": "hud8",
+          "x": 1076,
+          "y": 22,
+          "width": 38,
+          "height": 38,
+          "top": 22,
+          "right": 1114,
+          "bottom": 60,
+          "left": 1076
+        },
+        {
+          "name": "radar",
+          "x": 1168,
+          "y": 584,
+          "width": 104,
+          "height": 104,
+          "top": 584,
+          "right": 1272,
+          "bottom": 688,
+          "left": 1168
+        },
+        {
+          "name": "sound",
+          "x": 6,
+          "y": 302.390625,
+          "width": 34,
+          "height": 60,
+          "top": 302.390625,
+          "right": 40,
+          "bottom": 362.390625,
+          "left": 6
+        }
+      ],
+      "hero": {
+        "x": 640,
+        "y": 360
+      },
+      "anchor": {
+        "x": 308,
+        "y": 692
+      },
+      "svg": {
+        "x": 287.63555908203125,
+        "y": 671.6350708007812,
+        "width": 40.7288818359375,
+        "height": 40.7298583984375,
+        "top": 671.6350708007812,
+        "right": 328.36444091796875,
+        "bottom": 712.3649291992188,
+        "left": 287.63555908203125
+      },
+      "label": {
+        "x": 597.9000244140625,
+        "y": 662.9439697265625,
+        "width": 84,
+        "height": 27,
+        "top": 662.9439697265625,
+        "right": 681.9000244140625,
+        "bottom": 689.9439697265625,
+        "left": 597.9000244140625
+      },
+      "labelText": "◆ Караван · 2546 ед.",
+      "labelAria": null,
+      "fontSize": "11px",
+      "expectedDist": 2546,
+      "open": true,
+      "panelOpen": false,
+      "focus": "BODY",
+      "overlaps": [
+        {
+          "name": "card",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud0",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud1",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud2",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud3",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud7",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "hud8",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "radar",
+          "icon": 0,
+          "label": 0
+        },
+        {
+          "name": "sound",
+          "icon": 0,
+          "label": 0
+        }
+      ],
+      "inViewport": true
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "state": "cache",
+      "cache": {
+        "steadyCalls": 120,
+        "boundsReads": 0,
+        "sizeReads": 0,
+        "instrumentedMs": 0.5,
+        "usPerCall": 3.58
+      }
+    }
+  ],
+  "errors": []
+}

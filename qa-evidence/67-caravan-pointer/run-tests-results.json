@@ -1,0 +1,590 @@
+{
+  "node": "v24.18.0",
+  "results": [
+    {
+      "suite": "artifacts-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "builds-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "caravan-placement-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "caravans-client-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "caravans-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "codec-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "combat-footprint-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "confluences-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "contact-order-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "control-boundaries-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "control-contact-phase-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "control-delivery-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "control-separation-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "control-shield-turn-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "daily-armor-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "daily-client-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "daily-fusion-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "daily-glass-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "daily-horde-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "daily-legacy-http-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "daily-review-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "daily-support-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "daily-swarm-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "daily-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "deploy-vibecode-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "display-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "duos2-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "feedback-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "finale-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "flash-support-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "forge-log-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "fortune-forge-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "fusion-effect-source-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "fusion-focus-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "fusion-inheritance-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "fusion-key-recovery-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "fusion-shield-state-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "fusion-signature-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "hero-perks-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "horde-client-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "horde-client-transport-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "horde-combat-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "horde-compatibility-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "horde-mode-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "horde-movement-gap-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "horde-resync-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "horde-review-game-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "horde-round-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "horde-sniper-origin-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "horde-transport-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "lobby-invites-client-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "lobby-invites-http-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "lobby-invites-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "mobility-body-birth-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "mobility-body-clock-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "mobility-client-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "mobility-contact-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "mobility-coop-review-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "mobility-coop-scope-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "mobility-expiry-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "mobility-fusion-integration-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "mobility-guard-requeue-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "mobility-horde-integration-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "mobility-main45-integration-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "mobility-numeric-zero-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "mobility-projectile-boundary-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "mobility-request-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "mobility-ring-projection-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "mobility-ring-review-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "mobility-support-integration-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "mobility-target-review-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "mobility-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "mobility-time-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "mobility-zero-body-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "movement-client-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "movement-net-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "mr1-review-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "offer-identity-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "offer-refresh-client-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "outpost-client-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "outpost-cohort-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "outpost-duo-offer-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "outpost-safe-position-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "outpost-sniper-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "outpost-sniper-warning-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "outpost-spawn-budget-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "outposts-density-client-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "outposts-density-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "outposts-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "projectile-expiry-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "reaction-support-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "results-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "run-history-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "sim-runner-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "sim-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "slash-corner-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "sniper-lowfps-warning-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "sniper-thaw-warning-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "solo-night-pressure-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "support-client-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "support-contact-time-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "support-control-state-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "support-fusion-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "support-gift-chain-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "support-gift-state-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "support-horde-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "support-mark-attacker-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "support-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "telegraph-pause-client-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "v19-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "v20-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "v22-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "v29-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "visual-settings-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "wave2-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "wave4-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "weapon-roles-test.js",
+      "status": "PASS",
+      "exitCode": 0
+    }
+  ]
+}
