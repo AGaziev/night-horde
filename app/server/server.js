@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Hub, sanitizeName } from './game.js';
+import { createFixedStep } from './fixed-step.js';
 import { runStore, logText } from './runlog.js';
 import { readFeedback, saveFeedback } from './feedback.js';
 import { createLobbyInvites, inviteCapacity, inviteDelivery } from './lobby-invites.js';
@@ -642,23 +643,14 @@ server.on('upgrade', (req, socket, head) => {
 
 // --- game loop: one interval for all rooms ---
 
-// Fixed steps with catch-up, so game time (snapshot tm) keeps pace with the wall clock after short
-// event-loop stalls; clients derive their render clock from it. Longer stalls are dropped.
-const TICK_DT = 1 / TICK_HZ;
-const MAX_CATCH_UP = 0.25;
-let last = performance.now();
-let acc = 0;
+// Fixed steps with catch-up (see fixed-step.js): short event-loop stalls are caught up, longer ones are dropped.
+const ticker = createFixedStep({ hz: TICK_HZ, start: performance.now() });
 setInterval(() => {
-	const now = performance.now();
-	acc = Math.min(MAX_CATCH_UP, acc + Math.max(0, (now - last) / 1000));
-	last = now;
+	const steps = ticker.advance(performance.now());
 	try {
-		while (acc >= TICK_DT) {
-			acc -= TICK_DT;
-			hub.tick(TICK_DT);
-		}
+		for (let i = 0; i < steps; i++) hub.tick(ticker.dt);
 	} catch (e) {
-		acc = 0;
+		ticker.reset();
 		console.error('tick error', e);
 	}
 }, 1000 / TICK_HZ);
