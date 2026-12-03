@@ -1,0 +1,2238 @@
+{
+  "head": "66144c5c638f1644a16d591c09fd46799fa85b2a",
+  "node": "v24.18.0",
+  "rows": [
+    {
+      "name": "desktop-weapon-mouse-timer",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "mobile": false,
+      "reduce": false,
+      "kind": "weapon",
+      "how": "click",
+      "close": "timer",
+      "coop": false,
+      "queue": 1,
+      "pause": null,
+      "before": {
+        "request": 1,
+        "time": 0.39999999999999997,
+        "frozen": true,
+        "weapons": [
+          [
+            "whip",
+            3
+          ]
+        ],
+        "passives": [],
+        "rerolls": 2,
+        "offer": [
+          "whip",
+          "forge",
+          "magnet"
+        ]
+      },
+      "mid": {
+        "request": 2,
+        "time": 0.39999999999999997,
+        "frozen": true,
+        "weapons": [
+          [
+            "whip",
+            4
+          ]
+        ],
+        "passives": [],
+        "rerolls": 3,
+        "lastReforge": {
+          "t": "reforge",
+          "source": "forge",
+          "result": {
+            "id": "whip",
+            "kind": "weapon",
+            "name": "Клинок",
+            "from": 3,
+            "to": 4,
+            "rar": 3,
+            "bonus": "+1 переброс"
+          }
+        },
+        "offer": [
+          "whip",
+          "counterweight",
+          "anchor"
+        ]
+      },
+      "end": {
+        "request": 3,
+        "time": 0.39999999999999997,
+        "frozen": true,
+        "weapons": [
+          [
+            "whip",
+            4
+          ]
+        ],
+        "passives": [],
+        "rerolls": 3,
+        "lastReforge": {
+          "t": "reforge",
+          "source": "forge",
+          "result": {
+            "id": "whip",
+            "kind": "weapon",
+            "name": "Клинок",
+            "from": 3,
+            "to": 4,
+            "rar": 3,
+            "bonus": "+1 переброс"
+          }
+        },
+        "offer": [
+          "whip",
+          "counterweight",
+          "anchor"
+        ]
+      },
+      "flip": {
+        "vw": 1280,
+        "vh": 800,
+        "cards": 1,
+        "card": {
+          "x": 640,
+          "y": 598.9207763671875,
+          "width": 0,
+          "height": 136.955322265625,
+          "top": 598.9207763671875,
+          "right": 640,
+          "bottom": 735.8760986328125,
+          "left": 640
+        },
+        "cont": {
+          "x": 560,
+          "y": 740,
+          "width": 160,
+          "height": 30,
+          "top": 740,
+          "right": 720,
+          "bottom": 770,
+          "left": 560
+        },
+        "cardInside": true,
+        "contInside": true,
+        "contEnabled": false,
+        "contVisible": true,
+        "focus": "",
+        "text": "ПЕРЕКОВКА ⚔ Клинок Ур. 3 → 4 +1 переброс",
+        "flipping": true,
+        "role": "status",
+        "rerollVisible": false,
+        "overflowX": false,
+        "hudTime": "00:00"
+      },
+      "readable": {
+        "vw": 1280,
+        "vh": 800,
+        "cards": 1,
+        "card": {
+          "x": 490,
+          "y": 602.796875,
+          "width": 300,
+          "height": 129.203125,
+          "top": 602.796875,
+          "right": 790,
+          "bottom": 732,
+          "left": 490
+        },
+        "cont": {
+          "x": 560,
+          "y": 740,
+          "width": 160,
+          "height": 30,
+          "top": 740,
+          "right": 720,
+          "bottom": 770,
+          "left": 560
+        },
+        "cardInside": true,
+        "contInside": true,
+        "contEnabled": true,
+        "contVisible": true,
+        "focus": "levelup-continue",
+        "text": "ПЕРЕКОВКА ⚔ Клинок Ур. 3 → 4 +1 переброс",
+        "flipping": true,
+        "role": "status",
+        "rerollVisible": false,
+        "overflowX": false,
+        "hudTime": "00:00"
+      },
+      "early": {
+        "vw": 1280,
+        "vh": 800,
+        "cards": 1,
+        "card": {
+          "x": 490,
+          "y": 602.796875,
+          "width": 300,
+          "height": 129.203125,
+          "top": 602.796875,
+          "right": 790,
+          "bottom": 732,
+          "left": 490
+        },
+        "cont": {
+          "x": 560,
+          "y": 740,
+          "width": 160,
+          "height": 30,
+          "top": 740,
+          "right": 720,
+          "bottom": 770,
+          "left": 560
+        },
+        "cardInside": true,
+        "contInside": true,
+        "contEnabled": true,
+        "contVisible": true,
+        "focus": "levelup-continue",
+        "text": "ПЕРЕКОВКА ⚔ Клинок Ур. 3 → 4 +1 переброс",
+        "flipping": true,
+        "role": "status",
+        "rerollVisible": false,
+        "overflowX": false,
+        "hudTime": "00:00"
+      },
+      "after": {
+        "vw": 1280,
+        "vh": 800,
+        "cards": 3,
+        "card": {
+          "x": 260,
+          "y": 472.6875,
+          "width": 248,
+          "height": 223.3125,
+          "top": 472.6875,
+          "right": 508,
+          "bottom": 696,
+          "left": 260
+        },
+        "cont": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "cardInside": true,
+        "contInside": true,
+        "contEnabled": false,
+        "contVisible": false,
+        "focus": "",
+        "text": "1 ОРУЖИЕ · ● КРУГ ⚔ Клинок ОБЫЧНАЯ Ур. 5 урон 28→36, перезарядка 1→0.9, дальность 145→160, ширина 52→58 ⚡ эволюция с «Сила» на 5 ур.",
+        "flipping": false,
+        "role": null,
+        "rerollVisible": true,
+        "overflowX": false,
+        "hudTime": "00:00"
+      },
+      "t": {
+        "back": 1495.199999988079,
+        "closed": 6779.099999964237,
+        "readable": 1777.5
+      },
+      "heldMs": 5001.599999964237,
+      "flipMs": 282.30000001192093,
+      "errors": [],
+      "paused": false
+    },
+    {
+      "name": "desktop-weapon-keys-enter-reduced",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "mobile": false,
+      "reduce": true,
+      "kind": "weapon",
+      "how": "key",
+      "close": "enter",
+      "coop": false,
+      "queue": 1,
+      "pause": null,
+      "before": {
+        "request": 4,
+        "time": 0.39999999999999997,
+        "frozen": true,
+        "weapons": [
+          [
+            "whip",
+            3
+          ]
+        ],
+        "passives": [],
+        "rerolls": 2,
+        "offer": [
+          "whip",
+          "forge",
+          "traps"
+        ]
+      },
+      "mid": {
+        "request": 5,
+        "time": 0.39999999999999997,
+        "frozen": true,
+        "weapons": [
+          [
+            "whip",
+            4
+          ]
+        ],
+        "passives": [],
+        "rerolls": 3,
+        "lastReforge": {
+          "t": "reforge",
+          "source": "forge",
+          "result": {
+            "id": "whip",
+            "kind": "weapon",
+            "name": "Клинок",
+            "from": 3,
+            "to": 4,
+            "rar": 3,
+            "bonus": "+1 переброс"
+          }
+        },
+        "offer": [
+          "whip",
+          "orbit",
+          "regen"
+        ]
+      },
+      "end": {
+        "request": 6,
+        "time": 0.39999999999999997,
+        "frozen": true,
+        "weapons": [
+          [
+            "whip",
+            4
+          ]
+        ],
+        "passives": [],
+        "rerolls": 3,
+        "lastReforge": {
+          "t": "reforge",
+          "source": "forge",
+          "result": {
+            "id": "whip",
+            "kind": "weapon",
+            "name": "Клинок",
+            "from": 3,
+            "to": 4,
+            "rar": 3,
+            "bonus": "+1 переброс"
+          }
+        },
+        "offer": [
+          "whip",
+          "orbit",
+          "regen"
+        ]
+      },
+      "flip": {
+        "vw": 1280,
+        "vh": 800,
+        "cards": 1,
+        "card": {
+          "x": 490,
+          "y": 602.796875,
+          "width": 300,
+          "height": 129.203125,
+          "top": 602.796875,
+          "right": 790,
+          "bottom": 732,
+          "left": 490
+        },
+        "cont": {
+          "x": 560,
+          "y": 740,
+          "width": 160,
+          "height": 30,
+          "top": 740,
+          "right": 720,
+          "bottom": 770,
+          "left": 560
+        },
+        "cardInside": true,
+        "contInside": true,
+        "contEnabled": true,
+        "contVisible": true,
+        "focus": "levelup-continue",
+        "text": "ПЕРЕКОВКА ⚔ Клинок Ур. 3 → 4 +1 переброс",
+        "flipping": false,
+        "role": "status",
+        "rerollVisible": false,
+        "overflowX": false,
+        "hudTime": "00:00"
+      },
+      "readable": {
+        "vw": 1280,
+        "vh": 800,
+        "cards": 1,
+        "card": {
+          "x": 490,
+          "y": 602.796875,
+          "width": 300,
+          "height": 129.203125,
+          "top": 602.796875,
+          "right": 790,
+          "bottom": 732,
+          "left": 490
+        },
+        "cont": {
+          "x": 560,
+          "y": 740,
+          "width": 160,
+          "height": 30,
+          "top": 740,
+          "right": 720,
+          "bottom": 770,
+          "left": 560
+        },
+        "cardInside": true,
+        "contInside": true,
+        "contEnabled": true,
+        "contVisible": true,
+        "focus": "levelup-continue",
+        "text": "ПЕРЕКОВКА ⚔ Клинок Ур. 3 → 4 +1 переброс",
+        "flipping": false,
+        "role": "status",
+        "rerollVisible": false,
+        "overflowX": false,
+        "hudTime": "00:00"
+      },
+      "early": null,
+      "after": {
+        "vw": 1280,
+        "vh": 800,
+        "cards": 3,
+        "card": {
+          "x": 260,
+          "y": 486.734375,
+          "width": 248,
+          "height": 209.265625,
+          "top": 486.734375,
+          "right": 508,
+          "bottom": 696,
+          "left": 260
+        },
+        "cont": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "cardInside": true,
+        "contInside": true,
+        "contEnabled": false,
+        "contVisible": false,
+        "focus": "",
+        "text": "1 ОРУЖИЕ · ● КРУГ ⚔ Клинок ОБЫЧНАЯ Ур. 5 урон 28→36, перезарядка 1→0.9, дальность 145→160, ширина 52→58 ⚡ эволюция с «Сила» на 5 ур.",
+        "flipping": false,
+        "role": null,
+        "rerollVisible": true,
+        "overflowX": false,
+        "hudTime": "00:00"
+      },
+      "t": {
+        "back": 1327.5,
+        "closed": 2355.900000035763,
+        "readable": 1327.5
+      },
+      "heldMs": 1028.4000000357628,
+      "flipMs": 0,
+      "errors": [],
+      "paused": false
+    },
+    {
+      "name": "desktop-artifact-escape",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "mobile": false,
+      "reduce": false,
+      "kind": "passive",
+      "how": "key",
+      "close": "escape",
+      "coop": false,
+      "queue": 1,
+      "pause": null,
+      "before": {
+        "request": 7,
+        "time": 0.4333333333333333,
+        "frozen": true,
+        "weapons": [
+          [
+            "whip",
+            5
+          ]
+        ],
+        "passives": [
+          [
+            "might",
+            2
+          ]
+        ],
+        "rerolls": 2,
+        "offer": [
+          "crescent",
+          "forge",
+          "might"
+        ]
+      },
+      "mid": {
+        "request": 8,
+        "time": 0.4333333333333333,
+        "frozen": true,
+        "weapons": [
+          [
+            "whip",
+            5
+          ]
+        ],
+        "passives": [
+          [
+            "might",
+            3
+          ]
+        ],
+        "rerolls": 2,
+        "lastReforge": {
+          "t": "reforge",
+          "source": "forge",
+          "result": {
+            "id": "might",
+            "kind": "passive",
+            "name": "Сила",
+            "from": 2,
+            "to": 3,
+            "rar": 3,
+            "val": 0.26,
+            "bonus": "+26% урона"
+          }
+        },
+        "offer": [
+          "might",
+          "ward",
+          "mail"
+        ]
+      },
+      "end": {
+        "request": 9,
+        "time": 0.4333333333333333,
+        "frozen": true,
+        "weapons": [
+          [
+            "whip",
+            5
+          ]
+        ],
+        "passives": [
+          [
+            "might",
+            3
+          ]
+        ],
+        "rerolls": 2,
+        "lastReforge": {
+          "t": "reforge",
+          "source": "forge",
+          "result": {
+            "id": "might",
+            "kind": "passive",
+            "name": "Сила",
+            "from": 2,
+            "to": 3,
+            "rar": 3,
+            "val": 0.26,
+            "bonus": "+26% урона"
+          }
+        },
+        "offer": [
+          "might",
+          "ward",
+          "mail"
+        ]
+      },
+      "flip": {
+        "vw": 1280,
+        "vh": 800,
+        "cards": 1,
+        "card": {
+          "x": 640,
+          "y": 598.9207763671875,
+          "width": 0,
+          "height": 136.955322265625,
+          "top": 598.9207763671875,
+          "right": 640,
+          "bottom": 735.8760986328125,
+          "left": 640
+        },
+        "cont": {
+          "x": 560,
+          "y": 740,
+          "width": 160,
+          "height": 30,
+          "top": 740,
+          "right": 720,
+          "bottom": 770,
+          "left": 560
+        },
+        "cardInside": true,
+        "contInside": true,
+        "contEnabled": false,
+        "contVisible": true,
+        "focus": "game",
+        "text": "ПЕРЕКОВКА 💪 Сила Ур. 2 → 3 +26% урона",
+        "flipping": true,
+        "role": "status",
+        "rerollVisible": false,
+        "overflowX": false,
+        "hudTime": "00:00"
+      },
+      "readable": {
+        "vw": 1280,
+        "vh": 800,
+        "cards": 1,
+        "card": {
+          "x": 490,
+          "y": 602.796875,
+          "width": 300,
+          "height": 129.203125,
+          "top": 602.796875,
+          "right": 790,
+          "bottom": 732,
+          "left": 490
+        },
+        "cont": {
+          "x": 560,
+          "y": 740,
+          "width": 160,
+          "height": 30,
+          "top": 740,
+          "right": 720,
+          "bottom": 770,
+          "left": 560
+        },
+        "cardInside": true,
+        "contInside": true,
+        "contEnabled": true,
+        "contVisible": true,
+        "focus": "levelup-continue",
+        "text": "ПЕРЕКОВКА 💪 Сила Ур. 2 → 3 +26% урона",
+        "flipping": true,
+        "role": "status",
+        "rerollVisible": false,
+        "overflowX": false,
+        "hudTime": "00:00"
+      },
+      "early": null,
+      "after": {
+        "vw": 1280,
+        "vh": 800,
+        "cards": 3,
+        "card": {
+          "x": 260,
+          "y": 472.6875,
+          "width": 248,
+          "height": 223.3125,
+          "top": 472.6875,
+          "right": 508,
+          "bottom": 696,
+          "left": 260
+        },
+        "cont": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "cardInside": true,
+        "contInside": true,
+        "contEnabled": false,
+        "contVisible": false,
+        "focus": "",
+        "text": "1 АРТЕФАКТ 💪 Сила ОБЫЧНАЯ Ур. 4 +8% урона",
+        "flipping": false,
+        "role": null,
+        "rerollVisible": true,
+        "overflowX": false,
+        "hudTime": "00:00"
+      },
+      "t": {
+        "back": 1360,
+        "closed": 2743.800000011921,
+        "readable": 1640.4000000357628
+      },
+      "heldMs": 1103.3999999761581,
+      "flipMs": 280.4000000357628,
+      "errors": [],
+      "paused": false
+    },
+    {
+      "name": "mobile390-artifact-tap-continue",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "mobile": true,
+      "reduce": false,
+      "kind": "passive",
+      "how": "tap",
+      "close": "button",
+      "coop": false,
+      "queue": 1,
+      "pause": null,
+      "before": {
+        "request": 10,
+        "time": 0.39999999999999997,
+        "frozen": true,
+        "weapons": [
+          [
+            "whip",
+            5
+          ]
+        ],
+        "passives": [
+          [
+            "might",
+            2
+          ]
+        ],
+        "rerolls": 2,
+        "offer": [
+          "crescent",
+          "forge",
+          "might"
+        ]
+      },
+      "mid": {
+        "request": 11,
+        "time": 0.39999999999999997,
+        "frozen": true,
+        "weapons": [
+          [
+            "whip",
+            5
+          ]
+        ],
+        "passives": [
+          [
+            "might",
+            3
+          ]
+        ],
+        "rerolls": 2,
+        "lastReforge": {
+          "t": "reforge",
+          "source": "forge",
+          "result": {
+            "id": "might",
+            "kind": "passive",
+            "name": "Сила",
+            "from": 2,
+            "to": 3,
+            "rar": 3,
+            "val": 0.26,
+            "bonus": "+26% урона"
+          }
+        },
+        "offer": [
+          "might",
+          "ward",
+          "area"
+        ]
+      },
+      "end": {
+        "request": 12,
+        "time": 0.39999999999999997,
+        "frozen": true,
+        "weapons": [
+          [
+            "whip",
+            5
+          ]
+        ],
+        "passives": [
+          [
+            "might",
+            3
+          ]
+        ],
+        "rerolls": 2,
+        "lastReforge": {
+          "t": "reforge",
+          "source": "forge",
+          "result": {
+            "id": "might",
+            "kind": "passive",
+            "name": "Сила",
+            "from": 2,
+            "to": 3,
+            "rar": 3,
+            "val": 0.26,
+            "bonus": "+26% урона"
+          }
+        },
+        "offer": [
+          "might",
+          "ward",
+          "area"
+        ]
+      },
+      "flip": {
+        "vw": 390,
+        "vh": 844,
+        "cards": 1,
+        "card": {
+          "x": 195,
+          "y": 651.7789306640625,
+          "width": 0,
+          "height": 130.926513671875,
+          "top": 651.7789306640625,
+          "right": 195,
+          "bottom": 782.7054443359375,
+          "left": 195
+        },
+        "cont": {
+          "x": 8,
+          "y": 785,
+          "width": 374,
+          "height": 29,
+          "top": 785,
+          "right": 382,
+          "bottom": 814,
+          "left": 8
+        },
+        "cardInside": true,
+        "contInside": true,
+        "contEnabled": false,
+        "contVisible": true,
+        "focus": "",
+        "text": "💪 Сила Ур. 2 → 3 +26% урона",
+        "flipping": true,
+        "role": "status",
+        "rerollVisible": false,
+        "overflowX": false,
+        "hudTime": "00:00"
+      },
+      "readable": {
+        "vw": 390,
+        "vh": 844,
+        "cards": 1,
+        "card": {
+          "x": 45,
+          "y": 655.484375,
+          "width": 300,
+          "height": 123.515625,
+          "top": 655.484375,
+          "right": 345,
+          "bottom": 779,
+          "left": 45
+        },
+        "cont": {
+          "x": 8,
+          "y": 785,
+          "width": 374,
+          "height": 29,
+          "top": 785,
+          "right": 382,
+          "bottom": 814,
+          "left": 8
+        },
+        "cardInside": true,
+        "contInside": true,
+        "contEnabled": true,
+        "contVisible": true,
+        "focus": "levelup-continue",
+        "text": "💪 Сила Ур. 2 → 3 +26% урона",
+        "flipping": true,
+        "role": "status",
+        "rerollVisible": false,
+        "overflowX": false,
+        "hudTime": "00:00"
+      },
+      "early": {
+        "vw": 390,
+        "vh": 844,
+        "cards": 1,
+        "card": {
+          "x": 45,
+          "y": 655.484375,
+          "width": 300,
+          "height": 123.515625,
+          "top": 655.484375,
+          "right": 345,
+          "bottom": 779,
+          "left": 45
+        },
+        "cont": {
+          "x": 8,
+          "y": 785,
+          "width": 374,
+          "height": 29,
+          "top": 785,
+          "right": 382,
+          "bottom": 814,
+          "left": 8
+        },
+        "cardInside": true,
+        "contInside": true,
+        "contEnabled": true,
+        "contVisible": true,
+        "focus": "levelup-continue",
+        "text": "💪 Сила Ур. 2 → 3 +26% урона",
+        "flipping": true,
+        "role": "status",
+        "rerollVisible": false,
+        "overflowX": true,
+        "hudTime": "00:00"
+      },
+      "after": {
+        "vw": 390,
+        "vh": 844,
+        "cards": 3,
+        "card": {
+          "x": 8,
+          "y": 479.265625,
+          "width": 120.65625,
+          "height": 262.734375,
+          "top": 479.265625,
+          "right": 128.65625,
+          "bottom": 742,
+          "left": 8
+        },
+        "cont": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "cardInside": true,
+        "contInside": true,
+        "contEnabled": false,
+        "contVisible": false,
+        "focus": "",
+        "text": "1 💪 Сила РЕДКАЯ Ур. 4 +11% урона",
+        "flipping": false,
+        "role": null,
+        "rerollVisible": true,
+        "overflowX": false,
+        "hudTime": "00:00"
+      },
+      "t": {
+        "back": 1257.9000000357628,
+        "closed": 2623.900000035763,
+        "readable": 1540.800000011921
+      },
+      "heldMs": 1083.1000000238419,
+      "flipMs": 282.89999997615814,
+      "errors": [],
+      "paused": false
+    },
+    {
+      "name": "mobile320-weapon-tap-timer",
+      "viewport": {
+        "width": 320,
+        "height": 568
+      },
+      "mobile": true,
+      "reduce": false,
+      "kind": "weapon",
+      "how": "tap",
+      "close": "timer",
+      "coop": false,
+      "queue": 1,
+      "pause": null,
+      "before": {
+        "request": 13,
+        "time": 0.39999999999999997,
+        "frozen": true,
+        "weapons": [
+          [
+            "whip",
+            3
+          ]
+        ],
+        "passives": [],
+        "rerolls": 2,
+        "offer": [
+          "whip",
+          "forge",
+          "orbit"
+        ]
+      },
+      "mid": {
+        "request": 14,
+        "time": 0.39999999999999997,
+        "frozen": true,
+        "weapons": [
+          [
+            "whip",
+            4
+          ]
+        ],
+        "passives": [],
+        "rerolls": 3,
+        "lastReforge": {
+          "t": "reforge",
+          "source": "forge",
+          "result": {
+            "id": "whip",
+            "kind": "weapon",
+            "name": "Клинок",
+            "from": 3,
+            "to": 4,
+            "rar": 3,
+            "bonus": "+1 переброс"
+          }
+        },
+        "offer": [
+          "whip",
+          "orbit",
+          "forge"
+        ]
+      },
+      "end": {
+        "request": 15,
+        "time": 0.39999999999999997,
+        "frozen": true,
+        "weapons": [
+          [
+            "whip",
+            4
+          ]
+        ],
+        "passives": [],
+        "rerolls": 3,
+        "lastReforge": {
+          "t": "reforge",
+          "source": "forge",
+          "result": {
+            "id": "whip",
+            "kind": "weapon",
+            "name": "Клинок",
+            "from": 3,
+            "to": 4,
+            "rar": 3,
+            "bonus": "+1 переброс"
+          }
+        },
+        "offer": [
+          "whip",
+          "orbit",
+          "forge"
+        ]
+      },
+      "flip": {
+        "vw": 320,
+        "vh": 568,
+        "cards": 1,
+        "card": {
+          "x": 160,
+          "y": 375.7789001464844,
+          "width": 0,
+          "height": 130.92657470703125,
+          "top": 375.7789001464844,
+          "right": 160,
+          "bottom": 506.7054748535156,
+          "left": 160
+        },
+        "cont": {
+          "x": 8,
+          "y": 509,
+          "width": 304,
+          "height": 29,
+          "top": 509,
+          "right": 312,
+          "bottom": 538,
+          "left": 8
+        },
+        "cardInside": true,
+        "contInside": true,
+        "contEnabled": false,
+        "contVisible": true,
+        "focus": "",
+        "text": "⚔ Клинок Ур. 3 → 4 +1 переброс",
+        "flipping": true,
+        "role": "status",
+        "rerollVisible": false,
+        "overflowX": false,
+        "hudTime": "00:00"
+      },
+      "readable": {
+        "vw": 320,
+        "vh": 568,
+        "cards": 1,
+        "card": {
+          "x": 10,
+          "y": 379.484375,
+          "width": 300,
+          "height": 123.515625,
+          "top": 379.484375,
+          "right": 310,
+          "bottom": 503,
+          "left": 10
+        },
+        "cont": {
+          "x": 8,
+          "y": 509,
+          "width": 304,
+          "height": 29,
+          "top": 509,
+          "right": 312,
+          "bottom": 538,
+          "left": 8
+        },
+        "cardInside": true,
+        "contInside": true,
+        "contEnabled": true,
+        "contVisible": true,
+        "focus": "levelup-continue",
+        "text": "⚔ Клинок Ур. 3 → 4 +1 переброс",
+        "flipping": true,
+        "role": "status",
+        "rerollVisible": false,
+        "overflowX": false,
+        "hudTime": "00:00"
+      },
+      "early": {
+        "vw": 320,
+        "vh": 568,
+        "cards": 1,
+        "card": {
+          "x": 10,
+          "y": 379.484375,
+          "width": 300,
+          "height": 123.515625,
+          "top": 379.484375,
+          "right": 310,
+          "bottom": 503,
+          "left": 10
+        },
+        "cont": {
+          "x": 8,
+          "y": 509,
+          "width": 304,
+          "height": 29,
+          "top": 509,
+          "right": 312,
+          "bottom": 538,
+          "left": 8
+        },
+        "cardInside": true,
+        "contInside": true,
+        "contEnabled": true,
+        "contVisible": true,
+        "focus": "levelup-continue",
+        "text": "⚔ Клинок Ур. 3 → 4 +1 переброс",
+        "flipping": true,
+        "role": "status",
+        "rerollVisible": false,
+        "overflowX": false,
+        "hudTime": "00:00"
+      },
+      "after": {
+        "vw": 320,
+        "vh": 568,
+        "cards": 3,
+        "card": {
+          "x": 8,
+          "y": 145.5625,
+          "width": 97.328125,
+          "height": 285.4375,
+          "top": 145.5625,
+          "right": 105.328125,
+          "bottom": 431,
+          "left": 8
+        },
+        "cont": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "cardInside": true,
+        "contInside": true,
+        "contEnabled": false,
+        "contVisible": false,
+        "focus": "",
+        "text": "1 ⚔ Клинок ОБЫЧНАЯ Ур. 5 урон 28→36, перезарядка 1→0.9, дальность 145→160, ширина 52→58 ⚡ эволюция с «Сила» на 5 ур.",
+        "flipping": false,
+        "role": null,
+        "rerollVisible": true,
+        "overflowX": false,
+        "hudTime": "00:00"
+      },
+      "t": {
+        "back": 1139.3999999761581,
+        "closed": 6422.399999976158,
+        "readable": 1421.800000011921
+      },
+      "heldMs": 5000.599999964237,
+      "flipMs": 282.4000000357628,
+      "errors": [],
+      "paused": false
+    },
+    {
+      "name": "mobile390-coop-weapon-timer",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "mobile": true,
+      "reduce": false,
+      "kind": "weapon",
+      "how": "tap",
+      "close": "timer",
+      "coop": true,
+      "queue": 1,
+      "pause": null,
+      "before": {
+        "request": 16,
+        "time": 0.36666666666666664,
+        "frozen": false,
+        "weapons": [
+          [
+            "whip",
+            3
+          ]
+        ],
+        "passives": [],
+        "rerolls": 2,
+        "offer": [
+          "whip",
+          "forge",
+          "ember"
+        ]
+      },
+      "mid": {
+        "request": 17,
+        "time": 1.466666666666668,
+        "frozen": false,
+        "weapons": [
+          [
+            "whip",
+            4
+          ]
+        ],
+        "passives": [],
+        "rerolls": 3,
+        "lastReforge": {
+          "t": "reforge",
+          "source": "forge",
+          "result": {
+            "id": "whip",
+            "kind": "weapon",
+            "name": "Клинок",
+            "from": 3,
+            "to": 4,
+            "rar": 3,
+            "bonus": "+1 переброс"
+          }
+        },
+        "offer": [
+          "whip",
+          "knives",
+          "crit"
+        ]
+      },
+      "end": {
+        "request": 18,
+        "time": 6.6333333333333195,
+        "frozen": false,
+        "weapons": [
+          [
+            "whip",
+            4
+          ]
+        ],
+        "passives": [],
+        "rerolls": 3,
+        "lastReforge": {
+          "t": "reforge",
+          "source": "forge",
+          "result": {
+            "id": "whip",
+            "kind": "weapon",
+            "name": "Клинок",
+            "from": 3,
+            "to": 4,
+            "rar": 3,
+            "bonus": "+1 переброс"
+          }
+        },
+        "offer": [
+          "whip",
+          "knives",
+          "crit"
+        ]
+      },
+      "flip": {
+        "vw": 390,
+        "vh": 844,
+        "cards": 1,
+        "card": {
+          "x": 195,
+          "y": 651.7789306640625,
+          "width": 0,
+          "height": 130.926513671875,
+          "top": 651.7789306640625,
+          "right": 195,
+          "bottom": 782.7054443359375,
+          "left": 195
+        },
+        "cont": {
+          "x": 8,
+          "y": 785,
+          "width": 374,
+          "height": 29,
+          "top": 785,
+          "right": 382,
+          "bottom": 814,
+          "left": 8
+        },
+        "cardInside": true,
+        "contInside": true,
+        "contEnabled": false,
+        "contVisible": true,
+        "focus": "",
+        "text": "⚔ Клинок Ур. 3 → 4 +1 переброс",
+        "flipping": true,
+        "role": "status",
+        "rerollVisible": false,
+        "overflowX": false,
+        "hudTime": "00:00"
+      },
+      "readable": {
+        "vw": 390,
+        "vh": 844,
+        "cards": 1,
+        "card": {
+          "x": 45,
+          "y": 655.484375,
+          "width": 300,
+          "height": 123.515625,
+          "top": 655.484375,
+          "right": 345,
+          "bottom": 779,
+          "left": 45
+        },
+        "cont": {
+          "x": 8,
+          "y": 785,
+          "width": 374,
+          "height": 29,
+          "top": 785,
+          "right": 382,
+          "bottom": 814,
+          "left": 8
+        },
+        "cardInside": true,
+        "contInside": true,
+        "contEnabled": true,
+        "contVisible": true,
+        "focus": "levelup-continue",
+        "text": "⚔ Клинок Ур. 3 → 4 +1 переброс",
+        "flipping": true,
+        "role": "status",
+        "rerollVisible": false,
+        "overflowX": false,
+        "hudTime": "00:01"
+      },
+      "early": {
+        "vw": 390,
+        "vh": 844,
+        "cards": 1,
+        "card": {
+          "x": 45,
+          "y": 655.484375,
+          "width": 300,
+          "height": 123.515625,
+          "top": 655.484375,
+          "right": 345,
+          "bottom": 779,
+          "left": 45
+        },
+        "cont": {
+          "x": 8,
+          "y": 785,
+          "width": 374,
+          "height": 29,
+          "top": 785,
+          "right": 382,
+          "bottom": 814,
+          "left": 8
+        },
+        "cardInside": true,
+        "contInside": true,
+        "contEnabled": true,
+        "contVisible": true,
+        "focus": "levelup-continue",
+        "text": "⚔ Клинок Ур. 3 → 4 +1 переброс",
+        "flipping": true,
+        "role": "status",
+        "rerollVisible": false,
+        "overflowX": false,
+        "hudTime": "00:03"
+      },
+      "after": {
+        "vw": 390,
+        "vh": 844,
+        "cards": 3,
+        "card": {
+          "x": 8,
+          "y": 522.609375,
+          "width": 120.65625,
+          "height": 219.390625,
+          "top": 522.609375,
+          "right": 128.65625,
+          "bottom": 742,
+          "left": 8
+        },
+        "cont": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "cardInside": true,
+        "contInside": true,
+        "contEnabled": false,
+        "contVisible": false,
+        "focus": "",
+        "text": "1 ⚔ Клинок ЭПИЧЕСКАЯ Ур. 5 урон 28→36, перезарядка 1→0.9, дальность 145→160, ширина 52→58 ⚡ эволюция с «Сила» на 5 ур.",
+        "flipping": false,
+        "role": null,
+        "rerollVisible": true,
+        "overflowX": false,
+        "hudTime": "00:06"
+      },
+      "t": {
+        "back": 1491.8999999761581,
+        "closed": 6773.799999952316,
+        "readable": 1772.7999999523163
+      },
+      "heldMs": 5001,
+      "flipMs": 280.89999997615814,
+      "errors": [],
+      "paused": false
+    },
+    {
+      "name": "desktop-solo-nothing-queued-pause-button",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "mobile": false,
+      "reduce": false,
+      "kind": "weapon",
+      "how": "click",
+      "close": "timer",
+      "coop": false,
+      "queue": 0,
+      "pause": {
+        "running": {
+          "request": 21,
+          "time": 1.3333333333333341,
+          "frozen": false,
+          "weapons": [
+            [
+              "whip",
+              4
+            ]
+          ],
+          "passives": [],
+          "rerolls": 3,
+          "lastReforge": {
+            "t": "reforge",
+            "source": "forge",
+            "result": {
+              "id": "whip",
+              "kind": "weapon",
+              "name": "Клинок",
+              "from": 3,
+              "to": 4,
+              "rar": 3,
+              "bonus": "+1 переброс"
+            }
+          }
+        },
+        "at": {
+          "request": 22,
+          "time": 1.3333333333333341,
+          "frozen": true,
+          "weapons": [
+            [
+              "whip",
+              4
+            ]
+          ],
+          "passives": [],
+          "rerolls": 3,
+          "lastReforge": {
+            "t": "reforge",
+            "source": "forge",
+            "result": {
+              "id": "whip",
+              "kind": "weapon",
+              "name": "Клинок",
+              "from": 3,
+              "to": 4,
+              "rar": 3,
+              "bonus": "+1 переброс"
+            }
+          }
+        },
+        "later": {
+          "request": 23,
+          "time": 1.3333333333333341,
+          "frozen": true,
+          "weapons": [
+            [
+              "whip",
+              4
+            ]
+          ],
+          "passives": [],
+          "rerolls": 3,
+          "lastReforge": {
+            "t": "reforge",
+            "source": "forge",
+            "result": {
+              "id": "whip",
+              "kind": "weapon",
+              "name": "Клинок",
+              "from": 3,
+              "to": 4,
+              "rar": 3,
+              "bonus": "+1 переброс"
+            }
+          }
+        },
+        "held": {
+          "vw": 1280,
+          "vh": 800,
+          "cards": 1,
+          "card": {
+            "x": 490,
+            "y": 602.796875,
+            "width": 300,
+            "height": 129.203125,
+            "top": 602.796875,
+            "right": 790,
+            "bottom": 732,
+            "left": 490
+          },
+          "cont": {
+            "x": 560,
+            "y": 740,
+            "width": 160,
+            "height": 30,
+            "top": 740,
+            "right": 720,
+            "bottom": 770,
+            "left": 560
+          },
+          "cardInside": true,
+          "contInside": true,
+          "contEnabled": true,
+          "contVisible": true,
+          "focus": "pause-resume",
+          "text": "ПЕРЕКОВКА ⚔ Клинок Ур. 3 → 4 +1 переброс",
+          "flipping": true,
+          "role": "status",
+          "rerollVisible": false,
+          "overflowX": false,
+          "hudTime": "00:01"
+        },
+        "resumed": {
+          "vw": 1280,
+          "vh": 800,
+          "cards": 1,
+          "card": {
+            "x": 490,
+            "y": 602.796875,
+            "width": 300,
+            "height": 129.203125,
+            "top": 602.796875,
+            "right": 790,
+            "bottom": 732,
+            "left": 490
+          },
+          "cont": {
+            "x": 560,
+            "y": 740,
+            "width": 160,
+            "height": 30,
+            "top": 740,
+            "right": 720,
+            "bottom": 770,
+            "left": 560
+          },
+          "cardInside": true,
+          "contInside": true,
+          "contEnabled": true,
+          "contVisible": true,
+          "focus": "",
+          "text": "ПЕРЕКОВКА ⚔ Клинок Ур. 3 → 4 +1 переброс",
+          "flipping": true,
+          "role": "status",
+          "rerollVisible": false,
+          "overflowX": true,
+          "hudTime": "00:01"
+        },
+        "menu": true
+      },
+      "before": {
+        "request": 19,
+        "time": 0.39999999999999997,
+        "frozen": true,
+        "weapons": [
+          [
+            "whip",
+            3
+          ]
+        ],
+        "passives": [],
+        "rerolls": 2,
+        "offer": [
+          "whip",
+          "forge",
+          "vigor"
+        ]
+      },
+      "mid": {
+        "request": 20,
+        "time": 1.0333333333333332,
+        "frozen": false,
+        "weapons": [
+          [
+            "whip",
+            4
+          ]
+        ],
+        "passives": [],
+        "rerolls": 3,
+        "lastReforge": {
+          "t": "reforge",
+          "source": "forge",
+          "result": {
+            "id": "whip",
+            "kind": "weapon",
+            "name": "Клинок",
+            "from": 3,
+            "to": 4,
+            "rar": 3,
+            "bonus": "+1 переброс"
+          }
+        }
+      },
+      "end": {
+        "request": 24,
+        "time": 6.133333333333321,
+        "frozen": false,
+        "weapons": [
+          [
+            "whip",
+            4
+          ]
+        ],
+        "passives": [],
+        "rerolls": 3,
+        "lastReforge": {
+          "t": "reforge",
+          "source": "forge",
+          "result": {
+            "id": "whip",
+            "kind": "weapon",
+            "name": "Клинок",
+            "from": 3,
+            "to": 4,
+            "rar": 3,
+            "bonus": "+1 переброс"
+          }
+        }
+      },
+      "flip": {
+        "vw": 1280,
+        "vh": 800,
+        "cards": 1,
+        "card": {
+          "x": 640,
+          "y": 598.9207763671875,
+          "width": 0,
+          "height": 136.955322265625,
+          "top": 598.9207763671875,
+          "right": 640,
+          "bottom": 735.8760986328125,
+          "left": 640
+        },
+        "cont": {
+          "x": 560,
+          "y": 740,
+          "width": 160,
+          "height": 30,
+          "top": 740,
+          "right": 720,
+          "bottom": 770,
+          "left": 560
+        },
+        "cardInside": true,
+        "contInside": true,
+        "contEnabled": false,
+        "contVisible": true,
+        "focus": "",
+        "text": "ПЕРЕКОВКА ⚔ Клинок Ур. 3 → 4 +1 переброс",
+        "flipping": true,
+        "role": "status",
+        "rerollVisible": false,
+        "overflowX": false,
+        "hudTime": "00:00"
+      },
+      "readable": {
+        "vw": 1280,
+        "vh": 800,
+        "cards": 1,
+        "card": {
+          "x": 490,
+          "y": 602.796875,
+          "width": 300,
+          "height": 129.203125,
+          "top": 602.796875,
+          "right": 790,
+          "bottom": 732,
+          "left": 490
+        },
+        "cont": {
+          "x": 560,
+          "y": 740,
+          "width": 160,
+          "height": 30,
+          "top": 740,
+          "right": 720,
+          "bottom": 770,
+          "left": 560
+        },
+        "cardInside": true,
+        "contInside": true,
+        "contEnabled": true,
+        "contVisible": true,
+        "focus": "levelup-continue",
+        "text": "ПЕРЕКОВКА ⚔ Клинок Ур. 3 → 4 +1 переброс",
+        "flipping": true,
+        "role": "status",
+        "rerollVisible": false,
+        "overflowX": false,
+        "hudTime": "00:00"
+      },
+      "early": {
+        "vw": 1280,
+        "vh": 800,
+        "cards": 1,
+        "card": {
+          "x": 490,
+          "y": 602.796875,
+          "width": 300,
+          "height": 129.203125,
+          "top": 602.796875,
+          "right": 790,
+          "bottom": 732,
+          "left": 490
+        },
+        "cont": {
+          "x": 560,
+          "y": 740,
+          "width": 160,
+          "height": 30,
+          "top": 740,
+          "right": 720,
+          "bottom": 770,
+          "left": 560
+        },
+        "cardInside": true,
+        "contInside": true,
+        "contEnabled": true,
+        "contVisible": true,
+        "focus": "",
+        "text": "ПЕРЕКОВКА ⚔ Клинок Ур. 3 → 4 +1 переброс",
+        "flipping": true,
+        "role": "status",
+        "rerollVisible": false,
+        "overflowX": false,
+        "hudTime": "00:03"
+      },
+      "after": {
+        "vw": 1280,
+        "vh": 800,
+        "cards": 1,
+        "card": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "cont": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "cardInside": true,
+        "contInside": true,
+        "contEnabled": false,
+        "contVisible": false,
+        "focus": "",
+        "text": "перековка⚔КлинокУр. 3 → 4+1 переброс",
+        "flipping": true,
+        "role": null,
+        "rerollVisible": true,
+        "overflowX": false,
+        "hudTime": "00:05"
+      },
+      "t": {
+        "back": 1450.8999999761581,
+        "closed": 13064.399999976158,
+        "readable": 1731.800000011921
+      },
+      "heldMs": 11332.599999964237,
+      "flipMs": 280.9000000357628,
+      "errors": [],
+      "paused": false
+    },
+    {
+      "name": "mobile390-solo-nothing-queued-background-tab",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "mobile": true,
+      "reduce": false,
+      "kind": "weapon",
+      "how": "tap",
+      "close": "timer",
+      "coop": false,
+      "queue": 0,
+      "pause": {
+        "running": {
+          "request": 27,
+          "time": 1.2000000000000004,
+          "frozen": false,
+          "weapons": [
+            [
+              "whip",
+              4
+            ]
+          ],
+          "passives": [],
+          "rerolls": 3,
+          "lastReforge": {
+            "t": "reforge",
+            "source": "forge",
+            "result": {
+              "id": "whip",
+              "kind": "weapon",
+              "name": "Клинок",
+              "from": 3,
+              "to": 4,
+              "rar": 3,
+              "bonus": "+1 переброс"
+            }
+          }
+        },
+        "at": {
+          "request": 28,
+          "time": 1.2000000000000004,
+          "frozen": true,
+          "weapons": [
+            [
+              "whip",
+              4
+            ]
+          ],
+          "passives": [],
+          "rerolls": 3,
+          "lastReforge": {
+            "t": "reforge",
+            "source": "forge",
+            "result": {
+              "id": "whip",
+              "kind": "weapon",
+              "name": "Клинок",
+              "from": 3,
+              "to": 4,
+              "rar": 3,
+              "bonus": "+1 переброс"
+            }
+          }
+        },
+        "later": {
+          "request": 29,
+          "time": 1.2000000000000004,
+          "frozen": true,
+          "weapons": [
+            [
+              "whip",
+              4
+            ]
+          ],
+          "passives": [],
+          "rerolls": 3,
+          "lastReforge": {
+            "t": "reforge",
+            "source": "forge",
+            "result": {
+              "id": "whip",
+              "kind": "weapon",
+              "name": "Клинок",
+              "from": 3,
+              "to": 4,
+              "rar": 3,
+              "bonus": "+1 переброс"
+            }
+          }
+        },
+        "held": {
+          "vw": 390,
+          "vh": 844,
+          "cards": 1,
+          "card": {
+            "x": 45,
+            "y": 655.484375,
+            "width": 300,
+            "height": 123.515625,
+            "top": 655.484375,
+            "right": 345,
+            "bottom": 779,
+            "left": 45
+          },
+          "cont": {
+            "x": 8,
+            "y": 785,
+            "width": 374,
+            "height": 29,
+            "top": 785,
+            "right": 382,
+            "bottom": 814,
+            "left": 8
+          },
+          "cardInside": true,
+          "contInside": true,
+          "contEnabled": true,
+          "contVisible": true,
+          "focus": "pause-resume",
+          "text": "⚔ Клинок Ур. 3 → 4 +1 переброс",
+          "flipping": true,
+          "role": "status",
+          "rerollVisible": false,
+          "overflowX": false,
+          "hudTime": "00:01"
+        },
+        "resumed": {
+          "vw": 390,
+          "vh": 844,
+          "cards": 1,
+          "card": {
+            "x": 45,
+            "y": 655.484375,
+            "width": 300,
+            "height": 123.515625,
+            "top": 655.484375,
+            "right": 345,
+            "bottom": 779,
+            "left": 45
+          },
+          "cont": {
+            "x": 8,
+            "y": 785,
+            "width": 374,
+            "height": 29,
+            "top": 785,
+            "right": 382,
+            "bottom": 814,
+            "left": 8
+          },
+          "cardInside": true,
+          "contInside": true,
+          "contEnabled": true,
+          "contVisible": true,
+          "focus": "",
+          "text": "⚔ Клинок Ур. 3 → 4 +1 переброс",
+          "flipping": true,
+          "role": "status",
+          "rerollVisible": false,
+          "overflowX": false,
+          "hudTime": "00:01"
+        },
+        "menu": true
+      },
+      "before": {
+        "request": 25,
+        "time": 0.39999999999999997,
+        "frozen": true,
+        "weapons": [
+          [
+            "whip",
+            3
+          ]
+        ],
+        "passives": [],
+        "rerolls": 2,
+        "offer": [
+          "whip",
+          "forge",
+          "ward"
+        ]
+      },
+      "mid": {
+        "request": 26,
+        "time": 0.8999999999999999,
+        "frozen": false,
+        "weapons": [
+          [
+            "whip",
+            4
+          ]
+        ],
+        "passives": [],
+        "rerolls": 3,
+        "lastReforge": {
+          "t": "reforge",
+          "source": "forge",
+          "result": {
+            "id": "whip",
+            "kind": "weapon",
+            "name": "Клинок",
+            "from": 3,
+            "to": 4,
+            "rar": 3,
+            "bonus": "+1 переброс"
+          }
+        }
+      },
+      "end": {
+        "request": 30,
+        "time": 6.099999999999988,
+        "frozen": false,
+        "weapons": [
+          [
+            "whip",
+            4
+          ]
+        ],
+        "passives": [],
+        "rerolls": 3,
+        "lastReforge": {
+          "t": "reforge",
+          "source": "forge",
+          "result": {
+            "id": "whip",
+            "kind": "weapon",
+            "name": "Клинок",
+            "from": 3,
+            "to": 4,
+            "rar": 3,
+            "bonus": "+1 переброс"
+          }
+        }
+      },
+      "flip": {
+        "vw": 390,
+        "vh": 844,
+        "cards": 1,
+        "card": {
+          "x": 195,
+          "y": 651.7789306640625,
+          "width": 0,
+          "height": 130.926513671875,
+          "top": 651.7789306640625,
+          "right": 195,
+          "bottom": 782.7054443359375,
+          "left": 195
+        },
+        "cont": {
+          "x": 8,
+          "y": 785,
+          "width": 374,
+          "height": 29,
+          "top": 785,
+          "right": 382,
+          "bottom": 814,
+          "left": 8
+        },
+        "cardInside": true,
+        "contInside": true,
+        "contEnabled": false,
+        "contVisible": true,
+        "focus": "",
+        "text": "⚔ Клинок Ур. 3 → 4 +1 переброс",
+        "flipping": true,
+        "role": "status",
+        "rerollVisible": false,
+        "overflowX": false,
+        "hudTime": "00:00"
+      },
+      "readable": {
+        "vw": 390,
+        "vh": 844,
+        "cards": 1,
+        "card": {
+          "x": 45,
+          "y": 655.484375,
+          "width": 300,
+          "height": 123.515625,
+          "top": 655.484375,
+          "right": 345,
+          "bottom": 779,
+          "left": 45
+        },
+        "cont": {
+          "x": 8,
+          "y": 785,
+          "width": 374,
+          "height": 29,
+          "top": 785,
+          "right": 382,
+          "bottom": 814,
+          "left": 8
+        },
+        "cardInside": true,
+        "contInside": true,
+        "contEnabled": true,
+        "contVisible": true,
+        "focus": "levelup-continue",
+        "text": "⚔ Клинок Ур. 3 → 4 +1 переброс",
+        "flipping": true,
+        "role": "status",
+        "rerollVisible": false,
+        "overflowX": false,
+        "hudTime": "00:00"
+      },
+      "early": {
+        "vw": 390,
+        "vh": 844,
+        "cards": 1,
+        "card": {
+          "x": 45,
+          "y": 655.484375,
+          "width": 300,
+          "height": 123.515625,
+          "top": 655.484375,
+          "right": 345,
+          "bottom": 779,
+          "left": 45
+        },
+        "cont": {
+          "x": 8,
+          "y": 785,
+          "width": 374,
+          "height": 29,
+          "top": 785,
+          "right": 382,
+          "bottom": 814,
+          "left": 8
+        },
+        "cardInside": true,
+        "contInside": true,
+        "contEnabled": true,
+        "contVisible": true,
+        "focus": "",
+        "text": "⚔ Клинок Ур. 3 → 4 +1 переброс",
+        "flipping": true,
+        "role": "status",
+        "rerollVisible": false,
+        "overflowX": false,
+        "hudTime": "00:03"
+      },
+      "after": {
+        "vw": 390,
+        "vh": 844,
+        "cards": 1,
+        "card": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "cont": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "cardInside": true,
+        "contInside": true,
+        "contEnabled": false,
+        "contVisible": false,
+        "focus": "",
+        "text": "перековка⚔КлинокУр. 3 → 4+1 переброс",
+        "flipping": true,
+        "role": null,
+        "rerollVisible": true,
+        "overflowX": false,
+        "hudTime": "00:05"
+      },
+      "t": {
+        "back": 1378.5,
+        "closed": 12789.599999964237,
+        "readable": 1661.0999999642372
+      },
+      "heldMs": 11128.5,
+      "flipMs": 282.5999999642372,
+      "errors": [],
+      "paused": false
+    }
+  ]
+}
