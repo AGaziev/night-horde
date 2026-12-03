@@ -125,6 +125,22 @@ for (const r of [p.icon,p.label]) {
 }
 console.log('Caravan placement: actual568x320 SW expanded-card geometry,4px fallback, both parts safe: OK');
 
+// Issue #67: the sound panel open beside the card (real 568x320 box) leaves only a ~40px strip in SW.
+const panels = fixture.boxes.concat({left:48,top:134.390625,width:240,height:177.59375,right:288,bottom:311.984375});
+assert.equal(caravanPlacement(fixture.icon,{...fixture.label},panels,568,320,Math.PI*.75),null,'the full 84px label cannot fit beside both panels');
+const small = 40.7298583984375*.85, compactIcon = {left:fixture.icon.left,top:fixture.icon.top,width:small,height:small,right:fixture.icon.left+small,bottom:fixture.icon.top+small};
+const compactLabel = {left:fixture.label.left,top:fixture.label.top,width:39.86,height:12,right:fixture.label.left+39.86,bottom:fixture.label.top+12};
+const c = caravanPlacement(compactIcon,compactLabel,panels,568,320,Math.PI*.75,{stack:true});
+assert.ok(c,'compact label and smaller icon fit the strip');
+for (const r of [c.icon,c.label]) {
+ assert.ok((r.left+r.right)/2<284 && (r.top+r.bottom)/2>160,'keep the SW bearing');
+ assert.ok(r.left>=c.gap && r.right<=568-c.gap && r.top>=c.gap && r.bottom<=320-c.gap);
+ for (const b of panels) assert.ok(r.right<=b.left-c.gap || r.left>=b.right+c.gap || r.bottom<=b.top-c.gap || r.top>=b.bottom+c.gap);
+}
+assert.ok(c.label.right<=c.icon.left-c.gap || c.label.left>=c.icon.right+c.gap || c.label.bottom<=c.icon.top-c.gap || c.label.top>=c.icon.bottom+c.gap,'label does not cover the icon');
+assert.ok(Math.max(c.label.top-c.icon.bottom,c.icon.top-c.label.bottom)<=c.gap+.001,'stacked label sits right next to its icon');
+console.log('Caravan placement: 568x320 SW card+sound panel, full label impossible, compact pair stacked and safe: OK');
+
 const wnwFixture = {
   "icon": {
     "x": 164.2238311767578,
