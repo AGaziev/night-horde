@@ -41,6 +41,7 @@ try {
 	renderer.drawCaravan(ctx, game);
 	assert.ok(text.includes('◆ Караван · 0/14'));
 	assert.ok(renderer.arrowList(game, 0).some(arrow => arrow.kind === 'caravan' && arrow.name.includes('1200')));
+	assert.equal(renderer.arrowList(game, 0).find(arrow => arrow.kind === 'caravan').dist, 1200, 'numeric distance feeds the compact label');
 	game.onSnapshot({ tm: 220, p: [], e: [], fx: [], cv: { ...cv, status: 'open', killed: 14 } });
 	game.view.b = game.latest(); ui.updateHud(game);
 	assert.match(written.get('hud-caravan-status.text'), /заберите груз/);

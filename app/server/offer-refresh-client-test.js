@@ -47,10 +47,12 @@ function fixed(value, action) { const old = Math.random; Math.random = () => val
 
 async function harness() {
 	const nodes = new Map(), node = (id) => { if (!nodes.has(id)) nodes.set(id, new Node()); return nodes.get(id); };
-	const saved = { document: globalThis.document, now: performance.now, setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
+	const saved = { document: globalThis.document, now: performance.now, setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout, Option: globalThis.Option };
 	let clock = 0, timers = [];
 	globalThis.document = { getElementById: node, createElement: (tag) => new Node(tag), querySelectorAll: () => [], activeElement: null };
 	performance.now = () => clock;
+	// The Altar swap list uses `new Option(text, value)`, which Node lacks.
+	globalThis.Option = class extends Node { constructor(text = '', value = '') { super('option'); this.text = text; this.value = value; } };
 	globalThis.setTimeout = (fn, ms) => { const t = { fn, at: clock + ms }; timers.push(t); return t; };
 	globalThis.clearTimeout = (t) => { timers = timers.filter((x) => x !== t); };
 	const { UI } = await import('data:text/javascript;base64,' + Buffer.from(uiSource).toString('base64'));
@@ -63,7 +65,7 @@ async function harness() {
 	};
 	const restore = () => {
 		globalThis.document = saved.document; performance.now = saved.now;
-		globalThis.setTimeout = saved.setTimeout; globalThis.clearTimeout = saved.clearTimeout;
+		globalThis.setTimeout = saved.setTimeout; globalThis.clearTimeout = saved.clearTimeout; globalThis.Option = saved.Option;
 	};
 	return { ui, Game, box: node('levelup-cards'), advance, reveals, restore };
 }
@@ -275,5 +277,35 @@ test('#24: a reroll the server accepted is a new draw even when the same cards c
 		assert.equal(box.children.filter((w) => w.classes.has('card-veil')).length, n, 'chest cards are dealt face down again');
 		advance(600 * n + 1);
 		assert.ok(reply.choices.every((_, i) => ui.cardReady(i)));
+	} finally { restore(); }
+});
+
+// #79: an artifact reforge under an open Altar swap redraws the «Какой артефакт отдать» list with the new level.
+test('#79: a reforge refreshing the open Altar swap shows «Сила · ур. 4» in the list', async () => {
+	const { ui, box, restore } = await harness();
+	try {
+		const sent = [], r = new Room('ALTAR-REFRESH', (pid, msg) => sent.push({ pid, msg: structuredClone(msg) }));
+		r.addPlayer(1, 'One', 'knight'); r.addPlayer(2, 'Two', 'witch'); r.start();
+		const h = r.heroes.get(1);
+		h.weapons = new Map(); h.passives = new Map([['might', 3], ...['crit', 'mail', 'area', 'regen', 'magnet'].map(id => [id, 5])]);
+		h.pval = {}; h.forgeUsed = true; h.offer = null; r.recalcMods(h); r.updateCombos(h);
+		r.offerAltarSwap(h); h.queue = 1;
+		const lvl = () => sent.findLast(x => x.pid === h.pid && x.msg.t === 'lvl').msg;
+		const options = () => box.children.map((w) => w.querySelectorAll('option').map((o) => o.text));
+		const first = lvl();
+		assert.equal(ui.showOffer(first), true, 'a new draw');
+		const n = box.children.length;
+		assert.ok(n > 0 && options().every((list) => list.includes('Сила · ур. 3')));
+
+		fixed(0, () => r.legendaryReforge(h, 'outposts'));
+		const fresh = lvl();
+		assert.notEqual(fresh.offerEpoch, first.offerEpoch);
+		assert.equal(ui.showOffer(fresh), false, 'a refresh is not a new draw');
+		assert.equal(box.children.length, n, 'the same cards');
+		assert.equal(ui.levelup.hidden, false, 'the panel stays open');
+		for (const list of options()) {
+			assert.ok(list.includes('Сила · ур. 4'), 'the list shows the reforged level');
+			assert.ok(!list.includes('Сила · ур. 3'));
+		}
 	} finally { restore(); }
 });

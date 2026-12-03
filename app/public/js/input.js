@@ -20,6 +20,7 @@ export class Input {
 		this.onSkip = null;
 		this.onBan = null;
 		this.onDash = null;
+		this.onSpectate = null;
 		this.out = { x: 0, y: 0 };
 
 		addEventListener('keydown', (e) => {
@@ -40,6 +41,7 @@ export class Input {
 			else if (e.code === 'KeyR' && this.onReroll) this.onReroll();
 			else if (e.code === 'KeyX' && this.onSkip) this.onSkip();
 			else if (e.code === 'KeyB' && this.onBan) this.onBan();
+			else if ((e.code === 'KeyQ' || e.code === 'KeyE') && this.enabled && this.onSpectate) this.onSpectate(e.code === 'KeyQ' ? -1 : 1);
 		});
 		addEventListener('keyup', (e) => {
 			const k = KEYS[e.code];
