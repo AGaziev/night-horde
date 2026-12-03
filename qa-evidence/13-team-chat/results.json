@@ -1,0 +1,99 @@
+{
+  "node": "v24.18.0",
+  "head": "3ace5b7d74e1b243fee552c3fa18b1cd11f0d507",
+  "checks": {
+    "menuHidden": true,
+    "rooms": {
+      "ab": "LJGF",
+      "c": "HVBJ"
+    },
+    "enterOnButton": "BUTTON",
+    "enterOnButtonOpens": false,
+    "enterOpens": true,
+    "lobbyB": {
+      "unread": "1",
+      "aria": "Чат команды, новых сообщений: 1"
+    },
+    "xss": {
+      "imgs": 0,
+      "flag": null
+    },
+    "otherRoom": [],
+    "runKeepsHistory": 2,
+    "closedOnStart": true,
+    "typing": {
+      "vector": {
+        "x": 0,
+        "y": 0
+      },
+      "dash": 0,
+      "field": "wasd 123 "
+    },
+    "escape": {
+      "open": false,
+      "pause": false,
+      "focus": "BODY"
+    },
+    "afterEscVector": {
+      "x": 1,
+      "y": 0
+    },
+    "mobileRun": {
+      "dash": {
+        "x": 230.515625,
+        "y": 668,
+        "width": 139.484375,
+        "height": 56,
+        "top": 668,
+        "right": 370,
+        "bottom": 724,
+        "left": 230.515625
+      },
+      "dashFree": true,
+      "open": true,
+      "joystick": false,
+      "panel": {
+        "x": 6,
+        "y": 589,
+        "width": 218,
+        "height": 203,
+        "top": 589,
+        "right": 224,
+        "bottom": 792,
+        "left": 6
+      },
+      "toggle": {
+        "x": 6,
+        "y": 798,
+        "width": 40,
+        "height": 40,
+        "top": 798,
+        "right": 46,
+        "bottom": 838,
+        "left": 6
+      },
+      "fits": true
+    },
+    "mobileClosed": {
+      "open": false,
+      "focus": "BODY"
+    },
+    "flood": [
+      "Игрок 1спам 1",
+      "Игрок 1спам 2",
+      "Игрок 1спам 3",
+      "Выспам 4не отправлено: Слишком частоПовторить",
+      "Выспам 5не отправлено: Слишком частоПовторить",
+      "Выспам 6отправка…"
+    ],
+    "afterRetryB": [
+      "Игрок 1спам 1",
+      "Игрок 1спам 2",
+      "Игрок 1спам 3",
+      "Игрок 1спам 4"
+    ],
+    "cOtherRoomFinal": [],
+    "runs": 0
+  },
+  "errors": []
+}
