@@ -1133,6 +1133,15 @@ export class Room {
 			h.offerEpochRequired = true;
 			h.offer = h.offer.map(c => (c.kind === 'imprint' && c.id === id ? { ...c, level: result.to } : c));
 		}
+		// The Altar swap lists every owned artifact with its level: refresh that list and the epoch,
+		// keeping the offered cards and the queue.
+		if (source !== 'forge' && kind === 'passive'
+			&& h.offer?.some(c => c.kind === 'swap' && c.replace?.some(r => r.id === id))) {
+			h.offerEpochRequired = true;
+			h.offer = h.offer.map(c => (c.kind === 'swap'
+				? { ...c, replace: c.replace.map(r => (r.id === id ? { ...r, level: result.to } : r)) }
+				: c));
+		}
 		// A reward can arrive while a card is open: rebase it, or replace a now-maxed card.
 		if (source !== 'forge' && kind === 'weapon' && h.offer?.some(c => c.kind === 'duo' && c.parts?.includes(id))) {
 			// Replace the array even if the tier stays the same: inherited part levels changed.

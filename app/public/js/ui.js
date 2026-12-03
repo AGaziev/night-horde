@@ -482,7 +482,10 @@ export class UI {
 			return false;
 		}
 		const choices = offer.choices;
-		const key = choices.map((c) => `${c.kind}:${c.id}:${c.level}:${c.rar ?? ''}:${c.donor ?? ''}:${c.draft ?? ''}`).join('|') + JSON.stringify(offer.slots);
+		// The Altar swap list levels are part of the key: a reforge under an open swap must redraw the list.
+		const key = choices.map((c) => `${c.kind}:${c.id}:${c.level}:${c.rar ?? ''}:${c.donor ?? ''}:${c.draft ?? ''}`
+			+ (Array.isArray(c.replace) ? `:${c.replace.map((r) => `${r.id}:${r.level}`).join(',')}` : '')).join('|')
+			+ JSON.stringify(offer.slots);
 		const sl = Array.isArray(offer.slots) ? offer.slots : null;
 		const pending = offer.pending | 0;
 		$('levelup-pending').textContent = pending > 0 ? `(+${pending} в очереди)` : '';
