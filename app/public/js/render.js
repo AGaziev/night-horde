@@ -70,6 +70,7 @@ export class Renderer {
 		this.zoom = 1;
 		this.camX = 0;
 		this.camY = 0;
+		this.camAnchor = { x: 0, y: 0 };
 		this.idle = 0;
 		this.tmp = { x: 0, y: 0 };
 		// Per-type batched enemy buffers (no per-frame allocation).
@@ -134,7 +135,7 @@ export class Renderer {
 		const lite = this.lite = game.visual?.effects === 'lite';
 
 		if (inGame) {
-			const anchor = game.isDirector() ? game.directorCamera : game.local;
+			const anchor = game.isDirector() ? game.directorCamera : game.cameraAnchor(this.camAnchor);
 			this.camX = anchor.x;
 			this.camY = anchor.y;
 		} else {

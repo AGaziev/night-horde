@@ -82,6 +82,9 @@ export class Game {
 		this.snaps = [];
 		this.resetClock();
 		this.local = { x: 0, y: 0, fx: 1, fy: 0 };
+		// Issue #39: the ally a downed hero is watching (camera only, never control) and the living allies to pick from.
+		this.spectate = null;
+		this.spectateTargets = EMPTY;
 		this.embers = {};
 		this.passives = {};
 		this.pvals = {};
@@ -147,6 +150,8 @@ export class Game {
 		this.daily = null;
 		this.clearHordeCombat();
 		this.snaps.length = 0;
+		this.spectate = null;
+		this.spectateTargets = EMPTY;
 		this.resetClock();
 		this.passives = {};
 		this.pvals = {};
@@ -252,6 +257,8 @@ export class Game {
 		this.cancelDash();
 		this.clearHordeCombat();
 		this.running = false;
+		this.spectate = null;
+		this.spectateTargets = EMPTY;
 		this.offer = null;
 		this.frozen = false;
 		this.menuPause = false;
@@ -512,6 +519,7 @@ export class Game {
 		snap.bIdx = indexFlat(snap.b, 5);
 		snap.gIdx = indexFlat(snap.g, 4);
 		this.snaps.push(snap);
+		this.syncSpectate(snap);
 		if (this.snaps.length > MAX_SNAPS) {
 			// Frames stopped (a hidden tab): a snapshot leaves unplayed, but its warnings may still be under way.
 			const old = this.snaps.shift();
@@ -617,6 +625,38 @@ export class Game {
 		if (this.isDirector()) return false;
 		const r = this.myRow();
 		return !r || r[P.st] !== 1;
+	}
+
+	// Living allies by pid; a lost target passes to the next living one, getting up returns the camera home.
+	syncSpectate(snap) {
+		const targets = [];
+		for (const [pid, row] of snap.pMap) if (pid !== this.me && row[P.st] !== 1) targets.push(pid);
+		targets.sort((a, b) => a - b);
+		this.spectateTargets = targets;
+		const mine = snap.pMap.get(this.me);
+		if (!mine || mine[P.st] !== 1 || this.isDirector()) this.spectate = null;
+		else if (this.spectate !== null && !targets.includes(this.spectate)) {
+			const lost = this.spectate;
+			this.spectate = targets.find(pid => pid > lost) ?? targets[0] ?? null;
+		}
+	}
+
+	canSpectate() {
+		return this.running && !this.isDirector() && this.myRow()?.[P.st] === 1 && this.spectateTargets.length > 0;
+	}
+
+	// Cycles the watched ally; the first step from the own body picks the first (or last) living ally.
+	spectateStep(dir) {
+		if (!this.canSpectate()) return false;
+		const t = this.spectateTargets, i = t.indexOf(this.spectate);
+		this.spectate = i < 0 ? (dir < 0 ? t[t.length - 1] : t[0]) : t[(i + (dir < 0 ? -1 : 1) + t.length) % t.length];
+		return true;
+	}
+
+	// The point the camera follows: the watched ally, otherwise the own hero.
+	cameraAnchor(out) {
+		if (this.spectate !== null && this.running && this.playerPos(this.spectate, out)) return out;
+		return this.local;
 	}
 
 	dashRemaining() {
