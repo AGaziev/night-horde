@@ -54,8 +54,8 @@ async function inspect(p) {
 try {
 	for (let i = 0; i < 100; i++) { if (await fetch(url + '/health').then(r => r.ok, () => false)) break; await wait(30); }
 	browser = await chromium.launch({ headless: true, args: ['--mute-audio', '--disable-features=LocalNetworkAccessChecks'] });
-	for (const [width, height] of [[568, 320], [320, 568], [390, 844], [844, 390]]) {
-		const ctx = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true }), p = await ctx.newPage();
+	for (const [width, height, mobile = true] of [[568, 320], [320, 568], [390, 844], [844, 390], [1280, 720, false]]) {
+		const ctx = await browser.newContext({ viewport: { width, height }, isMobile: mobile, hasTouch: mobile }), p = await ctx.newPage();
 		p.on('pageerror', e => errors.push({ width, height, error: String(e) }));
 		p.on('console', m => { if (m.type() === 'error') errors.push({ width, height, console: m.text() }); });
 		if (process.env.UI_BASE) await p.route('**/js/display.js', route => route.fulfill({ contentType: 'text/javascript', body: execFileSync('git', ['show', process.env.UI_BASE + ':app/public/js/display.js'], { cwd: root, encoding: 'utf8' }) }));
@@ -74,14 +74,14 @@ try {
 		await p.locator('#hud-caravan-status').focus();
 		await p.keyboard.press('Enter');
 		assert.ok(await p.locator('#hud-caravan').evaluate(e => e.open), 'card opens with Enter');
-		await p.locator('#snd-more').tap();
+		await (mobile ? p.locator('#snd-more').tap() : p.locator('#snd-more').click());
 		await p.locator('#snd-panel').waitFor({ state: 'visible' });
 		await row('panels');
 		await p.keyboard.press('Escape');
 		await p.locator('#snd-panel').waitFor({ state: 'hidden' });
 		await row('restored');
 		// Re-open both panels and check the cached steady state does no layout reads.
-		await p.locator('#snd-more').tap();
+		await (mobile ? p.locator('#snd-more').tap() : p.locator('#snd-more').click());
 		await p.locator('#snd-panel').waitFor({ state: 'visible' });
 		await frames(p);
 		const cache = await p.evaluate(async () => {
@@ -91,8 +91,12 @@ try {
 			const b = Element.prototype.getBoundingClientRect, keys = ['offsetWidth', 'offsetHeight'], desc = keys.map(k => Object.getOwnPropertyDescriptor(HTMLElement.prototype, k));
 			Element.prototype.getBoundingClientRect = function (...args) { bounds++; return b.apply(this, args); };
 			for (let i = 0; i < keys.length; i++) Object.defineProperty(HTMLElement.prototype, keys[i], { ...desc[i], get() { sizes++; return desc[i].get.call(this); } });
+			const t0 = performance.now();
 			try { for (let i = 0; i < 120; i++) o.arrows([a]); } finally { Element.prototype.getBoundingClientRect = b; keys.forEach((k, i) => Object.defineProperty(HTMLElement.prototype, k, desc[i])); }
-			return { steadyCalls: 120, boundsReads: bounds, sizeReads: sizes };
+			const ms = performance.now() - t0;
+			// Same timing without the read counters: steady-state cost per frame.
+			const t1 = performance.now(); for (let i = 0; i < 1200; i++) o.arrows([a]);
+			return { steadyCalls: 120, boundsReads: bounds, sizeReads: sizes, instrumentedMs: +ms.toFixed(3), usPerCall: +((performance.now() - t1) / 1200 * 1000).toFixed(2) };
 		});
 		rows.push({ width, height, state: 'cache', cache });
 		await ctx.close();
@@ -115,7 +119,7 @@ try {
 	if (errors.length) failures.push({ errors });
 	fs.writeFileSync(path.join(out, 'failures.json'), JSON.stringify(failures, null, 2));
 	assert.deepEqual(failures, []);
-	console.log('PASS caravan SW pointer readable with card+sound panel at 568x320, 320x568, 390x844, 844x390; full label when panel closed; 0 layout reads in steady state');
+	console.log('PASS caravan SW pointer readable with card+sound panel at 568x320, 320x568, 390x844, 844x390 (touch) and 1280x720 (mouse); full label when panel closed; 0 layout reads in steady state');
 } finally {
 	await browser?.close(); child.kill(); await exit; fs.closeSync(log); fs.rmSync(runs, { recursive: true, force: true });
 }
