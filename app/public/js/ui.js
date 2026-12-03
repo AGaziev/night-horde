@@ -823,33 +823,59 @@ export class UI {
 		}
 		const now = performance.now();
 		f.readableAt = now + (reduce ? 0 : FORGE_FLIP_MS);
-		f.closeAt = f.readableAt + FORGE_READ_MS;
 		// The reading time counts from the moment the back is actually readable, never less than FORGE_READ_MS.
-		const readable = () => {
-			f.closeAt = performance.now() + FORGE_READ_MS;
+		f.readable = () => {
+			f.readableAt = performance.now();
+			f.closeAt = f.readableAt + FORGE_READ_MS;
 			f.timers.push(setTimeout(() => this.closeForge(true), FORGE_READ_MS));
 			const cont = $('levelup-continue');
 			cont.disabled = false;
 			cont.focus({ preventScroll: true });
 		};
-		if (reduce) readable();
-		else f.timers.push(setTimeout(readable, FORGE_FLIP_MS));
+		if (reduce) f.readable();
+		else f.timers.push(setTimeout(f.readable, FORGE_FLIP_MS));
+		if (this.forgeMenuPause) this.pauseForge(true);
 		return 'shown';
 	}
 
 	// «Продолжить», Enter or Esc close the result once it is readable; the timer closes it after FORGE_READ_MS.
 	closeForge(force = false) {
 		const f = this.forge;
-		if (!f || !f.shown || (!force && performance.now() < f.readableAt)) return false;
+		if (!f || !f.shown || (!force && (f.left || performance.now() < f.readableAt))) return false;
 		const queued = f.queued;
 		this.hideOffer();
 		this.onForgeClose?.(queued);
 		return true;
 	}
 
-	// A background tab may delay the timer: close a result that is already due.
+	// A background tab may delay the timer: close a result that is already due (not while the run is paused).
 	forgeTick() {
-		if (this.forge?.shown && performance.now() >= this.forge.closeAt) this.closeForge(true);
+		const f = this.forge;
+		if (f?.shown && !f.left && f.closeAt && performance.now() >= f.closeAt) this.closeForge(true);
+	}
+
+	// The solo pause menu stops the result's clock: the reading time left is kept and resumes after the pause.
+	pauseForge(on) {
+		this.forgeMenuPause = on;
+		const f = this.forge;
+		if (!f?.shown || !!f.left === on) return;
+		const now = performance.now();
+		if (on) {
+			for (const t of f.timers) clearTimeout(t);
+			f.timers = [];
+			// Before the back became readable the flip is still due; after it, the rest of the reading time.
+			f.left = f.closeAt ? { close: Math.max(0, f.closeAt - now) } : { flip: Math.max(0, f.readableAt - now) };
+			return;
+		}
+		const { close, flip } = f.left;
+		f.left = null;
+		if (close !== undefined) {
+			f.closeAt = now + close;
+			f.timers.push(setTimeout(() => this.closeForge(true), close));
+		} else {
+			f.readableAt = now + flip;
+			f.timers.push(setTimeout(f.readable, flip));
+		}
 	}
 
 	resetForge() {

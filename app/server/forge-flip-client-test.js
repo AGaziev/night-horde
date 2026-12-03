@@ -106,9 +106,9 @@ function wire(ui, Game, r, sent, pid) {
 const FORGE = { id: 'forge', kind: 'rare', name: 'Кузня удачи', icon: '⚒', desc: 'Случайный предмет: +1 уровень с легендарным бонусом', level: 0 };
 
 // A coop room: the hero has an open offer whose second card is «Кузня удачи», one more offer waits in the queue.
-function scene({ weapons = [['frost', 3]], passives = [] } = {}) {
+function scene({ weapons = [['frost', 3]], passives = [], solo = false, queue = 1 } = {}) {
 	const sent = [], r = new Room('FORGE-FLIP', (pid, msg) => sent.push({ pid, msg: structuredClone(msg) }));
-	r.addPlayer(1, 'One', 'knight'); r.addPlayer(2, 'Two', 'witch'); r.start();
+	r.addPlayer(1, 'One', 'knight'); if (!solo) r.addPlayer(2, 'Two', 'witch'); r.start();
 	const h = r.heroes.get(1);
 	h.weapons = new Map(weapons.map(([id, lvl]) => [id, { lvl, t: 0 }]));
 	h.passives = new Map(passives); h.pval = {};
@@ -116,7 +116,7 @@ function scene({ weapons = [['frost', 3]], passives = [] } = {}) {
 	r.recalcMods(h); r.updateCombos(h);
 	const base = fixed(0.5, () => r.makeChoices(h));
 	h.offer = [base[0], { ...FORGE }, base[1] ?? base[0]];
-	r.sendOffer(h); h.queue = 1;
+	r.sendOffer(h); h.queue = queue; r.updateFrozen();
 	return { r, h, sent };
 }
 
@@ -125,6 +125,7 @@ async function picked(opts = {}, harnessOpts = {}) {
 	const s = scene(opts);
 	const w = wire(env.ui, env.Game, s.r, s.sent, s.h.pid);
 	w.deliver();
+	w.r = s.r;
 	assert.equal(w.game.offer.choices[1].id, 'forge');
 	const card = env.box.children[1].children[0];
 	return { ...env, ...s, ...w, card };
@@ -300,5 +301,141 @@ test('#81: leaving the offer (run over) drops the card without showing the queue
 		advance(READ_MS * 2);
 		assert.equal(ui.levelup.hidden, true);
 		assert.equal(box.children.length, 1);
+	} finally { restore(); }
+});
+
+// The actual main.js pause wiring: togglePause, ⏸, Esc/Enter, visibilitychange and the `pause` handler, sent to the Room.
+function wirePause(env, w) {
+	const { ui } = env, { game, r, deliver, net } = w, pid = 1;
+	const pauseHandler = mainSource.match(/net\.on\('pause', \(msg\) => \{[\s\S]*?\n\}\);/)?.[0];
+	const controls = mainSource.slice(mainSource.indexOf('function togglePause('), mainSource.indexOf("\nnet.on('s', "));
+	assert.ok(pauseHandler && controls.includes("addEventListener('visibilitychange'"), 'actual main.js pause controls found');
+	const listeners = {}, doc = { hidden: false, activeElement: null, addEventListener: (k, fn) => { listeners[k] = fn; } };
+	const nodes = {}, $ = (id) => (nodes[id] ??= { hidden: true, contains: () => false, addEventListener: (k, fn) => { nodes[id][k] = fn; }, blur() {} });
+	const sentPause = [];
+	net.send = (msg) => { sentPause.push(msg); r.handle(pid, msg); deliver(); };
+	ui.showPause = (on) => { ui.pauseShown = on; };
+	const input = { setEnabled() {} };
+	new Function('net', 'game', 'ui', 'input', 'HORDE_RULESET', pauseHandler)(net, game, ui, input, 'horde');
+	new Function('net', 'game', 'ui', '$', 'addEventListener', 'document', 'toggleSoundPanel', controls)(
+		net, game, ui, $, (k, fn) => { listeners['win:' + k] = fn; }, doc, () => {});
+	const key = (code) => listeners['win:keydown']({ code, repeat: false, preventDefault() {} });
+	return { pauseButton: () => nodes['hud-pause'].click({ currentTarget: { blur() {} } }), key, doc,
+		visibility: (hidden) => { doc.hidden = hidden; listeners.visibilitychange(); }, sentPause };
+}
+const backShown = (box) => box.children.length === 1 && box.children[0].children[0].classes.has('card-back');
+
+test('#81: ⏸ pauses a solo run at once while only the result is open; the back and its time are kept', async () => {
+	const env = await picked({ solo: true, queue: 0 });
+	const { ui, box, r, h, outbox, deliver, advance, game, restore } = env;
+	try {
+		const p = wirePause(env, env);
+		ui.onPick(1);
+		r.handle(h.pid, outbox.at(-1));
+		r.updateFrozen(); // the next server tick
+		deliver();
+		assert.equal(r.frozen, false, 'no next offer: the server runs the solo run again');
+		advance(FLIP_MS + 1000);
+		p.pauseButton();
+		assert.deepEqual(p.sentPause.at(-1), { t: 'pause', v: true }, '⏸ is not ignored');
+		assert.equal(r.frozen, true); assert.equal(r.paused, true);
+		assert.equal(game.menuPause, true); assert.equal(ui.pauseShown, true);
+		advance(20000);
+		assert.ok(backShown(box), 'the result waits under the pause menu');
+		p.key('Enter');
+		assert.ok(backShown(box), 'Enter on the pause menu does not close the result');
+		p.key('Escape');
+		assert.equal(game.menuPause, false, 'Esc resumes the run first'); assert.equal(r.frozen, false);
+		assert.ok(backShown(box), 'the result is still there after the pause');
+		advance(READ_MS - 1000 - 1);
+		assert.ok(backShown(box), 'the paused time is not counted');
+		advance(1);
+		assert.equal(ui.levelup.hidden, true, 'closed after 5 s of reading in total');
+	} finally { restore(); }
+});
+
+test('#81: a solo tab going to the background pauses at once while the result is open', async () => {
+	const env = await picked({ solo: true, queue: 0 });
+	const { ui, box, r, h, outbox, deliver, advance, game, restore } = env;
+	try {
+		const p = wirePause(env, env);
+		ui.onPick(1);
+		r.handle(h.pid, outbox.at(-1));
+		r.updateFrozen(); // the next server tick
+		deliver();
+		advance(FLIP_MS);
+		p.visibility(true);
+		assert.equal(r.frozen, true); assert.equal(game.menuPause, true);
+		advance(60000);
+		p.visibility(false);
+		assert.ok(backShown(box), 'the result is still readable on return');
+		p.pauseButton(); // ⏸ while paused stays paused
+		assert.equal(game.menuPause, true);
+	} finally { restore(); }
+});
+
+test('#81: with an offer waiting behind the result the run stays held by it, and the offer appears after it', async () => {
+	const env = await picked({ solo: true, queue: 1 });
+	const { ui, box, r, h, outbox, deliver, advance, game, restore } = env;
+	try {
+		const p = wirePause(env, env);
+		ui.onPick(1);
+		r.handle(h.pid, outbox.at(-1));
+		r.updateFrozen(); // the next server tick
+		deliver();
+		assert.equal(r.frozen, true, 'the next offer holds the solo run');
+		advance(FLIP_MS);
+		p.pauseButton(); p.visibility(true); p.visibility(false);
+		assert.deepEqual(p.sentPause, [], 'the waiting offer already holds the run, as before');
+		assert.equal(r.paused, false); assert.equal(game.menuPause, false);
+		assert.ok(backShown(box));
+		advance(READ_MS);
+		assert.equal(box.children.length, h.offer.length, 'the queued offer is shown');
+		assert.equal(r.frozen, true, 'the offer holds the run again');
+	} finally { restore(); }
+});
+
+test('#81: in coop ⏸ and a background tab do not pause while the result is open', async () => {
+	const env = await picked({ queue: 0 });
+	const { ui, box, r, h, outbox, deliver, advance, game, restore } = env;
+	try {
+		const p = wirePause(env, env);
+		ui.onPick(1);
+		r.handle(h.pid, outbox.at(-1));
+		r.updateFrozen(); // the next server tick
+		deliver();
+		advance(FLIP_MS);
+		p.pauseButton(); p.visibility(true);
+		assert.deepEqual(p.sentPause, []);
+		assert.equal(r.frozen, false); assert.equal(game.menuPause, false);
+		p.visibility(false);
+		advance(READ_MS);
+		assert.equal(ui.levelup.hidden, true, 'the result closes on its own time');
+	} finally { restore(); }
+});
+
+test('#81: a pause during the flip keeps the rest of the flip and the full reading time', async () => {
+	const env = await picked({ solo: true, queue: 0 });
+	const { ui, box, cont, r, h, outbox, deliver, advance, game, restore } = env;
+	try {
+		const p = wirePause(env, env);
+		ui.onPick(1);
+		r.handle(h.pid, outbox.at(-1));
+		r.updateFrozen();
+		deliver();
+		advance(100);
+		p.pauseButton();
+		assert.equal(game.menuPause, true);
+		advance(10000);
+		ui.forgeTick(); // the tab came back
+		assert.equal(cont.disabled, true, 'still flipping');
+		assert.ok(backShown(box));
+		p.key('Escape');
+		advance(FLIP_MS - 100);
+		assert.equal(cont.disabled, false, 'readable after the rest of the flip');
+		advance(READ_MS - 1);
+		assert.ok(backShown(box));
+		advance(1);
+		assert.equal(ui.levelup.hidden, true);
 	} finally { restore(); }
 });

@@ -226,11 +226,14 @@ net.on('pause', (msg) => {
 	game.setPause(msg.on, msg.menu);
 	ui.showPause(game.menuPause);
 	input.setEnabled(!game.menuPause);
+	ui.pauseForge(game.menuPause); // #81: the result's reading time stands still under the pause menu
 });
 
 function togglePause(on = !game.menuPause) {
 	if (ui.screen !== 'game' || !game.solo()) return;
-	if (on && !ui.levelup.hidden) return; // the offer already holds the run
+	// An open offer already holds the run. The «Кузня удачи» result does not (#81): with no offer waiting behind it
+	// the server runs the solo run again, so ⏸ and a background tab must pause it.
+	if (on && !ui.levelup.hidden && !(ui.forgeBusy() && !game.frozen)) return;
 	net.send({ t: 'pause', v: on });
 }
 $('hud-pause').addEventListener('click', (e) => {
@@ -241,7 +244,7 @@ $('pause-resume').addEventListener('click', () => togglePause(false));
 $('pause-quit').addEventListener('click', () => net.send({ t: 'quit' }));
 addEventListener('keydown', (e) => {
 	// #81: Enter closes the «Кузня удачи» result wherever the focus is.
-	if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat && ui.forgeBusy()) {
+	if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat && ui.forgeBusy() && !game.menuPause) {
 		e.preventDefault();
 		ui.closeForge();
 		return;
@@ -253,7 +256,8 @@ addEventListener('keydown', (e) => {
 		if ($('snd').contains(document.activeElement)) document.activeElement.blur();
 		return;
 	}
-	if (ui.forgeBusy()) {
+	// Esc on the pause menu resumes the run; otherwise it closes the «Кузня удачи» result.
+	if (ui.forgeBusy() && !game.menuPause) {
 		ui.closeForge();
 		return;
 	}
