@@ -1,4 +1,5 @@
 import { hasActualDash, dashShotDistance2 } from './mobility.js';
+import { controlTick } from './support.js';
 import { PLAYER_RADIUS } from '../public/shared/content.js';
 import { HORDE_COMBAT, HORDE_WEAPONS, HORDE_UPGRADE, hordeSynergies } from '../public/shared/horde-content.js';
 
@@ -308,19 +309,30 @@ export class HordeCombat {
 		}
 	}
 
-	cast(id, units) {
+	cast(id, units, dt = 0) {
 		if ((this.cooldowns.get(id) ?? 0) > this.room.time) return;
-		let caster = null, target = null, chosen = null, nearest = Infinity;
+		let caster = null, target = null, chosen = null, nearest = Infinity, held = null, heldNearest = Infinity;
 		for (const e of units) {
-			if (!e.hordeBuild.weapons[id] || e.frozenT > this.room.time) continue;
+			if (!e.hordeBuild.weapons[id]) continue;
+			const frozen = e.frozenT > this.room.time;
+			if (frozen && id !== 'frost') continue;
 			const attack = this.attack(e, id);
 			for (const h of this.alive()) {
 				const d = distance(e, h);
-				if (d > attack.range || d >= nearest) continue;
+				if (d > attack.range) continue;
+				if (frozen) { if (d < heldNearest) { held = e; heldNearest = d; } continue; }
+				if (d >= nearest) continue;
 				caster = e; target = h; chosen = attack; nearest = d;
 			}
 		}
-		if (!caster) return;
+		if (!caster) {
+			// A ready Frost held only by a freeze is real control; budgets are read, never spent.
+			const procReady = this.procTick !== this.room.tickNo || this.procs < HORDE_COMBAT.maxProcsPerTick;
+			if (held && dt > 0 && procReady && this.shots.length + 1 <= HORDE_COMBAT.maxHostile) {
+				controlTick(held, this.room.time, dt, 'lock', this.room.controlCredited);
+			}
+			return;
+		}
 		const projectile = ['venom', 'frost', 'arbalest'].includes(id);
 		const arrows = id === 'arbalest' ? (chosen.synergies.has('volley') ? 3 : 2) : 1;
 		if (projectile && this.shots.length + arrows > HORDE_COMBAT.maxHostile) return;
@@ -346,7 +358,7 @@ export class HordeCombat {
 		// Rotate priority so a three-proc cap cannot permanently starve the fourth weapon.
 		const ids = Object.keys(HORDE_WEAPONS).filter((id) => id !== 'ember');
 		const offset = this.room.tickNo % ids.length;
-		for (let i = 0; i < ids.length; i++) this.cast(ids[(i + offset) % ids.length], units);
+		for (let i = 0; i < ids.length; i++) this.cast(ids[(i + offset) % ids.length], units, dt);
 		if (this.room.time >= this.statusAt) this.sendStatus();
 	}
 }
