@@ -138,7 +138,7 @@ net.on('welcome', (msg) => {
 	}
 	$('menu-name').value = state.name;
 	if (msg.room) return; // the server resends lobby/start for the room
-	if (ui.screen === 'game' || ui.screen === 'lobby' || ui.screen === 'over') {
+	if (ui.screen === 'game' || ui.screen === 'lobby' || ui.screen === 'late' || ui.screen === 'over') {
 		ui.toast('Связь с комнатой потеряна', 'info');
 	}
 	goMenu();
@@ -267,7 +267,36 @@ net.on('horde-resync', (msg) => game.onHordeResync(msg));
 net.on('horde-status', (msg) => game.onHordeStatus(msg));
 net.on('horde-fx', (msg) => game.onHordeFx(msg));
 
+// #9: joined a running run — draft the catch-up levels on a separate screen, the cards come as usual `lvl`.
+net.on('late', (msg) => {
+	game.stop();
+	hordeUI.stop();
+	lobbyInvites.update(null);
+	input.setEnabled(false);
+	state.lobby = null;
+	state.urlRoom = '';
+	game.offer = null;
+	ui.show('late');
+	ui.renderLate(msg);
+	sound.setMode('lobby');
+});
+net.on('late-joined', (msg) => {
+	if (msg.pid === state.me) return;
+	ui.toast(msg.arena ? `${msg.name} вступает в бой (ур. ${msg.level})` : `${msg.name} догоняет отряд`, 'info');
+});
+$('late-leave').addEventListener('click', () => {
+	net.send({ t: 'leave' });
+	goMenu();
+});
+
 net.on('lvl', (msg) => {
+	if (ui.screen === 'late') {
+		game.offer = msg.closed ? null : msg;
+		if (!msg.closed && Array.isArray(msg.choices)) ui.setLatePicks((msg.pending | 0) + 1);
+		if (ui.showOffer(msg) && msg.choices?.some((c) => c.rar === 3)) sound.legendary();
+		ui.focusScreen();
+		return;
+	}
 	if (!game.running || game.isDirector()) return;
 	if (msg.closed || !Array.isArray(msg.choices) || !msg.choices.length) {
 		game.offer = null;
@@ -478,7 +507,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 };
 
 function pick(i, drop) {
-	if (ui.screen !== 'game' || ui.levelup.hidden) return;
+	if (!offerScreen() || ui.levelup.hidden) return;
 	// v20: in «Изгнать» mode a digit banishes; a boss chest card cannot be taken before it is revealed.
 	if (ui.banMode) return void ban(i);
 	if (!ui.cardReady(i)) return;
@@ -489,9 +518,13 @@ function pick(i, drop) {
 }
 ui.onPick = pick;
 input.onDigit = pick;
+// Cards are taken in the run and, for a latecomer, on the catch-up screen (#9).
+function offerScreen() {
+	return ui.screen === 'game' || ui.screen === 'late';
+}
 
 function reroll() {
-	if (ui.screen !== 'game' || ui.levelup.hidden) return;
+	if (!offerScreen() || ui.levelup.hidden) return;
 	if (game.reroll()) {
 		sound.card('reroll');
 		// Pressing reroll leaves «Изгнать»; the cards change only when the server confirms the reroll (`lvl.rerolled`).
@@ -499,21 +532,21 @@ function reroll() {
 	}
 }
 function skip() {
-	if (ui.screen !== 'game' || ui.levelup.hidden) return;
+	if (!offerScreen() || ui.levelup.hidden) return;
 	if (game.skip()) {
 		sound.card('skip');
 		ui.hideOffer();
 	}
 }
 function ban(i) {
-	if (ui.screen !== 'game' || ui.levelup.hidden || !ui.cardReady(i)) return;
+	if (!offerScreen() || ui.levelup.hidden || !ui.cardReady(i)) return;
 	if (game.ban(i)) sound.card('reroll');
 	ui.setBanMode(false);
 }
 ui.onBan = ban;
 // B: the next digit (or a tap on a card) banishes instead of picking; B again cancels.
 input.onBan = () => {
-	if (ui.screen !== 'game' || ui.levelup.hidden || !(game.offer?.bans > 0)) return;
+	if (!offerScreen() || ui.levelup.hidden || !(game.offer?.bans > 0)) return;
 	ui.setBanMode(!ui.banMode);
 };
 ui.onReroll = input.onReroll = reroll;

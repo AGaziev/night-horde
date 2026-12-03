@@ -91,6 +91,14 @@ button, input { font: inherit; color: inherit; }
 	z-index: 10;
 }
 .screen-dim { background: rgba(5, 6, 10, 0.72); backdrop-filter: blur(3px); }
+/* #9: below the level-up panel (z-index 8), which shows the catch-up cards over it. */
+.screen-late { z-index: 7; background: var(--bg); padding-bottom: 50dvh; }
+.late-panel { margin: 0; padding: 18px 20px; }
+.late-title { margin: 0 0 6px; font-size: 1.3rem; color: var(--accent); }
+.late-info { margin: 0 0 4px; font-weight: 700; }
+.late-players { list-style: none; margin: 10px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.late-players li { display: flex; align-items: center; gap: 6px; }
+.late-players i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 
 .panel {
 	width: 100%;
