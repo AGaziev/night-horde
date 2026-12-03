@@ -171,19 +171,20 @@ function attach(s, conn, proto) {
 		conn.close();
 		return;
 	}
+	const room = p?.room;
+	if (room?.daily && proto < PROTO) {
+		// Same as above: deny before the live connection is replaced and its protocol overwritten.
+		conn.send(JSON.stringify({ t: 'welcome', pid: s.pid, name: p.name, room: room.code, v: PROTO }), false);
+		conn.send(JSON.stringify({ t: 'err', msg: 'Обновите страницу, чтобы участвовать в испытании дня' }), false);
+		conn.close();
+		return;
+	}
 	const old = s.conn;
 	s.conn = conn;
 	clearTimeout(s.timer);
 	s.timer = null;
 	if (old) old.close();
 	clientProto.set(s.pid, proto);
-	const room = hub.players.get(s.pid)?.room;
-	if (room?.daily && proto < PROTO) {
-		conn.send(JSON.stringify({ t: 'welcome', pid: s.pid, name: hub.players.get(s.pid)?.name, room: room.code, v: PROTO }), false);
-		conn.send(JSON.stringify({ t: 'err', msg: 'Обновите страницу, чтобы участвовать в испытании дня' }), false);
-		conn.close();
-		return;
-	}
 	hub.setOffline(s.pid, false);
 	hub.welcome(s.pid);
 	conn.send(JSON.stringify(progressMsg(store, s.uid ? store.record(s.uid) : null)), false);
