@@ -320,7 +320,7 @@ function showOver(msg) {
 	if (msg.host !== undefined) state.host = msg.host;
 	const stats = (Array.isArray(msg.stats) ? msg.stats : []).map((s) => ({ ...s, color: game.meta(s.pid).color }));
 	ui.renderOver({ ...msg, stats }, state.me, state.host === state.me);
-	feedback.forRun(msg.runId);
+	feedback.forRun(net.portal ? msg.runId : null);
 	ui.show('over');
 	const ownWin = msg.ruleset === HORDE_RULESET && msg.directorPid === state.me ? msg.directorWin === true : msg.win;
 	sound.setMode('over', ownWin, msg.ruleset !== HORDE_RULESET && msg.grade === 2);
