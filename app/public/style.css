@@ -68,6 +68,8 @@ body {
 }
 .fx-arrow-ally span { font-size: 10px; opacity: 0.9; }
 .fx-arrow-down span { font-size: 12px; color: #ff8a80; }
+/* Compact caravan bearing when the full label does not fit beside open panels; fixed-width digits keep the cached size. */
+.fx-arrow span.fx-arrow-compact { font-size: 10px; font-variant-numeric: tabular-nums; }
 .fx-minimap {
 	position: fixed; z-index: 4; pointer-events: none;
 	right: max(8px, env(safe-area-inset-right)); bottom: calc(max(6px, env(safe-area-inset-bottom)) + 26px);

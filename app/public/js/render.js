@@ -3416,7 +3416,10 @@ export class Renderer {
 		}
 		if (b.cv) {
 			const c = b.cv, s = this.toScreen(c.x, c.y, this.tmp);
-			if (!this.onScreen(s)) out.push(this.edgeArrow(s, { pulse: .9, color: '#ffe082', name: `Караван · ${Math.round(Math.hypot(c.x - game.local.x, c.y - game.local.y))} ед.`, icon: '◆', kind: 'caravan' }));
+			if (!this.onScreen(s)) {
+				const dist = Math.round(Math.hypot(c.x - game.local.x, c.y - game.local.y));
+				out.push(this.edgeArrow(s, { pulse: .9, color: '#ffe082', name: `Караван · ${dist} ед.`, dist, icon: '◆', kind: 'caravan' }));
+			}
 		}
 		// Keep the nearest three destinations readable; the radar always includes the whole network.
 		const op = b.op;
