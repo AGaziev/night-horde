@@ -650,6 +650,7 @@ export class Room {
 		this.kills = 0;
 		this.tickNo = 0;
 		this.contactFrames = null;
+		this.wardGiftFxShown = new WeakSet();
 		this.nextId = 1;
 		this.enemies = [];
 		this.projectiles = [];
@@ -1664,6 +1665,7 @@ export class Room {
 			}
 		}
 
+		this.flushWardGiftFx();
 		this.runLog?.tick(this);
 		if (this.horde?.bossKilled) { this.finish(true, 2, 'boss'); return; }
 		// The Lord fell this tick: dawn comes at once, even if the last hero fell with him.
@@ -4314,6 +4316,17 @@ export class Room {
 		try { this.wardAnswer(h,id,w,contactAt); } finally { this.weaponContext=previous; }
 	}
 
+	// #68: a reservation is not a charge. A later rejected grant must not flash, so the recipient flashes once,
+	// at the end of the tick, for the gift that actually stands; a gift spent in the same tick shows only its absorb.
+	flushWardGiftFx() {
+		for (const h of this.heroes.values()) {
+			const gift = activeWardGift(h, this.time);
+			if (!gift || this.wardGiftFxShown.has(gift)) continue;
+			this.wardGiftFxShown.add(gift);
+			this.fx.push(['ward', h.pid, h.ward + 1]);
+		}
+	}
+
 	wardAnswer(h, id, w, contactAt) {
 		const L = attackLevel(id, w?.lvl ?? 1, w?.oc, h.mods, w?.parts);
 		h.ward--;
@@ -4354,7 +4367,6 @@ export class Room {
 				// AI runs first, but its endpoint grant must wait behind earlier projectile contacts.
 				if (this.contactFrames) deferWardGift(o, gift);
 				else o.sharedWard = gift;
-				this.fx.push(['ward', o.pid, o.ward + 1]);
 				break;
 			}
 		}
