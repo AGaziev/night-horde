@@ -1021,6 +1021,9 @@ export class UI {
 			this.set('hud-hp-fill', 'width', `${Math.min(100, (hp / maxHp) * 100).toFixed(1)}%`);
 			this.set('hud-hp-text', 'text', `${Math.ceil(hp)} / ${maxHp}`);
 			this.set('hud-down', 'hidden', row[P.st] !== 1);
+			const watch = game.canSpectate();
+			this.set('hud-spectate', 'hidden', !watch);
+			this.set('spectate-name', 'text', !watch ? '' : game.spectate === null ? 'Смотреть за союзником' : 'Смотрим: ' + game.meta(game.spectate).name);
 			const w = Array.isArray(row[P.w]) ? row[P.w] : [];
 			const wKey = JSON.stringify(w);
 			if (this.cache.weapons !== wKey) {
@@ -1111,6 +1114,8 @@ export class UI {
 		$('hud-embers').hidden = true;
 		$('hud-boss').hidden = true;
 		$('hud-down').hidden = true;
+		$('hud-spectate').hidden = true;
+		$('spectate-name').textContent = '';
 		$('hud-outposts').hidden = true;
 		$('hud-trophy').hidden = true;
 		$('hud-horde-status').hidden = true;

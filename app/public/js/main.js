@@ -41,6 +41,11 @@ $('hud-dash').addEventListener('pointerdown', e => {
 	e.preventDefault(); e.stopPropagation(); input.onDash();
 });
 $('hud-dash').addEventListener('click', e => { if (e.detail === 0) input.onDash(); });
+input.onSpectate = dir => game.spectateStep(dir);
+for (const [id, dir] of [['spectate-prev', -1], ['spectate-next', 1]]) {
+	// Blur so a focused button does not keep Space (dash) or arrows after the hero gets up.
+	$(id).addEventListener('click', e => { game.spectateStep(dir); if (e.detail !== 0) e.currentTarget.blur(); });
+}
 const hordeUI = new HordeUI({ game, net, renderer, canvas, ui });
 game.visual = loadVisual();
 
@@ -327,6 +332,8 @@ function takeAchievements(msg) {
 function showOver(msg) {
 	rememberDaily(null, msg);
 	game.stop();
+	// The HUD stays under the results; watch buttons must not stay reachable by Tab there.
+	$('hud-spectate').hidden = true;
 	ui.showPause(false);
 	msg.unlockedNow ??= takeAchievements(msg);
 	if (msg.unlockedNow.length) sound.legendary();

@@ -237,7 +237,15 @@
 			<div class="hud-boss-name" id="hud-boss-name">Владыка ночи</div>
 			<div class="hud-boss-bar"><div id="hud-boss-fill"></div><i class="hud-boss-mark"></i></div>
 		</div>
-		<div id="hud-down" class="hud-down" hidden>Вы повержены — ждите, пока союзник поднимет вас</div>
+		<div id="hud-down" class="hud-down" hidden>
+			<span>Вы повержены — ждите, пока союзник поднимет вас</span>
+			<div id="hud-spectate" class="hud-spectate" role="group" aria-label="Наблюдение за союзником" hidden>
+				<button id="spectate-prev" class="hud-spectate-btn" type="button" aria-label="Предыдущий союзник">‹</button>
+				<span id="spectate-name" class="hud-spectate-name" role="status" aria-live="polite"></span>
+				<button id="spectate-next" class="hud-spectate-btn" type="button" aria-label="Следующий союзник">›</button>
+				<kbd class="hud-spectate-keys" aria-hidden="true">Q / E</kbd>
+			</div>
+		</div>
 		<div id="banner" class="banner" hidden></div>
 	</div>
 
