@@ -499,9 +499,9 @@ export class Room {
 			this.send(pid, { t: 'err', msg: 'Игра обновилась — обновите страницу (F5), чтобы играть за орду' });
 			return;
 		}
-		this.sendChat(pid);
 		if (this.state === 'lobby') {
 			this.send(pid, this.lobbyMsg());
+			this.sendChat(pid);
 			return;
 		}
 		if (this.state === 'play') {
@@ -520,6 +520,7 @@ export class Room {
 		} else if (this.state === 'over' && this.overMsg) {
 			this.send(pid, this.overMsg);
 		}
+		this.sendChat(pid); // after the state messages, which reconnecting clients expect first
 	}
 
 	handle(pid, msg) {
