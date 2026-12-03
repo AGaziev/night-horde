@@ -821,14 +821,16 @@ export class UI {
 		const now = performance.now();
 		f.readableAt = now + (reduce ? 0 : FORGE_FLIP_MS);
 		f.closeAt = f.readableAt + FORGE_READ_MS;
+		// The reading time counts from the moment the back is actually readable, never less than FORGE_READ_MS.
 		const readable = () => {
+			f.closeAt = performance.now() + FORGE_READ_MS;
+			f.timers.push(setTimeout(() => this.closeForge(true), FORGE_READ_MS));
 			const cont = $('levelup-continue');
 			cont.disabled = false;
 			cont.focus({ preventScroll: true });
 		};
 		if (reduce) readable();
 		else f.timers.push(setTimeout(readable, FORGE_FLIP_MS));
-		f.timers.push(setTimeout(() => this.closeForge(true), f.closeAt - now));
 		return 'shown';
 	}
 
