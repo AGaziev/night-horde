@@ -1,0 +1,42 @@
+[
+  {
+    "revision": "baseline",
+    "mobile": false,
+    "scene": "fight",
+    "hits": 44,
+    "hitSum": 388,
+    "maxHit": 22,
+    "small": 29,
+    "errors": []
+  },
+  {
+    "revision": "baseline",
+    "mobile": true,
+    "scene": "fight",
+    "hits": 46,
+    "hitSum": 452,
+    "maxHit": 22,
+    "small": 28,
+    "errors": []
+  },
+  {
+    "revision": "candidate",
+    "mobile": false,
+    "scene": "fight",
+    "hits": 29,
+    "hitSum": 273,
+    "maxHit": 22,
+    "small": 19,
+    "errors": []
+  },
+  {
+    "revision": "candidate",
+    "mobile": true,
+    "scene": "fight",
+    "hits": 39,
+    "hitSum": 363,
+    "maxHit": 22,
+    "small": 25,
+    "errors": []
+  }
+]
