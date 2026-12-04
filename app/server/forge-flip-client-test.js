@@ -316,8 +316,9 @@ function wirePause(env, w) {
 	net.send = (msg) => { sentPause.push(msg); r.handle(pid, msg); deliver(); };
 	ui.showPause = (on) => { ui.pauseShown = on; };
 	const input = { setEnabled() {} };
-	new Function('net', 'game', 'ui', 'input', 'HORDE_RULESET', '$', 'addEventListener', 'document', 'toggleSoundPanel', pauseHandler + '\n' + controls)(
-		net, game, ui, input, 'horde', $, (k, fn) => { listeners['win:' + k] = fn; }, doc, () => {});
+	const chat = { isOpen: () => false, close() {} }; // #13: the room chat is closed in these scenarios
+	new Function('net', 'game', 'ui', 'input', 'HORDE_RULESET', '$', 'addEventListener', 'document', 'toggleSoundPanel', 'chat', pauseHandler + '\n' + controls)(
+		net, game, ui, input, 'horde', $, (k, fn) => { listeners['win:' + k] = fn; }, doc, () => {}, chat);
 	const key = (code) => listeners['win:keydown']({ code, repeat: false, preventDefault() {} });
 	return { pauseButton: () => nodes['hud-pause'].click({ currentTarget: { blur() {} } }), key, doc,
 		visibility: (hidden) => { doc.hidden = hidden; listeners.visibilitychange(); }, sentPause };
