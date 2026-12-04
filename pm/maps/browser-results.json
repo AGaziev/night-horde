@@ -1,0 +1,37 @@
+{
+ "sha": "4fac4e148e05f82befa9c4491a9e0466b9627795",
+ "node": "v24.18.0",
+ "checks": [
+  "guest lobby shows the host map checked",
+  "guest map buttons are disabled",
+  "guest hint names the map",
+  "host buttons have accessible radio names",
+  "host start button stays visible",
+  "game.map is mire",
+  "game.map is mire",
+  "HUD names the map",
+  "prediction in the nearest pool is x0.85, dry start x1",
+  "guest after reload is back on the mire"
+ ],
+ "frames": {
+  "mireCoop": {
+   "n": 240,
+   "p50": 0.19999998807907104,
+   "p95": 0.3999999761581421,
+   "dpr": 2
+  },
+  "field": {
+   "n": 300,
+   "p50": 0.19999998807907104,
+   "p95": 0.20000004768371582,
+   "dpr": 2
+  },
+  "mire": {
+   "n": 300,
+   "p50": 0.19999998807907104,
+   "p95": 0.30000001192092896,
+   "dpr": 2
+  }
+ },
+ "errors": []
+}
