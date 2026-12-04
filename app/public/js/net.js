@@ -7,6 +7,8 @@ const POST_TIMEOUT = 3000;
 const KEY_REQUEST_MS = 300;
 const RELOAD_KEY = 'nh.protoReload';
 const RELOAD_GUARD_MS = 60_000;
+// #145: a half-open connection fires no close event. With a ping unanswered this long the client reconnects itself.
+const STALL_MS = 10_000;
 
 function readSid() {
 	try { return sessionStorage.getItem(SID_KEY); } catch { return null; }
@@ -38,7 +40,8 @@ export class Net {
 		this.attempt = 0;
 		this.snapDec = new SnapshotDecoder();
 		this.keyAskedAt = -Infinity;
-		setInterval(() => this.send({ t: 'ping', c: performance.now() }), 2000);
+		this.unansweredSince = null; // when the oldest ping still waiting for any reply was sent
+		setInterval(() => this.heartbeat(), 2000);
 	}
 
 	on(type, fn) {
@@ -157,7 +160,31 @@ export class Net {
 		};
 	}
 
+	// Any message proves the connection alive (see receive). A ping with no reply for STALL_MS means a dead
+	// connection the browser has not noticed: drop it and reconnect with the same sid, the server resyncs the run.
+	heartbeat() {
+		if (!this.connected) return;
+		const now = performance.now();
+		if (this.unansweredSince !== null && now - this.unansweredSince > STALL_MS) {
+			this.dropStalled();
+			return;
+		}
+		this.unansweredSince ??= now;
+		this.send({ t: 'ping', c: now });
+	}
+
+	dropStalled() {
+		const ws = this.ws, es = this.es;
+		this.ws = null;
+		this.es = null;
+		this.attempt++; // late events of the dead connection are ignored
+		try { ws?.close(); } catch { /* ignore */ }
+		es?.close();
+		this.onDisconnected(true);
+	}
+
 	onConnected(transport) {
+		this.unansweredSince = null;
 		this.snapDec.reset();
 		this.transport = transport;
 		this.connected = true;
@@ -191,6 +218,7 @@ export class Net {
 	}
 
 	receive(raw) {
+		this.unansweredSince = null;
 		let msg;
 		try { msg = JSON.parse(raw); } catch { return; }
 		if (!msg || typeof msg !== 'object') return;
