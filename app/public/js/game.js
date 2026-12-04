@@ -106,6 +106,7 @@ export class Game {
 		this.zaps = [];
 		this.slashes = [];
 		this.rings = [];
+		this.wireFx = []; // Растяжка (#148): a thread just strung across a pack or cutting someone flashes on top of the crowd
 		this.coldWaves = [];
 		this.cancelledWaves = new Set();
 		this.consumedAttacks = new Set();
@@ -170,6 +171,7 @@ export class Game {
 		this.zaps.length = 0;
 		this.slashes.length = 0;
 		this.rings.length = 0;
+		this.wireFx.length = 0;
 		this.coldWaves.length = 0;
 		this.cancelledWaves.clear();
 		this.consumedAttacks.clear();
@@ -1348,6 +1350,13 @@ export class Game {
 					}
 				}
 				break;
+			case 'wire': {
+				// ['wire', x1, y1, x2, y2, cut]: 0 — a pair of traps strung across a pack, 1 — the thread cut someone.
+				const cut = ev[5] === 1;
+				this.wireFx.push({ x1: +ev[1], y1: +ev[2], x2: +ev[3], y2: +ev[4], t: 0, life: cut ? 0.2 : 0.35, cut });
+				if (cut) this.burst((+ev[1] + +ev[3]) / 2, (+ev[2] + +ev[4]) / 2, '#fff3e0', 5, 5);
+				break;
+			}
 			case 'snap':
 				this.burst(+ev[1], +ev[2], '#bcaaa4', 8, 4);
 				this.rings.push({ x: +ev[1], y: +ev[2], t: 0, life: 0.25, r0: 6, r1: 26, color: '#d7ccc8' });
@@ -1508,6 +1517,7 @@ export class Game {
 		compact(this.zaps, (z) => (z.t += dt) < 0.25);
 		compact(this.slashes, (s) => (s.t += dt) < 0.22);
 		compact(this.rings, (r) => (r.t += dt) < r.life);
+		compact(this.wireFx, (w) => (w.t += dt) < w.life);
 		compact(this.coldWaves, (w) => (w.t += dt) < w.life);
 		// Telegraphs count down the server's windups on the telegraph clock (teleClock); those added without it count
 		// frame time, and the server stands still while paused.

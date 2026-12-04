@@ -96,6 +96,11 @@ const TRAP_BEHIND = 30;
 const MOVE_RECENT = 0.3;
 const SPLASH_FRAC = 0.5;
 const DENSE_R = 80;
+// Растяжка (#148): each cast strings a pair of traps across the densest pack within reach — one thread right
+// through the crowd's path to the hero, whatever the hero does. Up to WIRE_CUT_FX cut flashes per thread tick.
+const TRIPWIRE_CAST_R = 300;
+const TRIPWIRE_SPAN = 150;
+const WIRE_CUT_FX = 3;
 const ORB_AIM_EVERY = 0.4;
 const ORB_AIM_RANGE = 320;
 const ORB_AIM_MIN = 24;
@@ -5453,7 +5458,17 @@ export class Room {
 		}
 		w.tt = (w.tt ?? 0) - dt;
 		if (w.tt <= 0) {
-			this.layTrap(h, { r: L.radius * areaMul, dmg: L.trapDmg * dmgMul, root: L.root * ctrlMul, max: L.max, src, rearm: L.rearm });
+			const o = { r: L.radius * areaMul, dmg: L.trapDmg * dmgMul, root: L.root * ctrlMul, max: L.max, src, rearm: L.rearm };
+			const pack = this.densestNear(h.x, h.y, TRIPWIRE_CAST_R);
+			if (pack) {
+				const dx = pack.x - h.x, dy = pack.y - h.y, d = Math.hypot(dx, dy) || 1;
+				// Around a boss the pair closes in so both traps bite it; in a pack the thread spans the crowd's path.
+				const half = pack.boss ? (o.r + pack.r * 0.5) * 0.8 : TRIPWIRE_SPAN / 2;
+				const nx = -dy / d * half, ny = dx / d * half;
+				this.layTrap(h, { ...o, x: pack.x + nx, y: pack.y + ny });
+				this.layTrap(h, { ...o, x: pack.x - nx, y: pack.y - ny });
+				this.fx.push(['wire', Math.round(pack.x + nx), Math.round(pack.y + ny), Math.round(pack.x - nx), Math.round(pack.y - ny), 0]);
+			} else this.layTrap(h, o);
 			w.tt = L.trapCd * cdMul;
 		}
 		w.wt = (w.wt ?? 0) - dt;
@@ -5466,9 +5481,11 @@ export class Room {
 	// Threads between the owner's traps no farther than `link` apart cut everything on the line.
 	wireHits(h, link, dmg, src) {
 		const mine = this.traps.filter((t) => t.owner === h && t.kind === 0);
+		let flashes = 0;
 		for (let i = 0; i < mine.length; i++) {
 			for (let j = i + 1; j < mine.length; j++) {
 				const a = mine[i], b = mine[j];
+				let cut = false;
 				const lx = b.x - a.x, ly = b.y - a.y, l2 = lx * lx + ly * ly;
 				if (l2 > link * link || l2 < 1) continue;
 				const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
@@ -5476,7 +5493,12 @@ export class Room {
 					if (e.dead) continue;
 					const k = clamp(((e.x - a.x) * lx + (e.y - a.y) * ly) / l2, 0, 1);
 					const px = a.x + lx * k, py = a.y + ly * k;
-					if (dist2(e.x, e.y, px, py) < (e.r + 6) * (e.r + 6)) this.hurtEnemy(e, dmg, h, src);
+					if (dist2(e.x, e.y, px, py) >= (e.r + 6) * (e.r + 6)) continue;
+					this.hurtEnemy(e, dmg, h, src);
+					if (!cut) {
+						cut = true;
+						if (flashes++ < WIRE_CUT_FX) this.fx.push(['wire', Math.round(a.x), Math.round(a.y), Math.round(b.x), Math.round(b.y), 1]);
+					}
 				}
 			}
 		}
