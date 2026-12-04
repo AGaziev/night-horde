@@ -903,6 +903,8 @@ addEventListener('keydown', (e) => {
 // Main loop
 
 let last = performance.now();
+// Touch-only screens (#127): the dash label names no keyboard key; the same media as the hidden mark keys.
+const touchOnly = matchMedia('(hover: none)');
 function frame(now) {
 	const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
 	last = now;
@@ -917,7 +919,7 @@ function frame(now) {
 			const left = Math.ceil(game.dashRemaining()), dash = $('hud-dash');
 			dash.hidden = game.isDirector();
 			const disabled = !game.isAlive() || game.frozen || !!game.offer || !!game.dashWaiting || !!game.dashTravel || left > 0;
-			const label = left ? `Рывок · ${left}` : 'Рывок · пробел';
+			const label = left ? `Рывок · ${left}` : touchOnly.matches ? 'Рывок' : 'Рывок · пробел';
 			const accessible = left ? `Рывок, перезарядка ${left} с` : 'Рывок готов';
 			if (dash.disabled !== disabled) dash.disabled = disabled;
 			if (dash.textContent !== label) dash.textContent = label;
