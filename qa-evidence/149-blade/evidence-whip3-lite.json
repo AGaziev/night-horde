@@ -4,8 +4,8 @@
     "revision": "candidate",
     "mobile": false,
     "lite": true,
-    "swings": 14,
-    "arcs": 14,
+    "swings": 16,
+    "arcs": 16,
     "errors": []
   },
   {
@@ -13,8 +13,8 @@
     "revision": "candidate",
     "mobile": true,
     "lite": true,
-    "swings": 12,
-    "arcs": 12,
+    "swings": 18,
+    "arcs": 18,
     "errors": []
   }
 ]
