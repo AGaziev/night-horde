@@ -2,7 +2,7 @@ import { dailyLabel } from '/shared/daily.js';
 // DOM screens, HUD, level-up panel, toasts.
 import { ENEMIES, ENEMY_TYPES, HEROES, HERO_PERKS, WEAPONS, PASSIVES, MAX_PLAYERS, MAX_WEAPONS, MAX_PASSIVES, DUOS, DUO_BY_PAIR, duoKey, weaponDef, ROMAN, EVOS, EVO_BY_WEAPON, RARITIES, MODES, MODE_IDS, modeOf, modeLabel, UNLOCKS, unlockProgress, ALTAR_DEALS, OVERCLOCKS, EMBERS, forgeRecipe, ROLES, AFFINITY, AFFINITY_IDS, affinityOf, RELICS, MAX_RELICS } from '/shared/content.js';
 import { MAPS, MAP_IDS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
-import { HORDE_RULESET, HORDE_MAX_HEROES, HORDE_BOSS_AT, HORDE_BOSS_TYPE } from '/shared/horde-content.js';
+import { HORDE_RULESET, HORDE_MAX_HEROES, HORDE_BOSS_AT, HORDE_BOSS_TYPE, HORDE_SECONDS } from '/shared/horde-content.js';
 
 // Duos the player has ever opened (per browser): unknown ones show as «???» in card hints.
 const DUO_STORE = 'nh.duos';
@@ -53,6 +53,16 @@ function el(tag, cls, text) {
 export function fmtTime(sec) {
 	const s = Math.max(0, Math.floor(sec));
 	return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+}
+
+// #143: one line with the room conditions, the same for the host (panel summary) and the guests.
+export const RULESET_NAMES = Object.freeze({ pve: 'Вместе против ночи', [HORDE_RULESET]: 'Орда против героев' });
+export function lobbyConditions(lobby) {
+	if (lobby.ruleset === HORDE_RULESET) return `${RULESET_NAMES[HORDE_RULESET]} · ${Math.round(HORDE_SECONDS / 60)} мин`;
+	const daily = lobby.dailySelected === true;
+	const parts = [RULESET_NAMES.pve, modeLabel(modeOf(lobby.mode).id), mapOf(daily ? DEFAULT_MAP : lobby.map).name];
+	if (daily) parts.push(`Испытание дня${lobby.daily?.name ? `: ${lobby.daily.name}` : ''}`);
+	return parts.join(' · ');
 }
 
 function scheduledBoss(schedule) {
@@ -106,6 +116,8 @@ export class UI {
 
 	show(name) {
 		const focused = document.activeElement;
+		// #143: the session settings fold every time the lobby opens; while the host works in them they stay open.
+		if (name === 'lobby' && this.screen !== 'lobby') $('lobby-settings').open = false;
 		this.screen = name;
 		for (const [k, node] of Object.entries(this.screens)) node.hidden = k !== name;
 		this.hud.hidden = name !== 'game' && name !== 'over';
@@ -398,6 +410,7 @@ export class UI {
 			}
 		}
 		const isHost = lobby.host === me;
+		this.renderConditions(lobby, isHost, horde);
 		this.renderRuleset(horde, isHost && lobby.startsAt == null, lobby.bossSchedule);
 		$('lobby-pve-mode').hidden = horde;
 		$('lobby-role-box').hidden = !horde;
@@ -425,6 +438,33 @@ export class UI {
 			? (notReady ? `Не готовы: ${notReady}. Можно начать и так.` : 'Все готовы — начинайте!')
 			: 'Игру запускает хост.';
 		return myReady;
+	}
+
+	// #143: guests get only the line of conditions (and what the Daily or Horde asks of them); the host gets the
+	// folded «Настройки сессии» with the same line in its summary. A changed line flashes once for the guests.
+	renderConditions(lobby, isHost, horde) {
+		const text = lobbyConditions(lobby);
+		const settings = $('lobby-settings');
+		settings.hidden = !isHost;
+		if (!isHost || lobby.startsAt != null) settings.open = false;
+		$('lobby-settings-conditions').textContent = text;
+		$('lobby-conditions-box').hidden = isHost;
+		const line = $('lobby-conditions');
+		if (line.textContent !== text) {
+			const changed = !isHost && this.lastConditions != null && this.lastConditions !== text;
+			line.textContent = text;
+			if (changed) {
+				line.classList.toggle('lobby-conditions-changed', false);
+				void line.offsetWidth; // restart the flash
+				line.classList.toggle('lobby-conditions-changed', true);
+			}
+		}
+		this.lastConditions = text;
+		const note = horde ? `${scheduledBoss(lobby.bossSchedule)} · герои побеждают, убив босса или продержавшись 15 минут`
+			: lobby.dailySelected === true ? (lobby.daily?.description ?? '') : '';
+		const noteEl = $('lobby-conditions-note');
+		if (noteEl.textContent !== note) noteEl.textContent = note;
+		noteEl.hidden = !note;
 	}
 
 	renderRuleset(horde, isHost, bossSchedule) {

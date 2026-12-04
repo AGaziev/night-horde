@@ -225,6 +225,27 @@ input[type="text"]:focus { border-color: var(--accent); }
 .room-code { font-family: var(--mono); font-size: 2rem; font-weight: 800; letter-spacing: 0.12em; color: var(--accent); }
 
 .lobby-panel { max-width: 800px; }
+/* #143: the room conditions in one line for everyone; the host folds the settings into «Настройки сессии». */
+.lobby-conditions { margin: 12px 0 4px; }
+.lobby-conditions p { margin: 0; }
+.lobby-conditions-line { font-weight: 600; border-radius: 8px; padding: 2px 0; }
+.lobby-conditions-line.lobby-conditions-changed { animation: lobby-conditions-flash 1.2s ease-out; }
+@keyframes lobby-conditions-flash { from { background: rgba(255, 183, 77, 0.28); } to { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .lobby-conditions-line.lobby-conditions-changed { animation: none; } }
+.lobby-conditions #lobby-conditions-note { margin-top: 4px; }
+.lobby-settings { border: 1px solid var(--panel-border); border-radius: var(--radius); margin: 12px 0 4px; background: rgba(255, 255, 255, 0.02); }
+.lobby-settings > summary { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; min-height: 44px; padding: 8px 14px 8px 36px;
+	position: relative; cursor: pointer; list-style: none; touch-action: manipulation; border-radius: var(--radius); }
+.lobby-settings > summary::-webkit-details-marker { display: none; }
+.lobby-settings > summary::before { content: ''; position: absolute; left: 16px; top: 50%; width: 7px; height: 7px; margin-top: -5px;
+	border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform 0.15s; }
+.lobby-settings[open] > summary::before { transform: rotate(45deg); }
+.lobby-settings > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lobby-settings-title { font-weight: 700; }
+.lobby-settings-conditions { flex: 1 1 220px; min-width: 0; }
+.lobby-settings-body { padding: 0 14px 4px; }
+.lobby-settings-body > h2:first-child { margin-top: 4px; }
+@media (prefers-reduced-motion: reduce) { .lobby-settings > summary::before { transition: none; } }
 .hero-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .hero-card {
 	position: relative;
