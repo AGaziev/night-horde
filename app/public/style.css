@@ -25,6 +25,9 @@ html, body {
 	font-family: var(--font);
 	font-size: 16px;
 	overflow: hidden;
+	/* Issue #16: a scroll that reaches the end of a menu, the lobby or a panel stays in the game instead of moving the
+	   Bitrix24 page or app shell around the embedding iframe (pull-to-refresh / swipe-to-close in the mobile app). */
+	overscroll-behavior: none;
 	-webkit-tap-highlight-color: transparent;
 	-webkit-font-smoothing: antialiased;
 }
