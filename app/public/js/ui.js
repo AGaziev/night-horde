@@ -1,6 +1,7 @@
 import { dailyLabel } from '/shared/daily.js';
 // DOM screens, HUD, level-up panel, toasts.
 import { ENEMIES, ENEMY_TYPES, HEROES, HERO_PERKS, WEAPONS, PASSIVES, MAX_PLAYERS, MAX_WEAPONS, MAX_PASSIVES, DUOS, DUO_BY_PAIR, duoKey, weaponDef, ROMAN, EVOS, EVO_BY_WEAPON, RARITIES, MODES, MODE_IDS, modeOf, modeLabel, UNLOCKS, unlockProgress, ALTAR_DEALS, OVERCLOCKS, EMBERS, forgeRecipe, ROLES, AFFINITY, AFFINITY_IDS, affinityOf } from '/shared/content.js';
+import { MAPS, MAP_IDS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
 import { HORDE_RULESET, HORDE_MAX_HEROES, HORDE_BOSS_AT, HORDE_BOSS_TYPE } from '/shared/horde-content.js';
 
 // Duos the player has ever opened (per browser): unknown ones show as «???» in card hints.
@@ -171,6 +172,7 @@ export class UI {
 				li.appendChild(el('span', 'tag', r.directorPresent ? 'Орда занята' : 'Орда свободна'));
 			} else {
 				li.appendChild(el('span', 'tag tag-mode', modeOf(r.mode).short));
+				if (MAPS[r.map] && r.map !== DEFAULT_MAP) li.appendChild(el('span', 'tag tag-mode', mapOf(r.map).short));
 				li.appendChild(el('span', 'tag', `${r.players ?? '?'}/${MAX_PLAYERS}`));
 			}
 			const btn = el('button', 'btn btn-small', 'Войти');
@@ -392,6 +394,7 @@ export class UI {
 		$('duo-book').hidden = horde && mine?.role === 'director';
 		if (horde) this.renderRole(mine?.role || 'hero', director, heroes.length, me);
 		this.renderMode(lobby.mode, isHost && lobby.startsAt == null);
+		this.renderMap(lobby.map, isHost && lobby.startsAt == null && !lobby.dailySelected, lobby.dailySelected === true);
 		const toggle = $('lobby-daily');
 		toggle.checked = lobby.dailySelected === true;
 		toggle.disabled = horde || !isHost || lobby.startsAt != null;
@@ -449,6 +452,34 @@ export class UI {
 			b.disabled = !on && b.dataset.role === 'director' && !!director && director.pid !== me;
 		}
 		$('lobby-role-hint').textContent = `${director ? `За орду: ${director.name}` : 'Место за орду свободно'} · героев ${heroCount}/${HORDE_MAX_HEROES}.`;
+	}
+
+	// Issue #34: the host picks the map; guests see it. The Daily always runs on the default field.
+	renderMap(map, canPick, daily = false) {
+		const box = $('lobby-map');
+		if (!box) return;
+		const cur = mapOf(map).id;
+		if (!box.childElementCount) {
+			for (const id of MAP_IDS) {
+				const M = MAPS[id];
+				const b = el('button', 'btn mode-btn');
+				b.type = 'button';
+				b.dataset.map = id;
+				b.setAttribute('role', 'radio');
+				b.appendChild(el('b', '', M.name));
+				b.appendChild(el('span', '', M.desc));
+				b.addEventListener('click', () => this.onMap && this.onMap(id));
+				box.appendChild(b);
+			}
+		}
+		for (const b of box.children) {
+			const on = b.dataset.map === cur;
+			b.classList.toggle('selected', on);
+			b.setAttribute('aria-checked', String(on));
+			b.disabled = !canPick;
+		}
+		$('lobby-map-hint').textContent = daily ? `Испытание дня идёт на карте «${MAPS[DEFAULT_MAP].name}»`
+			: canPick ? 'Карту видят все в комнате' : `Карту выбирает хост: ${mapOf(cur).name}`;
 	}
 
 	renderMode(mode, isHost) {

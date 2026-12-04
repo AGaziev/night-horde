@@ -34,6 +34,7 @@ import { HORDE_ARENA, HORDE_LIMITS, HORDE_MAX_HEROES, HORDE_RULESET, HORDE_SECON
 import { movingCircleImpact, circleOverlapsRect } from '../public/shared/combat-geometry.js';
 import { requestDash, stepMobility, mobilitySnapshot, dashContactTime, hasActualDash } from './mobility.js';
 import { contactFrame, applyContact, finishContactFrame } from '../public/shared/contact-time.js';
+import { DEFAULT_MAP, sanitizeMap, mapSpeedAt } from '../public/shared/maps.js';
 import { MARKS, MARK_INDEX } from '../public/shared/marks.js';
 import { Chat } from './chat.js';
 
@@ -278,6 +279,8 @@ export class Room {
 		this.code = code;
 		this.send = send;
 		this.mode = DEFAULT_MODE;
+		this.map = DEFAULT_MAP; // lobby choice of the host (Issue #34)
+		this.runMap = DEFAULT_MAP; // the map of the current run: fixed at start, the Daily always runs on the default field
 		this.dailySelected = false;
 		this.dailyPreview = dailyFor();
 		this.daily = null;
@@ -358,6 +361,18 @@ export class Room {
 		this.mode = mode;
 		this.runLength = this.isHorde ? HORDE_SECONDS : MODES[mode].seconds;
 		return true;
+	}
+
+	// The host picks the map in the lobby; Horde keeps its own arena, the Daily its default field.
+	setMap(id) {
+		const map = sanitizeMap(id);
+		if (!map || this.state !== 'lobby' || this.startsAt !== null || this.isHorde) return false;
+		this.map = map;
+		return true;
+	}
+
+	lobbyMap() {
+		return this.isHorde ? null : this.dailySelected ? DEFAULT_MAP : this.map;
 	}
 
 	addPlayer(pid, name, hero, unlocked = null, uid = null) {
@@ -480,7 +495,7 @@ export class Room {
 
 	lobbyMsg() {
 		return {
-			t: 'lobby', code: this.code, host: this.host, mode: this.mode,
+			t: 'lobby', code: this.code, host: this.host, mode: this.mode, map: this.lobbyMap(),
 			dailySelected: this.dailySelected, daily: this.isHorde ? null : this.daily ?? dailyInMode(this.dailyPreview, this.mode),
 			ruleset: this.ruleset, directorPid: this.directorPid,
 			bossSchedule: this.isHorde ? { type: HORDE_BOSS_TYPE, at: HORDE_BOSS_AT } : null,
@@ -496,7 +511,7 @@ export class Room {
 
 	startMsg() {
 		return {
-			t: 'start', mode: this.mode, len: this.runLength, daily: this.daily, paused: this.frozen, menu: this.paused,
+			t: 'start', mode: this.mode, map: this.runMap, len: this.runLength, daily: this.daily, paused: this.frozen, menu: this.paused,
 			mobilityRun: this.runLog?.id, serverNow: Date.now(),
 			ruleset: this.ruleset, directorPid: this.directorPid, arena: this.isHorde ? HORDE_ARENA : null,
 			roundId: this.horde?.roundId ?? null,
@@ -608,6 +623,11 @@ export class Room {
 				if (this.state !== 'lobby') break;
 				if (pid !== this.host) this.send(pid, { t: 'err', msg: 'Режим выбирает хост' });
 				else if (this.setMode(msg.mode)) this.sendLobby();
+				break;
+			case 'map':
+				if (this.state !== 'lobby' || this.isHorde) break;
+				if (pid !== this.host) this.send(pid, { t: 'err', msg: 'Карту выбирает хост' });
+				else if (this.setMap(msg.map)) this.sendLobby();
 				break;
 			case 'pause':
 				// A drafting latecomer has no hero on the field and must not hold someone else's solo run.
@@ -801,6 +821,7 @@ export class Room {
 			this.sendLobby();
 			return false;
 		}
+		this.runMap = this.lobbyMap();
 		this.resetSim();
 		this.state = 'play';
 		this.heroes.clear();
@@ -2238,6 +2259,7 @@ export class Room {
 		const taunters = alive.filter((p) => p.trait.taunt > 0);
 		const now = this.time;
 		const speedMul = this.peak?.speedMul ?? 1;
+		const mire = this.runMap === 'mire' ? this.runMap : null;
 		const fog = this.events.active?.id === 'fog';
 		for (const e of this.enemies) {
 			if (e.dead) continue;
@@ -2303,6 +2325,7 @@ export class Room {
 				speed *= this.horde?.combat.unitSpeedMul(e) ?? 1;
 				if (e.dragT > now) speed *= 1 - e.drag; // affinity «Вязкость»: a slow that is not cold
 				if (fog && this.events.inFog(e)) speed *= FOG_DEF.speedMul;
+				if (mire) speed *= mapSpeedAt(mire, e.x, e.y); // «Гиблая топь»: pools slow enemies as much as heroes
 				let maxStep = Math.max(0, d - e.r - PLAYER_RADIUS + 2);
 				if (e.bk && this.bossTick(e, best, d, dx, dy, speed, dt)) continue;
 				if (e.ai === 'sniper') {
@@ -2705,7 +2728,8 @@ export class Room {
 		if (e.shotT <= 0 && d < keep[1] + 150 && !(e.aimAfter > this.time)) {
 			// Aim where the target will be in `lead` s if it keeps moving (the lane shows it; turning dodges).
 			const moving = target.movedT !== undefined && this.time - target.movedT < 0.3;
-			const lead = moving ? E.lead * target.speed * (target.mods?.speedMul ?? 1) : 0;
+			// The hero's real speed: run modifiers and the map ground («Гиблая топь» slows heroes in pools, Issue #34).
+			const lead = moving ? E.lead * target.speed * (target.mods?.speedMul ?? 1) * mapSpeedAt(this.runMap, target.x, target.y) : 0;
 			const tx = target.x + (target.mvx ?? 0) * lead, ty = target.y + (target.mvy ?? 0) * lead;
 			const l = Math.hypot(tx - e.x, ty - e.y) || 1;
 			e.bvx = (tx - e.x) / l;
@@ -6075,7 +6099,7 @@ export class Hub {
 		const out = [];
 		for (const r of this.rooms.values()) {
 			if (r.state !== 'lobby' || r.size === 0) continue;
-			out.push({ code: r.code, host: r.members.get(r.host)?.name ?? '', players: r.size, state: r.state, mode: r.mode,
+			out.push({ code: r.code, host: r.members.get(r.host)?.name ?? '', players: r.size, state: r.state, mode: r.mode, map: r.lobbyMap(),
 				ruleset: r.ruleset, heroCount: r.heroCount, directorPresent: r.directorPid !== null });
 		}
 		return out;
@@ -6123,6 +6147,7 @@ export class Hub {
 				room.onRunEnd = this.onRunEnd;
 				room.onLateClosed = (pid) => this.leaveRoom(pid);
 				room.setMode(msg.mode);
+				room.setMap(msg.map);
 				this.rooms.set(room.code, room);
 				room.addPlayer(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid);
 				if (msg.ruleset === HORDE_RULESET) { room.setRuleset(HORDE_RULESET); room.sendLobby(); }
@@ -6165,7 +6190,7 @@ export class Hub {
 				const room = p.room;
 				if (!room) return;
 				room.handle(pid, msg);
-				if (['start', 'again', 'mode', 'ruleset', 'role'].includes(msg.t)) this.pushRooms();
+				if (['start', 'again', 'mode', 'map', 'ruleset', 'role', 'daily'].includes(msg.t)) this.pushRooms();
 			}
 		}
 	}
