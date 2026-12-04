@@ -57,7 +57,7 @@ import { MAPS, MAP_IDS, DEFAULT_MAP, mapOf, sanitizeMap, mapSpeedAt, mirePoolAt,
 	} finally {
 		Math.random = random;
 	}
-	console.log('mire pools: deterministic, no RNG, dry start, ~10% of the ground: OK');
+	console.log('mire pools: deterministic, no RNG, dry start, ~9% of the ground: OK');
 }
 
 // 3. Lobby: the host picks, guests see and cannot change, the Daily runs on the field, Horde has no map.

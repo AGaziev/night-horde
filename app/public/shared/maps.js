@@ -39,11 +39,20 @@ export function mirePoolAt(tx, ty) {
 	return { tx, ty, x, y, rx, ry, seed: h };
 }
 
+// Normalised depth of a world point in pool p: ≤ 1 is water. The shore is an ellipse with two low lobes, so pools
+// look uneven; the renderer draws exactly this shape, so the visible pool is the slowing zone.
+export function mireDepth(p, x, y) {
+	const u = (x - p.x) / p.rx, v = (y - p.y) / p.ry;
+	const d = u * u + v * v;
+	if (d > 1) return d; // the lobes only shrink the ellipse
+	const th = Math.atan2(v, u), a1 = (p.seed % 628) / 100, a2 = ((p.seed >>> 9) % 628) / 100;
+	const lobe = 0.9 + 0.06 * Math.sin(3 * th + a1) + 0.04 * Math.sin(5 * th + a2);
+	return d / (lobe * lobe);
+}
+
 // Movement multiplier at (x, y) for heroes and enemies alike. A pool never leaves its tile, so one lookup is enough.
 export function mapSpeedAt(mapId, x, y) {
 	if (mapId !== 'mire') return 1;
 	const p = mirePoolAt(Math.floor(x / MIRE_TILE), Math.floor(y / MIRE_TILE));
-	if (!p) return 1;
-	const dx = (x - p.x) / p.rx, dy = (y - p.y) / p.ry;
-	return dx * dx + dy * dy <= 1 ? MIRE_SLOW : 1;
+	return p && mireDepth(p, x, y) <= 1 ? MIRE_SLOW : 1;
 }

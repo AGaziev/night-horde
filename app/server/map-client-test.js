@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { mirePoolAt, MIRE_SLOW } from '../public/shared/maps.js';
+import { mirePoolAt, mapSpeedAt, MIRE_SLOW } from '../public/shared/maps.js';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'map-client-'));
 const oldDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
@@ -85,7 +85,24 @@ try {
 	assert.equal(game.map, null, 'Horde keeps its arena');
 	game.begin({ players: [] });
 	assert.equal(game.moveMulAt(pool.x, pool.y), 1, 'a start without a map is the open field');
-	console.log('map client: picker for host/guest/countdown/Daily/Horde, click, prediction on mire and field: OK');
+	// The drawn pool is exactly the slowing zone: every art pixel is water iff the map slows at its centre.
+	const { mirePoolPixels } = await import(pathToFileURL(path.join(tmp, 'map-art.js')));
+	let checkedPixels = 0;
+	for (const [tx, ty] of [[3, 1], [4, 1], [5, 2], [-4, -3], [7, -6]]) {
+		const p = mirePoolAt(tx, ty);
+		if (!p) continue;
+		const { w, h, px } = mirePoolPixels(p);
+		const ox = p.x - w / 4, oy = p.y - h / 4;
+		for (let y = 0; y < h; y++) {
+			for (let x = 0; x < w; x++) {
+				const water = px[(y * w + x) * 4 + 3] === 255;
+				assert.equal(water, mapSpeedAt('mire', ox + (x + 0.5) / 2, oy + (y + 0.5) / 2) < 1, `pool ${tx},${ty} pixel ${x},${y}`);
+				checkedPixels++;
+			}
+		}
+	}
+	assert.ok(checkedPixels > 100000, `${checkedPixels} art pixels compared`);
+	console.log('map client: picker for host/guest/countdown/Daily/Horde, click, prediction on mire and field, drawn pool = slowing zone: OK');
 } finally {
 	if (oldDocument) Object.defineProperty(globalThis, 'document', oldDocument); else delete globalThis.document;
 	if (oldObserver) Object.defineProperty(globalThis, 'ResizeObserver', oldObserver); else delete globalThis.ResizeObserver;

@@ -2,13 +2,13 @@
 // 2 art pixels per world unit, a dark 1 px outline, a small fixed palette, no smoothing and no own shadow.
 // Each pool is generated once from its deterministic shape (shared/maps.js) and cached; at most one new pool is built
 // per frame, ahead of the visible area, so walking into new ground does not stall a frame.
-import { MIRE_TILE, mirePoolAt } from '/shared/maps.js';
+import { MIRE_TILE, mirePoolAt, mireDepth } from '/shared/maps.js';
 
 const ART = 2; // art pixels per world unit
 const LOOKAHEAD = 420; // world units beyond the view where pools are prepared
 const CACHE_MAX = 96;
 // Deep water, shallow water, mud rim, outline, glints.
-const MIRE_RGB = [[12, 22, 24], [19, 34, 33], [36, 44, 33], [6, 10, 10], [52, 78, 74]];
+const MIRE_RGB = [[11, 21, 24], [18, 34, 35], [48, 57, 40], [6, 10, 10], [58, 86, 82]];
 const MIRE_TINT = 'rgba(28,54,70,0.12)';
 
 function hash(x, y, s) {
@@ -26,17 +26,17 @@ function makeCanvas(w, h) {
 	return c;
 }
 
-// RGBA pixels of one pool: chunky irregular edge (4×4 art-pixel blocks), rim, outline and a few glints.
+// RGBA pixels of one pool in the exact shape of the slowing zone (shared/maps.js mireDepth): a muddy rim that marks
+// where the slowdown starts, a dark outline and a few glints.
 export function mirePoolPixels(p) {
 	const w = Math.ceil(p.rx * ART) * 2 + 8, h = Math.ceil(p.ry * ART) * 2 + 8;
-	const cx = w / 2, cy = h / 2, ax = p.rx * ART, ay = p.ry * ART;
+	const ox = p.x - w / ART / 2, oy = p.y - h / ART / 2; // world position of the canvas corner
 	const inside = new Uint8Array(w * h), depth = new Float32Array(w * h);
 	for (let y = 0; y < h; y++) {
 		for (let x = 0; x < w; x++) {
-			const u = (x + 0.5 - cx) / ax, v = (y + 0.5 - cy) / ay;
-			const d = u * u + v * v;
-			const edge = ((hash(x >> 2, y >> 2, p.seed) % 100) / 100 - 0.5) * 0.16;
-			if (d <= 0.92 + edge) { inside[y * w + x] = 1; depth[y * w + x] = d; }
+			// The same shape the server and the prediction use: an art pixel is water when its centre is.
+			const d = mireDepth(p, ox + (x + 0.5) / ART, oy + (y + 0.5) / ART);
+			if (d <= 1) { inside[y * w + x] = 1; depth[y * w + x] = d; }
 		}
 	}
 	const px = new Uint8ClampedArray(w * h * 4);
@@ -46,8 +46,8 @@ export function mirePoolPixels(p) {
 			if (!inside[i]) continue;
 			const out = x === 0 || y === 0 || x === w - 1 || y === h - 1 || !inside[i - 1] || !inside[i + 1] || !inside[i - w] || !inside[i + w];
 			const d = depth[i];
-			const glint = !out && d < 0.7 && hash(x >> 1, y, p.seed ^ 0x5bd1) % 97 === 0;
-			const c = out ? MIRE_RGB[3] : glint ? MIRE_RGB[4] : d > 0.74 ? MIRE_RGB[2] : d > 0.4 ? MIRE_RGB[1] : MIRE_RGB[0];
+			const glint = !out && d < 0.6 && hash(x >> 1, y, p.seed ^ 0x5bd1) % 151 === 0;
+			const c = out ? MIRE_RGB[3] : glint ? MIRE_RGB[4] : d > 0.8 ? MIRE_RGB[2] : d > 0.42 ? MIRE_RGB[1] : MIRE_RGB[0];
 			px.set([c[0], c[1], c[2], 255], i * 4);
 		}
 	}
