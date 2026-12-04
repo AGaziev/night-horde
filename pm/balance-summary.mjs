@@ -5,6 +5,24 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+// Content of this checkout (or CONTENT_APP=<app dir>) replays slot changes: duo parts, evolution sources, forge recipes.
+const { DUOS, EVOS, HEROES, FORGE_RECIPES } = await import(path.join(process.env.CONTENT_APP ?? new URL('../app', import.meta.url).pathname, 'public/shared/content.js'));
+const imprintDonor = (carrier) => Object.values(FORGE_RECIPES).map((r) => Object.keys(r)).find((ids) => ids.includes(carrier))?.find((id) => id !== carrier);
+// Weapons occupying slots at time t, replayed from picks: a duo consumes both parts, an evolution replaces its source,
+// an imprint consumes the donor. Replaying all picks must reproduce build.weapons (checked in metrics()).
+function slotWeapons(p, t) {
+	const w = new Set([HEROES[p.hero].weapon]);
+	for (const x of p.picks) {
+		if (x[0] > t) break;
+		if (x[2] !== 'pick') continue;
+		if (x[4] === 'weapon') w.add(x[3]);
+		else if (x[4] === 'duo') { for (const part of DUOS[x[3]].parts) w.delete(part); w.add(x[3]); }
+		else if (x[4] === 'evo') { w.delete(EVOS[x[3]].from); w.add(x[3]); }
+		else if (x[4] === 'imprint') w.delete(imprintDonor(x[3]));
+	}
+	return w;
+}
+
 const [candDir, baseDir] = process.argv.slice(2);
 const pct = (x) => (x * 100).toFixed(1).replace('.', ',');
 const num = (x, d = 1) => (Number.isFinite(x) ? x.toFixed(d).replace('.', ',') : '—');
@@ -36,10 +54,8 @@ function metrics(runs) {
 	const wins = logs.filter((l) => l.win).length;
 	const players = logs.flatMap((l) => l.team.map((p) => ({ l, p })));
 	const mid = (l) => l.runLength / 2;
-	const weaponsAtMid = players.map(({ l, p }) => {
-		const ids = new Set(p.picks.filter((x) => x[0] <= mid(l) && x[2] === 'pick' && x[4] === 'weapon').map((x) => x[3]));
-		return ids.size + (ids.has(p.build.weapons[0]?.replace(/\d+$/, '')) ? 0 : 1);
-	});
+	const weaponsAtMid = players.map(({ l, p }) => slotWeapons(p, mid(l)).size);
+	const replayOk = players.filter(({ p }) => [...slotWeapons(p, Infinity)].sort().join() === p.build.weapons.map((x) => x.replace(/\d+$/, '')).sort().join()).length;
 	// Late full-slot offers are not logged with an offer list, so count picks before the midpoint and in total.
 	const early = (id) => players.reduce((s, { l, p }) => s + p.picks.filter((x) => x[2] === 'pick' && x[3] === id && x[0] <= mid(l)).length, 0) / Math.max(1, players.length);
 	const taken = (id) => players.reduce((s, { p }) => s + p.picks.filter((x) => x[2] === 'pick' && x[3] === id).length, 0);
@@ -55,11 +71,12 @@ function metrics(runs) {
 		planned: runs.length, terminal: t.length, wins, nonTerminal: runs.filter((r) => !r.terminal).map((r) => `${r.i}:${r.reason}`),
 		endMin: mean(ends), lossMin: median(logs.filter((l) => !l.win).map((l) => l.time / 60)),
 		downs: [downs(0, 180), downs(180, 360), downs(360, 600), downs(600, 901)], downsPerRun: players.reduce((s, { p }) => s + p.downs.length, 0) / Math.max(1, logs.length),
-		weaponsAtMid: mean(weaponsAtMid),
+		weaponsAtMid: mean(weaponsAtMid), replay: [replayOk, players.length],
 		bosses: { n: bosses.length, killed: bosses.filter((b) => b.sec !== null).length, sec: median(bosses.filter((b) => b.sec !== null).map((b) => b.sec)) },
-		finale: { reached: fin.length, lordKilled: fin.filter((l) => l.finale.killedAt !== null).length, won: fin.filter((l) => l.win).length, lordSec: median(fin.filter((l) => l.finale.sec !== null).map((l) => l.finale.sec)) },
+		finale: { reached: fin.length, lordKilled: fin.filter((l) => l.finale.killedAt !== null).length, won: fin.filter((l) => l.win).length, lordSec: median(fin.filter((l) => l.finale.killedAt !== null).map((l) => l.finale.sec)) },
 		heal: { early: early('heal'), perPlayer: taken('heal') / Math.max(1, players.length), allyHealing: mean(players.map(({ p }) => p.support?.healing ?? 0)), minHp0: players.filter(({ p }) => p.downs.length).length / Math.max(1, players.length) },
-		forge: { early: early('forge'), perPlayerTotal: taken('forge') / Math.max(1, players.length), reforges: players.reduce((s, { p }) => s + (p.reforges?.length ?? 0), 0) / Math.max(1, players.length) },
+		// «Кузня удачи» is the forge card (kind rare); an imprint (kind imprint) is the separate recipe forge.
+		forge: { early: early('forge'), perPlayerTotal: taken('forge') / Math.max(1, players.length), imprints: players.reduce((s, { p }) => s + p.picks.filter((x) => x[2] === 'pick' && x[4] === 'imprint').length, 0) },
 		legend: { seen: seen[3] / Math.max(1, players.length), took: took[3] / Math.max(1, players.length) },
 		share: Object.fromEntries(Object.entries(dmg).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => [k, v / tot])),
 		duoShare: (ids) => ids.reduce((s, id) => s + (dmg[id] ?? 0), 0) / tot,
@@ -106,18 +123,20 @@ for (const cell of cand.manifest.cells) {
 	out.push(`| ${cell} | ${mb ? fmt(mb) : '—'} | ${fmt(mc)} | ${pr ? `${num(pr.diff * 100)} [${num(pr.lo * 100)}…${num(pr.hi * 100)}], ${pr.n} (+${pr.up}/−${pr.down})` : '—'} | ${verdict(bot, lo, hi)} |`);
 }
 out.push('', '### Время, падения, оружие к середине, боссы, финал', '');
-out.push('| Ячейка | Ревизия | Ср. конец, мин | Медиана поражения, мин | Падений на забег | Падения 0–3/3–6/6–10/10–15 мин | Оружий к середине | Боссы убиты, медиана с | Финал: дошли / Владыка убит / победа, медиана с |', '|---|---|---|---|---|---|---|---|---|');
+out.push('| Ячейка | Ревизия | Ср. конец, мин | Медиана поражения, мин | Падений на забег | Падения 0–3/3–6/6–10/10–15 мин | Оружий в слотах на середине забега, ср. на игрока | Боссы убиты, медиана с | Финал: дошли / Владыка убит / победа, медиана времени убийства Владыки, с |', '|---|---|---|---|---|---|---|---|---|');
 for (const [cell, { mc, mb }] of Object.entries(M)) for (const [name, m] of [['baseline', mb], ['кандидат', mc]]) {
 	if (!m) continue;
 	out.push(`| ${cell} | ${name} | ${num(m.endMin)} | ${num(m.lossMin)} | ${num(m.downsPerRun)} | ${m.downs.join('/')} | ${num(m.weaponsAtMid)} | ${m.bosses.killed}/${m.bosses.n}, ${num(m.bosses.sec, 0)} | ${m.finale.reached}/${m.finale.lordKilled}/${m.finale.won}, ${num(m.finale.lordSec, 0)} |`);
 }
 out.push('', '### Кузня, лечение, легендарные, доли урона', '');
-out.push('| Ячейка | Ревизия | Кузня на игрока: до середины / всего, перековок | Лечение на игрока: до середины / всего | Лечение союзников, ср. | Игроков с падением | Легендарных: увидено / взято на игрока | Ракетница+Коктейль+Минное+Трясина, доля урона | Топ-3 источника урона |', '|---|---|---|---|---|---|---|---|---|');
+out.push('| Ячейка | Ревизия | «Кузня удачи» на игрока: до середины / всего | Импринтов (кузня свойств), всего | Лечение на игрока: до середины / всего | Лечение союзников, ср. | Игроков с падением | Легендарных: увидено / взято на игрока | Ракетница+Коктейль+Минное+Трясина, доля урона | Топ-3 источника урона |', '|---|---|---|---|---|---|---|---|---|---|');
 for (const [cell, { mc, mb }] of Object.entries(M)) for (const [name, m] of [['baseline', mb], ['кандидат', mc]]) {
 	if (!m) continue;
 	const top = Object.entries(m.share).slice(0, 3).map(([k, v]) => `${k} ${pct(v)}%`).join(', ');
-	out.push(`| ${cell} | ${name} | ${num(m.forge.early, 2)} / ${num(m.forge.perPlayerTotal, 2)}, ${num(m.forge.reforges, 2)} | ${num(m.heal.early, 2)} / ${num(m.heal.perPlayer, 2)} | ${num(m.heal.allyHealing, 0)} | ${pct(m.heal.minHp0)}% | ${num(m.legend.seen, 2)}/${num(m.legend.took, 2)} | ${pct(m.duoShare(['rockets', 'molotov', 'minefield', 'quagmire']))}% | ${top} |`);
+	out.push(`| ${cell} | ${name} | ${num(m.forge.early, 2)} / ${num(m.forge.perPlayerTotal, 2)} | ${m.forge.imprints} | ${num(m.heal.early, 2)} / ${num(m.heal.perPlayer, 2)} | ${num(m.heal.allyHealing, 0)} | ${pct(m.heal.minHp0)}% | ${num(m.legend.seen, 2)}/${num(m.legend.took, 2)} | ${pct(m.duoShare(['rockets', 'molotov', 'minefield', 'quagmire']))}% | ${top} |`);
 }
+const replay = Object.values(M).flatMap(({ mc, mb }) => [mc, mb].filter(Boolean)).reduce((s, m) => [s[0] + m.replay[0], s[1] + m.replay[1]], [0, 0]);
+out.push('', `Слоты оружия восстановлены из выборов (связка забирает обе части, эволюция заменяет исходное оружие, импринт забирает донора); полный повтор выборов совпал с итоговой сборкой у ${replay[0]}/${replay[1]} игроков.`);
 const bad = Object.entries(M).flatMap(([cell, { mc, mb }]) => [...mc.nonTerminal.map((x) => `кандидат ${cell} ${x}`), ...(mb?.nonTerminal ?? []).map((x) => `baseline ${cell} ${x}`)]);
 out.push('', `Незавершённые попытки: ${bad.length ? bad.join('; ') : 'нет'}.`);
 console.log(out.join('\n'));
