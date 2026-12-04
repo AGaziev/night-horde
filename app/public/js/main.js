@@ -12,6 +12,7 @@ import { setupRunHistory } from './run-history.js';
 import { setupFeedback } from './feedback.js';
 import { setupCombinations } from './combinations.js';
 import { setupLobbyInvites } from './lobby-invites.js';
+import { setupChat } from './chat.js';
 import { setupHeroStories } from './hero-stories.js';
 import { HORDE_RULESET, HORDE_SECONDS } from '/shared/horde-content.js';
 import { HordeUI } from './horde-ui.js';
@@ -32,6 +33,10 @@ const feedback = setupFeedback(() => net.sid);
 setupCombinations();
 const heroStories = setupHeroStories();
 const lobbyInvites = setupLobbyInvites(net, (msg) => ui.toast(msg, 'info'));
+// Room chat: keys go to its field only while it has focus (input.js isTyping), so the hero keeps its controls.
+const chat = setupChat({ net });
+net.on('chat', (msg) => chat.receive(msg));
+net.on('chat-err', (msg) => chat.error(msg));
 const game = new Game(net);
 const canvas = $('game');
 const renderer = new Renderer(canvas);
@@ -84,6 +89,7 @@ const state = {
 
 function goMenu() {
 	lobbyInvites.update(null);
+	chat.join(null);
 	heroStories.close();
 	game.stop();
 	hordeUI.stop();
@@ -131,6 +137,7 @@ function joinInvitedRoom(currentCode) {
 
 net.on('status', ({ connected, transport }) => {
 	hordeUI.connection();
+	chat.connection(connected);
 	ui.setNet(transport, net.ping, connected);
 	ui.setConnecting(!connected);
 });
@@ -139,6 +146,8 @@ net.on('ping', (ping) => ui.setNet(net.transport, ping, net.connected));
 net.on('welcome', (msg) => {
 	state.me = msg.pid;
 	state.resumeRoom = msg.room;
+	chat.setMe(msg.pid);
+	chat.join(msg.room ?? null);
 	game.me = msg.pid;
 	state.name = msg.name || state.name;
 	const wanted = store.get('nh.name');
@@ -191,6 +200,7 @@ net.on('lobby', (msg) => {
 	input.setEnabled(false);
 	state.lobby = msg;
 	state.host = msg.host;
+	chat.join(msg.code);
 	ui.showPause(false);
 	if (MODES[msg.mode] && msg.host === state.me) {
 		state.mode = msg.mode;
@@ -214,6 +224,7 @@ net.on('start', (msg) => {
 	const invitedElsewhere = state.urlRoom && state.urlRoom !== state.resumeRoom;
 	state.urlRoom = '';
 	clearTimeout(overTimer);
+	if (ui.screen !== 'game') chat.close(); // the run starts with the field free; history stays
 	game.begin(msg);
 	hordeUI.begin();
 	const horde = game.ruleset === HORDE_RULESET;
@@ -267,6 +278,11 @@ addEventListener('keydown', (e) => {
 	if (!$('snd-panel').hidden) {
 		toggleSoundPanel(false);
 		if ($('snd').contains(document.activeElement)) document.activeElement.blur();
+		return;
+	}
+	// Esc with the chat open closes it and does not pause.
+	if (chat.isOpen()) {
+		chat.close();
 		return;
 	}
 	// Esc on the pause menu resumes the run; otherwise it closes the «Кузня удачи» result.
@@ -830,6 +846,7 @@ function frame(now) {
 	const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
 	last = now;
 	try {
+		chat.setScreen(ui.screen, { offer: !ui.levelup.hidden || ui.forgeBusy() });
 		hordeUI.update(dt, input);
 		game.update(dt, input);
 		renderer.draw(game, dt);
@@ -857,4 +874,4 @@ ui.setConnecting(true);
 net.start();
 
 // Debug handle for manual testing.
-window.__nh = { net, game, ui, state, input, P, renderer, sound, ach, unlocked };
+window.__nh = { net, game, ui, state, input, P, renderer, sound, ach, unlocked, chat };

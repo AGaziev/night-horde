@@ -35,6 +35,7 @@ import { movingCircleImpact, circleOverlapsRect } from '../public/shared/combat-
 import { requestDash, stepMobility, mobilitySnapshot, dashContactTime, hasActualDash } from './mobility.js';
 import { contactFrame, applyContact, finishContactFrame } from '../public/shared/contact-time.js';
 import { MARKS, MARK_INDEX } from '../public/shared/marks.js';
+import { Chat } from './chat.js';
 
 const SNAPSHOT_EVERY = Math.max(1, Math.round(TICK_HZ / SNAPSHOT_HZ));
 const HORDE_POS_JITTER_SECONDS = 0.2;
@@ -296,6 +297,7 @@ export class Room {
 		this.heroes = new Map();
 		this.lateDrafts = new Map(); // #9: pid -> catch-up hero drafting its levels outside the simulation
 		this.departed = new Set(); // #9: uid or pid of those who left this run: no second entry
+		this.chat = new Chat(); // lives with the room through lobby, run and results; memory only
 	}
 
 	get size() {
@@ -370,7 +372,12 @@ export class Room {
 		this.members.set(pid, { pid, name, hero: pick, role: 'hero', ready: false, color, unlocked, uid });
 		if (this.host === null) this.host = pid;
 		this.sendLobby();
+		this.sendChat(pid);
 		return null;
+	}
+
+	sendChat(pid) {
+		this.send(pid, { t: 'chat', code: this.code, log: this.chat.snapshot() });
 	}
 
 	removePlayer(pid) {
@@ -508,6 +515,7 @@ export class Room {
 		}
 		if (this.state === 'lobby') {
 			this.send(pid, this.lobbyMsg());
+			this.sendChat(pid);
 			return;
 		}
 		if (this.state === 'play' && this.lateDrafts.has(pid)) {
@@ -515,6 +523,7 @@ export class Room {
 			this.send(pid, this.lateMsg(h));
 			this.sendPassives(h);
 			if (h.offer) this.sendOffer(h);
+			this.sendChat(pid);
 			return;
 		}
 		if (this.state === 'play') {
@@ -533,6 +542,7 @@ export class Room {
 		} else if (this.state === 'over' && this.overMsg) {
 			this.send(pid, this.overMsg);
 		}
+		this.sendChat(pid); // after the state messages, which reconnecting clients expect first
 	}
 
 	handle(pid, msg) {
@@ -543,6 +553,13 @@ export class Room {
 			return;
 		}
 		switch (msg.t) {
+			case 'chat': {
+				const r = this.chat.accept(pid, m.name, msg.text, msg.cid);
+				if (r.error) this.send(pid, { t: 'chat-err', code: this.code, cid: r.cid, msg: r.error });
+				else if (r.duplicate) this.send(pid, { t: 'chat', code: this.code, m: r.message });
+				else this.broadcast({ t: 'chat', code: this.code, m: r.message });
+				break;
+			}
 			case 'ruleset': {
 				if (this.state !== 'lobby') break;
 				const error = pid === this.host ? this.setRuleset(msg.id) : 'Правила выбирает хост';
@@ -1648,12 +1665,13 @@ export class Room {
 		this.runLog?.addHero(h);
 		for (const o of this.heroes.keys()) this.send(o, { t: 'late-joined', pid, name, level: h.level });
 		const picks = h.level - 1;
-		if (picks <= 0) { this.admitLate(h); return null; }
+		if (picks <= 0) { this.admitLate(h); this.sendChat(pid); return null; }
 		h.queue = picks - 1;
 		h.offer = this.makeChoices(h);
 		this.send(pid, this.lateMsg(h));
 		this.sendPassives(h);
 		this.sendOffer(h);
+		this.sendChat(pid);
 		return null;
 	}
 

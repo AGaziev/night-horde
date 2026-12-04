@@ -100,7 +100,7 @@ test('run result and reconnect retain contract; daily runs never grant ordinary 
 	r.time = 80; r.kills = 15; r.finish(true, 2);
 	assert.equal(r.overMsg.daily.players, 2);
 	assert.ok(r.overMsg.stats.every(s => s.ach === null && s.tot === undefined));
-	r.resync(1); assert.equal(sent.at(-1), r.overMsg);
+	r.resync(1); assert.equal(sent.filter((m) => m.t !== 'chat').at(-1), r.overMsg); // room chat history (#13) follows the state
 	assert.equal(dailyKey(r.daily), `${DAILY_VERSION}:${r.daily.day}:night:2`);
 	assert.ok(compareDaily({ grade: 2, time: 50 }, { grade: 1, time: 900 }) > 0);
 	assert.ok(compareDaily({ grade: 0, time: 90, kills: 1 }, { grade: 0, time: 50, kills: 900 }) > 0);
