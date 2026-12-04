@@ -20,7 +20,7 @@ import {
 	AFFINITY, AFFINITY_IDS, AFFINITY_WINDOW, AFFINITY_EVERY, affinityOf,
 	DUO_SIGNATURE_POWER, duoPartLevel, duoLineagePower,
 	RELICS, RELIC_IDS, MAX_RELICS, RELIC_TOTEM, MAX_ACTIVE_RELICS, RELIC_BOSS_CARDS, RELIC_ELITE_CHANCE,
-	RELIC_ANCHOR, RELIC_SMOKE, RELIC_HORN, RELIC_CLOAK, ITEM_ATTACKS, ITEM_LEVEL, partDef,
+	RELIC_ANCHOR, RELIC_SMOKE, RELIC_HORN, RELIC_CLOAK, ITEM_ATTACKS, ITEM_LEVEL, partDef, RELIC_PARTY,
 } from '../public/shared/content.js';
 import { OUTPOST, updateOutposts, guardKilled, openOutpostChest, closeOutposts, confineGuard as confineOutpostGuard, outpostSnapshot, boundGuardShot } from './outposts.js';
 import { CARAVAN, updateCaravan, caravanGuardKilled, confineCaravanGuard, caravanSnapshot, boundCaravanShot } from './caravans.js';
@@ -278,6 +278,7 @@ function makeHero(member, x, y) {
 		// #40 / #151 items (internally relics): up to MAX_RELICS, one active at most; the totem once per run.
 		// relicReady: id -> game time the active item is ready again; relicUses: id -> activations (run log).
 		relics: new Set(), totemTaken: false, offerRelics: null, eliteQueue: 0, offerElite: false, relicReady: {}, relicUses: {},
+		trophyQueue: [], offerTrophy: false, // «Трофей отряда»: per queued boss chest — does it carry this hero's item cards
 		itemTuning: { lvl: ITEM_LEVEL, t: 0.5 }, cloakAt: 0, hornT: 0,
 		affN: Object.fromEntries(AFFINITY_IDS.map((id) => [id, 0])), affSeen: new Set(), // v24 affinity triggers
 		// v23 results card: the strongest single hit [dmg, source, time], kill times of the last STREAK_WINDOW s, best streak [kills, time].
@@ -1060,7 +1061,10 @@ export class Room {
 			if (h.offerElite) h.eliteQueue--;
 			// #40 / #151: a boss chest brings two items to choose from, an elite chest sometimes one; a reroll or a banish of
 			// this offer keeps them (no new draw).
-			h.offerRelics = h.offerSpin ? this.rollRelics(h, RELIC_BOSS_CARDS)
+			// «Трофей отряда»: in a big party this boss chest's items went to another hero.
+			const skip = h.offerSpin && h.trophyQueue.shift() === false;
+			h.offerTrophy = h.offerSpin && !skip && this.bigParty();
+			h.offerRelics = h.offerSpin ? (skip ? null : this.rollRelics(h, RELIC_BOSS_CARDS))
 				: h.offerElite && this.canRollRelic(h) && Math.random() < RELIC_ELITE_CHANCE * (1 + h.mods.luck) ? this.rollRelics(h, 1) : null;
 		} else h.offerSpin = false;
 		const boost = h.offerBoost;
@@ -1180,7 +1184,7 @@ export class Room {
 		}
 		// #40 / #151: items take the last places (healing / «Кузня удачи» give way); slot 1 keeps the build going.
 		if (h.offerRelics?.length) {
-			const cards = h.offerRelics.map((id) => this.relicCard(h, id));
+			const cards = h.offerRelics.map((id) => ({ ...this.relicCard(h, id), ...(h.offerTrophy ? { trophy: 1 } : {}) }));
 			const at = Math.max(1, Math.min(out.length, 3) - cards.length);
 			for (let i = 0; i < cards.length; i++) out[at + i] = cards[i];
 			out.length = Math.min(3, Math.max(out.length, at + cards.length));
@@ -1697,6 +1701,20 @@ export class Room {
 			out.push(id);
 		}
 		return out.length ? out : null;
+	}
+
+	bigParty() {
+		return this.heroes.size >= RELIC_PARTY.from;
+	}
+
+	// «Трофей отряда»: the hero who can still take an item and has the fewest, then the least damage (catch-up).
+	trophyHero() {
+		let best = null;
+		for (const h of this.heroes.values()) {
+			if (h.offline || !this.canRollRelic(h)) continue;
+			if (!best || h.relics.size < best.relics.size || (h.relics.size === best.relics.size && h.dmg < best.dmg)) best = h;
+		}
+		return best;
 	}
 
 	activeRelic(h) {
@@ -3552,7 +3570,13 @@ export class Room {
 				this.runLog?.bossKilled(this, e);
 				this.bossKills++;
 				// Every hero, downed too: team xp keeps a downed ally level with the rest, chests do the same (v18.1).
-				for (const p of this.heroes.values()) this.grantOffer(p, false, CHEST_FLOOR.boss, true);
+				// #151 «Трофей отряда»: in a big party only one hero gets the item cards of this chest.
+				const trophy = this.trophyHero();
+				for (const p of this.heroes.values()) {
+					p.trophyQueue.push(!this.bigParty() || p === trophy);
+					this.grantOffer(p, false, CHEST_FLOOR.boss, true);
+				}
+				if (trophy && this.bigParty()) this.fx.push(['trophy', trophy.pid]);
 			}
 		}
 	}
@@ -3744,7 +3768,7 @@ export class Room {
 				// Shared like a boss chest: elites do not multiply with players, so every hero (downed too) gets an offer,
 				// the one who opened it with the boost (v18.1).
 				this.fx.push(['open', h.pid, Math.round(it.x), Math.round(it.y)]);
-				for (const o of this.heroes.values()) this.grantOffer(o, o === h, CHEST_FLOOR.elite, false, true);
+				for (const o of this.heroes.values()) this.grantOffer(o, o === h, CHEST_FLOOR.elite, false, o === h || !this.bigParty());
 				break;
 			case 'star':
 				this.events.starShard();

@@ -1235,6 +1235,9 @@ export class Game {
 			case 'save': // #40: the totem turned a lethal hit away
 				this.onEvent('save', ev[1]);
 				break;
+			case 'trophy': // #151 «Трофей отряда»: this boss chest's items went to one hero
+				this.onEvent('trophy', ev[1]);
+				break;
 			case 'use': // #151: an active item went off (index in RELIC_IDS)
 				this.onEvent('use', ev[1], ev[2]);
 				break;

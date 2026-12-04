@@ -313,3 +313,35 @@ test('daily and horde: no items', () => {
 	Object.defineProperty(r, 'isHorde', { value: true });
 	assert.equal(r.canRollRelic(r.heroes.get(1)), false);
 });
+
+test('«Трофей отряда»: in a party of 3+ the boss chest items go to one hero (fewest items, then least damage); pairs keep them', () => {
+	const killBoss = (r) => {
+		const e = foe(r, 300, 0, 'brood');
+		r.bosses.push(e); // a scheduled boss: its death opens the boss chest
+		r.killEnemy(e, r.heroes.get(1));
+	};
+	const relicCards = (h) => (h.offer ?? []).filter((c) => c.kind === 'relic');
+	const r = room(['ranger', 'witch', 'knight']);
+	const [a, b, c] = [1, 2, 3].map((pid) => r.heroes.get(pid));
+	give(r, a, 'cloak');
+	b.dmg = 5000; c.dmg = 100;
+	killBoss(r);
+	assert.ok(r.fx.some((f) => f[0] === 'trophy' && f[1] === 3), 'the hero with fewer items and less damage');
+	assert.equal(relicCards(c).length, 2);
+	assert.ok(relicCards(c).every((x) => x.trophy === 1));
+	assert.equal(relicCards(a).length, 0);
+	assert.equal(relicCards(b).length, 0);
+	assert.ok(a.offer.length && b.offer.length, 'the others still open a boss chest');
+	// A pair: both heroes get their own item cards, no trophy.
+	const r2 = room(['ranger', 'witch']);
+	killBoss(r2);
+	for (const h of r2.heroes.values()) assert.equal(relicCards(h).length, 2);
+	assert.ok(!r2.fx.some((f) => f[0] === 'trophy'));
+	// The elite chest of a big party: only the opener may see an item.
+	const r3 = room(['ranger', 'witch', 'knight']);
+	for (const h of r3.heroes.values()) h.mods.luck = 100;
+	const opener = r3.heroes.get(2);
+	for (const h of r3.heroes.values()) r3.grantOffer(h, h === opener, CHEST_FLOOR.elite, false, h === opener || !r3.bigParty());
+	assert.equal(relicCards(opener).length, 1);
+	assert.equal(relicCards(r3.heroes.get(1)).length + relicCards(r3.heroes.get(3)).length, 0);
+});

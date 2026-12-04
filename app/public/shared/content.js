@@ -1436,7 +1436,10 @@ export const RELIC_IDS = Object.keys(RELICS);
 export const MAX_RELICS = 2;
 export const MAX_ACTIVE_RELICS = 1;
 export const RELIC_BOSS_CARDS = 2; // a boss chest offers two different items to choose from
-export const RELIC_ELITE_CHANCE = 0.1; // × (1 + luck): an elite chest offers one item
+export const RELIC_ELITE_CHANCE = 0.1;
+// «Трофей отряда» (#151 review): in a party of `from`+ heroes the boss chest item cards go to one hero only — the one with
+// the fewest items, then the least damage dealt; an elite chest item can go only to the hero who opened it.
+export const RELIC_PARTY = { from: 3 }; // × (1 + luck): an elite chest offers one item
 // v15: kills sometimes drop «Чаша росы», far more often for a hero below lowHp of max (live runs died of slow bleeding).
 export const DEW_DROP = { chance: 0.001, lowHp: 0.45, lowMul: 60 };
 export const ITEM_LIFE = 90;

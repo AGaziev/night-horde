@@ -715,6 +715,7 @@ export class UI {
 			if (c.kind === 'relic') {
 				const slot = `Слот предмета ${(offer.relicSlots?.[0] ?? 0) + 1}/${offer.relicSlots?.[1] ?? MAX_RELICS}`;
 				card.appendChild(el('div', 'card-level card-new', c.type === 'active' ? `${slot} · кнопка F, перезарядка ${c.cd} с` : `${slot} · работает сам`));
+				if (c.trophy) card.appendChild(el('div', 'card-hint card-hint-rec', '🏆 трофей отряда: предмет из этого сундука — только вам'));
 			}
 			card.appendChild(el('div', 'card-desc', c.desc || def?.desc || ''));
 			if (c.kind === 'ember') card.appendChild(el('div', 'card-level', `×${c.level}`));

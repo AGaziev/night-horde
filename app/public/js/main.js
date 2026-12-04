@@ -536,6 +536,10 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			else ui.toast(`${game.meta(arg).name}: предмет «${R.name}»`, 'info');
 			break;
 		}
+		case 'trophy': // #151 «Трофей отряда»: one hero of a big party picks the boss chest items
+			if (arg === state.me) ui.toast('🏆 Трофей отряда — ваш: выберите предмет', 'info');
+			else ui.toast(`🏆 Трофей отряда достался: ${game.meta(arg).name}`, 'info');
+			break;
 		case 'horn': // #151: the war horn reaches allies around its owner
 			if (arg !== state.me) ui.toast(`${game.meta(arg).name}: ${RELICS.horn.icon} рог — урон +${Math.round((RELIC_HORN.mul - 1) * 100)}%`, 'info');
 			break;
