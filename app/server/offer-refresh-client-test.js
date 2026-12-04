@@ -309,3 +309,41 @@ test('#79: a reforge refreshing the open Altar swap shows «Сила · ур. 4�
 		}
 	} finally { restore(); }
 });
+
+// #83: focus on «Заменить» when a reforge redraws the swap goes to the list of the same card (the button is disabled again).
+test('#83: a swap refresh moves focus from the disabled «Заменить» to the list of the same card', async () => {
+	const { ui, box, restore } = await harness();
+	try {
+		const sent = [], r = new Room('ALTAR-FOCUS', (pid, msg) => sent.push({ pid, msg: structuredClone(msg) }));
+		r.addPlayer(1, 'One', 'knight'); r.addPlayer(2, 'Two', 'witch'); r.start();
+		const h = r.heroes.get(1);
+		h.weapons = new Map(); h.passives = new Map([['might', 3], ...['crit', 'mail', 'area', 'regen', 'magnet'].map(id => [id, 5])]);
+		h.pval = {}; h.forgeUsed = true; h.offer = null; r.recalcMods(h); r.updateCombos(h);
+		r.offerAltarSwap(h); h.queue = 1;
+		const lvl = () => sent.findLast(x => x.pid === h.pid && x.msg.t === 'lvl').msg;
+		const controls = (i) => ({ select: box.children[i].querySelectorAll('.card-swap-select')[0],
+			button: box.children[i].querySelectorAll('.card-swap-button')[0] });
+		const first = lvl();
+		assert.equal(ui.showOffer(first), true);
+		assert.ok(box.children.length >= 2);
+		// The player chose «Сила» III on the second card and moved to «Заменить».
+		const before = controls(1);
+		before.select.value = 'might'; before.button.disabled = false; before.button.focus();
+
+		fixed(0, () => r.legendaryReforge(h, 'outposts'));
+		assert.equal(ui.showOffer(lvl()), false, 'a refresh');
+		const after = controls(1);
+		assert.equal(after.button.disabled, true, 'the confirmation is reset');
+		assert.equal(after.select.value ?? '', '', 'the artifact is chosen again');
+		assert.equal(document.activeElement, after.select, 'focus goes to the list of the same card');
+
+		// Focus on the list stays on the list.
+		after.select.focus();
+		h.passives.set('might', 2); fixed(0, () => r.legendaryReforge(h, 'outposts')); // the list changes 4→3
+		const again = lvl();
+		assert.equal(again.choices[1].replace.find((x) => x.id === 'might').level, 3);
+		assert.equal(ui.showOffer(again), false);
+		assert.notEqual(controls(1).select, after.select, 'the card was redrawn');
+		assert.equal(document.activeElement, controls(1).select);
+	} finally { restore(); }
+});
