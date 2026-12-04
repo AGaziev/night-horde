@@ -1,0 +1,439 @@
+{
+  "app": "/Users/a.gaziev/src/modules/.tmp/vibe-survivors/.claude/worktrees/issue-148-tripwire-db09cf/app/",
+  "node": "v24.18.0",
+  "pairs": [
+    {
+      "tag": "host-desktop+guest-phone",
+      "before": {
+        "host": {
+          "viewport": [
+            1280,
+            800
+          ],
+          "settingsHeight": 68,
+          "heroes": {
+            "top": 212,
+            "bottom": 1024,
+            "visible": true
+          },
+          "players": {
+            "top": 1208,
+            "bottom": 1296,
+            "visible": true
+          },
+          "ready": {
+            "top": 1318,
+            "bottom": 1362,
+            "visible": true
+          },
+          "start": {
+            "top": 1318,
+            "bottom": 1362,
+            "visible": true
+          },
+          "visiblePickers": 0,
+          "enabledPickers": 0,
+          "conditions": null,
+          "settings": {
+            "hidden": false,
+            "open": false
+          },
+          "hScroll": false
+        },
+        "guest": {
+          "viewport": [
+            390,
+            844
+          ],
+          "settingsHeight": 62,
+          "heroes": {
+            "top": 246,
+            "bottom": 1650,
+            "visible": true
+          },
+          "players": {
+            "top": 1911,
+            "bottom": 2085,
+            "visible": true
+          },
+          "ready": {
+            "top": 2107,
+            "bottom": 2151,
+            "visible": true
+          },
+          "start": {
+            "top": 0,
+            "bottom": 0,
+            "visible": false
+          },
+          "visiblePickers": 0,
+          "enabledPickers": 0,
+          "conditions": "Вместе против ночи · Полная ночь · 15 мин · Ночное поле",
+          "settings": {
+            "hidden": true,
+            "open": false
+          },
+          "hScroll": false
+        }
+      },
+      "hostOpen": {
+        "viewport": [
+          1280,
+          800
+        ],
+        "settingsHeight": 614,
+        "heroes": {
+          "top": 758,
+          "bottom": 1570,
+          "visible": true
+        },
+        "players": {
+          "top": 1754,
+          "bottom": 1842,
+          "visible": true
+        },
+        "ready": {
+          "top": 1864,
+          "bottom": 1908,
+          "visible": true
+        },
+        "start": {
+          "top": 1864,
+          "bottom": 1908,
+          "visible": true
+        },
+        "visiblePickers": 7,
+        "enabledPickers": 7,
+        "conditions": null,
+        "settings": {
+          "hidden": false,
+          "open": true
+        },
+        "hScroll": false
+      },
+      "hostFolded": {
+        "viewport": [
+          1280,
+          800
+        ],
+        "settingsHeight": 68,
+        "heroes": {
+          "top": 212,
+          "bottom": 1024,
+          "visible": true
+        },
+        "players": {
+          "top": 1208,
+          "bottom": 1296,
+          "visible": true
+        },
+        "ready": {
+          "top": 1318,
+          "bottom": 1362,
+          "visible": true
+        },
+        "start": {
+          "top": 1318,
+          "bottom": 1362,
+          "visible": true
+        },
+        "visiblePickers": 0,
+        "enabledPickers": 0,
+        "conditions": null,
+        "settings": {
+          "hidden": false,
+          "open": false
+        },
+        "hScroll": false
+      },
+      "focusAfterFold": "SUMMARY",
+      "guestAfterChange": {
+        "viewport": [
+          390,
+          844
+        ],
+        "settingsHeight": 62,
+        "heroes": {
+          "top": 246,
+          "bottom": 1650,
+          "visible": true
+        },
+        "players": {
+          "top": 1911,
+          "bottom": 2085,
+          "visible": true
+        },
+        "ready": {
+          "top": 2107,
+          "bottom": 2151,
+          "visible": true
+        },
+        "start": {
+          "top": 0,
+          "bottom": 0,
+          "visible": false
+        },
+        "visiblePickers": 0,
+        "enabledPickers": 0,
+        "conditions": "Вместе против ночи · Обед · 10 мин · Гиблая топь",
+        "settings": {
+          "hidden": true,
+          "open": false
+        },
+        "hScroll": false
+      },
+      "guestDaily": {
+        "viewport": [
+          390,
+          844
+        ],
+        "settingsHeight": 116,
+        "heroes": {
+          "top": 300,
+          "bottom": 1704,
+          "visible": true
+        },
+        "players": {
+          "top": 1965,
+          "bottom": 2139,
+          "visible": true
+        },
+        "ready": {
+          "top": 2161,
+          "bottom": 2205,
+          "visible": true
+        },
+        "start": {
+          "top": 0,
+          "bottom": 0,
+          "visible": false
+        },
+        "visiblePickers": 0,
+        "enabledPickers": 0,
+        "conditions": "Вместе против ночи · Обед · 10 мин · Ночное поле · Испытание дня: Охота за опытом",
+        "settings": {
+          "hidden": true,
+          "open": false
+        },
+        "hScroll": false
+      }
+    },
+    {
+      "tag": "host-phone+guest-desktop",
+      "before": {
+        "host": {
+          "viewport": [
+            390,
+            844
+          ],
+          "settingsHeight": 94,
+          "heroes": {
+            "top": 278,
+            "bottom": 1682,
+            "visible": true
+          },
+          "players": {
+            "top": 1943,
+            "bottom": 2117,
+            "visible": true
+          },
+          "ready": {
+            "top": 2139,
+            "bottom": 2183,
+            "visible": true
+          },
+          "start": {
+            "top": 2139,
+            "bottom": 2183,
+            "visible": true
+          },
+          "visiblePickers": 0,
+          "enabledPickers": 0,
+          "conditions": null,
+          "settings": {
+            "hidden": false,
+            "open": false
+          },
+          "hScroll": true
+        },
+        "guest": {
+          "viewport": [
+            1280,
+            800
+          ],
+          "settingsHeight": 44,
+          "heroes": {
+            "top": 188,
+            "bottom": 1000,
+            "visible": true
+          },
+          "players": {
+            "top": 1184,
+            "bottom": 1272,
+            "visible": true
+          },
+          "ready": {
+            "top": 1294,
+            "bottom": 1338,
+            "visible": true
+          },
+          "start": {
+            "top": 0,
+            "bottom": 0,
+            "visible": false
+          },
+          "visiblePickers": 0,
+          "enabledPickers": 0,
+          "conditions": "Вместе против ночи · Полная ночь · 15 мин · Ночное поле",
+          "settings": {
+            "hidden": true,
+            "open": false
+          },
+          "hScroll": false
+        }
+      },
+      "hostOpen": {
+        "viewport": [
+          390,
+          844
+        ],
+        "settingsHeight": 848,
+        "heroes": {
+          "top": 1032,
+          "bottom": 2436,
+          "visible": true
+        },
+        "players": {
+          "top": 2697,
+          "bottom": 2871,
+          "visible": true
+        },
+        "ready": {
+          "top": 2893,
+          "bottom": 2937,
+          "visible": true
+        },
+        "start": {
+          "top": 2893,
+          "bottom": 2937,
+          "visible": true
+        },
+        "visiblePickers": 7,
+        "enabledPickers": 7,
+        "conditions": null,
+        "settings": {
+          "hidden": false,
+          "open": true
+        },
+        "hScroll": true
+      },
+      "hostFolded": {
+        "viewport": [
+          390,
+          844
+        ],
+        "settingsHeight": 94,
+        "heroes": {
+          "top": 278,
+          "bottom": 1682,
+          "visible": true
+        },
+        "players": {
+          "top": 1943,
+          "bottom": 2117,
+          "visible": true
+        },
+        "ready": {
+          "top": 2139,
+          "bottom": 2183,
+          "visible": true
+        },
+        "start": {
+          "top": 2139,
+          "bottom": 2183,
+          "visible": true
+        },
+        "visiblePickers": 0,
+        "enabledPickers": 0,
+        "conditions": null,
+        "settings": {
+          "hidden": false,
+          "open": false
+        },
+        "hScroll": true
+      },
+      "focusAfterFold": "SUMMARY",
+      "guestAfterChange": {
+        "viewport": [
+          1280,
+          800
+        ],
+        "settingsHeight": 44,
+        "heroes": {
+          "top": 188,
+          "bottom": 1000,
+          "visible": true
+        },
+        "players": {
+          "top": 1184,
+          "bottom": 1272,
+          "visible": true
+        },
+        "ready": {
+          "top": 1294,
+          "bottom": 1338,
+          "visible": true
+        },
+        "start": {
+          "top": 0,
+          "bottom": 0,
+          "visible": false
+        },
+        "visiblePickers": 0,
+        "enabledPickers": 0,
+        "conditions": "Вместе против ночи · Обед · 10 мин · Гиблая топь",
+        "settings": {
+          "hidden": true,
+          "open": false
+        },
+        "hScroll": false
+      },
+      "guestDaily": {
+        "viewport": [
+          1280,
+          800
+        ],
+        "settingsHeight": 64,
+        "heroes": {
+          "top": 208,
+          "bottom": 1020,
+          "visible": true
+        },
+        "players": {
+          "top": 1204,
+          "bottom": 1292,
+          "visible": true
+        },
+        "ready": {
+          "top": 1314,
+          "bottom": 1358,
+          "visible": true
+        },
+        "start": {
+          "top": 0,
+          "bottom": 0,
+          "visible": false
+        },
+        "visiblePickers": 0,
+        "enabledPickers": 0,
+        "conditions": "Вместе против ночи · Обед · 10 мин · Ночное поле · Испытание дня: Охота за опытом",
+        "settings": {
+          "hidden": true,
+          "open": false
+        },
+        "hScroll": false
+      }
+    }
+  ],
+  "errors": []
+}

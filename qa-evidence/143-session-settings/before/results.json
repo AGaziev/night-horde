@@ -1,0 +1,337 @@
+{
+  "app": "/Users/a.gaziev/src/modules/.tmp/horde-issue-143/base-tree/app",
+  "node": "v24.18.0",
+  "pairs": [
+    {
+      "tag": "host-desktop+guest-phone",
+      "before": {
+        "host": {
+          "viewport": [
+            1280,
+            800
+          ],
+          "settingsHeight": 517,
+          "heroes": {
+            "top": 696,
+            "bottom": 1508,
+            "visible": true
+          },
+          "players": {
+            "top": 1692,
+            "bottom": 1780,
+            "visible": true
+          },
+          "ready": {
+            "top": 1802,
+            "bottom": 1846,
+            "visible": true
+          },
+          "start": {
+            "top": 1802,
+            "bottom": 1846,
+            "visible": true
+          },
+          "visiblePickers": 7,
+          "enabledPickers": 7,
+          "conditions": null,
+          "settings": null,
+          "hScroll": false
+        },
+        "guest": {
+          "viewport": [
+            390,
+            844
+          ],
+          "settingsHeight": 710,
+          "heroes": {
+            "top": 929,
+            "bottom": 2333,
+            "visible": true
+          },
+          "players": {
+            "top": 2594,
+            "bottom": 2768,
+            "visible": true
+          },
+          "ready": {
+            "top": 2790,
+            "bottom": 2834,
+            "visible": true
+          },
+          "start": {
+            "top": 0,
+            "bottom": 0,
+            "visible": false
+          },
+          "visiblePickers": 7,
+          "enabledPickers": 0,
+          "conditions": null,
+          "settings": null,
+          "hScroll": false
+        }
+      },
+      "hostOpen": {
+        "viewport": [
+          1280,
+          800
+        ],
+        "settingsHeight": 517,
+        "heroes": {
+          "top": 696,
+          "bottom": 1508,
+          "visible": true
+        },
+        "players": {
+          "top": 1692,
+          "bottom": 1780,
+          "visible": true
+        },
+        "ready": {
+          "top": 1802,
+          "bottom": 1846,
+          "visible": true
+        },
+        "start": {
+          "top": 1802,
+          "bottom": 1846,
+          "visible": true
+        },
+        "visiblePickers": 7,
+        "enabledPickers": 7,
+        "conditions": null,
+        "settings": null,
+        "hScroll": false
+      },
+      "guestAfterChange": {
+        "viewport": [
+          390,
+          844
+        ],
+        "settingsHeight": 710,
+        "heroes": {
+          "top": 929,
+          "bottom": 2333,
+          "visible": true
+        },
+        "players": {
+          "top": 2594,
+          "bottom": 2768,
+          "visible": true
+        },
+        "ready": {
+          "top": 2790,
+          "bottom": 2834,
+          "visible": true
+        },
+        "start": {
+          "top": 0,
+          "bottom": 0,
+          "visible": false
+        },
+        "visiblePickers": 7,
+        "enabledPickers": 0,
+        "conditions": null,
+        "settings": null,
+        "hScroll": false
+      },
+      "guestDaily": {
+        "viewport": [
+          390,
+          844
+        ],
+        "settingsHeight": 710,
+        "heroes": {
+          "top": 929,
+          "bottom": 2333,
+          "visible": true
+        },
+        "players": {
+          "top": 2594,
+          "bottom": 2768,
+          "visible": true
+        },
+        "ready": {
+          "top": 2790,
+          "bottom": 2834,
+          "visible": true
+        },
+        "start": {
+          "top": 0,
+          "bottom": 0,
+          "visible": false
+        },
+        "visiblePickers": 7,
+        "enabledPickers": 0,
+        "conditions": null,
+        "settings": null,
+        "hScroll": false
+      }
+    },
+    {
+      "tag": "host-phone+guest-desktop",
+      "before": {
+        "host": {
+          "viewport": [
+            390,
+            844
+          ],
+          "settingsHeight": 710,
+          "heroes": {
+            "top": 929,
+            "bottom": 2333,
+            "visible": true
+          },
+          "players": {
+            "top": 2594,
+            "bottom": 2768,
+            "visible": true
+          },
+          "ready": {
+            "top": 2790,
+            "bottom": 2834,
+            "visible": true
+          },
+          "start": {
+            "top": 2790,
+            "bottom": 2834,
+            "visible": true
+          },
+          "visiblePickers": 7,
+          "enabledPickers": 7,
+          "conditions": null,
+          "settings": null,
+          "hScroll": true
+        },
+        "guest": {
+          "viewport": [
+            1280,
+            800
+          ],
+          "settingsHeight": 517,
+          "heroes": {
+            "top": 696,
+            "bottom": 1508,
+            "visible": true
+          },
+          "players": {
+            "top": 1692,
+            "bottom": 1780,
+            "visible": true
+          },
+          "ready": {
+            "top": 1802,
+            "bottom": 1846,
+            "visible": true
+          },
+          "start": {
+            "top": 0,
+            "bottom": 0,
+            "visible": false
+          },
+          "visiblePickers": 7,
+          "enabledPickers": 0,
+          "conditions": null,
+          "settings": null,
+          "hScroll": false
+        }
+      },
+      "hostOpen": {
+        "viewport": [
+          390,
+          844
+        ],
+        "settingsHeight": 710,
+        "heroes": {
+          "top": 929,
+          "bottom": 2333,
+          "visible": true
+        },
+        "players": {
+          "top": 2594,
+          "bottom": 2768,
+          "visible": true
+        },
+        "ready": {
+          "top": 2790,
+          "bottom": 2834,
+          "visible": true
+        },
+        "start": {
+          "top": 2790,
+          "bottom": 2834,
+          "visible": true
+        },
+        "visiblePickers": 7,
+        "enabledPickers": 7,
+        "conditions": null,
+        "settings": null,
+        "hScroll": true
+      },
+      "guestAfterChange": {
+        "viewport": [
+          1280,
+          800
+        ],
+        "settingsHeight": 517,
+        "heroes": {
+          "top": 696,
+          "bottom": 1508,
+          "visible": true
+        },
+        "players": {
+          "top": 1692,
+          "bottom": 1780,
+          "visible": true
+        },
+        "ready": {
+          "top": 1802,
+          "bottom": 1846,
+          "visible": true
+        },
+        "start": {
+          "top": 0,
+          "bottom": 0,
+          "visible": false
+        },
+        "visiblePickers": 7,
+        "enabledPickers": 0,
+        "conditions": null,
+        "settings": null,
+        "hScroll": false
+      },
+      "guestDaily": {
+        "viewport": [
+          1280,
+          800
+        ],
+        "settingsHeight": 517,
+        "heroes": {
+          "top": 696,
+          "bottom": 1508,
+          "visible": true
+        },
+        "players": {
+          "top": 1692,
+          "bottom": 1780,
+          "visible": true
+        },
+        "ready": {
+          "top": 1802,
+          "bottom": 1846,
+          "visible": true
+        },
+        "start": {
+          "top": 0,
+          "bottom": 0,
+          "visible": false
+        },
+        "visiblePickers": 7,
+        "enabledPickers": 0,
+        "conditions": null,
+        "settings": null,
+        "hScroll": false
+      }
+    }
+  ],
+  "errors": []
+}
