@@ -730,6 +730,13 @@ export class Game {
 		return true;
 	}
 
+	// #129: a downed hero brings the camera back to the own body; Q/E keep cycling only living allies.
+	returnToBody() {
+		if (!this.canSpectate() || this.spectate === null) return false;
+		this.spectate = null;
+		return true;
+	}
+
 	// The point the camera follows: the watched ally, otherwise the own hero.
 	cameraAnchor(out) {
 		if (this.spectate !== null && this.running && this.playerPos(this.spectate, out)) return out;

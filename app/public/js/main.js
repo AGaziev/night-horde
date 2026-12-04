@@ -55,6 +55,7 @@ $('hud-dash').addEventListener('pointerdown', e => {
 });
 $('hud-dash').addEventListener('click', e => { if (e.detail === 0) input.onDash(); });
 input.onSpectate = dir => game.spectateStep(dir);
+input.onReturnCamera = () => game.returnToBody();
 // #16: on a phone the first tap on the field closes the open chat and its keyboard instead of steering the hero.
 input.onSurfaceDown = () => {
 	if (!chat.isOpen()) return false;
@@ -70,6 +71,7 @@ for (const [id, dir] of [['spectate-prev', -1], ['spectate-next', 1]]) {
 	// Blur so a focused button does not keep Space (dash) or arrows after the hero gets up.
 	$(id).addEventListener('click', e => { game.spectateStep(dir); if (e.detail !== 0) e.currentTarget.blur(); });
 }
+$('spectate-self').addEventListener('click', e => { game.returnToBody(); if (e.detail !== 0) e.currentTarget.blur(); });
 const hordeUI = new HordeUI({ game, net, renderer, canvas, ui });
 ui.lookTag = cosmeticTag;
 game.visual = loadVisual();

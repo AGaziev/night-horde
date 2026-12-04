@@ -1150,6 +1150,7 @@ export class UI {
 			const watch = game.canSpectate();
 			this.set('hud-spectate', 'hidden', !watch);
 			this.set('spectate-name', 'text', !watch ? '' : game.spectate === null ? 'Смотреть за союзником' : 'Смотрим: ' + game.meta(game.spectate).name);
+			this.set('spectate-self', 'hidden', !watch || game.spectate === null);
 			const w = Array.isArray(row[P.w]) ? row[P.w] : [];
 			const wKey = JSON.stringify(w);
 			if (this.cache.weapons !== wKey) {
@@ -1254,6 +1255,7 @@ export class UI {
 		$('hud-boss').hidden = true;
 		$('hud-down').hidden = true;
 		$('hud-spectate').hidden = true;
+		$('spectate-self').hidden = true;
 		$('spectate-name').textContent = '';
 		$('hud-outposts').hidden = true;
 		$('hud-trophy').hidden = true;
