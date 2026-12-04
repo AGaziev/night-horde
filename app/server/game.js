@@ -34,6 +34,7 @@ import { HORDE_ARENA, HORDE_LIMITS, HORDE_MAX_HEROES, HORDE_RULESET, HORDE_SECON
 import { movingCircleImpact, circleOverlapsRect } from '../public/shared/combat-geometry.js';
 import { requestDash, stepMobility, mobilitySnapshot, dashContactTime, hasActualDash } from './mobility.js';
 import { contactFrame, applyContact, finishContactFrame } from '../public/shared/contact-time.js';
+import { MARKS, MARK_INDEX } from '../public/shared/marks.js';
 
 const SNAPSHOT_EVERY = Math.max(1, Math.round(TICK_HZ / SNAPSHOT_HZ));
 const HORDE_POS_JITTER_SECONDS = 0.2;
@@ -260,6 +261,7 @@ function makeHero(member, x, y) {
 		// v23 results card: the strongest single hit [dmg, source, time], kill times of the last STREAK_WINDOW s, best streak [kills, time].
 		bestHit: [0, null, 0], kq: [], kqi: 0, bestStreak: [0, 0],
 		streakT: 0, altarDmgT: 0, altarCurseT: 0, altarXpT: 0, altarDeal: null, downT: 0, offline: false,
+		mark: null, // #22 team mark {kind, x, y, until, ready}
 	};
 }
 
@@ -603,6 +605,9 @@ export class Room {
 			case 'dash':
 				requestDash(this, pid, msg);
 				break;
+			case 'mark':
+				this.onMark(pid, msg);
+				break;
 			case 'pick':
 				this.onPick(pid, msg);
 				break;
@@ -811,6 +816,15 @@ export class Room {
 		// The last tick's state goes out first so the client freezes on it.
 		if (frozen && this.tickNo % SNAPSHOT_EVERY !== 0) this.snapshot();
 		this.broadcast({ t: 'pause', on: frozen, menu: this.paused });
+	}
+
+	// #22 team mark: the server takes the hero position (never the client's) and keeps one mark per cooldown.
+	onMark(pid, msg) {
+		if (this.state !== 'play' || this.isHorde || this.isSolo() || typeof msg.kind !== 'string') return;
+		const h = this.heroes.get(pid);
+		const kind = MARK_INDEX.get(msg.kind);
+		if (!h || kind === undefined || (h.mark && this.time < h.mark.ready)) return;
+		h.mark = { kind, x: h.x, y: h.y, until: this.time + MARKS.life, ready: this.time + MARKS.cooldown };
 	}
 
 	onPos(pid, msg) {
@@ -5811,6 +5825,13 @@ export class Room {
 		}
 		const ev = this.events?.snap();
 		if (ev) msg.ev = ev;
+		// #22 team marks: [pid, kind, x, y, until, ready] while the mark or its cooldown lasts; room members only.
+		const mk = [];
+		for (const h of ps) {
+			const m = h.mark;
+			if (m && this.time < Math.max(m.until, m.ready)) mk.push([h.pid, m.kind, Math.round(m.x), Math.round(m.y), Math.round(m.until * 10) / 10, Math.ceil(m.ready * 10 - 1e-6) / 10]);
+		}
+		if (mk.length) msg.mk = mk;
 		this.fx = [];
 		this.hitFx = 0;
 		this.dieFx = 0;

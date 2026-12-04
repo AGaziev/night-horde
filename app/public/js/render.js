@@ -40,6 +40,8 @@ const DECOR = ['prop_gravestone', 'prop_stump', 'prop_mushrooms'];
 const DECOR_CELL = 200;
 const ITEM_ARROWS = 3;
 const ALLY_ARROWS = 4; // standing-ally arrows after merging close directions
+const MARK_ARROWS = 3; // #22 team marks off-screen, nearest first
+const MARK_R = 36;
 const ALLY_MERGE = 0.4; // rad: allies closer in direction share an arrow
 const MM_RANGE = 1600; // world units from the hero to the minimap rim
 const HERO_FOOT = 14 * 0.95;
@@ -172,6 +174,7 @@ export class Renderer {
 			this.drawSteams(ctx, game, now);
 			this.drawBanners(ctx, game, now);
 			this.drawEventGround(ctx, game, now);
+			this.drawMarks(ctx, game, now);
 			this.drawWarns(ctx, game, now);
 			this.drawTraps(ctx, view.b, now);
 			this.drawItems(ctx, view.b, now);
@@ -2324,6 +2327,39 @@ export class Renderer {
 	}
 
 	// Wave 4 events on the ground: red fog, the altar, the cursed chest and its hold ring, the star countdown.
+	// #22 team marks: a pulsing ring in the author's colour with «icon command · name». Drawn before the attack
+	// warnings, so a mark never covers a telegraph; it fades out over its last half second.
+	drawMarks(ctx, game, now) {
+		const list = game.liveMarks(game.view.tm);
+		if (!list.length) return;
+		ctx.save();
+		ctx.font = 'bold 15px system-ui, sans-serif';
+		ctx.textAlign = 'center';
+		ctx.textBaseline = 'top';
+		ctx.lineJoin = 'round';
+		for (const m of list) {
+			const meta = game.meta(m.pid);
+			const r = MARK_R * (1 + Math.sin(now * 6) * 0.08);
+			ctx.globalAlpha = Math.min(1, m.left / 0.5);
+			ctx.beginPath();
+			ctx.arc(m.x, m.y, r, 0, TAU);
+			ctx.lineWidth = 6;
+			ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+			ctx.stroke();
+			ctx.lineWidth = 3;
+			ctx.strokeStyle = meta.color;
+			ctx.stroke();
+			const label = `${m.def.icon} ${m.def.short} · ${shortName(meta.name)}`;
+			ctx.lineWidth = 4;
+			ctx.strokeStyle = '#000';
+			// Under the ring: the hero name and the hp bar stay readable above it.
+			ctx.strokeText(label, m.x, m.y + r + 6);
+			ctx.fillStyle = meta.color;
+			ctx.fillText(label, m.x, m.y + r + 6);
+		}
+		ctx.restore();
+	}
+
 	drawEventGround(ctx, game, now) {
 		const ev = game.event();
 		if (!ev) return;
@@ -3472,6 +3508,16 @@ export class Renderer {
 			}
 		}
 
+		// #22 teammate marks off-screen: «icon command · author» in the author's colour.
+		const marks = game.liveMarks(game.view.tm).filter((m) => m.pid !== game.me)
+			.map((m) => ({ m, d: Math.hypot(m.x - this.camX, m.y - this.camY) })).sort((p, q) => p.d - q.d);
+		for (const { m } of marks.slice(0, MARK_ARROWS)) {
+			const s = this.toScreen(m.x, m.y, this.tmp);
+			if (this.onScreen(s)) continue;
+			const meta = game.meta(m.pid);
+			out.push(this.edgeArrow(s, { pulse, color: meta.color, name: `${m.def.short} · ${shortName(meta.name)}`, icon: m.def.icon, kind: 'mark' }));
+		}
+
 		// Downed allies last: drawn on top of everything else.
 		out.sort((p, q) => (p.kind === 'down') - (q.kind === 'down'));
 		return out;
@@ -3618,6 +3664,21 @@ export class Renderer {
 			ctx.fill();
 			ctx.strokeStyle = '#fff';
 			ctx.lineWidth = 1.2;
+			ctx.stroke();
+		}
+		// #22 team marks: a diamond in the author's colour, pinned to the radar edge when far.
+		for (const m of game.liveMarks(game.view.tm)) {
+			at(m.x, m.y, p);
+			ctx.beginPath();
+			ctx.moveTo(p.x, p.y - 5.5);
+			ctx.lineTo(p.x + 5.5, p.y);
+			ctx.lineTo(p.x, p.y + 5.5);
+			ctx.lineTo(p.x - 5.5, p.y);
+			ctx.closePath();
+			ctx.fillStyle = game.meta(m.pid).color;
+			ctx.fill();
+			ctx.strokeStyle = '#fff';
+			ctx.lineWidth = 1.5;
 			ctx.stroke();
 		}
 		const blink = Math.sin(now * 8) > 0;
