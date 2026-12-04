@@ -1,6 +1,7 @@
 import { dailyLabel } from '/shared/daily.js';
 import { rememberDaily } from './daily-records.js';
 import { HEROES, ITEMS, ELITE_AFFIXES, DUOS, EVOS, PEAK_WARN, ALTAR_DEALS, MODES, DEFAULT_MODE, modeOf, START_HEROES, mergeAchStats, unlockedHeroes, unlockProgress, OVERCLOCKS, WEAPONS, AFFINITY } from '/shared/content.js';
+import { MAPS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
 import { Net } from './net.js';
 import { Input, isVisualRadio } from './input.js';
 import { Game, P } from './game.js';
@@ -64,6 +65,7 @@ const state = {
 	name: '',
 	hero: HEROES[savedHero] && unlocked().has(savedHero) ? savedHero : START_HEROES[0],
 	mode: MODES[store.get('nh.mode')] ? store.get('nh.mode') : DEFAULT_MODE,
+	map: MAPS[store.get('nh.map')] ? store.get('nh.map') : DEFAULT_MAP,
 	lobby: null,
 	host: null,
 	myReady: false,
@@ -186,6 +188,11 @@ net.on('lobby', (msg) => {
 		state.mode = msg.mode;
 		store.set('nh.mode', msg.mode);
 	}
+	// The Daily shows its fixed field: the host's own map choice is remembered only outside it.
+	if (MAPS[msg.map] && msg.host === state.me && !msg.dailySelected) {
+		state.map = msg.map;
+		store.set('nh.map', msg.map);
+	}
 	game.setLobbyPlayers(msg.players);
 	if (ui.screen !== 'lobby') ui.show('lobby');
 	sound.setMode('lobby');
@@ -208,7 +215,8 @@ net.on('start', (msg) => {
 	hordeUI.begin();
 	const horde = game.ruleset === HORDE_RULESET;
 	const len = +msg.len || (horde ? HORDE_SECONDS : modeOf(msg.mode).seconds);
-	ui.modeText = `${horde ? `Орда · ${game.isDirector() ? 'вы за орду' : 'вы герой'}` : modeOf(msg.mode).name} · до ${fmtTime(len)}`;
+	const mapName = !horde && MAPS[msg.map] && msg.map !== DEFAULT_MAP ? ` · ${mapOf(msg.map).short}` : '';
+	ui.modeText = `${horde ? `Орда · ${game.isDirector() ? 'вы за орду' : 'вы герой'}` : modeOf(msg.mode).name}${mapName} · до ${fmtTime(len)}`;
 	$('hud-daily').hidden = !msg.daily;
 	$('hud-daily').textContent = msg.daily ? dailyLabel(msg.daily) : '';
 	$('hud-daily').title = msg.daily?.description ?? '';
@@ -532,6 +540,7 @@ ui.onHero = (id) => {
 	ui.selectHero(id, state.lobby?.players?.find((p) => p.pid === state.me)?.color || '#90a4ae');
 };
 ui.onMode = (id) => net.send({ t: 'mode', mode: id });
+ui.onMap = (id) => net.send({ t: 'map', map: id });
 $('lobby-daily').addEventListener('change', (event) => net.send({ t: 'daily', enabled: event.target.checked }));
 ui.onRuleset = (id) => net.send({ t: 'ruleset', id });
 ui.onRole = (role) => net.send({ t: 'role', role });
@@ -546,7 +555,7 @@ $('menu-name').addEventListener('change', (e) => {
 	store.set('nh.name', name);
 	net.send({ t: 'name', name });
 });
-$('menu-create').addEventListener('click', () => net.send({ t: 'create', hero: state.hero, mode: state.mode, heroes: [...unlocked()] }));
+$('menu-create').addEventListener('click', () => net.send({ t: 'create', hero: state.hero, mode: state.mode, map: state.map, heroes: [...unlocked()] }));
 $('menu-join').addEventListener('click', () => joinRoom($('menu-code').value));
 $('menu-code').addEventListener('keydown', (e) => {
 	if (e.key === 'Enter') joinRoom(e.target.value);

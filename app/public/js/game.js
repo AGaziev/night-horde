@@ -1,5 +1,6 @@
 // Client-side game state: own hero prediction, snapshot buffer with interpolation, effect events.
 import { HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds } from '/shared/content.js';
+import { mapSpeedAt } from '/shared/maps.js';
 import { HORDE_RULESET, HORDE_ARENA, HORDE_COMBAT, HORDE_BOSS_AT, HORDE_BOSS_TYPE } from '/shared/horde-content.js';
 
 // Cards that «Изгнать» accepts: plain weapons, artifacts and overclock variants (the server checks the same).
@@ -203,6 +204,7 @@ export class Game {
 		this.serverOffset = Number.isFinite(msg.serverNow) ? msg.serverNow - Date.now() : 0;
 		this.dashRequest = 0;
 		this.daily = msg.ruleset === HORDE_RULESET ? null : msg.daily ?? null;
+		this.map = msg.ruleset === HORDE_RULESET ? null : msg.map ?? null; // Issue #34: ground and pools of the run
 		this.players.clear();
 		this.ruleset = msg.ruleset === HORDE_RULESET ? HORDE_RULESET : 'pve';
 		this.roundId = this.ruleset === HORDE_RULESET && typeof msg.roundId === 'string' ? msg.roundId : null;
@@ -321,6 +323,9 @@ export class Game {
 		const speed = 1 + this.passiveVal('swift') + (this.inBanner() ? EVOS.banner.levels[0].speedBuff : 0);
 		return this.ruleset === HORDE_RULESET ? speed * (1 - (this.hordeStatus(this.me)?.slow || 0)) : speed * (this.daily?.mods.speed ?? 1);
 	}
+
+	// Prediction speed at a point: run modifiers times the map ground («Гиблая топь» pools), as the server simulates enemies.
+	moveMulAt(x, y) { return this.speedMul() * mapSpeedAt(this.map, x, y); }
 
 	clearHordeCombat() {
 		this.hordeStatuses.clear(); this.hordeFx.length = 0;
@@ -745,7 +750,7 @@ export class Game {
 					if (d.left < 1e-8) this.dashTravel = null;
 				} else if (!unacknowledged && !this.dashWaiting && this.dashConfirmedEpoch === this.moveEpoch && (v.x || v.y)) {
 					const hero = HEROES[this.meta(this.me).hero] || HEROES.knight;
-					const sp = hero.speed * this.speedMul();
+					const sp = hero.speed * this.moveMulAt(this.local.x, this.local.y);
 					this.local.x += v.x * sp * dt;
 					this.local.y += v.y * sp * dt;
 					const len = Math.hypot(v.x, v.y);

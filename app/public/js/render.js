@@ -7,6 +7,8 @@ import { slashBounds } from '/shared/combat-geometry.js';
 import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT } from './game.js';
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
 import { Overlay, DprController } from './display.js';
+import { MapArt } from './map-art.js';
+import { mapSpeedAt } from '/shared/maps.js';
 import { HORDE_LIMITS, HORDE_PACKS } from '/shared/horde-content.js';
 
 // The inventory row already describes the only active attack. Parts are lineage metadata.
@@ -106,6 +108,7 @@ export class Renderer {
 		this.mmAt = 0;
 		this.mmSize = 0;
 		this.overlay = new Overlay();
+		this.mapArt = new MapArt();
 		this.dprCtl = new DprController(() => this.resize());
 		this.resize();
 		addEventListener('resize', () => this.resize());
@@ -355,7 +358,10 @@ export class Renderer {
 
 	drawGround(ctx, x0, y0, x1, y1) {
 		const g = this.sprites.ready && this.sprites.get('ground');
-		if (!g) return this.drawGroundVector(ctx, x0, y0, x1, y1);
+		if (!g) {
+			this.drawGroundVector(ctx, x0, y0, x1, y1);
+			return this.drawMapGround(ctx, x0, y0, x1, y1);
+		}
 		// Tiles blitted on whole device pixels: much cheaper than a transformed pattern under software raster.
 		const k = this.k, step = g.cw * ART;
 		const size = Math.ceil(step * k);
@@ -367,11 +373,18 @@ export class Renderer {
 			for (let tx = tx0; tx <= tx1; tx++) ctx.drawImage(g.img, Math.round(this.ox + tx * step * k), dy, size, size);
 		}
 		ctx.setTransform(k, 0, 0, k, this.ox, this.oy);
+		this.drawMapGround(ctx, x0, y0, x1, y1);
 		this.drawDecor(ctx, x0, y0, x1, y1);
+	}
+
+	// Issue #34: the ground of the run map, under decor, props and everything else.
+	drawMapGround(ctx, x0, y0, x1, y1) {
+		if (this.game?.running && this.game.map === 'mire') this.mapArt.drawMire(ctx, x0, y0, x1, y1);
 	}
 
 	// Rare non-colliding decor, seeded by world cell; never on top of a breakable prop.
 	drawDecor(ctx, x0, y0, x1, y1) {
+		const mire = this.game?.running && this.game.map === 'mire' ? 'mire' : null;
 		const cx0 = Math.floor((x0 - 40) / DECOR_CELL), cx1 = Math.floor((x1 + 40) / DECOR_CELL);
 		const cy0 = Math.floor(y0 / DECOR_CELL), cy1 = Math.floor((y1 + 40) / DECOR_CELL);
 		for (let cy = cy0; cy <= cy1; cy++) {
@@ -384,6 +397,7 @@ export class Renderer {
 				const y = cy * DECOR_CELL + 30 + ((hv >>> 20) % (DECOR_CELL - 60));
 				const b = breakableAt(Math.floor(x / BREAK_TILE), Math.floor(y / BREAK_TILE));
 				if (b && (b.x - x) ** 2 + (b.y - y) ** 2 < 4900) continue;
+				if (mire && mapSpeedAt(mire, x, y) < 1) continue; // no stumps standing in the water
 				blit(ctx, s, 0, x, y, ART, (hv & 16) !== 0);
 			}
 		}
