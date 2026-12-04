@@ -664,7 +664,12 @@ export class UI {
 		});
 		box.style.gridTemplateColumns = `repeat(${Math.max(1, choices.length)}, 1fr)`;
 		this.levelup.hidden = false;
-		if (focusControl >= 0) box.children[focusCard]?.querySelectorAll('button, select')[focusControl]?.focus({ preventScroll: true });
+		if (focusControl >= 0) {
+			// A refreshed swap resets «Заменить» to disabled: focus then goes to the list of the same card.
+			const target = box.children[focusCard]?.querySelectorAll('button, select')[focusControl];
+			const swapList = target?.disabled ? box.children[focusCard].querySelectorAll('.card-swap-select')[0] : null;
+			(swapList ?? target)?.focus({ preventScroll: true });
+		}
 		return !refresh;
 	}
 

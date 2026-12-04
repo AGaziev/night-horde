@@ -12,7 +12,8 @@ export function readFeedback(file) {
 }
 
 export function saveFeedback(file, row) {
-	const rows = readFeedback(file);
+	// A repeated rating of the same run by the same player replaces the previous one.
+	const rows = readFeedback(file).filter((old) => !(row.uid && row.runId && old.uid === row.uid && old.runId === row.runId));
 	rows.push(row);
 	const tmp = file + '.tmp';
 	try {
