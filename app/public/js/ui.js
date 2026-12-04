@@ -64,10 +64,13 @@ function eventLabel(ev) {
 	}
 }
 
+// «: 5/6 → 4/6» (weapon slots) for a pick that frees one weapon slot; nothing when the offer has no slot counts.
+const slotShift = (sl) => (sl ? `: ${sl[0]}/${sl[1]} → ${sl[0] - 1}/${sl[1]}` : '');
+
 export class UI {
 	constructor() {
 		this.screen = null;
-		this.screens = { menu: $('screen-menu'), lobby: $('screen-lobby'), over: $('screen-over') };
+		this.screens = { menu: $('screen-menu'), lobby: $('screen-lobby'), late: $('screen-late'), over: $('screen-over') };
 		this.hud = $('hud');
 		this.levelup = $('levelup');
 		this.cache = Object.create(null);
@@ -99,13 +102,14 @@ export class UI {
 		for (const [k, node] of Object.entries(this.screens)) node.hidden = k !== name;
 		this.hud.hidden = name !== 'game' && name !== 'over';
 		this.resetCaravan();
-		if (name !== 'game') this.hideOffer();
+		if (name !== 'game' && name !== 'late') this.hideOffer();
+		if (name !== 'late') clearInterval(this.lateTimer);
 		$('connecting').hidden = true;
 		if (focused && Object.values(this.screens).some(node => node.hidden && node.contains(focused))) this.focusScreen();
 	}
 
 	focusScreen() {
-		const preferred = $({ game: 'game', over: 'over-again', lobby: 'lobby-start', menu: 'menu-create' }[this.screen]);
+		const preferred = this.screen === 'late' ? $('levelup-cards').querySelector('button') ?? $('late-leave') : $({ game: 'game', over: 'over-again', lobby: 'lobby-start', menu: 'menu-create' }[this.screen]);
 		const target = preferred && !preferred.hidden && !preferred.disabled ? preferred : this.screens[this.screen]?.querySelector('button:not([hidden]):not(:disabled)');
 		if (target?.tagName === 'CANVAS') target.tabIndex = -1;
 		target?.focus({ preventScroll: true });
@@ -512,6 +516,37 @@ export class UI {
 		}
 	}
 
+	// #9: the catch-up draft of a latecomer. The shared clock goes on, so it ticks here from the server's time.
+	renderLate(msg) {
+		const hero = HEROES[msg.hero]?.name ?? '';
+		this.lateLevel = msg.level | 0;
+		this.setLatePicks(msg.picks | 0);
+		const box = $('late-players');
+		box.textContent = '';
+		for (const p of msg.players ?? []) {
+			const li = el('li');
+			const dot = el('i');
+			dot.style.background = p.color;
+			li.append(dot, el('span', '', `${p.name} · ${HEROES[p.hero]?.name ?? ''} · ур. ${p.level}`));
+			box.appendChild(li);
+		}
+		$('late-title').textContent = hero ? `Догоняете отряд: ${hero}` : 'Догоняете отряд';
+		const len = +msg.len || 0, from = performance.now() - (+msg.time || 0) * 1000;
+		const until = +msg.until || 0;
+		const tick = () => {
+			const now = (performance.now() - from) / 1000;
+			$('late-clock').textContent = `Забег идёт: ${fmtTime(now)} из ${fmtTime(len)}`
+				+ (until ? ` · выйти на поле можно до ${fmtTime(until)} (осталось ${fmtTime(Math.max(0, until - now))})` : '');
+		};
+		clearInterval(this.lateTimer);
+		tick();
+		this.lateTimer = setInterval(tick, 1000);
+	}
+
+	setLatePicks(left) {
+		$('late-info').textContent = `Уровень ${this.lateLevel} · осталось выбрать: ${left}`;
+	}
+
 	// Level-up panel
 
 	// Returns true when a new set of cards was drawn (for the legendary sound).
@@ -622,15 +657,18 @@ export class UI {
 				card.appendChild(el('span', 'card-kind', 'кузня'));
 				card.appendChild(el('div', 'card-icon', c.icon));
 				card.appendChild(el('div', 'card-name', c.name));
-				card.appendChild(el('div', 'card-level', `Кузня: ${c.carrierName} принимает свойство «${c.donorName}»`));
+				// Issue #14: the card name is the property, `donorName` the weapon it comes from — never call the donor a property.
+				card.appendChild(el('div', 'card-level', `«${c.carrierName}» получает свойство от «${c.donorName}»`));
 				card.appendChild(el('div', 'card-desc', c.desc));
-				card.appendChild(el('div', 'card-warn', `«${c.donorName}» освобождает слот. Носитель сохраняет уровень, но больше не эволюционирует и не входит в связку.`));
+				card.appendChild(el('div', 'card-hint', `Не связка: атакует только «${c.carrierName}»`));
+				card.appendChild(el('div', 'card-slot', `Слот «${c.donorName}» освободится${slotShift(sl)}`));
+				card.appendChild(el('div', 'card-warn', 'Носитель сохраняет уровень, но не эволюционирует и не входит в связку'));
 				card.addEventListener('click', () => this.onPick?.(i));
 				add(card, c, i);
 				return;
 			}
 			if (c.kind === 'duo') {
-				add(this.duoCard(c, i), c, i);
+				add(this.duoCard(c, i, sl), c, i);
 				return;
 			}
 			if (c.kind === 'evo') {
@@ -747,7 +785,7 @@ export class UI {
 	}
 
 	// Duo card: both part icons merge into the duo icon; the price is spelled out.
-	duoCard(c, i) {
+	duoCard(c, i, sl = null) {
 		const card = el('button', 'card card-duo');
 		card.type = 'button';
 		card.appendChild(el('span', 'card-key', String(i + 1)));
@@ -761,7 +799,10 @@ export class UI {
 		card.appendChild(el('div', 'card-name', c.name));
 		card.appendChild(el('div', 'card-level card-new', `Связка: ${(c.partNames || []).join(' + ')} · Ур. ${ROMAN[c.level - 1] || c.level}`));
 		card.appendChild(el('div', 'card-desc', c.desc || ''));
-		card.appendChild(el('div', 'card-hint', '⇄ освобождает слот оружия'));
+		// Issue #14: the duo takes the first part's slot (server fuseDuo), the second part's slot is freed.
+		const [carrier, freed] = c.partNames || ['?', '?'];
+		card.appendChild(el('div', 'card-hint', 'Одна атака вместо двух'));
+		card.appendChild(el('div', 'card-slot', `Займёт слот «${carrier}», слот «${freed}» освободится${slotShift(sl)}`));
 		card.appendChild(el('div', 'card-warn', '⚠ эти оружия не смогут эволюционировать'));
 		if (c.loseOvr?.length) card.appendChild(el('div', 'card-warn', `⚠ разгон «${c.loseOvr.join('», «')}» пропадёт`));
 		card.addEventListener('click', () => this.onPick && this.onPick(i));

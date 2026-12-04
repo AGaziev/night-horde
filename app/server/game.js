@@ -35,6 +35,7 @@ import { movingCircleImpact, circleOverlapsRect } from '../public/shared/combat-
 import { requestDash, stepMobility, mobilitySnapshot, dashContactTime, hasActualDash } from './mobility.js';
 import { contactFrame, applyContact, finishContactFrame } from '../public/shared/contact-time.js';
 import { DEFAULT_MAP, sanitizeMap, mapSpeedAt } from '../public/shared/maps.js';
+import { MARKS, MARK_INDEX } from '../public/shared/marks.js';
 
 const SNAPSHOT_EVERY = Math.max(1, Math.round(TICK_HZ / SNAPSHOT_HZ));
 const HORDE_POS_JITTER_SECONDS = 0.2;
@@ -57,6 +58,11 @@ const CHAIN_RANGE = 170;
 const BOLT_RANGE = 700;
 const HEAL_AMOUNT = 40;
 const REVIVE_IFRAMES = 1.5;
+// #9: a latecomer may join a running co-op run during the first two thirds (10:00 of the night) and
+// before the finale; the catch-up hero is two levels below the group average and drafts those levels first.
+const LATE_JOIN_WINDOW = 2 / 3;
+const LATE_JOIN_LEVEL_GAP = 2;
+const LATE_JOIN_SPAWN_R = 60;
 const STREAK_WINDOW = 10; // v23: seconds of the kill streak on the results card
 const SLOW_HOLD = 0.1; // seconds a puddle slow lingers after the last check
 const MAX_CRIT_FX = 12;
@@ -240,6 +246,8 @@ function upgradeDesc(weaponId, toLevel, fromLevel = toLevel - 1) {
 	return parts.join(', ') || W.desc;
 }
 
+const lateKey = (pid, uid) => (uid !== null && uid !== undefined ? 'u:' + uid : 'p:' + pid);
+
 function makeHero(member, x, y) {
 	const h = HEROES[member.hero];
 	return {
@@ -261,6 +269,7 @@ function makeHero(member, x, y) {
 		// v23 results card: the strongest single hit [dmg, source, time], kill times of the last STREAK_WINDOW s, best streak [kills, time].
 		bestHit: [0, null, 0], kq: [], kqi: 0, bestStreak: [0, 0],
 		streakT: 0, altarDmgT: 0, altarCurseT: 0, altarXpT: 0, altarDeal: null, downT: 0, offline: false,
+		mark: null, // #22 team mark {kind, x, y, until, ready}
 	};
 }
 
@@ -288,6 +297,8 @@ export class Room {
 		this.members = new Map(); // pid -> {pid, name, hero, ready, color}
 		this.host = null;
 		this.heroes = new Map();
+		this.lateDrafts = new Map(); // #9: pid -> catch-up hero drafting its levels outside the simulation
+		this.departed = new Set(); // #9: uid or pid of those who left this run: no second entry
 	}
 
 	get size() {
@@ -378,7 +389,10 @@ export class Room {
 	}
 
 	removePlayer(pid) {
+		const m = this.members.get(pid);
 		if (!this.members.delete(pid)) return;
+		if (this.state === 'play') this.departed.add(lateKey(pid, m?.uid));
+		this.lateDrafts.delete(pid);
 		const had = this.heroes.size;
 		this.heroes.delete(pid);
 		if (this.host === pid) this.host = this.members.keys().next().value ?? null;
@@ -511,6 +525,13 @@ export class Room {
 			this.send(pid, this.lobbyMsg());
 			return;
 		}
+		if (this.state === 'play' && this.lateDrafts.has(pid)) {
+			const h = this.lateDrafts.get(pid);
+			this.send(pid, this.lateMsg(h));
+			this.sendPassives(h);
+			if (h.offer) this.sendOffer(h);
+			return;
+		}
 		if (this.state === 'play') {
 			this.needKey?.add(pid);
 			this.send(pid, this.startMsg());
@@ -592,11 +613,12 @@ export class Room {
 				else if (this.setMap(msg.map)) this.sendLobby();
 				break;
 			case 'pause':
-				this.setPaused(msg.v === true);
+				// A drafting latecomer has no hero on the field and must not hold someone else's solo run.
+				if (!this.lateDrafts.has(pid)) this.setPaused(msg.v === true);
 				break;
 			case 'quit':
 				// Solo only: leave the run for the room lobby without results.
-				if (this.state === 'play' && this.isSolo()) this.toLobby();
+				if (this.state === 'play' && this.isSolo() && this.heroes.has(pid)) this.toLobby();
 				break;
 			case 'ready':
 				if (this.state === 'lobby') {
@@ -622,6 +644,9 @@ export class Room {
 				break;
 			case 'dash':
 				requestDash(this, pid, msg);
+				break;
+			case 'mark':
+				this.onMark(pid, msg);
 				break;
 			case 'pick':
 				this.onPick(pid, msg);
@@ -656,6 +681,8 @@ export class Room {
 
 	resetSim() {
 		this.time = 0;
+		this.lateDrafts = new Map();
+		this.departed = new Set();
 		this.controlCredited = new Set();
 		this.runHeroes = new Map();
 		this.bossKills = 0;
@@ -834,6 +861,15 @@ export class Room {
 		this.broadcast({ t: 'pause', on: frozen, menu: this.paused });
 	}
 
+	// #22 team mark: the server takes the hero position (never the client's) and keeps one mark per cooldown.
+	onMark(pid, msg) {
+		if (this.state !== 'play' || this.isHorde || this.isSolo() || typeof msg.kind !== 'string') return;
+		const h = this.heroes.get(pid);
+		const kind = MARK_INDEX.get(msg.kind);
+		if (!h || kind === undefined || (h.mark && this.time < h.mark.ready)) return;
+		h.mark = { kind, x: h.x, y: h.y, until: this.time + MARKS.life, ready: this.time + MARKS.cooldown };
+	}
+
 	onPos(pid, msg) {
 		if (this.state !== 'play' || this.frozen) return;
 		const h = this.heroes.get(pid);
@@ -926,8 +962,9 @@ export class Room {
 		}
 		const swap = h.offer?.[0]?.kind === 'swap';
 		const closed = !h.offer?.length;
+		const draft = this.lateDrafts?.get(h.pid) === h; // #9: no skip experience in the catch-up draft
 		this.send(h.pid, {
-			t: 'lvl', choices: closed ? null : h.offer, closed: closed || undefined, offerEpoch: h.offerEpoch, pending: h.queue, rerolls: swap ? 0 : h.rerolls, bans: h.bans, spin: !swap && h.offerSpin ? 1 : undefined, skipXp: swap ? 0 : SKIP_XP,
+			t: 'lvl', choices: closed ? null : h.offer, closed: closed || undefined, offerEpoch: h.offerEpoch, pending: h.queue, rerolls: swap ? 0 : h.rerolls, bans: h.bans, spin: !swap && h.offerSpin ? 1 : undefined, skipXp: swap || draft ? 0 : SKIP_XP,
 			rerolled: rerolled || undefined,
 			slots: [h.weapons.size, MAX_WEAPONS, h.passives.size, MAX_PASSIVES],
 		});
@@ -1371,7 +1408,7 @@ export class Room {
 	// Duos, evolutions, healing, embers and «Кузня удачи» cannot be banished.
 	onBan(pid, msg) {
 		if (this.state !== 'play') return;
-		const h = this.heroes.get(pid);
+		const h = this.heroFor(pid);
 		const i = num(msg.i);
 		if (!this.acceptOfferAction(h, msg) || h.bans <= 0 || i === null || !Number.isInteger(i) || i < 0 || i >= h.offer.length) return;
 		const c = h.offer[i];
@@ -1443,7 +1480,7 @@ export class Room {
 
 	onPick(pid, msg) {
 		if (this.state !== 'play') return;
-		const h = this.heroes.get(pid);
+		const h = this.heroFor(pid);
 		const i = num(msg.i);
 		if (!this.acceptOfferAction(h, msg) || i === null || !Number.isInteger(i) || i < 0 || i >= h.offer.length) return;
 		const c = h.offer[i];
@@ -1558,12 +1595,119 @@ export class Room {
 			h.queue--;
 			h.offer = this.makeChoices(h);
 			this.sendOffer(h);
-		}
+		} else if (this.lateDrafts.get(h.pid) === h) this.admitLate(h);
+	}
+
+	heroFor(pid) {
+		return this.heroes.get(pid) ?? this.lateDrafts.get(pid);
+	}
+
+	// --- #9: joining a running co-op run ---
+
+	// Why `pid` (with portal user `uid`) cannot join this running room now, or null.
+	lateJoinError(pid, uid) {
+		if (this.state === 'over') return 'Забег уже закончился — дождитесь новой игры в лобби';
+		if (this.state !== 'play') return 'Игра в этой комнате уже идёт';
+		if (this.isHorde) return 'В Орду нельзя войти после начала матча';
+		if (this.daily) return 'В испытание дня нельзя войти после старта';
+		if (!isCompatible(pid)) return 'Игра обновилась — обновите страницу (F5), чтобы войти в забег';
+		if (this.members.size >= this.maxMembers) return 'Комната заполнена';
+		if (this.departed.has(lateKey(pid, uid))) return 'В этот забег вернуться нельзя';
+		if (uid != null && [...this.members.values()].some((m) => m.uid != null && String(m.uid) === String(uid))) return 'Вы уже участвуете в этом забеге';
+		if (!this.lateWindowOpen()) return 'Забег почти закончился — присоединиться нельзя';
+		return null;
+	}
+
+	lateUntil() {
+		return Math.min(this.runLength * LATE_JOIN_WINDOW, this.finPlan?.warn ?? Infinity);
+	}
+
+	// The same window guards the start of a draft and the actual arrival on the field.
+	lateWindowOpen() {
+		return this.state === 'play' && !this.fin && this.time < this.lateUntil();
+	}
+
+	// The draft outlived the window: no arrival, the player learns why and leaves the room (the hub sets onLateClosed).
+	closeLate(h) {
+		if (this.lateDrafts.get(h.pid) !== h) return;
+		this.lateDrafts.delete(h.pid);
+		h.offer = null;
+		h.queue = 0;
+		this.send(h.pid, { t: 'late-closed', msg: 'Время на подготовку вышло: забег близится к концу, войти уже нельзя' });
+		if (this.onLateClosed) this.onLateClosed(h.pid);
+		else this.removePlayer(h.pid);
+	}
+
+	lateMsg(h) {
+		return {
+			t: 'late', code: this.code, mode: this.mode, len: this.runLength, time: Math.round(this.time), until: Math.floor(this.lateUntil()),
+			hero: h.hero, level: h.level, picks: h.offer ? h.queue + 1 : 0,
+			players: [...this.heroes.values()].map((o) => ({ pid: o.pid, name: o.name, hero: o.hero, color: o.color, level: o.level })),
+		};
+	}
+
+	// The member joins at once; its hero drafts the catch-up levels outside the simulation, so the shared
+	// clock, enemies and the others' offers do not wait or change until it steps onto the field.
+	beginLateJoin(pid, name, hero, unlocked = null, uid = null) {
+		const error = this.lateJoinError(pid, uid);
+		if (error) return error;
+		const usedColors = new Set([...this.members.values()].map((m) => m.color));
+		const color = PLAYER_COLORS.find((c) => !usedColors.has(c)) ?? PLAYER_COLORS[0];
+		let pick = sanitizeHero(hero) ?? 'knight';
+		if (unlocked && !unlocked.has(pick)) pick = unlocked.has('knight') ? 'knight' : unlocked.values().next().value;
+		const m = { pid, name, hero: pick, role: 'hero', ready: true, color, unlocked, uid };
+		this.members.set(pid, m);
+		if (this.host === null) this.host = pid;
+		const h = makeHero(m, 0, 0);
+		const levels = [...this.heroes.values()].map((o) => o.level);
+		const avg = levels.length ? levels.reduce((a, b) => a + b, 0) / levels.length : 1;
+		h.level = Math.max(1, Math.floor(avg) - LATE_JOIN_LEVEL_GAP);
+		h.lateJoin = true;
+		this.recalcMods(h);
+		h.hp = h.maxHp;
+		this.lateDrafts.set(pid, h);
+		this.runLog?.addHero(h);
+		for (const o of this.heroes.keys()) this.send(o, { t: 'late-joined', pid, name, level: h.level });
+		const picks = h.level - 1;
+		if (picks <= 0) { this.admitLate(h); return null; }
+		h.queue = picks - 1;
+		h.offer = this.makeChoices(h);
+		this.send(pid, this.lateMsg(h));
+		this.sendPassives(h);
+		this.sendOffer(h);
+		return null;
+	}
+
+	// The last catch-up card is taken: the hero appears next to a random living ally.
+	admitLate(h) {
+		if (this.state !== 'play' || this.lateDrafts.get(h.pid) !== h || !this.members.has(h.pid)) return;
+		if (!this.lateWindowOpen()) { this.closeLate(h); return; }
+		this.lateDrafts.delete(h.pid);
+		const allies = [...this.heroes.values()];
+		const living = allies.filter((o) => o.st === 0);
+		const near = (living.length ? living : allies)[Math.floor(Math.random() * Math.max(1, (living.length ? living : allies).length))];
+		const a = Math.random() * Math.PI * 2;
+		h.x = clamp((near?.x ?? 0) + Math.cos(a) * LATE_JOIN_SPAWN_R, -WORLD_LIMIT, WORLD_LIMIT);
+		h.y = clamp((near?.y ?? 0) + Math.sin(a) * LATE_JOIN_SPAWN_R, -WORLD_LIMIT, WORLD_LIMIT);
+		h.lastPosT = this.time;
+		h.offer = null;
+		h.queue = 0;
+		const had = this.heroes.size;
+		this.heroes.set(h.pid, h);
+		const uid = this.members.get(h.pid)?.uid;
+		if (uid) this.runUids?.push(uid);
+		if (had) this.rescaleGroup(had, this.heroes.size);
+		this.updateFrozen();
+		this.needKey?.add(h.pid);
+		this.send(h.pid, this.startMsg());
+		this.sendEmbers(h);
+		this.sendPassives(h);
+		this.broadcast({ t: 'late-joined', pid: h.pid, name: h.name, level: h.level, arena: true });
 	}
 
 	onReroll(pid, msg = {}) {
 		if (this.state !== 'play') return;
-		const h = this.heroes.get(pid);
+		const h = this.heroFor(pid);
 		if (!this.acceptOfferAction(h, msg) || h.rerolls <= 0 || h.offer[0]?.kind === 'swap') return;
 		this.runLog?.choice(this, h, 'reroll', null, h.offer);
 		h.rerolls--;
@@ -1574,14 +1718,16 @@ export class Room {
 	// Declining the whole offer gives SKIP_XP instead (no junk in slots).
 	onSkip(pid, msg = {}) {
 		if (this.state !== 'play') return;
-		const h = this.heroes.get(pid);
+		const h = this.heroFor(pid);
 		if (!this.acceptOfferAction(h, msg)) return;
 		this.runLog?.choice(this, h, 'skip', null, h.offer);
 		this.deferSkippedDuos(h, null);
 		const swap = h.offer[0]?.kind === 'swap';
 		if (swap) h.swapPending = false;
+		// A catch-up draft gets no skip experience: it would turn a refusal into extra catch-up levels.
+		const draft = this.lateDrafts.get(pid) === h;
 		this.nextOffer(h);
-		if (!swap) this.addXp(h, SKIP_XP);
+		if (!swap && !draft) this.addXp(h, SKIP_XP);
 	}
 
 	recalcMods(h) {
@@ -1623,6 +1769,7 @@ export class Room {
 
 	step(dt) {
 		if (this.state !== 'play') return;
+		if (this.lateDrafts.size && !this.lateWindowOpen()) for (const h of [...this.lateDrafts.values()]) this.closeLate(h);
 		if (this.frozen) {
 			this.updateFrozen();
 			if (this.frozen) return;
@@ -5683,6 +5830,7 @@ export class Room {
 	// This run's share of the hero-unlock stats (UNLOCKS) for one player; the client adds it to its totals.
 	runAchievements(h, win) {
 		if (this.isHorde) return undefined;
+		if (h.lateJoin) return null; // #9: a catch-up hero gets no wins, bosses or hero unlocks for this run
 		return {
 			wins: win ? 1 : 0,
 			// v19: a Knight lying at the end counts up to his last down; lifted ones go on counting.
@@ -5721,6 +5869,7 @@ export class Room {
 			h.offer = null;
 			h.queue = 0;
 		}
+		this.lateDrafts.clear();
 		const log = this.runLog?.build(this, win) ?? null;
 		this.lastLog = log;
 		const stats = [...this.resultHeroes().values()].map((h) => ({
@@ -5835,6 +5984,13 @@ export class Room {
 		}
 		const ev = this.events?.snap();
 		if (ev) msg.ev = ev;
+		// #22 team marks: [pid, kind, x, y, until, ready] while the mark or its cooldown lasts; room members only.
+		const mk = [];
+		for (const h of ps) {
+			const m = h.mark;
+			if (m && this.time < Math.max(m.until, m.ready)) mk.push([h.pid, m.kind, Math.round(m.x), Math.round(m.y), Math.round(m.until * 10) / 10, Math.ceil(m.ready * 10 - 1e-6) / 10]);
+		}
+		if (mk.length) msg.mk = mk;
 		this.fx = [];
 		this.hitFx = 0;
 		this.dieFx = 0;
@@ -5852,6 +6008,7 @@ export class Room {
 		let delta = null, key = null, plain = null;
 		for (const pid of this.members.keys()) {
 			if (this.daily && isLegacy(pid)) continue;
+			if (this.lateDrafts.has(pid)) continue;
 			let json;
 			if (isLegacy(pid)) json = plain ??= JSON.stringify(msg);
 			else if (out.isKey || this.needKey.has(pid)) json = key ??= JSON.stringify({ ...out.key(), consumedAttacks: [...(this.consumedAttacks?.values() ?? [])] });
@@ -5970,6 +6127,7 @@ export class Hub {
 				this.leaveRoom(pid);
 				const room = new Room(this.newCode(), this.send);
 				room.onRunEnd = this.onRunEnd;
+				room.onLateClosed = (pid) => this.leaveRoom(pid);
 				room.setMode(msg.mode);
 				room.setMap(msg.map);
 				this.rooms.set(room.code, room);
@@ -5988,7 +6146,16 @@ export class Hub {
 					room.resync(pid);
 					return;
 				}
-				if (room.state !== 'lobby') return err('Игра в этой комнате уже идёт');
+				if (room.state !== 'lobby') {
+					const late = room.lateJoinError(pid, p.uid);
+					if (late) return err(late);
+					this.leaveRoom(pid);
+					const e = room.beginLateJoin(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid);
+					if (e) return err(e);
+					p.room = room;
+					this.pushRooms();
+					return;
+				}
 				if (room.size >= room.maxMembers) return err('Комната заполнена');
 				if (room.isHorde && p.uid !== null && p.uid !== undefined && [...room.members.values()].some((m) => m.uid !== null && m.uid !== undefined && String(m.uid) === String(p.uid))) return err('В Орде один пользователь может занимать только одно место');
 				this.leaveRoom(pid);

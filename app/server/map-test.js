@@ -121,6 +121,41 @@ import { MAPS, MAP_IDS, DEFAULT_MAP, mapOf, sanitizeMap, mapSpeedAt, mirePoolAt,
 	console.log('lobby: host choice, guests, rooms, countdown, start, resync, log, Daily on field, Horde without map: OK');
 }
 
+// 3b. A latecomer (#9) joins a running mire run: it drafts, then steps onto the field with the run map.
+{
+	const random = Math.random;
+	let seed = 11;
+	Math.random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+	try {
+		const sent = [];
+		const hub = new Hub((pid, msg) => sent.push([pid, msg]));
+		hub.addPlayer(1, 'Аня', 'u1');
+		hub.addPlayer(2, 'Боря', 'u2');
+		hub.addPlayer(3, 'Вика', 'u3');
+		hub.handle(1, { t: 'create', mode: 'night', hero: 'knight', map: 'mire' });
+		const room = hub.players.get(1).room;
+		hub.handle(2, { t: 'join', code: room.code, hero: 'witch' });
+		room.start();
+		room.enemies.length = 0; room.events.next = Infinity; room.spawn = () => {}; room.time = 300;
+		for (const h of room.heroes.values()) h.level = 6;
+		sent.length = 0;
+		hub.handle(3, { t: 'join', code: room.code, hero: 'ranger' });
+		const lastOf = (pid, t) => sent.filter(([p, m]) => p === pid && m.t === t).map(([, m]) => m).at(-1);
+		assert.ok(lastOf(3, 'late'), 'the latecomer drafts first');
+		for (let i = 0; i < 100 && !room.heroes.has(3); i++) {
+			const offer = lastOf(3, 'lvl');
+			room.handle(3, { t: 'pick', i: 0, offerEpoch: offer.offerEpoch });
+			if (!room.heroes.has(3) && lastOf(3, 'lvl').offerEpoch === offer.offerEpoch) room.handle(3, { t: 'skip', offerEpoch: offer.offerEpoch });
+		}
+		assert.ok(room.heroes.has(3), 'the latecomer is on the field');
+		assert.equal(lastOf(3, 'start')?.map, 'mire', 'the latecomer starts on the run map');
+		assert.equal(room.runMap, 'mire');
+	} finally {
+		Math.random = random;
+	}
+	console.log('late join (#9) on the mire: the latecomer steps onto the field with the run map: OK');
+}
+
 // 4. Enemies wade through a pool exactly as slowly as heroes; the field and dry ground do not slow them.
 {
 	const wetPool = mirePoolAt(3, 1) ?? mirePoolAt(4, 1) ?? mirePoolAt(5, 2);
