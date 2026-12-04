@@ -88,10 +88,39 @@ try {
 		return { x: best.x, y: best.y, mul: __nh.game.moveMulAt(best.x, best.y), dry: __nh.game.moveMulAt(0, 0) };
 	});
 	ok('prediction in the nearest pool is x0.85, dry start x1', pool.mul === 0.85 && pool.dry === 1);
-	// Walk the host towards the nearest pool so it is on screen, then shoot both pages.
-	const dirX = pool.x > 0 ? 'KeyD' : 'KeyA', dirY = pool.y > 0 ? 'KeyS' : 'KeyW';
-	await host.keyboard.down(dirX); await host.keyboard.down(dirY); await wait(1800); await host.keyboard.up(dirX); await host.keyboard.up(dirY);
-	await wait(2500);
+	// Real movement: the host walks straight into the nearest pool; the speed on dry ground and in the water is sampled
+	// from the predicted position (what the player sees) while the same keys are held.
+	const keys = [];
+	if (Math.abs(pool.x) > 40) keys.push(pool.x > 0 ? 'KeyD' : 'KeyA');
+	if (Math.abs(pool.y) > 40) keys.push(pool.y > 0 ? 'KeyS' : 'KeyW');
+	const sampling = host.evaluate(async (ms) => {
+		const out = [], t0 = performance.now();
+		while (performance.now() - t0 < ms) {
+			const g = __nh.game;
+			out.push({ t: performance.now(), x: g.local.x, y: g.local.y, wet: g.moveMulAt(g.local.x, g.local.y) < 1 });
+			await new Promise((ok) => setTimeout(ok, 50));
+		}
+		return out;
+	}, 9000);
+	for (const k of keys) await host.keyboard.down(k);
+	const samples = await sampling;
+	for (const k of keys) await host.keyboard.up(k);
+	const speed = (wet) => {
+		let d = 0, t = 0;
+		for (let i = 1; i < samples.length; i++) {
+			const a = samples[i - 1], b = samples[i];
+			if (a.wet !== wet || b.wet !== wet || b.t - a.t > 120) continue;
+			const step = Math.hypot(b.x - a.x, b.y - a.y);
+			if (step === 0) continue;
+			d += step; t += (b.t - a.t) / 1000;
+		}
+		return t > 0.4 ? d / t : null;
+	};
+	record.movement = { dry: speed(false), wet: speed(true), wetSamples: samples.filter((s) => s.wet).length, keys };
+	console.log('movement', JSON.stringify(record.movement));
+	ok('the host really slows down in a pool (x0.85 ± 0.05)', record.movement.dry && record.movement.wet
+		&& Math.abs(record.movement.wet / record.movement.dry - 0.85) < 0.05);
+	await wait(1000);
 	await shot(host, 'battle-mire-desktop');
 	await shot(guest, 'battle-mire-mobile');
 
