@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import { Room } from './game.js';
 import {
 	TICK_HZ, ENEMIES, WARN_MIN, FINALE, finaleFight, finaleRingR, finaleHpMul, clampToRing, bossTimes, peakSchedule, bossHpScale,
-	modeHpMul, PLAYER_RADIUS, REVIVE_HP_FRACTION, GAME_VERSION, MODES, mergeAchStats,
+	modeHpMul, PLAYER_RADIUS, REVIVE_HP_FRACTION, REVIVE_RADIUS, GAME_VERSION, MODES, mergeAchStats,
 } from '../public/shared/content.js';
 import { PROTO } from './snapshot-codec.js';
 
@@ -358,7 +358,7 @@ assert.equal(PROTO, 37);
 		assert.deepEqual(got, [[marked[0].pid, 'boss:zone']], 'stood in it — hurt; stepped out or unmarked — not');
 	}
 	// combo: in a group, from the second phase, every other attack drops darkness under one hero too; never solo or in phase 1.
-	for (const [n, phase, want] of [[3, 2, 1], [3, 1, 0], [1, 3, 0]]) {
+	for (const [n, phase, want] of [[3, 2, 1], [3, 3, 2], [2, 3, 1], [3, 1, 0], [1, 3, 0]]) {
 		const r = room(n);
 		const lord = toFight(r);
 		run(r, FINALE.lordSpawnWarn + 0.1);
@@ -369,6 +369,26 @@ assert.equal(PROTO, 37);
 		const zs = fxOf(r, 'warn').slice(n0).filter((f) => f[4] === A.zone.r);
 		assert.equal(zs.length, want, `${n} players, phase ${phase}: darkness with the wave ${zs.length}`);
 		assert.ok(zs.every((f) => f[5] >= WARN_MIN));
+	}
+	// The darkness reaches for the fallen first: a circle over the downed one (wider than the revive radius), the rest
+	// under the living; a dropped hero is not a target.
+	{
+		const r = room(4);
+		const lord = toFight(r);
+		run(r, FINALE.lordSpawnWarn + 0.1);
+		lordAt(r, lord);
+		const hs = [1, 2, 3, 4].map((p) => hero(r, p));
+		hs.forEach((h, i) => { h.x = lord.x + Math.cos(i * 1.6) * 330; h.y = lord.y + Math.sin(i * 1.6) * 330; });
+		r.downHero(hs[1], 'boss');
+		r.setOffline(4, true);
+		r.fin.phase = 2;
+		force(r, lord, 'zone');
+		const n0 = fxOf(r, 'warn').length;
+		run(r, dt);
+		const zs = fxOf(r, 'warn').slice(n0).filter((f) => f[4] === A.zone.r);
+		const on = (h) => zs.some((f) => Math.hypot(f[2] - h.x, f[3] - h.y) < 2);
+		assert.ok(zs.length === 2 && on(hs[1]) && !on(hs[3]), 'one circle over the fallen, one under a living hero');
+		assert.ok(A.zone.r > REVIVE_RADIUS, 'a rescuer stands inside it');
 	}
 	// charge: only from the second phase, along a lane of his diameter at the target.
 	{
@@ -419,6 +439,29 @@ assert.equal(PROTO, 37);
 		assert.ok(r.fin.shown >= FINALE.minAtk[2]);
 		assert.deepEqual(r.runLog.fin.phases.map((p) => p[0]), [2, 3], 'phases in the log');
 	}
+	// A group's rage closes the ring to rageRing; the wall brings everyone in; a solo arena keeps its size.
+	{
+		const r = room(3);
+		const lord = toFight(r);
+		run(r, FINALE.lordSpawnWarn + 0.1);
+		const r1 = r.fin.r1;
+		hero(r, 2).x = r.fin.cx + r1 - 30; hero(r, 2).y = r.fin.cy;
+		r.fin.phase = 2;
+		r.fin.shown = 9;
+		lord.hp = lord.maxHp * FINALE.phases[1];
+		assert.ok(run(r, 6, () => r.fin.phase === 3));
+		assert.equal(r.fin.r1, Math.round(r1 * FINALE.rageRing), 'the ring closes in the rage');
+		assert.equal(fxOf(r, 'finph').at(-1)[6], 1, 'the roar says so');
+		run(r, (r1 - r.fin.r1) / FINALE.ring.shrink + 0.2);
+		assert.ok(r.fin.r === r.fin.r1 && Math.hypot(hero(r, 2).x - r.fin.cx, hero(r, 2).y - r.fin.cy) <= r.fin.r1 - PLAYER_RADIUS + 0.01, 'the wall walked in');
+		assert.equal(r.snapshot().fin[5], r.fin.r1, 'sent as the final radius');
+		const s = room(1);
+		const l = toFight(s);
+		run(s, FINALE.lordSpawnWarn + 0.1);
+		s.fin.phase = 2; s.fin.shown = 9; l.hp = l.maxHp * FINALE.phases[1];
+		assert.ok(run(s, 6, () => s.fin.phase === 3));
+		assert.ok(s.fin.r1 === finaleRingR(1) && fxOf(s, 'finph').at(-1)[6] === 0, 'solo: the arena keeps its size');
+	}
 	// «Светает» makes the rage if he is still in phase 1.
 	{
 		const q = room(1);
@@ -427,7 +470,7 @@ assert.equal(PROTO, 37);
 		assert.ok(run(q, 5, () => q.fin.phase === 3), 'dawn: straight to the rage');
 		assert.ok(q.fin.last && fxOf(q, 'fin').some((f) => f[2] === 3) && fxOf(q, 'finph').length === 1);
 	}
-	// The ray of dawn (groups, once) comes with the second phase; the dropped stay down; solo gets none.
+	// The ray of dawn (groups, once) comes with the rage, not the second phase; the dropped stay down; solo gets none.
 	const r = room(3);
 	const [a, b, c] = [hero(r, 1), hero(r, 2), hero(r, 3)];
 	const lord = toFight(r);
@@ -440,24 +483,30 @@ assert.equal(PROTO, 37);
 	r.hurtEnemy(lord, lord.maxHp * 0.5, a);
 	assert.ok(run(r, 25, () => r.fin.phase === 2, true));
 	run(r, dt, null, true);
+	assert.ok(fxOf(r, 'ray').length === 0 && b.st === 1, 'no ray at the second phase');
+	run(r, FINALE.phaseHold + 0.2, null, true);
+	r.hurtEnemy(lord, lord.maxHp, a);
+	assert.ok(run(r, 25, () => r.fin.phase === 3, true));
+	assert.ok(r.time < r.fin.fightAt + r.finPlan.fight * FINALE.rayAt, 'precondition: before the middle of the fight');
+	run(r, dt, null, true);
 	const ray = fxOf(r, 'ray');
 	assert.ok(ray.length === 1 && ray[0][2] === 1, 'the ray with one hero lifted ' + JSON.stringify([ray, r.fin.phase, a.st, b.st, c.st, r.state]));
 	assert.ok(b.st === 0, 'the downed one rises');
 	assert.equal(c.st, 1, 'the dropped one stays down');
 	assert.equal(a.revives, revives, 'nobody is credited with the revive');
 	r.downHero(b, 'boss');
-	run(r, FINALE.phaseHold + 0.2, null, true);
-	r.hurtEnemy(lord, lord.maxHp, a);
-	run(r, 25, () => r.fin.phase === 3, true);
-	run(r, 0.2, null, true);
+	run(r, 2, null, true);
 	assert.ok(b.st === 1 && fxOf(r, 'ray').length === 1, 'the ray comes once');
 	const s = room(1);
 	const l3 = toFight(s);
 	run(s, FINALE.lordSpawnWarn + 0.2);
 	s.hurtEnemy(l3, l3.maxHp * 0.5, hero(s, 1));
 	run(s, 25, () => s.fin.phase === 2);
+	run(s, FINALE.phaseHold + 0.2);
+	s.hurtEnemy(l3, l3.maxHp, hero(s, 1));
+	run(s, 25, () => s.fin.phase === 3);
 	run(s, 1);
-	assert.ok(s.fin.phase === 2 && fxOf(s, 'ray').length === 0, 'solo: no ray');
+	assert.ok(s.fin.phase === 3 && fxOf(s, 'ray').length === 0, 'solo: no ray');
 	// v23: a big group in phase 1 still gets the ray at the middle, with the first down.
 	const m = room(3);
 	toFight(m);

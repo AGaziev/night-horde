@@ -34,7 +34,9 @@ assert.equal(g.spokes.length, 0, 'cleared with the other telegraphs (reconnect, 
 g.shake = 0;
 g.effect(['finph', 2, 1.4, 0, 0]);
 assert.ok(g.shake >= 10 && g.evoFlash, 'shake and flash');
-assert.deepEqual(events.at(-1), ['finph', 2]);
+assert.deepEqual(events.at(-1), ['finph', 2, 0]);
+g.effect(['finph', 3, 1.4, 0, 0, 1]);
+assert.deepEqual(events.at(-1), ['finph', 3, 1], 'the rage says the ring closed on the group');
 
 // finale(): the duel phase and the window from the snapshot; an older server sends six fields.
 const snap = (fin) => ({ at: performance.now() / 1000, fin });

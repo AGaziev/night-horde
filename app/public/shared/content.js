@@ -174,6 +174,9 @@ export const FINALE = {
 	// threshold (the rage: at killFloor of his hp) instead of skipping the fight (#32FKER: 53 058 damage in 8.7 s).
 	minAtk: [3, 3, 2],
 	killFloor: 0.01,
+	// The rage closes the darkness on a group: the ring shrinks to this share (the wall walks in at ring.shrink px/s), so
+	// his wave and darkness reach several heroes at once — the group's pressure is the crowding, not a bigger hit.
+	rageRing: 0.7,
 	// Every attack: windup (≥ WARN_MIN, a warn circle / lane / spokes that match the hit) → hit → window: the Lord stands
 	// for `open` s and takes ×openMul damage. Then `gap[phase − 1]` s of walking before the next windup.
 	open: 1.6,
@@ -187,16 +190,21 @@ export const FINALE = {
 		ring: { warn: 1.2, shots: 16, speed: 220, dmg: 17, life: 2.6, again: 0.45 },
 		charge: { warn: 1.2 },
 		// combo: in a group, from the second phase every other attack also drops darkness under this many heroes (the
-		// per-hit damage stays below «two mistakes and down», the pressure comes from tempo).
-		zone: { warn: 1.3, r: 95, dmg: 34, targets: [1, 2, 4], combo: [0, 1, 1] },
+		// per-hit damage stays below «two mistakes and down», the pressure comes from tempo); comboBig — from groupFrom.
+		// The darkness reaches for the fallen first (r > REVIVE_RADIUS): lift allies in his window.
+		zone: { warn: 1.3, r: 95, dmg: 34, targets: [1, 2, 4], combo: [0, 1, 1], comboBig: [0, 1, 2] },
 	},
 	// × the regular final-boss hp, index = players − 1 (the last one for bigger groups)
 	// v43 (#42): the packs no longer eat the group's damage — 2–4 players get a lighter Lord at night.
 	hpMul: { night: [2.5, 1.35, 1.1, 1.2], lunch: [2.5, 1, 1, 1] },
-	dmgMul: [1, 1.3, 1.1, 1],      // the Lord's hits in the finale (lever)
-	rageRevive: true,                   // groups: every downed hero who is online rises once, at the second phase
-	// v23, 3+ players (#9FKPYY): the ray comes at the second phase or at this share of the fight, whichever is first — and
-	// waits until somebody is down, so a healthy group does not waste it. Pairs get it at the second phase.
+	// v43 (#42 review): the pair ×1.45 (a wave 47, darkness 42 vs 100–140 hp — still three hits to fall).
+	dmgMul: [1, 1.45, 1.1, 1],     // the Lord's hits in the finale (lever)
+	// …× this by mode, so his wave stays ≤ 49 for every group (two waves do not down a 100-hp hero): three at lunch have the
+	// mode's ×0.8 and get part of it back, four at lunch have the mode's ×1.4 and lose a bit.
+	dmgMode: { lunch: [1, 1, 1.12, 0.9] },
+	rageRevive: true,                   // groups: every downed hero who is online rises once, at the rage (third phase)
+	// v23, 3+ players (#9FKPYY): the ray comes at the rage or at this share of the fight, whichever is first — and waits
+	// until somebody is down, so a healthy group does not waste it. Pairs get it at the rage.
 	rayAt: 0.5,
 	lastCd: 0.8,                        // the Lord's cooldown during «Светает»
 	killHold: 0.6,                      // client freeze frame on the last hit
@@ -209,7 +217,7 @@ export const finaleFight = (runLength = RUN_SECONDS) => {
 };
 export const finaleRingR = (players) => FINALE.ring.r + FINALE.ring.perPlayer * (Math.max(1, players) - 1);
 export const finaleHpMul = (mode, players) => byPlayers(FINALE.hpMul[mode] ?? FINALE.hpMul.night, players);
-export const finaleDmgMul = (players) => byPlayers(FINALE.dmgMul, players);
+export const finaleDmgMul = (players, mode) => byPlayers(FINALE.dmgMul, players) * (FINALE.dmgMode[mode] ? byPlayers(FINALE.dmgMode[mode], players) : 1);
 // Projects a point into the ring; shared by the server (heroes, the Lord) and the client's own-hero prediction.
 export function clampToRing(x, y, cx, cy, r) {
 	const dx = x - cx, dy = y - cy;

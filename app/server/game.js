@@ -443,7 +443,7 @@ export class Room {
 		const caravanNt = this.caravan?.creationNt ?? nt;
 		const caravanHpK = (enemyHpScale(caravanNt, to) / enemyHpScale(caravanNt, from)) * (hpNew / hpOld);
 		const caravanDmgK = (enemyDmgScale(caravanNt, to) / enemyDmgScale(caravanNt, from)) * (dmgNew / dmgOld);
-		if (this.fin?.lord) this.finDmg = finaleDmgMul(to);
+		if (this.fin?.lord) this.finDmg = finaleDmgMul(to, this.mode);
 		for (const e of this.enemies) {
 			if (e.dead) continue;
 			if (this.isHorde) {
@@ -2170,10 +2170,10 @@ export class Room {
 			&& (f.last || (lord.hp <= lord.maxHp * FINALE.phases[f.phase - 1] + 1e-6 && f.shown >= FINALE.minAtk[f.phase - 1]))) {
 			this.lordPhase(lord, f.last ? 3 : f.phase + 1);
 		}
-		// The ray of dawn (groups, once): pairs get it at the second phase; from FINALE.groupFrom players it comes at the
-		// second phase or at the middle of the fight, whichever is first, as soon as somebody online lies down (v23, #9FKPYY).
+		// The ray of dawn (groups, once): pairs get it at the rage (the third phase), as in v21; from FINALE.groupFrom players
+		// at the rage or at the middle of the fight, whichever is first, as soon as somebody online lies down (v23, #9FKPYY).
 		const big = this.heroes.size >= FINALE.groupFrom;
-		const due = f.phase >= 2 || (big && this.time >= f.fightAt + this.finPlan.fight * FINALE.rayAt);
+		const due = f.phase >= 3 || (big && this.time >= f.fightAt + this.finPlan.fight * FINALE.rayAt);
 		if (!f.ray && FINALE.rageRevive && this.heroes.size >= 2 && this.time >= f.fightAt + FINALE.lordSpawnWarn && due
 			&& (!big || [...this.heroes.values()].some((h) => h.st === 1 && !h.offline))) {
 			f.ray = true;
@@ -2195,7 +2195,10 @@ export class Room {
 		lord.windT = FINALE.phaseHold;
 		lord.atkAt = lord.immuneT + 0.4;
 		lord.atkI = 0;
-		this.fx.push(['finph', to, round3(FINALE.phaseHold), Math.round(lord.x), Math.round(lord.y)]);
+		// The rage closes the ring on a group (fx field 5 = 1: the client says so).
+		const close = to === 3 && this.heroes.size >= 2;
+		if (close) f.r1 = Math.round(f.r1 * FINALE.rageRing);
+		this.fx.push(['finph', to, round3(FINALE.phaseHold), Math.round(lord.x), Math.round(lord.y), close ? 1 : 0]);
 		if (to === 3) {
 			f.rage = true;
 			f.rageT = this.time;
@@ -2248,7 +2251,7 @@ export class Room {
 		this.blasts = this.blasts.filter((b) => b.kind === 0);
 		this.fx.push(['absorb', n, f.cx, f.cy]);
 		const players = this.heroes.size;
-		this.finDmg = finaleDmgMul(players);
+		this.finDmg = finaleDmgMul(players, this.mode);
 		let x = f.cx, y = f.cy;
 		if (alive.some((h) => dist2(h.x, h.y, x, y) < 150 * 150)) {
 			// Somebody stands in the middle: the spot inside half the arena that is farthest from the alive heroes.
@@ -2688,7 +2691,7 @@ export class Room {
 		const kind = e.atk = order[e.atkI++ % order.length];
 		this.runLog?.finAttack(kind);
 		const W = A[kind];
-		if (kind !== 'zone' && this.heroes.size >= 2) this.lordZone(e, A.zone.combo[f.phase - 1]);
+		if (kind !== 'zone' && this.heroes.size >= 2) this.lordZone(e, (this.heroes.size >= FINALE.groupFrom ? A.zone.comboBig : A.zone.combo)[f.phase - 1]);
 		if (kind === 'charge') return this.lordCharge(e, t, d);
 		e.bs = 'wind';
 		e.bt = e.windT = W.warn;
@@ -2714,10 +2717,13 @@ export class Room {
 		return true;
 	}
 
-	// Darkness under `n` random living heroes: the circle is the mark, standing in it when it lands hurts.
+	// Darkness under `n` heroes: the circle is the mark, standing in it when it lands hurts. It reaches for the fallen
+	// first (online, wider than the revive radius): lifting an ally under the Lord is a risk, in his window it is safe.
+	// The rest falls under random living heroes.
 	lordZone(e, n) {
-		const Z = FINALE.atk.zone, pool = [...this.heroes.values()].filter((h) => h.st === 0);
-		for (n = Math.min(pool.length, n); n > 0; n--) {
+		const Z = FINALE.atk.zone, all = [...this.heroes.values()];
+		const down = all.filter((h) => h.st === 1 && !h.offline), up = all.filter((h) => h.st === 0);
+		for (const pool of [down, up]) for (; n > 0 && pool.length; n--) {
 			const h = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
 			this.addBlast(h.x, h.y, Z.r, Z.dmg * e.dmgMul, 0, null, 9, Z.warn, SRC_NONE, 'boss:zone');
 		}

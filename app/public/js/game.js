@@ -1412,7 +1412,7 @@ export class Game {
 			case 'finph': // #42: the Lord roars into the next phase of the duel
 				this.shake = Math.max(this.shake, 12);
 				this.evoFlash = { color: (ev[1] | 0) >= 3 ? '#ff5252' : '#b388ff', t: 0 };
-				this.onEvent('finph', ev[1] | 0);
+				this.onEvent('finph', ev[1] | 0, ev[5] | 0);
 				break;
 			case 'ray':
 				this.evoFlash = { color: '#fff8e1', t: 0 };
