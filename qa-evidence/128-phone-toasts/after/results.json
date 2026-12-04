@@ -1,0 +1,45 @@
+{
+ "base": "worktree",
+ "results": [
+  {
+   "viewport": "desktop-1280x800",
+   "touch": false,
+   "shown": 4,
+   "share": 0.083,
+   "onHero": false,
+   "top": 56,
+   "hpBottom": 38,
+   "errors": []
+  },
+  {
+   "viewport": "390x844",
+   "touch": true,
+   "shown": 2,
+   "share": 0.081,
+   "onHero": false,
+   "top": 128,
+   "hpBottom": 34,
+   "errors": []
+  },
+  {
+   "viewport": "320x568",
+   "touch": true,
+   "shown": 2,
+   "share": 0.143,
+   "onHero": false,
+   "top": 128,
+   "hpBottom": 34,
+   "errors": []
+  },
+  {
+   "viewport": "844x390",
+   "touch": true,
+   "shown": 2,
+   "share": 0.067,
+   "onHero": false,
+   "top": 64,
+   "hpBottom": 38,
+   "errors": []
+  }
+ ]
+}
