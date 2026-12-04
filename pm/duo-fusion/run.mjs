@@ -96,6 +96,24 @@ await Promise.all(CLIENTS.map(async ([p, , label]) => {
 	if (!BASE && rep) check(box.l >= 0 && box.r <= box.w + 0.5, `${label}: итог помещается в экран (${Math.round(box.l)}…${Math.round(box.r)} из ${box.w})`);
 	if (!BASE) check(/^Ракетница: \d[\d тыс.]* урона\/с( — было \d[\d тыс.]* \([+−]\d+%\))?$/.test(rep ?? ''), `${label}: итог через 20 с: «${rep}»`);
 }));
+// #147 review: the Засека II → III card after a 4+5 fusion names the lineage it spends.
+for (const [p, name, label] of CLIENTS) {
+	for (let k = 0; k < 4; k++) if (await p.evaluate(() => !document.getElementById('levelup').hidden)) { await p.keyboard.press('Escape'); await p.waitForTimeout(200); }
+	cmd(['upg', name]);
+	const shown = await p.waitForFunction(() => [...document.querySelectorAll('#levelup-cards .card')].some((c) => c.innerText.includes('Засека')), null, { timeout: 8000 }).then(() => true, () => false);
+	await p.waitForTimeout(400);
+	const u = await p.evaluate(() => {
+		const c = [...document.querySelectorAll('#levelup-cards .card')].find((x) => x.innerText.includes('Засека'));
+		const line = [...(c?.querySelectorAll('.card-now') ?? [])].map((x) => x.textContent).find((t) => t.startsWith('Наследие'));
+		const se = document.scrollingElement, l = document.getElementById('levelup');
+		return { line: line ?? null, hscroll: se.scrollWidth > innerWidth + 1 || l.scrollWidth > l.clientWidth + 1 };
+	});
+	await p.screenshot({ path: `${OUT}/${label}-upgrade-${tag}.png` });
+	if (!BASE) {
+		check(shown && u.line === 'Наследие частей: ×1,33 → ×1,00', `${label}: улучшение Засеки II → III называет наследие: «${u.line}»`);
+		check(!u.hscroll, `${label}: карточка улучшения — нет горизонтальной прокрутки`);
+	}
+}
 check(errors.length === 0, 'нет ошибок страницы ' + JSON.stringify(errors));
 await browser.close();
 console.log(`TOTAL ${results.filter((r) => r[0]).length}/${results.length}`);
