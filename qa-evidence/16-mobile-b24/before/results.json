@@ -1,0 +1,607 @@
+{
+  "runtime": "v24.18.0",
+  "chromium": "159.0.8154.6",
+  "uiBase": "origin/main",
+  "results": [
+    {
+      "viewport": "390x844",
+      "gesture": "menu: drag up (content scrolls down)",
+      "at": [
+        195,
+        410
+      ],
+      "shellMoved": [
+        0,
+        1136
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": [
+        23
+      ]
+    },
+    {
+      "viewport": "390x844",
+      "gesture": "menu: drag down (pull past the top)",
+      "at": [
+        195,
+        274
+      ],
+      "shellMoved": [
+        0,
+        -50
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": [
+        0
+      ]
+    },
+    {
+      "viewport": "390x844",
+      "gesture": "menu: horizontal drag",
+      "at": [
+        312,
+        342
+      ],
+      "shellMoved": [
+        0,
+        -12
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": [
+        0
+      ]
+    },
+    {
+      "viewport": "390x844",
+      "gesture": "lobby: drag up",
+      "at": [
+        195,
+        410
+      ],
+      "shellMoved": [
+        0,
+        1136
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": [
+        1622
+      ]
+    },
+    {
+      "viewport": "390x844",
+      "gesture": "lobby: drag down",
+      "at": [
+        195,
+        274
+      ],
+      "shellMoved": [
+        0,
+        -50
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": [
+        0
+      ]
+    },
+    {
+      "viewport": "390x844",
+      "gesture": "entry: menu → lobby → run",
+      "ms": 8081,
+      "transport": "WS",
+      "running": true
+    },
+    {
+      "viewport": "390x844",
+      "gesture": "field: joystick drag right from centre",
+      "at": [
+        195,
+        342
+      ],
+      "shellMoved": [
+        0,
+        0
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": []
+    },
+    {
+      "viewport": "390x844",
+      "gesture": "field: vertical drag from centre",
+      "at": [
+        195,
+        342
+      ],
+      "shellMoved": [
+        0,
+        0
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": []
+    },
+    {
+      "viewport": "390x844",
+      "gesture": "field: drag from left edge (4 px)",
+      "at": [
+        4,
+        342
+      ],
+      "shellMoved": [
+        0,
+        0
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": []
+    },
+    {
+      "viewport": "390x844",
+      "gesture": "field: drag from top edge (4 px)",
+      "at": [
+        195,
+        4
+      ],
+      "shellMoved": [
+        0,
+        0
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": []
+    },
+    {
+      "viewport": "390x844",
+      "gesture": "field: hero moved by joystick drags",
+      "dx": 229
+    },
+    {
+      "viewport": "390x844",
+      "gesture": "hud #hud-dash: vertical drag",
+      "at": [
+        300,
+        536
+      ],
+      "shellMoved": [
+        0,
+        0
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": []
+    },
+    {
+      "viewport": "390x844",
+      "gesture": "level-up: drag up over cards",
+      "at": [
+        195,
+        483
+      ],
+      "shellMoved": [
+        0,
+        0
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": []
+    },
+    {
+      "viewport": "390x844",
+      "gesture": "level-up: drag down over cards",
+      "at": [
+        195,
+        483
+      ],
+      "shellMoved": [
+        0,
+        0
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": []
+    },
+    {
+      "viewport": "390x844",
+      "gesture": "level-up: tap first card",
+      "closed": true
+    },
+    {
+      "viewport": "390x844",
+      "gesture": "page errors",
+      "errors": []
+    },
+    {
+      "viewport": "320x568",
+      "gesture": "menu: drag up (content scrolls down)",
+      "at": [
+        160,
+        245
+      ],
+      "shellMoved": [
+        0,
+        722
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": [
+        317
+      ]
+    },
+    {
+      "viewport": "320x568",
+      "gesture": "menu: drag down (pull past the top)",
+      "at": [
+        160,
+        163
+      ],
+      "shellMoved": [
+        0,
+        -50
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": [
+        0
+      ]
+    },
+    {
+      "viewport": "320x568",
+      "gesture": "menu: horizontal drag",
+      "at": [
+        256,
+        204
+      ],
+      "shellMoved": [
+        0,
+        -12
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": [
+        0
+      ]
+    },
+    {
+      "viewport": "320x568",
+      "gesture": "lobby: drag up",
+      "at": [
+        160,
+        245
+      ],
+      "shellMoved": [
+        0,
+        0
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": [
+        2151
+      ]
+    },
+    {
+      "viewport": "320x568",
+      "gesture": "lobby: drag down",
+      "at": [
+        160,
+        163
+      ],
+      "shellMoved": [
+        0,
+        -50
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": [
+        -5
+      ]
+    },
+    {
+      "viewport": "320x568",
+      "gesture": "entry: menu → lobby → run",
+      "ms": 5849,
+      "transport": "WS",
+      "running": true
+    },
+    {
+      "viewport": "320x568",
+      "gesture": "field: joystick drag right from centre",
+      "at": [
+        160,
+        204
+      ],
+      "shellMoved": [
+        0,
+        0
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": []
+    },
+    {
+      "viewport": "320x568",
+      "gesture": "field: vertical drag from centre",
+      "at": [
+        160,
+        204
+      ],
+      "shellMoved": [
+        0,
+        0
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": []
+    },
+    {
+      "viewport": "320x568",
+      "gesture": "field: drag from left edge (4 px)",
+      "at": [
+        4,
+        204
+      ],
+      "shellMoved": [
+        0,
+        0
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": []
+    },
+    {
+      "viewport": "320x568",
+      "gesture": "field: drag from top edge (4 px)",
+      "at": [
+        160,
+        4
+      ],
+      "shellMoved": [
+        0,
+        0
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": []
+    },
+    {
+      "viewport": "320x568",
+      "gesture": "field: hero moved by joystick drags",
+      "dx": 210
+    },
+    {
+      "viewport": "320x568",
+      "gesture": "hud #hud-dash: vertical drag",
+      "at": [
+        230,
+        260
+      ],
+      "shellMoved": [
+        0,
+        0
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": []
+    },
+    {
+      "viewport": "320x568",
+      "gesture": "level-up: drag up over cards",
+      "at": [
+        160,
+        249
+      ],
+      "shellMoved": [
+        0,
+        0
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": []
+    },
+    {
+      "viewport": "320x568",
+      "gesture": "level-up: drag down over cards",
+      "at": [
+        160,
+        249
+      ],
+      "shellMoved": [
+        0,
+        0
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": []
+    },
+    {
+      "viewport": "320x568",
+      "gesture": "level-up: tap first card",
+      "closed": true
+    },
+    {
+      "viewport": "320x568",
+      "gesture": "page errors",
+      "errors": []
+    },
+    {
+      "viewport": "844x390",
+      "gesture": "menu: drag up (content scrolls down)",
+      "at": [
+        422,
+        138
+      ],
+      "shellMoved": [
+        0,
+        455
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": [
+        466
+      ]
+    },
+    {
+      "viewport": "844x390",
+      "gesture": "menu: drag down (pull past the top)",
+      "at": [
+        422,
+        92
+      ],
+      "shellMoved": [
+        0,
+        -50
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": [
+        0
+      ]
+    },
+    {
+      "viewport": "844x390",
+      "gesture": "menu: horizontal drag",
+      "at": [
+        675,
+        115
+      ],
+      "shellMoved": [
+        0,
+        -14
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": [
+        0
+      ]
+    },
+    {
+      "viewport": "844x390",
+      "gesture": "lobby: drag up",
+      "at": [
+        422,
+        138
+      ],
+      "shellMoved": [
+        0,
+        0
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": [
+        1368
+      ]
+    },
+    {
+      "viewport": "844x390",
+      "gesture": "lobby: drag down",
+      "at": [
+        422,
+        92
+      ],
+      "shellMoved": [
+        0,
+        -50
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": [
+        0
+      ]
+    },
+    {
+      "viewport": "844x390",
+      "gesture": "entry: menu → lobby → run",
+      "ms": 4394,
+      "transport": "WS",
+      "running": true
+    },
+    {
+      "viewport": "844x390",
+      "gesture": "field: joystick drag right from centre",
+      "at": [
+        422,
+        115
+      ],
+      "shellMoved": [
+        0,
+        0
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": []
+    },
+    {
+      "viewport": "844x390",
+      "gesture": "field: vertical drag from centre",
+      "at": [
+        422,
+        115
+      ],
+      "shellMoved": [
+        0,
+        0
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": []
+    },
+    {
+      "viewport": "844x390",
+      "gesture": "field: drag from left edge (4 px)",
+      "at": [
+        4,
+        115
+      ],
+      "shellMoved": [
+        0,
+        0
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": []
+    },
+    {
+      "viewport": "844x390",
+      "gesture": "field: drag from top edge (4 px)",
+      "at": [
+        422,
+        4
+      ],
+      "shellMoved": [
+        0,
+        0
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": []
+    },
+    {
+      "viewport": "844x390",
+      "gesture": "field: hero moved by joystick drags",
+      "dx": 381
+    },
+    {
+      "viewport": "844x390",
+      "gesture": "hud #hud-dash: vertical drag",
+      "at": [
+        754,
+        82
+      ],
+      "shellMoved": [
+        0,
+        0
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": []
+    },
+    {
+      "viewport": "844x390",
+      "gesture": "level-up: drag up over cards",
+      "at": [
+        422,
+        160
+      ],
+      "shellMoved": [
+        0,
+        0
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": []
+    },
+    {
+      "viewport": "844x390",
+      "gesture": "level-up: drag down over cards",
+      "at": [
+        422,
+        160
+      ],
+      "shellMoved": [
+        0,
+        0
+      ],
+      "gameDocScroll": 0,
+      "screenScroll": []
+    },
+    {
+      "viewport": "844x390",
+      "gesture": "level-up: tap first card",
+      "closed": true
+    },
+    {
+      "viewport": "844x390",
+      "gesture": "page errors",
+      "errors": []
+    }
+  ]
+}
