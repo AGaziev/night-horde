@@ -1,0 +1,52 @@
+import { HEROES, HERO_PERKS, HERO_STORIES, WEAPONS } from '/shared/content.js';
+
+// Issue #43: lobby lore window opened by the «История героя» button next to each hero card.
+// The story is atmosphere only; the «В игре» block is built from the same data the game uses.
+export function heroFacts(id) {
+	const h = HEROES[id];
+	if (!h) return [];
+	const facts = [`❤ ${h.hp} · ➜ ${h.speed}`];
+	const w = WEAPONS[h.weapon];
+	if (w) facts.push(`${w.icon} ${w.name}. ${w.desc}`);
+	const perk = HERO_PERKS[id];
+	if (perk) facts.push(`★ ${perk.name}. ${perk.desc}`);
+	if (h.traitDesc) facts.push(`★ ${h.traitDesc}`);
+	return facts;
+}
+
+export function setupHeroStories(doc = document) {
+	const $ = (id) => doc.getElementById(id);
+	const dialog = $('hero-story');
+	const title = $('hero-story-title');
+	const text = $('hero-story-text');
+	const facts = $('hero-story-facts');
+
+	function open(id) {
+		const h = HEROES[id];
+		const story = HERO_STORIES[id];
+		if (!h || !story) return false;
+		title.textContent = h.name;
+		text.replaceChildren(...story.map((line) => {
+			const p = doc.createElement('p');
+			p.textContent = line;
+			return p;
+		}));
+		facts.replaceChildren(...heroFacts(id).map((line) => {
+			const li = doc.createElement('li');
+			li.textContent = line;
+			return li;
+		}));
+		if (!dialog.open) dialog.showModal();
+		return true;
+	}
+
+	function close() {
+		if (dialog.open) dialog.close();
+	}
+
+	$('lobby-heroes').addEventListener('click', (event) => {
+		const button = event.target?.closest?.('[data-hero-story]');
+		if (button) open(button.dataset.heroStory);
+	});
+	return { open, close };
+}
