@@ -24,6 +24,16 @@ if (FINALE) {
 	if (process.env.FIN_REVIVE === '0') FINALE.rageRevive = false;
 }
 const FLEE = !!process.env.FLEE;
+// SIM_UID=1: bots play as portal users sim1…simN, so the runs of one process build a run history (#18 soft novelty).
+// SIM_RECENT="a,b;c,d" (implies SIM_UID): a fixed input history — seat 1 had weapons a,b and seat 2 c,d in an earlier run.
+const SIM_UID = !!process.env.SIM_UID || !!process.env.SIM_RECENT;
+if (process.env.SIM_RECENT) {
+	const { runStore } = await import(APP + '/server/runlog.js');
+	const builds = {};
+	process.env.SIM_RECENT.split(';').forEach((ids, i) => { if (ids) builds['sim' + (i + 1)] = ids.split(','); });
+	runStore.add({ id: 'SIMHST', at: '2000-01-01T00:00:00.000Z', v: 'sim', mode: MODE, win: false, grade: 0, time: 0, team: [], summary: [] },
+		Object.keys(builds), null, builds);
+}
 // v23 group knobs: MODE_DMG / MODE_HP="1,0.85,0.8,1" (this MODE's dmgMul / hpMul by players), LATE_DMG / LATE_HP="0,0,0.07,0.1"
 // (GROUP_LATE per minute) — patched in this process only.
 {
@@ -119,7 +129,7 @@ function runOnce(k) {
 	});
 	r.setMode?.(MODE);
 	if (MAP) r.setMap?.(MAP);
-	for (let pid = 1; pid <= N; pid++) r.addPlayer(pid, 'B' + pid, heroes[(k * N + pid - 1) % heroes.length]);
+	for (let pid = 1; pid <= N; pid++) r.addPlayer(pid, 'B' + pid, heroes[(k * N + pid - 1) % heroes.length], null, SIM_UID ? 'sim' + pid : null);
 	r.start();
 	const human = pick === 'human';
 	// Human: reacts every REACT s to what it saw then, sees a smaller circle, half of the shots, gems pull harder.
