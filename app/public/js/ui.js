@@ -23,6 +23,9 @@ export function rememberDuos(ids) {
 	try { localStorage.setItem(DUO_STORE, JSON.stringify([...set])); } catch { /* private mode */ }
 }
 const CHEST_REVEAL_MS = 600; // boss chest: one card every 0.6 s
+// #81: the «Кузня удачи» result on the back of the picked card: the flip, then at least this long to read it.
+const FORGE_FLIP_MS = 280;
+const FORGE_READ_MS = 5000;
 const lvlText = (id, lvl) => (EVOS[id] ? '★' : DUOS[id] ? ROMAN[lvl - 1] || String(lvl) : String(lvl));
 import { drawHeroPreview } from './render.js';
 import { sprites } from './sprites.js';
@@ -86,6 +89,7 @@ export class UI {
 		this.onSkip = null;
 		$('levelup-reroll').addEventListener('click', () => this.onReroll && this.onReroll());
 		$('levelup-skip').addEventListener('click', () => this.onSkip && this.onSkip());
+		$('levelup-continue').addEventListener('click', () => this.closeForge());
 	}
 
 	show(name) {
@@ -200,7 +204,15 @@ export class UI {
 			const cond = el('div', 'hero-cond');
 			card.append(lock, cond);
 			card.addEventListener('click', () => this.onHero && this.onHero(id));
-			grid.appendChild(card);
+			// Issue #43: the story button sits next to the card (a button cannot hold another button).
+			const story = el('button', 'btn btn-ghost btn-small hero-story-btn', 'История героя');
+			story.type = 'button';
+			story.dataset.heroStory = id;
+			story.setAttribute('aria-haspopup', 'dialog');
+			story.setAttribute('aria-label', `История героя: ${h.name}`);
+			const slot = el('div', 'hero-slot');
+			slot.append(card, story);
+			grid.appendChild(slot);
 			this.heroCards.set(id, { card, cv, img, lock, cond });
 		}
 		this.selectHero(selected, '#90a4ae');
@@ -664,7 +676,12 @@ export class UI {
 		});
 		box.style.gridTemplateColumns = `repeat(${Math.max(1, choices.length)}, 1fr)`;
 		this.levelup.hidden = false;
-		if (focusControl >= 0) box.children[focusCard]?.querySelectorAll('button, select')[focusControl]?.focus({ preventScroll: true });
+		if (focusControl >= 0) {
+			// A refreshed swap resets «Заменить» to disabled: focus then goes to the list of the same card.
+			const target = box.children[focusCard]?.querySelectorAll('button, select')[focusControl];
+			const swapList = target?.disabled ? box.children[focusCard].querySelectorAll('.card-swap-select')[0] : null;
+			(swapList ?? target)?.focus({ preventScroll: true });
+		}
 		return !refresh;
 	}
 
@@ -752,7 +769,147 @@ export class UI {
 		box.classList.add('duo-flash');
 	}
 
+	// #81. After a «Кузня удачи» pick the same card stays alone in the panel until the server's `reforge` turns it over.
+	holdForge(i) {
+		const wrap = $('levelup-cards').children[i];
+		const card = wrap?.children[0];
+		if (!card) return false;
+		this.resetForge();
+		this.setBanMode(false);
+		$('levelup-cards').textContent = '';
+		$('levelup-cards').appendChild(wrap);
+		for (const b of wrap.querySelectorAll('.card-ban')) b.remove();
+		$('levelup-cards').style.gridTemplateColumns = '';
+		card.disabled = true;
+		// The next offer is a new draw, never a refresh of this one.
+		this.offerKey = '';
+		this.offerIds = null;
+		this.levelup.classList.add('forge');
+		$('levelup-title-text').textContent = 'Кузня удачи';
+		$('levelup-pending').textContent = '';
+		const cont = $('levelup-continue');
+		cont.hidden = false;
+		cont.disabled = true;
+		this.forge = { wrap, card, shown: false, queued: null, timers: [], closeAt: 0, readableAt: 0 };
+		return true;
+	}
+
+	forgeBusy() { return !!this.forge; }
+
+	// An offer that arrives while the result is on screen waits behind it; one that comes instead of the result
+	// (the server refused the pick) drops the waiting card. Returns true when the offer must not be shown now.
+	holdOffer(msg) {
+		if (!this.forge) return false;
+		if (!this.forge.shown) {
+			this.resetForge();
+			return false;
+		}
+		this.forge.queued = msg;
+		return true;
+	}
+
+	// Returns 'shown' for a new result, 'again' for the same result resent on reconnect, false when no card waits for it.
+	showForgeResult(msg) {
+		const f = this.forge;
+		if (!f || msg?.source !== 'forge') return false;
+		if (f.shown) return 'again';
+		f.shown = true;
+		const r = msg.result;
+		const { card, wrap } = f;
+		card.textContent = '';
+		card.classList.add('card-back');
+		card.appendChild(el('span', 'card-kind', 'перековка'));
+		if (r) {
+			const def = r.kind === 'weapon' ? weaponDef(r.id) : PASSIVES[r.id];
+			card.appendChild(el('div', 'card-icon', def?.icon || '⚒'));
+			card.appendChild(el('div', 'card-name', r.name || def?.name || r.id));
+			card.appendChild(el('div', 'card-level', `Ур. ${lvlText(r.id, r.from)} → ${lvlText(r.id, r.to)}`));
+			if (r.bonus) card.appendChild(el('div', 'card-desc card-forge-bonus', r.bonus));
+		} else {
+			card.appendChild(el('div', 'card-icon', '⚒'));
+			card.appendChild(el('div', 'card-name', 'Улучшать нечего'));
+			card.appendChild(el('div', 'card-desc', 'Все подходящие предметы уже максимального уровня'));
+		}
+		wrap.setAttribute('role', 'status');
+		wrap.setAttribute('aria-live', 'polite');
+		const reduce = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+		wrap.classList.remove('card-reveal');
+		if (!reduce) {
+			void wrap.offsetWidth; // restart the flip
+			wrap.classList.add('card-reveal');
+		}
+		const now = performance.now();
+		f.readableAt = now + (reduce ? 0 : FORGE_FLIP_MS);
+		// The reading time counts from the moment the back is actually readable, never less than FORGE_READ_MS.
+		f.readable = () => {
+			f.readableAt = performance.now();
+			f.closeAt = f.readableAt + FORGE_READ_MS;
+			f.timers.push(setTimeout(() => this.closeForge(true), FORGE_READ_MS));
+			const cont = $('levelup-continue');
+			cont.disabled = false;
+			cont.focus({ preventScroll: true });
+		};
+		if (reduce) f.readable();
+		else f.timers.push(setTimeout(f.readable, FORGE_FLIP_MS));
+		if (this.forgeMenuPause) this.pauseForge(true);
+		return 'shown';
+	}
+
+	// «Продолжить», Enter or Esc close the result once it is readable; the timer closes it after FORGE_READ_MS.
+	closeForge(force = false) {
+		const f = this.forge;
+		if (!f || !f.shown || (!force && (f.left || performance.now() < f.readableAt))) return false;
+		const queued = f.queued;
+		this.hideOffer();
+		this.onForgeClose?.(queued);
+		return true;
+	}
+
+	// A background tab may delay the timer: close a result that is already due (not while the run is paused).
+	forgeTick() {
+		const f = this.forge;
+		if (f?.shown && !f.left && f.closeAt && performance.now() >= f.closeAt) this.closeForge(true);
+	}
+
+	// The solo pause menu stops the result's clock: the reading time left is kept and resumes after the pause.
+	pauseForge(on) {
+		this.forgeMenuPause = on;
+		const f = this.forge;
+		if (!f?.shown || !!f.left === on) return;
+		const now = performance.now();
+		if (on) {
+			for (const t of f.timers) clearTimeout(t);
+			f.timers = [];
+			// Before the back became readable the flip is still due; after it, the rest of the reading time.
+			f.left = f.closeAt ? { close: Math.max(0, f.closeAt - now) } : { flip: Math.max(0, f.readableAt - now) };
+			return;
+		}
+		const { close, flip } = f.left;
+		f.left = null;
+		if (close !== undefined) {
+			f.closeAt = now + close;
+			f.timers.push(setTimeout(() => this.closeForge(true), close));
+		} else {
+			f.readableAt = now + flip;
+			f.timers.push(setTimeout(f.readable, flip));
+		}
+	}
+
+	resetForge() {
+		const f = this.forge;
+		if (!f) return;
+		for (const t of f.timers) clearTimeout(t);
+		this.forge = null;
+		this.levelup.classList.remove('forge');
+		f.wrap.removeAttribute?.('role');
+		f.wrap.removeAttribute?.('aria-live');
+		const cont = $('levelup-continue');
+		cont.hidden = true;
+		cont.disabled = true;
+	}
+
 	hideOffer() {
+		this.resetForge();
 		this.levelup.hidden = true;
 		this.offerKey = '';
 		this.offerIds = null;
