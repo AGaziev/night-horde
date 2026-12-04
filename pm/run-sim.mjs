@@ -4,12 +4,16 @@
 // smart is the upper one). v18: both bots react to Wave 4 events (see the loop).
 // v20: both bots take overclocks and banish cards (chooseBan).
 // APP=<dir> selects a code variant (default ../app); MODE=lunch|night sets the run mode (seconds default to it); K0=<n> offsets the hero rotation (parallel chunks).
+// MAP=field|mire selects the run map (Issue #34); bots move at the map speed exactly as the browser predicts. A code variant
+// without maps ignores MAP and runs on its only (open) field.
 // Prints {N, pick, logs:[...], completion:[...]}; every log must come from an actual terminal Room.finish.
 import { queueOffer, drainOffers, runToTerminal } from './sim-runner.mjs';
 const APP = process.env.APP ?? new URL('../app/', import.meta.url).pathname;
 const { Room } = await import(APP + '/server/game.js');
 const { TICK_HZ, MODES, EVOS, EVO_BY_WEAPON, FINALE } = await import(APP + '/public/shared/content.js');
 const MODE = process.env.MODE ?? 'night';
+const MAP = process.env.MAP ?? null;
+const mapSpeedAt = await import(APP + '/public/shared/maps.js').then((m) => m.mapSpeedAt, () => () => 1);
 // v21 finale knobs for calibration (the shared FINALE object is patched in this process only):
 // FIN_HP="1.4,0.6,0.6,0.6" (this MODE's hpMul), FIN_DMG="1,1,1,1", FIN_RATE=0.4 (adds.rate), FIN_REVIVE=0.
 // FLEE=1: the «беглец» manner — in the fight with the Lord the bot only runs from him and from the nearest enemy.
@@ -114,6 +118,7 @@ function runOnce(k) {
 		queueOffer(pending, pid, msg);
 	});
 	r.setMode?.(MODE);
+	if (MAP) r.setMap?.(MAP);
 	for (let pid = 1; pid <= N; pid++) r.addPlayer(pid, 'B' + pid, heroes[(k * N + pid - 1) % heroes.length]);
 	r.start();
 	const human = pick === 'human';
@@ -126,7 +131,7 @@ function runOnce(k) {
 			if (h.st !== 0) continue;
 			if (human && i % REACT !== h.pid % REACT && plan.has(h.pid)) {
 				const [vx, vy] = plan.get(h.pid);
-				const sp = h.speed * h.mods.speedMul * dt;
+				const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
 				r.handle(h.pid, { t: 'pos', x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
 				continue;
 			}
@@ -149,7 +154,7 @@ function runOnce(k) {
 				const l = Math.hypot(vx, vy) || 1;
 				vx /= l; vy /= l;
 				plan.set(h.pid, [vx, vy]);
-				const sp = h.speed * h.mods.speedMul * dt;
+				const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
 				r.handle(h.pid, { t: 'pos', x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
 				continue;
 			}
@@ -204,7 +209,7 @@ function runOnce(k) {
 			const l = Math.hypot(vx, vy);
 			if (l > 0.01) { vx /= l; vy /= l; }
 			plan.set(h.pid, [vx, vy]);
-			const sp = h.speed * h.mods.speedMul * dt;
+			const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
 			r.handle(h.pid, { t: 'pos', x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
 		}
 		if (TICKS) {

@@ -7,6 +7,8 @@ import { slashBounds } from '/shared/combat-geometry.js';
 import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT } from './game.js';
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
 import { Overlay, DprController } from './display.js';
+import { MapArt } from './map-art.js';
+import { mapSpeedAt } from '/shared/maps.js';
 import { HORDE_LIMITS, HORDE_PACKS } from '/shared/horde-content.js';
 
 // The inventory row already describes the only active attack. Parts are lineage metadata.
@@ -65,6 +67,8 @@ function shade(hex, k) {
 	return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
 }
 
+const byFeet = (a, b) => a.feet - b.feet;
+
 export class Renderer {
 	constructor(canvas) {
 		this.canvas = canvas;
@@ -111,6 +115,7 @@ export class Renderer {
 		this.mmAt = 0;
 		this.mmSize = 0;
 		this.overlay = new Overlay();
+		this.mapArt = new MapArt();
 		this.dprCtl = new DprController(() => this.resize());
 		this.resize();
 		addEventListener('resize', () => this.resize());
@@ -362,7 +367,10 @@ export class Renderer {
 
 	drawGround(ctx, x0, y0, x1, y1) {
 		const g = this.sprites.ready && this.sprites.get('ground');
-		if (!g) return this.drawGroundVector(ctx, x0, y0, x1, y1);
+		if (!g) {
+			this.drawGroundVector(ctx, x0, y0, x1, y1);
+			return this.drawMapGround(ctx, x0, y0, x1, y1);
+		}
 		// Tiles blitted on whole device pixels: much cheaper than a transformed pattern under software raster.
 		const k = this.k, step = g.cw * ART;
 		const size = Math.ceil(step * k);
@@ -374,11 +382,18 @@ export class Renderer {
 			for (let tx = tx0; tx <= tx1; tx++) ctx.drawImage(g.img, Math.round(this.ox + tx * step * k), dy, size, size);
 		}
 		ctx.setTransform(k, 0, 0, k, this.ox, this.oy);
+		this.drawMapGround(ctx, x0, y0, x1, y1);
 		this.drawDecor(ctx, x0, y0, x1, y1);
+	}
+
+	// Issue #34: the ground of the run map, under decor, props and everything else.
+	drawMapGround(ctx, x0, y0, x1, y1) {
+		if (this.game?.running && this.game.map === 'mire') this.mapArt.drawMire(ctx, x0, y0, x1, y1);
 	}
 
 	// Rare non-colliding decor, seeded by world cell; never on top of a breakable prop.
 	drawDecor(ctx, x0, y0, x1, y1) {
+		const mire = this.game?.running && this.game.map === 'mire' ? 'mire' : null;
 		const cx0 = Math.floor((x0 - 40) / DECOR_CELL), cx1 = Math.floor((x1 + 40) / DECOR_CELL);
 		const cy0 = Math.floor(y0 / DECOR_CELL), cy1 = Math.floor((y1 + 40) / DECOR_CELL);
 		for (let cy = cy0; cy <= cy1; cy++) {
@@ -391,6 +406,7 @@ export class Renderer {
 				const y = cy * DECOR_CELL + 30 + ((hv >>> 20) % (DECOR_CELL - 60));
 				const b = breakableAt(Math.floor(x / BREAK_TILE), Math.floor(y / BREAK_TILE));
 				if (b && (b.x - x) ** 2 + (b.y - y) ** 2 < 4900) continue;
+				if (mire && mapSpeedAt(mire, x, y) < 1) continue; // no stumps standing in the water
 				blit(ctx, s, 0, x, y, ART, (hv & 16) !== 0);
 			}
 		}
@@ -772,9 +788,24 @@ export class Renderer {
 
 		this.drawWindupWarnings(ctx, cnt, now);
 		for (let ty = 0; ty < TYPE_COUNT; ty++) if (!BOSS_SET.has(ty)) this.drawType(ctx, ty, cnt[ty], now);
-		for (const el of elites) this.drawElite(ctx, el, now);
-		// Bosses last (Issue #42): spitters, bloaters and elites must not cover the boss and its windup glow.
-		for (const ty of BOSS_SET) for (let k = 0; k < cnt[ty]; k++) this.drawBoss(ctx, this.ex[ty][k], this.ey[ty][k], now, ty, this.est[ty][k], this.eid[ty][k], this.edx[ty][k]);
+		// Bosses and elites after the horde (Issue #42), among themselves by depth (Issue #136): lower feet on top.
+		const big = this.bigBuf ??= [], pool = this.bossPool ??= [];
+		big.length = 0;
+		for (const el of elites) { el.feet = el.y + ENEMIES[ENEMY_TYPES[el.type]].r * ELITE_R_MUL * 0.85; big.push(el); }
+		let used = 0;
+		for (const ty of BOSS_SET) for (let k = 0; k < cnt[ty]; k++) {
+			const b = pool[used] ??= { boss: true, type: 0, x: 0, y: 0, st: 0, id: 0, dx: 0, feet: 0 };
+			used++;
+			b.type = ty; b.x = this.ex[ty][k]; b.y = this.ey[ty][k]; b.st = this.est[ty][k]; b.id = this.eid[ty][k]; b.dx = this.edx[ty][k];
+			b.feet = b.y + ENEMIES[ENEMY_TYPES[ty]].r * 0.85;
+			big.push(b);
+		}
+		// Stable: on equal feet a boss (pushed after the elites) stays on top, as before.
+		if (big.length > 1) big.sort(byFeet);
+		for (const o of big) {
+			if (o.boss) this.drawBoss(ctx, o.x, o.y, now, o.type, o.st, o.id, o.dx);
+			else this.drawElite(ctx, o, now);
+		}
 		this.drawStates(ctx, cnt, now);
 
 		ctx.strokeStyle = '#ffb36b'; ctx.lineWidth = 1.5;

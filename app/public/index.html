@@ -63,6 +63,9 @@
 				<h2>Режим</h2>
 				<div id="lobby-mode" class="mode-pick" role="radiogroup" aria-label="Режим забега"></div>
 				<p id="lobby-mode-hint" class="muted small mode-hint"></p>
+				<h2>Карта</h2>
+				<div id="lobby-map" class="mode-pick" role="radiogroup" aria-label="Карта забега"></div>
+				<p id="lobby-map-hint" class="muted small mode-hint"></p>
 				<div class="daily-pick">
 					<label class="daily-toggle"><input id="lobby-daily" type="checkbox" aria-describedby="lobby-daily-description lobby-daily-hint"> Испытание дня</label>
 					<p id="lobby-daily-title" class="daily-title"></p>
@@ -403,6 +406,18 @@
 				<p id="vfx-hint" class="vfx-hint"></p>
 			</fieldset>
 		</div>
+	</div>
+	<!-- Team chat of the room (#13): lobby and run -->
+	<div id="chat" class="chat" hidden>
+		<button id="chat-toggle" class="chat-toggle" type="button" aria-label="Чат команды" aria-expanded="false" aria-controls="chat-panel" title="Чат команды (Enter)">💬<span id="chat-unread" class="chat-unread" hidden></span></button>
+		<section id="chat-panel" class="chat-panel" aria-label="Чат команды" hidden>
+			<header class="chat-head"><span>Чат команды</span><button id="chat-close" class="chat-close" type="button" aria-label="Закрыть чат" title="Закрыть (Esc)">✕</button></header>
+			<ol id="chat-log" class="chat-log" role="log" aria-live="polite"></ol>
+			<form id="chat-form" class="chat-form">
+				<input id="chat-input" type="text" maxlength="200" autocomplete="off" enterkeyhint="send" aria-label="Сообщение команде" placeholder="Сообщение команде">
+				<button type="submit" class="chat-send" aria-label="Отправить" title="Отправить (Enter)">➤</button>
+			</form>
+		</section>
 	</div>
 	<div id="netinfo" class="netinfo">…</div>
 	<div id="toasts" class="toasts"></div>
