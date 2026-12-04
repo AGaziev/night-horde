@@ -918,9 +918,14 @@ function updateItemButton() {
 	if (btn.textContent !== label) btn.textContent = label;
 	if (btn.getAttribute('aria-label') !== accessible) btn.setAttribute('aria-label', accessible);
 	if (btn.title !== R.desc) btn.title = R.desc;
-	// Announce the moment it is ready again (the label alone changes silently).
-	if (left === 0 && btn.dataset.left && btn.dataset.left !== '0') ui.toast(`${R.icon} ${R.name} готов`, 'info');
-	btn.dataset.left = String(left);
+	// Sit left of the dash whatever its label width (it differs by screen and label); 12 px gap.
+	const dash = $('hud-dash').getBoundingClientRect();
+	const right = dash.width ? `${Math.round(innerWidth - dash.left + 12)}px` : '';
+	if (btn.style.right !== right) btn.style.right = right;
+	// Announce the moment it is ready again after a real cooldown (the label alone changes silently).
+	const peak = Math.max(+btn.dataset.peak || 0, left);
+	if (left === 0 && peak >= 3) ui.toast(`${R.icon} ${R.name} готов`, 'info');
+	btn.dataset.peak = left === 0 ? '0' : String(peak);
 }
 
 let last = performance.now();
