@@ -816,6 +816,8 @@ export class UI {
 		card.appendChild(el('div', 'card-desc', c.desc || ''));
 		// Issue #14: the duo takes the first part's slot (server fuseDuo), the second part's slot is freed.
 		const [carrier, freed] = c.partNames || ['?', '?'];
+		// #147: the real damage of the two parts right now (server window), the price of the fusion in numbers.
+		if (Number.isFinite(c.now)) card.appendChild(el('div', 'card-now', `Сейчас ${carrier} + ${freed}: ${fmtDps(c.now)} урона/с`));
 		card.appendChild(el('div', 'card-hint', 'Одна атака вместо двух'));
 		card.appendChild(el('div', 'card-slot', `Займёт слот «${carrier}», слот «${freed}» освободится${slotShift(sl)}`));
 		card.appendChild(el('div', 'card-warn', '⚠ эти оружия не смогут эволюционировать'));
@@ -842,6 +844,11 @@ export class UI {
 		if (c.loseOvr?.length) card.appendChild(el('div', 'card-warn', `⚠ разгон «${c.loseOvr.join('», «')}» пропадёт`));
 		card.addEventListener('click', () => this.onPick && this.onPick(i));
 		return card;
+	}
+
+	// #147: after the own fusion the freed weapon slot is marked in the HUD (until filled, at most FREED_SLOT_MS).
+	markFreedSlot(count) {
+		this.freedSlot = { count, until: performance.now() + FREED_SLOT_MS };
 	}
 
 	// The weapon row flashes when a duo forms.
@@ -1151,7 +1158,9 @@ export class UI {
 			this.set('hud-spectate', 'hidden', !watch);
 			this.set('spectate-name', 'text', !watch ? '' : game.spectate === null ? 'Смотреть за союзником' : 'Смотрим: ' + game.meta(game.spectate).name);
 			const w = Array.isArray(row[P.w]) ? row[P.w] : [];
-			const wKey = JSON.stringify(w);
+			if (this.freedSlot && (performance.now() > this.freedSlot.until || w.length > this.freedSlot.count)) this.freedSlot = null;
+			const freed = !!this.freedSlot && w.length < MAX_WEAPONS;
+			const wKey = JSON.stringify(w) + (freed ? '+' : '');
 			if (this.cache.weapons !== wKey) {
 				this.cache.weapons = wKey;
 				const box = $('hud-weapons');
@@ -1168,6 +1177,13 @@ export class UI {
 						F || EVOS[id] ? 'hud-icon-evo' : DUOS[id] ? 'hud-icon-duo' : O ? 'hud-icon-ovr' : '', role?.icon];
 				}), `${w.length}/${MAX_WEAPONS}`, 'Слоты оружия');
 				drawDuoLinks(box, w);
+				// #147: the slot a duo freed glows until it is filled or the hint times out.
+				if (freed) {
+					const slot = el('div', 'hud-icon hud-slot-free', '+');
+					slot.title = 'Слот освобождён связкой — возьми новое оружие';
+					slot.setAttribute('aria-label', slot.title);
+					box.appendChild(slot);
+				}
 			}
 		}
 		const pKey = JSON.stringify(game.passives);
@@ -1296,6 +1312,16 @@ function weaponTitle(id) {
 	if (!W) return id;
 	const d = W.desc.replace(/^Оружие:\s*/, '');
 	return `${W.name} — оружие. ${d[0].toUpperCase()}${d.slice(1)}`;
+}
+
+const FREED_SLOT_MS = 30000;
+const fmtDps = (n) => (n >= 10000 ? `${Math.round(n / 1000)} тыс.` : String(Math.round(n)));
+export { fmtDps };
+// #147: «Громовой разрез: 640 урона/с — было 410 (+56%)»; without a «before» (too early to measure) only the duo's dps.
+export function duoReportText(name, before, after) {
+	if (!Number.isFinite(before) || before <= 0) return `${name}: ${fmtDps(after)} урона/с`;
+	const pct = Math.round((after / before - 1) * 100);
+	return `${name}: ${fmtDps(after)} урона/с — было ${fmtDps(before)} (${pct >= 0 ? '+' : '−'}${Math.abs(pct)}%)`;
 }
 
 function fillIcons(box, items, slots, slotsTitle) {

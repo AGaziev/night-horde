@@ -170,6 +170,12 @@ export class RunLog {
 		this.p.get(h.pid)?.[kind === 'evo' ? 'evos' : 'duos'].push([r1(room.time), id]);
 	}
 
+	// #147: the parts' dps right before a fusion and the duo's dps over the next 20 s (null before = no data yet).
+	duoGain(room, h, id, before, after) {
+		const p = this.p.get(h.pid);
+		if (p) (p.duoGain ??= []).push([r1(room.time), id, before, after]);
+	}
+
 	hurt(room, h, amount, from) {
 		const p = this.p.get(h.pid);
 		if (!p || amount <= 0) return;
@@ -370,7 +376,7 @@ export class RunLog {
 				pid: h.pid, name: h.name, hero: h.hero, heroName: HEROES[h.hero]?.name ?? h.hero, level: h.level,
 				kills: h.kills, dmg: Math.round(h.dmg), dmgBy, support: supportStats(h), supportDamage: Math.round(h.supportDamage), taken, takenTotal: Math.round(Object.values(p.taken).reduce((s, v) => s + v, 0)),
 				downs: p.downs, ups: p.ups, minHp: Math.round(Math.max(0, p.minHp)), minHpAt: r1(p.minHpT), maxHp: h.maxHp,
-				duos: p.duos, evos: p.evos, rarity: p.rar,
+				duos: p.duos, ...(p.duoGain ? { duoGain: p.duoGain } : {}), evos: p.evos, rarity: p.rar,
 				...(room.isHorde ? {} : { ach: room.runAchievements?.(h, win) }),
 				hpByMin: p.hpMin, dpsByMin: p.dps, deaths: p.deaths, drops: p.drops ?? [], declinedNewWeapon: p.declinedW, declinedNewWeaponLonely: p.declinedLonely,
 				build: {

@@ -371,6 +371,10 @@ input[type="text"]:focus { border-color: var(--accent); }
 .card-warn { font-size: 0.68rem; color: #ffab91; line-height: 1.25; }
 /* Issue #14: which slot a duo or forge pick takes and frees. */
 .card-slot { font-size: 0.7rem; color: #e0e0e0; line-height: 1.25; }
+.card-now { font-family: var(--mono); font-size: 0.72rem; color: #ffd54f; line-height: 1.25; }
+.hud-icon.hud-slot-free { border: 1px dashed #ffd54f; color: #ffd54f; background: rgba(255, 213, 79, 0.08); animation: slot-free 1.2s ease-in-out infinite alternate; }
+@keyframes slot-free { from { opacity: 0.55; } to { opacity: 1; box-shadow: 0 0 8px rgba(255, 213, 79, 0.6); } }
+@media (prefers-reduced-motion: reduce) { .hud-icon.hud-slot-free { animation: none; } }
 .card-duo { border-color: #ffd54f; background: linear-gradient(160deg, rgba(255, 213, 79, 0.18), rgba(64, 196, 255, 0.12)), var(--panel, #161a24); box-shadow: 0 0 22px rgba(255, 213, 79, 0.35); }
 .card-duo .card-name { color: #ffe082; }
 .card-duo-up .card-kind { color: #ffe082; }
@@ -716,7 +720,7 @@ input[type="text"]:focus { border-color: var(--accent); }
 	.levelup-actions { gap: 6px; margin-top: 6px; }
 	.levelup-actions .btn { flex: 1; padding: 6px 6px; font-size: 0.75rem; }
 	.levelup-actions kbd { display: none; }
-	.card-hint, .card-warn, .card-slot { font-size: 0.66rem; }
+	.card-hint, .card-warn, .card-slot, .card-now { font-size: 0.66rem; }
 	.duo-main { font-size: 1.4rem; }
 	.duo-part { font-size: 0.8rem; }
 	.stats { font-size: 0.8rem; }

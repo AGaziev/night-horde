@@ -191,6 +191,8 @@ export const sanitizeUnlocked = (v) => {
 	return set.size ? set : null;
 };
 // Kills by knives or anything grown out of them count for the «Следопыт» unlock.
+// #147: per-weapon damage window for the duo card and the fusion report.
+const DMG_SAMPLE_S = 2, DMG_SAMPLES = 11, DMG_MIN_SPAN_S = 6, DUO_REPORT_S = 20;
 const KNIFE_SRC = new Set(['knives', EVO_BY_WEAPON.knives, ...DUO_IDS.filter((id) => DUOS[id].parts.includes('knives'))]);
 
 class Grid {
@@ -1370,11 +1372,47 @@ export class Room {
 	duoCard(h, c) {
 		const D = DUOS[c.id];
 		const level = duoStartLevel(h.weapons.get(c.a).lvl + h.weapons.get(c.b).lvl);
+		const now = this.weaponDps(h, [c.a, c.b]);
 		return {
 			id: c.id, kind: 'duo', name: D.name, icon: D.icon, desc: D.desc, level, parts: [c.a, c.b],
 			partNames: [WEAPONS[c.a].name, WEAPONS[c.b].name], partIcons: [WEAPONS[c.a].icon, WEAPONS[c.b].icon],
 			loseOvr: this.ovrNames(h, [c.a, c.b]),
+			// #147: what the two parts deal right now, so the card shows the real price of the fusion.
+			...(now !== null ? { now } : {}),
 		};
+	}
+
+	// #147: a short rolling window of the hero's per-weapon damage (one sample every DMG_SAMPLE_S, ~20 s kept),
+	// for «Сейчас A + B: X урона/с» on the duo card and the report DUO_REPORT_S after a fusion.
+	sampleDamage(h) {
+		const win = (h.dmgWin ??= []);
+		const rep = h.duoRep;
+		if (rep) {
+			// The report is honest only for a hero who fought the whole window: a down or a pause cancels it.
+			if (this.time - rep.seen > 0.5) h.duoRep = null;
+			else {
+				rep.seen = this.time;
+				if (this.time - rep.at >= DUO_REPORT_S) {
+					const after = Math.round(((h.dmgBy[rep.id] ?? 0) - rep.base) / (this.time - rep.at));
+					this.send(h.pid, { t: 'duorep', id: rep.id, after, ...(rep.before !== null ? { before: rep.before } : {}) });
+					this.runLog?.duoGain?.(this, h, rep.id, rep.before, after);
+					h.duoRep = null;
+				}
+			}
+		}
+		if (win.length && this.time - win[win.length - 1].t < DMG_SAMPLE_S) return;
+		win.push({ t: this.time, by: { ...h.dmgBy } });
+		if (win.length > DMG_SAMPLES) win.shift();
+	}
+
+	// Damage per second of these weapons over the window; null until there are at least DMG_MIN_SPAN_S of samples.
+	weaponDps(h, ids) {
+		const old = h.dmgWin?.[0];
+		const span = old ? this.time - old.t : 0;
+		if (span < DMG_MIN_SPAN_S) return null;
+		let dealt = 0;
+		for (const id of ids) dealt += (h.dmgBy[id] ?? 0) - (old.by[id] ?? 0);
+		return Math.max(0, Math.round(dealt / span));
 	}
 
 	currentDuoCard(h, card) {
@@ -1530,9 +1568,13 @@ export class Room {
 				parts: [a, b].map((part) => ({ id: part, lvl: h.weapons.get(part).lvl, t: 0.3 })) });
 			else if (id !== b) next.set(id, w);
 		}
+		const before = this.weaponDps(h, [a, b]);
 		h.weapons = next;
 		h.fused.add(a);
 		h.fused.add(b);
+		// #147: the parts' dps now vs the duo's over the next DUO_REPORT_S; a new window starts with the duo.
+		h.duoRep = { id: card.id, before, at: this.time, seen: this.time, base: h.dmgBy[card.id] ?? 0 };
+		h.dmgWin = [];
 		// Consumed attacks end at fusion; unrelated weapons keep their own fields and missiles.
 		const consumed = (effect) => effect.owner === h && card.parts.includes(effect.src?.weapon);
 		const removedPools = new Set(this.puddles.filter(consumed));
@@ -3690,6 +3732,7 @@ export class Room {
 			if (h.st !== 0) continue;
 			this.breakAround(h.x, h.y, PLAYER_RADIUS, h);
 			for (const [id, w] of h.weapons) this.updateWeapon(h, id, w, dt);
+			this.sampleDamage(h);
 			if (h.hero === 'ranger' && !h.offline) scoutKnife(this, h);
 		}
 	}
