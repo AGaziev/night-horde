@@ -113,8 +113,20 @@ const partnerOf = (start) => Object.keys(WEAPONS).find((id) => id !== start && D
 	};
 	const a = share(none), b = share(soft);
 	assert.ok(a.all > 100 && b.all > 100, 'enough new-weapon cards to compare');
-	assert.ok(b.rec / b.all < a.rec / a.all * 0.85, `recent weapons are offered less often: ${a.rec}/${a.all} → ${b.rec}/${b.all}`);
 	assert.ok(b.rec > 0, 'the favourite is not banned');
+	// #151: with 16 weapons two separately drawn offer streams differ by more than the effect, so the share is compared
+	// inside one stream: recent new-weapon cards right before and right after the novelty swap of the same offers.
+	const swap = Room.prototype.preferNovelWeapons;
+	let before = 0, after = 0;
+	const count = (h, out) => out.filter((c) => c.kind === 'weapon' && c.level === 1 && h.recent?.has(c.id)).length;
+	Room.prototype.preferNovelWeapons = function (h, out, ...rest) {
+		before += count(h, out);
+		swap.call(this, h, out, ...rest);
+		after += count(h, out);
+	};
+	try { run(recent); } finally { Room.prototype.preferNovelWeapons = swap; }
+	assert.ok(before > 100, `enough recent cards before the swap: ${before}`);
+	assert.ok(after < before * 0.85, `recent weapons are offered less often: ${before} → ${after} (shares ${a.rec}/${a.all} → ${b.rec}/${b.all})`);
 	assert.equal(none.offers.flat().length, soft.offers.flat().length, 'the number of cards is the same');
 }
 
