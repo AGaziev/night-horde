@@ -2,7 +2,7 @@
 // fx packed into a token string. Shared by the client decoder and server/snapshot-codec.js.
 // Format reference: DESIGN.md, «Снимок s».
 
-export const PROTO = 35; // Reload main/feature34 pages for Daily, dash epochs and separate support/gift state.
+export const PROTO = 36; // #9: older pages do not know the `late` catch-up draft; they reload before joining a running run.
 // 25: telegraphs age on the server time of their snapshot; old pages reload (Issue #23).
 // 24: offer actions carry offerEpoch; old pages reload before asynchronous reforge replacements.
 

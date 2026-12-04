@@ -134,7 +134,8 @@ hub.onRunEnd = (info) => {
 	if (!store.enabled || info.daily) return tot;
 	for (const st of info.stats) {
 		const s = byPid.get(st.pid);
-		if (!s?.uid) continue;
+		// #9: a catch-up hero (ach: null) gets neither run totals nor a weekly record for this run.
+		if (!s?.uid || !st.ach) continue;
 		const t = store.addRun(s.uid, { ach: st.ach, duos: info.duos.get(st.pid) });
 		if (t) tot.set(st.pid, t);
 		store.addResult(s.uid, {

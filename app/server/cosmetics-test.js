@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
-import { Room } from './game.js';
+import { Room, Hub } from './game.js';
 import { ProgressStore, parseRecord, recordJson, emptyRecord, progressMsg, playerKey, SCHEMA } from './storage.js';
 import { ACH_STATS, GAME_VERSION } from '../public/shared/content.js';
 import { COSMETICS, sanitizeCosmetic, ownedCosmetics, cosmeticProgress } from '../public/shared/cosmetics.js';
@@ -96,8 +96,27 @@ test('комната показывает облик в лобби, меняет
 	room.handle(1, { t: 'cos', id: 'dawn' });
 	assert.equal(room.members.get(1).cos, 'keeper', 'no change during a run');
 	assert.equal(sent.length, 0);
-	assert.equal(PROTO, 35, 'snapshot protocol unchanged');
+	assert.equal(PROTO, 36, 'snapshot protocol is the one from main (#9), #19 does not change it');
 	assert.equal(typeof GAME_VERSION, 'string');
+});
+
+test('опоздавший (#9) входит в идущий забег со своим обликом и не теряет его в следующем лобби', () => {
+	const sent = [];
+	const hub = new Hub((pid, msg) => sent.push([pid, msg]));
+	hub.onRunEnd = () => new Map();
+	hub.addPlayer(1, 'Аня', 'u1');
+	hub.addPlayer(2, 'Вика', 'u2');
+	hub.handle(1, { t: 'create', mode: 'night', hero: 'knight', cos: 'dawn' });
+	const room = hub.players.get(1).room;
+	room.start();
+	room.time = 60;
+	hub.handle(2, { t: 'join', code: room.code, hero: 'witch', cos: 'hunter' });
+	assert.equal(sent.filter(([p, m]) => p === 2 && m.t === 'err').length, 0, 'late entry accepted');
+	assert.equal(room.members.get(2).cos, 'hunter');
+	assert.equal(room.lobbyMsg().players.find((p) => p.pid === 2).cos, 'hunter', 'the next lobby keeps the look');
+	hub.handle(2, { t: 'leave' });
+	hub.handle(2, { t: 'join', code: room.code, hero: 'witch', cos: '__proto__' });
+	assert.equal(room.members.get(2)?.cos ?? null, null, 'junk is dropped on a late entry too');
 });
 
 test('клиент: выбор облика в лобби, закрытые с условием, бейдж у игрока', async () => {

@@ -473,3 +473,59 @@ for (const order of ['hidden, then pause:false', 'pause:false, then hidden']) {
 		} finally { restore(); }
 	});
 }
+
+// #9: a latecomer can meet «Кузня удачи» among its catch-up cards. The draft screen runs the same handlers before the
+// run starts for it (no `game.running`): the result turns the card over and the next catch-up offer follows it.
+test('#9: «Кузня удачи» on the catch-up draft flips its card and does not block the next pick', async () => {
+	const env = await harness();
+	const { ui, box, advance, restore } = env;
+	try {
+		const sent = [], r = new Room('FORGE-LATE', (pid, msg) => sent.push({ pid, msg: structuredClone(msg) }));
+		r.addPlayer(1, 'One', 'knight'); r.addPlayer(2, 'Two', 'witch'); r.start();
+		r.time = 120;
+		for (const o of r.heroes.values()) o.level = 6;
+		assert.equal(r.beginLateJoin(3, 'Three', 'knight'), null);
+		const h = r.lateDrafts.get(3);
+		assert.equal(h.level, 4); assert.equal(h.queue, 2);
+		h.forgeUsed = true;
+		const base = h.offer;
+		h.offer = [base[0], { ...FORGE }, base[1] ?? base[0]];
+		r.sendOffer(h);
+
+		const outbox = [], game = new env.Game({ send: (msg) => outbox.push(msg) }); game.me = 3;
+		ui.screen = 'late';
+		ui.lateLevel = h.level;
+		ui.focusScreen = () => {};
+		const handlers = new Map(), net = { on: (name, fn) => handlers.set(name, fn), emit: (name, msg) => handlers.get(name)?.(msg) };
+		const lvl = mainSource.match(/net\.on\('lvl', \(msg\) => \{[\s\S]*?\n\}\);/)?.[0];
+		const reforge = mainSource.match(/net\.on\('reforge', \(msg\) => \{[\s\S]*?\n\}\);\n[\s\S]*?ui\.onForgeClose = [\s\S]*?\n\};/)?.[0];
+		const actions = mainSource.slice(mainSource.indexOf('function pick(i, drop) {'), mainSource.indexOf('ui.onSkip = input.onSkip = skip;') + 'ui.onSkip = input.onSkip = skip;'.length);
+		const sound = { card() {}, legendary() {} };
+		new Function('net', 'game', 'ui', 'sound', lvl)(net, game, ui, sound);
+		new Function('net', 'game', 'ui', 'sound', 'togglePause', reforge)(net, game, ui, sound, () => {});
+		new Function('game', 'ui', 'input', 'sound', actions)(game, ui, {}, sound);
+		let seen = 0;
+		const deliver = () => { const fresh = sent.slice(seen).filter((x) => x.pid === 3).map((x) => x.msg); seen = sent.length; for (const m of fresh) handlers.get(m.t)?.(m); return fresh; };
+
+		deliver();
+		assert.equal(game.running, false, 'the run has not started for the latecomer');
+		assert.equal(game.offer.choices[1].id, 'forge');
+		const card = box.children[1].children[0];
+		ui.onPick(1);
+		r.handle(3, outbox.at(-1));
+		const got = deliver().map((m) => m.t).filter((t) => t === 'reforge' || t === 'lvl');
+		assert.deepEqual(got, ['reforge', 'lvl'], 'the result comes before the next catch-up offer');
+		assert.equal(box.children[0].children[0], card, 'the same card turned over on the draft screen');
+		assert.ok(card.classes.has('card-back'), 'the result is shown, not swallowed');
+		assert.equal(box.children.length, 1, 'the next offer waits behind the result');
+
+		advance(FLIP_MS + READ_MS);
+		assert.equal(ui.forgeBusy(), false);
+		assert.equal(box.children.length, h.offer.length, 'the next catch-up offer is shown');
+		assert.match(env.node('late-info').text ?? env.node('late-info').textContent, /осталось выбрать: 2/);
+		const before = outbox.length;
+		ui.onPick(0);
+		assert.equal(outbox.length, before + 1, 'the next card can be taken');
+		assert.equal(outbox.at(-1).t, 'pick');
+	} finally { restore(); }
+});
