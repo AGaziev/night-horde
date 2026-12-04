@@ -1,0 +1,77 @@
+{
+  "runtime": "v24.18.0",
+  "baseRev": "origin/main",
+  "chromium": "159.0.8154.6",
+  "results": [
+    {
+      "viewport": "desktop",
+      "width": 1280,
+      "height": 800,
+      "touch": false,
+      "scene": {
+        "enemies": 81,
+        "warns": [
+          {
+            "r": 190,
+            "k": 0.48
+          }
+        ],
+        "blines": 0,
+        "effects": "full",
+        "numbers": 36,
+        "rings": 6,
+        "zaps": 4,
+        "particles": 80
+      },
+      "timing": {
+        "baseline": {
+          "n": 400,
+          "median": 1.9,
+          "p95": 2.4,
+          "mean": 1.906
+        },
+        "candidate": {
+          "n": 400,
+          "median": 1.9,
+          "p95": 2.5,
+          "mean": 1.96
+        }
+      }
+    },
+    {
+      "viewport": "mobile",
+      "width": 390,
+      "height": 844,
+      "touch": true,
+      "scene": {
+        "enemies": 81,
+        "warns": [
+          {
+            "r": 190,
+            "k": 0.47
+          }
+        ],
+        "blines": 0,
+        "effects": "full",
+        "numbers": 36,
+        "rings": 6,
+        "zaps": 4,
+        "particles": 80
+      },
+      "timing": {
+        "baseline": {
+          "n": 400,
+          "median": 2.3,
+          "p95": 2.6,
+          "mean": 2.292
+        },
+        "candidate": {
+          "n": 400,
+          "median": 2.3,
+          "p95": 2.7,
+          "mean": 2.34
+        }
+      }
+    }
+  ]
+}
