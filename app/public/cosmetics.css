@@ -1,0 +1,12 @@
+/* #19: look picker in the lobby and the look badge. */
+.cos-title { margin: 14px 0 8px; font-size: 0.95rem; }
+.cos-pick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.cos-btn { min-width: 0; }
+.cos-btn b { font-size: 0.92rem; }
+.cos-btn span { text-align: center; }
+.cos-btn.cos-locked { opacity: 0.55; border-style: dashed; }
+.cos-hint { margin: 6px 0 0; }
+.tag-cos { background: rgba(255, 255, 255, 0.06); }
+@media (max-width: 640px) {
+	.cos-pick { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+}

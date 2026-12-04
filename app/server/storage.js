@@ -4,6 +4,7 @@
 // minimum interval and never two at once for the same object. Without a key or while the storage fails the game
 // keeps the old behaviour: progress stays in the browser (localStorage).
 import { HEROES, DUOS, MODES, ACH_STATS, mergeAchStats, unlockedHeroes } from '../public/shared/content.js';
+import { sanitizeCosmetic, cosmeticOwned } from '../public/shared/cosmetics.js';
 
 export const SCHEMA = 1;
 export const BASE_URL = 'https://vibecode.bitrix24.tech/v1';
@@ -45,7 +46,7 @@ export function mergeProgress(a, b) {
 	return { ach, duos: sanitizeDuos([...(a?.duos ?? []), ...(b?.duos ?? [])]) };
 }
 
-export const emptyRecord = (uid) => ({ schema: SCHEMA, uid, ach: sanitizeAch({}), duos: [], migrated: false, runs: 0, updatedAt: 0 });
+export const emptyRecord = (uid) => ({ schema: SCHEMA, uid, ach: sanitizeAch({}), duos: [], migrated: false, runs: 0, updatedAt: 0, cos: null });
 
 // Reads a stored player object of any known schema; null for garbage.
 export function parseRecord(text, uid) {
@@ -59,10 +60,12 @@ export function parseRecord(text, uid) {
 	return {
 		schema: raw.schema, uid, ach: sanitizeAch(raw.ach), duos: sanitizeDuos(raw.duos),
 		migrated: raw.migrated === true, runs: intIn(raw.runs, 1e9), updatedAt: intIn(raw.updatedAt, 1e15),
+		// #19: additive field, records written before it open with no look.
+		cos: sanitizeCosmetic(raw.cos),
 	};
 }
 
-export const recordJson = (rec) => JSON.stringify({ schema: SCHEMA, uid: rec.uid, ach: rec.ach, duos: rec.duos, migrated: rec.migrated, runs: rec.runs, updatedAt: rec.updatedAt });
+export const recordJson = (rec) => JSON.stringify({ schema: SCHEMA, uid: rec.uid, ach: rec.ach, duos: rec.duos, migrated: rec.migrated, runs: rec.runs, updatedAt: rec.updatedAt, cos: rec.cos ?? null });
 export const unlockedOf = (rec) => unlockedHeroes(rec.ach);
 
 // ISO 8601 week of a date (UTC): «2026-W46».
@@ -251,6 +254,18 @@ export class ProgressStore {
 		rec.migrated = true;
 		this.touch(rec, playerKey(uid));
 		return rec;
+	}
+
+	// #19: the chosen look (null = none). Only a look opened by the stored totals; false leaves the record as it was.
+	setCos(uid, id) {
+		const rec = this.record(uid);
+		const cos = sanitizeCosmetic(id);
+		if (!rec || (id !== null && (!cos || !cosmeticOwned(rec.ach, cos)))) return false;
+		if (rec.cos !== cos) {
+			rec.cos = cos;
+			this.touch(rec, playerKey(uid));
+		}
+		return true;
 	}
 
 	// A run ended for this user: the server's own counts (runAchievements) join the totals. Returns the totals or null.
@@ -451,6 +466,6 @@ export class ProgressStore {
 // `prog` to a client: whether the weekly board is on and, for a portal user whose object is read, the server totals.
 export const progressMsg = (store, rec) => ({
 	t: 'prog', board: store.enabled, srv: !!rec,
-	...(rec ? { ach: rec.ach, duos: rec.duos, mig: rec.migrated } : {}),
+	...(rec ? { ach: rec.ach, duos: rec.duos, mig: rec.migrated, cos: rec.cos ?? null } : {}),
 });
 

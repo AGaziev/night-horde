@@ -242,6 +242,22 @@ function syncUnlocked(s) {
 	if (list && hub.players.get(s.pid)?.room) hub.handle(s.pid, { t: 'heroes', heroes: list });
 }
 
+// #19: for a portal user with a read object the server keeps the look and checks it is opened by the server totals.
+// Guests keep the look in the browser, like their hero list. Returns the message to pass on or null.
+function serverCos(s, msg) {
+	const rec = s.uid && store.record(s.uid);
+	if (!rec) return msg;
+	if (msg.t === 'cos') {
+		if (!store.setCos(s.uid, msg.id ?? null)) {
+			s.conn?.send(JSON.stringify({ t: 'err', msg: 'Этот облик ещё не открыт' }), false);
+			return null;
+		}
+		sendProgress(s.uid);
+		return { ...msg, id: rec.cos };
+	}
+	return { ...msg, cos: rec.cos };
+}
+
 function dispatch(s, msg) {
 	if (!msg || typeof msg !== 'object' || Array.isArray(msg)) return;
 	if (!allowMessage(s)) return;
@@ -256,6 +272,10 @@ function dispatch(s, msg) {
 		if (msg.t === 'heroes' || msg.t === 'create' || msg.t === 'join') {
 			const list = serverUnlocked(s);
 			if (list) msg = { ...msg, heroes: list };
+		}
+		if (msg.t === 'cos' || msg.t === 'create' || msg.t === 'join') {
+			msg = serverCos(s, msg);
+			if (!msg) return;
 		}
 		hub.handle(s.pid, msg);
 	} catch (e) {
