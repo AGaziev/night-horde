@@ -1,0 +1,71 @@
+// Issue #42 evidence: the real client against pm/finale-readability-scene.mjs. Once the Lord's shock-wave telegraph is
+// live inside the crowd, the client is frozen (game.update stops; the network keeps running but no new frame is
+// built), the same frame is captured with the candidate renderer and with the baseline draw order (`draw` and
+// `drawEnemies` from BASE_REV, default origin/main), and both are timed on that frame, alternating.
+// PLAYWRIGHT_MODULE=/path/to/node_modules/playwright/index.js REVIEW_OUTPUT=/tmp/f42 node pm/finale-readability-browser.mjs
+import assert from 'node:assert/strict'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+import { spawn, execFileSync } from 'node:child_process'; import { once } from 'node:events'; import { setTimeout as wait } from 'node:timers/promises';
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const root = new URL('../', import.meta.url).pathname, out = process.env.REVIEW_OUTPUT || path.join(os.tmpdir(), 'finale-readability');
+fs.mkdirSync(out, { recursive: true });
+const baseRev = process.env.BASE_REV || 'origin/main';
+const baseSrc = execFileSync('git', ['show', `${baseRev}:app/public/js/render.js`], { cwd: root, encoding: 'utf8' });
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'finale-42-')), port = +(process.env.PORT || 34642), url = `http://127.0.0.1:${port}`;
+const child = spawn(process.execPath, ['pm/finale-readability-scene.mjs'], { cwd: root, env: { ...process.env, PORT: String(port), HORDE_RUNS_DIR: dir, VIBE_APP_KEY: '' }, stdio: 'ignore' });
+const exited = once(child, 'exit'); let browser; const results = [];
+try {
+	let ready = false; for (let i = 0; i < 100 && !ready; i++) { ready = await fetch(url + '/health').then(r => r.ok, () => false); if (!ready) await wait(50); }
+	assert.ok(ready, 'server up');
+	browser = await chromium.launch({ headless: true, args: ['--mute-audio', '--disable-features=LocalNetworkAccessChecks'] });
+	for (const [name, viewport, touch] of [['desktop', { width: 1280, height: 800 }, false], ['mobile', { width: 390, height: 844 }, true]]) {
+		const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1 });
+		const page = await context.newPage(); const errors = []; page.on('pageerror', e => errors.push(e.message));
+		await page.route('**/js/main.js', async route => { const res = await route.fetch(); return route.fulfill({ response: res, body: (await res.text()) + '\nwindow.__review={game,renderer,ui};' }); });
+		await page.route('**/js-base/*', async route => {
+			const file = new URL(route.request().url()).pathname.split('/').pop();
+			if (file === 'render.js') return route.fulfill({ contentType: 'text/javascript', body: baseSrc });
+			const res = await route.fetch({ url: `${url}/js/${file}` }); return route.fulfill({ response: res });
+		});
+		await page.goto(url); await page.waitForFunction(() => window.__review?.game);
+		await page.locator('#menu-create').click(); await page.waitForSelector('#screen-lobby:not([hidden])'); await page.locator('#lobby-start').click();
+		await page.waitForFunction(() => window.__review.game.running && window.__review.game.latest());
+		// The Lord's shock wave (r 190 around him) half-way through its warning, with the crowd around him.
+		await page.waitForFunction(() => {
+			const { game } = window.__review, w = game.warns.find(w => w.r === 190);
+			return w && w.t / w.life > 0.45 && game.latest().e.length / 6 > 40;
+		}, null, { timeout: 90000, polling: 30 });
+		const scene = await page.evaluate(async () => {
+			const { game, renderer } = window.__review;
+			game.update = () => {};
+			const Base = (await import('/js-base/render.js')).Renderer.prototype;
+			const own = { draw: renderer.draw, drawEnemies: renderer.drawEnemies };
+			window.__use = (which) => {
+				renderer.draw = which === 'baseline' ? Base.draw : own.draw;
+				renderer.drawEnemies = which === 'baseline' ? Base.drawEnemies : own.drawEnemies;
+			};
+			const e = game.latest().e;
+			return { enemies: e.length / 6, warns: game.warns.map(w => ({ r: w.r, k: +(w.t / w.life).toFixed(2) })), blines: game.blines.length, effects: game.visual?.effects ?? 'full' };
+		});
+		for (const which of ['baseline', 'candidate']) {
+			await page.evaluate(w => window.__use(w), which); await wait(120);
+			await page.screenshot({ path: path.join(out, `${which}-${name}.png`) });
+		}
+		// Frame cost on the frozen frame: renderer.draw plus a 1-px readback that forces the canvas to rasterise, alternating
+		// blocks to share thermal/GC conditions.
+		const timing = await page.evaluate(() => {
+			const { game, renderer } = window.__review, ms = { baseline: [], candidate: [] }, ctx = renderer.ctx;
+			for (let block = 0; block < 10; block++) for (const which of block % 2 ? ['candidate', 'baseline'] : ['baseline', 'candidate']) {
+				window.__use(which);
+				for (let i = 0; i < 40; i++) { const t0 = performance.now(); renderer.draw(game, 0.016); ctx.getImageData(0, 0, 1, 1); ms[which].push(performance.now() - t0); }
+			}
+			window.__use('candidate');
+			const stat = a => { const s = [...a].sort((x, y) => x - y); return { n: s.length, median: +s[s.length >> 1].toFixed(3), p95: +s[Math.floor(s.length * 0.95)].toFixed(3), mean: +(s.reduce((x, y) => x + y, 0) / s.length).toFixed(3) }; };
+			return { baseline: stat(ms.baseline), candidate: stat(ms.candidate) };
+		});
+		assert.deepEqual(errors, []);
+		results.push({ viewport: name, ...viewport, touch, scene, timing });
+		await context.close();
+	}
+	fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify({ runtime: process.version, baseRev, chromium: browser.version(), results }, null, 2) + '\n');
+	console.log(JSON.stringify(results, null, 1));
+} finally { await browser?.close(); child.kill(); await exited; fs.rmSync(dir, { recursive: true, force: true }); }

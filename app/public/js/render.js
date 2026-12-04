@@ -178,6 +178,7 @@ export class Renderer {
 			this.drawGems(ctx, view, now);
 			this.drawAuras(ctx, game, now);
 			this.drawEnemies(ctx, view, now);
+			this.drawWarnEdges(ctx, game, now);
 			this.drawPlayers(ctx, game, now);
 			this.drawOrbits(ctx, game, tm);
 			this.drawProjectiles(ctx, game, now);
@@ -763,11 +764,10 @@ export class Renderer {
 		ctx.fill();
 
 		this.drawWindupWarnings(ctx, cnt, now);
-		for (let ty = 0; ty < TYPE_COUNT; ty++) {
-			if (BOSS_SET.has(ty)) for (let k = 0; k < cnt[ty]; k++) this.drawBoss(ctx, this.ex[ty][k], this.ey[ty][k], now, ty, this.est[ty][k], this.eid[ty][k], this.edx[ty][k]);
-			else this.drawType(ctx, ty, cnt[ty], now);
-		}
+		for (let ty = 0; ty < TYPE_COUNT; ty++) if (!BOSS_SET.has(ty)) this.drawType(ctx, ty, cnt[ty], now);
 		for (const el of elites) this.drawElite(ctx, el, now);
+		// Bosses last (Issue #42): spitters, bloaters and elites must not cover the boss and its windup glow.
+		for (const ty of BOSS_SET) for (let k = 0; k < cnt[ty]; k++) this.drawBoss(ctx, this.ex[ty][k], this.ey[ty][k], now, ty, this.est[ty][k], this.eid[ty][k], this.edx[ty][k]);
 		this.drawStates(ctx, cnt, now);
 
 		ctx.strokeStyle = '#ffb36b'; ctx.lineWidth = 1.5;
@@ -1993,6 +1993,46 @@ export class Renderer {
 			ctx.beginPath();
 			ctx.arc(w.x, w.y, w.r * k, 0, TAU);
 			ctx.stroke();
+		}
+	}
+
+	// Telegraph edges once more over the horde (Issue #42): the tinted area stays under the bodies, while the border
+	// and the filling progress stay readable in a dense crowd. Heroes are drawn after, so they are never hidden.
+	drawWarnEdges(ctx, game, now) {
+		if (!game.blines.length && !game.warns.length) return;
+		ctx.lineWidth = 3;
+		ctx.strokeStyle = 'rgba(20,0,0,0.55)';
+		this.warnEdgePaths(ctx, game);
+		ctx.stroke();
+		ctx.lineWidth = 2;
+		ctx.strokeStyle = 'rgba(255,138,128,0.95)';
+		ctx.setLineDash([10, 6]);
+		ctx.lineDashOffset = -now * 50;
+		ctx.stroke();
+		ctx.setLineDash([]);
+		ctx.beginPath();
+		for (const w of game.warns) {
+			const r = w.r * Math.min(1, w.t / w.life);
+			ctx.moveTo(w.x + r, w.y);
+			ctx.arc(w.x, w.y, r, 0, TAU);
+		}
+		ctx.stroke();
+	}
+
+	warnEdgePaths(ctx, game) {
+		ctx.beginPath();
+		for (const l of game.blines) {
+			const dx = l.x2 - l.x1, dy = l.y2 - l.y1, len = Math.hypot(dx, dy) || 1;
+			const nx = -dy / len * l.w / 2, ny = dx / len * l.w / 2;
+			ctx.moveTo(l.x1 + nx, l.y1 + ny);
+			ctx.lineTo(l.x2 + nx, l.y2 + ny);
+			ctx.lineTo(l.x2 - nx, l.y2 - ny);
+			ctx.lineTo(l.x1 - nx, l.y1 - ny);
+			ctx.closePath();
+		}
+		for (const w of game.warns) {
+			ctx.moveTo(w.x + w.r, w.y);
+			ctx.arc(w.x, w.y, w.r, 0, TAU);
 		}
 	}
 
