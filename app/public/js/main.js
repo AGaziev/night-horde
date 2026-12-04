@@ -3,7 +3,7 @@ import { rememberDaily } from './daily-records.js';
 import { HEROES, ITEMS, ELITE_AFFIXES, DUOS, EVOS, PEAK_WARN, ALTAR_DEALS, MODES, DEFAULT_MODE, modeOf, START_HEROES, mergeAchStats, unlockedHeroes, unlockProgress, OVERCLOCKS, WEAPONS, AFFINITY, RELICS, RELIC_HORN } from '/shared/content.js';
 import { MAPS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
 import { Net } from './net.js';
-import { Input, isVisualRadio } from './input.js';
+import { Input, isVisualRadio, secondFingerTaps } from './input.js';
 import { Game, P } from './game.js';
 import { Renderer } from './render.js';
 import { UI, rememberDuo, rememberDuos, knownDuos, fmtTime, reforgeMessage } from './ui.js';
@@ -21,6 +21,7 @@ import { HORDE_RULESET, HORDE_SECONDS } from '/shared/horde-content.js';
 import { HordeUI } from './horde-ui.js';
 import { VISUAL_KEY, loadVisual, saveVisual, syncVisual } from './visual.js';
 import { TeamMarks } from './team-marks.js';
+import { setupDiag } from './diag.js';
 import { MARK_BY_CODE } from '/shared/marks.js';
 
 const $ = (id) => document.getElementById(id);
@@ -61,6 +62,13 @@ $('hud-item').addEventListener('pointerdown', e => {
 });
 $('hud-item').addEventListener('click', e => { if (e.detail === 0) input.onUse(); });
 input.onSpectate = dir => game.spectateStep(dir);
+// #16: on a phone the first tap on the field closes the open chat and its keyboard instead of steering the hero.
+input.onSurfaceDown = () => {
+	if (!chat.isOpen()) return false;
+	chat.close();
+	return true;
+};
+secondFingerTaps($('levelup'));
 // #22 quick team commands: buttons over the dash and keys Z / C / V.
 const teamMarks = new TeamMarks({ root: $('hud-marks'), live: $('hud-marks-live'), game, net });
 input.markKeys = MARK_BY_CODE;
@@ -76,6 +84,7 @@ game.visual = loadVisual();
 // Hero unlocks live in this browser: totals of per-run stats the server sends in `over`.
 // ?unlockall=1 opens everyone (debug, remembered); ?unlockall=0 turns it off.
 const params = new URLSearchParams(location.search);
+setupDiag(params); // #16: phone check overlay, only with ?diag=1
 if (params.has('unlockall')) store.set('nh.unlockall', params.get('unlockall') === '1' ? '1' : '');
 const unlockAll = store.get('nh.unlockall') === '1';
 const readJson = (k) => { try { return JSON.parse(store.get(k) || '{}') || {}; } catch { return {}; } };
@@ -929,6 +938,8 @@ function updateItemButton() {
 }
 
 let last = performance.now();
+// Touch-only screens (#127): the dash label names no keyboard key; the same media as the hidden mark keys.
+const touchOnly = matchMedia('(hover: none)');
 function frame(now) {
 	const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
 	last = now;
@@ -943,7 +954,7 @@ function frame(now) {
 			const left = Math.ceil(game.dashRemaining()), dash = $('hud-dash');
 			dash.hidden = game.isDirector();
 			const disabled = !game.isAlive() || game.frozen || !!game.offer || !!game.dashWaiting || !!game.dashTravel || left > 0;
-			const label = left ? `Рывок · ${left}` : 'Рывок · пробел';
+			const label = left ? `Рывок · ${left}` : touchOnly.matches ? 'Рывок' : 'Рывок · пробел';
 			const accessible = left ? `Рывок, перезарядка ${left} с` : 'Рывок готов';
 			if (dash.disabled !== disabled) dash.disabled = disabled;
 			if (dash.textContent !== label) dash.textContent = label;

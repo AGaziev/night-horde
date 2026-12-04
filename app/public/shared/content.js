@@ -880,11 +880,11 @@ export const DUOS = {
 	tripwire: {
 		signaturePower: 1.35,
 		name: 'Растяжка', icon: '⋈', parts: ['knives', 'traps'], tags: ['phys', 'trap'],
-		desc: 'Капканы связаны режущей нитью; промахнувшиеся ножи становятся шипами',
+		desc: 'Натягивает пару капканов поперёк толпы: нить режет всех, кто идёт на вас; промахнувшиеся ножи становятся шипами',
 		levels: [
-			{ dmg: 11, cd: 0.55, count: 3, speed: 640, pierce: 2, spread: 0.12, max: 4, link: 220, wireDmg: 2.5, wireTick: 0.3, rearm: 2.5, trapDmg: 26, trapCd: 1.6, root: 1.2, radius: 28, spikeDmg: 2, spikeLife: 4, spikeRoot: 0.5 },
+			{ dmg: 11, cd: 0.55, count: 3, speed: 640, pierce: 2, spread: 0.12, max: 4, link: 220, wireDmg: 2.8, wireTick: 0.3, rearm: 2.5, trapDmg: 26, trapCd: 1.6, root: 1.2, radius: 28, spikeDmg: 2, spikeLife: 4, spikeRoot: 0.5 },
 			{ dmg: 14, cd: 0.5, count: 4, speed: 660, pierce: 2, spread: 0.1, max: 5, link: 220, wireDmg: 3, wireTick: 0.3, rearm: 2.5, trapDmg: 35, trapCd: 1.4, root: 1.4, radius: 30, spikeDmg: 2, spikeLife: 4, spikeRoot: 0.5 },
-			{ dmg: 17, cd: 0.45, count: 5, speed: 700, pierce: 3, spread: 0.1, max: 6, link: 220, wireDmg: 6, wireTick: 0.3, rearm: 2.5, trapDmg: 42, trapCd: 1.2, root: 1.6, radius: 32, spikeDmg: 4, spikeLife: 4, spikeRoot: 0.5 },
+			{ dmg: 17, cd: 0.45, count: 5, speed: 700, pierce: 3, spread: 0.1, max: 6, link: 220, wireDmg: 5, wireTick: 0.3, rearm: 2.5, trapDmg: 42, trapCd: 1.2, root: 1.6, radius: 32, spikeDmg: 4, spikeLife: 4, spikeRoot: 0.5 },
 		],
 	},
 	fanback: {

@@ -69,9 +69,9 @@ function checkSnapshot(s) {
 	assert.ok(Array.isArray(s.fx));
 	const known = ['hit', 'die', 'zap', 'slash', 'hurt', 'down', 'up', 'lvl', 'boss', 'chest', 'shot', 'ptgt', 'pend', 'slowz',
 		'eshot', 'epend', 'lob', 'boom', 'warn', 'frost', 'snap', 'brk', 'item', 'open', 'elite', 'blink', 'inv',
-		'tslash', 'tfan', 'orb', 'orbm', 'zk', 'shard', 'duo', 'evo', 'cone', 'crescent', 'bell', 'ward', 'bline', 'react', 'banner', 'peakw', 'peak', 'pring', 'dawn', 'evt', 'evte', 'eorb', 'altar', 'apulse', 'ovr', 'buildring', 'buildbeam', 'outposts', 'coldwave', 'cancel', 'relic', 'save'];
+		'tslash', 'tfan', 'orb', 'orbm', 'zk', 'shard', 'duo', 'evo', 'cone', 'crescent', 'bell', 'ward', 'bline', 'react', 'banner', 'peakw', 'peak', 'pring', 'dawn', 'evt', 'evte', 'eorb', 'altar', 'apulse', 'ovr', 'buildring', 'buildbeam', 'outposts', 'coldwave', 'cancel', 'relic', 'save', 'wire'];
 	const arity = {
-		ptgt: 4, pend: 5, inv: 3, eshot: 8, epend: 6, lob: 9, tslash: 5, tfan: 3, orb: 10, orbm: 10, zk: 3, shard: 3, duo: 3, evo: 3, cone: 5, crescent: 3, bell: 3, ward: 3, bline: 7, boom: 5, warn: 5, snap: 3, brk: 3, item: 5, open: 4, elite: 3, blink: 3, react: 5, banner: 6, peakw: 2, peak: 2, pring: 4, dawn: 2, evt: 3, evte: 3, eorb: 9, altar: 3, apulse: 3, ovr: 4, buildring: 5, buildbeam: 5, coldwave: 8, cancel: 3, relic: 3, save: 2,
+		ptgt: 4, pend: 5, inv: 3, eshot: 8, epend: 6, lob: 9, tslash: 5, tfan: 3, orb: 10, orbm: 10, zk: 3, shard: 3, duo: 3, evo: 3, cone: 5, crescent: 3, bell: 3, ward: 3, bline: 7, boom: 5, warn: 5, snap: 3, brk: 3, item: 5, open: 4, elite: 3, blink: 3, react: 5, banner: 6, peakw: 2, peak: 2, pring: 4, dawn: 2, evt: 3, evte: 3, eorb: 9, altar: 3, apulse: 3, ovr: 4, buildring: 5, buildbeam: 5, coldwave: 8, cancel: 3, relic: 3, save: 2, wire: 6,
 	};
 	for (const f of s.fx) {
 		assert.ok(known.includes(f[0]), `fx ${f[0]}`);
@@ -1134,6 +1134,68 @@ console.log('over/again/leave: ok');
 		run(r2, 1.5);
 		assert.ok(r2.traps.some((t) => t.kind === 3), 'missed knives become spikes');
 		console.log('duo tripwire: ok');
+	}
+	// 5b. Растяжка (#148): each cast strings a pair of traps across the densest pack, so the thread cuts
+	// the crowd whatever the hero does; around a boss the pair closes in so both traps bite.
+	{
+		const r = mkRoom();
+		const h = duo(r, 'tripwire');
+		h.weapons.get('tripwire').t = 99; // traps only
+		const pack = [put(r, 'skel', 200, 0), put(r, 'skel', 210, 15), put(r, 'skel', 205, -15)];
+		r.fx = [];
+		run(r, 0.05);
+		const mine = r.traps.filter((t) => t.owner === h && t.kind === 0);
+		assert.equal(mine.length, 2, 'one cast lays a pair');
+		const [a, b] = mine;
+		assert.ok(Math.abs(Math.hypot(a.x - b.x, a.y - b.y) - 150) < 1, 'the pair spans 150 px');
+		assert.ok(Math.abs(a.x - b.x) < 1 && Math.abs((a.y + b.y) / 2) < 20, 'across the line from the hero to the pack');
+		assert.ok(take('wire').some((f) => f[5] === 0 && f.length === 6), 'a strung pair flashes');
+		const hp0 = pack.map((e) => e.hp);
+		run(r, 0.7);
+		assert.ok(pack.some((e, i) => e.hp < hp0[i]), 'the thread cuts the pack it was strung across');
+		assert.ok(take('wire').some((f) => f[5] === 1), 'a cut flashes');
+	}
+	{
+		// The core complaint: a hero kiting at 150 px/s used to string no thread at level I (traps 240 px apart, link 220).
+		const r = mkRoom();
+		const h = duo(r, 'tripwire');
+		h.weapons.get('tripwire').t = 99;
+		const crowd = [];
+		for (let i = 0; i < 12; i++) {
+			const e = put(r, i % 2 ? 'skel' : 'ghoul', -150 - (i % 4) * 30, (i - 6) * 25);
+			e.speed = 70;
+			crowd.push(e);
+		}
+		let wire = 0;
+		const f = r.wireHits.bind(r);
+		r.wireHits = (...args) => { const d0 = h.dmg; f(...args); wire += h.dmg - d0; };
+		let ang = 0;
+		run(r, 6, () => {
+			ang += (150 / 260) * dtt;
+			const nx = Math.cos(ang) * 260 - 260, ny = Math.sin(ang) * 260;
+			const dx = nx - h.x, dy = ny - h.y, d = Math.hypot(dx, dy) || 1;
+			h.mvx = dx / d; h.mvy = dy / d; h.movedT = r.time; h.x = nx; h.y = ny;
+		});
+		assert.ok(wire > 0, `a kiting hero's thread cuts the chasing crowd (${wire})`);
+	}
+	{
+		const r = mkRoom();
+		const h = duo(r, 'tripwire');
+		h.weapons.get('tripwire').t = 99;
+		const boss = put(r, 'brute', 220, 0);
+		boss.boss = true;
+		boss.r = 40;
+		run(r, 0.05);
+		const mine = r.traps.filter((t) => t.owner === h && t.kind === 0);
+		assert.equal(mine.length, 2);
+		for (const t of mine) assert.ok(Math.hypot(t.x - boss.x, t.y - boss.y) < t.r + boss.r * 0.5, 'both traps of a pair bite a boss');
+		// No pack in reach: the old single trap behind or around the hero.
+		const r2 = mkRoom();
+		const h2 = duo(r2, 'tripwire');
+		h2.weapons.get('tripwire').t = 99;
+		run(r2, 0.05);
+		assert.equal(r2.traps.filter((t) => t.owner === h2 && t.kind === 0).length, 1, 'no enemies — one trap');
+		console.log('duo tripwire pair across the pack: ok');
 	}
 	// 6. Возвратный веер: knives come back and hit twice.
 	{
