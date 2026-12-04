@@ -1,0 +1,46 @@
+[
+  {
+    "revision": "baseline",
+    "mobile": false,
+    "wirePairs": 0,
+    "wireCuts": 0,
+    "frames": 525,
+    "framesWithThread": 430,
+    "maxThreads": 2,
+    "paused": 44,
+    "errors": []
+  },
+  {
+    "revision": "baseline",
+    "mobile": true,
+    "wirePairs": 0,
+    "wireCuts": 0,
+    "frames": 526,
+    "framesWithThread": 431,
+    "maxThreads": 3,
+    "paused": 35,
+    "errors": []
+  },
+  {
+    "revision": "candidate",
+    "mobile": false,
+    "wirePairs": 4,
+    "wireCuts": 23,
+    "frames": 542,
+    "framesWithThread": 447,
+    "maxThreads": 6,
+    "paused": 29,
+    "errors": []
+  },
+  {
+    "revision": "candidate",
+    "mobile": true,
+    "wirePairs": 5,
+    "wireCuts": 22,
+    "frames": 531,
+    "framesWithThread": 436,
+    "maxThreads": 6,
+    "paused": 31,
+    "errors": []
+  }
+]
