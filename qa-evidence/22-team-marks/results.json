@@ -1,0 +1,331 @@
+{
+  "checks": [
+    {
+      "name": "panel shown in co-op (A desktop, B mobile)",
+      "ok": true,
+      "detail": {
+        "pa": {
+          "hidden": false,
+          "buttons": [
+            {
+              "text": "➤СюдаZ",
+              "aria": "Сюда (Z)",
+              "w": 52,
+              "h": 52,
+              "disabled": false
+            },
+            {
+              "text": "✚ПомощьC",
+              "aria": "Нужна помощь (C)",
+              "w": 52,
+              "h": 52,
+              "disabled": false
+            },
+            {
+              "text": "◎СборV",
+              "aria": "Собираемся (V)",
+              "w": 52,
+              "h": 52,
+              "disabled": false
+            }
+          ],
+          "overDash": false,
+          "overMap": false,
+          "inside": true
+        },
+        "pb": {
+          "hidden": false,
+          "buttons": [
+            {
+              "text": "➤СюдаZ",
+              "aria": "Сюда (Z)",
+              "w": 52,
+              "h": 52,
+              "disabled": false
+            },
+            {
+              "text": "✚ПомощьC",
+              "aria": "Нужна помощь (C)",
+              "w": 52,
+              "h": 52,
+              "disabled": false
+            },
+            {
+              "text": "◎СборV",
+              "aria": "Собираемся (V)",
+              "w": 52,
+              "h": 52,
+              "disabled": false
+            }
+          ],
+          "overDash": false,
+          "overMap": false,
+          "inside": true
+        }
+      }
+    },
+    {
+      "name": "panel hidden in solo (C)",
+      "ok": true
+    },
+    {
+      "name": "three buttons with labels and keys",
+      "ok": true,
+      "detail": [
+        {
+          "text": "➤СюдаZ",
+          "aria": "Сюда (Z)",
+          "w": 52,
+          "h": 52,
+          "disabled": false
+        },
+        {
+          "text": "✚ПомощьC",
+          "aria": "Нужна помощь (C)",
+          "w": 52,
+          "h": 52,
+          "disabled": false
+        },
+        {
+          "text": "◎СборV",
+          "aria": "Собираемся (V)",
+          "w": 52,
+          "h": 52,
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "name": "mobile targets ≥ 44 px, inside the screen, clear of dash and radar",
+      "ok": true,
+      "detail": {
+        "hidden": false,
+        "buttons": [
+          {
+            "text": "➤СюдаZ",
+            "aria": "Сюда (Z)",
+            "w": 52,
+            "h": 52,
+            "disabled": false
+          },
+          {
+            "text": "✚ПомощьC",
+            "aria": "Нужна помощь (C)",
+            "w": 52,
+            "h": 52,
+            "disabled": false
+          },
+          {
+            "text": "◎СборV",
+            "aria": "Собираемся (V)",
+            "w": 52,
+            "h": 52,
+            "disabled": false
+          }
+        ],
+        "overDash": false,
+        "overMap": false,
+        "inside": true
+      }
+    },
+    {
+      "name": "desktop panel clear of dash and radar",
+      "ok": true,
+      "detail": {
+        "hidden": false,
+        "buttons": [
+          {
+            "text": "➤СюдаZ",
+            "aria": "Сюда (Z)",
+            "w": 52,
+            "h": 52,
+            "disabled": false
+          },
+          {
+            "text": "✚ПомощьC",
+            "aria": "Нужна помощь (C)",
+            "w": 52,
+            "h": 52,
+            "disabled": false
+          },
+          {
+            "text": "◎СборV",
+            "aria": "Собираемся (V)",
+            "w": 52,
+            "h": 52,
+            "disabled": false
+          }
+        ],
+        "overDash": false,
+        "overMap": false,
+        "inside": true
+      }
+    },
+    {
+      "name": "B sees A’s «Сюда» at A’s hero",
+      "ok": true,
+      "detail": {
+        "onB": [
+          {
+            "pid": 1,
+            "id": "here",
+            "x": 50,
+            "y": 0
+          }
+        ],
+        "aPos": {
+          "x": 50,
+          "y": 0
+        }
+      }
+    },
+    {
+      "name": "rate limit: one mark per player, flood ignored",
+      "ok": true,
+      "detail": [
+        {
+          "name": "Анна",
+          "kind": 0,
+          "x": 50,
+          "y": 0,
+          "until": 4.633333333333333,
+          "time": 0.9999999999999999
+        }
+      ]
+    },
+    {
+      "name": "A buttons disabled with seconds left",
+      "ok": true,
+      "detail": [
+        {
+          "d": true,
+          "t": "➤Сюда4"
+        },
+        {
+          "d": true,
+          "t": "✚Помощь4"
+        },
+        {
+          "d": true,
+          "t": "◎Сбор4"
+        }
+      ]
+    },
+    {
+      "name": "B: off-screen arrow «✚ Помощь · Анна»",
+      "ok": true,
+      "detail": [
+        "✚ Помощь · Анна"
+      ]
+    },
+    {
+      "name": "A: mouse click gives focus back (Space stays the dash)",
+      "ok": true
+    },
+    {
+      "name": "downed panel clears the command row and the top HUD (portrait)",
+      "ok": true,
+      "detail": {
+        "overMarks": false,
+        "overTop": false
+      }
+    },
+    {
+      "name": "downed B can call; tap does not start the joystick",
+      "ok": true,
+      "detail": {
+        "joy": false,
+        "marks": [
+          {
+            "name": "Анна",
+            "kind": 1,
+            "x": 50,
+            "y": 0,
+            "until": 8.733333333333327,
+            "time": 4.999999999999992
+          },
+          {
+            "name": "Боб&amp;Ко",
+            "kind": 2,
+            "x": 1500,
+            "y": 900,
+            "until": 8.966666666666658,
+            "time": 4.999999999999992
+          }
+        ]
+      }
+    },
+    {
+      "name": "A: announcement is plain text",
+      "ok": true,
+      "detail": {
+        "text": "Боб&amp;Ко: Собираемся",
+        "tags": 0
+      }
+    },
+    {
+      "name": "A: radar on screen with the far mark",
+      "ok": true
+    },
+    {
+      "name": "C: no marks on the wire or in its room",
+      "ok": true,
+      "detail": {
+        "cWire": 0,
+        "serverC": {
+          "request": 5,
+          "marks": [],
+          "time": 5.133333333333325
+        }
+      }
+    },
+    {
+      "name": "downed panel clears the command row and the top HUD (landscape)",
+      "ok": true,
+      "detail": {
+        "overMarks": false,
+        "overTop": false
+      }
+    },
+    {
+      "name": "landscape phone: panel inside, clear of dash and radar",
+      "ok": true,
+      "detail": {
+        "hidden": false,
+        "buttons": [
+          {
+            "text": "➤Сюда4",
+            "aria": "Сюда (Z)",
+            "w": 52,
+            "h": 52,
+            "disabled": true
+          },
+          {
+            "text": "✚Помощь4",
+            "aria": "Нужна помощь (C)",
+            "w": 52,
+            "h": 52,
+            "disabled": true
+          },
+          {
+            "text": "◎Сбор4",
+            "aria": "Собираемся (V)",
+            "w": 52,
+            "h": 52,
+            "disabled": true
+          }
+        ],
+        "overDash": false,
+        "overMap": false,
+        "inside": true
+      }
+    },
+    {
+      "name": "no page errors",
+      "ok": true,
+      "detail": []
+    }
+  ],
+  "head": "27e46fd1fd4fc09bd9c8c237e643328aa84891dc",
+  "node": "v24.18.0"
+}
