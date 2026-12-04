@@ -145,9 +145,12 @@ try {
 	await wait(800);
 	for (const [c, t] of [[A, 'Держитесь, хилю'], [C, 'Слева толпа!'], [D, 'Иду к Владыке']]) await say(c, t);
 	await waitBubble(A, pid[D.name], 'Иду к Владыке');
-	for (const c of [A, B]) await c.p.evaluate((p) => { const g = __nh.game, pos = g.playerPos(p, { x: 0, y: 0 }); if (pos) g.warns.push({ x: pos.x, y: pos.y - 70, r: 70, t: 0, life: 6 }); }, pid[D.name]);
-	await wait(400);
+	await wait(300);
 	await shot(A, 'crowd'); await shot(B, 'crowd');
+	for (const c of [A, B]) await c.p.evaluate((p) => { const g = __nh.game, pos = g.playerPos(p, { x: 0, y: 0 }); if (pos) g.warns.push({ x: pos.x, y: pos.y - 70, r: 70, t: 0, life: 6 }); }, pid[D.name]);
+	await wait(300);
+	await shot(A, 'warn'); await shot(B, 'warn');
+	for (const c of [A, B]) await c.p.evaluate(() => { __nh.game.warns.length = 0; });
 
 	// 7. An author off screen: the phrase rides on the author's edge arrow.
 	await place([[D, 1600, 0]]);
