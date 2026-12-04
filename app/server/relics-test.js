@@ -49,7 +49,7 @@ const totemHero = (r, pid = 1) => {
 
 test('content: the totem is one of the items, numbers in constants', () => {
 	assert.ok(RELICS.totem);
-	assert.equal(MAX_RELICS, 3);
+	assert.equal(MAX_RELICS, 2);
 	assert.ok(RELIC_TOTEM.hpFrac > 0 && RELIC_TOTEM.hpFrac <= 1);
 	assert.ok(RELIC_TOTEM.iframes >= PLAYER_IFRAMES);
 	assert.match(RELICS.totem.desc, new RegExp(`${Math.round(RELIC_TOTEM.hpFrac * 100)}%`));

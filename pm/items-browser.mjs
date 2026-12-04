@@ -70,7 +70,7 @@ try {
 		await p.locator('#hud-relics').waitFor({ state: 'visible' });
 		const picked = await ipc('state', code);
 		// 2. The active anchor with tuning and the totem: the HUD row, the button, F / tap, the cooldown.
-		await ipc('give', code, { ids: ['anchor', 'tuning', 'totem'] });
+		await ipc('give', code, { ids: ['anchor', 'tuning'] });
 		await ipc('crowd', code);
 		await p.waitForFunction(() => __nh.game.activeRelic() === 'anchor' && !document.querySelector('#hud-item').hidden);
 		await p.waitForTimeout(400);
@@ -108,14 +108,14 @@ try {
 		assert.equal(cards.length, 2, 'two item cards');
 		for (const c of cards) {
 			assert.match(c.kind, /предмет/i);
-			assert.match(c.text, /Слот предмета 1\/3/i);
+			assert.match(c.text, /Слот предмета 1\/2/i);
 			assert.equal(c.disabled, false);
 			assert.ok(c.rect.width > 0 && c.rect.right <= vw[0] + 1, 'card on screen');
 		}
-		assert.match(slots, /Предметы 0\/3/);
+		assert.match(slots, /Предметы 0\/2/);
 		assert.equal(row.overflow, false, 'no horizontal scroll');
 		assert.equal(picked.relics.length, 1, 'the picked item is in the slot');
-		assert.equal(hud.titles.length, 3);
+		assert.equal(hud.titles.length, 2);
 		assert.ok(hud.titles.some((t) => /Теневой якорь — активный предмет \(F\)/.test(t)));
 		assert.match(button.text, /Теневой якорь · F/);
 		assert.match(button.aria, /можно применить/);

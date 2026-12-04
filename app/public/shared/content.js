@@ -433,7 +433,8 @@ export const ITEM_ATTACKS = {
 		],
 	},
 };
-export const ITEM_LEVEL = 5;
+// Balance (#151 matrix): at level 5 the free tuning fork and level-II catalyst duos lifted human wins by 15–53 p.p.
+export const ITEM_LEVEL = 3;
 // A duo part: a weapon, or an item that works as a catalyst (#151).
 export const partDef = (id) => WEAPONS[id] ?? ITEM_ATTACKS[id];
 
@@ -1401,21 +1402,21 @@ export const ITEM_TYPES = Object.keys(ITEMS);
 // Tuning and anchor came from the weapon pool (ITEM_ATTACKS); they also catalyse their duos with a weapon of DUO_MIN_LEVEL+.
 // The numbers are the design document's starting hypothesis (Issue #151), not approved balance.
 export const RELIC_TOTEM = { hpFrac: 0.5, iframes: 1 };
-export const RELIC_ANCHOR = { cd: 10, range: 380, radius: 210, dmgMul: 2.5, pull: 0.85, root: 1 };
-export const RELIC_SMOKE = { cd: 16, radius: 170, dur: 4, slow: 0.35 };
-export const RELIC_HORN = { cd: 25, radius: 340, dur: 6, mul: 1.35, heal: 10 };
-export const RELIC_CLOAK = { cd: 10 };
+export const RELIC_ANCHOR = { cd: 10, range: 380, radius: 210, dmgMul: 2, pull: 0.85, root: 1 };
+export const RELIC_SMOKE = { cd: 24, radius: 140, dur: 3, slow: 0.35 };
+export const RELIC_HORN = { cd: 30, radius: 340, dur: 5, mul: 1.15, heal: 10 };
+export const RELIC_CLOAK = { cd: 20 };
 export const RELICS = {
 	tuning: {
 		name: 'Камертон', icon: '♬', type: 'passive',
-		desc: 'Раз в 2 с волна вокруг героя бьёт и метит резонансом. Физический удар по метке даёт импульс по соседям. Катализатор связок с Призмой, Инеем и Оберегом',
+		desc: `Раз в ${String(ITEM_ATTACKS.tuning.levels[ITEM_LEVEL - 1].cd).replace('.', ',')} с волна вокруг героя бьёт и метит резонансом. Физический удар по метке даёт импульс по соседям. Катализатор связок с Призмой, Инеем и Оберегом`,
 	},
 	anchor: {
 		name: 'Теневой якорь', icon: '⚓', type: 'active', cd: RELIC_ANCHOR.cd,
 		desc: `Бросок в гущу врагов: стягивает обычных врагов в точку, держит их ${RELIC_ANCHOR.root} с и бьёт. В луже Зелья продлевает её. Катализатор связок с Призмой, Капканами и Пламенным следом`,
 	},
 	smoke: {
-		name: 'Дымовая шашка', icon: '🌫', type: 'active', cd: RELIC_SMOKE.cd,
+		name: 'Дымовая шашка', icon: '💨', type: 'active', cd: RELIC_SMOKE.cd,
 		desc: `Облако вокруг героя на ${RELIC_SMOKE.dur} с: вражеские выстрелы в нём гаснут, враги внутри замедлены на ${Math.round(RELIC_SMOKE.slow * 100)}%`,
 	},
 	horn: {
@@ -1424,7 +1425,7 @@ export const RELICS = {
 	},
 	cloak: {
 		name: 'Каменная накидка', icon: '🪨', type: 'passive',
-		desc: `Раз в ${RELIC_CLOAK.cd} с полностью поглощает следующий удар`,
+		desc: `Раз в ${RELIC_CLOAK.cd} с полностью поглощает следующий удар вплотную (выстрелы не держит)`,
 	},
 	totem: {
 		name: 'Тотем спасения', icon: '🗿', type: 'passive',
@@ -1432,10 +1433,10 @@ export const RELICS = {
 	},
 };
 export const RELIC_IDS = Object.keys(RELICS);
-export const MAX_RELICS = 3;
+export const MAX_RELICS = 2;
 export const MAX_ACTIVE_RELICS = 1;
 export const RELIC_BOSS_CARDS = 2; // a boss chest offers two different items to choose from
-export const RELIC_ELITE_CHANCE = 0.25; // × (1 + luck): an elite chest offers one item
+export const RELIC_ELITE_CHANCE = 0.1; // × (1 + luck): an elite chest offers one item
 // v15: kills sometimes drop «Чаша росы», far more often for a hero below lowHp of max (live runs died of slow bleeding).
 export const DEW_DROP = { chance: 0.001, lowHp: 0.45, lowMul: 60 };
 export const ITEM_LIFE = 90;

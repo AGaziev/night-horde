@@ -38,7 +38,7 @@ const give = (r, h, ...ids) => { for (const id of ids) assert.ok(r.takeRelic(h, 
 test('content: six items, three active, the two moved weapons left the weapon pool but keep their attacks', () => {
 	assert.deepEqual(RELIC_IDS.sort(), ['anchor', 'cloak', 'horn', 'smoke', 'totem', 'tuning']);
 	assert.deepEqual(RELIC_IDS.filter((id) => RELICS[id].type === 'active').sort(), ['anchor', 'horn', 'smoke']);
-	assert.equal(MAX_RELICS, 3);
+	assert.equal(MAX_RELICS, 2);
 	assert.equal(MAX_ACTIVE_RELICS, 1);
 	for (const id of ['tuning', 'anchor']) {
 		assert.ok(!WEAPONS[id] && !WEAPON_IDS.includes(id), `${id} is not a weapon`);
@@ -75,7 +75,7 @@ test('elite chest: an item card by chance (luck), never on level-ups', () => {
 	assert.ok(!h.offer.some((c) => c.kind === 'relic'), 'level-up');
 });
 
-test('slots: three items, one active at most; full slots and an owned active item shape the offers', () => {
+test('slots: two items, one active at most; full slots and an owned active item shape the offers', () => {
 	const r = room();
 	const h = r.heroes.get(1);
 	give(r, h, 'anchor');
@@ -83,14 +83,14 @@ test('slots: three items, one active at most; full slots and an owned active ite
 	for (let i = 0; i < 20; i++) {
 		assert.ok(!(r.rollRelics(h, 2) ?? []).some((id) => RELICS[id].type === 'active'));
 	}
-	give(r, h, 'tuning', 'cloak');
+	give(r, h, 'tuning');
 	assert.equal(h.relics.size, MAX_RELICS);
 	assert.equal(r.takeRelic(h, 'totem'), false, 'slots full');
 	assert.equal(r.rollRelics(h, 2), null);
 	h.offer = null; h.queue = 0;
 	r.grantOffer(h, false, CHEST_FLOOR.boss, true);
 	assert.ok(!h.offer.some((c) => c.kind === 'relic'));
-	assert.deepEqual(lastOffer().relicSlots, [3, MAX_RELICS, 1, MAX_ACTIVE_RELICS]);
+	assert.deepEqual(lastOffer().relicSlots, [2, MAX_RELICS, 1, MAX_ACTIVE_RELICS]);
 });
 
 test('boss chest: pick an item card, it lands in the slot and the message `rel`', () => {
@@ -235,7 +235,7 @@ test('tuning: the passive item waves on its own, marks resonance and keeps its d
 	assert.ok(e.resonanceT > r.time - 3);
 });
 
-test('catalyst: Призма 3 + Камертон in the slots fuse into Спектральный резонатор II; the item stays', () => {
+test('catalyst: Призма 3 + Камертон in the slots fuse into Спектральный резонатор I; the item stays', () => {
 	const r = room();
 	const h = r.heroes.get(1);
 	h.weapons = new Map([['knives', { lvl: 2, t: 0 }], ['prism', { lvl: 3, t: 0 }]]);
@@ -244,7 +244,7 @@ test('catalyst: Призма 3 + Камертон in the slots fuse into Спе�
 	const combo = h.combos.find((c) => c.id === 'spectral');
 	assert.ok(combo?.ready, 'ready with an item');
 	const card = r.duoCard(h, combo);
-	assert.equal(card.level, 2, '3 + item (5) = II');
+	assert.equal(card.level, 1, `3 + item (${ITEM_LEVEL}) = I`);
 	assert.deepEqual(card.items, ['tuning']);
 	h.offer = [card];
 	r.handle(1, { t: 'pick', i: 0 });
@@ -267,14 +267,14 @@ test('catalyst: Призма 3 + Камертон in the slots fuse into Спе�
 	assert.equal(c.duoHint.item, 1);
 });
 
-test('catalyst: two items make Гравитационный звон III only with a free weapon slot', () => {
+test('catalyst: two items make Гравитационный звон only with a free weapon slot', () => {
 	const r = room();
 	const h = r.heroes.get(1);
 	give(r, h, 'tuning', 'anchor');
 	r.updateCombos(h);
 	const combo = h.combos.find((c) => c.id === 'gravitybell');
 	assert.ok(combo?.ready);
-	assert.equal(r.duoCard(h, combo).level, 3);
+	assert.equal(r.duoCard(h, combo).level, 1, 'item + item at ITEM_LEVEL 3 = I');
 	h.offer = [r.duoCard(h, combo)];
 	r.handle(1, { t: 'pick', i: 0 });
 	assert.ok(h.weapons.has('gravitybell'));

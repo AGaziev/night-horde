@@ -1785,9 +1785,9 @@ export class Room {
 		if (h.relics.has('tuning')) this.castWeapon(h, 'tuning', h.itemTuning, dt);
 	}
 
-	// #151: the stone cloak swallows the next hit once per RELIC_CLOAK.cd seconds.
-	cloakBlock(h) {
-		if (!h.relics.has('cloak') || this.time < h.cloakAt) return false;
+	// #151: the stone cloak swallows the next melee hit (not a shot) once per RELIC_CLOAK.cd seconds.
+	cloakBlock(h, from) {
+		if (!h.relics.has('cloak') || this.time < h.cloakAt || String(from).includes(':shot')) return false;
 		h.cloakAt = this.time + RELIC_CLOAK.cd;
 		h.iframes = PLAYER_IFRAMES;
 		this.fx.push(['buildring', Math.round(h.x), Math.round(h.y), 30, 2]);
@@ -3867,7 +3867,7 @@ export class Room {
 			this.wardAbsorb(h, contactAt);
 			return;
 		}
-		if (blockHeroHit(this, h) || this.cloakBlock(h)) { h.support.blocked += prevented; return; }
+		if (blockHeroHit(this, h) || this.cloakBlock(h, from)) { h.support.blocked += prevented; return; }
 		const guard = h.guard;
 		h.guard = 0;
 		if (h.altarCurseT > this.time) dmg *= ALTAR_DEALS[1].takenMul;
