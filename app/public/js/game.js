@@ -104,7 +104,7 @@ export class Game {
 		// Damage numbers 'all' | 'crits' | 'off' and effects 'full' | 'lite' (Issue #11); main.js loads them from visual.js.
 		this.visual = { numbers: 'all', effects: 'full' };
 		this.zaps = [];
-		this.slashes = [];
+		this.arcs = []; // blade arcs (#149) {pid, a, half, range, x, y, kind, t}
 		this.rings = [];
 		this.wireFx = []; // Растяжка (#148): a thread just strung across a pack or cutting someone flashes on top of the crowd
 		this.coldWaves = [];
@@ -125,7 +125,6 @@ export class Game {
 		this.orbs = new Map(); // ball lightning id -> {x0, y0, x1, y1, speed, st, life, r}
 		this.zk = new Map(); // puddle id -> look (ZK_*)
 		this.iceTrail = []; // {x, y, t} points left by ice discs
-		this.tslashes = []; // Thunder Slash swings {pid, range, width, big, t}
 		this.fans = []; // Thunder Slash fans {pid, r, t}
 		this.syn = 0; // «Слаженность», %
 		this.cones = []; // Lantern light {pid, a, range, half, t}
@@ -168,7 +167,7 @@ export class Game {
 		this.numbers.length = 0;
 		this.particles.length = 0;
 		this.zaps.length = 0;
-		this.slashes.length = 0;
+		this.arcs.length = 0;
 		this.rings.length = 0;
 		this.wireFx.length = 0;
 		this.coldWaves.length = 0;
@@ -190,7 +189,6 @@ export class Game {
 		this.orbs.clear();
 		this.zk.clear();
 		this.iceTrail.length = 0;
-		this.tslashes.length = 0;
 		this.fans.length = 0;
 		this.syn = 0;
 		this.cones.length = 0;
@@ -1198,8 +1196,8 @@ export class Game {
 			case 'zap':
 				this.zaps.push({ pts: jagged(+ev[1], +ev[2], +ev[3], +ev[4]), t: 0 });
 				break;
-			case 'slash':
-				this.slashes.push({ pid: ev[1], dir: ev[2] < 0 ? -1 : 1, range: +ev[3] || 110, width: +ev[4] || 40, x: ev.length >= 7 ? +ev[5] : null, y: ev.length >= 7 ? +ev[6] : null, impactAt: +ev[7] || 0, t: 0 });
+			case 'arc': // [pid, angle×100, width°, range, x, y, kind]: exactly the sector the server cut, at the swing's origin
+				this.arcs.push({ pid: ev[1], a: (+ev[2] || 0) / 100, half: ((+ev[3] || 0) * Math.PI) / 360, range: +ev[4] || 110, x: +ev[5], y: +ev[6], kind: ev[7] | 0, life: ev[7] > 0 ? 0.32 : 0.22, t: 0 });
 				break;
 			case 'hurt':
 				if (ev[1] === this.me) {
@@ -1274,9 +1272,6 @@ export class Game {
 				}
 				break;
 			}
-			case 'tslash':
-				this.tslashes.push({ pid: ev[1], range: +ev[2] || 150, width: +ev[3] || 60, big: ev[4] === 1, t: 0, seed: Math.random() * 100 });
-				break;
 			case 'tfan': {
 				this.fans.push({ pid: ev[1], r: +ev[2] || 200, t: 0 });
 				const pt = this.playerPos(ev[1], { x: 0, y: 0 });
@@ -1504,7 +1499,7 @@ export class Game {
 			return p.t < p.life;
 		});
 		compact(this.zaps, (z) => (z.t += dt) < 0.25);
-		compact(this.slashes, (s) => (s.t += dt) < 0.22);
+		compact(this.arcs, (s) => (s.t += dt) < s.life);
 		compact(this.rings, (r) => (r.t += dt) < r.life);
 		compact(this.wireFx, (w) => (w.t += dt) < w.life);
 		compact(this.coldWaves, (w) => (w.t += dt) < w.life);
@@ -1516,7 +1511,6 @@ export class Game {
 		compact(this.warns, age);
 		compact(this.blines, age);
 		compact(this.iceTrail, (p) => (p.t += dt) < ICE_TRAIL_LIFE);
-		compact(this.tslashes, (s) => (s.t += dt) < 0.32);
 		compact(this.fans, (f) => (f.t += dt) < 0.45);
 		compact(this.cones, (c) => (c.t += dt) < 0.45);
 		compact(this.crescents, (c) => (c.t += dt) < 0.3);

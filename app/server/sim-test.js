@@ -69,9 +69,9 @@ function checkSnapshot(s) {
 	assert.ok(Array.isArray(s.fx));
 	const known = ['hit', 'die', 'zap', 'slash', 'hurt', 'down', 'up', 'lvl', 'boss', 'chest', 'shot', 'ptgt', 'pend', 'slowz',
 		'eshot', 'epend', 'lob', 'boom', 'warn', 'frost', 'snap', 'brk', 'item', 'open', 'elite', 'blink', 'inv',
-		'tslash', 'tfan', 'orb', 'orbm', 'zk', 'shard', 'duo', 'evo', 'cone', 'crescent', 'bell', 'ward', 'bline', 'react', 'banner', 'peakw', 'peak', 'pring', 'dawn', 'evt', 'evte', 'eorb', 'altar', 'apulse', 'ovr', 'buildring', 'buildbeam', 'outposts', 'coldwave', 'cancel', 'relic', 'save', 'wire'];
+		'tslash', 'tfan', 'orb', 'orbm', 'zk', 'shard', 'duo', 'evo', 'cone', 'crescent', 'bell', 'ward', 'bline', 'react', 'banner', 'peakw', 'peak', 'pring', 'dawn', 'evt', 'evte', 'eorb', 'altar', 'apulse', 'ovr', 'buildring', 'buildbeam', 'outposts', 'coldwave', 'cancel', 'relic', 'save', 'wire', 'arc'];
 	const arity = {
-		ptgt: 4, pend: 5, inv: 3, eshot: 8, epend: 6, lob: 9, tslash: 5, tfan: 3, orb: 10, orbm: 10, zk: 3, shard: 3, duo: 3, evo: 3, cone: 5, crescent: 3, bell: 3, ward: 3, bline: 7, boom: 5, warn: 5, snap: 3, brk: 3, item: 5, open: 4, elite: 3, blink: 3, react: 5, banner: 6, peakw: 2, peak: 2, pring: 4, dawn: 2, evt: 3, evte: 3, eorb: 9, altar: 3, apulse: 3, ovr: 4, buildring: 5, buildbeam: 5, coldwave: 8, cancel: 3, relic: 3, save: 2, wire: 6,
+		ptgt: 4, pend: 5, inv: 3, eshot: 8, epend: 6, lob: 9, tslash: 5, tfan: 3, orb: 10, orbm: 10, zk: 3, shard: 3, duo: 3, evo: 3, cone: 5, crescent: 3, bell: 3, ward: 3, bline: 7, boom: 5, warn: 5, snap: 3, brk: 3, item: 5, open: 4, elite: 3, blink: 3, react: 5, banner: 6, peakw: 2, peak: 2, pring: 4, dawn: 2, evt: 3, evte: 3, eorb: 9, altar: 3, apulse: 3, ovr: 4, buildring: 5, buildbeam: 5, coldwave: 8, cancel: 3, relic: 3, save: 2, wire: 6, arc: 8,
 	};
 	for (const f of s.fx) {
 		assert.ok(known.includes(f[0]), `fx ${f[0]}`);
@@ -1061,7 +1061,7 @@ console.log('over/again/leave: ok');
 		console.log('duo rules: ok');
 	}
 
-	// 1. Громовой разрез: both sides, rods struck from the sky 0.3 s later, a fan every 3rd swing.
+	// 1. Громовой разрез: arcs into the crowd and behind, rods struck from the sky 0.3 s later, a fan every 3rd swing.
 	{
 		const r = mkRoom();
 		const h = duo(r, 'thunderslash');
@@ -1069,7 +1069,9 @@ console.log('over/again/leave: ok');
 		fxAll.length = 0;
 		run(r, 2.5);
 		assert.ok(left.hp < 1e5 && right.hp < 1e5, 'both sides');
-		assert.ok(take('tslash').length >= 3, 'swings');
+		const arcs = take('arc');
+		assert.ok(arcs.length >= 6 && arcs.every((f) => f[7] >= 1), 'thunder swings, an arc each way');
+		assert.ok(arcs.some((f) => f[7] === 2), 'the 3rd swing is marked');
 		assert.ok(take('zap').some((z) => z[2] === z[4] - 320), 'rod struck from the sky');
 		assert.ok(take('tfan').length >= 1, 'fan on the 3rd swing');
 		assert.ok(h.dmgBy.thunderslash > 0);
@@ -1973,7 +1975,7 @@ console.log('over/again/leave: ok');
 	h.offer = [{ id: 'whip', kind: 'weapon', name: 'Клинок', level: 2 }];
 	r.setRarity(h, h.offer[0], 2);
 	assert.equal(h.offer[0].level, 3);
-	assert.ok(h.offer[0].desc.includes('14→22'), h.offer[0].desc);
+	assert.ok(h.offer[0].desc.includes('12→18') && h.offer[0].desc.includes('удар за спину 90°'), h.offer[0].desc);
 	r.handle(1, { t: 'pick', i: 0 });
 	assert.equal(h.weapons.get('whip').lvl, 3);
 	h.weapons.get('whip').lvl = 4;

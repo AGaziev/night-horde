@@ -183,7 +183,7 @@ console.log('every new duo deals damage: OK');
 	// Контрудар: swings; an absorbed hit answers with a round swing.
 	const { r, h } = room();
 	h.weapons.set('riposte', { lvl: 1, t: 0 });
-	const e = foe(r, 0, 120); // above the hero: out of the side swings, inside the round answer
+	const e = foe(r, 0, 120); // inside the round answer
 	run(r, h, 0.5);
 	const before = h.dmgBy.riposte ?? 0;
 	h.x = h.y = 0;
@@ -256,7 +256,7 @@ if (NEW_B.length) {
 		console.log('frostsnare: OK');
 	}
 	{
-		// Засека: rooted enemies take ×1.5 from the swing; each swing lays a trap at the end of the arc.
+		// Засека: rooted enemies take ×1.5 from the swing; each swing lays a trap in the crowd.
 		const { r, h } = room();
 		h.weapons.set('abatis', { lvl: 1, t: 0 });
 		h.movedT = -10;

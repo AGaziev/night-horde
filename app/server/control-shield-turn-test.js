@@ -12,6 +12,6 @@ export function shieldScene(rooted,angle=105) {
  }finally{Math.random=original;}
 }
 const results=[];
-test('r17 real Trap I credits prevented shield turning at contact with attack cooldown active',()=>{const plain=shieldScene(false),rooted=shieldScene(true);results.push({id:'trap-shield-turn',plain,rooted});assert.ok(Math.abs(plain.angle-56.2985874)<1e-5);assert.equal(rooted.angle,105);assert.ok(Math.abs(plain.hit-2.8)<1e-8);assert.ok(Math.abs(rooted.hit-14)<1e-8);assert.ok(Math.abs(rooted.control-1)<1e-9,'actual turning/armor effect must receive contribution');});
+test('r17 real Trap I credits prevented shield turning at contact with attack cooldown active',()=>{const plain=shieldScene(false),rooted=shieldScene(true);results.push({id:'trap-shield-turn',plain,rooted});assert.ok(Math.abs(plain.angle-56.2985874)<1e-5);assert.equal(rooted.angle,105);assert.ok(Math.abs(plain.hit-2.4)<1e-8);assert.ok(Math.abs(rooted.hit-12)<1e-8);assert.ok(Math.abs(rooted.control-1)<1e-9,'actual turning/armor effect must receive contribution');});
 test('r17 aligned shield with inactive attack has no fabricated turning contribution',()=>{const plain=shieldScene(false,0),rooted=shieldScene(true,0);results.push({id:'aligned-shield',plain,rooted});assert.deepEqual(rooted.timeline,plain.timeline);assert.equal(rooted.control,0);});
 process.on('exit',()=>{if(process.env.CONTROL_SHIELD_OUTPUT)fs.writeFileSync(process.env.CONTROL_SHIELD_OUTPUT,JSON.stringify({runtime:process.version,results},null,2));});
