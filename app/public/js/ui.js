@@ -63,6 +63,9 @@ function eventLabel(ev) {
 	}
 }
 
+// «: 5/6 → 4/6» (weapon slots) for a pick that frees one weapon slot; nothing when the offer has no slot counts.
+const slotShift = (sl) => (sl ? `: ${sl[0]}/${sl[1]} → ${sl[0] - 1}/${sl[1]}` : '');
+
 export class UI {
 	constructor() {
 		this.screen = null;
@@ -623,15 +626,18 @@ export class UI {
 				card.appendChild(el('span', 'card-kind', 'кузня'));
 				card.appendChild(el('div', 'card-icon', c.icon));
 				card.appendChild(el('div', 'card-name', c.name));
-				card.appendChild(el('div', 'card-level', `Кузня: ${c.carrierName} принимает свойство «${c.donorName}»`));
+				// Issue #14: the card name is the property, `donorName` the weapon it comes from — never call the donor a property.
+				card.appendChild(el('div', 'card-level', `«${c.carrierName}» получает свойство от «${c.donorName}»`));
 				card.appendChild(el('div', 'card-desc', c.desc));
-				card.appendChild(el('div', 'card-warn', `«${c.donorName}» освобождает слот. Носитель сохраняет уровень, но больше не эволюционирует и не входит в связку.`));
+				card.appendChild(el('div', 'card-hint', `Не связка: атакует только «${c.carrierName}»`));
+				card.appendChild(el('div', 'card-slot', `Слот «${c.donorName}» освободится${slotShift(sl)}`));
+				card.appendChild(el('div', 'card-warn', 'Носитель сохраняет уровень, но не эволюционирует и не входит в связку'));
 				card.addEventListener('click', () => this.onPick?.(i));
 				add(card, c, i);
 				return;
 			}
 			if (c.kind === 'duo') {
-				add(this.duoCard(c, i), c, i);
+				add(this.duoCard(c, i, sl), c, i);
 				return;
 			}
 			if (c.kind === 'evo') {
@@ -748,7 +754,7 @@ export class UI {
 	}
 
 	// Duo card: both part icons merge into the duo icon; the price is spelled out.
-	duoCard(c, i) {
+	duoCard(c, i, sl = null) {
 		const card = el('button', 'card card-duo');
 		card.type = 'button';
 		card.appendChild(el('span', 'card-key', String(i + 1)));
@@ -762,7 +768,10 @@ export class UI {
 		card.appendChild(el('div', 'card-name', c.name));
 		card.appendChild(el('div', 'card-level card-new', `Связка: ${(c.partNames || []).join(' + ')} · Ур. ${ROMAN[c.level - 1] || c.level}`));
 		card.appendChild(el('div', 'card-desc', c.desc || ''));
-		card.appendChild(el('div', 'card-hint', '⇄ освобождает слот оружия'));
+		// Issue #14: the duo takes the first part's slot (server fuseDuo), the second part's slot is freed.
+		const [carrier, freed] = c.partNames || ['?', '?'];
+		card.appendChild(el('div', 'card-hint', 'Одна атака вместо двух'));
+		card.appendChild(el('div', 'card-slot', `Займёт слот «${carrier}», слот «${freed}» освободится${slotShift(sl)}`));
 		card.appendChild(el('div', 'card-warn', '⚠ эти оружия не смогут эволюционировать'));
 		if (c.loseOvr?.length) card.appendChild(el('div', 'card-warn', `⚠ разгон «${c.loseOvr.join('», «')}» пропадёт`));
 		card.addEventListener('click', () => this.onPick && this.onPick(i));
