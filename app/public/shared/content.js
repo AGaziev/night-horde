@@ -177,6 +177,10 @@ export const FINALE = {
 	// The rage closes the darkness on a group: the ring shrinks to this share (the wall walks in at ring.shrink px/s), so
 	// his wave and darkness reach several heroes at once — the group's pressure is the crowding, not a bigger hit.
 	rageRing: 0.7,
+	// Per mode and players (index = players − 1), where the hit is already at its cap: lunch pairs and threes (already
+	// easy cells before the duel) get a tighter rage ring, a quicker rhythm, and the second phase by time too (phase2At
+	// share of the fight, 0 — by hp only): a group that barely scratches him no longer waits out the gentlest phase.
+	press: { lunch: { rageRing: [0.7, 0.45, 0.45, 0.7], gap: [1, 0.5, 0.5, 1], phase2At: [0, 0.2, 0.3, 0] } },
 	// Every attack: windup (≥ WARN_MIN, a warn circle / lane / spokes that match the hit) → hit → window: the Lord stands
 	// for `open` s and takes ×openMul damage. Then `gap[phase − 1]` s of walking before the next windup.
 	open: 1.6,

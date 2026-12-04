@@ -461,6 +461,28 @@ assert.equal(PROTO, 37);
 		s.fin.phase = 2; s.fin.shown = 9; l.hp = l.maxHp * FINALE.phases[1];
 		assert.ok(run(s, 6, () => s.fin.phase === 3));
 		assert.ok(s.fin.r1 === finaleRingR(1) && fxOf(s, 'finph').at(-1)[6] === 0, 'solo: the arena keeps its size');
+		// Lunch pairs and threes: a tighter ring and a quicker rhythm; night and lunch fours keep the common numbers.
+		for (const [mode, n, ring, gap] of [['lunch', 2, 0.45, 0.5], ['lunch', 3, 0.45, 0.5], ['lunch', 4, 0.7, 1], ['night', 2, 0.7, 1]]) {
+			const q = room(n, mode);
+			const lq = toFight(q);
+			run(q, FINALE.lordSpawnWarn + 0.1);
+			const before = q.fin.r1;
+			q.fin.phase = 2; q.fin.shown = 9; lq.hp = lq.maxHp * FINALE.phases[1];
+			assert.ok(run(q, 6, () => q.fin.phase === 3));
+			assert.equal(q.fin.r1, Math.round(before * ring), `${mode} ${n}: ring`);
+			assert.ok(close(q.finPress('gap', 1), gap), `${mode} ${n}: rhythm`);
+		}
+		// Lunch pairs and threes: the second phase also by time, with the Lord untouched; night pairs wait for the hp.
+		for (const [mode, n, at] of [['lunch', 2, 0.2], ['lunch', 3, 0.3], ['lunch', 4, 0], ['night', 2, 0]]) {
+			const q = room(n, mode);
+			toFight(q);
+			const t = q.fin.fightAt + q.finPlan.fight * (at || 0.3);
+			run(q, t - q.time - 0.5);
+			assert.equal(q.fin.phase, 1, `${mode} ${n}: phase 1 before`);
+			run(q, 4, () => q.fin.phase === 2);
+			assert.equal(q.fin.phase, at ? 2 : 1, `${mode} ${n}: phase 2 by time`);
+			if (at) assert.ok(q.fin.lord.hp === q.fin.lord.maxHp && fxOf(q, 'finph').length === 1, 'untouched, with the roar');
+		}
 	}
 	// «Светает» makes the rage if he is still in phase 1.
 	{

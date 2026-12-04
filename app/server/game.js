@@ -2172,7 +2172,8 @@ export class Room {
 		// #42: a phase threshold reached (hurtEnemy stops the hp there) or «Светает» — the next phase starts as soon as the
 		// current attack is over (a started windup always lands as warned).
 		if (f.phase < 3 && this.time >= lord.immuneT && (lord.bs === 0 || lord.bs === 'open')
-			&& (f.last || (lord.hp <= lord.maxHp * FINALE.phases[f.phase - 1] + 1e-6 && f.shown >= FINALE.minAtk[f.phase - 1]))) {
+			&& (f.last || (lord.hp <= lord.maxHp * FINALE.phases[f.phase - 1] + 1e-6 && f.shown >= FINALE.minAtk[f.phase - 1])
+				|| (f.phase === 1 && this.finPress('phase2At', 0) > 0 && this.time >= f.fightAt + this.finPlan.fight * this.finPress('phase2At', 0)))) {
 			this.lordPhase(lord, f.last ? 3 : f.phase + 1);
 		}
 		// The ray of dawn (groups, once): pairs get it at the rage (the third phase), as in v21; from FINALE.groupFrom players
@@ -2202,7 +2203,7 @@ export class Room {
 		lord.atkI = 0;
 		// The rage closes the ring on a group (fx field 5 = 1: the client says so).
 		const close = to === 3 && this.heroes.size >= 2;
-		if (close) f.r1 = Math.round(f.r1 * FINALE.rageRing);
+		if (close) f.r1 = Math.round(f.r1 * this.finPress('rageRing', FINALE.rageRing));
 		this.fx.push(['finph', to, round3(FINALE.phaseHold), Math.round(lord.x), Math.round(lord.y), close ? 1 : 0]);
 		if (to === 3) {
 			f.rage = true;
@@ -2688,7 +2689,7 @@ export class Room {
 			e.bt -= dt;
 			if (e.bt > 0) return true;
 			e.bs = 0;
-			e.atkAt = now + FINALE.gap[f.phase - 1] * (f.last ? FINALE.lastCd : 1);
+			e.atkAt = now + FINALE.gap[f.phase - 1] * this.finPress('gap', 1) * (f.last ? FINALE.lastCd : 1);
 			return false;
 		}
 		if (now < e.atkAt || d > 900) return false;
@@ -2732,6 +2733,12 @@ export class Room {
 			const h = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
 			this.addBlast(h.x, h.y, Z.r, Z.dmg * e.dmgMul, 0, null, 9, Z.warn, SRC_NONE, 'boss:zone');
 		}
+	}
+
+	// FINALE.press[mode][key][players − 1], or `def` where the mode has none.
+	finPress(key, def) {
+		const t = FINALE.press[this.mode]?.[key];
+		return t ? t[Math.min(Math.max(1, this.heroes.size), t.length) - 1] : def;
 	}
 
 	lordOpen(e) {
