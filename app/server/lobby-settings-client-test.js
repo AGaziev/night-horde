@@ -88,7 +88,15 @@ try {
 	ui.renderLobby({ ...lobby, dailySelected: true }, 2);
 	assert.equal(line.textContent, 'Вместе против ночи · Полная ночь · 15 мин · Ночное поле · Испытание дня: Стеклянная ночь');
 	assert.equal(note.hidden, false);
-	assert.equal(note.textContent, 'Враги хрупкие, но быстрые.');
+	assert.ok(note.textContent.startsWith('Враги хрупкие, но быстрые. '), 'the Daily modifier first');
+	// CEO review of PR #171: a guest must know before the start that the Daily gives no usual progress.
+	assert.match(note.textContent, /обычный прогресс не начисляется/, 'the guest summary keeps the reward rule of the Daily');
+	assert.match(note.textContent, /Отдельные рекорды и отметка за победу/);
+	assert.equal(settings.hidden, true, 'still without the settings panel');
+	assert.ok(pickers().every((b) => b.disabled), 'and without a usable picker');
+	assert.equal(node('lobby-daily').disabled, true);
+	ui.renderLobby({ ...lobby, dailySelected: false }, 2);
+	assert.equal(note.hidden, true, 'the rule goes away with the Daily');
 
 	// Horde: rules and length, then the boss and the win rule.
 	const horde = { ...lobby, ruleset: 'horde', map: null, bossSchedule: { type: 'boss', at: 720 }, players: lobby.players.map((p, i) => ({ ...p, role: i ? 'hero' : 'director' })) };

@@ -52,6 +52,8 @@ const measure = (p) => p.evaluate(() => {
 		heroes: box('lobby-heroes'), players: box('lobby-players'), ready: box('lobby-ready'), start: box('lobby-start'),
 		visiblePickers: pickers.length, enabledPickers: pickers.filter((b) => !b.disabled).length,
 		conditions: document.getElementById('lobby-conditions')?.closest('[hidden]') ? null : document.getElementById('lobby-conditions')?.textContent ?? null,
+		note: document.getElementById('lobby-conditions-note')?.checkVisibility() ? document.getElementById('lobby-conditions-note').textContent : null,
+		progressWarningVisible: [...document.querySelectorAll('#screen-lobby p')].some((e) => e.checkVisibility() && /обычный прогресс не начисляется/.test(e.textContent)),
 		settings: document.getElementById('lobby-settings') ? { hidden: document.getElementById('lobby-settings').hidden, open: document.getElementById('lobby-settings').open } : null,
 		hScroll: document.documentElement.scrollWidth > innerWidth || (panel && panel.scrollWidth > panel.clientWidth),
 	};

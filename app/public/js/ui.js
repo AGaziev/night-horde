@@ -55,6 +55,9 @@ export function fmtTime(sec) {
 	return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
 }
 
+// What a Daily run gives instead of the usual progress; the host reads it in the panel, a guest under the line (#143).
+export const DAILY_REWARD_RULE = 'В испытании повторы без ограничений. Отдельные рекорды и отметка за победу; обычный прогресс не начисляется. Случайные находки могут отличаться.';
+
 // #143: one line with the room conditions, the same for the host (panel summary) and the guests.
 export const RULESET_NAMES = Object.freeze({ pve: 'Вместе против ночи', [HORDE_RULESET]: 'Орда против героев' });
 export function lobbyConditions(lobby) {
@@ -425,7 +428,7 @@ export class UI {
 		$('lobby-daily-title').textContent = lobby.daily ? dailyLabel(lobby.daily) : '';
 		$('lobby-daily-description').textContent = lobby.daily?.description ?? '';
 		$('lobby-daily-hint').textContent = (lobby.startsAt != null ? 'Условия зафиксированы до старта. ' : isHost ? 'Выбирает хост. ' : 'Условия выбирает хост. ')
-			+ 'В испытании повторы без ограничений. Отдельные рекорды и отметка за победу; обычный прогресс не начисляется. Случайные находки могут отличаться.';
+			+ DAILY_REWARD_RULE;
 		this.renderDuoBook();
 		const readyBtn = $('lobby-ready');
 		readyBtn.textContent = myReady ? '✓ Готов' : 'Готов';
@@ -461,7 +464,7 @@ export class UI {
 		}
 		this.lastConditions = text;
 		const note = horde ? `${scheduledBoss(lobby.bossSchedule)} · герои побеждают, убив босса или продержавшись 15 минут`
-			: lobby.dailySelected === true ? (lobby.daily?.description ?? '') : '';
+			: lobby.dailySelected === true ? [lobby.daily?.description, DAILY_REWARD_RULE].filter(Boolean).join(' ') : '';
 		const noteEl = $('lobby-conditions-note');
 		if (noteEl.textContent !== note) noteEl.textContent = note;
 		noteEl.hidden = !note;
