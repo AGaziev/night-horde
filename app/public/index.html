@@ -298,6 +298,18 @@
 		<p class="horde-help">1–4 — отряд; затем нажмите на поле за красными окружностями. Камера: перетаскивание, WASD / стрелки.</p>
 	</section>
 
+	<!-- #9: catch-up draft of a latecomer; the level-up panel above it holds the cards -->
+	<section id="screen-late" class="screen screen-late" hidden aria-labelledby="late-title">
+		<div class="panel late-panel">
+			<h1 id="late-title" class="late-title">Догоняете отряд</h1>
+			<p id="late-info" class="late-info" aria-live="polite"></p>
+			<p id="late-clock" class="muted small"></p>
+			<ul id="late-players" class="late-players" aria-label="Отряд в забеге"></ul>
+			<p class="muted small">Общий таймер не останавливается. После последней карточки герой появится рядом с союзником. Награды за этот забег не начисляются.</p>
+			<button id="late-leave" class="btn btn-ghost btn-small" type="button">Выйти из комнаты</button>
+		</div>
+	</section>
+
 	<!-- Level-up -->
 	<div id="levelup" class="levelup" hidden>
 		<div class="levelup-title"><span id="levelup-title-text">Новый уровень!</span> <span id="levelup-pending" class="muted"></span></div>

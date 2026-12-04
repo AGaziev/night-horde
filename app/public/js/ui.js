@@ -66,7 +66,7 @@ function eventLabel(ev) {
 export class UI {
 	constructor() {
 		this.screen = null;
-		this.screens = { menu: $('screen-menu'), lobby: $('screen-lobby'), over: $('screen-over') };
+		this.screens = { menu: $('screen-menu'), lobby: $('screen-lobby'), late: $('screen-late'), over: $('screen-over') };
 		this.hud = $('hud');
 		this.levelup = $('levelup');
 		this.cache = Object.create(null);
@@ -98,13 +98,14 @@ export class UI {
 		for (const [k, node] of Object.entries(this.screens)) node.hidden = k !== name;
 		this.hud.hidden = name !== 'game' && name !== 'over';
 		this.resetCaravan();
-		if (name !== 'game') this.hideOffer();
+		if (name !== 'game' && name !== 'late') this.hideOffer();
+		if (name !== 'late') clearInterval(this.lateTimer);
 		$('connecting').hidden = true;
 		if (focused && Object.values(this.screens).some(node => node.hidden && node.contains(focused))) this.focusScreen();
 	}
 
 	focusScreen() {
-		const preferred = $({ game: 'game', over: 'over-again', lobby: 'lobby-start', menu: 'menu-create' }[this.screen]);
+		const preferred = this.screen === 'late' ? $('levelup-cards').querySelector('button') ?? $('late-leave') : $({ game: 'game', over: 'over-again', lobby: 'lobby-start', menu: 'menu-create' }[this.screen]);
 		const target = preferred && !preferred.hidden && !preferred.disabled ? preferred : this.screens[this.screen]?.querySelector('button:not([hidden]):not(:disabled)');
 		if (target?.tagName === 'CANVAS') target.tabIndex = -1;
 		target?.focus({ preventScroll: true });
@@ -479,6 +480,37 @@ export class UI {
 			$('pause-sub').textContent = this.modeText || '';
 			$('pause-resume').focus({ preventScroll: true });
 		}
+	}
+
+	// #9: the catch-up draft of a latecomer. The shared clock goes on, so it ticks here from the server's time.
+	renderLate(msg) {
+		const hero = HEROES[msg.hero]?.name ?? '';
+		this.lateLevel = msg.level | 0;
+		this.setLatePicks(msg.picks | 0);
+		const box = $('late-players');
+		box.textContent = '';
+		for (const p of msg.players ?? []) {
+			const li = el('li');
+			const dot = el('i');
+			dot.style.background = p.color;
+			li.append(dot, el('span', '', `${p.name} · ${HEROES[p.hero]?.name ?? ''} · ур. ${p.level}`));
+			box.appendChild(li);
+		}
+		$('late-title').textContent = hero ? `Догоняете отряд: ${hero}` : 'Догоняете отряд';
+		const len = +msg.len || 0, from = performance.now() - (+msg.time || 0) * 1000;
+		const until = +msg.until || 0;
+		const tick = () => {
+			const now = (performance.now() - from) / 1000;
+			$('late-clock').textContent = `Забег идёт: ${fmtTime(now)} из ${fmtTime(len)}`
+				+ (until ? ` · выйти на поле можно до ${fmtTime(until)} (осталось ${fmtTime(Math.max(0, until - now))})` : '');
+		};
+		clearInterval(this.lateTimer);
+		tick();
+		this.lateTimer = setInterval(tick, 1000);
+	}
+
+	setLatePicks(left) {
+		$('late-info').textContent = `Уровень ${this.lateLevel} · осталось выбрать: ${left}`;
 	}
 
 	// Level-up panel
