@@ -12,6 +12,8 @@ import { setupRunHistory } from './run-history.js';
 import { setupFeedback } from './feedback.js';
 import { setupCombinations } from './combinations.js';
 import { setupLobbyInvites } from './lobby-invites.js';
+import { renderCosmetics, cosmeticTag } from './cosmetics.js';
+import { COSMETICS, cosmeticOwned, sanitizeCosmetic } from '/shared/cosmetics.js';
 import { HORDE_RULESET, HORDE_SECONDS } from '/shared/horde-content.js';
 import { HordeUI } from './horde-ui.js';
 import { VISUAL_KEY, loadVisual, saveVisual, syncVisual } from './visual.js';
@@ -47,6 +49,7 @@ for (const [id, dir] of [['spectate-prev', -1], ['spectate-next', 1]]) {
 	$(id).addEventListener('click', e => { game.spectateStep(dir); if (e.detail !== 0) e.currentTarget.blur(); });
 }
 const hordeUI = new HordeUI({ game, net, renderer, canvas, ui });
+ui.lookTag = cosmeticTag;
 game.visual = loadVisual();
 
 // Hero unlocks live in this browser: totals of per-run stats the server sends in `over`.
@@ -58,12 +61,16 @@ const readJson = (k) => { try { return JSON.parse(store.get(k) || '{}') || {}; }
 const ach = { stats: readJson('nh.ach') };
 const unlocked = () => new Set(unlockAll ? Object.keys(HEROES) : unlockedHeroes(ach.stats));
 const savedHero = store.get('nh.hero');
+// #19: chosen look; guests keep it here, for a portal user the server's choice replaces it (prog).
+const cosOpen = (id) => !id || unlockAll || cosmeticOwned(ach.stats, id);
+const savedCos = sanitizeCosmetic(store.get('nh.cos'));
 
 const state = {
 	me: null,
 	name: '',
 	hero: HEROES[savedHero] && unlocked().has(savedHero) ? savedHero : START_HEROES[0],
 	mode: MODES[store.get('nh.mode')] ? store.get('nh.mode') : DEFAULT_MODE,
+	cos: cosOpen(savedCos) ? savedCos : null,
 	lobby: null,
 	host: null,
 	myReady: false,
@@ -104,7 +111,7 @@ function joinRoom(code) {
 		ui.toast('Введите код комнаты');
 		return;
 	}
-	net.send({ t: 'join', code, hero: state.hero, heroes: [...unlocked()] });
+	net.send({ t: 'join', code, hero: state.hero, heroes: [...unlocked()], cos: state.cos });
 }
 
 function joinInvitedRoom(currentCode) {
@@ -166,7 +173,25 @@ net.on('prog', (msg) => {
 	rememberDuos(msg.duos);
 	ui.setUnlocks(unlocked(), ach.stats);
 	ui.setLords(ach.stats.lords);
+	// A look chosen before the server object was read is handed over once; afterwards the server's choice wins.
+	if (msg.cos === null && state.cos && !state.cosSent) {
+		state.cosSent = true;
+		net.send({ t: 'cos', id: state.cos });
+	} else setCos(sanitizeCosmetic(msg.cos));
+	drawCosmetics();
 });
+
+function setCos(id) {
+	state.cos = id;
+	store.set('nh.cos', id ?? '');
+}
+
+function drawCosmetics() {
+	const stats = unlockAll ? Object.fromEntries(Object.values(COSMETICS).map((c) => [c.stat, c.need])) : ach.stats;
+	renderCosmetics($('lobby-cosmetics'), {
+		stats, current: state.cos, onPick: (id) => net.send({ t: 'cos', id }), onLocked: (text) => ui.toast(text, 'info'),
+	});
+}
 
 net.on('top', (msg) => ui.renderTop(msg));
 
@@ -193,6 +218,8 @@ net.on('lobby', (msg) => {
 	lobbyInvites.update(msg, state.me);
 	const mine = (msg.players || []).find((p) => p.pid === state.me);
 	if (mine && HEROES[mine.hero]) state.hero = mine.hero;
+	if (mine && 'cos' in mine) setCos(sanitizeCosmetic(mine.cos));
+	drawCosmetics();
 	joinInvitedRoom(msg.code);
 });
 
@@ -546,7 +573,7 @@ $('menu-name').addEventListener('change', (e) => {
 	store.set('nh.name', name);
 	net.send({ t: 'name', name });
 });
-$('menu-create').addEventListener('click', () => net.send({ t: 'create', hero: state.hero, mode: state.mode, heroes: [...unlocked()] }));
+$('menu-create').addEventListener('click', () => net.send({ t: 'create', hero: state.hero, mode: state.mode, heroes: [...unlocked()], cos: state.cos }));
 $('menu-join').addEventListener('click', () => joinRoom($('menu-code').value));
 $('menu-code').addEventListener('keydown', (e) => {
 	if (e.key === 'Enter') joinRoom(e.target.value);

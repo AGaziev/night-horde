@@ -31,6 +31,7 @@ import { newSupport, supportStats, activeWardGift, expireWardGift, canReceiveWar
 import { SnapshotEncoder, PROTO, isLegacy, isCompatible } from './snapshot-codec.js';
 import { HordeMode } from './horde-mode.js';
 import { HORDE_ARENA, HORDE_LIMITS, HORDE_MAX_HEROES, HORDE_RULESET, HORDE_SECONDS, HORDE_BOSS_AT, HORDE_BOSS_TYPE, HORDE_COMBAT, clampHordePosition } from '../public/shared/horde-content.js';
+import { sanitizeCosmetic } from '../public/shared/cosmetics.js';
 import { movingCircleImpact, circleOverlapsRect } from '../public/shared/combat-geometry.js';
 import { requestDash, stepMobility, mobilitySnapshot, dashContactTime, hasActualDash } from './mobility.js';
 import { contactFrame, applyContact, finishContactFrame } from '../public/shared/contact-time.js';
@@ -347,7 +348,7 @@ export class Room {
 		return true;
 	}
 
-	addPlayer(pid, name, hero, unlocked = null, uid = null) {
+	addPlayer(pid, name, hero, unlocked = null, uid = null, cos = null) {
 		if (this.state !== 'lobby') return 'Игра уже идёт';
 		if (this.isHorde && !isCompatible(pid)) return 'Игра обновилась — обновите страницу (F5), чтобы играть за орду';
 		if (this.members.size >= this.maxMembers) return 'Комната заполнена';
@@ -356,7 +357,7 @@ export class Room {
 		const color = PLAYER_COLORS.find((c) => !usedColors.has(c)) ?? PLAYER_COLORS[0];
 		let pick = sanitizeHero(hero) ?? 'knight';
 		if (unlocked && !unlocked.has(pick)) pick = unlocked.has('knight') ? 'knight' : unlocked.values().next().value;
-		this.members.set(pid, { pid, name, hero: pick, role: 'hero', ready: false, color, unlocked, uid });
+		this.members.set(pid, { pid, name, hero: pick, role: 'hero', ready: false, color, unlocked, uid, cos: sanitizeCosmetic(cos) });
 		if (this.host === null) this.host = pid;
 		this.sendLobby();
 		return null;
@@ -465,7 +466,7 @@ export class Room {
 			bossSchedule: this.isHorde ? { type: HORDE_BOSS_TYPE, at: HORDE_BOSS_AT } : null,
 			startsAt: this.startsAt, serverNow: Date.now(),
 			inviteBatchId: this.inviteBatch?.id ?? null, inviteRevision: this.inviteRevision,
-			players: [...this.members.values()].map(({ pid, name, hero, ready, color, role }) => ({ pid, name, hero, ready, color, role })),
+			players: [...this.members.values()].map(({ pid, name, hero, ready, color, role, cos }) => ({ pid, name, hero, ready, color, role, cos: cos ?? null })),
 		};
 	}
 
@@ -551,6 +552,13 @@ export class Room {
 				}
 				break;
 			}
+			case 'cos':
+				// #19: look in the lobby only; ownership of a portal user is checked by the server before this.
+				if (this.state === 'lobby') {
+					m.cos = sanitizeCosmetic(msg.id);
+					this.sendLobby();
+				}
+				break;
 			case 'heroes':
 				// A hero opened during the session (end of a run): the client resends its list.
 				m.unlocked = sanitizeUnlocked(msg.heroes) ?? m.unlocked;
@@ -5948,7 +5956,7 @@ export class Hub {
 				room.onRunEnd = this.onRunEnd;
 				room.setMode(msg.mode);
 				this.rooms.set(room.code, room);
-				room.addPlayer(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid);
+				room.addPlayer(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid, msg.cos);
 				if (msg.ruleset === HORDE_RULESET) { room.setRuleset(HORDE_RULESET); room.sendLobby(); }
 				p.room = room;
 				this.pushRooms();
@@ -5967,7 +5975,7 @@ export class Hub {
 				if (room.size >= room.maxMembers) return err('Комната заполнена');
 				if (room.isHorde && p.uid !== null && p.uid !== undefined && [...room.members.values()].some((m) => m.uid !== null && m.uid !== undefined && String(m.uid) === String(p.uid))) return err('В Орде один пользователь может занимать только одно место');
 				this.leaveRoom(pid);
-				const e = room.addPlayer(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid);
+				const e = room.addPlayer(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid, msg.cos);
 				if (e) return err(e);
 				p.room = room;
 				this.pushRooms();

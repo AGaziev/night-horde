@@ -354,6 +354,9 @@ export class UI {
 			const hero = HEROES[p.hero];
 			if (isDirector) li.appendChild(el('span', 'tag tag-mode', 'За орду'));
 			else if (hero) li.appendChild(el('span', 'tag', hero.name));
+			// #19: look badge, provided by main.js (cosmetics.js) so ui.js keeps its imports.
+			const look = !isDirector && this.lookTag?.(p.cos);
+			if (look) li.appendChild(look);
 			if (p.pid === lobby.host) li.appendChild(el('span', 'tag tag-host', 'хост'));
 			if (p.pid === me) li.appendChild(el('span', 'tag tag-me', 'вы'));
 			if (p.pid === me && this.lords > 0) {
