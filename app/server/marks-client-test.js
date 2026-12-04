@@ -163,6 +163,18 @@ try {
 	input.onSpectate = (d) => spectate.push(d);
 	key('KeyQ'); key('KeyE');
 	assert.deepEqual(spectate, [-1, 1], 'spectator keys Q/E are untouched');
+	let back = 0;
+	input.onReturnCamera = () => back++;
+	key('KeyF');
+	assert.equal(back, 1, '#129: F returns the camera to the own body');
+	key('KeyF', { repeat: true });
+	key('KeyF', { target: { tagName: 'INPUT' } });
+	key('KeyF', { target: { tagName: 'TEXTAREA' } });
+	key('KeyF', { ctrlKey: true }); key('KeyF', { metaKey: true }); key('KeyF', { altKey: true });
+	assert.equal(back, 1, 'F ignores auto-repeat, text fields and Ctrl/Cmd/Alt+F');
+	input.enabled = false; key('KeyF'); input.enabled = true;
+	assert.equal(back, 1, 'F is off outside the run');
+	assert.deepEqual(spectate, [-1, 1], 'F does not cycle allies');
 	console.log('Team marks client: snapshot, lifetime, arrows, arena label, HUD buttons, tap/click/keys, cooldown, solo/horde, text-only output: OK');
 } finally {
 	fs.rmSync(tmp, { recursive: true, force: true });
