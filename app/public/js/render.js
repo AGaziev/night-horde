@@ -10,6 +10,7 @@ import { Overlay, DprController } from './display.js';
 import { MapArt } from './map-art.js';
 import { mapSpeedAt } from '/shared/maps.js';
 import { HORDE_LIMITS, HORDE_PACKS } from '/shared/horde-content.js';
+import { BUBBLE, bubbleLayout, wrapLines, placeBubbles } from './chat-bubbles.js';
 
 // The inventory row already describes the only active attack. Parts are lineage metadata.
 const visualWeapons = (list) => Array.isArray(list) ? list : [];
@@ -131,7 +132,8 @@ export class Renderer {
 		this.zoom = this.baseZoom;
 	}
 
-	draw(game, dt) {
+	// bubbles: ChatBubbles (#144) or null; tests and old callers pass nothing.
+	draw(game, dt, bubbles = null) {
 		const ctx = this.ctx;
 		const { w, h, dpr } = this;
 		const z = this.zoom = this.baseZoom * (game.isDirector() ? game.directorCamera.zoom : 1);
@@ -218,6 +220,8 @@ export class Renderer {
 			ctx.fillRect(0, 0, w, h);
 			ctx.globalAlpha = 1;
 		}
+		this.bubbles = bubbles;
+		if (inGame && bubbles) this.drawChatBubbles(ctx, game, bubbles, now);
 		this.overlay.hurt(inGame ? game.hurtFlash : 0);
 		this.overlay.peak(inGame ? game : null);
 		this.overlay.arrows(inGame ? this.arrowList(game, now) : null);
@@ -3562,8 +3566,12 @@ export class Renderer {
 			if (this.onScreen(s)) continue;
 			const meta = game.meta(pid);
 			const d = Math.hypot(s.x - this.w / 2, s.y - this.h / 2);
+			const say = this.bubbles?.teaser(pid, meta.name, now);
 			if (row[P.st] === 1) {
 				out.push(this.edgeArrow(s, { pulse: pulse * 1.1, color: '#ff5252', name: shortName(meta.name), icon: '✝', kind: 'down' }));
+			} else if (say) {
+				// #144: an off-screen author's phrase rides on their own arrow instead of a new one.
+				out.push(this.edgeArrow(s, { pulse: 0.9, color: meta.color, name: say, icon: '💬', kind: 'chat' }));
 			} else {
 				allies.push({ sx: s.x, sy: s.y, d, ang: Math.atan2(s.y - this.h / 2, s.x - this.w / 2), color: meta.color, name: meta.name, n: 1 });
 			}
@@ -3635,6 +3643,125 @@ export class Renderer {
 
 		// Downed allies last: drawn on top of everything else.
 		out.sort((p, q) => (p.kind === 'down') - (q.kind === 'down'));
+		return out;
+	}
+
+	// #144 chat bubbles in screen pixels above the author's name, under the DOM HUD and the chat panel. Each bubble is
+	// rendered once into its own small canvas (the only measureText calls); a frame places and blits them. Over an
+	// attack warning a bubble turns into a ghost, it is never moved down onto the fight.
+	drawChatBubbles(ctx, game, bubbles, now) {
+		const live = bubbles.live(now);
+		if (!live.length) return;
+		this.updateArrowBox(now);
+		const items = this.bubbleBuf ??= [];
+		items.length = 0;
+		const lay = bubbleLayout(this.w, this.h);
+		const pos = this.bubblePos ??= { x: 0, y: 0 };
+		const rows = game.view.b?.pMap;
+		for (const b of live) {
+			if (!game.playerPos(b.pid, pos)) continue;
+			const art = this.bubbleArt(b, game.meta(b.pid).color, lay);
+			if (!art) continue;
+			const row = rows?.get(b.pid);
+			const s = this.toScreen(pos.x, pos.y - BUBBLE.head, pos);
+			items.push({ pid: b.pid, x: s.x, y: s.y, w: art.w, h: art.h, born: b.born, dotW: 22, dotH: 14, b, art, down: row?.[P.st] === 1 });
+		}
+		if (!items.length) return;
+		const view = { w: this.w, h: this.h, top: Math.max(BUBBLE.margin, this.arrowBox.t - 20) };
+		const placed = placeBubbles(items, view, this.warnRects(game), lay.visible);
+		const dpr = this.dpr, px = (v) => Math.round(v * dpr) / dpr;
+		const calm = this.reducedMotion ??= !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+		// Oldest first, so the newest bubble ends on top.
+		for (let i = placed.length - 1; i >= 0; i--) {
+			const p = placed[i], b = p.b, bottom = p.top + p.h;
+			ctx.globalAlpha = b.alpha * (p.ghost ? BUBBLE.ghost : 1) * (p.down ? BUBBLE.downed : 1);
+			const frame = p.dot ? '#8b95a5' : p.art.frame;
+			// Tail from the bubble to the author's head point.
+			const tip = Math.max(p.tailX - 3, Math.min(p.tailX + 3, p.x));
+			ctx.fillStyle = '#05060a';
+			ctx.beginPath(); ctx.moveTo(p.tailX - 5.5, bottom - 2); ctx.lineTo(p.tailX + 5.5, bottom - 2); ctx.lineTo(tip, p.y + 1); ctx.closePath(); ctx.fill();
+			ctx.fillStyle = frame;
+			ctx.beginPath(); ctx.moveTo(p.tailX - 3, bottom - 2); ctx.lineTo(p.tailX + 3, bottom - 2); ctx.lineTo(tip, p.y - 1); ctx.closePath(); ctx.fill();
+			if (p.dot) { this.drawSpeechDot(ctx, px(p.left), px(p.top), p.w, p.h, p.art.color); continue; }
+			const sc = calm ? 1 : b.scale;
+			const dx = !calm && b.shout && b.age < BUBBLE.shake ? Math.sin(b.age * 70) * 3 * (1 - b.age / BUBBLE.shake) : 0;
+			if (sc < 1) ctx.drawImage(p.art.canvas, p.tailX + (p.left - p.tailX) * sc, bottom + (p.top - bottom) * sc, p.w * sc, p.h * sc);
+			else ctx.drawImage(p.art.canvas, px(p.left + dx), px(p.top), p.w, p.h);
+		}
+		ctx.globalAlpha = 1;
+	}
+
+	// «…» over a hero whose bubble did not fit: said something, read it in the chat.
+	drawSpeechDot(ctx, x, y, w, h, color) {
+		ctx.fillStyle = '#05060a';
+		ctx.fillRect(x + 2, y, w - 4, h); ctx.fillRect(x, y + 2, w, h - 4);
+		ctx.fillStyle = color;
+		ctx.fillRect(x + 2, y + 1, w - 4, h - 2); ctx.fillRect(x + 1, y + 2, w - 2, h - 4);
+		ctx.fillStyle = '#11141d';
+		ctx.fillRect(x + 3, y + 3, w - 6, h - 6);
+		ctx.fillStyle = '#f4f6fb';
+		for (let k = 0; k < 3; k++) ctx.fillRect(x + w / 2 - 6 + k * 5, y + h / 2 - 1, 2, 2);
+	}
+
+	// One bubble picture: a stepped dark frame (the pixel look of the HUD) with a border in the author's colour, gold
+	// for a chorus (with the author's colour as an inner strip), torn edges for a shout; one or two lines of text.
+	// Rebuilt only when the scale, layout, colour or kind changes.
+	bubbleArt(b, color, lay) {
+		const dpr = this.dpr, kind = b.chorus ? 'chorus' : b.shout ? 'shout' : 'say';
+		const key = dpr + '|' + lay.maxW + '|' + lay.lines + '|' + color + '|' + kind;
+		if (b.art?.key === key) return b.art;
+		const canvas = makeCanvas(1, 1);
+		const g = canvas?.getContext('2d');
+		if (!g) return null;
+		const size = b.shout ? (lay.phone ? BUBBLE.shoutFont - 1 : BUBBLE.shoutFont) : BUBBLE.font;
+		const lineH = b.shout ? BUBBLE.shoutLineH : BUBBLE.lineH;
+		const font = `${b.shout ? 800 : 600} ${size}px system-ui, sans-serif`;
+		const inner = lay.maxW - BUBBLE.padX * 2;
+		g.font = font;
+		const lines = wrapLines((t) => g.measureText(t).width, b.text, inner, lay.lines);
+		let tw = 0;
+		for (const l of lines) tw = Math.max(tw, g.measureText(l).width);
+		const w = Math.ceil(Math.min(lay.maxW, Math.max(30, tw + BUBBLE.padX * 2)));
+		const h = BUBBLE.padY * 2 + lines.length * lineH;
+		canvas.width = Math.ceil(w * dpr);
+		canvas.height = Math.ceil(h * dpr);
+		g.setTransform(dpr, 0, 0, dpr, 0, 0);
+		const frame = b.chorus ? '#ffd54f' : color;
+		const step = (x, y, ww, hh, k) => { g.fillRect(x + k, y, ww - 2 * k, hh); g.fillRect(x, y + k, ww, hh - 2 * k); };
+		g.fillStyle = '#05060a'; step(0, 0, w, h, 3);
+		g.fillStyle = frame; step(1, 1, w - 2, h - 2, 2);
+		g.fillStyle = '#11141d'; step(3, 3, w - 6, h - 6, 1);
+		if (b.shout) {
+			// Torn edges: notches along the top and bottom border.
+			g.fillStyle = '#05060a';
+			for (let x = 7; x < w - 7; x += 9) { g.fillRect(x, 0, 3, 2); g.fillRect(x + 4, h - 2, 3, 2); }
+		}
+		if (b.chorus) { g.fillStyle = color; g.fillRect(3, 4, 2, h - 8); }
+		g.textBaseline = 'top';
+		g.textAlign = 'left';
+		g.font = font;
+		g.fillStyle = b.chorus ? '#fff3c4' : '#f4f6fb';
+		lines.forEach((l, i) => g.fillText(l, BUBBLE.padX, BUBBLE.padY + i * lineH + 1));
+		b.art = { key, canvas, w, h, color, frame, lines, kind };
+		return b.art;
+	}
+
+	// Screen boxes of the live attack warnings (circles and boss lanes) for the bubble layout.
+	warnRects(game) {
+		const out = this.warnRectBuf ??= [];
+		out.length = 0;
+		const z = this.zoom, a = this.warnA ??= { x: 0, y: 0 }, c = this.warnC ??= { x: 0, y: 0 };
+		for (const w of game.warns) {
+			this.toScreen(w.x, w.y, a);
+			const r = w.r * z;
+			out.push({ x0: a.x - r, y0: a.y - r, x1: a.x + r, y1: a.y + r, cx: a.x, cy: a.y, r });
+		}
+		for (const l of game.blines) {
+			this.toScreen(l.x1, l.y1, a);
+			this.toScreen(l.x2, l.y2, c);
+			const r = l.w * z / 2;
+			out.push({ x0: Math.min(a.x, c.x) - r, y0: Math.min(a.y, c.y) - r, x1: Math.max(a.x, c.x) + r, y1: Math.max(a.y, c.y) + r });
+		}
 		return out;
 	}
 
@@ -3819,6 +3946,16 @@ export class Renderer {
 		ctx.lineWidth = 1;
 		ctx.stroke();
 	}
+}
+
+// #144: an offscreen canvas for a chat bubble picture; null where there is no canvas (tests without DOM).
+function makeCanvas(w, h) {
+	if (typeof OffscreenCanvas === 'function') return new OffscreenCanvas(w, h);
+	if (typeof document === 'undefined' || !document.createElement) return null;
+	const c = document.createElement('canvas');
+	c.width = w;
+	c.height = h;
+	return c;
 }
 
 // Names on arrows are kept short so a label fits next to the screen edge on a phone.
