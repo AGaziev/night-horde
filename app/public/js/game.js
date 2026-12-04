@@ -28,6 +28,7 @@ const MAX_PENDING_POSITIONS = 256;
 const MAX_SNAPS = 8;
 const MAX_PARTICLES = 700;
 const MAX_NUMBERS = 90;
+export const COAL_LIFE = 0.25; // flight of a «Уголёк» coal, s
 const HORDE_FX_KINDS = new Set(['venom', 'frost', 'storm', 'ember', 'reaper', 'arbalest', 'barrier', 'conductor', 'heal']);
 const MAX_HORDE_FX = 80;
 // Enemies are flat records of E_STRIDE: [id, type, x, y, hpPct, stateBits].
@@ -104,6 +105,7 @@ export class Game {
 		// Damage numbers 'all' | 'crits' | 'off' and effects 'full' | 'lite' (Issue #11); main.js loads them from visual.js.
 		this.visual = { numbers: 'all', effects: 'full' };
 		this.zaps = [];
+		this.coals = []; // «Уголёк» heat jumping to a neighbour (Issue #150)
 		this.slashes = [];
 		this.rings = [];
 		this.wireFx = []; // Растяжка (#148): a thread just strung across a pack or cutting someone flashes on top of the crowd
@@ -168,6 +170,7 @@ export class Game {
 		this.numbers.length = 0;
 		this.particles.length = 0;
 		this.zaps.length = 0;
+		this.coals.length = 0;
 		this.slashes.length = 0;
 		this.rings.length = 0;
 		this.wireFx.length = 0;
@@ -1170,10 +1173,11 @@ export class Game {
 		this.sound?.fx(ev, this);
 		switch (ev[0]) {
 			case 'hit': {
-				const crit = ev[4] === 1;
+				const crit = ev[4] === 1, fire = ev[4] === 2; // 2: fire over time (burn, «Уголёк» heat), drawn orange
 				const shown = this.visual.numbers === 'all' || (this.visual.numbers === 'crits' && crit);
-				if (shown && (this.numbers.length < MAX_NUMBERS || crit)) {
-					this.numbers.push({ x: +ev[1] + (Math.random() - 0.5) * 10, y: +ev[2] - 10, v: Math.round(+ev[3] || 0), t: 0, crit, mine: crit && ev[5] === this.me });
+				// Fire ticks yield first when the screen is full of numbers, so weapon hits stay readable.
+				if (shown && (this.numbers.length < (fire ? MAX_NUMBERS * 0.75 : MAX_NUMBERS) || crit)) {
+					this.numbers.push({ x: +ev[1] + (Math.random() - 0.5) * 10, y: +ev[2] - 10, v: Math.round(+ev[3] || 0), t: 0, crit, fire, mine: crit && ev[5] === this.me });
 				}
 				if (crit) this.burst(+ev[1], +ev[2] - 6, ev[5] === this.me ? '#ffee58' : '#fff59d', ev[5] === this.me ? 6 : 3, 2);
 				break;
@@ -1197,6 +1201,9 @@ export class Game {
 			}
 			case 'zap':
 				this.zaps.push({ pts: jagged(+ev[1], +ev[2], +ev[3], +ev[4]), t: 0 });
+				break;
+			case 'coal':
+				if (this.coals.length < 40) this.coals.push({ x1: +ev[1], y1: +ev[2], x2: +ev[3], y2: +ev[4], t: 0 });
 				break;
 			case 'slash':
 				this.slashes.push({ pid: ev[1], dir: ev[2] < 0 ? -1 : 1, range: +ev[3] || 110, width: +ev[4] || 40, x: ev.length >= 7 ? +ev[5] : null, y: ev.length >= 7 ? +ev[6] : null, impactAt: +ev[7] || 0, t: 0 });
@@ -1504,6 +1511,7 @@ export class Game {
 			return p.t < p.life;
 		});
 		compact(this.zaps, (z) => (z.t += dt) < 0.25);
+		compact(this.coals, (c) => (c.t += dt) < COAL_LIFE);
 		compact(this.slashes, (s) => (s.t += dt) < 0.22);
 		compact(this.rings, (r) => (r.t += dt) < r.life);
 		compact(this.wireFx, (w) => (w.t += dt) < w.life);
