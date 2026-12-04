@@ -67,6 +67,8 @@ function shade(hex, k) {
 	return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
 }
 
+const byFeet = (a, b) => a.feet - b.feet;
+
 export class Renderer {
 	constructor(canvas) {
 		this.canvas = canvas;
@@ -786,9 +788,24 @@ export class Renderer {
 
 		this.drawWindupWarnings(ctx, cnt, now);
 		for (let ty = 0; ty < TYPE_COUNT; ty++) if (!BOSS_SET.has(ty)) this.drawType(ctx, ty, cnt[ty], now);
-		for (const el of elites) this.drawElite(ctx, el, now);
-		// Bosses last (Issue #42): spitters, bloaters and elites must not cover the boss and its windup glow.
-		for (const ty of BOSS_SET) for (let k = 0; k < cnt[ty]; k++) this.drawBoss(ctx, this.ex[ty][k], this.ey[ty][k], now, ty, this.est[ty][k], this.eid[ty][k], this.edx[ty][k]);
+		// Bosses and elites after the horde (Issue #42), among themselves by depth (Issue #136): lower feet on top.
+		const big = this.bigBuf ??= [], pool = this.bossPool ??= [];
+		big.length = 0;
+		for (const el of elites) { el.feet = el.y + ENEMIES[ENEMY_TYPES[el.type]].r * ELITE_R_MUL * 0.85; big.push(el); }
+		let used = 0;
+		for (const ty of BOSS_SET) for (let k = 0; k < cnt[ty]; k++) {
+			const b = pool[used] ??= { boss: true, type: 0, x: 0, y: 0, st: 0, id: 0, dx: 0, feet: 0 };
+			used++;
+			b.type = ty; b.x = this.ex[ty][k]; b.y = this.ey[ty][k]; b.st = this.est[ty][k]; b.id = this.eid[ty][k]; b.dx = this.edx[ty][k];
+			b.feet = b.y + ENEMIES[ENEMY_TYPES[ty]].r * 0.85;
+			big.push(b);
+		}
+		// Stable: on equal feet a boss (pushed after the elites) stays on top, as before.
+		if (big.length > 1) big.sort(byFeet);
+		for (const o of big) {
+			if (o.boss) this.drawBoss(ctx, o.x, o.y, now, o.type, o.st, o.id, o.dx);
+			else this.drawElite(ctx, o, now);
+		}
 		this.drawStates(ctx, cnt, now);
 
 		ctx.strokeStyle = '#ffb36b'; ctx.lineWidth = 1.5;
