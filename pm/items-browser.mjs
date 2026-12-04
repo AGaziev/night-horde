@@ -117,7 +117,7 @@ try {
 		assert.equal(picked.relics.length, 1, 'the picked item is in the slot');
 		assert.equal(hud.titles.length, 2);
 		assert.ok(hud.titles.some((t) => /Теневой якорь — активный предмет \(F\)/.test(t)));
-		assert.match(button.text, /Теневой якорь · F/);
+		assert.match(button.text, label === 'desktop' ? /Теневой якорь · F/ : /Теневой якорь$/);
 		assert.match(button.aria, /можно применить/);
 		assert.equal(button.disabled, false);
 		assert.ok(button.rect.height >= 48 && button.rect.width >= 48, 'a 48 px target');

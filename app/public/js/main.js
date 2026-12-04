@@ -532,7 +532,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 		case 'relic': {
 			const R = RELICS[arg2];
 			if (!R) break;
-			if (arg === state.me) ui.banner(`Предмет: ${R.icon} ${R.name}${R.type === 'active' ? ' — клавиша F' : ''}`);
+			if (arg === state.me) ui.banner(`Предмет: ${R.icon} ${R.name}${R.type === 'active' ? (touchOnly.matches ? ' — кнопка у рывка' : ' — клавиша F') : ''}`);
 			else ui.toast(`${game.meta(arg).name}: предмет «${R.name}»`, 'info');
 			break;
 		}
@@ -921,8 +921,10 @@ function updateItemButton() {
 	if (!id) return;
 	const R = RELICS[id], left = Math.ceil(game.relicRemaining(id));
 	const disabled = !game.isAlive() || game.frozen || !!game.offer || left > 0;
-	const label = left ? `${R.icon} ${R.name} · ${left}` : `${R.icon} ${R.name} · F`;
-	const accessible = left ? `${R.name}, перезарядка ${left} с` : `${R.name}: можно применить, клавиша F`;
+	// Touch screens have no F key: the label names only the item (like the dash after #160).
+	const key = touchOnly.matches ? '' : ' · F';
+	const label = left ? `${R.icon} ${R.name} · ${left}` : `${R.icon} ${R.name}${key}`;
+	const accessible = left ? `${R.name}, перезарядка ${left} с` : `${R.name}: можно применить${touchOnly.matches ? '' : ', клавиша F'}`;
 	if (btn.disabled !== disabled) btn.disabled = disabled;
 	if (btn.textContent !== label) btn.textContent = label;
 	if (btn.getAttribute('aria-label') !== accessible) btn.setAttribute('aria-label', accessible);
