@@ -416,7 +416,7 @@ net.on('rel', (msg) => {
 // #147: 20 s after the own fusion — a banner with the duo's measured dps against what its parts dealt right before it.
 net.on('duorep', (msg) => {
 	if (!game.running || !DUOS[msg.id] || !Number.isFinite(msg.after)) return;
-	ui.banner(duoReportText(DUOS[msg.id].name, msg.before, msg.after));
+	ui.banner(duoReportText(DUOS[msg.id].name, msg.before, msg.after), 'banner-report');
 });
 
 // v20: embers taken so far, for the HUD.

@@ -477,6 +477,8 @@ input[type="text"]:focus { border-color: var(--accent); }
 	text-shadow: 0 0 28px rgba(255, 193, 7, 0.95), 0 0 8px rgba(255, 236, 179, 0.9), 0 3px 6px #000;
 	animation-duration: 3.4s;
 }
+/* #147: the measured fusion report — a longer line with numbers, smaller and read a little longer. */
+.banner-report { font-size: clamp(1.05rem, 4.4vw, 2rem); color: #ffe082; animation-duration: 3.4s; overflow-wrap: anywhere; }
 @keyframes banner {
 	0% { opacity: 0; transform: translate(-50%, -50%) scale(1.6); }
 	12% { opacity: 1; transform: translate(-50%, -50%) scale(1); }

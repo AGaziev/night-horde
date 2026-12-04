@@ -30,7 +30,10 @@ const duoCard = (p) => p.evaluate(() => {
 	return { now: now?.textContent ?? null, nowPx: now ? parseFloat(getComputedStyle(now).fontSize) : 0,
 		nowVisible: !!now && now.getBoundingClientRect().width > 0, slot: c?.querySelector('.card-slot')?.textContent ?? null,
 		hscroll: se.scrollWidth > innerWidth + 1 || l.scrollWidth > l.clientWidth + 1,
-		index: [...document.querySelectorAll('#levelup-cards .card')].indexOf(c) };
+		index: [...document.querySelectorAll('#levelup-cards .card')].indexOf(c), rerollReachable: (() => {
+			const reroll = document.getElementById('levelup-reroll'); reroll.scrollIntoView({ block: 'nearest' });
+			const rb = reroll.getBoundingClientRect(); l.scrollTop = 0; return rb.top >= 0 && rb.bottom <= innerHeight + 1;
+		})() };
 });
 const hud = (p) => p.evaluate(() => {
 	const free = document.querySelector('#hud-weapons .hud-slot-free');
@@ -60,7 +63,8 @@ await host.waitForTimeout(9000);
 for (const [p, name, label, pick] of CLIENTS) {
 	for (let k = 0; k < 4; k++) if (await p.evaluate(() => !document.getElementById('levelup').hidden)) { await p.keyboard.press('Escape'); await p.waitForTimeout(200); }
 	cmd(['offer', name]);
-	await p.waitForFunction(() => [...document.querySelectorAll('#levelup-cards .card-duo')].some((c) => c.innerText.includes('Ракетница')), null, { timeout: 8000 });
+	const shown = await p.waitForFunction(() => [...document.querySelectorAll('#levelup-cards .card-duo')].some((c) => c.innerText.includes('Ракетница')), null, { timeout: 8000 }).then(() => true, () => false);
+	if (!shown) { await p.screenshot({ path: `${OUT}/${label}-nocard-${tag}.png` }); check(false, `${label}: карточка связки не появилась ${JSON.stringify(errors)}`); continue; }
 	await p.waitForTimeout(400);
 	const d = await duoCard(p);
 	await p.screenshot({ path: `${OUT}/${label}-card-${tag}.png` });
@@ -69,6 +73,7 @@ for (const [p, name, label, pick] of CLIENTS) {
 		check(d.nowVisible && d.nowPx >= 10, `${label}: строка «Сейчас» видна, ≥ 10 px (${d.nowPx})`);
 		check(d.slot?.startsWith('Займёт слот «Искра», слот «Петарда» освободится'), `${label}: строка слота на месте: «${d.slot}»`);
 		check(!d.hscroll, `${label}: карточка — нет горизонтальной прокрутки`);
+		check(d.rerollReachable, `${label}: «Перебросить» достижима прокруткой панели`);
 	}
 	if (pick === 'key') await p.keyboard.press(`Digit${d.index + 1}`);
 	else await p.locator('#levelup-cards .card').nth(d.index).tap();
@@ -76,7 +81,7 @@ for (const [p, name, label, pick] of CLIENTS) {
 	const h = await hud(p);
 	await p.screenshot({ path: `${OUT}/${label}-fused-${tag}.png` });
 	if (!BASE) {
-		check(/Связка: Ракетница · слот освобождён$/.test(h.banner), `${label}: баннер слияния: «${h.banner}»`);
+		check(/^(Новая связка|Связка): Ракетница · слот освобождён$/.test(h.banner), `${label}: баннер слияния: «${h.banner}»`);
 		check(h.free && h.slots === '2/6', `${label}: HUD — освобождённый слот отмечен (${h.slots}, «${h.freeTitle}»)`);
 		check(!h.hscroll, `${label}: HUD — нет горизонтальной прокрутки`);
 	}
@@ -85,7 +90,10 @@ for (const [p, name, label, pick] of CLIENTS) {
 await Promise.all(CLIENTS.map(async ([p, , label]) => {
 	const rep = await p.waitForFunction(() => { const b = document.getElementById('banner'); return !b.hidden && b.textContent.startsWith('Ракетница:') ? b.textContent : null; },
 		null, { timeout: 35000, polling: 100 }).then((h) => h.jsonValue(), () => null);
+	await p.waitForTimeout(600); // past the zoom-in of the banner animation
+	const box = await p.evaluate(() => { const r = document.getElementById('banner').getBoundingClientRect(); return { l: r.left, r: r.right, w: innerWidth }; });
 	await p.screenshot({ path: `${OUT}/${label}-report-${tag}.png` });
+	if (!BASE && rep) check(box.l >= 0 && box.r <= box.w + 0.5, `${label}: итог помещается в экран (${Math.round(box.l)}…${Math.round(box.r)} из ${box.w})`);
 	if (!BASE) check(/^Ракетница: \d[\d тыс.]* урона\/с( — было \d[\d тыс.]* \([+−]\d+%\))?$/.test(rep ?? ''), `${label}: итог через 20 с: «${rep}»`);
 }));
 check(errors.length === 0, 'нет ошибок страницы ' + JSON.stringify(errors));
