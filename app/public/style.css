@@ -723,6 +723,14 @@ input[type="text"]:focus { border-color: var(--accent); }
 	.levelup-actions .btn { flex: 1; padding: 6px 6px; font-size: 0.75rem; }
 	.levelup-actions kbd { display: none; }
 	.card-hint, .card-warn, .card-slot, .card-now { font-size: 0.66rem; }
+}
+/* #147: on a 320 px phone the duo card (with its «Сейчас» line) and the «Изгнать» row fit without scrolling. */
+@media (max-width: 360px) {
+	.card-now-parts { display: none; }
+	.card-duo { padding-top: 14px; }
+	.card-duo .duo-icons { margin: 0; }
+	.card-duo .card-desc, .card-duo .card-level { font-size: 0.66rem; line-height: 1.2; }
+	.card-duo .card-hint, .card-duo .card-warn, .card-duo .card-slot, .card-duo .card-now { font-size: 0.64rem; line-height: 1.2; }
 	.duo-main { font-size: 1.4rem; }
 	.duo-part { font-size: 0.8rem; }
 	.stats { font-size: 0.8rem; }

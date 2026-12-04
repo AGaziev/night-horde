@@ -822,7 +822,13 @@ export class UI {
 		// Issue #14: the duo takes the first part's slot (server fuseDuo), the second part's slot is freed.
 		const [carrier, freed] = c.partNames || ['?', '?'];
 		// #147: the real damage of the two parts right now (server window), the price of the fusion in numbers.
-		if (Number.isFinite(c.now)) card.appendChild(el('div', 'card-now', `Сейчас ${carrier} + ${freed}: ${fmtDps(c.now)} урона/с`));
+		// On a narrow phone the part names (already on the «Связка: A + B» line) are hidden by CSS: the card must fit.
+		if (Number.isFinite(c.now)) {
+			const now = el('div', 'card-now', 'Сейчас');
+			now.appendChild(el('span', 'card-now-parts', ` ${carrier} + ${freed}`));
+			now.appendChild(document.createTextNode(`: ${fmtDps(c.now)} урона/с`));
+			card.appendChild(now);
+		}
 		card.appendChild(el('div', 'card-hint', 'Одна атака вместо двух'));
 		card.appendChild(el('div', 'card-slot', `Займёт слот «${carrier}», слот «${freed}» освободится${slotShift(sl)}`));
 		card.appendChild(el('div', 'card-warn', '⚠ эти оружия не смогут эволюционировать'));

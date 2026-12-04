@@ -27,9 +27,14 @@ const duoCard = (p) => p.evaluate(() => {
 	const c = [...document.querySelectorAll('#levelup-cards .card-duo')].find((x) => x.innerText.includes('Ракетница'));
 	const now = c?.querySelector('.card-now');
 	const se = document.scrollingElement, l = document.getElementById('levelup');
-	return { now: now?.textContent ?? null, nowPx: now ? parseFloat(getComputedStyle(now).fontSize) : 0,
+	return { now: now?.textContent ?? null, nowShown: now?.innerText.replace(/\s+/g, ' ').trim() ?? '', nowPx: now ? parseFloat(getComputedStyle(now).fontSize) : 0,
 		nowVisible: !!now && now.getBoundingClientRect().width > 0, slot: c?.querySelector('.card-slot')?.textContent ?? null,
 		hscroll: se.scrollWidth > innerWidth + 1 || l.scrollWidth > l.clientWidth + 1,
+		// Without scrolling the panel: the duo card with its last warning and the «Изгнать» row inside the window.
+		fit: (() => { l.scrollTop = 0; const warn = [...(c?.querySelectorAll('.card-warn') ?? [])].pop();
+			const bans = [...document.querySelectorAll('#levelup-cards .card-ban')];
+			return { card: Math.round(c?.getBoundingClientRect().bottom ?? 1e9), warn: Math.round(warn?.getBoundingClientRect().bottom ?? 1e9),
+				ban: Math.round(Math.max(0, ...bans.map((b) => b.getBoundingClientRect().bottom))), bans: bans.length, h: innerHeight }; })(),
 		index: [...document.querySelectorAll('#levelup-cards .card')].indexOf(c), rerollReachable: (() => {
 			const reroll = document.getElementById('levelup-reroll'); reroll.scrollIntoView({ block: 'nearest' });
 			const rb = reroll.getBoundingClientRect(); l.scrollTop = 0; return rb.top >= 0 && rb.bottom <= innerHeight + 1;
@@ -69,11 +74,13 @@ for (const [p, name, label, pick] of CLIENTS) {
 	const d = await duoCard(p);
 	await p.screenshot({ path: `${OUT}/${label}-card-${tag}.png` });
 	if (!BASE) {
-		check(/^Сейчас Искра \+ Петарда: \d[\d тыс.]* урона\/с$/.test(d.now ?? ''), `${label}: карточка — урон частей сейчас: «${d.now}»`);
+		check(/^Сейчас Искра \+ Петарда: \d[\d тыс.]* урона\/с$/.test(d.now ?? '') && d.nowShown.startsWith('Сейчас'), `${label}: карточка — урон частей сейчас: «${d.nowShown}»`);
 		check(d.nowVisible && d.nowPx >= 10, `${label}: строка «Сейчас» видна, ≥ 10 px (${d.nowPx})`);
 		check(d.slot?.startsWith('Займёт слот «Искра», слот «Петарда» освободится'), `${label}: строка слота на месте: «${d.slot}»`);
 		check(!d.hscroll, `${label}: карточка — нет горизонтальной прокрутки`);
 		check(d.rerollReachable, `${label}: «Перебросить» достижима прокруткой панели`);
+		check(d.fit.card <= d.fit.h && d.fit.warn <= d.fit.h && d.fit.bans > 0 && d.fit.ban <= d.fit.h,
+			`${label}: без прокрутки видны карточка (${d.fit.card}), предупреждение (${d.fit.warn}) и «Изгнать» (${d.fit.ban}) из ${d.fit.h}`);
 	}
 	if (pick === 'key') await p.keyboard.press(`Digit${d.index + 1}`);
 	else await p.locator('#levelup-cards .card').nth(d.index).tap();
