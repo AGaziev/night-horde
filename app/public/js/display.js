@@ -16,7 +16,8 @@ function caravanSafe(r, avoid, width, height, angle, gap) {
 }
 
 // A finite obstacle-edge grid. Precompute safe label space before trying icon positions.
-export function caravanPlacement(icon, label, boxes, width, height, angle) {
+// options.stack: first try the label right above/below the icon (compact profile in a narrow strip).
+export function caravanPlacement(icon, label, boxes, width, height, angle, options = {}) {
  const candidates = (rect, gap) => {
   const w=rect.width,h=rect.height,dx=Math.cos(angle),dy=Math.sin(angle);
   const xs=new Set([rect.left,gap,width-gap-w]),ys=new Set([rect.top,gap,height-gap-h]);
@@ -43,6 +44,10 @@ export function caravanPlacement(icon, label, boxes, width, height, angle) {
   for(const ip of candidates(icon,gap)){
    const moved={width:label.width,height:label.height,left:label.left+ip.left-icon.left,top:label.top+ip.top-icon.top};
    moved.right=moved.left+moved.width;moved.bottom=moved.top+moved.height;
+   if(options.stack)for(const y of[ip.top-gap-label.height,ip.bottom+gap])for(const x of[ip.right-label.width,ip.left,gap,width-gap-label.width]){
+    const lp={left:x,top:y,right:x+label.width,bottom:y+label.height,width:label.width,height:label.height};
+    if(separate(lp,ip,gap)&&caravanSafe(lp,boxes,width,height,angle,gap))return{icon:ip,label:lp,gap};
+   }
    let best=null,distance=Infinity;
    for(const lp of extremes)if(separate(lp,ip,gap)){
     const d=(lp.left-moved.left)**2+(lp.top-moved.top)**2;
@@ -123,7 +128,10 @@ export class Overlay {
 			const key = a.color + '|' + a.name + '|' + (a.icon ?? '') + '|' + (a.kind ?? '');
 			if (p.key !== key) {
 				p.key = key;
-				if (p.kind !== a.kind) { p.kind=a.kind; p.caravanPlacement=null; p.caravanFailure=null; p.labelSize=null; p.labelWidth=null; p.labelText=null; }
+				if (p.kind !== a.kind) {
+					p.kind=a.kind; p.caravanPlacement=null; p.caravanFailure=null; p.caravanFullMiss=null; p.labelSize=null; p.labelProfile=null; p.labelText=null;
+					p.label.classList.remove('fx-arrow-compact'); p.label.removeAttribute('role'); p.label.removeAttribute('aria-label'); p.labelAria=null;
+				}
 				p.root.className = a.kind ? `fx-arrow fx-arrow-${a.kind}` : 'fx-arrow';
 				p.poly.setAttribute('fill', a.color);
 				if (a.kind !== 'caravan') p.label.textContent = (a.icon ?? '✝') + ' ' + a.name;
@@ -178,42 +186,67 @@ export class Overlay {
    p.labelObserver.observe(p.label);
   }
   const boxes = this.objectiveObstacles.boxes, angle = +a.ang.toFixed(3), pulse = +a.pulse.toFixed(3);
-  const iw = (Math.abs(Math.cos(angle))*34+Math.abs(Math.sin(angle))*30)*pulse+.2;
-  const ih = (Math.abs(Math.sin(angle))*34+Math.abs(Math.cos(angle))*30)*pulse+.2;
+  // The compact profile also shrinks the icon so the pair fits a ~40px strip beside the panels.
+  const scaleOf = isCompact => isCompact ? pulse*.85 : pulse;
+  const iconW = isCompact => (Math.abs(Math.cos(angle))*34+Math.abs(Math.sin(angle))*30)*scaleOf(isCompact)+.2;
+  const iconH = isCompact => (Math.abs(Math.sin(angle))*34+Math.abs(Math.cos(angle))*30)*scaleOf(isCompact)+.2;
   const rect = (x,y,w,h) => ({left:x,top:y,right:x+w,bottom:y+h,width:w,height:h});
+  // Compact "◆ N" is used only when the full label cannot fit the quadrant (e.g. card + sound panel on a phone).
+  const full = (a.icon ?? '◆')+' '+a.name, compact = Number.isFinite(a.dist) ? (a.icon ?? '◆')+' '+Math.round(a.dist) : null;
+  const show = isCompact => {
+   const text = isCompact ? compact : full;
+   if (p.labelText !== text) { p.label.textContent=text; p.labelText=text; }
+   const aria = isCompact ? full : null;
+   if (p.labelAria !== aria) {
+    if (aria) { p.label.setAttribute('role','img'); p.label.setAttribute('aria-label',aria); }
+    else { p.label.removeAttribute('role'); p.label.removeAttribute('aria-label'); }
+    p.labelAria = aria;
+   }
+  };
+  const profile = isCompact => {
+   const id = isCompact ? 'compact' : 'full';
+   if (p.labelProfile === id) return;
+   p.label.style.width = p.label.style.maxWidth = isCompact ? '' : '84px';
+   p.label.style.whiteSpace = isCompact ? 'nowrap' : 'normal';
+   p.label.classList.toggle('fx-arrow-compact', isCompact);
+   p.labelProfile = id; p.labelSize = null;
+  };
   const apply = cached => {
    p.root.style.transform = `translate(${cached.x.toFixed(3)}px,${cached.y.toFixed(3)}px)`;
-   p.svg.style.transform = `translate(-50%,-50%) rotate(${angle}rad) scale(${pulse})`;
+   p.svg.style.transform = `translate(-50%,-50%) rotate(${angle}rad) scale(${+scaleOf(cached.compact).toFixed(3)})`;
    p.label.style.transform = `translate(${(cached.label.left-cached.x).toFixed(3)}px,${(cached.label.top-cached.y).toFixed(3)}px)`;
-   const text = (a.icon ?? '◆')+' '+a.name;
-   if (p.labelText !== text) { p.label.textContent=text; p.labelText=text; }
+   show(cached.compact);
   };
-  const cached = p.caravanPlacement, iconAt = cached && rect(cached.x-iw/2,cached.y-ih/2,iw,ih);
+  const cached = p.caravanPlacement, iconAt = cached && rect(cached.x-iconW(cached.compact)/2,cached.y-iconH(cached.compact)/2,iconW(cached.compact),iconH(cached.compact));
   if (cached && cached.generation === this.objectiveGeneration && caravanSafe(iconAt,boxes,innerWidth,innerHeight,a.ang,cached.gap)
    && caravanSafe(cached.label,boxes.concat(iconAt),innerWidth,innerHeight,a.ang,cached.gap)) { apply(cached); return; }
   const fallback = () => {
    // Keep the bearing when the quadrant cannot fit; cache this result too.
    p.root.style.transform=`translate(${a.x}px,${a.y}px)`;
-   p.svg.style.transform=`translate(-50%,-50%) rotate(${angle}rad) scale(${pulse})`;
+   const isCompact = p.labelProfile === 'compact' && !!compact;
+   p.svg.style.transform=`translate(-50%,-50%) rotate(${angle}rad) scale(${+scaleOf(isCompact).toFixed(3)})`;
    p.label.style.transform=`translate(${-Math.cos(a.ang)*20}px,${-p.labelSize.height/2-Math.sin(a.ang)*22}px)`;
-   const text=(a.icon ?? '◆')+' '+a.name;
-   if(p.labelText!==text){p.label.textContent=text;p.labelText=text;}
+   show(isCompact);
   };
-  const failureKey = `${this.objectiveGeneration}:${angle}:${pulse}:${p.labelSize?.width}:${p.labelSize?.height}`;
+  const failureKey = `${this.objectiveGeneration}:${angle}:${pulse}:${p.labelProfile}:${p.labelSize?.width}:${p.labelSize?.height}`;
   if (p.caravanFailure === failureKey) { fallback(); return; }
-  const width=84, text=(a.icon ?? '◆')+' '+a.name;
-  if (p.labelWidth !== width) { p.label.style.width=p.label.style.maxWidth=`${width}px`; p.label.style.whiteSpace='normal'; p.labelWidth=width; p.labelSize=null; }
-  if (p.labelText !== text) { p.label.textContent=text; p.labelText=text; }
-  if (!p.labelSize) p.labelSize={width:p.label.offsetWidth,height:p.label.offsetHeight};
-  const w=p.labelSize.width,h=p.labelSize.height,cos=Math.cos(a.ang),sin=Math.sin(a.ang);
-  const label=rect(a.x-cos*20-(cos>.35?w:cos<-.35?0:w/2),a.y-h/2-sin*22,w,h);
-  const result=caravanPlacement(rect(a.x-iw/2,a.y-ih/2,iw,ih),label,boxes,innerWidth,innerHeight,a.ang);
-  if (result) {
-   p.caravanPlacement={generation:this.objectiveGeneration,x:result.icon.left+iw/2,y:result.icon.top+ih/2,label:result.label,gap:result.gap};
-   p.caravanFailure=null; apply(p.caravanPlacement); return;
-  }
+  const cos=Math.cos(a.ang),sin=Math.sin(a.ang);
+  const place = isCompact => {
+   profile(isCompact); show(isCompact);
+   if (!p.labelSize) p.labelSize={width:p.label.offsetWidth,height:p.label.offsetHeight};
+   const w=p.labelSize.width,h=p.labelSize.height;
+   const label=rect(a.x-cos*20-(cos>.35?w:cos<-.35?0:w/2),a.y-h/2-sin*22,w,h);
+   const iw=iconW(isCompact),ih=iconH(isCompact);
+   const result=caravanPlacement(rect(a.x-iw/2,a.y-ih/2,iw,ih),label,boxes,innerWidth,innerHeight,a.ang,{stack:isCompact});
+   return result && {generation:this.objectiveGeneration,x:result.icon.left+iw/2,y:result.icon.top+ih/2,label:result.label,gap:result.gap,compact:isCompact};
+  };
+  // Fit depends only on obstacles, the quadrant and the full label size; remember a miss to skip re-measuring it.
+  const fullKey = `${this.objectiveGeneration}:${Math.abs(cos)<.1?0:Math.sign(cos)}:${Math.abs(sin)<.1?0:Math.sign(sin)}:${full.length}`;
+  let result = compact && p.caravanFullMiss === fullKey ? null : place(false);
+  if (!result && compact) { p.caravanFullMiss = fullKey; result = place(true); }
+  if (result) { p.caravanPlacement=result; p.caravanFailure=null; apply(result); return; }
   p.caravanPlacement=null;
-  p.caravanFailure=`${this.objectiveGeneration}:${angle}:${pulse}:${w}:${h}`;
+  p.caravanFailure=`${this.objectiveGeneration}:${angle}:${pulse}:${p.labelProfile}:${p.labelSize.width}:${p.labelSize.height}`;
   fallback();
  }
 

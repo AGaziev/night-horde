@@ -1,0 +1,116 @@
+// Issue #13: the chat widget renders text as text, retries without duplicates and stays out of the way of controls.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const shared = new URL('../public/shared/chat.js', import.meta.url).href;
+const source = fs.readFileSync(new URL('../public/js/chat.js', import.meta.url), 'utf8').replace("'/shared/chat.js'", JSON.stringify(shared));
+const { setupChat } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+
+class Node {
+	constructor(tag) { this.tagName = tag.toUpperCase(); this.children = []; this.attrs = {}; this.events = {}; this.hidden = false; this.textContent = ''; this.style = { setProperty() {} }; this.scrollTop = 0; this.scrollHeight = 0; this.clientHeight = 0; }
+	set innerHTML(_) { throw Error('innerHTML must not be used for chat text'); }
+	append(...n) { this.children.push(...n); }
+	replaceChildren(...n) { this.children = n; }
+	setAttribute(k, v) { this.attrs[k] = v; }
+	getAttribute(k) { return this.attrs[k]; }
+	addEventListener(type, fn) { (this.events[type] ??= []).push(fn); }
+	emit(type, e = {}) { for (const fn of this.events[type] ?? []) fn({ preventDefault() {}, ...e }); }
+	contains(n) { return n === this || this.children.some((c) => c.contains?.(n)); }
+	focus() { doc.activeElement = this; }
+	blur() { doc.activeElement = null; }
+	closest(sel) { return /input|button/.test(sel) && ['INPUT', 'BUTTON'].includes(this.tagName) ? this : null; }
+	all() { return [this, ...this.children.flatMap((c) => c.all?.() ?? [])]; }
+}
+const ids = ['chat', 'chat-toggle', 'chat-unread', 'chat-panel', 'chat-log', 'chat-form', 'chat-input', 'chat-close'];
+const dom = Object.fromEntries(ids.map((id) => [id, new Node(id === 'chat-input' ? 'input' : id.includes('toggle') || id.includes('close') ? 'button' : 'div')]));
+dom.chat.children = [dom['chat-toggle'], dom['chat-panel']];
+dom['chat-panel'].children = [dom['chat-log'], dom['chat-form'], dom['chat-close']];
+dom['chat-form'].children = [dom['chat-input']];
+const doc = { activeElement: null, getElementById: (id) => dom[id], createElement: (tag) => new Node(tag) };
+const win = new Node('window');
+const sent = [], timers = new Map();
+let timerId = 0, n = 0, changes = 0;
+const net = { connected: true, send: (m) => sent.push(m) };
+const chat = setupChat({ net, doc, win, onChange: () => changes++, newCid: () => 'cid-local-' + (++n), timers: { set: (fn) => { timers.set(++timerId, fn); return timerId; }, clear: (id) => timers.delete(id) } });
+const items = () => dom['chat-log'].children;
+const texts = () => items().map((li) => li.children.map((c) => c.textContent).join(' | '));
+
+chat.setMe(1);
+chat.setScreen('menu');
+assert.equal(dom.chat.hidden, true, 'hidden in the menu');
+chat.setScreen('lobby');
+assert.equal(dom.chat.hidden, false);
+chat.join('ABCD');
+
+// Markup from another player stays plain text: no elements are created from it.
+const xss = '<img src=x onerror="alert(1)"><script>alert(2)</script>';
+chat.receive({ t: 'chat', code: 'ABCD', m: { id: 1, pid: 2, name: '<b>Боря</b>', text: xss, at: 1, cid: 'cid-remote-1' } });
+const li = items()[0];
+assert.equal(li.children[0].textContent, '<b>Боря</b>');
+assert.equal(li.children[1].textContent, xss);
+assert.ok(li.all().every((node) => ['LI', 'SPAN'].includes(node.tagName)), 'only li/span nodes, text set via textContent');
+assert.equal(dom['chat-unread'].hidden, false, 'unread badge while closed');
+assert.equal(dom['chat-unread'].textContent, '1');
+assert.match(dom['chat-toggle'].getAttribute('aria-label'), /новых сообщений: 1/);
+chat.receive({ t: 'chat', code: 'ABCD', m: { id: 1, pid: 2, name: 'Боря', text: xss, at: 1, cid: 'cid-remote-1' } });
+assert.equal(items().length, 1, 'same id is not shown twice');
+
+// Enter opens the panel only when no control has focus.
+win.emit('keydown', { code: 'Enter', target: dom['chat-toggle'] });
+assert.equal(chat.isOpen(), false, 'Enter on a focused button keeps its own meaning');
+win.emit('keydown', { code: 'Enter', target: { closest: () => null } });
+assert.equal(chat.isOpen(), true);
+assert.equal(doc.activeElement, dom['chat-input'], 'focus moves to the field');
+assert.equal(dom['chat-unread'].hidden, true, 'opening clears unread');
+assert.equal(changes, 1, 'controller tells main.js about open/close');
+
+// Send -> pending -> echo with the same cid replaces it.
+dom['chat-input'].value = '  идём   к  каравану ';
+dom['chat-form'].emit('submit');
+assert.deepEqual(sent.at(-1), { t: 'chat', text: 'идём к каравану', cid: 'cid-local-1' });
+assert.equal(dom['chat-input'].value, '');
+assert.match(texts().at(-1), /отправка/);
+chat.receive({ t: 'chat', code: 'ABCD', m: { id: 2, pid: 1, name: 'Аня', text: 'идём к каравану', at: 2, cid: 'cid-local-1' } });
+assert.equal(items().length, 2);
+assert.equal(texts().at(-1), 'Аня | идём к каравану');
+assert.equal(timers.size, 0, 'echo clears the pending timer');
+
+// Server refusal -> "not sent" + retry with the same cid; the echo of a retry is shown once.
+dom['chat-input'].value = 'ещё';
+dom['chat-form'].emit('submit');
+chat.error({ t: 'chat-err', code: 'ABCD', cid: 'cid-local-2', msg: 'Слишком часто' });
+assert.match(texts().at(-1), /не отправлено: Слишком часто/);
+const retry = items().at(-1).children.find((c) => c.className === 'chat-retry');
+retry.emit('click');
+assert.deepEqual(sent.at(-1), { t: 'chat', text: 'ещё', cid: 'cid-local-2' }, 'retry keeps the client id');
+chat.receive({ t: 'chat', code: 'ABCD', m: { id: 3, pid: 1, name: 'Аня', text: 'ещё', at: 3, cid: 'cid-local-2' } });
+chat.receive({ t: 'chat', code: 'ABCD', m: { id: 3, pid: 1, name: 'Аня', text: 'ещё', at: 3, cid: 'cid-local-2' } });
+assert.equal(texts().filter((t) => t.endsWith('ещё')).length, 1);
+
+// Lost connection or no answer -> "not sent"; a reconnect history keeps unconfirmed local messages.
+dom['chat-input'].value = 'обрыв';
+dom['chat-form'].emit('submit');
+chat.connection(false);
+assert.match(texts().at(-1), /не отправлено: нет связи/);
+net.connected = true;
+dom['chat-input'].value = 'тишина';
+dom['chat-form'].emit('submit');
+[...timers.values()].at(-1)();
+assert.match(texts().at(-1), /не отправлено: нет ответа/);
+chat.receive({ t: 'chat', code: 'ABCD', log: [{ id: 1, pid: 2, name: 'Боря', text: 'x', at: 1, cid: 'cid-remote-1' }, { id: 4, pid: 1, name: 'Аня', text: 'тишина', at: 4, cid: 'cid-local-4' }] });
+assert.deepEqual(texts(), ['Боря | x', 'Аня | тишина', 'Вы | обрыв | не отправлено: нет связи | Повторить'], 'history replaces the log, confirmed retry is not duplicated');
+
+// Upgrade offer and leaving the room hide/clear it; a new room starts empty.
+chat.setScreen('game', { offer: true });
+assert.equal(dom.chat.hidden, true);
+assert.equal(chat.isOpen(), false, 'hiding closes the panel');
+assert.equal(doc.activeElement, null, 'focus leaves the field, keys return to the hero');
+chat.setScreen('game');
+chat.join('WXYZ');
+assert.equal(items().length, 0);
+chat.toggle();
+assert.equal(chat.isOpen(), true);
+chat.close();
+assert.equal(dom['chat-panel'].hidden, true);
+assert.equal(dom['chat-toggle'].getAttribute('aria-expanded'), 'false');
+console.log('Chat client: markup as text, unread, Enter opens, pending/echo, error+retry same cid, offline/timeout, history merge, hide on offer: OK');

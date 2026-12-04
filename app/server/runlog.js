@@ -61,16 +61,20 @@ export class RunLog {
 		this.fin = null; // v21 finale section, see finStart()
 		// v18 specials: spawned / killed / shots fired, damage blocked by the shield; damage to players comes from `taken`.
 		this.specials = Object.fromEntries(SPECIAL_IDS.map((id) => [id, { spawned: 0, killed: 0, shots: 0, blocked: 0, first: null }]));
-		for (const h of room.heroes.values()) {
-			this.p.set(h.pid, {
-				pid: h.pid, name: h.name, hero: h.hero, picks: [], reforges: [], duos: [], evos: [], taken: {}, downs: [], ups: [],
-				minHp: h.maxHp, minHpT: 0, rar: newRar(),
-				// v15: per-minute hp [end, min, max] and weapon dps, recent hits, down details, declined new weapons.
-				hpMin: [], minuteMin: h.hp, dps: [], lastDmgBy: {}, hits: [], deaths: [], declinedW: 0, declinedLonely: 0, drops: [],
-				// v20: overclock offers (per weapon, both variants count once) / taken, banished cards, when the 6 + 4 slots filled up.
-				ovr: { seen: 0, took: [] }, bans: [], slotsFullT: null,
-			});
-		}
+		for (const h of room.heroes.values()) this.addHero(h);
+	}
+
+	// #9: a latecomer gets the same entry as those who started; its catch-up picks are logged from the draft on.
+	addHero(h) {
+		this.p.set(h.pid, {
+			pid: h.pid, name: h.name, hero: h.hero, picks: [], reforges: [], duos: [], evos: [], taken: {}, downs: [], ups: [],
+			minHp: h.maxHp, minHpT: 0, rar: newRar(),
+			// v15: per-minute hp [end, min, max] and weapon dps, recent hits, down details, declined new weapons.
+			hpMin: [], minuteMin: h.hp, dps: [], lastDmgBy: {}, hits: [], deaths: [], declinedW: 0, declinedLonely: 0, drops: [],
+			// v20: overclock offers (per weapon, both variants count once) / taken, banished cards, when the 6 + 4 slots filled up.
+			ovr: { seen: 0, took: [] }, bans: [], slotsFullT: null,
+			relics: [], saves: [], // #40: relics taken (kept after a totem is spent) and totem saves [time, source]
+		});
 	}
 
 	tick(room) {
@@ -236,6 +240,15 @@ export class RunLog {
 		if (b && b.killedAt === null) b.absorbed = true;
 	}
 
+	// #40: a relic taken from a boss chest / a lethal hit the totem turned away.
+	relic(room, h, id) {
+		this.p.get(h.pid)?.relics.push(id);
+	}
+
+	save(room, h, from) {
+		this.p.get(h.pid)?.saves.push([r1(room.time), from]);
+	}
+
 	// A down: by a hit (from hurt) or without one (v19: dropped connection, from = 'offline').
 	down(room, h, from) {
 		const p = this.p.get(h.pid);
@@ -365,7 +378,9 @@ export class RunLog {
 					passives: [...h.passives].map(([id, l]) => `${id}${l}`),
 					embers: { ...h.embers },
 					ovr: [...h.weapons].filter(([, w]) => w.oc).map(([id, w]) => `${id}~${w.oc}`),
+					relics: [...(p.relics ?? [])],
 				},
+				saves: p.saves ?? [],
 				ovr: { seen: p.ovr.seen, took: p.ovr.took }, bans: p.bans, slotsFullAt: p.slotsFullT,
 				late: { picks: late.length, embers: lateEmb, emberShare: late.length ? Math.round((lateEmb / late.length) * 100) : null },
 				picks: p.picks, reforges: p.reforges ?? [],
@@ -396,7 +411,7 @@ export class RunLog {
 					rerollHistory: room.horde.rerollHistory.map((p) => ({ ...p, time: r1(p.time) })),
 					synergies: hordeSynergies(room.horde.build).map((s) => s.id),
 				} } : {}),
-			mode: room.mode ?? 'night', runLength: room.runLength, win, grade: room.grade ?? (win ? 1 : 0), time: r1(room.time), kills: room.kills,
+			mode: room.mode ?? 'night', map: room.runMap ?? null, runLength: room.runLength, win, grade: room.grade ?? (win ? 1 : 0), time: r1(room.time), kills: room.kills,
 			pickFormat: '[time, level, pick|skip|reroll|ban, id, kind, level, rarity, offered]; offered: id+level, *rarity if not common; overclock: weapon~variant',
 			hpFormat: 'hpByMin: [hp at the minute end, min hp in the minute, max hp]; dpsByMin: {weapon: damage per second} per minute',
 			summary: [], minutes: this.minutes, peaks: this.peaks, team: players,
@@ -709,8 +724,8 @@ export class RunStore {
 		this.rememberDaily(row, uids);
 	}
 
-	add(log, uids = [], card = null) {
-		const record = { log, uids: [...new Set(uids)], card };
+	add(log, uids = [], card = null, builds = null) {
+		const record = { log, uids: [...new Set(uids)], card, ...(builds ? { builds } : {}) };
 		this.remember(record);
 		try {
 			if (this.dir) this.write(record);
@@ -723,6 +738,20 @@ export class RunStore {
 
 	get(id) {
 		return this.getRecord(id)?.log ?? null;
+	}
+
+	// #18: base weapons a portal user had in their last `n` ordinary runs (archive metadata, never public).
+	recentWeapons(uid, n) {
+		const out = new Set();
+		let seen = 0;
+		for (const r of this.runs) {
+			if (seen >= n) break;
+			const ids = r.builds?.[uid];
+			if (!Array.isArray(ids)) continue;
+			seen++;
+			for (const id of ids) if (typeof id === 'string') out.add(id);
+		}
+		return [...out];
 	}
 
 	getCard(id) {
@@ -831,7 +860,8 @@ export class RunStore {
 			const record = JSON.parse(fs.readFileSync(path.join(dir, id + '.json'), 'utf8'));
 			const log = record?.log ?? record;
 			if (log?.id !== id || typeof log.at !== 'string' || !Array.isArray(log.team) || !Array.isArray(log.summary)) return null;
-			return { log, uids: Array.isArray(record.uids) ? record.uids : [], card: record.card ?? null };
+			const builds = record.builds && typeof record.builds === 'object' ? record.builds : null;
+			return { log, uids: Array.isArray(record.uids) ? record.uids : [], card: record.card ?? null, ...(builds ? { builds } : {}) };
 		} catch {
 			return null;
 		}

@@ -1,6 +1,8 @@
 // Client-side game state: own hero prediction, snapshot buffer with interpolation, effect events.
 import { HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds } from '/shared/content.js';
+import { mapSpeedAt } from '/shared/maps.js';
 import { HORDE_RULESET, HORDE_ARENA, HORDE_COMBAT, HORDE_BOSS_AT, HORDE_BOSS_TYPE } from '/shared/horde-content.js';
+import { MARKS } from '/shared/marks.js';
 
 // Cards that «Изгнать» accepts: plain weapons, artifacts and overclock variants (the server checks the same).
 export const canBan = (c) => (c?.kind === 'weapon' && !!WEAPONS[c.id]) || c?.kind === 'passive' || c?.kind === 'ovr';
@@ -62,6 +64,7 @@ const MIN_SHOT_VISIBLE = 0.08;
 export class Game {
 	constructor(net) {
 		this.net = net;
+		this.resetMarks();
 		this.me = null;
 		this.running = false;
 		this.ruleset = 'pve';
@@ -82,9 +85,13 @@ export class Game {
 		this.snaps = [];
 		this.resetClock();
 		this.local = { x: 0, y: 0, fx: 1, fy: 0 };
+		// Issue #39: the ally a downed hero is watching (camera only, never control) and the living allies to pick from.
+		this.spectate = null;
+		this.spectateTargets = EMPTY;
 		this.embers = {};
 		this.passives = {};
 		this.pvals = {};
+		this.relics = [];
 		this.offer = null;
 		this.posTimer = 0;
 		this.lastSent = { x: NaN, y: NaN };
@@ -138,6 +145,7 @@ export class Game {
 
 	reset() {
 		this.cancelDash();
+		this.resetMarks();
 		this.moveEpoch = 0;
 		this.dashConfirmedEpoch = 0;
 		this.dashReadyAt = 0;
@@ -147,9 +155,12 @@ export class Game {
 		this.daily = null;
 		this.clearHordeCombat();
 		this.snaps.length = 0;
+		this.spectate = null;
+		this.spectateTargets = EMPTY;
 		this.resetClock();
 		this.passives = {};
 		this.pvals = {};
+		this.relics = []; // #40: the relic slot (message `rel`), shown in the HUD
 		this.embers = {}; // v20: embers taken so far (message `emb`), shown in the HUD
 		this.offer = null;
 		this.shots.clear();
@@ -198,6 +209,7 @@ export class Game {
 		this.serverOffset = Number.isFinite(msg.serverNow) ? msg.serverNow - Date.now() : 0;
 		this.dashRequest = 0;
 		this.daily = msg.ruleset === HORDE_RULESET ? null : msg.daily ?? null;
+		this.map = msg.ruleset === HORDE_RULESET ? null : msg.map ?? null; // Issue #34: ground and pools of the run
 		this.players.clear();
 		this.ruleset = msg.ruleset === HORDE_RULESET ? HORDE_RULESET : 'pve';
 		this.roundId = this.ruleset === HORDE_RULESET && typeof msg.roundId === 'string' ? msg.roundId : null;
@@ -252,6 +264,8 @@ export class Game {
 		this.cancelDash();
 		this.clearHordeCombat();
 		this.running = false;
+		this.spectate = null;
+		this.spectateTargets = EMPTY;
 		this.offer = null;
 		this.frozen = false;
 		this.menuPause = false;
@@ -314,6 +328,9 @@ export class Game {
 		const speed = 1 + this.passiveVal('swift') + (this.inBanner() ? EVOS.banner.levels[0].speedBuff : 0);
 		return this.ruleset === HORDE_RULESET ? speed * (1 - (this.hordeStatus(this.me)?.slow || 0)) : speed * (this.daily?.mods.speed ?? 1);
 	}
+
+	// Prediction speed at a point: run modifiers times the map ground («Гиблая топь» pools), as the server simulates enemies.
+	moveMulAt(x, y) { return this.speedMul() * mapSpeedAt(this.map, x, y); }
 
 	clearHordeCombat() {
 		this.hordeStatuses.clear(); this.hordeFx.length = 0;
@@ -462,6 +479,7 @@ export class Game {
 			this.hostile.clear();
 			this.lobs.clear();
 			this.clearTelegraphs();
+			this.resetMarks();
 		}
 		const prevTm = this.snaps.length ? this.snaps[this.snaps.length - 1].tm : null;
 		if (prevTm !== null && tm <= prevTm) {
@@ -495,6 +513,7 @@ export class Game {
 			swarmResult: msg.swarmResult ?? null,
 			pk: Array.isArray(msg.pk) && PEAKS[msg.pk[0]] ? msg.pk : null,
 			ev: Array.isArray(msg.ev) && EVENTS[msg.ev[0]] ? msg.ev : null,
+			mk: Array.isArray(msg.mk) ? msg.mk : EMPTY,
 			applied: false,
 		};
 		// Wave 4: a phase step of the event (the cursed chest opened) gets its own banner.
@@ -512,6 +531,8 @@ export class Game {
 		snap.bIdx = indexFlat(snap.b, 5);
 		snap.gIdx = indexFlat(snap.g, 4);
 		this.snaps.push(snap);
+		this.trackMarks(snap);
+		this.syncSpectate(snap);
 		if (this.snaps.length > MAX_SNAPS) {
 			// Frames stopped (a hidden tab): a snapshot leaves unplayed, but its warnings may still be under way.
 			const old = this.snaps.shift();
@@ -585,6 +606,68 @@ export class Game {
 
 	latest() { return this.snaps[this.snaps.length - 1] || null; }
 
+	// #22 team marks. Rows: [pid, kind, x, y, until, ready]; the server keeps a row while the mark or its cooldown lasts.
+	resetMarks() {
+		this.markSeen = new Set();
+		this.markNews = [];
+		this.markPrimed = false;
+		this.markSentTm = null;
+	}
+
+	canMark() {
+		return this.running && this.ruleset !== HORDE_RULESET && !this.solo();
+	}
+
+	// Marks alive at render time `tm` (server clock), for the arena, edge arrows and the radar.
+	liveMarks(tm = this.view.tm) {
+		const s = this.view.b || this.latest();
+		const out = [];
+		for (const row of s?.mk ?? EMPTY) {
+			if (!Array.isArray(row) || row.length < 6) continue;
+			const def = MARKS.list[row[1]];
+			const until = +row[4];
+			if (!def || !Number.isFinite(until) || until <= tm || !Number.isFinite(+row[2]) || !Number.isFinite(+row[3])) continue;
+			out.push({ pid: row[0], kind: row[1], def, x: +row[2], y: +row[3], until, left: until - tm });
+		}
+		return out;
+	}
+
+	// Seconds until the own next command; a sent request locks the buttons until the server answers (≤ 1 s).
+	markCooldown() {
+		const s = this.latest();
+		if (!s) return 0;
+		const own = s.mk.find((row) => Array.isArray(row) && row[0] === this.me);
+		const left = own ? Math.max(0, +own[5] - s.tm) || 0 : 0;
+		if (this.markSentTm !== null) {
+			if ((own && +own[4] > this.markSentTm) || s.tm >= this.markSentTm + 1) this.markSentTm = null;
+			else return Math.max(left, MARKS.cooldown);
+		}
+		return left;
+	}
+
+	markSent() {
+		this.markSentTm = this.latest()?.tm ?? 0;
+	}
+
+	// New teammate marks since the last call (announced to screen readers); the first snapshot of a run only primes.
+	trackMarks(snap) {
+		for (const row of snap.mk) {
+			if (!Array.isArray(row) || !MARKS.list[row[1]]) continue;
+			const id = row[0] + ':' + row[4];
+			if (this.markSeen.has(id)) continue;
+			this.markSeen.add(id);
+			if (this.markPrimed && row[0] !== this.me && +row[4] > snap.tm) this.markNews.push({ pid: row[0], def: MARKS.list[row[1]] });
+		}
+		this.markPrimed = true;
+		if (this.markSeen.size > 64) this.markSeen = new Set(snap.mk.filter(Array.isArray).map((row) => row[0] + ':' + row[4]));
+	}
+
+	takeMarkNews() {
+		const out = this.markNews;
+		this.markNews = [];
+		return out;
+	}
+
 	// Active peak at the render clock: {def, left} or null.
 	peak() {
 		const s = this.view.b || this.latest();
@@ -617,6 +700,38 @@ export class Game {
 		if (this.isDirector()) return false;
 		const r = this.myRow();
 		return !r || r[P.st] !== 1;
+	}
+
+	// Living allies by pid; a lost target passes to the next living one, getting up returns the camera home.
+	syncSpectate(snap) {
+		const targets = [];
+		for (const [pid, row] of snap.pMap) if (pid !== this.me && row[P.st] !== 1) targets.push(pid);
+		targets.sort((a, b) => a - b);
+		this.spectateTargets = targets;
+		const mine = snap.pMap.get(this.me);
+		if (!mine || mine[P.st] !== 1 || this.isDirector()) this.spectate = null;
+		else if (this.spectate !== null && !targets.includes(this.spectate)) {
+			const lost = this.spectate;
+			this.spectate = targets.find(pid => pid > lost) ?? targets[0] ?? null;
+		}
+	}
+
+	canSpectate() {
+		return this.running && !this.isDirector() && this.myRow()?.[P.st] === 1 && this.spectateTargets.length > 0;
+	}
+
+	// Cycles the watched ally; the first step from the own body picks the first (or last) living ally.
+	spectateStep(dir) {
+		if (!this.canSpectate()) return false;
+		const t = this.spectateTargets, i = t.indexOf(this.spectate);
+		this.spectate = i < 0 ? (dir < 0 ? t[t.length - 1] : t[0]) : t[(i + (dir < 0 ? -1 : 1) + t.length) % t.length];
+		return true;
+	}
+
+	// The point the camera follows: the watched ally, otherwise the own hero.
+	cameraAnchor(out) {
+		if (this.spectate !== null && this.running && this.playerPos(this.spectate, out)) return out;
+		return this.local;
 	}
 
 	dashRemaining() {
@@ -705,7 +820,7 @@ export class Game {
 					if (d.left < 1e-8) this.dashTravel = null;
 				} else if (!unacknowledged && !this.dashWaiting && this.dashConfirmedEpoch === this.moveEpoch && (v.x || v.y)) {
 					const hero = HEROES[this.meta(this.me).hero] || HEROES.knight;
-					const sp = hero.speed * this.speedMul();
+					const sp = hero.speed * this.moveMulAt(this.local.x, this.local.y);
 					this.local.x += v.x * sp * dt;
 					this.local.y += v.y * sp * dt;
 					const len = Math.hypot(v.x, v.y);
@@ -1093,6 +1208,12 @@ export class Game {
 			case 'down':
 				this.onEvent('down', ev[1]);
 				if (ev[1] === this.me) this.shake = 16;
+				break;
+			case 'relic': // #40: a relic taken from a boss chest
+				this.onEvent('relic', ev[1], ev[2]);
+				break;
+			case 'save': // #40: the totem turned a lethal hit away
+				this.onEvent('save', ev[1]);
 				break;
 			case 'up':
 				this.onEvent('up', ev[1]);

@@ -4,12 +4,16 @@
 // smart is the upper one). v18: both bots react to Wave 4 events (see the loop).
 // v20: both bots take overclocks and banish cards (chooseBan).
 // APP=<dir> selects a code variant (default ../app); MODE=lunch|night sets the run mode (seconds default to it); K0=<n> offsets the hero rotation (parallel chunks).
+// MAP=field|mire selects the run map (Issue #34); bots move at the map speed exactly as the browser predicts. A code variant
+// without maps ignores MAP and runs on its only (open) field.
 // Prints {N, pick, logs:[...], completion:[...]}; every log must come from an actual terminal Room.finish.
 import { queueOffer, drainOffers, runToTerminal } from './sim-runner.mjs';
 const APP = process.env.APP ?? new URL('../app/', import.meta.url).pathname;
 const { Room } = await import(APP + '/server/game.js');
 const { TICK_HZ, MODES, EVOS, EVO_BY_WEAPON, FINALE } = await import(APP + '/public/shared/content.js');
 const MODE = process.env.MODE ?? 'night';
+const MAP = process.env.MAP ?? null;
+const mapSpeedAt = await import(APP + '/public/shared/maps.js').then((m) => m.mapSpeedAt, () => () => 1);
 // v21 finale knobs for calibration (the shared FINALE object is patched in this process only):
 // FIN_HP="1.4,0.6,0.6,0.6" (this MODE's hpMul), FIN_DMG="1,1,1,1", FIN_RATE=0.4 (adds.rate), FIN_REVIVE=0.
 // FLEE=1: the «беглец» manner — in the fight with the Lord the bot only runs from him and from the nearest enemy.
@@ -20,6 +24,16 @@ if (FINALE) {
 	if (process.env.FIN_REVIVE === '0') FINALE.rageRevive = false;
 }
 const FLEE = !!process.env.FLEE;
+// SIM_UID=1: bots play as portal users sim1…simN, so the runs of one process build a run history (#18 soft novelty).
+// SIM_RECENT="a,b;c,d" (implies SIM_UID): a fixed input history — seat 1 had weapons a,b and seat 2 c,d in an earlier run.
+const SIM_UID = !!process.env.SIM_UID || !!process.env.SIM_RECENT;
+if (process.env.SIM_RECENT) {
+	const { runStore } = await import(APP + '/server/runlog.js');
+	const builds = {};
+	process.env.SIM_RECENT.split(';').forEach((ids, i) => { if (ids) builds['sim' + (i + 1)] = ids.split(','); });
+	runStore.add({ id: 'SIMHST', at: '2000-01-01T00:00:00.000Z', v: 'sim', mode: MODE, win: false, grade: 0, time: 0, team: [], summary: [] },
+		Object.keys(builds), null, builds);
+}
 // v23 group knobs: MODE_DMG / MODE_HP="1,0.85,0.8,1" (this MODE's dmgMul / hpMul by players), LATE_DMG / LATE_HP="0,0,0.07,0.1"
 // (GROUP_LATE per minute) — patched in this process only.
 {
@@ -45,6 +59,8 @@ function chooseHuman(h, choices) {
 		if (c.kind === 'heal') return h.hp < h.maxHp * 0.35 ? 100 : 0;
 		if (c.kind === 'evo' || c.kind === 'duo') return 45;
 		if (c.kind === 'rare') return 40;
+		// #40: the boss-chest relic competes with epic chest cards (owned artifact *2 ≈ 58): taken about half the time.
+		if (c.kind === 'relic') return +(process.env.H_RELIC ?? 60); // H_RELIC: experiment knob
 		// v20: an overclock is a shiny one-off card — taken about as readily as a level of an owned weapon.
 		if (c.kind === 'ovr') return +(process.env.H_OVR ?? 36); // H_OVR: experiment knob
 		if (c.kind === 'ember') return 5;
@@ -72,6 +88,7 @@ function choose(h, choices) {
 		if (c.kind === 'evo') return 90;
 		if (c.kind === 'duo') return 80;
 		if (c.kind === 'rare') return 70;
+		if (c.kind === 'relic') return 70; // #40: a one-time save, on a par with «Кузня удачи»
 		if (c.kind === 'ovr') return 45; // v20: after upgrades of owned weapons, before new artifacts
 		// Card rarity (v13): a player grabs rarer cards, 5 points per step.
 		const rar = (c.rar ?? 0) * 5;
@@ -111,7 +128,8 @@ function runOnce(k) {
 		queueOffer(pending, pid, msg);
 	});
 	r.setMode?.(MODE);
-	for (let pid = 1; pid <= N; pid++) r.addPlayer(pid, 'B' + pid, heroes[(k * N + pid - 1) % heroes.length]);
+	if (MAP) r.setMap?.(MAP);
+	for (let pid = 1; pid <= N; pid++) r.addPlayer(pid, 'B' + pid, heroes[(k * N + pid - 1) % heroes.length], null, SIM_UID ? 'sim' + pid : null);
 	r.start();
 	const human = pick === 'human';
 	// Human: reacts every REACT s to what it saw then, sees a smaller circle, half of the shots, gems pull harder.
@@ -123,7 +141,7 @@ function runOnce(k) {
 			if (h.st !== 0) continue;
 			if (human && i % REACT !== h.pid % REACT && plan.has(h.pid)) {
 				const [vx, vy] = plan.get(h.pid);
-				const sp = h.speed * h.mods.speedMul * dt;
+				const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
 				r.handle(h.pid, { t: 'pos', x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
 				continue;
 			}
@@ -146,7 +164,7 @@ function runOnce(k) {
 				const l = Math.hypot(vx, vy) || 1;
 				vx /= l; vy /= l;
 				plan.set(h.pid, [vx, vy]);
-				const sp = h.speed * h.mods.speedMul * dt;
+				const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
 				r.handle(h.pid, { t: 'pos', x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
 				continue;
 			}
@@ -201,7 +219,7 @@ function runOnce(k) {
 			const l = Math.hypot(vx, vy);
 			if (l > 0.01) { vx /= l; vy /= l; }
 			plan.set(h.pid, [vx, vy]);
-			const sp = h.speed * h.mods.speedMul * dt;
+			const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
 			r.handle(h.pid, { t: 'pos', x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
 		}
 		if (TICKS) {

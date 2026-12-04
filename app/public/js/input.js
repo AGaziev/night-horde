@@ -20,6 +20,9 @@ export class Input {
 		this.onSkip = null;
 		this.onBan = null;
 		this.onDash = null;
+		this.onSpectate = null;
+		this.onMark = null;
+		this.markKeys = null; // #22 team marks: Map e.code -> kind, set by main.js
 		this.out = { x: 0, y: 0 };
 
 		addEventListener('keydown', (e) => {
@@ -35,11 +38,17 @@ export class Input {
 				if (this.enabled) e.preventDefault();
 				return;
 			}
+			const mark = this.markKeys?.get(e.code);
+			if (mark && this.enabled && this.onMark) {
+				if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) this.onMark(mark);
+				return;
+			}
 			const m = /^(?:Digit|Numpad)([1-3])$/.exec(e.code);
 			if (m && this.onDigit) this.onDigit(Number(m[1]) - 1);
 			else if (e.code === 'KeyR' && this.onReroll) this.onReroll();
 			else if (e.code === 'KeyX' && this.onSkip) this.onSkip();
 			else if (e.code === 'KeyB' && this.onBan) this.onBan();
+			else if ((e.code === 'KeyQ' || e.code === 'KeyE') && this.enabled && this.onSpectate) this.onSpectate(e.code === 'KeyQ' ? -1 : 1);
 		});
 		addEventListener('keyup', (e) => {
 			const k = KEYS[e.code];

@@ -23,6 +23,7 @@ export class Net {
 		this.sid = readSid();
 		this.name = '';
 		this.invites = false;
+		this.portal = true;
 		this.transport = null; // 'WS' | 'SSE'
 		this.forceSse = new URLSearchParams(location.search).get('transport') === 'sse';
 		this.connected = false;
@@ -65,6 +66,7 @@ export class Net {
 				this.sid = data.sid;
 				this.name = data.name || '';
 				this.invites = data.invites === true;
+				this.portal = data.portal !== false;
 				writeSid(this.sid);
 				return;
 			} catch {

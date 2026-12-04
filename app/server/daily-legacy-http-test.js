@@ -9,7 +9,7 @@ import { once } from 'node:events';
 import { setTimeout as wait } from 'node:timers/promises';
 import WebSocket from 'ws';
 
-for (const legacy of [24, PROTO - 1]) test(`CEO54-3 real transport: protocol ${legacy} normal client works, daily join and active downgrade are denied`, async t => {
+for (const legacy of [24, PROTO - 1]) test(`CEO54-3 real transport: protocol ${legacy} normal client works, daily join and active downgrade are denied without dropping the live connection`, { timeout: 20_000 }, async t => {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'daily-legacy-'));
 	const preload = path.join(dir, 'listen.mjs');
 	fs.writeFileSync(preload, `import { Server } from 'node:http';
@@ -39,7 +39,7 @@ Server.prototype.listen = function (...args) {
 		const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?sid=${sid}&v=${protocol}`), messages = [];
 		sockets.push(ws); ws.on('error', () => {}); ws.on('message', raw => messages.push(JSON.parse(raw.toString())));
 		await once(ws, 'open');
-		const until = async predicate => { for (let i = 0; i < 100; i++) { const msg = messages.find(predicate); if (msg) return msg; await wait(10); } throw Error('message timeout'); };
+		const until = async (predicate, from = 0) => { for (let i = 0; i < 100; i++) { const msg = messages.slice(from).find(predicate); if (msg) return msg; await wait(10); } throw Error('message timeout'); };
 		return { ws, messages, until, send: msg => ws.send(JSON.stringify(msg)) };
 	}
 	const sid = (await (await fetch(url + '/api/session')).json()).sid;
@@ -62,4 +62,25 @@ Server.prototype.listen = function (...args) {
 	const oldProgress = new Set();
 	for (const msg of old.messages) for (const fx of msg.fx ?? []) if (fx[0] === 'duo') oldProgress.add(fx[2]);
 	assert.equal(oldProgress.size, 0);
+	// #74: the denied same-SID client must not take over or close the live compatible connection (WS and SSE).
+	const alive = async label => {
+		const from = c.messages.length;
+		await c.until(m => m.t === 's', from).catch(() => assert.fail(`${label}: live connection stopped receiving snapshots`));
+		assert.equal(c.ws.readyState, WebSocket.OPEN, `${label}: live connection preserved`);
+	};
+	await alive('WS reject');
+	const sse = await fetch(`${url}/api/events?sid=${sid}&v=${legacy}`, { signal: AbortSignal.timeout(5000) }).then(r => r.text());
+	assert.match(sse, /"t":"welcome"/);
+	assert.match(sse, /"t":"err"/);
+	assert.doesNotMatch(sse, /"t":"s"/, 'no snapshot reaches an unupdated SSE client');
+	await alive('SSE reject');
+	assert.equal((await (await fetch(url + '/api/busy')).json()).playing, 1);
+	// A compatible reconnect still replaces the connection and keeps the PID and the Daily run.
+	const pid = c.messages.find(m => m.t === 'welcome').pid;
+	const re = await connection(sid, PROTO);
+	assert.equal((await re.until(m => m.t === 'welcome')).pid, pid);
+	await re.until(m => m.t === 's');
+	for (let i = 0; i < 50 && c.ws.readyState !== WebSocket.CLOSED; i++) await wait(10);
+	assert.equal(c.ws.readyState, WebSocket.CLOSED, 'compatible reconnect replaces the old connection');
+	assert.equal((await (await fetch(url + '/api/busy')).json()).playing, 1);
 });

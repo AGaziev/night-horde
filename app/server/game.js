@@ -19,6 +19,7 @@ import {
 	OVERCLOCKS, weaponLevel, attackLevel, overclockId, BANS_START, FORGE_MIN_LEVEL, forgeRecipe,
 	AFFINITY, AFFINITY_IDS, AFFINITY_WINDOW, AFFINITY_EVERY, affinityOf,
 	DUO_SIGNATURE_POWER, duoPartLevel, duoLineagePower,
+	RELICS, RELIC_IDS, MAX_RELICS, RELIC_TOTEM,
 } from '../public/shared/content.js';
 import { OUTPOST, updateOutposts, guardKilled, openOutpostChest, closeOutposts, confineGuard as confineOutpostGuard, outpostSnapshot, boundGuardShot } from './outposts.js';
 import { CARAVAN, updateCaravan, caravanGuardKilled, confineCaravanGuard, caravanSnapshot, boundCaravanShot } from './caravans.js';
@@ -31,9 +32,13 @@ import { newSupport, supportStats, activeWardGift, expireWardGift, canReceiveWar
 import { SnapshotEncoder, PROTO, isLegacy, isCompatible } from './snapshot-codec.js';
 import { HordeMode } from './horde-mode.js';
 import { HORDE_ARENA, HORDE_LIMITS, HORDE_MAX_HEROES, HORDE_RULESET, HORDE_SECONDS, HORDE_BOSS_AT, HORDE_BOSS_TYPE, HORDE_COMBAT, clampHordePosition } from '../public/shared/horde-content.js';
+import { sanitizeCosmetic } from '../public/shared/cosmetics.js';
 import { movingCircleImpact, circleOverlapsRect } from '../public/shared/combat-geometry.js';
 import { requestDash, stepMobility, mobilitySnapshot, dashContactTime, hasActualDash } from './mobility.js';
 import { contactFrame, applyContact, finishContactFrame } from '../public/shared/contact-time.js';
+import { DEFAULT_MAP, sanitizeMap, mapSpeedAt } from '../public/shared/maps.js';
+import { MARKS, MARK_INDEX } from '../public/shared/marks.js';
+import { Chat } from './chat.js';
 
 const SNAPSHOT_EVERY = Math.max(1, Math.round(TICK_HZ / SNAPSHOT_HZ));
 const HORDE_POS_JITTER_SECONDS = 0.2;
@@ -56,6 +61,11 @@ const CHAIN_RANGE = 170;
 const BOLT_RANGE = 700;
 const HEAL_AMOUNT = 40;
 const REVIVE_IFRAMES = 1.5;
+// #9: a latecomer may join a running co-op run during the first two thirds (10:00 of the night) and
+// before the finale; the catch-up hero is two levels below the group average and drafts those levels first.
+const LATE_JOIN_WINDOW = 2 / 3;
+const LATE_JOIN_LEVEL_GAP = 2;
+const LATE_JOIN_SPAWN_R = 60;
 const STREAK_WINDOW = 10; // v23: seconds of the kill streak on the results card
 const SLOW_HOLD = 0.1; // seconds a puddle slow lingers after the last check
 const MAX_CRIT_FX = 12;
@@ -76,6 +86,9 @@ const BUILD_FAMILIES = [
 	new Set(['prism', 'sickle', 'knives', 'spear', 'lens', 'crit']),
 	new Set(['tuning', 'whip', 'orbit', 'frost', 'frostcore', 'hourglass']),
 ];
+// #18 soft novelty: a new-weapon card that repeats the player's last `runs` ordinary runs gives way to an unseen new
+// weapon with `swap` probability. The favourite is never removed from the pool, it only shows up as a new pick less often.
+export const NOVELTY = Object.freeze({ runs: 2, swap: 0.5 });
 const SICKLE_CATCH = PLAYER_RADIUS + 10;
 const TRAP_ARM = 0.25;
 const TRAP_FAR2 = 1200 * 1200;
@@ -239,6 +252,8 @@ function upgradeDesc(weaponId, toLevel, fromLevel = toLevel - 1) {
 	return parts.join(', ') || W.desc;
 }
 
+const lateKey = (pid, uid) => (uid !== null && uid !== undefined ? 'u:' + uid : 'p:' + pid);
+
 function makeHero(member, x, y) {
 	const h = HEROES[member.hero];
 	return {
@@ -256,10 +271,12 @@ function makeHero(member, x, y) {
 		forgeUsed: false, forgeDefer: 0, buildChestDone: false, swapPending: false, swapUsed: false, fused: new Set(), duoDefer: {}, offerNo: 0, startWeapon: h.weapon, evolved: new Set(), embers: {}, ward: 0, wardMax: 0,
 		guard: 0, blockCharge: 0, bondMul: 1, bannerT: 0, fireW: !!WEAPONS[h.weapon].tags?.includes('fire'),
 		bans: BANS_START, banned: new Set(), spinQueue: 0, offerSpin: false,
+		relics: new Set(), relicTaken: false, offerRelic: null, // #40: the relic slot; one relic per run
 		affN: Object.fromEntries(AFFINITY_IDS.map((id) => [id, 0])), affSeen: new Set(), // v24 affinity triggers
 		// v23 results card: the strongest single hit [dmg, source, time], kill times of the last STREAK_WINDOW s, best streak [kills, time].
 		bestHit: [0, null, 0], kq: [], kqi: 0, bestStreak: [0, 0],
 		streakT: 0, altarDmgT: 0, altarCurseT: 0, altarXpT: 0, altarDeal: null, downT: 0, offline: false,
+		mark: null, // #22 team mark {kind, x, y, until, ready}
 	};
 }
 
@@ -268,6 +285,8 @@ export class Room {
 		this.code = code;
 		this.send = send;
 		this.mode = DEFAULT_MODE;
+		this.map = DEFAULT_MAP; // lobby choice of the host (Issue #34)
+		this.runMap = DEFAULT_MAP; // the map of the current run: fixed at start, the Daily always runs on the default field
 		this.dailySelected = false;
 		this.dailyPreview = dailyFor();
 		this.daily = null;
@@ -285,6 +304,9 @@ export class Room {
 		this.members = new Map(); // pid -> {pid, name, hero, ready, color}
 		this.host = null;
 		this.heroes = new Map();
+		this.lateDrafts = new Map(); // #9: pid -> catch-up hero drafting its levels outside the simulation
+		this.departed = new Set(); // #9: uid or pid of those who left this run: no second entry
+		this.chat = new Chat(); // lives with the room through lobby, run and results; memory only
 	}
 
 	get size() {
@@ -347,7 +369,19 @@ export class Room {
 		return true;
 	}
 
-	addPlayer(pid, name, hero, unlocked = null, uid = null) {
+	// The host picks the map in the lobby; Horde keeps its own arena, the Daily its default field.
+	setMap(id) {
+		const map = sanitizeMap(id);
+		if (!map || this.state !== 'lobby' || this.startsAt !== null || this.isHorde) return false;
+		this.map = map;
+		return true;
+	}
+
+	lobbyMap() {
+		return this.isHorde ? null : this.dailySelected ? DEFAULT_MAP : this.map;
+	}
+
+	addPlayer(pid, name, hero, unlocked = null, uid = null, cos = null) {
 		if (this.state !== 'lobby') return 'Игра уже идёт';
 		if (this.isHorde && !isCompatible(pid)) return 'Игра обновилась — обновите страницу (F5), чтобы играть за орду';
 		if (this.members.size >= this.maxMembers) return 'Комната заполнена';
@@ -356,14 +390,22 @@ export class Room {
 		const color = PLAYER_COLORS.find((c) => !usedColors.has(c)) ?? PLAYER_COLORS[0];
 		let pick = sanitizeHero(hero) ?? 'knight';
 		if (unlocked && !unlocked.has(pick)) pick = unlocked.has('knight') ? 'knight' : unlocked.values().next().value;
-		this.members.set(pid, { pid, name, hero: pick, role: 'hero', ready: false, color, unlocked, uid });
+		this.members.set(pid, { pid, name, hero: pick, role: 'hero', ready: false, color, unlocked, uid, cos: sanitizeCosmetic(cos) });
 		if (this.host === null) this.host = pid;
 		this.sendLobby();
+		this.sendChat(pid);
 		return null;
 	}
 
+	sendChat(pid) {
+		this.send(pid, { t: 'chat', code: this.code, log: this.chat.snapshot() });
+	}
+
 	removePlayer(pid) {
+		const m = this.members.get(pid);
 		if (!this.members.delete(pid)) return;
+		if (this.state === 'play') this.departed.add(lateKey(pid, m?.uid));
+		this.lateDrafts.delete(pid);
 		const had = this.heroes.size;
 		this.heroes.delete(pid);
 		if (this.host === pid) this.host = this.members.keys().next().value ?? null;
@@ -462,13 +504,13 @@ export class Room {
 
 	lobbyMsg() {
 		return {
-			t: 'lobby', code: this.code, host: this.host, mode: this.mode,
+			t: 'lobby', code: this.code, host: this.host, mode: this.mode, map: this.lobbyMap(),
 			dailySelected: this.dailySelected, daily: this.isHorde ? null : this.daily ?? dailyInMode(this.dailyPreview, this.mode),
 			ruleset: this.ruleset, directorPid: this.directorPid,
 			bossSchedule: this.isHorde ? { type: HORDE_BOSS_TYPE, at: HORDE_BOSS_AT } : null,
 			startsAt: this.startsAt, serverNow: Date.now(),
 			inviteBatchId: this.inviteBatch?.id ?? null, inviteRevision: this.inviteRevision,
-			players: [...this.members.values()].map(({ pid, name, hero, ready, color, role }) => ({ pid, name, hero, ready, color, role })),
+			players: [...this.members.values()].map(({ pid, name, hero, ready, color, role, cos }) => ({ pid, name, hero, ready, color, role, cos: cos ?? null })),
 		};
 	}
 
@@ -478,7 +520,7 @@ export class Room {
 
 	startMsg() {
 		return {
-			t: 'start', mode: this.mode, len: this.runLength, daily: this.daily, paused: this.frozen, menu: this.paused,
+			t: 'start', mode: this.mode, map: this.runMap, len: this.runLength, daily: this.daily, paused: this.frozen, menu: this.paused,
 			mobilityRun: this.runLog?.id, serverNow: Date.now(),
 			ruleset: this.ruleset, directorPid: this.directorPid, arena: this.isHorde ? HORDE_ARENA : null,
 			roundId: this.horde?.roundId ?? null,
@@ -497,6 +539,15 @@ export class Room {
 		}
 		if (this.state === 'lobby') {
 			this.send(pid, this.lobbyMsg());
+			this.sendChat(pid);
+			return;
+		}
+		if (this.state === 'play' && this.lateDrafts.has(pid)) {
+			const h = this.lateDrafts.get(pid);
+			this.send(pid, this.lateMsg(h));
+			this.sendPassives(h);
+			if (h.offer) this.sendOffer(h);
+			this.sendChat(pid);
 			return;
 		}
 		if (this.state === 'play') {
@@ -506,6 +557,7 @@ export class Room {
 			if (h) {
 				this.sendEmbers(h);
 				this.sendPassives(h);
+				this.sendRelics(h);
 				if (h.lastReforge) this.send(pid, h.lastReforge);
 			}
 			if (h?.offer) this.sendOffer(h);
@@ -515,6 +567,7 @@ export class Room {
 		} else if (this.state === 'over' && this.overMsg) {
 			this.send(pid, this.overMsg);
 		}
+		this.sendChat(pid); // after the state messages, which reconnecting clients expect first
 	}
 
 	handle(pid, msg) {
@@ -525,6 +578,13 @@ export class Room {
 			return;
 		}
 		switch (msg.t) {
+			case 'chat': {
+				const r = this.chat.accept(pid, m.name, msg.text, msg.cid);
+				if (r.error) this.send(pid, { t: 'chat-err', code: this.code, cid: r.cid, msg: r.error });
+				else if (r.duplicate) this.send(pid, { t: 'chat', code: this.code, m: r.message });
+				else this.broadcast({ t: 'chat', code: this.code, m: r.message });
+				break;
+			}
 			case 'ruleset': {
 				if (this.state !== 'lobby') break;
 				const error = pid === this.host ? this.setRuleset(msg.id) : 'Правила выбирает хост';
@@ -554,6 +614,13 @@ export class Room {
 				}
 				break;
 			}
+			case 'cos':
+				// #19: look in the lobby only; ownership of a portal user is checked by the server before this.
+				if (this.state === 'lobby') {
+					m.cos = sanitizeCosmetic(msg.id);
+					this.sendLobby();
+				}
+				break;
 			case 'heroes':
 				// A hero opened during the session (end of a run): the client resends its list.
 				m.unlocked = sanitizeUnlocked(msg.heroes) ?? m.unlocked;
@@ -574,12 +641,18 @@ export class Room {
 				if (pid !== this.host) this.send(pid, { t: 'err', msg: 'Режим выбирает хост' });
 				else if (this.setMode(msg.mode)) this.sendLobby();
 				break;
+			case 'map':
+				if (this.state !== 'lobby' || this.isHorde) break;
+				if (pid !== this.host) this.send(pid, { t: 'err', msg: 'Карту выбирает хост' });
+				else if (this.setMap(msg.map)) this.sendLobby();
+				break;
 			case 'pause':
-				this.setPaused(msg.v === true);
+				// A drafting latecomer has no hero on the field and must not hold someone else's solo run.
+				if (!this.lateDrafts.has(pid)) this.setPaused(msg.v === true);
 				break;
 			case 'quit':
 				// Solo only: leave the run for the room lobby without results.
-				if (this.state === 'play' && this.isSolo()) this.toLobby();
+				if (this.state === 'play' && this.isSolo() && this.heroes.has(pid)) this.toLobby();
 				break;
 			case 'ready':
 				if (this.state === 'lobby') {
@@ -605,6 +678,9 @@ export class Room {
 				break;
 			case 'dash':
 				requestDash(this, pid, msg);
+				break;
+			case 'mark':
+				this.onMark(pid, msg);
 				break;
 			case 'pick':
 				this.onPick(pid, msg);
@@ -639,6 +715,8 @@ export class Room {
 
 	resetSim() {
 		this.time = 0;
+		this.lateDrafts = new Map();
+		this.departed = new Set();
 		this.controlCredited = new Set();
 		this.runHeroes = new Map();
 		this.bossKills = 0;
@@ -653,6 +731,7 @@ export class Room {
 		this.kills = 0;
 		this.tickNo = 0;
 		this.contactFrames = null;
+		this.wardGiftFxShown = new WeakSet();
 		this.nextId = 1;
 		this.enemies = [];
 		this.projectiles = [];
@@ -759,6 +838,7 @@ export class Room {
 			this.sendLobby();
 			return false;
 		}
+		this.runMap = this.lobbyMap();
 		this.resetSim();
 		this.state = 'play';
 		this.heroes.clear();
@@ -770,6 +850,7 @@ export class Room {
 			const a = (i / list.length) * Math.PI * 2;
 			const r = list.length > 1 ? 50 : 0;
 			const h = makeHero(m, Math.cos(a) * r, Math.sin(a) * r);
+			h.recent = this.recentWeapons(m);
 			this.recalcMods(h);
 			h.hp = h.maxHp;
 			this.heroes.set(m.pid, h);
@@ -813,6 +894,15 @@ export class Room {
 		// The last tick's state goes out first so the client freezes on it.
 		if (frozen && this.tickNo % SNAPSHOT_EVERY !== 0) this.snapshot();
 		this.broadcast({ t: 'pause', on: frozen, menu: this.paused });
+	}
+
+	// #22 team mark: the server takes the hero position (never the client's) and keeps one mark per cooldown.
+	onMark(pid, msg) {
+		if (this.state !== 'play' || this.isHorde || this.isSolo() || typeof msg.kind !== 'string') return;
+		const h = this.heroes.get(pid);
+		const kind = MARK_INDEX.get(msg.kind);
+		if (!h || kind === undefined || (h.mark && this.time < h.mark.ready)) return;
+		h.mark = { kind, x: h.x, y: h.y, until: this.time + MARKS.life, ready: this.time + MARKS.cooldown };
 	}
 
 	onPos(pid, msg) {
@@ -897,6 +987,11 @@ export class Room {
 		this.send(h.pid, { t: 'ps', levels: Object.fromEntries(h.passives), values: { ...h.pval } });
 	}
 
+	// #40: the relic slot for the HUD (a spent totem leaves it empty).
+	sendRelics(h) {
+		this.send(h.pid, { t: 'rel', ids: [...h.relics] });
+	}
+
 	// `rerolled` marks the reply to an accepted reroll, so the client deals it as a new draw.
 	sendOffer(h, rerolled = false) {
 		const signature = JSON.stringify(h.offer);
@@ -907,10 +1002,12 @@ export class Room {
 		}
 		const swap = h.offer?.[0]?.kind === 'swap';
 		const closed = !h.offer?.length;
+		const draft = this.lateDrafts?.get(h.pid) === h; // #9: no skip experience in the catch-up draft
 		this.send(h.pid, {
-			t: 'lvl', choices: closed ? null : h.offer, closed: closed || undefined, offerEpoch: h.offerEpoch, pending: h.queue, rerolls: swap ? 0 : h.rerolls, bans: h.bans, spin: !swap && h.offerSpin ? 1 : undefined, skipXp: swap ? 0 : SKIP_XP,
+			t: 'lvl', choices: closed ? null : h.offer, closed: closed || undefined, offerEpoch: h.offerEpoch, pending: h.queue, rerolls: swap ? 0 : h.rerolls, bans: h.bans, spin: !swap && h.offerSpin ? 1 : undefined, skipXp: swap || draft ? 0 : SKIP_XP,
 			rerolled: rerolled || undefined,
 			slots: [h.weapons.size, MAX_WEAPONS, h.passives.size, MAX_PASSIVES],
+			relicSlots: [h.relics.size, MAX_RELICS],
 		});
 	}
 
@@ -947,6 +1044,8 @@ export class Room {
 			h.offerFloor = h.floors.shift() ?? 0;
 			h.offerSpin = h.spinQueue > 0;
 			if (h.offerSpin) h.spinQueue--;
+			// #40: a boss chest brings a relic; a reroll or a banish of this offer keeps it (no new draw).
+			h.offerRelic = h.offerSpin ? this.rollRelic(h) : null;
 		} else h.offerSpin = false;
 		const boost = h.offerBoost;
 		h.offerNo++;
@@ -1039,6 +1138,7 @@ export class Room {
 			used.add(c.kind + c.id);
 			out.push(c);
 		}
+		this.preferNovelWeapons(h, out, used, newW);
 		const heal = { id: 'heal', kind: 'heal', name: 'Лечение', icon: '✚', desc: `+${HEAL_AMOUNT} здоровья`, level: 0 };
 		// Not enough to upgrade: overclocks fill the offer, the recently declined ones too.
 		if (out.length < 3 && !ovr) {
@@ -1062,6 +1162,8 @@ export class Room {
 			const rare = (boost ? CHEST_RARE_CHANCE : RARE_CHANCE) * (1 + h.mods.luck);
 			if (Math.random() < rare && this.reforgePool(h).length) out[slot3] = { ...FORGE_CARD };
 		}
+		// #40: the boss chest relic takes slot 3 (healing / «Кузня удачи» give way); slots 1–2 keep the build going.
+		if (h.offerRelic) out[slot3] = this.relicCard(h.offerRelic);
 		this.rollRarities(h, out, h.offerFloor);
 		return out;
 	}
@@ -1142,6 +1244,15 @@ export class Room {
 			h.offerEpochRequired = true;
 			h.offer = h.offer.map(c => (c.kind === 'imprint' && c.id === id ? { ...c, level: result.to } : c));
 		}
+		// The Altar swap lists every owned artifact with its level: refresh that list and the epoch,
+		// keeping the offered cards and the queue.
+		if (source !== 'forge' && kind === 'passive'
+			&& h.offer?.some(c => c.kind === 'swap' && c.replace?.some(r => r.id === id))) {
+			h.offerEpochRequired = true;
+			h.offer = h.offer.map(c => (c.kind === 'swap'
+				? { ...c, replace: c.replace.map(r => (r.id === id ? { ...r, level: result.to } : r)) }
+				: c));
+		}
 		// A reward can arrive while a card is open: rebase it, or replace a now-maxed card.
 		if (source !== 'forge' && kind === 'weapon' && h.offer?.some(c => c.kind === 'duo' && c.parts?.includes(id))) {
 			// Replace the array even if the tier stays the same: inherited part levels changed.
@@ -1172,6 +1283,29 @@ export class Room {
 		}
 		if (source !== 'forge' && h.offer) this.sendOffer(h);
 		return result;
+	}
+
+	// #18: ordinary runs of a portal user only; guests, the daily challenge and the Horde keep the plain offers.
+	recentWeapons(member) {
+		if (this.daily || this.isHorde || !member.uid) return new Set();
+		return new Set(runStore.recentWeapons(String(member.uid), NOVELTY.runs));
+	}
+
+	// #18: swap a new-weapon card from the recent runs for an unseen new weapon. Kind, level and the number of cards stay;
+	// the duo partner of the starting weapon keeps its pull, a «fit» draft card is swapped only for a fitting weapon.
+	preferNovelWeapons(h, out, used, newW, roll = Math.random) {
+		if (!h.recent?.size) return;
+		for (let i = 0; i < out.length; i++) {
+			const c = out[i];
+			if (c.kind !== 'weapon' || c.level !== 1 || !WEAPONS[c.id] || !h.recent.has(c.id)) continue;
+			if (DUO_BY_PAIR[duoKey(c.id, h.startWeapon)] && !h.fused.has(h.startWeapon)) continue;
+			const pool = newW.filter((x) => !h.recent.has(x.id) && !used.has('weapon' + x.id) && (c.draft !== 'fit' || this.fitsBuild(h, x)));
+			if (!pool.length || roll() >= NOVELTY.swap) continue;
+			const alt = pool.find((x) => this.fitsBuild(h, x)) ?? pool[0];
+			used.delete('weapon' + c.id);
+			used.add('weapon' + alt.id);
+			out[i] = { ...alt, ...(c.draft ? { draft: c.draft } : {}) };
+		}
 	}
 
 	fitsBuild(h, card) {
@@ -1349,7 +1483,7 @@ export class Room {
 	// Duos, evolutions, healing, embers and «Кузня удачи» cannot be banished.
 	onBan(pid, msg) {
 		if (this.state !== 'play') return;
-		const h = this.heroes.get(pid);
+		const h = this.heroFor(pid);
 		const i = num(msg.i);
 		if (!this.acceptOfferAction(h, msg) || h.bans <= 0 || i === null || !Number.isInteger(i) || i < 0 || i >= h.offer.length) return;
 		const c = h.offer[i];
@@ -1421,7 +1555,7 @@ export class Room {
 
 	onPick(pid, msg) {
 		if (this.state !== 'play') return;
-		const h = this.heroes.get(pid);
+		const h = this.heroFor(pid);
 		const i = num(msg.i);
 		if (!this.acceptOfferAction(h, msg) || i === null || !Number.isInteger(i) || i < 0 || i >= h.offer.length) return;
 		const c = h.offer[i];
@@ -1490,12 +1624,47 @@ export class Room {
 			this.sendPassives(h);
 		} else if (c.kind === 'rare') {
 			this.legendaryReforge(h);
+		} else if (c.kind === 'relic') {
+			this.takeRelic(h, c.id);
 		} else if (c.kind === 'heal' && h.st === 0) {
 			h.hp = Math.min(h.maxHp, h.hp + HEAL_AMOUNT);
 		}
 		if (c.kind === 'weapon' || c.kind === 'rare' || c.kind === 'duo' || c.kind === 'evo' || c.kind === 'imprint') this.updateCombos(h);
 		this.runLog?.picked(this, h);
 		this.nextOffer(h);
+	}
+
+	// #40: no relics in the Daily (its rating) and the Horde (its own rules); one per run, the slot must be free.
+	// The first step has a single relic, so no random draw: the offers keep their RNG sequence.
+	rollRelic(h) {
+		if (this.isHorde || this.daily || h.relicTaken || h.relics.size >= MAX_RELICS) return null;
+		return RELIC_IDS.find((id) => !h.relics.has(id)) ?? null;
+	}
+
+	relicCard(id) {
+		const R = RELICS[id];
+		return { id, kind: 'relic', name: R.name, icon: R.icon, desc: R.desc, level: 0 };
+	}
+
+	takeRelic(h, id) {
+		if (!RELICS[id] || h.relicTaken || h.relics.size >= MAX_RELICS) return false;
+		h.relics.add(id);
+		h.relicTaken = true;
+		this.fx.push(['relic', h.pid, id]);
+		this.runLog?.relic(this, h, id);
+		this.sendRelics(h);
+		return true;
+	}
+
+	// #40: the totem turns a lethal hit into totem hp and a short invulnerability, once; it is spent on the spot.
+	tryTotem(h, from) {
+		if (h.st !== 0 || h.offline || !h.relics.has('totem')) return false;
+		h.relics.delete('totem');
+		h.hp = Math.max(1, Math.round(h.maxHp * RELIC_TOTEM.hpFrac));
+		this.fx.push(['save', h.pid]);
+		this.runLog?.save(this, h, from);
+		this.sendRelics(h);
+		return true;
 	}
 
 	// A duo card that was not taken (another card or «Отказаться») comes back after DUO_DEFER_OFFERS offers.
@@ -1532,16 +1701,125 @@ export class Room {
 
 	nextOffer(h) {
 		h.offer = null;
+		h.offerRelic = null;
 		if (h.queue > 0) {
 			h.queue--;
 			h.offer = this.makeChoices(h);
 			this.sendOffer(h);
-		}
+		} else if (this.lateDrafts.get(h.pid) === h) this.admitLate(h);
+	}
+
+	heroFor(pid) {
+		return this.heroes.get(pid) ?? this.lateDrafts.get(pid);
+	}
+
+	// --- #9: joining a running co-op run ---
+
+	// Why `pid` (with portal user `uid`) cannot join this running room now, or null.
+	lateJoinError(pid, uid) {
+		if (this.state === 'over') return 'Забег уже закончился — дождитесь новой игры в лобби';
+		if (this.state !== 'play') return 'Игра в этой комнате уже идёт';
+		if (this.isHorde) return 'В Орду нельзя войти после начала матча';
+		if (this.daily) return 'В испытание дня нельзя войти после старта';
+		if (!isCompatible(pid)) return 'Игра обновилась — обновите страницу (F5), чтобы войти в забег';
+		if (this.members.size >= this.maxMembers) return 'Комната заполнена';
+		if (this.departed.has(lateKey(pid, uid))) return 'В этот забег вернуться нельзя';
+		if (uid != null && [...this.members.values()].some((m) => m.uid != null && String(m.uid) === String(uid))) return 'Вы уже участвуете в этом забеге';
+		if (!this.lateWindowOpen()) return 'Забег почти закончился — присоединиться нельзя';
+		return null;
+	}
+
+	lateUntil() {
+		return Math.min(this.runLength * LATE_JOIN_WINDOW, this.finPlan?.warn ?? Infinity);
+	}
+
+	// The same window guards the start of a draft and the actual arrival on the field.
+	lateWindowOpen() {
+		return this.state === 'play' && !this.fin && this.time < this.lateUntil();
+	}
+
+	// The draft outlived the window: no arrival, the player learns why and leaves the room (the hub sets onLateClosed).
+	closeLate(h) {
+		if (this.lateDrafts.get(h.pid) !== h) return;
+		this.lateDrafts.delete(h.pid);
+		h.offer = null;
+		h.queue = 0;
+		this.send(h.pid, { t: 'late-closed', msg: 'Время на подготовку вышло: забег близится к концу, войти уже нельзя' });
+		if (this.onLateClosed) this.onLateClosed(h.pid);
+		else this.removePlayer(h.pid);
+	}
+
+	lateMsg(h) {
+		return {
+			t: 'late', code: this.code, mode: this.mode, len: this.runLength, time: Math.round(this.time), until: Math.floor(this.lateUntil()),
+			hero: h.hero, level: h.level, picks: h.offer ? h.queue + 1 : 0,
+			players: [...this.heroes.values()].map((o) => ({ pid: o.pid, name: o.name, hero: o.hero, color: o.color, level: o.level })),
+		};
+	}
+
+	// The member joins at once; its hero drafts the catch-up levels outside the simulation, so the shared
+	// clock, enemies and the others' offers do not wait or change until it steps onto the field.
+	beginLateJoin(pid, name, hero, unlocked = null, uid = null, cos = null) {
+		const error = this.lateJoinError(pid, uid);
+		if (error) return error;
+		const usedColors = new Set([...this.members.values()].map((m) => m.color));
+		const color = PLAYER_COLORS.find((c) => !usedColors.has(c)) ?? PLAYER_COLORS[0];
+		let pick = sanitizeHero(hero) ?? 'knight';
+		if (unlocked && !unlocked.has(pick)) pick = unlocked.has('knight') ? 'knight' : unlocked.values().next().value;
+		const m = { pid, name, hero: pick, role: 'hero', ready: true, color, unlocked, uid, cos: sanitizeCosmetic(cos) };
+		this.members.set(pid, m);
+		if (this.host === null) this.host = pid;
+		const h = makeHero(m, 0, 0);
+		const levels = [...this.heroes.values()].map((o) => o.level);
+		const avg = levels.length ? levels.reduce((a, b) => a + b, 0) / levels.length : 1;
+		h.level = Math.max(1, Math.floor(avg) - LATE_JOIN_LEVEL_GAP);
+		h.lateJoin = true;
+		this.recalcMods(h);
+		h.hp = h.maxHp;
+		this.lateDrafts.set(pid, h);
+		this.runLog?.addHero(h);
+		for (const o of this.heroes.keys()) this.send(o, { t: 'late-joined', pid, name, level: h.level });
+		const picks = h.level - 1;
+		if (picks <= 0) { this.admitLate(h); this.sendChat(pid); return null; }
+		h.queue = picks - 1;
+		h.offer = this.makeChoices(h);
+		this.send(pid, this.lateMsg(h));
+		this.sendPassives(h);
+		this.sendOffer(h);
+		this.sendChat(pid);
+		return null;
+	}
+
+	// The last catch-up card is taken: the hero appears next to a random living ally.
+	admitLate(h) {
+		if (this.state !== 'play' || this.lateDrafts.get(h.pid) !== h || !this.members.has(h.pid)) return;
+		if (!this.lateWindowOpen()) { this.closeLate(h); return; }
+		this.lateDrafts.delete(h.pid);
+		const allies = [...this.heroes.values()];
+		const living = allies.filter((o) => o.st === 0);
+		const near = (living.length ? living : allies)[Math.floor(Math.random() * Math.max(1, (living.length ? living : allies).length))];
+		const a = Math.random() * Math.PI * 2;
+		h.x = clamp((near?.x ?? 0) + Math.cos(a) * LATE_JOIN_SPAWN_R, -WORLD_LIMIT, WORLD_LIMIT);
+		h.y = clamp((near?.y ?? 0) + Math.sin(a) * LATE_JOIN_SPAWN_R, -WORLD_LIMIT, WORLD_LIMIT);
+		h.lastPosT = this.time;
+		h.offer = null;
+		h.queue = 0;
+		const had = this.heroes.size;
+		this.heroes.set(h.pid, h);
+		const uid = this.members.get(h.pid)?.uid;
+		if (uid) this.runUids?.push(uid);
+		if (had) this.rescaleGroup(had, this.heroes.size);
+		this.updateFrozen();
+		this.needKey?.add(h.pid);
+		this.send(h.pid, this.startMsg());
+		this.sendEmbers(h);
+		this.sendPassives(h);
+		this.broadcast({ t: 'late-joined', pid: h.pid, name: h.name, level: h.level, arena: true });
 	}
 
 	onReroll(pid, msg = {}) {
 		if (this.state !== 'play') return;
-		const h = this.heroes.get(pid);
+		const h = this.heroFor(pid);
 		if (!this.acceptOfferAction(h, msg) || h.rerolls <= 0 || h.offer[0]?.kind === 'swap') return;
 		this.runLog?.choice(this, h, 'reroll', null, h.offer);
 		h.rerolls--;
@@ -1552,14 +1830,16 @@ export class Room {
 	// Declining the whole offer gives SKIP_XP instead (no junk in slots).
 	onSkip(pid, msg = {}) {
 		if (this.state !== 'play') return;
-		const h = this.heroes.get(pid);
+		const h = this.heroFor(pid);
 		if (!this.acceptOfferAction(h, msg)) return;
 		this.runLog?.choice(this, h, 'skip', null, h.offer);
 		this.deferSkippedDuos(h, null);
 		const swap = h.offer[0]?.kind === 'swap';
 		if (swap) h.swapPending = false;
+		// A catch-up draft gets no skip experience: it would turn a refusal into extra catch-up levels.
+		const draft = this.lateDrafts.get(pid) === h;
 		this.nextOffer(h);
-		if (!swap) this.addXp(h, SKIP_XP);
+		if (!swap && !draft) this.addXp(h, SKIP_XP);
 	}
 
 	recalcMods(h) {
@@ -1601,6 +1881,7 @@ export class Room {
 
 	step(dt) {
 		if (this.state !== 'play') return;
+		if (this.lateDrafts.size && !this.lateWindowOpen()) for (const h of [...this.lateDrafts.values()]) this.closeLate(h);
 		if (this.frozen) {
 			this.updateFrozen();
 			if (this.frozen) return;
@@ -1664,6 +1945,7 @@ export class Room {
 			}
 		}
 
+		this.flushWardGiftFx();
 		this.runLog?.tick(this);
 		if (this.horde?.bossKilled) { this.finish(true, 2, 'boss'); return; }
 		// The Lord fell this tick: dawn comes at once, even if the last hero fell with him.
@@ -2071,6 +2353,7 @@ export class Room {
 		const taunters = alive.filter((p) => p.trait.taunt > 0);
 		const now = this.time;
 		const speedMul = this.peak?.speedMul ?? 1;
+		const mire = this.runMap === 'mire' ? this.runMap : null;
 		const fog = this.events.active?.id === 'fog';
 		for (const e of this.enemies) {
 			if (e.dead) continue;
@@ -2136,6 +2419,7 @@ export class Room {
 				speed *= this.horde?.combat.unitSpeedMul(e) ?? 1;
 				if (e.dragT > now) speed *= 1 - e.drag; // affinity «Вязкость»: a slow that is not cold
 				if (fog && this.events.inFog(e)) speed *= FOG_DEF.speedMul;
+				if (mire) speed *= mapSpeedAt(mire, e.x, e.y); // «Гиблая топь»: pools slow enemies as much as heroes
 				let maxStep = Math.max(0, d - e.r - PLAYER_RADIUS + 2);
 				if (e.bk && this.bossTick(e, best, d, dx, dy, speed, dt)) continue;
 				if (e.ai === 'sniper') {
@@ -2539,7 +2823,8 @@ export class Room {
 		if (e.shotT <= 0 && d < keep[1] + 150 && !(e.aimAfter > this.time)) {
 			// Aim where the target will be in `lead` s if it keeps moving (the lane shows it; turning dodges).
 			const moving = target.movedT !== undefined && this.time - target.movedT < 0.3;
-			const lead = moving ? E.lead * target.speed * (target.mods?.speedMul ?? 1) : 0;
+			// The hero's real speed: run modifiers and the map ground («Гиблая топь» slows heroes in pools, Issue #34).
+			const lead = moving ? E.lead * target.speed * (target.mods?.speedMul ?? 1) * mapSpeedAt(this.runMap, target.x, target.y) : 0;
 			const tx = target.x + (target.mvx ?? 0) * lead, ty = target.y + (target.mvy ?? 0) * lead;
 			const l = Math.hypot(tx - e.x, ty - e.y) || 1;
 			e.bvx = (tx - e.x) / l;
@@ -3444,8 +3729,9 @@ export class Room {
 		if (h.altarCurseT > this.time) dmg *= ALTAR_DEALS[1].takenMul;
 		const lost = Math.min(h.hp, Math.max(1, dmg * h.trait.dmgTaken - h.mods.armor - guard));
 		h.hp -= lost;
+		const saved = h.hp <= 0 && this.tryTotem(h, from);
 		this.runLog?.hurt(this, h, lost, from);
-		h.iframes = PLAYER_IFRAMES;
+		h.iframes = saved ? Math.max(PLAYER_IFRAMES, RELIC_TOTEM.iframes) : PLAYER_IFRAMES;
 		this.fx.push(['hurt', h.pid]);
 		if (h.hp <= 0) {
 			h.hp = 0;
@@ -4315,6 +4601,17 @@ export class Room {
 		try { this.wardAnswer(h,id,w,contactAt); } finally { this.weaponContext=previous; }
 	}
 
+	// #68: a reservation is not a charge. A later rejected grant must not flash, so the recipient flashes once,
+	// at the end of the tick, for the gift that actually stands; a gift spent in the same tick shows only its absorb.
+	flushWardGiftFx() {
+		for (const h of this.heroes.values()) {
+			const gift = activeWardGift(h, this.time);
+			if (!gift || this.wardGiftFxShown.has(gift)) continue;
+			this.wardGiftFxShown.add(gift);
+			this.fx.push(['ward', h.pid, h.ward + 1]);
+		}
+	}
+
 	wardAnswer(h, id, w, contactAt) {
 		const L = attackLevel(id, w?.lvl ?? 1, w?.oc, h.mods, w?.parts);
 		h.ward--;
@@ -4355,7 +4652,6 @@ export class Room {
 				// AI runs first, but its endpoint grant must wait behind earlier projectile contacts.
 				if (this.contactFrames) deferWardGift(o, gift);
 				else o.sharedWard = gift;
-				this.fx.push(['ward', o.pid, o.ward + 1]);
 				break;
 			}
 		}
@@ -5648,6 +5944,7 @@ export class Room {
 	// This run's share of the hero-unlock stats (UNLOCKS) for one player; the client adds it to its totals.
 	runAchievements(h, win) {
 		if (this.isHorde) return undefined;
+		if (h.lateJoin) return null; // #9: a catch-up hero gets no wins, bosses or hero unlocks for this run
 		return {
 			wins: win ? 1 : 0,
 			// v19: a Knight lying at the end counts up to his last down; lifted ones go on counting.
@@ -5673,6 +5970,18 @@ export class Room {
 	}
 
 	// grade: 0 — the group fell, 1 — «Ночь пережита» (lived to the end), 2 — «Владыка повержен». `win` is true for both.
+	// #18: base weapons of every portal user in an ordinary run (a duo counts as its parts, an evolution as its source).
+	runBuilds() {
+		if (this.daily || this.isHorde) return null;
+		const builds = {};
+		for (const [pid, h] of this.heroes) {
+			const uid = this.members.get(pid)?.uid;
+			if (!uid) continue;
+			builds[String(uid)] = [...new Set([...h.weapons.keys()].flatMap((id) => DUOS[id]?.parts ?? (EVOS[id] ? [EVOS[id].from] : [id])))];
+		}
+		return Object.keys(builds).length ? builds : null;
+	}
+
 	finish(win, grade = win ? 1 : 0, reason = null) {
 		if (this.state === 'over') return;
 		this.grade = grade;
@@ -5686,6 +5995,7 @@ export class Room {
 			h.offer = null;
 			h.queue = 0;
 		}
+		this.lateDrafts.clear();
 		const log = this.runLog?.build(this, win) ?? null;
 		this.lastLog = log;
 		const stats = [...this.resultHeroes().values()].map((h) => ({
@@ -5708,7 +6018,7 @@ export class Room {
 		} catch (e) {
 			console.error('results card', e);
 		}
-		if (log) runStore.add(log, this.runUids, card);
+		if (log) runStore.add(log, this.runUids, card, this.runBuilds());
 		this.overMsg = {
 			t: 'over', win, grade, daily: this.daily, fin: this.finaleResult(), card, time: Math.round(this.time * 10) / 10, host: this.host, mode: this.mode, len: this.runLength,
 			ruleset: this.ruleset, directorPid: this.directorPid, directorWin: this.isHorde && !win, reason: this.resultReason,
@@ -5800,6 +6110,13 @@ export class Room {
 		}
 		const ev = this.events?.snap();
 		if (ev) msg.ev = ev;
+		// #22 team marks: [pid, kind, x, y, until, ready] while the mark or its cooldown lasts; room members only.
+		const mk = [];
+		for (const h of ps) {
+			const m = h.mark;
+			if (m && this.time < Math.max(m.until, m.ready)) mk.push([h.pid, m.kind, Math.round(m.x), Math.round(m.y), Math.round(m.until * 10) / 10, Math.ceil(m.ready * 10 - 1e-6) / 10]);
+		}
+		if (mk.length) msg.mk = mk;
 		this.fx = [];
 		this.hitFx = 0;
 		this.dieFx = 0;
@@ -5817,6 +6134,7 @@ export class Room {
 		let delta = null, key = null, plain = null;
 		for (const pid of this.members.keys()) {
 			if (this.daily && isLegacy(pid)) continue;
+			if (this.lateDrafts.has(pid)) continue;
 			let json;
 			if (isLegacy(pid)) json = plain ??= JSON.stringify(msg);
 			else if (out.isKey || this.needKey.has(pid)) json = key ??= JSON.stringify({ ...out.key(), consumedAttacks: [...(this.consumedAttacks?.values() ?? [])] });
@@ -5889,7 +6207,7 @@ export class Hub {
 		const out = [];
 		for (const r of this.rooms.values()) {
 			if (r.state !== 'lobby' || r.size === 0) continue;
-			out.push({ code: r.code, host: r.members.get(r.host)?.name ?? '', players: r.size, state: r.state, mode: r.mode,
+			out.push({ code: r.code, host: r.members.get(r.host)?.name ?? '', players: r.size, state: r.state, mode: r.mode, map: r.lobbyMap(),
 				ruleset: r.ruleset, heroCount: r.heroCount, directorPresent: r.directorPid !== null });
 		}
 		return out;
@@ -5935,9 +6253,11 @@ export class Hub {
 				this.leaveRoom(pid);
 				const room = new Room(this.newCode(), this.send);
 				room.onRunEnd = this.onRunEnd;
+				room.onLateClosed = (pid) => this.leaveRoom(pid);
 				room.setMode(msg.mode);
+				room.setMap(msg.map);
 				this.rooms.set(room.code, room);
-				room.addPlayer(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid);
+				room.addPlayer(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid, msg.cos);
 				if (msg.ruleset === HORDE_RULESET) { room.setRuleset(HORDE_RULESET); room.sendLobby(); }
 				p.room = room;
 				this.pushRooms();
@@ -5952,11 +6272,20 @@ export class Hub {
 					room.resync(pid);
 					return;
 				}
-				if (room.state !== 'lobby') return err('Игра в этой комнате уже идёт');
+				if (room.state !== 'lobby') {
+					const late = room.lateJoinError(pid, p.uid);
+					if (late) return err(late);
+					this.leaveRoom(pid);
+					const e = room.beginLateJoin(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid, msg.cos);
+					if (e) return err(e);
+					p.room = room;
+					this.pushRooms();
+					return;
+				}
 				if (room.size >= room.maxMembers) return err('Комната заполнена');
 				if (room.isHorde && p.uid !== null && p.uid !== undefined && [...room.members.values()].some((m) => m.uid !== null && m.uid !== undefined && String(m.uid) === String(p.uid))) return err('В Орде один пользователь может занимать только одно место');
 				this.leaveRoom(pid);
-				const e = room.addPlayer(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid);
+				const e = room.addPlayer(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid, msg.cos);
 				if (e) return err(e);
 				p.room = room;
 				this.pushRooms();
@@ -5969,7 +6298,7 @@ export class Hub {
 				const room = p.room;
 				if (!room) return;
 				room.handle(pid, msg);
-				if (['start', 'again', 'mode', 'ruleset', 'role'].includes(msg.t)) this.pushRooms();
+				if (['start', 'again', 'mode', 'map', 'ruleset', 'role', 'daily'].includes(msg.t)) this.pushRooms();
 			}
 		}
 	}

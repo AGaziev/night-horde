@@ -1,6 +1,7 @@
 import { dailyLabel } from '/shared/daily.js';
 import { rememberDaily } from './daily-records.js';
-import { HEROES, ITEMS, ELITE_AFFIXES, DUOS, EVOS, PEAK_WARN, ALTAR_DEALS, MODES, DEFAULT_MODE, modeOf, START_HEROES, mergeAchStats, unlockedHeroes, unlockProgress, OVERCLOCKS, WEAPONS, AFFINITY } from '/shared/content.js';
+import { HEROES, ITEMS, ELITE_AFFIXES, DUOS, EVOS, PEAK_WARN, ALTAR_DEALS, MODES, DEFAULT_MODE, modeOf, START_HEROES, mergeAchStats, unlockedHeroes, unlockProgress, OVERCLOCKS, WEAPONS, AFFINITY, RELICS } from '/shared/content.js';
+import { MAPS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
 import { Net } from './net.js';
 import { Input, isVisualRadio } from './input.js';
 import { Game, P } from './game.js';
@@ -12,9 +13,15 @@ import { setupRunHistory } from './run-history.js';
 import { setupFeedback } from './feedback.js';
 import { setupCombinations } from './combinations.js';
 import { setupLobbyInvites } from './lobby-invites.js';
+import { renderCosmetics, cosmeticTag } from './cosmetics.js';
+import { COSMETICS, cosmeticOwned, sanitizeCosmetic } from '/shared/cosmetics.js';
+import { setupChat } from './chat.js';
+import { setupHeroStories } from './hero-stories.js';
 import { HORDE_RULESET, HORDE_SECONDS } from '/shared/horde-content.js';
 import { HordeUI } from './horde-ui.js';
 import { VISUAL_KEY, loadVisual, saveVisual, syncVisual } from './visual.js';
+import { TeamMarks } from './team-marks.js';
+import { MARK_BY_CODE } from '/shared/marks.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -27,7 +34,12 @@ const ui = new UI();
 const runHistory = setupRunHistory();
 const feedback = setupFeedback(() => net.sid);
 setupCombinations();
+const heroStories = setupHeroStories();
 const lobbyInvites = setupLobbyInvites(net, (msg) => ui.toast(msg, 'info'));
+// Room chat: keys go to its field only while it has focus (input.js isTyping), so the hero keeps its controls.
+const chat = setupChat({ net });
+net.on('chat', (msg) => chat.receive(msg));
+net.on('chat-err', (msg) => chat.error(msg));
 const game = new Game(net);
 const canvas = $('game');
 const renderer = new Renderer(canvas);
@@ -41,7 +53,17 @@ $('hud-dash').addEventListener('pointerdown', e => {
 	e.preventDefault(); e.stopPropagation(); input.onDash();
 });
 $('hud-dash').addEventListener('click', e => { if (e.detail === 0) input.onDash(); });
+input.onSpectate = dir => game.spectateStep(dir);
+// #22 quick team commands: buttons over the dash and keys Z / C / V.
+const teamMarks = new TeamMarks({ root: $('hud-marks'), live: $('hud-marks-live'), game, net });
+input.markKeys = MARK_BY_CODE;
+input.onMark = kind => { if (ui.screen === 'game') teamMarks.send(kind); };
+for (const [id, dir] of [['spectate-prev', -1], ['spectate-next', 1]]) {
+	// Blur so a focused button does not keep Space (dash) or arrows after the hero gets up.
+	$(id).addEventListener('click', e => { game.spectateStep(dir); if (e.detail !== 0) e.currentTarget.blur(); });
+}
 const hordeUI = new HordeUI({ game, net, renderer, canvas, ui });
+ui.lookTag = cosmeticTag;
 game.visual = loadVisual();
 
 // Hero unlocks live in this browser: totals of per-run stats the server sends in `over`.
@@ -53,12 +75,17 @@ const readJson = (k) => { try { return JSON.parse(store.get(k) || '{}') || {}; }
 const ach = { stats: readJson('nh.ach') };
 const unlocked = () => new Set(unlockAll ? Object.keys(HEROES) : unlockedHeroes(ach.stats));
 const savedHero = store.get('nh.hero');
+// #19: chosen look; guests keep it here, for a portal user the server's choice replaces it (prog).
+const cosOpen = (id) => !id || unlockAll || cosmeticOwned(ach.stats, id);
+const savedCos = sanitizeCosmetic(store.get('nh.cos'));
 
 const state = {
 	me: null,
 	name: '',
 	hero: HEROES[savedHero] && unlocked().has(savedHero) ? savedHero : START_HEROES[0],
 	mode: MODES[store.get('nh.mode')] ? store.get('nh.mode') : DEFAULT_MODE,
+	cos: cosOpen(savedCos) ? savedCos : null,
+	map: MAPS[store.get('nh.map')] ? store.get('nh.map') : DEFAULT_MAP,
 	lobby: null,
 	host: null,
 	myReady: false,
@@ -71,6 +98,8 @@ const state = {
 
 function goMenu() {
 	lobbyInvites.update(null);
+	chat.join(null);
+	heroStories.close();
 	game.stop();
 	hordeUI.stop();
 	input.setEnabled(false);
@@ -85,6 +114,7 @@ function goMenu() {
 function goGame() {
 	lobbyInvites.update(null);
 	runHistory.close();
+	heroStories.close();
 	if (ui.screen !== 'game') {
 		ui.resetHud();
 		ui.show('game');
@@ -99,7 +129,7 @@ function joinRoom(code) {
 		ui.toast('Введите код комнаты');
 		return;
 	}
-	net.send({ t: 'join', code, hero: state.hero, heroes: [...unlocked()] });
+	net.send({ t: 'join', code, hero: state.hero, heroes: [...unlocked()], cos: state.cos });
 }
 
 function joinInvitedRoom(currentCode) {
@@ -116,6 +146,7 @@ function joinInvitedRoom(currentCode) {
 
 net.on('status', ({ connected, transport }) => {
 	hordeUI.connection();
+	chat.connection(connected);
 	ui.setNet(transport, net.ping, connected);
 	ui.setConnecting(!connected);
 });
@@ -124,6 +155,8 @@ net.on('ping', (ping) => ui.setNet(net.transport, ping, net.connected));
 net.on('welcome', (msg) => {
 	state.me = msg.pid;
 	state.resumeRoom = msg.room;
+	chat.setMe(msg.pid);
+	chat.join(msg.room ?? null);
 	game.me = msg.pid;
 	state.name = msg.name || state.name;
 	const wanted = store.get('nh.name');
@@ -133,7 +166,7 @@ net.on('welcome', (msg) => {
 	}
 	$('menu-name').value = state.name;
 	if (msg.room) return; // the server resends lobby/start for the room
-	if (ui.screen === 'game' || ui.screen === 'lobby' || ui.screen === 'over') {
+	if (ui.screen === 'game' || ui.screen === 'lobby' || ui.screen === 'late' || ui.screen === 'over') {
 		ui.toast('Связь с комнатой потеряна', 'info');
 	}
 	goMenu();
@@ -161,7 +194,25 @@ net.on('prog', (msg) => {
 	rememberDuos(msg.duos);
 	ui.setUnlocks(unlocked(), ach.stats);
 	ui.setLords(ach.stats.lords);
+	// A look chosen before the server object was read is handed over once; afterwards the server's choice wins.
+	if (msg.cos === null && state.cos && !state.cosSent) {
+		state.cosSent = true;
+		net.send({ t: 'cos', id: state.cos });
+	} else setCos(sanitizeCosmetic(msg.cos));
+	drawCosmetics();
 });
+
+function setCos(id) {
+	state.cos = id;
+	store.set('nh.cos', id ?? '');
+}
+
+function drawCosmetics() {
+	const stats = unlockAll ? Object.fromEntries(Object.values(COSMETICS).map((c) => [c.stat, c.need])) : ach.stats;
+	renderCosmetics($('lobby-cosmetics'), {
+		stats, current: state.cos, onPick: (id) => net.send({ t: 'cos', id }), onLocked: (text) => ui.toast(text, 'info'),
+	});
+}
 
 net.on('top', (msg) => ui.renderTop(msg));
 
@@ -176,10 +227,16 @@ net.on('lobby', (msg) => {
 	input.setEnabled(false);
 	state.lobby = msg;
 	state.host = msg.host;
+	chat.join(msg.code);
 	ui.showPause(false);
 	if (MODES[msg.mode] && msg.host === state.me) {
 		state.mode = msg.mode;
 		store.set('nh.mode', msg.mode);
+	}
+	// The Daily shows its fixed field: the host's own map choice is remembered only outside it.
+	if (MAPS[msg.map] && msg.host === state.me && !msg.dailySelected) {
+		state.map = msg.map;
+		store.set('nh.map', msg.map);
 	}
 	game.setLobbyPlayers(msg.players);
 	if (ui.screen !== 'lobby') ui.show('lobby');
@@ -188,6 +245,8 @@ net.on('lobby', (msg) => {
 	lobbyInvites.update(msg, state.me);
 	const mine = (msg.players || []).find((p) => p.pid === state.me);
 	if (mine && HEROES[mine.hero]) state.hero = mine.hero;
+	if (mine && 'cos' in mine) setCos(sanitizeCosmetic(mine.cos));
+	drawCosmetics();
 	joinInvitedRoom(msg.code);
 });
 
@@ -199,11 +258,13 @@ net.on('start', (msg) => {
 	const invitedElsewhere = state.urlRoom && state.urlRoom !== state.resumeRoom;
 	state.urlRoom = '';
 	clearTimeout(overTimer);
+	if (ui.screen !== 'game') chat.close(); // the run starts with the field free; history stays
 	game.begin(msg);
 	hordeUI.begin();
 	const horde = game.ruleset === HORDE_RULESET;
 	const len = +msg.len || (horde ? HORDE_SECONDS : modeOf(msg.mode).seconds);
-	ui.modeText = `${horde ? `Орда · ${game.isDirector() ? 'вы за орду' : 'вы герой'}` : modeOf(msg.mode).name} · до ${fmtTime(len)}`;
+	const mapName = !horde && MAPS[msg.map] && msg.map !== DEFAULT_MAP ? ` · ${mapOf(msg.map).short}` : '';
+	ui.modeText = `${horde ? `Орда · ${game.isDirector() ? 'вы за орду' : 'вы герой'}` : modeOf(msg.mode).name}${mapName} · до ${fmtTime(len)}`;
 	$('hud-daily').hidden = !msg.daily;
 	$('hud-daily').textContent = msg.daily ? dailyLabel(msg.daily) : '';
 	$('hud-daily').title = msg.daily?.description ?? '';
@@ -221,11 +282,17 @@ net.on('pause', (msg) => {
 	game.setPause(msg.on, msg.menu);
 	ui.showPause(game.menuPause);
 	input.setEnabled(!game.menuPause);
+	ui.pauseForge(game.menuPause); // #81: the result's reading time stands still under the pause menu
+	// The run went on while the tab is in the background (e.g. a «Кузня удачи» pick with nothing queued was
+	// confirmed after the tab was hidden): the solo run pauses itself now, as on `visibilitychange`.
+	if (!msg.on && document.hidden) togglePause(true);
 });
 
 function togglePause(on = !game.menuPause) {
 	if (ui.screen !== 'game' || !game.solo()) return;
-	if (on && !ui.levelup.hidden) return; // the offer already holds the run
+	// An open offer already holds the run. The «Кузня удачи» result does not (#81): with no offer waiting behind it
+	// the server runs the solo run again, so ⏸ and a background tab must pause it.
+	if (on && !ui.levelup.hidden && !(ui.forgeBusy() && !game.frozen)) return;
 	net.send({ t: 'pause', v: on });
 }
 $('hud-pause').addEventListener('click', (e) => {
@@ -235,6 +302,12 @@ $('hud-pause').addEventListener('click', (e) => {
 $('pause-resume').addEventListener('click', () => togglePause(false));
 $('pause-quit').addEventListener('click', () => net.send({ t: 'quit' }));
 addEventListener('keydown', (e) => {
+	// #81: Enter closes the «Кузня удачи» result wherever the focus is.
+	if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat && ui.forgeBusy() && !game.menuPause) {
+		e.preventDefault();
+		ui.closeForge();
+		return;
+	}
 	if (e.code !== 'Escape' || e.repeat) return;
 	// Esc with the sound and visuals panel open only closes it and gives the keys back to the hero.
 	if (!$('snd-panel').hidden) {
@@ -242,11 +315,22 @@ addEventListener('keydown', (e) => {
 		if ($('snd').contains(document.activeElement)) document.activeElement.blur();
 		return;
 	}
+	// Esc with the chat open closes it and does not pause.
+	if (chat.isOpen()) {
+		chat.close();
+		return;
+	}
+	// Esc on the pause menu resumes the run; otherwise it closes the «Кузня удачи» result.
+	if (ui.forgeBusy() && !game.menuPause) {
+		ui.closeForge();
+		return;
+	}
 	togglePause();
 });
 // A solo run pauses itself when the tab goes to the background.
 document.addEventListener('visibilitychange', () => {
 	if (document.hidden && !game.menuPause) togglePause(true);
+	if (!document.hidden) ui.forgeTick();
 });
 
 net.on('s', (msg) => {
@@ -254,6 +338,7 @@ net.on('s', (msg) => {
 	if (game.running) {
 		game.onSnapshot(msg);
 		sound.snapshot(game);
+		teamMarks.announce();
 	}
 });
 
@@ -262,15 +347,49 @@ net.on('horde-resync', (msg) => game.onHordeResync(msg));
 net.on('horde-status', (msg) => game.onHordeStatus(msg));
 net.on('horde-fx', (msg) => game.onHordeFx(msg));
 
+// #9: joined a running run — draft the catch-up levels on a separate screen, the cards come as usual `lvl`.
+net.on('late', (msg) => {
+	game.stop();
+	hordeUI.stop();
+	lobbyInvites.update(null);
+	input.setEnabled(false);
+	state.lobby = null;
+	state.urlRoom = '';
+	game.offer = null;
+	ui.show('late');
+	ui.renderLate(msg);
+	sound.setMode('lobby');
+});
+net.on('late-joined', (msg) => {
+	if (msg.pid === state.me) return;
+	ui.toast(msg.arena ? `${msg.name} вступает в бой (ур. ${msg.level})` : `${msg.name} догоняет отряд`, 'info');
+});
+// The window closed before the last catch-up card: back to the menu with the reason (the server already let us out).
+net.on('late-closed', (msg) => {
+	if (ui.screen !== 'late') return;
+	goMenu();
+	ui.toast(msg.msg || 'Время на подготовку вышло');
+});
+$('late-leave').addEventListener('click', () => {
+	net.send({ t: 'leave' });
+	goMenu();
+});
+
 net.on('lvl', (msg) => {
-	if (!game.running || game.isDirector()) return;
+	// #9: a latecomer takes its catch-up cards on the draft screen, before the run starts for it.
+	const late = ui.screen === 'late';
+	if (!late && (!game.running || game.isDirector())) return;
+	// #81: the «Кузня удачи» result stays on screen; the next offer waits until it closes.
+	if (ui.holdOffer(msg)) return;
 	if (msg.closed || !Array.isArray(msg.choices) || !msg.choices.length) {
 		game.offer = null;
 		ui.hideOffer();
 		return;
 	}
 	game.offer = msg;
+	if (late) ui.setLatePicks((msg.pending | 0) + 1);
 	if (ui.showOffer(msg) && msg.choices?.some((c) => c.rar === 3)) sound.legendary();
+	if (late) ui.focusScreen();
 });
 
 // The authoritative inventory also covers altar swaps and reconnects.
@@ -278,6 +397,11 @@ net.on('ps', (msg) => {
 	if (!game.running || !msg.levels || !msg.values) return;
 	game.passives = msg.levels;
 	game.pvals = msg.values;
+});
+
+// #40: the relic slot, also after a reconnect or a spent totem.
+net.on('rel', (msg) => {
+	if (game.running && Array.isArray(msg.ids)) game.relics = msg.ids.filter((id) => RELICS[id]);
 });
 
 // v20: embers taken so far, for the HUD.
@@ -314,13 +438,15 @@ function takeAchievements(msg) {
 function showOver(msg) {
 	rememberDaily(null, msg);
 	game.stop();
+	// The HUD stays under the results; watch buttons must not stay reachable by Tab there.
+	$('hud-spectate').hidden = true;
 	ui.showPause(false);
 	msg.unlockedNow ??= takeAchievements(msg);
 	if (msg.unlockedNow.length) sound.legendary();
 	if (msg.host !== undefined) state.host = msg.host;
 	const stats = (Array.isArray(msg.stats) ? msg.stats : []).map((s) => ({ ...s, color: game.meta(s.pid).color }));
 	ui.renderOver({ ...msg, stats }, state.me, state.host === state.me);
-	feedback.forRun(msg.runId);
+	feedback.forRun(net.portal ? msg.runId : null);
 	ui.show('over');
 	const ownWin = msg.ruleset === HORDE_RULESET && msg.directorPid === state.me ? msg.directorWin === true : msg.win;
 	sound.setMode('over', ownWin, msg.ruleset !== HORDE_RULESET && msg.grade === 2);
@@ -328,11 +454,22 @@ function showOver(msg) {
 }
 
 net.on('reforge', (msg) => {
-	if (!game.running) return;
+	if (!game.running && ui.screen !== 'late') return;
 	const r = msg.result;
+	// #81: a «Кузня удачи» pick shows its result on the back of the same card instead of a toast.
+	const held = ui.showForgeResult(msg);
+	if (held) {
+		if (r && held === 'shown') sound.legendary();
+		return;
+	}
 	ui.toast(reforgeMessage(msg), 'info');
 	if (r) sound.legendary();
 });
+// The card's back closed («Продолжить», Enter, Esc or the timer): the offer that waited behind it is shown now.
+ui.onForgeClose = (queued) => {
+	if (queued) net.emit('lvl', queued);
+	if (document.hidden) togglePause(true);
+};
 
 net.on('err', (msg) => {
 	hordeUI.denied();
@@ -373,6 +510,17 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			break;
 		case 'up':
 			if (arg === state.me) ui.toast('Вас подняли!', 'info');
+			break;
+		case 'relic': {
+			const R = RELICS[arg2];
+			if (!R) break;
+			if (arg === state.me) ui.banner(`Реликвия: ${R.name}`);
+			else ui.toast(`${game.meta(arg).name}: реликвия «${R.name}»`, 'info');
+			break;
+		}
+		case 'save':
+			if (arg === state.me) ui.banner(`${RELICS.totem.icon} Тотем спас от гибели`);
+			else ui.toast(`${game.meta(arg).name}: тотем спас от гибели`, 'info');
 			break;
 		case 'item': {
 			const def = ITEMS[arg2];
@@ -471,20 +619,26 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 };
 
 function pick(i, drop) {
-	if (ui.screen !== 'game' || ui.levelup.hidden) return;
+	if (!offerScreen() || ui.levelup.hidden || ui.forgeBusy()) return;
 	// v20: in «Изгнать» mode a digit banishes; a boss chest card cannot be taken before it is revealed.
 	if (ui.banMode) return void ban(i);
 	if (!ui.cardReady(i)) return;
+	const c = game.offer?.choices?.[i];
 	if (game.pick(i, drop)) {
 		sound.card('pick');
-		ui.hideOffer();
+		// #81: «Кузня удачи» keeps its card until the server's result turns it over.
+		if (!(c?.kind === 'rare' && c.id === 'forge' && ui.holdForge(i))) ui.hideOffer();
 	}
 }
 ui.onPick = pick;
 input.onDigit = pick;
+// Cards are taken in the run and, for a latecomer, on the catch-up screen (#9).
+function offerScreen() {
+	return ui.screen === 'game' || ui.screen === 'late';
+}
 
 function reroll() {
-	if (ui.screen !== 'game' || ui.levelup.hidden) return;
+	if (!offerScreen() || ui.levelup.hidden || ui.forgeBusy()) return;
 	if (game.reroll()) {
 		sound.card('reroll');
 		// Pressing reroll leaves «Изгнать»; the cards change only when the server confirms the reroll (`lvl.rerolled`).
@@ -492,21 +646,21 @@ function reroll() {
 	}
 }
 function skip() {
-	if (ui.screen !== 'game' || ui.levelup.hidden) return;
+	if (!offerScreen() || ui.levelup.hidden || ui.forgeBusy()) return;
 	if (game.skip()) {
 		sound.card('skip');
 		ui.hideOffer();
 	}
 }
 function ban(i) {
-	if (ui.screen !== 'game' || ui.levelup.hidden || !ui.cardReady(i)) return;
+	if (!offerScreen() || ui.levelup.hidden || ui.forgeBusy() || !ui.cardReady(i)) return;
 	if (game.ban(i)) sound.card('reroll');
 	ui.setBanMode(false);
 }
 ui.onBan = ban;
 // B: the next digit (or a tap on a card) banishes instead of picking; B again cancels.
 input.onBan = () => {
-	if (ui.screen !== 'game' || ui.levelup.hidden || !(game.offer?.bans > 0)) return;
+	if (!offerScreen() || ui.levelup.hidden || ui.forgeBusy() || !(game.offer?.bans > 0)) return;
 	ui.setBanMode(!ui.banMode);
 };
 ui.onReroll = input.onReroll = reroll;
@@ -525,6 +679,7 @@ ui.onHero = (id) => {
 	ui.selectHero(id, state.lobby?.players?.find((p) => p.pid === state.me)?.color || '#90a4ae');
 };
 ui.onMode = (id) => net.send({ t: 'mode', mode: id });
+ui.onMap = (id) => net.send({ t: 'map', map: id });
 $('lobby-daily').addEventListener('change', (event) => net.send({ t: 'daily', enabled: event.target.checked }));
 ui.onRuleset = (id) => net.send({ t: 'ruleset', id });
 ui.onRole = (role) => net.send({ t: 'role', role });
@@ -539,7 +694,7 @@ $('menu-name').addEventListener('change', (e) => {
 	store.set('nh.name', name);
 	net.send({ t: 'name', name });
 });
-$('menu-create').addEventListener('click', () => net.send({ t: 'create', hero: state.hero, mode: state.mode, heroes: [...unlocked()] }));
+$('menu-create').addEventListener('click', () => net.send({ t: 'create', hero: state.hero, mode: state.mode, map: state.map, heroes: [...unlocked()], cos: state.cos }));
 $('menu-join').addEventListener('click', () => joinRoom($('menu-code').value));
 $('menu-code').addEventListener('keydown', (e) => {
 	if (e.key === 'Enter') joinRoom(e.target.value);
@@ -743,11 +898,13 @@ function frame(now) {
 	const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
 	last = now;
 	try {
+		chat.setScreen(ui.screen, { offer: !ui.levelup.hidden || ui.forgeBusy() });
 		hordeUI.update(dt, input);
 		game.update(dt, input);
 		renderer.draw(game, dt);
 		if (ui.screen === 'game') {
 			ui.updateHud(game);
+			teamMarks.update();
 			const left = Math.ceil(game.dashRemaining()), dash = $('hud-dash');
 			dash.hidden = game.isDirector();
 			const disabled = !game.isAlive() || game.frozen || !!game.offer || !!game.dashWaiting || !!game.dashTravel || left > 0;
@@ -769,4 +926,4 @@ ui.setConnecting(true);
 net.start();
 
 // Debug handle for manual testing.
-window.__nh = { net, game, ui, state, input, P, renderer, sound, ach, unlocked };
+window.__nh = { net, game, ui, state, input, P, renderer, sound, ach, unlocked, chat };

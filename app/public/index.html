@@ -7,6 +7,7 @@
 	<title>Ночная орда</title>
 	<link rel="icon" href="/_gw/icon">
 	<link rel="stylesheet" href="/style.css">
+	<link rel="stylesheet" href="/cosmetics.css">
 </head>
 <body>
 	<canvas id="game" aria-label="Игровое поле"></canvas>
@@ -63,6 +64,9 @@
 				<h2>Режим</h2>
 				<div id="lobby-mode" class="mode-pick" role="radiogroup" aria-label="Режим забега"></div>
 				<p id="lobby-mode-hint" class="muted small mode-hint"></p>
+				<h2>Карта</h2>
+				<div id="lobby-map" class="mode-pick" role="radiogroup" aria-label="Карта забега"></div>
+				<p id="lobby-map-hint" class="muted small mode-hint"></p>
 				<div class="daily-pick">
 					<label class="daily-toggle"><input id="lobby-daily" type="checkbox" aria-describedby="lobby-daily-description lobby-daily-hint"> Испытание дня</label>
 					<p id="lobby-daily-title" class="daily-title"></p>
@@ -78,6 +82,9 @@
 			<div id="lobby-hero-box">
 				<h2>Выберите героя</h2>
 				<div id="lobby-heroes" class="hero-grid"></div>
+				<h3 id="lobby-cosmetics-title" class="cos-title">Облик</h3>
+				<div id="lobby-cosmetics" class="cos-pick" role="radiogroup" aria-labelledby="lobby-cosmetics-title"></div>
+				<p class="muted small cos-hint">Только внешний вид: на силу героя не влияет.</p>
 			</div>
 			<h2>Игроки <span id="lobby-count" class="muted"></span></h2>
 			<ul id="lobby-players" class="player-list"></ul>
@@ -103,6 +110,14 @@
 			</details>
 		</div>
 	</section>
+
+	<dialog id="hero-story" class="panel game-dialog hero-story-dialog" aria-labelledby="hero-story-title">
+		<header class="game-dialog-head"><h2 id="hero-story-title"></h2><form method="dialog"><button class="btn btn-ghost btn-small" autofocus>Закрыть</button></form></header>
+		<div id="hero-story-text" class="hero-story-text"></div>
+		<h3 class="hero-story-sub">В игре</h3>
+		<ul id="hero-story-facts" class="hero-story-facts"></ul>
+		<p class="muted small">История — для настроения. В бою действует только то, что указано в блоке «В игре».</p>
+	</dialog>
 
 	<dialog id="combination-matrix" class="panel game-dialog combination-dialog" aria-labelledby="combination-title">
 		<header class="game-dialog-head"><h2 id="combination-title">Комбинации оружия</h2><form method="dialog"><button class="btn btn-ghost btn-small" autofocus>Закрыть</button></form></header>
@@ -200,6 +215,7 @@
 				<div id="hud-horde-status" class="hud-horde-status" role="status" hidden></div>
 				<div id="hud-weapons" class="hud-icons"></div>
 				<div id="hud-passives" class="hud-icons hud-icons-small"></div>
+				<div id="hud-relics" class="hud-icons hud-icons-small" hidden></div>
 				<div id="hud-embers" class="hud-embers" hidden></div>
 				<div id="hud-syn" class="hud-syn" hidden></div>
 				<div id="hud-trophy" class="hud-trophy" hidden title="До конца забега, без слота. Бонус умножает урон оружия и размер атак.">⚑ Знамя победителя<br>Урон ×1,25 · размер атак ×1,15</div>
@@ -216,6 +232,8 @@
 			<div class="hud-right">
 				<button id="hud-dash" class="hud-dash" type="button" title="180 ед. за 0,15 с. Перезарядка 12 с. Во время рывка можно получить урон.">Рывок · пробел</button>
 				<button id="hud-pause" class="hud-pause" type="button" aria-label="Пауза" title="Пауза (Esc)" hidden>⏸</button>
+				<div id="hud-marks" class="hud-marks" role="group" aria-label="Быстрые команды команде" hidden></div>
+				<div id="hud-marks-live" class="hud-marks-live" aria-live="polite" aria-atomic="true"></div>
 				<div id="horde-exit" class="horde-exit" hidden>
 					<button id="horde-leave" class="btn btn-small" type="button">Покинуть матч</button>
 					<span id="horde-exit-hint"></span>
@@ -237,7 +255,15 @@
 			<div class="hud-boss-name" id="hud-boss-name">Владыка ночи</div>
 			<div class="hud-boss-bar"><div id="hud-boss-fill"></div><i class="hud-boss-mark"></i></div>
 		</div>
-		<div id="hud-down" class="hud-down" hidden>Вы повержены — ждите, пока союзник поднимет вас</div>
+		<div id="hud-down" class="hud-down" hidden>
+			<span>Вы повержены — ждите, пока союзник поднимет вас</span>
+			<div id="hud-spectate" class="hud-spectate" role="group" aria-label="Наблюдение за союзником" hidden>
+				<button id="spectate-prev" class="hud-spectate-btn" type="button" aria-label="Предыдущий союзник">‹</button>
+				<span id="spectate-name" class="hud-spectate-name" role="status" aria-live="polite"></span>
+				<button id="spectate-next" class="hud-spectate-btn" type="button" aria-label="Следующий союзник">›</button>
+				<kbd class="hud-spectate-keys" aria-hidden="true">Q / E</kbd>
+			</div>
+		</div>
 		<div id="banner" class="banner" hidden></div>
 	</div>
 
@@ -282,6 +308,18 @@
 		<p class="horde-help">1–4 — отряд; затем нажмите на поле за красными окружностями. Камера: перетаскивание, WASD / стрелки.</p>
 	</section>
 
+	<!-- #9: catch-up draft of a latecomer; the level-up panel above it holds the cards -->
+	<section id="screen-late" class="screen screen-late" hidden aria-labelledby="late-title">
+		<div class="panel late-panel">
+			<h1 id="late-title" class="late-title">Догоняете отряд</h1>
+			<p id="late-info" class="late-info" aria-live="polite"></p>
+			<p id="late-clock" class="muted small"></p>
+			<ul id="late-players" class="late-players" aria-label="Отряд в забеге"></ul>
+			<p class="muted small">Общий таймер не останавливается. После последней карточки герой появится рядом с союзником. Награды за этот забег не начисляются.</p>
+			<button id="late-leave" class="btn btn-ghost btn-small" type="button">Выйти из комнаты</button>
+		</div>
+	</section>
+
 	<!-- Level-up -->
 	<div id="levelup" class="levelup" hidden>
 		<div class="levelup-title"><span id="levelup-title-text">Новый уровень!</span> <span id="levelup-pending" class="muted"></span></div>
@@ -289,6 +327,7 @@
 		<div id="levelup-banhint" class="levelup-banhint" hidden>Изгнание: выберите карточку (1–3), которую убрать до конца забега. B — отмена</div>
 		<div id="levelup-cards" class="levelup-cards"></div>
 		<div class="levelup-actions">
+			<button id="levelup-continue" class="btn btn-primary" type="button" hidden>Продолжить <kbd>Enter</kbd></button>
 			<button id="levelup-reroll" class="btn btn-small" type="button">⟳ Перебросить <span id="levelup-rerolls"></span> <kbd>R</kbd></button>
 			<button id="levelup-skip" class="btn btn-small btn-ghost" type="button">✕ Отказаться <span id="levelup-skipxp"></span> <kbd>X</kbd></button>
 		</div>
@@ -371,6 +410,18 @@
 				<p id="vfx-hint" class="vfx-hint"></p>
 			</fieldset>
 		</div>
+	</div>
+	<!-- Team chat of the room (#13): lobby and run -->
+	<div id="chat" class="chat" hidden>
+		<button id="chat-toggle" class="chat-toggle" type="button" aria-label="Чат команды" aria-expanded="false" aria-controls="chat-panel" title="Чат команды (Enter)">💬<span id="chat-unread" class="chat-unread" hidden></span></button>
+		<section id="chat-panel" class="chat-panel" aria-label="Чат команды" hidden>
+			<header class="chat-head"><span>Чат команды</span><button id="chat-close" class="chat-close" type="button" aria-label="Закрыть чат" title="Закрыть (Esc)">✕</button></header>
+			<ol id="chat-log" class="chat-log" role="log" aria-live="polite"></ol>
+			<form id="chat-form" class="chat-form">
+				<input id="chat-input" type="text" maxlength="200" autocomplete="off" enterkeyhint="send" aria-label="Сообщение команде" placeholder="Сообщение команде">
+				<button type="submit" class="chat-send" aria-label="Отправить" title="Отправить (Enter)">➤</button>
+			</form>
+		</section>
 	</div>
 	<div id="netinfo" class="netinfo">…</div>
 	<div id="toasts" class="toasts"></div>

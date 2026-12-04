@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Hub, sanitizeName } from './game.js';
+import { createFixedStep } from './fixed-step.js';
 import { runStore, logText } from './runlog.js';
 import { readFeedback, saveFeedback } from './feedback.js';
 import { createLobbyInvites, inviteCapacity, inviteDelivery } from './lobby-invites.js';
@@ -133,7 +134,8 @@ hub.onRunEnd = (info) => {
 	if (!store.enabled || info.daily) return tot;
 	for (const st of info.stats) {
 		const s = byPid.get(st.pid);
-		if (!s?.uid) continue;
+		// #9: a catch-up hero (ach: null) gets neither run totals nor a weekly record for this run.
+		if (!s?.uid || !st.ach) continue;
 		const t = store.addRun(s.uid, { ach: st.ach, duos: info.duos.get(st.pid) });
 		if (t) tot.set(st.pid, t);
 		store.addResult(s.uid, {
@@ -171,19 +173,20 @@ function attach(s, conn, proto) {
 		conn.close();
 		return;
 	}
+	const room = p?.room;
+	if (room?.daily && proto < PROTO) {
+		// Same as above: deny before the live connection is replaced and its protocol overwritten.
+		conn.send(JSON.stringify({ t: 'welcome', pid: s.pid, name: p.name, room: room.code, v: PROTO }), false);
+		conn.send(JSON.stringify({ t: 'err', msg: 'Обновите страницу, чтобы участвовать в испытании дня' }), false);
+		conn.close();
+		return;
+	}
 	const old = s.conn;
 	s.conn = conn;
 	clearTimeout(s.timer);
 	s.timer = null;
 	if (old) old.close();
 	clientProto.set(s.pid, proto);
-	const room = hub.players.get(s.pid)?.room;
-	if (room?.daily && proto < PROTO) {
-		conn.send(JSON.stringify({ t: 'welcome', pid: s.pid, name: hub.players.get(s.pid)?.name, room: room.code, v: PROTO }), false);
-		conn.send(JSON.stringify({ t: 'err', msg: 'Обновите страницу, чтобы участвовать в испытании дня' }), false);
-		conn.close();
-		return;
-	}
 	hub.setOffline(s.pid, false);
 	hub.welcome(s.pid);
 	conn.send(JSON.stringify(progressMsg(store, s.uid ? store.record(s.uid) : null)), false);
@@ -239,6 +242,22 @@ function syncUnlocked(s) {
 	if (list && hub.players.get(s.pid)?.room) hub.handle(s.pid, { t: 'heroes', heroes: list });
 }
 
+// #19: for a portal user with a read object the server keeps the look and checks it is opened by the server totals.
+// Guests keep the look in the browser, like their hero list. Returns the message to pass on or null.
+function serverCos(s, msg) {
+	const rec = s.uid && store.record(s.uid);
+	if (!rec) return msg;
+	if (msg.t === 'cos') {
+		if (!store.setCos(s.uid, msg.id ?? null)) {
+			s.conn?.send(JSON.stringify({ t: 'err', msg: 'Этот облик ещё не открыт' }), false);
+			return null;
+		}
+		sendProgress(s.uid);
+		return { ...msg, id: rec.cos };
+	}
+	return { ...msg, cos: rec.cos };
+}
+
 function dispatch(s, msg) {
 	if (!msg || typeof msg !== 'object' || Array.isArray(msg)) return;
 	if (!allowMessage(s)) return;
@@ -253,6 +272,10 @@ function dispatch(s, msg) {
 		if (msg.t === 'heroes' || msg.t === 'create' || msg.t === 'join') {
 			const list = serverUnlocked(s);
 			if (list) msg = { ...msg, heroes: list };
+		}
+		if (msg.t === 'cos' || msg.t === 'create' || msg.t === 'join') {
+			msg = serverCos(s, msg);
+			if (!msg) return;
 		}
 		hub.handle(s.pid, msg);
 	} catch (e) {
@@ -307,7 +330,7 @@ function serveStatic(req, res, pathname) {
 function handleSession(req, res, url) {
 	const existing = getSession(url.searchParams.get('sid'));
 	const s = existing ?? createSession(req);
-	sendJson(res, 200, { sid: s.sid, name: hub.players.get(s.pid)?.name ?? '', invites: !!lobbyInvites });
+	sendJson(res, 200, { sid: s.sid, name: hub.players.get(s.pid)?.name ?? '', invites: !!lobbyInvites, portal: !!s.uid });
 }
 
 function handleEvents(req, res, url) {
@@ -401,7 +424,7 @@ async function handleFeedback(req, res) {
 			if (!portalSession || req.headers['x-vibe-user-role'] !== 'ADMIN' || !bitrixUid(req.headers['x-vibe-user-id'])) {
 				return sendJson(res, 403, { err: 'forbidden' });
 			}
-			return sendJson(res, 200, { feedback: readFeedback(FEEDBACK_FILE).reverse() });
+			return sendJson(res, 200, { feedback: readFeedback(FEEDBACK_FILE).map(({ uid, ...row }) => row).reverse() });
 		}
 		if (req.method !== 'POST') return sendText(res, 405, 'method not allowed');
 		const data = await readSmallJson(req, res);
@@ -416,13 +439,20 @@ async function handleFeedback(req, res) {
 		}
 		const comment = rawComment.trim();
 		if (!rating && !comment) return sendJson(res, 400, { err: 'empty feedback' });
+		// Difficulty ratings feed balance: only a portal participant rates an archived run, once per run.
+		const record = typeof data.runId === 'string' ? runStore.getRecord(data.runId) : null;
+		const uid = bitrixUid(req.headers['x-vibe-user-id']);
+		if (rating && !record) return sendJson(res, 400, { err: 'run required' });
+		if (record && !(uid && uid === session.uid && record.uids.includes(uid))) {
+			return sendJson(res, 403, { err: 'not a participant' });
+		}
 		const now = Date.now();
 		if (now - (session.feedbackAt ?? 0) < FEEDBACK_INTERVAL_MS) {
 			res.setHeader('Retry-After', String(Math.ceil((FEEDBACK_INTERVAL_MS - (now - session.feedbackAt)) / 1000)));
 			return sendJson(res, 429, { err: 'too many requests' });
 		}
-		const runId = typeof data.runId === 'string' ? runStore.get(data.runId)?.id ?? null : null;
-		saveFeedback(FEEDBACK_FILE, { at: new Date(now).toISOString(), v: GAME_VERSION, runId, rating, comment });
+		const runId = record?.log.id ?? null;
+		saveFeedback(FEEDBACK_FILE, { at: new Date(now).toISOString(), v: GAME_VERSION, runId, rating, comment, ...(rating ? { uid } : {}) });
 		session.feedbackAt = now;
 		return sendJson(res, 201, { ok: true });
 	} catch (e) {
@@ -642,23 +672,14 @@ server.on('upgrade', (req, socket, head) => {
 
 // --- game loop: one interval for all rooms ---
 
-// Fixed steps with catch-up, so game time (snapshot tm) keeps pace with the wall clock after short
-// event-loop stalls; clients derive their render clock from it. Longer stalls are dropped.
-const TICK_DT = 1 / TICK_HZ;
-const MAX_CATCH_UP = 0.25;
-let last = performance.now();
-let acc = 0;
+// Fixed steps with catch-up (see fixed-step.js): short event-loop stalls are caught up, longer ones are dropped.
+const ticker = createFixedStep({ hz: TICK_HZ, start: performance.now() });
 setInterval(() => {
-	const now = performance.now();
-	acc = Math.min(MAX_CATCH_UP, acc + Math.max(0, (now - last) / 1000));
-	last = now;
+	const steps = ticker.advance(performance.now());
 	try {
-		while (acc >= TICK_DT) {
-			acc -= TICK_DT;
-			hub.tick(TICK_DT);
-		}
+		for (let i = 0; i < steps; i++) hub.tick(ticker.dt);
 	} catch (e) {
-		acc = 0;
+		ticker.reset();
 		console.error('tick error', e);
 	}
 }, 1000 / TICK_HZ);
