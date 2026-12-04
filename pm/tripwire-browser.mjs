@@ -62,8 +62,11 @@ try {
 			}
 			await page.keyboard.up(key);
 		}
-		await page.keyboard.press('KeyX');
-		await wait(300);
+		for (let k = 0; k < 6 && (await page.evaluate(() => !!window.__review.game.offer)); k++) {
+			await page.keyboard.press('KeyX');
+			await wait(150);
+		}
+		await wait(200);
 		await page.screenshot({ path: `${OUT}/${revision}-${mobile ? 'phone' : 'desktop'}.png` });
 		const stat = await page.evaluate(() => window.__tw);
 		evidence.push({ revision, mobile, ...stat, errors });

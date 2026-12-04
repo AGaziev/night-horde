@@ -2176,7 +2176,7 @@ export class Renderer {
 		for (const w of game.wireFx) {
 			const k = 1 - w.t / w.life;
 			ctx.strokeStyle = w.cut ? `rgba(255,255,255,${0.85 * k})` : `rgba(255,213,79,${0.7 * k})`;
-			ctx.lineWidth = w.cut ? 3 : 2 + 6 * k;
+			ctx.lineWidth = 3;
 			ctx.beginPath();
 			ctx.moveTo(w.x1, w.y1);
 			ctx.lineTo(w.x2, w.y2);
