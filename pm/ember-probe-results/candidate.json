@@ -1,9 +1,9 @@
 {
-  "revision": "addb236f96813b8a03b3fb12908c836ed59057fb",
+  "revision": "f93472a4fbaae2a34276e5bc23dc2b6682eaf8d7",
   "node": "v24.18.0",
   "app": "/Users/a.gaziev/src/modules/.tmp/vibe-survivors/.claude/worktrees/issue-150-ember-32af72/app/",
   "hashes": {
-    "server/game.js": "29c40c6ec8aa3e94",
+    "server/game.js": "185ced013ce4dfd3",
     "public/shared/content.js": "d0fb5adac5bf29a4"
   },
   "seconds": 30,
