@@ -171,19 +171,20 @@ function attach(s, conn, proto) {
 		conn.close();
 		return;
 	}
+	const room = p?.room;
+	if (room?.daily && proto < PROTO) {
+		// Same as above: deny before the live connection is replaced and its protocol overwritten.
+		conn.send(JSON.stringify({ t: 'welcome', pid: s.pid, name: p.name, room: room.code, v: PROTO }), false);
+		conn.send(JSON.stringify({ t: 'err', msg: 'Обновите страницу, чтобы участвовать в испытании дня' }), false);
+		conn.close();
+		return;
+	}
 	const old = s.conn;
 	s.conn = conn;
 	clearTimeout(s.timer);
 	s.timer = null;
 	if (old) old.close();
 	clientProto.set(s.pid, proto);
-	const room = hub.players.get(s.pid)?.room;
-	if (room?.daily && proto < PROTO) {
-		conn.send(JSON.stringify({ t: 'welcome', pid: s.pid, name: hub.players.get(s.pid)?.name, room: room.code, v: PROTO }), false);
-		conn.send(JSON.stringify({ t: 'err', msg: 'Обновите страницу, чтобы участвовать в испытании дня' }), false);
-		conn.close();
-		return;
-	}
 	hub.setOffline(s.pid, false);
 	hub.welcome(s.pid);
 	conn.send(JSON.stringify(progressMsg(store, s.uid ? store.record(s.uid) : null)), false);
@@ -307,7 +308,7 @@ function serveStatic(req, res, pathname) {
 function handleSession(req, res, url) {
 	const existing = getSession(url.searchParams.get('sid'));
 	const s = existing ?? createSession(req);
-	sendJson(res, 200, { sid: s.sid, name: hub.players.get(s.pid)?.name ?? '', invites: !!lobbyInvites });
+	sendJson(res, 200, { sid: s.sid, name: hub.players.get(s.pid)?.name ?? '', invites: !!lobbyInvites, portal: !!s.uid });
 }
 
 function handleEvents(req, res, url) {
@@ -401,7 +402,7 @@ async function handleFeedback(req, res) {
 			if (!portalSession || req.headers['x-vibe-user-role'] !== 'ADMIN' || !bitrixUid(req.headers['x-vibe-user-id'])) {
 				return sendJson(res, 403, { err: 'forbidden' });
 			}
-			return sendJson(res, 200, { feedback: readFeedback(FEEDBACK_FILE).reverse() });
+			return sendJson(res, 200, { feedback: readFeedback(FEEDBACK_FILE).map(({ uid, ...row }) => row).reverse() });
 		}
 		if (req.method !== 'POST') return sendText(res, 405, 'method not allowed');
 		const data = await readSmallJson(req, res);
@@ -416,13 +417,20 @@ async function handleFeedback(req, res) {
 		}
 		const comment = rawComment.trim();
 		if (!rating && !comment) return sendJson(res, 400, { err: 'empty feedback' });
+		// Difficulty ratings feed balance: only a portal participant rates an archived run, once per run.
+		const record = typeof data.runId === 'string' ? runStore.getRecord(data.runId) : null;
+		const uid = bitrixUid(req.headers['x-vibe-user-id']);
+		if (rating && !record) return sendJson(res, 400, { err: 'run required' });
+		if (record && !(uid && uid === session.uid && record.uids.includes(uid))) {
+			return sendJson(res, 403, { err: 'not a participant' });
+		}
 		const now = Date.now();
 		if (now - (session.feedbackAt ?? 0) < FEEDBACK_INTERVAL_MS) {
 			res.setHeader('Retry-After', String(Math.ceil((FEEDBACK_INTERVAL_MS - (now - session.feedbackAt)) / 1000)));
 			return sendJson(res, 429, { err: 'too many requests' });
 		}
-		const runId = typeof data.runId === 'string' ? runStore.get(data.runId)?.id ?? null : null;
-		saveFeedback(FEEDBACK_FILE, { at: new Date(now).toISOString(), v: GAME_VERSION, runId, rating, comment });
+		const runId = record?.log.id ?? null;
+		saveFeedback(FEEDBACK_FILE, { at: new Date(now).toISOString(), v: GAME_VERSION, runId, rating, comment, ...(rating ? { uid } : {}) });
 		session.feedbackAt = now;
 		return sendJson(res, 201, { ok: true });
 	} catch (e) {
