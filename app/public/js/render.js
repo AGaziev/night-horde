@@ -3389,7 +3389,7 @@ export class Renderer {
 		ctx.globalAlpha=1;
 
 		// «Уголёк»: a coal arcs from a killed enemy to its neighbour (atlas only, no vector stand-in).
-		const coal = game.coals.length && this.sprites.ready ? this.sprites.get('ember_coal') : null;
+		const coal = game.coals?.length && this.sprites.ready ? this.sprites.get('ember_coal') : null;
 		if (coal) {
 			for (const c of game.coals) {
 				const k = c.t / COAL_LIFE, x = c.x1 + (c.x2 - c.x1) * k, y = c.y1 + (c.y2 - c.y1) * k - Math.sin(k * Math.PI) * 26;

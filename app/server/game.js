@@ -3219,11 +3219,12 @@ export class Room {
 	}
 
 	spreadAsh(e) {
-		// Heat of «Уголёк» counts as burning: the stronger of the two fires is passed on.
-		const burnLive = e.burnT > this.time && e.burnOwner?.mods.ashHops > 0;
-		const h = burnLive ? e.burnOwner : e.heatOwner;
-		const hops = burnLive ? e.ashHops ?? h.mods.ashHops : h.mods.ashHops;
-		const dps = Math.max(burnLive ? e.burnDps : 0, h === e.heatOwner ? this.heatDps(e) : 0);
+		// Heat of «Уголёк» counts as burning: the stronger of the two fires is passed on. A burn put out by this very
+		// hit (a flash) still spreads from its owner, as before heat existed.
+		const fromHeat = e.heat > 0 && e.heatOwner?.mods.ashHops > 0 && !(e.burnT > this.time && e.burnOwner?.mods.ashHops > 0);
+		const h = fromHeat ? e.heatOwner : e.burnOwner;
+		const hops = fromHeat ? h.mods.ashHops : e.ashHops ?? h.mods.ashHops;
+		const dps = Math.max(fromHeat ? 0 : e.burnDps, h === e.heatOwner ? this.heatDps(e) : 0);
 		if (h.st !== 0 || hops <= 0) return;
 		const radius = (59 + 7 * h.passives.get('ashseal')) * h.mods.areaMul;
 		const targets = this.grid.query(e.x, e.y, radius, []).filter((o) =>
