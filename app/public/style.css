@@ -278,7 +278,8 @@ input[type="text"]:focus { border-color: var(--accent); }
 .lobby-actions .btn { min-width: 140px; }
 
 /* HUD */
-#hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+/* #16: the HUD starts below a notch / status bar; its top-anchored blocks follow, the bottom ones keep their insets. */
+#hud { position: fixed; inset: env(safe-area-inset-top) 0 0; pointer-events: none; z-index: 5; }
 .hud-dash { position: fixed; right: max(20px, env(safe-area-inset-right)); bottom: var(--dash-bottom); min-width: 104px; min-height: 56px; border: 2px solid #7ad9de; border-radius: 16px; background: #172a35ed; color: #d6ffff; font: inherit; font-weight: 700; pointer-events: auto; touch-action: none; cursor: pointer; }
 .hud-dash:disabled { border-color: #687c87; color: #acb8c0; background: #202631eb; cursor: default; }
 .hud-dash:focus-visible { outline: 3px solid #ffe082; outline-offset: 4px; }
@@ -662,7 +663,7 @@ input[type="text"]:focus { border-color: var(--accent); }
 .netinfo.bad { color: var(--danger); }
 
 .toasts {
-	position: fixed; top: 56px; left: 50%; transform: translateX(-50%);
+	position: fixed; top: calc(56px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
 	z-index: 30; display: flex; flex-direction: column; gap: 8px; align-items: center;
 	pointer-events: none; width: calc(100vw - 32px); max-width: 420px;
 }
@@ -681,8 +682,8 @@ input[type="text"]:focus { border-color: var(--accent); }
 	.toast { padding: 6px 10px; border-radius: 8px; font-size: 0.78rem; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
 	.toast:nth-last-child(n+3) { display: none; }
 }
-@media (max-width: 560px) and (min-height: 501px) { .toasts { top: 128px; } }
-@media (max-height: 500px) { .toasts { top: 64px; } }
+@media (max-width: 560px) and (min-height: 501px) { .toasts { top: calc(128px + env(safe-area-inset-top)); } }
+@media (max-height: 500px) { .toasts { top: calc(64px + env(safe-area-inset-top)); } }
 @keyframes toast {
 	0% { opacity: 0; transform: translateY(-8px); }
 	8% { opacity: 1; transform: none; }
@@ -1156,3 +1157,24 @@ body:has(#hud-swarm:not([hidden])) #levelup { bottom: max(54px, calc(env(safe-ar
 .hud-caravan p { margin: 0 0 10px; color: var(--text); }
 
 @media (max-height: 420px) { .hud-caravan { top: 96px; max-height: calc(100dvh - 108px); overflow-y: auto; overscroll-behavior: contain; } }
+
+/* #16: touch targets on phones are at least 44 px (pause, sound, chat, banish and the offer actions, menu and lobby
+   buttons); the sound buttons slide under an open offer instead of lying on its first card. */
+@media (pointer: coarse) {
+	.hud-pause, .snd-btn, .snd-more, .chat-toggle, .chat-close { width: 44px; height: 44px; }
+	.chat-send { width: 44px; }
+	.chat-panel { width: min(320px, calc(100vw - 176px)); }
+	.snd-panel { left: 50px; }
+	.card-ban, .levelup-actions .btn, #menu-refresh, #menu-feedback, #lobby-copy, #lobby-leave, [data-open-combinations], .duo-book summary { min-height: 44px; }
+	.duo-book summary { display: flex; align-items: center; gap: 6px; }
+	#menu-refresh { min-width: 44px; }
+}
+body:has(#levelup:not([hidden])) .snd { z-index: 7; }
+/* #16: ?diag=1 event overlay for phone checks; it never takes a touch except its copy button. */
+.diag {
+	position: fixed; z-index: 60; left: max(4px, env(safe-area-inset-left)); top: calc(env(safe-area-inset-top) + 70px);
+	max-width: min(360px, calc(100vw - 8px)); padding: 4px 6px; border-radius: 6px; background: #000000c8;
+	color: #b8f5c0; font: 10px/1.3 var(--mono); pointer-events: none;
+}
+.diag pre { margin: 4px 0 0; white-space: pre-wrap; font: inherit; }
+.diag-copy { pointer-events: auto; min-height: 32px; padding: 0 10px; border: 1px solid #b8f5c0; border-radius: 6px; background: #102414; color: inherit; font: inherit; }
