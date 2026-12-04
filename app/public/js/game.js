@@ -1236,11 +1236,17 @@ export class Game {
 			case 'use': // #151: an active item went off (index in RELIC_IDS)
 				this.onEvent('use', ev[1], ev[2]);
 				break;
-			case 'smoke': // #151: a smoke cloud [x, y, r, seconds], a fading zone
-				this.rings.push({ x: +ev[1], y: +ev[2], t: 0, life: +ev[4] || 4, r0: (+ev[3] || 170) * 0.8, r1: +ev[3] || 170, color: '#b0bec5', fill: true });
+			case 'smoke': { // #151: a smoke cloud [x, y, r, seconds]
+				// Information layer only: the cast flash of `buildring` and a thin outline of the area where shots die.
+				// The cloud itself is a sprite ordered from Codex (pm/sprite-audit.md §7), not drawn here.
+				const r = +ev[3] || 170;
+				this.rings.push({ x: +ev[1], y: +ev[2], t: 0, life: 0.33, r0: r * 0.25, r1: r, color: '#9ee8ff', fill: true });
+				this.rings.push({ x: +ev[1], y: +ev[2], t: 0, life: +ev[4] || 4, r0: r, r1: r, color: '#b0bec5' });
 				break;
-			case 'horn': { // #151: the war horn [pid, x, y, r, seconds]
-				this.rings.push({ x: +ev[2], y: +ev[3], t: 0, life: 0.8, r0: 20, r1: +ev[4] || 340, color: '#ffd54f', pid: ev[1] });
+			}
+			case 'horn': { // #151: the war horn [pid, x, y, r, seconds] — the existing `buildring` flash in gold
+				const r = +ev[4] || 340;
+				this.rings.push({ x: +ev[2], y: +ev[3], t: 0, life: 0.33, r0: r * 0.25, r1: r, color: '#ffd47e', fill: true });
 				this.onEvent('horn', ev[1]);
 				break;
 			}

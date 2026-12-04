@@ -19,7 +19,7 @@ const wrapper = `const {Room}=await import(${JSON.stringify(root + 'app/server/g
 const rooms=new Map(),start=Room.prototype.start;Room.prototype.start=function(){const v=start.call(this);rooms.set(this.code,this);this.spawn=()=>{};this.events.next=Infinity;this.enemies=[];return v;};
 process.on('message',m=>{const r=rooms.get(m.code);if(!r)return process.send({request:m.request});const h=[...r.heroes.values()][0];
 if(m.cmd==='chest'){r.enemies=[];for(const o of r.heroes.values()){o.offer=null;o.queue=0;r.grantOffer(o,false,CHEST_FLOOR.boss,true);}}
-if(m.cmd==='give'){for(const id of [...h.relics])h.relics.delete(id);for(const id of m.ids)r.takeRelic(h,id);}
+if(m.cmd==='give'){for(const id of [...h.relics])h.relics.delete(id);h.totemTaken=false;for(const id of m.ids)r.takeRelic(h,id);}
 if(m.cmd==='crowd'){r.enemies=[];h.iframes=99;for(let i=0;i<10;i++){const e=r.spawnEnemy('ghoul',[h],1);Object.assign(e,{x:h.x+160+(i%5)*22,y:h.y-60+Math.floor(i/5)*90,hp:1e6,maxHp:1e6,dmg:0,speed:0});}r.rebuildGrid();}
 if(m.cmd==='lethal'){r.enemies=[];h.ward=0;h.guard=0;h.cloakAt=1e9;for(let i=0;i<5&&h.relics.has('totem')&&h.st===0;i++){h.iframes=0;r.hurtPlayer(h,1e6,'browser');}}
 process.send({request:m.request,st:h.st,hp:h.hp,maxHp:h.maxHp,relics:[...h.relics],uses:{...h.relicUses},ready:{...h.relicReady},time:r.time,frozen:r.frozen,
@@ -86,6 +86,18 @@ try {
 		await p.screenshot({ path: path.join(out, `${label}-3-anchor.png`) });
 		const used = await ipc('state', code);
 		const cooling = await p.locator('#hud-item').evaluate((b) => ({ text: b.innerText, aria: b.getAttribute('aria-label'), disabled: b.disabled }));
+		// Smoke and horn scenes for the visual review (screenshots only; their rules are covered by server/items-test.js).
+		for (const id of ['smoke', 'horn']) {
+			await ipc('give', code, { ids: [id] });
+			await ipc('crowd', code);
+			await p.waitForFunction((x) => __nh.game.activeRelic() === x && !document.querySelector('#hud-item').disabled, id);
+			if (label === 'desktop') await p.keyboard.press('f');
+			else await p.locator('#hud-item').tap();
+			await p.waitForFunction((x) => __nh.game.relicRemaining(x) > 0, id);
+			await p.waitForTimeout(150);
+			await p.screenshot({ path: path.join(out, `${label}-3-${id}.png`) });
+		}
+		await ipc('give', code, { ids: ['tuning', 'totem'] });
 		// 3. The totem still saves.
 		const saved = await ipc('lethal', code);
 		await p.waitForFunction(() => document.querySelector('#banner')?.textContent.includes('спас от гибели'));
@@ -106,7 +118,7 @@ try {
 		assert.equal(hud.titles.length, 3);
 		assert.ok(hud.titles.some((t) => /Теневой якорь — активный предмет \(F\)/.test(t)));
 		assert.match(button.text, /Теневой якорь · F/);
-		assert.match(button.aria, /готов/);
+		assert.match(button.aria, /можно применить/);
 		assert.equal(button.disabled, false);
 		assert.ok(button.rect.height >= 48 && button.rect.width >= 48, 'a 48 px target');
 		assert.ok(button.rect.left >= 0 && button.rect.right <= vw[0], 'the button is on screen');

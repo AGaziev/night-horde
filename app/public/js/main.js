@@ -913,7 +913,7 @@ function updateItemButton() {
 	const R = RELICS[id], left = Math.ceil(game.relicRemaining(id));
 	const disabled = !game.isAlive() || game.frozen || !!game.offer || left > 0;
 	const label = left ? `${R.icon} ${R.name} · ${left}` : `${R.icon} ${R.name} · F`;
-	const accessible = left ? `${R.name}, перезарядка ${left} с` : `${R.name} готов, клавиша F`;
+	const accessible = left ? `${R.name}, перезарядка ${left} с` : `${R.name}: можно применить, клавиша F`;
 	if (btn.disabled !== disabled) btn.disabled = disabled;
 	if (btn.textContent !== label) btn.textContent = label;
 	if (btn.getAttribute('aria-label') !== accessible) btn.setAttribute('aria-label', accessible);
@@ -924,7 +924,7 @@ function updateItemButton() {
 	if (btn.style.right !== right) btn.style.right = right;
 	// Announce the moment it is ready again after a real cooldown (the label alone changes silently).
 	const peak = Math.max(+btn.dataset.peak || 0, left);
-	if (left === 0 && peak >= 3) ui.toast(`${R.icon} ${R.name} готов`, 'info');
+	if (left === 0 && peak >= 3) ui.toast(`${R.icon} ${R.name}: можно применить`, 'info');
 	btn.dataset.peak = left === 0 ? '0' : String(peak);
 }
 
