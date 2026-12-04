@@ -16,6 +16,8 @@ import { setupHeroStories } from './hero-stories.js';
 import { HORDE_RULESET, HORDE_SECONDS } from '/shared/horde-content.js';
 import { HordeUI } from './horde-ui.js';
 import { VISUAL_KEY, loadVisual, saveVisual, syncVisual } from './visual.js';
+import { TeamMarks } from './team-marks.js';
+import { MARK_BY_CODE } from '/shared/marks.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -44,6 +46,10 @@ $('hud-dash').addEventListener('pointerdown', e => {
 });
 $('hud-dash').addEventListener('click', e => { if (e.detail === 0) input.onDash(); });
 input.onSpectate = dir => game.spectateStep(dir);
+// #22 quick team commands: buttons over the dash and keys Z / C / V.
+const teamMarks = new TeamMarks({ root: $('hud-marks'), live: $('hud-marks-live'), game, net });
+input.markKeys = MARK_BY_CODE;
+input.onMark = kind => { if (ui.screen === 'game') teamMarks.send(kind); };
 for (const [id, dir] of [['spectate-prev', -1], ['spectate-next', 1]]) {
 	// Blur so a focused button does not keep Space (dash) or arrows after the hero gets up.
 	$(id).addEventListener('click', e => { game.spectateStep(dir); if (e.detail !== 0) e.currentTarget.blur(); });
@@ -281,6 +287,7 @@ net.on('s', (msg) => {
 	if (game.running) {
 		game.onSnapshot(msg);
 		sound.snapshot(game);
+		teamMarks.announce();
 	}
 });
 
@@ -828,6 +835,7 @@ function frame(now) {
 		renderer.draw(game, dt);
 		if (ui.screen === 'game') {
 			ui.updateHud(game);
+			teamMarks.update();
 			const left = Math.ceil(game.dashRemaining()), dash = $('hud-dash');
 			dash.hidden = game.isDirector();
 			const disabled = !game.isAlive() || game.frozen || !!game.offer || !!game.dashWaiting || !!game.dashTravel || left > 0;
