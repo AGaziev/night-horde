@@ -1,0 +1,771 @@
+[
+ {
+  "id": "knight",
+  "file": "knight.png",
+  "w": 480,
+  "h": 96,
+  "cell": [
+   96,
+   96
+  ],
+  "frames": 5,
+  "fps": 8,
+  "anchor": [
+   48,
+   90
+  ],
+  "bodyRadius": 14,
+  "attackFrames": null,
+  "mask": "knight_mask.png",
+  "colors": 24,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "witch",
+  "file": "witch.png",
+  "w": 480,
+  "h": 96,
+  "cell": [
+   96,
+   96
+  ],
+  "frames": 5,
+  "fps": 8,
+  "anchor": [
+   48,
+   90
+  ],
+  "bodyRadius": 14,
+  "attackFrames": null,
+  "mask": "witch_mask.png",
+  "colors": 24,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "ranger",
+  "file": "ranger.png",
+  "w": 480,
+  "h": 96,
+  "cell": [
+   96,
+   96
+  ],
+  "frames": 5,
+  "fps": 8,
+  "anchor": [
+   48,
+   90
+  ],
+  "bodyRadius": 14,
+  "attackFrames": null,
+  "mask": "ranger_mask.png",
+  "colors": 23,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "herald",
+  "file": "herald.png",
+  "w": 480,
+  "h": 96,
+  "cell": [
+   96,
+   96
+  ],
+  "frames": 5,
+  "fps": 8,
+  "anchor": [
+   48,
+   90
+  ],
+  "bodyRadius": 14,
+  "attackFrames": null,
+  "mask": "herald_mask.png",
+  "colors": 24,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "smith",
+  "file": "smith.png",
+  "w": 480,
+  "h": 96,
+  "cell": [
+   96,
+   96
+  ],
+  "frames": 5,
+  "fps": 8,
+  "anchor": [
+   48,
+   90
+  ],
+  "bodyRadius": 14,
+  "attackFrames": null,
+  "mask": "smith_mask.png",
+  "colors": 24,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "stormcaller",
+  "file": "stormcaller.png",
+  "w": 480,
+  "h": 96,
+  "cell": [
+   96,
+   96
+  ],
+  "frames": 5,
+  "fps": 8,
+  "anchor": [
+   48,
+   90
+  ],
+  "bodyRadius": 14,
+  "attackFrames": null,
+  "mask": "stormcaller_mask.png",
+  "colors": 24,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "alchemist",
+  "file": "alchemist.png",
+  "w": 480,
+  "h": 96,
+  "cell": [
+   96,
+   96
+  ],
+  "frames": 5,
+  "fps": 8,
+  "anchor": [
+   48,
+   90
+  ],
+  "bodyRadius": 14,
+  "attackFrames": null,
+  "mask": "alchemist_mask.png",
+  "colors": 24,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "bat",
+  "file": "bat.png",
+  "w": 256,
+  "h": 64,
+  "cell": [
+   64,
+   64
+  ],
+  "frames": 4,
+  "fps": 8,
+  "anchor": [
+   32,
+   46
+  ],
+  "bodyRadius": 10,
+  "attackFrames": null,
+  "mask": null,
+  "colors": 24,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "ghoul",
+  "file": "ghoul.png",
+  "w": 256,
+  "h": 64,
+  "cell": [
+   64,
+   64
+  ],
+  "frames": 4,
+  "fps": 8,
+  "anchor": [
+   32,
+   60
+  ],
+  "bodyRadius": 14,
+  "attackFrames": null,
+  "mask": null,
+  "colors": 24,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "wisp",
+  "file": "wisp.png",
+  "w": 256,
+  "h": 64,
+  "cell": [
+   64,
+   64
+  ],
+  "frames": 4,
+  "fps": 8,
+  "anchor": [
+   32,
+   46
+  ],
+  "bodyRadius": 8,
+  "attackFrames": null,
+  "mask": null,
+  "colors": 24,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "skel",
+  "file": "skel.png",
+  "w": 256,
+  "h": 64,
+  "cell": [
+   64,
+   64
+  ],
+  "frames": 4,
+  "fps": 8,
+  "anchor": [
+   32,
+   60
+  ],
+  "bodyRadius": 13,
+  "attackFrames": null,
+  "mask": null,
+  "colors": 24,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "brute",
+  "file": "brute.png",
+  "w": 384,
+  "h": 96,
+  "cell": [
+   96,
+   96
+  ],
+  "frames": 4,
+  "fps": 8,
+  "anchor": [
+   48,
+   90
+  ],
+  "bodyRadius": 22,
+  "attackFrames": null,
+  "mask": null,
+  "colors": 24,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "spitter",
+  "file": "spitter.png",
+  "w": 256,
+  "h": 64,
+  "cell": [
+   64,
+   64
+  ],
+  "frames": 4,
+  "fps": 8,
+  "anchor": [
+   32,
+   60
+  ],
+  "bodyRadius": 12,
+  "attackFrames": null,
+  "mask": null,
+  "colors": 23,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "bloater",
+  "file": "bloater.png",
+  "w": 256,
+  "h": 64,
+  "cell": [
+   64,
+   64
+  ],
+  "frames": 4,
+  "fps": 8,
+  "anchor": [
+   32,
+   60
+  ],
+  "bodyRadius": 13,
+  "attackFrames": null,
+  "mask": null,
+  "colors": 24,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "boss",
+  "file": "boss.png",
+  "w": 1152,
+  "h": 192,
+  "cell": [
+   192,
+   192
+  ],
+  "frames": 6,
+  "fps": 6,
+  "anchor": [
+   96,
+   184
+  ],
+  "bodyRadius": 40,
+  "attackFrames": [
+   4,
+   5
+  ],
+  "mask": null,
+  "colors": 24,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "brood",
+  "file": "brood.png",
+  "w": 1152,
+  "h": 192,
+  "cell": [
+   192,
+   192
+  ],
+  "frames": 6,
+  "fps": 6,
+  "anchor": [
+   96,
+   184
+  ],
+  "bodyRadius": 44,
+  "attackFrames": [
+   4,
+   5
+  ],
+  "mask": null,
+  "colors": 24,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "ram",
+  "file": "ram.png",
+  "w": 1152,
+  "h": 192,
+  "cell": [
+   192,
+   192
+  ],
+  "frames": 6,
+  "fps": 6,
+  "anchor": [
+   96,
+   184
+  ],
+  "bodyRadius": 38,
+  "attackFrames": [
+   4,
+   5
+  ],
+  "mask": null,
+  "colors": 23,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "gunner",
+  "file": "gunner.png",
+  "w": 1152,
+  "h": 192,
+  "cell": [
+   192,
+   192
+  ],
+  "frames": 6,
+  "fps": 6,
+  "anchor": [
+   96,
+   184
+  ],
+  "bodyRadius": 36,
+  "attackFrames": [
+   4,
+   5
+  ],
+  "mask": null,
+  "colors": 24,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "twin",
+  "file": "twin.png",
+  "w": 1152,
+  "h": 192,
+  "cell": [
+   192,
+   192
+  ],
+  "frames": 6,
+  "fps": 6,
+  "anchor": [
+   96,
+   184
+  ],
+  "bodyRadius": 40,
+  "attackFrames": [
+   4,
+   5
+  ],
+  "mask": null,
+  "colors": 24,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "twinhalf",
+  "file": "twinhalf.png",
+  "w": 768,
+  "h": 128,
+  "cell": [
+   128,
+   128
+  ],
+  "frames": 6,
+  "fps": 6,
+  "anchor": [
+   64,
+   122
+  ],
+  "bodyRadius": 28,
+  "attackFrames": [
+   4,
+   5
+  ],
+  "mask": null,
+  "colors": 24,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "bolt",
+  "file": "bolt.png",
+  "w": 128,
+  "h": 32,
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 4,
+  "fps": 12,
+  "anchor": [
+   16,
+   16
+  ],
+  "bodyRadius": 4,
+  "attackFrames": null,
+  "mask": null,
+  "colors": 16,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "knife",
+  "file": "knife.png",
+  "w": 128,
+  "h": 32,
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 4,
+  "fps": 12,
+  "anchor": [
+   16,
+   16
+  ],
+  "bodyRadius": 4,
+  "attackFrames": null,
+  "mask": null,
+  "colors": 16,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "sickle",
+  "file": "sickle.png",
+  "w": 128,
+  "h": 32,
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 4,
+  "fps": 12,
+  "anchor": [
+   16,
+   16
+  ],
+  "bodyRadius": 4,
+  "attackFrames": null,
+  "mask": null,
+  "colors": 15,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "icedisc",
+  "file": "icedisc.png",
+  "w": 128,
+  "h": 32,
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 4,
+  "fps": 12,
+  "anchor": [
+   16,
+   16
+  ],
+  "bodyRadius": 4,
+  "attackFrames": null,
+  "mask": null,
+  "colors": 16,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "spear",
+  "file": "spear.png",
+  "w": 128,
+  "h": 32,
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 4,
+  "fps": 12,
+  "anchor": [
+   16,
+   16
+  ],
+  "bodyRadius": 4,
+  "attackFrames": null,
+  "mask": null,
+  "colors": 16,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "hostile",
+  "file": "hostile.png",
+  "w": 128,
+  "h": 32,
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 4,
+  "fps": 12,
+  "anchor": [
+   16,
+   16
+  ],
+  "bodyRadius": 4,
+  "attackFrames": null,
+  "mask": null,
+  "colors": 16,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "ground",
+  "file": "ground.png",
+  "w": 256,
+  "h": 256,
+  "cell": [
+   256,
+   256
+  ],
+  "frames": 1,
+  "fps": 0,
+  "anchor": [
+   128,
+   128
+  ],
+  "bodyRadius": 0,
+  "attackFrames": null,
+  "mask": null,
+  "colors": 16,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "prop_gravestone",
+  "file": "prop_gravestone.png",
+  "w": 64,
+  "h": 64,
+  "cell": [
+   64,
+   64
+  ],
+  "frames": 1,
+  "fps": 0,
+  "anchor": [
+   32,
+   60
+  ],
+  "bodyRadius": 0,
+  "attackFrames": null,
+  "mask": null,
+  "colors": 23,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "prop_stump",
+  "file": "prop_stump.png",
+  "w": 64,
+  "h": 64,
+  "cell": [
+   64,
+   64
+  ],
+  "frames": 1,
+  "fps": 0,
+  "anchor": [
+   32,
+   60
+  ],
+  "bodyRadius": 0,
+  "attackFrames": null,
+  "mask": null,
+  "colors": 24,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "prop_mushrooms",
+  "file": "prop_mushrooms.png",
+  "w": 64,
+  "h": 64,
+  "cell": [
+   64,
+   64
+  ],
+  "frames": 1,
+  "fps": 0,
+  "anchor": [
+   32,
+   60
+  ],
+  "bodyRadius": 0,
+  "attackFrames": null,
+  "mask": null,
+  "colors": 24,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "spearmaiden",
+  "file": "spearmaiden.png",
+  "w": 480,
+  "h": 96,
+  "cell": [
+   96,
+   96
+  ],
+  "frames": 5,
+  "fps": 8,
+  "anchor": [
+   48,
+   90
+  ],
+  "bodyRadius": 14,
+  "attackFrames": null,
+  "mask": "spearmaiden_mask.png",
+  "colors": 24,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "sniper",
+  "file": "sniper.png",
+  "w": 576,
+  "h": 96,
+  "cell": [
+   96,
+   96
+  ],
+  "frames": 6,
+  "fps": 6,
+  "anchor": [
+   48,
+   92
+  ],
+  "bodyRadius": 18,
+  "attackFrames": [
+   4,
+   5
+  ],
+  "mask": null,
+  "colors": 1884,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "shield",
+  "file": "shield.png",
+  "w": 384,
+  "h": 96,
+  "cell": [
+   96,
+   96
+  ],
+  "frames": 4,
+  "fps": 6,
+  "anchor": [
+   48,
+   90
+  ],
+  "bodyRadius": 21,
+  "attackFrames": null,
+  "mask": null,
+  "colors": 21,
+  "semiAlpha": 0,
+  "stripOk": true
+ },
+ {
+  "id": "goldshade",
+  "file": "goldshade.png",
+  "w": 256,
+  "h": 64,
+  "cell": [
+   64,
+   64
+  ],
+  "frames": 4,
+  "fps": 12,
+  "anchor": [
+   32,
+   46
+  ],
+  "bodyRadius": 13,
+  "attackFrames": null,
+  "mask": null,
+  "colors": 23,
+  "semiAlpha": 0,
+  "stripOk": true
+ }
+]
