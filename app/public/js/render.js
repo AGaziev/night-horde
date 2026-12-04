@@ -1328,11 +1328,13 @@ export class Renderer {
 		ctx.fill();
 	}
 
-	// Bosses: windup glow (an attack is coming) under a per-kind figure.
+	// Bosses: windup glow (an attack is coming) under a per-kind figure. Not for the Lord (#42 visual review): in the
+	// duel he winds up almost all the time, so the yellow disc read as a permanent golden aura; his windup cue is the thin
+	// telegraph-coloured ring of drawBossMarks.
 	drawBoss(ctx, x, y, now, ty = BOSS_T, st = 0, id = 0, dx = 0) {
 		const def = ENEMIES[ENEMY_TYPES[ty]] || ENEMIES.boss;
 		const r = def.r;
-		if (st & ST.windup) {
+		if (st & ST.windup && ty !== BOSS_T) {
 			const k = 0.5 + 0.5 * Math.sin(now * 18);
 			ctx.fillStyle = `rgba(255,235,59,${0.18 + 0.2 * k})`;
 			ctx.beginPath();

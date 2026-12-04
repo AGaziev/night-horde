@@ -126,6 +126,18 @@ try {
 	assert.ok(other >= 0, 'precondition: a non-finale boss type exists');
 	assert.equal(marks(lordAt(100, 50, ST.windup, other, 0.9)).length, 0, 'only the finale Lord gets the cues');
 
+	// 5b. #42 visual review: no yellow windup disc under the Lord's sprite (it read as a permanent golden aura in the duel);
+	// other bosses keep theirs.
+	const windupFills = (ty) => {
+		const seen = [];
+		const c = new Proxy({}, { get: (o, k) => (k in o ? o[k] : (...a) => { if (k === 'fill') seen.push(o.fillStyle); }), set: (o, k, v) => { o[k] = v; return true; } });
+		// The glow comes before the sprite; the test renderer has no sprites, so the call may stop right after it.
+		try { Renderer.prototype.drawBoss.call(make(), c, 0, 0, 0, ty, ST.windup); } catch { /* no sprite store */ }
+		return seen.filter((f) => String(f).startsWith('rgba(255,235,59'));
+	};
+	assert.equal(windupFills(BT).length, 0, "no windup disc under the Lord");
+	assert.ok(windupFills(other).length > 0, "other bosses keep their windup glow");
+
 	// 6. Death particles and damage numbers over the Lord's body are dimmed; elsewhere they keep full strength.
 	const seen = [];
 	const actx = new Proxy({ globalAlpha: 1 }, {
