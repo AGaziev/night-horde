@@ -1,0 +1,307 @@
+{
+  "runtime": "v24.18.0",
+  "chromium": "159.0.8154.6",
+  "errors": [],
+  "results": [
+    {
+      "tag": "candidate-1p-desktop",
+      "version": "candidate",
+      "players": 1,
+      "mobile": false,
+      "seen": {
+        "wave": {
+          "fight": 3.1,
+          "duel": 1,
+          "open": 0,
+          "enemies": 1,
+          "hud": "До рассвета 01:12",
+          "bar": "hud-boss fin",
+          "banner": null
+        },
+        "window": {
+          "fight": 3.6,
+          "duel": 1,
+          "open": 1.57,
+          "enemies": 1,
+          "hud": "До рассвета 01:12",
+          "bar": "hud-boss fin open",
+          "banner": null
+        },
+        "spokes": {
+          "fight": 6.9,
+          "duel": 1,
+          "open": 0,
+          "enemies": 1,
+          "hud": "До рассвета 01:09",
+          "bar": "hud-boss fin hold",
+          "banner": null
+        },
+        "zone": {
+          "fight": 10.9,
+          "duel": 1,
+          "open": 0,
+          "enemies": 1,
+          "hud": "До рассвета 01:05",
+          "bar": "hud-boss fin hold",
+          "banner": null
+        },
+        "phase2": {
+          "fight": 11.5,
+          "duel": 2,
+          "open": 0,
+          "enemies": 1,
+          "hud": "До рассвета 01:04",
+          "bar": "hud-boss fin ph2",
+          "banner": "Владыка звереет! Фаза 2"
+        },
+        "charge": {
+          "fight": 13.9,
+          "duel": 2,
+          "open": 0,
+          "enemies": 1,
+          "hud": "До рассвета 01:02",
+          "bar": "hud-boss fin ph2",
+          "banner": "Владыка звереет! Фаза 2"
+        },
+        "rage": {
+          "fight": 24.1,
+          "duel": 3,
+          "open": 0,
+          "enemies": 1,
+          "hud": "До рассвета 00:51",
+          "bar": "hud-boss fin rage",
+          "banner": null
+        }
+      },
+      "timing": {
+        "median": 2.3,
+        "p95": 2.4
+      }
+    },
+    {
+      "tag": "candidate-1p-mobile",
+      "version": "candidate",
+      "players": 1,
+      "mobile": true,
+      "seen": {
+        "wave": {
+          "fight": 3.1,
+          "duel": 1,
+          "open": 0,
+          "enemies": 1,
+          "hud": "До рассвета 01:12",
+          "bar": "hud-boss fin",
+          "banner": null
+        },
+        "window": {
+          "fight": 3.6,
+          "duel": 1,
+          "open": 1.59,
+          "enemies": 1,
+          "hud": "До рассвета 01:12",
+          "bar": "hud-boss fin open",
+          "banner": null
+        },
+        "spokes": {
+          "fight": 6.9,
+          "duel": 1,
+          "open": 0,
+          "enemies": 1,
+          "hud": "До рассвета 01:09",
+          "bar": "hud-boss fin hold",
+          "banner": null
+        },
+        "zone": {
+          "fight": 10.9,
+          "duel": 1,
+          "open": 0,
+          "enemies": 1,
+          "hud": "До рассвета 01:05",
+          "bar": "hud-boss fin hold",
+          "banner": null
+        },
+        "phase2": {
+          "fight": 11.5,
+          "duel": 2,
+          "open": 0,
+          "enemies": 1,
+          "hud": "До рассвета 01:04",
+          "bar": "hud-boss fin ph2",
+          "banner": "Владыка звереет! Фаза 2"
+        },
+        "charge": {
+          "fight": 13.9,
+          "duel": 2,
+          "open": 0,
+          "enemies": 1,
+          "hud": "До рассвета 01:02",
+          "bar": "hud-boss fin ph2",
+          "banner": "Владыка звереет! Фаза 2"
+        },
+        "rage": {
+          "fight": 24.1,
+          "duel": 3,
+          "open": 0,
+          "enemies": 1,
+          "hud": "До рассвета 00:51",
+          "bar": "hud-boss fin rage",
+          "banner": null
+        }
+      },
+      "timing": {
+        "median": 2.9,
+        "p95": 3.1
+      }
+    },
+    {
+      "tag": "candidate-3p-desktop",
+      "version": "candidate",
+      "players": 3,
+      "mobile": false,
+      "seen": {
+        "wave": {
+          "fight": 3.1,
+          "duel": 1,
+          "open": 0,
+          "enemies": 1,
+          "hud": "До рассвета 01:12",
+          "bar": "hud-boss fin",
+          "banner": null
+        },
+        "window": {
+          "fight": 3.6,
+          "duel": 1,
+          "open": 1.58,
+          "enemies": 1,
+          "hud": "До рассвета 01:12",
+          "bar": "hud-boss fin open",
+          "banner": null
+        },
+        "spokes": {
+          "fight": 6.9,
+          "duel": 1,
+          "open": 0,
+          "enemies": 1,
+          "hud": "До рассвета 01:09",
+          "bar": "hud-boss fin hold",
+          "banner": null
+        },
+        "zone": {
+          "fight": 10.9,
+          "duel": 1,
+          "open": 0,
+          "enemies": 1,
+          "hud": "До рассвета 01:05",
+          "bar": "hud-boss fin hold",
+          "banner": null
+        },
+        "phase2": {
+          "fight": 11.7,
+          "duel": 2,
+          "open": 0,
+          "enemies": 1,
+          "hud": "До рассвета 01:04",
+          "bar": "hud-boss fin ph2",
+          "banner": "Владыка звереет! Фаза 2"
+        },
+        "charge": {
+          "fight": 14,
+          "duel": 2,
+          "open": 0,
+          "enemies": 1,
+          "hud": "До рассвета 01:01",
+          "bar": "hud-boss fin ph2",
+          "banner": "Владыка звереет! Фаза 2"
+        },
+        "rage": {
+          "fight": 24.1,
+          "duel": 3,
+          "open": 0,
+          "enemies": 1,
+          "hud": "До рассвета 00:51",
+          "bar": "hud-boss fin ph2",
+          "banner": null
+        }
+      },
+      "timing": {
+        "median": 4.5,
+        "p95": 5.6
+      }
+    },
+    {
+      "tag": "candidate-3p-mobile",
+      "version": "candidate",
+      "players": 3,
+      "mobile": true,
+      "seen": {
+        "wave": {
+          "fight": 3.1,
+          "duel": 1,
+          "open": 0,
+          "enemies": 1,
+          "hud": "До рассвета 01:12",
+          "bar": "hud-boss fin",
+          "banner": null
+        },
+        "window": {
+          "fight": 3.6,
+          "duel": 1,
+          "open": 1.57,
+          "enemies": 1,
+          "hud": "До рассвета 01:12",
+          "bar": "hud-boss fin open",
+          "banner": null
+        },
+        "spokes": {
+          "fight": 6.9,
+          "duel": 1,
+          "open": 0,
+          "enemies": 1,
+          "hud": "До рассвета 01:09",
+          "bar": "hud-boss fin hold",
+          "banner": null
+        },
+        "zone": {
+          "fight": 10.9,
+          "duel": 1,
+          "open": 0,
+          "enemies": 1,
+          "hud": "До рассвета 01:05",
+          "bar": "hud-boss fin hold",
+          "banner": null
+        },
+        "phase2": {
+          "fight": 11.5,
+          "duel": 2,
+          "open": 0,
+          "enemies": 1,
+          "hud": "До рассвета 01:04",
+          "bar": "hud-boss fin ph2",
+          "banner": "Владыка звереет! Фаза 2"
+        },
+        "charge": {
+          "fight": 14,
+          "duel": 2,
+          "open": 0,
+          "enemies": 1,
+          "hud": "До рассвета 01:02",
+          "bar": "hud-boss fin ph2",
+          "banner": "Владыка звереет! Фаза 2"
+        },
+        "rage": {
+          "fight": 24.1,
+          "duel": 3,
+          "open": 0,
+          "enemies": 1,
+          "hud": "До рассвета 00:51",
+          "bar": "hud-boss fin rage",
+          "banner": null
+        }
+      },
+      "timing": {
+        "median": 3.3,
+        "p95": 4.2
+      }
+    }
+  ]
+}
