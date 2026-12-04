@@ -14,6 +14,8 @@
     "dash label keeps the Space key": true,
     "dash off the minimap": false,
     "dash inside the safe area": true,
+    "no diag overlay without ?diag=1": true,
+    "HUD below the notch": true,
     "all four toasts": true,
     "toasts off the hero": true,
     "dash fires": true,
@@ -32,6 +34,7 @@
     "w": 104,
     "h": 104
    },
+   "hudTop": 0,
    "toasts": [
     {
      "x": 446.171875,
@@ -74,10 +77,16 @@
     "dash label names no key": false,
     "dash off the minimap": true,
     "dash inside the safe area": true,
+    "no diag overlay without ?diag=1": true,
+    "HUD below the notch": true,
+    "battle buttons at least 44 px": false,
     "at most two toasts": false,
     "toasts off the hero": true,
     "toasts under 20% of the screen": false,
     "dash fires": true,
+    "field tap closes the chat": false,
+    "field tap does not steer the hero": false,
+    "second finger picks a card while the joystick is held": false,
     "no page errors": true
    },
    "dashLabel": "Рывок · пробел",
@@ -93,6 +102,13 @@
     "w": 76,
     "h": 76
    },
+   "hudTop": 0,
+   "small": [
+    "hud-pause 38x38",
+    "snd-toggle 34x34",
+    "snd-more 34x22",
+    "chat-toggle 40x40"
+   ],
    "toasts": [
     {
      "x": 16,
@@ -120,6 +136,20 @@
     }
    ],
    "toastShare": 0.262,
+   "chatTap": {
+    "open": true,
+    "focus": "chat-input",
+    "pos": [
+     220.00800000000004,
+     0
+    ],
+    "moved": 40
+   },
+   "secondFinger": {
+    "held": true,
+    "picked": false,
+    "stillHeld": true
+   },
    "errors": []
   },
   {
@@ -135,10 +165,16 @@
     "dash label names no key": false,
     "dash off the minimap": true,
     "dash inside the safe area": true,
+    "no diag overlay without ?diag=1": true,
+    "HUD below the notch": true,
+    "battle buttons at least 44 px": false,
     "at most two toasts": false,
     "toasts off the hero": false,
     "toasts under 20% of the screen": false,
     "dash fires": true,
+    "field tap closes the chat": false,
+    "field tap does not steer the hero": false,
+    "second finger picks a card while the joystick is held": false,
     "no page errors": true
    },
    "dashLabel": "Рывок · пробел",
@@ -154,6 +190,13 @@
     "w": 76,
     "h": 76
    },
+   "hudTop": 0,
+   "small": [
+    "hud-pause 38x38",
+    "snd-toggle 34x34",
+    "snd-more 34x22",
+    "chat-toggle 40x40"
+   ],
    "toasts": [
     {
      "x": 16,
@@ -181,6 +224,20 @@
     }
    ],
    "toastShare": 0.409,
+   "chatTap": {
+    "open": true,
+    "focus": "chat-input",
+    "pos": [
+     220.00800000000004,
+     0
+    ],
+    "moved": 40
+   },
+   "secondFinger": {
+    "held": true,
+    "picked": false,
+    "stillHeld": true
+   },
    "errors": []
   },
   {
@@ -196,10 +253,15 @@
     "dash label names no key": false,
     "dash off the minimap": false,
     "dash inside the safe area": true,
+    "no diag overlay without ?diag=1": true,
+    "HUD below the notch": true,
+    "battle buttons at least 44 px": false,
     "at most two toasts": false,
     "toasts off the hero": false,
     "toasts under 20% of the screen": false,
     "dash fires": true,
+    "field tap closes the chat": false,
+    "field tap does not steer the hero": false,
     "no page errors": true
    },
    "dashLabel": "Рывок · пробел",
@@ -215,6 +277,13 @@
     "w": 104,
     "h": 104
    },
+   "hudTop": 0,
+   "small": [
+    "hud-pause 38x38",
+    "snd-toggle 34x34",
+    "snd-more 34x22",
+    "chat-toggle 40x40"
+   ],
    "toasts": [
     {
      "x": 228.171875,
@@ -242,6 +311,15 @@
     }
    ],
    "toastShare": 0.259,
+   "chatTap": {
+    "open": true,
+    "focus": "chat-input",
+    "pos": [
+     219.996,
+     0
+    ],
+    "moved": 40
+   },
    "errors": []
   },
   {
@@ -257,10 +335,16 @@
     "dash label names no key": false,
     "dash off the minimap": false,
     "dash inside the safe area": true,
+    "no diag overlay without ?diag=1": true,
+    "HUD below the notch": false,
+    "battle buttons at least 44 px": false,
     "at most two toasts": false,
     "toasts off the hero": true,
     "toasts under 20% of the screen": false,
     "dash fires": true,
+    "field tap closes the chat": false,
+    "field tap does not steer the hero": false,
+    "second finger picks a card while the joystick is held": false,
     "no page errors": true
    },
    "dashLabel": "Рывок · пробел",
@@ -276,6 +360,13 @@
     "w": 76,
     "h": 76
    },
+   "hudTop": 0,
+   "small": [
+    "hud-pause 38x38",
+    "snd-toggle 34x34",
+    "snd-more 34x22",
+    "chat-toggle 40x40"
+   ],
    "toasts": [
     {
      "x": 16,
@@ -303,6 +394,20 @@
     }
    ],
    "toastShare": 0.262,
+   "chatTap": {
+    "open": true,
+    "focus": "chat-input",
+    "pos": [
+     219.99599999999998,
+     0
+    ],
+    "moved": 40
+   },
+   "secondFinger": {
+    "held": true,
+    "picked": false,
+    "stillHeld": true
+   },
    "errors": []
   },
   {
@@ -318,10 +423,15 @@
     "dash label names no key": false,
     "dash off the minimap": false,
     "dash inside the safe area": true,
+    "no diag overlay without ?diag=1": true,
+    "HUD below the notch": true,
+    "battle buttons at least 44 px": false,
     "at most two toasts": false,
     "toasts off the hero": false,
     "toasts under 20% of the screen": false,
     "dash fires": true,
+    "field tap closes the chat": false,
+    "field tap does not steer the hero": false,
     "no page errors": true
    },
    "dashLabel": "Рывок · пробел",
@@ -337,6 +447,13 @@
     "w": 104,
     "h": 104
    },
+   "hudTop": 0,
+   "small": [
+    "hud-pause 38x38",
+    "snd-toggle 34x34",
+    "snd-more 34x22",
+    "chat-toggle 40x40"
+   ],
    "toasts": [
     {
      "x": 228.171875,
@@ -364,31 +481,73 @@
     }
    ],
    "toastShare": 0.259,
+   "chatTap": {
+    "open": true,
+    "focus": "chat-input",
+    "pos": [
+     219.984,
+     0
+    ],
+    "moved": 40
+   },
+   "errors": []
+  },
+  {
+   "viewport": "390x844 ?diag=1",
+   "checks": {
+    "diag lists the tap": true,
+    "no page errors": true
+   },
+   "sample": [
+    "vv 390×844 ×1.00 +0 · scroll 0,0 · 390×844 · visible · top",
+    "0.31 blur → #menu-create",
+    "0.30 touchend 0f → #menu-create",
+    "0.30 lostpointercapture touch #2 195,370 → #menu-create"
+   ],
    "errors": []
   }
  ],
  "failures": [
   "desktop-1280x800: dash off the minimap",
   "390x844: dash label names no key",
+  "390x844: battle buttons at least 44 px",
   "390x844: at most two toasts",
   "390x844: toasts under 20% of the screen",
+  "390x844: field tap closes the chat",
+  "390x844: field tap does not steer the hero",
+  "390x844: second finger picks a card while the joystick is held",
   "320x568: dash label names no key",
+  "320x568: battle buttons at least 44 px",
   "320x568: at most two toasts",
   "320x568: toasts off the hero",
   "320x568: toasts under 20% of the screen",
+  "320x568: field tap closes the chat",
+  "320x568: field tap does not steer the hero",
+  "320x568: second finger picks a card while the joystick is held",
   "844x390: dash label names no key",
   "844x390: dash off the minimap",
+  "844x390: battle buttons at least 44 px",
   "844x390: at most two toasts",
   "844x390: toasts off the hero",
   "844x390: toasts under 20% of the screen",
+  "844x390: field tap closes the chat",
+  "844x390: field tap does not steer the hero",
   "390x844-notch: dash label names no key",
   "390x844-notch: dash off the minimap",
+  "390x844-notch: HUD below the notch",
+  "390x844-notch: battle buttons at least 44 px",
   "390x844-notch: at most two toasts",
   "390x844-notch: toasts under 20% of the screen",
+  "390x844-notch: field tap closes the chat",
+  "390x844-notch: field tap does not steer the hero",
+  "390x844-notch: second finger picks a card while the joystick is held",
   "844x390-notch: dash label names no key",
   "844x390-notch: dash off the minimap",
+  "844x390-notch: battle buttons at least 44 px",
   "844x390-notch: at most two toasts",
   "844x390-notch: toasts off the hero",
-  "844x390-notch: toasts under 20% of the screen"
+  "844x390-notch: toasts under 20% of the screen",
+  "844x390-notch: field tap closes the chat",
+  "844x390-notch: field tap does not steer the hero"
  ]
 }
