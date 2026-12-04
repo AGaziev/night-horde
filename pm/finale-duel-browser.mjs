@@ -22,6 +22,8 @@ const MOMENTS = {
 		['phase2', 'g.finale()?.duel === 2 && !document.getElementById("banner").hidden'],
 		['charge', 'g.blines.some(l => l.w === 80 && l.t / l.life > 0.5)'],
 		['rage', 'g.finale()?.duel === 3'],
+		// A group's rage closes the ring (a solo arena keeps its size, so this comes at once).
+		['closed', 'g.finale()?.duel === 3 && g.finale().r - g.finale().r1 < 2 && g.finale().phase >= 3'],
 	],
 	baseline: [
 		['wave', 'g.warns.some(w => w.r === 190 && w.t / w.life > 0.5)'],
