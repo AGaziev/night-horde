@@ -1,0 +1,307 @@
+{
+ "base": "worktree",
+ "results": [
+  {
+   "viewport": "desktop-1280x800",
+   "touch": false,
+   "insets": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "checks": {
+    "dash off the minimap": true,
+    "dash inside the safe area": true,
+    "no diag overlay without ?diag=1": true,
+    "HUD below the notch": true,
+    "toast below the notch": true,
+    "dash fires": true,
+    "no page errors": true
+   },
+   "dash": {
+    "x": 1120.515625,
+    "y": 598,
+    "w": 139.484375,
+    "h": 56
+   },
+   "minimap": {
+    "x": 1168,
+    "y": 664,
+    "w": 104,
+    "h": 104
+   },
+   "hudTop": 0,
+   "toastTop": 56,
+   "errors": []
+  },
+  {
+   "viewport": "390x844",
+   "touch": true,
+   "insets": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "checks": {
+    "dash off the minimap": true,
+    "dash inside the safe area": true,
+    "no diag overlay without ?diag=1": true,
+    "HUD below the notch": true,
+    "battle buttons at least 44 px": true,
+    "toast below the notch": true,
+    "dash fires": true,
+    "field tap closes the chat": true,
+    "field tap does not steer the hero": true,
+    "second finger picks a card while the joystick is held": true,
+    "no page errors": true
+   },
+   "dash": {
+    "x": 230.515625,
+    "y": 668,
+    "w": 139.484375,
+    "h": 56
+   },
+   "minimap": {
+    "x": 306,
+    "y": 736,
+    "w": 76,
+    "h": 76
+   },
+   "hudTop": 0,
+   "small": [],
+   "toastTop": 56,
+   "chatTap": {
+    "open": false,
+    "focus": "",
+    "pos": [
+     180,
+     0
+    ],
+    "moved": 0
+   },
+   "secondFinger": {
+    "held": true,
+    "picked": true,
+    "stillHeld": true
+   },
+   "errors": []
+  },
+  {
+   "viewport": "320x568",
+   "touch": true,
+   "insets": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "checks": {
+    "dash off the minimap": true,
+    "dash inside the safe area": true,
+    "no diag overlay without ?diag=1": true,
+    "HUD below the notch": true,
+    "battle buttons at least 44 px": true,
+    "toast below the notch": true,
+    "dash fires": true,
+    "field tap closes the chat": true,
+    "field tap does not steer the hero": true,
+    "second finger picks a card while the joystick is held": true,
+    "no page errors": true
+   },
+   "dash": {
+    "x": 160.515625,
+    "y": 392,
+    "w": 139.484375,
+    "h": 56
+   },
+   "minimap": {
+    "x": 236,
+    "y": 460,
+    "w": 76,
+    "h": 76
+   },
+   "hudTop": 0,
+   "small": [],
+   "toastTop": 56,
+   "chatTap": {
+    "open": false,
+    "focus": "",
+    "pos": [
+     180,
+     0
+    ],
+    "moved": 0
+   },
+   "secondFinger": {
+    "held": true,
+    "picked": true,
+    "stillHeld": true
+   },
+   "errors": []
+  },
+  {
+   "viewport": "844x390",
+   "touch": true,
+   "insets": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "checks": {
+    "dash off the minimap": true,
+    "dash inside the safe area": true,
+    "no diag overlay without ?diag=1": true,
+    "HUD below the notch": true,
+    "battle buttons at least 44 px": true,
+    "toast below the notch": true,
+    "dash fires": true,
+    "field tap closes the chat": true,
+    "field tap does not steer the hero": true,
+    "no page errors": true
+   },
+   "dash": {
+    "x": 580.515625,
+    "y": 302,
+    "w": 139.484375,
+    "h": 56
+   },
+   "minimap": {
+    "x": 732,
+    "y": 254,
+    "w": 104,
+    "h": 104
+   },
+   "hudTop": 0,
+   "small": [],
+   "toastTop": 56,
+   "chatTap": {
+    "open": false,
+    "focus": "",
+    "pos": [
+     180,
+     0
+    ],
+    "moved": 0
+   },
+   "errors": []
+  },
+  {
+   "viewport": "390x844-notch",
+   "touch": true,
+   "insets": [
+    47,
+    0,
+    34,
+    0
+   ],
+   "checks": {
+    "dash off the minimap": true,
+    "dash inside the safe area": true,
+    "no diag overlay without ?diag=1": true,
+    "HUD below the notch": true,
+    "battle buttons at least 44 px": true,
+    "toast below the notch": true,
+    "dash fires": true,
+    "field tap closes the chat": true,
+    "field tap does not steer the hero": true,
+    "second finger picks a card while the joystick is held": true,
+    "no page errors": true
+   },
+   "dash": {
+    "x": 230.515625,
+    "y": 642,
+    "w": 139.484375,
+    "h": 56
+   },
+   "minimap": {
+    "x": 306,
+    "y": 708,
+    "w": 76,
+    "h": 76
+   },
+   "hudTop": 47,
+   "small": [],
+   "toastTop": 103,
+   "chatTap": {
+    "open": false,
+    "focus": "",
+    "pos": [
+     180,
+     0
+    ],
+    "moved": 0
+   },
+   "secondFinger": {
+    "held": true,
+    "picked": true,
+    "stillHeld": true
+   },
+   "errors": []
+  },
+  {
+   "viewport": "844x390-notch",
+   "touch": true,
+   "insets": [
+    0,
+    47,
+    21,
+    47
+   ],
+   "checks": {
+    "dash off the minimap": true,
+    "dash inside the safe area": true,
+    "no diag overlay without ?diag=1": true,
+    "HUD below the notch": true,
+    "battle buttons at least 44 px": true,
+    "toast below the notch": true,
+    "dash fires": true,
+    "field tap closes the chat": true,
+    "field tap does not steer the hero": true,
+    "no page errors": true
+   },
+   "dash": {
+    "x": 541.515625,
+    "y": 287,
+    "w": 139.484375,
+    "h": 56
+   },
+   "minimap": {
+    "x": 693,
+    "y": 239,
+    "w": 104,
+    "h": 104
+   },
+   "hudTop": 0,
+   "small": [],
+   "toastTop": 56,
+   "chatTap": {
+    "open": false,
+    "focus": "",
+    "pos": [
+     180,
+     0
+    ],
+    "moved": 0
+   },
+   "errors": []
+  },
+  {
+   "viewport": "390x844 ?diag=1",
+   "checks": {
+    "diag lists the tap": true,
+    "no page errors": true
+   },
+   "sample": [
+    "vv 390×844 ×1.00 +0 · scroll 0,0 · 390×844 · visible · top",
+    "0.33 blur → #menu-create",
+    "0.32 touchend 0f → #menu-create",
+    "0.32 lostpointercapture touch #2 195,370 → #menu-create"
+   ],
+   "errors": []
+  }
+ ],
+ "failures": []
+}
