@@ -1,0 +1,40 @@
+// Room text chat (#13): kept only in the room's memory, never in the run log or storage.
+import { CHAT, CHAT_CID, sanitizeChatText } from '../public/shared/chat.js';
+
+export class Chat {
+	constructor(now = Date.now) {
+		this.now = now;
+		this.log = [];
+		this.nextId = 1;
+		this.rates = new Map(); // pid -> {tokens, at}
+		this.seen = new Map(); // pid -> Map(cid -> message), insertion-ordered
+	}
+
+	// Author pid and name come from the room, never from the message.
+	accept(pid, name, value, cid) {
+		if (typeof cid !== 'string' || !CHAT_CID.test(cid)) return { error: 'Ошибка отправки', cid: null };
+		const known = this.seen.get(pid)?.get(cid);
+		if (known) return { message: known, duplicate: true };
+		const text = sanitizeChatText(value);
+		if (!text) return { error: 'Пустое сообщение', cid };
+		const now = this.now();
+		const rate = this.rates.get(pid) ?? { tokens: CHAT.burst, at: now };
+		rate.tokens = Math.min(CHAT.burst, rate.tokens + (now - rate.at) / CHAT.refillMs);
+		rate.at = now;
+		this.rates.set(pid, rate);
+		if (rate.tokens < 1) return { error: 'Слишком часто', cid };
+		rate.tokens -= 1;
+		const message = { id: this.nextId++, pid, name, text, at: now, cid };
+		this.log.push(message);
+		if (this.log.length > CHAT.history) this.log.splice(0, this.log.length - CHAT.history);
+		let seen = this.seen.get(pid);
+		if (!seen) this.seen.set(pid, seen = new Map());
+		seen.set(cid, message);
+		if (seen.size > CHAT.dedupe) seen.delete(seen.keys().next().value);
+		return { message };
+	}
+
+	snapshot() {
+		return this.log.slice();
+	}
+}

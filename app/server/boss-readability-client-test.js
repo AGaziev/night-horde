@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { ENEMY_TYPES, ENEMIES, ST } from '../public/shared/content.js';
+import { ENEMY_TYPES, ENEMIES, ST, ELITE_R_MUL } from '../public/shared/content.js';
 
 // Issue #42: the final boss and attack telegraphs stay readable in a dense horde (client draw order only).
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'boss-readability-client-'));
@@ -27,7 +27,7 @@ try {
 		return r;
 	};
 
-	// 1. The Lord is drawn after spitters and bloaters (higher type indices) and after elites.
+	// 1. The Lord is drawn after spitters and bloaters (higher type indices) and after an elite standing no lower.
 	const T = (id) => ENEMY_TYPES.indexOf(id);
 	assert.ok(T('spitter') > T('boss') && T('bloater') > T('boss'), 'precondition: horde types after the Lord in ENEMY_TYPES');
 	const r = make(), order = [];
@@ -44,6 +44,29 @@ try {
 	assert.equal(order.at(-1), 'boss:boss', `Lord drawn last, got ${order.join(' → ')}`);
 	assert.ok(order.indexOf('spitter') < order.indexOf('boss:boss') && order.indexOf('bloater') < order.indexOf('boss:boss'));
 	assert.equal(order.filter(o => o === 'boss:boss').length, 1, 'the Lord is drawn exactly once');
+
+	// 1b. Issue #136: bosses and elites are drawn by depth among themselves — the lower feet (larger y) go on top.
+	const depth = (rows) => {
+		const m = make(), seq = [];
+		m.drawType = () => {}; m.drawStates = () => {}; m.drawWindupWarnings = () => {};
+		m.drawBoss = (_, x, y, now, ty) => seq.push('boss:' + ENEMY_TYPES[ty] + '@' + y);
+		m.drawElite = (_, el) => seq.push('elite:' + ENEMY_TYPES[el.type] + '@' + el.y);
+		const flat = rows.flatMap(([id, ty, y, st = 0]) => [id, T(ty), 0, y, 100, st]);
+		m.drawEnemies(ctx, { a: { eIdx: new Map(), e: [] }, b: { e: flat, tm: 1 }, et: 1 }, 0);
+		return seq;
+	};
+	assert.deepEqual(depth([[1, 'boss', 0], [2, 'ghoul', 200, ST.elite]]), ['boss:boss@0', 'elite:ghoul@200'],
+		'an elite standing below the Lord covers him');
+	assert.deepEqual(depth([[1, 'boss', 200], [2, 'ghoul', 0, ST.elite]]), ['elite:ghoul@0', 'boss:boss@200'],
+		'the Lord standing below an elite covers it');
+	assert.deepEqual(depth([[1, 'ram', 300], [2, 'ghoul', 250, ST.elite], [3, 'boss', 100], [4, 'bat', -50, ST.elite], [5, 'brood', 180]]),
+		['elite:bat@-50', 'boss:boss@100', 'boss:brood@180', 'elite:ghoul@250', 'boss:ram@300'], 'several bosses and elites interleave by y');
+	// Feet, not centres: at equal centres the larger body reaches lower and is drawn later.
+	const lordFeet = ENEMIES.boss.r * 0.85, eliteFeet = ENEMIES.ghoul.r * ELITE_R_MUL * 0.85;
+	assert.ok(lordFeet > eliteFeet, 'precondition: the Lord is larger than an elite ghoul');
+	assert.deepEqual(depth([[1, 'boss', 0], [2, 'ghoul', 0, ST.elite]]), ['elite:ghoul@0', 'boss:boss@0'], 'equal centres: the Lord\'s feet are lower');
+	const shift = lordFeet - eliteFeet + 1;
+	assert.deepEqual(depth([[1, 'boss', 0], [2, 'ghoul', shift, ST.elite]]), ['boss:boss@0', 'elite:ghoul@' + shift], 'an elite whose feet are lower covers the Lord');
 
 	// 2. Telegraph edges are drawn over enemies and under heroes; the tinted area stays under the horde.
 	const calls = [];
@@ -129,5 +152,5 @@ try {
 	seen.length = 0;
 	Renderer.prototype.drawEffects.call(make(), actx, fx);
 	assert.equal(alpha(11), 1, 'no Lord on screen — numbers untouched');
-	console.log('Boss readability client: Lord over the horde and elites, telegraph edges between horde and heroes, Lord mark over effects, numbers and particles dimmed over the Lord: OK');
+	console.log('Boss readability client: Lord over the horde, bosses and elites by feet depth, telegraph edges between horde and heroes, Lord mark over effects, numbers and particles dimmed over the Lord: OK');
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }

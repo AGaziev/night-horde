@@ -61,16 +61,19 @@ export class RunLog {
 		this.fin = null; // v21 finale section, see finStart()
 		// v18 specials: spawned / killed / shots fired, damage blocked by the shield; damage to players comes from `taken`.
 		this.specials = Object.fromEntries(SPECIAL_IDS.map((id) => [id, { spawned: 0, killed: 0, shots: 0, blocked: 0, first: null }]));
-		for (const h of room.heroes.values()) {
-			this.p.set(h.pid, {
-				pid: h.pid, name: h.name, hero: h.hero, picks: [], reforges: [], duos: [], evos: [], taken: {}, downs: [], ups: [],
-				minHp: h.maxHp, minHpT: 0, rar: newRar(),
-				// v15: per-minute hp [end, min, max] and weapon dps, recent hits, down details, declined new weapons.
-				hpMin: [], minuteMin: h.hp, dps: [], lastDmgBy: {}, hits: [], deaths: [], declinedW: 0, declinedLonely: 0, drops: [],
-				// v20: overclock offers (per weapon, both variants count once) / taken, banished cards, when the 6 + 4 slots filled up.
-				ovr: { seen: 0, took: [] }, bans: [], slotsFullT: null,
-			});
-		}
+		for (const h of room.heroes.values()) this.addHero(h);
+	}
+
+	// #9: a latecomer gets the same entry as those who started; its catch-up picks are logged from the draft on.
+	addHero(h) {
+		this.p.set(h.pid, {
+			pid: h.pid, name: h.name, hero: h.hero, picks: [], reforges: [], duos: [], evos: [], taken: {}, downs: [], ups: [],
+			minHp: h.maxHp, minHpT: 0, rar: newRar(),
+			// v15: per-minute hp [end, min, max] and weapon dps, recent hits, down details, declined new weapons.
+			hpMin: [], minuteMin: h.hp, dps: [], lastDmgBy: {}, hits: [], deaths: [], declinedW: 0, declinedLonely: 0, drops: [],
+			// v20: overclock offers (per weapon, both variants count once) / taken, banished cards, when the 6 + 4 slots filled up.
+			ovr: { seen: 0, took: [] }, bans: [], slotsFullT: null,
+		});
 	}
 
 	tick(room) {
@@ -396,7 +399,7 @@ export class RunLog {
 					rerollHistory: room.horde.rerollHistory.map((p) => ({ ...p, time: r1(p.time) })),
 					synergies: hordeSynergies(room.horde.build).map((s) => s.id),
 				} } : {}),
-			mode: room.mode ?? 'night', runLength: room.runLength, win, grade: room.grade ?? (win ? 1 : 0), time: r1(room.time), kills: room.kills,
+			mode: room.mode ?? 'night', map: room.runMap ?? null, runLength: room.runLength, win, grade: room.grade ?? (win ? 1 : 0), time: r1(room.time), kills: room.kills,
 			pickFormat: '[time, level, pick|skip|reroll|ban, id, kind, level, rarity, offered]; offered: id+level, *rarity if not common; overclock: weapon~variant',
 			hpFormat: 'hpByMin: [hp at the minute end, min hp in the minute, max hp]; dpsByMin: {weapon: damage per second} per minute',
 			summary: [], minutes: this.minutes, peaks: this.peaks, team: players,

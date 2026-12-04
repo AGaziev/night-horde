@@ -63,6 +63,9 @@
 				<h2>Режим</h2>
 				<div id="lobby-mode" class="mode-pick" role="radiogroup" aria-label="Режим забега"></div>
 				<p id="lobby-mode-hint" class="muted small mode-hint"></p>
+				<h2>Карта</h2>
+				<div id="lobby-map" class="mode-pick" role="radiogroup" aria-label="Карта забега"></div>
+				<p id="lobby-map-hint" class="muted small mode-hint"></p>
 				<div class="daily-pick">
 					<label class="daily-toggle"><input id="lobby-daily" type="checkbox" aria-describedby="lobby-daily-description lobby-daily-hint"> Испытание дня</label>
 					<p id="lobby-daily-title" class="daily-title"></p>
@@ -224,6 +227,8 @@
 			<div class="hud-right">
 				<button id="hud-dash" class="hud-dash" type="button" title="180 ед. за 0,15 с. Перезарядка 12 с. Во время рывка можно получить урон.">Рывок · пробел</button>
 				<button id="hud-pause" class="hud-pause" type="button" aria-label="Пауза" title="Пауза (Esc)" hidden>⏸</button>
+				<div id="hud-marks" class="hud-marks" role="group" aria-label="Быстрые команды команде" hidden></div>
+				<div id="hud-marks-live" class="hud-marks-live" aria-live="polite" aria-atomic="true"></div>
 				<div id="horde-exit" class="horde-exit" hidden>
 					<button id="horde-leave" class="btn btn-small" type="button">Покинуть матч</button>
 					<span id="horde-exit-hint"></span>
@@ -296,6 +301,18 @@
 		</div>
 		<p class="horde-future">Для новых отрядов: выбранные уровни, оружие и артефакты закрепляются при покупке. Очередь и бойцы на поле сохраняют свою сборку.</p>
 		<p class="horde-help">1–4 — отряд; затем нажмите на поле за красными окружностями. Камера: перетаскивание, WASD / стрелки.</p>
+	</section>
+
+	<!-- #9: catch-up draft of a latecomer; the level-up panel above it holds the cards -->
+	<section id="screen-late" class="screen screen-late" hidden aria-labelledby="late-title">
+		<div class="panel late-panel">
+			<h1 id="late-title" class="late-title">Догоняете отряд</h1>
+			<p id="late-info" class="late-info" aria-live="polite"></p>
+			<p id="late-clock" class="muted small"></p>
+			<ul id="late-players" class="late-players" aria-label="Отряд в забеге"></ul>
+			<p class="muted small">Общий таймер не останавливается. После последней карточки герой появится рядом с союзником. Награды за этот забег не начисляются.</p>
+			<button id="late-leave" class="btn btn-ghost btn-small" type="button">Выйти из комнаты</button>
+		</div>
 	</section>
 
 	<!-- Level-up -->
@@ -388,6 +405,18 @@
 				<p id="vfx-hint" class="vfx-hint"></p>
 			</fieldset>
 		</div>
+	</div>
+	<!-- Team chat of the room (#13): lobby and run -->
+	<div id="chat" class="chat" hidden>
+		<button id="chat-toggle" class="chat-toggle" type="button" aria-label="Чат команды" aria-expanded="false" aria-controls="chat-panel" title="Чат команды (Enter)">💬<span id="chat-unread" class="chat-unread" hidden></span></button>
+		<section id="chat-panel" class="chat-panel" aria-label="Чат команды" hidden>
+			<header class="chat-head"><span>Чат команды</span><button id="chat-close" class="chat-close" type="button" aria-label="Закрыть чат" title="Закрыть (Esc)">✕</button></header>
+			<ol id="chat-log" class="chat-log" role="log" aria-live="polite"></ol>
+			<form id="chat-form" class="chat-form">
+				<input id="chat-input" type="text" maxlength="200" autocomplete="off" enterkeyhint="send" aria-label="Сообщение команде" placeholder="Сообщение команде">
+				<button type="submit" class="chat-send" aria-label="Отправить" title="Отправить (Enter)">➤</button>
+			</form>
+		</section>
 	</div>
 	<div id="netinfo" class="netinfo">…</div>
 	<div id="toasts" class="toasts"></div>

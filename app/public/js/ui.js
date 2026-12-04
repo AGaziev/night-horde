@@ -1,6 +1,7 @@
 import { dailyLabel } from '/shared/daily.js';
 // DOM screens, HUD, level-up panel, toasts.
 import { ENEMIES, ENEMY_TYPES, HEROES, HERO_PERKS, WEAPONS, PASSIVES, MAX_PLAYERS, MAX_WEAPONS, MAX_PASSIVES, DUOS, DUO_BY_PAIR, duoKey, weaponDef, ROMAN, EVOS, EVO_BY_WEAPON, RARITIES, MODES, MODE_IDS, modeOf, modeLabel, UNLOCKS, unlockProgress, ALTAR_DEALS, OVERCLOCKS, EMBERS, forgeRecipe, ROLES, AFFINITY, AFFINITY_IDS, affinityOf } from '/shared/content.js';
+import { MAPS, MAP_IDS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
 import { HORDE_RULESET, HORDE_MAX_HEROES, HORDE_BOSS_AT, HORDE_BOSS_TYPE } from '/shared/horde-content.js';
 
 // Duos the player has ever opened (per browser): unknown ones show as «???» in card hints.
@@ -63,10 +64,13 @@ function eventLabel(ev) {
 	}
 }
 
+// «: 5/6 → 4/6» (weapon slots) for a pick that frees one weapon slot; nothing when the offer has no slot counts.
+const slotShift = (sl) => (sl ? `: ${sl[0]}/${sl[1]} → ${sl[0] - 1}/${sl[1]}` : '');
+
 export class UI {
 	constructor() {
 		this.screen = null;
-		this.screens = { menu: $('screen-menu'), lobby: $('screen-lobby'), over: $('screen-over') };
+		this.screens = { menu: $('screen-menu'), lobby: $('screen-lobby'), late: $('screen-late'), over: $('screen-over') };
 		this.hud = $('hud');
 		this.levelup = $('levelup');
 		this.cache = Object.create(null);
@@ -98,13 +102,14 @@ export class UI {
 		for (const [k, node] of Object.entries(this.screens)) node.hidden = k !== name;
 		this.hud.hidden = name !== 'game' && name !== 'over';
 		this.resetCaravan();
-		if (name !== 'game') this.hideOffer();
+		if (name !== 'game' && name !== 'late') this.hideOffer();
+		if (name !== 'late') clearInterval(this.lateTimer);
 		$('connecting').hidden = true;
 		if (focused && Object.values(this.screens).some(node => node.hidden && node.contains(focused))) this.focusScreen();
 	}
 
 	focusScreen() {
-		const preferred = $({ game: 'game', over: 'over-again', lobby: 'lobby-start', menu: 'menu-create' }[this.screen]);
+		const preferred = this.screen === 'late' ? $('levelup-cards').querySelector('button') ?? $('late-leave') : $({ game: 'game', over: 'over-again', lobby: 'lobby-start', menu: 'menu-create' }[this.screen]);
 		const target = preferred && !preferred.hidden && !preferred.disabled ? preferred : this.screens[this.screen]?.querySelector('button:not([hidden]):not(:disabled)');
 		if (target?.tagName === 'CANVAS') target.tabIndex = -1;
 		target?.focus({ preventScroll: true });
@@ -167,6 +172,7 @@ export class UI {
 				li.appendChild(el('span', 'tag', r.directorPresent ? 'Орда занята' : 'Орда свободна'));
 			} else {
 				li.appendChild(el('span', 'tag tag-mode', modeOf(r.mode).short));
+				if (MAPS[r.map] && r.map !== DEFAULT_MAP) li.appendChild(el('span', 'tag tag-mode', mapOf(r.map).short));
 				li.appendChild(el('span', 'tag', `${r.players ?? '?'}/${MAX_PLAYERS}`));
 			}
 			const btn = el('button', 'btn btn-small', 'Войти');
@@ -388,6 +394,7 @@ export class UI {
 		$('duo-book').hidden = horde && mine?.role === 'director';
 		if (horde) this.renderRole(mine?.role || 'hero', director, heroes.length, me);
 		this.renderMode(lobby.mode, isHost && lobby.startsAt == null);
+		this.renderMap(lobby.map, isHost && lobby.startsAt == null && !lobby.dailySelected, lobby.dailySelected === true);
 		const toggle = $('lobby-daily');
 		toggle.checked = lobby.dailySelected === true;
 		toggle.disabled = horde || !isHost || lobby.startsAt != null;
@@ -447,6 +454,34 @@ export class UI {
 		$('lobby-role-hint').textContent = `${director ? `За орду: ${director.name}` : 'Место за орду свободно'} · героев ${heroCount}/${HORDE_MAX_HEROES}.`;
 	}
 
+	// Issue #34: the host picks the map; guests see it. The Daily always runs on the default field.
+	renderMap(map, canPick, daily = false) {
+		const box = $('lobby-map');
+		if (!box) return;
+		const cur = mapOf(map).id;
+		if (!box.childElementCount) {
+			for (const id of MAP_IDS) {
+				const M = MAPS[id];
+				const b = el('button', 'btn mode-btn');
+				b.type = 'button';
+				b.dataset.map = id;
+				b.setAttribute('role', 'radio');
+				b.appendChild(el('b', '', M.name));
+				b.appendChild(el('span', '', M.desc));
+				b.addEventListener('click', () => this.onMap && this.onMap(id));
+				box.appendChild(b);
+			}
+		}
+		for (const b of box.children) {
+			const on = b.dataset.map === cur;
+			b.classList.toggle('selected', on);
+			b.setAttribute('aria-checked', String(on));
+			b.disabled = !canPick;
+		}
+		$('lobby-map-hint').textContent = daily ? `Испытание дня идёт на карте «${MAPS[DEFAULT_MAP].name}»`
+			: canPick ? 'Карту видят все в комнате' : `Карту выбирает хост: ${mapOf(cur).name}`;
+	}
+
 	renderMode(mode, isHost) {
 		const box = $('lobby-mode');
 		const cur = modeOf(mode).id;
@@ -479,6 +514,37 @@ export class UI {
 			$('pause-sub').textContent = this.modeText || '';
 			$('pause-resume').focus({ preventScroll: true });
 		}
+	}
+
+	// #9: the catch-up draft of a latecomer. The shared clock goes on, so it ticks here from the server's time.
+	renderLate(msg) {
+		const hero = HEROES[msg.hero]?.name ?? '';
+		this.lateLevel = msg.level | 0;
+		this.setLatePicks(msg.picks | 0);
+		const box = $('late-players');
+		box.textContent = '';
+		for (const p of msg.players ?? []) {
+			const li = el('li');
+			const dot = el('i');
+			dot.style.background = p.color;
+			li.append(dot, el('span', '', `${p.name} · ${HEROES[p.hero]?.name ?? ''} · ур. ${p.level}`));
+			box.appendChild(li);
+		}
+		$('late-title').textContent = hero ? `Догоняете отряд: ${hero}` : 'Догоняете отряд';
+		const len = +msg.len || 0, from = performance.now() - (+msg.time || 0) * 1000;
+		const until = +msg.until || 0;
+		const tick = () => {
+			const now = (performance.now() - from) / 1000;
+			$('late-clock').textContent = `Забег идёт: ${fmtTime(now)} из ${fmtTime(len)}`
+				+ (until ? ` · выйти на поле можно до ${fmtTime(until)} (осталось ${fmtTime(Math.max(0, until - now))})` : '');
+		};
+		clearInterval(this.lateTimer);
+		tick();
+		this.lateTimer = setInterval(tick, 1000);
+	}
+
+	setLatePicks(left) {
+		$('late-info').textContent = `Уровень ${this.lateLevel} · осталось выбрать: ${left}`;
 	}
 
 	// Level-up panel
@@ -591,15 +657,18 @@ export class UI {
 				card.appendChild(el('span', 'card-kind', 'кузня'));
 				card.appendChild(el('div', 'card-icon', c.icon));
 				card.appendChild(el('div', 'card-name', c.name));
-				card.appendChild(el('div', 'card-level', `Кузня: ${c.carrierName} принимает свойство «${c.donorName}»`));
+				// Issue #14: the card name is the property, `donorName` the weapon it comes from — never call the donor a property.
+				card.appendChild(el('div', 'card-level', `«${c.carrierName}» получает свойство от «${c.donorName}»`));
 				card.appendChild(el('div', 'card-desc', c.desc));
-				card.appendChild(el('div', 'card-warn', `«${c.donorName}» освобождает слот. Носитель сохраняет уровень, но больше не эволюционирует и не входит в связку.`));
+				card.appendChild(el('div', 'card-hint', `Не связка: атакует только «${c.carrierName}»`));
+				card.appendChild(el('div', 'card-slot', `Слот «${c.donorName}» освободится${slotShift(sl)}`));
+				card.appendChild(el('div', 'card-warn', 'Носитель сохраняет уровень, но не эволюционирует и не входит в связку'));
 				card.addEventListener('click', () => this.onPick?.(i));
 				add(card, c, i);
 				return;
 			}
 			if (c.kind === 'duo') {
-				add(this.duoCard(c, i), c, i);
+				add(this.duoCard(c, i, sl), c, i);
 				return;
 			}
 			if (c.kind === 'evo') {
@@ -716,7 +785,7 @@ export class UI {
 	}
 
 	// Duo card: both part icons merge into the duo icon; the price is spelled out.
-	duoCard(c, i) {
+	duoCard(c, i, sl = null) {
 		const card = el('button', 'card card-duo');
 		card.type = 'button';
 		card.appendChild(el('span', 'card-key', String(i + 1)));
@@ -730,7 +799,10 @@ export class UI {
 		card.appendChild(el('div', 'card-name', c.name));
 		card.appendChild(el('div', 'card-level card-new', `Связка: ${(c.partNames || []).join(' + ')} · Ур. ${ROMAN[c.level - 1] || c.level}`));
 		card.appendChild(el('div', 'card-desc', c.desc || ''));
-		card.appendChild(el('div', 'card-hint', '⇄ освобождает слот оружия'));
+		// Issue #14: the duo takes the first part's slot (server fuseDuo), the second part's slot is freed.
+		const [carrier, freed] = c.partNames || ['?', '?'];
+		card.appendChild(el('div', 'card-hint', 'Одна атака вместо двух'));
+		card.appendChild(el('div', 'card-slot', `Займёт слот «${carrier}», слот «${freed}» освободится${slotShift(sl)}`));
 		card.appendChild(el('div', 'card-warn', '⚠ эти оружия не смогут эволюционировать'));
 		if (c.loseOvr?.length) card.appendChild(el('div', 'card-warn', `⚠ разгон «${c.loseOvr.join('», «')}» пропадёт`));
 		card.addEventListener('click', () => this.onPick && this.onPick(i));

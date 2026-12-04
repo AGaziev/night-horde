@@ -1,0 +1,101 @@
+{
+  "runtime": "v24.18.0",
+  "baseRev": "origin/main",
+  "chromium": "159.0.8154.6",
+  "results": [
+    {
+      "viewport": "desktop",
+      "width": 1280,
+      "height": 800,
+      "touch": false,
+      "scene": {
+        "order": {
+          "baseline": [
+            "elite-above",
+            "elite-below",
+            "Lord"
+          ],
+          "candidate": [
+            "elite-above",
+            "Lord",
+            "elite-below"
+          ]
+        },
+        "enemies": 83,
+        "warns": [
+          {
+            "r": 190,
+            "k": 0.45
+          }
+        ],
+        "blines": 0,
+        "effects": "full",
+        "numbers": 0,
+        "rings": 1,
+        "zaps": 0,
+        "particles": 0
+      },
+      "timing": {
+        "baseline": {
+          "n": 400,
+          "median": 3.2,
+          "p95": 4,
+          "mean": 3.166
+        },
+        "candidate": {
+          "n": 400,
+          "median": 3.1,
+          "p95": 3.6,
+          "mean": 3.133
+        }
+      }
+    },
+    {
+      "viewport": "mobile",
+      "width": 390,
+      "height": 844,
+      "touch": true,
+      "scene": {
+        "order": {
+          "baseline": [
+            "elite-above",
+            "elite-below",
+            "Lord"
+          ],
+          "candidate": [
+            "elite-above",
+            "Lord",
+            "elite-below"
+          ]
+        },
+        "enemies": 81,
+        "warns": [
+          {
+            "r": 190,
+            "k": 0.47
+          }
+        ],
+        "blines": 0,
+        "effects": "full",
+        "numbers": 0,
+        "rings": 0,
+        "zaps": 0,
+        "particles": 0
+      },
+      "timing": {
+        "baseline": {
+          "n": 400,
+          "median": 2.9,
+          "p95": 3.4,
+          "mean": 2.96
+        },
+        "candidate": {
+          "n": 400,
+          "median": 2.9,
+          "p95": 3.4,
+          "mean": 2.943
+        }
+      }
+    }
+  ]
+}
