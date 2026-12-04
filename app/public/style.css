@@ -227,6 +227,10 @@ input[type="text"]:focus { border-color: var(--accent); }
 .hero-card:hover { background: rgba(255, 255, 255, 0.08); }
 .hero-card.selected { border-color: var(--hero-color, var(--accent)); background: rgba(255, 255, 255, 0.09); transform: translateY(-2px); }
 .hero-card canvas { width: 56px; height: 56px; }
+.hero-slot { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.hero-slot > .hero-card { flex: 1; }
+.hero-story-btn { justify-content: center; font-size: 0.75rem; }
+@media (pointer: coarse) { .hero-story-btn { min-height: 44px; } }
 .hero-pic { width: 64px; height: 64px; display: flex; align-items: center; justify-content: center; }
 .portrait { image-rendering: pixelated; flex: none; }
 .hero-pic .portrait { width: 64px; height: 64px; }
@@ -643,6 +647,7 @@ input[type="text"]:focus { border-color: var(--accent); }
 	.panel { padding: 20px 16px; border-radius: 16px; }
 	.hero-grid { gap: 6px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 	.hero-card { padding: 10px 6px; gap: 4px; }
+	.hero-slot { gap: 4px; }
 	.hero-name { font-size: 0.95rem; }
 	.hero-trait { font-size: 0.68rem; padding: 3px 5px; }
 	.hero-card canvas { width: 44px; height: 44px; }
@@ -835,6 +840,17 @@ input[type="text"]:focus { border-color: var(--accent); }
 @keyframes veil-pulse { 50% { box-shadow: 0 0 22px rgba(255, 213, 79, 0.55); } }
 @keyframes card-flip { from { transform: rotateY(90deg) scale(1.06); filter: brightness(2); } to { transform: none; filter: none; } }
 @media (prefers-reduced-motion: reduce) { .card-veil > .card, .card-reveal > .card { animation: none; } }
+/* #81: after «Кузня удачи» only the picked card stays; its back shows the result until «Продолжить» or the timer. */
+.levelup.forge .levelup-slots, .levelup.forge .levelup-banhint, .levelup.forge #levelup-reroll, .levelup.forge #levelup-skip { display: none !important; }
+.levelup.forge .levelup-cards { grid-template-columns: minmax(0, 300px); justify-content: center; }
+.levelup.forge .card { cursor: default; opacity: 1; background-color: rgb(18, 20, 34); } /* opaque over HUD buttons */
+.levelup.forge .card:hover { transform: none; filter: none; }
+.levelup.forge .card:not(.card-back) { animation: veil-pulse 0.6s ease-in-out infinite; }
+.levelup.forge .card-back .card-level { font-size: 0.95rem; font-weight: 800; }
+.card-forge-bonus { font-size: 0.9rem; font-weight: 800; color: #ffd54f; }
+.levelup.forge #levelup-continue { min-width: 160px; }
+.levelup-actions .btn-primary kbd { color: inherit; opacity: 0.7; }
+@media (prefers-reduced-motion: reduce) { .levelup.forge .card:not(.card-back) { animation: none; } }
 @media (max-width: 560px) {
 	.card-ban { font-size: 0.66rem; padding: 6px 2px; min-height: 32px; }
 	.hud-embers { font-size: 0.66rem; gap: 2px 6px; }
@@ -887,6 +903,10 @@ input[type="text"]:focus { border-color: var(--accent); }
 .run-history-loss { color: var(--danger); }
 .game-dialog [role="status"]:empty { margin: 0; }
 #run-history-card { min-width: 0; }
+.hero-story-dialog { max-width: 560px; }
+.hero-story-text p { margin: 0 0 0.7em; line-height: 1.5; }
+.hero-story-sub { margin: 0.8em 0 0.4em; }
+.hero-story-facts { list-style: none; margin: 0 0 0.8em; padding: 0; display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 0.85rem; line-height: 1.35; }
 .run-history-result { margin: 16px 0 0; }
 #run-history-date { margin: 4px 0 0; }
 #run-history-download { display: inline-flex; margin-top: 16px; }
