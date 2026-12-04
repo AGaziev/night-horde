@@ -77,5 +77,57 @@ try {
 	Renderer.prototype.drawWarnEdges.call(make(), rec, { blines: [], warns: [] }, 0);
 	assert.equal(ops.length, 0, 'no canvas work without telegraphs');
 	assert.ok(ENEMIES.boss.boss);
-	console.log('Boss readability client: Lord over the horde and elites, telegraph edges between horde and heroes: OK');
+
+	// 4. Step 2: the Lord's mark is drawn after the effects and damage numbers, so the fight centre cannot hide him.
+	assert.ok(at('drawBossMarks') > at('drawEffects') && at('drawBossMarks') > at('drawHordeCombatFx')
+		&& at('drawBossMarks') > at('drawReactions'), `Lord mark over effects and numbers: ${calls.join(',')}`);
+
+	// 5. The mark follows the Lord drawn this frame; a windup adds the outer cue; other bosses and an empty frame stay clean.
+	const BT = T('boss'), R = ENEMIES.boss.r;
+	const lordAt = (x, y, st = 0, ty = BT) => {
+		const m = make();
+		m.ecount[ty] = 1; m.ex[ty][0] = x; m.ey[ty][0] = y; m.est[ty][0] = st;
+		return m;
+	};
+	const marks = (m) => { ops.length = 0; Renderer.prototype.drawBossMarks.call(m, rec, 0); return ops.filter(o => o[0] === 'arc'); };
+	const idle = marks(lordAt(100, 50));
+	assert.ok(idle.length >= 1 && idle.every(a => a[1] === 100 && a[2] === 50), 'mark centred on the Lord');
+	assert.ok(idle.every(a => a[3] >= R), 'mark rides outside the body');
+	assert.ok(ops.filter(o => o[0] === 'fill').length === 0, 'outline only: the mark never covers the sprite');
+	const wind = marks(lordAt(100, 50, ST.windup));
+	assert.ok(wind.length > idle.length && Math.max(...wind.map(a => a[3])) > Math.max(...idle.map(a => a[3])), 'windup cue outside the mark');
+	assert.equal(marks(make()).length, 0, 'no Lord — no canvas work');
+	assert.equal(ops.length, 0);
+	const other = ENEMY_TYPES.findIndex((t, i) => ENEMIES[t].boss && i !== BT);
+	assert.ok(other >= 0, 'precondition: a non-finale boss type exists');
+	assert.equal(marks(lordAt(100, 50, 0, other)).length, 0, 'only the finale Lord gets the mark');
+
+	// 6. Death particles and damage numbers over the Lord's body are dimmed; elsewhere they keep full strength.
+	const seen = [];
+	const actx = new Proxy({ globalAlpha: 1 }, {
+		get: (o, k) => (k in o ? o[k] : (...a) => { if (k === 'fillText') seen.push([a[0], o.globalAlpha]); }),
+		set: (o, k, v) => { o[k] = v; return true; },
+	});
+	const fills = [];
+	const pctx = new Proxy({ globalAlpha: 1 }, {
+		get: (o, k) => (k in o ? o[k] : (...a) => { if (k === 'fillRect') fills.push([a[0], o.globalAlpha]); }),
+		set: (o, k, v) => { o[k] = v; return true; },
+	});
+	const parts = { rings: [], slashes: [], zaps: [], numbers: [], particles: [
+		{ x: 100, y: 50, size: 4, color: '#fff', t: 0, life: 1 }, { x: 900, y: 50, size: 4, color: '#fff', t: 0, life: 1 },
+	] };
+	Renderer.prototype.drawEffects.call(lordAt(100, 50), pctx, parts);
+	assert.ok(fills[0][1] < 0.5 && fills[1][1] === 1, `particles over the Lord dimmed: ${JSON.stringify(fills)}`);
+	const fx = { rings: [], slashes: [], zaps: [], particles: [], numbers: [
+		{ x: 100, y: 50 + R * 0.2, v: 11, t: 0 }, { x: 900, y: 50, v: 22, t: 0 },
+		{ x: 100, y: 50, v: 33, t: 0, crit: true, mine: true }, { x: 900, y: 900, v: 44, t: 0, crit: true, mine: true },
+	] };
+	Renderer.prototype.drawEffects.call(lordAt(100, 50), actx, fx);
+	const alpha = (v) => seen.find(s => s[0] === v || s[0] === v + '!')[1];
+	assert.ok(alpha(11) < 0.5 && alpha(33) < 0.5, `numbers over the Lord dimmed: ${JSON.stringify(seen)}`);
+	assert.equal(alpha(22), 1); assert.equal(alpha(44), 1);
+	seen.length = 0;
+	Renderer.prototype.drawEffects.call(make(), actx, fx);
+	assert.equal(alpha(11), 1, 'no Lord on screen — numbers untouched');
+	console.log('Boss readability client: Lord over the horde and elites, telegraph edges between horde and heroes, Lord mark over effects, numbers and particles dimmed over the Lord: OK');
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
