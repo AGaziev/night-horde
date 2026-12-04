@@ -1,0 +1,394 @@
+{
+ "base": "origin/main",
+ "results": [
+  {
+   "viewport": "desktop-1280x800",
+   "touch": false,
+   "insets": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "checks": {
+    "dash label keeps the Space key": true,
+    "dash off the minimap": false,
+    "dash inside the safe area": true,
+    "all four toasts": true,
+    "toasts off the hero": true,
+    "dash fires": true,
+    "no page errors": true
+   },
+   "dashLabel": "Рывок · пробел",
+   "dash": {
+    "x": 1120.515625,
+    "y": 624,
+    "w": 139.484375,
+    "h": 56
+   },
+   "minimap": {
+    "x": 1168,
+    "y": 664,
+    "w": 104,
+    "h": 104
+   },
+   "toasts": [
+    {
+     "x": 446.171875,
+     "y": 56,
+     "w": 387.65625,
+     "h": 39
+    },
+    {
+     "x": 430,
+     "y": 103,
+     "w": 420,
+     "h": 73
+    },
+    {
+     "x": 434.296875,
+     "y": 184,
+     "w": 411.390625,
+     "h": 39
+    },
+    {
+     "x": 430,
+     "y": 231,
+     "w": 420,
+     "h": 56
+    }
+   ],
+   "toastShare": 0.083,
+   "errors": []
+  },
+  {
+   "viewport": "390x844",
+   "touch": true,
+   "insets": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "checks": {
+    "dash label names no key": false,
+    "dash off the minimap": true,
+    "dash inside the safe area": true,
+    "at most two toasts": false,
+    "toasts off the hero": true,
+    "toasts under 20% of the screen": false,
+    "dash fires": true,
+    "no page errors": true
+   },
+   "dashLabel": "Рывок · пробел",
+   "dash": {
+    "x": 230.515625,
+    "y": 668,
+    "w": 139.484375,
+    "h": 56
+   },
+   "minimap": {
+    "x": 306,
+    "y": 736,
+    "w": 76,
+    "h": 76
+   },
+   "toasts": [
+    {
+     "x": 16,
+     "y": 56,
+     "w": 358,
+     "h": 56
+    },
+    {
+     "x": 16,
+     "y": 120,
+     "w": 358,
+     "h": 73
+    },
+    {
+     "x": 16,
+     "y": 201,
+     "w": 358,
+     "h": 56
+    },
+    {
+     "x": 16,
+     "y": 265,
+     "w": 358,
+     "h": 56
+    }
+   ],
+   "toastShare": 0.262,
+   "errors": []
+  },
+  {
+   "viewport": "320x568",
+   "touch": true,
+   "insets": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "checks": {
+    "dash label names no key": false,
+    "dash off the minimap": true,
+    "dash inside the safe area": true,
+    "at most two toasts": false,
+    "toasts off the hero": false,
+    "toasts under 20% of the screen": false,
+    "dash fires": true,
+    "no page errors": true
+   },
+   "dashLabel": "Рывок · пробел",
+   "dash": {
+    "x": 160.515625,
+    "y": 392,
+    "w": 139.484375,
+    "h": 56
+   },
+   "minimap": {
+    "x": 236,
+    "y": 460,
+    "w": 76,
+    "h": 76
+   },
+   "toasts": [
+    {
+     "x": 16,
+     "y": 56,
+     "w": 288,
+     "h": 56
+    },
+    {
+     "x": 16,
+     "y": 120,
+     "w": 288,
+     "h": 90
+    },
+    {
+     "x": 16,
+     "y": 218,
+     "w": 288,
+     "h": 56
+    },
+    {
+     "x": 16,
+     "y": 282,
+     "w": 288,
+     "h": 56
+    }
+   ],
+   "toastShare": 0.409,
+   "errors": []
+  },
+  {
+   "viewport": "844x390",
+   "touch": true,
+   "insets": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "checks": {
+    "dash label names no key": false,
+    "dash off the minimap": false,
+    "dash inside the safe area": true,
+    "at most two toasts": false,
+    "toasts off the hero": false,
+    "toasts under 20% of the screen": false,
+    "dash fires": true,
+    "no page errors": true
+   },
+   "dashLabel": "Рывок · пробел",
+   "dash": {
+    "x": 684.515625,
+    "y": 214,
+    "w": 139.484375,
+    "h": 56
+   },
+   "minimap": {
+    "x": 732,
+    "y": 254,
+    "w": 104,
+    "h": 104
+   },
+   "toasts": [
+    {
+     "x": 228.171875,
+     "y": 56,
+     "w": 387.65625,
+     "h": 39
+    },
+    {
+     "x": 212,
+     "y": 103,
+     "w": 420,
+     "h": 73
+    },
+    {
+     "x": 216.296875,
+     "y": 184,
+     "w": 411.390625,
+     "h": 39
+    },
+    {
+     "x": 212,
+     "y": 231,
+     "w": 420,
+     "h": 56
+    }
+   ],
+   "toastShare": 0.259,
+   "errors": []
+  },
+  {
+   "viewport": "390x844-notch",
+   "touch": true,
+   "insets": [
+    47,
+    0,
+    34,
+    0
+   ],
+   "checks": {
+    "dash label names no key": false,
+    "dash off the minimap": false,
+    "dash inside the safe area": true,
+    "at most two toasts": false,
+    "toasts off the hero": true,
+    "toasts under 20% of the screen": false,
+    "dash fires": true,
+    "no page errors": true
+   },
+   "dashLabel": "Рывок · пробел",
+   "dash": {
+    "x": 230.515625,
+    "y": 654,
+    "w": 139.484375,
+    "h": 56
+   },
+   "minimap": {
+    "x": 306,
+    "y": 708,
+    "w": 76,
+    "h": 76
+   },
+   "toasts": [
+    {
+     "x": 16,
+     "y": 56,
+     "w": 358,
+     "h": 56
+    },
+    {
+     "x": 16,
+     "y": 120,
+     "w": 358,
+     "h": 73
+    },
+    {
+     "x": 16,
+     "y": 201,
+     "w": 358,
+     "h": 56
+    },
+    {
+     "x": 16,
+     "y": 265,
+     "w": 358,
+     "h": 56
+    }
+   ],
+   "toastShare": 0.262,
+   "errors": []
+  },
+  {
+   "viewport": "844x390-notch",
+   "touch": true,
+   "insets": [
+    0,
+    47,
+    21,
+    47
+   ],
+   "checks": {
+    "dash label names no key": false,
+    "dash off the minimap": false,
+    "dash inside the safe area": true,
+    "at most two toasts": false,
+    "toasts off the hero": false,
+    "toasts under 20% of the screen": false,
+    "dash fires": true,
+    "no page errors": true
+   },
+   "dashLabel": "Рывок · пробел",
+   "dash": {
+    "x": 657.515625,
+    "y": 213,
+    "w": 139.484375,
+    "h": 56
+   },
+   "minimap": {
+    "x": 693,
+    "y": 239,
+    "w": 104,
+    "h": 104
+   },
+   "toasts": [
+    {
+     "x": 228.171875,
+     "y": 56,
+     "w": 387.65625,
+     "h": 39
+    },
+    {
+     "x": 212,
+     "y": 103,
+     "w": 420,
+     "h": 73
+    },
+    {
+     "x": 216.296875,
+     "y": 184,
+     "w": 411.390625,
+     "h": 39
+    },
+    {
+     "x": 212,
+     "y": 231,
+     "w": 420,
+     "h": 56
+    }
+   ],
+   "toastShare": 0.259,
+   "errors": []
+  }
+ ],
+ "failures": [
+  "desktop-1280x800: dash off the minimap",
+  "390x844: dash label names no key",
+  "390x844: at most two toasts",
+  "390x844: toasts under 20% of the screen",
+  "320x568: dash label names no key",
+  "320x568: at most two toasts",
+  "320x568: toasts off the hero",
+  "320x568: toasts under 20% of the screen",
+  "844x390: dash label names no key",
+  "844x390: dash off the minimap",
+  "844x390: at most two toasts",
+  "844x390: toasts off the hero",
+  "844x390: toasts under 20% of the screen",
+  "390x844-notch: dash label names no key",
+  "390x844-notch: dash off the minimap",
+  "390x844-notch: at most two toasts",
+  "390x844-notch: toasts under 20% of the screen",
+  "844x390-notch: dash label names no key",
+  "844x390-notch: dash off the minimap",
+  "844x390-notch: at most two toasts",
+  "844x390-notch: toasts off the hero",
+  "844x390-notch: toasts under 20% of the screen"
+ ]
+}
