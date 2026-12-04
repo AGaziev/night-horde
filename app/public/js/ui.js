@@ -1,6 +1,6 @@
 import { dailyLabel } from '/shared/daily.js';
 // DOM screens, HUD, level-up panel, toasts.
-import { ENEMIES, ENEMY_TYPES, HEROES, HERO_PERKS, WEAPONS, PASSIVES, MAX_PLAYERS, MAX_WEAPONS, MAX_PASSIVES, DUOS, DUO_BY_PAIR, duoKey, weaponDef, ROMAN, EVOS, EVO_BY_WEAPON, RARITIES, MODES, MODE_IDS, modeOf, modeLabel, UNLOCKS, unlockProgress, ALTAR_DEALS, OVERCLOCKS, EMBERS, forgeRecipe, ROLES, AFFINITY, AFFINITY_IDS, affinityOf, RELICS, MAX_RELICS } from '/shared/content.js';
+import { ENEMIES, ENEMY_TYPES, HEROES, HERO_PERKS, WEAPONS, PASSIVES, MAX_PLAYERS, MAX_WEAPONS, MAX_PASSIVES, DUOS, DUO_BY_PAIR, duoKey, weaponDef, ROMAN, EVOS, EVO_BY_WEAPON, RARITIES, MODES, MODE_IDS, modeOf, modeLabel, UNLOCKS, unlockProgress, ALTAR_DEALS, OVERCLOCKS, EMBERS, forgeRecipe, ROLES, AFFINITY, AFFINITY_IDS, affinityOf, RELICS, MAX_RELICS, partDef } from '/shared/content.js';
 import { MAPS, MAP_IDS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
 import { HORDE_RULESET, HORDE_MAX_HEROES, HORDE_BOSS_AT, HORDE_BOSS_TYPE } from '/shared/horde-content.js';
 
@@ -342,7 +342,7 @@ export class UI {
 			const cell = el('div', open ? 'duo-cell open' : 'duo-cell');
 			cell.appendChild(el('div', 'duo-cell-icon', open ? D.icon : '?'));
 			cell.appendChild(el('div', 'duo-cell-name', open ? D.name : 'не открыта'));
-			cell.appendChild(el('div', 'duo-cell-parts', D.parts.map((p) => `${WEAPONS[p].icon} ${WEAPONS[p].name}`).join(' + ')));
+			cell.appendChild(el('div', 'duo-cell-parts', D.parts.map((p) => `${partDef(p).icon} ${partDef(p).name}${WEAPONS[p] ? '' : ' (предмет)'}`).join(' + ')));
 			cell.title = open ? D.desc : 'Ещё не открыта: возьмите оба оружия до 3-го уровня';
 			grid.appendChild(cell);
 		}
@@ -579,9 +579,9 @@ export class UI {
 		$('levelup-reroll').disabled = rerolls <= 0;
 		$('levelup-skipxp').textContent = offer.skipXp ? `(+${offer.skipXp} опыта)` : '';
 		const [wUsed, wMax, pUsed, pMax] = Array.isArray(offer.slots) ? offer.slots : [0, MAX_WEAPONS, 0, MAX_PASSIVES];
-		// #40: the relic slot is shown once a relic card or a relic is in play (old servers send no relicSlots).
+		// #40 / #151: the item slots are shown once an item card or an item is in play (old servers send no relicSlots).
 		const [rUsed, rMax] = Array.isArray(offer.relicSlots) ? offer.relicSlots : [0, MAX_RELICS];
-		const relicLine = rUsed > 0 || choices.some((c) => c.kind === 'relic') ? ` · Реликвия ${rUsed}/${rMax}` : '';
+		const relicLine = rUsed > 0 || choices.some((c) => c.kind === 'relic') ? ` · Предметы ${rUsed}/${rMax}` : '';
 		$('levelup-slots').textContent = `Оружие ${wUsed}/${wMax} · Артефакты ${pUsed}/${pMax}${relicLine}`;
 		// v20 «Изгнать»: charges on every card button, also when the same cards are sent again (a feather was picked up).
 		const bans = offer.bans | 0;
@@ -698,7 +698,7 @@ export class UI {
 			card.type = 'button';
 			card.appendChild(el('span', 'card-key', String(i + 1)));
 			const role = c.kind === 'weapon' ? ROLES[WEAPONS[c.id]?.role] : null; // v24: the role decides the affinity
-			card.appendChild(el('span', 'card-kind', c.kind === 'weapon' ? (DUOS[c.id] ? 'связка' : 'оружие' + (role ? ` · ${role.icon} ${role.name}` : '')) : c.kind === 'passive' ? 'артефакт' : c.kind === 'rare' ? 'перековка' : c.kind === 'relic' ? 'реликвия' : c.kind === 'ember' ? 'угли' : ''));
+			card.appendChild(el('span', 'card-kind', c.kind === 'weapon' ? (DUOS[c.id] ? 'связка' : 'оружие' + (role ? ` · ${role.icon} ${role.name}` : '')) : c.kind === 'passive' ? 'артефакт' : c.kind === 'rare' ? 'перековка' : c.kind === 'relic' ? (c.type === 'active' ? 'предмет · активный' : 'предмет') : c.kind === 'ember' ? 'угли' : ''));
 			const def = c.kind === 'weapon' ? weaponDef(c.id) : c.kind === 'passive' ? PASSIVES[c.id] : null;
 			card.appendChild(el('div', 'card-icon', c.icon || def?.icon || '?'));
 			card.appendChild(el('div', 'card-name', c.name || def?.name || c.id));
@@ -712,7 +712,10 @@ export class UI {
 					? el('div', 'card-level card-new', 'Новое!' + (c.level > 1 ? ` Ур. ${c.level}` : '') + slot)
 					: el('div', 'card-level', `Ур. ${jump ? `${from}→` : ''}${lvlText(c.id, c.level)}${jump}`));
 			}
-			if (c.kind === 'relic') card.appendChild(el('div', 'card-level card-new', `Слот реликвии ${(offer.relicSlots?.[0] ?? 0) + 1}/${offer.relicSlots?.[1] ?? MAX_RELICS} · одна за забег`));
+			if (c.kind === 'relic') {
+				const slot = `Слот предмета ${(offer.relicSlots?.[0] ?? 0) + 1}/${offer.relicSlots?.[1] ?? MAX_RELICS}`;
+				card.appendChild(el('div', 'card-level card-new', c.type === 'active' ? `${slot} · кнопка F, перезарядка ${c.cd} с` : `${slot} · работает сам`));
+			}
 			card.appendChild(el('div', 'card-desc', c.desc || def?.desc || ''));
 			if (c.kind === 'ember') card.appendChild(el('div', 'card-level', `×${c.level}`));
 			if (c.draft) card.appendChild(el('div', 'card-hint card-hint-rec', c.draft === 'fit' ? '★ Для текущей сборки' : '↗ Другое направление'));
@@ -732,7 +735,11 @@ export class UI {
 			}
 			for (const h of c.duoHints ?? (c.duoHint ? [c.duoHint] : [])) {
 				const name = known.has(h.id) ? h.name : '???';
-				card.appendChild(el('div', 'card-hint', `🔗 с «${h.withName}» → ${name} (нужно ${h.need} + ${h.need})`));
+				// #151: an item partner is a catalyst: only the weapon needs its level. On an item card the weapon is the partner.
+				const text = h.item ? `🔗 с предметом «${h.withName}» → ${name} (оружие ${h.need}+ ур.)`
+					: c.kind === 'relic' ? `🔗 катализатор для «${h.withName}» → ${name} (оружие ${h.need}+ ур.)`
+						: `🔗 с «${h.withName}» → ${name} (нужно ${h.need} + ${h.need})`;
+				card.appendChild(el('div', 'card-hint', text));
 				hints++;
 			}
 			if (c.reactHint) {
@@ -815,10 +822,20 @@ export class UI {
 		card.appendChild(el('div', 'card-level card-new', `Связка: ${(c.partNames || []).join(' + ')} · Ур. ${ROMAN[c.level - 1] || c.level}`));
 		card.appendChild(el('div', 'card-desc', c.desc || ''));
 		// Issue #14: the duo takes the first part's slot (server fuseDuo), the second part's slot is freed.
-		const [carrier, freed] = c.partNames || ['?', '?'];
-		card.appendChild(el('div', 'card-hint', 'Одна атака вместо двух'));
-		card.appendChild(el('div', 'card-slot', `Займёт слот «${carrier}», слот «${freed}» освободится${slotShift(sl)}`));
-		card.appendChild(el('div', 'card-warn', '⚠ эти оружия не смогут эволюционировать'));
+		// #151: a catalyst item stays in its item slot; the duo takes the weapon's slot (two items take a free one).
+		const items = new Set(c.items ?? []);
+		const names = (c.parts ?? []).map((id, k) => [id, (c.partNames ?? [])[k] ?? '?']);
+		const weapons = names.filter(([id]) => !items.has(id)), itemNames = names.filter(([id]) => items.has(id)).map(([, n]) => n);
+		if (itemNames.length) {
+			card.appendChild(el('div', 'card-hint', `Предмет «${itemNames.join('», «')}» — катализатор, остаётся в поясе`));
+			card.appendChild(el('div', 'card-slot', weapons.length ? `Займёт слот «${weapons[0][1]}»` : 'Займёт свободный слот оружия'));
+			if (weapons.length) card.appendChild(el('div', 'card-warn', '⚠ это оружие не сможет эволюционировать'));
+		} else {
+			const [carrier, freed] = c.partNames || ['?', '?'];
+			card.appendChild(el('div', 'card-hint', 'Одна атака вместо двух'));
+			card.appendChild(el('div', 'card-slot', `Займёт слот «${carrier}», слот «${freed}» освободится${slotShift(sl)}`));
+			card.appendChild(el('div', 'card-warn', '⚠ эти оружия не смогут эволюционировать'));
+		}
 		if (c.loseOvr?.length) card.appendChild(el('div', 'card-warn', `⚠ разгон «${c.loseOvr.join('», «')}» пропадёт`));
 		card.addEventListener('click', () => this.onPick && this.onPick(i));
 		return card;
@@ -1185,7 +1202,7 @@ export class UI {
 			const box = $('hud-relics');
 			box.hidden = !rs.length;
 			if (!rs.length) box.textContent = '';
-			else fillIcons(box, rs.map((id) => [RELICS[id].icon, '', `${RELICS[id].name} — реликвия. ${RELICS[id].desc}`, 'hud-icon-relic']), `${rs.length}/${MAX_RELICS}`, 'Слот реликвии');
+			else fillIcons(box, rs.map((id) => [RELICS[id].icon, '', `${RELICS[id].name} — ${RELICS[id].type === 'active' ? 'активный предмет (F)' : 'предмет'}. ${RELICS[id].desc}`, 'hud-icon-relic']), `${rs.length}/${MAX_RELICS}`, 'Предметы');
 		}
 
 		// v20: embers taken so far with their total effect.

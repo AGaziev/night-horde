@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { Room } from './game.js';
 import {
-	TICK_HZ, DUOS, DUO_BY_PAIR, duoKey, WEAPONS, AFFINITY, AFFINITY_IDS, AFFINITY_WINDOW, ROLES, affinityOf, STATE_SOURCES,
+	TICK_HZ, DUOS, DUO_BY_PAIR, duoKey, WEAPONS, AFFINITY, AFFINITY_IDS, AFFINITY_WINDOW, ROLES, affinityOf, STATE_SOURCES, partDef,
 } from '../public/shared/content.js';
 
 const dt = 1 / TICK_HZ;
@@ -84,9 +84,10 @@ const NEW_B = ['frostsnare', 'abatis', 'harpoon', 'rockets', 'stingers', 'whirlw
 	}
 	for (const id of ['glow', 'pitch', 'firescythe']) assert.ok(STATE_SOURCES.burn.includes(id), `${id} burns`);
 	for (const W of Object.values(WEAPONS)) assert.ok(ROLES[W.role], `${W.name} has a role`);
+	// #151: Камертон (ring) and Теневой якорь (trace) became items, the weapon pool keeps 5 / 6 / 5 roles.
 	const perRole = Object.keys(ROLES).map((r) => Object.values(WEAPONS).filter((W) => W.role === r).length);
-	assert.ok(perRole.every((n) => n === perRole[0]), `roles are even: ${perRole}`);
-	assert.deepEqual(['prism', 'tuning', 'anchor'].map((id) => WEAPONS[id].role), ['shot', 'ring', 'trace']);
+	assert.deepEqual(Object.fromEntries(Object.keys(ROLES).map((r, i) => [r, perRole[i]])), { ring: 5, shot: 6, trace: 5 });
+	assert.deepEqual(['prism', 'tuning', 'anchor'].map((id) => partDef(id).role), ['shot', 'ring', 'trace']);
 	assert.equal(AFFINITY_IDS.length, 6);
 	// Every pair of plain weapons has either a duo or an affinity.
 	const ids = Object.keys(WEAPONS);

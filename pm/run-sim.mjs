@@ -222,6 +222,24 @@ function runOnce(k) {
 			const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
 			r.handle(h.pid, { t: 'pos', x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
 		}
+		// #151: the active item. Smart uses it the moment the situation calls for it; human looks every 0.5 s, wants a
+		// bigger crowd and skips every third chance. A code variant without items has no relicReady: nothing happens.
+		for (const h of r.heroes.values()) {
+			if (h.st !== 0 || !h.relicReady) continue;
+			const id = [...h.relics].find((x) => x in h.relicReady);
+			if (!id || r.time < h.relicReady[id]) continue;
+			if (human && (i % 15 !== h.pid % 15 || Math.floor(i / 15) % 3 === 0)) continue;
+			const near = (R, f = () => true) => { let n = 0; for (const e of r.enemies) if (!e.dead && f(e) && (e.x - h.x) ** 2 + (e.y - h.y) ** 2 < R * R) n++; return n; };
+			const crowd = human ? 9 : 6;
+			let go = false;
+			if (id === 'anchor') go = near(380) >= crowd;
+			else if (id === 'smoke') {
+				let shots = 0;
+				for (const s of r.hostile) if ((s.x - h.x) ** 2 + (s.y - h.y) ** 2 < 260 * 260) shots++;
+				go = shots >= 2 || h.hp < h.maxHp * 0.4 && near(200) >= crowd;
+			} else if (id === 'horn') go = near(500, (e) => e.boss) > 0 || near(300) >= crowd * 2;
+			if (go) r.handle(h.pid, { t: 'use' });
+		}
 		if (TICKS) {
 			const t0 = performance.now();
 			r.tick(dt);

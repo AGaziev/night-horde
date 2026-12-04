@@ -278,6 +278,9 @@ input[type="text"]:focus { border-color: var(--accent); }
 .hud-dash { position: fixed; right: max(20px, env(safe-area-inset-right)); bottom: max(120px, calc(env(safe-area-inset-bottom) + 100px)); min-width: 104px; min-height: 56px; border: 2px solid #7ad9de; border-radius: 16px; background: #172a35ed; color: #d6ffff; font: inherit; font-weight: 700; pointer-events: auto; touch-action: none; cursor: pointer; }
 .hud-dash:disabled { border-color: #687c87; color: #acb8c0; background: #202631eb; cursor: default; }
 .hud-dash:focus-visible { outline: 3px solid #ffe082; outline-offset: 4px; }
+/* #151: the active item, to the left of the dash; the same 56 px target, gold while ready. */
+.hud-item { right: calc(max(20px, env(safe-area-inset-right)) + 116px); max-width: 150px; padding: 4px 8px; border-color: #ffd54f; color: #fff3c4; font-size: 13px; line-height: 1.15; }
+.hud-item[hidden] { display: none; }
 /* #22 quick team commands: a row right above the dash; 48 px targets, keys hidden on touch screens. */
 .hud-marks { position: fixed; right: max(20px, env(safe-area-inset-right)); bottom: calc(max(120px, calc(env(safe-area-inset-bottom) + 100px)) + 64px); display: flex; gap: 6px; pointer-events: auto; }
 .hud-marks[hidden] { display: none; }

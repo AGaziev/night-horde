@@ -1,5 +1,5 @@
 // Client-side game state: own hero prediction, snapshot buffer with interpolation, effect events.
-import { HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds } from '/shared/content.js';
+import { HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, RELICS } from '/shared/content.js';
 import { mapSpeedAt } from '/shared/maps.js';
 import { HORDE_RULESET, HORDE_ARENA, HORDE_COMBAT, HORDE_BOSS_AT, HORDE_BOSS_TYPE } from '/shared/horde-content.js';
 import { MARKS } from '/shared/marks.js';
@@ -92,6 +92,7 @@ export class Game {
 		this.passives = {};
 		this.pvals = {};
 		this.relics = [];
+		this.relicReady = {};
 		this.offer = null;
 		this.posTimer = 0;
 		this.lastSent = { x: NaN, y: NaN };
@@ -161,6 +162,7 @@ export class Game {
 		this.passives = {};
 		this.pvals = {};
 		this.relics = []; // #40: the relic slot (message `rel`), shown in the HUD
+		this.relicReady = {}; // #151: active item id -> server time it is ready again
 		this.embers = {}; // v20: embers taken so far (message `emb`), shown in the HUD
 		this.offer = null;
 		this.shots.clear();
@@ -734,6 +736,22 @@ export class Game {
 		return this.local;
 	}
 
+	// #151: the active item and its cooldown left (s), from the message `rel` and the snapshot clock.
+	activeRelic() {
+		return this.relics.find((id) => RELICS[id]?.type === 'active') ?? null;
+	}
+
+	relicRemaining(id) {
+		return Math.max(0, (this.relicReady?.[id] ?? 0) - (this.latest()?.tm ?? 0));
+	}
+
+	useRelic() {
+		const id = this.activeRelic();
+		if (!id || !this.running || this.frozen || this.offer || !this.isAlive() || this.relicRemaining(id) > 0) return false;
+		this.net.send({ t: 'use' });
+		return true;
+	}
+
 	dashRemaining() {
 		return Math.max(0, (this.dashReadyAt ?? 0) - (this.latest()?.tm ?? 0));
 	}
@@ -1215,6 +1233,17 @@ export class Game {
 			case 'save': // #40: the totem turned a lethal hit away
 				this.onEvent('save', ev[1]);
 				break;
+			case 'use': // #151: an active item went off (index in RELIC_IDS)
+				this.onEvent('use', ev[1], ev[2]);
+				break;
+			case 'smoke': // #151: a smoke cloud [x, y, r, seconds], a fading zone
+				this.rings.push({ x: +ev[1], y: +ev[2], t: 0, life: +ev[4] || 4, r0: (+ev[3] || 170) * 0.8, r1: +ev[3] || 170, color: '#b0bec5', fill: true });
+				break;
+			case 'horn': { // #151: the war horn [pid, x, y, r, seconds]
+				this.rings.push({ x: +ev[2], y: +ev[3], t: 0, life: 0.8, r0: 20, r1: +ev[4] || 340, color: '#ffd54f', pid: ev[1] });
+				this.onEvent('horn', ev[1]);
+				break;
+			}
 			case 'up':
 				this.onEvent('up', ev[1]);
 				break;

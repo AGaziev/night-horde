@@ -20,6 +20,7 @@ export class Input {
 		this.onSkip = null;
 		this.onBan = null;
 		this.onDash = null;
+		this.onUse = null; // #151: the active item (F)
 		this.onSpectate = null;
 		this.onMark = null;
 		this.markKeys = null; // #22 team marks: Map e.code -> kind, set by main.js
@@ -30,6 +31,11 @@ export class Input {
 			if (e.code === 'Space' && this.enabled && e.target?.tagName !== 'BUTTON') {
 				e.preventDefault();
 				if (!e.repeat) this.onDash?.();
+				return;
+			}
+			if (e.code === 'KeyF' && this.enabled && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+				e.preventDefault();
+				this.onUse?.();
 				return;
 			}
 			const k = KEYS[e.code];

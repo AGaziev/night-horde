@@ -19,7 +19,8 @@ import {
 	OVERCLOCKS, weaponLevel, attackLevel, overclockId, BANS_START, FORGE_MIN_LEVEL, forgeRecipe,
 	AFFINITY, AFFINITY_IDS, AFFINITY_WINDOW, AFFINITY_EVERY, affinityOf,
 	DUO_SIGNATURE_POWER, duoPartLevel, duoLineagePower,
-	RELICS, RELIC_IDS, MAX_RELICS, RELIC_TOTEM,
+	RELICS, RELIC_IDS, MAX_RELICS, RELIC_TOTEM, MAX_ACTIVE_RELICS, RELIC_BOSS_CARDS, RELIC_ELITE_CHANCE,
+	RELIC_ANCHOR, RELIC_SMOKE, RELIC_HORN, RELIC_CLOAK, ITEM_ATTACKS, ITEM_LEVEL, partDef,
 } from '../public/shared/content.js';
 import { OUTPOST, updateOutposts, guardKilled, openOutpostChest, closeOutposts, confineGuard as confineOutpostGuard, outpostSnapshot, boundGuardShot } from './outposts.js';
 import { CARAVAN, updateCaravan, caravanGuardKilled, confineCaravanGuard, caravanSnapshot, boundCaravanShot } from './caravans.js';
@@ -75,10 +76,8 @@ const TRAIL_MAX = 24;
 const SPEAR_RANGE = 500;
 const KNOCK_EVERY = 1.0;
 const BURN_TICK = 0.5;
-const WEAPON_PAIR_HINTS = [
-	{ a: 'tuning', b: 'whip', desc: 'Клинок снимает резонансную метку и даёт импульс по соседям' },
-	{ a: 'anchor', b: 'flask', desc: 'Якорь стягивает врагов в лужу и продлевает её действие' },
-];
+// #151: the tuning + whip and anchor + flask hints left with those weapons (they are items now, see RELICS desc).
+const WEAPON_PAIR_HINTS = [];
 const BUILD_FAMILIES = [
 	new Set(['lightning', 'tempest', 'flask', 'quagmire', 'anchor', 'coil']),
 	new Set(['bomb', 'trail', 'firepath', 'molotov', 'ember', 'ashseal', 'coil']),
@@ -113,7 +112,7 @@ const ELITE_AFFIX_INDEX = Object.fromEntries(ELITE_AFFIXES.map((a, i) => [a.id, 
 const ITEM_INDEX = Object.fromEntries(ITEM_TYPES.map((t, i) => [t, i]));
 const BREAK_DROP_TOTAL = BREAK_DROPS.reduce((s, [, w]) => s + w, 0);
 // Damage sources: weapon id (for per-weapon stats) and tags (for armor and reactions).
-const SRC = Object.fromEntries([...WEAPON_IDS, ...DUO_IDS, ...EVO_IDS].map((id) => [id, { weapon: id, tags: weaponDef(id).tags ?? [] }]));
+const SRC = Object.fromEntries([...WEAPON_IDS, ...DUO_IDS, ...EVO_IDS, ...Object.keys(ITEM_ATTACKS)].map((id) => [id, { weapon: id, tags: weaponDef(id).tags ?? [] }]));
 const SRC_NONE = { weapon: 'other', tags: [] };
 const SRC_BLAST = { weapon: 'blast', tags: ['fire', 'aoe'] };
 const SRC_BURN = { weapon: 'burn', tags: ['fire'], react: true }; // damage over time never triggers reactions
@@ -271,7 +270,10 @@ function makeHero(member, x, y) {
 		forgeUsed: false, forgeDefer: 0, buildChestDone: false, swapPending: false, swapUsed: false, fused: new Set(), duoDefer: {}, offerNo: 0, startWeapon: h.weapon, evolved: new Set(), embers: {}, ward: 0, wardMax: 0,
 		guard: 0, blockCharge: 0, bondMul: 1, bannerT: 0, fireW: !!WEAPONS[h.weapon].tags?.includes('fire'),
 		bans: BANS_START, banned: new Set(), spinQueue: 0, offerSpin: false,
-		relics: new Set(), relicTaken: false, offerRelic: null, // #40: the relic slot; one relic per run
+		// #40 / #151 items (internally relics): up to MAX_RELICS, one active at most; the totem once per run.
+		// relicReady: id -> game time the active item is ready again; relicUses: id -> activations (run log).
+		relics: new Set(), totemTaken: false, offerRelics: null, eliteQueue: 0, offerElite: false, relicReady: {}, relicUses: {},
+		itemTuning: { lvl: ITEM_LEVEL, t: 0.5 }, cloakAt: 0, hornT: 0,
 		affN: Object.fromEntries(AFFINITY_IDS.map((id) => [id, 0])), affSeen: new Set(), // v24 affinity triggers
 		// v23 results card: the strongest single hit [dmg, source, time], kill times of the last STREAK_WINDOW s, best streak [kills, time].
 		bestHit: [0, null, 0], kq: [], kqi: 0, bestStreak: [0, 0],
@@ -679,6 +681,9 @@ export class Room {
 			case 'dash':
 				requestDash(this, pid, msg);
 				break;
+			case 'use':
+				this.onUse(pid);
+				break;
 			case 'mark':
 				this.onMark(pid, msg);
 				break;
@@ -742,6 +747,7 @@ export class Room {
 		this.bossIdx = 0;
 		this.bossPlan = shuffle([...BOSS_POOL]);
 		this.hostile = [];
+		this.smokes = [];
 		this.outposts = null;
 		this.caravan = null;
 		this.nextCaravanTry = 0;
@@ -965,9 +971,10 @@ export class Room {
 
 	// `boost` — extra chance for «Кузня удачи» (small chest); `floor` — lowest rarity of the best card (chests).
 	// `spin` — a boss chest: the client reveals the cards one by one.
-	grantOffer(h, boost = false, floor = 0, spin = false) {
+	grantOffer(h, boost = false, floor = 0, spin = false, elite = false) {
 		if (boost) h.boostQueue++;
 		if (spin) h.spinQueue++;
+		if (elite) h.eliteQueue++;
 		if (floor > 0) h.floors.push(floor);
 		if (h.offer) {
 			h.queue++;
@@ -987,9 +994,9 @@ export class Room {
 		this.send(h.pid, { t: 'ps', levels: Object.fromEntries(h.passives), values: { ...h.pval } });
 	}
 
-	// #40: the relic slot for the HUD (a spent totem leaves it empty).
+	// #40 / #151: the item slots for the HUD (a spent totem leaves its place empty); `ready` — game time the active one is ready.
 	sendRelics(h) {
-		this.send(h.pid, { t: 'rel', ids: [...h.relics] });
+		this.send(h.pid, { t: 'rel', ids: [...h.relics], ready: { ...h.relicReady }, time: round3(this.time) });
 	}
 
 	// `rerolled` marks the reply to an accepted reroll, so the client deals it as a new draw.
@@ -1007,7 +1014,7 @@ export class Room {
 			t: 'lvl', choices: closed ? null : h.offer, closed: closed || undefined, offerEpoch: h.offerEpoch, pending: h.queue, rerolls: swap ? 0 : h.rerolls, bans: h.bans, spin: !swap && h.offerSpin ? 1 : undefined, skipXp: swap || draft ? 0 : SKIP_XP,
 			rerolled: rerolled || undefined,
 			slots: [h.weapons.size, MAX_WEAPONS, h.passives.size, MAX_PASSIVES],
-			relicSlots: [h.relics.size, MAX_RELICS],
+			relicSlots: [h.relics.size, MAX_RELICS, this.activeRelic(h) ? 1 : 0, MAX_ACTIVE_RELICS],
 		});
 	}
 
@@ -1044,8 +1051,12 @@ export class Room {
 			h.offerFloor = h.floors.shift() ?? 0;
 			h.offerSpin = h.spinQueue > 0;
 			if (h.offerSpin) h.spinQueue--;
-			// #40: a boss chest brings a relic; a reroll or a banish of this offer keeps it (no new draw).
-			h.offerRelic = h.offerSpin ? this.rollRelic(h) : null;
+			h.offerElite = h.eliteQueue > 0;
+			if (h.offerElite) h.eliteQueue--;
+			// #40 / #151: a boss chest brings two items to choose from, an elite chest sometimes one; a reroll or a banish of
+			// this offer keeps them (no new draw).
+			h.offerRelics = h.offerSpin ? this.rollRelics(h, RELIC_BOSS_CARDS)
+				: h.offerElite && this.canRollRelic(h) && Math.random() < RELIC_ELITE_CHANCE * (1 + h.mods.luck) ? this.rollRelics(h, 1) : null;
 		} else h.offerSpin = false;
 		const boost = h.offerBoost;
 		h.offerNo++;
@@ -1162,8 +1173,13 @@ export class Room {
 			const rare = (boost ? CHEST_RARE_CHANCE : RARE_CHANCE) * (1 + h.mods.luck);
 			if (Math.random() < rare && this.reforgePool(h).length) out[slot3] = { ...FORGE_CARD };
 		}
-		// #40: the boss chest relic takes slot 3 (healing / «Кузня удачи» give way); slots 1–2 keep the build going.
-		if (h.offerRelic) out[slot3] = this.relicCard(h.offerRelic);
+		// #40 / #151: items take the last places (healing / «Кузня удачи» give way); slot 1 keeps the build going.
+		if (h.offerRelics?.length) {
+			const cards = h.offerRelics.map((id) => this.relicCard(h, id));
+			const at = Math.max(1, Math.min(out.length, 3) - cards.length);
+			for (let i = 0; i < cards.length; i++) out[at + i] = cards[i];
+			out.length = Math.min(3, Math.max(out.length, at + cards.length));
+		}
 		this.rollRarities(h, out, h.offerFloor);
 		return out;
 	}
@@ -1362,21 +1378,31 @@ export class Room {
 		return true;
 	}
 
+	// #151: a duo part is an owned weapon or a catalyst item in the item slots (it counts as ITEM_LEVEL and stays).
+	duoPart(h, id) {
+		const w = h.weapons.get(id);
+		if (w) return w;
+		return ITEM_ATTACKS[id] && h.relics.has(id) ? { lvl: ITEM_LEVEL, item: true } : null;
+	}
+
 	duoCard(h, c) {
 		const D = DUOS[c.id];
-		const level = duoStartLevel(h.weapons.get(c.a).lvl + h.weapons.get(c.b).lvl);
+		const level = duoStartLevel(this.duoPart(h, c.a).lvl + this.duoPart(h, c.b).lvl);
+		const items = [c.a, c.b].filter((id) => this.duoPart(h, id).item);
 		return {
 			id: c.id, kind: 'duo', name: D.name, icon: D.icon, desc: D.desc, level, parts: [c.a, c.b],
-			partNames: [WEAPONS[c.a].name, WEAPONS[c.b].name], partIcons: [WEAPONS[c.a].icon, WEAPONS[c.b].icon],
-			loseOvr: this.ovrNames(h, [c.a, c.b]),
+			partNames: [partDef(c.a).name, partDef(c.b).name], partIcons: [partDef(c.a).icon, partDef(c.b).icon],
+			loseOvr: this.ovrNames(h, [c.a, c.b]), ...(items.length ? { items } : {}),
 		};
 	}
 
 	currentDuoCard(h, card) {
 		if (!DUOS[card.id] || !Array.isArray(card.parts) || card.parts.length !== 2 || h.weapons.has(card.id) || this.duoCount(h) >= MAX_DUOS) return null;
-		const [a, b] = card.parts, first = h.weapons.get(a), second = h.weapons.get(b);
+		const [a, b] = card.parts, first = this.duoPart(h, a), second = this.duoPart(h, b);
 		if (DUO_BY_PAIR[duoKey(a, b)] !== card.id || !first || !second || first.imprint || second.imprint
 			|| first.lvl < DUO_MIN_LEVEL || second.lvl < DUO_MIN_LEVEL) return null;
+		// Two catalyst items make a new weapon: it needs a free weapon slot.
+		if (first.item && second.item && h.weapons.size >= MAX_WEAPONS) return null;
 		return this.duoCard(h, { id: card.id, a, b });
 	}
 
@@ -1396,6 +1422,11 @@ export class Room {
 				if (w.imprint || id === c.id || !WEAPONS[id]) continue;
 				const duo = DUO_BY_PAIR[duoKey(c.id, id)];
 				if (duo) list.push({ with: id, withName: WEAPONS[id].name, id: duo, name: DUOS[duo].name, need: DUO_MIN_LEVEL, lvl: w.lvl });
+			}
+			// #151: an item in the slots is a catalyst partner («с предметом …»).
+			for (const id of h.relics) {
+				const duo = ITEM_ATTACKS[id] && DUO_BY_PAIR[duoKey(c.id, id)];
+				if (duo) list.push({ with: id, withName: RELICS[id].name, id: duo, name: DUOS[duo].name, need: DUO_MIN_LEVEL, lvl: ITEM_LEVEL, item: 1 });
 			}
 			list.sort((a, b) => b.lvl - a.lvl);
 			if (list.length) {
@@ -1518,16 +1549,19 @@ export class Room {
 		if (!current || current.level !== card.level) return false;
 		const [a, b] = card.parts;
 		const shield = card.parts.includes('ward') ? h.weapons.get('ward') : null;
+		// #151: a catalyst item is not in the weapon slots and stays in its item slot; the duo takes the weapon's slot.
+		const weaponParts = card.parts.filter((part) => h.weapons.has(part));
+		const duo = { lvl: card.level, t: shield ? shield.t : 0.3,
+			...(shield ? { init: shield.init ?? false } : {}),
+			parts: [a, b].map((part) => ({ id: part, lvl: this.duoPart(h, part).lvl, t: 0.3 })) };
 		const next = new Map();
 		for (const [id, w] of h.weapons) {
-			if (id === a) next.set(card.id, { lvl: card.level, t: shield ? shield.t : 0.3,
-				...(shield ? { init: shield.init ?? false } : {}),
-				parts: [a, b].map((part) => ({ id: part, lvl: h.weapons.get(part).lvl, t: 0.3 })) });
-			else if (id !== b) next.set(id, w);
+			if (id === weaponParts[0]) next.set(card.id, duo);
+			else if (!weaponParts.includes(id)) next.set(id, w);
 		}
+		if (!weaponParts.length) next.set(card.id, duo);
 		h.weapons = next;
-		h.fused.add(a);
-		h.fused.add(b);
+		for (const part of weaponParts) h.fused.add(part);
 		// Consumed attacks end at fusion; unrelated weapons keep their own fields and missiles.
 		const consumed = (effect) => effect.owner === h && card.parts.includes(effect.src?.weapon);
 		const removedPools = new Set(this.puddles.filter(consumed));
@@ -1626,6 +1660,7 @@ export class Room {
 			this.legendaryReforge(h);
 		} else if (c.kind === 'relic') {
 			this.takeRelic(h, c.id);
+			this.updateCombos(h);
 		} else if (c.kind === 'heal' && h.st === 0) {
 			h.hp = Math.min(h.maxHp, h.hp + HEAL_AMOUNT);
 		}
@@ -1634,25 +1669,128 @@ export class Room {
 		this.nextOffer(h);
 	}
 
-	// #40: no relics in the Daily (its rating) and the Horde (its own rules); one per run, the slot must be free.
-	// The first step has a single relic, so no random draw: the offers keep their RNG sequence.
-	rollRelic(h) {
-		if (this.isHorde || this.daily || h.relicTaken || h.relics.size >= MAX_RELICS) return null;
-		return RELIC_IDS.find((id) => !h.relics.has(id)) ?? null;
+	// #40 / #151: no items in the Daily (its rating) and the Horde (its own rules); a free slot, at most one active item,
+	// the totem once per run. `n` different items in random order (fewer when fewer fit).
+	relicFits(h, id) {
+		const R = RELICS[id];
+		if (!R || h.relics.has(id) || h.relics.size >= MAX_RELICS) return false;
+		if (id === 'totem' && h.totemTaken) return false;
+		return R.type !== 'active' || !this.activeRelic(h);
 	}
 
-	relicCard(id) {
+	canRollRelic(h) {
+		return !this.isHorde && !this.daily && RELIC_IDS.some((id) => this.relicFits(h, id));
+	}
+
+	rollRelics(h, n) {
+		if (!this.canRollRelic(h)) return null;
+		const pool = shuffle(RELIC_IDS.filter((id) => this.relicFits(h, id)));
+		const out = [];
+		for (const id of pool) {
+			if (out.length >= Math.min(n, MAX_RELICS - h.relics.size)) break;
+			// Two active items cannot both be taken anyway, but they still make a fair choice between them.
+			out.push(id);
+		}
+		return out.length ? out : null;
+	}
+
+	activeRelic(h) {
+		for (const id of h.relics) if (RELICS[id]?.type === 'active') return id;
+		return null;
+	}
+
+	relicCard(h, id) {
 		const R = RELICS[id];
-		return { id, kind: 'relic', name: R.name, icon: R.icon, desc: R.desc, level: 0 };
+		const card = { id, kind: 'relic', name: R.name, icon: R.icon, desc: R.desc, level: 0, type: R.type, cd: R.cd };
+		// A catalyst item names the duos it opens with the weapons the hero already has.
+		if (ITEM_ATTACKS[id]) {
+			const list = [];
+			for (const [wid, w] of h.weapons) {
+				const duo = !DUOS[wid] && !w.imprint && DUO_BY_PAIR[duoKey(id, wid)];
+				if (duo) list.push({ with: wid, withName: WEAPONS[wid]?.name ?? wid, id: duo, name: DUOS[duo].name, need: DUO_MIN_LEVEL, lvl: w.lvl });
+			}
+			list.sort((a, b) => b.lvl - a.lvl);
+			if (list.length) card.duoHints = list.slice(0, 2);
+		}
+		return card;
 	}
 
 	takeRelic(h, id) {
-		if (!RELICS[id] || h.relicTaken || h.relics.size >= MAX_RELICS) return false;
+		if (!this.relicFits(h, id)) return false;
 		h.relics.add(id);
-		h.relicTaken = true;
+		if (id === 'totem') h.totemTaken = true;
+		if (id === 'cloak') h.cloakAt = this.time;
+		if (RELICS[id].type === 'active') h.relicReady[id] = this.time;
 		this.fx.push(['relic', h.pid, id]);
 		this.runLog?.relic(this, h, id);
 		this.sendRelics(h);
+		return true;
+	}
+
+	// #151: the active item (message `use`): alive, not paused, not choosing a card, cooldown over.
+	onUse(pid) {
+		if (this.state !== 'play' || this.paused || this.frozen) return;
+		const h = this.heroes.get(pid);
+		const id = h && this.activeRelic(h);
+		if (!id || h.st !== 0 || h.offline || h.offer || this.time < (h.relicReady[id] ?? 0)) return;
+		const used = id === 'anchor' ? this.useAnchor(h) : id === 'smoke' ? this.useSmoke(h) : id === 'horn' ? this.useHorn(h) : false;
+		if (!used) return;
+		h.relicReady[id] = this.time + RELICS[id].cd;
+		h.relicUses[id] = (h.relicUses[id] ?? 0) + 1;
+		this.fx.push(['use', h.pid, RELIC_IDS.indexOf(id)]);
+		this.sendRelics(h);
+	}
+
+	useAnchor(h) {
+		const L = { ...attackLevel('anchor', ITEM_LEVEL, 0, h.mods), range: RELIC_ANCHOR.range, radius: RELIC_ANCHOR.radius };
+		return this.anchorPull(h, L, L.dmg * RELIC_ANCHOR.dmgMul * h.mods.dmgMul, this.weaponSource(h, SRC.anchor),
+			{ pull: RELIC_ANCHOR.pull, root: RELIC_ANCHOR.root });
+	}
+
+	useSmoke(h) {
+		const S = RELIC_SMOKE;
+		const r = Math.round(S.radius * h.mods.areaMul), dur = S.dur * h.mods.durMul;
+		(this.smokes ??= []).push({ x: h.x, y: h.y, r, t: this.time + dur, owner: h });
+		this.fx.push(['smoke', Math.round(h.x), Math.round(h.y), r, round3(dur)]);
+		return true;
+	}
+
+	useHorn(h) {
+		const H = RELIC_HORN;
+		for (const o of this.heroes.values()) {
+			if (o.st !== 0 || o.offline || dist2(o.x, o.y, h.x, h.y) > H.radius ** 2) continue;
+			o.hornT = this.time + H.dur;
+			if (o.hp < o.maxHp) this.healSupport(h, o, H.heal);
+		}
+		this.fx.push(['horn', h.pid, Math.round(h.x), Math.round(h.y), H.radius, H.dur]);
+		return true;
+	}
+
+	// #151: smoke clouds put out hostile shots inside them and slow the enemies there.
+	updateSmokes() {
+		if (!this.smokes?.length) return;
+		this.smokes = this.smokes.filter((c) => c.t > this.time);
+		for (const c of this.smokes) {
+			const r2 = c.r * c.r;
+			for (const s of this.hostile) if (s.life > 0 && dist2(s.x, s.y, c.x, c.y) < r2) s.life = 0;
+			for (const e of this.grid.query(c.x, c.y, c.r, [])) {
+				if (!e.dead && dist2(e.x, e.y, c.x, c.y) < r2) this.slowEnemy(e, RELIC_SMOKE.slow, 0.3, c.owner);
+			}
+		}
+	}
+
+	// #151: passive items work on their own: the tuning fork casts at ITEM_LEVEL like the weapon did.
+	updateRelics(h, dt) {
+		if (!h.relics.size) return;
+		if (h.relics.has('tuning')) this.castWeapon(h, 'tuning', h.itemTuning, dt);
+	}
+
+	// #151: the stone cloak swallows the next hit once per RELIC_CLOAK.cd seconds.
+	cloakBlock(h) {
+		if (!h.relics.has('cloak') || this.time < h.cloakAt) return false;
+		h.cloakAt = this.time + RELIC_CLOAK.cd;
+		h.iframes = PLAYER_IFRAMES;
+		this.fx.push(['buildring', Math.round(h.x), Math.round(h.y), 30, 2]);
 		return true;
 	}
 
@@ -1681,14 +1819,17 @@ export class Room {
 	// The single place where owned weapon pairs are matched against DUOS: h.combos = [{id, a, b, ready}].
 	updateCombos(h) {
 		h.fireW = [...h.weapons.keys()].some((id) => weaponDef(id).tags?.includes('fire')
-			|| DUOS[id]?.parts.some((part) => WEAPONS[part].tags?.includes('fire')));
+			|| DUOS[id]?.parts.some((part) => partDef(part).tags?.includes('fire')));
 		const own = [...h.weapons].filter(([id, w]) => !DUOS[id] && !w.imprint);
+		// #151: catalyst items pair with weapons (and with each other while a weapon slot is free).
+		for (const id of h.relics) if (ITEM_ATTACKS[id]) own.push([id, this.duoPart(h, id)]);
 		const out = [];
 		if (this.duoCount(h) < MAX_DUOS) {
 			for (let i = 0; i < own.length; i++) {
 				for (let j = i + 1; j < own.length; j++) {
 					const id = DUO_BY_PAIR[duoKey(own[i][0], own[j][0])];
-					if (!id) continue;
+					if (!id || h.weapons.has(id)) continue;
+					if (own[i][1].item && own[j][1].item && h.weapons.size >= MAX_WEAPONS) continue;
 					const ready = own[i][1].lvl >= DUO_MIN_LEVEL && own[j][1].lvl >= DUO_MIN_LEVEL;
 					out.push({ id, a: own[i][0], b: own[j][0], ready, sum: own[i][1].lvl + own[j][1].lvl });
 				}
@@ -1701,7 +1842,7 @@ export class Room {
 
 	nextOffer(h) {
 		h.offer = null;
-		h.offerRelic = null;
+		h.offerRelics = null;
 		if (h.queue > 0) {
 			h.queue--;
 			h.offer = this.makeChoices(h);
@@ -1910,6 +2051,7 @@ export class Room {
 		}
 		if (this.fin) this.finaleWall();
 		this.rebuildGrid();
+		this.updateSmokes();
 		this.updateHostile(dt);
 		this.horde?.combat.tick(dt);
 		this.updatePlayers(dt, alive);
@@ -3067,6 +3209,7 @@ export class Room {
 		}
 		if (h && !src.raw) {
 			if (h.rageT > now) dmg *= ITEMS.rage.mul;
+			if (h.hornT > now) dmg *= RELIC_HORN.mul;
 			if (h.streakT > now) dmg *= STREAK_MUL;
 			if (h.altarDmgT > now) dmg *= ALTAR_DEALS[0].dmgMul;
 			if (this.synergy > 0) dmg *= 1 + this.synergy;
@@ -3596,7 +3739,7 @@ export class Room {
 				// Shared like a boss chest: elites do not multiply with players, so every hero (downed too) gets an offer,
 				// the one who opened it with the boost (v18.1).
 				this.fx.push(['open', h.pid, Math.round(it.x), Math.round(it.y)]);
-				for (const o of this.heroes.values()) this.grantOffer(o, o === h, CHEST_FLOOR.elite);
+				for (const o of this.heroes.values()) this.grantOffer(o, o === h, CHEST_FLOOR.elite, false, true);
 				break;
 			case 'star':
 				this.events.starShard();
@@ -3685,6 +3828,7 @@ export class Room {
 			if (h.st !== 0) continue;
 			this.breakAround(h.x, h.y, PLAYER_RADIUS, h);
 			for (const [id, w] of h.weapons) this.updateWeapon(h, id, w, dt);
+			this.updateRelics(h, dt);
 			if (h.hero === 'ranger' && !h.offline) scoutKnife(this, h);
 		}
 	}
@@ -3723,7 +3867,7 @@ export class Room {
 			this.wardAbsorb(h, contactAt);
 			return;
 		}
-		if (blockHeroHit(this, h)) { h.support.blocked += prevented; return; }
+		if (blockHeroHit(this, h) || this.cloakBlock(h)) { h.support.blocked += prevented; return; }
 		const guard = h.guard;
 		h.guard = 0;
 		if (h.altarCurseT > this.time) dmg *= ALTAR_DEALS[1].takenMul;
@@ -4443,7 +4587,8 @@ export class Room {
 		return true;
 	}
 
-	anchorPull(h, L, dmg, src) {
+	// opt (#151 item throw): pull — the largest share of the way to the centre, root — seconds the pulled enemies are held.
+	anchorPull(h, L, dmg, src, opt = {}) {
 		const center = this.densestPoints(h, 1, L.range)[0];
 		if (!center) return false;
 		const { x, y } = center;
@@ -4452,8 +4597,10 @@ export class Room {
 		const hit = this.grid.query(x, y, r, []).filter((e) => !e.dead && dist2(e.x, e.y, x, y) <= r ** 2);
 		let pulled = 0;
 		for (const e of hit) {
-			if (!e.boss && !e.elite && !e.def.special && (e.x !== x || e.y !== y)) {
-				const force = Math.min(0.65, 52 / Math.max(1, Math.hypot(e.x - x, e.y - y)));
+			if (e.boss || e.elite || e.def.special) continue;
+			if (opt.root) this.root(e, opt.root * h.mods.ctrlMul, h);
+			if (e.x !== x || e.y !== y) {
+				const force = opt.pull ?? Math.min(0.65, 52 / Math.max(1, Math.hypot(e.x - x, e.y - y)));
 				e.x += (x - e.x) * force;
 				e.y += (y - e.y) * force;
 				this.confineGuard(e);

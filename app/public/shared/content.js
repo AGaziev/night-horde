@@ -406,6 +406,12 @@ export const WEAPONS = {
 			{ dmg: 80, cd: 1.6, range: 380, width: 34 },
 		],
 	},
+};
+
+// #151: weapons that became items (RELICS below). Their attack tables stay here, out of WEAPONS: they are no longer offered as
+// weapon cards, but their attacks, duo parts (shared/confluences.js) and damage sources keep these ids. An item works at
+// ITEM_LEVEL of the table and scales with artifacts (damage, area, haste, duration) like a weapon.
+export const ITEM_ATTACKS = {
 	tuning: {
 		name: 'Камертон', icon: '♬', desc: 'Волна метит врагов. Следующий физический удар по метке даёт новый импульс', tags: ['aoe'], role: 'ring',
 		levels: [
@@ -427,6 +433,9 @@ export const WEAPONS = {
 		],
 	},
 };
+export const ITEM_LEVEL = 5;
+// A duo part: a weapon, or an item that works as a catalyst (#151).
+export const partDef = (id) => WEAPONS[id] ?? ITEM_ATTACKS[id];
 
 // Passive multipliers are applied per level (value * level). `tpl` shows the value one card adds ({v}, see passiveDesc);
 // `noRarity` passives (integer steps) keep their level table and get no card rarity.
@@ -490,10 +499,8 @@ export const SYNERGIES = [
 	{ weapon: 'spear', passive: 'bond', desc: 'копьё рядом с союзником +30% урона' },
 	{ weapon: 'prism', passive: 'lens', desc: 'луч получает третью ветвь' },
 	{ weapon: 'sickle', passive: 'lens', desc: 'удар на обратном пути сильнее по уже задетым целям' },
-	{ weapon: 'tuning', passive: 'coil', desc: 'враг под резонансной меткой передаёт электрический разряд при смерти' },
 	{ weapon: 'lightning', passive: 'coil', desc: 'убийство молнией запускает цепь разрядов' },
 	{ weapon: 'ward', passive: 'counterweight', desc: 'блок заряжает следующий электрический удар' },
-	{ weapon: 'anchor', passive: 'counterweight', desc: 'стягивание двух или более врагов вызывает удар в центре' },
 	{ weapon: 'bomb', passive: 'ashseal', desc: 'взрыв оставляет горящую зону' },
 ];
 // Reactions (5.3): enemy state + hit tag, from any player. Index = kind in the ['react', kind, x, y, r] event.
@@ -1237,7 +1244,7 @@ export const EMBERS = {
 };
 
 // Weapon, duo or evolution definition by id; duos stop at DUO_MAX_LEVEL, evolutions have one level.
-export const weaponDef = (id) => WEAPONS[id] ?? DUOS[id] ?? EVOS[id];
+export const weaponDef = (id) => WEAPONS[id] ?? DUOS[id] ?? EVOS[id] ?? ITEM_ATTACKS[id];
 export const weaponMaxLevel = (id) => (DUOS[id] ? DUO_MAX_LEVEL : EVOS[id] ? 1 : MAX_LEVEL);
 export const ROMAN = ['I', 'II', 'III'];
 
@@ -1304,14 +1311,6 @@ export const OVERCLOCKS = {
 	prism: [
 		{ id: 'focus', name: 'Белый луч', desc: 'Вдвое сильнее по первой цели, ветви слабее', mul: { dmg: 2 }, set: { branch: 0.2 } },
 		{ id: 'spectrum', name: 'Спектр', desc: 'Ветви шире и сильнее, перезарядка дольше', mul: { width: 1.6, cd: 1.2 }, set: { branch: 0.8 } },
-	],
-	tuning: [
-		{ id: 'low', name: 'Низкий тон', desc: 'Волна шире, резонанс держится дольше, удар слабее', mul: { radius: 1.3, dur: 1.5, dmg: 0.75 } },
-		{ id: 'high', name: 'Высокий тон', desc: 'Резонанс бьёт сильнее, волна уже', mul: { radius: 0.75, dmg: 1.4 }, set: { resonance: 1.5 } },
-	],
-	anchor: [
-		{ id: 'mass', name: 'Тяжесть', desc: 'Стягивает большую толпу, перезарядка дольше', mul: { radius: 1.4, cd: 1.3 } },
-		{ id: 'collapse', name: 'Схлопывание', desc: 'Больше урона в меньшей зоне', mul: { radius: 0.8, dmg: 1.8 } },
 	],
 	ward: [
 		{ id: 'thorns', name: 'Отдача', desc: 'На заряд меньше, зато ответная вспышка вдвое сильнее', add: { charges: -1 }, mul: { burstDmg: 2 } },
@@ -1396,17 +1395,47 @@ export const ITEMS = {
 	star: { name: 'Осколок звезды', desc: 'Всем: треть уровня опыта и +20 здоровья' },
 };
 export const ITEM_TYPES = Object.keys(ITEMS);
-// #40 relics: a boss-chest reward in its own slot (MAX_RELICS), at most one per run, outside the 6 + 6 build slots.
-// First step: the Totem of salvation only. Its numbers are the Issue's starting hypothesis, not approved balance.
+// #40 relics, #151 items: a chest reward in its own slots (MAX_RELICS, at most MAX_ACTIVE_RELICS active), outside the 6 + 6
+// build slots. Internally they stay «relics» (message `rel`, run logs); the interface calls them «предметы».
+// `type`: passive — works on its own; active — one button (F / the item button) with `cd` seconds of cooldown.
+// Tuning and anchor came from the weapon pool (ITEM_ATTACKS); they also catalyse their duos with a weapon of DUO_MIN_LEVEL+.
+// The numbers are the design document's starting hypothesis (Issue #151), not approved balance.
 export const RELIC_TOTEM = { hpFrac: 0.5, iframes: 1 };
+export const RELIC_ANCHOR = { cd: 10, range: 380, radius: 210, dmgMul: 2.5, pull: 0.85, root: 1 };
+export const RELIC_SMOKE = { cd: 16, radius: 170, dur: 4, slow: 0.35 };
+export const RELIC_HORN = { cd: 25, radius: 340, dur: 6, mul: 1.35, heal: 10 };
+export const RELIC_CLOAK = { cd: 10 };
 export const RELICS = {
+	tuning: {
+		name: 'Камертон', icon: '♬', type: 'passive',
+		desc: 'Раз в 2 с волна вокруг героя бьёт и метит резонансом. Физический удар по метке даёт импульс по соседям. Катализатор связок с Призмой, Инеем и Оберегом',
+	},
+	anchor: {
+		name: 'Теневой якорь', icon: '⚓', type: 'active', cd: RELIC_ANCHOR.cd,
+		desc: `Бросок в гущу врагов: стягивает обычных врагов в точку, держит их ${RELIC_ANCHOR.root} с и бьёт. В луже Зелья продлевает её. Катализатор связок с Призмой, Капканами и Пламенным следом`,
+	},
+	smoke: {
+		name: 'Дымовая шашка', icon: '🌫', type: 'active', cd: RELIC_SMOKE.cd,
+		desc: `Облако вокруг героя на ${RELIC_SMOKE.dur} с: вражеские выстрелы в нём гаснут, враги внутри замедлены на ${Math.round(RELIC_SMOKE.slow * 100)}%`,
+	},
+	horn: {
+		name: 'Боевой рог', icon: '📯', type: 'active', cd: RELIC_HORN.cd,
+		desc: `Вам и союзникам рядом: +${Math.round((RELIC_HORN.mul - 1) * 100)}% урона на ${RELIC_HORN.dur} с и +${RELIC_HORN.heal} здоровья`,
+	},
+	cloak: {
+		name: 'Каменная накидка', icon: '🪨', type: 'passive',
+		desc: `Раз в ${RELIC_CLOAK.cd} с полностью поглощает следующий удар`,
+	},
 	totem: {
-		name: 'Тотем спасения', icon: '🗿',
-		desc: `Один раз спасает от смертельного удара: ${Math.round(RELIC_TOTEM.hpFrac * 100)}% здоровья и ${RELIC_TOTEM.iframes} с неуязвимости, затем рассыпается`,
+		name: 'Тотем спасения', icon: '🗿', type: 'passive',
+		desc: `Один раз спасает от смертельного удара: ${Math.round(RELIC_TOTEM.hpFrac * 100)}% здоровья и ${RELIC_TOTEM.iframes} с неуязвимости, затем рассыпается. Один за забег`,
 	},
 };
 export const RELIC_IDS = Object.keys(RELICS);
-export const MAX_RELICS = 1;
+export const MAX_RELICS = 3;
+export const MAX_ACTIVE_RELICS = 1;
+export const RELIC_BOSS_CARDS = 2; // a boss chest offers two different items to choose from
+export const RELIC_ELITE_CHANCE = 0.25; // × (1 + luck): an elite chest offers one item
 // v15: kills sometimes drop «Чаша росы», far more often for a hero below lowHp of max (live runs died of slow bleeding).
 export const DEW_DROP = { chance: 0.001, lowHp: 0.45, lowMul: 60 };
 export const ITEM_LIFE = 90;

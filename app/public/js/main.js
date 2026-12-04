@@ -1,6 +1,6 @@
 import { dailyLabel } from '/shared/daily.js';
 import { rememberDaily } from './daily-records.js';
-import { HEROES, ITEMS, ELITE_AFFIXES, DUOS, EVOS, PEAK_WARN, ALTAR_DEALS, MODES, DEFAULT_MODE, modeOf, START_HEROES, mergeAchStats, unlockedHeroes, unlockProgress, OVERCLOCKS, WEAPONS, AFFINITY, RELICS } from '/shared/content.js';
+import { HEROES, ITEMS, ELITE_AFFIXES, DUOS, EVOS, PEAK_WARN, ALTAR_DEALS, MODES, DEFAULT_MODE, modeOf, START_HEROES, mergeAchStats, unlockedHeroes, unlockProgress, OVERCLOCKS, WEAPONS, AFFINITY, RELICS, RELIC_HORN } from '/shared/content.js';
 import { MAPS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
 import { Net } from './net.js';
 import { Input, isVisualRadio } from './input.js';
@@ -53,6 +53,13 @@ $('hud-dash').addEventListener('pointerdown', e => {
 	e.preventDefault(); e.stopPropagation(); input.onDash();
 });
 $('hud-dash').addEventListener('click', e => { if (e.detail === 0) input.onDash(); });
+// #151: the active item — key F and the button next to the dash (touch / mouse / keyboard activation).
+input.onUse = () => game.useRelic();
+$('hud-item').addEventListener('pointerdown', e => {
+	if (e.pointerType === 'mouse' && e.button !== 0) return;
+	e.preventDefault(); e.stopPropagation(); input.onUse();
+});
+$('hud-item').addEventListener('click', e => { if (e.detail === 0) input.onUse(); });
 input.onSpectate = dir => game.spectateStep(dir);
 // #22 quick team commands: buttons over the dash and keys Z / C / V.
 const teamMarks = new TeamMarks({ root: $('hud-marks'), live: $('hud-marks-live'), game, net });
@@ -399,9 +406,11 @@ net.on('ps', (msg) => {
 	game.pvals = msg.values;
 });
 
-// #40: the relic slot, also after a reconnect or a spent totem.
+// #40 / #151: the item slots, also after a reconnect or a spent totem; `ready` — server time the active item is ready.
 net.on('rel', (msg) => {
-	if (game.running && Array.isArray(msg.ids)) game.relics = msg.ids.filter((id) => RELICS[id]);
+	if (!game.running || !Array.isArray(msg.ids)) return;
+	game.relics = msg.ids.filter((id) => RELICS[id]);
+	game.relicReady = msg.ready && typeof msg.ready === 'object' ? { ...msg.ready } : {};
 });
 
 // v20: embers taken so far, for the HUD.
@@ -514,10 +523,13 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 		case 'relic': {
 			const R = RELICS[arg2];
 			if (!R) break;
-			if (arg === state.me) ui.banner(`Реликвия: ${R.name}`);
-			else ui.toast(`${game.meta(arg).name}: реликвия «${R.name}»`, 'info');
+			if (arg === state.me) ui.banner(`Предмет: ${R.icon} ${R.name}${R.type === 'active' ? ' — клавиша F' : ''}`);
+			else ui.toast(`${game.meta(arg).name}: предмет «${R.name}»`, 'info');
 			break;
 		}
+		case 'horn': // #151: the war horn reaches allies around its owner
+			if (arg !== state.me) ui.toast(`${game.meta(arg).name}: ${RELICS.horn.icon} рог — урон +${Math.round((RELIC_HORN.mul - 1) * 100)}%`, 'info');
+			break;
 		case 'save':
 			if (arg === state.me) ui.banner(`${RELICS.totem.icon} Тотем спас от гибели`);
 			else ui.toast(`${game.meta(arg).name}: тотем спас от гибели`, 'info');
@@ -893,6 +905,24 @@ addEventListener('keydown', (e) => {
 
 // Main loop
 
+// #151: the active item button mirrors the dash button: name, cooldown, readiness for assistive tech.
+function updateItemButton() {
+	const btn = $('hud-item'), id = game.isDirector() ? null : game.activeRelic();
+	if (btn.hidden !== !id) btn.hidden = !id;
+	if (!id) return;
+	const R = RELICS[id], left = Math.ceil(game.relicRemaining(id));
+	const disabled = !game.isAlive() || game.frozen || !!game.offer || left > 0;
+	const label = left ? `${R.icon} ${R.name} · ${left}` : `${R.icon} ${R.name} · F`;
+	const accessible = left ? `${R.name}, перезарядка ${left} с` : `${R.name} готов, клавиша F`;
+	if (btn.disabled !== disabled) btn.disabled = disabled;
+	if (btn.textContent !== label) btn.textContent = label;
+	if (btn.getAttribute('aria-label') !== accessible) btn.setAttribute('aria-label', accessible);
+	if (btn.title !== R.desc) btn.title = R.desc;
+	// Announce the moment it is ready again (the label alone changes silently).
+	if (left === 0 && btn.dataset.left && btn.dataset.left !== '0') ui.toast(`${R.icon} ${R.name} готов`, 'info');
+	btn.dataset.left = String(left);
+}
+
 let last = performance.now();
 function frame(now) {
 	const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
@@ -913,6 +943,7 @@ function frame(now) {
 			if (dash.disabled !== disabled) dash.disabled = disabled;
 			if (dash.textContent !== label) dash.textContent = label;
 			if (dash.getAttribute('aria-label') !== accessible) dash.setAttribute('aria-label', accessible);
+			updateItemButton();
 		}
 	} catch (err) {
 		// Keep the loop alive on unexpected data.
