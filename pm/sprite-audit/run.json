@@ -1,0 +1,660 @@
+{
+ "sha": "3053061c900438377851f5c7d57a9758fc098145",
+ "node": "v24.18.0",
+ "seed": 32032,
+ "at": "2026-12-03T22:08:42.311Z",
+ "shots": [
+  {
+   "name": "lobby-desktop",
+   "w": 1280,
+   "h": 800,
+   "dpr": 2,
+   "zoom": 1.1,
+   "lite": "full",
+   "note": ""
+  },
+  {
+   "name": "lobby-heroes-desktop",
+   "w": 1280,
+   "h": 800,
+   "dpr": 2,
+   "zoom": 1.1,
+   "lite": "full",
+   "note": ""
+  },
+  {
+   "name": "lobby-mobile",
+   "w": 390,
+   "h": 844,
+   "dpr": 1.5,
+   "zoom": 0.6,
+   "lite": "full",
+   "note": ""
+  },
+  {
+   "name": "lobby-mobile-full",
+   "w": 390,
+   "h": 844,
+   "dpr": 1.5,
+   "zoom": 0.6,
+   "lite": "full",
+   "note": ""
+  },
+  {
+   "name": "battle-start-desktop",
+   "w": 1280,
+   "h": 800,
+   "dpr": 2,
+   "zoom": 1.1,
+   "lite": "full",
+   "note": ""
+  },
+  {
+   "name": "battle-start-mobile",
+   "w": 390,
+   "h": 844,
+   "dpr": 1.5,
+   "zoom": 0.6,
+   "lite": "full",
+   "note": ""
+  },
+  {
+   "name": "cards-desktop",
+   "w": 1280,
+   "h": 800,
+   "dpr": 2,
+   "zoom": 1.1,
+   "lite": "full",
+   "note": ""
+  },
+  {
+   "name": "cards-mobile",
+   "w": 390,
+   "h": 844,
+   "dpr": 1.5,
+   "zoom": 0.6,
+   "lite": "full",
+   "note": ""
+  },
+  {
+   "name": "enemies-z2",
+   "w": 1280,
+   "h": 800,
+   "dpr": 2,
+   "zoom": 2,
+   "lite": "full",
+   "note": "bestiary"
+  },
+  {
+   "name": "density-z11-dpr2",
+   "w": 1280,
+   "h": 800,
+   "dpr": 2,
+   "zoom": 1.1,
+   "lite": "full",
+   "note": ""
+  },
+  {
+   "name": "elites-frozen-z2",
+   "w": 1280,
+   "h": 800,
+   "dpr": 2,
+   "zoom": 2,
+   "lite": "full",
+   "note": "elites"
+  },
+  {
+   "name": "bosses-z1",
+   "w": 1280,
+   "h": 800,
+   "dpr": 2,
+   "zoom": 1.1,
+   "lite": "full",
+   "note": "bosses"
+  },
+  {
+   "name": "traps-z2",
+   "w": 1280,
+   "h": 800,
+   "dpr": 2,
+   "zoom": 2,
+   "lite": "full",
+   "note": "traps"
+  },
+  {
+   "name": "traps-catch-z2",
+   "w": 1280,
+   "h": 800,
+   "dpr": 2,
+   "zoom": 2,
+   "lite": "full",
+   "note": "trapsCatch"
+  },
+  {
+   "name": "items-z2",
+   "w": 1280,
+   "h": 800,
+   "dpr": 2,
+   "zoom": 2,
+   "lite": "full",
+   "note": "items"
+  },
+  {
+   "name": "prop-lamp-z25",
+   "w": 1280,
+   "h": 800,
+   "dpr": 2,
+   "zoom": 2.5,
+   "lite": "full",
+   "note": ""
+  },
+  {
+   "name": "prop-barrel-z25",
+   "w": 1280,
+   "h": 800,
+   "dpr": 2,
+   "zoom": 2.5,
+   "lite": "full",
+   "note": ""
+  },
+  {
+   "name": "prop-tomb-z25",
+   "w": 1280,
+   "h": 800,
+   "dpr": 2,
+   "zoom": 2.5,
+   "lite": "full",
+   "note": ""
+  },
+  {
+   "name": "caravan-z14",
+   "w": 1280,
+   "h": 800,
+   "dpr": 2,
+   "zoom": 1.4,
+   "lite": "full",
+   "note": ""
+  },
+  {
+   "name": "outpost-z14",
+   "w": 1280,
+   "h": 800,
+   "dpr": 2,
+   "zoom": 1.4,
+   "lite": "full",
+   "note": ""
+  },
+  {
+   "name": "crowd-full-desktop",
+   "w": 1280,
+   "h": 800,
+   "dpr": 2,
+   "zoom": 1.1,
+   "lite": "full",
+   "note": ""
+  },
+  {
+   "name": "crowd-full-mobile",
+   "w": 390,
+   "h": 844,
+   "dpr": 1.5,
+   "zoom": 0.6,
+   "lite": "full",
+   "note": ""
+  },
+  {
+   "name": "hud-desktop",
+   "w": 1280,
+   "h": 800,
+   "dpr": 2,
+   "zoom": 1.1,
+   "lite": "full",
+   "note": ""
+  },
+  {
+   "name": "crowd-lite-desktop",
+   "w": 1280,
+   "h": 800,
+   "dpr": 2,
+   "zoom": 1.1,
+   "lite": "lite",
+   "note": ""
+  },
+  {
+   "name": "crowd-lite-mobile",
+   "w": 390,
+   "h": 844,
+   "dpr": 1.5,
+   "zoom": 0.6,
+   "lite": "lite",
+   "note": ""
+  },
+  {
+   "name": "results-desktop",
+   "w": 1280,
+   "h": 800,
+   "dpr": 2,
+   "zoom": 1.1,
+   "lite": "full",
+   "note": ""
+  },
+  {
+   "name": "results-mobile",
+   "w": 390,
+   "h": 844,
+   "dpr": 2,
+   "zoom": 0.6,
+   "lite": "full",
+   "note": ""
+  },
+  {
+   "name": "fallback-lobby-heroes",
+   "w": 1280,
+   "h": 800,
+   "dpr": 2,
+   "zoom": 1.1,
+   "lite": "full",
+   "note": ""
+  },
+  {
+   "name": "fallback-enemies-z2",
+   "w": 1280,
+   "h": 800,
+   "dpr": 2,
+   "zoom": 2,
+   "lite": "full",
+   "note": "fallback bestiary"
+  },
+  {
+   "name": "fallback-bosses-z1",
+   "w": 1280,
+   "h": 800,
+   "dpr": 2,
+   "zoom": 1.1,
+   "lite": "full",
+   "note": "fallback bosses"
+  },
+  {
+   "name": "fallback-hero-desktop",
+   "w": 1280,
+   "h": 800,
+   "dpr": 2,
+   "zoom": 1.1,
+   "lite": "full",
+   "note": ""
+  }
+ ],
+ "scenes": {
+  "bestiary": {
+   "request": 6,
+   "time": 12.733333333333299,
+   "heroes": [
+    {
+     "pid": 1,
+     "x": 365,
+     "y": 0,
+     "hero": "ranger",
+     "epoch": 1
+    },
+    {
+     "pid": 2,
+     "x": 6000,
+     "y": 6000,
+     "hero": "witch",
+     "epoch": 1
+    },
+    {
+     "pid": 3,
+     "x": 6400,
+     "y": 6000,
+     "hero": "smith",
+     "epoch": 1
+    },
+    {
+     "pid": 4,
+     "x": 6800,
+     "y": 6000,
+     "hero": "stormcaller",
+     "epoch": 1
+    }
+   ]
+  },
+  "elites": {
+   "request": 7,
+   "affixes": [
+    "fast",
+    "leech",
+    "armored",
+    "blink",
+    "volatile"
+   ],
+   "time": 14.19999999999996,
+   "heroes": [
+    {
+     "pid": 1,
+     "x": 365,
+     "y": 0,
+     "hero": "ranger",
+     "epoch": 1
+    },
+    {
+     "pid": 2,
+     "x": 6000,
+     "y": 6000,
+     "hero": "witch",
+     "epoch": 1
+    },
+    {
+     "pid": 3,
+     "x": 6400,
+     "y": 6000,
+     "hero": "smith",
+     "epoch": 1
+    },
+    {
+     "pid": 4,
+     "x": 6800,
+     "y": 6000,
+     "hero": "stormcaller",
+     "epoch": 1
+    }
+   ]
+  },
+  "bosses": {
+   "request": 8,
+   "time": 15.199999999999957,
+   "heroes": [
+    {
+     "pid": 1,
+     "x": 365,
+     "y": 0,
+     "hero": "ranger",
+     "epoch": 1
+    },
+    {
+     "pid": 2,
+     "x": 6000,
+     "y": 6000,
+     "hero": "witch",
+     "epoch": 1
+    },
+    {
+     "pid": 3,
+     "x": 6400,
+     "y": 6000,
+     "hero": "smith",
+     "epoch": 1
+    },
+    {
+     "pid": 4,
+     "x": 6800,
+     "y": 6000,
+     "hero": "stormcaller",
+     "epoch": 1
+    }
+   ]
+  },
+  "traps": {
+   "request": 9,
+   "kinds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    0,
+    0
+   ],
+   "time": 16.199999999999964,
+   "heroes": [
+    {
+     "pid": 1,
+     "x": 365,
+     "y": 0,
+     "hero": "ranger",
+     "epoch": 1
+    },
+    {
+     "pid": 2,
+     "x": 6000,
+     "y": 6000,
+     "hero": "witch",
+     "epoch": 1
+    },
+    {
+     "pid": 3,
+     "x": 6400,
+     "y": 6000,
+     "hero": "smith",
+     "epoch": 1
+    },
+    {
+     "pid": 4,
+     "x": 6800,
+     "y": 6000,
+     "hero": "stormcaller",
+     "epoch": 1
+    }
+   ]
+  },
+  "trapsCatch": {
+   "request": 10,
+   "time": 17.133333333333344,
+   "heroes": [
+    {
+     "pid": 1,
+     "x": 365,
+     "y": 0,
+     "hero": "ranger",
+     "epoch": 1
+    },
+    {
+     "pid": 2,
+     "x": 6000,
+     "y": 6000,
+     "hero": "witch",
+     "epoch": 1
+    },
+    {
+     "pid": 3,
+     "x": 6400,
+     "y": 6000,
+     "hero": "smith",
+     "epoch": 1
+    },
+    {
+     "pid": 4,
+     "x": 6800,
+     "y": 6000,
+     "hero": "stormcaller",
+     "epoch": 1
+    }
+   ]
+  },
+  "items": {
+   "request": 11,
+   "items": [
+    "dew",
+    "magnet",
+    "rage",
+    "cracker",
+    "slowtime",
+    "feather",
+    "chest",
+    "star"
+   ],
+   "time": 18.133333333333393,
+   "heroes": [
+    {
+     "pid": 1,
+     "x": 365,
+     "y": 0,
+     "hero": "ranger",
+     "epoch": 1
+    },
+    {
+     "pid": 2,
+     "x": 6000,
+     "y": 6000,
+     "hero": "witch",
+     "epoch": 1
+    },
+    {
+     "pid": 3,
+     "x": 6400,
+     "y": 6000,
+     "hero": "smith",
+     "epoch": 1
+    },
+    {
+     "pid": 4,
+     "x": 6800,
+     "y": 6000,
+     "hero": "stormcaller",
+     "epoch": 1
+    }
+   ]
+  },
+  "props": [
+   {
+    "d": 988.010627473207,
+    "x": -986,
+    "y": -63,
+    "kind": "lamp"
+   },
+   {
+    "d": 882.6607502319337,
+    "x": 871,
+    "y": -143,
+    "kind": "barrel"
+   },
+   {
+    "d": 564.1914568654864,
+    "x": -306,
+    "y": -474,
+    "kind": "tomb"
+   }
+  ],
+  "caravan": {
+   "request": 16,
+   "caravan": {
+    "x": 243.17556903307752,
+    "y": -1461.9221102362594,
+    "status": "guarded"
+   },
+   "time": 360,
+   "heroes": [
+    {
+     "pid": 1,
+     "x": -376,
+     "y": -434,
+     "hero": "ranger",
+     "epoch": 4
+    },
+    {
+     "pid": 2,
+     "x": 6000,
+     "y": 6000,
+     "hero": "witch",
+     "epoch": 1
+    },
+    {
+     "pid": 3,
+     "x": 6400,
+     "y": 6000,
+     "hero": "smith",
+     "epoch": 1
+    },
+    {
+     "pid": 4,
+     "x": 6800,
+     "y": 6000,
+     "hero": "stormcaller",
+     "epoch": 1
+    }
+   ]
+  },
+  "outpost": {
+   "request": 18,
+   "post": {
+    "x": 194,
+    "y": 994
+   },
+   "posts": 5,
+   "time": 612,
+   "heroes": [
+    {
+     "pid": 1,
+     "x": 83,
+     "y": -1342,
+     "hero": "ranger",
+     "epoch": 5
+    },
+    {
+     "pid": 2,
+     "x": 6000,
+     "y": 6000,
+     "hero": "witch",
+     "epoch": 1
+    },
+    {
+     "pid": 3,
+     "x": 6400,
+     "y": 6000,
+     "hero": "smith",
+     "epoch": 1
+    },
+    {
+     "pid": 4,
+     "x": 6800,
+     "y": 6000,
+     "hero": "stormcaller",
+     "epoch": 1
+    }
+   ]
+  },
+  "crowd": {
+   "request": 22,
+   "enemies": 306,
+   "time": 617.6333333333282,
+   "heroes": [
+    {
+     "pid": 1,
+     "x": 194,
+     "y": 1114,
+     "hero": "ranger",
+     "epoch": 7
+    },
+    {
+     "pid": 2,
+     "x": 264,
+     "y": 1144,
+     "hero": "witch",
+     "epoch": 2
+    },
+    {
+     "pid": 3,
+     "x": 134,
+     "y": 1154,
+     "hero": "smith",
+     "epoch": 2
+    },
+    {
+     "pid": 4,
+     "x": 214,
+     "y": 1044,
+     "hero": "stormcaller",
+     "epoch": 2
+    }
+   ]
+  }
+ },
+ "errors": [],
+ "dpr": [
+  2,
+  1.5,
+  1,
+  1
+ ],
+ "fallbackReady": false
+}

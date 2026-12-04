@@ -104,6 +104,14 @@
 		</div>
 	</section>
 
+	<dialog id="hero-story" class="panel game-dialog hero-story-dialog" aria-labelledby="hero-story-title">
+		<header class="game-dialog-head"><h2 id="hero-story-title"></h2><form method="dialog"><button class="btn btn-ghost btn-small" autofocus>Закрыть</button></form></header>
+		<div id="hero-story-text" class="hero-story-text"></div>
+		<h3 class="hero-story-sub">В игре</h3>
+		<ul id="hero-story-facts" class="hero-story-facts"></ul>
+		<p class="muted small">История — для настроения. В бою действует только то, что указано в блоке «В игре».</p>
+	</dialog>
+
 	<dialog id="combination-matrix" class="panel game-dialog combination-dialog" aria-labelledby="combination-title">
 		<header class="game-dialog-head"><h2 id="combination-title">Комбинации оружия</h2><form method="dialog"><button class="btn btn-ghost btn-small" autofocus>Закрыть</button></form></header>
 		<p data-matrix-count class="muted small"></p>
@@ -217,6 +225,8 @@
 			<div class="hud-right">
 				<button id="hud-dash" class="hud-dash" type="button" title="180 ед. за 0,15 с. Перезарядка 12 с. Во время рывка можно получить урон.">Рывок · пробел</button>
 				<button id="hud-pause" class="hud-pause" type="button" aria-label="Пауза" title="Пауза (Esc)" hidden>⏸</button>
+				<div id="hud-marks" class="hud-marks" role="group" aria-label="Быстрые команды команде" hidden></div>
+				<div id="hud-marks-live" class="hud-marks-live" aria-live="polite" aria-atomic="true"></div>
 				<div id="horde-exit" class="horde-exit" hidden>
 					<button id="horde-leave" class="btn btn-small" type="button">Покинуть матч</button>
 					<span id="horde-exit-hint"></span>
@@ -291,6 +301,18 @@
 		<p class="horde-help">1–4 — отряд; затем нажмите на поле за красными окружностями. Камера: перетаскивание, WASD / стрелки.</p>
 	</section>
 
+	<!-- #9: catch-up draft of a latecomer; the level-up panel above it holds the cards -->
+	<section id="screen-late" class="screen screen-late" hidden aria-labelledby="late-title">
+		<div class="panel late-panel">
+			<h1 id="late-title" class="late-title">Догоняете отряд</h1>
+			<p id="late-info" class="late-info" aria-live="polite"></p>
+			<p id="late-clock" class="muted small"></p>
+			<ul id="late-players" class="late-players" aria-label="Отряд в забеге"></ul>
+			<p class="muted small">Общий таймер не останавливается. После последней карточки герой появится рядом с союзником. Награды за этот забег не начисляются.</p>
+			<button id="late-leave" class="btn btn-ghost btn-small" type="button">Выйти из комнаты</button>
+		</div>
+	</section>
+
 	<!-- Level-up -->
 	<div id="levelup" class="levelup" hidden>
 		<div class="levelup-title"><span id="levelup-title-text">Новый уровень!</span> <span id="levelup-pending" class="muted"></span></div>
@@ -298,6 +320,7 @@
 		<div id="levelup-banhint" class="levelup-banhint" hidden>Изгнание: выберите карточку (1–3), которую убрать до конца забега. B — отмена</div>
 		<div id="levelup-cards" class="levelup-cards"></div>
 		<div class="levelup-actions">
+			<button id="levelup-continue" class="btn btn-primary" type="button" hidden>Продолжить <kbd>Enter</kbd></button>
 			<button id="levelup-reroll" class="btn btn-small" type="button">⟳ Перебросить <span id="levelup-rerolls"></span> <kbd>R</kbd></button>
 			<button id="levelup-skip" class="btn btn-small btn-ghost" type="button">✕ Отказаться <span id="levelup-skipxp"></span> <kbd>X</kbd></button>
 		</div>
