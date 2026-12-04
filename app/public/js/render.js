@@ -18,6 +18,9 @@ const TILE = 96;
 const GEM_COLORS = ['#4fc3f7', '#81c784', '#f06292', '#ffd54f'];
 const GEM_SIZE = [5, 6.5, 8.5, 9.5];
 const BOSS_T = ENEMY_TYPES.indexOf('boss');
+// Finale Lord mark radius (just outside the cloak spikes) and how much numbers and particles over his body are dimmed.
+const LORD_MARK_R = ENEMIES.boss.r * 1.45;
+const LORD_FX_ALPHA = 0.35;
 const BOSS_SET = new Set(ENEMY_TYPES.map((t, i) => (ENEMIES[t].boss ? i : -1)).filter((i) => i >= 0));
 const SPITTER_T = ENEMY_TYPES.indexOf('spitter');
 const BLOATER_T = ENEMY_TYPES.indexOf('bloater');
@@ -197,6 +200,7 @@ export class Renderer {
 			this.drawHordeCombatFx(ctx, game);
 			this.drawReactions(ctx, game);
 			this.drawFinale(ctx, game, now, vx0, vy0, vx1, vy1);
+			this.drawBossMarks(ctx, now);
 			if (game.isDirector()) this.drawHordeOrders(ctx, game, now);
 		}
 
@@ -3319,15 +3323,16 @@ export class Renderer {
 			ctx.globalAlpha = 1;
 		}
 
-		// Death particles.
+		// Death particles; dimmed over the finale Lord like the numbers below.
+		const lords = this.ecount[BOSS_T];
 		for (const p of game.particles) {
-			ctx.globalAlpha = 1 - p.t / p.life;
+			ctx.globalAlpha = (1 - p.t / p.life) * (lords && this.overLord(p.x, p.y) ? LORD_FX_ALPHA : 1);
 			ctx.fillStyle = p.color;
 			ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
 		}
 		ctx.globalAlpha = 1;
 
-		// Damage numbers.
+		// Damage numbers; over the finale Lord's body they are dimmed so his figure stays readable (Issue #42).
 		if (game.numbers.length) {
 			ctx.font = '800 14px system-ui, sans-serif';
 			ctx.textAlign = 'center';
@@ -3338,7 +3343,7 @@ export class Renderer {
 				if (n.crit) continue;
 				const k = n.t / 0.8;
 				const y = n.y - k * 26;
-				ctx.globalAlpha = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4;
+				ctx.globalAlpha = (k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4) * (lords && this.overLord(n.x, y) ? LORD_FX_ALPHA : 1);
 				ctx.strokeText(n.v, n.x, y);
 				ctx.fillStyle = n.v >= 30 ? '#ffb74d' : '#ffffff';
 				ctx.fillText(n.v, n.x, y);
@@ -3351,7 +3356,8 @@ export class Renderer {
 				const k = n.t / 0.8;
 				const pop = k < 0.15 ? 1 + (0.15 - k) * 3 : 1;
 				const y = n.y - k * 30;
-				ctx.globalAlpha = (k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4) * (n.mine ? 1 : 0.7);
+				ctx.globalAlpha = (k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4) * (n.mine ? 1 : 0.7)
+					* (lords && this.overLord(n.x, y) ? LORD_FX_ALPHA : 1);
 				ctx.save();
 				ctx.translate(n.x, y);
 				ctx.scale(pop, pop);
@@ -3362,6 +3368,48 @@ export class Renderer {
 			}
 			ctx.globalAlpha = 1;
 		}
+	}
+
+	overLord(x, y) {
+		const xs = this.ex[BOSS_T], ys = this.ey[BOSS_T], rr = LORD_MARK_R * LORD_MARK_R;
+		for (let k = 0; k < this.ecount[BOSS_T]; k++) {
+			const dx = x - xs[k], dy = y - ys[k];
+			if (dx * dx + dy * dy < rr) return true;
+		}
+		return false;
+	}
+
+	// Issue #42: the finale Lord's outline and windup cue on top of effects and numbers. Strokes only, so the sprite
+	// stays visible; kept in simplified effects because it is needed to dodge.
+	drawBossMarks(ctx, now) {
+		const n = this.ecount[BOSS_T];
+		if (!n) return;
+		const xs = this.ex[BOSS_T], ys = this.ey[BOSS_T], st = this.est[BOSS_T];
+		ctx.beginPath();
+		for (let k = 0; k < n; k++) {
+			ctx.moveTo(xs[k] + LORD_MARK_R, ys[k]);
+			ctx.arc(xs[k], ys[k], LORD_MARK_R, 0, TAU);
+		}
+		ctx.lineWidth = 5;
+		ctx.strokeStyle = 'rgba(10,0,0,0.6)';
+		ctx.stroke();
+		ctx.lineWidth = 2;
+		ctx.strokeStyle = 'rgba(255,213,79,0.9)';
+		ctx.stroke();
+		const p = 0.5 + 0.5 * Math.sin(now * 18);
+		const wr = ENEMIES.boss.r * (1.75 + 0.15 * p);
+		ctx.beginPath();
+		let wind = false;
+		for (let k = 0; k < n; k++) {
+			if (!(st[k] & ST.windup)) continue;
+			wind = true;
+			ctx.moveTo(xs[k] + wr, ys[k]);
+			ctx.arc(xs[k], ys[k], wr, 0, TAU);
+		}
+		if (!wind) return;
+		ctx.lineWidth = 3;
+		ctx.strokeStyle = `rgba(255,241,118,${(0.6 + 0.4 * p).toFixed(2)})`;
+		ctx.stroke();
 	}
 
 	// v21 finale: darkness outside the ring (one even-odd fill, no blur or gradients), its edge, the absorbed horde.

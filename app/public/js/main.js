@@ -13,6 +13,7 @@ import { setupRunHistory } from './run-history.js';
 import { setupFeedback } from './feedback.js';
 import { setupCombinations } from './combinations.js';
 import { setupLobbyInvites } from './lobby-invites.js';
+import { setupHeroStories } from './hero-stories.js';
 import { HORDE_RULESET, HORDE_SECONDS } from '/shared/horde-content.js';
 import { HordeUI } from './horde-ui.js';
 import { VISUAL_KEY, loadVisual, saveVisual, syncVisual } from './visual.js';
@@ -28,6 +29,7 @@ const ui = new UI();
 const runHistory = setupRunHistory();
 const feedback = setupFeedback(() => net.sid);
 setupCombinations();
+const heroStories = setupHeroStories();
 const lobbyInvites = setupLobbyInvites(net, (msg) => ui.toast(msg, 'info'));
 const game = new Game(net);
 const canvas = $('game');
@@ -78,6 +80,7 @@ const state = {
 
 function goMenu() {
 	lobbyInvites.update(null);
+	heroStories.close();
 	game.stop();
 	hordeUI.stop();
 	input.setEnabled(false);
@@ -92,6 +95,7 @@ function goMenu() {
 function goGame() {
 	lobbyInvites.update(null);
 	runHistory.close();
+	heroStories.close();
 	if (ui.screen !== 'game') {
 		ui.resetHud();
 		ui.show('game');
@@ -234,11 +238,17 @@ net.on('pause', (msg) => {
 	game.setPause(msg.on, msg.menu);
 	ui.showPause(game.menuPause);
 	input.setEnabled(!game.menuPause);
+	ui.pauseForge(game.menuPause); // #81: the result's reading time stands still under the pause menu
+	// The run went on while the tab is in the background (e.g. a «Кузня удачи» pick with nothing queued was
+	// confirmed after the tab was hidden): the solo run pauses itself now, as on `visibilitychange`.
+	if (!msg.on && document.hidden) togglePause(true);
 });
 
 function togglePause(on = !game.menuPause) {
 	if (ui.screen !== 'game' || !game.solo()) return;
-	if (on && !ui.levelup.hidden) return; // the offer already holds the run
+	// An open offer already holds the run. The «Кузня удачи» result does not (#81): with no offer waiting behind it
+	// the server runs the solo run again, so ⏸ and a background tab must pause it.
+	if (on && !ui.levelup.hidden && !(ui.forgeBusy() && !game.frozen)) return;
 	net.send({ t: 'pause', v: on });
 }
 $('hud-pause').addEventListener('click', (e) => {
@@ -248,6 +258,12 @@ $('hud-pause').addEventListener('click', (e) => {
 $('pause-resume').addEventListener('click', () => togglePause(false));
 $('pause-quit').addEventListener('click', () => net.send({ t: 'quit' }));
 addEventListener('keydown', (e) => {
+	// #81: Enter closes the «Кузня удачи» result wherever the focus is.
+	if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat && ui.forgeBusy() && !game.menuPause) {
+		e.preventDefault();
+		ui.closeForge();
+		return;
+	}
 	if (e.code !== 'Escape' || e.repeat) return;
 	// Esc with the sound and visuals panel open only closes it and gives the keys back to the hero.
 	if (!$('snd-panel').hidden) {
@@ -255,11 +271,17 @@ addEventListener('keydown', (e) => {
 		if ($('snd').contains(document.activeElement)) document.activeElement.blur();
 		return;
 	}
+	// Esc on the pause menu resumes the run; otherwise it closes the «Кузня удачи» result.
+	if (ui.forgeBusy() && !game.menuPause) {
+		ui.closeForge();
+		return;
+	}
 	togglePause();
 });
 // A solo run pauses itself when the tab goes to the background.
 document.addEventListener('visibilitychange', () => {
 	if (document.hidden && !game.menuPause) togglePause(true);
+	if (!document.hidden) ui.forgeTick();
 });
 
 net.on('s', (msg) => {
@@ -277,6 +299,8 @@ net.on('horde-fx', (msg) => game.onHordeFx(msg));
 
 net.on('lvl', (msg) => {
 	if (!game.running || game.isDirector()) return;
+	// #81: the «Кузня удачи» result stays on screen; the next offer waits until it closes.
+	if (ui.holdOffer(msg)) return;
 	if (msg.closed || !Array.isArray(msg.choices) || !msg.choices.length) {
 		game.offer = null;
 		ui.hideOffer();
@@ -345,9 +369,20 @@ function showOver(msg) {
 net.on('reforge', (msg) => {
 	if (!game.running) return;
 	const r = msg.result;
+	// #81: a «Кузня удачи» pick shows its result on the back of the same card instead of a toast.
+	const held = ui.showForgeResult(msg);
+	if (held) {
+		if (r && held === 'shown') sound.legendary();
+		return;
+	}
 	ui.toast(r ? `⚒ Легендарная перековка: ${r.name} ${r.from} → ${r.to} ур. · ${r.bonus}` : '⚒ Перековка: все подходящие предметы уже максимального уровня', 'info');
 	if (r) sound.legendary();
 });
+// The card's back closed («Продолжить», Enter, Esc or the timer): the offer that waited behind it is shown now.
+ui.onForgeClose = (queued) => {
+	if (queued) net.emit('lvl', queued);
+	if (document.hidden) togglePause(true);
+};
 
 net.on('err', (msg) => {
 	hordeUI.denied();
@@ -486,20 +521,22 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 };
 
 function pick(i, drop) {
-	if (ui.screen !== 'game' || ui.levelup.hidden) return;
+	if (ui.screen !== 'game' || ui.levelup.hidden || ui.forgeBusy()) return;
 	// v20: in «Изгнать» mode a digit banishes; a boss chest card cannot be taken before it is revealed.
 	if (ui.banMode) return void ban(i);
 	if (!ui.cardReady(i)) return;
+	const c = game.offer?.choices?.[i];
 	if (game.pick(i, drop)) {
 		sound.card('pick');
-		ui.hideOffer();
+		// #81: «Кузня удачи» keeps its card until the server's result turns it over.
+		if (!(c?.kind === 'rare' && c.id === 'forge' && ui.holdForge(i))) ui.hideOffer();
 	}
 }
 ui.onPick = pick;
 input.onDigit = pick;
 
 function reroll() {
-	if (ui.screen !== 'game' || ui.levelup.hidden) return;
+	if (ui.screen !== 'game' || ui.levelup.hidden || ui.forgeBusy()) return;
 	if (game.reroll()) {
 		sound.card('reroll');
 		// Pressing reroll leaves «Изгнать»; the cards change only when the server confirms the reroll (`lvl.rerolled`).
@@ -507,21 +544,21 @@ function reroll() {
 	}
 }
 function skip() {
-	if (ui.screen !== 'game' || ui.levelup.hidden) return;
+	if (ui.screen !== 'game' || ui.levelup.hidden || ui.forgeBusy()) return;
 	if (game.skip()) {
 		sound.card('skip');
 		ui.hideOffer();
 	}
 }
 function ban(i) {
-	if (ui.screen !== 'game' || ui.levelup.hidden || !ui.cardReady(i)) return;
+	if (ui.screen !== 'game' || ui.levelup.hidden || ui.forgeBusy() || !ui.cardReady(i)) return;
 	if (game.ban(i)) sound.card('reroll');
 	ui.setBanMode(false);
 }
 ui.onBan = ban;
 // B: the next digit (or a tap on a card) banishes instead of picking; B again cancels.
 input.onBan = () => {
-	if (ui.screen !== 'game' || ui.levelup.hidden || !(game.offer?.bans > 0)) return;
+	if (ui.screen !== 'game' || ui.levelup.hidden || ui.forgeBusy() || !(game.offer?.bans > 0)) return;
 	ui.setBanMode(!ui.banMode);
 };
 ui.onReroll = input.onReroll = reroll;
