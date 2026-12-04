@@ -2,13 +2,17 @@
 // live inside the crowd, the client is frozen (game.update stops; the network keeps running but no new frame is
 // built), the same frame is captured with the candidate renderer and with the baseline draw order (`draw` and
 // `drawEnemies` from BASE_REV, default origin/main), and both are timed on that frame, alternating.
+// Step 2 (CLUTTER=1, default): before capture the frozen frame gets a fixed pile of damage numbers, crits, death rings,
+// lightning and particles over the Lord (what weapons of several heroes leave in the fight centre); `drawEffects` and
+// `drawBossMarks` are swapped together with `draw`.
 // PLAYWRIGHT_MODULE=/path/to/node_modules/playwright/index.js REVIEW_OUTPUT=/tmp/f42 node pm/finale-readability-browser.mjs
 import assert from 'node:assert/strict'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process'; import { once } from 'node:events'; import { setTimeout as wait } from 'node:timers/promises';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const root = new URL('../', import.meta.url).pathname, out = process.env.REVIEW_OUTPUT || path.join(os.tmpdir(), 'finale-readability');
 fs.mkdirSync(out, { recursive: true });
-const baseRev = process.env.BASE_REV || 'origin/main';
+const baseRev = process.env.BASE_REV || 'origin/main', clutter = process.env.CLUTTER !== '0';
+const { ENEMY_TYPES } = await import(new URL('../app/public/shared/content.js', import.meta.url)); const bossType = ENEMY_TYPES.indexOf('boss');
 const baseSrc = execFileSync('git', ['show', `${baseRev}:app/public/js/render.js`], { cwd: root, encoding: 'utf8' });
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'finale-42-')), port = +(process.env.PORT || 34642), url = `http://127.0.0.1:${port}`;
 const child = spawn(process.execPath, ['pm/finale-readability-scene.mjs'], { cwd: root, env: { ...process.env, PORT: String(port), HORDE_RUNS_DIR: dir, VIBE_APP_KEY: '' }, stdio: 'ignore' });
@@ -34,18 +38,24 @@ try {
 			const { game } = window.__review, w = game.warns.find(w => w.r === 190);
 			return w && w.t / w.life > 0.45 && game.latest().e.length / 6 > 40;
 		}, null, { timeout: 90000, polling: 30 });
-		const scene = await page.evaluate(async () => {
+		const scene = await page.evaluate(async ([clutter, bossType]) => {
 			const { game, renderer } = window.__review;
 			game.update = () => {};
 			const Base = (await import('/js-base/render.js')).Renderer.prototype;
-			const own = { draw: renderer.draw, drawEnemies: renderer.drawEnemies };
-			window.__use = (which) => {
-				renderer.draw = which === 'baseline' ? Base.draw : own.draw;
-				renderer.drawEnemies = which === 'baseline' ? Base.drawEnemies : own.drawEnemies;
-			};
+			const swap = ['draw', 'drawEnemies', 'drawEffects'], own = Object.fromEntries(swap.map(k => [k, renderer[k]]));
+			window.__use = (which) => { for (const k of swap) renderer[k] = which === 'baseline' ? Base[k] : own[k]; };
 			const e = game.latest().e;
-			return { enemies: e.length / 6, warns: game.warns.map(w => ({ r: w.r, k: +(w.t / w.life).toFixed(2) })), blines: game.blines.length, effects: game.visual?.effects ?? 'full' };
-		});
+			if (clutter) {
+				let lx = 0, ly = 0;
+				for (let i = 0; i + 6 <= e.length; i += 6) if (e[i + 1] === bossType) { lx = e[i + 2]; ly = e[i + 3]; }
+				let seed = 42; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+				for (let i = 0; i < 36; i++) game.numbers.push({ x: lx + (rnd() - 0.5) * 90, y: ly + (rnd() - 0.5) * 80, v: 5 + (rnd() * 60 | 0), t: rnd() * 0.4, crit: i % 5 === 0, mine: i % 10 === 0 });
+				for (let i = 0; i < 6; i++) game.rings.push({ x: lx + (rnd() - 0.5) * 60, y: ly + (rnd() - 0.5) * 60, r0: 10, r1: 70, t: 0.1 + rnd() * 0.2, life: 0.5, color: ['#ffd54f', '#81d4fa', '#ce93d8'][i % 3] });
+				for (let i = 0; i < 4; i++) { const pts = []; for (let j = 0; j < 6; j++) pts.push(lx - 80 + j * 32, ly + (rnd() - 0.5) * 70); game.zaps.push({ pts, t: 0.05 }); }
+				for (let i = 0; i < 80; i++) game.particles.push({ x: lx + (rnd() - 0.5) * 100, y: ly + (rnd() - 0.5) * 100, size: 3 + rnd() * 4, color: '#ff8a65', t: 0, life: 1 });
+			}
+			return { enemies: e.length / 6, warns: game.warns.map(w => ({ r: w.r, k: +(w.t / w.life).toFixed(2) })), blines: game.blines.length, effects: game.visual?.effects ?? 'full', numbers: game.numbers.length, rings: game.rings.length, zaps: game.zaps.length, particles: game.particles.length };
+		}, [clutter, bossType]);
 		for (const which of ['baseline', 'candidate']) {
 			await page.evaluate(w => window.__use(w), which); await wait(120);
 			await page.screenshot({ path: path.join(out, `${which}-${name}.png`) });
