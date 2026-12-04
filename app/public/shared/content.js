@@ -262,9 +262,9 @@ export const WEAPONS = {
 		levels: [
 			{ dmg: 12, cd: 1.2, range: 115, arc: 140, back: 0 },
 			{ dmg: 15, cd: 1.15, range: 125, arc: 150, back: 0 },
-			{ dmg: 18, cd: 1.1, range: 135, arc: 160, back: 90 },
-			{ dmg: 21, cd: 1.05, range: 145, arc: 170, back: 105 },
-			{ dmg: 24, cd: 1.0, range: 160, arc: 180, back: 120 },
+			{ dmg: 17, cd: 1.1, range: 135, arc: 160, back: 90 },
+			{ dmg: 19, cd: 1.05, range: 145, arc: 170, back: 105 },
+			{ dmg: 22, cd: 1.0, range: 160, arc: 180, back: 120 },
 		],
 	},
 	knives: {
@@ -868,9 +868,9 @@ export const DUOS = {
 		name: 'Мельница', icon: '✢', parts: ['orbit', 'whip'], tags: ['phys'],
 		desc: 'Длинные лопасти вращаются вокруг героя и откидывают врагов',
 		levels: [
-			{ dmg: 18, count: 2, len: 170, width: 22, rps: 0.5, hitCd: 0.4, kb: 10 },
-			{ dmg: 23, count: 3, len: 185, width: 22, rps: 0.5, hitCd: 0.4, kb: 10 },
-			{ dmg: 30, count: 4, len: 200, width: 24, rps: 0.5, hitCd: 0.4, kb: 10 },
+			{ dmg: 16, count: 2, len: 170, width: 22, rps: 0.5, hitCd: 0.4, kb: 10 },
+			{ dmg: 20, count: 3, len: 185, width: 22, rps: 0.5, hitCd: 0.4, kb: 10 },
+			{ dmg: 27, count: 4, len: 200, width: 24, rps: 0.5, hitCd: 0.4, kb: 10 },
 		],
 	},
 	tripwire: {
@@ -1075,8 +1075,8 @@ export const DUOS = {
 		desc: 'Дуга клинка ставит капкан прямо в толпу; по врагу в корнях клинок бьёт в полтора раза сильнее',
 		levels: [
 			{ dmg: 28, cd: 1.1, range: 140, arc: 150, back: 130, traps: 2, max: 6, trapDmg: 48, root: 1.3, radius: 30, rootMul: 1.5 },
-			{ dmg: 31, cd: 1.0, range: 150, arc: 160, back: 140, traps: 2, max: 7, trapDmg: 56, root: 1.5, radius: 31, rootMul: 1.5 },
-			{ dmg: 40, cd: 0.9, range: 165, arc: 170, back: 150, traps: 2, max: 8, trapDmg: 70, root: 1.7, radius: 32, rootMul: 1.5 },
+			{ dmg: 30, cd: 1.0, range: 150, arc: 160, back: 140, traps: 2, max: 7, trapDmg: 50, root: 1.5, radius: 31, rootMul: 1.5 },
+			{ dmg: 39, cd: 0.9, range: 165, arc: 170, back: 150, traps: 2, max: 8, trapDmg: 62, root: 1.7, radius: 32, rootMul: 1.5 },
 		],
 	},
 	harpoon: {
