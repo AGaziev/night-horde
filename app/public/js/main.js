@@ -6,7 +6,7 @@ import { Net } from './net.js';
 import { Input, isVisualRadio } from './input.js';
 import { Game, P } from './game.js';
 import { Renderer } from './render.js';
-import { UI, rememberDuo, rememberDuos, knownDuos, fmtTime } from './ui.js';
+import { UI, rememberDuo, rememberDuos, knownDuos, fmtTime, reforgeMessage } from './ui.js';
 import { Sound } from './audio.js';
 import { cardText, cardImage } from './results.js';
 import { setupRunHistory } from './run-history.js';
@@ -462,7 +462,7 @@ net.on('reforge', (msg) => {
 		if (r && held === 'shown') sound.legendary();
 		return;
 	}
-	ui.toast(r ? `⚒ Легендарная перековка: ${r.name} ${r.from} → ${r.to} ур. · ${r.bonus}` : '⚒ Перековка: все подходящие предметы уже максимального уровня', 'info');
+	ui.toast(reforgeMessage(msg), 'info');
 	if (r) sound.legendary();
 });
 // The card's back closed («Продолжить», Enter, Esc or the timer): the offer that waited behind it is shown now.
