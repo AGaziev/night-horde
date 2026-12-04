@@ -316,9 +316,8 @@ function wirePause(env, w) {
 	net.send = (msg) => { sentPause.push(msg); r.handle(pid, msg); deliver(); };
 	ui.showPause = (on) => { ui.pauseShown = on; };
 	const input = { setEnabled() {} };
-	new Function('net', 'game', 'ui', 'input', 'HORDE_RULESET', pauseHandler)(net, game, ui, input, 'horde');
-	new Function('net', 'game', 'ui', '$', 'addEventListener', 'document', 'toggleSoundPanel', controls)(
-		net, game, ui, $, (k, fn) => { listeners['win:' + k] = fn; }, doc, () => {});
+	new Function('net', 'game', 'ui', 'input', 'HORDE_RULESET', '$', 'addEventListener', 'document', 'toggleSoundPanel', pauseHandler + '\n' + controls)(
+		net, game, ui, input, 'horde', $, (k, fn) => { listeners['win:' + k] = fn; }, doc, () => {});
 	const key = (code) => listeners['win:keydown']({ code, repeat: false, preventDefault() {} });
 	return { pauseButton: () => nodes['hud-pause'].click({ currentTarget: { blur() {} } }), key, doc,
 		visibility: (hidden) => { doc.hidden = hidden; listeners.visibilitychange(); }, sentPause };
@@ -439,3 +438,38 @@ test('#81: a pause during the flip keeps the rest of the flip and the full readi
 		assert.equal(ui.levelup.hidden, true);
 	} finally { restore(); }
 });
+
+// CEO repro: the tab goes to the background between the pick and the server's `pause:false`, and the other way round.
+for (const order of ['hidden, then pause:false', 'pause:false, then hidden']) {
+	test(`#81: a solo tab hidden around the result (${order}) pauses and keeps the result`, async () => {
+		const env = await picked({ solo: true, queue: 0 });
+		const { ui, box, r, h, outbox, deliver, advance, game, restore } = env;
+		try {
+			const p = wirePause(env, env);
+			ui.onPick(1);
+			r.handle(h.pid, outbox.at(-1));
+			deliver(); // reforge and the closed lvl; the server unfreezes on its next tick
+			assert.equal(game.frozen, true);
+			if (order.startsWith('hidden')) {
+				p.visibility(true);
+				r.updateFrozen(); deliver(); // pause:false reaches the hidden tab
+			} else {
+				r.updateFrozen(); deliver();
+				assert.equal(game.frozen, false);
+				p.visibility(true);
+			}
+			assert.equal(p.sentPause.filter((m) => m.v === true).length, 1, 'one pause command');
+			assert.equal(r.frozen, true); assert.equal(r.paused, true); assert.equal(game.menuPause, true);
+			const time = r.time;
+			for (let i = 0; i < 60; i++) r.step(1 / 30);
+			assert.equal(r.time, time, 'the hidden solo run stands');
+			advance(60000);
+			p.visibility(false);
+			assert.ok(backShown(box), 'the result is still there to read');
+			p.key('Escape');
+			assert.equal(game.menuPause, false);
+			advance(FLIP_MS + READ_MS);
+			assert.equal(ui.levelup.hidden, true);
+		} finally { restore(); }
+	});
+}

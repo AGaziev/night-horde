@@ -227,6 +227,9 @@ net.on('pause', (msg) => {
 	ui.showPause(game.menuPause);
 	input.setEnabled(!game.menuPause);
 	ui.pauseForge(game.menuPause); // #81: the result's reading time stands still under the pause menu
+	// The run went on while the tab is in the background (e.g. a «Кузня удачи» pick with nothing queued was
+	// confirmed after the tab was hidden): the solo run pauses itself now, as on `visibilitychange`.
+	if (!msg.on && document.hidden) togglePause(true);
 });
 
 function togglePause(on = !game.menuPause) {
