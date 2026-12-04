@@ -664,6 +664,15 @@ input[type="text"]:focus { border-color: var(--accent); }
 	animation: toast 3.2s ease forwards;
 }
 .toast.info { background: rgba(16, 24, 40, 0.95); border-color: rgba(100, 181, 246, 0.6); }
+/* Phones (#128): compact toasts, at most the two newest, clamped to three lines; portrait keeps them below the HUD
+   and boss bar, landscape keeps the strip under the timer. Either way they stay above the hero in the screen centre. */
+@media (max-width: 560px), (max-height: 500px) {
+	.toasts { gap: 6px; }
+	.toast { padding: 6px 10px; border-radius: 8px; font-size: 0.78rem; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+	.toast:nth-last-child(n+3) { display: none; }
+}
+@media (max-width: 560px) and (min-height: 501px) { .toasts { top: 128px; } }
+@media (max-height: 500px) { .toasts { top: 64px; } }
 @keyframes toast {
 	0% { opacity: 0; transform: translateY(-8px); }
 	8% { opacity: 1; transform: none; }
