@@ -1,5 +1,7 @@
 // Issue #128: a burst of real event toasts (elite, affinity, outpost) during a run on a phone stays compact and off the
-// hero in the screen centre; desktop keeps four full toasts. Real server and client, desktop and phone emulation.
+// hero in the screen centre; desktop keeps four full toasts. A second scene (CEO review): the two long affinity toasts
+// «Вязкость» and «Наводка» together leave the hero's head and 40 px of the fight above it clear. Real server and
+// client, desktop and phone emulation (portrait and landscape).
 // PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs REVIEW_OUTPUT=/tmp/phone-toasts [UI_BASE=origin/main] node pm/phone-toasts-browser.mjs
 import assert from 'node:assert/strict'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process'; import { once } from 'node:events'; import { setTimeout as wait } from 'node:timers/promises';
@@ -21,7 +23,7 @@ try {
 	assert.ok(ready, 'server up');
 	browser = await chromium.launch({ headless: true, args: ['--mute-audio'] });
 	for (const [name, viewport, touch] of [['desktop-1280x800', { width: 1280, height: 800 }, false], ['390x844', { width: 390, height: 844 }, true],
-		['320x568', { width: 320, height: 568 }, true], ['844x390', { width: 844, height: 390 }, true]]) {
+		['375x667', { width: 375, height: 667 }, true], ['320x568', { width: 320, height: 568 }, true], ['844x390', { width: 844, height: 390 }, true], ['568x320', { width: 568, height: 320 }, true]]) {
 		const context = await browser.newContext({ viewport, isMobile: touch, hasTouch: touch, deviceScaleFactor: touch ? 2 : 1 });
 		const page = await context.newPage(); const errors = []; page.on('pageerror', e => errors.push(e.message));
 		await page.route('**/js/main.js', async route => { const res = await route.fetch(); return route.fulfill({ response: res, body: (await res.text()) + '\nwindow.__pt={game,net,ui};' }); });
@@ -33,13 +35,30 @@ try {
 		await page.locator('#lobby-start').scrollIntoViewIfNeeded(); await tap('#lobby-start');
 		await page.waitForFunction(() => window.__pt.game.running && window.__pt.game.latest(), null, { timeout: 15000 });
 		await wait(800);
+		const shown = () => page.evaluate(() => [...document.querySelectorAll('#toasts .toast')].map(n => n.getBoundingClientRect()).filter(b => b.height).map(b => ({ x: b.x, y: b.y, w: b.width, h: b.height })));
+		const clear = () => page.evaluate(() => { document.getElementById('toasts').replaceChildren(); });
 		await page.evaluate(list => list.forEach(m => window.__pt.ui.toast(m, 'info')), TOASTS); await wait(400);
-		const boxes = await page.evaluate(() => [...document.querySelectorAll('#toasts .toast')].map(n => n.getBoundingClientRect()).filter(b => b.height).map(b => ({ x: b.x, y: b.y, w: b.width, h: b.height })));
+		const boxes = await shown();
 		const { width: W, height: H } = viewport, hero = { x: W / 2 - 24, y: H / 2 - 36, w: 48, h: 60 }; // sprite and name label
 		const hpBottom = await page.evaluate(() => document.querySelector('.hud-top').getBoundingClientRect().top + 16);
-		results.push({ viewport: name, touch, shown: boxes.length, share: +(boxes.reduce((s, b) => s + b.w * b.h, 0) / (W * H)).toFixed(3),
-			onHero: boxes.some(b => hit(b, hero)), top: Math.round(Math.min(...boxes.map(b => b.y))), hpBottom: Math.round(hpBottom), errors });
 		await page.screenshot({ path: path.join(out, `${name}.png`) });
+		// The CEO scene: «Вязкость» and «Наводка» as main.js words them, with the longest weapon names of their roles.
+		await clear();
+		await page.evaluate(async () => {
+			const { AFFINITY, WEAPONS } = await import('/shared/content.js');
+			const longest = (role) => Object.values(WEAPONS).filter(w => w.role === role).map(w => w.name).sort((a, b) => b.length - a.length)[0];
+			for (const id of ['drag', 'aim']) {
+				const A = AFFINITY[id];
+				window.__pt.ui.toast(`≈ Сродство «${A.name}»: ${longest(A.roles[0])} + ${longest(A.roles[1])} — ${A.desc}`, 'info');
+			}
+		});
+		await wait(400);
+		const aff = await shown();
+		const head = H / 2 - 18; // the sprite top (CEO measured 177.2 at 844×390), the name label sits above it
+		await page.screenshot({ path: path.join(out, `${name}-affinity.png`) });
+		results.push({ viewport: name, touch, shown: boxes.length, share: +(boxes.reduce((s, b) => s + b.w * b.h, 0) / (W * H)).toFixed(3),
+			onHero: boxes.some(b => hit(b, hero)), top: Math.round(Math.min(...boxes.map(b => b.y))), hpBottom: Math.round(hpBottom),
+			affinity: { shown: aff.length, bottom: Math.round(Math.max(...aff.map(b => b.y + b.h))), head: Math.round(head), lines: await page.evaluate(() => [...document.querySelectorAll('#toasts .toast')].map(n => Math.round(n.getBoundingClientRect().height / parseFloat(getComputedStyle(n).lineHeight)))) }, errors });
 		await context.close();
 	}
 } finally { await browser?.close(); child.kill(); await exited; fs.rmSync(dir, { recursive: true, force: true }); }
@@ -52,6 +71,8 @@ for (const r of results) {
 	if (r.touch) {
 		assert.ok(r.shown <= 2, `${r.viewport}: at most two toasts, got ${r.shown}`);
 		assert.ok(r.share < 0.2, `${r.viewport}: toasts take ${r.share} of the screen`);
+		assert.equal(r.affinity.shown, 2, `${r.viewport}: both affinity toasts shown`);
+		assert.ok(r.affinity.bottom <= r.affinity.head - 40, `${r.viewport}: affinity toasts end at ${r.affinity.bottom}, the hero's head is at ${r.affinity.head}`);
 	} else assert.equal(r.shown, 4, 'desktop keeps four toasts');
 }
-console.log('Phone toasts: at most two compact toasts off the hero and under 20% of the screen; desktop keeps four: OK');
+console.log('Phone toasts: at most two compact toasts off the hero and under 20% of the screen, two affinity toasts end 40 px above the hero; desktop keeps four: OK');
