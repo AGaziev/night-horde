@@ -14,6 +14,7 @@ const uiSource = fs.readFileSync(new URL('../public/js/ui.js', import.meta.url),
 	.replace("'./game.js'", JSON.stringify(gameUrl));
 const mainSource = fs.readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
 const FLIP_MS = 280, READ_MS = 5000;
+let forgeText; // the actual ui.js reforgeMessage, used by the main.js `reforge` handler
 
 class Node {
 	constructor(tag = 'div') {
@@ -57,7 +58,8 @@ async function harness({ reduce = false } = {}) {
 	performance.now = () => clock;
 	globalThis.setTimeout = (fn, ms) => { const t = { fn, at: clock + ms }; timers.push(t); return t; };
 	globalThis.clearTimeout = (t) => { timers = timers.filter((x) => x !== t); };
-	const { UI } = await import('data:text/javascript;base64,' + Buffer.from(uiSource).toString('base64'));
+	const { UI, reforgeMessage } = await import('data:text/javascript;base64,' + Buffer.from(uiSource).toString('base64'));
+	forgeText = reforgeMessage;
 	const { Game } = await import(gameUrl);
 	const ui = Object.create(UI.prototype); ui.levelup = node('levelup'); ui.offerKey = ''; ui.revealTimers = [];
 	node('levelup-continue').hidden = true;
@@ -91,7 +93,7 @@ function wire(ui, Game, r, sent, pid) {
 	const input = {}, sounds = [], sound = { card: (k) => sounds.push(k), legendary: () => sounds.push('legendary') };
 	const paused = [];
 	new Function('net', 'game', 'ui', 'sound', lvl)(net, game, ui, sound);
-	new Function('net', 'game', 'ui', 'sound', 'togglePause', reforge)(net, game, ui, sound, (on) => paused.push(on));
+	new Function('net', 'game', 'ui', 'sound', 'togglePause', 'reforgeMessage', reforge)(net, game, ui, sound, (on) => paused.push(on), forgeText);
 	new Function('game', 'ui', 'input', 'sound', actions)(game, ui, input, sound);
 	let seen = 0;
 	const deliver = () => {
