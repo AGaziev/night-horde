@@ -284,6 +284,12 @@ net.on('late-joined', (msg) => {
 	if (msg.pid === state.me) return;
 	ui.toast(msg.arena ? `${msg.name} вступает в бой (ур. ${msg.level})` : `${msg.name} догоняет отряд`, 'info');
 });
+// The window closed before the last catch-up card: back to the menu with the reason (the server already let us out).
+net.on('late-closed', (msg) => {
+	if (ui.screen !== 'late') return;
+	goMenu();
+	ui.toast(msg.msg || 'Время на подготовку вышло');
+});
 $('late-leave').addEventListener('click', () => {
 	net.send({ t: 'leave' });
 	goMenu();

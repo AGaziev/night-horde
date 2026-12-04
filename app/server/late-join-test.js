@@ -217,6 +217,78 @@ try {
 		assert.equal(to(sent, 3, 'late').length, 0);
 		assert.equal(to(sent, 3, 'start').length, 1);
 	}
+	// --- 6. the window also applies on arrival: a draft begun in time cannot step into the finale (CEO, PR #97) ---
+	const draftAllowed = (room, sent, pid) => {
+		for (let i = 0; i < 100 && room.lateDrafts.has(pid); i++) {
+			const offer = last(sent, pid, 'lvl');
+			room.handle(pid, { t: 'pick', i: 0, offerEpoch: offer.offerEpoch });
+			if (room.lateDrafts.has(pid) && last(sent, pid, 'lvl').offerEpoch === offer.offerEpoch) room.handle(pid, { t: 'skip', offerEpoch: offer.offerEpoch });
+		}
+	};
+	{
+		// Inside: the last card at 599.9 s of the night still lets the hero in.
+		const { hub, room, sent } = setup({ time: 590 });
+		hub.handle(3, { t: 'join', code: room.code });
+		assert.equal(last(sent, 3, 'late').until, 600, 'the draft knows its deadline');
+		room.time = 599.9;
+		draftAllowed(room, sent, 3);
+		assert.ok(room.heroes.has(3), 'arrival before 10:00 is allowed');
+		assert.equal(to(sent, 3, 'late-closed').length, 0);
+	}
+	{
+		// Outside: the draft started at 590 s ends at 600 s (no tick in between): no arrival, a clear message, out of the room.
+		const { hub, room, sent } = setup({ time: 590 });
+		hub.handle(3, { t: 'join', code: room.code });
+		room.time = 600;
+		const modeHp = room.modeHp;
+		draftAllowed(room, sent, 3);
+		assert.equal(room.heroes.has(3), false, 'no arrival at 10:00');
+		assert.equal(room.heroes.size, 2);
+		assert.equal(room.modeHp, modeHp, 'the group is not rescaled');
+		assert.match(last(sent, 3, 'late-closed').msg, /Время на подготовку вышло/);
+		assert.equal(to(sent, 3, 'start').length, 0);
+		assert.equal(room.members.has(3), false, 'the latecomer is out of the room');
+		assert.equal(hub.players.get(3).room, null);
+		assert.equal(room.lateDrafts.size, 0);
+	}
+	{
+		// The window closes while the latecomer is still choosing: the next tick ends the draft.
+		const { hub, room, sent } = setup({ time: 599.9 });
+		hub.handle(3, { t: 'join', code: room.code });
+		assert.ok(room.lateDrafts.has(3));
+		for (let i = 0; i < TICK_HZ / 2; i++) room.tick(1 / TICK_HZ);
+		assert.ok(room.time >= 600);
+		assert.equal(room.lateDrafts.size, 0, 'the open draft is closed by the clock');
+		assert.equal(to(sent, 3, 'late-closed').length, 1);
+		assert.equal(hub.players.get(3).room, null);
+	}
+	{
+		// CEO scenario: the draft is open when the finale is already active — the Lord's hp and the group stay as they were.
+		const { hub, room, sent } = setup({ time: 590 });
+		hub.handle(3, { t: 'join', code: room.code });
+		const lord = { finLord: true, boss: true, hp: 553803, maxHp: 553803, dmg: 10, dmgMul: 1 };
+		room.enemies.push(lord);
+		room.fin = { cx: 0, cy: 0, r: 500, r1: 400, lord };
+		room.time = 826;
+		draftAllowed(room, sent, 3);
+		assert.equal(room.heroes.has(3), false, 'never into the Lord fight');
+		assert.equal(lord.hp, 553803, 'the active Lord keeps his hp');
+		assert.equal(room.heroes.size, 2);
+		assert.match(last(sent, 3, 'late-closed').msg, /Время на подготовку вышло/);
+	}
+	{
+		// The same holds for a bare Room (no hub): the member is removed.
+		const { hub, room, sent } = setup({ mode: 'lunch', time: 390 });
+		hub.handle(3, { t: 'join', code: room.code });
+		assert.equal(last(sent, 3, 'late').until, 400, 'lunch deadline 6:40');
+		room.onLateClosed = null;
+		room.time = 400;
+		draftAllowed(room, sent, 3);
+		assert.equal(room.heroes.has(3), false);
+		assert.equal(room.members.has(3), false);
+	}
+	console.log('arrival window: 599.9 s in, 600 s out, closed by the clock, never into the active finale: OK');
+
 	// A solo run: the host's open offer still holds the clock; the drafter's does not.
 	{
 		const sent = [];

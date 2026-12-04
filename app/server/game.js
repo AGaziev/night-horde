@@ -1583,14 +1583,29 @@ export class Room {
 		return null;
 	}
 
+	lateUntil() {
+		return Math.min(this.runLength * LATE_JOIN_WINDOW, this.finPlan?.warn ?? Infinity);
+	}
+
+	// The same window guards the start of a draft and the actual arrival on the field.
 	lateWindowOpen() {
-		const until = Math.min(this.runLength * LATE_JOIN_WINDOW, this.finPlan?.warn ?? Infinity);
-		return this.state === 'play' && !this.fin && this.time < until;
+		return this.state === 'play' && !this.fin && this.time < this.lateUntil();
+	}
+
+	// The draft outlived the window: no arrival, the player learns why and leaves the room (the hub sets onLateClosed).
+	closeLate(h) {
+		if (this.lateDrafts.get(h.pid) !== h) return;
+		this.lateDrafts.delete(h.pid);
+		h.offer = null;
+		h.queue = 0;
+		this.send(h.pid, { t: 'late-closed', msg: 'Время на подготовку вышло: забег близится к концу, войти уже нельзя' });
+		if (this.onLateClosed) this.onLateClosed(h.pid);
+		else this.removePlayer(h.pid);
 	}
 
 	lateMsg(h) {
 		return {
-			t: 'late', code: this.code, mode: this.mode, len: this.runLength, time: Math.round(this.time),
+			t: 'late', code: this.code, mode: this.mode, len: this.runLength, time: Math.round(this.time), until: Math.floor(this.lateUntil()),
 			hero: h.hero, level: h.level, picks: h.offer ? h.queue + 1 : 0,
 			players: [...this.heroes.values()].map((o) => ({ pid: o.pid, name: o.name, hero: o.hero, color: o.color, level: o.level })),
 		};
@@ -1631,6 +1646,7 @@ export class Room {
 	// The last catch-up card is taken: the hero appears next to a random living ally.
 	admitLate(h) {
 		if (this.state !== 'play' || this.lateDrafts.get(h.pid) !== h || !this.members.has(h.pid)) return;
+		if (!this.lateWindowOpen()) { this.closeLate(h); return; }
 		this.lateDrafts.delete(h.pid);
 		const allies = [...this.heroes.values()];
 		const living = allies.filter((o) => o.st === 0);
@@ -1718,6 +1734,7 @@ export class Room {
 
 	step(dt) {
 		if (this.state !== 'play') return;
+		if (this.lateDrafts.size && !this.lateWindowOpen()) for (const h of [...this.lateDrafts.values()]) this.closeLate(h);
 		if (this.frozen) {
 			this.updateFrozen();
 			if (this.frozen) return;
@@ -6065,6 +6082,7 @@ export class Hub {
 				this.leaveRoom(pid);
 				const room = new Room(this.newCode(), this.send);
 				room.onRunEnd = this.onRunEnd;
+				room.onLateClosed = (pid) => this.leaveRoom(pid);
 				room.setMode(msg.mode);
 				this.rooms.set(room.code, room);
 				room.addPlayer(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid);
