@@ -2563,7 +2563,8 @@ export class Room {
 		if (e.shotT <= 0 && d < keep[1] + 150 && !(e.aimAfter > this.time)) {
 			// Aim where the target will be in `lead` s if it keeps moving (the lane shows it; turning dodges).
 			const moving = target.movedT !== undefined && this.time - target.movedT < 0.3;
-			const lead = moving ? E.lead * target.speed * (target.mods?.speedMul ?? 1) : 0;
+			// The hero's real speed: run modifiers and the map ground («Гиблая топь» slows heroes in pools, Issue #34).
+			const lead = moving ? E.lead * target.speed * (target.mods?.speedMul ?? 1) * mapSpeedAt(this.runMap, target.x, target.y) : 0;
 			const tx = target.x + (target.mvx ?? 0) * lead, ty = target.y + (target.mvy ?? 0) * lead;
 			const l = Math.hypot(tx - e.x, ty - e.y) || 1;
 			e.bvx = (tx - e.x) / l;

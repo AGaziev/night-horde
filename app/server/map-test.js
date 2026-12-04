@@ -152,6 +152,29 @@ import { MAPS, MAP_IDS, DEFAULT_MAP, mapOf, sanitizeMap, mapSpeedAt, mirePoolAt,
 	console.log(`enemies in a pool move at ×${MIRE_SLOW}, on dry ground and on the field at ×1: OK`);
 }
 
+// 4b. Трубач aims at the hero's real speed: in a pool the lead shrinks with the slowdown (no free dodge on the mire).
+{
+	const pool = mirePoolAt(3, 1) ?? mirePoolAt(4, 1) ?? mirePoolAt(5, 2);
+	const aimAt = (map, x, y) => {
+		const r = new Room('AIM', () => {});
+		r.setMap(map);
+		r.addPlayer(1, 'Цель', 'knight');
+		r.start();
+		const h = r.heroes.get(1);
+		h.x = x; h.y = y; h.movedT = r.time; h.mvx = 0; h.mvy = 1;
+		const e = r.spawnEnemy('sniper', [h], 1, [x - 400, y]);
+		e.shotT = 0; e.aimAfter = 0;
+		r.sniperTick(e, h, 400, 1 / TICK_HZ);
+		return Math.atan2(e.bvy, e.bvx); // the lane turns towards where the hero will be
+	};
+	const dryLead = aimAt('mire', 0, 0), wetLead = aimAt('mire', pool.x, pool.y), fieldLead = aimAt('field', pool.x, pool.y);
+	assert.ok(dryLead > 0, 'a moving hero is led');
+	assert.ok(Math.abs(fieldLead - dryLead) < 1e-9, 'the field aims as before');
+	const lead = (a) => Math.tan(a) * 400;
+	assert.ok(Math.abs(lead(wetLead) / lead(dryLead) - MIRE_SLOW) < 1e-9, `lead in a pool ×${lead(wetLead) / lead(dryLead)}`);
+	console.log(`Трубач leads a hero in a pool by ×${MIRE_SLOW} of the dry lead, the field is unchanged: OK`);
+}
+
 // 5. A map never changes the run length, bosses, peaks or the finale plan.
 {
 	for (const mode of Object.keys(MODES)) {
