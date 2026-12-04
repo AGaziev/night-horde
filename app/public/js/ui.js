@@ -717,6 +717,11 @@ export class UI {
 			if (c.kind === 'ember') card.appendChild(el('div', 'card-level', `×${c.level}`));
 			if (c.draft) card.appendChild(el('div', 'card-hint card-hint-rec', c.draft === 'fit' ? '★ Для текущей сборки' : '↗ Другое направление'));
 			if (c.rec) card.appendChild(el('div', 'card-hint card-hint-rec', c.rec === 2 ? '★ рекомендуем: оружия мало для середины забега' : '★ рекомендуем: одного оружия мало'));
+			// #147: a duo level-up spends the lineage of its higher parts; the card names that price.
+			if (Array.isArray(c.lineage) && c.lineage.length === 2) {
+				const x = (v) => `×${Number(v).toFixed(2).replace('.', ',')}`;
+				card.appendChild(el('div', 'card-now', `Наследие частей: ${x(c.lineage[0])} → ${x(c.lineage[1])}`));
+			}
 			if (c.rerolls > 0) card.appendChild(el('div', 'card-hint', `🎲 +${c.rerolls} «Перебросить»`));
 			// Weapons at 4–5 show what they evolve into.
 			const evoId = c.kind === 'weapon' && c.level >= 4 ? EVO_BY_WEAPON[c.id] : null;

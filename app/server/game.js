@@ -1063,7 +1063,11 @@ export class Room {
 			const W = weaponDef(id);
 			if (h.banned.has('weapon:' + id)) continue;
 			if (w) {
-				if (w.lvl < weaponMaxLevel(id)) ups.push({ id, kind: 'weapon', name: W.name, icon: W.icon, desc: upgradeDesc(id, w.lvl + 1), level: w.lvl + 1, duo: DUOS[id] ? 1 : undefined });
+				if (w.lvl < weaponMaxLevel(id)) {
+					const up = { id, kind: 'weapon', name: W.name, icon: W.icon, desc: upgradeDesc(id, w.lvl + 1), level: w.lvl + 1, duo: DUOS[id] ? 1 : undefined };
+					this.lineageNote(h, up);
+					ups.push(up);
+				}
 			} else if (WEAPONS[id] && !h.fused.has(id) && !h.evolved.has(id) && h.weapons.size < MAX_WEAPONS) {
 				const card = { id, kind: 'weapon', name: W.name, icon: W.icon, desc: W.desc, level: 1 };
 				newW.push(card);
@@ -1195,12 +1199,22 @@ export class Room {
 			c.add = Math.max(1, Math.min(weaponMaxLevel(c.id) - from, R.levels));
 			c.level = from + c.add;
 			c.desc = from ? upgradeDesc(c.id, c.level, from) : WEAPONS[c.id].desc;
+			this.lineageNote(h, c);
 			if (R.rerolls) c.rerolls = R.rerolls;
 			else delete c.rerolls;
 		} else {
 			c.val = passiveStep(c.id, rar);
 			c.desc = passiveDesc(c.id, c.val);
 		}
+	}
+
+	// #147: a duo level-up lifts its parts to the new design level, so the lineage multiplier of higher parts shrinks.
+	// The card shows it (`lineage: [now, after]`) whenever it changes; the levels are tuned so the level-up still gains.
+	lineageNote(h, c) {
+		const w = DUOS[c.id] ? h.weapons.get(c.id) : null;
+		const now = w ? duoLineagePower(w.lvl, w.parts ?? []) : 1, after = w ? duoLineagePower(c.level, w.parts ?? []) : 1;
+		if (w && now - after > 0.004) c.lineage = [now, after];
+		else delete c.lineage;
 	}
 
 	// One entry per owned item: slots and item kinds do not bias the random choice.
@@ -1273,7 +1287,7 @@ export class Room {
 				if (c.kind === kind && c.id === id) {
 					const rebased = { ...c, level: result.to + 1 };
 					if (c.rar !== undefined) this.setRarity(h, rebased, c.rar);
-					else rebased.desc = upgradeDesc(id, rebased.level);
+					else { rebased.desc = upgradeDesc(id, rebased.level); this.lineageNote(h, rebased); }
 					return rebased;
 				}
 				return c;
@@ -1285,7 +1299,7 @@ export class Room {
 			else for (const c of h.offer) if (c.kind === kind && c.id === id) {
 				c.level = result.to + 1;
 				if (c.rar !== undefined) this.setRarity(h, c, c.rar);
-				else if (kind === 'weapon') c.desc = upgradeDesc(id, c.level);
+				else if (kind === 'weapon') { c.desc = upgradeDesc(id, c.level); this.lineageNote(h, c); }
 			}
 		}
 		if (source !== 'forge' && h.offer) this.sendOffer(h);
@@ -5048,10 +5062,15 @@ export class Room {
 			this.breakAround(cx, h.y, range / 2, h);
 		}
 		const n = L.traps;
+		// #147: the second trap goes behind only when an enemy is there; against a lone target (a boss) both traps land
+		// on its side, a trap-width apart — a level III upgrade must not lose damage to a trap nobody steps on.
+		const back = n > 1 && this.grid.query(h.x - (dir * range) / 2, h.y, range / 2 + width / 2 + MAX_ENEMY_R, this.q2)
+			.some((e) => !e.dead && (e.x - h.x) * dir < 0);
 		for (let k = 0; k < n; k++) {
-			const d = k % 2 === 0 ? dir : -dir;
+			const d = k % 2 === 0 || back ? (k % 2 === 0 ? dir : -dir) : dir;
+			const lane = !back && k > 0 ? (k % 2 ? 1 : -1) * L.radius * 2 : 0;
 			this.layTrap(h, {
-				x: h.x + d * range * 0.9, y: h.y + (Math.random() - 0.5) * width, r: L.radius * h.mods.areaMul, dmg: L.trapDmg * h.mods.dmgMul,
+				x: h.x + d * range * 0.9, y: h.y + lane + (Math.random() - 0.5) * width, r: L.radius * h.mods.areaMul, dmg: L.trapDmg * h.mods.dmgMul,
 				root: L.root * h.mods.ctrlMul * h.mods.durMul, max: L.max, src: SRC.abatis,
 			});
 		}

@@ -1082,7 +1082,9 @@ export const DUOS = {
 		levels: [
 			{ dmg: 29, cd: 1.1, range: 140, width: 50, traps: 1, max: 6, trapDmg: 36, root: 1.3, radius: 30, rootMul: 1.5 },
 			{ dmg: 36, cd: 1.0, range: 150, width: 52, traps: 1, max: 7, trapDmg: 46, root: 1.5, radius: 31, rootMul: 1.5 },
-			{ dmg: 47, cd: 0.9, range: 165, width: 56, traps: 2, max: 8, trapDmg: 59, root: 1.7, radius: 32, rootMul: 1.5 },
+			// #147: III must beat II with the 4+5 lineage (×1.33) on a lone moving boss: 47/59 → 53/66 plus the second trap
+			// laid on the target's side when nobody is behind (abatisSwing) — +22% over II (the base step was +18%).
+			{ dmg: 53, cd: 0.9, range: 165, width: 56, traps: 2, max: 8, trapDmg: 66, root: 1.7, radius: 32, rootMul: 1.5 },
 		],
 	},
 	harpoon: {
