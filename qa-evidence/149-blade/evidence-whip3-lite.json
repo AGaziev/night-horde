@@ -1,0 +1,20 @@
+[
+  {
+    "tag": "whip3",
+    "revision": "candidate",
+    "mobile": false,
+    "lite": true,
+    "swings": 14,
+    "arcs": 14,
+    "errors": []
+  },
+  {
+    "tag": "whip3",
+    "revision": "candidate",
+    "mobile": true,
+    "lite": true,
+    "swings": 12,
+    "arcs": 12,
+    "errors": []
+  }
+]
