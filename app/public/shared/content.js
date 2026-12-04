@@ -824,7 +824,17 @@ export const MAX_DUOS = 2;
 export const DUO_INHERIT_POWER = 1; // compatibility export; no component attacks use it
 export const DUO_SIGNATURE_POWER = 1;
 export const duoPartLevel = (level) => Math.min(5, level + 2);
-export const duoLineagePower = (level, parts = []) => 1 + 0.04 * parts.reduce((n, p) => n + Math.max(0, p.lvl - duoPartLevel(level)), 0);
+// #147: a part above the duo's design level (I ↔ 3+3, II ↔ 4+4, III ↔ 5+5) keeps the power it grew. A weapon grows ×1.5
+// from level 3 to 4 and ×2.5 to 5 (median of the 18 duo parts, crowd and boss, pm/duo-fusion-bench.mjs), so 3+4 → I is
+// ×1.25 and 4+5 → II ×1.33; equal pairs stay ×1, and as the duo levels up its parts reach the design level and it fades to 1.
+export const DUO_PART_POWER = [0, 0.3, 0.6, 1, 1.5, 2.5];
+const partPower = (lvl) => DUO_PART_POWER[Math.max(1, Math.min(5, lvl | 0))];
+export const duoLineagePower = (level, parts = []) => {
+	if (!parts.length) return 1;
+	const design = duoPartLevel(level);
+	const have = parts.reduce((n, p) => n + partPower(Math.max(p.lvl, design)), 0);
+	return Math.round((have / (parts.length * partPower(design))) * 1000) / 1000;
+};
 export const DUO_MIN_LEVEL = 3;
 export const DUO_MAX_LEVEL = 3;
 export const DUO_DEFER_OFFERS = 2; // a declined duo card comes back after this many offers
