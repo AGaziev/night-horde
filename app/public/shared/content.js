@@ -176,9 +176,9 @@ export const FINALE = {
 	killFloor: 0.01,
 	// Every attack: windup (≥ WARN_MIN, a warn circle / lane / spokes that match the hit) → hit → window: the Lord stands
 	// for `open` s and takes ×openMul damage. Then `gap[phase − 1]` s of walking before the next windup.
-	open: 1.8,
+	open: 1.6,
 	openMul: 1.35,
-	gap: [1.2, 0.8, 0.4],
+	gap: [1.0, 0.6, 0.3],
 	// Rotation by phase; the third phase is the rage. wave: a shock ring around him; ring: needles along the drawn spokes
 	// (twice in the rage); charge: a lane at the current target; zone: darkness under the heroes (targets by phase).
 	order: [['wave', 'ring', 'zone'], ['charge', 'wave', 'zone', 'ring'], ['charge', 'zone', 'ring', 'wave']],
@@ -186,11 +186,13 @@ export const FINALE = {
 		wave: { warn: 1.2, r: 200, dmg: 38 },
 		ring: { warn: 1.2, shots: 16, speed: 220, dmg: 17, life: 2.6, again: 0.45 },
 		charge: { warn: 1.2 },
-		zone: { warn: 1.3, r: 95, dmg: 34, targets: [1, 2, 4] },
+		// combo: in a group, from the second phase every other attack also drops darkness under this many heroes (the
+		// per-hit damage stays below «two mistakes and down», the pressure comes from tempo).
+		zone: { warn: 1.3, r: 95, dmg: 34, targets: [1, 2, 4], combo: [0, 1, 1] },
 	},
 	// × the regular final-boss hp, index = players − 1 (the last one for bigger groups)
 	// v43 (#42): the packs no longer eat the group's damage — 2–4 players get a lighter Lord at night.
-	hpMul: { night: [2.5, 1.25, 1.1, 1.2], lunch: [2.5, 1, 1, 1] },
+	hpMul: { night: [2.5, 1.35, 1.1, 1.2], lunch: [2.5, 1, 1, 1] },
 	dmgMul: [1, 1.3, 1.1, 1],      // the Lord's hits in the finale (lever)
 	rageRevive: true,                   // groups: every downed hero who is online rises once, at the second phase
 	// v23, 3+ players (#9FKPYY): the ray comes at the second phase or at this share of the fight, whichever is first — and

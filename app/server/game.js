@@ -2687,32 +2687,40 @@ export class Room {
 		const order = FINALE.order[f.phase - 1];
 		const kind = e.atk = order[e.atkI++ % order.length];
 		this.runLog?.finAttack(kind);
-		if (kind === 'charge') {
-			const E = e.def, l = d || 1;
-			e.bvx = d > 1 ? (t.x - e.x) / l : 1;
-			e.bvy = d > 1 ? (t.y - e.y) / l : 0;
-			e.bs = 'aim';
-			e.bt = e.windT = A.charge.warn;
-			const len = E.dashSpeed * E.dashTime;
-			this.fx.push(['bline', Math.round(e.x), Math.round(e.y), Math.round(e.x + e.bvx * len), Math.round(e.y + e.bvy * len), Math.round(e.r * 2), round3(A.charge.warn)]);
-			return true;
-		}
 		const W = A[kind];
+		if (kind !== 'zone' && this.heroes.size >= 2) this.lordZone(e, A.zone.combo[f.phase - 1]);
+		if (kind === 'charge') return this.lordCharge(e, t, d);
 		e.bs = 'wind';
 		e.bt = e.windT = W.warn;
 		if (kind === 'wave') this.addBlast(e.x, e.y, W.r, W.dmg * e.dmgMul, 0, null, 9, W.warn, SRC_NONE, 'boss:wave');
-		else if (kind === 'zone') {
-			const pool = [...this.heroes.values()].filter((h) => h.st === 0);
-			for (let n = Math.min(pool.length, W.targets[f.phase - 1]); n > 0; n--) {
-				const h = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
-				this.addBlast(h.x, h.y, W.r, W.dmg * e.dmgMul, 0, null, 9, W.warn, SRC_NONE, 'boss:zone');
-			}
-		} else {
+		else if (kind === 'zone') this.lordZone(e, W.targets[f.phase - 1]);
+		else {
 			// The needles fly along these spokes: chosen now, drawn now, fired along the same angles.
 			e.ringA = Math.round(Math.random() * Math.PI * 1000) / 1000;
 			this.fx.push(['lspk', Math.round(e.x), Math.round(e.y), e.ringA, W.shots, Math.round(W.speed * W.life), round3(W.warn)]);
 		}
 		return true;
+	}
+
+	// A charge along a lane of his diameter at the current target.
+	lordCharge(e, t, d) {
+		const E = e.def, l = d || 1, warn = FINALE.atk.charge.warn;
+		e.bvx = d > 1 ? (t.x - e.x) / l : 1;
+		e.bvy = d > 1 ? (t.y - e.y) / l : 0;
+		e.bs = 'aim';
+		e.bt = e.windT = warn;
+		const len = E.dashSpeed * E.dashTime;
+		this.fx.push(['bline', Math.round(e.x), Math.round(e.y), Math.round(e.x + e.bvx * len), Math.round(e.y + e.bvy * len), Math.round(e.r * 2), round3(warn)]);
+		return true;
+	}
+
+	// Darkness under `n` random living heroes: the circle is the mark, standing in it when it lands hurts.
+	lordZone(e, n) {
+		const Z = FINALE.atk.zone, pool = [...this.heroes.values()].filter((h) => h.st === 0);
+		for (n = Math.min(pool.length, n); n > 0; n--) {
+			const h = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+			this.addBlast(h.x, h.y, Z.r, Z.dmg * e.dmgMul, 0, null, 9, Z.warn, SRC_NONE, 'boss:zone');
+		}
 	}
 
 	lordOpen(e) {

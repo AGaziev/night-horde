@@ -357,6 +357,19 @@ assert.equal(PROTO, 37);
 		run(r, A.zone.warn + 0.1, null, true);
 		assert.deepEqual(got, [[marked[0].pid, 'boss:zone']], 'stood in it — hurt; stepped out or unmarked — not');
 	}
+	// combo: in a group, from the second phase, every other attack drops darkness under one hero too; never solo or in phase 1.
+	for (const [n, phase, want] of [[3, 2, 1], [3, 1, 0], [1, 3, 0]]) {
+		const r = room(n);
+		const lord = toFight(r);
+		run(r, FINALE.lordSpawnWarn + 0.1);
+		r.fin.phase = phase;
+		force(r, lord, 'wave');
+		const n0 = fxOf(r, 'warn').length;
+		run(r, dt);
+		const zs = fxOf(r, 'warn').slice(n0).filter((f) => f[4] === A.zone.r);
+		assert.equal(zs.length, want, `${n} players, phase ${phase}: darkness with the wave ${zs.length}`);
+		assert.ok(zs.every((f) => f[5] >= WARN_MIN));
+	}
 	// charge: only from the second phase, along a lane of his diameter at the target.
 	{
 		const r = room(1);
