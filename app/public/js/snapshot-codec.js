@@ -2,7 +2,8 @@
 // fx packed into a token string. Shared by the client decoder and server/snapshot-codec.js.
 // Format reference: DESIGN.md, «Снимок s».
 
-export const PROTO = 36; // Run maps (Issue #34): the client predicts «Гиблая топь» pools; older pages reload.
+export const PROTO = 37; // Run maps (Issue #34): the client predicts «Гиблая топь» pools; older pages reload.
+// 36: reserved by Issue #9 (late join, merged before the maps); a 36 page has no mire prediction and must reload too.
 // 35: Daily, dash epochs and separate support/gift state.
 // 25: telegraphs age on the server time of their snapshot; old pages reload (Issue #23).
 // 24: offer actions carry offerEpoch; old pages reload before asynchronous reforge replacements.
