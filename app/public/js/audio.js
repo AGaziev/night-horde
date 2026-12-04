@@ -19,7 +19,7 @@ const LIMITS = {
 	bolt: [0.05, 2], knife: [0.05, 2], sickle: [0.08, 2], icedisc: [0.08, 2], spear: [0.08, 2],
 	slash: [0.06, 2], tslash: [0.1, 2], zap: [0.07, 2], thunder: [0.25, 1],
 	boom: [0.06, 3], lob: [0.08, 2], orb: [0.2, 2], eshot: [0.08, 2], warn: [0.1, 2],
-	frost: [0.2, 2], shard: [0.05, 2], snap: [0.08, 2], brk: [0.08, 2], blink: [0.1, 2],
+	frost: [0.2, 2], shard: [0.05, 2], snap: [0.08, 2], wire: [0.2, 1], wirecut: [0.12, 1], brk: [0.08, 2], blink: [0.1, 2],
 	gem: [0.045, 1], puddle: [0.12, 2], hurt: [0.14, 1], default: [0.05, 2],
 };
 // Sounds that must play even when the voice pool is full.
@@ -523,6 +523,19 @@ export class Sound {
 				this.tone(v.out, v.t, 'triangle', ev[1] <= 1 ? 1568 : 1046, 0, 0.12, 0.35);
 				this.tone(v.out, v.t + 0.05, 'sine', ev[1] <= 1 ? 2349 : 1568, 0, 0.14, 0.25);
 				break;
+			case 'wire': {
+				// Растяжка: a taut twang when a pair is strung across a pack, a thin zing when the thread cuts.
+				const x = (+ev[1] + +ev[3]) / 2, y = (+ev[2] + +ev[4]) / 2;
+				if (ev[5] === 1) {
+					if (!(v = this.at('wirecut', game, x, y, 0.07, 0, 0.08))) return;
+					this.tone(v.out, v.t, 'sawtooth', 3200, 2200, 0.05, 0.25);
+				} else {
+					if (!(v = this.at('wire', game, x, y, 0.12, 0, 0.2))) return;
+					this.tone(v.out, v.t, 'triangle', 880, 1320, 0.16, 0.4);
+					this.hiss(v.out, v.t, 'bandpass', 4200, 2500, 6, 0.08, 0.4);
+				}
+				break;
+			}
 			case 'snap':
 				if (!(v = this.at('snap', game, +ev[1], +ev[2], 0.14, 0, 0.1))) return;
 				this.tone(v.out, v.t, 'square', 1300, 700, 0.02, 0.3);
