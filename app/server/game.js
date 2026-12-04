@@ -2696,7 +2696,7 @@ export class Room {
 		const kind = e.atk = order[e.atkI++ % order.length];
 		this.runLog?.finAttack(kind);
 		const W = A[kind];
-		if (kind !== 'zone' && this.heroes.size >= 2) this.lordZone(e, (this.heroes.size >= FINALE.groupFrom ? A.zone.comboBig : A.zone.combo)[f.phase - 1]);
+		if (kind !== 'zone' && this.heroes.size >= 2) this.lordZone(e, A.zone.combo[f.phase - 1]);
 		if (kind === 'charge') return this.lordCharge(e, t, d);
 		e.bs = 'wind';
 		e.bt = e.windT = W.warn;

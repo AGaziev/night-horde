@@ -358,7 +358,7 @@ assert.equal(PROTO, 37);
 		assert.deepEqual(got, [[marked[0].pid, 'boss:zone']], 'stood in it — hurt; stepped out or unmarked — not');
 	}
 	// combo: in a group, from the second phase, every other attack drops darkness under one hero too; never solo or in phase 1.
-	for (const [n, phase, want] of [[3, 2, 1], [3, 3, 2], [2, 3, 1], [3, 1, 0], [1, 3, 0]]) {
+	for (const [n, phase, want] of [[3, 2, 1], [3, 3, 2], [2, 2, 1], [2, 3, 2], [3, 1, 0], [1, 3, 0]]) {
 		const r = room(n);
 		const lord = toFight(r);
 		run(r, FINALE.lordSpawnWarn + 0.1);

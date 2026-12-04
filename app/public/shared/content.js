@@ -189,10 +189,10 @@ export const FINALE = {
 		wave: { warn: 1.2, r: 200, dmg: 38 },
 		ring: { warn: 1.2, shots: 16, speed: 220, dmg: 17, life: 2.6, again: 0.45 },
 		charge: { warn: 1.2 },
-		// combo: in a group, from the second phase every other attack also drops darkness under this many heroes (the
-		// per-hit damage stays below «two mistakes and down», the pressure comes from tempo); comboBig — from groupFrom.
-		// The darkness reaches for the fallen first (r > REVIVE_RADIUS): lift allies in his window.
-		zone: { warn: 1.3, r: 95, dmg: 34, targets: [1, 2, 4], combo: [0, 1, 1], comboBig: [0, 1, 2] },
+		// combo: in a group (2+), from the second phase every other attack also drops darkness under this many heroes (the
+		// per-hit damage stays below «two mistakes and down», the pressure comes from tempo; a pair gets it under both in
+		// the rage). The darkness reaches for the fallen first (r > REVIVE_RADIUS): lift allies in his window.
+		zone: { warn: 1.3, r: 95, dmg: 34, targets: [1, 2, 4], combo: [0, 1, 2] },
 	},
 	// × the regular final-boss hp, index = players − 1 (the last one for bigger groups)
 	// v43 (#42): the packs no longer eat the group's damage — 2–4 players get a lighter Lord at night.
