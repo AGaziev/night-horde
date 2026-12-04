@@ -88,7 +88,7 @@ function hero(order) {
 	return { r, h, lvl, pick };
 }
 
-for (const order of [['bolt', 'bomb', 'knife'], ['bomb', 'knife', 'bolt']]) test(`duo card names the carrier slot, the freed slot and the weapon count (${order})`, async () => {
+for (const order of [['bolt', 'bomb', 'whip'], ['bomb', 'whip', 'bolt']]) test(`duo card names the carrier slot, the freed slot and the weapon count (${order})`, async () => {
 	const { ui, box, restore } = await harness();
 	try {
 		const { h, lvl, pick } = hero(order);
@@ -98,8 +98,8 @@ for (const order of [['bolt', 'bomb', 'knife'], ['bomb', 'knife', 'bolt']]) test
 		const card = box.children[i].children[0];
 		const carrier = order.indexOf('bolt') < order.indexOf('bomb') ? 'Искра' : 'Петарда';
 		const freed = carrier === 'Искра' ? 'Петарда' : 'Искра';
-		assert.deepEqual(linesOf(card, 'card-slot'), [`«Ракетница» займёт слот «${carrier}», слот «${freed}» освободится · Оружие 3/6 → 2/6`]);
-		assert.ok(linesOf(card, 'card-hint').includes(`Одна атака «Ракетница» вместо двух: «${carrier}» и «${freed}» отдельно больше не атакуют`));
+		assert.deepEqual(linesOf(card, 'card-slot'), [`Займёт слот «${carrier}», слот «${freed}» освободится: 3/6 → 2/6`]);
+		assert.ok(linesOf(card, 'card-hint').includes('Одна атака вместо двух'));
 		assert.ok(!text(card).includes('освобождает слот оружия'), 'the vague slot line is gone');
 		assert.ok(linesOf(card, 'card-warn').includes('⚠ эти оружия не смогут эволюционировать'));
 
@@ -109,7 +109,7 @@ for (const order of [['bolt', 'bomb', 'knife'], ['bomb', 'knife', 'bolt']]) test
 		const carrierId = carrier === 'Искра' ? 'bolt' : 'bomb';
 		assert.equal(after.length, 2, 'one weapon slot is freed');
 		assert.equal(after.indexOf('rockets'), before.indexOf(carrierId), 'the duo takes the named carrier slot');
-		assert.ok(!h.weapons.has('bolt') && !h.weapons.has('bomb') && h.weapons.has('knife'), 'both parts leave, the third weapon stays');
+		assert.ok(!h.weapons.has('bolt') && !h.weapons.has('bomb') && h.weapons.has('whip'), 'both parts leave, the third weapon stays');
 	} finally { restore(); }
 });
 
@@ -123,9 +123,10 @@ test('forge cards name the carrier, the property received from the donor and the
 		const expect = { sickle: ['Серп', 'Иней', 'Морозный след'], frost: ['Иней', 'Серп', 'Ледяные серпы'] };
 		for (const [c, card] of cards) {
 			const [carrier, donor, prop] = expect[c.id];
-			assert.deepEqual(linesOf(card, 'card-level'), [`Носитель: ${carrier} · получает свойство «${prop}» от «${donor}»`]);
-			assert.ok(linesOf(card, 'card-hint').includes(`Перенос свойства, не связка: атака «${carrier}» остаётся, «${donor}» отдельно больше не атакует`));
-			assert.deepEqual(linesOf(card, 'card-slot'), [`Слот «${donor}» освободится · Оружие 2/6 → 1/6`]);
+			assert.deepEqual(linesOf(card, 'card-name'), [prop], 'the card title is the property');
+			assert.deepEqual(linesOf(card, 'card-level'), [`«${carrier}» получает свойство от «${donor}»`]);
+			assert.ok(linesOf(card, 'card-hint').includes(`Не связка: атакует только «${carrier}»`));
+			assert.deepEqual(linesOf(card, 'card-slot'), [`Слот «${donor}» освободится: 2/6 → 1/6`]);
 			assert.ok(!text(card).includes('принимает свойство'), 'the donor is no longer called the property');
 		}
 		const i = lvl.choices.findIndex((c) => c.kind === 'imprint' && c.id === 'sickle');
