@@ -1,0 +1,26 @@
+{
+ "base": "origin/main",
+ "results": [
+  {
+   "viewport": "desktop-1280x800",
+   "touch": false,
+   "ready": "Рывок · пробел",
+   "cooldown": "Рывок · 12",
+   "errors": []
+  },
+  {
+   "viewport": "390x844",
+   "touch": true,
+   "ready": "Рывок · пробел",
+   "cooldown": "Рывок · 12",
+   "errors": []
+  },
+  {
+   "viewport": "844x390",
+   "touch": true,
+   "ready": "Рывок · пробел",
+   "cooldown": "Рывок · 12",
+   "errors": []
+  }
+ ]
+}
