@@ -706,8 +706,8 @@ export class RunStore {
 		this.rememberDaily(row, uids);
 	}
 
-	add(log, uids = [], card = null) {
-		const record = { log, uids: [...new Set(uids)], card };
+	add(log, uids = [], card = null, builds = null) {
+		const record = { log, uids: [...new Set(uids)], card, ...(builds ? { builds } : {}) };
 		this.remember(record);
 		try {
 			if (this.dir) this.write(record);
@@ -720,6 +720,20 @@ export class RunStore {
 
 	get(id) {
 		return this.getRecord(id)?.log ?? null;
+	}
+
+	// #18: base weapons a portal user had in their last `n` ordinary runs (archive metadata, never public).
+	recentWeapons(uid, n) {
+		const out = new Set();
+		let seen = 0;
+		for (const r of this.runs) {
+			if (seen >= n) break;
+			const ids = r.builds?.[uid];
+			if (!Array.isArray(ids)) continue;
+			seen++;
+			for (const id of ids) if (typeof id === 'string') out.add(id);
+		}
+		return [...out];
 	}
 
 	getCard(id) {
@@ -828,7 +842,8 @@ export class RunStore {
 			const record = JSON.parse(fs.readFileSync(path.join(dir, id + '.json'), 'utf8'));
 			const log = record?.log ?? record;
 			if (log?.id !== id || typeof log.at !== 'string' || !Array.isArray(log.team) || !Array.isArray(log.summary)) return null;
-			return { log, uids: Array.isArray(record.uids) ? record.uids : [], card: record.card ?? null };
+			const builds = record.builds && typeof record.builds === 'object' ? record.builds : null;
+			return { log, uids: Array.isArray(record.uids) ? record.uids : [], card: record.card ?? null, ...(builds ? { builds } : {}) };
 		} catch {
 			return null;
 		}

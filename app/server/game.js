@@ -76,6 +76,9 @@ const BUILD_FAMILIES = [
 	new Set(['prism', 'sickle', 'knives', 'spear', 'lens', 'crit']),
 	new Set(['tuning', 'whip', 'orbit', 'frost', 'frostcore', 'hourglass']),
 ];
+// #18 soft novelty: a new-weapon card that repeats the player's last `runs` ordinary runs gives way to an unseen new
+// weapon with `swap` probability. The favourite is never removed from the pool, it only shows up as a new pick less often.
+export const NOVELTY = Object.freeze({ runs: 2, swap: 0.5 });
 const SICKLE_CATCH = PLAYER_RADIUS + 10;
 const TRAP_ARM = 0.25;
 const TRAP_FAR2 = 1200 * 1200;
@@ -768,6 +771,7 @@ export class Room {
 			const a = (i / list.length) * Math.PI * 2;
 			const r = list.length > 1 ? 50 : 0;
 			const h = makeHero(m, Math.cos(a) * r, Math.sin(a) * r);
+			h.recent = this.recentWeapons(m);
 			this.recalcMods(h);
 			h.hp = h.maxHp;
 			this.heroes.set(m.pid, h);
@@ -1037,6 +1041,7 @@ export class Room {
 			used.add(c.kind + c.id);
 			out.push(c);
 		}
+		this.preferNovelWeapons(h, out, used, newW);
 		const heal = { id: 'heal', kind: 'heal', name: 'Лечение', icon: '✚', desc: `+${HEAL_AMOUNT} здоровья`, level: 0 };
 		// Not enough to upgrade: overclocks fill the offer, the recently declined ones too.
 		if (out.length < 3 && !ovr) {
@@ -1173,6 +1178,29 @@ export class Room {
 		}
 		if (source !== 'forge' && h.offer) this.sendOffer(h);
 		return result;
+	}
+
+	// #18: ordinary runs of a portal user only; guests, the daily challenge and the Horde keep the plain offers.
+	recentWeapons(member) {
+		if (this.daily || this.isHorde || !member.uid) return new Set();
+		return new Set(runStore.recentWeapons(String(member.uid), NOVELTY.runs));
+	}
+
+	// #18: swap a new-weapon card from the recent runs for an unseen new weapon. Kind, level and the number of cards stay;
+	// the duo partner of the starting weapon keeps its pull, a «fit» draft card is swapped only for a fitting weapon.
+	preferNovelWeapons(h, out, used, newW, roll = Math.random) {
+		if (!h.recent?.size) return;
+		for (let i = 0; i < out.length; i++) {
+			const c = out[i];
+			if (c.kind !== 'weapon' || c.level !== 1 || !WEAPONS[c.id] || !h.recent.has(c.id)) continue;
+			if (DUO_BY_PAIR[duoKey(c.id, h.startWeapon)] && !h.fused.has(h.startWeapon)) continue;
+			const pool = newW.filter((x) => !h.recent.has(x.id) && !used.has('weapon' + x.id) && (c.draft !== 'fit' || this.fitsBuild(h, x)));
+			if (!pool.length || roll() >= NOVELTY.swap) continue;
+			const alt = pool.find((x) => this.fitsBuild(h, x)) ?? pool[0];
+			used.delete('weapon' + c.id);
+			used.add('weapon' + alt.id);
+			out[i] = { ...alt, ...(c.draft ? { draft: c.draft } : {}) };
+		}
 	}
 
 	fitsBuild(h, card) {
@@ -5684,6 +5712,18 @@ export class Room {
 	}
 
 	// grade: 0 — the group fell, 1 — «Ночь пережита» (lived to the end), 2 — «Владыка повержен». `win` is true for both.
+	// #18: base weapons of every portal user in an ordinary run (a duo counts as its parts, an evolution as its source).
+	runBuilds() {
+		if (this.daily || this.isHorde) return null;
+		const builds = {};
+		for (const [pid, h] of this.heroes) {
+			const uid = this.members.get(pid)?.uid;
+			if (!uid) continue;
+			builds[String(uid)] = [...new Set([...h.weapons.keys()].flatMap((id) => DUOS[id]?.parts ?? (EVOS[id] ? [EVOS[id].from] : [id])))];
+		}
+		return Object.keys(builds).length ? builds : null;
+	}
+
 	finish(win, grade = win ? 1 : 0, reason = null) {
 		if (this.state === 'over') return;
 		this.grade = grade;
@@ -5719,7 +5759,7 @@ export class Room {
 		} catch (e) {
 			console.error('results card', e);
 		}
-		if (log) runStore.add(log, this.runUids, card);
+		if (log) runStore.add(log, this.runUids, card, this.runBuilds());
 		this.overMsg = {
 			t: 'over', win, grade, daily: this.daily, fin: this.finaleResult(), card, time: Math.round(this.time * 10) / 10, host: this.host, mode: this.mode, len: this.runLength,
 			ruleset: this.ruleset, directorPid: this.directorPid, directorWin: this.isHorde && !win, reason: this.resultReason,

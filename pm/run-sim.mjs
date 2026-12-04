@@ -20,6 +20,8 @@ if (FINALE) {
 	if (process.env.FIN_REVIVE === '0') FINALE.rageRevive = false;
 }
 const FLEE = !!process.env.FLEE;
+// SIM_UID=1: bots play as portal users sim1…simN, so the runs of one process build a run history (#18 soft novelty).
+const SIM_UID = !!process.env.SIM_UID;
 // v23 group knobs: MODE_DMG / MODE_HP="1,0.85,0.8,1" (this MODE's dmgMul / hpMul by players), LATE_DMG / LATE_HP="0,0,0.07,0.1"
 // (GROUP_LATE per minute) — patched in this process only.
 {
@@ -111,7 +113,7 @@ function runOnce(k) {
 		queueOffer(pending, pid, msg);
 	});
 	r.setMode?.(MODE);
-	for (let pid = 1; pid <= N; pid++) r.addPlayer(pid, 'B' + pid, heroes[(k * N + pid - 1) % heroes.length]);
+	for (let pid = 1; pid <= N; pid++) r.addPlayer(pid, 'B' + pid, heroes[(k * N + pid - 1) % heroes.length], null, SIM_UID ? 'sim' + pid : null);
 	r.start();
 	const human = pick === 'human';
 	// Human: reacts every REACT s to what it saw then, sees a smaller circle, half of the shots, gems pull harder.
