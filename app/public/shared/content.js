@@ -152,7 +152,7 @@ export const bossTimes = (runLength = RUN_SECONDS) => {
 
 // v21 finale «Последний рубеж». Timeline from the end T of the run: T − fight − prelude − warn banner; T − fight − prelude
 // a ring of darkness closes on the group and regular spawn stops; T − fight the Lord absorbs the horde and comes out
-// in the middle; hp ≤ rageAt — rage (charges, one group revive); the last `last` s — the «Светает» peak.
+// in the middle and fights a duel in three phases (v43, #42); the last `last` s — the «Светает» peak (forces the rage).
 // Killing the Lord ends the run at once (grade 2), living to T is grade 1.
 export const FINALE = {
 	fight: { night: 75, lunch: 60 },   // seconds of the fight before the end of the run
@@ -163,15 +163,38 @@ export const FINALE = {
 	ring: { r: 440, perPlayer: 25, shrink: 260, pad: 80, addsOut: 30 },
 	lordSpawnWarn: 1.5,                 // warn circle at the ring centre: the Lord stands still, harmless and immune
 	lordSpawnR: 120,
-	// callOver: the Lord's swarm may exceed the cap by this much. v23 (#9FKPYY, three players fell to the packs): from
-	// `groupFrom` players a pack is sized for one player (`groupScale` × the solo pack) and the field cap is `groupCap`.
-	adds: { first: 3, every: 6, rate: 0.4, cap: 160, xpMul: 0.5, callOver: 40, groupFrom: 3, groupScale: 1, groupCap: 80 },
+	// v43 (#42, wave 1 «Арена наша»): no packs from the wall — the arena belongs to the Lord. From `groupFrom` players the
+	// ray of dawn may also come at the middle of the fight (v23).
+	groupFrom: 3,
+	// The duel: three phases by hp (enter at ≤ 66% and ≤ 33%; the third is the rage). A transition stops the hp at the
+	// threshold and the Lord stands immune for phaseHold s (a roar, a banner), so every phase is seen even by a burst.
+	phases: [0.66, 0.33],
+	phaseHold: 1.4,
+	// …and a phase holds until he has shown `minAtk[phase − 1]` attacks in it: a burst build meets the hp stopped at the
+	// threshold (the rage: at killFloor of his hp) instead of skipping the fight (#32FKER: 53 058 damage in 8.7 s).
+	minAtk: [3, 3, 2],
+	killFloor: 0.01,
+	// Every attack: windup (≥ WARN_MIN, a warn circle / lane / spokes that match the hit) → hit → window: the Lord stands
+	// for `open` s and takes ×openMul damage. Then `gap[phase − 1]` s of walking before the next windup.
+	open: 1.8,
+	openMul: 1.35,
+	gap: [1.2, 0.8, 0.4],
+	// Rotation by phase; the third phase is the rage. wave: a shock ring around him; ring: needles along the drawn spokes
+	// (twice in the rage); charge: a lane at the current target; zone: darkness under the heroes (targets by phase).
+	order: [['wave', 'ring', 'zone'], ['charge', 'wave', 'zone', 'ring'], ['charge', 'zone', 'ring', 'wave']],
+	atk: {
+		wave: { warn: 1.2, r: 200, dmg: 38 },
+		ring: { warn: 1.2, shots: 16, speed: 220, dmg: 17, life: 2.6, again: 0.45 },
+		charge: { warn: 1.2 },
+		zone: { warn: 1.3, r: 95, dmg: 34, targets: [1, 2, 4] },
+	},
 	// × the regular final-boss hp, index = players − 1 (the last one for bigger groups)
-	hpMul: { night: [2.5, 1.4, 1.4, 1.4], lunch: [2.5, 1, 1, 1] },
-	dmgMul: [1, 1.3, 1.1, 1],      // the Lord's hits and the adds' damage in the finale (lever)
-	rageRevive: true,                   // groups: every downed hero who is online rises once, at rage
-	// v23, 3+ players (#9FKPYY never reached rage): the ray comes at rage or at this share of the fight, whichever is
-	// first — and waits until somebody is down, so a healthy group does not waste it. Pairs keep the v21 rule.
+	// v43 (#42): the packs no longer eat the group's damage — 2–4 players get a lighter Lord at night.
+	hpMul: { night: [2.5, 1.25, 1.1, 1.2], lunch: [2.5, 1, 1, 1] },
+	dmgMul: [1, 1.3, 1.1, 1],      // the Lord's hits in the finale (lever)
+	rageRevive: true,                   // groups: every downed hero who is online rises once, at the second phase
+	// v23, 3+ players (#9FKPYY): the ray comes at the second phase or at this share of the fight, whichever is first — and
+	// waits until somebody is down, so a healthy group does not waste it. Pairs get it at the second phase.
 	rayAt: 0.5,
 	lastCd: 0.8,                        // the Lord's cooldown during «Светает»
 	killHold: 0.6,                      // client freeze frame on the last hit
@@ -185,9 +208,6 @@ export const finaleFight = (runLength = RUN_SECONDS) => {
 export const finaleRingR = (players) => FINALE.ring.r + FINALE.ring.perPlayer * (Math.max(1, players) - 1);
 export const finaleHpMul = (mode, players) => byPlayers(FINALE.hpMul[mode] ?? FINALE.hpMul.night, players);
 export const finaleDmgMul = (players) => byPlayers(FINALE.dmgMul, players);
-// v23: the packs' size factor and field cap by players (solo and pair keep the group spawn scale).
-export const finaleAddScale = (players) => (players >= FINALE.adds.groupFrom ? FINALE.adds.groupScale : spawnRateScale(players));
-export const finaleAddCap = (players) => (players >= FINALE.adds.groupFrom ? FINALE.adds.groupCap : FINALE.adds.cap);
 // Projects a point into the ring; shared by the server (heroes, the Lord) and the client's own-hero prediction.
 export function clampToRing(x, y, cx, cy, r) {
 	const dx = x - cx, dy = y - cy;

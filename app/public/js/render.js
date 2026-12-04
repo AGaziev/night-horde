@@ -1,7 +1,7 @@
 // Canvas 2D renderer: everything is procedural.
 import {
 	ENEMIES, ENEMY_TYPES, HEROES, WEAPONS, HOSTILE_R, orbitAngle, MAX_ENEMIES, ST, ELITE_R_MUL, ELITE_AFFIXES, ITEM_TYPES,
-	BREAK_TILE, breakableAt, PROJECTILE_KINDS, DUOS, EVOS, REACTIONS, beaconAngle, SHIELD_DIRS, SHIELD_SHIFT, weaponLevel,
+	BREAK_TILE, breakableAt, PROJECTILE_KINDS, DUOS, EVOS, REACTIONS, beaconAngle, SHIELD_DIRS, SHIELD_SHIFT, weaponLevel, FINALE,
 } from '/shared/content.js';
 import { slashBounds } from '/shared/combat-geometry.js';
 import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT } from './game.js';
@@ -205,6 +205,7 @@ export class Renderer {
 			this.drawHordeCombatFx(ctx, game);
 			this.drawReactions(ctx, game);
 			this.drawFinale(ctx, game, now, vx0, vy0, vx1, vy1);
+			this.lordOpen = game.finale?.()?.open ?? 0;
 			this.drawBossMarks(ctx, now);
 			if (game.isDirector()) this.drawHordeOrders(ctx, game, now);
 		}
@@ -2002,6 +2003,7 @@ export class Renderer {
 	}
 
 	drawWarns(ctx, game, now) {
+		this.drawSpokes(ctx, game, now, false);
 		for (const l of game.blines) {
 			const k = Math.min(1, l.t / l.life);
 			const dx = l.x2 - l.x1, dy = l.y2 - l.y1, len = Math.hypot(dx, dy) || 1;
@@ -2041,6 +2043,7 @@ export class Renderer {
 	// Telegraph edges once more over the horde (Issue #42): the tinted area stays under the bodies, while the border
 	// and the filling progress stay readable in a dense crowd. Heroes are drawn after, so they are never hidden.
 	drawWarnEdges(ctx, game, now) {
+		this.drawSpokes(ctx, game, now, true);
 		if (!game.blines.length && !game.warns.length) return;
 		ctx.lineWidth = 3;
 		ctx.strokeStyle = 'rgba(20,0,0,0.55)';
@@ -2059,6 +2062,46 @@ export class Renderer {
 			ctx.arc(w.x, w.y, r, 0, TAU);
 		}
 		ctx.stroke();
+	}
+
+	// #42: the finale Lord's needles fly along these spokes when the windup ends. Under the horde a tinted lane,
+	// over it the edge again and a bright head that runs out to the needle's reach as the windup fills.
+	drawSpokes(ctx, game, now, edges) {
+		if (!game.spokes?.length) return;
+		for (const s of game.spokes) {
+			const k = Math.min(1, s.t / s.life);
+			ctx.beginPath();
+			for (let i = 0; i < s.n; i++) {
+				const a = s.a0 + (i / s.n) * TAU, c = Math.cos(a), si = Math.sin(a);
+				ctx.moveTo(s.x + c * 50, s.y + si * 50);
+				ctx.lineTo(s.x + c * s.len, s.y + si * s.len);
+			}
+			if (!edges) {
+				ctx.lineWidth = 14;
+				ctx.strokeStyle = `rgba(179,136,255,${(0.1 + 0.2 * k).toFixed(2)})`;
+				ctx.stroke();
+				continue;
+			}
+			ctx.lineWidth = 4;
+			ctx.strokeStyle = 'rgba(20,0,30,0.55)';
+			ctx.stroke();
+			ctx.lineWidth = 2;
+			ctx.strokeStyle = 'rgba(206,147,216,0.95)';
+			ctx.setLineDash([12, 8]);
+			ctx.lineDashOffset = -now * 60;
+			ctx.stroke();
+			ctx.setLineDash([]);
+			ctx.beginPath();
+			const reach = 50 + (s.len - 50) * k;
+			for (let i = 0; i < s.n; i++) {
+				const a = s.a0 + (i / s.n) * TAU;
+				ctx.moveTo(s.x + Math.cos(a) * 50, s.y + Math.sin(a) * 50);
+				ctx.lineTo(s.x + Math.cos(a) * reach, s.y + Math.sin(a) * reach);
+			}
+			ctx.lineWidth = 4;
+			ctx.strokeStyle = 'rgba(255,128,171,0.9)';
+			ctx.stroke();
+		}
 	}
 
 	warnEdgePaths(ctx, game) {
@@ -3433,25 +3476,32 @@ export class Renderer {
 		return false;
 	}
 
-	// Issue #42: the finale Lord's outline and windup cue on top of effects and numbers. Strokes only, so the sprite
-	// stays visible; kept in simplified effects because it is needed to dodge.
+	// Issue #42: the finale Lord's cues on top of effects and numbers, in the language of the telegraphs (thin strokes over
+	// a dark under-stroke, never a fill): a windup ring while he winds up, a flat ground ring at his feet in the window
+	// after his hit (it empties as the window runs out). v43: no permanent outline — in the duel the arena holds only him
+	// (the owner's signal on the gold contour of #108); a «staggered» pose for the window is an asset for Codex.
+	// Kept in simplified effects because it is needed to dodge and to hit in time.
 	drawBossMarks(ctx, now) {
 		const n = this.ecount[BOSS_T];
 		if (!n) return;
-		const xs = this.ex[BOSS_T], ys = this.ey[BOSS_T], st = this.est[BOSS_T];
-		ctx.beginPath();
-		for (let k = 0; k < n; k++) {
-			ctx.moveTo(xs[k] + LORD_MARK_R, ys[k]);
-			ctx.arc(xs[k], ys[k], LORD_MARK_R, 0, TAU);
+		const xs = this.ex[BOSS_T], ys = this.ey[BOSS_T], st = this.est[BOSS_T], R = ENEMIES.boss.r;
+		const open = Math.min(1, (this.lordOpen ?? 0) / FINALE.open);
+		if (open > 0) {
+			const fy = R * 0.85, rx = R * 1.3, ry = R * 0.42;
+			ctx.beginPath();
+			for (let k = 0; k < n; k++) {
+				ctx.moveTo(xs[k] + rx, ys[k] + fy);
+				ctx.ellipse(xs[k], ys[k] + fy, rx, ry, 0, 0, TAU * open);
+			}
+			ctx.lineWidth = 4;
+			ctx.strokeStyle = 'rgba(10,0,0,0.6)';
+			ctx.stroke();
+			ctx.lineWidth = 2;
+			ctx.strokeStyle = 'rgba(255,224,130,0.9)';
+			ctx.stroke();
 		}
-		ctx.lineWidth = 5;
-		ctx.strokeStyle = 'rgba(10,0,0,0.6)';
-		ctx.stroke();
-		ctx.lineWidth = 2;
-		ctx.strokeStyle = 'rgba(255,213,79,0.9)';
-		ctx.stroke();
 		const p = 0.5 + 0.5 * Math.sin(now * 18);
-		const wr = ENEMIES.boss.r * (1.75 + 0.15 * p);
+		const wr = R * (1.6 + 0.12 * p);
 		ctx.beginPath();
 		let wind = false;
 		for (let k = 0; k < n; k++) {
@@ -3461,8 +3511,11 @@ export class Renderer {
 			ctx.arc(xs[k], ys[k], wr, 0, TAU);
 		}
 		if (!wind) return;
-		ctx.lineWidth = 3;
-		ctx.strokeStyle = `rgba(255,241,118,${(0.6 + 0.4 * p).toFixed(2)})`;
+		ctx.lineWidth = 4;
+		ctx.strokeStyle = 'rgba(20,0,0,0.55)';
+		ctx.stroke();
+		ctx.lineWidth = 2;
+		ctx.strokeStyle = `rgba(255,138,128,${(0.6 + 0.35 * p).toFixed(2)})`;
 		ctx.stroke();
 	}
 

@@ -423,10 +423,16 @@ input[type="text"]:focus { border-color: var(--accent); }
 .hud-boss-bar { height: 10px; margin-top: 4px; background: rgba(0, 0, 0, 0.6); border: 1px solid rgba(255, 100, 100, 0.4); border-radius: 5px; overflow: hidden; }
 #hud-boss-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #b71c1c, #ff5252); transition: width 0.15s; }
 .hud-boss-bar { position: relative; }
-.hud-boss-mark { display: none; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 2px; background: #fff; opacity: 0.85; }
+/* #42: the duel phase thresholds, 66% and 33% (FINALE.phases) */
+.hud-boss-mark { display: none; position: absolute; left: 66%; top: -2px; bottom: -2px; width: 2px; background: #fff; opacity: 0.85; }
+.hud-boss-mark.m3 { left: 33%; }
 .hud-boss.fin .hud-boss-mark { display: block; }
 /* The finale adds a line under the clock: the bar moves down so the Lord's name does not cover the kill counter. */
 .hud-boss.fin { top: 112px; }
+.hud-boss.ph2 #hud-boss-fill { background: linear-gradient(90deg, #6a1b9a, #d500f9); }
+.hud-boss.hold .hud-boss-bar { animation: boss-hold 0.5s ease-in-out infinite alternate; }
+@keyframes boss-hold { to { border-color: #fff; box-shadow: 0 0 10px rgba(255, 255, 255, 0.7); } }
+.hud-boss.open .hud-boss-bar { border-color: #ffd740; box-shadow: 0 0 8px rgba(255, 215, 64, 0.8); }
 .hud-boss.rage #hud-boss-fill { background: linear-gradient(90deg, #ff1744, #ff9100); }
 .hud-boss.rage .hud-boss-name { color: #ffab40; }
 

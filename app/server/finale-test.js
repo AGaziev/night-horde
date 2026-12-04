@@ -1,11 +1,12 @@
-// v21 finale «Последний рубеж»: schedule, the wall, the prelude, absorbing the horde, the Lord's hp, packs, rage and the
-// ray of dawn, the three endings, pause / resync, load. node server/finale-test.js
+// v21 finale «Последний рубеж»: schedule, the wall, the prelude, absorbing the horde, the Lord's hp, the arena without packs,
+// the duel (#42: phases, attacks, windows) and the ray of dawn, the three endings, pause / resync, load.
+// node server/finale-test.js
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Room } from './game.js';
 import {
 	TICK_HZ, ENEMIES, WARN_MIN, FINALE, finaleFight, finaleRingR, finaleHpMul, clampToRing, bossTimes, peakSchedule, bossHpScale,
-	modeHpMul, finaleAddScale, finaleAddCap, spawnRateScale, PLAYER_RADIUS, REVIVE_HP_FRACTION, GAME_VERSION, MODES, mergeAchStats,
+	modeHpMul, PLAYER_RADIUS, REVIVE_HP_FRACTION, GAME_VERSION, MODES, mergeAchStats,
 } from '../public/shared/content.js';
 import { PROTO } from './snapshot-codec.js';
 
@@ -55,6 +56,28 @@ function toFight(r) {
 	return r.fin.lord;
 }
 const close = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps * Math.max(1, Math.abs(b));
+// #42: takes the Lord's hp through the phases (each threshold stops it, then a stance) until he dies or `sec` runs out.
+function slay(r, lord, h, sec = 60) {
+	for (let i = 0; i < sec * TICK_HZ && !lord.dead && r.state === 'play'; i++) {
+		if (!(lord.immuneT > r.time)) r.hurtEnemy(lord, lord.maxHp, h);
+		if (!lord.dead) run(r, dt);
+	}
+	return lord.dead;
+}
+// Records every hit on a hero as [pid, from] (armour, shields and perks may soak the hp itself).
+function hits(r) {
+	const out = [], hurt = r.hurtPlayer.bind(r);
+	r.hurtPlayer = (h, dmg, from, ...rest) => { out.push([h.pid, from]); return hurt(h, dmg, from, ...rest); };
+	return out;
+}
+// Makes the Lord start `kind` right now (the rotation of his current phase is wound to it).
+function force(r, lord, kind) {
+	lord.immuneT = 0;
+	lord.bs = 0;
+	lord.atkAt = r.time;
+	lord.atkI = FINALE.order[r.fin.phase - 1].indexOf(kind);
+	assert.ok(lord.atkI >= 0, `${kind} is in phase ${r.fin.phase}`);
+}
 
 assert.equal(GAME_VERSION, 'v42');
 assert.equal(PROTO, 37);
@@ -231,41 +254,167 @@ assert.equal(PROTO, 37);
 	console.log(`5 Lord hp: OK (night ${table.night.join(' / ')}, lunch ${table.lunch.join(' / ')})`);
 }
 
-// --- 6. packs ---
+// --- 6. the arena belongs to the Lord: no packs, no swarm, nothing but him for the whole fight ---
 {
-	const sizes = [];
 	for (const n of [1, 2, 4, 8]) {
-		const r = room(n);
+		const r = room(n, 'night', true);
 		const lord = toFight(r);
-		const t0 = r.time;
-		const want = r.finaleAddCount(alive(r));
-		run(r, FINALE.adds.first - 0.2);
-		assert.equal(r.enemies.filter((e) => e.add).length, 0, 'the first pack comes after adds.first');
-		run(r, 0.4);
-		const adds = r.enemies.filter((e) => e.add && !e.dead);
-		assert.equal(adds.length, Math.min(want, finaleAddCap(n)), `pack size for ${n}: ${adds.length}`);
-		assert.ok(adds.every((e) => close(e.xp, e.def.xp * FINALE.adds.xpMul)), 'xp ×0.5');
-		const f = r.fin;
-		assert.ok(adds.every((e) => Math.hypot(e.x - f.cx, e.y - f.cy) < f.r1 + FINALE.ring.addsOut + 40), 'packs step out of the wall');
-		sizes.push(want);
-		// Nobody kills them: the field never holds more than the cap of packs.
-		lord.bcd = 1e9;
-		let max = 0;
-		run(r, 40, () => { max = Math.max(max, r.enemies.filter((e) => e.add && !e.dead).length); });
-		assert.ok(max <= finaleAddCap(n), `cap ${max}`);
-		assert.ok(r.time - t0 > 30 && r.runLog.fin.adds.pulses >= 6);
-		if (n === 8) assert.equal(max, finaleAddCap(8), 'eight players reach the cap');
+		let most = 0;
+		run(r, 70, () => { most = Math.max(most, r.enemies.filter((e) => !e.dead && e !== lord).length); return lord.dead; });
+		assert.equal(most, 0, `${n} players: enemies besides the Lord ${most}`);
+		assert.ok(r.runLog.fin ? r.runLog.fin.adds.spawned === 0 : r.lastLog.finale.adds.spawned === 0, 'no packs in the log');
 	}
-	// v23: solo and pair unchanged; from three players a pack is sized for one player and the cap is lower (#9FKPYY).
-	assert.ok(sizes[1] > sizes[0], `the pair's pack is bigger than solo: ${sizes}`);
-	assert.deepEqual([finaleAddScale(1), finaleAddScale(2)], [spawnRateScale(1), spawnRateScale(2)]);
-	assert.ok(sizes[2] === sizes[0] && sizes[3] === sizes[0], `3+ players: a solo-sized pack: ${sizes}`);
-	assert.ok(finaleAddCap(3) < FINALE.adds.cap && finaleAddCap(2) === FINALE.adds.cap);
-	console.log(`6 packs: OK (${sizes.join(' / ')} per pack)`);
+	assert.equal(FINALE.adds, undefined, 'the packs are gone from the constants');
+	console.log('6 arena: OK (only the Lord on the field for 1 / 2 / 4 / 8 players)');
 }
 
-// --- 7. rage: a charge with a warning, the ray of dawn once, not for solo or the dropped ---
+// --- 7. the duel: attacks warned ≥ WARN_MIN with honest zones, the window after each, three phases, the ray ---
 {
+	const A = FINALE.atk;
+	// Each attack's warning matches its hit and lasts at least WARN_MIN; the Lord stands still and glows meanwhile.
+	for (const W of Object.values(A)) assert.ok(W.warn >= WARN_MIN, `warn ${W.warn}`);
+	assert.ok(FINALE.phaseHold >= 1 && FINALE.open >= 1.5, 'a stance and a window long enough to see');
+	const lordAt = (r, lord) => { lord.x = r.fin.cx; lord.y = r.fin.cy; };
+	// wave: a warn circle of A.wave.r at the Lord; inside hurts, outside not.
+	{
+		const r = room(2);
+		const lord = toFight(r);
+		run(r, FINALE.lordSpawnWarn + 0.1);
+		const [a, b] = [hero(r, 1), hero(r, 2)];
+		lordAt(r, lord);
+		a.x = lord.x + A.wave.r - 40; a.y = lord.y;
+		b.x = lord.x - A.wave.r - 60; b.y = lord.y;
+		for (const h of [a, b]) { h.hp = h.maxHp = 9999; h.iframes = 0; }
+		const got = hits(r);
+		force(r, lord, 'wave');
+		const n0 = fxOf(r, 'warn').length;
+		run(r, dt, null, true);
+		const w = fxOf(r, 'warn').slice(n0).find((f) => f[4] === A.wave.r);
+		assert.ok(w && w[2] === Math.round(lord.x) && w[5] >= WARN_MIN, `wave warn ${w}`);
+		assert.ok(lord.bs === 'wind' && lord.windT > 0, 'winds up standing');
+		const x0 = lord.x;
+		run(r, A.wave.warn - 0.1, null, true);
+		assert.ok(got.length === 0 && lord.x === x0, 'nothing before the warning is over; he stands');
+		run(r, 0.2, null, true);
+		assert.deepEqual(got, [[1, 'boss:wave']], 'the wave hits inside only');
+		// The window: he stands, takes ×openMul, starts nothing new.
+		assert.ok(lord.bs === 'open' && lord.openT > r.time && r.snapshot().fin[7] > 0, 'the window is open and sent');
+		const hit = r.hurtEnemy(lord, 100, null);
+		assert.ok(close(hit, 100 * FINALE.openMul, 0.01), `window damage ${hit}`);
+		const fx0 = r.fx.length + r.msgs.length;
+		const xw = lord.x;
+		const kinds = () => ['warn', 'lspk', 'bline'].reduce((s, k) => s + fxOf(r, k).length, 0);
+		const k0 = kinds();
+		run(r, FINALE.open - 0.2, null, true);
+		assert.ok(kinds() === k0 && lord.x === xw && fx0 > 0, 'no new attack and no step in the window');
+		run(r, 0.4, null, true);
+		assert.ok(close(r.hurtEnemy(lord, 100, null), 100, 0.01), 'plain damage after the window');
+	}
+	// ring: spokes drawn at the windup start, the needles fly exactly along them; twice in the rage.
+	for (const phase of [1, 3]) {
+		const r = room(1);
+		const lord = toFight(r);
+		run(r, FINALE.lordSpawnWarn + 0.1);
+		lordAt(r, lord);
+		hero(r, 1).x = lord.x + 300; hero(r, 1).y = lord.y;
+		r.fin.phase = phase;
+		force(r, lord, 'ring');
+		const s0 = fxOf(r, 'eshot').length;
+		run(r, dt);
+		const sp = fxOf(r, 'lspk').at(-1);
+		assert.ok(sp && sp[4] === lord.ringA && sp[5] === A.ring.shots && sp[7] >= WARN_MIN, `spokes ${sp}`);
+		assert.ok(close(sp[6], A.ring.speed * A.ring.life, 0.01), 'drawn as long as the needles fly');
+		run(r, A.ring.warn - 0.1);
+		assert.equal(fxOf(r, 'eshot').length, s0, 'no needle before the windup ends');
+		run(r, 0.2 + (phase === 3 ? A.ring.again : 0));
+		const shots = fxOf(r, 'eshot').slice(s0);
+		assert.equal(shots.length, A.ring.shots * (phase === 3 ? 2 : 1), `needles in phase ${phase}`);
+		const want = Array.from({ length: A.ring.shots }, (_, i) => sp[4] + (i / A.ring.shots) * Math.PI * 2);
+		for (const s of shots) {
+			const a = Math.atan2(s[6], s[5]);
+			assert.ok(want.some((w) => Math.abs(Math.atan2(Math.sin(a - w), Math.cos(a - w))) < 0.02), `needle off its spoke: ${a}`);
+		}
+	}
+	// zone: a circle under the chosen heroes; standing in it hurts, stepping out in time does not.
+	{
+		const r = room(4);
+		const lord = toFight(r);
+		run(r, FINALE.lordSpawnWarn + 0.1);
+		lordAt(r, lord);
+		const hs = [1, 2, 3, 4].map((p) => hero(r, p));
+		hs.forEach((h, i) => { h.x = lord.x + Math.cos(i * 1.6) * 330; h.y = lord.y + Math.sin(i * 1.6) * 330; h.hp = h.maxHp = 9999; h.iframes = 0; });
+		const got = hits(r);
+		r.fin.phase = 2;
+		force(r, lord, 'zone');
+		const n0 = fxOf(r, 'warn').length;
+		run(r, dt, null, true);
+		const zs = fxOf(r, 'warn').slice(n0).filter((f) => f[4] === A.zone.r);
+		assert.equal(zs.length, A.zone.targets[1], 'phase 2 marks two heroes');
+		assert.ok(zs.every((f) => f[5] >= WARN_MIN), 'warned');
+		const marked = hs.filter((h) => zs.some((f) => Math.hypot(f[2] - h.x, f[3] - h.y) < 2));
+		assert.equal(marked.length, 2, 'each circle lies under a hero');
+		marked[1].x += A.zone.r + 40; // steps out
+		run(r, A.zone.warn + 0.1, null, true);
+		assert.deepEqual(got, [[marked[0].pid, 'boss:zone']], 'stood in it — hurt; stepped out or unmarked — not');
+	}
+	// charge: only from the second phase, along a lane of his diameter at the target.
+	{
+		const r = room(1);
+		const lord = toFight(r);
+		run(r, FINALE.lordSpawnWarn + 0.1);
+		assert.ok(!FINALE.order[0].includes('charge') && FINALE.order[1].includes('charge'), 'no charge in phase 1');
+		lordAt(r, lord);
+		hero(r, 1).x = lord.x + 250; hero(r, 1).y = lord.y;
+		r.fin.phase = 2;
+		force(r, lord, 'charge');
+		run(r, dt);
+		const lane = fxOf(r, 'bline').at(-1);
+		assert.ok(lane && lane[6] === ENEMIES.boss.r * 2 && lane[7] >= WARN_MIN && lane[4] > lane[2], `lane ${lane}`);
+		run(r, A.charge.warn + ENEMIES.boss.dashTime + 0.1);
+		assert.ok(lord.bs === 'open' && lord.x > r.fin.cx + 200, 'charged along the lane, then the window');
+	}
+	// Phases: each threshold stops the hp once, a stance of phaseHold, a banner; the third one is the rage.
+	{
+		const r = room(1);
+		const lord = toFight(r);
+		run(r, FINALE.lordSpawnWarn + 0.1);
+		const h = hero(r, 1);
+		assert.equal(r.snapshot().fin[6], 1);
+		r.hurtEnemy(lord, lord.maxHp * 0.9, h);
+		assert.ok(close(lord.hp, lord.maxHp * FINALE.phases[0], 1e-6), `the hp stops at the threshold: ${lord.hp / lord.maxHp}`);
+		assert.equal(r.hurtEnemy(lord, 100, h), 0, 'nothing more until the next phase');
+		// The phase holds until he has shown minAtk attacks in it, then turns once his current attack is over.
+		let shownAt = -1;
+		assert.ok(run(r, 25, () => { if (r.fin.phase === 1) shownAt = r.fin.shown; return r.fin.phase === 2; }), 'phase 2');
+		assert.equal(shownAt, FINALE.minAtk[0], 'not before he has shown his phase');
+		assert.ok(r.fin.phaseAt[0] >= 3 * (FINALE.atk.wave.warn + FINALE.open), `phase 2 at ${r.fin.phaseAt[0]} s`);
+		const ph = fxOf(r, 'finph');
+		assert.ok(ph.length === 1 && ph[0][2] === 2 && ph[0][3] >= 1, 'a roar fx');
+		assert.ok(lord.immuneT > r.time && r.hurtEnemy(lord, 100, h) === 0, 'immune in the stance');
+		assert.equal(r.snapshot().fin[6], 2);
+		assert.equal(r.snapshot().fin[0], 2, 'the older clients still read «the fight»');
+		run(r, FINALE.phaseHold + 0.1);
+		r.hurtEnemy(lord, lord.maxHp, h);
+		assert.ok(close(lord.hp, lord.maxHp * FINALE.phases[1], 1e-6));
+		assert.ok(run(r, 25, () => r.fin.phase === 3), 'phase 3');
+		assert.ok(r.fin.rage && fxOf(r, 'fin').filter((f) => f[2] === 3).length === 1 && fxOf(r, 'finph').length === 2, 'the rage once');
+		assert.equal(r.snapshot().fin[0], 3);
+		run(r, FINALE.phaseHold + 0.1);
+		r.hurtEnemy(lord, lord.maxHp, h);
+		assert.ok(!lord.dead && close(lord.hp, lord.maxHp * FINALE.killFloor, 1e-6), 'the last sliver waits for his rage attacks');
+		assert.ok(slay(r, lord, h, 15), 'then he falls');
+		assert.ok(r.fin.shown >= FINALE.minAtk[2]);
+		assert.deepEqual(r.runLog.fin.phases.map((p) => p[0]), [2, 3], 'phases in the log');
+	}
+	// «Светает» makes the rage if he is still in phase 1.
+	{
+		const q = room(1);
+		toFight(q);
+		q.time = q.runLength - 14;
+		assert.ok(run(q, 5, () => q.fin.phase === 3), 'dawn: straight to the rage');
+		assert.ok(q.fin.last && fxOf(q, 'fin').some((f) => f[2] === 3) && fxOf(q, 'finph').length === 1);
+	}
+	// The ray of dawn (groups, once) comes with the second phase; the dropped stay down; solo gets none.
 	const r = room(3);
 	const [a, b, c] = [hero(r, 1), hero(r, 2), hero(r, 3)];
 	const lord = toFight(r);
@@ -273,82 +422,38 @@ assert.equal(PROTO, 37);
 	r.setOffline(3, true);
 	assert.equal(c.st, 1);
 	r.downHero(b, 'boss');
-	lord.x = r.fin.cx; lord.y = r.fin.cy;
-	a.x = lord.x + 300; a.y = lord.y;
+	a.hp = a.maxHp = 1e6;
 	const revives = a.revives;
-	r.hurtEnemy(lord, lord.maxHp * 0.51, a);
-	a.iframes = 9;
-	run(r, dt, null, true); // raw: the helper would refill the risen hero's hp
-	const rage = fxOf(r, 'fin').filter((f) => f[2] === 3), ray = fxOf(r, 'ray');
-	assert.ok(rage.length === 1 && ray.length === 1 && ray[0][2] === 1, 'rage and the ray with one hero lifted');
-	assert.ok(b.st === 0 && close(b.hp, b.maxHp * REVIVE_HP_FRACTION, 0.2), 'the downed one rises with half hp');
+	r.hurtEnemy(lord, lord.maxHp * 0.5, a);
+	assert.ok(run(r, 25, () => r.fin.phase === 2, true));
+	run(r, dt, null, true);
+	const ray = fxOf(r, 'ray');
+	assert.ok(ray.length === 1 && ray[0][2] === 1, 'the ray with one hero lifted ' + JSON.stringify([ray, r.fin.phase, a.st, b.st, c.st, r.state]));
+	assert.ok(b.st === 0, 'the downed one rises');
 	assert.equal(c.st, 1, 'the dropped one stays down');
 	assert.equal(a.revives, revives, 'nobody is credited with the revive');
-	assert.equal(r.runLog.fin.revived, 1);
-	assert.equal(r.snapshot().fin[0], 3);
 	r.downHero(b, 'boss');
-	run(r, 1);
-	assert.equal(b.st, 1, 'the ray comes once');
-	assert.equal(fxOf(r, 'fin').filter((f) => f[2] === 3).length, 1);
-	assert.equal(fxOf(r, 'ray').length, 1);
-	// The charge is warned ≥ WARN_MIN ahead.
-	a.x = lord.x + 300; a.y = lord.y;
-	lord.dcd = 0;
-	// Lanes of the Lord only (width = his diameter): a Трубач born before the prelude draws lanes too.
-	const lanes = (q) => fxOf(q, 'bline').filter((f) => f[6] === ENEMIES.boss.r * 2);
-	run(r, 4, () => lanes(r).length);
-	const lane = lanes(r)[0];
-	assert.ok(lane && lane.at(-1) >= WARN_MIN, `charge lane warns ${lane?.at(-1)} s`);
-	assert.ok(ENEMIES.boss.dashWarn >= WARN_MIN);
-	// Before rage the Lord never charges.
-	const q = room(2);
-	const l2 = toFight(q);
-	l2.dcd = 0;
-	run(q, 12);
-	assert.equal(lanes(q).length, 0, 'no charge before rage');
-	// Solo: no ray.
+	run(r, FINALE.phaseHold + 0.2, null, true);
+	r.hurtEnemy(lord, lord.maxHp, a);
+	run(r, 25, () => r.fin.phase === 3, true);
+	run(r, 0.2, null, true);
+	assert.ok(b.st === 1 && fxOf(r, 'ray').length === 1, 'the ray comes once');
 	const s = room(1);
 	const l3 = toFight(s);
 	run(s, FINALE.lordSpawnWarn + 0.2);
-	s.hurtEnemy(l3, l3.maxHp * 0.51, hero(s, 1));
-	run(s, dt * 2);
-	assert.equal(fxOf(s, 'fin').filter((f) => f[2] === 3).length, 1);
-	run(s, 40);
-	assert.equal(fxOf(s, 'ray').length, 0, 'solo: no ray');
-	// v23: no rage by the middle of the fight — the ray comes there (once).
+	s.hurtEnemy(l3, l3.maxHp * 0.5, hero(s, 1));
+	run(s, 25, () => s.fin.phase === 2);
+	run(s, 1);
+	assert.ok(s.fin.phase === 2 && fxOf(s, 'ray').length === 0, 'solo: no ray');
+	// v23: a big group in phase 1 still gets the ray at the middle, with the first down.
 	const m = room(3);
-	const l4 = toFight(m);
-	const mid = m.fin.fightAt + m.finPlan.fight * FINALE.rayAt;
-	run(m, mid - m.time - 1);
+	toFight(m);
+	run(m, m.fin.fightAt + m.finPlan.fight * FINALE.rayAt - m.time + 1);
+	assert.equal(fxOf(m, 'ray').length, 0, 'a healthy group keeps the ray');
 	m.downHero(hero(m, 2), 'boss');
-	run(m, 0.8, null, true);
-	assert.equal(fxOf(m, 'ray').length, 0, 'not before the middle');
-	run(m, 0.5, null, true);
-	assert.ok(!m.fin.rage && fxOf(m, 'ray').length === 1 && hero(m, 2).st === 0, 'the ray at the middle without rage');
-	assert.ok(close(m.runLog.fin.rayAt, m.finPlan.fight * FINALE.rayAt, 0.05) && m.runLog.fin.revived === 1);
-	m.downHero(hero(m, 2), 'boss');
-	m.hurtEnemy(l4, l4.maxHp * 0.6, hero(m, 1));
-	run(m, 1, null, true);
-	assert.ok(m.fin.rage && fxOf(m, 'ray').length === 1 && hero(m, 2).st === 1, 'rage after it brings no second ray');
-	// 3+: nobody down at the middle — the ray waits and comes with the first down.
-	const w = room(3);
-	toFight(w);
-	run(w, w.fin.fightAt + w.finPlan.fight * FINALE.rayAt - w.time + 2);
-	assert.equal(fxOf(w, 'ray').length, 0, 'a healthy group keeps the ray');
-	w.downHero(hero(w, 3), 'boss');
-	run(w, 0.2, null, true);
-	assert.ok(fxOf(w, 'ray').length === 1 && hero(w, 3).st === 0, 'the ray comes with the first down');
-	// A pair keeps the v21 rule: nothing at the middle, the ray at rage.
-	const d = room(2);
-	const l5 = toFight(d);
-	run(d, d.fin.fightAt + d.finPlan.fight * FINALE.rayAt - d.time + 1);
-	d.downHero(hero(d, 2), 'boss');
-	run(d, 0.5, null, true);
-	assert.equal(fxOf(d, 'ray').length, 0, 'pair: no ray at the middle');
-	d.hurtEnemy(l5, l5.maxHp * 0.6, hero(d, 1));
-	run(d, 0.2, null, true);
-	assert.ok(fxOf(d, 'ray').length === 1 && hero(d, 2).st === 0, 'pair: the ray at rage');
-	console.log('7 rage and the ray: OK');
+	run(m, 0.2, null, true);
+	assert.ok(m.fin.phase === 1 && fxOf(m, 'ray').length === 1 && hero(m, 2).st === 0, 'the ray at the middle in phase 1');
+	console.log('7 duel: OK');
 }
 
 // --- 8. the Lord is slain: dawn at once, grade 2 ---
@@ -357,8 +462,9 @@ assert.equal(PROTO, 37);
 	const lord = toFight(r);
 	run(r, 10);
 	const a = hero(r, 1), b = hero(r, 2);
+	lord.openT = 0; // a plain hit, not one in the window after his attack
 	r.hurtEnemy(lord, lord.maxHp * 0.3, b);
-	r.hurtEnemy(lord, lord.maxHp, a);
+	assert.ok(slay(r, lord, a), 'slain through the three phases');
 	assert.equal(r.state, 'play', 'the run ends at the end of the tick');
 	run(r, dt);
 	const o = over(r);
@@ -388,6 +494,7 @@ assert.equal(PROTO, 37);
 	const r = room(1, 'lunch');
 	const lord = toFight(r);
 	run(r, 5);
+	lord.openT = 0; // a plain hit, not one in the window after his attack
 	r.hurtEnemy(lord, lord.maxHp * 0.25, hero(r, 1));
 	run(r, 70);
 	const o = over(r);
@@ -398,16 +505,17 @@ assert.equal(PROTO, 37);
 	assert.ok(fxOf(r, 'fin').some((f) => f[2] === 4), '«Светает» phase');
 	assert.ok(fxOf(r, 'peak').length >= 1);
 	assert.ok(o.log.finale.grade === 1 && o.log.summary.some((l) => l.startsWith('Финал') && l.includes('дожили')));
-	// «Светает»: the Lord's cooldown is shorter.
+	// «Светает»: the pause between his attacks is shorter.
 	const q = room(1);
 	const l2 = toFight(q);
 	q.time = q.runLength - 14;
-	run(q, 0.2);
+	run(q, 4, () => q.fin.phase === 3);
 	assert.ok(q.fin.last && q.peak?.id === 'dawn');
-	l2.bcd = 0; l2.bs = 0; l2.immuneT = 0;
+	run(q, FINALE.phaseHold + 0.1);
+	l2.bs = 'open'; l2.bt = dt / 2;
 	hero(q, 1).x = l2.x + 200; hero(q, 1).y = l2.y;
 	run(q, dt);
-	assert.ok(close(l2.bcd, ENEMIES.boss.cd * FINALE.lastCd, 0.05), `cooldown in «Светает»: ${l2.bcd}`);
+	assert.ok(close(l2.atkAt - q.time, FINALE.gap[2] * FINALE.lastCd, 0.05), `pause in «Светает»: ${l2.atkAt - q.time}`);
 	console.log('9 survive: OK');
 }
 
@@ -459,7 +567,7 @@ assert.equal(PROTO, 37);
 	run(r, 0.5);
 	const fresh = r.msgs.slice(n0);
 	assert.equal(fresh[0].t, 'start');
-	assert.ok(fresh.some((m) => m.t === 's' && Array.isArray(m.fin) && m.fin[0] === 2 && m.fin[5] === finaleRingR(1)));
+	assert.ok(fresh.some((m) => m.t === 's' && Array.isArray(m.fin) && m.fin[0] === 2 && m.fin[5] === finaleRingR(1) && m.fin[6] === 1 && m.fin.length === 8));
 	// A pair: the dropped hero is dragged along and the run goes on.
 	const p = room(2);
 	toFight(p);
@@ -481,18 +589,16 @@ assert.equal(PROTO, 37);
 	run(r, 0.4);
 	const refAvg = (performance.now() - tRef) / Math.max(1, r.tickNo - n0);
 	run(r, FINALE.prelude + 1, () => r.fin?.lord);
-	let maxAdds = 0, maxAll = 0;
+	let maxAll = 0;
 	run(r, MODES.night.seconds, () => {
-		let adds = 0, all = 0;
-		for (const e of r.enemies) if (!e.dead) { all++; if (e.add) adds++; }
-		maxAdds = Math.max(maxAdds, adds);
+		let all = 0;
+		for (const e of r.enemies) if (!e.dead) all++;
 		maxAll = Math.max(maxAll, all);
 	});
 	const L = r.lastLog.finale.load;
-	assert.ok(maxAdds <= FINALE.adds.cap, `packs on the field ${maxAdds}`);
-	assert.ok(maxAll <= FINALE.adds.cap + 1 + 60, `enemies on the field ${maxAll}`);
+	assert.ok(maxAll <= 1, `enemies on the field ${maxAll}`);
 	// The fight is not heavier than the horde before it (the 3 ms budget holds on an idle machine; a busy one scales both).
 	assert.ok(L.tickAvg < Math.max(3, refAvg * 1.5), `tick avg ${L.tickAvg} ms vs ${refAvg.toFixed(2)} ms before the finale`);
-	console.log(`12 load: OK (8 players: enemies max ${maxAll}, packs max ${maxAdds}, tick avg ${L.tickAvg} ms, max ${L.tickMs} ms; before the finale ${refAvg.toFixed(2)} ms)`);
+	console.log(`12 load: OK (8 players: enemies max ${maxAll}, tick avg ${L.tickAvg} ms, max ${L.tickMs} ms; before the finale ${refAvg.toFixed(2)} ms)`);
 }
 console.log('finale-test: OK');
