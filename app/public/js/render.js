@@ -189,6 +189,7 @@ export class Renderer {
 			this.drawGems(ctx, view, now);
 			this.drawAuras(ctx, game, now);
 			this.drawEnemies(ctx, view, now);
+			this.drawWires(ctx, view.b, now, game); // Растяжка (#148): threads over the crowd, so the cut is visible
 			this.drawWarnEdges(ctx, game, now);
 			this.drawPlayers(ctx, game, now);
 			this.drawOrbits(ctx, game, tm);
@@ -2082,7 +2083,7 @@ export class Renderer {
 	drawTraps(ctx, snap, now) {
 		const t = snap.tr;
 		if (!t.length) return;
-		this.drawWires(ctx, snap, now);
+		const tripR = this.tripwireRadii(snap);
 		for (let i = 0; i + TR_STRIDE <= t.length; i += TR_STRIDE) {
 			const x = t[i + 1], y = t[i + 2], kind = t[i + 3] | 0;
 			if (!this.visible(x, y)) continue;
@@ -2123,6 +2124,15 @@ export class Renderer {
 				ctx.stroke();
 				continue;
 			}
+			const reach = tripR?.get(t[i + 4]);
+			if (reach) {
+				// Растяжка: the real bite radius, so the player sees where a trap catches.
+				ctx.strokeStyle = 'rgba(255,224,178,0.28)';
+				ctx.lineWidth = 1.5;
+				ctx.beginPath();
+				ctx.ellipse(x, y, reach, reach * 0.62, 0, 0, TAU);
+				ctx.stroke();
+			}
 			ctx.fillStyle = 'rgba(0,0,0,0.3)';
 			ctx.beginPath();
 			ctx.ellipse(x, y + 3, 15, 6, 0, 0, TAU);
@@ -2150,14 +2160,39 @@ export class Renderer {
 		}
 	}
 
-	drawWires(ctx, snap, now) {
+	// pid -> trap bite radius for players with Растяжка (null when nobody has it).
+	tripwireRadii(snap) {
+		let out = null;
+		for (const row of snap.p) {
+			const wl = Array.isArray(row[P.w]) ? row[P.w].find((w) => Array.isArray(w) && w[0] === 'tripwire') : null;
+			if (wl) (out ??= new Map()).set(row[P.pid], duoLevel('tripwire', wl[1]).radius);
+		}
+		return out;
+	}
+
+	// A thread just strung across a pack (wide warm flash) or cutting someone (thin white flash).
+	drawWireFlashes(ctx, game) {
+		if (!game?.wireFx.length) return;
+		for (const w of game.wireFx) {
+			const k = 1 - w.t / w.life;
+			ctx.strokeStyle = w.cut ? `rgba(255,255,255,${0.85 * k})` : `rgba(255,213,79,${0.7 * k})`;
+			ctx.lineWidth = w.cut ? 3 : 2 + 6 * k;
+			ctx.beginPath();
+			ctx.moveTo(w.x1, w.y1);
+			ctx.lineTo(w.x2, w.y2);
+			ctx.stroke();
+		}
+	}
+
+	drawWires(ctx, snap, now, game) {
+		this.drawWireFlashes(ctx, game);
 		const t = snap.tr;
 		const owners = new Map(); // pid -> link length, for players with Растяжка
 		for (const row of snap.p) {
 			const wl = Array.isArray(row[P.w]) ? row[P.w].find((w) => Array.isArray(w) && w[0] === 'tripwire') : null;
 			if (wl) owners.set(row[P.pid], duoLevel('tripwire', wl[1]).link);
 		}
-		if (!owners.size) return;
+		if (!owners.size || !t.length) return;
 		const segs = [];
 		for (let i = 0; i + TR_STRIDE <= t.length; i += TR_STRIDE) {
 			const link = owners.get(t[i + 4]);
