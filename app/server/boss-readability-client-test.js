@@ -136,12 +136,12 @@ try {
 		get: (o, k) => (k in o ? o[k] : (...a) => { if (k === 'fillRect') fills.push([a[0], o.globalAlpha]); }),
 		set: (o, k, v) => { o[k] = v; return true; },
 	});
-	const parts = { rings: [], slashes: [], zaps: [], numbers: [], particles: [
+	const parts = { rings: [], arcs: [], zaps: [], numbers: [], particles: [
 		{ x: 100, y: 50, size: 4, color: '#fff', t: 0, life: 1 }, { x: 900, y: 50, size: 4, color: '#fff', t: 0, life: 1 },
 	] };
 	Renderer.prototype.drawEffects.call(lordAt(100, 50), pctx, parts);
 	assert.ok(fills[0][1] < 0.5 && fills[1][1] === 1, `particles over the Lord dimmed: ${JSON.stringify(fills)}`);
-	const fx = { rings: [], slashes: [], zaps: [], particles: [], numbers: [
+	const fx = { rings: [], arcs: [], zaps: [], particles: [], numbers: [
 		{ x: 100, y: 50 + R * 0.2, v: 11, t: 0 }, { x: 900, y: 50, v: 22, t: 0 },
 		{ x: 100, y: 50, v: 33, t: 0, crit: true, mine: true }, { x: 900, y: 900, v: 44, t: 0, crit: true, mine: true },
 	] };

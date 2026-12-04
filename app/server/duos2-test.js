@@ -265,7 +265,10 @@ if (NEW_B.length) {
 		r.rebuildGrid();
 		r.abatisSwing(h, DUOS.abatis.levels[0]);
 		assert.ok(Math.abs((b.maxHp - b.hp) / (a.maxHp - a.hp) - DUOS.abatis.levels[0].rootMul) < 1e-6, 'rooted ×1.5');
-		assert.equal(r.traps.filter((t) => t.src.weapon === 'abatis').length, 1, 'one trap per swing at I');
+		const traps = r.traps.filter((t) => t.src.weapon === 'abatis');
+		assert.equal(traps.length, DUOS.abatis.levels[0].traps, 'traps per swing at I');
+		const reach = DUOS.abatis.levels[0].range * 0.9 + 1e-6;
+		assert.ok(traps.every((t) => Math.hypot(t.x - h.x, t.y - h.y) <= reach), 'traps land within the arc, in the crowd');
 		console.log('abatis: OK');
 	}
 	{
