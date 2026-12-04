@@ -1,6 +1,6 @@
 import { dailyLabel } from '/shared/daily.js';
 // DOM screens, HUD, level-up panel, toasts.
-import { ENEMIES, ENEMY_TYPES, HEROES, HERO_PERKS, WEAPONS, PASSIVES, MAX_PLAYERS, MAX_WEAPONS, MAX_PASSIVES, DUOS, DUO_BY_PAIR, duoKey, weaponDef, ROMAN, EVOS, EVO_BY_WEAPON, RARITIES, MODES, MODE_IDS, modeOf, modeLabel, UNLOCKS, unlockProgress, ALTAR_DEALS, OVERCLOCKS, EMBERS, forgeRecipe, ROLES, AFFINITY, AFFINITY_IDS, affinityOf } from '/shared/content.js';
+import { ENEMIES, ENEMY_TYPES, HEROES, HERO_PERKS, WEAPONS, PASSIVES, MAX_PLAYERS, MAX_WEAPONS, MAX_PASSIVES, DUOS, DUO_BY_PAIR, duoKey, weaponDef, ROMAN, EVOS, EVO_BY_WEAPON, RARITIES, MODES, MODE_IDS, modeOf, modeLabel, UNLOCKS, unlockProgress, ALTAR_DEALS, OVERCLOCKS, EMBERS, forgeRecipe, ROLES, AFFINITY, AFFINITY_IDS, affinityOf, RELICS, MAX_RELICS } from '/shared/content.js';
 import { MAPS, MAP_IDS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
 import { HORDE_RULESET, HORDE_MAX_HEROES, HORDE_BOSS_AT, HORDE_BOSS_TYPE } from '/shared/horde-content.js';
 
@@ -559,7 +559,7 @@ export class UI {
 		// The Altar swap list levels are part of the key: a reforge under an open swap must redraw the list.
 		const key = choices.map((c) => `${c.kind}:${c.id}:${c.level}:${c.rar ?? ''}:${c.donor ?? ''}:${c.draft ?? ''}`
 			+ (Array.isArray(c.replace) ? `:${c.replace.map((r) => `${r.id}:${r.level}`).join(',')}` : '')).join('|')
-			+ JSON.stringify(offer.slots);
+			+ JSON.stringify(offer.slots) + JSON.stringify(offer.relicSlots);
 		const sl = Array.isArray(offer.slots) ? offer.slots : null;
 		const pending = offer.pending | 0;
 		$('levelup-pending').textContent = pending > 0 ? `(+${pending} в очереди)` : '';
@@ -568,7 +568,10 @@ export class UI {
 		$('levelup-reroll').disabled = rerolls <= 0;
 		$('levelup-skipxp').textContent = offer.skipXp ? `(+${offer.skipXp} опыта)` : '';
 		const [wUsed, wMax, pUsed, pMax] = Array.isArray(offer.slots) ? offer.slots : [0, MAX_WEAPONS, 0, MAX_PASSIVES];
-		$('levelup-slots').textContent = `Оружие ${wUsed}/${wMax} · Артефакты ${pUsed}/${pMax}`;
+		// #40: the relic slot is shown once a relic card or a relic is in play (old servers send no relicSlots).
+		const [rUsed, rMax] = Array.isArray(offer.relicSlots) ? offer.relicSlots : [0, MAX_RELICS];
+		const relicLine = rUsed > 0 || choices.some((c) => c.kind === 'relic') ? ` · Реликвия ${rUsed}/${rMax}` : '';
+		$('levelup-slots').textContent = `Оружие ${wUsed}/${wMax} · Артефакты ${pUsed}/${pMax}${relicLine}`;
 		// v20 «Изгнать»: charges on every card button, also when the same cards are sent again (a feather was picked up).
 		const bans = offer.bans | 0;
 		this.bans = bans;
@@ -680,11 +683,11 @@ export class UI {
 				return;
 			}
 			const R = RARITIES[c.kind === 'rare' && c.id === 'forge' ? 3 : c.rar];
-			const card = el('button', (c.kind === 'rare' ? 'card card-rare' : c.kind === 'ember' ? 'card card-ember' : DUOS[c.id] ? 'card card-duo-up' : 'card') + (R ? ` rar rar-${R.id}` : ''));
+			const card = el('button', (c.kind === 'rare' ? 'card card-rare' : c.kind === 'relic' ? 'card card-relic' : c.kind === 'ember' ? 'card card-ember' : DUOS[c.id] ? 'card card-duo-up' : 'card') + (R ? ` rar rar-${R.id}` : ''));
 			card.type = 'button';
 			card.appendChild(el('span', 'card-key', String(i + 1)));
 			const role = c.kind === 'weapon' ? ROLES[WEAPONS[c.id]?.role] : null; // v24: the role decides the affinity
-			card.appendChild(el('span', 'card-kind', c.kind === 'weapon' ? (DUOS[c.id] ? 'связка' : 'оружие' + (role ? ` · ${role.icon} ${role.name}` : '')) : c.kind === 'passive' ? 'артефакт' : c.kind === 'rare' ? 'перековка' : c.kind === 'ember' ? 'угли' : ''));
+			card.appendChild(el('span', 'card-kind', c.kind === 'weapon' ? (DUOS[c.id] ? 'связка' : 'оружие' + (role ? ` · ${role.icon} ${role.name}` : '')) : c.kind === 'passive' ? 'артефакт' : c.kind === 'rare' ? 'перековка' : c.kind === 'relic' ? 'реликвия' : c.kind === 'ember' ? 'угли' : ''));
 			const def = c.kind === 'weapon' ? weaponDef(c.id) : c.kind === 'passive' ? PASSIVES[c.id] : null;
 			card.appendChild(el('div', 'card-icon', c.icon || def?.icon || '?'));
 			card.appendChild(el('div', 'card-name', c.name || def?.name || c.id));
@@ -698,6 +701,7 @@ export class UI {
 					? el('div', 'card-level card-new', 'Новое!' + (c.level > 1 ? ` Ур. ${c.level}` : '') + slot)
 					: el('div', 'card-level', `Ур. ${jump ? `${from}→` : ''}${lvlText(c.id, c.level)}${jump}`));
 			}
+			if (c.kind === 'relic') card.appendChild(el('div', 'card-level card-new', `Слот реликвии ${(offer.relicSlots?.[0] ?? 0) + 1}/${offer.relicSlots?.[1] ?? MAX_RELICS} · одна за забег`));
 			card.appendChild(el('div', 'card-desc', c.desc || def?.desc || ''));
 			if (c.kind === 'ember') card.appendChild(el('div', 'card-level', `×${c.level}`));
 			if (c.draft) card.appendChild(el('div', 'card-hint card-hint-rec', c.draft === 'fit' ? '★ Для текущей сборки' : '↗ Другое направление'));
@@ -1162,6 +1166,17 @@ export class UI {
 			fillIcons($('hud-passives'), ps.map(([id, lvl]) => [PASSIVES[id]?.icon || '?', lvl, PASSIVES[id] ? `${PASSIVES[id].name} — артефакт. ${PASSIVES[id].desc}` : id]), `${ps.length}/${MAX_PASSIVES}`, 'Слоты артефактов');
 		}
 
+		// #40: the relic slot; empty until a relic is taken, empty again once a totem is spent.
+		const rKey = JSON.stringify(game.relics ?? []);
+		if (this.cache.relics !== rKey) {
+			this.cache.relics = rKey;
+			const rs = (game.relics ?? []).filter((id) => RELICS[id]);
+			const box = $('hud-relics');
+			box.hidden = !rs.length;
+			if (!rs.length) box.textContent = '';
+			else fillIcons(box, rs.map((id) => [RELICS[id].icon, '', `${RELICS[id].name} — реликвия. ${RELICS[id].desc}`, 'hud-icon-relic']), `${rs.length}/${MAX_RELICS}`, 'Слот реликвии');
+		}
+
 		// v20: embers taken so far with their total effect.
 		const eKey = JSON.stringify(game.embers ?? {});
 		if (this.cache.embers !== eKey) {
@@ -1221,6 +1236,8 @@ export class UI {
 		this.cache = Object.create(null);
 		$('hud-weapons').textContent = '';
 		$('hud-passives').textContent = '';
+		$('hud-relics').textContent = '';
+		$('hud-relics').hidden = true;
 		$('hud-allies').textContent = '';
 		$('hud-embers').hidden = true;
 		$('hud-boss').hidden = true;

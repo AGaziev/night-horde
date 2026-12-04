@@ -49,6 +49,8 @@ function chooseHuman(h, choices) {
 		if (c.kind === 'heal') return h.hp < h.maxHp * 0.35 ? 100 : 0;
 		if (c.kind === 'evo' || c.kind === 'duo') return 45;
 		if (c.kind === 'rare') return 40;
+		// #40: the boss-chest relic competes with epic chest cards (owned artifact *2 ≈ 58): taken about half the time.
+		if (c.kind === 'relic') return +(process.env.H_RELIC ?? 60); // H_RELIC: experiment knob
 		// v20: an overclock is a shiny one-off card — taken about as readily as a level of an owned weapon.
 		if (c.kind === 'ovr') return +(process.env.H_OVR ?? 36); // H_OVR: experiment knob
 		if (c.kind === 'ember') return 5;
@@ -76,6 +78,7 @@ function choose(h, choices) {
 		if (c.kind === 'evo') return 90;
 		if (c.kind === 'duo') return 80;
 		if (c.kind === 'rare') return 70;
+		if (c.kind === 'relic') return 70; // #40: a one-time save, on a par with «Кузня удачи»
 		if (c.kind === 'ovr') return 45; // v20: after upgrades of owned weapons, before new artifacts
 		// Card rarity (v13): a player grabs rarer cards, 5 points per step.
 		const rar = (c.rar ?? 0) * 5;

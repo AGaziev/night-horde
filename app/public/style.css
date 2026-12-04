@@ -506,6 +506,10 @@ input[type="text"]:focus { border-color: var(--accent); }
 .card-desc { font-size: 0.78rem; color: var(--muted); line-height: 1.3; }
 .card-rare { border-color: #ffca28; box-shadow: 0 0 18px rgba(255, 202, 40, 0.35); }
 .card-rare .card-kind, .card-rare .card-name { color: #ffd54f; }
+/* #40: a relic from the boss chest — its own slot outside the build. */
+.card-relic { border-color: #4dd0e1; box-shadow: 0 0 18px rgba(77, 208, 225, 0.35); }
+.card-relic .card-kind, .card-relic .card-name { color: #80deea; }
+.hud-icon-relic { border-color: #4dd0e1 !important; box-shadow: 0 0 8px rgba(77, 208, 225, 0.55); }
 /* Card rarity: gray / blue / purple / gold frame and label; legendary also shines. */
 .card.rar { border-color: var(--rar); }
 .card.rar:hover { border-color: var(--rar); filter: brightness(1.12); }

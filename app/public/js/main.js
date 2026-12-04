@@ -1,6 +1,6 @@
 import { dailyLabel } from '/shared/daily.js';
 import { rememberDaily } from './daily-records.js';
-import { HEROES, ITEMS, ELITE_AFFIXES, DUOS, EVOS, PEAK_WARN, ALTAR_DEALS, MODES, DEFAULT_MODE, modeOf, START_HEROES, mergeAchStats, unlockedHeroes, unlockProgress, OVERCLOCKS, WEAPONS, AFFINITY } from '/shared/content.js';
+import { HEROES, ITEMS, ELITE_AFFIXES, DUOS, EVOS, PEAK_WARN, ALTAR_DEALS, MODES, DEFAULT_MODE, modeOf, START_HEROES, mergeAchStats, unlockedHeroes, unlockProgress, OVERCLOCKS, WEAPONS, AFFINITY, RELICS } from '/shared/content.js';
 import { MAPS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
 import { Net } from './net.js';
 import { Input, isVisualRadio } from './input.js';
@@ -372,6 +372,11 @@ net.on('ps', (msg) => {
 	game.pvals = msg.values;
 });
 
+// #40: the relic slot, also after a reconnect or a spent totem.
+net.on('rel', (msg) => {
+	if (game.running && Array.isArray(msg.ids)) game.relics = msg.ids.filter((id) => RELICS[id]);
+});
+
 // v20: embers taken so far, for the HUD.
 net.on('emb', (msg) => {
 	if (game.running && msg.e && typeof msg.e === 'object') game.embers = msg.e;
@@ -478,6 +483,17 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			break;
 		case 'up':
 			if (arg === state.me) ui.toast('Вас подняли!', 'info');
+			break;
+		case 'relic': {
+			const R = RELICS[arg2];
+			if (!R) break;
+			if (arg === state.me) ui.banner(`Реликвия: ${R.name}`);
+			else ui.toast(`${game.meta(arg).name}: реликвия «${R.name}»`, 'info');
+			break;
+		}
+		case 'save':
+			if (arg === state.me) ui.banner(`${RELICS.totem.icon} Тотем спас от гибели`);
+			else ui.toast(`${game.meta(arg).name}: тотем спас от гибели`, 'info');
 			break;
 		case 'item': {
 			const def = ITEMS[arg2];
