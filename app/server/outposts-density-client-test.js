@@ -66,7 +66,7 @@ try {
 		Object.assign(renderer, { overlay: { mm: { clientWidth: 140, style: {}, getContext: () => radar } }, camX: 0, camY: 0, w: 800, h: 600, zoom: 1, mmAt: 0 });
 		for (const [killed, expected] of [[20, '#ffab70'], [40, '#a5d6a7']]) {
 			fills.length = 0; renderer.mmAt = 0;
-			renderer.updateMinimap({ view: { b: { it: [], e: [], p: [], op: { posts: [[1, 2000, 0, killed, 40, 0, 40]] } } }, finale: () => null, event: () => null }, 1, true);
+			renderer.updateMinimap({ view: { b: { it: [], e: [], p: [], op: { posts: [[1, 2000, 0, killed, 40, 0, 40]] } } }, finale: () => null, event: () => null, liveMarks: () => [] }, 1, true);
 			assert.deepEqual(fills, [expected], 'radar clearance uses the actual post total');
 		}
 	} finally {

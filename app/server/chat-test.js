@@ -100,6 +100,16 @@ assert.equal(resync.code, roomA.code);
 sent.length = 0;
 hub.welcome(3);
 assert.ok(chats(3).at(-1).log.every((m) => m.text !== 'старт!'), 'resync carries only the own room history');
+// #9 late join bypasses addPlayer: the latecomer still gets the room history, also on reconnect while drafting.
+sent.length = 0;
+hub.handle(4, { t: 'join', code: roomA.code, hero: 'knight' });
+assert.equal(sent.filter((s) => s.pid === 4 && s.msg.t === 'err').length, 0, 'late join accepted');
+assert.ok(chats(4).at(-1)?.log?.some((m) => m.text === 'старт!'), 'latecomer gets the room history');
+sent.length = 0;
+hub.welcome(4);
+assert.ok(chats(4).at(-1)?.log?.some((m) => m.text === 'старт!'), 'reconnecting latecomer gets the history');
+hub.handle(2, { t: 'chat', text: 'привет новичку', cid: cid(31) });
+assert.equal(chats(4).at(-1)?.m?.text, 'привет новичку', 'latecomer receives live messages');
 
 // A player who left stops receiving the room chat; the chat text is not written to the run log.
 hub.leaveRoom(2);

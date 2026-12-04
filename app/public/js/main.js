@@ -17,6 +17,8 @@ import { setupHeroStories } from './hero-stories.js';
 import { HORDE_RULESET, HORDE_SECONDS } from '/shared/horde-content.js';
 import { HordeUI } from './horde-ui.js';
 import { VISUAL_KEY, loadVisual, saveVisual, syncVisual } from './visual.js';
+import { TeamMarks } from './team-marks.js';
+import { MARK_BY_CODE } from '/shared/marks.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -49,6 +51,10 @@ $('hud-dash').addEventListener('pointerdown', e => {
 });
 $('hud-dash').addEventListener('click', e => { if (e.detail === 0) input.onDash(); });
 input.onSpectate = dir => game.spectateStep(dir);
+// #22 quick team commands: buttons over the dash and keys Z / C / V.
+const teamMarks = new TeamMarks({ root: $('hud-marks'), live: $('hud-marks-live'), game, net });
+input.markKeys = MARK_BY_CODE;
+input.onMark = kind => { if (ui.screen === 'game') teamMarks.send(kind); };
 for (const [id, dir] of [['spectate-prev', -1], ['spectate-next', 1]]) {
 	// Blur so a focused button does not keep Space (dash) or arrows after the hero gets up.
 	$(id).addEventListener('click', e => { game.spectateStep(dir); if (e.detail !== 0) e.currentTarget.blur(); });
@@ -151,7 +157,7 @@ net.on('welcome', (msg) => {
 	}
 	$('menu-name').value = state.name;
 	if (msg.room) return; // the server resends lobby/start for the room
-	if (ui.screen === 'game' || ui.screen === 'lobby' || ui.screen === 'over') {
+	if (ui.screen === 'game' || ui.screen === 'lobby' || ui.screen === 'late' || ui.screen === 'over') {
 		ui.toast('Связь с комнатой потеряна', 'info');
 	}
 	goMenu();
@@ -297,6 +303,7 @@ net.on('s', (msg) => {
 	if (game.running) {
 		game.onSnapshot(msg);
 		sound.snapshot(game);
+		teamMarks.announce();
 	}
 });
 
@@ -305,8 +312,38 @@ net.on('horde-resync', (msg) => game.onHordeResync(msg));
 net.on('horde-status', (msg) => game.onHordeStatus(msg));
 net.on('horde-fx', (msg) => game.onHordeFx(msg));
 
+// #9: joined a running run — draft the catch-up levels on a separate screen, the cards come as usual `lvl`.
+net.on('late', (msg) => {
+	game.stop();
+	hordeUI.stop();
+	lobbyInvites.update(null);
+	input.setEnabled(false);
+	state.lobby = null;
+	state.urlRoom = '';
+	game.offer = null;
+	ui.show('late');
+	ui.renderLate(msg);
+	sound.setMode('lobby');
+});
+net.on('late-joined', (msg) => {
+	if (msg.pid === state.me) return;
+	ui.toast(msg.arena ? `${msg.name} вступает в бой (ур. ${msg.level})` : `${msg.name} догоняет отряд`, 'info');
+});
+// The window closed before the last catch-up card: back to the menu with the reason (the server already let us out).
+net.on('late-closed', (msg) => {
+	if (ui.screen !== 'late') return;
+	goMenu();
+	ui.toast(msg.msg || 'Время на подготовку вышло');
+});
+$('late-leave').addEventListener('click', () => {
+	net.send({ t: 'leave' });
+	goMenu();
+});
+
 net.on('lvl', (msg) => {
-	if (!game.running || game.isDirector()) return;
+	// #9: a latecomer takes its catch-up cards on the draft screen, before the run starts for it.
+	const late = ui.screen === 'late';
+	if (!late && (!game.running || game.isDirector())) return;
 	// #81: the «Кузня удачи» result stays on screen; the next offer waits until it closes.
 	if (ui.holdOffer(msg)) return;
 	if (msg.closed || !Array.isArray(msg.choices) || !msg.choices.length) {
@@ -315,7 +352,9 @@ net.on('lvl', (msg) => {
 		return;
 	}
 	game.offer = msg;
+	if (late) ui.setLatePicks((msg.pending | 0) + 1);
 	if (ui.showOffer(msg) && msg.choices?.some((c) => c.rar === 3)) sound.legendary();
+	if (late) ui.focusScreen();
 });
 
 // The authoritative inventory also covers altar swaps and reconnects.
@@ -375,7 +414,7 @@ function showOver(msg) {
 }
 
 net.on('reforge', (msg) => {
-	if (!game.running) return;
+	if (!game.running && ui.screen !== 'late') return;
 	const r = msg.result;
 	// #81: a «Кузня удачи» pick shows its result on the back of the same card instead of a toast.
 	const held = ui.showForgeResult(msg);
@@ -529,7 +568,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 };
 
 function pick(i, drop) {
-	if (ui.screen !== 'game' || ui.levelup.hidden || ui.forgeBusy()) return;
+	if (!offerScreen() || ui.levelup.hidden || ui.forgeBusy()) return;
 	// v20: in «Изгнать» mode a digit banishes; a boss chest card cannot be taken before it is revealed.
 	if (ui.banMode) return void ban(i);
 	if (!ui.cardReady(i)) return;
@@ -542,9 +581,13 @@ function pick(i, drop) {
 }
 ui.onPick = pick;
 input.onDigit = pick;
+// Cards are taken in the run and, for a latecomer, on the catch-up screen (#9).
+function offerScreen() {
+	return ui.screen === 'game' || ui.screen === 'late';
+}
 
 function reroll() {
-	if (ui.screen !== 'game' || ui.levelup.hidden || ui.forgeBusy()) return;
+	if (!offerScreen() || ui.levelup.hidden || ui.forgeBusy()) return;
 	if (game.reroll()) {
 		sound.card('reroll');
 		// Pressing reroll leaves «Изгнать»; the cards change only when the server confirms the reroll (`lvl.rerolled`).
@@ -552,21 +595,21 @@ function reroll() {
 	}
 }
 function skip() {
-	if (ui.screen !== 'game' || ui.levelup.hidden || ui.forgeBusy()) return;
+	if (!offerScreen() || ui.levelup.hidden || ui.forgeBusy()) return;
 	if (game.skip()) {
 		sound.card('skip');
 		ui.hideOffer();
 	}
 }
 function ban(i) {
-	if (ui.screen !== 'game' || ui.levelup.hidden || ui.forgeBusy() || !ui.cardReady(i)) return;
+	if (!offerScreen() || ui.levelup.hidden || ui.forgeBusy() || !ui.cardReady(i)) return;
 	if (game.ban(i)) sound.card('reroll');
 	ui.setBanMode(false);
 }
 ui.onBan = ban;
 // B: the next digit (or a tap on a card) banishes instead of picking; B again cancels.
 input.onBan = () => {
-	if (ui.screen !== 'game' || ui.levelup.hidden || ui.forgeBusy() || !(game.offer?.bans > 0)) return;
+	if (!offerScreen() || ui.levelup.hidden || ui.forgeBusy() || !(game.offer?.bans > 0)) return;
 	ui.setBanMode(!ui.banMode);
 };
 ui.onReroll = input.onReroll = reroll;
@@ -809,6 +852,7 @@ function frame(now) {
 		renderer.draw(game, dt);
 		if (ui.screen === 'game') {
 			ui.updateHud(game);
+			teamMarks.update();
 			const left = Math.ceil(game.dashRemaining()), dash = $('hud-dash');
 			dash.hidden = game.isDirector();
 			const disabled = !game.isAlive() || game.frozen || !!game.offer || !!game.dashWaiting || !!game.dashTravel || left > 0;
