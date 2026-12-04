@@ -318,14 +318,9 @@ $('late-leave').addEventListener('click', () => {
 });
 
 net.on('lvl', (msg) => {
-	if (ui.screen === 'late') {
-		game.offer = msg.closed ? null : msg;
-		if (!msg.closed && Array.isArray(msg.choices)) ui.setLatePicks((msg.pending | 0) + 1);
-		if (ui.showOffer(msg) && msg.choices?.some((c) => c.rar === 3)) sound.legendary();
-		ui.focusScreen();
-		return;
-	}
-	if (!game.running || game.isDirector()) return;
+	// #9: a latecomer takes its catch-up cards on the draft screen, before the run starts for it.
+	const late = ui.screen === 'late';
+	if (!late && (!game.running || game.isDirector())) return;
 	// #81: the «Кузня удачи» result stays on screen; the next offer waits until it closes.
 	if (ui.holdOffer(msg)) return;
 	if (msg.closed || !Array.isArray(msg.choices) || !msg.choices.length) {
@@ -334,7 +329,9 @@ net.on('lvl', (msg) => {
 		return;
 	}
 	game.offer = msg;
+	if (late) ui.setLatePicks((msg.pending | 0) + 1);
 	if (ui.showOffer(msg) && msg.choices?.some((c) => c.rar === 3)) sound.legendary();
+	if (late) ui.focusScreen();
 });
 
 // The authoritative inventory also covers altar swaps and reconnects.
@@ -394,7 +391,7 @@ function showOver(msg) {
 }
 
 net.on('reforge', (msg) => {
-	if (!game.running) return;
+	if (!game.running && ui.screen !== 'late') return;
 	const r = msg.result;
 	// #81: a «Кузня удачи» pick shows its result on the back of the same card instead of a toast.
 	const held = ui.showForgeResult(msg);
