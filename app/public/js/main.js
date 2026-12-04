@@ -24,6 +24,8 @@ import { TeamMarks } from './team-marks.js';
 import { MARK_BY_CODE } from '/shared/marks.js';
 
 const $ = (id) => document.getElementById(id);
+// Touch-only screens (#127): the dash label names no keyboard key; the same media as the hidden mark keys.
+const touchOnly = matchMedia('(hover: none)');
 const store = {
 	get(k) { try { return localStorage.getItem(k); } catch { return null; } },
 	set(k, v) { try { localStorage.setItem(k, v); } catch { /* ignore */ } },
@@ -908,7 +910,7 @@ function frame(now) {
 			const left = Math.ceil(game.dashRemaining()), dash = $('hud-dash');
 			dash.hidden = game.isDirector();
 			const disabled = !game.isAlive() || game.frozen || !!game.offer || !!game.dashWaiting || !!game.dashTravel || left > 0;
-			const label = left ? `Рывок · ${left}` : 'Рывок · пробел';
+			const label = left ? `Рывок · ${left}` : touchOnly.matches ? 'Рывок' : 'Рывок · пробел';
 			const accessible = left ? `Рывок, перезарядка ${left} с` : 'Рывок готов';
 			if (dash.disabled !== disabled) dash.disabled = disabled;
 			if (dash.textContent !== label) dash.textContent = label;

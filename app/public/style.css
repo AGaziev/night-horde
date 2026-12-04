@@ -1,4 +1,8 @@
 :root {
+	/* The minimap circle in the bottom-right corner and the dash above it (#16): the dash keeps 10px clear of the
+	   minimap at any safe-area inset; phones keep the 120px they had. */
+	--minimap: 104px;
+	--dash-bottom: max(120px, calc(max(6px, env(safe-area-inset-bottom)) + 26px + var(--minimap) + 10px));
 	--bg: #0b0d14;
 	--panel: rgba(20, 23, 36, 0.92);
 	--panel-border: rgba(140, 150, 200, 0.16);
@@ -77,9 +81,9 @@ body {
 .fx-minimap {
 	position: fixed; z-index: 4; pointer-events: none;
 	right: max(8px, env(safe-area-inset-right)); bottom: calc(max(6px, env(safe-area-inset-bottom)) + 26px);
-	width: 104px; height: 104px; border-radius: 50%;
+	width: var(--minimap); height: var(--minimap); border-radius: 50%;
 }
-@media (max-width: 560px) { .fx-minimap { width: 76px; height: 76px; } }
+@media (max-width: 560px) { :root { --minimap: 76px; } }
 
 button, input { font: inherit; color: inherit; }
 
@@ -275,11 +279,11 @@ input[type="text"]:focus { border-color: var(--accent); }
 
 /* HUD */
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
-.hud-dash { position: fixed; right: max(20px, env(safe-area-inset-right)); bottom: max(120px, calc(env(safe-area-inset-bottom) + 100px)); min-width: 104px; min-height: 56px; border: 2px solid #7ad9de; border-radius: 16px; background: #172a35ed; color: #d6ffff; font: inherit; font-weight: 700; pointer-events: auto; touch-action: none; cursor: pointer; }
+.hud-dash { position: fixed; right: max(20px, env(safe-area-inset-right)); bottom: var(--dash-bottom); min-width: 104px; min-height: 56px; border: 2px solid #7ad9de; border-radius: 16px; background: #172a35ed; color: #d6ffff; font: inherit; font-weight: 700; pointer-events: auto; touch-action: none; cursor: pointer; }
 .hud-dash:disabled { border-color: #687c87; color: #acb8c0; background: #202631eb; cursor: default; }
 .hud-dash:focus-visible { outline: 3px solid #ffe082; outline-offset: 4px; }
 /* #22 quick team commands: a row right above the dash; 48 px targets, keys hidden on touch screens. */
-.hud-marks { position: fixed; right: max(20px, env(safe-area-inset-right)); bottom: calc(max(120px, calc(env(safe-area-inset-bottom) + 100px)) + 64px); display: flex; gap: 6px; pointer-events: auto; }
+.hud-marks { position: fixed; right: max(20px, env(safe-area-inset-right)); bottom: calc(var(--dash-bottom) + 64px); display: flex; gap: 6px; pointer-events: auto; }
 .hud-marks[hidden] { display: none; }
 .hud-mark { position: relative; width: 52px; min-height: 52px; padding: 4px 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border: 2px solid #8fa3b8; border-radius: 12px; background: #172230e6; color: #eef4fa; font: inherit; font-size: 10px; font-weight: 700; line-height: 1.1; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
 .hud-mark-icon { font-size: 18px; line-height: 1; }
@@ -291,7 +295,13 @@ input[type="text"]:focus { border-color: var(--accent); }
 /* A downed hero must still reach «Нужна помощь»: on tall screens (portrait phones) the downed panel at 22% would
    cover the command row, so it moves above the row while the row is shown. Short landscape screens keep 22%. */
 @media (min-height: 600px) {
-	#hud:has(#hud-marks:not([hidden])) .hud-down { bottom: max(22%, calc(max(120px, calc(env(safe-area-inset-bottom) + 100px)) + 128px)); }
+	#hud:has(#hud-marks:not([hidden])) .hud-down { bottom: max(22%, calc(var(--dash-bottom) + 128px)); }
+}
+/* Landscape phones (#16): the dash at 120px from the bottom sat on the 104px minimap. Move it (and the command row
+   above it) to the bottom edge left of the minimap, where the right thumb rests. */
+@media (max-height: 500px) {
+	.hud-dash { right: calc(max(8px, env(safe-area-inset-right)) + var(--minimap) + 12px); bottom: calc(max(6px, env(safe-area-inset-bottom)) + 26px); }
+	.hud-marks { right: calc(max(8px, env(safe-area-inset-right)) + var(--minimap) + 12px); bottom: calc(max(6px, env(safe-area-inset-bottom)) + 90px); }
 }
 .hud-marks-live { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .hud-xp {
@@ -664,6 +674,15 @@ input[type="text"]:focus { border-color: var(--accent); }
 	animation: toast 3.2s ease forwards;
 }
 .toast.info { background: rgba(16, 24, 40, 0.95); border-color: rgba(100, 181, 246, 0.6); }
+/* Phones (#128): compact toasts, at most the two newest, clamped to three lines; portrait keeps them below the HUD
+   and boss bar, landscape keeps the strip under the timer. Either way they stay above the hero in the screen centre. */
+@media (max-width: 560px), (max-height: 500px) {
+	.toasts { gap: 6px; }
+	.toast { padding: 6px 10px; border-radius: 8px; font-size: 0.78rem; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+	.toast:nth-last-child(n+3) { display: none; }
+}
+@media (max-width: 560px) and (min-height: 501px) { .toasts { top: 128px; } }
+@media (max-height: 500px) { .toasts { top: 64px; } }
 @keyframes toast {
 	0% { opacity: 0; transform: translateY(-8px); }
 	8% { opacity: 1; transform: none; }
