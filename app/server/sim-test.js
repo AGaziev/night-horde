@@ -1975,7 +1975,7 @@ console.log('over/again/leave: ok');
 	h.offer = [{ id: 'whip', kind: 'weapon', name: 'Клинок', level: 2 }];
 	r.setRarity(h, h.offer[0], 2);
 	assert.equal(h.offer[0].level, 3);
-	assert.ok(h.offer[0].desc.includes('12→17') && h.offer[0].desc.includes('удар за спину 90°'), h.offer[0].desc);
+	assert.ok(h.offer[0].desc.includes('10→14') && h.offer[0].desc.includes('дуга 140°→160°'), h.offer[0].desc);
 	r.handle(1, { t: 'pick', i: 0 });
 	assert.equal(h.weapons.get('whip').lvl, 3);
 	h.weapons.get('whip').lvl = 4;

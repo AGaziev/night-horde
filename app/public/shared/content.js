@@ -243,7 +243,7 @@ export const heroTrait = (heroId) => ({ ...NO_TRAIT, ...(HEROES[heroId]?.trait ?
 // Weapon stats per level: index 0 = level 1. `cd` is cooldown in seconds.
 // Visual-relevant formulas (orbit, aura) are defined below so the client draws exactly what the server simulates.
 // Клинок (#149): a swing that cuts at least `hits` enemies heals `hp`, at most once per `every` s.
-export const BLADE_MEND = { hits: 3, hp: 1, every: 1 };
+export const BLADE_MEND = { hits: 3, hp: 1, every: 2 };
 
 export const WEAPONS = {
 	bolt: {
@@ -257,14 +257,14 @@ export const WEAPONS = {
 		],
 	},
 	whip: {
-		name: 'Клинок', icon: '⚔', desc: 'Дуга клинка в самую плотную группу рядом, с 3-го уровня — и за спину. Удар по трём и больше врагам лечит 1 здоровья (раз в секунду)', tags: ['phys'], role: 'ring',
+		name: 'Клинок', icon: '⚔', desc: 'Дуга клинка в самую плотную группу рядом, с 4-го уровня — и за спину. Удар по трём и больше врагам лечит 1 здоровья (раз в 2 секунды)', tags: ['phys'], role: 'ring',
 		// arc / back: the blade arc toward the crowd and the one behind, in degrees (0 — none).
 		levels: [
-			{ dmg: 12, cd: 1.2, range: 115, arc: 140, back: 0 },
-			{ dmg: 15, cd: 1.15, range: 125, arc: 150, back: 0 },
-			{ dmg: 17, cd: 1.1, range: 135, arc: 160, back: 90 },
-			{ dmg: 19, cd: 1.05, range: 145, arc: 170, back: 105 },
-			{ dmg: 22, cd: 1.0, range: 160, arc: 180, back: 120 },
+			{ dmg: 10, cd: 1.2, range: 115, arc: 140, back: 0 },
+			{ dmg: 12, cd: 1.15, range: 125, arc: 150, back: 0 },
+			{ dmg: 14, cd: 1.1, range: 135, arc: 160, back: 0 },
+			{ dmg: 15, cd: 1.05, range: 145, arc: 170, back: 105 },
+			{ dmg: 18, cd: 1.0, range: 160, arc: 180, back: 120 },
 		],
 	},
 	knives: {
@@ -841,9 +841,9 @@ export const DUOS = {
 		name: 'Громовой разрез', icon: '⚡', parts: ['whip', 'lightning'], tags: ['phys', 'shock'],
 		desc: 'Громовая дуга в толпу и за спину; задетых через миг бьёт молния с цепью, каждый 3-й удар — веер молний',
 		levels: [
-			{ dmg: 19, cd: 1.0, range: 150, arc: 150, back: 150, rodFrac: 0.45, chain: 2, fanDmg: 31, fan: 5 },
-			{ dmg: 26, cd: 0.9, range: 165, arc: 160, back: 160, rodFrac: 0.45, chain: 3, fanDmg: 46, fan: 5 },
-			{ dmg: 33, cd: 0.8, range: 180, arc: 170, back: 170, rodFrac: 0.45, chain: 4, fanDmg: 56, fan: 5 },
+			{ dmg: 17, cd: 1.0, range: 150, arc: 150, back: 150, rodFrac: 0.45, chain: 2, fanDmg: 31, fan: 5 },
+			{ dmg: 23, cd: 0.9, range: 165, arc: 160, back: 160, rodFrac: 0.45, chain: 3, fanDmg: 46, fan: 5 },
+			{ dmg: 29, cd: 0.8, range: 180, arc: 170, back: 170, rodFrac: 0.45, chain: 4, fanDmg: 56, fan: 5 },
 		],
 	},
 	orb: {
@@ -1025,9 +1025,9 @@ export const DUOS = {
 		name: 'Контрудар', icon: '⚔', parts: ['whip', 'ward'], tags: ['phys'],
 		desc: 'Дуга клинка в толпу и за спину; поглощённый щитом удар сразу отвечает круговым ударом с удвоенным уроном',
 		levels: [
-			{ dmg: 18, atkCd: 1.0, range: 150, arc: 150, back: 130, charges: 2, cd: 9, ripMul: 2, ripR: 160, kb: 80 },
-			{ dmg: 22, atkCd: 0.9, range: 160, arc: 160, back: 140, charges: 2, cd: 8, ripMul: 2, ripR: 170, kb: 80 },
-			{ dmg: 24, atkCd: 0.85, range: 175, arc: 170, back: 150, charges: 3, cd: 7, ripMul: 2.5, ripR: 180, kb: 90 },
+			{ dmg: 16, atkCd: 1.0, range: 150, arc: 150, back: 130, charges: 2, cd: 9, ripMul: 2, ripR: 160, kb: 80 },
+			{ dmg: 19, atkCd: 0.9, range: 160, arc: 160, back: 140, charges: 2, cd: 8, ripMul: 2, ripR: 170, kb: 80 },
+			{ dmg: 21, atkCd: 0.85, range: 175, arc: 170, back: 150, charges: 3, cd: 7, ripMul: 2.5, ripR: 180, kb: 90 },
 		],
 	},
 	rod: {

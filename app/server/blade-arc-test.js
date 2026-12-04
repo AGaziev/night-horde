@@ -38,8 +38,8 @@ test('the swing goes to the densest group, not to the nearest enemy', () => {
 	assert.deepEqual(h.slice(1), [true, true, true, true, true], 'the whole group is cut by one arc');
 });
 
-test('levels 1–2 cut only ahead, from level 3 one arc behind too', () => {
-	for (const [lvl, back] of [[1, false], [2, false], [3, true], [5, true]]) {
+test('levels 1–3 cut only ahead, from level 4 one arc behind too', () => {
+	for (const [lvl, back] of [[1, false], [2, false], [3, false], [4, true], [5, true]]) {
 		const { hit, swing } = scene(lvl, [[70, 0], [80, 10], [75, -10], [-70, 0]]);
 		swing();
 		assert.equal(hit()[3], back, `level ${lvl}`);
@@ -87,14 +87,14 @@ test('the arc event carries the swing origin, angle, width and reach', () => {
 	assert.ok(Math.abs(ev[2] / 100 - Math.PI / 2) < 0.02, 'toward the enemy below');
 });
 
-test('a swing through three enemies heals, at most once per second', () => {
+test('a swing through three enemies heals, at most once per BLADE_MEND.every', () => {
 	const { r, h, swing } = scene(1, [[60, 0], [70, 10], [65, -12]]);
 	h.hp = 50;
 	swing();
 	assert.equal(h.hp, 50 + BLADE_MEND.hp);
 	h.weapons.get('whip').t = 0;
 	swing();
-	assert.equal(h.hp, 50 + BLADE_MEND.hp, 'not twice within a second');
+	assert.equal(h.hp, 50 + BLADE_MEND.hp, 'not twice within the interval');
 	r.time += BLADE_MEND.every;
 	h.weapons.get('whip').t = 0;
 	swing();
