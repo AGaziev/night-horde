@@ -47,7 +47,7 @@ assert.equal(PROTO, 38);
 
 // --- table: two variants for each plain weapon, one-line descriptions, stats patched only at level 5 ---
 {
-	assert.equal(WEAPON_IDS.length, 18);
+	assert.equal(WEAPON_IDS.length, 16); // #151: Камертон and Теневой якорь became items (no overclocks)
 	const names = new Set();
 	for (const id of WEAPON_IDS) {
 		assert.equal(OVERCLOCKS[id]?.length, 2, `two overclocks for ${id}`);
