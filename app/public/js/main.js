@@ -953,7 +953,9 @@ function updateItemButton() {
 	const disabled = !game.isAlive() || game.frozen || !!game.offer || left > 0;
 	// Touch screens have no F key: the label names only the item (like the dash after #160).
 	const key = touchOnly.matches ? '' : ' · F';
-	const label = left ? `${R.icon} ${R.name} · ${left}` : `${R.icon} ${R.name}${key}`;
+	// #193: on a short portrait phone the button is a 48 px glyph at the bottom edge (the name is in aria-label).
+	const label = shortPortrait.matches ? (left ? `${R.icon} ${left}` : R.icon)
+		: left ? `${R.icon} ${R.name} · ${left}` : `${R.icon} ${R.name}${key}`;
 	const accessible = left ? `${R.name}, перезарядка ${left} с` : `${R.name}: можно применить${touchOnly.matches ? '' : ', клавиша F'}`;
 	if (btn.disabled !== disabled) btn.disabled = disabled;
 	if (btn.textContent !== label) btn.textContent = label;
@@ -972,6 +974,8 @@ function updateItemButton() {
 let last = performance.now();
 // Touch-only screens (#127): the dash label names no keyboard key; the same media as the hidden mark keys.
 const touchOnly = matchMedia('(hover: none)');
+// #193: the same query as the short portrait block in style.css.
+const shortPortrait = matchMedia('(max-width: 560px) and (orientation: portrait) and (max-height: 720px)');
 function frame(now) {
 	const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
 	last = now;
