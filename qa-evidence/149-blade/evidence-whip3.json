@@ -4,7 +4,7 @@
     "revision": "baseline",
     "mobile": false,
     "lite": false,
-    "swings": 14,
+    "swings": 12,
     "arcs": 0,
     "errors": []
   },
@@ -13,7 +13,7 @@
     "revision": "baseline",
     "mobile": true,
     "lite": false,
-    "swings": 14,
+    "swings": 12,
     "arcs": 0,
     "errors": []
   },
@@ -22,8 +22,8 @@
     "revision": "candidate",
     "mobile": false,
     "lite": false,
-    "swings": 14,
-    "arcs": 14,
+    "swings": 7,
+    "arcs": 7,
     "errors": []
   },
   {
@@ -31,8 +31,8 @@
     "revision": "candidate",
     "mobile": true,
     "lite": false,
-    "swings": 18,
-    "arcs": 18,
+    "swings": 7,
+    "arcs": 7,
     "errors": []
   }
 ]

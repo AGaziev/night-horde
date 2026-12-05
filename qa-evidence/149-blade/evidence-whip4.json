@@ -1,0 +1,38 @@
+[
+  {
+    "tag": "whip4",
+    "revision": "baseline",
+    "mobile": false,
+    "lite": false,
+    "swings": 14,
+    "arcs": 0,
+    "errors": []
+  },
+  {
+    "tag": "whip4",
+    "revision": "baseline",
+    "mobile": true,
+    "lite": false,
+    "swings": 14,
+    "arcs": 0,
+    "errors": []
+  },
+  {
+    "tag": "whip4",
+    "revision": "candidate",
+    "mobile": false,
+    "lite": false,
+    "swings": 18,
+    "arcs": 18,
+    "errors": []
+  },
+  {
+    "tag": "whip4",
+    "revision": "candidate",
+    "mobile": true,
+    "lite": false,
+    "swings": 14,
+    "arcs": 14,
+    "errors": []
+  }
+]
