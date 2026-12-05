@@ -574,12 +574,19 @@ input[type="text"]:focus { border-color: var(--accent); }
 	80% { opacity: 1; }
 	100% { opacity: 0; }
 }
-/* #249: a very short landscape (568×320): the banner stands in the band under the centre HUD lines and the boss bar,
-   right of the slot rows (its place comes from ui.js placeBanner), smaller, without the zoom that would cross them. */
-@media (max-height: 360px) {
-	.banner { transform: none; width: auto; max-width: none; font-size: 1rem; line-height: 1.15; animation-name: banner-low; }
+/* #249, #266: a very short landscape (568×320), a short landscape phone (844×390) and a narrow portrait (320×568): the
+   banner stands in the band under the centre HUD lines and the boss bar, right of the slot rows (its place comes from
+   ui.js placeBanner, the same media), smaller, without the zoom that would cross them. 390×844 and desktop keep it. */
+@media (max-height: 360px), (orientation: landscape) and (min-width: 561px) and (max-width: 1000px) and (max-height: 430px), (orientation: portrait) and (max-width: 380px) {
+	.banner { transform: none; width: auto; max-width: none; font-size: 1rem; line-height: 1.15; animation-name: banner-low; overflow-wrap: anywhere; }
 	.banner-gold { font-size: 1.15rem; }
 	.banner-report { font-size: 0.85rem; }
+}
+/* #266: a wider short landscape (844×390) has room for a larger line. */
+@media (orientation: landscape) and (min-width: 700px) and (max-width: 1000px) and (max-height: 430px) {
+	.banner { font-size: clamp(1rem, 2.4vw, 1.25rem); }
+	.banner-gold { font-size: clamp(1.15rem, 2.8vw, 1.45rem); }
+	.banner-report { font-size: clamp(0.85rem, 1.9vw, 1rem); }
 }
 @keyframes banner-low {
 	0% { opacity: 0; }
