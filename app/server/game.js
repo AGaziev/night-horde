@@ -13,7 +13,7 @@ import {
 	DUOS, DUO_IDS, DUO_BY_PAIR, duoKey, MAX_DUOS, DUO_MIN_LEVEL, DUO_DEFER_OFFERS, duoStartLevel, weaponDef, weaponMaxLevel,
 	SYNERGY_PER, SYNERGY_MAX, ROMAN, EVOS, EVO_IDS, EVO_BY_WEAPON, EMBERS,
 	BOSS_SCHEDULE, BOSS_POOL, FINAL_BOSS, bossHpScale, REACT, REACTION_IDS, REACTIONS, reactionHint, SYNERGIES,
-	beaconAngle, PEAK_WARN, peakSchedule, EMBER_WEAK, DEW_DROP, RARITIES, CHEST_FLOOR, rollRarity, passiveStep, passiveDesc,
+	beaconAngle, PEAK_WARN, peakSchedule, EMBER, DEW_DROP, RARITIES, CHEST_FLOOR, rollRarity, passiveStep, passiveDesc,
 	FINALE, finaleFight, finaleRingR, finaleHpMul, finaleDmgMul, clampToRing,
 	MODES, DEFAULT_MODE, timeScale, bossTimes, modeHpMul, modeDmgMul, SPECIALS, specialCap, SHIELD_DIRS, SHIELD_SHIFT, ALTAR_DEALS,
 	OVERCLOCKS, weaponLevel, attackLevel, overclockId, BANS_START, FORGE_MIN_LEVEL, forgeRecipe,
@@ -122,6 +122,8 @@ const SRC = Object.fromEntries([...WEAPON_IDS, ...DUO_IDS, ...EVO_IDS, ...Object
 const SRC_NONE = { weapon: 'other', tags: [] };
 const SRC_BLAST = { weapon: 'blast', tags: ['fire', 'aoe'] };
 const SRC_BURN = { weapon: 'burn', tags: ['fire'], react: true }; // damage over time never triggers reactions
+// «Уголёк» heat ticks (Issue #150): their own line in the damage table, never store more heat.
+const SRC_EMBER = { weapon: 'ember', tags: ['fire'], react: true };
 // v27 review: ticks of the «Петарда + Пепельная печать» zone count for the bomb but wake no hero perks.
 const SRC_ASH_ZONE = { weapon: 'bomb', tags: ['fire', 'aoe'], perk: true };
 // The bolt of a charged puddle (Кузня «Живая вода»): counts for the flask, wakes no perks.
@@ -137,7 +139,6 @@ const BOND_ALLY = 0.02;
 const SPEAR_BOND_R = 60;
 const SPEAR_BOND_MUL = 1.3;
 const AURA_CHILL = 0.15;
-const LIGHTNING_EMBER_BURN = 3;
 const BOMB_BURN = { frac: 0.08, dur: 3 };
 const MINE_BURN = { frac: 0.06, dur: 3 };
 const MOLOTOV_BURN = 0.6; // burn dps = pool tick damage × this
@@ -798,6 +799,7 @@ export class Room {
 		this.spawnAcc = 0;
 		this.fx = [];
 		this.hitFx = 0;
+		this.heatJumps = 0;
 		this.dieFx = 0;
 		this.grid = new Grid(CELL);
 		this.q1 = [];
@@ -2230,7 +2232,7 @@ export class Room {
 			boss: E.boss === true, ai: E.ai ?? null, bk: E.bk ?? null, bs: 0, bt: 0, bcd: 2, dcd: 1, vulnT: 0, group: 0, tx: 0, ty: 0, bvx: 0, bvy: 0, split: false,
 			slow: 0, slowT: 0, frozenT: 0, thawT: 0, knockT: 0, rootT: 0, wetT: 0, markT: 0, markMul: 0,
 			affW: null, affPid: 0, affT: 0, affCd: null, dragT: 0, drag: 0, soakT: 0, soakPid: 0, aimT: 0,
-			burnT: 0, burnDps: 0, burnOwner: null, burnAcc: 0,
+			burnT: 0, burnDps: 0, burnOwner: null, burnAcc: 0, heat: 0, heatT: 0, heatOwner: null, heatAcc: 0,
 			elite: null, windT: 0, fuseT: 0, shotT: E.shotCd ? E.shotCd * (0.5 + Math.random() * 0.5) : 0,
 			fuseBy: null, exploded: false, auxT: 0, fa: 0, born: this.time,
 		};
@@ -2593,6 +2595,7 @@ export class Room {
 			let controlMotion = null, controlPlainEnd = null, controlRandomOverlap = false;
 			try {
 				if (e.burnT > now) this.burnTick(e, dt);
+				if (e.heat > 0 && !e.dead) this.heatTick(e, dt);
 				if (e.dead) continue;
 				if (((e.outpost || e.caravan) && e.guardReadyAt > now) || e.hordeReadyAt > now) continue;
 				resolveControl(e, 'slow', now);
@@ -3393,7 +3396,10 @@ export class Room {
 		}
 		const resonant = e.resonanceT > now;
 		const canSeedAsh = h?.mods.ashHops > 0 && !src.raw && !src.react && !src.perk && src.coilJumps === undefined;
-		const burning = e.burnT > now && e.burnOwner?.mods.ashHops > 0;
+		// «Уголёк» heat counts as burning for the Seal; its owner and strength are taken now, before this hit's
+		// reactions (steam, flash) can put the heat out.
+		const ashHeat = e.heat > 0 && e.heatOwner?.mods.ashHops > 0 ? { h: e.heatOwner, dps: this.heatDps(e) } : null;
+		const burning = (e.burnT > now && e.burnOwner?.mods.ashHops > 0) || !!ashHeat;
 		if (h && !src.react && !src.raw && h.blockCharge > 0) {
 			dmg *= 1 + 0.55 * h.blockCharge;
 			h.blockCharge = 0;
@@ -3407,7 +3413,7 @@ export class Room {
 			reaction.fixed *= 0.5;
 			reaction.flash *= 0.5;
 		}
-		if (e.ai === 'shield' && h && !src.raw && src !== SRC_BURN) {
+		if (e.ai === 'shield' && h && !src.raw && src !== SRC_BURN && src !== SRC_EMBER) {
 			const m = this.shieldMul(e, h);
 			if (m < 1) {
 				this.runLog?.special(this, e, 'blocked', dmg * (1 - m));
@@ -3471,18 +3477,20 @@ export class Room {
 			this.fx.push(['hit', Math.round(e.x), Math.round(e.y), Math.max(1, Math.round(dmg)), 1, h.pid]);
 		} else if (this.hitFx < MAX_HIT_FX) {
 			this.hitFx++;
-			this.fx.push(['hit', Math.round(e.x), Math.round(e.y), Math.max(1, Math.round(dmg))]);
+			// Fire over time (weapon burn, «Уголёк» heat) shows orange numbers (flag 2; older clients draw them plain).
+			if (src === SRC_BURN || src === SRC_EMBER) this.fx.push(['hit', Math.round(e.x), Math.round(e.y), Math.max(1, Math.round(dmg)), 2]);
+			else this.fx.push(['hit', Math.round(e.x), Math.round(e.y), Math.max(1, Math.round(dmg))]);
 		}
 		if (e.hp <= 0) {
 			this.killEnemy(e, h, src);
-			if (burning) this.spreadAsh(e);
+			if (burning) this.spreadAsh(e, ashHeat);
+			if (e.heat > 0) this.jumpHeat(e);
 			else if (canSeedAsh && this.seedAsh(e, h, weaponDamage)) this.spreadAsh(e);
 			if (h?.mods.coil > 0 && !src.react && !src.raw) this.coilJump(e, h,
 				{ ...src, coilPower: src.coilPower ?? (src.tags.includes('shock') || resonant ? 0.66 : 0.38) }, dmg);
-		} else if (h && h.mods.burnChance > 0 && !src.react) {
-			if (h.fireW) {
-				if (Math.random() < h.mods.burnChance) this.burn(e, h, h.mods.burnDps, 3);
-			} else if (e.burnT <= this.time + 1) this.burn(e, h, h.mods.burnDps * EMBER_WEAK.frac, EMBER_WEAK.dur);
+		} else if (h && h.mods.emberHeat > 0 && !src.raw && (!src.react || src === SRC_BURN)) {
+			// «Уголёк»: a direct hit (×fireMul if fire) or a burn tick stores a share of its pre-crit damage as heat.
+			this.addHeat(e, h, weaponDamage * h.mods.emberHeat * (src !== SRC_BURN && src.tags.includes('fire') ? EMBER.fireMul : 1));
 		}
 		if (!e.dead && canSeedAsh) this.seedAsh(e, h, weaponDamage);
 		if (h?.st === 0 && !h.offline && dealt > 0 && !src.raw && !src.react && !src.perk
@@ -3531,16 +3539,23 @@ export class Room {
 		return true;
 	}
 
-	spreadAsh(e) {
-		const h = e.burnOwner;
-		const hops = e.ashHops ?? h.mods.ashHops;
-		if (h.st !== 0 || hops <= 0) return;
+	// `ashHeat` — the «Уголёк» heat at the start of the killing hit ({h, dps}), see hurtEnemy. A Seal burn wins when it
+	// is still alive or there is no heat; a burn put out by this very hit (a flash) still spreads from its owner, as
+	// before heat existed. The stronger of the two fires is passed on when one hero owns both.
+	spreadAsh(e, ashHeat = null) {
+		const burnH = e.burnOwner?.mods.ashHops > 0 ? e.burnOwner : null;
+		const fromBurn = !!burnH && (e.burnT > this.time || !ashHeat);
+		const h = fromBurn ? burnH : ashHeat?.h;
+		if (!h) return;
+		const hops = fromBurn ? e.ashHops ?? h.mods.ashHops : h.mods.ashHops;
+		const dps = Math.max(fromBurn ? e.burnDps : 0, ashHeat?.h === h ? ashHeat.dps : 0);
+		if (h.st !== 0 || hops <= 0 || !(dps > 0)) return;
 		const radius = (59 + 7 * h.passives.get('ashseal')) * h.mods.areaMul;
 		const targets = this.grid.query(e.x, e.y, radius, []).filter((o) =>
 			!o.dead && o.burnT <= this.time && dist2(e.x, e.y, o.x, o.y) <= radius ** 2);
 		if (!targets.length) return;
 		this.fx.push(['buildring', Math.round(e.x), Math.round(e.y), Math.round(radius), 3]);
-		for (const o of targets) this.burn(o, h, e.burnDps * 0.8, 2.6, hops - 1);
+		for (const o of targets) this.burn(o, h, dps * 0.8, 2.6, hops - 1);
 	}
 
 	coilJump(e, h, src, dmg) {
@@ -3587,7 +3602,9 @@ export class Room {
 		if (shock && e.burnT > now) {
 			e.burnT = 0;
 			this.reacted('flash', e.x, e.y, REACT.flashR);
-			const fixed = REACT.flashBase * (h?.mods.dmgMul ?? 1);
+			// «Уголёк»: the flash detonates the stored heat as part of its fixed blast.
+			const fixed = REACT.flashBase * (h?.mods.dmgMul ?? 1) + e.heat;
+			e.heat = 0;
 			const flash = fixed + dmg * REACT.flashFrac;
 			this.splash(e.x, e.y, REACT.flashR, flash, h, this.reactionSource(e, SRC_R.flash, flash, fixed), e);
 			dmg += flash;
@@ -3603,6 +3620,7 @@ export class Room {
 		if (cold && e.wetT > now && !e.boss && e.frozenT <= now && this.freeze(e, REACT.icingFreeze * (h?.mods.ctrlMul ?? 1), h)) this.reacted('icing', e.x, e.y, 0);
 		if (!(e.steamT > now) && ((cold && e.burnT > now) || (fire && e.slowT > now && e.frozenT <= now))) {
 			e.burnT = 0;
+			e.heat = 0; // steam puts out «Уголёк» heat too
 			e.slowT = 0;
 			e.slowSources?.clear();
 			e.steamT = now + REACT.steamLife;
@@ -3649,6 +3667,43 @@ export class Room {
 			e.ashHops = ashHops;
 		}
 		e.burnT = Math.max(e.burnT, this.time + dur * h.mods.durMul);
+	}
+
+	// «Уголёк» heat (Issue #150). The owner is whoever put in the larger share; a fresh pool restarts the tick clock.
+	addHeat(e, h, amount) {
+		if (!(amount > 0) || e.dead) return;
+		if (e.heat <= 0) e.heatAcc = 0;
+		if (e.heat <= 0 || !e.heatOwner || (e.heatOwner !== h && amount >= e.heat)) e.heatOwner = h;
+		e.heat += amount;
+		e.heatT = this.time + EMBER.dur;
+	}
+
+	// Damage per second the heat burns with now: the pool spread evenly to heatT.
+	heatDps(e) {
+		return e.heat > 0 ? e.heat / Math.max(BURN_TICK, e.heatT - this.time) : 0;
+	}
+
+	heatTick(e, dt) {
+		e.heatAcc += dt;
+		if (e.heatAcc < BURN_TICK) return;
+		e.heatAcc -= BURN_TICK;
+		const dmg = Math.min(e.heat, this.heatDps(e) * BURN_TICK);
+		e.heat -= dmg;
+		if (e.heat < 0.05) e.heat = 0;
+		this.hurtEnemy(e, dmg, e.heatOwner, SRC_EMBER);
+	}
+
+	// A kill with heat left: jumpFrac of it flies to the nearest enemy, as a coal (fx 'coal' x1 y1 x2 y2).
+	jumpHeat(e) {
+		const h = e.heatOwner, left = e.heat * EMBER.jumpFrac;
+		e.heat = 0;
+		if (!h || h.st !== 0 || left < EMBER.minJump || this.heatJumps >= EMBER.maxJumps) return;
+		const next = this.nearestFrom(e, [e], EMBER.jumpR * h.mods.areaMul);
+		if (!next) return;
+		this.heatJumps++;
+		h.emberJumps = (h.emberJumps ?? 0) + 1;
+		this.fx.push(['coal', Math.round(e.x), Math.round(e.y), Math.round(next.x), Math.round(next.y)]);
+		this.addHeat(next, h, left);
 	}
 
 	burnTick(e, dt) {
@@ -4592,7 +4647,11 @@ export class Room {
 							dmg: dmg * 0.12, tick: 0.5, t: 0, wet: true, src: SRC.flask });
 					}
 					this.hurtEnemy(t, dmg, h, src);
-					if (!t.dead && h.mods.burnDps > 0) this.burn(t, h, h.mods.burnDps * damageScale, LIGHTNING_EMBER_BURN); // Гроза + Уголёк
+					if (!t.dead && h.mods.emberHeat > 0 && t.heat > 0) { // Гроза + Уголёк: the bolt burns the heat at once
+						const d = t.heat * EMBER.boltMul;
+						t.heat = 0;
+						this.hurtEnemy(t, d, h, SRC_EMBER);
+					}
 					// Tempest: a critical strike jumps further along the chain.
 					const chain = L.chain + h.trait.chainBonus + (id === 'tempest' && this.lastCrit ? L.critChain : 0);
 					for (let c = 0; c < chain; c++) {
@@ -6371,7 +6430,8 @@ export class Room {
 	enemyState(en) {
 		const t = this.time;
 		let st = en.outpost || en.caravan ? ST.guard : 0;
-		if (en.burnT > t) st |= ST.burn;
+		if (en.burnT > t || en.heat > 0) st |= ST.burn;
+		if (en.heat > 0 && en.heat >= EMBER.hotFrac * en.hp) st |= ST.hot;
 		if (en.resonanceT > t) st |= ST.resonance;
 		if (stormMarked(en, t)) st |= ST.stormMarked;
 		if (en.slowT > t) st |= ST.chill;
@@ -6462,6 +6522,7 @@ export class Room {
 		if (mk.length) msg.mk = mk;
 		this.fx = [];
 		this.hitFx = 0;
+		this.heatJumps = 0;
 		this.dieFx = 0;
 		this.critFx = 0;
 		this.sendSnapshot(msg);
