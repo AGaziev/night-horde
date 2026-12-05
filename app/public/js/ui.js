@@ -852,6 +852,7 @@ export class UI {
 		this.closeHudTip();
 		this.levelup.hidden = false;
 		this.placeOffer(true);
+		this.syncOfferDowned(this.downed, offer.pending | 0);
 		this.levelupMore();
 		if (focusControl >= 0) {
 			// A refreshed swap resets «Заменить» to disabled: focus then goes to the list of the same card.
@@ -1056,7 +1057,7 @@ export class UI {
 		};
 		if (reduce) f.readable();
 		else f.timers.push(setTimeout(f.readable, FORGE_FLIP_MS));
-		if (this.forgeMenuPause) this.pauseForge(true);
+		this.holdForgeClock();
 		return 'shown';
 	}
 
@@ -1078,7 +1079,15 @@ export class UI {
 
 	// The solo pause menu stops the result's clock: the reading time left is kept and resumes after the pause.
 	pauseForge(on) {
-		this.forgeMenuPause = on;
+		this.forgeMenuPause = !!on;
+		this.holdForgeClock();
+	}
+
+	// #225: the clock also stands while the hero is down with the result on screen. The two reasons are kept apart: the
+	// down one lives only as long as this result (resetForge drops it), so a run that ends before the lift leaves no
+	// pause behind for the next result.
+	holdForgeClock() {
+		const on = !!(this.forgeMenuPause || this.forgeDownPause);
 		const f = this.forge;
 		if (!f?.shown || !!f.left === on) return;
 		const now = performance.now();
@@ -1105,6 +1114,7 @@ export class UI {
 		if (!f) return;
 		for (const t of f.timers) clearTimeout(t);
 		this.forge = null;
+		this.forgeDownPause = false;
 		this.levelup.classList.remove('forge');
 		f.wrap.removeAttribute?.('role');
 		f.wrap.removeAttribute?.('aria-live');
@@ -1116,6 +1126,7 @@ export class UI {
 	hideOffer() {
 		this.resetForge();
 		this.levelup.hidden = true;
+		this.syncOfferDowned(this.downed, 0);
 		this.placeOffer(true);
 		this.offerKey = '';
 		this.offerIds = null;
@@ -1276,6 +1287,7 @@ export class UI {
 			this.set('hud-hp-fill', 'width', `${Math.min(100, (hp / maxHp) * 100).toFixed(1)}%`);
 			this.set('hud-hp-text', 'text', `${Math.ceil(hp)} / ${maxHp}`);
 			this.set('hud-down', 'hidden', row[P.st] !== 1);
+			this.syncOfferDowned(row[P.st] === 1, game.offer?.pending | 0);
 			this.set('hud-down-text', 'text', game.beingRevived ? 'Вас поднимают…' : 'Вы повержены — ждите, пока союзник поднимет вас');
 			const watch = game.canSpectate();
 			this.set('hud-spectate', 'hidden', !watch);
@@ -1389,8 +1401,74 @@ export class UI {
 		if (boss) this.set('hud-boss-fill', 'width', `${Math.max(0, Math.min(100, (boss[0] / (boss[1] || 1)) * 100)).toFixed(1)}%`);
 		this.placeSound();
 		this.placeBoss(!!boss);
+		this.placeToasts();
 		this.placeOffer(false);
 		this.placeRail();
+	}
+
+	// #228: on a portrait phone the toasts never lie on the slot rows or the lines under them («Слаженность», the support
+	// line), whatever the column's length, and end 40 px above the hero's head (#128). Two bands are tried: under the
+	// whole HUD at full width, and right of the slot column above the support line; the one that holds more toast lines
+	// wins (the upper one, then the full-width one on a tie). The band sets --hud-toasts-top (and --hud-toasts-left and
+	// --hud-toasts-width beside the column) and how many toasts (data-count) of how many lines (data-lines) fit in it.
+	placeToasts() {
+		const root = globalThis.document?.documentElement, list = $('toasts');
+		if (!root?.style || !list?.dataset || typeof globalThis.matchMedia !== 'function') return;
+		if (!matchMedia(SOUND_PORTRAIT).matches || this.hud.hidden) {
+			if (this.toastsPlaced != null) {
+				this.toastsPlaced = null;
+				for (const v of ['--hud-toasts-top', '--hud-toasts-left', '--hud-toasts-width']) root.style.removeProperty(v);
+				for (const k of ['side', 'lines', 'count']) delete list.dataset[k];
+			}
+			return;
+		}
+		if (!this.toastsObserver && typeof ResizeObserver === 'function') {
+			this.toastsObserver = new ResizeObserver(() => { this.toastsDirty = true; });
+			const watched = '.hud-top, .hud-left > *, .hud-center > *, #hud-allies, #hud-pause, #hud-support, .hud-challenge, #hud-caravan, #hud-boss';
+			for (const n of document.querySelectorAll(watched)) this.toastsObserver.observe(n);
+			addEventListener('resize', () => { this.toastsDirty = true; });
+		}
+		const boss = $('hud-boss'), key = `${boss.hidden ? '' : boss.style.top + boss.style.left}`, now = performance.now();
+		if (this.toastsPlaced === key && !this.toastsDirty && now - this.toastsAt < 1000) return;
+		this.toastsPlaced = key; this.toastsDirty = false; this.toastsAt = now;
+		const shownBox = (n, whole) => {
+			if (!n || n.closest('[hidden]') || !n.getClientRects().length) return null;
+			const r = document.createRange(); r.selectNodeContents(n);
+			const b = n.firstChild && !whole ? r.getBoundingClientRect() : n.getBoundingClientRect();
+			return b.width && b.height ? b : null;
+		};
+		const W = innerWidth, gap = 4, limit = innerHeight / 2 - 58;
+		const column = [...document.querySelectorAll('.hud-left > *')].map((n) => shownBox(n)).filter(Boolean);
+		const support = shownBox($('hud-support'));
+		const parts = [...column, support, ...[...document.querySelectorAll('.hud-center > *, .hud-challenge > *')].map((n) => shownBox(n)),
+			shownBox($('hud-allies'), true), shownBox($('hud-pause'), true), shownBox($('hud-caravan'), true), shownBox(boss, true)].filter(Boolean);
+		// A toast is 0.78rem × 1.25 per line plus a 6 px frame above and below; toasts stand 6 px apart (style.css, #128).
+		// A short portrait keeps every toast on one line (#144).
+		const maxLines = matchMedia('(max-height: 620px)').matches ? 1 : 3;
+		const fit = (room) => {
+			for (const [count, lines] of [[2, 3], [2, 2], [1, 3], [2, 1], [1, 2], [1, 1]]) {
+				if (lines <= maxLines && count * (lines * 15.6 + 12) + (count - 1) * 6 <= room) return { count, lines, cap: count * lines };
+			}
+			return { count: 1, lines: 1, cap: 0 };
+		};
+		// The bands of [x0, x1] free of the parts crossing it, from the top of the screen down to `limit`.
+		const band = (x0, x1, side) => {
+			const hits = parts.filter((r) => r.left < x1 && r.right > x0);
+			return [18, ...hits.map((r) => r.bottom + gap)].filter((y) => y < limit && !hits.some((r) => r.top - gap < y && r.bottom + gap > y))
+				.map((y) => ({ x0, x1, side, top: y, ...fit(Math.min(limit, ...hits.filter((r) => r.top >= y).map((r) => r.top - gap)) - y) }));
+		};
+		const left = Math.max(0, ...column.map((r) => r.right)) + 8;
+		const options = [...band(16, W - 16, false), ...(W - 8 - left >= Math.min(150, W * 0.45) ? band(left, W - 8, true) : [])];
+		const best = options.reduce((a, b) => (b.cap > a.cap || (b.cap === a.cap && b.top < a.top - 0.5) ? b : a),
+			{ cap: -1, top: Infinity, count: 1, lines: 1, x0: 16, x1: W - 16 });
+		const top = Number.isFinite(best.top) ? best.top : 132;
+		root.style.setProperty('--hud-toasts-top', `${Math.round(top)}px`);
+		if (best.side) {
+			root.style.setProperty('--hud-toasts-left', `${Math.round(best.x0)}px`);
+			root.style.setProperty('--hud-toasts-width', `${Math.round(best.x1 - best.x0)}px`);
+			list.dataset.side = 'right';
+		} else delete list.dataset.side;
+		list.dataset.lines = String(best.lines); list.dataset.count = String(best.count);
 	}
 
 	// #250: on a portrait phone the sound buttons stay at 42% of the height unless the left column (slots, items, embers,
@@ -1629,6 +1707,37 @@ export class UI {
 		if (top !== this.offerTop) { this.offerTop = top; root.style.setProperty('--levelup-top', `${top}px`); this.levelupMore(); }
 	}
 
+	// #225: while the hero is down an open level-up (or the «Кузня удачи» result) waits: the panel is out of the way
+	// (not hidden: the same cards come back on the revive, nothing is redrawn), the downed panel says that a choice
+	// waits, the forge's reading time stops, and the card keys do nothing. The server keeps the offer and the queue.
+	syncOfferDowned(down, pending) {
+		this.downed = !!down;
+		if (!this.levelup) return;
+		const defer = this.downed && (!this.levelup.hidden || this.forgeBusy());
+		const line = $('hud-down-offer');
+		if (line) {
+			const text = pending > 0 ? `Выбор улучшения ждёт подъёма · ещё ${pending} в очереди` : 'Выбор улучшения ждёт подъёма';
+			if (line.hidden !== !defer) line.hidden = !defer;
+			if (defer && line.textContent !== text) line.textContent = text;
+		}
+		if (defer === !!this.offerDefer) return;
+		this.offerDefer = defer;
+		this.levelup.classList.toggle('defer', defer);
+		if (this.forge && !this.forgeDownPause !== !defer) { this.forgeDownPause = defer; this.holdForgeClock(); }
+		const live = $('offer-live');
+		if (live) live.textContent = defer ? 'Выбор улучшения отложен до подъёма' : this.levelup.hidden ? '' : 'Выбор улучшения снова доступен';
+		if (defer) {
+			if (this.levelup.contains?.(document.activeElement)) {
+				const next = [$('spectate-prev'), $('hud-pause')].find((n) => n && !n.closest('[hidden]') && n.getClientRects?.().length);
+				if (next) next.focus({ preventScroll: true }); else document.activeElement?.blur?.();
+			}
+		} else if (!this.levelup.hidden) { this.placeOffer(true); this.levelupMore(); }
+	}
+
+	offerDeferred() { return !!this.offerDefer; }
+	// The panel (or the forge result) is on the screen and takes the card keys.
+	offerOpen() { return (!this.levelup.hidden || this.forgeBusy()) && !this.offerDefer; }
+
 	// #190: «▾ ещё ниже» at the lower edge while part of the offer is below the fold.
 	levelupMore() {
 		const p = this.levelup;
@@ -1645,7 +1754,10 @@ export class UI {
 		$('hud-embers').hidden = true;
 		$('hud-boss').hidden = true;
 		this.placeBoss(false);
+		this.placeToasts();
 		$('hud-down').hidden = true;
+		this.downed = false; this.offerDefer = false; this.levelup.classList.remove('defer');
+		if ($('hud-down-offer')) $('hud-down-offer').hidden = true;
 		$('hud-spectate').hidden = true;
 		$('spectate-self').hidden = true;
 		$('spectate-name').textContent = '';

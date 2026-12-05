@@ -532,3 +532,61 @@ test('#9: «Кузня удачи» on the catch-up draft flips its card and doe
 		assert.equal(outbox.at(-1).t, 'pick');
 	} finally { restore(); }
 });
+
+// #225: a hero who falls with the result on screen keeps it: its reading time stands until the lift.
+test('#225: down with the result open — the reading time stands, after the lift it closes and the queue opens once', async () => {
+	const { ui, box, cont, card, r, h, outbox, deliver, advance, restore } = await picked();
+	try {
+		ui.onPick(1);
+		r.handle(h.pid, outbox.at(-1));
+		deliver();
+		advance(FLIP_MS + 1000);
+		ui.syncOfferDowned(true, 0);
+		advance(READ_MS * 3);
+		assert.equal(box.children[0].children[0], card, 'the result waits for the lift');
+		ui.syncOfferDowned(false, 0);
+		advance(READ_MS - 1000 - 1);
+		assert.equal(box.children[0].children[0], card, 'the rest of the reading time after the lift');
+		advance(1);
+		assert.equal(cont.hidden, true);
+		assert.equal(ui.levelup.hidden, false, 'the queued offer is shown');
+		const before = offerMessages(outbox).length;
+		advance(10000);
+		assert.equal(offerMessages(outbox).length, before, 'no second pick');
+	} finally { restore(); }
+});
+
+// #225: the run ends while the hero is down with the result open; the down pause must not outlive that result.
+test('#225: a run that ends before the lift leaves no pause: the next result flips, closes and opens the queue once', async () => {
+	const env = await picked();
+	const { ui, box, cont, r, h, outbox, deliver, advance, restore } = env;
+	try {
+		ui.onPick(1);
+		r.handle(h.pid, outbox.at(-1));
+		deliver();
+		ui.syncOfferDowned(true, 0);
+		ui.hideOffer(); // run over, then leave
+		assert.equal(ui.forgeBusy(), false);
+		// The next coop run on the same page: the first HUD row shows the hero alive.
+		const s = scene();
+		const w = wire(ui, env.Game, s.r, s.sent, s.h.pid);
+		ui.syncOfferDowned(false, 0);
+		w.deliver();
+		const card = box.children[1].children[0];
+		ui.onPick(1);
+		s.r.handle(s.h.pid, w.outbox.at(-1));
+		w.deliver();
+		assert.equal(box.children[0].children[0], card, 'the same card turned over');
+		assert.ok(box.children[0].classes.has('card-reveal'), 'it flips');
+		advance(FLIP_MS);
+		assert.equal(cont.disabled, false, '«Продолжить» is available');
+		assert.equal(ui.closeForge(), true, 'Enter / «Продолжить» closes it');
+		assert.equal(cont.hidden, true);
+		assert.equal(ui.levelup.hidden, false, 'the queued offer is shown');
+		assert.equal(box.children.length, s.h.offer.length);
+		const before = offerMessages(w.outbox).length;
+		advance(READ_MS * 3);
+		assert.equal(offerMessages(w.outbox).length, before, 'no second pick');
+		assert.equal(box.children.length, s.h.offer.length, 'the queue opened once');
+	} finally { restore(); }
+});

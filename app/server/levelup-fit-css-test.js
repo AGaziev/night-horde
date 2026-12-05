@@ -10,7 +10,7 @@ const ui = fs.readFileSync(new URL('../public/js/ui.js', import.meta.url), 'utf8
 const phone = [...css.matchAll(/@media \(max-width: 560px\), \(max-height: 500px\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join('\n');
 assert.match(phone, /\.levelup \{ padding: 6px 6px 8px; border-radius: 12px; background: #0a0c16;/, 'opaque panel');
 assert.match(phone, /\.levelup\.more::after \{\s*content: '▾ ещё ниже'; position: sticky; bottom: -8px;/, 'scroll cue');
-assert.match(css, /body:has\(#levelup:not\(\[hidden\]\)\) \.toasts \{ z-index: 7; \}/, 'toasts under the panel');
+assert.match(css, /body:has\(#levelup:not\(\[hidden\]\):not\(\.defer\)\) \.toasts \{ z-index: 7; \}/, 'toasts under the panel');
 const short = css.match(/@media \(max-width: 560px\) and \(max-height: 620px\), \(max-height: 500px\) \{([\s\S]*?)\n\}/)?.[1];
 assert.ok(short, 'short screen block');
 assert.match(short, /\.levelup-title \{ order: -2;/);
@@ -30,7 +30,7 @@ assert.match(landscape, /\.levelup \.card \{ padding: 16px 6px 6px; gap: 2px; \}
 assert.match(ui, /const PHONE_OFFER = '\(max-width: 560px\), \(max-height: 500px\)';/);
 assert.match(ui, /root\.style\.setProperty\('--levelup-top', `\$\{top\}px`\)/);
 assert.match(ui, /this\.placeOffer\(true\);\s*this\.levelupMore\(\);/, 'placed when the offer opens');
-assert.match(ui, /this\.placeBoss\(!!boss\);\s*this\.placeOffer\(false\);/, 'followed while it stays open');
+assert.match(ui, /this\.placeBoss\(!!boss\);\s*this\.placeToasts\(\);\s*this\.placeOffer\(false\);/, 'followed while it stays open');
 assert.match(ui, /p\.classList\.toggle\('more', !p\.hidden && p\.scrollTop \+ p\.clientHeight < p\.scrollHeight - 2\);/);
 assert.match(ui, /this\.levelup\.addEventListener\('scroll', \(\) => this\.levelupMore\(\), \{ passive: true \}\);/);
 assert.match(ui, /this\.levelupResize\.observe\(\$\('levelup-cards'\)\);/);

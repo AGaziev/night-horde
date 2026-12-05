@@ -23,6 +23,7 @@ import { HordeUI } from './horde-ui.js';
 import { VISUAL_KEY, loadVisual, saveVisual, syncVisual } from './visual.js';
 import { TeamMarks } from './team-marks.js';
 import { setupDiag } from './diag.js';
+import { itemButtonState } from './item-button.js';
 import { MARK_BY_CODE } from '/shared/marks.js';
 
 const $ = (id) => document.getElementById(id);
@@ -328,7 +329,7 @@ $('pause-resume').addEventListener('click', () => togglePause(false));
 $('pause-quit').addEventListener('click', () => net.send({ t: 'quit' }));
 addEventListener('keydown', (e) => {
 	// #81: Enter closes the «Кузня удачи» result wherever the focus is.
-	if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat && ui.forgeBusy() && !game.menuPause) {
+	if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat && ui.forgeBusy() && !game.menuPause && !ui.offerDeferred()) {
 		e.preventDefault();
 		ui.closeForge();
 		return;
@@ -689,7 +690,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 };
 
 function pick(i, drop) {
-	if (!offerScreen() || ui.levelup.hidden || ui.forgeBusy()) return;
+	if (!offerScreen() || ui.levelup.hidden || ui.offerDeferred() || ui.forgeBusy()) return;
 	// v20: in «Изгнать» mode a digit banishes; a boss chest card cannot be taken before it is revealed.
 	if (ui.banMode) return void ban(i);
 	if (!ui.cardReady(i)) return;
@@ -708,7 +709,7 @@ function offerScreen() {
 }
 
 function reroll() {
-	if (!offerScreen() || ui.levelup.hidden || ui.forgeBusy()) return;
+	if (!offerScreen() || ui.levelup.hidden || ui.offerDeferred() || ui.forgeBusy()) return;
 	if (game.reroll()) {
 		sound.card('reroll');
 		// Pressing reroll leaves «Изгнать»; the cards change only when the server confirms the reroll (`lvl.rerolled`).
@@ -716,21 +717,21 @@ function reroll() {
 	}
 }
 function skip() {
-	if (!offerScreen() || ui.levelup.hidden || ui.forgeBusy()) return;
+	if (!offerScreen() || ui.levelup.hidden || ui.offerDeferred() || ui.forgeBusy()) return;
 	if (game.skip()) {
 		sound.card('skip');
 		ui.hideOffer();
 	}
 }
 function ban(i) {
-	if (!offerScreen() || ui.levelup.hidden || ui.forgeBusy() || !ui.cardReady(i)) return;
+	if (!offerScreen() || ui.levelup.hidden || ui.offerDeferred() || ui.forgeBusy() || !ui.cardReady(i)) return;
 	if (game.ban(i)) sound.card('reroll');
 	ui.setBanMode(false);
 }
 ui.onBan = ban;
 // B: the next digit (or a tap on a card) banishes instead of picking; B again cancels.
 input.onBan = () => {
-	if (!offerScreen() || ui.levelup.hidden || ui.forgeBusy() || !(game.offer?.bans > 0)) return;
+	if (!offerScreen() || ui.levelup.hidden || ui.offerDeferred() || ui.forgeBusy() || !(game.offer?.bans > 0)) return;
 	ui.setBanMode(!ui.banMode);
 };
 ui.onReroll = input.onReroll = reroll;
@@ -969,7 +970,8 @@ function updateItemButton() {
 	if (btn.hidden !== !id) btn.hidden = !id;
 	if (!id) return;
 	const R = RELICS[id], left = Math.ceil(game.relicRemaining(id));
-	const disabled = !game.isAlive() || game.frozen || !!game.offer || left > 0;
+	// #227: availability and the name for assistive tech in one place (item-button.js).
+	const { disabled, aria: accessible } = itemButtonState(R.name, left, { alive: game.isAlive(), offer: !!game.offer, frozen: !!game.frozen }, touchOnly.matches);
 	// Touch screens have no F key: the label names only the item (like the dash after #160).
 	const key = touchOnly.matches ? '' : ' · F';
 	// #193: on a short portrait phone the button is a 48 px glyph at the bottom edge (the name is in aria-label).
@@ -977,7 +979,6 @@ function updateItemButton() {
 	const compact = shortPortrait.matches || shortLandscape.matches;
 	const label = compact ? (left ? `${R.icon} ${left}` : R.icon)
 		: left ? `${R.icon} ${R.name} · ${left}` : `${R.icon} ${R.name}${key}`;
-	const accessible = left ? `${R.name}, перезарядка ${left} с` : `${R.name}: можно применить${touchOnly.matches ? '' : ', клавиша F'}`;
 	if (btn.disabled !== disabled) btn.disabled = disabled;
 	if (btn.textContent !== label) btn.textContent = label;
 	if (btn.getAttribute('aria-label') !== accessible) btn.setAttribute('aria-label', accessible);
@@ -1003,7 +1004,7 @@ function frame(now) {
 	const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
 	last = now;
 	try {
-		chat.setScreen(ui.screen, { offer: !ui.levelup.hidden || ui.forgeBusy() });
+		chat.setScreen(ui.screen, { offer: ui.offerOpen() });
 		hordeUI.update(dt, input);
 		game.update(dt, input);
 		renderer.draw(game, dt, chatBubbles);
