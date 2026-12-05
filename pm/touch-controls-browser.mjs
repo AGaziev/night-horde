@@ -1,4 +1,4 @@
-// Issue #193: the touch controls of a run («Сюда / Помощь / Сбор», «Рывок», the item button) on phones stay at the
+// Issues #193, #256: the touch controls of a run («Сюда / Помощь / Сбор», «Рывок», the item button) on phones stay at the
 // lower edge, off a free field around the hero, with touch targets of at least 44 px and off one another, the chat
 // button, the minimap and the network line. Real server (pm/touch-controls-scene.mjs) and client, 2 players (the
 // measured one on the viewport).
@@ -12,9 +12,11 @@ fs.mkdirSync(out, { recursive: true });
 const BASE_FILES = ['style.css', 'js/main.js'];
 const base = process.env.UI_BASE ? Object.fromEntries(BASE_FILES.map((f) => [f, execFileSync('git', ['show', `${process.env.UI_BASE}:app/public/${f}`], { cwd: root, encoding: 'utf8' })])) : null;
 const VIEWS = [['desktop-1280x800', { width: 1280, height: 800 }, false], ['390x844', { width: 390, height: 844 }, true], ['375x667', { width: 375, height: 667 }, true],
-	['320x568', { width: 320, height: 568 }, true], ['844x390', { width: 844, height: 390 }, true], ['568x320', { width: 568, height: 320 }, true]];
+	['320x568', { width: 320, height: 568 }, true], ['844x390', { width: 844, height: 390 }, true], ['740x360', { width: 740, height: 360 }, true],
+	['667x375', { width: 667, height: 375 }, true], ['568x320', { width: 568, height: 320 }, true]];
 // The free field around the hero the issue asks for on short portrait phones.
-const FREE = { '320x568': 120, '375x667': 120 };
+// #256: and on landscape phones.
+const FREE = { '320x568': 120, '375x667': 120, '568x320': 120, '667x375': 120, '740x360': 120, '844x390': 120 };
 const hit = (a, b) => a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5;
 const far = (p, b) => Math.hypot(Math.max(b.x - p.x, 0, p.x - b.x - b.w), Math.max(b.y - p.y, 0, p.y - b.y - b.h));
 const port = +(process.env.PORT || 34193), game = `http://127.0.0.1:${port}`;
@@ -49,14 +51,15 @@ try {
 			const g = __nh.game, hero = __nh.renderer.toScreen(g.local.x, g.local.y, {});
 			const controls = { ...Object.fromEntries([...document.querySelectorAll('#hud-marks button')].map((n, i) => [`mark${i + 1}`, box(n)])),
 				dash: box(document.getElementById('hud-dash')), item: box(document.getElementById('hud-item')) };
-			const others = { chat: box(document.querySelector('.chat-toggle')), minimap: box(document.querySelector('.fx-minimap')), net: box(document.getElementById('netinfo')) };
+			const others = { chat: box(document.querySelector('.chat-toggle')), minimap: box(document.querySelector('.fx-minimap')), net: box(document.getElementById('netinfo')),
+				sound: box(document.getElementById('snd-toggle')), more: box(document.getElementById('snd-more')) };
 			return { hero: { x: hero.x, y: hero.y }, controls, others, W: innerWidth, H: innerHeight };
 		});
 		await A.screenshot({ path: path.join(out, `${name}.png`) });
 		// The downed panel (shown in layout only) must not lie on the command row, which it needs for «Помощь».
 		const downed = await A.evaluate(() => {
 			const d = document.getElementById('hud-down'); d.hidden = false;
-			const b = d.getBoundingClientRect(), marks = [...document.querySelectorAll('#hud-marks button')].map((n) => n.getBoundingClientRect());
+			const b = d.getBoundingClientRect(), marks = [...document.querySelectorAll('#hud-marks button, #hud-dash, #hud-item')].filter((n) => !n.hidden).map((n) => n.getBoundingClientRect());
 			const on = marks.some((m) => b.left < m.right && m.left < b.right && b.top < m.bottom && m.top < b.bottom);
 			return { on, item: document.getElementById('hud-item').textContent, aria: document.getElementById('hud-item').getAttribute('aria-label') };
 		});
@@ -80,8 +83,8 @@ if (!process.env.NO_ASSERT) {
 		assert.deepEqual(r.overlaps, [], `${r.view}: controls overlap`);
 		assert.deepEqual(r.small, [], `${r.view}: touch targets under 44 px`);
 		assert.deepEqual(r.outside, [], `${r.view}: controls off the screen`);
-		// Portrait only: in landscape the downed panel and the row share the strip already on main (out of #193).
-		if (r.view.match(/^(\d+)x(\d+)$/) && +RegExp.$1 < +RegExp.$2) assert.equal(r.downedOnMarks, false, `${r.view}: the downed panel on the command row`);
+		// The downed panel never lies on the command row, the dash or the item (#239 in landscape).
+		if (r.touch) assert.equal(r.downedOnMarks, false, `${r.view}: the downed panel on the command row, the dash or the item`);
 		assert.match(r.itemAria, /Теневой якорь/, `${r.view}: the item named for screen readers`);
 		if (FREE[r.view]) assert.ok(r.nearest >= FREE[r.view], `${r.view}: a control ${r.nearest} px from the hero, ${FREE[r.view]} must stay free`);
 	}
