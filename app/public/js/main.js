@@ -601,7 +601,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 				ui.markFreedSlot(count);
 				ui.flashWeapons();
 			} else {
-				ui.toast(`${game.meta(arg).name} открыл связку: ${name}`, 'info');
+				ui.toast(`${game.meta(arg).name}: связка «${name}»`, 'info');
 			}
 			break;
 		}
