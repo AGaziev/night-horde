@@ -808,6 +808,47 @@ assert.equal(PROTO, 39); // #208 the waltz telegraphs
 	const fresh = r.msgs.slice(n0);
 	assert.equal(fresh[0].t, 'start');
 	assert.ok(fresh.some((m) => m.t === 's' && Array.isArray(m.fin) && m.fin[0] === 2 && m.fin[5] === finaleRingR(1) && m.fin[6] === 1 && m.fin.length === 9));
+	// #208: a reconnect in the middle of «Полночь» gets its islands and the time left (CEO on PR #217: the islands were
+	// lost and a hero outside the light took the hit). A pause keeps the time left; the strike lands once; a finished
+	// warning does not come back.
+	{
+		const q = room(1);
+		const lq = toFight(q);
+		run(q, FINALE.lordSpawnWarn + 0.1);
+		const h = hero(q, 1);
+		h.x = q.fin.cx + 100; h.y = q.fin.cy;
+		h.hp = h.maxHp = 9999; h.iframes = 0;
+		const got = [], hurt = q.hurtPlayer.bind(q);
+		q.hurtPlayer = (x, dmg, from, ...rest) => { got.push(from); return hurt(x, dmg, from, ...rest); };
+		force(q, lq, [['midnight']]);
+		run(q, 0.4, null, true);
+		const isl = q.fin.tele.filter((t) => t.ev[0] === 'light').map((t) => t.ev);
+		q.setPaused(true);
+		const n1 = q.msgs.length;
+		q.resync(1);
+		const tele = q.msgs.slice(n1).find((m) => m.t === 'tele');
+		assert.ok(tele, 'the reconnect gets the telegraphs under way');
+		const left = FINALE.atk.midnight.warn - (q.time - q.fin.tele.find((t) => t.ev[0] === 'mid').at);
+		const mid = tele.fx.find((f) => f[0] === 'mid'), lights = tele.fx.filter((f) => f[0] === 'light');
+		assert.ok(mid && close(mid[1], left, 0.01) && left > 1.5, `Midnight with the time left: ${mid} vs ${left}`);
+		assert.deepEqual(lights.map((f) => [f[1], f[2], f[3], f[5]]), isl.map((f) => [f[1], f[2], f[3], f[5]]), 'the same islands');
+		assert.ok(lights.every((f) => close(f[4], left, 0.01)), 'their time left');
+		for (let i = 0; i < 30; i++) q.tick(dt);
+		const n2 = q.msgs.length;
+		q.resync(1);
+		const again = q.msgs.slice(n2).find((m) => m.t === 'tele');
+		assert.ok(close(again.fx.find((f) => f[0] === 'mid')[1], left, 0.01), 'a pause keeps the time left');
+		q.setPaused(false);
+		h.x = isl[0][1]; h.y = isl[0][2]; // the reconnected hero runs to the light he sees again
+		run(q, left + 0.1, null, true);
+		assert.ok(!got.includes('boss:night'), 'safe in the resent light; the strike lands once and spares him');
+		assert.equal(q.runLog.fin.exposed.midnight, 1, 'one Midnight, not two');
+		const n3 = q.msgs.length;
+		run(q, 0.2, null, true);
+		q.resync(1);
+		const late = q.msgs.slice(n3).find((m) => m.t === 'tele');
+		assert.ok(!late || !late.fx.some((f) => f[0] === 'mid' || f[0] === 'light'), 'a finished warning does not come back');
+	}
 	// A pair: the dropped hero is dragged along and the run goes on.
 	const p = room(2);
 	toFight(p);

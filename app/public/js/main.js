@@ -358,6 +358,9 @@ document.addEventListener('visibilitychange', () => {
 	if (!document.hidden) ui.forgeTick();
 });
 
+// #208: the finale's telegraphs under way, resent after a reconnect (a Midnight with its islands).
+net.on('tele', (msg) => game.onTele(msg));
+
 net.on('s', (msg) => {
 	// The server resends `start` on reconnect, so stray snapshots outside a run are ignored.
 	if (game.running) {

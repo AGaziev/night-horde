@@ -80,6 +80,12 @@ console.log('Finale duel (client): needle spokes as a telegraph, phase roar, due
 	assert.equal(g.lordWhirls[0].arms, 8, 'the arm count is bounded');
 	g.clearTelegraphs();
 	assert.ok([g.lordBands, g.lordCones, g.lordWhirls, g.lordDarks, g.lordLights, g.lordNight].every((l) => l.length === 0), 'cleared');
+	// A reconnect: the server resends the telegraphs under way with the time left (`tele`), Midnight says so again.
+	g.onTele({ t: 'tele', tm: 12.5, fx: [['mid', 1.6, 2], ['light', 300, 0, 75, 1.6, 2], ['light', -300, 0, 75, 1.6, 2], ['lring', 0, 0, 190, 480, 0.9]] });
+	assert.ok(g.lordNight.length + g.teleWait.length >= 1 && events.at(-1)[0] === 'mid', 'Midnight is back with its banner');
+	const back = [...g.lordLights, ...g.teleWait.filter(([l]) => l === g.lordLights).map(([, i]) => i)];
+	assert.ok(back.length === 2 && back.every((l) => l.life === 1.6 && l.cap === 2), 'both islands with the time they have left');
+	g.clearTelegraphs();
 	g.effect(['lopen', 0, 0, 2.4, 260, 1.2]);
 	g.effect(['lcrash', 0, 0, 2.2]);
 	assert.deepEqual(events.slice(-2), [['lopen', 260], ['lcrash']], 'the heart and the crash reach the UI');

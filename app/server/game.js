@@ -120,6 +120,8 @@ const BREAK_DROP_TOTAL = BREAK_DROPS.reduce((s, [, w]) => s + w, 0);
 // Damage sources: weapon id (for per-weapon stats) and tags (for armor and reactions).
 const SRC = Object.fromEntries([...WEAPON_IDS, ...DUO_IDS, ...EVO_IDS, ...Object.keys(ITEM_ATTACKS)].map((id) => [id, { weapon: id, tags: weaponDef(id).tags ?? [] }]));
 const SRC_NONE = { weapon: 'other', tags: [] };
+// #208: where each waltz telegraph carries its life (seconds), to resend what is left on a reconnect.
+const FIN_TELE_LIFE = { warn: 4, lring: 5, lcone: 6, lspk: 6, lwhirl: 8, ldark: 4, bline: 6, mid: 1, light: 4 };
 const MAX_LORD_SHOTS = 160; // #208: needles of the Lord on the field at once (fan + whirl stay far below)
 const SRC_BLAST = { weapon: 'blast', tags: ['fire', 'aoe'] };
 const SRC_BURN = { weapon: 'burn', tags: ['fire'], react: true }; // damage over time never triggers reactions
@@ -579,6 +581,9 @@ export class Room {
 				if (h.lastReforge) this.send(pid, h.lastReforge);
 			}
 			if (h?.offer) this.sendOffer(h);
+			// #208: the finale's telegraphs under way (a Midnight with its islands too), with the time they have left.
+			const tele = this.fin?.lord && !this.fin.lord.dead ? this.finTeleNow() : [];
+			if (tele.length) this.send(pid, { t: 'tele', tm: round3(this.time), fx: tele });
 			if (pid === this.directorPid) this.horde?.sendState();
 			this.horde?.combat.sendStatus(pid);
 			this.horde?.sendResync?.(pid);
@@ -2473,7 +2478,7 @@ export class Room {
 		const r1 = finaleRingR(this.heroes.size);
 		const far = Math.max(0, ...all.map((h) => Math.hypot(h.x - c.x, h.y - c.y)));
 		this.fin = { cx: Math.round(c.x), cy: Math.round(c.y), r: Math.max(r1, far) + FINALE.ring.pad, r1, lord: null, fightAt: 0, phase: 1, shown: 0, phaseAt: [], rage: false, rageT: 0, ray: false, last: false, revived: 0, killed: null,
-			hits: [], pools: [], combos: 0, midnight: 0, lastWaltz: 0 };
+			hits: [], pools: [], tele: [], combos: 0, midnight: 0, lastWaltz: 0 };
 		this.fx.push(['fin', 1]);
 		this.runLog?.finStart(this);
 	}
@@ -2918,6 +2923,28 @@ export class Room {
 		return true;
 	}
 
+	// #208: a telegraph of the waltz goes out as fx and is remembered with its life, so a hero who reconnects in the
+	// middle of a windup gets the shapes he still has to answer (resync → `tele`), with the time they have left.
+	finFx(ev) {
+		this.fx.push(ev);
+		const f = this.fin, i = FIN_TELE_LIFE[ev[0]];
+		if (!f || i === undefined) return;
+		const now = this.time;
+		f.tele = f.tele.filter((t) => t.at + t.life > now);
+		f.tele.push({ ev, i, at: now, life: +ev[i] });
+	}
+
+	// The telegraphs still under way, their life cut to what is left (a finished one is not sent again).
+	finTeleNow() {
+		const f = this.fin, now = this.time;
+		if (!f?.tele) return [];
+		return f.tele.filter((t) => t.at + t.life > now + 1e-6).map((t) => {
+			const ev = t.ev.slice();
+			ev[t.i] = round3(t.life - (now - t.at));
+			return ev;
+		});
+	}
+
 	// #208 «Полночный вальс». States of the Lord: 0 walks at the target until atkAt; 'wind' — standing while the beats of
 	// a combo are warned and land; 'aim' / 'dash' — «Три шага»; 'open' — the heart window after a combo (its last
 	// slap.warn s are the windup of «Отмашка»); 'stun' — crashed into the wall. Pending hits live in fin.hits and land in
@@ -2991,11 +3018,11 @@ export class Room {
 		this.fx.push(['lcue', kind, Math.round(x), Math.round(y)]); // its own sound at the windup (the client's audio)
 		switch (kind) {
 			case 'ebb':
-				this.fx.push(['warn', Math.round(x), Math.round(y), A.r, round3(A.warn)]);
+				this.finFx(['warn', Math.round(x), Math.round(y), A.r, round3(A.warn)]);
 				this.waltzHit(at, kind, 'boss:ebb', A.pct, alive, (h) => dist2(h.x, h.y, x, y) < (A.r + PLAYER_RADIUS) ** 2, () => this.waltzBeat(e, kind));
 				return at;
 			case 'flood': {
-				this.fx.push(['lring', Math.round(x), Math.round(y), A.r0, A.r1, round3(A.warn)]);
+				this.finFx(['lring', Math.round(x), Math.round(y), A.r0, A.r1, round3(A.warn)]);
 				const inner = Math.max(0, A.r0 - PLAYER_RADIUS);
 				this.waltzHit(at, kind, 'boss:flood', A.pct, alive, (h) => {
 					const q = dist2(h.x, h.y, x, y);
@@ -3006,7 +3033,7 @@ export class Room {
 			case 'bow': {
 				const near = alive.reduce((b, h) => (!b || dist2(h.x, h.y, x, y) < dist2(b.x, b.y, x, y) ? h : b), null);
 				const a = near ? Math.atan2(near.y - y, near.x - x) : 0, half = (A.arc / 2) * Math.PI / 180;
-				this.fx.push(['lcone', Math.round(x), Math.round(y), round3(a), A.arc, A.r, round3(A.warn)]);
+				this.finFx(['lcone', Math.round(x), Math.round(y), round3(a), A.arc, A.r, round3(A.warn)]);
 				this.waltzHit(at, kind, 'boss:bow', A.pct, alive, (h) => {
 					const q = Math.hypot(h.x - x, h.y - y);
 					if (q >= A.r + PLAYER_RADIUS) return false;
@@ -3019,8 +3046,8 @@ export class Room {
 			case 'fan': {
 				// Two salvos: the second half a step aside, drawn now too (fainter, its own countdown).
 				const a0 = Math.round(Math.random() * Math.PI * 1000) / 1000, a1 = round3(a0 + Math.PI / A.shots), len = Math.round(A.speed * A.life);
-				this.fx.push(['lspk', Math.round(x), Math.round(y), a0, A.shots, len, round3(A.warn)]);
-				this.fx.push(['lspk', Math.round(x), Math.round(y), a1, A.shots, len, round3(A.warn + A.again)]);
+				this.finFx(['lspk', Math.round(x), Math.round(y), a0, A.shots, len, round3(A.warn)]);
+				this.finFx(['lspk', Math.round(x), Math.round(y), a1, A.shots, len, round3(A.warn + A.again)]);
 				this.waltzStrike(kind, alive);
 				const salvo = (b) => { for (let i = 0; i < A.shots; i++) this.lordShot(e, x, y, b + (i / A.shots) * Math.PI * 2, A.speed, A.life, A.pct, 'boss:shot'); };
 				this.after(A.warn, () => this.lordLive(e, ep) && salvo(a0));
@@ -3034,13 +3061,13 @@ export class Room {
 			case 'whirl': {
 				// Arms of needles fired over dur s while the spout turns at spin °/s: run around the circle with the gap.
 				const a0 = Math.round(Math.random() * Math.PI * 1000) / 1000, spin = A.spin * Math.PI / 180;
-				this.fx.push(['lwhirl', Math.round(x), Math.round(y), a0, A.arms, round3(spin), A.dur, A.speed, round3(A.warn)]);
+				this.finFx(['lwhirl', Math.round(x), Math.round(y), a0, A.arms, round3(spin), A.dur, A.speed, round3(A.warn)]);
 				this.waltzStrike(kind, alive);
 				for (let i = 0; i < A.per; i++) {
 					const tau = (i / Math.max(1, A.per - 1)) * A.dur;
 					this.after(A.warn + tau, () => {
 						if (!this.lordLive(e, ep)) return;
-						for (let k = 0; k < A.arms; k++) this.lordShot(e, x, y, a0 + (k / A.arms) * Math.PI * 2 + spin * tau, A.speed, A.life, A.pct, 'boss:shot');
+						for (let k = 0; k < A.arms; k++) this.lordShot(e, x, y, a0 + (k / A.arms) * Math.PI * 2 + spin * tau, A.speed, A.life, A.pct, 'boss:whirl');
 						if (i === A.per - 1) this.waltzBeat(e, kind);
 					});
 				}
@@ -3096,7 +3123,6 @@ export class Room {
 			for (const p of due) {
 				for (const h of this.heroes.values()) {
 					if (h.st !== 0 || h.iframes > 0 || !p.test(h)) continue;
-					this.runLog?.finHit(p.kind);
 					this.hurtPlayer(h, this.waltzDmg(h, p.pct), p.from);
 				}
 				p.then?.();
@@ -3110,7 +3136,6 @@ export class Room {
 				z.next += Z.tick;
 				for (const h of this.heroes.values()) {
 					if (h.st !== 0 || h.iframes > 0 || dist2(h.x, h.y, z.x, z.y) >= (Z.r + PLAYER_RADIUS) ** 2) continue;
-					this.runLog?.finHit('dark');
 					this.hurtPlayer(h, this.waltzDmg(h, Z.restPct), 'boss:dark');
 				}
 			}
@@ -3134,12 +3159,12 @@ export class Room {
 			}
 		}
 		const warn = at - this.time;
-		for (const [x, y] of spots) this.fx.push(['warn', Math.round(x), Math.round(y), Z.r, round3(warn)]);
+		for (const [x, y] of spots) this.finFx(['warn', Math.round(x), Math.round(y), Z.r, round3(warn)]);
 		this.waltzHit(at, 'pincer', 'boss:pincer', Z.pct, targets.filter((h) => h.st === 0),
 			(h) => spots.some(([x, y]) => dist2(h.x, h.y, x, y) < (Z.r + PLAYER_RADIUS) ** 2), () => {
 				for (const [x, y] of spots) {
 					this.fin.pools.push({ x, y, until: this.time + Z.rest, next: this.time + Z.tick });
-					this.fx.push(['ldark', Math.round(x), Math.round(y), Z.r, Z.rest]);
+					this.finFx(['ldark', Math.round(x), Math.round(y), Z.r, Z.rest]);
 				}
 				this.waltzBeat(e, 'pincer');
 			});
@@ -3168,7 +3193,7 @@ export class Room {
 		e.bs = 'aim';
 		e.bt = e.windT = S.warn;
 		this.runLog?.finExposed('steps', far ? 1 : 0);
-		this.fx.push(['bline', Math.round(e.x), Math.round(e.y), Math.round(e.x + e.bvx * len), Math.round(e.y + e.bvy * len), Math.round(e.r * 2), round3(S.warn)]);
+		this.finFx(['bline', Math.round(e.x), Math.round(e.y), Math.round(e.x + e.bvx * len), Math.round(e.y + e.bvy * len), Math.round(e.r * 2), round3(S.warn)]);
 		return true;
 	}
 
@@ -3209,8 +3234,8 @@ export class Room {
 		const n = alive.length <= 1 ? 2 : Math.ceil(alive.length / 2) + 1;
 		const isl = this.lightIslands(alive, n);
 		const warn = at - this.time;
-		this.fx.push(['mid', round3(warn), isl.length]);
-		for (const [x, y] of isl) this.fx.push(['light', Math.round(x), Math.round(y), M.r, round3(warn), M.cap]);
+		this.finFx(['mid', round3(warn), isl.length]);
+		for (const [x, y] of isl) this.finFx(['light', Math.round(x), Math.round(y), M.r, round3(warn), M.cap]);
 		f.midnight++;
 		this.runLog?.finMidnight();
 		const safe = (h) => {
@@ -3280,7 +3305,7 @@ export class Room {
 			this.after(O.t - S.warn, () => {
 				if (!this.lordLive(e, ep) || e.bs !== 'open') return;
 				const x = e.x, y = e.y;
-				this.fx.push(['warn', Math.round(x), Math.round(y), S.r, round3(S.warn)]);
+				this.finFx(['warn', Math.round(x), Math.round(y), S.r, round3(S.warn)]);
 				this.runLog?.finAttack('slap');
 				this.waltzHit(this.time + S.warn, 'slap', 'boss:slap', S.pct, this.waltzAlive(), (h) => dist2(h.x, h.y, x, y) < (S.r + PLAYER_RADIUS) ** 2);
 			});
@@ -3637,7 +3662,6 @@ export class Room {
 		const braced = this.time - h.movedT >= 0.45 ? Math.min(0.55, h.mods.brace) : 0;
 		// #208: «Три шага» hit as a share of the hero's hp, like every strike of the waltz.
 		if (e.finLord && e.bs === 'dash' && this.fin) {
-			this.runLog?.finHit('steps');
 			return this.hurtPlayer(h, this.waltzDmg(h, FINALE.atk.steps.pct), 'boss:dash', contactAt);
 		}
 		this.hurtPlayer(h, cd * (1 - braced), e.caravan ? 'caravan' : e.outpost ? 'outpost' : e.elite ? 'elite' : enemyKey(e), contactAt);

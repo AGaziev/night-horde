@@ -1224,6 +1224,19 @@ export class Game {
 		else if (ev[0] === 'mid') this.addTelegraph(this.lordNight, { n: ev[2] | 0, t: 0, life: Math.max(0.1, +ev[1] || 2.4) });
 	}
 
+	// #208: on a reconnect in the finale the server resends the telegraphs still under way (lives cut to what is left)
+	// at its time `tm`: they count down on the telegraph clock like the snapshot's own; Midnight says so again.
+	onTele(msg) {
+		if (!this.running || !Array.isArray(msg?.fx)) return;
+		this.fxTm = Number.isFinite(msg.tm) ? msg.tm : null;
+		for (const ev of msg.fx) {
+			if (!Array.isArray(ev)) continue;
+			this.telegraphEvent(ev);
+			if (ev[0] === 'mid') this.onEvent('mid', ev[2] | 0);
+		}
+		this.fxTm = null;
+	}
+
 	clearTelegraphs() {
 		this.warns.length = 0;
 		this.blines.length = 0;
