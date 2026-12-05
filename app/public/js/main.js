@@ -973,7 +973,9 @@ function updateItemButton() {
 	// Touch screens have no F key: the label names only the item (like the dash after #160).
 	const key = touchOnly.matches ? '' : ' · F';
 	// #193: on a short portrait phone the button is a 48 px glyph at the bottom edge (the name is in aria-label).
-	const label = shortPortrait.matches ? (left ? `${R.icon} ${left}` : R.icon)
+	// #256: in landscape too (the item is a 48 px glyph over the dash, placed by style.css).
+	const compact = shortPortrait.matches || shortLandscape.matches;
+	const label = compact ? (left ? `${R.icon} ${left}` : R.icon)
 		: left ? `${R.icon} ${R.name} · ${left}` : `${R.icon} ${R.name}${key}`;
 	const accessible = left ? `${R.name}, перезарядка ${left} с` : `${R.name}: можно применить${touchOnly.matches ? '' : ', клавиша F'}`;
 	if (btn.disabled !== disabled) btn.disabled = disabled;
@@ -982,7 +984,7 @@ function updateItemButton() {
 	if (btn.title !== R.desc) btn.title = R.desc;
 	// Sit left of the dash whatever its label width (it differs by screen and label); 12 px gap.
 	const dash = $('hud-dash').getBoundingClientRect();
-	const right = dash.width ? `${Math.round(innerWidth - dash.left + 12)}px` : '';
+	const right = dash.width && !shortLandscape.matches ? `${Math.round(innerWidth - dash.left + 12)}px` : '';
 	if (btn.style.right !== right) btn.style.right = right;
 	// Announce the moment it is ready again after a real cooldown (the label alone changes silently).
 	const peak = Math.max(+btn.dataset.peak || 0, left);
@@ -995,6 +997,8 @@ let last = performance.now();
 const touchOnly = matchMedia('(hover: none)');
 // #193: the same query as the short portrait block in style.css.
 const shortPortrait = matchMedia('(max-width: 560px) and (orientation: portrait) and (max-height: 720px)');
+// #256: a landscape phone, where the item sits over the dash (the same query as the landscape block in style.css).
+const shortLandscape = matchMedia('(max-height: 500px)');
 function frame(now) {
 	const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
 	last = now;
