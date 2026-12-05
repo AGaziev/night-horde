@@ -77,4 +77,39 @@ for (const [name, events] of [
 	r.q.push('E');
 	assert.equal(r.shown[0].t, 100, 'a free screen shows at once');
 }
-console.log('Banner queue (#263): Midnight holds its windup, the peak warning ≥ 1 s with a true countdown, stale dropped: OK');
+// PR #281 review: a finale warning goes up at once over an ordinary banner, for no longer than its windup — Midnight
+// restored on a reconnect with 0.6 s left used to wait behind «Фаза 3» and be dropped, never shown.
+{
+	const { q, until, shown, at } = rig();
+	q.push('Владыка в ярости! Фаза 3');
+	until(300);
+	q.push(...midnightBanner(0.6, 300));
+	until(5000);
+	const mid = shown.find((s) => s.text.startsWith('Полночь'));
+	assert.ok(mid && mid.t === 300, `restored Midnight shown at once: ${JSON.stringify(shown)}`);
+	assert.equal(mid.hold, 600, 'for what is left of its windup, not longer');
+	for (let x = 300; x < 900; x += 50) assert.ok(at(x).startsWith('Полночь'), `on at ${x} ms`);
+	assert.equal(shown.length, 2, 'the ordinary one pushed aside does not come back');
+	// An ordinary banner during Midnight still waits for its windup.
+	q.push(...midnightBanner(2.4, 5000));
+	until(5100);
+	q.push('Цепь разбита');
+	until(9000);
+	const after = shown.find((s) => s.text === 'Цепь разбита');
+	assert.ok(after && after.t >= 5000 + 2400 - 1, `the ordinary one after Midnight's windup (${after?.t})`);
+}
+// Two warnings crossing: Midnight with a short windup left does not wait out the peak's warning (it would be stale by
+// then) — it goes up at once, and the warning comes back after it with the time really left.
+{
+	const { q, until, shown } = rig();
+	q.push(...peakWarnBanner(peak, PEAK_WARN, 0));
+	until(300);
+	q.push(...midnightBanner(0.6, 300));
+	until(9000);
+	const mid = shown.find((s) => s.text.startsWith('Полночь'));
+	assert.ok(mid && mid.t === 300 && mid.hold === 600, `Midnight at once: ${JSON.stringify(shown)}`);
+	const back = shown.filter((s) => s.text.startsWith(peak + ' через')).at(-1);
+	assert.ok(back && back.t === 900, 'the warning comes back right after it');
+	assert.equal(back.text, `${peak} через ${Math.ceil(PEAK_WARN - 0.9 - 1e-6)} с`, 'with a true countdown');
+}
+console.log('Banner queue (#263): Midnight holds its windup, the peak warning ≥ 1 s with a true countdown, stale dropped; a warning goes over an ordinary banner at once: OK');

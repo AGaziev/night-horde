@@ -7,6 +7,7 @@
 export const BANNER = {
 	hold: 1000,                         // every banner stays at least this long
 	maxWait: 3000,                      // a queued one older than this is stale
+	stale: 300,                         // a warning with less than this left is not worth showing
 	queue: 4,
 	// The finale: Midnight is not replaced for its whole windup (2.4 s); the peak and its warning beat the rest.
 	midnight: { hold: 2400, prio: 3 },
@@ -39,14 +40,26 @@ export class BannerQueue {
 		const t = this.now(), hold = opts.hold ?? BANNER.hold;
 		const item = { text, cls, hold, prio: opts.prio ?? 0, at: t, deadline: opts.deadline ?? t + BANNER.maxWait + hold };
 		if (t < this.holdUntil) {
-			let i = this.queue.findIndex((q) => q.prio < item.prio);
-			if (i < 0) i = this.queue.length;
-			this.queue.splice(i, 0, item);
-			if (this.queue.length > BANNER.queue) this.queue.length = BANNER.queue;
+			// A finale warning (prio > 0) does not wait behind an ordinary banner, nor behind a lesser warning when waiting
+			// would outlive its windup (Midnight restored on a reconnect with 0.6 s left): it goes up at once, for no longer
+			// than its windup. A warning pushed aside comes back after it if it is still fresh.
+			const cur = this.current, outranks = item.prio > (cur?.prio ?? 0);
+			if (outranks && (!cur?.prio || this.holdUntil > item.deadline - BANNER.stale)) {
+				if (cur?.prio) this.enqueue(cur);
+				return this.show(item);
+			}
+			this.enqueue(item);
 			if (this.timer === null) this.timer = this.later(() => this.next(), this.holdUntil - t);
 			return false;
 		}
 		return this.show(item);
+	}
+
+	enqueue(item) {
+		let i = this.queue.findIndex((q) => q.prio < item.prio);
+		if (i < 0) i = this.queue.length;
+		this.queue.splice(i, 0, item);
+		if (this.queue.length > BANNER.queue) this.queue.length = BANNER.queue;
 	}
 
 	show(item) {
@@ -54,7 +67,7 @@ export class BannerQueue {
 		const text = typeof item.text === 'function' ? item.text(t - item.at) : item.text;
 		if (!text) return this.next();
 		const hold = Math.max(0, Math.min(item.hold, item.deadline - t));
-		this.current = { ...item, text, shownAt: t };
+		this.current = item; // the item itself: pushed aside, a countdown recounts when it comes back
 		this.holdUntil = t + hold;
 		this.showFn(text, item.cls, hold);
 		if (this.timer !== null) this.cancel(this.timer);
@@ -68,7 +81,7 @@ export class BannerQueue {
 		const t = this.now();
 		while (this.queue.length) {
 			const item = this.queue.shift();
-			if (t > item.deadline - 300) continue;
+			if (t > item.deadline - BANNER.stale) continue;
 			return this.show(item);
 		}
 		return false;
