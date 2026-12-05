@@ -27,7 +27,7 @@ Room.prototype.step = function stepScripted(dt) {
 	if (L && !L.dead && this.state === 'play' && this.time >= L.immuneT) {
 		const t = this.time - this.fin.fightAt, h = [...this.heroes.values()][0];
 		for (const [at, k] of [[PH2, PH2_HP], [PH3, PH3_HP]]) if (t >= at && L.hp > L.maxHp * k + 1) {
-			L.openT = 0;
+			L.openT = L.bonusT = 0;
 			this.hurtEnemy(L, L.hp - L.maxHp * k, h);
 		}
 	}
