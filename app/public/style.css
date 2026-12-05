@@ -508,6 +508,16 @@ input[type="text"]:focus { border-color: var(--accent); }
 @media (max-width: 480px) and (max-height: 599px) {
 	#hud:has(#spectate-self:not([hidden])) .hud-down { bottom: calc(22% - 52px); }
 }
+/* #193: a short portrait phone (320×568, 375×667) keeps the 120 px field around the hero free: the dash, the item and
+   the command row sit at the bottom edge left of the minimap, as on a landscape phone. The item shrinks to its glyph
+   there (main.js); the name stays in aria-label, the title and the item row. The downed panel stays above the moved
+   row, so «Нужна помощь» keeps its taps. */
+@media (max-width: 560px) and (orientation: portrait) and (max-height: 720px) {
+	.hud-dash { right: calc(max(8px, env(safe-area-inset-right)) + var(--minimap) + 12px); bottom: calc(max(6px, env(safe-area-inset-bottom)) + 26px); }
+	.hud-marks { right: calc(max(8px, env(safe-area-inset-right)) + var(--minimap) + 12px); bottom: calc(max(6px, env(safe-area-inset-bottom)) + 90px); }
+	.hud-item { min-width: 48px; width: 48px; max-width: 48px; padding: 2px; font-size: 14px; line-height: 1; white-space: nowrap; overflow: hidden; }
+	#hud:has(#hud-marks:not([hidden])) .hud-down { bottom: calc(max(6px, env(safe-area-inset-bottom)) + 150px); }
+}
 
 .banner {
 	position: absolute; top: 34%; left: 50%; transform: translate(-50%, -50%);
