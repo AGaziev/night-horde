@@ -13,11 +13,12 @@ const root = new URL('../', import.meta.url).pathname, out = process.env.REVIEW_
 assert.ok(out, 'Set persistent REVIEW_OUTPUT');
 fs.mkdirSync(out, { recursive: true });
 const port = +(process.env.PORT || 34653), url = 'http://127.0.0.1:' + port, runs = fs.mkdtempSync(path.join(os.tmpdir(), 'trophy-'));
-// The real server; the hook kills a scheduled boss so the regular boss chest path runs.
+// The real server; the hook kills a scheduled boss so the regular boss chest path runs (as the 2nd boss: in the night
+// a party gets the trophy from every second boss chest).
 const wrapper = `const {Room}=await import(${JSON.stringify(root + 'app/server/game.js')});
 const rooms=new Map(),start=Room.prototype.start;Room.prototype.start=function(){const v=start.call(this);rooms.set(this.code,this);this.spawn=()=>{};this.events.next=Infinity;this.enemies=[];return v;};
 process.on('message',m=>{const r=rooms.get(m.code);if(!r)return process.send({request:m.request});const hs=[...r.heroes.values()];
-if(m.cmd==='boss'){r.enemies=[];for(const h of hs){h.iframes=99;h.offer=null;h.queue=0;}hs[0].dmg=9000;hs[1].dmg=50;hs[2].dmg=4000;const e=r.spawnEnemy('brood',hs,1);e.x=hs[0].x+300;e.y=hs[0].y;r.bosses.push(e);r.rebuildGrid();r.killEnemy(e,hs[0]);}
+if(m.cmd==='boss'){r.enemies=[];for(const h of hs){h.iframes=99;h.offer=null;h.queue=0;}hs[0].dmg=9000;hs[1].dmg=50;hs[2].dmg=4000;const e=r.spawnEnemy('brood',hs,1);e.x=hs[0].x+300;e.y=hs[0].y;r.bosses.push(e);r.rebuildGrid();r.bossChests=1;r.killEnemy(e,hs[0]);}
 process.send({request:m.request,offers:hs.map(h=>({pid:h.pid,relics:(h.offer??[]).filter(c=>c.kind==='relic').map(c=>[c.id,c.trophy??0])}))});});
 await import(${JSON.stringify(root + 'app/server/server.js')});`;
 fs.writeFileSync(path.join(out, 'server-wrapper.mjs'), wrapper);
