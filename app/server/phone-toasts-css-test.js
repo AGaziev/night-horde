@@ -15,9 +15,10 @@ assert.match(phone, /\.toast \{[^}]*font-size: 0\.78rem;/, 'compact text');
 // A clamped line must not peek out under the last one: the spacing is a transparent border, not padding.
 assert.match(phone, /\.toast \{ padding: 0; border: solid transparent; border-width: 6px 10px;/, 'clamp without a peeking line');
 assert.match(phone, /\.toast\.info \{ border-color: transparent;/, 'info toasts keep the thin frame');
-// Portrait: below the HUD, the boss bar and the finale's outposts line; two lines on a short portrait.
+// Portrait: below the HUD, the boss bar and the finale's outposts line; one line on a short portrait, where a
+// two-line chat bubble over the hero starts at 209 px.
 assert.match(css, /@media \(max-width: 560px\) and \(min-height: 501px\) \{ \.toasts \{ top: 132px; \} \}/, 'portrait below the HUD');
-assert.match(css, /@media \(max-width: 560px\) and \(min-height: 501px\) and \(max-height: 620px\) \{ \.toast \{ -webkit-line-clamp: 2; line-clamp: 2; \} \}/, 'short portrait: two lines');
+assert.match(css, /@media \(max-width: 560px\) and \(min-height: 501px\) and \(max-height: 620px\) \{ \.toast \{ display: block; white-space: nowrap; text-overflow: ellipsis; max-width: 100%;/, 'short portrait: one line under a chat bubble');
 // Landscape: one row under the timer, kept above a boss bar; at the bottom edge while the finale centre column shows.
 const landscape = [...css.matchAll(/@media \(max-height: 500px\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join('\n');
 assert.match(landscape, /\.toasts \{ top: 64px; flex-direction: row;[^}]*width: min\(540px, calc\(100vw - 300px\)\);/, 'landscape: one row under the timer');
