@@ -1,4 +1,5 @@
 import { dailyLabel } from '/shared/daily.js';
+import { runClock } from '/shared/run-clock.js';
 // DOM screens, HUD, level-up panel, toasts.
 import { ENEMIES, ENEMY_TYPES, HEROES, HERO_PERKS, WEAPONS, PASSIVES, MAX_PLAYERS, MAX_WEAPONS, MAX_PASSIVES, DUOS, DUO_BY_PAIR, duoKey, weaponDef, ROMAN, EVOS, EVO_BY_WEAPON, RARITIES, MODES, MODE_IDS, modeOf, modeLabel, UNLOCKS, unlockProgress, ALTAR_DEALS, OVERCLOCKS, EMBERS, forgeRecipe, ROLES, AFFINITY, AFFINITY_IDS, affinityOf, RELICS, MAX_RELICS, partDef, FINALE } from '/shared/content.js';
 import { MAPS, MAP_IDS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
@@ -68,10 +69,8 @@ export function dawnEarly(early) {
 	return `рассвет наступил на ${fmtTime(early)} раньше срока`;
 }
 
-export function fmtTime(sec) {
-	const s = Math.max(0, Math.floor(sec));
-	return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
-}
+// #229: the same clock as the results tile and card (shared/run-clock.js).
+export function fmtTime(sec) { return runClock(sec); }
 
 // What a Daily run gives instead of the usual progress; the host reads it in the panel, a guest under the line (#143).
 export const DAILY_REWARD_RULE = 'В испытании повторы без ограничений. Отдельные рекорды и отметка за победу; обычный прогресс не начисляется. Случайные находки могут отличаться.';
@@ -1152,7 +1151,7 @@ export class UI {
 		title.className = 'over-title ' + (grade === 2 ? 'gold' : msg.win ? 'win' : 'lose');
 		const len = msg.len || modeOf(msg.mode).seconds;
 		const left = fin && fin.hpLeft > 0 ? Math.max(1, Math.round(fin.hpLeft * 100)) : 0;
-		let sub = `${modeOf(msg.mode).name} · ${msg.win ? 'Вы продержались' : 'Продержались'} ${fmtTime(msg.time)} из ${fmtTime(len)}`;
+		let sub = `${modeOf(msg.mode).name} · ${msg.win ? 'Вы продержались' : 'Продержались'} ${runClock(msg.time, len)} из ${runClock(len)}`;
 		if (grade === 2 && fin) sub = `${modeOf(msg.mode).name} · ${dawnEarly(len - msg.time)} · бой ${Math.round(fin.sec)} с${fin.lastHit ? ` · последний удар: ${fin.lastHit}` : ''}`;
 		else if (grade === 1 && fin) sub = `${modeOf(msg.mode).name} · Владыка ушёл в тень — у него оставалось ${left}% здоровья`;
 		else if (fin) sub += ` · Владыке оставалось ${left}%`;
@@ -1160,7 +1159,7 @@ export class UI {
 			title.textContent = ownWin ? (director ? 'Орда победила — вы выиграли' : 'Герои победили — вы выиграли') : (director ? 'Герои победили' : 'Орда победила');
 			title.className = 'over-title ' + (ownWin ? 'win' : 'lose');
 			const reason = { boss: 'Герои повергли босса', time: 'Герои продержались 15 минут', wipe: 'Все герои пали', 'director-left': 'Игрок за орду покинул матч', 'heroes-left': 'Все герои покинули матч' }[msg.reason];
-			sub = `Орда против героев · ${director ? 'Вы играли за орду' : 'Вы играли за героя'} · ${fmtTime(msg.time)}${reason ? ` · ${reason}` : ''}`;
+			sub = `Орда против героев · ${director ? 'Вы играли за орду' : 'Вы играли за героя'} · ${runClock(msg.time, msg.len)}${reason ? ` · ${reason}` : ''}`;
 		}
 		$('over-sub').textContent = (msg.daily ? dailyLabel(msg.daily) + ' · ' : '') + sub;
 		const share = new Map((fin?.by ?? []).map((b) => [b.pid, b.share]));
@@ -1402,8 +1401,74 @@ export class UI {
 		if (boss) this.set('hud-boss-fill', 'width', `${Math.max(0, Math.min(100, (boss[0] / (boss[1] || 1)) * 100)).toFixed(1)}%`);
 		this.placeSound();
 		this.placeBoss(!!boss);
+		this.placeToasts();
 		this.placeOffer(false);
 		this.placeRail();
+	}
+
+	// #228: on a portrait phone the toasts never lie on the slot rows or the lines under them («Слаженность», the support
+	// line), whatever the column's length, and end 40 px above the hero's head (#128). Two bands are tried: under the
+	// whole HUD at full width, and right of the slot column above the support line; the one that holds more toast lines
+	// wins (the upper one, then the full-width one on a tie). The band sets --hud-toasts-top (and --hud-toasts-left and
+	// --hud-toasts-width beside the column) and how many toasts (data-count) of how many lines (data-lines) fit in it.
+	placeToasts() {
+		const root = globalThis.document?.documentElement, list = $('toasts');
+		if (!root?.style || !list?.dataset || typeof globalThis.matchMedia !== 'function') return;
+		if (!matchMedia(SOUND_PORTRAIT).matches || this.hud.hidden) {
+			if (this.toastsPlaced != null) {
+				this.toastsPlaced = null;
+				for (const v of ['--hud-toasts-top', '--hud-toasts-left', '--hud-toasts-width']) root.style.removeProperty(v);
+				for (const k of ['side', 'lines', 'count']) delete list.dataset[k];
+			}
+			return;
+		}
+		if (!this.toastsObserver && typeof ResizeObserver === 'function') {
+			this.toastsObserver = new ResizeObserver(() => { this.toastsDirty = true; });
+			const watched = '.hud-top, .hud-left > *, .hud-center > *, #hud-allies, #hud-pause, #hud-support, .hud-challenge, #hud-caravan, #hud-boss';
+			for (const n of document.querySelectorAll(watched)) this.toastsObserver.observe(n);
+			addEventListener('resize', () => { this.toastsDirty = true; });
+		}
+		const boss = $('hud-boss'), key = `${boss.hidden ? '' : boss.style.top + boss.style.left}`, now = performance.now();
+		if (this.toastsPlaced === key && !this.toastsDirty && now - this.toastsAt < 1000) return;
+		this.toastsPlaced = key; this.toastsDirty = false; this.toastsAt = now;
+		const shownBox = (n, whole) => {
+			if (!n || n.closest('[hidden]') || !n.getClientRects().length) return null;
+			const r = document.createRange(); r.selectNodeContents(n);
+			const b = n.firstChild && !whole ? r.getBoundingClientRect() : n.getBoundingClientRect();
+			return b.width && b.height ? b : null;
+		};
+		const W = innerWidth, gap = 4, limit = innerHeight / 2 - 58;
+		const column = [...document.querySelectorAll('.hud-left > *')].map((n) => shownBox(n)).filter(Boolean);
+		const support = shownBox($('hud-support'));
+		const parts = [...column, support, ...[...document.querySelectorAll('.hud-center > *, .hud-challenge > *')].map((n) => shownBox(n)),
+			shownBox($('hud-allies'), true), shownBox($('hud-pause'), true), shownBox($('hud-caravan'), true), shownBox(boss, true)].filter(Boolean);
+		// A toast is 0.78rem × 1.25 per line plus a 6 px frame above and below; toasts stand 6 px apart (style.css, #128).
+		// A short portrait keeps every toast on one line (#144).
+		const maxLines = matchMedia('(max-height: 620px)').matches ? 1 : 3;
+		const fit = (room) => {
+			for (const [count, lines] of [[2, 3], [2, 2], [1, 3], [2, 1], [1, 2], [1, 1]]) {
+				if (lines <= maxLines && count * (lines * 15.6 + 12) + (count - 1) * 6 <= room) return { count, lines, cap: count * lines };
+			}
+			return { count: 1, lines: 1, cap: 0 };
+		};
+		// The bands of [x0, x1] free of the parts crossing it, from the top of the screen down to `limit`.
+		const band = (x0, x1, side) => {
+			const hits = parts.filter((r) => r.left < x1 && r.right > x0);
+			return [18, ...hits.map((r) => r.bottom + gap)].filter((y) => y < limit && !hits.some((r) => r.top - gap < y && r.bottom + gap > y))
+				.map((y) => ({ x0, x1, side, top: y, ...fit(Math.min(limit, ...hits.filter((r) => r.top >= y).map((r) => r.top - gap)) - y) }));
+		};
+		const left = Math.max(0, ...column.map((r) => r.right)) + 8;
+		const options = [...band(16, W - 16, false), ...(W - 8 - left >= Math.min(150, W * 0.45) ? band(left, W - 8, true) : [])];
+		const best = options.reduce((a, b) => (b.cap > a.cap || (b.cap === a.cap && b.top < a.top - 0.5) ? b : a),
+			{ cap: -1, top: Infinity, count: 1, lines: 1, x0: 16, x1: W - 16 });
+		const top = Number.isFinite(best.top) ? best.top : 132;
+		root.style.setProperty('--hud-toasts-top', `${Math.round(top)}px`);
+		if (best.side) {
+			root.style.setProperty('--hud-toasts-left', `${Math.round(best.x0)}px`);
+			root.style.setProperty('--hud-toasts-width', `${Math.round(best.x1 - best.x0)}px`);
+			list.dataset.side = 'right';
+		} else delete list.dataset.side;
+		list.dataset.lines = String(best.lines); list.dataset.count = String(best.count);
 	}
 
 	// #250: on a portrait phone the sound buttons stay at 42% of the height unless the left column (slots, items, embers,
@@ -1689,6 +1754,7 @@ export class UI {
 		$('hud-embers').hidden = true;
 		$('hud-boss').hidden = true;
 		this.placeBoss(false);
+		this.placeToasts();
 		$('hud-down').hidden = true;
 		this.downed = false; this.offerDefer = false; this.levelup.classList.remove('defer');
 		if ($('hud-down-offer')) $('hud-down-offer').hidden = true;
