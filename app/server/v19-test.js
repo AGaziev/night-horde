@@ -6,7 +6,7 @@ import WebSocket from 'ws';
 import { Room, Hub } from './game.js';
 import {
 	TICK_HZ, ENEMIES, WARN_MIN, EVENTS, EVENT_INDEX, enemyHpScale, bossHpScale, enemyDmgScale, modeDmgMul, modeHpMul,
-	spawnRateScale, REVIVE_SECONDS,
+	spawnRateScale, REVIVE_SECONDS, crowdMul,
 } from '../public/shared/content.js';
 
 const dt = 1 / TICK_HZ;
@@ -72,11 +72,13 @@ for (const mode of ['night', 'lunch']) {
 	const boss = r.spawnBoss('ram', alive(r), 2);
 	const [hp, bhp, dmg] = [e.maxHp, boss.maxHp, e.dmg];
 	r.removePlayer(2);
-	const k = (enemyHpScale(nt, 1) / enemyHpScale(nt, 2)) * (modeHpMul(mode, 1) / modeHpMul(mode, 2));
+	const k = (enemyHpScale(nt, 1) / enemyHpScale(nt, 2)) * (modeHpMul(mode, 1) / modeHpMul(mode, 2))
+		* (crowdMul(mode, 'hp', 1) / crowdMul(mode, 'hp', 2));
 	assert.ok(Math.abs(e.maxHp / hp - k) < 1e-9, `${mode}: enemy hp rescaled`);
 	// #199: a regular boss is sized by BOSS_POWER around (n + 1) / 2 of the solo boss, so it keeps that share.
 	assert.ok(boss.powerSized && Math.abs(boss.maxHp / bhp - 2 / 3) < 1e-9, `${mode}: boss hp rescaled`);
-	const dk = (enemyDmgScale(nt, 1) / enemyDmgScale(nt, 2)) * (modeDmgMul(mode, 1) / modeDmgMul(mode, 2));
+	const dk = (enemyDmgScale(nt, 1) / enemyDmgScale(nt, 2)) * (modeDmgMul(mode, 1) / modeDmgMul(mode, 2))
+		* (crowdMul(mode, 'dmg', 1) / crowdMul(mode, 'dmg', 2));
 	assert.ok(Math.abs(e.dmg / dmg - dk) < 1e-9, `${mode}: damage rescaled (pair discount gone)`);
 	assert.equal(r.modeDmg, modeDmgMul(mode, 1));
 	const fresh = r.spawnEnemy('skel', alive(r), enemyHpScale(r.nt, 1));

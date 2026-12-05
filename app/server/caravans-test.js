@@ -17,7 +17,7 @@ for (const mode of ['lunch', 'night']) for (const n of [1, 2, 3, 4, 5, 6, 7, 8])
 	assert.ok(hs.every(h => Math.hypot(h.x - c.ax, h.y - c.ay) >= 2200));
 	assert.ok(Math.hypot(c.bx - c.ax, c.by - c.ay) <= 900.001);
 	const e = r.enemies.find(e => e.def === ENEMIES.skel);
-	assert.ok(Math.abs(e.maxHp - ENEMIES.skel.hp * enemyHpScale(r.nt, n) * r.modeHp * 1.6) < 1e-6);
+	assert.ok(Math.abs(e.maxHp - ENEMIES.skel.hp * enemyHpScale(r.nt, n) * r.modeHp * r.crowdHp * 1.6) < 1e-6);
 	const x = e.x, y = e.y; hs.forEach(h => { h.x = 50000; h.y = 50000; });
 	r.moveEnemies(1, hs); assert.ok(Math.hypot(e.x - x, e.y - y) < 500, 'guards do not teleport after far heroes');
 	r.knock(e, c.x, c.y, 10000); assert.ok(Math.hypot(e.x - c.x, e.y - c.y) <= CARAVAN.leash + 1e-6);
