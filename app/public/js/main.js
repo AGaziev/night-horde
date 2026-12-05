@@ -1,6 +1,6 @@
 import { dailyLabel } from '/shared/daily.js';
 import { rememberDaily } from './daily-records.js';
-import { HEROES, ITEMS, ELITE_AFFIXES, DUOS, EVOS, PEAK_WARN, ALTAR_DEALS, MODES, DEFAULT_MODE, modeOf, START_HEROES, mergeAchStats, unlockedHeroes, unlockProgress, OVERCLOCKS, WEAPONS, AFFINITY, RELICS, RELIC_HORN } from '/shared/content.js';
+import { HEROES, ITEMS, ELITE_AFFIXES, DUOS, EVOS, PEAK_WARN, ALTAR_DEALS, MODES, DEFAULT_MODE, modeOf, START_HEROES, mergeAchStats, unlockedHeroes, unlockProgress, OVERCLOCKS, WEAPONS, AFFINITY, RELICS, RELIC_HORN, FINALE } from '/shared/content.js';
 import { MAPS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
 import { Net } from './net.js';
 import { Input, isVisualRadio, secondFingerTaps } from './input.js';
@@ -641,6 +641,13 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			} else if (arg === 3 && arg2) ui.toast('Тьма смыкается — арена тесная, держите строй', 'info');
 			break;
 		// #208 «Полночный вальс».
+		// #264: a toast, not a banner — the banner is Midnight's, which comes with it.
+		case 'lastw':
+			ui.toast('«Последний вальс»: переживите его — и Владыку можно добить', 'info');
+			break;
+		case 'lfloor':
+			ui.toast(`Владыка держится на ${Math.round(FINALE.killFloor * 100)}% — добить можно после «Последнего вальса»`, 'info');
+			break;
 		case 'mid':
 			ui.banner('Полночь! Бегите к свету');
 			ui.toast(arg > 2 ? 'В островке света помещаются двое — третий гасит свет' : 'Встаньте в золотой круг до удара', 'info');

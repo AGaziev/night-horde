@@ -612,7 +612,13 @@ assert.equal(PROTO, 39); // #208 the waltz telegraphs
 		lord.bs = 0; lord.atkAt = r.time; lord.immuneT = 0;
 		run(r, dt);
 		assert.ok(r.fin.lastWaltz === 1 && fxOf(r, 'mid').length === 1, 'the last waltz begins with Midnight');
+		// #264: it is named once, right after its Midnight (whose banner it must not cut).
+		const order = [...r.msgs.filter((m) => m.t === 's').flatMap((m) => m.fx), ...r.fx].map((f) => f[0]).filter((k) => k === 'mid' || k === 'lastw');
+		assert.deepEqual(order, ['mid', 'lastw'], 'named after its Midnight');
+		assert.equal(fxOf(r, 'lfloor').length, 0, 'nothing held back yet');
 		assert.equal(r.hurtEnemy(lord, lord.maxHp, h), 0, 'the floor holds while it is danced');
+		assert.equal(r.hurtEnemy(lord, lord.maxHp, h), 0);
+		assert.equal(fxOf(r, 'lfloor').length, 1, '#264: the floor says why, once a fight');
 		assert.ok(run(r, 12, () => r.fin.lastWaltz === 2), 'danced');
 		assert.ok(fxOf(r, 'lring').length === 1 && lord.bonusR === 0 && lord.bonusMul === O.lastMul, 'out, in, then the long window');
 		h.x = lord.x + 700; h.y = lord.y;
@@ -649,12 +655,14 @@ assert.equal(PROTO, 39); // #208 the waltz telegraphs
 		{
 			const [q, lq] = late((q, lq) => { q.time = end(q) - q.lastWaltzNeed() + 1; lq.hp = lq.maxHp * FINALE.killFloor; });
 			assert.equal(q.fin.lastWaltz, 0, 'no waltz that cannot end before the dawn');
+			assert.equal(fxOf(q, 'lastw').length, 0, 'none named');
 			assert.ok(q.hurtEnemy(lq, lq.maxHp, hero(q, 1)) > 0 && lq.dead, 'and he falls to the next blow');
 		}
 		// The usual path is untouched: early in the rage, at full hp, he keeps dancing his combos.
 		{
 			const [q] = late((q) => { q.time = q.fin.fightAt + 50; });
 			assert.ok(q.fin.lastWaltz === 0 && q.fin.combos === 1, 'a usual combo');
+			assert.equal(fxOf(q, 'lastw').length, 0, 'not named a last waltz');
 		}
 	}
 	// A group's rage closes the ring to rageRing; the wall brings everyone in; a solo arena keeps its size.
