@@ -377,6 +377,26 @@ input[type="text"]:focus { border-color: var(--accent); }
 @keyframes duo-flash { 0% { transform: scale(1.5); box-shadow: 0 0 22px #ffd54f; } 100% { transform: scale(1); } }
 .hud-syn { font-size: 0.72rem; color: #ffe082; text-shadow: 0 1px 3px #000; margin-top: 2px; }
 #hud-support { grid-column: 1 / -1; max-width: 100%; line-height: 1.35; }
+/* #200: the support and synergy lines are buttons with a hint; they look like the lines they were. */
+.hud-hint-btn {
+	appearance: none; display: block; justify-self: start; width: max-content; max-width: 100%; padding: 0; border: 0; border-radius: 4px;
+	background: none; font: inherit; font-size: 0.72rem; color: #ffe082; text-align: left; text-shadow: 0 1px 3px #000;
+	text-decoration: underline dotted rgba(255, 224, 130, 0.6); text-underline-offset: 3px; cursor: help; pointer-events: auto;
+	-webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.hud-hint-btn[hidden] { display: none; }
+.hud-hint-btn:focus-visible { outline: 2px solid #ffe082; outline-offset: 2px; }
+.hud-tip {
+	position: fixed; z-index: 6; pointer-events: none; box-sizing: border-box; padding: 8px 10px; border-radius: 10px;
+	background: #10131ff2; border: 1px solid rgba(255, 224, 130, 0.45); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+	color: var(--text); font-size: 0.74rem; line-height: 1.35;
+}
+.hud-tip[hidden] { display: none; }
+.hud-tip p { margin: 0 0 4px; }
+.hud-tip p:last-child { margin-bottom: 0; }
+.hud-tip b { color: #ffe082; }
+/* Touch: a 44 px target around the same text, so the line keeps its place. */
+@media (pointer: coarse) { .hud-hint-btn { padding-block: 16px; margin-block: -14px -16px; } }
 .card-hint { font-size: 0.72rem; color: #ffe082; line-height: 1.25; }
 .card-hint-react { color: #81d4fa; }
 .card-hint-rec { color: #a5d6a7; font-weight: 600; }
