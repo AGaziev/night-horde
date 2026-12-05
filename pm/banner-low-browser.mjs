@@ -54,7 +54,7 @@ try {
 				return [['Явился Владыка ночи!'], ['Владыка звереет! Фаза 2'], ['Владыка в ярости! Фаза 3'], ['Владыка повержен!', 'banner-gold'],
 					['Тьма смыкается!'], ['Владыка ночи идёт — соберитесь вместе'], ['Предрассветный натиск через 4 с'], ['Предрассветный натиск!'],
 					['Рассвет! Ночь отступила'], [oc], [`Предмет: ${RELICS.anchor.icon} ${RELICS.anchor.name} — кнопка у рывка`], ['Орда смыкается кольцом!'],
-					['Волна! Продержитесь 30 с'], ['Золотая тень! Догони за 20 с', 'banner-gold'], [duoReportText(duo, 1000, 1480), 'banner-report'], ['Сундук! Всем — улучшение']];
+					['Волна! Продержитесь 30 с'], ['Полночь! Бегите к свету'], ['Золотая тень! Догони за 20 с', 'banner-gold'], [duoReportText(duo, 1000, 1480), 'banner-report'], ['Сундук! Всем — улучшение']];
 			});
 			let shot = 0;
 			for (const [text, cls] of texts) {
@@ -67,7 +67,7 @@ try {
 				}, PARTS);
 				const covers = Object.entries(m.parts).filter(([, p]) => hit(m.banner, p)).map(([k]) => k);
 				const head = m.H / 2 - 14, onHero = m.banner.y + m.banner.h > head && m.banner.y < m.H / 2 + 20 && m.banner.x < m.W / 2 + 20 && m.banner.x + m.banner.w > m.W / 2 - 20;
-				if (shot++ < 3 || cls) await A.screenshot({ path: path.join(out, `${name}-${shot}${cls ? '-' + cls : ''}.png`) });
+				if (shot++ < 3 || cls || /Полночь/.test(text)) await A.screenshot({ path: path.join(out, `${name}-${shot}${cls ? '-' + cls : ''}${/Полночь/.test(text) ? '-midnight' : ''}.png`) });
 				results.push({ view: name, text, cls: cls ?? '', covers, onHero, banner: { y: Math.round(m.banner.y), h: Math.round(m.banner.h), w: Math.round(m.banner.w) }, cy: Math.round(m.cy), font: Math.round(m.font * 10) / 10, H: m.H });
 			}
 			const mine = results.filter((r) => r.view === name);
