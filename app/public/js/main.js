@@ -360,6 +360,9 @@ document.addEventListener('visibilitychange', () => {
 	if (!document.hidden) ui.forgeTick();
 });
 
+// #208: the finale's telegraphs under way, resent after a reconnect (a Midnight with its islands).
+net.on('tele', (msg) => game.onTele(msg));
+
 net.on('s', (msg) => {
 	// The server resends `start` on reconnect, so stray snapshots outside a run are ignored.
 	if (game.running) {
@@ -636,6 +639,20 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 				ui.banner('Владыка звереет! Фаза 2');
 				ui.toast('Теперь он бросается рывком — уходите с линии', 'info');
 			} else if (arg === 3 && arg2) ui.toast('Тьма смыкается — арена тесная, держите строй', 'info');
+			break;
+		// #208 «Полночный вальс».
+		case 'mid':
+			ui.banner('Полночь! Бегите к свету');
+			ui.toast(arg > 2 ? 'В островке света помещаются двое — третий гасит свет' : 'Встаньте в золотой круг до удара', 'info');
+			break;
+		case 'lopen':
+			if (arg > 0 && !state.heartTold) {
+				state.heartTold = true;
+				ui.toast('Сердце Владыки открыто — бейте из золотого круга, пока он не взмахнул', 'info');
+			}
+			break;
+		case 'lcrash':
+			ui.toast('Владыка врезался в стену — оглушён!', 'info');
 			break;
 		case 'ray':
 			ui.toast(arg > 0 ? 'Луч рассвета поднял павших' : 'Луч рассвета: павших нет', 'info');
