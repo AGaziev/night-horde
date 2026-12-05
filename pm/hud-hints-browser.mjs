@@ -53,7 +53,7 @@ try {
 		const m = await measure(A);
 		await A.screenshot({ path: path.join(out, `${name}.png`) });
 		const r = { view: name, touch, lines: { support: m.support, syn: m.syn, boss: m.boss }, titles: { support: m.title.support.length, syn: m.title.syn.length } };
-		if (!base) {
+		{ // the panels are measured on the base revision too (the "before" table)
 			r.targets = { support: Math.min(m.supportBtn.w, m.supportBtn.h), syn: Math.min(m.synBtn.w, m.synBtn.h) };
 			r.panels = {};
 			for (const id of ['hud-support', 'hud-syn']) {
