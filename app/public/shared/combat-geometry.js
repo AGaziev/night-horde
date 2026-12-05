@@ -18,3 +18,20 @@ export function circleOverlapsRect(x, y, radius, rect) {
  const dy=Math.max(rect.y-y,0,y-(rect.y+rect.height));
  return dx*dx+dy*dy<=radius*radius;
 }
+
+// Circle against the blade arc (#149): a sector of radius `range` from (ox, oy) toward `ang`, `half` to each side.
+// Exactly what the client draws: inside the angle and the radius, or touching one of the two straight edges.
+export function circleOverlapsArc(x, y, radius, ox, oy, ang, half, range) {
+ const dx=x-ox,dy=y-oy,d=Math.hypot(dx,dy);
+ if(d-radius>range)return false;
+ if(d<=radius||half>=Math.PI)return true;
+ let da=Math.abs(Math.atan2(dy,dx)-ang)%(Math.PI*2);
+ if(da>Math.PI)da=Math.PI*2-da;
+ if(da<=half)return true;
+ for(const s of [-1,1]){
+  const bx=Math.cos(ang+s*half),by=Math.sin(ang+s*half);
+  const t=Math.max(0,Math.min(range,dx*bx+dy*by));
+  if((dx-bx*t)**2+(dy-by*t)**2<=radius*radius)return true;
+ }
+ return false;
+}

@@ -1,7 +1,7 @@
 import { initSwarm, tagSwarmEnemy, killedSwarmEnemy, resolveSwarm, swarmSnapshot, swarmResultSnapshot } from './daily-swarm.js';
 import { dailyFor, dailyInMode } from '../public/shared/daily.js';
 import {
-	TICK_HZ, SNAPSHOT_HZ, MAX_PLAYERS, RUN_SECONDS, MAX_ENEMIES, MAX_GEMS, PLAYER_RADIUS,
+	TICK_HZ, SNAPSHOT_HZ, MAX_PLAYERS, BLADE_MEND, RUN_SECONDS, MAX_ENEMIES, MAX_GEMS, PLAYER_RADIUS,
 	REVIVE_RADIUS, REVIVE_SECONDS, REVIVE_HP_FRACTION, PLAYER_IFRAMES, MAX_LEVEL,
 	MAX_WEAPONS, MAX_PASSIVES, BOSS_TIMES, xpForNext, PLAYER_COLORS, HEROES, HERO_PERKS, WEAPONS, PASSIVES,
 	BASE_MAGNET, GEM_PULL_SPEED, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, WEAPON_IDS, PASSIVE_IDS,
@@ -33,7 +33,7 @@ import { SnapshotEncoder, PROTO, isLegacy, isCompatible } from './snapshot-codec
 import { HordeMode } from './horde-mode.js';
 import { HORDE_ARENA, HORDE_LIMITS, HORDE_MAX_HEROES, HORDE_RULESET, HORDE_SECONDS, HORDE_BOSS_AT, HORDE_BOSS_TYPE, HORDE_COMBAT, clampHordePosition } from '../public/shared/horde-content.js';
 import { sanitizeCosmetic } from '../public/shared/cosmetics.js';
-import { movingCircleImpact, circleOverlapsRect } from '../public/shared/combat-geometry.js';
+import { movingCircleImpact, circleOverlapsArc } from '../public/shared/combat-geometry.js';
 import { requestDash, stepMobility, mobilitySnapshot, dashContactTime, hasActualDash } from './mobility.js';
 import { contactFrame, applyContact, finishContactFrame } from '../public/shared/contact-time.js';
 import { DEFAULT_MAP, sanitizeMap, mapSpeedAt } from '../public/shared/maps.js';
@@ -96,6 +96,7 @@ const TRAP_BEHIND = 30;
 const MOVE_RECENT = 0.3;
 const SPLASH_FRAC = 0.5;
 const DENSE_R = 80;
+const BLADE_AIM_SLACK = 20; // a blade aims at groups a little past its reach: they walk in during the swing
 // Растяжка (#148): each cast strings a pair of traps across the densest pack within reach — one thread right
 // through the crowd's path to the hero, whatever the hero does. Up to WIRE_CUT_FX cut flashes per thread tick.
 const TRIPWIRE_CAST_R = 300;
@@ -247,8 +248,13 @@ function upgradeDesc(weaponId, toLevel, fromLevel = toLevel - 1) {
 	const a = W.levels[fromLevel - 1], b = W.levels[toLevel - 1];
 	const parts = [];
 	for (const k of Object.keys(b)) {
-		if (k === 'both') {
-			if (b.both && !a.both) parts.push('удар в обе стороны');
+		if (k === 'back') { // Клинок (#149): the arc behind the hero
+			if (b.back && !a.back) parts.push(`удар за спину ${b.back}°`);
+			else if (a.back !== b.back) parts.push(`за спину ${a.back}°→${b.back}°`);
+			continue;
+		}
+		if (k === 'arc') {
+			if (a.arc !== b.arc) parts.push(`дуга ${a.arc}°→${b.arc}°`);
 			continue;
 		}
 		if (a[k] !== b[k] && STAT_LABELS[k] && k !== 'speed' && k !== 'spread' && k !== 'hitCd' && k !== 'fuse') {
@@ -4133,19 +4139,13 @@ export class Room {
 				return;
 			}
 			case 'whip': {
-				const range = L.range * areaMul, width = L.width * areaMul;
-				const target = this.nearestEnemies(h.x, h.y, 1, range + width)[0];
-				const dir = target ? (target.x >= h.x ? 1 : -1) : (h.fx >= 0 ? 1 : -1);
-				this.slash(h, dir, range, width, dmg);
-				if (L.both) this.slash(h, -dir, range, width, dmg);
+				const range = L.range * areaMul;
+				this.whipSwing(h, L, range, dmg);
 				if (oc === 'twin') {
 					const equipped = h.weapons.get(id);
 					this.after(0.25, () => {
 						if (h.st !== 0 || h.weapons.get('whip') !== equipped) return;
-						const t2 = this.nearestEnemies(h.x, h.y, 1, range + width)[0];
-						const d2 = t2 ? (t2.x >= h.x ? 1 : -1) : dir;
-						this.slash(h, d2, range, width, dmg);
-						this.slash(h, -d2, range, width, dmg);
+						this.whipSwing(h, L, range, dmg);
 					});
 				}
 				w.t = L.cd * cdMul;
@@ -4232,15 +4232,13 @@ export class Room {
 				w.t = L.cd * cdMul;
 				return;
 			case 'thunderslash': {
-				const range = L.range * areaMul, width = L.width * areaMul;
+				const range = L.range * areaMul;
 				w.n = (w.n ?? 0) + 1;
 				const big = w.n % 3 === 0;
-				this.fx.push(['tslash', h.pid, Math.round(range), Math.round(width), big ? 1 : 0]);
+				const ang = this.bladeAim(h, range);
 				const hit = [];
-				for (const dir of [1, -1]) {
-					this.slashHits(h, dir, range, width, dmg, src, hit);
-					this.breakAround(h.x + (dir * range) / 2, h.y, range / 2, h);
-				}
+				this.bladeArc(h, ang, L.arc, range, dmg, src, big ? 2 : 1, hit);
+				this.bladeArc(h, ang + Math.PI, L.back, range, dmg, src, big ? 2 : 1, hit);
 				// Every enemy hit becomes a lightning rod: a strike from the sky 0.3 s later, chaining on.
 				const rods = hit.slice(0, 5);
 				const chain = L.chain + h.trait.chainBonus;
@@ -5072,18 +5070,12 @@ export class Room {
 		this.breakAround(h.x, h.y, r, h);
 	}
 
-	// Контрудар: a swing to both sides.
+	// Контрудар: a blade arc into the crowd and one behind.
 	riposteSwing(h, L) {
-		const range = L.range * h.mods.areaMul, width = L.width * h.mods.areaMul;
-		const target = this.nearestEnemies(h.x, h.y, 1, range + width)[0];
-		if (!target) return false;
-		const dir = target.x >= h.x ? 1 : -1;
-		const hit = [];
-		for (const d of [dir, -dir]) {
-			this.fx.push(['slash', h.pid, d, Math.round(range), Math.round(width), round3(h.x), round3(h.y), round3(this.time)]);
-			this.slashHits(h, d, range, width, L.dmg * h.mods.dmgMul, SRC.riposte, hit);
-			this.breakAround(h.x + (d * range) / 2, h.y, range / 2, h);
-		}
+		const range = L.range * h.mods.areaMul;
+		if (!this.nearestEnemies(h.x, h.y, 1, range + BLADE_AIM_SLACK)[0]) return false;
+		const ang = this.bladeAim(h, range);
+		for (const [a, arc] of [[ang, L.arc], [ang + Math.PI, L.back]]) this.bladeArc(h, a, arc, range, L.dmg * h.mods.dmgMul, SRC.riposte);
 		return true;
 	}
 
@@ -5131,32 +5123,19 @@ export class Room {
 		}
 	}
 
-	// Засека: a swing to both sides, rooted enemies take more; a trap at the end of each arc.
+	// Засека: a blade arc into the crowd and one behind, rooted enemies take more; the trap lands in the crowd itself.
 	abatisSwing(h, L) {
-		const range = L.range * h.mods.areaMul, width = L.width * h.mods.areaMul;
-		const target = this.nearestEnemies(h.x, h.y, 1, range + width)[0];
-		if (!target) return false;
-		const dir = target.x >= h.x ? 1 : -1, now = this.time;
-		for (const d of [dir, -dir]) {
-			this.fx.push(['slash', h.pid, d, Math.round(range), Math.round(width), round3(h.x), round3(h.y), round3(this.time)]);
-			const cx = h.x + (d * range) / 2;
-			const x0 = d > 0 ? h.x : h.x - range, x1 = d > 0 ? h.x + range : h.x;
-			for (const e of this.grid.query(cx, h.y, range / 2 + width / 2 + MAX_ENEMY_R, this.q2)) {
-				if (e.dead || !circleOverlapsRect(e.x, e.y, e.r, {x:x0,y:h.y-width/2,width:range,height:width})) continue;
-				this.hurtEnemy(e, L.dmg * h.mods.dmgMul * (e.rootT > now ? L.rootMul : 1), h, SRC.abatis);
-			}
-			this.breakAround(cx, h.y, range / 2, h);
-		}
-		const n = L.traps;
-		// #147: the second trap goes behind only when an enemy is there; against a lone target (a boss) both traps land
-		// on its side, a trap-width apart — a level III upgrade must not lose damage to a trap nobody steps on.
-		const back = n > 1 && this.grid.query(h.x - (dir * range) / 2, h.y, range / 2 + width / 2 + MAX_ENEMY_R, this.q2)
-			.some((e) => !e.dead && (e.x - h.x) * dir < 0);
-		for (let k = 0; k < n; k++) {
-			const d = k % 2 === 0 || back ? (k % 2 === 0 ? dir : -dir) : dir;
-			const lane = !back && k > 0 ? (k % 2 ? 1 : -1) * L.radius * 2 : 0;
+		const range = L.range * h.mods.areaMul;
+		if (!this.nearestEnemies(h.x, h.y, 1, range + BLADE_AIM_SLACK)[0]) return false;
+		const now = this.time, pts = this.densestPoints(h, L.traps, range + BLADE_AIM_SLACK);
+		const ang = Math.atan2(pts[0].y - h.y, pts[0].x - h.x);
+		const rooted = (e) => (e.rootT > now ? L.rootMul : 1);
+		for (const [a, arc] of [[ang, L.arc], [ang + Math.PI, L.back]]) this.bladeArc(h, a, arc, range, L.dmg * h.mods.dmgMul, SRC.abatis, 0, null, rooted);
+		for (const p of pts) {
+			// In the crowd the arc cut, never past its edge.
+			const dx = p.x - h.x, dy = p.y - h.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, (range * 0.9) / d);
 			this.layTrap(h, {
-				x: h.x + d * range * 0.9, y: h.y + lane + (Math.random() - 0.5) * width, r: L.radius * h.mods.areaMul, dmg: L.trapDmg * h.mods.dmgMul,
+				x: h.x + dx * k, y: h.y + dy * k, r: L.radius * h.mods.areaMul, dmg: L.trapDmg * h.mods.dmgMul,
 				root: L.root * h.mods.ctrlMul * h.mods.durMul, max: L.max, src: SRC.abatis,
 			});
 		}
@@ -5353,15 +5332,28 @@ export class Room {
 		}
 	}
 
-	slashHits(h, dir, range, width, dmg, src, hit) {
-		const cx = h.x + (dir * range) / 2;
-		const near = this.grid.query(cx, h.y, range / 2 + width / 2 + MAX_ENEMY_R, this.q2);
-		const x0 = dir > 0 ? h.x : h.x - range, x1 = dir > 0 ? h.x + range : h.x;
-		for (const e of near) {
-			if (e.dead || !circleOverlapsRect(e.x, e.y, e.r, {x:x0,y:h.y-width/2,width:range,height:width})) continue;
-			this.hurtEnemy(e, dmg, h, src);
-			if (!e.dead) hit.push(e);
+	// Blade (#149): where to swing — the densest group within reach, else where the hero looks.
+	bladeAim(h, range) {
+		const p = this.densestPoints(h, 1, range + BLADE_AIM_SLACK)[0];
+		return p && (p.x !== h.x || p.y !== h.y) ? Math.atan2(p.y - h.y, p.x - h.x) : Math.atan2(h.fy, h.fx);
+	}
+
+	// One blade arc: `arc` degrees wide toward `ang`. The 'arc' event draws exactly this sector at the swing's origin.
+	// kind: 0 steel, 1 thunder, 2 thunder (3rd swing). `hit` gets the enemies still alive after it; `mul(e)` scales per enemy.
+	bladeArc(h, ang, arc, range, dmg, src, kind = 0, hit = null, mul = null) {
+		if (!(arc > 0)) return 0;
+		const half = (arc * Math.PI) / 360;
+		this.fx.push(['arc', h.pid, Math.round(ang * 100), Math.round(arc), Math.round(range), round3(h.x), round3(h.y), kind]);
+		let n = 0;
+		for (const e of this.grid.query(h.x, h.y, range + MAX_ENEMY_R, this.q2)) {
+			if (e.dead || !circleOverlapsArc(e.x, e.y, e.r, h.x, h.y, ang, half, range)) continue;
+			n++;
+			this.hurtEnemy(e, mul ? dmg * mul(e) : dmg, h, src);
+			if (hit && !e.dead) hit.push(e);
 		}
+		const mid = arc >= 360 ? 0 : range / 2;
+		this.breakAround(h.x + Math.cos(ang) * mid, h.y + Math.sin(ang) * mid, arc >= 180 ? range : range / 2, h);
+		return n;
 	}
 
 	// Lob bombs into the densest groups; `blast(x, y)` builds the explosion. Returns false if there was no target.
@@ -5653,17 +5645,15 @@ export class Room {
 		return best;
 	}
 
-	slash(h, dir, range, width, dmg) {
-		this.fx.push(['slash', h.pid, dir, Math.round(range), Math.round(width), round3(h.x), round3(h.y), round3(this.time)]);
-		const cx = h.x + dir * range / 2;
-		const near = this.grid.query(cx, h.y, range / 2 + width / 2 + MAX_ENEMY_R, this.q2);
-		const x0 = dir > 0 ? h.x : h.x - range, x1 = dir > 0 ? h.x + range : h.x;
-		for (const e of near) {
-			if (e.dead) continue;
-			if (!circleOverlapsRect(e.x, e.y, e.r, {x:x0,y:h.y-width/2,width:range,height:width})) continue;
-			this.hurtEnemy(e, dmg, h, SRC.whip);
+	// Клинок: an arc into the densest group, from level 3 one behind too; a swing through BLADE_MEND.hits enemies heals.
+	whipSwing(h, L, range, dmg) {
+		const ang = this.bladeAim(h, range);
+		const n = this.bladeArc(h, ang, L.arc, range, dmg, SRC.whip) + this.bladeArc(h, ang + Math.PI, L.back, range, dmg, SRC.whip);
+		if (n >= BLADE_MEND.hits && h.st === 0 && this.time >= (h.mendT ?? 0)) {
+			h.mendT = this.time + BLADE_MEND.every;
+			h.hp = Math.min(h.maxHp, h.hp + BLADE_MEND.hp);
 		}
-		this.breakAround(cx, h.y, range / 2, h);
+		return n;
 	}
 
 	orbitHits(h, L, dmgMul, areaMul, amount, src = SRC.orbit) {

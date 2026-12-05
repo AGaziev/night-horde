@@ -276,6 +276,9 @@ export const heroTrait = (heroId) => ({ ...NO_TRAIT, ...(HEROES[heroId]?.trait ?
 
 // Weapon stats per level: index 0 = level 1. `cd` is cooldown in seconds.
 // Visual-relevant formulas (orbit, aura) are defined below so the client draws exactly what the server simulates.
+// Клинок (#149): a swing that cuts at least `hits` enemies heals `hp`, at most once per `every` s.
+export const BLADE_MEND = { hits: 3, hp: 1, every: 2 };
+
 export const WEAPONS = {
 	bolt: {
 		name: 'Искра', icon: '✦', desc: 'Самонаводящийся снаряд в ближайшего врага', tags: ['proj'], role: 'shot',
@@ -288,13 +291,14 @@ export const WEAPONS = {
 		],
 	},
 	whip: {
-		name: 'Клинок', icon: '⚔', desc: 'Широкий горизонтальный удар в сторону ближайшего врага', tags: ['phys'], role: 'ring',
+		name: 'Клинок', icon: '⚔', desc: 'Дуга клинка в самую плотную группу рядом, с 4-го уровня — и за спину. Удар по трём и больше врагам лечит 1 здоровья (раз в 2 секунды)', tags: ['phys'], role: 'ring',
+		// arc / back: the blade arc toward the crowd and the one behind, in degrees (0 — none).
 		levels: [
-			{ dmg: 14, cd: 1.3, range: 110, width: 40, both: false },
-			{ dmg: 18, cd: 1.2, range: 120, width: 44, both: false },
-			{ dmg: 22, cd: 1.1, range: 130, width: 48, both: true },
-			{ dmg: 28, cd: 1.0, range: 145, width: 52, both: true },
-			{ dmg: 36, cd: 0.9, range: 160, width: 58, both: true },
+			{ dmg: 10, cd: 1.2, range: 115, arc: 140, back: 0 },
+			{ dmg: 12, cd: 1.15, range: 125, arc: 150, back: 0 },
+			{ dmg: 14, cd: 1.1, range: 135, arc: 160, back: 0 },
+			{ dmg: 15, cd: 1.05, range: 145, arc: 170, back: 105 },
+			{ dmg: 18, cd: 1.0, range: 160, arc: 180, back: 120 },
 		],
 	},
 	knives: {
@@ -879,11 +883,11 @@ export const DUOS = {
 	thunderslash: {
 		signaturePower: 0.85,
 		name: 'Громовой разрез', icon: '⚡', parts: ['whip', 'lightning'], tags: ['phys', 'shock'],
-		desc: 'Удар в обе стороны; задетых через миг бьёт молния с цепью, каждый 3-й удар — веер молний',
+		desc: 'Громовая дуга в толпу и за спину; задетых через миг бьёт молния с цепью, каждый 3-й удар — веер молний',
 		levels: [
-			{ dmg: 24, cd: 1.0, range: 150, width: 62, rodFrac: 0.45, chain: 2, fanDmg: 31, fan: 5 },
-			{ dmg: 33, cd: 0.9, range: 165, width: 66, rodFrac: 0.45, chain: 3, fanDmg: 46, fan: 5 },
-			{ dmg: 41, cd: 0.8, range: 180, width: 70, rodFrac: 0.45, chain: 4, fanDmg: 56, fan: 5 },
+			{ dmg: 17, cd: 1.0, range: 150, arc: 150, back: 150, rodFrac: 0.45, chain: 2, fanDmg: 31, fan: 5 },
+			{ dmg: 23, cd: 0.9, range: 165, arc: 160, back: 160, rodFrac: 0.45, chain: 3, fanDmg: 46, fan: 5 },
+			{ dmg: 29, cd: 0.8, range: 180, arc: 170, back: 170, rodFrac: 0.45, chain: 4, fanDmg: 56, fan: 5 },
 		],
 	},
 	orb: {
@@ -1063,11 +1067,11 @@ export const DUOS = {
 	riposte: {
 		signaturePower: 1.15,
 		name: 'Контрудар', icon: '⚔', parts: ['whip', 'ward'], tags: ['phys'],
-		desc: 'Удар клинка в обе стороны; поглощённый щитом удар сразу отвечает круговым ударом с удвоенным уроном',
+		desc: 'Дуга клинка в толпу и за спину; поглощённый щитом удар сразу отвечает круговым ударом с удвоенным уроном',
 		levels: [
-			{ dmg: 20, atkCd: 1.0, range: 150, width: 56, charges: 2, cd: 9, ripMul: 2, ripR: 160, kb: 80 },
-			{ dmg: 26, atkCd: 0.9, range: 160, width: 60, charges: 2, cd: 8, ripMul: 2, ripR: 170, kb: 80 },
-			{ dmg: 30, atkCd: 0.85, range: 175, width: 64, charges: 3, cd: 7, ripMul: 2.5, ripR: 180, kb: 90 },
+			{ dmg: 16, atkCd: 1.0, range: 150, arc: 150, back: 130, charges: 2, cd: 9, ripMul: 2, ripR: 160, kb: 80 },
+			{ dmg: 19, atkCd: 0.9, range: 160, arc: 160, back: 140, charges: 2, cd: 8, ripMul: 2, ripR: 170, kb: 80 },
+			{ dmg: 21, atkCd: 0.85, range: 175, arc: 170, back: 150, charges: 3, cd: 7, ripMul: 2.5, ripR: 180, kb: 90 },
 		],
 	},
 	rod: {
@@ -1112,13 +1116,11 @@ export const DUOS = {
 	abatis: {
 		signaturePower: 1.5,
 		name: 'Засека', icon: '⚔', parts: ['whip', 'traps'], tags: ['phys', 'trap'],
-		desc: 'Удар клинка оставляет капкан на конце дуги; по врагу в корнях клинок бьёт в полтора раза сильнее',
+		desc: 'Дуга клинка ставит капкан прямо в толпу; по врагу в корнях клинок бьёт в полтора раза сильнее',
 		levels: [
-			{ dmg: 29, cd: 1.1, range: 140, width: 50, traps: 1, max: 6, trapDmg: 36, root: 1.3, radius: 30, rootMul: 1.5 },
-			{ dmg: 36, cd: 1.0, range: 150, width: 52, traps: 1, max: 7, trapDmg: 46, root: 1.5, radius: 31, rootMul: 1.5 },
-			// #147: III must beat II with the 4+5 lineage (×1.33) on a lone moving boss: 47/59 → 53/66 plus the second trap
-			// laid on the target's side when nobody is behind (abatisSwing) — +22% over II (the base step was +18%).
-			{ dmg: 53, cd: 0.9, range: 165, width: 56, traps: 2, max: 8, trapDmg: 66, root: 1.7, radius: 32, rootMul: 1.5 },
+			{ dmg: 28, cd: 1.1, range: 140, arc: 150, back: 130, traps: 2, max: 6, trapDmg: 48, root: 1.3, radius: 30, rootMul: 1.5 },
+			{ dmg: 30, cd: 1.0, range: 150, arc: 160, back: 140, traps: 2, max: 7, trapDmg: 50, root: 1.5, radius: 31, rootMul: 1.5 },
+			{ dmg: 39, cd: 0.9, range: 165, arc: 170, back: 150, traps: 2, max: 8, trapDmg: 62, root: 1.7, radius: 32, rootMul: 1.5 },
 		],
 	},
 	harpoon: {
@@ -1296,7 +1298,7 @@ export const OVERCLOCKS = {
 		{ id: 'ring', name: 'Кольцо искр', desc: 'Вдвое больше искр разлетаются кольцом, без наведения' },
 	],
 	whip: [
-		{ id: 'lunge', name: 'Выпад', desc: 'Удар только в сторону врага, зато на 70% длиннее и в полтора раза сильнее', mul: { range: 1.7, dmg: 1.5 }, set: { both: false } },
+		{ id: 'lunge', name: 'Выпад', desc: 'Узкий выпад в толпу без удара за спину, зато на 70% длиннее и в полтора раза сильнее', mul: { range: 1.7, dmg: 1.5 }, set: { arc: 70, back: 0 } },
 		{ id: 'twin', name: 'Двойной взмах', desc: 'Каждый удар повторяется через четверть секунды; удары слабее', mul: { dmg: 0.6 } },
 	],
 	knives: [

@@ -17,7 +17,7 @@ const MAX_SHOT_DELAY = 0.35;
 const LIMITS = {
 	hit: [0.05, 2], crit: [0.06, 2], die: [0.05, 3], bigdie: [0.12, 2],
 	bolt: [0.05, 2], knife: [0.05, 2], sickle: [0.08, 2], icedisc: [0.08, 2], spear: [0.08, 2],
-	slash: [0.06, 2], tslash: [0.1, 2], zap: [0.07, 2], thunder: [0.25, 1],
+	slash: [0.06, 1], tslash: [0.1, 1], zap: [0.07, 2], thunder: [0.25, 1],
 	boom: [0.06, 3], lob: [0.08, 2], orb: [0.2, 2], eshot: [0.08, 2], warn: [0.1, 2],
 	frost: [0.2, 2], shard: [0.05, 2], snap: [0.08, 2], wire: [0.2, 1], wirecut: [0.12, 1], brk: [0.08, 2], blink: [0.1, 2],
 	gem: [0.045, 1], puddle: [0.12, 2], hurt: [0.14, 1], chat: [0.4, 1], chorus: [10, 1], default: [0.05, 2],
@@ -461,16 +461,17 @@ export class Sound {
 				this.tone(v.out, v.t, 'square', 140, 60, 0.12, 0.12);
 				this.tone(v.out, v.t, 'sawtooth', 1900, 700, 0.04, 0.1);
 				break;
-			case 'slash':
-				if (!(v = this.atPlayer('slash', game, ev[1], 0.2, 0.2, 0.55))) return;
-				this.hiss(v.out, v.t, 'bandpass', 2000, 450, 1.3, 0.17, 0.9, 0.01);
-				this.tone(v.out, v.t, 'triangle', 330, 140, 0.09, 0.15);
-				break;
-			case 'tslash':
+			case 'arc': // blade arc (#149): steel swing, or the thunder one of Громовой разрез (kind 1, 2 — the 3rd swing)
+				if ((ev[7] | 0) === 0) {
+					if (!(v = this.atPlayer('slash', game, ev[1], 0.2, 0.2, 0.55))) return;
+					this.hiss(v.out, v.t, 'bandpass', 2000, 450, 1.3, 0.17, 0.9, 0.01);
+					this.tone(v.out, v.t, 'triangle', 330, 140, 0.09, 0.15);
+					break;
+				}
 				if (!(v = this.atPlayer('tslash', game, ev[1], 0.22, 0.35, 0.55))) return;
 				this.hiss(v.out, v.t, 'bandpass', 2200, 400, 1.2, 0.2, 0.8, 0.01);
 				this.hiss(v.out, v.t + 0.05, 'highpass', 3000, 5000, 0.7, 0.12, 0.5);
-				if (ev[4] === 1) this.thump(v.out, v.t, 90, 40, 0.3, 0.6);
+				if (ev[7] === 2) this.thump(v.out, v.t, 90, 40, 0.3, 0.6);
 				break;
 			case 'tfan':
 				if (!(v = this.atPlayer('thunder', game, ev[1], 0.3, 1, 0.5))) return;
