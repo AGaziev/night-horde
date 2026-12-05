@@ -1186,7 +1186,12 @@ export class UI {
 	updateHud(game) {
 		const snap = game.latest();
 		this.set('hud-time', 'text', fmtTime(game.view.tm));
-		this.set('hud-mode', 'text', this.modeText || '');
+		// #189: the run length is its own part, so a narrow phone can drop it and keep the mode on one line.
+		if (this.cache['hud-mode:parts'] !== this.modeText) {
+			this.cache['hud-mode:parts'] = this.modeText;
+			const text = this.modeText || '', cut = text.lastIndexOf(' · до ');
+			$('hud-mode').replaceChildren(...(cut < 0 ? [text] : [el('span', 'hud-mode-name', text.slice(0, cut)), el('span', 'hud-mode-len', text.slice(cut))]));
+		}
 		this.set('hud-horde-boss', 'hidden', !game.bossSchedule);
 		this.set('hud-horde-boss', 'text', game.bossSchedule ? scheduledBoss(game.bossSchedule) : '');
 		this.set('hud-pause', 'hidden', !game.solo());
@@ -1353,6 +1358,60 @@ export class UI {
 		// #42: the duel phase goes with his name (the line above stays short on a phone).
 		if (boss && boss[2] !== undefined) this.set('hud-boss-name', 'text', (ENEMIES[ENEMY_TYPES[boss[2]]]?.name || 'Босс') + (duel && fin.duel ? ` · фаза ${fin.duel}` : ''));
 		if (boss) this.set('hud-boss-fill', 'width', `${Math.max(0, Math.min(100, (boss[0] / (boss[1] || 1)) * 100)).toFixed(1)}%`);
+		this.placeBoss(!!boss);
+	}
+
+	// #189: the boss bar never lies on the clock, the dawn plate, the outposts line or a slot row. It goes under the HUD
+	// columns it crosses: centred at its own width, or in the gap beside the slot column when that sits higher. On a
+	// phone it rises to just under those lines; on desktop it only moves down from its place. Layout is read only when
+	// a watched part of the HUD changes size, the window resizes or once a second.
+	placeBoss(shown) {
+		const box = $('hud-boss'), root = document.documentElement;
+		if (!shown) {
+			if (this.bossPlaced) { this.bossPlaced = false; root.style.removeProperty('--hud-boss-bottom'); }
+			return;
+		}
+		if (!this.bossObserver) {
+			this.bossObserver = new ResizeObserver(() => { this.bossDirty = true; });
+			for (const n of document.querySelectorAll('.hud-left, .hud-center, .hud-center > *, #hud-allies, #hud-pause, #hud-support, .hud-challenge')) this.bossObserver.observe(n);
+			addEventListener('resize', () => { this.bossDirty = true; });
+		}
+		// The Lord's bar has its own place on desktop: a class change places it again. Text that grows sideways inside
+		// an unchanged block is caught by a recheck once a second.
+		const now = performance.now();
+		if (this.bossPlaced === box.className && !this.bossDirty && now - this.bossAt < 1000) return;
+		this.bossPlaced = box.className; this.bossDirty = false; this.bossAt = now;
+		box.style.top = box.style.left = box.style.width = box.style.transform = '';
+		const W = innerWidth, own = box.getBoundingClientRect();
+		// A part counts by its content (the text of a line, the icons of a slot row), not by the full-width block.
+		const shownBox = (n) => {
+			if (!n || n.closest('[hidden]') || !n.getClientRects().length) return null;
+			const r = document.createRange(); r.selectNodeContents(n);
+			const b = n.firstChild ? r.getBoundingClientRect() : n.getBoundingClientRect();
+			return b.width && b.height ? b : null;
+		};
+		const slots = [...document.querySelectorAll('.hud-left > *')], sides = [$('hud-allies'), $('hud-pause')];
+		const rects = [...slots, ...sides, $('snd'), ...document.querySelectorAll('.hud-center > *'), $('hud-support'),
+			...document.querySelectorAll('.hud-challenge > *')].map(shownBox).filter(Boolean);
+		const phone = matchMedia('(max-width: 560px), (max-height: 500px)').matches, gap = 6, min = phone ? 18 : own.top, h = own.height;
+		// The highest place from `min` where the bar (with a gap) crosses none of the parts in its span.
+		const under = (x0, x1) => {
+			const hits = rects.filter((r) => r.left < x1 && r.right > x0);
+			return [min, ...hits.map((r) => r.bottom + gap)].filter((y) => y >= min).sort((a, b) => a - b)
+				.find((y) => hits.every((r) => r.bottom + gap <= y || r.top >= y + h + gap));
+		};
+		const left = Math.max(0, ...slots.map(shownBox).filter(Boolean).map((r) => r.right)) + gap + 2;
+		const right = Math.min(W, ...sides.map(shownBox).filter(Boolean).map((r) => r.left)) - gap - 2;
+		const edge = document.querySelector('.hud-top').getBoundingClientRect().right;
+		// Candidates: the centred bar; on a phone also the gap right of the slots to the HUD's edge and the gap between
+		// the slots and the allies.
+		const options = [[own.left, own.right], [left, edge], [left, right]]
+			.map(([x0, x1], i) => ({ i, x0, x1, top: under(x0, x1) }))
+			.filter((o, i) => i === 0 || (phone && o.x1 - o.x0 >= Math.min(own.width, 150)));
+		const best = options.reduce((a, b) => (b.top < a.top - 0.5 ? b : a));
+		box.style.top = `${Math.round(best.top)}px`;
+		if (best.i) { box.style.left = `${Math.round(best.x0)}px`; box.style.width = `${Math.round(best.x1 - best.x0)}px`; box.style.transform = 'none'; }
+		root.style.setProperty('--hud-boss-bottom', `${Math.round(box.getBoundingClientRect().bottom)}px`);
 	}
 
 	// #190: «▾ ещё ниже» at the lower edge while part of the offer is below the fold.
@@ -1370,6 +1429,7 @@ export class UI {
 		$('hud-allies').textContent = '';
 		$('hud-embers').hidden = true;
 		$('hud-boss').hidden = true;
+		this.placeBoss(false);
 		$('hud-down').hidden = true;
 		$('hud-spectate').hidden = true;
 		$('spectate-self').hidden = true;

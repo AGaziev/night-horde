@@ -648,7 +648,7 @@ export function awards(players, log) {
 		const c = clean.reduce((a, b) => (b.taken < a.taken ? b : a));
 		const tank = cand.find((a) => a.id === 'tank');
 		if ((group ? clean.filter((p) => p.taken === c.taken).length === 1 : c.taken < c.maxHp * 3) && tank?.pid !== c.pid) {
-			add('clean', '✨', 'Ни царапины', c, (p) => (p.taken ? `ни разу не упал, принял всего ${fmtNum(p.taken)}` : 'ни одного удара'));
+			add('clean', '✨', 'Ни царапины', c, (p) => (p.taken ? `без падений, принято всего ${fmtNum(p.taken)} урона` : 'ни одного удара'));
 		}
 	}
 	add('hit', '💥', 'Тяжёлая рука', best((p) => p.bestHit?.[0] ?? 0), (p) => `${fmtNum(p.bestHit[0])} за удар (${p.bestHit[1]})`);
