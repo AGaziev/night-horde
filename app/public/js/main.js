@@ -654,14 +654,14 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			} else ui.toast(`${game.meta(arg)?.name ?? 'Союзник'} в капкане — встаньте рядом, чтобы разбить цепь`, 'info');
 			break;
 		case 'ltrapx':
-			if (arg2 === 'freed' && arg3) ui.toast(`${game.meta(arg3)?.name ?? 'Союзник'} разбил цепь`, 'info');
+			if (arg2 === 'freed' && arg3) ui.toast(`Цепь разбита: ${game.meta(arg3)?.name ?? 'союзник'}`, 'info');
 			else if (arg === state.me && arg2 === 'escaped') ui.toast('Вырвались!', 'info');
 			break;
 		case 'lmark':
 			if (arg === state.me) ui.banner('На вас метка — отбегите от своих!');
 			break;
 		case 'lchain':
-			if (arg === state.me || arg2 === state.me) ui.toast(`Цепь с ${game.meta(arg === state.me ? arg2 : arg)?.name ?? 'союзником'} — сбегитесь ближе`, 'info');
+			if (arg === state.me || arg2 === state.me) ui.toast(`Цепь: вы и ${game.meta(arg === state.me ? arg2 : arg)?.name ?? 'союзник'} — сбегитесь ближе`, 'info');
 			break;
 		case 'mid':
 			ui.banner('Полночь! Бегите к свету');

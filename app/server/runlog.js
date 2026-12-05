@@ -708,7 +708,7 @@ export function awards(players, log) {
 	if (log.finale?.lastHit) add('lord', '👑', 'Убийца Владыки', players.find((p) => p.name === log.finale.lastHit), () => 'последний удар по Владыке');
 	// #208 wave 2: whoever broke the most chains of «Капкан» off his allies.
 	const broke = log.finale?.trap?.freedBy ?? {};
-	if (group) add('chain', '⛓', 'Разбил цепь', best((p) => broke[p.name] ?? 0), (p) => `освободил союзников из капкана ${broke[p.name]} ${plural(broke[p.name], 'раз', 'раза', 'раз')}`);
+	if (group) add('chain', '⛓', 'Цепи разбиты', best((p) => broke[p.name] ?? 0), (p) => `союзников из капкана: ${broke[p.name]}`);
 	add('rescuer', '✚', 'Спасатель', best((p) => p.revives), (p) => `поднял союзников ${p.revives} ${plural(p.revives, 'раз', 'раза', 'раз')}`);
 	if (group) {
 		add('kills', '☠', 'Больше всех убийств', best((p) => p.kills), (p) => `${fmtNum(p.kills)} ${plural(p.kills, 'враг', 'врага', 'врагов')}`);

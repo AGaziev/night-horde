@@ -688,7 +688,7 @@ fx `apulse` и `ovr`, 13-е поле `shot` (большой снаряд).
   - «Рассветная метка» (`FINALE.dawnMark`): стоял в зоне удара при замахе и не попал под удар — +`per` урона по Владыке на
     `life` с, до `max` стеков; снимок `dawn: [[pid, стеки, с]]`, клиент рисует золотые пипсы.
   - Лог `finale`: `trap {caught, escaped, freed, rust, down, secs, freedBy}`, `dawn`, источники `trap / chain / mark`;
-    награда «⛓ Разбил цепь». Ленты Codex: `lord_trap` (5 кадров), `lord_chain`, `lord_chain_icon`
+    награда «⛓ Цепи разбиты». Ленты Codex: `lord_trap` (5 кадров), `lord_chain`, `lord_chain_icon`
     (`sprites/BRIEF-lord-trap.md`).
 - Здоровье Владыки = обычное здоровье финального босса × `FINALE.hpMul[режим][игроки − 1]`; урон Владыки ×
   `FINALE.dmgMul[игроки − 1]`. При выходе игрока `rescaleGroup` пересчитывает и этот множитель; арена размер не меняет.
