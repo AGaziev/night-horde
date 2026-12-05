@@ -207,6 +207,66 @@ test('returning to the body sends nothing and moves no hero; getting up and no a
 	} finally { g.restore(); }
 });
 
+// Issue #182: while an ally lifts the downed hero (revive progress grows), the camera goes to the own body and stays.
+test('revive progress pulls the camera to the own body and holds it; a new revive pulls it again', () => {
+	const f = fixture(3);
+	try {
+		const me = f.hero(1), body = () => [f.game.local.x, f.game.local.y];
+		f.room.downHero(me, 'offline'); f.push();
+		f.game.spectateStep(1); assert.equal(f.game.spectate, 2);
+		const glide = f.game.cameraGlide;
+		me.rev = 6; f.push();
+		assert.equal(f.game.beingRevived, true, 'growing progress means someone is lifting');
+		assert.equal(f.game.spectate, null, 'camera jumps to the fallen hero');
+		assert.deepEqual(anchor(f.game), body());
+		assert.equal(f.game.cameraGlide, glide + 1, 'renderer is told to glide, not cut');
+		assert.equal(f.game.canSpectate(), false, 'no ally switching while being lifted');
+		assert.equal(f.game.spectateStep(1), false);
+		assert.equal(f.game.returnToBody(), false);
+		assert.equal(f.game.spectate, null);
+		me.rev = 6; f.push();
+		assert.equal(f.game.beingRevived, true, 'an unchanged value (rounding, fast snapshots) keeps the hold');
+		me.rev = 12; f.push();
+		assert.equal(f.game.spectate, null);
+		assert.equal(f.game.cameraGlide, glide + 1, 'no repeated glide while the camera is already home');
+		me.rev = 10; f.push();
+		assert.equal(f.game.beingRevived, false, 'progress decays: the lift was interrupted');
+		assert.equal(f.game.spectate, null, 'camera stays on the fallen hero');
+		assert.equal(f.game.canSpectate(), true, 'arrows and «К себе» work again');
+		f.game.spectateStep(-1); assert.equal(f.game.spectate, 3, 'player may switch away again');
+		me.rev = 0; f.push();
+		assert.equal(f.game.spectate, 3, 'progress running out is not a revive');
+		me.rev = 4; f.push();
+		assert.equal(f.game.spectate, null, 'a new revive pulls the camera back');
+		assert.equal(f.game.cameraGlide, glide + 2);
+		me.st = 0; me.hp = me.maxHp; me.rev = 0; f.push();
+		assert.equal(f.game.beingRevived, false, 'standing hero is not being revived');
+		assert.equal(f.game.spectate, null);
+	} finally { f.restore(); }
+});
+
+test('revive progress of another hero does not move the camera; HUD says the hero is being lifted', () => {
+	const f = fixture(3);
+	try {
+		const written = new Map(), ui = Object.create(UI.prototype);
+		ui.cache = { passives: '{}', embers: '{}', allies: '' };
+		ui.set = (id, prop, value) => written.set(`${id}.${prop}`, value);
+		f.room.downHero(f.hero(1), 'offline'); f.room.downHero(f.hero(3), 'offline'); f.push();
+		f.game.spectateStep(1); assert.equal(f.game.spectate, 2);
+		f.hero(3).rev = 20; f.push();
+		assert.equal(f.game.beingRevived, false);
+		assert.equal(f.game.spectate, 2, 'an ally being lifted is not our revive');
+		ui.updateHud(f.game);
+		assert.equal(written.get('hud-down-text.text'), 'Вы повержены — ждите, пока союзник поднимет вас');
+		f.hero(1).rev = 20; f.push(); ui.updateHud(f.game);
+		assert.equal(written.get('hud-spectate.hidden'), true, 'arrows hide while being lifted');
+		assert.equal(written.get('hud-down-text.text'), 'Вас поднимают…');
+		f.hero(1).rev = 15; f.push(); ui.updateHud(f.game);
+		assert.equal(written.get('hud-spectate.hidden'), false);
+		assert.equal(written.get('hud-down-text.text'), 'Вы повержены — ждите, пока союзник поднимет вас');
+	} finally { f.restore(); }
+});
+
 test('HUD shows the spectate control only while downed with a living ally', () => {
 	const f = fixture(2);
 	try {

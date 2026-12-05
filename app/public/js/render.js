@@ -15,6 +15,7 @@ import { BUBBLE, bubbleLayout, wrapLines, placeBubbles } from './chat-bubbles.js
 const visualWeapons = (list) => Array.isArray(list) ? list : [];
 
 const TILE = 96;
+const CAMERA_GLIDE_SECONDS = 0.45; // #182: ease of the camera pulled home by a revive
 const GEM_COLORS = ['#4fc3f7', '#81c784', '#f06292', '#ffd54f'];
 const GEM_SIZE = [5, 6.5, 8.5, 9.5];
 const BOSS_T = ENEMY_TYPES.indexOf('boss');
@@ -147,9 +148,23 @@ export class Renderer {
 
 		if (inGame) {
 			const anchor = game.isDirector() ? game.directorCamera : game.cameraAnchor(this.camAnchor);
-			this.camX = anchor.x;
-			this.camY = anchor.y;
+			// #182: a revive pulls the camera home with a short ease instead of a cut.
+			if (game.cameraGlide !== this.glideSeq) {
+				if (this.glideSeq !== undefined) this.glide = { x: this.camX, y: this.camY, t: 0 };
+				this.glideSeq = game.cameraGlide;
+			}
+			if (this.glide) {
+				this.glide.t = Math.min(1, this.glide.t + dt / CAMERA_GLIDE_SECONDS);
+				const k = 1 - (1 - this.glide.t) ** 3;
+				this.camX = this.glide.x + (anchor.x - this.glide.x) * k;
+				this.camY = this.glide.y + (anchor.y - this.glide.y) * k;
+				if (this.glide.t >= 1) this.glide = null;
+			} else {
+				this.camX = anchor.x;
+				this.camY = anchor.y;
+			}
 		} else {
+			this.glide = null;
 			this.idle += dt;
 			this.camX = this.idle * 18;
 			this.camY = Math.sin(this.idle * 0.1) * 120;
