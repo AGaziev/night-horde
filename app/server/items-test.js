@@ -345,3 +345,31 @@ test('«Трофей отряда»: in a party of 3+ the boss chest items go to
 	assert.equal(relicCards(opener).length, 1);
 	assert.equal(relicCards(r3.heroes.get(1)).length + relicCards(r3.heroes.get(3)).length, 0);
 });
+
+test('key F: a living hero applies the active item; with nothing to apply F falls through to «К себе» (#129)', async () => {
+	const handlers = {};
+	const saved = globalThis.addEventListener;
+	globalThis.addEventListener = (type, fn) => { (handlers[type] ??= []).push(fn); };
+	try {
+		const { Input } = await import('../public/js/input.js');
+		const input = new Input({ addEventListener() {} }, { firstElementChild: {}, style: {} });
+		input.enabled = true;
+		const calls = [];
+		let usable = true;
+		input.onUse = () => { calls.push('use'); return usable; };
+		input.onReturnCamera = () => calls.push('camera');
+		const press = () => {
+			let prevented = false;
+			for (const fn of handlers.keydown) fn({ code: 'KeyF', repeat: false, target: {}, preventDefault() { prevented = true; } });
+			return prevented;
+		};
+		assert.equal(press(), true);
+		assert.deepEqual(calls, ['use'], 'alive with an item: the item, not the camera');
+		usable = false;
+		calls.length = 0;
+		press();
+		assert.deepEqual(calls, ['use', 'camera'], 'downed (nothing to apply): «К себе»');
+	} finally {
+		globalThis.addEventListener = saved;
+	}
+});
