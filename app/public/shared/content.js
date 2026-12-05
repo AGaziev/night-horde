@@ -1485,7 +1485,10 @@ export const RELIC_BOSS_CARDS = 2; // a boss chest offers two different items to
 export const RELIC_ELITE_CHANCE = 0.1;
 // «Трофей отряда» (#151 review): in a party of `from`+ heroes the boss chest item cards go to one hero only — the one with
 // the fewest items, then the least damage dealt; an elite chest item can go only to the hero who opened it.
-export const RELIC_PARTY = { from: 3 }; // × (1 + luck): an elite chest offers one item
+// `every[mode]`: the trophy comes from every n-th boss chest only. In the 15-minute night the items work half as long
+// again and a party of 3–4 won 46–52% against the 25–40% target (main 35–38%): the trophy comes from the 2nd and the 4th
+// boss (6:00 and 12:00), so the night middle (8–10 min) is held with at most one trophy.
+export const RELIC_PARTY = { from: 3, every: { night: 2 } };
 // v15: kills sometimes drop «Чаша росы», far more often for a hero below lowHp of max (live runs died of slow bleeding).
 export const DEW_DROP = { chance: 0.001, lowHp: 0.45, lowMul: 60 };
 export const ITEM_LIFE = 90;

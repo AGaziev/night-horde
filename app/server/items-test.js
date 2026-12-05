@@ -12,11 +12,12 @@ const dt = 1 / TICK_HZ;
 let sent = [];
 let state = 0;
 Math.random = () => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return state / 2 ** 32; };
-function room(heroes = ['ranger'], seed = 151) {
+function room(heroes = ['ranger'], seed = 151, mode = null) {
 	sent = [];
 	state = seed;
 	const r = new Room('ITEMS', (pid, msg) => sent.push([pid, msg]));
 	heroes.forEach((hero, i) => r.addPlayer(i + 1, 'P' + (i + 1), hero));
+	if (mode) assert.ok(r.setMode(mode));
 	r.start();
 	r.enemies.length = 0;
 	r.time = 400;
@@ -321,7 +322,7 @@ test('«Трофей отряда»: in a party of 3+ the boss chest items go to
 		r.killEnemy(e, r.heroes.get(1));
 	};
 	const relicCards = (h) => (h.offer ?? []).filter((c) => c.kind === 'relic');
-	const r = room(['ranger', 'witch', 'knight']);
+	const r = room(['ranger', 'witch', 'knight'], 151, 'lunch');
 	const [a, b, c] = [1, 2, 3].map((pid) => r.heroes.get(pid));
 	give(r, a, 'cloak');
 	b.dmg = 5000; c.dmg = 100;
@@ -333,7 +334,7 @@ test('«Трофей отряда»: in a party of 3+ the boss chest items go to
 	assert.equal(relicCards(b).length, 0);
 	assert.ok(a.offer.length && b.offer.length, 'the others still open a boss chest');
 	// A pair: both heroes get their own item cards, no trophy.
-	const r2 = room(['ranger', 'witch']);
+	const r2 = room(['ranger', 'witch'], 151, 'lunch');
 	killBoss(r2);
 	for (const h of r2.heroes.values()) assert.equal(relicCards(h).length, 2);
 	assert.ok(!r2.fx.some((f) => f[0] === 'trophy'));
@@ -344,6 +345,27 @@ test('«Трофей отряда»: in a party of 3+ the boss chest items go to
 	for (const h of r3.heroes.values()) r3.grantOffer(h, h === opener, CHEST_FLOOR.elite, false, h === opener || !r3.bigParty());
 	assert.equal(relicCards(opener).length, 1);
 	assert.equal(relicCards(r3.heroes.get(1)).length + relicCards(r3.heroes.get(3)).length, 0);
+});
+
+test('«Трофей отряда» in «Полная ночь»: a party of 3+ gets the trophy from the 2nd and the 4th boss only; pairs keep every chest', () => {
+	const killBoss = (r) => {
+		const e = foe(r, 300, 0, 'brood');
+		r.bosses.push(e);
+		r.killEnemy(e, r.heroes.get(1));
+		const cards = [...r.heroes.values()].map((h) => (h.offer ?? []).filter((c) => c.kind === 'relic').length);
+		const trophy = r.fx.filter((f) => f[0] === 'trophy').length;
+		for (const h of r.heroes.values()) { h.offer = null; h.trophyQueue.length = 0; }
+		r.fx.length = 0;
+		return { items: cards.reduce((a, n) => a + n, 0), trophy };
+	};
+	const r = room(['ranger', 'witch', 'knight', 'mage'], 151, 'night');
+	const night = [1, 2, 3, 4].map(() => killBoss(r));
+	assert.deepEqual(night.map((x) => x.trophy), [0, 1, 0, 1], 'trophy fx from the 2nd and the 4th boss');
+	assert.deepEqual(night.map((x) => x.items), [0, 2, 0, 2], 'the other boss chests bring no item cards');
+	const lunch = room(['ranger', 'witch', 'knight'], 151, 'lunch');
+	assert.deepEqual([1, 2].map(() => killBoss(lunch).trophy), [1, 1], '«Обед» keeps the trophy on every boss');
+	const pair = room(['ranger', 'witch'], 151, 'night');
+	assert.deepEqual([1, 2].map(() => killBoss(pair).items), [4, 4], 'a night pair keeps its own item cards');
 });
 
 test('key F: a living hero applies the active item; with nothing to apply F falls through to «К себе» (#129)', async () => {

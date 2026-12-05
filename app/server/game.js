@@ -733,6 +733,7 @@ export class Room {
 		this.controlCredited = new Set();
 		this.runHeroes = new Map();
 		this.bossKills = 0;
+		this.bossChests = 0;
 		if (this.isHorde) this.runLength = HORDE_SECONDS;
 		this.tscale = this.isHorde ? 1 : timeScale(this.runLength);
 		this.xpMul = this.isHorde ? 1 : MODES[this.mode].seconds === this.runLength ? MODES[this.mode].xpMul : this.tscale;
@@ -1761,6 +1762,11 @@ export class Room {
 
 	bigParty() {
 		return this.heroes.size >= RELIC_PARTY.from;
+	}
+
+	// «Трофей отряда» cadence: in some modes a big party gets the trophy from every n-th boss chest only.
+	trophyChest() {
+		return this.bossChests % (RELIC_PARTY.every[this.mode] ?? 1) === 0;
 	}
 
 	// «Трофей отряда»: the hero who can still take an item and has the fewest, then the least damage (catch-up).
@@ -3713,7 +3719,8 @@ export class Room {
 				this.bossKills++;
 				// Every hero, downed too: team xp keeps a downed ally level with the rest, chests do the same (v18.1).
 				// #151 «Трофей отряда»: in a big party only one hero gets the item cards of this chest.
-				const trophy = this.trophyHero();
+				this.bossChests++;
+				const trophy = this.trophyChest() ? this.trophyHero() : null;
 				for (const p of this.heroes.values()) {
 					p.trophyQueue.push(!this.bigParty() || p === trophy);
 					this.grantOffer(p, false, CHEST_FLOOR.boss, true);
