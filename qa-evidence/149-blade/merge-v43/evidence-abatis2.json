@@ -1,0 +1,38 @@
+[
+  {
+    "tag": "abatis2",
+    "revision": "baseline",
+    "mobile": false,
+    "lite": false,
+    "swings": 10,
+    "arcs": 0,
+    "errors": []
+  },
+  {
+    "tag": "abatis2",
+    "revision": "baseline",
+    "mobile": true,
+    "lite": false,
+    "swings": 8,
+    "arcs": 0,
+    "errors": []
+  },
+  {
+    "tag": "abatis2",
+    "revision": "candidate",
+    "mobile": false,
+    "lite": false,
+    "swings": 6,
+    "arcs": 6,
+    "errors": []
+  },
+  {
+    "tag": "abatis2",
+    "revision": "candidate",
+    "mobile": true,
+    "lite": false,
+    "swings": 10,
+    "arcs": 10,
+    "errors": []
+  }
+]
