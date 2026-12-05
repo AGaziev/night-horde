@@ -24,6 +24,7 @@ import { HordeUI } from './horde-ui.js';
 import { VISUAL_KEY, loadVisual, saveVisual, syncVisual } from './visual.js';
 import { TeamMarks } from './team-marks.js';
 import { setupDiag } from './diag.js';
+import { itemButtonState } from './item-button.js';
 import { MARK_BY_CODE } from '/shared/marks.js';
 
 const $ = (id) => document.getElementById(id);
@@ -970,7 +971,8 @@ function updateItemButton() {
 	if (btn.hidden !== !id) btn.hidden = !id;
 	if (!id) return;
 	const R = RELICS[id], left = Math.ceil(game.relicRemaining(id));
-	const disabled = !game.isAlive() || game.frozen || !!game.offer || left > 0;
+	// #227: availability and the name for assistive tech in one place (item-button.js).
+	const { disabled, aria: accessible } = itemButtonState(R.name, left, { alive: game.isAlive(), offer: !!game.offer, frozen: !!game.frozen }, touchOnly.matches);
 	// Touch screens have no F key: the label names only the item (like the dash after #160).
 	const key = touchOnly.matches ? '' : ' · F';
 	// #193: on a short portrait phone the button is a 48 px glyph at the bottom edge (the name is in aria-label).
@@ -978,7 +980,6 @@ function updateItemButton() {
 	const compact = shortPortrait.matches || shortLandscape.matches;
 	const label = compact ? (left ? `${R.icon} ${left}` : R.icon)
 		: left ? `${R.icon} ${R.name} · ${left}` : `${R.icon} ${R.name}${key}`;
-	const accessible = left ? `${R.name}, перезарядка ${left} с` : `${R.name}: можно применить${touchOnly.matches ? '' : ', клавиша F'}`;
 	if (btn.disabled !== disabled) btn.disabled = disabled;
 	if (btn.textContent !== label) btn.textContent = label;
 	if (btn.getAttribute('aria-label') !== accessible) btn.setAttribute('aria-label', accessible);
