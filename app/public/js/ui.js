@@ -1,6 +1,6 @@
 import { dailyLabel } from '/shared/daily.js';
 // DOM screens, HUD, level-up panel, toasts.
-import { ENEMIES, ENEMY_TYPES, HEROES, HERO_PERKS, WEAPONS, PASSIVES, MAX_PLAYERS, MAX_WEAPONS, MAX_PASSIVES, DUOS, DUO_BY_PAIR, duoKey, weaponDef, ROMAN, EVOS, EVO_BY_WEAPON, RARITIES, MODES, MODE_IDS, modeOf, modeLabel, UNLOCKS, unlockProgress, ALTAR_DEALS, OVERCLOCKS, EMBERS, forgeRecipe, ROLES, AFFINITY, AFFINITY_IDS, affinityOf, RELICS, MAX_RELICS } from '/shared/content.js';
+import { ENEMIES, ENEMY_TYPES, HEROES, HERO_PERKS, WEAPONS, PASSIVES, MAX_PLAYERS, MAX_WEAPONS, MAX_PASSIVES, DUOS, DUO_BY_PAIR, duoKey, weaponDef, ROMAN, EVOS, EVO_BY_WEAPON, RARITIES, MODES, MODE_IDS, modeOf, modeLabel, UNLOCKS, unlockProgress, ALTAR_DEALS, OVERCLOCKS, EMBERS, forgeRecipe, ROLES, AFFINITY, AFFINITY_IDS, affinityOf, RELICS, MAX_RELICS, FINALE } from '/shared/content.js';
 import { MAPS, MAP_IDS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
 import { HORDE_RULESET, HORDE_MAX_HEROES, HORDE_BOSS_AT, HORDE_BOSS_TYPE } from '/shared/horde-content.js';
 
@@ -1264,9 +1264,14 @@ export class UI {
 		// Boss.
 		const boss = snap.boss;
 		this.set('hud-boss', 'hidden', !boss);
-		// The finale Lord: a mark at half hp (rage starts there), the bar turns red in rage.
-		this.set('hud-boss', 'class', 'hud-boss' + (boss && fin && fin.phase >= 2 ? ' fin' : '') + (boss && fin && boss[0] <= boss[1] / 2 ? ' rage' : ''));
-		if (boss && boss[2] !== undefined) this.set('hud-boss-name', 'text', ENEMIES[ENEMY_TYPES[boss[2]]]?.name || 'Босс');
+		// The finale Lord (#42): marks at the phase thresholds, the bar turns violet in the second phase and red in the
+		// rage, the frame glows gold in the window after his hit. An older server sends no duel phase: rage at half hp.
+		const duel = boss && fin && fin.phase >= 2 ? (fin.duel || (boss[0] <= boss[1] / 2 ? 3 : 1)) : 0;
+		// Hp stopped at a threshold (he has not shown his phase yet): the bar pulses white — «ещё держится».
+		const hold = duel && duel < 3 && fin.duel && boss[0] <= boss[1] * FINALE.phases[duel - 1] + 1;
+		this.set('hud-boss', 'class', 'hud-boss' + (duel ? ' fin' : '') + (duel === 2 ? ' ph2' : '') + (duel >= 3 ? ' rage' : '') + (duel && fin.open > 0 ? ' open' : '') + (hold ? ' hold' : ''));
+		// #42: the duel phase goes with his name (the line above stays short on a phone).
+		if (boss && boss[2] !== undefined) this.set('hud-boss-name', 'text', (ENEMIES[ENEMY_TYPES[boss[2]]]?.name || 'Босс') + (duel && fin.duel ? ` · фаза ${fin.duel}` : ''));
 		if (boss) this.set('hud-boss-fill', 'width', `${Math.max(0, Math.min(100, (boss[0] / (boss[1] || 1)) * 100)).toFixed(1)}%`);
 	}
 

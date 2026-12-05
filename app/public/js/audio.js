@@ -23,7 +23,7 @@ const LIMITS = {
 	gem: [0.045, 1], puddle: [0.12, 2], hurt: [0.14, 1], default: [0.05, 2],
 };
 // Sounds that must play even when the voice pool is full.
-const PRIORITY = new Set(['hurt', 'down', 'up', 'lvl', 'pick', 'boss', 'chest', 'duo', 'inv', 'item', 'open', 'elite', 'ui', 'sting', 'bigdie', 'peakw', 'peak', 'dawn', 'legend', 'evt', 'evte', 'altar', 'finw', 'absorb', 'lorddie']);
+const PRIORITY = new Set(['hurt', 'down', 'up', 'lvl', 'pick', 'boss', 'chest', 'duo', 'inv', 'item', 'open', 'elite', 'ui', 'sting', 'bigdie', 'peakw', 'peak', 'dawn', 'legend', 'evt', 'evte', 'altar', 'finw', 'absorb', 'finph', 'lorddie']);
 
 const PENTA = [0, 3, 5, 7, 10]; // minor pentatonic steps
 const GOLD_EVENT = EVENT_INDEX.gold;
@@ -680,6 +680,7 @@ export class Sound {
 				break;
 			}
 			case 'absorb': // v21: the Lord absorbs the horde — the same heavy hit as a peak start
+			case 'finph': // #42: the Lord roars into the next phase of the duel
 			case 'peak': {
 				if (!(v = this.voice(ev[0], 0.38, 0, 0, 2.6))) return;
 				const o = v.out, t = v.t;

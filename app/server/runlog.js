@@ -41,9 +41,12 @@ export const newRunId = () => Array.from(crypto.randomBytes(6), (b) => ID_CHARS[
 export const enemyKey = (e) => ENEMY_TYPES[e.type] ?? 'enemy';
 // Card rarity counters per player: offered on screen and taken, index = rarity.
 const newRar = () => ({ seen: [0, 0, 0, 0], took: [0, 0, 0, 0] });
-// v21 finale: what hit a player during the fight with the Lord — his wave, shots, charge, touch, or the packs.
+// v21 finale: what hit a player during the fight with the Lord — his wave, shots, charge, darkness (#42), touch, or anything
+// else on the field ('adds': the packs before v43, now only leftovers such as a late puddle).
 const FIN_CLOSE = 250, FIN_WALL = 40;
-const finSrc = (from) => (from === 'boss:wave' ? 'wave' : from === 'boss:shot' ? 'shot' : from === 'boss:dash' ? 'dash' : from === 'boss' ? 'contact' : 'adds');
+const finSrc = (from) => (from === 'boss:wave' ? 'wave' : from === 'boss:shot' ? 'shot' : from === 'boss:dash' ? 'dash' : from === 'boss:zone' ? 'zone'
+	: from === 'boss' ? 'contact' : 'adds');
+const FIN_ATK = { wave: 'волна', ring: 'иглы', charge: 'рывок', zone: 'тьма' };
 const round = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v)]));
 
 export class RunLog {
@@ -197,8 +200,9 @@ export class RunLog {
 		this.fin = {
 			pre: r1(room.time), at: null, fight: room.finPlan?.fight ?? 0, ring: [room.fin.cx, room.fin.cy, room.fin.r1], players: room.heroes.size,
 			lord: null, lordHp: 0, absorbed: 0, rageAt: null, rayAt: null, revived: 0, close: {}, wall: {},
-			taken: { wave: 0, shot: 0, dash: 0, contact: 0, adds: 0 }, downs: {}, downsBy: { wave: 0, shot: 0, dash: 0, contact: 0, adds: 0, offline: 0 },
-			adds: { pulses: 0, spawned: 0, killed: 0 }, load: { enemiesMax: 0, tickMs: 0, tickAvg: 0, ticks: 0 },
+			taken: { wave: 0, shot: 0, dash: 0, zone: 0, contact: 0, adds: 0 }, downs: {}, downsBy: { wave: 0, shot: 0, dash: 0, zone: 0, contact: 0, adds: 0, offline: 0 },
+			// #42: no packs any more — kept at zero so the reports read old and new logs alike.
+			adds: { pulses: 0, spawned: 0, killed: 0 }, phases: [], atk: {}, load: { enemiesMax: 0, tickMs: 0, tickAvg: 0, ticks: 0 },
 		};
 	}
 
@@ -223,14 +227,13 @@ export class RunLog {
 		this.fin.revived = revived;
 	}
 
-	finAdds(n) {
-		if (!this.fin) return;
-		this.fin.adds.pulses++;
-		this.fin.adds.spawned += n;
+	// #42: second of the fight each duel phase began at, and how often each attack came.
+	finPhase(room, phase) {
+		if (this.fin?.lord) this.fin.phases.push([phase, r1(room.time - room.fin.fightAt)]);
 	}
 
-	finAddKilled() {
-		if (this.fin) this.fin.adds.killed++;
+	finAttack(kind) {
+		if (this.fin?.lord) this.fin.atk[kind] = (this.fin.atk[kind] ?? 0) + 1;
 	}
 
 	finTick(ms) {
@@ -582,10 +585,11 @@ export function summarize(log) {
 			: F.grade === 1 ? `дожили, у Владыки осталось ${Math.round(F.hpLeft * 100)}%`
 			: `группа пала на ${Math.round(F.sec)}-й секунде боя, Владыке оставалось ${Math.round(F.hpLeft * 100)}%`;
 		const parts = [
-			F.rageAt !== null ? `ярость на ${Math.round(F.rageAt)}-й` : 'до ярости не дошло', `падений ${dn}`, F.rayAt !== null && F.rayAt !== undefined ? `луч рассвета на ${Math.round(F.rayAt)}-й, поднято ${F.revived}` : '',
+			F.phases?.length ? `фазы: ${F.phases.map(([p, t]) => `${p}-я на ${Math.round(t)}-й`).join(', ')}` : 'фаза 1 до конца',
+			F.atk && Object.keys(F.atk).length ? `атаки: ${Object.entries(F.atk).map(([k, v]) => `${FIN_ATK[k] ?? k} ${v}`).join(', ')}` : '', `падений ${dn}`, F.rayAt !== null && F.rayAt !== undefined ? `луч рассвета на ${Math.round(F.rayAt)}-й, поднято ${F.revived}` : '',
 			by ? `по Владыке: ${by}` : '', close ? `вплотную: ${close}` : '', wall ? `у стены: ${wall}` : '',
-			`урон по игрокам: волна ${F.taken.wave}, снаряды ${F.taken.shot}, рывок ${F.taken.dash}, касание ${F.taken.contact}, орда ${F.taken.adds}`,
-			`поглощено ${F.absorbed}, пачек ${F.adds.pulses} (${F.adds.spawned} врагов)`,
+			`урон по игрокам: волна ${F.taken.wave}, иглы ${F.taken.shot}, рывок ${F.taken.dash}, тьма ${F.taken.zone ?? 0}, касание ${F.taken.contact}, прочее ${F.taken.adds}`,
+			`поглощено ${F.absorbed}`,
 		].filter(Boolean);
 		out.push(`Финал (${mmss(F.at)}, здоровье Владыки ${F.lordHp}): ${head}; ${parts.join('; ')}.`);
 		if (Object.values(F.taken).reduce((s, v) => s + v, 0) === 0 && F.grade > 0) out.push('Финал прошёл без урона по игрокам — слишком легко.');

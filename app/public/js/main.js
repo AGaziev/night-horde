@@ -601,7 +601,14 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			break;
 		case 'fin':
 			if (arg === 1) ui.banner('Тьма смыкается!');
-			else if (arg === 3) ui.banner('Владыка в ярости!');
+			else if (arg === 3) ui.banner('Владыка в ярости! Фаза 3');
+			break;
+		// #42: the duel's second phase (the third is the rage above).
+		case 'finph':
+			if (arg === 2) {
+				ui.banner('Владыка звереет! Фаза 2');
+				ui.toast('Теперь он бросается рывком — уходите с линии', 'info');
+			} else if (arg === 3 && arg2) ui.toast('Тьма смыкается — арена тесная, держите строй', 'info');
 			break;
 		case 'ray':
 			ui.toast(arg > 0 ? 'Луч рассвета поднял павших' : 'Луч рассвета: павших нет', 'info');
