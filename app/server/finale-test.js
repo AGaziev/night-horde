@@ -841,6 +841,23 @@ assert.equal(PROTO, 40); // #208 wave 2: «Капкан» (`tug`)
 		run(r, A.trap.freeT + 0.1, null, true);
 		assert.ok(!c.trap && fxOf(r, 'ltrapx').at(-1)[3] === 'freed' && r.runLog.fin.trap.freed === 1, 'the ally broke the chain');
 	}
+	// Heroes who closed up for «Цепь» stand in one circle: a pair — one caught, a four — two, always one left free; then
+	// the free one breaks the chain (PR #259 review).
+	for (const [n, phase, held] of [[2, 2, 1], [4, 3, 2], [4, 2, 2]]) {
+		const [r, lord] = fresh(n, phase);
+		const hs = [...r.heroes.values()];
+		hs.forEach((h, i) => { h.x = lord.x + 250 + (i % 2) * 20; h.y = lord.y + Math.floor(i / 2) * 20; });
+		force(r, lord, [['chain'], ['trap'], ['pincer']]);
+		run(r, A.chain.warn + W.step + A.trap.warn + 0.1, null, true);
+		const caught = hs.filter((h) => h.trap);
+		assert.ok(fxOf(r, 'ltrap').length >= 1, `${n}: a trap was thrown`);
+		assert.equal(caught.length, Math.min(held, n - 1), `${n} heroes close together: ${caught.length} caught`);
+		assert.ok(hs.some((h) => !h.trap && h.st === 0), `${n}: one is left free`);
+		const free = hs.find((h) => !h.trap), c = caught[0];
+		free.x = c.x + 30; free.y = c.y;
+		run(r, A.trap.freeT + 0.1, null, true);
+		assert.ok(!c.trap, `${n}: the free one broke the chain`);
+	}
 	// «Цепь»: farther than max apart when it lands — both hurt; close — nobody.
 	for (const [gap, hurt] of [[A.chain.max + 80, true], [A.chain.max - 80, false]]) {
 		const [r, lord] = fresh(2);

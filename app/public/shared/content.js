@@ -240,7 +240,9 @@ export const FINALE = {
 		// stick swing, taps left/right; at most `rate` count a second), an ally frees him (standing within `freeR` for
 		// `freeT` s or dashing through him), or the trap rusts away after `rust` s. Targets: solo 1, a group by phase,
 		// never all of them.
-		trap: { warn: 1.4, r: 70, pct: 0.1, need: [8, 8, 11], rate: 12, rust: 3, freeR: 60, freeT: 0.5, targets: [1, 1, 2] },
+		// `max` held at once, and a group always keeps one living ally free (counted on the hit, not on the targets: heroes
+		// who closed up for «Цепь» stand in one circle).
+		trap: { warn: 1.4, r: 70, pct: 0.1, need: [8, 8, 11], rate: 12, rust: 3, freeR: 60, freeT: 0.5, targets: [1, 1, 2], max: 2 },
 		// «Цепь» (2+): a chain between two living heroes; farther than `max` apart when it lands — pct to both.
 		chain: { warn: 2.2, max: 300, pct: 0.24 },
 		// «Метка» (2+): marks over heroes; when it lands it bursts at the marked hero: allies within r take pct, he selfPct.

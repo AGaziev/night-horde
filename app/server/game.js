@@ -3445,8 +3445,16 @@ export class Room {
 		const warn = at - this.time;
 		for (const [x, y] of spots) this.finFx(['ltrap', Math.round(x), Math.round(y), T.r, round3(warn)]);
 		this.waltzHit(at, 'trap', 'boss:trap', T.pct, targets, (h) => !h.trap && spots.some(([x, y]) => dist2(h.x, h.y, x, y) < (T.r + PLAYER_RADIUS) ** 2),
-			() => this.waltzBeat(e, 'trap'), { onHit: (h) => this.trapHero(h) });
+			() => this.waltzBeat(e, 'trap'), { onHit: (h) => this.trapRoom() > 0 && this.trapHero(h) });
 		return at;
+	}
+
+	// How many more may be held now (PR #217 review on #259: a group that closed up for «Цепь» was caught whole by one
+	// circle): solo — one; a group — at most `max` at once and always one living ally left free to break a chain.
+	trapRoom() {
+		const alive = this.waltzAlive(), held = alive.filter((h) => h.trap).length;
+		const cap = alive.length <= 1 ? 1 : Math.min(FINALE.atk.trap.max, alive.length - 1);
+		return cap - held;
 	}
 
 	trapHero(h) {
