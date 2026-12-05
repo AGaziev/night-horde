@@ -183,7 +183,7 @@ console.log('every new duo deals damage: OK');
 	// Контрудар: swings; an absorbed hit answers with a round swing.
 	const { r, h } = room();
 	h.weapons.set('riposte', { lvl: 1, t: 0 });
-	const e = foe(r, 0, 120); // above the hero: out of the side swings, inside the round answer
+	const e = foe(r, 0, 120); // inside the round answer
 	run(r, h, 0.5);
 	const before = h.dmgBy.riposte ?? 0;
 	h.x = h.y = 0;
@@ -256,7 +256,7 @@ if (NEW_B.length) {
 		console.log('frostsnare: OK');
 	}
 	{
-		// Засека: rooted enemies take ×1.5 from the swing; each swing lays a trap at the end of the arc.
+		// Засека: rooted enemies take ×1.5 from the swing; each swing lays a trap in the crowd.
 		const { r, h } = room();
 		h.weapons.set('abatis', { lvl: 1, t: 0 });
 		h.movedT = -10;
@@ -265,7 +265,10 @@ if (NEW_B.length) {
 		r.rebuildGrid();
 		r.abatisSwing(h, DUOS.abatis.levels[0]);
 		assert.ok(Math.abs((b.maxHp - b.hp) / (a.maxHp - a.hp) - DUOS.abatis.levels[0].rootMul) < 1e-6, 'rooted ×1.5');
-		assert.equal(r.traps.filter((t) => t.src.weapon === 'abatis').length, 1, 'one trap per swing at I');
+		const traps = r.traps.filter((t) => t.src.weapon === 'abatis');
+		assert.equal(traps.length, DUOS.abatis.levels[0].traps, 'traps per swing at I');
+		const reach = DUOS.abatis.levels[0].range * 0.9 + 1e-6;
+		assert.ok(traps.every((t) => Math.hypot(t.x - h.x, t.y - h.y) <= reach), 'traps land within the arc, in the crowd');
 		console.log('abatis: OK');
 	}
 	{
