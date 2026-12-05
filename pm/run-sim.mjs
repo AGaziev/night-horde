@@ -106,8 +106,10 @@ function choose(h, choices) {
 // «empty slots» (#4DHEHF, #7PXEF3): «Подкова», «Клевер». The human does it half of the time; the smart one always and
 // also drops «Магнит» and «Песочные часы». (A first version let the human drop «Магнит» too: its solo night wins fell
 // 32% → 22%, see pm/balance-v20.md.) #150: «Уголёк» scales with hits now and is no longer an empty slot; it left both sets.
-const BAN_HUMAN = new Set(['luck', 'clover']);
-const BAN_SMART = new Set(['luck', 'clover', 'magnet', 'hourglass']);
+// SIM_BAN_LUCK=0 (#207): bots keep «Подкова» and «Клевер» in the pool, to measure what the two luck artifacts do.
+const LUCK_BANS = process.env.SIM_BAN_LUCK === '0' ? [] : ['luck', 'clover'];
+const BAN_HUMAN = new Set(LUCK_BANS);
+const BAN_SMART = new Set([...LUCK_BANS, 'magnet', 'hourglass']);
 function chooseBan(h, choices) {
 	if (!(h.bans > 0) || pick === 'rand' || process.env.NOBAN) return -1; // NOBAN=1: bots never banish (to isolate its effect)
 	const set = pick === 'human' ? BAN_HUMAN : BAN_SMART;
