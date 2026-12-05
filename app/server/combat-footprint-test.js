@@ -7,26 +7,27 @@ r.updateHostile(1/30);assert.equal(h.hp,90,'shot crosses player within one tick'
 h.hp=100;h.iframes=0;h.x=60;h.hostilePos={x:-60,y:0};
 r.hostile=[{id:2,x:0,y:-60,vx:0,vy:3600,life:2,dmg:10}];
 r.updateHostile(1/30);assert.equal(h.hp,90,'relative paths cross for moving player');
-r.enemies=[];h.x=25;h.y=-8;r.slash(h,1,100,40,10);
-const ev=r.fx.findLast(ev=>ev[0]==='slash');assert.deepEqual(ev.slice(5,7),[25,-8],'impact carries fixed world origin');
-console.log('combat footprint: hostile relative sweep and fixed slash impact');
-const {movingCircleImpact,slashBounds}=await import('../public/shared/combat-geometry.js');
+r.enemies=[];h.x=25;h.y=-8;r.bladeArc(h,0,140,100,10,{weapon:'whip',tags:[]});
+const ev=r.fx.findLast(ev=>ev[0]==='arc');assert.deepEqual(ev.slice(5,7),[25,-8],'impact carries fixed world origin');
+console.log('combat footprint: hostile relative sweep and fixed blade arc impact');
+const {movingCircleImpact}=await import('../public/shared/combat-geometry.js');
 assert.equal(movingCircleImpact(-60,21,60,21,0,0,0,0,21),null,'tangent preserves strict old boundary');
 assert.equal(movingCircleImpact(-60,22,60,22,0,0,0,0,21),null,'near miss is not widened');
 assert.ok(movingCircleImpact(-60,20,60,20,0,0,0,0,21)>0,'inside-edge crossing hits');
 assert.equal(movingCircleImpact(0,0,0,0,0,0,0,0,21),0,'stationary overlap');
+// The blade arc (#149): a 90° sector of reach 100 toward ±x; points on the rim and the straight edges.
 for(const dir of [-1,1]) {
- assert.deepEqual(slashBounds(25,-8,dir,100,40),{x:dir>0?25:-75,y:-28,width:100,height:40});
- for(const [x,y,hit] of [[dir*100,0,true],[dir*101,0,false],[dir*50,21,false],[dir*50,20,true],[-dir,0,false]]) {
-  r.enemies=[];h.x=h.y=0;const e=r.spawnEnemy('ghoul',[h],1);Object.assign(e,{x,y,r:0,hp:100});r.rebuildGrid();r.slash(h,dir,100,40,10);assert.equal(e.hp<100,hit,`${dir} edge ${x},${y}`);
+ const s=Math.SQRT1_2;
+ for(const [x,y,hit] of [[dir*100,0,true],[dir*101,0,false],[dir*69,70,false],[dir*70,69,true],[dir*70,-69,true],[-dir*5,0,false]]) {
+  r.enemies=[];h.x=h.y=0;const e=r.spawnEnemy('ghoul',[h],1);Object.assign(e,{x,y,r:0,hp:100});r.rebuildGrid();r.bladeArc(h,dir>0?0:Math.PI,90,100,10,{weapon:'whip',tags:[]});assert.equal(e.hp<100,hit,`${dir} edge ${x},${y} (${s})`);
  }
 }
 // Execute the actual browser state event handler with only its browser-root import adapted for Node.
 const fs=await import('node:fs');
 const client=fs.readFileSync(new URL('../public/js/game.js',import.meta.url),'utf8').replaceAll("'/shared/", "'" + new URL('../public/shared/', import.meta.url).href);
 const {Game}=await import('data:text/javascript;base64,'+Buffer.from(client).toString('base64'));
-const g=new Game({send(){}});g.effect(['slash',1,-1,100,40,25,-8,10]);
-assert.deepEqual([g.slashes[0].x,g.slashes[0].y,g.slashes[0].impactAt],[25,-8,10]);
+const g=new Game({send(){}});g.effect(['arc',1,157,140,115,25,-8,0]);
+assert.deepEqual([g.arcs[0].x,g.arcs[0].y,g.arcs[0].range,g.arcs[0].a,Math.round(g.arcs[0].half*360/Math.PI)],[25,-8,115,1.57,140]);
 g.shotEvent(['eshot',9,0,0,600,0,1,10]);g.shotEvent(['epend',9,10.02]);assert.equal(g.hostile.get(9).end,10.02,'client never prolongs a collided hostile');
 {
  const room=new Room('BORN',()=>{});room.addPlayer(1,'P','ranger');room.start();room.time=100;

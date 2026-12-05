@@ -63,7 +63,7 @@ assert.equal(PROTO, 38); // #151 items: the active item button
 		assert.equal(weaponLevel(id, 5, 0), WEAPONS[id].levels[4], 'no overclock: plain stats');
 		assert.equal(overclockId(id, 0), null);
 	}
-	assert.equal(weaponLevel('whip', 5, 1).both, false);
+	assert.deepEqual([weaponLevel('whip', 5, 1).arc, weaponLevel('whip', 5, 1).back], [70, 0], 'Выпад: a narrow lunge, nothing behind');
 	assert.equal(weaponLevel('orbit', 5, 1).radius, 150);
 	console.log('overclock table: OK');
 }

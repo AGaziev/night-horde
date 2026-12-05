@@ -3,7 +3,6 @@ import {
 	ENEMIES, ENEMY_TYPES, HEROES, WEAPONS, HOSTILE_R, orbitAngle, MAX_ENEMIES, ST, ELITE_R_MUL, ELITE_AFFIXES, ITEM_TYPES,
 	BREAK_TILE, breakableAt, PROJECTILE_KINDS, DUOS, EVOS, REACTIONS, beaconAngle, SHIELD_DIRS, SHIELD_SHIFT, weaponLevel, FINALE,
 } from '/shared/content.js';
-import { slashBounds } from '/shared/combat-geometry.js';
 import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT } from './game.js';
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
 import { Overlay, DprController } from './display.js';
@@ -2611,73 +2610,11 @@ export class Renderer {
 		ctx.fillText(text, x, y);
 	}
 
-	// Громовой разрез: a two-sided crescent with an electric rim; every 3rd swing a ring of lightning.
+	// Громовой разрез: every 3rd swing a ring of lightning (the swing itself is a blade arc, drawArcs).
 	drawThunder(ctx, game, now) {
-		if (!game.tslashes.length && !game.fans.length) return;
+		if (!game.fans.length) return;
 		ctx.save();
 		ctx.lineJoin = 'round';
-		for (const s of game.tslashes) {
-			const p = game.playerPos(s.pid, this.tmp);
-			if (!p) continue;
-			const k = s.t / 0.32;
-			const fade = 1 - k;
-			const grow = 0.75 + 0.25 * Math.min(1, k * 4);
-			for (const dir of [1, -1]) {
-				const rx = (s.range / 2 + 8) * grow, ry = (s.width / 2 + 6) * grow;
-				const cx = p.x + dir * rx;
-				const a0 = dir > 0 ? -Math.PI / 2 : Math.PI / 2, a1 = dir > 0 ? Math.PI / 2 : Math.PI * 1.5;
-				// Body: white at the hero, ice-blue at the tip.
-				const g = ctx.createLinearGradient(p.x, p.y, p.x + dir * rx * 2, p.y);
-				g.addColorStop(0, `rgba(255,255,255,${0.9 * fade})`);
-				g.addColorStop(1, `rgba(64,196,255,${0.75 * fade})`);
-				ctx.fillStyle = g;
-				ctx.shadowColor = '#40c4ff';
-				ctx.shadowBlur = this.lite ? 0 : s.big ? 26 : 16;
-				ctx.beginPath();
-				ctx.ellipse(cx, p.y, rx, ry, 0, a0, a1);
-				ctx.ellipse(cx - dir * rx * 0.35, p.y + ry * 0.15, rx * 0.8, ry * 0.62, 0, a1, a0, true);
-				ctx.fill();
-				ctx.shadowBlur = 0;
-				// Electric rim: jagged line along the outer arc, new every frame so it crackles.
-				const pts = [];
-				const n = 14;
-				for (let i = 0; i <= n; i++) {
-					const a = a0 + ((a1 - a0) * i) / n;
-					const j = i === 0 || i === n ? 0 : (Math.random() - 0.5) * 9;
-					pts.push(cx + Math.cos(a) * (rx + j), p.y + Math.sin(a) * (ry + j));
-				}
-				for (const [w, c] of [[s.big ? 9 : 6, `rgba(128,216,255,${0.55 * fade})`], [2, `rgba(255,255,255,${fade})`]]) {
-					ctx.strokeStyle = c;
-					ctx.lineWidth = w;
-					ctx.beginPath();
-					ctx.moveTo(pts[0], pts[1]);
-					for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
-					ctx.stroke();
-				}
-			}
-			// Sparks spraying from the hero.
-			ctx.fillStyle = `rgba(225,245,254,${fade})`;
-			ctx.beginPath();
-			for (let i = 0; i < 8; i++) {
-				const a = s.seed + i * 0.785;
-				const d = 20 + k * s.range * 0.9;
-				const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d * 0.6;
-				ctx.moveTo(x + 2, y);
-				ctx.arc(x, y, 2, 0, TAU);
-			}
-			ctx.fill();
-			if (s.big) {
-				const fr = s.range * 0.6 * grow;
-				const flash = ctx.createRadialGradient(p.x, p.y, 4, p.x, p.y, fr);
-				flash.addColorStop(0, `rgba(255,255,255,${0.7 * fade})`);
-				flash.addColorStop(0.4, `rgba(128,216,255,${0.35 * fade})`);
-				flash.addColorStop(1, 'rgba(64,196,255,0)');
-				ctx.fillStyle = flash;
-				ctx.beginPath();
-				ctx.arc(p.x, p.y, fr, 0, TAU);
-				ctx.fill();
-			}
-		}
 		for (const f of game.fans) {
 			const p = game.playerPos(f.pid, this.tmp);
 			if (!p) continue;
@@ -2892,6 +2829,49 @@ export class Renderer {
 			ctx.closePath();
 			ctx.fill();
 		}
+	}
+
+	// Blade arcs (#149): the exact sector the server cut, anchored where the swing happened — a filled sweep that is
+	// faint at the hero and bright at the edge, with a rim on the reach and a bright sweep line crossing it in 0.1 s.
+	// It is the attack's telegraph layer (sprite-audit §3), not a hitbox frame. kind: 0 steel, 1 thunder, 2 thunder 3rd.
+	drawArcs(ctx, game) {
+		if (!game.arcs.length) return;
+		ctx.save();
+		for (const s of game.arcs) {
+			const k = s.t / s.life, fade = 1 - k * k;
+			const x = s.x, y = s.y, a0 = s.a - s.half, a1 = s.a + s.half, R = s.range;
+			const rim = s.kind ? '64,196,255' : '144,202,249';
+			if (this.lite) {
+				ctx.fillStyle = `rgba(${rim},${0.22 * fade})`;
+			} else {
+				const g = ctx.createRadialGradient(x, y, R * 0.15, x, y, R);
+				g.addColorStop(0, `rgba(255,255,255,${0.04 * fade})`);
+				g.addColorStop(0.7, `rgba(${rim},${(s.kind === 2 ? 0.34 : 0.2) * fade})`);
+				g.addColorStop(1, `rgba(255,255,255,${0.6 * fade})`);
+				ctx.fillStyle = g;
+			}
+			ctx.beginPath();
+			ctx.moveTo(x, y);
+			ctx.arc(x, y, R, a0, a1);
+			ctx.closePath();
+			ctx.fill();
+			ctx.strokeStyle = `rgba(255,255,255,${0.9 * fade})`;
+			ctx.lineWidth = 3;
+			ctx.beginPath();
+			ctx.arc(x, y, R, a0, a1);
+			ctx.stroke();
+			const sweep = Math.min(1, s.t / 0.1);
+			if (sweep < 1) {
+				const a = a0 + (a1 - a0) * sweep;
+				ctx.strokeStyle = s.kind ? 'rgba(225,245,254,0.95)' : 'rgba(255,255,255,0.95)';
+				ctx.lineWidth = 4;
+				ctx.beginPath();
+				ctx.moveTo(x + Math.cos(a) * R * 0.3, y + Math.sin(a) * R * 0.3);
+				ctx.lineTo(x + Math.cos(a) * R, y + Math.sin(a) * R);
+				ctx.stroke();
+			}
+		}
+		ctx.restore();
 	}
 
 	hasWeapon(game, pid, id) {
@@ -3434,20 +3414,7 @@ export class Renderer {
 		}
 		ctx.globalAlpha = 1;
 
-		// Instant impact footprint, then a fading afterimage anchored in world space.
-		for (const s of game.slashes) {
-			const p = s.x !== null && s.x !== undefined ? s : game.playerPos(s.pid, this.tmp);
-			if (!p) continue;
-			const k = s.t / 0.22, box=slashBounds(p.x,p.y,s.dir,s.range,s.width);
-			const cx=p.x+s.dir*s.range/2, rx=s.range/2, ry=s.width/2;
-			ctx.globalAlpha=1-k;
-			ctx.save();ctx.beginPath();ctx.rect(box.x,box.y,box.width,box.height);ctx.clip();
-			ctx.fillStyle='rgba(255,255,255,0.85)';ctx.beginPath();
-			ctx.ellipse(cx,p.y,rx,ry,0,s.dir>0?-Math.PI/2:Math.PI/2,s.dir>0?Math.PI/2:Math.PI*1.5);
-			ctx.ellipse(cx-s.dir*rx*.35,p.y+ry*.15,rx*.8,ry*.65,0,s.dir>0?Math.PI/2:Math.PI*1.5,s.dir>0?-Math.PI/2:Math.PI/2,true);
-			ctx.fill();ctx.restore();
-		}
-		ctx.globalAlpha=1;
+		this.drawArcs(ctx, game);
 
 		// Lightning.
 		if (game.zaps.length) {
