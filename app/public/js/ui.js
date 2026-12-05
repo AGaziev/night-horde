@@ -1058,7 +1058,7 @@ export class UI {
 		};
 		if (reduce) f.readable();
 		else f.timers.push(setTimeout(f.readable, FORGE_FLIP_MS));
-		if (this.forgeMenuPause) this.pauseForge(true);
+		this.holdForgeClock();
 		return 'shown';
 	}
 
@@ -1080,7 +1080,15 @@ export class UI {
 
 	// The solo pause menu stops the result's clock: the reading time left is kept and resumes after the pause.
 	pauseForge(on) {
-		this.forgeMenuPause = on;
+		this.forgeMenuPause = !!on;
+		this.holdForgeClock();
+	}
+
+	// #225: the clock also stands while the hero is down with the result on screen. The two reasons are kept apart: the
+	// down one lives only as long as this result (resetForge drops it), so a run that ends before the lift leaves no
+	// pause behind for the next result.
+	holdForgeClock() {
+		const on = !!(this.forgeMenuPause || this.forgeDownPause);
 		const f = this.forge;
 		if (!f?.shown || !!f.left === on) return;
 		const now = performance.now();
@@ -1107,6 +1115,7 @@ export class UI {
 		if (!f) return;
 		for (const t of f.timers) clearTimeout(t);
 		this.forge = null;
+		this.forgeDownPause = false;
 		this.levelup.classList.remove('forge');
 		f.wrap.removeAttribute?.('role');
 		f.wrap.removeAttribute?.('aria-live');
@@ -1618,7 +1627,7 @@ export class UI {
 		if (defer === !!this.offerDefer) return;
 		this.offerDefer = defer;
 		this.levelup.classList.toggle('defer', defer);
-		if (this.forge?.shown && !this.forgeMenuPause !== !defer) this.pauseForge(defer);
+		if (this.forge && !this.forgeDownPause !== !defer) { this.forgeDownPause = defer; this.holdForgeClock(); }
 		const live = $('offer-live');
 		if (live) live.textContent = defer ? 'Выбор улучшения отложен до подъёма' : this.levelup.hidden ? '' : 'Выбор улучшения снова доступен';
 		if (defer) {
