@@ -1,0 +1,594 @@
+[
+ {
+  "viewport": "390x844",
+  "ph2": true,
+  "finale": {
+   "toastsOnBoss": false,
+   "toastsOnBanner": false,
+   "toastsOnHeadZone": false,
+   "toastsOnHud": false,
+   "hero": {
+    "feet": 440
+   },
+   "toastBottom": 160,
+   "boss": {
+    "x": 39,
+    "y": 94,
+    "w": 312,
+    "h": 31
+   },
+   "banner": {
+    "x": 35,
+    "y": 273,
+    "w": 321,
+    "h": 28
+   },
+   "toasts": [
+    {
+     "x": 37,
+     "y": 132,
+     "w": 316,
+     "h": 28
+    }
+   ],
+   "bossText": "Владыка ночи · фаза 2",
+   "bannerText": "Владыка звереет! Фаза 2"
+  },
+  "fusion": {
+   "toastsOnBoss": false,
+   "toastsOnBanner": false,
+   "toastsOnHeadZone": false,
+   "toastsOnHud": false,
+   "hero": {
+    "feet": 440
+   },
+   "toastBottom": 225,
+   "banner": {
+    "x": 15,
+    "y": 266,
+    "w": 361,
+    "h": 42
+   },
+   "toasts": [
+    {
+     "x": 16,
+     "y": 132,
+     "w": 358,
+     "h": 59
+    },
+    {
+     "x": 18,
+     "y": 197,
+     "w": 353,
+     "h": 28
+    }
+   ],
+   "bannerText": "Спектральный резонатор: 242 урона/с — было 182 (+33%)"
+  },
+  "finaleToast": {
+   "afterMs": 3,
+   "toastsOnBoss": false,
+   "toastsOnBanner": false,
+   "toastsOnHeadZone": false,
+   "toastsOnHud": false,
+   "hero": {
+    "feet": 440
+   },
+   "toastBottom": 160,
+   "toasts": [
+    {
+     "x": 37,
+     "y": 132,
+     "w": 316,
+     "h": 28
+    }
+   ],
+   "boss": {
+    "x": 39,
+    "y": 94,
+    "w": 312,
+    "h": 31
+   },
+   "hud": [
+    {
+     "q": "#hud-peak",
+     "x": 170,
+     "y": 55,
+     "w": 150,
+     "h": 19
+    },
+    {
+     "q": "#hud-outposts",
+     "x": 170,
+     "y": 74,
+     "w": 145,
+     "h": 27
+    },
+    {
+     "q": "#hud-dash",
+     "x": 266,
+     "y": 668,
+     "w": 104,
+     "h": 56
+    },
+    {
+     "q": "#chat-toggle",
+     "x": 6,
+     "y": 794,
+     "w": 44,
+     "h": 44
+    },
+    {
+     "q": ".hud-left",
+     "x": 10,
+     "y": 18,
+     "w": 150,
+     "h": 109
+    },
+    {
+     "q": "#hud-pause",
+     "x": 330,
+     "y": 18,
+     "w": 44,
+     "h": 44
+    }
+   ]
+  },
+  "fusionToasts": {
+   "afterMs": 2,
+   "toastsOnBoss": false,
+   "toastsOnBanner": false,
+   "toastsOnHeadZone": false,
+   "toastsOnHud": false,
+   "hero": {
+    "feet": 440
+   },
+   "toastBottom": 225,
+   "toasts": [
+    {
+     "x": 16,
+     "y": 132,
+     "w": 358,
+     "h": 59
+    },
+    {
+     "x": 18,
+     "y": 197,
+     "w": 353,
+     "h": 28
+    }
+   ]
+  },
+  "headZoneTop": 364,
+  "errors": []
+ },
+ {
+  "viewport": "320x568",
+  "ph2": true,
+  "finale": {
+   "toastsOnBoss": false,
+   "toastsOnBanner": false,
+   "toastsOnHeadZone": false,
+   "toastsOnHud": false,
+   "hero": {
+    "feet": 302
+   },
+   "toastBottom": 0,
+   "boss": {
+    "x": 32,
+    "y": 94,
+    "w": 256,
+    "h": 31
+   },
+   "banner": {
+    "x": 2,
+    "y": 163,
+    "w": 317,
+    "h": 59
+   },
+   "toasts": [],
+   "bossText": "Владыка ночи · фаза 2",
+   "bannerText": "Владыка звереет! Фаза 2"
+  },
+  "fusion": {
+   "toastsOnBoss": false,
+   "toastsOnBanner": false,
+   "toastsOnHeadZone": false,
+   "toastsOnHud": false,
+   "hero": {
+    "feet": 302
+   },
+   "toastBottom": 0,
+   "banner": {
+    "x": 14,
+    "y": 173,
+    "w": 291,
+    "h": 40
+   },
+   "toasts": [],
+   "bannerText": "Спектральный резонатор: 242 урона/с — было 182 (+33%)"
+  },
+  "finaleToast": {
+   "afterMs": 1795,
+   "toastsOnBoss": false,
+   "toastsOnBanner": false,
+   "toastsOnHeadZone": false,
+   "toastsOnHud": false,
+   "hero": {
+    "feet": 302
+   },
+   "toastBottom": 160,
+   "toasts": [
+    {
+     "x": 16,
+     "y": 132,
+     "w": 288,
+     "h": 28
+    }
+   ],
+   "boss": {
+    "x": 32,
+    "y": 94,
+    "w": 256,
+    "h": 31
+   },
+   "hud": [
+    {
+     "q": "#hud-peak",
+     "x": 135,
+     "y": 68,
+     "w": 115,
+     "h": 34
+    },
+    {
+     "q": "#hud-outposts",
+     "x": 135,
+     "y": 102,
+     "w": 115,
+     "h": 27
+    },
+    {
+     "q": "#hud-dash",
+     "x": 196,
+     "y": 392,
+     "w": 104,
+     "h": 56
+    },
+    {
+     "q": "#chat-toggle",
+     "x": 6,
+     "y": 518,
+     "w": 44,
+     "h": 44
+    },
+    {
+     "q": ".hud-left",
+     "x": 10,
+     "y": 18,
+     "w": 115,
+     "h": 109
+    },
+    {
+     "q": "#hud-pause",
+     "x": 260,
+     "y": 18,
+     "w": 44,
+     "h": 44
+    }
+   ]
+  },
+  "fusionToasts": {
+   "afterMs": 2919,
+   "toastsOnBoss": false,
+   "toastsOnBanner": false,
+   "toastsOnHeadZone": false,
+   "toastsOnHud": false,
+   "hero": {
+    "feet": 302
+   },
+   "toastBottom": 194,
+   "toasts": [
+    {
+     "x": 16,
+     "y": 132,
+     "w": 288,
+     "h": 28
+    },
+    {
+     "x": 16,
+     "y": 166,
+     "w": 288,
+     "h": 28
+    }
+   ]
+  },
+  "headZoneTop": 226,
+  "errors": []
+ },
+ {
+  "viewport": "844x390",
+  "ph2": true,
+  "finale": {
+   "toastsOnBoss": false,
+   "toastsOnBanner": false,
+   "toastsOnHeadZone": false,
+   "toastsOnHud": false,
+   "hero": {
+    "feet": 213
+   },
+   "toastBottom": 0,
+   "boss": {
+    "x": 182,
+    "y": 112,
+    "w": 480,
+    "h": 31
+   },
+   "banner": {
+    "x": 140,
+    "y": 108,
+    "w": 565,
+    "h": 49
+   },
+   "toasts": [],
+   "bossText": "Владыка ночи · фаза 2",
+   "bannerText": "Владыка звереет! Фаза 2"
+  },
+  "fusion": {
+   "toastsOnBoss": false,
+   "toastsOnBanner": false,
+   "toastsOnHeadZone": false,
+   "toastsOnHud": false,
+   "hero": {
+    "feet": 213
+   },
+   "toastBottom": 0,
+   "banner": {
+    "x": 11,
+    "y": 94,
+    "w": 822,
+    "h": 77
+   },
+   "toasts": [],
+   "bannerText": "Спектральный резонатор: 242 урона/с — было 182 (+33%)"
+  },
+  "finaleToast": {
+   "afterMs": 2116,
+   "toastsOnBoss": false,
+   "toastsOnBanner": false,
+   "toastsOnHeadZone": false,
+   "toastsOnHud": false,
+   "hero": {
+    "feet": 213
+   },
+   "toastBottom": 376,
+   "toasts": [
+    {
+     "x": 183,
+     "y": 333,
+     "w": 300,
+     "h": 43
+    }
+   ],
+   "boss": {
+    "x": 182,
+    "y": 112,
+    "w": 480,
+    "h": 31
+   },
+   "hud": [
+    {
+     "q": "#hud-peak",
+     "x": 305,
+     "y": 65,
+     "w": 233,
+     "h": 19
+    },
+    {
+     "q": "#hud-outposts",
+     "x": 305,
+     "y": 84,
+     "w": 233,
+     "h": 16
+    },
+    {
+     "q": "#hud-dash",
+     "x": 616,
+     "y": 302,
+     "w": 104,
+     "h": 56
+    },
+    {
+     "q": "#chat-toggle",
+     "x": 6,
+     "y": 340,
+     "w": 44,
+     "h": 44
+    },
+    {
+     "q": ".hud-left",
+     "x": 10,
+     "y": 22,
+     "w": 285,
+     "h": 83
+    },
+    {
+     "q": "#hud-pause",
+     "x": 634,
+     "y": 22,
+     "w": 44,
+     "h": 44
+    }
+   ]
+  },
+  "fusionToasts": {
+   "afterMs": 2762,
+   "toastsOnBoss": false,
+   "toastsOnBanner": false,
+   "toastsOnHeadZone": false,
+   "toastsOnHud": false,
+   "hero": {
+    "feet": 213
+   },
+   "toastBottom": 376,
+   "toasts": [
+    {
+     "x": 62,
+     "y": 333,
+     "w": 268,
+     "h": 43
+    },
+    {
+     "x": 336,
+     "y": 333,
+     "w": 268,
+     "h": 43
+    }
+   ]
+  },
+  "headZoneTop": 137,
+  "errors": []
+ },
+ {
+  "viewport": "568x320",
+  "ph2": true,
+  "finale": {
+   "toastsOnBoss": false,
+   "toastsOnBanner": false,
+   "toastsOnHeadZone": false,
+   "toastsOnHud": false,
+   "hero": {
+    "feet": 178
+   },
+   "toastBottom": 0,
+   "boss": {
+    "x": 57,
+    "y": 112,
+    "w": 454,
+    "h": 31
+   },
+   "banner": {
+    "x": 52,
+    "y": 89,
+    "w": 464,
+    "h": 40
+   },
+   "toasts": [],
+   "bossText": "Владыка ночи · фаза 2",
+   "bannerText": "Владыка звереет! Фаза 2"
+  },
+  "fusion": {
+   "toastsOnBoss": false,
+   "toastsOnBanner": false,
+   "toastsOnHeadZone": false,
+   "toastsOnHud": false,
+   "hero": {
+    "feet": 178
+   },
+   "toastBottom": 0,
+   "banner": {
+    "x": 13,
+    "y": 79,
+    "w": 542,
+    "h": 59
+   },
+   "toasts": [],
+   "bannerText": "Спектральный резонатор: 242 урона/с — было 182 (+33%)"
+  },
+  "finaleToast": {
+   "afterMs": 2172,
+   "toastsOnBoss": false,
+   "toastsOnBanner": false,
+   "toastsOnHeadZone": false,
+   "toastsOnHud": false,
+   "hero": {
+    "feet": 178
+   },
+   "toastBottom": 306,
+   "toasts": [
+    {
+     "x": 62,
+     "y": 279,
+     "w": 266,
+     "h": 27
+    }
+   ],
+   "boss": {
+    "x": 57,
+    "y": 112,
+    "w": 454,
+    "h": 31
+   },
+   "hud": [
+    {
+     "q": "#hud-peak",
+     "x": 259,
+     "y": 65,
+     "w": 239,
+     "h": 19
+    },
+    {
+     "q": "#hud-outposts",
+     "x": 259,
+     "y": 84,
+     "w": 145,
+     "h": 27
+    },
+    {
+     "q": "#hud-dash",
+     "x": 340,
+     "y": 232,
+     "w": 104,
+     "h": 56
+    },
+    {
+     "q": "#chat-toggle",
+     "x": 6,
+     "y": 270,
+     "w": 44,
+     "h": 44
+    },
+    {
+     "q": ".hud-left",
+     "x": 10,
+     "y": 22,
+     "w": 239,
+     "h": 83
+    },
+    {
+     "q": "#hud-pause",
+     "x": 508,
+     "y": 22,
+     "w": 44,
+     "h": 44
+    }
+   ]
+  },
+  "fusionToasts": {
+   "afterMs": 2822,
+   "toastsOnBoss": false,
+   "toastsOnBanner": false,
+   "toastsOnHeadZone": false,
+   "toastsOnHud": false,
+   "hero": {
+    "feet": 178
+   },
+   "toastBottom": 306,
+   "toasts": [
+    {
+     "x": 62,
+     "y": 279,
+     "w": 130,
+     "h": 27
+    },
+    {
+     "x": 198,
+     "y": 279,
+     "w": 130,
+     "h": 27
+    }
+   ]
+  },
+  "headZoneTop": 102,
+  "errors": []
+ }
+]

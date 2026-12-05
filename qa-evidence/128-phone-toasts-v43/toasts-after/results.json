@@ -1,0 +1,119 @@
+{
+ "base": "worktree",
+ "results": [
+  {
+   "viewport": "desktop-1280x800",
+   "touch": false,
+   "shown": 4,
+   "share": 0.083,
+   "onHero": false,
+   "top": 56,
+   "hpBottom": 38,
+   "affinity": {
+    "shown": 2,
+    "bottom": 210,
+    "head": 382,
+    "lines": [
+     null,
+     null
+    ]
+   },
+   "errors": []
+  },
+  {
+   "viewport": "390x844",
+   "touch": true,
+   "shown": 2,
+   "share": 0.077,
+   "onHero": false,
+   "top": 132,
+   "hpBottom": 34,
+   "affinity": {
+    "shown": 2,
+    "bottom": 256,
+    "head": 404,
+    "lines": [
+     4,
+     4
+    ]
+   },
+   "errors": []
+  },
+  {
+   "viewport": "375x667",
+   "touch": true,
+   "shown": 2,
+   "share": 0.118,
+   "onHero": false,
+   "top": 132,
+   "hpBottom": 34,
+   "affinity": {
+    "shown": 2,
+    "bottom": 256,
+    "head": 316,
+    "lines": [
+     4,
+     4
+    ]
+   },
+   "errors": []
+  },
+  {
+   "viewport": "320x568",
+   "touch": true,
+   "shown": 2,
+   "share": 0.087,
+   "onHero": false,
+   "top": 132,
+   "hpBottom": 34,
+   "affinity": {
+    "shown": 2,
+    "bottom": 193,
+    "head": 266,
+    "lines": [
+     2,
+     2
+    ]
+   },
+   "errors": []
+  },
+  {
+   "viewport": "844x390",
+   "touch": true,
+   "shown": 2,
+   "share": 0.07,
+   "onHero": false,
+   "top": 64,
+   "hpBottom": 38,
+   "affinity": {
+    "shown": 2,
+    "bottom": 123,
+    "head": 177,
+    "lines": [
+     4,
+     4
+    ]
+   },
+   "errors": []
+  },
+  {
+   "viewport": "568x320",
+   "touch": true,
+   "shown": 2,
+   "share": 0.05,
+   "onHero": false,
+   "top": 64,
+   "hpBottom": 38,
+   "affinity": {
+    "shown": 2,
+    "bottom": 91,
+    "head": 142,
+    "lines": [
+     2,
+     2
+    ]
+   },
+   "errors": []
+  }
+ ]
+}
