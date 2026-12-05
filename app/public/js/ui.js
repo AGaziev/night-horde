@@ -39,6 +39,8 @@ const FORGE_READ_MS = 5000;
 const SHORT_PHONE = '(max-width: 560px) and (max-height: 700px), (max-height: 500px)';
 // #190: phones where the offer panel is opaque and placed under the HUD (the same media as in style.css).
 const PHONE_OFFER = '(max-width: 560px), (max-height: 500px)';
+// #249: a very short landscape, where the banner stands under the HUD lines (the same media as in style.css).
+const LOW_BANNER = '(max-height: 360px)';
 // #191: desktop screens where the toasts stand in the right shelf (the same media as in style.css).
 const DESKTOP_RAIL = '(min-width: 1000px) and (min-height: 501px)';
 const lvlText = (id, lvl) => (EVOS[id] ? '★' : DUOS[id] ? ROMAN[lvl - 1] || String(lvl) : String(lvl));
@@ -183,6 +185,9 @@ export class UI {
 		b.hidden = true;
 		b.textContent = text;
 		b.className = cls ? `banner ${cls}` : 'banner';
+		b.hidden = false;
+		this.placeBanner(b);
+		b.hidden = true;
 		void b.offsetWidth; // restart the CSS animation
 		b.hidden = false;
 		clearTimeout(this.bannerTimer);
@@ -1452,6 +1457,29 @@ export class UI {
 		box.style.top = `${Math.round(best.top)}px`;
 		if (best.i) { box.style.left = `${Math.round(best.x0)}px`; box.style.width = `${Math.round(best.x1 - best.x0)}px`; box.style.transform = 'none'; }
 		root.style.setProperty('--hud-boss-bottom', `${Math.round(box.getBoundingClientRect().bottom)}px`);
+	}
+
+	// #249: on a very short landscape (568×320) the banner stands in the band under the centre HUD lines and the boss
+	// bar, right of the slot rows that reach down into that band, so the clock, the boss bar and the slots stay in view.
+	// Elsewhere it keeps its place in the middle (the inline place is cleared).
+	placeBanner(b) {
+		b.style.left = b.style.top = b.style.width = '';
+		if (typeof globalThis.matchMedia !== 'function' || !matchMedia(LOW_BANNER).matches || !b.getBoundingClientRect) return;
+		const box = (n, content) => {
+			if (!n || n.closest('[hidden]') || !n.getClientRects().length) return null;
+			const r = document.createRange(); r.selectNodeContents(n);
+			const b = content && n.firstChild ? r.getBoundingClientRect() : n.getBoundingClientRect();
+			return b.width && b.height ? b : null;
+		};
+		const hud = this.hud.getBoundingClientRect(), W = innerWidth;
+		const lines = [...document.querySelectorAll('.hud-center > *')].map((n) => box(n, true)).concat(box($('hud-boss'), false)).filter(Boolean);
+		const top = Math.max(0, ...lines.map((r) => r.bottom)) + 4;
+		const side = (r) => r && r.bottom > top;
+		const left = Math.max(8, ...[...document.querySelectorAll('.hud-left > *')].map((n) => box(n, true)).filter(side).map((r) => r.right + 8));
+		const right = Math.min(W - 8, ...[box($('hud-allies'), false), box($('hud-pause'), false)].filter(side).map((r) => r.left - 8));
+		b.style.left = `${Math.round(left)}px`;
+		b.style.width = `${Math.round(Math.max(120, right - left))}px`;
+		b.style.top = `${Math.round(top - hud.top)}px`;
 	}
 
 	// #200: «Слаженность» and the support line («Метки союзникам», «Лечение», «Блок», «Контроль, с») explain themselves.

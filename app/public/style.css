@@ -559,6 +559,19 @@ input[type="text"]:focus { border-color: var(--accent); }
 	80% { opacity: 1; }
 	100% { opacity: 0; }
 }
+/* #249: a very short landscape (568×320): the banner stands in the band under the centre HUD lines and the boss bar,
+   right of the slot rows (its place comes from ui.js placeBanner), smaller, without the zoom that would cross them. */
+@media (max-height: 360px) {
+	.banner { transform: none; width: auto; max-width: none; font-size: 1rem; line-height: 1.15; animation-name: banner-low; }
+	.banner-gold { font-size: 1.15rem; }
+	.banner-report { font-size: 0.85rem; }
+}
+@keyframes banner-low {
+	0% { opacity: 0; }
+	12% { opacity: 1; }
+	80% { opacity: 1; }
+	100% { opacity: 0; }
+}
 
 /* Level-up */
 .levelup {
