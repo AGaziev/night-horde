@@ -239,7 +239,9 @@ export class Renderer {
 		if (inGame && bubbles) this.drawChatBubbles(ctx, game, bubbles, now);
 		this.overlay.hurt(inGame ? game.hurtFlash : 0);
 		this.overlay.peak(inGame ? game : null);
-		this.overlay.arrows(inGame ? this.arrowList(game, now) : null);
+		// #192: chat captions keep below the top HUD line the bubbles use and inside the window.
+		const arrows = inGame ? this.arrowList(game, now) : null;
+		this.overlay.arrows(arrows, arrows ? { left: 4, top: Math.max(4, this.arrowBox.t - 20), right: this.w - 4, bottom: this.h - 4 } : null);
 		this.updateMinimap(game, now, inGame);
 		this.dprCtl.frame();
 	}
