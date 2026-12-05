@@ -1563,17 +1563,48 @@ export class UI {
 		// The line's text, not the taller touch target around it.
 		const range = document.createRange(); range.selectNodeContents(btn);
 		const b = btn.firstChild ? range.getBoundingClientRect() : btn.getBoundingClientRect(), W = innerWidth, H = innerHeight;
-		// Right of the sound button (it ends at 50 px), as wide as the screen allows.
-		const left = 56, width = Math.min(420, W - left - 8);
-		tip.style.width = `${width}px`;
-		tip.style.left = `${Math.round(Math.max(left, Math.min(b.left, W - width - 8)))}px`;
-		const h = tip.getBoundingClientRect().height, x0 = parseFloat(tip.style.left), x1 = x0 + width;
-		// Under the line or over it, whichever stays on the screen and off the buttons, the boss bar and the clock.
-		const keep = [$('snd'), $('hud-marks'), $('hud-dash'), $('hud-item'), document.querySelector('.fx-minimap'), $('hud-boss'), document.querySelector('.hud-center')]
-			.filter((n) => n && !n.closest('[hidden]') && n.getClientRects().length).map((n) => n.getBoundingClientRect());
-		const cost = (y) => (y < 8 || y + h > H - 8 ? Infinity : keep.reduce((sum, r) => sum + Math.max(0, Math.min(x1, r.right) - Math.max(x0, r.left)) * Math.max(0, Math.min(y + h, r.bottom) - Math.max(y, r.top)), 0));
-		const below = b.bottom + 6, above = b.top - 6 - h;
-		tip.style.top = `${Math.round(cost(above) < cost(below) ? above : below)}px`;
+		// #267: the buttons (sound, command row, dash, item, chat) are never covered while there is a place for it; then
+		// the panel stays inside the screen; then it covers as little as it can of the boss bar, the centre lines and the
+		// minimap; under the line before over it. Where the full width would cover a button, it narrows to the widest
+		// free gap between the buttons in that band; where it covers a button or does not fit, it tries a compact text once.
+		const shown = (n) => n && !n.closest('[hidden]') && n.getClientRects().length;
+		const rects = (nodes) => nodes.filter(shown).map((n) => n.getBoundingClientRect());
+		const hard = rects([$('snd'), ...document.querySelectorAll('#hud-marks button'), $('hud-dash'), $('hud-item'), document.querySelector('.chat-toggle')]);
+		const soft = rects([$('hud-boss'), document.querySelector('.hud-center'), document.querySelector('.fx-minimap')]);
+		const cover = (list, o) => list.reduce((sum, r) => sum + Math.max(0, Math.min(o.x + o.w, r.right) - Math.max(o.x, r.left)) * Math.max(0, Math.min(o.y + o.h, r.bottom) - Math.max(o.y, r.top)), 0);
+		const L = 56, R = W - 8, base = Math.min(420, R - L);
+		const place = (w, side, x0 = L, x1 = R) => {
+			tip.style.width = `${w}px`;
+			const h = tip.getBoundingClientRect().height, want = side === 'above' ? b.top - 6 - h : b.bottom + 6;
+			const y = Math.max(8, Math.min(want, H - 8 - h));
+			return { w, h, x: Math.max(x0, Math.min(b.left, x1 - w)), y, side, moved: Math.abs(y - want) > 0.5 };
+		};
+		const score = (o) => [cover(hard, o), o.moved ? 1 : 0, cover(soft, o), o.side === 'below' ? 0 : 1];
+		const better = (p, q) => { const x = score(p), z = score(q); for (let i = 0; i < x.length; i++) if (x[i] !== z[i]) return x[i] < z[i]; return false; };
+		const choose = () => {
+			const options = [];
+			for (const side of ['below', 'above']) {
+				const o = place(base, side);
+				options.push(o);
+				if (!cover(hard, o)) continue;
+				// The free gaps between the buttons that cross this band, 6 px apart from them.
+				const cut = hard.filter((r) => r.top < o.y + o.h && r.bottom > o.y).sort((p, q) => p.left - q.left);
+				let from = L, gap = null;
+				for (const r of [...cut, { left: R + 6, right: R + 6 }]) {
+					const to = Math.min(R, r.left - 6);
+					if (to - from > (gap ? gap[1] - gap[0] : 0)) gap = [from, to];
+					from = Math.max(from, r.right + 6);
+				}
+				if (gap && gap[1] - gap[0] >= 200) options.push(place(Math.min(base, gap[1] - gap[0]), side, gap[0], gap[1]));
+			}
+			return options.reduce((p, q) => (better(q, p) ? q : p));
+		};
+		tip.classList.remove('tight');
+		let best = choose();
+		if (cover(hard, best) || best.moved) { tip.classList.add('tight'); const t = choose(); if (better(t, best)) best = t; else tip.classList.remove('tight'); }
+		tip.style.width = `${Math.round(best.w)}px`;
+		tip.style.left = `${Math.round(best.x)}px`;
+		tip.style.top = `${Math.round(best.y)}px`;
 		this.hudTip = { btn, tip, timer: setTimeout(() => this.closeHudTip(), 8000) };
 	}
 
