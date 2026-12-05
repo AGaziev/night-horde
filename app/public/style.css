@@ -1361,6 +1361,16 @@ body:has(#hud-swarm:not([hidden])) #levelup { bottom: max(54px, calc(env(safe-ar
 	#menu-refresh { min-width: 44px; }
 }
 body:has(#levelup:not([hidden])) .snd { z-index: 7; }
+/* #194: in the lobby on a phone the floating buttons have their own strip at the bottom edge and the lobby scrolls
+   above it, so they never lie on a hero card, «История героя», the player list or a lobby button at any scroll
+   position. Chat stays in the left corner, sound and «…» go to the right corner in a row (the panel opens upwards),
+   the network line sits left of them. The run keeps its places (the rules apply only while the lobby is shown). */
+@media (max-width: 560px), (max-height: 500px) {
+	body:has(#screen-lobby:not([hidden])) #screen-lobby { bottom: calc(max(6px, env(safe-area-inset-bottom)) + 52px); padding-bottom: 12px; }
+	body:has(#screen-lobby:not([hidden])) .snd { top: auto; bottom: max(6px, env(safe-area-inset-bottom)); left: auto; right: max(6px, env(safe-area-inset-right)); flex-direction: row; align-items: flex-end; }
+	body:has(#screen-lobby:not([hidden])) .snd-panel { left: auto; right: 0; top: auto; bottom: calc(100% + 4px); }
+	body:has(#screen-lobby:not([hidden])) .netinfo { right: calc(max(6px, env(safe-area-inset-right)) + 96px); }
+}
 /* #16: toasts start below a notch like the HUD. */
 .toasts { margin-top: env(safe-area-inset-top); }
 /* #16: ?diag=1 event overlay for phone checks; it never takes a touch except its copy button. */
