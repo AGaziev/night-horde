@@ -14,11 +14,13 @@ assert.match(html, /<span id="hud-down-text"[^>]*>[^<]*<\/span>\s*<!--[^>]*-->\s
 assert.match(html, /<div id="offer-live" class="offer-live" role="status" aria-live="polite"><\/div>/);
 assert.match(ui, /this\.syncOfferDowned\(row\[P\.st\] === 1, game\.offer\?\.pending \| 0\);/, 'follows the downed state');
 assert.match(ui, /this\.levelup\.classList\.toggle\('defer', defer\);/);
-assert.match(ui, /if \(this\.forge\?\.shown && !this\.forgeMenuPause !== !defer\) this\.pauseForge\(defer\);/, 'the forge clock stops');
+assert.match(ui, /if \(this\.forge && !this\.forgeDownPause !== !defer\) \{ this\.forgeDownPause = defer; this\.holdForgeClock\(\); \}/, 'the forge clock stops');
 for (const fn of ['function pick(i, drop)', 'function reroll()', 'function skip()', 'function ban(i)', 'input.onBan = () =>']) {
 	const at = main.indexOf(fn);
 	assert.ok(at >= 0 && main.slice(at, at + 160).includes('ui.offerDeferred()'), `${fn}: no choice while down`);
 }
 assert.match(main, /ui\.forgeBusy\(\) && !game\.menuPause && !ui\.offerDeferred\(\)/, 'Enter waits too');
 assert.match(main, /chat\.setScreen\(ui\.screen, \{ offer: ui\.offerOpen\(\) \}\);/);
+// The down pause is its own reason and dies with the result (a run over before the lift leaves none behind).
+assert.match(ui, /this\.forge = null;\s*this\.forgeDownPause = false;/, 'the down pause ends with the result');
 console.log('Downed offer CSS: the level-up waits while the hero is down, the downed panel says so, keys do nothing: OK');
