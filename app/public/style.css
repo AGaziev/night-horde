@@ -575,6 +575,8 @@ input[type="text"]:focus { border-color: var(--accent); }
 .px-icon { display: block; width: 16px; height: 16px; image-rendering: pixelated; }
 .hud-icons-small .px-icon { width: 16px; height: 16px; }
 .card-icon .px-icon { width: 32px; height: 32px; margin: 0.15rem auto; }
+/* #247: the artifact an evolution needs, beside the evolved weapon on its card. */
+.duo-part .px-icon { display: inline-block; width: 16px; height: 16px; margin: 0; vertical-align: middle; }
 .card-name { font-weight: 800; }
 .card-level { font-size: 0.75rem; color: var(--accent); }
 .card-new { color: var(--ok); }
