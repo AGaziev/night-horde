@@ -17,6 +17,38 @@ function caravanSafe(r, avoid, width, height, angle, gap) {
 
 // A finite obstacle-edge grid. Precompute safe label space before trying icon positions.
 // options.stack: first try the label right above/below the icon (compact profile in a narrow strip).
+// #192: chat captions of off-screen allies at the screen edge must not overlap. items: their ideal rects {left, top,
+// width, height}; bounds: {left, top, right, bottom}. Each rect is clamped into bounds; rects whose horizontal spans
+// overlap (transitively) form a stack in the order of their tops and are pushed apart vertically by `gap`; a stack
+// past the bottom is lifted back, then held at the top (without room, kept on the screen). Returns new {left, top} in the input order; the input is not
+// changed and a second pass changes nothing.
+export function stackEdgeLabels(items, bounds, gap = 2) {
+	const out = items.map((r) => ({
+		left: Math.max(bounds.left, Math.min(r.left, bounds.right - r.width)),
+		top: Math.max(bounds.top, Math.min(r.top, bounds.bottom - r.height)),
+		width: r.width, height: r.height,
+	}));
+	const byLeft = out.map((_, i) => i).sort((a, b) => out[a].left - out[b].left);
+	const stacks = [];
+	let right = -Infinity;
+	for (const i of byLeft) {
+		if (stacks.length && out[i].left < right) { stacks.at(-1).push(i); right = Math.max(right, out[i].left + out[i].width); }
+		else { stacks.push([i]); right = out[i].left + out[i].width; }
+	}
+	for (const stack of stacks) {
+		if (stack.length < 2) continue;
+		stack.sort((a, b) => out[a].top - out[b].top || out[a].left - out[b].left);
+		let cursor = -Infinity;
+		for (const i of stack) { out[i].top = Math.max(out[i].top, cursor); cursor = out[i].top + out[i].height + gap; }
+		let limit = bounds.bottom;
+		for (let k = stack.length - 1; k >= 0; k--) { const r = out[stack[k]]; r.top = Math.min(r.top, limit - r.height); limit = r.top - gap; }
+		// With no room for the whole stack the captions stay on the screen and overlap as little as the height allows.
+		cursor = bounds.top;
+		for (const i of stack) { out[i].top = Math.min(Math.max(out[i].top, cursor), bounds.bottom - out[i].height); cursor = out[i].top + out[i].height + gap; }
+	}
+	return out.map(({ left, top }) => ({ left, top }));
+}
+
 export function caravanPlacement(icon, label, boxes, width, height, angle, options = {}) {
  const candidates = (rect, gap) => {
   const w=rect.width,h=rect.height,dx=Math.cos(angle),dy=Math.sin(angle);
@@ -104,8 +136,10 @@ export class Overlay {
 	}
 
 	// list: [{x, y, ang, pulse, color, name, icon?, kind?}] in CSS pixels, or null; kind: 'down' | 'ally'.
-	arrows(list) {
+	// bounds: {left, top, right, bottom} the chat captions stay in (default: the window with a 4 px margin).
+	arrows(list, bounds) {
 		const n = list ? list.length : 0;
+		const chats = [];
 		while (this.pool.length < n) {
 			const root = el('div', 'fx-arrow', this.arrowRoot);
 			root.innerHTML = '<svg width="34" height="30" viewBox="-14 -15 34 30"><polygon points="14,0 -8,-10 -3,0 -8,10" stroke="#000" stroke-width="2" stroke-linejoin="round"/></svg><span></span>';
@@ -135,6 +169,7 @@ export class Overlay {
 				p.root.className = a.kind ? `fx-arrow fx-arrow-${a.kind}` : 'fx-arrow';
 				p.poly.setAttribute('fill', a.color);
 				if (a.kind !== 'caravan') p.label.textContent = (a.icon ?? '✝') + ' ' + a.name;
+				p.chatSize = null;
 			}
 			if (a.kind === 'caravan') { this.avoidCaravanDisclosure(p, a); continue; }
 			p.root.style.transform = `translate(${a.x.toFixed(1)}px,${a.y.toFixed(1)}px)`;
@@ -145,7 +180,21 @@ export class Overlay {
 			p.label.style.whiteSpace = a.kind === 'caravan' ? 'normal' : '';
 			const cos = Math.cos(a.ang);
 			const ax = cos > 0.35 ? '-100%' : cos < -0.35 ? '0%' : '-50%';
+			// #192: a chat caption is placed in pixels after the loop, apart from the others; its size is read once per text.
+			if (a.kind === 'chat') {
+				if (!p.chatSize) { const w = p.label.offsetWidth, h = p.label.offsetHeight; if (w && h) p.chatSize = { w, h }; }
+				if (p.chatSize) {
+					const { w, h } = p.chatSize, shift = cos > 0.35 ? -w : cos < -0.35 ? 0 : -w / 2;
+					chats.push({ p, a, left: a.x + shift - cos * 20, top: a.y - h / 2 - Math.sin(a.ang) * 22, width: w, height: h });
+					continue;
+				}
+			}
 			p.label.style.transform = `translate(calc(${ax} + ${(-cos * 20).toFixed(1)}px), calc(-50% + ${(-Math.sin(a.ang) * 22).toFixed(1)}px))`;
+		}
+		if (chats.length) {
+			const box = bounds ?? { left: 4, top: 4, right: innerWidth - 4, bottom: innerHeight - 4 };
+			const placed = stackEdgeLabels(chats, box);
+			chats.forEach(({ p, a }, i) => { p.label.style.transform = `translate(${(placed[i].left - a.x).toFixed(1)}px,${(placed[i].top - a.y).toFixed(1)}px)`; });
 		}
 	}
 
