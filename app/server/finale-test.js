@@ -79,8 +79,8 @@ function force(r, lord, kind) {
 	assert.ok(lord.atkI >= 0, `${kind} is in phase ${r.fin.phase}`);
 }
 
-assert.equal(GAME_VERSION, 'v42');
-assert.equal(PROTO, 38);
+assert.equal(GAME_VERSION, 'v43');
+assert.equal(PROTO, 38); // #151 items: the active item button
 
 // --- 1. schedule ---
 {
