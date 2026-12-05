@@ -57,6 +57,9 @@ try {
 	await host.click('#menu-create');
 	await host.waitForFunction(() => /^[A-Z0-9]{3,}$/.test(document.getElementById('lobby-code').textContent.trim()));
 	const code = (await host.textContent('#lobby-code')).trim();
+	// #143: the map picker lives in the folded «Настройки сессии»; the host opens it with the keyboard.
+	await host.locator('#lobby-settings > summary').focus();
+	await host.keyboard.press('Enter');
 	await host.locator('#lobby-map [data-map="mire"]').focus();
 	await host.keyboard.press('Enter');
 	await host.waitForFunction(() => __nh.state.lobby?.map === 'mire');
@@ -65,12 +68,12 @@ try {
 	await guest.waitForFunction(() => __nh.state.lobby?.map === 'mire');
 	ok('guest lobby shows the host map checked', await guest.locator('#lobby-map [data-map="mire"]').getAttribute('aria-checked') === 'true');
 	ok('guest map buttons are disabled', await guest.locator('#lobby-map button').evaluateAll((b) => b.every((x) => x.disabled)));
-	ok('guest hint names the map', /Карту выбирает хост: Гиблая топь/.test(await guest.textContent('#lobby-map-hint')));
+	ok('guest line names the map', /Гиблая топь/.test(await guest.textContent('#lobby-conditions')) && await guest.locator('#lobby-conditions').isVisible());
+	ok('guest sees no settings panel', !(await guest.locator('#lobby-settings').isVisible()));
 	ok('host buttons have accessible radio names', await host.locator('#lobby-map').getAttribute('role') === 'radiogroup'
 		&& await host.getByRole('radio', { name: /Гиблая топь/ }).count() === 1);
 	await host.locator('#lobby-map').scrollIntoViewIfNeeded();
 	await shot(host, 'lobby-host-desktop');
-	await guest.locator('#lobby-map').scrollIntoViewIfNeeded();
 	await shot(guest, 'lobby-guest-mobile');
 	const startVisible = await host.locator('#lobby-start').isVisible();
 	ok('host start button stays visible', startVisible);
@@ -136,6 +139,7 @@ try {
 		const p = await page(desk, 'Замер');
 		await p.click('#menu-create');
 		await p.waitForFunction(() => /^[A-Z0-9]{3,}$/.test(document.getElementById('lobby-code').textContent.trim()));
+		await p.locator('#lobby-settings > summary').click();
 		await p.locator(`#lobby-map [data-map="${map}"]`).click();
 		await p.waitForFunction((m) => __nh.state.lobby?.map === m, map);
 		await p.click('#lobby-start');

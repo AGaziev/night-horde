@@ -172,7 +172,7 @@ test('real onPick/fuseDuo events in PvP do not grow the fresh PvE book; PvE disc
 	const main = browserSource('main.js');
 	const handler = main.slice(main.indexOf('game.onEvent ='), main.indexOf('\nfunction pick('));
 	const client = new Game({ send() {} }); client.me = 2;
-	const banners = [], ui = { banner: (text) => banners.push(text), flashWeapons() {}, toast() {} };
+	const banners = [], freed = [], ui = { banner: (text) => banners.push(text), flashWeapons() {}, toast() {}, markFreedSlot: (n) => freed.push(n) };
 	new Function('game', 'state', 'ui', 'rememberDuo', 'DUOS', 'EVOS', 'HORDE_RULESET', handler)(client, { me: 2 }, ui, rememberDuo, DUOS, EVOS, 'horde');
 	for (const ruleset of ['horde', 'pve']) {
 		const hub = new Hub(() => {}); hub.addPlayer(1, 'Host'); hub.addPlayer(2, 'Hero');
@@ -191,6 +191,8 @@ test('real onPick/fuseDuo events in PvP do not grow the fresh PvE book; PvE disc
 		assert.match(nodes.get('duo-book-count').textContent, ruleset === 'horde' ? /^0 \/ / : /^1 \/ /);
 	}
 	assert.equal(banners.length, 2, 'both modes retain gameplay announcements');
+	assert.ok(banners.every((text) => text.endsWith('· слот освобождён')), '#147: the fusion banner names the freed slot');
+	assert.equal(freed.length, 2, '#147: the freed slot is marked in both modes');
 });
 
 test('both lobby roles learn the scheduled boss before start, and the HUD retains the server schedule on late resync', (t) => {

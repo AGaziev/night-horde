@@ -110,6 +110,9 @@
 - [Brotato, кооп] Материалы и опыт общие; подъём напарником делает рискованные сборки жизнеспособнее. — [brotato-builds](https://brotato-builds.com/coop), [PC Gamer](https://www.pcgamer.com/games/roguelike/brotato-has-a-dlc-and-a-free-4-player-local-co-op-expansion-incoming/)
 - [Risk of Rain 2] Сложность и цены растут с числом игроков; лут не делится — сообщество пишет моды на равный дележ. — [вики: Difficulty](https://riskofrain2.wiki.gg/wiki/Difficulty), [ShareSuite](https://thunderstore.io/c/riskofrain2/p/FunkFrog-and-Sipondo/ShareSuite/)
 - [Magicka] Огонь по своим всегда включён — хаос рождает смешные истории, обратная сторона — раздражение. — [Shacknews](https://www.shacknews.com/article/89356/co-optimized-magicka)
+- [FFXIV] Пузыри чата фиксированной ширины с лимитом символов и «…», разные рамки для Say/Yell/Shout, число видимых настраивается; при перекрытии новый сверху. — [consolegameswiki: Chat Bubbles](https://ffxiv.consolegameswiki.com/wiki/Chat_Bubbles)
+- [FFXIV/GW2] Игроки жалуются, что дальние пузыри не отличить от ближних и они закрывают персонажей — просят затухание по дальности. — [форум Square Enix](https://forum.square-enix.com/ffxiv/showthread.php?p=1794641)
+- [WoW, аддон nBubble] Над пузырём имя и цвет класса — автора видно без наведения. — [CurseForge](https://www.curseforge.com/wow/addons/nbubble)
 - Важно: у HoloCure, DRG: Survivor и Soulstone официального коопа нет — референс только для меты. — [Gamepressure: DRG:S](https://www.gamepressure.com/newsroom/deep-rock-galactic-survivor-drg-coop-and-multiplayer-explained/za6929)
 
 **К нам**
@@ -117,6 +120,7 @@
 - Награды — всем полной копией (DRG); мы пришли к этому сами в v18.1 (сундуки всем) и v42 (караван каждому участнику) — держим как правило.
 - «Защити лежащего» (гроб VS) — кооп-момент, которого нет: сейчас лежащий пассивен. Для #42: окна атак Владыки дают время поднять.
 - Предметы #151 в группе: не делить лут (RoR2 провоцирует споры) — личные копии или выбор каждому.
+- Пузыри чата #144 («Голос отряда»): в динамичном жанре текст над головой почти никто не показывает — он мешает бою; поэтому пузырь — короткий сигнал (2 строки, «призрак» над телеграфом, «…» в толпе), а не окно чата. Ответ-ритуал рождается из самих игроков: одинаковая короткая фраза двоих за 3 с — «хор» (золото и аккорд, без эффекта). Проверить фокус-группой, случится ли хор без подсказки.
 
 ## Читаемость в толпе, подача урона, телефон
 
