@@ -78,7 +78,7 @@ function force(r, lord, beats) {
 	r.startCombo(lord, beats);
 }
 
-assert.equal(GAME_VERSION, 'v44');
+assert.equal(GAME_VERSION, 'v45');
 assert.equal(PROTO, 39); // #208 the waltz telegraphs
 
 // --- 1. schedule ---

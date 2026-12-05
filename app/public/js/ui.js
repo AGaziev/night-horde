@@ -37,6 +37,10 @@ const FORGE_FLIP_MS = 280;
 const FORGE_READ_MS = 5000;
 // #128: short phone screens, where a banner and the toasts share the strip above the hero and would cover each other.
 const SHORT_PHONE = '(max-width: 560px) and (max-height: 700px), (max-height: 500px)';
+// #190: phones where the offer panel is opaque and placed under the HUD (the same media as in style.css).
+const PHONE_OFFER = '(max-width: 560px), (max-height: 500px)';
+// #191: desktop screens where the toasts stand in the right shelf (the same media as in style.css).
+const DESKTOP_RAIL = '(min-width: 1000px) and (min-height: 501px)';
 const lvlText = (id, lvl) => (EVOS[id] ? '★' : DUOS[id] ? ROMAN[lvl - 1] || String(lvl) : String(lvl));
 import { drawHeroPreview } from './render.js';
 import { sprites } from './sprites.js';
@@ -117,6 +121,11 @@ export class UI {
 		$('levelup-reroll').addEventListener('click', () => this.onReroll && this.onReroll());
 		$('levelup-skip').addEventListener('click', () => this.onSkip && this.onSkip());
 		$('levelup-continue').addEventListener('click', () => this.closeForge());
+		// #190: a panel taller than the screen marks that it scrolls until its end is in view.
+		this.levelup.addEventListener('scroll', () => this.levelupMore(), { passive: true });
+		this.levelupResize = new ResizeObserver(() => this.levelupMore());
+		this.levelupResize.observe(this.levelup);
+		this.levelupResize.observe($('levelup-cards'));
 	}
 
 	show(name) {
@@ -754,7 +763,7 @@ export class UI {
 			const role = c.kind === 'weapon' ? ROLES[WEAPONS[c.id]?.role] : null; // v24: the role decides the affinity
 			card.appendChild(el('span', 'card-kind', c.kind === 'weapon' ? (DUOS[c.id] ? 'связка' : 'оружие' + (role ? ` · ${role.icon} ${role.name}` : '')) : c.kind === 'passive' ? 'артефакт' : c.kind === 'rare' ? 'перековка' : c.kind === 'relic' ? (c.type === 'active' ? 'предмет · активный' : 'предмет') : c.kind === 'ember' ? 'угли' : ''));
 			const def = c.kind === 'weapon' ? weaponDef(c.id) : c.kind === 'passive' ? PASSIVES[c.id] : null;
-			card.appendChild(el('div', 'card-icon', c.icon || def?.icon || '?'));
+			card.appendChild(spriteIcon(el('div', 'card-icon', c.icon || def?.icon || '?'), c.kind === 'passive' ? def?.sprite : null));
 			card.appendChild(el('div', 'card-name', c.name || def?.name || c.id));
 			if (R) card.appendChild(el('div', 'card-rarity', R.name));
 			if (c.kind === 'weapon' || c.kind === 'passive') {
@@ -823,6 +832,8 @@ export class UI {
 		});
 		box.style.gridTemplateColumns = `repeat(${Math.max(1, choices.length)}, 1fr)`;
 		this.levelup.hidden = false;
+		this.placeOffer(true);
+		this.levelupMore();
 		if (focusControl >= 0) {
 			// A refreshed swap resets «Заменить» to disabled: focus then goes to the list of the same card.
 			const target = box.children[focusCard]?.querySelectorAll('button, select')[focusControl];
@@ -1084,6 +1095,7 @@ export class UI {
 	hideOffer() {
 		this.resetForge();
 		this.levelup.hidden = true;
+		this.placeOffer(true);
 		this.offerKey = '';
 		this.offerIds = null;
 		for (const t of this.revealTimers ?? []) clearTimeout(t);
@@ -1180,7 +1192,12 @@ export class UI {
 	updateHud(game) {
 		const snap = game.latest();
 		this.set('hud-time', 'text', fmtTime(game.view.tm));
-		this.set('hud-mode', 'text', this.modeText || '');
+		// #189: the run length is its own part, so a narrow phone can drop it and keep the mode on one line.
+		if (this.cache['hud-mode:parts'] !== this.modeText) {
+			this.cache['hud-mode:parts'] = this.modeText;
+			const text = this.modeText || '', cut = text.lastIndexOf(' · до ');
+			$('hud-mode').replaceChildren(...(cut < 0 ? [text] : [el('span', 'hud-mode-name', text.slice(0, cut)), el('span', 'hud-mode-len', text.slice(cut))]));
+		}
 		this.set('hud-horde-boss', 'hidden', !game.bossSchedule);
 		this.set('hud-horde-boss', 'text', game.bossSchedule ? scheduledBoss(game.bossSchedule) : '');
 		this.set('hud-pause', 'hidden', !game.solo());
@@ -1275,7 +1292,7 @@ export class UI {
 		if (this.cache.passives !== pKey) {
 			this.cache.passives = pKey;
 			const ps = Object.entries(game.passives);
-			fillIcons($('hud-passives'), ps.map(([id, lvl]) => [PASSIVES[id]?.icon || '?', lvl, PASSIVES[id] ? `${PASSIVES[id].name} — артефакт. ${PASSIVES[id].desc}` : id]), `${ps.length}/${MAX_PASSIVES}`, 'Слоты артефактов');
+			fillIcons($('hud-passives'), ps.map(([id, lvl]) => [PASSIVES[id]?.icon || '?', lvl, PASSIVES[id] ? `${PASSIVES[id].name} — артефакт. ${PASSIVES[id].desc}` : id, '', '', PASSIVES[id]?.sprite]), `${ps.length}/${MAX_PASSIVES}`, 'Слоты артефактов');
 		}
 
 		// #40: the relic slot; empty until a relic is taken, empty again once a totem is spent.
@@ -1347,6 +1364,114 @@ export class UI {
 		// #42: the duel phase goes with his name (the line above stays short on a phone).
 		if (boss && boss[2] !== undefined) this.set('hud-boss-name', 'text', (ENEMIES[ENEMY_TYPES[boss[2]]]?.name || 'Босс') + (duel && fin.duel ? ` · фаза ${fin.duel}` : ''));
 		if (boss) this.set('hud-boss-fill', 'width', `${Math.max(0, Math.min(100, (boss[0] / (boss[1] || 1)) * 100)).toFixed(1)}%`);
+		this.placeBoss(!!boss);
+		this.placeOffer(false);
+		this.placeRail();
+	}
+
+	// #191: on desktop the toasts stand in a shelf on the right under the top HUD (clock, mode and dawn lines, outposts,
+	// allies) and under the boss bar. --hud-rail-top on :root is that line; it is read when a part of the top HUD changes
+	// size, the window resizes or once a second.
+	placeRail() {
+		const root = globalThis.document?.documentElement;
+		if (!root?.style || typeof globalThis.matchMedia !== 'function') return;
+		if (!matchMedia(DESKTOP_RAIL).matches) {
+			if (this.railTop != null) { this.railTop = null; root.style.removeProperty('--hud-rail-top'); }
+			return;
+		}
+		if (!this.railObserver && typeof ResizeObserver === 'function') {
+			this.railObserver = new ResizeObserver(() => { this.railDirty = true; });
+			for (const n of document.querySelectorAll('.hud-top, #hud-boss')) this.railObserver.observe(n);
+			addEventListener('resize', () => { this.railDirty = true; });
+		}
+		const now = performance.now();
+		if (this.railTop != null && !this.railDirty && now - this.railAt < 1000) return;
+		this.railDirty = false; this.railAt = now;
+		const bottom = (n) => (n && !n.closest('[hidden]') && n.getClientRects().length ? n.getBoundingClientRect().bottom : 0);
+		const top = Math.round(Math.max(bottom(document.querySelector('.hud-top')), bottom($('hud-boss'))));
+		if (top !== this.railTop) { this.railTop = top; root.style.setProperty('--hud-rail-top', `${top}px`); }
+	}
+
+	// #189: the boss bar never lies on the clock, the dawn plate, the outposts line or a slot row. It goes under the HUD
+	// columns it crosses: centred at its own width, or in the gap beside the slot column when that sits higher. On a
+	// phone it rises to just under those lines; on desktop it only moves down from its place. Layout is read only when
+	// a watched part of the HUD changes size, the window resizes or once a second.
+	placeBoss(shown) {
+		const box = $('hud-boss'), root = document.documentElement;
+		if (!shown) {
+			if (this.bossPlaced) { this.bossPlaced = false; root.style.removeProperty('--hud-boss-bottom'); }
+			return;
+		}
+		if (!this.bossObserver) {
+			this.bossObserver = new ResizeObserver(() => { this.bossDirty = true; });
+			for (const n of document.querySelectorAll('.hud-left, .hud-center, .hud-center > *, #hud-allies, #hud-pause, #hud-support, .hud-challenge')) this.bossObserver.observe(n);
+			addEventListener('resize', () => { this.bossDirty = true; });
+		}
+		// The Lord's bar has its own place on desktop: a class change places it again. Text that grows sideways inside
+		// an unchanged block is caught by a recheck once a second.
+		const now = performance.now();
+		if (this.bossPlaced === box.className && !this.bossDirty && now - this.bossAt < 1000) return;
+		this.bossPlaced = box.className; this.bossDirty = false; this.bossAt = now;
+		box.style.top = box.style.left = box.style.width = box.style.transform = '';
+		const W = innerWidth, own = box.getBoundingClientRect();
+		// A part counts by its content (the text of a line, the icons of a slot row), not by the full-width block.
+		const shownBox = (n) => {
+			if (!n || n.closest('[hidden]') || !n.getClientRects().length) return null;
+			const r = document.createRange(); r.selectNodeContents(n);
+			const b = n.firstChild ? r.getBoundingClientRect() : n.getBoundingClientRect();
+			return b.width && b.height ? b : null;
+		};
+		const slots = [...document.querySelectorAll('.hud-left > *')], sides = [$('hud-allies'), $('hud-pause')];
+		const rects = [...slots, ...sides, $('snd'), ...document.querySelectorAll('.hud-center > *'), $('hud-support'),
+			...document.querySelectorAll('.hud-challenge > *')].map(shownBox).filter(Boolean);
+		const phone = matchMedia('(max-width: 560px), (max-height: 500px)').matches, gap = 6, min = phone ? 18 : own.top, h = own.height;
+		// The highest place from `min` where the bar (with a gap) crosses none of the parts in its span.
+		const under = (x0, x1) => {
+			const hits = rects.filter((r) => r.left < x1 && r.right > x0);
+			return [min, ...hits.map((r) => r.bottom + gap)].filter((y) => y >= min).sort((a, b) => a - b)
+				.find((y) => hits.every((r) => r.bottom + gap <= y || r.top >= y + h + gap));
+		};
+		const left = Math.max(0, ...slots.map(shownBox).filter(Boolean).map((r) => r.right)) + gap + 2;
+		const right = Math.min(W, ...sides.map(shownBox).filter(Boolean).map((r) => r.left)) - gap - 2;
+		const edge = document.querySelector('.hud-top').getBoundingClientRect().right;
+		// Candidates: the centred bar; on a phone also the gap right of the slots to the HUD's edge and the gap between
+		// the slots and the allies.
+		const options = [[own.left, own.right], [left, edge], [left, right]]
+			.map(([x0, x1], i) => ({ i, x0, x1, top: under(x0, x1) }))
+			.filter((o, i) => i === 0 || (phone && o.x1 - o.x0 >= Math.min(own.width, 150)));
+		const best = options.reduce((a, b) => (b.top < a.top - 0.5 ? b : a));
+		box.style.top = `${Math.round(best.top)}px`;
+		if (best.i) { box.style.left = `${Math.round(best.x0)}px`; box.style.width = `${Math.round(best.x1 - best.x0)}px`; box.style.transform = 'none'; }
+		root.style.setProperty('--hud-boss-bottom', `${Math.round(box.getBoundingClientRect().bottom)}px`);
+	}
+
+	// #190: on a phone the offer starts under the HUD lines it would otherwise cover (the clock, the mode and dawn lines,
+	// the boss bar, the allies); the slot column under it is hidden by the opaque panel. --levelup-top on :root is that
+	// line; it is measured when the offer opens and at most twice a second while it stays open.
+	placeOffer(force) {
+		const root = globalThis.document?.documentElement;
+		if (!root?.style || typeof globalThis.matchMedia !== 'function') return;
+		if (this.levelup.hidden || !matchMedia(PHONE_OFFER).matches) {
+			if (this.offerTop != null) { this.offerTop = null; root.style.removeProperty('--levelup-top'); }
+			return;
+		}
+		const now = performance.now();
+		if (!force && this.offerTop != null && now - this.offerAt < 500) return;
+		this.offerAt = now;
+		const bottom = (n) => {
+			if (!n || n.closest('[hidden]') || !n.getClientRects().length) return 0;
+			const r = document.createRange(); r.selectNodeContents(n);
+			const b = n.firstChild && n.id !== 'hud-boss' ? r.getBoundingClientRect() : n.getBoundingClientRect();
+			return b.height ? b.bottom : 0;
+		};
+		const top = Math.round(Math.max(0, ...[...document.querySelectorAll('.hud-center > *'), $('hud-boss'), $('hud-allies'), $('hud-pause')].map(bottom)) + 6);
+		if (top !== this.offerTop) { this.offerTop = top; root.style.setProperty('--levelup-top', `${top}px`); this.levelupMore(); }
+	}
+
+	// #190: «▾ ещё ниже» at the lower edge while part of the offer is below the fold.
+	levelupMore() {
+		const p = this.levelup;
+		p.classList.toggle('more', !p.hidden && p.scrollTop + p.clientHeight < p.scrollHeight - 2);
 	}
 
 	resetHud() {
@@ -1358,6 +1483,7 @@ export class UI {
 		$('hud-allies').textContent = '';
 		$('hud-embers').hidden = true;
 		$('hud-boss').hidden = true;
+		this.placeBoss(false);
 		$('hud-down').hidden = true;
 		$('hud-spectate').hidden = true;
 		$('spectate-self').hidden = true;
@@ -1415,6 +1541,20 @@ export function duoReportText(name, before, after) {
 	return `${name}: ${fmtDps(after)} урона/с — было ${fmtDps(before)} (${pct >= 0 ? '+' : '−'}${Math.abs(pct)}%)`;
 }
 
+// #207: a pixel icon from /sprites/ instead of the font symbol; the symbol stays as alt text and comes back if the PNG fails.
+function spriteIcon(box, sprite) {
+	if (!sprite) return box;
+	const symbol = box.textContent;
+	const img = document.createElement('img');
+	img.className = 'px-icon';
+	img.src = '/sprites/' + sprite;
+	img.alt = symbol;
+	img.onerror = () => img.replaceWith(symbol);
+	box.textContent = '';
+	box.appendChild(img);
+	return box;
+}
+
 function fillIcons(box, items, slots, slotsTitle) {
 	box.textContent = '';
 	if (slots) {
@@ -1422,8 +1562,8 @@ function fillIcons(box, items, slots, slotsTitle) {
 		s.title = slotsTitle;
 		box.appendChild(s);
 	}
-	for (const [icon, lvl, title, cls, badge] of items) {
-		const d = el('div', cls ? `hud-icon ${cls}` : 'hud-icon', icon);
+	for (const [icon, lvl, title, cls, badge, sprite] of items) {
+		const d = spriteIcon(el('div', cls ? `hud-icon ${cls}` : 'hud-icon', icon), sprite);
 		d.title = title;
 		d.appendChild(el('b', '', String(lvl)));
 		if (badge) d.appendChild(el('i', 'hud-role', badge));
