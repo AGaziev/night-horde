@@ -35,6 +35,8 @@ const CHEST_REVEAL_MS = 600; // boss chest: one card every 0.6 s
 // #81: the «Кузня удачи» result on the back of the picked card: the flip, then at least this long to read it.
 const FORGE_FLIP_MS = 280;
 const FORGE_READ_MS = 5000;
+// #128: short phone screens, where a banner and the toasts share the strip above the hero and would cover each other.
+const SHORT_PHONE = '(max-width: 560px) and (max-height: 700px), (max-height: 500px)';
 const lvlText = (id, lvl) => (EVOS[id] ? '★' : DUOS[id] ? ROMAN[lvl - 1] || String(lvl) : String(lvl));
 import { drawHeroPreview } from './render.js';
 import { sprites } from './sprites.js';
@@ -151,6 +153,13 @@ export class UI {
 	}
 
 	toast(msg, kind = 'error') {
+		// #128: on a short phone screen a toast that comes with a banner («Фаза 2» + «Теперь он бросается рывком…»)
+		// shows right after the banner instead of under it. Desktop and tall phones show it at once.
+		const wait = (this.bannerUntil ?? 0) - performance.now();
+		if (wait > 0 && globalThis.matchMedia?.(SHORT_PHONE).matches) {
+			setTimeout(() => this.toast(msg, kind), wait);
+			return;
+		}
 		const box = $('toasts');
 		const n = el('div', 'toast' + (kind === 'info' ? ' info' : ''), msg);
 		box.appendChild(n);
@@ -166,7 +175,9 @@ export class UI {
 		void b.offsetWidth; // restart the CSS animation
 		b.hidden = false;
 		clearTimeout(this.bannerTimer);
-		this.bannerTimer = setTimeout(() => { b.hidden = true; }, cls ? 3500 : 2700);
+		const ms = cls ? 3500 : 2700;
+		this.bannerUntil = performance.now() + ms;
+		this.bannerTimer = setTimeout(() => { b.hidden = true; }, ms);
 	}
 
 	setNet(transport, ping, connected) {
@@ -1226,6 +1237,7 @@ export class UI {
 			this.set('hud-hp-fill', 'width', `${Math.min(100, (hp / maxHp) * 100).toFixed(1)}%`);
 			this.set('hud-hp-text', 'text', `${Math.ceil(hp)} / ${maxHp}`);
 			this.set('hud-down', 'hidden', row[P.st] !== 1);
+			this.set('hud-down-text', 'text', game.beingRevived ? 'Вас поднимают…' : 'Вы повержены — ждите, пока союзник поднимет вас');
 			const watch = game.canSpectate();
 			this.set('hud-spectate', 'hidden', !watch);
 			this.set('spectate-name', 'text', !watch ? '' : game.spectate === null ? 'Смотреть за союзником' : 'Смотрим: ' + game.meta(game.spectate).name);
