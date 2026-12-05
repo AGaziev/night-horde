@@ -223,6 +223,7 @@ test('the finale Lord: heat burns him, stops at the phase threshold, does nothin
 	r.fin.phase = 3;
 	r.fin.shown = 99;
 	r.fin.last = true;
+	r.fin.lastWaltz = 2; // #208: the last waltz is danced, the kill floor is lifted
 	r.addHeat(lord, h, 500);
 	r.hurtEnemy(lord, lord.hp + 1, h, { weapon: 'whip', tags: ['phys'], raw: true });
 	assert.ok(lord.dead, 'the Lord fell');

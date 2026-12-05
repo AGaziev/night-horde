@@ -358,7 +358,7 @@ assert.equal(PROTO, 39); // #208 the waltz telegraphs
 		const hs = [1, 2, 3].map((p) => hero(r, p));
 		hs[0].x = lord.x + 150; hs[0].y = lord.y; // the nearest: the cone points at him
 		hs[1].x = lord.x - 200; hs[1].y = lord.y; // behind
-		hs[2].x = lord.x + 250; hs[2].y = lord.y + 120; // inside the 150° cone farther away
+		hs[2].x = lord.x + 200; hs[2].y = lord.y + 80; // inside the cone, farther away
 		tough(...hs);
 		const got = dmgHits(r);
 		force(r, lord, [['bow']]);
@@ -710,7 +710,7 @@ assert.equal(PROTO, 39); // #208 the waltz telegraphs
 	const o = over(r);
 	assert.ok(r.state === 'over' && o, 'over');
 	assert.ok(o.win === true && o.grade === 2);
-	assert.ok(o.time < o.len - 30, `ends early: ${o.time}`);
+	assert.ok(o.time < o.len - 5, `ends before the dawn: ${o.time}`); // #208: the waltz is danced first (~50 s)
 	const iDawn = r.msgs.findIndex((m) => m.t === 's' && m.fx.some((f) => f[0] === 'dawn')), iOver = r.msgs.indexOf(o);
 	assert.ok(iDawn >= 0 && iDawn < iOver, 'dawn fx before over');
 	const last = r.msgs[iDawn].fx;
