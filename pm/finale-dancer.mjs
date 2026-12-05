@@ -5,13 +5,15 @@
 //
 // Skill (an assumption, not measured on people): `perfect` reads a telegraph 0.2 s after it is drawn and re-plans every
 // tick; `strong` needs 0.3 s, re-plans every 0.1 s and misreads 7% of strikes; `human` 0.45 s, every 0.2 s, 15%.
+// #208 wave 2: caught in «Капкан» it tugs `tug` changes of side a second; it runs to a caught ally with chance `help`;
+// it closes up on its «Цепь» partner and runs away from the others with a «Метка» (or away from a marked ally).
 // dance(room, hero, skill, state) → [vx, vy] (a unit direction or [0, 0] to stand).
 import { PLAYER_RADIUS } from '../app/public/shared/content.js';
 
 export const SKILLS = {
-	perfect: { react: 0.2, miss: 0, every: 0, greed: 1 },
-	strong: { react: 0.3, miss: 0.07, every: 0.1, greed: 0.8 },
-	human: { react: 0.45, miss: 0.15, every: 0.2, greed: 0.5 },
+	perfect: { react: 0.2, miss: 0, every: 0, greed: 1, tug: 12, help: 1 },
+	strong: { react: 0.3, miss: 0.07, every: 0.1, greed: 0.8, tug: 10, help: 0.8 },
+	human: { react: 0.45, miss: 0.15, every: 0.2, greed: 0.5, tug: 6, help: 0.5 },
 };
 const DIRS = Array.from({ length: 16 }, (_, i) => [Math.cos((i / 16) * Math.PI * 2), Math.sin((i / 16) * Math.PI * 2)]);
 const segDist2 = (px, py, ax, ay, bx, by) => {
@@ -26,6 +28,15 @@ export function dance(r, h, skillName = 'strong', state = new Map(), FINALE = nu
 	if (!L || L.dead) return null;
 	let st = state.get(h.pid);
 	if (!st) state.set(h.pid, st = { next: 0, dir: [0, 0], missed: new Set(), seen: new Set() });
+	// Caught: stand and tug (a change of side every 1/tug s, as a player hammering A⇄D).
+	if (h.trap) {
+		if (now >= (st.tugAt ?? 0)) {
+			st.tugAt = now + 1 / (S.tug ?? 6);
+			st.side = st.side === 1 ? -1 : 1;
+			r.handle(h.pid, { t: 'tug', d: st.side });
+		}
+		return [0, 0];
+	}
 	if (now < st.next) return st.dir;
 	st.next = now + S.every;
 	const speed = h.speed * (h.mods?.speedMul ?? 1) * speedAt(h.x, h.y);
@@ -48,9 +59,25 @@ export function dance(r, h, skillName = 'strong', state = new Map(), FINALE = nu
 		const rr = (b.r + PLAYER_RADIUS + 6) ** 2;
 		threats.push([left, (x, y) => (x - b.x) ** 2 + (y - b.y) ** 2 < rr, 3]);
 	}
+	const pulls = []; // #208 wave 2: places to be (a chain partner) or to avoid (a marked ally, the own mark's allies)
 	for (const p of f.hits ?? []) {
 		const left = p.t - now, age = warnOf(p.kind) - left;
 		if (age < S.react || misread(p)) continue;
+		if (p.pair) {
+			if (p.pair.includes(h)) {
+				const o = p.pair[0] === h ? p.pair[1] : p.pair[0], keep = p.max - 60;
+				pulls.push((x, y) => (Math.hypot(x - o.x, y - o.y) > keep ? 3 : 0));
+			}
+			continue;
+		}
+		if (p.marked) {
+			const rr = p.r + PLAYER_RADIUS + 20;
+			if (p.marked.includes(h)) {
+				const others = [...r.heroes.values()].filter((o) => o !== h && o.st === 0);
+				pulls.push((x, y) => (others.some((o) => Math.hypot(x - o.x, y - o.y) < rr) ? 3 : 0));
+			} else pulls.push((x, y) => (p.marked.some((m) => Math.hypot(x - m.x, y - m.y) < rr) ? 3 : 0));
+			continue;
+		}
 		const probe = { x: 0, y: 0, st: 0, pid: h.pid };
 		threats.push([left, (x, y) => { probe.x = x; probe.y = y; return p.test(probe); }, p.kind === 'midnight' ? 6 : 3]);
 	}
@@ -76,7 +103,9 @@ export function dance(r, h, skillName = 'strong', state = new Map(), FINALE = nu
 		st.greedy = Math.random() < S.greed;
 	}
 	const heart = L.bonusT > now && L.bonusR > 0 && st.greedy ? L.bonusR - 40 : 0;
-	const down = [...r.heroes.values()].find((o) => o !== h && o.st === 1 && !o.offline);
+	const caught = [...r.heroes.values()].find((o) => o !== h && o.st === 0 && o.trap);
+	if (caught && st.helpFor !== caught.trap.at) { st.helpFor = caught.trap.at; st.helps = Math.random() < (S.help ?? 0.5); }
+	const down = [...r.heroes.values()].find((o) => o !== h && o.st === 1 && !o.offline) ?? (caught && st.helps ? caught : null);
 	const want = (x, y) => {
 		const d = Math.hypot(x - L.x, y - L.y);
 		let c = 0;
@@ -107,6 +136,7 @@ export function dance(r, h, skillName = 'strong', state = new Map(), FINALE = nu
 			for (const s of shots) if ((x - s.x - s.vx * tt) ** 2 + (y - s.y - s.vy * tt) ** 2 < (PLAYER_RADIUS + 10) ** 2) c += 1;
 		}
 		const [x, y] = inRing(h.x + dir[0] * speed * 0.4, h.y + dir[1] * speed * 0.4);
+		for (const pull of pulls) c += pull(x, y);
 		c += want(x, y) * 0.25;
 		if (c < bc - 1e-9) [bc, best] = [c, dir];
 	}

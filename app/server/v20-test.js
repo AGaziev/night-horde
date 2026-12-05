@@ -43,7 +43,7 @@ function setBuild(r, h, weapons, passives = ['crit', 'might', 'haste', 'regen', 
 const NO_PAIRS = ['orbit', 'flask', 'sickle', 'traps', 'lantern', 'ward']; // no duo pairs, no evolutions with the artifacts above
 
 assert.equal(GAME_VERSION, 'v45');
-assert.equal(PROTO, 39); // #208 the waltz telegraphs
+assert.equal(PROTO, 40); // #208 wave 2: «Капкан» (`tug`)
 
 // --- table: two variants for each plain weapon, one-line descriptions, stats patched only at level 5 ---
 {

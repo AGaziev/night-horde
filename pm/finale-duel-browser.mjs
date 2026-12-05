@@ -35,6 +35,13 @@ const MOMENTS = {
 		['rage', 'g.finale()?.duel === 3'],
 		['midnight', `g.lordNight.some(n => ${k('n')}) && g.lordLights.length > 0`],
 		['whirl', `g.lordWhirls.some(w => ${k('w')})`],
+		// #208 wave 2: «Капкан» (its teeth, then a caught hero), «Цепь», «Метка» (groups), «Двойник» (solo), dawn pips.
+		['trap', `g.lordTraps.some(t => ${k('t')})`],
+		['caught', '(g.latest()?.trap?.length ?? 0) > 0'],
+		['chain', `g.lordChains.some(c => ${k('c')})`],
+		['mark', `g.lordMarks.some(m => ${k('m')})`],
+		['double', 'g.lordCones.length >= 2'],
+		['dawn', '(g.latest()?.dawn?.some(d => d[1] >= 2)) ?? false'],
 		// A group's rage closes the ring (a solo arena keeps its size, so this comes at once).
 		['closed', 'g.finale()?.duel === 3 && g.finale().r - g.finale().r1 < 2 && g.finale().phase >= 3'],
 	],

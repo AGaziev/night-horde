@@ -208,6 +208,7 @@ export class Renderer {
 			this.drawWires(ctx, view.b, now, game); // Растяжка (#148): threads over the crowd, so the cut is visible
 			this.drawWarnEdges(ctx, game, now);
 			this.drawPlayers(ctx, game, now);
+			this.drawWaltzHeroes(ctx, game, now);
 			this.drawOrbits(ctx, game, tm);
 			this.drawProjectiles(ctx, game, now);
 			this.drawOrbs(ctx, game, now);
@@ -230,6 +231,7 @@ export class Renderer {
 		}
 
 		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+		if (inGame) this.drawTugZones(ctx, game, now, w, h);
 		if (inGame && game.evoFlash && !lite) {
 			// Own evolution: a 120 ms full-screen flash in the weapon colour.
 			ctx.globalAlpha = 0.35 * (1 - game.evoFlash.t / 0.12);
@@ -2183,6 +2185,147 @@ export class Renderer {
 			ctx.strokeStyle = 'rgba(206,147,216,0.95)';
 			ctx.stroke();
 		}
+	}
+
+	// #208 wave 2 «Вальс на всех» around the heroes: the teeth of «Капкан» (a grey windup: not red — it catches, it does
+	// not hit), the caught (the atlas trap under him, a progress ring, «A ⇄ D», the chain icon), «Цепь» between two heroes
+	// (atlas links, cracked when too far), «Метка» (a ring of its burst around the marked one), «Рассветная метка» pips.
+	drawWaltzHeroes(ctx, game, now) {
+		const traps = game.lordTraps, chains = game.lordChains, marks = game.lordMarks, snap = game.latest?.();
+		if (!traps?.length && !chains?.length && !marks?.length && !snap?.trap && !snap?.dawn) return;
+		const sp = this.sprites?.ready ? this.sprites : null, pos = this.tmpW ??= { x: 0, y: 0 }, pos2 = this.tmpW2 ??= { x: 0, y: 0 };
+		for (const t of traps ?? []) {
+			const k = Math.min(1, t.t / t.life);
+			ctx.beginPath();
+			ctx.arc(t.x, t.y, t.r, 0, TAU);
+			ctx.fillStyle = `rgba(144,164,174,${(0.12 + 0.18 * k).toFixed(2)})`;
+			ctx.fill();
+			ctx.lineWidth = 3;
+			ctx.strokeStyle = 'rgba(20,20,30,0.6)';
+			ctx.stroke();
+			ctx.lineWidth = 2;
+			ctx.strokeStyle = 'rgba(207,216,220,0.95)';
+			ctx.stroke();
+			// The teeth close in towards the middle as the windup fills.
+			ctx.beginPath();
+			const inner = t.r * (1 - 0.75 * k);
+			for (let i = 0; i < 12; i++) {
+				const a = (i / 12) * TAU;
+				ctx.moveTo(t.x + Math.cos(a) * t.r, t.y + Math.sin(a) * t.r);
+				ctx.lineTo(t.x + Math.cos(a + 0.13) * inner, t.y + Math.sin(a + 0.13) * inner);
+			}
+			ctx.lineWidth = 3;
+			ctx.strokeStyle = 'rgba(207,216,220,0.9)';
+			ctx.stroke();
+		}
+		for (const c of chains ?? []) {
+			const a = game.playerPos(c.a, pos), b = a && game.playerPos(c.b, pos2);
+			if (!a || !b) continue;
+			const d = Math.hypot(b.x - a.x, b.y - a.y), far = d > c.max, ang = Math.atan2(b.y - a.y, b.x - a.x);
+			const link = sp?.get('lord_chain');
+			if (link) {
+				const step = link.cw * 0.5, n = Math.max(1, Math.floor(d / step));
+				for (let i = 0; i <= n; i++) {
+					ctx.save();
+					ctx.translate(a.x + (b.x - a.x) * (i / n), a.y + (b.y - a.y) * (i / n));
+					ctx.rotate(ang);
+					blit(ctx, link, far ? 1 : 0, 0, 0, ART, false);
+					ctx.restore();
+				}
+			} else {
+				ctx.beginPath();
+				ctx.moveTo(a.x, a.y);
+				ctx.lineTo(b.x, b.y);
+				ctx.lineWidth = 4;
+				ctx.strokeStyle = far ? 'rgba(255,138,128,0.9)' : 'rgba(176,190,197,0.9)';
+				ctx.setLineDash([8, 6]);
+				ctx.stroke();
+				ctx.setLineDash([]);
+			}
+			// The countdown: a ring at each end; red while they are too far apart.
+			const k = Math.min(1, c.t / c.life);
+			for (const p of [a, b]) {
+				ctx.beginPath();
+				ctx.arc(p.x, p.y, 24, -Math.PI / 2, -Math.PI / 2 + TAU * k);
+				ctx.lineWidth = 3;
+				ctx.strokeStyle = far ? 'rgba(255,82,82,0.95)' : 'rgba(207,216,220,0.95)';
+				ctx.stroke();
+			}
+		}
+		for (const m of marks ?? []) {
+			const p = game.playerPos(m.pid, pos);
+			if (!p) continue;
+			const k = Math.min(1, m.t / m.life);
+			ctx.beginPath();
+			ctx.arc(p.x, p.y, m.r, 0, TAU);
+			ctx.fillStyle = `rgba(239,83,80,${(0.08 + 0.17 * k).toFixed(2)})`;
+			ctx.fill();
+			ctx.lineWidth = 2;
+			ctx.strokeStyle = 'rgba(255,82,82,0.9)';
+			ctx.setLineDash([10, 6]);
+			ctx.lineDashOffset = -now * 50;
+			ctx.stroke();
+			ctx.setLineDash([]);
+			ctx.beginPath();
+			ctx.arc(p.x, p.y, m.r * k, 0, TAU);
+			ctx.stroke();
+		}
+		for (const row of snap?.trap ?? []) {
+			const pid = row[0] | 0, x = +row[1], y = +row[2], t = game.trapOf(pid);
+			const trap = sp?.get('lord_trap');
+			if (trap) blit(ctx, trap, 3, x, y + 6, ART, false);
+			const k = t && t.need ? Math.min(1, t.done / t.need) : 0;
+			ctx.beginPath();
+			ctx.arc(x, y, 30, 0, TAU);
+			ctx.lineWidth = 5;
+			ctx.strokeStyle = 'rgba(20,20,30,0.6)';
+			ctx.stroke();
+			ctx.beginPath();
+			ctx.arc(x, y, 30, -Math.PI / 2, -Math.PI / 2 + TAU * k);
+			ctx.lineWidth = 4;
+			ctx.strokeStyle = 'rgba(255,204,128,0.95)';
+			ctx.stroke();
+			const icon = sp?.get('lord_chain_icon');
+			if (icon) blit(ctx, icon, 0, x, y - 46, ART * 1.4, false);
+			if (pid === game.me) {
+				ctx.font = 'bold 16px sans-serif';
+				ctx.textAlign = 'center';
+				ctx.lineWidth = 4;
+				ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+				const text = globalThis.matchMedia?.('(hover: none)')?.matches ? '◀ тапайте ▶' : 'A ⇄ D';
+				ctx.strokeText(text, x, y - 62);
+				ctx.fillStyle = '#ffe0b2';
+				ctx.fillText(text, x, y - 62);
+			}
+		}
+		// «Рассветная метка»: 1–3 gold pips over the hero.
+		for (const d of snap?.dawn ?? []) {
+			const p = game.playerPos(d[0] | 0, pos);
+			if (!p) continue;
+			for (let i = 0; i < (d[1] | 0); i++) {
+				ctx.beginPath();
+				ctx.arc(p.x + (i - ((d[1] | 0) - 1) / 2) * 10, p.y - 38, 3.5, 0, TAU);
+				ctx.fillStyle = '#ffe082';
+				ctx.fill();
+				ctx.lineWidth = 1.5;
+				ctx.strokeStyle = 'rgba(40,20,0,0.8)';
+				ctx.stroke();
+			}
+		}
+	}
+
+	// #208 wave 2: caught on a phone — the two halves of the screen to tap in turn (a screen-space hint, no input itself).
+	drawTugZones(ctx, game, now, w, h) {
+		if (!game.myTrap?.() || !globalThis.matchMedia?.('(hover: none)')?.matches) return;
+		const p = 0.5 + 0.5 * Math.sin(now * 10), zw = Math.round(w / 3);
+		ctx.fillStyle = `rgba(255,224,178,${(0.06 + 0.06 * p).toFixed(3)})`;
+		ctx.fillRect(0, 0, zw, h);
+		ctx.fillRect(w - zw, 0, zw, h);
+		ctx.font = 'bold 44px sans-serif';
+		ctx.textAlign = 'center';
+		ctx.fillStyle = 'rgba(255,224,178,0.75)';
+		ctx.fillText('◀', zw / 2, h / 2);
+		ctx.fillText('▶', w - zw / 2, h / 2);
 	}
 
 	// «Вихрь»: where every arm's needles will be when the spout stops — an Archimedean spiral per arm (r = speed · age).
