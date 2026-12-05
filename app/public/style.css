@@ -1126,11 +1126,14 @@ input[type="text"]:focus { border-color: var(--accent); }
    to the bottom. */
 @media (max-height: 500px) {
 	.levelup { top: max(calc(env(safe-area-inset-top) + 56px), var(--levelup-top, 0px)); bottom: max(4px, env(safe-area-inset-bottom)); max-height: none; }
-	/* The title and the two actions share the first row, the slot counts go under them. */
-	.levelup:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; align-content: start; }
-	.levelup > * { grid-column: 1 / -1; }
-	.levelup .levelup-title { grid-column: 1; grid-row: 1; margin: 0 0 0 4px; font-size: 0.95rem; text-align: left; }
-	.levelup .levelup-actions { grid-column: 2; grid-row: 1; margin: 0; justify-content: flex-end; flex-wrap: nowrap; }
+	/* The title and the two actions share the first row, the slot counts go under them. #248: a wrapping flex row, not
+	   a grid — the «▾ ещё ниже» cue (::after, sticky) then takes a full-width last row and follows the lower edge; in a
+	   grid it stuck to its own cell under the first card. */
+	.levelup:not([hidden]) { display: flex; flex-flow: row wrap; align-items: center; column-gap: 10px; align-content: flex-start; }
+	.levelup > * { flex: 0 0 100%; min-width: 0; }
+	.levelup .levelup-title { flex: 1 1 0; min-width: 0; margin: 0 0 0 4px; font-size: 0.95rem; text-align: left; }
+	.levelup .levelup-actions { flex: 0 0 auto; margin: 0; justify-content: flex-end; flex-wrap: nowrap; }
+	.levelup.more::after { flex: 0 0 calc(100% + 12px); }
 	.levelup .levelup-actions .btn { flex: 0 1 auto; min-width: 0; padding: 6px 10px; font-size: 0.75rem; white-space: nowrap; }
 	.levelup .levelup-actions kbd { display: none; }
 	.levelup .levelup-slots { margin: 2px 0 4px; font-size: 0.7rem; }
