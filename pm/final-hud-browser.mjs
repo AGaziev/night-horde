@@ -81,7 +81,7 @@ try {
 			const m = await measure(A);
 			await A.screenshot({ path: path.join(out, `${tag}.png`) });
 			// Two toasts of a fight on top: on a phone they stay off the boss bar and 40 px above the hero's head (320×568 shows
-			// only the newest).
+			// only the newest; so does 568×320 with the command row at the bottom edge, #256).
 			await A.evaluate(() => { __nh.ui.bannerUntil = 0; document.getElementById('toasts').replaceChildren(); }); await A.evaluate(() => ['Элита: Вампирская — в награду сундук или золото', 'Аванпост 2 зачищен. Сундук даст команде опыт и лечение'].forEach((t) => __nh.ui.toast(t, 'info')));
 			await wait(400);
 			const toasts = await A.evaluate(() => [...document.querySelectorAll('#toasts .toast')].map((n) => n.getBoundingClientRect()).filter((b) => b.height).map((b) => ({ x: b.x, y: b.y, w: b.width, h: b.height })));
@@ -107,7 +107,7 @@ if (!process.env.NO_ASSERT) {
 		assert.deepEqual(r.overlaps, [], `${r.tag}: HUD parts overlap`);
 		assert.equal(r.modeLines, 1, `${r.tag}: the mode line on one line`);
 		assert.equal(r.bossLines, 1, `${r.tag}: the boss name on one line`);
-		if (r.touch) assert.deepEqual(r.toasts, { n: r.tag.endsWith('320x568') ? 1 : 2, onBoss: false, onHead: false }, `${r.tag}: toasts off the boss bar and the hero's head`);
+		if (r.touch) assert.deepEqual(r.toasts, { n: /320x568|568x320/.test(r.tag) ? 1 : 2, onBoss: false, onHead: false }, `${r.tag}: toasts off the boss bar and the hero's head`);
 		if (r.touch && r.landscape) assert.ok(r.top <= r.third, `${r.tag}: the top block ends at ${r.top}, a third is ${r.third}`);
 	}
 	console.log('Final HUD: clock, mode, dawn plate, outposts, boss bar and slot rows apart; landscape top block within a third: OK');
