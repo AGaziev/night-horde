@@ -231,7 +231,7 @@
 				<div id="hud-passives" class="hud-icons hud-icons-small"></div>
 				<div id="hud-relics" class="hud-icons hud-icons-small" hidden></div>
 				<div id="hud-embers" class="hud-embers" hidden></div>
-				<div id="hud-syn" class="hud-syn" hidden></div>
+				<button id="hud-syn" class="hud-syn hud-hint-btn" type="button" aria-describedby="hud-syn-tip" aria-controls="hud-syn-tip" aria-expanded="false" hidden></button>
 				<div id="hud-trophy" class="hud-trophy" hidden title="До конца забега, без слота. Бонус умножает урон оружия и размер атак.">⚑ Знамя победителя<br>Урон ×1,25 · размер атак ×1,15</div>
 			</div>
 			<div class="hud-center">
@@ -255,7 +255,7 @@
 				</div>
 				<ul id="hud-allies" class="hud-allies"></ul>
 			</div>
-			<div id="hud-support" class="hud-syn" aria-label="Вклад поддержки" hidden></div>
+			<button id="hud-support" class="hud-syn hud-hint-btn" type="button" aria-describedby="hud-support-tip" aria-controls="hud-support-tip" aria-expanded="false" hidden></button>
 			<div class="hud-challenge" aria-live="polite">
 				<div id="hud-daily" class="hud-mode" hidden></div>
 				<div id="hud-swarm" class="hud-mode" hidden></div>
@@ -269,6 +269,16 @@
 		<div id="hud-boss" class="hud-boss" hidden>
 			<div class="hud-boss-name" id="hud-boss-name">Владыка ночи</div>
 			<div class="hud-boss-bar"><div id="hud-boss-fill"></div><i class="hud-boss-mark"></i><i class="hud-boss-mark m3"></i></div>
+		</div>
+		<!-- #200: what the support and synergy lines count; a tap or a click on the line opens it, hover shows it on desktop. -->
+		<div id="hud-support-tip" class="hud-tip" role="tooltip" hidden>
+			<p><b>Метки союзникам</b> — дополнительный урон других героев по врагам с вашей меткой.</p>
+			<p><b>Лечение</b> — здоровье, которое вы вернули себе и союзникам, без излишка сверх максимума.</p>
+			<p><b>Блок</b> — урон, поглощённый вашими щитами и блоками, в том числе щитом союзнику.</p>
+			<p><b>Контроль, с</b> — секунды по всем врагам, когда ваши замедления, корни, заморозки и притяжение реально их сдерживали.</p>
+		</div>
+		<div id="hud-syn-tip" class="hud-tip" role="tooltip" hidden>
+			<p><b>Слаженность</b> — бонус к урону всего отряда: +4% за каждую разную связку у героев, не больше +20%.</p>
 		</div>
 		<div id="hud-down" class="hud-down" hidden>
 			<span id="hud-down-text" role="status" aria-live="polite">Вы повержены — ждите, пока союзник поднимет вас</span>

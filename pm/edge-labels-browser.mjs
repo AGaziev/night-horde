@@ -51,13 +51,28 @@ try {
 			return { labels, W: innerWidth, H: innerHeight };
 		});
 		await A.screenshot({ path: path.join(out, `${name}.png`) });
+		// With a burst of four toasts (#191: on desktop a shelf on the right) the captions stay readable: the allies write
+		// again and the toasts come at the same moment.
+		await Promise.all(pages.slice(1).map((p, i) => p.evaluate((text) => __nh.net.send({ t: 'chat', text, cid: 'edge2-' + Math.random().toString(36).slice(2) }), SAY[(i + 1) % SAY.length])));
+		await A.waitForFunction((n) => [...document.querySelectorAll('.fx-arrow-chat')].filter((e) => e.style.display !== 'none').length >= n, NAMES.length - 1, { timeout: 8000 }).catch(() => {});
+		const toasted = await A.evaluate(() => {
+			['Элита: Вампирская — в награду сундук или золото', 'Аванпост 2 зачищен. Сундук даст команде опыт и лечение',
+				'≈ Сродство «Пламя и лёд»: Огненный посох + Ледяной шип — заморозка горит дольше и наносит урон по площади', 'Владыка поглотил орду']
+				.forEach((t) => __nh.ui.toast(t, 'info'));
+			return new Promise((done) => setTimeout(() => {
+				const box = (n) => { const b = n.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; };
+				done({ toasts: [...document.querySelectorAll('#toasts .toast')].map(box).filter((b) => b.h), labels: [...document.querySelectorAll('.fx-arrow-chat')].filter((e) => e.style.display !== 'none').map((e) => box(e.querySelector('span'))) });
+			}, 400));
+		});
+		await A.screenshot({ path: path.join(out, `${name}-toasts.png`) });
+		const underToasts = toasted.labels.filter((l) => toasted.toasts.some((t) => hit(l, t))).length, toastedLabels = toasted.labels.length;
 		const overlaps = [];
 		for (let i = 0; i < m.labels.length; i++) for (let j = i + 1; j < m.labels.length; j++) if (hit(m.labels[i], m.labels[j])) overlaps.push(`${i}×${j}`);
 		const outside = m.labels.filter((l) => l.x < -0.5 || l.y < -0.5 || l.x + l.w > m.W + 0.5 || l.y + l.h > m.H + 0.5).length;
 		const authors = NAMES.slice(1).filter((n) => m.labels.some((l) => l.text.includes(n)));
 		const east = m.labels.every((l) => l.ax > m.W * 0.6);
-		results.push({ view: name, shown: m.labels.length, overlaps, outside, authors, east, labels: m.labels.map((l) => ({ text: l.text, x: Math.round(l.x), y: Math.round(l.y), w: Math.round(l.w), h: Math.round(l.h) })) });
-		console.log(name, JSON.stringify({ shown: m.labels.length, overlaps, outside, authors: authors.length, east }));
+		results.push({ view: name, underToasts, toastedLabels, shown: m.labels.length, overlaps, outside, authors, east, labels: m.labels.map((l) => ({ text: l.text, x: Math.round(l.x), y: Math.round(l.y), w: Math.round(l.w), h: Math.round(l.h) })) });
+		console.log(name, JSON.stringify({ underToasts, toastedLabels, shown: m.labels.length, overlaps, outside, authors: authors.length, east }));
 		for (const p of pages) await p.context().close();
 	}
 } finally { await browser?.close(); child.kill(); await exited; fs.rmSync(dir, { recursive: true, force: true }); }
@@ -70,6 +85,8 @@ if (!process.env.NO_ASSERT) {
 		assert.equal(r.outside, 0, `${r.view}: captions off the screen`);
 		assert.equal(r.authors.length, NAMES.length - 1, `${r.view}: every author named`);
 		assert.ok(r.east, `${r.view}: arrows still point east`);
+		assert.equal(r.toastedLabels, NAMES.length - 1, `${r.view}: captions shown with the toasts`);
+		if (r.view.startsWith('desktop')) assert.equal(r.underToasts, 0, `${r.view}: captions under the toast shelf`);
 	}
 	console.log('Edge chat captions: apart, on the screen, every author named, arrows on the allies: OK');
 }

@@ -334,6 +334,8 @@ addEventListener('keydown', (e) => {
 		return;
 	}
 	if (e.code !== 'Escape' || e.repeat) return;
+	// #200: Esc with a HUD hint open only closes it.
+	if (ui.closeHudTip()) return;
 	// Esc with the sound and visuals panel open only closes it and gives the keys back to the hero.
 	if (!$('snd-panel').hidden) {
 		toggleSoundPanel(false);

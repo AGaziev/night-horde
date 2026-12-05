@@ -121,6 +121,7 @@ export class UI {
 		$('levelup-reroll').addEventListener('click', () => this.onReroll && this.onReroll());
 		$('levelup-skip').addEventListener('click', () => this.onSkip && this.onSkip());
 		$('levelup-continue').addEventListener('click', () => this.closeForge());
+		this.bindHudHints();
 		// #190: a panel taller than the screen marks that it scrolls until its end is in view.
 		this.levelup.addEventListener('scroll', () => this.levelupMore(), { passive: true });
 		this.levelupResize = new ResizeObserver(() => this.levelupMore());
@@ -135,6 +136,7 @@ export class UI {
 		this.screen = name;
 		for (const [k, node] of Object.entries(this.screens)) node.hidden = k !== name;
 		this.hud.hidden = name !== 'game' && name !== 'over';
+		this.closeHudTip();
 		this.resetCaravan();
 		if (name !== 'game' && name !== 'late') this.hideOffer();
 		if (name !== 'late') clearInterval(this.lateTimer);
@@ -584,6 +586,7 @@ export class UI {
 	// Solo pause overlay.
 	showPause(on) {
 		$('pause').hidden = !on;
+		if (on) this.closeHudTip();
 		if (on) {
 			$('pause-sub').textContent = this.modeText || '';
 			$('pause-resume').focus({ preventScroll: true });
@@ -831,6 +834,7 @@ export class UI {
 			add(card, c, i);
 		});
 		box.style.gridTemplateColumns = `repeat(${Math.max(1, choices.length)}, 1fr)`;
+		this.closeHudTip();
 		this.levelup.hidden = false;
 		this.placeOffer(true);
 		this.levelupMore();
@@ -1244,6 +1248,7 @@ export class UI {
 		const support = snap.support?.find(([pid]) => pid === game.me);
 		const parts = support ? [[support[5], 'Метки союзникам'], [support[2], 'Лечение'], [support[3], 'Блок'], [support[4], 'Контроль, с']].filter(([n])=>n>0).map(([n,label])=>`${label}: ${Math.round(n).toLocaleString('ru-RU')}`) : [];
 		this.set('hud-support', 'hidden', !parts.length);
+		if (!parts.length && this.hudTip?.btn.id === 'hud-support') this.closeHudTip();
 		this.set('hud-support', 'text', parts.join(' · '));
 		if (row) {
 			const xpNext = row[P.xpNext] || 1;
@@ -1322,6 +1327,7 @@ export class UI {
 		}
 
 		this.set('hud-syn', 'hidden', !(game.syn > 0));
+		if (!(game.syn > 0) && this.hudTip?.btn.id === 'hud-syn') this.closeHudTip();
 		if (game.syn > 0) this.set('hud-syn', 'text', `Слаженность +${game.syn}%`);
 
 		// Allies.
@@ -1443,6 +1449,59 @@ export class UI {
 		box.style.top = `${Math.round(best.top)}px`;
 		if (best.i) { box.style.left = `${Math.round(best.x0)}px`; box.style.width = `${Math.round(best.x1 - best.x0)}px`; box.style.transform = 'none'; }
 		root.style.setProperty('--hud-boss-bottom', `${Math.round(box.getBoundingClientRect().bottom)}px`);
+	}
+
+	// #200: «Слаженность» and the support line («Метки союзникам», «Лечение», «Блок», «Контроль, с») explain themselves.
+	// Desktop with a mouse: the native title on hover. A click or a tap toggles a short panel under the line (above it
+	// near the bottom); it closes on a second tap, a tap elsewhere, Esc, the pause, an offer, a screen change, when the
+	// line goes away, or after 8 s. The panel takes no touches, so the fight goes on under it.
+	bindHudHints() {
+		const hover = typeof globalThis.matchMedia === 'function' && matchMedia('(hover: hover) and (pointer: fine)').matches;
+		for (const [btnId, tipId] of [['hud-support', 'hud-support-tip'], ['hud-syn', 'hud-syn-tip']]) {
+			const btn = $(btnId), tip = $(tipId);
+			if (!btn || !tip) continue;
+			if (hover) btn.title = [...tip.querySelectorAll('p')].map((p) => p.textContent.trim()).join('\n');
+			btn.addEventListener('click', (e) => {
+				if (this.hudTip?.btn === btn) this.closeHudTip(); else this.openHudTip(btn, tip);
+				// A pointer tap gives the keys back to the hero (Space is the dash); the keyboard keeps its focus.
+				if (e.detail > 0) btn.blur();
+			});
+		}
+		document.addEventListener('pointerdown', (e) => {
+			if (this.hudTip && !this.hudTip.btn.contains(e.target)) this.closeHudTip();
+		}, true);
+	}
+
+	openHudTip(btn, tip) {
+		this.closeHudTip();
+		tip.hidden = false;
+		btn.setAttribute('aria-expanded', 'true');
+		// The line's text, not the taller touch target around it.
+		const range = document.createRange(); range.selectNodeContents(btn);
+		const b = btn.firstChild ? range.getBoundingClientRect() : btn.getBoundingClientRect(), W = innerWidth, H = innerHeight;
+		// Right of the sound button (it ends at 50 px), as wide as the screen allows.
+		const left = 56, width = Math.min(420, W - left - 8);
+		tip.style.width = `${width}px`;
+		tip.style.left = `${Math.round(Math.max(left, Math.min(b.left, W - width - 8)))}px`;
+		const h = tip.getBoundingClientRect().height, x0 = parseFloat(tip.style.left), x1 = x0 + width;
+		// Under the line or over it, whichever stays on the screen and off the buttons, the boss bar and the clock.
+		const keep = [$('snd'), $('hud-marks'), $('hud-dash'), $('hud-item'), document.querySelector('.fx-minimap'), $('hud-boss'), document.querySelector('.hud-center')]
+			.filter((n) => n && !n.closest('[hidden]') && n.getClientRects().length).map((n) => n.getBoundingClientRect());
+		const cost = (y) => (y < 8 || y + h > H - 8 ? Infinity : keep.reduce((sum, r) => sum + Math.max(0, Math.min(x1, r.right) - Math.max(x0, r.left)) * Math.max(0, Math.min(y + h, r.bottom) - Math.max(y, r.top)), 0));
+		const below = b.bottom + 6, above = b.top - 6 - h;
+		tip.style.top = `${Math.round(cost(above) < cost(below) ? above : below)}px`;
+		this.hudTip = { btn, tip, timer: setTimeout(() => this.closeHudTip(), 8000) };
+	}
+
+	// Returns true when a panel was open (Esc then closes only it).
+	closeHudTip() {
+		const t = this.hudTip;
+		if (!t) return false;
+		clearTimeout(t.timer);
+		t.tip.hidden = true;
+		t.btn.setAttribute('aria-expanded', 'false');
+		this.hudTip = null;
+		return true;
 	}
 
 	// #190: on a phone the offer starts under the HUD lines it would otherwise cover (the clock, the mode and dawn lines,
