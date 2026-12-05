@@ -326,8 +326,23 @@ input[type="text"]:focus { border-color: var(--accent); }
 /* Landscape phones (#16): the dash at 120px from the bottom sat on the 104px minimap. Move it (and the command row
    above it) to the bottom edge left of the minimap, where the right thumb rests. */
 @media (max-height: 500px) {
-	.hud-dash { right: calc(max(8px, env(safe-area-inset-right)) + var(--minimap) + 12px); bottom: calc(max(6px, env(safe-area-inset-bottom)) + 26px); }
-	.hud-marks { right: calc(max(8px, env(safe-area-inset-right)) + var(--minimap) + 12px); bottom: calc(max(6px, env(safe-area-inset-bottom)) + 90px); }
+	.hud-dash { right: calc(max(8px, env(safe-area-inset-right)) + var(--minimap) + 12px); bottom: calc(max(6px, env(safe-area-inset-bottom)) + 20px); }
+	/* #256: the field around the hero stays free. The command row goes to the bottom-left edge beside the chat button
+	   (44 px buttons), the item becomes a 48 px glyph over the dash; the dash keeps the right edge left of the minimap.
+	   The downed panel stands between them, off the command row (#239). */
+	.hud-marks { right: auto; left: calc(max(6px, env(safe-area-inset-left)) + 50px); bottom: max(6px, env(safe-area-inset-bottom)); }
+	.hud-mark { width: 44px; min-height: 44px; }
+	.hud-item { right: calc(max(8px, env(safe-area-inset-right)) + var(--minimap) + 12px); bottom: calc(max(6px, env(safe-area-inset-bottom)) + 90px); min-width: 48px; width: 48px; max-width: 48px; padding: 2px; font-size: 14px; line-height: 1; white-space: nowrap; overflow: hidden; }
+	.hud-down, #hud:has(#hud-marks:not([hidden])) .hud-down {
+		left: calc(max(6px, env(safe-area-inset-left)) + 50px); right: calc(max(8px, env(safe-area-inset-right)) + var(--minimap) + 68px);
+		bottom: calc(22% + 8px); transform: none; width: auto; max-width: none;
+	}
+}
+/* #256: a very short landscape (568×320): the 76 px minimap of portrait phones and a 44 px dash keep the dash 120 px
+   from the hero. */
+@media (max-height: 340px) {
+	:root { --minimap: 76px; }
+	.hud-dash { min-height: 44px; }
 }
 .hud-marks-live { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .hud-xp {
@@ -826,6 +841,16 @@ input[type="text"]:focus { border-color: var(--accent); }
 		align-items: flex-end;
 	}
 }
+/* #256: in landscape with the command row at the bottom-left edge, toasts at the bottom edge start right of it; on a
+   very short landscape only the newest one fits there. */
+@media (max-height: 500px) {
+	body:has(#hud-marks:not([hidden])):has(#hud-peak:not([hidden])) .toasts,
+	body:has(#hud-marks:not([hidden])):has(#hud-boss:not([hidden])) .toasts { left: calc(max(6px, env(safe-area-inset-left)) + 202px); }
+}
+@media (max-height: 360px) {
+	body:has(#hud-marks:not([hidden])):has(#hud-peak:not([hidden])) .toast:nth-last-child(n+2),
+	body:has(#hud-marks:not([hidden])):has(#hud-boss:not([hidden])) .toast:nth-last-child(n+2) { display: none; }
+}
 /* #189: the finale HUD on phones. The mode line keeps one line: a narrow portrait phone drops the run length (the clock
    and the dawn plate tell the time), the outposts line stays inside the centre column. */
 @media (max-width: 560px) and (min-height: 501px) {
@@ -1126,11 +1151,14 @@ input[type="text"]:focus { border-color: var(--accent); }
    to the bottom. */
 @media (max-height: 500px) {
 	.levelup { top: max(calc(env(safe-area-inset-top) + 56px), var(--levelup-top, 0px)); bottom: max(4px, env(safe-area-inset-bottom)); max-height: none; }
-	/* The title and the two actions share the first row, the slot counts go under them. */
-	.levelup:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; align-content: start; }
-	.levelup > * { grid-column: 1 / -1; }
-	.levelup .levelup-title { grid-column: 1; grid-row: 1; margin: 0 0 0 4px; font-size: 0.95rem; text-align: left; }
-	.levelup .levelup-actions { grid-column: 2; grid-row: 1; margin: 0; justify-content: flex-end; flex-wrap: nowrap; }
+	/* The title and the two actions share the first row, the slot counts go under them. #248: a wrapping flex row, not
+	   a grid — the «▾ ещё ниже» cue (::after, sticky) then takes a full-width last row and follows the lower edge; in a
+	   grid it stuck to its own cell under the first card. */
+	.levelup:not([hidden]) { display: flex; flex-flow: row wrap; align-items: center; column-gap: 10px; align-content: flex-start; }
+	.levelup > * { flex: 0 0 100%; min-width: 0; }
+	.levelup .levelup-title { flex: 1 1 0; min-width: 0; margin: 0 0 0 4px; font-size: 0.95rem; text-align: left; }
+	.levelup .levelup-actions { flex: 0 0 auto; margin: 0; justify-content: flex-end; flex-wrap: nowrap; }
+	.levelup.more::after { flex: 0 0 calc(100% + 12px); }
 	.levelup .levelup-actions .btn { flex: 0 1 auto; min-width: 0; padding: 6px 10px; font-size: 0.75rem; white-space: nowrap; }
 	.levelup .levelup-actions kbd { display: none; }
 	.levelup .levelup-slots { margin: 2px 0 4px; font-size: 0.7rem; }

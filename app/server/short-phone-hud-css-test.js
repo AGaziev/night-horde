@@ -18,7 +18,7 @@ assert.match(block, /\.hud-item \{ min-width: 48px; width: 48px; max-width: 48px
 assert.match(block, /#hud:has\(#hud-marks:not\(\[hidden\]\)\) \.hud-down \{ bottom: calc\(max\(6px, env\(safe-area-inset-bottom\)\) \+ 150px\); \}/);
 // main.js: the same query, a glyph label there, the full name for screen readers everywhere.
 assert.ok(main.includes(`const shortPortrait = matchMedia('${QUERY}');`), 'main.js uses the CSS query');
-assert.match(main, /const label = shortPortrait\.matches \? \(left \? `\$\{R\.icon\} \$\{left\}` : R\.icon\)/);
+assert.match(main, /const compact = shortPortrait\.matches \|\| shortLandscape\.matches;\s*const label = compact \? \(left \? `\$\{R\.icon\} \$\{left\}` : R\.icon\)/);
 assert.match(main, /const accessible = left \? `\$\{R\.name\}, перезарядка/);
 // Other sizes: the base places and the landscape block are untouched.
 assert.match(css, /--dash-bottom: max\(120px,/);
