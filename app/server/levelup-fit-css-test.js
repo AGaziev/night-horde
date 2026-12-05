@@ -30,7 +30,7 @@ assert.match(landscape, /\.levelup \.card \{ padding: 16px 6px 6px; gap: 2px; \}
 assert.match(ui, /const PHONE_OFFER = '\(max-width: 560px\), \(max-height: 500px\)';/);
 assert.match(ui, /root\.style\.setProperty\('--levelup-top', `\$\{top\}px`\)/);
 assert.match(ui, /this\.placeOffer\(true\);\s*this\.levelupMore\(\);/, 'placed when the offer opens');
-assert.match(ui, /this\.placeBoss\(!!boss\);\s*this\.placeOffer\(false\);/, 'followed while it stays open');
+assert.match(ui, /this\.placeBoss\(!!boss\);\s*this\.placeToasts\(\);\s*this\.placeOffer\(false\);/, 'followed while it stays open');
 assert.match(ui, /p\.classList\.toggle\('more', !p\.hidden && p\.scrollTop \+ p\.clientHeight < p\.scrollHeight - 2\);/);
 assert.match(ui, /this\.levelup\.addEventListener\('scroll', \(\) => this\.levelupMore\(\), \{ passive: true \}\);/);
 assert.match(ui, /this\.levelupResize\.observe\(\$\('levelup-cards'\)\);/);

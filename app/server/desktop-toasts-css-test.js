@@ -13,7 +13,7 @@ assert.match(block, /\.toasts \{ top: calc\(var\(--hud-rail-top, 152px\) \+ 8px\
 assert.match(block, /body:has\(#levelup:not\(\[hidden\]\)\) \.toast:nth-last-child\(n\+3\) \{ display: none; \}/);
 // ui.js: the same media, the line under the top HUD and the boss bar, read on changes only.
 assert.match(ui, /const DESKTOP_RAIL = '\(min-width: 1000px\) and \(min-height: 501px\)';/);
-assert.match(ui, /this\.placeBoss\(!!boss\);\s*this\.placeOffer\(false\);\s*this\.placeRail\(\);/);
+assert.match(ui, /this\.placeBoss\(!!boss\);\s*this\.placeToasts\(\);\s*this\.placeOffer\(false\);\s*this\.placeRail\(\);/);
 assert.match(ui, /for \(const n of document\.querySelectorAll\('\.hud-top, #hud-boss'\)\) this\.railObserver\.observe\(n\);/);
 assert.match(ui, /root\.style\.setProperty\('--hud-rail-top', `\$\{top\}px`\)/);
 // The base rule (#128 phones build on it) and ui.js's four toasts are untouched.
