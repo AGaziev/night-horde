@@ -464,5 +464,47 @@
     ],
     "bodyRadius": 14,
     "mask": "spearmaiden_mask.png"
+  },
+  "ember_flame": {
+    "file": "ember_flame.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 4,
+    "fps": 10,
+    "anchor": [
+      32,
+      56
+    ],
+    "bodyRadius": 14
+  },
+  "ember_flame_hot": {
+    "file": "ember_flame_hot.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 4,
+    "fps": 12,
+    "anchor": [
+      32,
+      56
+    ],
+    "bodyRadius": 14
+  },
+  "ember_coal": {
+    "file": "ember_coal.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 4,
+    "fps": 12,
+    "anchor": [
+      16,
+      16
+    ],
+    "bodyRadius": 4
   }
 }

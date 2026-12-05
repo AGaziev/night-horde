@@ -52,7 +52,7 @@ function makeStore(backend, t0 = Date.UTC(2026, 10, 10, 12)) {
 	return { st, clock };
 }
 
-assert.equal(GAME_VERSION, 'v43');
+assert.equal(GAME_VERSION, 'v44');
 assert.equal(PROTO, 38); // #151 items: the active item button
 
 // --- ids: only plain numbers are portal users ---
