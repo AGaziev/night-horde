@@ -3311,6 +3311,7 @@ export class Room {
 				if (!this.lordLive(e, ep) || e.bs !== 'open') return;
 				const x = e.x, y = e.y;
 				this.finFx(['warn', Math.round(x), Math.round(y), S.r, round3(S.warn)]);
+				this.fx.push(['lcue', 'slap', Math.round(x), Math.round(y)]); // #262: its own heavy windup, not the common click
 				this.runLog?.finAttack('slap');
 				this.waltzHit(this.time + S.warn, 'slap', 'boss:slap', S.pct, this.waltzAlive(), (h) => dist2(h.x, h.y, x, y) < (S.r + PLAYER_RADIUS) ** 2);
 			});
