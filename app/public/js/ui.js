@@ -41,6 +41,8 @@ const SHORT_PHONE = '(max-width: 560px) and (max-height: 700px), (max-height: 50
 const PHONE_OFFER = '(max-width: 560px), (max-height: 500px)';
 // #191: desktop screens where the toasts stand in the right shelf (the same media as in style.css).
 const DESKTOP_RAIL = '(min-width: 1000px) and (min-height: 501px)';
+// #250: a portrait phone, where the sound buttons move under a long left column (the same media as in style.css).
+const SOUND_PORTRAIT = '(max-width: 560px) and (min-height: 501px)';
 const lvlText = (id, lvl) => (EVOS[id] ? '★' : DUOS[id] ? ROMAN[lvl - 1] || String(lvl) : String(lvl));
 import { drawHeroPreview } from './render.js';
 import { sprites } from './sprites.js';
@@ -1370,9 +1372,33 @@ export class UI {
 		// #42: the duel phase goes with his name (the line above stays short on a phone).
 		if (boss && boss[2] !== undefined) this.set('hud-boss-name', 'text', (ENEMIES[ENEMY_TYPES[boss[2]]]?.name || 'Босс') + (duel && fin.duel ? ` · фаза ${fin.duel}` : ''));
 		if (boss) this.set('hud-boss-fill', 'width', `${Math.max(0, Math.min(100, (boss[0] / (boss[1] || 1)) * 100)).toFixed(1)}%`);
+		this.placeSound();
 		this.placeBoss(!!boss);
 		this.placeOffer(false);
 		this.placeRail();
+	}
+
+	// #250: on a portrait phone the sound buttons stay at 42% of the height unless the left column (slots, items, embers,
+	// «Слаженность», the banner) reaches there; then they stand 8 px under it. --hud-left-bottom on :root is the column's
+	// lower edge, read when the column changes size, the window resizes or once a second.
+	placeSound() {
+		const root = globalThis.document?.documentElement;
+		if (!root?.style || typeof globalThis.matchMedia !== 'function') return;
+		if (!matchMedia(SOUND_PORTRAIT).matches || this.hud.hidden) {
+			if (this.soundTop != null) { this.soundTop = null; root.style.removeProperty('--hud-left-bottom'); }
+			return;
+		}
+		if (!this.soundObserver && typeof ResizeObserver === 'function') {
+			this.soundObserver = new ResizeObserver(() => { this.soundDirty = true; });
+			for (const n of document.querySelectorAll('.hud-left, .hud-left > *')) this.soundObserver.observe(n);
+			addEventListener('resize', () => { this.soundDirty = true; });
+		}
+		const now = performance.now();
+		if (this.soundTop != null && !this.soundDirty && now - this.soundAt < 1000) return;
+		this.soundDirty = false; this.soundAt = now;
+		const bottom = Math.round(Math.max(0, ...[...document.querySelectorAll('.hud-left > *')]
+			.filter((n) => !n.closest('[hidden]') && n.getClientRects().length).map((n) => n.getBoundingClientRect().bottom)));
+		if (bottom !== this.soundTop) { this.soundTop = bottom; root.style.setProperty('--hud-left-bottom', `${bottom}px`); this.bossDirty = true; }
 	}
 
 	// #191: on desktop the toasts stand in a shelf on the right under the top HUD (clock, mode and dawn lines, outposts,
