@@ -168,7 +168,7 @@ const reacts = (r, kind) => r.fx.filter((f) => f[0] === 'react' && f[1] === REAC
 	h.passives.set('ember', 1);
 	r.recalcMods(h);
 	r.updateWeapon(h, 'lightning', h.weapons.get('lightning'), dt);
-	assert.ok(e.burnT > r.time, 'lightning + ember ignites');
+	assert.ok(h.dmgBy.ember > 0 && e.heat === 0, 'lightning + ember: the bolt burns the heat it stored at once');
 	h.weapons = new Map([['orbit', { lvl: 1, t: 0 }]]);
 	h.passives.set('mail', 1);
 	r.recalcMods(h);

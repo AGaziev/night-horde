@@ -103,16 +103,15 @@ function choose(h, choices) {
 }
 
 // v20 «Изгнать»: which card of the offer to banish, or -1. Both bots throw out the new artifacts that live logs call
-// «empty slots» (#4DHEHF, #7PXEF3): «Подкова», «Клевер», «Уголёк» without a fire weapon. The human does it half of the
-// time; the smart one always and also drops «Магнит» and «Песочные часы». (A first version let the human drop «Магнит»
-// too: its solo night wins fell 32% → 22%, see pm/balance-v20.md.)
-const BAN_HUMAN = new Set(['luck', 'clover', 'ember']);
-const BAN_SMART = new Set(['luck', 'clover', 'ember', 'magnet', 'hourglass']);
+// «empty slots» (#4DHEHF, #7PXEF3): «Подкова», «Клевер». The human does it half of the time; the smart one always and
+// also drops «Магнит» and «Песочные часы». (A first version let the human drop «Магнит» too: its solo night wins fell
+// 32% → 22%, see pm/balance-v20.md.) #150: «Уголёк» scales with hits now and is no longer an empty slot; it left both sets.
+const BAN_HUMAN = new Set(['luck', 'clover']);
+const BAN_SMART = new Set(['luck', 'clover', 'magnet', 'hourglass']);
 function chooseBan(h, choices) {
 	if (!(h.bans > 0) || pick === 'rand' || process.env.NOBAN) return -1; // NOBAN=1: bots never banish (to isolate its effect)
 	const set = pick === 'human' ? BAN_HUMAN : BAN_SMART;
 	const i = choices.findIndex((c) => c.kind === 'passive' && (c.level ?? 1) === 1 && set.has(c.id) && !h.passives.has(c.id)
-		&& (c.id !== 'ember' || !h.fireW)
 		// The card shows «⚡ эволюция: …»: nobody throws out the artifact their own weapon evolves with.
 		&& ![...h.weapons.keys()].some((id) => EVOS[EVO_BY_WEAPON[id]]?.requires === c.id));
 	if (i < 0 || (pick === 'human' && Math.random() < 0.5)) return -1;

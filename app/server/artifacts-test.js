@@ -41,7 +41,7 @@ try {
         assert.ok(neighbor.hp < 10000, `${id}: coil can discharge from this weapon`);
       } else if (artifact === 'ashseal' || artifact === 'ember') {
         room.hurtEnemy(target, 100, h, source);
-        assert.ok(target.burnT > room.time || target.steamT > room.time || h.dmgBy.r_flash > 0, `${id}: ignition or its elemental reaction works without another artifact`);
+        assert.ok(target.burnT > room.time || target.heat > 0 || h.dmgBy.ember > 0 || target.steamT > room.time || h.dmgBy.r_flash > 0, `${id}: ignition or its elemental reaction works without another artifact`);
       } else if (artifact === 'haste' || artifact === 'swift') {
         const normal = attackLevel(id, 1, 0, { cdMul: 1 });
         const faster = attackLevel(id, 1, 0, h.mods);
