@@ -16,6 +16,7 @@ import { setupLobbyInvites } from './lobby-invites.js';
 import { renderCosmetics, cosmeticTag } from './cosmetics.js';
 import { COSMETICS, cosmeticOwned, sanitizeCosmetic } from '/shared/cosmetics.js';
 import { setupChat } from './chat.js';
+import { ChatBubbles } from './chat-bubbles.js';
 import { setupHeroStories } from './hero-stories.js';
 import { HORDE_RULESET, HORDE_SECONDS } from '/shared/horde-content.js';
 import { HordeUI } from './horde-ui.js';
@@ -39,7 +40,8 @@ const heroStories = setupHeroStories();
 const lobbyInvites = setupLobbyInvites(net, (msg) => ui.toast(msg, 'info'));
 // Room chat: keys go to its field only while it has focus (input.js isTyping), so the hero keeps its controls.
 const chat = setupChat({ net });
-net.on('chat', (msg) => chat.receive(msg));
+// #144: run messages also pop as bubbles over the author's hero (the panel keeps the history).
+net.on('chat', (msg) => { chat.receive(msg); chatBubbles.receive(msg); });
 net.on('chat-err', (msg) => chat.error(msg));
 const game = new Game(net);
 const canvas = $('game');
@@ -47,6 +49,7 @@ const renderer = new Renderer(canvas);
 const input = new Input(canvas, $('joystick'));
 const sound = new Sound();
 game.sound = sound;
+const chatBubbles = new ChatBubbles({ game, onEvent: (kind, pid) => sound.chat(kind, game, pid) });
 input.onDash = () => game.requestDash(input);
 net.on('dash', msg => game.acceptDash(msg));
 $('hud-dash').addEventListener('pointerdown', e => {
@@ -110,6 +113,7 @@ const state = {
 function goMenu() {
 	lobbyInvites.update(null);
 	chat.join(null);
+	chatBubbles.setRoom(null);
 	heroStories.close();
 	game.stop();
 	hordeUI.stop();
@@ -168,6 +172,7 @@ net.on('welcome', (msg) => {
 	state.resumeRoom = msg.room;
 	chat.setMe(msg.pid);
 	chat.join(msg.room ?? null);
+	chatBubbles.setRoom(msg.room ?? null);
 	game.me = msg.pid;
 	state.name = msg.name || state.name;
 	const wanted = store.get('nh.name');
@@ -239,6 +244,7 @@ net.on('lobby', (msg) => {
 	state.lobby = msg;
 	state.host = msg.host;
 	chat.join(msg.code);
+	chatBubbles.setRoom(msg.code);
 	ui.showPause(false);
 	if (MODES[msg.mode] && msg.host === state.me) {
 		state.mode = msg.mode;
@@ -271,6 +277,7 @@ net.on('start', (msg) => {
 	clearTimeout(overTimer);
 	if (ui.screen !== 'game') chat.close(); // the run starts with the field free; history stays
 	game.begin(msg);
+	chatBubbles.reset();
 	hordeUI.begin();
 	const horde = game.ruleset === HORDE_RULESET;
 	const len = +msg.len || (horde ? HORDE_SECONDS : modeOf(msg.mode).seconds);
@@ -931,7 +938,7 @@ function frame(now) {
 		chat.setScreen(ui.screen, { offer: !ui.levelup.hidden || ui.forgeBusy() });
 		hordeUI.update(dt, input);
 		game.update(dt, input);
-		renderer.draw(game, dt);
+		renderer.draw(game, dt, chatBubbles);
 		if (ui.screen === 'game') {
 			ui.updateHud(game);
 			teamMarks.update();
@@ -956,4 +963,4 @@ ui.setConnecting(true);
 net.start();
 
 // Debug handle for manual testing.
-window.__nh = { net, game, ui, state, input, P, renderer, sound, ach, unlocked, chat };
+window.__nh = { net, game, ui, state, input, P, renderer, sound, ach, unlocked, chat, chatBubbles };
