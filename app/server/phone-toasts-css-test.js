@@ -17,7 +17,7 @@ assert.match(phone, /\.toast \{ padding: 0; border: solid transparent; border-wi
 assert.match(phone, /\.toast\.info \{ border-color: transparent;/, 'info toasts keep the thin frame');
 // Portrait: below the HUD, the boss bar and the finale's outposts line; one line on a short portrait, where a
 // two-line chat bubble over the hero starts at 209 px.
-assert.match(css, /@media \(max-width: 560px\) and \(min-height: 501px\) \{ \.toasts \{ top: 132px; \} \}/, 'portrait below the HUD');
+assert.match(css, /@media \(max-width: 560px\) and \(min-height: 501px\) \{ \.toasts \{ top: var\(--hud-toasts-top, 132px\); \} \}/, 'portrait below the HUD');
 assert.match(css, /@media \(max-width: 560px\) and \(min-height: 501px\) and \(max-height: 620px\) \{ \.toast \{ display: block; white-space: nowrap; text-overflow: ellipsis; max-width: 100%;/, 'short portrait: one line under a chat bubble');
 // Landscape: one row under the timer, kept above a boss bar; at the bottom edge while the finale centre column shows.
 const landscape = [...css.matchAll(/@media \(max-height: 500px\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join('\n');
