@@ -61,6 +61,13 @@ function el(tag, cls, text) {
 	return n;
 }
 
+// #265: how much earlier than the dawn the Lord fell — never «на 00:00 раньше срока» (fmtTime rounds down).
+export function dawnEarly(early) {
+	if (!(early > 0)) return 'рассвет наступил';
+	if (early < 1) return 'рассвет наступил за секунду до срока';
+	return `рассвет наступил на ${fmtTime(early)} раньше срока`;
+}
+
 export function fmtTime(sec) {
 	const s = Math.max(0, Math.floor(sec));
 	return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
@@ -1135,7 +1142,7 @@ export class UI {
 		const len = msg.len || modeOf(msg.mode).seconds;
 		const left = fin && fin.hpLeft > 0 ? Math.max(1, Math.round(fin.hpLeft * 100)) : 0;
 		let sub = `${modeOf(msg.mode).name} · ${msg.win ? 'Вы продержались' : 'Продержались'} ${fmtTime(msg.time)} из ${fmtTime(len)}`;
-		if (grade === 2 && fin) sub = `${modeOf(msg.mode).name} · рассвет наступил на ${fmtTime(Math.max(0, len - msg.time))} раньше срока · бой ${Math.round(fin.sec)} с${fin.lastHit ? ` · последний удар: ${fin.lastHit}` : ''}`;
+		if (grade === 2 && fin) sub = `${modeOf(msg.mode).name} · ${dawnEarly(len - msg.time)} · бой ${Math.round(fin.sec)} с${fin.lastHit ? ` · последний удар: ${fin.lastHit}` : ''}`;
 		else if (grade === 1 && fin) sub = `${modeOf(msg.mode).name} · Владыка ушёл в тень — у него оставалось ${left}% здоровья`;
 		else if (fin) sub += ` · Владыке оставалось ${left}%`;
 		if (horde) {
