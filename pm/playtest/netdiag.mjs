@@ -26,4 +26,4 @@ try {
 	const res = { nets, downs, issues: issues.filter((i) => !i.kind.startsWith('console.warning')) };
 	fs.writeFileSync(path.join(OUT, 'netdiag.json'), JSON.stringify(res, null, 1));
 	console.log(JSON.stringify(res, null, 1).slice(0, 3000));
-} finally { await browser.close(); await S.stop(); }
+} finally { await S.stop(); await browser.close(); }

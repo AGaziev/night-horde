@@ -34,4 +34,4 @@ try {
 	}
 	fs.writeFileSync(path.join(OUT, `${NAME}.json`), JSON.stringify({ issues, timeline, stats: await Promise.all(pages.map((p) => p.evaluate(() => window.__ptStats).catch(() => null))) }, null, 1));
 	console.log('issues', issues.length, JSON.stringify(issues.slice(0, 20)));
-} finally { await browser.close(); await S.stop(); }
+} finally { await S.stop(); await browser.close(); }

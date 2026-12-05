@@ -126,4 +126,4 @@ try {
 	fs.writeFileSync(path.join(OUT, 'features.json'), JSON.stringify({ facts, issues }, null, 1));
 	console.log('issues', issues.length, JSON.stringify(issues.slice(0, 30)));
 } catch (e) { console.log('ERROR', e.stack); fs.writeFileSync(path.join(OUT, 'features.json'), JSON.stringify({ error: e.message, facts, issues }, null, 1)); }
-finally { await browser.close(); await S.stop(); }
+finally { await S.stop(); await browser.close(); }

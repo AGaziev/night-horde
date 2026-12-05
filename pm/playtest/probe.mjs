@@ -36,4 +36,4 @@ try {
 	facts.fusionMessages = await A.evaluate(() => window.__ptSeen);
 	fs.writeFileSync(path.join(OUT, 'probe.json'), JSON.stringify({ facts, issues }, null, 1));
 	console.log(JSON.stringify(facts, null, 1)); console.log('issues', JSON.stringify(issues));
-} finally { await browser.close(); await S.stop(); }
+} finally { await S.stop(); await browser.close(); }

@@ -135,6 +135,12 @@ export async function bot(p, { seed = 1, skill = 1 } = {}) {
 			const f = game.finale?.();
 			if (f) { const dx = me.x - f.cx, dy = me.y - f.cy, d = Math.hypot(dx, dy); if (d > f.r * 0.7) { tx -= dx / d; ty -= dy / d; } }
 			input.held.left = tx < -0.3; input.held.right = tx > 0.3; input.held.up = ty < -0.3; input.held.down = ty > 0.3;
+			// v44 items: the active item (F / «Предмет») goes off when the crowd is thick (≥ 8 enemies inside 220 px).
+			const ib = document.getElementById('hud-item');
+			if (ib && !ib.hidden && performance.now() - (window.__ptUseAt ?? 0) > 1500) {
+				let crowd = 0; for (let j = 0; j + 6 <= e.length; j += 6) if (Math.hypot(me.x - e[j + 2], me.y - e[j + 3]) < 220) crowd++;
+				if (crowd >= 8 || game.finale?.()) { window.__ptUseAt = performance.now(); if (window.__nh.input.onUse?.()) window.__ptStats.uses = (window.__ptStats.uses ?? 0) + 1; }
+			}
 			const lv = document.getElementById('levelup');
 			if (lv && !lv.hidden && !window.__ptNoPick) {
 				cardSince ||= performance.now();
@@ -143,7 +149,7 @@ export async function bot(p, { seed = 1, skill = 1 } = {}) {
 				const cards = wraps.map((w) => w.querySelector('button.card')).filter(Boolean);
 				if (!cards.length) { const sk = document.getElementById('levelup-skip'); if (sk && !sk.hidden) { sk.click(); window.__ptStats.skipped++; } cardSince = 0; return; }
 				const nW = document.querySelectorAll('#hud-weapons > *').length;
-				const score = (c) => (c.textContent.includes('Новое') || c.classList.contains('card-new') ? (nW < 4 ? 3 : 0) : 0) + (c.classList.contains('card-duo') || c.classList.contains('card-evo') ? 4 : 0) + rnd();
+				const score = (c) => (c.textContent.includes('Новое') || c.classList.contains('card-new') ? (nW < 4 ? 3 : 0) : 0) + (c.classList.contains('card-duo') || c.classList.contains('card-evo') ? 4 : 0) + (c.classList.contains('card-relic') ? 3.5 : 0) + rnd();
 				const best = cards.sort((a, b) => score(b) - score(a))[0];
 				window.__ptStats.picks.push(best.querySelector('.card-name')?.textContent ?? best.textContent.slice(0, 30));
 				best.click(); cardSince = 0;
@@ -160,7 +166,7 @@ export async function hudState(p) {
 		const vis = (id) => { const e = q(id); if (!e || e.hidden) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
 		return { time: q('hud-time')?.textContent, lvl: q('hud-level')?.textContent, hp: q('hud-hp-text')?.textContent, enemies: s ? s.e.length / 6 : null,
 			boss: vis('hud-boss') ? q('hud-boss-name').textContent : null, banner: vis('banner') ? q('banner').textContent : null, down: vis('hud-down'),
-			over: !q('screen-over').hidden, levelup: !q('levelup').hidden, finale: game.finale?.() ? { duel: game.finale().duel, phase: game.finale().phase } : null,
+			over: !q('screen-over').hidden, item: vis('hud-item') ? q('hud-item').innerText.replace(/\s+/g, ' ') : null, relics: q('hud-relics')?.innerText.replace(/\s+/g, ' ') || null, downText: vis('hud-down') ? q('hud-down-text')?.innerText : null, toasts: [...document.querySelectorAll('#toasts > *')].map((t) => t.innerText.replace(/\s+/g, ' ')).slice(0, 4), levelup: !q('levelup').hidden, finale: game.finale?.() ? { duel: game.finale().duel, phase: game.finale().phase } : null,
 			scrollW: document.documentElement.scrollWidth, vw: innerWidth, scrollH: document.documentElement.scrollHeight, vh: innerHeight };
 	}).catch((e) => ({ error: String(e.message).slice(0, 120) }));
 }

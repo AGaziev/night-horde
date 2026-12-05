@@ -58,4 +58,4 @@ try {
 	fs.writeFileSync(path.join(OUT, `${NAME}.json`), JSON.stringify({ issues, stats, timeline }, null, 1));
 	console.log('issues', issues.length, JSON.stringify(issues.slice(0, 20)));
 } catch (e) { console.log('RUN ERROR', e.message); fs.writeFileSync(path.join(OUT, `${NAME}.json`), JSON.stringify({ error: e.message, issues, timeline }, null, 1)); }
-finally { await browser.close(); await S.stop(); }
+finally { await S.stop(); await browser.close(); }
