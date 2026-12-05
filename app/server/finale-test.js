@@ -80,7 +80,7 @@ function force(r, lord, kind) {
 }
 
 assert.equal(GAME_VERSION, 'v43');
-assert.equal(PROTO, 37);
+assert.equal(PROTO, 38); // #151 items: the active item button
 
 // --- 1. schedule ---
 {

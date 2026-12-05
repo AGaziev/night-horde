@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Room } from './game.js';
-import { WEAPONS } from '../public/shared/content.js';
+import { ITEM_ATTACKS } from '../public/shared/content.js';
 
 const close = (a, b, message) => assert.ok(Math.abs(a - b) < 1e-8, `${message}: expected ${b}, got ${a}`);
 const kinds = ['shatter', 'resonance', 'cond', 'flash-cond', 'all'];
@@ -54,7 +54,7 @@ function reactionScene({ kind = 'shatter', marked = true, local = false, sameOwn
 		};
 		function prepare() {
 			// Native state-entry points, before the measured interval; no synthetic marks.
-			if (kind === 'resonance' || kind === 'all') r.tuningWave(a, WEAPONS.tuning.levels[0], 1, { weapon: 'tuning', tags: ['aoe'] });
+			if (kind === 'resonance' || kind === 'all') r.tuningWave(a, ITEM_ATTACKS.tuning.levels[0], 1, { weapon: 'tuning', tags: ['aoe'] });
 			if (kind === 'shatter' || kind === 'all') assert.ok(r.freeze(primary, 3));
 			if (['cond', 'flash-cond', 'all'].includes(kind)) {
 				r.addPatch(c, 40, 0, 65, 4, 1, 1, { weapon: 'flask', tags: ['poison'] }, 0, 'support-wet', 1, { wet: true, zk: 0 });

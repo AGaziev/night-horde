@@ -6,7 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {
 	GAME_VERSION, HEROES, ENEMIES, ENEMY_TYPES, weaponDef, enemyHpScale, enemyDmgScale, REACTIONS, RARITIES, modeOf,
-	SPECIALS, EVENTS, EVENT_INDEX, ALTAR_DEALS, MAX_WEAPONS, MAX_PASSIVES, OVERCLOCKS, WEAPONS, PASSIVES,
+	SPECIALS, EVENTS, EVENT_INDEX, ALTAR_DEALS, MAX_WEAPONS, MAX_PASSIVES, OVERCLOCKS, WEAPONS, PASSIVES, RELICS,
 } from '../public/shared/content.js';
 import { hordeCardDef, hordeSynergies } from '../public/shared/horde-content.js';
 
@@ -390,6 +390,7 @@ export class RunLog {
 					relics: [...(p.relics ?? [])],
 				},
 				saves: p.saves ?? [],
+				uses: { ...(h.relicUses ?? {}) }, // #151: activations of the active item
 				ovr: { seen: p.ovr.seen, took: p.ovr.took }, bans: p.bans, slotsFullAt: p.slotsFullT,
 				late: { picks: late.length, embers: lateEmb, emberShare: late.length ? Math.round((lateEmb / late.length) * 100) : null },
 				picks: p.picks, reforges: p.reforges ?? [],
@@ -469,6 +470,8 @@ function resultsCard(log, heroes, telemetry) {
 			pid: t.pid ?? i + 1, name: t.name, hero: t.hero, heroName: t.heroName ?? HEROES[t.hero]?.name ?? t.hero,
 			level: t.level, kills: t.kills, dmg: t.dmg, maxHp: t.maxHp,
 			weapons: (t.dmgBy ?? []).slice(0, 8).map((d) => [d.name, d.dmg, d.pct]),
+			// #151: items carried at the end (taken ones, a spent totem too) with the active item's uses: [icon, name, uses].
+			items: (t.build?.relics ?? []).map((id) => [RELICS[id]?.icon ?? '', RELICS[id]?.name ?? id, t.uses?.[id] ?? 0]),
 			supportDamage: Math.round(h?.supportDamage ?? t.supportDamage ?? 0),
 			support: h ? supportStats(h) : (t.support ?? supportStats()),
 			taken: t.takenTotal ?? 0, takenTop, revives: t.ach?.revives ?? 0,
@@ -700,6 +703,7 @@ function playerLines(p) {
 	if (reforges.length) out.push(`${pre} легендарные перековки: ${reforges.map(r => `${r.source === 'caravan' ? 'Караван: ' : ''}${r.name} ${r.from}→${r.to} (${r.bonus}) на ${mmss(r.at)}`).join('; ')}`);
 	const fallbacks = (p.reforges ?? []).filter(r => r.source === 'caravan' && r.fallback === 'reroll');
 	if (fallbacks.length) out.push(`${pre} награды каравана: ${fallbacks.map(r => `все подходящие предметы максимальны, +${r.amount} переброс на ${mmss(r.at)}`).join('; ')}`);
+	if (p.build?.relics?.length) out.push(`${pre} предметы: ${p.build.relics.map((id) => `${RELICS[id]?.name ?? id}${p.uses?.[id] ? ` ×${p.uses[id]}` : ''}`).join(', ')}`);
 	if (p.declinedNewWeapon) out.push(`${pre} отказался от нового оружия ${p.declinedNewWeapon} раз${p.declinedNewWeaponLonely ? ` (из них ${p.declinedNewWeaponLonely} — с одним оружием)` : ''}`);
 	return out;
 }

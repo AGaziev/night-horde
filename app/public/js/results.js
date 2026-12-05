@@ -239,6 +239,12 @@ function renderPlayer(box, p, color) {
 	});
 	if (!p.weapons.length) ws.appendChild(el('p', 'res-note', 'Урона нет'));
 	box.appendChild(ws);
+	// #151: the items of this hero — what is worth showing others along with the damage.
+	if (p.items?.length) {
+		const is = sec('Предметы');
+		is.appendChild(el('p', 'res-note', p.items.map(([icon, name, uses]) => `${icon} ${name}${uses ? ` ×${uses}` : ''}`).join(' · ')));
+		box.appendChild(is);
+	}
 
 	let chart = null;
 	if ((p.dpm?.length ?? 0) > 0) {

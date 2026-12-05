@@ -20,6 +20,7 @@ export class Input {
 		this.onSkip = null;
 		this.onBan = null;
 		this.onDash = null;
+		this.onUse = null; // #151: the active item (F)
 		this.onSpectate = null;
 		this.onReturnCamera = null; // #129: F brings the camera back to the own downed hero
 		this.onMark = null;
@@ -32,6 +33,12 @@ export class Input {
 			if (e.code === 'Space' && this.enabled && e.target?.tagName !== 'BUTTON') {
 				e.preventDefault();
 				if (!e.repeat) this.onDash?.();
+				return;
+			}
+			// #151 / #176: F applies the active item of a living hero; otherwise (downed, nothing to use) it falls through to
+			// «К себе» below.
+			if (e.code === 'KeyF' && this.enabled && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && this.onUse?.()) {
+				e.preventDefault();
 				return;
 			}
 			const k = KEYS[e.code];
