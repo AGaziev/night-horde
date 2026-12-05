@@ -1,4 +1,5 @@
 import { dailyLabel } from '/shared/daily.js';
+import { runClock } from '/shared/run-clock.js';
 // v23 results screen: group numbers, awards, the finale, a tab per player with small canvas charts, events,
 // plus the shareable text and PNG card. Data: `over.card` from the server (server/runlog.js, card()).
 import { modeOf, PLAYER_COLORS } from '/shared/content.js';
@@ -10,10 +11,6 @@ function el(tag, cls, text) {
 	if (text !== undefined) n.textContent = text;
 	return n;
 }
-const mmss = (t) => {
-	const s = Math.max(0, Math.round(t || 0));
-	return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-};
 // Short form for tight spots of the PNG: 1,33 млн / 133 тыс.
 const fmtShort = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 1 : 2).replace('.', ',')} млн` : n >= 1e5 ? `${Math.round(n / 1e3)} тыс` : fmtNum(n));
 export const fmtNum = (n) => String(Math.round(n ?? 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
@@ -125,7 +122,9 @@ function groupBlock(c) {
 	bigTile(box, fmtNum(c.kills), 'убито врагов');
 	bigTile(box, g.downs, c.players.length > 1 ? 'падений группы' : plural(g.downs, 'падение', 'падения', 'падений'), g.downs ? 'bad' : 'good');
 	if (c.players.length > 1) bigTile(box, g.revives, 'раз поднимали друг друга', g.revives ? 'good' : '');
-	bigTile(box, mmss(c.time), `из ${mmss(c.len || modeOf(c.mode).seconds)}`);
+	// #229: the same clock as the results header (rounded down, capped by the run length).
+	const len = c.len || modeOf(c.mode).seconds;
+	bigTile(box, runClock(c.time || 0, len), `из ${runClock(len)}`);
 	return box;
 }
 
@@ -191,7 +190,7 @@ function eventsBlock(c) {
 		const li = el('li', ok === true ? 'ok' : ok === false ? 'bad' : '');
 		const what = el('span', 'ev-what');
 		what.append(el('b', '', name), el('span', 'muted', ` — ${res}`));
-		li.append(el('span', 'ev-time', mmss(at)), el('span', 'ev-icon', ok === true ? '✓' : ok === false ? '✗' : '•'), what);
+		li.append(el('span', 'ev-time', runClock(at || 0)), el('span', 'ev-icon', ok === true ? '✓' : ok === false ? '✗' : '•'), what);
 		ul.appendChild(li);
 	}
 	s.appendChild(ul);
@@ -276,7 +275,7 @@ function renderPlayer(box, p, color) {
 		best.sort((a, b) => (a[2] ?? 0) - (b[2] ?? 0));
 		for (const [icon, text, at] of best) {
 			const li = el('li', icon === '✝' ? 'bad' : '');
-			li.append(el('span', 'ev-time', mmss(at)), el('span', 'ev-icon', icon), el('span', '', text));
+			li.append(el('span', 'ev-time', runClock(at || 0)), el('span', 'ev-icon', icon), el('span', '', text));
 			ul.appendChild(li);
 		}
 		ms.appendChild(ul);
@@ -357,7 +356,7 @@ export function resultsText(c) {
 	const out = [];
 	const len = c.len || modeOf(c.mode).seconds;
 	if (c.daily) out.push(`${dailyLabel(c.daily)} · ${c.daily.description} Обычный прогресс не начисляется.`);
-	out.push(`🌙 Ночная орда — ${TITLE(c)} (${modeOf(c.mode).name}, ${mmss(c.time)} из ${mmss(len)})`);
+	out.push(`🌙 Ночная орда — ${TITLE(c)} (${modeOf(c.mode).name}, ${runClock(c.time || 0, len)} из ${runClock(len)})`);
 	const g = c.group ?? {};
 	out.push(`Убито ${fmtNum(c.kills)} · падений ${g.downs ?? 0}${c.players.length > 1 ? ` · подняли друг друга ${times(g.revives ?? 0)}` : ''}`);
 	const f = c.fin;
@@ -406,7 +405,7 @@ export function resultsCanvas(c, colorOf) {
 	text(TITLE(c), W / 2, 140, 64, titleColor, 900, 'center');
 	g.shadowBlur = 0;
 	const len = c.len || modeOf(c.mode).seconds;
-	text(`${modeOf(c.mode).name} · ${mmss(c.time)} из ${mmss(len)} · игроков: ${c.players.length}`, W / 2, 186, 26, '#8d92ad', 500, 'center');
+	text(`${modeOf(c.mode).name} · ${runClock(c.time || 0, len)} из ${runClock(len)} · игроков: ${c.players.length}`, W / 2, 186, 26, '#8d92ad', 500, 'center');
 	const g2 = c.group ?? {};
 	const tiles = [[fmtNum(c.kills), 'убито'], [String(g2.downs ?? 0), 'падений'], [String(g2.revives ?? 0), 'подъёмов']];
 	const tw = (W - pad * 2 - 40) / 3;
