@@ -26,6 +26,7 @@ const LIMITS = {
 const PRIORITY = new Set(['hurt', 'down', 'up', 'lvl', 'pick', 'boss', 'chest', 'duo', 'inv', 'item', 'open', 'elite', 'ui', 'sting', 'bigdie', 'peakw', 'peak', 'dawn', 'legend', 'evt', 'evte', 'altar', 'finw', 'absorb', 'finph', 'lorddie']);
 
 const PENTA = [0, 3, 5, 7, 10]; // minor pentatonic steps
+const MAX_PARTIAL = 20000; // Hz: the top of hearing, below Nyquist at 44.1 and 48 kHz
 const GOLD_EVENT = EVENT_INDEX.gold;
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -332,8 +333,10 @@ export class Sound {
 	bell(dest, t, midi, dur, vol) {
 		const f = mtof(midi);
 		this.tone(dest, t, 'sine', f, 0, dur, vol, 0.003);
-		this.tone(dest, t, 'triangle', f * 2, 0, dur * 0.45, vol * 0.35, 0.002);
-		this.tone(dest, t, 'sine', f * 3.01, 0, dur * 0.25, vol * 0.12, 0.002);
+		// #198: overtones above MAX_PARTIAL are dropped — inaudible, and past Nyquist the browser warns on every run
+		// (the gold gem streak reaches note 120: its third partial was 25 199,8 Hz).
+		if (f * 2 <= MAX_PARTIAL) this.tone(dest, t, 'triangle', f * 2, 0, dur * 0.45, vol * 0.35, 0.002);
+		if (f * 3.01 <= MAX_PARTIAL) this.tone(dest, t, 'sine', f * 3.01, 0, dur * 0.25, vol * 0.12, 0.002);
 	}
 
 	thump(dest, t, f0, f1, dur, vol) {
