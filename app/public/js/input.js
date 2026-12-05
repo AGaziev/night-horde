@@ -22,6 +22,7 @@ export class Input {
 		this.onDash = null;
 		this.onUse = null; // #151: the active item (F)
 		this.onSpectate = null;
+		this.onReturnCamera = null; // #129: F brings the camera back to the own downed hero
 		this.onMark = null;
 		this.onSurfaceDown = null; // a touch on the field that returns true is consumed (#16: it closes the chat)
 		this.markKeys = null; // #22 team marks: Map e.code -> kind, set by main.js
@@ -34,9 +35,10 @@ export class Input {
 				if (!e.repeat) this.onDash?.();
 				return;
 			}
-			if (e.code === 'KeyF' && this.enabled && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+			// #151 / #176: F applies the active item of a living hero; otherwise (downed, nothing to use) it falls through to
+			// «К себе» below.
+			if (e.code === 'KeyF' && this.enabled && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && this.onUse?.()) {
 				e.preventDefault();
-				this.onUse?.();
 				return;
 			}
 			const k = KEYS[e.code];
@@ -56,6 +58,9 @@ export class Input {
 			else if (e.code === 'KeyX' && this.onSkip) this.onSkip();
 			else if (e.code === 'KeyB' && this.onBan) this.onBan();
 			else if ((e.code === 'KeyQ' || e.code === 'KeyE') && this.enabled && this.onSpectate) this.onSpectate(e.code === 'KeyQ' ? -1 : 1);
+			else if (e.code === 'KeyF' && this.enabled && this.onReturnCamera && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+				this.onReturnCamera();
+			}
 		});
 		addEventListener('keyup', (e) => {
 			const k = KEYS[e.code];

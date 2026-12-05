@@ -75,6 +75,7 @@ body {
 }
 .fx-arrow-ally span { font-size: 10px; opacity: 0.9; }
 .fx-arrow-mark span { font-size: 11px; font-weight: 700; }
+.fx-arrow-chat span { font-size: 11px; font-weight: 700; max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
 .fx-arrow-down span { font-size: 12px; color: #ff8a80; }
 /* Compact caravan bearing when the full label does not fit beside open panels; fixed-width digits keep the cached size. */
 .fx-arrow span.fx-arrow-compact { font-size: 10px; font-variant-numeric: tabular-nums; }
@@ -225,6 +226,27 @@ input[type="text"]:focus { border-color: var(--accent); }
 .room-code { font-family: var(--mono); font-size: 2rem; font-weight: 800; letter-spacing: 0.12em; color: var(--accent); }
 
 .lobby-panel { max-width: 800px; }
+/* #143: the room conditions in one line for everyone; the host folds the settings into «Настройки сессии». */
+.lobby-conditions { margin: 12px 0 4px; }
+.lobby-conditions p { margin: 0; }
+.lobby-conditions-line { font-weight: 600; border-radius: 8px; padding: 2px 0; }
+.lobby-conditions-line.lobby-conditions-changed { animation: lobby-conditions-flash 1.2s ease-out; }
+@keyframes lobby-conditions-flash { from { background: rgba(255, 183, 77, 0.28); } to { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .lobby-conditions-line.lobby-conditions-changed { animation: none; } }
+.lobby-conditions #lobby-conditions-note { margin-top: 4px; }
+.lobby-settings { border: 1px solid var(--panel-border); border-radius: var(--radius); margin: 12px 0 4px; background: rgba(255, 255, 255, 0.02); }
+.lobby-settings > summary { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; min-height: 44px; padding: 8px 14px 8px 36px;
+	position: relative; cursor: pointer; list-style: none; touch-action: manipulation; border-radius: var(--radius); }
+.lobby-settings > summary::-webkit-details-marker { display: none; }
+.lobby-settings > summary::before { content: ''; position: absolute; left: 16px; top: 50%; width: 7px; height: 7px; margin-top: -5px;
+	border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform 0.15s; }
+.lobby-settings[open] > summary::before { transform: rotate(45deg); }
+.lobby-settings > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lobby-settings-title { font-weight: 700; }
+.lobby-settings-conditions { flex: 1 1 220px; min-width: 0; }
+.lobby-settings-body { padding: 0 14px 4px; }
+.lobby-settings-body > h2:first-child { margin-top: 4px; }
+@media (prefers-reduced-motion: reduce) { .lobby-settings > summary::before { transition: none; } }
 .hero-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .hero-card {
 	position: relative;
@@ -374,6 +396,10 @@ input[type="text"]:focus { border-color: var(--accent); }
 .card-warn { font-size: 0.68rem; color: #ffab91; line-height: 1.25; }
 /* Issue #14: which slot a duo or forge pick takes and frees. */
 .card-slot { font-size: 0.7rem; color: #e0e0e0; line-height: 1.25; }
+.card-now { font-family: var(--mono); font-size: 0.72rem; color: #ffd54f; line-height: 1.25; }
+.hud-icon.hud-slot-free { border: 1px dashed #ffd54f; color: #ffd54f; background: rgba(255, 213, 79, 0.08); animation: slot-free 1.2s ease-in-out infinite alternate; }
+@keyframes slot-free { from { opacity: 0.55; } to { opacity: 1; box-shadow: 0 0 8px rgba(255, 213, 79, 0.6); } }
+@media (prefers-reduced-motion: reduce) { .hud-icon.hud-slot-free { animation: none; } }
 .card-duo { border-color: #ffd54f; background: linear-gradient(160deg, rgba(255, 213, 79, 0.18), rgba(64, 196, 255, 0.12)), var(--panel, #161a24); box-shadow: 0 0 22px rgba(255, 213, 79, 0.35); }
 .card-duo .card-name { color: #ffe082; }
 .card-duo-up .card-kind { color: #ffe082; }
@@ -437,10 +463,16 @@ input[type="text"]:focus { border-color: var(--accent); }
 .hud-boss-bar { height: 10px; margin-top: 4px; background: rgba(0, 0, 0, 0.6); border: 1px solid rgba(255, 100, 100, 0.4); border-radius: 5px; overflow: hidden; }
 #hud-boss-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #b71c1c, #ff5252); transition: width 0.15s; }
 .hud-boss-bar { position: relative; }
-.hud-boss-mark { display: none; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 2px; background: #fff; opacity: 0.85; }
+/* #42: the duel phase thresholds, 66% and 33% (FINALE.phases) */
+.hud-boss-mark { display: none; position: absolute; left: 66%; top: -2px; bottom: -2px; width: 2px; background: #fff; opacity: 0.85; }
+.hud-boss-mark.m3 { left: 33%; }
 .hud-boss.fin .hud-boss-mark { display: block; }
 /* The finale adds a line under the clock: the bar moves down so the Lord's name does not cover the kill counter. */
 .hud-boss.fin { top: 112px; }
+.hud-boss.ph2 #hud-boss-fill { background: linear-gradient(90deg, #6a1b9a, #d500f9); }
+.hud-boss.hold .hud-boss-bar { animation: boss-hold 0.5s ease-in-out infinite alternate; }
+@keyframes boss-hold { to { border-color: #fff; box-shadow: 0 0 10px rgba(255, 255, 255, 0.7); } }
+.hud-boss.open .hud-boss-bar { border-color: #ffd740; box-shadow: 0 0 8px rgba(255, 215, 64, 0.8); }
 .hud-boss.rage #hud-boss-fill { background: linear-gradient(90deg, #ff1744, #ff9100); }
 .hud-boss.rage .hud-boss-name { color: #ffab40; }
 
@@ -451,7 +483,7 @@ input[type="text"]:focus { border-color: var(--accent); }
 	font-weight: 700; text-align: center; width: max-content; max-width: calc(100vw - 32px);
 }
 /* Issue #39: watching a living ally while downed. */
-.hud-spectate { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; }
+.hud-spectate { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; }
 .hud-spectate[hidden] { display: none; }
 .hud-spectate-btn {
 	min-width: 40px; min-height: 40px; border: 2px solid #7ad9de; border-radius: 10px;
@@ -462,7 +494,20 @@ input[type="text"]:focus { border-color: var(--accent); }
 .hud-spectate-name { min-width: 0; max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hud-spectate-keys { font-family: var(--mono); font-size: 0.75rem; font-weight: 400; color: var(--muted); padding: 0 4px; border: 1px solid var(--panel-border); border-radius: 4px; }
 @media (hover: none) { .hud-spectate-keys { display: none; } }
+/* #129: «К себе» never shrinks under its text; on a narrow phone it wraps to its own line under the arrows. */
+.hud-spectate-self { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 0 10px; white-space: nowrap; }
+.hud-spectate-self[hidden] { display: none; }
 @media (pointer: coarse) { .hud-spectate-btn { min-width: 44px; min-height: 44px; } }
+/* Narrow phones: «К себе» always takes its own line under the arrows, whatever the ally's name length. On short ones
+   (no room to lift the panel above the command row) the panel drops by that line, so the arrows stay where #39 put
+   them and keep clear of «Сбор»; the extra line covers only the dash, which is off while downed. */
+@media (max-width: 480px) {
+	.hud-spectate:has(> .hud-spectate-self:not([hidden]))::after { content: ''; order: 1; flex-basis: 100%; margin-top: -8px; }
+	.hud-spectate-self { order: 2; }
+}
+@media (max-width: 480px) and (max-height: 599px) {
+	#hud:has(#spectate-self:not([hidden])) .hud-down { bottom: calc(22% - 52px); }
+}
 
 .banner {
 	position: absolute; top: 34%; left: 50%; transform: translate(-50%, -50%);
@@ -476,6 +521,8 @@ input[type="text"]:focus { border-color: var(--accent); }
 	text-shadow: 0 0 28px rgba(255, 193, 7, 0.95), 0 0 8px rgba(255, 236, 179, 0.9), 0 3px 6px #000;
 	animation-duration: 3.4s;
 }
+/* #147: the measured fusion report — a longer line with numbers, smaller and read a little longer. */
+.banner-report { font-size: clamp(1.05rem, 4.4vw, 2rem); color: #ffe082; animation-duration: 3.4s; overflow-wrap: anywhere; }
 @keyframes banner {
 	0% { opacity: 0; transform: translate(-50%, -50%) scale(1.6); }
 	12% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
@@ -719,7 +766,15 @@ input[type="text"]:focus { border-color: var(--accent); }
 	.levelup-actions { gap: 6px; margin-top: 6px; }
 	.levelup-actions .btn { flex: 1; padding: 6px 6px; font-size: 0.75rem; }
 	.levelup-actions kbd { display: none; }
-	.card-hint, .card-warn, .card-slot { font-size: 0.66rem; }
+	.card-hint, .card-warn, .card-slot, .card-now { font-size: 0.66rem; }
+}
+/* #147: on a 320 px phone the duo card (with its «Сейчас» line) and the «Изгнать» row fit without scrolling. */
+@media (max-width: 360px) {
+	.card-now-parts { display: none; }
+	.card-duo { padding-top: 14px; }
+	.card-duo .duo-icons { margin: 0; }
+	.card-duo .card-desc, .card-duo .card-level { font-size: 0.66rem; line-height: 1.2; }
+	.card-duo .card-hint, .card-duo .card-warn, .card-duo .card-slot, .card-duo .card-now { font-size: 0.64rem; line-height: 1.2; }
 	.duo-main { font-size: 1.4rem; }
 	.duo-part { font-size: 0.8rem; }
 	.stats { font-size: 0.8rem; }

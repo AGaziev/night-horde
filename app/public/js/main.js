@@ -6,7 +6,7 @@ import { Net } from './net.js';
 import { Input, isVisualRadio, secondFingerTaps } from './input.js';
 import { Game, P } from './game.js';
 import { Renderer } from './render.js';
-import { UI, rememberDuo, rememberDuos, knownDuos, fmtTime, reforgeMessage } from './ui.js';
+import { UI, rememberDuo, rememberDuos, knownDuos, fmtTime, reforgeMessage, duoReportText } from './ui.js';
 import { Sound } from './audio.js';
 import { cardText, cardImage } from './results.js';
 import { setupRunHistory } from './run-history.js';
@@ -16,6 +16,7 @@ import { setupLobbyInvites } from './lobby-invites.js';
 import { renderCosmetics, cosmeticTag } from './cosmetics.js';
 import { COSMETICS, cosmeticOwned, sanitizeCosmetic } from '/shared/cosmetics.js';
 import { setupChat } from './chat.js';
+import { ChatBubbles } from './chat-bubbles.js';
 import { setupHeroStories } from './hero-stories.js';
 import { HORDE_RULESET, HORDE_SECONDS } from '/shared/horde-content.js';
 import { HordeUI } from './horde-ui.js';
@@ -39,7 +40,8 @@ const heroStories = setupHeroStories();
 const lobbyInvites = setupLobbyInvites(net, (msg) => ui.toast(msg, 'info'));
 // Room chat: keys go to its field only while it has focus (input.js isTyping), so the hero keeps its controls.
 const chat = setupChat({ net });
-net.on('chat', (msg) => chat.receive(msg));
+// #144: run messages also pop as bubbles over the author's hero (the panel keeps the history).
+net.on('chat', (msg) => { chat.receive(msg); chatBubbles.receive(msg); });
 net.on('chat-err', (msg) => chat.error(msg));
 const game = new Game(net);
 const canvas = $('game');
@@ -47,6 +49,7 @@ const renderer = new Renderer(canvas);
 const input = new Input(canvas, $('joystick'));
 const sound = new Sound();
 game.sound = sound;
+const chatBubbles = new ChatBubbles({ game, onEvent: (kind, pid) => sound.chat(kind, game, pid) });
 input.onDash = () => game.requestDash(input);
 net.on('dash', msg => game.acceptDash(msg));
 $('hud-dash').addEventListener('pointerdown', e => {
@@ -62,6 +65,7 @@ $('hud-item').addEventListener('pointerdown', e => {
 });
 $('hud-item').addEventListener('click', e => { if (e.detail === 0) input.onUse(); });
 input.onSpectate = dir => game.spectateStep(dir);
+input.onReturnCamera = () => game.returnToBody();
 // #16: on a phone the first tap on the field closes the open chat and its keyboard instead of steering the hero.
 input.onSurfaceDown = () => {
 	if (!chat.isOpen()) return false;
@@ -77,6 +81,7 @@ for (const [id, dir] of [['spectate-prev', -1], ['spectate-next', 1]]) {
 	// Blur so a focused button does not keep Space (dash) or arrows after the hero gets up.
 	$(id).addEventListener('click', e => { game.spectateStep(dir); if (e.detail !== 0) e.currentTarget.blur(); });
 }
+$('spectate-self').addEventListener('click', e => { game.returnToBody(); if (e.detail !== 0) e.currentTarget.blur(); });
 const hordeUI = new HordeUI({ game, net, renderer, canvas, ui });
 ui.lookTag = cosmeticTag;
 game.visual = loadVisual();
@@ -115,6 +120,7 @@ const state = {
 function goMenu() {
 	lobbyInvites.update(null);
 	chat.join(null);
+	chatBubbles.setRoom(null);
 	heroStories.close();
 	game.stop();
 	hordeUI.stop();
@@ -173,6 +179,7 @@ net.on('welcome', (msg) => {
 	state.resumeRoom = msg.room;
 	chat.setMe(msg.pid);
 	chat.join(msg.room ?? null);
+	chatBubbles.setRoom(msg.room ?? null);
 	game.me = msg.pid;
 	state.name = msg.name || state.name;
 	const wanted = store.get('nh.name');
@@ -244,6 +251,7 @@ net.on('lobby', (msg) => {
 	state.lobby = msg;
 	state.host = msg.host;
 	chat.join(msg.code);
+	chatBubbles.setRoom(msg.code);
 	ui.showPause(false);
 	if (MODES[msg.mode] && msg.host === state.me) {
 		state.mode = msg.mode;
@@ -276,6 +284,7 @@ net.on('start', (msg) => {
 	clearTimeout(overTimer);
 	if (ui.screen !== 'game') chat.close(); // the run starts with the field free; history stays
 	game.begin(msg);
+	chatBubbles.reset();
 	hordeUI.begin();
 	const horde = game.ruleset === HORDE_RULESET;
 	const len = +msg.len || (horde ? HORDE_SECONDS : modeOf(msg.mode).seconds);
@@ -420,6 +429,12 @@ net.on('rel', (msg) => {
 	if (!game.running || !Array.isArray(msg.ids)) return;
 	game.relics = msg.ids.filter((id) => RELICS[id]);
 	game.relicReady = msg.ready && typeof msg.ready === 'object' ? { ...msg.ready } : {};
+});
+
+// #147: 20 s after the own fusion — a banner with the duo's measured dps against what its parts dealt right before it.
+net.on('duorep', (msg) => {
+	if (!game.running || !DUOS[msg.id] || !Number.isFinite(msg.after)) return;
+	ui.banner(duoReportText(DUOS[msg.id].name, msg.before, msg.after), 'banner-report');
 });
 
 // v20: embers taken so far, for the HUD.
@@ -579,7 +594,11 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			const name = DUOS[arg2]?.name || 'связка';
 			if (arg === state.me) {
 				const first = !game.daily && game.ruleset !== HORDE_RULESET && rememberDuo(arg2);
-				ui.banner(first ? `Новая связка: ${name}` : `Связка: ${name}`);
+				// #147: the fusion is an event — the banner names the freed slot, the HUD marks it until it is filled.
+				const w = Array.isArray(game.myRow()?.[P.w]) ? game.myRow()[P.w] : [];
+				const count = w.some((x) => Array.isArray(x) && x[0] === arg2) ? w.length : Math.max(0, w.length - 1);
+				ui.banner(`${first ? 'Новая связка' : 'Связка'}: ${name} · слот освобождён`);
+				ui.markFreedSlot(count);
 				ui.flashWeapons();
 			} else {
 				ui.toast(`${game.meta(arg).name} открыл связку: ${name}`, 'info');
@@ -607,7 +626,14 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			break;
 		case 'fin':
 			if (arg === 1) ui.banner('Тьма смыкается!');
-			else if (arg === 3) ui.banner('Владыка в ярости!');
+			else if (arg === 3) ui.banner('Владыка в ярости! Фаза 3');
+			break;
+		// #42: the duel's second phase (the third is the rage above).
+		case 'finph':
+			if (arg === 2) {
+				ui.banner('Владыка звереет! Фаза 2');
+				ui.toast('Теперь он бросается рывком — уходите с линии', 'info');
+			} else if (arg === 3 && arg2) ui.toast('Тьма смыкается — арена тесная, держите строй', 'info');
 			break;
 		case 'ray':
 			ui.toast(arg > 0 ? 'Луч рассвета поднял павших' : 'Луч рассвета: павших нет', 'info');
@@ -953,7 +979,7 @@ function frame(now) {
 		chat.setScreen(ui.screen, { offer: !ui.levelup.hidden || ui.forgeBusy() });
 		hordeUI.update(dt, input);
 		game.update(dt, input);
-		renderer.draw(game, dt);
+		renderer.draw(game, dt, chatBubbles);
 		if (ui.screen === 'game') {
 			ui.updateHud(game);
 			teamMarks.update();
@@ -979,4 +1005,4 @@ ui.setConnecting(true);
 net.start();
 
 // Debug handle for manual testing.
-window.__nh = { net, game, ui, state, input, P, renderer, sound, ach, unlocked, chat };
+window.__nh = { net, game, ui, state, input, P, renderer, sound, ach, unlocked, chat, chatBubbles };
