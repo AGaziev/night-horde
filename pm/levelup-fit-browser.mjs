@@ -34,6 +34,40 @@ async function client(url, name, view, tag) {
 	await p.locator('#menu-name').blur();
 	return p;
 }
+// The box of #levelup::after through the DevTools protocol (a pseudo-element has no DOM rect), or null.
+async function cueBox(page) {
+	const cdp = await page.context().newCDPSession(page);
+	try {
+		await cdp.send('DOM.enable');
+		const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
+		const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#levelup' });
+		const { node } = await cdp.send('DOM.describeNode', { nodeId, depth: 0 });
+		const after = node.pseudoElements?.find((e) => e.pseudoType === 'after');
+		if (!after) return null;
+		const { model } = await cdp.send('DOM.getBoxModel', { backendNodeId: after.backendNodeId });
+		const q = model.border, xs = [q[0], q[2], q[4], q[6]], ys = [q[1], q[3], q[5], q[7]];
+		return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+	} catch { return null; } finally { await cdp.detach().catch(() => {}); }
+}
+async function cueCheck(page) {
+	const panel = () => page.evaluate(() => { const p = document.getElementById('levelup'), b = p.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, bottom: b.bottom, more: p.classList.contains('more'), max: p.scrollHeight - p.clientHeight }; });
+	// Sticky keeps the cue at the lower edge; near the end of a short scroll it rises with the content by a few px.
+	const fit = (c, p, slack = 2) => c && Math.abs(c.x + c.w / 2 - (p.x + p.w / 2)) <= 2 && c.w >= p.w - 13 && c.y + c.h >= p.bottom - slack && c.y + c.h <= p.bottom + 20 && Math.min(c.y + c.h, p.bottom) - c.y >= 24;
+	const p0 = await panel();
+	if (!p0.more) return { more: false };
+	const c0 = await cueBox(page);
+	await page.evaluate(() => { const p = document.getElementById('levelup'); p.scrollTop = Math.max(0, Math.min(24, p.scrollHeight - p.clientHeight - 8)); });
+	await wait(150);
+	const p1 = await panel(), c1 = await cueBox(page);
+	await page.evaluate(() => { const p = document.getElementById('levelup'); p.scrollTop = p.scrollHeight; });
+	await wait(200);
+	const end = await panel(), c2 = await cueBox(page);
+	await page.evaluate(() => { document.getElementById('levelup').scrollTop = 0; });
+	await wait(150);
+	const r = (b) => b && { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.w), h: Math.round(b.h) };
+	// A scroll shorter than a step may already reach the end: then the cue has left, which is right.
+	return { more: true, fit: fit(c0, p0), fitScrolled: p1.more ? fit(c1, p1, 10) : !c1, gone: !end.more && !c2, cue: r(c0), scrolled: { cue: r(c1), more: p1.more, bottom: Math.round(p1.bottom), max: p0.max }, panel: { x: Math.round(p0.x), w: Math.round(p0.w), bottom: Math.round(p0.bottom) } };
+}
 const measure = (page) => page.evaluate(() => {
 	const r = (n) => { if (!n || n.closest('[hidden]') || !n.getClientRects().length) return null; const b = n.getBoundingClientRect(); return b.width && b.height ? { x: b.x, y: b.y, w: b.width, h: b.height } : null; };
 	const text = (n) => { if (!n || n.closest('[hidden]')) return null; const g = document.createRange(); g.selectNodeContents(n); const b = g.getBoundingClientRect(); return b.width ? { x: b.x, y: b.y, w: b.width, h: b.height } : null; };
@@ -72,12 +106,15 @@ try {
 			await A.waitForFunction(() => !document.getElementById('levelup').hidden && !document.getElementById('hud-boss').hidden && document.querySelectorAll('#levelup-cards .card').length >= 3, null, { timeout: 60000, polling: 50 });
 			await wait(700); // the rise animation and the card reveal
 			const m = await measure(A);
+			// #248: the «▾ ещё ниже» cue (the panel's ::after) spans the panel and sits at its lower edge, before and after a
+			// short scroll; at the end of the scroll it is gone.
+			const cue = await cueCheck(A);
 			await A.screenshot({ path: path.join(out, `${tag}.png`) });
 			// Covered: the title crosses the boss bar, its name or a banner, and they show through the panel.
 			const covered = m.opaque ? [] : ['bossName', 'bossBar', 'banner'].filter((k) => m[k] && m.title && hit(m.title, m[k]));
 			// Under the boss: the title crosses the boss bar or its name at all (with #189 the bar keeps its place).
 			const underBoss = ['bossName', 'bossBar'].filter((k) => m[k] && m.title && hit(m.title, m[k]));
-			results.push({ tag, view: view[0], touch: view[2], opaque: m.opaque, covered, underBoss, hidden: m.hidden, scroll: Math.round(m.panel.scroll), cue: m.cue, cards: m.cards, panel: { y: Math.round(m.panel.y), h: Math.round(m.panel.h) } });
+			results.push({ tag, view: view[0], touch: view[2], cueCheck: cue, opaque: m.opaque, covered, underBoss, hidden: m.hidden, scroll: Math.round(m.panel.scroll), cue: m.cue, cards: m.cards, panel: { y: Math.round(m.panel.y), h: Math.round(m.panel.h) } });
 			console.log(tag, JSON.stringify(results.at(-1)));
 			for (const p of pages) await p.context().close();
 		} finally { await stop(); }
@@ -91,6 +128,10 @@ if (!process.env.NO_ASSERT) {
 		assert.deepEqual(r.covered, [], `${r.tag}: the title is clear`);
 		if (r.touch) assert.deepEqual(r.underBoss, [], `${r.tag}: the title below the boss bar`);
 		if (r.hidden.length) assert.ok(r.cue && r.scroll > 0, `${r.tag}: ${r.hidden.join(', ')} below the fold without a scroll cue`);
+		if (r.cueCheck?.more) assert.deepEqual({ fit: r.cueCheck.fit, fitScrolled: r.cueCheck.fitScrolled, gone: r.cueCheck.gone }, { fit: true, fitScrolled: true, gone: true }, `${r.tag}: the scroll cue spans the panel at its lower edge and leaves at the end ${JSON.stringify(r.cueCheck)}`);
+		if (r.view === '568x320') assert.ok(r.cueCheck?.more, `${r.tag}: the panel must scroll for the cue to be checked`);
 	}
+	// The cards are random: on 844×390 at least one scene's panel scrolls, so the cue is checked there too.
+	if (results.some((r) => r.view === '844x390')) assert.ok(results.some((r) => r.view === '844x390' && r.cueCheck?.more), '844x390: no scene scrolled to check the cue');
 	console.log('Level-up panel: title clear of the boss bar and banners; cards and actions visible or the panel shows it scrolls: OK');
 }
