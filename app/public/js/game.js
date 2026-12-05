@@ -119,6 +119,7 @@ export class Game {
 		this.lobs = new Map(); // petard id -> {x0, y0, x1, y1, st, fuse}
 		this.warns = [];
 		this.blines = []; // boss charge lanes {x1, y1, x2, y2, w, t, life}
+		this.spokes = []; // #42 the finale Lord's needle spokes {x, y, a0, n, len, t, life}
 		this.teleWait = []; // telegraphs of a snapshot the telegraph clock has not reached yet: [list, item]
 		this.teleTm = null; // telegraph clock this frame (teleClock)
 		this.fxTm = null; // server time of the snapshot whose effects are being applied
@@ -693,7 +694,9 @@ export class Game {
 		const f = s && s.fin;
 		if (!f) return null;
 		const age = this.frozen || this.hold > 0 ? 0 : Math.max(0, Math.min(1, performance.now() / 1000 - s.at));
-		return { phase: f[0] | 0, left: Math.max(0, (+f[1] || 0) - age), cx: +f[2], cy: +f[3], r: Math.max(+f[5], +f[4] - FINALE.ring.shrink * age), r1: +f[5] };
+		// #42: duel phase 1..3 and the window after the Lord's hit (seconds left), when the server sends them.
+		return { phase: f[0] | 0, left: Math.max(0, (+f[1] || 0) - age), cx: +f[2], cy: +f[3], r: Math.max(+f[5], +f[4] - FINALE.ring.shrink * age), r1: +f[5],
+			duel: f[6] | 0, open: Math.max(0, (+f[7] || 0) - age) };
 	}
 
 	myRow() {
@@ -730,6 +733,13 @@ export class Game {
 		if (!this.canSpectate()) return false;
 		const t = this.spectateTargets, i = t.indexOf(this.spectate);
 		this.spectate = i < 0 ? (dir < 0 ? t[t.length - 1] : t[0]) : t[(i + (dir < 0 ? -1 : 1) + t.length) % t.length];
+		return true;
+	}
+
+	// #129: a downed hero brings the camera back to the own body; Q/E keep cycling only living allies.
+	returnToBody() {
+		if (!this.canSpectate() || this.spectate === null) return false;
+		this.spectate = null;
 		return true;
 	}
 
@@ -1161,11 +1171,13 @@ export class Game {
 	telegraphEvent(ev) {
 		if (ev[0] === 'bline') this.addTelegraph(this.blines, { x1: +ev[1], y1: +ev[2], x2: +ev[3], y2: +ev[4], w: +ev[5] || 60, t: 0, life: Math.max(0.1, +ev[6] || 0.8) });
 		else if (ev[0] === 'warn') this.addTelegraph(this.warns, { x: +ev[1], y: +ev[2], r: +ev[3] || 60, t: 0, life: Math.max(0.1, +ev[4] || 0.5) });
+		else if (ev[0] === 'lspk') this.addTelegraph(this.spokes, { x: +ev[1], y: +ev[2], a0: +ev[3] || 0, n: Math.min(64, ev[4] | 0), len: +ev[5] || 500, t: 0, life: Math.max(0.1, +ev[6] || 1.2) });
 	}
 
 	clearTelegraphs() {
 		this.warns.length = 0;
 		this.blines.length = 0;
+		this.spokes.length = 0;
 		this.teleWait.length = 0;
 	}
 
@@ -1254,6 +1266,7 @@ export class Game {
 			}
 			case 'bline':
 			case 'warn':
+			case 'lspk':
 				this.telegraphEvent(ev);
 				break;
 			case 'frost': {
@@ -1419,6 +1432,11 @@ export class Game {
 				if ((ev[1] | 0) !== 4) this.shake = Math.max(this.shake, (ev[1] | 0) === 3 ? 14 : 8);
 				this.onEvent('fin', ev[1] | 0, ev[2] | 0);
 				break;
+			case 'finph': // #42: the Lord roars into the next phase of the duel
+				this.shake = Math.max(this.shake, 12);
+				this.evoFlash = { color: (ev[1] | 0) >= 3 ? '#ff5252' : '#b388ff', t: 0 };
+				this.onEvent('finph', ev[1] | 0, ev[5] | 0);
+				break;
 			case 'ray':
 				this.evoFlash = { color: '#fff8e1', t: 0 };
 				this.onEvent('ray', ev[1] | 0);
@@ -1523,6 +1541,7 @@ export class Game {
 		const age = (w) => w.serverStart !== undefined ? (w.t = Math.max(0, this.hordeTime() - w.serverStart)) < w.life : (w.born === undefined ? (w.t += tdt) : (w.t = tc === null ? w.t : Math.max(0, tc - w.born))) < w.life;
 		compact(this.warns, age);
 		compact(this.blines, age);
+		compact(this.spokes, age);
 		compact(this.iceTrail, (p) => (p.t += dt) < ICE_TRAIL_LIFE);
 		compact(this.tslashes, (s) => (s.t += dt) < 0.32);
 		compact(this.fans, (f) => (f.t += dt) < 0.45);

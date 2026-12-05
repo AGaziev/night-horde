@@ -1,7 +1,7 @@
 // Canvas 2D renderer: everything is procedural.
 import {
 	ENEMIES, ENEMY_TYPES, HEROES, WEAPONS, HOSTILE_R, orbitAngle, MAX_ENEMIES, ST, ELITE_R_MUL, ELITE_AFFIXES, ITEM_TYPES,
-	BREAK_TILE, breakableAt, PROJECTILE_KINDS, DUOS, EVOS, REACTIONS, beaconAngle, SHIELD_DIRS, SHIELD_SHIFT, weaponLevel,
+	BREAK_TILE, breakableAt, PROJECTILE_KINDS, DUOS, EVOS, REACTIONS, beaconAngle, SHIELD_DIRS, SHIELD_SHIFT, weaponLevel, FINALE,
 } from '/shared/content.js';
 import { slashBounds } from '/shared/combat-geometry.js';
 import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, COAL_LIFE } from './game.js';
@@ -10,6 +10,7 @@ import { Overlay, DprController } from './display.js';
 import { MapArt } from './map-art.js';
 import { mapSpeedAt } from '/shared/maps.js';
 import { HORDE_LIMITS, HORDE_PACKS } from '/shared/horde-content.js';
+import { BUBBLE, bubbleLayout, wrapLines, placeBubbles } from './chat-bubbles.js';
 
 // The inventory row already describes the only active attack. Parts are lineage metadata.
 const visualWeapons = (list) => Array.isArray(list) ? list : [];
@@ -131,7 +132,8 @@ export class Renderer {
 		this.zoom = this.baseZoom;
 	}
 
-	draw(game, dt) {
+	// bubbles: ChatBubbles (#144) or null; tests and old callers pass nothing.
+	draw(game, dt, bubbles = null) {
 		const ctx = this.ctx;
 		const { w, h, dpr } = this;
 		const z = this.zoom = this.baseZoom * (game.isDirector() ? game.directorCamera.zoom : 1);
@@ -206,6 +208,7 @@ export class Renderer {
 			this.drawHordeCombatFx(ctx, game);
 			this.drawReactions(ctx, game);
 			this.drawFinale(ctx, game, now, vx0, vy0, vx1, vy1);
+			this.lordOpen = game.finale?.()?.open ?? 0;
 			this.drawBossMarks(ctx, now);
 			if (game.isDirector()) this.drawHordeOrders(ctx, game, now);
 		}
@@ -218,6 +221,8 @@ export class Renderer {
 			ctx.fillRect(0, 0, w, h);
 			ctx.globalAlpha = 1;
 		}
+		this.bubbles = bubbles;
+		if (inGame && bubbles) this.drawChatBubbles(ctx, game, bubbles, now);
 		this.overlay.hurt(inGame ? game.hurtFlash : 0);
 		this.overlay.peak(inGame ? game : null);
 		this.overlay.arrows(inGame ? this.arrowList(game, now) : null);
@@ -1330,11 +1335,13 @@ export class Renderer {
 		ctx.fill();
 	}
 
-	// Bosses: windup glow (an attack is coming) under a per-kind figure.
+	// Bosses: windup glow (an attack is coming) under a per-kind figure. Not for the Lord (#42 visual review): in the
+	// duel he winds up almost all the time, so the yellow disc read as a permanent golden aura; his windup cue is the thin
+	// telegraph-coloured ring of drawBossMarks.
 	drawBoss(ctx, x, y, now, ty = BOSS_T, st = 0, id = 0, dx = 0) {
 		const def = ENEMIES[ENEMY_TYPES[ty]] || ENEMIES.boss;
 		const r = def.r;
-		if (st & ST.windup) {
+		if (st & ST.windup && ty !== BOSS_T) {
 			const k = 0.5 + 0.5 * Math.sin(now * 18);
 			ctx.fillStyle = `rgba(255,235,59,${0.18 + 0.2 * k})`;
 			ctx.beginPath();
@@ -2006,6 +2013,7 @@ export class Renderer {
 	}
 
 	drawWarns(ctx, game, now) {
+		this.drawSpokes(ctx, game, now, false);
 		for (const l of game.blines) {
 			const k = Math.min(1, l.t / l.life);
 			const dx = l.x2 - l.x1, dy = l.y2 - l.y1, len = Math.hypot(dx, dy) || 1;
@@ -2045,6 +2053,7 @@ export class Renderer {
 	// Telegraph edges once more over the horde (Issue #42): the tinted area stays under the bodies, while the border
 	// and the filling progress stay readable in a dense crowd. Heroes are drawn after, so they are never hidden.
 	drawWarnEdges(ctx, game, now) {
+		this.drawSpokes(ctx, game, now, true);
 		if (!game.blines.length && !game.warns.length) return;
 		ctx.lineWidth = 3;
 		ctx.strokeStyle = 'rgba(20,0,0,0.55)';
@@ -2063,6 +2072,46 @@ export class Renderer {
 			ctx.arc(w.x, w.y, r, 0, TAU);
 		}
 		ctx.stroke();
+	}
+
+	// #42: the finale Lord's needles fly along these spokes when the windup ends. Under the horde a tinted lane,
+	// over it the edge again and a bright head that runs out to the needle's reach as the windup fills.
+	drawSpokes(ctx, game, now, edges) {
+		if (!game.spokes?.length) return;
+		for (const s of game.spokes) {
+			const k = Math.min(1, s.t / s.life);
+			ctx.beginPath();
+			for (let i = 0; i < s.n; i++) {
+				const a = s.a0 + (i / s.n) * TAU, c = Math.cos(a), si = Math.sin(a);
+				ctx.moveTo(s.x + c * 50, s.y + si * 50);
+				ctx.lineTo(s.x + c * s.len, s.y + si * s.len);
+			}
+			if (!edges) {
+				ctx.lineWidth = 14;
+				ctx.strokeStyle = `rgba(179,136,255,${(0.1 + 0.2 * k).toFixed(2)})`;
+				ctx.stroke();
+				continue;
+			}
+			ctx.lineWidth = 4;
+			ctx.strokeStyle = 'rgba(20,0,30,0.55)';
+			ctx.stroke();
+			ctx.lineWidth = 2;
+			ctx.strokeStyle = 'rgba(206,147,216,0.95)';
+			ctx.setLineDash([12, 8]);
+			ctx.lineDashOffset = -now * 60;
+			ctx.stroke();
+			ctx.setLineDash([]);
+			ctx.beginPath();
+			const reach = 50 + (s.len - 50) * k;
+			for (let i = 0; i < s.n; i++) {
+				const a = s.a0 + (i / s.n) * TAU;
+				ctx.moveTo(s.x + Math.cos(a) * 50, s.y + Math.sin(a) * 50);
+				ctx.lineTo(s.x + Math.cos(a) * reach, s.y + Math.sin(a) * reach);
+			}
+			ctx.lineWidth = 4;
+			ctx.strokeStyle = 'rgba(255,128,171,0.9)';
+			ctx.stroke();
+		}
 	}
 
 	warnEdgePaths(ctx, game) {
@@ -3484,25 +3533,32 @@ export class Renderer {
 		return false;
 	}
 
-	// Issue #42: the finale Lord's outline and windup cue on top of effects and numbers. Strokes only, so the sprite
-	// stays visible; kept in simplified effects because it is needed to dodge.
+	// Issue #42: the finale Lord's cues on top of effects and numbers, in the language of the telegraphs (thin strokes over
+	// a dark under-stroke, never a fill): a windup ring while he winds up, a flat ground ring at his feet in the window
+	// after his hit (it empties as the window runs out). v43: no permanent outline — in the duel the arena holds only him
+	// (the owner's signal on the gold contour of #108); a «staggered» pose for the window is an asset for Codex.
+	// Kept in simplified effects because it is needed to dodge and to hit in time.
 	drawBossMarks(ctx, now) {
 		const n = this.ecount[BOSS_T];
 		if (!n) return;
-		const xs = this.ex[BOSS_T], ys = this.ey[BOSS_T], st = this.est[BOSS_T];
-		ctx.beginPath();
-		for (let k = 0; k < n; k++) {
-			ctx.moveTo(xs[k] + LORD_MARK_R, ys[k]);
-			ctx.arc(xs[k], ys[k], LORD_MARK_R, 0, TAU);
+		const xs = this.ex[BOSS_T], ys = this.ey[BOSS_T], st = this.est[BOSS_T], R = ENEMIES.boss.r;
+		const open = Math.min(1, (this.lordOpen ?? 0) / FINALE.open);
+		if (open > 0) {
+			const fy = R * 0.85, rx = R * 1.3, ry = R * 0.42;
+			ctx.beginPath();
+			for (let k = 0; k < n; k++) {
+				ctx.moveTo(xs[k] + rx, ys[k] + fy);
+				ctx.ellipse(xs[k], ys[k] + fy, rx, ry, 0, 0, TAU * open);
+			}
+			ctx.lineWidth = 4;
+			ctx.strokeStyle = 'rgba(10,0,0,0.6)';
+			ctx.stroke();
+			ctx.lineWidth = 2;
+			ctx.strokeStyle = 'rgba(255,224,130,0.9)';
+			ctx.stroke();
 		}
-		ctx.lineWidth = 5;
-		ctx.strokeStyle = 'rgba(10,0,0,0.6)';
-		ctx.stroke();
-		ctx.lineWidth = 2;
-		ctx.strokeStyle = 'rgba(255,213,79,0.9)';
-		ctx.stroke();
 		const p = 0.5 + 0.5 * Math.sin(now * 18);
-		const wr = ENEMIES.boss.r * (1.75 + 0.15 * p);
+		const wr = R * (1.6 + 0.12 * p);
 		ctx.beginPath();
 		let wind = false;
 		for (let k = 0; k < n; k++) {
@@ -3512,8 +3568,11 @@ export class Renderer {
 			ctx.arc(xs[k], ys[k], wr, 0, TAU);
 		}
 		if (!wind) return;
-		ctx.lineWidth = 3;
-		ctx.strokeStyle = `rgba(255,241,118,${(0.6 + 0.4 * p).toFixed(2)})`;
+		ctx.lineWidth = 4;
+		ctx.strokeStyle = 'rgba(20,0,0,0.55)';
+		ctx.stroke();
+		ctx.lineWidth = 2;
+		ctx.strokeStyle = `rgba(255,138,128,${(0.6 + 0.35 * p).toFixed(2)})`;
 		ctx.stroke();
 	}
 
@@ -3578,8 +3637,12 @@ export class Renderer {
 			if (this.onScreen(s)) continue;
 			const meta = game.meta(pid);
 			const d = Math.hypot(s.x - this.w / 2, s.y - this.h / 2);
+			const say = this.bubbles?.teaser(pid, meta.name, now);
 			if (row[P.st] === 1) {
 				out.push(this.edgeArrow(s, { pulse: pulse * 1.1, color: '#ff5252', name: shortName(meta.name), icon: '✝', kind: 'down' }));
+			} else if (say) {
+				// #144: an off-screen author's phrase rides on their own arrow instead of a new one.
+				out.push(this.edgeArrow(s, { pulse: 0.9, color: meta.color, name: say, icon: '💬', kind: 'chat' }));
 			} else {
 				allies.push({ sx: s.x, sy: s.y, d, ang: Math.atan2(s.y - this.h / 2, s.x - this.w / 2), color: meta.color, name: meta.name, n: 1 });
 			}
@@ -3651,6 +3714,125 @@ export class Renderer {
 
 		// Downed allies last: drawn on top of everything else.
 		out.sort((p, q) => (p.kind === 'down') - (q.kind === 'down'));
+		return out;
+	}
+
+	// #144 chat bubbles in screen pixels above the author's name, under the DOM HUD and the chat panel. Each bubble is
+	// rendered once into its own small canvas (the only measureText calls); a frame places and blits them. Over an
+	// attack warning a bubble turns into a ghost, it is never moved down onto the fight.
+	drawChatBubbles(ctx, game, bubbles, now) {
+		const live = bubbles.live(now);
+		if (!live.length) return;
+		this.updateArrowBox(now);
+		const items = this.bubbleBuf ??= [];
+		items.length = 0;
+		const lay = bubbleLayout(this.w, this.h);
+		const pos = this.bubblePos ??= { x: 0, y: 0 };
+		const rows = game.view.b?.pMap;
+		for (const b of live) {
+			if (!game.playerPos(b.pid, pos)) continue;
+			const art = this.bubbleArt(b, game.meta(b.pid).color, lay);
+			if (!art) continue;
+			const row = rows?.get(b.pid);
+			const s = this.toScreen(pos.x, pos.y - BUBBLE.head, pos);
+			items.push({ pid: b.pid, x: s.x, y: s.y, w: art.w, h: art.h, born: b.born, dotW: 22, dotH: 14, b, art, down: row?.[P.st] === 1 });
+		}
+		if (!items.length) return;
+		const view = { w: this.w, h: this.h, top: Math.max(BUBBLE.margin, this.arrowBox.t - 20) };
+		const placed = placeBubbles(items, view, this.warnRects(game), lay.visible);
+		const dpr = this.dpr, px = (v) => Math.round(v * dpr) / dpr;
+		const calm = this.reducedMotion ??= !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+		// Oldest first, so the newest bubble ends on top.
+		for (let i = placed.length - 1; i >= 0; i--) {
+			const p = placed[i], b = p.b, bottom = p.top + p.h;
+			ctx.globalAlpha = b.alpha * (p.ghost ? BUBBLE.ghost : 1) * (p.down ? BUBBLE.downed : 1);
+			const frame = p.dot ? '#8b95a5' : p.art.frame;
+			// Tail from the bubble to the author's head point.
+			const tip = Math.max(p.tailX - 3, Math.min(p.tailX + 3, p.x));
+			ctx.fillStyle = '#05060a';
+			ctx.beginPath(); ctx.moveTo(p.tailX - 5.5, bottom - 2); ctx.lineTo(p.tailX + 5.5, bottom - 2); ctx.lineTo(tip, p.y + 1); ctx.closePath(); ctx.fill();
+			ctx.fillStyle = frame;
+			ctx.beginPath(); ctx.moveTo(p.tailX - 3, bottom - 2); ctx.lineTo(p.tailX + 3, bottom - 2); ctx.lineTo(tip, p.y - 1); ctx.closePath(); ctx.fill();
+			if (p.dot) { this.drawSpeechDot(ctx, px(p.left), px(p.top), p.w, p.h, p.art.color); continue; }
+			const sc = calm ? 1 : b.scale;
+			const dx = !calm && b.shout && b.age < BUBBLE.shake ? Math.sin(b.age * 70) * 3 * (1 - b.age / BUBBLE.shake) : 0;
+			if (sc < 1) ctx.drawImage(p.art.canvas, p.tailX + (p.left - p.tailX) * sc, bottom + (p.top - bottom) * sc, p.w * sc, p.h * sc);
+			else ctx.drawImage(p.art.canvas, px(p.left + dx), px(p.top), p.w, p.h);
+		}
+		ctx.globalAlpha = 1;
+	}
+
+	// «…» over a hero whose bubble did not fit: said something, read it in the chat.
+	drawSpeechDot(ctx, x, y, w, h, color) {
+		ctx.fillStyle = '#05060a';
+		ctx.fillRect(x + 2, y, w - 4, h); ctx.fillRect(x, y + 2, w, h - 4);
+		ctx.fillStyle = color;
+		ctx.fillRect(x + 2, y + 1, w - 4, h - 2); ctx.fillRect(x + 1, y + 2, w - 2, h - 4);
+		ctx.fillStyle = '#11141d';
+		ctx.fillRect(x + 3, y + 3, w - 6, h - 6);
+		ctx.fillStyle = '#f4f6fb';
+		for (let k = 0; k < 3; k++) ctx.fillRect(x + w / 2 - 6 + k * 5, y + h / 2 - 1, 2, 2);
+	}
+
+	// One bubble picture: a stepped dark frame (the pixel look of the HUD) with a border in the author's colour, gold
+	// for a chorus (with the author's colour as an inner strip), torn edges for a shout; one or two lines of text.
+	// Rebuilt only when the scale, layout, colour or kind changes.
+	bubbleArt(b, color, lay) {
+		const dpr = this.dpr, kind = b.chorus ? 'chorus' : b.shout ? 'shout' : 'say';
+		const key = dpr + '|' + lay.maxW + '|' + lay.lines + '|' + color + '|' + kind;
+		if (b.art?.key === key) return b.art;
+		const canvas = makeCanvas(1, 1);
+		const g = canvas?.getContext('2d');
+		if (!g) return null;
+		const size = b.shout ? (lay.phone ? BUBBLE.shoutFont - 1 : BUBBLE.shoutFont) : BUBBLE.font;
+		const lineH = b.shout ? BUBBLE.shoutLineH : BUBBLE.lineH;
+		const font = `${b.shout ? 800 : 600} ${size}px system-ui, sans-serif`;
+		const inner = lay.maxW - BUBBLE.padX * 2;
+		g.font = font;
+		const lines = wrapLines((t) => g.measureText(t).width, b.text, inner, lay.lines);
+		let tw = 0;
+		for (const l of lines) tw = Math.max(tw, g.measureText(l).width);
+		const w = Math.ceil(Math.min(lay.maxW, Math.max(30, tw + BUBBLE.padX * 2)));
+		const h = BUBBLE.padY * 2 + lines.length * lineH;
+		canvas.width = Math.ceil(w * dpr);
+		canvas.height = Math.ceil(h * dpr);
+		g.setTransform(dpr, 0, 0, dpr, 0, 0);
+		const frame = b.chorus ? '#ffd54f' : color;
+		const step = (x, y, ww, hh, k) => { g.fillRect(x + k, y, ww - 2 * k, hh); g.fillRect(x, y + k, ww, hh - 2 * k); };
+		g.fillStyle = '#05060a'; step(0, 0, w, h, 3);
+		g.fillStyle = frame; step(1, 1, w - 2, h - 2, 2);
+		g.fillStyle = '#11141d'; step(3, 3, w - 6, h - 6, 1);
+		if (b.shout) {
+			// Torn edges: notches along the top and bottom border.
+			g.fillStyle = '#05060a';
+			for (let x = 7; x < w - 7; x += 9) { g.fillRect(x, 0, 3, 2); g.fillRect(x + 4, h - 2, 3, 2); }
+		}
+		if (b.chorus) { g.fillStyle = color; g.fillRect(3, 4, 2, h - 8); }
+		g.textBaseline = 'top';
+		g.textAlign = 'left';
+		g.font = font;
+		g.fillStyle = b.chorus ? '#fff3c4' : '#f4f6fb';
+		lines.forEach((l, i) => g.fillText(l, BUBBLE.padX, BUBBLE.padY + i * lineH + 1));
+		b.art = { key, canvas, w, h, color, frame, lines, kind };
+		return b.art;
+	}
+
+	// Screen boxes of the live attack warnings (circles and boss lanes) for the bubble layout.
+	warnRects(game) {
+		const out = this.warnRectBuf ??= [];
+		out.length = 0;
+		const z = this.zoom, a = this.warnA ??= { x: 0, y: 0 }, c = this.warnC ??= { x: 0, y: 0 };
+		for (const w of game.warns) {
+			this.toScreen(w.x, w.y, a);
+			const r = w.r * z;
+			out.push({ x0: a.x - r, y0: a.y - r, x1: a.x + r, y1: a.y + r, cx: a.x, cy: a.y, r });
+		}
+		for (const l of game.blines) {
+			this.toScreen(l.x1, l.y1, a);
+			this.toScreen(l.x2, l.y2, c);
+			const r = l.w * z / 2;
+			out.push({ x0: Math.min(a.x, c.x) - r, y0: Math.min(a.y, c.y) - r, x1: Math.max(a.x, c.x) + r, y1: Math.max(a.y, c.y) + r });
+		}
 		return out;
 	}
 
@@ -3835,6 +4017,16 @@ export class Renderer {
 		ctx.lineWidth = 1;
 		ctx.stroke();
 	}
+}
+
+// #144: an offscreen canvas for a chat bubble picture; null where there is no canvas (tests without DOM).
+function makeCanvas(w, h) {
+	if (typeof OffscreenCanvas === 'function') return new OffscreenCanvas(w, h);
+	if (typeof document === 'undefined' || !document.createElement) return null;
+	const c = document.createElement('canvas');
+	c.width = w;
+	c.height = h;
+	return c;
 }
 
 // Names on arrows are kept short so a label fits next to the screen edge on a phone.

@@ -1,0 +1,101 @@
+{
+  "node": "v24.18.0",
+  "head": "c62c490b14d0e96f79f01eefd94f034ea05ffaeb",
+  "base": null,
+  "checks": {
+    "say": {
+      "text": "Иду к сундуку, держитесь рядом",
+      "shout": false,
+      "chorus": false,
+      "lines": [
+        "Иду к сундуку,",
+        "держитесь рядом"
+      ]
+    },
+    "xss": [
+      {
+        "imgs": 0,
+        "flag": null
+      },
+      {
+        "imgs": 0,
+        "flag": null
+      }
+    ],
+    "xssBubble": {
+      "text": "<img src=x onerror=\"window.__xss=1\"><b>жирный?</b>",
+      "shout": false,
+      "chorus": false,
+      "lines": [
+        "<img src=x",
+        "onerror=\"window.__xss=1\"><…"
+      ]
+    },
+    "long": {
+      "text": "Это очень длинное сообщение, чтобы проверить, как пузырь режет текст: Это очень длинное с…",
+      "shout": false,
+      "chorus": false,
+      "lines": [
+        "Это очень длинное",
+        "сообщение, чтобы проверит…"
+      ]
+    },
+    "longPanel": 200,
+    "replace": [
+      "второе"
+    ],
+    "chorus": [
+      {
+        "text": "РАССВЕТ!",
+        "shout": true,
+        "chorus": true,
+        "lines": [
+          "РАССВЕТ!"
+        ]
+      },
+      {
+        "text": "рассвет",
+        "shout": false,
+        "chorus": true,
+        "lines": [
+          "рассвет"
+        ]
+      }
+    ],
+    "edge": [
+      "💬 D: Я справа, иду к вам"
+    ],
+    "landscape": {
+      "text": "Собираемся у каравана, все сюда быстрее",
+      "shout": false,
+      "chorus": false,
+      "lines": [
+        "Собираемся у караван…"
+      ]
+    },
+    "perf": {
+      "bubbles": 4,
+      "enemies": 1800,
+      "off": {
+        "median": 5.1,
+        "p95": 5.6
+      },
+      "on": {
+        "median": 5.3,
+        "p95": 5.7
+      },
+      "measureCallsSteady": 0
+    },
+    "expired": 0,
+    "otherRoom": {
+      "bubbles": 0,
+      "log": 0
+    },
+    "reconnect": {
+      "running": true,
+      "bubbles": 0,
+      "log": 16
+    }
+  },
+  "errors": []
+}

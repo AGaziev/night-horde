@@ -155,3 +155,62 @@ test('heroes without «Уголёк» store no heat', () => {
 	r.hurtEnemy(e, 100, ally, WHIP);
 	assert.equal(e.heat, 0);
 });
+
+// #42 duel: the heat works on the finale Lord within his rules — phase floors, the stance immunity, the kill.
+test('the finale Lord: heat burns him, stops at the phase threshold, does nothing in the stance, jumps on his death', async () => {
+	const { TICK_HZ, FINALE } = await import('../public/shared/content.js');
+	const step = 1 / TICK_HZ;
+	const r = new Room('FIN', () => {});
+	r.setMode('night');
+	r.addPlayer(1, 'P1', 'knight');
+	r.start();
+	r.events.next = Infinity;
+	const h = r.heroes.get(1);
+	h.weapons = new Map();
+	h.passives = new Map([['ember', 5]]);
+	r.recalcMods(h);
+	const run = (sec, until) => {
+		for (let i = 0; i < Math.round(sec * TICK_HZ) && r.state === 'play'; i++) {
+			if (h.st === 0) { h.hp = h.maxHp; h.iframes = 9; }
+			while (h.offer) r.handle(h.pid, { t: 'skip' });
+			r.tick(step);
+			if (until?.()) return true;
+		}
+		return false;
+	};
+	r.bossIdx = r.bossAt.length - 1;
+	r.time = r.finPlan.pre - 0.5;
+	r.nextEliteT = r.nextInvasionT = Infinity;
+	assert.ok(run(FINALE.prelude + 2, () => r.fin?.lord), 'the Lord came out');
+	const lord = r.fin.lord;
+	run(FINALE.lordSpawnWarn + 0.1);
+	assert.ok(!(lord.immuneT > r.time), 'the Lord can be hit');
+	r.hurtEnemy(lord, 400, h, WHIP);
+	assert.ok(lord.heat > 0 && lord.heatOwner === h, 'a hit on the Lord stores heat');
+	const hp0 = lord.hp;
+	run(1.2);
+	assert.ok(lord.hp < hp0 && h.dmgBy.ember > 0, 'the heat burns the Lord');
+	// Phase floor: the heat cannot push him past the threshold that starts the stance.
+	r.hurtEnemy(lord, lord.hp - lord.maxHp * FINALE.phases[0] - 1, h, { weapon: 'whip', tags: ['phys'], raw: true });
+	r.addHeat(lord, h, lord.maxHp);
+	run(1.5);
+	assert.ok(lord.hp >= lord.maxHp * FINALE.phases[0] - 1e-6, `the heat respects the phase floor (${lord.hp / lord.maxHp})`);
+	// The stance (immuneT): the heat deals nothing while it lasts.
+	lord.immuneT = r.time + 2;
+	const hp1 = lord.hp, dealt1 = h.dmgBy.ember;
+	run(1);
+	assert.equal(lord.hp, hp1, 'no heat damage in the stance');
+	assert.equal(h.dmgBy.ember, dealt1);
+	// The kill: the heat left on him jumps to an enemy beside him.
+	lord.immuneT = 0;
+	const near = r.spawnEnemy('ghoul', [h], 1);
+	Object.assign(near, { x: lord.x + 30, y: lord.y, hp: 1e6, maxHp: 1e6, speed: 0, dmg: 0 });
+	r.rebuildGrid();
+	r.fin.phase = 3;
+	r.fin.shown = 99;
+	r.fin.last = true;
+	r.addHeat(lord, h, 500);
+	r.hurtEnemy(lord, lord.hp + 1, h, { weapon: 'whip', tags: ['phys'], raw: true });
+	assert.ok(lord.dead, 'the Lord fell');
+	assert.ok(near.heat > 0, 'his heat jumped to the enemy beside him');
+});

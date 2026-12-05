@@ -21,6 +21,7 @@ export class Input {
 		this.onBan = null;
 		this.onDash = null;
 		this.onSpectate = null;
+		this.onReturnCamera = null; // #129: F brings the camera back to the own downed hero
 		this.onMark = null;
 		this.onSurfaceDown = null; // a touch on the field that returns true is consumed (#16: it closes the chat)
 		this.markKeys = null; // #22 team marks: Map e.code -> kind, set by main.js
@@ -50,6 +51,9 @@ export class Input {
 			else if (e.code === 'KeyX' && this.onSkip) this.onSkip();
 			else if (e.code === 'KeyB' && this.onBan) this.onBan();
 			else if ((e.code === 'KeyQ' || e.code === 'KeyE') && this.enabled && this.onSpectate) this.onSpectate(e.code === 'KeyQ' ? -1 : 1);
+			else if (e.code === 'KeyF' && this.enabled && this.onReturnCamera && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+				this.onReturnCamera();
+			}
 		});
 		addEventListener('keyup', (e) => {
 			const k = KEYS[e.code];

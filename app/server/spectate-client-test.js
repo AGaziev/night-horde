@@ -152,6 +152,61 @@ test('watching moves no hero and sends nothing: input still cannot steer, dash o
 	} finally { f.restore(); }
 });
 
+// Issue #129: a downed hero can bring the camera back to the own body at any moment, by key F or the «К себе» button.
+test('downed hero returns the camera to the own body from any watched ally, then can watch again', () => {
+	const f = fixture(4);
+	try {
+		assert.equal(f.game.returnToBody(), false, 'alive hero: nothing to return');
+		f.room.downHero(f.hero(1), 'offline'); f.push();
+		assert.equal(f.game.returnToBody(), false, 'camera is already at the body');
+		const body = anchor(f.game);
+		for (const steps of [1, 2, 3]) {
+			for (let i = 0; i < steps; i++) f.game.spectateStep(1);
+			assert.notEqual(f.game.spectate, null);
+			assert.notDeepEqual(anchor(f.game), body);
+			assert.equal(f.game.returnToBody(), true, `return from ally #${steps}`);
+			assert.equal(f.game.spectate, null);
+			assert.deepEqual(anchor(f.game), body, 'camera is back at the fallen hero');
+			assert.equal(f.game.canSpectate(), true, 'allies can still be watched');
+		}
+		f.game.spectateStep(1); assert.equal(f.game.spectate, 2, 'next step from the body starts from the first ally again');
+		f.game.returnToBody(); f.push(); f.push();
+		assert.equal(f.game.spectate, null, 'snapshots keep the camera at the body');
+		f.room.downHero(f.hero(2), 'offline'); f.push();
+		assert.equal(f.game.spectate, null, 'an ally falling does not pull the camera away from the body');
+		f.game.spectateStep(1); assert.equal(f.game.spectate, 3);
+		f.room.downHero(f.hero(3), 'offline'); f.push();
+		assert.equal(f.game.spectate, 4, 'a watched ally falling still passes the camera on');
+		assert.equal(f.game.returnToBody(), true);
+		assert.deepEqual(anchor(f.game), body);
+	} finally { f.restore(); }
+});
+
+test('returning to the body sends nothing and moves no hero; getting up and no allies behave as before', () => {
+	const f = fixture(2);
+	try {
+		f.room.downHero(f.hero(1), 'offline'); f.push(); f.game.spectateStep(1);
+		const before = [f.game.local.x, f.game.local.y], input = { vector: () => ({ x: 1, y: 0 }) };
+		f.sent.length = 0;
+		assert.equal(f.game.returnToBody(), true);
+		for (let i = 0; i < 60; i++) f.game.update(1 / 60, input);
+		assert.deepEqual(f.sent, [], 'camera return is client-only');
+		assert.deepEqual([f.game.local.x, f.game.local.y], before);
+		assert.deepEqual([f.hero(2).x, f.hero(2).y], [500, 0]);
+		f.game.spectateStep(1);
+		const h = f.hero(1); h.st = 0; h.hp = h.maxHp; f.push();
+		assert.equal(f.game.spectate, null, 'getting up still returns the camera home');
+		assert.equal(f.game.returnToBody(), false);
+	} finally { f.restore(); }
+	const g = fixture(2);
+	try {
+		g.room.downHero(g.hero(1), 'offline'); g.push(); g.game.spectateStep(1);
+		g.room.downHero(g.hero(2), 'offline'); g.push();
+		assert.equal(g.game.spectate, null, 'no living allies: camera at the body');
+		assert.equal(g.game.returnToBody(), false);
+	} finally { g.restore(); }
+});
+
 test('HUD shows the spectate control only while downed with a living ally', () => {
 	const f = fixture(2);
 	try {
@@ -164,10 +219,17 @@ test('HUD shows the spectate control only while downed with a living ally', () =
 		assert.equal(written.get('hud-down.hidden'), false);
 		assert.equal(written.get('hud-spectate.hidden'), false);
 		assert.equal(written.get('spectate-name.text'), 'Смотреть за союзником');
+		assert.equal(written.get('spectate-self.hidden'), true, 'camera at the body: no return button');
 		f.game.spectateStep(1); ui.updateHud(f.game);
 		assert.equal(written.get('spectate-name.text'), 'Смотрим: Hero2');
+		assert.equal(written.get('spectate-self.hidden'), false, '#129: watching an ally shows «К себе»');
+		f.game.returnToBody(); ui.updateHud(f.game);
+		assert.equal(written.get('spectate-name.text'), 'Смотреть за союзником');
+		assert.equal(written.get('spectate-self.hidden'), true);
+		f.game.spectateStep(1); ui.updateHud(f.game);
 		f.room.downHero(f.hero(2), 'offline'); f.push(); ui.updateHud(f.game);
 		assert.equal(written.get('hud-spectate.hidden'), true, 'no living allies');
+		assert.equal(written.get('spectate-self.hidden'), true);
 		const h = f.hero(1); h.st = 0; h.hp = h.maxHp; f.push(); ui.updateHud(f.game);
 		assert.equal(written.get('hud-down.hidden'), true);
 		assert.equal(written.get('hud-spectate.hidden'), true);
