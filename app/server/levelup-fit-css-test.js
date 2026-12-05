@@ -18,7 +18,13 @@ assert.match(short, /\.levelup \.levelup-actions \{ order: -1;[^}]*flex-wrap: no
 const landscape = [...css.matchAll(/@media \(max-height: 500px\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join('\n');
 assert.match(landscape, /\.levelup \{ top: max\(calc\(env\(safe-area-inset-top\) \+ 56px\), var\(--levelup-top, 0px\)\); bottom: max\(4px, env\(safe-area-inset-bottom\)\); max-height: none; \}/, 'landscape: under the HUD lines');
 assert.match(css, /@media \(max-width: 560px\) and \(min-height: 501px\) \{\s*\.levelup \{ max-height: calc\(100dvh - max\(80px, var\(--levelup-top, 0px\)\) - max\(30px, calc\(env\(safe-area-inset-bottom\) \+ 24px\)\)\); \}/, 'portrait: under the HUD lines');
-assert.match(landscape, /\.levelup \.levelup-actions \{ grid-column: 2; grid-row: 1;/, 'landscape: actions beside the title');
+assert.match(landscape, /\.levelup:not\(\[hidden\]\) \{ display: flex; flex-flow: row wrap; align-items: center; column-gap: 10px; align-content: flex-start; \}/, 'landscape: a wrapping row');
+assert.match(landscape, /\.levelup > \* \{ flex: 0 0 100%; min-width: 0; \}/);
+assert.match(landscape, /\.levelup \.levelup-title \{ flex: 1 1 0; min-width: 0;/);
+assert.match(landscape, /\.levelup \.levelup-actions \{ flex: 0 0 auto;/, 'landscape: actions beside the title');
+// #248: the scroll cue takes a full-width last row; no grid, where the sticky cue stuck to its cell.
+assert.match(landscape, /\.levelup\.more::after \{ flex: 0 0 calc\(100% \+ 12px\); \}/, 'the cue row spans the panel with its side margins');
+assert.doesNotMatch(landscape.split('\n').filter((l) => l.includes('.levelup')).join('\n'), /display: grid|grid-column|grid-template-columns/, 'landscape panel is not a grid');
 assert.match(landscape, /\.levelup \.card \{ padding: 16px 6px 6px; gap: 2px; \}/, 'landscape: compact cards');
 // ui.js: the top line measured on phones only, the cue follows scrolling and size changes.
 assert.match(ui, /const PHONE_OFFER = '\(max-width: 560px\), \(max-height: 500px\)';/);
