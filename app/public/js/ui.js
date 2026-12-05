@@ -853,6 +853,7 @@ export class UI {
 		this.closeHudTip();
 		this.levelup.hidden = false;
 		this.placeOffer(true);
+		this.syncOfferDowned(this.downed, offer.pending | 0);
 		this.levelupMore();
 		if (focusControl >= 0) {
 			// A refreshed swap resets «Заменить» to disabled: focus then goes to the list of the same card.
@@ -1057,7 +1058,7 @@ export class UI {
 		};
 		if (reduce) f.readable();
 		else f.timers.push(setTimeout(f.readable, FORGE_FLIP_MS));
-		if (this.forgeMenuPause) this.pauseForge(true);
+		this.holdForgeClock();
 		return 'shown';
 	}
 
@@ -1079,7 +1080,15 @@ export class UI {
 
 	// The solo pause menu stops the result's clock: the reading time left is kept and resumes after the pause.
 	pauseForge(on) {
-		this.forgeMenuPause = on;
+		this.forgeMenuPause = !!on;
+		this.holdForgeClock();
+	}
+
+	// #225: the clock also stands while the hero is down with the result on screen. The two reasons are kept apart: the
+	// down one lives only as long as this result (resetForge drops it), so a run that ends before the lift leaves no
+	// pause behind for the next result.
+	holdForgeClock() {
+		const on = !!(this.forgeMenuPause || this.forgeDownPause);
 		const f = this.forge;
 		if (!f?.shown || !!f.left === on) return;
 		const now = performance.now();
@@ -1106,6 +1115,7 @@ export class UI {
 		if (!f) return;
 		for (const t of f.timers) clearTimeout(t);
 		this.forge = null;
+		this.forgeDownPause = false;
 		this.levelup.classList.remove('forge');
 		f.wrap.removeAttribute?.('role');
 		f.wrap.removeAttribute?.('aria-live');
@@ -1117,6 +1127,7 @@ export class UI {
 	hideOffer() {
 		this.resetForge();
 		this.levelup.hidden = true;
+		this.syncOfferDowned(this.downed, 0);
 		this.placeOffer(true);
 		this.offerKey = '';
 		this.offerIds = null;
@@ -1277,6 +1288,7 @@ export class UI {
 			this.set('hud-hp-fill', 'width', `${Math.min(100, (hp / maxHp) * 100).toFixed(1)}%`);
 			this.set('hud-hp-text', 'text', `${Math.ceil(hp)} / ${maxHp}`);
 			this.set('hud-down', 'hidden', row[P.st] !== 1);
+			this.syncOfferDowned(row[P.st] === 1, game.offer?.pending | 0);
 			this.set('hud-down-text', 'text', game.beingRevived ? 'Вас поднимают…' : 'Вы повержены — ждите, пока союзник поднимет вас');
 			const watch = game.canSpectate();
 			this.set('hud-spectate', 'hidden', !watch);
@@ -1696,6 +1708,37 @@ export class UI {
 		if (top !== this.offerTop) { this.offerTop = top; root.style.setProperty('--levelup-top', `${top}px`); this.levelupMore(); }
 	}
 
+	// #225: while the hero is down an open level-up (or the «Кузня удачи» result) waits: the panel is out of the way
+	// (not hidden: the same cards come back on the revive, nothing is redrawn), the downed panel says that a choice
+	// waits, the forge's reading time stops, and the card keys do nothing. The server keeps the offer and the queue.
+	syncOfferDowned(down, pending) {
+		this.downed = !!down;
+		if (!this.levelup) return;
+		const defer = this.downed && (!this.levelup.hidden || this.forgeBusy());
+		const line = $('hud-down-offer');
+		if (line) {
+			const text = pending > 0 ? `Выбор улучшения ждёт подъёма · ещё ${pending} в очереди` : 'Выбор улучшения ждёт подъёма';
+			if (line.hidden !== !defer) line.hidden = !defer;
+			if (defer && line.textContent !== text) line.textContent = text;
+		}
+		if (defer === !!this.offerDefer) return;
+		this.offerDefer = defer;
+		this.levelup.classList.toggle('defer', defer);
+		if (this.forge && !this.forgeDownPause !== !defer) { this.forgeDownPause = defer; this.holdForgeClock(); }
+		const live = $('offer-live');
+		if (live) live.textContent = defer ? 'Выбор улучшения отложен до подъёма' : this.levelup.hidden ? '' : 'Выбор улучшения снова доступен';
+		if (defer) {
+			if (this.levelup.contains?.(document.activeElement)) {
+				const next = [$('spectate-prev'), $('hud-pause')].find((n) => n && !n.closest('[hidden]') && n.getClientRects?.().length);
+				if (next) next.focus({ preventScroll: true }); else document.activeElement?.blur?.();
+			}
+		} else if (!this.levelup.hidden) { this.placeOffer(true); this.levelupMore(); }
+	}
+
+	offerDeferred() { return !!this.offerDefer; }
+	// The panel (or the forge result) is on the screen and takes the card keys.
+	offerOpen() { return (!this.levelup.hidden || this.forgeBusy()) && !this.offerDefer; }
+
 	// #190: «▾ ещё ниже» at the lower edge while part of the offer is below the fold.
 	levelupMore() {
 		const p = this.levelup;
@@ -1714,6 +1757,8 @@ export class UI {
 		this.placeBoss(false);
 		this.placeToasts();
 		$('hud-down').hidden = true;
+		this.downed = false; this.offerDefer = false; this.levelup.classList.remove('defer');
+		if ($('hud-down-offer')) $('hud-down-offer').hidden = true;
 		$('hud-spectate').hidden = true;
 		$('spectate-self').hidden = true;
 		$('spectate-name').textContent = '';
