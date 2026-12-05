@@ -84,6 +84,23 @@
 - Арена как инструмент (Hades): одна безопасная точка в атаке «рассвет заливает кольцо» — ясная командная задача «все к метке».
 - Не перегибать тесноту (Soulstone): кольцо r 490 для троих уже тесное, заливки не должны съедать всё место.
 
+## Герои и их стиль игры
+
+**Факт**
+- [Brotato] Герой меняет правила, а не цифры: One Armed — одно оружие и +200% скорости атаки; Knight — без дальнобоя, урон ближнего боя от брони; Bull — без оружия, взрывается от полученного урона. — [One Armed](https://brotato.wiki.spellsandguns.com/One_Armed), [Knight](https://brotato.wiki.spellsandguns.com/Knight), [Bull](https://brotato.wiki.spellsandguns.com/Bull)
+- [DRG: Survivor] Сборку решает подкласс: свой пул оружия, мастерство тега с 2+ оружий одного тега, Weapons Specialist раз в 100 снарядов даёт залп. — [гайд](https://www.switchbladegaming.com/co-op-games/deep-rock-galactic-survivor-build-guide/)
+- [Halls of Torment] Марка героя открывает черты, которые улучшают только его основное оружие. — [Prima](https://primagames.com/gaming/halls-of-torment-how-to-get-and-use-marks)
+- [20 Minutes Till Dawn] Способность на ритме стрельбы: каждый 3-й выстрел, перезарядка, раз в 10 с. — [вики](https://20minutestilldawn.wiki.gg/wiki/Characters)
+- [Hades] Аспект меняет один глагол оружия (Achilles: рывок возвращает копьё) или вводит цену; аспекты делали, чтобы игроки пробовали другое оружие. — [RPG Site](https://www.rpgsite.net/feature/10254-hades-infernal-arms-weapon-aspects-guide-every-weapon-aspect-and-upgrade-unlock), [PC Gamer](https://www.pcgamer.com/uk/a-journey-through-early-access-helped-make-hades-a-masterpiece/)
+- [Risk of Rain 2] Удар Loader растёт от текущей скорости. — [вики](https://riskofrain2.wiki.gg/wiki/Loader)
+- [Vampire Survivors] Антипример: часть героев различается только статом в «+1% за уровень», четверо одинаковы по пассивке. — [TV Tropes](https://tvtropes.org/pmwiki/pmwiki.php/Characters/VampireSurvivors), [TheGamer](https://www.thegamer.com/vampire-survivors-unlockable-characters-ranked/)
+
+**К нам**
+- Черты v44 — путь VS: автопроки на 0–3% урона, у Стража и Звонаря 0 по определению; стартовое оружие растворяется в связках (симулятор #232). Сигнал Сергея «всё равно, за кого играешь» подтверждён цифрами.
+- При схеме «только движение и рывок» героя отличают три приёма: механика от движения (Loader, Dasher), заряд только от своего оружия (порог тега DRG:S, черты HoT), рывок как атака (Hades). Запреты Brotato в коопе на перерыв читаются как наказание — тягу даёт то, что глагол кормится своим.
+- Дизайн #232: у каждого героя глагол (стоять, бежать, врываться, кружить…), видимый на земле, родное семейство кормит глагол, у каждого родовая связка с «клеймом» из #231. Ранний доступ к связке (2+) ломает #147 — вместо него поведенческая добавка.
+- Риск для баланса: боты симулятора не играют глаголом (не стоят, не таранят рывком) — до калибровки нужны манеры бота по героям.
+
 ## Мета-прогрессия и косметика
 
 **Факт**
