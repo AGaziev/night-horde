@@ -523,6 +523,9 @@ export class Game {
 			mob: Array.isArray(msg.mob) ? msg.mob : EMPTY,
 			at: now,
 			fin: Array.isArray(msg.fin) && msg.fin.length >= 6 ? msg.fin : null,
+			// #208 wave 2: the caught in «Капкан» and «Рассветная метка» stacks.
+			trap: Array.isArray(msg.trap) ? msg.trap : null,
+			dawn: Array.isArray(msg.dawn) ? msg.dawn : null,
 			k: msg.k | 0,
 			op: msg.op && Array.isArray(msg.op.posts) ? msg.op : null,
 			cv: msg.cv && Number.isFinite(msg.cv.x) && Number.isFinite(msg.cv.y) ? msg.cv : null,

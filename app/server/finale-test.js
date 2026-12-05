@@ -524,7 +524,7 @@ assert.equal(PROTO, 40); // #208 wave 2: «Капкан» (`tug`)
 		hero(r, 1).x = lord.x + 260; hero(r, 1).y = lord.y;
 		r.fin.phase = 2;
 		force(r, lord, [['ebb'], ['flood']]);
-		run(r, A.ebb.warn + W.double.delay + 0.05); // solo, phase 2: «Двойник» repeats the disc 0.6 s later
+		run(r, A.ebb.warn + 0.05);
 		assert.ok(lord.bs === 'wind' && fxOf(r, 'lring').length === 0, 'no window between beats');
 		run(r, W.step);
 		assert.equal(fxOf(r, 'lring').length, 1, 'the second beat is warned');
@@ -874,19 +874,20 @@ assert.equal(PROTO, 40); // #208 wave 2: «Капкан» (`tug`)
 		assert.ok(mine && close(mine[2], A.mark.selfPct * marked.maxHp * r.finDmg, 1e-6), 'the marked: selfPct');
 		assert.ok(mk.some((g) => g[0] !== marked.pid && close(g[2], A.mark.pct * 9999 * r.finDmg, 1e-6)), 'an ally close by: pct');
 	}
-	// «Двойник» (solo, phase 2+): «Отлив» again from the far side of the hero, delay s later; no double in phase 1 or a group.
+	// «Двойник» (solo, phase 2+): «Поклон» again from the far side of the hero, delay s later; not in phase 1 or a group.
 	for (const [n, phase, want] of [[1, 2, 2], [1, 1, 1], [2, 2, 1]]) {
 		const [r, lord] = fresh(n, phase);
 		const h = hero(r, 1);
 		h.x = lord.x + 150; h.y = lord.y;
-		const n0 = fxOf(r, 'warn').length;
-		force(r, lord, [['ebb']]);
+		if (n > 1) { hero(r, 2).x = lord.x + 400; hero(r, 2).y = lord.y; }
+		const n0 = fxOf(r, 'lcone').length;
+		force(r, lord, [['bow']]);
 		run(r, dt, null, true);
-		const ws = fxOf(r, 'warn').slice(n0).filter((f) => f[4] === A.ebb.r);
-		assert.equal(ws.length, want, `${n} heroes, phase ${phase}: ${ws.length} discs`);
+		const cs = fxOf(r, 'lcone').slice(n0);
+		assert.equal(cs.length, want, `${n} heroes, phase ${phase}: ${cs.length} cones`);
 		if (want === 2) {
-			const d = ws.find((f) => Math.abs(f[2] - (2 * h.x - lord.x)) <= 1);
-			assert.ok(d && close(d[5], A.ebb.warn + W.double.delay, 0.02), `the shadow's disc on the far side, later: ${d}`);
+			const d = cs.find((f) => Math.abs(f[2] - (2 * h.x - lord.x)) <= 1);
+			assert.ok(d && close(d[7], A.bow.warn + W.double.delay, 0.02) && fxOf(r, 'ldouble').length === 1, `the shadow's cone on the far side, later: ${d}`);
 		}
 	}
 	// «Рассветная метка»: each clean step out of a strike — +per to his damage on the Lord for life s, up to max stacks.
@@ -894,10 +895,19 @@ assert.equal(PROTO, 40); // #208 wave 2: «Капкан» (`tug`)
 		const [r, lord] = fresh(1);
 		const h = hero(r, 1);
 		for (let i = 0; i < D.max + 1; i++) {
-			h.x = lord.x + 400; h.y = lord.y;
+			h.x = lord.x + 100; h.y = lord.y; // in its way when it is warned…
 			force(r, lord, [['ebb']]);
-			run(r, FINALE.atk.ebb.warn + W.double.delay + 0.1, null, true);
+			run(r, dt, null, true);
+			h.x = lord.x + 400; // …and stepped out in time
+			run(r, FINALE.atk.ebb.warn + 0.1, null, true);
 		}
+		// Far away from the start it is no dodge: no stack.
+		const n0 = h.dawnN;
+		h.dawnT = 0;
+		force(r, lord, [['ebb']]);
+		run(r, FINALE.atk.ebb.warn + 0.2, null, true);
+		assert.ok(!(h.dawnT > r.time), 'not in its way — no mark');
+		h.dawnN = n0; h.dawnT = r.time + D.life;
 		assert.equal(h.dawnN, D.max, 'capped');
 		lord.bonusT = 0;
 		assert.ok(close(r.hurtEnemy(lord, 100, h), 100 * (1 + D.per * D.max), 0.01), 'stronger hits');
