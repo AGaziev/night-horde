@@ -1054,6 +1054,47 @@ input[type="text"]:focus { border-color: var(--accent); }
 	.card-ovr .card-hint { display: none; } /* the one-line description needs the room */
 }
 
+/* #190: the offer on phones. An opaque panel under the HUD lines, so the boss bar, its name and a banner never show
+   through the title; on a short screen «Перебросить» and «Отказаться» come side by side right under the title, and a
+   panel that still scrolls shows it. */
+@media (max-width: 560px), (max-height: 500px) {
+	.levelup { padding: 6px 6px 8px; border-radius: 12px; background: #0a0c16; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 10px 30px rgba(0, 0, 0, 0.6); }
+	.levelup.more::after {
+		content: '▾ ещё ниже'; position: sticky; bottom: -8px; display: block; height: 40px; margin: -40px -6px -8px;
+		background: linear-gradient(rgba(10, 12, 22, 0), rgba(10, 12, 22, 0.97) 70%); color: var(--accent);
+		font-size: 0.75rem; font-weight: 800; line-height: 54px; text-align: center; pointer-events: none;
+	}
+}
+@media (max-width: 560px) and (max-height: 620px), (max-height: 500px) {
+	.levelup:not([hidden]) { display: flex; flex-direction: column; }
+	.levelup-title { order: -2; margin-bottom: 4px; }
+	.levelup .levelup-actions { order: -1; margin: 0 0 6px; flex-wrap: nowrap; }
+	.levelup .levelup-actions .btn { flex: 1 1 0; min-width: 0; white-space: normal; line-height: 1.15; }
+}
+/* Portrait: the panel ends under the HUD lines (--levelup-top from ui.js), so the boss bar and the dawn plate stay in view. */
+@media (max-width: 560px) and (min-height: 501px) {
+	.levelup { max-height: calc(100dvh - max(80px, var(--levelup-top, 0px)) - max(30px, calc(env(safe-area-inset-bottom) + 24px))); }
+}
+/* Landscape: the panel takes the height under the HUD lines (the HP bar, the clock and the boss bar stay in view) down
+   to the bottom. */
+@media (max-height: 500px) {
+	.levelup { top: max(calc(env(safe-area-inset-top) + 56px), var(--levelup-top, 0px)); bottom: max(4px, env(safe-area-inset-bottom)); max-height: none; }
+	/* The title and the two actions share the first row, the slot counts go under them. */
+	.levelup:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; align-content: start; }
+	.levelup > * { grid-column: 1 / -1; }
+	.levelup .levelup-title { grid-column: 1; grid-row: 1; margin: 0 0 0 4px; font-size: 0.95rem; text-align: left; }
+	.levelup .levelup-actions { grid-column: 2; grid-row: 1; margin: 0; justify-content: flex-end; flex-wrap: nowrap; }
+	.levelup .levelup-actions .btn { flex: 0 1 auto; min-width: 0; padding: 6px 10px; font-size: 0.75rem; white-space: nowrap; }
+	.levelup .levelup-actions kbd { display: none; }
+	.levelup .levelup-slots { margin: 2px 0 4px; font-size: 0.7rem; }
+	/* Compact cards: more of each fits above the fold. */
+	.levelup .card { padding: 16px 6px 6px; gap: 2px; }
+	.levelup .card-icon { font-size: 1.4rem; }
+	.levelup .card-desc, .levelup .card-hint, .levelup .card-warn, .levelup .card-slot, .levelup .card-now { font-size: 0.7rem; line-height: 1.2; }
+}
+/* Toasts stay under the open offer on a phone: the panel is the one thing to read then. */
+@media (max-width: 560px), (max-height: 500px) { body:has(#levelup:not([hidden])) .toasts { z-index: 7; } }
+
 /* v22: weekly records in the menu */
 .top-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .top-list li { display: grid; grid-template-columns: 1.6em 1.6em 1fr auto; align-items: center; gap: 6px; padding: 7px 10px; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; background: rgba(255, 255, 255, 0.03); font-size: 14px; }
