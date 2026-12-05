@@ -24,6 +24,11 @@ if (FINALE) {
 	if (process.env.FIN_REVIVE === '0') FINALE.rageRevive = false;
 }
 const FLEE = !!process.env.FLEE;
+// #208 DANCE=strong|human (MISS=k overrides its misread share): in the fight with the Lord the bot reads his telegraphs
+// (pm/finale-dancer.mjs) instead of the general dodging below; use it on both code variants of a comparison.
+const DANCE = process.env.DANCE ?? null;
+const dancer = DANCE ? await import('./finale-dancer.mjs') : null;
+const DANCE_SKILL = dancer ? { ...dancer.SKILLS[DANCE], ...(process.env.MISS ? { miss: +process.env.MISS } : {}) } : null;
 // SIM_UID=1: bots play as portal users sim1…simN, so the runs of one process build a run history (#18 soft novelty).
 // SIM_RECENT="a,b;c,d" (implies SIM_UID): a fixed input history — seat 1 had weapons a,b and seat 2 c,d in an earlier run.
 const SIM_UID = !!process.env.SIM_UID || !!process.env.SIM_RECENT;
@@ -135,6 +140,7 @@ function runOnce(k) {
 	const REACT = human ? Math.round(+(process.env.H_REACT ?? 0.25) * TICK_HZ) : 1;
 	const SEE = human ? +(process.env.H_SEE ?? 190) : 260, SHOT_SEE = human ? 90 : 120, GREED = human ? 1.2 : 0.6;
 	const plan = new Map();
+	const danceState = new Map(); // per run: the dancer's clock is the room's
 	return runToTerminal(r, { k, seconds: SECS, tickHz: TICK_HZ }, (i) => {
 		for (const h of r.heroes.values()) {
 			if (h.st !== 0) continue;
@@ -145,6 +151,13 @@ function runOnce(k) {
 				continue;
 			}
 			let vx = 0, vy = 0;
+			if (dancer && r.fin?.lord && !r.fin.lord.dead) {
+				const v = dancer.dance(r, h, DANCE_SKILL, danceState, FINALE, (x, y) => mapSpeedAt(r.runMap, x, y)) ?? [0, 0];
+				plan.set(h.pid, v);
+				const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
+				r.handle(h.pid, { t: 'pos', x: h.x + v[0] * sp, y: h.y + v[1] * sp, fx: v[0] || 1, fy: v[1] });
+				continue;
+			}
 			if (FLEE && r.fin?.lord && !r.fin.lord.dead) {
 				const f = r.fin, L = f.lord;
 				const ld = Math.hypot(h.x - L.x, h.y - L.y) || 1;

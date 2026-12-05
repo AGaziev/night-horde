@@ -53,7 +53,7 @@ function makeStore(backend, t0 = Date.UTC(2026, 10, 10, 12)) {
 }
 
 assert.equal(GAME_VERSION, 'v43');
-assert.equal(PROTO, 38); // #151 items: the active item button
+assert.equal(PROTO, 39); // #208 the waltz telegraphs
 
 // --- ids: only plain numbers are portal users ---
 assert.equal(bitrixUid('42'), '42');
