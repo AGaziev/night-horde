@@ -2106,7 +2106,7 @@ export class Renderer {
 				const left = z.life - z.t;
 				if (left < 0.8 && Math.floor(left * 8) % 2) continue;
 				if (pool) {
-					blit(ctx, pool, Math.floor(now * pool.fps + z.x * 0.013) % pool.frames, z.x, z.y, ART * z.r / (pool.body || z.r), false);
+					blit(ctx, pool, Math.floor(now * pool.fps + z.x * 0.013) % pool.frames, z.x, z.y, z.r / (pool.body || z.r), false); // its rim (body art px) on r
 					continue;
 				}
 				ctx.beginPath();
