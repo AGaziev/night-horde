@@ -39,6 +39,8 @@ const FORGE_READ_MS = 5000;
 const SHORT_PHONE = '(max-width: 560px) and (max-height: 700px), (max-height: 500px)';
 // #190: phones where the offer panel is opaque and placed under the HUD (the same media as in style.css).
 const PHONE_OFFER = '(max-width: 560px), (max-height: 500px)';
+// #191: desktop screens where the toasts stand in the right shelf (the same media as in style.css).
+const DESKTOP_RAIL = '(min-width: 1000px) and (min-height: 501px)';
 const lvlText = (id, lvl) => (EVOS[id] ? '★' : DUOS[id] ? ROMAN[lvl - 1] || String(lvl) : String(lvl));
 import { drawHeroPreview } from './render.js';
 import { sprites } from './sprites.js';
@@ -1364,6 +1366,30 @@ export class UI {
 		if (boss) this.set('hud-boss-fill', 'width', `${Math.max(0, Math.min(100, (boss[0] / (boss[1] || 1)) * 100)).toFixed(1)}%`);
 		this.placeBoss(!!boss);
 		this.placeOffer(false);
+		this.placeRail();
+	}
+
+	// #191: on desktop the toasts stand in a shelf on the right under the top HUD (clock, mode and dawn lines, outposts,
+	// allies) and under the boss bar. --hud-rail-top on :root is that line; it is read when a part of the top HUD changes
+	// size, the window resizes or once a second.
+	placeRail() {
+		const root = globalThis.document?.documentElement;
+		if (!root?.style || typeof globalThis.matchMedia !== 'function') return;
+		if (!matchMedia(DESKTOP_RAIL).matches) {
+			if (this.railTop != null) { this.railTop = null; root.style.removeProperty('--hud-rail-top'); }
+			return;
+		}
+		if (!this.railObserver && typeof ResizeObserver === 'function') {
+			this.railObserver = new ResizeObserver(() => { this.railDirty = true; });
+			for (const n of document.querySelectorAll('.hud-top, #hud-boss')) this.railObserver.observe(n);
+			addEventListener('resize', () => { this.railDirty = true; });
+		}
+		const now = performance.now();
+		if (this.railTop != null && !this.railDirty && now - this.railAt < 1000) return;
+		this.railDirty = false; this.railAt = now;
+		const bottom = (n) => (n && !n.closest('[hidden]') && n.getClientRects().length ? n.getBoundingClientRect().bottom : 0);
+		const top = Math.round(Math.max(bottom(document.querySelector('.hud-top')), bottom($('hud-boss'))));
+		if (top !== this.railTop) { this.railTop = top; root.style.setProperty('--hud-rail-top', `${top}px`); }
 	}
 
 	// #189: the boss bar never lies on the clock, the dawn plate, the outposts line or a slot row. It goes under the HUD
