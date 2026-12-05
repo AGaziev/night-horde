@@ -30,7 +30,7 @@ try {
 				if (o && /Сундук/.test(o.title) && !o.cards.some((c) => c.veil)) {
 					got[p.tagName] = o; await shot(p, `t44-r${round}-chest-${p.tagName}-${p.view}`);
 					await p.evaluate(() => { const c = document.querySelector('#levelup-cards .card-relic') ?? document.querySelector('#levelup-cards button.card'); c?.click(); });
-				} else if (o) await p.evaluate(() => document.querySelector('#levelup-cards button.card')?.click());
+				} else if (o && !/Сундук/.test(o.title)) await p.evaluate(() => document.querySelector('#levelup-cards button.card')?.click());
 			}
 		}
 		const toasts = await Promise.all(pages.map((p) => p.evaluate(() => [...document.querySelectorAll('#toasts > *')].map((t) => t.innerText.replace(/\s+/g, ' ')))));

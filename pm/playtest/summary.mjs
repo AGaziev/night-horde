@@ -7,15 +7,22 @@ for (const f of fs.readdirSync(OUT).filter((f) => f.endsWith('.server.jsonl')).s
 	const name = f.replace('.server.jsonl', ''), L = fs.readFileSync(path.join(OUT, f), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
 	const ticks = L.filter((x) => x.k === 'tick'), boss = L.filter((x) => x.k === 'boss');
 	let warpedUntil = 0; for (const t of ticks) if (t.warp > 1) warpedUntil = t.t;
-	for (const b of boss) {
-		const alive = ticks.filter((t) => t.room === b.room && t.t >= b.t && t.bosses.some((s) => s.endsWith('/' + b.hp)));
-		const last = alive.at(-1), end = L.find((x) => x.k === 'finish' && x.room === b.room);
-		const gone = last ? (end && end.t - last.t < 6 ? null : last.t + 5) : null;
+	// A boss lives until the first tick with no boss on the field (Двуликий splits into two halves with other hp, so the
+	// halves count as him); with bosses overlapping, until the next spawn — then marked «внахлёст».
+	for (const [k, b] of boss.entries()) {
+		const next = boss.slice(k + 1).find((x) => x.room === b.room);
+		const after = ticks.filter((t) => t.room === b.room && t.t > b.t);
+		const empty = after.find((t) => !t.bosses.length);
+		const end = L.find((x) => x.k === 'finish' && x.room === b.room);
+		const lastSeen = after.filter((t) => t.bosses.length && (!empty || t.t < empty.t)).at(-1);
+		let life, left = lastSeen?.bosses.join(' + ');
+		if (empty && (!next || empty.t <= next.t)) life = Math.round(empty.t - b.t);
+		else if (next && (!empty || next.t < empty.t)) life = `внахлёст: жил при выходе следующего (≥${Math.round(next.t - b.t)})`;
+		else life = `не убит (≥${Math.round((end?.t ?? lastSeen?.t ?? b.t) - b.t)})`;
+		if (b.type === 'lord' || b.name === 'Владыка ночи') life = end?.grade === 2 ? `убит на ${Math.round(end.t - b.t)}-й с` : `не убит (бой ${Math.round((end?.t ?? b.t) - b.t)} с)`;
 		const players = ticks.find((t) => t.room === b.room)?.heroes.length;
-		rows.push({ run: name, players, mode: ticks[0]?.mode, type: b.name ?? b.type, at: b.t, hp: b.hp, life: gone ? Math.round(gone - b.t) : `не убит (≥${Math.round((last?.t ?? b.t) - b.t)})`, left: last?.bosses.find((s) => s.endsWith('/' + b.hp))?.split(':')[1].split('/')[0], warp: b.t < warpedUntil ? 'ускор.+бессм.' : 'честно' });
+		rows.push({ run: name, players, mode: ticks[0]?.mode, type: b.name ?? b.type, at: b.t, hp: b.hp, life, left: typeof life === 'number' ? '' : left, warp: b.t < warpedUntil ? 'ускор.+бессм.' : 'честно' });
 	}
-	// Real combat downs set st directly (game.js hurtPlayer), so only stand commands and disconnects reach downHero;
-	// those are not balance data. Damage sources are in the finish rows.
 	for (const d of L.filter((x) => x.k === 'fall')) downs.push({ run: name, ...d, top: Object.entries(d.hurt ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k} ${v}`).join(', ') });
 	for (const x of L.filter((x) => x.k === 'finish')) fins.push({ run: name, mode: x.mode, t: x.t, win: x.win, grade: x.grade, heroes: x.heroes.map((h) => `${h.n}/${h.hero} ур.${h.lvl} ${h.st ? 'лежит' : 'на ногах'} ${h.w}${h.items ? ' предметы: ' + h.items : ''} · урон по герою: ${Object.entries(h.hurt ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k} ${v}`).join(', ')}`).join('<br>') });
 }
