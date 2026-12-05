@@ -57,23 +57,37 @@
 					<button id="lobby-leave" class="btn btn-ghost btn-small">Выйти</button>
 				</div>
 			</div>
-			<h2>Правила игры</h2>
-			<div id="lobby-ruleset" class="mode-pick" role="radiogroup" aria-label="Правила игры"></div>
-			<p id="lobby-ruleset-hint" class="muted small mode-hint"></p>
-			<div id="lobby-pve-mode">
-				<h2>Режим</h2>
-				<div id="lobby-mode" class="mode-pick" role="radiogroup" aria-label="Режим забега"></div>
-				<p id="lobby-mode-hint" class="muted small mode-hint"></p>
-				<h2>Карта</h2>
-				<div id="lobby-map" class="mode-pick" role="radiogroup" aria-label="Карта забега"></div>
-				<p id="lobby-map-hint" class="muted small mode-hint"></p>
-				<div class="daily-pick">
-					<label class="daily-toggle"><input id="lobby-daily" type="checkbox" aria-describedby="lobby-daily-description lobby-daily-hint"> Испытание дня</label>
-					<p id="lobby-daily-title" class="daily-title"></p>
-					<p id="lobby-daily-description" class="small"></p>
-					<p id="lobby-daily-hint" class="muted small" role="status"></p>
-				</div>
+			<!-- #143: everyone reads one line of the room conditions; only the host gets the folded settings panel. -->
+			<div id="lobby-conditions-box" class="lobby-conditions" hidden>
+				<p id="lobby-conditions" class="lobby-conditions-line" role="status" aria-live="polite"></p>
+				<p id="lobby-conditions-note" class="muted small" hidden></p>
 			</div>
+			<details id="lobby-settings" class="lobby-settings" hidden>
+				<summary>
+					<span class="lobby-settings-title">Настройки сессии</span>
+					<span id="lobby-settings-conditions" class="lobby-settings-conditions muted small"></span>
+				</summary>
+				<div class="lobby-settings-body">
+					<h2>Правила игры</h2>
+					<div id="lobby-ruleset" class="mode-pick" role="radiogroup" aria-label="Правила игры"></div>
+					<p id="lobby-ruleset-hint" class="muted small mode-hint"></p>
+					<div id="lobby-pve-mode">
+						<h2>Режим</h2>
+						<div id="lobby-mode" class="mode-pick" role="radiogroup" aria-label="Режим забега"></div>
+						<p id="lobby-mode-hint" class="muted small mode-hint"></p>
+						<h2>Карта</h2>
+						<div id="lobby-map" class="mode-pick" role="radiogroup" aria-label="Карта забега"></div>
+						<p id="lobby-map-hint" class="muted small mode-hint"></p>
+						<div class="daily-pick">
+							<label class="daily-toggle"><input id="lobby-daily" type="checkbox" aria-describedby="lobby-daily-description lobby-daily-hint"> Испытание дня</label>
+							<p id="lobby-daily-title" class="daily-title"></p>
+							<p id="lobby-daily-description" class="small"></p>
+							<p id="lobby-daily-hint" class="muted small" role="status"></p>
+						</div>
+					</div>
+					<!-- Future room settings (#133 open lobby, #134 joining a running game) go here as further groups. -->
+				</div>
+			</details>
 			<div id="lobby-role-box" hidden>
 				<h2>Ваша сторона</h2>
 				<div id="lobby-role" class="mode-pick" role="radiogroup" aria-label="Ваша сторона"></div>
