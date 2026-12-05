@@ -719,7 +719,8 @@ export class UI {
 		choices.forEach((c, i) => {
 			if (c.kind === 'swap') {
 				const card = el('div', 'card card-evo');
-				card.appendChild(el('div', 'card-icon', c.icon));
+				// #247: the artifact offered at the Altar shows its pixel icon like the pick card and the HUD slot.
+				card.appendChild(spriteIcon(el('div', 'card-icon', c.icon || PASSIVES[c.id]?.icon || '?'), PASSIVES[c.id]?.sprite));
 				card.appendChild(el('div', 'card-name', c.name));
 				card.appendChild(el('div', 'card-desc', c.desc));
 				const select = el('select', 'card-swap-select');
@@ -938,7 +939,8 @@ export class UI {
 		const icons = el('div', 'card-icon duo-icons');
 		icons.appendChild(el('span', 'duo-part duo-a', c.fromIcon || '?'));
 		icons.appendChild(el('span', 'duo-main', c.icon || '?'));
-		icons.appendChild(el('span', 'duo-part duo-b', c.reqIcon || '?'));
+		// #247: the artifact an evolution needs (Маяк needs Подкова) shows its pixel icon.
+		icons.appendChild(spriteIcon(el('span', 'duo-part duo-b', c.reqIcon || '?'), PASSIVES[c.requires]?.sprite));
 		card.appendChild(icons);
 		card.appendChild(el('div', 'card-name', c.name));
 		card.appendChild(el('div', 'card-level card-new', `Эволюция: ${c.fromName} + ${c.reqName}`));
@@ -1014,7 +1016,8 @@ export class UI {
 		card.appendChild(el('span', 'card-kind', 'перековка'));
 		if (r) {
 			const def = r.kind === 'weapon' ? weaponDef(r.id) : PASSIVES[r.id];
-			card.appendChild(el('div', 'card-icon', def?.icon || '⚒'));
+			// #247: a reforged artifact shows its pixel icon on the back of the card.
+			card.appendChild(spriteIcon(el('div', 'card-icon', def?.icon || '⚒'), r.kind === 'weapon' ? null : def?.sprite));
 			card.appendChild(el('div', 'card-name', r.name || def?.name || r.id));
 			card.appendChild(el('div', 'card-level', `Ур. ${lvlText(r.id, r.from)} → ${lvlText(r.id, r.to)}`));
 			if (r.bonus) card.appendChild(el('div', 'card-desc card-forge-bonus', r.bonus));
