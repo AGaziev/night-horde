@@ -74,8 +74,8 @@ for (const mode of ['night', 'lunch']) {
 	r.removePlayer(2);
 	const k = (enemyHpScale(nt, 1) / enemyHpScale(nt, 2)) * (modeHpMul(mode, 1) / modeHpMul(mode, 2));
 	assert.ok(Math.abs(e.maxHp / hp - k) < 1e-9, `${mode}: enemy hp rescaled`);
-	assert.ok(Math.abs(boss.maxHp / bhp - (bossHpScale(nt, 1) / bossHpScale(nt, 2)) * (modeHpMul(mode, 1) / modeHpMul(mode, 2))) < 1e-9, `${mode}: boss hp rescaled`);
-	assert.ok(boss.maxHp < bhp * 0.6, `${mode}: a solo boss is much weaker`);
+	// #199: a regular boss is sized by BOSS_POWER around (n + 1) / 2 of the solo boss, so it keeps that share.
+	assert.ok(boss.powerSized && Math.abs(boss.maxHp / bhp - 2 / 3) < 1e-9, `${mode}: boss hp rescaled`);
 	const dk = (enemyDmgScale(nt, 1) / enemyDmgScale(nt, 2)) * (modeDmgMul(mode, 1) / modeDmgMul(mode, 2));
 	assert.ok(Math.abs(e.dmg / dmg - dk) < 1e-9, `${mode}: damage rescaled (pair discount gone)`);
 	assert.equal(r.modeDmg, modeDmgMul(mode, 1));

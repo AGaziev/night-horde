@@ -12,10 +12,10 @@ import {
 	MAGNET_ITEM_EVERY, BREAK_TILE, BREAK_R, BREAK_DROPS, breakableAt, HOSTILE_R,
 	DUOS, DUO_IDS, DUO_BY_PAIR, duoKey, MAX_DUOS, DUO_MIN_LEVEL, DUO_DEFER_OFFERS, duoStartLevel, weaponDef, weaponMaxLevel,
 	SYNERGY_PER, SYNERGY_MAX, ROMAN, EVOS, EVO_IDS, EVO_BY_WEAPON, EMBERS,
-	BOSS_SCHEDULE, BOSS_POOL, FINAL_BOSS, bossHpScale, REACT, REACTION_IDS, REACTIONS, reactionHint, SYNERGIES,
+	BOSS_SCHEDULE, BOSS_POOL, FINAL_BOSS, bossHpScale, BOSS_POWER, bossPowerHp, REACT, REACTION_IDS, REACTIONS, reactionHint, SYNERGIES,
 	beaconAngle, PEAK_WARN, peakSchedule, EMBER, DEW_DROP, RARITIES, CHEST_FLOOR, rollRarity, passiveStep, passiveDesc,
 	FINALE, finaleFight, finaleRingR, finaleHpMul, finaleDmgMul, clampToRing,
-	MODES, DEFAULT_MODE, timeScale, bossTimes, modeHpMul, modeDmgMul, SPECIALS, specialCap, SHIELD_DIRS, SHIELD_SHIFT, ALTAR_DEALS,
+	MODES, DEFAULT_MODE, timeScale, bossTimes, modeHpMul, modeDmgMul, crowdMul, SPECIALS, specialCap, SHIELD_DIRS, SHIELD_SHIFT, ALTAR_DEALS,
 	OVERCLOCKS, weaponLevel, attackLevel, overclockId, BANS_START, FORGE_MIN_LEVEL, forgeRecipe,
 	AFFINITY, AFFINITY_IDS, AFFINITY_WINDOW, AFFINITY_EVERY, affinityOf,
 	DUO_SIGNATURE_POWER, duoPartLevel, duoLineagePower,
@@ -316,6 +316,8 @@ export class Room {
 		this.tscale = 1;
 		this.xpMul = 1;
 		this.modeHp = 1;
+		this.crowdHp = 1;
+		this.crowdDmg = 1;
 		this.paused = false; // solo pause from the menu
 		this.frozen = false; // pause or a solo level-up offer: the tick stands still
 		this.state = 'lobby';
@@ -454,6 +456,11 @@ export class Room {
 		const dmgOld = own ? modeDmgMul(this.mode, from) : 1, dmgNew = own ? modeDmgMul(this.mode, to) : 1;
 		this.modeHp = hpNew;
 		this.modeDmg = dmgNew;
+		// #206: the ordinary horde also follows its CROWD multipliers; bosses never carry them.
+		const crowdHpK = own ? crowdMul(this.mode, 'hp', to) / crowdMul(this.mode, 'hp', from) : 1;
+		const crowdDmgK = own ? crowdMul(this.mode, 'dmg', to) / crowdMul(this.mode, 'dmg', from) : 1;
+		this.crowdHp = own ? crowdMul(this.mode, 'hp', to) : 1;
+		this.crowdDmg = own ? crowdMul(this.mode, 'dmg', to) : 1;
 		const hpK = (enemyHpScale(nt, to) / enemyHpScale(nt, from)) * (hpNew / hpOld);
 		const bossK = (bossHpScale(nt, to) / bossHpScale(nt, from)) * (hpNew / hpOld);
 		const dmgK = (enemyDmgScale(nt, to) / enemyDmgScale(nt, from)) * (dmgNew / dmgOld);
@@ -478,12 +485,14 @@ export class Room {
 				continue;
 			}
 			// The finale Lord also follows his own per-group multiplier; the arena keeps its size.
-			const k = e.outpost ? guardHpK : e.caravan ? caravanHpK : e.finLord ? bossK * (finaleHpMul(this.mode, to) / finaleHpMul(this.mode, from)) : e.boss ? bossK : hpK;
-			e.hp *= k;
-			e.maxHp *= k;
-			if (e.barMax) e.barMax *= k;
-			e.dmg *= e.outpost ? guardDmgK : e.caravan ? caravanDmgK : dmgK;
-			e.dmgMul *= e.outpost ? guardDmgK : e.caravan ? caravanDmgK : dmgK;
+			const k = e.outpost ? guardHpK : e.caravan ? caravanHpK : e.finLord ? bossK * (finaleHpMul(this.mode, to) / finaleHpMul(this.mode, from))
+				: e.powerSized ? ((to + 1) / (from + 1)) : e.boss ? bossK : hpK;
+			const ck = e.boss ? 1 : crowdHpK, cdk = e.boss ? 1 : crowdDmgK;
+			e.hp *= k * ck;
+			e.maxHp *= k * ck;
+			if (e.barMax) e.barMax *= k * ck;
+			e.dmg *= (e.outpost ? guardDmgK : e.caravan ? caravanDmgK : dmgK) * cdk;
+			e.dmgMul *= (e.outpost ? guardDmgK : e.caravan ? caravanDmgK : dmgK) * cdk;
 		}
 		this.runLog?.groupChange(this, from, to);
 	}
@@ -753,6 +762,8 @@ export class Room {
 		this.bossAt = this.isHorde ? [] : bossTimes(this.runLength);
 		this.modeHp = !this.isHorde && MODES[this.mode].seconds === this.runLength ? modeHpMul(this.mode, this.heroCount) : 1;
 		this.modeDmg = !this.isHorde && MODES[this.mode].seconds === this.runLength ? modeDmgMul(this.mode, this.heroCount) : 1;
+		this.crowdHp = !this.isHorde && MODES[this.mode].seconds === this.runLength ? crowdMul(this.mode, 'hp', this.heroCount) : 1;
+		this.crowdDmg = !this.isHorde && MODES[this.mode].seconds === this.runLength ? crowdMul(this.mode, 'dmg', this.heroCount) : 1;
 		this.paused = false;
 		this.frozen = false;
 		this.kills = 0;
@@ -767,6 +778,8 @@ export class Room {
 		this.puddles = [];
 		this.bosses = [];
 		this.bossIdx = 0;
+		// #199: the last regular boss sized by BOSS_POWER: { group, dealt, near (s with an alive hero close), nearMark }.
+		this.bossTrack = null;
 		this.bossPlan = shuffle([...BOSS_POOL]);
 		this.hostile = [];
 		this.smokes = [];
@@ -2230,10 +2243,12 @@ export class Room {
 	spawnEnemy(type, alive, hpMul, position = null) {
 		const E = ENEMIES[type];
 		const [x, y] = position ?? this.randomRingPos(alive);
-		const hp = E.hp * hpMul * this.modeHp * (this.daily?.mods.enemyHp ?? 1);
+		// #206: CROWD multipliers press the ordinary horde only, never a boss (regular ones or the Lord).
+		const crowdHp = E.boss ? 1 : this.crowdHp, dmgMul = enemyDmgScale(this.nt, this.heroes.size) * this.modeDmg * this.finDmg * (E.boss ? 1 : this.crowdDmg);
+		const hp = E.hp * hpMul * this.modeHp * crowdHp * (this.daily?.mods.enemyHp ?? 1);
 		const e = {
 			id: this.nextId++, type: TYPE_INDEX[type], def: E, x, y, hp, maxHp: hp,
-			speed: E.speed * (0.9 + Math.random() * 0.2), dmg: E.dmg * enemyDmgScale(this.nt, this.heroes.size) * this.modeDmg * this.finDmg, dmgMul: enemyDmgScale(this.nt, this.heroes.size) * this.modeDmg * this.finDmg, r: E.r, xp: E.xp * (this.peak?.xpMul ?? 1),
+			speed: E.speed * (0.9 + Math.random() * 0.2), dmg: E.dmg * dmgMul, dmgMul, r: E.r, xp: E.xp * (this.peak?.xpMul ?? 1),
 			dead: false, zig: type === 'wisp', phase: Math.random() * Math.PI * 2, oh: null,
 			boss: E.boss === true, ai: E.ai ?? null, bk: E.bk ?? null, bs: 0, bt: 0, bcd: 2, dcd: 1, vulnT: 0, group: 0, tx: 0, ty: 0, bvx: 0, bvy: 0, split: false,
 			slow: 0, slowT: 0, frozenT: 0, thawT: 0, knockT: 0, rootT: 0, wetT: 0, markT: 0, markMul: 0,
@@ -2256,6 +2271,7 @@ export class Room {
 	}
 
 	spawn(dt, alive) {
+		this.trackBossNear(dt, alive);
 		this.updateOutposts(alive);
 		const n = this.heroes.size;
 		// v19: downed (and dropped) players do not thin the spawn for the rest, but one lying ally cuts it by one at most.
@@ -2308,9 +2324,38 @@ export class Room {
 		}
 	}
 
+	// #199: seconds an alive hero stands within BOSS_POWER.near of the tracked boss (twin halves count once per tick).
+	trackBossNear(dt, alive) {
+		const t = this.bossTrack;
+		if (!t || t.nearMark === this.time) return;
+		const r2 = BOSS_POWER.near * BOSS_POWER.near;
+		for (const e of this.bosses) {
+			if (e.group !== t.group || e.dead) continue;
+			if (alive.some((h) => (h.x - e.x) ** 2 + (h.y - e.y) ** 2 < r2)) {
+				t.near += dt;
+				t.nearMark = this.time;
+				return;
+			}
+		}
+	}
+
 	spawnBoss(type, alive, slot = -1) {
-		const b = this.spawnEnemy(type, alive, bossHpScale(this.nt, this.heroes.size, slot));
+		const n = this.heroes.size;
+		let hpMul = bossHpScale(this.nt, n, slot);
+		// #199: a regular boss of a normal run follows the team's damage on the previous one (BOSS_POWER);
+		// the horde boss and bosses spawned without a slot keep the curve.
+		const E = ENEMIES[type];
+		const own = !this.isHorde && MODES[this.mode].seconds === this.runLength;
+		const t = this.bossTrack;
+		const prev = t ? { dealt: t.dealt, near: t.near } : null;
+		const want = own ? bossPowerHp(slot, E.hp * bossHpScale(this.nt, 1, slot) * modeHpMul(this.mode, 1), E.hp, prev, n) : null;
+		if (want != null) hpMul = want / (E.hp * this.modeHp);
+		const b = this.spawnEnemy(type, alive, hpMul);
 		b.group = b.id;
+		if (want != null) {
+			b.powerSized = true;
+			this.bossTrack = { group: b.group, dealt: 0, near: 0, nearMark: -1 };
+		}
 		this.bosses.push(b);
 		this.fx.push(['boss', ENEMIES[type].name]);
 		this.runLog?.bossSpawn(this, b);
@@ -3474,6 +3519,7 @@ export class Room {
 			h.dmgMul = e.dmgMul;
 			h.dmg = h.def.dmg * e.dmgMul;
 			h.group = e.group;
+			h.powerSized = e.powerSized; // #199: halves rescale like the whole twin
 			h.barMax = e.maxHp / 2; // the bar continues from the whole twin's hp
 			h.bcd = 1.5 + (side > 0 ? 1.2 : 0);
 			this.bosses.push(h);
@@ -3884,6 +3930,7 @@ export class Room {
 			if (dmg > h.bestHit[0]) h.bestHit = [dmg, src.weapon, this.time];
 		}
 		e.hp -= dmg;
+		if (e.boss && this.bossTrack?.group === e.group) this.bossTrack.dealt += dealt;
 		if (e.boss) this.runLog?.bossHit(this, e, dealt, h);
 		if (e.finLord && h) e.by.set(h.pid, (e.by.get(h.pid) ?? 0) + dealt);
 		this.lastCrit = crit;
