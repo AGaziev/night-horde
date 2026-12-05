@@ -6,7 +6,7 @@ import {
 	MAX_WEAPONS, MAX_PASSIVES, BOSS_TIMES, xpForNext, PLAYER_COLORS, HEROES, HERO_PERKS, WEAPONS, PASSIVES,
 	BASE_MAGNET, GEM_PULL_SPEED, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, WEAPON_IDS, PASSIVE_IDS,
 	WAVES, enemyHpScale, spawnRateScale, SPAWN_DISTANCE, orbitAngle, heroTrait, enemyDmgScale, INVASION, invasionCount, ELITE_EVERY_LATE,
-	passiveValue, baseMods, REROLLS_START, SKIP_XP, RARE_CHANCE, CHEST_RARE_CHANCE, HEAL_OFFER_HP, ST,
+	passiveValue, baseMods, REROLLS_START, SKIP_XP, RARE_CHANCE, CHEST_RARE_CHANCE, CLOVER_FLOOR_LEVEL, HEAL_OFFER_HP, ST,
 	ELITE_START, ELITE_EVERY, ELITE_HP_MUL, ELITE_R_MUL, ELITE_CHEST_CHANCE, ELITE_AFFIXES,
 	GOLD_GEM_CHANCE, GOLD_GEM_MUL, GEM_SWEEP_EVERY, GEM_SWEEP_PLACE, gemTier, ITEMS, ITEM_TYPES, ITEM_LIFE,
 	MAGNET_ITEM_EVERY, BREAK_TILE, BREAK_R, BREAK_DROPS, breakableAt, HOSTILE_R,
@@ -1192,7 +1192,7 @@ export class Room {
 		if (h.st === 0 && h.hp < h.maxHp * HEAL_OFFER_HP) {
 			out[slot3] = { ...heal, desc: `+${HEAL_AMOUNT} здоровья (здоровья меньше ${Math.round(HEAL_OFFER_HP * 100)}%)` };
 		} else {
-			const rare = (boost ? CHEST_RARE_CHANCE : RARE_CHANCE) * (1 + h.mods.luck);
+			const rare = (boost ? CHEST_RARE_CHANCE : RARE_CHANCE) * (1 + h.mods.fortune); // #207: the level-up screen is Клевер's
 			if (Math.random() < rare && this.reforgePool(h).length) out[slot3] = { ...FORGE_CARD };
 		}
 		// #40 / #151: items take the last places (healing / «Кузня удачи» give way); slot 1 keeps the build going.
@@ -1207,8 +1207,10 @@ export class Room {
 	}
 
 	// Every plain weapon or artifact card rolls a rarity; a chest floor lifts one of them if none reached it.
+	// #207: only Клевер (`fortune`) shifts rarity — Подкова (`luck`) is about drops; Клевер V adds a rare floor.
 	rollRarities(h, out, floor = 0) {
-		const fortune = h.mods.fortune + h.mods.luck;
+		const fortune = h.mods.fortune;
+		if ((h.passives.get('clover') ?? 0) >= CLOVER_FLOOR_LEVEL) floor = Math.max(floor, 1);
 		const cards = out.filter((c) => (c.kind === 'weapon' && WEAPONS[c.id]) || (c.kind === 'passive' && !PASSIVES[c.id].noRarity));
 		for (const c of cards) this.setRarity(h, c, rollRarity(fortune));
 		if (floor > 0 && cards.length && !cards.some((c) => c.rar >= floor)) {

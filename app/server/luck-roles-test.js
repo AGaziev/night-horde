@@ -1,0 +1,60 @@
+// #207: Подкова (luck) is about drops on the field, Клевер (clover → fortune) about the level-up screen.
+import assert from 'node:assert/strict';
+import { Room } from './game.js';
+import { PASSIVES, CLOVER_FLOOR_LEVEL, RARE_CHANCE } from '../public/shared/content.js';
+
+const rnd = (value, f) => { const old = Math.random; Math.random = () => value; try { return f(); } finally { Math.random = old; } };
+function setup(passives = []) {
+	const r = new Room('LUCK', () => {});
+	r.addPlayer(1, 'Lucky', 'knight'); r.start();
+	const h = r.heroes.get(1);
+	h.weapons = new Map([['whip', { lvl: 2, t: 0.3 }], ['bolt', { lvl: 1, t: 0.3 }]]);
+	h.passives = new Map(passives); r.recalcMods(h);
+	return { r, h };
+}
+const plain = (c) => c.kind === 'weapon' || c.kind === 'passive';
+
+// Cards: two different icons and two different first words of the role.
+assert.notEqual(PASSIVES.luck.icon, PASSIVES.clover.icon);
+assert.ok(!['☘', '🍀'].includes(PASSIVES.luck.icon), 'Подкова is not drawn as a clover leaf');
+assert.match(PASSIVES.luck.desc, /находк/);
+assert.match(PASSIVES.clover.desc, /редкости карточек/);
+assert.doesNotMatch(PASSIVES.luck.desc, /карточ/, 'Подкова no longer promises rare cards');
+
+// Подкова 5 does not move card rarity: the same draw stays common.
+{
+	const { r, h } = setup([['luck', 5]]);
+	assert.ok(h.mods.luck > 0.5 && h.mods.fortune === 0);
+	const cards = rnd(0.5, () => r.makeChoices(h)).filter(plain);
+	assert.ok(cards.length > 0 && cards.every((c) => c.rar === 0), 'Подкова: rarity untouched');
+}
+// Клевер moves rarity: the same draw gets rarer.
+{
+	const base = setup();
+	const plainRar = rnd(0.9, () => base.r.makeChoices(base.h)).filter(plain).map((c) => c.rar);
+	const { r, h } = setup([['clover', 3]]);
+	const lucky = rnd(0.9, () => r.makeChoices(h)).filter(plain).map((c) => c.rar);
+	assert.ok(h.mods.fortune > 0 && h.mods.luck === 0);
+	assert.ok(lucky.some((x, i) => x > plainRar[i]), 'Клевер: rarer cards');
+}
+// «Кузня удачи» on the 3rd place follows Клевер, not Подкова.
+{
+	const roll = RARE_CHANCE * 1.05; // above the plain chance, below a chance lifted by +5% or more
+	const { r, h } = setup([['luck', 5]]);
+	h.hp = h.maxHp;
+	const forge = (offer) => offer.some((c) => c.id === 'forge');
+	assert.ok(!rnd(roll, () => forge(r.makeChoices(h))), 'Подкова does not raise the forge chance');
+	const c = setup([['clover', 1]]);
+	c.h.hp = c.h.maxHp;
+	assert.ok(rnd(roll, () => forge(c.r.makeChoices(c.h))), 'Клевер raises the forge chance');
+}
+// Клевер V: every offer has a rare card even on the worst draw; Клевер IV does not.
+{
+	const below = setup([['clover', CLOVER_FLOOR_LEVEL - 1]]);
+	const low = rnd(0, () => below.r.makeChoices(below.h)).filter(plain);
+	assert.ok(low.length > 0 && low.every((c) => c.rar === 0), 'Клевер IV: no floor');
+	const { r, h } = setup([['clover', CLOVER_FLOOR_LEVEL]]);
+	const cards = rnd(0, () => r.makeChoices(h)).filter(plain);
+	assert.ok(cards.some((c) => c.rar >= 1), 'Клевер V: at least one rare card');
+}
+console.log('luck roles: ok');

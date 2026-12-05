@@ -494,8 +494,8 @@ export const PASSIVES = {
 	mail: { name: 'Кольчуга', icon: '⛨', desc: 'Броня: −1 к каждому полученному удару', tpl: 'Броня: −{v} к каждому полученному удару', stat: 'armor', perLevel: 1 },
 	ember: { name: 'Уголёк', icon: '♨', desc: 'Удары поджигают: шанс 8% за уровень; без огненного оружия любой удар слабо поджигает', tpl: 'Удары поджигают: +{v}% шанса; без огненного оружия любой удар слабо поджигает', stat: 'burnChance', perLevel: 0.08, extra: { burnDps: [3, 4, 5, 6, 8] } },
 	frostcore: { name: 'Ледяное сердце', icon: '❆', desc: '+10% силы контроля; замедленные получают +6% урона за уровень', tpl: '+{v}% силы контроля; замедленные получают +6% урона за уровень', stat: 'ctrlMul', perLevel: 0.10, extra: { chillVuln: [0.06, 0.12, 0.18, 0.24, 0.30] } },
-	luck: { name: 'Подкова', icon: '☘', desc: '+10% удачи: сундуки, редкие карточки, золотые кристаллы; +4% шанс крита за уровень', tpl: '+{v}% удачи: сундуки, редкие карточки, золотые кристаллы; +4% шанс крита за уровень', stat: 'luck', perLevel: 0.10, bonus: { critChance: 0.04 } },
-	clover: { name: 'Клевер', icon: '🍀', desc: '+15% к шансу редких карточек; +5% урона за уровень', tpl: '+{v}% к шансу редких карточек; +5% урона за уровень', stat: 'fortune', perLevel: 0.15, bonus: { dmgMul: 0.05 } },
+	luck: { name: 'Подкова', icon: 'Ω', desc: '+15% к находкам: сундуки и предметы с элиты, золотые кристаллы; +4% шанс крита за уровень', tpl: '+{v}% к находкам: сундуки и предметы с элиты, золотые кристаллы; +4% шанс крита за уровень', stat: 'luck', perLevel: 0.15, bonus: { critChance: 0.04 } },
+	clover: { name: 'Клевер', icon: '🍀', desc: '+20% к редкости карточек и шансу «Кузни удачи»; +5% урона за уровень; с 5-го уровня в каждом выборе есть редкая карточка', tpl: '+{v}% к редкости карточек и шансу «Кузни удачи»; +5% урона за уровень; с 5-го уровня в каждом выборе есть редкая карточка', stat: 'fortune', perLevel: 0.20, bonus: { dmgMul: 0.05 } },
 	lens: { name: 'Гранёная линза', icon: '◈', desc: 'Попадания по следующим целям одной атаки сильнее', tpl: '+{v}% урона по следующим целям одной атаки', stat: 'piercePower', perLevel: 0.12 },
 	coil: { name: 'Грозовая катушка', icon: 'ϟ', desc: 'Убийство электрическим ударом пересылает молнию ближайшему врагу. С уровнем разряд бьёт дальше, до трёх прыжков.', stat: 'coil', values: [1, 1, 2, 2, 3], noRarity: true },
 	counterweight: { name: 'Противовес', icon: '⚖', desc: 'Снижает контактный урон на месте. Блок Оберега заряжает следующий разряд', tpl: 'На месте −{v}% контактного урона. Блок Оберега заряжает следующий разряд', stat: 'brace', perLevel: 0.10 },
@@ -620,7 +620,9 @@ export const RARITIES = [
 export const PASSIVE_BASE = 0.75;
 // Chest floors: an elite chest has at least a rare card, a boss chest at least an epic one.
 export const CHEST_FLOOR = { elite: 1, boss: 2 };
-// Fortune (Клевер + Подкова): weight of rarity i is w × (1 + fortune × i).
+// Fortune (Клевер, #207: Подкова no longer adds to it): weight of rarity i is w × (1 + fortune × i).
+// From level CLOVER_FLOOR_LEVEL of Клевер every level-up offer has at least one rare (or better) card.
+export const CLOVER_FLOOR_LEVEL = 5;
 export const rarityWeights = (fortune = 0) => RARITIES.map((r, i) => r.w * (1 + Math.max(0, fortune) * i));
 export function rollRarity(fortune = 0, floor = 0, rnd = Math.random) {
 	const w = rarityWeights(fortune).map((x, i) => (i < floor ? 0 : x));
@@ -1403,7 +1405,7 @@ export const overclockId = (id, oc) => (oc ? OVERCLOCKS[id]?.[oc - 1]?.id ?? nul
 export const REROLLS_START = 2;
 export const BANS_START = 2; // «Изгнать»: remove an offered card from the pool for the rest of the run
 export const SKIP_XP = 10;
-export const RARE_CHANCE = 0.05; // chance that the 3rd card is rare, × (1 + luck)
+export const RARE_CHANCE = 0.05; // chance that the 3rd card is «Кузня удачи», × (1 + fortune) — Клевер (#207)
 export const CHEST_RARE_CHANCE = 0.3;
 export const HEAL_OFFER_HP = 0.5; // below this hp fraction the 3rd card is always healing
 
