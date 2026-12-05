@@ -46,8 +46,11 @@ const newRar = () => ({ seen: [0, 0, 0, 0], took: [0, 0, 0, 0] });
 const FIN_CLOSE = 250, FIN_WALL = 40;
 // #208 «Полночный вальс»: ebb, flood, bow, shot (fan and whirl), pincer, dark (its pool), dash (three steps), slap, night.
 const FIN_SRC = { 'boss:wave': 'wave', 'boss:shot': 'shot', 'boss:dash': 'dash', 'boss:zone': 'zone', 'boss:ebb': 'ebb', 'boss:flood': 'flood',
-	'boss:bow': 'bow', 'boss:pincer': 'pincer', 'boss:dark': 'dark', 'boss:slap': 'slap', 'boss:night': 'night', boss: 'contact' };
+	'boss:bow': 'bow', 'boss:whirl': 'shot', 'boss:pincer': 'pincer', 'boss:dark': 'dark', 'boss:slap': 'slap', 'boss:night': 'night', boss: 'contact' };
 const finSrc = (from) => FIN_SRC[from] ?? 'adds';
+// #208: which strike of the waltz a hit came from (the needles of «Веер» and «Вихрь» apart), for `finale.hit`.
+const FIN_HIT = { 'boss:ebb': 'ebb', 'boss:flood': 'flood', 'boss:bow': 'bow', 'boss:shot': 'fan', 'boss:whirl': 'whirl', 'boss:pincer': 'pincer',
+	'boss:dark': 'dark', 'boss:dash': 'steps', 'boss:slap': 'slap', 'boss:night': 'midnight' };
 const finTaken = () => ({ wave: 0, shot: 0, dash: 0, zone: 0, ebb: 0, flood: 0, bow: 0, pincer: 0, dark: 0, slap: 0, night: 0, contact: 0, adds: 0 });
 const FIN_TAKEN = { wave: 'волна', shot: 'иглы', dash: 'рывок', zone: 'тьма', ebb: 'отлив', flood: 'прилив', bow: 'поклон', pincer: 'клещи',
 	dark: 'остаток тьмы', slap: 'отмашка', night: 'полночь', contact: 'касание', adds: 'прочее' };
@@ -204,7 +207,12 @@ export class RunLog {
 			p.minHp = h.hp;
 			p.minHpT = room.time;
 		}
-		if (this.fin?.lord) this.fin.taken[finSrc(from)] += amount;
+		if (this.fin?.lord) {
+			this.fin.taken[finSrc(from)] += amount;
+			// #208: a hit counts only when it took hp — after armour, shields, the totem and the cloak (hurt() is not
+			// called for a blocked one).
+			if (amount > 0 && FIN_HIT[from]) this.fin.hit[FIN_HIT[from]] = (this.fin.hit[FIN_HIT[from]] ?? 0) + 1;
+		}
 		if (h.hp <= 0) this.down(room, h, from);
 	}
 
@@ -255,10 +263,6 @@ export class RunLog {
 	// #208: heroes standing in a strike's way when it was warned, and heroes it hit (a dodge = exposed − hit).
 	finExposed(kind, n) {
 		if (this.fin?.lord) this.fin.exposed[kind] = (this.fin.exposed[kind] ?? 0) + n;
-	}
-
-	finHit(kind) {
-		if (this.fin?.lord) this.fin.hit[kind] = (this.fin.hit[kind] ?? 0) + 1;
 	}
 
 	finCombo() {
