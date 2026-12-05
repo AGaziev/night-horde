@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+// Issue #190: the level-up panel on small screens. On a phone it is opaque (the boss bar, its name and a banner never
+// show through the title), on a short screen the two actions come right under the title (landscape: beside it) and the
+// panel takes the height under the clock; a panel that still scrolls shows «▾ ещё ниже» until its end. Toasts stay
+// under the open panel. Desktop is unchanged. The browser check is pm/levelup-fit-browser.mjs.
+const css = fs.readFileSync(new URL('../public/style.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const ui = fs.readFileSync(new URL('../public/js/ui.js', import.meta.url), 'utf8');
+const phone = [...css.matchAll(/@media \(max-width: 560px\), \(max-height: 500px\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join('\n');
+assert.match(phone, /\.levelup \{ padding: 6px 6px 8px; border-radius: 12px; background: #0a0c16;/, 'opaque panel');
+assert.match(phone, /\.levelup\.more::after \{\s*content: '▾ ещё ниже'; position: sticky; bottom: -8px;/, 'scroll cue');
+assert.match(css, /body:has\(#levelup:not\(\[hidden\]\)\) \.toasts \{ z-index: 7; \}/, 'toasts under the panel');
+const short = css.match(/@media \(max-width: 560px\) and \(max-height: 620px\), \(max-height: 500px\) \{([\s\S]*?)\n\}/)?.[1];
+assert.ok(short, 'short screen block');
+assert.match(short, /\.levelup-title \{ order: -2;/);
+assert.match(short, /\.levelup \.levelup-actions \{ order: -1;[^}]*flex-wrap: nowrap;/, 'actions under the title');
+const landscape = [...css.matchAll(/@media \(max-height: 500px\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join('\n');
+assert.match(landscape, /\.levelup \{ top: calc\(env\(safe-area-inset-top\) \+ 56px\); bottom: max\(4px, env\(safe-area-inset-bottom\)\); max-height: none; \}/, 'landscape: under the clock');
+assert.match(landscape, /\.levelup \.levelup-actions \{ grid-column: 2; grid-row: 1;/, 'landscape: actions beside the title');
+// ui.js: the cue follows scrolling and size changes.
+assert.match(ui, /p\.classList\.toggle\('more', !p\.hidden && p\.scrollTop \+ p\.clientHeight < p\.scrollHeight - 2\);/);
+assert.match(ui, /this\.levelup\.addEventListener\('scroll', \(\) => this\.levelupMore\(\), \{ passive: true \}\);/);
+assert.match(ui, /this\.levelupResize\.observe\(\$\('levelup-cards'\)\);/);
+// Desktop base rule untouched.
+assert.match(css, /\.levelup \{\s*position: fixed;\s*left: 50%; bottom: max\(30px, calc\(env\(safe-area-inset-bottom\) \+ 24px\)\);[\s\S]*?max-height: calc\(100dvh - 110px\); overflow-y: auto;/);
+console.log('Level-up fit CSS: opaque on phones, actions under the title, under the clock in landscape, scroll cue: OK');

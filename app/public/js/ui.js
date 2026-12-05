@@ -117,6 +117,11 @@ export class UI {
 		$('levelup-reroll').addEventListener('click', () => this.onReroll && this.onReroll());
 		$('levelup-skip').addEventListener('click', () => this.onSkip && this.onSkip());
 		$('levelup-continue').addEventListener('click', () => this.closeForge());
+		// #190: a panel taller than the screen marks that it scrolls until its end is in view.
+		this.levelup.addEventListener('scroll', () => this.levelupMore(), { passive: true });
+		this.levelupResize = new ResizeObserver(() => this.levelupMore());
+		this.levelupResize.observe(this.levelup);
+		this.levelupResize.observe($('levelup-cards'));
 	}
 
 	show(name) {
@@ -823,6 +828,7 @@ export class UI {
 		});
 		box.style.gridTemplateColumns = `repeat(${Math.max(1, choices.length)}, 1fr)`;
 		this.levelup.hidden = false;
+		this.levelupMore();
 		if (focusControl >= 0) {
 			// A refreshed swap resets «Заменить» to disabled: focus then goes to the list of the same card.
 			const target = box.children[focusCard]?.querySelectorAll('button, select')[focusControl];
@@ -1347,6 +1353,12 @@ export class UI {
 		// #42: the duel phase goes with his name (the line above stays short on a phone).
 		if (boss && boss[2] !== undefined) this.set('hud-boss-name', 'text', (ENEMIES[ENEMY_TYPES[boss[2]]]?.name || 'Босс') + (duel && fin.duel ? ` · фаза ${fin.duel}` : ''));
 		if (boss) this.set('hud-boss-fill', 'width', `${Math.max(0, Math.min(100, (boss[0] / (boss[1] || 1)) * 100)).toFixed(1)}%`);
+	}
+
+	// #190: «▾ ещё ниже» at the lower edge while part of the offer is below the fold.
+	levelupMore() {
+		const p = this.levelup;
+		p.classList.toggle('more', !p.hidden && p.scrollTop + p.clientHeight < p.scrollHeight - 2);
 	}
 
 	resetHud() {
