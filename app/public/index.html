@@ -280,8 +280,11 @@
 		<div id="hud-syn-tip" class="hud-tip" role="tooltip" hidden>
 			<p><b>Слаженность</b> — бонус к урону всего отряда: +4% за каждую разную связку у героев, не больше +20%.</p>
 		</div>
+		<div id="offer-live" class="offer-live" role="status" aria-live="polite"></div>
 		<div id="hud-down" class="hud-down" hidden>
 			<span id="hud-down-text" role="status" aria-live="polite">Вы повержены — ждите, пока союзник поднимет вас</span>
+			<!-- #225: an open level-up waits while the hero is down; the panel and its buttons stay free. -->
+			<span id="hud-down-offer" class="hud-down-offer" hidden>Выбор улучшения ждёт подъёма</span>
 			<div id="hud-spectate" class="hud-spectate" role="group" aria-label="Наблюдение за союзником и возврат к своему герою" hidden>
 				<button id="spectate-prev" class="hud-spectate-btn" type="button" aria-label="Предыдущий союзник">‹</button>
 				<span id="spectate-name" class="hud-spectate-name" role="status" aria-live="polite"></span>

@@ -10,7 +10,7 @@ const ui = fs.readFileSync(new URL('../public/js/ui.js', import.meta.url), 'utf8
 const block = css.match(/@media \(min-width: 1000px\) and \(min-height: 501px\) \{([\s\S]*?)\n\}/)?.[1];
 assert.ok(block, 'desktop shelf block');
 assert.match(block, /\.toasts \{ top: calc\(var\(--hud-rail-top, 152px\) \+ 8px\); left: auto; right: max\(20px, env\(safe-area-inset-right\)\); transform: none; margin-top: 0; align-items: flex-end; width: min\(420px, calc\(50vw - 120px\)\); \}/);
-assert.match(block, /body:has\(#levelup:not\(\[hidden\]\)\) \.toast:nth-last-child\(n\+3\) \{ display: none; \}/);
+assert.match(block, /body:has\(#levelup:not\(\[hidden\]\):not\(\.defer\)\) \.toast:nth-last-child\(n\+3\) \{ display: none; \}/);
 // ui.js: the same media, the line under the top HUD and the boss bar, read on changes only.
 assert.match(ui, /const DESKTOP_RAIL = '\(min-width: 1000px\) and \(min-height: 501px\)';/);
 assert.match(ui, /this\.placeBoss\(!!boss\);\s*this\.placeOffer\(false\);\s*this\.placeRail\(\);/);
