@@ -790,8 +790,10 @@ export const PEAKS = [
 	{ id: 'ring', name: 'Кольцо', hint: 'Тени смыкаются вокруг вас — держитесь вместе', frac: 1 / 6, dur: 8, ring: { type: 'bat', count: 60, r: 420, cluster: 320 }, speedMul: 1.25, xpMul: 0.3 },
 	{ id: 'tide', name: 'Прилив', hint: 'Орда вдвое гуще 20 секунд', frac: 1 / 2, dur: 20, spawnMul: 2, ramp: 6, capAdd: 60, xpMul: 0.2 },
 	{ id: 'eclipse', name: 'Затмение', hint: 'Тьма сужает обзор на 30 секунд, враги выходят из неё совсем близко', frac: 5 / 6, dur: 30, sight: 0.7, spawnMul: 1.3, spawnDist: 0.65, capAdd: 40, xpMul: 0.5 },
-	// v21: the last seconds of the fight with the Lord — no extra horde, everything is faster.
-	{ id: 'dawn', name: 'Светает', hint: 'Рассвет близко: добейте Владыку или продержитесь', last: 15, speedMul: 1.25, burn: true },
+	// v21: the last seconds of the fight with the Lord — no extra horde, everything is faster. #201: not «Светает» — next to
+	// the HUD's «До рассвета 00:18» the warning «Светает через 4 с» read as the dawn itself in 4 s; and no «ярость» —
+	// the peak starts together with the Lord's own «Владыка в ярости!».
+	{ id: 'dawn', name: 'Предрассветный натиск', hint: 'Рассвет близко: добейте Владыку или продержитесь', last: 15, speedMul: 1.25, burn: true },
 ];
 // Absolute schedule for a run: [{...peak, i, at, dur}].
 export function peakSchedule(runLength = RUN_SECONDS, bossTimes = BOSS_TIMES) {

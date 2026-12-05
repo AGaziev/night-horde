@@ -1805,7 +1805,7 @@ console.log('over/again/leave: ok');
 	assert.ok(fx.some(([, f]) => f[0] === 'dawn' && f[1] >= 5), 'dawn fx before over');
 	const pk = r.lastLog.peaks.find((p) => p.id === 'dawn');
 	assert.ok(pk && pk.burned >= 5 && pk.end !== null, 'dawn in the log');
-	assert.ok(r.lastLog.summary.some((l) => l.startsWith('Пики: ') && l.includes('Светает')), 'summary line');
+	assert.ok(r.lastLog.summary.some((l) => l.startsWith('Пики: ') && l.includes('Предрассветный натиск')), 'summary line');
 	console.log('peaks (G5): schedule, ring, tide, eclipse, dawn, run log: ok');
 }
 
