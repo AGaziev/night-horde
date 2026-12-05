@@ -1422,7 +1422,7 @@ console.log('over/again/leave: ok');
 		console.log('embers: ok');
 	}
 
-	// v15: luck artifacts have a combat side, ember without fire burns on every hit, ball lightning homes in.
+	// v15: luck artifacts have a combat side, ball lightning homes in. #150: every hit stores Ember heat, fire weapon or not.
 	{
 		const r = mkRoom();
 		const h = r.heroes.get(1);
@@ -1440,13 +1440,12 @@ console.log('over/again/leave: ok');
 			for (let k = 0; k < 200; k++) {
 				const e = r.spawnEnemy('brute', [h], 100);
 				r.hurtEnemy(e, 1, h, { weapon: 'whip', tags: ['phys'] });
-				if (e.burnT > r.time) n++;
+				if (e.heat > 0) n++;
 			}
 			return n;
 		};
-		assert.equal(burnOf(false), 200, 'no fire weapon: every hit burns');
-		const withFire = burnOf(true);
-		assert.ok(withFire > 0 && withFire < 60, `fire weapon: the usual 8% chance (${withFire}/200)`);
+		assert.equal(burnOf(false), 200, 'no fire weapon: every hit stores heat');
+		assert.equal(burnOf(true), 200, 'owning a fire weapon changes nothing for a non-fire hit: no chance roll');
 		r.enemies.length = 0;
 		// Homing: the orb turns toward the pack and tells clients with 'orbm'.
 		h.x = h.y = 0;
