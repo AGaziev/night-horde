@@ -26,6 +26,13 @@ assert.match(ui, /matchMedia\('\(hover: hover\) and \(pointer: fine\)'\)\.matche
 assert.match(ui, /if \(hover\) btn\.title = /);
 assert.match(ui, /if \(this\.hudTip\?\.btn === btn\) this\.closeHudTip\(\); else this\.openHudTip\(btn, tip\);/);
 assert.match(ui, /timer: setTimeout\(\(\) => this\.closeHudTip\(\), 8000\)/);
+// #267: the hint never covers the buttons while there is a place for it; it narrows to the free gap between them and
+// tries a compact text where it covers a button or does not fit.
+assert.match(ui, /const hard = rects\(\[\$\('snd'\), \.\.\.document\.querySelectorAll\('#hud-marks button'\), \$\('hud-dash'\), \$\('hud-item'\), document\.querySelector\('\.chat-toggle'\)\]\);/);
+assert.match(ui, /const score = \(o\) => \[cover\(hard, o\), o\.moved \? 1 : 0, cover\(soft, o\), o\.side === 'below' \? 0 : 1\];/, 'buttons first');
+assert.match(ui, /if \(gap && gap\[1\] - gap\[0\] >= 200\) options\.push/, 'narrow to the free gap');
+assert.match(ui, /tip\.classList\.add\('tight'\)/);
+assert.match(css, /\.hud-tip\.tight \{ padding: 5px 8px; font-size: 0\.62rem; line-height: 1\.24; \}/);
 assert.match(main, /if \(e\.code !== 'Escape' \|\| e\.repeat\) return;\s*\/\/ #200[^\n]*\n\s*if \(ui\.closeHudTip\(\)\) return;/);
 // CSS: the button looks like the line, the panel takes no touches, 44 px on touch without moving the line.
 assert.match(css, /\.hud-hint-btn \{[^}]*pointer-events: auto;/);

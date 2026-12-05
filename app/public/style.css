@@ -410,6 +410,8 @@ input[type="text"]:focus { border-color: var(--accent); }
 .hud-tip p { margin: 0 0 4px; }
 .hud-tip p:last-child { margin-bottom: 0; }
 .hud-tip b { color: #ffe082; }
+/* #267: a compact text where no place is free of the buttons at the full size. */
+.hud-tip.tight { padding: 5px 8px; font-size: 0.62rem; line-height: 1.24; }
 /* Touch: a 44 px target around the same text, so the line keeps its place. */
 @media (pointer: coarse) { .hud-hint-btn { padding-block: 16px; margin-block: -14px -16px; } }
 .card-hint { font-size: 0.72rem; color: #ffe082; line-height: 1.25; }
