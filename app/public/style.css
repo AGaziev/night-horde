@@ -561,6 +561,10 @@ input[type="text"]:focus { border-color: var(--accent); }
 .card-key { position: absolute; top: 6px; left: 8px; font-family: var(--mono); font-size: 0.72rem; color: var(--muted); }
 .card-kind { position: absolute; top: 6px; right: 8px; font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
 .card-icon { font-size: 1.9rem; line-height: 1.2; }
+/* #207: pixel icons at whole multiples of the 32² cell (or its half) — never smoothed. */
+.px-icon { display: block; width: 16px; height: 16px; image-rendering: pixelated; }
+.hud-icons-small .px-icon { width: 16px; height: 16px; }
+.card-icon .px-icon { width: 32px; height: 32px; margin: 0.15rem auto; }
 .card-name { font-weight: 800; }
 .card-level { font-size: 0.75rem; color: var(--accent); }
 .card-new { color: var(--ok); }

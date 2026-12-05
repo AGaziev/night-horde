@@ -58,6 +58,8 @@ try {
 		const server = await ipc('offer', code);
 		await p.locator('#levelup').waitFor({ state: 'visible' });
 		await p.waitForTimeout(900);
+		await p.waitForFunction(() => [...document.querySelectorAll('.px-icon')].every((i) => i.complete));
+		const icons = await p.locator('#levelup-cards .px-icon').evaluateAll((is) => is.map((i) => [i.alt, i.naturalWidth, i.getBoundingClientRect().width]));
 		const cards = await p.locator('#levelup-cards .card').evaluateAll((bs) => bs.map((b) => ({ text: b.innerText.replace(/\s+/g, ' '), rect: b.getBoundingClientRect().toJSON() })));
 		const vw = await p.evaluate(() => [innerWidth, document.documentElement.scrollWidth]);
 		await p.screenshot({ path: path.join(out, `${label}-cards-${tag}.png`) });
@@ -67,7 +69,7 @@ try {
 		await p.screenshot({ path: path.join(out, `${label}-hud-${tag}.png`) });
 		const clip = await p.locator('#hud-passives').boundingBox();
 		if (clip) await p.screenshot({ path: path.join(out, `${label}-hud-zoom-${tag}.png`), clip: { x: Math.max(0, clip.x - 4), y: Math.max(0, clip.y - 4), width: Math.min(vw[0], clip.width + 8), height: clip.height + 8 } });
-		rows.push({ label, server, cards, hud, overflow: vw[1] > vw[0], errors });
+		rows.push({ label, server, icons, cards, hud, overflow: vw[1] > vw[0], errors });
 		assert.equal(vw[1] > vw[0], false, `${label}: no horizontal scroll`);
 		assert.deepEqual(errors, []);
 		await ctx.close();

@@ -754,7 +754,7 @@ export class UI {
 			const role = c.kind === 'weapon' ? ROLES[WEAPONS[c.id]?.role] : null; // v24: the role decides the affinity
 			card.appendChild(el('span', 'card-kind', c.kind === 'weapon' ? (DUOS[c.id] ? 'связка' : 'оружие' + (role ? ` · ${role.icon} ${role.name}` : '')) : c.kind === 'passive' ? 'артефакт' : c.kind === 'rare' ? 'перековка' : c.kind === 'relic' ? (c.type === 'active' ? 'предмет · активный' : 'предмет') : c.kind === 'ember' ? 'угли' : ''));
 			const def = c.kind === 'weapon' ? weaponDef(c.id) : c.kind === 'passive' ? PASSIVES[c.id] : null;
-			card.appendChild(el('div', 'card-icon', c.icon || def?.icon || '?'));
+			card.appendChild(spriteIcon(el('div', 'card-icon', c.icon || def?.icon || '?'), c.kind === 'passive' ? def?.sprite : null));
 			card.appendChild(el('div', 'card-name', c.name || def?.name || c.id));
 			if (R) card.appendChild(el('div', 'card-rarity', R.name));
 			if (c.kind === 'weapon' || c.kind === 'passive') {
@@ -1280,7 +1280,7 @@ export class UI {
 		if (this.cache.passives !== pKey) {
 			this.cache.passives = pKey;
 			const ps = Object.entries(game.passives);
-			fillIcons($('hud-passives'), ps.map(([id, lvl]) => [PASSIVES[id]?.icon || '?', lvl, PASSIVES[id] ? `${PASSIVES[id].name} — артефакт. ${PASSIVES[id].desc}` : id]), `${ps.length}/${MAX_PASSIVES}`, 'Слоты артефактов');
+			fillIcons($('hud-passives'), ps.map(([id, lvl]) => [PASSIVES[id]?.icon || '?', lvl, PASSIVES[id] ? `${PASSIVES[id].name} — артефакт. ${PASSIVES[id].desc}` : id, '', '', PASSIVES[id]?.sprite]), `${ps.length}/${MAX_PASSIVES}`, 'Слоты артефактов');
 		}
 
 		// #40: the relic slot; empty until a relic is taken, empty again once a totem is spent.
@@ -1475,6 +1475,20 @@ export function duoReportText(name, before, after) {
 	return `${name}: ${fmtDps(after)} урона/с — было ${fmtDps(before)} (${pct >= 0 ? '+' : '−'}${Math.abs(pct)}%)`;
 }
 
+// #207: a pixel icon from /sprites/ instead of the font symbol; the symbol stays as alt text and comes back if the PNG fails.
+function spriteIcon(box, sprite) {
+	if (!sprite) return box;
+	const symbol = box.textContent;
+	const img = document.createElement('img');
+	img.className = 'px-icon';
+	img.src = '/sprites/' + sprite;
+	img.alt = symbol;
+	img.onerror = () => img.replaceWith(symbol);
+	box.textContent = '';
+	box.appendChild(img);
+	return box;
+}
+
 function fillIcons(box, items, slots, slotsTitle) {
 	box.textContent = '';
 	if (slots) {
@@ -1482,8 +1496,8 @@ function fillIcons(box, items, slots, slotsTitle) {
 		s.title = slotsTitle;
 		box.appendChild(s);
 	}
-	for (const [icon, lvl, title, cls, badge] of items) {
-		const d = el('div', cls ? `hud-icon ${cls}` : 'hud-icon', icon);
+	for (const [icon, lvl, title, cls, badge, sprite] of items) {
+		const d = spriteIcon(el('div', cls ? `hud-icon ${cls}` : 'hud-icon', icon), sprite);
 		d.title = title;
 		d.appendChild(el('b', '', String(lvl)));
 		if (badge) d.appendChild(el('i', 'hud-role', badge));

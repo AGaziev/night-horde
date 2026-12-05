@@ -1,5 +1,6 @@
 // #207: Подкова (luck) is about drops on the field, Клевер (clover → fortune) about the level-up screen.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { Room } from './game.js';
 import { PASSIVES, EVOS, CHEST_FLOOR, CLOVER_FLOOR_LEVEL, RARE_CHANCE } from '../public/shared/content.js';
 
@@ -64,5 +65,16 @@ assert.doesNotMatch(PASSIVES.luck.desc, /карточ/, 'Подкова no longe
 	rnd(0, () => r.grantOffer(h, false, CHEST_FLOOR.boss));
 	assert.ok(h.offer.filter(plain).some((c) => c.rar >= CHEST_FLOOR.boss), 'boss chest floor wins over the Клевер floor');
 	assert.equal(EVOS.beacon.requires, 'luck', 'Маяк = Фонарь + Подкова');
+}
+// Pixel icons from Codex (#211): both files exist, are 32² PNGs and are listed in the client manifest.
+{
+	const manifest = JSON.parse(fs.readFileSync(new URL('../public/sprites/manifest.json', import.meta.url), 'utf8'));
+	for (const id of ['luck', 'clover']) {
+		const file = PASSIVES[id].sprite;
+		assert.equal(manifest[file.replace('.png', '')]?.file, file, `${id}: manifest entry`);
+		const png = fs.readFileSync(new URL(`../public/sprites/${file}`, import.meta.url));
+		assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [32, 32], `${id}: 32×32`);
+	}
+	assert.notEqual(PASSIVES.luck.sprite, PASSIVES.clover.sprite);
 }
 console.log('luck roles: ok');
