@@ -3,7 +3,7 @@ import {
 	ENEMIES, ENEMY_TYPES, HEROES, WEAPONS, HOSTILE_R, orbitAngle, MAX_ENEMIES, ST, ELITE_R_MUL, ELITE_AFFIXES, ITEM_TYPES,
 	BREAK_TILE, breakableAt, PROJECTILE_KINDS, DUOS, EVOS, REACTIONS, beaconAngle, SHIELD_DIRS, SHIELD_SHIFT, weaponLevel, FINALE,
 } from '/shared/content.js';
-import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT } from './game.js';
+import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, COAL_LIFE } from './game.js';
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
 import { Overlay, DprController } from './display.js';
 import { MapArt } from './map-art.js';
@@ -1146,7 +1146,10 @@ export class Renderer {
 			}
 			ctx.fill();
 		}
-		if (st & ST.burn) {
+		// «Уголёк» (Issue #150): pixel flames from the atlas; a hot enemy (its heat will finish it) gets the tall ones.
+		const flame = st & ST.burn && this.sprites.ready ? this.sprites.get(st & ST.hot ? 'ember_flame_hot' : 'ember_flame') : null;
+		if (flame) blit(ctx, flame, walkFrame(flame, now, x * 0.37 + y * 0.11), x, y + r * 0.85, ART * r / (flame.body || r), false);
+		else if (st & ST.burn) {
 			ctx.fillStyle = 'rgba(255,138,50,0.8)';
 			ctx.beginPath();
 			for (let i = 0; i < 2; i++) {
@@ -3416,6 +3419,19 @@ export class Renderer {
 
 		this.drawArcs(ctx, game);
 
+		// «Уголёк»: a coal arcs from a killed enemy to its neighbour (atlas only, no vector stand-in).
+		const coal = game.coals?.length && this.sprites.ready ? this.sprites.get('ember_coal') : null;
+		if (coal) {
+			for (const c of game.coals) {
+				const k = c.t / COAL_LIFE, x = c.x1 + (c.x2 - c.x1) * k, y = c.y1 + (c.y2 - c.y1) * k - Math.sin(k * Math.PI) * 26;
+				const a = Math.atan2(c.y2 - c.y1, c.x2 - c.x1);
+				ctx.save();
+				ctx.translate(x, y);
+				ctx.rotate(a);
+				blit(ctx, coal, Math.floor(c.t * coal.fps) % coal.frames, 0, 0, ART, false);
+				ctx.restore();
+			}
+		}
 		// Lightning.
 		if (game.zaps.length) {
 			ctx.lineJoin = 'round';
@@ -3465,7 +3481,7 @@ export class Renderer {
 				const y = n.y - k * 26;
 				ctx.globalAlpha = (k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4) * (lords && this.overLord(n.x, y) ? LORD_FX_ALPHA : 1);
 				ctx.strokeText(n.v, n.x, y);
-				ctx.fillStyle = n.v >= 30 ? '#ffb74d' : '#ffffff';
+				ctx.fillStyle = n.fire ? '#ff7a2f' : n.v >= 30 ? '#ffb74d' : '#ffffff';
 				ctx.fillText(n.v, n.x, y);
 			}
 			// Crits: 40% bigger, yellow, with «!»; own ones brighter than allies'.

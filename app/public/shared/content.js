@@ -479,7 +479,7 @@ export const partDef = (id) => WEAPONS[id] ?? ITEM_ATTACKS[id];
 // Passive multipliers are applied per level (value * level). `tpl` shows the value one card adds ({v}, see passiveDesc);
 // `noRarity` passives (integer steps) keep their level table and get no card rarity.
 // `bonus`: a fixed side effect per level, untouched by card rarity (luck artifacts get a combat use).
-// Ember without a fire weapon: every hit burns for EMBER_WEAK.dur s at EMBER_WEAK.frac of the ember burn.
+// «Уголёк» (Issue #150): a hit stores a share of its damage as heat that burns out over EMBER.dur s (see EMBER).
 export const PASSIVES = {
 	might: { name: 'Сила', icon: '💪', desc: '+10% урона', tpl: '+{v}% урона', stat: 'dmgMul', perLevel: 0.10 },
 	haste: { name: 'Спешка', icon: '⏱', desc: '−8% перезарядки', tpl: '−{v}% перезарядки', stat: 'cdMul', perLevel: -0.08 },
@@ -492,7 +492,7 @@ export const PASSIVES = {
 	echo: { name: 'Эхо', icon: '≋', desc: '+1 снаряд, лужа, удар или клинок (+2 с 4 ур.)', stat: 'amount', values: [1, 1, 1, 2, 2], noRarity: true },
 	hourglass: { name: 'Песочные часы', icon: '⧗', desc: '+12% длительности луж, холода и заморозки', tpl: '+{v}% длительности луж, холода и заморозки', stat: 'durMul', perLevel: 0.12 },
 	mail: { name: 'Кольчуга', icon: '⛨', desc: 'Броня: −1 к каждому полученному удару', tpl: 'Броня: −{v} к каждому полученному удару', stat: 'armor', perLevel: 1 },
-	ember: { name: 'Уголёк', icon: '♨', desc: 'Удары поджигают: шанс 8% за уровень; без огненного оружия любой удар слабо поджигает', tpl: 'Удары поджигают: +{v}% шанса; без огненного оружия любой удар слабо поджигает', stat: 'burnChance', perLevel: 0.08, extra: { burnDps: [3, 4, 5, 6, 8] } },
+	ember: { name: 'Уголёк', icon: '♨', desc: 'Удары раскаляют врага: 6% урона удара за уровень догорает за 3 с, огненные — в 1,5 раза больше. Если враг умер раньше, угли перескакивают на соседа', tpl: 'Удары раскаляют врага: +{v}% урона удара догорает за 3 с, огненные — в 1,5 раза больше. Если враг умер раньше, угли перескакивают на соседа', stat: 'emberHeat', perLevel: 0.06 },
 	frostcore: { name: 'Ледяное сердце', icon: '❆', desc: '+10% силы контроля; замедленные получают +6% урона за уровень', tpl: '+{v}% силы контроля; замедленные получают +6% урона за уровень', stat: 'ctrlMul', perLevel: 0.10, extra: { chillVuln: [0.06, 0.12, 0.18, 0.24, 0.30] } },
 	luck: { name: 'Подкова', icon: '☘', desc: '+10% удачи: сундуки, редкие карточки, золотые кристаллы; +4% шанс крита за уровень', tpl: '+{v}% удачи: сундуки, редкие карточки, золотые кристаллы; +4% шанс крита за уровень', stat: 'luck', perLevel: 0.10, bonus: { critChance: 0.04 } },
 	clover: { name: 'Клевер', icon: '🍀', desc: '+15% к шансу редких карточек; +5% урона за уровень', tpl: '+{v}% к шансу редких карточек; +5% урона за уровень', stat: 'fortune', perLevel: 0.15, bonus: { dmgMul: 0.05 } },
@@ -531,7 +531,7 @@ export const SYNERGIES = [
 	{ weapon: 'knives', passive: 'crit', desc: 'крит-нож пробивает ещё одного врага' },
 	{ weapon: 'orbit', passive: 'mail', desc: 'удар хоровода снимает 1 урона со следующего удара по вам (до 3)' },
 	{ weapon: 'aura', passive: 'frostcore', desc: 'ореол холодит врагов на 15%' },
-	{ weapon: 'lightning', passive: 'ember', desc: 'первый удар молнии всегда поджигает' },
+	{ weapon: 'lightning', passive: 'ember', desc: 'удар молнии мгновенно сжигает жар цели в 1,5 раза сильнее' },
 	{ weapon: 'bomb', passive: 'echo', desc: 'с +2 лишними петардами взрывы ложатся крестом' },
 	{ weapon: 'traps', passive: 'hourglass', desc: 'корни дольше на 12% за уровень' },
 	{ weapon: 'sickle', passive: 'swift', desc: 'серп летит быстрее вместе с героем' },
@@ -604,7 +604,7 @@ export const passiveValue = (id, level) => {
 export const baseMods = () => ({
 	dmgMul: 1, cdMul: 1, speedMul: 1, magnetMul: 1, areaMul: 1, regen: 0,
 	critChance: 0, critMul: 2, amount: 0, durMul: 1, luck: 0, xpMul: 1, armor: 0,
-	burnChance: 0, burnDps: 0, ctrlMul: 1, chillVuln: 0, bond: 0, fortune: 0, piercePower: 0, coil: 0, brace: 0, ashHops: 0,
+	emberHeat: 0, ctrlMul: 1, chillVuln: 0, bond: 0, fortune: 0, piercePower: 0, coil: 0, brace: 0, ashHops: 0,
 });
 
 // Card rarity: every weapon or artifact card in a level-up offer rolls one (index = card.rar).
@@ -646,7 +646,12 @@ export function passiveDesc(id, v) {
 	return P.tpl.replace('{v}', txt);
 }
 
-export const EMBER_WEAK = { frac: 0.6, dur: 3 };
+// «Уголёк» heat (Issue #150). A hit adds emberHeat × its damage (before crit and marks; ×fireMul for a fire hit, ×1 for
+// a weapon/ash burn tick); the pool burns out evenly until dur s after the last deposit, in ticks of the burn clock.
+// A kill with ≥ minJump heat left sends jumpFrac of it to the nearest enemy within jumpR × area (≤ maxJumps per tick).
+// A hot enemy (heat ≥ hotFrac × its hp: the fire will finish it) gets ST.hot. Thunder + Ember: a bolt burns the
+// target's heat at once × boltMul.
+export const EMBER = { dur: 3, fireMul: 1.5, jumpFrac: 0.8, jumpR: 110, minJump: 2, maxJumps: 40, hotFrac: 0.35, boltMul: 1.5 };
 export const BASE_MAGNET = 60;
 export const GEM_PULL_SPEED = 420;
 
@@ -1408,7 +1413,8 @@ export const CHEST_RARE_CHANCE = 0.3;
 export const HEAL_OFFER_HP = 0.5; // below this hp fraction the 3rd card is always healing
 
 // Enemy state bits in snapshot `e` (6th field).
-export const ST = { burn: 1, chill: 2, frozen: 4, wet: 8, mark: 16, root: 32, elite: 64, shield: 128, windup: 256, resonance: 8192, stormMarked: 16384, guard: 32768 };
+// hot (Issue #150): additive bit — older clients ignore it.
+export const ST = { burn: 1, chill: 2, frozen: 4, wet: 8, mark: 16, root: 32, elite: 64, shield: 128, windup: 256, resonance: 8192, stormMarked: 16384, guard: 32768, hot: 65536 };
 
 // Elites: from ELITE_START every ELITE_EVERY seconds one regular enemy becomes an elite.
 export const ELITE_START = 240;

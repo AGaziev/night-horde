@@ -59,7 +59,7 @@ function checkSnapshot(s) {
 	for (let i = 0; i < s.e.length; i += 6) {
 		assert.ok(s.e[i + 1] >= 0 && s.e[i + 1] < ENEMY_TYPES.length);
 		assert.ok(s.e[i + 4] >= 1 && s.e[i + 4] <= 100);
-		const state = s.e[i + 5] & ~(ST.resonance | ST.stormMarked | ST.guard);
+		const state = s.e[i + 5] & ~(ST.resonance | ST.stormMarked | ST.guard | ST.hot);
 		assert.ok(state >= 0 && state < (SHIELD_DIRS << SHIELD_SHIFT), 'state mask');
 		if (state >= 512) assert.ok(state & ST.shield, 'facing bits only with a shield');
 	}
@@ -69,15 +69,15 @@ function checkSnapshot(s) {
 	assert.ok(Array.isArray(s.fx));
 	const known = ['hit', 'die', 'zap', 'slash', 'hurt', 'down', 'up', 'lvl', 'boss', 'chest', 'shot', 'ptgt', 'pend', 'slowz',
 		'eshot', 'epend', 'lob', 'boom', 'warn', 'frost', 'snap', 'brk', 'item', 'open', 'elite', 'blink', 'inv',
-		'tslash', 'tfan', 'orb', 'orbm', 'zk', 'shard', 'duo', 'evo', 'cone', 'crescent', 'bell', 'ward', 'bline', 'react', 'banner', 'peakw', 'peak', 'pring', 'dawn', 'evt', 'evte', 'eorb', 'altar', 'apulse', 'ovr', 'buildring', 'buildbeam', 'outposts', 'coldwave', 'cancel', 'relic', 'save', 'wire', 'arc', 'trophy', 'use', 'smoke', 'horn']; // #151 items
+		'tslash', 'tfan', 'orb', 'orbm', 'zk', 'shard', 'duo', 'evo', 'cone', 'crescent', 'bell', 'ward', 'bline', 'react', 'banner', 'peakw', 'peak', 'pring', 'dawn', 'evt', 'evte', 'eorb', 'altar', 'apulse', 'ovr', 'buildring', 'buildbeam', 'outposts', 'coldwave', 'cancel', 'relic', 'save', 'wire', 'arc', 'trophy', 'use', 'smoke', 'horn', 'coal']; // #151 items, #150 coal
 	const arity = {
-		ptgt: 4, pend: 5, inv: 3, eshot: 8, epend: 6, lob: 9, tslash: 5, tfan: 3, orb: 10, orbm: 10, zk: 3, shard: 3, duo: 3, evo: 3, cone: 5, crescent: 3, bell: 3, ward: 3, bline: 7, boom: 5, warn: 5, snap: 3, brk: 3, item: 5, open: 4, elite: 3, blink: 3, react: 5, banner: 6, peakw: 2, peak: 2, pring: 4, dawn: 2, evt: 3, evte: 3, eorb: 9, altar: 3, apulse: 3, ovr: 4, buildring: 5, buildbeam: 5, coldwave: 8, cancel: 3, relic: 3, save: 2, wire: 6, arc: 8, trophy: 2, use: 3, smoke: 5, horn: 6,
+		ptgt: 4, pend: 5, inv: 3, eshot: 8, epend: 6, lob: 9, tslash: 5, tfan: 3, orb: 10, orbm: 10, zk: 3, shard: 3, duo: 3, evo: 3, cone: 5, crescent: 3, bell: 3, ward: 3, bline: 7, boom: 5, warn: 5, snap: 3, brk: 3, item: 5, open: 4, elite: 3, blink: 3, react: 5, banner: 6, peakw: 2, peak: 2, pring: 4, dawn: 2, evt: 3, evte: 3, eorb: 9, altar: 3, apulse: 3, ovr: 4, buildring: 5, buildbeam: 5, coldwave: 8, cancel: 3, relic: 3, save: 2, wire: 6, coal: 5, arc: 8, trophy: 2, use: 3, smoke: 5, horn: 6,
 	};
 	for (const f of s.fx) {
 		assert.ok(known.includes(f[0]), `fx ${f[0]}`);
 		if (arity[f[0]]) assert.equal(f.length, arity[f[0]], `fx ${f[0]} arity`);
 		if (f[0] === 'shot') assert.ok(f.length === 10 || f.length === 12 || f.length === 13, 'shot arity'); // 13: v20 big projectile
-		if (f[0] === 'hit') assert.ok(f.length === 4 || (f.length === 6 && f[4] === 1), 'hit arity');
+		if (f[0] === 'hit') assert.ok(f.length === 4 || (f.length === 6 && f[4] === 1) || (f.length === 5 && f[4] === 2), 'hit arity'); // #150: 5 — fire over time
 		if (f[0] === 'frost') assert.ok(f.length === 3 || f.length === 5, 'frost arity'); // v28: 5 — a wave at a point (Ледяные силки)
 		if (f[0] === 'shot') assert.ok(f[2] >= 0 && f[2] < PROJECTILE_KINDS.length && f[7] > 0 && f[9] <= s.tm + 0.01); // tm has 2 decimals, event times 3
 		if (f[0] === 'pend') assert.ok(f[4] <= s.tm + 0.01);
@@ -1424,7 +1424,7 @@ console.log('over/again/leave: ok');
 		console.log('embers: ok');
 	}
 
-	// v15: luck artifacts have a combat side, ember without fire burns on every hit, ball lightning homes in.
+	// v15: luck artifacts have a combat side, ball lightning homes in. #150: every hit stores Ember heat, fire weapon or not.
 	{
 		const r = mkRoom();
 		const h = r.heroes.get(1);
@@ -1442,13 +1442,12 @@ console.log('over/again/leave: ok');
 			for (let k = 0; k < 200; k++) {
 				const e = r.spawnEnemy('brute', [h], 100);
 				r.hurtEnemy(e, 1, h, { weapon: 'whip', tags: ['phys'] });
-				if (e.burnT > r.time) n++;
+				if (e.heat > 0) n++;
 			}
 			return n;
 		};
-		assert.equal(burnOf(false), 200, 'no fire weapon: every hit burns');
-		const withFire = burnOf(true);
-		assert.ok(withFire > 0 && withFire < 60, `fire weapon: the usual 8% chance (${withFire}/200)`);
+		assert.equal(burnOf(false), 200, 'no fire weapon: every hit stores heat');
+		assert.equal(burnOf(true), 200, 'owning a fire weapon changes nothing for a non-fire hit: no chance roll');
 		r.enemies.length = 0;
 		// Homing: the orb turns toward the pack and tells clients with 'orbm'.
 		h.x = h.y = 0;
