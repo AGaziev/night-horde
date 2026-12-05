@@ -722,6 +722,46 @@ input[type="text"]:focus { border-color: var(--accent); }
 	animation: toast 3.2s ease forwards;
 }
 .toast.info { background: rgba(16, 24, 40, 0.95); border-color: rgba(100, 181, 246, 0.6); }
+/* Phones (#128): compact toasts, at most the two newest, clamped to three lines; portrait keeps them below the HUD
+   and boss bar, landscape keeps the strip under the timer. Either way they stay above the hero in the screen centre. */
+@media (max-width: 560px), (max-height: 500px) {
+	.toasts { gap: 6px; }
+	/* The spacing is a transparent border, not padding: overflow clips at the padding box, so a clamped line would
+	   otherwise peek out under the last one. The frame line is drawn by the shadow. */
+	.toast { padding: 0; border: solid transparent; border-width: 6px 10px; border-radius: 8px; box-shadow: 0 0 0 1px rgba(239, 83, 80, 0.6), 0 8px 24px rgba(0, 0, 0, 0.5); font-size: 0.78rem; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+	.toast.info { border-color: transparent; box-shadow: 0 0 0 1px rgba(100, 181, 246, 0.6), 0 8px 24px rgba(0, 0, 0, 0.5); }
+	.toast:nth-last-child(n+3) { display: none; }
+}
+@media (max-width: 560px) and (min-height: 501px) { .toasts { top: 132px; } }
+/* Short portrait phones (320×568): between the boss bar and a two-line chat bubble over the hero (#144) only two
+   one-line toasts fit; each keeps its first line. */
+@media (max-width: 560px) and (min-height: 501px) and (max-height: 620px) { .toast { display: block; white-space: nowrap; text-overflow: ellipsis; max-width: 100%; box-sizing: border-box; } }
+/* Landscape phones: the hero stands right under the timer strip, so two toasts sit side by side in one short row
+   instead of a column that reached his head. */
+@media (max-height: 500px) {
+	.toasts { top: 64px; flex-direction: row; justify-content: center; align-items: flex-start; width: min(540px, calc(100vw - 300px)); max-width: none; }
+	.toast { flex: 1 1 0; min-width: 0; max-width: 300px; }
+}
+/* Landscape with a boss bar: the Lord's bar sits at 112 px, a regular boss bar at 92 px; the toast row stays above it. */
+@media (max-height: 500px) {
+	body:has(#hud-boss.fin:not([hidden])) .toast { -webkit-line-clamp: 2; line-clamp: 2; }
+	body:has(#hud-boss:not(.fin):not([hidden])) .toast { display: block; white-space: nowrap; text-overflow: ellipsis; }
+}
+/* Landscape during the finale or a peak: the centre column (timer, «До рассвета», outposts) and the Lord's bar fill
+   the strip above the hero, so the toasts go to the bottom edge between the chat button and the dash. */
+@media (max-height: 500px) {
+	body:has(#hud-peak:not([hidden])) .toasts {
+		top: auto; bottom: calc(max(6px, env(safe-area-inset-bottom)) + 8px); margin-top: 0; transform: none; width: auto;
+		left: calc(max(6px, env(safe-area-inset-left)) + 56px); right: calc(max(8px, env(safe-area-inset-right)) + var(--minimap) + 128px);
+		align-items: flex-end;
+	}
+	body:has(#hud-peak:not([hidden])) .toast { -webkit-line-clamp: 2; line-clamp: 2; }
+}
+/* Very short landscape (568×320): only one line fits above the hero; each toast keeps its first line. */
+@media (max-height: 360px) {
+	.toasts { width: min(540px, calc(100vw - 220px)); }
+	.toast { display: block; white-space: nowrap; text-overflow: ellipsis; font-size: 0.74rem; }
+}
 @keyframes toast {
 	0% { opacity: 0; transform: translateY(-8px); }
 	8% { opacity: 1; transform: none; }

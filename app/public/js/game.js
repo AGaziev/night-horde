@@ -89,6 +89,10 @@ export class Game {
 		// Issue #39: the ally a downed hero is watching (camera only, never control) and the living allies to pick from.
 		this.spectate = null;
 		this.spectateTargets = EMPTY;
+		// #182: an ally is lifting this downed hero (revive progress grows); cameraGlide counts camera pulls home.
+		this.beingRevived = false;
+		this.revivePrev = 0;
+		this.cameraGlide = 0;
 		this.embers = {};
 		this.passives = {};
 		this.pvals = {};
@@ -161,6 +165,8 @@ export class Game {
 		this.snaps.length = 0;
 		this.spectate = null;
 		this.spectateTargets = EMPTY;
+		this.beingRevived = false;
+		this.revivePrev = 0;
 		this.resetClock();
 		this.passives = {};
 		this.pvals = {};
@@ -272,6 +278,8 @@ export class Game {
 		this.running = false;
 		this.spectate = null;
 		this.spectateTargets = EMPTY;
+		this.beingRevived = false;
+		this.revivePrev = 0;
 		this.offer = null;
 		this.frozen = false;
 		this.menuPause = false;
@@ -717,15 +725,24 @@ export class Game {
 		targets.sort((a, b) => a - b);
 		this.spectateTargets = targets;
 		const mine = snap.pMap.get(this.me);
-		if (!mine || mine[P.st] !== 1 || this.isDirector()) this.spectate = null;
-		else if (this.spectate !== null && !targets.includes(this.spectate)) {
+		const down = !!mine && mine[P.st] === 1 && !this.isDirector();
+		// #182: progress grows only while an ally stands close (it decays otherwise); an equal value keeps the state,
+		// since the server rounds it and snapshots can come faster than it changes.
+		const rev = down ? mine[P.rev] || 0 : 0;
+		this.beingRevived = down && (rev > this.revivePrev || (this.beingRevived && rev === this.revivePrev && rev > 0));
+		this.revivePrev = rev;
+		if (!down) this.spectate = null;
+		else if (this.beingRevived) {
+			if (this.spectate !== null) this.cameraGlide++;
+			this.spectate = null;
+		} else if (this.spectate !== null && !targets.includes(this.spectate)) {
 			const lost = this.spectate;
 			this.spectate = targets.find(pid => pid > lost) ?? targets[0] ?? null;
 		}
 	}
 
 	canSpectate() {
-		return this.running && !this.isDirector() && this.myRow()?.[P.st] === 1 && this.spectateTargets.length > 0;
+		return this.running && !this.isDirector() && !this.beingRevived && this.myRow()?.[P.st] === 1 && this.spectateTargets.length > 0;
 	}
 
 	// Cycles the watched ally; the first step from the own body picks the first (or last) living ally.
