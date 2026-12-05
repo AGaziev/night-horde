@@ -67,7 +67,7 @@ try {
 				}, PARTS);
 				const covers = Object.entries(m.parts).filter(([, p]) => hit(m.banner, p)).map(([k]) => k);
 				const head = m.H / 2 - 14, onHero = m.banner.y + m.banner.h > head && m.banner.y < m.H / 2 + 20 && m.banner.x < m.W / 2 + 20 && m.banner.x + m.banner.w > m.W / 2 - 20;
-				if (shot++ < 3 || cls) await A.screenshot({ path: path.join(out, `${name}-${shot}${cls ? '-' + cls : ''}.png`) });
+				if (shot++ < 3 || cls || /Полночь/.test(text)) await A.screenshot({ path: path.join(out, `${name}-${shot}${cls ? '-' + cls : ''}${/Полночь/.test(text) ? '-midnight' : ''}.png`) });
 				results.push({ view: name, text, cls: cls ?? '', covers, onHero, banner: { y: Math.round(m.banner.y), h: Math.round(m.banner.h), w: Math.round(m.banner.w) }, cy: Math.round(m.cy), font: Math.round(m.font * 10) / 10, H: m.H });
 			}
 			const mine = results.filter((r) => r.view === name);
