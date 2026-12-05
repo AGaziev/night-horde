@@ -1,8 +1,8 @@
 import { dailyLabel } from '/shared/daily.js';
 // DOM screens, HUD, level-up panel, toasts.
-import { ENEMIES, ENEMY_TYPES, HEROES, HERO_PERKS, WEAPONS, PASSIVES, MAX_PLAYERS, MAX_WEAPONS, MAX_PASSIVES, DUOS, DUO_BY_PAIR, duoKey, weaponDef, ROMAN, EVOS, EVO_BY_WEAPON, RARITIES, MODES, MODE_IDS, modeOf, modeLabel, UNLOCKS, unlockProgress, ALTAR_DEALS, OVERCLOCKS, EMBERS, forgeRecipe, ROLES, AFFINITY, AFFINITY_IDS, affinityOf, RELICS, MAX_RELICS } from '/shared/content.js';
+import { ENEMIES, ENEMY_TYPES, HEROES, HERO_PERKS, WEAPONS, PASSIVES, MAX_PLAYERS, MAX_WEAPONS, MAX_PASSIVES, DUOS, DUO_BY_PAIR, duoKey, weaponDef, ROMAN, EVOS, EVO_BY_WEAPON, RARITIES, MODES, MODE_IDS, modeOf, modeLabel, UNLOCKS, unlockProgress, ALTAR_DEALS, OVERCLOCKS, EMBERS, forgeRecipe, ROLES, AFFINITY, AFFINITY_IDS, affinityOf, RELICS, MAX_RELICS, FINALE } from '/shared/content.js';
 import { MAPS, MAP_IDS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
-import { HORDE_RULESET, HORDE_MAX_HEROES, HORDE_BOSS_AT, HORDE_BOSS_TYPE } from '/shared/horde-content.js';
+import { HORDE_RULESET, HORDE_MAX_HEROES, HORDE_BOSS_AT, HORDE_BOSS_TYPE, HORDE_SECONDS } from '/shared/horde-content.js';
 
 // Duos the player has ever opened (per browser): unknown ones show as «???» in card hints.
 const DUO_STORE = 'nh.duos';
@@ -53,6 +53,19 @@ function el(tag, cls, text) {
 export function fmtTime(sec) {
 	const s = Math.max(0, Math.floor(sec));
 	return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+}
+
+// What a Daily run gives instead of the usual progress; the host reads it in the panel, a guest under the line (#143).
+export const DAILY_REWARD_RULE = 'В испытании повторы без ограничений. Отдельные рекорды и отметка за победу; обычный прогресс не начисляется. Случайные находки могут отличаться.';
+
+// #143: one line with the room conditions, the same for the host (panel summary) and the guests.
+export const RULESET_NAMES = Object.freeze({ pve: 'Вместе против ночи', [HORDE_RULESET]: 'Орда против героев' });
+export function lobbyConditions(lobby) {
+	if (lobby.ruleset === HORDE_RULESET) return `${RULESET_NAMES[HORDE_RULESET]} · ${Math.round(HORDE_SECONDS / 60)} мин`;
+	const daily = lobby.dailySelected === true;
+	const parts = [RULESET_NAMES.pve, modeLabel(modeOf(lobby.mode).id), mapOf(daily ? DEFAULT_MAP : lobby.map).name];
+	if (daily) parts.push(`Испытание дня${lobby.daily?.name ? `: ${lobby.daily.name}` : ''}`);
+	return parts.join(' · ');
 }
 
 function scheduledBoss(schedule) {
@@ -106,6 +119,8 @@ export class UI {
 
 	show(name) {
 		const focused = document.activeElement;
+		// #143: the session settings fold every time the lobby opens; while the host works in them they stay open.
+		if (name === 'lobby' && this.screen !== 'lobby') $('lobby-settings').open = false;
 		this.screen = name;
 		for (const [k, node] of Object.entries(this.screens)) node.hidden = k !== name;
 		this.hud.hidden = name !== 'game' && name !== 'over';
@@ -398,6 +413,7 @@ export class UI {
 			}
 		}
 		const isHost = lobby.host === me;
+		this.renderConditions(lobby, isHost, horde);
 		this.renderRuleset(horde, isHost && lobby.startsAt == null, lobby.bossSchedule);
 		$('lobby-pve-mode').hidden = horde;
 		$('lobby-role-box').hidden = !horde;
@@ -412,7 +428,7 @@ export class UI {
 		$('lobby-daily-title').textContent = lobby.daily ? dailyLabel(lobby.daily) : '';
 		$('lobby-daily-description').textContent = lobby.daily?.description ?? '';
 		$('lobby-daily-hint').textContent = (lobby.startsAt != null ? 'Условия зафиксированы до старта. ' : isHost ? 'Выбирает хост. ' : 'Условия выбирает хост. ')
-			+ 'В испытании повторы без ограничений. Отдельные рекорды и отметка за победу; обычный прогресс не начисляется. Случайные находки могут отличаться.';
+			+ DAILY_REWARD_RULE;
 		this.renderDuoBook();
 		const readyBtn = $('lobby-ready');
 		readyBtn.textContent = myReady ? '✓ Готов' : 'Готов';
@@ -425,6 +441,33 @@ export class UI {
 			? (notReady ? `Не готовы: ${notReady}. Можно начать и так.` : 'Все готовы — начинайте!')
 			: 'Игру запускает хост.';
 		return myReady;
+	}
+
+	// #143: guests get only the line of conditions (and what the Daily or Horde asks of them); the host gets the
+	// folded «Настройки сессии» with the same line in its summary. A changed line flashes once for the guests.
+	renderConditions(lobby, isHost, horde) {
+		const text = lobbyConditions(lobby);
+		const settings = $('lobby-settings');
+		settings.hidden = !isHost;
+		if (!isHost || lobby.startsAt != null) settings.open = false;
+		$('lobby-settings-conditions').textContent = text;
+		$('lobby-conditions-box').hidden = isHost;
+		const line = $('lobby-conditions');
+		if (line.textContent !== text) {
+			const changed = !isHost && this.lastConditions != null && this.lastConditions !== text;
+			line.textContent = text;
+			if (changed) {
+				line.classList.toggle('lobby-conditions-changed', false);
+				void line.offsetWidth; // restart the flash
+				line.classList.toggle('lobby-conditions-changed', true);
+			}
+		}
+		this.lastConditions = text;
+		const note = horde ? `${scheduledBoss(lobby.bossSchedule)} · герои побеждают, убив босса или продержавшись 15 минут`
+			: lobby.dailySelected === true ? [lobby.daily?.description, DAILY_REWARD_RULE].filter(Boolean).join(' ') : '';
+		const noteEl = $('lobby-conditions-note');
+		if (noteEl.textContent !== note) noteEl.textContent = note;
+		noteEl.hidden = !note;
 	}
 
 	renderRuleset(horde, isHost, bossSchedule) {
@@ -717,6 +760,11 @@ export class UI {
 			if (c.kind === 'ember') card.appendChild(el('div', 'card-level', `×${c.level}`));
 			if (c.draft) card.appendChild(el('div', 'card-hint card-hint-rec', c.draft === 'fit' ? '★ Для текущей сборки' : '↗ Другое направление'));
 			if (c.rec) card.appendChild(el('div', 'card-hint card-hint-rec', c.rec === 2 ? '★ рекомендуем: оружия мало для середины забега' : '★ рекомендуем: одного оружия мало'));
+			// #147: a duo level-up spends the lineage of its higher parts; the card names that price.
+			if (Array.isArray(c.lineage) && c.lineage.length === 2) {
+				const x = (v) => `×${Number(v).toFixed(2).replace('.', ',')}`;
+				card.appendChild(el('div', 'card-now', `Наследие частей: ${x(c.lineage[0])} → ${x(c.lineage[1])}`));
+			}
 			if (c.rerolls > 0) card.appendChild(el('div', 'card-hint', `🎲 +${c.rerolls} «Перебросить»`));
 			// Weapons at 4–5 show what they evolve into.
 			const evoId = c.kind === 'weapon' && c.level >= 4 ? EVO_BY_WEAPON[c.id] : null;
@@ -816,6 +864,14 @@ export class UI {
 		card.appendChild(el('div', 'card-desc', c.desc || ''));
 		// Issue #14: the duo takes the first part's slot (server fuseDuo), the second part's slot is freed.
 		const [carrier, freed] = c.partNames || ['?', '?'];
+		// #147: the real damage of the two parts right now (server window), the price of the fusion in numbers.
+		// On a narrow phone the part names (already on the «Связка: A + B» line) are hidden by CSS: the card must fit.
+		if (Number.isFinite(c.now)) {
+			const now = el('div', 'card-now', 'Сейчас');
+			now.appendChild(el('span', 'card-now-parts', ` ${carrier} + ${freed}`));
+			now.appendChild(document.createTextNode(`: ${fmtDps(c.now)} урона/с`));
+			card.appendChild(now);
+		}
 		card.appendChild(el('div', 'card-hint', 'Одна атака вместо двух'));
 		card.appendChild(el('div', 'card-slot', `Займёт слот «${carrier}», слот «${freed}» освободится${slotShift(sl)}`));
 		card.appendChild(el('div', 'card-warn', '⚠ эти оружия не смогут эволюционировать'));
@@ -842,6 +898,11 @@ export class UI {
 		if (c.loseOvr?.length) card.appendChild(el('div', 'card-warn', `⚠ разгон «${c.loseOvr.join('», «')}» пропадёт`));
 		card.addEventListener('click', () => this.onPick && this.onPick(i));
 		return card;
+	}
+
+	// #147: after the own fusion the freed weapon slot is marked in the HUD (until filled, at most FREED_SLOT_MS).
+	markFreedSlot(count) {
+		this.freedSlot = { count, until: performance.now() + FREED_SLOT_MS };
 	}
 
 	// The weapon row flashes when a duo forms.
@@ -1150,8 +1211,11 @@ export class UI {
 			const watch = game.canSpectate();
 			this.set('hud-spectate', 'hidden', !watch);
 			this.set('spectate-name', 'text', !watch ? '' : game.spectate === null ? 'Смотреть за союзником' : 'Смотрим: ' + game.meta(game.spectate).name);
+			this.set('spectate-self', 'hidden', !watch || game.spectate === null);
 			const w = Array.isArray(row[P.w]) ? row[P.w] : [];
-			const wKey = JSON.stringify(w);
+			if (this.freedSlot && (performance.now() > this.freedSlot.until || w.length > this.freedSlot.count)) this.freedSlot = null;
+			const freed = !!this.freedSlot && w.length < MAX_WEAPONS;
+			const wKey = JSON.stringify(w) + (freed ? '+' : '');
 			if (this.cache.weapons !== wKey) {
 				this.cache.weapons = wKey;
 				const box = $('hud-weapons');
@@ -1168,6 +1232,13 @@ export class UI {
 						F || EVOS[id] ? 'hud-icon-evo' : DUOS[id] ? 'hud-icon-duo' : O ? 'hud-icon-ovr' : '', role?.icon];
 				}), `${w.length}/${MAX_WEAPONS}`, 'Слоты оружия');
 				drawDuoLinks(box, w);
+				// #147: the slot a duo freed glows until it is filled or the hint times out.
+				if (freed) {
+					const slot = el('div', 'hud-icon hud-slot-free', '+');
+					slot.title = 'Слот освобождён связкой — возьми новое оружие';
+					slot.setAttribute('aria-label', slot.title);
+					box.appendChild(slot);
+				}
 			}
 		}
 		const pKey = JSON.stringify(game.passives);
@@ -1237,9 +1308,14 @@ export class UI {
 		// Boss.
 		const boss = snap.boss;
 		this.set('hud-boss', 'hidden', !boss);
-		// The finale Lord: a mark at half hp (rage starts there), the bar turns red in rage.
-		this.set('hud-boss', 'class', 'hud-boss' + (boss && fin && fin.phase >= 2 ? ' fin' : '') + (boss && fin && boss[0] <= boss[1] / 2 ? ' rage' : ''));
-		if (boss && boss[2] !== undefined) this.set('hud-boss-name', 'text', ENEMIES[ENEMY_TYPES[boss[2]]]?.name || 'Босс');
+		// The finale Lord (#42): marks at the phase thresholds, the bar turns violet in the second phase and red in the
+		// rage, the frame glows gold in the window after his hit. An older server sends no duel phase: rage at half hp.
+		const duel = boss && fin && fin.phase >= 2 ? (fin.duel || (boss[0] <= boss[1] / 2 ? 3 : 1)) : 0;
+		// Hp stopped at a threshold (he has not shown his phase yet): the bar pulses white — «ещё держится».
+		const hold = duel && duel < 3 && fin.duel && boss[0] <= boss[1] * FINALE.phases[duel - 1] + 1;
+		this.set('hud-boss', 'class', 'hud-boss' + (duel ? ' fin' : '') + (duel === 2 ? ' ph2' : '') + (duel >= 3 ? ' rage' : '') + (duel && fin.open > 0 ? ' open' : '') + (hold ? ' hold' : ''));
+		// #42: the duel phase goes with his name (the line above stays short on a phone).
+		if (boss && boss[2] !== undefined) this.set('hud-boss-name', 'text', (ENEMIES[ENEMY_TYPES[boss[2]]]?.name || 'Босс') + (duel && fin.duel ? ` · фаза ${fin.duel}` : ''));
 		if (boss) this.set('hud-boss-fill', 'width', `${Math.max(0, Math.min(100, (boss[0] / (boss[1] || 1)) * 100)).toFixed(1)}%`);
 	}
 
@@ -1254,6 +1330,7 @@ export class UI {
 		$('hud-boss').hidden = true;
 		$('hud-down').hidden = true;
 		$('hud-spectate').hidden = true;
+		$('spectate-self').hidden = true;
 		$('spectate-name').textContent = '';
 		$('hud-outposts').hidden = true;
 		$('hud-trophy').hidden = true;
@@ -1296,6 +1373,16 @@ function weaponTitle(id) {
 	if (!W) return id;
 	const d = W.desc.replace(/^Оружие:\s*/, '');
 	return `${W.name} — оружие. ${d[0].toUpperCase()}${d.slice(1)}`;
+}
+
+const FREED_SLOT_MS = 30000;
+const fmtDps = (n) => (n >= 10000 ? `${Math.round(n / 1000)} тыс.` : String(Math.round(n)));
+export { fmtDps };
+// #147: «Громовой разрез: 640 урона/с — было 410 (+56%)»; without a «before» (too early to measure) only the duo's dps.
+export function duoReportText(name, before, after) {
+	if (!Number.isFinite(before) || before <= 0) return `${name}: ${fmtDps(after)} урона/с`;
+	const pct = Math.round((after / before - 1) * 100);
+	return `${name}: ${fmtDps(after)} урона/с — было ${fmtDps(before)} (${pct >= 0 ? '+' : '−'}${Math.abs(pct)}%)`;
 }
 
 function fillIcons(box, items, slots, slotsTitle) {

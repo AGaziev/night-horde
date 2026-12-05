@@ -14,7 +14,7 @@ import {
 	SYNERGY_PER, SYNERGY_MAX, ROMAN, EVOS, EVO_IDS, EVO_BY_WEAPON, EMBERS,
 	BOSS_SCHEDULE, BOSS_POOL, FINAL_BOSS, bossHpScale, REACT, REACTION_IDS, REACTIONS, reactionHint, SYNERGIES,
 	beaconAngle, PEAK_WARN, peakSchedule, EMBER_WEAK, DEW_DROP, RARITIES, CHEST_FLOOR, rollRarity, passiveStep, passiveDesc,
-	FINALE, finaleFight, finaleRingR, finaleHpMul, finaleDmgMul, finaleAddScale, finaleAddCap, clampToRing,
+	FINALE, finaleFight, finaleRingR, finaleHpMul, finaleDmgMul, clampToRing,
 	MODES, DEFAULT_MODE, timeScale, bossTimes, modeHpMul, modeDmgMul, SPECIALS, specialCap, SHIELD_DIRS, SHIELD_SHIFT, ALTAR_DEALS,
 	OVERCLOCKS, weaponLevel, attackLevel, overclockId, BANS_START, FORGE_MIN_LEVEL, forgeRecipe,
 	AFFINITY, AFFINITY_IDS, AFFINITY_WINDOW, AFFINITY_EVERY, affinityOf,
@@ -96,6 +96,11 @@ const TRAP_BEHIND = 30;
 const MOVE_RECENT = 0.3;
 const SPLASH_FRAC = 0.5;
 const DENSE_R = 80;
+// Растяжка (#148): each cast strings a pair of traps across the densest pack within reach — one thread right
+// through the crowd's path to the hero, whatever the hero does. Up to WIRE_CUT_FX cut flashes per thread tick.
+const TRIPWIRE_CAST_R = 300;
+const TRIPWIRE_SPAN = 150;
+const WIRE_CUT_FX = 3;
 const ORB_AIM_EVERY = 0.4;
 const ORB_AIM_RANGE = 320;
 const ORB_AIM_MIN = 24;
@@ -186,6 +191,8 @@ export const sanitizeUnlocked = (v) => {
 	return set.size ? set : null;
 };
 // Kills by knives or anything grown out of them count for the «Следопыт» unlock.
+// #147: per-weapon damage window for the duo card and the fusion report.
+const DMG_SAMPLE_S = 2, DMG_SAMPLES = 11, DMG_MIN_SPAN_S = 6, DUO_REPORT_S = 20;
 const KNIFE_SRC = new Set(['knives', EVO_BY_WEAPON.knives, ...DUO_IDS.filter((id) => DUOS[id].parts.includes('knives'))]);
 
 class Grid {
@@ -443,7 +450,7 @@ export class Room {
 		const caravanNt = this.caravan?.creationNt ?? nt;
 		const caravanHpK = (enemyHpScale(caravanNt, to) / enemyHpScale(caravanNt, from)) * (hpNew / hpOld);
 		const caravanDmgK = (enemyDmgScale(caravanNt, to) / enemyDmgScale(caravanNt, from)) * (dmgNew / dmgOld);
-		if (this.fin?.lord) this.finDmg = finaleDmgMul(to);
+		if (this.fin?.lord) this.finDmg = finaleDmgMul(to, this.mode);
 		for (const e of this.enemies) {
 			if (e.dead) continue;
 			if (this.isHorde) {
@@ -1056,7 +1063,11 @@ export class Room {
 			const W = weaponDef(id);
 			if (h.banned.has('weapon:' + id)) continue;
 			if (w) {
-				if (w.lvl < weaponMaxLevel(id)) ups.push({ id, kind: 'weapon', name: W.name, icon: W.icon, desc: upgradeDesc(id, w.lvl + 1), level: w.lvl + 1, duo: DUOS[id] ? 1 : undefined });
+				if (w.lvl < weaponMaxLevel(id)) {
+					const up = { id, kind: 'weapon', name: W.name, icon: W.icon, desc: upgradeDesc(id, w.lvl + 1), level: w.lvl + 1, duo: DUOS[id] ? 1 : undefined };
+					this.lineageNote(h, up);
+					ups.push(up);
+				}
 			} else if (WEAPONS[id] && !h.fused.has(id) && !h.evolved.has(id) && h.weapons.size < MAX_WEAPONS) {
 				const card = { id, kind: 'weapon', name: W.name, icon: W.icon, desc: W.desc, level: 1 };
 				newW.push(card);
@@ -1188,12 +1199,22 @@ export class Room {
 			c.add = Math.max(1, Math.min(weaponMaxLevel(c.id) - from, R.levels));
 			c.level = from + c.add;
 			c.desc = from ? upgradeDesc(c.id, c.level, from) : WEAPONS[c.id].desc;
+			this.lineageNote(h, c);
 			if (R.rerolls) c.rerolls = R.rerolls;
 			else delete c.rerolls;
 		} else {
 			c.val = passiveStep(c.id, rar);
 			c.desc = passiveDesc(c.id, c.val);
 		}
+	}
+
+	// #147: a duo level-up lifts its parts to the new design level, so the lineage multiplier of higher parts shrinks.
+	// The card shows it (`lineage: [now, after]`) whenever it changes; the levels are tuned so the level-up still gains.
+	lineageNote(h, c) {
+		const w = DUOS[c.id] ? h.weapons.get(c.id) : null;
+		const now = w ? duoLineagePower(w.lvl, w.parts ?? []) : 1, after = w ? duoLineagePower(c.level, w.parts ?? []) : 1;
+		if (w && now - after > 0.004) c.lineage = [now, after];
+		else delete c.lineage;
 	}
 
 	// One entry per owned item: slots and item kinds do not bias the random choice.
@@ -1266,7 +1287,7 @@ export class Room {
 				if (c.kind === kind && c.id === id) {
 					const rebased = { ...c, level: result.to + 1 };
 					if (c.rar !== undefined) this.setRarity(h, rebased, c.rar);
-					else rebased.desc = upgradeDesc(id, rebased.level);
+					else { rebased.desc = upgradeDesc(id, rebased.level); this.lineageNote(h, rebased); }
 					return rebased;
 				}
 				return c;
@@ -1278,7 +1299,7 @@ export class Room {
 			else for (const c of h.offer) if (c.kind === kind && c.id === id) {
 				c.level = result.to + 1;
 				if (c.rar !== undefined) this.setRarity(h, c, c.rar);
-				else if (kind === 'weapon') c.desc = upgradeDesc(id, c.level);
+				else if (kind === 'weapon') { c.desc = upgradeDesc(id, c.level); this.lineageNote(h, c); }
 			}
 		}
 		if (source !== 'forge' && h.offer) this.sendOffer(h);
@@ -1365,11 +1386,47 @@ export class Room {
 	duoCard(h, c) {
 		const D = DUOS[c.id];
 		const level = duoStartLevel(h.weapons.get(c.a).lvl + h.weapons.get(c.b).lvl);
+		const now = this.weaponDps(h, [c.a, c.b]);
 		return {
 			id: c.id, kind: 'duo', name: D.name, icon: D.icon, desc: D.desc, level, parts: [c.a, c.b],
 			partNames: [WEAPONS[c.a].name, WEAPONS[c.b].name], partIcons: [WEAPONS[c.a].icon, WEAPONS[c.b].icon],
 			loseOvr: this.ovrNames(h, [c.a, c.b]),
+			// #147: what the two parts deal right now, so the card shows the real price of the fusion.
+			...(now !== null ? { now } : {}),
 		};
+	}
+
+	// #147: a short rolling window of the hero's per-weapon damage (one sample every DMG_SAMPLE_S, ~20 s kept),
+	// for «Сейчас A + B: X урона/с» on the duo card and the report DUO_REPORT_S after a fusion.
+	sampleDamage(h) {
+		const win = (h.dmgWin ??= []);
+		const rep = h.duoRep;
+		if (rep) {
+			// The report is honest only for a hero who fought the whole window: a down or a pause cancels it.
+			if (this.time - rep.seen > 0.5) h.duoRep = null;
+			else {
+				rep.seen = this.time;
+				if (this.time - rep.at >= DUO_REPORT_S) {
+					const after = Math.round(((h.dmgBy[rep.id] ?? 0) - rep.base) / (this.time - rep.at));
+					this.send(h.pid, { t: 'duorep', id: rep.id, after, ...(rep.before !== null ? { before: rep.before } : {}) });
+					this.runLog?.duoGain?.(this, h, rep.id, rep.before, after);
+					h.duoRep = null;
+				}
+			}
+		}
+		if (win.length && this.time - win[win.length - 1].t < DMG_SAMPLE_S) return;
+		win.push({ t: this.time, by: { ...h.dmgBy } });
+		if (win.length > DMG_SAMPLES) win.shift();
+	}
+
+	// Damage per second of these weapons over the window; null until there are at least DMG_MIN_SPAN_S of samples.
+	weaponDps(h, ids) {
+		const old = h.dmgWin?.[0];
+		const span = old ? this.time - old.t : 0;
+		if (span < DMG_MIN_SPAN_S) return null;
+		let dealt = 0;
+		for (const id of ids) dealt += (h.dmgBy[id] ?? 0) - (old.by[id] ?? 0);
+		return Math.max(0, Math.round(dealt / span));
 	}
 
 	currentDuoCard(h, card) {
@@ -1525,9 +1582,13 @@ export class Room {
 				parts: [a, b].map((part) => ({ id: part, lvl: h.weapons.get(part).lvl, t: 0.3 })) });
 			else if (id !== b) next.set(id, w);
 		}
+		const before = this.weaponDps(h, [a, b]);
 		h.weapons = next;
 		h.fused.add(a);
 		h.fused.add(b);
+		// #147: the parts' dps now vs the duo's over the next DUO_REPORT_S; a new window starts with the duo.
+		h.duoRep = { id: card.id, before, at: this.time, seen: this.time, base: h.dmgBy[card.id] ?? 0 };
+		h.dmgWin = [];
 		// Consumed attacks end at fusion; unrelated weapons keep their own fields and missiles.
 		const consumed = (effect) => effect.owner === h && card.parts.includes(effect.src?.weapon);
 		const removedPools = new Set(this.puddles.filter(consumed));
@@ -2144,7 +2205,7 @@ export class Room {
 	}
 
 	// --- v21 finale «Последний рубеж» (FINALE): prelude → the Lord absorbs the horde → rage → «Светает».
-	// this.fin = {cx, cy, r, r1, lord, fightAt, nextAdd, rage, last, revived, killed}.
+	// this.fin = {cx, cy, r, r1, lord, fightAt, phase, phaseAt, rage, last, revived, killed}.
 	updateFinale(dt, alive) {
 		const P = this.finPlan;
 		if (!P) return;
@@ -2160,31 +2221,53 @@ export class Room {
 		if (f.r > f.r1) f.r = Math.max(f.r1, f.r - FINALE.ring.shrink * dt);
 		const lord = f.lord;
 		if (!lord || lord.dead) return;
-		if (!f.rage && this.time >= lord.immuneT && lord.hp <= lord.maxHp * lord.def.rage) {
-			f.rage = true;
-			f.rageT = this.time;
-			this.fx.push(['fin', 3]);
-			this.runLog?.finRage(this);
+		if (!f.last && this.peak?.id === 'dawn') {
+			f.last = true;
+			this.fx.push(['fin', 4]);
 		}
-		// The ray of dawn (groups, once): pairs get it at rage as in v21; from FINALE.adds.groupFrom players it comes at rage
-		// or at the middle of the fight, whichever is first, as soon as somebody online lies down (v23, #9FKPYY).
-		const big = this.heroes.size >= FINALE.adds.groupFrom;
-		const due = f.rage || (big && this.time >= f.fightAt + this.finPlan.fight * FINALE.rayAt);
-		if (!f.ray && FINALE.rageRevive && this.heroes.size >= 2 && this.time >= lord.immuneT && due
+		// #42: a phase threshold reached (hurtEnemy stops the hp there) or «Светает» — the next phase starts as soon as the
+		// current attack is over (a started windup always lands as warned).
+		if (f.phase < 3 && this.time >= lord.immuneT && (lord.bs === 0 || lord.bs === 'open')
+			&& (f.last || (lord.hp <= lord.maxHp * FINALE.phases[f.phase - 1] + 1e-6 && f.shown >= FINALE.minAtk[f.phase - 1])
+				|| (f.phase === 1 && this.finPress('phase2At', 0) > 0 && this.time >= f.fightAt + this.finPlan.fight * this.finPress('phase2At', 0)))) {
+			this.lordPhase(lord, f.last ? 3 : f.phase + 1);
+		}
+		// The ray of dawn (groups, once): pairs get it at the rage (the third phase), as in v21; from FINALE.groupFrom players
+		// at the rage or at the middle of the fight, whichever is first, as soon as somebody online lies down (v23, #9FKPYY).
+		const big = this.heroes.size >= FINALE.groupFrom;
+		const due = f.phase >= 3 || (big && this.time >= f.fightAt + this.finPlan.fight * FINALE.rayAt);
+		if (!f.ray && FINALE.rageRevive && this.heroes.size >= 2 && this.time >= f.fightAt + FINALE.lordSpawnWarn && due
 			&& (!big || [...this.heroes.values()].some((h) => h.st === 1 && !h.offline))) {
 			f.ray = true;
 			f.revived = this.dawnRevive();
 			this.fx.push(['ray', f.revived]);
 			this.runLog?.finRay(this, f.revived);
 		}
-		if (!f.last && this.peak?.id === 'dawn') {
-			f.last = true;
-			this.fx.push(['fin', 4]);
+	}
+
+	// #42: the Lord roars into the next phase: stands immune for phaseHold s; the third phase is the rage.
+	lordPhase(lord, to) {
+		const f = this.fin;
+		f.phase = to;
+		f.shown = 0;
+		f.phaseAt.push(Math.round((this.time - f.fightAt) * 10) / 10);
+		lord.immuneT = this.time + FINALE.phaseHold;
+		lord.bs = 0;
+		lord.openT = 0;
+		lord.windT = FINALE.phaseHold;
+		lord.atkAt = lord.immuneT + 0.4;
+		lord.atkI = 0;
+		// The rage closes the ring on a group (fx field 5 = 1: the client says so).
+		const close = to === 3 && this.heroes.size >= 2;
+		if (close) f.r1 = Math.round(f.r1 * this.finPress('rageRing', FINALE.rageRing));
+		this.fx.push(['finph', to, round3(FINALE.phaseHold), Math.round(lord.x), Math.round(lord.y), close ? 1 : 0]);
+		if (to === 3) {
+			f.rage = true;
+			f.rageT = this.time;
+			this.fx.push(['fin', 3]);
+			this.runLog?.finRage(this);
 		}
-		if (this.time >= f.nextAdd && alive.length) {
-			f.nextAdd += FINALE.adds.every;
-			this.finaleAdds(alive);
-		}
+		this.runLog?.finPhase(this, to);
 	}
 
 	// The ring: centred on the alive hero closest to the middle of the group, starts wide enough for everyone.
@@ -2197,7 +2280,7 @@ export class Room {
 		for (const h of pool) if (dist2(h.x, h.y, mx, my) < dist2(c.x, c.y, mx, my)) c = h;
 		const r1 = finaleRingR(this.heroes.size);
 		const far = Math.max(0, ...all.map((h) => Math.hypot(h.x - c.x, h.y - c.y)));
-		this.fin = { cx: Math.round(c.x), cy: Math.round(c.y), r: Math.max(r1, far) + FINALE.ring.pad, r1, lord: null, fightAt: 0, nextAdd: Infinity, rage: false, rageT: 0, ray: false, last: false, revived: 0, killed: null };
+		this.fin = { cx: Math.round(c.x), cy: Math.round(c.y), r: Math.max(r1, far) + FINALE.ring.pad, r1, lord: null, fightAt: 0, phase: 1, shown: 0, phaseAt: [], rage: false, rageT: 0, ray: false, last: false, revived: 0, killed: null };
 		this.fx.push(['fin', 1]);
 		this.runLog?.finStart(this);
 	}
@@ -2230,7 +2313,7 @@ export class Room {
 		this.blasts = this.blasts.filter((b) => b.kind === 0);
 		this.fx.push(['absorb', n, f.cx, f.cy]);
 		const players = this.heroes.size;
-		this.finDmg = finaleDmgMul(players);
+		this.finDmg = finaleDmgMul(players, this.mode);
 		let x = f.cx, y = f.cy;
 		if (alive.some((h) => dist2(h.x, h.y, x, y) < 150 * 150)) {
 			// Somebody stands in the middle: the spot inside half the arena that is farthest from the alive heroes.
@@ -2250,41 +2333,17 @@ export class Room {
 		b.by = new Map();
 		b.immuneT = this.time + FINALE.lordSpawnWarn;
 		this.bosses.push(b);
+		b.bs = 0;
+		b.openT = 0;
+		b.atkI = 0;
+		b.atkAt = b.immuneT + 0.8;
 		f.lord = b;
 		f.fightAt = this.time;
-		f.nextAdd = this.time + FINALE.adds.first;
 		this.fx.push(['warn', Math.round(x), Math.round(y), FINALE.lordSpawnR, round3(FINALE.lordSpawnWarn)]);
 		this.fx.push(['boss', b.def.name]);
 		this.runLog?.bossSpawn(this, b);
 		this.runLog?.finFight(this, b, n);
 		return b;
-	}
-
-	// A pack of the current wave steps out of the dark, evenly around the arena, while the field is under the cap.
-	finaleAddCount(alive) {
-		const A = FINALE.adds;
-		const spawnN = Math.max(alive.length, this.heroes.size - 1);
-		return Math.round(A.rate * this.currentWave().rate * finaleAddScale(spawnN) * A.every);
-	}
-
-	finaleAdds(alive) {
-		const f = this.fin, A = FINALE.adds;
-		let cur = 0;
-		for (const e of this.enemies) if (!e.dead && !e.boss) cur++;
-		const count = Math.max(0, Math.min(this.finaleAddCount(alive), finaleAddCap(this.heroes.size) - cur));
-		const wave = this.currentWave();
-		const hpMul = enemyHpScale(this.nt, this.heroes.size);
-		const a0 = Math.random() * Math.PI * 2, r = f.r1 + FINALE.ring.addsOut;
-		for (let i = 0; i < count; i++) {
-			const e = this.spawnEnemy(this.waveType(wave), alive, hpMul);
-			const a = a0 + (i / count) * Math.PI * 2;
-			e.x = f.cx + Math.cos(a) * r;
-			e.y = f.cy + Math.sin(a) * r;
-			e.xp *= A.xpMul;
-			e.add = true;
-		}
-		this.runLog?.finAdds(count);
-		return count;
 	}
 
 	// The ray of dawn (groups only, once): every downed hero who is online gets up. Nobody is credited with a revive.
@@ -2607,8 +2666,8 @@ export class Room {
 				return false;
 			}
 			case 'lord':
-				if (e.immuneT > this.time) return true; // coming out of the dark: stands still
-				return this.lordTick(e, t, d, dt, rage);
+				if (e.immuneT > this.time) return true; // coming out of the dark or roaring into a phase: stands still
+				return e.finLord && this.fin ? this.lordDuelTick(e, t, d, dt) : this.lordTick(e, t, d, dt, rage);
 		}
 		return false;
 	}
@@ -2662,6 +2721,90 @@ export class Room {
 		return true;
 	}
 
+	// #42 the finale duel. States: 0 walks at the target until atkAt; 'wind' — a warned windup (wave / ring / zone) standing
+	// still; 'aim' / 'dash' — a charge along the drawn lane; 'open' — the window after the hit: stands, takes ×openMul.
+	lordDuelTick(e, t, d, dt) {
+		const f = this.fin, A = FINALE.atk, now = this.time;
+		if (e.bs === 'aim' || e.bs === 'dash') {
+			this.dashTick(e, t, d, dt, false);
+			if (e.bs === 'rest') this.lordOpen(e);
+			return true;
+		}
+		if (e.bs === 'wind') {
+			e.bt -= dt;
+			if (e.bt > 0) return true;
+			if (e.atk === 'ring') {
+				const R = A.ring;
+				this.shotRing(e, R.shots, R.speed, R.dmg, R.life, e.ringA, 'boss:shot');
+				if (f.phase >= 3) this.after(R.again, () => !e.dead && this.shotRing(e, R.shots, R.speed, R.dmg, R.life, e.ringA, 'boss:shot'));
+			}
+			this.lordOpen(e);
+			return true;
+		}
+		if (e.bs === 'open') {
+			e.bt -= dt;
+			if (e.bt > 0) return true;
+			e.bs = 0;
+			e.atkAt = now + FINALE.gap[f.phase - 1] * this.finPress('gap', 1) * (f.last ? FINALE.lastCd : 1);
+			return false;
+		}
+		if (now < e.atkAt || d > 900) return false;
+		const order = FINALE.order[f.phase - 1];
+		const kind = e.atk = order[e.atkI++ % order.length];
+		this.runLog?.finAttack(kind);
+		const W = A[kind];
+		if (kind !== 'zone' && this.heroes.size >= 2) this.lordZone(e, A.zone.combo[f.phase - 1]);
+		if (kind === 'charge') return this.lordCharge(e, t, d);
+		e.bs = 'wind';
+		e.bt = e.windT = W.warn;
+		if (kind === 'wave') this.addBlast(e.x, e.y, W.r, W.dmg * e.dmgMul, 0, null, 9, W.warn, SRC_NONE, 'boss:wave');
+		else if (kind === 'zone') this.lordZone(e, W.targets[f.phase - 1]);
+		else {
+			// The needles fly along these spokes: chosen now, drawn now, fired along the same angles.
+			e.ringA = Math.round(Math.random() * Math.PI * 1000) / 1000;
+			this.fx.push(['lspk', Math.round(e.x), Math.round(e.y), e.ringA, W.shots, Math.round(W.speed * W.life), round3(W.warn)]);
+		}
+		return true;
+	}
+
+	// A charge along a lane of his diameter at the current target.
+	lordCharge(e, t, d) {
+		const E = e.def, l = d || 1, warn = FINALE.atk.charge.warn;
+		e.bvx = d > 1 ? (t.x - e.x) / l : 1;
+		e.bvy = d > 1 ? (t.y - e.y) / l : 0;
+		e.bs = 'aim';
+		e.bt = e.windT = warn;
+		const len = E.dashSpeed * E.dashTime;
+		this.fx.push(['bline', Math.round(e.x), Math.round(e.y), Math.round(e.x + e.bvx * len), Math.round(e.y + e.bvy * len), Math.round(e.r * 2), round3(warn)]);
+		return true;
+	}
+
+	// Darkness under `n` heroes: the circle is the mark, standing in it when it lands hurts. It reaches for the fallen
+	// first (online, wider than the revive radius): lifting an ally under the Lord is a risk, in his window it is safe.
+	// The rest falls under random living heroes.
+	lordZone(e, n) {
+		const Z = FINALE.atk.zone, all = [...this.heroes.values()];
+		const down = all.filter((h) => h.st === 1 && !h.offline), up = all.filter((h) => h.st === 0);
+		for (const pool of [down, up]) for (; n > 0 && pool.length; n--) {
+			const h = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+			this.addBlast(h.x, h.y, Z.r, Z.dmg * e.dmgMul, 0, null, 9, Z.warn, SRC_NONE, 'boss:zone');
+		}
+	}
+
+	// FINALE.press[mode][key][players − 1], or `def` where the mode has none.
+	finPress(key, def) {
+		const t = FINALE.press[this.mode]?.[key];
+		return t ? t[Math.min(Math.max(1, this.heroes.size), t.length) - 1] : def;
+	}
+
+	lordOpen(e) {
+		this.fin.shown++;
+		e.bs = 'open';
+		e.bt = FINALE.open;
+		e.openT = this.time + FINALE.open;
+		e.windT = 0;
+	}
+
 	// The Lord cycles: shock ring around itself → ring of bolts → swarm call. Faster below half hp.
 	lordTick(e, t, d, dt, rage) {
 		const E = e.def;
@@ -2674,14 +2817,9 @@ export class Room {
 			}
 			return true;
 		}
-		// v21: in rage the finale Lord also charges; his attack cooldown keeps running meanwhile.
-		if (e.finLord && (rage || e.bs) && this.dashTick(e, t, d, dt, rage)) {
-			e.bcd = Math.max(0.3, e.bcd - dt);
-			return true;
-		}
 		e.bcd -= dt;
 		if (e.bcd > 0 || d > 700) return false;
-		e.bcd = E.cd * (rage ? 0.65 : 1) * (e.finLord && this.fin?.last ? FINALE.lastCd : 1);
+		e.bcd = E.cd * (rage ? 0.65 : 1);
 		const move = e.bt2 = ((e.bt2 ?? -1) + 1) % 3;
 		if (move === 0) {
 			this.addBlast(e.x, e.y, E.wave.r, E.wave.dmg * e.dmgMul, 0, null, 9, E.wave.warn, SRC_NONE, 'boss:wave');
@@ -2714,8 +2852,7 @@ export class Room {
 			}
 			return;
 		}
-		// v21: in the arena the swarm stays near the packs' cap (weak devices, a crowded ring).
-		const cap = this.fin ? finaleAddCap(this.heroes.size) + FINALE.adds.callOver : MAX_ENEMIES + 60;
+		const cap = MAX_ENEMIES + 60;
 		let ordinary = this.ordinaryEnemyCount();
 		for (let i = 0; i < count && ordinary < cap; i++) {
 			const m = this.spawnEnemy(call.type, alive, hpMul);
@@ -2726,10 +2863,10 @@ export class Room {
 		}
 	}
 
-	shotRing(e, n, speed, dmg, life, a0) {
+	shotRing(e, n, speed, dmg, life, a0, from = enemyKey(e) + ':shot') {
 		for (let i = 0; i < n; i++) {
 			const a = a0 + (i / n) * Math.PI * 2;
-			const s = { id: this.nextId++, x: e.x, y: e.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life, dmg: dmg * e.dmgMul, from: enemyKey(e) + ':shot' };
+			const s = { id: this.nextId++, x: e.x, y: e.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life, dmg: dmg * e.dmgMul, from };
 			s.bornAt = this.time;
 			this.hostile.push(s);
 			this.fx.push(['eshot', s.id, Math.round(s.x), Math.round(s.y), Math.round(s.vx), Math.round(s.vy), round3(s.life), round3(this.time)]);
@@ -3055,6 +3192,7 @@ export class Room {
 		if (!src.raw && e.markT > now) dmg *= 1 + e.markMul;
 		if (!src.raw && e.aimT > now) dmg *= 1 + AFFINITY.aim.vuln; // affinity «Наводка», on top of any mark
 		if (e.vulnT > now) dmg *= e.def.vuln ?? 1;
+		if (e.finLord && e.openT > now) dmg *= FINALE.openMul; // #42: the window after his hit
 		let critAdd = 0;
 		if (h && !src.raw && WEAPONS[src.weapon] && !this.affinityOff) {
 			const a = this.affinity(e, h, src.weapon);
@@ -3108,6 +3246,16 @@ export class Room {
 		this.lastCrit = crit;
 		dmg = this.horde?.combat.barrier(e, dmg) ?? dmg;
 		if (dmg <= 0) return 0;
+		// #42: a phase threshold stops the finale Lord's hp; updateFinale starts the next phase.
+		// In the rage the last sliver waits for his last attacks (minAtk), unless «Светает» is already on.
+		if (e.finLord && this.fin) {
+			const f = this.fin;
+			const floor = f.phase < 3 ? FINALE.phases[f.phase - 1] : f.shown < FINALE.minAtk[2] && !f.last ? FINALE.killFloor : 0;
+			if (floor > 0) {
+				dmg = Math.min(dmg, e.hp - e.maxHp * floor);
+				if (dmg <= 0) return 0;
+			}
+		}
 		if (dmg < beforeBarrier) {
 			const remaining = dmg / beforeBarrier;
 			reaction.fixed *= remaining;
@@ -3364,7 +3512,6 @@ export class Room {
 		this.dropGem(e.x, e.y, gold ? xp * GOLD_GEM_MUL : xp, gold);
 		this.events.onKill(e, h);
 		if (e.def.special && e.ai !== 'flee') this.runLog?.special(this, e, 'killed');
-		if (e.add) this.runLog?.finAddKilled();
 		if (e.burnT > this.time && e.burnOwner?.weapons.has('firepath')) this.spreadFire(e);
 		if (e.markT > this.time && e.lightBy) this.lightDeath(e);
 		if (h && src.weapon === 'fireworks') this.gems[this.gems.length - 1].pull = h;
@@ -3685,6 +3832,7 @@ export class Room {
 			if (h.st !== 0) continue;
 			this.breakAround(h.x, h.y, PLAYER_RADIUS, h);
 			for (const [id, w] of h.weapons) this.updateWeapon(h, id, w, dt);
+			this.sampleDamage(h);
 			if (h.hero === 'ranger' && !h.offline) scoutKnife(this, h);
 		}
 	}
@@ -5000,10 +5148,15 @@ export class Room {
 			this.breakAround(cx, h.y, range / 2, h);
 		}
 		const n = L.traps;
+		// #147: the second trap goes behind only when an enemy is there; against a lone target (a boss) both traps land
+		// on its side, a trap-width apart — a level III upgrade must not lose damage to a trap nobody steps on.
+		const back = n > 1 && this.grid.query(h.x - (dir * range) / 2, h.y, range / 2 + width / 2 + MAX_ENEMY_R, this.q2)
+			.some((e) => !e.dead && (e.x - h.x) * dir < 0);
 		for (let k = 0; k < n; k++) {
-			const d = k % 2 === 0 ? dir : -dir;
+			const d = k % 2 === 0 || back ? (k % 2 === 0 ? dir : -dir) : dir;
+			const lane = !back && k > 0 ? (k % 2 ? 1 : -1) * L.radius * 2 : 0;
 			this.layTrap(h, {
-				x: h.x + d * range * 0.9, y: h.y + (Math.random() - 0.5) * width, r: L.radius * h.mods.areaMul, dmg: L.trapDmg * h.mods.dmgMul,
+				x: h.x + d * range * 0.9, y: h.y + lane + (Math.random() - 0.5) * width, r: L.radius * h.mods.areaMul, dmg: L.trapDmg * h.mods.dmgMul,
 				root: L.root * h.mods.ctrlMul * h.mods.durMul, max: L.max, src: SRC.abatis,
 			});
 		}
@@ -5374,7 +5527,17 @@ export class Room {
 		}
 		w.tt = (w.tt ?? 0) - dt;
 		if (w.tt <= 0) {
-			this.layTrap(h, { r: L.radius * areaMul, dmg: L.trapDmg * dmgMul, root: L.root * ctrlMul, max: L.max, src, rearm: L.rearm });
+			const o = { r: L.radius * areaMul, dmg: L.trapDmg * dmgMul, root: L.root * ctrlMul, max: L.max, src, rearm: L.rearm };
+			const pack = this.densestNear(h.x, h.y, TRIPWIRE_CAST_R);
+			if (pack) {
+				const dx = pack.x - h.x, dy = pack.y - h.y, d = Math.hypot(dx, dy) || 1;
+				// Around a boss the pair closes in so both traps bite it; in a pack the thread spans the crowd's path.
+				const half = pack.boss ? (o.r + pack.r * 0.5) * 0.8 : TRIPWIRE_SPAN / 2;
+				const nx = -dy / d * half, ny = dx / d * half;
+				this.layTrap(h, { ...o, x: pack.x + nx, y: pack.y + ny });
+				this.layTrap(h, { ...o, x: pack.x - nx, y: pack.y - ny });
+				this.fx.push(['wire', Math.round(pack.x + nx), Math.round(pack.y + ny), Math.round(pack.x - nx), Math.round(pack.y - ny), 0]);
+			} else this.layTrap(h, o);
 			w.tt = L.trapCd * cdMul;
 		}
 		w.wt = (w.wt ?? 0) - dt;
@@ -5387,9 +5550,11 @@ export class Room {
 	// Threads between the owner's traps no farther than `link` apart cut everything on the line.
 	wireHits(h, link, dmg, src) {
 		const mine = this.traps.filter((t) => t.owner === h && t.kind === 0);
+		let flashes = 0;
 		for (let i = 0; i < mine.length; i++) {
 			for (let j = i + 1; j < mine.length; j++) {
 				const a = mine[i], b = mine[j];
+				let cut = false;
 				const lx = b.x - a.x, ly = b.y - a.y, l2 = lx * lx + ly * ly;
 				if (l2 > link * link || l2 < 1) continue;
 				const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
@@ -5397,7 +5562,12 @@ export class Room {
 					if (e.dead) continue;
 					const k = clamp(((e.x - a.x) * lx + (e.y - a.y) * ly) / l2, 0, 1);
 					const px = a.x + lx * k, py = a.y + ly * k;
-					if (dist2(e.x, e.y, px, py) < (e.r + 6) * (e.r + 6)) this.hurtEnemy(e, dmg, h, src);
+					if (dist2(e.x, e.y, px, py) >= (e.r + 6) * (e.r + 6)) continue;
+					this.hurtEnemy(e, dmg, h, src);
+					if (!cut) {
+						cut = true;
+						if (flashes++ < WIRE_CUT_FX) this.fx.push(['wire', Math.round(a.x), Math.round(a.y), Math.round(b.x), Math.round(b.y), 1]);
+					}
 				}
 			}
 		}
@@ -6106,7 +6276,10 @@ export class Room {
 		// v21 finale: [phase 1..4, seconds left (prelude: to the Lord, then to the end), ring centre x, y, radius now, final radius].
 		if (this.fin) {
 			const f = this.fin;
-			msg.fin = [this.finPhase(), Math.max(0, Math.round(((f.lord ? this.runLength : this.finPlan.lord) - this.time) * 10) / 10), f.cx, f.cy, Math.round(f.r), f.r1];
+			// #42: + [duel phase 1..3, window seconds left]; older clients read the first six.
+			const L = f.lord, open = L && !L.dead ? Math.max(0, L.openT - this.time) : 0;
+			msg.fin = [this.finPhase(), Math.max(0, Math.round(((f.lord ? this.runLength : this.finPlan.lord) - this.time) * 10) / 10), f.cx, f.cy, Math.round(f.r), f.r1,
+				f.phase, Math.round(open * 10) / 10];
 		}
 		const ev = this.events?.snap();
 		if (ev) msg.ev = ev;

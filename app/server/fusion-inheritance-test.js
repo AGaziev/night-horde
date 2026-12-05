@@ -29,5 +29,12 @@ for (const [id, def] of Object.entries(DUOS)) {
   assert.deepEqual(w.parts.map(p=>p.lvl),[4,5],'fusion preserves a higher original level');
   w.lvl=3;r.updateWeapon(h,'thunderslash',w,1/30);assert.deepEqual(w.parts.map(p=>p.lvl),[5,5]);
 }
-assert.equal(duoLineagePower(1,[{lvl:5},{lvl:3}]),1.08);
+// #147: lineage keeps the real growth of a part above the design level (I ↔ 3+3, II ↔ 4+4, III ↔ 5+5).
+assert.equal(duoLineagePower(1,[{lvl:3},{lvl:3}]),1);
+assert.equal(duoLineagePower(1,[{lvl:3},{lvl:4}]),1.25);
+assert.equal(duoLineagePower(2,[{lvl:4},{lvl:4}]),1);
+assert.equal(duoLineagePower(2,[{lvl:3},{lvl:5}]),1.333,'a part below the design level is lifted to it (as updateWeapon does), never a penalty');
+assert.equal(duoLineagePower(2,[{lvl:5},{lvl:4}]),1.333);
+assert.equal(duoLineagePower(3,[{lvl:5},{lvl:5}]),1,'the ceiling at III is unchanged');
+assert.equal(duoLineagePower(1,[]),1);
 console.log(`fusion inheritance: all ${Object.keys(DUOS).length} duos retain lineage levels, damage attribution and visual state`);

@@ -3,7 +3,7 @@ export { DASH, clipDash, dashBounds } from './mobility.js';
 import { CONFLUENCES } from './confluences.js';
 
 // The one place for the game version: run logs, summaries and /api/runs read it. Bump on every release.
-export const GAME_VERSION = 'v42';
+export const GAME_VERSION = 'v43';
 export const TICK_HZ = 30;
 export const SNAPSHOT_HZ = 10;
 export const POS_HZ = 15;
@@ -152,7 +152,7 @@ export const bossTimes = (runLength = RUN_SECONDS) => {
 
 // v21 finale «Последний рубеж». Timeline from the end T of the run: T − fight − prelude − warn banner; T − fight − prelude
 // a ring of darkness closes on the group and regular spawn stops; T − fight the Lord absorbs the horde and comes out
-// in the middle; hp ≤ rageAt — rage (charges, one group revive); the last `last` s — the «Светает» peak.
+// in the middle and fights a duel in three phases (v43, #42); the last `last` s — the «Светает» peak (forces the rage).
 // Killing the Lord ends the run at once (grade 2), living to T is grade 1.
 export const FINALE = {
 	fight: { night: 75, lunch: 60 },   // seconds of the fight before the end of the run
@@ -163,15 +163,52 @@ export const FINALE = {
 	ring: { r: 440, perPlayer: 25, shrink: 260, pad: 80, addsOut: 30 },
 	lordSpawnWarn: 1.5,                 // warn circle at the ring centre: the Lord stands still, harmless and immune
 	lordSpawnR: 120,
-	// callOver: the Lord's swarm may exceed the cap by this much. v23 (#9FKPYY, three players fell to the packs): from
-	// `groupFrom` players a pack is sized for one player (`groupScale` × the solo pack) and the field cap is `groupCap`.
-	adds: { first: 3, every: 6, rate: 0.4, cap: 160, xpMul: 0.5, callOver: 40, groupFrom: 3, groupScale: 1, groupCap: 80 },
+	// v43 (#42, wave 1 «Арена наша»): no packs from the wall — the arena belongs to the Lord. From `groupFrom` players the
+	// ray of dawn may also come at the middle of the fight (v23).
+	groupFrom: 3,
+	// The duel: three phases by hp (enter at ≤ 66% and ≤ 33%; the third is the rage). A transition stops the hp at the
+	// threshold and the Lord stands immune for phaseHold s (a roar, a banner), so every phase is seen even by a burst.
+	phases: [0.66, 0.33],
+	phaseHold: 1.4,
+	// …and a phase holds until he has shown `minAtk[phase − 1]` attacks in it: a burst build meets the hp stopped at the
+	// threshold (the rage: at killFloor of his hp) instead of skipping the fight (#32FKER: 53 058 damage in 8.7 s).
+	minAtk: [3, 3, 2],
+	killFloor: 0.01,
+	// The rage closes the darkness on a group: the ring shrinks to this share (the wall walks in at ring.shrink px/s), so
+	// his wave and darkness reach several heroes at once — the group's pressure is the crowding, not a bigger hit.
+	rageRing: 0.7,
+	// Per mode and players (index = players − 1), where the hit is already at its cap: lunch pairs and threes (already
+	// easy cells before the duel) get a tighter rage ring, a quicker rhythm, and the second phase by time too (phase2At
+	// share of the fight, 0 — by hp only): a group that barely scratches him no longer waits out the gentlest phase.
+	press: { lunch: { rageRing: [0.7, 0.45, 0.45, 0.7], gap: [1, 0.5, 0.5, 1], phase2At: [0, 0.2, 0.3, 0] } },
+	// Every attack: windup (≥ WARN_MIN, a warn circle / lane / spokes that match the hit) → hit → window: the Lord stands
+	// for `open` s and takes ×openMul damage. Then `gap[phase − 1]` s of walking before the next windup.
+	open: 1.6,
+	openMul: 1.35,
+	gap: [1.0, 0.6, 0.3],
+	// Rotation by phase; the third phase is the rage. wave: a shock ring around him; ring: needles along the drawn spokes
+	// (twice in the rage); charge: a lane at the current target; zone: darkness under the heroes (targets by phase).
+	order: [['wave', 'ring', 'zone'], ['charge', 'wave', 'zone', 'ring'], ['charge', 'zone', 'ring', 'wave']],
+	atk: {
+		wave: { warn: 1.2, r: 200, dmg: 38 },
+		ring: { warn: 1.2, shots: 16, speed: 220, dmg: 17, life: 2.6, again: 0.45 },
+		charge: { warn: 1.2 },
+		// combo: in a group (2+), from the second phase every other attack also drops darkness under this many heroes (the
+		// per-hit damage stays below «two mistakes and down», the pressure comes from tempo; a pair gets it under both in
+		// the rage). The darkness reaches for the fallen first (r > REVIVE_RADIUS): lift allies in his window.
+		zone: { warn: 1.3, r: 95, dmg: 34, targets: [1, 2, 4], combo: [0, 1, 2] },
+	},
 	// × the regular final-boss hp, index = players − 1 (the last one for bigger groups)
-	hpMul: { night: [2.5, 1.4, 1.4, 1.4], lunch: [2.5, 1, 1, 1] },
-	dmgMul: [1, 1.3, 1.1, 1],      // the Lord's hits and the adds' damage in the finale (lever)
-	rageRevive: true,                   // groups: every downed hero who is online rises once, at rage
-	// v23, 3+ players (#9FKPYY never reached rage): the ray comes at rage or at this share of the fight, whichever is
-	// first — and waits until somebody is down, so a healthy group does not waste it. Pairs keep the v21 rule.
+	// v43 (#42): the packs no longer eat the group's damage — 2–4 players get a lighter Lord at night.
+	hpMul: { night: [2.5, 1.35, 1.1, 1.2], lunch: [2.5, 1, 1, 1] },
+	// v43 (#42 review): the pair ×1.45 (a wave 47, darkness 42 vs 100–140 hp — still three hits to fall).
+	dmgMul: [1, 1.45, 1.1, 1],     // the Lord's hits in the finale (lever)
+	// …× this by mode, so his wave stays ≤ 49 for every group (two waves do not down a 100-hp hero): three at lunch have the
+	// mode's ×0.8 and get part of it back, four at lunch have the mode's ×1.4 and lose a bit.
+	dmgMode: { lunch: [1, 1, 1.12, 0.9] },
+	rageRevive: true,                   // groups: every downed hero who is online rises once, at the rage (third phase)
+	// v23, 3+ players (#9FKPYY): the ray comes at the rage or at this share of the fight, whichever is first — and waits
+	// until somebody is down, so a healthy group does not waste it. Pairs get it at the rage.
 	rayAt: 0.5,
 	lastCd: 0.8,                        // the Lord's cooldown during «Светает»
 	killHold: 0.6,                      // client freeze frame on the last hit
@@ -184,10 +221,7 @@ export const finaleFight = (runLength = RUN_SECONDS) => {
 };
 export const finaleRingR = (players) => FINALE.ring.r + FINALE.ring.perPlayer * (Math.max(1, players) - 1);
 export const finaleHpMul = (mode, players) => byPlayers(FINALE.hpMul[mode] ?? FINALE.hpMul.night, players);
-export const finaleDmgMul = (players) => byPlayers(FINALE.dmgMul, players);
-// v23: the packs' size factor and field cap by players (solo and pair keep the group spawn scale).
-export const finaleAddScale = (players) => (players >= FINALE.adds.groupFrom ? FINALE.adds.groupScale : spawnRateScale(players));
-export const finaleAddCap = (players) => (players >= FINALE.adds.groupFrom ? FINALE.adds.groupCap : FINALE.adds.cap);
+export const finaleDmgMul = (players, mode) => byPlayers(FINALE.dmgMul, players) * (FINALE.dmgMode[mode] ? byPlayers(FINALE.dmgMode[mode], players) : 1);
 // Projects a point into the ring; shared by the server (heroes, the Lord) and the client's own-hero prediction.
 export function clampToRing(x, y, cx, cy, r) {
 	const dx = x - cx, dy = y - cy;
@@ -824,7 +858,17 @@ export const MAX_DUOS = 2;
 export const DUO_INHERIT_POWER = 1; // compatibility export; no component attacks use it
 export const DUO_SIGNATURE_POWER = 1;
 export const duoPartLevel = (level) => Math.min(5, level + 2);
-export const duoLineagePower = (level, parts = []) => 1 + 0.04 * parts.reduce((n, p) => n + Math.max(0, p.lvl - duoPartLevel(level)), 0);
+// #147: a part above the duo's design level (I ↔ 3+3, II ↔ 4+4, III ↔ 5+5) keeps the power it grew. A weapon grows ×1.5
+// from level 3 to 4 and ×2.5 to 5 (median of the 18 duo parts, crowd and boss, pm/duo-fusion-bench.mjs), so 3+4 → I is
+// ×1.25 and 4+5 → II ×1.33; equal pairs stay ×1, and as the duo levels up its parts reach the design level and it fades to 1.
+export const DUO_PART_POWER = [0, 0.3, 0.6, 1, 1.5, 2.5];
+const partPower = (lvl) => DUO_PART_POWER[Math.max(1, Math.min(5, lvl | 0))];
+export const duoLineagePower = (level, parts = []) => {
+	if (!parts.length) return 1;
+	const design = duoPartLevel(level);
+	const have = parts.reduce((n, p) => n + partPower(Math.max(p.lvl, design)), 0);
+	return Math.round((have / (parts.length * partPower(design))) * 1000) / 1000;
+};
 export const DUO_MIN_LEVEL = 3;
 export const DUO_MAX_LEVEL = 3;
 export const DUO_DEFER_OFFERS = 2; // a declined duo card comes back after this many offers
@@ -872,11 +916,11 @@ export const DUOS = {
 	tripwire: {
 		signaturePower: 1.35,
 		name: 'Растяжка', icon: '⋈', parts: ['knives', 'traps'], tags: ['phys', 'trap'],
-		desc: 'Капканы связаны режущей нитью; промахнувшиеся ножи становятся шипами',
+		desc: 'Натягивает пару капканов поперёк толпы: нить режет всех, кто идёт на вас; промахнувшиеся ножи становятся шипами',
 		levels: [
-			{ dmg: 11, cd: 0.55, count: 3, speed: 640, pierce: 2, spread: 0.12, max: 4, link: 220, wireDmg: 2.5, wireTick: 0.3, rearm: 2.5, trapDmg: 26, trapCd: 1.6, root: 1.2, radius: 28, spikeDmg: 2, spikeLife: 4, spikeRoot: 0.5 },
+			{ dmg: 11, cd: 0.55, count: 3, speed: 640, pierce: 2, spread: 0.12, max: 4, link: 220, wireDmg: 2.8, wireTick: 0.3, rearm: 2.5, trapDmg: 26, trapCd: 1.6, root: 1.2, radius: 28, spikeDmg: 2, spikeLife: 4, spikeRoot: 0.5 },
 			{ dmg: 14, cd: 0.5, count: 4, speed: 660, pierce: 2, spread: 0.1, max: 5, link: 220, wireDmg: 3, wireTick: 0.3, rearm: 2.5, trapDmg: 35, trapCd: 1.4, root: 1.4, radius: 30, spikeDmg: 2, spikeLife: 4, spikeRoot: 0.5 },
-			{ dmg: 17, cd: 0.45, count: 5, speed: 700, pierce: 3, spread: 0.1, max: 6, link: 220, wireDmg: 6, wireTick: 0.3, rearm: 2.5, trapDmg: 42, trapCd: 1.2, root: 1.6, radius: 32, spikeDmg: 4, spikeLife: 4, spikeRoot: 0.5 },
+			{ dmg: 17, cd: 0.45, count: 5, speed: 700, pierce: 3, spread: 0.1, max: 6, link: 220, wireDmg: 5, wireTick: 0.3, rearm: 2.5, trapDmg: 42, trapCd: 1.2, root: 1.6, radius: 32, spikeDmg: 4, spikeLife: 4, spikeRoot: 0.5 },
 		],
 	},
 	fanback: {
@@ -1072,7 +1116,9 @@ export const DUOS = {
 		levels: [
 			{ dmg: 29, cd: 1.1, range: 140, width: 50, traps: 1, max: 6, trapDmg: 36, root: 1.3, radius: 30, rootMul: 1.5 },
 			{ dmg: 36, cd: 1.0, range: 150, width: 52, traps: 1, max: 7, trapDmg: 46, root: 1.5, radius: 31, rootMul: 1.5 },
-			{ dmg: 47, cd: 0.9, range: 165, width: 56, traps: 2, max: 8, trapDmg: 59, root: 1.7, radius: 32, rootMul: 1.5 },
+			// #147: III must beat II with the 4+5 lineage (×1.33) on a lone moving boss: 47/59 → 53/66 plus the second trap
+			// laid on the target's side when nobody is behind (abatisSwing) — +22% over II (the base step was +18%).
+			{ dmg: 53, cd: 0.9, range: 165, width: 56, traps: 2, max: 8, trapDmg: 66, root: 1.7, radius: 32, rootMul: 1.5 },
 		],
 	},
 	harpoon: {

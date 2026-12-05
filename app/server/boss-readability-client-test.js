@@ -105,25 +105,38 @@ try {
 	assert.ok(at('drawBossMarks') > at('drawEffects') && at('drawBossMarks') > at('drawHordeCombatFx')
 		&& at('drawBossMarks') > at('drawReactions'), `Lord mark over effects and numbers: ${calls.join(',')}`);
 
-	// 5. The mark follows the Lord drawn this frame; a windup adds the outer cue; other bosses and an empty frame stay clean.
+	// 5. v43 (#42, the owner's signal on the gold contour): no permanent outline; a windup ring in the telegraph colours
+	// while he winds up, a flat ground ring at his feet in the window after his hit; other bosses and an empty frame stay clean.
 	const BT = T('boss'), R = ENEMIES.boss.r;
-	const lordAt = (x, y, st = 0, ty = BT) => {
+	const lordAt = (x, y, st = 0, ty = BT, open = 0) => {
 		const m = make();
-		m.ecount[ty] = 1; m.ex[ty][0] = x; m.ey[ty][0] = y; m.est[ty][0] = st;
+		m.ecount[ty] = 1; m.ex[ty][0] = x; m.ey[ty][0] = y; m.est[ty][0] = st; m.lordOpen = open;
 		return m;
 	};
-	const marks = (m) => { ops.length = 0; Renderer.prototype.drawBossMarks.call(m, rec, 0); return ops.filter(o => o[0] === 'arc'); };
-	const idle = marks(lordAt(100, 50));
-	assert.ok(idle.length >= 1 && idle.every(a => a[1] === 100 && a[2] === 50), 'mark centred on the Lord');
-	assert.ok(idle.every(a => a[3] >= R), 'mark rides outside the body');
-	assert.ok(ops.filter(o => o[0] === 'fill').length === 0, 'outline only: the mark never covers the sprite');
+	const marks = (m) => { ops.length = 0; Renderer.prototype.drawBossMarks.call(m, rec, 0); return ops.filter(o => o[0] === 'arc' || o[0] === 'ellipse'); };
+	assert.equal(marks(lordAt(100, 50)).length, 0, 'no permanent outline around the Lord');
 	const wind = marks(lordAt(100, 50, ST.windup));
-	assert.ok(wind.length > idle.length && Math.max(...wind.map(a => a[3])) > Math.max(...idle.map(a => a[3])), 'windup cue outside the mark');
+	assert.ok(wind.length >= 1 && wind.every(a => a[0] === 'arc' && a[1] === 100 && a[2] === 50 && a[3] > R), 'windup ring centred, outside the body');
+	assert.ok(ops.filter(o => o[0] === 'fill').length === 0, 'strokes only: the cues never cover the sprite');
+	const win = marks(lordAt(100, 50, 0, BT, 0.9));
+	assert.ok(win.length === 1 && win[0][0] === 'ellipse' && win[0][1] === 100 && win[0][2] > 50 && win[0][4] < win[0][3], 'window: a flat ring at his feet');
 	assert.equal(marks(make()).length, 0, 'no Lord — no canvas work');
 	assert.equal(ops.length, 0);
 	const other = ENEMY_TYPES.findIndex((t, i) => ENEMIES[t].boss && i !== BT);
 	assert.ok(other >= 0, 'precondition: a non-finale boss type exists');
-	assert.equal(marks(lordAt(100, 50, 0, other)).length, 0, 'only the finale Lord gets the mark');
+	assert.equal(marks(lordAt(100, 50, ST.windup, other, 0.9)).length, 0, 'only the finale Lord gets the cues');
+
+	// 5b. #42 visual review: no yellow windup disc under the Lord's sprite (it read as a permanent golden aura in the duel);
+	// other bosses keep theirs.
+	const windupFills = (ty) => {
+		const seen = [];
+		const c = new Proxy({}, { get: (o, k) => (k in o ? o[k] : (...a) => { if (k === 'fill') seen.push(o.fillStyle); }), set: (o, k, v) => { o[k] = v; return true; } });
+		// The glow comes before the sprite; the test renderer has no sprites, so the call may stop right after it.
+		try { Renderer.prototype.drawBoss.call(make(), c, 0, 0, 0, ty, ST.windup); } catch { /* no sprite store */ }
+		return seen.filter((f) => String(f).startsWith('rgba(255,235,59'));
+	};
+	assert.equal(windupFills(BT).length, 0, "no windup disc under the Lord");
+	assert.ok(windupFills(other).length > 0, "other bosses keep their windup glow");
 
 	// 6. Death particles and damage numbers over the Lord's body are dimmed; elsewhere they keep full strength.
 	const seen = [];

@@ -1,0 +1,39 @@
+{
+  "node": "v24.18.0",
+  "head": "c62c490b14d0e96f79f01eefd94f034ea05ffaeb",
+  "base": "origin/main",
+  "checks": {
+    "say": null,
+    "xss": [
+      {
+        "imgs": 0,
+        "flag": null
+      },
+      {
+        "imgs": 0,
+        "flag": null
+      }
+    ],
+    "xssBubble": null,
+    "long": null,
+    "longPanel": 200,
+    "replace": null,
+    "chorus": [
+      null,
+      null
+    ],
+    "edge": [],
+    "landscape": null,
+    "expired": null,
+    "otherRoom": {
+      "bubbles": null,
+      "log": 0
+    },
+    "reconnect": {
+      "running": true,
+      "bubbles": null,
+      "log": 12
+    }
+  },
+  "errors": []
+}

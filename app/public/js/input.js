@@ -21,7 +21,9 @@ export class Input {
 		this.onBan = null;
 		this.onDash = null;
 		this.onSpectate = null;
+		this.onReturnCamera = null; // #129: F brings the camera back to the own downed hero
 		this.onMark = null;
+		this.onSurfaceDown = null; // a touch on the field that returns true is consumed (#16: it closes the chat)
 		this.markKeys = null; // #22 team marks: Map e.code -> kind, set by main.js
 		this.out = { x: 0, y: 0 };
 
@@ -49,16 +51,22 @@ export class Input {
 			else if (e.code === 'KeyX' && this.onSkip) this.onSkip();
 			else if (e.code === 'KeyB' && this.onBan) this.onBan();
 			else if ((e.code === 'KeyQ' || e.code === 'KeyE') && this.enabled && this.onSpectate) this.onSpectate(e.code === 'KeyQ' ? -1 : 1);
+			else if (e.code === 'KeyF' && this.enabled && this.onReturnCamera && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+				this.onReturnCamera();
+			}
 		});
 		addEventListener('keyup', (e) => {
 			const k = KEYS[e.code];
 			if (k) this.held[k] = false;
 		});
 		addEventListener('blur', () => this.reset());
+		// #16: an app switch or a locked phone can drop the finger without a pointerup; never come back holding a direction.
+		globalThis.document?.addEventListener?.('visibilitychange', () => { if (document.hidden) this.reset(); });
 
 		surface.addEventListener('pointerdown', (e) => {
 			if (!this.enabled || e.pointerType === 'mouse' || this.joy.active) return;
 			e.preventDefault();
+			if (this.onSurfaceDown?.(e)) return;
 			Object.assign(this.joy, { active: true, id: e.pointerId, ox: e.clientX, oy: e.clientY, dx: 0, dy: 0 });
 			try { surface.setPointerCapture(e.pointerId); } catch { /* ignore */ }
 			this.joyEl.style.left = e.clientX + 'px';
@@ -87,6 +95,7 @@ export class Input {
 		};
 		surface.addEventListener('pointerup', end);
 		surface.addEventListener('pointercancel', end);
+		surface.addEventListener('lostpointercapture', end);
 	}
 
 	setEnabled(on) {
@@ -120,6 +129,33 @@ export class Input {
 		this.out.y = y;
 		return this.out;
 	}
+}
+
+// #16: a phone browser fires no click for a second finger, so a card could not be picked while the first finger
+// holds the joystick. A short second-finger tap on a button inside root clicks it; a native click that may follow
+// on the same button is swallowed so it never counts twice.
+export function secondFingerTaps(root) {
+	const downs = new Map();
+	let last = null, lastAt = 0;
+	root.addEventListener('pointerdown', (e) => {
+		if (e.pointerType !== 'touch' || e.isPrimary) return;
+		downs.set(e.pointerId, { x: e.clientX, y: e.clientY, button: e.target.closest?.('button') });
+	});
+	root.addEventListener('pointerup', (e) => {
+		const d = downs.get(e.pointerId);
+		downs.delete(e.pointerId);
+		if (!d?.button || d.button.disabled || !root.contains(d.button)) return;
+		if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 12) return; // a drag scrolls the panel
+		last = d.button; lastAt = performance.now();
+		d.button.click();
+	});
+	root.addEventListener('pointercancel', (e) => downs.delete(e.pointerId));
+	root.addEventListener('click', (e) => {
+		if (e.isTrusted && last && e.target.closest?.('button') === last && performance.now() - lastAt < 500) {
+			e.preventDefault();
+			e.stopImmediatePropagation();
+		}
+	}, true);
 }
 
 // Keys that belong to the focused field, not to the game. A focused visual-settings radio group keeps the arrows
