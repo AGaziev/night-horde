@@ -44,9 +44,18 @@ const newRar = () => ({ seen: [0, 0, 0, 0], took: [0, 0, 0, 0] });
 // v21 finale: what hit a player during the fight with the Lord — his wave, shots, charge, darkness (#42), touch, or anything
 // else on the field ('adds': the packs before v43, now only leftovers such as a late puddle).
 const FIN_CLOSE = 250, FIN_WALL = 40;
-const finSrc = (from) => (from === 'boss:wave' ? 'wave' : from === 'boss:shot' ? 'shot' : from === 'boss:dash' ? 'dash' : from === 'boss:zone' ? 'zone'
-	: from === 'boss' ? 'contact' : 'adds');
-const FIN_ATK = { wave: 'волна', ring: 'иглы', charge: 'рывок', zone: 'тьма' };
+// #208 «Полночный вальс»: ebb, flood, bow, shot (fan and whirl), pincer, dark (its pool), dash (three steps), slap, night.
+const FIN_SRC = { 'boss:wave': 'wave', 'boss:shot': 'shot', 'boss:dash': 'dash', 'boss:zone': 'zone', 'boss:ebb': 'ebb', 'boss:flood': 'flood',
+	'boss:bow': 'bow', 'boss:whirl:shot': 'shot', 'boss:pincer': 'pincer', 'boss:dark': 'dark', 'boss:slap': 'slap', 'boss:night': 'night', boss: 'contact' };
+const finSrc = (from) => FIN_SRC[from] ?? 'adds';
+// #208: which strike of the waltz a hit came from (the needles of «Веер» and «Вихрь» apart), for `finale.hit`.
+const FIN_HIT = { 'boss:ebb': 'ebb', 'boss:flood': 'flood', 'boss:bow': 'bow', 'boss:shot': 'fan', 'boss:whirl:shot': 'whirl', 'boss:pincer': 'pincer',
+	'boss:dark': 'dark', 'boss:dash': 'steps', 'boss:slap': 'slap', 'boss:night': 'midnight' };
+const finTaken = () => ({ wave: 0, shot: 0, dash: 0, zone: 0, ebb: 0, flood: 0, bow: 0, pincer: 0, dark: 0, slap: 0, night: 0, contact: 0, adds: 0 });
+const FIN_TAKEN = { wave: 'волна', shot: 'иглы', dash: 'рывок', zone: 'тьма', ebb: 'отлив', flood: 'прилив', bow: 'поклон', pincer: 'клещи',
+	dark: 'остаток тьмы', slap: 'отмашка', night: 'полночь', contact: 'касание', adds: 'прочее' };
+const FIN_ATK = { wave: 'волна', ring: 'иглы', charge: 'рывок', zone: 'тьма', ebb: 'отлив', flood: 'прилив', bow: 'поклон', fan: 'веер',
+	whirl: 'вихрь', pincer: 'клещи', steps: 'три шага', slap: 'отмашка', midnight: 'полночь' };
 const round = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v)]));
 
 export class RunLog {
@@ -100,9 +109,16 @@ export class RunLog {
 			let n = 0;
 			for (const e of room.enemies) if (!e.dead) n++;
 			if (n > F.load.enemiesMax) F.load.enemiesMax = n;
+			if (!L.dead) F.distT += dt;
+			if (!L.dead && L.bonusT > room.time) F.window.sec += dt;
 			for (const h of room.heroes.values()) {
 				if (h.st !== 0) continue;
 				if (!L.dead && (h.x - L.x) ** 2 + (h.y - L.y) ** 2 < FIN_CLOSE * FIN_CLOSE) F.close[h.name] = (F.close[h.name] ?? 0) + dt;
+				if (!L.dead) {
+					// #208: the mean distance to him, and the seconds a hero stood inside the gold ring of his open heart.
+					F.dist[h.name] = (F.dist[h.name] ?? 0) + Math.hypot(h.x - L.x, h.y - L.y) * dt;
+					if (L.bonusT > room.time && (!L.bonusR || (h.x - L.x) ** 2 + (h.y - L.y) ** 2 <= L.bonusR * L.bonusR)) F.window.near[h.name] = (F.window.near[h.name] ?? 0) + dt;
+				}
 				if (Math.hypot(h.x - f.cx, h.y - f.cy) > f.r - FIN_WALL) F.wall[h.name] = (F.wall[h.name] ?? 0) + dt;
 			}
 		}
@@ -191,7 +207,12 @@ export class RunLog {
 			p.minHp = h.hp;
 			p.minHpT = room.time;
 		}
-		if (this.fin?.lord) this.fin.taken[finSrc(from)] += amount;
+		if (this.fin?.lord) {
+			this.fin.taken[finSrc(from)] += amount;
+			// #208: a hit counts only when it took hp — after armour, shields, the totem and the cloak (hurt() is not
+			// called for a blocked one).
+			if (amount > 0 && FIN_HIT[from]) this.fin.hit[FIN_HIT[from]] = (this.fin.hit[FIN_HIT[from]] ?? 0) + 1;
+		}
 		if (h.hp <= 0) this.down(room, h, from);
 	}
 
@@ -200,7 +221,10 @@ export class RunLog {
 		this.fin = {
 			pre: r1(room.time), at: null, fight: room.finPlan?.fight ?? 0, ring: [room.fin.cx, room.fin.cy, room.fin.r1], players: room.heroes.size,
 			lord: null, lordHp: 0, absorbed: 0, rageAt: null, rayAt: null, revived: 0, close: {}, wall: {},
-			taken: { wave: 0, shot: 0, dash: 0, zone: 0, contact: 0, adds: 0 }, downs: {}, downsBy: { wave: 0, shot: 0, dash: 0, zone: 0, contact: 0, adds: 0, offline: 0 },
+			taken: finTaken(), downs: {}, downsBy: { ...finTaken(), offline: 0 },
+			// #208: strikes of the waltz — who stood in the way (exposed) and who was hit, combos, windows, crashes, nights.
+			exposed: {}, hit: {}, combos: 0, crash: 0, midnight: 0, lastWaltz: null, downsPh: [0, 0, 0],
+			window: { sec: 0, near: {} }, dist: {}, distT: 0,
 			// #42: no packs any more — kept at zero so the reports read old and new logs alike.
 			adds: { pulses: 0, spawned: 0, killed: 0 }, phases: [], atk: {}, load: { enemiesMax: 0, tickMs: 0, tickAvg: 0, ticks: 0 },
 		};
@@ -234,6 +258,27 @@ export class RunLog {
 
 	finAttack(kind) {
 		if (this.fin?.lord) this.fin.atk[kind] = (this.fin.atk[kind] ?? 0) + 1;
+	}
+
+	// #208: heroes standing in a strike's way when it was warned, and heroes it hit (a dodge = exposed − hit).
+	finExposed(kind, n) {
+		if (this.fin?.lord) this.fin.exposed[kind] = (this.fin.exposed[kind] ?? 0) + n;
+	}
+
+	finCombo() {
+		if (this.fin?.lord) this.fin.combos++;
+	}
+
+	finCrash() {
+		if (this.fin?.lord) this.fin.crash++;
+	}
+
+	finMidnight() {
+		if (this.fin?.lord) this.fin.midnight++;
+	}
+
+	finLastWaltz(room) {
+		if (this.fin?.lord) this.fin.lastWaltz = r1(room.time - room.fin.fightAt);
 	}
 
 	finTick(ms) {
@@ -284,6 +329,8 @@ export class RunLog {
 		if (this.fin?.lord) {
 			this.fin.downs[h.name] = (this.fin.downs[h.name] ?? 0) + 1;
 			this.fin.downsBy[from === 'offline' ? 'offline' : finSrc(from)]++;
+			const ph = room.fin?.phase;
+			if (ph >= 1 && ph <= 3) this.fin.downsPh[ph - 1]++;
 		}
 		for (const b of this.bosses) {
 			if (b.killedAt !== null || b.absorbed) continue;
@@ -403,6 +450,8 @@ export class RunLog {
 			const names = new Map(players.map((p) => [p.pid, p.name]));
 			finale = {
 				pre, ...F, close: Object.fromEntries(Object.entries(F.close).map(([k, v]) => [k, r1(v)])), wall: Object.fromEntries(Object.entries(F.wall).map(([k, v]) => [k, r1(v)])),
+				window: { sec: r1(F.window.sec), near: Object.fromEntries(Object.entries(F.window.near).map(([k, v]) => [k, r1(v)])) },
+				dist: Object.fromEntries(Object.entries(F.dist).map(([k, v]) => [k, F.distT ? Math.round(v / F.distT) : 0])), distT: undefined,
 				taken: round(F.taken),
 				killedAt: res?.killedAt ?? null, sec: res?.sec ?? null, hpLeft: res?.hpLeft ?? null, grade: room.grade ?? 0, lastHit: res?.lastHit ?? null,
 				by: lord ? Object.fromEntries([...lord.by].map(([pid, d]) => [names.get(pid) ?? pid, Math.round(d)])) : {},
@@ -591,7 +640,10 @@ export function summarize(log) {
 			F.phases?.length ? `фазы: ${F.phases.map(([p, t]) => `${p}-я на ${Math.round(t)}-й`).join(', ')}` : 'фаза 1 до конца',
 			F.atk && Object.keys(F.atk).length ? `атаки: ${Object.entries(F.atk).map(([k, v]) => `${FIN_ATK[k] ?? k} ${v}`).join(', ')}` : '', `падений ${dn}`, F.rayAt !== null && F.rayAt !== undefined ? `луч рассвета на ${Math.round(F.rayAt)}-й, поднято ${F.revived}` : '',
 			by ? `по Владыке: ${by}` : '', close ? `вплотную: ${close}` : '', wall ? `у стены: ${wall}` : '',
-			`урон по игрокам: волна ${F.taken.wave}, иглы ${F.taken.shot}, рывок ${F.taken.dash}, тьма ${F.taken.zone ?? 0}, касание ${F.taken.contact}, прочее ${F.taken.adds}`,
+			`урон по игрокам: ${Object.entries(F.taken).filter(([k, v]) => v > 0 || ['contact', 'adds'].includes(k)).map(([k, v]) => `${FIN_TAKEN[k] ?? k} ${v}`).join(', ')}`,
+			// #208: the waltz — combos, dodges (exposed → hit), windows, crashes, nights, the last waltz.
+			F.exposed && Object.keys(F.exposed).length ? `увороты: ${Object.entries(F.exposed).map(([k, v]) => `${FIN_ATK[k] ?? k} ${v - (F.hit?.[k] ?? 0)}/${v}`).join(', ')}` : '',
+			F.combos ? `связок ${F.combos}, окно ${Math.round(F.window?.sec ?? 0)} с, о стену ${F.crash ?? 0}, полночь ${F.midnight ?? 0}${F.lastWaltz !== null && F.lastWaltz !== undefined ? `, последний вальс на ${Math.round(F.lastWaltz)}-й` : ''}` : '',
 			`поглощено ${F.absorbed}`,
 		].filter(Boolean);
 		out.push(`Финал (${mmss(F.at)}, здоровье Владыки ${F.lordHp}): ${head}; ${parts.join('; ')}.`);

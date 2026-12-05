@@ -559,6 +559,19 @@ input[type="text"]:focus { border-color: var(--accent); }
 	80% { opacity: 1; }
 	100% { opacity: 0; }
 }
+/* #249: a very short landscape (568×320): the banner stands in the band under the centre HUD lines and the boss bar,
+   right of the slot rows (its place comes from ui.js placeBanner), smaller, without the zoom that would cross them. */
+@media (max-height: 360px) {
+	.banner { transform: none; width: auto; max-width: none; font-size: 1rem; line-height: 1.15; animation-name: banner-low; }
+	.banner-gold { font-size: 1.15rem; }
+	.banner-report { font-size: 0.85rem; }
+}
+@keyframes banner-low {
+	0% { opacity: 0; }
+	12% { opacity: 1; }
+	80% { opacity: 1; }
+	100% { opacity: 0; }
+}
 
 /* Level-up */
 .levelup {
@@ -595,6 +608,8 @@ input[type="text"]:focus { border-color: var(--accent); }
 .px-icon { display: block; width: 16px; height: 16px; image-rendering: pixelated; }
 .hud-icons-small .px-icon { width: 16px; height: 16px; }
 .card-icon .px-icon { width: 32px; height: 32px; margin: 0.15rem auto; }
+/* #247: the artifact an evolution needs, beside the evolved weapon on its card. */
+.duo-part .px-icon { display: inline-block; width: 16px; height: 16px; margin: 0; vertical-align: middle; }
 .card-name { font-weight: 800; }
 .card-level { font-size: 0.75rem; color: var(--accent); }
 .card-new { color: var(--ok); }

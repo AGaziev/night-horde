@@ -23,7 +23,7 @@ const LIMITS = {
 	gem: [0.045, 1], puddle: [0.12, 2], hurt: [0.14, 1], chat: [0.4, 1], chorus: [10, 1], default: [0.05, 2],
 };
 // Sounds that must play even when the voice pool is full.
-const PRIORITY = new Set(['hurt', 'down', 'up', 'lvl', 'pick', 'boss', 'chest', 'duo', 'inv', 'item', 'open', 'elite', 'ui', 'sting', 'bigdie', 'peakw', 'peak', 'dawn', 'legend', 'evt', 'evte', 'altar', 'finw', 'absorb', 'finph', 'lorddie']);
+const PRIORITY = new Set(['hurt', 'down', 'up', 'lvl', 'pick', 'boss', 'chest', 'duo', 'inv', 'item', 'open', 'elite', 'ui', 'sting', 'bigdie', 'peakw', 'peak', 'dawn', 'legend', 'evt', 'evte', 'altar', 'finw', 'absorb', 'finph', 'lorddie', 'lcue', 'lcrash']);
 
 const PENTA = [0, 3, 5, 7, 10]; // minor pentatonic steps
 const MAX_PARTIAL = 20000; // Hz: the top of hearing, below Nyquist at 44.1 and 48 kHz
@@ -645,6 +645,31 @@ export class Sound {
 				this.music?.accent(0.8);
 				break;
 			}
+			// #208 «Полночный вальс»: every strike has its own windup sound (heard before the shape is read).
+			case 'lcue': {
+				if (!(v = this.at('lcue', game, +ev[2], +ev[3], 0.26, 0, 1.6))) return;
+				const o = v.out, t = v.t, k = ev[1];
+				if (k === 'ebb') for (const m of [50, 55, 62]) this.tone(o, t, 'sawtooth', mtof(m), mtof(m + 5), 1.1, 0.06, 0.4); // a rising choir: out
+				else if (k === 'flood') for (const m of [62, 57, 50]) this.tone(o, t, 'sawtooth', mtof(m), mtof(m - 7), 1.3, 0.06, 0.5); // a falling breath: in
+				else if (k === 'bow') this.hiss(o, t, 'bandpass', 900, 4200, 3, 0.7, 0.35, 0.3); // a blade's whistle
+				else if (k === 'fan' || k === 'whirl') this.hiss(o, t, 'bandpass', 3000, 1200, 6, 1.1, 0.25, 0.2);
+				else if (k === 'pincer') { this.tone(o, t, 'square', 1600, 900, 0.04, 0.2); this.tone(o, t + 0.12, 'square', 1600, 900, 0.04, 0.2); } // a click
+				else if (k === 'steps') for (let i = 0; i < 3; i++) this.thump(o, t + i * 0.32, 90, 40, 0.25, 0.7); // three heartbeats
+				else if (k === 'midnight') { this.bell(o, t, 45, 2.4, 0.6); this.bell(o, t + 0.05, 52, 2.2, 0.35); this.music?.accent(1); }
+				this.send(v, 0.4);
+				break;
+			}
+			case 'lopen': // the heart opens: a short bright note
+				if (!(v = this.at('lopen', game, +ev[1], +ev[2], 0.22, 0, 1))) return;
+				this.bell(v.out, v.t, 79, 0.7, 0.45);
+				this.bell(v.out, v.t + 0.07, 86, 0.6, 0.3);
+				break;
+			case 'lcrash': // into the wall: a dull gong
+				if (!(v = this.at('lcrash', game, +ev[1], +ev[2], 0.32, 0, 2))) return;
+				this.thump(v.out, v.t, 70, 30, 1, 1);
+				this.bell(v.out, v.t, 40, 1.6, 0.4);
+				this.send(v, 0.5);
+				break;
 			case 'finw': // v21: the finale is announced with the same toll as a peak
 			case 'peakw': {
 				// Warning toll: three low bells over a rising drone, so the group has time to regroup.

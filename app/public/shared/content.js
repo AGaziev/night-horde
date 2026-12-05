@@ -3,7 +3,7 @@ export { DASH, clipDash, dashBounds } from './mobility.js';
 import { CONFLUENCES } from './confluences.js';
 
 // The one place for the game version: run logs, summaries and /api/runs read it. Bump on every release.
-export const GAME_VERSION = 'v45';
+export const GAME_VERSION = 'v46';
 export const TICK_HZ = 30;
 export const SNAPSHOT_HZ = 10;
 export const POS_HZ = 15;
@@ -170,33 +170,60 @@ export const FINALE = {
 	// threshold and the Lord stands immune for phaseHold s (a roar, a banner), so every phase is seen even by a burst.
 	phases: [0.66, 0.33],
 	phaseHold: 1.4,
-	// …and a phase holds until he has shown `minAtk[phase − 1]` attacks in it: a burst build meets the hp stopped at the
-	// threshold (the rage: at killFloor of his hp) instead of skipping the fight (#32FKER: 53 058 damage in 8.7 s).
-	minAtk: [3, 3, 2],
+	// …and a phase holds until he has finished `minCombo[phase − 1]` combos in it: a burst build meets the hp stopped at the
+	// threshold instead of skipping the dance (#32FKER: 53 058 damage in 8.7 s; #208 YQMHZN: 29 s, 0 damage taken). A phase
+	// also comes by time (`phaseAt[mode]` seconds of the fight, Brotato-like), so a group that barely scratches him sees it.
+	minCombo: [4, 2, 2],
+	phaseAt: { night: [25, 50], lunch: [20, 40] },
 	killFloor: 0.01,
 	// The rage closes the darkness on a group: the ring shrinks to this share (the wall walks in at ring.shrink px/s), so
 	// his wave and darkness reach several heroes at once — the group's pressure is the crowding, not a bigger hit.
 	rageRing: 0.7,
-	// Per mode and players (index = players − 1), where the hit is already at its cap: lunch pairs and threes (already
-	// easy cells before the duel) get a tighter rage ring, a quicker rhythm, and the second phase by time too (phase2At
-	// share of the fight, 0 — by hp only): a group that barely scratches him no longer waits out the gentlest phase.
-	press: { lunch: { rageRing: [0.7, 0.45, 0.45, 0.7], gap: [1, 0.5, 0.5, 1], phase2At: [0, 0.2, 0.3, 0] } },
-	// Every attack: windup (≥ WARN_MIN, a warn circle / lane / spokes that match the hit) → hit → window: the Lord stands
-	// for `open` s and takes ×openMul damage. Then `gap[phase − 1]` s of walking before the next windup.
-	open: 1.6,
-	openMul: 1.35,
-	gap: [1.0, 0.6, 0.3],
-	// Rotation by phase; the third phase is the rage. wave: a shock ring around him; ring: needles along the drawn spokes
-	// (twice in the rage); charge: a lane at the current target; zone: darkness under the heroes (targets by phase).
-	order: [['wave', 'ring', 'zone'], ['charge', 'wave', 'zone', 'ring'], ['charge', 'zone', 'ring', 'wave']],
+	// Per mode and players (index = players − 1): lunch pairs and threes (already easy cells before the duel) get a tighter
+	// rage ring and a quicker rhythm.
+	press: { lunch: { rageRing: [0.7, 0.45, 0.45, 0.7], gap: [1, 0.5, 0.5, 1] } },
+	// #208 «Полночный вальс». The Lord leads a dance: combos of beats (a beat is one or more strikes launched together);
+	// neighbouring beats want opposite answers (out / in / behind / along the circle / sideways). Every strike is warned
+	// ≥ WARN_MIN by a pose, a sound and a shape that matches its hit; the next beat is launched `step` s after the previous
+	// one lands. After a whole combo the heart opens (`open`), then `gap[phase − 1]` s of walking at `speed[phase − 1]`.
+	waltz: {
+		speed: [90, 110, 125],
+		gap: [0.8, 0.6, 0.4],
+		step: 0.3,
+		combos: [
+			[[['ebb']], [['pincer']], [['flood']], [['bow']], [['fan']]],
+			[[['ebb'], ['flood']], [['bow'], ['pincer']], [['steps']], [['flood'], ['fan']]],
+			[[['whirl', 'pincer'], ['ebb']], [['steps'], ['flood']], [['bow'], ['pincer'], ['ebb']]],
+		],
+		// «Последний вальс»: at the kill floor of the rage, or when only its own time (its beats and window, ~8 s) and
+		// `before` s of margin are left before the dawn — Midnight, out, in, then a long window to land the last blow.
+		// The hp stays at killFloor until it is danced; if it no longer fits before the dawn, the floor is lifted.
+		last: { before: 1, beats: [['midnight'], ['ebb'], ['flood']] },
+	},
+	// «Сердце открыто»: only after a combo. For `bonus` s he takes ×mul from heroes within `r` (a gold ring), the last
+	// slap.warn s of the window are the windup of «Отмашка». A charge into the wall stuns him: crash s of ×crashMul from
+	// anywhere. The last waltz ends with `last` s of ×lastMul from anywhere.
+	open: { t: 2.4, bonus: 1.2, mul: 1.6, r: 260, crash: 2.2, crashMul: 1.6, last: 2.5, lastMul: 1.7 },
+	// Strikes. `pct` — share of the target's max hp (× finaleDmgMul): three big mistakes down anybody, a 100-hp witch and a
+	// 170-hp smith alike; armour and the smith's −20% apply after.
 	atk: {
-		wave: { warn: 1.2, r: 200, dmg: 38 },
-		ring: { warn: 1.2, shots: 16, speed: 220, dmg: 17, life: 2.6, again: 0.45 },
-		charge: { warn: 1.2 },
-		// combo: in a group (2+), from the second phase every other attack also drops darkness under this many heroes (the
-		// per-hit damage stays below «two mistakes and down», the pressure comes from tempo; a pair gets it under both in
-		// the rage). The darkness reaches for the fallen first (r > REVIVE_RADIUS): lift allies in his window.
-		zone: { warn: 1.3, r: 95, dmg: 34, targets: [1, 2, 4], combo: [0, 1, 2] },
+		ebb: { warn: 1.2, r: 210, pct: 0.3 },                         // «Отлив»: a disc around him — out
+		flood: { warn: 1.4, r0: 190, r1: 480, pct: 0.3 },             // «Прилив»: a ring around a safe middle — in
+		// «Поклон»: a cone at the nearest — out of it or aside. As long as the heart's gold ring: a hero greedy at him meets it;
+		// a wider/longer cone (340 px, 150°) was not escapable at the wall in 1.2 s (the bench, #208).
+		bow: { warn: 1.2, r: 260, arc: 120, pct: 0.32 },
+		fan: { warn: 1.2, shots: 16, speed: 220, pct: 0.1, life: 2.6, again: 0.45 }, // «Веер»: 2nd salvo half a step aside
+		whirl: { warn: 1.2, arms: 3, per: 8, dur: 2.4, spin: 50, speed: 200, pct: 0.1, life: 2.6 }, // «Вихрь»: spiral, °/s
+		// «Клещи»: darkness under the target and where it runs to (lead s, ≤ maxLead px), then a pool for rest s that bites
+		// restPct every tick s. Targets by phase, the fallen first (r > REVIVE_RADIUS: lift in his window).
+		// (1.4 s and 25%: the bench's «human» fell to it most, #208.)
+		pincer: { warn: 1.4, r: 100, lead: 1, maxLead: 220, pct: 0.25, rest: 5, tick: 0.5, restPct: 0.05, targets: [1, 2, 4] },
+		// «Три шага»: n charges, each at the farthest hero (lead s) along a lane of his diameter to the wall (≤ len); a
+		// lane that ends at the wall after ≥ crashMin px stuns him (the window above).
+		steps: { warn: 1.2, n: 3, speed: 600, len: 640, lead: 0.4, pct: 0.35, crashMin: 200 },
+		slap: { warn: 1.2, r: 170, pct: 0.3 },                        // «Отмашка»: the end of his window
+		// «Полночь»: the arena goes dark; light islands of r hold `cap` heroes each (one more puts it out); outside — pct.
+		midnight: { warn: 2.4, r: 75, near: 220, far: 320, pct: 0.55, cap: 2 },
 	},
 	// × the regular final-boss hp, index = players − 1 (the last one for bigger groups)
 	// v43 (#42): the packs no longer eat the group's damage — 2–4 players get a lighter Lord at night.
@@ -210,7 +237,7 @@ export const FINALE = {
 	// v23, 3+ players (#9FKPYY): the ray comes at the rage or at this share of the fight, whichever is first — and waits
 	// until somebody is down, so a healthy group does not waste it. Pairs get it at the rage.
 	rayAt: 0.5,
-	lastCd: 0.8,                        // the Lord's cooldown during «Светает»
+	lastCd: 0.8,                        // the Lord's pauses during «Светает»
 	killHold: 0.6,                      // client freeze frame on the last hit
 };
 const byPlayers = (arr, players) => arr[Math.min(Math.max(1, players), arr.length) - 1];
