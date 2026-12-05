@@ -53,7 +53,7 @@ test('a hit stores emberHeat × its damage; a fire hit ×fireMul; the card shows
 	assert.ok(Math.abs(f.heat - 100 * h.mods.emberHeat * EMBER.fireMul) < 1e-9, 'fire hits store more heat');
 	const v = passiveStep('ember', 0);
 	assert.match(passiveDesc('ember', v), new RegExp(`\\+${Math.round(v * 100)}% урона удара`), 'the card names its share of the hit');
-	assert.match(PASSIVES.ember.desc, /8% урона удара за уровень/);
+	assert.match(PASSIVES.ember.desc, /6% урона удара за уровень/);
 });
 
 test('heat burns out by EMBER.dur after the last hit; its ticks store no new heat', () => {

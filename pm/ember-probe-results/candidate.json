@@ -1,10 +1,10 @@
 {
-  "revision": "f93472a4fbaae2a34276e5bc23dc2b6682eaf8d7",
+  "revision": "f0ac5090d64db30c3751653e7ca9861f61cdaf04",
   "node": "v24.18.0",
   "app": "/Users/a.gaziev/src/modules/.tmp/vibe-survivors/.claude/worktrees/issue-150-ember-32af72/app/",
   "hashes": {
-    "server/game.js": "185ced013ce4dfd3",
-    "public/shared/content.js": "d0fb5adac5bf29a4"
+    "server/game.js": "dfd20f0c12f8518a",
+    "public/shared/content.js": "035c55380d6391cd"
   },
   "seconds": 30,
   "seeds": [
@@ -58,12 +58,12 @@
       "pl": 1,
       "build": "ember",
       "dps": 141.3,
-      "burn": 4.2,
+      "burn": 3.2,
       "kills": 248,
       "burning": 0,
       "gain": 0.1,
       "killGain": 0,
-      "burnShare": 3
+      "burnShare": 2.3
     },
     {
       "type": "ghoul",
@@ -148,12 +148,12 @@
       "pl": 1,
       "build": "ember+ashseal",
       "dps": 141.5,
-      "burn": 15.9,
+      "burn": 15,
       "kills": 248,
       "burning": 0.36,
       "gain": 0.2,
       "killGain": 0,
-      "burnShare": 11.2
+      "burnShare": 10.6
     },
     {
       "type": "ghoul",
@@ -192,13 +192,13 @@
       "wl": 3,
       "pl": 2,
       "build": "ember",
-      "dps": 280,
-      "burn": 25.4,
-      "kills": 270,
+      "dps": 278.9,
+      "burn": 18.7,
+      "kills": 272.7,
       "burning": 0,
-      "gain": 0.8,
-      "killGain": -1,
-      "burnShare": 9.1
+      "gain": 0.4,
+      "killGain": 0,
+      "burnShare": 6.7
     },
     {
       "type": "ghoul",
@@ -282,13 +282,13 @@
       "wl": 3,
       "pl": 2,
       "build": "ember+ashseal",
-      "dps": 289.3,
-      "burn": 48.3,
-      "kills": 290,
+      "dps": 282.1,
+      "burn": 40.3,
+      "kills": 279.3,
       "burning": 0.42,
-      "gain": 4.1,
-      "killGain": 6.4,
-      "burnShare": 16.7
+      "gain": 1.5,
+      "killGain": 2.4,
+      "burnShare": 14.3
     },
     {
       "type": "ghoul",
@@ -327,13 +327,13 @@
       "wl": 5,
       "pl": 4,
       "build": "ember",
-      "dps": 670.2,
-      "burn": 89.2,
+      "dps": 663.8,
+      "burn": 73.6,
       "kills": 327.3,
       "burning": 0,
-      "gain": 14.6,
+      "gain": 13.5,
       "killGain": 17.2,
-      "burnShare": 13.3
+      "burnShare": 11.1
     },
     {
       "type": "ghoul",
@@ -417,13 +417,13 @@
       "wl": 5,
       "pl": 4,
       "build": "ember+ashseal",
-      "dps": 728.8,
-      "burn": 190.3,
-      "kills": 362,
-      "burning": 0.44,
-      "gain": 24.6,
-      "killGain": 29.6,
-      "burnShare": 26.1
+      "dps": 718.3,
+      "burn": 157.7,
+      "kills": 356,
+      "burning": 0.45,
+      "gain": 22.8,
+      "killGain": 27.4,
+      "burnShare": 22
     },
     {
       "type": "ghoul",
@@ -462,13 +462,13 @@
       "wl": 5,
       "pl": 5,
       "build": "ember",
-      "dps": 1143.8,
-      "burn": 270.6,
-      "kills": 166.7,
+      "dps": 1103.3,
+      "burn": 215.3,
+      "kills": 160.7,
       "burning": 0,
-      "gain": 21.9,
-      "killGain": 35.2,
-      "burnShare": 23.7
+      "gain": 17.5,
+      "killGain": 30.3,
+      "burnShare": 19.5
     },
     {
       "type": "ghoul",
@@ -552,13 +552,13 @@
       "wl": 5,
       "pl": 5,
       "build": "ember+ashseal",
-      "dps": 1370.7,
-      "burn": 576.2,
-      "kills": 204.7,
-      "burning": 0.6,
-      "gain": 46,
-      "killGain": 66,
-      "burnShare": 42
+      "dps": 1287.7,
+      "burn": 464,
+      "kills": 194.7,
+      "burning": 0.62,
+      "gain": 37.2,
+      "killGain": 57.9,
+      "burnShare": 36
     },
     {
       "type": "ghoul",
@@ -597,13 +597,13 @@
       "wl": 2,
       "pl": 1,
       "build": "ember",
-      "dps": 27.3,
-      "burn": 0.9,
+      "dps": 27.2,
+      "burn": 0.7,
       "kills": 38,
       "burning": 0,
-      "gain": 1.4,
+      "gain": 1,
       "killGain": 0,
-      "burnShare": 3.3
+      "burnShare": 2.6
     },
     {
       "type": "ghoul",
@@ -687,13 +687,13 @@
       "wl": 2,
       "pl": 1,
       "build": "ember+ashseal",
-      "dps": 37.9,
-      "burn": 12.2,
-      "kills": 44,
-      "burning": 0.52,
-      "gain": 40.7,
-      "killGain": 15.8,
-      "burnShare": 32.2
+      "dps": 37.8,
+      "burn": 12.6,
+      "kills": 45.3,
+      "burning": 0.49,
+      "gain": 40.4,
+      "killGain": 19.2,
+      "burnShare": 33.3
     },
     {
       "type": "ghoul",
@@ -732,13 +732,13 @@
       "wl": 3,
       "pl": 2,
       "build": "ember",
-      "dps": 105.7,
-      "burn": 11.3,
+      "dps": 103.5,
+      "burn": 8.4,
       "kills": 92.7,
       "burning": 0,
-      "gain": 13.8,
+      "gain": 11.4,
       "killGain": 13,
-      "burnShare": 10.7
+      "burnShare": 8.1
     },
     {
       "type": "ghoul",
@@ -822,13 +822,13 @@
       "wl": 3,
       "pl": 2,
       "build": "ember+ashseal",
-      "dps": 129.8,
-      "burn": 36.8,
-      "kills": 118,
-      "burning": 0.53,
-      "gain": 39.8,
-      "killGain": 43.9,
-      "burnShare": 28.4
+      "dps": 121.1,
+      "burn": 27.5,
+      "kills": 105.3,
+      "burning": 0.56,
+      "gain": 30.4,
+      "killGain": 28.4,
+      "burnShare": 22.7
     },
     {
       "type": "ghoul",
@@ -867,13 +867,13 @@
       "wl": 5,
       "pl": 4,
       "build": "ember",
-      "dps": 449.6,
-      "burn": 81.5,
-      "kills": 217.3,
+      "dps": 410.1,
+      "burn": 59.7,
+      "kills": 192,
       "burning": 0,
-      "gain": 24.8,
-      "killGain": 28.3,
-      "burnShare": 18.1
+      "gain": 13.8,
+      "killGain": 13.4,
+      "burnShare": 14.6
     },
     {
       "type": "ghoul",
@@ -957,13 +957,13 @@
       "wl": 5,
       "pl": 4,
       "build": "ember+ashseal",
-      "dps": 560.4,
-      "burn": 200.2,
-      "kills": 265.3,
-      "burning": 0.54,
-      "gain": 55.5,
-      "killGain": 56.7,
-      "burnShare": 35.7
+      "dps": 538.1,
+      "burn": 157.8,
+      "kills": 259.3,
+      "burning": 0.53,
+      "gain": 49.3,
+      "killGain": 53.1,
+      "burnShare": 29.3
     },
     {
       "type": "ghoul",
@@ -1002,13 +1002,13 @@
       "wl": 5,
       "pl": 5,
       "build": "ember",
-      "dps": 539.2,
-      "burn": 137.1,
-      "kills": 64,
+      "dps": 512.1,
+      "burn": 103.3,
+      "kills": 63.3,
       "burning": 0,
-      "gain": 31.2,
-      "killGain": 20,
-      "burnShare": 25.4
+      "gain": 24.7,
+      "killGain": 18.7,
+      "burnShare": 20.2
     },
     {
       "type": "ghoul",
@@ -1092,13 +1092,13 @@
       "wl": 5,
       "pl": 5,
       "build": "ember+ashseal",
-      "dps": 855.3,
-      "burn": 445,
-      "kills": 118,
-      "burning": 0.61,
-      "gain": 108.2,
-      "killGain": 121.2,
-      "burnShare": 52
+      "dps": 735.1,
+      "burn": 331.4,
+      "kills": 100,
+      "burning": 0.64,
+      "gain": 78.9,
+      "killGain": 87.5,
+      "burnShare": 45.1
     },
     {
       "type": "ghoul",
@@ -1137,13 +1137,13 @@
       "wl": 2,
       "pl": 1,
       "build": "ember",
-      "dps": 24.4,
-      "burn": 0.8,
+      "dps": 24.3,
+      "burn": 0.6,
       "kills": 32.7,
       "burning": 0,
-      "gain": 1.7,
+      "gain": 1.3,
       "killGain": 0.1,
-      "burnShare": 3.3
+      "burnShare": 2.5
     },
     {
       "type": "ghoul",
@@ -1227,13 +1227,13 @@
       "wl": 2,
       "pl": 1,
       "build": "ember+ashseal",
-      "dps": 34.1,
-      "burn": 11.6,
-      "kills": 42,
-      "burning": 0.54,
-      "gain": 42.1,
-      "killGain": 28.6,
-      "burnShare": 34
+      "dps": 33.9,
+      "burn": 11.2,
+      "kills": 41.3,
+      "burning": 0.52,
+      "gain": 41.3,
+      "killGain": 26.4,
+      "burnShare": 33
     },
     {
       "type": "ghoul",
@@ -1272,13 +1272,13 @@
       "wl": 3,
       "pl": 2,
       "build": "ember",
-      "dps": 69.9,
-      "burn": 7.3,
-      "kills": 56.7,
+      "dps": 67.8,
+      "burn": 5.4,
+      "kills": 55.3,
       "burning": 0,
-      "gain": 6.5,
-      "killGain": 2.5,
-      "burnShare": 10.4
+      "gain": 3.3,
+      "killGain": -0.1,
+      "burnShare": 8
     },
     {
       "type": "ghoul",
@@ -1362,13 +1362,13 @@
       "wl": 3,
       "pl": 2,
       "build": "ember+ashseal",
-      "dps": 83.5,
-      "burn": 23.7,
-      "kills": 73.3,
-      "burning": 0.48,
-      "gain": 27.3,
-      "killGain": 32.5,
-      "burnShare": 28.4
+      "dps": 79.3,
+      "burn": 19.2,
+      "kills": 65.3,
+      "burning": 0.52,
+      "gain": 20.9,
+      "killGain": 18,
+      "burnShare": 24.2
     },
     {
       "type": "ghoul",
@@ -1407,13 +1407,13 @@
       "wl": 5,
       "pl": 4,
       "build": "ember",
-      "dps": 426,
-      "burn": 74.8,
-      "kills": 206.7,
+      "dps": 407.3,
+      "burn": 56.9,
+      "kills": 190.7,
       "burning": 0,
-      "gain": 23,
-      "killGain": 28.7,
-      "burnShare": 17.6
+      "gain": 17.6,
+      "killGain": 18.7,
+      "burnShare": 14
     },
     {
       "type": "ghoul",
@@ -1497,13 +1497,13 @@
       "wl": 5,
       "pl": 4,
       "build": "ember+ashseal",
-      "dps": 577.6,
-      "burn": 223.9,
-      "kills": 276.7,
-      "burning": 0.5,
-      "gain": 66.8,
-      "killGain": 72.2,
-      "burnShare": 38.8
+      "dps": 508.2,
+      "burn": 157.4,
+      "kills": 248,
+      "burning": 0.53,
+      "gain": 46.7,
+      "killGain": 54.4,
+      "burnShare": 31
     },
     {
       "type": "ghoul",
@@ -1542,13 +1542,13 @@
       "wl": 5,
       "pl": 5,
       "build": "ember",
-      "dps": 501.4,
-      "burn": 122.9,
-      "kills": 70,
+      "dps": 472.8,
+      "burn": 92.9,
+      "kills": 66.7,
       "burning": 0,
-      "gain": 30.1,
-      "killGain": 29.6,
-      "burnShare": 24.5
+      "gain": 22.7,
+      "killGain": 23.5,
+      "burnShare": 19.6
     },
     {
       "type": "ghoul",
@@ -1632,13 +1632,13 @@
       "wl": 5,
       "pl": 5,
       "build": "ember+ashseal",
-      "dps": 873.4,
-      "burn": 501.6,
-      "kills": 124.7,
+      "dps": 728.8,
+      "burn": 354.6,
+      "kills": 104,
       "burning": 0.62,
-      "gain": 126.7,
-      "killGain": 130.9,
-      "burnShare": 57.4
+      "gain": 89.2,
+      "killGain": 92.6,
+      "burnShare": 48.7
     },
     {
       "type": "ghoul",
@@ -1767,13 +1767,13 @@
       "wl": 2,
       "pl": 1,
       "build": "ember+ashseal",
-      "dps": 224.6,
-      "burn": 22.2,
-      "kills": 405.3,
+      "dps": 217.7,
+      "burn": 18.6,
+      "kills": 390,
       "burning": 0.25,
-      "gain": 42,
-      "killGain": 49.4,
-      "burnShare": 9.9
+      "gain": 37.6,
+      "killGain": 43.7,
+      "burnShare": 8.5
     },
     {
       "type": "ghoul",
@@ -1812,13 +1812,13 @@
       "wl": 3,
       "pl": 2,
       "build": "ember",
-      "dps": 398.6,
-      "burn": 33.9,
-      "kills": 414.7,
-      "burning": 0.18,
-      "gain": 4.3,
-      "killGain": 5.4,
-      "burnShare": 8.5
+      "dps": 394.4,
+      "burn": 29,
+      "kills": 408,
+      "burning": 0.19,
+      "gain": 3.2,
+      "killGain": 3.7,
+      "burnShare": 7.4
     },
     {
       "type": "ghoul",
@@ -1902,13 +1902,13 @@
       "wl": 3,
       "pl": 2,
       "build": "ember+ashseal",
-      "dps": 414.9,
-      "burn": 51.1,
-      "kills": 432,
-      "burning": 0.24,
-      "gain": 8.6,
-      "killGain": 9.8,
-      "burnShare": 12.3
+      "dps": 425.8,
+      "burn": 48.2,
+      "kills": 440,
+      "burning": 0.26,
+      "gain": 11.4,
+      "killGain": 11.9,
+      "burnShare": 11.3
     },
     {
       "type": "ghoul",
@@ -1947,13 +1947,13 @@
       "wl": 5,
       "pl": 4,
       "build": "ember",
-      "dps": 1044.7,
-      "burn": 156.5,
-      "kills": 519.3,
-      "burning": 0.27,
-      "gain": 12.3,
-      "killGain": 12.6,
-      "burnShare": 15
+      "dps": 1043.1,
+      "burn": 126.4,
+      "kills": 524,
+      "burning": 0.25,
+      "gain": 12.1,
+      "killGain": 13.6,
+      "burnShare": 12.1
     },
     {
       "type": "ghoul",
@@ -2037,13 +2037,13 @@
       "wl": 5,
       "pl": 4,
       "build": "ember+ashseal",
-      "dps": 1209.5,
-      "burn": 275.1,
-      "kills": 606.7,
-      "burning": 0.32,
-      "gain": 30,
-      "killGain": 31.5,
-      "burnShare": 22.7
+      "dps": 1163.2,
+      "burn": 210.1,
+      "kills": 582.7,
+      "burning": 0.29,
+      "gain": 25,
+      "killGain": 26.3,
+      "burnShare": 18.1
     },
     {
       "type": "ghoul",
@@ -2082,13 +2082,13 @@
       "wl": 5,
       "pl": 5,
       "build": "ember",
-      "dps": 2059.1,
-      "burn": 498.9,
-      "kills": 320,
-      "burning": 0.5,
-      "gain": 17.4,
-      "killGain": 21.5,
-      "burnShare": 24.2
+      "dps": 2058.2,
+      "burn": 405.4,
+      "kills": 322.7,
+      "burning": 0.48,
+      "gain": 17.3,
+      "killGain": 22.5,
+      "burnShare": 19.7
     },
     {
       "type": "ghoul",
@@ -2172,13 +2172,13 @@
       "wl": 5,
       "pl": 5,
       "build": "ember+ashseal",
-      "dps": 2504.5,
-      "burn": 889.2,
-      "kills": 392,
-      "burning": 0.48,
-      "gain": 42.8,
-      "killGain": 48.9,
-      "burnShare": 35.5
+      "dps": 2459.4,
+      "burn": 780.6,
+      "kills": 382,
+      "burning": 0.46,
+      "gain": 40.2,
+      "killGain": 45.1,
+      "burnShare": 31.7
     },
     {
       "type": "ghoul",
@@ -2217,13 +2217,13 @@
       "wl": 2,
       "pl": 1,
       "build": "ember",
-      "dps": 264.4,
-      "burn": 48.5,
-      "kills": 473.3,
-      "burning": 0.28,
-      "gain": 0.1,
-      "killGain": 0.1,
-      "burnShare": 18.3
+      "dps": 264.2,
+      "burn": 45.7,
+      "kills": 472.7,
+      "burning": 0.29,
+      "gain": 0,
+      "killGain": 0,
+      "burnShare": 17.3
     },
     {
       "type": "ghoul",
@@ -2307,13 +2307,13 @@
       "wl": 2,
       "pl": 1,
       "build": "ember+ashseal",
-      "dps": 265.4,
-      "burn": 54.7,
-      "kills": 474.7,
+      "dps": 264.3,
+      "burn": 49.3,
+      "kills": 471.3,
       "burning": 0.31,
-      "gain": 0.5,
-      "killGain": 0.4,
-      "burnShare": 20.6
+      "gain": 0.1,
+      "killGain": -0.3,
+      "burnShare": 18.7
     },
     {
       "type": "ghoul",
@@ -2352,13 +2352,13 @@
       "wl": 3,
       "pl": 2,
       "build": "ember",
-      "dps": 402.2,
-      "burn": 119.2,
-      "kills": 418.7,
-      "burning": 0.37,
-      "gain": 2.1,
-      "killGain": 3.8,
-      "burnShare": 29.6
+      "dps": 399.7,
+      "burn": 113,
+      "kills": 413.3,
+      "burning": 0.38,
+      "gain": 1.5,
+      "killGain": 2.5,
+      "burnShare": 28.3
     },
     {
       "type": "ghoul",
@@ -2442,13 +2442,13 @@
       "wl": 3,
       "pl": 2,
       "build": "ember+ashseal",
-      "dps": 406.2,
-      "burn": 122.7,
-      "kills": 422,
+      "dps": 402.4,
+      "burn": 116,
+      "kills": 417.3,
       "burning": 0.39,
-      "gain": 3.1,
-      "killGain": 4.6,
-      "burnShare": 30.2
+      "gain": 2.1,
+      "killGain": 3.5,
+      "burnShare": 28.8
     },
     {
       "type": "ghoul",
@@ -2487,13 +2487,13 @@
       "wl": 5,
       "pl": 4,
       "build": "ember",
-      "dps": 855,
-      "burn": 269.7,
-      "kills": 427.3,
+      "dps": 847.9,
+      "burn": 241.2,
+      "kills": 424,
       "burning": 0.41,
-      "gain": 6.3,
-      "killGain": 9.6,
-      "burnShare": 31.5
+      "gain": 5.4,
+      "killGain": 8.7,
+      "burnShare": 28.4
     },
     {
       "type": "ghoul",
@@ -2577,13 +2577,13 @@
       "wl": 5,
       "pl": 4,
       "build": "ember+ashseal",
-      "dps": 905.6,
-      "burn": 334.5,
-      "kills": 446.7,
+      "dps": 875.5,
+      "burn": 283.2,
+      "kills": 434.7,
       "burning": 0.41,
-      "gain": 12.6,
-      "killGain": 14.5,
-      "burnShare": 36.9
+      "gain": 8.9,
+      "killGain": 11.5,
+      "burnShare": 32.3
     },
     {
       "type": "ghoul",
@@ -2622,13 +2622,13 @@
       "wl": 5,
       "pl": 5,
       "build": "ember",
-      "dps": 1478.9,
-      "burn": 638.3,
-      "kills": 226,
-      "burning": 0.68,
-      "gain": 30.8,
-      "killGain": 25.6,
-      "burnShare": 43.2
+      "dps": 1421.1,
+      "burn": 560.1,
+      "kills": 194,
+      "burning": 0.69,
+      "gain": 25.7,
+      "killGain": 7.8,
+      "burnShare": 39.4
     },
     {
       "type": "ghoul",
@@ -2712,13 +2712,13 @@
       "wl": 5,
       "pl": 5,
       "build": "ember+ashseal",
-      "dps": 1521.8,
-      "burn": 703.9,
-      "kills": 238,
-      "burning": 0.66,
-      "gain": 34.6,
-      "killGain": 32.2,
-      "burnShare": 46.3
+      "dps": 1448.5,
+      "burn": 599.7,
+      "kills": 206.7,
+      "burning": 0.68,
+      "gain": 28.1,
+      "killGain": 14.8,
+      "burnShare": 41.4
     },
     {
       "type": "ghoul",
@@ -2757,13 +2757,13 @@
       "wl": 2,
       "pl": 1,
       "build": "ember",
-      "dps": 101.2,
-      "burn": 6.3,
+      "dps": 95.8,
+      "burn": 4.7,
       "kills": 16,
       "burning": 0,
-      "gain": 7.1,
+      "gain": 1.4,
       "killGain": 0,
-      "burnShare": 6.2
+      "burnShare": 4.9
     },
     {
       "type": "brute",
@@ -2847,13 +2847,13 @@
       "wl": 2,
       "pl": 1,
       "build": "ember+ashseal",
-      "dps": 103.2,
-      "burn": 11.7,
+      "dps": 102.6,
+      "burn": 10,
       "kills": 16,
       "burning": 0.57,
-      "gain": 9.2,
+      "gain": 8.6,
       "killGain": 0,
-      "burnShare": 11.3
+      "burnShare": 9.7
     },
     {
       "type": "brute",
@@ -2892,13 +2892,13 @@
       "wl": 3,
       "pl": 2,
       "build": "ember",
-      "dps": 214.6,
-      "burn": 25.8,
-      "kills": 17.3,
+      "dps": 207.9,
+      "burn": 19.5,
+      "kills": 18,
       "burning": 0,
-      "gain": 12.9,
-      "killGain": 8.1,
-      "burnShare": 12
+      "gain": 9.3,
+      "killGain": 12.5,
+      "burnShare": 9.4
     },
     {
       "type": "brute",
@@ -2982,13 +2982,13 @@
       "wl": 3,
       "pl": 2,
       "build": "ember+ashseal",
-      "dps": 221.5,
-      "burn": 34.7,
-      "kills": 25.3,
+      "dps": 217.2,
+      "burn": 28.3,
+      "kills": 21.3,
       "burning": 0.63,
-      "gain": 16.5,
-      "killGain": 58.1,
-      "burnShare": 15.7
+      "gain": 14.2,
+      "killGain": 33.1,
+      "burnShare": 13
     },
     {
       "type": "brute",
@@ -3027,13 +3027,13 @@
       "wl": 5,
       "pl": 4,
       "build": "ember",
-      "dps": 452,
-      "burn": 101,
-      "kills": 20.7,
+      "dps": 434.8,
+      "burn": 77.1,
+      "kills": 17.3,
       "burning": 0,
-      "gain": 27.2,
-      "killGain": 29.4,
-      "burnShare": 22.3
+      "gain": 22.4,
+      "killGain": 8.1,
+      "burnShare": 17.7
     },
     {
       "type": "brute",
@@ -3117,13 +3117,13 @@
       "wl": 5,
       "pl": 4,
       "build": "ember+ashseal",
-      "dps": 465.1,
-      "burn": 118.6,
-      "kills": 27.3,
-      "burning": 0.76,
-      "gain": 30.9,
-      "killGain": 70.6,
-      "burnShare": 25.5
+      "dps": 446.6,
+      "burn": 93.3,
+      "kills": 22,
+      "burning": 0.77,
+      "gain": 25.7,
+      "killGain": 37.5,
+      "burnShare": 20.9
     },
     {
       "type": "brute",
@@ -3162,13 +3162,13 @@
       "wl": 5,
       "pl": 5,
       "build": "ember",
-      "dps": 549.7,
-      "burn": 150.1,
+      "dps": 512.2,
+      "burn": 112.6,
       "kills": 0,
       "burning": 0,
-      "gain": 37.6,
+      "gain": 28.2,
       "killGain": null,
-      "burnShare": 27.3
+      "burnShare": 22
     },
     {
       "type": "brute",
@@ -3252,13 +3252,13 @@
       "wl": 5,
       "pl": 5,
       "build": "ember+ashseal",
-      "dps": 569.5,
-      "burn": 169.9,
+      "dps": 530.9,
+      "burn": 131.3,
       "kills": 0,
       "burning": 0.85,
-      "gain": 42.5,
+      "gain": 32.9,
       "killGain": null,
-      "burnShare": 29.8
+      "burnShare": 24.7
     },
     {
       "type": "brute",
@@ -3297,13 +3297,13 @@
       "wl": 2,
       "pl": 1,
       "build": "ember",
-      "dps": 30.3,
-      "burn": 2,
+      "dps": 29.7,
+      "burn": 1.5,
       "kills": 6,
       "burning": 0,
-      "gain": 6.4,
+      "gain": 4.3,
       "killGain": 28.6,
-      "burnShare": 6.6
+      "burnShare": 5.1
     },
     {
       "type": "brute",
@@ -3387,13 +3387,13 @@
       "wl": 2,
       "pl": 1,
       "build": "ember+ashseal",
-      "dps": 34,
-      "burn": 5.5,
+      "dps": 32.5,
+      "burn": 4.2,
       "kills": 6,
-      "burning": 0.35,
-      "gain": 19.4,
+      "burning": 0.32,
+      "gain": 14.1,
       "killGain": 28.6,
-      "burnShare": 16.2
+      "burnShare": 12.9
     },
     {
       "type": "brute",
@@ -3432,13 +3432,13 @@
       "wl": 3,
       "pl": 2,
       "build": "ember",
-      "dps": 124.3,
-      "burn": 15.1,
-      "kills": 14.7,
+      "dps": 120.4,
+      "burn": 11.3,
+      "kills": 13.3,
       "burning": 0,
-      "gain": 12.7,
-      "killGain": 16.1,
-      "burnShare": 12.1
+      "gain": 9.2,
+      "killGain": 5,
+      "burnShare": 9.4
     },
     {
       "type": "brute",
@@ -3522,13 +3522,13 @@
       "wl": 3,
       "pl": 2,
       "build": "ember+ashseal",
-      "dps": 140.2,
-      "burn": 30.9,
-      "kills": 16,
-      "burning": 0.5,
-      "gain": 27.1,
-      "killGain": 26.3,
-      "burnShare": 22
+      "dps": 130.5,
+      "burn": 22.2,
+      "kills": 14.7,
+      "burning": 0.51,
+      "gain": 18.3,
+      "killGain": 16.1,
+      "burnShare": 17
     },
     {
       "type": "brute",
@@ -3567,13 +3567,13 @@
       "wl": 5,
       "pl": 4,
       "build": "ember",
-      "dps": 551.5,
-      "burn": 116,
-      "kills": 34,
+      "dps": 535.9,
+      "burn": 89.6,
+      "kills": 32.7,
       "burning": 0,
-      "gain": 22.2,
-      "killGain": 27.5,
-      "burnShare": 21
+      "gain": 18.8,
+      "killGain": 22.6,
+      "burnShare": 16.7
     },
     {
       "type": "brute",
@@ -3657,13 +3657,13 @@
       "wl": 5,
       "pl": 4,
       "build": "ember+ashseal",
-      "dps": 671.2,
-      "burn": 230.2,
-      "kills": 41.3,
-      "burning": 0.58,
-      "gain": 48.7,
-      "killGain": 54.9,
-      "burnShare": 34.3
+      "dps": 594.5,
+      "burn": 155.3,
+      "kills": 36,
+      "burning": 0.59,
+      "gain": 31.7,
+      "killGain": 35,
+      "burnShare": 26.1
     },
     {
       "type": "brute",
@@ -3702,13 +3702,13 @@
       "wl": 5,
       "pl": 5,
       "build": "ember",
-      "dps": 657.6,
-      "burn": 172.9,
-      "kills": 12,
+      "dps": 609.5,
+      "burn": 129.3,
+      "kills": 10.7,
       "burning": 0,
-      "gain": 35.8,
-      "killGain": 100,
-      "burnShare": 26.3
+      "gain": 25.9,
+      "killGain": 78.3,
+      "burnShare": 21.2
     },
     {
       "type": "brute",
@@ -3792,13 +3792,13 @@
       "wl": 5,
       "pl": 5,
       "build": "ember+ashseal",
-      "dps": 715.4,
-      "burn": 235.8,
-      "kills": 12,
-      "burning": 0.47,
-      "gain": 47.7,
-      "killGain": 100,
-      "burnShare": 33
+      "dps": 655.3,
+      "burn": 175.8,
+      "kills": 11.3,
+      "burning": 0.5,
+      "gain": 35.3,
+      "killGain": 88.3,
+      "burnShare": 26.8
     },
     {
       "type": "brute",
@@ -3837,13 +3837,13 @@
       "wl": 2,
       "pl": 1,
       "build": "ember",
-      "dps": 26.8,
-      "burn": 1.8,
+      "dps": 26.7,
+      "burn": 1.3,
       "kills": 5.3,
       "burning": 0,
-      "gain": 6,
+      "gain": 5.6,
       "killGain": 13.6,
-      "burnShare": 6.7
+      "burnShare": 4.9
     },
     {
       "type": "brute",
@@ -3927,13 +3927,13 @@
       "wl": 2,
       "pl": 1,
       "build": "ember+ashseal",
-      "dps": 30,
-      "burn": 4.8,
+      "dps": 28.6,
+      "burn": 3.7,
       "kills": 5.3,
-      "burning": 0.32,
-      "gain": 18.7,
+      "burning": 0.31,
+      "gain": 13.1,
       "killGain": 13.6,
-      "burnShare": 16
+      "burnShare": 12.9
     },
     {
       "type": "brute",
@@ -3972,13 +3972,13 @@
       "wl": 3,
       "pl": 2,
       "build": "ember",
-      "dps": 78.3,
-      "burn": 9.8,
+      "dps": 77.3,
+      "burn": 7.4,
       "kills": 8,
       "burning": 0,
-      "gain": 12.9,
+      "gain": 11.5,
       "killGain": 0,
-      "burnShare": 12.5
+      "burnShare": 9.6
     },
     {
       "type": "brute",
@@ -4062,13 +4062,13 @@
       "wl": 3,
       "pl": 2,
       "build": "ember+ashseal",
-      "dps": 88.3,
-      "burn": 18.4,
-      "kills": 9.3,
-      "burning": 0.4,
-      "gain": 27.3,
-      "killGain": 16.3,
-      "burnShare": 20.8
+      "dps": 83.3,
+      "burn": 14.1,
+      "kills": 8,
+      "burning": 0.42,
+      "gain": 20.1,
+      "killGain": 0,
+      "burnShare": 16.9
     },
     {
       "type": "brute",
@@ -4107,13 +4107,13 @@
       "wl": 5,
       "pl": 4,
       "build": "ember",
-      "dps": 498.6,
-      "burn": 103.3,
-      "kills": 30.7,
+      "dps": 470,
+      "burn": 77.7,
+      "kills": 28.7,
       "burning": 0,
-      "gain": 28,
-      "killGain": 31.6,
-      "burnShare": 20.7
+      "gain": 20.6,
+      "killGain": 23,
+      "burnShare": 16.5
     },
     {
       "type": "brute",
@@ -4197,13 +4197,13 @@
       "wl": 5,
       "pl": 4,
       "build": "ember+ashseal",
-      "dps": 585.8,
-      "burn": 193.7,
-      "kills": 36,
-      "burning": 0.6,
-      "gain": 50.3,
-      "killGain": 54.3,
-      "burnShare": 33.1
+      "dps": 544.9,
+      "burn": 152.4,
+      "kills": 33.3,
+      "burning": 0.63,
+      "gain": 39.8,
+      "killGain": 42.7,
+      "burnShare": 28
     },
     {
       "type": "brute",
@@ -4242,13 +4242,13 @@
       "wl": 5,
       "pl": 5,
       "build": "ember",
-      "dps": 547.8,
-      "burn": 143.2,
-      "kills": 6.7,
+      "dps": 511.6,
+      "burn": 107.7,
+      "kills": 6,
       "burning": 0,
-      "gain": 35.2,
-      "killGain": 11.7,
-      "burnShare": 26.1
+      "gain": 26.3,
+      "killGain": 0,
+      "burnShare": 21.1
     },
     {
       "type": "brute",
@@ -4332,13 +4332,13 @@
       "wl": 5,
       "pl": 5,
       "build": "ember+ashseal",
-      "dps": 595.7,
-      "burn": 191,
-      "kills": 8.7,
+      "dps": 542.9,
+      "burn": 138.7,
+      "kills": 6.7,
       "burning": 0.51,
-      "gain": 47,
-      "killGain": 45,
-      "burnShare": 32.1
+      "gain": 34,
+      "killGain": 11.7,
+      "burnShare": 25.5
     },
     {
       "type": "brute",
@@ -4377,13 +4377,13 @@
       "wl": 2,
       "pl": 1,
       "build": "ember",
-      "dps": 112.2,
-      "burn": 23.1,
+      "dps": 105.1,
+      "burn": 20.2,
       "kills": 16,
-      "burning": 0.75,
-      "gain": 8.9,
+      "burning": 0.77,
+      "gain": 2,
       "killGain": 0,
-      "burnShare": 20.6
+      "burnShare": 19.2
     },
     {
       "type": "brute",
@@ -4467,13 +4467,13 @@
       "wl": 2,
       "pl": 1,
       "build": "ember+ashseal",
-      "dps": 133.9,
-      "burn": 28.3,
-      "kills": 31.3,
-      "burning": 0.73,
-      "gain": 30,
-      "killGain": 95.6,
-      "burnShare": 21.1
+      "dps": 131.8,
+      "burn": 24.8,
+      "kills": 30.7,
+      "burning": 0.74,
+      "gain": 27.9,
+      "killGain": 91.9,
+      "burnShare": 18.8
     },
     {
       "type": "brute",
@@ -4512,13 +4512,13 @@
       "wl": 3,
       "pl": 2,
       "build": "ember",
-      "dps": 242.3,
-      "burn": 55.6,
-      "kills": 32,
-      "burning": 0.75,
-      "gain": 14,
-      "killGain": 60,
-      "burnShare": 22.9
+      "dps": 230,
+      "burn": 46.5,
+      "kills": 28.7,
+      "burning": 0.78,
+      "gain": 8.2,
+      "killGain": 43.5,
+      "burnShare": 20.2
     },
     {
       "type": "brute",
@@ -4602,13 +4602,13 @@
       "wl": 3,
       "pl": 2,
       "build": "ember+ashseal",
-      "dps": 311.2,
-      "burn": 72.1,
-      "kills": 36.7,
+      "dps": 296.9,
+      "burn": 56.1,
+      "kills": 34.7,
       "burning": 0.74,
-      "gain": 46.4,
-      "killGain": 83.5,
-      "burnShare": 23.2
+      "gain": 39.7,
+      "killGain": 73.5,
+      "burnShare": 18.9
     },
     {
       "type": "brute",
@@ -4647,13 +4647,13 @@
       "wl": 5,
       "pl": 4,
       "build": "ember",
-      "dps": 732.6,
-      "burn": 220.9,
-      "kills": 46,
-      "burning": 0.77,
-      "gain": 31.1,
-      "killGain": 43.8,
-      "burnShare": 30.2
+      "dps": 685.9,
+      "burn": 177.6,
+      "kills": 39.3,
+      "burning": 0.78,
+      "gain": 22.7,
+      "killGain": 22.8,
+      "burnShare": 25.9
     },
     {
       "type": "brute",
@@ -4737,13 +4737,13 @@
       "wl": 5,
       "pl": 4,
       "build": "ember+ashseal",
-      "dps": 963.2,
-      "burn": 272.6,
-      "kills": 60,
-      "burning": 0.7,
-      "gain": 72.3,
-      "killGain": 87.5,
-      "burnShare": 28.3
+      "dps": 884.7,
+      "burn": 219.2,
+      "kills": 54.7,
+      "burning": 0.71,
+      "gain": 58.3,
+      "killGain": 70.9,
+      "burnShare": 24.8
     },
     {
       "type": "brute",
@@ -4782,13 +4782,13 @@
       "wl": 5,
       "pl": 5,
       "build": "ember",
-      "dps": 1038.2,
-      "burn": 375,
+      "dps": 959,
+      "burn": 290.7,
       "kills": 16,
       "burning": 0.86,
-      "gain": 42,
+      "gain": 31.2,
       "killGain": 41.2,
-      "burnShare": 36.1
+      "burnShare": 30.3
     },
     {
       "type": "brute",
@@ -4872,13 +4872,13 @@
       "wl": 5,
       "pl": 5,
       "build": "ember+ashseal",
-      "dps": 1395.1,
-      "burn": 489.6,
+      "dps": 1278.1,
+      "burn": 380.5,
       "kills": 16,
-      "burning": 0.87,
-      "gain": 90.9,
+      "burning": 0.89,
+      "gain": 74.9,
       "killGain": 41.2,
-      "burnShare": 35.1
+      "burnShare": 29.8
     },
     {
       "type": "brute",
@@ -4917,13 +4917,13 @@
       "wl": 2,
       "pl": 1,
       "build": "ember",
-      "dps": 148.5,
-      "burn": 47.6,
+      "dps": 146.1,
+      "burn": 45.2,
       "kills": 32,
-      "burning": 0.75,
-      "gain": 7.9,
+      "burning": 0.76,
+      "gain": 6.1,
       "killGain": 0,
-      "burnShare": 32.1
+      "burnShare": 30.9
     },
     {
       "type": "brute",
@@ -5007,13 +5007,13 @@
       "wl": 2,
       "pl": 1,
       "build": "ember+ashseal",
-      "dps": 148.5,
-      "burn": 47.6,
+      "dps": 146.1,
+      "burn": 45.2,
       "kills": 32,
-      "burning": 0.75,
-      "gain": 7.9,
+      "burning": 0.76,
+      "gain": 6.1,
       "killGain": 0,
-      "burnShare": 32.1
+      "burnShare": 30.9
     },
     {
       "type": "brute",
@@ -5052,13 +5052,13 @@
       "wl": 3,
       "pl": 2,
       "build": "ember",
-      "dps": 225.2,
-      "burn": 88.3,
-      "kills": 27.3,
-      "burning": 0.85,
-      "gain": 17,
-      "killGain": 70.6,
-      "burnShare": 39.2
+      "dps": 218.4,
+      "burn": 80.4,
+      "kills": 18,
+      "burning": 0.84,
+      "gain": 13.5,
+      "killGain": 12.5,
+      "burnShare": 36.8
     },
     {
       "type": "brute",
@@ -5142,13 +5142,13 @@
       "wl": 3,
       "pl": 2,
       "build": "ember+ashseal",
-      "dps": 227.4,
-      "burn": 90.5,
-      "kills": 27.3,
-      "burning": 0.85,
-      "gain": 18.2,
-      "killGain": 70.6,
-      "burnShare": 39.8
+      "dps": 218.4,
+      "burn": 80.4,
+      "kills": 18,
+      "burning": 0.84,
+      "gain": 13.5,
+      "killGain": 12.5,
+      "burnShare": 36.8
     },
     {
       "type": "brute",
@@ -5187,13 +5187,13 @@
       "wl": 5,
       "pl": 4,
       "build": "ember",
-      "dps": 473.9,
-      "burn": 208.6,
-      "kills": 32,
-      "burning": 0.83,
-      "gain": 32.8,
-      "killGain": 100,
-      "burnShare": 44
+      "dps": 456.6,
+      "burn": 183.2,
+      "kills": 18,
+      "burning": 0.85,
+      "gain": 28,
+      "killGain": 12.5,
+      "burnShare": 40.1
     },
     {
       "type": "brute",
@@ -5277,13 +5277,13 @@
       "wl": 5,
       "pl": 4,
       "build": "ember+ashseal",
-      "dps": 473.9,
-      "burn": 208.6,
-      "kills": 32,
-      "burning": 0.83,
-      "gain": 32.8,
-      "killGain": 100,
-      "burnShare": 44
+      "dps": 459.6,
+      "burn": 186.1,
+      "kills": 18,
+      "burning": 0.85,
+      "gain": 28.8,
+      "killGain": 12.5,
+      "burnShare": 40.5
     },
     {
       "type": "brute",
@@ -5322,13 +5322,13 @@
       "wl": 5,
       "pl": 5,
       "build": "ember",
-      "dps": 574.6,
-      "burn": 282.9,
+      "dps": 526.6,
+      "burn": 234.9,
       "kills": 0,
       "burning": 0.94,
-      "gain": 50.2,
+      "gain": 37.6,
       "killGain": null,
-      "burnShare": 49.2
+      "burnShare": 44.6
     },
     {
       "type": "brute",
@@ -5412,13 +5412,13 @@
       "wl": 5,
       "pl": 5,
       "build": "ember+ashseal",
-      "dps": 574.6,
-      "burn": 282.9,
+      "dps": 526.6,
+      "burn": 234.9,
       "kills": 0,
       "burning": 0.94,
-      "gain": 50.2,
+      "gain": 37.6,
       "killGain": null,
-      "burnShare": 49.2
+      "burnShare": 44.6
     },
     {
       "type": "brute",
