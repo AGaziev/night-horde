@@ -79,7 +79,7 @@ function force(r, lord, beats) {
 }
 
 assert.equal(GAME_VERSION, 'v46');
-assert.equal(PROTO, 39); // #208 the waltz telegraphs
+assert.equal(PROTO, 40); // #208 wave 2: «Капкан» (`tug`)
 
 // --- 1. schedule ---
 {
@@ -317,6 +317,7 @@ assert.equal(PROTO, 39); // #208 the waltz telegraphs
 		assert.ok(snap[7] > 0 && snap[8] === O.r && snap.length === 9, `sent: ${snap}`);
 		a.x = lord.x + O.r - 30; a.y = lord.y;
 		b.x = lord.x - O.r - 80; b.y = lord.y;
+		a.dawnT = b.dawnT = 0; // the window alone (b stepped out of the disc: a «Рассветная метка» of his own)
 		assert.ok(close(r.hurtEnemy(lord, 100, a), 100 * O.mul, 0.01), 'near: the bonus');
 		assert.ok(close(r.hurtEnemy(lord, 100, b), 100, 0.01), 'far: plain');
 		assert.ok(fxOf(r, 'lopen').some((f) => f[5] === O.r), 'the open fx with its radius');
@@ -512,6 +513,7 @@ assert.equal(PROTO, 39); // #208 the waltz telegraphs
 		run(q, A.steps.len / A.steps.speed, () => lq.bs === 'stun', true);
 		assert.ok(lq.bs === 'stun' && fxOf(q, 'lcrash').length === 1 && q.runLog.fin.crash === 1, 'stunned at the wall');
 		h.x = lq.x - 600; h.y = lq.y; // far away: the stun window is from anywhere
+		h.dawnT = 0;
 		assert.ok(close(q.hurtEnemy(lq, 100, h), 100 * O.crashMul, 0.01), 'the stun window from anywhere');
 		run(q, O.crash + 0.1, null, true);
 		assert.ok(lq.bs === 0 && fxOf(q, 'bline').length === q0 + 1, 'the rest of the steps skipped; he walks again');
@@ -749,6 +751,191 @@ assert.equal(PROTO, 39); // #208 the waltz telegraphs
 	console.log('7 duel (waltz): OK');
 }
 
+// --- 7b. #208 wave 2: «Капкан» (caught, tearing free A⇄D, an ally, rust, the punishment), «Цепь», «Метка», «Двойник»,
+// «Рассветная метка» ---
+{
+	const A = FINALE.atk, W = FINALE.waltz, D = FINALE.dawnMark;
+	for (const k of ['trap', 'chain', 'mark']) assert.ok(A[k].warn >= WARN_MIN, `${k} warned`);
+	const fresh = (n = 1, phase = 2) => {
+		const r = room(n);
+		const lord = toFight(r);
+		run(r, FINALE.lordSpawnWarn + 0.1);
+		lord.x = r.fin.cx; lord.y = r.fin.cy;
+		r.fin.phase = phase;
+		for (const h of r.heroes.values()) { h.hp = h.maxHp = 9999; h.iframes = 0; h.perk.readyAt = Infinity; }
+		return [r, lord];
+	};
+	const froms = (r) => {
+		const out = [], hurt = r.hurtPlayer.bind(r);
+		r.hurtPlayer = (h, dmg, from, ...rest) => { out.push([h.pid, from, dmg]); return hurt(h, dmg, from, ...rest); };
+		return out;
+	};
+	// «Капкан»: grey teeth under him; stayed — bitten and caught: stands, no dash; the caught are in the snapshot.
+	{
+		const [r, lord] = fresh(1);
+		const h = hero(r, 1);
+		h.x = lord.x + 250; h.y = lord.y;
+		const got = froms(r);
+		force(r, lord, [['trap']]);
+		run(r, dt, null, true);
+		const t = fxOf(r, 'ltrap').at(-1);
+		assert.ok(t && t[4] === A.trap.r && t[5] >= WARN_MIN, `the teeth ${t}`);
+		run(r, A.trap.warn + 0.05, null, true);
+		assert.ok(h.trap && got.some((g) => g[1] === 'boss:trap'), 'caught and bitten');
+		assert.ok(h.trap.need === A.trap.need[1] && fxOf(r, 'ltrapped').length === 1, 'needs the phase\'s changes of side');
+		const x0 = h.x;
+		r.handle(1, { t: 'pos', x: h.x + 40, y: h.y, fx: 1, fy: 0 });
+		run(r, dt, null, true);
+		assert.equal(h.x, x0, 'he stands while caught');
+		r.handle(1, { t: 'dash', x: 1, y: 0, run: r.runLog.id, request: 99, expiresAt: Date.now() + 1000 });
+		assert.ok(!h.dash, 'no dash out of it');
+		const snap = r.snapshot();
+		assert.ok(snap.trap?.[0]?.[0] === 1 && snap.trap[0][4] === A.trap.need[1], `sent: ${JSON.stringify(snap.trap)}`);
+		// Tearing free: only a change of side counts, at most `rate` a second.
+		r.handle(1, { t: 'tug', d: -1 });
+		r.handle(1, { t: 'tug', d: -1 });
+		assert.equal(h.trap.done, 1, 'the same side again does not count');
+		r.handle(1, { t: 'tug', d: 1 });
+		assert.equal(h.trap.done, 1, 'not faster than the rate');
+		for (let i = 0; h.trap && i < 60; i++) { run(r, 1 / A.trap.rate + 0.001, null, true); r.handle(1, { t: 'tug', d: i % 2 ? -1 : 1 }); }
+		assert.ok(!h.trap && fxOf(r, 'ltrapx').at(-1)[3] === 'escaped', 'torn free');
+		assert.ok(r.runLog.fin.trap.caught === 1 && r.runLog.fin.trap.escaped === 1, 'logged');
+		r.handle(1, { t: 'pos', x: h.x + 5, y: h.y, fx: 1, fy: 0 });
+		run(r, dt, null, true);
+		assert.ok(h.x > x0, 'he moves again');
+	}
+	// It rusts away by itself in `rust` s (solo: no guaranteed death); stepping out of the teeth in time — not caught.
+	{
+		const [r, lord] = fresh(1);
+		const h = hero(r, 1);
+		h.x = lord.x + 250; h.y = lord.y;
+		force(r, lord, [['trap']]);
+		run(r, A.trap.warn + 0.05, null, true);
+		assert.ok(h.trap);
+		run(r, A.trap.rust + 0.1, null, true);
+		assert.ok(!h.trap && r.runLog.fin.trap.rust === 1, 'rusted away ' + JSON.stringify([!!h.trap, r.runLog.fin.trap, fxOf(r, 'ltrapx').map((f) => f[3])]));
+		const [q, lq] = fresh(1);
+		const g = hero(q, 1);
+		g.x = lq.x + 250; g.y = lq.y;
+		force(q, lq, [['trap']]);
+		run(q, dt, null, true);
+		g.x += A.trap.r + PLAYER_RADIUS + 5;
+		run(q, A.trap.warn + 0.05, null, true);
+		assert.ok(!g.trap && g.dawnN === 1, 'stepped out: free, and a «Рассветная метка» for it');
+	}
+	// A group: never all of them; an ally standing next to the caught one frees him; the next beat punishes him.
+	{
+		const [r, lord] = fresh(2, 3);
+		const [a, b] = [hero(r, 1), hero(r, 2)];
+		a.x = lord.x + 250; a.y = lord.y; b.x = lord.x - 250; b.y = lord.y;
+		force(r, lord, [['trap'], ['pincer']]);
+		run(r, dt, null, true);
+		assert.equal(fxOf(r, 'ltrap').length, 1, 'a pair: one trap (never both)');
+		run(r, A.trap.warn + 0.05, null, true);
+		const c = a.trap ? a : b, ally = c === a ? b : a;
+		assert.ok(c.trap, 'one is caught');
+		run(r, W.step + 0.05, null, true);
+		const zs = fxOf(r, 'warn').filter((f) => f[4] === A.pincer.r);
+		assert.ok(zs.some((f) => Math.hypot(f[2] - c.x, f[3] - c.y) < 2), 'the next beat — darkness on the caught one');
+		ally.x = c.x + 40; ally.y = c.y;
+		run(r, A.trap.freeT + 0.1, null, true);
+		assert.ok(!c.trap && fxOf(r, 'ltrapx').at(-1)[3] === 'freed' && r.runLog.fin.trap.freed === 1, 'the ally broke the chain');
+	}
+	// Heroes who closed up for «Цепь» stand in one circle: a pair — one caught, a four — two, always one left free; then
+	// the free one breaks the chain (PR #259 review).
+	for (const [n, phase, held] of [[2, 2, 1], [4, 3, 2], [4, 2, 2]]) {
+		const [r, lord] = fresh(n, phase);
+		const hs = [...r.heroes.values()];
+		hs.forEach((h, i) => { h.x = lord.x + 250 + (i % 2) * 20; h.y = lord.y + Math.floor(i / 2) * 20; });
+		force(r, lord, [['chain'], ['trap'], ['pincer']]);
+		run(r, A.chain.warn + W.step + A.trap.warn + 0.1, null, true);
+		const caught = hs.filter((h) => h.trap);
+		assert.ok(fxOf(r, 'ltrap').length >= 1, `${n}: a trap was thrown`);
+		assert.equal(caught.length, Math.min(held, n - 1), `${n} heroes close together: ${caught.length} caught`);
+		assert.ok(hs.some((h) => !h.trap && h.st === 0), `${n}: one is left free`);
+		const free = hs.find((h) => !h.trap), c = caught[0];
+		free.x = c.x + 30; free.y = c.y;
+		run(r, A.trap.freeT + 0.1, null, true);
+		assert.ok(!c.trap, `${n}: the free one broke the chain`);
+	}
+	// «Цепь»: farther than max apart when it lands — both hurt; close — nobody.
+	for (const [gap, hurt] of [[A.chain.max + 80, true], [A.chain.max - 80, false]]) {
+		const [r, lord] = fresh(2);
+		const [a, b] = [hero(r, 1), hero(r, 2)];
+		a.x = lord.x + 200; a.y = lord.y; b.x = a.x; b.y = a.y + gap;
+		const got = froms(r);
+		force(r, lord, [['chain']]);
+		run(r, dt, null, true);
+		const c = fxOf(r, 'lchain').at(-1);
+		assert.ok(c && [c[2], c[3]].sort().join() === '1,2' && c[4] >= WARN_MIN && c[5] === A.chain.max, `the chain ${c}`);
+		run(r, A.chain.warn + 0.05, null, true);
+		assert.deepEqual(got.filter((g) => g[1] === 'boss:chain').map((g) => g[0]).sort(), hurt ? [1, 2] : [], `apart ${gap}`);
+	}
+	// «Метка»: the marked bursts — an ally close by takes pct, the marked selfPct, one far away nothing; never all marked.
+	{
+		const [r, lord] = fresh(3);
+		const hs = [1, 2, 3].map((p) => hero(r, p));
+		hs.forEach((h, i) => { h.x = lord.x + 300; h.y = lord.y + i * 60; });
+		hs[2].y = lord.y + 600;
+		const got = froms(r);
+		force(r, lord, [['mark']]);
+		run(r, dt, null, true);
+		const m = fxOf(r, 'lmark');
+		assert.ok(m.length === 1 && m[0][3] === A.mark.r && m[0][4] >= WARN_MIN, `one mark of three ${m}`);
+		const marked = hero(r, m[0][2]);
+		for (const h of hs) if (h !== marked && h !== hs[2]) { h.x = marked.x + 60; h.y = marked.y; }
+		if (marked === hs[2]) for (const h of hs.slice(0, 2)) { h.x = marked.x + 60 * (h.pid); h.y = marked.y; }
+		run(r, A.mark.warn + 0.05, null, true);
+		const mk = got.filter((g) => g[1] === 'boss:mark');
+		const mine = mk.find((g) => g[0] === marked.pid);
+		assert.ok(mine && close(mine[2], A.mark.selfPct * marked.maxHp * r.finDmg, 1e-6), 'the marked: selfPct');
+		assert.ok(mk.some((g) => g[0] !== marked.pid && close(g[2], A.mark.pct * 9999 * r.finDmg, 1e-6)), 'an ally close by: pct');
+	}
+	// «Двойник» (solo, phase 2+): «Поклон» again from the far side of the hero, delay s later; not in phase 1 or a group.
+	for (const [n, phase, want] of [[1, 2, 2], [1, 1, 1], [2, 2, 1]]) {
+		const [r, lord] = fresh(n, phase);
+		const h = hero(r, 1);
+		h.x = lord.x + 150; h.y = lord.y;
+		if (n > 1) { hero(r, 2).x = lord.x + 400; hero(r, 2).y = lord.y; }
+		const n0 = fxOf(r, 'lcone').length;
+		force(r, lord, [['bow']]);
+		run(r, dt, null, true);
+		const cs = fxOf(r, 'lcone').slice(n0);
+		assert.equal(cs.length, want, `${n} heroes, phase ${phase}: ${cs.length} cones`);
+		if (want === 2) {
+			const d = cs.find((f) => Math.abs(f[2] - (2 * h.x - lord.x)) <= 1);
+			assert.ok(d && close(d[7], A.bow.warn + W.double.delay, 0.02) && fxOf(r, 'ldouble').length === 1, `the shadow's cone on the far side, later: ${d}`);
+		}
+	}
+	// «Рассветная метка»: each clean step out of a strike — +per to his damage on the Lord for life s, up to max stacks.
+	{
+		const [r, lord] = fresh(1);
+		const h = hero(r, 1);
+		for (let i = 0; i < D.max + 1; i++) {
+			h.x = lord.x + 100; h.y = lord.y; // in its way when it is warned…
+			force(r, lord, [['ebb']]);
+			run(r, dt, null, true);
+			h.x = lord.x + 400; // …and stepped out in time
+			run(r, FINALE.atk.ebb.warn + 0.1, null, true);
+		}
+		// Far away from the start it is no dodge: no stack.
+		const n0 = h.dawnN;
+		h.dawnT = 0;
+		force(r, lord, [['ebb']]);
+		run(r, FINALE.atk.ebb.warn + 0.2, null, true);
+		assert.ok(!(h.dawnT > r.time), 'not in its way — no mark');
+		h.dawnN = n0; h.dawnT = r.time + D.life;
+		assert.equal(h.dawnN, D.max, 'capped');
+		lord.bonusT = 0;
+		assert.ok(close(r.hurtEnemy(lord, 100, h), 100 * (1 + D.per * D.max), 0.01), 'stronger hits');
+		assert.ok(r.snapshot().dawn?.[0]?.[1] === D.max && r.runLog.fin.dawn >= D.max, 'sent and logged');
+		run(r, D.life + 0.1, null, true);
+		h.dawnT = Math.min(h.dawnT, r.time - 0.01);
+		assert.ok(close(r.hurtEnemy(lord, 100, h), 100, 0.01), 'gone after life s');
+	}
+	console.log('7b wave 2: OK');
+}
+
 // --- 8. the Lord is slain: dawn at once, grade 2 ---
 {
 	const r = room(2);
@@ -756,6 +943,7 @@ assert.equal(PROTO, 39); // #208 the waltz telegraphs
 	run(r, 10);
 	const a = hero(r, 1), b = hero(r, 2);
 	lord.bonusT = 0; // a plain hit, not one in the window after his attack
+	b.dawnT = 0; // …and without a «Рассветная метка»
 	r.hurtEnemy(lord, lord.maxHp * 0.3, b);
 	assert.ok(slay(r, lord, a), 'slain through the three phases');
 	assert.equal(r.state, 'play', 'the run ends at the end of the tick');
@@ -788,6 +976,7 @@ assert.equal(PROTO, 39); // #208 the waltz telegraphs
 	const lord = toFight(r);
 	run(r, 5);
 	lord.bonusT = 0; // a plain hit, not one in the window after his attack
+	hero(r, 1).dawnT = 0;
 	r.hurtEnemy(lord, lord.maxHp * 0.25, hero(r, 1));
 	run(r, 70);
 	const o = over(r);

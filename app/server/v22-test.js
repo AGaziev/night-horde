@@ -53,7 +53,7 @@ function makeStore(backend, t0 = Date.UTC(2026, 10, 10, 12)) {
 }
 
 assert.equal(GAME_VERSION, 'v46');
-assert.equal(PROTO, 39); // #208 the waltz telegraphs
+assert.equal(PROTO, 40); // #208 wave 2: «Капкан» (`tug`)
 
 // --- ids: only plain numbers are portal users ---
 assert.equal(bitrixUid('42'), '42');

@@ -83,7 +83,8 @@ for (let k = K0; k < K0 + RUNS; k++) {
 	const hits = Object.values(hitsBy).reduce((a, b) => a + b, 0);
 	const row = { k, n: N, grade: r.grade ?? 0, sec: F?.sec ?? null, hpLeft: F?.hpLeft ?? null, hits, hitsBy, downs, minHp: Math.round(minHp * 100) / 100,
 		takenPerHero: Math.round(taken / N), combos: F?.combos ?? null, crash: F?.crash ?? null, midnight: F?.midnight ?? null, phases: F?.phases ?? [],
-		window: F?.window?.sec ?? null, near: F?.window?.near ? Object.values(F.window.near).reduce((a, b) => a + b, 0) / N : null };
+		window: F?.window?.sec ?? null, near: F?.window?.near ? Object.values(F.window.near).reduce((a, b) => a + b, 0) / N : null,
+		trap: F?.trap ?? null, dawn: F?.dawn ?? null, atk: F?.atk ?? null };
 	out.push(row);
 	console.log(JSON.stringify(row));
 }
