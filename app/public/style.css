@@ -1373,6 +1373,13 @@ body:has(#levelup:not([hidden])) .snd { z-index: 7; }
 }
 /* #16: toasts start below a notch like the HUD. */
 .toasts { margin-top: env(safe-area-inset-top); }
+/* #191: on desktop the toasts stand in a shelf on the right, under the top HUD and the boss bar (--hud-rail-top from
+   ui.js), so the clock, the mode line, the dawn plate, the outposts and the boss bar stay in view and the hero in the
+   centre stays clear. Four full toasts as before; while the level-up panel is open only the two newest. */
+@media (min-width: 1000px) and (min-height: 501px) {
+	.toasts { top: calc(var(--hud-rail-top, 152px) + 8px); left: auto; right: max(20px, env(safe-area-inset-right)); transform: none; margin-top: 0; align-items: flex-end; width: min(420px, calc(50vw - 120px)); }
+	body:has(#levelup:not([hidden])) .toast:nth-last-child(n+3) { display: none; }
+}
 /* #16: ?diag=1 event overlay for phone checks; it never takes a touch except its copy button. */
 .diag {
 	position: fixed; z-index: 60; left: max(4px, env(safe-area-inset-left)); top: calc(env(safe-area-inset-top) + 70px);
