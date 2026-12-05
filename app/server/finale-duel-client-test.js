@@ -67,7 +67,7 @@ console.log('Finale duel (client): needle spokes as a telegraph, phase roar, due
 	assert.ok(Math.abs(g.lordCones[0].half - (75 * Math.PI) / 180) < 1e-9 && g.lordCones[0].r === 340, 'the cone of «Поклон»: half its arc');
 	assert.ok(g.lordWhirls[0].arms === 3 && g.lordWhirls[0].dur === 2.4 && g.lordWhirls[0].speed === 200, 'the spiral of «Вихрь»');
 	assert.ok(g.lordDarks[0].life === 5 && g.lordLights[0].cap === 2 && g.lordNight.length === 1, 'pools, islands, the night');
-	assert.deepEqual(events.at(-1), ['mid', 2], 'Midnight reaches the UI');
+	assert.deepEqual(events.at(-1), ['mid', 2, 2.4], 'Midnight reaches the UI (with its windup for the banner)');
 	g.updateEffects(1.3);
 	assert.ok(g.lordCones.length === 0 && g.lordWhirls.length === 0 && g.lordBands.length === 1, 'each for its own windup');
 	g.setPause(true, false);

@@ -1,6 +1,7 @@
 import { dailyLabel } from '/shared/daily.js';
+import { BANNER, peakWarnBanner, midnightBanner } from '/shared/banner-queue.js';
 import { rememberDaily } from './daily-records.js';
-import { HEROES, ITEMS, ELITE_AFFIXES, DUOS, EVOS, PEAK_WARN, ALTAR_DEALS, MODES, DEFAULT_MODE, modeOf, START_HEROES, mergeAchStats, unlockedHeroes, unlockProgress, OVERCLOCKS, WEAPONS, AFFINITY, RELICS, RELIC_HORN } from '/shared/content.js';
+import { HEROES, ITEMS, ELITE_AFFIXES, DUOS, EVOS, PEAK_WARN, ALTAR_DEALS, MODES, DEFAULT_MODE, modeOf, START_HEROES, mergeAchStats, unlockedHeroes, unlockProgress, OVERCLOCKS, WEAPONS, AFFINITY, RELICS, RELIC_HORN, FINALE } from '/shared/content.js';
 import { MAPS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
 import { Net } from './net.js';
 import { Input, isVisualRadio, secondFingerTaps } from './input.js';
@@ -614,11 +615,11 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			ui.banner('Орда смыкается кольцом!');
 			break;
 		case 'peakw':
-			ui.banner(`${arg.name} через ${PEAK_WARN} с`);
+			ui.banner(...peakWarnBanner(arg.name, PEAK_WARN, performance.now())); // #263: queued, the countdown stays true
 			ui.toast(arg.hint, 'info');
 			break;
 		case 'peak':
-			ui.banner(`${arg.name}!`);
+			ui.banner(`${arg.name}!`, '', BANNER.peak);
 			break;
 		case 'dawn':
 			// After the Lord's death its own gold banner is already up.
@@ -642,7 +643,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			break;
 		// #208 «Полночный вальс».
 		case 'mid':
-			ui.banner('Полночь! Бегите к свету');
+			ui.banner(...midnightBanner(arg2 || FINALE.atk.midnight.warn, performance.now())); // #263: not replaced for its windup
 			ui.toast(arg > 2 ? 'В островке света помещаются двое — третий гасит свет' : 'Встаньте в золотой круг до удара', 'info');
 			break;
 		case 'lopen':
