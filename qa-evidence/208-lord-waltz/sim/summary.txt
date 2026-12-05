@@ -1,0 +1,33 @@
+# bench (pm/finale-waltz-bench.mjs), MISS=0.15
+base-lunch-n1-human    n= 40 kill 100% dawn   0% fell   0% | sec med 43.8 | big hits/hero med 2.0 mean 2.1 | downs/run 0.00 | minHp med 0.65 | boss:0.0 dash:0.3 shot:0.1 zone:1.8
+base-lunch-n1-strong   n= 40 kill 100% dawn   0% fell   0% | sec med 31.8 | big hits/hero med 1.0 mean 1.4 | downs/run 0.00 | minHp med 0.77 | boss:0.0 dash:0.7 zone:0.8
+base-lunch-n4-human    n= 40 kill 100% dawn   0% fell   0% | sec med 43.8 | big hits/hero med 4.25 mean 4.1 | downs/run 1.30 | minHp med 0.04 | boss:0.0 dash:0.4 shot:0.5 zone:15.8
+base-night-n4-human    n= 40 kill 100% dawn   0% fell   0% | sec med 43.8 | big hits/hero med 4.25 mean 4.2 | downs/run 1.35 | minHp med 0.05 | boss:0.1 dash:0.3 shot:0.8 wave:0.1 zone:16.6
+new-lunch-n1-human     n= 40 kill  50% dawn  27% fell  22% | sec med 58.4 | big hits/hero med 2.0 mean 2.1 | downs/run 0.23 | minHp med 0.38 | boss:0.1 bow:0.3 dark:0.8 dash:0.3 flood:0.6 night:0.1 pincer:0.6 shot:0.0
+new-lunch-n1-strong    n= 40 kill  87% dawn   0% fell  12% | sec med 48.9 | big hits/hero med 2.0 mean 1.7 | downs/run 0.12 | minHp med 0.54 | boss:0.1 bow:0.3 dark:1.1 flood:0.5 night:0.2 pincer:0.5 shot:0.1
+new-lunch-n4-human     n= 40 kill  95% dawn   5% fell   0% | sec med 58.6 | big hits/hero med 3.75 mean 3.7 | downs/run 3.27 | minHp med 0.01 | boss:0.1 bow:1.2 dark:3.1 dash:0.7 ebb:0.7 flood:4.8 night:4.3 pincer:2.8 shot:0.4 slap:0.1
+new-night-n4-human     n= 40 kill 100% dawn   0% fell   0% | sec med 58.8 | big hits/hero med 3.25 mean 3.3 | downs/run 3.10 | minHp med 0.1 | bow:0.9 dark:3.3 dash:0.7 ebb:0.7 flood:4.2 night:3.6 pincer:2.8 shot:0.4 slap:0.1
+
+# skill sweep, lunch solo
+human-m0.05            n= 40 kill  65% dawn  20% fell  15% | sec med 57.8 | big hits/hero med 1.0 mean 1.5 | downs/run 0.15 | minHp med 0.7 | boss:0.1 bow:0.1 dark:0.8 dash:0.4 flood:0.5 night:0.0 pincer:0.5 shot:0.1
+human-m0.1             n= 40 kill  45% dawn  27% fell  27% | sec med 58.3 | big hits/hero med 2.0 mean 2.1 | downs/run 0.28 | minHp med 0.45 | boss:0.2 bow:0.2 dark:0.8 dash:0.6 flood:0.4 night:0.1 pincer:0.5
+human-m0.15            n= 40 kill  50% dawn  22% fell  27% | sec med 57.8 | big hits/hero med 2.0 mean 2.4 | downs/run 0.28 | minHp med 0.35 | boss:0.2 bow:0.2 dark:1.1 dash:0.5 flood:0.5 night:0.3 pincer:0.7
+human-m0.2             n= 40 kill  22% dawn  22% fell  55% | sec med 58 | big hits/hero med 3.0 mean 3.0 | downs/run 0.55 | minHp med 0.2 | boss:0.1 bow:0.2 dark:0.8 dash:0.7 flood:0.8 night:0.5 pincer:0.7 shot:0.1
+strong-m0.05           n= 40 kill 100% dawn   0% fell   0% | sec med 48.9 | big hits/hero med 1.0 mean 0.8 | downs/run 0.00 | minHp med 0.84 | boss:0.2 bow:0.1 dark:1.0 ebb:0.0 flood:0.1 night:0.1 pincer:0.2 shot:0.1
+strong-m0.1            n= 40 kill  97% dawn   0% fell   2% | sec med 48.9 | big hits/hero med 1.0 mean 1.0 | downs/run 0.03 | minHp med 0.7 | boss:0.2 bow:0.2 dark:0.7 flood:0.2 night:0.1 pincer:0.1 shot:0.0
+strong-m0.15           n= 40 kill  87% dawn   0% fell  12% | sec med 48.9 | big hits/hero med 2.0 mean 1.8 | downs/run 0.12 | minHp med 0.45 | boss:0.2 bow:0.4 dark:1.1 flood:0.5 night:0.3 pincer:0.5
+strong-m0.2            n= 40 kill  67% dawn   0% fell  32% | sec med 48.9 | big hits/hero med 2.0 mean 2.0 | downs/run 0.33 | minHp med 0.38 | boss:0.0 bow:0.3 dark:1.2 flood:0.6 night:0.5 pincer:0.6 shot:0.1
+
+# weak team (KILL=150)
+base-lunch-n1          n= 60 kill   0% dawn  98% fell   1% | sec med None | big hits/hero med 1.0 mean 1.6 | downs/run 0.02 | minHp med 0.77 | dash:0.2 shot:0.0 zone:1.4
+new-lunch-n1           n= 60 kill   0% dawn  93% fell   6% | sec med None | big hits/hero med 2.0 mean 1.8 | downs/run 0.07 | minHp med 0.6 | boss:0.1 bow:0.3 dark:0.6 dash:0.3 flood:0.4 night:0.2 pincer:0.4 shot:0.1
+
+# full runs (pm/run-sim.mjs DANCE=…, MISS=0.15), 60 per cell
+base-lunch-human       runs  60 win  35% (повержен 11%) reached 35% fell-in-fight 0% of reached | kill sec med 32.2 | lord dmg taken med 0
+base-lunch-smart       runs  60 win  76% (повержен 15%) reached 83% fell-in-fight 8% of reached | kill sec med 37 | lord dmg taken med 0
+base-night-human       runs  60 win  58% (повержен 41%) reached 60% fell-in-fight 2% of reached | kill sec med 57.2 | lord dmg taken med 7
+base-night-smart       runs  60 win  86% (повержен 43%) reached 88% fell-in-fight 1% of reached | kill sec med 48.1 | lord dmg taken med 0
+new-lunch-human        runs  60 win  28% (повержен 5%) reached 30% fell-in-fight 5% of reached | kill sec med 50.2 | lord dmg taken med 7
+new-lunch-smart        runs  60 win  68% (повержен 6%) reached 80% fell-in-fight 14% of reached | kill sec med 51.2 | lord dmg taken med 0
+new-night-human        runs  60 win  55% (повержен 26%) reached 58% fell-in-fight 5% of reached | kill sec med 51.6 | lord dmg taken med 0
+new-night-smart        runs  60 win  80% (повержен 25%) reached 81% fell-in-fight 2% of reached | kill sec med 50.1 | lord dmg taken med 0
