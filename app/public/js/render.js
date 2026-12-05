@@ -222,7 +222,9 @@ export class Renderer {
 			this.drawHordeCombatFx(ctx, game);
 			this.drawReactions(ctx, game);
 			this.drawFinale(ctx, game, now, vx0, vy0, vx1, vy1);
+			this.drawMidnight(ctx, game, now, vx0, vy0, vx1, vy1);
 			this.lordOpen = game.finale?.()?.open ?? 0;
+			this.lordOpenR = game.finale?.()?.openR ?? 0;
 			this.drawBossMarks(ctx, now);
 			if (game.isDirector()) this.drawHordeOrders(ctx, game, now);
 		}
@@ -2028,6 +2030,7 @@ export class Renderer {
 
 	drawWarns(ctx, game, now) {
 		this.drawSpokes(ctx, game, now, false);
+		this.drawWaltz(ctx, game, now, false);
 		for (const l of game.blines) {
 			const k = Math.min(1, l.t / l.life);
 			const dx = l.x2 - l.x1, dy = l.y2 - l.y1, len = Math.hypot(dx, dy) || 1;
@@ -2068,6 +2071,7 @@ export class Renderer {
 	// and the filling progress stay readable in a dense crowd. Heroes are drawn after, so they are never hidden.
 	drawWarnEdges(ctx, game, now) {
 		this.drawSpokes(ctx, game, now, true);
+		this.drawWaltz(ctx, game, now, true);
 		if (!game.blines.length && !game.warns.length) return;
 		ctx.lineWidth = 3;
 		ctx.strokeStyle = 'rgba(20,0,0,0.55)';
@@ -2086,6 +2090,107 @@ export class Renderer {
 			ctx.arc(w.x, w.y, r, 0, TAU);
 		}
 		ctx.stroke();
+	}
+
+	// #208 «Полночный вальс» telegraphs. Under the bodies (edges = false) a tinted area; over them (edges = true) a dark
+	// underline, a bright running edge and the fill of the windup, as drawWarns/drawWarnEdges do for circles and lanes.
+	// Red is «it hits here», the light islands of Midnight are drawn gold in drawFinale.
+	drawWaltz(ctx, game, now, edges) {
+		const bands = game.lordBands, cones = game.lordCones, whirls = game.lordWhirls, darks = game.lordDarks;
+		if (!bands?.length && !cones?.length && !whirls?.length && !darks?.length) return;
+		if (!edges) {
+			// Darkness pools of «Клещи»: a still violet-black stain that bites while it lasts.
+			for (const z of darks) {
+				const fade = Math.min(1, (z.life - z.t) / 0.5, z.t / 0.25);
+				ctx.fillStyle = `rgba(40,10,60,${(0.55 * fade).toFixed(2)})`;
+				ctx.beginPath();
+				ctx.arc(z.x, z.y, z.r, 0, TAU);
+				ctx.fill();
+				ctx.lineWidth = 2;
+				ctx.strokeStyle = `rgba(179,136,255,${(0.7 * fade).toFixed(2)})`;
+				ctx.setLineDash([5, 7]);
+				ctx.lineDashOffset = now * 20;
+				ctx.stroke();
+				ctx.setLineDash([]);
+			}
+			for (const b of bands) {
+				const k = Math.min(1, b.t / b.life);
+				ctx.fillStyle = `rgba(239,83,80,${(0.1 + 0.22 * k).toFixed(2)})`;
+				ctx.beginPath();
+				ctx.arc(b.x, b.y, b.r1, 0, TAU);
+				ctx.moveTo(b.x + b.r0, b.y);
+				ctx.arc(b.x, b.y, b.r0, 0, TAU, true);
+				ctx.fill('evenodd');
+			}
+			for (const c of cones) {
+				const k = Math.min(1, c.t / c.life);
+				ctx.fillStyle = `rgba(239,83,80,${(0.1 + 0.22 * k).toFixed(2)})`;
+				ctx.beginPath();
+				ctx.moveTo(c.x, c.y);
+				ctx.arc(c.x, c.y, c.r, c.a - c.half, c.a + c.half);
+				ctx.closePath();
+				ctx.fill();
+			}
+			for (const w of whirls) this.whirlPath(ctx, w), ctx.lineWidth = 16, ctx.strokeStyle = `rgba(179,136,255,${(0.1 + 0.2 * Math.min(1, w.t / w.life)).toFixed(2)})`, ctx.stroke();
+			return;
+		}
+		const edge = (path, k) => {
+			path();
+			ctx.lineWidth = 4;
+			ctx.strokeStyle = 'rgba(20,0,0,0.55)';
+			ctx.stroke();
+			ctx.lineWidth = 2;
+			ctx.strokeStyle = 'rgba(255,138,128,0.95)';
+			ctx.setLineDash([10, 6]);
+			ctx.lineDashOffset = -now * 50;
+			ctx.stroke();
+			ctx.setLineDash([]);
+		};
+		for (const b of bands) {
+			const k = Math.min(1, b.t / b.life);
+			edge(() => { ctx.beginPath(); ctx.arc(b.x, b.y, b.r1, 0, TAU); ctx.moveTo(b.x + b.r0, b.y); ctx.arc(b.x, b.y, b.r0, 0, TAU); }, k);
+			// The wave runs in from the outer edge to the safe middle; the safe middle's rim is bright from inside.
+			ctx.beginPath();
+			ctx.arc(b.x, b.y, b.r1 - (b.r1 - b.r0) * k, 0, TAU);
+			ctx.lineWidth = 2;
+			ctx.strokeStyle = 'rgba(255,82,82,0.9)';
+			ctx.stroke();
+			ctx.beginPath();
+			ctx.arc(b.x, b.y, b.r0 - 3, 0, TAU);
+			ctx.lineWidth = 3;
+			ctx.strokeStyle = 'rgba(255,224,130,0.9)';
+			ctx.stroke();
+		}
+		for (const c of cones) {
+			const k = Math.min(1, c.t / c.life);
+			edge(() => { ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.arc(c.x, c.y, c.r, c.a - c.half, c.a + c.half); ctx.closePath(); }, k);
+			ctx.beginPath();
+			ctx.arc(c.x, c.y, Math.max(1, c.r * k), c.a - c.half, c.a + c.half);
+			ctx.lineWidth = 3;
+			ctx.strokeStyle = 'rgba(255,82,82,0.9)';
+			ctx.stroke();
+		}
+		for (const w of whirls) {
+			edge(() => this.whirlPath(ctx, w), 0);
+			ctx.lineWidth = 2;
+			ctx.strokeStyle = 'rgba(206,147,216,0.95)';
+			ctx.stroke();
+		}
+	}
+
+	// «Вихрь»: where every arm's needles will be when the spout stops — an Archimedean spiral per arm (r = speed · age).
+	whirlPath(ctx, w) {
+		ctx.beginPath();
+		const reach = w.speed * w.dur;
+		for (let k = 0; k < w.arms; k++) {
+			const base = w.a0 + (k / w.arms) * TAU;
+			for (let i = 0; i <= 24; i++) {
+				const r = 40 + ((reach - 40) * i) / 24, a = base + w.spin * (w.dur - r / w.speed);
+				const x = w.x + Math.cos(a) * r, y = w.y + Math.sin(a) * r;
+				if (i === 0) ctx.moveTo(x, y);
+				else ctx.lineTo(x, y);
+			}
+		}
 	}
 
 	// #42: the finale Lord's needles fly along these spokes when the windup ends. Under the horde a tinted lane,
@@ -3524,7 +3629,24 @@ export class Renderer {
 		const n = this.ecount[BOSS_T];
 		if (!n) return;
 		const xs = this.ex[BOSS_T], ys = this.ey[BOSS_T], st = this.est[BOSS_T], R = ENEMIES.boss.r;
-		const open = Math.min(1, (this.lordOpen ?? 0) / FINALE.open);
+		const open = Math.min(1, (this.lordOpen ?? 0) / (this.lordOpenR ? FINALE.open.bonus : FINALE.open.crash));
+		if (open > 0 && this.lordOpenR > 0) {
+			// #208 «Сердце открыто»: a gold ring of the bonus radius — stand inside it to hit him harder.
+			ctx.beginPath();
+			for (let k = 0; k < n; k++) {
+				ctx.moveTo(xs[k] + this.lordOpenR, ys[k]);
+				ctx.arc(xs[k], ys[k], this.lordOpenR, 0, TAU);
+			}
+			ctx.lineWidth = 5;
+			ctx.strokeStyle = 'rgba(10,0,0,0.5)';
+			ctx.stroke();
+			ctx.lineWidth = 3;
+			ctx.setLineDash([14, 8]);
+			ctx.lineDashOffset = -now * 30;
+			ctx.strokeStyle = `rgba(255,213,79,${(0.45 + 0.5 * open).toFixed(2)})`;
+			ctx.stroke();
+			ctx.setLineDash([]);
+		}
 		if (open > 0) {
 			const fy = R * 0.85, rx = R * 1.3, ry = R * 0.42;
 			ctx.beginPath();
@@ -3600,6 +3722,53 @@ export class Renderer {
 		ctx.setLineDash([]);
 	}
 
+	// #208 «Полночь»: the arena darkens as the windup fills (one even-odd fill with the islands cut out), the islands of
+	// light glow gold with pips for their capacity. Drawn over the field and the heroes, so nothing hides the light.
+	drawMidnight(ctx, game, now, x0, y0, x1, y1) {
+		const night = game.lordNight, lights = game.lordLights;
+		if (!night?.length && !lights?.length) return;
+		const k = night.length ? Math.min(1, night[0].t / night[0].life) : 1;
+		if (night.length) {
+			ctx.fillStyle = `rgba(4,2,12,${(0.25 + 0.45 * k).toFixed(2)})`;
+			ctx.beginPath();
+			ctx.rect(x0 - 40, y0 - 40, x1 - x0 + 80, y1 - y0 + 80);
+			for (const l of lights) {
+				ctx.moveTo(l.x + l.r, l.y);
+				ctx.arc(l.x, l.y, l.r, 0, TAU);
+			}
+			ctx.fill('evenodd');
+		}
+		const p = 0.5 + 0.5 * Math.sin(now * 6);
+		for (const l of lights) {
+			const lk = Math.min(1, l.t / l.life);
+			ctx.beginPath();
+			ctx.arc(l.x, l.y, l.r, 0, TAU);
+			ctx.fillStyle = `rgba(255,236,179,${(0.12 + 0.1 * p).toFixed(2)})`;
+			ctx.fill();
+			ctx.lineWidth = 5;
+			ctx.strokeStyle = 'rgba(30,15,0,0.6)';
+			ctx.stroke();
+			ctx.lineWidth = 3;
+			ctx.strokeStyle = `rgba(255,213,79,${(0.75 + 0.25 * p).toFixed(2)})`;
+			ctx.stroke();
+			// The fill of the windup runs round the rim; the capacity as pips over the island.
+			ctx.beginPath();
+			ctx.arc(l.x, l.y, l.r + 7, -Math.PI / 2, -Math.PI / 2 + TAU * lk);
+			ctx.lineWidth = 3;
+			ctx.strokeStyle = 'rgba(255,248,225,0.95)';
+			ctx.stroke();
+			for (let i = 0; i < l.cap; i++) {
+				ctx.beginPath();
+				ctx.arc(l.x + (i - (l.cap - 1) / 2) * 16, l.y - l.r - 16, 5, 0, TAU);
+				ctx.fillStyle = 'rgba(255,213,79,0.95)';
+				ctx.fill();
+				ctx.lineWidth = 2;
+				ctx.strokeStyle = 'rgba(30,15,0,0.7)';
+				ctx.stroke();
+			}
+		}
+	}
+
 	// Edge-of-screen arrows: every ally outside the view (downed ones red and pulsing, standing ones in their colour,
 	// close directions merged into one "name +N" arrow), the finale Lord, chests, star shards and the event spot.
 	arrowList(game, now) {
@@ -3643,6 +3812,17 @@ export class Renderer {
 				const s = this.toScreen(+e[i + 2], +e[i + 3], this.tmp);
 				if (!this.onScreen(s)) out.push(this.edgeArrow(s, { pulse, color: '#ff5252', name: 'Владыка', icon: '☠' }));
 				break;
+			}
+			// #208 «Полночь»: the nearest island of light off the screen gets a gold arrow (a phone sees ~530 px of the arena).
+			let best = null, bd = Infinity;
+			const me = game.playerPos(game.me, this.tmp2 ??= { x: 0, y: 0 });
+			for (const l of game.lordLights ?? []) {
+				const d = me ? Math.hypot(l.x - me.x, l.y - me.y) : 0;
+				if (d < bd) [bd, best] = [d, l];
+			}
+			if (best) {
+				const s = this.toScreen(best.x, best.y, this.tmp);
+				if (!this.onScreen(s)) out.push(this.edgeArrow(s, { pulse, color: '#ffd54f', name: 'Свет', icon: '☀' }));
 			}
 		}
 		// v19: chests and star shards lying off-screen get an arrow each (the nearest ITEM_ARROWS), as long as they lie.
@@ -3805,6 +3985,12 @@ export class Renderer {
 		out.length = 0;
 		const z = this.zoom, a = this.warnA ??= { x: 0, y: 0 }, c = this.warnC ??= { x: 0, y: 0 };
 		for (const w of game.warns) {
+			this.toScreen(w.x, w.y, a);
+			const r = w.r * z;
+			out.push({ x0: a.x - r, y0: a.y - r, x1: a.x + r, y1: a.y + r, cx: a.x, cy: a.y, r });
+		}
+		// #208: the waltz shapes keep the bubbles off them too (their bounding circles).
+		for (const w of [...(game.lordBands ?? []).map((b) => ({ x: b.x, y: b.y, r: b.r1 })), ...(game.lordCones ?? []), ...(game.lordLights ?? [])]) {
 			this.toScreen(w.x, w.y, a);
 			const r = w.r * z;
 			out.push({ x0: a.x - r, y0: a.y - r, x1: a.x + r, y1: a.y + r, cx: a.x, cy: a.y, r });

@@ -125,6 +125,15 @@ export class Game {
 		this.warns = [];
 		this.blines = []; // boss charge lanes {x1, y1, x2, y2, w, t, life}
 		this.spokes = []; // #42 the finale Lord's needle spokes {x, y, a0, n, len, t, life}
+		// #208 «Полночный вальс» telegraphs (names apart from the weapons' fans/cones/rings): «Прилив» bands {x, y, r0, r1},
+		// «Поклон» sectors {x, y, a, half, r}, «Вихрь» spirals {x, y, a0, arms, spin, dur, speed}, darkness pools {x, y, r},
+		// light islands {x, y, r, cap} and the Midnight dark {n}; all {t, life} on the telegraph clock.
+		this.lordBands = [];
+		this.lordCones = [];
+		this.lordWhirls = [];
+		this.lordDarks = [];
+		this.lordLights = [];
+		this.lordNight = [];
 		this.teleWait = []; // telegraphs of a snapshot the telegraph clock has not reached yet: [list, item]
 		this.teleTm = null; // telegraph clock this frame (teleClock)
 		this.fxTm = null; // server time of the snapshot whose effects are being applied
@@ -704,7 +713,7 @@ export class Game {
 		const age = this.frozen || this.hold > 0 ? 0 : Math.max(0, Math.min(1, performance.now() / 1000 - s.at));
 		// #42: duel phase 1..3 and the window after the Lord's hit (seconds left), when the server sends them.
 		return { phase: f[0] | 0, left: Math.max(0, (+f[1] || 0) - age), cx: +f[2], cy: +f[3], r: Math.max(+f[5], +f[4] - FINALE.ring.shrink * age), r1: +f[5],
-			duel: f[6] | 0, open: Math.max(0, (+f[7] || 0) - age) };
+			duel: f[6] | 0, open: Math.max(0, (+f[7] || 0) - age), openR: +f[8] || 0 };
 	}
 
 	myRow() {
@@ -1205,12 +1214,21 @@ export class Game {
 		if (ev[0] === 'bline') this.addTelegraph(this.blines, { x1: +ev[1], y1: +ev[2], x2: +ev[3], y2: +ev[4], w: +ev[5] || 60, t: 0, life: Math.max(0.1, +ev[6] || 0.8) });
 		else if (ev[0] === 'warn') this.addTelegraph(this.warns, { x: +ev[1], y: +ev[2], r: +ev[3] || 60, t: 0, life: Math.max(0.1, +ev[4] || 0.5) });
 		else if (ev[0] === 'lspk') this.addTelegraph(this.spokes, { x: +ev[1], y: +ev[2], a0: +ev[3] || 0, n: Math.min(64, ev[4] | 0), len: +ev[5] || 500, t: 0, life: Math.max(0.1, +ev[6] || 1.2) });
+		// #208 the waltz: ['lring', x, y, r0, r1, warn], ['lcone', x, y, angle, arc°, r, warn],
+		// ['lwhirl', x, y, a0, arms, spin rad/s, dur, speed, warn], ['ldark', x, y, r, life], ['light', x, y, r, warn, cap], ['mid', warn, n].
+		else if (ev[0] === 'lring') this.addTelegraph(this.lordBands, { x: +ev[1], y: +ev[2], r0: +ev[3] || 0, r1: +ev[4] || 0, t: 0, life: Math.max(0.1, +ev[5] || 1.2) });
+		else if (ev[0] === 'lcone') this.addTelegraph(this.lordCones, { x: +ev[1], y: +ev[2], a: +ev[3] || 0, half: ((+ev[4] || 90) * Math.PI) / 360, r: +ev[5] || 300, t: 0, life: Math.max(0.1, +ev[6] || 1.2) });
+		else if (ev[0] === 'lwhirl') this.addTelegraph(this.lordWhirls, { x: +ev[1], y: +ev[2], a0: +ev[3] || 0, arms: Math.min(8, ev[4] | 0), spin: +ev[5] || 0, dur: +ev[6] || 2, speed: +ev[7] || 200, t: 0, life: Math.max(0.1, +ev[8] || 1.2) });
+		else if (ev[0] === 'ldark') this.addTelegraph(this.lordDarks, { x: +ev[1], y: +ev[2], r: +ev[3] || 90, t: 0, life: Math.max(0.1, +ev[4] || 5) });
+		else if (ev[0] === 'light') this.addTelegraph(this.lordLights, { x: +ev[1], y: +ev[2], r: +ev[3] || 75, cap: ev[5] | 0, t: 0, life: Math.max(0.1, +ev[4] || 2.4) });
+		else if (ev[0] === 'mid') this.addTelegraph(this.lordNight, { n: ev[2] | 0, t: 0, life: Math.max(0.1, +ev[1] || 2.4) });
 	}
 
 	clearTelegraphs() {
 		this.warns.length = 0;
 		this.blines.length = 0;
 		this.spokes.length = 0;
+		for (const l of [this.lordBands, this.lordCones, this.lordWhirls, this.lordDarks, this.lordLights, this.lordNight]) l.length = 0;
 		this.teleWait.length = 0;
 	}
 
@@ -1320,7 +1338,25 @@ export class Game {
 			case 'bline':
 			case 'warn':
 			case 'lspk':
+			case 'lring':
+			case 'lcone':
+			case 'lwhirl':
+			case 'ldark':
+			case 'light':
 				this.telegraphEvent(ev);
+				break;
+			case 'mid': // #208 «Полночь»: the arena goes dark, run to the light
+				this.telegraphEvent(ev);
+				this.onEvent('mid', ev[2] | 0);
+				break;
+			case 'lopen': // #208 the Lord's heart opens (r > 0: near him), a stun or the last window
+				this.rings.push({ x: +ev[1], y: +ev[2], t: 0, life: 0.6, r0: 30, r1: (+ev[4] || 160), color: '#ffd54f' });
+				this.onEvent('lopen', +ev[4] || 0);
+				break;
+			case 'lcrash': // #208 the Lord crashed into the wall: stunned
+				this.burst(+ev[1], +ev[2], '#d1c4e9', 22, 14);
+				this.shake = Math.max(this.shake, 10);
+				this.onEvent('lcrash');
 				break;
 			case 'frost': {
 				// v28: a wave at a point (Ледяные силки: ['frost', pid, r, x, y]) instead of around the hero.
@@ -1592,6 +1628,7 @@ export class Game {
 		compact(this.warns, age);
 		compact(this.blines, age);
 		compact(this.spokes, age);
+		for (const l of [this.lordBands, this.lordCones, this.lordWhirls, this.lordDarks, this.lordLights, this.lordNight]) compact(l, age);
 		compact(this.iceTrail, (p) => (p.t += dt) < ICE_TRAIL_LIFE);
 		compact(this.fans, (f) => (f.t += dt) < 0.45);
 		compact(this.cones, (c) => (c.t += dt) < 0.45);

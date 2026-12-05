@@ -120,6 +120,7 @@ const BREAK_DROP_TOTAL = BREAK_DROPS.reduce((s, [, w]) => s + w, 0);
 // Damage sources: weapon id (for per-weapon stats) and tags (for armor and reactions).
 const SRC = Object.fromEntries([...WEAPON_IDS, ...DUO_IDS, ...EVO_IDS, ...Object.keys(ITEM_ATTACKS)].map((id) => [id, { weapon: id, tags: weaponDef(id).tags ?? [] }]));
 const SRC_NONE = { weapon: 'other', tags: [] };
+const MAX_LORD_SHOTS = 160; // #208: needles of the Lord on the field at once (fan + whirl stay far below)
 const SRC_BLAST = { weapon: 'blast', tags: ['fire', 'aoe'] };
 const SRC_BURN = { weapon: 'burn', tags: ['fire'], react: true }; // damage over time never triggers reactions
 // «Уголёк» heat ticks (Issue #150): their own line in the damage table, never store more heat.
@@ -2399,13 +2400,14 @@ export class Room {
 			f.last = true;
 			this.fx.push(['fin', 4]);
 		}
-		// #42: a phase threshold reached (hurtEnemy stops the hp there) or «Светает» — the next phase starts as soon as the
-		// current attack is over (a started windup always lands as warned).
-		if (f.phase < 3 && this.time >= lord.immuneT && (lord.bs === 0 || lord.bs === 'open')
-			&& (f.last || (lord.hp <= lord.maxHp * FINALE.phases[f.phase - 1] + 1e-6 && f.shown >= FINALE.minAtk[f.phase - 1])
-				|| (f.phase === 1 && this.finPress('phase2At', 0) > 0 && this.time >= f.fightAt + this.finPlan.fight * this.finPress('phase2At', 0)))) {
+		// #42/#208: a phase threshold reached after the phase's combos (hurtEnemy stops the hp there), the phase's time or
+		// «Светает» — the next phase starts between combos: while he walks, in his window before «Отмашка» is warned, or stunned.
+		if (f.phase < 3 && this.time >= lord.immuneT && this.lordBetween(lord)
+			&& (f.last || (lord.hp <= lord.maxHp * FINALE.phases[f.phase - 1] + 1e-6 && f.shown >= FINALE.minCombo[f.phase - 1])
+				|| this.time >= f.fightAt + this.finPhaseAt(f.phase))) {
 			this.lordPhase(lord, f.last ? 3 : f.phase + 1);
 		}
+		if (lord.finLord) this.updateWaltz(dt);
 		// The ray of dawn (groups, once): pairs get it at the rage (the third phase), as in v21; from FINALE.groupFrom players
 		// at the rage or at the middle of the fight, whichever is first, as soon as somebody online lies down (v23, #9FKPYY).
 		const big = this.heroes.size >= FINALE.groupFrom;
@@ -2419,11 +2421,27 @@ export class Room {
 		}
 	}
 
+	// #208: the second / third phase also comes by time: FINALE.phaseAt[mode] s of the fight (Infinity past the last).
+	finPhaseAt(phase) {
+		const at = FINALE.phaseAt[this.mode] ?? FINALE.phaseAt.night;
+		return at[phase - 1] ?? Infinity;
+	}
+
+	// Between combos: walking, in the heart window before «Отмашка» is warned, or stunned at the wall.
+	lordBetween(e) {
+		if (e.bs === 0 || e.bs === 'stun') return true;
+		return e.bs === 'open' && (e.openKind !== 'heart' || this.time < e.openT - FINALE.atk.slap.warn);
+	}
+
 	// #42: the Lord roars into the next phase: stands immune for phaseHold s; the third phase is the rage.
 	lordPhase(lord, to) {
 		const f = this.fin;
 		f.phase = to;
 		f.shown = 0;
+		lord.ep = (lord.ep ?? 0) + 1; // delayed parts of the old phase (a slap, a stun's end) are void
+		lord.bonusT = 0;
+		lord.combo = null;
+		lord.speed = FINALE.waltz.speed[to - 1];
 		f.phaseAt.push(Math.round((this.time - f.fightAt) * 10) / 10);
 		lord.immuneT = this.time + FINALE.phaseHold;
 		lord.bs = 0;
@@ -2454,7 +2472,8 @@ export class Room {
 		for (const h of pool) if (dist2(h.x, h.y, mx, my) < dist2(c.x, c.y, mx, my)) c = h;
 		const r1 = finaleRingR(this.heroes.size);
 		const far = Math.max(0, ...all.map((h) => Math.hypot(h.x - c.x, h.y - c.y)));
-		this.fin = { cx: Math.round(c.x), cy: Math.round(c.y), r: Math.max(r1, far) + FINALE.ring.pad, r1, lord: null, fightAt: 0, phase: 1, shown: 0, phaseAt: [], rage: false, rageT: 0, ray: false, last: false, revived: 0, killed: null };
+		this.fin = { cx: Math.round(c.x), cy: Math.round(c.y), r: Math.max(r1, far) + FINALE.ring.pad, r1, lord: null, fightAt: 0, phase: 1, shown: 0, phaseAt: [], rage: false, rageT: 0, ray: false, last: false, revived: 0, killed: null,
+			hits: [], pools: [], combos: 0, midnight: 0, lastWaltz: 0 };
 		this.fx.push(['fin', 1]);
 		this.runLog?.finStart(this);
 	}
@@ -2509,7 +2528,10 @@ export class Room {
 		this.bosses.push(b);
 		b.bs = 0;
 		b.openT = 0;
+		b.bonusT = 0;
 		b.atkI = 0;
+		b.ep = 0;
+		b.speed = FINALE.waltz.speed[0];
 		b.atkAt = b.immuneT + 0.8;
 		f.lord = b;
 		f.fightAt = this.time;
@@ -2896,74 +2918,396 @@ export class Room {
 		return true;
 	}
 
-	// #42 the finale duel. States: 0 walks at the target until atkAt; 'wind' — a warned windup (wave / ring / zone) standing
-	// still; 'aim' / 'dash' — a charge along the drawn lane; 'open' — the window after the hit: stands, takes ×openMul.
+	// #208 «Полночный вальс». States of the Lord: 0 walks at the target until atkAt; 'wind' — standing while the beats of
+	// a combo are warned and land; 'aim' / 'dash' — «Три шага»; 'open' — the heart window after a combo (its last
+	// slap.warn s are the windup of «Отмашка»); 'stun' — crashed into the wall. Pending hits live in fin.hits and land in
+	// updateWaltz (every tick, the Lord's own state aside), so a beat lands on time whatever he is doing.
 	lordDuelTick(e, t, d, dt) {
-		const f = this.fin, A = FINALE.atk, now = this.time;
-		if (e.bs === 'aim' || e.bs === 'dash') {
+		const f = this.fin, now = this.time;
+		if ((e.bs === 'aim' || e.bs === 'dash') && e.combo) return this.stepsTick(e, dt);
+		if (e.bs === 'aim' || e.bs === 'dash' || e.bs === 'rest') {
+			// A plain boss charge (dashTick) started outside a combo: run it out, then he walks.
 			this.dashTick(e, t, d, dt, false);
-			if (e.bs === 'rest') this.lordOpen(e);
+			if (e.bs === 'rest') e.bs = 0;
 			return true;
 		}
-		if (e.bs === 'wind') {
-			e.bt -= dt;
-			if (e.bt > 0) return true;
-			if (e.atk === 'ring') {
-				const R = A.ring;
-				this.shotRing(e, R.shots, R.speed, R.dmg, R.life, e.ringA, 'boss:shot');
-				if (f.phase >= 3) this.after(R.again, () => !e.dead && this.shotRing(e, R.shots, R.speed, R.dmg, R.life, e.ringA, 'boss:shot'));
-			}
-			this.lordOpen(e);
-			return true;
-		}
+		if (e.bs === 'wind' || e.bs === 'stun') return true;
 		if (e.bs === 'open') {
-			e.bt -= dt;
-			if (e.bt > 0) return true;
+			if (now < e.openT) return true;
 			e.bs = 0;
-			e.atkAt = now + FINALE.gap[f.phase - 1] * this.finPress('gap', 1) * (f.last ? FINALE.lastCd : 1);
+			e.atkAt = now + FINALE.waltz.gap[f.phase - 1] * this.finPress('gap', 1) * (f.last ? FINALE.lastCd : 1);
 			return false;
 		}
 		if (now < e.atkAt || d > 900) return false;
-		const order = FINALE.order[f.phase - 1];
-		const kind = e.atk = order[e.atkI++ % order.length];
-		this.runLog?.finAttack(kind);
-		const W = A[kind];
-		if (kind !== 'zone' && this.heroes.size >= 2) this.lordZone(e, A.zone.combo[f.phase - 1]);
-		if (kind === 'charge') return this.lordCharge(e, t, d);
-		e.bs = 'wind';
-		e.bt = e.windT = W.warn;
-		if (kind === 'wave') this.addBlast(e.x, e.y, W.r, W.dmg * e.dmgMul, 0, null, 9, W.warn, SRC_NONE, 'boss:wave');
-		else if (kind === 'zone') this.lordZone(e, W.targets[f.phase - 1]);
-		else {
-			// The needles fly along these spokes: chosen now, drawn now, fired along the same angles.
-			e.ringA = Math.round(Math.random() * Math.PI * 1000) / 1000;
-			this.fx.push(['lspk', Math.round(e.x), Math.round(e.y), e.ringA, W.shots, Math.round(W.speed * W.life), round3(W.warn)]);
+		if (this.lastWaltzDue(e)) return this.startCombo(e, FINALE.waltz.last.beats, true);
+		if (f.phase === 3 && !f.midnight) return this.startCombo(e, [['midnight']]); // the rage opens with Midnight
+		const list = FINALE.waltz.combos[f.phase - 1];
+		return this.startCombo(e, list[e.atkI++ % list.length]);
+	}
+
+	// A combo: its beats one after another (each launched `step` s after the previous one lands), then the heart opens.
+	startCombo(e, beats, last = false) {
+		e.combo = beats;
+		e.beat = 0;
+		e.comboLast = last;
+		this.fin.combos++;
+		if (last) {
+			this.fin.lastWaltz = 1;
+			this.runLog?.finLastWaltz(this);
 		}
+		this.runLog?.finCombo(beats);
+		return this.launchBeat(e);
+	}
+
+	launchBeat(e) {
+		const kinds = e.combo[e.beat];
+		e.bs = 'wind';
+		let end = this.time;
+		for (const kind of kinds) end = Math.max(end, this.launchStrike(e, kind));
+		e.beatEnd = end;
+		if (end < Infinity) e.windT = Math.max(0, end - this.time); // «Три шага» keep their own lane windup
 		return true;
 	}
 
-	// A charge along a lane of his diameter at the current target.
-	lordCharge(e, t, d) {
-		const E = e.def, l = d || 1, warn = FINALE.atk.charge.warn;
-		e.bvx = d > 1 ? (t.x - e.x) / l : 1;
-		e.bvy = d > 1 ? (t.y - e.y) / l : 0;
-		e.bs = 'aim';
-		e.bt = e.windT = warn;
-		const len = E.dashSpeed * E.dashTime;
-		this.fx.push(['bline', Math.round(e.x), Math.round(e.y), Math.round(e.x + e.bvx * len), Math.round(e.y + e.bvy * len), Math.round(e.r * 2), round3(warn)]);
-		return true;
+	// Called when a beat is over (all its strikes landed): the next beat, or the window.
+	beatDone(e) {
+		if (e.dead || !this.fin) return;
+		if (e.bs === 'stun') return; // a crash ends the combo with its own window
+		if (++e.beat < e.combo.length) {
+			e.bs = 'wind';
+			e.windT = FINALE.waltz.step;
+			const ep = e.ep;
+			this.after(FINALE.waltz.step, () => this.lordLive(e, ep) && e.bs === 'wind' && this.launchBeat(e));
+			return;
+		}
+		this.lordOpen(e, e.comboLast ? 'last' : 'heart');
 	}
 
-	// Darkness under `n` heroes: the circle is the mark, standing in it when it lands hurts. It reaches for the fallen
-	// first (online, wider than the revive radius): lifting an ally under the Lord is a risk, in his window it is safe.
-	// The rest falls under random living heroes.
-	lordZone(e, n) {
-		const Z = FINALE.atk.zone, all = [...this.heroes.values()];
-		const down = all.filter((h) => h.st === 1 && !h.offline), up = all.filter((h) => h.st === 0);
+	// Every strike: the fx telegraph now, the hit at now + warn. Returns when the strike is over.
+	launchStrike(e, kind) {
+		const A = FINALE.atk[kind], now = this.time, f = this.fin, alive = this.waltzAlive(), ep = e.ep;
+		this.runLog?.finAttack(kind);
+		const at = now + A.warn, x = e.x, y = e.y;
+		this.fx.push(['lcue', kind, Math.round(x), Math.round(y)]); // its own sound at the windup (the client's audio)
+		switch (kind) {
+			case 'ebb':
+				this.fx.push(['warn', Math.round(x), Math.round(y), A.r, round3(A.warn)]);
+				this.waltzHit(at, kind, 'boss:ebb', A.pct, alive, (h) => dist2(h.x, h.y, x, y) < (A.r + PLAYER_RADIUS) ** 2, () => this.waltzBeat(e, kind));
+				return at;
+			case 'flood': {
+				this.fx.push(['lring', Math.round(x), Math.round(y), A.r0, A.r1, round3(A.warn)]);
+				const inner = Math.max(0, A.r0 - PLAYER_RADIUS);
+				this.waltzHit(at, kind, 'boss:flood', A.pct, alive, (h) => {
+					const q = dist2(h.x, h.y, x, y);
+					return q > inner * inner && q < (A.r1 + PLAYER_RADIUS) ** 2;
+				}, () => this.waltzBeat(e, kind));
+				return at;
+			}
+			case 'bow': {
+				const near = alive.reduce((b, h) => (!b || dist2(h.x, h.y, x, y) < dist2(b.x, b.y, x, y) ? h : b), null);
+				const a = near ? Math.atan2(near.y - y, near.x - x) : 0, half = (A.arc / 2) * Math.PI / 180;
+				this.fx.push(['lcone', Math.round(x), Math.round(y), round3(a), A.arc, A.r, round3(A.warn)]);
+				this.waltzHit(at, kind, 'boss:bow', A.pct, alive, (h) => {
+					const q = Math.hypot(h.x - x, h.y - y);
+					if (q >= A.r + PLAYER_RADIUS) return false;
+					if (q <= PLAYER_RADIUS) return true;
+					const da = Math.abs(Math.atan2(Math.sin(Math.atan2(h.y - y, h.x - x) - a), Math.cos(Math.atan2(h.y - y, h.x - x) - a)));
+					return da < half + Math.asin(Math.min(1, PLAYER_RADIUS / q));
+				}, () => this.waltzBeat(e, kind));
+				return at;
+			}
+			case 'fan': {
+				// Two salvos: the second half a step aside, drawn now too (fainter, its own countdown).
+				const a0 = Math.round(Math.random() * Math.PI * 1000) / 1000, a1 = round3(a0 + Math.PI / A.shots), len = Math.round(A.speed * A.life);
+				this.fx.push(['lspk', Math.round(x), Math.round(y), a0, A.shots, len, round3(A.warn)]);
+				this.fx.push(['lspk', Math.round(x), Math.round(y), a1, A.shots, len, round3(A.warn + A.again)]);
+				this.waltzStrike(kind, alive);
+				const salvo = (b) => { for (let i = 0; i < A.shots; i++) this.lordShot(e, x, y, b + (i / A.shots) * Math.PI * 2, A.speed, A.life, A.pct, 'boss:shot'); };
+				this.after(A.warn, () => this.lordLive(e, ep) && salvo(a0));
+				this.after(A.warn + A.again, () => {
+					if (!this.lordLive(e, ep)) return;
+					salvo(a1);
+					this.waltzBeat(e, kind);
+				});
+				return at + A.again;
+			}
+			case 'whirl': {
+				// Arms of needles fired over dur s while the spout turns at spin °/s: run around the circle with the gap.
+				const a0 = Math.round(Math.random() * Math.PI * 1000) / 1000, spin = A.spin * Math.PI / 180;
+				this.fx.push(['lwhirl', Math.round(x), Math.round(y), a0, A.arms, round3(spin), A.dur, A.speed, round3(A.warn)]);
+				this.waltzStrike(kind, alive);
+				for (let i = 0; i < A.per; i++) {
+					const tau = (i / Math.max(1, A.per - 1)) * A.dur;
+					this.after(A.warn + tau, () => {
+						if (!this.lordLive(e, ep)) return;
+						for (let k = 0; k < A.arms; k++) this.lordShot(e, x, y, a0 + (k / A.arms) * Math.PI * 2 + spin * tau, A.speed, A.life, A.pct, 'boss:shot');
+						if (i === A.per - 1) this.waltzBeat(e, kind);
+					});
+				}
+				return at + A.dur;
+			}
+			case 'pincer': {
+				this.lordPincer(e, A.targets[f.phase - 1], at);
+				return at;
+			}
+			case 'steps':
+				e.steps = A.n;
+				this.waltzStrike(kind, []);
+				this.lordCharge(e);
+				return Infinity;
+			case 'midnight':
+				this.lordMidnight(e, at);
+				return at;
+		}
+		return now;
+	}
+
+	// The beat is over when its last strike lands (strikes of one beat may end at different moments).
+	waltzBeat(e, kind) {
+		if (e.dead || !this.fin || e.bs !== 'wind') return;
+		if (this.time + 1e-6 >= e.beatEnd) this.beatDone(e);
+	}
+
+	waltzAlive() {
+		return [...this.heroes.values()].filter((h) => h.st === 0 && !h.offline);
+	}
+
+	// A pending hit: at `at` every living hero for whom test() holds takes pct of his max hp. Exposed heroes are counted
+	// for the log (a dodge is an exposed hero who was not hit).
+	waltzHit(at, kind, from, pct, exposed, test, then = null) {
+		this.waltzStrike(kind, exposed);
+		this.fin.hits.push({ t: at, kind, from, pct, test, then });
+	}
+
+	waltzStrike(kind, exposed) {
+		this.runLog?.finExposed(kind, exposed.length);
+	}
+
+	waltzDmg(h, pct) {
+		return pct * h.maxHp * this.finDmg;
+	}
+
+	// Lands the due pending hits and bites the heroes standing in the darkness pools; runs every tick of the fight.
+	updateWaltz(dt) {
+		const f = this.fin, now = this.time;
+		if (f.hits.length) {
+			const due = [];
+			f.hits = f.hits.filter((p) => (p.t <= now + 1e-9 ? (due.push(p), false) : true));
+			for (const p of due) {
+				for (const h of this.heroes.values()) {
+					if (h.st !== 0 || h.iframes > 0 || !p.test(h)) continue;
+					this.runLog?.finHit(p.kind);
+					this.hurtPlayer(h, this.waltzDmg(h, p.pct), p.from);
+				}
+				p.then?.();
+			}
+		}
+		if (f.pools.length) {
+			const Z = FINALE.atk.pincer;
+			f.pools = f.pools.filter((z) => z.until > now);
+			for (const z of f.pools) {
+				if (now < z.next) continue;
+				z.next += Z.tick;
+				for (const h of this.heroes.values()) {
+					if (h.st !== 0 || h.iframes > 0 || dist2(h.x, h.y, z.x, z.y) >= (Z.r + PLAYER_RADIUS) ** 2) continue;
+					this.runLog?.finHit('dark');
+					this.hurtPlayer(h, this.waltzDmg(h, Z.restPct), 'boss:dark');
+				}
+			}
+		}
+	}
+
+	// «Клещи»: darkness under n heroes (the fallen first, online) and where a running one will be in lead s; a pool stays.
+	lordPincer(e, n, at) {
+		const Z = FINALE.atk.pincer, all = [...this.heroes.values()];
+		const down = all.filter((h) => h.st === 1 && !h.offline), up = all.filter((h) => h.st === 0 && !h.offline);
+		const spots = [], targets = [];
 		for (const pool of [down, up]) for (; n > 0 && pool.length; n--) {
 			const h = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
-			this.addBlast(h.x, h.y, Z.r, Z.dmg * e.dmgMul, 0, null, 9, Z.warn, SRC_NONE, 'boss:zone');
+			targets.push(h);
+			spots.push([h.x, h.y]);
+			const moving = h.st === 0 && this.time - h.movedT < 0.3;
+			if (moving) {
+				const lead = Math.min(Z.maxLead, Z.lead * h.speed * h.mods.speedMul * mapSpeedAt(this.runMap, h.x, h.y));
+				const [lx, ly] = this.fin ? clampToRing(h.x + h.mvx * lead, h.y + h.mvy * lead, this.fin.cx, this.fin.cy, this.fin.r1 - PLAYER_RADIUS) : [h.x, h.y];
+				if (dist2(lx, ly, h.x, h.y) > (Z.r * 0.8) ** 2) spots.push([lx, ly]);
+			}
 		}
+		const warn = at - this.time;
+		for (const [x, y] of spots) this.fx.push(['warn', Math.round(x), Math.round(y), Z.r, round3(warn)]);
+		this.waltzHit(at, 'pincer', 'boss:pincer', Z.pct, targets.filter((h) => h.st === 0),
+			(h) => spots.some(([x, y]) => dist2(h.x, h.y, x, y) < (Z.r + PLAYER_RADIUS) ** 2), () => {
+				for (const [x, y] of spots) {
+					this.fin.pools.push({ x, y, until: this.time + Z.rest, next: this.time + Z.tick });
+					this.fx.push(['ldark', Math.round(x), Math.round(y), Z.r, Z.rest]);
+				}
+				this.waltzBeat(e, 'pincer');
+			});
+	}
+
+	// «Три шага»: a lane of his diameter at the farthest living hero (where he will be in lead s), cut by the wall.
+	lordCharge(e) {
+		const S = FINALE.atk.steps, f = this.fin, alive = this.waltzAlive();
+		const far = alive.reduce((b, h) => (!b || dist2(h.x, h.y, e.x, e.y) > dist2(b.x, b.y, e.x, e.y) ? h : b), null);
+		let tx = far ? far.x : e.x + 1, ty = far ? far.y : e.y;
+		if (far && this.time - far.movedT < 0.3) {
+			const lead = S.lead * far.speed * far.mods.speedMul * mapSpeedAt(this.runMap, far.x, far.y);
+			tx += far.mvx * lead;
+			ty += far.mvy * lead;
+		}
+		const l = Math.hypot(tx - e.x, ty - e.y) || 1;
+		e.bvx = l > 1 ? (tx - e.x) / l : 1;
+		e.bvy = l > 1 ? (ty - e.y) / l : 0;
+		// Distance to the wall along the lane (the Lord's body stays inside the ring).
+		const R = f.r1 - e.r, ox = e.x - f.cx, oy = e.y - f.cy;
+		const b = ox * e.bvx + oy * e.bvy, c = ox * ox + oy * oy - R * R;
+		const wall = Math.max(0, -b + Math.sqrt(Math.max(0, b * b - c)));
+		const len = Math.min(S.len, wall);
+		e.dashLen = len;
+		e.crash = wall <= S.len && len >= S.crashMin;
+		e.bs = 'aim';
+		e.bt = e.windT = S.warn;
+		this.runLog?.finExposed('steps', far ? 1 : 0);
+		this.fx.push(['bline', Math.round(e.x), Math.round(e.y), Math.round(e.x + e.bvx * len), Math.round(e.y + e.bvy * len), Math.round(e.r * 2), round3(S.warn)]);
+		return true;
+	}
+
+	stepsTick(e, dt) {
+		const S = FINALE.atk.steps;
+		if (e.bs === 'aim') {
+			e.bt -= dt;
+			if (e.bt <= 0) {
+				e.bs = 'dash';
+				e.bt = e.dashLen / S.speed;
+			}
+			return true;
+		}
+		const step = Math.min(e.bt, dt);
+		e.bt -= dt;
+		e.x += e.bvx * S.speed * step;
+		e.y += e.bvy * S.speed * step;
+		if (e.bt > 0) return true;
+		if (e.crash) {
+			// Into the wall: stunned, the window from anywhere; the rest of the combo is skipped.
+			this.runLog?.finCrash();
+			this.fx.push(['lcrash', Math.round(e.x), Math.round(e.y), FINALE.open.crash]);
+			e.steps = 0;
+			e.bs = 'stun';
+			this.lordOpen(e, 'crash');
+			return true;
+		}
+		if (--e.steps > 0) return this.lordCharge(e);
+		e.bs = 'wind';
+		e.beatEnd = this.time;
+		this.beatDone(e);
+		return true;
+	}
+
+	// «Полночь»: the arena goes dark; light islands hold `cap` heroes each; outside them (or in an overcrowded one) — pct.
+	lordMidnight(e, at) {
+		const M = FINALE.atk.midnight, f = this.fin, alive = this.waltzAlive();
+		const n = alive.length <= 1 ? 2 : Math.ceil(alive.length / 2) + 1;
+		const isl = this.lightIslands(alive, n);
+		const warn = at - this.time;
+		this.fx.push(['mid', round3(warn), isl.length]);
+		for (const [x, y] of isl) this.fx.push(['light', Math.round(x), Math.round(y), M.r, round3(warn), M.cap]);
+		f.midnight++;
+		this.runLog?.finMidnight();
+		const safe = (h) => {
+			const i = isl.findIndex(([x, y]) => dist2(h.x, h.y, x, y) <= M.r * M.r);
+			if (i < 0) return false;
+			const [x, y] = isl[i];
+			let n = 0;
+			for (const o of this.heroes.values()) if (o.st === 0 && dist2(o.x, o.y, x, y) <= M.r * M.r) n++;
+			return n <= M.cap;
+		};
+		this.waltzHit(at, 'midnight', 'boss:night', M.pct, alive, (h) => !safe(h), () => this.waltzBeat(e, 'midnight'));
+	}
+
+	// Islands of light: for every living hero (in a random order) one at near..far px from him, inside the arena and apart
+	// from the others; the rest anywhere apart. Deterministic enough for tests: candidates on a fixed grid of the ring.
+	lightIslands(alive, n) {
+		const M = FINALE.atk.midnight, f = this.fin, R = Math.max(M.r, f.r1 - M.r - 20), out = [];
+		const cand = [];
+		for (let k = 1; k <= 4; k++) for (let i = 0; i < 12 + k * 6; i++) {
+			const a = (i / (12 + k * 6)) * Math.PI * 2 + k * 0.37, rr = (R * k) / 4;
+			cand.push([f.cx + Math.cos(a) * rr, f.cy + Math.sin(a) * rr]);
+		}
+		const apart = (p) => out.every(([x, y]) => dist2(p[0], p[1], x, y) >= (M.r * 2 + 30) ** 2);
+		const clear = (p) => alive.every((h) => dist2(p[0], p[1], h.x, h.y) >= M.near * M.near * 0.64);
+		const order = alive.slice().sort(() => Math.random() - 0.5);
+		for (const h of order) {
+			if (out.length >= n) break;
+			const mid = (M.near + M.far) / 2;
+			let best = null, bd = Infinity;
+			for (const p of cand) {
+				const q = Math.hypot(p[0] - h.x, p[1] - h.y);
+				if (q < M.near || q > M.far || !apart(p) || !clear(p)) continue;
+				const s = Math.abs(q - mid) + Math.random() * 30;
+				if (s < bd) [bd, best] = [s, p];
+			}
+			if (!best) for (const p of cand) {
+				const q = Math.hypot(p[0] - h.x, p[1] - h.y);
+				if (!apart(p) || q < M.near * 0.8) continue;
+				const s = Math.abs(q - M.far);
+				if (s < bd) [bd, best] = [s, p];
+			}
+			if (best) out.push(best);
+		}
+		// Solo: the second island on the other side of the hero.
+		for (const p of cand.slice().sort(() => Math.random() - 0.5)) {
+			if (out.length >= n) break;
+			if (apart(p) && clear(p)) out.push(p);
+		}
+		return out;
+	}
+
+	// The window: 'heart' after a combo (the bonus near him, then «Отмашка»), 'crash' after a charge into the wall,
+	// 'last' after the last waltz (both from anywhere). The phase counts a shown combo.
+	lordOpen(e, kind) {
+		const O = FINALE.open, now = this.time, f = this.fin;
+		f.shown++;
+		e.windT = 0;
+		e.combo = null;
+		e.openKind = kind;
+		if (kind === 'heart') {
+			e.bs = 'open';
+			e.openT = now + O.t;
+			e.bonusT = now + O.bonus;
+			e.bonusMul = O.mul;
+			e.bonusR = O.r;
+			const S = FINALE.atk.slap, ep = e.ep;
+			this.after(O.t - S.warn, () => {
+				if (!this.lordLive(e, ep) || e.bs !== 'open') return;
+				const x = e.x, y = e.y;
+				this.fx.push(['warn', Math.round(x), Math.round(y), S.r, round3(S.warn)]);
+				this.runLog?.finAttack('slap');
+				this.waltzHit(this.time + S.warn, 'slap', 'boss:slap', S.pct, this.waltzAlive(), (h) => dist2(h.x, h.y, x, y) < (S.r + PLAYER_RADIUS) ** 2);
+			});
+		} else {
+			const t = kind === 'crash' ? O.crash : O.last;
+			e.bs = kind === 'crash' ? 'stun' : 'open';
+			e.openT = now + t;
+			e.bonusT = now + t;
+			e.bonusMul = kind === 'crash' ? O.crashMul : O.lastMul;
+			e.bonusR = 0;
+			if (kind === 'last') f.lastWaltz = 2;
+			const ep = e.ep;
+			if (kind === 'crash') this.after(t, () => {
+				if (!this.lordLive(e, ep) || e.bs !== 'stun') return;
+				e.bs = 0;
+				e.atkAt = this.time + FINALE.waltz.gap[f.phase - 1] * this.finPress('gap', 1);
+			});
+		}
+		this.fx.push(['lopen', Math.round(e.x), Math.round(e.y), round3(e.openT - now), kind === 'heart' ? O.r : 0, round3(e.bonusT - now)]);
+	}
+
+	// «Последний вальс»: in the rage, after its combos, once he is at the kill floor or the dawn is `before` s away.
+	lastWaltzDue(e) {
+		const f = this.fin;
+		if (f.phase < 3 || f.lastWaltz) return false;
+		const late = this.time >= f.fightAt + this.finPlan.fight - FINALE.waltz.last.before;
+		return late || (f.shown >= FINALE.minCombo[2] && e.hp <= e.maxHp * FINALE.killFloor + 1e-6);
 	}
 
 	// FINALE.press[mode][key][players − 1], or `def` where the mode has none.
@@ -2972,12 +3316,25 @@ export class Room {
 		return t ? t[Math.min(Math.max(1, this.heroes.size), t.length) - 1] : def;
 	}
 
-	lordOpen(e) {
-		this.fin.shown++;
-		e.bs = 'open';
-		e.bt = FINALE.open;
-		e.openT = this.time + FINALE.open;
-		e.windT = 0;
+	// The heart bonus for a hit by h (a gold ring of bonusR around him, 0 — from anywhere).
+	lordBonus(e, h) {
+		if (!(e.bonusT > this.time)) return 1;
+		if (e.bonusR > 0 && (!h || dist2(h.x, h.y, e.x, e.y) > e.bonusR * e.bonusR)) return 1;
+		return e.bonusMul;
+	}
+
+	// A delayed part of a strike still belongs to this Lord, this fight and this phase (lordPhase bumps the epoch).
+	lordLive(e, ep) {
+		return !e.dead && this.fin?.lord === e && e.ep === ep;
+	}
+
+	// One needle of the Lord from a fixed point (a spiral arm); its damage is pct of the hero it hits.
+	lordShot(e, x, y, a, speed, life, pct, from) {
+		if (this.hostile.length >= MAX_LORD_SHOTS) return;
+		const s = { id: this.nextId++, x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life, dmg: 0, pct, from };
+		s.bornAt = this.time;
+		this.hostile.push(s);
+		this.fx.push(['eshot', s.id, Math.round(x), Math.round(y), Math.round(s.vx), Math.round(s.vy), round3(life), round3(this.time)]);
 	}
 
 	// The Lord cycles: shock ring around itself → ring of bolts → swarm call. Faster below half hp.
@@ -3234,7 +3591,7 @@ export class Room {
 			if (h.st !== 0 || e?.dead || s && impacts.has(s)) continue;
 			if (s) {
 				impacts.set(s,at); // A protected entry still consumes its projectile, exactly as on main.
-				applyContact(h,frames.get(h),at,()=>this.hurtPlayer(h,s.dmg,s.from,at));
+				applyContact(h,frames.get(h),at,()=>this.hurtPlayer(h,s.pct?this.waltzDmg(h,s.pct):s.dmg,s.from,at));
 			} else if (e.ai === 'exploder') {
 				if (e.fuseT <= 0) {e.fuseT=e.def.fuse;e.fuseBy=null;}
 			} else if (e.dmg > 0 && !(e.immuneT > now)) {
@@ -3278,7 +3635,12 @@ export class Room {
 		const fog = this.events.active?.id === 'fog';
 		const cd = (e.steamT > this.time && this.inSteam(e) ? e.dmg * REACT.steamContact : e.dmg) * (fog && this.events.inFog(e) ? FOG_DEF.dmgMul : 1);
 		const braced = this.time - h.movedT >= 0.45 ? Math.min(0.55, h.mods.brace) : 0;
-		this.hurtPlayer(h, cd * (1 - braced), e.caravan ? 'caravan' : e.outpost ? 'outpost' : e.elite ? 'elite' : e.finLord && e.bs === 'dash' ? 'boss:dash' : enemyKey(e), contactAt);
+		// #208: «Три шага» hit as a share of the hero's hp, like every strike of the waltz.
+		if (e.finLord && e.bs === 'dash' && this.fin) {
+			this.runLog?.finHit('steps');
+			return this.hurtPlayer(h, this.waltzDmg(h, FINALE.atk.steps.pct), 'boss:dash', contactAt);
+		}
+		this.hurtPlayer(h, cd * (1 - braced), e.caravan ? 'caravan' : e.outpost ? 'outpost' : e.elite ? 'elite' : enemyKey(e), contactAt);
 	}
 
 	eliteTick(e, target, dt) {
@@ -3367,7 +3729,7 @@ export class Room {
 		if (!src.raw && e.markT > now) dmg *= 1 + e.markMul;
 		if (!src.raw && e.aimT > now) dmg *= 1 + AFFINITY.aim.vuln; // affinity «Наводка», on top of any mark
 		if (e.vulnT > now) dmg *= e.def.vuln ?? 1;
-		if (e.finLord && e.openT > now) dmg *= FINALE.openMul; // #42: the window after his hit
+		if (e.finLord && e.bonusT > now) dmg *= this.lordBonus(e, h); // #208: the heart open (near him), a stun or the last waltz
 		let critAdd = 0;
 		if (h && !src.raw && WEAPONS[src.weapon] && !this.affinityOff) {
 			const a = this.affinity(e, h, src.weapon);
@@ -3426,10 +3788,10 @@ export class Room {
 		dmg = this.horde?.combat.barrier(e, dmg) ?? dmg;
 		if (dmg <= 0) return 0;
 		// #42: a phase threshold stops the finale Lord's hp; updateFinale starts the next phase.
-		// In the rage the last sliver waits for his last attacks (minAtk), unless «Светает» is already on.
+		// #208: in the rage the last sliver waits for «Последний вальс» to be danced (then his last window).
 		if (e.finLord && this.fin) {
 			const f = this.fin;
-			const floor = f.phase < 3 ? FINALE.phases[f.phase - 1] : f.shown < FINALE.minAtk[2] && !f.last ? FINALE.killFloor : 0;
+			const floor = f.phase < 3 ? FINALE.phases[f.phase - 1] : f.lastWaltz < 2 ? FINALE.killFloor : 0;
 			if (floor > 0) {
 				dmg = Math.min(dmg, e.hp - e.maxHp * floor);
 				if (dmg <= 0) return 0;
@@ -6504,10 +6866,11 @@ export class Room {
 		// v21 finale: [phase 1..4, seconds left (prelude: to the Lord, then to the end), ring centre x, y, radius now, final radius].
 		if (this.fin) {
 			const f = this.fin;
-			// #42: + [duel phase 1..3, window seconds left]; older clients read the first six.
-			const L = f.lord, open = L && !L.dead ? Math.max(0, L.openT - this.time) : 0;
+			// #42: + [duel phase 1..3, window seconds left]; #208: the window is the heart's bonus, + its radius (0 — from
+			// anywhere: a stun, the last waltz). Older clients read the first six.
+			const L = f.lord, open = L && !L.dead ? Math.max(0, L.bonusT - this.time) : 0;
 			msg.fin = [this.finPhase(), Math.max(0, Math.round(((f.lord ? this.runLength : this.finPlan.lord) - this.time) * 10) / 10), f.cx, f.cy, Math.round(f.r), f.r1,
-				f.phase, Math.round(open * 10) / 10];
+				f.phase, Math.round(open * 10) / 10, open > 0 ? L.bonusR : 0];
 		}
 		const ev = this.events?.snap();
 		if (ev) msg.ev = ev;
