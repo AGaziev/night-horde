@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-// Issue #190: the level-up panel on small screens. On a phone it is opaque (the boss bar, its name and a banner never
-// show through the title), on a short screen the two actions come right under the title (landscape: beside it) and the
-// panel takes the height under the clock; a panel that still scrolls shows «▾ ещё ниже» until its end. Toasts stay
+// Issue #190: the level-up panel on small screens. On a phone it is opaque and starts under the HUD lines (the clock,
+// the dawn plate and the boss bar stay in view; a banner never shows through the title), on a short screen the two
+// actions come right under the title (landscape: beside it) and the panel takes the height under the HUD lines; a panel that still scrolls shows «▾ ещё ниже» until its end. Toasts stay
 // under the open panel. Desktop is unchanged. The browser check is pm/levelup-fit-browser.mjs.
 const css = fs.readFileSync(new URL('../public/style.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const ui = fs.readFileSync(new URL('../public/js/ui.js', import.meta.url), 'utf8');
@@ -16,9 +16,15 @@ assert.ok(short, 'short screen block');
 assert.match(short, /\.levelup-title \{ order: -2;/);
 assert.match(short, /\.levelup \.levelup-actions \{ order: -1;[^}]*flex-wrap: nowrap;/, 'actions under the title');
 const landscape = [...css.matchAll(/@media \(max-height: 500px\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join('\n');
-assert.match(landscape, /\.levelup \{ top: calc\(env\(safe-area-inset-top\) \+ 56px\); bottom: max\(4px, env\(safe-area-inset-bottom\)\); max-height: none; \}/, 'landscape: under the clock');
+assert.match(landscape, /\.levelup \{ top: max\(calc\(env\(safe-area-inset-top\) \+ 56px\), var\(--levelup-top, 0px\)\); bottom: max\(4px, env\(safe-area-inset-bottom\)\); max-height: none; \}/, 'landscape: under the HUD lines');
+assert.match(css, /@media \(max-width: 560px\) and \(min-height: 501px\) \{\s*\.levelup \{ max-height: calc\(100dvh - max\(80px, var\(--levelup-top, 0px\)\) - max\(30px, calc\(env\(safe-area-inset-bottom\) \+ 24px\)\)\); \}/, 'portrait: under the HUD lines');
 assert.match(landscape, /\.levelup \.levelup-actions \{ grid-column: 2; grid-row: 1;/, 'landscape: actions beside the title');
-// ui.js: the cue follows scrolling and size changes.
+assert.match(landscape, /\.levelup \.card \{ padding: 16px 6px 6px; gap: 2px; \}/, 'landscape: compact cards');
+// ui.js: the top line measured on phones only, the cue follows scrolling and size changes.
+assert.match(ui, /const PHONE_OFFER = '\(max-width: 560px\), \(max-height: 500px\)';/);
+assert.match(ui, /root\.style\.setProperty\('--levelup-top', `\$\{top\}px`\)/);
+assert.match(ui, /this\.placeOffer\(true\);\s*this\.levelupMore\(\);/, 'placed when the offer opens');
+assert.match(ui, /this\.placeBoss\(!!boss\);\s*this\.placeOffer\(false\);/, 'followed while it stays open');
 assert.match(ui, /p\.classList\.toggle\('more', !p\.hidden && p\.scrollTop \+ p\.clientHeight < p\.scrollHeight - 2\);/);
 assert.match(ui, /this\.levelup\.addEventListener\('scroll', \(\) => this\.levelupMore\(\), \{ passive: true \}\);/);
 assert.match(ui, /this\.levelupResize\.observe\(\$\('levelup-cards'\)\);/);

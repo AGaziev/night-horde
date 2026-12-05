@@ -75,7 +75,9 @@ try {
 			await A.screenshot({ path: path.join(out, `${tag}.png`) });
 			// Covered: the title crosses the boss bar, its name or a banner, and they show through the panel.
 			const covered = m.opaque ? [] : ['bossName', 'bossBar', 'banner'].filter((k) => m[k] && m.title && hit(m.title, m[k]));
-			results.push({ tag, view: view[0], touch: view[2], opaque: m.opaque, covered, hidden: m.hidden, scroll: Math.round(m.panel.scroll), cue: m.cue, cards: m.cards, panel: { y: Math.round(m.panel.y), h: Math.round(m.panel.h) } });
+			// Under the boss: the title crosses the boss bar or its name at all (with #189 the bar keeps its place).
+			const underBoss = ['bossName', 'bossBar'].filter((k) => m[k] && m.title && hit(m.title, m[k]));
+			results.push({ tag, view: view[0], touch: view[2], opaque: m.opaque, covered, underBoss, hidden: m.hidden, scroll: Math.round(m.panel.scroll), cue: m.cue, cards: m.cards, panel: { y: Math.round(m.panel.y), h: Math.round(m.panel.h) } });
 			console.log(tag, JSON.stringify(results.at(-1)));
 			for (const p of pages) await p.context().close();
 		} finally { await stop(); }
@@ -87,6 +89,7 @@ if (!process.env.NO_ASSERT) {
 	for (const r of results) {
 		assert.ok(r.cards >= 3, `${r.tag}: three cards`);
 		assert.deepEqual(r.covered, [], `${r.tag}: the title is clear`);
+		if (r.touch) assert.deepEqual(r.underBoss, [], `${r.tag}: the title below the boss bar`);
 		if (r.hidden.length) assert.ok(r.cue && r.scroll > 0, `${r.tag}: ${r.hidden.join(', ')} below the fold without a scroll cue`);
 	}
 	console.log('Level-up panel: title clear of the boss bar and banners; cards and actions visible or the panel shows it scrolls: OK');
