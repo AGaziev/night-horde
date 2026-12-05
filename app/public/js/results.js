@@ -153,7 +153,7 @@ function finaleBlock(c, colorOf) {
 	s.classList.add('res-fin');
 	if (f.grade === 2) s.classList.add('gold');
 	const taken = Math.max(0, Math.min(100, Math.round((1 - (f.hpLeft ?? 0)) * 100)));
-	const head = f.grade === 2 ? `👑 Владыка повержен за ${Math.round(f.sec)} с` : f.grade === 1 ? `Владыка ушёл в тень — снято ${taken}% здоровья` : `Группа пала на ${Math.round(f.sec)}-й секунде боя — снято ${taken}%`;
+	const head = f.grade === 2 ? `👑 Владыка повержен за ${Math.round(f.sec)} с` : f.grade === 1 ? `Владыка ушёл в тень — снято ${taken}% здоровья` : `${c.players.length > 1 ? 'Группа пала' : 'Вы пали'} на ${Math.round(f.sec)}-й секунде боя — снято ${taken}%`;
 	s.appendChild(el('p', 'res-lead', head));
 	// One bar = the Lord's health: a segment per player by damage dealt, the rest is what he kept.
 	const bar = el('div', 'fin-bar');
