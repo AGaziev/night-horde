@@ -1186,7 +1186,7 @@ input[type="text"]:focus { border-color: var(--accent); }
 	.levelup .card-desc, .levelup .card-hint, .levelup .card-warn, .levelup .card-slot, .levelup .card-now { font-size: 0.7rem; line-height: 1.2; }
 }
 /* Toasts stay under the open offer on a phone: the panel is the one thing to read then. */
-@media (max-width: 560px), (max-height: 500px) { body:has(#levelup:not([hidden])) .toasts { z-index: 7; } }
+@media (max-width: 560px), (max-height: 500px) { body:has(#levelup:not([hidden]):not(.defer)) .toasts { z-index: 7; } }
 
 /* v22: weekly records in the menu */
 .top-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -1341,8 +1341,8 @@ input[type="text"]:focus { border-color: var(--accent); }
  .hud-right { max-width: 100px; }
 }
 /* While the existing offer is open, use its footer gap for passive feedback rather than cover choice cards. */
-body:has(#levelup:not([hidden])) .hud-challenge { position: fixed; left: 88px; right: 8px; bottom: 3px; }
-body:has(#levelup:not([hidden])) #hud-daily { display: none; }
+body:has(#levelup:not([hidden]):not(.defer)) .hud-challenge { position: fixed; left: 88px; right: 8px; bottom: 3px; }
+body:has(#levelup:not([hidden]):not(.defer)) #hud-daily { display: none; }
 body:has(#hud-swarm:not([hidden])) #levelup { bottom: max(54px, calc(env(safe-area-inset-bottom) + 48px)); }
 /* Asymmetric arena: the director has strategic controls instead of a hero inventory. */
 .director .hud-left, .director .hud-xp { display: none; }
@@ -1446,7 +1446,7 @@ body:has(#hud-swarm:not([hidden])) #levelup { bottom: max(54px, calc(env(safe-ar
 /* #250: on a portrait phone the sound buttons move 8 px under a left column that reaches 42% of the height
    (--hud-left-bottom from ui.js); otherwise they keep their place. The lobby (#194) puts them in its bottom strip. */
 @media (max-width: 560px) and (min-height: 501px) { .snd { top: max(42%, calc(var(--hud-left-bottom, 0px) + 8px)); } }
-body:has(#levelup:not([hidden])) .snd { z-index: 7; }
+body:has(#levelup:not([hidden]):not(.defer)) .snd { z-index: 7; }
 /* #194: in the lobby on a phone the floating buttons have their own strip at the bottom edge and the lobby scrolls
    above it, so they never lie on a hero card, «История героя», the player list or a lobby button at any scroll
    position. Chat stays in the left corner, sound and «…» go to the right corner in a row (the panel opens upwards),
@@ -1464,7 +1464,7 @@ body:has(#levelup:not([hidden])) .snd { z-index: 7; }
    centre stays clear. Four full toasts as before; while the level-up panel is open only the two newest. */
 @media (min-width: 1000px) and (min-height: 501px) {
 	.toasts { top: calc(var(--hud-rail-top, 152px) + 8px); left: auto; right: max(20px, env(safe-area-inset-right)); transform: none; margin-top: 0; align-items: flex-end; width: min(420px, calc(50vw - 120px)); }
-	body:has(#levelup:not([hidden])) .toast:nth-last-child(n+3) { display: none; }
+	body:has(#levelup:not([hidden]):not(.defer)) .toast:nth-last-child(n+3) { display: none; }
 }
 /* #16: ?diag=1 event overlay for phone checks; it never takes a touch except its copy button. */
 .diag {
@@ -1474,3 +1474,9 @@ body:has(#levelup:not([hidden])) .snd { z-index: 7; }
 }
 .diag pre { margin: 4px 0 0; white-space: pre-wrap; font: inherit; }
 .diag-copy { pointer-events: auto; min-height: 32px; padding: 0 10px; border: 1px solid #b8f5c0; border-radius: 6px; background: #102414; color: inherit; font: inherit; }
+
+/* #225: while the hero is down an open level-up waits out of the way (ui.js syncOfferDowned); the downed panel says so. */
+.levelup.defer { display: none; }
+.hud-down-offer { display: block; margin-top: 6px; color: #ffd54f; font-size: 0.82rem; text-shadow: 0 1px 3px #000; }
+.hud-down-offer[hidden] { display: none; }
+.offer-live { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
