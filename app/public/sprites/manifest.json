@@ -565,5 +565,19 @@
       16
     ],
     "bodyRadius": 4
+  },
+  "lord_dark": {
+    "file": "lord_dark.png",
+    "cell": [
+      208,
+      208
+    ],
+    "frames": 4,
+    "fps": 6,
+    "anchor": [
+      104,
+      104
+    ],
+    "bodyRadius": 100
   }
 }

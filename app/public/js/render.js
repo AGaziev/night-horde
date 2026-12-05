@@ -2099,15 +2099,20 @@ export class Renderer {
 		const bands = game.lordBands, cones = game.lordCones, whirls = game.lordWhirls, darks = game.lordDarks;
 		if (!bands?.length && !cones?.length && !whirls?.length && !darks?.length) return;
 		if (!edges) {
-			// Darkness pools of «Клещи»: a still violet-black stain that bites while it lasts.
+			// Darkness pools of «Клещи» (#208): the pixel strip `lord_dark` from the atlas (Codex, #218) — its rim is the
+			// bite's edge (r); the last 0.8 s it blinks before it dries up. Without the atlas only the edge is drawn (UI).
+			const pool = darks.length && this.sprites?.ready ? this.sprites.get('lord_dark') : null;
 			for (const z of darks) {
-				const fade = Math.min(1, (z.life - z.t) / 0.5, z.t / 0.25);
-				ctx.fillStyle = `rgba(40,10,60,${(0.55 * fade).toFixed(2)})`;
+				const left = z.life - z.t;
+				if (left < 0.8 && Math.floor(left * 8) % 2) continue;
+				if (pool) {
+					blit(ctx, pool, Math.floor(now * pool.fps + z.x * 0.013) % pool.frames, z.x, z.y, ART * z.r / (pool.body || z.r), false);
+					continue;
+				}
 				ctx.beginPath();
 				ctx.arc(z.x, z.y, z.r, 0, TAU);
-				ctx.fill();
 				ctx.lineWidth = 2;
-				ctx.strokeStyle = `rgba(179,136,255,${(0.7 * fade).toFixed(2)})`;
+				ctx.strokeStyle = 'rgba(179,136,255,0.8)';
 				ctx.setLineDash([5, 7]);
 				ctx.lineDashOffset = now * 20;
 				ctx.stroke();

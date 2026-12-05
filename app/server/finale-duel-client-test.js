@@ -109,6 +109,20 @@ console.log('Finale duel (client): needle spokes as a telegraph, phase roar, due
 		const n0 = calls.length;
 		r.drawWaltz(ctx, game, 1, true);
 		assert.ok(calls.length > n0 && calls.slice(n0).some((c) => c[0] === 'setLineDash'), 'running edges over the bodies');
+		// The darkness pool is the atlas strip `lord_dark` (#218), its rim at r; no vector fill. Without the atlas — the edge only.
+		calls.length = 0;
+		r.sprites = { ready: true, get: (id) => (id === 'lord_dark' ? { fps: 6, frames: 4, body: 100, cw: 208, ch: 208, ax: 104, ay: 104, img: 'IMG', flip: 'FLIP' } : null) };
+		r.drawWaltz(ctx, { lordBands: [], lordCones: [], lordWhirls: [], lordDarks: [{ x: 10, y: 20, r: 100, t: 1, life: 5 }] }, 1, false);
+		const img = calls.find((c) => c[0] === 'drawImage');
+		assert.ok(img && img[1] === 'IMG' && img[4] === 208 && Math.abs(img[8] - 104) < 1e-9 && Math.abs(img[6] - (10 - 52)) < 1e-9, `the pool strip at its radius: ${JSON.stringify(img)}`);
+		assert.ok(!calls.some((c) => c[0] === 'fill' || c[0] === 'arc'), 'no procedural fill of the pool');
+		const drawnAt = (t) => {
+			calls.length = 0;
+			r.drawWaltz(ctx, { lordBands: [], lordCones: [], lordWhirls: [], lordDarks: [{ x: 10, y: 20, r: 100, t, life: 5 }] }, 1, false);
+			return calls.some((c) => c[0] === 'drawImage');
+		};
+		assert.ok(drawnAt(4.25) && !drawnAt(4.3), 'it blinks in its last 0.8 s (it is about to dry up)');
+		r.sprites = null;
 		calls.length = 0;
 		r.drawMidnight(ctx, game, 1, -500, -500, 500, 500);
 		const arcs = calls.filter((c) => c[0] === 'arc' && c[3] === 75);
