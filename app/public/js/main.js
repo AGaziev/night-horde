@@ -1,6 +1,6 @@
 import { dailyLabel } from '/shared/daily.js';
 import { rememberDaily } from './daily-records.js';
-import { HEROES, ITEMS, ELITE_AFFIXES, DUOS, EVOS, PEAK_WARN, ALTAR_DEALS, MODES, DEFAULT_MODE, modeOf, START_HEROES, mergeAchStats, unlockedHeroes, unlockProgress, OVERCLOCKS, WEAPONS, AFFINITY, RELICS } from '/shared/content.js';
+import { HEROES, ITEMS, ELITE_AFFIXES, DUOS, EVOS, PEAK_WARN, ALTAR_DEALS, MODES, DEFAULT_MODE, modeOf, START_HEROES, mergeAchStats, unlockedHeroes, unlockProgress, OVERCLOCKS, WEAPONS, AFFINITY, RELICS, RELIC_HORN } from '/shared/content.js';
 import { MAPS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
 import { Net } from './net.js';
 import { Input, isVisualRadio, secondFingerTaps } from './input.js';
@@ -57,6 +57,13 @@ $('hud-dash').addEventListener('pointerdown', e => {
 	e.preventDefault(); e.stopPropagation(); input.onDash();
 });
 $('hud-dash').addEventListener('click', e => { if (e.detail === 0) input.onDash(); });
+// #151: the active item — key F and the button next to the dash (touch / mouse / keyboard activation).
+input.onUse = () => game.useRelic();
+$('hud-item').addEventListener('pointerdown', e => {
+	if (e.pointerType === 'mouse' && e.button !== 0) return;
+	e.preventDefault(); e.stopPropagation(); input.onUse();
+});
+$('hud-item').addEventListener('click', e => { if (e.detail === 0) input.onUse(); });
 input.onSpectate = dir => game.spectateStep(dir);
 input.onReturnCamera = () => game.returnToBody();
 // #16: on a phone the first tap on the field closes the open chat and its keyboard instead of steering the hero.
@@ -417,9 +424,11 @@ net.on('ps', (msg) => {
 	game.pvals = msg.values;
 });
 
-// #40: the relic slot, also after a reconnect or a spent totem.
+// #40 / #151: the item slots, also after a reconnect or a spent totem; `ready` — server time the active item is ready.
 net.on('rel', (msg) => {
-	if (game.running && Array.isArray(msg.ids)) game.relics = msg.ids.filter((id) => RELICS[id]);
+	if (!game.running || !Array.isArray(msg.ids)) return;
+	game.relics = msg.ids.filter((id) => RELICS[id]);
+	game.relicReady = msg.ready && typeof msg.ready === 'object' ? { ...msg.ready } : {};
 });
 
 // #147: 20 s after the own fusion — a banner with the duo's measured dps against what its parts dealt right before it.
@@ -538,10 +547,17 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 		case 'relic': {
 			const R = RELICS[arg2];
 			if (!R) break;
-			if (arg === state.me) ui.banner(`Реликвия: ${R.name}`);
-			else ui.toast(`${game.meta(arg).name}: реликвия «${R.name}»`, 'info');
+			if (arg === state.me) ui.banner(`Предмет: ${R.icon} ${R.name}${R.type === 'active' ? (touchOnly.matches ? ' — кнопка у рывка' : ' — клавиша F') : ''}`);
+			else ui.toast(`${game.meta(arg).name}: предмет «${R.name}»`, 'info');
 			break;
 		}
+		case 'trophy': // #151 «Трофей отряда»: one hero of a big party picks the boss chest items
+			if (arg === state.me) ui.toast('🏆 Трофей отряда — ваш: выберите предмет', 'info');
+			else ui.toast(`🏆 Трофей отряда достался: ${game.meta(arg).name}`, 'info');
+			break;
+		case 'horn': // #151: the war horn reaches allies around its owner
+			if (arg !== state.me) ui.toast(`${game.meta(arg).name}: ${RELICS.horn.icon} рог — урон +${Math.round((RELIC_HORN.mul - 1) * 100)}%`, 'info');
+			break;
 		case 'save':
 			if (arg === state.me) ui.banner(`${RELICS.totem.icon} Тотем спас от гибели`);
 			else ui.toast(`${game.meta(arg).name}: тотем спас от гибели`, 'info');
@@ -928,6 +944,31 @@ addEventListener('keydown', (e) => {
 
 // Main loop
 
+// #151: the active item button mirrors the dash button: name, cooldown, readiness for assistive tech.
+function updateItemButton() {
+	const btn = $('hud-item'), id = game.isDirector() ? null : game.activeRelic();
+	if (btn.hidden !== !id) btn.hidden = !id;
+	if (!id) return;
+	const R = RELICS[id], left = Math.ceil(game.relicRemaining(id));
+	const disabled = !game.isAlive() || game.frozen || !!game.offer || left > 0;
+	// Touch screens have no F key: the label names only the item (like the dash after #160).
+	const key = touchOnly.matches ? '' : ' · F';
+	const label = left ? `${R.icon} ${R.name} · ${left}` : `${R.icon} ${R.name}${key}`;
+	const accessible = left ? `${R.name}, перезарядка ${left} с` : `${R.name}: можно применить${touchOnly.matches ? '' : ', клавиша F'}`;
+	if (btn.disabled !== disabled) btn.disabled = disabled;
+	if (btn.textContent !== label) btn.textContent = label;
+	if (btn.getAttribute('aria-label') !== accessible) btn.setAttribute('aria-label', accessible);
+	if (btn.title !== R.desc) btn.title = R.desc;
+	// Sit left of the dash whatever its label width (it differs by screen and label); 12 px gap.
+	const dash = $('hud-dash').getBoundingClientRect();
+	const right = dash.width ? `${Math.round(innerWidth - dash.left + 12)}px` : '';
+	if (btn.style.right !== right) btn.style.right = right;
+	// Announce the moment it is ready again after a real cooldown (the label alone changes silently).
+	const peak = Math.max(+btn.dataset.peak || 0, left);
+	if (left === 0 && peak >= 3) ui.toast(`${R.icon} ${R.name}: можно применить`, 'info');
+	btn.dataset.peak = left === 0 ? '0' : String(peak);
+}
+
 let last = performance.now();
 // Touch-only screens (#127): the dash label names no keyboard key; the same media as the hidden mark keys.
 const touchOnly = matchMedia('(hover: none)');
@@ -950,6 +991,7 @@ function frame(now) {
 			if (dash.disabled !== disabled) dash.disabled = disabled;
 			if (dash.textContent !== label) dash.textContent = label;
 			if (dash.getAttribute('aria-label') !== accessible) dash.setAttribute('aria-label', accessible);
+			updateItemButton();
 		}
 	} catch (err) {
 		// Keep the loop alive on unexpected data.

@@ -228,3 +228,21 @@ test('the finale Lord: heat burns him, stops at the phase threshold, does nothin
 	assert.ok(lord.dead, 'the Lord fell');
 	assert.ok(near.heat > 0, 'his heat jumped to the enemy beside him');
 });
+
+// #151 items: Ember stays an artifact; hits of item attacks store heat like weapon hits, the horn buff does not inflate it.
+test('items: a real Tuning fork wave stores heat; the horn multiplies the hit but not the heat base', async () => {
+	const { RELIC_HORN } = await import('../public/shared/content.js');
+	const { r, h } = arena(5);
+	assert.ok(r.takeRelic(h, 'tuning'), 'the Tuning fork is taken as an item');
+	assert.ok(h.passives.has('ember') && !h.relics.has('ember'), 'Ember is still an artifact, not an item');
+	const e = foe(r, 30);
+	for (let i = 0; i < 300 && !(h.dmgBy.tuning > 0); i++) { r.time += dt; r.updateRelics(h, dt); }
+	assert.ok(h.dmgBy.tuning > 0, 'the item wave hit');
+	assert.ok(e.heat > 0 && e.heatOwner === h, 'the item hit stored heat');
+	const plain = foe(r, 200), horned = foe(r, 260);
+	r.hurtEnemy(plain, 100, h, WHIP);
+	h.hornT = r.time + 5;
+	const dealt = r.hurtEnemy(horned, 100, h, WHIP);
+	assert.ok(Math.abs(dealt - 100 * RELIC_HORN.mul) < 1e-6, 'the horn buffs the hit');
+	assert.ok(Math.abs(horned.heat - plain.heat) < 1e-9, 'heat comes from the hit before buffs');
+});
