@@ -852,6 +852,8 @@ input[type="text"]:focus { border-color: var(--accent); }
 	.hud-boss-bar { flex: 1; margin-top: 0; }
 	/* The slot column ends above the sound button even with 6 + 6 slots and two items. */
 	.hud-left { gap: 4px; }
+	/* #250: no room under the column for the sound buttons here: the lower rows start right of them, like «Блок». */
+	#hud-embers, #hud-syn, .hud-trophy { margin-left: 46px; }
 	#hud-weapons .hud-icon { width: 26px; height: 26px; font-size: 14px; }
 	.hud-icons-small .hud-icon { width: 22px; height: 22px; font-size: 11px; }
 }
@@ -1395,6 +1397,9 @@ body:has(#hud-swarm:not([hidden])) #levelup { bottom: max(54px, calc(env(safe-ar
 	.duo-book summary { display: flex; align-items: center; gap: 6px; }
 	#menu-refresh { min-width: 44px; }
 }
+/* #250: on a portrait phone the sound buttons move 8 px under a left column that reaches 42% of the height
+   (--hud-left-bottom from ui.js); otherwise they keep their place. The lobby (#194) puts them in its bottom strip. */
+@media (max-width: 560px) and (min-height: 501px) { .snd { top: max(42%, calc(var(--hud-left-bottom, 0px) + 8px)); } }
 body:has(#levelup:not([hidden])) .snd { z-index: 7; }
 /* #194: in the lobby on a phone the floating buttons have their own strip at the bottom edge and the lobby scrolls
    above it, so they never lie on a hero card, «История героя», the player list or a lobby button at any scroll
