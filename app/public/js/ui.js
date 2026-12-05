@@ -37,6 +37,8 @@ const FORGE_FLIP_MS = 280;
 const FORGE_READ_MS = 5000;
 // #128: short phone screens, where a banner and the toasts share the strip above the hero and would cover each other.
 const SHORT_PHONE = '(max-width: 560px) and (max-height: 700px), (max-height: 500px)';
+// #190: phones where the offer panel is opaque and placed under the HUD (the same media as in style.css).
+const PHONE_OFFER = '(max-width: 560px), (max-height: 500px)';
 const lvlText = (id, lvl) => (EVOS[id] ? '★' : DUOS[id] ? ROMAN[lvl - 1] || String(lvl) : String(lvl));
 import { drawHeroPreview } from './render.js';
 import { sprites } from './sprites.js';
@@ -117,6 +119,11 @@ export class UI {
 		$('levelup-reroll').addEventListener('click', () => this.onReroll && this.onReroll());
 		$('levelup-skip').addEventListener('click', () => this.onSkip && this.onSkip());
 		$('levelup-continue').addEventListener('click', () => this.closeForge());
+		// #190: a panel taller than the screen marks that it scrolls until its end is in view.
+		this.levelup.addEventListener('scroll', () => this.levelupMore(), { passive: true });
+		this.levelupResize = new ResizeObserver(() => this.levelupMore());
+		this.levelupResize.observe(this.levelup);
+		this.levelupResize.observe($('levelup-cards'));
 	}
 
 	show(name) {
@@ -754,7 +761,7 @@ export class UI {
 			const role = c.kind === 'weapon' ? ROLES[WEAPONS[c.id]?.role] : null; // v24: the role decides the affinity
 			card.appendChild(el('span', 'card-kind', c.kind === 'weapon' ? (DUOS[c.id] ? 'связка' : 'оружие' + (role ? ` · ${role.icon} ${role.name}` : '')) : c.kind === 'passive' ? 'артефакт' : c.kind === 'rare' ? 'перековка' : c.kind === 'relic' ? (c.type === 'active' ? 'предмет · активный' : 'предмет') : c.kind === 'ember' ? 'угли' : ''));
 			const def = c.kind === 'weapon' ? weaponDef(c.id) : c.kind === 'passive' ? PASSIVES[c.id] : null;
-			card.appendChild(el('div', 'card-icon', c.icon || def?.icon || '?'));
+			card.appendChild(spriteIcon(el('div', 'card-icon', c.icon || def?.icon || '?'), c.kind === 'passive' ? def?.sprite : null));
 			card.appendChild(el('div', 'card-name', c.name || def?.name || c.id));
 			if (R) card.appendChild(el('div', 'card-rarity', R.name));
 			if (c.kind === 'weapon' || c.kind === 'passive') {
@@ -823,6 +830,8 @@ export class UI {
 		});
 		box.style.gridTemplateColumns = `repeat(${Math.max(1, choices.length)}, 1fr)`;
 		this.levelup.hidden = false;
+		this.placeOffer(true);
+		this.levelupMore();
 		if (focusControl >= 0) {
 			// A refreshed swap resets «Заменить» to disabled: focus then goes to the list of the same card.
 			const target = box.children[focusCard]?.querySelectorAll('button, select')[focusControl];
@@ -1084,6 +1093,7 @@ export class UI {
 	hideOffer() {
 		this.resetForge();
 		this.levelup.hidden = true;
+		this.placeOffer(true);
 		this.offerKey = '';
 		this.offerIds = null;
 		for (const t of this.revealTimers ?? []) clearTimeout(t);
@@ -1280,7 +1290,7 @@ export class UI {
 		if (this.cache.passives !== pKey) {
 			this.cache.passives = pKey;
 			const ps = Object.entries(game.passives);
-			fillIcons($('hud-passives'), ps.map(([id, lvl]) => [PASSIVES[id]?.icon || '?', lvl, PASSIVES[id] ? `${PASSIVES[id].name} — артефакт. ${PASSIVES[id].desc}` : id]), `${ps.length}/${MAX_PASSIVES}`, 'Слоты артефактов');
+			fillIcons($('hud-passives'), ps.map(([id, lvl]) => [PASSIVES[id]?.icon || '?', lvl, PASSIVES[id] ? `${PASSIVES[id].name} — артефакт. ${PASSIVES[id].desc}` : id, '', '', PASSIVES[id]?.sprite]), `${ps.length}/${MAX_PASSIVES}`, 'Слоты артефактов');
 		}
 
 		// #40: the relic slot; empty until a relic is taken, empty again once a totem is spent.
@@ -1353,6 +1363,7 @@ export class UI {
 		if (boss && boss[2] !== undefined) this.set('hud-boss-name', 'text', (ENEMIES[ENEMY_TYPES[boss[2]]]?.name || 'Босс') + (duel && fin.duel ? ` · фаза ${fin.duel}` : ''));
 		if (boss) this.set('hud-boss-fill', 'width', `${Math.max(0, Math.min(100, (boss[0] / (boss[1] || 1)) * 100)).toFixed(1)}%`);
 		this.placeBoss(!!boss);
+		this.placeOffer(false);
 	}
 
 	// #189: the boss bar never lies on the clock, the dawn plate, the outposts line or a slot row. It goes under the HUD
@@ -1406,6 +1417,35 @@ export class UI {
 		box.style.top = `${Math.round(best.top)}px`;
 		if (best.i) { box.style.left = `${Math.round(best.x0)}px`; box.style.width = `${Math.round(best.x1 - best.x0)}px`; box.style.transform = 'none'; }
 		root.style.setProperty('--hud-boss-bottom', `${Math.round(box.getBoundingClientRect().bottom)}px`);
+	}
+
+	// #190: on a phone the offer starts under the HUD lines it would otherwise cover (the clock, the mode and dawn lines,
+	// the boss bar, the allies); the slot column under it is hidden by the opaque panel. --levelup-top on :root is that
+	// line; it is measured when the offer opens and at most twice a second while it stays open.
+	placeOffer(force) {
+		const root = globalThis.document?.documentElement;
+		if (!root?.style || typeof globalThis.matchMedia !== 'function') return;
+		if (this.levelup.hidden || !matchMedia(PHONE_OFFER).matches) {
+			if (this.offerTop != null) { this.offerTop = null; root.style.removeProperty('--levelup-top'); }
+			return;
+		}
+		const now = performance.now();
+		if (!force && this.offerTop != null && now - this.offerAt < 500) return;
+		this.offerAt = now;
+		const bottom = (n) => {
+			if (!n || n.closest('[hidden]') || !n.getClientRects().length) return 0;
+			const r = document.createRange(); r.selectNodeContents(n);
+			const b = n.firstChild && n.id !== 'hud-boss' ? r.getBoundingClientRect() : n.getBoundingClientRect();
+			return b.height ? b.bottom : 0;
+		};
+		const top = Math.round(Math.max(0, ...[...document.querySelectorAll('.hud-center > *'), $('hud-boss'), $('hud-allies'), $('hud-pause')].map(bottom)) + 6);
+		if (top !== this.offerTop) { this.offerTop = top; root.style.setProperty('--levelup-top', `${top}px`); this.levelupMore(); }
+	}
+
+	// #190: «▾ ещё ниже» at the lower edge while part of the offer is below the fold.
+	levelupMore() {
+		const p = this.levelup;
+		p.classList.toggle('more', !p.hidden && p.scrollTop + p.clientHeight < p.scrollHeight - 2);
 	}
 
 	resetHud() {
@@ -1475,6 +1515,20 @@ export function duoReportText(name, before, after) {
 	return `${name}: ${fmtDps(after)} урона/с — было ${fmtDps(before)} (${pct >= 0 ? '+' : '−'}${Math.abs(pct)}%)`;
 }
 
+// #207: a pixel icon from /sprites/ instead of the font symbol; the symbol stays as alt text and comes back if the PNG fails.
+function spriteIcon(box, sprite) {
+	if (!sprite) return box;
+	const symbol = box.textContent;
+	const img = document.createElement('img');
+	img.className = 'px-icon';
+	img.src = '/sprites/' + sprite;
+	img.alt = symbol;
+	img.onerror = () => img.replaceWith(symbol);
+	box.textContent = '';
+	box.appendChild(img);
+	return box;
+}
+
 function fillIcons(box, items, slots, slotsTitle) {
 	box.textContent = '';
 	if (slots) {
@@ -1482,8 +1536,8 @@ function fillIcons(box, items, slots, slotsTitle) {
 		s.title = slotsTitle;
 		box.appendChild(s);
 	}
-	for (const [icon, lvl, title, cls, badge] of items) {
-		const d = el('div', cls ? `hud-icon ${cls}` : 'hud-icon', icon);
+	for (const [icon, lvl, title, cls, badge, sprite] of items) {
+		const d = spriteIcon(el('div', cls ? `hud-icon ${cls}` : 'hud-icon', icon), sprite);
 		d.title = title;
 		d.appendChild(el('b', '', String(lvl)));
 		if (badge) d.appendChild(el('i', 'hud-role', badge));

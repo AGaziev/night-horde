@@ -565,5 +565,33 @@
       16
     ],
     "bodyRadius": 4
+  },
+  "icon_luck": {
+    "file": "icon_luck.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 1,
+    "fps": 1,
+    "anchor": [
+      16,
+      16
+    ],
+    "bodyRadius": 8
+  },
+  "icon_clover": {
+    "file": "icon_clover.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 1,
+    "fps": 1,
+    "anchor": [
+      16,
+      16
+    ],
+    "bodyRadius": 8
   }
 }

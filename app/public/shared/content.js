@@ -3,7 +3,7 @@ export { DASH, clipDash, dashBounds } from './mobility.js';
 import { CONFLUENCES } from './confluences.js';
 
 // The one place for the game version: run logs, summaries and /api/runs read it. Bump on every release.
-export const GAME_VERSION = 'v44';
+export const GAME_VERSION = 'v45';
 export const TICK_HZ = 30;
 export const SNAPSHOT_HZ = 10;
 export const POS_HZ = 15;
@@ -494,8 +494,8 @@ export const PASSIVES = {
 	mail: { name: 'Кольчуга', icon: '⛨', desc: 'Броня: −1 к каждому полученному удару', tpl: 'Броня: −{v} к каждому полученному удару', stat: 'armor', perLevel: 1 },
 	ember: { name: 'Уголёк', icon: '♨', desc: 'Удары раскаляют врага: 6% урона удара за уровень догорает за 3 с, огненные — в 1,5 раза больше. Если враг умер раньше, угли перескакивают на соседа', tpl: 'Удары раскаляют врага: +{v}% урона удара догорает за 3 с, огненные — в 1,5 раза больше. Если враг умер раньше, угли перескакивают на соседа', stat: 'emberHeat', perLevel: 0.06 },
 	frostcore: { name: 'Ледяное сердце', icon: '❆', desc: '+10% силы контроля; замедленные получают +6% урона за уровень', tpl: '+{v}% силы контроля; замедленные получают +6% урона за уровень', stat: 'ctrlMul', perLevel: 0.10, extra: { chillVuln: [0.06, 0.12, 0.18, 0.24, 0.30] } },
-	luck: { name: 'Подкова', icon: '☘', desc: '+10% удачи: сундуки, редкие карточки, золотые кристаллы; +4% шанс крита за уровень', tpl: '+{v}% удачи: сундуки, редкие карточки, золотые кристаллы; +4% шанс крита за уровень', stat: 'luck', perLevel: 0.10, bonus: { critChance: 0.04 } },
-	clover: { name: 'Клевер', icon: '🍀', desc: '+15% к шансу редких карточек; +5% урона за уровень', tpl: '+{v}% к шансу редких карточек; +5% урона за уровень', stat: 'fortune', perLevel: 0.15, bonus: { dmgMul: 0.05 } },
+	luck: { name: 'Подкова', icon: 'Ω', sprite: 'icon_luck.png', desc: '+15% к находкам: сундуки и предметы с элиты, золотые кристаллы; +4% крита за уровень', tpl: '+{v}% к находкам: сундуки и предметы с элиты, золотые кристаллы; +4% крита за уровень', stat: 'luck', perLevel: 0.15, bonus: { critChance: 0.04 } },
+	clover: { name: 'Клевер', icon: '🍀', sprite: 'icon_clover.png', desc: '+20% к редкости карточек и «Кузне удачи»; +5% урона за уровень; на 5 ур. — редкая карточка в каждом выборе', tpl: '+{v}% к редкости карточек и «Кузне удачи»; +5% урона за уровень; на 5 ур. — редкая карточка в каждом выборе', stat: 'fortune', perLevel: 0.20, bonus: { dmgMul: 0.05 } },
 	lens: { name: 'Гранёная линза', icon: '◈', desc: 'Попадания по следующим целям одной атаки сильнее', tpl: '+{v}% урона по следующим целям одной атаки', stat: 'piercePower', perLevel: 0.12 },
 	coil: { name: 'Грозовая катушка', icon: 'ϟ', desc: 'Убийство электрическим ударом пересылает молнию ближайшему врагу. С уровнем разряд бьёт дальше, до трёх прыжков.', stat: 'coil', values: [1, 1, 2, 2, 3], noRarity: true },
 	counterweight: { name: 'Противовес', icon: '⚖', desc: 'Снижает контактный урон на месте. Блок Оберега заряжает следующий разряд', tpl: 'На месте −{v}% контактного урона. Блок Оберега заряжает следующий разряд', stat: 'brace', perLevel: 0.10 },
@@ -620,7 +620,9 @@ export const RARITIES = [
 export const PASSIVE_BASE = 0.75;
 // Chest floors: an elite chest has at least a rare card, a boss chest at least an epic one.
 export const CHEST_FLOOR = { elite: 1, boss: 2 };
-// Fortune (Клевер + Подкова): weight of rarity i is w × (1 + fortune × i).
+// Fortune (Клевер, #207: Подкова no longer adds to it): weight of rarity i is w × (1 + fortune × i).
+// From level CLOVER_FLOOR_LEVEL of Клевер every level-up offer has at least one rare (or better) card.
+export const CLOVER_FLOOR_LEVEL = 5;
 export const rarityWeights = (fortune = 0) => RARITIES.map((r, i) => r.w * (1 + Math.max(0, fortune) * i));
 export function rollRarity(fortune = 0, floor = 0, rnd = Math.random) {
 	const w = rarityWeights(fortune).map((x, i) => (i < floor ? 0 : x));
@@ -1410,7 +1412,7 @@ export const overclockId = (id, oc) => (oc ? OVERCLOCKS[id]?.[oc - 1]?.id ?? nul
 export const REROLLS_START = 2;
 export const BANS_START = 2; // «Изгнать»: remove an offered card from the pool for the rest of the run
 export const SKIP_XP = 10;
-export const RARE_CHANCE = 0.05; // chance that the 3rd card is rare, × (1 + luck)
+export const RARE_CHANCE = 0.05; // chance that the 3rd card is «Кузня удачи», × (1 + fortune) — Клевер (#207)
 export const CHEST_RARE_CHANCE = 0.3;
 export const HEAL_OFFER_HP = 0.5; // below this hp fraction the 3rd card is always healing
 
