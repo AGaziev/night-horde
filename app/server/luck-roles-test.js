@@ -1,7 +1,7 @@
 // #207: Подкова (luck) is about drops on the field, Клевер (clover → fortune) about the level-up screen.
 import assert from 'node:assert/strict';
 import { Room } from './game.js';
-import { PASSIVES, CLOVER_FLOOR_LEVEL, RARE_CHANCE } from '../public/shared/content.js';
+import { PASSIVES, EVOS, CHEST_FLOOR, CLOVER_FLOOR_LEVEL, RARE_CHANCE } from '../public/shared/content.js';
 
 const rnd = (value, f) => { const old = Math.random; Math.random = () => value; try { return f(); } finally { Math.random = old; } };
 function setup(passives = []) {
@@ -56,5 +56,13 @@ assert.doesNotMatch(PASSIVES.luck.desc, /карточ/, 'Подкова no longe
 	const { r, h } = setup([['clover', CLOVER_FLOOR_LEVEL]]);
 	const cards = rnd(0, () => r.makeChoices(h)).filter(plain);
 	assert.ok(cards.some((c) => c.rar >= 1), 'Клевер V: at least one rare card');
+}
+// Клевер V keeps the stronger chest floors (boss chest: epic or better) and Маяк still evolves with Подкова.
+{
+	const { r, h } = setup([['clover', CLOVER_FLOOR_LEVEL]]);
+	h.offer = null;
+	rnd(0, () => r.grantOffer(h, false, CHEST_FLOOR.boss));
+	assert.ok(h.offer.filter(plain).some((c) => c.rar >= CHEST_FLOOR.boss), 'boss chest floor wins over the Клевер floor');
+	assert.equal(EVOS.beacon.requires, 'luck', 'Маяк = Фонарь + Подкова');
 }
 console.log('luck roles: ok');
