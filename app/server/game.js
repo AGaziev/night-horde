@@ -191,6 +191,8 @@ export const sanitizeUnlocked = (v) => {
 	return set.size ? set : null;
 };
 // Kills by knives or anything grown out of them count for the «Следопыт» unlock.
+// #147: per-weapon damage window for the duo card and the fusion report.
+const DMG_SAMPLE_S = 2, DMG_SAMPLES = 11, DMG_MIN_SPAN_S = 6, DUO_REPORT_S = 20;
 const KNIFE_SRC = new Set(['knives', EVO_BY_WEAPON.knives, ...DUO_IDS.filter((id) => DUOS[id].parts.includes('knives'))]);
 
 class Grid {
@@ -1061,7 +1063,11 @@ export class Room {
 			const W = weaponDef(id);
 			if (h.banned.has('weapon:' + id)) continue;
 			if (w) {
-				if (w.lvl < weaponMaxLevel(id)) ups.push({ id, kind: 'weapon', name: W.name, icon: W.icon, desc: upgradeDesc(id, w.lvl + 1), level: w.lvl + 1, duo: DUOS[id] ? 1 : undefined });
+				if (w.lvl < weaponMaxLevel(id)) {
+					const up = { id, kind: 'weapon', name: W.name, icon: W.icon, desc: upgradeDesc(id, w.lvl + 1), level: w.lvl + 1, duo: DUOS[id] ? 1 : undefined };
+					this.lineageNote(h, up);
+					ups.push(up);
+				}
 			} else if (WEAPONS[id] && !h.fused.has(id) && !h.evolved.has(id) && h.weapons.size < MAX_WEAPONS) {
 				const card = { id, kind: 'weapon', name: W.name, icon: W.icon, desc: W.desc, level: 1 };
 				newW.push(card);
@@ -1193,12 +1199,22 @@ export class Room {
 			c.add = Math.max(1, Math.min(weaponMaxLevel(c.id) - from, R.levels));
 			c.level = from + c.add;
 			c.desc = from ? upgradeDesc(c.id, c.level, from) : WEAPONS[c.id].desc;
+			this.lineageNote(h, c);
 			if (R.rerolls) c.rerolls = R.rerolls;
 			else delete c.rerolls;
 		} else {
 			c.val = passiveStep(c.id, rar);
 			c.desc = passiveDesc(c.id, c.val);
 		}
+	}
+
+	// #147: a duo level-up lifts its parts to the new design level, so the lineage multiplier of higher parts shrinks.
+	// The card shows it (`lineage: [now, after]`) whenever it changes; the levels are tuned so the level-up still gains.
+	lineageNote(h, c) {
+		const w = DUOS[c.id] ? h.weapons.get(c.id) : null;
+		const now = w ? duoLineagePower(w.lvl, w.parts ?? []) : 1, after = w ? duoLineagePower(c.level, w.parts ?? []) : 1;
+		if (w && now - after > 0.004) c.lineage = [now, after];
+		else delete c.lineage;
 	}
 
 	// One entry per owned item: slots and item kinds do not bias the random choice.
@@ -1271,7 +1287,7 @@ export class Room {
 				if (c.kind === kind && c.id === id) {
 					const rebased = { ...c, level: result.to + 1 };
 					if (c.rar !== undefined) this.setRarity(h, rebased, c.rar);
-					else rebased.desc = upgradeDesc(id, rebased.level);
+					else { rebased.desc = upgradeDesc(id, rebased.level); this.lineageNote(h, rebased); }
 					return rebased;
 				}
 				return c;
@@ -1283,7 +1299,7 @@ export class Room {
 			else for (const c of h.offer) if (c.kind === kind && c.id === id) {
 				c.level = result.to + 1;
 				if (c.rar !== undefined) this.setRarity(h, c, c.rar);
-				else if (kind === 'weapon') c.desc = upgradeDesc(id, c.level);
+				else if (kind === 'weapon') { c.desc = upgradeDesc(id, c.level); this.lineageNote(h, c); }
 			}
 		}
 		if (source !== 'forge' && h.offer) this.sendOffer(h);
@@ -1370,11 +1386,47 @@ export class Room {
 	duoCard(h, c) {
 		const D = DUOS[c.id];
 		const level = duoStartLevel(h.weapons.get(c.a).lvl + h.weapons.get(c.b).lvl);
+		const now = this.weaponDps(h, [c.a, c.b]);
 		return {
 			id: c.id, kind: 'duo', name: D.name, icon: D.icon, desc: D.desc, level, parts: [c.a, c.b],
 			partNames: [WEAPONS[c.a].name, WEAPONS[c.b].name], partIcons: [WEAPONS[c.a].icon, WEAPONS[c.b].icon],
 			loseOvr: this.ovrNames(h, [c.a, c.b]),
+			// #147: what the two parts deal right now, so the card shows the real price of the fusion.
+			...(now !== null ? { now } : {}),
 		};
+	}
+
+	// #147: a short rolling window of the hero's per-weapon damage (one sample every DMG_SAMPLE_S, ~20 s kept),
+	// for «Сейчас A + B: X урона/с» on the duo card and the report DUO_REPORT_S after a fusion.
+	sampleDamage(h) {
+		const win = (h.dmgWin ??= []);
+		const rep = h.duoRep;
+		if (rep) {
+			// The report is honest only for a hero who fought the whole window: a down or a pause cancels it.
+			if (this.time - rep.seen > 0.5) h.duoRep = null;
+			else {
+				rep.seen = this.time;
+				if (this.time - rep.at >= DUO_REPORT_S) {
+					const after = Math.round(((h.dmgBy[rep.id] ?? 0) - rep.base) / (this.time - rep.at));
+					this.send(h.pid, { t: 'duorep', id: rep.id, after, ...(rep.before !== null ? { before: rep.before } : {}) });
+					this.runLog?.duoGain?.(this, h, rep.id, rep.before, after);
+					h.duoRep = null;
+				}
+			}
+		}
+		if (win.length && this.time - win[win.length - 1].t < DMG_SAMPLE_S) return;
+		win.push({ t: this.time, by: { ...h.dmgBy } });
+		if (win.length > DMG_SAMPLES) win.shift();
+	}
+
+	// Damage per second of these weapons over the window; null until there are at least DMG_MIN_SPAN_S of samples.
+	weaponDps(h, ids) {
+		const old = h.dmgWin?.[0];
+		const span = old ? this.time - old.t : 0;
+		if (span < DMG_MIN_SPAN_S) return null;
+		let dealt = 0;
+		for (const id of ids) dealt += (h.dmgBy[id] ?? 0) - (old.by[id] ?? 0);
+		return Math.max(0, Math.round(dealt / span));
 	}
 
 	currentDuoCard(h, card) {
@@ -1530,9 +1582,13 @@ export class Room {
 				parts: [a, b].map((part) => ({ id: part, lvl: h.weapons.get(part).lvl, t: 0.3 })) });
 			else if (id !== b) next.set(id, w);
 		}
+		const before = this.weaponDps(h, [a, b]);
 		h.weapons = next;
 		h.fused.add(a);
 		h.fused.add(b);
+		// #147: the parts' dps now vs the duo's over the next DUO_REPORT_S; a new window starts with the duo.
+		h.duoRep = { id: card.id, before, at: this.time, seen: this.time, base: h.dmgBy[card.id] ?? 0 };
+		h.dmgWin = [];
 		// Consumed attacks end at fusion; unrelated weapons keep their own fields and missiles.
 		const consumed = (effect) => effect.owner === h && card.parts.includes(effect.src?.weapon);
 		const removedPools = new Set(this.puddles.filter(consumed));
@@ -3690,6 +3746,7 @@ export class Room {
 			if (h.st !== 0) continue;
 			this.breakAround(h.x, h.y, PLAYER_RADIUS, h);
 			for (const [id, w] of h.weapons) this.updateWeapon(h, id, w, dt);
+			this.sampleDamage(h);
 			if (h.hero === 'ranger' && !h.offline) scoutKnife(this, h);
 		}
 	}
@@ -5005,10 +5062,15 @@ export class Room {
 			this.breakAround(cx, h.y, range / 2, h);
 		}
 		const n = L.traps;
+		// #147: the second trap goes behind only when an enemy is there; against a lone target (a boss) both traps land
+		// on its side, a trap-width apart — a level III upgrade must not lose damage to a trap nobody steps on.
+		const back = n > 1 && this.grid.query(h.x - (dir * range) / 2, h.y, range / 2 + width / 2 + MAX_ENEMY_R, this.q2)
+			.some((e) => !e.dead && (e.x - h.x) * dir < 0);
 		for (let k = 0; k < n; k++) {
-			const d = k % 2 === 0 ? dir : -dir;
+			const d = k % 2 === 0 || back ? (k % 2 === 0 ? dir : -dir) : dir;
+			const lane = !back && k > 0 ? (k % 2 ? 1 : -1) * L.radius * 2 : 0;
 			this.layTrap(h, {
-				x: h.x + d * range * 0.9, y: h.y + (Math.random() - 0.5) * width, r: L.radius * h.mods.areaMul, dmg: L.trapDmg * h.mods.dmgMul,
+				x: h.x + d * range * 0.9, y: h.y + lane + (Math.random() - 0.5) * width, r: L.radius * h.mods.areaMul, dmg: L.trapDmg * h.mods.dmgMul,
 				root: L.root * h.mods.ctrlMul * h.mods.durMul, max: L.max, src: SRC.abatis,
 			});
 		}

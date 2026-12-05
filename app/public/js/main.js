@@ -6,7 +6,7 @@ import { Net } from './net.js';
 import { Input, isVisualRadio, secondFingerTaps } from './input.js';
 import { Game, P } from './game.js';
 import { Renderer } from './render.js';
-import { UI, rememberDuo, rememberDuos, knownDuos, fmtTime, reforgeMessage } from './ui.js';
+import { UI, rememberDuo, rememberDuos, knownDuos, fmtTime, reforgeMessage, duoReportText } from './ui.js';
 import { Sound } from './audio.js';
 import { cardText, cardImage } from './results.js';
 import { setupRunHistory } from './run-history.js';
@@ -413,6 +413,12 @@ net.on('rel', (msg) => {
 	if (game.running && Array.isArray(msg.ids)) game.relics = msg.ids.filter((id) => RELICS[id]);
 });
 
+// #147: 20 s after the own fusion — a banner with the duo's measured dps against what its parts dealt right before it.
+net.on('duorep', (msg) => {
+	if (!game.running || !DUOS[msg.id] || !Number.isFinite(msg.after)) return;
+	ui.banner(duoReportText(DUOS[msg.id].name, msg.before, msg.after), 'banner-report');
+});
+
 // v20: embers taken so far, for the HUD.
 net.on('emb', (msg) => {
 	if (game.running && msg.e && typeof msg.e === 'object') game.embers = msg.e;
@@ -563,7 +569,11 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			const name = DUOS[arg2]?.name || 'связка';
 			if (arg === state.me) {
 				const first = !game.daily && game.ruleset !== HORDE_RULESET && rememberDuo(arg2);
-				ui.banner(first ? `Новая связка: ${name}` : `Связка: ${name}`);
+				// #147: the fusion is an event — the banner names the freed slot, the HUD marks it until it is filled.
+				const w = Array.isArray(game.myRow()?.[P.w]) ? game.myRow()[P.w] : [];
+				const count = w.some((x) => Array.isArray(x) && x[0] === arg2) ? w.length : Math.max(0, w.length - 1);
+				ui.banner(`${first ? 'Новая связка' : 'Связка'}: ${name} · слот освобождён`);
+				ui.markFreedSlot(count);
 				ui.flashWeapons();
 			} else {
 				ui.toast(`${game.meta(arg).name} открыл связку: ${name}`, 'info');
