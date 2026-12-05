@@ -809,12 +809,12 @@ export class UI {
 				card.appendChild(el('div', 'card-now', `Наследие частей: ${x(c.lineage[0])} → ${x(c.lineage[1])}`));
 			}
 			if (c.rerolls > 0) card.appendChild(el('div', 'card-hint', `🎲 +${c.rerolls} «Перебросить»`));
-			// Weapons at 4–5 show what they evolve into.
+			// Weapons at 4–5 show what they evolve into (#234: named, so the player sees what the choice leads to).
 			const evoId = c.kind === 'weapon' && c.level >= 4 ? EVO_BY_WEAPON[c.id] : null;
-			if (evoId) card.appendChild(el('div', 'card-hint', `⚡ эволюция с «${PASSIVES[EVOS[evoId].requires].name}» на 5 ур.`));
+			if (evoId) card.appendChild(el('div', 'card-hint', `⚡ на 5 ур. с «${PASSIVES[EVOS[evoId].requires].name}» → «${EVOS[evoId].name}»`));
 			if (c.kind === 'passive') {
 				const evo = Object.values(EVOS).find((E) => E.requires === c.id);
-				if (evo && c.level === 1) card.appendChild(el('div', 'card-hint', `⚡ эволюция: ${WEAPONS[evo.from].name} 5 ур.`));
+				if (evo && c.level === 1) card.appendChild(el('div', 'card-hint', `⚡ «${WEAPONS[evo.from].name}» 5 ур. → «${evo.name}»`));
 			}
 			let hints = 0;
 			if (c.forgeHint) {
@@ -956,6 +956,8 @@ export class UI {
 		card.appendChild(el('div', 'card-name', c.name));
 		card.appendChild(el('div', 'card-level card-new', `Эволюция: ${c.fromName} + ${c.reqName}`));
 		card.appendChild(el('div', 'card-desc', c.desc || ''));
+		// #234: the evolution replaces only the weapon; the artifact keeps its slot, level and bonuses (game.js evolve()).
+		card.appendChild(el('div', 'card-hint', `«${c.reqName}» остаётся, бонусы работают`));
 		card.appendChild(el('div', 'card-warn', '⚠ оружие не сможет войти в связку'));
 		if (c.loseOvr?.length) card.appendChild(el('div', 'card-warn', `⚠ разгон «${c.loseOvr.join('», «')}» пропадёт`));
 		card.addEventListener('click', () => this.onPick && this.onPick(i));
