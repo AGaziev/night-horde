@@ -109,6 +109,20 @@ test('Пепельная печать: an enemy with heat counts as burning and 
 	assert.ok(Math.abs(n.burnDps - dps * 0.8) < 1e-6, 'the Seal passes on the heat strength');
 });
 
+test('regression: a killing fire hit on a slowed, heat-only enemy (steam puts the heat out) spreads the Seal, no crash', () => {
+	const { r, h } = arena(5, [['ashseal', 3]]);
+	const e = foe(r, 40, 0, 10), n = foe(r, 80);
+	e.ashSeedAt = { [h.pid]: Infinity };
+	r.addHeat(e, h, 200);
+	const dps = r.heatDps(e);
+	e.slowT = r.time + 2;
+	e.slow = 0.3;
+	assert.equal(e.burnOwner, null, 'the enemy has never had a weapon burn');
+	assert.doesNotThrow(() => r.hurtEnemy(e, 50, h, BOMB));
+	assert.ok(e.dead && e.steamT > r.time, 'the hit made steam and killed');
+	assert.ok(n.burnT > r.time && Math.abs(n.burnDps - dps * 0.8) < 1e-6, 'the heat taken before the steam spreads');
+});
+
 test('flash detonates heat into its blast; steam puts it out', () => {
 	const { r, h } = arena(5);
 	const e = foe(r, 40);

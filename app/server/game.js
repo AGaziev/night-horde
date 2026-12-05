@@ -3221,7 +3221,10 @@ export class Room {
 		}
 		const resonant = e.resonanceT > now;
 		const canSeedAsh = h?.mods.ashHops > 0 && !src.raw && !src.react && !src.perk && src.coilJumps === undefined;
-		const burning = (e.burnT > now && e.burnOwner?.mods.ashHops > 0) || (e.heat > 0 && e.heatOwner?.mods.ashHops > 0);
+		// «Уголёк» heat counts as burning for the Seal; its owner and strength are taken now, before this hit's
+		// reactions (steam, flash) can put the heat out.
+		const ashHeat = e.heat > 0 && e.heatOwner?.mods.ashHops > 0 ? { h: e.heatOwner, dps: this.heatDps(e) } : null;
+		const burning = (e.burnT > now && e.burnOwner?.mods.ashHops > 0) || !!ashHeat;
 		if (h && !src.react && !src.raw && h.blockCharge > 0) {
 			dmg *= 1 + 0.55 * h.blockCharge;
 			h.blockCharge = 0;
@@ -3305,7 +3308,7 @@ export class Room {
 		}
 		if (e.hp <= 0) {
 			this.killEnemy(e, h, src);
-			if (burning) this.spreadAsh(e);
+			if (burning) this.spreadAsh(e, ashHeat);
 			if (e.heat > 0) this.jumpHeat(e);
 			else if (canSeedAsh && this.seedAsh(e, h, weaponDamage)) this.spreadAsh(e);
 			if (h?.mods.coil > 0 && !src.react && !src.raw) this.coilJump(e, h,
@@ -3361,14 +3364,17 @@ export class Room {
 		return true;
 	}
 
-	spreadAsh(e) {
-		// Heat of «Уголёк» counts as burning: the stronger of the two fires is passed on. A burn put out by this very
-		// hit (a flash) still spreads from its owner, as before heat existed.
-		const fromHeat = e.heat > 0 && e.heatOwner?.mods.ashHops > 0 && !(e.burnT > this.time && e.burnOwner?.mods.ashHops > 0);
-		const h = fromHeat ? e.heatOwner : e.burnOwner;
-		const hops = fromHeat ? h.mods.ashHops : e.ashHops ?? h.mods.ashHops;
-		const dps = Math.max(fromHeat ? 0 : e.burnDps, h === e.heatOwner ? this.heatDps(e) : 0);
-		if (h.st !== 0 || hops <= 0) return;
+	// `ashHeat` — the «Уголёк» heat at the start of the killing hit ({h, dps}), see hurtEnemy. A Seal burn wins when it
+	// is still alive or there is no heat; a burn put out by this very hit (a flash) still spreads from its owner, as
+	// before heat existed. The stronger of the two fires is passed on when one hero owns both.
+	spreadAsh(e, ashHeat = null) {
+		const burnH = e.burnOwner?.mods.ashHops > 0 ? e.burnOwner : null;
+		const fromBurn = !!burnH && (e.burnT > this.time || !ashHeat);
+		const h = fromBurn ? burnH : ashHeat?.h;
+		if (!h) return;
+		const hops = fromBurn ? e.ashHops ?? h.mods.ashHops : h.mods.ashHops;
+		const dps = Math.max(fromBurn ? e.burnDps : 0, ashHeat?.h === h ? ashHeat.dps : 0);
+		if (h.st !== 0 || hops <= 0 || !(dps > 0)) return;
 		const radius = (59 + 7 * h.passives.get('ashseal')) * h.mods.areaMul;
 		const targets = this.grid.query(e.x, e.y, radius, []).filter((o) =>
 			!o.dead && o.burnT <= this.time && dist2(e.x, e.y, o.x, o.y) <= radius ** 2);
