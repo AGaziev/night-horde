@@ -18,7 +18,7 @@ assert.match(ui, /el\('span', 'hud-mode-name', text\.slice\(0, cut\)\), el\('spa
 // CSS: portrait mode line on one line, landscape rows, toasts below the bar or at the bottom edge.
 assert.match(css, /@media \(max-width: 380px\) and \(min-height: 501px\) \{ \.hud-mode-len \{ display: none; \} \}/);
 assert.match(css, /\.hud-mode \{ white-space: nowrap; overflow: hidden; text-overflow: ellipsis; \}/);
-assert.match(css, /body:has\(#hud-boss:not\(\[hidden\]\)\) \.toasts \{ top: max\(132px, calc\(var\(--hud-boss-bottom, 0px\) \+ 6px\)\); \}/);
+assert.match(css, /body:has\(#hud-boss:not\(\[hidden\]\)\) \.toasts:not\(\[data-lines\]\) \{ top: max\(132px, calc\(var\(--hud-boss-bottom, 0px\) \+ 6px\)\); \}/);
 assert.match(css, /body:has\(#hud-boss:not\(\[hidden\]\)\) \.toast:nth-last-child\(n\+2\) \{ display: none; \}/);
 assert.match(css, /body:has\(#hud-boss:not\(\[hidden\]\)\) \.toasts \{\s*top: auto; bottom: calc\(/, 'landscape: toasts at the bottom edge');
 const landscape = [...css.matchAll(/@media \(max-height: 500px\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join('\n');
