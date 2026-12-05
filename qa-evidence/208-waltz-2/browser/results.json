@@ -1,0 +1,982 @@
+{
+  "runtime": "v24.18.0",
+  "chromium": "159.0.8154.6",
+  "errors": [],
+  "results": [
+    {
+      "tag": "candidate-1p-desktop",
+      "version": "candidate",
+      "players": 1,
+      "mobile": false,
+      "seen": {
+        "ebb": {
+          "fight": 3.2,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "heart": {
+          "fight": 3.6,
+          "duel": 1,
+          "open": 1.19,
+          "openR": 260,
+          "enemies": 1,
+          "banner": null
+        },
+        "slap": {
+          "fight": 5.6,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "pincer": {
+          "fight": 7.8,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "dark": {
+          "fight": 9,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "flood": {
+          "fight": 10,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "bow": {
+          "fight": 12.2,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "phase2": {
+          "fight": 12.9,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": "Владыка звереет! Фаза 2"
+        },
+        "trap": {
+          "fight": 21.4,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "caught": {
+          "fight": 22,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "double": {
+          "fight": 26.8,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "steps": {
+          "fight": 34,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "crash": {
+          "fight": 35.3,
+          "duel": 2,
+          "open": 1.95,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "fan": {
+          "fight": 40.5,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "rage": {
+          "fight": 48.3,
+          "duel": 3,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "closed": {
+          "fight": 48.5,
+          "duel": 3,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": "Владыка в ярости! Фаза 3"
+        },
+        "midnight": {
+          "fight": 51.5,
+          "duel": 3,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": "Полночь! Бегите к свету"
+        },
+        "whirl": {
+          "fight": 70.5,
+          "duel": 3,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "chain": null,
+        "mark": null,
+        "dawn": null
+      },
+      "timing": {
+        "median": 1.7,
+        "p95": 2.1
+      }
+    },
+    {
+      "tag": "candidate-1p-390",
+      "version": "candidate",
+      "players": 1,
+      "mobile": true,
+      "seen": {
+        "ebb": {
+          "fight": 3.2,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "heart": {
+          "fight": 3.6,
+          "duel": 1,
+          "open": 1.16,
+          "openR": 260,
+          "enemies": 1,
+          "banner": null
+        },
+        "slap": {
+          "fight": 5.6,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "pincer": {
+          "fight": 7.8,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "dark": {
+          "fight": 8.9,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "flood": {
+          "fight": 10,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "bow": {
+          "fight": 12.2,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "phase2": {
+          "fight": 12.9,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": "Владыка звереет! Фаза 2"
+        },
+        "trap": {
+          "fight": 21.4,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "caught": {
+          "fight": 22,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "double": {
+          "fight": 26.7,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "steps": {
+          "fight": 34,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "crash": {
+          "fight": 35.4,
+          "duel": 2,
+          "open": 1.94,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "fan": {
+          "fight": 40.5,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "rage": {
+          "fight": 48.2,
+          "duel": 3,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "closed": {
+          "fight": 48.6,
+          "duel": 3,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": "Владыка в ярости! Фаза 3"
+        },
+        "midnight": {
+          "fight": 51.5,
+          "duel": 3,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": "Полночь! Бегите к свету"
+        },
+        "whirl": {
+          "fight": 70.5,
+          "duel": 3,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "chain": null,
+        "mark": null,
+        "dawn": null
+      },
+      "timing": {
+        "median": 2.2,
+        "p95": 2.6
+      }
+    },
+    {
+      "tag": "candidate-1p-320",
+      "version": "candidate",
+      "players": 1,
+      "mobile": true,
+      "seen": {
+        "ebb": {
+          "fight": 3.2,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "heart": {
+          "fight": 3.6,
+          "duel": 1,
+          "open": 1.18,
+          "openR": 260,
+          "enemies": 1,
+          "banner": null
+        },
+        "slap": {
+          "fight": 5.6,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "pincer": {
+          "fight": 7.8,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "dark": {
+          "fight": 9,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "flood": {
+          "fight": 10,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "bow": {
+          "fight": 12.2,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "phase2": {
+          "fight": 12.8,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": "Владыка звереет! Фаза 2"
+        },
+        "trap": {
+          "fight": 21.4,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "caught": {
+          "fight": 21.9,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "double": {
+          "fight": 26.7,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "steps": {
+          "fight": 34,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "crash": {
+          "fight": 35.4,
+          "duel": 2,
+          "open": 1.93,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "fan": {
+          "fight": 40.5,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "rage": {
+          "fight": 48.2,
+          "duel": 3,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "closed": {
+          "fight": 48.5,
+          "duel": 3,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": "Владыка в ярости! Фаза 3"
+        },
+        "midnight": {
+          "fight": 51.5,
+          "duel": 3,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": "Полночь! Бегите к свету"
+        },
+        "whirl": {
+          "fight": 70.5,
+          "duel": 3,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "chain": null,
+        "mark": null,
+        "dawn": null
+      },
+      "timing": {
+        "median": 1.3,
+        "p95": 1.9
+      }
+    },
+    {
+      "tag": "candidate-4p-desktop",
+      "version": "candidate",
+      "players": 4,
+      "mobile": false,
+      "seen": {
+        "ebb": {
+          "fight": 3.2,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "heart": {
+          "fight": 3.8,
+          "duel": 1,
+          "open": 0.99,
+          "openR": 260,
+          "enemies": 1,
+          "banner": null
+        },
+        "slap": {
+          "fight": 5.6,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "pincer": {
+          "fight": 7.8,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "dark": {
+          "fight": 9,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "flood": {
+          "fight": 10,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "bow": {
+          "fight": 12.2,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "phase2": {
+          "fight": 12.9,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": "Владыка звереет! Фаза 2"
+        },
+        "chain": {
+          "fight": 22,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "trap": {
+          "fight": 23.9,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "caught": {
+          "fight": 24.6,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": "Капкан! Жмите A ⇄ D"
+        },
+        "steps": {
+          "fight": 38.5,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "crash": {
+          "fight": 39.8,
+          "duel": 2,
+          "open": 2.06,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "fan": {
+          "fight": 45.2,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "rage": {
+          "fight": 48.2,
+          "duel": 3,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "closed": {
+          "fight": 48.8,
+          "duel": 3,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": "Владыка в ярости! Фаза 3"
+        },
+        "midnight": {
+          "fight": 51.5,
+          "duel": 3,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": "Полночь! Бегите к свету"
+        },
+        "mark": {
+          "fight": 57.1,
+          "duel": 3,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": "Предрассветный натиск через 4 с"
+        },
+        "whirl": {
+          "fight": 73.8,
+          "duel": 3,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "double": null,
+        "dawn": null
+      },
+      "timing": {
+        "median": 1.7,
+        "p95": 2.2
+      }
+    },
+    {
+      "tag": "candidate-4p-390",
+      "version": "candidate",
+      "players": 4,
+      "mobile": true,
+      "seen": {
+        "ebb": {
+          "fight": 3.2,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "heart": {
+          "fight": 3.7,
+          "duel": 1,
+          "open": 1.08,
+          "openR": 260,
+          "enemies": 1,
+          "banner": null
+        },
+        "slap": {
+          "fight": 5.6,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "pincer": {
+          "fight": 7.8,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "dark": {
+          "fight": 8.9,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "flood": {
+          "fight": 10,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "bow": {
+          "fight": 12.2,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "phase2": {
+          "fight": 12.9,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": "Владыка звереет! Фаза 2"
+        },
+        "chain": {
+          "fight": 21.9,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "trap": {
+          "fight": 23.9,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "caught": {
+          "fight": 24.6,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": "Капкан! Тапайте влево-вправо"
+        },
+        "steps": {
+          "fight": 38.5,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "crash": {
+          "fight": 39.9,
+          "duel": 2,
+          "open": 2.02,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "fan": {
+          "fight": 45.1,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "rage": {
+          "fight": 48.4,
+          "duel": 3,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": "Владыка в ярости! Фаза 3"
+        },
+        "closed": {
+          "fight": 49.9,
+          "duel": 3,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": "Владыка в ярости! Фаза 3"
+        },
+        "midnight": {
+          "fight": 51.6,
+          "duel": 3,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": "Полночь! Бегите к свету"
+        },
+        "mark": {
+          "fight": 57.1,
+          "duel": 3,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": "Предрассветный натиск через 4 с"
+        },
+        "whirl": {
+          "fight": 73.8,
+          "duel": 3,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "double": null,
+        "dawn": null
+      },
+      "timing": {
+        "median": 0.7,
+        "p95": 0.9
+      }
+    },
+    {
+      "tag": "candidate-4p-320",
+      "version": "candidate",
+      "players": 4,
+      "mobile": true,
+      "seen": {
+        "ebb": {
+          "fight": 3.3,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "slap": {
+          "fight": 5.8,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "pincer": {
+          "fight": 8,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "dark": {
+          "fight": 9,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "flood": {
+          "fight": 10,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "bow": {
+          "fight": 12.2,
+          "duel": 1,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "phase2": {
+          "fight": 12.9,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": "Владыка звереет! Фаза 2"
+        },
+        "heart": {
+          "fight": 17.5,
+          "duel": 2,
+          "open": 1.15,
+          "openR": 260,
+          "enemies": 1,
+          "banner": null
+        },
+        "chain": {
+          "fight": 21.9,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "trap": {
+          "fight": 23.9,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "caught": {
+          "fight": 24.5,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": "Капкан! Тапайте влево-вправо"
+        },
+        "steps": {
+          "fight": 38.4,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "crash": {
+          "fight": 39.9,
+          "duel": 2,
+          "open": 2.05,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "fan": {
+          "fight": 45,
+          "duel": 2,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "rage": {
+          "fight": 48.2,
+          "duel": 3,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "closed": {
+          "fight": 48.9,
+          "duel": 3,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": "Владыка в ярости! Фаза 3"
+        },
+        "midnight": {
+          "fight": 51.6,
+          "duel": 3,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": "Полночь! Бегите к свету"
+        },
+        "mark": {
+          "fight": 57.1,
+          "duel": 3,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": "Предрассветный натиск через 4 с"
+        },
+        "whirl": {
+          "fight": 73.8,
+          "duel": 3,
+          "open": 0,
+          "openR": 0,
+          "enemies": 1,
+          "banner": null
+        },
+        "double": null,
+        "dawn": null
+      },
+      "timing": {
+        "median": 0.4,
+        "p95": 2
+      }
+    }
+  ]
+}
