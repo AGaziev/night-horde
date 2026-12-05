@@ -46,10 +46,10 @@ const newRar = () => ({ seen: [0, 0, 0, 0], took: [0, 0, 0, 0] });
 const FIN_CLOSE = 250, FIN_WALL = 40;
 // #208 «Полночный вальс»: ebb, flood, bow, shot (fan and whirl), pincer, dark (its pool), dash (three steps), slap, night.
 const FIN_SRC = { 'boss:wave': 'wave', 'boss:shot': 'shot', 'boss:dash': 'dash', 'boss:zone': 'zone', 'boss:ebb': 'ebb', 'boss:flood': 'flood',
-	'boss:bow': 'bow', 'boss:whirl': 'shot', 'boss:pincer': 'pincer', 'boss:dark': 'dark', 'boss:slap': 'slap', 'boss:night': 'night', boss: 'contact' };
+	'boss:bow': 'bow', 'boss:whirl:shot': 'shot', 'boss:pincer': 'pincer', 'boss:dark': 'dark', 'boss:slap': 'slap', 'boss:night': 'night', boss: 'contact' };
 const finSrc = (from) => FIN_SRC[from] ?? 'adds';
 // #208: which strike of the waltz a hit came from (the needles of «Веер» and «Вихрь» apart), for `finale.hit`.
-const FIN_HIT = { 'boss:ebb': 'ebb', 'boss:flood': 'flood', 'boss:bow': 'bow', 'boss:shot': 'fan', 'boss:whirl': 'whirl', 'boss:pincer': 'pincer',
+const FIN_HIT = { 'boss:ebb': 'ebb', 'boss:flood': 'flood', 'boss:bow': 'bow', 'boss:shot': 'fan', 'boss:whirl:shot': 'whirl', 'boss:pincer': 'pincer',
 	'boss:dark': 'dark', 'boss:dash': 'steps', 'boss:slap': 'slap', 'boss:night': 'midnight' };
 const finTaken = () => ({ wave: 0, shot: 0, dash: 0, zone: 0, ebb: 0, flood: 0, bow: 0, pincer: 0, dark: 0, slap: 0, night: 0, contact: 0, adds: 0 });
 const FIN_TAKEN = { wave: 'волна', shot: 'иглы', dash: 'рывок', zone: 'тьма', ebb: 'отлив', flood: 'прилив', bow: 'поклон', pincer: 'клещи',

@@ -195,9 +195,10 @@ export const FINALE = {
 			[[['ebb'], ['flood']], [['bow'], ['pincer']], [['steps']], [['flood'], ['fan']]],
 			[[['whirl', 'pincer'], ['ebb']], [['steps'], ['flood']], [['bow'], ['pincer'], ['ebb']]],
 		],
-		// «Последний вальс»: at the kill floor of the rage or this many s before the dawn — Midnight, out, in, then a long
-		// window to land the last blow. The hp stays at killFloor until it is danced.
-		last: { before: 8, beats: [['midnight'], ['ebb'], ['flood']] },
+		// «Последний вальс»: at the kill floor of the rage, or when only its own time (its beats and window, ~8 s) and
+		// `before` s of margin are left before the dawn — Midnight, out, in, then a long window to land the last blow.
+		// The hp stays at killFloor until it is danced; if it no longer fits before the dawn, the floor is lifted.
+		last: { before: 1, beats: [['midnight'], ['ebb'], ['flood']] },
 	},
 	// «Сердце открыто»: only after a combo. For `bonus` s he takes ×mul from heroes within `r` (a gold ring), the last
 	// slap.warn s of the window are the windup of «Отмашка». A charge into the wall stuns him: crash s of ×crashMul from

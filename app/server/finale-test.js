@@ -413,6 +413,27 @@ assert.equal(PROTO, 39); // #208 the waltz telegraphs
 		assert.ok(Math.abs(Math.atan2(Math.sin(turn - want), Math.cos(turn - want))) < 0.03, `the spout turned ${turn} of ${want}`);
 		assert.ok(lord.bs === 'open', 'the heart after the whirl');
 	}
+	// The needles of «Вихрь» and «Веер» are shots: «Каменная накидка» (melee only) is not spent on them, so it still takes
+	// the next blow at close range (PR #217: a needle ate its 20 s charge). In the log the whirl is a kind of its own.
+	for (const kind of ['whirl', 'fan']) {
+		const [r, lord] = fresh(1);
+		const h = hero(r, 1);
+		tough(h);
+		h.relics.add('cloak');
+		h.cloakAt = 0;
+		h.perk.readyAt = Infinity; // the knight's own shield would take the needle first
+		h.x = lord.x + 120; h.y = lord.y;
+		force(r, lord, [[kind]]);
+		const got = dmgHits(r);
+		assert.ok(run(r, A[kind].warn + 3, () => got.some((g) => g[1].endsWith(':shot')), true), `a ${kind} needle hit him`);
+		assert.ok(h.cloakAt === 0, `the cloak is not spent on a ${kind} needle`);
+		h.iframes = 0;
+		const hp = h.hp;
+		r.hurtPlayer(h, 50, 'brute');
+		assert.ok(h.hp === hp && h.cloakAt > r.time, `the cloak takes the next blow at close range (${kind})`);
+		const hitKey = kind === 'whirl' ? 'whirl' : 'fan';
+		assert.ok((r.runLog.fin.hit[hitKey] ?? 0) >= 1, `the log counts ${hitKey}`);
+	}
 	// «Клещи»: under the target and where it runs to (a standing one gets one circle); a pool stays and bites.
 	{
 		const [r, lord] = fresh(1);
@@ -596,13 +617,45 @@ assert.equal(PROTO, 39); // #208 the waltz telegraphs
 		assert.ok(fxOf(r, 'lring').length === 1 && lord.bonusR === 0 && lord.bonusMul === O.lastMul, 'out, in, then the long window');
 		h.x = lord.x + 700; h.y = lord.y;
 		assert.ok(lord.hp > 0 && r.hurtEnemy(lord, lord.maxHp, h) > 0 && lord.dead, 'and now he falls, from anywhere');
-		// By time: `before` s to the dawn in the rage.
-		const [q, lq] = fresh(1);
-		q.fin.phase = 3; q.fin.rage = true; q.fin.midnight = 1;
-		q.time = q.fin.fightAt + q.finPlan.fight - W.last.before;
-		lq.bs = 0; lq.atkAt = q.time; lq.immuneT = 0;
-		run(q, dt);
-		assert.equal(q.fin.lastWaltz, 1, 'the last waltz by time');
+		// By time: it begins while it and its window still fit before the dawn (PR #217: begun at 71–74 s of 75 it ate the
+		// last blow), with every beat warned in full; the window ends before the dawn.
+		const late = (setup) => {
+			const [q, lq] = fresh(1);
+			q.fin.phase = 3; q.fin.rage = true; q.fin.midnight = 1;
+			lq.hp = lq.maxHp * 0.5; lq.bs = 0; lq.immuneT = 0;
+			setup(q, lq);
+			lq.atkAt = q.time;
+			run(q, dt);
+			return [q, lq];
+		};
+		const end = (q) => q.fin.fightAt + q.finPlan.fight;
+		{
+			const [q, lq] = late((q) => { q.time = end(q) - q.lastWaltzNeed() - W.last.before - 0.05; });
+			assert.equal(q.fin.lastWaltz, 1, 'the last waltz by time');
+			const mid = fxOf(q, 'mid').at(-1);
+			assert.ok(mid && close(mid[2], A.midnight.warn, 0.01), 'its Midnight warned in full');
+			assert.ok(run(q, 12, () => q.fin.lastWaltz === 2), 'danced');
+			assert.ok(lq.bonusT <= end(q) + 1e-6 && lq.bonusT - q.time >= O.last - 0.05, `its window ends by the dawn: ${end(q) - lq.bonusT}`);
+		}
+		// A combo that would overrun that moment is not begun: the waltz comes instead (the longest, «Три шага»).
+		{
+			const [q, lq] = late((q, lq) => {
+				lq.atkI = W.combos[2].findIndex((c) => c[0][0] === 'steps');
+				q.time = end(q) - q.lastWaltzNeed() - W.last.before - q.comboTime(W.combos[2][lq.atkI]) + 0.5;
+			});
+			assert.ok(q.fin.lastWaltz === 1 && fxOf(q, 'bline').every((l) => l[0] < q.time - 1), 'the waltz instead of the steps');
+		}
+		// Too late for it (a stance, a crash): no waltz, the floor is lifted — the last blow is the team's at once.
+		{
+			const [q, lq] = late((q, lq) => { q.time = end(q) - q.lastWaltzNeed() + 1; lq.hp = lq.maxHp * FINALE.killFloor; });
+			assert.equal(q.fin.lastWaltz, 0, 'no waltz that cannot end before the dawn');
+			assert.ok(q.hurtEnemy(lq, lq.maxHp, hero(q, 1)) > 0 && lq.dead, 'and he falls to the next blow');
+		}
+		// The usual path is untouched: early in the rage, at full hp, he keeps dancing his combos.
+		{
+			const [q] = late((q) => { q.time = q.fin.fightAt + 50; });
+			assert.ok(q.fin.lastWaltz === 0 && q.fin.combos === 1, 'a usual combo');
+		}
 	}
 	// A group's rage closes the ring to rageRing; the wall brings everyone in; a solo arena keeps its size.
 	{

@@ -2968,10 +2968,12 @@ export class Room {
 			return false;
 		}
 		if (now < e.atkAt || d > 900) return false;
-		if (this.lastWaltzDue(e)) return this.startCombo(e, FINALE.waltz.last.beats, true);
-		if (f.phase === 3 && !f.midnight) return this.startCombo(e, [['midnight']]); // the rage opens with Midnight
 		const list = FINALE.waltz.combos[f.phase - 1];
-		return this.startCombo(e, list[e.atkI++ % list.length]);
+		const next = f.phase === 3 && !f.midnight ? [['midnight']] : list[e.atkI % list.length];
+		if (this.lastWaltzDue(e, next)) return this.startCombo(e, FINALE.waltz.last.beats, true);
+		if (f.phase === 3 && !f.midnight) return this.startCombo(e, next); // the rage opens with Midnight
+		e.atkI++;
+		return this.startCombo(e, next);
 	}
 
 	// A combo: its beats one after another (each launched `step` s after the previous one lands), then the heart opens.
@@ -2982,6 +2984,7 @@ export class Room {
 		this.fin.combos++;
 		if (last) {
 			this.fin.lastWaltz = 1;
+			this.fin.lastWaltzAt = this.time;
 			this.runLog?.finLastWaltz(this);
 		}
 		this.runLog?.finCombo(beats);
@@ -3069,7 +3072,7 @@ export class Room {
 					const tau = (i / Math.max(1, A.per - 1)) * A.dur;
 					this.after(A.warn + tau, () => {
 						if (!this.lordLive(e, ep)) return;
-						for (let k = 0; k < A.arms; k++) this.lordShot(e, x, y, a0 + (k / A.arms) * Math.PI * 2 + spin * tau, A.speed, A.life, A.pct, 'boss:whirl');
+						for (let k = 0; k < A.arms; k++) this.lordShot(e, x, y, a0 + (k / A.arms) * Math.PI * 2 + spin * tau, A.speed, A.life, A.pct, 'boss:whirl:shot'); // a needle: the rules of a shot (the cloak does not take it)
 						if (i === A.per - 1) this.waltzBeat(e, kind);
 					});
 				}
@@ -3329,12 +3332,35 @@ export class Room {
 		this.fx.push(['lopen', Math.round(e.x), Math.round(e.y), round3(e.openT - now), kind === 'heart' ? O.r : 0, round3(e.bonusT - now)]);
 	}
 
-	// «Последний вальс»: in the rage, after its combos, once he is at the kill floor or the dawn is `before` s away.
-	lastWaltzDue(e) {
+	// «Последний вальс»: in the rage, after its combos, once he is at the kill floor — or as late as it still fits before
+	// the dawn with its window (PR #217: a waltz begun at 71–74 s of 75 ate the last blow): the combo he would start now
+	// must end before that moment, or the waltz comes instead.
+	lastWaltzDue(e, next = null) {
 		const f = this.fin;
 		if (f.phase < 3 || f.lastWaltz) return false;
-		const late = this.time >= f.fightAt + this.finPlan.fight - FINALE.waltz.last.before;
+		const end = f.fightAt + this.finPlan.fight, need = this.lastWaltzNeed();
+		const busy = next ? this.comboTime(next) : 0;
+		if (end - this.time < need) return false; // too late for it: the floor is lifted instead (hurtEnemy)
+		const late = this.time + busy >= end - need - FINALE.waltz.last.before;
 		return late || (f.shown >= FINALE.minCombo[2] && e.hp <= e.maxHp * FINALE.killFloor + 1e-6);
+	}
+
+	// Seconds a beat takes from its windup to its end (the longest strike), a combo with its window and walk.
+	beatTime(kinds) {
+		const A = FINALE.atk;
+		return Math.max(...kinds.map((k) => k === 'fan' ? A.fan.warn + A.fan.again : k === 'whirl' ? A.whirl.warn + A.whirl.dur
+			: k === 'steps' ? A.steps.n * (A.steps.warn + A.steps.len / A.steps.speed) : A[k].warn));
+	}
+
+	comboTime(beats) {
+		const W = FINALE.waltz, f = this.fin;
+		return beats.reduce((t, b) => t + this.beatTime(b), 0) + W.step * (beats.length - 1) + FINALE.open.t + W.gap[f.phase - 1];
+	}
+
+	// The last waltz from its first windup to the end of its window.
+	lastWaltzNeed() {
+		const L = FINALE.waltz.last;
+		return L.beats.reduce((t, b) => t + this.beatTime(b), 0) + FINALE.waltz.step * (L.beats.length - 1) + FINALE.open.last;
 	}
 
 	// FINALE.press[mode][key][players − 1], or `def` where the mode has none.
@@ -3817,7 +3843,10 @@ export class Room {
 		// #208: in the rage the last sliver waits for «Последний вальс» to be danced (then his last window).
 		if (e.finLord && this.fin) {
 			const f = this.fin;
-			const floor = f.phase < 3 ? FINALE.phases[f.phase - 1] : f.lastWaltz < 2 ? FINALE.killFloor : 0;
+			// …unless it no longer fits before the dawn: then the last blow is the team's at once (PR #217).
+			const end = f.fightAt + this.finPlan.fight;
+			const fits = f.lastWaltz === 1 ? f.lastWaltzAt + this.lastWaltzNeed() <= end + 1e-6 : end - this.time >= this.lastWaltzNeed();
+			const floor = f.phase < 3 ? FINALE.phases[f.phase - 1] : f.lastWaltz < 2 && fits ? FINALE.killFloor : 0;
 			if (floor > 0) {
 				dmg = Math.min(dmg, e.hp - e.maxHp * floor);
 				if (dmg <= 0) return 0;
