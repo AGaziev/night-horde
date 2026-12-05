@@ -41,9 +41,9 @@ export const bossHpScale = (seconds, players, slot = -1) => BOSS_HP.k * enemyHpS
 // (Diablo II «players X»). The first boss has solo × n^firstPow. Every next one: damage the team dealt to the previous
 // regular boss per second an alive hero stood within `near` px of it (at least minNear s) × sec[slot] × n^groupPow
 // × def.hp / ref — the single-target damage the team showed, grown to the next slot and held for ~40 s of fighting
-// (sec and the powers are fit on the human bot, pm/balance-v45.md).
+// (sec and the powers are fit on the human bot, pm/balance-199.md).
 // A fast kill makes the next boss tougher, a slow one softer; the result stays within [floor, cap] × base.
-export const BOSS_POWER = { firstPow: 0.9, sec: [0, 86, 68, 68], groupPow: 0.4, ref: 2475, near: 400, minNear: 10, floor: 0.6, cap: 2.5 };
+export const BOSS_POWER = { firstPow: 0.9, sec: [0, 86, 68, 68], groupPow: 0.4, ref: 2475, near: 400, minNear: 10, floor: 0.6, cap: 4 };
 export const bossPowerHp = (slot, soloHp, defHp, prev, players = 1) => {
 	const P = BOSS_POWER, n = Math.max(1, players);
 	if (slot < 0 || slot >= P.sec.length) return null;
@@ -148,7 +148,7 @@ export const MODES = {
 // #206: the ordinary horde (everything but bosses: waves, elites, specials, outposts, caravans, events) on top of the mode
 // multipliers, by players (index = players - 1, the last one for bigger groups). This is the win-rate lever that leaves
 // bosses alone: regular bosses follow BOSS_POWER, the Lord keeps bossHpScale × finaleHpMul and his attacks.
-// Calibrated on main 46b4ff5 (pm/balance-v45.md): after «Мера силы» every cell but solo «Обед» stood at 55–65% wins;
+// Calibrated in pm/balance-199.md: after «Мера силы» every cell but solo «Обед» stood at 55–65% wins;
 // +25% hp and damage of the horde each cut about 12–15 p.p.
 export const CROWD = {
 	night: { hp: [1.25, 1.25, 1.25, 1.25], dmg: [1.25, 1.25, 1.25, 1.25] },
