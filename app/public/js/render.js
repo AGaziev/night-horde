@@ -41,6 +41,9 @@ const CAP = MAX_ENEMIES + 64;
 const TAU = Math.PI * 2;
 // Sheets are drawn at 2x game units: 0.5 gives one art pixel per device pixel at DPR 2.
 const ART = 0.5;
+// #295: the caught hero's «A ⇄ D» line and chain icon stand under him (world px from his centre): the hp bar ends at
+// +26 and the trap ring at +32.5, the line takes 54…70, the icon 76.8…99.2. Over him is only his name.
+const WALTZ_HINT_DY = 62, WALTZ_CHAIN_DY = 88;
 const PROJ_ART = { bolt: 0.8, knife: 0.8, sickle: 1, icedisc: 1, spear: 1.6, hostile: 0.75 };
 const DECOR = ['prop_gravestone', 'prop_stump', 'prop_mushrooms'];
 const DECOR_CELL = 200;
@@ -2194,7 +2197,8 @@ export class Renderer {
 	}
 
 	// #208 wave 2 «Вальс на всех» around the heroes: the teeth of «Капкан» (a grey windup: not red — it catches, it does
-	// not hit), the caught (the atlas trap under him, a progress ring, «A ⇄ D», the chain icon), «Цепь» between two heroes
+	// not hit), the caught (the atlas trap under him, a progress ring, «A ⇄ D» and the chain icon under him — #295: over
+	// him they lay on his name and, on 568×320, under the low «Капкан!» banner), «Цепь» between two heroes
 	// (atlas links, cracked when too far), «Метка» (a ring of its burst around the marked one), «Рассветная метка» pips.
 	drawWaltzHeroes(ctx, game, now) {
 		const traps = game.lordTraps, chains = game.lordChains, marks = game.lordMarks, snap = game.latest?.();
@@ -2292,16 +2296,17 @@ export class Renderer {
 			ctx.strokeStyle = 'rgba(255,204,128,0.95)';
 			ctx.stroke();
 			const icon = sp?.get('lord_chain_icon');
-			if (icon) blit(ctx, icon, 0, x, y - 46, ART * 1.4, false);
+			if (icon) blit(ctx, icon, 0, x, y + WALTZ_CHAIN_DY, ART * 1.4, false);
 			if (pid === game.me) {
 				ctx.font = 'bold 16px sans-serif';
 				ctx.textAlign = 'center';
+				ctx.textBaseline = 'middle';
 				ctx.lineWidth = 4;
 				ctx.strokeStyle = 'rgba(0,0,0,0.75)';
 				const text = globalThis.matchMedia?.('(hover: none)')?.matches ? '◀ тапайте ▶' : 'A ⇄ D';
-				ctx.strokeText(text, x, y - 62);
+				ctx.strokeText(text, x, y + WALTZ_HINT_DY);
 				ctx.fillStyle = '#ffe0b2';
-				ctx.fillText(text, x, y - 62);
+				ctx.fillText(text, x, y + WALTZ_HINT_DY);
 			}
 		}
 		// «Рассветная метка»: 1–3 gold pips over the hero — above the name (#292: they used to sit on it).
