@@ -820,7 +820,7 @@ input[type="text"]:focus { border-color: var(--accent); }
 }
 /* Short portrait phones (320×568): between the boss bar and a two-line chat bubble over the hero (#144) only two
    one-line toasts fit; each keeps its first line. */
-@media (max-width: 560px) and (min-height: 501px) and (max-height: 620px) { .toast { display: block; white-space: nowrap; text-overflow: ellipsis; max-width: 100%; box-sizing: border-box; } }
+@media (max-width: 560px) and (min-height: 501px) and (max-height: 620px) { #toasts:not([data-lines]) .toast { display: block; white-space: nowrap; text-overflow: ellipsis; max-width: 100%; box-sizing: border-box; } }
 /* Landscape phones: the hero stands right under the timer strip, so two toasts sit side by side in one short row
    instead of a column that reached his head. */
 @media (max-height: 500px) {
@@ -859,15 +859,21 @@ input[type="text"]:focus { border-color: var(--accent); }
 		align-items: flex-end;
 	}
 }
-/* #256: in landscape with the command row at the bottom-left edge, toasts at the bottom edge start right of it; on a
-   very short landscape only the newest one fits there. */
+/* #256, #287: in landscape with the command row at the bottom-left edge, the newest toast stands above the row, from
+   the chat button's column to «Рывок», in two lines (beside the row it had 148 px on 568×320 and lost the finale
+   hints; a second toast above it would reach the support line). While the downed panel holds that strip, the toast
+   goes back beside the row. */
 @media (max-height: 500px) {
 	body:has(#hud-marks:not([hidden])):has(#hud-peak:not([hidden])) .toasts,
-	body:has(#hud-marks:not([hidden])):has(#hud-boss:not([hidden])) .toasts { left: calc(max(6px, env(safe-area-inset-left)) + 202px); }
-}
-@media (max-height: 360px) {
+	body:has(#hud-marks:not([hidden])):has(#hud-boss:not([hidden])) .toasts { bottom: calc(max(6px, env(safe-area-inset-bottom)) + 56px); }
+	body:has(#hud-marks:not([hidden])):has(#hud-peak:not([hidden])) .toast,
+	body:has(#hud-marks:not([hidden])):has(#hud-boss:not([hidden])) .toast { display: -webkit-box; white-space: normal; -webkit-line-clamp: 2; line-clamp: 2; }
 	body:has(#hud-marks:not([hidden])):has(#hud-peak:not([hidden])) .toast:nth-last-child(n+2),
 	body:has(#hud-marks:not([hidden])):has(#hud-boss:not([hidden])) .toast:nth-last-child(n+2) { display: none; }
+	body:has(#hud-marks:not([hidden])):has(#hud-down:not([hidden])):has(#hud-peak:not([hidden])) .toasts,
+	body:has(#hud-marks:not([hidden])):has(#hud-down:not([hidden])):has(#hud-boss:not([hidden])) .toasts {
+		left: calc(max(6px, env(safe-area-inset-left)) + 202px); bottom: calc(max(6px, env(safe-area-inset-bottom)) + 8px);
+	}
 }
 /* #189: the finale HUD on phones. The mode line keeps one line: a narrow portrait phone drops the run length (the clock
    and the dawn plate tell the time), the outposts line stays inside the centre column. */

@@ -58,7 +58,7 @@ try {
 		await page.screenshot({ path: path.join(out, `${name}-affinity.png`) });
 		results.push({ viewport: name, touch, shown: boxes.length, share: +(boxes.reduce((s, b) => s + b.w * b.h, 0) / (W * H)).toFixed(3),
 			onHero: boxes.some(b => hit(b, hero)), top: Math.round(Math.min(...boxes.map(b => b.y))), hpBottom: Math.round(hpBottom),
-			affinity: { shown: aff.length, bottom: Math.round(Math.max(...aff.map(b => b.y + b.h))), head: Math.round(head), lines: await page.evaluate(() => [...document.querySelectorAll('#toasts .toast')].map(n => Math.round(n.getBoundingClientRect().height / parseFloat(getComputedStyle(n).lineHeight)))) }, errors });
+			affinity: { shown: aff.length, bottom: Math.round(Math.max(...aff.map(b => b.y + b.h))), top: Math.round(Math.min(...aff.map(b => b.y))), feet: Math.round(H / 2 + 24), head: Math.round(head), lines: await page.evaluate(() => [...document.querySelectorAll('#toasts .toast')].map(n => Math.round(n.getBoundingClientRect().height / parseFloat(getComputedStyle(n).lineHeight)))) }, errors });
 		await context.close();
 	}
 } finally { await browser?.close(); child.kill(); await exited; fs.rmSync(dir, { recursive: true, force: true }); }
@@ -72,7 +72,8 @@ for (const r of results) {
 		assert.ok(r.shown <= 2, `${r.viewport}: at most two toasts, got ${r.shown}`);
 		assert.ok(r.share < 0.2, `${r.viewport}: toasts take ${r.share} of the screen`);
 		assert.equal(r.affinity.shown, 2, `${r.viewport}: both affinity toasts shown`);
-		assert.ok(r.affinity.bottom <= r.affinity.head - 40, `${r.viewport}: affinity toasts end at ${r.affinity.bottom}, the hero's head is at ${r.affinity.head}`);
+		// Above the head with 40 px of the fight, or (#287: a long toast that reads whole only there) under his feet.
+		assert.ok(r.affinity.bottom <= r.affinity.head - 40 || r.affinity.top >= r.affinity.feet, `${r.viewport}: affinity toasts at ${r.affinity.top}–${r.affinity.bottom}, the hero from ${r.affinity.head} to ${r.affinity.feet}`);
 	} else assert.equal(r.shown, 4, 'desktop keeps four toasts');
 }
-console.log('Phone toasts: at most two compact toasts off the hero and under 20% of the screen, two affinity toasts end 40 px above the hero; desktop keeps four: OK');
+console.log('Phone toasts: at most two compact toasts off the hero and under 20% of the screen, two affinity toasts 40 px above the hero or under him; desktop keeps four: OK');
