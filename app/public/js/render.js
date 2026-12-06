@@ -3760,17 +3760,21 @@ export class Renderer {
 			ctx.stroke();
 			// #338: two or more allies lifting together lift faster; show how many hands are on him.
 			if (helpers >= 2) {
+				// Under the ring, between the lifters' health bars: their names cover the space above it.
 				ctx.save();
-				ctx.font = '800 15px system-ui, sans-serif';
-				ctx.textAlign = 'left';
+				ctx.font = '800 13px system-ui, sans-serif';
+				ctx.textAlign = 'center';
 				ctx.textBaseline = 'middle';
-				ctx.lineWidth = 3;
-				ctx.lineJoin = 'round';
-				ctx.strokeStyle = '#080b12';
+				const label = '×' + helpers, w = ctx.measureText(label).width + 10, ly = y + 47;
+				ctx.fillStyle = 'rgba(8,11,18,0.8)';
+				ctx.strokeStyle = '#81c784';
+				ctx.lineWidth = 1.5;
+				ctx.beginPath();
+				ctx.roundRect(x - w / 2, ly - 9, w, 18, 9);
+				ctx.fill();
+				ctx.stroke();
 				ctx.fillStyle = '#a5f0a8';
-				const label = '×' + helpers;
-				ctx.strokeText(label, x + 24, y - 24);
-				ctx.fillText(label, x + 24, y - 24);
+				ctx.fillText(label, x, ly + 0.5);
 				ctx.restore();
 			}
 		}
