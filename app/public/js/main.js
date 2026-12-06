@@ -1044,6 +1044,7 @@ function frame(now) {
 		game.update(dt, input);
 		renderer.draw(game, dt, chatBubbles);
 		if (ui.screen === 'game') {
+			ui.trapHint = renderer.trapHint; // #324: the phone toasts keep below the tug hint
 			ui.updateHud(game);
 			teamMarks.update();
 			const left = Math.ceil(game.dashRemaining()), dash = $('hud-dash');
