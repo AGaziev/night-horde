@@ -1456,6 +1456,12 @@ body:has(#levelup:not([hidden]):not(.defer)) .snd { z-index: 7; }
 	body:has(#screen-lobby:not([hidden])) .snd { top: auto; bottom: max(6px, env(safe-area-inset-bottom)); left: auto; right: max(6px, env(safe-area-inset-right)); flex-direction: row; align-items: flex-end; }
 	body:has(#screen-lobby:not([hidden])) .snd-panel { left: auto; right: 0; top: auto; bottom: calc(100% + 4px); }
 	body:has(#screen-lobby:not([hidden])) .netinfo { right: calc(max(6px, env(safe-area-inset-right)) + 96px); }
+	/* #288: the results screen the same way. Its strip is the screen's bottom border in the dim colour (.screen-dim),
+	   so the frozen HUD and minimap under it stay covered and the scrolled content is clipped above the buttons. */
+	body:has(#screen-over:not([hidden])) #screen-over { border-bottom: calc(max(6px, env(safe-area-inset-bottom)) + 52px) solid rgba(5, 6, 10, 0.72); background-clip: padding-box; padding-bottom: 12px; }
+	body:has(#screen-over:not([hidden])) .snd { top: auto; bottom: max(6px, env(safe-area-inset-bottom)); left: auto; right: max(6px, env(safe-area-inset-right)); flex-direction: row; align-items: flex-end; }
+	body:has(#screen-over:not([hidden])) .snd-panel { left: auto; right: 0; top: auto; bottom: calc(100% + 4px); }
+	body:has(#screen-over:not([hidden])) .netinfo { right: calc(max(6px, env(safe-area-inset-right)) + 96px); }
 }
 /* #16: toasts start below a notch like the HUD. */
 .toasts { margin-top: env(safe-area-inset-top); }
