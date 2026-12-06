@@ -1,4 +1,5 @@
 import { dailyLabel } from '/shared/daily.js';
+import { BannerQueue } from '/shared/banner-queue.js';
 import { runClock } from '/shared/run-clock.js';
 // DOM screens, HUD, level-up panel, toasts.
 import { ENEMIES, ENEMY_TYPES, HEROES, HERO_PERKS, WEAPONS, PASSIVES, MAX_PLAYERS, MAX_WEAPONS, MAX_PASSIVES, DUOS, DUO_BY_PAIR, duoKey, weaponDef, ROMAN, EVOS, EVO_BY_WEAPON, RARITIES, MODES, MODE_IDS, modeOf, modeLabel, UNLOCKS, unlockProgress, ALTAR_DEALS, OVERCLOCKS, EMBERS, forgeRecipe, ROLES, AFFINITY, AFFINITY_IDS, affinityOf, RELICS, MAX_RELICS, partDef, FINALE } from '/shared/content.js';
@@ -189,7 +190,16 @@ export class UI {
 		setTimeout(() => n.remove(), 3300);
 	}
 
-	banner(text, cls = '') {
+	// #263: banners go through a queue — each is shown at least its hold, the finale's Midnight its whole windup.
+	banner(text, cls = '', opts = {}) {
+		this.bannerQueue ??= new BannerQueue({
+			show: (t, c) => this.showBanner(t, c), now: () => performance.now(),
+			later: (fn, ms) => setTimeout(fn, ms), cancel: (id) => clearTimeout(id),
+		});
+		return this.bannerQueue.push(text, cls, opts);
+	}
+
+	showBanner(text, cls = '') {
 		const b = $('banner');
 		b.hidden = true;
 		b.textContent = text;

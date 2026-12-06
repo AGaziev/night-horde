@@ -4,16 +4,18 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { PEAKS, PEAK_WARN } from '../public/shared/content.js';
+import { BANNER, peakWarnBanner } from '../public/shared/banner-queue.js';
 
 const main = fs.readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
 const cases = main.match(/\t\tcase 'peakw':[\s\S]*?\n\t\tcase 'peak':[\s\S]*?\n\t\t\tbreak;/)?.[0];
 assert.ok(cases, 'the actual main.js peakw/peak cases found');
-const run = new Function('kind', 'arg', 'PEAK_WARN', 'ui', `switch (kind) {\n${cases}\n}`);
+const run = new Function('kind', 'arg', 'PEAK_WARN', 'ui', 'BANNER', 'peakWarnBanner', `switch (kind) {\n${cases}\n}`);
 const shown = [];
-const ui = { banner: (text) => shown.push(['banner', text]), toast: (text) => shown.push(['toast', text]) };
+// #263: the warning's text is counted when it shows (the banner queue); shown at once it says PEAK_WARN.
+const ui = { banner: (text) => shown.push(['banner', typeof text === 'function' ? text(0) : text]), toast: (text) => shown.push(['toast', text]) };
 const dawn = PEAKS.find((p) => p.id === 'dawn');
-run('peakw', dawn, PEAK_WARN, ui);
-run('peak', dawn, PEAK_WARN, ui);
+run('peakw', dawn, PEAK_WARN, ui, BANNER, peakWarnBanner);
+run('peak', dawn, PEAK_WARN, ui, BANNER, peakWarnBanner);
 assert.deepEqual(shown, [['banner', `Предрассветный натиск через ${PEAK_WARN} с`], ['toast', dawn.hint], ['banner', 'Предрассветный натиск!']]);
 // The words of the finale's dawn countdown in the HUD (ui.js) never start a peak warning.
 const hud = fs.readFileSync(new URL('../public/js/ui.js', import.meta.url), 'utf8');
