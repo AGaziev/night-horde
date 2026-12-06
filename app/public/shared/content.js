@@ -152,7 +152,7 @@ export const MODES = {
 // solo stays at 1 — its wins are bound by the finale (#208), not by the horde.
 export const CROWD = {
 	night: { hp: [1, 1.15, 1.1, 1.15], dmg: [1, 1.15, 1.1, 1.15] },
-	lunch: { hp: [1, 1.1, 1.1, 1.15], dmg: [1, 1.1, 1.1, 1.15] },
+	lunch: { hp: [1, 1, 1.1, 1.15], dmg: [1, 1, 1.1, 1.15] },
 };
 export const crowdMul = (mode, key, players = 1) => {
 	const m = CROWD[mode]?.[key];
