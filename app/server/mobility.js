@@ -27,11 +27,14 @@ export function requestDash(room, pid, msg) {
 	const len = Math.hypot(x, y) || 1;
 	h.moveEpoch = (h.moveEpoch ?? 0) + 1;
 	h.dash = { x: x / len, y: y / len, left: DASH.duration };
-	h.dashReadyAt = room.time + DASH.cooldown;
+	// «Огненный рывок» (#231) shortens the owner's cooldown; the client needs it to time the dash end.
+	h.dashCooldown = room.dashCooldown?.(h) ?? DASH.cooldown;
+	h.dashReadyAt = room.time + h.dashCooldown;
+	room.onDashStart?.(h);
 	h.fx = h.mvx = h.dash.x;
 	h.fy = h.mvy = h.dash.y;
 	h.movedT = room.time;
-	room.send(pid, { t: 'dash', ...identity, ok: true, serverNow: Date.now(), epoch: h.moveEpoch, x: h.x, y: h.y, dx: h.dash.x, dy: h.dash.y, readyAt: h.dashReadyAt });
+	room.send(pid, { t: 'dash', ...identity, ok: true, serverNow: Date.now(), epoch: h.moveEpoch, x: h.x, y: h.y, dx: h.dash.x, dy: h.dash.y, readyAt: h.dashReadyAt, cooldown: h.dashCooldown });
 }
 
 export function stepMobility(room, dt) {
@@ -94,4 +97,4 @@ export function dashContactTime(h, sx, sy, ex, ey, dt, radius, from = 0, to = dt
 	return null;
 }
 
-export const mobilitySnapshot = room => [...room.heroes.values()].map(h => [h.pid, h.moveEpoch ?? 0, h.dashReadyAt ?? 0, h.dash?.left ?? 0]);
+export const mobilitySnapshot = room => [...room.heroes.values()].map(h => [h.pid, h.moveEpoch ?? 0, h.dashReadyAt ?? 0, h.dash?.left ?? 0, h.dashCooldown ?? DASH.cooldown]);

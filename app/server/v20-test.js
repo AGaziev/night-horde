@@ -33,17 +33,19 @@ function withRandom(value, fn) {
 // A hero with full slots: `weapons` at level 5, six maxed artifacts that open no evolution of these weapons.
 function setBuild(r, h, weapons, passives = ['crit', 'might', 'haste', 'regen', 'magnet', 'echo'], lvl = MAX_LEVEL) {
 	h.weapons = new Map(weapons.map((id) => [id, { lvl, t: 0 }]));
+	// #231: Серп + Капканы became «Ночной ловчий»; an imprint keeps Капканы out of duos, so the build stays pair-free.
+	if (h.weapons.has('sickle') && h.weapons.has('traps')) h.weapons.get('traps').imprint = 'none';
 	h.passives = new Map(passives.map((id) => [id, MAX_LEVEL]));
 	r.recalcMods(h);
 	r.updateCombos(h);
 	h.offer = null;
 	h.duoDefer = {};
 }
-// v24: the only six weapons with no duo pair among the 30 duos; orbit is the weapon under test, ward the last slot.
+// v24: the only six weapons with no duo pair among the 30 duos (since #231 Капканы carry an imprint, see setBuild); orbit is the weapon under test, ward the last slot.
 const NO_PAIRS = ['orbit', 'flask', 'sickle', 'traps', 'lantern', 'ward']; // no duo pairs, no evolutions with the artifacts above
 
 assert.equal(GAME_VERSION, 'v49');
-assert.equal(PROTO, 40); // #208 wave 2: «Капкан» (`tug`)
+assert.equal(PROTO, 41); // #208 wave 2: «Капкан» (`tug`)
 
 // --- table: two variants for each plain weapon, one-line descriptions, stats patched only at level 5 ---
 {

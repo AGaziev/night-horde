@@ -35,7 +35,9 @@ import { HordeMode } from './horde-mode.js';
 import { HORDE_ARENA, HORDE_LIMITS, HORDE_MAX_HEROES, HORDE_RULESET, HORDE_SECONDS, HORDE_BOSS_AT, HORDE_BOSS_TYPE, HORDE_COMBAT, clampHordePosition } from '../public/shared/horde-content.js';
 import { sanitizeCosmetic } from '../public/shared/cosmetics.js';
 import { movingCircleImpact, circleOverlapsArc } from '../public/shared/combat-geometry.js';
+import { DASH } from '../public/shared/mobility.js';
 import { requestDash, stepMobility, mobilitySnapshot, dashContactTime, hasActualDash } from './mobility.js';
+import { thundermarksCast, updatePoles, polesSnapshot, nighthunterCast, icefortressTick, breakStatue, firestepCast, firestepCooldown, startFireDash, updateFireDashes } from './duo-wave1.js';
 import { contactFrame, applyContact, finishContactFrame } from '../public/shared/contact-time.js';
 import { DEFAULT_MAP, sanitizeMap, mapSpeedAt } from '../public/shared/maps.js';
 import { MARKS, MARK_INDEX } from '../public/shared/marks.js';
@@ -2176,10 +2178,12 @@ export class Room {
 		}
 		if (this.fin) this.finaleWall();
 		this.rebuildGrid();
+		updateFireDashes(this); // #231 «Огненный рывок»: after the grid sees this tick's enemies
 		this.updateSmokes();
 		this.updateHostile(dt);
 		this.horde?.combat.tick(dt);
 		this.updatePlayers(dt, alive);
+		updatePoles(this, dt); // #231 «Громовые вешки»
 		this.updateProjectiles(dt);
 		this.updateColdWaves(dt);
 		this.updateBlasts();
@@ -2267,6 +2271,7 @@ export class Room {
 			burnT: 0, burnDps: 0, burnOwner: null, burnAcc: 0, heat: 0, heatT: 0, heatOwner: null, heatAcc: 0,
 			elite: null, windT: 0, fuseT: 0, shotT: E.shotCd ? E.shotCd * (0.5 + Math.random() * 0.5) : 0,
 			fuseBy: null, exploded: false, auxT: 0, fa: 0, born: this.time,
+			stunT: 0, statueUntil: 0, statueOwner: null, chain: null, netAt: null, netStunT: 0, // #231 wave 1
 		};
 		if (E.ai === 'shield' && alive.length) e.fa = Math.atan2(alive[0].y - y, alive[0].x - x);
 		if (this.isHorde) { e.hordeNt = this.nt; e.hordeSource = 'ambient'; this.horde.confine(e); }
@@ -2680,6 +2685,13 @@ export class Room {
 				if (e.burnT > now) this.burnTick(e, dt);
 				if (e.heat > 0 && !e.dead) this.heatTick(e, dt);
 				if (e.dead) continue;
+				if (e.chain) { // «Ночной ловчий» (#231): the hooked enemy is dragged along the chain, no AI meanwhile
+					const c = e.chain, k = Math.min(1, (now - c.t0) / Math.max(0.01, c.t1 - c.t0));
+					e.x = c.x0 + (c.x1 - c.x0) * k;
+					e.y = c.y0 + (c.y1 - c.y0) * k;
+					if (k >= 1) e.chain = null;
+					continue;
+				}
 				if (((e.outpost || e.caravan) && e.guardReadyAt > now) || e.hordeReadyAt > now) continue;
 				resolveControl(e, 'slow', now);
 				resolveControl(e, 'drag', now);
@@ -2703,7 +2715,7 @@ export class Room {
 				if (!best && (e.outpost || e.caravan)) {
 					const anchor = e.outpost ?? e.caravan;
 					const dx = anchor.x - e.x, dy = anchor.y - e.y, d = Math.hypot(dx, dy) || 1;
-					const locked = e.frozenT > now || e.rootT > now;
+					const locked = e.frozenT > now || e.rootT > now || e.stunT > now;
 					const step = locked ? 0 : Math.min(d, e.speed * dt);
 					if (locked) {
 						const actualEnd = projectControlPoint(e, e.x, e.y, this.isHorde), plainStep = Math.min(d, e.speed * dt);
@@ -2718,7 +2730,7 @@ export class Room {
 				}
 				if (taunters.length) [best, bd] = this.tauntTarget(e, taunters, best, bd);
 				if (e.elite) this.eliteTick(e, best, dt);
-				if (e.frozenT > now || e.rootT > now) {
+				if (e.frozenT > now || e.rootT > now || e.stunT > now) {
 					if (lockDelivered(e, best, alive, now, dt, speedMul * (this.horde?.combat.unitSpeedMul(e) ?? 1) * (fog && this.events.inFog(e) ? FOG_DEF.speedMul : 1), this.grid, e.r + MAX_ENEMY_R, SEPARATION_NEIGHBORS, this.isHorde)) controlTick(e, now, dt, 'lock', this.controlCredited);
 					// A locked sniper's windup runs on with its fading lanes: once they are gone, it aims anew after the lock,
 					// but not within a snapshot of their end, so the old lanes are off every screen before the new ones.
@@ -2822,8 +2834,8 @@ export class Room {
 						continue;
 					}
 					const l = Math.sqrt(dd);
-					// Heavier enemies (boss) are pushed less.
-					const push = (min - l) * 0.5 * (o.r / (e.r + o.r)) * 2;
+					// Heavier enemies (boss) are pushed less; an ice statue (#231) is a wall — the walker resolves the whole overlap.
+					const push = o.statueUntil > now ? (min - l) * 2 : (min - l) * 0.5 * (o.r / (e.r + o.r)) * 2;
 					e.x += (ox / l) * push * 0.5;
 					e.y += (oy / l) * push * 0.5;
 				}
@@ -4234,6 +4246,7 @@ export class Room {
 			dmg *= REACT.shatterMul;
 			e.frozenT = now;
 			e.thawT = now + FREEZE_IMMUNE;
+			breakStatue(this, e); // #231 «Ледяная крепость»: anyone's physical hit shatters the statue
 			this.reacted('shatter', e.x, e.y, REACT.shatterR);
 			this.splash(e.x, e.y, REACT.shatterR, dmg * REACT.shatterFrac, h, this.reactionSource(e, SRC_R.shatter, dmg), e);
 		}
@@ -4288,6 +4301,26 @@ export class Room {
 	inSteam(e) {
 		for (const c of this.steams) if (c.t > this.time && dist2(e.x, e.y, c.x, c.y) < c.r * c.r) return true;
 		return false;
+	}
+
+	// #231 wave 1 helpers for duo-wave1.js.
+	levelOf(h, id, w) { return attackLevel(id, w.lvl, w.oc, h.mods, w.parts); }
+	srcOf(id) { return SRC[id]; }
+	get maxEnemyR() { return MAX_ENEMY_R; }
+	dashCooldown(h) { return firestepCooldown(this, h) ?? DASH.cooldown; }
+	// Damage a duo deals outside castWeapon (arcs, the dash corridor) carries the duo's power like its casts do.
+	withDuo(h, id, fn) {
+		const w = h.weapons.get(id), previous = this.weaponContext;
+		this.weaponContext = { h, weapon: id, part: id, scale: (DUOS[id].signaturePower ?? DUO_SIGNATURE_POWER) * duoLineagePower(w.lvl, w.parts ?? []) };
+		try { return fn(); } finally { this.weaponContext = previous; }
+	}
+	onDashStart(h) { startFireDash(this, h); }
+
+	// «Громовые вешки» (#231): a short stun from an arc — no reactions (unlike root), bosses are immune.
+	stun(e, dur) {
+		if (e.boss || dur <= 0) return false;
+		e.stunT = Math.max(e.stunT ?? 0, this.time + dur);
+		return true;
 	}
 
 	root(e, dur, owner) {
@@ -4357,6 +4390,7 @@ export class Room {
 	}
 
 	killEnemy(e, h, src = SRC_NONE) {
+		breakStatue(this, e);
 		if (e.dead) return;
 		e.dead = true;
 		killedSwarmEnemy(this, e);
@@ -4910,6 +4944,9 @@ export class Room {
 			case 'whirlwind':
 				this.whirlwindTick(h, w, L, dt);
 				return;
+			case 'icefortress': // #231 wave 1
+				icefortressTick(this, h, w, L);
+				return;
 			case 'pitch':
 				w.t -= dt;
 				if (w.t <= 0) w.t = this.pitchTick(h, L) ? L.every : 0.05;
@@ -5010,6 +5047,15 @@ export class Room {
 				w.t = L.cd * cdMul;
 				return;
 			}
+			case 'thundermarks': // #231 wave 1
+				thundermarksCast(this, h, w, L, dmg, src);
+				return;
+			case 'nighthunter':
+				nighthunterCast(this, h, w, L, dmg, src);
+				return;
+			case 'firestep':
+				firestepCast(this, h, w, L, dmg, src);
+				return;
 			case 'whip': {
 				const range = L.range * areaMul;
 				this.whipSwing(h, L, range, dmg);
@@ -6149,7 +6195,8 @@ export class Room {
 
 	// Control caps: an enemy that just thawed cannot be frozen again for FREEZE_IMMUNE seconds, and is knocked back
 	// at most once per KNOCK_EVERY (elites at half strength), so no build turns into a permanent wall.
-	freeze(e, dur, owner) {
+	// limit: the longest one freeze may last (an ice statue of «Ледяная крепость» III lasts 2,8 s).
+	freeze(e, dur, owner, limit = 2.5) {
 		if(e.boss || dur <= 0) return false;
 		if (e.frozenT > this.time) {
 			const end = Math.min(e.freezeLimit ?? e.frozenT, this.time + dur);
@@ -6158,7 +6205,7 @@ export class Room {
 			return true;
 		}
 		if (e.thawT > this.time) return false;
-		e.freezeLimit=this.time+2.5;
+		e.freezeLimit=this.time+limit;
 		e.frozenT=Math.min(e.freezeLimit,this.time+dur);e.frozenOwner=owner;
 		e.thawT=e.frozenT+FREEZE_IMMUNE;
 		return true;
@@ -6535,7 +6582,8 @@ export class Room {
 		return n;
 	}
 
-	orbitHits(h, L, dmgMul, areaMul, amount, src = SRC.orbit) {
+	// opts (#231 «Ледяная крепость»): skip(e) — blades pass this enemy; mul(e) — damage factor; onHit(e) — after the damage.
+	orbitHits(h, L, dmgMul, areaMul, amount, src = SRC.orbit, opts = null) {
 		src = this.weaponSource(h, src);
 		// Inherited Orbit and the duo's signature ring each own one clock for all their blades.
 		const key = `${h.pid}:${src.weapon}:${src.component ?? src.weapon}`;
@@ -6554,11 +6602,13 @@ export class Room {
 		for (const e of near) {
 			if (e.dead) continue;
 			if (e.oh && (e.oh[key] ?? 0) > this.time) continue;
+			if (opts?.skip?.(e)) continue;
 			const rr = (bladeR + e.r) * (bladeR + e.r);
 			for (let i = 0; i < bx.length; i++) {
 				if (dist2(e.x, e.y, bx[i], by[i]) < rr) {
 					(e.oh ??= {})[key] = this.time + L.hitCd;
-					this.hurtEnemy(e, L.dmg * dmgMul, h, src);
+					this.hurtEnemy(e, L.dmg * dmgMul * (opts?.mul?.(e) ?? 1), h, src);
+					opts?.onHit?.(e);
 					if (h.mods.armor > 0) h.guard = Math.min(3, h.guard + 1); // Хоровод + Кольчуга
 					break;
 				}
@@ -7079,6 +7129,9 @@ export class Room {
 		if (en.wetT > t) st |= ST.wet;
 		if (en.markT > t) st |= ST.mark;
 		if (en.rootT > t) st |= ST.root;
+		if (en.stunT > t) st |= ST.stun;
+		if (en.statueUntil > t) st |= ST.statue;
+		if (en.hookedT > t) st |= ST.hooked;
 		if (en.elite) st |= ST.elite;
 		if (en.windT > 0 || en.fuseT > 0) st |= ST.windup;
 		if (en.ai === 'shield') {
@@ -7169,6 +7222,10 @@ export class Room {
 			if (m && this.time < Math.max(m.until, m.ready)) mk.push([h.pid, m.kind, Math.round(m.x), Math.round(m.y), Math.round(m.until * 10) / 10, Math.ceil(m.ready * 10 - 1e-6) / 10]);
 		}
 		if (mk.length) msg.mk = mk;
+		// #231 «Громовые вешки»: rods [id, pid, x, y, until] and arcs [ownerPid, a, b]; a/b > 0 a rod id, < 0 minus a hero pid.
+		const pol = polesSnapshot(this);
+		if (pol) msg.pol = pol;
+		if (this.poleArcs?.length) msg.pla = this.poleArcs;
 		this.fx = [];
 		this.hitFx = 0;
 		this.heatJumps = 0;

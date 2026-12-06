@@ -30,5 +30,5 @@ for(const [id,D] of Object.entries(CONFLUENCES)) {
     assert.ok(h.dmg>before,'a block answers with an offensive sonic pulse');assert.equal(h.perk.readyAt,ready);
   }
 }
-assert.equal(Object.keys(DUOS).length,39);
+assert.equal(Object.keys(DUOS).length,43); // #231 wave 1 adds four duos
 console.log('nine new confluences: all signatures, four partners per new weapon, control, support and shield behavior passed');

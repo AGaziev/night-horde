@@ -64,18 +64,22 @@ const NEW_B = ['frostsnare', 'abatis', 'harpoon', 'rockets', 'stingers', 'whirlw
 	for (const D of Object.values(DUOS)) for (const p of D.parts) per[p] = (per[p] ?? 0) + 1;
 	// v27: the v26 weapons (Призма, Камертон, Теневой якорь) have no duos yet; they meet everyone through affinity.
 	const V26 = ['prism', 'tuning', 'anchor'];
-	for (const id of Object.keys(WEAPONS).filter((id) => !V26.includes(id))) assert.ok(per[id] >= 4 && per[id] <= 5, `${id}: ${per[id]} duos`);
+	// #231 wave 1 adds four new pairs on top: Копьё, Гроза, Серп, Капканы, Хоровод, Иней, Клинок, След get one more.
+	const W231 = new Set(['spear', 'lightning', 'sickle', 'traps', 'orbit', 'frost', 'whip', 'trail']);
+	for (const id of Object.keys(WEAPONS).filter((id) => !V26.includes(id))) assert.ok(per[id] >= 4 && per[id] <= (W231.has(id) ? 6 : 5), `${id}: ${per[id]} duos`);
 	for (const id of V26) assert.equal(per[id], 4, `${id}: four fusion partners`);
 	for (const id of ['lantern', 'trail', 'ward']) assert.ok(per[id] >= 4, `${id} gets its new duos (${per[id]})`);
 	if (DUOS.whirlwind) {
 		// Delivery B: 30 duos, exactly 4 per weapon; affinity on the other 75 pairs as in pm/DUOS-v2-design.md.
-		assert.equal(Object.keys(DUOS).length, 39);
-		for (const id of Object.keys(WEAPONS).filter((id) => !V26.includes(id))) assert.equal(Object.values(DUOS).filter(d => d.parts.includes(id) && !d.parts.some(p => V26.includes(p))).length, 4, id);
+		assert.equal(Object.keys(DUOS).length, 43); // + #231 wave 1
+		const W1 = new Set(['thundermarks', 'nighthunter', 'icefortress', 'firestep']);
+		for (const id of Object.keys(WEAPONS).filter((id) => !V26.includes(id))) assert.equal(Object.entries(DUOS).filter(([k, d]) => !W1.has(k) && d.parts.includes(id) && !d.parts.some(p => V26.includes(p))).length, 4, id);
 		// The design's 75 affinities are among the 15 weapons of v24; the v26 weapons add their own pairs on top.
 		const n = {};
 		const ids = Object.keys(WEAPONS).filter((id) => !V26.includes(id));
 		for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) { const a = affinityOf(ids[i], ids[j]); if (a) n[a] = (n[a] ?? 0) + 1; }
-		assert.deepEqual(n, { recoil: 20, drag: 20, aim: 18, soak: 6, crossfire: 6, vise: 5 });
+		// #231: the four new duo pairs leave the affinity table (a duo pair has no affinity): −1 aim, crossfire, drag, vise.
+		assert.deepEqual(n, { recoil: 20, drag: 19, aim: 17, soak: 6, crossfire: 5, vise: 4 });
 	}
 	for (const id of NEW_A) {
 		assert.ok(DUOS[id], id);
