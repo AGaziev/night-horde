@@ -644,10 +644,10 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 		// #208 «Полночный вальс».
 		// #264: a toast, not a banner — the banner is Midnight's, which comes with it.
 		case 'lastw':
-			ui.toast('«Последний вальс»: переживите его — и Владыку можно добить', 'info');
+			ui.toast('Выстойте «Последний вальс» и добейте', 'info'); // #264: short enough for one line on 320×568
 			break;
 		case 'lfloor':
-			ui.toast(`Владыка держится на ${Math.round(FINALE.killFloor * 100)}% — добить можно после «Последнего вальса»`, 'info');
+			ui.toast(`${Math.round(FINALE.killFloor * 100)}% добьёте после «Последнего вальса»`, 'info');
 			break;
 		case 'mid':
 			ui.banner('Полночь! Бегите к свету');

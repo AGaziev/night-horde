@@ -18,8 +18,10 @@ assert.deepEqual(events.map((e) => e[0]), ['lastw', 'lfloor'], 'both reach the U
 
 const main = fs.readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
 const body = (k) => main.slice(main.indexOf(`case '${k}':`), main.indexOf('break;', main.indexOf(`case '${k}':`)));
-assert.ok(body('lastw').includes("ui.toast('«Последний вальс»: переживите его — и Владыку можно добить', 'info')"), 'the waltz is named');
-assert.ok(body('lfloor').includes('Владыка держится на ${Math.round(FINALE.killFloor * 100)}% — добить можно после «Последнего вальса»'), 'the floor explained');
+assert.ok(body('lastw').includes("ui.toast('Выстойте «Последний вальс» и добейте', 'info')"), 'the waltz is named');
+assert.ok(body('lfloor').includes('${Math.round(FINALE.killFloor * 100)}% добьёте после «Последнего вальса»'), 'the floor explained');
+// PR #284 review: on 320×568 a toast is one line of ~268 px (0.78rem); both fit it whole (measured 249 and 248 px).
+for (const t of ['Выстойте «Последний вальс» и добейте', '1% добьёте после «Последнего вальса»']) assert.ok(t.length <= 36, `one line on 320: ${t}`);
 assert.ok(!body('lastw').includes('ui.banner') && !body('lfloor').includes('ui.banner'), 'toasts: Midnight keeps the banner');
 assert.equal(Math.round(FINALE.killFloor * 100), 1, 'the floor reads as 1%');
 console.log('#264 «Последний вальс» named and the 1% floor explained on the client: OK');
