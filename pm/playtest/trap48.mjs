@@ -39,7 +39,7 @@ const watch = (p) => p.evaluate(() => {
 		const b = document.getElementById('banner'), bt = b && !b.hidden ? b.innerText.replace(/\s+/g, ' ') : '';
 		const tt = [...document.querySelectorAll('#toasts > *')].map((n) => n.innerText.replace(/\s+/g, ' ')).filter((x) => /капкан|Вырв|Цепь|метк/i.test(x));
 		const key = `${t ? 1 : 0}|${/Капкан|метка/.test(bt) ? bt : ''}|${tt.join('/')}`;
-		if (key !== lastKey) { lastKey = key; W.tl.push([+(performance.now() / 1000).toFixed(2), t ? 'пойман' : '—', /Капкан|метка/.test(bt) ? bt : '', tt]); }
+		if (key !== lastKey) { lastKey = key; W.tl.push([Date.now(), t ? 'пойман' : '—', /Капкан|метка/.test(bt) ? bt : '', tt]); }
 		for (const k of ['lordTraps', 'lordChains', 'lordMarks', 'lordCones']) W.tele[k] = Math.max(W.tele[k] ?? 0, (game[k] ?? []).length);
 	}, 100);
 });

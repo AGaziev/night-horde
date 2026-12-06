@@ -81,6 +81,12 @@ function apply(room, cmd) {
 	if (op === 'traptargets') FINALE.atk.trap.targets = String(a).split(',').map(Number);
 	// v48: ["event", "fog"] — this random event begins now (its banner and hint as in a run).
 	if (op === 'event' && !room.events.cur) room.events.begin(EVENT_INDEX[a], room.waltzAlive());
+	// v49: ["dawn", name, n] — n clean steps out of the Lord's way («Рассветная метка», the game's own dawnMark: fx and stacks);
+	// ["trapnow", name] — the hero caught right now (the game's own trapHero, as when the teeth shut on him).
+	// v49: ["clear"] — no horde on the field for a moment (a clean frame of the hero's captions; layout only).
+	if (op === 'clear') for (const e of room.enemies) if (!e.finLord && !room.bosses.includes(e)) e.dead = true;
+	if (op === 'dawn') for (const h of byName(room, a)) for (let i = 0; i < (+b || 1); i++) room.dawnMark(h);
+	if (op === 'trapnow') for (const h of byName(room, a)) room.trapHero?.(h);
 	if (op === 'forgepool') for (const h of byName(room, a)) h._ptForgePool = b ? String(b).split(',').map((s) => { const [kind, id] = s.split(':'); return { kind, id }; }) : null;
 	if (op === 'relic') for (const h of byName(room, a)) room.takeRelic(h, b);
 	if (op === 'passive') for (const h of byName(room, a)) {
