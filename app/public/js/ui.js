@@ -195,10 +195,21 @@ export class UI {
 	// #263: banners go through a queue — each is shown at least its hold, the finale's Midnight its whole windup.
 	banner(text, cls = '', opts = {}) {
 		this.bannerQueue ??= new BannerQueue({
-			show: (t, c) => this.showBanner(t, c), now: () => performance.now(),
+			show: (t, c) => this.showBanner(t, c), hide: () => this.hideBanner(), now: () => performance.now(),
 			later: (fn, ms) => setTimeout(fn, ms), cancel: (id) => clearTimeout(id),
 		});
 		return this.bannerQueue.push(text, cls, opts);
+	}
+
+	// #293: take a banner off once it is no longer true («Капкан!» after the hero is free).
+	dropBanner(key) {
+		return this.bannerQueue?.drop(key) ?? false;
+	}
+
+	hideBanner() {
+		clearTimeout(this.bannerTimer);
+		$('banner').hidden = true;
+		this.bannerUntil = performance.now();
 	}
 
 	showBanner(text, cls = '') {
