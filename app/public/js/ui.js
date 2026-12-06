@@ -105,6 +105,9 @@ function eventLabel(ev) {
 	}
 }
 
+// #234: what the running event gives, a short second line of its HUD pill (the fog doubles the xp of kills inside its circle).
+const eventWhy = (ev) => (ev.def.id === 'fog' ? `убийства в круге: опыт ×${ev.def.xpMul}` : '');
+
 // «: 5/6 → 4/6» (weapon slots) for a pick that frees one weapon slot; nothing when the offer has no slot counts.
 const slotShift = (sl) => (sl ? `: ${sl[0]}/${sl[1]} → ${sl[0] - 1}/${sl[1]}` : '');
 
@@ -1278,7 +1281,14 @@ export class UI {
 		}
 		const ev = game.event();
 		this.set('hud-event', 'hidden', !ev);
-		if (ev) this.set('hud-event', 'text', `${eventLabel(ev)} · ${Math.ceil(ev.left)} с`);
+		const evText = ev ? `${eventLabel(ev)} · ${Math.ceil(ev.left)} с` : '', evWhy = ev ? eventWhy(ev) : '';
+		if (ev && this.cache['hud-event:parts'] !== evText + '|' + evWhy) {
+			this.cache['hud-event:parts'] = evText + '|' + evWhy;
+			const pill = $('hud-event');
+			pill.textContent = '';
+			pill.appendChild(el('span', 'hud-event-name', evText));
+			if (evWhy) pill.appendChild(el('span', 'hud-event-why', evWhy));
+		}
 		if (!snap) { this.resetCaravan(); return; }
 		const cv = snap.cv;
 		if (!cv) this.resetCaravan();
@@ -1340,6 +1350,12 @@ export class UI {
 						F || EVOS[id] ? 'hud-icon-evo' : DUOS[id] ? 'hud-icon-duo' : O ? 'hud-icon-ovr' : '', role?.icon];
 				}), `${w.length}/${MAX_WEAPONS}`, 'Слоты оружия');
 				drawDuoLinks(box, w);
+				// #234: a permanent line under the slots: the evolution the hero has and what it does.
+				const evos = w.map(([id]) => EVOS[id]).filter(Boolean), evo = $('hud-evo');
+				evo.hidden = !evos.length;
+				evo.textContent = evos.length === 1 ? `★ «${evos[0].name}»: ${evos[0].hud}`
+					: evos.length ? `★ Эволюции: ${evos.map((E) => `«${E.name}»`).join(', ')}` : '';
+				evo.title = evos.map((E) => `${E.name} — ${E.desc}`).join('\n');
 				// #147: the slot a duo freed glows until it is filled or the hint times out.
 				if (freed) {
 					const slot = el('div', 'hud-icon hud-slot-free', '+');
@@ -1802,6 +1818,8 @@ export class UI {
 		$('hud-relics').hidden = true;
 		$('hud-allies').textContent = '';
 		$('hud-embers').hidden = true;
+		$('hud-evo').hidden = true;
+		$('hud-evo').textContent = '';
 		$('hud-boss').hidden = true;
 		this.placeBoss(false);
 		this.placeToasts();

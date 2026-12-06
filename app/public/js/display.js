@@ -216,7 +216,7 @@ export class Overlay {
   }
   const key = `${innerWidth}:${innerHeight}:${card.open}:${joy?.hidden}:${panel?.hidden}`, now = performance.now();
   if (this.objectiveDirty || !this.objectiveObstacles || this.objectiveObstacles.key !== key || now-this.objectiveObstacles.at > 500) {
-   const nodes = [card,...document.querySelectorAll('.hud-hp,.hud-icon,#hud-time,#hud-mode,#hud-peak,#hud-event,#hud-outposts,.hud-kills,#hud-allies,#hud-pause,#hud-boss'),document.getElementById('snd'),panel,joy,this.mm];
+   const nodes = [card,...document.querySelectorAll('.hud-hp,.hud-icon,#hud-time,#hud-mode,#hud-peak,#hud-event,#hud-evo,#hud-outposts,.hud-kills,#hud-allies,#hud-pause,#hud-boss'),document.getElementById('snd'),panel,joy,this.mm];
    const boxes = nodes.filter(e => e && !e.hidden).map(e => e.getBoundingClientRect()).filter(r => r.width && r.height);
    // The periodic fallback detects position-only shifts; unchanged boxes keep the placement generation.
    const signature = boxes.map(r => `${r.left},${r.top},${r.width},${r.height}`).join('|');

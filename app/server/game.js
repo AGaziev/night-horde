@@ -4327,8 +4327,10 @@ export class Room {
 		const luck = h ? h.mods.luck : 0;
 		const gold = Math.random() < GOLD_GEM_CHANCE * (1 + luck);
 		let xp = e.beaconT > this.time ? e.xp * EVOS.beacon.levels[0].xpMul : e.xp;
-		if (this.events.inFog(e)) xp *= FOG_DEF.xpMul;
+		const inFog = this.events.inFog(e);
+		if (inFog) xp *= FOG_DEF.xpMul;
 		this.dropGem(e.x, e.y, gold ? xp * GOLD_GEM_MUL : xp, gold);
+		if (inFog) this.runLog?.fog(this, gold ? xp * GOLD_GEM_MUL : xp);
 		this.events.onKill(e, h);
 		if (e.def.special && e.ai !== 'flee') this.runLog?.special(this, e, 'killed');
 		if (e.burnT > this.time && e.burnOwner?.weapons.has('firepath')) this.spreadFire(e);
