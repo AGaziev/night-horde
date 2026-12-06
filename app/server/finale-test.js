@@ -78,7 +78,7 @@ function force(r, lord, beats) {
 	r.startCombo(lord, beats);
 }
 
-assert.equal(GAME_VERSION, 'v51');
+assert.equal(GAME_VERSION, 'v52');
 assert.equal(PROTO, 41); // #208 wave 2: «Капкан» (`tug`)
 
 // --- 1. schedule ---
