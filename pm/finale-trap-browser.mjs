@@ -82,10 +82,12 @@ try {
 			await A.waitForFunction(() => !__nh.game.myTrap(), null, { timeout: 4000 });
 			await A.waitForFunction(() => window.__trapT.goneAt !== null, null, { timeout: 4000 });
 			r.bannerOffMs = await A.evaluate(() => Math.round(window.__trapT.goneAt - window.__trapT.freeAt));
+			await A.waitForFunction(() => performance.now() >= window.__trapT.freeAt + 300);
+			r.frames.push(await shot('5a-released')); // #293: 0.3 s after release the instruction is gone
 			// On a short phone a toast waits for the banner to end (#128): the frame is taken once «Цепь разбита» is up.
 			await A.waitForFunction(() => [...document.querySelectorAll('#toasts .toast')].some((n) => n.textContent.startsWith('Цепь разбита')), null, { timeout: 4000 });
 			await wait(200);
-			r.frames.push(await shot('5-freed'));
+			r.frames.push(await shot('5b-freed'));
 			results.push(r);
 			console.log(view, 'banner off', r.bannerOffMs, 'ms', JSON.stringify(r.frames.map((f) => [f.id, f.trap, f.banner, f.toasts])));
 			await A.context().close(); await B.context().close();
@@ -98,7 +100,7 @@ for (const r of results) {
 	const f = Object.fromEntries(r.frames.map((x) => [x.id, x]));
 	assert.ok(f['3-caught'].trap && f['3-caught'].trap.done === 0, `${r.view}: caught`);
 	assert.ok(f['4-tug'].trap && f['4-tug'].trap.done >= 3, `${r.view}: tearing at it (${f['4-tug'].trap?.done})`);
-	assert.ok(r.bannerOffMs <= 200 && !f['5-freed'].banner?.startsWith('Капкан'), `${r.view}: «Капкан!» off ${r.bannerOffMs} ms after release (#293)`);
-	assert.ok(!f['5-freed'].trap && f['5-freed'].toasts.some((t) => t.startsWith('Цепь разбита: Боб')), `${r.view}: the ally broke it`);
+	assert.ok(r.bannerOffMs <= 200 && !f['5a-released'].banner?.startsWith('Капкан'), `${r.view}: «Капкан!» off ${r.bannerOffMs} ms after release (#293)`);
+	assert.ok(!f['5b-freed'].trap && f['5b-freed'].toasts.some((t) => t.startsWith('Цепь разбита: Боб')), `${r.view}: the ally broke it`);
 }
 console.log('Finale trap frames: chain, teeth, caught, tearing, freed by the ally on', VIEWS.join(', '), ': OK');
