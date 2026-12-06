@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Room } from './game.js';
+import { soloRoomWithLord } from './finale-lord-fixture.js';
 import { FINALE } from '../public/shared/content.js';
 
 // #313: a banner already on the screen is placed again when the Lord's bar or its «Рассветная метка» line comes or goes
@@ -35,12 +36,7 @@ try {
 	const { UI } = await import(pathToFileURL(path.join(tmp, 'ui.js')));
 
 	// The finale on the real server: the Lord out, phase 2, the hero with two stacks.
-	const r = new Room('DAWN', () => {});
-	r.addPlayer(1, 'Анна', 'knight');
-	r.start();
-	r.time = r.finPlan.pre - 1; r.bossIdx = r.bossAt.length - 1; r.events.next = Infinity;
-	r.hurtPlayer = () => {};
-	for (let i = 0; i < 60 * 60 && !(r.fin?.lord && r.time >= r.fin.lord.immuneT); i++) r.tick(1 / 20);
+	const r = soloRoomWithLord(Room, { secs: 180 });
 	const L = r.fin.lord, h = r.heroes.get(1);
 	assert.ok(L, 'the Lord is out');
 	r.lordPhase(L, 2);

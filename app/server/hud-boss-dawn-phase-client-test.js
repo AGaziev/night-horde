@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Room } from './game.js';
+import { soloRoomWithLord } from './finale-lord-fixture.js';
 import { FINALE } from '../public/shared/content.js';
 
 // #292 with #290: one updateHud writes the Lord's name, his phase (a part of its own, #301) and my «Рассветная метка»
@@ -36,13 +37,7 @@ try {
 	const { UI } = await import(pathToFileURL(path.join(tmp, 'ui.js')));
 
 	// The finale on the real server: the Lord out, phase 2, the hero with two stacks.
-	const r = new Room('DAWN', () => {});
-	r.addPlayer(1, 'Анна', 'knight');
-	r.start();
-	r.time = r.finPlan.pre - 1; r.bossIdx = r.bossAt.length - 1; r.events.next = Infinity;
-	r.hurtPlayer = () => {};
-	r.grantOffer = () => {}; // a level-up offer stops the solo clock, and the Lord would never come out
-	for (let i = 0; i < 60 * 20 && !(r.fin?.lord && r.time >= r.fin.lord.immuneT); i++) r.tick(1 / 20);
+	const r = soloRoomWithLord(Room);
 	const L = r.fin.lord, h = r.heroes.get(1);
 	assert.ok(L, 'the Lord is out');
 	r.lordPhase(L, 2);
