@@ -512,6 +512,8 @@ input[type="text"]:focus { border-color: var(--accent); }
 .hud-boss.open .hud-boss-bar { border-color: #ffd740; box-shadow: 0 0 8px rgba(255, 215, 64, 0.8); }
 .hud-boss.rage #hud-boss-fill { background: linear-gradient(90deg, #ff1744, #ff9100); }
 .hud-boss.rage .hud-boss-name { color: #ffab40; }
+/* #292: «Рассветная метка» under the Lord's bar: stacks, bonus, seconds. */
+.hud-boss-dawn { margin-top: 3px; font-size: 0.78rem; font-weight: 700; color: #ffe082; text-shadow: 0 1px 2px #000, 0 0 6px rgba(255, 193, 7, 0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .hud-down {
 	position: absolute; bottom: 22%; left: 50%; transform: translateX(-50%);
@@ -897,6 +899,9 @@ input[type="text"]:focus { border-color: var(--accent); }
 	.hud-time { font-size: 1.3rem; }
 	/* The boss's name stands left of his bar, one row instead of two. */
 	.hud-boss { display: flex; align-items: center; gap: 8px; }
+	/* #292: «Рассветная метка» takes its own row under the name and the bar. */
+	.hud-boss.dawn { flex-wrap: wrap; row-gap: 0; }
+	.hud-boss-dawn { flex-basis: 100%; margin-top: 1px; font-size: 0.72rem; }
 	.hud-boss-name { flex: none; max-width: 55%; font-size: 0.78rem; }
 	.hud-boss-bar { flex: 1; margin-top: 0; }
 	/* The slot column ends above the sound button even with 6 + 6 slots and two items. */
