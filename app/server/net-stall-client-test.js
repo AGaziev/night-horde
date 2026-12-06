@@ -135,3 +135,24 @@ test('a slow but live connection and a throttled background tab keep their socke
 		assert.equal(e.sockets.length, 1, 'a throttled background tab is not a dead connection');
 	} finally { e.restore(); }
 });
+
+// #328: each ping carries the last measured RTT and how many pings in a row went without a pong (for the run log).
+test('pings report the measured RTT and the unanswered pings in a row', async () => {
+	const e = env();
+	try {
+		await connected(e);
+		const ws = e.sockets[0];
+		e.advance(2000);
+		assert.equal(ws.sent.filter((m) => m.t === 'ping')[0].rtt, undefined, 'no RTT before the first pong');
+		ws.lag = 5000; // the server answers late: the next pings go out while the previous one waits
+		e.advance(6000);
+		const pings = ws.sent.filter((m) => m.t === 'ping');
+		assert.equal(pings[1].rtt, 20, 'the RTT of the answered ping');
+		assert.ok(pings.at(-1).late >= 2, `late pings counted: ${JSON.stringify(pings.map((m) => m.late))}`);
+		ws.lag = 20;
+		e.advance(10_000);
+		const last = ws.sent.filter((m) => m.t === 'ping').at(-1);
+		assert.equal(last.late, 0, 'a pong resets the count');
+		assert.ok(Number.isInteger(last.rtt) && last.rtt >= 0, `integer RTT: ${last.rtt}`);
+	} finally { e.restore(); }
+});
