@@ -118,7 +118,7 @@ for (const [name, events] of [
 	const fs = await import('node:fs');
 	const main = fs.readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
 	const body = (k) => main.slice(main.indexOf(`case '${k}':`), main.indexOf('break;', main.indexOf(`case '${k}':`)));
-	assert.ok(/ui\.banner\([^;]*Капкан![^;]*prio: 1, deadline: performance\.now\(\) \+ FINALE\.atk\.trap\.rust \* 1000/.test(body('ltrapped')), 'the trap banner is a warning');
+	assert.ok(/ui\.banner\([^;]*Капкан![^;]*prio: 1, key: 'trap', deadline: performance\.now\(\) \+ FINALE\.atk\.trap\.rust \* 1000/.test(body('ltrapped')), 'the trap banner is a warning');
 	assert.ok(/ui\.banner\('На вас метка[^;]*prio: 1, deadline: performance\.now\(\) \+ FINALE\.atk\.mark\.warn \* 1000/.test(body('lmark')), 'the mark banner is a warning');
 	const { q, until, shown } = rig();
 	q.push('Владыка в ярости! Фаза 3');
@@ -126,5 +126,44 @@ for (const [name, events] of [
 	q.push('На вас метка — отбегите от своих!', '', { prio: 1, deadline: 200 + FINALE.atk.mark.warn * 1000 });
 	until(9000);
 	assert.ok(shown.some((s) => s.t === 200 && s.text.startsWith('На вас метка')), 'the mark goes up at once');
+}
+// #293: «Капкан!» goes off within 0.2 s once the hero is free (escaped, freed, rust, down) — not at the rust's deadline:
+// off the screen (the next queued banner goes up, or the screen is cleared) and out of the queue.
+{
+	const fs = await import('node:fs');
+	const main = fs.readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
+	const x = main.slice(main.indexOf("case 'ltrapx':"), main.indexOf('break;', main.indexOf("case 'ltrapx':")));
+	assert.ok(/^\s*if \(arg === state\.me\) ui\.dropBanner\('trap'\);/m.test(x), 'ltrapx of my hero drops the trap banner, for any reason');
+	const ui = fs.readFileSync(new URL('../public/js/ui.js', import.meta.url), 'utf8');
+	assert.ok(/hide: \(\) => this\.hideBanner\(\)/.test(ui) && /dropBanner\(key\) \{\s*return this\.bannerQueue\?\.drop\(key\)/.test(ui), 'ui wires drop and hide');
+	const trap = (t) => ['Капкан! Жмите A ⇄ D', '', { prio: 1, key: 'trap', deadline: t + FINALE.atk.trap.rust * 1000 }];
+	let hidden = [];
+	const r = rig();
+	r.q.hideFn = () => hidden.push(r.now());
+	r.q.push(...trap(0));
+	r.until(900);
+	assert.equal(r.q.drop('trap'), true, 'on the screen: dropped');
+	assert.deepEqual(hidden, [900], 'the screen is cleared at once');
+	r.q.push('Цепь разбита: Боб');
+	assert.ok(r.shown.at(-1).text === 'Цепь разбита: Боб' && r.shown.at(-1).t === 900, 'the next banner is not held behind it');
+	// Something queued behind it goes up at once instead.
+	const s = rig();
+	hidden = [];
+	s.q.hideFn = () => hidden.push(s.now());
+	s.q.push(...trap(0));
+	s.until(200);
+	s.q.push('Владыка в ярости! Фаза 3');
+	s.until(400);
+	s.q.drop('trap');
+	assert.ok(s.shown.at(-1).text.startsWith('Владыка в ярости') && s.shown.at(-1).t === 400 && !hidden.length, 'the queued one up at once');
+	// Queued, not shown: dropped from the queue, the screen untouched.
+	const u = rig();
+	u.q.push(...midnightBanner(2.4, 0));
+	u.until(100);
+	u.q.push(...trap(100));
+	assert.equal(u.q.drop('trap'), false, 'not on the screen');
+	u.until(9000);
+	assert.ok(!u.shown.some((x) => x.text.startsWith('Капкан')), 'and never shown later');
+	assert.equal(u.q.drop('trap'), false, 'dropping again is harmless');
 }
 console.log('Banner queue (#263): Midnight holds its windup, the peak warning ≥ 1 s with a true countdown, stale dropped; a warning goes over an ordinary banner at once: OK');

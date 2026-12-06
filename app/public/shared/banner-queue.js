@@ -2,7 +2,8 @@
 // rage, «Полночь», «Предрассветный натиск через 4 с», «…натиск!»). Each banner is shown at least `hold` ms; one that
 // comes meanwhile waits in a short queue (higher `prio` first) instead of wiping it, and is dropped if it is stale by
 // then (`deadline`). A text may be a function, so a countdown says the time that is really left when it shows.
-// The clock and the timers are injected: ui.js passes performance.now / setTimeout, the test a fake clock.
+// A banner may carry a `key`; drop(key) takes it off at once — on the screen and in the queue (#293: «Капкан!» once the
+// hero is free). The clock and the timers are injected: ui.js passes performance.now / setTimeout, the test a fake clock.
 
 export const BANNER = {
 	hold: 1000,                         // every banner stays at least this long
@@ -28,9 +29,9 @@ export function midnightBanner(warn, now) {
 }
 
 export class BannerQueue {
-	// show(text, cls, hold) puts it on the screen; now() is ms; later(fn, ms) → id; cancel(id).
-	constructor({ show, now, later, cancel }) {
-		Object.assign(this, { showFn: show, now, later, cancel });
+	// show(text, cls, hold) puts it on the screen; hide() takes it off; now() is ms; later(fn, ms) → id; cancel(id).
+	constructor({ show, hide, now, later, cancel }) {
+		Object.assign(this, { showFn: show, hideFn: hide, now, later, cancel });
 		this.queue = [];
 		this.holdUntil = 0;
 		this.timer = null;
@@ -38,7 +39,7 @@ export class BannerQueue {
 
 	push(text, cls = '', opts = {}) {
 		const t = this.now(), hold = opts.hold ?? BANNER.hold;
-		const item = { text, cls, hold, prio: opts.prio ?? 0, at: t, deadline: opts.deadline ?? t + BANNER.maxWait + hold };
+		const item = { text, cls, hold, key: opts.key, prio: opts.prio ?? 0, at: t, deadline: opts.deadline ?? t + BANNER.maxWait + hold };
 		if (t < this.holdUntil) {
 			// A finale warning (prio > 0) does not wait behind an ordinary banner, nor behind a lesser warning when waiting
 			// would outlive its windup (Midnight restored on a reconnect with 0.6 s left): it goes up at once, for no longer
@@ -72,6 +73,18 @@ export class BannerQueue {
 		this.showFn(text, item.cls, hold);
 		if (this.timer !== null) this.cancel(this.timer);
 		this.timer = this.queue.length ? this.later(() => this.next(), hold) : null; // push() schedules it if one comes later
+		return true;
+	}
+
+	// #293: the banner with this key is no longer true — off the screen now (the next queued one goes up) and out of the
+	// queue. True if it was the one on the screen.
+	drop(key) {
+		this.queue = this.queue.filter((q) => q.key !== key);
+		if (key === undefined || this.current?.key !== key) return false;
+		this.current = null;
+		this.holdUntil = 0;
+		if (this.timer !== null) this.cancel(this.timer);
+		if (!this.next()) this.hideFn?.();
 		return true;
 	}
 

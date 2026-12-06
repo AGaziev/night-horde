@@ -58,6 +58,18 @@ try {
 			await A.waitForFunction(() => !!__nh.game.myTrap(), null, { timeout: 5000 });
 			await wait(200);
 			r.frames.push(await shot('3-caught'));
+			// #293: when the hero is free and when «Капкан!» leaves the screen, frame by frame.
+			await A.evaluate(() => {
+				const w = window.__trapT = { freeAt: null, goneAt: null };
+				const on = () => { const b = document.getElementById('banner'); return !b.hidden && b.textContent.startsWith('Капкан'); };
+				const tick = () => {
+					const t = performance.now();
+					if (w.freeAt === null && !__nh.game.myTrap()) w.freeAt = t;
+					if (w.freeAt !== null && w.goneAt === null && !on()) w.goneAt = t;
+					if (w.goneAt === null) requestAnimationFrame(tick);
+				};
+				requestAnimationFrame(tick);
+			});
 			// Tear at it: four changes of side.
 			const { width, height } = A.viewportSize();
 			for (let i = 0; i < 4; i++) {
@@ -68,12 +80,14 @@ try {
 			}
 			r.frames.push(await shot('4-tug'));
 			await A.waitForFunction(() => !__nh.game.myTrap(), null, { timeout: 4000 });
+			await A.waitForFunction(() => window.__trapT.goneAt !== null, null, { timeout: 4000 });
+			r.bannerOffMs = await A.evaluate(() => Math.round(window.__trapT.goneAt - window.__trapT.freeAt));
 			// On a short phone a toast waits for the banner to end (#128): the frame is taken once «Цепь разбита» is up.
 			await A.waitForFunction(() => [...document.querySelectorAll('#toasts .toast')].some((n) => n.textContent.startsWith('Цепь разбита')), null, { timeout: 4000 });
 			await wait(200);
 			r.frames.push(await shot('5-freed'));
 			results.push(r);
-			console.log(view, JSON.stringify(r.frames.map((f) => [f.id, f.trap, f.banner, f.toasts])));
+			console.log(view, 'banner off', r.bannerOffMs, 'ms', JSON.stringify(r.frames.map((f) => [f.id, f.trap, f.banner, f.toasts])));
 			await A.context().close(); await B.context().close();
 		} finally { child.kill(); await exited; fs.rmSync(dir, { recursive: true, force: true }); }
 	}
@@ -84,6 +98,7 @@ for (const r of results) {
 	const f = Object.fromEntries(r.frames.map((x) => [x.id, x]));
 	assert.ok(f['3-caught'].trap && f['3-caught'].trap.done === 0, `${r.view}: caught`);
 	assert.ok(f['4-tug'].trap && f['4-tug'].trap.done >= 3, `${r.view}: tearing at it (${f['4-tug'].trap?.done})`);
+	assert.ok(r.bannerOffMs <= 200 && !f['5-freed'].banner?.startsWith('Капкан'), `${r.view}: «Капкан!» off ${r.bannerOffMs} ms after release (#293)`);
 	assert.ok(!f['5-freed'].trap && f['5-freed'].toasts.some((t) => t.startsWith('Цепь разбита: Боб')), `${r.view}: the ally broke it`);
 }
 console.log('Finale trap frames: chain, teeth, caught, tearing, freed by the ally on', VIEWS.join(', '), ': OK');
