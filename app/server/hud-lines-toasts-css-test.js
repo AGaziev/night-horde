@@ -12,13 +12,20 @@ assert.ok(body, 'placeToasts');
 assert.match(ui, /this\.placeBoss\(!!boss\);\s*this\.placeToasts\(\);/, 'placed after the boss bar');
 assert.match(body, /matchMedia\(SOUND_PORTRAIT\)\.matches \|\| this\.hud\.hidden/, 'portrait phone with the HUD only');
 assert.match(body, /removeProperty\(v\)[\s\S]*delete list\.dataset\[k\]/, 'cleared elsewhere');
-assert.match(body, /limit = innerHeight \/ 2 - 58/, '40 px above the head');
+assert.match(body, /limit = innerHeight \/ 2 - \(matchMedia\('\(max-height: 620px\)'\)\.matches \? 75 : 58\)/, '40 px above the head, above a chat bubble on a short portrait');
 assert.match(body, /document\.querySelectorAll\('\.hud-left > \*'\)/, 'slot rows are obstacles');
 assert.match(body, /shownBox\(\$\('hud-support'\)\)/, 'the support line is an obstacle');
 assert.match(body, /shownBox\(boss, true\)/, 'the boss bar is an obstacle');
 assert.match(body, /band\(16, W - 16, false\)/, 'band under the HUD');
 assert.match(body, /band\(left, W - 8, true\)/, 'band right of the column');
-assert.match(body, /maxLines = matchMedia\('\(max-height: 620px\)'\)\.matches \? 1 : 3/, 'short portrait keeps one line');
+// #287: the band where one toast reads most wins (a long finale hint whole), then more toasts; under the hero when none
+// above reads enough.
+assert.doesNotMatch(body, /maxLines/, 'no one-line cap on a short portrait');
+assert.match(body, /rank = \(o\) => \[Math\.min\(want, o\.count\), read\(o\), o\.count, -o\.top\]/, 'the toasts on screen first, then what one reads');
+assert.match(body, /measureText\(n\.textContent\)\.width \* 1\.25/, 'what the longest toast needs');
+assert.match(body, /const read = \(o\) => Math\.min\(ENOUGH, o\.lines \* \(o\.x1 - o\.x0 - 20\)\)/, 'read by one toast');
+assert.match(ui, /setTimeout\(\(\) => n\.remove\(\), 3300\);\s*\/\/[^\n]*\n\s*this\.toastsDirty = true; this\.placeToasts\(\);/, 'placed again with a new toast');
+assert.match(body, /if \(read\(best\) < ENOUGH \|\| best\.count < want\) \{[\s\S]*const y0 = innerHeight \/ 2 \+ 36;[\s\S]*'snd', 'hud-marks', 'hud-dash', 'hud-item', 'hud-down', 'chat-toggle'/, 'under the hero, off the bottom controls');
 for (const v of ['--hud-toasts-top', '--hud-toasts-left', '--hud-toasts-width']) assert.ok(body.includes(`'${v}'`), v);
 const portrait = [...css.matchAll(/@media \(max-width: 560px\) and \(min-height: 501px\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join('\n');
 assert.match(portrait, /#toasts\[data-lines\] \{ margin-top: 0; \}/, 'the band is measured under a notch already');

@@ -14,7 +14,11 @@ assert.match(landscape, /\.hud-marks \{ right: auto; left: calc\(max\(6px, env\(
 assert.match(landscape, /\.hud-mark \{ width: 44px; min-height: 44px; \}/, '44 px targets');
 assert.match(landscape, /\.hud-item \{ right: calc\(max\(8px, env\(safe-area-inset-right\)\) \+ var\(--minimap\) \+ 12px\); bottom: calc\(max\(6px, env\(safe-area-inset-bottom\)\) \+ 90px\); min-width: 48px; width: 48px;/, 'item over the dash');
 assert.match(landscape, /\.hud-down, #hud:has\(#hud-marks:not\(\[hidden\]\)\) \.hud-down \{\s*left: calc\(max\(6px, env\(safe-area-inset-left\)\) \+ 50px\); right: calc\(max\(8px, env\(safe-area-inset-right\)\) \+ var\(--minimap\) \+ 68px\);\s*bottom: calc\(22% \+ 8px\); transform: none;/, 'downed panel between');
-assert.match(landscape, /body:has\(#hud-marks:not\(\[hidden\]\)\):has\(#hud-boss:not\(\[hidden\]\)\) \.toasts \{ left: calc\(max\(6px, env\(safe-area-inset-left\)\) \+ 202px\); \}/, 'toasts right of the row');
+// #287: the newest toast above the command row in two lines; beside the row only while the downed panel holds the strip.
+assert.match(landscape, /body:has\(#hud-marks:not\(\[hidden\]\)\):has\(#hud-boss:not\(\[hidden\]\)\) \.toasts \{ bottom: calc\(max\(6px, env\(safe-area-inset-bottom\)\) \+ 56px\); \}/, 'toasts above the row');
+assert.match(landscape, /:has\(#hud-boss:not\(\[hidden\]\)\) \.toast \{ display: -webkit-box; white-space: normal; -webkit-line-clamp: 2; line-clamp: 2; \}/, 'two lines');
+assert.match(landscape, /:has\(#hud-boss:not\(\[hidden\]\)\) \.toast:nth-last-child\(n\+2\) \{ display: none; \}/, 'the newest one');
+assert.match(landscape, /:has\(#hud-down:not\(\[hidden\]\)\):has\(#hud-boss:not\(\[hidden\]\)\) \.toasts \{\s*left: calc\(max\(6px, env\(safe-area-inset-left\)\) \+ 202px\);/, 'beside the row while down');
 const short = [...css.matchAll(/@media \(max-height: 340px\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join('\n');
 assert.match(short, /:root \{ --minimap: 76px; \}/);
 assert.match(short, /\.hud-dash \{ min-height: 44px; \}/);
