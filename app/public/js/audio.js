@@ -653,7 +653,8 @@ export class Sound {
 				else if (k === 'flood') for (const m of [62, 57, 50]) this.tone(o, t, 'sawtooth', mtof(m), mtof(m - 7), 1.3, 0.06, 0.5); // a falling breath: in
 				else if (k === 'bow') this.hiss(o, t, 'bandpass', 900, 4200, 3, 0.7, 0.35, 0.3); // a blade's whistle
 				else if (k === 'slap') { this.thump(o, t, 70, 32, 0.5, 0.5); this.hiss(o, t + 0.05, 'lowpass', 900, 160, 1, 0.6, 0.4, 0.15); } // a heavy swing of the arm
-				else if (k === 'fan' || k === 'whirl') this.hiss(o, t, 'bandpass', 3000, 1200, 6, 1.1, 0.25, 0.2);
+				else if (k === 'fan') { this.hiss(o, t, 'bandpass', 2600, 1400, 5, 0.22, 0.3, 0.01); this.hiss(o, t + 0.14, 'bandpass', 2600, 1400, 5, 0.22, 0.3, 0.01); } // two dry flicks: two fans
+				else if (k === 'whirl') { this.hiss(o, t, 'bandpass', 500, 3200, 4, 1.3, 0.25, 0.8); this.tone(o, t, 'triangle', mtof(43), mtof(55), 1.3, 0.1, 0.6); } // a rising spiral
 				else if (k === 'pincer') { this.tone(o, t, 'square', 1600, 900, 0.04, 0.2); this.tone(o, t + 0.12, 'square', 1600, 900, 0.04, 0.2); } // a click
 				else if (k === 'steps') for (let i = 0; i < 3; i++) this.thump(o, t + i * 0.32, 90, 40, 0.25, 0.7); // three heartbeats
 				else if (k === 'midnight') { this.bell(o, t, 45, 2.4, 0.6); this.bell(o, t + 0.05, 52, 2.2, 0.35); this.music?.accent(1); }
