@@ -134,7 +134,7 @@ Room.prototype.step = function playtestStep(dt) {
 				heroes: [...this.heroes.values()].map((h) => ({ n: h.name, hero: h.hero, hp: Math.round(h.hp), max: Math.round(h.maxHp), lvl: h.level, st: h.st,
 					w: [...h.weapons].map(([id, w]) => `${id}:${w.lvl}`).join(','), items: [...(h.relics ?? [])].join(','), hurt: h._pt ?? {} })),
 				enemies: this.enemies.length, bosses: this.bosses.filter((b) => !b.dead && b.hp > 0).map((b) => `${b.type}:${Math.round(b.hp)}/${Math.round(b.maxHp)}`),
-				fin: this.fin ? { duel: this.fin.duel, phase: this.fin.phase } : null });
+				fin: this.fin ? { duel: this.fin.duel, phase: this.fin.phase } : null, crowd: [this.crowdHp, this.crowdDmg, +(this.modeHp ?? 1).toFixed(3), +(this.modeDmg ?? 1).toFixed(3)] });
 		}
 	}
 };
@@ -154,8 +154,10 @@ Room.prototype.downHero = function playtestDown(h, from) {
 };
 const spawnBoss = Room.prototype.spawnBoss;
 Room.prototype.spawnBoss = function playtestBoss(type, alive, slot) {
+	// v50 «Мера силы»: what the previous regular boss gave the sizing (team damage, seconds near it), the slot and players.
+	const prev = this.bossTrack ? { dealt: Math.round(this.bossTrack.dealt), near: +this.bossTrack.near.toFixed(1) } : null;
 	const b = spawnBoss.call(this, type, alive, slot);
-	log({ k: 'boss', room: this.code, t: +this.time.toFixed(1), type, name: b.def?.name, hp: Math.round(b.maxHp) });
+	log({ k: 'boss', room: this.code, t: +this.time.toFixed(1), type, name: b.def?.name, hp: Math.round(b.maxHp), slot, players: this.heroes.size, power: !!b.powerSized, prev });
 	return b;
 };
 const finish = Room.prototype.finish;

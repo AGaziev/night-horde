@@ -15,6 +15,11 @@ try {
 	for (const p of pages) await shot(p, `${NAME}-menu-${p.tagName}-${p.view}`);
 	await room(pages, { heroes: HEROES, mode: MODE, shotPrefix: NAME });
 	if (WARP > 1) S.cmd(['warp', WARP]);
+	// v50: BUILD='whip:5,…' and PASSIVES='mail:5,…' — a ready build for every hero at the start (within 6/6, role p. 32).
+	if (process.env.BUILD) for (const n of names.slice(0, pages.length)) {
+		S.cmd(['build', n, process.env.BUILD]);
+		for (const x of (process.env.PASSIVES || '').split(',').filter(Boolean)) S.cmd(['passive', n, x]);
+	}
 	if (process.env.GOD) for (const n of names.slice(0, pages.length)) S.cmd(['god', n, 1]);
 	for (let i = 0; i < pages.length; i++) await bot(pages[i], { seed: i + 7 });
 	const t0 = Date.now(); let k = 0, bossSeen = false;
