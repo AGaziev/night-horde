@@ -590,5 +590,215 @@
       16
     ],
     "bodyRadius": 12
+  },
+  "duo_rod": {
+    "file": "duo_rod.png",
+    "cell": [
+      32,
+      64
+    ],
+    "frames": 4,
+    "fps": 8,
+    "anchor": [
+      16,
+      60
+    ],
+    "bodyRadius": 8
+  },
+  "duo_arc": {
+    "file": "duo_arc.png",
+    "cell": [
+      32,
+      16
+    ],
+    "frames": 4,
+    "fps": 12,
+    "anchor": [
+      0,
+      8
+    ],
+    "bodyRadius": 8
+  },
+  "duo_hook": {
+    "file": "duo_hook.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 4,
+    "fps": 12,
+    "anchor": [
+      16,
+      16
+    ],
+    "bodyRadius": 8
+  },
+  "duo_hookchain": {
+    "file": "duo_hookchain.png",
+    "cell": [
+      16,
+      8
+    ],
+    "frames": 2,
+    "fps": 8,
+    "anchor": [
+      8,
+      4
+    ],
+    "bodyRadius": 4
+  },
+  "duo_hooked": {
+    "file": "duo_hooked.png",
+    "cell": [
+      16,
+      16
+    ],
+    "frames": 1,
+    "fps": 1,
+    "anchor": [
+      8,
+      8
+    ],
+    "bodyRadius": 6
+  },
+  "duo_iceblade": {
+    "file": "duo_iceblade.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 4,
+    "fps": 12,
+    "anchor": [
+      16,
+      16
+    ],
+    "bodyRadius": 10
+  },
+  "duo_statue": {
+    "file": "duo_statue.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 2,
+    "fps": 1,
+    "anchor": [
+      32,
+      52
+    ],
+    "bodyRadius": 16
+  },
+  "duo_statue_big": {
+    "file": "duo_statue_big.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 2,
+    "fps": 1,
+    "anchor": [
+      48,
+      80
+    ],
+    "bodyRadius": 22
+  },
+  "duo_iceshards": {
+    "file": "duo_iceshards.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 4,
+    "fps": 12,
+    "anchor": [
+      32,
+      32
+    ],
+    "bodyRadius": 26
+  },
+  "duo_dashcut": {
+    "file": "duo_dashcut.png",
+    "cell": [
+      48,
+      48
+    ],
+    "frames": 4,
+    "fps": 12,
+    "anchor": [
+      0,
+      24
+    ],
+    "bodyRadius": 22
+  },
+  "duo_furrow": {
+    "file": "duo_furrow.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 4,
+    "fps": 8,
+    "anchor": [
+      16,
+      16
+    ],
+    "bodyRadius": 16
+  },
+  "icon_duo_rods": {
+    "file": "icon_duo_rods.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 1,
+    "fps": 1,
+    "anchor": [
+      16,
+      16
+    ],
+    "bodyRadius": 12
+  },
+  "icon_duo_hunter": {
+    "file": "icon_duo_hunter.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 1,
+    "fps": 1,
+    "anchor": [
+      16,
+      16
+    ],
+    "bodyRadius": 12
+  },
+  "icon_duo_fortress": {
+    "file": "icon_duo_fortress.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 1,
+    "fps": 1,
+    "anchor": [
+      16,
+      16
+    ],
+    "bodyRadius": 12
+  },
+  "icon_duo_firedash": {
+    "file": "icon_duo_firedash.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 1,
+    "fps": 1,
+    "anchor": [
+      16,
+      16
+    ],
+    "bodyRadius": 12
   }
 }
