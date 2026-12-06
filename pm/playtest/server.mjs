@@ -94,7 +94,7 @@ function apply(room, cmd) {
 		log({ k: 'passive', room: room.code, n: h.name, id, l: +l, size: h.passives.size, pid: h.pid, members: [...room.members.keys()] }); room.recalcMods(h); room.sendPassives(h);
 	}
 	if (op === 'build') for (const h of byName(room, a)) {
-		h.weapons = new Map(String(b).split(',').map((s) => s.split(':')).map(([id, l]) => [id, { lvl: +l, t: 0.3, oc: 0 }]));
+		h.weapons = new Map(String(b).split(',').map((s) => s.split(':')).map(([id, l, oc]) => [id, { lvl: +l, t: 0.3, oc: +oc || 0 }])); // v51: id:lvl:oc — an overclock too
 		room.recalcMods(h); room.updateCombos(h); room.updateSynergy?.(); // v45: duos in a build count for «Слаженность»
 	}
 }

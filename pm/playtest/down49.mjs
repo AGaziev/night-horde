@@ -7,7 +7,7 @@ import { chromium, stand, client, room, shot, wait, OUT } from './lib.mjs';
 const TAG = process.env.TAG || 'dn49', VIEWS = (process.env.VIEWS || 'desk,land320,p375,p320,land667,land').split(',');
 const names = ['Анна', 'Боб', 'Вера', 'Гоша', 'Дина', 'Ева'].slice(0, VIEWS.length), heroes = ['Звонарь', 'Страж', 'Ведьма', 'Кузнец', 'Следопыт', 'Звонарь'];
 const TEXTS = ['Сердце Владыки открыто — бейте из золотого круга, пока он не взмахнул', 'В островке света помещаются двое — третий гасит свет',
-	'Теперь он бросается рывком — уходите с линии', 'Тьма смыкается — арена тесная, держите строй', 'Рассвет близко: добейте Владыку или продержитесь'];
+	'Теперь он бросается рывком — уходите с линии', 'Тьма смыкается — арена тесная, держите строй', 'Рассвет близко: добейте Владыку или продержитесь', ...(process.env.EXTRA ? process.env.EXTRA.split('|') : [])]; // v51: EXTRA='a|b' — more texts
 const issues = [], out = [];
 const S = await stand(TAG, +(process.env.PORT || 36251));
 const browser = await chromium.launch({ headless: true, args: ['--mute-audio'] });
