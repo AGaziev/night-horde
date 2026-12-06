@@ -1372,6 +1372,10 @@ export class Game {
 				this.telegraphEvent(ev);
 				this.onEvent('mid', ev[2] | 0);
 				break;
+			case 'lastw': // #264 «Последний вальс» begins; 'lfloor': the kill floor held a blow back
+			case 'lfloor':
+				this.onEvent(ev[0]);
+				break;
 			case 'lopen': // #208 the Lord's heart opens (r > 0: near him), a stun or the last window
 				this.rings.push({ x: +ev[1], y: +ev[2], t: 0, life: 0.6, r0: 30, r1: (+ev[4] || 160), color: '#ffd54f' });
 				this.onEvent('lopen', +ev[4] || 0);

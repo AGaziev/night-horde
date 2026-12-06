@@ -2480,7 +2480,7 @@ export class Room {
 		const r1 = finaleRingR(this.heroes.size);
 		const far = Math.max(0, ...all.map((h) => Math.hypot(h.x - c.x, h.y - c.y)));
 		this.fin = { cx: Math.round(c.x), cy: Math.round(c.y), r: Math.max(r1, far) + FINALE.ring.pad, r1, lord: null, fightAt: 0, phase: 1, shown: 0, phaseAt: [], rage: false, rageT: 0, ray: false, last: false, revived: 0, killed: null,
-			hits: [], pools: [], tele: [], combos: 0, midnight: 0, lastWaltz: 0 };
+			hits: [], pools: [], tele: [], combos: 0, midnight: 0, lastWaltz: 0, floorTold: false };
 		this.fx.push(['fin', 1]);
 		this.runLog?.finStart(this);
 	}
@@ -2988,7 +2988,10 @@ export class Room {
 			this.runLog?.finLastWaltz(this);
 		}
 		this.runLog?.finCombo(beats);
-		return this.launchBeat(e);
+		const out = this.launchBeat(e);
+		// #264: name it after its Midnight (sent by the first beat), so the client's banner of Midnight comes first.
+		if (last) this.fx.push(['lastw']);
+		return out;
 	}
 
 	launchBeat(e) {
@@ -3849,6 +3852,11 @@ export class Room {
 			const fits = f.lastWaltz === 1 ? f.lastWaltzAt + this.lastWaltzNeed() <= end + 1e-6 : end - this.time >= this.lastWaltzNeed();
 			const floor = f.phase < 3 ? FINALE.phases[f.phase - 1] : f.lastWaltz < 2 && fits ? FINALE.killFloor : 0;
 			if (floor > 0) {
+				// #264: the first blow the kill floor holds back says why the bar stands at 1% (once a fight).
+				if (f.phase >= 3 && !f.floorTold && dmg > e.hp - e.maxHp * floor) {
+					f.floorTold = true;
+					this.fx.push(['lfloor']);
+				}
 				dmg = Math.min(dmg, e.hp - e.maxHp * floor);
 				if (dmg <= 0) return 0;
 			}
