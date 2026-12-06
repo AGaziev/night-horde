@@ -151,6 +151,10 @@ export class UI {
 		this.levelupResize = new ResizeObserver(() => this.levelupMore());
 		this.levelupResize.observe(this.levelup);
 		this.levelupResize.observe($('levelup-cards'));
+		// #308: the slot row wraps on phones; a turn or a new free slot re-lays the duo marks out.
+		this.weaponRow = null;
+		this.weaponsResize = new ResizeObserver(() => { if (this.weaponRow) drawDuoLinks($('hud-weapons'), this.weaponRow); });
+		this.weaponsResize.observe($('hud-weapons'));
 	}
 
 	show(name) {
@@ -1356,6 +1360,7 @@ export class UI {
 					return [weaponDef(id)?.icon || '?', lvlText(id, lvl) + (F ? '⚒' : O ? '⚙' : ''), title,
 						F || EVOS[id] ? 'hud-icon-evo' : DUOS[id] ? 'hud-icon-duo' : O ? 'hud-icon-ovr' : '', role?.icon];
 				}), `${w.length}/${MAX_WEAPONS}`, 'Слоты оружия');
+				this.weaponRow = w;
 				drawDuoLinks(box, w);
 				// #234: a permanent line under the slots: the evolution the hero has and what it does.
 				const evos = w.map(([id]) => EVOS[id]).filter(Boolean), evo = $('hud-evo');
@@ -1840,6 +1845,7 @@ export class UI {
 	resetHud() {
 		this.cache = Object.create(null);
 		$('hud-weapons').textContent = '';
+		this.weaponRow = null;
 		$('hud-passives').textContent = '';
 		$('hud-relics').textContent = '';
 		$('hud-relics').hidden = true;
@@ -1943,7 +1949,12 @@ function fillIcons(box, items, slots, slotsTitle) {
 
 // Thin lines between owned weapons that form a duo: dim, pulsing at 2 + 2, glowing at 3 + 3.
 // v24: with four partners per weapon only the two best pairs (highest lower level) get a line.
+// #308: when the slot row wraps (phones) a line would run across the icons in between; there both slots of a pair get
+// a frame in the same state and a shared pair number instead. One row keeps the line as before.
 function drawDuoLinks(box, w) {
+	// Called again on a resize: drop the previous lines and marks.
+	for (const old of box.querySelectorAll('.duo-link, .duo-peer-mark')) old.remove();
+	for (const peer of box.querySelectorAll('.duo-peer')) peer.classList.remove('duo-peer', 'ready', 'warm');
 	const icons = [...box.querySelectorAll('.hud-icon')];
 	const pairs = [];
 	for (let i = 0; i < w.length; i++) {
@@ -1954,19 +1965,38 @@ function drawDuoLinks(box, w) {
 		}
 	}
 	pairs.sort((x, y) => y[2] - x[2] || y[3] - x[3]);
-	for (const [i, j] of pairs.slice(0, 2)) {
+	const wrapped = new Set(icons.map((n) => n.offsetTop)).size > 1;
+	pairs.slice(0, 2).forEach(([i, j], k) => {
 		const a = icons[i], b = icons[j];
-		if (!a || !b) continue;
+		if (!a || !b) return;
+		const lo = Math.min(w[i][1], w[j][1]);
+		const state = lo >= 3 ? 'ready' : lo >= 2 ? 'warm' : '';
+		const name = DUOS[DUO_BY_PAIR[duoKey(w[i][0], w[j][0])]].name;
+		if (wrapped) {
+			for (const node of [a, b]) {
+				node.classList.add('duo-peer');
+				if (state) node.classList.add(state);
+				const mark = node.querySelector('.duo-peer-mark');
+				// A slot in both best pairs lists both numbers.
+				if (mark) mark.textContent += '·' + (k + 1);
+				else {
+					const m = el('i', 'duo-peer-mark', String(k + 1));
+					m.setAttribute('aria-hidden', 'true');
+					node.appendChild(m);
+				}
+				if (!node.title.includes(`Связка: ${name}`)) node.title += `\nСвязка: ${name}`;
+			}
+			return;
+		}
 		const ax = a.offsetLeft + a.offsetWidth / 2, ay = a.offsetTop + a.offsetHeight + 3;
 		const bx = b.offsetLeft + b.offsetWidth / 2, by = b.offsetTop + b.offsetHeight + 3;
 		const len = Math.hypot(bx - ax, by - ay);
-		const lo = Math.min(w[i][1], w[j][1]);
-		const line = el('i', 'duo-link' + (lo >= 3 ? ' ready' : lo >= 2 ? ' warm' : ''));
+		const line = el('i', 'duo-link' + (state ? ' ' + state : ''));
 		line.style.left = ax + 'px';
 		line.style.top = ay + 'px';
 		line.style.width = len + 'px';
 		line.style.transform = `rotate(${Math.atan2(by - ay, bx - ax)}rad)`;
-		line.title = DUOS[DUO_BY_PAIR[duoKey(w[i][0], w[j][0])]].name;
+		line.title = name;
 		box.appendChild(line);
-	}
+	});
 }
