@@ -3,7 +3,7 @@ import {
 	ENEMIES, ENEMY_TYPES, HEROES, WEAPONS, HOSTILE_R, orbitAngle, MAX_ENEMIES, ST, ELITE_R_MUL, ELITE_AFFIXES, ITEM_TYPES,
 	BREAK_TILE, breakableAt, PROJECTILE_KINDS, DUOS, EVOS, REACTIONS, beaconAngle, SHIELD_DIRS, SHIELD_SHIFT, weaponLevel, FINALE,
 } from '/shared/content.js';
-import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, COAL_LIFE } from './game.js';
+import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE } from './game.js';
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
 import { Overlay, DprController } from './display.js';
 import { MapArt } from './map-art.js';
@@ -206,11 +206,13 @@ export class Renderer {
 			this.drawAuras(ctx, game, now);
 			this.drawEnemies(ctx, view, now);
 			this.drawWires(ctx, view.b, now, game); // Растяжка (#148): threads over the crowd, so the cut is visible
+			this.drawPoles(ctx, game, now); // #231 «Громовые вешки»: rods and arcs over the crowd
 			this.drawWarnEdges(ctx, game, now);
 			this.drawPlayers(ctx, game, now);
 			this.drawWaltzHeroes(ctx, game, now);
 			this.drawOrbits(ctx, game, tm);
 			this.drawProjectiles(ctx, game, now);
+			this.drawDuoFx(ctx, game, now); // #231: hooks and chains, ice shards, fire cuts
 			this.drawOrbs(ctx, game, now);
 			this.drawThunder(ctx, game, now);
 			this.drawCones(ctx, game);
@@ -558,6 +560,15 @@ export class Renderer {
 					ctx.arc(fx, fy, 3 * (1 - ph), 0, TAU);
 				}
 				ctx.fill();
+			} else if (k === ZK_FURROW) {
+				const fur = this.sprites.ready ? this.sprites.get('duo_furrow') : null;
+				if (fur) blit(ctx, fur, walkFrame(fur, now, z[i]), x, y, ART * r / (fur.body || r), false);
+				else {
+					ctx.fillStyle = 'rgba(255,138,50,0.35)';
+					ctx.beginPath();
+					ctx.arc(x, y, r * 0.7, 0, TAU);
+					ctx.fill();
+				}
 			} else if (k === ZK_LIGHT) {
 				const g = ctx.createRadialGradient(x, y, 0, x, y, r * 1.3);
 				g.addColorStop(0, 'rgba(255,241,118,0.30)');
@@ -1070,12 +1081,28 @@ export class Renderer {
 			if (!n) continue;
 			const r = ENEMIES[ENEMY_TYPES[ty]].r;
 			const st = this.est[ty];
-			for (let k = 0; k < n; k++) if (st[k] & (ST.chill | ST.frozen | ST.root | ST.burn | ST.mark | ST.wet | ST.resonance | ST.stormMarked)) this.drawStateOne(ctx, this.ex[ty][k], this.ey[ty][k], r, st[k], now);
+			for (let k = 0; k < n; k++) if (st[k] & (ST.chill | ST.frozen | ST.root | ST.burn | ST.mark | ST.wet | ST.resonance | ST.stormMarked | ST.stun | ST.statue | ST.hooked)) this.drawStateOne(ctx, this.ex[ty][k], this.ey[ty][k], r, st[k], now);
 		}
 	}
 
 	drawStateOne(ctx, x, y, r, st, now) {
-		if (st & ST.frozen) {
+		// #231 «Ледяная крепость»: an ice statue is a Codex overlay on the enemy; the plain frozen ring is not drawn.
+		const statue = st & ST.statue && this.sprites.ready ? this.sprites.get(r > 18 ? 'duo_statue_big' : 'duo_statue') : null;
+		if (statue) blit(ctx, statue, 0, x, y + r * 0.95, ART * 1.4 * r / (statue.body || r), false);
+		// «Ночной ловчий»: the hook mark above the target, seen by everyone.
+		const hooked = st & ST.hooked && this.sprites.ready ? this.sprites.get('duo_hooked') : null;
+		if (hooked) blit(ctx, hooked, 0, x, y - r - 14, ART * 2, false);
+		if (st & ST.stun) { // «Громовые вешки»: a stun crackle (UI layer)
+			ctx.strokeStyle = 'rgba(179,229,252,0.9)';
+			ctx.lineWidth = 1.5;
+			ctx.beginPath();
+			const a = now * 9 + x * 0.1;
+			ctx.moveTo(x + Math.cos(a) * r, y - r * 0.6);
+			ctx.lineTo(x, y - r * 0.9);
+			ctx.lineTo(x - Math.cos(a) * r, y - r * 0.5);
+			ctx.stroke();
+		}
+		if (st & ST.frozen && !statue) {
 			ctx.fillStyle = 'rgba(200,235,255,0.32)';
 			ctx.strokeStyle = 'rgba(255,255,255,0.95)';
 			ctx.lineWidth = 2;
@@ -1096,7 +1123,7 @@ export class Renderer {
 				ctx.closePath();
 			}
 			ctx.fill();
-		} else if (st & ST.chill) {
+		} else if (st & ST.chill && !statue) {
 			ctx.fillStyle = 'rgba(90,160,255,0.38)';
 			ctx.beginPath();
 			ctx.arc(x, y, r * 1.05, 0, TAU);
@@ -1730,6 +1757,13 @@ export class Renderer {
 					ctx.lineWidth = 2;
 					continue;
 				}
+				if (wl[0] === 'icefortress') {
+					const pos = game.playerPos(row[P.pid], this.tmp);
+					if (!pos) continue;
+					const L = duoLevel('icefortress', wl[1]);
+					this.drawIceBlades(ctx, pos.x, pos.y, L, L.count + Math.max(0, wl[2] | 0), L.radius * game.areaMul(row[P.pid]), tm);
+					continue;
+				}
 				if (wl[0] !== 'orbit' && wl[0] !== 'whirlwind') continue;
 				// v28: Смерч draws its blades on the ring like Хоровод.
 				const W = wl[0] === 'whirlwind' ? duoLevel('whirlwind', wl[1]) : null;
@@ -1758,6 +1792,128 @@ export class Renderer {
 				}
 				ctx.fill();
 				ctx.stroke();
+			}
+		}
+	}
+
+	// #231 «Ледяная крепость»: Codex ice blades on the Хоровод ring, the edge along the tangent.
+	drawIceBlades(ctx, px, py, L, count, r, tm) {
+		const blade = this.sprites.ready ? this.sprites.get('duo_iceblade') : null;
+		for (let i = 0; i < count; i++) {
+			const a = orbitAngle(tm, L.rps, i, count);
+			const x = px + Math.cos(a) * r, y = py + Math.sin(a) * r;
+			if (blade) {
+				ctx.save();
+				ctx.translate(x, y);
+				ctx.rotate(a + Math.PI / 2);
+				blit(ctx, blade, walkFrame(blade, tm, i), 0, 0, ART * 2, false);
+				ctx.restore();
+			} else {
+				ctx.fillStyle = '#e1f5fe';
+				ctx.beginPath();
+				ctx.arc(x, y, 6, 0, TAU);
+				ctx.fill();
+			}
+		}
+	}
+
+	// #231 «Громовые вешки»: a strip sprite tiled along a→b by whole repeats, anchored at its left edge.
+	tileStrip(ctx, s, frame, ax, ay, bx, by, scale) {
+		const d = Math.hypot(bx - ax, by - ay);
+		if (d < 1) return;
+		const step = s.cw * scale, n = Math.max(1, Math.round(d / step));
+		ctx.save();
+		ctx.translate(ax, ay);
+		ctx.rotate(Math.atan2(by - ay, bx - ax));
+		ctx.scale(d / (n * step), 1);
+		for (let i = 0; i < n; i++) blit(ctx, s, frame, i * step, 0, scale, false);
+		ctx.restore();
+	}
+
+	drawPoles(ctx, game, now) {
+		const b = game.view.b;
+		const pol = b?.pol;
+		if (!pol?.length) return;
+		const rod = this.sprites.ready ? this.sprites.get('duo_rod') : null;
+		const arc = this.sprites.ready ? this.sprites.get('duo_arc') : null;
+		const at = new Map();
+		for (const p of pol) at.set(p[0], { x: +p[2], y: +p[3] });
+		const node = (ref, out) => ref > 0 ? at.get(ref) : game.playerPos(-ref, out);
+		const pa = this.tmp2 ??= { x: 0, y: 0 }, pb = this.tmp3 ??= { x: 0, y: 0 };
+		for (const [, ra, rb] of b.pla ?? []) {
+			const A = node(ra, pa), B = A && node(rb, pb);
+			if (!A || !B) continue;
+			// Arcs start at the rod tip, at a hero's chest.
+			const ay = A.y - (ra > 0 ? 54 : 10), by = B.y - (rb > 0 ? 54 : 10);
+			if (arc) this.tileStrip(ctx, arc, Math.floor(now * arc.fps + ra * 0.37) % arc.frames, A.x, ay, B.x, by, ART * 2.4);
+			else {
+				ctx.strokeStyle = 'rgba(179,229,252,0.9)';
+				ctx.lineWidth = 2;
+				ctx.beginPath();
+				ctx.moveTo(A.x, ay);
+				ctx.lineTo(B.x, by);
+				ctx.stroke();
+			}
+		}
+		for (const p of pol) {
+			const x = +p[2], y = +p[3], left = +p[4] - game.view.tm;
+			if (left < 1.2 && Math.floor(now * 8) % 2) continue; // a fading rod blinks
+			if (rod) blit(ctx, rod, walkFrame(rod, now, p[0]), x, y, ART * 2, false);
+			else {
+				ctx.strokeStyle = '#b0bec5';
+				ctx.lineWidth = 3;
+				ctx.beginPath();
+				ctx.moveTo(x, y);
+				ctx.lineTo(x, y - 30);
+				ctx.stroke();
+			}
+		}
+	}
+
+	drawDuoFx(ctx, game, now) {
+		if (!game.duoFx?.length) return;
+		const sp = this.sprites.ready ? this.sprites : null;
+		const pa = this.tmp2 ??= { x: 0, y: 0 }, pb = this.tmp3 ??= { x: 0, y: 0 };
+		for (const f of game.duoFx) {
+			if (f.kind === 'hook') {
+				const h = game.playerPos(f.pid, pa), e = h && game.enemyPos(f.eid, pb);
+				if (!h || !e) continue;
+				// Out: the hook flies from the hero to the enemy. Back: it stays on the enemy that the chain drags.
+				const k = Math.min(1, f.t / f.fly);
+				const x = h.x + (e.x - h.x) * k, y = h.y + (e.y - h.y) * k;
+				const chain = sp?.get('duo_hookchain'), hook = sp?.get('duo_hook');
+				if (chain) this.tileStrip(ctx, chain, Math.floor(now * 8) % 2, h.x, h.y, x, y, ART * 1.5);
+				else {
+					ctx.strokeStyle = 'rgba(176,190,197,0.9)';
+					ctx.lineWidth = 2;
+					ctx.beginPath();
+					ctx.moveTo(h.x, h.y);
+					ctx.lineTo(x, y);
+					ctx.stroke();
+				}
+				if (hook) {
+					ctx.save();
+					ctx.translate(x, y);
+					ctx.rotate(Math.atan2(e.y - h.y, e.x - h.x));
+					blit(ctx, hook, Math.floor(now * hook.fps) % hook.frames, 0, 0, ART * 1.2, false);
+					ctx.restore();
+				}
+			} else if (f.kind === 'icesh') {
+				const sh = sp?.get('duo_iceshards');
+				if (sh) blit(ctx, sh, Math.min(sh.frames - 1, Math.floor(f.t / f.life * sh.frames)), f.x, f.y, ART * (f.big ? 1.5 : 1.1), false);
+			} else if (f.kind === 'cut') {
+				const cut = sp?.get('duo_dashcut');
+				ctx.globalAlpha = Math.max(0, 1 - f.t / f.life);
+				if (cut) this.tileStrip(ctx, cut, Math.min(cut.frames - 1, Math.floor(f.t / f.life * cut.frames)), f.x0, f.y0, f.x1, f.y1, ART * 2); // the corridor is 44 wide
+				else {
+					ctx.strokeStyle = 'rgba(255,171,64,0.9)';
+					ctx.lineWidth = 10;
+					ctx.beginPath();
+					ctx.moveTo(f.x0, f.y0);
+					ctx.lineTo(f.x1, f.y1);
+					ctx.stroke();
+				}
+				ctx.globalAlpha = 1;
 			}
 		}
 	}
