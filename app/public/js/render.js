@@ -49,6 +49,11 @@ const ALLY_ARROWS = 4; // standing-ally arrows after merging close directions
 const MARK_ARROWS = 3; // #22 team marks off-screen, nearest first
 const MARK_R = 36;
 const ALLY_MERGE = 0.4; // rad: allies closer in direction share an arrow
+// #268: what the tug arrows must keep clear of — the HUD and the floating buttons that swallow taps.
+const TUG_OBSTACLES = '.hud-xp, .hud-left > *, .hud-center > *, .hud-right > *, #hud-allies, #hud-support,'
+	+ ' .hud-challenge > *, #hud-boss, #hud-caravan, #hud-down, #banner, #horde-controls, #snd, #chat-toggle,'
+	+ ' #chat-panel, #hud-marks, #hud-dash, #hud-item, .fx-minimap, #toasts > *, #hud-support-tip, #hud-syn-tip';
+const TUG_SIZES = [44, 34, 26]; // px: the glyph shrinks only when the HUD leaves no room for a bigger one
 const MM_RANGE = 1600; // world units from the hero to the minimap rim
 const HERO_FOOT = 14 * 0.95;
 const HORDE_FX_COLORS = {
@@ -112,6 +117,7 @@ export class Renderer {
 		this.itemArrows = [];
 		this.allyArrows = [];
 		this.arrowBox = { at: -1, w: 0, h: 0, l: 0, r: 0, t: 0, b: 0, mmX: Infinity, mmY: Infinity };
+		this.tugBox = { at: -1, w: 0, h: 0, lx: 0, ly: 0, rx: 0, ry: 0, size: 44 };
 		this.mmShown = null;
 		this.mmAt = 0;
 		this.mmSize = 0;
@@ -2317,15 +2323,84 @@ export class Renderer {
 	// #208 wave 2: caught on a phone — the two halves of the screen to tap in turn (a screen-space hint, no input itself).
 	drawTugZones(ctx, game, now, w, h) {
 		if (!game.myTrap?.() || !globalThis.matchMedia?.('(hover: none)')?.matches) return;
-		const p = 0.5 + 0.5 * Math.sin(now * 10), zw = Math.round(w / 3);
+		const p = 0.5 + 0.5 * Math.sin(now * 10), zw = Math.round(w / 3), T = this.updateTugZones(now);
 		ctx.fillStyle = `rgba(255,224,178,${(0.06 + 0.06 * p).toFixed(3)})`;
 		ctx.fillRect(0, 0, zw, h);
 		ctx.fillRect(w - zw, 0, zw, h);
-		ctx.font = 'bold 44px sans-serif';
+		ctx.save();
+		ctx.font = `bold ${T.size}px sans-serif`;
 		ctx.textAlign = 'center';
+		ctx.textBaseline = 'middle';
 		ctx.fillStyle = 'rgba(255,224,178,0.75)';
-		ctx.fillText('◀', zw / 2, h / 2);
-		ctx.fillText('▶', w - zw / 2, h / 2);
+		ctx.fillText('◀', T.lx, T.ly);
+		ctx.fillText('▶', T.rx, T.ry);
+		ctx.restore();
+	}
+
+	// #268: visible boxes of the HUD and floating buttons, in CSS pixels.
+	tugObstacles() {
+		const out = [];
+		for (const el of document.querySelectorAll(TUG_OBSTACLES)) {
+			if (el.hidden || el.closest?.('[hidden]')) continue;
+			const r = el.getBoundingClientRect();
+			if (r.width > 0 && r.height > 0) out.push(r);
+		}
+		return out;
+	}
+
+	// A glyph `size` px wide centred at (x, y) is on screen, overlaps no obstacle and every probe tap lands on the canvas.
+	tugFree(x, y, obstacles, size = TUG_SIZES[0]) {
+		const g = size / 2;
+		if (x - g < 0 || y - g < 0 || x + g > this.w || y + g > this.h) return false;
+		for (const r of obstacles) if (x + g > r.left && x - g < r.right && y + g > r.top && y - g < r.bottom) return false;
+		if (typeof document.elementFromPoint !== 'function') return true;
+		const k = g - 6;
+		for (const [dx, dy] of [[0, 0], [-k, -k], [k, -k], [-k, k], [k, k]]) {
+			if (document.elementFromPoint(x + dx, y + dy) !== this.canvas) return false;
+		}
+		return true;
+	}
+
+	// Where to draw ◀ and ▶ and how big: one height for both if there is one, else the free spot nearest each ideal point
+	// in its own half (taps count by half of the screen); a smaller glyph only if the bigger one fits nowhere. Re-measured
+	// twice a second, like the edge arrows.
+	updateTugZones(now) {
+		const T = this.tugBox, w = this.w, h = this.h;
+		if (now - T.at < 0.5 && T.w === w && T.h === h) return T;
+		T.at = now;
+		T.w = w;
+		T.h = h;
+		const zw = Math.round(w / 3), lx = zw / 2, rx = w - zw / 2, mid = h / 2, obs = this.tugObstacles();
+		const near = (x0, x1, ix, size) => {
+			const c = [], g = size / 2;
+			// The grid runs through the ideal point, so a free ideal point is kept exactly.
+			for (let y = mid - Math.floor((mid - g) / 8) * 8; y <= h - g; y += 8) {
+				for (let x = ix - Math.floor((ix - x0) / 8) * 8; x <= x1; x += 8) c.push([x, y, (x - ix) ** 2 + (y - mid) ** 2]);
+			}
+			c.sort((a, b) => a[2] - b[2]);
+			return c.find(([x, y]) => this.tugFree(x, y, obs, size));
+		};
+		let L = null, R = null;
+		for (const size of TUG_SIZES) {
+			const g = size / 2;
+			T.size = size;
+			let best = null;
+			for (let y = mid - Math.floor((mid - g) / 4) * 4; y <= h - g; y += 4) {
+				const closer = best === null || Math.abs(y - mid) < Math.abs(best - mid);
+				if (closer && this.tugFree(lx, y, obs, size) && this.tugFree(rx, y, obs, size)) best = y;
+			}
+			if (best !== null) {
+				L = [lx, best];
+				R = [rx, best];
+				break;
+			}
+			L = near(g, w / 2 - g, lx, size);
+			R = near(w / 2 + g, w - g, rx, size);
+			if (L && R) break;
+		}
+		[T.lx, T.ly] = L ?? [lx, mid];
+		[T.rx, T.ry] = R ?? [rx, mid];
+		return T;
 	}
 
 	// «Вихрь»: where every arm's needles will be when the spout stops — an Archimedean spiral per arm (r = speed · age).
