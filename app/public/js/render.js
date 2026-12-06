@@ -2298,13 +2298,13 @@ export class Renderer {
 				ctx.fillText(text, x, y - 62);
 			}
 		}
-		// «Рассветная метка»: 1–3 gold pips over the hero.
+		// «Рассветная метка»: 1–3 gold pips over the hero — above the name (#292: they used to sit on it).
 		for (const d of snap?.dawn ?? []) {
 			const p = game.playerPos(d[0] | 0, pos);
 			if (!p) continue;
 			for (let i = 0; i < (d[1] | 0); i++) {
 				ctx.beginPath();
-				ctx.arc(p.x + (i - ((d[1] | 0) - 1) / 2) * 10, p.y - 38, 3.5, 0, TAU);
+				ctx.arc(p.x + (i - ((d[1] | 0) - 1) / 2) * 12, p.y - 56, 4.5, 0, TAU);
 				ctx.fillStyle = '#ffe082';
 				ctx.fill();
 				ctx.lineWidth = 1.5;
