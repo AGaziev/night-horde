@@ -2,6 +2,7 @@
 import {
 	ENEMIES, ENEMY_TYPES, HEROES, WEAPONS, HOSTILE_R, orbitAngle, MAX_ENEMIES, ST, ELITE_R_MUL, ELITE_AFFIXES, ITEM_TYPES,
 	BREAK_TILE, breakableAt, PROJECTILE_KINDS, DUOS, EVOS, REACTIONS, beaconAngle, SHIELD_DIRS, SHIELD_SHIFT, weaponLevel, FINALE,
+	REVIVE_RADIUS,
 } from '/shared/content.js';
 import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, COAL_LIFE } from './game.js';
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
@@ -85,6 +86,18 @@ function shade(hex, k) {
 }
 
 const byFeet = (a, b) => a.feet - b.feet;
+
+// #338: living allies within REVIVE_RADIUS of a downed hero, by snapshot positions (the same rule the server applies).
+function reviveHelpers(rows, fallen) {
+	const r2 = REVIVE_RADIUS * REVIVE_RADIUS;
+	let n = 0;
+	for (const o of rows) {
+		if (o[P.st] !== 0) continue;
+		const dx = o[P.x] - fallen[P.x], dy = o[P.y] - fallen[P.y];
+		if (dx * dx + dy * dy < r2) n++;
+	}
+	return n;
+}
 
 export class Renderer {
 	constructor(canvas) {
@@ -3631,7 +3644,7 @@ export class Renderer {
 			const down = row[P.st] === 1;
 			const moving = this.heroMoving(pid, x, y);
 			const sprite = this.sprites.ready ? this.sprites.tinted(meta.hero, meta.color) : null;
-			if (down) this.drawDowned(ctx, x, y, meta, row[P.rev] || 0, now, sprite, fx);
+			if (down) this.drawDowned(ctx, x, y, meta, row[P.rev] || 0, now, sprite, fx, reviveHelpers(b.p, row));
 			else {
 				if (sprite) this.drawHeroSprite(ctx, sprite, x, y, meta.color, fx || 1, fy || 0, now, me, moving, pid);
 				else drawHero(ctx, x, y, meta.hero, meta.color, fx || 1, fy || 0, now, me);
@@ -3714,7 +3727,7 @@ export class Renderer {
 		blit(ctx, s, moving ? walkFrame(s, now, pid) : 0, x, y + HERO_FOOT, ART * r / (s.body || r), ux < -0.2);
 	}
 
-	drawDowned(ctx, x, y, meta, rev, now, sprite, fx) {
+	drawDowned(ctx, x, y, meta, rev, now, sprite, fx, helpers = 0) {
 		ctx.fillStyle = 'rgba(0,0,0,0.35)';
 		ctx.beginPath();
 		ctx.ellipse(x, y + 8, 20, 7, 0, 0, TAU);
@@ -3745,6 +3758,21 @@ export class Renderer {
 			ctx.beginPath();
 			ctx.arc(x, y, 28, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, rev / 100));
 			ctx.stroke();
+			// #338: two or more allies lifting together lift faster; show how many hands are on him.
+			if (helpers >= 2) {
+				ctx.save();
+				ctx.font = '800 15px system-ui, sans-serif';
+				ctx.textAlign = 'left';
+				ctx.textBaseline = 'middle';
+				ctx.lineWidth = 3;
+				ctx.lineJoin = 'round';
+				ctx.strokeStyle = '#080b12';
+				ctx.fillStyle = '#a5f0a8';
+				const label = '×' + helpers;
+				ctx.strokeText(label, x + 24, y - 24);
+				ctx.fillText(label, x + 24, y - 24);
+				ctx.restore();
+			}
 		}
 	}
 
