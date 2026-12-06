@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Room } from './game.js';
-import { ENEMIES, enemyDmgScale } from '../public/shared/content.js';
+import { ENEMIES, enemyDmgScale, crowdMul } from '../public/shared/content.js';
 
 function scene(mode = 'night', players = 1) {
 	const r = new Room('SOLO', () => {}); r.setMode(mode);
@@ -32,6 +32,6 @@ for (const [mode, players, multiplier] of [['lunch', 1, .75], ['night', 2, .54]]
 	test(`${mode}/${players} keeps its native enemy damage`, () => {
 		const { r, e } = scene(mode, players);
 		assert.equal(r.modeDmg, multiplier);
-		assert.ok(Math.abs(e.dmg - ENEMIES.skel.dmg * enemyDmgScale(r.nt, players) * multiplier) < 1e-9);
+		assert.ok(Math.abs(e.dmg - ENEMIES.skel.dmg * enemyDmgScale(r.nt, players) * multiplier * crowdMul(mode, 'dmg', players)) < 1e-9);
 	});
 }

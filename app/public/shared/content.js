@@ -36,6 +36,22 @@ export const BOSS_TIMES = [...BOSS_SCHEDULE, FINAL_BOSS.at];
 export const BOSS_HP = { k: 0.38, pow: 0.9, solo: 0.75, slot: [1.2, 3.1, 4.2, 3.4, 2] };
 export const bossHpScale = (seconds, players, slot = -1) => BOSS_HP.k * enemyHpScale(seconds, players) ** BOSS_HP.pow * (players > 1 ? 1 : BOSS_HP.solo)
 	* (BOSS_HP.slot[slot] ?? 1);
+// #199/#206 «Мера силы»: regular bosses (slots 0–3; never the Lord) follow the team's real damage instead of the group curve.
+// solo = the solo boss of this slot (bossHpScale for one hero × the mode hp for one); base = solo × (n + 1) / 2 for n heroes
+// (Diablo II «players X»). The first boss has solo × n^firstPow. Every next one: damage the team dealt to the previous
+// regular boss per second an alive hero stood within `near` px of it (at least minNear s) × sec[slot] × n^groupPow
+// × def.hp / ref — the single-target damage the team showed, grown to the next slot and held for ~40 s of fighting
+// (sec and the powers are fit on the human bot, pm/balance-199.md).
+// A fast kill makes the next boss tougher, a slow one softer; the result stays within [floor, cap] × base.
+export const BOSS_POWER = { firstPow: 0.9, sec: [0, 86, 68, 68], groupPow: 0.4, ref: 2475, near: 400, minNear: 10, floor: 0.6, cap: 4 };
+export const bossPowerHp = (slot, soloHp, defHp, prev, players = 1) => {
+	const P = BOSS_POWER, n = Math.max(1, players);
+	if (slot < 0 || slot >= P.sec.length) return null;
+	if (slot === 0 || !prev) return soloHp * n ** P.firstPow;
+	const base = soloHp * (n + 1) / 2;
+	const want = prev.dealt / Math.max(P.minNear, prev.near) * P.sec[slot] * n ** P.groupPow * defHp / P.ref;
+	return Math.min(P.cap * base, Math.max(P.floor * base, want));
+};
 
 export const xpForNext = (level, players = 1) => Math.round((5 + (level - 1) * 8) * teamXpMul(players));
 
@@ -128,6 +144,19 @@ export const MODES = {
 	night: { id: 'night', name: 'Полная ночь', short: 'Ночь', seconds: RUN_SECONDS, xpMul: 1, hpMul: [1.8, 1.8, 2.16, 2.25], dmgMul: [0.65, 0.54, 0.48, 0.48] },
 	// v20: pairs at lunch ×0.85 → ×0.8 (overclocks replace embers, the pair fell to 17–22%).
 	lunch: { id: 'lunch', name: 'Обед', short: 'Обед', seconds: 10 * 60, xpMul: 1.5, hpMul: [1.9, 1.8, 2.16, 2.16], dmgMul: [0.75, 0.54, 0.45, 0.54] },
+};
+// #206: the ordinary horde (everything but bosses: waves, elites, specials, outposts, caravans, events) on top of the mode
+// multipliers, by players (index = players - 1, the last one for bigger groups). This is the win-rate lever that leaves
+// bosses alone: regular bosses follow BOSS_POWER, the Lord keeps bossHpScale × finaleHpMul and his attacks.
+// Calibrated in pm/balance-199.md: with «Мера силы» alone trios and quads won 58–60%, pairs and solo 25–33%;
+// solo stays at 1 — its wins are bound by the finale (#208), not by the horde.
+export const CROWD = {
+	night: { hp: [1, 1.15, 1.1, 1.15], dmg: [1, 1.15, 1.1, 1.15] },
+	lunch: { hp: [1, 1, 1.1, 1.15], dmg: [1, 1, 1.1, 1.15] },
+};
+export const crowdMul = (mode, key, players = 1) => {
+	const m = CROWD[mode]?.[key];
+	return m ? m[Math.min(Math.max(1, players), m.length) - 1] : 1;
 };
 export const MODE_IDS = Object.keys(MODES);
 export const DEFAULT_MODE = 'night';

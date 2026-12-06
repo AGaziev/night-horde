@@ -2117,8 +2117,8 @@ console.log('over/again/leave: ok');
 				assert.equal(group.modeHp, expected, 'room start applies the calibrated multiplier');
 				assert.equal(group.modeDmg, expectedDmg, 'room start applies the calibrated damage');
 				const enemy = group.spawnEnemy('bat', [...group.heroes.values()], 1);
-				assert.ok(Math.abs(enemy.maxHp - C.ENEMIES.bat.hp * expected) < 1e-9, 'spawned enemy health includes mode scaling');
-				assert.ok(Math.abs(enemy.dmg - C.ENEMIES.bat.dmg * C.enemyDmgScale(group.nt, players) * expectedDmg) < 1e-9, 'spawned enemy damage includes mode scaling');
+				assert.ok(Math.abs(enemy.maxHp - C.ENEMIES.bat.hp * expected * C.crowdMul(mode, 'hp', players)) < 1e-9, 'spawned enemy health includes mode and horde scaling');
+				assert.ok(Math.abs(enemy.dmg - C.ENEMIES.bat.dmg * C.enemyDmgScale(group.nt, players) * expectedDmg * C.crowdMul(mode, 'dmg', players)) < 1e-9, 'spawned enemy damage includes mode and horde scaling');
 			}
 		}
 		console.log('lunch mode: ok');

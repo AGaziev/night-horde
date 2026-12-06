@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { Room } from './game.js';
 import { CARAVAN, updateCaravan, claimCaravan, caravanSnapshot } from './caravans.js';
-import { ENEMIES, enemyHpScale, enemyDmgScale, modeHpMul, modeDmgMul } from '../public/shared/content.js';
+import { ENEMIES, enemyHpScale, enemyDmgScale, modeHpMul, modeDmgMul, crowdMul } from '../public/shared/content.js';
 
 const dt = 1 / 30;
 const near = (a, b, why) => assert.ok(Math.abs(a - b) < 1e-7, `${why}: ${a} != ${b}`);
@@ -37,9 +37,9 @@ for (const mode of ['lunch', 'night']) for (let n = 1; n <= 8; n++) {
 	assert.deepEqual(roster, { skel: 32 + 4 * (n - 1) - (n + 3) - 2 - spitter, brute: n + 3, shield: 2, spitter });
 	assert.equal(r.enemies.length, c.total); assert.equal(r.ordinaryEnemyCount(), 0);
 	for (const e of r.enemies) {
-		near(e.maxHp, e.def.hp * enemyHpScale(r.nt, n) * r.modeHp * 1.6, 'native family HP');
-		near(e.dmg, e.def.dmg * enemyDmgScale(r.nt, n) * r.modeDmg * 1.25, 'native contact damage');
-		near(e.dmgMul, enemyDmgScale(r.nt, n) * r.modeDmg * 1.25, 'native shot damage');
+		near(e.maxHp, e.def.hp * enemyHpScale(r.nt, n) * r.modeHp * r.crowdHp * 1.6, 'native family HP');
+		near(e.dmg, e.def.dmg * enemyDmgScale(r.nt, n) * r.modeDmg * r.crowdDmg * 1.25, 'native contact damage');
+		near(e.dmgMul, enemyDmgScale(r.nt, n) * r.modeDmg * r.crowdDmg * 1.25, 'native shot damage');
 		near(e.guardReadyAt, r.time + 1.2, 'preparation');
 		assert.equal(e.boss, false); assert.equal(e.elite, null);
 	}
@@ -111,8 +111,10 @@ for (const terminal of ['claimed', 'expired', 'finale']) {
 	const { r, hs } = setup(8); updateCaravan(r, hs, dt);
 	const c = r.caravan, e = r.enemies[0], before = { hp: e.maxHp, dmg: e.dmg };
 	r.time += 60; e.hp = e.maxHp / 2; r.removePlayer(8);
-	const hpK = enemyHpScale(c.creationNt, 7) / enemyHpScale(c.creationNt, 8) * modeHpMul('night', 7) / modeHpMul('night', 8);
-	const dmgK = enemyDmgScale(c.creationNt, 7) / enemyDmgScale(c.creationNt, 8) * modeDmgMul('night', 7) / modeDmgMul('night', 8);
+	const hpK = enemyHpScale(c.creationNt, 7) / enemyHpScale(c.creationNt, 8) * modeHpMul('night', 7) / modeHpMul('night', 8)
+		* crowdMul('night', 'hp', 7) / crowdMul('night', 'hp', 8);
+	const dmgK = enemyDmgScale(c.creationNt, 7) / enemyDmgScale(c.creationNt, 8) * modeDmgMul('night', 7) / modeDmgMul('night', 8)
+		* crowdMul('night', 'dmg', 7) / crowdMul('night', 'dmg', 8);
 	near(e.maxHp, before.hp * hpK, 'leave retains birth-time HP scaling'); near(e.hp, e.maxHp / 2, 'leave retains damage progress');
 	near(e.dmg, before.dmg * dmgK, 'leave retains birth-time damage scaling'); assert.equal(c.total, 60); assert.equal(r.enemies.length, 60);
 }

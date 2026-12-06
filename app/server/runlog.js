@@ -357,7 +357,9 @@ export class RunLog {
 	}
 
 	bossSpawn(room, e) {
-		this.bosses.push({ type: enemyKey(e), name: e.def.name, group: e.group, at: r1(room.time), hp: Math.round(e.maxHp), killedAt: null, sec: null, downs: {}, downsByBoss: 0, dmg: 0, near: 0, by: {} });
+		this.bosses.push({ type: enemyKey(e), name: e.def.name, group: e.group, at: r1(room.time), hp: Math.round(e.maxHp), killedAt: null, sec: null, downs: {}, downsByBoss: 0, dmg: 0, near: 0, by: {},
+			// #199: sized by the team's damage on the previous boss (BOSS_POWER), not by the group curve.
+			...(e.powerSized ? { power: true } : {}) });
 	}
 
 	// Damage players dealt to a boss (both twin halves count to the same boss), per player name.
