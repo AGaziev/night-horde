@@ -112,4 +112,19 @@ for (const [name, events] of [
 	assert.ok(back && back.t === 900, 'the warning comes back right after it');
 	assert.equal(back.text, `${peak} через ${Math.ceil(PEAK_WARN - 0.9 - 1e-6)} с`, 'with a true countdown');
 }
+// #208 wave 2: «Капкан!» and «На вас метка» are finale warnings too — over an ordinary banner at once, for as long as
+// the trap holds / the mark winds up.
+{
+	const fs = await import('node:fs');
+	const main = fs.readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
+	const body = (k) => main.slice(main.indexOf(`case '${k}':`), main.indexOf('break;', main.indexOf(`case '${k}':`)));
+	assert.ok(/ui\.banner\([^;]*Капкан![^;]*prio: 1, deadline: performance\.now\(\) \+ FINALE\.atk\.trap\.rust \* 1000/.test(body('ltrapped')), 'the trap banner is a warning');
+	assert.ok(/ui\.banner\('На вас метка[^;]*prio: 1, deadline: performance\.now\(\) \+ FINALE\.atk\.mark\.warn \* 1000/.test(body('lmark')), 'the mark banner is a warning');
+	const { q, until, shown } = rig();
+	q.push('Владыка в ярости! Фаза 3');
+	until(200);
+	q.push('На вас метка — отбегите от своих!', '', { prio: 1, deadline: 200 + FINALE.atk.mark.warn * 1000 });
+	until(9000);
+	assert.ok(shown.some((s) => s.t === 200 && s.text.startsWith('На вас метка')), 'the mark goes up at once');
+}
 console.log('Banner queue (#263): Midnight holds its windup, the peak warning ≥ 1 s with a true countdown, stale dropped; a warning goes over an ordinary banner at once: OK');

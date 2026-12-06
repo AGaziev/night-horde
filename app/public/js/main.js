@@ -651,7 +651,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 		// #208 wave 2 «Вальс на всех».
 		case 'ltrapped':
 			if (arg === state.me) {
-				ui.banner(matchMedia('(hover: none)').matches ? 'Капкан! Тапайте влево-вправо' : 'Капкан! Жмите A ⇄ D');
+				ui.banner(matchMedia('(hover: none)').matches ? 'Капкан! Тапайте влево-вправо' : 'Капкан! Жмите A ⇄ D', '', { prio: 1, deadline: performance.now() + FINALE.atk.trap.rust * 1000 }); // #263: over an ordinary banner, while it holds
 				ui.toast(`Вырвитесь: ${arg2} рывков в разные стороны — или союзник разобьёт цепь`, 'info');
 			} else ui.toast(`${game.meta(arg)?.name ?? 'Союзник'} в капкане — встаньте рядом, чтобы разбить цепь`, 'info');
 			break;
@@ -660,7 +660,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			else if (arg === state.me && arg2 === 'escaped') ui.toast('Вырвались!', 'info');
 			break;
 		case 'lmark':
-			if (arg === state.me) ui.banner('На вас метка — отбегите от своих!');
+			if (arg === state.me) ui.banner('На вас метка — отбегите от своих!', '', { prio: 1, deadline: performance.now() + FINALE.atk.mark.warn * 1000 }); // #263: for its windup
 			break;
 		case 'lchain':
 			if (arg === state.me || arg2 === state.me) ui.toast(`Цепь: вы и ${game.meta(arg === state.me ? arg2 : arg)?.name ?? 'союзник'} — сбегитесь ближе`, 'info');
