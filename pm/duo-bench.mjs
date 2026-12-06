@@ -13,6 +13,8 @@ const { TICK_HZ, DUOS, WEAPONS } = C;
 const [secS = '40', only = ''] = process.argv.slice(2);
 const SECS = +secS, dt = 1 / TICK_HZ;
 const HIT = +(process.env.HIT ?? 0);
+// DASH=1: a hero with «Огненный рывок» (#231) dashes along its walk whenever the dash is ready.
+const DASH = process.env.DASH === '1';
 const ids = only ? only.split(',') : Object.keys(DUOS);
 
 function seeded(seed) {
@@ -68,6 +70,10 @@ function dps(weapons, layout, seed = 1, opt = {}) {
 			const l = Math.hypot(h.fx, h.fy); h.fx /= l; h.fy /= l;
 			h.mvx = h.fx; h.mvy = h.fy; h.movedT = r.time;
 			h.x = nx; h.y = ny;
+			if (DASH && h.weapons.has('firestep') && !h.dash && r.time >= (h.dashReadyAt ?? 0)) {
+				h.benchDash = (h.benchDash ?? 0) + 1;
+				r.handle(1, { t: 'dash', run: r.runLog?.id, request: h.benchDash, expiresAt: Date.now() + 1000, x: h.fx, y: h.fy });
+			}
 			r.tick(dt);
 			for (const e of home) {
 				e.dead = false; e.hp = 1e9;

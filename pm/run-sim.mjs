@@ -254,6 +254,31 @@ function runOnce(k) {
 			} else if (id === 'horn') go = near(500, (e) => e.boss) > 0 || near(300) >= crowd * 2;
 			if (go) r.handle(h.pid, { t: 'use' });
 		}
+		// #231 «Огненный рывок»: only its owners dash (the other bots never did, so baselines stay comparable).
+		// Ringed — out through the thinnest side; an ally down nearby — to him. Human looks every 0.5 s.
+		for (const h of r.heroes.values()) {
+			if (h.st !== 0 || !h.weapons.has('firestep') || h.dash || r.time < (h.dashReadyAt ?? 0)) continue;
+			if (human && i % 15 !== h.pid % 15) continue;
+			let dx = 0, dy = 0;
+			const down = [...r.heroes.values()].find((o) => o !== h && o.st === 1 && (o.x - h.x) ** 2 + (o.y - h.y) ** 2 < 300 * 300);
+			if (down) { dx = down.x - h.x; dy = down.y - h.y; }
+			else {
+				const sector = new Array(8).fill(0);
+				let near = 0;
+				for (const e of r.enemies) {
+					if (e.dead) continue;
+					const ex = e.x - h.x, ey = e.y - h.y, d2 = ex * ex + ey * ey;
+					if (d2 > 200 * 200) continue;
+					near++;
+					sector[((Math.round(Math.atan2(ey, ex) / (Math.PI / 4)) % 8) + 8) % 8]++;
+				}
+				if (near < (human ? 12 : 9) || sector.filter((n) => n > 0).length < 6) continue; // not ringed
+				const k = sector.indexOf(Math.min(...sector));
+				dx = Math.cos(k * Math.PI / 4); dy = Math.sin(k * Math.PI / 4);
+			}
+			h.simDash = (h.simDash ?? 0) + 1;
+			r.handle(h.pid, { t: 'dash', run: r.runLog?.id, request: h.simDash, expiresAt: Date.now() + 1000, x: dx, y: dy });
+		}
 		if (TICKS) {
 			const t0 = performance.now();
 			r.tick(dt);
