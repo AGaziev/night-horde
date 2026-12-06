@@ -1,5 +1,7 @@
 // #295: on desktop (1280×800), 390×844 and 568×320 the name of the caught hero reads whole: the «A ⇄ D» / «◀ тапайте ▶»
 // line and the chain icon stand under him, not on his name, and nothing of the waltz is under the «Капкан!» banner.
+// The caught hero also carries three «Рассветная метка» pips (put into the snapshot for the measured frame): they lie
+// neither on the name nor on the hint.
 // Two heroes, the real server and client (pm/finale-trap-scene.mjs catches the first one). The boxes are taken from the
 // real drawing: fillText/drawImage of one frame are recorded with the canvas transform, in CSS px.
 // UI_BASE=<rev> serves render.js of that revision (frames «before»; run with NO_ASSERT=1).
@@ -26,7 +28,12 @@ let browser; const rows = [], errors = [];
 const record = (p) => p.evaluate(async () => {
 	const ctx = __nh.renderer.ctx, dpr = ctx.canvas.width / ctx.canvas.clientWidth, rec = [];
 	const pt = (x, y) => { const m = ctx.getTransform(); return { x: (m.a * x + m.c * y + m.e) / dpr, y: (m.b * x + m.d * y + m.f) / dpr, s: Math.hypot(m.a, m.b) / dpr }; };
-	const fill = ctx.fillText, draw = ctx.drawImage;
+	const fill = ctx.fillText, draw = ctx.drawImage, arc = ctx.arc;
+	// Pips: small gold circles (radius 3.5–4.5 world px) drawn by drawWaltzHeroes.
+	ctx.arc = function (x, y, r, ...rest) {
+		if (r >= 3 && r <= 5) { const c = pt(x, y); rec.push({ what: 'pip', x: c.x - r * c.s, y: c.y - r * c.s, w: 2 * r * c.s, h: 2 * r * c.s }); }
+		return arc.call(this, x, y, r, ...rest);
+	};
 	ctx.fillText = function (text, x, y, ...rest) {
 		if (text === 'Анна' || /A ⇄ D|тапайте/.test(text)) {
 			const w = this.measureText(text), c = pt(x, y);
@@ -43,10 +50,12 @@ const record = (p) => p.evaluate(async () => {
 		return draw.apply(this, arguments);
 	};
 	await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-	ctx.fillText = fill; ctx.drawImage = draw;
+	ctx.fillText = fill; ctx.drawImage = draw; ctx.arc = arc;
 	const one = (what) => { const all = rec.filter((r) => r.what === what); return all.length ? all.at(-1) : null; };
 	const bn = document.getElementById('banner'), bb = bn && !bn.hidden ? bn.getBoundingClientRect() : null;
-	return { name: one('name'), hint: one('hint'), icon: one('icon'), banner: bb ? { x: bb.left, y: bb.top, w: bb.width, h: bb.height, text: bn.textContent } : null, W: innerWidth, H: innerHeight };
+	// The pips of the last frame (the frame draws them once per hero).
+	const pips = rec.filter((r) => r.what === 'pip').slice(-3);
+	return { name: one('name'), hint: one('hint'), icon: one('icon'), pips, banner: bb ? { x: bb.left, y: bb.top, w: bb.width, h: bb.height, text: bn.textContent } : null, W: innerWidth, H: innerHeight };
 });
 const hit = (a, b) => a && b && a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5;
 const R = (b) => b && Object.fromEntries(Object.entries(b).map(([k, v]) => [k, typeof v === 'number' ? Math.round(v * 10) / 10 : v]));
@@ -77,11 +86,15 @@ try {
 			for (const p of [A, B]) await p.waitForFunction(() => __nh.game.running && __nh.game.latest(), null, { timeout: 20000 });
 			await A.waitForFunction(() => !!__nh.game.myTrap(), null, { timeout: 60000, polling: 50 });
 			await wait(700); // the banner comes to rest (#249)
+			// Three dawn pips on the caught (own) hero, kept in the snapshot until the frames are taken.
+			await A.evaluate(() => { const g = __nh.game, latest = g.latest; g.__latest = latest; g.latest = function (...a) { const s = latest.apply(this, a); return s ? { ...s, dawn: [[g.me, 3, 6]] } : s; }; });
 			const m = await record(A);
 			await A.screenshot({ path: path.join(out, `${view}-caught.png`) });
 			const hx = m.W / 2, hy = m.H / 2;
 			await A.screenshot({ path: path.join(out, `${view}-caught-zoom.png`), clip: { x: Math.max(0, hx - 110), y: Math.max(0, hy - 120), width: 220, height: Math.min(250, m.H - Math.max(0, hy - 120)) } });
-			const row = { view, name: R(m.name), hint: R(m.hint), icon: R(m.icon), banner: R(m.banner),
+			await A.evaluate(() => { __nh.game.latest = __nh.game.__latest; });
+			const row = { view, name: R(m.name), hint: R(m.hint), icon: R(m.icon), banner: R(m.banner), pips: m.pips.map(R),
+				pipsOnName: m.pips.some((b) => hit(b, m.name)), pipsOnHint: m.pips.some((b) => hit(b, m.hint)), pipsUnderBanner: m.pips.some((b) => hit(b, m.banner)),
 				hintOnName: hit(m.hint, m.name), iconOnName: hit(m.icon, m.name), nameUnderBanner: hit(m.name, m.banner), hintUnderBanner: hit(m.hint, m.banner), iconUnderBanner: hit(m.icon, m.banner) };
 			rows.push(row);
 			console.log(view, JSON.stringify(row));
@@ -99,6 +112,10 @@ if (!process.env.NO_ASSERT) {
 		assert.equal(r.nameUnderBanner, false, `${r.view}: the name clear of the banner`);
 		assert.equal(r.hintUnderBanner || r.iconUnderBanner, false, `${r.view}: nothing of the waltz under the banner`);
 		assert.ok(r.hint.y > r.name.y + r.name.h && r.icon.y > r.name.y + r.name.h, `${r.view}: the hint and the icon under the name`);
+		assert.equal(r.pips.length, 3, `${r.view}: three dawn pips drawn`);
+		assert.equal(r.pipsOnName, false, `${r.view}: the dawn pips off the name`);
+		assert.equal(r.pipsOnHint, false, `${r.view}: the dawn pips off the hint`);
+		assert.equal(r.pipsUnderBanner, false, `${r.view}: the dawn pips clear of the banner`);
 	}
 	console.log('Waltz labels: the caught hero\'s name whole, the hint and the chain icon under him and clear of «Капкан!» on', VIEWS.join(', '), ': OK');
 }
