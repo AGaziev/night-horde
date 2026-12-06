@@ -14,6 +14,9 @@ export const MAX_GEMS = 200;
 export const PLAYER_RADIUS = 14;
 export const REVIVE_RADIUS = 60;
 export const REVIVE_SECONDS = 3;
+// #338: every extra living ally in REVIVE_RADIUS adds this share of the base revive speed (1 → 3 s, 2 → 2 s, 3 → 1.5 s).
+export const REVIVE_HELPER_BONUS = 0.5;
+export const reviveSpeedMul = (helpers) => 1 + REVIVE_HELPER_BONUS * Math.max(0, helpers - 1);
 export const REVIVE_HP_FRACTION = 0.5;
 export const PLAYER_IFRAMES = 0.4;
 // Team XP: every gem gives its full XP to every player in the room (downed ones too, so a revived ally is not behind).
