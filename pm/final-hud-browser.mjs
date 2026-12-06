@@ -107,7 +107,7 @@ if (!process.env.NO_ASSERT) {
 		assert.deepEqual(r.overlaps, [], `${r.tag}: HUD parts overlap`);
 		assert.equal(r.modeLines, 1, `${r.tag}: the mode line on one line`);
 		assert.equal(r.bossLines, 1, `${r.tag}: the boss name on one line`);
-		if (r.touch) assert.deepEqual(r.toasts, { n: /320x568|568x320/.test(r.tag) ? 1 : 2, onBoss: false, onHead: false }, `${r.tag}: toasts off the boss bar and the hero's head`);
+		if (r.touch) assert.deepEqual(r.toasts, { n: /320x568/.test(r.tag) || r.landscape ? 1 : 2, onBoss: false, onHead: false }, `${r.tag}: toasts off the boss bar and the hero's head`);
 		if (r.touch && r.landscape) assert.ok(r.top <= r.third, `${r.tag}: the top block ends at ${r.top}, a third is ${r.third}`);
 	}
 	console.log('Final HUD: clock, mode, dawn plate, outposts, boss bar and slot rows apart; landscape top block within a third: OK');
