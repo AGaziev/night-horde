@@ -107,6 +107,7 @@ export class Overlay {
 		this.mm.style.display = 'none';
 		this.hurtV = -1;
 		this.pool = [];
+		this.labelSizes = new Map(); // #311: caption text → its measured box, for the renderer's edge layout
 	}
 
 	hurt(v) {
@@ -170,8 +171,17 @@ export class Overlay {
 				p.poly.setAttribute('fill', a.color);
 				if (a.kind !== 'caravan') p.label.textContent = (a.icon ?? '✝') + ' ' + a.name;
 				p.chatSize = null;
+				p.arrowSize = null;
 			}
 			if (a.kind === 'caravan') { this.avoidCaravanDisclosure(p, a); continue; }
+			if (!p.arrowSize) {
+				const w = p.label.offsetWidth, h = p.label.offsetHeight;
+				if (w && h) {
+					p.arrowSize = { w, h };
+					if (this.labelSizes.size > 64) this.labelSizes.delete(this.labelSizes.keys().next().value);
+					this.labelSizes.set(p.label.textContent, p.arrowSize);
+				}
+			}
 			p.root.style.transform = `translate(${a.x.toFixed(1)}px,${a.y.toFixed(1)}px)`;
 			p.svg.style.transform = `translate(-50%,-50%) rotate(${a.ang.toFixed(3)}rad) scale(${a.pulse.toFixed(3)})`;
 			// The label sits on the inner side of the arrow and grows away from the nearest side edge, so it is never cut off.
