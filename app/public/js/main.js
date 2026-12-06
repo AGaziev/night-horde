@@ -651,11 +651,12 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 		// #208 wave 2 «Вальс на всех».
 		case 'ltrapped':
 			if (arg === state.me) {
-				ui.banner(matchMedia('(hover: none)').matches ? 'Капкан! Тапайте влево-вправо' : 'Капкан! Жмите A ⇄ D', '', { prio: 1, deadline: performance.now() + FINALE.atk.trap.rust * 1000 }); // #263: over an ordinary banner, while it holds
+				ui.banner(matchMedia('(hover: none)').matches ? 'Капкан! Тапайте влево-вправо' : 'Капкан! Жмите A ⇄ D', '', { prio: 1, key: 'trap', deadline: performance.now() + FINALE.atk.trap.rust * 1000 }); // #263: over an ordinary banner, while it holds
 				ui.toast(`Вырвитесь: ${arg2} рывков в разные стороны — или союзник разобьёт цепь`, 'info');
 			} else ui.toast(`${game.meta(arg)?.name ?? 'Союзник'} в капкане — встаньте рядом, чтобы разбить цепь`, 'info');
 			break;
 		case 'ltrapx':
+			if (arg === state.me) ui.dropBanner('trap'); // #293: free (escaped, freed, rust, down) — the instruction goes at once
 			if (arg2 === 'freed' && arg3) ui.toast(`Цепь разбита: ${game.meta(arg3)?.name ?? 'союзник'}`, 'info');
 			else if (arg === state.me && arg2 === 'escaped') ui.toast('Вырвались!', 'info');
 			break;
