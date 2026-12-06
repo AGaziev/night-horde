@@ -17,11 +17,12 @@ try {
 	}
 	const { Renderer } = await import(pathToFileURL(path.join(tmp, 'render.js')));
 	const calls = [];
-	const ctx = new Proxy({}, { get: (_, k) => (k === 'canvas' ? {} : (...a) => { calls.push([k, ...a]); }), set: (_, k, v) => { calls.push(['set', k, v]); return true; } });
+	const ctx = new Proxy({}, { get: (_, k) => (k === 'canvas' ? {} : k === 'measureText' ? () => ({ width: 90 }) : (...a) => { calls.push([k, ...a]); }), set: (_, k, v) => { calls.push(['set', k, v]); return true; } });
 	const r = Object.create(Renderer.prototype);
 	const strip = (cw) => ({ fps: 8, frames: 5, body: 70, cw, ch: cw, ax: cw / 2, ay: cw / 2, img: 'IMG' + cw, flip: 'F' });
 	r.sprites = { ready: true, get: (id) => (id === 'lord_trap' ? strip(160) : id === 'lord_chain_icon' ? strip(32) : null) };
 	const X = 100, Y = 200;
+	Object.assign(r, { zoom: 1, camX: X, camY: Y, w: 400, h: 800, arrowBox: { obs: [] } }); // #324: a free screen, no HUD over the hint
 	const g = {
 		me: 1, lordTraps: [], lordChains: [], lordMarks: [],
 		latest: () => ({ trap: [[1, X, Y, 4, 8, 2]] }),

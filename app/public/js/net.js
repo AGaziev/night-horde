@@ -41,6 +41,9 @@ export class Net {
 		this.snapDec = new SnapshotDecoder();
 		this.keyAskedAt = -Infinity;
 		this.unansweredSince = null; // when the oldest ping still waiting for any reply was sent
+		// #328: pings sent while the previous one still had no pong; reported to the server's run log with the RTT.
+		this.awaitingPong = false;
+		this.missedPings = 0;
 		setInterval(() => this.heartbeat(), 2000);
 	}
 
@@ -170,7 +173,12 @@ export class Net {
 			return;
 		}
 		this.unansweredSince ??= now;
-		this.send({ t: 'ping', c: now });
+		if (this.awaitingPong) this.missedPings = Math.min(100, this.missedPings + 1);
+		this.awaitingPong = true;
+		// #328: the last measured RTT and the late pings go to the run log; old servers ignore the extra fields.
+		const msg = { t: 'ping', c: now, late: this.missedPings };
+		if (this.ping !== null) msg.rtt = this.ping;
+		this.send(msg);
 	}
 
 	dropStalled() {
@@ -185,6 +193,8 @@ export class Net {
 
 	onConnected(transport) {
 		this.unansweredSince = null;
+		this.awaitingPong = false;
+		this.missedPings = 0;
 		this.snapDec.reset();
 		this.transport = transport;
 		this.connected = true;
@@ -238,6 +248,8 @@ export class Net {
 		if (msg.t === 'welcome' && msg.v !== PROTO && this.reloadForUpdate()) return;
 		if (msg.t === 'pong') {
 			if (typeof msg.c === 'number') this.ping = Math.round(performance.now() - msg.c);
+			this.awaitingPong = false;
+			this.missedPings = 0;
 			this.emit('ping', this.ping);
 			return;
 		}

@@ -507,6 +507,12 @@ export class Room {
 		this.runLog?.groupChange(this, from, to);
 	}
 
+	// #328: connection telemetry of a hero in the run (the Horde's director has no hero and is skipped).
+	netHeard(pid, msg) {
+		const h = this.state === 'play' ? this.heroes.get(pid) : null;
+		if (h) this.runLog?.heard(this, h, msg);
+	}
+
 	// v19: a dropped connection mid-run. The hero lies down at once (allies can lift it) instead of standing as a
 	// free target; with nobody left online the run waits (solo too). The server keeps the hero for PLAY_GRACE.
 	setOffline(pid, off) {
@@ -2141,6 +2147,7 @@ export class Room {
 	// --- simulation ---
 
 	tick(dt) {
+		if (this.state === 'play') this.runLog?.netTick(this); // #328: before step(), which returns early while frozen
 		if (!this.fin?.lord || this.state !== 'play') return this.step(dt);
 		const t0 = performance.now();
 		this.step(dt);
@@ -7341,6 +7348,7 @@ export class Hub {
 	handle(pid, msg) {
 		const p = this.players.get(pid);
 		if (!p || !msg || typeof msg !== 'object' || Array.isArray(msg) || typeof msg.t !== 'string') return;
+		p.room?.netHeard(pid, msg);
 		const err = (text) => this.send(pid, { t: 'err', msg: text });
 		switch (msg.t) {
 			case 'ping': {
