@@ -1292,7 +1292,7 @@ export const DUOS = {
 		],
 	},	// #231 wave 1: each rule changes how the run is played, not only its damage (Issue #231, design + plan comments).
 	thundermarks: {
-		name: 'Громовые вешки', icon: '☈', parts: ['spear', 'lightning'], tags: ['phys', 'proj', 'shock'], sprite: 'icon_duo_rods.png',
+		name: 'Громовые вешки', icon: '☈', parts: ['spear', 'lightning'], tags: ['phys', 'proj', 'shock'], sprite: 'icon_duo_rods.png', offerPull: false,
 		desc: 'Копьё втыкается вешкой: между вешками, вами и союзниками бьют дуги, а Гроза разряжает всю сеть',
 		// poles: planted spears kept; reach / allyReach: longest arc (hero–hero arcs use allyReach); arcW: half-width of an arc.
 		levels: [
@@ -1302,7 +1302,7 @@ export const DUOS = {
 		],
 	},
 	nighthunter: {
-		name: 'Ночной ловчий', icon: '⛓', parts: ['sickle', 'traps'], tags: ['phys', 'proj', 'trap'], sprite: 'icon_duo_hunter.png',
+		name: 'Ночной ловчий', icon: '⛓', parts: ['sickle', 'traps'], tags: ['phys', 'proj', 'trap'], sprite: 'icon_duo_hunter.png', offerPull: false,
 		desc: 'Серп-крюк вытаскивает стрелка или элиту из строя в капкан у ваших ног; цель на крючке получает больше урона от всех',
 		levels: [
 			{ dmg: 30, cd: 1.5, count: 1, range: 320, speed: 760, pull: 240, pullTime: 0.25, mark: 0.25, markDur: 3, trapDmg: 68, trapRoot: 1.6, trapR: 32, trapSplash: 46, trapMax: 6, eliteRoot: 0.6, bossSlow: 0.4, bossSlowDur: 0.8 },
@@ -1311,7 +1311,7 @@ export const DUOS = {
 		],
 	},
 	icefortress: {
-		name: 'Ледяная крепость', icon: '❆', parts: ['orbit', 'frost'], tags: ['phys', 'cold', 'aoe'], sprite: 'icon_duo_fortress.png',
+		name: 'Ледяная крепость', icon: '❆', parts: ['orbit', 'frost'], tags: ['phys', 'cold', 'aoe'], sprite: 'icon_duo_fortress.png', offerPull: false,
 		signaturePower: 1.9, // own blades skip statues, so the crowd takes fewer hits (pm/duo-bench.mjs)
 		desc: 'Ледяные клинки замораживают обычных врагов в статуи: вокруг вас стена изо льда, союзники прячутся внутри',
 		// freezeHit: damage factor of the touch that makes a statue; crumble: the burst when a statue runs out.
@@ -1322,7 +1322,7 @@ export const DUOS = {
 		],
 	},
 	firestep: {
-		name: 'Огненный рывок', icon: '⇢', parts: ['whip', 'trail'], tags: ['phys', 'fire'], sprite: 'icon_duo_firedash.png',
+		name: 'Огненный рывок', icon: '⇢', parts: ['whip', 'trail'], tags: ['phys', 'fire'], sprite: 'icon_duo_firedash.png', offerPull: false,
 		signaturePower: 2.6, // no walking trail: the fire comes from the dash; the blade alone still beats the parts (pm/duo-bench.mjs with and without DASH=1)
 		desc: 'Дуга клинка; рывок прорубает горящий коридор, оставляет огненную борозду и бьёт кольцом на приземлении. Рывок готов через 6/5/4 с',
 		// dashCd replaces DASH.cooldown for the owner; pathW: corridor width; trailEvery: px between fire patches.
@@ -1337,6 +1337,10 @@ Object.assign(DUOS, CONFLUENCES);
 export const DUO_IDS = Object.keys(DUOS);
 export const duoKey = (a, b) => (a < b ? `${a}+${b}` : `${b}+${a}`);
 export const DUO_BY_PAIR = Object.fromEntries(DUO_IDS.map((id) => [duoKey(...DUOS[id].parts), id]));
+// A duo pulls its partner into offers: the starting weapon doubles its partners' cards, and a partner of an owned weapon
+// «fits the build». #231 wave 1 duos opt out (`offerPull: false`): their new partners shifted the builds of four heroes
+// (pm/balance-231.md). The duo itself is offered and fused as any other.
+export const duoPulls = (a, b) => { const duo = DUO_BY_PAIR[duoKey(a, b)]; return !!duo && DUOS[duo].offerPull !== false; };
 // Affinity (v24, связки v2): two plain weapons of one player with no duo between them. An enemy hit by one of them and
 // within AFFINITY_WINDOW s by the other gets the rule's effect on the second hit, at most once per AFFINITY_EVERY s per enemy and pair.
 // The rule comes from the two weapons' roles (WEAPONS[id].role). Numbers fitted on `AFF=1 node pm/duo-bench.mjs`.

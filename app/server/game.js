@@ -10,7 +10,7 @@ import {
 	ELITE_START, ELITE_EVERY, ELITE_HP_MUL, ELITE_R_MUL, ELITE_CHEST_CHANCE, ELITE_AFFIXES,
 	GOLD_GEM_CHANCE, GOLD_GEM_MUL, GEM_SWEEP_EVERY, GEM_SWEEP_PLACE, gemTier, ITEMS, ITEM_TYPES, ITEM_LIFE,
 	MAGNET_ITEM_EVERY, BREAK_TILE, BREAK_R, BREAK_DROPS, breakableAt, HOSTILE_R,
-	DUOS, DUO_IDS, DUO_BY_PAIR, duoKey, MAX_DUOS, DUO_MIN_LEVEL, DUO_DEFER_OFFERS, duoStartLevel, weaponDef, weaponMaxLevel,
+	DUOS, DUO_IDS, DUO_BY_PAIR, duoKey, duoPulls, MAX_DUOS, DUO_MIN_LEVEL, DUO_DEFER_OFFERS, duoStartLevel, weaponDef, weaponMaxLevel,
 	SYNERGY_PER, SYNERGY_MAX, ROMAN, EVOS, EVO_IDS, EVO_BY_WEAPON, EMBERS,
 	BOSS_SCHEDULE, BOSS_POOL, FINAL_BOSS, bossHpScale, BOSS_POWER, bossPowerHp, REACT, REACTION_IDS, REACTIONS, reactionHint, SYNERGIES,
 	beaconAngle, PEAK_WARN, peakSchedule, EMBER, DEW_DROP, RARITIES, CHEST_FLOOR, rollRarity, passiveStep, passiveDesc,
@@ -1128,7 +1128,7 @@ export class Room {
 				const card = { id, kind: 'weapon', name: W.name, icon: W.icon, desc: W.desc, level: 1 };
 				newW.push(card);
 				// The hero's starting weapon pulls its duo partners: weight ×2.
-				if (DUO_BY_PAIR[duoKey(id, h.startWeapon)] && !h.fused.has(h.startWeapon)) newW.push(card);
+				if (duoPulls(id, h.startWeapon) && !h.fused.has(h.startWeapon)) newW.push(card);
 			}
 		}
 		for (const id of PASSIVE_IDS) {
@@ -1382,7 +1382,7 @@ export class Room {
 		for (let i = 0; i < out.length; i++) {
 			const c = out[i];
 			if (c.kind !== 'weapon' || c.level !== 1 || !WEAPONS[c.id] || !h.recent.has(c.id)) continue;
-			if (DUO_BY_PAIR[duoKey(c.id, h.startWeapon)] && !h.fused.has(h.startWeapon)) continue;
+			if (duoPulls(c.id, h.startWeapon) && !h.fused.has(h.startWeapon)) continue;
 			const pool = newW.filter((x) => !h.recent.has(x.id) && !used.has('weapon' + x.id) && (c.draft !== 'fit' || this.fitsBuild(h, x)));
 			if (!pool.length || roll() >= NOVELTY.swap) continue;
 			const alt = pool.find((x) => this.fitsBuild(h, x)) ?? pool[0];
@@ -1397,7 +1397,7 @@ export class Room {
 		if (BUILD_FAMILIES.some((family) => family.has(card.id) && ids.some((id) => family.has(id)))) return true;
 		if (card.kind !== 'weapon') return false;
 		return !!reactionHint(card.id, [...h.weapons.keys()]) || [...h.weapons.keys()].some((id) =>
-			!h.weapons.get(id).imprint && (forgeRecipe(card.id, id) || DUO_BY_PAIR[duoKey(card.id, id)]));
+			!h.weapons.get(id).imprint && (forgeRecipe(card.id, id) || duoPulls(card.id, id)));
 	}
 
 	offerAltarSwap(h) {

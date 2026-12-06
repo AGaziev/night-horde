@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { Room } from './game.js';
 import { requestDash, mobilitySnapshot } from './mobility.js';
-import { TICK_HZ, DUOS, DUO_BY_PAIR, duoKey, ST, poleArcs } from '../public/shared/content.js';
+import { TICK_HZ, DUOS, DUO_IDS, DUO_BY_PAIR, duoKey, duoPulls, ST, poleArcs } from '../public/shared/content.js';
 import { DASH } from '../public/shared/mobility.js';
 
 const dt = 1 / TICK_HZ;
@@ -47,6 +47,20 @@ for (const [id, parts] of [['thundermarks', ['spear', 'lightning']], ['nighthunt
 }
 assert.equal(new Set([ST.stun, ST.statue, ST.hooked]).size, 3);
 for (const b of [ST.stun, ST.statue, ST.hooked]) assert.ok(b > 65536, 'new bits are above the shield bits');
+
+// --- offers: wave-1 pairs pull nothing (no ×2 from the starting weapon, not «fits the build»); older duos still do ---
+{
+	for (const [a, b] of [['spear', 'lightning'], ['sickle', 'traps'], ['orbit', 'frost'], ['whip', 'trail']]) assert.equal(duoPulls(a, b), false, `${a}+${b}`);
+	const old = DUO_IDS.find((id) => DUOS[id].offerPull !== false && DUOS[id].parts.every((p) => !['spear', 'lightning', 'sickle', 'traps', 'orbit', 'frost', 'whip', 'trail'].includes(p)));
+	assert.equal(duoPulls(...DUOS[old].parts), true, `${old} still pulls`);
+	const { r, h } = room();
+	h.weapons = new Map([['whip', { lvl: 2, t: 0 }]]);
+	assert.equal(r.fitsBuild(h, { id: 'trail', kind: 'weapon' }), false, 'Пламенный след does not «fit» Клинок by the new duo');
+	h.startWeapon = 'whip'; h.fused = new Set();
+	let trail = 0, n = 0;
+	for (let k = 0; k < 1000; k++) { h.offer = null; for (const c of r.makeChoices(h)) { n++; if (c.id === 'trail') trail++; } }
+	assert.ok(trail / n < 0.022, `no ×2 pull for Пламенный след (${trail}/${n}; ~0.9 % without the pull, ~3.9 % with it)`);
+}
 
 // --- poleArcs: each node links to its two nearest in reach, no duplicates, at most `max` ---
 {
