@@ -92,6 +92,7 @@ export class Game {
 		// #182: an ally is lifting this downed hero (revive progress grows); cameraGlide counts camera pulls home.
 		this.beingRevived = false;
 		this.revivePrev = 0;
+		this.spectateBack = null; // #226: the ally watched before a lift began, to return to if it breaks off
 		this.cameraGlide = 0;
 		this.embers = {};
 		this.passives = {};
@@ -183,6 +184,7 @@ export class Game {
 		this.spectateTargets = EMPTY;
 		this.beingRevived = false;
 		this.revivePrev = 0;
+		this.spectateBack = null; // #226: the ally watched before a lift began, to return to if it breaks off
 		this.resetClock();
 		this.passives = {};
 		this.pvals = {};
@@ -296,6 +298,7 @@ export class Game {
 		this.spectateTargets = EMPTY;
 		this.beingRevived = false;
 		this.revivePrev = 0;
+		this.spectateBack = null; // #226: the ally watched before a lift began, to return to if it breaks off
 		this.offer = null;
 		this.frozen = false;
 		this.menuPause = false;
@@ -738,6 +741,8 @@ export class Game {
 	}
 
 	// Living allies by pid; a lost target passes to the next living one, getting up returns the camera home.
+	// #182: a lift takes the camera to the body. #226: if it breaks off, the camera glides back to the ally watched
+	// before it, when that ally is still there (otherwise it stays on the body); getting up forgets that ally.
 	syncSpectate(snap) {
 		const targets = [];
 		for (const [pid, row] of snap.pMap) if (pid !== this.me && row[P.st] !== 1) targets.push(pid);
@@ -747,13 +752,18 @@ export class Game {
 		const down = !!mine && mine[P.st] === 1 && !this.isDirector();
 		// #182: progress grows only while an ally stands close (it decays otherwise); an equal value keeps the state,
 		// since the server rounds it and snapshots can come faster than it changes.
-		const rev = down ? mine[P.rev] || 0 : 0;
+		const rev = down ? mine[P.rev] || 0 : 0, lifting = this.beingRevived;
 		this.beingRevived = down && (rev > this.revivePrev || (this.beingRevived && rev === this.revivePrev && rev > 0));
 		this.revivePrev = rev;
-		if (!down) this.spectate = null;
+		if (!down) { this.spectate = null; this.spectateBack = null; }
 		else if (this.beingRevived) {
+			if (!lifting) this.spectateBack = this.spectate;
 			if (this.spectate !== null) this.cameraGlide++;
 			this.spectate = null;
+		} else if (lifting) {
+			const back = this.spectateBack;
+			this.spectateBack = null;
+			if (back !== null && targets.includes(back)) { this.spectate = back; this.cameraGlide++; }
 		} else if (this.spectate !== null && !targets.includes(this.spectate)) {
 			const lost = this.spectate;
 			this.spectate = targets.find(pid => pid > lost) ?? targets[0] ?? null;
