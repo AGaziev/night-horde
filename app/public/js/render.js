@@ -56,6 +56,14 @@ const ALLY_MERGE = 0.4; // rad: allies closer in direction share an arrow
 const TUG_OBSTACLES = '.hud-xp, .hud-left > *, .hud-center > *, .hud-right > *, #hud-allies, #hud-support,'
 	+ ' .hud-challenge > *, #hud-boss, #hud-caravan, #hud-down, #banner, #horde-controls, #snd, #chat-toggle,'
 	+ ' #chat-panel, #hud-marks, #hud-dash, #hud-item, .fx-minimap, #toasts > *, #hud-support-tip, #hud-syn-tip';
+// #311: what the edge pointers (icon and caption) keep clear of on the left — the sound buttons, the rows of the left
+// column, the support line, the chat button, the command row, the item and «Рывок»; a pointer slides along its edge (or onto the next
+// one) to a free spot, its icon still turned to the target.
+const ARROW_OBSTACLES = '#snd, .hud-left > *, #hud-support, #chat-toggle, #hud-marks, #hud-item, #hud-dash';
+// Kept clear too while there is room; given up first on a crowded screen (they pass or only hold text).
+const ARROW_SOFT = '#hud-boss, #banner, #toasts > *';
+const ARROW_STEP = 2; // px between the spots tried along the edges (the gaps in a full HUD are narrow)
+const ARROW_SKEW = 1.35; // rad: a moved pointer stays within this of the target's bearing from the screen centre
 const TUG_SIZES = [44, 34, 26]; // px: the glyph shrinks only when the HUD leaves no room for a bigger one
 const MM_RANGE = 1600; // world units from the hero to the minimap rim
 const HERO_FOOT = 14 * 0.95;
@@ -2500,8 +2508,13 @@ export class Renderer {
 
 	// #268: visible boxes of the HUD and floating buttons, in CSS pixels.
 	tugObstacles() {
+		return this.hudRects(TUG_OBSTACLES);
+	}
+
+	// Boxes of the visible elements matching `selector`, in CSS pixels.
+	hudRects(selector) {
 		const out = [];
-		for (const el of document.querySelectorAll(TUG_OBSTACLES)) {
+		for (const el of document.querySelectorAll(selector)) {
 			if (el.hidden || el.closest?.('[hidden]')) continue;
 			const r = el.getBoundingClientRect();
 			if (r.width > 0 && r.height > 0) out.push(r);
@@ -4162,6 +4175,7 @@ export class Renderer {
 		out.length = 0;
 		const b = game.view.b;
 		this.updateArrowBox(now);
+		this.edgeTaken = []; // #311: boxes of this frame's pointers, kept clear by a pointer that has to move
 		const pulse = 1 + Math.sin(now * 6) * 0.15;
 		const allies = this.allyArrows;
 		allies.length = 0;
@@ -4411,9 +4425,12 @@ export class Renderer {
 		const r = this.overlay.mm.getBoundingClientRect();
 		B.mmX = r.width ? r.left - 16 : Infinity;
 		B.mmY = r.width ? r.top - 16 : Infinity;
+		B.obs = this.hudRects(ARROW_OBSTACLES);
+		B.soft = this.hudRects(ARROW_SOFT);
 	}
 
-	// Projects screen point `s` from the screen centre onto the arrow box.
+	// Projects screen point `s` from the screen centre onto the arrow box; a pointer whose icon or caption would lie on the
+	// left HUD moves to the nearest free spot (#311). `ang` stays the bearing of the target.
 	edgeArrow(s, a) {
 		const B = this.arrowBox;
 		const cx = this.w / 2, cy = this.h / 2;
@@ -4426,10 +4443,63 @@ export class Renderer {
 			if (kx <= ky) y = B.mmY;
 			else x = B.mmX;
 		}
+		a.ang = Math.atan2(dy, dx);
+		if ((B.obs?.length || B.soft?.length) && a.kind !== 'caravan' && !this.edgeClear(x, y, a, true, false)) {
+			const fit = this.edgeFit(x, y, a);
+			if (fit) [x, y] = fit;
+		}
 		a.x = x;
 		a.y = y;
-		a.ang = Math.atan2(dy, dx);
+		if (a.kind !== 'caravan') this.edgeTaken?.push(...this.edgeBoxes(x, y, a));
 		return a;
+	}
+
+	// The pointer's icon and caption boxes at (x, y), laid out as Overlay.arrows lays them.
+	edgeBoxes(x, y, a) {
+		// The drawn triangle (with its stroke: 24×22 around the svg centre) turned to the target, with 2 px for its pulse; a
+		// fixed box, so the spot does not breathe with it.
+		const c = Math.cos(a.ang), s = Math.sin(a.ang);
+		const hw = 14 * Math.abs(c) + 13 * Math.abs(s), hh = 14 * Math.abs(s) + 13 * Math.abs(c);
+		const text = (a.icon ?? '✝') + ' ' + a.name;
+		const size = this.overlay?.labelSizes?.get(text) ?? { w: Math.min(220, 14 + 8 * text.length), h: 18 };
+		const left = x + (c > 0.35 ? -size.w : c < -0.35 ? 0 : -size.w / 2) - c * 20, top = y - size.h / 2 - s * 22;
+		return [{ l: x - hw, t: y - hh, r: x + hw, b: y + hh }, { l: left, t: top, r: left + size.w, b: top + size.h }];
+	}
+
+	// Off the left HUD; with `soft`, also off the soft boxes (the Lord's bar, the banner, toasts); with `taken`, also off
+	// this frame's pointers placed before.
+	edgeClear(x, y, a, soft = true, taken = true) {
+		const B = this.arrowBox, hitRect = (b, o) => b.r > o.left && b.l < o.right && b.b > o.top && b.t < o.bottom;
+		for (const b of this.edgeBoxes(x, y, a)) {
+			for (const o of B.obs ?? []) if (hitRect(b, o)) return false;
+			if (soft) for (const o of B.soft ?? []) if (hitRect(b, o)) return false;
+			if (taken) for (const o of this.edgeTaken ?? []) if (b.r > o.l && b.l < o.r && b.b > o.t && b.t < o.b) return false;
+		}
+		return true;
+	}
+
+	// The free spot nearest (x, y) on its own edge or the two next to it, within ARROW_SKEW of the target's bearing and out
+	// of the minimap corner: off everything if there is one, else off the left HUD and the other pointers (over a toast or
+	// the banner), else off the left HUD only; null if there is none (the pointer then stays where it was).
+	edgeFit(x, y, a) {
+		const B = this.arrowBox, cx = this.w / 2, cy = this.h / 2, eps = 0.5;
+		const side = x <= B.l + eps ? 'l' : x >= B.r - eps ? 'r' : y <= B.t + eps ? 't' : 'b';
+		const edges = { l: ['l', 't', 'b'], r: ['r', 't', 'b'], t: ['t', 'l', 'r'], b: ['b', 'l', 'r'] }[side];
+		const spots = [];
+		for (const e of edges) {
+			if (e === 'l' || e === 'r') for (let py = B.t; py <= B.b; py += ARROW_STEP) spots.push([e === 'l' ? B.l : B.r, py]);
+			else for (let px = B.l; px <= B.r; px += ARROW_STEP) spots.push([px, e === 't' ? B.t : B.b]);
+		}
+		const near = spots.filter(([px, py]) => {
+			if (px > B.mmX && py > B.mmY) return false;
+			const d = Math.atan2(py - cy, px - cx) - a.ang;
+			return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) <= ARROW_SKEW;
+		}).sort((p, q) => (p[0] - x) ** 2 + (p[1] - y) ** 2 - (q[0] - x) ** 2 - (q[1] - y) ** 2);
+		for (const [soft, taken] of [[true, true], [false, true], [false, false]]) {
+			const fit = near.find(([px, py]) => this.edgeClear(px, py, a, soft, taken));
+			if (fit) return fit;
+		}
+		return null;
 	}
 
 	// Corner radar centred on the own hero: allies, the Lord, chests and the event spot; redrawn ~8 times a second.

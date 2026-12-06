@@ -1459,6 +1459,10 @@ export class UI {
 		this.set('hud-boss-dawn', 'hidden', !dawnN);
 		this.set('hud-boss-dawn', 'text', dawnN ? dawnLine() : '');
 		this.set('hud-boss', 'class', 'hud-boss' + (duel ? ' fin' : '') + (duel === 2 ? ' ph2' : '') + (duel >= 3 ? ' rage' : '') + (duel && fin.open > 0 ? ' open' : '') + (hold ? ' hold' : '') + (dawnN ? ' dawn' : ''));
+		// #313: the low banner stands under the Lord's bar; when the bar or its «Рассветная метка» line comes or goes while
+		// a banner is up (the mark earned with «Капкан!» on the screen), the banner is placed again below it.
+		const bannerKey = (boss ? 1 : 0) + (dawnN ? 2 : 0);
+		if (this.bannerKey !== bannerKey) { this.bannerKey = bannerKey; this.bannerDirty = true; }
 		// #42: the duel phase goes with his name (the line above stays short on a phone).
 		// #290: the phase is a part of its own: a narrow bar shortens the name, never the phase.
 		if (boss && boss[2] !== undefined) {
@@ -1479,6 +1483,7 @@ export class UI {
 			this.dawnShort++;
 			this.set('hud-boss-dawn', 'text', dawnLine());
 		}
+		if (this.bannerDirty) { this.bannerDirty = false; this.placeBannerIfShown(); }
 	}
 
 	// #228: on a portrait phone the toasts never lie on the slot rows or the lines under them («Слаженность», the support
@@ -1672,6 +1677,12 @@ export class UI {
 	// the banner stands in the band under the centre HUD lines and the boss bar, right of the slot rows that reach down
 	// into that band, so the clock, the boss bar and the slots stay in view.
 	// Elsewhere it keeps its place in the middle (the inline place is cleared).
+	// #313: a banner already on the screen follows the HUD that grew under it (same text, same timer).
+	placeBannerIfShown() {
+		const b = $('banner');
+		if (b && !b.hidden) this.placeBanner(b);
+	}
+
 	placeBanner(b) {
 		b.style.left = b.style.top = b.style.width = '';
 		if (typeof globalThis.matchMedia !== 'function' || !matchMedia(LOW_BANNER).matches || !b.getBoundingClientRect) return;
@@ -1682,7 +1693,8 @@ export class UI {
 			return b.width && b.height ? b : null;
 		};
 		const hud = this.hud.getBoundingClientRect(), W = innerWidth;
-		const lines = [...document.querySelectorAll('.hud-center > *')].map((n) => box(n, true)).concat(box($('hud-boss'), false)).filter(Boolean);
+		const lines = [...document.querySelectorAll('.hud-center > *')].map((n) => box(n, true))
+			.concat(box($('hud-boss'), false), box($('hud-boss-dawn'), false)).filter(Boolean);
 		const top = Math.max(0, ...lines.map((r) => r.bottom)) + 4;
 		const side = (r) => r && r.bottom > top;
 		const left = Math.max(8, ...[...document.querySelectorAll('.hud-left > *')].map((n) => box(n, true)).filter(side).map((r) => r.right + 8));
