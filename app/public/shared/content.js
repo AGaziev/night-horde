@@ -36,6 +36,22 @@ export const BOSS_TIMES = [...BOSS_SCHEDULE, FINAL_BOSS.at];
 export const BOSS_HP = { k: 0.38, pow: 0.9, solo: 0.75, slot: [1.2, 3.1, 4.2, 3.4, 2] };
 export const bossHpScale = (seconds, players, slot = -1) => BOSS_HP.k * enemyHpScale(seconds, players) ** BOSS_HP.pow * (players > 1 ? 1 : BOSS_HP.solo)
 	* (BOSS_HP.slot[slot] ?? 1);
+// #199/#206 «Мера силы»: regular bosses (slots 0–3; never the Lord) follow the team's real damage instead of the group curve.
+// solo = the solo boss of this slot (bossHpScale for one hero × the mode hp for one); base = solo × (n + 1) / 2 for n heroes
+// (Diablo II «players X»). The first boss has solo × n^firstPow. Every next one: damage the team dealt to the previous
+// regular boss per second an alive hero stood within `near` px of it (at least minNear s) × sec[slot] × n^groupPow
+// × def.hp / ref — the single-target damage the team showed, grown to the next slot and held for ~40 s of fighting
+// (sec and the powers are fit on the human bot, pm/balance-199.md).
+// A fast kill makes the next boss tougher, a slow one softer; the result stays within [floor, cap] × base.
+export const BOSS_POWER = { firstPow: 0.9, sec: [0, 86, 68, 68], groupPow: 0.4, ref: 2475, near: 400, minNear: 10, floor: 0.6, cap: 4 };
+export const bossPowerHp = (slot, soloHp, defHp, prev, players = 1) => {
+	const P = BOSS_POWER, n = Math.max(1, players);
+	if (slot < 0 || slot >= P.sec.length) return null;
+	if (slot === 0 || !prev) return soloHp * n ** P.firstPow;
+	const base = soloHp * (n + 1) / 2;
+	const want = prev.dealt / Math.max(P.minNear, prev.near) * P.sec[slot] * n ** P.groupPow * defHp / P.ref;
+	return Math.min(P.cap * base, Math.max(P.floor * base, want));
+};
 
 export const xpForNext = (level, players = 1) => Math.round((5 + (level - 1) * 8) * teamXpMul(players));
 
@@ -128,6 +144,19 @@ export const MODES = {
 	night: { id: 'night', name: 'Полная ночь', short: 'Ночь', seconds: RUN_SECONDS, xpMul: 1, hpMul: [1.8, 1.8, 2.16, 2.25], dmgMul: [0.65, 0.54, 0.48, 0.48] },
 	// v20: pairs at lunch ×0.85 → ×0.8 (overclocks replace embers, the pair fell to 17–22%).
 	lunch: { id: 'lunch', name: 'Обед', short: 'Обед', seconds: 10 * 60, xpMul: 1.5, hpMul: [1.9, 1.8, 2.16, 2.16], dmgMul: [0.75, 0.54, 0.45, 0.54] },
+};
+// #206: the ordinary horde (everything but bosses: waves, elites, specials, outposts, caravans, events) on top of the mode
+// multipliers, by players (index = players - 1, the last one for bigger groups). This is the win-rate lever that leaves
+// bosses alone: regular bosses follow BOSS_POWER, the Lord keeps bossHpScale × finaleHpMul and his attacks.
+// Calibrated in pm/balance-199.md: with «Мера силы» alone trios and quads won 58–60%, pairs and solo 25–33%;
+// solo stays at 1 — its wins are bound by the finale (#208), not by the horde.
+export const CROWD = {
+	night: { hp: [1, 1.15, 1.1, 1.15], dmg: [1, 1.15, 1.1, 1.15] },
+	lunch: { hp: [1, 1, 1.1, 1.15], dmg: [1, 1, 1.1, 1.15] },
+};
+export const crowdMul = (mode, key, players = 1) => {
+	const m = CROWD[mode]?.[key];
+	return m ? m[Math.min(Math.max(1, players), m.length) - 1] : 1;
 };
 export const MODE_IDS = Object.keys(MODES);
 export const DEFAULT_MODE = 'night';
@@ -1277,66 +1306,66 @@ export const forgeRecipe = (carrier, donor) => FORGE_RECIPES[duoKey(carrier, don
 // The artifact stays; an evolved weapon cannot join a duo, a weapon in a duo cannot evolve.
 export const EVOS = {
 	swarm: {
-		name: 'Рой светляков', icon: '❋', from: 'bolt', requires: 'echo', tags: ['proj'], color: '#ce93d8',
+		name: 'Рой светляков', hud: 'искры распадаются', icon: '❋', from: 'bolt', requires: 'echo', tags: ['proj'], color: '#ce93d8',
 		desc: '6 искр, попав, распадаются на 2 искорки', levels: [{ dmg: 19, cd: 0.55, count: 6, speed: 520, pierce: 1, split: 2 }],
 	},
 	crescent: {
-		name: 'Полумесяц', icon: '☽', from: 'whip', requires: 'might', tags: ['phys'], color: '#90caf9',
+		name: 'Полумесяц', hud: 'круг, лечит за убийства', icon: '☽', from: 'whip', requires: 'might', tags: ['phys'], color: '#90caf9',
 		desc: 'Удар по кругу; +1 здоровья за убийство (до 3/с)', levels: [{ dmg: 45, cd: 0.8, radius: 170, heal: 1, healCap: 3 }],
 	},
 	bladestorm: {
-		name: 'Ливень лезвий', icon: '✴', from: 'knives', requires: 'haste', tags: ['phys', 'proj'], color: '#eceff1',
+		name: 'Ливень лезвий', hud: '6 ножей по кругу', icon: '✴', from: 'knives', requires: 'haste', tags: ['phys', 'proj'], color: '#eceff1',
 		desc: 'Очередь из 6 ножей по кругу, пробивают строй', levels: [{ dmg: 18, cd: 0.9, count: 6, gap: 0.15, speed: 700, pierce: 6 }],
 	},
 	millstones: {
-		name: 'Жернова', icon: '⊚', from: 'orbit', requires: 'mail', tags: ['phys'], color: '#b0bec5',
+		name: 'Жернова', hud: 'два кольца молотов', icon: '⊚', from: 'orbit', requires: 'mail', tags: ['phys'], color: '#b0bec5',
 		desc: 'Два кольца молотов крутятся в разные стороны', levels: [{ dmg: 24, count: 6, radius: 85, radius2: 135, rps: 0.7, hitCd: 0.35, kb: 30 }],
 	},
 	tocsin: {
-		name: 'Набат', icon: '🔔', from: 'aura', requires: 'regen', tags: ['aoe'], color: '#ffe082',
+		name: 'Набат', hud: 'волна, лечит союзников', icon: '🔔', from: 'aura', requires: 'regen', tags: ['aoe'], color: '#ffe082',
 		desc: 'Мощный ореол; волна откидывает, союзники лечатся', levels: [{ dmg: 20, tick: 0.35, radius: 130, wave: 2, kb: 60, heal: 3 }],
 	},
 	tempest: {
-		name: 'Буревал', icon: '🌩', from: 'lightning', requires: 'crit', tags: ['shock'], color: '#80deea',
+		name: 'Буревал', hud: '5 молний, крит — цепь', icon: '🌩', from: 'lightning', requires: 'crit', tags: ['shock'], color: '#80deea',
 		desc: '5 молний; первая в ближайшего, крит перескакивает цепью', levels: [{ dmg: 36, cd: 1.1, strikes: 5, chain: 1, critChain: 2 }],
 	},
 	moonblade: {
-		name: 'Лунный серп', icon: '◐', from: 'sickle', requires: 'swift', tags: ['phys'], color: '#e1f5fe',
+		name: 'Лунный серп', hud: '4 серпа вокруг', icon: '◐', from: 'sickle', requires: 'swift', tags: ['phys'], color: '#e1f5fe',
 		desc: '4 серпа кружат по широкому эллипсу', levels: [{ dmg: 40, count: 4, rx: 300, ry: 200, rps: 0.3, hitCd: 0.5, r: 18 }],
 	},
 	fireworks: {
-		name: 'Салют', icon: '🎆', from: 'bomb', requires: 'magnet', tags: ['fire', 'aoe'], color: '#ffb74d',
+		name: 'Салют', hud: 'взрывы, опыт летит к вам', icon: '🎆', from: 'bomb', requires: 'magnet', tags: ['fire', 'aoe'], color: '#ffb74d',
 		desc: 'Большой взрыв с искрами; опыт с убитых летит к вам', levels: [{ dmg: 42, cd: 2.0, count: 2, radius: 100, fuse: 0.55, sparks: 5, sparkFrac: 0.25 }],
 	},
 	blizzard: {
-		name: 'Вьюга', icon: '🌨', from: 'frost', requires: 'hourglass', tags: ['cold', 'aoe'], color: '#b3e5fc',
+		name: 'Вьюга', hud: 'метель, заморозка', icon: '🌨', from: 'frost', requires: 'hourglass', tags: ['cold', 'aoe'], color: '#b3e5fc',
 		desc: 'Постоянная метель вокруг: холод, урон, заморозка', levels: [{ dmg: 10, tick: 0.5, radius: 200, slow: 0.5, pulse: 3, freeze: 0.8 }],
 	},
 	pitfall: {
-		name: 'Волчья яма', icon: '⊕', from: 'traps', requires: 'area', tags: ['phys', 'trap'], color: '#a1887f',
+		name: 'Волчья яма', hud: 'капкан держит всех', icon: '⊕', from: 'traps', requires: 'area', tags: ['phys', 'trap'], color: '#a1887f',
 		desc: 'Капкан взрывается и держит всех вокруг', levels: [{ dmg: 80, cd: 1.0, max: 10, radius: 30, blastR: 80, root: 2.5 }],
 	},
 	bastion: {
-		name: 'Бастион', icon: '🛡', from: 'ward', requires: 'vigor', tags: ['aoe'], color: '#ffd54f',
+		name: 'Бастион', hud: '4 заряда щита', icon: '🛡', from: 'ward', requires: 'vigor', tags: ['aoe'], color: '#ffd54f',
 		desc: '4 заряда щита, вспышка на каждом; союзник рядом получает заряд', levels: [{ charges: 4, cd: 5, burstDmg: 40, burstR: 140, kb: 80, share: 120 }],
 	},
 	firepath: {
-		name: 'Огненная тропа', icon: '☄', from: 'trail', requires: 'ember', tags: ['fire', 'aoe'], color: '#ff7043',
+		name: 'Огненная тропа', hud: 'огонь перекидывается', icon: '☄', from: 'trail', requires: 'ember', tags: ['fire', 'aoe'], color: '#ff7043',
 		desc: 'Огонь горит 5 с и жжёт сильнее; сгоревший враг поджигает соседей',
 		levels: [{ dmg: 10, every: 0.15, radius: 36, dur: 5, tick: 0.25, burn: 8, spread: 60, max: 40 }],
 	},
 	beacon: {
-		name: 'Маяк', icon: '✵', from: 'lantern', requires: 'luck', tags: ['aoe'], color: '#ffe082',
+		name: 'Маяк', hud: 'лучи метят: +40%, опыт ×1,5', icon: '✵', from: 'lantern', requires: 'luck', tags: ['aoe'], color: '#ffe082',
 		desc: 'Два вращающихся луча метят всех вокруг (+40%); помеченные дают ×1,5 опыта',
 		levels: [{ dmg: 16, tick: 0.1, range: 330, half: 14, rps: 0.5, beams: 2, mark: 0.4, markDur: 2.2, xpMul: 1.5 }],
 	},
 	banner: {
-		name: 'Знамя', icon: '⚑', from: 'spear', requires: 'bond', tags: ['phys', 'proj'], color: '#ef5350',
+		name: 'Знамя', hud: 'знамя: +20% урона рядом', icon: '⚑', from: 'spear', requires: 'bond', tags: ['phys', 'proj'], color: '#ef5350',
 		desc: 'Копьё втыкается знаменем: рядом +20% урона и +10% скорости всем',
 		levels: [{ dmg: 130, cd: 1.7, pierce: 99, width: 24, speed: 820, kb: 80, life: 6, radius: 200, dmgBuff: 0.2, speedBuff: 0.1 }],
 	},
 	quagmire: {
-		name: 'Трясина', icon: '♒', from: 'flask', requires: 'frostcore', tags: ['aoe'], color: '#80cbc4',
+		name: 'Трясина', hud: '3 ледяные лужи', icon: '♒', from: 'flask', requires: 'frostcore', tags: ['aoe'], color: '#80cbc4',
 		desc: '3 широкие ледяные лужи: холод 50%, сырость, урон',
 		levels: [{ dmg: 8, cd: 2.8, count: 3, radius: 80, duration: 5, tick: 0.35, slow: 0.5 }],
 	},

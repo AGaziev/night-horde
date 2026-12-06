@@ -25,8 +25,8 @@ for (const mode of ['night', 'lunch']) {
 	const fraction = .37; early.hp = early.maxHp * fraction;
 	for (const pid of [8, 7, 6, 5, 4]) r.removePlayer(pid);
 	const alive = [...r.heroes.values()];
-	const expectedHp = type => ENEMIES[type].hp * enemyHpScale(nt, 3) * r.modeHp * 1.5;
-	const expectedDmg = type => ENEMIES[type].dmg * enemyDmgScale(nt, 3) * r.modeDmg * 1.15;
+	const expectedHp = type => ENEMIES[type].hp * enemyHpScale(nt, 3) * r.modeHp * r.crowdHp * 1.5;
+	const expectedDmg = type => ENEMIES[type].dmg * enemyDmgScale(nt, 3) * r.modeDmg * r.crowdDmg * 1.15;
 	close(early.maxHp, expectedHp(ENEMY_TYPES[early.type]), 'late leave rescales existing guards at cohort time');
 	close(early.hp / early.maxHp, fraction, 'late leave preserves the damaged health fraction');
 	close(early.dmg, expectedDmg(ENEMY_TYPES[early.type]), 'late leave rescales damage at cohort time');

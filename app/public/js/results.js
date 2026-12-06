@@ -2,7 +2,7 @@ import { dailyLabel } from '/shared/daily.js';
 import { runClock } from '/shared/run-clock.js';
 // v23 results screen: group numbers, awards, the finale, a tab per player with small canvas charts, events,
 // plus the shareable text and PNG card. Data: `over.card` from the server (server/runlog.js, card()).
-import { modeOf, PLAYER_COLORS } from '/shared/content.js';
+import { modeOf, PLAYER_COLORS, EVENTS, EVENT_INDEX } from '/shared/content.js';
 import { sprites } from './sprites.js';
 
 function el(tag, cls, text) {
@@ -179,7 +179,9 @@ function finaleBlock(c, colorOf) {
 
 function eventsBlock(c) {
 	const ev = c.events ?? [], bosses = c.bosses ?? [];
-	if (!ev.length && !bosses.length) return null;
+	// #234: a fog still running at the end is not among the finished events, its xp is still shown.
+	const fog = (c.fogXp ?? 0) > 0 || ev.some(([name]) => name === EVENTS[EVENT_INDEX.fog]?.name);
+	if (!ev.length && !bosses.length && !fog) return null;
 	const s = sec('Боссы и события');
 	const rows = [
 		...bosses.map(([name, at, secs, absorbed]) => [at, name, secs !== null ? `убит за ${Math.round(secs)} с` : absorbed ? 'поглощён Владыкой' : 'не убит', secs !== null ? true : absorbed ? null : false]),
@@ -194,6 +196,10 @@ function eventsBlock(c) {
 		ul.appendChild(li);
 	}
 	s.appendChild(ul);
+	// #234: what standing in «Красный туман» gave: the xp of the enemies killed inside its circle (already doubled).
+	if (fog) {
+		s.appendChild(el('p', 'res-note res-fog', `Опыт из тумана: ${fmtNum(c.fogXp ?? 0)} — враги, убитые в круге тумана, дают опыт ×${EVENTS[EVENT_INDEX.fog].xpMul}.`));
+	}
 	return s;
 }
 
@@ -222,6 +228,10 @@ function renderPlayer(box, p, color) {
 	if (p.lord) num(fmtNum(p.lord), 'по Владыке');
 	if (p.drops) num(String(p.drops), 'обрыв связи');
 	box.appendChild(nums);
+	// #234: the evolutions of this hero this run, or how one is made.
+	const evos = (p.fused ?? []).filter(([, , kind]) => kind === 'evo').map(([, name]) => `«${name}»`);
+	box.appendChild(el('p', 'res-note res-evo', evos.length ? `★ Эволюции за забег: ${evos.join(', ')}`
+		: '★ Эволюций за забег не было: оружие 5 ур. + его артефакт дают эволюцию.'));
 
 	const ws = sec('Урон по оружию');
 	const max = Math.max(1, ...p.weapons.map((w) => w[1]));
