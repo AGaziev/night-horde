@@ -22,7 +22,7 @@ Room.prototype.start = function startLate() {
 };
 const step = Room.prototype.step;
 Room.prototype.step = function stepScripted(dt) {
-	const f = this.fin, h = this.heroes.get(1);
+	const f = this.fin, h = this.heroes.values().next().value; // the only hero (pids are not always 1)
 	this.dawnGiven ??= 0;
 	if (f?.lord && !f.lord.dead && h && this.state === 'play' && this.dawnGiven < 3 && this.time - f.fightAt >= T0 + this.dawnGiven * GAP) {
 		this.dawnMark(h);

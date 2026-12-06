@@ -186,6 +186,15 @@ console.log('Finale duel (client): needle spokes as a telegraph, phase roar, due
 		assert.ok(body.includes("if (arg === state.me) ui.toast(`Рассветная метка ×${arg2}: +${Math.round(arg2 * FINALE.dawnMark.per * 100)}% по Владыке`, 'info');"), 'my stack: a toast with its name and bonus');
 		const ui = fs.readFileSync(new URL('../public/js/ui.js', import.meta.url), 'utf8');
 		assert.ok(ui.includes("snap.dawn?.find((d) => d[0] === game.me)") && ui.includes('dawnText(dawnN, +dawn[2], this.dawnShort)'), 'the HUD line: mine');
+		// PR #300 review: a reconnect while the mark is on — its first snapshot already carries it, so the step-down of the
+		// name starts from a number there too (undefined < 2 is false: the loop used to be skipped, the seconds cut off).
+		assert.ok(ui.includes('this.dawnShort = dawnN ? this.dawnShort ?? 0 : 0;') && !/if \(!dawnN\) this\.dawnShort = 0;/.test(ui), 'the step-down is set on the first snapshot with a mark');
+		const loop = ui.slice(ui.indexOf("for (const n = $('hud-boss-dawn');"), ui.indexOf('}', ui.indexOf("for (const n = $('hud-boss-dawn');")) + 1);
+		const fit = new Function('$', 'dawnN', 'DAWN_NAMES', 'set', `const ui = { dawnShort: this.dawnShort, set }; (function () { ${loop.replaceAll('this.', 'ui.').replace('dawnLine()', 'ui.dawnShort')} }).call(ui); return ui.dawnShort;`);
+		// A node 213 px wide and text that needs 236 px with the full name, 205 with «Рассв.», 120 with numbers only.
+		const node = { clientWidth: 213, get scrollWidth() { return [236, 205, 120][this.short]; }, short: 0 };
+		const short = fit.call({ dawnShort: 0 }, () => node, 3, ['a', 'b', ''], (id, k, v) => { node.short = v; });
+		assert.equal(short, 1, 'a fresh UI after a reconnect steps down to «Рассв. метка» on a narrow bar');
 		const src = ui.slice(ui.indexOf('const DAWN_NAMES'), ui.indexOf('// #229: the same clock'));
 		const { dawnText } = await import('data:text/javascript,' + encodeURIComponent(`const FINALE = ${JSON.stringify({ dawnMark: FINALE.dawnMark })};\n${src}`));
 		assert.equal(dawnText(2, 4.2), '☀ Рассветная метка ×2 · +16% · 5 с', 'stacks, bonus, seconds');

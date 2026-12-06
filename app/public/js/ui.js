@@ -1432,7 +1432,8 @@ export class UI {
 		// #292: my «Рассветная метка» — stacks, what they give and the time left — under his bar, not on my name.
 		const dawn = boss && snap.dawn?.find((d) => d[0] === game.me);
 		const dawnN = dawn ? Math.min(FINALE.dawnMark.max, dawn[1] | 0) : 0;
-		if (!dawnN) this.dawnShort = 0;
+		// The first snapshot may already carry it (a reconnect while it is on): start from the full name then too.
+		this.dawnShort = dawnN ? this.dawnShort ?? 0 : 0;
 		const dawnLine = () => dawnText(dawnN, +dawn[2], this.dawnShort);
 		this.set('hud-boss-dawn', 'hidden', !dawnN);
 		this.set('hud-boss-dawn', 'text', dawnN ? dawnLine() : '');

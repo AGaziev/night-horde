@@ -1,6 +1,7 @@
 // #292: frames of «Рассветная метка» from the hero's screen on desktop (1280×800), phones (390×844 and 320×568, touch,
 // DPR 2) and a landscape phone (844×390), on the real server and client (pm/finale-dawn-scene.mjs): the toast with its
-// name and bonus at ×1, ×2, ×3, the HUD line under the Lord's bar with the stacks and the seconds, and gone once it runs out.
+// name and bonus at ×1, ×2, ×3, the HUD line under the Lord's bar with the stacks and the seconds, the same line after a
+// reconnect while the mark is on (its first snapshot already carries it), and gone once it runs out.
 // PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs REVIEW_OUTPUT=/tmp/finale-dawn [VIEWS=desktop,390,320,844] node pm/finale-dawn-browser.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -65,6 +66,15 @@ try {
 				await p.screenshot({ path: path.join(out, `${view}-x${n}.png`) });
 				r.frames.push({ id: `x${n}`, want, ...(await state(p)) });
 			}
+			// Reconnect while the mark is on: the first snapshot of a fresh page already carries it (no stack gained, no toast).
+			await p.reload(); await p.waitForFunction(() => window.__nh?.game.running && window.__nh.net.connected);
+			// A solo run waits on the pause screen after a reconnect: «Продолжить», as the player would.
+			await p.locator('#pause-resume').click({ timeout: 8000 });
+			await p.waitForFunction(() => __nh.game.latest()?.fin);
+			await p.waitForFunction(() => !document.getElementById('hud-boss-dawn').hidden, null, { timeout: 8000 });
+			await wait(250);
+			await p.screenshot({ path: path.join(out, `${view}-reconnect.png`) });
+			r.frames.push({ id: 'reconnect', ...(await state(p)) });
 			await p.waitForFunction(() => document.getElementById('hud-boss-dawn').hidden, null, { timeout: 12000 });
 			await wait(200);
 			await p.screenshot({ path: path.join(out, `${view}-gone.png`) });
@@ -78,7 +88,10 @@ try {
 fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify({ errors, results }, null, 1) + '\n');
 assert.deepEqual(errors, [], 'no page errors');
 for (const r of results) {
-	for (const f of r.frames.filter((x) => x.id !== 'gone')) {
+	const back = r.frames.find((x) => x.id === 'reconnect');
+	assert.ok(back.stacks >= 1 && new RegExp(`^☀ (Рассветная метка |Рассв\\. метка )?×${back.stacks} · \\+${back.stacks * 8}% · [1-6] с$`).test(back.line ?? ''), `${r.view} reconnect: the HUD line (${back.line})`);
+	assert.ok(!back.clipped && back.inView && !back.covers.length, `${r.view} reconnect: stacks, bonus and seconds seen whole`);
+	for (const f of r.frames.filter((x) => /^x\d$/.test(x.id))) {
 		const n = +f.id.slice(1);
 		assert.equal(f.stacks, n, `${r.view} ${f.id}: stacks in the snapshot`);
 		assert.match(f.line ?? '', new RegExp(`^☀ (Рассветная метка |Рассв\\. метка )?×${n} · \\+${n * 8}% · [1-6] с$`), `${r.view} ${f.id}: the HUD line`);
