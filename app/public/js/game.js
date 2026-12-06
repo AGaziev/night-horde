@@ -1294,7 +1294,7 @@ export class Game {
 		for (const ev of msg.fx) {
 			if (!Array.isArray(ev)) continue;
 			this.telegraphEvent(ev);
-			if (ev[0] === 'mid') this.onEvent('mid', ev[2] | 0);
+			if (ev[0] === 'mid') this.onEvent('mid', ev[2] | 0, +ev[1] || 0);
 		}
 		this.fxTm = null;
 	}
@@ -1440,7 +1440,7 @@ export class Game {
 				break;
 			case 'mid': // #208 «Полночь»: the arena goes dark, run to the light
 				this.telegraphEvent(ev);
-				this.onEvent('mid', ev[2] | 0);
+				this.onEvent('mid', ev[2] | 0, +ev[1] || 0);
 				break;
 			case 'lastw': // #264 «Последний вальс» begins; 'lfloor': the kill floor held a blow back
 			case 'lfloor':
