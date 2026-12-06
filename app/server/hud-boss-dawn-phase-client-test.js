@@ -41,6 +41,7 @@ try {
 	r.start();
 	r.time = r.finPlan.pre - 1; r.bossIdx = r.bossAt.length - 1; r.events.next = Infinity;
 	r.hurtPlayer = () => {};
+	r.grantOffer = () => {}; // a level-up offer stops the solo clock, and the Lord would never come out
 	for (let i = 0; i < 60 * 20 && !(r.fin?.lord && r.time >= r.fin.lord.immuneT); i++) r.tick(1 / 20);
 	const L = r.fin.lord, h = r.heroes.get(1);
 	assert.ok(L, 'the Lord is out');
