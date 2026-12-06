@@ -643,6 +643,13 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			} else if (arg === 3 && arg2) ui.toast('Тьма смыкается — арена тесная, держите строй', 'info');
 			break;
 		// #208 «Полночный вальс».
+		// #264: a toast, not a banner — the banner is Midnight's, which comes with it.
+		case 'lastw':
+			ui.toast('Выстойте «Последний вальс» и добейте', 'info'); // #264: short enough for one line on 320×568
+			break;
+		case 'lfloor':
+			ui.toast(`${Math.round(FINALE.killFloor * 100)}% добьёте после «Последнего вальса»`, 'info');
+			break;
 		case 'mid':
 			ui.banner(...midnightBanner(arg2 || FINALE.atk.midnight.warn, performance.now())); // #263: not replaced for its windup
 			ui.toast(arg > 2 ? 'В островке света помещаются двое — третий гасит свет' : 'Встаньте в золотой круг до удара', 'info');

@@ -321,13 +321,16 @@ assert.equal(PROTO, 39); // #208 the waltz telegraphs
 		assert.ok(close(r.hurtEnemy(lord, 100, b), 100, 0.01), 'far: plain');
 		assert.ok(fxOf(r, 'lopen').some((f) => f[5] === O.r), 'the open fx with its radius');
 		// No new strike in the window but «Отмашка» in its last slap.warn s; the slap is a disc of slap.r.
-		const kinds = () => ['lcue'].reduce((s, k) => s + fxOf(r, k).length, 0);
+		const kinds = () => fxOf(r, 'lcue').filter((f) => f[2] !== 'slap').length;
+		const c0 = fxOf(r, 'lcue').length;
 		const k0 = kinds(), s0 = fxOf(r, 'warn').length;
 		run(r, O.t - A.slap.warn - 0.25, null, true); // the window opened ~0.1 s ago
 		assert.ok(kinds() === k0 && fxOf(r, 'warn').length === s0, 'nothing in the first part of the window');
 		run(r, 0.2, null, true);
 		const sl = fxOf(r, 'warn').slice(s0).find((f) => f[4] === A.slap.r);
 		assert.ok(sl && sl[5] >= WARN_MIN, `the slap is warned: ${sl}`);
+		// #262: «Отмашка» has its own windup sound, sent with its telegraph, where he stands.
+		assert.deepEqual(fxOf(r, 'lcue').slice(c0).map((f) => f.slice(1)), [['lcue', 'slap', Math.round(lord.x), Math.round(lord.y)]], 'the slap\'s own sound');
 		assert.ok(close(r.hurtEnemy(lord, 100, a), 100, 0.01), 'the bonus is over when the slap winds up');
 		a.x = lord.x + 60; a.y = lord.y; // greedy: stays at him
 		got.length = 0;
@@ -612,7 +615,13 @@ assert.equal(PROTO, 39); // #208 the waltz telegraphs
 		lord.bs = 0; lord.atkAt = r.time; lord.immuneT = 0;
 		run(r, dt);
 		assert.ok(r.fin.lastWaltz === 1 && fxOf(r, 'mid').length === 1, 'the last waltz begins with Midnight');
+		// #264: it is named once, right after its Midnight (whose banner it must not cut).
+		const order = [...r.msgs.filter((m) => m.t === 's').flatMap((m) => m.fx), ...r.fx].map((f) => f[0]).filter((k) => k === 'mid' || k === 'lastw');
+		assert.deepEqual(order, ['mid', 'lastw'], 'named after its Midnight');
+		assert.equal(fxOf(r, 'lfloor').length, 0, 'nothing held back yet');
 		assert.equal(r.hurtEnemy(lord, lord.maxHp, h), 0, 'the floor holds while it is danced');
+		assert.equal(r.hurtEnemy(lord, lord.maxHp, h), 0);
+		assert.equal(fxOf(r, 'lfloor').length, 1, '#264: the floor says why, once a fight');
 		assert.ok(run(r, 12, () => r.fin.lastWaltz === 2), 'danced');
 		assert.ok(fxOf(r, 'lring').length === 1 && lord.bonusR === 0 && lord.bonusMul === O.lastMul, 'out, in, then the long window');
 		h.x = lord.x + 700; h.y = lord.y;
@@ -649,12 +658,14 @@ assert.equal(PROTO, 39); // #208 the waltz telegraphs
 		{
 			const [q, lq] = late((q, lq) => { q.time = end(q) - q.lastWaltzNeed() + 1; lq.hp = lq.maxHp * FINALE.killFloor; });
 			assert.equal(q.fin.lastWaltz, 0, 'no waltz that cannot end before the dawn');
+			assert.equal(fxOf(q, 'lastw').length, 0, 'none named');
 			assert.ok(q.hurtEnemy(lq, lq.maxHp, hero(q, 1)) > 0 && lq.dead, 'and he falls to the next blow');
 		}
 		// The usual path is untouched: early in the rage, at full hp, he keeps dancing his combos.
 		{
 			const [q] = late((q) => { q.time = q.fin.fightAt + 50; });
 			assert.ok(q.fin.lastWaltz === 0 && q.fin.combos === 1, 'a usual combo');
+			assert.equal(fxOf(q, 'lastw').length, 0, 'not named a last waltz');
 		}
 	}
 	// A group's rage closes the ring to rageRing; the wall brings everyone in; a solo arena keeps its size.
