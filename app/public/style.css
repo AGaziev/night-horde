@@ -912,10 +912,13 @@ input[type="text"]:focus { border-color: var(--accent); }
 	.hud-icons-small .hud-icon { width: 22px; height: 22px; font-size: 11px; }
 }
 /* «Блок», «Контроль, с» and «Слаженность» rows start right of the sound button on phones; a narrowed boss bar keeps
-   its name on one line. */
+   its name on one line. #290: the name gives way (an ellipsis), the Lord's phase never does («Владыка н… · фаза 2» on
+   568×320 instead of «Владыка ночи · ф…»). */
 @media (max-width: 560px), (max-height: 500px) {
 	#hud-support { padding-left: 46px; }
-	.hud-boss-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.8rem; letter-spacing: 0.02em; }
+	.hud-boss-name { display: flex; justify-content: center; min-width: 0; white-space: nowrap; font-size: 0.8rem; letter-spacing: 0.02em; }
+	.hud-boss-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+	.hud-boss-phase { flex: none; }
 }
 @keyframes toast {
 	0% { opacity: 0; transform: translateY(-8px); }
