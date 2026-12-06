@@ -67,7 +67,7 @@ try {
 // Source guards: one clock everywhere on the results screen.
 const ui = fs.readFileSync(new URL('../public/js/ui.js', import.meta.url), 'utf8');
 const results = fs.readFileSync(new URL('../public/js/results.js', import.meta.url), 'utf8');
-assert.match(ui, /import \{ runClock \} from '\/shared\/run-clock\.js';/);
+assert.match(ui, /import \{ runClock(, runEarly)? \} from '\/shared\/run-clock\.js';/);
 assert.match(ui, /export function fmtTime\(sec\) \{ return runClock\(sec\); \}/);
 assert.match(ui, /\$\{msg\.win \? 'Вы продержались' : 'Продержались'\} \$\{runClock\(msg\.time, len\)\} из \$\{runClock\(len\)\}/);
 assert.match(results, /import \{ runClock \} from '\/shared\/run-clock\.js';/);
