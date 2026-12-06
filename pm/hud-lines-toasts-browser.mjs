@@ -54,7 +54,7 @@ try {
 			await A.screenshot({ path: path.join(out, `${tag}.png`) });
 			const covers = [...new Set(m.toasts.flatMap((t) => Object.entries(m.rows).filter(([, r]) => hit(t, r)).map(([k]) => k)))];
 			const head = m.H / 2 - 18, low = Math.round(Math.max(0, ...m.toasts.map((t) => t.y + t.h)));
-			const onHero = m.toasts.some((t) => t.y + t.h > head - 40 && t.x < m.W / 2 + 30 && t.x + t.w > m.W / 2 - 30);
+			const onHero = m.toasts.some((t) => t.y + t.h > head - 40 && t.y < m.H / 2 + 24 && t.x < m.W / 2 + 30 && t.x + t.w > m.W / 2 - 30);
 			const R = (b) => ({ x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.w), h: Math.round(b.h) });
 			const place = await A.evaluate(() => { const t = document.getElementById('toasts'); return { side: t.dataset.side || '', lines: t.dataset.lines || '', count: t.dataset.count || '' }; });
 			results.push({ tag, view: name, full: !!full, scene, place, rows: Object.fromEntries(Object.entries(m.rows).map(([k, b]) => [k, R(b)])), shown: m.toasts.length, covers, onHero, low, head: Math.round(head), toasts: m.toasts.map((t) => ({ x: Math.round(t.x), y: Math.round(t.y), w: Math.round(t.w), h: Math.round(t.h) })) });

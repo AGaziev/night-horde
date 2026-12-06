@@ -188,6 +188,8 @@ export class UI {
 		box.appendChild(n);
 		while (box.children.length > 4) box.firstChild.remove();
 		setTimeout(() => n.remove(), 3300);
+		// #287: a long toast may need another band on a portrait phone.
+		this.toastsDirty = true; this.placeToasts();
 	}
 
 	// #263: banners go through a queue — each is shown at least its hold, the finale's Midnight its whole windup.
@@ -1460,36 +1462,59 @@ export class UI {
 			const b = n.firstChild && !whole ? r.getBoundingClientRect() : n.getBoundingClientRect();
 			return b.width && b.height ? b : null;
 		};
-		const W = innerWidth, gap = 4, limit = innerHeight / 2 - 58;
+		// 40 px above the hero's head (#128); on a short portrait above a two-line chat bubble over him, 209 px on 320×568
+		// (#144).
+		const W = innerWidth, gap = 4, limit = innerHeight / 2 - (matchMedia('(max-height: 620px)').matches ? 75 : 58);
 		const column = [...document.querySelectorAll('.hud-left > *')].map((n) => shownBox(n)).filter(Boolean);
 		const support = shownBox($('hud-support'));
 		const parts = [...column, support, ...[...document.querySelectorAll('.hud-center > *, .hud-challenge > *')].map((n) => shownBox(n)),
 			shownBox($('hud-allies'), true), shownBox($('hud-pause'), true), shownBox($('hud-caravan'), true), shownBox(boss, true)].filter(Boolean);
 		// A toast is 0.78rem × 1.25 per line plus a 6 px frame above and below; toasts stand 6 px apart (style.css, #128).
-		// A short portrait keeps every toast on one line (#144).
-		const maxLines = matchMedia('(max-height: 620px)').matches ? 1 : 3;
-		const fit = (room) => {
-			for (const [count, lines] of [[2, 3], [2, 2], [1, 3], [2, 1], [1, 2], [1, 1]]) {
-				if (lines <= maxLines && count * (lines * 15.6 + 12) + (count - 1) * 6 <= room) return { count, lines, cap: count * lines };
-			}
-			return { count: 1, lines: 1, cap: 0 };
-		};
+		const fits = (room) => [[2, 3], [2, 2], [1, 3], [2, 1], [1, 2], [1, 1]]
+			.filter(([count, lines]) => count * (lines * 15.6 + 12) + (count - 1) * 6 <= room).map(([count, lines]) => ({ count, lines }));
 		// The bands of [x0, x1] free of the parts crossing it, from the top of the screen down to `limit`.
 		const band = (x0, x1, side) => {
 			const hits = parts.filter((r) => r.left < x1 && r.right > x0);
 			return [18, ...hits.map((r) => r.bottom + gap)].filter((y) => y < limit && !hits.some((r) => r.top - gap < y && r.bottom + gap > y))
-				.map((y) => ({ x0, x1, side, top: y, ...fit(Math.min(limit, ...hits.filter((r) => r.top >= y).map((r) => r.top - gap)) - y) }));
+				.flatMap((y) => fits(Math.min(limit, ...hits.filter((r) => r.top >= y).map((r) => r.top - gap)) - y).map((f) => ({ x0, x1, side, top: y, ...f })));
 		};
 		const left = Math.max(0, ...column.map((r) => r.right)) + 8;
-		const options = [...band(16, W - 16, false), ...(W - 8 - left >= Math.min(150, W * 0.45) ? band(left, W - 8, true) : [])];
-		const best = options.reduce((a, b) => (b.cap > a.cap || (b.cap === a.cap && b.top < a.top - 0.5) ? b : a),
-			{ cap: -1, top: Infinity, count: 1, lines: 1, x0: 16, x1: W - 16 });
+		// #287: what one toast reads (its text lines × its text width inside the 10 px frame) up to what the longest toast
+		// on screen needs: its one-line width and a quarter more for the words that wrap («Начался финал. Незачищенные
+		// аванпосты закрыты, общая награда упущена» does not fit three lines of 190 px). The band that shows the toasts
+		// on screen (two at most; one on a short portrait with a boss bar, #144) wins, then the one that reads most, then
+		// the one with more toasts, then the upper one.
+		this.toastsCtx ??= document.createElement('canvas').getContext?.('2d') ?? null;
+		const ctx = this.toastsCtx;
+		const ENOUGH = !ctx ? 0 : Math.max(0, ...[...list.querySelectorAll('.toast')].map((n) => {
+			const cs = getComputedStyle(n); ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+			return ctx.measureText(n.textContent).width * 1.25;
+		}));
+		const read = (o) => Math.min(ENOUGH, o.lines * (o.x1 - o.x0 - 20));
+		const want = matchMedia('(max-height: 620px)').matches && !boss.hidden ? 1 : Math.max(1, Math.min(2, list.children.length));
+		const rank = (o) => [Math.min(want, o.count), read(o), o.count, -o.top];
+		const better = (b, a) => { const x = rank(b), y = rank(a); for (let i = 0; i < 4; i++) if (Math.abs(x[i] - y[i]) > 0.5) return x[i] > y[i]; return false; };
+		const pick = (list) => list.reduce((a, b) => (better(b, a) ? b : a), { top: Infinity, count: 1, lines: 0, x0: 16, x1: W - 16 });
+		let best = pick([...band(16, W - 16, false), ...(W - 8 - left >= Math.min(150, W * 0.45) ? band(left, W - 8, true) : [])]);
+		// When no band above the hero reads the longest toast whole (320×568 in the finale: the Lord's bar, the column and
+		// the head leave two lines beside the column), the toasts stand under the hero, 12 px under his feet, above the
+		// command row and the dash, right of the sound buttons.
+		if (read(best) < ENOUGH || best.count < want) {
+			const y0 = innerHeight / 2 + 36;
+			const below = ['snd', 'hud-marks', 'hud-dash', 'hud-item', 'hud-down', 'chat-toggle'].map((id) => shownBox($(id), true)).filter(Boolean);
+			const y1 = Math.min(innerHeight - 8, ...below.filter((r) => r.left < W / 2 + 30 && r.right > W / 2 - 30 && r.bottom > y0).map((r) => r.top - 6));
+			const side = below.filter((r) => r.top < y1 && r.bottom > y0 && !(r.left < W / 2 + 30 && r.right > W / 2 - 30));
+			const x0 = Math.max(8, ...side.filter((r) => r.right <= W / 2).map((r) => r.right + 8));
+			const x1 = Math.min(W - 8, ...side.filter((r) => r.left >= W / 2).map((r) => r.left - 8));
+			const under = pick(fits(y1 - y0).map((f) => ({ x0, x1, side: 'below', top: y0, ...f })));
+			if (better(under, best)) best = under;
+		}
 		const top = Number.isFinite(best.top) ? best.top : 132;
 		root.style.setProperty('--hud-toasts-top', `${Math.round(top)}px`);
 		if (best.side) {
 			root.style.setProperty('--hud-toasts-left', `${Math.round(best.x0)}px`);
 			root.style.setProperty('--hud-toasts-width', `${Math.round(best.x1 - best.x0)}px`);
-			list.dataset.side = 'right';
+			list.dataset.side = best.side === 'below' ? 'below' : 'right';
 		} else delete list.dataset.side;
 		list.dataset.lines = String(best.lines); list.dataset.count = String(best.count);
 	}
