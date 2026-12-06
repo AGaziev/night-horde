@@ -561,9 +561,9 @@ console.log('over/again/leave: ok');
 		assert.equal(MAX_PASSIVES, 6);
 		const r = mkRoom();
 		const h = r.heroes.get(1);
-		// v27: six weapons with no duo pair among them (v24 duos + v26 weapons have no duos), six artifacts without evolutions
-		h.weapons = new Map(['orbit', 'flask', 'sickle', 'traps', 'lantern', 'ward'].map((id) => [id, { lvl: 2, t: 0 }])); // no duo pairs
-		h.passives = new Map(['crit', 'might', 'haste', 'regen', 'magnet', 'echo'].map((id) => [id, 1])); // no evolution pairs
+		// v27: six weapons with no duo pair among them, six artifacts without evolutions (#231: Серп + Капканы became a duo)
+		h.weapons = new Map(['bolt', 'knives', 'frost', 'trail', 'prism', 'ward'].map((id) => [id, { lvl: 2, t: 0 }])); // no duo pairs
+		h.passives = new Map(['crit', 'might', 'swift', 'regen', 'magnet', 'area'].map((id) => [id, 1])); // no evolution pairs
 		r.recalcMods(h);
 		for (let k = 0; k < 100; k++) {
 			for (const c of r.makeChoices(h)) {

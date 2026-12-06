@@ -2,7 +2,8 @@
 // fx packed into a token string. Shared by the client decoder and server/snapshot-codec.js.
 // Format reference: DESIGN.md, «Снимок s».
 
-export const PROTO = 40; // #208 wave 2 «Капкан»: a caught hero stands and tugs (`tug`); older pages would keep walking — they reload.
+export const PROTO = 41; // #231 wave 1 duos: rods (`pol`), stun/statue bits, per-hero dash cooldown (`mob[4]`).
+// 40: #208 wave 2 «Капкан»: a caught hero stands and tugs (`tug`); older pages would keep walking — they reload.
 // 39: #208 «Полночный вальс»: rings, cones, spirals and light islands only a new page draws; older pages reload.
 // 38: #151 items: the active item button sends `use`; older pages have no button and reload.
 // 37: Run maps (Issue #34): the client predicts «Гиблая топь» pools; older pages reload.

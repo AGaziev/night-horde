@@ -948,6 +948,40 @@ export const SPAWN_DISTANCE = { min: 520, max: 680 };
 // Deterministic visual formulas shared by server and client.
 export const orbitAngle = (gameTime, rps, index, count) => gameTime * rps * Math.PI * 2 + (index * Math.PI * 2) / count;
 
+// «Громовые вешки» (#231): arcs of one owner's net, shared by the server (damage) and the client (drawing).
+// nodes: [{x, y, hero}] (planted poles and living heroes); every node links to its 2 nearest within reach (hero–hero
+// within allyReach), the shortest `max` links win. Returns [[i, j], ...] indices into nodes.
+export function poleArcs(nodes, reach, allyReach = reach, max = 6) {
+	const cand = [];
+	for (let i = 0; i < nodes.length; i++) {
+		const near = [];
+		for (let j = 0; j < nodes.length; j++) {
+			if (i === j) continue;
+			const a = nodes[i], b = nodes[j];
+			const lim = a.hero && b.hero ? allyReach : reach;
+			const d2 = (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
+			if (d2 <= lim * lim) near.push([d2, j]);
+		}
+		near.sort((p, q) => p[0] - q[0]);
+		for (const [d2, j] of near.slice(0, 2)) cand.push([d2, Math.min(i, j), Math.max(i, j)]);
+	}
+	cand.sort((p, q) => p[0] - q[0] || p[1] - q[1] || p[2] - q[2]);
+	const out = [], seen = new Set();
+	for (const [, i, j] of cand) {
+		const k = i * 1024 + j;
+		if (seen.has(k)) continue;
+		seen.add(k);
+		out.push([i, j]);
+		if (out.length >= max) break;
+	}
+	return out;
+}
+// Net nodes of a pole owner: its poles first (oldest first), then living heroes ordered by pid — the same on both sides.
+export const poleNodes = (poles, heroes) => [
+	...poles.map((p) => ({ x: p.x, y: p.y, hero: false })),
+	...heroes.slice().sort((a, b) => (a.pid > b.pid ? 1 : a.pid < b.pid ? -1 : 0)).map((h) => ({ x: h.x, y: h.y, hero: true, pid: h.pid })),
+];
+
 // --- Wave 0/1 systems ---
 
 // Duos (5.8): two weapons of one player, both at level ≥ DUO_MIN_LEVEL, fuse into a new weapon with its own
@@ -1256,12 +1290,57 @@ export const DUOS = {
 			{ dmg: 7, tick: 0.45, radius: 120, count: 4, bladeDmg: 21, ring: 110, rps: 0.7, hitCd: 0.4, pull: 35 },
 			{ dmg: 9, tick: 0.4, radius: 130, count: 5, bladeDmg: 25, ring: 120, rps: 0.75, hitCd: 0.4, pull: 40 },
 		],
+	},	// #231 wave 1: each rule changes how the run is played, not only its damage (Issue #231, design + plan comments).
+	thundermarks: {
+		name: 'Громовые вешки', icon: '☈', parts: ['spear', 'lightning'], tags: ['phys', 'proj', 'shock'], sprite: 'icon_duo_rods.png', offerPull: false,
+		desc: 'Копьё втыкается вешкой: между вешками, вами и союзниками бьют дуги, а Гроза разряжает всю сеть',
+		// poles: planted spears kept; reach / allyReach: longest arc (hero–hero arcs use allyReach); arcW: half-width of an arc.
+		levels: [
+			{ dmg: 52, cd: 2.0, speed: 740, width: 18, pierce: 8, kb: 60, poles: 3, poleLife: 6, reach: 280, allyReach: 280, arcDmg: 9, arcTick: 0.3, arcW: 8, stun: 0.2, stunCd: 1.5, maxArcs: 6, strikeCd: 1.8, strikeDmg: 30 },
+			{ dmg: 66, cd: 1.9, speed: 740, width: 18, pierce: 10, kb: 60, poles: 3, poleLife: 6, reach: 300, allyReach: 280, arcDmg: 12, arcTick: 0.3, arcW: 8, stun: 0.2, stunCd: 1.5, maxArcs: 6, strikeCd: 1.6, strikeDmg: 38 },
+			{ dmg: 100, cd: 1.7, speed: 740, width: 18, pierce: 99, kb: 60, poles: 4, poleLife: 6, reach: 320, allyReach: 280, arcDmg: 26, arcTick: 0.3, arcW: 8, stun: 0.2, stunCd: 1.5, maxArcs: 6, strikeCd: 1.4, strikeDmg: 72 },
+		],
+	},
+	nighthunter: {
+		name: 'Ночной ловчий', icon: '⛓', parts: ['sickle', 'traps'], tags: ['phys', 'proj', 'trap'], sprite: 'icon_duo_hunter.png', offerPull: false,
+		desc: 'Серп-крюк вытаскивает стрелка или элиту из строя в капкан у ваших ног; цель на крючке получает больше урона от всех',
+		levels: [
+			{ dmg: 30, cd: 1.5, count: 1, range: 320, speed: 760, pull: 240, pullTime: 0.25, mark: 0.25, markDur: 3, trapDmg: 68, trapRoot: 1.6, trapR: 32, trapSplash: 46, trapMax: 6, eliteRoot: 0.6, bossSlow: 0.4, bossSlowDur: 0.8 },
+			{ dmg: 40, cd: 1.4, count: 1, range: 340, speed: 760, pull: 240, pullTime: 0.25, mark: 0.30, markDur: 3, trapDmg: 75, trapRoot: 1.8, trapR: 32, trapSplash: 54, trapMax: 7, eliteRoot: 0.6, bossSlow: 0.4, bossSlowDur: 0.8 },
+			{ dmg: 52, cd: 1.3, count: 2, range: 360, speed: 760, pull: 260, pullTime: 0.25, mark: 0.35, markDur: 3, trapDmg: 95, trapRoot: 2.0, trapR: 34, trapSplash: 62, trapMax: 8, eliteRoot: 0.6, bossSlow: 0.4, bossSlowDur: 0.8 },
+		],
+	},
+	icefortress: {
+		name: 'Ледяная крепость', icon: '❆', parts: ['orbit', 'frost'], tags: ['phys', 'cold', 'aoe'], sprite: 'icon_duo_fortress.png', offerPull: false,
+		signaturePower: 1.9, // own blades skip statues, so the crowd takes fewer hits (pm/duo-bench.mjs)
+		desc: 'Ледяные клинки замораживают обычных врагов в статуи: вокруг вас стена изо льда, союзники прячутся внутри',
+		// freezeHit: damage factor of the touch that makes a statue; crumble: the burst when a statue runs out.
+		levels: [
+			{ dmg: 18, count: 3, radius: 95, rps: 0.6, hitCd: 0.45, freezeHit: 0.3, crumble: 36, statue: 2.0, maxStatues: 8, eliteSlow: 0.4, eliteSlowDur: 1.5, thawR: 50, thawSlow: 0.3, thawSlowDur: 1.2 },
+			{ dmg: 24, count: 4, radius: 100, rps: 0.6, hitCd: 0.45, freezeHit: 0.3, crumble: 48, statue: 2.4, maxStatues: 10, eliteSlow: 0.4, eliteSlowDur: 1.5, thawR: 50, thawSlow: 0.3, thawSlowDur: 1.2 },
+			{ dmg: 30, count: 5, radius: 110, rps: 0.6, hitCd: 0.45, freezeHit: 0.3, crumble: 60, statue: 2.8, maxStatues: 12, eliteSlow: 0.4, eliteSlowDur: 1.5, thawR: 50, thawSlow: 0.3, thawSlowDur: 1.2 },
+		],
+	},
+	firestep: {
+		name: 'Огненный рывок', icon: '⇢', parts: ['whip', 'trail'], tags: ['phys', 'fire'], sprite: 'icon_duo_firedash.png', offerPull: false,
+		signaturePower: 2.6, // no walking trail: the fire comes from the dash; the blade alone still beats the parts (pm/duo-bench.mjs with and without DASH=1)
+		desc: 'Дуга клинка; рывок прорубает горящий коридор, оставляет огненную борозду и бьёт кольцом на приземлении. Рывок готов через 6/5/4 с',
+		// dashCd replaces DASH.cooldown for the owner; pathW: corridor width; trailEvery: px between fire patches.
+		levels: [
+			{ dmg: 24, cd: 1.0, range: 145, arc: 150, back: 105, dashCd: 6, pathDmg: 60, pathW: 44, trailEvery: 30, trailR: 22, trailLife: 3, trailDmg: 8, trailTick: 0.3, burn: 10, landR: 120, landDmg: 40 },
+			{ dmg: 30, cd: 0.95, range: 155, arc: 160, back: 120, dashCd: 5, pathDmg: 80, pathW: 44, trailEvery: 30, trailR: 22, trailLife: 3.5, trailDmg: 10, trailTick: 0.3, burn: 14, landR: 120, landDmg: 55 },
+			{ dmg: 37, cd: 0.9, range: 165, arc: 170, back: 130, dashCd: 4, pathDmg: 105, pathW: 44, trailEvery: 30, trailR: 22, trailLife: 4, trailDmg: 12, trailTick: 0.3, burn: 18, landR: 130, landDmg: 70 },
+		],
 	},
 };
 Object.assign(DUOS, CONFLUENCES);
 export const DUO_IDS = Object.keys(DUOS);
 export const duoKey = (a, b) => (a < b ? `${a}+${b}` : `${b}+${a}`);
 export const DUO_BY_PAIR = Object.fromEntries(DUO_IDS.map((id) => [duoKey(...DUOS[id].parts), id]));
+// A duo pulls its partner into offers: the starting weapon doubles its partners' cards, and a partner of an owned weapon
+// «fits the build». #231 wave 1 duos opt out (`offerPull: false`): their new partners shifted the builds of four heroes
+// (pm/balance-231.md). The duo itself is offered and fused as any other.
+export const duoPulls = (a, b) => { const duo = DUO_BY_PAIR[duoKey(a, b)]; return !!duo && DUOS[duo].offerPull !== false; };
 // Affinity (v24, связки v2): two plain weapons of one player with no duo between them. An enemy hit by one of them and
 // within AFFINITY_WINDOW s by the other gets the rule's effect on the second hit, at most once per AFFINITY_EVERY s per enemy and pair.
 // The rule comes from the two weapons' roles (WEAPONS[id].role). Numbers fitted on `AFF=1 node pm/duo-bench.mjs`.
@@ -1497,7 +1576,7 @@ export const HEAL_OFFER_HP = 0.5; // below this hp fraction the 3rd card is alwa
 
 // Enemy state bits in snapshot `e` (6th field).
 // hot (Issue #150): additive bit — older clients ignore it.
-export const ST = { burn: 1, chill: 2, frozen: 4, wet: 8, mark: 16, root: 32, elite: 64, shield: 128, windup: 256, resonance: 8192, stormMarked: 16384, guard: 32768, hot: 65536 };
+export const ST = { burn: 1, chill: 2, frozen: 4, wet: 8, mark: 16, root: 32, elite: 64, shield: 128, windup: 256, resonance: 8192, stormMarked: 16384, guard: 32768, hot: 65536, stun: 131072, statue: 262144, hooked: 524288 };
 
 // Elites: from ELITE_START every ELITE_EVERY seconds one regular enemy becomes an elite.
 export const ELITE_START = 240;

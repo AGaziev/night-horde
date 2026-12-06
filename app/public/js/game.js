@@ -40,7 +40,7 @@ const REACT_LIFE = 0.5;
 const REACT_LABEL_LIFE = 0.9;
 const REACT_LABEL_EVERY = 0.5; // per reaction kind, so labels do not pile up
 // Puddle looks announced by 'zk': 1 burning pool, 2 censer cloud, 3 lane of light (Солнечное копьё, v24).
-export const ZK_FIRE = 1, ZK_CLOUD = 2, ZK_LIGHT = 3;
+export const ZK_FIRE = 1, ZK_CLOUD = 2, ZK_LIGHT = 3, ZK_FURROW = 4; // 4: furrow of «Огненный рывок» (#231)
 // Trap records in snapshot `tr`: [id, x, y, kind, ownerPid]; kind 0 trap, 1 mine, 2 mine recharging, 3 spike.
 export const TR_STRIDE = 5;
 
@@ -114,6 +114,7 @@ export class Game {
 		this.coals = []; // «Уголёк» heat jumping to a neighbour (Issue #150)
 		this.arcs = []; // blade arcs (#149) {pid, a, half, range, x, y, kind, t}
 		this.rings = [];
+		this.duoFx = []; // #231 wave 1: hooks with chains, ice shards, fire cuts {kind, t, life, ...}
 		this.wireFx = []; // Растяжка (#148): a thread just strung across a pack or cutting someone flashes on top of the crowd
 		this.coldWaves = [];
 		this.cancelledWaves = new Set();
@@ -200,6 +201,7 @@ export class Game {
 		this.arcs.length = 0;
 		this.rings.length = 0;
 		this.wireFx.length = 0;
+		this.duoFx.length = 0;
 		this.coldWaves.length = 0;
 		this.cancelledWaves.clear();
 		this.consumedAttacks.clear();
@@ -550,6 +552,8 @@ export class Game {
 			pk: Array.isArray(msg.pk) && PEAKS[msg.pk[0]] ? msg.pk : null,
 			ev: Array.isArray(msg.ev) && EVENTS[msg.ev[0]] ? msg.ev : null,
 			mk: Array.isArray(msg.mk) ? msg.mk : EMPTY,
+			pol: Array.isArray(msg.pol) ? msg.pol : EMPTY, // #231 «Громовые вешки»: [id, pid, x, y, until]
+			pla: Array.isArray(msg.pla) ? msg.pla : EMPTY, // their arcs [ownerPid, a, b]: a/b > 0 a rod id, < 0 minus a hero pid
 			applied: false,
 		};
 		// Wave 4: a phase step of the event (the cursed chest opened) gets its own banner.
@@ -593,13 +597,14 @@ export class Game {
 		const staleDash = mobility && mobility[1] < (this.moveEpoch ?? 0);
 		if (mobility && !staleDash) {
 			this.dashReadyAt = mobility[2];
-			const end = mobility[2] - DASH.cooldown + DASH.duration;
+			const cooldown = mobility[4] ?? DASH.cooldown; // #231: «Огненный рывок» shortens the cooldown
+			const end = mobility[2] - cooldown + DASH.duration;
 			const completed = mobility[1] > this.dashConfirmedEpoch && (mobility[3] === 0 || mobility[3] === undefined && tm >= end);
 			if (mine && (completed || mobility[1] > (this.moveEpoch ?? 0) || this.dashTravel && mobility[1] === this.moveEpoch)) {
 				this.moveEpoch = mobility[1];
 				this.cancelDash();
 				this.local.x = mine[P.x]; this.local.y = mine[P.y];
-				this.dashSyncAt = mobility[2] - DASH.cooldown + DASH.duration;
+				this.dashSyncAt = mobility[2] - cooldown + DASH.duration;
 				const left = Math.min(DASH.duration, Math.max(0, mobility[3] ?? this.dashSyncAt - tm));
 				this.dashTravel = left > 1e-8 ? { x: mine[P.fx] ?? this.local.fx, y: mine[P.fy] ?? this.local.fy, left } : null;
 				if (!this.dashTravel) { this.dashConfirmedEpoch = mobility[1]; this.discardPrediction(mine); }
@@ -848,7 +853,7 @@ export class Game {
 		this.local.fx = msg.dx; this.local.fy = msg.dy;
 		this.dashTravel = elapsed < DASH.duration ? { x: msg.dx, y: msg.dy, left: DASH.duration - elapsed } : null;
 		this.dashReadyAt = msg.readyAt;
-		this.dashSyncAt = msg.readyAt - DASH.cooldown + DASH.duration;
+		this.dashSyncAt = msg.readyAt - (Number.isFinite(msg.cooldown) ? msg.cooldown : DASH.cooldown) + DASH.duration;
 		this.clampLocal();
 	}
 
@@ -1536,6 +1541,31 @@ export class Game {
 				if (pt) this.rings.push({ x: pt.x, y: pt.y, t: 0, life: 0.3, r0: 18, r1: 34, color: '#ffe082', pid: ev[1] });
 				break;
 			}
+			// #231 wave 1. 'hook' [pid, enemyId, flight, pull]: the hook flies to the enemy, then drags it on the chain.
+			case 'hook':
+				this.duoFx.push({ kind: 'hook', pid: ev[1], eid: ev[2], fly: +ev[3] || 0.3, t: 0, life: (+ev[3] || 0.3) + (+ev[4] || 0.25) + 0.05 });
+				this.onEvent('hook', ev[1]);
+				break;
+			case 'statue': {
+				const pt = this.enemyPos(ev[1], { x: 0, y: 0 });
+				if (pt) this.burst(pt.x, pt.y, '#e1f5fe', 6, 8);
+				this.onEvent('statue');
+				break;
+			}
+			case 'icesh': // a statue shatters or crumbles: [x, y, big]
+				this.duoFx.push({ kind: 'icesh', x: +ev[1], y: +ev[2], big: ev[3] | 0, t: 0, life: 0.34 });
+				break;
+			case 'dashcut': // [pid, x0, y0, x1, y1]: the burning cut along the whole dash
+				this.duoFx.push({ kind: 'cut', pid: ev[1], x0: +ev[2], y0: +ev[3], x1: +ev[4], y1: +ev[5], t: 0, life: 0.45 });
+				this.burst(+ev[4], +ev[5], '#ffab40', 14, 12);
+				this.onEvent('dashcut', ev[1]);
+				break;
+			case 'rodin':
+				this.rings.push({ x: +ev[1], y: +ev[2], t: 0, life: 0.3, r0: 6, r1: 34, color: '#b3e5fc' });
+				break;
+			case 'rodnet':
+				this.onEvent('rodnet', ev[1]);
+				break;
 			case 'shard':
 				this.burst(+ev[1], +ev[2], '#e1f5fe', 10, 6);
 				this.rings.push({ x: +ev[1], y: +ev[2], t: 0, life: 0.25, r0: 6, r1: 40, color: '#b3e5fc' });
@@ -1719,6 +1749,7 @@ export class Game {
 		compact(this.arcs, (s) => (s.t += dt) < s.life);
 		compact(this.rings, (r) => (r.t += dt) < r.life);
 		compact(this.wireFx, (w) => (w.t += dt) < w.life);
+		compact(this.duoFx, (f) => (f.t += dt) < f.life);
 		compact(this.coldWaves, (w) => (w.t += dt) < w.life);
 		// Telegraphs count down the server's windups on the telegraph clock (teleClock); those added without it count
 		// frame time, and the server stands still while paused.

@@ -820,7 +820,7 @@ export class UI {
 			const role = c.kind === 'weapon' ? ROLES[WEAPONS[c.id]?.role] : null; // v24: the role decides the affinity
 			card.appendChild(el('span', 'card-kind', c.kind === 'weapon' ? (DUOS[c.id] ? 'связка' : 'оружие' + (role ? ` · ${role.icon} ${role.name}` : '')) : c.kind === 'passive' ? 'артефакт' : c.kind === 'rare' ? 'перековка' : c.kind === 'relic' ? (c.type === 'active' ? 'предмет · активный' : 'предмет') : c.kind === 'ember' ? 'угли' : ''));
 			const def = c.kind === 'weapon' ? weaponDef(c.id) : c.kind === 'passive' ? PASSIVES[c.id] : null;
-			card.appendChild(spriteIcon(el('div', 'card-icon', c.icon || def?.icon || '?'), c.kind === 'passive' ? def?.sprite : null));
+			card.appendChild(spriteIcon(el('div', 'card-icon', c.icon || def?.icon || '?'), c.kind === 'passive' ? def?.sprite : c.kind === 'weapon' ? DUOS[c.id]?.sprite : null));
 			card.appendChild(el('div', 'card-name', c.name || def?.name || c.id));
 			if (R) card.appendChild(el('div', 'card-rarity', R.name));
 			if (c.kind === 'weapon' || c.kind === 'passive') {
@@ -945,7 +945,7 @@ export class UI {
 		const icons = el('div', 'card-icon duo-icons');
 		const [ia, ib] = c.partIcons || ['?', '?'];
 		icons.appendChild(el('span', 'duo-part duo-a', ia));
-		icons.appendChild(el('span', 'duo-main', c.icon || '?'));
+		icons.appendChild(spriteIcon(el('span', 'duo-main', c.icon || '?'), DUOS[c.id]?.sprite)); // #231: Codex duo icons
 		icons.appendChild(el('span', 'duo-part duo-b', ib));
 		card.appendChild(icons);
 		card.appendChild(el('div', 'card-name', c.name));
@@ -1358,7 +1358,7 @@ export class UI {
 					const title = weaponTitle(id) + (O ? ` — разгон «${O.name}»: ${O.desc}` : '') + (F ? ` — кузня «${F.name}»: ${F.desc}` : '')
 						+ (role ? `\n${role.icon} ${role.name}` : '') + (aff.length ? `\nСродство: ${aff.join(', ')}` : '');
 					return [weaponDef(id)?.icon || '?', lvlText(id, lvl) + (F ? '⚒' : O ? '⚙' : ''), title,
-						F || EVOS[id] ? 'hud-icon-evo' : DUOS[id] ? 'hud-icon-duo' : O ? 'hud-icon-ovr' : '', role?.icon];
+						F || EVOS[id] ? 'hud-icon-evo' : DUOS[id] ? 'hud-icon-duo' : O ? 'hud-icon-ovr' : '', role?.icon, F ? null : DUOS[id]?.sprite]; // #231: Codex duo icons
 				}), `${w.length}/${MAX_WEAPONS}`, 'Слоты оружия');
 				this.weaponRow = w;
 				drawDuoLinks(box, w);

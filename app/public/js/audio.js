@@ -521,6 +521,37 @@ export class Sound {
 				if (!(v = this.at('shard', game, +ev[1], +ev[2], 0.08, 0, 0.12))) return;
 				this.tone(v.out, v.t, 'sine', rnd(2800, 3600), 0, 0.1, 0.6);
 				break;
+			// #231 wave 1: no bass — phones have none.
+			case 'hook': // chain clank, then the drag
+				if (!(v = this.atPlayer('hook', game, ev[1], 0.16, 0.6, 0.5))) return;
+				this.tone(v.out, v.t, 'square', 900, 600, 0.06, 0.25);
+				this.hiss(v.out, v.t + 0.02, 'bandpass', 3200, 2400, 2, 0.12, 0.5);
+				this.hiss(v.out, v.t + (+ev[3] || 0.3), 'bandpass', 900, 500, 1.2, 0.35, 0.4);
+				break;
+			case 'statue': // crystallisation: a high ring and crackle, 150 ms
+				if (!(v = this.voice('statue', 0.07, 0, 0, 0.18))) return;
+				this.tone(v.out, v.t, 'sine', rnd(2600, 3100), 2200, 0.15, 0.5);
+				this.hiss(v.out, v.t, 'highpass', 4000, 4000, 0.8, 0.06, 0.4);
+				break;
+			case 'icesh':
+				if (!(v = this.at('icesh', game, +ev[1], +ev[2], 0.1, 0, 0.2))) return;
+				this.tone(v.out, v.t, 'triangle', rnd(1800, 2200), 900, 0.12, 0.6);
+				this.hiss(v.out, v.t, 'highpass', 3000, 5000, 0.8, 0.1, 0.6);
+				break;
+			case 'dashcut': // a whoosh and flare, then a heavy swing
+				if (!(v = this.atPlayer('dashcut', game, ev[1], 0.22, 0.4, 0.5))) return;
+				this.hiss(v.out, v.t, 'bandpass', 600, 2400, 1.1, 0.25, 0.9, 0.01);
+				this.tone(v.out, v.t + 0.12, 'triangle', 320, 140, 0.15, 0.3);
+				break;
+			case 'rodin': // the arc tightens: a short buzz, 300–600 Hz
+				if (!(v = this.at('rodin', game, +ev[1], +ev[2], 0.08, 0, 0.22))) return;
+				this.tone(v.out, v.t, 'sawtooth', 300, 600, 0.2, 0.2);
+				break;
+			case 'rodnet': // the net strike: Гроза's crackle two semitones higher
+				if (!(v = this.atPlayer('rodnet', game, ev[1], 0.14, 0.2, 0.5))) return;
+				this.hiss(v.out, v.t, 'highpass', 2470, 3930, 0.8, 0.08, 0.8);
+				this.tone(v.out, v.t, 'sawtooth', 2130, 790, 0.04, 0.1);
+				break;
 			case 'react':
 				// Reaction: a short bright two-note chime (higher for shock reactions).
 				if (!(v = this.at('react', game, +ev[2], +ev[3], 0.1, 0, 0.18))) return;

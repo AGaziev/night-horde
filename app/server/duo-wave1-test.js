@@ -1,0 +1,197 @@
+// #231 wave 1: «Громовые вешки», «Ночной ловчий», «Ледяная крепость», «Огненный рывок». node server/duo-wave1-test.js
+import assert from 'node:assert/strict';
+import { Room } from './game.js';
+import { requestDash, mobilitySnapshot } from './mobility.js';
+import { TICK_HZ, DUOS, DUO_IDS, DUO_BY_PAIR, duoKey, duoPulls, ST, poleArcs } from '../public/shared/content.js';
+import { DASH } from '../public/shared/mobility.js';
+
+const dt = 1 / TICK_HZ;
+const sent = [];
+
+function room(players = 1) {
+	const r = new Room('W1', (pid, msg) => sent.push([pid, msg]));
+	for (let p = 1; p <= players; p++) r.addPlayer(p, 'P' + p, 'knight');
+	r.start();
+	r.enemies.length = 0;
+	r.time = 100;
+	r.spawn = () => {};
+	r.nextEliteT = r.nextInvasionT = Infinity;
+	r.peaks = [];
+	r.bossAt = [];
+	r.events.next = Infinity;
+	for (const h of r.heroes.values()) {
+		h.hp = h.maxHp = 1e9;
+		h.weapons = new Map();
+		h.x = h.y = 0;
+	}
+	return { r, h: r.heroes.get(1) };
+}
+function foe(r, x, y, hp = 1e6, type = 'ghoul') {
+	const h = r.heroes.get(1);
+	const e = r.spawnEnemy(type, [h], 1);
+	e.x = x; e.y = y;
+	e.hp = e.maxHp = hp;
+	e.speed = 0; e.dmg = 0;
+	return e;
+}
+const give = (h, id, lvl = 1) => h.weapons.set(id, { lvl, t: 0, parts: DUOS[id].parts.map(p => ({ id: p, lvl: 4, t: 0 })) });
+const ticks = (r, secs, each) => { for (let i = 0; i < secs * TICK_HZ; i++) { r.tick(dt); each?.(i); } };
+
+// --- content: four duos with three levels, their pairs, the state bits ---
+for (const [id, parts] of [['thundermarks', ['spear', 'lightning']], ['nighthunter', ['sickle', 'traps']],
+	['icefortress', ['orbit', 'frost']], ['firestep', ['whip', 'trail']]]) {
+	assert.deepEqual(DUOS[id].parts, parts, id);
+	assert.equal(DUO_BY_PAIR[duoKey(...parts)], id, `${id} is found by its pair`);
+	assert.equal(DUOS[id].levels.length, 3, id);
+	assert.ok(DUOS[id].sprite?.startsWith('icon_duo_'), `${id} has a Codex icon`);
+}
+assert.equal(new Set([ST.stun, ST.statue, ST.hooked]).size, 3);
+for (const b of [ST.stun, ST.statue, ST.hooked]) assert.ok(b > 65536, 'new bits are above the shield bits');
+
+// --- offers: wave-1 pairs pull nothing (no ×2 from the starting weapon, not «fits the build»); older duos still do ---
+{
+	for (const [a, b] of [['spear', 'lightning'], ['sickle', 'traps'], ['orbit', 'frost'], ['whip', 'trail']]) assert.equal(duoPulls(a, b), false, `${a}+${b}`);
+	const old = DUO_IDS.find((id) => DUOS[id].offerPull !== false && DUOS[id].parts.every((p) => !['spear', 'lightning', 'sickle', 'traps', 'orbit', 'frost', 'whip', 'trail'].includes(p)));
+	assert.equal(duoPulls(...DUOS[old].parts), true, `${old} still pulls`);
+	const { r, h } = room();
+	h.weapons = new Map([['whip', { lvl: 2, t: 0 }]]);
+	assert.equal(r.fitsBuild(h, { id: 'trail', kind: 'weapon' }), false, 'Пламенный след does not «fit» Клинок by the new duo');
+	h.startWeapon = 'whip'; h.fused = new Set();
+	let trail = 0, n = 0;
+	for (let k = 0; k < 1000; k++) { h.offer = null; for (const c of r.makeChoices(h)) { n++; if (c.id === 'trail') trail++; } }
+	assert.ok(trail / n < 0.022, `no ×2 pull for Пламенный след (${trail}/${n}; ~0.9 % without the pull, ~3.9 % with it)`);
+}
+
+// --- poleArcs: each node links to its two nearest in reach, no duplicates, at most `max` ---
+{
+	const nodes = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 0, y: 100 }, { x: 900, y: 900 }];
+	const arcs = poleArcs(nodes, 280, 280, 6);
+	assert.equal(arcs.length, 3, 'a triangle, the far node is alone');
+	assert.ok(arcs.every(([i, j]) => i !== 3 && j !== 3));
+	assert.ok(poleArcs(nodes, 280, 280, 2).length <= 2);
+}
+
+// --- «Громовые вешки»: the spear plants a rod; an enemy on the rod–hero arc is hurt and stunned; the snapshot carries both ---
+{
+	const { r, h } = room();
+	give(h, 'thundermarks');
+	const target = foe(r, 200, 0, 1e9, 'brute');
+	ticks(r, 1.2);
+	assert.ok(r.poles?.length >= 1, 'a rod stands where the spear stopped');
+	const rod = r.poles[0];
+	assert.ok(Math.hypot(rod.x - target.x, rod.y - target.y) < 120, 'the rod is near the target');
+	// An enemy between the rod and the hero touches the arc.
+	const mid = foe(r, rod.x / 2, rod.y / 2, 1e6);
+	const hp0 = mid.hp;
+	ticks(r, 0.4);
+	assert.ok(mid.hp < hp0, 'the arc hurts');
+	assert.ok(mid.stunT > r.time - 0.4, 'the arc stuns');
+	assert.ok(r.poleArcs.some(a => a[0] === 1 && (a[1] === -1 || a[2] === -1)), 'an arc to the hero');
+	// Bosses ignore the stun.
+	const boss = foe(r, rod.x / 2, rod.y / 2 + 4, 1e9);
+	boss.boss = true;
+	ticks(r, 0.4);
+	assert.ok(!(boss.stunT > r.time), 'bosses are not stunned');
+	// The rod lives poleLife seconds and the limit holds.
+	ticks(r, 8);
+	assert.ok(r.poles.filter(p => p.owner === h).length <= DUOS.thundermarks.levels[0].poles);
+}
+
+// --- «Громовые вешки»: an ally in reach becomes a node of the owner's net ---
+{
+	const { r, h } = room(2);
+	const ally = r.heroes.get(2);
+	ally.x = 200; ally.y = 0;
+	give(h, 'thundermarks');
+	foe(r, 0, 220, 1e9, 'brute');
+	ticks(r, 1.2);
+	assert.ok(r.poleArcs.some(a => a[1] === -2 || a[2] === -2), 'an arc reaches the ally');
+}
+
+// --- «Ночной ловчий»: the hook takes the Sniper over a closer and sturdier ghoul, drags it, marks it and sets a trap ---
+{
+	const { r, h } = room();
+	give(h, 'nighthunter');
+	const near = foe(r, 80, 0, 5000, 'ghoul');
+	const sniper = foe(r, 300, 0, 1e6, 'sniper');
+	const x0 = sniper.x;
+	ticks(r, 0.9);
+	assert.ok(sniper.x < x0 - 100, `the sniper is dragged toward the hero (${x0} → ${Math.round(sniper.x)})`);
+	assert.ok(sniper.markT > r.time && sniper.markMul >= 0.25, 'on the hook: marked');
+	assert.ok(r.enemyState(sniper, r.time) & ST.hooked, 'the hooked bit is in the snapshot state');
+	assert.ok(r.traps.some(t => t.owner === h) || sniper.rootT > r.time, 'the trap at the landing point waits or has caught the sniper');
+	assert.ok(near.hookedT === undefined || !(near.hookedT > r.time), 'the closer ghoul is not the target');
+	// Between throws an ordinary trap goes down too.
+	const traps0 = r.traps.filter(t => t.owner === h).length;
+	ticks(r, 1.2);
+	assert.ok(r.traps.filter(t => t.owner === h).length > traps0 || r.traps.some(t => t.owner === h), 'ordinary traps between throws');
+	// An elite only takes a root, a boss is never dragged.
+	const { r: r2, h: h2 } = room();
+	give(h2, 'nighthunter');
+	const boss = foe(r2, 300, 0, 1e9, 'brute');
+	boss.boss = true;
+	ticks(r2, 0.9);
+	assert.ok(Math.abs(boss.x - 300) < 1, 'a boss stays where it is');
+}
+
+// --- «Ледяная крепость»: blades turn ghouls into statues; own blades skip them; statues block; elites only slow; thaw ---
+{
+	const { r, h } = room();
+	give(h, 'icefortress');
+	const L = DUOS.icefortress.levels[0];
+	const ring = [];
+	for (let i = 0; i < 12; i++) ring.push(foe(r, Math.cos(i / 12 * 6.283) * L.radius, Math.sin(i / 12 * 6.283) * L.radius));
+	const elite = foe(r, 0, L.radius);
+	elite.elite = true;
+	ticks(r, 1.5);
+	const statues = ring.filter(e => e.statueUntil > r.time);
+	assert.ok(statues.length >= 3, `statues stand (${statues.length})`);
+	assert.ok(statues.length <= L.maxStatues);
+	assert.ok(!(elite.statueUntil > r.time), 'an elite does not become a statue');
+	const s = statues[0];
+	assert.ok(r.enemyState(s, r.time) & ST.statue);
+	assert.ok(s.maxHp - s.hp < L.dmg * 0.5 * DUOS.icefortress.signaturePower, 'the freezing touch is light, the enemy stays as a statue');
+	const hp = s.hp;
+	ticks(r, 0.5);
+	assert.equal(s.hp, hp, 'own blades pass a statue');
+	// Anyone's physical hit shatters it.
+	r.hurtEnemy(s, 10, h, r.srcOf('whip'));
+	assert.ok(!(s.statueUntil > r.time), 'a physical hit shatters the statue');
+	const lasting = statues.find(e => e !== s && e.statueUntil > r.time);
+	const before = lasting.hp;
+	ticks(r, 3);
+	assert.ok(ring.every(e => !(e.statueUntil > 0) || e.statueUntil > r.time), 'expired statues thawed');
+	assert.ok(lasting.hp <= before - L.crumble, 'a crumbling statue takes the ice burst');
+}
+
+// --- «Огненный рывок»: shorter dash cooldown, the corridor hurts and burns, a furrow stays, the landing swings ---
+{
+	const { r, h } = room();
+	give(h, 'firestep');
+	const inPath = foe(r, 90, 0, 1e6);
+	const aside = foe(r, 90, 300, 1e6); // out of the corridor, the blade arc and the landing ring
+	const landing = foe(r, 220, 30, 1e6);
+	const hp0 = [inPath.hp, aside.hp, landing.hp];
+	requestDash(r, 1, { run: r.runLog?.id, request: 1, expiresAt: Date.now() + 1000, x: 1, y: 0 });
+	const ack = sent.findLast(s => s[1].t === 'dash')[1];
+	assert.ok(ack.ok, 'the dash starts');
+	assert.equal(ack.cooldown, DUOS.firestep.levels[0].dashCd, 'the duo cooldown replaces DASH.cooldown');
+	assert.ok(ack.cooldown < DASH.cooldown);
+	ticks(r, 0.3);
+	assert.ok(inPath.hp < hp0[0] - 50, 'the corridor cuts');
+	assert.ok(inPath.burnT > r.time, 'and burns');
+	assert.ok(landing.hp < hp0[2], 'the landing swing hits');
+	assert.ok(r.puddles.some(z => z.owner === h && z.tag === 'furrow'), 'a burning furrow along the path');
+	assert.equal(aside.hp, hp0[1], 'an enemy off the corridor is not cut');
+	// The mobility row carries the cooldown, so the client times the dash end right.
+	assert.equal(mobilitySnapshot(r).find(row => row[0] === 1)[4], DUOS.firestep.levels[0].dashCd);
+}
+
+// --- no firestep: the dash keeps its own cooldown ---
+{
+	const { r } = room();
+	requestDash(r, 1, { run: r.runLog?.id, request: 1, expiresAt: Date.now() + 1000, x: 1, y: 0 });
+	assert.equal(sent.findLast(s => s[1].t === 'dash')[1].cooldown, DASH.cooldown);
+}
+
+console.log('duo-wave1-test: ok');
