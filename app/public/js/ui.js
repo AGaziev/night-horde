@@ -1,6 +1,6 @@
 import { dailyLabel } from '/shared/daily.js';
 import { BannerQueue } from '/shared/banner-queue.js';
-import { runClock } from '/shared/run-clock.js';
+import { runClock, runEarly } from '/shared/run-clock.js';
 // DOM screens, HUD, level-up panel, toasts.
 import { ENEMIES, ENEMY_TYPES, HEROES, HERO_PERKS, WEAPONS, PASSIVES, MAX_PLAYERS, MAX_WEAPONS, MAX_PASSIVES, DUOS, DUO_BY_PAIR, duoKey, weaponDef, ROMAN, EVOS, EVO_BY_WEAPON, RARITIES, MODES, MODE_IDS, modeOf, modeLabel, UNLOCKS, unlockProgress, ALTAR_DEALS, OVERCLOCKS, EMBERS, forgeRecipe, ROLES, AFFINITY, AFFINITY_IDS, affinityOf, RELICS, MAX_RELICS, partDef, FINALE } from '/shared/content.js';
 import { MAPS, MAP_IDS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
@@ -63,10 +63,12 @@ function el(tag, cls, text) {
 	return n;
 }
 
-// #265: how much earlier than the dawn the Lord fell — never «на 00:00 раньше срока» (fmtTime rounds down).
-export function dawnEarly(early) {
+// #265: how much earlier than the dawn the Lord fell — never «на 00:00 раньше срока». #294: counted from the clock the
+// tile shows (shared/run-clock.js), so the two add up to the run's length.
+export function dawnEarly(time, len) {
+	const early = runEarly(time, len);
 	if (!(early > 0)) return 'рассвет наступил';
-	if (early < 1) return 'рассвет наступил за секунду до срока';
+	if (early === 1) return 'рассвет наступил за секунду до срока';
 	return `рассвет наступил на ${fmtTime(early)} раньше срока`;
 }
 
@@ -1164,7 +1166,7 @@ export class UI {
 		const len = msg.len || modeOf(msg.mode).seconds;
 		const left = fin && fin.hpLeft > 0 ? Math.max(1, Math.round(fin.hpLeft * 100)) : 0;
 		let sub = `${modeOf(msg.mode).name} · ${msg.win ? 'Вы продержались' : 'Продержались'} ${runClock(msg.time, len)} из ${runClock(len)}`;
-		if (grade === 2 && fin) sub = `${modeOf(msg.mode).name} · ${dawnEarly(len - msg.time)} · бой ${Math.round(fin.sec)} с${fin.lastHit ? ` · последний удар: ${fin.lastHit}` : ''}`;
+		if (grade === 2 && fin) sub = `${modeOf(msg.mode).name} · ${dawnEarly(msg.time, len)} · бой ${Math.round(fin.sec)} с${fin.lastHit ? ` · последний удар: ${fin.lastHit}` : ''}`;
 		else if (grade === 1 && fin) sub = `${modeOf(msg.mode).name} · Владыка ушёл в тень — у него оставалось ${left}% здоровья`;
 		else if (fin) sub += ` · Владыке оставалось ${left}%`;
 		if (horde) {
