@@ -1503,7 +1503,8 @@ export class UI {
 			for (const n of document.querySelectorAll(watched)) this.toastsObserver.observe(n);
 			addEventListener('resize', () => { this.toastsDirty = true; });
 		}
-		const boss = $('hud-boss'), key = `${boss.hidden ? '' : boss.style.top + boss.style.left}`, now = performance.now();
+		const boss = $('hud-boss'), hint = this.trapHint, now = performance.now();
+		const key = `${boss.hidden ? '' : boss.style.top + boss.style.left}|${hint ? Math.round(hint.bottom / 8) : ''}`;
 		if (this.toastsPlaced === key && !this.toastsDirty && now - this.toastsAt < 1000) return;
 		this.toastsPlaced = key; this.toastsDirty = false; this.toastsAt = now;
 		const shownBox = (n, whole) => {
@@ -1548,9 +1549,10 @@ export class UI {
 		let best = pick([...band(16, W - 16, false), ...(W - 8 - left >= Math.min(150, W * 0.45) ? band(left, W - 8, true) : [])]);
 		// When no band above the hero reads the longest toast whole (320×568 in the finale: the Lord's bar, the column and
 		// the head leave two lines beside the column), the toasts stand under the hero, 12 px under his feet, above the
-		// command row and the dash, right of the sound buttons.
+		// command row and the dash, right of the sound buttons; while the hero is caught, under the tug hint and the chain
+		// icon drawn there (#324: the toasts of the phase start used to cover them).
 		if (read(best) < ENOUGH || best.count < want) {
-			const y0 = innerHeight / 2 + 36;
+			const y0 = Math.max(innerHeight / 2 + 36, hint ? hint.bottom + 10 : 0);
 			const below = ['snd', 'hud-marks', 'hud-dash', 'hud-item', 'hud-down', 'chat-toggle'].map((id) => shownBox($(id), true)).filter(Boolean);
 			const y1 = Math.min(innerHeight - 8, ...below.filter((r) => r.left < W / 2 + 30 && r.right > W / 2 - 30 && r.bottom > y0).map((r) => r.top - 6));
 			const side = below.filter((r) => r.top < y1 && r.bottom > y0 && !(r.left < W / 2 + 30 && r.right > W / 2 - 30));

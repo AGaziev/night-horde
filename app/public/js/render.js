@@ -156,6 +156,7 @@ export class Renderer {
 		const z = this.zoom = this.baseZoom * (game.isDirector() ? game.directorCamera.zoom : 1);
 		const now = performance.now() / 1000;
 		this.dt = dt;
+		this.trapHint = null;
 		const view = game.view;
 		const inGame = game.running && view.b;
 		this.game = game;
@@ -2303,18 +2304,19 @@ export class Renderer {
 			ctx.lineWidth = 4;
 			ctx.strokeStyle = 'rgba(255,204,128,0.95)';
 			ctx.stroke();
-			const icon = sp?.get('lord_chain_icon');
-			if (icon) blit(ctx, icon, 0, x, y + WALTZ_CHAIN_DY, ART * 1.4, false);
-			if (pid === game.me) {
-				ctx.font = 'bold 16px sans-serif';
+			const icon = sp?.get('lord_chain_icon'), mine = pid === game.me;
+			const text = globalThis.matchMedia?.('(hover: none)')?.matches ? '◀ тапайте ▶' : 'A ⇄ D';
+			if (mine) ctx.font = 'bold 16px sans-serif';
+			const dy = mine ? this.trapHintShift(x, y, ctx.measureText(text).width, icon) : 0;
+			if (icon) blit(ctx, icon, 0, x, y + WALTZ_CHAIN_DY + dy, ART * 1.4, false);
+			if (mine) {
 				ctx.textAlign = 'center';
 				ctx.textBaseline = 'middle';
 				ctx.lineWidth = 4;
 				ctx.strokeStyle = 'rgba(0,0,0,0.75)';
-				const text = globalThis.matchMedia?.('(hover: none)')?.matches ? '◀ тапайте ▶' : 'A ⇄ D';
-				ctx.strokeText(text, x, y + WALTZ_HINT_DY);
+				ctx.strokeText(text, x, y + WALTZ_HINT_DY + dy);
 				ctx.fillStyle = '#ffe0b2';
-				ctx.fillText(text, x, y + WALTZ_HINT_DY);
+				ctx.fillText(text, x, y + WALTZ_HINT_DY + dy);
 			}
 		}
 		// «Рассветная метка»: 1–3 gold pips over the hero — above the name (#292: they used to sit on it).
@@ -2331,6 +2333,28 @@ export class Renderer {
 				ctx.stroke();
 			}
 		}
+	}
+
+	// #324: the tug hint and the chain icon under the caught hero (`tw` the hint's width, world units) slide down past
+	// the HUD that lies over them (the support line, the left column; boxes of the arrow box, measured twice a second).
+	// Their screen box is this.trapHint: the phone toasts under the hero stand below it (ui.js placeToasts). The world
+	// shift is returned; with no free spot above the bottom buttons they stay where they were.
+	trapHintShift(x, y, tw, icon) {
+		const z = this.zoom, s = this.toScreen(x, y, this.tmpHint ??= { x: 0, y: 0 }), k = ART * 1.4;
+		const hw = Math.max(tw / 2 + 2, icon ? Math.max(icon.ax, icon.cw - icon.ax) * k : 0) * z;
+		const top = Math.min(WALTZ_HINT_DY - 11, icon ? WALTZ_CHAIN_DY - icon.ay * k : Infinity) * z;
+		const bottom = Math.max(WALTZ_HINT_DY + 11, icon ? WALTZ_CHAIN_DY + (icon.ch - icon.ay) * k : -Infinity) * z;
+		const obs = this.arrowBox.obs ?? [];
+		let shift = 0;
+		for (let i = 0; i < 8; i++) {
+			const t = s.y + top + shift, b = s.y + bottom + shift;
+			const hit = obs.find((r) => r.left < s.x + hw && r.right > s.x - hw && r.top < b && r.bottom > t);
+			if (!hit) break;
+			shift = hit.bottom + 4 - s.y - top;
+			if (s.y + bottom + shift > this.h - 8 || i === 7) { shift = 0; break; }
+		}
+		this.trapHint = { left: s.x - hw, top: s.y + top + shift, right: s.x + hw, bottom: s.y + bottom + shift };
+		return shift / z;
 	}
 
 	// #208 wave 2: caught on a phone — the two halves of the screen to tap in turn (a screen-space hint, no input itself).
