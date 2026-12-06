@@ -21,6 +21,20 @@ const CROWD_R = 300; // enemies within this radius are counted at a down
 const SHOOT_R = 600; // ranged enemies within this radius are counted at a down
 const SHOOTERS = new Set(ENEMY_TYPES.flatMap((t, i) => (ENEMIES[t]?.shotDmg ? [i] : [])));
 const BOSS_NEAR = 400; // a boss is «near» while an alive player is this close
+// #328 connection telemetry. Wall-clock milliseconds: a pause is network time, not game time.
+const PAUSE_MS = 1000; // a gap in the player's input longer than this counts as a pause
+const STALL_MS = 500; // the server itself stood this long between ticks: no pause is charged to anybody
+const RTT_FRESH_MS = 10_000; // an RTT older than this is not reported at a down
+const RTT_KEEP = 120; // RTT samples kept per minute (a ping comes every 2 s)
+const INPUT = new Set(['pos', 'dash', 'tug', 'use', 'mark']); // messages that carry the player's control
+const intIn = (v, max) => (Number.isInteger(v) && v >= 0 && v <= max ? v : null);
+// A gap in the input ends: the longest one of the minute and pauses longer than PAUSE_MS.
+const closeGap = (n, now) => {
+	const gap = now - n.gapFrom;
+	if (gap > n.gapMax) n.gapMax = gap;
+	if (gap > PAUSE_MS) n.pauses++;
+};
+const newNet = () => ({ lastInput: null, gapFrom: null, rtt: null, rttAt: null, rtts: [], late: 0, gapMax: 0, pauses: 0 });
 
 const r1 = (v) => Math.round(v * 10) / 10;
 const SRC_NAMES = {
@@ -63,6 +77,7 @@ export class RunLog {
 	constructor(room) {
 		this.id = newRunId();
 		this.startedAt = Date.now();
+		this.clock = () => performance.now(); // #328: tests put a manual clock here
 		this.minutes = [];
 		this.nextSample = 60;
 		this.acc = { taken: 0, downs: 0, kills: 0, dealt: 0 };
@@ -88,7 +103,45 @@ export class RunLog {
 			// v20: overclock offers (per weapon, both variants count once) / taken, banished cards, when the 6 + 4 slots filled up.
 			ovr: { seen: 0, took: [] }, bans: [], slotsFullT: null,
 			relics: [], saves: [], // #40: relics taken (kept after a totem is spent) and totem saves [time, source]
+			net: newNet(), netMin: [], // #328: connection state and per-minute rows (see netFormat)
 		});
+	}
+
+	// #328: the server waits for the hero's control stream (15 Hz `pos`) only in these states; mirrors onPos().
+	static expecting(room, h) {
+		return room.state === 'play' && !room.frozen && h.st === 0 && !h.offline && !h.trap && !h.dash;
+	}
+
+	// #328: every message of a player in the run. Input closes a pause in the control stream; a ping carries the RTT
+	// the client measured and how many of its pings went unanswered. Pure observation: nothing in the room changes.
+	heard(room, h, msg) {
+		const n = this.p.get(h.pid)?.net;
+		if (!n) return;
+		const now = this.clock();
+		if (INPUT.has(msg.t)) {
+			if (n.gapFrom !== null && RunLog.expecting(room, h)) closeGap(n, now);
+			n.gapFrom = n.lastInput = now;
+		} else if (msg.t === 'ping') {
+			const rtt = intIn(msg.rtt, 60_000), late = intIn(msg.late, 100);
+			if (rtt !== null) {
+				n.rtt = rtt;
+				n.rttAt = now;
+				if (n.rtts.length < RTT_KEEP) n.rtts.push(rtt);
+			}
+			if (late !== null && late > n.late) n.late = late;
+		}
+	}
+
+	// #328: every server tick, frozen ones included. While the client legitimately sends no input (a pause, an own
+	// offer, down, caught, dashing, offline) the gap starts over; a stall of the server itself is nobody's pause.
+	netTick(room) {
+		const now = this.clock();
+		const stalled = this.netAt !== undefined && now - this.netAt > STALL_MS;
+		this.netAt = now;
+		for (const h of room.heroes.values()) {
+			const n = this.p.get(h.pid)?.net;
+			if (n && (stalled || n.gapFrom === null || !RunLog.expecting(room, h))) n.gapFrom = now;
+		}
 	}
 
 	tick(room) {
@@ -152,6 +205,15 @@ export class RunLog {
 			}
 			p.dps.push(row);
 			p.lastDmgBy = { ...h.dmgBy };
+			const n = p.net;
+			if (!n) continue;
+			// A pause still open at the minute's end shows in this minute's longest gap (and counts when it closes).
+			const open = n.gapFrom !== null && RunLog.expecting(room, h) ? this.clock() - n.gapFrom : 0;
+			const r = [...n.rtts].sort((a, b) => a - b);
+			p.netMin.push([r.length ? r[(r.length - 1) >> 1] : null, r.length ? r[r.length - 1] : null, n.late,
+				r1(Math.max(n.gapMax, open) / 1000), n.pauses]);
+			n.rtts = [];
+			n.late = n.gapMax = n.pauses = 0;
 		}
 	}
 
@@ -335,10 +397,18 @@ export class RunLog {
 			if (d2 < CROWD_R * CROWD_R) crowd++;
 			if (d2 < SHOOT_R * SHOOT_R && SHOOTERS.has(e.type)) shooters++;
 		}
+		// #328: a pause the down cut short still counts (its start is valid: netTick restarts it while no input is due).
+		const now = this.clock();
+		if (p.net?.gapFrom != null) {
+			closeGap(p.net, now);
+			p.net.gapFrom = now;
+		}
 		p.deaths.push({
 			t: r1(room.time), from, crowd, shooters, peak: room.peak?.name ?? null, lvl: h.level, maxHp: h.maxHp,
 			last10: Object.fromEntries(Object.entries(last).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, Math.round(v)])),
 			weapons: [...h.weapons].map(([id, w]) => `${id}${w.lvl}`),
+			// #328: the last fresh RTT (ms) and seconds since the player's last input; null = unknown.
+			...netAtDown(p.net, now),
 		});
 		const pk = this.peaks[this.peaks.length - 1];
 		if (pk && pk.end === null) pk.downs++;
@@ -451,7 +521,7 @@ export class RunLog {
 				downs: p.downs, ups: p.ups, minHp: Math.round(Math.max(0, p.minHp)), minHpAt: r1(p.minHpT), maxHp: h.maxHp,
 				duos: p.duos, ...(p.duoGain ? { duoGain: p.duoGain } : {}), evos: p.evos, rarity: p.rar,
 				...(room.isHorde ? {} : { ach: room.runAchievements?.(h, win) }),
-				hpByMin: p.hpMin, dpsByMin: p.dps, deaths: p.deaths, drops: p.drops ?? [], declinedNewWeapon: p.declinedW, declinedNewWeaponLonely: p.declinedLonely,
+				hpByMin: p.hpMin, dpsByMin: p.dps, netByMin: p.netMin ?? [], net: netTotal(p.netMin ?? []), deaths: p.deaths, drops: p.drops ?? [], declinedNewWeapon: p.declinedW, declinedNewWeaponLonely: p.declinedLonely,
 				build: {
 					weapons: [...h.weapons].map(([id, w]) => `${id}${w.lvl}`),
 					passives: [...h.passives].map(([id, l]) => `${id}${l}`),
@@ -496,6 +566,7 @@ export class RunLog {
 			mode: room.mode ?? 'night', map: room.runMap ?? null, runLength: room.runLength, win, grade: room.grade ?? (win ? 1 : 0), time: r1(room.time), kills: room.kills,
 			pickFormat: '[time, level, pick|skip|reroll|ban, id, kind, level, rarity, offered]; offered: id+level, *rarity if not common; overclock: weapon~variant',
 			hpFormat: 'hpByMin: [hp at the minute end, min hp in the minute, max hp]; dpsByMin: {weapon: damage per second} per minute',
+			netFormat: 'netByMin: [rtt median ms, rtt max ms, late pings, longest input gap s, input pauses > 1 s] per minute; rtt and late are measured by the client (null = no data); deaths[].rtt ms, deaths[].sinceIn s',
 			summary: [], minutes: this.minutes, peaks: this.peaks, team: players,
 			bosses: this.bosses.map(({ group, nearMark, ...b }) => ({
 				...b, dmg: Math.round(b.dmg), near: r1(b.near), dps: b.near > 0 ? r1(b.dmg / b.near) : 0,
@@ -519,8 +590,35 @@ export class RunLog {
 		if (JSON.stringify(log).length > MAX_JSON) for (const p of log.team) for (const e of p.picks) if (typeof e[e.length - 1] === 'string' && e.length > 3 && e[e.length - 1].includes(',')) e.pop();
 		if (JSON.stringify(log).length > MAX_JSON) for (const p of log.team) p.picks = p.picks.filter((e) => e[2] !== 'pick' || e[4] !== 'passive');
 		if (JSON.stringify(log).length > MAX_JSON) for (const p of log.team) p.dpsByMin = p.dpsByMin.filter((_, i) => i % 3 === 2 || i === p.dpsByMin.length - 1);
+		// #328: quiet minutes go last; the totals in `net` stay.
+		if (JSON.stringify(log).length > MAX_JSON) for (const p of log.team) p.netByMin = p.netByMin.map((row) => (row[2] || row[4] ? row : null));
 		return log;
 	}
+}
+
+// #328: connection at a down — RTT only when measured recently, seconds since the last input.
+function netAtDown(n, now) {
+	if (!n) return {};
+	return {
+		rtt: n.rtt !== null && now - n.rttAt <= RTT_FRESH_MS ? n.rtt : null,
+		sinceIn: n.lastInput !== null ? Math.round((now - n.lastInput) / 10) / 100 : null,
+	};
+}
+
+// #328: the run's connection totals from the per-minute rows; null fields = no data.
+function netTotal(rows) {
+	const med = [], max = [];
+	let late = 0, pauses = 0, gapMax = 0;
+	for (const row of rows) {
+		if (!row) continue;
+		if (row[0] !== null) med.push(row[0]);
+		if (row[1] !== null) max.push(row[1]);
+		late = Math.max(late, row[2]);
+		gapMax = Math.max(gapMax, row[3]);
+		pauses += row[4];
+	}
+	med.sort((a, b) => a - b);
+	return { rttMed: med.length ? med[(med.length - 1) >> 1] : null, rttMax: max.length ? Math.max(...max) : null, late, pauses, gapMax };
 }
 
 // v23 results card (`over.card`): what the results screen and the shared card show, names resolved, small.
@@ -678,6 +776,12 @@ export function summarize(log) {
 	}
 	const drops = log.team.filter((p) => p.drops?.length).map((p) => `${p.name} ${p.drops.map(([a, b]) => `${mmss(a)}–${b === null ? 'не вернулся' : mmss(b)}`).join(', ')}`);
 	if (drops.length) out.push(`Обрывы связи: ${drops.join('; ')}`);
+	// #328: only when the player's input paused; old logs have no `net`.
+	const net = log.team.filter((p) => p.net?.pauses > 0).map((p) => {
+		const n = p.net, ping = n.rttMed !== null ? `пинг медиана ${n.rttMed} мс / макс ${n.rttMax} мс` : 'пинг неизвестен';
+		return `${p.name} — ${ping}, паузы ввода ${n.pauses} (макс ${n.gapMax} с)${n.late ? `, без ответа сервера до ${n.late} пингов подряд` : ''}`;
+	});
+	if (net.length) out.push(`Связь: ${net.join('; ')}`);
 	if (log.left?.length) out.push('Состав менялся: ' + log.left.map(([t, a, b]) => `${a} → ${b} на ${mmss(t)}`).join(', '));
 	const calm = longestRun(log.minutes.filter((m) => m.m > 1 && easy.includes(m.m)).map((m) => m.m));
 	out.push(calm && calm[1] - calm[0] + 1 >= 3
@@ -762,7 +866,9 @@ function playerLines(p) {
 	const pre = `  ${p.name}:`;
 	for (const d of p.deaths ?? []) {
 		const hits = Object.entries(d.last10).slice(0, 3).map(([k, v]) => `${enemyName(k)} ${v}`).join(', ');
-		out.push(`${pre} падение ${mmss(d.t)}${d.peak ? ` (пик «${d.peak}»)` : ''}: за 10 с били ${hits || '—'}; врагов в 300 px: ${d.crowd}, стрелков в 600 px: ${d.shooters ?? 0}; оружие ${d.weapons.join(' ')}`);
+		// #328: connection at the down, when known (old logs have neither field).
+		const net = [d.rtt != null ? `пинг ${d.rtt} мс` : '', d.sinceIn >= 0.5 ? `ввод ${d.sinceIn} с назад` : ''].filter(Boolean).join(', ');
+		out.push(`${pre} падение ${mmss(d.t)}${d.peak ? ` (пик «${d.peak}»)` : ''}: за 10 с били ${hits || '—'}; врагов в 300 px: ${d.crowd}, стрелков в 600 px: ${d.shooters ?? 0}; оружие ${d.weapons.join(' ')}${net ? `; связь: ${net}` : ''}`);
 	}
 	const rows = p.dpsByMin ?? [];
 	if (rows.length) {
