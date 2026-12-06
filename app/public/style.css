@@ -872,7 +872,7 @@ input[type="text"]:focus { border-color: var(--accent); }
 /* #256, #287: in landscape with the command row at the bottom-left edge, the newest toast stands above the row, from
    the chat button's column to «Рывок», in two lines (beside the row it had 148 px on 568×320 and lost the finale
    hints; a second toast above it would reach the support line). While the downed panel holds that strip, the toast
-   goes back beside the row. */
+   goes back beside the row, at the bottom edge (#310). */
 @media (max-height: 500px) {
 	body:has(#hud-marks:not([hidden])):has(#hud-peak:not([hidden])) .toasts,
 	body:has(#hud-marks:not([hidden])):has(#hud-boss:not([hidden])) .toasts { bottom: calc(max(6px, env(safe-area-inset-bottom)) + 56px); }
@@ -882,7 +882,14 @@ input[type="text"]:focus { border-color: var(--accent); }
 	body:has(#hud-marks:not([hidden])):has(#hud-boss:not([hidden])) .toast:nth-last-child(n+2) { display: none; }
 	body:has(#hud-marks:not([hidden])):has(#hud-down:not([hidden])):has(#hud-peak:not([hidden])) .toasts,
 	body:has(#hud-marks:not([hidden])):has(#hud-down:not([hidden])):has(#hud-boss:not([hidden])) .toasts {
-		left: calc(max(6px, env(safe-area-inset-left)) + 202px); bottom: calc(max(6px, env(safe-area-inset-bottom)) + 8px);
+		left: calc(max(6px, env(safe-area-inset-left)) + 202px); bottom: max(2px, env(safe-area-inset-bottom));
+	}
+	/* #310: beside the row the column is 148 px on 568×320 and two lines cut the finale hints. The panel above grows
+	   upward (spectate row, a waiting level-up), so it stays; the toast takes the four lines that fit under it (its
+	   lower edge is 22% + 8 px): 4 px side frames leave 140 px of text, four 0.74 rem lines and the frame are 71 px. */
+	body:has(#hud-marks:not([hidden])):has(#hud-down:not([hidden])):has(#hud-peak:not([hidden])) .toast,
+	body:has(#hud-marks:not([hidden])):has(#hud-down:not([hidden])):has(#hud-boss:not([hidden])) .toast {
+		border-left-width: 4px; border-right-width: 4px; -webkit-line-clamp: 4; line-clamp: 4;
 	}
 }
 /* #189: the finale HUD on phones. The mode line keeps one line: a narrow portrait phone drops the run length (the clock
