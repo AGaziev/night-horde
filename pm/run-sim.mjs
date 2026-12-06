@@ -14,6 +14,7 @@ const { TICK_HZ, MODES, EVOS, EVO_BY_WEAPON, FINALE } = await import(APP + '/pub
 const MODE = process.env.MODE ?? 'night';
 const MAP = process.env.MAP ?? null;
 const mapSpeedAt = await import(APP + '/public/shared/maps.js').then((m) => m.mapSpeedAt, () => () => 1);
+const DASH_DISTANCE = await import(APP + '/public/shared/mobility.js').then((m) => m.DASH.distance, () => 180);
 // v21 finale knobs for calibration (the shared FINALE object is patched in this process only):
 // FIN_HP="1.4,0.6,0.6,0.6" (this MODE's hpMul), FIN_DMG="1,1,1,1", FIN_RATE=0.4 (adds.rate), FIN_REVIVE=0.
 // FLEE=1: the «беглец» manner — in the fight with the Lord the bot only runs from him and from the nearest enemy.
@@ -255,26 +256,31 @@ function runOnce(k) {
 			if (go) r.handle(h.pid, { t: 'use' });
 		}
 		// #231 «Огненный рывок»: only its owners dash (the other bots never did, so baselines stay comparable).
-		// Ringed — out through the thinnest side; an ally down nearby — to him. Human looks every 0.5 s.
+		// Ringed — out to the calmest landing spot (it must hold half the enemies or fewer than around the hero now);
+		// an ally down nearby — to him, if the spot by him is no worse. Human looks every 0.5 s.
 		for (const h of r.heroes.values()) {
 			if (h.st !== 0 || !h.weapons.has('firestep') || h.dash || r.time < (h.dashReadyAt ?? 0)) continue;
 			if (human && i % 15 !== h.pid % 15) continue;
+			const crowdAt = (x, y, rad) => {
+				let n = 0;
+				for (const e of r.enemies) if (!e.dead && (e.x - x) ** 2 + (e.y - y) ** 2 < rad * rad) n++;
+				return n;
+			};
+			const here = crowdAt(h.x, h.y, 130), D = DASH_DISTANCE;
 			let dx = 0, dy = 0;
 			const down = [...r.heroes.values()].find((o) => o !== h && o.st === 1 && (o.x - h.x) ** 2 + (o.y - h.y) ** 2 < 300 * 300);
-			if (down) { dx = down.x - h.x; dy = down.y - h.y; }
-			else {
-				const sector = new Array(8).fill(0);
-				let near = 0;
-				for (const e of r.enemies) {
-					if (e.dead) continue;
-					const ex = e.x - h.x, ey = e.y - h.y, d2 = ex * ex + ey * ey;
-					if (d2 > 200 * 200) continue;
-					near++;
-					sector[((Math.round(Math.atan2(ey, ex) / (Math.PI / 4)) % 8) + 8) % 8]++;
+			if (down) {
+				dx = down.x - h.x; dy = down.y - h.y;
+				const l = Math.hypot(dx, dy) || 1, k = Math.min(1, D / l);
+				if (crowdAt(h.x + dx * k, h.y + dy * k, 130) > here) continue;
+			} else {
+				if (crowdAt(h.x, h.y, 200) < (human ? 12 : 9)) continue; // not pressed
+				let best = Infinity;
+				for (let k = 0; k < 16; k++) {
+					const a = k * Math.PI / 8, n = crowdAt(h.x + Math.cos(a) * D, h.y + Math.sin(a) * D, 130);
+					if (n < best) { best = n; dx = Math.cos(a); dy = Math.sin(a); }
 				}
-				if (near < (human ? 12 : 9) || sector.filter((n) => n > 0).length < 6) continue; // not ringed
-				const k = sector.indexOf(Math.min(...sector));
-				dx = Math.cos(k * Math.PI / 4); dy = Math.sin(k * Math.PI / 4);
+				if (best > here * 0.5) continue; // nowhere calmer: stay and fight
 			}
 			h.simDash = (h.simDash ?? 0) + 1;
 			r.handle(h.pid, { t: 'dash', run: r.runLog?.id, request: h.simDash, expiresAt: Date.now() + 1000, x: dx, y: dy });

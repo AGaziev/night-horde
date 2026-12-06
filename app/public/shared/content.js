@@ -1323,13 +1323,13 @@ export const DUOS = {
 	},
 	firestep: {
 		name: 'Огненный рывок', icon: '⇢', parts: ['whip', 'trail'], tags: ['phys', 'fire'], sprite: 'icon_duo_firedash.png',
-		signaturePower: 2.4, // no walking trail: the fire comes from the dash (DASH=1 node pm/duo-bench.mjs)
-		desc: 'Дуга клинка; рывок прорубает горящий коридор, оставляет огненную борозду и бьёт кольцом на приземлении. Рывок готов через 7/6/5 с',
+		signaturePower: 2.6, // no walking trail: the fire comes from the dash; the blade alone still beats the parts (pm/duo-bench.mjs with and without DASH=1)
+		desc: 'Дуга клинка; рывок прорубает горящий коридор, оставляет огненную борозду и бьёт кольцом на приземлении. Рывок готов через 6/5/4 с',
 		// dashCd replaces DASH.cooldown for the owner; pathW: corridor width; trailEvery: px between fire patches.
 		levels: [
-			{ dmg: 16, cd: 1.0, range: 145, arc: 150, back: 105, dashCd: 7, pathDmg: 60, pathW: 44, trailEvery: 30, trailR: 22, trailLife: 3, trailDmg: 8, trailTick: 0.3, burn: 10, landR: 120, landDmg: 40 },
-			{ dmg: 20, cd: 0.95, range: 155, arc: 160, back: 120, dashCd: 6, pathDmg: 80, pathW: 44, trailEvery: 30, trailR: 22, trailLife: 3.5, trailDmg: 10, trailTick: 0.3, burn: 14, landR: 120, landDmg: 55 },
-			{ dmg: 25, cd: 0.9, range: 165, arc: 170, back: 130, dashCd: 5, pathDmg: 105, pathW: 44, trailEvery: 30, trailR: 22, trailLife: 4, trailDmg: 12, trailTick: 0.3, burn: 18, landR: 130, landDmg: 70 },
+			{ dmg: 24, cd: 1.0, range: 145, arc: 150, back: 105, dashCd: 6, pathDmg: 60, pathW: 44, trailEvery: 30, trailR: 22, trailLife: 3, trailDmg: 8, trailTick: 0.3, burn: 10, landR: 120, landDmg: 40 },
+			{ dmg: 30, cd: 0.95, range: 155, arc: 160, back: 120, dashCd: 5, pathDmg: 80, pathW: 44, trailEvery: 30, trailR: 22, trailLife: 3.5, trailDmg: 10, trailTick: 0.3, burn: 14, landR: 120, landDmg: 55 },
+			{ dmg: 37, cd: 0.9, range: 165, arc: 170, back: 130, dashCd: 4, pathDmg: 105, pathW: 44, trailEvery: 30, trailR: 22, trailLife: 4, trailDmg: 12, trailTick: 0.3, burn: 18, landR: 130, landDmg: 70 },
 		],
 	},
 };
