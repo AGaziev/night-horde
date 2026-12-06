@@ -23,7 +23,7 @@ const LIMITS = {
 	gem: [0.045, 1], puddle: [0.12, 2], hurt: [0.14, 1], chat: [0.4, 1], chorus: [10, 1], default: [0.05, 2],
 };
 // Sounds that must play even when the voice pool is full.
-const PRIORITY = new Set(['hurt', 'down', 'up', 'lvl', 'pick', 'boss', 'chest', 'duo', 'inv', 'item', 'open', 'elite', 'ui', 'sting', 'bigdie', 'peakw', 'peak', 'dawn', 'legend', 'evt', 'evte', 'altar', 'finw', 'absorb', 'finph', 'lorddie', 'lcue', 'lcrash']);
+const PRIORITY = new Set(['hurt', 'down', 'up', 'lvl', 'pick', 'boss', 'chest', 'duo', 'inv', 'item', 'open', 'elite', 'ui', 'sting', 'bigdie', 'peakw', 'peak', 'dawn', 'legend', 'evt', 'evte', 'altar', 'finw', 'absorb', 'finph', 'lorddie', 'lcue', 'lcrash', 'ltrapped']);
 
 const PENTA = [0, 3, 5, 7, 10]; // minor pentatonic steps
 const MAX_PARTIAL = 20000; // Hz: the top of hearing, below Nyquist at 44.1 and 48 kHz
@@ -665,6 +665,16 @@ export class Sound {
 				if (!(v = this.at('lopen', game, +ev[1], +ev[2], 0.22, 0, 1))) return;
 				this.bell(v.out, v.t, 79, 0.7, 0.45);
 				this.bell(v.out, v.t + 0.07, 86, 0.6, 0.3);
+				break;
+			case 'ltrapped': // #208 wave 2: the teeth shut — a heavy clank
+				if (!(v = this.atPlayer('ltrapped', game, ev[1], 0.3, 1, 0.7))) return;
+				this.thump(v.out, v.t, 120, 50, 0.3, 0.9);
+				this.tone(v.out, v.t, 'square', 1200, 500, 0.08, 0.2);
+				break;
+			case 'ltrapx': // the chain breaks
+				if (!(v = this.atPlayer('ltrapx', game, ev[1], 0.24, 0.8, 0.6))) return;
+				this.tone(v.out, v.t, 'square', 1800, 900, 0.06, 0.2);
+				this.bell(v.out, v.t + 0.05, 84, 0.4, 0.3);
 				break;
 			case 'lcrash': // into the wall: a dull gong
 				if (!(v = this.at('lcrash', game, +ev[1], +ev[2], 0.32, 0, 2))) return;

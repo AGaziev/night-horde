@@ -69,7 +69,12 @@ $('hud-item').addEventListener('click', e => { if (e.detail === 0) input.onUse()
 input.onSpectate = dir => game.spectateStep(dir);
 input.onReturnCamera = () => game.returnToBody();
 // #16: on a phone the first tap on the field closes the open chat and its keyboard instead of steering the hero.
-input.onSurfaceDown = () => {
+input.onSurfaceDown = (e) => {
+	// #208 wave 2: caught in «Капкан», a tap on the left / right half of the field tugs at the chain (alternate them).
+	if (e && game.myTrap()) {
+		game.tug(e.clientX < innerWidth / 2 ? -1 : 1);
+		return true;
+	}
 	if (!chat.isOpen()) return false;
 	chat.close();
 	return true;
@@ -643,6 +648,23 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			} else if (arg === 3 && arg2) ui.toast('Тьма смыкается — арена тесная, держите строй', 'info');
 			break;
 		// #208 «Полночный вальс».
+		// #208 wave 2 «Вальс на всех».
+		case 'ltrapped':
+			if (arg === state.me) {
+				ui.banner(matchMedia('(hover: none)').matches ? 'Капкан! Тапайте влево-вправо' : 'Капкан! Жмите A ⇄ D', '', { prio: 1, deadline: performance.now() + FINALE.atk.trap.rust * 1000 }); // #263: over an ordinary banner, while it holds
+				ui.toast(`Вырвитесь: ${arg2} рывков в разные стороны — или союзник разобьёт цепь`, 'info');
+			} else ui.toast(`${game.meta(arg)?.name ?? 'Союзник'} в капкане — встаньте рядом, чтобы разбить цепь`, 'info');
+			break;
+		case 'ltrapx':
+			if (arg2 === 'freed' && arg3) ui.toast(`Цепь разбита: ${game.meta(arg3)?.name ?? 'союзник'}`, 'info');
+			else if (arg === state.me && arg2 === 'escaped') ui.toast('Вырвались!', 'info');
+			break;
+		case 'lmark':
+			if (arg === state.me) ui.banner('На вас метка — отбегите от своих!', '', { prio: 1, deadline: performance.now() + FINALE.atk.mark.warn * 1000 }); // #263: for its windup
+			break;
+		case 'lchain':
+			if (arg === state.me || arg2 === state.me) ui.toast(`Цепь: вы и ${game.meta(arg === state.me ? arg2 : arg)?.name ?? 'союзник'} — сбегитесь ближе`, 'info');
+			break;
 		// #264: a toast, not a banner — the banner is Midnight's, which comes with it.
 		case 'lastw':
 			ui.toast('Выстойте «Последний вальс» и добейте', 'info'); // #264: short enough for one line on 320×568

@@ -142,3 +142,70 @@ console.log('Finale duel (client): needle spokes as a telegraph, phase roar, due
 	}
 	console.log('Finale waltz (client): band, cone, spiral, pools, islands and Midnight as telegraphs; the heart radius; drawn: OK');
 }
+
+// #208 wave 2: «Капкан», «Цепь», «Метка» are telegraphs; the caught one stands and tugs (only a change of side is sent,
+// no dash); the snapshot carries the caught and the «Рассветная метка» stacks; the renderer draws them.
+{
+	const sent = [];
+	const w = new Game({ send: (m) => sent.push(m) }); w.me = 1;
+	const ev2 = [];
+	w.onEvent = (...a) => ev2.push(a);
+	w.begin({ players: [{ pid: 1, hero: 'knight', name: 'One', x: 0, y: 0 }, { pid: 2, hero: 'witch', name: 'Two', x: 50, y: 0 }] });
+	w.effect(['ltrap', 10, 20, 70, 1.4]);
+	w.effect(['lchain', 1, 2, 2.2, 300]);
+	w.effect(['lmark', 2, 140, 3]);
+	assert.ok(w.lordTraps[0]?.r === 70 && w.lordChains[0]?.max === 300 && w.lordMarks[0]?.pid === 2, 'the three shapes are kept');
+	assert.ok(ev2.some((e) => e[0] === 'lmark' && e[1] === 2) && ev2.some((e) => e[0] === 'lchain'), 'they reach the UI');
+	w.clearTelegraphs();
+	assert.ok(!w.lordTraps.length && !w.lordChains.length && !w.lordMarks.length, 'cleared');
+	const s0 = { at: performance.now() / 1000, tm: 1, pMap: new Map(), trap: [[1, 100, 200, 2, 8, 2.5]], dawn: [[2, 3, 4.2]] };
+	w.latest = () => s0;
+	w.running = true;
+	assert.deepEqual(w.myTrap(), { x: 100, y: 200, done: 2, need: 8, rust: 2.5 }, 'caught, from the snapshot');
+	assert.equal(w.dawnOf(2), 3, 'the dawn stacks of an ally');
+	w.tugAt = -1e9; // long ago
+	const first = w.tug(-1);
+	assert.ok(first && sent.at(-1)?.t === 'tug' && sent.at(-1).d === -1, 'a tug is sent');
+	assert.ok(!w.tug(-1), 'the same side again is not');
+	w.tugAt = -1e9; // long ago
+	assert.ok(w.tug(1) && sent.at(-1).d === 1, 'the other side is');
+	assert.ok(!w.tug(-1), 'not faster than the server counts');
+	assert.equal(w.requestDash({ vector: () => ({ x: 1, y: 0 }) }), false, 'no dash while caught');
+	w.effect(['ltrapped', 1, 8, 100, 200]);
+	assert.ok(w.tugSide === 0 && ev2.some((e) => e[0] === 'ltrapped' && e[1] === 1 && e[2] === 8), 'caught: the side is reset, the UI told');
+	w.effect(['ltrapx', 1, 'freed', 100, 200, 2]);
+	assert.ok(ev2.some((e) => e[0] === 'ltrapx' && e[2] === 'freed' && e[3] === 2), 'freed by an ally');
+	// The renderer: the teeth, the chain, the mark ring, the caught one (atlas trap + progress), the pips.
+	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'finale-waltz2-client-'));
+	try {
+		fs.writeFileSync(path.join(tmp, 'package.json'), '{"type":"module"}');
+		const dir = new URL('../public/js/', import.meta.url);
+		for (const name of fs.readdirSync(dir).filter((n) => n.endsWith('.js'))) {
+			fs.writeFileSync(path.join(tmp, name), fs.readFileSync(new URL(name, dir), 'utf8').replace(/'\/shared\/([^']+)'/g,
+				(_, shared) => JSON.stringify(new URL('../public/shared/' + shared, import.meta.url).href)));
+		}
+		const { Renderer } = await import(pathToFileURL(path.join(tmp, 'render.js')));
+		const calls = [];
+		const ctx = new Proxy({}, { get: (_, k) => (k === 'canvas' ? {} : (...a) => { calls.push([k, ...a]); }), set: () => true });
+		const r = Object.create(Renderer.prototype);
+		const strip = (cw) => ({ fps: 8, frames: 5, body: 70, cw, ch: cw, ax: cw / 2, ay: cw / 2, img: 'IMG' + cw, flip: 'F' });
+		r.sprites = { ready: true, get: (id) => (id === 'lord_trap' ? strip(160) : id === 'lord_chain' ? strip(24) : id === 'lord_chain_icon' ? strip(32) : null) };
+		const g = {
+			me: 1, lordTraps: [{ x: 0, y: 0, r: 70, t: 0.7, life: 1.4 }], lordChains: [{ a: 1, b: 2, max: 300, t: 1, life: 2.2 }], lordMarks: [{ pid: 2, r: 140, t: 1, life: 3 }],
+			latest: () => ({ trap: [[1, 100, 200, 4, 8, 2]], dawn: [[2, 2, 3]] }),
+			playerPos: (pid, out) => Object.assign(out, pid === 1 ? { x: 100, y: 200 } : { x: 500, y: 200 }),
+			trapOf: () => ({ x: 100, y: 200, done: 4, need: 8, rust: 2 }),
+		};
+		r.drawWaltzHeroes(ctx, g, 1);
+		assert.ok(calls.some((c) => c[0] === 'drawImage' && c[1] === 'IMG160'), 'the atlas trap under the caught one');
+		assert.ok(calls.filter((c) => c[0] === 'drawImage' && c[1] === 'IMG24').length >= 10, 'links of the chain along the line');
+		assert.ok(calls.some((c) => c[0] === 'fillText' && /A ⇄ D|тапайте/.test(c[1])), 'the hint over the own caught hero');
+		assert.ok(calls.some((c) => c[0] === 'arc' && c[3] === 140), 'the burst ring of the mark');
+		calls.length = 0;
+		r.drawWaltzHeroes(ctx, { lordTraps: [], lordChains: [], lordMarks: [], latest: () => ({}) }, 1);
+		assert.equal(calls.length, 0, 'nothing to draw — nothing drawn');
+	} finally {
+		fs.rmSync(tmp, { recursive: true, force: true });
+	}
+	console.log('Finale waltz wave 2 (client): trap, chain, mark telegraphs; the caught stands and tugs; drawn: OK');
+}
