@@ -16,7 +16,7 @@ export function requestDash(room, pid, msg) {
 	const fresh = msg.run === room.runLog?.id && Number.isSafeInteger(msg.request) && msg.request > (h.dashRequest ?? 0)
 		&& Number.isFinite(msg.expiresAt) && msg.expiresAt >= Date.now() && msg.expiresAt <= Date.now() + 2000;
 	const ok = room.state === 'play' && !room.frozen && !room.paused && !h.offer && !h.offline && h.st === 0
-		&& fresh && !h.dash && room.time >= (h.dashReadyAt ?? 0);
+		&& fresh && !h.dash && !h.trap && room.time >= (h.dashReadyAt ?? 0); // #208: no dash out of «Капкан»
 	if (!ok) {
 		room.send(pid, { t: 'dash', ...identity, ok: false, epoch: h.moveEpoch ?? 0 });
 		return;

@@ -410,6 +410,8 @@ input[type="text"]:focus { border-color: var(--accent); }
 .hud-tip p { margin: 0 0 4px; }
 .hud-tip p:last-child { margin-bottom: 0; }
 .hud-tip b { color: #ffe082; }
+/* #267: a compact text where no place is free of the buttons at the full size. */
+.hud-tip.tight { padding: 5px 8px; font-size: 0.62rem; line-height: 1.24; }
 /* Touch: a 44 px target around the same text, so the line keeps its place. */
 @media (pointer: coarse) { .hud-hint-btn { padding-block: 16px; margin-block: -14px -16px; } }
 .card-hint { font-size: 0.72rem; color: #ffe082; line-height: 1.25; }
@@ -574,12 +576,19 @@ input[type="text"]:focus { border-color: var(--accent); }
 	80% { opacity: 1; }
 	100% { opacity: 0; }
 }
-/* #249: a very short landscape (568×320): the banner stands in the band under the centre HUD lines and the boss bar,
-   right of the slot rows (its place comes from ui.js placeBanner), smaller, without the zoom that would cross them. */
-@media (max-height: 360px) {
-	.banner { transform: none; width: auto; max-width: none; font-size: 1rem; line-height: 1.15; animation-name: banner-low; }
+/* #249, #266: a very short landscape (568×320), a short landscape phone (844×390) and a narrow portrait (320×568): the
+   banner stands in the band under the centre HUD lines and the boss bar, right of the slot rows (its place comes from
+   ui.js placeBanner, the same media), smaller, without the zoom that would cross them. 390×844 and desktop keep it. */
+@media (max-height: 360px), (orientation: landscape) and (min-width: 561px) and (max-width: 1000px) and (max-height: 430px), (orientation: portrait) and (max-width: 380px) {
+	.banner { transform: none; width: auto; max-width: none; font-size: 1rem; line-height: 1.15; animation-name: banner-low; overflow-wrap: anywhere; }
 	.banner-gold { font-size: 1.15rem; }
 	.banner-report { font-size: 0.85rem; }
+}
+/* #266: a wider short landscape (844×390) has room for a larger line. */
+@media (orientation: landscape) and (min-width: 700px) and (max-width: 1000px) and (max-height: 430px) {
+	.banner { font-size: clamp(1rem, 2.4vw, 1.25rem); }
+	.banner-gold { font-size: clamp(1.15rem, 2.8vw, 1.45rem); }
+	.banner-report { font-size: clamp(0.85rem, 1.9vw, 1rem); }
 }
 @keyframes banner-low {
 	0% { opacity: 0; }
@@ -799,10 +808,19 @@ input[type="text"]:focus { border-color: var(--accent); }
 	.toast.info { border-color: transparent; box-shadow: 0 0 0 1px rgba(100, 181, 246, 0.6), 0 8px 24px rgba(0, 0, 0, 0.5); }
 	.toast:nth-last-child(n+3) { display: none; }
 }
-@media (max-width: 560px) and (min-height: 501px) { .toasts { top: 132px; } }
+@media (max-width: 560px) and (min-height: 501px) { .toasts { top: var(--hud-toasts-top, 132px); } }
+/* #228: ui.js placeToasts picks the band free of the slot rows, «Слаженность» and the support line: under the HUD at
+   full width or right of the slot column (data-side), and how many toasts of how many lines fit in it. */
+@media (max-width: 560px) and (min-height: 501px) {
+	#toasts[data-lines] { margin-top: 0; } /* the band is measured on screen, under a notch already (#16) */
+	#toasts[data-side] { left: var(--hud-toasts-left, 8px); width: var(--hud-toasts-width, auto); max-width: none; transform: none; align-items: flex-start; }
+	#toasts[data-lines="2"] .toast { -webkit-line-clamp: 2; line-clamp: 2; }
+	#toasts[data-lines="1"] .toast { display: block; white-space: nowrap; text-overflow: ellipsis; max-width: 100%; box-sizing: border-box; }
+	#toasts[data-count="1"] .toast:nth-last-child(n+2), #toasts[data-lines] .toast:nth-last-child(n+3) { display: none; }
+}
 /* Short portrait phones (320×568): between the boss bar and a two-line chat bubble over the hero (#144) only two
    one-line toasts fit; each keeps its first line. */
-@media (max-width: 560px) and (min-height: 501px) and (max-height: 620px) { .toast { display: block; white-space: nowrap; text-overflow: ellipsis; max-width: 100%; box-sizing: border-box; } }
+@media (max-width: 560px) and (min-height: 501px) and (max-height: 620px) { #toasts:not([data-lines]) .toast { display: block; white-space: nowrap; text-overflow: ellipsis; max-width: 100%; box-sizing: border-box; } }
 /* Landscape phones: the hero stands right under the timer strip, so two toasts sit side by side in one short row
    instead of a column that reached his head. */
 @media (max-height: 500px) {
@@ -831,7 +849,7 @@ input[type="text"]:focus { border-color: var(--accent); }
 }
 /* #189: the boss bar is placed by ui.js under the HUD lines it crosses (--hud-boss-bottom is its lower edge). In portrait
    the toasts start under it; in landscape it shares the strip above the hero, so the toasts go to the bottom edge. */
-@media (max-width: 560px) and (min-height: 501px) { body:has(#hud-boss:not([hidden])) .toasts { top: max(132px, calc(var(--hud-boss-bottom, 0px) + 6px)); } }
+@media (max-width: 560px) and (min-height: 501px) { body:has(#hud-boss:not([hidden])) .toasts:not([data-lines]) { top: max(132px, calc(var(--hud-boss-bottom, 0px) + 6px)); } }
 /* A short portrait (320×568) has room for one toast between the Lord's bar and the hero: the newest one. */
 @media (max-width: 560px) and (min-height: 501px) and (max-height: 620px) { body:has(#hud-boss:not([hidden])) .toast:nth-last-child(n+2) { display: none; } }
 @media (max-height: 500px) {
@@ -841,15 +859,21 @@ input[type="text"]:focus { border-color: var(--accent); }
 		align-items: flex-end;
 	}
 }
-/* #256: in landscape with the command row at the bottom-left edge, toasts at the bottom edge start right of it; on a
-   very short landscape only the newest one fits there. */
+/* #256, #287: in landscape with the command row at the bottom-left edge, the newest toast stands above the row, from
+   the chat button's column to «Рывок», in two lines (beside the row it had 148 px on 568×320 and lost the finale
+   hints; a second toast above it would reach the support line). While the downed panel holds that strip, the toast
+   goes back beside the row. */
 @media (max-height: 500px) {
 	body:has(#hud-marks:not([hidden])):has(#hud-peak:not([hidden])) .toasts,
-	body:has(#hud-marks:not([hidden])):has(#hud-boss:not([hidden])) .toasts { left: calc(max(6px, env(safe-area-inset-left)) + 202px); }
-}
-@media (max-height: 360px) {
+	body:has(#hud-marks:not([hidden])):has(#hud-boss:not([hidden])) .toasts { bottom: calc(max(6px, env(safe-area-inset-bottom)) + 56px); }
+	body:has(#hud-marks:not([hidden])):has(#hud-peak:not([hidden])) .toast,
+	body:has(#hud-marks:not([hidden])):has(#hud-boss:not([hidden])) .toast { display: -webkit-box; white-space: normal; -webkit-line-clamp: 2; line-clamp: 2; }
 	body:has(#hud-marks:not([hidden])):has(#hud-peak:not([hidden])) .toast:nth-last-child(n+2),
 	body:has(#hud-marks:not([hidden])):has(#hud-boss:not([hidden])) .toast:nth-last-child(n+2) { display: none; }
+	body:has(#hud-marks:not([hidden])):has(#hud-down:not([hidden])):has(#hud-peak:not([hidden])) .toasts,
+	body:has(#hud-marks:not([hidden])):has(#hud-down:not([hidden])):has(#hud-boss:not([hidden])) .toasts {
+		left: calc(max(6px, env(safe-area-inset-left)) + 202px); bottom: calc(max(6px, env(safe-area-inset-bottom)) + 8px);
+	}
 }
 /* #189: the finale HUD on phones. The mode line keeps one line: a narrow portrait phone drops the run length (the clock
    and the dawn plate tell the time), the outposts line stays inside the centre column. */
@@ -1168,7 +1192,7 @@ input[type="text"]:focus { border-color: var(--accent); }
 	.levelup .card-desc, .levelup .card-hint, .levelup .card-warn, .levelup .card-slot, .levelup .card-now { font-size: 0.7rem; line-height: 1.2; }
 }
 /* Toasts stay under the open offer on a phone: the panel is the one thing to read then. */
-@media (max-width: 560px), (max-height: 500px) { body:has(#levelup:not([hidden])) .toasts { z-index: 7; } }
+@media (max-width: 560px), (max-height: 500px) { body:has(#levelup:not([hidden]):not(.defer)) .toasts { z-index: 7; } }
 
 /* v22: weekly records in the menu */
 .top-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -1323,8 +1347,8 @@ input[type="text"]:focus { border-color: var(--accent); }
  .hud-right { max-width: 100px; }
 }
 /* While the existing offer is open, use its footer gap for passive feedback rather than cover choice cards. */
-body:has(#levelup:not([hidden])) .hud-challenge { position: fixed; left: 88px; right: 8px; bottom: 3px; }
-body:has(#levelup:not([hidden])) #hud-daily { display: none; }
+body:has(#levelup:not([hidden]):not(.defer)) .hud-challenge { position: fixed; left: 88px; right: 8px; bottom: 3px; }
+body:has(#levelup:not([hidden]):not(.defer)) #hud-daily { display: none; }
 body:has(#hud-swarm:not([hidden])) #levelup { bottom: max(54px, calc(env(safe-area-inset-bottom) + 48px)); }
 /* Asymmetric arena: the director has strategic controls instead of a hero inventory. */
 .director .hud-left, .director .hud-xp { display: none; }
@@ -1428,7 +1452,7 @@ body:has(#hud-swarm:not([hidden])) #levelup { bottom: max(54px, calc(env(safe-ar
 /* #250: on a portrait phone the sound buttons move 8 px under a left column that reaches 42% of the height
    (--hud-left-bottom from ui.js); otherwise they keep their place. The lobby (#194) puts them in its bottom strip. */
 @media (max-width: 560px) and (min-height: 501px) { .snd { top: max(42%, calc(var(--hud-left-bottom, 0px) + 8px)); } }
-body:has(#levelup:not([hidden])) .snd { z-index: 7; }
+body:has(#levelup:not([hidden]):not(.defer)) .snd { z-index: 7; }
 /* #194: in the lobby on a phone the floating buttons have their own strip at the bottom edge and the lobby scrolls
    above it, so they never lie on a hero card, «История героя», the player list or a lobby button at any scroll
    position. Chat stays in the left corner, sound and «…» go to the right corner in a row (the panel opens upwards),
@@ -1446,7 +1470,7 @@ body:has(#levelup:not([hidden])) .snd { z-index: 7; }
    centre stays clear. Four full toasts as before; while the level-up panel is open only the two newest. */
 @media (min-width: 1000px) and (min-height: 501px) {
 	.toasts { top: calc(var(--hud-rail-top, 152px) + 8px); left: auto; right: max(20px, env(safe-area-inset-right)); transform: none; margin-top: 0; align-items: flex-end; width: min(420px, calc(50vw - 120px)); }
-	body:has(#levelup:not([hidden])) .toast:nth-last-child(n+3) { display: none; }
+	body:has(#levelup:not([hidden]):not(.defer)) .toast:nth-last-child(n+3) { display: none; }
 }
 /* #16: ?diag=1 event overlay for phone checks; it never takes a touch except its copy button. */
 .diag {
@@ -1456,3 +1480,9 @@ body:has(#levelup:not([hidden])) .snd { z-index: 7; }
 }
 .diag pre { margin: 4px 0 0; white-space: pre-wrap; font: inherit; }
 .diag-copy { pointer-events: auto; min-height: 32px; padding: 0 10px; border: 1px solid #b8f5c0; border-radius: 6px; background: #102414; color: inherit; font: inherit; }
+
+/* #225: while the hero is down an open level-up waits out of the way (ui.js syncOfferDowned); the downed panel says so. */
+.levelup.defer { display: none; }
+.hud-down-offer { display: block; margin-top: 6px; color: #ffd54f; font-size: 0.82rem; text-shadow: 0 1px 3px #000; }
+.hud-down-offer[hidden] { display: none; }
+.offer-live { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

@@ -548,5 +548,47 @@
       208
     ],
     "bodyRadius": 200
+  },
+  "lord_trap": {
+    "file": "lord_trap.png",
+    "cell": [
+      160,
+      160
+    ],
+    "frames": 5,
+    "fps": 10,
+    "anchor": [
+      80,
+      80
+    ],
+    "bodyRadius": 70
+  },
+  "lord_chain": {
+    "file": "lord_chain.png",
+    "cell": [
+      24,
+      16
+    ],
+    "frames": 3,
+    "fps": 8,
+    "anchor": [
+      12,
+      8
+    ],
+    "bodyRadius": 8
+  },
+  "lord_chain_icon": {
+    "file": "lord_chain_icon.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 1,
+    "fps": 1,
+    "anchor": [
+      16,
+      16
+    ],
+    "bodyRadius": 12
   }
 }

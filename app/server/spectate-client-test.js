@@ -231,17 +231,77 @@ test('revive progress pulls the camera to the own body and holds it; a new reviv
 		assert.equal(f.game.cameraGlide, glide + 1, 'no repeated glide while the camera is already home');
 		me.rev = 10; f.push();
 		assert.equal(f.game.beingRevived, false, 'progress decays: the lift was interrupted');
-		assert.equal(f.game.spectate, null, 'camera stays on the fallen hero');
+		assert.equal(f.game.spectate, 2, '#226: the camera goes back to the ally watched before the lift');
+		assert.equal(f.game.cameraGlide, glide + 2, '#226: it glides back');
 		assert.equal(f.game.canSpectate(), true, 'arrows and «К себе» work again');
-		f.game.spectateStep(-1); assert.equal(f.game.spectate, 3, 'player may switch away again');
+		f.game.spectateStep(1); assert.equal(f.game.spectate, 3, 'player may switch away again');
 		me.rev = 0; f.push();
 		assert.equal(f.game.spectate, 3, 'progress running out is not a revive');
 		me.rev = 4; f.push();
 		assert.equal(f.game.spectate, null, 'a new revive pulls the camera back');
-		assert.equal(f.game.cameraGlide, glide + 2);
+		assert.equal(f.game.cameraGlide, glide + 3);
 		me.st = 0; me.hp = me.maxHp; me.rev = 0; f.push();
 		assert.equal(f.game.beingRevived, false, 'standing hero is not being revived');
 		assert.equal(f.game.spectate, null);
+	} finally { f.restore(); }
+});
+
+// Issue #226: a lift that breaks off returns the camera to the ally watched before it, if that ally is still there.
+test('#226: a broken lift returns the camera to the watched ally, who it follows again', () => {
+	const f = fixture(4);
+	try {
+		const me = f.hero(1), body = () => [f.game.local.x, f.game.local.y];
+		f.room.downHero(me, 'offline'); f.push();
+		f.game.spectateStep(1); f.game.spectateStep(1); assert.equal(f.game.spectate, 3, 'not the first ally');
+		me.rev = 6; f.push();
+		assert.deepEqual(anchor(f.game), body());
+		assert.equal(f.game.spectateStep(1), false, 'arrows wait while being lifted');
+		assert.equal(f.game.returnToBody(), false);
+		me.rev = 3; f.push();
+		assert.equal(f.game.spectate, 3, 'the same ally, not the next one');
+		f.hero(3).x += 120; f.push();
+		const a = anchor(f.game);
+		assert.ok(Math.hypot(a[0] - f.hero(3).x, a[1] - f.hero(3).y) < 1, 'the camera follows that ally');
+		assert.equal(f.game.canSpectate(), true);
+		f.room.downHero(f.hero(3), 'offline'); f.push();
+		assert.equal(f.game.spectate, 4, 'afterwards the usual rule: a lost ally passes to the next living one');
+	} finally { f.restore(); }
+});
+
+test('#226: if the watched ally fell or left during the lift, the camera stays on the body', () => {
+	for (const gone of ['down', 'leave']) {
+		const f = fixture(3);
+		try {
+			const me = f.hero(1), body = () => [f.game.local.x, f.game.local.y];
+			f.room.downHero(me, 'offline'); f.push();
+			f.game.spectateStep(1); assert.equal(f.game.spectate, 2);
+			me.rev = 6; f.push();
+			if (gone === 'down') f.room.downHero(f.hero(2), 'offline'); else f.room.removePlayer(2);
+			f.push();
+			me.rev = 3; f.push();
+			assert.equal(f.game.beingRevived, false);
+			assert.equal(f.game.spectate, null, `${gone}: as before, on the body`);
+			assert.deepEqual(anchor(f.game), body());
+			assert.equal(f.game.canSpectate(), true, `${gone}: another living ally can still be watched`);
+		} finally { f.restore(); }
+	}
+});
+
+test('#226: getting up forgets the watched ally; a lift from the own body breaks off on the body', () => {
+	const f = fixture(3);
+	try {
+		const me = f.hero(1);
+		f.room.downHero(me, 'offline'); f.push();
+		f.game.spectateStep(1); assert.equal(f.game.spectate, 2);
+		me.rev = 6; f.push();
+		me.st = 0; me.hp = me.maxHp; me.rev = 0; f.push();
+		assert.equal(f.game.spectate, null); assert.equal(f.game.spectateBack, null, 'forgotten on getting up');
+		f.room.downHero(me, 'offline'); f.push();
+		assert.equal(f.game.spectate, null);
+		me.rev = 6; f.push(); me.rev = 3; f.push();
+		assert.equal(f.game.spectate, null, 'nobody was watched before this lift: the camera stays home');
+		f.game.spectateStep(1); f.game.reset?.();
+		assert.equal(f.game.spectateBack, null, 'a new run starts without it');
 	} finally { f.restore(); }
 });
 
@@ -264,6 +324,8 @@ test('revive progress of another hero does not move the camera; HUD says the her
 		f.hero(1).rev = 15; f.push(); ui.updateHud(f.game);
 		assert.equal(written.get('hud-spectate.hidden'), false);
 		assert.equal(written.get('hud-down-text.text'), 'Вы повержены — ждите, пока союзник поднимет вас');
+		assert.equal(written.get('spectate-name.text'), 'Смотрим: Hero2', '#226: back to the ally watched before the lift');
+		assert.equal(written.get('spectate-self.hidden'), false, '«К себе» is back');
 	} finally { f.restore(); }
 });
 

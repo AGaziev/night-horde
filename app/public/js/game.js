@@ -92,6 +92,7 @@ export class Game {
 		// #182: an ally is lifting this downed hero (revive progress grows); cameraGlide counts camera pulls home.
 		this.beingRevived = false;
 		this.revivePrev = 0;
+		this.spectateBack = null; // #226: the ally watched before a lift began, to return to if it breaks off
 		this.cameraGlide = 0;
 		this.embers = {};
 		this.passives = {};
@@ -134,6 +135,13 @@ export class Game {
 		this.lordDarks = [];
 		this.lordLights = [];
 		this.lordNight = [];
+		// #208 wave 2: «Капкан» teeth {x, y, r}, «Цепь» {a, b (pids), max}, «Метка» {pid, r}, «Двойник» puffs — on the
+		// telegraph clock too; tugSide — the last side sent while caught.
+		this.lordTraps = [];
+		this.lordChains = [];
+		this.lordMarks = [];
+		this.tugSide = 0;
+		this.tugDone = 0;
 		this.teleWait = []; // telegraphs of a snapshot the telegraph clock has not reached yet: [list, item]
 		this.teleTm = null; // telegraph clock this frame (teleClock)
 		this.fxTm = null; // server time of the snapshot whose effects are being applied
@@ -176,6 +184,7 @@ export class Game {
 		this.spectateTargets = EMPTY;
 		this.beingRevived = false;
 		this.revivePrev = 0;
+		this.spectateBack = null; // #226: the ally watched before a lift began, to return to if it breaks off
 		this.resetClock();
 		this.passives = {};
 		this.pvals = {};
@@ -289,6 +298,7 @@ export class Game {
 		this.spectateTargets = EMPTY;
 		this.beingRevived = false;
 		this.revivePrev = 0;
+		this.spectateBack = null; // #226: the ally watched before a lift began, to return to if it breaks off
 		this.offer = null;
 		this.frozen = false;
 		this.menuPause = false;
@@ -516,6 +526,9 @@ export class Game {
 			mob: Array.isArray(msg.mob) ? msg.mob : EMPTY,
 			at: now,
 			fin: Array.isArray(msg.fin) && msg.fin.length >= 6 ? msg.fin : null,
+			// #208 wave 2: the caught in «Капкан» and «Рассветная метка» stacks.
+			trap: Array.isArray(msg.trap) ? msg.trap : null,
+			dawn: Array.isArray(msg.dawn) ? msg.dawn : null,
 			k: msg.k | 0,
 			op: msg.op && Array.isArray(msg.op.posts) ? msg.op : null,
 			cv: msg.cv && Number.isFinite(msg.cv.x) && Number.isFinite(msg.cv.y) ? msg.cv : null,
@@ -728,6 +741,8 @@ export class Game {
 	}
 
 	// Living allies by pid; a lost target passes to the next living one, getting up returns the camera home.
+	// #182: a lift takes the camera to the body. #226: if it breaks off, the camera glides back to the ally watched
+	// before it, when that ally is still there (otherwise it stays on the body); getting up forgets that ally.
 	syncSpectate(snap) {
 		const targets = [];
 		for (const [pid, row] of snap.pMap) if (pid !== this.me && row[P.st] !== 1) targets.push(pid);
@@ -737,13 +752,18 @@ export class Game {
 		const down = !!mine && mine[P.st] === 1 && !this.isDirector();
 		// #182: progress grows only while an ally stands close (it decays otherwise); an equal value keeps the state,
 		// since the server rounds it and snapshots can come faster than it changes.
-		const rev = down ? mine[P.rev] || 0 : 0;
+		const rev = down ? mine[P.rev] || 0 : 0, lifting = this.beingRevived;
 		this.beingRevived = down && (rev > this.revivePrev || (this.beingRevived && rev === this.revivePrev && rev > 0));
 		this.revivePrev = rev;
-		if (!down) this.spectate = null;
+		if (!down) { this.spectate = null; this.spectateBack = null; }
 		else if (this.beingRevived) {
+			if (!lifting) this.spectateBack = this.spectate;
 			if (this.spectate !== null) this.cameraGlide++;
 			this.spectate = null;
+		} else if (lifting) {
+			const back = this.spectateBack;
+			this.spectateBack = null;
+			if (back !== null && targets.includes(back)) { this.spectate = back; this.cameraGlide++; }
 		} else if (this.spectate !== null && !targets.includes(this.spectate)) {
 			const lost = this.spectate;
 			this.spectate = targets.find(pid => pid > lost) ?? targets[0] ?? null;
@@ -796,6 +816,7 @@ export class Game {
 	}
 
 	requestDash(input) {
+		if (this.myTrap()) return false; // #208: no dash out of «Капкан»
 		if (!this.running || !this.mobilityRun || this.frozen || this.offer || !this.isAlive() || this.dashWaiting || this.dashTravel || this.dashRemaining() > 0) return false;
 		const v = input.vector(), len = Math.hypot(v.x, v.y);
 		const x = len ? v.x / len : this.local.fx, y = len ? v.y / len : this.local.fy;
@@ -865,7 +886,15 @@ export class Game {
 		if (this.running && !still && !this.isDirector()) {
 			const row = this.myRow();
 			const alive = !row || row[P.st] !== 1;
-			if (alive) {
+			const caught = alive && this.myTrap();
+			if (caught) {
+				// «Капкан»: the hero stands where the teeth shut; the left/right of the keys or the stick tugs at the chain.
+				this.local.x = caught.x;
+				this.local.y = caught.y;
+				this.dashTravel = null;
+				const v = input.vector();
+				if (Math.abs(v.x) > 0.55) this.tug(Math.sign(v.x));
+			} else if (alive) {
 				const v = input.vector();
 				if (this.dashTravel) {
 					const d = this.dashTravel, t = Math.min(dt, d.left);
@@ -1222,6 +1251,39 @@ export class Game {
 		else if (ev[0] === 'ldark') this.addTelegraph(this.lordDarks, { x: +ev[1], y: +ev[2], r: +ev[3] || 90, t: 0, life: Math.max(0.1, +ev[4] || 5) });
 		else if (ev[0] === 'light') this.addTelegraph(this.lordLights, { x: +ev[1], y: +ev[2], r: +ev[3] || 75, cap: ev[5] | 0, t: 0, life: Math.max(0.1, +ev[4] || 2.4) });
 		else if (ev[0] === 'mid') this.addTelegraph(this.lordNight, { n: ev[2] | 0, t: 0, life: Math.max(0.1, +ev[1] || 2.4) });
+		// #208 wave 2: ['ltrap', x, y, r, warn], ['lchain', pidA, pidB, warn, max], ['lmark', pid, r, warn].
+		else if (ev[0] === 'ltrap') this.addTelegraph(this.lordTraps, { x: +ev[1], y: +ev[2], r: +ev[3] || 70, t: 0, life: Math.max(0.1, +ev[4] || 1.4) });
+		else if (ev[0] === 'lchain') this.addTelegraph(this.lordChains, { a: ev[1] | 0, b: ev[2] | 0, max: +ev[4] || 300, t: 0, life: Math.max(0.1, +ev[3] || 2.2) });
+		else if (ev[0] === 'lmark') this.addTelegraph(this.lordMarks, { pid: ev[1] | 0, r: +ev[2] || 140, t: 0, life: Math.max(0.1, +ev[3] || 3) });
+	}
+
+	// #208 wave 2: «Капкан» of a hero from the newest snapshot: {x, y, done, need, rust} or null.
+	trapOf(pid) {
+		const row = this.latest()?.trap?.find((t) => t[0] === pid);
+		return row ? { x: +row[1], y: +row[2], done: Math.max(row[3] | 0, pid === this.me ? this.tugDone : 0), need: row[4] | 0, rust: +row[5] || 0 } : null;
+	}
+
+	myTrap() {
+		return this.running ? this.trapOf(this.me) : null;
+	}
+
+	// «Рассветная метка» stacks of a hero (0..3) from the newest snapshot.
+	dawnOf(pid) {
+		return this.latest()?.dawn?.find((d) => d[0] === pid)?.[1] | 0;
+	}
+
+	// A change of side while caught: A⇄D, a stick swing through the middle, a tap on the other half of the screen. The
+	// server counts it (≤ 12 a second); the progress shows at once (the snapshot corrects it).
+	tug(d) {
+		const t = this.myTrap();
+		if (!t || !d || d === this.tugSide) return false;
+		const now = performance.now();
+		if (now - (this.tugAt ?? 0) < 1000 / 11) return false; // a little under the server's 12 a second, so none is dropped
+		this.tugSide = d;
+		this.tugAt = now;
+		this.tugDone = Math.min(t.need, Math.max(this.tugDone, t.done) + 1);
+		this.net.send({ t: 'tug', d });
+		return true;
 	}
 
 	// #208: on a reconnect in the finale the server resends the telegraphs still under way (lives cut to what is left)
@@ -1232,7 +1294,7 @@ export class Game {
 		for (const ev of msg.fx) {
 			if (!Array.isArray(ev)) continue;
 			this.telegraphEvent(ev);
-			if (ev[0] === 'mid') this.onEvent('mid', ev[2] | 0);
+			if (ev[0] === 'mid') this.onEvent('mid', ev[2] | 0, +ev[1] || 0);
 		}
 		this.fxTm = null;
 	}
@@ -1241,7 +1303,7 @@ export class Game {
 		this.warns.length = 0;
 		this.blines.length = 0;
 		this.spokes.length = 0;
-		for (const l of [this.lordBands, this.lordCones, this.lordWhirls, this.lordDarks, this.lordLights, this.lordNight]) l.length = 0;
+		for (const l of [this.lordBands, this.lordCones, this.lordWhirls, this.lordDarks, this.lordLights, this.lordNight, this.lordTraps, this.lordChains, this.lordMarks]) l.length = 0;
 		this.teleWait.length = 0;
 	}
 
@@ -1356,11 +1418,33 @@ export class Game {
 			case 'lwhirl':
 			case 'ldark':
 			case 'light':
+			case 'ltrap':
+			case 'lchain':
+			case 'lmark':
 				this.telegraphEvent(ev);
+				if (ev[0] === 'lmark') this.onEvent('lmark', ev[1] | 0);
+				if (ev[0] === 'lchain') this.onEvent('lchain', ev[1] | 0, ev[2] | 0);
+				break;
+			case 'ldouble': // #208 wave 2: «Двойник» — the Lord's shadow steps out on the far side
+				this.burst(+ev[1], +ev[2], '#7e57c2', 16, 10);
+				break;
+			case 'ltrapped': // ['ltrapped', pid, need, x, y]: «Капкан» shut on a hero
+				this.burst(+ev[3], +ev[4], '#90a4ae', 18, 10);
+				if ((ev[1] | 0) === this.me) { this.shake = Math.max(this.shake, 8); this.tugSide = 0; this.tugDone = 0; }
+				this.onEvent('ltrapped', ev[1] | 0, ev[2] | 0);
+				break;
+			case 'ltrapx': // ['ltrapx', pid, escaped|freed|rust|down, x, y, byPid]: the chain broke
+				this.burst(+ev[3], +ev[4], '#ffcc80', 14, 12);
+				if ((ev[1] | 0) === this.me) this.tugSide = 0;
+				this.onEvent('ltrapx', ev[1] | 0, ev[2], ev[5] | 0);
 				break;
 			case 'mid': // #208 «Полночь»: the arena goes dark, run to the light
 				this.telegraphEvent(ev);
-				this.onEvent('mid', ev[2] | 0);
+				this.onEvent('mid', ev[2] | 0, +ev[1] || 0);
+				break;
+			case 'lastw': // #264 «Последний вальс» begins; 'lfloor': the kill floor held a blow back
+			case 'lfloor':
+				this.onEvent(ev[0]);
 				break;
 			case 'lopen': // #208 the Lord's heart opens (r > 0: near him), a stun or the last window
 				this.rings.push({ x: +ev[1], y: +ev[2], t: 0, life: 0.6, r0: 30, r1: (+ev[4] || 160), color: '#ffd54f' });
@@ -1641,7 +1725,7 @@ export class Game {
 		compact(this.warns, age);
 		compact(this.blines, age);
 		compact(this.spokes, age);
-		for (const l of [this.lordBands, this.lordCones, this.lordWhirls, this.lordDarks, this.lordLights, this.lordNight]) compact(l, age);
+		for (const l of [this.lordBands, this.lordCones, this.lordWhirls, this.lordDarks, this.lordLights, this.lordNight, this.lordTraps, this.lordChains, this.lordMarks]) compact(l, age);
 		compact(this.iceTrail, (p) => (p.t += dt) < ICE_TRAIL_LIFE);
 		compact(this.fans, (f) => (f.t += dt) < 0.45);
 		compact(this.cones, (c) => (c.t += dt) < 0.45);

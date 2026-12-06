@@ -46,16 +46,17 @@ const newRar = () => ({ seen: [0, 0, 0, 0], took: [0, 0, 0, 0] });
 const FIN_CLOSE = 250, FIN_WALL = 40;
 // #208 «Полночный вальс»: ebb, flood, bow, shot (fan and whirl), pincer, dark (its pool), dash (three steps), slap, night.
 const FIN_SRC = { 'boss:wave': 'wave', 'boss:shot': 'shot', 'boss:dash': 'dash', 'boss:zone': 'zone', 'boss:ebb': 'ebb', 'boss:flood': 'flood',
-	'boss:bow': 'bow', 'boss:whirl:shot': 'shot', 'boss:pincer': 'pincer', 'boss:dark': 'dark', 'boss:slap': 'slap', 'boss:night': 'night', boss: 'contact' };
+	'boss:bow': 'bow', 'boss:whirl:shot': 'shot', 'boss:pincer': 'pincer', 'boss:dark': 'dark', 'boss:slap': 'slap', 'boss:night': 'night',
+	'boss:trap': 'trap', 'boss:chain': 'chain', 'boss:mark': 'mark', boss: 'contact' };
 const finSrc = (from) => FIN_SRC[from] ?? 'adds';
 // #208: which strike of the waltz a hit came from (the needles of «Веер» and «Вихрь» apart), for `finale.hit`.
 const FIN_HIT = { 'boss:ebb': 'ebb', 'boss:flood': 'flood', 'boss:bow': 'bow', 'boss:shot': 'fan', 'boss:whirl:shot': 'whirl', 'boss:pincer': 'pincer',
-	'boss:dark': 'dark', 'boss:dash': 'steps', 'boss:slap': 'slap', 'boss:night': 'midnight' };
-const finTaken = () => ({ wave: 0, shot: 0, dash: 0, zone: 0, ebb: 0, flood: 0, bow: 0, pincer: 0, dark: 0, slap: 0, night: 0, contact: 0, adds: 0 });
+	'boss:dark': 'dark', 'boss:dash': 'steps', 'boss:slap': 'slap', 'boss:night': 'midnight', 'boss:trap': 'trap', 'boss:chain': 'chain', 'boss:mark': 'mark' };
+const finTaken = () => ({ wave: 0, shot: 0, dash: 0, zone: 0, ebb: 0, flood: 0, bow: 0, pincer: 0, dark: 0, slap: 0, night: 0, trap: 0, chain: 0, mark: 0, contact: 0, adds: 0 });
 const FIN_TAKEN = { wave: 'волна', shot: 'иглы', dash: 'рывок', zone: 'тьма', ebb: 'отлив', flood: 'прилив', bow: 'поклон', pincer: 'клещи',
-	dark: 'остаток тьмы', slap: 'отмашка', night: 'полночь', contact: 'касание', adds: 'прочее' };
+	dark: 'остаток тьмы', slap: 'отмашка', night: 'полночь', trap: 'капкан', chain: 'цепь', mark: 'метка', contact: 'касание', adds: 'прочее' };
 const FIN_ATK = { wave: 'волна', ring: 'иглы', charge: 'рывок', zone: 'тьма', ebb: 'отлив', flood: 'прилив', bow: 'поклон', fan: 'веер',
-	whirl: 'вихрь', pincer: 'клещи', steps: 'три шага', slap: 'отмашка', midnight: 'полночь' };
+	whirl: 'вихрь', pincer: 'клещи', steps: 'три шага', slap: 'отмашка', midnight: 'полночь', trap: 'капкан', chain: 'цепь', mark: 'метка', double: 'двойник' };
 const round = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v)]));
 
 export class RunLog {
@@ -224,6 +225,9 @@ export class RunLog {
 			taken: finTaken(), downs: {}, downsBy: { ...finTaken(), offline: 0 },
 			// #208: strikes of the waltz — who stood in the way (exposed) and who was hit, combos, windows, crashes, nights.
 			exposed: {}, hit: {}, combos: 0, crash: 0, midnight: 0, lastWaltz: null, downsPh: [0, 0, 0],
+			// #208 wave 2: «Капкан» — caught, how each ended (escaped / freed by an ally / rusted / fell) and seconds held;
+			// «Рассветная метка» stacks earned.
+			trap: { caught: 0, escaped: 0, freed: 0, rust: 0, down: 0, secs: 0, freedBy: {} }, dawn: 0,
 			window: { sec: 0, near: {} }, dist: {}, distT: 0,
 			// #42: no packs any more — kept at zero so the reports read old and new logs alike.
 			adds: { pulses: 0, spawned: 0, killed: 0 }, phases: [], atk: {}, load: { enemiesMax: 0, tickMs: 0, tickAvg: 0, ticks: 0 },
@@ -267,6 +271,18 @@ export class RunLog {
 
 	finCombo() {
 		if (this.fin?.lord) this.fin.combos++;
+	}
+
+	finTrap(how, secs = 0, by = null) {
+		const T = this.fin?.lord && this.fin.trap;
+		if (!T) return;
+		T[how] = (T[how] ?? 0) + 1;
+		if (by) T.freedBy[by.name] = (T.freedBy[by.name] ?? 0) + 1;
+		if (how !== 'caught') T.secs = Math.round((T.secs + secs) * 10) / 10;
+	}
+
+	finDawn() {
+		if (this.fin?.lord) this.fin.dawn++;
 	}
 
 	finCrash() {
@@ -645,6 +661,8 @@ export function summarize(log) {
 			`урон по игрокам: ${Object.entries(F.taken).filter(([k, v]) => v > 0 || ['contact', 'adds'].includes(k)).map(([k, v]) => `${FIN_TAKEN[k] ?? k} ${v}`).join(', ')}`,
 			// #208: the waltz — combos, dodges (exposed → hit), windows, crashes, nights, the last waltz.
 			F.exposed && Object.keys(F.exposed).length ? `увороты: ${Object.entries(F.exposed).map(([k, v]) => `${FIN_ATK[k] ?? k} ${v - (F.hit?.[k] ?? 0)}/${v}`).join(', ')}` : '',
+			F.trap?.caught ? `капкан: пойман ${F.trap.caught}, вырвался ${F.trap.escaped}, освобождён ${F.trap.freed}, распался ${F.trap.rust}, пал ${F.trap.down}` : '',
+			F.dawn ? `рассветных меток ${F.dawn}` : '',
 			F.combos ? `связок ${F.combos}, окно ${Math.round(F.window?.sec ?? 0)} с, о стену ${F.crash ?? 0}, полночь ${F.midnight ?? 0}${F.lastWaltz !== null && F.lastWaltz !== undefined ? `, последний вальс на ${Math.round(F.lastWaltz)}-й` : ''}` : '',
 			`поглощено ${F.absorbed}`,
 		].filter(Boolean);
@@ -690,6 +708,9 @@ export function awards(players, log) {
 		cand.push({ id, icon, title, pid: p.pid, name: p.name, text: text(p) });
 	};
 	if (log.finale?.lastHit) add('lord', '👑', 'Убийца Владыки', players.find((p) => p.name === log.finale.lastHit), () => 'последний удар по Владыке');
+	// #208 wave 2: whoever broke the most chains of «Капкан» off his allies.
+	const broke = log.finale?.trap?.freedBy ?? {};
+	if (group) add('chain', '⛓', 'Цепи разбиты', best((p) => broke[p.name] ?? 0), (p) => `союзников из капкана: ${broke[p.name]}`);
 	add('rescuer', '✚', 'Спасатель', best((p) => p.revives), (p) => `поднял союзников ${p.revives} ${plural(p.revives, 'раз', 'раза', 'раз')}`);
 	if (group) {
 		add('kills', '☠', 'Больше всех убийств', best((p) => p.kills), (p) => `${fmtNum(p.kills)} ${plural(p.kills, 'враг', 'врага', 'врагов')}`);

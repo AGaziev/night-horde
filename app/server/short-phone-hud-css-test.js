@@ -19,7 +19,7 @@ assert.match(block, /#hud:has\(#hud-marks:not\(\[hidden\]\)\) \.hud-down \{ bott
 // main.js: the same query, a glyph label there, the full name for screen readers everywhere.
 assert.ok(main.includes(`const shortPortrait = matchMedia('${QUERY}');`), 'main.js uses the CSS query');
 assert.match(main, /const compact = shortPortrait\.matches \|\| shortLandscape\.matches;\s*const label = compact \? \(left \? `\$\{R\.icon\} \$\{left\}` : R\.icon\)/);
-assert.match(main, /const accessible = left \? `\$\{R\.name\}, перезарядка/);
+assert.match(main, /const \{ disabled, aria: accessible \} = itemButtonState\(R\.name, left,/);
 // Other sizes: the base places and the landscape block are untouched.
 assert.match(css, /--dash-bottom: max\(120px,/);
 assert.match(css, /\.hud-dash \{ position: fixed; right: max\(20px, env\(safe-area-inset-right\)\); bottom: var\(--dash-bottom\);/);

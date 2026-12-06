@@ -3,7 +3,7 @@ export { DASH, clipDash, dashBounds } from './mobility.js';
 import { CONFLUENCES } from './confluences.js';
 
 // The one place for the game version: run logs, summaries and /api/runs read it. Bump on every release.
-export const GAME_VERSION = 'v46';
+export const GAME_VERSION = 'v48';
 export const TICK_HZ = 30;
 export const SNAPSHOT_HZ = 10;
 export const POS_HZ = 15;
@@ -221,9 +221,17 @@ export const FINALE = {
 		step: 0.3,
 		combos: [
 			[[['ebb']], [['pincer']], [['flood']], [['bow']], [['fan']]],
-			[[['ebb'], ['flood']], [['bow'], ['pincer']], [['steps']], [['flood'], ['fan']]],
-			[[['whirl', 'pincer'], ['ebb']], [['steps'], ['flood']], [['bow'], ['pincer'], ['ebb']]],
+			// #208 wave 2: «Капкан» opens a combo, the next beat punishes the caught one where he stands.
+			[[['ebb'], ['flood']], [['trap'], ['pincer']], [['bow'], ['pincer']], [['steps']], [['flood'], ['fan']]],
+			[[['trap', 'fan'], ['ebb']], [['whirl', 'pincer'], ['ebb']], [['steps'], ['flood']], [['bow'], ['pincer'], ['ebb']]],
 		],
+		// Groups (2+) also get «Вальс на всех» beats into their combos from the second phase: a chain between two heroes
+		// and a spread mark; solo gets «Двойник» instead (a shadow repeats the strike from the other side of the hero).
+		group: [[], [['chain']], [['mark']]],
+		// «Двойник» (solo, phase 2+): his shadow on the far side of the hero repeats «Поклон» `delay` s later (drawn from the
+		// start: its own warning is the strike's plus delay). «Отлив» twice (two discs of 210 around the hero) was a trap
+		// with no way out on the bench (#208 wave 2).
+		double: { delay: 0.6, kinds: ['bow'] },
 		// «Последний вальс»: at the kill floor of the rage, or when only its own time (its beats and window, ~8 s) and
 		// `before` s of margin are left before the dawn — Midnight, out, in, then a long window to land the last blow.
 		// The hp stays at killFloor until it is danced; if it no longer fits before the dawn, the floor is lifted.
@@ -233,6 +241,9 @@ export const FINALE = {
 	// slap.warn s of the window are the windup of «Отмашка». A charge into the wall stuns him: crash s of ×crashMul from
 	// anywhere. The last waltz ends with `last` s of ×lastMul from anywhere.
 	open: { t: 2.4, bonus: 1.2, mul: 1.6, r: 260, crash: 2.2, crashMul: 1.6, last: 2.5, lastMul: 1.7 },
+	// «Рассветная метка» (#208 wave 2): a clean step out of a strike that was coming for the hero — +per damage to the Lord
+	// for `life` s, up to `max` stacks (a reward for the dance, not for the build).
+	dawnMark: { per: 0.08, max: 3, life: 6 },
 	// Strikes. `pct` — share of the target's max hp (× finaleDmgMul): three big mistakes down anybody, a 100-hp witch and a
 	// 170-hp smith alike; armour and the smith's −20% apply after.
 	atk: {
@@ -253,6 +264,18 @@ export const FINALE = {
 		slap: { warn: 1.2, r: 170, pct: 0.3 },                        // «Отмашка»: the end of his window
 		// «Полночь»: the arena goes dark; light islands of r hold `cap` heroes each (one more puts it out); outside — pct.
 		midnight: { warn: 2.4, r: 75, near: 220, far: 320, pct: 0.55, cap: 2 },
+		// #208 wave 2 «Капкан» (the owner's idea): grey teeth close under the target; a hero who did not step out is caught —
+		// pct of his hp, he stands (his weapons fire) until he tears free with `need[phase − 1]` changes of side (A⇄D, a
+		// stick swing, taps left/right; at most `rate` count a second), an ally frees him (standing within `freeR` for
+		// `freeT` s or dashing through him), or the trap rusts away after `rust` s. Targets: solo 1, a group by phase,
+		// never all of them.
+		// `max` held at once, and a group always keeps one living ally free (counted on the hit, not on the targets: heroes
+		// who closed up for «Цепь» stand in one circle).
+		trap: { warn: 1.4, r: 70, pct: 0.1, need: [8, 8, 11], rate: 12, rust: 3, freeR: 60, freeT: 0.5, targets: [1, 1, 2], max: 2 },
+		// «Цепь» (2+): a chain between two living heroes; farther than `max` apart when it lands — pct to both.
+		chain: { warn: 2.2, max: 300, pct: 0.24 },
+		// «Метка» (2+): marks over heroes; when it lands it bursts at the marked hero: allies within r take pct, he selfPct.
+		mark: { warn: 3, r: 140, pct: 0.3, selfPct: 0.1, targets: [1, 1, 2] },
 	},
 	// × the regular final-boss hp, index = players − 1 (the last one for bigger groups)
 	// v43 (#42): the packs no longer eat the group's damage — 2–4 players get a lighter Lord at night.
@@ -894,7 +917,7 @@ export const EVENTS = [
 		dist: 240, done: ['Золотая тень сбежала', 'Золотая тень поймана — сундук!'],
 	},
 	{
-		id: 'fog', name: 'Красный туман', hint: 'В тумане враги злее и быстрее, зато опыта с них вдвое больше',
+		id: 'fog', name: 'Красный туман', hint: 'В тумане: опыт ×2, враги злее и быстрее', // #234: one line on a short phone
 		dur: 30, r: 300, dmgMul: 1.3, speedMul: 1.15, xpMul: 2, done: ['Красный туман рассеялся'],
 	},
 	{

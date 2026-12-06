@@ -1,6 +1,7 @@
 import { dailyLabel } from '/shared/daily.js';
+import { BANNER, peakWarnBanner, midnightBanner } from '/shared/banner-queue.js';
 import { rememberDaily } from './daily-records.js';
-import { HEROES, ITEMS, ELITE_AFFIXES, DUOS, EVOS, PEAK_WARN, ALTAR_DEALS, MODES, DEFAULT_MODE, modeOf, START_HEROES, mergeAchStats, unlockedHeroes, unlockProgress, OVERCLOCKS, WEAPONS, AFFINITY, RELICS, RELIC_HORN } from '/shared/content.js';
+import { HEROES, ITEMS, ELITE_AFFIXES, DUOS, EVOS, PEAK_WARN, ALTAR_DEALS, MODES, DEFAULT_MODE, modeOf, START_HEROES, mergeAchStats, unlockedHeroes, unlockProgress, OVERCLOCKS, WEAPONS, AFFINITY, RELICS, RELIC_HORN, FINALE } from '/shared/content.js';
 import { MAPS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
 import { Net } from './net.js';
 import { Input, isVisualRadio, secondFingerTaps } from './input.js';
@@ -23,6 +24,7 @@ import { HordeUI } from './horde-ui.js';
 import { VISUAL_KEY, loadVisual, saveVisual, syncVisual } from './visual.js';
 import { TeamMarks } from './team-marks.js';
 import { setupDiag } from './diag.js';
+import { itemButtonState } from './item-button.js';
 import { MARK_BY_CODE } from '/shared/marks.js';
 
 const $ = (id) => document.getElementById(id);
@@ -67,7 +69,12 @@ $('hud-item').addEventListener('click', e => { if (e.detail === 0) input.onUse()
 input.onSpectate = dir => game.spectateStep(dir);
 input.onReturnCamera = () => game.returnToBody();
 // #16: on a phone the first tap on the field closes the open chat and its keyboard instead of steering the hero.
-input.onSurfaceDown = () => {
+input.onSurfaceDown = (e) => {
+	// #208 wave 2: caught in «Капкан», a tap on the left / right half of the field tugs at the chain (alternate them).
+	if (e && game.myTrap()) {
+		game.tug(e.clientX < innerWidth / 2 ? -1 : 1);
+		return true;
+	}
 	if (!chat.isOpen()) return false;
 	chat.close();
 	return true;
@@ -328,7 +335,7 @@ $('pause-resume').addEventListener('click', () => togglePause(false));
 $('pause-quit').addEventListener('click', () => net.send({ t: 'quit' }));
 addEventListener('keydown', (e) => {
 	// #81: Enter closes the «Кузня удачи» result wherever the focus is.
-	if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat && ui.forgeBusy() && !game.menuPause) {
+	if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat && ui.forgeBusy() && !game.menuPause && !ui.offerDeferred()) {
 		e.preventDefault();
 		ui.closeForge();
 		return;
@@ -614,11 +621,11 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			ui.banner('Орда смыкается кольцом!');
 			break;
 		case 'peakw':
-			ui.banner(`${arg.name} через ${PEAK_WARN} с`);
+			ui.banner(...peakWarnBanner(arg.name, PEAK_WARN, performance.now())); // #263: queued, the countdown stays true
 			ui.toast(arg.hint, 'info');
 			break;
 		case 'peak':
-			ui.banner(`${arg.name}!`);
+			ui.banner(`${arg.name}!`, '', BANNER.peak);
 			break;
 		case 'dawn':
 			// After the Lord's death its own gold banner is already up.
@@ -641,8 +648,33 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			} else if (arg === 3 && arg2) ui.toast('Тьма смыкается — арена тесная, держите строй', 'info');
 			break;
 		// #208 «Полночный вальс».
+		// #208 wave 2 «Вальс на всех».
+		case 'ltrapped':
+			if (arg === state.me) {
+				ui.banner(matchMedia('(hover: none)').matches ? 'Капкан! Тапайте влево-вправо' : 'Капкан! Жмите A ⇄ D', '', { prio: 1, key: 'trap', deadline: performance.now() + FINALE.atk.trap.rust * 1000 }); // #263: over an ordinary banner, while it holds
+				ui.toast(`Вырвитесь: ${arg2} рывков в разные стороны — или союзник разобьёт цепь`, 'info');
+			} else ui.toast(`${game.meta(arg)?.name ?? 'Союзник'} в капкане — встаньте рядом, чтобы разбить цепь`, 'info');
+			break;
+		case 'ltrapx':
+			if (arg === state.me) ui.dropBanner('trap'); // #293: free (escaped, freed, rust, down) — the instruction goes at once
+			if (arg2 === 'freed' && arg3) ui.toast(`Цепь разбита: ${game.meta(arg3)?.name ?? 'союзник'}`, 'info');
+			else if (arg === state.me && arg2 === 'escaped') ui.toast('Вырвались!', 'info');
+			break;
+		case 'lmark':
+			if (arg === state.me) ui.banner('На вас метка — отбегите от своих!', '', { prio: 1, deadline: performance.now() + FINALE.atk.mark.warn * 1000 }); // #263: for its windup
+			break;
+		case 'lchain':
+			if (arg === state.me || arg2 === state.me) ui.toast(`Цепь: вы и ${game.meta(arg === state.me ? arg2 : arg)?.name ?? 'союзник'} — сбегитесь ближе`, 'info');
+			break;
+		// #264: a toast, not a banner — the banner is Midnight's, which comes with it.
+		case 'lastw':
+			ui.toast('Выстойте «Последний вальс» и добейте', 'info'); // #264: short enough for one line on 320×568
+			break;
+		case 'lfloor':
+			ui.toast(`${Math.round(FINALE.killFloor * 100)}% добьёте после «Последнего вальса»`, 'info');
+			break;
 		case 'mid':
-			ui.banner('Полночь! Бегите к свету');
+			ui.banner(...midnightBanner(arg2 || FINALE.atk.midnight.warn, performance.now())); // #263: not replaced for its windup
 			ui.toast(arg > 2 ? 'В островке света помещаются двое — третий гасит свет' : 'Встаньте в золотой круг до удара', 'info');
 			break;
 		case 'lopen':
@@ -689,7 +721,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 };
 
 function pick(i, drop) {
-	if (!offerScreen() || ui.levelup.hidden || ui.forgeBusy()) return;
+	if (!offerScreen() || ui.levelup.hidden || ui.offerDeferred() || ui.forgeBusy()) return;
 	// v20: in «Изгнать» mode a digit banishes; a boss chest card cannot be taken before it is revealed.
 	if (ui.banMode) return void ban(i);
 	if (!ui.cardReady(i)) return;
@@ -708,7 +740,7 @@ function offerScreen() {
 }
 
 function reroll() {
-	if (!offerScreen() || ui.levelup.hidden || ui.forgeBusy()) return;
+	if (!offerScreen() || ui.levelup.hidden || ui.offerDeferred() || ui.forgeBusy()) return;
 	if (game.reroll()) {
 		sound.card('reroll');
 		// Pressing reroll leaves «Изгнать»; the cards change only when the server confirms the reroll (`lvl.rerolled`).
@@ -716,21 +748,21 @@ function reroll() {
 	}
 }
 function skip() {
-	if (!offerScreen() || ui.levelup.hidden || ui.forgeBusy()) return;
+	if (!offerScreen() || ui.levelup.hidden || ui.offerDeferred() || ui.forgeBusy()) return;
 	if (game.skip()) {
 		sound.card('skip');
 		ui.hideOffer();
 	}
 }
 function ban(i) {
-	if (!offerScreen() || ui.levelup.hidden || ui.forgeBusy() || !ui.cardReady(i)) return;
+	if (!offerScreen() || ui.levelup.hidden || ui.offerDeferred() || ui.forgeBusy() || !ui.cardReady(i)) return;
 	if (game.ban(i)) sound.card('reroll');
 	ui.setBanMode(false);
 }
 ui.onBan = ban;
 // B: the next digit (or a tap on a card) banishes instead of picking; B again cancels.
 input.onBan = () => {
-	if (!offerScreen() || ui.levelup.hidden || ui.forgeBusy() || !(game.offer?.bans > 0)) return;
+	if (!offerScreen() || ui.levelup.hidden || ui.offerDeferred() || ui.forgeBusy() || !(game.offer?.bans > 0)) return;
 	ui.setBanMode(!ui.banMode);
 };
 ui.onReroll = input.onReroll = reroll;
@@ -969,7 +1001,8 @@ function updateItemButton() {
 	if (btn.hidden !== !id) btn.hidden = !id;
 	if (!id) return;
 	const R = RELICS[id], left = Math.ceil(game.relicRemaining(id));
-	const disabled = !game.isAlive() || game.frozen || !!game.offer || left > 0;
+	// #227: availability and the name for assistive tech in one place (item-button.js).
+	const { disabled, aria: accessible } = itemButtonState(R.name, left, { alive: game.isAlive(), offer: !!game.offer, frozen: !!game.frozen }, touchOnly.matches);
 	// Touch screens have no F key: the label names only the item (like the dash after #160).
 	const key = touchOnly.matches ? '' : ' · F';
 	// #193: on a short portrait phone the button is a 48 px glyph at the bottom edge (the name is in aria-label).
@@ -977,7 +1010,6 @@ function updateItemButton() {
 	const compact = shortPortrait.matches || shortLandscape.matches;
 	const label = compact ? (left ? `${R.icon} ${left}` : R.icon)
 		: left ? `${R.icon} ${R.name} · ${left}` : `${R.icon} ${R.name}${key}`;
-	const accessible = left ? `${R.name}, перезарядка ${left} с` : `${R.name}: можно применить${touchOnly.matches ? '' : ', клавиша F'}`;
 	if (btn.disabled !== disabled) btn.disabled = disabled;
 	if (btn.textContent !== label) btn.textContent = label;
 	if (btn.getAttribute('aria-label') !== accessible) btn.setAttribute('aria-label', accessible);
@@ -1003,7 +1035,7 @@ function frame(now) {
 	const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
 	last = now;
 	try {
-		chat.setScreen(ui.screen, { offer: !ui.levelup.hidden || ui.forgeBusy() });
+		chat.setScreen(ui.screen, { offer: ui.offerOpen() });
 		hordeUI.update(dt, input);
 		game.update(dt, input);
 		renderer.draw(game, dt, chatBubbles);
