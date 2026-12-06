@@ -3581,11 +3581,13 @@ export class Room {
 		return at;
 	}
 
-	// «Рассветная метка»: +per damage to the Lord for `life` s per clean step out, up to `max` stacks.
+	// «Рассветная метка»: +per damage to the Lord for `life` s per clean step out, up to `max` stacks. #292: a stack gained
+	// is told to the client (fx `ldawn pid stacks`); a refresh at the cap only renews the time the snapshot carries.
 	dawnMark(h) {
-		const D = FINALE.dawnMark, now = this.time;
-		h.dawnN = Math.min(D.max, (h.dawnT > now ? h.dawnN : 0) + 1);
+		const D = FINALE.dawnMark, now = this.time, was = h.dawnT > now ? h.dawnN : 0;
+		h.dawnN = Math.min(D.max, was + 1);
 		h.dawnT = now + D.life;
+		if (h.dawnN > was) this.fx.push(['ldawn', h.pid, h.dawnN]);
 		this.runLog?.finDawn();
 	}
 

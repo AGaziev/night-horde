@@ -78,7 +78,7 @@ function force(r, lord, beats) {
 	r.startCombo(lord, beats);
 }
 
-assert.equal(GAME_VERSION, 'v48');
+assert.equal(GAME_VERSION, 'v49');
 assert.equal(PROTO, 40); // #208 wave 2: «Капкан» (`tug`)
 
 // --- 1. schedule ---
@@ -929,6 +929,8 @@ assert.equal(PROTO, 40); // #208 wave 2: «Капкан» (`tug`)
 			h.x = lord.x + 400; // …and stepped out in time
 			run(r, FINALE.atk.ebb.warn + 0.1, null, true);
 		}
+		// #292: each stack gained is told (fx `ldawn pid stacks`), a refresh at the cap is not.
+		assert.deepEqual(fxOf(r, 'ldawn').map((f) => f.slice(2)), [[h.pid, 1], [h.pid, 2], [h.pid, 3]], 'told 1, 2, 3 — not the refresh at the cap');
 		// Far away from the start it is no dodge: no stack.
 		const n0 = h.dawnN;
 		h.dawnT = 0;
@@ -943,6 +945,9 @@ assert.equal(PROTO, 40); // #208 wave 2: «Капкан» (`tug`)
 		run(r, D.life + 0.1, null, true);
 		h.dawnT = Math.min(h.dawnT, r.time - 0.01);
 		assert.ok(close(r.hurtEnemy(lord, 100, h), 100, 0.01), 'gone after life s');
+		// Gained again after it ran out: from one, and told.
+		r.dawnMark(h);
+		assert.ok(h.dawnN === 1 && fxOf(r, 'ldawn').at(-1)[3] === 1, 'a new mark after it ran out starts at ×1 and is told');
 	}
 	console.log('7b wave 2: OK');
 }
