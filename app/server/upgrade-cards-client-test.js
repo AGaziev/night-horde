@@ -136,3 +136,45 @@ test('forge cards name the carrier, the property received from the donor and the
 		assert.equal(h.weapons.get('sickle').imprint, 'frost', 'the carrier receives the donor property');
 	} finally { restore(); }
 });
+
+// #234: the evolution is explained where it is chosen: the teaser names what the weapon becomes, and the evolution card
+// says the artifact stays and keeps working — which the pick really does (only the weapon is replaced).
+test('#234: the evolution teaser names the result; the evolution card says the artifact stays, and it does', async () => {
+	const { ui, box, restore } = await harness();
+	try {
+		const sent = [], r = new Room('EVO-LINE', (pid, msg) => sent.push({ pid, msg: structuredClone(msg) }));
+		r.addPlayer(1, 'One', 'knight'); r.start(); r.spawn = () => {};
+		const h = r.heroes.get(1);
+		h.weapons = new Map([['whip', { lvl: 2, t: 0 }], ['bolt', { lvl: 5, t: 0 }]]); h.passives = new Map([['echo', 3]]);
+		r.recalcMods(h); r.updateCombos(h);
+		const mods = structuredClone(h.mods), pval = structuredClone(h.pval);
+		h.offer = fixed(0.5, () => r.makeChoices(h)); r.sendOffer(h);
+		const lvl = sent.findLast((x) => x.msg.t === 'lvl').msg;
+		const i = lvl.choices.findIndex((c) => c.kind === 'evo' && c.id === 'swarm');
+		assert.equal(i, 0, 'the evolution is offered first');
+		ui.showOffer(lvl);
+		const card = box.children[i].children[0];
+		assert.ok(linesOf(card, 'card-hint').includes('«Эхо» остаётся, бонусы работают'), text(card));
+		assert.ok(linesOf(card, 'card-warn').includes('⚠ оружие не сможет войти в связку'), 'the old warning stays');
+		r.handle(1, { t: 'pick', i, offerEpoch: h.offerEpoch });
+		assert.deepEqual([...h.weapons.keys()], ['whip', 'swarm'], 'the evolution takes the weapon slot');
+		assert.equal(h.passives.get('echo'), 3, 'the artifact keeps its slot and level');
+		assert.deepEqual(h.pval, pval, 'its values are unchanged');
+		assert.deepEqual(h.mods, mods, 'the modifiers the attacks read are unchanged');
+
+		// The teasers on a weapon at 4 and on the artifact at 1.
+		const c = { kind: 'weapon', id: 'bolt', level: 5, from: 4, name: 'Искра' };
+		ui.showOffer({ ...lvl, choices: [c, { kind: 'passive', id: 'echo', level: 1, from: 0, name: 'Эхо' }], key: 'teaser' });
+		assert.ok(linesOf(box.children[0].children[0], 'card-hint').includes('⚡ на 5 ур. с «Эхо» → «Рой светляков»'));
+		assert.ok(linesOf(box.children[1].children[0], 'card-hint').includes('⚡ «Искра» 5 ур. → «Рой светляков»'));
+	} finally { restore(); }
+});
+
+// #234: the fog says why to fight inside it, in one line that fits a short phone toast.
+test('#234: the Red fog hint names the doubled experience inside, short enough for one line', async () => {
+	const { EVENTS } = await import(new URL('../public/shared/content.js', import.meta.url));
+	const fog = EVENTS.find((e) => e.id === 'fog');
+	assert.equal(fog.hint, 'В тумане: опыт ×2, враги злее и быстрее');
+	assert.ok(fog.hint.length <= 40);
+	assert.equal(fog.xpMul, 2, 'the text tells the real multiplier');
+});
