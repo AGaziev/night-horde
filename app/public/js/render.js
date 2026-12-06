@@ -2307,7 +2307,7 @@ export class Renderer {
 			const icon = sp?.get('lord_chain_icon'), mine = pid === game.me;
 			const text = globalThis.matchMedia?.('(hover: none)')?.matches ? '◀ тапайте ▶' : 'A ⇄ D';
 			if (mine) ctx.font = 'bold 16px sans-serif';
-			const dy = mine ? this.trapHintShift(x, y, ctx.measureText(text).width, icon) : 0;
+			const dy = mine ? this.trapHintShift(x, y, ctx.measureText(text)?.width ?? 0, icon) : 0;
 			if (icon) blit(ctx, icon, 0, x, y + WALTZ_CHAIN_DY + dy, ART * 1.4, false);
 			if (mine) {
 				ctx.textAlign = 'center';
@@ -2344,7 +2344,7 @@ export class Renderer {
 		const hw = Math.max(tw / 2 + 2, icon ? Math.max(icon.ax, icon.cw - icon.ax) * k : 0) * z;
 		const top = Math.min(WALTZ_HINT_DY - 11, icon ? WALTZ_CHAIN_DY - icon.ay * k : Infinity) * z;
 		const bottom = Math.max(WALTZ_HINT_DY + 11, icon ? WALTZ_CHAIN_DY + (icon.ch - icon.ay) * k : -Infinity) * z;
-		const obs = this.arrowBox.obs ?? [];
+		const obs = this.arrowBox?.obs ?? [];
 		let shift = 0;
 		for (let i = 0; i < 8; i++) {
 			const t = s.y + top + shift, b = s.y + bottom + shift;
@@ -2354,7 +2354,7 @@ export class Renderer {
 			if (s.y + bottom + shift > this.h - 8 || i === 7) { shift = 0; break; }
 		}
 		this.trapHint = { left: s.x - hw, top: s.y + top + shift, right: s.x + hw, bottom: s.y + bottom + shift };
-		return shift / z;
+		return shift && shift / z;
 	}
 
 	// #208 wave 2: caught on a phone — the two halves of the screen to tap in turn (a screen-space hint, no input itself).
