@@ -469,6 +469,9 @@ input[type="text"]:focus { border-color: var(--accent); }
 	background: rgba(120, 60, 200, 0.55); border: 1px solid rgba(179, 136, 255, 0.7); text-shadow: 0 1px 3px #000;
 }
 .hud-event { background: rgba(150, 100, 0, 0.6); border-color: rgba(255, 213, 79, 0.8); }
+/* #234: the pill names the event and, on a second smaller line, what it gives. */
+.hud-event-name, .hud-event-why { display: block; }
+.hud-event-why { font-size: 0.66rem; font-weight: 600; line-height: 1.15; color: #ffe082; }
 /* v21 finale: the line under the clock; the last 10 s it grows and pulses. */
 .hud-fin { background: rgba(140, 20, 30, 0.65); border-color: rgba(255, 138, 128, 0.8); }
 .hud-last { font-size: 1.05rem; animation: hud-last 0.5s ease-in-out infinite alternate; }
@@ -908,6 +911,7 @@ input[type="text"]:focus { border-color: var(--accent); }
 	.hud-left { gap: 4px; }
 	/* #250: no room under the column for the sound buttons here: the lower rows start right of them, like «Блок». */
 	#hud-embers, #hud-syn, .hud-trophy { margin-left: 46px; }
+	#hud-evo { margin-left: 46px; }
 	#hud-weapons .hud-icon { width: 26px; height: 26px; font-size: 14px; }
 	.hud-icons-small .hud-icon { width: 22px; height: 22px; font-size: 11px; }
 }
@@ -1330,6 +1334,9 @@ input[type="text"]:focus { border-color: var(--accent); }
 .lobby-invite-list input { accent-color: var(--accent); }
 
 .hud-outposts { max-width: 250px; color: #ffcc80; font-size: 0.72rem; line-height: 1.35; text-shadow: 0 1px 4px #000; }
+/* #234: the evolution the hero has, one short line under the slots. */
+.hud-evo { color: #ffe082; font-size: 0.7rem; line-height: 1.25; text-shadow: 0 1px 3px #000; }
+@media (max-width: 600px) { .hud-evo { font-size: 0.62rem; } }
 .hud-trophy { color: #ffe082; font-size: 0.7rem; line-height: 1.4; text-shadow: 0 1px 4px #000; border-left: 2px solid #ffc107; padding-left: 6px; }
 @media (max-width: 600px) { .hud-outposts { max-width: 145px; font-size: 0.62rem; } .hud-trophy { font-size: 0.6rem; } }
 

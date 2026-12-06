@@ -70,6 +70,7 @@ export class RunLog {
 		this.bosses = [];
 		this.peaks = [];
 		this.events = [];
+		this.fogXp = 0; // #234: xp of the gems dropped by enemies killed inside «Красный туман» (already doubled)
 		this.left = []; // [time, players before, after]
 		this.fin = null; // v21 finale section, see finStart()
 		// v18 specials: spawned / killed / shots fired, damage blocked by the shield; damage to players comes from `taken`.
@@ -419,6 +420,10 @@ export class RunLog {
 		this.events.push(ev);
 	}
 
+	fog(room, xp) {
+		this.fogXp += xp;
+	}
+
 	up(room, h) {
 		this.p.get(h.pid)?.ups.push(r1(room.time));
 	}
@@ -496,6 +501,7 @@ export class RunLog {
 			})),
 			reactions: { ...(room.reactN ?? {}) },
 			events: this.events,
+			fogXp: Math.round(this.fogXp),
 			left: this.left,
 			finale,
 			specials: Object.fromEntries(Object.entries(this.specials).map(([id, S]) => {
@@ -562,6 +568,7 @@ function resultsCard(log, heroes, telemetry) {
 		fin: F && F.at != null ? { at: F.at, lordHp: F.lordHp, sec: F.sec, hpLeft: F.hpLeft, grade: F.grade, lastHit: F.lastHit, rageAt: F.rageAt, rayAt: F.rayAt ?? null, revived: F.revived } : null,
 		bosses: (log.bosses ?? []).map((b) => [b.name, b.at, b.sec ?? null, !!b.absorbed]),
 		// [name, at, outcome, ok]: ok is null for single-outcome events (fog), else res 1 is the good one.
+		fogXp: Math.round(log.fogXp ?? 0),
 		events: (log.events ?? []).map((e) => {
 			const D = EVENTS[EVENT_INDEX[e.id]];
 			return [D?.name ?? e.id, e.at, D?.done?.[e.res] ?? '', (D?.done?.length ?? 0) < 2 ? null : e.res === 1];
