@@ -148,11 +148,11 @@ export const MODES = {
 // #206: the ordinary horde (everything but bosses: waves, elites, specials, outposts, caravans, events) on top of the mode
 // multipliers, by players (index = players - 1, the last one for bigger groups). This is the win-rate lever that leaves
 // bosses alone: regular bosses follow BOSS_POWER, the Lord keeps bossHpScale × finaleHpMul and his attacks.
-// Calibrated in pm/balance-199.md: after «Мера силы» every cell but solo «Обед» stood at 55–65% wins;
-// +25% hp and damage of the horde each cut about 12–15 p.p.
+// Calibrated in pm/balance-199.md: with «Мера силы» alone trios and quads won 58–60%, pairs and solo 25–33%;
+// solo stays at 1 — its wins are bound by the finale (#208), not by the horde.
 export const CROWD = {
-	night: { hp: [1.25, 1.25, 1.25, 1.25], dmg: [1.25, 1.25, 1.25, 1.25] },
-	lunch: { hp: [1, 1.25, 1.25, 1.25], dmg: [1, 1.25, 1.25, 1.25] },
+	night: { hp: [1, 1.15, 1.1, 1.15], dmg: [1, 1.15, 1.1, 1.15] },
+	lunch: { hp: [1, 1.1, 1.1, 1.15], dmg: [1, 1.1, 1.1, 1.15] },
 };
 export const crowdMul = (mode, key, players = 1) => {
 	const m = CROWD[mode]?.[key];
