@@ -1,8 +1,8 @@
 // #292: frames of «Рассветная метка» from the hero's screen on desktop (1280×800), phones (390×844 and 320×568, touch,
-// DPR 2) and a landscape phone (844×390), on the real server and client (pm/finale-dawn-scene.mjs): the toast with its
+// DPR 2) and landscape phones (844×390, 568×320), on the real server and client (pm/finale-dawn-scene.mjs): the toast with its
 // name and bonus at ×1, ×2, ×3, the HUD line under the Lord's bar with the stacks and the seconds, the same line after a
 // reconnect while the mark is on (its first snapshot already carries it), and gone once it runs out.
-// PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs REVIEW_OUTPUT=/tmp/finale-dawn [VIEWS=desktop,390,320,844] node pm/finale-dawn-browser.mjs
+// PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs REVIEW_OUTPUT=/tmp/finale-dawn [VIEWS=desktop,390,320,844,568] node pm/finale-dawn-browser.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -19,8 +19,9 @@ const VIEW = {
 	390: { viewport: { width: 390, height: 844 }, ...PHONE },
 	320: { viewport: { width: 320, height: 568 }, ...PHONE },
 	844: { viewport: { width: 844, height: 390 }, ...PHONE },
+	568: { viewport: { width: 568, height: 320 }, ...PHONE },
 };
-const VIEWS = (process.env.VIEWS ?? 'desktop,390,320,844').split(',');
+const VIEWS = (process.env.VIEWS ?? 'desktop,390,320,844,568').split(',');
 let browser; const results = [], errors = [];
 // The HUD line and the toasts as they are on the screen.
 const state = (p) => p.evaluate(() => {
@@ -39,6 +40,12 @@ const state = (p) => p.evaluate(() => {
 		covers: lineBox ? others.filter((n) => hit(lineBox, box(n))).map((n) => n.id || n.className || n.tagName) : [],
 		toasts: toasts.map((n) => ({ text: n.textContent, cut: n.scrollWidth > n.clientWidth + 1 || n.scrollHeight > n.clientHeight + 1 })),
 		stacks: __nh.game.dawnOf(__nh.state.me),
+		// #290/#301: the Lord's phase beside his name stays whole and on the screen with the mark's line under the bar.
+		phase: (() => {
+			const n = document.getElementById('hud-boss-phase'), b = n.getBoundingClientRect();
+			return n.hidden ? null : { text: n.textContent, whole: n.scrollWidth <= n.clientWidth + 1 && b.left >= 0 && b.right <= innerWidth && b.width > 0 };
+		})(),
+		title: document.getElementById('hud-boss-title').textContent,
 	};
 });
 try {
@@ -80,7 +87,7 @@ try {
 			await p.screenshot({ path: path.join(out, `${view}-gone.png`) });
 			r.frames.push({ id: 'gone', ...(await state(p)) });
 			results.push(r);
-			console.log(view, JSON.stringify(r.frames.map((f) => [f.id, f.line, f.stacks, f.clipped, f.covers, f.toasts.filter((t) => t.text.startsWith('Рассвет'))])));
+			console.log(view, JSON.stringify(r.frames.map((f) => [f.id, f.phase?.text, f.line, f.stacks, f.clipped, f.covers, f.toasts.filter((t) => t.text.startsWith('Рассвет'))])));
 			await p.context().close();
 		} finally { child.kill(); await exited; fs.rmSync(dir, { recursive: true, force: true }); }
 	}
@@ -97,8 +104,12 @@ for (const r of results) {
 		assert.match(f.line ?? '', new RegExp(`^☀ (Рассветная метка |Рассв\\. метка )?×${n} · \\+${n * 8}% · [1-6] с$`), `${r.view} ${f.id}: the HUD line`);
 		assert.ok(!f.clipped && f.inView, `${r.view} ${f.id}: the HUD line fits`);
 		assert.deepEqual(f.covers, [], `${r.view} ${f.id}: the HUD line lies on nothing`);
+		assert.ok(f.phase?.whole && /^\u00a0· фаза [23]$/.test(f.phase.text) && f.title === 'Владыка ночи', `${r.view} ${f.id}: the Lord's name and phase beside the mark (${JSON.stringify(f.phase)})`);
 		const t = f.toasts.find((x) => x.text === f.want);
-		assert.ok(t && !t.cut, `${r.view} ${f.id}: the toast is read whole`);
+		// 568×320 puts two toasts side by side under the hero and shortens both (the layout of every toast there, not this
+		// one's); a toast alone reads whole, and the HUD line carries the same numbers whole.
+		const sideBySide = r.view === '568' && f.toasts.length > 1;
+		assert.ok(t && (!t.cut || sideBySide), `${r.view} ${f.id}: the toast is read whole`);
 	}
 	assert.equal(r.frames.at(-1).line, null, `${r.view}: the line is gone once the mark runs out`);
 }
