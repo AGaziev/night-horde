@@ -70,6 +70,13 @@ export function dawnEarly(early) {
 	return `рассвет наступил на ${fmtTime(early)} раньше срока`;
 }
 
+// #292: the HUD line of «Рассветная метка» — stacks, the bonus to the Lord and the seconds left; `short` steps the name
+// down where the line does not fit.
+const DAWN_NAMES = ['Рассветная метка ', 'Рассв. метка ', ''];
+export function dawnText(n, left, short = 0) {
+	return `☀ ${DAWN_NAMES[short] ?? ''}×${n} · +${Math.round(n * FINALE.dawnMark.per * 100)}% · ${Math.max(1, Math.ceil(left || 0))} с`;
+}
+
 // #229: the same clock as the results tile and card (shared/run-clock.js).
 export function fmtTime(sec) { return runClock(sec); }
 
@@ -1407,7 +1414,14 @@ export class UI {
 		const duel = boss && fin && fin.phase >= 2 ? (fin.duel || (boss[0] <= boss[1] / 2 ? 3 : 1)) : 0;
 		// Hp stopped at a threshold (he has not shown his phase yet): the bar pulses white — «ещё держится».
 		const hold = duel && duel < 3 && fin.duel && boss[0] <= boss[1] * FINALE.phases[duel - 1] + 1;
-		this.set('hud-boss', 'class', 'hud-boss' + (duel ? ' fin' : '') + (duel === 2 ? ' ph2' : '') + (duel >= 3 ? ' rage' : '') + (duel && fin.open > 0 ? ' open' : '') + (hold ? ' hold' : ''));
+		// #292: my «Рассветная метка» — stacks, what they give and the time left — under his bar, not on my name.
+		const dawn = boss && snap.dawn?.find((d) => d[0] === game.me);
+		const dawnN = dawn ? Math.min(FINALE.dawnMark.max, dawn[1] | 0) : 0;
+		if (!dawnN) this.dawnShort = 0;
+		const dawnLine = () => dawnText(dawnN, +dawn[2], this.dawnShort);
+		this.set('hud-boss-dawn', 'hidden', !dawnN);
+		this.set('hud-boss-dawn', 'text', dawnN ? dawnLine() : '');
+		this.set('hud-boss', 'class', 'hud-boss' + (duel ? ' fin' : '') + (duel === 2 ? ' ph2' : '') + (duel >= 3 ? ' rage' : '') + (duel && fin.open > 0 ? ' open' : '') + (hold ? ' hold' : '') + (dawnN ? ' dawn' : ''));
 		// #42: the duel phase goes with his name (the line above stays short on a phone).
 		if (boss && boss[2] !== undefined) this.set('hud-boss-name', 'text', (ENEMIES[ENEMY_TYPES[boss[2]]]?.name || 'Босс') + (duel && fin.duel ? ` · фаза ${fin.duel}` : ''));
 		if (boss) this.set('hud-boss-fill', 'width', `${Math.max(0, Math.min(100, (boss[0] / (boss[1] || 1)) * 100)).toFixed(1)}%`);
@@ -1416,6 +1430,12 @@ export class UI {
 		this.placeToasts();
 		this.placeOffer(false);
 		this.placeRail();
+		// #292: a Lord's bar narrowed beside the slot column (390×844) shortens the mark's name; the numbers always stay.
+		// One line either way: the toasts placed under the bar stay where they are.
+		for (const n = $('hud-boss-dawn'); dawnN && this.dawnShort < DAWN_NAMES.length - 1 && n.scrollWidth > n.clientWidth + 1;) {
+			this.dawnShort++;
+			this.set('hud-boss-dawn', 'text', dawnLine());
+		}
 	}
 
 	// #228: on a portrait phone the toasts never lie on the slot rows or the lines under them («Слаженность», the support

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { FINALE } from '../public/shared/content.js';
 
 // #42 the finale duel on the client: the Lord's needle spokes are a telegraph like lanes and warn circles (they count
 // the windup down, wait over a pause, go with clearTelegraphs), the snapshot's duel phase and window reach finale(),
@@ -175,6 +176,24 @@ console.log('Finale duel (client): needle spokes as a telegraph, phase roar, due
 	assert.ok(w.tugSide === 0 && ev2.some((e) => e[0] === 'ltrapped' && e[1] === 1 && e[2] === 8), 'caught: the side is reset, the UI told');
 	w.effect(['ltrapx', 1, 'freed', 100, 200, 2]);
 	assert.ok(ev2.some((e) => e[0] === 'ltrapx' && e[2] === 'freed' && e[3] === 2), 'freed by an ally');
+	// #292: a «Рассветная метка» stack gained goes to the UI; main.js names it with its bonus, ui.js keeps a HUD line
+	// with the stacks, the bonus and the seconds under the Lord's bar.
+	w.effect(['ldawn', 1, 2]);
+	assert.ok(ev2.some((e) => e[0] === 'ldawn' && e[1] === 1 && e[2] === 2), 'a dawn stack: the UI told');
+	{
+		const main = fs.readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
+		const body = main.slice(main.indexOf("case 'ldawn':"), main.indexOf('break;', main.indexOf("case 'ldawn':")));
+		assert.ok(body.includes("if (arg === state.me) ui.toast(`Рассветная метка ×${arg2}: +${Math.round(arg2 * FINALE.dawnMark.per * 100)}% по Владыке`, 'info');"), 'my stack: a toast with its name and bonus');
+		const ui = fs.readFileSync(new URL('../public/js/ui.js', import.meta.url), 'utf8');
+		assert.ok(ui.includes("snap.dawn?.find((d) => d[0] === game.me)") && ui.includes('dawnText(dawnN, +dawn[2], this.dawnShort)'), 'the HUD line: mine');
+		const src = ui.slice(ui.indexOf('const DAWN_NAMES'), ui.indexOf('// #229: the same clock'));
+		const { dawnText } = await import('data:text/javascript,' + encodeURIComponent(`const FINALE = ${JSON.stringify({ dawnMark: FINALE.dawnMark })};\n${src}`));
+		assert.equal(dawnText(2, 4.2), '☀ Рассветная метка ×2 · +16% · 5 с', 'stacks, bonus, seconds');
+		assert.equal(dawnText(3, 0.3, 1), '☀ Рассв. метка ×3 · +24% · 1 с', 'shorter where it does not fit');
+		assert.equal(dawnText(1, 6, 2), '☀ ×1 · +8% · 6 с', 'the numbers always stay');
+		const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+		assert.match(html, /<div id="hud-boss"[\s\S]*?<div id="hud-boss-dawn" class="hud-boss-dawn" hidden><\/div>\s*<\/div>/, 'inside the Lord\'s bar block');
+	}
 	// The renderer: the teeth, the chain, the mark ring, the caught one (atlas trap + progress), the pips.
 	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'finale-waltz2-client-'));
 	try {

@@ -659,6 +659,10 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			if (arg2 === 'freed' && arg3) ui.toast(`Цепь разбита: ${game.meta(arg3)?.name ?? 'союзник'}`, 'info');
 			else if (arg === state.me && arg2 === 'escaped') ui.toast('Вырвались!', 'info');
 			break;
+		// #292: named when it is gained, with what it gives; the HUD line under the Lord's bar keeps the stacks and the time.
+		case 'ldawn':
+			if (arg === state.me) ui.toast(`Рассветная метка ×${arg2}: +${Math.round(arg2 * FINALE.dawnMark.per * 100)}% по Владыке`, 'info');
+			break;
 		case 'lmark':
 			if (arg === state.me) ui.banner('На вас метка — отбегите от своих!', '', { prio: 1, deadline: performance.now() + FINALE.atk.mark.warn * 1000 }); // #263: for its windup
 			break;

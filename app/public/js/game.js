@@ -1433,6 +1433,9 @@ export class Game {
 				if ((ev[1] | 0) === this.me) { this.shake = Math.max(this.shake, 8); this.tugSide = 0; this.tugDone = 0; }
 				this.onEvent('ltrapped', ev[1] | 0, ev[2] | 0);
 				break;
+			case 'ldawn': // #292: ['ldawn', pid, stacks] — «Рассветная метка» gained a stack
+				this.onEvent('ldawn', ev[1] | 0, ev[2] | 0);
+				break;
 			case 'ltrapx': // ['ltrapx', pid, escaped|freed|rust|down, x, y, byPid]: the chain broke
 				this.burst(+ev[3], +ev[4], '#ffcc80', 14, 12);
 				if ((ev[1] | 0) === this.me) this.tugSide = 0;
