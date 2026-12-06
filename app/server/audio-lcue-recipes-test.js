@@ -14,7 +14,7 @@ for (const k of ['tone', 'hiss', 'bell', 'thump']) s[k] = (dest, ...a) => calls.
 s.at = () => ({ out: {}, t: 0 });
 s.send = () => {};
 s.music = { accent() {} };
-const KINDS = ['ebb', 'flood', 'bow', 'fan', 'whirl', 'pincer', 'steps', 'midnight'];
+const KINDS = ['ebb', 'flood', 'bow', 'slap', 'fan', 'whirl', 'pincer', 'steps', 'midnight']; // #262 added «Отмашка»
 const sig = {};
 for (const k of KINDS) {
 	calls = [];
