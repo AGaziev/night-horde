@@ -92,8 +92,11 @@ export function lobbyConditions(lobby) {
 	const daily = lobby.dailySelected === true;
 	const parts = [RULESET_NAMES.pve, modeLabel(modeOf(lobby.mode).id), mapOf(daily ? DEFAULT_MAP : lobby.map).name];
 	if (daily) parts.push(`Испытание дня${lobby.daily?.name ? `: ${lobby.daily.name}` : ''}`);
+	// #134: only a forbidden late entry is named; the Horde never takes latecomers, so its line stays as it is.
+	if (lobby.lateJoin === false) parts.push(LATE_JOIN_OFF);
 	return parts.join(' · ');
 }
+export const LATE_JOIN_OFF = 'Вход после старта закрыт';
 
 function scheduledBoss(schedule) {
 	const type = schedule?.type || HORDE_BOSS_TYPE;
@@ -502,6 +505,14 @@ export class UI {
 		toggle.disabled = horde || !isHost || lobby.startsAt != null;
 		$('lobby-daily-title').textContent = lobby.daily ? dailyLabel(lobby.daily) : '';
 		$('lobby-daily-description').textContent = lobby.daily?.description ?? '';
+		const late = $('lobby-late');
+		$('lobby-late-box').hidden = horde;
+		late.checked = lobby.lateJoin !== false;
+		late.disabled = !isHost;
+		$('lobby-late-hint').textContent = lobby.lateJoin === false
+			? 'После старта новые игроки не войдут. В лобби заходят как обычно.'
+			: lobby.dailySelected === true ? 'В испытание дня после старта не войти — настройка вступит в силу в обычном забеге.'
+				: 'Опоздавшие входят до последней трети забега и до финала, с уровнем чуть ниже среднего, без наград за забег.';
 		$('lobby-daily-hint').textContent = (lobby.startsAt != null ? 'Условия зафиксированы до старта. ' : isHost ? 'Выбирает хост. ' : 'Условия выбирает хост. ')
 			+ DAILY_REWARD_RULE;
 		this.renderDuoBook();
