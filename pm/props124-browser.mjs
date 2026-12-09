@@ -134,9 +134,9 @@ try {
 	const zoom = (page, z) => page.evaluate((z) => { const r = __nh.renderer; if (z) r.baseZoom = z; else r.resize(); }, z);
 	const effects = (page, fx) => page.evaluate((fx) => __nh.game.setVisual({ ...__nh.game.visual, effects: fx }), fx);
 	const shot = async (c, name, clip) => {
-		const file = path.join(out, `${tag}-${name}-${c.width}.png`);
-		// Whole screens in CSS pixels keep the evidence small; close-ups keep device pixels to judge the pixel grid.
-		await c.page.screenshot({ path: file, clip, scale: clip ? 'device' : 'css' });
+		// Whole screens as CSS-pixel JPEG keep the evidence small; close-ups stay lossless device-pixel PNG for the grid.
+		const file = path.join(out, `${tag}-${name}-${c.width}.${clip ? 'png' : 'jpg'}`);
+		await c.page.screenshot(clip ? { path: file, clip, scale: 'device' } : { path: file, type: 'jpeg', quality: 88, scale: 'css' });
 		results.push({ tag, name, width: c.width, file: path.relative(root, file) });
 	};
 	// Close-up at zoom z: the hero steps `off` units down, out of the clip centred on the object on screen.

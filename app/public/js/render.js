@@ -831,23 +831,28 @@ export class Renderer {
 		const b = game.view.b;
 		if (!b) return;
 		const s = { x: 0, y: 0 }, w = this.w, h = this.h;
-		const label = (text, x, y, font, fill) => {
+		// Below the top HUD line (edge pointers use the same edge); a caption whose subject is still lower slides down
+		// to stay readable instead of hiding under the timer.
+		const top = (this.arrowBox?.t ?? 0) + 12;
+		const label = (text, x, y, font, fill, subjectY = y) => {
 			const p = this.toScreen(x, y, s);
 			if (p.x < -120 || p.x > w + 120 || p.y < -30 || p.y > h + 30) return;
+			let ly = p.y;
+			if (ly < top && (subjectY - y) * this.zoom + p.y > top + 40) ly = top;
 			ctx.font = font; ctx.fillStyle = fill;
-			ctx.strokeText(text, Math.round(p.x), Math.round(p.y)); ctx.fillText(text, Math.round(p.x), Math.round(p.y));
+			ctx.strokeText(text, Math.round(p.x), Math.round(ly)); ctx.fillText(text, Math.round(p.x), Math.round(ly));
 		};
 		ctx.save();
 		ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.strokeStyle = '#15191f';
 		const op = b.op;
 		for (const [id, x, y, killed, , chest, total] of op?.posts ?? []) {
 			const closed = chest === 3, cleared = killed === total;
-			label(`⚑ Аванпост ${id}`, x, y - 170, 'bold 15px system-ui', closed ? '#9eabb4' : '#ffdb9b');
+			label(`⚑ Аванпост ${id}`, x, y - 170, 'bold 15px system-ui', closed ? '#9eabb4' : '#ffdb9b', y);
 			const status = closed ? (op.status === 'won' ? 'Сундук закрыт финалом' : 'Закрыт · награда упущена') : chest === 2 ? 'Сундук открыт' : chest === 1 ? 'Сундук: опыт и лечение' : `Повержено ${killed}/${total} · сундук заперт`;
 			label(status, x, y + 62, '12px system-ui', cleared ? '#a5d6a7' : '#eee0c9');
 		}
 		const c = b.cv;
-		if (c) label(c.status === 'open' ? '◆ Заберите груз' : `◆ Караван · ${c.killed}/${c.total}`, c.x, c.y - 56, 'bold 14px system-ui', '#fff0b8');
+		if (c) label(c.status === 'open' ? '◆ Заберите груз' : `◆ Караван · ${c.killed}/${c.total}`, c.x, c.y - 56, 'bold 14px system-ui', '#fff0b8', c.y);
 		ctx.restore();
 	}
 

@@ -2,6 +2,7 @@
 """Assemble the generated prop, outpost and caravan sprites for Issue #124."""
 
 import json
+from argparse import ArgumentParser
 from functools import lru_cache
 from math import cos, radians, sin, tau
 from pathlib import Path
@@ -39,8 +40,7 @@ PALETTES = {
                  "d2c4b8 3f2a23 73482d a56629 d89037 efb45f ffe082",
     "prop_barrel": "17151d 292126 392b2c 4b3838 5a4848 716064 8c7980 422921 5c382c "
                    "744837 8d5941 a46d4b b58054 c89462 d4a878 431d2c 682638 842e46",
-    "prop_lamp": "14131b 24242e 31313e 454657 5b5c6e 747787 9495a1 32221b 54351d "
-                 "7c481b a36420 c98829 e9ac38 ffc852 ffe082 fff0b2",
+    "prop_lamp": "3d4958 4b5767 5c6879 6d7b8b 828fa0 98a4b4 aeb8c4",
     "outpost_post": "1b1720 292128 3b2b2c 4a3531 594035 6d4d3e 816050 98735b b08b6e "
                     "63564e 826d58 a98c69",
     "outpost_flag": "1b1720 2b2228 42302e 58413a 745341 a17b55 4d2730 723239 "
@@ -169,35 +169,46 @@ def props_and_posts():
 
 def lamp_frames():
     name = "prop_lamp"
-    lamp = sample("lamp", (0, 0, 665, 887), (6, 10), min_area=2)
-    debris = sample("lamp", (665, 0, 1774, 887), (13, 8), min_area=2)
-    palette = swatches(PALETTES[name])
-    metal = palette[:7]
-    pane = {point for point in opaque_points(lamp) if 15 <= point[1] <= 23}
+    lamp = sample("lamp_v2", (0, 0, 887, 887), 10, threshold=160, min_area=2)
+    debris = sample("lamp_v2", (887, 0, 1774, 887), (17, 12), threshold=160, min_area=2)
+    panes = []
     for x, y in opaque_points(lamp):
-        colors = palette if (x, y) in pane else metal
-        lamp.set_pixel(x, y, (*nearest_color(lamp.pixel(x, y)[:3], colors), 255))
-    for x, y in opaque_points(debris):
-        rgb = debris.pixel(x, y)[:3]
-        colors = palette[7:11] if rgb[0] - rgb[2] >= 28 else metal
-        debris.set_pixel(x, y, (*nearest_color(rgb, colors), 255))
+        red, green, blue, _ = lamp.pixel(x, y)
+        if 12 <= y <= 21 and red - blue > 48:
+            panes.append((x, y, green))
+    paint(name, lamp, 1.14)
+    paint(name, debris, 1.12)
 
-    # Change the shape and intensity of the luminous cluster inside the glass.
-    flame = {point for point in pane
-             if (rgb := lamp.pixel(*point)[:3])[0] >= 124 and rgb[0] - rgb[2] >= 50}
-    glass = swatches("a36420 c98829 e9ac38 ffc852 ffe082 fff0b2")
+    # Levels for the front pane (x=4–11, y=12–21). The side pane reflects each phase.
+    glass = swatches("e08a2c f5af42 ffda78 fff3c0")
+    phases = (
+        ("00001100 00111210 01122310 01123210 01233210 "
+         "12333210 12333321 12333321 01233210 00111100", 6),
+        ("00000000 00000000 00110000 01211000 01221000 "
+         "12322100 12332210 12333210 01222100 00111000", -28),
+        ("00000012 00000123 00001233 00112233 01123332 "
+         "12333332 12333332 12333331 12333210 01111100", 28),
+    )
     poses = []
-    for phase in (0, -1, 1):
+    for flame, reflection in phases:
+        rows = flame.split()
         pose = lamp.copy()
-        for x, y in flame:
-            rgb = lamp.pixel(x, y)[:3]
-            if not phase or rgb not in glass:
-                continue
-            sample_x = x + phase * (1 if y % 4 != 0 else -1)
-            neighbor = lamp.pixel(sample_x, y)[:3]
-            level = glass.index(neighbor) if neighbor in glass else glass.index(rgb) - 1
-            pose.set_pixel(x, y, (*glass[max(0, min(len(glass) - 1, level + phase))], 255))
+        for x, y, green in panes:
+            if 4 <= x <= 11:
+                level = int(rows[y - 12][x - 4])
+            else:
+                level = max(0, min(2, (green + reflection - 120) // 38))
+            pose.set_pixel(x, y, (*glass[level], 255))
         poses.append(place(name, pose))
+
+    # Give the sampled glass splinters enough backing to keep color inside the ink.
+    dark_glass, light_glass = swatches("a47d36 dabb64")
+    for x, y, color in ((16, 14, light_glass), (16, 15, light_glass), (17, 15, dark_glass),
+                        (24, 11, dark_glass), (24, 12, light_glass)):
+        for dx, dy in NEIGHBORS:
+            if debris.pixel(x + dx, y + dy) == TRANSPARENT:
+                debris.set_pixel(x + dx, y + dy, INK)
+        debris.set_pixel(x, y, (*color, 255))
     return poses + [place(name, debris)]
 
 
@@ -441,6 +452,25 @@ def make_check(ground, strips, manifest):
     return canvas
 
 
+def make_lamp_check(ground, strips):
+    canvas = tile(ground, 410, 218)
+    lineup = (("prop_tomb", 0, "TOMB"), ("prop_barrel", 0, "BARREL"),
+              ("prop_lamp", 0, "0"), ("prop_lamp", 1, "1"),
+              ("prop_lamp", 2, "2"), ("prop_lamp", 3, "DEBRIS"))
+    label(canvas, "0.5X DPR 1", 12, 8)
+    label(canvas, "1X", 12, 81)
+    for index, (name, pose, title) in enumerate(lineup):
+        center = 43 + index * 64
+        entry = SPECS[name]
+        frame = frame_at(strips[name], entry, pose)
+        anchor_x, anchor_y = entry["anchor"]
+        half = frame.resize_nearest(frame.width // 2, frame.height // 2)
+        canvas.paste(half, center - anchor_x // 2, 65 - anchor_y // 2)
+        canvas.paste(frame, center - anchor_x, 182 - anchor_y)
+        label(canvas, title, center - len(title) * 6, 195)
+    return canvas
+
+
 def gallery(ground, manifest, strips):
     old = make_preview(manifest, ground)
     box_height = 244
@@ -486,8 +516,32 @@ def main():
     update_manifest(manifest_path, original)
     SHOTS.mkdir(exist_ok=True)
     check.save(SHOTS / "props124-check.png")
+    make_lamp_check(ground, strips).save(SHOTS / "lamp-check.png")
     preview.save(OUT / "preview.png")
 
 
+def build_lamp_only():
+    name = "prop_lamp"
+    strips = make_strips({name: lamp_frames()})
+    for other, entry in SPECS.items():
+        if other != name:
+            strips[other] = Image.load(OUT / entry["file"])
+    verify(strips)
+
+    ground = Image.load(OUT / "ground.png")
+    manifest = json.loads((OUT / "manifest.json").read_text(encoding="utf-8"))
+    check = make_check(ground, strips, manifest)
+    lamp_check = make_lamp_check(ground, strips)
+    SHOTS.mkdir(exist_ok=True)
+    strips[name].save(OUT / SPECS[name]["file"])
+    check.save(SHOTS / "props124-check.png")
+    lamp_check.save(SHOTS / "lamp-check.png")
+
+
 if __name__ == "__main__":
-    main()
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--lamp-only", action="store_true", help="rebuild only the lamp and check sheets")
+    if parser.parse_args().lamp_only:
+        build_lamp_only()
+    else:
+        main()
