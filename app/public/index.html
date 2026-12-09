@@ -32,7 +32,7 @@
 				</div>
 			</div>
 			<div class="rooms">
-				<div class="rooms-head"><h2>Открытые комнаты</h2><button id="menu-refresh" class="btn btn-ghost btn-small" title="Обновить">⟳</button></div>
+				<div class="rooms-head"><h2>Комнаты в лобби</h2><button id="menu-refresh" class="btn btn-ghost btn-small" title="Обновить">⟳</button></div>
 				<ul id="menu-rooms" class="room-list"></ul>
 			</div>
 			<div id="top" class="rooms top" hidden>
@@ -85,7 +85,12 @@
 							<p id="lobby-daily-hint" class="muted small" role="status"></p>
 						</div>
 					</div>
-					<!-- Future room settings (#133 open lobby, #134 joining a running game) go here as further groups. -->
+					<h2>Доступ</h2>
+					<div class="room-access">
+						<label class="daily-toggle"><input id="lobby-open" type="checkbox" aria-describedby="lobby-open-hint"> Открытая комната</label>
+						<p id="lobby-open-hint" class="muted small" role="status"></p>
+					</div>
+					<!-- Future room settings (#134 joining a running game) go here as further groups. -->
 				</div>
 			</details>
 			<div id="lobby-role-box" hidden>

@@ -1353,10 +1353,10 @@ input[type="text"]:focus { border-color: var(--accent); }
 @media (max-width: 600px) { .hud-outposts { max-width: 145px; font-size: 0.62rem; } .hud-trophy { font-size: 0.6rem; } }
 
 /* The daily choice stays readable on touch screens and during a scheduled start. */
-.daily-pick { border: 1px solid var(--panel-border); border-radius: 10px; padding: 12px 14px; margin: 12px 0 18px; }
+.daily-pick, .room-access { border: 1px solid var(--panel-border); border-radius: 10px; padding: 12px 14px; margin: 12px 0 18px; }
 .daily-toggle { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 700; cursor: pointer; }
 .daily-toggle input { width: 20px; height: 20px; accent-color: var(--accent); flex-shrink: 0; }
-.daily-pick p { margin: 5px 0; }
+.daily-pick p, .room-access p { margin: 5px 0; }
 .daily-title { color: var(--accent); font-weight: 600; }
 .daily-result { border-left: 3px solid var(--accent); padding: 8px 12px; margin: 0 0 14px; }
 

@@ -310,6 +310,8 @@ function makeHero(member, x, y) {
 	};
 }
 
+const ROOM_CLOSED = 'Комната закрыта хостом'; // #133
+
 export class Room {
 	constructor(code, send) {
 		this.code = code;
@@ -333,6 +335,7 @@ export class Room {
 		this.state = 'lobby';
 		this.startsAt = null;
 		this.inviteRevision = 0;
+		this.open = true; // #133: a closed room takes no new players, neither in the lobby nor in the run
 		this.members = new Map(); // pid -> {pid, name, hero, ready, color}
 		this.host = null;
 		this.heroes = new Map();
@@ -409,12 +412,20 @@ export class Room {
 		return true;
 	}
 
+	// #133: who may enter. A closed room still lets in the portal users the host invited to this start.
+	// Hub.handle('join') asks first, so a refusal leaves the player in his room; addPlayer and lateJoinError repeat it.
+	admits(uid) {
+		if (this.open) return true;
+		return uid != null && (this.inviteBatch?.ids ?? []).some((id) => String(id) === String(uid));
+	}
+
 	lobbyMap() {
 		return this.isHorde ? null : this.dailySelected ? DEFAULT_MAP : this.map;
 	}
 
 	addPlayer(pid, name, hero, unlocked = null, uid = null, cos = null) {
 		if (this.state !== 'lobby') return 'Игра уже идёт';
+		if (!this.admits(uid)) return ROOM_CLOSED;
 		if (this.isHorde && !isCompatible(pid)) return 'Игра обновилась — обновите страницу (F5), чтобы играть за орду';
 		if (this.members.size >= this.maxMembers) return 'Комната заполнена';
 		if (this.isHorde && uid !== null && uid !== undefined && [...this.members.values()].some((m) => m.uid !== null && m.uid !== undefined && String(m.uid) === String(uid))) return 'В Орде один пользователь может занимать только одно место';
@@ -551,7 +562,7 @@ export class Room {
 		return {
 			t: 'lobby', code: this.code, host: this.host, mode: this.mode, map: this.lobbyMap(),
 			dailySelected: this.dailySelected, daily: this.isHorde ? null : this.daily ?? dailyInMode(this.dailyPreview, this.mode),
-			ruleset: this.ruleset, directorPid: this.directorPid,
+			ruleset: this.ruleset, directorPid: this.directorPid, open: this.open,
 			bossSchedule: this.isHorde ? { type: HORDE_BOSS_TYPE, at: HORDE_BOSS_AT } : null,
 			startsAt: this.startsAt, serverNow: Date.now(),
 			inviteBatchId: this.inviteBatch?.id ?? null, inviteRevision: this.inviteRevision,
@@ -688,6 +699,11 @@ export class Room {
 				if (this.state !== 'lobby') break;
 				if (pid !== this.host) this.send(pid, { t: 'err', msg: 'Режим выбирает хост' });
 				else if (this.setMode(msg.mode)) this.sendLobby();
+				break;
+			case 'room-open':
+				if (this.state !== 'lobby' || typeof msg.open !== 'boolean') break;
+				if (pid !== this.host) this.send(pid, { t: 'err', msg: 'Доступ в комнату выбирает хост' });
+				else { this.open = msg.open; this.sendLobby(); }
 				break;
 			case 'map':
 				if (this.state !== 'lobby' || this.isHorde) break;
@@ -1993,6 +2009,7 @@ export class Room {
 	lateJoinError(pid, uid) {
 		if (this.state === 'over') return 'Забег уже закончился — дождитесь новой игры в лобби';
 		if (this.state !== 'play') return 'Игра в этой комнате уже идёт';
+		if (!this.admits(uid)) return ROOM_CLOSED;
 		if (this.isHorde) return 'В Орду нельзя войти после начала матча';
 		if (this.daily) return 'В испытание дня нельзя войти после старта';
 		if (!isCompatible(pid)) return 'Игра обновилась — обновите страницу (F5), чтобы войти в забег';
@@ -7325,7 +7342,7 @@ export class Hub {
 		for (const r of this.rooms.values()) {
 			if (r.state !== 'lobby' || r.size === 0) continue;
 			out.push({ code: r.code, host: r.members.get(r.host)?.name ?? '', players: r.size, state: r.state, mode: r.mode, map: r.lobbyMap(),
-				ruleset: r.ruleset, heroCount: r.heroCount, directorPresent: r.directorPid !== null });
+				ruleset: r.ruleset, heroCount: r.heroCount, directorPresent: r.directorPid !== null, open: r.open });
 		}
 		return out;
 	}
@@ -7390,6 +7407,7 @@ export class Hub {
 					room.resync(pid);
 					return;
 				}
+				if (!room.admits(p.uid)) return err(ROOM_CLOSED);
 				if (room.state !== 'lobby') {
 					const late = room.lateJoinError(pid, p.uid);
 					if (late) return err(late);
@@ -7416,7 +7434,7 @@ export class Hub {
 				const room = p.room;
 				if (!room) return;
 				room.handle(pid, msg);
-				if (['start', 'again', 'mode', 'map', 'ruleset', 'role', 'daily'].includes(msg.t)) this.pushRooms();
+				if (['start', 'again', 'mode', 'map', 'ruleset', 'role', 'daily', 'room-open'].includes(msg.t)) this.pushRooms();
 			}
 		}
 	}

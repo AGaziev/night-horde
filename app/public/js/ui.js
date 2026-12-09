@@ -88,11 +88,17 @@ export const DAILY_REWARD_RULE = 'В испытании повторы без о
 // #143: one line with the room conditions, the same for the host (panel summary) and the guests.
 export const RULESET_NAMES = Object.freeze({ pve: 'Вместе против ночи', [HORDE_RULESET]: 'Орда против героев' });
 export function lobbyConditions(lobby) {
-	if (lobby.ruleset === HORDE_RULESET) return `${RULESET_NAMES[HORDE_RULESET]} · ${Math.round(HORDE_SECONDS / 60)} мин`;
+	if (lobby.ruleset === HORDE_RULESET) return withAccess(`${RULESET_NAMES[HORDE_RULESET]} · ${Math.round(HORDE_SECONDS / 60)} мин`, lobby);
 	const daily = lobby.dailySelected === true;
 	const parts = [RULESET_NAMES.pve, modeLabel(modeOf(lobby.mode).id), mapOf(daily ? DEFAULT_MAP : lobby.map).name];
 	if (daily) parts.push(`Испытание дня${lobby.daily?.name ? `: ${lobby.daily.name}` : ''}`);
-	return parts.join(' · ');
+	return withAccess(parts.join(' · '), lobby);
+}
+
+// #133: a closed room is named in the same line, so guests see who may still come in; the default adds nothing.
+export const ROOM_CLOSED = 'Закрытая комната';
+function withAccess(line, lobby) {
+	return lobby.open === false ? `${line} · ${ROOM_CLOSED}` : line;
 }
 
 function scheduledBoss(schedule) {
@@ -273,7 +279,11 @@ export class UI {
 				if (MAPS[r.map] && r.map !== DEFAULT_MAP) li.appendChild(el('span', 'tag tag-mode', mapOf(r.map).short));
 				li.appendChild(el('span', 'tag', `${r.players ?? '?'}/${MAX_PLAYERS}`));
 			}
-			const btn = el('button', 'btn btn-small', 'Войти');
+			const closed = r.open === false;
+			if (closed) li.appendChild(el('span', 'tag', ROOM_CLOSED));
+			const btn = el('button', 'btn btn-small', closed ? 'Закрыта' : 'Войти');
+			// #133: a closed room stays in the list, but only an invitation link lets its guests in.
+			btn.disabled = closed;
 			btn.addEventListener('click', () => onJoin(r.code));
 			li.appendChild(btn);
 			list.appendChild(li);
@@ -502,6 +512,12 @@ export class UI {
 		toggle.disabled = horde || !isHost || lobby.startsAt != null;
 		$('lobby-daily-title').textContent = lobby.daily ? dailyLabel(lobby.daily) : '';
 		$('lobby-daily-description').textContent = lobby.daily?.description ?? '';
+		const open = $('lobby-open');
+		open.checked = lobby.open !== false;
+		open.disabled = !isHost;
+		$('lobby-open-hint').textContent = lobby.open !== false
+			? 'Войти может любой: по коду, из списка комнат и по ссылке.'
+			: 'Новые игроки не войдут ни в лобби, ни в забег. Пройдут только сотрудники, которых вы пригласили к этому старту.';
 		$('lobby-daily-hint').textContent = (lobby.startsAt != null ? 'Условия зафиксированы до старта. ' : isHost ? 'Выбирает хост. ' : 'Условия выбирает хост. ')
 			+ DAILY_REWARD_RULE;
 		this.renderDuoBook();
