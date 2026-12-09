@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { Hub, Room } from './game.js';
 import { RUN_ID_RE, runStore, logText, summarize } from './runlog.js';
+import { heroVerbTick } from './hero-verbs.js';
 import { SnapshotDecoder } from '../public/js/snapshot-codec.js';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -375,13 +376,13 @@ console.log('over/again/leave: ok');
 	for (const id of ['knight', 'witch', 'ranger']) assert.deepEqual(heroTrait(id), { ...NO_TRAIT }, `${id} has no trait`);
 	for (const [id, h] of Object.entries(HEROES)) assert.ok(!h.trait || typeof h.traitDesc === 'string', `${id} traitDesc`);
 
-	// Smith: takes 20% less damage and pulls enemies within 250 to himself.
+	// Smith: takes 10% less damage (#232) and pulls enemies within 250 to himself.
 	{
 		const r = traitRoom(['smith', 'witch']);
 		const [sm, wi] = [r.heroes.get(1), r.heroes.get(2)];
 		const hp0 = sm.hp;
 		r.hurtPlayer(sm, 10);
-		assert.ok(Math.abs(hp0 - sm.hp - 8) < 1e-9, 'smith takes 80% damage');
+		assert.ok(Math.abs(hp0 - sm.hp - 9) < 1e-9, 'smith takes 90% damage');
 		const hpW = wi.hp;
 		r.hurtPlayer(wi, 10);
 		assert.equal(hpW - wi.hp, 10, 'others take full damage');
@@ -404,7 +405,7 @@ console.log('over/again/leave: ok');
 		console.log('trait smith armor + taunt: ok');
 	}
 
-	// Stormcaller: one more chain jump than the same lightning level of another hero.
+	// Stormcaller: no trait since #232.
 	{
 		const zapsFor = (hero) => {
 			const r = traitRoom([hero]);
@@ -417,8 +418,9 @@ console.log('over/again/leave: ok');
 			r.updateWeapon(h, 'lightning', h.weapons.get('lightning'), dtt);
 			return r.fx.filter((f) => f[0] === 'zap').length;
 		};
+		// #232: the extra jump moved into «Сеть»; Гроза chains the same for every hero.
 		assert.equal(zapsFor('knight'), 1, 'lightning lvl1: no chain');
-		assert.equal(zapsFor('stormcaller'), 2, 'stormcaller: +1 chain');
+		assert.equal(zapsFor('stormcaller'), 1, 'stormcaller: no trait chain');
 		console.log('trait stormcaller chain: ok');
 	}
 
@@ -433,6 +435,7 @@ console.log('over/again/leave: ok');
 			r.rebuildGrid();
 			r.fx = [];
 			r.updateWeapon(h, 'flask', h.weapons.get('flask'), dtt);
+			heroVerbTick(r, h, dtt); // #232: «Полевая лаборатория» makes own puddles slow
 			const slowFx = r.fx.filter((f) => f[0] === 'slowz').length;
 			r.updatePuddles(dtt);
 			const x0 = e.x;
@@ -467,7 +470,7 @@ console.log('over/again/leave: ok');
 		heroes.forEach((hero, i) => r.addPlayer(i + 1, `N${i + 1}`, hero));
 		r.start();
 		r.spawn = () => {};
-		for (const h of r.heroes.values()) { h.x = 0; h.y = 0; }
+		for (const h of r.heroes.values()) { h.x = 0; h.y = 0; h.verb.off = true; } // weapons alone; verbs: hero-verbs-test.js
 		return r;
 	};
 	const put = (r, type, x, y, hp = 1000) => {
@@ -983,7 +986,7 @@ console.log('over/again/leave: ok');
 		r.spawn = () => {};
 		r.nextInvasionT = Infinity;
 		r.nextEliteT = Infinity;
-		for (const h of r.heroes.values()) { h.x = 0; h.y = 0; h.hp = h.maxHp = 1e6; }
+		for (const h of r.heroes.values()) { h.x = 0; h.y = 0; h.hp = h.maxHp = 1e6; h.verb.off = true; } // duos alone (#232)
 		return r;
 	};
 	const put = (r, type, x, y, hp = 1e5) => {
@@ -1285,18 +1288,17 @@ console.log('over/again/leave: ok');
 		assert.ok(frozen, 'frozen on the way back');
 		console.log('duo icedisc: ok');
 	}
-	// Herald keeps healing allies with Aurora instead of Aura.
+	// Herald: Aurora keeps Aura's place in «Колокол» (#232) — a duo with an own part rings the bell.
 	{
 		const r = mkRoom(['herald', 'knight']);
-		const [h, ally] = [r.heroes.get(1), r.heroes.get(2)];
+		const h = r.heroes.get(1);
+		h.verb.off = false;
 		h.weapons = new Map([['aurora', { lvl: 1, t: 0 }]]);
-		ally.x = 40;
-		ally.hp = 100;
 		r.time = 20;
 		put(r, 'brute', 35, 0);
 		run(r, 1);
-		assert.equal(ally.hp, 112, 'Aurora hits can trigger a single healing bell');
-		console.log('duo herald trait: ok');
+		assert.ok(h.verb.bell >= 1, `Aurora hits ring the bell: ${h.verb.bell}`);
+		console.log('duo herald verb: ok');
 	}
 }
 
@@ -1312,7 +1314,7 @@ console.log('over/again/leave: ok');
 		r.spawn = () => {};
 		r.nextInvasionT = Infinity;
 		r.nextEliteT = Infinity;
-		for (const h of r.heroes.values()) { h.x = 0; h.y = 0; h.hp = h.maxHp = 1e6; }
+		for (const h of r.heroes.values()) { h.x = 0; h.y = 0; h.hp = h.maxHp = 1e6; h.verb.off = true; } // duos alone (#232)
 		return r;
 	};
 	const put = (r, type, x, y, hp = 1e5) => {
