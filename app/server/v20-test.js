@@ -46,7 +46,7 @@ function setBuild(r, h, weapons, passives = ['crit', 'might', 'haste', 'regen', 
 // v24: six weapons with no duo pair (Капканы and Бомба carry an imprint, see setBuild); orbit is the weapon under test, bomb the last slot.
 const NO_PAIRS = ['orbit', 'flask', 'sickle', 'traps', 'prism', 'bomb']; // no duo pairs, no evolutions with the artifacts above
 
-assert.equal(GAME_VERSION, 'v52');
+assert.equal(GAME_VERSION, 'v53');
 assert.equal(PROTO, 42); // #151 wave 2: dropped items in `it`, item fx
 
 // --- table: two variants for each plain weapon, one-line descriptions, stats patched only at level 5 ---

@@ -801,6 +801,38 @@
     ],
     "bodyRadius": 12
   },
+  "sniper": {
+    "file": "sniper.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 6,
+    "fps": 8,
+    "anchor": [
+      48,
+      90
+    ],
+    "bodyRadius": 17,
+    "attackFrames": [
+      4,
+      5
+    ]
+  },
+  "shield": {
+    "file": "shield.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 4,
+    "fps": 6,
+    "anchor": [
+      48,
+      90
+    ],
+    "bodyRadius": 21
+  },
   "salt_pile": {
     "file": "salt_pile.png",
     "cell": [

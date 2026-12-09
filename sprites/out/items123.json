@@ -1,0 +1,127 @@
+{
+  "item_dew": {
+    "file": "item_dew.png",
+    "cell": [
+      48,
+      48
+    ],
+    "frames": 4,
+    "fps": 8,
+    "anchor": [
+      24,
+      46
+    ],
+    "bodyRadius": 12
+  },
+  "item_magnet": {
+    "file": "item_magnet.png",
+    "cell": [
+      48,
+      48
+    ],
+    "frames": 4,
+    "fps": 8,
+    "anchor": [
+      24,
+      46
+    ],
+    "bodyRadius": 12
+  },
+  "item_rage": {
+    "file": "item_rage.png",
+    "cell": [
+      48,
+      48
+    ],
+    "frames": 4,
+    "fps": 8,
+    "anchor": [
+      24,
+      46
+    ],
+    "bodyRadius": 12
+  },
+  "item_cracker": {
+    "file": "item_cracker.png",
+    "cell": [
+      48,
+      48
+    ],
+    "frames": 4,
+    "fps": 8,
+    "anchor": [
+      24,
+      46
+    ],
+    "bodyRadius": 12
+  },
+  "item_slowtime": {
+    "file": "item_slowtime.png",
+    "cell": [
+      48,
+      48
+    ],
+    "frames": 4,
+    "fps": 8,
+    "anchor": [
+      24,
+      46
+    ],
+    "bodyRadius": 12
+  },
+  "item_feather": {
+    "file": "item_feather.png",
+    "cell": [
+      48,
+      48
+    ],
+    "frames": 4,
+    "fps": 8,
+    "anchor": [
+      24,
+      46
+    ],
+    "bodyRadius": 12
+  },
+  "item_chest": {
+    "file": "item_chest.png",
+    "cell": [
+      48,
+      48
+    ],
+    "frames": 4,
+    "fps": 8,
+    "anchor": [
+      24,
+      46
+    ],
+    "bodyRadius": 12
+  },
+  "item_star": {
+    "file": "item_star.png",
+    "cell": [
+      48,
+      48
+    ],
+    "frames": 4,
+    "fps": 8,
+    "anchor": [
+      24,
+      46
+    ],
+    "bodyRadius": 12
+  },
+  "gems": {
+    "file": "gems.png",
+    "cell": [
+      48,
+      48
+    ],
+    "frames": 8,
+    "fps": 0,
+    "anchor": [
+      24,
+      45
+    ]
+  }
+}
