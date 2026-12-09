@@ -29,6 +29,11 @@ Room.prototype.step = function stepScene(dt) {
 				Object.assign(e, { x: h.x + 45, y: h.y, speed: 0, dmg: 0 });
 				h.weapons.get('whip').t = 0;
 			}
+		} else if (process.env.SCENE_BELL) { // CEO check: 30 at 3 s, 39 at 10 s, 40 at 17 s (held until the dash tolls it)
+			if (this.phase === 0 && t >= 3) { this.phase = 1; v.bell = 30; }
+			if (this.phase === 1 && t >= 10) { this.phase = 2; v.bell = 39; }
+			if (this.phase === 2 && t >= 17) { this.phase = 3; v.bell = B.max; h.hp = h.maxHp - 30; }
+			if (this.phase === 3 && v.bell >= B.max) v.fullAt = this.time;
 		} else if (HERO === 'herald') {
 			if (this.phase === 0 && t >= 3) { this.phase = 1; v.bell = B.max / 2; }
 			if (this.phase === 1 && t >= 10) { this.phase = 2; v.bell = B.max; v.fullAt = this.time; }
