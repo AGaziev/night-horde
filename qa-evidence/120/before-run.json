@@ -1,0 +1,255 @@
+{
+  "tag": "before",
+  "sha": "f61d2dcd4d76141662d3b68ee9cfbf7d5b2ab723",
+  "node": "v24.18.0",
+  "seed": 120120,
+  "at": "2026-12-09T16:33:00.738Z",
+  "shots": [
+    {
+      "name": "before-traps-1280",
+      "w": 1280,
+      "h": 800,
+      "dpr": 2,
+      "zoom": 1.6,
+      "effects": "full"
+    },
+    {
+      "name": "before-traps-zone-1280",
+      "w": 1280,
+      "h": 800,
+      "dpr": 2,
+      "zoom": 1.6,
+      "effects": "full"
+    },
+    {
+      "name": "before-traps-320",
+      "w": 320,
+      "h": 568,
+      "dpr": 2,
+      "zoom": 0.6,
+      "effects": "full"
+    },
+    {
+      "name": "before-traps-zone-320",
+      "w": 320,
+      "h": 568,
+      "dpr": 2,
+      "zoom": 0.6,
+      "effects": "full"
+    },
+    {
+      "name": "before-catch-1280",
+      "w": 1280,
+      "h": 800,
+      "dpr": 2,
+      "zoom": 1.6,
+      "effects": "full"
+    },
+    {
+      "name": "before-catch-zone-1280",
+      "w": 1280,
+      "h": 800,
+      "dpr": 2,
+      "zoom": 1.6,
+      "effects": "full"
+    },
+    {
+      "name": "before-catch-320",
+      "w": 320,
+      "h": 568,
+      "dpr": 2,
+      "zoom": 0.6,
+      "effects": "full"
+    },
+    {
+      "name": "before-catch-zone-320",
+      "w": 320,
+      "h": 568,
+      "dpr": 2,
+      "zoom": 0.6,
+      "effects": "full"
+    },
+    {
+      "name": "before-crowd-full-1280",
+      "w": 1280,
+      "h": 800,
+      "dpr": 2,
+      "zoom": 1.1,
+      "effects": "full"
+    },
+    {
+      "name": "before-crowd-full-320",
+      "w": 320,
+      "h": 568,
+      "dpr": 2,
+      "zoom": 0.6,
+      "effects": "full"
+    },
+    {
+      "name": "before-crowd-zone-1280",
+      "w": 1280,
+      "h": 800,
+      "dpr": 2,
+      "zoom": 1.1,
+      "effects": "full"
+    },
+    {
+      "name": "before-crowd-zone-320",
+      "w": 320,
+      "h": 568,
+      "dpr": 2,
+      "zoom": 0.6,
+      "effects": "full"
+    },
+    {
+      "name": "before-crowd-lite-1280",
+      "w": 1280,
+      "h": 800,
+      "dpr": 2,
+      "zoom": 1.1,
+      "effects": "lite"
+    },
+    {
+      "name": "before-crowd-lite-320",
+      "w": 320,
+      "h": 568,
+      "dpr": 2,
+      "zoom": 0.6,
+      "effects": "lite"
+    }
+  ],
+  "scenes": {
+    "traps": [
+      {
+        "x": -160,
+        "y": -130,
+        "r": 30,
+        "kind": 0
+      },
+      {
+        "x": -20,
+        "y": -130,
+        "r": 49.4,
+        "kind": 0
+      },
+      {
+        "x": 120,
+        "y": -130,
+        "r": 30,
+        "kind": 0
+      },
+      {
+        "x": 260,
+        "y": -130,
+        "r": 26,
+        "kind": 1
+      },
+      {
+        "x": -160,
+        "y": 0,
+        "r": 26,
+        "kind": 1
+      },
+      {
+        "x": 260,
+        "y": 0,
+        "r": 14,
+        "kind": 3
+      },
+      {
+        "x": -160,
+        "y": 130,
+        "r": 30,
+        "kind": 4
+      },
+      {
+        "x": -20,
+        "y": 130,
+        "r": 28,
+        "kind": 0
+      },
+      {
+        "x": 120,
+        "y": 130,
+        "r": 28,
+        "kind": 0
+      }
+    ],
+    "catch": [
+      {
+        "x": -160,
+        "y": -130,
+        "r": 30,
+        "kind": 0
+      },
+      {
+        "x": -20,
+        "y": -130,
+        "r": 49.4,
+        "kind": 0
+      },
+      {
+        "x": 120,
+        "y": -130,
+        "r": 30,
+        "kind": 0
+      },
+      {
+        "x": 260,
+        "y": -130,
+        "r": 26,
+        "kind": 1
+      },
+      {
+        "x": -160,
+        "y": 0,
+        "r": 26,
+        "kind": 1
+      },
+      {
+        "x": 260,
+        "y": 0,
+        "r": 14,
+        "kind": 3
+      },
+      {
+        "x": -160,
+        "y": 130,
+        "r": 30,
+        "kind": 4
+      },
+      {
+        "x": -20,
+        "y": 130,
+        "r": 28,
+        "kind": 0
+      },
+      {
+        "x": 120,
+        "y": 130,
+        "r": 28,
+        "kind": 0
+      }
+    ],
+    "crowd": {
+      "request": 6,
+      "enemies": 220,
+      "time": 6.333333333333321,
+      "heroes": [
+        {
+          "pid": 1,
+          "x": 50,
+          "y": 0,
+          "epoch": 1
+        },
+        {
+          "pid": 2,
+          "x": 50,
+          "y": -1,
+          "epoch": 1
+        }
+      ]
+    }
+  },
+  "errors": []
+}
