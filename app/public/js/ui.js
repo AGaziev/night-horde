@@ -4,6 +4,7 @@ import { runClock, runEarly } from '/shared/run-clock.js';
 // DOM screens, HUD, level-up panel, toasts.
 import { ENEMIES, ENEMY_TYPES, HEROES, HERO_PERKS, WEAPONS, PASSIVES, MAX_PLAYERS, MAX_WEAPONS, MAX_PASSIVES, DUOS, DUO_BY_PAIR, duoKey, weaponDef, ROMAN, EVOS, EVO_BY_WEAPON, RARITIES, MODES, MODE_IDS, modeOf, modeLabel, UNLOCKS, unlockProgress, ALTAR_DEALS, OVERCLOCKS, EMBERS, forgeRecipe, ROLES, AFFINITY, AFFINITY_IDS, affinityOf, RELICS, MAX_RELICS, partDef, FINALE } from '/shared/content.js';
 import { MAPS, MAP_IDS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
+import { ICON_ATLAS_FILE, iconCell, iconCellStyle } from '/shared/icon-atlas.js';
 import { HORDE_RULESET, HORDE_MAX_HEROES, HORDE_BOSS_AT, HORDE_BOSS_TYPE, HORDE_SECONDS } from '/shared/horde-content.js';
 
 // Duos the player has ever opened (per browser): unknown ones show as «???» in card hints.
@@ -309,7 +310,13 @@ export class UI {
 			card.appendChild(el('div', 'hero-name', h.name));
 			card.appendChild(el('div', 'hero-desc', h.desc));
 			const w = WEAPONS[h.weapon];
-			card.appendChild(el('div', 'hero-weapon', w ? `${w.icon} ${w.name}` : ''));
+			// #121: the weapon's atlas icon before its name.
+			const wLine = el('div', 'hero-weapon');
+			if (w) {
+				wLine.appendChild(atlasIcon(el('span', 'px-inline', w.icon), 'weapon', h.weapon));
+				wLine.appendChild(el('span', '', ` ${w.name}`));
+			}
+			card.appendChild(wLine);
 			card.appendChild(el('div', 'hero-stats', `❤ ${h.hp} · ➜ ${h.speed}`));
 			const perk = HERO_PERKS[id];
 			if (perk) card.appendChild(el('div', 'hero-trait', `★ ${perk.name}. ${perk.desc}`));
@@ -442,7 +449,13 @@ export class UI {
 			const cell = el('div', open ? 'duo-cell open' : 'duo-cell');
 			cell.appendChild(el('div', 'duo-cell-icon', open ? D.icon : '?'));
 			cell.appendChild(el('div', 'duo-cell-name', open ? D.name : 'не открыта'));
-			cell.appendChild(el('div', 'duo-cell-parts', D.parts.map((p) => `${partDef(p).icon} ${partDef(p).name}${WEAPONS[p] ? '' : ' (предмет)'}`).join(' + ')));
+			const parts = el('div', 'duo-cell-parts');
+			D.parts.forEach((p, k) => {
+				if (k) parts.appendChild(el('span', '', ' + '));
+				parts.appendChild(atlasIcon(el('span', 'px-inline', partDef(p).icon), WEAPONS[p] ? 'weapon' : 'passive', p));
+				parts.appendChild(el('span', '', ` ${partDef(p).name}${WEAPONS[p] ? '' : ' (предмет)'}`));
+			});
+			cell.appendChild(parts);
 			cell.title = open ? D.desc : 'Ещё не открыта: возьмите оба оружия до 3-го уровня';
 			grid.appendChild(cell);
 		}
@@ -784,7 +797,7 @@ export class UI {
 			if (c.kind === 'swap') {
 				const card = el('div', 'card card-evo');
 				// #247: the artifact offered at the Altar shows its pixel icon like the pick card and the HUD slot.
-				card.appendChild(spriteIcon(el('div', 'card-icon', c.icon || PASSIVES[c.id]?.icon || '?'), PASSIVES[c.id]?.sprite));
+				card.appendChild(atlasIcon(el('div', 'card-icon', c.icon || PASSIVES[c.id]?.icon || '?'), 'passive', c.id));
 				card.appendChild(el('div', 'card-name', c.name));
 				card.appendChild(el('div', 'card-desc', c.desc));
 				const select = el('select', 'card-swap-select');
@@ -805,7 +818,7 @@ export class UI {
 				card.type = 'button';
 				card.appendChild(el('span', 'card-key', String(i + 1)));
 				card.appendChild(el('span', 'card-kind', 'кузня'));
-				card.appendChild(el('div', 'card-icon', c.icon));
+				card.appendChild(atlasIcon(el('div', 'card-icon', c.icon), 'weapon', c.id)); // #121: the carrier's icon
 				card.appendChild(el('div', 'card-name', c.name));
 				// Issue #14: the card name is the property, `donorName` the weapon it comes from — never call the donor a property.
 				card.appendChild(el('div', 'card-level', `«${c.carrierName}» получает свойство от «${c.donorName}»`));
@@ -836,7 +849,8 @@ export class UI {
 			const role = c.kind === 'weapon' ? ROLES[WEAPONS[c.id]?.role] : null; // v24: the role decides the affinity
 			card.appendChild(el('span', 'card-kind', c.kind === 'weapon' ? (DUOS[c.id] ? 'связка' : 'оружие' + (role ? ` · ${role.icon} ${role.name}` : '')) : c.kind === 'passive' ? 'артефакт' : c.kind === 'rare' ? 'перековка' : c.kind === 'relic' ? (c.type === 'active' ? 'предмет · активный' : 'предмет') : c.kind === 'ember' ? 'угли' : ''));
 			const def = c.kind === 'weapon' ? weaponDef(c.id) : c.kind === 'passive' ? PASSIVES[c.id] : null;
-			card.appendChild(spriteIcon(el('div', 'card-icon', c.icon || def?.icon || '?'), c.kind === 'passive' ? def?.sprite : c.kind === 'weapon' ? DUOS[c.id]?.sprite : null));
+			card.appendChild(c.kind === 'weapon' || c.kind === 'passive' ? atlasIcon(el('div', 'card-icon', c.icon || def?.icon || '?'), c.kind, c.id, c.kind === 'weapon' ? DUOS[c.id]?.sprite : def?.sprite)
+				: el('div', 'card-icon', c.icon || '?'));
 			card.appendChild(el('div', 'card-name', c.name || def?.name || c.id));
 			if (R) card.appendChild(el('div', 'card-rarity', R.name));
 			if (c.kind === 'weapon' || c.kind === 'passive') {
@@ -924,7 +938,7 @@ export class UI {
 		card.type = 'button';
 		card.appendChild(el('span', 'card-key', String(i + 1)));
 		card.appendChild(el('span', 'card-kind', 'разгон'));
-		card.appendChild(el('div', 'card-icon', c.icon || WEAPONS[c.id]?.icon || '?'));
+		card.appendChild(atlasIcon(el('div', 'card-icon', c.icon || WEAPONS[c.id]?.icon || '?'), 'weapon', c.id));
 		card.appendChild(el('div', 'card-name', c.name || OVERCLOCKS[c.id]?.[c.v - 1]?.name || 'Разгон'));
 		card.appendChild(el('div', 'card-level card-ovr-of', `Разгон: ${c.wName || WEAPONS[c.id]?.name || ''}`));
 		card.appendChild(el('div', 'card-desc', c.desc || ''));
@@ -960,9 +974,9 @@ export class UI {
 		card.appendChild(el('span', 'card-kind', 'связка'));
 		const icons = el('div', 'card-icon duo-icons');
 		const [ia, ib] = c.partIcons || ['?', '?'];
-		icons.appendChild(el('span', 'duo-part duo-a', ia));
+		icons.appendChild(atlasIcon(el('span', 'duo-part duo-a', ia), WEAPONS[c.parts?.[0]] ? 'weapon' : 'passive', c.parts?.[0]));
 		icons.appendChild(spriteIcon(el('span', 'duo-main', c.icon || '?'), DUOS[c.id]?.sprite)); // #231: Codex duo icons
-		icons.appendChild(el('span', 'duo-part duo-b', ib));
+		icons.appendChild(atlasIcon(el('span', 'duo-part duo-b', ib), WEAPONS[c.parts?.[1]] ? 'weapon' : 'passive', c.parts?.[1]));
 		card.appendChild(icons);
 		card.appendChild(el('div', 'card-name', c.name));
 		card.appendChild(el('div', 'card-level card-new', `Связка: ${(c.partNames || []).join(' + ')} · Ур. ${ROMAN[c.level - 1] || c.level}`));
@@ -1002,10 +1016,10 @@ export class UI {
 		card.appendChild(el('span', 'card-key', String(i + 1)));
 		card.appendChild(el('span', 'card-kind', 'эволюция'));
 		const icons = el('div', 'card-icon duo-icons');
-		icons.appendChild(el('span', 'duo-part duo-a', c.fromIcon || '?'));
+		icons.appendChild(atlasIcon(el('span', 'duo-part duo-a', c.fromIcon || '?'), 'weapon', c.from));
 		icons.appendChild(el('span', 'duo-main', c.icon || '?'));
 		// #247: the artifact an evolution needs (Маяк needs Подкова) shows its pixel icon.
-		icons.appendChild(spriteIcon(el('span', 'duo-part duo-b', c.reqIcon || '?'), PASSIVES[c.requires]?.sprite));
+		icons.appendChild(atlasIcon(el('span', 'duo-part duo-b', c.reqIcon || '?'), 'passive', c.requires));
 		card.appendChild(icons);
 		card.appendChild(el('div', 'card-name', c.name));
 		card.appendChild(el('div', 'card-level card-new', `Эволюция: ${c.fromName} + ${c.reqName}`));
@@ -1086,7 +1100,7 @@ export class UI {
 		if (r) {
 			const def = r.kind === 'weapon' ? weaponDef(r.id) : PASSIVES[r.id];
 			// #247: a reforged artifact shows its pixel icon on the back of the card.
-			card.appendChild(spriteIcon(el('div', 'card-icon', def?.icon || '⚒'), r.kind === 'weapon' ? null : def?.sprite));
+			card.appendChild(atlasIcon(el('div', 'card-icon', def?.icon || '⚒'), r.kind === 'weapon' ? 'weapon' : 'passive', r.id));
 			card.appendChild(el('div', 'card-name', r.name || def?.name || r.id));
 			card.appendChild(el('div', 'card-level', `Ур. ${lvlText(r.id, r.from)} → ${lvlText(r.id, r.to)}`));
 			if (r.bonus) card.appendChild(el('div', 'card-desc card-forge-bonus', r.bonus));
@@ -1376,7 +1390,7 @@ export class UI {
 					const title = weaponTitle(id) + (O ? ` — разгон «${O.name}»: ${O.desc}` : '') + (F ? ` — кузня «${F.name}»: ${F.desc}` : '')
 						+ (role ? `\n${role.icon} ${role.name}` : '') + (aff.length ? `\nСродство: ${aff.join(', ')}` : '');
 					return [weaponDef(id)?.icon || '?', lvlText(id, lvl) + (F ? '⚒' : O ? '⚙' : ''), title,
-						F || EVOS[id] ? 'hud-icon-evo' : DUOS[id] ? 'hud-icon-duo' : O ? 'hud-icon-ovr' : '', role?.icon, F ? null : DUOS[id]?.sprite]; // #231: Codex duo icons
+						F || EVOS[id] ? 'hud-icon-evo' : DUOS[id] ? 'hud-icon-duo' : O ? 'hud-icon-ovr' : '', role?.icon, F ? ['weapon', id] : DUOS[id]?.sprite ?? ['weapon', id]]; // #231: Codex duo icons; #121: atlas
 				}), `${w.length}/${MAX_WEAPONS}`, 'Слоты оружия');
 				this.weaponRow = w;
 				drawDuoLinks(box, w);
@@ -1399,7 +1413,7 @@ export class UI {
 		if (this.cache.passives !== pKey) {
 			this.cache.passives = pKey;
 			const ps = Object.entries(game.passives);
-			fillIcons($('hud-passives'), ps.map(([id, lvl]) => [PASSIVES[id]?.icon || '?', lvl, PASSIVES[id] ? `${PASSIVES[id].name} — артефакт. ${PASSIVES[id].desc}` : id, '', '', PASSIVES[id]?.sprite]), `${ps.length}/${MAX_PASSIVES}`, 'Слоты артефактов');
+			fillIcons($('hud-passives'), ps.map(([id, lvl]) => [PASSIVES[id]?.icon || '?', lvl, PASSIVES[id] ? `${PASSIVES[id].name} — артефакт. ${PASSIVES[id].desc}` : id, '', '', ['passive', id]]), `${ps.length}/${MAX_PASSIVES}`, 'Слоты артефактов');
 		}
 
 		// #40: the relic slot; empty until a relic is taken, empty again once a totem is spent.
@@ -1972,6 +1986,29 @@ function spriteIcon(box, sprite) {
 	return box;
 }
 
+// #121: the cell of the weapon and artifact atlas as the box's picture. The symbol stays inside as the accessible name
+// and stays visible until the atlas has loaded (html.icons-ready), so a failed PNG leaves the old symbol. Without a cell
+// (duos, evolutions, items) the per-file sprite or the symbol stays.
+function atlasIcon(box, kind, id, sprite = null) {
+	const cell = iconCell(kind, id);
+	if (cell < 0) return spriteIcon(box, sprite);
+	const symbol = box.textContent;
+	const pic = document.createElement('span');
+	pic.className = 'px-atlas';
+	pic.role = 'img';
+	pic.ariaLabel = symbol;
+	if (pic.style) Object.assign(pic.style, iconCellStyle(cell)); // minimal DOM stubs have no style
+	pic.textContent = symbol;
+	box.textContent = '';
+	box.appendChild(pic);
+	return box;
+}
+if (typeof Image === 'function' && typeof document !== 'undefined' && document.documentElement) {
+	const atlas = new Image();
+	atlas.onload = () => document.documentElement.classList.add('icons-ready');
+	atlas.src = ICON_ATLAS_FILE;
+}
+
 function fillIcons(box, items, slots, slotsTitle) {
 	box.textContent = '';
 	if (slots) {
@@ -1980,7 +2017,8 @@ function fillIcons(box, items, slots, slotsTitle) {
 		box.appendChild(s);
 	}
 	for (const [icon, lvl, title, cls, badge, sprite] of items) {
-		const d = spriteIcon(el('div', cls ? `hud-icon ${cls}` : 'hud-icon', icon), sprite);
+		const slot = el('div', cls ? `hud-icon ${cls}` : 'hud-icon', icon);
+		const d = Array.isArray(sprite) ? atlasIcon(slot, sprite[0], sprite[1]) : spriteIcon(slot, sprite);
 		d.title = title;
 		d.appendChild(el('b', '', String(lvl)));
 		if (badge) d.appendChild(el('i', 'hud-role', badge));
