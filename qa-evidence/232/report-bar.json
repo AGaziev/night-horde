@@ -1,0 +1,114 @@
+[
+ {
+  "hero": "knight",
+  "view": "desk-1280",
+  "shots": [
+   [
+    "half",
+    "desk-1280-bar-knight-half.png",
+    "[1,6]"
+   ],
+   [
+    "full",
+    "desk-1280-bar-knight-full.png",
+    "[1,11]"
+   ],
+   [
+    "fired",
+    "desk-1280-bar-knight-fired.png",
+    "[1,0]"
+   ]
+  ],
+  "errors": []
+ },
+ {
+  "hero": "knight",
+  "view": "phone-320",
+  "shots": [
+   [
+    "half",
+    "phone-320-bar-knight-half.png",
+    "[1,6]"
+   ],
+   [
+    "full",
+    "phone-320-bar-knight-full.png",
+    "[1,11]"
+   ],
+   [
+    "fired",
+    "phone-320-bar-knight-fired.png",
+    "[1,0]"
+   ]
+  ],
+  "errors": []
+ },
+ {
+  "hero": "herald",
+  "view": "desk-1280",
+  "shots": [
+   [
+    "half",
+    "desk-1280-bar-herald-half.png",
+    "[20,0]"
+   ],
+   [
+    "full",
+    "desk-1280-bar-herald-full.png",
+    "[40,0]"
+   ],
+   [
+    "fired",
+    "desk-1280-bar-herald-fired.png",
+    "[0,0]"
+   ]
+  ],
+  "errors": []
+ },
+ {
+  "hero": "herald",
+  "view": "phone-320",
+  "shots": [
+   [
+    "half",
+    "phone-320-bar-herald-half.png",
+    "[20,0]"
+   ],
+   [
+    "full",
+    "phone-320-bar-herald-full.png",
+    "[40,0]"
+   ],
+   [
+    "fired",
+    "phone-320-bar-herald-fired.png",
+    "[0,0]"
+   ]
+  ],
+  "errors": []
+ },
+ {
+  "hero": "witch",
+  "view": "desk-1280",
+  "shots": [
+   [
+    "double",
+    "desk-1280-bar-witch-double.png",
+    "[61,0]"
+   ]
+  ],
+  "errors": []
+ },
+ {
+  "hero": "witch",
+  "view": "phone-320",
+  "shots": [
+   [
+    "double",
+    "phone-320-bar-witch-double.png",
+    "[67,0]"
+   ]
+  ],
+  "errors": []
+ }
+]
