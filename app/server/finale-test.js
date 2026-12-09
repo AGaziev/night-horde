@@ -79,7 +79,7 @@ function force(r, lord, beats) {
 }
 
 assert.equal(GAME_VERSION, 'v52');
-assert.equal(PROTO, 41); // #208 wave 2: «Капкан» (`tug`)
+assert.equal(PROTO, 42); // #120: trap radius in `tr`
 
 // --- 1. schedule ---
 {

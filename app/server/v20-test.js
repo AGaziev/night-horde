@@ -45,7 +45,7 @@ function setBuild(r, h, weapons, passives = ['crit', 'might', 'haste', 'regen', 
 const NO_PAIRS = ['orbit', 'flask', 'sickle', 'traps', 'lantern', 'ward']; // no duo pairs, no evolutions with the artifacts above
 
 assert.equal(GAME_VERSION, 'v52');
-assert.equal(PROTO, 41); // #208 wave 2: «Капкан» (`tug`)
+assert.equal(PROTO, 42); // #120: trap radius in `tr`
 
 // --- table: two variants for each plain weapon, one-line descriptions, stats patched only at level 5 ---
 {

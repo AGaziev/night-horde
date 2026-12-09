@@ -46,7 +46,7 @@ import { Chat } from './chat.js';
 const SNAPSHOT_EVERY = Math.max(1, Math.round(TICK_HZ / SNAPSHOT_HZ));
 const HORDE_POS_JITTER_SECONDS = 0.2;
 // Row widths of the flat snapshot arrays; must match the pushes in Room.snapshot() (the codec relies on them).
-const SNAP_STRIDE = { e: 6, g: 4, z: 4, tr: 5, it: 4 };
+const SNAP_STRIDE = { e: 6, g: 4, z: 4, tr: 6, it: 4 };
 const CELL = 64;
 const MAX_ENEMY_R = Math.max(...Object.values(ENEMIES).map((e) => e.r));
 const VIEW_DIST2 = 1000 * 1000;
@@ -92,6 +92,8 @@ const BUILD_FAMILIES = [
 export const NOVELTY = Object.freeze({ runs: 2, swap: 0.5 });
 const SICKLE_CATCH = PLAYER_RADIUS + 10;
 const TRAP_ARM = 0.25;
+// Snapshot trap kinds beyond the trap's own kind (#120): a mine that is not armed yet and a snare that went off.
+const TRAP_MINE_RECHARGING = 2, TRAP_SPRUNG = 5;
 const TRAP_FAR2 = 1200 * 1200;
 const TRAP_BEHIND = 30;
 const MOVE_RECENT = 0.3;
@@ -174,6 +176,14 @@ function trimOwned(list, owner, max, match) {
 		list[kept++] = item;
 	}
 	list.length = kept;
+}
+// #120: pages of an older protocol read trap rows 5 wide and know no sprung snare; their plain snapshot keeps that shape.
+export function legacySnapshot(msg) {
+	const tr = msg.tr, w = SNAP_STRIDE.tr;
+	if (!tr?.length) return msg;
+	const old = [];
+	for (let i = 0; i + w <= tr.length; i += w) old.push(tr[i], tr[i + 1], tr[i + 2], tr[i + 3] === TRAP_SPRUNG ? 0 : tr[i + 3], tr[i + 4]);
+	return { ...msg, tr: old };
 }
 const shuffle = (a) => {
 	for (let i = a.length - 1; i > 0; i--) {
@@ -6899,6 +6909,7 @@ export class Room {
 			if (t.frost) this.frostWave(t, src);
 			if (stays) {
 				t.armT = this.time + t.rearm;
+				t.fired = true;
 				this.traps[j++] = t;
 			}
 			if (t.shards) shards.push(t);
@@ -7218,7 +7229,9 @@ export class Room {
 		const tr = [];
 		for (const t of this.traps) {
 			if (!visible(t.x, t.y)) continue;
-			tr.push(t.id, Math.round(t.x), Math.round(t.y), t.kind === 1 && t.armT > this.time ? 2 : t.kind, t.owner.pid);
+			// #120: the trigger radius rides along so the drawn zone is the real one; 5 — a snare that went off and re-arms.
+			const kind = t.armT <= this.time ? t.kind : t.kind === 1 ? TRAP_MINE_RECHARGING : t.kind === 0 && t.fired ? TRAP_SPRUNG : t.kind;
+			tr.push(t.id, Math.round(t.x), Math.round(t.y), kind, t.owner.pid, Math.round(t.r));
 		}
 		const it = [];
 		for (const i of this.items) if (visible(i.x, i.y)) it.push(i.id, i.type, Math.round(i.x), Math.round(i.y));
@@ -7289,7 +7302,7 @@ export class Room {
 			if (this.daily && isLegacy(pid)) continue;
 			if (this.lateDrafts.has(pid)) continue;
 			let json;
-			if (isLegacy(pid)) json = plain ??= JSON.stringify(msg);
+			if (isLegacy(pid)) json = plain ??= JSON.stringify(legacySnapshot(msg));
 			else if (out.isKey || this.needKey.has(pid)) json = key ??= JSON.stringify({ ...out.key(), consumedAttacks: [...(this.consumedAttacks?.values() ?? [])] });
 			else json = delta ??= JSON.stringify(out.delta);
 			this.needKey.delete(pid);
