@@ -859,5 +859,75 @@
       16
     ],
     "bodyRadius": 12
+  },
+  "trap_jaw": {
+    "file": "trap_jaw.png",
+    "cell": [
+      160,
+      160
+    ],
+    "frames": 3,
+    "fps": 12,
+    "anchor": [
+      80,
+      80
+    ],
+    "bodyRadius": 68
+  },
+  "trap_mine": {
+    "file": "trap_mine.png",
+    "cell": [
+      128,
+      128
+    ],
+    "frames": 3,
+    "fps": 4,
+    "anchor": [
+      64,
+      64
+    ],
+    "bodyRadius": 56
+  },
+  "trap_spike": {
+    "file": "trap_spike.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 2,
+    "fps": 3,
+    "anchor": [
+      32,
+      32
+    ],
+    "bodyRadius": 28
+  },
+  "trap_pit": {
+    "file": "trap_pit.png",
+    "cell": [
+      160,
+      160
+    ],
+    "frames": 2,
+    "fps": 2,
+    "anchor": [
+      80,
+      80
+    ],
+    "bodyRadius": 60
+  },
+  "trap_root": {
+    "file": "trap_root.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 2,
+    "fps": 6,
+    "anchor": [
+      32,
+      40
+    ],
+    "bodyRadius": 14
   }
 }
