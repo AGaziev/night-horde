@@ -10,7 +10,7 @@ import {
 	ELITE_START, ELITE_EVERY, ELITE_HP_MUL, ELITE_R_MUL, ELITE_CHEST_CHANCE, ELITE_AFFIXES,
 	GOLD_GEM_CHANCE, GOLD_GEM_MUL, GEM_SWEEP_EVERY, GEM_SWEEP_PLACE, gemTier, ITEMS, ITEM_TYPES, ITEM_LIFE,
 	MAGNET_ITEM_EVERY, BREAK_TILE, BREAK_R, BREAK_DROPS, breakableAt, HOSTILE_R,
-	DUOS, DUO_IDS, DUO_BY_PAIR, duoKey, duoPulls, isRuleDuo, MAX_DUOS, MAX_RULE_DUOS, RULE_DUO_PULL_FRAC, DUO_MIN_LEVEL, DUO_DEFER_OFFERS, duoStartLevel, weaponDef, weaponMaxLevel,
+	DUOS, DUO_IDS, DUO_BY_PAIR, duoKey, duoPulls, isRuleDuo, MAX_DUOS, MAX_RULE_DUOS, RULE_DUO_PULL_FRAC, RULE_DUO_PULL_WEIGHT, DUO_MIN_LEVEL, DUO_DEFER_OFFERS, duoStartLevel, weaponDef, weaponMaxLevel,
 	SYNERGY_PER, SYNERGY_MAX, ROMAN, EVOS, EVO_IDS, EVO_BY_WEAPON, EMBERS,
 	BOSS_SCHEDULE, BOSS_POOL, FINAL_BOSS, bossHpScale, BOSS_POWER, bossPowerHp, REACT, REACTION_IDS, REACTIONS, reactionHint, SYNERGIES,
 	beaconAngle, PEAK_WARN, peakSchedule, EMBER, DEW_DROP, RARITIES, CHEST_FLOOR, rollRarity, passiveStep, passiveDesc,
@@ -1133,8 +1133,10 @@ export class Room {
 			} else if (WEAPONS[id] && !h.fused.has(id) && !h.evolved.has(id) && h.weapons.size < MAX_WEAPONS) {
 				const card = { id, kind: 'weapon', name: W.name, icon: W.icon, desc: W.desc, level: 1 };
 				newW.push(card);
-				// The hero's starting weapon pulls its duo partners: weight ×2. #342: so does an owned rule-duo part late in the run.
-				if ((duoPulls(id, h.startWeapon) && !h.fused.has(h.startWeapon)) || this.ruleDuoPull(h, id)) newW.push(card);
+				// The hero's starting weapon pulls its duo partners: weight ×2. #342: an owned rule-duo part late in the run
+				// pulls its partner with weight ×RULE_DUO_PULL_WEIGHT.
+				if (this.ruleDuoPull(h, id)) for (let k = 1; k < RULE_DUO_PULL_WEIGHT; k++) newW.push(card);
+				else if (duoPulls(id, h.startWeapon) && !h.fused.has(h.startWeapon)) newW.push(card);
 			}
 		}
 		for (const id of PASSIVE_IDS) {

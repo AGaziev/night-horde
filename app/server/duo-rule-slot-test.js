@@ -69,7 +69,7 @@ assert.equal(MAX_RULE_DUOS, 1);
 	assert.ok(!r2.ovrList(h2, true).includes('sickle'), 'waits while the rule place is free');
 }
 
-// --- late pull: from RULE_DUO_PULL_FRAC of the run an owned part ≥ 3 doubles its rule-duo partner's card ---
+// --- late pull: from RULE_DUO_PULL_FRAC of the run an owned part ≥ 3 multiplies its rule-duo partner's card ---
 {
 	const { r, h } = room();
 	h.weapons = new Map([['sickle', { lvl: 3, t: 0 }]]);

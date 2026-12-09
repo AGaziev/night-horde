@@ -993,10 +993,11 @@ export const poleNodes = (poles, heroes) => [
 export const MAX_DUOS = 2;
 // #342: rule duos (#231 wave 1, `ruleSlot: true`) take no MAX_DUOS place: they have their own, MAX_RULE_DUOS per player,
 // so a player with two older duos can still fuse one. From RULE_DUO_PULL_FRAC of the run an owned part (level ≥
-// DUO_MIN_LEVEL) pulls its rule-duo partner into new-weapon offers (×2 and «fits» a fresh pick) while that place is free
+// DUO_MIN_LEVEL) pulls its rule-duo partner into new-weapon offers (×RULE_DUO_PULL_WEIGHT and «fits» a fresh pick) while that place is free
 // («поздний зов»); the build chest's «fit» card and the starting-weapon pull stay as on #231.
 export const MAX_RULE_DUOS = 1;
-export const RULE_DUO_PULL_FRAC = 0.4;
+export const RULE_DUO_PULL_FRAC = 0.33;
+export const RULE_DUO_PULL_WEIGHT = 3;
 // Fusion runs only its signature; levels of the consumed parts are lineage, not separate attacks.
 export const DUO_INHERIT_POWER = 1; // compatibility export; no component attacks use it
 export const DUO_SIGNATURE_POWER = 1;
