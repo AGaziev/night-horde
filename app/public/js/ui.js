@@ -1013,6 +1013,8 @@ export class UI {
 		box.classList.remove('duo-flash');
 		void box.offsetWidth;
 		box.classList.add('duo-flash');
+		clearTimeout(this.weaponFlashTimer);
+		this.weaponFlashTimer = setTimeout(() => box.classList.remove('duo-flash'), WEAPON_FLASH_MS);
 	}
 
 	// #81. After a «Кузня удачи» pick the same card stays alone in the panel until the server's `reforge` turns it over.
@@ -1344,7 +1346,7 @@ export class UI {
 			const w = Array.isArray(row[P.w]) ? row[P.w] : [];
 			if (this.freedSlot && (performance.now() > this.freedSlot.until || w.length > this.freedSlot.count)) this.freedSlot = null;
 			const freed = !!this.freedSlot && w.length < MAX_WEAPONS;
-			const wKey = JSON.stringify(w) + (freed ? '+' : '');
+			const wKey = weaponRowKey(w, freed);
 			if (this.cache.weapons !== wKey) {
 				this.cache.weapons = wKey;
 				const box = $('hud-weapons');
@@ -1860,6 +1862,8 @@ export class UI {
 		this.cache = Object.create(null);
 		$('hud-weapons').textContent = '';
 		this.weaponRow = null;
+		clearTimeout(this.weaponFlashTimer);
+		$('hud-weapons').classList.remove('duo-flash');
 		$('hud-passives').textContent = '';
 		$('hud-relics').textContent = '';
 		$('hud-relics').hidden = true;
@@ -1922,6 +1926,13 @@ function weaponTitle(id) {
 }
 
 const FREED_SLOT_MS = 30000;
+// #334: `duo-flash` runs 0.9 s (style.css); the class leaves right after so a rebuilt icon does not start at ×1.5 again.
+export const WEAPON_FLASH_MS = 1000;
+// #334: the weapon row is rebuilt only when what it shows changes. A duo's 4th field is live state (the «Планетарий»
+// sparks still on the orbit, for the renderer) and changes on every shot, so it is left out of the key.
+export function weaponRowKey(w, freed) {
+	return JSON.stringify(w.map((x) => (DUOS[x[0]] ? [x[0], x[1], x[2], 0, ...x.slice(4)] : x))) + (freed ? '+' : '');
+}
 const fmtDps = (n) => (n >= 10000 ? `${Math.round(n / 1000)} тыс.` : String(Math.round(n)));
 export { fmtDps };
 // #147: «Громовой разрез: 640 урона/с — было 410 (+56%)»; without a «before» (too early to measure) only the duo's dps.
