@@ -1,0 +1,188 @@
+{
+  "runtime": "v24.18.0",
+  "app": "app",
+  "props": [
+    {
+      "x": -3263,
+      "y": 11910,
+      "kind": "tomb",
+      "broken": false
+    },
+    {
+      "x": -3477,
+      "y": 12121,
+      "kind": "lamp",
+      "broken": false
+    },
+    {
+      "x": -3010,
+      "y": 11915,
+      "kind": "tomb",
+      "broken": true
+    },
+    {
+      "x": -2950,
+      "y": 12051,
+      "kind": "barrel",
+      "broken": false
+    }
+  ],
+  "results": [
+    {
+      "tag": "after",
+      "name": "props-full",
+      "width": 1280,
+      "file": "qa-evidence/124/after-props-full-1280.jpg"
+    },
+    {
+      "tag": "after",
+      "name": "props-full",
+      "width": 320,
+      "file": "qa-evidence/124/after-props-full-320.jpg"
+    },
+    {
+      "tag": "after",
+      "name": "props-lite",
+      "width": 1280,
+      "file": "qa-evidence/124/after-props-lite-1280.jpg"
+    },
+    {
+      "tag": "after",
+      "name": "props-lite",
+      "width": 320,
+      "file": "qa-evidence/124/after-props-lite-320.jpg"
+    },
+    {
+      "tag": "after",
+      "name": "prop-tomb-z25",
+      "width": 1280,
+      "file": "qa-evidence/124/after-prop-tomb-z25-1280.png"
+    },
+    {
+      "tag": "after",
+      "name": "prop-lamp-z25",
+      "width": 1280,
+      "file": "qa-evidence/124/after-prop-lamp-z25-1280.png"
+    },
+    {
+      "tag": "after",
+      "name": "prop-tomb-broken-z25",
+      "width": 1280,
+      "file": "qa-evidence/124/after-prop-tomb-broken-z25-1280.png"
+    },
+    {
+      "tag": "after",
+      "name": "prop-barrel-z25",
+      "width": 1280,
+      "file": "qa-evidence/124/after-prop-barrel-z25-1280.png"
+    },
+    {
+      "tag": "after",
+      "name": "outpost-locked-full",
+      "width": 1280,
+      "file": "qa-evidence/124/after-outpost-locked-full-1280.jpg"
+    },
+    {
+      "tag": "after",
+      "name": "outpost-locked-full",
+      "width": 320,
+      "file": "qa-evidence/124/after-outpost-locked-full-320.jpg"
+    },
+    {
+      "tag": "after",
+      "name": "outpost-locked-lite",
+      "width": 1280,
+      "file": "qa-evidence/124/after-outpost-locked-lite-1280.jpg"
+    },
+    {
+      "tag": "after",
+      "name": "outpost-locked-lite",
+      "width": 320,
+      "file": "qa-evidence/124/after-outpost-locked-lite-320.jpg"
+    },
+    {
+      "tag": "after",
+      "name": "outpost-ready",
+      "width": 1280,
+      "file": "qa-evidence/124/after-outpost-ready-1280.jpg"
+    },
+    {
+      "tag": "after",
+      "name": "outpost-ready",
+      "width": 320,
+      "file": "qa-evidence/124/after-outpost-ready-320.jpg"
+    },
+    {
+      "tag": "after",
+      "name": "outpost-chest-z25",
+      "width": 1280,
+      "file": "qa-evidence/124/after-outpost-chest-z25-1280.png"
+    },
+    {
+      "tag": "after",
+      "name": "outpost-opened",
+      "width": 1280,
+      "file": "qa-evidence/124/after-outpost-opened-1280.jpg"
+    },
+    {
+      "tag": "after",
+      "name": "outpost-opened",
+      "width": 320,
+      "file": "qa-evidence/124/after-outpost-opened-320.jpg"
+    },
+    {
+      "tag": "after",
+      "name": "outpost-closed",
+      "width": 1280,
+      "file": "qa-evidence/124/after-outpost-closed-1280.jpg"
+    },
+    {
+      "tag": "after",
+      "name": "outpost-closed",
+      "width": 320,
+      "file": "qa-evidence/124/after-outpost-closed-320.jpg"
+    },
+    {
+      "tag": "after",
+      "name": "caravan-guarded-full",
+      "width": 1280,
+      "file": "qa-evidence/124/after-caravan-guarded-full-1280.jpg"
+    },
+    {
+      "tag": "after",
+      "name": "caravan-guarded-full",
+      "width": 320,
+      "file": "qa-evidence/124/after-caravan-guarded-full-320.jpg"
+    },
+    {
+      "tag": "after",
+      "name": "caravan-guarded-lite",
+      "width": 1280,
+      "file": "qa-evidence/124/after-caravan-guarded-lite-1280.jpg"
+    },
+    {
+      "tag": "after",
+      "name": "caravan-guarded-lite",
+      "width": 320,
+      "file": "qa-evidence/124/after-caravan-guarded-lite-320.jpg"
+    },
+    {
+      "tag": "after",
+      "name": "caravan-open",
+      "width": 1280,
+      "file": "qa-evidence/124/after-caravan-open-1280.jpg"
+    },
+    {
+      "tag": "after",
+      "name": "caravan-open",
+      "width": 320,
+      "file": "qa-evidence/124/after-caravan-open-320.jpg"
+    },
+    {
+      "tag": "after",
+      "name": "caravan-z25",
+      "width": 1280,
+      "file": "qa-evidence/124/after-caravan-z25-1280.png"
+    }
+  ]
+}
