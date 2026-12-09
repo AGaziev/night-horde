@@ -2881,16 +2881,16 @@ export class Renderer {
 		if (cell < 0 || !iconAtlas?.complete || !iconAtlas.naturalWidth) {
 			ctx.fillStyle = 'rgba(10, 12, 20, 0.7)';
 			ctx.beginPath();
-			ctx.arc(x, y, 10, 0, TAU);
+			ctx.arc(x, y, 13, 0, TAU);
 			ctx.fill();
-			ctx.font = '13px sans-serif';
+			ctx.font = '17px sans-serif';
 			ctx.textAlign = 'center';
 			ctx.textBaseline = 'middle';
 			ctx.fillStyle = '#fff';
 			ctx.fillText(RELICS[id]?.icon ?? '?', x, y + 1);
 			return;
 		}
-		ctx.drawImage(iconAtlas, cell * 32, 0, 32, 32, Math.round(x) - 8, Math.round(y) - 8, 16, 16);
+		ctx.drawImage(iconAtlas, cell * 32, 0, 32, 32, Math.round(x) - 12, Math.round(y) - 12, 24, 24);
 	}
 
 	// #151 wave 2: Соляной круг — salt piles from the atlas along the ring; Костёр привала — the campfire strip.
