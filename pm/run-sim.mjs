@@ -12,7 +12,7 @@
 import { queueOffer, drainOffers, runToTerminal } from './sim-runner.mjs';
 const APP = process.env.APP ?? new URL('../app/', import.meta.url).pathname;
 const { Room } = await import(APP + '/server/game.js');
-const { TICK_HZ, MODES, EVOS, EVO_BY_WEAPON, FINALE } = await import(APP + '/public/shared/content.js');
+const { TICK_HZ, MODES, EVOS, EVO_BY_WEAPON, FINALE, HERO_VERBS } = await import(APP + '/public/shared/content.js');
 const MODE = process.env.MODE ?? 'night';
 const MAP = process.env.MAP ?? null;
 const mapSpeedAt = await import(APP + '/public/shared/maps.js').then((m) => m.mapSpeedAt, () => () => 1);
@@ -172,7 +172,7 @@ function verbDashDir(r, h, human) {
 			return charged >= (human ? 6 : 5) || (pressed && charged >= 2) ? calmDir(r, h) : null;
 		}
 		case 'herald': {
-			if (h.verb.bell < 30) return pressed ? calmDir(r, h) : null;
+			if (h.verb.bell < (HERO_VERBS?.herald.max ?? 40)) return pressed ? calmDir(r, h) : null; // the server tolls only on a full bell
 			const hurt = [...r.heroes.values()].some((o) => o.st === 0 && o.hp < o.maxHp * 0.7 && (o.x - h.x) ** 2 + (o.y - h.y) ** 2 < 260 * 260);
 			return hurt || pressed || crowdAt(r, h.x, h.y, 140) >= 6 ? calmDir(r, h) : null;
 		}
