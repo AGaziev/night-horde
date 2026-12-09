@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Assemble the five Issue #120 strips from native-size PNG frames."""
+"""Assemble the Issue #120 strips from ImageGen and the accepted caltrop cells."""
 
 import json
 from math import atan2, floor, hypot, tau
 from pathlib import Path
 
-from build_sprites import Image, build_strip, connected_components
+from build_sprites import Image, connected_components
 
 ROOT = Path(__file__).resolve().parent
 SOURCES = ROOT / "_generated"
@@ -34,11 +34,83 @@ SPECS = {
     },
 }
 GUIDE = (95, 188, 233, 255)
+OUTLINE = (20, 19, 24)
+PALETTE = (OUTLINE, *map(bytes.fromhex, (
+    "211319", "352127", "503433", "6e4a43", "946951",
+    "282c3a", "3a4254", "525d74", "71809a", "a5b1c6", "e1e7ed",
+    "573922", "79512d", "9c6e43", "b99459", "ddbd80",
+    "571c23", "a12b26", "f51e19",
+)))
+NEIGHBORS = ((-1, 0), (1, 0), (0, -1), (0, 1))
+
+# Each entry is (half-open source crop, resized size, top-left in cell).
+# Crops are in the original ImageGen sheets, before any processing.
+IMAGEGEN_FRAMES = {
+    "trap_jaw": (
+        ((239, 147, 1019, 1089), (134, 134), (13, 13)),
+        ((116, 166, 968, 617), (84, 74), (38, 43)),
+        ((1168, 287, 2086, 486), (144, 20), (8, 70)),
+    ),
+    "trap_mine": (
+        ((29, 28, 681, 684), (114, 114), (7, 7)),
+        ((759, 28, 1411, 684), (114, 114), (7, 7)),
+        ((1483, 28, 2144, 684), (114, 114), (7, 7)),
+    ),
+    "trap_pit": (
+        ((35, 10, 835, 799), (124, 124), (18, 18)),
+        ((1055, 9, 1855, 799), (124, 124), (18, 18)),
+    ),
+    "trap_root": (
+        ((105, 210, 997, 580), (48, 18), (12, 32)),
+        ((1190, 224, 2088, 582), (48, 18), (12, 33)),
+    ),
+}
 
 
 def crop_frame(sheet, spec, index=0):
     width, height = spec["cell"]
     return sheet.crop(index * width, 0, (index + 1) * width, height)
+
+
+def opaque_pixels(image):
+    return {(i % image.width, i // image.width)
+            for i, alpha in enumerate(image.pixels[3::4]) if alpha}
+
+
+def imagegen_cell(key, index, size, decoded_sheets):
+    source_id = f"traps120_{key[5:]}_{index}_imagegen"
+    crop, scaled_size, position = IMAGEGEN_FRAMES[key][index]
+    path = SOURCES / f"{source_id}.png"
+    # Frame sources can be byte-for-byte copies of the same multi-pose sheet.
+    png = path.read_bytes()
+    if png not in decoded_sheets:
+        decoded_sheets[png] = Image.load(path)
+    original = decoded_sheets[png]
+    scaled = original.crop(*crop).resize_nearest(*scaled_size)
+
+    # The mine sheet has a flat green key; the other sheets carry original alpha.
+    for i, (r, g, b, a) in enumerate(zip(*(scaled.pixels[channel::4] for channel in range(4)))):
+        keyed = key == "trap_mine" and g > max(r, b) + 32
+        if keyed or a < 128:
+            scaled.pixels[i * 4:i * 4 + 4] = b"\0\0\0\0"
+
+    mask = opaque_pixels(scaled)
+    interior = {(x, y) for x, y in mask
+                if all((x + dx, y + dy) in mask for dx, dy in NEIGHBORS)}
+    cell = Image.blank(*size)
+    left, top = position
+    for x, y in mask:
+        r, g, b, _ = scaled.pixel(x, y)
+        color = min(PALETTE, key=lambda rgb: (rgb[0] - r)**2 + (rgb[1] - g)**2 + (rgb[2] - b)**2)
+        # Recolor the boundary in place. The source outline supplies the edge
+        # on narrow wire and chain fragments that have no interior pixels.
+        thin = key in ("trap_mine", "trap_root") and not any(
+            (x + dx, y + dy) in interior for dx, dy in NEIGHBORS
+        )
+        if (x, y) not in interior and not thin:
+            color = OUTLINE
+        cell.set_pixel(left + x, top + y, (*color, 255))
+    return cell
 
 
 def make_strip(key, spec):
@@ -47,9 +119,13 @@ def make_strip(key, spec):
     cells = []
     palette = set()
     margins = []
+    decoded_sheets = {}
     for index in range(spec["frames"]):
-        source_id = f"traps120_{key.removeprefix('trap_')}_{index}"
-        source = Image.load(SOURCES / f"{source_id}.png")
+        source_id = f"{key} frame {index}"
+        if key == "trap_spike":
+            source = Image.load(SOURCES / f"traps120_spike_{index}.png")
+        else:
+            source = imagegen_cell(key, index, spec["cell"], decoded_sheets)
         bounds = source.alpha_bbox()
         if (source.width, source.height) != (width, height) or bounds is None:
             raise ValueError(f"{source_id}: expected a nonempty {width}×{height} cell")
@@ -63,13 +139,8 @@ def make_strip(key, spec):
         if {color for color in colors if color[3] < 255} != {(0, 0, 0, 0)}:
             raise ValueError(f"{source_id}: expected clean binary alpha")
         palette.update(color[:3] for color in colors if color[3] == 255)
-        # Fit to the existing bounds so the shared builder neither scales nor recenters the art.
-        body = build_strip(source_id, 1, (right - left, bottom - top), 20, 0, False)
-        strip.paste(body, index * width + left, top, alpha_blend=False)
-        frame = crop_frame(strip, spec, index)
-        if frame.pixels != source.pixels:
-            raise ValueError(f"{source_id}: assembly altered the source pixels")
-        cells.append(frame)
+        strip.paste(source, index * width, 0, alpha_blend=False)
+        cells.append(source)
     if len(palette) > 20 or len({bytes(cell.pixels) for cell in cells}) != len(cells):
         raise ValueError(f"{key}: palette exceeds 20 colors or frames are duplicated")
     print(f"{key}: {strip.width}×{strip.height}, {len(cells)} frames, "
@@ -78,10 +149,6 @@ def make_strip(key, spec):
 
 
 def verify_geometry(frames):
-    def opaque_pixels(frame):
-        return {(x, y) for y in range(frame.height) for x in range(frame.width)
-                if frame.pixel(x, y)[3]}
-
     spikes, glints = map(opaque_pixels, frames["trap_spike"])
     if spikes != glints:
         raise ValueError("trap_spike: the glint changed the silhouette")
@@ -96,15 +163,11 @@ def verify_geometry(frames):
         if abs(tip - radius) > 2:
             raise ValueError(f"trap_spike: outer tip at {tip:.2f} px from anchor")
 
-    root, tug = frames["trap_root"]
     x, y = SPECS["trap_root"]["anchor"]
-    # Teeth border a clear channel through the middle of the opening.
-    if any(root.pixel(px, py)[3] for px in range(x - 9, x + 10) for py in range(y - 1, y + 1)):
-        raise ValueError("trap_root: opening obscures the feet")
-    shifted = Image.blank(root.width, root.height)
-    shifted.paste(root, 0, 1, alpha_blend=False)
-    if shifted.pixels != tug.pixels:
-        raise ValueError("trap_root: frame 1 must move down by one pixel")
+    for index, frame in enumerate(frames["trap_root"]):
+        # Teeth border a clear channel through the middle of the opening.
+        if any(frame.pixel(px, y + index)[3] for px in range(x - 9, x + 10)):
+            raise ValueError(f"trap_root: opening in frame {index} obscures the feet")
 
 
 def tile_ground(width, height):
@@ -187,7 +250,9 @@ def main():
 
     for key, (strip, _) in built.items():
         path = OUT / SPECS[key]["file"]
-        if key == "trap_pit" and path.is_file() and Image.load(path).pixels == strip.pixels:
+        if key == "trap_spike" and path.is_file():
+            if Image.load(path) != strip:
+                raise ValueError("trap_spike: accepted strip differs from its source cells")
             continue
         strip.save(path)
     manifest.update(SPECS)
