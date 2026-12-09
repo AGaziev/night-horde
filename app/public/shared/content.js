@@ -36,7 +36,7 @@ export const BOSS_TIMES = [...BOSS_SCHEDULE, FINAL_BOSS.at];
 // Boss hp = def.hp × this: follows the regular enemy curve (players included) at a gentler slope.
 // slot: extra hp per boss in spawn order, the last one is the final boss (player damage outgrows enemy hp; v15 live
 // logs: a usual build should need ~40–60 s next to a boss; the final boss stays the toughest).
-export const BOSS_HP = { k: 0.38, pow: 0.9, solo: 0.75, slot: [1.2, 3.1, 4.2, 3.4, 2] };
+export const BOSS_HP = { k: 0.38, pow: 0.9, solo: 0.75, slot: [1.2, 3.1, 4.2, 3.4, 1.4] }; // #151 wave 2: the Lord −30% instead of the Lantern weapon's mark
 export const bossHpScale = (seconds, players, slot = -1) => BOSS_HP.k * enemyHpScale(seconds, players) ** BOSS_HP.pow * (players > 1 ? 1 : BOSS_HP.solo)
 	* (BOSS_HP.slot[slot] ?? 1);
 // #199/#206 «Мера силы»: regular bosses (slots 0–3; never the Lord) follow the team's real damage instead of the group curve.
@@ -213,7 +213,7 @@ export const FINALE = {
 	rageRing: 0.7,
 	// Per mode and players (index = players − 1): lunch pairs and threes (already easy cells before the duel) get a tighter
 	// rage ring and a quicker rhythm.
-	press: { lunch: { rageRing: [0.7, 0.45, 0.45, 0.7], gap: [1, 0.5, 0.5, 1] } },
+	press: { lunch: { rageRing: [0.7, 0.7, 0.45, 0.7], gap: [1, 1, 0.5, 1] } }, // #151 wave 2: pairs are no longer an easy cell
 	// #208 «Полночный вальс». The Lord leads a dance: combos of beats (a beat is one or more strikes launched together);
 	// neighbouring beats want opposite answers (out / in / behind / along the circle / sideways). Every strike is warned
 	// ≥ WARN_MIN by a pose, a sound and a shape that matches its hit; the next beat is launched `step` s after the previous
@@ -260,7 +260,7 @@ export const FINALE = {
 		// «Клещи»: darkness under the target and where it runs to (lead s, ≤ maxLead px), then a pool for rest s that bites
 		// restPct every tick s. Targets by phase, the fallen first (r > REVIVE_RADIUS: lift in his window).
 		// (1.4 s and 25%: the bench's «human» fell to it most, #208.)
-		pincer: { warn: 1.4, r: 100, lead: 1, maxLead: 220, pct: 0.25, rest: 5, tick: 0.5, restPct: 0.05, targets: [1, 2, 4] },
+		pincer: { warn: 1.4, r: 100, lead: 1, maxLead: 220, pct: 0.25, rest: 5, tick: 0.5, restPct: 0.035, targets: [1, 2, 4] }, // #151 wave 2: 0.05 → 0.035
 		// «Три шага»: n charges, each at the farthest hero (lead s) along a lane of his diameter to the wall (≤ len); a
 		// lane that ends at the wall after ≥ crashMin px stuns him (the window above).
 		steps: { warn: 1.2, n: 3, speed: 600, len: 640, lead: 0.4, pct: 0.35, crashMin: 200 },
@@ -282,9 +282,9 @@ export const FINALE = {
 	},
 	// × the regular final-boss hp, index = players − 1 (the last one for bigger groups)
 	// v43 (#42): the packs no longer eat the group's damage — 2–4 players get a lighter Lord at night.
-	hpMul: { night: [2.5, 1.35, 1.1, 1.2], lunch: [2.5, 1, 1, 1] },
+	hpMul: { night: [2.1, 1.35, 1.1, 1.2], lunch: [2.1, 1, 1, 1] }, // #151 wave 2: solo 2.5 → 2.1
 	// v43 (#42 review): the pair ×1.45 (a wave 47, darkness 42 vs 100–140 hp — still three hits to fall).
-	dmgMul: [1, 1.45, 1.1, 1],     // the Lord's hits in the finale (lever)
+	dmgMul: [0.8, 1.2, 1.1, 1],   // the Lord's hits in the finale (lever); #151 wave 2: solo 1 → 0.8, pair 1.45 → 1.2 (no Ward weapon)
 	// …× this by mode, so his wave stays ≤ 49 for every group (two waves do not down a 100-hp hero): three at lunch have the
 	// mode's ×0.8 and get part of it back, four at lunch have the mode's ×1.4 and lose a bit.
 	dmgMode: { lunch: [1, 1, 1.12, 0.9] },
@@ -834,7 +834,7 @@ export const WAVES = [
 // (quadratic term) and contact/shot damage starts to grow, so the middle and the end keep up with player builds.
 export const PRESSURE_FROM = 180;
 // From ENDGAME_FROM the final stretch adds another quadratic factor so full builds still meet resistance.
-export const PRESSURE = { hpLin: 0.12, hpQuad: 0.02, dmgPerMin: 0.06, endFrom: 540, endQuad: 0.08, endGroupMul: [0.4, 0.85], perPlayer: 0.55, perPlayerSq: 0.05 };
+export const PRESSURE = { hpLin: 0.12, hpQuad: 0.02, dmgPerMin: 0.06, endFrom: 540, endQuad: 0.08, endGroupMul: [0.3, 0.7], perPlayer: 0.55, perPlayerSq: 0.05 };
 const lateMin = (seconds) => Math.max(0, seconds - PRESSURE_FROM) / 60;
 // Groups (2+) out-level solo through team XP and stacked duos, so after PRESSURE_FROM they get extra hp and damage
 // per minute (index = players - 1, 4+ use the last value). Solo gets a small hp relief that offsets the v8 evolution nerfs.
@@ -1639,6 +1639,8 @@ export const RELIC_BASTION = { charges: 2, cd: 12 };
 export const RELIC_BEACON = { cd: 22, dur: 8, mark: 0.3 };
 // A swapped-out item lies on the ground for an ally: `life` s, the first `allyOnly` s only another hero may take it.
 export const RELIC_DROP = { life: 90, allyOnly: 2 };
+// #151 wave 2 «Дозор каждому»: the first boss chest with items offers one of these to every hero (the trophy hero in a big party).
+export const RELIC_WATCH = { first: ['ward', 'lantern'] };
 export const RELICS = {
 	tuning: {
 		name: 'Камертон', icon: '♬', type: 'passive',
@@ -1716,8 +1718,9 @@ export const RELIC_ELITE_CHANCE = 0.1;
 // the fewest items, then the least damage dealt; an elite chest item can go only to the hero who opened it.
 // `every[mode]`: the trophy comes from every n-th boss chest only. In the 15-minute night the items work half as long
 // again and a party of 3–4 won 46–52% against the 25–40% target (main 35–38%): the trophy comes from the 2nd and the 4th
-// boss (6:00 and 12:00), so the night middle (8–10 min) is held with at most one trophy.
-export const RELIC_PARTY = { from: 3, every: { night: 2 } };
+// boss (6:00 and 12:00), so the night middle (8–10 min) is held with at most one trophy. #151 wave 2: Оберег and Фонарь left
+// the weapon pool and that cut was counted twice — every boss chest carries the trophy again (`night: 1`).
+export const RELIC_PARTY = { from: 3, every: { night: 1 } }; // #151 wave 2: a trophy from every boss chest again
 // v15: kills sometimes drop «Чаша росы», far more often for a hero below lowHp of max (live runs died of slow bleeding).
 export const DEW_DROP = { chance: 0.001, lowHp: 0.45, lowMul: 60 };
 export const ITEM_LIFE = 90;

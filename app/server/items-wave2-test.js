@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { Room } from './game.js';
 import {
 	TICK_HZ, RELICS, RELIC_IDS, RELIC_POOL, WEAPONS, WEAPON_IDS, ITEM_TYPES, RELIC_WARD, RELIC_LANTERN, RELIC_SALT, RELIC_CAMP,
-	RELIC_CLOAK, RELIC_DROP, RELIC_AWAKEN, RELIC_AWAKEN_LEVEL, RELIC_BASTION, DUO_BY_PAIR, duoKey,
+	RELIC_CLOAK, RELIC_DROP, RELIC_WATCH, RELIC_AWAKEN, RELIC_AWAKEN_LEVEL, RELIC_BASTION, DUO_BY_PAIR, duoKey,
 } from '../public/shared/content.js';
 
 const dt = 1 / TICK_HZ;
@@ -235,4 +235,31 @@ test('item cards: «Против», «Вас валил», the awakening it lead
 	h.hp = 1; h.iframes = 0;
 	r.hurtPlayer(h, 50, 'spitter:shot');
 	assert.equal(h.downsBy.spitter, 3);
+});
+
+test('«Дозор каждому»: the first boss chest with items carries Оберег or Фонарь, later chests are plain', () => {
+	for (let seed = 1; seed <= 20; seed++) {
+		const r = room(['ranger'], seed);
+		const h = r.heroes.get(1);
+		const first = r.rollRelics(h, 2, true);
+		assert.ok(RELIC_WATCH.first.includes(first[0]), `seed ${seed}: ${first}`);
+		assert.equal(first.length, 2);
+		assert.ok(h.watchDone);
+		assert.ok(!r.rollRelics(h, 1, false)?.some((id) => !RELIC_POOL.includes(id)));
+	}
+	// An elite chest does not spend the guarantee; a hero who already owns both gets none.
+	const r = room(['ranger'], 7);
+	const h = r.heroes.get(1);
+	r.rollRelics(h, 1, false);
+	assert.equal(h.watchDone, false);
+	give(r, h, 'ward', 'lantern');
+	const out = r.rollRelics(h, 2, true) ?? [];
+	assert.ok(!out.includes('ward') && !out.includes('lantern'), String(out));
+	// Full belt with an active item: Фонарь comes as a swap card.
+	const s = room(['ranger'], 9);
+	const g = s.heroes.get(1);
+	give(s, g, 'anchor', 'ward');
+	const offer = s.rollRelics(g, 2, true);
+	assert.equal(offer[0], 'lantern');
+	assert.deepEqual(s.relicSwapTargets(g, 'lantern'), ['anchor']);
 });

@@ -6,6 +6,7 @@ import { Room } from './game.js';
 import {
 	TICK_HZ, CHEST_FLOOR, RELICS, RELIC_IDS, MAX_RELICS, MAX_ACTIVE_RELICS, WEAPONS, WEAPON_IDS, ITEM_ATTACKS, ITEM_LEVEL,
 	RELIC_ANCHOR, RELIC_SMOKE, RELIC_HORN, RELIC_CLOAK, DUO_BY_PAIR, duoKey, MAX_WEAPONS, partDef, PLAYER_IFRAMES,
+	RELIC_PARTY,
 } from '../public/shared/content.js';
 
 const dt = 1 / TICK_HZ;
@@ -350,7 +351,7 @@ test('«Трофей отряда»: in a party of 3+ the boss chest items go to
 	assert.equal(relicCards(r3.heroes.get(1)).length + relicCards(r3.heroes.get(3)).length, 0);
 });
 
-test('«Трофей отряда» in «Полная ночь»: a party of 3+ gets the trophy from the 2nd and the 4th boss only; pairs keep every chest', () => {
+test('«Трофей отряда» in «Полная ночь»: a party of 3+ gets the trophy every RELIC_PARTY.every.night-th boss; pairs keep every chest', () => {
 	const killBoss = (r) => {
 		const e = foe(r, 300, 0, 'brood');
 		r.bosses.push(e);
@@ -363,8 +364,11 @@ test('«Трофей отряда» in «Полная ночь»: a party of 3+ 
 	};
 	const r = room(['ranger', 'witch', 'knight', 'mage'], 151, 'night');
 	const night = [1, 2, 3, 4].map(() => killBoss(r));
-	assert.deepEqual(night.map((x) => x.trophy), [0, 1, 0, 1], 'trophy fx from the 2nd and the 4th boss');
-	assert.deepEqual(night.map((x) => x.items), [0, 2, 0, 2], 'the other boss chests bring no item cards');
+	// #151 wave 2: every.night went 2 → 1 (Оберег and Фонарь left the weapon pool), the rule itself stays.
+	const every = RELIC_PARTY.every.night;
+	const due = [1, 2, 3, 4].map((n) => (n % every === 0 ? 1 : 0));
+	assert.deepEqual(night.map((x) => x.trophy), due, `trophy fx from every ${every}-th boss`);
+	assert.deepEqual(night.map((x) => x.items), due.map((d) => d * 2), 'the other boss chests bring no item cards');
 	const lunch = room(['ranger', 'witch', 'knight'], 151, 'lunch');
 	assert.deepEqual([1, 2].map(() => killBoss(lunch).trophy), [1, 1], '«Обед» keeps the trophy on every boss');
 	const pair = room(['ranger', 'witch'], 151, 'night');

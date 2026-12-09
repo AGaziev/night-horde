@@ -692,8 +692,8 @@ assert.equal(PROTO, 42); // #151 wave 2: dropped items in `it`, item fx
 		s.fin.phase = 2; s.fin.shown = 9; l.hp = l.maxHp * FINALE.phases[1];
 		assert.ok(run(s, 12, () => s.fin.phase === 3));
 		assert.ok(s.fin.r1 === finaleRingR(1) && fxOf(s, 'finph').at(-1)[6] === 0, 'solo: the arena keeps its size');
-		// Lunch pairs and threes: a tighter ring and a quicker rhythm; night and lunch fours keep the common numbers.
-		for (const [mode, n, ring, gap] of [['lunch', 2, 0.45, 0.5], ['lunch', 3, 0.45, 0.5], ['lunch', 4, 0.7, 1], ['night', 2, 0.7, 1]]) {
+		// Lunch threes: a tighter ring and a quicker rhythm; lunch pairs (#151 wave 2), night and lunch fours keep the common numbers.
+		for (const [mode, n, ring, gap] of [['lunch', 2, 0.7, 1], ['lunch', 3, 0.45, 0.5], ['lunch', 4, 0.7, 1], ['night', 2, 0.7, 1]]) {
 			const q = room(n, mode);
 			const lq = toFight(q);
 			run(q, FINALE.lordSpawnWarn + 0.1);

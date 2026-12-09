@@ -21,7 +21,7 @@ import {
 	DUO_SIGNATURE_POWER, duoPartLevel, duoLineagePower,
 	RELICS, RELIC_IDS, MAX_RELICS, RELIC_TOTEM, MAX_ACTIVE_RELICS, RELIC_BOSS_CARDS, RELIC_ELITE_CHANCE,
 	RELIC_ANCHOR, RELIC_SMOKE, RELIC_HORN, RELIC_CLOAK, ITEM_ATTACKS, ITEM_LEVEL, partDef, RELIC_PARTY,
-	RELIC_WARD, RELIC_LANTERN, RELIC_SALT, RELIC_CAMP, RELIC_BASTION, RELIC_BEACON, RELIC_DROP, RELIC_POOL, RELIC_AWAKEN, RELIC_AWAKEN_LEVEL,
+	RELIC_WARD, RELIC_LANTERN, RELIC_SALT, RELIC_CAMP, RELIC_BASTION, RELIC_BEACON, RELIC_DROP, RELIC_WATCH, RELIC_POOL, RELIC_AWAKEN, RELIC_AWAKEN_LEVEL,
 } from '../public/shared/content.js';
 import { OUTPOST, updateOutposts, guardKilled, openOutpostChest, closeOutposts, confineGuard as confineOutpostGuard, outpostSnapshot, boundGuardShot } from './outposts.js';
 import { CARAVAN, updateCaravan, caravanGuardKilled, confineCaravanGuard, caravanSnapshot, boundCaravanShot } from './caravans.js';
@@ -305,7 +305,7 @@ function makeHero(member, x, y) {
 		trophyQueue: [], offerTrophy: false, // «Трофей отряда»: per queued boss chest — does it carry this hero's item cards
 		itemTuning: { lvl: ITEM_LEVEL, t: 0.5 }, cloakAt: 0, hornT: 0,
 		// #151 wave 2: the item shield's clock (Оберег / Бастион), the light clocks; lanternT / beaconT — the light burns until.
-		itemWard: { lvl: ITEM_LEVEL, t: 0 }, itemLight: { lvl: ITEM_LEVEL, t: 0 }, lanternT: 0, beaconT: 0, relicSwaps: [], relicGifts: [],
+		itemWard: { lvl: ITEM_LEVEL, t: 0 }, itemLight: { lvl: ITEM_LEVEL, t: 0 }, lanternT: 0, beaconT: 0, relicSwaps: [], relicGifts: [], watchDone: false,
 		affN: Object.fromEntries(AFFINITY_IDS.map((id) => [id, 0])), affSeen: new Set(), // v24 affinity triggers
 		// v23 results card: the strongest single hit [dmg, source, time], kill times of the last STREAK_WINDOW s, best streak [kills, time].
 		bestHit: [0, null, 0], kq: [], kqi: 0, bestStreak: [0, 0],
@@ -1873,9 +1873,18 @@ export class Room {
 	rollRelics(h, n, swap = false) {
 		if (!this.canRollRelic(h, swap)) return null;
 		const fit = shuffle(RELIC_POOL.filter((id) => this.relicFits(h, id)));
-		const out = fit.slice(0, Math.min(n, MAX_RELICS - h.relics.size));
+		let out = fit.slice(0, Math.min(n, MAX_RELICS - h.relics.size));
 		// Two active items cannot both be taken anyway, but they still make a fair choice between them.
 		if (swap && out.length < n) out.push(...shuffle(RELIC_POOL.filter((id) => !out.includes(id) && !fit.includes(id) && this.relicOffered(h, id, true))).slice(0, n - out.length));
+		// #151 wave 2 «Дозор каждому»: the hero's first boss chest with items carries a watch item (Оберег or Фонарь).
+		if (swap && !h.watchDone) {
+			h.watchDone = true;
+			const watch = RELIC_WATCH.first.filter((id) => this.relicOffered(h, id, true));
+			if (watch.length) {
+				const id = watch[Math.floor(Math.random() * watch.length)];
+				out = [id, ...out.filter((x) => x !== id)].slice(0, n);
+			}
+		}
 		return out.length ? out : null;
 	}
 
