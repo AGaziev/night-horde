@@ -500,15 +500,16 @@
   "caravan": {
     "file": "caravan.png",
     "cell": [
-      192,
-      136
+      224,
+      160
     ],
-    "frames": 1,
-    "fps": 0,
+    "frames": 4,
+    "fps": 4,
     "anchor": [
-      79,
-      124
-    ]
+      112,
+      156
+    ],
+    "bodyRadius": 0
   },
   "goldshade": {
     "file": "goldshade.png",
@@ -984,6 +985,90 @@
       24,
       45
     ]
+  },
+  "prop_tomb": {
+    "file": "prop_tomb.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 2,
+    "fps": 0,
+    "anchor": [
+      32,
+      60
+    ],
+    "bodyRadius": 16
+  },
+  "prop_barrel": {
+    "file": "prop_barrel.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 2,
+    "fps": 0,
+    "anchor": [
+      32,
+      60
+    ],
+    "bodyRadius": 16
+  },
+  "prop_lamp": {
+    "file": "prop_lamp.png",
+    "cell": [
+      64,
+      96
+    ],
+    "frames": 4,
+    "fps": 6,
+    "anchor": [
+      32,
+      92
+    ],
+    "bodyRadius": 16
+  },
+  "outpost_post": {
+    "file": "outpost_post.png",
+    "cell": [
+      32,
+      64
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      16,
+      60
+    ],
+    "bodyRadius": 0
+  },
+  "outpost_flag": {
+    "file": "outpost_flag.png",
+    "cell": [
+      96,
+      224
+    ],
+    "frames": 9,
+    "fps": 4,
+    "anchor": [
+      16,
+      220
+    ],
+    "bodyRadius": 0
+  },
+  "outpost_chest": {
+    "file": "outpost_chest.png",
+    "cell": [
+      96,
+      112
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      48,
+      108
+    ],
+    "bodyRadius": 0
   },
   "salt_pile": {
     "file": "salt_pile.png",
