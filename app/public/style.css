@@ -644,6 +644,13 @@ input[type="text"]:focus { border-color: var(--accent); }
 .card-icon .px-icon { width: 32px; height: 32px; margin: 0.15rem auto; }
 /* #247: the artifact an evolution needs, beside the evolved weapon on its card. */
 .duo-part .px-icon { display: inline-block; width: 16px; height: 16px; margin: 0; vertical-align: middle; }
+/* #121: weapon and artifact icons from one atlas (sprites/icons.png, 32² cells), whole multiples only: 16 or 32 px.
+   Until the atlas loads (html.icons-ready) the symbol inside stays visible; afterwards it is hidden but stays the name. */
+.icons-ready .px-atlas { display: block; width: 16px; height: 16px; overflow: hidden; font-size: 0; line-height: 0; color: transparent;
+	background-image: url('/sprites/icons.png'); background-repeat: no-repeat; image-rendering: pixelated; }
+.icons-ready .card-icon .px-atlas { width: 32px; height: 32px; margin: 0.15rem auto; }
+.icons-ready .duo-part .px-atlas { display: inline-block; width: 16px; height: 16px; margin: 0; vertical-align: middle; }
+.icons-ready .px-inline .px-atlas { display: inline-block; vertical-align: -3px; }
 .card-name { font-weight: 800; }
 .card-level { font-size: 0.75rem; color: var(--accent); }
 .card-new { color: var(--ok); }

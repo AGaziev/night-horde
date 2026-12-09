@@ -5,7 +5,9 @@ import { Room } from './game.js';
 
 // Issue #247: the artifacts with a pixel icon (Подкова, Клевер) show it everywhere a card draws the artifact: the Altar
 // swap card, the back of the «Кузня удачи» card and the evolution card that needs it, like the pick card and the HUD
-// slot; the symbol stays as alt text and comes back if the PNG fails. Actual Room messages -> production UI.
+// slot; the symbol stays as the accessible name. Actual Room messages -> production UI.
+// #121: the pictures now come from the weapon and artifact atlas (shared/icon-atlas.js): a box with the atlas cell as its
+// background, the symbol inside as text (CSS shows it until the atlas loads, so a failed PNG leaves the symbol).
 const contentUrl = JSON.stringify(new URL('../public/shared/content.js', import.meta.url).href);
 const gameSource = fs.readFileSync(new URL('../public/js/game.js', import.meta.url), 'utf8').replaceAll("'/shared/", "'" + new URL('../public/shared/', import.meta.url).href);
 const gameUrl = 'data:text/javascript;base64,' + Buffer.from(gameSource).toString('base64');
@@ -78,13 +80,23 @@ async function harness() {
 const text = (n) => [n.text ?? '', ...n.children.map(text)].join(' ');
 
 const imgs = (n) => n.descendants().filter((d) => d.tagName === 'IMG');
+const pics = (n) => n.descendants().filter((d) => d.classes.has('px-atlas'));
+const { ICON_ORDER, iconCellStyle } = await import('../public/shared/icon-atlas.js');
+const atlasStyle = (key) => iconCellStyle(ICON_ORDER.indexOf(key));
+function assertAtlas(pic, key, symbol, tag) {
+	assert.ok(pic, `${tag}: an atlas picture`);
+	assert.deepEqual({ ...pic.style }, atlasStyle(key), `${tag}: the cell of ${key}`);
+	assert.equal(pic.role, 'img');
+	assert.equal(pic.ariaLabel, symbol, `${tag}: the symbol is the accessible name`);
+	assert.equal(pic.text, symbol, `${tag}: the symbol stays inside for a failed atlas`);
+}
 const room = () => {
 	const sent = [], r = new Room('ICONS-247', (pid, msg) => sent.push({ pid, msg: structuredClone(msg) }));
 	r.addPlayer(1, 'One', 'knight'); r.start(); r.spawn = () => {};
 	return { r, h: r.heroes.get(1), sent };
 };
 
-test('the Altar swap cards show the pixel icons of Подкова and Клевер, the symbol as alt and on a failed load', async () => {
+test('the Altar swap cards show the pixel icons of Подкова and Клевер, the symbol as the name and fallback', async () => {
 	const { ui, box, restore } = await harness();
 	try {
 		const { r, h, sent } = room();
@@ -98,19 +110,14 @@ test('the Altar swap cards show the pixel icons of Подкова and Клеве
 		ui.showOffer(lvl);
 		for (const [i, c] of lvl.choices.entries()) {
 			const icon = box.children[i].children[0].querySelectorAll('.card-icon')[0];
-			const [img] = imgs(icon);
-			assert.ok(img, `${c.id}: a picture on the Altar card`);
-			assert.equal(img.src, '/sprites/' + PASSIVES[c.id].sprite);
-			assert.equal(img.alt, PASSIVES[c.id].icon);
+			assertAtlas(pics(icon)[0], 'passive:' + c.id, PASSIVES[c.id].icon, `${c.id} on the Altar card`);
+			assert.equal(imgs(icon).length, 0, 'no per-file picture beside it');
 			assert.equal(icon.text ?? '', '', 'no bare symbol beside the picture');
-			img.onerror();
-			assert.equal(imgs(icon).length, 0, 'a failed picture leaves');
-			assert.equal(icon.text, PASSIVES[c.id].icon, 'the symbol comes back');
 		}
 	} finally { restore(); }
 });
 
-test('the back of the «Кузня удачи» card shows the reforged Подкова as its picture; a weapon keeps its symbol', async () => {
+test('the back of the «Кузня удачи» card shows the reforged Подкова and a reforged weapon as their pictures', async () => {
 	const { ui, box, restore } = await harness();
 	try {
 		const { r, h, sent } = room();
@@ -121,18 +128,17 @@ test('the back of the «Кузня удачи» card shows the reforged Подк
 		const result = r.legendaryReforge(h, 'forge');
 		assert.equal(h.lastReforge.result?.id, 'luck', 'Подкова is the only item to reforge');
 		assert.equal(ui.showForgeResult(h.lastReforge), 'shown');
-		const card = box.children[0].children[0], icon = card.querySelectorAll('.card-icon')[0], [img] = imgs(icon);
-		assert.ok(img, 'a picture on the back');
-		assert.equal(img.src, '/sprites/icon_luck.png');
-		assert.equal(img.alt, 'Ω');
+		const card = box.children[0].children[0], icon = card.querySelectorAll('.card-icon')[0];
+		assertAtlas(pics(icon)[0], 'passive:luck', 'Ω', 'the back of the forge card');
 		assert.ok(text(card).includes('Подкова') && text(card).includes('Ур. 2 → 3'));
 		void result;
-		// A weapon result keeps its symbol.
+		// #121: a weapon result shows its atlas picture too.
 		ui.resetForge();
 		ui.showOffer({ ...sent.findLast((x) => x.msg.t === 'lvl').msg, choices: [{ id: 'forge', kind: 'forge', name: 'Кузня удачи', icon: '⚒', desc: '', level: 1 }] });
 		ui.holdForge(0);
 		ui.showForgeResult({ t: 'reforge', source: 'forge', result: { id: 'whip', kind: 'weapon', name: 'Клинок', from: 3, to: 4 } });
-		assert.equal(imgs(box.children[0].children[0]).length, 0, 'no picture for a weapon');
+		const { WEAPONS } = await import('../public/shared/content.js');
+		assertAtlas(pics(box.children[0].children[0])[0], 'weapon:whip', WEAPONS.whip.icon, 'a reforged weapon');
 	} finally { restore(); }
 });
 
@@ -145,9 +151,9 @@ test('the evolution card that needs Подкова shows its picture beside the 
 		assert.ok(id, 'an evolution needs Подкова');
 		h.weapons = new Map([[EVOS[id].from, { lvl: 8, t: 0 }]]); h.passives = new Map([['luck', 5]]); r.recalcMods(h);
 		ui.showOffer({ choices: [r.evoCard(h, id)], pending: 0, rerolls: 0, slots: [1, 6, 1, 6] });
-		const need = box.children[0].children[0].querySelectorAll('.duo-b')[0], [img] = imgs(need);
-		assert.ok(img, 'a picture for the needed artifact');
-		assert.equal(img.src, '/sprites/icon_luck.png');
-		assert.equal(img.alt, 'Ω');
+		const card = box.children[0].children[0];
+		assertAtlas(pics(card.querySelectorAll('.duo-b')[0])[0], 'passive:luck', 'Ω', 'the needed artifact');
+		const { WEAPONS } = await import('../public/shared/content.js');
+		assertAtlas(pics(card.querySelectorAll('.duo-a')[0])[0], 'weapon:' + EVOS[id].from, WEAPONS[EVOS[id].from].icon, 'the evolving weapon');
 	} finally { restore(); }
 });
