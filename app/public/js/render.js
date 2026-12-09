@@ -19,6 +19,8 @@ const TILE = 96;
 const CAMERA_GLIDE_SECONDS = 0.45; // #182: ease of the camera pulled home by a revive
 const GEM_COLORS = ['#4fc3f7', '#81c784', '#f06292', '#ffd54f'];
 const GEM_SIZE = [5, 6.5, 8.5, 9.5];
+// #123: the gem sheet holds two frames per tier (plain, glint); a gem's foot lies this far under its centre.
+const GEM_FOOT = [6, 7.5, 9.5, 10.5];
 const BOSS_T = ENEMY_TYPES.indexOf('boss');
 // Finale Lord mark radius (just outside the cloak spikes) and how much numbers and particles over his body are dimmed.
 const LORD_MARK_R = ENEMIES.boss.r * 1.45;
@@ -47,6 +49,11 @@ const ART = 0.5;
 const WALTZ_HINT_DY = 62, WALTZ_CHAIN_DY = 88;
 const PROJ_ART = { bolt: 0.8, knife: 0.8, sickle: 1, icedisc: 1, spear: 1.6, hostile: 0.75 };
 const DECOR = ['prop_gravestone', 'prop_stump', 'prop_mushrooms'];
+// #124: breakable props, whole or broken (the last frame lies where the prop stood).
+const PROP_ART = { tomb: 'prop_tomb', barrel: 'prop_barrel', lamp: 'prop_lamp' };
+// Outpost palisade: stake angles on the 165×125 ellipse, with the entrance (0.5…2.3 rad) left open.
+const STAKES = Array.from({ length: 15 }, (_, i) => i / 15 * TAU).filter((a) => a <= .5 || a >= 2.3)
+	.map((a, i) => ({ x: Math.round(Math.cos(a) * 165), y: Math.round(Math.sin(a) * 125) + 12, v: i }));
 const DECOR_CELL = 200;
 const ITEM_ARROWS = 3;
 const ALLY_ARROWS = 4; // standing-ally arrows after merging close directions
@@ -264,6 +271,7 @@ export class Renderer {
 		}
 
 		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+		if (inGame) this.drawWorldLabels(ctx, game);
 		if (inGame) this.drawTugZones(ctx, game, now, w, h);
 		if (inGame && game.evoFlash && !lite) {
 			// Own evolution: a 120 ms full-screen flash in the weapon colour.
@@ -673,6 +681,8 @@ export class Renderer {
 		const { a, b, t } = view;
 		const g = b.g;
 		if (!g.length) return;
+		// #123: pixel gems from the Codex sheet; the soft tier glow under them stays an effect layer.
+		const sheet = this.sprites?.get('gems') ?? null;
 		for (let tier = 0; tier < 4; tier++) {
 			const s = GEM_SIZE[tier];
 			ctx.fillStyle = GEM_COLORS[tier];
@@ -687,6 +697,7 @@ export class Renderer {
 			}
 			ctx.fill();
 			ctx.globalAlpha = 1;
+			if (sheet) continue;
 			ctx.beginPath();
 			for (let i = 0; i + 4 <= g.length; i += 4) {
 				if ((g[i + 3] | 0) !== tier) continue;
@@ -701,6 +712,17 @@ export class Renderer {
 				ctx.closePath();
 			}
 			ctx.fill();
+		}
+		if (sheet) {
+			for (let i = 0; i + 4 <= g.length; i += 4) {
+				const p = this.lerpFlat(a.g, a.gIdx, g, i, t, this.tmp);
+				if (!this.visible(p.x, p.y)) continue;
+				const tier = Math.min(3, Math.max(0, g[i + 3] | 0));
+				// Each gem glints a quarter of the time, out of phase with its neighbours.
+				const glint = (Math.floor(now * 1.6 + g[i] * 0.37) & 3) === 0 ? 1 : 0;
+				blit(ctx, sheet, tier * 2 + glint, p.x, p.y + Math.sin(now * 4 + g[i]) * 1.5 + GEM_FOOT[tier], ART, false);
+			}
+			return;
 		}
 		ctx.fillStyle = 'rgba(255,255,255,0.75)';
 		ctx.beginPath();
@@ -734,11 +756,18 @@ export class Renderer {
 	drawCaravan(ctx, game) {
 		const c = game.view.b?.cv;
 		if (!c || c.x < this.vx0 - 100 || c.x > this.vx1 + 100 || c.y < this.vy0 - 100 || c.y > this.vy1 + 100) return;
+		// The wagon faces its way along the route (the server shuttles it back and forth).
+		const prev = this.caravanPrev;
+		if (prev && Math.abs(c.x - prev.x) > 0.01) this.caravanLeft = c.x < prev.x;
+		this.caravanPrev = { x: c.x, y: c.y };
 		ctx.save(); ctx.translate(c.x, c.y);
 		ctx.fillStyle = '#0007'; ctx.beginPath(); ctx.ellipse(0, 15, 53, 27, 0, 0, TAU); ctx.fill();
 		const sprite = this.sprites?.ready ? this.sprites.get('caravan') : null;
-		if (sprite) blit(ctx, sprite, 0, 0, 27, 110 / sprite.cw, false);
-		else {
+		if (sprite) {
+			// #124: frames 0–1 guarded, 2–3 open; two frames of rolling wheels each.
+			const roll = sprite.fps ? Math.floor(performance.now() / 1000 * sprite.fps) % 2 : 0;
+			blit(ctx, sprite, (c.status === 'open' ? 2 : 0) + roll, 0, 30, ART, !!this.caravanLeft);
+		} else {
 			ctx.strokeStyle = '#25262b'; ctx.lineWidth = 8;
 			for (const x of [-35, 35]) { ctx.beginPath(); ctx.moveTo(x, -14); ctx.lineTo(x, 31); ctx.stroke(); }
 			ctx.fillStyle = '#896744'; ctx.fillRect(-41, -19, 82, 46);
@@ -747,61 +776,100 @@ export class Renderer {
 			ctx.strokeStyle = '#f1d28c'; ctx.strokeRect(-24, -38, 48, 38);
 			ctx.fillStyle = '#fff0b8'; ctx.fillRect(-3, -24, 6, 18);
 		}
-		ctx.fillStyle = '#fff0b8'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = '#11161d';
-		const label = c.status === 'open' ? '◆ Заберите груз' : `◆ Караван · ${c.killed}/${c.total}`;
-		ctx.strokeText(label, 0, -56); ctx.fillText(label, 0, -56); ctx.restore();
+		ctx.restore();
 	}
 
 	drawOutposts(ctx, game, now) {
 		const op = game.view.b?.op;
 		if (!op) return;
+		const ready = this.sprites?.ready;
+		const stake = ready ? this.sprites.get('outpost_post') : null, flag = ready ? this.sprites.get('outpost_flag') : null;
+		const chestArt = ready ? this.sprites.get('outpost_chest') : null;
 		for (const [id, x, y, killed, spawned, chest, total] of op.posts) {
 			if (x + 280 < this.vx0 || x - 280 > this.vx1 || y + 280 < this.vy0 || y - 280 > this.vy1) continue;
 			const closed = chest === 3, cleared = killed === total;
 			ctx.save();
 			ctx.translate(x, y);
+			// Zone of the camp in its state colour: a layer of information, not part of the camp art.
 			ctx.fillStyle = closed ? 'rgba(50,55,60,.25)' : cleared ? 'rgba(42,106,78,.2)' : 'rgba(119,48,36,.22)';
 			ctx.beginPath(); ctx.ellipse(0, 15, 220, 170, 0, 0, TAU); ctx.fill();
-			ctx.strokeStyle = closed ? '#54616b' : cleared ? '#6aae88' : '#9e6250';
-			ctx.lineWidth = 5;
-			// Broken palisade with a wide entrance toward the chest.
-			for (let i = 0; i < 15; i++) {
-				const a = i / 15 * TAU;
-				if (a > .5 && a < 2.3) continue;
-				const px = Math.cos(a) * 165, py = Math.sin(a) * 125;
-				ctx.beginPath(); ctx.moveTo(px, py + 12); ctx.lineTo(px, py - 17); ctx.stroke();
+			if (stake && flag && chestArt) this.drawOutpostArt(ctx, id, chest, closed ? 2 : cleared ? 1 : 0, stake, flag, chestArt, now);
+			else {
+				ctx.strokeStyle = closed ? '#54616b' : cleared ? '#6aae88' : '#9e6250';
+				ctx.lineWidth = 5;
+				// Broken palisade with a wide entrance toward the chest.
+				for (let i = 0; i < 15; i++) {
+					const a = i / 15 * TAU;
+					if (a > .5 && a < 2.3) continue;
+					const px = Math.cos(a) * 165, py = Math.sin(a) * 125;
+					ctx.beginPath(); ctx.moveTo(px, py + 12); ctx.lineTo(px, py - 17); ctx.stroke();
+				}
+				for (const side of [-1, 1]) {
+					ctx.strokeStyle = '#9b8970'; ctx.lineWidth = 3;
+					ctx.beginPath(); ctx.moveTo(side * 110, 20); ctx.lineTo(side * 110, -85); ctx.stroke();
+					ctx.fillStyle = closed ? '#54616b' : cleared ? '#81c784' : '#bd493f';
+					const wave = Math.sin(now * 3 + id) * 3;
+					ctx.beginPath(); ctx.moveTo(side * 110, -85); ctx.lineTo(side * 110 + 35, -76 + wave); ctx.lineTo(side * 110, -57); ctx.fill();
+				}
+				// Chest body and lid use separate silhouettes for locked, available and claimed states.
+				ctx.fillStyle = closed ? '#4c535a' : chest === 1 ? '#e3b74f' : chest === 2 ? '#806b3a' : '#705139';
+				ctx.fillRect(-24, -10, 48, 29);
+				ctx.strokeStyle = closed ? '#69727a' : '#f1d18b'; ctx.lineWidth = 2;
+				ctx.strokeRect(-24, -10, 48, 29);
+				ctx.fillStyle = chest === 2 ? '#b99b57' : '#957047';
+				ctx.fillRect(-25, chest === 2 ? -31 : -22, 50, 13);
+				if (chest === 0) {
+					ctx.strokeStyle = '#ffd180'; ctx.lineWidth = 3;
+					ctx.beginPath(); ctx.arc(0, -2, 6, Math.PI, TAU); ctx.stroke();
+					ctx.fillStyle = '#ffd180'; ctx.fillRect(-7, -2, 14, 12);
+				}
 			}
-			for (const side of [-1, 1]) {
-				ctx.strokeStyle = '#9b8970'; ctx.lineWidth = 3;
-				ctx.beginPath(); ctx.moveTo(side * 110, 20); ctx.lineTo(side * 110, -85); ctx.stroke();
-				ctx.fillStyle = closed ? '#54616b' : cleared ? '#81c784' : '#bd493f';
-				const wave = Math.sin(now * 3 + id) * 3;
-				ctx.beginPath(); ctx.moveTo(side * 110, -85); ctx.lineTo(side * 110 + 35, -76 + wave); ctx.lineTo(side * 110, -57); ctx.fill();
-			}
-			// Chest body and lid use separate silhouettes for locked, available and claimed states.
-			ctx.fillStyle = closed ? '#4c535a' : chest === 1 ? '#e3b74f' : chest === 2 ? '#806b3a' : '#705139';
-			ctx.fillRect(-24, -10, 48, 29);
-			ctx.strokeStyle = closed ? '#69727a' : '#f1d18b'; ctx.lineWidth = 2;
-			ctx.strokeRect(-24, -10, 48, 29);
-			ctx.fillStyle = chest === 2 ? '#b99b57' : '#957047';
-			ctx.fillRect(-25, chest === 2 ? -31 : -22, 50, 13);
-			if (chest === 0) {
-				ctx.strokeStyle = '#ffd180'; ctx.lineWidth = 3;
-				ctx.beginPath(); ctx.arc(0, -2, 6, Math.PI, TAU); ctx.stroke();
-				ctx.fillStyle = '#ffd180'; ctx.fillRect(-7, -2, 14, 12);
-			} else if (chest === 1) {
+			if (chest === 1) {
+				// Pulsing ring of the chest that is ready to open (reward telegraph).
 				ctx.strokeStyle = '#ffe082'; ctx.lineWidth = 2;
 				ctx.beginPath(); ctx.arc(0, 0, 43 + Math.sin(now * 4) * 3, 0, TAU); ctx.stroke();
 			}
-			ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-			ctx.font = 'bold 18px system-ui'; ctx.lineWidth = 4; ctx.strokeStyle = '#15191f';
-			const name = `⚑ Аванпост ${id}`;
-			ctx.strokeText(name, 0, -170); ctx.fillStyle = closed ? '#9eabb4' : '#ffdb9b'; ctx.fillText(name, 0, -170);
-			ctx.font = '13px system-ui';
-			const status = closed ? (op.status === 'won' ? 'Сундук закрыт финалом' : 'Закрыт · награда упущена') : chest === 2 ? 'Сундук открыт' : chest === 1 ? 'Сундук: опыт и лечение' : `Повержено ${killed}/${total} · сундук заперт`;
-			ctx.strokeText(status, 0, 52); ctx.fillStyle = cleared ? '#a5d6a7' : '#eee0c9'; ctx.fillText(status, 0, 52);
 			ctx.restore();
 		}
+	}
+
+	// #124: pixel camp. Stakes behind the chest first, then banners and the chest, then the front stakes.
+	drawOutpostArt(ctx, id, chest, state, stake, flag, chestArt, now) {
+		for (const p of STAKES) if (p.y < 19) blit(ctx, stake, (p.v + id) % stake.frames, p.x, p.y, ART, false);
+		const wave = flag.fps ? Math.floor(now * flag.fps + id) % 3 : 0;
+		for (const side of [-1, 1]) blit(ctx, flag, state * 3 + (wave + (side > 0 ? 1 : 0)) % 3, side * 110, 20, ART, side < 0);
+		blit(ctx, chestArt, Math.max(0, Math.min(3, chest)), 0, 19, ART, false);
+		for (const p of STAKES) if (p.y >= 19) blit(ctx, stake, (p.v + id) % stake.frames, p.x, p.y, ART, false);
+	}
+
+	// #124: names and states of camps and the caravan in the screen layer: constant size at any zoom, crisp text.
+	drawWorldLabels(ctx, game) {
+		const b = game.view.b;
+		if (!b) return;
+		const s = { x: 0, y: 0 }, w = this.w, h = this.h;
+		// Below the top HUD line (edge pointers use the same edge); a caption whose subject is still lower slides down
+		// to stay readable instead of hiding under the timer.
+		const top = (this.arrowBox?.t ?? 0) + 12;
+		const label = (text, x, y, font, fill, subjectY = y) => {
+			const p = this.toScreen(x, y, s);
+			if (p.x < -120 || p.x > w + 120 || p.y < -30 || p.y > h + 30) return;
+			let ly = p.y;
+			if (ly < top && (subjectY - y) * this.zoom + p.y > top + 40) ly = top;
+			ctx.font = font; ctx.fillStyle = fill;
+			ctx.strokeText(text, Math.round(p.x), Math.round(ly)); ctx.fillText(text, Math.round(p.x), Math.round(ly));
+		};
+		ctx.save();
+		ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.strokeStyle = '#15191f';
+		const op = b.op;
+		for (const [id, x, y, killed, , chest, total] of op?.posts ?? []) {
+			const closed = chest === 3, cleared = killed === total;
+			label(`⚑ Аванпост ${id}`, x, y - 170, 'bold 15px system-ui', closed ? '#9eabb4' : '#ffdb9b', y);
+			const status = closed ? (op.status === 'won' ? 'Сундук закрыт финалом' : 'Закрыт · награда упущена') : chest === 2 ? 'Сундук открыт' : chest === 1 ? 'Сундук: опыт и лечение' : `Повержено ${killed}/${total} · сундук заперт`;
+			label(status, x, y + 62, '12px system-ui', cleared ? '#a5d6a7' : '#eee0c9');
+		}
+		const c = b.cv;
+		if (c) label(c.status === 'open' ? '◆ Заберите груз' : `◆ Караван · ${c.killed}/${c.total}`, c.x, c.y - 56, 'bold 14px system-ui', '#fff0b8', c.y);
+		ctx.restore();
 	}
 
 	drawEnemies(ctx, view, now) {
@@ -2213,8 +2281,11 @@ export class Renderer {
 		for (let tx = tx0; tx <= tx1; tx++) {
 			for (let ty = ty0; ty <= ty1; ty++) {
 				const b = breakableAt(tx, ty);
-				if (!b || game.broken.has(tx * 100003 + ty)) continue;
-				drawProp(ctx, b, now);
+				if (!b) continue;
+				const broken = game.broken.has(tx * 100003 + ty);
+				const s = this.sprites?.ready ? this.sprites.get(PROP_ART[b.kind]) : null;
+				if (s) drawPropSprite(ctx, s, b, broken, now);
+				else if (!broken) drawProp(ctx, b, now);
 			}
 		}
 	}
@@ -2863,7 +2934,8 @@ export class Renderer {
 		for (let i = 0; i + 4 <= it.length; i += 4) {
 			const x = it[i + 2], y = it[i + 3];
 			if (!this.visible(x, y)) continue;
-			drawItem(ctx, ITEM_TYPES[it[i + 1] | 0], x, y + Math.sin(now * 3 + it[i]) * 2, now);
+			const type = ITEM_TYPES[it[i + 1] | 0];
+			drawItem(ctx, type, x, y, now, Math.sin(now * 3 + it[i]) * 2, this.sprites?.get('item_' + type) ?? null, it[i], this.lite);
 		}
 	}
 
@@ -3094,7 +3166,7 @@ export class Renderer {
 					ctx.beginPath();
 					ctx.arc(x, y, 34, 0, TAU);
 					ctx.fill();
-					drawItem(ctx, 'chest', x, y, now);
+					drawItem(ctx, 'chest', x, y, now, 0, this.sprites?.get('item_chest') ?? null, 0, this.lite);
 					ctx.strokeStyle = '#b388ff';
 					ctx.lineWidth = 2;
 					ctx.beginPath();
@@ -4758,6 +4830,20 @@ function mergeByAngle(list) {
 }
 
 
+// Pixel prop (#124): feet 14 below the centre of the BREAK_R hit circle, like the vector fallback.
+function drawPropSprite(ctx, s, b, broken, now) {
+	const last = s.frames - 1;
+	if (!broken) {
+		ctx.fillStyle = 'rgba(0,0,0,0.35)';
+		ctx.beginPath();
+		ctx.ellipse(b.x, b.y + 14, 16, 5, 0, 0, TAU);
+		ctx.fill();
+	}
+	// Whole: frames 0…last-1 (a lamp flickers, neighbours out of phase); broken: the last frame.
+	const k = broken ? last : last > 1 && s.fps ? Math.floor(now * s.fps + b.tx * 0.7 + b.ty * 1.3) % last : 0;
+	blit(ctx, s, k, b.x, b.y + 14, ART, ((b.tx ^ b.ty) & 1) === 1);
+}
+
 function drawProp(ctx, b, now) {
 	const { x, y } = b;
 	ctx.fillStyle = 'rgba(0,0,0,0.35)';
@@ -4816,13 +4902,33 @@ function drawProp(ctx, b, now) {
 	}
 }
 
-function drawItem(ctx, type, x, y, now) {
+// Reward colour of each pickup: the light pool on the ground under a pixel sprite, the glow of the vector fallback.
+const ITEM_GLOW = { dew: '128,222,234', magnet: '255,112,67', rage: '239,83,80', cracker: '255,235,59', slowtime: '179,229,252', feather: '255,255,255', chest: '255,213,79', star: '255,245,157' };
+
+// Pickup lying at x,y (its centre; the ground is 12 below). `bob` lifts the body only, `art` is its Codex strip (#123)
+// or null for the vector stand-in, `id` dephases neighbouring animations.
+function drawItem(ctx, type, x, y, now, bob = 0, art = null, id = 0, lite = false) {
+	const glow = ITEM_GLOW[type] || '255,255,255';
+	if (type === 'chest') drawChestPillar(ctx, x, y + bob, now);
+	if (art) {
+		// Light pool on the ground in the reward colour (effect layer), the engine shadow, then the sprite.
+		ctx.fillStyle = `rgba(${glow},${lite ? 0.3 : 0.3 + Math.sin(now * 4 + id) * 0.08})`;
+		ctx.beginPath();
+		ctx.ellipse(x, y + 12, 17, 6.5, 0, 0, TAU);
+		ctx.fill();
+		ctx.fillStyle = 'rgba(0,0,0,0.35)';
+		ctx.beginPath();
+		ctx.ellipse(x, y + 12, 9, 3.5, 0, 0, TAU);
+		ctx.fill();
+		blit(ctx, art, walkFrame(art, now, id), x, y + 12 + bob, ART, false);
+		return;
+	}
+	y += bob;
 	ctx.fillStyle = 'rgba(0,0,0,0.3)';
 	ctx.beginPath();
 	ctx.ellipse(x, y + 12, 10, 4, 0, 0, TAU);
 	ctx.fill();
 	// Soft glow so pickups stand out of the grass.
-	const glow = { dew: '128,222,234', magnet: '255,112,67', rage: '239,83,80', cracker: '255,235,59', slowtime: '179,229,252', feather: '255,255,255', chest: '255,213,79', star: '255,245,157' }[type] || '255,255,255';
 	ctx.fillStyle = `rgba(${glow},${0.18 + Math.sin(now * 4) * 0.06})`;
 	ctx.beginPath();
 	ctx.arc(x, y, 17, 0, TAU);
@@ -4909,12 +5015,6 @@ function drawItem(ctx, type, x, y, now) {
 			ctx.restore();
 			break;
 		case 'chest': {
-			// Light pillar visible from afar.
-			const g = ctx.createLinearGradient(x, y - 160, x, y);
-			g.addColorStop(0, 'rgba(255,213,79,0)');
-			g.addColorStop(1, `rgba(255,213,79,${0.35 + Math.sin(now * 3) * 0.1})`);
-			ctx.fillStyle = g;
-			ctx.fillRect(x - 10, y - 160, 20, 160);
 			ctx.fillStyle = '#6d4c41';
 			ctx.beginPath();
 			ctx.roundRect(x - 13, y - 9, 26, 18, 3);
@@ -4938,6 +5038,15 @@ function drawItem(ctx, type, x, y, now) {
 			break;
 		}
 	}
+}
+
+// Light pillar over a chest, visible from afar (effect layer, kept with the pixel chest).
+function drawChestPillar(ctx, x, y, now) {
+	const g = ctx.createLinearGradient(x, y - 160, x, y);
+	g.addColorStop(0, 'rgba(255,213,79,0)');
+	g.addColorStop(1, `rgba(255,213,79,${0.35 + Math.sin(now * 3) * 0.1})`);
+	ctx.fillStyle = g;
+	ctx.fillRect(x - 10, y - 160, 20, 160);
 }
 
 // Hero figure: body in player color, hero-specific headgear in hero color.
