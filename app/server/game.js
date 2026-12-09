@@ -4948,14 +4948,18 @@ export class Room {
 		this.castWeapon(h, id, w, dt);
 		if (w.t > before) w.t *= castCdMul(this, h, id);
 		if (!echo || (this.nextId === beforeId && h.dmg === beforeDamage && this.timers.length === beforeTimers)) return;
-		const d = doublePos(this, h), saved = SRC[id], x = h.x, y = h.y;
+		const d = doublePos(this, h), saved = SRC[id], x = h.x, y = h.y, dmgMul = h.mods.dmgMul;
 		SRC[id] = { ...saved, echo: true };
 		h.x = d.x;
 		h.y = d.y;
+		// The echo's share goes through the hero's damage multiplier: some casts (Путеводная звезда, Сияние, Светоч…)
+		// compute their damage from h.mods and ignore castWeapon's damageScale.
+		h.mods.dmgMul = dmgMul * HERO_VERBS.witch.damage;
 		try {
-			this.castWeapon(h, id, echo, dt, HERO_VERBS.witch.damage);
+			this.castWeapon(h, id, echo, dt);
 		} finally {
 			SRC[id] = saved;
+			h.mods.dmgMul = dmgMul;
 			h.x = x;
 			h.y = y;
 		}

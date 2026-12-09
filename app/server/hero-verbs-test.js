@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Room } from './game.js';
-import { HEROES, HERO_VERBS, HERO_PERKS, WEAPONS, EVOS, RARITIES, TICK_HZ } from '../public/shared/content.js';
+import { HEROES, HERO_VERBS, HERO_PERKS, WEAPONS, EVOS, DUOS, RARITIES, TICK_HZ } from '../public/shared/content.js';
 import { isNative, isNativeCard, coverMul, doublePos, castCdMul, verbDash, verbRow, verbReport, reforgeCard, onVerbHit,
 	onHeroHurt, colourLabs, VERB_SRC } from './hero-verbs.js';
 
@@ -197,4 +197,28 @@ test('snapshot row [15] and the results line carry the verb', () => {
 	assert.deepEqual(r.snapshot().p[0][15], [40, 0]);
 	const rep = verbReport(r, h);
 	assert.ok(rep.line.startsWith(HERO_VERBS.ranger.name + ': '), rep.line);
+});
+
+// CEO review: every own weapon of Ведьма is echoed at the verb's share, including casts that compute damage from h.mods
+// (Путеводная звезда, Сияние, Грозовой свет, Маяк); a foreign weapon is not echoed.
+test('Отзвук: the double repeats every own weapon at 20% and no foreign one', () => {
+	const share = HERO_VERBS.witch.damage;
+	for (const id of ['bolt', 'prism', 'lantern', 'guide', 'glow', 'stormlight', 'beacon', 'whip']) {
+		const { r, h } = room('witch');
+		for (let i = 0; i < 2 * TICK_HZ; i++) { h.x = i * 2; h.movedT = r.time; r.tick(dt); }
+		const w = DUOS[id] ? { lvl: 3, t: 0, parts: DUOS[id].parts.map((p) => ({ id: p, lvl: 3, t: 0 })) } : { lvl: EVOS[id] ? 1 : 3, t: 0 };
+		h.weapons.set(id, w);
+		const d = doublePos(r, h);
+		for (let k = 0; k < 6; k++) { foe(r, h.x + 40 + k * 25, k * 12 - 30); foe(r, d.x + 40 + k * 25, k * 12 - 30); }
+		const hits = { own: [], echo: [] };
+		const hurt = r.hurtEnemy.bind(r);
+		r.hurtEnemy = (e, dmg, by, src) => { if (by === h && src?.weapon) (src.echo ? hits.echo : hits.own).push(dmg); return hurt(e, dmg, by, src); };
+		for (let i = 0; i < 4 * TICK_HZ; i++) { h.movedT = r.time; r.tick(dt); }
+		if (id === 'whip') { assert.equal(hits.echo.length, 0, 'a foreign weapon is not echoed'); continue; }
+		assert.ok(hits.own.length && hits.echo.length, `${id}: both hit (${hits.own.length}/${hits.echo.length})`);
+		// Each echo hit matches some own hit of the same kind at the verb's share (marks and crits aside: rounded set).
+		const own = new Set(hits.own.map((d) => Math.round(d * share * 100)));
+		const bad = hits.echo.filter((d) => !own.has(Math.round(d * 100)));
+		assert.ok(bad.length < hits.echo.length / 2, `${id}: echo ${[...new Set(bad)].slice(0, 4)} vs own ${[...new Set(hits.own)].slice(0, 4)}`);
+	}
 });
