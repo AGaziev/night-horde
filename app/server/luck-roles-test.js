@@ -26,7 +26,8 @@ assert.doesNotMatch(PASSIVES.luck.desc, /карточ/, 'Подкова no longe
 {
 	const { r, h } = setup([['luck', 5]]);
 	assert.ok(h.mods.luck > 0.5 && h.mods.fortune === 0);
-	const cards = rnd(0.5, () => r.makeChoices(h)).filter(plain);
+	// #232: the first own weapon of the run is floored at «Редкая» on purpose; it is not Подкова's doing.
+	const cards = rnd(0.5, () => r.makeChoices(h)).filter((c) => plain(c) && !c.native);
 	assert.ok(cards.length > 0 && cards.every((c) => c.rar === 0), 'Подкова: rarity untouched');
 }
 // Клевер moves rarity: the same draw gets rarer.

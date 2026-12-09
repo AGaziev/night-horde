@@ -425,7 +425,7 @@ assert.equal(PROTO, 41); // #208 wave 2: «Капкан» (`tug`)
 		tough(h);
 		h.relics.add('cloak');
 		h.cloakAt = 0;
-		h.perk.readyAt = Infinity; // the knight's own shield would take the needle first
+		h.verb.off = true; // the knight's own shield would take the needle first
 		h.x = lord.x + 120; h.y = lord.y;
 		force(r, lord, [[kind]]);
 		const got = dmgHits(r);
@@ -773,7 +773,7 @@ assert.equal(PROTO, 41); // #208 wave 2: «Капкан» (`tug`)
 		run(r, FINALE.lordSpawnWarn + 0.1);
 		lord.x = r.fin.cx; lord.y = r.fin.cy;
 		r.fin.phase = phase;
-		for (const h of r.heroes.values()) { h.hp = h.maxHp = 9999; h.iframes = 0; h.perk.readyAt = Infinity; }
+		for (const h of r.heroes.values()) { h.hp = h.maxHp = 9999; h.iframes = 0; h.verb.off = true; }
 		return [r, lord];
 	};
 	const froms = (r) => {

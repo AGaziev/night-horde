@@ -35,7 +35,7 @@ function paidSniper() {
 	const sniper = cohort.find((e) => e.ai === 'sniper');
 	sniper.x = sniper.y = 0; sniper.shotT = 0;
 	target.x = 550; target.y = 0;
-	heroes.forEach((h) => { h.weapons.clear(); h.perk.readyAt = Infinity; h.mods.critChance = 0; });
+	heroes.forEach((h) => { h.weapons.clear(); h.verb.off = true; h.mods.critChance = 0; });
 	return { hub, room, mode, messages, heroes, target, ward, sniper };
 }
 

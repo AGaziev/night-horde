@@ -9,7 +9,7 @@ function arena() {
 	for (let pid = 1; pid <= 3; pid++) r.addPlayer(pid, `P${pid}`, 'ranger');
 	r.start(); r.time = 100; r.enemies = [];
 	const heroes = [...r.heroes.values()];
-	for (const h of heroes) { h.x = h.y = 0; h.weapons.clear(); h.perk.readyAt = Infinity; h.mods.critChance = 0; }
+	for (const h of heroes) { h.x = h.y = 0; h.weapons.clear(); h.verb.off = true; h.mods.critChance = 0; }
 	return { r, heroes };
 }
 function pick(r, h, card) {

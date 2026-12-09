@@ -17,7 +17,7 @@ function room(heroes = ['knight']) {
 	r.enemies.length = 0;
 	r.time = 100;
 	// This suite isolates reactions from the hero passives.
-	for (const h of r.heroes.values()) h.perk.readyAt = Infinity;
+	for (const h of r.heroes.values()) h.verb.off = true;
 	return r;
 }
 function foe(r, x, y, type = 'brute') {

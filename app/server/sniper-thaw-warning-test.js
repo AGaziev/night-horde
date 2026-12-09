@@ -17,7 +17,7 @@ const dt = 1 / 30, W = ENEMIES.sniper.windup, FAN = ENEMIES.sniper.fan, eps = 1e
 function arena(kind, mode) {
 	const r = new Room('THAW', () => {}); r.setMode(mode); r.addPlayer(1, 'One', 'knight'); r.start();
 	r.enemies.length = 0; r.time = r.runLength * 2 / 3;
-	const h = r.heroes.get(1); h.weapons.clear(); h.perk.readyAt = Infinity; h.hp = h.maxHp = 1e9;
+	const h = r.heroes.get(1); h.weapons.clear(); h.verb.off = true; h.hp = h.maxHp = 1e9;
 	let e, center = { x: h.x, y: h.y };
 	if (kind === 'guard') {
 		r.updateOutposts([h]); center = r.outposts.posts[0]; h.x = center.x; h.y = center.y; r.updateOutposts([h]);

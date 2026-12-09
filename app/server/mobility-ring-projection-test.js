@@ -19,7 +19,7 @@ for(const aPid of[1,2])for(const reverse of[false,true])for(const shortLife of[f
 });
 for(const previous of[false,true])test(`invalid world start is projected without sweeping its discarded prefix, previous${previous}`,()=>{
  const r=new Room('WORLD-PROJECTION',()=>{});r.addPlayer(1,'P','witch');r.start();r.spawn=()=>{};r.breakAround=()=>{};r.events.next=Infinity;
- const h=r.heroes.get(1);Object.assign(h,{x:100010,y:0,hp:100,maxHp:100,iframes:0,ward:0});h.weapons.clear();h.perk.readyAt=Infinity;
+ const h=r.heroes.get(1);Object.assign(h,{x:100010,y:0,hp:100,maxHp:100,iframes:0,ward:0});h.weapons.clear();h.verb.off=true;
  if(previous)h.hostilePos={x:100000,y:0};else delete h.hostilePos;
  r.hostile.push({id:r.nextId++,x:100030,y:0,vx:0,vy:0,life:1,dmg:8,from:'spitter:shot'});
  r.handle(1,{t:'dash',x:1,y:0,run:r.runLog.id,request:1,expiresAt:Date.now()+1500});r.step(1/30);

@@ -1,11 +1,12 @@
 import { supportStats } from './support.js';
+import { verbReport } from './hero-verbs.js';
 import { compareDaily, dailyKey, dailyLabel } from '../public/shared/daily.js';
 // Run telemetry and a bounded archive of completed runs.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {
-	GAME_VERSION, HEROES, ENEMIES, ENEMY_TYPES, weaponDef, enemyHpScale, enemyDmgScale, REACTIONS, RARITIES, modeOf,
+	GAME_VERSION, HEROES, HERO_VERBS, ENEMIES, ENEMY_TYPES, weaponDef, enemyHpScale, enemyDmgScale, REACTIONS, RARITIES, modeOf,
 	SPECIALS, EVENTS, EVENT_INDEX, ALTAR_DEALS, MAX_WEAPONS, MAX_PASSIVES, OVERCLOCKS, WEAPONS, PASSIVES, RELICS,
 	DUOS, DUO_IDS, isRuleDuo,
 } from '../public/shared/content.js';
@@ -47,6 +48,8 @@ const newNet = () => ({ lastInput: null, gapFrom: null, rtt: null, rttAt: null, 
 
 const r1 = (v) => Math.round(v * 10) / 10;
 const SRC_NAMES = {
+	// #232 hero verbs; perk_* — older logs.
+	...Object.fromEntries(Object.entries(HERO_VERBS).map(([id, v]) => ['verb_' + id, v.name])),
 	perk_witch: 'Эхо атаки', perk_ranger: 'Бросок на ходу', perk_smith: 'Удар молота',
 	perk_stormcaller: 'Разряд', perk_alchemist: 'Осадок', perk_spearmaiden: 'Прокол',
 	burn: 'Поджог', ember: 'Уголёк', blast: 'Взрывы', cracker: 'Хлопушки', star: 'Падающая звезда', other: 'Прочее' };
@@ -526,7 +529,7 @@ export class RunLog {
 			const taken = Object.fromEntries(Object.entries(p.taken).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, Math.round(v)]));
 			return {
 				pid: h.pid, name: h.name, hero: h.hero, heroName: HEROES[h.hero]?.name ?? h.hero, level: h.level,
-				kills: h.kills, dmg: Math.round(h.dmg), dmgBy, support: supportStats(h), supportDamage: Math.round(h.supportDamage), taken, takenTotal: Math.round(Object.values(p.taken).reduce((s, v) => s + v, 0)),
+				kills: h.kills, dmg: Math.round(h.dmg), dmgBy, ...(h.verb ? { verb: verbReport(room, h) } : {}), support: supportStats(h), supportDamage: Math.round(h.supportDamage), taken, takenTotal: Math.round(Object.values(p.taken).reduce((s, v) => s + v, 0)),
 				downs: p.downs, ups: p.ups, minHp: Math.round(Math.max(0, p.minHp)), minHpAt: r1(p.minHpT), maxHp: h.maxHp,
 				duos: p.duos, ...(p.duoGain ? { duoGain: p.duoGain } : {}), evos: p.evos, rarity: p.rar,
 				...(room.isHorde ? {} : { ach: room.runAchievements?.(h, win) }),
@@ -655,7 +658,7 @@ function resultsCard(log, heroes, telemetry) {
 		const hit = h?.bestHit ?? [0, null, 0];
 		return {
 			pid: t.pid ?? i + 1, name: t.name, hero: t.hero, heroName: t.heroName ?? HEROES[t.hero]?.name ?? t.hero,
-			level: t.level, kills: t.kills, dmg: t.dmg, maxHp: t.maxHp,
+			level: t.level, kills: t.kills, dmg: t.dmg, maxHp: t.maxHp, verb: t.verb?.line ?? null, // #232
 			weapons: (t.dmgBy ?? []).slice(0, 8).map((d) => [d.name, d.dmg, d.pct]),
 			// #151: items carried at the end (taken ones, a spent totem too) with the active item's uses: [icon, name, uses].
 			items: (t.build?.relics ?? []).map((id) => [RELICS[id]?.icon ?? '', RELICS[id]?.name ?? id, t.uses?.[id] ?? 0]),

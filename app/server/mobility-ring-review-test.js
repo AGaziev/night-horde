@@ -4,7 +4,7 @@ import {Room} from './game.js';
 import {stepMobility,dashContactTime} from './mobility.js';
 import {PLAYER_RADIUS,ENEMIES} from '../public/shared/content.js';
 const dt=1/30;
-function room(n=1){const r=new Room('CLIP',()=>{});for(let i=1;i<=n;i++)r.addPlayer(i,'P'+i,'witch');r.start();r.spawn=()=>{};r.breakAround=()=>{};r.events.next=Infinity;for(const h of r.heroes.values()){Object.assign(h,{x:0,y:0,hp:100,maxHp:100,iframes:0,ward:0});h.weapons.clear();h.perk.readyAt=Infinity;}return r;}
+function room(n=1){const r=new Room('CLIP',()=>{});for(let i=1;i<=n;i++)r.addPlayer(i,'P'+i,'witch');r.start();r.spawn=()=>{};r.breakAround=()=>{};r.events.next=Infinity;for(const h of r.heroes.values()){Object.assign(h,{x:0,y:0,hp:100,maxHp:100,iframes:0,ward:0});h.weapons.clear();h.verb.off=true;}return r;}
 function dash(r,h,x=1,y=0){r.handle(h.pid,{t:'dash',x,y,run:r.runLog.id,request:1,expiresAt:Date.now()+1500});}
 test('CEO55-r11 ring clip keeps true55% travel and stationary remainder against review Lord trajectory',()=>{
  const r=room(),h=r.heroes.get(1);h.x=404;r.fin={cx:0,cy:0,r:440};dash(r,h);stepMobility(r,dt);

@@ -53,7 +53,7 @@ for (const mode of ['night', 'lunch']) for (const n of [1, 2, 4, 8]) {
 	const { r, h } = setup();
 	const e = r.spawnEnemy('skel', [h], 1);
 	Object.assign(e, { x: 100, y: 0, speed: 0 });
-	h.weapons.clear(); h.perk.readyAt = Infinity; const hp = h.hp;
+	h.weapons.clear(); h.verb.off = true; const hp = h.hp;
 	r.spawn = () => {}; r.breakAround = () => {}; r.events.next = Infinity;
 	action(r, 1, { x: 1, y: 0 });
 	for (let i = 0; i < 5; i++) r.step(1 / 30);
@@ -64,7 +64,7 @@ for (const mode of ['night', 'lunch']) for (const n of [1, 2, 4, 8]) {
 for (const endY of [22, 30]) {
 	const { r, h } = setup();
 	const dt = 1 / 30, hp = h.hp, speed = ENEMIES.spitter.shotSpeed;
-	h.perk.readyAt = Infinity;
+	h.verb.off = true;
 	r.hostile.push({ id: 9002, x: 30, y: endY - speed * dt, vx: 0, vy: speed, life: 5, dmg: 9, from: 'spitter:shot' });
 	action(r, 1, { x: 1, y: 0 }); stepMobility(r, dt);
 	r.updateHostile(dt);
@@ -87,7 +87,7 @@ console.log('Mobility: bounded travel, authority, cooldown, pause, packet epochs
  r.updateHostile(1 / 30);
  assert.equal(h.hp, hp - 9, 'dash cannot cross a projectile endpoint without damage');
  assert.equal(r.hostile.length, 0);
- assert.equal(r.snapshot().p[0].length, 15, 'mobility metadata does not change the player row');
+ assert.equal(r.snapshot().p[0].length, 16, 'mobility metadata does not change the player row');
  const before = h.moveEpoch;
  r.resync(1);
  assert.equal(h.moveEpoch, before, 'reconnect preserves the server-owned dash epoch');

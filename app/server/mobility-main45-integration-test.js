@@ -8,7 +8,7 @@ function scene(ids=[1,2,3],order=[0,1,2]) {
  for(const pid of ids)r.addPlayer(pid,'P'+pid,'witch');
  r.start();r.time=1;r.spawn=()=>{};r.events.next=Infinity;r.breakAround=()=>{};
  const h=ids.map(pid=>r.heroes.get(pid));
- for(const p of h){Object.assign(p,{x:0,y:0,hp:100,maxHp:100,iframes:0,ward:0});p.weapons.clear();p.perk.readyAt=Infinity;}
+ for(const p of h){Object.assign(p,{x:0,y:0,hp:100,maxHp:100,iframes:0,ward:0});p.weapons.clear();p.verb.off=true;}
  r.heroes=new Map(order.map(i=>[ids[i],h[i]]));return{r,a:h[0],b:h[1],d:h[2]};
 }
 function fire(r,x=-10,y=0,aim=50) {
@@ -36,7 +36,7 @@ for(const ordinaryPid of [1,2])for(const dasherFirst of [false,true])for(const p
 for(const ordinaryPid of [1,2])for(const dasherFirst of [false,true])for(const protection of ['none','ward','shield','short','frame'])test(`main45 early interception cannot reopen a past fallback, pid${ordinaryPid}/dashFirst${dasherFirst}/${protection}`,()=>{
  const {r,a,b,d}=scene([ordinaryPid,3,3-ordinaryPid],dasherFirst?[2,0,1]:[0,2,1]);b.x=1000;d.x=23.65836;a.hp=4;
  if(protection==='ward')d.ward=1;
- if(protection==='shield'){d.hero='knight';d.perk.readyAt=0;}
+ if(protection==='shield'){d.hero='knight';d.verb.off=false;d.verb.shield=1;}
  if(protection==='short')d.iframes=.012;
  if(protection==='frame')d.iframes=dt;
  fire(r,-10,20);const early=fire(r);early.dmg=3;early.from='test:early';
@@ -47,7 +47,7 @@ for(const ordinaryPid of [1,2])for(const dasherFirst of [false,true])for(const p
  assert.ok(Math.abs(d.iframes-(protection==='frame'?0:.4-dt+lateAt))<1e-8);
  assert.equal(r.runLog.p.get(d.pid).taken['test:early'],undefined,'already intercepted shot has no retroactive fallback');
  if(protection==='ward')assert.equal(d.ward,0);
- if(protection==='shield')assert.ok(d.perk.readyAt>r.time);
+ if(protection==='shield')assert.ok(d.verb.shield<1);
 });
 test('main45 unified timeline keeps lower-pid tie and actual dash path-only contact',()=>{
  const {r,a,b,d}=scene([2,3,1],[2,0,1]);b.x=1000;a.x=0;d.x=10;

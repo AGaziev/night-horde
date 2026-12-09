@@ -141,7 +141,7 @@ for(const [initialSeed,sx] of [[19,1],[101,-1]]) {
  try {
   const {r,hs}=setup(8);
   r.peaks=[];r.bossAt=[];r.nextEliteT=r.nextInvasionT=Infinity;r.events.next=Infinity;
-  hs.forEach((h,i)=>{h.x=sx*(100000-i*20);h.y=-100000+i*30;h.perk.readyAt=Infinity;if(i===7){h.st=1;h.hp=0;}});
+  hs.forEach((h,i)=>{h.x=sx*(100000-i*20);h.y=-100000+i*30;h.verb.off=true;if(i===7){h.st=1;h.hp=0;}});
   r.time=r.runLength*2/3-.02;r.tick(.01);r.tick(.02);
   for(let i=0;i<8&&r.outposts.posts.length<9;i++)r.tick(1);
   assert.equal(r.outposts.posts.length,9,'crowded corner fallback finds all finite targets');

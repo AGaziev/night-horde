@@ -27,7 +27,7 @@ function checkSnapshot(s) {
 	assert.ok(isInt(s.k));
 	assert.ok(Array.isArray(s.p));
 	for (const p of s.p) {
-		assert.equal(p.length, 15);
+		assert.equal(p.length, 16); // #232: [15] is the verb row
 		assert.ok(p[14] === 0 || p[14] === 1, 'hero shield');
 		assert.ok(isInt(p[13]) && p[13] >= 0, 'ward charges');
 		for (let i = 0; i < 10; i++) assert.ok(isInt(p[i]), `p[${i}] int`);
@@ -228,7 +228,7 @@ assert.deepEqual(stats.errs, ['Начать игру может только х�
 // --- game over + again ---
 for (const h of room.heroes.values()) {
 	h.ward = 0;
-	h.perk.readyAt = Infinity; // test game over, independent of the hero shield
+	h.verb.off = true; // test game over, independent of the hero shield
 	room.hurtPlayer(h, 1e9);
 }
 room.tick(dt);

@@ -23,7 +23,7 @@ const LATENCY = 0.06, T0 = 100, eps = 1e-6, idle = { vector: () => ({ x: 0, y: 0
 function arena(kind, mode) {
 	const r = new Room('LOWFPS', () => {}); r.setMode(mode); r.addPlayer(1, 'One', 'knight'); r.start();
 	r.enemies.length = 0; r.time = r.runLength * 2 / 3;
-	const h = r.heroes.get(1); h.weapons.clear(); h.perk.readyAt = Infinity; h.hp = h.maxHp = 1e9;
+	const h = r.heroes.get(1); h.weapons.clear(); h.verb.off = true; h.hp = h.maxHp = 1e9;
 	let e;
 	if (kind === 'guard') {
 		r.updateOutposts([h]); const post = r.outposts.posts[0]; h.x = post.x; h.y = post.y; r.updateOutposts([h]);

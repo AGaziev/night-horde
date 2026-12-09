@@ -6,7 +6,7 @@ import {runStore} from './runlog.js';
 import {EVOS,HOSTILE_R,PLAYER_RADIUS} from '../public/shared/content.js';
 const dt=1/30,results=[];
 function equip(r,h,id){h.weapons.set('ward',{lvl:5,t:0});h.passives.set(EVOS.bastion.requires,1);h.offer=[r.evoCard(h,id)];r.sendOffer(h);r.handle(h.pid,{t:'pick',i:0,offerEpoch:h.offerEpoch});assert.ok(h.weapons.has(id));r.updateWeapon(h,id,h.weapons.get(id),dt);}
-function arena(mode){const r=new Room('GIFT-CHAIN',()=>{});r.setMode(mode);for(let i=1;i<=3;i++)r.addPlayer(i,'P'+i,'ranger');r.start();r.time=100;r.enemies=[];r.spawn=()=>{};r.events.next=Infinity;const[a,b,c]=r.heroes.values();for(const h of[a,b,c]){h.hp=h.maxHp=100;h.weapons.clear();h.perk.readyAt=Infinity;h.x=0;h.y=0;}a.x=b.x=60;a.y=b.y=80;equip(r,a,'bastion');equip(r,b,'bastion');return{r,a,b,c};}
+function arena(mode){const r=new Room('GIFT-CHAIN',()=>{});r.setMode(mode);for(let i=1;i<=3;i++)r.addPlayer(i,'P'+i,'ranger');r.start();r.time=100;r.enemies=[];r.spawn=()=>{};r.events.next=Infinity;const[a,b,c]=r.heroes.values();for(const h of[a,b,c]){h.hp=h.maxHp=100;h.weapons.clear();h.verb.off=true;h.x=0;h.y=0;}a.x=b.x=60;a.y=b.y=80;equip(r,a,'bastion');equip(r,b,'bastion');return{r,a,b,c};}
 function shot(r,id,h,at,dmg){return{id,x:h.x-HOSTILE_R-PLAYER_RADIUS-600*(at-r.time),y:h.y,vx:600,vy:0,life:1,dmg,from:'gift-chain'};}
 const token=g=>g?{owner:g.owner.pid,grantedAt:g.grantedAt??null,until:g.until}:null;
 export function chainScene({mode='night',same=false,outside=false,donorAt=107.988,receiverAt=107.995,reverse=false,duplicate=false}={}){

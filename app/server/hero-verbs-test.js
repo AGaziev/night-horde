@@ -1,0 +1,200 @@
+// #232: every hero has a verb — the mechanics behind «Рубеж», «Отзвук», «Гон», «Таранный рывок», «Сеть», «Колокол»,
+// «Горн» and «Полевая лаборатория», charged only by the hero's own weapons.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Room } from './game.js';
+import { HEROES, HERO_VERBS, HERO_PERKS, WEAPONS, EVOS, RARITIES, TICK_HZ } from '../public/shared/content.js';
+import { isNative, isNativeCard, coverMul, doublePos, castCdMul, verbDash, verbRow, verbReport, reforgeCard, onVerbHit,
+	onHeroHurt, colourLabs, VERB_SRC } from './hero-verbs.js';
+
+const dt = 1 / TICK_HZ;
+
+function room(...heroes) {
+	const r = new Room('VERB', () => {});
+	heroes.forEach((hero, i) => r.addPlayer(i + 1, 'P' + (i + 1), hero));
+	r.start();
+	r.enemies.length = 0;
+	r.time = 100;
+	r.spawn = () => {};
+	r.nextEliteT = r.nextInvasionT = Infinity;
+	r.peaks = [];
+	const hs = heroes.map((_, i) => r.heroes.get(i + 1));
+	for (const h of hs) { h.x = h.y = 0; h.weapons.clear(); h.iframes = 0; h.movedT = r.time; }
+	return { r, h: hs[0], hs };
+}
+
+function foe(r, x, y, hp = 1e6) {
+	const e = r.spawnEnemy('ghoul', [...r.heroes.values()], 1);
+	Object.assign(e, { x, y, hp, maxHp: hp, speed: 0, dmg: 0 });
+	r.rebuildGrid();
+	return e;
+}
+
+const tick = (r, n = 1) => { for (let i = 0; i < n; i++) r.tick(dt); };
+
+test('every hero has a verb with a name, a line and an own family of real weapons', () => {
+	assert.deepEqual(Object.keys(HERO_VERBS).sort(), Object.keys(HEROES).sort());
+	for (const [id, v] of Object.entries(HERO_VERBS)) {
+		assert.ok(v.name && v.line && v.desc, id);
+		assert.ok(v.family.includes(HEROES[id].weapon), `${id}: the start weapon is own`);
+		for (const w of v.family) assert.ok(WEAPONS[w], `${id}: ${w} exists`);
+		assert.equal(HERO_PERKS[id].name, v.name, 'the old perk name follows the verb');
+	}
+});
+
+test('own weapons: family, duos with an own part, evolutions, Заклинательница shock, Звонарь Камертон', () => {
+	assert.ok(isNative('knight', 'whip'));
+	assert.ok(!isNative('knight', 'bolt'));
+	const evo = Object.keys(EVOS).find((id) => EVOS[id].from === 'whip');
+	if (evo) assert.ok(isNative('knight', evo), 'an evolution of Клинок is own');
+	const shock = Object.keys(WEAPONS).find((id) => id !== 'lightning' && WEAPONS[id].tags?.includes('shock'));
+	if (shock) assert.ok(isNative('stormcaller', shock), 'any shock weapon is own for Заклинательница');
+	assert.ok(isNative('herald', 'tuning') && !isNativeCard('herald', 'tuning'), 'Камертон charges the bell but is not a weapon card');
+});
+
+test('Страж «Рубеж»: standing makes a stance, allies in the ring take −20%, the stance outlives a short step', () => {
+	const { r, hs: [k, ally] } = room('knight', 'witch');
+	ally.x = 100; ally.movedT = r.time;
+	k.movedT = r.time - 1;
+	tick(r);
+	assert.ok(k.verb.stance, 'stance after standing still');
+	assert.equal(coverMul(r, ally), 1 - HERO_VERBS.knight.allyDr);
+	ally.x = 500;
+	assert.equal(coverMul(r, ally), 1, 'outside the ring');
+	k.movedT = r.time + 10; // moving again
+	tick(r, Math.floor(HERO_VERBS.knight.stanceHold * TICK_HZ) - 2);
+	assert.ok(k.verb.stance, 'the stance holds for a short step');
+	tick(r, 6);
+	assert.ok(!k.verb.stance, 'the stance ends after the hold');
+});
+
+test('Страж: the shield charges faster in the stance and pushes enemies once a second', () => {
+	const { r, h } = room('knight');
+	h.movedT = r.time - 1;
+	h.verb.shield = 0;
+	tick(r, Math.ceil(HERO_VERBS.knight.shieldStance * TICK_HZ) + 2);
+	assert.ok(h.verb.shield >= 1, 'charged in the stance');
+	const e = foe(r, 60, 0);
+	tick(r);
+	assert.ok(e.x > 60, `pushed out: ${e.x}`);
+});
+
+test('Ведьма «Отзвук»: the double stands where she was 1.5 s ago and its damage is credited to the verb', () => {
+	const { r, h } = room('witch');
+	for (let i = 0; i < 2 * TICK_HZ; i++) { h.x = i * 2; h.movedT = r.time; r.tick(dt); }
+	const d = doublePos(r, h);
+	assert.ok(Math.abs(d.x - (2 * TICK_HZ - 1.5 * TICK_HZ) * 2) <= 4, `double at ${d.x}, hero at ${h.x}`);
+	h.weapons.set('bolt', { lvl: 3, t: 0 });
+	foe(r, h.x + 80, 0); foe(r, d.x - 60, 0);
+	tick(r, 3 * TICK_HZ);
+	assert.ok((h.dmgBy.verb_witch ?? 0) > 0, 'the double hit someone');
+	assert.ok(h.dmgBy.verb_witch < h.dmgBy.bolt, 'and weaker than the witch herself');
+});
+
+test('Следопыт «Гон»: running fills the chase, a full chase speeds own weapons only', () => {
+	const { r, h } = room('ranger');
+	for (let i = 0; i < 5 * TICK_HZ; i++) { h.movedT = r.time; r.tick(dt); }
+	assert.equal(h.verb.gauge, HERO_VERBS.ranger.full);
+	assert.equal(castCdMul(r, h, 'knives'), HERO_VERBS.ranger.cdMul);
+	assert.equal(castCdMul(r, h, 'bolt'), 1);
+	h.movedT = r.time - 5;
+	tick(r, TICK_HZ);
+	assert.ok(h.verb.gauge < HERO_VERBS.ranger.full, 'standing drains it');
+});
+
+test('Копейщица «Таранный рывок»: the dash pierces the line, each next foe hurts more, hits refund the dash', () => {
+	const { r, h } = room('spearmaiden');
+	const a = foe(r, 60, 0), b = foe(r, 140, 0), off = foe(r, 60, 120);
+	h.dash = { x: 1, y: 0 };
+	h.dashCooldown = 8; h.dashReadyAt = r.time + 8;
+	const ready = h.dashReadyAt;
+	verbDash(r, h);
+	const da = a.maxHp - a.hp, db = b.maxHp - b.hp;
+	assert.ok(da > 0 && db > da, `ram grows: ${da} → ${db}`);
+	assert.equal(off.hp, off.maxHp, 'off the line');
+	assert.ok(h.dashReadyAt < ready && h.dashReadyAt >= r.time + HERO_VERBS.spearmaiden.floor - 1e-9, 'refund, not below the floor');
+	assert.ok(Math.abs((ready - h.dashReadyAt) - (8 - h.dashCooldown)) < 1e-9, 'cooldown moves with readyAt');
+});
+
+test('Заклинательница «Сеть»: own hits charge foes, charges arc between each other, the dash closes the net', () => {
+	const { r, h } = room('stormcaller');
+	const a = foe(r, 100, 0), b = foe(r, 180, 0);
+	const src = { weapon: 'lightning', tags: ['shock'] };
+	onVerbHit(r, h, a, 1, src); onVerbHit(r, h, b, 1, src);
+	assert.deepEqual(verbRow(r, h), [2, 0]);
+	h.verb.arcAt = 0;
+	tick(r);
+	assert.ok(a.hp < a.maxHp && b.hp < b.maxHp, 'arc between two charged foes');
+	const before = a.hp;
+	h.dash = { x: 1, y: 0 };
+	verbDash(r, h);
+	assert.ok(a.hp < before, 'the dash closes the net');
+	assert.equal(verbRow(r, h)[0], 0, 'the net is spent');
+});
+
+test('Звонарь «Колокол»: own hits fill the bell, the dash tolls — heals and speeds allies', () => {
+	const { r, hs: [b, ally] } = room('herald', 'witch');
+	ally.x = 100; ally.hp = ally.maxHp - 40;
+	for (let i = 0; i < HERO_VERBS.herald.max; i++) onVerbHit(r, b, foe(r, 900 + i * 40, 900), 1, { weapon: 'aura' });
+	assert.equal(b.verb.bell, HERO_VERBS.herald.max);
+	b.dash = { x: 1, y: 0 };
+	verbDash(r, b);
+	assert.equal(b.verb.bell, 0);
+	assert.ok(ally.hp > ally.maxHp - 40, 'healed');
+	assert.ok(ally.verbHasteT > r.time && castCdMul(r, ally, 'bolt') === HERO_VERBS.herald.haste, 'hasted');
+	onVerbHit(r, b, foe(r, 900, 0), 1, { weapon: 'bolt' });
+	assert.equal(b.verb.bell, 0, 'a foreign weapon does not ring the bell');
+});
+
+test('Кузнец «Горн»: hits taken heat the forge, a full forge strikes an anvil and reforges the next own card', () => {
+	const { r, h } = room('smith');
+	const e = foe(r, 60, 0);
+	for (let i = 0; i < Math.ceil(HERO_VERBS.smith.full / HERO_VERBS.smith.perHit); i++) onHeroHurt(r, h);
+	assert.ok(e.hp < e.maxHp, 'anvil damage');
+	assert.equal(h.verb.reforge, 1);
+	const card = { kind: 'weapon', id: 'bomb' };
+	assert.equal(reforgeCard(h, card, 0, RARITIES.length - 1), 1);
+	assert.equal(h.verb.reforge, 0, 'spent');
+	assert.equal(reforgeCard(h, { kind: 'weapon', id: 'bomb' }, 0, RARITIES.length - 1), 0, 'once per anvil');
+});
+
+test('Алхимик «Полевая лаборатория»: own puddles become labs, any ally element colours them', () => {
+	const { r, h } = room('alchemist');
+	const z = { id: r.nextId++, owner: h, x: 0, y: 0, r: 60, life: 2, dmg: 5, tick: 0.5, t: 0, slow: 0, src: { weapon: 'flask' } };
+	r.puddles.push(z);
+	tick(r);
+	assert.ok(z.lab && z.life > 2, 'a lab lives longer');
+	assert.equal(z.slow, HERO_VERBS.alchemist.slow, 'a lab slows');
+	const e = foe(r, 10, 0);
+	colourLabs(r, e, { weapon: 'fireball', tags: ['fire'] });
+	assert.equal(z.elem, 'fire');
+	assert.equal(z.slow, HERO_VERBS.alchemist.slow, 'fire does not take the slow away');
+	assert.ok(z.burn > 0);
+	h.dash = { x: 1, y: 0 };
+	const n = r.puddles.length;
+	verbDash(r, h);
+	assert.ok(r.puddles.length > n && r.puddles.at(-1).src === VERB_SRC.alchemist, 'the dash spills lab puddles');
+});
+
+test('offers: own weapon cards carry the badge and the first own weapon comes at least «Редкая»', () => {
+	let seen = 0;
+	for (let i = 0; i < 60; i++) {
+		const { r, h } = room('knight');
+		h.weapons.set('whip', { lvl: 1, t: 0 });
+		h.startWeapon = 'whip';
+		for (const c of r.makeChoices(h)) {
+			if (c.kind !== 'weapon') continue;
+			assert.equal(!!c.native, isNativeCard('knight', c.id), c.id);
+			if (c.native && !h.weapons.has(c.id)) { seen++; assert.ok(c.rar >= 1, `${c.id} rar ${c.rar}`); }
+		}
+	}
+	assert.ok(seen > 0, 'own new weapons are offered');
+});
+
+test('snapshot row [15] and the results line carry the verb', () => {
+	const { r, h } = room('ranger');
+	h.verb.gauge = 40;
+	assert.deepEqual(r.snapshot().p[0][15], [40, 0]);
+	const rep = verbReport(r, h);
+	assert.ok(rep.line.startsWith(HERO_VERBS.ranger.name + ': '), rep.line);
+});

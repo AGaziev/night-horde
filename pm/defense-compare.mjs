@@ -6,7 +6,7 @@ const ids=Object.keys(DUOS).filter(id=>DUOS[id].parts.includes('ward')||id==='ce
 for(const id of ids)for(const setup of ['parts','fusion']) {
  Math.random=seeded(1);
  const r=new Room('DEF',()=>{});r.addPlayer(1,'Support','knight');r.addPlayer(2,'Ally','ranger');r.start();r.time=100;r.enemies=[];
- const h=r.heroes.get(1),ally=r.heroes.get(2);Object.assign(h,{x:0,y:0,hp:1000,maxHp:1000});Object.assign(ally,{x:0,y:0,hp:500,maxHp:1000});h.perk.readyAt=ally.perk.readyAt=Infinity;
+ const h=r.heroes.get(1),ally=r.heroes.get(2);Object.assign(h,{x:0,y:0,hp:1000,maxHp:1000});Object.assign(ally,{x:0,y:0,hp:500,maxHp:1000});h.verb.off=ally.verb.off=true;
  h.weapons=new Map((setup==='fusion'?[[id,1]]:DUOS[id].parts.map(p=>[p,3])).map(([w,lvl])=>[w,{lvl,t:0}]));
  const e=r.spawnEnemy('brute',[h],1);Object.assign(e,{x:50,y:0,hp:1e9,maxHp:1e9,speed:0,dmg:0});let incoming=0;
  for(let frame=0;frame<900;frame++){

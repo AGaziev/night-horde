@@ -8,7 +8,7 @@ function setup({ dash = true, shots = 1, ax = 0, bx = 17.50166666666667, reverse
  for (let pid = 1; pid <= 3; pid++) r.addPlayer(pid, 'P' + pid, 'witch');
  r.start(); r.time = 1; r.spawn = () => {}; r.breakAround = () => {}; r.events.next = Infinity;
  const [a,b,c] = [1,2,3].map(pid => r.heroes.get(pid));
- for (const h of [a,b,c]) { Object.assign(h, {x:0,y:0,hp:100,maxHp:100,iframes:0,ward:0}); h.weapons.clear(); h.perk.readyAt = Infinity; }
+ for (const h of [a,b,c]) { Object.assign(h, {x:0,y:0,hp:100,maxHp:100,iframes:0,ward:0}); h.weapons.clear(); h.verb.off = true; }
  a.x = ax; b.x = bx; c.x = competing ? 50 : 1000;
  if (reverse) r.heroes = new Map([[2,b],[1,a],[3,c]]);
  const source = r.spawnEnemy('spitter', [a,b,c], 1); Object.assign(source, {x:-10,y:0});
@@ -61,12 +61,12 @@ for (const protection of ['iframes', 'ward', 'shield']) test(`fresh fallback pre
  a.hp=1;
  if(protection==='iframes') b.iframes=1;
  if(protection==='ward') b.ward=1;
- if(protection==='shield') { b.hero='knight'; b.perk.readyAt=0; }
+ if(protection==='shield') { b.hero='knight'; b.verb.off=false;b.verb.shield=1; }
  const ids=r.hostile.map(s=>s.id);
  r.step(dt);
  assert.equal(a.st,1); assert.equal(b.hp,100); assert.equal(c.hp,100);
  assert.equal(r.hostile.length,0);
  for(const id of ids) assert.equal(r.fx.filter(f=>f[0]==='epend'&&f[1]===id).length,1);
  if(protection==='ward') assert.equal(b.ward,0);
- if(protection==='shield') assert.ok(b.perk.readyAt>r.time);
+ if(protection==='shield') assert.ok(b.verb.shield<1);
 });
