@@ -472,12 +472,12 @@
       96
     ],
     "frames": 6,
-    "fps": 6,
+    "fps": 8,
     "anchor": [
       48,
-      92
+      90
     ],
-    "bodyRadius": 18,
+    "bodyRadius": 17,
     "attackFrames": [
       4,
       5
