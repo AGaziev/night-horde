@@ -43,7 +43,7 @@ try {
 	// The real lobby markup: every setting sits inside the panel, the personal picks stay outside.
 	const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
 	const panel = html.slice(html.indexOf('<details id="lobby-settings"'), html.indexOf('</details>'));
-	for (const id of ['lobby-ruleset', 'lobby-pve-mode', 'lobby-mode', 'lobby-map', 'lobby-daily', 'lobby-late']) assert.ok(panel.includes(`id="${id}"`), `${id} is inside «Настройки сессии»`);
+	for (const id of ['lobby-ruleset', 'lobby-pve-mode', 'lobby-mode', 'lobby-map', 'lobby-daily', 'lobby-open', 'lobby-late']) assert.ok(panel.includes(`id="${id}"`), `${id} is inside «Настройки сессии»`);
 	for (const id of ['lobby-role-box', 'lobby-hero-box', 'lobby-players', 'lobby-ready']) assert.ok(!panel.includes(`id="${id}"`), `${id} stays outside the panel`);
 	assert.match(panel, /<summary>[\s\S]*Настройки сессии/);
 	assert.ok(!/<details id="lobby-settings"[^>]*\sopen/.test(html), 'the panel is folded in the markup');
@@ -124,6 +124,35 @@ try {
 	settings.open = true;
 	ui.show('lobby');
 	assert.equal(settings.open, true, 'show() of the open lobby keeps the host where they are');
+	// #133: open or closed room. The host toggles it in the panel; guests read it in the conditions line;
+	// the menu list keeps a closed room visible but without a «Войти» button to press.
+	ui.lastConditions = null;
+	const open = node('lobby-open');
+	ui.renderLobby(lobby, 1);
+	assert.equal(open.checked, true, 'open by default, also for a server that sends no flag');
+	assert.equal(open.disabled, false, 'the host can close it');
+	assert.match(node('lobby-open-hint').textContent, /Войти может любой/);
+	ui.renderLobby({ ...lobby, open: false }, 1);
+	assert.equal(open.checked, false);
+	assert.match(node('lobby-open-hint').textContent, /не войдут ни в лобби, ни в забег/);
+	assert.equal(node('lobby-settings-conditions').textContent, 'Вместе против ночи · Полная ночь · 15 мин · Гиблая топь · Закрытая комната');
+	ui.renderLobby(lobby, 2);
+	ui.renderLobby({ ...lobby, open: false }, 2);
+	assert.equal(line.textContent, 'Вместе против ночи · Полная ночь · 15 мин · Гиблая топь · Закрытая комната', 'the guest reads it');
+	assert.ok(line.classList.contains('lobby-conditions-changed'), 'and the change flashes');
+	assert.equal(open.disabled, true, 'a guest cannot toggle it');
+	assert.equal(lobbyConditions({ ...horde, open: false }), 'Орда против героев · 15 мин · Закрытая комната');
+	const joined = [];
+	ui.renderRooms([{ code: 'OPEN', host: 'A', players: 1, mode: 'night', map: 'field' }, { code: 'SHUT', host: 'B', players: 1, mode: 'night', map: 'field', open: false }], (c) => joined.push(c));
+	const [openRow, shutRow] = node('menu-rooms').children;
+	const button = (row) => row.children.at(-1);
+	assert.equal(button(openRow).disabled, false, 'an open room (or an old server without the flag) keeps «Войти»');
+	assert.equal(button(shutRow).disabled, true, 'a closed room cannot be entered from the list');
+	assert.equal(button(shutRow).textContent, 'Закрыта');
+	assert.ok(shutRow.textContent.includes('Закрытая комната'), 'and says why');
+	button(openRow).listeners.click();
+	assert.deepEqual(joined, ['OPEN']);
+
 	// #134: joining the running game. The host toggles it; guests read only a forbidden entry in the line;
 	// the Horde never takes latecomers, so the toggle is hidden there.
 	ui.lastConditions = null;
@@ -148,7 +177,10 @@ try {
 	assert.equal(lateBox.hidden, true, 'no toggle in the Horde');
 	assert.equal(lobbyConditions({ ...horde, lateJoin: false }), 'Орда против героев · 15 мин', 'the Horde line stays as it is');
 
-	console.log('lobby settings client: late join toggle (#134), host panel folded/kept open/folded by countdown and entry, guest line without pickers, live line only on change with a flash, Daily, Horde, host handover: OK');
+	// Both doors shut: the line names the closed room first, then the closed run.
+	assert.equal(lobbyConditions({ ...lobby, open: false, lateJoin: false }), 'Вместе против ночи · Полная ночь · 15 мин · Гиблая топь · Закрытая комната · Вход после старта закрыт');
+
+	console.log('lobby settings client: open/closed room (#133), late join toggle (#134) and both, host panel folded/kept open/folded by countdown and entry, guest line without pickers, live line only on change with a flash, Daily, Horde, host handover: OK');
 } finally {
 	if (oldDocument) Object.defineProperty(globalThis, 'document', oldDocument); else delete globalThis.document;
 	if (oldObserver) Object.defineProperty(globalThis, 'ResizeObserver', oldObserver); else delete globalThis.ResizeObserver;

@@ -787,6 +787,7 @@ ui.onHero = (id) => {
 ui.onMode = (id) => net.send({ t: 'mode', mode: id });
 ui.onMap = (id) => net.send({ t: 'map', map: id });
 $('lobby-daily').addEventListener('change', (event) => net.send({ t: 'daily', enabled: event.target.checked }));
+$('lobby-open').addEventListener('change', (event) => net.send({ t: 'room-open', open: event.target.checked }));
 $('lobby-late').addEventListener('change', (event) => net.send({ t: 'late-join', allow: event.target.checked }));
 ui.onRuleset = (id) => net.send({ t: 'ruleset', id });
 ui.onRole = (role) => net.send({ t: 'role', role });
