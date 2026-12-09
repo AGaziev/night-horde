@@ -43,7 +43,7 @@ try {
 	// The real lobby markup: every setting sits inside the panel, the personal picks stay outside.
 	const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
 	const panel = html.slice(html.indexOf('<details id="lobby-settings"'), html.indexOf('</details>'));
-	for (const id of ['lobby-ruleset', 'lobby-pve-mode', 'lobby-mode', 'lobby-map', 'lobby-daily', 'lobby-open']) assert.ok(panel.includes(`id="${id}"`), `${id} is inside «Настройки сессии»`);
+	for (const id of ['lobby-ruleset', 'lobby-pve-mode', 'lobby-mode', 'lobby-map', 'lobby-daily', 'lobby-open', 'lobby-late']) assert.ok(panel.includes(`id="${id}"`), `${id} is inside «Настройки сессии»`);
 	for (const id of ['lobby-role-box', 'lobby-hero-box', 'lobby-players', 'lobby-ready']) assert.ok(!panel.includes(`id="${id}"`), `${id} stays outside the panel`);
 	assert.match(panel, /<summary>[\s\S]*Настройки сессии/);
 	assert.ok(!/<details id="lobby-settings"[^>]*\sopen/.test(html), 'the panel is folded in the markup');
@@ -153,7 +153,34 @@ try {
 	button(openRow).listeners.click();
 	assert.deepEqual(joined, ['OPEN']);
 
-	console.log('lobby settings client: open/closed room (#133), host panel folded/kept open/folded by countdown and entry, guest line without pickers, live line only on change with a flash, Daily, Horde, host handover: OK');
+	// #134: joining the running game. The host toggles it; guests read only a forbidden entry in the line;
+	// the Horde never takes latecomers, so the toggle is hidden there.
+	ui.lastConditions = null;
+	const late = node('lobby-late'), lateBox = node('lobby-late-box'), lateHint = node('lobby-late-hint');
+	ui.renderLobby(lobby, 1);
+	assert.equal(late.checked, true, 'allowed by default, also for a server that sends no flag');
+	assert.equal(late.disabled, false);
+	assert.equal(lateBox.hidden, false);
+	assert.match(lateHint.textContent, /до последней трети забега/);
+	assert.equal(node('lobby-settings-conditions').textContent, 'Вместе против ночи · Полная ночь · 15 мин · Гиблая топь', 'the default line is unchanged');
+	ui.renderLobby({ ...lobby, lateJoin: false }, 1);
+	assert.equal(late.checked, false);
+	assert.match(lateHint.textContent, /В лобби заходят как обычно/);
+	ui.renderLobby({ ...lobby, dailySelected: true }, 1);
+	assert.match(lateHint.textContent, /В испытание дня после старта не войти/);
+	ui.renderLobby(lobby, 2);
+	ui.renderLobby({ ...lobby, lateJoin: false }, 2);
+	assert.equal(line.textContent, 'Вместе против ночи · Полная ночь · 15 мин · Гиблая топь · Вход после старта закрыт', 'the guest reads it');
+	assert.ok(line.classList.contains('lobby-conditions-changed'), 'and the change flashes');
+	assert.equal(late.disabled, true, 'a guest cannot toggle it');
+	ui.renderLobby({ ...horde, lateJoin: false }, 1);
+	assert.equal(lateBox.hidden, true, 'no toggle in the Horde');
+	assert.equal(lobbyConditions({ ...horde, lateJoin: false }), 'Орда против героев · 15 мин', 'the Horde line stays as it is');
+
+	// Both doors shut: the line names the closed room first, then the closed run.
+	assert.equal(lobbyConditions({ ...lobby, open: false, lateJoin: false }), 'Вместе против ночи · Полная ночь · 15 мин · Гиблая топь · Закрытая комната · Вход после старта закрыт');
+
+	console.log('lobby settings client: open/closed room (#133), late join toggle (#134) and both, host panel folded/kept open/folded by countdown and entry, guest line without pickers, live line only on change with a flash, Daily, Horde, host handover: OK');
 } finally {
 	if (oldDocument) Object.defineProperty(globalThis, 'document', oldDocument); else delete globalThis.document;
 	if (oldObserver) Object.defineProperty(globalThis, 'ResizeObserver', oldObserver); else delete globalThis.ResizeObserver;

@@ -321,6 +321,7 @@ function makeHero(member, x, y) {
 }
 
 const ROOM_CLOSED = 'Комната закрыта хостом'; // #133
+const LATE_JOIN_OFF = 'Хост закрыл вход в идущий забег'; // #134
 
 export class Room {
 	constructor(code, send) {
@@ -346,6 +347,7 @@ export class Room {
 		this.startsAt = null;
 		this.inviteRevision = 0;
 		this.open = true; // #133: a closed room takes no new players, neither in the lobby nor in the run
+		this.lateJoin = true; // #134: the host may forbid joining the running game (#9); the lobby stays as it is
 		this.members = new Map(); // pid -> {pid, name, hero, ready, color}
 		this.host = null;
 		this.heroes = new Map();
@@ -573,6 +575,7 @@ export class Room {
 			t: 'lobby', code: this.code, host: this.host, mode: this.mode, map: this.lobbyMap(),
 			dailySelected: this.dailySelected, daily: this.isHorde ? null : this.daily ?? dailyInMode(this.dailyPreview, this.mode),
 			ruleset: this.ruleset, directorPid: this.directorPid, open: this.open,
+			ruleset: this.ruleset, directorPid: this.directorPid, lateJoin: this.lateJoin,
 			bossSchedule: this.isHorde ? { type: HORDE_BOSS_TYPE, at: HORDE_BOSS_AT } : null,
 			startsAt: this.startsAt, serverNow: Date.now(),
 			inviteBatchId: this.inviteBatch?.id ?? null, inviteRevision: this.inviteRevision,
@@ -714,6 +717,12 @@ export class Room {
 				if (this.state !== 'lobby' || typeof msg.open !== 'boolean') break;
 				if (pid !== this.host) this.send(pid, { t: 'err', msg: 'Доступ в комнату выбирает хост' });
 				else { this.open = msg.open; this.sendLobby(); }
+				break;
+			case 'late-join':
+				// Not a condition of the run: the host may still change it during the countdown, never inside the run.
+				if (this.state !== 'lobby' || typeof msg.allow !== 'boolean') break;
+				if (pid !== this.host) this.send(pid, { t: 'err', msg: 'Вход в идущий забег выбирает хост' });
+				else { this.lateJoin = msg.allow; this.sendLobby(); }
 				break;
 			case 'map':
 				if (this.state !== 'lobby' || this.isHorde) break;
@@ -2042,6 +2051,7 @@ export class Room {
 		if (this.isHorde) return 'В Орду нельзя войти после начала матча';
 		if (this.daily) return 'В испытание дня нельзя войти после старта';
 		if (!isCompatible(pid)) return 'Игра обновилась — обновите страницу (F5), чтобы войти в забег';
+		if (!this.lateJoin) return LATE_JOIN_OFF;
 		if (this.members.size >= this.maxMembers) return 'Комната заполнена';
 		if (this.departed.has(lateKey(pid, uid))) return 'В этот забег вернуться нельзя';
 		if (uid != null && [...this.members.values()].some((m) => m.uid != null && String(m.uid) === String(uid))) return 'Вы уже участвуете в этом забеге';
