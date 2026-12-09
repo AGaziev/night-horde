@@ -198,7 +198,8 @@ test('#24: a reroll returning the same cards and rarities without draft marks tu
 		r.time = 360; // 6:00
 		input.onReroll();
 		assert.equal(outbox.at(-1).t, 'reroll');
-		seededBy(2488, () => r.handle(1, outbox.at(-1)));
+		// #342: from 6:00 Клинок 5 pulls Пламенный след («поздний зов»), so the repeating seed changed (was 2488).
+		seededBy(7763, () => r.handle(1, outbox.at(-1)));
 		deliver();
 		assert.deepEqual(h.offer.map(c => [c.id, c.rar, c.draft]), [['orbit', 1, undefined], ['counterweight', 0, undefined], ['echo', undefined, undefined]],
 			'same cards and rarities, the draft marks are gone');
