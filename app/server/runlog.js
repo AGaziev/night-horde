@@ -7,12 +7,21 @@ import crypto from 'node:crypto';
 import {
 	GAME_VERSION, HEROES, ENEMIES, ENEMY_TYPES, weaponDef, enemyHpScale, enemyDmgScale, REACTIONS, RARITIES, modeOf,
 	SPECIALS, EVENTS, EVENT_INDEX, ALTAR_DEALS, MAX_WEAPONS, MAX_PASSIVES, OVERCLOCKS, WEAPONS, PASSIVES, RELICS,
+	DUOS, DUO_IDS, isRuleDuo,
 } from '../public/shared/content.js';
 import { hordeCardDef, hordeSynergies } from '../public/shared/horde-content.js';
 
 export const RUN_ID_RE = /^[A-Z0-9]{6}$/;
 const ID_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_JSON = 28 * 1024;
+// #342: a trimmed offer list keeps duo cards and the parts of rule duos (their partner is not pulled early, so whether
+// it was offered is the question); the list then ends with «…».
+const RULE_DUO_PARTS = new Set(DUO_IDS.filter(isRuleDuo).flatMap((id) => DUOS[id].parts));
+const offerToken = (tok) => tok.replace(/\*\d+$/, '').replace(/\d+$/, '');
+export const trimOffered = (of) => {
+	const all = of.split(','), keep = all.filter((tok) => !tok.includes('~') && (DUOS[offerToken(tok)] || RULE_DUO_PARTS.has(offerToken(tok))));
+	return keep.length === all.length ? of : keep.length ? [...keep, '…'].join(',') : null;
+};
 const KEEP_RUNS = 30;
 const ARCHIVE_LIMIT = 500;
 const HISTORY_LIMIT = 20;
@@ -564,7 +573,7 @@ export class RunLog {
 					synergies: hordeSynergies(room.horde.build).map((s) => s.id),
 				} } : {}),
 			mode: room.mode ?? 'night', map: room.runMap ?? null, runLength: room.runLength, win, grade: room.grade ?? (win ? 1 : 0), time: r1(room.time), kills: room.kills,
-			pickFormat: '[time, level, pick|skip|reroll|ban, id, kind, level, rarity, offered]; offered: id+level, *rarity if not common; overclock: weapon~variant',
+			pickFormat: '[time, level, pick|skip|reroll|ban, id, kind, level, rarity, offered]; offered: id+level, *rarity if not common; overclock: weapon~variant; a list ending with … was trimmed to duos and rule-duo parts',
 			hpFormat: 'hpByMin: [hp at the minute end, min hp in the minute, max hp]; dpsByMin: {weapon: damage per second} per minute',
 			netFormat: 'netByMin: [rtt median ms, rtt max ms, late pings, longest input gap s, input pauses > 1 s] per minute; rtt and late are measured by the client (null = no data); deaths[].rtt ms, deaths[].sinceIn s',
 			summary: [], minutes: this.minutes, peaks: this.peaks, team: players,
@@ -586,8 +595,15 @@ export class RunLog {
 		log.rarity = { seen: [0, 0, 0, 0], took: [0, 0, 0, 0] };
 		for (const p of players) for (const k of ['seen', 'took']) p.rarity[k].forEach((n, i) => { log.rarity[k][i] += n; });
 		log.summary = summarize(log);
-		// Keep the copyable log small: offered-card lists go first, then pick history.
-		if (JSON.stringify(log).length > MAX_JSON) for (const p of log.team) for (const e of p.picks) if (typeof e[e.length - 1] === 'string' && e.length > 3 && e[e.length - 1].includes(',')) e.pop();
+		// Keep the copyable log small: offered-card lists go first (#342: duos and rule-duo parts stay), then pick history.
+		if (JSON.stringify(log).length > MAX_JSON) {
+			for (const p of log.team) for (const e of p.picks) {
+				if (typeof e[e.length - 1] !== 'string' || e.length <= 3 || !e[e.length - 1].includes(',')) continue;
+				const kept = trimOffered(e[e.length - 1]);
+				if (kept) e[e.length - 1] = kept;
+				else e.pop();
+			}
+		}
 		if (JSON.stringify(log).length > MAX_JSON) for (const p of log.team) p.picks = p.picks.filter((e) => e[2] !== 'pick' || e[4] !== 'passive');
 		if (JSON.stringify(log).length > MAX_JSON) for (const p of log.team) p.dpsByMin = p.dpsByMin.filter((_, i) => i % 3 === 2 || i === p.dpsByMin.length - 1);
 		// #328: quiet minutes go last; the totals in `net` stay.

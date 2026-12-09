@@ -10,7 +10,7 @@ import {
 	ELITE_START, ELITE_EVERY, ELITE_HP_MUL, ELITE_R_MUL, ELITE_CHEST_CHANCE, ELITE_AFFIXES,
 	GOLD_GEM_CHANCE, GOLD_GEM_MUL, GEM_SWEEP_EVERY, GEM_SWEEP_PLACE, gemTier, ITEMS, ITEM_TYPES, ITEM_LIFE,
 	MAGNET_ITEM_EVERY, BREAK_TILE, BREAK_R, BREAK_DROPS, breakableAt, HOSTILE_R,
-	DUOS, DUO_IDS, DUO_BY_PAIR, duoKey, duoPulls, MAX_DUOS, DUO_MIN_LEVEL, DUO_DEFER_OFFERS, duoStartLevel, weaponDef, weaponMaxLevel,
+	DUOS, DUO_IDS, DUO_BY_PAIR, duoKey, duoPulls, isRuleDuo, MAX_DUOS, MAX_RULE_DUOS, RULE_DUO_PULL_FRAC, DUO_MIN_LEVEL, DUO_DEFER_OFFERS, duoStartLevel, weaponDef, weaponMaxLevel,
 	SYNERGY_PER, SYNERGY_MAX, ROMAN, EVOS, EVO_IDS, EVO_BY_WEAPON, EMBERS,
 	BOSS_SCHEDULE, BOSS_POOL, FINAL_BOSS, bossHpScale, BOSS_POWER, bossPowerHp, REACT, REACTION_IDS, REACTIONS, reactionHint, SYNERGIES,
 	beaconAngle, PEAK_WARN, peakSchedule, EMBER, DEW_DROP, RARITIES, CHEST_FLOOR, rollRarity, passiveStep, passiveDesc,
@@ -1133,8 +1133,8 @@ export class Room {
 			} else if (WEAPONS[id] && !h.fused.has(id) && !h.evolved.has(id) && h.weapons.size < MAX_WEAPONS) {
 				const card = { id, kind: 'weapon', name: W.name, icon: W.icon, desc: W.desc, level: 1 };
 				newW.push(card);
-				// The hero's starting weapon pulls its duo partners: weight ×2.
-				if (duoPulls(id, h.startWeapon) && !h.fused.has(h.startWeapon)) newW.push(card);
+				// The hero's starting weapon pulls its duo partners: weight ×2. #342: so does an owned rule-duo part late in the run.
+				if ((duoPulls(id, h.startWeapon) && !h.fused.has(h.startWeapon)) || this.ruleDuoPull(h, id)) newW.push(card);
 			}
 		}
 		for (const id of PASSIVE_IDS) {
@@ -1170,8 +1170,11 @@ export class Room {
 		};
 		const available = [...newW, ...newP];
 		const compatible = shuffle(available.filter((c) => this.fitsBuild(h, c)));
+		// #342: a late-pulled rule-duo partner leads a fresh pick with the fitting cards (the build chest's «fit» card does not).
+		const late = newW.filter((c, i) => newW.indexOf(c) === i && !compatible.includes(c) && this.ruleDuoPull(h, c.id));
+		const lead = late.length ? shuffle([...compatible, ...late]) : compatible;
 		const fresh = () => short ? [...shuffle([...newW]), ...shuffle([...newP])]
-			: Math.random() < 0.55 ? [...compatible, ...shuffle(available)] : shuffle(available);
+			: Math.random() < 0.55 ? [...lead, ...shuffle(available)] : shuffle(available);
 		// A ready duo goes to slot 1 (unless the player declined it recently).
 		// An evolution or a ready duo goes to slot 1 (unless the player declined it recently).
 		const forge = this.forgeCards(h);
@@ -1388,7 +1391,7 @@ export class Room {
 		for (let i = 0; i < out.length; i++) {
 			const c = out[i];
 			if (c.kind !== 'weapon' || c.level !== 1 || !WEAPONS[c.id] || !h.recent.has(c.id)) continue;
-			if (duoPulls(c.id, h.startWeapon) && !h.fused.has(h.startWeapon)) continue;
+			if ((duoPulls(c.id, h.startWeapon) && !h.fused.has(h.startWeapon)) || this.ruleDuoPull(h, c.id)) continue;
 			const pool = newW.filter((x) => !h.recent.has(x.id) && !used.has('weapon' + x.id) && (c.draft !== 'fit' || this.fitsBuild(h, x)));
 			if (!pool.length || roll() >= NOVELTY.swap) continue;
 			const alt = pool.find((x) => this.fitsBuild(h, x)) ?? pool[0];
@@ -1396,6 +1399,18 @@ export class Room {
 			used.add('weapon' + alt.id);
 			out[i] = { ...alt, ...(c.draft ? { draft: c.draft } : {}) };
 		}
+	}
+
+	// #342 «поздний зов»: from RULE_DUO_PULL_FRAC of the run an owned weapon (level ≥ DUO_MIN_LEVEL, no imprint) pulls its
+	// rule-duo partner `id` while the rule-duo place is free. Not fitsBuild: the build chest's first card stays as on #231.
+	ruleDuoPull(h, id) {
+		if (this.time < RULE_DUO_PULL_FRAC * this.runLength || !WEAPONS[id] || !this.duoSlotOpen(h, null, true)) return false;
+		for (const [o, w] of h.weapons) {
+			if (o === id || w.imprint || !WEAPONS[o] || w.lvl < DUO_MIN_LEVEL) continue;
+			const duo = DUO_BY_PAIR[duoKey(id, o)];
+			if (duo && isRuleDuo(duo)) return true;
+		}
+		return false;
 	}
 
 	fitsBuild(h, card) {
@@ -1507,7 +1522,7 @@ export class Room {
 	}
 
 	currentDuoCard(h, card) {
-		if (!DUOS[card.id] || !Array.isArray(card.parts) || card.parts.length !== 2 || h.weapons.has(card.id) || this.duoCount(h) >= MAX_DUOS) return null;
+		if (!DUOS[card.id] || !Array.isArray(card.parts) || card.parts.length !== 2 || h.weapons.has(card.id) || !this.duoSlotOpen(h, card.id)) return null;
 		const [a, b] = card.parts, first = this.duoPart(h, a), second = this.duoPart(h, b);
 		if (DUO_BY_PAIR[duoKey(a, b)] !== card.id || !first || !second || first.imprint || second.imprint
 			|| first.lvl < DUO_MIN_LEVEL || second.lvl < DUO_MIN_LEVEL) return null;
@@ -1526,24 +1541,22 @@ export class Room {
 			if (donor) c.forgeHint = { withName: WEAPONS[donor].name, need: FORGE_MIN_LEVEL };
 		}
 		// A weapon carrying an imprint (Кузня) joins no duo, but keeps its affinities: it still attacks on its own.
-		if (this.duoCount(h) < MAX_DUOS) {
-			const list = [];
-			for (const [id, w] of h.weapons) {
-				if (w.imprint || id === c.id || !WEAPONS[id]) continue;
-				const duo = DUO_BY_PAIR[duoKey(c.id, id)];
-				if (duo) list.push({ with: id, withName: WEAPONS[id].name, id: duo, name: DUOS[duo].name, need: DUO_MIN_LEVEL, lvl: w.lvl });
-			}
-			// #151: an item in the slots is a catalyst partner («с предметом …»).
-			for (const id of h.relics) {
-				const duo = ITEM_ATTACKS[id] && DUO_BY_PAIR[duoKey(c.id, id)];
-				if (duo) list.push({ with: id, withName: RELICS[id].name, id: duo, name: DUOS[duo].name, need: DUO_MIN_LEVEL, lvl: ITEM_LEVEL, item: 1 });
-			}
-			list.sort((a, b) => b.lvl - a.lvl);
-			if (list.length) {
-				c.duoHints = list.slice(0, 2);
-				c.duoHint = c.duoHints[0];
-				return;
-			}
+		const list = [];
+		for (const [id, w] of h.weapons) {
+			if (w.imprint || id === c.id || !WEAPONS[id]) continue;
+			const duo = DUO_BY_PAIR[duoKey(c.id, id)];
+			if (duo && this.duoSlotOpen(h, duo)) list.push({ with: id, withName: WEAPONS[id].name, id: duo, name: DUOS[duo].name, need: DUO_MIN_LEVEL, lvl: w.lvl });
+		}
+		// #151: an item in the slots is a catalyst partner («с предметом …»).
+		for (const id of h.relics) {
+			const duo = ITEM_ATTACKS[id] && DUO_BY_PAIR[duoKey(c.id, id)];
+			if (duo && this.duoSlotOpen(h, duo)) list.push({ with: id, withName: RELICS[id].name, id: duo, name: DUOS[duo].name, need: DUO_MIN_LEVEL, lvl: ITEM_LEVEL, item: 1 });
+		}
+		list.sort((a, b) => b.lvl - a.lvl);
+		if (list.length) {
+			c.duoHints = list.slice(0, 2);
+			c.duoHint = c.duoHints[0];
+			return;
 		}
 		for (const [id, w] of h.weapons) {
 			const a = affinityOf(c.id, id);
@@ -1590,14 +1603,14 @@ export class Room {
 	// unless it was declined) or can still be taken into a free slot. `all` ignores a recent refusal.
 	ovrList(h, all = false) {
 		const out = [];
-		const duoOpen = this.duoCount(h) < MAX_DUOS;
 		for (const [id, w] of h.weapons) {
 			if (!OVERCLOCKS[id] || w.oc || w.lvl < MAX_LEVEL) continue;
 			if (!OVERCLOCKS[id].some((_, k) => !h.banned.has(`ovr:${id}:${k + 1}`))) continue;
 			if (!all && h.duoDefer['ovr:' + id] > h.offerNo) continue;
 			// v24: a duo partner of level ≥ DUO_MIN_LEVEL is owned: the duo is at hand (it would drop the overclock), wait for it.
 			// With 4 partners per weapon a merely owned partner would starve overclocks. Imprints (Кузня) take no part.
-			if (!w.imprint && duoOpen && [...h.weapons].some(([o, part]) => o !== id && !part.imprint && WEAPONS[o] && part.lvl >= DUO_MIN_LEVEL && DUO_BY_PAIR[duoKey(id, o)])) continue;
+			if (!w.imprint && [...h.weapons].some(([o, part]) => o !== id && !part.imprint && WEAPONS[o] && part.lvl >= DUO_MIN_LEVEL
+				&& DUO_BY_PAIR[duoKey(id, o)] && this.duoSlotOpen(h, DUO_BY_PAIR[duoKey(id, o)]))) continue;
 			const evo = !w.imprint && EVO_BY_WEAPON[id];
 			if (evo) {
 				const req = EVOS[evo].requires;
@@ -1647,10 +1660,16 @@ export class Room {
 		return true;
 	}
 
-	duoCount(h) {
+	// rule: undefined — every duo; true / false — only rule duos (#342) / only the others.
+	duoCount(h, rule) {
 		let n = 0;
-		for (const id of h.weapons.keys()) if (DUOS[id]) n++;
+		for (const id of h.weapons.keys()) if (DUOS[id] && (rule === undefined || isRuleDuo(id) === rule)) n++;
 		return n;
+	}
+
+	// #342: a rule duo needs a free rule-duo place (MAX_RULE_DUOS), any other duo a MAX_DUOS place.
+	duoSlotOpen(h, id, rule = isRuleDuo(id)) {
+		return rule ? this.duoCount(h, true) < MAX_RULE_DUOS : this.duoCount(h, false) < MAX_DUOS;
 	}
 
 	// The two parts leave, the duo takes the first part's slot (Map order is the HUD order).
@@ -1957,15 +1976,13 @@ export class Room {
 		// #151: catalyst items pair with weapons (and with each other while a weapon slot is free).
 		for (const id of h.relics) if (ITEM_ATTACKS[id]) own.push([id, this.duoPart(h, id)]);
 		const out = [];
-		if (this.duoCount(h) < MAX_DUOS) {
-			for (let i = 0; i < own.length; i++) {
-				for (let j = i + 1; j < own.length; j++) {
-					const id = DUO_BY_PAIR[duoKey(own[i][0], own[j][0])];
-					if (!id || h.weapons.has(id)) continue;
-					if (own[i][1].item && own[j][1].item && h.weapons.size >= MAX_WEAPONS) continue;
-					const ready = own[i][1].lvl >= DUO_MIN_LEVEL && own[j][1].lvl >= DUO_MIN_LEVEL;
-					out.push({ id, a: own[i][0], b: own[j][0], ready, sum: own[i][1].lvl + own[j][1].lvl });
-				}
+		for (let i = 0; i < own.length; i++) {
+			for (let j = i + 1; j < own.length; j++) {
+				const id = DUO_BY_PAIR[duoKey(own[i][0], own[j][0])];
+				if (!id || h.weapons.has(id) || !this.duoSlotOpen(h, id)) continue;
+				if (own[i][1].item && own[j][1].item && h.weapons.size >= MAX_WEAPONS) continue;
+				const ready = own[i][1].lvl >= DUO_MIN_LEVEL && own[j][1].lvl >= DUO_MIN_LEVEL;
+				out.push({ id, a: own[i][0], b: own[j][0], ready, sum: own[i][1].lvl + own[j][1].lvl });
 			}
 		}
 		out.sort((x, y) => y.sum - x.sum);
