@@ -3828,6 +3828,7 @@ export class Renderer {
 				ctx.fillRect(x - 16, y + 22, 32, 4);
 				ctx.fillStyle = hp > 0.35 ? '#66bb6a' : '#ef5350';
 				ctx.fillRect(x - 16, y + 22, 32 * hp, 4);
+				this.drawVerbBar(ctx, meta.hero, row[P.verb], x, y + 27, me);
 				this.drawHordeHeroStatus(ctx, game, pid, x, y, now);
 			}
 		}
@@ -3838,6 +3839,23 @@ export class Renderer {
 			if (sprite) this.drawHeroSprite(ctx, sprite, game.local.x, game.local.y, meta.color, game.local.fx, game.local.fy, now, true, false, game.me);
 			else drawHero(ctx, game.local.x, game.local.y, meta.hero, meta.color, game.local.fx, game.local.fy, now, true);
 		}
+	}
+
+	// #232: the verb gauge under the hp bar (interface layer, like the hp bar): «Гон», жар, колокол, заряды сети,
+	// лужи лаборатории, «Твёрдость» стойки. Own hero bright, allies dimmed. Full — the hero's colour.
+	drawVerbBar(ctx, hero, verb, x, y, me) {
+		if (!Array.isArray(verb)) return;
+		const [a, b] = verb;
+		const frac = { ranger: a / 100, smith: a / 100, herald: a / 30, stormcaller: a / 8, alchemist: a / 8, knight: a ? b / 12 : 0 }[hero];
+		if (frac === undefined || (hero === 'knight' && !a)) return;
+		const full = hero === 'knight' ? true : frac >= 1;
+		ctx.save();
+		ctx.globalAlpha = me ? 1 : 0.6;
+		ctx.fillStyle = 'rgba(0,0,0,0.65)';
+		ctx.fillRect(x - 16, y, 32, 3);
+		ctx.fillStyle = full ? (HEROES[hero]?.color ?? '#fff') : '#9e9e9e';
+		ctx.fillRect(x - 16, y, Math.round(32 * Math.max(0, Math.min(1, frac || (hero === 'knight' ? 0.06 : 0)))), 3);
+		ctx.restore();
 	}
 
 	// Smoothed speed from rendered positions; works the same for the local hero and interpolated others.

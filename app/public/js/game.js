@@ -45,7 +45,7 @@ export const ZK_FIRE = 1, ZK_CLOUD = 2, ZK_LIGHT = 3, ZK_FURROW = 4; // 4: furro
 export const TR_STRIDE = 5;
 
 // Player row indexes in snapshot `p`.
-export const P = { pid: 0, x: 1, y: 2, hp: 3, maxHp: 4, level: 5, xp: 6, xpNext: 7, st: 8, rev: 9, fx: 10, fy: 11, w: 12, ward: 13, heroShield: 14 };
+export const P = { pid: 0, x: 1, y: 2, hp: 3, maxHp: 4, level: 5, xp: 6, xpNext: 7, st: 8, rev: 9, fx: 10, fy: 11, w: 12, ward: 13, heroShield: 14, verb: 15 }; // #232 verb: [a, b], see server/hero-verbs.js verbRow
 
 // Own charges drive weapon behavior; a temporary Bastion gift is display-only support.
 export const wardCharges = (row, snap, tm) => (row[P.ward] | 0) + (snap?.wardGift?.get(row[P.pid]) > tm ? 1 : 0);
