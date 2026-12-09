@@ -19,6 +19,8 @@ const TILE = 96;
 const CAMERA_GLIDE_SECONDS = 0.45; // #182: ease of the camera pulled home by a revive
 const GEM_COLORS = ['#4fc3f7', '#81c784', '#f06292', '#ffd54f'];
 const GEM_SIZE = [5, 6.5, 8.5, 9.5];
+// #123: the gem sheet holds two frames per tier (plain, glint); a gem's foot lies this far under its centre.
+const GEM_FOOT = [6, 7.5, 9.5, 10.5];
 const BOSS_T = ENEMY_TYPES.indexOf('boss');
 // Finale Lord mark radius (just outside the cloak spikes) and how much numbers and particles over his body are dimmed.
 const LORD_MARK_R = ENEMIES.boss.r * 1.45;
@@ -686,6 +688,8 @@ export class Renderer {
 		const { a, b, t } = view;
 		const g = b.g;
 		if (!g.length) return;
+		// #123: pixel gems from the Codex sheet; the soft tier glow under them stays an effect layer.
+		const sheet = this.sprites?.get('gems') ?? null;
 		for (let tier = 0; tier < 4; tier++) {
 			const s = GEM_SIZE[tier];
 			ctx.fillStyle = GEM_COLORS[tier];
@@ -700,6 +704,7 @@ export class Renderer {
 			}
 			ctx.fill();
 			ctx.globalAlpha = 1;
+			if (sheet) continue;
 			ctx.beginPath();
 			for (let i = 0; i + 4 <= g.length; i += 4) {
 				if ((g[i + 3] | 0) !== tier) continue;
@@ -714,6 +719,17 @@ export class Renderer {
 				ctx.closePath();
 			}
 			ctx.fill();
+		}
+		if (sheet) {
+			for (let i = 0; i + 4 <= g.length; i += 4) {
+				const p = this.lerpFlat(a.g, a.gIdx, g, i, t, this.tmp);
+				if (!this.visible(p.x, p.y)) continue;
+				const tier = Math.min(3, Math.max(0, g[i + 3] | 0));
+				// Each gem glints a quarter of the time, out of phase with its neighbours.
+				const glint = (Math.floor(now * 1.6 + g[i] * 0.37) & 3) === 0 ? 1 : 0;
+				blit(ctx, sheet, tier * 2 + glint, p.x, p.y + Math.sin(now * 4 + g[i]) * 1.5 + GEM_FOOT[tier], ART, false);
+			}
+			return;
 		}
 		ctx.fillStyle = 'rgba(255,255,255,0.75)';
 		ctx.beginPath();
@@ -2904,7 +2920,8 @@ export class Renderer {
 		for (let i = 0; i + 4 <= it.length; i += 4) {
 			const x = it[i + 2], y = it[i + 3];
 			if (!this.visible(x, y)) continue;
-			drawItem(ctx, ITEM_TYPES[it[i + 1] | 0], x, y + Math.sin(now * 3 + it[i]) * 2, now);
+			const type = ITEM_TYPES[it[i + 1] | 0];
+			drawItem(ctx, type, x, y, now, Math.sin(now * 3 + it[i]) * 2, this.sprites?.get('item_' + type) ?? null, it[i], this.lite);
 		}
 	}
 
@@ -3135,7 +3152,7 @@ export class Renderer {
 					ctx.beginPath();
 					ctx.arc(x, y, 34, 0, TAU);
 					ctx.fill();
-					drawItem(ctx, 'chest', x, y, now);
+					drawItem(ctx, 'chest', x, y, now, 0, this.sprites?.get('item_chest') ?? null, 0, this.lite);
 					ctx.strokeStyle = '#b388ff';
 					ctx.lineWidth = 2;
 					ctx.beginPath();
@@ -4839,13 +4856,33 @@ function drawProp(ctx, b, now) {
 	}
 }
 
-function drawItem(ctx, type, x, y, now) {
+// Reward colour of each pickup: the light pool on the ground under a pixel sprite, the glow of the vector fallback.
+const ITEM_GLOW = { dew: '128,222,234', magnet: '255,112,67', rage: '239,83,80', cracker: '255,235,59', slowtime: '179,229,252', feather: '255,255,255', chest: '255,213,79', star: '255,245,157' };
+
+// Pickup lying at x,y (its centre; the ground is 12 below). `bob` lifts the body only, `art` is its Codex strip (#123)
+// or null for the vector stand-in, `id` dephases neighbouring animations.
+function drawItem(ctx, type, x, y, now, bob = 0, art = null, id = 0, lite = false) {
+	const glow = ITEM_GLOW[type] || '255,255,255';
+	if (type === 'chest') drawChestPillar(ctx, x, y + bob, now);
+	if (art) {
+		// Light pool on the ground in the reward colour (effect layer), the engine shadow, then the sprite.
+		ctx.fillStyle = `rgba(${glow},${lite ? 0.3 : 0.3 + Math.sin(now * 4 + id) * 0.08})`;
+		ctx.beginPath();
+		ctx.ellipse(x, y + 12, 17, 6.5, 0, 0, TAU);
+		ctx.fill();
+		ctx.fillStyle = 'rgba(0,0,0,0.35)';
+		ctx.beginPath();
+		ctx.ellipse(x, y + 12, 9, 3.5, 0, 0, TAU);
+		ctx.fill();
+		blit(ctx, art, walkFrame(art, now, id), x, y + 12 + bob, ART, false);
+		return;
+	}
+	y += bob;
 	ctx.fillStyle = 'rgba(0,0,0,0.3)';
 	ctx.beginPath();
 	ctx.ellipse(x, y + 12, 10, 4, 0, 0, TAU);
 	ctx.fill();
 	// Soft glow so pickups stand out of the grass.
-	const glow = { dew: '128,222,234', magnet: '255,112,67', rage: '239,83,80', cracker: '255,235,59', slowtime: '179,229,252', feather: '255,255,255', chest: '255,213,79', star: '255,245,157' }[type] || '255,255,255';
 	ctx.fillStyle = `rgba(${glow},${0.18 + Math.sin(now * 4) * 0.06})`;
 	ctx.beginPath();
 	ctx.arc(x, y, 17, 0, TAU);
@@ -4932,12 +4969,6 @@ function drawItem(ctx, type, x, y, now) {
 			ctx.restore();
 			break;
 		case 'chest': {
-			// Light pillar visible from afar.
-			const g = ctx.createLinearGradient(x, y - 160, x, y);
-			g.addColorStop(0, 'rgba(255,213,79,0)');
-			g.addColorStop(1, `rgba(255,213,79,${0.35 + Math.sin(now * 3) * 0.1})`);
-			ctx.fillStyle = g;
-			ctx.fillRect(x - 10, y - 160, 20, 160);
 			ctx.fillStyle = '#6d4c41';
 			ctx.beginPath();
 			ctx.roundRect(x - 13, y - 9, 26, 18, 3);
@@ -4961,6 +4992,15 @@ function drawItem(ctx, type, x, y, now) {
 			break;
 		}
 	}
+}
+
+// Light pillar over a chest, visible from afar (effect layer, kept with the pixel chest).
+function drawChestPillar(ctx, x, y, now) {
+	const g = ctx.createLinearGradient(x, y - 160, x, y);
+	g.addColorStop(0, 'rgba(255,213,79,0)');
+	g.addColorStop(1, `rgba(255,213,79,${0.35 + Math.sin(now * 3) * 0.1})`);
+	ctx.fillStyle = g;
+	ctx.fillRect(x - 10, y - 160, 20, 160);
 }
 
 // Hero figure: body in player color, hero-specific headgear in hero color.

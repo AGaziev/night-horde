@@ -52,7 +52,7 @@ function makeStore(backend, t0 = Date.UTC(2026, 10, 10, 12)) {
 	return { st, clock };
 }
 
-assert.equal(GAME_VERSION, 'v52');
+assert.equal(GAME_VERSION, 'v53');
 assert.equal(PROTO, 42); // #120: trap radius in `tr`
 
 // --- ids: only plain numbers are portal users ---

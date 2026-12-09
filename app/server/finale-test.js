@@ -78,7 +78,7 @@ function force(r, lord, beats) {
 	r.startCombo(lord, beats);
 }
 
-assert.equal(GAME_VERSION, 'v52');
+assert.equal(GAME_VERSION, 'v53');
 assert.equal(PROTO, 42); // #120: trap radius in `tr`
 
 // --- 1. schedule ---

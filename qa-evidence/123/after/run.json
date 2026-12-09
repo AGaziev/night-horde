@@ -1,0 +1,180 @@
+{
+ "sha": "a888551cacf99015780b84be17e6c0ec6232a62e",
+ "node": "v24.18.0",
+ "seed": 123123,
+ "at": "2026-12-09T17:54:44.201Z",
+ "shots": [
+  {
+   "name": "items-z2-desktop",
+   "w": 1280,
+   "h": 800,
+   "dpr": 2,
+   "zoom": 2,
+   "lite": "full",
+   "sprites": true
+  },
+  {
+   "name": "items-phone",
+   "w": 320,
+   "h": 568,
+   "dpr": 1.5,
+   "zoom": 0.6,
+   "lite": "full",
+   "sprites": true
+  },
+  {
+   "name": "crowd-full-desktop",
+   "w": 1280,
+   "h": 800,
+   "dpr": 2,
+   "zoom": 1.1,
+   "lite": "full",
+   "sprites": true
+  },
+  {
+   "name": "crowd-full-phone",
+   "w": 320,
+   "h": 568,
+   "dpr": 1.5,
+   "zoom": 0.6,
+   "lite": "full",
+   "sprites": true
+  },
+  {
+   "name": "crowd-lite-desktop",
+   "w": 1280,
+   "h": 800,
+   "dpr": 2,
+   "zoom": 1.1,
+   "lite": "lite",
+   "sprites": true
+  },
+  {
+   "name": "crowd-lite-phone",
+   "w": 320,
+   "h": 568,
+   "dpr": 1.5,
+   "zoom": 0.6,
+   "lite": "lite",
+   "sprites": true
+  },
+  {
+   "name": "fallback-items-z2",
+   "w": 1280,
+   "h": 800,
+   "dpr": 2,
+   "zoom": 2,
+   "lite": "full",
+   "sprites": false
+  }
+ ],
+ "scenes": {
+  "items": {
+   "request": 3,
+   "items": [
+    "dew",
+    "magnet",
+    "rage",
+    "cracker",
+    "slowtime",
+    "feather",
+    "chest",
+    "star"
+   ],
+   "time": 2.066666666666669,
+   "heroes": [
+    {
+     "pid": 1,
+     "x": 50,
+     "y": 0,
+     "epoch": 1
+    },
+    {
+     "pid": 2,
+     "x": 5050,
+     "y": 0,
+     "epoch": 1
+    }
+   ]
+  },
+  "itemsPhone": {
+   "request": 5,
+   "items": [
+    "dew",
+    "magnet",
+    "rage",
+    "cracker",
+    "slowtime",
+    "feather",
+    "chest",
+    "star"
+   ],
+   "time": 3.63333333333333,
+   "heroes": [
+    {
+     "pid": 1,
+     "x": -4950,
+     "y": 0,
+     "epoch": 2
+    },
+    {
+     "pid": 2,
+     "x": 50,
+     "y": 0,
+     "epoch": 2
+    }
+   ]
+  },
+  "crowd": {
+   "request": 7,
+   "enemies": 301,
+   "items": 16,
+   "gems": 140,
+   "time": 5.133333333333325,
+   "heroes": [
+    {
+     "pid": 1,
+     "x": 50,
+     "y": 0,
+     "epoch": 3
+    },
+    {
+     "pid": 2,
+     "x": 90,
+     "y": 30,
+     "epoch": 3
+    }
+   ]
+  },
+  "fallback": {
+   "request": 9,
+   "items": [
+    "dew",
+    "magnet",
+    "rage",
+    "cracker",
+    "slowtime",
+    "feather",
+    "chest",
+    "star"
+   ],
+   "time": 0.5666666666666667,
+   "heroes": [
+    {
+     "pid": 3,
+     "x": 0,
+     "y": 0,
+     "epoch": 0
+    }
+   ]
+  }
+ },
+ "errors": [],
+ "gemCost": {
+  "gems": 141,
+  "spriteMs": 0.818,
+  "vectorMs": 0.122,
+  "enemyMs": 14.893
+ },
+ "fallbackReady": false
+}
