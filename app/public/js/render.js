@@ -2,7 +2,7 @@
 import {
 	ENEMIES, ENEMY_TYPES, HEROES, WEAPONS, HOSTILE_R, orbitAngle, MAX_ENEMIES, ST, ELITE_R_MUL, ELITE_AFFIXES, ITEM_TYPES,
 	BREAK_TILE, breakableAt, PROJECTILE_KINDS, DUOS, EVOS, REACTIONS, beaconAngle, SHIELD_DIRS, SHIELD_SHIFT, weaponLevel, FINALE,
-	REVIVE_RADIUS,
+	REVIVE_RADIUS, HERO_VERBS,
 } from '/shared/content.js';
 import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE } from './game.js';
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
@@ -3874,6 +3874,7 @@ export class Renderer {
 			const sprite = this.sprites.ready ? this.sprites.tinted(meta.hero, meta.color) : null;
 			if (down) this.drawDowned(ctx, x, y, meta, row[P.rev] || 0, now, sprite, fx, reviveHelpers(b.p, row));
 			else {
+				if (meta.hero === 'witch') this.drawWitchDouble(ctx, row[P.verb], x, y, sprite, meta, fx || 1, fy || 0, now, me);
 				if (sprite) this.drawHeroSprite(ctx, sprite, x, y, meta.color, fx || 1, fy || 0, now, me, moving, pid);
 				else drawHero(ctx, x, y, meta.hero, meta.color, fx || 1, fy || 0, now, me);
 				const wl = visualWeapons(row[P.w]);
@@ -3900,7 +3901,7 @@ export class Renderer {
 				ctx.fillRect(x - 16, y + 22, 32, 4);
 				ctx.fillStyle = hp > 0.35 ? '#66bb6a' : '#ef5350';
 				ctx.fillRect(x - 16, y + 22, 32 * hp, 4);
-				this.drawVerbBar(ctx, meta.hero, row[P.verb], x, y + 27, me);
+				this.drawVerbBar(ctx, pid, meta.hero, row[P.verb], x, y + 31, me, now);
 				this.drawHordeHeroStatus(ctx, game, pid, x, y, now);
 			}
 		}
@@ -3914,19 +3915,64 @@ export class Renderer {
 	}
 
 	// #232: the verb gauge under the hp bar (interface layer, like the hp bar): «Гон», жар, колокол, заряды сети,
-	// лужи лаборатории, «Твёрдость» стойки. Own hero bright, allies dimmed. Full — the hero's colour.
-	drawVerbBar(ctx, hero, verb, x, y, me) {
+	// лужи лаборатории, «Твёрдость» стойки. Always the hero's colour: dim while charging, bright and pulsing when full,
+	// a short flash when the verb fires (the gauge drops from full). Allies are drawn dimmer.
+	drawVerbBar(ctx, pid, hero, verb, x, y, me, now) {
 		if (!Array.isArray(verb)) return;
-		const [a, b] = verb;
-		const frac = { ranger: a / 100, smith: a / 100, herald: a / 30, stormcaller: a / 8, alchemist: a / 8, knight: a ? b / 12 : 0 }[hero];
-		if (frac === undefined || (hero === 'knight' && !a)) return;
-		const full = hero === 'knight' ? true : frac >= 1;
+		const V = HERO_VERBS, [a, b] = verb;
+		const frac = { ranger: a / V.ranger.full, smith: a / V.smith.full, herald: a / V.herald.max, stormcaller: a / V.stormcaller.max,
+			alchemist: a / V.alchemist.cap, knight: a ? b / (V.knight.firm - 1) : null }[hero]; // knight full: the next own hit strikes
+		const st = (this.verbBars ??= new Map()).get(pid) ?? { frac: 0, flashAt: -Infinity };
+		this.verbBars.set(pid, st);
+		const f = Math.max(0, Math.min(1, frac ?? 0));
+		// Fired: the gauge fell from full (or the stance's «Удар у ворот» reset firmness).
+		if (frac != null && st.frac >= 0.99 && f < 0.5) st.flashAt = now; // not when the Guard just left the stance
+		st.frac = f;
+		const flash = (now - st.flashAt) / 0.45;
+		if ((frac === undefined || frac === null) && !(flash < 1)) return;
+		const color = HEROES[hero]?.color ?? '#fff', w = 36, h = 5, x0 = x - w / 2;
 		ctx.save();
-		ctx.globalAlpha = me ? 1 : 0.6;
-		ctx.fillStyle = 'rgba(0,0,0,0.65)';
-		ctx.fillRect(x - 16, y, 32, 3);
-		ctx.fillStyle = full ? (HEROES[hero]?.color ?? '#fff') : '#9e9e9e';
-		ctx.fillRect(x - 16, y, Math.round(32 * Math.max(0, Math.min(1, frac || (hero === 'knight' ? 0.06 : 0)))), 3);
+		ctx.globalAlpha = me ? 1 : 0.65;
+		ctx.fillStyle = 'rgba(0,0,0,0.8)';
+		ctx.fillRect(x0 - 1, y - 1, w + 2, h + 2);
+		if (f > 0) {
+			ctx.fillStyle = color;
+			ctx.globalAlpha *= f >= 1 ? 1 : 0.6;
+			ctx.fillRect(x0, y, Math.max(2, Math.round(w * f)), h);
+		}
+		ctx.globalAlpha = me ? 1 : 0.65;
+		if (f >= 1) {
+			// Full: a pulsing bright frame and a white sheen.
+			const pulse = 0.5 + 0.5 * Math.sin(now * 8);
+			ctx.strokeStyle = color;
+			ctx.lineWidth = 1.5 + pulse;
+			ctx.shadowColor = color;
+			ctx.shadowBlur = 6 + 6 * pulse;
+			ctx.strokeRect(x0 - 1.5, y - 1.5, w + 3, h + 3);
+			ctx.shadowBlur = 0;
+			ctx.fillStyle = `rgba(255,255,255,${0.25 + 0.3 * pulse})`;
+			ctx.fillRect(x0, y, w, 2);
+		}
+		if (flash >= 0 && flash < 1) {
+			// Fired: a widening bright frame that fades.
+			const k = 1 - flash, grow = 6 * flash;
+			ctx.globalAlpha = k;
+			ctx.strokeStyle = '#ffffff';
+			ctx.lineWidth = 2;
+			ctx.shadowColor = color;
+			ctx.shadowBlur = 10;
+			ctx.strokeRect(x0 - 2 - grow, y - 2 - grow / 2, w + 4 + 2 * grow, h + 4 + grow);
+		}
+		ctx.restore();
+	}
+
+	// #232: Ведьма's double — her own sprite, translucent, where she stood 1.5 s ago (snapshot p[15]).
+	drawWitchDouble(ctx, verb, x, y, sprite, meta, fx, fy, now, me) {
+		if (!Array.isArray(verb) || Math.hypot(verb[0] - x, verb[1] - y) < 10) return;
+		ctx.save();
+		ctx.globalAlpha = me ? 0.6 : 0.4;
+		if (sprite) blit(ctx, sprite, 0, verb[0], verb[1] + HERO_FOOT, ART * 14 / (sprite.body || 14), fx < -0.2);
+		else drawHero(ctx, verb[0], verb[1], meta.hero, meta.color, fx, fy, now, false);
 		ctx.restore();
 	}
 
