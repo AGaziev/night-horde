@@ -1861,9 +1861,9 @@ export class UI {
 	resetHud() {
 		this.cache = Object.create(null);
 		$('hud-weapons').textContent = '';
+		this.weaponRow = null;
 		clearTimeout(this.weaponFlashTimer);
 		$('hud-weapons').classList.remove('duo-flash');
-		this.weaponRow = null;
 		$('hud-passives').textContent = '';
 		$('hud-relics').textContent = '';
 		$('hud-relics').hidden = true;
