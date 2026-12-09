@@ -49,11 +49,14 @@ def edge_points(points):
                    for dx, dy in EDGE_NEIGHBORS)}
 
 
-def fit_item(source, size, ramp):
+def fit_item(source, size, ramp, *, width=None):
     left, top, right, bottom = source.alpha_bbox(159)
     source_width, source_height = right - left, bottom - top
-    scale = size / max(source_width, source_height)
-    width, height = round(scale * source_width), round(scale * source_height)
+    if width is None:
+        scale = size / max(source_width, source_height)
+        width, height = round(scale * source_width), round(scale * source_height)
+    else:
+        height = size
     origin_x, origin_y = (CELL - width) // 2, 46 - height
     colors = {}
     for y in range(height):
@@ -86,56 +89,25 @@ def build_item_bases():
     return bases
 
 
-def polygon(image, points, color):
-    """Fill at pixel centers, with no antialiasing between facets."""
-    for y in range(min(y for _, y in points), max(y for _, y in points) + 1):
-        for x in range(min(x for x, _ in points), max(x for x, _ in points) + 1):
-            inside = False
-            for (ax, ay), (bx, by) in zip(points, points[1:] + points[:1]):
-                if (ay > y + 0.5) != (by > y + 0.5):
-                    if x + 0.5 < ax + (y + 0.5 - ay) * (bx - ax) / (by - ay):
-                        inside = not inside
-            if inside:
-                image.set_pixel(x, y, (*color, 255))
-
-
-def gem_frames(tier, height, ramp):
-    dark, base, light = ramp
-    width = round(height / 1.3)
-    top, waist = 46 - height, 46 - height // 2
-    left = (CELL - width) // 2
-    right = left + width
-    north, west, east, south = (24, top - 1), (left - 1, waist), (right + 1, waist), (24, 47)
-    ridge_top, ridge_bottom = (22, waist - height // 5), (26, waist + height // 8)
-    silhouette = Image.blank(CELL, CELL)
-    polygon(silhouette, (north, east, south, west), dark)
-    # Keep the extreme pixels on the requested bounding box with a stepped tip.
-    for y in range(CELL):
-        for x in range(CELL):
-            if y < top or y > 45 or x < left or x >= right:
-                silhouette.set_pixel(x, y, (0, 0, 0, 0))
-
-    facets = silhouette.copy()
-    polygon(facets, (north, west, ridge_top, ridge_bottom), light)
-    polygon(facets, (north, ridge_top, ridge_bottom, south, east), base)
-    if tier == 3:
-        shoulder = (right - 5, waist - 5)
-        polygon(facets, (north, ridge_top, shoulder), light)
-        polygon(facets, (ridge_bottom, shoulder, east, south), dark)
-        polygon(facets, (ridge_top, ridge_bottom, east, shoulder), base)
-
-    points = opaque_points(silhouette, 255)
-    rim = edge_points(points)
-    normal = Image.blank(CELL, CELL)
-    for x, y in points:
-        color = INK if (x, y) in rim else facets.pixel(x, y)[:3]
-        normal.set_pixel(x, y, (*color, 255))
-    peak_x, peak_y = 21, waist - height // 5 + 1
-    normal.set_pixel(peak_x, peak_y, (*LIGHT, 255))
-    bright = normal.copy()
-    for dx, dy in ((0, -2), (0, -1), (-1, 0), (1, 0), (0, 1), (0, 2)):
-        bright.set_pixel(peak_x + dx, peak_y + dy, (*LIGHT, 255))
-    return normal, bright
+def gem_frames():
+    sheet = Image.load(SOURCE / "items123_gems.png")
+    frames = []
+    for tier, (height, ramp) in enumerate(GEMS):
+        row, column = divmod(tier, 2)
+        cell = sheet.crop(column * sheet.width // 2, row * sheet.height // 2,
+                          (column + 1) * sheet.width // 2, (row + 1) * sheet.height // 2)
+        palette = (*ramp, LIGHT)
+        if tier == 3:
+            palette += (GOLD[1],)  # The amber bevel uses an existing atlas color.
+        bright = fit_item(cell, height, palette, width=round(height / 1.3))
+        normal = bright.copy()
+        glint = [(x, y) for y in range(CELL) for x in range(CELL)
+                 if bright.pixel(x, y) == (*LIGHT, 255)]
+        # Keep a single source highlight in the resting frame.
+        for x, y in glint[1:]:
+            normal.set_pixel(x, y, (*ramp[2], 255))
+        frames.extend((normal, bright))
+    return frames
 
 
 def pack(frames):
@@ -420,8 +392,7 @@ def main():
             result = animate(frame, phase)
             frames.append(frame if result is None else result)
         strips[f"item_{key}"] = frames
-    gems = [frame for tier, (height, ramp) in enumerate(GEMS)
-            for frame in gem_frames(tier, height, ramp)]
+    gems = gem_frames()
     strips["gems"] = gems
     frame_count, colors, padding, outline, rows = validate(strips)
     metadata = make_metadata(strips)
@@ -431,7 +402,8 @@ def main():
     SHOTS.mkdir(exist_ok=True)
     make_check(list(strips.values())[:-1], gems).save(SHOTS / "items123-check.png")
     print("out/item_*.png: 8 × 192×48 | out/gems.png: 384×48 | out/items123.json")
-    print("Source sheets: _generated/items123_a.png, _generated/items123_b.png")
+    print("Source sheets: _generated/items123_a.png, _generated/items123_b.png, "
+          "_generated/items123_gems.png")
     print("Contact sheet: shots/items123-check.png")
     print("Report: REPORT-items123.md")
     print(f"{frame_count} cells | {colors} combined colors | alpha 0/255 | "
