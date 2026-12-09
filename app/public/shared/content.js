@@ -473,17 +473,6 @@ export const WEAPONS = {
 			{ dmg: 64, cd: 1.2, max: 8, root: 1.8, radius: 38, splash: 82 },
 		],
 	},
-	// Wave 3 weapons that need no wave-2 states (mark and burn already exist in hurtEnemy).
-	lantern: {
-		name: 'Фонарь', icon: '🏮', desc: 'Выделяет сильнейшего врага: метка на 3 с усиливает весь урон по нему на 25–40%', tags: ['aoe'], role: 'trace',
-		levels: [
-			{ dmg: 6, tick: 0.5, range: 200, angle: 50, mark: 0.25 },
-			{ dmg: 7, tick: 0.5, range: 220, angle: 55, mark: 0.28 },
-			{ dmg: 9, tick: 0.45, range: 240, angle: 60, mark: 0.32 },
-			{ dmg: 11, tick: 0.45, range: 260, angle: 65, mark: 0.36 },
-			{ dmg: 14, tick: 0.4, range: 300, angle: 75, mark: 0.40 },
-		],
-	},
 	trail: {
 		name: 'Пламенный след', icon: '🔥', desc: 'Широкая огненная дорожка обжигает при входе и продолжает жечь после выхода', tags: ['fire', 'aoe'], role: 'trace',
 		levels: [
@@ -502,16 +491,6 @@ export const WEAPONS = {
 			{ dmg: 48, cd: 2.1, pierce: 8, width: 18, speed: 740, kb: 60 },
 			{ dmg: 60, cd: 1.9, pierce: 10, width: 20, speed: 760, kb: 70 },
 			{ dmg: 80, cd: 1.6, pierce: 99, width: 22, speed: 800, kb: 80 },
-		],
-	},
-	ward: {
-		name: 'Оберег', icon: '⛉', desc: 'Оружие: блокирует удары, отвечает вспышкой на каждый блок и бьёт щитом раз в 3 с, пока есть заряд', tags: ['aoe'], role: 'ring',
-		levels: [
-			{ charges: 1, cd: 12, burstDmg: 15, burstR: 90, kb: 60 },
-			{ charges: 1, cd: 10, burstDmg: 20, burstR: 100, kb: 70 },
-			{ charges: 2, cd: 10, burstDmg: 25, burstR: 110, kb: 80 },
-			{ charges: 2, cd: 8, burstDmg: 32, burstR: 120, kb: 90 },
-			{ charges: 3, cd: 7, burstDmg: 40, burstR: 140, kb: 100 },
 		],
 	},
 	// v28 balance: Призма ×2 and Теневой якорь ×1.6 damage — at level 5 they dealt 181 and 262 dps in a crowd against ~400
@@ -550,6 +529,27 @@ export const ITEM_ATTACKS = {
 			{ dmg: 32, cd: 3.7, radius: 124, range: 300 },
 			{ dmg: 42, cd: 3.4, radius: 140, range: 320 },
 			{ dmg: 54, cd: 3.1, radius: 158, range: 350 },
+		],
+	},
+	// #151 wave 2: Фонарь and Оберег left the weapon pool too (their tables unchanged for the duos).
+	lantern: {
+		name: 'Фонарь', icon: '🏮', desc: 'Луч на сильнейшего врага: метка усиливает весь урон по нему', tags: ['aoe'], role: 'trace',
+		levels: [
+			{ dmg: 6, tick: 0.5, range: 200, angle: 50, mark: 0.25 },
+			{ dmg: 7, tick: 0.5, range: 220, angle: 55, mark: 0.28 },
+			{ dmg: 9, tick: 0.45, range: 240, angle: 60, mark: 0.32 },
+			{ dmg: 11, tick: 0.45, range: 260, angle: 65, mark: 0.36 },
+			{ dmg: 14, tick: 0.4, range: 300, angle: 75, mark: 0.40 },
+		],
+	},
+	ward: {
+		name: 'Оберег', icon: '⛉', desc: 'Заряд щита гасит удар, отвечает вспышкой и бьёт щитом раз в 3 с, пока цел', tags: ['aoe'], role: 'ring',
+		levels: [
+			{ charges: 1, cd: 12, burstDmg: 15, burstR: 90, kb: 60 },
+			{ charges: 1, cd: 10, burstDmg: 20, burstR: 100, kb: 70 },
+			{ charges: 2, cd: 10, burstDmg: 25, burstR: 110, kb: 80 },
+			{ charges: 2, cd: 8, burstDmg: 32, burstR: 120, kb: 90 },
+			{ charges: 3, cd: 7, burstDmg: 40, burstR: 140, kb: 100 },
 		],
 	},
 };
@@ -1523,10 +1523,6 @@ export const OVERCLOCKS = {
 		{ id: 'shards', name: 'Осколки', desc: 'Сработавший капкан разбрасывает три шипа; сам бьёт слабее', mul: { dmg: 0.8 } },
 		{ id: 'circle', name: 'Кольцо', desc: 'Ставит сразу три капкана кольцом вокруг героя, но втрое реже', mul: { cd: 2.8 } },
 	],
-	lantern: [
-		{ id: 'beam', name: 'Узкий луч', desc: 'Луч вдвое уже и в полтора раза длиннее, метка сильнее', mul: { angle: 0.45, range: 1.45, dmg: 1.05 }, add: { mark: 0.1 } },
-		{ id: 'halo', name: 'Круговой свет', desc: 'Светит во все стороны, но вдвое ближе и метка слабее', set: { angle: 360 }, mul: { range: 0.55, mark: 0.75 } },
-	],
 	trail: [
 		{ id: 'wide', name: 'Широкая полоса', desc: 'Огонь в полтора раза шире, но ложится вдвое реже', mul: { radius: 1.6, every: 2 } },
 		{ id: 'long', name: 'Долгий жар', desc: 'Огонь горит вдвое дольше, но жжёт слабее', mul: { dur: 2, dmg: 0.5 }, set: { max: 36 } },
@@ -1538,10 +1534,6 @@ export const OVERCLOCKS = {
 	prism: [
 		{ id: 'focus', name: 'Белый луч', desc: 'Вдвое сильнее по первой цели, ветви слабее', mul: { dmg: 2 }, set: { branch: 0.2 } },
 		{ id: 'spectrum', name: 'Спектр', desc: 'Ветви шире и сильнее, перезарядка дольше', mul: { width: 1.6, cd: 1.2 }, set: { branch: 0.8 } },
-	],
-	ward: [
-		{ id: 'thorns', name: 'Отдача', desc: 'На заряд меньше, зато ответная вспышка вдвое сильнее', add: { charges: -1 }, mul: { burstDmg: 2 } },
-		{ id: 'quick', name: 'Быстрый щит', desc: 'Один заряд, но восстанавливается на треть быстрее; вспышка шире и слабее', set: { charges: 1 }, mul: { cd: 0.7, burstR: 1.3, burstDmg: 0.5 } },
 	],
 };
 const ocCache = {};
@@ -1632,34 +1624,90 @@ export const RELIC_TOTEM = { hpFrac: 0.5, iframes: 1 };
 export const RELIC_ANCHOR = { cd: 10, range: 380, radius: 210, dmgMul: 2, pull: 0.85, root: 1 };
 export const RELIC_SMOKE = { cd: 24, radius: 140, dur: 3, slow: 0.35 };
 export const RELIC_HORN = { cd: 30, radius: 340, dur: 5, mul: 1.15, heal: 10 };
-export const RELIC_CLOAK = { cd: 20 };
+export const RELIC_CLOAK = { cd: 20, stun: 1 }; // wave 2: an ordinary enemy that hits the cloak is stunned for `stun` s
+// #151 wave 2 («Ночной дозор»): numbers are the design document's starting hypothesis.
+// Оберег: one charge back every `cd` s, the level-ITEM_LEVEL burst; the bash clock stays (3 s while charged).
+export const RELIC_WARD = { charges: 1, cd: 16 };
+// Фонарь: the button lights a beam for `dur` s; the mark holds `hold` s after the light leaves.
+export const RELIC_LANTERN = { cd: 22, dur: 5, range: 300, angle: 60, mark: 0.3, hold: 3 };
+// Соляной круг: ordinary enemies and elites keep out (pushed to the edge), bosses walk in slowed; shots fly through.
+export const RELIC_SALT = { cd: 28, radius: 130, dur: 4, bossSlow: 0.4 };
+// Костёр привала: heals heroes inside per second, revives there go `revive` times faster, enemies at the fire burn.
+export const RELIC_CAMP = { cd: 40, radius: 120, dur: 8, heal: 3, revive: 2, burn: 6 };
+// Awakening: an item + its artifact at level 5 → the awakened item takes its place in the belt (`awaken` below).
+export const RELIC_BASTION = { charges: 2, cd: 12 };
+export const RELIC_BEACON = { cd: 22, dur: 8, mark: 0.3 };
+// A swapped-out item lies on the ground for an ally: `life` s, the first `allyOnly` s only another hero may take it.
+export const RELIC_DROP = { life: 90, allyOnly: 2 };
 export const RELICS = {
 	tuning: {
 		name: 'Камертон', icon: '♬', type: 'passive',
 		desc: `Раз в ${String(ITEM_ATTACKS.tuning.levels[ITEM_LEVEL - 1].cd).replace('.', ',')} с волна вокруг героя бьёт и метит резонансом. Физический удар по метке даёт импульс по соседям. Катализатор связок с Призмой, Инеем и Оберегом`,
+		counter: ['crowd'],
 	},
 	anchor: {
 		name: 'Теневой якорь', icon: '⚓', type: 'active', cd: RELIC_ANCHOR.cd,
 		desc: `Бросок в гущу врагов: стягивает обычных врагов в точку, держит их ${RELIC_ANCHOR.root} с и бьёт. В луже Зелья продлевает её. Катализатор связок с Призмой, Капканами и Пламенным следом`,
+		counter: ['crowd'],
 	},
 	smoke: {
 		name: 'Дымовая шашка', icon: '💨', type: 'active', cd: RELIC_SMOKE.cd,
 		desc: `Облако вокруг героя на ${RELIC_SMOKE.dur} с: вражеские выстрелы в нём гаснут, враги внутри замедлены на ${Math.round(RELIC_SMOKE.slow * 100)}%`,
+		counter: ['spitter', 'gunner', 'sniper', 'boss'],
 	},
 	horn: {
 		name: 'Боевой рог', icon: '📯', type: 'active', cd: RELIC_HORN.cd,
 		desc: `Вам и союзникам рядом: +${Math.round((RELIC_HORN.mul - 1) * 100)}% урона на ${RELIC_HORN.dur} с и +${RELIC_HORN.heal} здоровья`,
+		counter: ['boss'],
 	},
 	cloak: {
 		name: 'Каменная накидка', icon: '🪨', type: 'passive',
-		desc: `Раз в ${RELIC_CLOAK.cd} с полностью поглощает следующий удар вплотную (выстрелы не держит)`,
+		desc: `Раз в ${RELIC_CLOAK.cd} с полностью поглощает следующий удар вплотную (выстрелы не держит) и оглушает ударившего на ${RELIC_CLOAK.stun} с`,
+		counter: ['brute', 'skel'],
 	},
 	totem: {
 		name: 'Тотем спасения', icon: '🗿', type: 'passive',
 		desc: `Один раз спасает от смертельного удара: ${Math.round(RELIC_TOTEM.hpFrac * 100)}% здоровья и ${RELIC_TOTEM.iframes} с неуязвимости, затем рассыпается. Один за забег`,
+		counter: ['down'],
+	},
+	ward: {
+		name: 'Оберег', icon: '⛉', type: 'passive',
+		desc: `Заряд щита гасит любой удар, даже выстрел, и отвечает вспышкой. Заряд возвращается за ${RELIC_WARD.cd} с; пока он цел, Оберег бьёт щитом раз в 3 с. Катализатор связок с Копьём, Ореолом, Клинком и Грозой`,
+		counter: ['spitter', 'gunner', 'sniper'],
+	},
+	lantern: {
+		name: 'Фонарь', icon: '🏮', type: 'active', cd: RELIC_LANTERN.cd,
+		desc: `${RELIC_LANTERN.dur} с светит лучом в сильнейшего врага: метка +${Math.round(RELIC_LANTERN.mark * 100)}% урона от всего отряда. Катализатор связок с Грозой, Искрой, Копьём, Пламенным следом и Призмой`,
+		counter: ['twin', 'boss'],
+	},
+	salt: {
+		name: 'Соляной круг', icon: '◯', type: 'active', cd: RELIC_SALT.cd,
+		desc: `Круг соли вокруг героя на ${RELIC_SALT.dur} с: обычные враги и элита не входят и выталкиваются, босс замедлен на ${Math.round(RELIC_SALT.bossSlow * 100)}%. Союзники внутри тоже защищены. Выстрелы проходят`,
+		counter: ['brute', 'skel', 'shield'],
+	},
+	camp: {
+		name: 'Костёр привала', icon: '🔥', type: 'active', cd: RELIC_CAMP.cd,
+		desc: `Костёр на ${RELIC_CAMP.dur} с: героям у огня +${RELIC_CAMP.heal} здоровья в секунду, подъём союзника у костра вдвое быстрее, враги у огня загораются`,
+		counter: ['down'],
+	},
+	// Awakened items (never in a chest): an item + its artifact at level 5 (RELIC_AWAKEN).
+	bastion: {
+		name: 'Бастион', icon: '🛡', type: 'passive', awakened: true,
+		desc: `${RELIC_BASTION.charges} заряда щита, по одному за ${RELIC_BASTION.cd} с, вспышка на каждом блоке; союзник рядом получает заряд`,
+		counter: ['spitter', 'gunner', 'brute'],
+	},
+	beacon: {
+		name: 'Маяк', icon: '✵', type: 'active', cd: RELIC_BEACON.cd, awakened: true,
+		desc: `${RELIC_BEACON.dur} с два вращающихся луча метят всех вокруг (+${Math.round(RELIC_BEACON.mark * 100)}% урона), помеченные дают ×1,5 опыта`,
+		counter: ['twin', 'boss'],
 	},
 };
+// Item → [artifact at level 5, awakened item]. The artifact stays; the awakened item takes the item's place in the belt.
+export const RELIC_AWAKEN = { ward: ['vigor', 'bastion'], lantern: ['luck', 'beacon'] };
+export const RELIC_AWAKEN_LEVEL = 5;
 export const RELIC_IDS = Object.keys(RELICS);
+// The chest pool: awakened items only come from their awakening.
+export const RELIC_POOL = RELIC_IDS.filter((id) => !RELICS[id].awakened);
 export const MAX_RELICS = 2;
 export const MAX_ACTIVE_RELICS = 1;
 export const RELIC_BOSS_CARDS = 2; // a boss chest offers two different items to choose from

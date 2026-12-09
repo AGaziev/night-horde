@@ -387,6 +387,17 @@ export class RunLog {
 		this.p.get(h.pid)?.relics.push(id);
 	}
 
+	// #151 wave 2: a full belt swapped an item (the old one dropped) / a dropped item picked up by an ally.
+	relicSwap(room, h, drop, id) {
+		const p = this.p.get(h.pid);
+		if (p) (p.relicSwaps ??= []).push([r1(room.time), drop, id]);
+	}
+
+	relicGift(room, owner, taker, id) {
+		const p = this.p.get(owner.pid);
+		if (p) (p.relicGifts ??= []).push([r1(room.time), id, taker.pid]);
+	}
+
 	save(room, h, from) {
 		this.p.get(h.pid)?.saves.push([r1(room.time), from]);
 	}
@@ -540,6 +551,7 @@ export class RunLog {
 				},
 				saves: p.saves ?? [],
 				uses: { ...(h.relicUses ?? {}) }, // #151: activations of the active item
+				...(p.relicSwaps?.length ? { relicSwaps: p.relicSwaps } : {}), ...(p.relicGifts?.length ? { relicGifts: p.relicGifts } : {}),
 				ovr: { seen: p.ovr.seen, took: p.ovr.took }, bans: p.bans, slotsFullAt: p.slotsFullT,
 				late: { picks: late.length, embers: lateEmb, emberShare: late.length ? Math.round((lateEmb / late.length) * 100) : null },
 				picks: p.picks, reforges: p.reforges ?? [],

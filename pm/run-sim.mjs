@@ -66,7 +66,8 @@ function chooseHuman(h, choices) {
 		if (c.kind === 'evo' || c.kind === 'duo') return 45;
 		if (c.kind === 'rare') return 40;
 		// #40: the boss-chest relic competes with epic chest cards (owned artifact *2 ≈ 58): taken about half the time.
-		if (c.kind === 'relic') return +(process.env.H_RELIC ?? 60); // H_RELIC: experiment knob
+		// #151 wave 2: a swap card (full belt) is a sidegrade: the human rarely gives up an item they already use.
+		if (c.kind === 'relic') return c.swap?.length ? 30 : +(process.env.H_RELIC ?? 60); // H_RELIC: experiment knob
 		// v20: an overclock is a shiny one-off card — taken about as readily as a level of an owned weapon.
 		if (c.kind === 'ovr') return +(process.env.H_OVR ?? 36); // H_OVR: experiment knob
 		if (c.kind === 'ember') return 5;
@@ -94,7 +95,7 @@ function choose(h, choices) {
 		if (c.kind === 'evo') return 90;
 		if (c.kind === 'duo') return 80;
 		if (c.kind === 'rare') return 70;
-		if (c.kind === 'relic') return 70; // #40: a one-time save, on a par with «Кузня удачи»
+		if (c.kind === 'relic') return c.swap?.length ? 38 : 70; // #40: a one-time save, on a par with «Кузня удачи»; #151: a swap is a sidegrade
 		if (c.kind === 'ovr') return 45; // v20: after upgrades of owned weapons, before new artifacts
 		// Card rarity (v13): a player grabs rarer cards, 5 points per step.
 		const rar = (c.rar ?? 0) * 5;
@@ -253,6 +254,14 @@ function runOnce(k) {
 				for (const s of r.hostile) if ((s.x - h.x) ** 2 + (s.y - h.y) ** 2 < 260 * 260) shots++;
 				go = shots >= 2 || h.hp < h.maxHp * 0.4 && near(200) >= crowd;
 			} else if (id === 'horn') go = near(500, (e) => e.boss) > 0 || near(300) >= crowd * 2;
+			// #151 wave 2: the beam on a boss or an elite, else on a crowd; salt when ringed close; the camp for a down
+			// ally, a low hero or a boss fight.
+			else if (id === 'lantern' || id === 'beacon') go = near(320, (e) => e.boss || e.elite) > 0 || near(300) >= crowd;
+			else if (id === 'salt') go = near(130) >= crowd || h.hp < h.maxHp * 0.35 && near(160) >= 3;
+			else if (id === 'camp') {
+				const down = [...r.heroes.values()].some((o) => o !== h && o.st === 1 && (o.x - h.x) ** 2 + (o.y - h.y) ** 2 < 120 * 120);
+				go = down || h.hp < h.maxHp * 0.5 || near(500, (e) => e.boss) > 0;
+			}
 			if (go) r.handle(h.pid, { t: 'use' });
 		}
 		// #231 «Огненный рывок»: only its owners dash (the other bots never did, so baselines stay comparable).

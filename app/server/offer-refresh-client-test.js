@@ -186,8 +186,9 @@ test('#24: a reroll returning the same cards and rarities without draft marks tu
 		r.recalcMods(h); r.updateCombos(h);
 		// #151: the weapon pool shrank to 16, so the seeds that repeat the same offer changed (were 395 / 57 with Капканы).
 		// #342: from 5:00 Клинок 5 pulls Пламенный след ×3 («поздний зов»), so both seeds changed again (were 8 / 2488).
-		seededBy(6332, () => r.grantOffer(h, false, 1));
-		assert.deepEqual(h.offer.map(c => [c.id, c.rar, c.draft]), [['orbit', 1, 'fit'], ['counterweight', 0, 'pivot'], ['echo', undefined, undefined]]);
+		// #151 wave 2: Фонарь and Оберег left the weapon pool (14 weapons), the seeds changed again (were 6332 / 35675).
+		seededBy(1, () => r.grantOffer(h, false, 1));
+		assert.deepEqual(h.offer.map(c => [c.id, c.rar, c.draft]), [['traps', 1, 'fit'], ['clover', 0, 'pivot'], ['coil', undefined, undefined]]);
 
 		const { game, input, outbox, deliver } = wire(ui, Game, r, sent, 1);
 		deliver();
@@ -199,19 +200,19 @@ test('#24: a reroll returning the same cards and rarities without draft marks tu
 		r.time = 360; // 6:00
 		input.onReroll();
 		assert.equal(outbox.at(-1).t, 'reroll');
-		seededBy(35675, () => r.handle(1, outbox.at(-1)));
+		seededBy(6301, () => r.handle(1, outbox.at(-1)));
 		deliver();
-		assert.deepEqual(h.offer.map(c => [c.id, c.rar, c.draft]), [['orbit', 1, undefined], ['counterweight', 0, undefined], ['echo', undefined, undefined]],
+		assert.deepEqual(h.offer.map(c => [c.id, c.rar, c.draft]), [['traps', 1, undefined], ['clover', 0, undefined], ['coil', undefined, undefined]],
 			'same cards and rarities, the draft marks are gone');
 		assert.notEqual(game.offer.offerEpoch, first.offerEpoch);
 		assert.equal(ui.banMode, false, 'the player\'s reroll turns «Изгнать» off');
 
-		ui.onPick(0); // a click on «Хоровод»
+		ui.onPick(0); // a click on «Капканы»
 		assert.equal(outbox.at(-1).t, 'pick', 'the click picks, it does not banish');
 		r.handle(1, outbox.at(-1));
 		assert.equal(h.bans, bans, 'no ban charge spent');
-		assert.ok(!h.banned.has('weapon:orbit'));
-		assert.ok(h.weapons.has('orbit'));
+		assert.ok(!h.banned.has('weapon:traps'));
+		assert.ok(h.weapons.has('traps'));
 	} finally { restore(); }
 });
 

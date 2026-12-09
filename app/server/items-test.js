@@ -36,18 +36,18 @@ const lastOffer = (pid = 1) => sent.filter(([p, m]) => p === pid && m.t === 'lvl
 const lastRel = (pid = 1) => sent.filter(([p, m]) => p === pid && m.t === 'rel').at(-1)?.[1];
 const give = (r, h, ...ids) => { for (const id of ids) assert.ok(r.takeRelic(h, id), id); };
 
-test('content: six items, three active, the two moved weapons left the weapon pool but keep their attacks', () => {
-	assert.deepEqual(RELIC_IDS.sort(), ['anchor', 'cloak', 'horn', 'smoke', 'totem', 'tuning']);
-	assert.deepEqual(RELIC_IDS.filter((id) => RELICS[id].type === 'active').sort(), ['anchor', 'horn', 'smoke']);
+test('content: items, three of the pool active, the moved weapons left the weapon pool but keep their attacks', () => {
+	assert.deepEqual([...RELIC_IDS].sort(), ['anchor', 'bastion', 'beacon', 'camp', 'cloak', 'horn', 'lantern', 'salt', 'smoke', 'totem', 'tuning', 'ward']);
+	assert.deepEqual(RELIC_IDS.filter((id) => RELICS[id].type === 'active').sort(), ['anchor', 'beacon', 'camp', 'horn', 'lantern', 'salt', 'smoke']);
 	assert.equal(MAX_RELICS, 2);
 	assert.equal(MAX_ACTIVE_RELICS, 1);
-	for (const id of ['tuning', 'anchor']) {
+	for (const id of ['tuning', 'anchor', 'ward', 'lantern']) {
 		assert.ok(!WEAPONS[id] && !WEAPON_IDS.includes(id), `${id} is not a weapon`);
-		assert.ok(ITEM_ATTACKS[id].levels[ITEM_LEVEL - 1].dmg > 0);
+		assert.ok(ITEM_ATTACKS[id].levels[ITEM_LEVEL - 1], id);
 		assert.equal(partDef(id), ITEM_ATTACKS[id]);
 	}
 	for (const id of RELIC_IDS) if (RELICS[id].type === 'active') assert.ok(RELICS[id].cd > 0, id);
-	assert.equal(WEAPON_IDS.length, 16);
+	assert.equal(WEAPON_IDS.length, 14);
 });
 
 test('offers: no weapon card for Камертон or Теневой якорь in a hundred offers', () => {
@@ -87,10 +87,13 @@ test('slots: two items, one active at most; full slots and an owned active item 
 	give(r, h, 'tuning');
 	assert.equal(h.relics.size, MAX_RELICS);
 	assert.equal(r.takeRelic(h, 'totem'), false, 'slots full');
-	assert.equal(r.rollRelics(h, 2), null);
+	assert.equal(r.rollRelics(h, 2), null, 'an elite chest only fills a free place');
 	h.offer = null; h.queue = 0;
+	// #151 wave 2: a boss chest offers items that replace one in the belt (an active item only the active one).
 	r.grantOffer(h, false, CHEST_FLOOR.boss, true);
-	assert.ok(!h.offer.some((c) => c.kind === 'relic'));
+	const cards = h.offer.filter((c) => c.kind === 'relic');
+	assert.ok(cards.length > 0, 'swap cards');
+	for (const c of cards) assert.deepEqual(c.swap.map((x) => x.id), [RELICS[c.id].type === 'active' ? 'anchor' : 'tuning'], c.id);
 	assert.deepEqual(lastOffer().relicSlots, [2, MAX_RELICS, 1, MAX_ACTIVE_RELICS]);
 });
 
