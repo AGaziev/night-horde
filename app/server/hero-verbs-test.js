@@ -176,6 +176,33 @@ test('Алхимик «Полевая лаборатория»: own puddles beco
 	assert.ok(r.puddles.length > n && r.puddles.at(-1).src === VERB_SRC.alchemist, 'the dash spills lab puddles');
 });
 
+test('#395: Алхимик — огненный след и облака Кадила не лаборатория и не гаснут лимитом в 8 луж', () => {
+	const { r, hs } = room('alchemist', 'knight');
+	for (const [i, h] of hs.entries()) {
+		h.y = i * 400;
+		h.weapons.set('trail', { lvl: 5, t: 0 });
+		h.weapons.set('censer', { lvl: 3, t: 0 });
+	}
+	for (let i = 0; i < 20 * TICK_HZ; i++) {
+		for (const h of hs) { h.x += 60 * dt; h.movedT = r.time; h.hp = h.maxHp; }
+		tick(r);
+	}
+	const own = (h, f) => r.puddles.filter((z) => z.owner === h && z.life > 0 && f(z));
+	const tiles = hs.map((h) => own(h, (z) => z.trail));
+	const clouds = hs.map((h) => own(h, (z) => z.src?.weapon === 'censer'));
+	assert.ok(tiles[1].length > 10 && clouds[1].length >= 5, `knight field ${tiles[1].length}/${clouds[1].length}`);
+	assert.equal(tiles[0].length, tiles[1].length, 'the trail is as long as the knight\'s');
+	assert.equal(clouds[0].length, clouds[1].length, 'as many Кадило clouds as the knight');
+	assert.ok([...tiles[0], ...clouds[0]].every((z) => !z.lab), 'field patches are not labs');
+	const [alc] = hs;
+	for (let i = 0; i < 12; i++) {
+		r.puddles.push({ id: r.nextId++, owner: alc, x: i * 50, y: 900, r: 40, life: 5, dmg: 1, tick: 0.5, t: 0, slow: 0,
+			src: { weapon: 'flask' } });
+	}
+	tick(r);
+	assert.equal(own(alc, (z) => z.lab).length, HERO_VERBS.alchemist.cap, 'lasting puddles still keep the cap');
+});
+
 test('offers: own weapon cards carry the badge and the first own weapon comes at least «Редкая»', () => {
 	let seen = 0;
 	for (let i = 0; i < 60; i++) {

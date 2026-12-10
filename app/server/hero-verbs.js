@@ -400,7 +400,9 @@ function alchemistTick(room, h) {
 	const A = V.alchemist, v = h.verb;
 	for (const z of room.puddles) {
 		if (z.owner !== h || z.lab !== undefined) continue;
-		z.lab = !!z.src && (z.src === VERB_SRC.alchemist || nativeSrc(h, z.src));
+		// #395: trail tiles and Кадило clouds are a moving field with their own count; as labs they ate the cap of 8.
+		const field = z.trail || z.src?.weapon === 'censer';
+		z.lab = !field && !!z.src && (z.src === VERB_SRC.alchemist || nativeSrc(h, z.src));
 		if (!z.lab) continue;
 		if (z.src !== VERB_SRC.alchemist) z.life *= A.life;
 		if (!(z.slow > 0)) room.fx.push(['slowz', z.id]);
