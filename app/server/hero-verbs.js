@@ -399,7 +399,13 @@ function alchemistTick(room, h) {
 	const A = V.alchemist, v = h.verb;
 	for (const z of room.puddles) {
 		if (z.owner !== h || z.lab !== undefined) continue;
-		z.lab = !!z.src && (z.src === VERB_SRC.alchemist || nativeSrc(h, z.src));
+		// #395: trail tiles and Кадило clouds are a moving field with their own count; as labs they ate the cap of 8.
+		const censer = z.src?.weapon === 'censer', field = z.trail || censer;
+		z.lab = !field && !!z.src && (z.src === VERB_SRC.alchemist || nativeSrc(h, z.src));
+		if (censer && !(z.slow >= A.slow)) { // as the v53 «лужи замедляют» trait did: the slow only, no lab, no cap
+			if (!(z.slow > 0)) room.fx.push(['slowz', z.id]);
+			z.slow = A.slow;
+		}
 		if (!z.lab) continue;
 		if (z.src !== VERB_SRC.alchemist) z.life *= A.life;
 		if (!(z.slow > 0)) room.fx.push(['slowz', z.id]);
@@ -494,12 +500,16 @@ export function castCdMul(room, h, id) {
 	return k;
 }
 
-// Snapshot field: [a, b] — knight [stance 0/1, firmness], witch [double x, y], ranger [gauge, 0], stormcaller
+// Snapshot field: [a, b] — knight [stance 0/1, firmness, stand-still build-up 0..1 to the stance (#387)], witch [double x, y], ranger [gauge, 0], stormcaller
 // [charges, 0], herald [bell, 0], smith [heat, reforge], alchemist [lab puddles, 0], spearmaiden [0, 0].
+// Witch and spearmaiden gauges are the dash readiness from snapshot `mob` (shared/verb-gauge.js).
 export function verbRow(room, h) {
 	const v = h.verb;
 	switch (h.hero) {
-		case 'knight': return [v.stance ? 1 : 0, v.firm];
+		case 'knight': {
+			const still = h.dash ? 0 : Math.min(1, Math.max(0, room.time - h.movedT) / V.knight.stanceAfter);
+			return [v.stance ? 1 : 0, v.firm, v.stance ? 1 : Math.round(still * 100) / 100];
+		}
 		case 'witch': { const d = doublePos(room, h); return [Math.round(d.x), Math.round(d.y)]; }
 		case 'ranger': return [Math.round(v.gauge), 0];
 		case 'stormcaller': return [liveNet(room, h).length, 0];

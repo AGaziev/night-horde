@@ -1,0 +1,159 @@
+{
+  "node": "v24.18.0",
+  "head": "af9d10334805ae66a4355de2ec7218b03111d73f",
+  "base": null,
+  "checks": {
+    "say": {
+      "text": "Иду к сундуку, держитесь рядом",
+      "shout": false,
+      "chorus": false,
+      "lines": [
+        "Иду к сундуку,",
+        "держитесь рядом"
+      ]
+    },
+    "xss": [
+      {
+        "imgs": 0,
+        "flag": null
+      },
+      {
+        "imgs": 0,
+        "flag": null
+      }
+    ],
+    "xssBubble": {
+      "text": "<img src=x onerror=\"window.__xss=1\"><b>жирный?</b>",
+      "shout": false,
+      "chorus": false,
+      "lines": [
+        "<img src=x",
+        "onerror=\"window.__xss=1\"><…"
+      ]
+    },
+    "long": {
+      "text": "Это очень длинное сообщение, чтобы проверить, как пузырь режет текст: Это очень длинное с…",
+      "shout": false,
+      "chorus": false,
+      "lines": [
+        "Это очень длинное",
+        "сообщение, чтобы проверит…"
+      ]
+    },
+    "longPanel": 200,
+    "replace": [
+      "второе"
+    ],
+    "chorus": [
+      {
+        "text": "РАССВЕТ!",
+        "shout": true,
+        "chorus": true,
+        "lines": [
+          "РАССВЕТ!"
+        ]
+      },
+      {
+        "text": "рассвет",
+        "shout": false,
+        "chorus": true,
+        "lines": [
+          "рассвет"
+        ]
+      }
+    ],
+    "edge": [
+      "💬 D: Я справа, иду к вам"
+    ],
+    "landscape": {
+      "text": "Собираемся у каравана, все сюда быстрее",
+      "shout": false,
+      "chorus": false,
+      "lines": [
+        "Собираемся у караван…"
+      ]
+    },
+    "perf": {
+      "bubbles": 4,
+      "enemies": 1800,
+      "off": {
+        "median": 5.6,
+        "p95": 6.5
+      },
+      "on": {
+        "median": 5.7,
+        "p95": 6.6
+      },
+      "measureCallsSteady": 0
+    },
+    "setting": {
+      "stored": "shouts",
+      "live": [
+        "ВПЕРЁД!"
+      ]
+    },
+    "replyButton": {
+      "text": "Держись!→ CX",
+      "label": "Ответить C: Держись! (X)",
+      "inside": true
+    },
+    "reply": {
+      "A": {
+        "text": "Держись!",
+        "shout": true,
+        "chorus": true,
+        "lines": [
+          "Держись!"
+        ]
+      },
+      "B": {
+        "text": "Держись!",
+        "shout": true,
+        "chorus": true,
+        "lines": [
+          "Держись!"
+        ]
+      },
+      "hiddenAfter": true,
+      "panel": [
+        "Держись!",
+        "Держись!"
+      ]
+    },
+    "replyOverOffer": {
+      "before": {
+        "request": 6,
+        "epoch": 1,
+        "cards": [
+          "weapon:whip",
+          "passive:haste",
+          "passive:ember"
+        ]
+      },
+      "after": {
+        "request": 7,
+        "epoch": 1,
+        "cards": [
+          "weapon:whip",
+          "passive:haste",
+          "passive:ember"
+        ]
+      },
+      "skipHint": "none",
+      "open": true,
+      "focusOnCard": true,
+      "skipAfter": true
+    },
+    "expired": 0,
+    "otherRoom": {
+      "bubbles": 0,
+      "log": 0
+    },
+    "reconnect": {
+      "running": true,
+      "bubbles": 0,
+      "log": 21
+    }
+  },
+  "errors": []
+}

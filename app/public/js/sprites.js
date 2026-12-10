@@ -1,7 +1,12 @@
 // Pixel-art sprite atlas: frame strips facing right, plus mirrored copies and per-colour hero tints.
 // Everything is optional: until a sheet loads, get() returns null and the renderer keeps its vector art.
+// Enemies never go blank (#125): visual() falls back to the embedded silhouette strips of fallback-sprites.js, which
+// need no network, and a sheet that failed to load is requested again a few times.
+import { FALLBACK_SPRITES } from './fallback-sprites.js';
 
 const BASE = '/sprites/';
+// #125: pauses before the repeated requests of a missing manifest or sheet; after the last one the silhouette stays.
+export const RETRY_MS = [1500, 4000, 9000];
 
 function canvas(w, h) {
 	if (typeof OffscreenCanvas === 'function') return new OffscreenCanvas(w, h);
@@ -118,19 +123,67 @@ export class Sprites {
 		this.ready = false;
 		this.waiters = [];
 		this.portraits = new Map();
+		this.fallback = new Map();
 	}
 
 	async load() {
+		this.loadFallback();
+		let manifest = null;
 		try {
 			const res = await fetch(BASE + 'manifest.json');
-			if (!res.ok) return;
-			const manifest = await res.json();
-			await Promise.all(Object.entries(manifest).map(([id, m]) => this.loadOne(id, m).catch(() => {})));
-			this.ready = this.map.size > 0;
+			if (res.ok) manifest = await res.json();
 		} catch {
-			// No atlas: vector fallback stays.
+			// No manifest: retried below, the silhouettes cover the enemies meanwhile.
 		}
+		if (!manifest) return this.retry(null, 0);
+		const missing = await this.loadMany(manifest, Object.keys(manifest));
+		this.settle();
+		if (missing.length) this.retry(manifest, 0, missing);
+	}
+
+	// Loads the listed sheets; returns the ids that failed.
+	async loadMany(manifest, ids) {
+		const failed = [];
+		await Promise.all(ids.map((id) => this.loadOne(id, manifest[id]).catch(() => failed.push(id))));
+		return failed;
+	}
+
+	settle() {
+		this.ready = this.map.size > 0;
 		if (this.ready) for (const f of this.waiters.splice(0)) f();
+	}
+
+	// #125: a partial or failed atlas is requested again after RETRY_MS; offline, the next try waits for `online`.
+	retry(manifest, attempt, ids) {
+		if (attempt >= RETRY_MS.length) return;
+		const again = async () => {
+			if (globalThis.navigator?.onLine === false && typeof addEventListener === 'function') {
+				addEventListener('online', again, { once: true });
+				return;
+			}
+			if (!manifest) {
+				try {
+					const res = await fetch(BASE + 'manifest.json');
+					if (res.ok) manifest = await res.json();
+				} catch {
+					// Still no manifest.
+				}
+				if (!manifest) return this.retry(null, attempt + 1);
+				ids = Object.keys(manifest);
+			}
+			const missing = await this.loadMany(manifest, ids);
+			this.settle();
+			if (missing.length) this.retry(manifest, attempt + 1, missing);
+		};
+		const t = setTimeout(again, RETRY_MS[attempt]);
+		t?.unref?.();
+	}
+
+	// Embedded silhouettes (data URLs): decoded once, independent of /sprites/.
+	loadFallback() {
+		if (this.fallbackLoading) return this.fallbackLoading;
+		return this.fallbackLoading = Promise.all(Object.entries(FALLBACK_SPRITES).map(([id, m]) =>
+			this.decode(id, m, m.file).then((s) => { this.fallback.set(id, s); }).catch(() => {})));
 	}
 
 	whenReady(f) {
@@ -139,14 +192,19 @@ export class Sprites {
 	}
 
 	async loadOne(id, m) {
-		const [raw, mask] = await Promise.all([loadImage(BASE + m.file), m.mask ? loadImage(BASE + m.mask) : null]);
+		this.map.set(id, await this.decode(id, m, BASE + m.file, m.mask ? BASE + m.mask : null));
+	}
+
+	async decode(id, m, src, maskSrc = null) {
+		const [raw, mask] = await Promise.all([loadImage(src), maskSrc ? loadImage(maskSrc) : null]);
 		const [cw, ch] = m.cell;
 		const frames = Math.max(1, m.frames | 0);
-		const clean = frames > 1 && cw >= 64 ? cleanEdges(raw, cw, ch, frames) : raw;
+		// Silhouettes are drawn with clean cell edges; only atlas sheets carry slicing slivers.
+		const clean = frames > 1 && cw >= 64 && src.startsWith(BASE) ? cleanEdges(raw, cw, ch, frames) : raw;
 		const box = mask ? opaqueBox(clean, cw, ch, frames - 1) : null;
 		const img = await bitmap(clean);
 		const flip = frames > 1 ? await bitmap(mirror(img, cw, ch, frames)) : img;
-		this.map.set(id, {
+		return {
 			id, img, mask, cw, ch, frames, box,
 			fps: m.fps || 0,
 			ax: m.anchor[0], ay: m.anchor[1],
@@ -157,11 +215,16 @@ export class Sprites {
 			// Heroes keep the fallen pose in the last frame; bosses keep attack frames at the end.
 			walk: m.attackFrames ? Math.min(...m.attackFrames) : m.mask ? frames - 1 : frames,
 			flip,
-		});
+		};
 	}
 
 	get(id) {
 		return this.map.get(id) || null;
+	}
+
+	// Enemy art: the atlas sheet, else the embedded silhouette (#125), so a type is never left blank or in vector.
+	visual(id) {
+		return this.map.get(id) || this.fallback.get(id) || null;
 	}
 
 	// Hero sheet with the mask area multiplied by the player's colour; built once per hero+colour.

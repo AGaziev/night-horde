@@ -1,16 +1,18 @@
-// Visual settings of this browser: damage numbers and effect intensity (Issue #11).
+// Visual settings of this browser: damage numbers and effect intensity (Issue #11), chat bubbles (#144).
 // Attack warnings and anything else needed to dodge are drawn at every setting.
 
 export const VISUAL_KEY = 'nh.vfx';
 export const NUMBERS = ['all', 'crits', 'off'];
 export const EFFECTS = ['full', 'lite'];
-export const DEFAULT_VISUAL = Object.freeze({ numbers: 'all', effects: 'full' });
+export const BUBBLES = ['all', 'shouts', 'off']; // chat bubbles over heroes (#144): all, only shouts and choruses, none
+export const DEFAULT_VISUAL = Object.freeze({ numbers: 'all', effects: 'full', bubbles: 'all' });
 
 // Known values of `v`; anything missing or unknown is taken from `base`.
 function normalize(v, base = DEFAULT_VISUAL) {
 	return {
 		numbers: NUMBERS.includes(v?.numbers) ? v.numbers : base.numbers,
 		effects: EFFECTS.includes(v?.effects) ? v.effects : base.effects,
+		bubbles: BUBBLES.includes(v?.bubbles) ? v.bubbles : base.bubbles,
 	};
 }
 

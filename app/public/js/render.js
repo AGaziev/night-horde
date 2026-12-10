@@ -2,19 +2,23 @@
 import {
 	ENEMIES, ENEMY_TYPES, HEROES, WEAPONS, HOSTILE_R, orbitAngle, MAX_ENEMIES, ST, ELITE_R_MUL, ELITE_AFFIXES, ITEM_TYPES,
 	BREAK_TILE, breakableAt, PROJECTILE_KINDS, DUOS, EVOS, REACTIONS, beaconAngle, SHIELD_DIRS, SHIELD_SHIFT, weaponLevel, FINALE,
-	REVIVE_RADIUS, RELIC_IDS, RELICS, HERO_VERBS,
+	REVIVE_RADIUS, RELIC_IDS, RELICS,
 } from '/shared/content.js';
 import { ICON_ATLAS_FILE, iconCell } from '/shared/icon-atlas.js';
+import { MARK_INDEX, MARK_STRIP_FILE } from '/shared/marks.js';
+import { verbFrac } from '/shared/verb-gauge.js';
 
 // #151 wave 2: a dropped item is drawn with its atlas icon (the same picture as in the HUD).
 const iconAtlas = typeof Image === 'function' ? Object.assign(new Image(), { src: ICON_ATLAS_FILE }) : null;
+// #157: the team mark in the world is its pixel icon (sprites/marks.png), not a caption; `ready` only after the load.
+const markStrip = typeof Image === 'function' ? Object.assign(new Image(), { src: MARK_STRIP_FILE }) : null;
 import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE } from './game.js';
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
 import { Overlay, DprController } from './display.js';
 import { MapArt } from './map-art.js';
 import { mapSpeedAt } from '/shared/maps.js';
 import { HORDE_LIMITS, HORDE_PACKS } from '/shared/horde-content.js';
-import { BUBBLE, bubbleLayout, wrapLines, placeBubbles } from './chat-bubbles.js';
+import { BUBBLE, bubbleLayout, wrapLines, placeBubbles, farness } from './chat-bubbles.js';
 
 // The inventory row already describes the only active attack. Parts are lineage metadata.
 const visualWeapons = (list) => Array.isArray(list) ? list : [];
@@ -55,6 +59,9 @@ const PROJ_ART = { bolt: 0.8, knife: 0.8, sickle: 1, icedisc: 1, spear: 1.6, hos
 const DECOR = ['prop_gravestone', 'prop_stump', 'prop_mushrooms'];
 // #124: breakable props, whole or broken (the last frame lies where the prop stood).
 const PROP_ART = { tomb: 'prop_tomb', barrel: 'prop_barrel', lamp: 'prop_lamp' };
+// #125: an enemy body is the atlas sheet or, without it, the embedded pixel silhouette — never blank, never vector
+// next to sprites. The vector draw* code below is only the last resort before the silhouettes decode.
+const enemyArt = (sp, id) => (sp.visual ? sp.visual(id) : sp.get(id));
 // Outpost palisade: stake angles on the 165×125 ellipse, with the entrance (0.5…2.3 rad) left open.
 const STAKES = Array.from({ length: 15 }, (_, i) => i / 15 * TAU).filter((a) => a <= .5 || a >= 2.3)
 	.map((a, i) => ({ x: Math.round(Math.cos(a) * 165), y: Math.round(Math.sin(a) * 125) + 12, v: i }));
@@ -76,6 +83,7 @@ const ITEM_ARROWS = 3;
 const ALLY_ARROWS = 4; // standing-ally arrows after merging close directions
 const MARK_ARROWS = 3; // #22 team marks off-screen, nearest first
 const MARK_R = 36;
+const MARK_ICON = 24; // #157: the 32 px mark icon at 24 world units, like a dropped item
 const ALLY_MERGE = 0.4; // rad: allies closer in direction share an arrow
 // #268: what the tug arrows must keep clear of — the HUD and the floating buttons that swallow taps.
 const TUG_OBSTACLES = '.hud-xp, .hud-left > *, .hud-center > *, .hud-right > *, #hud-allies, #hud-support,'
@@ -1015,7 +1023,7 @@ export class Renderer {
 	}
 
 	drawEnemySprites(ctx, ty, n, now) {
-		const s = this.sprites.get(ENEMY_TYPES[ty]);
+		const s = enemyArt(this.sprites, ENEMY_TYPES[ty]);
 		if (!s) return false;
 		const r = ENEMIES[ENEMY_TYPES[ty]].r;
 		const sc = ART * r / (s.body || r);
@@ -1521,7 +1529,7 @@ export class Renderer {
 			ctx.lineWidth = 3;
 			ctx.stroke();
 		}
-		const s = this.sprites.get(ENEMY_TYPES[ty]);
+		const s = enemyArt(this.sprites, ENEMY_TYPES[ty]);
 		if (s) {
 			const f = (st & ST.windup) && s.attack ? attackFrame(s, now) : (st & (ST.frozen | ST.root)) ? 0 : walkFrame(s, now, id);
 			return blit(ctx, s, f, x, y + r * 0.85, ART * r / (s.body || r), dx < -0.3);
@@ -3175,16 +3183,22 @@ export class Renderer {
 	}
 
 	// Wave 4 events on the ground: red fog, the altar, the cursed chest and its hold ring, the star countdown.
-	// #22 team marks: a pulsing ring in the author's colour with «icon command · name». Drawn before the attack
-	// warnings, so a mark never covers a telegraph; it fades out over its last half second.
+	// #22 / #157 team marks: a pulsing ring in the author's colour and the command icon under it; the author is named on
+	// the off-screen pointer and in the announcement, never as text in the world. Drawn before the attack warnings, so a
+	// mark never covers a telegraph; it fades out over its last half second.
 	drawMarks(ctx, game, now) {
 		const list = game.liveMarks(game.view.tm);
 		if (!list.length) return;
+		const strip = markStrip?.complete && markStrip.naturalWidth ? markStrip : null;
 		ctx.save();
-		ctx.font = 'bold 15px system-ui, sans-serif';
-		ctx.textAlign = 'center';
-		ctx.textBaseline = 'top';
-		ctx.lineJoin = 'round';
+		ctx.imageSmoothingEnabled = false;
+		if (!strip) {
+			// Until the strip loads (or when it fails): the command symbol alone.
+			ctx.font = 'bold 15px system-ui, sans-serif';
+			ctx.textAlign = 'center';
+			ctx.textBaseline = 'middle';
+			ctx.lineJoin = 'round';
+		}
 		for (const m of list) {
 			const meta = game.meta(m.pid);
 			const r = MARK_R * (1 + Math.sin(now * 6) * 0.08);
@@ -3197,13 +3211,18 @@ export class Renderer {
 			ctx.lineWidth = 3;
 			ctx.strokeStyle = meta.color;
 			ctx.stroke();
-			const label = `${m.def.icon} ${m.def.short} · ${shortName(meta.name)}`;
-			ctx.lineWidth = 4;
-			ctx.strokeStyle = '#000';
-			// Under the ring: the hero name and the hp bar stay readable above it.
-			ctx.strokeText(label, m.x, m.y + r + 6);
-			ctx.fillStyle = meta.color;
-			ctx.fillText(label, m.x, m.y + r + 6);
+			// Hung on the bottom of the ring, a little lower: the hero name and the hp bar above it stay readable.
+			const cy = Math.round(m.y + MARK_R + 6);
+			const cell = MARK_INDEX.get(m.def.id) ?? -1;
+			if (strip && cell >= 0) {
+				ctx.drawImage(strip, cell * 32, 0, 32, 32, Math.round(m.x) - MARK_ICON / 2, cy - MARK_ICON / 2, MARK_ICON, MARK_ICON);
+			} else {
+				ctx.lineWidth = 4;
+				ctx.strokeStyle = '#000';
+				ctx.strokeText(m.def.icon, m.x, cy);
+				ctx.fillStyle = meta.color;
+				ctx.fillText(m.def.icon, m.x, cy);
+			}
 		}
 		ctx.restore();
 	}
@@ -4001,7 +4020,7 @@ export class Renderer {
 				ctx.fillRect(x - 16, y + 22, 32, 4);
 				ctx.fillStyle = hp > 0.35 ? '#66bb6a' : '#ef5350';
 				ctx.fillRect(x - 16, y + 22, 32 * hp, 4);
-				this.drawVerbBar(ctx, pid, meta.hero, row[P.verb], x, y + 31, me, now);
+				this.drawVerbBar(ctx, pid, meta.hero, row[P.verb], x, y + 29, me, now, b.mob?.find((r) => r[0] === pid), game.view.tm);
 				this.drawHordeHeroStatus(ctx, game, pid, x, y, now);
 			}
 		}
@@ -4014,56 +4033,53 @@ export class Renderer {
 		}
 	}
 
-	// #232: the verb gauge under the hp bar (interface layer, like the hp bar): «Гон», жар, колокол, заряды сети,
-	// лужи лаборатории, «Твёрдость» стойки. Always the hero's colour: dim while charging, bright and pulsing when full,
-	// a short flash when the verb fires (the gauge drops from full). Allies are drawn dimmer.
-	drawVerbBar(ctx, pid, hero, verb, x, y, me, now) {
-		if (!Array.isArray(verb)) return;
-		const V = HERO_VERBS, [a, b] = verb;
-		const frac = { ranger: a / V.ranger.full, smith: a / V.smith.full, herald: a / V.herald.max, stormcaller: a / V.stormcaller.max,
-			alchemist: a / V.alchemist.cap, knight: a ? b / (V.knight.firm - 1) : null }[hero]; // knight full: the next own hit strikes
-		const st = (this.verbBars ??= new Map()).get(pid) ?? { frac: 0, flashAt: -Infinity };
+	// #232/#387: the verb gauge under the hp bar, for every hero (interface layer): «Гон», жар, колокол, заряды сети,
+	// лужи лаборатории, Страж — накопление стойки и «Твёрдость», Ведьма и Копейщица — готовность рывка (засада / таран,
+	// с возвратами). Pixel style (pm/sprite-audit.md §3): whole world pixels, a 1 px near-black outline, opaque fills,
+	// no blur — charging is the hero's colour dimmed, full is bright with a highlight and a stepped blink, firing is a
+	// short stepped white frame. Allies are drawn darker, not translucent.
+	drawVerbBar(ctx, pid, hero, verb, x, y, me, now, mob = null, tm = 0) {
+		const frac = verbFrac(hero, verb, mob, tm);
+		if (frac === null) return;
+		const st = (this.verbBars ??= new Map()).get(pid) ?? { frac: 0, mode: 0, flashAt: -Infinity };
 		this.verbBars.set(pid, st);
-		const f = Math.max(0, Math.min(1, frac ?? 0));
-		// Fired: the gauge fell from full (or the stance's «Удар у ворот» reset firmness).
-		if (frac != null && st.frac >= 0.99 && f < 0.5) st.flashAt = now; // not when the Guard just left the stance
-		st.frac = f;
+		// Страж switches meaning (build-up → firmness): a change of mode is not a fire.
+		const mode = hero === 'knight' && Array.isArray(verb) && verb[0] ? 1 : 0;
+		if (mode === st.mode && st.frac >= 0.99 && frac < 0.5) st.flashAt = now;
+		st.frac = frac;
+		st.mode = mode;
+		const base = HEROES[hero]?.color ?? '#ffffff', dim = me ? 1 : 0.7;
+		const w = 32, h = 3, x0 = Math.round(x - w / 2), y0 = Math.round(y);
+		const full = frac >= 1;
+		ctx.fillStyle = '#0b0d0c';
+		ctx.fillRect(x0 - 1, y0 - 1, w + 2, h + 2);
+		ctx.fillStyle = shade(base, 0.28 * dim);
+		ctx.fillRect(x0, y0, w, h);
+		const fw = full ? w : Math.round(w * frac);
+		if (fw > 0) {
+			ctx.fillStyle = shade(base, (full ? 1 : 0.68) * dim);
+			ctx.fillRect(x0, y0, fw, h);
+			ctx.fillStyle = shade(base, (full ? 1.45 : 0.9) * dim);
+			ctx.fillRect(x0, y0, fw, 1); // top highlight row
+		}
+		if (full && Math.floor(now * 4) % 2 === 0) {
+			// Full: the outline blinks in the hero's bright colour (two steps, no glow).
+			ctx.fillStyle = shade(base, 1.3 * dim);
+			ctx.fillRect(x0 - 1, y0 - 2, w + 2, 1);
+			ctx.fillRect(x0 - 1, y0 + h + 1, w + 2, 1);
+			ctx.fillRect(x0 - 2, y0 - 1, 1, h + 2);
+			ctx.fillRect(x0 + w + 1, y0 - 1, 1, h + 2);
+		}
 		const flash = (now - st.flashAt) / 0.45;
-		if ((frac === undefined || frac === null) && !(flash < 1)) return;
-		const color = HEROES[hero]?.color ?? '#fff', w = 36, h = 5, x0 = x - w / 2;
-		ctx.save();
-		ctx.globalAlpha = me ? 1 : 0.65;
-		ctx.fillStyle = 'rgba(0,0,0,0.8)';
-		ctx.fillRect(x0 - 1, y - 1, w + 2, h + 2);
-		if (f > 0) {
-			ctx.fillStyle = color;
-			ctx.globalAlpha *= f >= 1 ? 1 : 0.6;
-			ctx.fillRect(x0, y, Math.max(2, Math.round(w * f)), h);
-		}
-		ctx.globalAlpha = me ? 1 : 0.65;
-		if (f >= 1) {
-			// Full: a pulsing bright frame and a white sheen.
-			const pulse = 0.5 + 0.5 * Math.sin(now * 8);
-			ctx.strokeStyle = color;
-			ctx.lineWidth = 1.5 + pulse;
-			ctx.shadowColor = color;
-			ctx.shadowBlur = 6 + 6 * pulse;
-			ctx.strokeRect(x0 - 1.5, y - 1.5, w + 3, h + 3);
-			ctx.shadowBlur = 0;
-			ctx.fillStyle = `rgba(255,255,255,${0.25 + 0.3 * pulse})`;
-			ctx.fillRect(x0, y, w, 2);
-		}
 		if (flash >= 0 && flash < 1) {
-			// Fired: a widening bright frame that fades.
-			const k = 1 - flash, grow = 6 * flash;
-			ctx.globalAlpha = k;
-			ctx.strokeStyle = '#ffffff';
-			ctx.lineWidth = 2;
-			ctx.shadowColor = color;
-			ctx.shadowBlur = 10;
-			ctx.strokeRect(x0 - 2 - grow, y - 2 - grow / 2, w + 4 + 2 * grow, h + 4 + grow);
+			// Fired: a white 1 px frame that steps outward three times.
+			const g = 2 + 2 * Math.floor(flash * 3);
+			ctx.fillStyle = '#ffffff';
+			ctx.fillRect(x0 - g, y0 - g, w + 2 * g, 1);
+			ctx.fillRect(x0 - g, y0 + h + g - 1, w + 2 * g, 1);
+			ctx.fillRect(x0 - g, y0 - g, 1, h + 2 * g);
+			ctx.fillRect(x0 + w + g - 1, y0 - g, 1, h + 2 * g);
 		}
-		ctx.restore();
 	}
 
 	// #232: Ведьма's double — her own sprite, translucent, where she stood 1.5 s ago (snapshot p[15]).
@@ -4612,7 +4628,9 @@ export class Renderer {
 			if (!art) continue;
 			const row = rows?.get(b.pid);
 			const s = this.toScreen(pos.x, pos.y - BUBBLE.head, pos);
-			items.push({ pid: b.pid, x: s.x, y: s.y, w: art.w, h: art.h, born: b.born, dotW: 22, dotH: 14, b, art, down: row?.[P.st] === 1 });
+			// The own bubble never fades; a teammate's far from the own hero fades a little (wave 2b).
+			const far = b.pid === game.me ? 0 : farness(s.x, s.y, this.w, this.h);
+			items.push({ pid: b.pid, x: s.x, y: s.y, w: art.w, h: art.h, born: b.born, dotW: 22, dotH: 14, b, art, far, down: row?.[P.st] === 1 });
 		}
 		if (!items.length) return;
 		const view = { w: this.w, h: this.h, top: Math.max(BUBBLE.margin, this.arrowBox.t - 20) };
@@ -4622,19 +4640,33 @@ export class Renderer {
 		// Oldest first, so the newest bubble ends on top.
 		for (let i = placed.length - 1; i >= 0; i--) {
 			const p = placed[i], b = p.b, bottom = p.top + p.h;
-			ctx.globalAlpha = b.alpha * (p.ghost ? BUBBLE.ghost : 1) * (p.down ? BUBBLE.downed : 1);
-			const frame = p.dot ? '#8b95a5' : p.art.frame;
-			// Tail from the bubble to the author's head point.
-			const tip = Math.max(p.tailX - 3, Math.min(p.tailX + 3, p.x));
-			ctx.fillStyle = '#05060a';
-			ctx.beginPath(); ctx.moveTo(p.tailX - 5.5, bottom - 2); ctx.lineTo(p.tailX + 5.5, bottom - 2); ctx.lineTo(tip, p.y + 1); ctx.closePath(); ctx.fill();
-			ctx.fillStyle = frame;
-			ctx.beginPath(); ctx.moveTo(p.tailX - 3, bottom - 2); ctx.lineTo(p.tailX + 3, bottom - 2); ctx.lineTo(tip, p.y - 1); ctx.closePath(); ctx.fill();
-			if (p.dot) { this.drawSpeechDot(ctx, px(p.left), px(p.top), p.w, p.h, p.art.color); continue; }
+			ctx.globalAlpha = b.alpha * (p.ghost ? BUBBLE.ghost : 1) * (p.down ? BUBBLE.downed : 1) * (1 - BUBBLE.farFade * p.far);
+			const sheet = p.art.sheet;
+			if (sheet) {
+				// Pixel tail from the atlas: its top rows overlap the bubble's bottom edge.
+				const cell = (p.art.kind === 'chorus' && !p.dot ? BUBBLE_ART.tailGold : BUBBLE_ART.tail) * BUBBLE_ART.cell;
+				ctx.drawImage(sheet.img, cell + 6, 0, 12, 8, px(p.tailX - 6), px(bottom - 4), 12, 8);
+				if (p.dot) {
+					const f = (BUBBLE_ART.dot + (calm ? 0 : Math.floor(now * 3) & 1)) * BUBBLE_ART.cell;
+					ctx.drawImage(sheet.img, f + 1, 5, 22, 14, px(p.left), px(p.top), 22, 14);
+					continue;
+				}
+			} else {
+				const frame = p.dot ? '#8b95a5' : p.art.frame;
+				// Tail from the bubble to the author's head point.
+				const tip = Math.max(p.tailX - 3, Math.min(p.tailX + 3, p.x));
+				ctx.fillStyle = '#05060a';
+				ctx.beginPath(); ctx.moveTo(p.tailX - 5.5, bottom - 2); ctx.lineTo(p.tailX + 5.5, bottom - 2); ctx.lineTo(tip, p.y + 1); ctx.closePath(); ctx.fill();
+				ctx.fillStyle = frame;
+				ctx.beginPath(); ctx.moveTo(p.tailX - 3, bottom - 2); ctx.lineTo(p.tailX + 3, bottom - 2); ctx.lineTo(tip, p.y - 1); ctx.closePath(); ctx.fill();
+				if (p.dot) { this.drawSpeechDot(ctx, px(p.left), px(p.top), p.w, p.h, p.art.color); continue; }
+			}
 			const sc = calm ? 1 : b.scale;
 			const dx = !calm && b.shout && b.age < BUBBLE.shake ? Math.sin(b.age * 70) * 3 * (1 - b.age / BUBBLE.shake) : 0;
-			if (sc < 1) ctx.drawImage(p.art.canvas, p.tailX + (p.left - p.tailX) * sc, bottom + (p.top - bottom) * sc, p.w * sc, p.h * sc);
-			else ctx.drawImage(p.art.canvas, px(p.left + dx), px(p.top), p.w, p.h);
+			// A chorus frame shimmers: two atlas frames, 4 per second.
+			const pic = p.art.canvas2 && !calm && (Math.floor(now * 4) & 1) ? p.art.canvas2 : p.art.canvas;
+			if (sc < 1) ctx.drawImage(pic, p.tailX + (p.left - p.tailX) * sc, bottom + (p.top - bottom) * sc, p.w * sc, p.h * sc);
+			else ctx.drawImage(pic, px(p.left + dx), px(p.top), p.w, p.h);
 		}
 		ctx.globalAlpha = 1;
 	}
@@ -4651,12 +4683,14 @@ export class Renderer {
 		for (let k = 0; k < 3; k++) ctx.fillRect(x + w / 2 - 6 + k * 5, y + h / 2 - 1, 2, 2);
 	}
 
-	// One bubble picture: a stepped dark frame (the pixel look of the HUD) with a border in the author's colour, gold
-	// for a chorus (with the author's colour as an inner strip), torn edges for a shout; one or two lines of text.
-	// Rebuilt only when the scale, layout, colour or kind changes.
+	// One bubble picture: the pixel 9-slice frame from the `chat_bubble` atlas (wave 2, drawn by Codex) with its border
+	// tinted in the author's colour, gold for a chorus (two shimmer frames), torn edges for a shout; one or two lines of
+	// text. Without the atlas, a stepped frame drawn here. Rebuilt only when the scale, layout, colour, kind or the atlas
+	// changes.
 	bubbleArt(b, color, lay) {
 		const dpr = this.dpr, kind = b.chorus ? 'chorus' : b.shout ? 'shout' : 'say';
-		const key = dpr + '|' + lay.maxW + '|' + lay.lines + '|' + color + '|' + kind;
+		const sheet = this.sprites?.ready && this.sprites.get('chat_bubble') ? this.sprites.tinted('chat_bubble', color) : null;
+		const key = dpr + '|' + lay.maxW + '|' + lay.lines + '|' + color + '|' + kind + '|' + (sheet ? 'px' : 'v');
 		if (b.art?.key === key) return b.art;
 		const canvas = makeCanvas(1, 1);
 		const g = canvas?.getContext('2d');
@@ -4675,6 +4709,26 @@ export class Renderer {
 		canvas.height = Math.ceil(h * dpr);
 		g.setTransform(dpr, 0, 0, dpr, 0, 0);
 		const frame = b.chorus ? '#ffd54f' : color;
+		const text = (gx) => {
+			gx.textBaseline = 'top';
+			gx.textAlign = 'left';
+			gx.font = font;
+			gx.fillStyle = b.chorus ? '#fff3c4' : '#f4f6fb';
+			lines.forEach((l, i) => gx.fillText(l, BUBBLE.padX, BUBBLE.padY + i * lineH + 1));
+		};
+		if (sheet) {
+			const cell = kind === 'chorus' ? BUBBLE_ART.chorus : kind === 'shout' ? BUBBLE_ART.shout : BUBBLE_ART.say;
+			nineSlice(g, sheet.img, cell, w, h, kind === 'shout');
+			text(g);
+			let canvas2 = null;
+			if (kind === 'chorus') {
+				canvas2 = makeCanvas(canvas.width, canvas.height);
+				const g2 = canvas2?.getContext('2d');
+				if (g2) { g2.setTransform(dpr, 0, 0, dpr, 0, 0); nineSlice(g2, sheet.img, BUBBLE_ART.chorus + 1, w, h, false); text(g2); } else canvas2 = null;
+			}
+			b.art = { key, canvas, canvas2, sheet, w, h, color, frame, lines, kind };
+			return b.art;
+		}
 		const step = (x, y, ww, hh, k) => { g.fillRect(x + k, y, ww - 2 * k, hh); g.fillRect(x, y + k, ww, hh - 2 * k); };
 		g.fillStyle = '#05060a'; step(0, 0, w, h, 3);
 		g.fillStyle = frame; step(1, 1, w - 2, h - 2, 2);
@@ -4685,12 +4739,8 @@ export class Renderer {
 			for (let x = 7; x < w - 7; x += 9) { g.fillRect(x, 0, 3, 2); g.fillRect(x + 4, h - 2, 3, 2); }
 		}
 		if (b.chorus) { g.fillStyle = color; g.fillRect(3, 4, 2, h - 8); }
-		g.textBaseline = 'top';
-		g.textAlign = 'left';
-		g.font = font;
-		g.fillStyle = b.chorus ? '#fff3c4' : '#f4f6fb';
-		lines.forEach((l, i) => g.fillText(l, BUBBLE.padX, BUBBLE.padY + i * lineH + 1));
-		b.art = { key, canvas, w, h, color, frame, lines, kind };
+		text(g);
+		b.art = { key, canvas, canvas2: null, sheet: null, w, h, color, frame, lines, kind };
 		return b.art;
 	}
 
@@ -4956,6 +5006,33 @@ export class Renderer {
 		ctx.lineWidth = 1;
 		ctx.stroke();
 	}
+}
+
+// #144 wave 2: cells of the `chat_bubble` atlas (24×24, 1 art px = 1 css px) and its 9-slice corner.
+const BUBBLE_ART = Object.freeze({ cell: 24, slice: 6, say: 0, shout: 1, chorus: 2, tail: 4, tailGold: 5, dot: 6, icon: 8 });
+
+// A 9-slice frame of atlas cell `cell` over w×h css px: corners as drawn, the middle stretched by nearest neighbour;
+// with `tile`, the top and bottom edges repeat (the torn shout edge keeps its teeth instead of stretching them).
+function nineSlice(g, img, cell, w, h, tile) {
+	const S = BUBBLE_ART.cell, c = BUBBLE_ART.slice, m = S - 2 * c, ox = cell * S;
+	g.imageSmoothingEnabled = false;
+	g.drawImage(img, ox + c, c, m, m, c, c, w - 2 * c, h - 2 * c);
+	g.drawImage(img, ox, c, c, m, 0, c, c, h - 2 * c);
+	g.drawImage(img, ox + S - c, c, c, m, w - c, c, c, h - 2 * c);
+	if (tile) {
+		for (let x = c; x < w - c; x += m) {
+			const seg = Math.min(m, w - c - x);
+			g.drawImage(img, ox + c, 0, seg, c, x, 0, seg, c);
+			g.drawImage(img, ox + c, S - c, seg, c, x, h - c, seg, c);
+		}
+	} else {
+		g.drawImage(img, ox + c, 0, m, c, c, 0, w - 2 * c, c);
+		g.drawImage(img, ox + c, S - c, m, c, c, h - c, w - 2 * c, c);
+	}
+	g.drawImage(img, ox, 0, c, c, 0, 0, c, c);
+	g.drawImage(img, ox + S - c, 0, c, c, w - c, 0, c, c);
+	g.drawImage(img, ox, S - c, c, c, 0, h - c, c, c);
+	g.drawImage(img, ox + S - c, S - c, c, c, w - c, h - c, c, c);
 }
 
 // #144: an offscreen canvas for a chat bubble picture; null where there is no canvas (tests without DOM).

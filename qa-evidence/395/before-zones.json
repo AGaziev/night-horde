@@ -1,0 +1,26 @@
+[
+  {
+    "name": "alchemist",
+    "size": "1280",
+    "zones": 32,
+    "errors": []
+  },
+  {
+    "name": "alchemist",
+    "size": "320",
+    "zones": 32,
+    "errors": []
+  },
+  {
+    "name": "knight",
+    "size": "1280",
+    "zones": 204,
+    "errors": []
+  },
+  {
+    "name": "knight",
+    "size": "320",
+    "zones": 140,
+    "errors": []
+  }
+]

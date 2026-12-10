@@ -3,7 +3,7 @@ export { DASH, clipDash, dashBounds } from './mobility.js';
 import { CONFLUENCES } from './confluences.js';
 
 // The one place for the game version: run logs, summaries and /api/runs read it. Bump on every release.
-export const GAME_VERSION = 'v55';
+export const GAME_VERSION = 'v56';
 export const TICK_HZ = 30;
 export const SNAPSHOT_HZ = 10;
 export const POS_HZ = 15;
@@ -105,7 +105,7 @@ export const HERO_VERBS = {
 	},
 	alchemist: {
 		name: 'Полевая лаборатория', line: 'Готовь поле — лужи принимают стихию', family: ['flask', 'frost', 'trail'],
-		desc: 'Родные лужи живут на 80% дольше, замедляют врагов на 35% и окрашиваются стихией попавшего в них удара любого союзника: огонь поджигает, холод замедляет до 55%, молния проводит разряд. Рывок разливает склянку вдоль пути. Не больше 8 луж.',
+		desc: 'Родные лужи живут на 80% дольше, замедляют врагов на 35% и окрашиваются стихией попавшего в них удара любого союзника: огонь поджигает, холод замедляет до 55%, молния проводит разряд. Рывок разливает склянку вдоль пути. Следы оружия и облака Кадила лабораторией не становятся, но облака Кадила замедляют врагов на 35%. Не больше 8 луж.',
 		life: 1.8, cap: 8, slow: 0.35, coldSlow: 0.55, dashStep: 60, dashLife: 1.8, dashR: 42,
 	},
 };

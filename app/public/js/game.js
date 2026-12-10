@@ -1,7 +1,7 @@
 // Client-side game state: own hero prediction, snapshot buffer with interpolation, effect events.
 import { HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, RELICS, RELIC_IDS } from '/shared/content.js';
 import { mapSpeedAt } from '/shared/maps.js';
-import { HORDE_RULESET, HORDE_ARENA, HORDE_COMBAT, HORDE_BOSS_AT, HORDE_BOSS_TYPE } from '/shared/horde-content.js';
+import { HORDE_RULESET, HORDE_ARENA, HORDE_COMBAT, HORDE_BOSS_AT, HORDE_BOSS_TYPE, hordeDownText } from '/shared/horde-content.js';
 import { MARKS } from '/shared/marks.js';
 
 // Cards that «Изгнать» accepts: plain weapons, artifacts and overclock variants (the server checks the same).
@@ -111,7 +111,7 @@ export class Game {
 		this.numbers = [];
 		this.particles = [];
 		// Damage numbers 'all' | 'crits' | 'off' and effects 'full' | 'lite' (Issue #11); main.js loads them from visual.js.
-		this.visual = { numbers: 'all', effects: 'full' };
+		this.visual = { numbers: 'all', effects: 'full', bubbles: 'all' };
 		this.zaps = [];
 		this.coals = []; // «Уголёк» heat jumping to a neighbour (Issue #150)
 		this.arcs = []; // blade arcs (#149) {pid, a, half, range, x, y, kind, t}
@@ -188,6 +188,7 @@ export class Game {
 		this.dashWaiting = 0;
 		this.daily = null;
 		this.clearHordeCombat();
+		this.downReport = null; // #155
 		this.snaps.length = 0;
 		this.spectate = null;
 		this.spectateTargets = EMPTY;
@@ -453,6 +454,17 @@ export class Game {
 			life: Number.isFinite(msg.duration) ? Math.max(0.08, Math.min(3, msg.duration)) : 0.4, t: 0,
 		});
 	}
+	// #155: what downed this hero in the Horde. True when the snapshot already showed the down (the report came late).
+	onDownReport(msg) {
+		if (msg?.pid !== this.me) return false;
+		this.downReport = { ...hordeDownText(msg), at: performance.now() };
+		return this.latest()?.pMap.get(this.me)?.[P.st] === 1;
+	}
+	takeDownReport() {
+		const r = this.downReport;
+		this.downReport = null;
+		return r && performance.now() - r.at < 5000 ? r : null;
+	}
 	inBanner() {
 		for (const b of this.banners) if (b.t < b.life && Math.hypot(this.local.x - b.x, this.local.y - b.y) < b.r) return true;
 		return false;
@@ -668,6 +680,8 @@ export class Game {
 		this.markNews = [];
 		this.markPrimed = false;
 		this.markSentTm = null;
+		this.markReply = null; // #144: the latest teammate mark one can answer, {id, pid, def, until}
+		this.markRepliedId = null;
 	}
 
 	// #135: in the Horde heroes mark too (two or more of them); the director neither marks nor sees marks.
@@ -717,10 +731,25 @@ export class Game {
 			const id = row[0] + ':' + row[4];
 			if (this.markSeen.has(id)) continue;
 			this.markSeen.add(id);
-			if (this.markPrimed && row[0] !== this.me && +row[4] > snap.tm) this.markNews.push({ pid: row[0], def: MARKS.list[row[1]] });
+			if (this.markPrimed && row[0] !== this.me && +row[4] > snap.tm) {
+				this.markNews.push({ pid: row[0], def: MARKS.list[row[1]] });
+				this.markReply = { id, pid: row[0], def: MARKS.list[row[1]], until: +row[4] };
+			}
 		}
 		this.markPrimed = true;
 		if (this.markSeen.size > 64) this.markSeen = new Set(snap.mk.filter(Array.isArray).map((row) => row[0] + ':' + row[4]));
+	}
+
+	// #144 wave 2b: the teammate mark to answer now — the latest one, while it lives and until answered; never for the
+	// director, the dead or the own marks.
+	replyTarget() {
+		const r = this.markReply, s = this.latest();
+		if (!r || !s || r.id === this.markRepliedId || s.tm >= r.until || !this.canMark() || !this.isAlive()) return null;
+		return r;
+	}
+
+	markReplied(id) {
+		this.markRepliedId = id;
 	}
 
 	takeMarkNews() {
@@ -842,7 +871,8 @@ export class Game {
 
 	requestDash(input) {
 		if (this.myTrap()) return false; // #208: no dash out of «Капкан»
-		if (!this.running || !this.mobilityRun || this.frozen || this.offer || !this.isAlive() || this.dashWaiting || this.dashTravel || this.dashRemaining() > 0) return false;
+		// #398: an open offer does not block the dash — in solo it pauses the run (frozen), in a group the run goes on.
+		if (!this.running || !this.mobilityRun || this.frozen || !this.isAlive() || this.dashWaiting || this.dashTravel || this.dashRemaining() > 0) return false;
 		const v = input.vector(), len = Math.hypot(v.x, v.y);
 		const x = len ? v.x / len : this.local.fx, y = len ? v.y / len : this.local.fy;
 		this.dashWaiting = performance.now() + 1500;

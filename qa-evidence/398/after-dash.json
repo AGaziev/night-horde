@@ -1,0 +1,157 @@
+[
+  {
+    "device": "phone 390×844",
+    "panelOpen": {
+      "offer": true,
+      "panelHidden": false,
+      "panel": [
+        8,
+        259,
+        374,
+        401
+      ],
+      "dash": [
+        266,
+        668,
+        104,
+        56
+      ],
+      "dashText": "Рывок",
+      "dashDisabled": false,
+      "hitIsDash": true,
+      "hitInCard": false,
+      "hit": "hud-dash"
+    },
+    "tap": {
+      "dashed": true,
+      "offerOpen": true,
+      "samePanel": true
+    },
+    "errors": []
+  },
+  {
+    "device": "desktop 1280×800",
+    "panelOpen": {
+      "offer": true,
+      "panelHidden": false,
+      "panel": [
+        260,
+        459,
+        760,
+        311
+      ],
+      "dash": [
+        1121,
+        598,
+        139,
+        56
+      ],
+      "dashText": "Рывок · пробел",
+      "dashDisabled": false,
+      "hitIsDash": true,
+      "hitInCard": false,
+      "hit": "hud-dash"
+    },
+    "space": {
+      "dashed": true,
+      "offerOpen": true,
+      "samePanel": true
+    },
+    "spaceOnCard": {
+      "dashed": true,
+      "offerOpen": true,
+      "samePanel": true
+    },
+    "errors": []
+  },
+  {
+    "device": "phone 320×568",
+    "panelOpen": {
+      "offer": true,
+      "panelHidden": false,
+      "panel": [
+        8,
+        80,
+        304,
+        304
+      ],
+      "dash": [
+        120,
+        480,
+        104,
+        56
+      ],
+      "dashText": "Рывок",
+      "dashDisabled": false,
+      "hitIsDash": true,
+      "hitInCard": false,
+      "hit": "hud-dash"
+    },
+    "tap": {
+      "dashed": true,
+      "offerOpen": true,
+      "samePanel": true
+    },
+    "errors": []
+  },
+  {
+    "device": "phone 568×320",
+    "panelOpen": {
+      "offer": true,
+      "panelHidden": false,
+      "panel": [
+        6,
+        59,
+        354,
+        257
+      ],
+      "dash": [
+        368,
+        250,
+        104,
+        44
+      ],
+      "dashText": "Рывок",
+      "dashDisabled": false,
+      "hitIsDash": true,
+      "hitInCard": false,
+      "hit": "hud-dash"
+    },
+    "tap": {
+      "dashed": true,
+      "offerOpen": true,
+      "samePanel": true
+    },
+    "errors": []
+  },
+  {
+    "device": "phone 768×1024",
+    "panelOpen": {
+      "offer": true,
+      "panelHidden": false,
+      "panel": [
+        8,
+        461,
+        752,
+        353
+      ],
+      "dash": [
+        644,
+        822,
+        104,
+        56
+      ],
+      "dashText": "Рывок",
+      "dashDisabled": false,
+      "hitIsDash": true,
+      "hitInCard": false,
+      "hit": "hud-dash"
+    },
+    "tap": {
+      "dashed": true,
+      "offerOpen": true,
+      "samePanel": true
+    },
+    "errors": []
+  }
+]

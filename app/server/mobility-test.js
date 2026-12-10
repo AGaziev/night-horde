@@ -30,10 +30,11 @@ for (const mode of ['night', 'lunch']) for (const n of [1, 2, 4, 8]) {
 }
 {
 	const { r, h, sent } = setup();
-	for (const flag of ['offline', 'offer']) {
-		h[flag] = true; action(r, 1, { x: 1, y: 0 });
-		assert.equal(sent.at(-1).m.ok, false); h[flag] = false;
-	}
+	h.offline = true; action(r, 1, { x: 1, y: 0 });
+	assert.equal(sent.at(-1).m.ok, false); h.offline = false;
+	// #398: in solo an open offer pauses the run and that refuses the dash; in a group it does not (dash-offer-test.js).
+	h.offer = [{}]; r.updateFrozen(); action(r, 1, { x: 1, y: 0 });
+	assert.equal(sent.at(-1).m.ok, false); h.offer = null; r.updateFrozen();
 	r.setPaused(true); action(r, 1, {}); assert.equal(sent.at(-1).m.ok, false);
 	r.setPaused(false); action(r, 1, {});
 	const before = h.dash.left; r.setPaused(true); r.tick(1);

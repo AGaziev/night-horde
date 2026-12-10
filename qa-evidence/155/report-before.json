@@ -1,0 +1,18 @@
+[
+ {
+  "view": "desk-1280",
+  "tag": "before",
+  "banner": [
+   "Вы пали!"
+  ],
+  "errors": []
+ },
+ {
+  "view": "phone-320",
+  "tag": "before",
+  "banner": [
+   "Вы пали!"
+  ],
+  "errors": []
+ }
+]

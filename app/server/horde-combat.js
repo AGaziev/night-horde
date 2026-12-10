@@ -184,7 +184,8 @@ export class HordeCombat {
 				damage += p.damage * (1 + 0.15 * p.hunter) * (p.fever && state.chillUntil > this.room.time ? 1.35 : 1);
 			}
 			// One combined hit respects the ordinary armor, ward and iframe window for all three stacks.
-			if (damage > 0) this.hurt(h, damage, 'horde:poison');
+			// #155: a tick that took health is seen on the hero, not only in the status line.
+			if (damage > 0 && this.hurt(h, damage, 'horde:poison')) this.fx('venom', h.x, h.y, 18, 0.35);
 			this.pruneStatus(h);
 		}
 	}
