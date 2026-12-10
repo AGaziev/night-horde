@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Лагерь: итоги на рассвете</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tiny5&amp;display=swap">
+<style>
+body{margin:0}
+.spr{background-repeat:no-repeat;image-rendering:pixelated}
+.knight{background-image:url(file:///Users/a.gaziev/src/modules/.tmp/vibe-survivors/.claude/worktrees/design-system-025902/app/public/sprites/knight.png)}
+.witch{background-image:url(file:///Users/a.gaziev/src/modules/.tmp/vibe-survivors/.claude/worktrees/design-system-025902/app/public/sprites/witch.png)}
+.herald{background-image:url(file:///Users/a.gaziev/src/modules/.tmp/vibe-survivors/.claude/worktrees/design-system-025902/app/public/sprites/herald.png)}
+.smith{background-image:url(file:///Users/a.gaziev/src/modules/.tmp/vibe-survivors/.claude/worktrees/design-system-025902/app/public/sprites/smith.png)}
+.alch{background-image:url(file:///Users/a.gaziev/src/modules/.tmp/vibe-survivors/.claude/worktrees/design-system-025902/app/public/sprites/alchemist.png)}
+.chest{background-image:url(file:///Users/a.gaziev/src/modules/.tmp/vibe-survivors/.claude/worktrees/design-system-025902/app/public/sprites/item_chest.png)}
+.gems{background-image:url(file:///Users/a.gaziev/src/modules/.tmp/vibe-survivors/.claude/worktrees/design-system-025902/app/public/sprites/gems.png)}
+.icons{background-image:url(file:///Users/a.gaziev/src/modules/.tmp/vibe-survivors/.claude/worktrees/design-system-025902/app/public/sprites/icons.png)}
+.ground{background-image:url(file:///Users/a.gaziev/src/modules/.tmp/vibe-survivors/.claude/worktrees/design-system-025902/app/public/sprites/ground.png);background-size:256px 256px;image-rendering:pixelated}
+.plank{background:repeating-linear-gradient(0deg,#3b2a1e 0 12px,#2e2017 12px 14px);border:3px solid #050403;box-shadow:inset 0 2px 0 #6b4e35,inset 0 -3px 0 #1c130c;clip-path:polygon(4px 0,calc(100% - 4px) 0,100% 4px,100% calc(100% - 4px),calc(100% - 4px) 100%,4px 100%,0 calc(100% - 4px),0 4px)}
+.stat{display:flex;align-items:center;gap:5px;font-size:24px}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div class="ground" style="width: 1280px; height: 800px; position: relative; overflow: hidden; background-color: #1b2420; font-family: 'Tiny5', monospace; color: #efe3cc">
+<div style="position: absolute; left: 0; right: 0; top: 0; height: 250px; background: linear-gradient(180deg, #1a1c33 0%, #4a2c4a 45%, #c8643c 85%, #f2a65a 100%)"></div>
+<div style="position: absolute; left: 0; right: 0; top: 250px; bottom: 0; background: linear-gradient(180deg, rgba(242,166,90,0.25), rgba(8,10,9,0.55) 60%, rgba(5,6,6,0.85))"></div>
+<div style="position: absolute; left: 576px; top: 186px; width: 128px; height: 64px; background: #ffd27a; border-radius: 64px 64px 0 0; box-shadow: 0 0 60px 20px rgba(255,200,110,0.55)"></div>
+<div style="position: absolute; left: 0; right: 0; top: 246px; height: 6px; background: #0d0a08"></div>
+
+<div style="position: absolute; left: 0; right: 0; top: 40px; display: flex; flex-direction: column; align-items: center; gap: 10px">
+<div style="font-size: 64px; color: #fff1d6; text-shadow: 4px 4px 0 #2a1408">15:00</div>
+<div style="display: flex; align-items: center; gap: 8px" aria-label="Ночь пройдена целиком">
+<svg width="24" height="24" viewBox="0 0 24 24" fill="#d9d4ff" aria-hidden="true"><path d="M15 3a9 9 0 1 0 6 15A7 7 0 0 1 15 3z"/></svg>
+<div style="width: 360px; height: 12px; background: #120c10; border: 3px solid #050403"><div style="width: 100%; height: 100%; background: repeating-linear-gradient(90deg, #ffd27a 0 22px, #f2a65a 22px 24px)"></div></div>
+<svg width="26" height="26" viewBox="0 0 24 24" fill="#ffd27a" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4M4 4l3 3M17 17l3 3M20 4l-3 3M7 17l-3 3" stroke="#ffd27a" stroke-width="2"/></svg>
+</div>
+</div>
+
+<div style="position: absolute; left: 70px; right: 330px; top: 300px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px" aria-label="Отряд">
+<div style="display: flex; flex-direction: column; align-items: center">
+<div style="position: relative; width: 160px; height: 160px"><span title="Больше всех убийств" style="position: absolute; left: 62px; top: -4px; width: 36px; height: 24px; display: grid; place-items: center"><svg width="30" height="30" viewBox="0 0 10 10" aria-label="Больше всех убийств" role="img"><path d="M2 1h6v5H7v2H3V6H2z" fill="#ffd54f" stroke="#050403" stroke-width="0.6"/><rect x="3" y="3" width="1" height="1" fill="#050403"/><rect x="6" y="3" width="1" height="1" fill="#050403"/></svg></span><div class="spr knight" style="position: absolute; inset: 0; background-size: 800px 160px"></div></div>
+<div class="plank" style="width: 100%; box-sizing: border-box; padding: 8px 10px; border-top-color: #4fc3f7; display: flex; flex-direction: column; gap: 6px">
+<div style="font-size: 24px; color: #4fc3f7; text-align: center">Анна</div>
+<div style="display: flex; justify-content: space-around"><span class="stat" title="Убийства"><svg width="20" height="20" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 1h6v5H7v2H3V6H2z" fill="#e9dcc0"/><rect x="3" y="3" width="1" height="1" fill="#050403"/><rect x="6" y="3" width="1" height="1" fill="#050403"/></svg>416</span><span class="stat" title="Поднял союзников"><svg width="20" height="20" viewBox="0 0 10 10" aria-hidden="true"><path d="M4 1h2v3h3v2H6v3H4V6H1V4h3z" fill="#efe3cc"/></svg>1</span></div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; align-items: center">
+<div style="position: relative; width: 160px; height: 160px"><span style="position: absolute; left: 66px; top: -2px"><svg width="28" height="28" viewBox="0 0 12 12" aria-label="Самый сильный удар" role="img"><path d="M10 1L4 7l1 1 6-6zM2 8l2 2-1 1-2-2zM3 6l3 3" fill="#ffd54f" stroke="#050403" stroke-width="0.8"/></svg></span><div class="spr witch" style="position: absolute; inset: 0; background-size: 800px 160px"></div></div>
+<div class="plank" style="width: 100%; box-sizing: border-box; padding: 8px 10px; border-top-color: #ff8a65; display: flex; flex-direction: column; gap: 6px">
+<div style="font-size: 24px; color: #ff8a65; text-align: center">Боб</div>
+<div style="display: flex; justify-content: space-around"><span class="stat" title="Убийства"><svg width="20" height="20" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 1h6v5H7v2H3V6H2z" fill="#e9dcc0"/><rect x="3" y="3" width="1" height="1" fill="#050403"/><rect x="6" y="3" width="1" height="1" fill="#050403"/></svg>288</span><span class="stat" title="Падал"><svg width="20" height="20" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 9V3l2-2 2 2v6z" fill="#8d8a86"/><rect x="2" y="9" width="6" height="1" fill="#8d8a86"/><rect x="4" y="3" width="2" height="1" fill="#e53935"/></svg>2</span></div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; align-items: center">
+<div style="position: relative; width: 160px; height: 160px"><div class="spr alch" style="position: absolute; inset: 0; background-size: 800px 160px"></div></div>
+<div class="plank" style="width: 100%; box-sizing: border-box; padding: 8px 10px; border-top-color: #aed581; display: flex; flex-direction: column; gap: 6px">
+<div style="font-size: 24px; color: #aed581; text-align: center">Вика</div>
+<div style="display: flex; justify-content: space-around"><span class="stat" title="Убийства"><svg width="20" height="20" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 1h6v5H7v2H3V6H2z" fill="#e9dcc0"/><rect x="3" y="3" width="1" height="1" fill="#050403"/><rect x="6" y="3" width="1" height="1" fill="#050403"/></svg>203</span><span class="stat" title="Поднял союзников"><svg width="20" height="20" viewBox="0 0 10 10" aria-hidden="true"><path d="M4 1h2v3h3v2H6v3H4V6H1V4h3z" fill="#efe3cc"/></svg>3</span></div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; align-items: center">
+<div style="position: relative; width: 160px; height: 160px"><div class="spr herald" style="position: absolute; inset: 0; background-size: 800px 160px"></div></div>
+<div class="plank" style="width: 100%; box-sizing: border-box; padding: 8px 10px; border-top-color: #ba68c8; display: flex; flex-direction: column; gap: 6px">
+<div style="font-size: 24px; color: #ce93d8; text-align: center">Гоша</div>
+<div style="display: flex; justify-content: space-around"><span class="stat" title="Убийства"><svg width="20" height="20" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 1h6v5H7v2H3V6H2z" fill="#e9dcc0"/><rect x="3" y="3" width="1" height="1" fill="#050403"/><rect x="6" y="3" width="1" height="1" fill="#050403"/></svg>97</span><span class="stat" title="Поднял союзников"><svg width="20" height="20" viewBox="0 0 10 10" aria-hidden="true"><path d="M4 1h2v3h3v2H6v3H4V6H1V4h3z" fill="#efe3cc"/></svg>5</span></div>
+</div>
+</div>
+</div>
+
+<div style="position: absolute; right: 50px; top: 292px; width: 240px; display: flex; flex-direction: column; align-items: center; gap: 8px" aria-label="Награды отряду">
+<div style="display: flex; align-items: flex-end; gap: 6px">
+<div class="spr chest" style="width: 96px; height: 96px; background-size: 384px 96px; background-position: -288px 0"></div>
+<div class="spr smith" style="width: 128px; height: 128px; background-size: 640px 128px"></div>
+</div>
+<div class="plank" style="padding: 6px 14px; display: flex; align-items: center; gap: 8px"><svg width="20" height="20" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 4h5V2h3v6H6V6H1z" fill="#ffd54f"/></svg><span style="font-size: 24px; color: #ffd54f">Кузнец</span></div>
+<div class="plank" style="padding: 6px 14px; display: flex; align-items: center; gap: 10px; margin-top: 8px"><span class="spr gems" style="width: 40px; height: 40px; background-size: 320px 40px; background-position: -40px 0"></span><span style="font-size: 28px">+18</span></div>
+</div>
+
+<div class="plank" style="position: absolute; left: 70px; right: 330px; top: 586px; height: 64px; box-sizing: border-box; padding: 0 16px" aria-label="Летопись ночи по минутам">
+<div style="position: absolute; left: 16px; right: 16px; top: 30px; height: 4px; background: #1a120c"></div>
+<div style="position: absolute; left: 16px; right: 16px; top: 30px; height: 4px; background: linear-gradient(90deg, #6b4e35 0 100%)"></div>
+<span title="5:00 · Рогач" style="position: absolute; left: calc(16px + 33%); top: 12px"><svg width="28" height="28" viewBox="0 0 12 12" aria-label="Босс на 5-й минуте" role="img"><path d="M1 2l2 3h6l2-3v6l-2 2H3L1 8z" fill="#b0a28a" stroke="#050403" stroke-width="0.8"/><rect x="4" y="6" width="1" height="1" fill="#e53935"/><rect x="7" y="6" width="1" height="1" fill="#e53935"/></svg></span>
+<span title="7:40 · Боб пал" style="position: absolute; left: calc(16px + 49%); top: 22px; width: 6px; height: 20px; background: #e53935; border: 2px solid #050403"></span>
+<span title="8:10 · Вика подняла Боба" style="position: absolute; left: calc(16px + 52%); top: 22px; width: 6px; height: 20px; background: #efe3cc; border: 2px solid #050403"></span>
+<span title="10:00 · Владыка" style="position: absolute; left: calc(16px + 64%); top: 10px"><svg width="32" height="32" viewBox="0 0 12 12" aria-label="Владыка на 10-й минуте" role="img"><path d="M1 3l2 2 3-4 3 4 2-2v6H1z" fill="#ffd54f" stroke="#050403" stroke-width="0.8"/></svg></span>
+<span title="11:10 · Боб пал" style="position: absolute; left: calc(16px + 74%); top: 22px; width: 6px; height: 20px; background: #e53935; border: 2px solid #050403"></span>
+<span title="11:40 · Гоша поднял Боба" style="position: absolute; left: calc(16px + 77%); top: 22px; width: 6px; height: 20px; background: #efe3cc; border: 2px solid #050403"></span>
+</div>
+
+<div style="position: absolute; left: 32px; right: 32px; bottom: 28px; display: flex; justify-content: space-between; align-items: center">
+<div style="display: flex; gap: 12px">
+<button aria-label="Летопись забега: урон по оружию, падения" title="Летопись" class="plank" style="width: 64px; height: 64px; display: grid; place-items: center"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#efe3cc" stroke-width="2.4" aria-hidden="true"><path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14"/></svg></button>
+<button aria-label="Поделиться карточкой забега" title="Поделиться" class="plank" style="width: 64px; height: 64px; display: grid; place-items: center"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#efe3cc" stroke-width="2.4" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M4 14v6h16v-6"/></svg></button>
+<button aria-label="Оценить забег" title="Отзыв" class="plank" style="width: 64px; height: 64px; display: grid; place-items: center"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#efe3cc" stroke-width="2.4" aria-hidden="true"><path d="M12 3l2.6 6.3 6.4.5-4.9 4.2 1.5 6.5L12 17l-5.6 3.5 1.5-6.5L3 9.8l6.4-.5z"/></svg></button>
+</div>
+<div style="display: flex; gap: 14px">
+<button class="plank" style="height: 64px; padding: 0 24px; color: #efe3cc; font-size: 24px">В лагерь</button>
+<button class="plank" style="height: 64px; padding: 0 34px; color: #1d1205; font-size: 28px; background: repeating-linear-gradient(0deg, #ff9a3c 0 12px, #e07f26 12px 14px); box-shadow: inset 0 2px 0 #ffd08a, inset 0 -3px 0 #a8551a">Ещё ночь</button>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

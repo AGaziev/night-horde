@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Гримуар: каталог Свечника</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+SC:wght@500;700&amp;family=Alegreya:ital,wght@0,400;0,700;1,400&amp;display=swap">
+<style>
+body{margin:0}
+*{font-variant-numeric:lining-nums tabular-nums}
+.spr{background-repeat:no-repeat;image-rendering:pixelated}
+.knight{background-image:url(file:///Users/a.gaziev/src/modules/.tmp/vibe-survivors/.claude/worktrees/design-system-025902/app/public/sprites/knight.png)}
+.shop{background-image:url(file:///private/tmp/claude-502/s/837630194066/scratchpad/assets/shop139.png)}
+.page{background:radial-gradient(ellipse at 50% 35%,#ead9b2,#d3ba8a 62%,#a88b5c);color:#2a1d14}
+.sc{font-family:'Cormorant SC',serif;font-weight:700}
+.rib{width:46px;padding:10px 0 18px;display:flex;justify-content:center;clip-path:polygon(0 0,100% 0,100% 100%,50% 82%,0 100%);border:0}
+.seal{width:40px;height:40px;border-radius:50%;box-shadow:0 2px 0 rgba(40,10,5,0.6),inset -3px -4px 0 rgba(0,0,0,0.25)}
+.item{position:relative;background:none;border:2px solid #2a1d14;outline:1px solid #2a1d14;outline-offset:3px;height:200px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;font-family:'Cormorant SC',serif;font-weight:700;font-size:24px;color:#2a1d14}
+.price{display:flex;align-items:center;gap:2px}
+button{cursor:pointer}
+</style>
+</helmet>
+<div style="width: 1280px; height: 800px; position: relative; overflow: hidden; background: radial-gradient(ellipse at 50% 60%, #241a14, #07080a 75%); font-family: 'Alegreya', serif; color: #2a1d14">
+<div style="position: absolute; left: 50px; top: 56px; width: 1180px; height: 640px; background: #2b1a1a; border: 3px solid #0a0605; box-shadow: inset 0 0 0 6px #2b1a1a, inset 0 0 0 7px #8a6a2f, 0 18px 40px rgba(0,0,0,0.7)"></div>
+<div style="position: absolute; left: 70px; top: 70px; width: 1140px; height: 612px; display: grid; grid-template-columns: 4fr 6fr">
+
+<section class="page" style="padding: 34px 36px 30px 44px; box-shadow: inset -30px 0 30px -20px rgba(60,35,15,0.55); display: flex; flex-direction: column; align-items: center; gap: 12px">
+<div style="align-self: stretch; display: flex; align-items: center; gap: 10px" role="status" aria-label="Огарков: 40"><span class="spr shop" style="width: 48px; height: 48px; background-size: 528px 48px"></span><span class="spr shop" style="width: 48px; height: 48px; background-size: 528px 48px; background-position: -48px 0; margin-left: -30px"></span><span class="sc" style="font-size: 40px">40</span></div>
+<div style="position: relative; width: 240px; height: 240px; margin-top: 10px"><span class="spr knight" style="position: absolute; inset: 0; background-size: 1200px 240px"></span><span class="spr shop" style="position: absolute; right: 24px; top: 24px; width: 56px; height: 56px; background-size: 616px 56px; background-position: -168px 0"></span></div>
+<div style="align-self: stretch; height: 2px; background: #2a1d14"></div>
+<div style="display: flex; align-items: center; gap: 12px"><span class="spr shop" style="width: 32px; height: 32px; background-size: 352px 32px; background-position: -96px 0"></span><span style="font-size: 30px; font-style: italic; color: #1f6d93">Анна</span><span class="sc" style="font-size: 22px; color: #8a6a2f">Полуночник</span></div>
+<div style="flex-grow: 1"></div>
+<button class="sc" style="height: 60px; padding: 0 30px; background: #7d1f1a; color: #f6e7c8; border: 2px solid #3d0d0a; box-shadow: inset 0 0 0 2px #c99a2e; font-size: 28px; display: flex; align-items: center; gap: 10px">Свеча <span class="spr shop" style="width: 32px; height: 32px; background-size: 352px 32px"></span>40</button>
+</section>
+
+<section class="page" style="padding: 40px 48px 30px 40px; box-shadow: inset 30px 0 30px -20px rgba(60,35,15,0.55); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 26px 26px; align-content: start">
+<button class="item" title="Свеча · 40" aria-pressed="true" style="box-shadow: 0 0 0 7px rgba(125,31,26,0.0); border-color: #7d1f1a; outline-color: #7d1f1a; background: rgba(255,245,220,0.35)"><span class="spr shop" style="width: 96px; height: 96px; background-size: 1056px 96px; background-position: -288px 0"></span><span class="price"><span class="spr shop" style="width: 24px; height: 24px; background-size: 264px 24px"></span>40</span></button>
+<button class="item" title="Ключ · 60 · не хватает"><span class="spr shop" style="width: 96px; height: 96px; background-size: 1056px 96px; background-position: -384px 0; opacity: 0.35; filter: sepia(1)"></span><span class="price" style="color: #9a2a1e; text-decoration: line-through; text-decoration-thickness: 2px"><span class="spr shop" style="width: 24px; height: 24px; background-size: 264px 24px; opacity: 0.5"></span>60</span></button>
+<button class="item" title="Сова · ваша"><span class="spr shop" style="width: 96px; height: 96px; background-size: 1056px 96px; background-position: -480px 0"></span><span class="seal" title="Ваша" style="position: absolute; right: -12px; bottom: -12px; background: radial-gradient(circle at 40% 35%, #8fdcff, #2a8fc0 60%, #145a7d); display: grid; place-items: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#e9f6ff" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span></button>
+<button class="item" title="Месяц · товар дня · 75"><span style="position: absolute; left: -8px; top: 14px; background: #7d1f1a; color: #f6e7c8; font-family: 'Alegreya', serif; font-size: 18px; padding: 2px 10px 2px 8px; clip-path: polygon(0 0, 100% 0, 88% 50%, 100% 100%, 0 100%)">−25%</span><span class="spr shop" style="width: 96px; height: 96px; background-size: 1056px 96px; background-position: -576px 0; opacity: 0.35; filter: sepia(1)"></span><span class="price" style="color: #9a2a1e; text-decoration: line-through; text-decoration-thickness: 2px"><span class="spr shop" style="width: 24px; height: 24px; background-size: 264px 24px; opacity: 0.5"></span>75</span></button>
+<button class="item" title="Кружка · 100 · цель"><svg style="position: absolute; left: 50%; top: -14px; transform: translateX(-50%)" width="22" height="30" viewBox="0 0 10 14" aria-label="Цель" role="img"><circle cx="5" cy="4" r="3.4" fill="#7d1f1a" stroke="#3d0d0a"/><path d="M5 7v7" stroke="#2a1d14" stroke-width="1.4"/></svg><span class="spr shop" style="width: 96px; height: 96px; background-size: 1056px 96px; background-position: -672px 0; opacity: 0.35; filter: sepia(1)"></span><span class="price" style="color: #9a2a1e; text-decoration: line-through; text-decoration-thickness: 2px"><span class="spr shop" style="width: 24px; height: 24px; background-size: 264px 24px; opacity: 0.5"></span>100</span><span style="position: absolute; left: 14px; right: 14px; bottom: 8px; height: 4px; background: rgba(42,29,20,0.2)"><span style="display: block; width: 40%; height: 100%; background: #7d1f1a"></span></span></button>
+<button class="item" title="Ворон · 300 · новое"><span style="position: absolute; right: 18px; top: -12px; width: 12px; height: 46px; background: #b8291e; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%)" aria-label="Новое" role="img"></span><span class="spr shop" style="width: 96px; height: 96px; background-size: 1056px 96px; background-position: -864px 0; opacity: 0.35; filter: sepia(1)"></span><span class="price" style="color: #9a2a1e; text-decoration: line-through; text-decoration-thickness: 2px"><span class="spr shop" style="width: 24px; height: 24px; background-size: 264px 24px; opacity: 0.5"></span>300</span></button>
+</section>
+</div>
+
+<div style="position: absolute; left: 640px; top: 40px; display: flex; gap: 10px" role="tablist" aria-label="Разделы каталога">
+<button class="rib" role="tab" aria-selected="false" title="Титулы" style="background: #4a3a2a; height: 64px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#e3c27a" stroke-width="2.2" aria-hidden="true"><path d="M6 4h12v16l-6-3-6 3z"/></svg></button>
+<button class="rib" role="tab" aria-selected="true" title="Знаки" style="background: #7d1f1a; height: 86px"><span class="spr shop" style="width: 28px; height: 28px; background-size: 308px 28px; background-position: -168px 0"></span></button>
+<button class="rib" role="tab" aria-selected="false" title="Таблички" style="background: #4a3a2a; height: 64px"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#e3c27a" stroke-width="2.2" aria-hidden="true"><path d="M3 8h18v8H3zM7 8V5M17 8V5"/></svg></button>
+</div>
+
+<button aria-label="Закрыть каталог" title="Закрыть" style="position: absolute; right: 30px; top: 30px; width: 48px; height: 48px; background: #2b1a1a; border: 2px solid #0a0605; box-shadow: inset 0 0 0 1px #8a6a2f; display: grid; place-items: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#e3c27a" stroke-width="3" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

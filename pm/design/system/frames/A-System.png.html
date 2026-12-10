@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Лагерь: система</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tiny5&amp;display=swap">
+<style>
+body{margin:0}
+.spr{background-repeat:no-repeat;image-rendering:pixelated}
+.knight{background-image:url(file:///Users/a.gaziev/src/modules/.tmp/vibe-survivors/.claude/worktrees/design-system-025902/app/public/sprites/knight.png)}
+.ranger{background-image:url(file:///Users/a.gaziev/src/modules/.tmp/vibe-survivors/.claude/worktrees/design-system-025902/app/public/sprites/ranger.png)}
+.chest{background-image:url(file:///Users/a.gaziev/src/modules/.tmp/vibe-survivors/.claude/worktrees/design-system-025902/app/public/sprites/item_chest.png)}
+.shop{background-image:url(file:///private/tmp/claude-502/s/837630194066/scratchpad/assets/shop139.png)}
+.plank{background:repeating-linear-gradient(0deg,#3b2a1e 0 12px,#2e2017 12px 14px);border:3px solid #050403;box-shadow:inset 0 2px 0 #6b4e35,inset 0 -3px 0 #1c130c;clip-path:polygon(4px 0,calc(100% - 4px) 0,100% 4px,100% calc(100% - 4px),calc(100% - 4px) 100%,4px 100%,0 calc(100% - 4px),0 4px)}
+.h{margin:0;font-size:24px;color:#ff9a3c}
+.n{font-size:16px;color:#b8ad98;line-height:1.35;margin:0}
+.sw{width:56px;height:40px;border:2px solid #050403}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 1280px; height: 900px; box-sizing: border-box; background: #0c0f0d; color: #efe3cc; font-family: 'Tiny5', monospace; padding: 32px 40px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 36px; align-content: start">
+
+<section style="display: flex; flex-direction: column; gap: 12px">
+<h2 class="h">Рамки · 9-slice</h2>
+<div class="plank" style="height: 90px; display: grid; place-items: center; font-size: 24px">Доска</div>
+<div style="display: flex; gap: 12px; align-items: center">
+<span class="plank" style="padding: 4px 12px; border-top-color: #4fc3f7; font-size: 20px">Анна</span>
+<span style="background: #e9dcc0; color: #1d1712; border: 2px solid #050403; padding: 1px 6px; font-size: 20px; display: flex; align-items: center; gap: 3px"><span class="spr shop" style="width: 22px; height: 22px; background-size: 242px 22px"></span>40</span>
+<span style="flex-grow: 1; height: 14px; background: #4a3423; border: 3px solid #050403; box-shadow: inset 0 2px 0 #7a5a3d"></span>
+</div>
+<p class="n">Доска, табличка с кантом плаща, восковой ценник, полка. Клетка 24×24, угол 4 px срезан, контур 3 px #050403, блик 2 px сверху. Рисует Codex лентой с маской канта.</p>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 10px">
+<h2 class="h">Шрифт · Tiny5</h2>
+<div style="font-size: 64px; line-height: 1">12:34</div>
+<div style="font-size: 32px">Звонарь · 3/10</div>
+<div style="font-size: 24px">Кто на Владыку? Беру Стража</div>
+<div style="font-size: 16px">16 px — меньше не ставим</div>
+<p class="n">Один пиксельный шрифт на всё, кегли кратны 8. Pixelify Sans отклонён: цифра 5 читается как S или 8, Б как В. В Tiny5 нет кавычек-ёлочек — в интерфейсе их не ставим.</p>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 10px">
+<h2 class="h">Палитра и роли</h2>
+<div style="display: flex; gap: 6px; flex-wrap: wrap">
+<span class="sw" style="background: #0c0f0d" title="ночь"></span><span class="sw" style="background: #1b2420" title="земля"></span><span class="sw" style="background: #3b2a1e" title="дерево"></span><span class="sw" style="background: #ff9a3c" title="угли"></span><span class="sw" style="background: #efe3cc" title="зола, текст"></span>
+</div>
+<div style="display: flex; gap: 4px">
+<span class="sw" style="width: 30px; background: #4fc3f7"></span><span class="sw" style="width: 30px; background: #ff8a65"></span><span class="sw" style="width: 30px; background: #aed581"></span><span class="sw" style="width: 30px; background: #ba68c8"></span><span class="sw" style="width: 30px; background: #ffd54f"></span><span class="sw" style="width: 30px; background: #4db6ac"></span><span class="sw" style="width: 30px; background: #f06292"></span><span class="sw" style="width: 30px; background: #90a4ae"></span>
+</div>
+<div style="display: flex; gap: 6px"><span class="sw" style="background: #e53935"></span><span class="sw" style="background: #9ccc3c"></span><span class="sw" style="background: #ffd54f"></span><span class="sw" style="background: #4fc3f7"></span></div>
+<p class="n">Ряд 2 — плащи игроков, только для своих. Ряд 3 — угроза (красный, кислотный) и награда (золото, гем). Интерфейсу эти цвета не достаются. Контраст текста #efe3cc на #3b2a1e — 10:1.</p>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 12px; grid-column: span 2">
+<h2 class="h">Состояния без слов</h2>
+<div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; text-align: center; font-size: 16px; color: #b8ad98">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><span class="spr shop" style="width: 64px; height: 64px; background-size: 704px 64px; background-position: -192px 0; background-color: rgba(255,200,110,0.18)"></span>доступно<br>в свете</div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><span class="spr shop" style="width: 64px; height: 64px; background-size: 704px 64px; background-position: -256px 0; filter: brightness(0.3)"></span>не хватает<br>тень, цена красная</div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><span class="spr ranger" style="width: 64px; height: 64px; background-size: 320px 64px; filter: brightness(0.12)"></span>закрыто<br>силуэт, замок, шкала</div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><span style="position: relative; width: 64px; height: 64px"><span style="position: absolute; left: 14px; bottom: 2px; width: 36px; height: 10px; border: 3px solid #4fc3f7; border-radius: 50%"></span><span class="spr knight" style="position: absolute; inset: 0; background-size: 320px 64px"></span></span>выбрано<br>кольцо плаща</div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><svg width="64" height="64" viewBox="0 0 10 10" aria-hidden="true"><rect x="4" y="0" width="2" height="10" fill="#ffe082"/><rect x="0" y="4" width="10" height="2" fill="#ffe082"/><rect x="3" y="3" width="4" height="4" fill="#fff"/></svg>новое<br>искра, гаснет при взгляде</div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><span class="spr chest" style="width: 64px; height: 64px; background-size: 256px 64px; background-position: -192px 0"></span>награда<br>золото, столб света</div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><span style="width: 64px; height: 64px; display: grid; place-items: center"><span style="width: 32px; height: 22px; background: #4fc3f7; border: 2px solid #050403; display: grid; place-items: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1d1712" stroke-width="3.2" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span></span>надето<br>лента плаща</div>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 12px">
+<h2 class="h">Кнопки</h2>
+<div style="display: flex; gap: 10px; flex-wrap: wrap">
+<button class="plank" style="height: 56px; padding: 0 22px; color: #1d1205; font-size: 24px; background: repeating-linear-gradient(0deg, #ff9a3c 0 12px, #e07f26 12px 14px)">В ночь</button>
+<button class="plank" style="height: 56px; padding: 0 18px; color: #efe3cc; font-size: 24px">Готов</button>
+<button class="plank" aria-label="Чат" style="width: 56px; height: 56px; display: grid; place-items: center"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#efe3cc" stroke-width="2.4" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></button>
+<button class="plank" style="height: 56px; padding: 0 18px; color: #efe3cc; font-size: 24px; opacity: 0.45">Занято</button>
+</div>
+<p class="n">Главная — угли, вторичная — доска, значок — квадрат 64 (телефон 48, не меньше 44). Наведение: свет ярче. Нажатие: доска оседает на 2 px, тень пропадает.</p>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 8px; grid-column: span 3">
+<h2 class="h">Движение и звук</h2>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px">
+<p class="n">Костёр 4 кадра · 10 fps; свет дышит раз в 2 с. Герой выходит к огню за 0,3 с шагом из своей ленты. Новый игрок появляется из темноты по краю света.</p>
+<p class="n">Покупка: огарок летит из плошки к ценнику 0,4 с, вещь вспыхивает и садится на героя. Не хватает: вещь дрожит 2 кадра, свет не дотягивается.</p>
+<p class="n">Звук: треск костра фоном лобби, стук дерева на клик, звон воска на покупку, колокол и пение птиц на рассвете, вой при поражении.</p>
+</div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
