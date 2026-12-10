@@ -24,6 +24,7 @@
       "alchemist",
       "spearmaiden"
     ],
-    "scale": 2
+    "scale": 2,
+    "hatFit": "hat-fit-sit.json"
   }
 }

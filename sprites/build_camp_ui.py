@@ -9,6 +9,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 from build_sprites import Image
 from build_camp_ui_key import ARRIVE_ANCHOR, ARRIVE_WIDTH
+from build_hats138 import ANCHOR as HAT_ANCHOR, CELL as HAT_CELL, INK as HAT_INK, label
 
 ROOT = Path(__file__).resolve().parent
 SOURCE = ROOT / "_generated"
@@ -16,6 +17,7 @@ OUT = ROOT / "out"
 SHOTS = ROOT / "shots"
 HEROES = ("knight", "witch", "ranger", "herald", "smith", "stormcaller",
           "alchemist", "spearmaiden")
+HEAD_CLASSES = dict(zip(HEROES, ("helm", "hat", "hood", "hood", "head", "head", "hat", "head")))
 CELL = 96
 ANCHOR = (48, 90)
 LOBBY_SCALE = 2
@@ -26,6 +28,8 @@ INK = (11, 9, 8, 255)
 SEAT = (22, 18, 15, 255)
 EMBER = (168, 100, 44, 255)
 HOT = (255, 154, 60, 255)
+HAT_TOP_COLOR = (255, 208, 138, 255)
+HAT_CROWN_COLOR = (123, 224, 232, 255)
 WARM = (90, 58, 36, 255)
 BASE = (12, 15, 13, 255)
 PLAYER_COLORS = ("4fc3f7", "ff8a65", "ffd54f", "ba68c8", "4db6ac", "f06292",
@@ -139,10 +143,70 @@ def build_seated(metadata):
     for hero in HEROES:
         save_strip(f"{hero}_sit", seated[hero])
         save_strip(f"{hero}_sit_mask", cape_masks[hero])
-    write_json("hat-anchors-sit.json", anchors)
     metadata["sit"] = {"cell": [CELL, CELL], "frames": 4, "fps": 2, "loop": [1, 2],
                        "anchor": list(ANCHOR), "heroes": list(HEROES), "scale": LOBBY_SCALE}
     return seated, standing, anchors, measurements
+
+
+def measure_hat_fit(frame, crown, head_class, *, cone=False, spear_parts=None):
+    cx, cy = crown
+    alpha = {(x, y) for y in range(frame.height) for x in range(frame.width)
+             if frame.pixel(x, y)[3]}
+    # The spear overlaps the hair, so alpha alone cannot distinguish the two.
+    if spear_parts is not None:
+        alpha = {(x, y) for x, y in alpha if spear_parts.pixel(x, y) in {HEAD, CROWN}}
+
+    if crown not in alpha:
+        crown = min(alpha, key=lambda p: ((p[0] - cx) ** 2 + (p[1] - cy) ** 2, p[1], p[0]))
+        cx, cy = crown
+    top_y = min(y for _, y in alpha)
+    top_x = min((x for x, y in alpha if y == top_y), key=lambda x: (abs(x - cx), x))
+
+    def span(y):
+        center = min((x for x, py in alpha if py == y), key=lambda x: (abs(x - cx), x))
+        left = right = center
+        while (left - 1, y) in alpha:
+            left -= 1
+        while (right + 1, y) in alpha:
+            right += 1
+        return left, right, y
+
+    if cone:
+        # The brim is the widest central run before the skull anchor, where
+        # the cone flares out. Use the first row when the width plateaus.
+        row = max(map(span, range(top_y, cy + 1)), key=lambda run: run[1] - run[0])
+    else:
+        row = span(top_y + (3 if head_class == "hat" else 4))
+    return {"top": (top_x, top_y), "row": row, "crown": crown}
+
+
+SEATED_HAT_DEPTH = {"knight": 8, "witch": 6, "ranger": 7, "herald": 6,
+                    "smith": 5, "stormcaller": 7, "alchemist": 6, "spearmaiden": 5}
+
+
+def build_hat_fit(seated, anchors, metadata, ground):
+    _, spear_parts = read_master("spearmaiden")
+    fit = {}
+    for hero in HEROES:
+        head_class = HEAD_CLASSES[hero]
+        frames = [measure_hat_fit(frame, tuple(anchors[hero][index]), head_class, cone=hero == "witch",
+                                  spear_parts=spear_parts[index] if hero == "spearmaiden" else None)
+                  for index, frame in enumerate(seated[hero])]
+        fit[hero] = {"class": head_class, "frames": frames}
+
+    # Standing hat anchors sit 11–18 px below the silhouette top; seated heroes
+    # are 40/88 as tall, so the crown point goes this many px below the top.
+    for hero, entry in fit.items():
+        for frame in entry["frames"]:
+            x, y = frame["crown"]
+            frame["crown"] = (x, max(y, frame["top"][1] + SEATED_HAT_DEPTH[hero]))
+
+    crowns = {hero: [frame["crown"] for frame in entry["frames"]] for hero, entry in fit.items()}
+    metadata["sit"]["hatFit"] = "hat-fit-sit.json"
+    write_json("hat-fit-sit.json", fit)
+    write_json("hat-anchors-sit.json", crowns)
+    seated_hat_proof(seated, fit, ground)
+    return crowns
 
 
 # One-time annotations of frame 1 in the pre-normalization sheets, in cell
@@ -246,6 +310,103 @@ def wear_hat(frame, hat, crown, hat_spec):
         y = frame.alpha_bbox()[1] - 4
     fitted.paste(hat, x - ax, y - ay)
     return fitted
+
+
+def horn_piece(hat, box, left_side):
+    # Take the ivory pixels at one end of the existing helmet and their ink
+    # border. The inner gray helmet and its gold trim are outside these cuts.
+    ivory = {(232, 220, 192, 255), (168, 148, 108, 255)}
+    left, top, right, bottom = box
+    horn = Image.blank(hat.width, hat.height)
+    for y in range(top, bottom):
+        for x in range(left, right):
+            pixel = hat.pixel(x, y)
+            if pixel in ivory or (pixel == HAT_INK and any(
+                    hat.pixel(x + dx, y + dy) in ivory
+                    for dx in (-1, 0, 1) for dy in (-1, 0, 1))):
+                horn.set_pixel(x, y, pixel)
+
+    # Find the lowest row with at least three contiguous pixels at the base.
+    for y in range(horn.alpha_bbox()[3] - 1, top - 1, -1):
+        xs = [x for x in range(left, right - 2) if all(horn.pixel(x + dx, y)[3] for dx in range(3))]
+        if xs:
+            return horn, (max(xs) + 2 if left_side else min(xs), y)
+    raise ValueError("Missing horn base in hat_horns.png")
+
+
+def mark_hat_fit(pose, points):
+    left, right, y = points["row"]
+    for x in range(left, right + 1):
+        pose.set_pixel(x, y, HOT)
+    pose.set_pixel(*points["top"], HAT_TOP_COLOR)
+    # Open center so that a crown on top or row leaves both measurements visible.
+    cx, cy = points["crown"]
+    dy = 2 if abs(y - cy) == 1 else 1
+    for x, py in ((cx - 1, cy - dy), (cx - 1, cy + dy), (cx + 1, cy - dy), (cx + 1, cy + dy)):
+        pose.set_pixel(x, py, HAT_CROWN_COLOR)
+
+
+def seated_hat_pose(frame, points, head_class, name, hat, horn_pair):
+    ax, ay = HAT_ANCHOR
+    if name == "halo":
+        tx, ty = points["top"]
+        pose = Image.blank(CELL, CELL)
+        pose.paste(hat, tx - ax, ty - 4 - ay)
+        pose.paste(frame, 0, 0)
+        mark_hat_fit(pose, points)
+        return pose
+
+    pose = frame.copy()
+    left, right, y = points["row"]
+    cx, cy = points["crown"]
+    if name == "feather" and head_class == "hat":
+        for d in range(-2, 3):
+            pose.set_pixel(78 + d, 62 + d, (128, 128, 128, 255))
+            pose.set_pixel(78 + d, 62 - d, (128, 128, 128, 255))
+    elif name == "feather" or head_class == "head":
+        pose.paste(hat, cx - ax, cy - ay)
+    elif name == "crown":
+        pose.paste(hat, (left + right) // 2 - ax, y - (hat.alpha_bbox()[3] - 1))
+    else:
+        for (piece, (px, py)), x in zip(horn_pair, (left + 2, right - 2)):
+            pose.paste(piece, x - px, y - py)
+    return pose
+
+
+def seated_hat_proof(seated, fit, ground):
+    rows = (("halo", "MARKS"), ("crown", "CROWN"), ("horns", "HORNS"), ("feather", "FEATHER"))
+    hats = {name: split(Image.load(OUT / f"hat_{name}.png"), HAT_CELL) for name, _ in rows}
+    horns = [(horn_piece(hat, (6, 39, 23, 56), True), horn_piece(hat, (40, 39, 56, 54), False))
+             for hat in hats["horns"]]
+    scale = LOBBY_SCALE
+    width, height = 76, 90
+    label_width, heading_height = 90, 42
+    block_width = label_width + 4 * width * scale
+    block_height = heading_height + 4 * height * scale
+    panel = scenery(width, height, ground)
+    proof = Image.blank(2 * block_width + 24, 4 * block_height + 58, BASE)
+    for x, name, color in ((8, "TOP", HAT_TOP_COLOR), (76, "ROW", HOT), (144, "CROWN", HAT_CROWN_COLOR)):
+        proof.paste(Image.blank(6, 6, color), x, 12)
+        label(proof, name, x + 12, 8)
+    label(proof, "HALO", 238, 8)
+
+    for index, (hero, entry) in enumerate(fit.items()):
+        block_x = 8 + index % 2 * (block_width + 8)
+        block_y = 32 + index // 2 * (block_height + 6)
+        label(proof, f"{hero.upper()}    {entry['class'].upper()}", block_x, block_y)
+        for row, (_, caption) in enumerate(rows):
+            y = block_y + heading_height + row * height * scale
+            label(proof, caption, block_x, y + 72)
+        for phase, (frame, points) in enumerate(zip(seated[hero], entry["frames"])):
+            tile_x = block_x + label_width + phase * width * scale
+            label(proof, str(phase), tile_x + width - 4, block_y + 22)
+            for row, (name, _) in enumerate(rows):
+                pose = seated_hat_pose(frame, points, entry["class"], name, hats[name][phase], horns[phase])
+                tile = panel.copy()
+                tile.paste(pose, width // 2 - ANCHOR[0], height - 6 - ANCHOR[1])
+                proof.paste(tile.resize_nearest(width * scale, height * scale), tile_x,
+                            block_y + heading_height + row * height * scale)
+    proof.save(SHOTS / "camp-ui-hats-seated.png")
 
 
 def check_scene(seated, anchors, world, ground, arrival):
@@ -397,22 +558,29 @@ def arrival_lobby(old_path, arrival, seated, ground, world):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--arrival-only", action="store_true",
-                        help="refresh the camp proof using the existing seated sprites")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--arrival-only", action="store_true",
+                      help="refresh the camp proof using the existing seated sprites")
+    mode.add_argument("--hats-only", action="store_true",
+                      help="refresh hat fit data and proof using the existing seated sprites")
     parser.add_argument("--previous-arrival", type=Path, help="32×16 × 4 strip for the comparison proof")
     parser.add_argument("--previous-seated", type=Path, help="directory with the prior seated sheets for measurements")
     args = parser.parse_args()
     SHOTS.mkdir(exist_ok=True)
-    if args.arrival_only:
+    metadata = read_json("ui.json") if (OUT / "ui.json").exists() else {}
+    if args.arrival_only or args.hats_only:
         seated = {hero: split(Image.load(OUT / f"{hero}_sit.png"), CELL) for hero in HEROES}
         anchors = read_json("hat-anchors-sit.json")
     else:
-        metadata = read_json("ui.json") if (OUT / "ui.json").exists() else {}
         seated, standing, anchors, measurements = build_seated(metadata)
         print_measurements(measurements, args.previous_seated)
-        write_json("ui.json", metadata)
-    world = read_json("manifest.json")
     ground = ground_tile()
+    if not args.arrival_only:
+        anchors = build_hat_fit(seated, anchors, metadata, ground)
+        write_json("ui.json", metadata)
+    if args.hats_only:
+        return
+    world = read_json("manifest.json")
     arrival_spec = read_json("ui_key.json")["ui_arrive"]
     assert arrival_spec["cell"] == [64, 32] and arrival_spec["frames"] == 5
     arrival = split(Image.load(OUT / arrival_spec["file"]), ARRIVE_WIDTH)
