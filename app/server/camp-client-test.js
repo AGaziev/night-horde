@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { test } from 'node:test';
 import {
 	SEATS, SHELF, SEAT_SPOTS, seatTable, shelfOf, plateOf, readyCount, seatLabel, nextSeated, swipeDir, arrivals,
-	scaleFor, seatScales,
+	scaleFor, seatScales, SEAT_GEOMETRY, SEAT_ELLIPSE, FIRE_SPOT, PHONE_CELLS, seatPerspective,
 } from '../public/shared/camp.js';
 import { MAX_PLAYERS, HEROES } from '../public/shared/content.js';
 
@@ -30,6 +30,28 @@ test('eight places, one per player; the server seat wins, the rest fill free pla
 	assert.deepEqual([table[1].pid, table[2].pid, table[3].pid], ['c', 'd', 'e']);
 	assert.equal(table.filter(Boolean).length, 5);
 	assert.deepEqual(seatTable(null), Array(SEATS).fill(null));
+});
+
+test('places stand on an ellipse round the fire, turned to it, far ones smaller and darker', () => {
+	const [fx, fy] = FIRE_SPOT;
+	for (const [i, g] of SEAT_GEOMETRY.entries()) {
+		assert.ok(g.x > 5 && g.x < 95 && g.y > 15 && g.y < 90, `place ${i} inside the scene`);
+		const nx = (g.x - fx) / SEAT_ELLIPSE[0], ny = (g.y - fy) / SEAT_ELLIPSE[1];
+		assert.ok(Math.abs(nx * nx + ny * ny - 1) < 0.02, `place ${i} on the ellipse`);
+		assert.equal(g.face, g.x > fx ? -1 : 1, `place ${i} turned to the fire`);
+		assert.ok(Math.abs(g.x - fx) > 10, `place ${i} does not hide the fire`);
+	}
+	const far = seatPerspective(0), near = seatPerspective(1);
+	assert.ok(far.scale < 1 && near.scale > 1 && near.scale / far.scale < 1.4, 'a little smaller, not another size');
+	assert.ok(far.light < 1 && near.light > 1);
+	// Depth follows the height on the screen: lower places are nearer.
+	const byY = [...SEAT_GEOMETRY].sort((a, b) => a.y - b.y);
+	for (let i = 1; i < byY.length; i++) assert.ok(byY[i].depth >= byY[i - 1].depth);
+	// Phone: the eight cells round the middle one, where the fire is.
+	const cells = PHONE_CELLS.map(([r, c]) => `${r},${c}`);
+	assert.equal(new Set(cells).size, SEATS);
+	assert.ok(!cells.includes('2,2'));
+	assert.ok(PHONE_CELLS.every(([r, c]) => r >= 1 && r <= 3 && c >= 1 && c <= 3));
 });
 
 test('the shelf always has five sockets in order; empty ones stay', () => {
@@ -161,7 +183,7 @@ test('camp CSS: own font, pixel art at whole sizes, readable text, phone targets
 	// No boards, bevels or gradients on the interface: a gradient is only light (the fire on the ground, the beam over the
 	// chosen place, the glow of «моё» — components.md «Код: луч над выбранным, подсветка „моё“»).
 	for (const rule of css.split('}').filter((r) => r.includes('gradient('))) {
-		assert.match(rule.split('{')[0].trim(), /^#screen-lobby\.camp$|\.selected::before$|\.mine \.camp-body::after$/, rule);
+		assert.match(rule.split('{')[0].trim(), /^#screen-lobby\.camp \.camp-scene::before$|\.selected::before$|\.mine \.camp-body::after$/, rule);
 	}
 	assert.doesNotMatch(css, /body:has\(#screen-lobby/, 'phone floats stay in style.css (#194)');
 	for (const rule of css.split('}')) {

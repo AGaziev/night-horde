@@ -8,7 +8,7 @@ import { MAPS, DEFAULT_MAP } from '/shared/maps.js';
 
 import { shopItem } from '/shared/shop.js';
 import {
-	SEATS, SEAT_SPOTS, SHELF_NAMES, arrivals, nextSeated, plateOf, readyCount, scaleFor, seatLabel, seatScales, seatTable,
+	SEATS, SEAT_SPOTS, SEAT_GEOMETRY, PHONE_CELLS, FIRE_SPOT, seatPerspective, SHELF_NAMES, arrivals, nextSeated, plateOf, readyCount, scaleFor, seatLabel, seatScales, seatTable,
 	shelfOf, swipeDir, SEAT_PX, SEAT_PHONE_PX,
 } from '/shared/camp.js';
 import { sprites, blit } from './sprites.js';
@@ -151,15 +151,37 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 	const reduced = win.matchMedia?.('(prefers-reduced-motion: reduce)');
 	let sit = new Map();
 	let last = null, me = null, selected = null, known = null, focus = false;
+	// The fire in the middle of the ellipse. Codex's big fire (#452, ui_fire in ui_key.json) replaces the small campfire
+	// as soon as it is listed: the sheet, its cells and frames come from the key, shown at the multiple of the heroes.
+	const fire = doc.querySelector?.('#camp-scene .camp-fire');
+	fire?.style.setProperty('--fire-x', FIRE_SPOT[0]);
+	fire?.style.setProperty('--fire-y', FIRE_SPOT[1]);
+	function fireSheet(e) {
+		if (!fire || !e || typeof e.file !== 'string' || !Array.isArray(e.cell)) return;
+		const k = 2, n = Math.max(1, e.frames | 0), [cw, ch] = e.cell;
+		const [, ay] = Array.isArray(e.anchor) ? e.anchor : [cw / 2, ch - 1];
+		fire.style.setProperty('--fire-url', `url("/sprites/${e.file}")`);
+		fire.style.setProperty('--fire-w', `${cw * k}px`);
+		fire.style.setProperty('--fire-h', `${ch * k}px`);
+		fire.style.setProperty('--fire-strip', `${-cw * k * n}px`);
+		fire.style.setProperty('--fire-drop', `${(ch - 1 - ay) * k}px`);
+		fire.style.setProperty('--fire-n', n);
+		fire.style.setProperty('--fire-t', `${n / Math.max(1, e.fps || 8)}s`);
+	}
 	const seatNodes = [];
 	for (let i = 0; i < SEATS; i++) {
 		const n = mk(doc, 'button', 'camp-seat');
 		n.type = 'button';
 		n.dataset.campSeat = String(i);
-		const [x, y] = SEAT_SPOTS[i];
-		n.style.setProperty('--x', x);
-		n.style.setProperty('--y', y);
-		n.style.setProperty('--row', i < SEATS / 2 ? 0 : 1);
+		const g = SEAT_GEOMETRY[i], view = seatPerspective(g.depth);
+		n.style.setProperty('--x', g.x);
+		n.style.setProperty('--y', g.y);
+		n.style.setProperty('--z', Math.round(g.depth * 10));
+		n.style.setProperty('--p', view.scale);
+		n.style.setProperty('--lit', view.light);
+		n.style.setProperty('--face', g.face);
+		n.style.setProperty('--pr', PHONE_CELLS[i][0]);
+		n.style.setProperty('--pc', PHONE_CELLS[i][1]);
 		n.addEventListener('click', () => {
 			const pid = n.dataset.pid ? +n.dataset.pid : null;
 			if (pid === null) return;
@@ -459,6 +481,7 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 			note.hidden = false;
 			note.style.setProperty('--x', SEAT_SPOTS[at][0]);
 			note.style.setProperty('--y', SEAT_SPOTS[at][1]);
+			note.style.setProperty('--p', seatPerspective(SEAT_GEOMETRY[at].depth).scale);
 			note.dataset.seat = String(at);
 			note.title = `${m.name ?? ''}: ${text}`;
 			win.clearTimeout(api.noteTimer);
@@ -475,6 +498,7 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 	};
 	sprites.whenReady(() => { if (last) draw(); });
 	Promise.resolve(art).then((a) => {
+		fireSheet(a?.key?.ui_fire);
 		if (a?.sit?.size) {
 			sit = a.sit;
 			figures.clear();

@@ -70,6 +70,19 @@ try {
 				}
 				return { words: rows.reduce((n, s) => n + (s.match(/[\p{L}\d]+/gu) || []).length, 0), list: rows };
 			});
+			// Proportions of the scene (#453 review): the visible body of every hero, the fire, and the plate centre against
+			// the hero centre — the same height for all and plates centred are checked from these numbers.
+			texts[file].seats = await p.evaluate(() => [...document.querySelectorAll('[data-camp-seat][data-name]')].map((n) => {
+				const img = n.querySelector('.camp-hero'), plate = n.querySelector('.camp-plate');
+				const r = img?.getBoundingClientRect(), q = plate?.getBoundingClientRect();
+				const k = img ? parseFloat(getComputedStyle(img).getPropertyValue('--k')) || 0 : 0;
+				return { name: n.dataset.name, w: Math.round(r?.width ?? 0), h: Math.round(r?.height ?? 0), body: Math.round((+img?.dataset.body || 0) * k),
+					cx: Math.round(r ? r.left + r.width / 2 : 0), plateDx: r && q ? Math.round(q.left + q.width / 2 - (r.left + r.width / 2)) : null };
+			}));
+			texts[file].fire = await p.evaluate(() => {
+				const r = document.querySelector('.camp-fire')?.getBoundingClientRect();
+				return r && r.width ? { w: Math.round(r.width), h: Math.round(r.height), cx: Math.round(r.left + r.width / 2), cy: Math.round(r.top + r.height / 2) } : null;
+			});
 			const overflow = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth);
 			if (overflow) errors.push(`${file}: horizontal scroll`);
 			console.log('shot', file, texts[file].words, 'words');

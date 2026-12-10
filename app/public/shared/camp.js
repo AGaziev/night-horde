@@ -11,12 +11,34 @@ export const SEATS = MAX_PLAYERS;
 export const SHELF = Object.freeze(['hat', 'sign', 'weapon', 'plate', 'set']);
 export const SHELF_NAMES = Object.freeze({ hat: 'Шапка', sign: 'Знак', weapon: 'Облик оружия', plate: 'Табличка', set: 'Набор' });
 
-// Places around the fire on a wide screen: the feet of the hero in per cent of the scene, two rows of four.
-// The upper row stands behind the fire, the lower one in front of it; the outer seats bend towards the light.
-export const SEAT_SPOTS = Object.freeze([
-	[13, 42], [37, 36], [63, 36], [87, 42],
-	[12, 80], [34, 85], [66, 85], [88, 80],
-]);
+// The fire and the places around it on a wide screen, in per cent of the scene: eight places on an ellipse round the
+// fire, two behind it, two in front and two on each side (angles from straight behind, clockwise), so no place hides
+// the fire and the neighbours on a side keep a hero's height between them. `depth` 0 — the far side (smaller and darker),
+// 1 — the near side; `face` −1 — the place is right of the fire and the hero turns to it (sheets look right).
+export const FIRE_SPOT = Object.freeze([50, 55]);
+export const SEAT_ELLIPSE = Object.freeze([40, 35]);
+const SEAT_ANGLES = [20, 55, 125, 160, 200, 235, 305, 340];
+const [RX, RY] = SEAT_ELLIPSE;
+export const SEAT_GEOMETRY = Object.freeze(Array.from({ length: SEATS }, (_, i) => {
+	const a = (SEAT_ANGLES[i] * Math.PI) / 180;
+	const x = FIRE_SPOT[0] + RX * Math.sin(a), y = FIRE_SPOT[1] - RY * Math.cos(a);
+	return Object.freeze({
+		x: Math.round(x * 10) / 10,
+		y: Math.round(y * 10) / 10,
+		depth: Math.round(((1 - Math.cos(a)) / 2) * 100) / 100,
+		face: x > FIRE_SPOT[0] ? -1 : 1,
+	});
+}));
+export const SEAT_SPOTS = Object.freeze(SEAT_GEOMETRY.map((g) => Object.freeze([g.x, g.y])));
+// Perspective of a place: the size of the hero (far 0.88 … near 1.12 of the common multiple) and its light
+// (far 0.72 … near 1.08: the near ones catch the fire).
+export const seatPerspective = (depth) => ({
+	scale: Math.round((0.88 + 0.24 * depth) * 100) / 100,
+	light: Math.round((0.72 + 0.36 * depth) * 100) / 100,
+});
+// On a phone the places stand on a 3×3 grid round the fire in the middle cell: [row, column] per place, the same order
+// round the fire as on the wide screen.
+export const PHONE_CELLS = Object.freeze([[1, 2], [1, 3], [2, 3], [3, 3], [3, 2], [3, 1], [2, 1], [1, 1]].map(Object.freeze));
 
 const validSeat = (s) => Number.isInteger(s) && s >= 0 && s < SEATS;
 

@@ -75,9 +75,7 @@
 	color: var(--ash);
 	font-family: var(--camp-font);
 	font-variant-numeric: lining-nums tabular-nums;
-	background:
-		radial-gradient(ellipse 46% 42% at var(--fire-x, 34%) var(--fire-y, 58%), rgba(255, 140, 50, 0.2), rgba(255, 140, 50, 0.06) 55%, transparent 75%),
-		var(--night);
+	background: var(--night);
 }
 /* The ground under the whole screen at 55 % (components.md «Цвета»). */
 #screen-lobby.camp::before {
@@ -222,34 +220,45 @@
 	min-height: 0;
 }
 #screen-lobby.camp .camp-scene { position: relative; min-height: 0; }
-#screen-lobby.camp .camp-seats { position: absolute; inset: 0; }
-#screen-lobby.camp .camp-fire {
+/* The light of the fire on the ground: a warm pool round the fire, the places on its edge (light, not interface). */
+#screen-lobby.camp .camp-scene::before {
+	content: '';
 	position: absolute;
-	left: 50%;
-	top: 60%;
-	width: 96px;
-	height: 96px;
-	transform: translate(-50%, -70%);
-	background: url(/sprites/campfire.png) 0 0 / 384px 96px no-repeat;
-	image-rendering: pixelated;
-	animation: camp-fire 0.4s steps(4) infinite;
+	inset: 0;
+	background: radial-gradient(ellipse 50% 46% at 50% 54%, rgba(255, 150, 60, 0.3), rgba(255, 130, 50, 0.12) 55%, transparent 80%);
 	pointer-events: none;
 }
-@keyframes camp-fire { to { background-position: -384px 0; } }
+#screen-lobby.camp .camp-seats { position: absolute; inset: 0; }
+/* The fire: the centre of the scene, wider than a sitting hero. Until Codex's big fire (ui_fire) comes, the campfire
+   of the run at ×4; camp.js sets the --fire-* of the key. The base of the fire stands on (--fire-x, --fire-y). */
+#screen-lobby.camp .camp-fire {
+	position: absolute;
+	left: calc(var(--fire-x, 50) * 1%);
+	top: calc(var(--fire-y, 54) * 1%);
+	z-index: 5;
+	width: var(--fire-w, 192px);
+	height: var(--fire-h, 192px);
+	transform: translate(-50%, calc(-100% + var(--fire-drop, 28px)));
+	background: var(--fire-url, url(/sprites/campfire.png)) 0 0 / calc(var(--fire-w, 192px) * var(--fire-n, 4)) var(--fire-h, 192px) no-repeat;
+	image-rendering: pixelated;
+	animation: camp-fire var(--fire-t, 0.4s) steps(var(--fire-n, 4)) infinite;
+	pointer-events: none;
+}
+@keyframes camp-fire { to { background-position: var(--fire-strip, -768px) 0; } }
 
 /* A place: sign, hero, ring of the cloak colour, the torch and the plate. The feet stand on (--x, --y). */
 #screen-lobby.camp .camp-seat {
 	position: absolute;
 	left: calc(var(--x) * 1%);
 	top: calc(var(--y) * 1%);
-	z-index: calc(1 + var(--row));
+	--body-h: calc(132px * var(--p, 1));
 	width: 180px;
-	height: 232px;
-	margin: 0;
+	/* Margins, not a transform: the place makes no stacking context, so heroes overlap by depth and every plate and
+	   sign stays above every hero. */
+	margin: calc(-36px - var(--body-h)) 0 0 -90px;
 	padding: 0;
-	transform: translate(-50%, -168px);
 	display: grid;
-	grid-template-rows: 36px 120px 12px auto;
+	grid-template-rows: 36px var(--body-h) 12px auto;
 	justify-items: center;
 	align-items: end;
 	border: 0;
@@ -259,9 +268,9 @@
 	cursor: pointer;
 }
 #screen-lobby.camp .camp-seat:disabled { cursor: default; }
-#screen-lobby.camp .camp-sign { display: flex; align-items: flex-end; justify-content: center; height: 32px; }
+#screen-lobby.camp .camp-sign { position: relative; z-index: 25; display: flex; align-items: flex-end; justify-content: center; height: 32px; }
 #screen-lobby.camp .camp-sign .shop-ico { image-rendering: pixelated; }
-#screen-lobby.camp .camp-body { position: relative; display: flex; align-items: flex-end; justify-content: center; height: 120px; width: 100%; }
+#screen-lobby.camp .camp-body { position: relative; z-index: calc(10 + var(--z, 0)); display: flex; align-items: flex-end; justify-content: center; height: var(--body-h, 120px); width: 100%; }
 #screen-lobby.camp .camp-hero,
 #screen-lobby.camp .camp-cu-hero {
 	display: block;
@@ -271,7 +280,13 @@
 	pointer-events: none;
 }
 #screen-lobby.camp .camp-hero[hidden], #screen-lobby.camp .camp-cu-hero[hidden] { display: none; }
-#screen-lobby.camp .camp-hero { --k: var(--k-seat, 2); }
+/* One multiple for every place (seatScales), times the perspective of the place; turned to the fire; far ones darker,
+   near ones lit by it. */
+#screen-lobby.camp .camp-hero {
+	--k: calc(var(--k-seat, 2) * var(--p, 1));
+	transform: scaleX(var(--face, 1));
+	filter: brightness(var(--lit, 1));
+}
 #screen-lobby.camp .camp-cu-hero { --k: var(--k-cu, 4); }
 #screen-lobby.camp .camp-ring {
 	width: 72px;
@@ -306,7 +321,7 @@
 	clip-path: polygon(38% 0, 62% 0, 100% 100%, 0 100%);
 	background: linear-gradient(rgba(239, 227, 204, 0.16), rgba(239, 227, 204, 0.04) 85%, transparent);
 	pointer-events: none;
-	z-index: -1;
+	z-index: 9;
 }
 #screen-lobby.camp .camp-shadow {
 	display: flex;
@@ -320,9 +335,11 @@
 	font: 700 20px/1 var(--camp-font);
 }
 #screen-lobby.camp .camp-seat-empty .camp-shadow { align-self: end; margin: 0 auto; opacity: 0.6; }
-#screen-lobby.camp .camp-seat-empty { grid-template-rows: 36px 120px 12px 0; }
+#screen-lobby.camp .camp-seat-empty { grid-template-rows: 36px var(--body-h) 12px 0; }
 #screen-lobby.camp .camp-seat-empty .camp-ring { border-color: #2c2a25; }
-#screen-lobby.camp .camp-plate-row { display: flex; align-items: center; gap: 4px; margin-top: 6px; max-width: 100%; }
+#screen-lobby.camp .camp-plate-row { position: relative; z-index: 30; display: flex; align-items: center; justify-content: center; margin-top: 6px; max-width: 100%; }
+/* The torch stands left of the plate, out of the flow: the plate is centred under the hero. */
+#screen-lobby.camp .camp-plate-row > .camp-torch { position: absolute; right: calc(100% + 4px); top: 50%; transform: translateY(-50%); }
 #screen-lobby.camp .camp-torch {
 	flex: none;
 	width: 12px;
@@ -388,10 +405,11 @@
 /* The last chat line: a paper note over its author's place. */
 #screen-lobby.camp .camp-note {
 	position: absolute;
-	z-index: 5;
+	z-index: 35;
 	left: calc(var(--x) * 1%);
 	top: calc(var(--y) * 1%);
-	transform: translate(-50%, -196px);
+	/* Above the place's sign: the place is 36 px of sign over a body of 132 px times its perspective. */
+	transform: translate(-50%, calc(-100% - 28px - 132px * var(--p, 1)));
 	max-width: 220px;
 	margin: 0;
 	padding: 6px 10px;
@@ -603,11 +621,11 @@
 /* --- Medium widths: the closeup narrows before it moves under the scene ------------------------------------------- */
 @media (max-width: 1100px) and (min-width: 561px) and (min-height: 501px) {
 	#screen-lobby.camp .camp-stage { grid-template-columns: minmax(0, 1fr) 320px; }
-	#screen-lobby.camp .camp-seat { width: 150px; }
+	#screen-lobby.camp .camp-seat { width: 150px; margin-left: -75px; }
 	#screen-lobby.camp .camp-plate { max-width: 140px; }
 }
 
-/* --- Phone 320×568 and short screens: a 4×2 grid of places; a tap lifts the closeup over the buttons and the
+/* --- Phone 320×568 and short screens: a 3×3 grid of places round the fire; a tap lifts the closeup over the buttons and the
    places shrink into a strip of heads; a swipe sideways browses, down closes. --------------------------------- */
 @media (max-width: 560px), (max-height: 500px) {
 	#screen-lobby.camp .lobby-panel {
@@ -626,44 +644,49 @@
 	#screen-lobby.camp .lobby-settings { top: 96px; left: 8px; width: calc(100% - 16px); max-height: calc(100dvh - 180px); }
 
 	#screen-lobby.camp .camp-stage { display: block; }
-	#screen-lobby.camp .camp-scene { padding-bottom: 36px; }
-	#screen-lobby.camp .camp-seats { position: static; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 2px; }
+	/* 3×3 round the fire in the middle cell, the same order round it as on a wide screen; one multiple for all. */
+	#screen-lobby.camp .camp-seats { position: static; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, auto); gap: 4px 2px; }
+	#screen-lobby.camp .camp-seat { grid-row: var(--pr); grid-column: var(--pc); }
 	#screen-lobby.camp .camp-hero { --k: var(--k-phone, 1); }
 	#screen-lobby.camp .camp-seat {
 		position: relative;
 		left: auto;
 		top: auto;
 		transform: none;
+		margin: 0;
 		width: auto;
 		height: auto;
 		min-height: 44px;
-		grid-template-rows: 22px 72px 10px auto;
+		grid-template-rows: 60px 8px auto;
 	}
-	#screen-lobby.camp .camp-seat-empty { grid-template-rows: 22px 72px 10px 0; }
+	#screen-lobby.camp .camp-seat-empty { grid-template-rows: 60px 8px 0; }
 	#screen-lobby.camp .camp-seat::before { display: none; }
 	#screen-lobby.camp .camp-seat.selected { outline: 2px solid var(--ash); outline-offset: -2px; }
-	#screen-lobby.camp .camp-sign { height: 22px; }
+	/* The sign in the upper corner of the cell: three rows of places fit the first screen. */
+	#screen-lobby.camp .camp-sign { position: absolute; top: 0; left: 2px; height: 16px; }
 	#screen-lobby.camp .camp-sign .shop-ico { width: 16px; height: 16px; }
-	#screen-lobby.camp .camp-body { height: 72px; }
-	#screen-lobby.camp .camp-ring { width: 44px; height: 10px; margin-top: -6px; }
+	#screen-lobby.camp .camp-body { height: 60px; }
+	#screen-lobby.camp .camp-ring { width: 44px; height: 8px; margin-top: -6px; }
 	#screen-lobby.camp .camp-shadow { width: 28px; height: 52px; font-size: 16px; }
-	#screen-lobby.camp .camp-plate-row { gap: 2px; margin-top: 2px; }
+	#screen-lobby.camp .camp-plate-row { gap: 2px; margin-top: 0; }
 	#screen-lobby.camp .camp-torch { width: 6px; height: 16px; background-size: 6px 16px; }
 	#screen-lobby.camp .camp-plate { min-width: 0; max-width: 66px; padding: 0 2px; }
 	#screen-lobby.camp .camp-plate-dark, #screen-lobby.camp .camp-plate-own { border-width: 0; border-image: none; background: none; }
 	#screen-lobby.camp .camp-plate.shop-plate { border-width: 1px; padding: 0 3px; }
-	#screen-lobby.camp .camp-bottom { position: sticky; bottom: 0; z-index: 4; background: var(--night); padding-bottom: 4px; }
+	#screen-lobby.camp .camp-bottom { position: sticky; bottom: 0; z-index: 40; background: var(--night); padding-bottom: 4px; }
 	#screen-lobby.camp .camp-name { font-size: 16px; }
 	#screen-lobby.camp .camp-title { display: none; }
-	#screen-lobby.camp .camp-fire { top: auto; bottom: 0; width: 48px; height: 48px; transform: translateX(-50%); background-size: 192px 48px; animation-name: camp-fire-s; }
-	@keyframes camp-fire-s { to { background-position: -192px 0; } }
-	#screen-lobby.camp .camp-note { position: absolute; left: 50%; top: auto; bottom: 0; transform: translateX(-50%); max-width: calc(100% - 16px); }
+	#screen-lobby.camp .camp-scene::before { background: radial-gradient(ellipse 60% 38% at 50% 50%, rgba(255, 150, 60, 0.3), rgba(255, 130, 50, 0.1) 60%, transparent 85%); }
+	#screen-lobby.camp .camp-fire { top: 50%; left: 50%; z-index: 0; width: 96px; height: 96px; transform: translate(-50%, -50%); background-size: 384px 96px; animation-name: camp-fire-s; }
+	@keyframes camp-fire-s { to { background-position: -384px 0; } }
+	#screen-lobby.camp .camp-note { position: absolute; z-index: 35; left: 50%; top: 33%; bottom: auto; transform: translate(-50%, -50%); max-width: calc(100% - 16px); }
 	#screen-lobby.camp .camp-closeup { display: none; }
 
 	/* The closeup is up: the places become a strip of heads (4×2: eight heads of 44 px do not fit 320 px in one row). */
 	#screen-lobby.camp.camp-focus .camp-scene { padding-bottom: 0; }
 	#screen-lobby.camp.camp-focus .camp-fire, #screen-lobby.camp.camp-focus .camp-note { display: none; }
-	#screen-lobby.camp.camp-focus .camp-seat { grid-template-rows: 44px; min-height: 44px; overflow: hidden; }
+	#screen-lobby.camp.camp-focus .camp-seats { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: none; }
+	#screen-lobby.camp.camp-focus .camp-seat { grid-row: auto; grid-column: auto; grid-template-rows: 44px; min-height: 44px; overflow: hidden; }
 	#screen-lobby.camp.camp-focus .camp-seat .camp-sign,
 	#screen-lobby.camp.camp-focus .camp-seat .camp-ring,
 	#screen-lobby.camp.camp-focus .camp-seat .camp-plate-row { display: none; }
