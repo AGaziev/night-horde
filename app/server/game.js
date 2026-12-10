@@ -3,7 +3,7 @@ import { dailyFor, dailyInMode } from '../public/shared/daily.js';
 import {
 	TICK_HZ, SNAPSHOT_HZ, MAX_PLAYERS, BLADE_MEND, RUN_SECONDS, MAX_ENEMIES, MAX_GEMS, PLAYER_RADIUS,
 	REVIVE_RADIUS, REVIVE_SECONDS, REVIVE_HP_FRACTION, reviveSpeedMul, PLAYER_IFRAMES, MAX_LEVEL,
-	MAX_WEAPONS, MAX_PASSIVES, BOSS_TIMES, xpForNext, PLAYER_COLORS, HEROES, HERO_VERBS, WEAPONS, PASSIVES,
+	MAX_WEAPONS, MAX_PASSIVES, BOSS_TIMES, xpForNext, PLAYER_COLORS, HEROES, START_HEROES, HERO_VERBS, WEAPONS, PASSIVES,
 	BASE_MAGNET, GEM_PULL_SPEED, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, WEAPON_IDS, PASSIVE_IDS,
 	WAVES, enemyHpScale, spawnRateScale, SPAWN_DISTANCE, orbitAngle, heroTrait, enemyDmgScale, INVASION, invasionCount, ELITE_EVERY_LATE,
 	passiveValue, baseMods, REROLLS_START, SKIP_XP, RARE_CHANCE, CHEST_RARE_CHANCE, CLOVER_FLOOR_LEVEL, HEAL_OFFER_HP, ST,
@@ -389,6 +389,7 @@ export class Room {
 			const uids = [...this.members.values()].map((m) => m.uid).filter((uid) => uid !== null && uid !== undefined).map(String);
 			if (new Set(uids).size !== uids.length) return 'В Орде один пользователь может занимать только одно место';
 		}
+		const wasDirector = this.members.get(this.directorPid);
 		this.ruleset = id;
 		this.dailySelected = false;
 		this.daily = null;
@@ -396,6 +397,8 @@ export class Room {
 		this.runLength = this.isHorde ? HORDE_SECONDS : MODES[this.mode].seconds;
 		this.startsAt = null;
 		for (const m of this.members.values()) { m.role = m.pid === this.directorPid ? 'director' : 'hero'; m.ready = false; }
+		// #391: the former director becomes a hero; the one who already had his hero keeps it.
+		if (wasDirector?.role === 'hero' && this.heroHolder(wasDirector.hero, wasDirector.pid)) this.autoHero(wasDirector, wasDirector.hero);
 		return null;
 	}
 
@@ -405,6 +408,7 @@ export class Room {
 		if (!m) return 'Участник не найден';
 		if (role === 'director' && this.directorPid !== null && this.directorPid !== pid) return 'Место полководца уже занято';
 		m.role = role;
+		if (role === 'hero' && !this.canTake(m, m.hero)) this.autoHero(m, m.hero); // #391
 		if (role === 'director') this.directorPid = pid;
 		else if (this.directorPid === pid) this.directorPid = null;
 		m.ready = false;
@@ -457,13 +461,50 @@ export class Room {
 		if (this.isHorde && uid !== null && uid !== undefined && [...this.members.values()].some((m) => m.uid !== null && m.uid !== undefined && String(m.uid) === String(uid))) return 'В Орде один пользователь может занимать только одно место';
 		const usedColors = new Set([...this.members.values()].map((m) => m.color));
 		const color = PLAYER_COLORS.find((c) => !usedColors.has(c)) ?? PLAYER_COLORS[0];
-		let pick = sanitizeHero(hero) ?? 'knight';
-		if (unlocked && !unlocked.has(pick)) pick = unlocked.has('knight') ? 'knight' : unlocked.values().next().value;
-		this.members.set(pid, { pid, name, hero: pick, role: 'hero', ready: false, color, unlocked, uid, cos: sanitizeCosmetic(cos), ...hatFields(hat, hatBase) });
+		const want = sanitizeHero(hero) ?? 'knight';
+		const m = { pid, name, hero: null, role: 'hero', ready: false, color, unlocked, uid, cos: sanitizeCosmetic(cos), ...hatFields(hat, hatBase) };
+		this.autoHero(m, want); // #391: before the member is in, so he does not hold his own wish
+		this.members.set(pid, m);
 		if (this.host === null) this.host = pid;
 		this.sendLobby();
+		this.tellSwap(m, want);
 		this.sendChat(pid);
 		return null;
+	}
+
+	// #391: one hero — one player in the room, in the lobby and in the run (a drafting latecomer included).
+	// The member other than `pid` who holds `hero`; the Horde's director has no hero.
+	heroHolder(hero, pid = null) {
+		for (const m of this.members.values()) if (m.pid !== pid && m.role !== 'director' && m.hero === hero) return m;
+		return null;
+	}
+
+	// #391 «Герой на одну ночь»: a free hero is the member's if it is open to him, is already his, or every hero open
+	// to him is held by others — then he borrows a locked one for this run (m.loan, a label only).
+	canTake(m, hero) {
+		if (!HEROES[hero] || this.heroHolder(hero, m.pid)) return false;
+		if (!m.unlocked || m.unlocked.has(hero) || m.hero === hero) return true;
+		return ![...m.unlocked].some((id) => !this.heroHolder(id, m.pid));
+	}
+
+	setHero(m, hero) {
+		m.hero = hero;
+		m.loan = !!m.unlocked && !m.unlocked.has(hero);
+	}
+
+	// The wanted hero if he may take it; else the first free open one (start heroes first), else a free locked one.
+	// With 8 heroes and at most 8 seats there is always a free hero (unique-heroes-test.js keeps that invariant).
+	autoHero(m, want) {
+		const order = [want, ...START_HEROES, ...Object.keys(HEROES)];
+		const pick = order.find((id) => id && (!m.unlocked || m.unlocked.has(id)) && this.canTake(m, id))
+			?? Object.keys(HEROES).find((id) => this.canTake(m, id)) ?? want;
+		this.setHero(m, pick);
+		return pick;
+	}
+
+	// The joining player wanted a hero someone holds: he learns which one he got instead.
+	tellSwap(m, want) {
+		if (want && want !== m.hero && this.heroHolder(want, m.pid)) this.send(m.pid, { t: 'hero-swap', want, hero: m.hero, loan: !!m.loan });
 	}
 
 	sendChat(pid) {
@@ -595,7 +636,7 @@ export class Room {
 			bossSchedule: this.isHorde ? { type: HORDE_BOSS_TYPE, at: HORDE_BOSS_AT } : null,
 			startsAt: this.startsAt, serverNow: Date.now(),
 			inviteBatchId: this.inviteBatch?.id ?? null, inviteRevision: this.inviteRevision,
-			players: [...this.members.values()].map(({ pid, name, hero, ready, color, role, cos, hat }) => ({ pid, name, hero, ready, color, role, cos: cos ?? null, hat: hat ?? null })),
+			players: [...this.members.values()].map(({ pid, name, hero, ready, color, role, cos, hat, loan }) => ({ pid, name, hero, ready, color, role, cos: cos ?? null, hat: hat ?? null, loan: !!loan })),
 		};
 	}
 
@@ -693,11 +734,19 @@ export class Room {
 			case 'hero': {
 				const hero = sanitizeHero(msg.hero);
 				if (this.state === 'lobby' && hero) {
-					if (m.unlocked && !m.unlocked.has(hero)) {
-						this.send(pid, { t: 'err', msg: 'Этот герой ещё не открыт' });
+					// #391: the first request wins; the second keeps his hero and gets the lobby that shows who took it.
+					const holder = m.role !== 'director' && this.heroHolder(hero, pid);
+					if (holder) {
+						this.send(pid, { t: 'err', msg: `${HEROES[hero].name} уже в отряде: его взял ${holder.name}` });
+						this.send(pid, this.lobbyMsg());
 						break;
 					}
-					m.hero = hero;
+					if (!this.canTake(m, hero)) {
+						this.send(pid, { t: 'err', msg: 'Этот герой ещё не открыт' });
+						this.send(pid, this.lobbyMsg());
+						break;
+					}
+					this.setHero(m, hero);
 					this.sendLobby();
 				}
 				break;
@@ -722,6 +771,14 @@ export class Room {
 			case 'heroes':
 				// A hero opened during the session (end of a run): the client resends its list.
 				m.unlocked = sanitizeUnlocked(msg.heroes) ?? m.unlocked;
+				// #391: the list may come after the player entered (a portal user's object is read later).
+				if (this.state === 'lobby' && m.unlocked) {
+					const own = m.unlocked.has(m.hero) || ![...m.unlocked].some((id) => !this.heroHolder(id, pid));
+					// A hero for one night is never taken away; only a hero he could not have got is replaced.
+					if (!own && !m.loan && m.role !== 'director') this.autoHero(m, m.hero);
+					else this.setHero(m, m.hero);
+					this.sendLobby();
+				}
 				break;
 			case 'daily':
 				if (this.isHorde || this.state !== 'lobby' || this.startsAt !== null) break;
@@ -825,6 +882,17 @@ export class Room {
 		this.heroes.clear();
 		this.resetSim();
 		for (const m of this.members.values()) m.ready = false;
+		// #391: a hero for one night lasts one run. At the next lobby a borrower with an own free hero gets it back;
+		// with the shortage still on he keeps the borrowed one (or picks another free one for the night).
+		// A return frees the borrowed hero, which may be another borrower's own one: repeat until nobody changes.
+		for (let changed = true; changed;) {
+			changed = false;
+			for (const m of this.members.values()) {
+				if (!m.loan || m.role === 'director' || ![...m.unlocked].some((id) => !this.heroHolder(id, m.pid))) continue;
+				this.autoHero(m, null);
+				changed = true;
+			}
+		}
 		this.sendLobby();
 	}
 
@@ -2387,7 +2455,7 @@ export class Room {
 	lateMsg(h) {
 		return {
 			t: 'late', code: this.code, mode: this.mode, len: this.runLength, time: Math.round(this.time), until: Math.floor(this.lateUntil()),
-			hero: h.hero, level: h.level, picks: h.offer ? h.queue + 1 : 0,
+			hero: h.hero, loan: !!this.members.get(h.pid)?.loan, level: h.level, picks: h.offer ? h.queue + 1 : 0,
 			players: [...this.heroes.values()].map((o) => ({ pid: o.pid, name: o.name, hero: o.hero, color: o.color, level: o.level })),
 		};
 	}
@@ -2412,10 +2480,11 @@ export class Room {
 		if (error) return error;
 		const usedColors = new Set([...this.members.values()].map((m) => m.color));
 		const color = PLAYER_COLORS.find((c) => !usedColors.has(c)) ?? PLAYER_COLORS[0];
-		let pick = sanitizeHero(hero) ?? 'knight';
-		if (unlocked && !unlocked.has(pick)) pick = unlocked.has('knight') ? 'knight' : unlocked.values().next().value;
-		const m = { pid, name, hero: pick, role: 'hero', ready: true, color, unlocked, uid, cos: sanitizeCosmetic(cos), ...hatFields(hat, hatBase) };
+		const want = sanitizeHero(hero) ?? 'knight';
+		const m = { pid, name, hero: null, role: 'hero', ready: true, color, unlocked, uid, cos: sanitizeCosmetic(cos), ...hatFields(hat, hatBase) };
+		this.autoHero(m, want); // #391: only a hero nobody in the run (or in its catch-up draft) holds
 		this.members.set(pid, m);
+		this.tellSwap(m, want);
 		if (this.host === null) this.host = pid;
 		const h = makeHero(m, 0, 0);
 		const levels = [...this.heroes.values()].map((o) => o.level);
@@ -7563,6 +7632,7 @@ export class Room {
 		this.lastLog = log;
 		const stats = [...this.resultHeroes().values()].map((h) => ({
 			pid: h.pid, name: h.name, hero: h.hero, kills: h.kills, dmg: Math.round(h.dmg), level: h.level,
+			...(this.members.get(h.pid)?.loan ? { loan: true } : {}),
 			...(!this.isHorde ? { ach: this.daily ? null : this.runAchievements(h, win) } : {}),
 		}));
 		// v22: the server keeps the totals of portal users; `tot` is a player's totals after this run.
