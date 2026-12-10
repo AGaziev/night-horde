@@ -52,7 +52,7 @@ function makeStore(backend, t0 = Date.UTC(2026, 10, 10, 12)) {
 	return { st, clock };
 }
 
-assert.equal(GAME_VERSION, 'v56');
+assert.equal(GAME_VERSION, 'v57');
 assert.equal(PROTO, 44); // #156 cooled gems; #151 wave 2: dropped items in `it`, item fx (42 — #120 trap radius)
 
 // --- ids: only plain numbers are portal users ---
