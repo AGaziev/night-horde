@@ -1,0 +1,473 @@
+// #453 «Ночной лагерь»: the lobby as a camp. Eight places around the fire (the server's `seat`), a closeup of one player
+// with every thing he wears on a shelf of five sockets, the room's conditions as icons, «В ночь N/8», the last chat line
+// as a note at its author. No explanation on screen (DESIGN.md «Интерфейс без пояснений»): words live in title and
+// aria-label. Heroes, hats and signs are the atlas sprites; plates, the closeup and «В ночь» are Codex's 9-slices
+// (camp-art.js); sitting poses come by key from ui_key.json and replace the standing ones without code.
+import { HEROES, MODES } from '/shared/content.js';
+import { MAPS, DEFAULT_MAP } from '/shared/maps.js';
+
+import { shopItem } from '/shared/shop.js';
+import {
+	SEATS, SEAT_SPOTS, SHELF_NAMES, arrivals, nextSeated, plateOf, readyCount, seatLabel, seatTable, shelfOf, swipeDir,
+} from '/shared/camp.js';
+import { sprites, blit } from './sprites.js';
+import { shopIcon } from './shop.js';
+import { hatPic } from './hats.js';
+import { bubbleLife, bubbleText } from './chat-bubbles.js';
+
+const HORDE = 'horde';
+const ARRIVE_MS = 900;
+
+function mk(doc, tag, cls, text) {
+	const n = doc.createElement(tag);
+	if (cls) n.className = cls;
+	if (text !== undefined) n.textContent = text;
+	return n;
+}
+
+// A hero with his hat as one picture: the tinted sheet (the sitting one when #452 lists it), frame 0, the hat on the
+// manifest's point (the halo behind the head), cropped to the opaque pixels. Art pixels; CSS scales by whole numbers.
+const figures = new Map();
+export function heroFigure(hero, color, hat, sit, doc = document) {
+	const id = sit?.has(hero) ? 'sit_' + hero : hero;
+	const key = `${id}|${color}|${hat ?? ''}`;
+	if (figures.has(key)) return figures.get(key);
+	const s = sprites.tinted(id, color);
+	if (!s) return null;
+	const hs = hat && s.hat ? sprites.get('hat_' + hat) : null;
+	const pad = 64;
+	const c = mk(doc, 'canvas');
+	c.width = s.cw + pad * 2;
+	c.height = s.ch + pad;
+	const ctx = c.getContext('2d', { willReadFrequently: true });
+	ctx.imageSmoothingEnabled = false;
+	const x = pad + s.ax, y = pad + s.ay;
+	const pts = hat === 'halo' && s.hatHalo ? s.hatHalo : s.hat;
+	const p = hs && pts?.[0];
+	const drawHat = () => p && blit(ctx, hs, 0, x + p[0] - s.ax, y + p[1] - s.ay, 1, false);
+	if (hat === 'halo') drawHat();
+	blit(ctx, s, 0, x, y, 1, false);
+	if (hat !== 'halo') drawHat();
+	const { data, width, height } = ctx.getImageData(0, 0, c.width, c.height);
+	let x0 = width, y0 = height, x1 = -1, y1 = -1;
+	for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) {
+		if (data[(j * width + i) * 4 + 3] < 8) continue;
+		if (i < x0) x0 = i;
+		if (i > x1) x1 = i;
+		if (j < y0) y0 = j;
+		if (j > y1) y1 = j;
+	}
+	if (x1 < 0) return null;
+	// Keep the figure centred on its feet, so the ring and the plate stay under the body, not under the weapon.
+	const half = Math.max(x - x0, x1 + 1 - x);
+	const w = half * 2, h = y1 + 1 - y0;
+	const out = mk(doc, 'canvas');
+	out.width = w;
+	out.height = h;
+	out.getContext('2d').drawImage(c, x - half, y0, w, h, 0, 0, w, h);
+	// The head line for the strip of heads: the body's hat point (not the halo's, which floats above), else the upper third.
+	const hp = s.hat?.[0];
+	const fig = { url: out.toDataURL(), w, h, head: Math.min(h, Math.round(hp ? y + hp[1] - s.ay - y0 + 12 : h * 0.35)) };
+	figures.set(key, fig);
+	return fig;
+}
+
+// Whole multiples of the art for each place the figure is shown: a place at the fire (104 / 72 px), the closeup (256 / 124).
+export const scaleFor = (h, target) => Math.max(1, Math.floor(target / Math.max(1, h)));
+function setScales(img, fig) {
+	img.style.setProperty('--k-seat', scaleFor(fig.h, 112));
+	img.style.setProperty('--k-phone', scaleFor(fig.h, 76));
+	img.style.setProperty('--k-cu', scaleFor(fig.h, 264));
+	img.style.setProperty('--k-cu-phone', scaleFor(fig.h, 124));
+}
+
+function figureImg(doc, fig, cls) {
+	const img = mk(doc, 'img', cls);
+	img.alt = '';
+	img.draggable = false;
+	if (fig) {
+		img.src = fig.url;
+		img.style.setProperty('--fw', fig.w);
+		img.style.setProperty('--fh', fig.h);
+		img.style.setProperty('--fhead', fig.head);
+		setScales(img, fig);
+	} else img.hidden = true;
+	return img;
+}
+
+// The name plate: Codex's plate (own — the brighter edge), or the plate bought in the shop.
+function plateNode(doc, p, mine, cls = '') {
+	const info = plateOf(p);
+	const plate = mk(doc, 'span', `camp-plate ${cls}`.trim());
+	if (info.plate) plate.classList.add('shop-plate', 'plate-' + info.plate);
+	else plate.classList.add(mine ? 'camp-plate-own' : 'camp-plate-dark');
+	if (info.set) plate.classList.add('camp-plate-set');
+	plate.append(mk(doc, 'b', 'camp-name', info.name));
+	if (info.title) plate.append(mk(doc, 'small', 'camp-title' + (info.legend ? ' legend' : ''), info.title));
+	return plate;
+}
+
+function signNode(doc, p, size) {
+	const it = shopItem(p?.wear?.sign);
+	const box = mk(doc, 'span', 'camp-sign');
+	if (it?.cell) {
+		box.append(shopIcon(it.cell, size, doc));
+		box.title = 'Знак: ' + it.name;
+	}
+	return box;
+}
+
+// The room's conditions as icon-boards: rules (Horde), night length, map, the Daily. Words only in the title.
+export function conditionChips(lobby) {
+	const chips = [];
+	if (lobby?.ruleset === HORDE) chips.push({ icon: 'horde', text: '', title: 'Орда против героев' });
+	else {
+		const mode = MODES[lobby?.mode] ?? MODES.night;
+		chips.push({ icon: 'clock', text: String(Math.round(mode.seconds / 60)), title: `${mode.name} · ${Math.round(mode.seconds / 60)} мин` });
+		const map = MAPS[lobby?.map] ?? MAPS[DEFAULT_MAP];
+		if (map) chips.push({ icon: 'map', text: '', title: map.name });
+		if (lobby?.dailySelected) chips.push({ icon: 'daily', text: '', title: lobby.daily?.name ? `Испытание дня: ${lobby.daily.name}` : 'Испытание дня' });
+	}
+	if (lobby?.open === false) chips.push({ icon: 'lock', text: '', title: 'Закрытая комната' });
+	return chips;
+}
+
+export function setupCamp({ doc = document, win = window, onShop = () => {}, onPickToggle = null, art = null } = {}) {
+	const $ = (id) => doc.getElementById(id);
+	const root = $('screen-lobby');
+	const scene = $('camp-scene');
+	const seatsBox = $('camp-seats');
+	const closeup = $('camp-closeup');
+	const conds = $('camp-conds');
+	if (!root || !scene || !seatsBox || !closeup) return { render() {}, chat() {}, reset() {} };
+	const phone = win.matchMedia?.('(max-width: 560px), (max-height: 500px)');
+	const reduced = win.matchMedia?.('(prefers-reduced-motion: reduce)');
+	let sit = new Set();
+	let last = null, me = null, selected = null, known = null, focus = false;
+	const seatNodes = [];
+	for (let i = 0; i < SEATS; i++) {
+		const n = mk(doc, 'button', 'camp-seat');
+		n.type = 'button';
+		n.dataset.campSeat = String(i);
+		const [x, y] = SEAT_SPOTS[i];
+		n.style.setProperty('--x', x);
+		n.style.setProperty('--y', y);
+		n.style.setProperty('--row', i < SEATS / 2 ? 0 : 1);
+		n.addEventListener('click', () => {
+			const pid = n.dataset.pid ? +n.dataset.pid : null;
+			if (pid === null) return;
+			select(pid, true);
+		});
+		seatNodes.push(n);
+	}
+	seatsBox.replaceChildren(...seatNodes);
+	const note = mk(doc, 'p', 'camp-note');
+	note.hidden = true;
+	note.setAttribute('aria-hidden', 'true');
+	scene.append(note);
+
+	// The closeup's fixed parts.
+	closeup.replaceChildren();
+	const cuClose = mk(doc, 'button', 'camp-icon camp-cu-close');
+	cuClose.type = 'button';
+	cuClose.dataset.uiIcon = 'close';
+	cuClose.title = 'Закрыть';
+	cuClose.setAttribute('aria-label', 'Закрыть');
+	cuClose.addEventListener('click', () => setFocus(false));
+	const cuPrev = mk(doc, 'button', 'camp-icon camp-cu-step');
+	cuPrev.type = 'button';
+	cuPrev.dataset.uiIcon = 'prev';
+	cuPrev.title = 'Предыдущий игрок';
+	cuPrev.setAttribute('aria-label', 'Предыдущий игрок');
+	cuPrev.addEventListener('click', () => step(-1));
+	const cuNext = mk(doc, 'button', 'camp-icon camp-cu-step camp-cu-next');
+	cuNext.type = 'button';
+	cuNext.dataset.uiIcon = 'next';
+	cuNext.title = 'Следующий игрок';
+	cuNext.setAttribute('aria-label', 'Следующий игрок');
+	cuNext.addEventListener('click', () => step(1));
+	const stage = mk(doc, 'div', 'camp-cu-stage');
+	const cord = mk(doc, 'span', 'camp-cu-cord');
+	const cuHero = figureImg(doc, null, 'camp-cu-hero');
+	stage.append(cord, cuHero);
+	const cuPlate = mk(doc, 'div', 'camp-cu-platebox');
+	const shelf = mk(doc, 'ol', 'camp-shelf');
+	shelf.setAttribute('aria-label', 'Вещи');
+	const own = mk(doc, 'div', 'camp-cu-own');
+	const shopBtn = mk(doc, 'button', 'camp-icon camp-cu-shop');
+	shopBtn.type = 'button';
+	shopBtn.title = 'Лавка Свечника';
+	shopBtn.setAttribute('aria-label', 'Лавка Свечника');
+	shopBtn.append(shopIcon('coin:0', 32, doc), mk(doc, 'span', 'camp-cu-arrow', '›'));
+	shopBtn.lastChild.setAttribute('aria-hidden', 'true');
+	shopBtn.addEventListener('click', () => onShop());
+	const story = mk(doc, 'button', 'camp-icon camp-cu-story');
+	story.type = 'button';
+	story.dataset.uiIcon = 'book';
+	own.append(shopBtn, story);
+	closeup.append(cuClose, cuPrev, cuNext, stage, cuPlate, shelf, own);
+
+	// Phone: swipe the closeup sideways to browse, down to close.
+	let touch = null;
+	closeup.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') touch = { x: e.clientX, y: e.clientY }; });
+	closeup.addEventListener('pointerup', (e) => {
+		if (!touch) return;
+		const dir = swipeDir(e.clientX - touch.x, e.clientY - touch.y);
+		touch = null;
+		if (dir === 'left') step(1);
+		else if (dir === 'right') step(-1);
+		else if (dir === 'down' && focus) setFocus(false);
+	});
+	closeup.addEventListener('pointercancel', () => { touch = null; });
+	doc.addEventListener('keydown', (e) => {
+		if (e.key === 'Escape' && focus && !root.hidden && !doc.querySelector('dialog[open]')) {
+			setFocus(false);
+		}
+	});
+
+	function setFocus(on) {
+		const was = focus;
+		focus = !!on;
+		root.classList.toggle('camp-focus', focus);
+		if (was && !focus) {
+			const n = seatNodes.find((s) => s.dataset.pid === String(selected));
+			n?.focus({ preventScroll: true });
+		}
+	}
+
+	function select(pid, byHand = false) {
+		selected = pid;
+		if (byHand && phone?.matches) setFocus(true);
+		if (last) draw();
+	}
+
+	function step(dir) {
+		if (!last) return;
+		selected = nextSeated(seatTable(last.players), selected ?? me, dir);
+		draw();
+	}
+
+	function figureFor(p, cls) {
+		if (!p || p.role === 'director' || !HEROES[p.hero]) return figureImg(doc, null, cls);
+		return figureImg(doc, heroFigure(p.hero, p.color, p.hat, sit, doc), cls);
+	}
+
+	function drawSeat(n, p, isNew) {
+		n.replaceChildren();
+		n.className = 'camp-seat';
+		delete n.dataset.pid;
+		delete n.dataset.name;
+		n.style.removeProperty('--seat-color');
+		if (!p) {
+			n.classList.add('camp-seat-empty');
+			n.disabled = true;
+			n.title = 'Свободное место';
+			n.setAttribute('aria-label', 'Свободное место');
+			n.append(mk(doc, 'span', 'camp-sign'), mk(doc, 'span', 'camp-shadow', '?'), mk(doc, 'span', 'camp-ring'));
+			return;
+		}
+		const mine = p.pid === me;
+		n.disabled = false;
+		n.dataset.pid = String(p.pid);
+		n.dataset.name = p.name;
+		n.style.setProperty('--seat-color', p.color);
+		n.classList.toggle('mine', mine);
+		n.classList.toggle('ready', !!p.ready);
+		n.classList.toggle('selected', p.pid === (selected ?? me));
+		n.classList.toggle('camp-director', p.role === 'director');
+		if (isNew && !reduced?.matches) {
+			n.classList.add('camp-arrive');
+			win.setTimeout(() => n.classList.remove('camp-arrive'), ARRIVE_MS);
+		}
+		const label = seatLabel(p);
+		n.title = label;
+		n.setAttribute('aria-label', label);
+		n.setAttribute('aria-pressed', String(p.pid === (selected ?? me)));
+		const fig = figureFor(p, 'camp-hero');
+		const body = mk(doc, 'span', 'camp-body');
+		body.append(fig);
+		if (fig.hidden) body.append(mk(doc, 'span', 'camp-shadow', p.role === 'director' ? '☠' : '?'));
+		const plateRow = mk(doc, 'span', 'camp-plate-row');
+		const torch = mk(doc, 'span', 'camp-torch' + (p.ready ? ' on' : ''));
+		torch.setAttribute('aria-hidden', 'true');
+		plateRow.append(torch, plateNode(doc, p, mine));
+		n.append(signNode(doc, p, 32), body, mk(doc, 'span', 'camp-ring'), plateRow);
+	}
+
+	function socket(slot, item, p, mine) {
+		const li = mk(doc, 'li', 'camp-socket-cell');
+		const label = `${SHELF_NAMES[slot]}: ${item.id ? item.name || 'надета' : 'пусто'}`;
+		const interactive = mine && (slot === 'hat' || slot === 'sign' || slot === 'plate');
+		const s = mk(doc, interactive ? 'button' : 'span', 'camp-socket');
+		if (interactive) {
+			s.type = 'button';
+			s.addEventListener('click', () => (slot === 'hat' && onPickToggle ? onPickToggle(s) : onShop()));
+		}
+		s.dataset.slot = slot;
+		s.title = label;
+		s.setAttribute('aria-label', label);
+		s.classList.toggle('empty', !item.id);
+		if (!item.id) s.append(mk(doc, 'span', 'camp-hook'));
+		else if (slot === 'hat') s.append(hatPic(item.id, 'm'));
+		else if (slot === 'sign') s.append(shopIcon(shopItem(item.id).cell, 32, doc));
+		else if (slot === 'plate') s.append(mk(doc, 'span', `camp-swatch shop-plate plate-${item.id}`));
+		else s.append(mk(doc, 'span', 'camp-thing'));
+		if (item.facet) {
+			const f = mk(doc, 'i', 'camp-facet');
+			f.dataset.facet = item.facet;
+			s.append(f);
+		}
+		for (const n of s.querySelectorAll('.shop-ico, .hat-pic')) n.setAttribute('aria-hidden', 'true');
+		li.append(s);
+		return li;
+	}
+
+	function drawCloseup(p) {
+		closeup.hidden = !p;
+		if (!p) return;
+		const mine = p.pid === me;
+		closeup.classList.toggle('mine', mine);
+		closeup.style.setProperty('--seat-color', p.color);
+		closeup.setAttribute('aria-label', seatLabel(p));
+		const fig = p.role !== 'director' && HEROES[p.hero] ? heroFigure(p.hero, p.color, p.hat, null, doc) : null; // in full height
+		cuHero.hidden = !fig;
+		if (fig) {
+			cuHero.src = fig.url;
+			cuHero.style.setProperty('--fw', fig.w);
+			cuHero.style.setProperty('--fh', fig.h);
+			setScales(cuHero, fig);
+		}
+		cord.replaceChildren();
+		const sign = shopItem(p.wear?.sign);
+		cord.hidden = !sign?.cell;
+		if (sign?.cell) {
+			cord.append(shopIcon(sign.cell, 32, doc));
+			cord.title = 'Знак: ' + sign.name;
+		}
+		cuPlate.replaceChildren(plateNode(doc, p, mine, 'camp-plate-big'));
+		shelf.replaceChildren(...shelfOf(p).map((it) => socket(it.slot, it, p, mine)));
+		own.hidden = !mine;
+		if (mine && HEROES[p.hero]) {
+			story.dataset.heroStory = p.hero;
+			story.title = `История героя: ${HEROES[p.hero].name}`;
+			story.setAttribute('aria-label', story.title);
+		}
+		// The beam over the chosen place on a wide screen: the closeup points at it.
+		const at = seatTable(last.players).findIndex((x) => x?.pid === p.pid);
+		root.style.setProperty('--beam-x', at >= 0 ? SEAT_SPOTS[at][0] : 50);
+	}
+
+	function drawConds() {
+		if (!conds || !last) return;
+		const isHost = last.host === me;
+		const settings = $('lobby-settings');
+		conds.replaceChildren();
+		const box = mk(doc, isHost ? 'button' : 'span', 'camp-conds-row');
+		if (isHost) {
+			box.type = 'button';
+			box.setAttribute('aria-expanded', String(!!settings?.open));
+			box.setAttribute('aria-controls', 'lobby-settings');
+			box.addEventListener('click', () => {
+				if (!settings || last.startsAt != null) return;
+				settings.open = !settings.open;
+				box.setAttribute('aria-expanded', String(settings.open));
+			});
+		}
+		const words = [];
+		for (const c of conditionChips(last)) {
+			const chip = mk(doc, 'span', 'camp-chip');
+			const ico = mk(doc, 'span', 'camp-ico');
+			ico.dataset.uiIcon = c.icon;
+			chip.append(ico);
+			if (c.text) chip.append(mk(doc, 'span', 'camp-chip-n', c.text));
+			chip.title = c.title;
+			words.push(c.title);
+			box.append(chip);
+		}
+		const title = (isHost ? 'Настройки комнаты: ' : 'Условия комнаты: ') + words.join(' · ');
+		box.title = title;
+		box.setAttribute('aria-label', title);
+		conds.append(box);
+	}
+
+	function drawNight() {
+		const start = $('lobby-start');
+		const count = $('lobby-ready-count');
+		if (!start || !count || !last) return;
+		const { ready, total } = readyCount(last.players);
+		count.textContent = `${ready}/${total}`;
+		const isHost = last.host === me;
+		// Guests see the button too, dim: the host starts the night.
+		if (!isHost) {
+			start.hidden = false;
+			start.disabled = true;
+			start.title = 'Ночь начинает хост';
+		} else start.title = `В ночь: готовы ${ready} из ${total}`;
+		start.setAttribute('aria-label', `В ночь, готовы ${ready} из ${total}`);
+	}
+
+	function draw() {
+		const table = seatTable(last.players);
+		const fresh = arrivals(known, last.players);
+		known = new Set(last.players.map((p) => p.pid));
+		if (selected !== null && !known.has(selected)) {
+			selected = null;
+			setFocus(false);
+		}
+		table.forEach((p, i) => drawSeat(seatNodes[i], p, p && fresh.has(p.pid)));
+		const pick = selected ?? me;
+		drawCloseup(table.find((p) => p?.pid === pick) ?? table.find((p) => p?.pid === me) ?? null);
+		drawConds();
+		drawNight();
+		root.classList.toggle('camp-horde', last.ruleset === HORDE);
+	}
+
+	const api = {
+		render(lobby, myPid) {
+			if (!lobby) return;
+			const players = Array.isArray(lobby.players) ? lobby.players : [];
+			if (last?.code !== lobby.code) {
+				known = null;
+				selected = null;
+				setFocus(false);
+			}
+			last = { ...lobby, players };
+			me = myPid;
+			draw();
+		},
+		// The last chat line of the room as a paper note at its author's place; it fades like the bubbles of the run.
+		chat(msg) {
+			const m = msg?.m;
+			if (!m || Array.isArray(msg.log) || typeof m.text !== 'string' || !m.text.trim() || root.hidden || !last) return;
+			const at = seatTable(last.players).findIndex((p) => p?.pid === m.pid);
+			if (at < 0) return;
+			const text = bubbleText(m.text.trim());
+			note.textContent = text;
+			note.hidden = false;
+			note.style.setProperty('--x', SEAT_SPOTS[at][0]);
+			note.style.setProperty('--y', SEAT_SPOTS[at][1]);
+			note.dataset.seat = String(at);
+			note.title = `${m.name ?? ''}: ${text}`;
+			win.clearTimeout(api.noteTimer);
+			api.noteTimer = win.setTimeout(() => { note.hidden = true; }, Math.max(4000, bubbleLife(text, false) * 1000));
+		},
+		reset() {
+			last = null;
+			known = null;
+			selected = null;
+			note.hidden = true;
+			setFocus(false);
+		},
+		get selected() { return selected ?? me; },
+	};
+	sprites.whenReady(() => { if (last) draw(); });
+	Promise.resolve(art).then((a) => {
+		if (a?.sit?.size) {
+			sit = a.sit;
+			figures.clear();
+			if (last) draw();
+		}
+	});
+	return api;
+}
+

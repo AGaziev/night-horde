@@ -1,0 +1,100 @@
+// #453 «Ночной лагерь»: Codex's interface art, driven only by /sprites/ui_key.json. Every sheet there is a strip of
+// `frames` cells; a sheet with `slice` becomes a 9-slice frame for CSS border-image (one custom property per frame),
+// a sheet without it is a picture (one property per frame). New or redrawn sheets of #452 come in without code:
+//  - ui_<name> with slice → --ui-<name>-<k>-bi (the whole border-image value) and --ui-<name>-bw (border widths);
+//  - icon_<name> → --ui-icon-<name> (the first frame, a background image);
+//  - sit_<hero> → the sitting pose of a hero at the fire ({file, cell, frames, fps, anchor, mask, hat}); camp.js
+//    takes it instead of the standing sheet as soon as it is listed.
+// Art is shown at whole multiples only (UI_SCALE), with image-rendering: pixelated (camp.css).
+
+export const UI_KEY_URL = '/sprites/ui_key.json';
+export const UI_SCALE = 2;
+const BASE = '/sprites/';
+
+// CSS property names and values of one sheet. Pure: the test checks them without a browser.
+export function sheetVars(name, entry, frameUrls) {
+	const out = {};
+	const short = name.replace(/^ui_/, '');
+	if (/^icon_/.test(name)) {
+		out[`--ui-${name.replace(/_/g, '-')}`] = `url("${frameUrls[0]}")`;
+		return out;
+	}
+	if (!Array.isArray(entry.slice) || entry.slice.length !== 4) return out;
+	const [t, r, b, l] = entry.slice.map((n) => Math.max(0, n | 0));
+	const bw = [t, r, b, l].map((n) => `${n * UI_SCALE}px`).join(' ');
+	out[`--ui-${short}-bw`] = bw;
+	frameUrls.forEach((url, k) => {
+		out[`--ui-${short}-${k}-bi`] = `url("${url}") ${t} ${r} ${b} ${l} fill / ${bw} stretch`;
+	});
+	return out;
+}
+
+// Names of the sitting sheets in the key: { knight: entry, … }.
+export function sitSheets(key) {
+	const out = {};
+	for (const [name, entry] of Object.entries(key ?? {})) {
+		const m = /^sit_([a-z]+)$/.exec(name);
+		if (m && entry && typeof entry.file === 'string' && Array.isArray(entry.cell)) out[m[1]] = entry;
+	}
+	return out;
+}
+
+function loadImage(src) {
+	return new Promise((resolve, reject) => {
+		const img = new Image();
+		img.onload = () => resolve(img);
+		img.onerror = reject;
+		img.src = src;
+	});
+}
+
+// One cell of a strip as a PNG data URL (cropping, no drawing of its own).
+function frameUrl(doc, img, cw, ch, k) {
+	const c = doc.createElement('canvas');
+	c.width = cw;
+	c.height = ch;
+	const x = c.getContext('2d');
+	x.imageSmoothingEnabled = false;
+	x.drawImage(img, k * cw, 0, cw, ch, 0, 0, cw, ch);
+	return c.toDataURL();
+}
+
+// Loads the key, sets the custom properties on :root and registers the sitting sheets in the sprite atlas.
+// Resolves with { key, sit } (sit — hero ids with a sitting pose); never rejects: no key — no art, the CSS fallbacks stay.
+export async function loadCampArt({ doc = document, sprites = null, fetchFn = fetch } = {}) {
+	let key = null;
+	try {
+		const res = await fetchFn(UI_KEY_URL);
+		if (res.ok) key = await res.json();
+	} catch {
+		return { key: null, sit: new Set() };
+	}
+	if (!key || typeof key !== 'object') return { key: null, sit: new Set() };
+	const root = doc.documentElement;
+	await Promise.all(Object.entries(key).map(async ([name, entry]) => {
+		if (!entry || typeof entry.file !== 'string' || !Array.isArray(entry.cell) || /^sit_/.test(name)) return;
+		try {
+			const img = await loadImage(BASE + entry.file);
+			const [cw, ch] = entry.cell;
+			const n = Math.max(1, entry.frames | 0);
+			const urls = Array.from({ length: n }, (_, k) => frameUrl(doc, img, cw, ch, k));
+			for (const [prop, value] of Object.entries(sheetVars(name, entry, urls))) root.style.setProperty(prop, value);
+			root.classList.add(`has-${name.replace(/_/g, '-')}`);
+		} catch {
+			// A missing sheet keeps its CSS fallback.
+		}
+	}));
+	const sit = new Set();
+	if (sprites) {
+		await Promise.all(Object.entries(sitSheets(key)).map(async ([hero, entry]) => {
+			try {
+				const m = { anchor: [entry.cell[0] / 2, entry.cell[1] - 2], ...entry };
+				sprites.map.set('sit_' + hero, await sprites.decode('sit_' + hero, m, BASE + entry.file, entry.mask ? BASE + entry.mask : null));
+				sit.add(hero);
+			} catch {
+				// No sitting pose: the hero stands at the fire.
+			}
+		}));
+	}
+	return { key, sit };
+}

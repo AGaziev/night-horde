@@ -611,7 +611,11 @@ export class UI {
 			+ DAILY_REWARD_RULE;
 		this.renderDuoBook();
 		const readyBtn = $('lobby-ready');
-		readyBtn.textContent = myReady ? '✓ Готов' : 'Готов';
+		// #453: the camp button keeps its torch; the torch burns while ready (aria-pressed says it in words).
+		const readyText = readyBtn.querySelector?.('.camp-ready-text');
+		if (readyText) readyText.textContent = 'Готов';
+		else readyBtn.textContent = myReady ? '✓ Готов' : 'Готов';
+		readyBtn.setAttribute?.('aria-pressed', String(myReady));
 		readyBtn.classList.toggle('btn-on', myReady);
 		$('lobby-start').hidden = !isHost;
 		const rolesReady = !horde || (!!director && heroes.length >= 1 && heroes.length <= HORDE_MAX_HEROES);

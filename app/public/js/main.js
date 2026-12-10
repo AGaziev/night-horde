@@ -17,6 +17,9 @@ import { setupLobbyInvites } from './lobby-invites.js';
 import { renderCosmetics, cosmeticTag } from './cosmetics.js';
 import { COSMETICS, cosmeticOwned, sanitizeCosmetic } from '/shared/cosmetics.js';
 import { renderHats, hatTag, renderHatCard } from './hats.js';
+import { setupCamp } from './camp.js';
+import { loadCampArt } from './camp-art.js';
+import { sprites } from './sprites.js';
 import { HATS, hatOwned, sanitizeHat, allHatsStats } from '/shared/hats.js';
 import { setupChat } from './chat.js';
 import { setupShop, decorateName, renderOgBlock } from './shop.js';
@@ -47,7 +50,7 @@ const lobbyInvites = setupLobbyInvites(net, (msg) => ui.toast(msg, 'info'));
 // Room chat: keys go to its field only while it has focus (input.js isTyping), so the hero keeps its controls.
 const chat = setupChat({ net, decorate: (name, wear) => decorateName(name, wear) });
 // #144: run messages also pop as bubbles over the author's hero (the panel keeps the history).
-net.on('chat', (msg) => { chat.receive(msg); chatBubbles.receive(msg); });
+net.on('chat', (msg) => { chat.receive(msg); chatBubbles.receive(msg); if (ui.screen === 'lobby') camp.chat(msg); });
 net.on('chat-err', (msg) => chat.error(msg));
 const game = new Game(net);
 const canvas = $('game');
@@ -142,6 +145,27 @@ const shop = setupShop({ net, store, sound, toast: (text, kind) => ui.toast(text
 // #432 «Круг у костра»: the board and the circle of bundles in the lobby.
 const circle = setupCircle({ net, shop, sound, toast: (text, kind) => ui.toast(text, kind), me: () => state.me, getName: () => state.name });
 net.on('opened', (msg) => shop.opened(msg));
+// #453 «Ночной лагерь»: the lobby scene. Codex's interface art and the sitting poses come by key from ui_key.json.
+const campArt = loadCampArt({ sprites });
+const camp = setupCamp({ onShop: () => shop.open('counter'), onPickToggle: togglePick, art: campArt });
+// The hat and look pickers open from the hat socket of the own closeup and close on Esc or a click outside.
+function togglePick(anchor) {
+	const pick = $('camp-pick');
+	pick.hidden = !pick.hidden;
+	anchor?.setAttribute('aria-expanded', String(!pick.hidden));
+	if (!pick.hidden) pick.querySelector('[aria-checked="true"]')?.focus({ preventScroll: true });
+}
+document.addEventListener('pointerdown', (e) => {
+	const pick = $('camp-pick');
+	if (!pick.hidden && !pick.contains(e.target) && !e.target.closest?.('.camp-socket[data-slot="hat"]')) pick.hidden = true;
+});
+document.addEventListener('keydown', (e) => {
+	const pick = $('camp-pick');
+	if (e.key === 'Escape' && !pick.hidden) {
+		pick.hidden = true;
+		document.querySelector('.camp-socket[data-slot="hat"]')?.focus({ preventScroll: true });
+	}
+});
 ui.wearLine = (name, wear, line) => decorateName(name, wear, line);
 ui.ogBlock = (root, msg) => {
 	const view = msg.ogView;
@@ -153,6 +177,7 @@ ui.ogBlock = (root, msg) => {
 };
 
 function goMenu() {
+	camp.reset();
 	lobbyInvites.update(null);
 	circle.leave();
 	chat.join(null);
@@ -327,6 +352,7 @@ net.on('lobby', (msg) => {
 	sound.setMode('lobby');
 	state.myReady = ui.renderLobby(msg, state.me);
 	lobbyInvites.update(msg, state.me);
+	camp.render(msg, state.me);
 	circle.lobby(msg);
 	const mine = (msg.players || []).find((p) => p.pid === state.me);
 	if (mine && HEROES[mine.hero]) {
