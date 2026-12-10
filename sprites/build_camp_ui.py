@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 from build_sprites import Image
-from build_camp_ui_key import sample
+from build_camp_ui_key import ARRIVE_ANCHOR, ARRIVE_WIDTH, sample
 
 ROOT = Path(__file__).resolve().parent
 SOURCE = ROOT / "_generated"
@@ -352,7 +352,7 @@ def check_scene(seated, anchors, world, ground, arrival):
     for index, flash in enumerate(arrival):
         x, y = 192 + index * 224, 172
         draw(sparks, seated["witch"][1], ANCHOR, x, y, 192)
-        draw(sparks, flash, (32, 31), x, y, 192)
+        draw(sparks, flash, ARRIVE_ANCHOR, x, y, 192)
 
     panels = (lobby, phone, gray(phone), poses, sparks, gray(sparks))
     proof = Image.blank(width, sum(panel.height for panel in panels) + 8 * (len(panels) - 1), BASE)
@@ -398,23 +398,55 @@ def compare_arrival(old_path, new, witch, ground, world):
     proof.save(SHOTS / "camp-ui-arrive-compare.png")
 
 
+def arrival_lobby(old_path, arrival, seated, ground, world):
+    proof = scenery(1280, 800, ground, scale=2)
+    spec = world["campfire"]
+    fire = split(Image.load(OUT / spec["file"]), spec["cell"][0])[1]
+    draw(proof, fire, spec["anchor"], 640, 355, 192)
+
+    previous = split(Image.load(old_path), 32)
+    heroes = (("knight", 460), ("witch", 640), ("ranger", 820))
+    for (hero, x), new_flash, old_flash in zip(heroes, arrival, previous):
+        pose = seated[hero][1]
+        if x > 640:
+            pose = flip(pose)
+            anchor = (CELL - 1 - ANCHOR[0], ANCHOR[1])
+        else:
+            anchor = ANCHOR
+        draw(proof, pose, anchor, x, 455, CELL)
+        draw(proof, new_flash, ARRIVE_ANCHOR, x, 455, 192)
+        draw(proof, pose, anchor, x, 617, CELL)
+        draw(proof, old_flash, (16, 15), x, 617, 192)
+    proof.save(SHOTS / "camp-ui-arrive-1280.png")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--arrival-only", action="store_true",
+                        help="refresh the camp proof using the existing seated sprites")
     parser.add_argument("--previous-arrival", type=Path, help="32×16 × 4 strip for the comparison proof")
     args = parser.parse_args()
     SHOTS.mkdir(exist_ok=True)
-    metadata = read_json("ui.json") if (OUT / "ui.json").exists() else {}
-    seated, standing, anchors = build_seated(metadata)
-    write_json("ui.json", metadata)
+    if args.arrival_only:
+        seated = {hero: split(Image.load(OUT / f"{hero}_sit.png"), CELL) for hero in HEROES}
+        anchors = read_json("hat-anchors-sit.json")
+    else:
+        metadata = read_json("ui.json") if (OUT / "ui.json").exists() else {}
+        seated, standing, anchors = build_seated(metadata)
+        write_json("ui.json", metadata)
     world = read_json("manifest.json")
     ground = ground_tile()
     arrival_spec = read_json("ui_key.json")["ui_arrive"]
     assert arrival_spec["cell"] == [64, 32] and arrival_spec["frames"] == 5
-    arrival = split(Image.load(OUT / arrival_spec["file"]), 64)
+    arrival = split(Image.load(OUT / arrival_spec["file"]), ARRIVE_WIDTH)
     check_scene(seated, anchors, world, ground, arrival)
-    comparison(seated, standing, ground)
-    if args.previous_arrival:
-        compare_arrival(args.previous_arrival, arrival, seated["witch"][1], ground, world)
+    if args.arrival_only:
+        if args.previous_arrival:
+            arrival_lobby(args.previous_arrival, arrival, seated, ground, world)
+    else:
+        comparison(seated, standing, ground)
+        if args.previous_arrival:
+            compare_arrival(args.previous_arrival, arrival, seated["witch"][1], ground, world)
 
 
 if __name__ == "__main__":

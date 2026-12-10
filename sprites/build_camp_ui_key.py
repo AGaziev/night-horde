@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-from build_sprites import Image, connected_components
+from build_sprites import Image
 
 
 ROOT = Path(__file__).resolve().parent
@@ -164,51 +164,75 @@ def night_buttons():
     return [normal, hover, pressed]
 
 
+ARRIVAL_INK = dict(zip("EOBANW", ARRIVE_PALETTE))
+SPARK_PLUS = ("..W..", ".WOW.", "WOBOW", ".WOW.", "..W..")
+SPARK_DOT = ("OO", "OO")
+
+
+def stamp_arrival(frame, left, top, rows):
+    for y, row in enumerate(rows, top):
+        for x, mark in enumerate(row, left):
+            if mark != ".":
+                frame.set_pixel(x, y, ARRIVAL_INK[mark])
+
+
+def mirror_arrival(frame, offset, top, rows):
+    """Draw a mark outward from the anchor on both sides."""
+    center = ARRIVE_ANCHOR[0]
+    stamp_arrival(frame, center + offset, top, rows)
+    stamp_arrival(frame, center - offset - len(rows[0]) + 1, top,
+                  (row[::-1] for row in rows))
+
+
 def arrival_flashes():
-    source = Image.load(SOURCE / "camp_ui_arrive_v2.png")
-    # Keep the original spread and the shrinking embers on one ground line.
-    extents = ((28, 8), (60, 20), (57, 30), (38, 13), (25, 6))
-    frames = []
-    for index, (width, height) in enumerate(extents):
-        tile = source.crop(index * source.width // 5, 0, (index + 1) * source.width // 5, source.height)
-        sampled = sample(tile, width, height, bounds=tile.alpha_bbox(185), palette=ARRIVE_PALETTE)
-        frame = Image.blank(ARRIVE_WIDTH, ARRIVE_HEIGHT)
-        frame.paste(sampled, ARRIVE_ANCHOR[0] - width // 2, ARRIVE_ANCHOR[1] - height)
-        if index in (1, 2):
-            sharpen_sparks(frame, 26 if index == 1 else 27)
-        elif index == 3:
-            for y in range(28):
-                line(frame, y, 0, frame.width, CLEAR)
-            for x, y, color in ((25, 20, HOT), (41, 22, EMBER), (18, 25, EMBER),
-                                (48, 25, EMBER), (43, 27, EMBER)):
-                frame.set_pixel(x, y, color)
-        elif index == 4:
-            # Keep three of the separated glowing marks, dropping the ash.
-            frame = Image.blank(ARRIVE_WIDTH, ARRIVE_HEIGHT)
-            for x, y in ((25, 26), (44, 27), (39, 29)):
-                frame.set_pixel(x, y, EMBER)
-        frames.append(frame)
+    # Pixel redraw of the five poses from the ImageGen concept.
+    frames = [Image.blank(ARRIVE_WIDTH, ARRIVE_HEIGHT) for _ in range(5)]
+    impact, spread, peak, fade, settled = frames
+
+    mirror_arrival(impact, 7, 27, ("NNN..........", "AAANNNNN.....",
+                                     "AAAAAAAANNN..", "..AAAAAAAAAA."))
+    stamp_arrival(impact, 23, 19, (
+        ".........W.........",
+        ".........O.........",
+        ".........O.........",
+        "........WOW........",
+        ".......WOBOW.......",
+        "...WWOOBBBBBOOWW...",
+        "..WOOOOOOOOOOOOOW..",
+        "....WWWOOWOOWWW....",
+        ".......WOWOW.......",
+        ".......E...E.......",
+    ))
+    mirror_arrival(impact, 5, 15, SPARK_DOT)
+    mirror_arrival(impact, 10, 17, SPARK_PLUS)
+    mirror_arrival(impact, 15, 23, SPARK_DOT)
+    mirror_arrival(impact, 3, 29, ("EE",))
+
+    mirror_arrival(spread, 12, 27, ("NNNNN........", "AAAAANNNNN...",
+                                     "AAAAAAAAAANNN", ".AAAAAAAAAA.."))
+    for offset, top in ((9, 10), (19, 14), (26, 22)):
+        mirror_arrival(spread, offset, top, SPARK_PLUS)
+    for offset, top in ((5, 15), (16, 8), (26, 18)):
+        mirror_arrival(spread, offset, top, SPARK_DOT)
+    mirror_arrival(spread, 7, 23, ("E", "E"))
+    mirror_arrival(spread, 5, 29, ("EE",))
+
+    mirror_arrival(peak, 18, 28, ("NNNN......", "AAAANNN...", ".AAAAAAAA."))
+    mirror_arrival(peak, 8, 1, SPARK_PLUS)
+    mirror_arrival(peak, 18, 7, SPARK_PLUS)
+    mirror_arrival(peak, 27, 16, SPARK_DOT)
+    mirror_arrival(peak, 11, 6, ("E",))
+    mirror_arrival(peak, 8, 29, ("EE",))
+
+    mirror_arrival(fade, 21, 28, ("NNN.....", "AAANNN..", ".AAAAAA."))
+    mirror_arrival(fade, 12, 13, SPARK_PLUS)
+    mirror_arrival(fade, 23, 23, SPARK_DOT)
+    mirror_arrival(fade, 5, 29, ("EE", "EE"))
+
+    mirror_arrival(settled, 22, 30, ("AA",))
+    mirror_arrival(settled, 9, 28, ("EE", "EE"))
+    stamp_arrival(settled, 31, 29, ("EE", "EE"))
     return frames
-
-
-def sharpen_sparks(frame, ground_y):
-    points = {(x, y) for y in range(ground_y) for x in range(frame.width) if frame.pixel(x, y)[3]}
-    brightness = {HOT: 1, BRIGHT: 2}
-    for component in connected_components(points):
-        center_x = sum(x for x, _ in component) / len(component)
-        center_y = sum(y for _, y in component) / len(component)
-        x, y = min(component, key=lambda point: (
-            -brightness.get(frame.pixel(*point), 0),
-            (point[0] - center_x) ** 2 + (point[1] - center_y) ** 2,
-            point,
-        ))
-        color = frame.pixel(x, y)
-        for px, py in component:
-            frame.set_pixel(px, py, CLEAR)
-        if color == BRIGHT and 1 < y < ground_y - 1:
-            for px, py in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
-                frame.set_pixel(px, py, WARM)
-        frame.set_pixel(x, y, color if color in (HOT, BRIGHT) else EMBER)
 
 
 def nine_slice(cell, margins, width, height):
