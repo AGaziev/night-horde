@@ -219,13 +219,18 @@ test('спрайты: шесть лент Codex 128×32 в манифесте, �
 	const manifest = JSON.parse(fs.readFileSync(new URL('../public/sprites/manifest.json', import.meta.url)));
 	for (const id of HAT_IDS) {
 		const m = manifest['hat_' + id];
-		assert.deepEqual([m.file, m.cell, m.frames, m.anchor], [`hat_${id}.png`, [32, 32], 4, [16, 30]], id);
+		assert.deepEqual([m.file, m.cell, m.frames, m.anchor], [`hat_${id}.png`, [64, 64], 4, [32, 60]], id);
 		const png = fs.readFileSync(new URL('../public/sprites/' + m.file, import.meta.url));
-		assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [128, 32], id);
+		assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [256, 64], id);
 	}
 	for (const id of Object.keys(HEROES)) {
 		const hat = manifest[id].hat;
 		assert.equal(hat?.length, 5, id);
 		for (const [x, y] of hat) assert.ok(x >= 0 && x < 96 && y >= 0 && y < 96, id);
+		// the hat sits on the head, not on the top pixel of the cell; the halo floats above that point
+		for (const [, y] of hat.slice(0, 4)) assert.ok(y >= 12, `${id}: seat below the cell top`);
+		const halo = manifest[id].hatHalo;
+		assert.equal(halo?.length, 4, id);
+		halo.forEach(([x, y], k) => assert.ok(x === hat[k][0] && y < hat[k][1], `${id}: halo above the head`));
 	}
 });

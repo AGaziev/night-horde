@@ -4051,15 +4051,19 @@ export class Renderer {
 		ctx.fill();
 		ctx.globalAlpha = 1;
 		const k = moving ? walkFrame(s, now, pid) : 0, scale = ART * r / (s.body || r);
+		// #138: the halo hangs behind the head (a spear passes in front of it), other hats sit over it
+		const behind = meta?.hat === 'halo';
+		if (behind) meta.hatTop = this.drawHat(ctx, s, k, x, y + HERO_FOOT, scale, ux < -0.2, meta, now, pid);
 		blit(ctx, s, k, x, y + HERO_FOOT, scale, ux < -0.2);
-		if (meta) meta.hatTop = this.drawHat(ctx, s, k, x, y + HERO_FOOT, scale, ux < -0.2, meta, now, pid);
+		if (meta && !behind) meta.hatTop = this.drawHat(ctx, s, k, x, y + HERO_FOOT, scale, ux < -0.2, meta, now, pid);
 	}
 
-	// #138: the hat on the hero's head (Codex's strip, the point per hero frame from the manifest). Mid-run it drops onto
+	// #138: the hat on the hero's head (Codex's 64² strip, the point per hero frame from the manifest; the halo has its own). Mid-run it drops onto
 	// the head in HAT_DROP s. Returns the hat's top edge (world y) or null.
 	drawHat(ctx, s, k, x, y, scale, flip, meta, now, pid) {
 		const hs = meta.hat && s.hat ? this.sprites.get('hat_' + meta.hat) : null;
-		const p = hs && s.hat[Math.min(k, s.hat.length - 1)];
+		const pts = meta.hat === 'halo' && s.hatHalo && k < s.hatHalo.length ? s.hatHalo : s.hat;
+		const p = hs && pts[Math.min(k, pts.length - 1)];
 		if (!p) return null;
 		const hx = x + (flip ? s.ax - p[0] : p[0] - s.ax) * scale;
 		let hy = y + (p[1] - s.ay) * scale;
@@ -4075,8 +4079,8 @@ export class Renderer {
 		ctx.ellipse(x, y + 8, 20, 7, 0, 0, TAU);
 		ctx.fill();
 		if (sprite) {
+			this.drawHat(ctx, sprite, sprite.frames - 1, x, y + HERO_FOOT, ART * 14 / (sprite.body || 14), fx < -0.2, meta, 0, meta.pid ?? 0); // #138: knocked off, beside him (behind the body)
 			blit(ctx, sprite, sprite.frames - 1, x, y + HERO_FOOT, ART * 14 / (sprite.body || 14), fx < -0.2);
-			this.drawHat(ctx, sprite, sprite.frames - 1, x, y + HERO_FOOT, ART * 14 / (sprite.body || 14), fx < -0.2, meta, 0, meta.pid ?? 0); // #138: knocked off, beside him
 		}
 		else {
 			ctx.fillStyle = '#5f6370';

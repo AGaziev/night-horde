@@ -1,11 +1,11 @@
-/* #138: hat picker in the lobby, the hat badge and the results card. Hat pictures are the first 32² frame of
-   Codex's strip (128×32), scaled by whole numbers without smoothing. */
+/* #138: hat picker in the lobby, the hat badge and the results card. Hat pictures are the first 64² frame of
+   Codex's strip (256×64), scaled without smoothing. */
 .hat-pic {
 	display: inline-block; flex: none; vertical-align: middle;
 	background-repeat: no-repeat; background-position: 0 0; image-rendering: pixelated;
 }
-.hat-pic-s { width: 16px; height: 16px; background-size: 64px 16px; }
-.hat-pic-m { width: 32px; height: 32px; background-size: 128px 32px; }
+.hat-pic-s { width: 24px; height: 24px; background-size: 96px 24px; }
+.hat-pic-m { width: 40px; height: 40px; background-size: 160px 40px; }
 .hat-pic-l { width: 96px; height: 96px; background-size: 384px 96px; }
 .hat-pick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .hat-btn { min-width: 0; }

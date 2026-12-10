@@ -1,5 +1,5 @@
 // #138: hat picker in the lobby, the hat badge in the player list and the hat card on the results.
-// The hat itself is Codex's sprite strip (/sprites/hat_<id>.png, 4 frames of 32²); CSS shows its first frame.
+// The hat itself is Codex's sprite strip (/sprites/hat_<id>.png, 4 frames of 64²); CSS shows its first frame.
 import { HATS, HAT_IDS, HATS_SINCE, hatOwned, hatProgress, sanitizeHat } from '/shared/hats.js';
 
 const IDS = [null, ...HAT_IDS];
