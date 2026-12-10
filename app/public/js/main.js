@@ -1042,12 +1042,12 @@ const VFX_HINT = {
 	lite: 'Меньше частиц, без тряски, свечения и ярких вспышек. Предупреждения атак видны всегда.',
 };
 function renderVisual() {
-	for (const kind of ['numbers', 'effects']) {
+	for (const kind of ['numbers', 'effects', 'bubbles']) {
 		for (const el of document.getElementsByName('vfx-' + kind)) el.checked = el.value === game.visual[kind];
 	}
 	$('vfx-hint').textContent = VFX_HINT[game.visual.effects];
 }
-for (const kind of ['numbers', 'effects']) {
+for (const kind of ['numbers', 'effects', 'bubbles']) {
 	for (const el of document.getElementsByName('vfx-' + kind)) {
 		el.addEventListener('change', () => {
 			if (!el.checked) return;

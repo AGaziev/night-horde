@@ -111,7 +111,7 @@ export class Game {
 		this.numbers = [];
 		this.particles = [];
 		// Damage numbers 'all' | 'crits' | 'off' and effects 'full' | 'lite' (Issue #11); main.js loads them from visual.js.
-		this.visual = { numbers: 'all', effects: 'full' };
+		this.visual = { numbers: 'all', effects: 'full', bubbles: 'all' };
 		this.zaps = [];
 		this.coals = []; // «Уголёк» heat jumping to a neighbour (Issue #150)
 		this.arcs = []; // blade arcs (#149) {pid, a, half, range, x, y, kind, t}
