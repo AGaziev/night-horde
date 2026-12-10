@@ -68,6 +68,25 @@ for (const id of ['spectral', 'sunprism', 'crystalchoir']) {
 	assert.ok((got.get(boss) ?? 0) > 0, `${id}: the strike turns on the boss`);
 	assert.ok(crowd.every((e) => !got.has(e)), `${id}: the crowd behind the hero is not hit this time`);
 }
+// A boss out of the attack's reach does not take the focus from a reachable enemy (CEO review of #414): hero at 0, the
+// group at 200–216, the boss at 500 beyond the 320–340 px range. Exactly one enemy of the group takes the focus, once.
+for (const id of ['spectral', 'sunprism', 'crystalchoir']) {
+	const { r, h } = room();
+	const m = CONFLUENCES[id].levels[0].focusMul;
+	const group = [0, 1, 2].map((i) => foe(r, h, 200 + i * 8, i * 6 - 6));
+	const boss = foe(r, h, 500, 0, true);
+	r.rebuildGrid();
+	const calls = [], hurt = r.hurtEnemy.bind(r);
+	r.hurtEnemy = (e, amount, ...rest) => { calls.push([e, amount]); return hurt(e, amount, ...rest); };
+	const w = { lvl: 1, t: 0 };
+	h.weapons = new Map([[id, w]]);
+	r.castWeapon(h, id, w, 1 / 30);
+	if (CONFLUENCES[id].effect === 'choirWave') r.updateColdWaves(1);
+	assert.ok(!calls.some(([e]) => e === boss), `${id}: the unreachable boss takes nothing`);
+	const amounts = calls.filter(([e]) => group.includes(e)).map(([, a]) => a), plain = Math.min(...amounts);
+	assert.equal(amounts.length, 3, `${id}: each of the group is hit once`);
+	assert.equal(amounts.filter((a) => Math.abs(a / plain - m) < 1e-6).length, 1, `${id}: one reachable enemy takes the focus ×${m}`);
+}
 // Дуговой лазер keeps its nearest-target focus.
 {
 	const a = cast('arclaser', true);
