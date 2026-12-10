@@ -184,13 +184,15 @@ test('a worn hat sits on the head of every sitting hero in every frame (#453: «
 	const ui = JSON.parse(read('../public/sprites/ui.json'));
 	const anchors = JSON.parse(read('../public/sprites/hat-anchors-sit.json'));
 	const sheets = sitFromAtlas(ui, anchors);
+	const probe = sitFromAtlas({ sit: { cell: [96, 96], frames: 4, heroes: ['witch', 'smith'], bare: ['witch'] } }, {});
+	assert.equal(probe.witch.bare, 'witch_sit_bare.png');
+	assert.equal(probe.smith.bare, undefined);
 	for (const hero of Object.keys(HEROES)) {
 		const e = sheets[hero];
 		assert.ok(e, hero);
-		const { width, px } = decodePng(fs.readFileSync(new URL('../public/sprites/' + e.file, import.meta.url)));
-		// The hero's own headgear is erased under a worn hat (camp.js); the point must stand on what is left.
-		const gear = e.headgear ? decodePng(fs.readFileSync(new URL('../public/sprites/' + e.headgear, import.meta.url))).px : null;
-		const solid = (x, y) => x >= 0 && y >= 0 && y < e.cell[1] && px[(y * width + x) * 4 + 3] > 127 && !(gear && gear[(y * width + x) * 4 + 3] > 127);
+		// Under a worn hat the bare-headed sheet is drawn, if #452 gave one (camp.js); the point stands on its head.
+		const { width, px } = decodePng(fs.readFileSync(new URL('../public/sprites/' + (e.bare ?? e.file), import.meta.url)));
+		const solid = (x, y) => x >= 0 && y >= 0 && y < e.cell[1] && px[(y * width + x) * 4 + 3] > 127;
 		for (let k = 0; k < e.frames; k++) {
 			const [hx, hy] = e.hat[k];
 			const ox = k * e.cell[0];
@@ -234,8 +236,9 @@ test('camp CSS: own font, pixel art at whole sizes, readable text, phone targets
 		for (const one of sel.split(',')) assert.match(one.trim(), /#screen-lobby\.camp|^:root/, `scoped: ${one.trim()}`);
 	}
 	const phone = css.slice(css.indexOf('@media (max-width: 560px), (max-height: 500px)'));
-	assert.match(phone, /\.camp-seat \{[^}]*height: 116px/);
-	assert.match(phone, /\.camp-socket \{ width: 44px; height: 44px; \}/);
+	assert.match(phone, /\.camp-seat \{[^}]*height: 118px/);
+	assert.match(phone, /\.camp-socket \{ width: 40px; height: 40px; \}/);
+	assert.match(phone, /button\.camp-socket::before \{ content: ''; position: absolute; inset: -2px; \}/, 'touch area 44');
 	assert.match(phone, /\.camp-bottom \{ position: sticky;[^}]*bottom: 0;/);
 });
 

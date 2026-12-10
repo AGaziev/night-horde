@@ -694,40 +694,44 @@
 	#screen-lobby.camp .lobby-settings { top: 96px; left: 8px; width: calc(100% - 16px); max-height: calc(100dvh - 180px); }
 
 	#screen-lobby.camp .camp-stage { position: relative; left: auto; top: auto; width: auto; height: auto; zoom: 1; pointer-events: auto; }
-	#screen-lobby.camp .camp-scene { position: relative; inset: auto; padding-bottom: 48px; }
+	#screen-lobby.camp .camp-scene { position: relative; inset: auto; padding-bottom: 44px; }
 	#screen-lobby.camp .camp-scene::before { background: radial-gradient(circle 180px at 50% calc(100% - 28px), rgba(255, 150, 60, 0.22), transparent); }
-	#screen-lobby.camp .camp-seats { position: static; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 0; }
-	/* A cell: the sign (22), the hero ×1 on the ground point (centre, 94), the ring 44, the torch and the plate. */
+	#screen-lobby.camp .camp-seats { position: static; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px 4px; }
+	/* A cell of A-PhoneLobby, 70 wide (142 high there; 118 here — the room icons take a second line): the sign row 24 (sign 22), the hero box 72 with the ring 56×9 at its bottom, the
+	   torch 12×18 and the name in the cloak colour. The hero is ×1 (whole multiples), its feet on the ring. */
 	#screen-lobby.camp .camp-seat {
 		position: relative;
 		left: auto;
 		top: auto;
 		width: auto;
-		height: 116px;
+		height: 118px;
 		margin: 0;
 		grid-row: var(--pr);
 		grid-column: var(--pc);
 		--gx: 50%;
-		--gy: 86px;
+		--gy: 92px;
 		--ks: var(--k-phone, 1);
 	}
 	#screen-lobby.camp .camp-seat::before { display: none; }
-	#screen-lobby.camp .camp-seat.selected { outline: 2px solid var(--ash); outline-offset: -2px; }
-	#screen-lobby.camp .camp-sign { top: min(0px, calc(var(--gy) - var(--fay, 0) * var(--ks) * 1px - 26px)); height: 22px; }
+	#screen-lobby.camp .camp-seat.selected { outline: 2px solid var(--ash); outline-offset: -2px; background: rgba(239, 227, 204, 0.08); }
+	#screen-lobby.camp .camp-seat:not(.ready):not(.camp-seat-empty) .camp-hero { filter: brightness(0.55); }
+	#screen-lobby.camp .camp-sign { top: min(1px, calc(var(--gy) - var(--fay, 0) * var(--ks) * 1px - 26px)); height: 22px; }
 	#screen-lobby.camp .camp-sign .shop-ico { width: 22px; height: 22px; }
-	#screen-lobby.camp .camp-ring { left: calc(50% - 22px); top: 82px; width: 44px; height: 8px; }
-	#screen-lobby.camp .camp-seat .camp-shadow { left: calc(50% - 14px); top: 34px; width: 28px; height: 52px; font-size: 16px; }
-	#screen-lobby.camp .camp-seat.mine .camp-body::after { left: calc(50% - 30px); top: 74px; width: 60px; height: 18px; }
-	#screen-lobby.camp .camp-plate-row { left: 50%; top: 94px; max-width: 70px; }
-	#screen-lobby.camp .camp-plate-row > .camp-torch { right: auto; left: -10px; width: 6px; height: 16px; background-size: 6px 16px; }
+	#screen-lobby.camp .camp-ring { left: calc(50% - 28px); top: 87px; width: 56px; height: 9px; }
+	#screen-lobby.camp .camp-seat .camp-shadow { left: calc(50% - 14px); top: 40px; width: 28px; height: 52px; font-size: 16px; }
+	#screen-lobby.camp .camp-seat.mine .camp-body::after { left: calc(50% - 30px); top: 80px; width: 60px; height: 18px; }
+	#screen-lobby.camp .camp-plate-row { left: calc(50% + 7px); top: 100px; max-width: 56px; }
+	#screen-lobby.camp .camp-plate-row > .camp-torch { right: calc(100% + 2px); width: 12px; height: 18px; background-size: 12px 18px; }
+	#screen-lobby.camp .camp-seat .camp-name { color: var(--seat-color, var(--ash)); }
 	#screen-lobby.camp .camp-plate { min-width: 0; max-width: 60px; padding: 0 2px; }
 	#screen-lobby.camp .camp-plate-dark, #screen-lobby.camp .camp-plate-own { border-width: 0; border-image: none; background: none; }
 	#screen-lobby.camp .camp-plate.shop-plate { border-width: 1px; padding: 0 3px; }
 	#screen-lobby.camp .camp-name { font-size: 16px; }
 	#screen-lobby.camp .camp-title { display: none; }
-	#screen-lobby.camp .camp-fire { left: calc(50% - 24px); top: auto; bottom: 0; width: 48px; height: 48px; background-size: 192px 48px; animation-name: camp-fire-s; }
+	#screen-lobby.camp .camp-fire { left: calc(50% - 24px); top: auto; bottom: 2px; width: 48px; height: 48px; background-size: 192px 48px; animation-name: camp-fire-s; }
 	@keyframes camp-fire-s { to { background-position: -192px 0; } }
-	#screen-lobby.camp .camp-note { left: 8px; top: auto; bottom: 0; max-width: calc(50% - 40px); font-size: 16px; }
+	/* One line left of the fire, under the places (never over a name); the whole line is in its title. */
+	#screen-lobby.camp .camp-note { left: 0; top: auto; bottom: 8px; max-width: calc(50% - 32px); padding: 4px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; }
 	#screen-lobby.camp .camp-closeup { display: none; }
 	#screen-lobby.camp .camp-bottom { position: sticky; z-index: 40; left: auto; right: auto; bottom: 0; flex-direction: column; align-items: stretch; gap: 6px; padding: 4px 0; background: var(--night); }
 	#screen-lobby.camp .camp-more { margin-top: 0; padding: 16px 0 0; }
@@ -737,8 +741,11 @@
 	#screen-lobby.camp.camp-focus .camp-scene::before,
 	#screen-lobby.camp.camp-focus .camp-fire,
 	#screen-lobby.camp.camp-focus .camp-note { display: none; }
-	#screen-lobby.camp.camp-focus .camp-seats { grid-template-columns: repeat(8, minmax(0, 1fr)); }
-	#screen-lobby.camp.camp-focus .camp-seat { grid-row: auto; grid-column: auto; height: 44px; overflow: hidden; border-bottom: 3px solid var(--seat-color, #2c2a25); }
+	#screen-lobby.camp.camp-focus .camp-seats { grid-template-columns: repeat(8, 36px); justify-content: space-between; gap: 0; padding: 0 0 4px; }
+	#screen-lobby.camp.camp-focus .camp-seat { grid-row: auto; grid-column: auto; height: 44px; overflow: hidden; }
+	#screen-lobby.camp.camp-focus .camp-seat::after { content: ''; position: absolute; left: 6px; bottom: 0; width: 24px; height: 4px; background: var(--seat-color, #2c2a25); }
+	#screen-lobby.camp.camp-focus .camp-seat:not(.ready)::after { opacity: 0.45; }
+	#screen-lobby.camp.camp-focus .camp-seat.selected { background: rgba(239, 227, 204, 0.1); }
 	#screen-lobby.camp.camp-focus .camp-seat .camp-sign,
 	#screen-lobby.camp.camp-focus .camp-seat .camp-ring,
 	#screen-lobby.camp.camp-focus .camp-seat .camp-plate-row { display: none; }
@@ -751,40 +758,44 @@
 		left: auto;
 		top: auto;
 		width: auto;
-		height: 284px;
+		height: 300px;
 		margin-top: 2px;
 		touch-action: pan-y;
 	}
 	#screen-lobby.camp.camp-focus .camp-closeup::before { display: none; }
+	/* A-PhoneLobby: the hero block 190 high, the ring 148×13 4 px over its bottom, the sign 46 on a cord 23, the plate
+	   6 px under the block (22), the shelf 10 px under the plate (sockets 40, gap 6). */
 	#screen-lobby.camp.camp-focus .camp-cu-stage { height: 196px; }
-	#screen-lobby.camp.camp-focus .camp-cu-stage::after { left: calc(50% - 70px); top: 176px; width: 140px; height: 20px; }
-	#screen-lobby.camp.camp-focus .camp-cu-hero { --k: var(--k-cu-phone, 2); left: calc(50% - var(--fax) * var(--k) * 1px); top: calc(186px - var(--fay) * var(--k) * 1px); }
-	#screen-lobby.camp.camp-focus .camp-cu-cord { right: 44px; top: 8px; }
-	#screen-lobby.camp.camp-focus .camp-cu-cord::before { height: 20px; }
-	#screen-lobby.camp.camp-focus .camp-cu-cord .shop-ico { width: 32px; height: 32px; }
-	#screen-lobby.camp.camp-focus .camp-cu-platebox { top: 198px; }
+	#screen-lobby.camp.camp-focus .camp-cu-stage::after { left: calc(50% - 74px); top: 175px; width: 148px; height: 13px; border-width: 4px; }
+	#screen-lobby.camp.camp-focus .camp-cu-hero { --k: var(--k-cu-phone, 2); left: calc(50% - var(--fax) * var(--k) * 1px); top: calc(181px - var(--fay) * var(--k) * 1px); }
+	#screen-lobby.camp.camp-focus .camp-cu-cord { right: 44px; top: 11px; }
+	#screen-lobby.camp.camp-focus .camp-cu-cord::before { height: 23px; }
+	#screen-lobby.camp.camp-focus .camp-cu-cord .shop-ico { width: 46px; height: 46px; }
+	#screen-lobby.camp.camp-focus .camp-cu-platebox { top: 196px; }
 	#screen-lobby.camp.camp-focus .camp-plate-big { max-width: 260px; }
 	#screen-lobby.camp.camp-focus .camp-plate-big .camp-name { font-size: 22px; }
 	#screen-lobby.camp.camp-focus .camp-plate-big .camp-title { font-size: 16px; }
-	#screen-lobby.camp.camp-focus .camp-shelf { top: 236px; gap: 8px; }
-	#screen-lobby.camp.camp-focus .camp-socket { width: 44px; height: 44px; }
+	#screen-lobby.camp.camp-focus .camp-shelf { top: 238px; gap: 6px; }
+	#screen-lobby.camp.camp-focus .camp-socket { width: 40px; height: 40px; }
+	/* The socket is drawn 40 (A-PhoneLobby), its touch area stays 44. */
+	#screen-lobby.camp.camp-focus button.camp-socket::before { content: ''; position: absolute; inset: -2px; }
 	#screen-lobby.camp.camp-focus .camp-socket .hat-pic { width: 40px; height: 40px; }
 	#screen-lobby.camp.camp-focus .camp-swatch { width: 32px; height: 14px; }
 	#screen-lobby.camp.camp-focus .camp-cu-own { top: 0; left: 0; right: auto; flex-direction: column; gap: 0; z-index: 2; }
 	#screen-lobby.camp.camp-focus .camp-cu-close { display: inline-flex; position: absolute; right: 0; top: 0; z-index: 2; }
-	#screen-lobby.camp.camp-focus .camp-cu-step { display: inline-flex; position: absolute; left: 0; top: 110px; z-index: 2; }
+	#screen-lobby.camp.camp-focus .camp-cu-step { display: inline-flex; position: absolute; left: 0; top: 130px; z-index: 2; color: var(--dim); }
 	#screen-lobby.camp.camp-focus .camp-cu-next { left: auto; right: 0; }
 	#screen-lobby.camp.camp-focus #lobby-hero-box { display: none; }
 
 	#screen-lobby.camp #lobby-hero-box { flex: none; }
-	#screen-lobby.camp .hero-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 0; }
-	#screen-lobby.camp .hero-card { width: 100%; min-height: 44px; grid-template-rows: 36px auto; }
+	#screen-lobby.camp .hero-grid { display: grid; grid-template-columns: repeat(8, 36px); justify-content: space-between; gap: 0; }
+	#screen-lobby.camp .hero-card { width: 36px; min-height: 56px; grid-template-rows: 56px; align-items: end; }
 	#screen-lobby.camp .hero-card .hero-pic, #screen-lobby.camp .hero-card .portrait, #screen-lobby.camp .hero-card canvas { width: 36px; height: 36px; }
 	#screen-lobby.camp .hero-card .hero-name, #screen-lobby.camp .hero-taken { display: none !important; }
 	#screen-lobby.camp .hero-card.selected .hero-pic { box-shadow: inset 0 -3px 0 var(--wax); }
 	#screen-lobby.camp .lobby-actions { margin: 0; gap: 8px; }
-	#screen-lobby.camp .camp-ready { flex: 0 0 auto; min-height: 56px; font-size: 20px; padding: 0 6px; gap: 6px; }
-	#screen-lobby.camp .camp-night { flex: 1 1 auto; width: auto; min-width: 0; min-height: 56px; font-size: 22px; padding: 0 8px; }
+	#screen-lobby.camp .camp-ready { flex: 1 1 0; justify-content: center; min-height: 56px; font-size: 20px; padding: 0 6px; gap: 6px; }
+	#screen-lobby.camp .camp-night { flex: 1.5 1 0; width: auto; min-width: 0; min-height: 56px; font-size: 20px; padding: 0 8px; }
 	#screen-lobby.camp .lobby-countdown { margin: 0; justify-content: center; font-size: 20px; }
 	#screen-lobby.camp .camp-pick { top: 64px; right: 8px; width: calc(100vw - 16px); max-height: calc(100dvh - 140px); }
 }

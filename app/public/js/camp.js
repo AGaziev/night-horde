@@ -31,7 +31,9 @@ function mk(doc, tag, cls, text) {
 // numbers. `sit` — Map hero → frame of the sitting sheet (camp-art.js).
 const figures = new Map();
 export function heroFigure(hero, color, hat, sit, doc = document) {
-	const id = sit?.has(hero) ? 'sit_' + hero : hero;
+	// Under a worn hat (not the halo, which floats above the own headgear) the bare-headed sheet of #452, if there is one.
+	const bare = hat && hat !== 'halo' && sit?.has(hero) && sprites.get('sitbare_' + hero) ? 'sitbare_' + hero : null;
+	const id = bare ?? (sit?.has(hero) ? 'sit_' + hero : hero);
 	const k = id === hero ? 0 : (sit.get?.(hero) ?? 0);
 	const key = `${id}|${k}|${color}|${hat ?? ''}`;
 	if (figures.has(key)) return figures.get(key);
@@ -50,13 +52,6 @@ export function heroFigure(hero, color, hat, sit, doc = document) {
 	const drawHat = () => p && blit(ctx, hs, 0, x + p[0] - s.ax, y + p[1] - s.ay, 1, false);
 	if (hat === 'halo') drawHat();
 	blit(ctx, s, k, x, y, 1, false);
-	// A worn hat replaces the hero's own headgear: the sitting sheet of #452 carries its mask (camp-art.js).
-	const gear = hs && sprites.get(id)?.headgear;
-	if (gear && hat !== 'halo') {
-		ctx.globalCompositeOperation = 'destination-out';
-		ctx.drawImage(gear, k * s.cw, 0, s.cw, s.ch, x - s.ax, y - s.ay, s.cw, s.ch);
-		ctx.globalCompositeOperation = 'source-over';
-	}
 	if (hat !== 'halo') drawHat();
 	const { data, width, height } = ctx.getImageData(0, 0, c.width, c.height);
 	let x0 = width, y0 = height, x1 = -1, y1 = -1;
