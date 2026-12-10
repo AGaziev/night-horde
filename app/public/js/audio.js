@@ -812,6 +812,18 @@ export class Sound {
 		this.send(v, 0.7);
 	}
 
+	// #138: a hat opened — a low bell under a short rising chorus (1.2 s); someone else's hat — one quiet bell.
+	hatOpen(own = true) {
+		if (!this.ready()) return;
+		const v = this.voice('hat', own ? 0.24 : 0.1, 0, 0, own ? 1.4 : 0.8);
+		if (!v) return;
+		if (own) {
+			this.bell(v.out, v.t, 43, 1.2, 0.55);
+			[67, 71, 74, 79].forEach((m, i) => this.tone(v.out, v.t + 0.12 + i * 0.09, 'triangle', mtof(m), mtof(m), 0.7 - i * 0.08, 0.12, 0.04));
+		} else this.bell(v.out, v.t, 84, 0.6, 0.35);
+		this.send(v, 0.6);
+	}
+
 	// #144 chat bubbles: a soft two-note blip for a teammate's message (panned to the author, pitch by player), a low
 	// «hop» for a shout and a major chord for a chorus. The own message is silent.
 	chat(kind, game, pid) {

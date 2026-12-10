@@ -37,13 +37,13 @@ test('каталог обликов опирается на существующ
 });
 
 test('выбор облика хранится в записи игрока: старые записи читаются, закрытый облик не сохраняется', async () => {
-	// A record written before #19 has no `cos`: it opens with no look, keeps every counter, the schema stays 1.
+	// A record written before #19 has no `cos`: it opens with no look and keeps every counter (#138 moved writes to schema 2).
 	const old = JSON.stringify({ schema: 1, uid: '42', ach: { wins: 3, revives: 12 }, duos: [], migrated: true, runs: 7, updatedAt: 5 });
 	const parsed = parseRecord(old, '42');
 	assert.equal(parsed.cos, null);
 	assert.equal(parsed.ach.wins, 3);
 	assert.equal(parsed.runs, 7);
-	assert.equal(SCHEMA, 1);
+	assert.equal(SCHEMA, 2);
 	assert.equal(emptyRecord('42').cos, null);
 	assert.equal(parseRecord(JSON.stringify({ ...JSON.parse(old), cos: 'hunter' }), '42').cos, 'hunter', 'stored choice survives even if the counter dropped');
 	assert.equal(parseRecord(JSON.stringify({ ...JSON.parse(old), cos: '<img>' }), '42').cos, null);

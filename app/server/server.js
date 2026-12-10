@@ -11,7 +11,7 @@ import { readFeedback, saveFeedback } from './feedback.js';
 import { createLobbyInvites, inviteCapacity, inviteDelivery } from './lobby-invites.js';
 import { PROTO, clientProto } from './snapshot-codec.js';
 import { TICK_HZ, GAME_VERSION, MAX_PLAYERS } from '../public/shared/content.js';
-import { ProgressStore, vibeBackend, bitrixUid, progressMsg, unlockedOf, isoWeek } from './storage.js';
+import { ProgressStore, vibeBackend, bitrixUid, progressMsg, unlockedOf, isoWeek, hatMsg } from './storage.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.resolve(fileURLToPath(new URL('../public/', import.meta.url)));
@@ -125,6 +125,7 @@ function sendProgress(uid) {
 		if (s.uid !== uid) continue;
 		s.conn?.send(json, false);
 		syncUnlocked(s);
+		syncHat(s);
 	}
 }
 
@@ -258,6 +259,21 @@ function serverCos(s, msg) {
 	return { ...msg, cos: rec.cos };
 }
 
+// #138: the hat, like the look (rules in storage.js hatMsg); a room also gets the totals of mid-run hat openings.
+function serverHat(s, msg) {
+	const r = hatMsg(store, s.uid, msg);
+	if (r.err) {
+		s.conn?.send(JSON.stringify({ t: 'err', msg: r.err }), false);
+		return null;
+	}
+	if (r.changed) sendProgress(s.uid);
+	return r.msg;
+}
+function syncHat(s) {
+	const rec = store.record(s.uid);
+	if (rec) hub.players.get(s.pid)?.room?.setHatBase?.(s.pid, rec.hat, rec.ach);
+}
+
 function dispatch(s, msg) {
 	if (!msg || typeof msg !== 'object' || Array.isArray(msg)) return;
 	if (!allowMessage(s)) return;
@@ -275,6 +291,10 @@ function dispatch(s, msg) {
 		}
 		if (msg.t === 'cos' || msg.t === 'create' || msg.t === 'join') {
 			msg = serverCos(s, msg);
+			if (!msg) return;
+		}
+		if (msg.t === 'hat' || msg.t === 'create' || msg.t === 'join') {
+			msg = serverHat(s, msg);
 			if (!msg) return;
 		}
 		hub.handle(s.pid, msg);

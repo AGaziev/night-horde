@@ -363,17 +363,26 @@ export const UNLOCKS = {
 	ranger: { stat: 'knifeKills', agg: 'sum', need: 600, text: 'Убейте врагов ножами' },
 	spearmaiden: { stat: 'bosses', agg: 'sum', need: 5, text: 'Одолейте боссов' },
 };
-export const ACH_STATS = ['wins', 'knightBest', 'revives', 'knifeKills', 'bosses', 'lords'];
-export const unlockAgg = (stat) => Object.values(UNLOCKS).find((u) => u.stat === stat)?.agg ?? 'sum';
+// #138 hats: lordHeroes — bit per hero (HEROES order) that slew the Lord, lordDmg — damage to the Lord (capped per run),
+// cleanNight — best «Полная ночь» won as 1000 − damage taken, packFlawless — flawless group nights, kills — all kills.
+export const ACH_STATS = ['wins', 'knightBest', 'revives', 'knifeKills', 'bosses', 'lords', 'lordHeroes', 'lordDmg', 'cleanNight', 'packFlawless', 'kills'];
+const ACH_AGG = { lordHeroes: 'or', cleanNight: 'max' };
+export const unlockAgg = (stat) => ACH_AGG[stat] ?? Object.values(UNLOCKS).find((u) => u.stat === stat)?.agg ?? 'sum';
 // Adds one run's stats to the stored totals (both plain objects); returns a new object.
 export function mergeAchStats(total, run) {
 	const out = {};
 	for (const k of ACH_STATS) {
 		const a = Math.max(0, +total?.[k] || 0), b = Math.max(0, +run?.[k] || 0);
-		out[k] = unlockAgg(k) === 'max' ? Math.max(a, b) : a + b;
+		const agg = unlockAgg(k);
+		out[k] = agg === 'max' ? Math.max(a, b) : agg === 'or' ? (a | b) >>> 0 : a + b;
 	}
 	return out;
 }
+// Bit of a hero in `lordHeroes`.
+export const heroBit = (heroId) => {
+	const i = Object.keys(HEROES).indexOf(heroId);
+	return i < 0 ? 0 : 2 ** i;
+};
 // Hero ids open for these totals (start heroes first, in HEROES order).
 export const unlockedHeroes = (stats) => Object.keys(HEROES).filter((id) => START_HEROES.includes(id) || (UNLOCKS[id] && (+stats?.[UNLOCKS[id].stat] || 0) >= UNLOCKS[id].need));
 // «Поднимите союзников: 3/10», «Продержитесь 5:00 Стражем: 3:12/5:00».

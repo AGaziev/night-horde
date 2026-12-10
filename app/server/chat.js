@@ -34,6 +34,16 @@ export class Chat {
 		return { message };
 	}
 
+	// #138: a line from the game itself (pid 0, no rate limit): opened hats on the results.
+	system(value) {
+		const text = sanitizeChatText(value);
+		if (!text) return null;
+		const message = { id: this.nextId++, pid: 0, name: 'Ночь', text, at: this.now(), cid: null, sys: true };
+		this.log.push(message);
+		if (this.log.length > CHAT.history) this.log.splice(0, this.log.length - CHAT.history);
+		return message;
+	}
+
 	snapshot() {
 		return this.log.slice();
 	}

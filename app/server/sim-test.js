@@ -2184,7 +2184,7 @@ console.log('over/again/leave: ok');
 		let tot = {};
 		tot = C.mergeAchStats(tot, { wins: 0, knightBest: 200, revives: 3, knifeKills: 100 });
 		tot = C.mergeAchStats(tot, { wins: 1, knightBest: 120, revives: 4, knifeKills: 50 });
-		assert.deepEqual(tot, { wins: 1, knightBest: 200, revives: 7, knifeKills: 150, bosses: 0, lords: 0 });
+		assert.deepEqual(tot, { wins: 1, knightBest: 200, revives: 7, knifeKills: 150, bosses: 0, lords: 0, lordHeroes: 0, lordDmg: 0, cleanNight: 0, packFlawless: 0, kills: 0 });
 		assert.ok(C.unlockedHeroes(tot).includes('stormcaller') && !C.unlockedHeroes(tot).includes('smith'));
 		assert.equal(C.unlockProgress('herald', tot), 'Поднимите союзников: 7/10');
 		assert.equal(C.unlockProgress('smith', tot), 'Продержитесь 5:00 Стражем: 3:20/5:00');
@@ -2222,8 +2222,11 @@ console.log('over/again/leave: ok');
 		r.finish(true);
 		const over = out.filter(([, m]) => m.t === 'over').pop()[1];
 		const a1 = over.stats.find((s) => s.pid === 1).ach, a2 = over.stats.find((s) => s.pid === 2).ach;
-		assert.deepEqual(a1, { wins: 1, knightBest: 320, revives: 1, knifeKills: 0, bosses: 0, lords: 0 });
-		assert.deepEqual(a2, { wins: 1, knightBest: 0, revives: 0, knifeKills: 1, bosses: 0, lords: 0 });
+		const old = (a) => Object.fromEntries(['wins', 'knightBest', 'revives', 'knifeKills', 'bosses', 'lords'].map((k) => [k, a[k]]));
+		assert.deepEqual(old(a1), { wins: 1, knightBest: 320, revives: 1, knifeKills: 0, bosses: 0, lords: 0 });
+		assert.deepEqual(old(a2), { wins: 1, knightBest: 0, revives: 0, knifeKills: 1, bosses: 0, lords: 0 });
+		// #138: nobody took damage (the ranger was put down by hand), two heroes are not a pack
+		assert.deepEqual([a1.cleanNight, a2.cleanNight, a1.kills, a2.kills, a1.packFlawless], [1000, 1000, 0, 1, 0], 'hat stats');
 		assert.ok(C.unlockedHeroes(C.mergeAchStats({}, a1)).includes('smith'), 'knight 5:20 opens the smith');
 		// Boss kills count for every player in the room (Копейщица).
 		const rb = new Room('BK', () => {});
