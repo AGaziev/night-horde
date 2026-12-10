@@ -7,62 +7,70 @@ import { VISUAL_KEY, DEFAULT_VISUAL, parseVisual, loadVisual, saveVisual, syncVi
 assert.deepEqual(parseVisual(null), DEFAULT_VISUAL, 'nothing stored: defaults');
 assert.deepEqual(parseVisual('{broken'), DEFAULT_VISUAL, 'broken JSON: defaults');
 assert.deepEqual(parseVisual('{"numbers":"loud","effects":7}'), DEFAULT_VISUAL, 'unknown values: defaults');
-assert.deepEqual(parseVisual('{"numbers":"crits"}'), { numbers: 'crits', effects: 'full' }, 'missing field keeps its default');
+assert.deepEqual(parseVisual('{"numbers":"crits"}'), { numbers: 'crits', effects: 'full', bubbles: 'all' }, 'missing field keeps its default');
 
 const mem = new Map();
 const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)) };
 saveVisual({ numbers: 'off', effects: 'lite', junk: 1 }, DEFAULT_VISUAL, storage);
-assert.deepEqual(JSON.parse(mem.get(VISUAL_KEY)), { numbers: 'off', effects: 'lite' }, 'only known fields are stored');
-assert.deepEqual(loadVisual(storage), { numbers: 'off', effects: 'lite' }, 'stored choice survives a reload');
+assert.deepEqual(JSON.parse(mem.get(VISUAL_KEY)), { numbers: 'off', effects: 'lite', bubbles: 'all' }, 'only known fields are stored');
+assert.deepEqual(loadVisual(storage), { numbers: 'off', effects: 'lite', bubbles: 'all' }, 'stored choice survives a reload');
 const broken = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
 assert.deepEqual(loadVisual(broken), DEFAULT_VISUAL, 'storage that throws (private mode): defaults');
-assert.deepEqual(saveVisual({ effects: 'lite' }, { numbers: 'crits', effects: 'full' }, broken), { numbers: 'crits', effects: 'lite' },
+assert.deepEqual(saveVisual({ effects: 'lite' }, { numbers: 'crits', effects: 'full', bubbles: 'all' }, broken), { numbers: 'crits', effects: 'lite', bubbles: 'all' },
 	'storage that throws: the change is applied over this tab\'s settings');
 
 // Two tabs: each writes only the field it changed over what is stored now.
 mem.clear();
 const tabA = saveVisual({ numbers: 'crits' }, DEFAULT_VISUAL, storage); // tab A loaded defaults
 const tabB = saveVisual({ effects: 'lite' }, DEFAULT_VISUAL, storage); // tab B also loaded defaults, then changed effects
-assert.deepEqual(tabA, { numbers: 'crits', effects: 'full' });
-assert.deepEqual(tabB, { numbers: 'crits', effects: 'lite' }, 'tab B keeps tab A\'s «crits»');
-assert.deepEqual(loadVisual(storage), { numbers: 'crits', effects: 'lite' }, 'stored: both changes');
+assert.deepEqual(tabA, { numbers: 'crits', effects: 'full', bubbles: 'all' });
+assert.deepEqual(tabB, { numbers: 'crits', effects: 'lite', bubbles: 'all' }, 'tab B keeps tab A\'s «crits»');
+assert.deepEqual(loadVisual(storage), { numbers: 'crits', effects: 'lite', bubbles: 'all' }, 'stored: both changes');
 mem.set(VISUAL_KEY, '{broken');
-assert.deepEqual(saveVisual({ effects: 'lite' }, { numbers: 'off', effects: 'full' }, storage), { numbers: 'off', effects: 'lite' },
+assert.deepEqual(saveVisual({ effects: 'lite' }, { numbers: 'off', effects: 'full', bubbles: 'all' }, storage), { numbers: 'off', effects: 'lite', bubbles: 'all' },
 	'broken stored value: this tab\'s settings plus the change');
-assert.deepEqual(JSON.parse(mem.get(VISUAL_KEY)), { numbers: 'off', effects: 'lite' }, 'broken stored value is replaced');
+assert.deepEqual(JSON.parse(mem.get(VISUAL_KEY)), { numbers: 'off', effects: 'lite', bubbles: 'all' }, 'broken stored value is replaced');
 mem.set(VISUAL_KEY, '{"numbers":"crits","effects":7}');
-assert.deepEqual(saveVisual({ numbers: 'loud' }, { numbers: 'off', effects: 'lite' }, storage), { numbers: 'crits', effects: 'lite' },
+assert.deepEqual(saveVisual({ numbers: 'loud' }, { numbers: 'off', effects: 'lite', bubbles: 'all' }, storage), { numbers: 'crits', effects: 'lite', bubbles: 'all' },
 	'unknown change is ignored, unknown stored field comes from this tab');
 
 // Readable storage that refuses writes (quota): each choice is kept in memory, the stale stored value does not undo it.
 const frozen = new Map([[VISUAL_KEY, JSON.stringify(DEFAULT_VISUAL)]]);
 const readOnly = { getItem: (k) => frozen.get(k) ?? null, setItem() { throw new Error('QuotaExceededError'); } };
 let tab = saveVisual({ numbers: 'crits' }, DEFAULT_VISUAL, readOnly);
-assert.deepEqual(tab, { numbers: 'crits', effects: 'full' }, 'failed write: the first choice is applied');
+assert.deepEqual(tab, { numbers: 'crits', effects: 'full', bubbles: 'all' }, 'failed write: the first choice is applied');
 tab = saveVisual({ effects: 'lite' }, tab, readOnly);
-assert.deepEqual(tab, { numbers: 'crits', effects: 'lite' }, 'failed write: the next choice keeps the first one');
+assert.deepEqual(tab, { numbers: 'crits', effects: 'lite', bubbles: 'all' }, 'failed write: the next choice keeps the first one');
 
 // A late storage event from another tab: the tab follows what is stored now, not the stale event value.
 mem.clear();
 const staleEvent = JSON.stringify(saveVisual({ numbers: 'crits' }, DEFAULT_VISUAL, storage)); // tab A writes crits/full
 const tabBNow = saveVisual({ effects: 'lite' }, DEFAULT_VISUAL, storage); // tab B writes crits/lite before A's event reaches it
-assert.deepEqual(parseVisual(staleEvent), { numbers: 'crits', effects: 'full' }, 'the event carries the older value');
-assert.deepEqual(tabBNow, { numbers: 'crits', effects: 'lite' });
+assert.deepEqual(parseVisual(staleEvent), { numbers: 'crits', effects: 'full', bubbles: 'all' }, 'the event carries the older value');
+assert.deepEqual(tabBNow, { numbers: 'crits', effects: 'lite', bubbles: 'all' });
 // Tab A applied its own choice; then B's newer write lands and A's handler runs: A must take crits/lite, not keep full.
-assert.deepEqual(syncVisual(parseVisual(staleEvent), storage), { numbers: 'crits', effects: 'lite' }, 'late event: the tab follows storage, not the event');
-assert.deepEqual(syncVisual({ numbers: 'off', effects: 'full' }, storage), { numbers: 'crits', effects: 'lite' }, 'other tab: takes the stored value');
+assert.deepEqual(syncVisual(parseVisual(staleEvent), storage), { numbers: 'crits', effects: 'lite', bubbles: 'all' }, 'late event: the tab follows storage, not the event');
+assert.deepEqual(syncVisual({ numbers: 'off', effects: 'full', bubbles: 'all' }, storage), { numbers: 'crits', effects: 'lite', bubbles: 'all' }, 'other tab: takes the stored value');
 mem.set(VISUAL_KEY, '{"numbers":"off","effects":7}');
-assert.deepEqual(syncVisual({ numbers: 'crits', effects: 'lite' }, storage), { numbers: 'off', effects: 'lite' }, 'broken stored field stays as in this tab');
-assert.deepEqual(syncVisual({ numbers: 'crits', effects: 'lite' }, broken), { numbers: 'crits', effects: 'lite' }, 'unreadable storage: tab unchanged');
+assert.deepEqual(syncVisual({ numbers: 'crits', effects: 'lite', bubbles: 'all' }, storage), { numbers: 'off', effects: 'lite', bubbles: 'all' }, 'broken stored field stays as in this tab');
+assert.deepEqual(syncVisual({ numbers: 'crits', effects: 'lite', bubbles: 'all' }, broken), { numbers: 'crits', effects: 'lite', bubbles: 'all' }, 'unreadable storage: tab unchanged');
 mem.delete(VISUAL_KEY);
-assert.deepEqual(syncVisual({ numbers: 'crits', effects: 'lite' }, storage), DEFAULT_VISUAL, 'key removed in another tab: defaults, as after a reload');
+assert.deepEqual(syncVisual({ numbers: 'crits', effects: 'lite', bubbles: 'all' }, storage), DEFAULT_VISUAL, 'key removed in another tab: defaults, as after a reload');
+
+// #144 wave 2: chat bubbles «all / shouts / off», unknown values fall back to «all», other fields untouched.
+assert.equal(parseVisual('{"bubbles":"shouts"}').bubbles, 'shouts');
+assert.equal(parseVisual('{"bubbles":"loud"}').bubbles, 'all');
+mem.delete(VISUAL_KEY);
+assert.deepEqual(saveVisual({ bubbles: 'off' }, { numbers: 'crits', effects: 'lite', bubbles: 'all' }, storage), { numbers: 'crits', effects: 'lite', bubbles: 'off' });
+assert.deepEqual(loadVisual(storage), { numbers: 'crits', effects: 'lite', bubbles: 'off' }, 'bubbles choice survives a reload');
+mem.delete(VISUAL_KEY);
 
 // Blocked site data: the localStorage getter itself throws (Chrome «block all cookies», sandboxed iframe).
 const had = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('SecurityError'); } });
 try {
 	assert.deepEqual(loadVisual(), DEFAULT_VISUAL, 'blocked localStorage getter: defaults, no throw');
-	assert.doesNotThrow(() => saveVisual({ numbers: 'off', effects: 'lite' }), 'blocked localStorage getter: save is a no-op');
+	assert.doesNotThrow(() => saveVisual({ numbers: 'off', effects: 'lite', bubbles: 'all' }), 'blocked localStorage getter: save is a no-op');
 } finally {
 	if (had) Object.defineProperty(globalThis, 'localStorage', had);
 	else delete globalThis.localStorage;
