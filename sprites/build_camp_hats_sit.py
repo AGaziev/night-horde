@@ -9,11 +9,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 sys.dont_write_bytecode = True
+from build_camp_ui_key import sample
 from build_hats138 import INK, SPECS, label
 from build_sprites import Image
 
 
 ROOT = Path(__file__).resolve().parent
+SOURCE = ROOT / "_generated"
 OUT = ROOT / "out"
 SHOTS = ROOT / "shots"
 CELL = 32
@@ -50,39 +52,20 @@ HORN_MOUNT = (
 )
 BERET = ("....#dbc#.", "...#bbbbb#", "..#bbaaab#", "..#aaa##a#", "...######.")
 
-# Inclusive spans, top to bottom from y=-4 relative to the hood anchor.
-# Each cut on the right follows the brow, cheek and jaw of the seated profile.
-HOOD_PROFILES = {
-    "ranger": (
-        None, (-1, 2), (-5, 5), (-6, 6), (-7, 7), (-8, 8),
-        (-9, 11), (-10, 12), (-11, 12), (-11, 12), (-11, 12), (-11, 9),
-        (-9, 7), (-9, 6), (-10, 4), (-10, 3), (-11, 2), (-12, 1),
-        (-13, 1), (-14, 1), (-14, 2), (-13, 4), (-11, 7), (-9, 3),
-    ),
-    "herald": (
-        None, (-1, 2), (-5, 6), (-6, 7), (-7, 8), (-8, 9),
-        (-9, 10), (-10, 11), (-10, 12), (-10, 12), (-10, 7), (-10, 5),
-        (-9, 4), (-9, 3), (-10, 2), (-11, 1), (-12, 1), (-12, 1),
-        (-13, 1), (-14, 2), (-14, 4), (-13, 9), (-11, 7), (-9, 5),
-    ),
-    "smith": (
-        None, (-2, 2), (-4, 4), (-5, 6), (-6, 7), (-6, 8),
-        (-7, 9), (-7, 10), (-7, 10), (-7, 10), (-7, 9), (-7, 6),
-        (-8, 2), (-9, 1), (-10, 0), (-10, 0), (-11, 0), (-11, 0),
-        (-12, 0), (-12, 1), (-11, 1), (-10, 1), (-8, 8), (-5, 5),
-    ),
-    "stormcaller": (
-        (-1, 2), (-3, 4), (-5, 6), (-6, 7), (-7, 8), (-8, 9),
-        (-9, 10), (-10, 11), (-10, 11), (-11, 11), (-11, 11), (-11, 9),
-        (-12, 7), (-13, 6), (-14, 5), (-15, 3), (-15, 2), (-15, 2),
-        (-15, 2), (-14, 3), (-13, 4), (-12, 7), (-10, 5), (-8, 2),
-    ),
-    "spearmaiden": (
-        (-1, 2), (-3, 4), (-5, 5), (-6, 6), (-7, 7), (-8, 8),
-        (-9, 9), (-10, 10), (-11, 10), (-12, 10), (-13, 10), (-14, 6),
-        (-14, 5), (-14, 3), (-14, 2), (-14, 1), (-14, 0), (-14, 0),
-        (-14, 0), (-14, 1), (-14, 2), (-13, 9), (-11, 7), (-9, 4),
-    ),
+# Approved alpha bounds in the 32×32 cell. Only the outer rectangle is used
+# for registration; the contour and openings come from each ImageGen frame.
+HOOD_BOUNDS = {
+    "ranger": (2, 8, 29, 31),
+    "herald": (2, 8, 29, 31),
+    "base": (4, 8, 27, 31),
+    "stormcaller": (1, 7, 28, 31),
+    "spearmaiden": (2, 7, 27, 31),
+}
+
+# Stray alpha samples along the sides of the foreground spear opening.
+HOOD_ALPHA_CLEANUP = {
+    ("spearmaiden", 1): ((11, 21),),
+    ("spearmaiden", 2): ((8, 21), (7, 29)),
 }
 
 # Nudges from the measured top keep the opening on the face as the head tilts.
@@ -93,19 +76,6 @@ HOOD_OFFSETS = {
     "stormcaller": ((2, 1), (0, 0), (0, 0), (-2, 0)),
     "spearmaiden": ((1, 1), (0, 0), (0, 0), (2, 0)),
 }
-
-# Foreground spear pixels to leave open, relative to the measured head top.
-# Each segment gives the first and past-last row, then the inclusive x span.
-SPEAR_GAPS = (
-    ((-4, 2, -7, -3), (2, 7, -7, -4), (7, 10, -7, -5), (10, 12, -8, -5),
-     (12, 17, -8, -6), (17, 21, -9, -7)),
-    ((-5, 1, -7, -3), (1, 5, -7, -4), (5, 11, -7, -5), (11, 19, -8, -6),
-     (19, 20, -9, -6)),
-    ((-5, 0, -7, -3), (0, 4, -7, -4), (4, 10, -7, -5), (10, 18, -8, -6),
-     (18, 19, -9, -6)),
-    ((-4, 2, -6, -2), (2, 6, -6, -3), (6, 12, -6, -4), (12, 13, -7, -4),
-     (13, 20, -7, -5)),
-)
 
 ART = {
     ("banner", "base"): tuple(flag + BANNER_MAST + BANNER_HELM for flag in (
@@ -164,38 +134,21 @@ def draw_cell(rows, swatches):
     return cell
 
 
-def draw_hood(hero, phase, swatches):
-    silhouette = {
-        (x, y)
-        for y, span in enumerate(HOOD_PROFILES[hero], -4)
-        if span is not None
-        for x in range(span[0], span[1] + 1)
-    }
-    ink, shadow, cloth, trim, silver = INK, *swatches
-    clasp = ((-3, 15), (-2, 15), (-3, 16), (-2, 16))
-    dx, dy = HOOD_OFFSETS[hero][phase]
-    gaps = SPEAR_GAPS[phase] if hero == "spearmaiden" else ()
-    cell = Image.blank(CELL, CELL)
-    for x, y in silhouette:
-        if any(top <= y + dy < bottom and left <= x + dx <= right
-               for top, bottom, left, right in gaps):
-            continue
-        edge = any((x + u, y + v) not in silhouette
-                   for u, v in ((-1, 0), (1, 0), (0, -1), (0, 1)))
-        if edge:
-            color = ink
-        elif (x, y) in clasp:
-            color = silver if (x, y) == clasp[phase] else trim
-        elif (x + 2, y) not in silhouette and (4 <= y <= 10 or y >= 16):
-            color = trim
-        elif y in (0, 1, 2) and y <= x <= y + 1:
-            color = trim
-        elif x < -3 - abs(y - 5) // 3 or y >= 17 or (y > 5 and (x + 3, y) not in silhouette):
-            color = shadow
-        else:
-            color = cloth
-        cell.set_pixel(HOOD_ANCHOR[0] + x, HOOD_ANCHOR[1] + y, color)
-    return cell
+def load_hood(variant, palette):
+    source = Image.load(SOURCE / f"camp_hat_sit_hood_{variant}.png")
+    left, top, right, bottom = HOOD_BOUNDS[variant]
+    frames = []
+    for phase in range(FRAMES):
+        row, col = divmod(phase, 2)
+        tile = source.crop(col * source.width // 2, row * source.height // 2,
+                           (col + 1) * source.width // 2, (row + 1) * source.height // 2)
+        art = sample(tile, right - left, bottom - top, palette=palette)
+        cell = Image.blank(CELL, CELL)
+        cell.paste(art, left, top)
+        for x, y in HOOD_ALPHA_CLEANUP.get((variant, phase), ()):
+            cell.set_pixel(x, y, (0, 0, 0, 0))
+        frames.append(cell)
+    return frames
 
 
 def save_strip(file, frames):
@@ -223,10 +176,9 @@ def make_hats():
                          for value in SPECS[name][2].split())
         if name == "hood":
             files[name].update(anchor=HOOD_ANCHOR, variants={})
-            for hero in HOOD_PROFILES:
-                variant = "base" if hero == "smith" else hero
-                file = files[name]["file"] if variant == "base" else f"{filename}_{hero}.png"
-                frames = [draw_hood(hero, phase, swatches) for phase in range(FRAMES)]
+            for variant in HOOD_BOUNDS:
+                file = files[name]["file"] if variant == "base" else f"{filename}_{variant}.png"
+                frames = load_hood(variant, (INK, *swatches))
                 save_strip(file, frames)
                 hats[name, variant] = frames
                 if variant != "base":
