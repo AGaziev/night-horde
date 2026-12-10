@@ -1,0 +1,226 @@
+{
+  "bat": {
+    "file": "bat.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 2,
+    "fps": 8,
+    "anchor": [
+      32,
+      46
+    ],
+    "bodyRadius": 10
+  },
+  "ghoul": {
+    "file": "ghoul.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 2,
+    "fps": 8,
+    "anchor": [
+      32,
+      60
+    ],
+    "bodyRadius": 14
+  },
+  "wisp": {
+    "file": "wisp.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 2,
+    "fps": 8,
+    "anchor": [
+      32,
+      46
+    ],
+    "bodyRadius": 8
+  },
+  "skel": {
+    "file": "skel.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 2,
+    "fps": 8,
+    "anchor": [
+      32,
+      60
+    ],
+    "bodyRadius": 13
+  },
+  "brute": {
+    "file": "brute.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 2,
+    "fps": 8,
+    "anchor": [
+      48,
+      90
+    ],
+    "bodyRadius": 22
+  },
+  "spitter": {
+    "file": "spitter.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 2,
+    "fps": 8,
+    "anchor": [
+      32,
+      60
+    ],
+    "bodyRadius": 12
+  },
+  "bloater": {
+    "file": "bloater.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 2,
+    "fps": 8,
+    "anchor": [
+      32,
+      60
+    ],
+    "bodyRadius": 13
+  },
+  "sniper": {
+    "file": "sniper.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 2,
+    "fps": 8,
+    "anchor": [
+      48,
+      90
+    ],
+    "bodyRadius": 17
+  },
+  "shield": {
+    "file": "shield.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 2,
+    "fps": 6,
+    "anchor": [
+      48,
+      90
+    ],
+    "bodyRadius": 21
+  },
+  "goldshade": {
+    "file": "goldshade.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 2,
+    "fps": 12,
+    "anchor": [
+      32,
+      46
+    ],
+    "bodyRadius": 13
+  },
+  "boss": {
+    "file": "boss.png",
+    "cell": [
+      192,
+      192
+    ],
+    "frames": 2,
+    "fps": 6,
+    "anchor": [
+      96,
+      184
+    ],
+    "bodyRadius": 40
+  },
+  "brood": {
+    "file": "brood.png",
+    "cell": [
+      192,
+      192
+    ],
+    "frames": 2,
+    "fps": 6,
+    "anchor": [
+      96,
+      184
+    ],
+    "bodyRadius": 44
+  },
+  "ram": {
+    "file": "ram.png",
+    "cell": [
+      192,
+      192
+    ],
+    "frames": 2,
+    "fps": 6,
+    "anchor": [
+      96,
+      184
+    ],
+    "bodyRadius": 38
+  },
+  "gunner": {
+    "file": "gunner.png",
+    "cell": [
+      192,
+      192
+    ],
+    "frames": 2,
+    "fps": 6,
+    "anchor": [
+      96,
+      184
+    ],
+    "bodyRadius": 36
+  },
+  "twin": {
+    "file": "twin.png",
+    "cell": [
+      192,
+      192
+    ],
+    "frames": 2,
+    "fps": 6,
+    "anchor": [
+      96,
+      184
+    ],
+    "bodyRadius": 40
+  },
+  "twinhalf": {
+    "file": "twinhalf.png",
+    "cell": [
+      128,
+      128
+    ],
+    "frames": 2,
+    "fps": 6,
+    "anchor": [
+      64,
+      122
+    ],
+    "bodyRadius": 28
+  }
+}
