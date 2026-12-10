@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 from build_sprites import Image
-from build_camp_ui_key import ARRIVE_ANCHOR, ARRIVE_WIDTH, sample
+from build_camp_ui_key import ARRIVE_ANCHOR, ARRIVE_WIDTH
 
 ROOT = Path(__file__).resolve().parent
 SOURCE = ROOT / "_generated"
@@ -18,17 +18,18 @@ HEROES = ("knight", "witch", "ranger", "herald", "smith", "stormcaller",
           "alchemist", "spearmaiden")
 CELL = 96
 ANCHOR = (48, 90)
+LOBBY_SCALE = 2
+LOBBY_REFERENCE = ROOT.parent / "pm/design/system/frames/A-Lobby.png"
 CLEAR = (0, 0, 0, 0)
 WHITE = (255, 255, 255, 255)
 INK = (11, 9, 8, 255)
 SEAT = (22, 18, 15, 255)
 EMBER = (168, 100, 44, 255)
 HOT = (255, 154, 60, 255)
+WARM = (90, 58, 36, 255)
 BASE = (12, 15, 13, 255)
-STORM_SKIN_SHADE = (162, 116, 115, 255)
-STORM_CLOTH_SHADE = (99, 101, 126, 255)
-PLAYER_COLORS = ("4fc3f7", "ff8a65", "aed581", "ba68c8", "ffd54f", "4db6ac",
-                 "f06292", "90a4ae")
+PLAYER_COLORS = ("4fc3f7", "ff8a65", "ffd54f", "ba68c8", "4db6ac", "f06292",
+                 "aed581", "90a4ae")
 
 
 def read_json(name):
@@ -70,178 +71,113 @@ def save_strip(name, frames):
 
 # Section 1 — seated heroes.
 
-# ImageGen supplies three poses. Width, height and left edge register their
-# silhouettes on the 96-pixel cell. The fourth pose is built from the seated one.
-POSES = {
-    "knight": ((63, 67, 16), (62, 55, 18), (67, 55, 17)),
-    "witch": ((54, 68, 16), (49, 55, 17), (58, 55, 17)),
-    "ranger": ((43, 66, 23), (45, 54, 23), (55, 54, 22)),
-    "herald": ((56, 68, 17), (58, 55, 17), (63, 55, 17)),
-    "smith": ((65, 66, 14), (65, 55, 14), (70, 55, 14)),
-    "stormcaller": ((64, 68, 14), (62, 55, 16), (68, 55, 14)),
-    "alchemist": ((53, 68, 19), (52, 55, 20), (59, 55, 19)),
-    "spearmaiden": ((60, 70, 16), (64, 58, 16), (86, 55, 7)),
-}
-
-# Cape regions follow the cloth in the sampled cells. In particular, keep the
-# knight's silver armor, spear and shield and the alchemist's beak out of masks.
-CAPE = {
-    "knight": (((16, 58, 33, 83), (51, 73, 60, 84)),
-               ((18, 70, 34, 85), (54, 76, 66, 86)),
-               ((17, 64, 36, 85), (44, 75, 55, 86))),
-    "witch": (((16, 55, 47, 79),), ((17, 64, 44, 85),), ((17, 64, 48, 85),)),
-    "ranger": (((23, 47, 48, 67),), ((24, 58, 47, 79),), ((24, 57, 49, 78),)),
-    "herald": (((17, 41, 43, 77),), ((17, 53, 43, 83),), ((17, 50, 45, 82),)),
-    "smith": (((15, 41, 57, 64),), ((15, 45, 52, 75),), ((16, 44, 52, 75),)),
-    "stormcaller": (((14, 45, 56, 84),), ((16, 53, 57, 90),), ((14, 53, 56, 90),)),
-    "alchemist": (((28, 47, 51, 64),), ((29, 58, 49, 71),), ((32, 56, 51, 70),)),
-    "spearmaiden": (((17, 46, 52, 85),), ((16, 59, 49, 90),), ((7, 57, 42, 90),)),
-}
-
-# Right edge and first row of the visible log. The remaining heroes sit on the ground.
-SUPPORT = {
-    "knight": ((42, 84), (40, 84)),
-    "witch": ((42, 84), (41, 84)),
-    "ranger": ((39, 81), (39, 81)),
-    "herald": ((41, 83), (41, 83)),
-    "smith": ((42, 81), (42, 81)),
-    "alchemist": ((42, 83), (40, 83)),
-}
-
-# Crown positions are fitted to the head beneath the original hat or plume.
-CROWNS = {
-    "knight": ((51, 38), (54, 48), (54, 48)),
-    "witch": ((43, 41), (42, 50), (47, 50)),
-    "ranger": ((47, 31), (49, 43), (53, 43)),
-    "herald": ((39, 29), (45, 43), (50, 43)),
-    "smith": ((57, 29), (49, 39), (52, 39)),
-    "stormcaller": ((59, 31), (55, 44), (57, 44)),
-    "alchemist": ((46, 35), (46, 46), (49, 46)),
-    "spearmaiden": ((58, 42), (60, 50), (44, 49)),
-}
-
-# Each (right edge, bottom row) pair traces a seam below the head and shoulders,
-# clear of held props. The same seam is used in the visible frame and the mask.
-SHOULDERS = {
-    "knight": ((51, 66), (63, 59), (80, 53)),
-    "witch": ((45, 66), (53, 64), (68, 53)),
-    "ranger": ((48, 64), (69, 60)),
-    "herald": ((56, 63), (62, 56)),
-    "smith": ((49, 63), (65, 61)),
-    "stormcaller": ((49, 65), (62, 61)),
-    "alchemist": ((49, 64), (73, 61)),
-    "spearmaiden": ((44, 63), (80, 59)),
-}
+# The native masters use the upper strip for art and the lower strip for parts.
+# Parts tag occupied pixels, including the crown beneath built-in hats.
+BODY = (129, 87, 67, 255)
+HEAD = (234, 173, 120, 255)
+CROWN = (255, 0, 255, 255)
+GEAR = (64, 121, 186, 255)
+SUPPORT = (92, 130, 73, 255)
+PARTS = {BODY, HEAD, CROWN, GEAR, SUPPORT, WHITE}
+MASS = {BODY, HEAD, CROWN, SUPPORT, WHITE}
 
 
-def cape_mask(frame, hero, regions, cape_palette):
+def read_master(hero):
+    source = Image.load(SOURCE / f"camp_ui_sit_native_{hero}.png")
+    assert (source.width, source.height) == (4 * CELL, 2 * CELL), hero
+    frames = split(source.crop(0, 0, source.width, CELL), CELL)
+    parts = split(source.crop(0, CELL, source.width, source.height), CELL)
+    return frames, parts
+
+
+def seated_frame(frame, parts, hero, index, palette):
     mask = Image.blank(CELL, CELL)
-    for region, (left, top, right, bottom) in enumerate(regions):
-        # The knight's back cloth is silver, while the other region is the tabard.
-        swatches = ((180, 181, 184, 255),) if hero == "knight" and region == 0 else cape_palette
-        for y in range(top, bottom):
-            for x in range(left, right):
-                pixel = frame.pixel(x, y)
-                # The stormcaller's cape shadows use slate; this warm swatch belongs to skin.
-                if hero == "stormcaller" and pixel == STORM_SKIN_SHADE:
-                    frame.set_pixel(x, y, STORM_CLOTH_SHADE)
-                    continue
-                r, g, b, alpha = pixel
-                if alpha and max(r, g, b) - min(r, g, b) <= 55 and r + g + b >= 290:
-                    shade = min(swatches, key=lambda swatch:
-                                (r - swatch[0]) ** 2 + (g - swatch[1]) ** 2 + (b - swatch[2]) ** 2)
-                    frame.set_pixel(x, y, shade)
-                    mask.set_pixel(x, y, WHITE)
-    return mask
+    head, crown, mass, seat = [], [], [], []
+    for y in range(CELL):
+        for x in range(CELL):
+            pixel = frame.pixel(x, y)
+            part = parts.pixel(x, y)
+            assert (part in PARTS if pixel[3] else part == CLEAR), (hero, index, x, y)
+            if part == WHITE:
+                mask.set_pixel(x, y, WHITE)
+            if part in {HEAD, CROWN}:
+                head.append(y)
+            if part == CROWN:
+                crown.append((x, y))
+            if part in MASS:
+                mass.append(x)
+            if part == SUPPORT:
+                assert pixel == SEAT, (hero, index, "support color")
+                seat.append(y)
 
-
-def flatten_support(frame, mask, right, top):
-    # Mute the source's end grain. Keep the outline and one flat dark fill.
-    for y in range(top, ANCHOR[1] + 1):
-        for x in range(right):
-            if frame.pixel(x, y)[3] and not mask.pixel(x, y)[3]:
-                edge = any(not frame.pixel(x + dx, y + dy)[3] for dx, dy in ((-1, 0), (0, 1)))
-                frame.set_pixel(x, y, INK if edge else SEAT)
-
-
-def rim_light(frame, mask):
-    # Short interruptions leave the original outline and equipment visible.
-    for y in (54, 55, 56, 64, 65, 66, 73, 74, 75, 76, 82, 83, 84, 87, 88):
-        x = next((x for x in range(CELL - 2, 45, -1) if frame.pixel(x, y)[3]), None)
-        if x is None:
-            continue
-        r, g, b, _ = frame.pixel(x, y)
-        if max(r, g, b) < 120 and not mask.pixel(x, y)[3]:
-            frame.set_pixel(x, y, HOT if y in (65, 74) else EMBER)
-
-
-def breathing(frame, hero):
-    result = frame.copy()
-    left = 0
-    for right, bottom in SHOULDERS[hero]:
-        for y in range(1, bottom + 1):
-            for x in range(left, right):
-                # The upright spear has its own stationary silhouette.
-                if hero == "spearmaiden" and 51 <= x <= 59:
-                    continue
-                result.set_pixel(x, y, frame.pixel(x, y - 1))
-        left = right
-    return result
-
-
-def pose_tiles(source, hero):
-    # The spear's ready pose starts left of the nominal third-cell boundary.
-    final_cut = source.width * 61 // 100 if hero == "spearmaiden" else source.width * 2 // 3
-    bounds = (0, source.width // 3, final_cut, source.width)
-    return [source.crop(left, 0, right, source.height) for left, right in zip(bounds, bounds[1:])]
+    assert len(crown) == 1 and head, (hero, index, "crown")
+    assert min(seat) == ANCHOR[1] - 4 and max(seat) == ANCHOR[1], (hero, index, "support height")
+    assert frame.alpha_bbox()[3] == ANCHOR[1] + 1, (hero, index, "baseline")
+    assert colors(frame) <= palette, (hero, index, "palette")
+    assert colors(mask) == {WHITE}, (hero, index, "cape")
+    height, width = ANCHOR[1] - min(head), max(mass) - min(mass) + 1
+    assert 30 <= width <= 40, (hero, index, "body width", width)
+    if index in (1, 2):
+        assert 39 <= height <= 41, (hero, index, "head height", height)
+    return mask, crown[0], (height, width)
 
 
 def build_seated(metadata):
-    seated, standing, anchors = {}, {}, {}
+    seated, standing, cape_masks, anchors, measurements = {}, {}, {}, {}, {}
     for hero in HEROES:
         standing[hero] = split(Image.load(OUT / f"{hero}.png"), CELL)[0]
-        original_mask = split(Image.load(OUT / f"{hero}_mask.png"), CELL)[0]
-        cape_palette = {
-            standing[hero].pixel(x, y)
-            for x in range(CELL) for y in range(CELL) if original_mask.pixel(x, y)[3]
-        }
-        if hero == "stormcaller":
-            cape_palette.discard(STORM_SKIN_SHADE)
-        cape_palette = tuple(sorted(cape_palette))
-        source = Image.load(SOURCE / f"camp_ui_sit_{hero}.png")
-        tiles = pose_tiles(source, hero)
-        frames, masks = [], []
-        palette = tuple(sorted(colors(standing[hero])))
-        for index, (tile, (width, height, left)) in enumerate(zip(tiles, POSES[hero])):
-            pose = sample(tile, width, height, palette=palette)
-            frame = Image.blank(CELL, CELL)
-            frame.paste(pose, left, ANCHOR[1] + 1 - height)
-            mask = cape_mask(frame, hero, CAPE[hero][index], cape_palette)
-            if index and hero in SUPPORT:
-                flatten_support(frame, mask, *SUPPORT[hero][index - 1])
-            rim_light(frame, mask)
-            frames.append(frame)
-            masks.append(mask)
-
-        frames.insert(2, breathing(frames[1], hero))
-        masks.insert(2, breathing(masks[1], hero))
-        first, rest, ready = CROWNS[hero]
-        anchors[hero] = [first, rest, (rest[0], rest[1] + 1), ready]
-        for index, (frame, mask) in enumerate(zip(frames, masks)):
-            assert frame.alpha_bbox()[3] == ANCHOR[1] + 1, (hero, index)
-            assert colors(frame) <= set(palette) | {INK, SEAT, EMBER, HOT}, hero
-            assert colors(mask) == {WHITE}, hero
-            assert all(not m or a for m, a in zip(mask.pixels[3::4], frame.pixels[3::4])), hero
-            x, y = anchors[hero][index]
-            assert frame.pixel(x, y)[3], (hero, index, "crown outside silhouette")
-        save_strip(f"{hero}_sit", frames)
-        save_strip(f"{hero}_sit_mask", masks)
+        palette = colors(standing[hero]) | {INK, SEAT, EMBER, HOT, WARM}
+        frames, parts = read_master(hero)
+        masks, crowns, measures = zip(*(seated_frame(frame, tags, hero, index, palette)
+                                        for index, (frame, tags) in enumerate(zip(frames, parts))))
+        assert crowns[1][0] == crowns[2][0] and abs(crowns[1][1] - crowns[2][1]) == 1, hero
         seated[hero] = frames
+        cape_masks[hero] = masks
+        anchors[hero] = crowns
+        measurements[hero] = measures
 
+    for hero in HEROES:
+        save_strip(f"{hero}_sit", seated[hero])
+        save_strip(f"{hero}_sit_mask", cape_masks[hero])
     write_json("hat-anchors-sit.json", anchors)
     metadata["sit"] = {"cell": [CELL, CELL], "frames": 4, "fps": 2, "loop": [1, 2],
-                       "anchor": list(ANCHOR), "heroes": list(HEROES)}
-    return seated, standing, anchors
+                       "anchor": list(ANCHOR), "heroes": list(HEROES), "scale": LOBBY_SCALE}
+    return seated, standing, anchors, measurements
+
+
+# One-time annotations of frame 1 in the pre-normalization sheets, in cell
+# coordinates. The head bounds isolate the visible crown (or locate the skull
+# beneath a built-in hat). Rectangles exclude gear from the width measurement.
+PREVIOUS_PARTS = {
+    "knight": ((43, 42, 55, 55), ((0, 0, 96, 42), (58, 39, 68, 51), (61, 55, 96, 74))),
+    "witch": ((38, 50, 49, 56), ((0, 0, 96, 54), (54, 60, 96, 74))),
+    "ranger": ((37, 34, 58, 48), ()),
+    "herald": ((35, 33, 54, 44), ((62, 50, 96, 73),)),
+    "smith": ((40, 35, 54, 45), ((46, 67, 59, 83),)),
+    "stormcaller": ((46, 35, 56, 46), ((66, 60, 96, 68),)),
+    "alchemist": ((42, 46, 53, 55), ((0, 0, 96, 54),)),
+    "spearmaiden": ((33, 40, 49, 51), ((51, 0, 60, 90), (63, 64, 96, 80))),
+}
+
+
+def prior_measurement(path, hero):
+    frame = split(Image.load(path / f"{hero}_sit.png"), CELL)[1]
+    head_box, equipment = PREVIOUS_PARTS[hero]
+    head_top = head_box[1] + frame.crop(*head_box).alpha_bbox()[1]
+    for left, top, right, bottom in equipment:
+        for y in range(top, bottom):
+            for x in range(left, right):
+                frame.set_pixel(x, y, CLEAR)
+    left, _, right, _ = frame.alpha_bbox()
+    return ANCHOR[1] - head_top, right - left
+
+
+def print_measurements(measurements, previous):
+    print("hero        | height before → after (1 / 2) | mass before → after (1 / 2)")
+    for hero, poses in measurements.items():
+        before = prior_measurement(previous, hero) if previous else ("–", "–")
+        stats = [f"{old} → {first} / {second}" for old, first, second in zip(before, poses[1], poses[2])]
+        print(f"{hero:12}| {stats[0]:29}| {stats[1]}")
 
 
 # Sections 2–4 — shelves, cloth, icons and backgrounds (stage 2).
@@ -314,16 +250,19 @@ def wear_hat(frame, hat, crown, hat_spec):
 
 def check_scene(seated, anchors, world, ground, arrival):
     width = 1280
-    lobby = scenery(width, 420, ground)
-    fire_spec = world["campfire"]
-    fire = split(Image.load(OUT / fire_spec["file"]), fire_spec["cell"][0])[1]
-    draw(lobby, fire, fire_spec["anchor"], 640, 239, 192)
-    seats = ((390, 142), (515, 104), (765, 104), (890, 142),
-             (365, 312), (505, 358), (775, 358), (915, 312))
+    size = LOBBY_SCALE * CELL
+    top_margin = 24
+    lobby = scenery(width, 506 + top_margin, ground, scale=LOBBY_SCALE)
+    fire, fire_anchor = campfire(world)
+    draw(lobby, fire, fire_anchor, 640, 355 + top_margin, size)
+    # A-Lobby's ring centers, translated so the fire is centered in this proof.
+    seats = ((401, 215), (541, 126), (351, 412), (881, 215),
+             (531, 460), (751, 460), (741, 126), (931, 412))
     hats = read_json("hats138.json")
     costumes = {"knight": "hat_crown", "witch": "hat_halo", "herald": "hat_feather"}
     players = []
     for index, (hero, (x, y)) in enumerate(zip(HEROES, seats)):
+        y += top_margin
         color = tuple(bytes.fromhex(PLAYER_COLORS[index])) + (255,)
         ring(lobby, x, y, CELL, color)
         pose = seated[hero][1]
@@ -334,14 +273,14 @@ def check_scene(seated, anchors, world, ground, arrival):
         if x > 640:
             pose = flip(pose)
         anchor = (CELL - 1 - ANCHOR[0], ANCHOR[1]) if x > 640 else ANCHOR
-        draw(lobby, pose, anchor, x, y, CELL)
+        draw(lobby, pose, anchor, x, y, size)
         players.append((pose, anchor, color))
 
     phone = scenery(width, 84, ground)
     for index, (pose, anchor, color) in enumerate(players):
         x = 304 + index * 96
-        ring(phone, x, 70, 72, color)
-        draw(phone, pose, anchor, x, 70, 72)
+        ring(phone, x, 70, CELL, color)
+        draw(phone, pose, anchor, x, 70, CELL)
 
     poses = scenery(width, 208, ground)
     for row, hero in enumerate(("knight", "witch")):
@@ -361,6 +300,42 @@ def check_scene(seated, anchors, world, ground, arrival):
         proof.paste(panel, 0, y)
         y += panel.height + 8
     proof.save(SHOTS / "camp-ui-check.png")
+
+
+def campfire(world):
+    spec = world["campfire"]
+    # Frame 0 is 35 art pixels high and leans left like the fire in A-Lobby.
+    return split(Image.load(OUT / spec["file"]), spec["cell"][0])[0], spec["anchor"]
+
+
+def lineup(seated, world, ground):
+    reference = Image.load(LOBBY_REFERENCE).crop(44, 104, 749, 616)
+    spacing = 118
+    width = spacing * (len(HEROES) + 1)
+    row_height = reference.height // 2
+    row = scenery(width, row_height, ground, scale=LOBBY_SCALE)
+    baseline = 188
+    ruler_y = baseline - 40 * LOBBY_SCALE
+    for x in range(width):
+        row.set_pixel(x, baseline, (83, 73, 62, 255))
+        row.set_pixel(x, ruler_y, (69, 64, 54, 255))
+    for index in range(len(HEROES) + 1):
+        x = spacing // 2 + index * spacing
+        for dy in range(-3, 4):
+            row.set_pixel(x, ruler_y + dy, (110, 97, 77, 255))
+    size = CELL * LOBBY_SCALE
+    for index, hero in enumerate(HEROES):
+        draw(row, seated[hero][1], ANCHOR, spacing // 2 + index * spacing, baseline, size)
+    fire, fire_anchor = campfire(world)
+    # Use the bottom of the visible firewood for the common ground line.
+    draw(row, fire, (fire_anchor[0], fire.alpha_bbox()[3] - 1),
+         width - spacing // 2, baseline, size)
+
+    proof = Image.blank(width + 8 + reference.width, reference.height, BASE)
+    proof.paste(row, 0, 0)
+    proof.paste(gray(row), 0, row_height)
+    proof.paste(reference, width + 8, 0)
+    proof.save(SHOTS / "camp-ui-lineup.png")
 
 
 def comparison(seated, standing, ground):
@@ -425,6 +400,7 @@ def main():
     parser.add_argument("--arrival-only", action="store_true",
                         help="refresh the camp proof using the existing seated sprites")
     parser.add_argument("--previous-arrival", type=Path, help="32×16 × 4 strip for the comparison proof")
+    parser.add_argument("--previous-seated", type=Path, help="directory with the prior seated sheets for measurements")
     args = parser.parse_args()
     SHOTS.mkdir(exist_ok=True)
     if args.arrival_only:
@@ -432,7 +408,8 @@ def main():
         anchors = read_json("hat-anchors-sit.json")
     else:
         metadata = read_json("ui.json") if (OUT / "ui.json").exists() else {}
-        seated, standing, anchors = build_seated(metadata)
+        seated, standing, anchors, measurements = build_seated(metadata)
+        print_measurements(measurements, args.previous_seated)
         write_json("ui.json", metadata)
     world = read_json("manifest.json")
     ground = ground_tile()
@@ -445,6 +422,7 @@ def main():
             arrival_lobby(args.previous_arrival, arrival, seated, ground, world)
     else:
         comparison(seated, standing, ground)
+        lineup(seated, world, ground)
         if args.previous_arrival:
             compare_arrival(args.previous_arrival, arrival, seated["witch"][1], ground, world)
 
