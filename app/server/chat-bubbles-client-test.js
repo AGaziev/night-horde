@@ -186,6 +186,31 @@ try {
 	assert.equal(arrow.icon, '💬');
 	assert.ok(arrow.name.includes(': '), arrow.name);
 
+	// «Пузыри чата» setting (wave 2): all / only shouts and choruses / off; hidden bubbles are silent and keep living.
+	{
+		let t = 500;
+		const ev = [];
+		const gs = new Game({ connected: true, send() {} });
+		gs.me = 1;
+		gs.begin({ players: [{ pid: 1, name: 'Один', hero: 'knight', x: 0, y: 0 }, { pid: 2, name: 'Два', hero: 'witch', x: 0, y: 0 }, { pid: 3, name: 'Три', hero: 'smith', x: 0, y: 0 }] });
+		const bs = new ChatBubbles({ game: gs, clock: () => t, onEvent: (k, pid) => ev.push([k, pid]) });
+		bs.setRoom('S');
+		const say = (id, pid, text) => bs.receive({ code: 'S', m: { id, pid, name: 'x', text } });
+		gs.setVisual({ numbers: 'all', effects: 'full', bubbles: 'shouts' });
+		say(1, 2, 'иду к сундуку');
+		say(2, 3, 'Держитесь!');
+		assert.deepEqual(bs.live().map((b) => b.pid), [3], '«Кличи»: only the shout is shown');
+		assert.deepEqual(ev, [['shout', 3]], '«Кличи»: the hidden bubble is silent');
+		assert.equal(bs.teaser(2, 'Два'), null, 'hidden bubble: no edge teaser');
+		assert.ok(bs.teaser(3, 'Три'), 'shown bubble keeps its edge teaser');
+		gs.setVisual({ numbers: 'all', effects: 'full', bubbles: 'off' });
+		assert.equal(bs.live().length, 0, '«Выкл»: nothing over heroes');
+		say(3, 2, 'ещё');
+		assert.equal(ev.length, 1, '«Выкл»: no sound');
+		gs.setVisual({ numbers: 'all', effects: 'full', bubbles: 'all' });
+		assert.deepEqual(bs.live().map((b) => b.pid).sort(), [2, 3], 'back to «Все»: what is still being said shows again');
+	}
+
 	// No markup sinks in the bubble code; bubbles are drawn after the world, in screen pixels.
 	const src = fs.readFileSync(new URL('../public/js/chat-bubbles.js', import.meta.url), 'utf8');
 	assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML/.test(src));

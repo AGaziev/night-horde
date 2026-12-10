@@ -209,9 +209,16 @@ export class ChatBubbles {
 		if (this.items.size > BUBBLE.cap) this.items.delete(this.items.keys().next().value);
 		const chorus = this.joinChorus(b, now);
 		const mine = pid === game.me;
-		if (chorus) this.onEvent('chorus', pid);
-		else if (!mine) this.onEvent(shout ? 'shout' : 'say', pid);
+		if (chorus) { if (this.shows(b)) this.onEvent('chorus', pid); }
+		else if (!mine && this.shows(b)) this.onEvent(shout ? 'shout' : 'say', pid);
 		return true;
+	}
+
+	// The player's «Пузыри чата» setting (#144 wave 2): all, only shouts and choruses, or none. A hidden bubble keeps
+	// living, so switching back shows what is still being said; the chat panel always has every message.
+	shows(b) {
+		const mode = this.game?.visual?.bubbles ?? 'all';
+		return mode === 'all' || (mode === 'shouts' && (b.shout || b.chorus));
 	}
 
 	// Two or more different players with the same short phrase within the window: every one of them sings in gold.
@@ -242,7 +249,7 @@ export class ChatBubbles {
 			b.age = Math.max(0, age);
 			b.alpha = Math.min(1, (b.life - age) / BUBBLE.fade);
 			b.scale = b.age < BUBBLE.pop ? 0.82 + 0.18 * (b.age / BUBBLE.pop) : 1;
-			out.push(b);
+			if (this.shows(b)) out.push(b);
 		}
 		return out;
 	}
@@ -250,7 +257,7 @@ export class ChatBubbles {
 	// Edge-arrow label for an off-screen author: «Имя: начало фразы…», at most BUBBLE.teaser code points.
 	teaser(pid, name, now = this.clock()) {
 		const b = this.items.get(pid);
-		if (!b || now - b.born >= b.life) return null;
+		if (!b || now - b.born >= b.life || !this.shows(b)) return null;
 		const head = bubbleText(name, 9) + ': ';
 		return head + bubbleText(b.text, Math.max(6, BUBBLE.teaser - points(head).length));
 	}
