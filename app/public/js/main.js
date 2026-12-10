@@ -727,7 +727,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			const n = +(store.get('nh.coolHint') || 0);
 			if (n < 5) {
 				store.set('nh.coolHint', String(n + 1));
-				ui.toast('Оставленные кристаллы остывают и сами ползут к вам. Горячие дают больше опыта', 'info');
+				ui.toast('Оставленные кристаллы через 8 с ползут к вам. Кружите — и они догонят', 'info');
 			}
 			break;
 		}
@@ -798,7 +798,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			ui.toast(arg > 0 ? 'Луч рассвета поднял павших' : 'Луч рассвета: павших нет', 'info');
 			break;
 		case 'absorb':
-			if (arg > 0) ui.toast('Владыка поглотил орду и её кристаллы — опыт больше не падает', 'info'); // #156
+			if (arg > 0) ui.toast('Владыка поглотил орду — новый опыт не падает, соберите кристаллы с земли', 'info'); // #156
 			break;
 		case 'lorddie':
 			ui.banner('Владыка повержен!', 'banner-gold');

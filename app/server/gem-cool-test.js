@@ -93,7 +93,7 @@ assert.equal(PROTO, 44, '#156: cooled gems ride `g` as tier + 4');
 	assert.ok(g.x < 700, 'crawls to the living hero, away from the downed one');
 }
 
-// --- 4. no cooling or crawl from the finale prelude on and in «Орда»; the Lord swallows the gems left ---
+// --- 4. no cooling or crawl from the finale prelude on and in «Орда»; the gems left stay for the fight with the Lord ---
 {
 	const r = room();
 	r.heroes.get(1).x = 0;
@@ -104,9 +104,10 @@ assert.equal(PROTO, 44, '#156: cooled gems ride `g` as tier + 4');
 	assert.equal(r.gems[0].x, 600, 'no crawl in the finale');
 	r.fin = null;
 	r.finaleLord(alive(r), 0);
-	assert.equal(r.gems.length, 0, 'the Lord swallows the gems');
-	assert.ok(r.fx.some((f) => f[0] === 'gabsorb' && f[1] === 1), 'gabsorb fx');
-	assert.ok(Math.abs(r.xpLeft - 3 * r.xpMul) < 1e-6, 'their xp counts as left');
+	assert.equal(r.gems.length, 1, 'the gems stay on the arena');
+	assert.equal(r.gems[0].x, 600, 'in place');
+	assert.equal(r.gems[0].cool, false, 'still hot');
+	assert.ok(!r.fx.some((f) => f[0] === 'gabsorb'), 'no gabsorb fx');
 }
 {
 	const r = room();

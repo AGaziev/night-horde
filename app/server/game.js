@@ -933,7 +933,7 @@ export class Room {
 		this.projectiles = [];
 		this.coldWaves = [];
 		this.gems = [];
-		this.xpHot = this.xpCool = this.xpLeft = 0; // #156: xp collected hot / cooled, xp the Lord swallowed
+		this.xpHot = this.xpCool = 0; // #156: xp collected hot / cooled
 		this.puddles = [];
 		this.bosses = [];
 		this.bossIdx = 0;
@@ -3035,12 +3035,6 @@ export class Room {
 		this.hostile.length = 0;
 		this.blasts = this.blasts.filter((b) => b.kind === 0);
 		this.fx.push(['absorb', n, f.cx, f.cy]);
-		// #156: the Lord swallows the gems left on the field too (their xp is lost; the results show it).
-		if (this.gems.length) {
-			this.xpLeft += this.gems.reduce((s, g) => s + g.xp, 0) * this.xpMul;
-			this.fx.push(['gabsorb', this.gems.length, f.cx, f.cy]);
-			this.gems.length = 0;
-		}
 		const players = this.heroes.size;
 		this.finDmg = finaleDmgMul(players, this.mode);
 		let x = f.cx, y = f.cy;

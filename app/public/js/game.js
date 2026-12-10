@@ -1746,15 +1746,6 @@ export class Game {
 				this.onEvent('absorb', ev[1] | 0);
 				break;
 			}
-			case 'gabsorb': {
-				// #156: the gems left on the field join the threads of the absorbed horde (no second shake or toast).
-				const last = this.snaps[this.snaps.length - 2] ?? this.snaps[this.snaps.length - 1];
-				if (!this.absorb) this.absorb = { t: 0, cx: +ev[2], cy: +ev[3], pts: [] };
-				const g = last?.g ?? [];
-				const step = Math.max(1, Math.ceil(g.length / 4 / 40)) * 4;
-				for (let j = 0; j + 4 <= g.length; j += step) this.absorb.pts.push(+g[j + 1], +g[j + 2]);
-				break;
-			}
 			case 'lorddie': {
 				const x = +ev[2], y = +ev[3];
 				this.lordDie = { t: 0, x, y };

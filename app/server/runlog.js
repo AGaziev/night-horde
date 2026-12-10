@@ -621,7 +621,7 @@ export class RunLog {
 			fogXp: Math.round(this.fogXp),
 			// #156 «Хвост кометы»: xp collected from hot gems, from cooled ones, and left (swallowed by the Lord or on the ground).
 			xp: { hot: Math.round(room.xpHot ?? 0), cool: Math.round(room.xpCool ?? 0),
-				left: Math.round((room.xpLeft ?? 0) + (room.gems ?? []).reduce((s, g) => s + g.xp, 0) * (room.xpMul ?? 1)) },
+				left: Math.round((room.gems ?? []).reduce((s, g) => s + g.xp, 0) * (room.xpMul ?? 1)) },
 			left: this.left,
 			finale,
 			specials: Object.fromEntries(Object.entries(this.specials).map(([id, S]) => {

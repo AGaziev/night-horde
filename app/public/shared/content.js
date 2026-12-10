@@ -785,11 +785,11 @@ export function passiveDesc(id, v) {
 export const EMBER = { dur: 3, fireMul: 1.5, jumpFrac: 0.8, jumpR: 110, minJump: 2, maxJumps: 40, hotFrac: 0.35, boltMul: 1.5 };
 export const BASE_MAGNET = 60;
 export const GEM_PULL_SPEED = 420;
-// #156 «Хвост кометы»: a gem left `after` s outside every magnet cools once (xp × mul; a gold one × goldMul) and crawls to
+// #156 «Хвост кометы»: a gem left `after` s outside every magnet cools once (xp × mul, now 1: no discount; a gold one × goldMul) and crawls to
 // the nearest living hero within `reach` px at speed + magnetSpeed × «Магнит» level px/s, through enemies. Heroes run
 // 135–175 px/s, so a straight run outpaces the tail and a kite in circles collects it. Off from the finale prelude on
-// (the Lord swallows the gems left) and in «Орда». The snapshot sends a cooled gem as tier + 4.
-export const GEM_COOL = { after: 8, mul: 0.75, goldMul: 1, speed: 110, magnetSpeed: 20, reach: 1400 };
+// (the gems left stay on the arena for the fight with the Lord) and in «Орда». The snapshot sends a cooled gem as tier + 4.
+export const GEM_COOL = { after: 8, mul: 1, goldMul: 1, speed: 110, magnetSpeed: 20, reach: 1400 };
 
 export const ENEMIES = {
 	bat: { name: 'Тень', hp: 6, speed: 110, dmg: 5, r: 10, xp: 1, color: '#7e57c2' },

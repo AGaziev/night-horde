@@ -131,7 +131,7 @@ function groupBlock(c) {
 		if (all > 0) {
 			const pc = (v) => Math.round((v / all) * 100);
 			const note = el('p', 'res-note res-xp', `Опыт: горячим ${pc(hot)}% · остывшим ${pc(cool)}% · остался в ночи ${pc(left)}%`);
-			note.title = 'Кристалл, пролежавший 8 секунд, остывает: теряет четверть опыта и сам ползёт к ближайшему герою.';
+			note.title = 'Кристалл, который 8 секунд никто не подобрал, остывает и сам ползёт к ближайшему герою. «Остался в ночи» — опыт, который лежал на земле в конце забега.';
 			const wrap = el('div', 'res-group-wrap');
 			wrap.append(box, note);
 			return wrap;

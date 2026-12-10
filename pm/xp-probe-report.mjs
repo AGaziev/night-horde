@@ -57,7 +57,7 @@ for (const f of process.argv.slice(2)) {
 	}
 	if (runs[0].xpHot !== null && runs[0].xpHot !== undefined) {
 		const hot = runs.reduce((t, r) => t + r.xpHot, 0), cool = runs.reduce((t, r) => t + r.xpCool, 0);
-		console.log(`\nСобрано горячим ${pct(hot, hot + cool)}, остывшим ${pct(cool, hot + cool)}; съедено Владыкой в среднем ${r0(runs.reduce((t, r) => t + r.xpLeft, 0) / runs.length)}.`);
+		console.log(`\nСобрано горячим ${pct(hot, hot + cool)}, остывшим ${pct(cool, hot + cool)}; осталось на поле в конце в среднем ${r0(runs.reduce((t, r) => t + r.xpLeft, 0) / runs.length)}.`);
 	}
 	console.log(`\nОпыт на земле в конце: ${r0(left)}; магнит в сборке: ${pct(magnet, runs.length)}; пали ${fell.length}.`);
 }

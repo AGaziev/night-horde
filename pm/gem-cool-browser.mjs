@@ -1,4 +1,4 @@
-// Issue #156 capture: «Хвост кометы» — cooled gems crawling to the hero with their spark tails, the first-cool hint,
+// Issue #156 capture: «Хвост кометы» — gems left 8 s cool and crawl to the hero with their spark tails, the first-cool hint,
 // the peak's «опыт ×0,5» in the HUD, the «Магнит» card and the xp line of the results. Desktop 1280×800 and phone 320×568.
 // Real server + real client, scripted scenes through IPC, no game code changes.
 // Usage (Playwright is installed outside app/, never added to package.json):
@@ -39,7 +39,7 @@ if(m.cmd==='offer'){h.passives=new Map([['magnet',2]]);r.recalcMods(h);
  h.offer.forEach(c=>r.setRarity(h,c,0));h.queue=0;r.sendOffer(h);res={offer:h.offer.map(c=>[c.id,c.desc])};}
 if(m.cmd==='hot'){for(let i=0;i<40;i++){const a=i*0.7;r.gems.push({id:r.nextId++,x:h.x+Math.cos(a)*30,y:h.y+Math.sin(a)*30,xp:20,gold:false,pull:null,born:r.time,cool:false,base:20});}}
 if(m.cmd==='end'){r.finish(true);}
-res.xp=[r.xpHot,r.xpCool,r.xpLeft];res.cool=r.gems.filter(g=>g.cool).length;
+res.xp=[r.xpHot,r.xpCool];res.cool=r.gems.filter(g=>g.cool).length;
 process.send({request:m.request,...res});});
 await import(${imp('app/server/server.js')});`;
 fs.writeFileSync(path.join(work, 'wrapper.mjs'), wrapper);
@@ -123,7 +123,7 @@ try {
 		console.log(label, JSON.stringify(row));
 		assert.deepEqual(row.errors, [], `${label}: page errors`);
 		assert.match(row.hud, /Затмение · опыт\u00a0×0,5\u00a0·\u00a0\d+\u00a0с/, `${label}: the peak tells its xp cut`);
-		assert.match(row.toast, /остывают/, `${label}: the first-cool hint`);
+		assert.match(row.toast, /ползут к вам/, `${label}: the first-cool hint`);
 		assert.ok(row.firstCool.cool > 0, `${label}: gems cooled`);
 		assert.ok(row.hudLines <= 2, `${label}: the peak pill takes at most two lines`);
 		assert.match(row.magnetCard.text, /остывшие кристаллы ползут быстрее/, `${label}: the «Магнит» card`);

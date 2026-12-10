@@ -100,7 +100,7 @@ Room.prototype.finish = function (...a) {
 	// #156: xp collected hot / cooled and swallowed by the Lord (absent in code variants without «Хвост кометы»).
 	s.xpHot = this.xpHot ?? null;
 	s.xpCool = this.xpCool ?? null;
-	s.xpLeft = this.xpLeft ?? null;
+	s.xpLeft = this.gems.reduce((t, g) => t + g.xp, 0) * (this.xpMul ?? 1);
 	s.xpMul = this.xpMul;
 	const h0 = [...this.heroes.values()][0];
 	s.magnetMul = h0.mods.magnetMul;
