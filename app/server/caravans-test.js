@@ -69,3 +69,10 @@ for (const mode of ['lunch', 'night']) for (const n of [1, 8]) {
  assert.equal(r.enemies.filter(e => !e.caravan && !e.outpost && e.def === ENEMIES.shield).length, cap,
   `${mode}/${n}: caravan shield must not consume the last ordinary special slot`);
 }
+{
+	const { r, hs } = setup(1, 'lunch'); r.time = 210; updateCaravan(r, hs, 1 / 30);
+	Object.assign(r.caravan, { x: -.3, y: -.2 });
+	const cv = caravanSnapshot(r);
+	assert.deepEqual(cv, JSON.parse(JSON.stringify(cv)), 'caravan snapshot survives the wire without signed zero');
+	assert.ok(Object.is(cv.x, 0) && Object.is(cv.y, 0));
+}
