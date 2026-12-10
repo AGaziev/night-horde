@@ -199,4 +199,45 @@ assert.ok(ALL.length >= HORDE_MAX_HEROES);
 	assert.equal(borrowed.loan, true);
 }
 
+// --- 10. a hero for one night lasts one run: after the run the borrower gets his own hero back if it is free ---
+{
+	const { hub: h, sent } = hub(4);
+	h.handle(1, { t: 'create', hero: 'knight', heroes: ALL });
+	const room = h.players.get(1).room;
+	h.handle(2, { t: 'join', code: room.code, hero: 'witch', heroes: ALL });
+	h.handle(3, { t: 'join', code: room.code, hero: 'alchemist', heroes: ALL });
+	h.handle(4, { t: 'join', code: room.code, hero: 'knight', heroes: START_HEROES });
+	const m = room.members.get(4), borrowed = m.hero;
+	assert.equal(m.loan, true);
+	// Before the first start the loan stays even when an own hero frees up.
+	h.handle(3, { t: 'hero', hero: 'smith' });
+	assert.equal(m.hero, borrowed);
+	h.handle(3, { t: 'hero', hero: 'alchemist' });
+	room.start();
+	room.finish(false, 0, 'wipe');
+	for (const pid of [2, 3]) h.handle(pid, { t: 'leave' });
+	assert.equal(m.loan, true, 'the results still show the night\'s hero');
+	const m4 = m;
+	sent.length = 0;
+	h.handle(1, { t: 'again' });
+	assert.equal(room.state, 'lobby');
+	assert.ok(START_HEROES.includes(m4.hero) && m4.hero !== 'knight', `own hero back: ${m4.hero}`);
+	assert.equal(m4.loan, false);
+	assert.equal(last(sent, 4, 'lobby').players.find((p) => p.pid === 4).loan, false);
+	room.start();
+	assert.equal(room.heroes.get(4).hero, m4.hero, 'the second run starts on the own hero');
+	// The shortage is still on after «Снова»: the borrower keeps the night's hero.
+	const r2 = hub(4);
+	r2.hub.handle(1, { t: 'create', hero: 'knight', heroes: ALL });
+	const room2 = r2.hub.players.get(1).room;
+	r2.hub.handle(2, { t: 'join', code: room2.code, hero: 'witch', heroes: ALL });
+	r2.hub.handle(3, { t: 'join', code: room2.code, hero: 'alchemist', heroes: ALL });
+	r2.hub.handle(4, { t: 'join', code: room2.code, hero: 'knight', heroes: START_HEROES });
+	const kept = room2.members.get(4).hero;
+	room2.start(); room2.finish(false, 0, 'wipe');
+	r2.hub.handle(1, { t: 'again' });
+	assert.equal(room2.members.get(4).hero, kept);
+	assert.equal(room2.members.get(4).loan, true);
+}
+
 console.log('unique heroes: ok');
