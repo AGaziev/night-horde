@@ -1,0 +1,371 @@
+/* #432 «Свёртки Свечника»: the counter, the weekday board («будники») as tablets, the shelf, the journal, the opening
+   scene and «Круг у костра» in the lobby. Pixel art comes from the Codex atlas (sprites/bundles432.png) and the
+   campfire (sprites/campfire.png); this file is the interface layer only. Rarity colours never repeat player colours,
+   red or pure gold. */
+
+:root {
+	--r-soot: #8d92ad;
+	--r-candle: #e8dcc0;
+	--r-flame: #ff8a3d;
+	--r-star: #fff4e0;
+}
+
+/* Atlas pictures: whole multiples of 32 only. */
+.bnd-ico {
+	display: inline-block;
+	flex: none;
+	vertical-align: -3px;
+	image-rendering: pixelated;
+	background-repeat: no-repeat;
+}
+.bnd-ico-16 { width: 16px; height: 16px; }
+.bnd-ico-32 { width: 32px; height: 32px; vertical-align: middle; }
+.bnd-ico-64 { width: 64px; height: 64px; vertical-align: middle; }
+.bnd-ico.off { opacity: 0.3; filter: grayscale(1); }
+
+/* Menu and lobby button: the bundle count next to the огарки. */
+.shop-open-cases { display: none; align-items: center; gap: 3px; margin: 0 4px; }
+.shop-open-cases.has-cases { display: inline-flex; color: var(--r-candle); }
+.shop-open-bundle {
+	display: inline-block;
+	width: 16px;
+	height: 16px;
+	background: url(/sprites/bundles432.png) 0 0 / 1600% 100% no-repeat;
+	image-rendering: pixelated;
+}
+
+/* Rarity labels */
+.r-soot { --r: var(--r-soot); }
+.r-candle { --r: var(--r-candle); }
+.r-flame { --r: var(--r-flame); }
+.r-star { --r: var(--r-star); }
+
+/* ---- Counter ---- */
+.shop-counter { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.counter-stack, .shop-bud, .shop-odds {
+	padding: 10px 12px;
+	background: rgba(255, 255, 255, 0.035);
+	border: 1px solid var(--panel-border);
+	border-radius: 12px;
+}
+.counter-stack {
+	grid-column: 1 / -1;
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	background:
+		radial-gradient(ellipse at 50px 70%, rgba(255, 183, 77, 0.12), transparent 70%),
+		rgba(255, 255, 255, 0.035);
+}
+.counter-pile { position: relative; flex: none; width: 96px; height: 80px; }
+.counter-pile .bnd-ico { position: absolute; left: 16px; }
+.counter-pile .bnd-ico:nth-child(1) { top: 16px; }
+.counter-pile .bnd-ico:nth-child(2) { top: 4px; left: 4px; transform: rotate(-6deg); }
+.counter-pile .bnd-ico:nth-child(3) { top: -6px; left: 26px; transform: rotate(5deg); }
+.counter-pile.empty .bnd-ico { opacity: 0.25; filter: grayscale(1); }
+.counter-info { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1; }
+.counter-count { font-size: 1.15rem; color: var(--r-candle); }
+.counter-seals { display: flex; align-items: center; gap: 2px; }
+.counter-seals, .seal-row { display: inline-flex; gap: 2px; cursor: help; }
+.counter-seals .bnd-ico { width: 32px; height: 32px; }
+.counter-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.counter-buy { display: inline-flex; align-items: center; gap: 2px; }
+.counter-buy[aria-disabled="true"] { opacity: 0.6; cursor: default; }
+.counter-acts .btn:focus-visible, .bud-swap:focus-visible, .bscene-pick:focus-visible, .bscene-close:focus-visible,
+#circle-put:focus-visible, #circle-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---- Weekday board: tablets under a candle ---- */
+.bud-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.bud-title { flex: 1; min-width: 0; }
+.bud-note, .bud-rest, .bud-closed { margin: 4px 0; font-size: 0.85rem; }
+.bud-rest { margin-left: auto; padding: 1px 6px; color: #1b1410; font-weight: 700; font-size: 0.8rem; background: var(--r-flame); border-radius: 999px; cursor: help; }
+.bud-where { flex: none; font-size: 0.85rem; opacity: 0.7; cursor: help; }
+.shop-bud.bud-done .bud-list, .circle-bud.bud-done .bud-list { opacity: 0.6; }
+.bud-closed { text-align: center; }
+.bud-closed { color: var(--r-candle); }
+.bud-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.bud-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 40px;
+	padding: 2px 6px 2px 2px;
+	background: linear-gradient(90deg, rgba(120, 84, 52, 0.18), rgba(120, 84, 52, 0.04));
+	border-radius: 8px;
+}
+.bud-row.done { background: linear-gradient(90deg, rgba(129, 199, 132, 0.14), rgba(129, 199, 132, 0.02)); }
+.bud-row.done .bud-text > span:first-child { color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(141, 146, 173, 0.6); }
+.bud-text { display: flex; flex-direction: column; flex: 1; min-width: 0; font-size: 0.9rem; line-height: 1.25; }
+.bud-prog { color: var(--r-candle); }
+.bud-ok { color: var(--ok); font-weight: 700; }
+.bud-swap { flex: none; font-size: 1rem; line-height: 1; padding: 4px 10px; min-height: 32px; }
+
+/* ---- Odds ---- */
+.shop-odds-title { margin: 0 0 6px; font-size: 0.95rem; }
+.odds-list { list-style: none; margin: 0; padding: 0; }
+.odds-row {
+	display: grid;
+	grid-template-columns: 16px minmax(0, 1fr) auto auto auto;
+	grid-template-areas: "ico name pity pct have";
+	align-items: center;
+	column-gap: 8px;
+	padding: 3px 0;
+	border-bottom: 1px dashed rgba(140, 150, 200, 0.12);
+}
+.odds-row > .bnd-ico { grid-area: ico; }
+.odds-name { grid-area: name; color: var(--r); font-weight: 700; }
+.odds-pct { grid-area: pct; font-variant-numeric: tabular-nums; }
+.odds-have { grid-area: have; min-width: 40px; text-align: right; cursor: help; }
+.odds-pity {
+	grid-area: pity;
+	padding: 0 6px;
+	font-size: 0.75rem;
+	font-variant-numeric: tabular-nums;
+	color: var(--r);
+	border: 1px solid var(--r);
+	border-radius: 999px;
+	cursor: help;
+}
+.odds-more { margin-top: 6px; }
+.circle-head { display: flex; align-items: center; gap: 8px; }
+.bscene-hint { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; }
+.rules-tip { position: relative; display: inline-block; }
+.rules-tip > summary {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	color: var(--muted);
+	border: 1px solid var(--panel-border);
+	border-radius: 50%;
+	cursor: pointer;
+	list-style: none;
+}
+.rules-tip > summary::-webkit-details-marker { display: none; }
+.rules-tip > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rules-tip[open] > summary { color: var(--accent); border-color: var(--accent); }
+.rules-tip > p {
+	position: absolute;
+	z-index: 5;
+	top: calc(100% + 6px);
+	left: 50%;
+	width: min(280px, 80vw);
+	margin: 0;
+	padding: 8px 10px;
+	color: var(--text, #eee);
+	text-align: left;
+	background: var(--panel, #1b1f2a);
+	border: 1px solid var(--panel-border);
+	border-radius: 8px;
+	transform: translateX(-50%);
+	box-shadow: 0 6px 18px rgb(0 0 0 / 45%);
+}
+.circle-head { position: relative; }
+.circle-head .rules-tip { position: static; }
+.circle-head .rules-tip > p { left: 0; width: min(320px, 100%); box-sizing: border-box; transform: none; }
+/* In the scene the tip spans the hint row, not the small «?»: it never leaves a 320 px screen. */
+.bscene-hint { position: relative; }
+.bscene-hint .rules-tip { position: static; }
+.odds-more > summary {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	color: var(--muted);
+	border: 1px solid var(--panel-border);
+	border-radius: 50%;
+	cursor: pointer;
+	list-style: none;
+}
+.odds-more > summary::-webkit-details-marker { display: none; }
+.odds-more[open] > summary { color: var(--accent); border-color: var(--accent); }
+.odds-row.off { opacity: 0.5; }
+.odds-notes { margin: 8px 0 0; padding-left: 16px; color: var(--muted); line-height: 1.35; }
+.odds-notes li + li { margin-top: 3px; }
+
+/* ---- Shelf ---- */
+.shelf-slot { margin: 12px 0 6px; font-size: 0.9rem; color: var(--muted); font-weight: 600; }
+.shop-card { border-top: 2px solid var(--r, var(--panel-border)); }
+.shop-card.locked .shop-prev { filter: grayscale(1) brightness(0.35); }
+.shop-card.locked .shop-name { color: var(--muted); }
+.shop-card .shop-where { display: flex; align-items: center; gap: 4px; color: var(--r); }
+.shop-lock { margin-top: auto; text-align: center; font-size: 1rem; }
+.shop-guest { color: var(--r-flame); cursor: help; }
+.shop-bar { gap: 6px 10px; }
+.bud-res-seals { gap: 8px; }
+
+/* ---- Journal ---- */
+.jr-list { list-style: none; margin: 0; padding: 0; max-height: 52vh; overflow-y: auto; }
+.jr-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 8px;
+	padding: 6px 2px;
+	border-bottom: 1px solid rgba(140, 150, 200, 0.1);
+}
+.jr-day { flex: 0 0 96px; }
+.jr-r { color: var(--r, var(--muted)); min-width: 56px; }
+.jr-row:has(.bnd-ico[data-cell="seal:soot"]) { --r: var(--r-soot); }
+.jr-row:has(.bnd-ico[data-cell="seal:candle"]) { --r: var(--r-candle); }
+.jr-row:has(.bnd-ico[data-cell="seal:flame"]) { --r: var(--r-flame); }
+.jr-row:has(.bnd-ico[data-cell="seal:star"]) { --r: var(--r-star); }
+
+/* ---- Results: «Будники» under «Огарки» ---- */
+.bud-res { margin-top: 10px; padding-top: 8px; border-top: 1px dashed rgba(232, 220, 192, 0.25); }
+.bud-res-head { display: flex; align-items: center; gap: 8px; }
+.bud-res-seals { display: flex; align-items: center; gap: 2px; color: var(--muted); }
+.bud-res-ready { display: flex; align-items: center; gap: 8px; margin: 6px 0 0; color: var(--r-candle); font-weight: 600; }
+
+/* ---- Opening scene ---- */
+.bundle-scene {
+	max-width: none;
+	max-height: none;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	padding: 16px;
+	border: 0;
+	color: var(--text);
+	background: radial-gradient(ellipse at 50% 60%, rgba(60, 38, 24, 0.92), rgba(8, 9, 14, 0.96) 70%);
+	overflow-y: auto;
+}
+.bundle-scene[open] { display: flex; align-items: center; justify-content: center; }
+.bundle-scene::backdrop { background: rgba(5, 6, 10, 0.6); }
+.bundle-scene.shake .bscene-panel { animation: bscene-shake 0.2s linear; }
+@keyframes bscene-shake {
+	25% { transform: translate(-2px, 1px); }
+	50% { transform: translate(2px, -1px); }
+	75% { transform: translate(-1px, -1px); }
+}
+.bscene-panel { width: min(960px, 100%); display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.bscene-title { margin: 0; font-size: 1.25rem; color: var(--r-candle); text-align: center; }
+.bscene-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; width: 100%; }
+.bscene-card {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	width: 200px;
+	padding: 12px 10px;
+	background: rgba(20, 23, 36, 0.85);
+	border: 1px solid var(--panel-border);
+	border-radius: 12px;
+	transition: border-color 0.2s, box-shadow 0.2s;
+}
+.bscene-card.lit { border-color: var(--r); box-shadow: 0 0 18px -6px var(--r); }
+.bscene-card.chosen { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bscene-stage { position: relative; width: 128px; height: 128px; margin-top: 40px; }
+.bscene-stage .bnd-ico { position: absolute; width: 128px; height: 128px; left: 0; }
+.bscene-pack { top: 0; }
+/* The flame of the rarity rises out of the opened paper, in front of it. */
+.bscene-flame { z-index: 1; top: -58px; opacity: 0; transform: scale(0.6); transform-origin: 50% 90%; transition: opacity 0.15s, transform 0.25s; }
+.bscene-card.lit .bscene-flame, .bscene-card.shown .bscene-flame { opacity: 1; transform: none; animation: bscene-flicker 1.2s ease-in-out infinite; }
+@keyframes bscene-flicker { 50% { transform: scale(1.04, 0.97); } }
+.bscene-rarity, .bscene-what, .bscene-owner, .bscene-pick, .bscene-taken { opacity: 0; transition: opacity 0.2s; }
+.bscene-card.lit .bscene-rarity { opacity: 1; }
+.bscene-card.shown .bscene-rarity, .bscene-card.shown .bscene-what, .bscene-card.shown .bscene-owner,
+.bscene-card.shown .bscene-pick, .bscene-card.shown .bscene-taken { opacity: 1; }
+.bscene-rarity { display: inline-flex; align-items: center; gap: 4px; color: var(--r); font-weight: 700; letter-spacing: 0.02em; }
+.bscene-what { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 100%; text-align: center; }
+.bscene-what .shop-prev { width: 100%; }
+.bscene-name { display: inline-flex; align-items: center; gap: 2px; }
+.bscene-pick { width: 100%; min-height: 36px; }
+.bscene-taken { color: var(--r-candle); text-align: center; }
+.bscene-time { width: min(420px, 100%); height: 6px; background: rgba(255, 255, 255, 0.08); border-radius: 3px; overflow: hidden; }
+.bscene-time-fill {
+	display: block;
+	height: 100%;
+	background: linear-gradient(90deg, #a8977a, var(--r-candle));
+	transform-origin: 0 50%;
+	animation: bscene-time linear forwards;
+}
+@keyframes bscene-time { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+.bscene-close { min-width: 160px; }
+.center { text-align: center; }
+
+/* ---- «Круг у костра» in the lobby ---- */
+.lobby-circle {
+	margin: 12px 0;
+	padding: 10px 12px;
+	background:
+		radial-gradient(ellipse at 75% 60%, rgba(255, 138, 61, 0.1), transparent 60%),
+		rgba(255, 255, 255, 0.03);
+	border: 1px solid rgba(232, 220, 192, 0.18);
+	border-radius: 12px;
+}
+.lobby-circle h2 { margin: 0 0 8px; font-size: 1rem; }
+.circle-wrap { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.circle-fireside { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.circle-ring { position: relative; width: 208px; height: 150px; }
+.circle-fire {
+	position: absolute;
+	left: 56px;
+	top: 27px;
+	width: 96px;
+	height: 96px;
+	background-repeat: no-repeat;
+	background-size: 400% 100%;
+	image-rendering: pixelated;
+	animation: circle-fire 0.6s steps(4) infinite;
+}
+@keyframes circle-fire { from { background-position: 0 0; } to { background-position: 133.333% 0; } }
+.circle-laid { position: absolute; inset: 0; }
+.circle-bundle {
+	position: absolute;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	width: 64px;
+	font-size: 0.72rem;
+	line-height: 1.1;
+	text-align: center;
+	animation: circle-put 0.25s ease-out;
+}
+.circle-bundle span { max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.circle-bundle.mine span { color: var(--r-candle); }
+@keyframes circle-put { from { opacity: 0; transform: translateY(-8px); } }
+/* Up to 8 places around the fire. */
+.circle-bundle:nth-child(1) { left: 0; top: 54px; }
+.circle-bundle:nth-child(2) { right: 0; top: 54px; }
+.circle-bundle:nth-child(3) { left: 72px; top: 108px; }
+.circle-bundle:nth-child(4) { left: 16px; top: 0; }
+.circle-bundle:nth-child(5) { right: 16px; top: 0; }
+.circle-bundle:nth-child(6) { left: 8px; top: 104px; }
+.circle-bundle:nth-child(7) { right: 8px; top: 104px; }
+.circle-bundle:nth-child(8) { left: 72px; top: -6px; }
+.circle-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+#circle-hint { margin: 0; text-align: center; }
+.circle-bud .bud-list { gap: 4px; }
+.circle-bud .bud-row { min-height: 36px; }
+
+@media (max-width: 640px) {
+	.shop-counter { grid-template-columns: minmax(0, 1fr); }
+	.circle-wrap { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 480px) {
+	.counter-stack { gap: 8px; padding: 8px; }
+	.counter-pile { width: 72px; height: 64px; transform: scale(0.75); transform-origin: 0 50%; }
+	.counter-acts .btn { flex: 1 1 100%; }
+	.jr-day { flex-basis: 100%; }
+	.bundle-scene { padding: 10px 8px; }
+	.bundle-scene[open] { align-items: flex-start; }
+	.bscene-row { gap: 8px; }
+	.bscene-card { width: calc(50% - 4px); min-width: 0; padding: 8px 6px; }
+	.bscene-card:only-child { width: min(240px, 100%); }
+	.bscene-stage { width: 64px; height: 64px; margin-top: 24px; }
+	.bscene-stage .bnd-ico { width: 64px; height: 64px; }
+	.bscene-flame { top: -29px; }
+	.bscene-title { font-size: 1.05rem; }
+	.bscene-what .shop-line { font-size: 0.75rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bscene-card.lit .bscene-flame, .bscene-card.shown .bscene-flame, .bundle-scene.shake .bscene-panel,
+	.circle-fire, .circle-bundle, .bscene-time-fill { animation: none; }
+	.bscene-flame, .bscene-rarity, .bscene-what, .bscene-owner, .bscene-pick, .bscene-taken { transition: none; }
+}

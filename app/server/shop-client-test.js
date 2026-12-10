@@ -1,0 +1,305 @@
+// #139/#432 «Лавка Свечника» in the browser, on a small DOM stub: the counter (bundles, seals, «Свёрток за 150 🕯» in two
+// presses, the odds), the shelf (only what came from bundles is worn), the journal, the opening scene, the guest wallet
+// (once per runId, the daily cap, the weekday board from `bf`), the portal wallet from `prog` (the client sends only
+// `open`/`buyCase`), the player's line and the «Огарки»/«Будники» block of the results.
+// node server/shop-client-test.js
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { test } from 'node:test';
+import { SHOP_ITEMS, utcDay, OG_DAY_CAP } from '../public/shared/shop.js';
+import { BUNDLE_PRICE } from '../public/shared/bundles.js';
+
+class Node {
+	constructor(tag) {
+		this.tag = tag; this.children = []; this.parent = null; this.style = {}; this.dataset = {}; this.attributes = {}; this.listeners = {};
+		this.className = ''; this.hidden = false; this.text = '';
+		const self = this;
+		this.classList = {
+			add: (...c) => { const s = new Set(self.className.split(' ').filter(Boolean)); c.forEach((x) => s.add(x)); self.className = [...s].join(' '); },
+			contains: (c) => self.className.split(' ').includes(c),
+			remove: (...c) => { self.className = self.className.split(' ').filter((x) => x && !c.includes(x)).join(' '); },
+			toggle: (c, on) => (on ? self.classList.add(c) : self.classList.remove(c)),
+		};
+	}
+	adopt(list) { for (const n of list) if (n instanceof Node) { n.parent = this; } return list; }
+	append(...c) { this.children.push(...this.adopt(c)); }
+	appendChild(c) { this.append(c); return c; }
+	replaceChildren(...c) { this.text = ''; this.children = this.adopt(c); }
+	before(n) { const i = this.parent.children.indexOf(this); this.parent.children.splice(i, 0, n); n.parent = this.parent; }
+	after(n) { const i = this.parent.children.indexOf(this); this.parent.children.splice(i + 1, 0, n); n.parent = this.parent; }
+	set textContent(v) { this.text = String(v); this.children = []; }
+	get textContent() { return this.text + this.children.map((n) => n.textContent).join(''); }
+	setAttribute(k, v) { this.attributes[k] = String(v); }
+	getAttribute(k) { return this.attributes[k] ?? null; }
+	addEventListener(t, fn) { (this.listeners[t] ??= []).push(fn); }
+	click() { for (const fn of this.listeners.click ?? []) fn({ preventDefault() {} }); }
+	focus() {}
+	showModal() { this.open = true; }
+	close() { this.open = false; }
+	get parentElement() { return this.parent; }
+	has(cls) { return this.className.split(' ').includes(cls); }
+	querySelector(sel) { return this.all().slice(1).find((n) => n.has?.(sel.slice(1))) ?? null; }
+	all() { return [this, ...this.children.flatMap((c) => (c instanceof Node ? c.all() : []))]; }
+	find(fn) { return this.all().find(fn); }
+	filter(fn) { return this.all().filter(fn); }
+}
+const textNode = (t) => Object.assign(new Node('#text'), { text: t });
+
+function setupDom() {
+	const nodes = new Map();
+	const byId = (id) => { if (!nodes.has(id)) { const n = new Node('div'); n.id = id; nodes.set(id, n); } return nodes.get(id); };
+	const menuButton = new Node('button');
+	menuButton.dataset.openShop = '';
+	const balance = new Node('span');
+	const casesBox = new Node('span'), cases = new Node('span');
+	casesBox.append(cases);
+	const doc = {
+		createElement: (tag) => new Node(tag), createTextNode: textNode, getElementById: byId,
+		querySelectorAll: (sel) => (sel === '[data-shop-balance]' ? [balance] : sel === '[data-shop-cases]' ? [cases] : sel === '[data-open-shop]' ? [menuButton] : []),
+		querySelector: (sel) => byId('shop-panel').querySelector(sel),
+	};
+	return { doc, byId, menuButton, balance, cases };
+}
+
+async function load() {
+	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'shop-client-'));
+	fs.writeFileSync(path.join(tmp, 'package.json'), '{"type":"module"}');
+	const source = fs.readFileSync(new URL('../public/js/shop.js', import.meta.url), 'utf8').replace(/'\/shared\/([^']+)'/g,
+		(_, file) => JSON.stringify(new URL('../public/shared/' + file, import.meta.url).href));
+	fs.writeFileSync(path.join(tmp, 'shop.js'), source);
+	return import(pathToFileURL(path.join(tmp, 'shop.js')));
+}
+
+const memStore = (init = {}) => { const m = new Map(Object.entries(init)); return { m, get: (k) => m.get(k) ?? null, set: (k, v) => m.set(k, String(v)) }; };
+const fakeTimers = () => { const q = []; return { q, set: (fn, ms) => { q.push({ fn, ms }); return q.length; }, clear: () => {}, run() { for (const t of q.splice(0).sort((a, b) => a.ms - b.ms)) t.fn(); } }; };
+const win = { matchMedia: () => ({ matches: false }) };
+const buttonOf = (byId, id) => byId('shop-panel').find((n) => n.dataset.item === id).find((n) => n.className.includes('shop-buy'));
+const cls = (root, c) => root.find((n) => n.has?.(c));
+// A run that closes a whole board: three seals → one bundle.
+const huge = { present: 900, mode: 'lunch', hero: 'witch', kills: 5000, bosses: 9, weapons: 8, lvl: 40, duos: 3, awards: 6, revives: 9, knifeKills: 900, startLvl: 9, daily: true, squad: true };
+const MON = Date.parse('2026-12-14T12:00:00Z');
+
+test('гость: прилавок, будники дают свёрток, покупка за огарки в два нажатия, вскрытие, полка и журнал', async () => {
+	const { setupShop } = await load();
+	const { doc, byId, menuButton, balance, cases } = setupDom();
+	const sent = [], toasts = [], sounds = [];
+	const store = memStore({ 'nh.og': JSON.stringify({ og: 170, own: ['__proto__', 's_owl'], wear: { sign: 's_raven' } }) });
+	const timers = fakeTimers();
+	const shop = setupShop({
+		net: { send: (m) => sent.push(m) }, store, now: () => MON,
+		sound: { ogBuy: () => sounds.push('buy'), ogDeny: () => sounds.push('deny'), bundleOpen: (r) => sounds.push('open:' + r.join()) },
+		toast: (t) => toasts.push(t), getName: () => 'Алан', doc, win, timers,
+	});
+	assert.equal(balance.textContent, '170');
+	assert.equal(cases.textContent, '0');
+	assert.deepEqual(shop.wallet().own, ['s_owl'], 'junk dropped');
+	assert.equal(shop.wear().sign, null, 'a sign that is not owned is not worn');
+	assert.equal(shop.bag().bud.day, '2026-12-14', 'a guest gets today\'s board in the browser');
+	assert.ok(store.get('nh.gid'), 'a guest seed for the personal tasks');
+	menuButton.click();
+	assert.equal(byId('shop').open, true);
+	const tabs = byId('shop-tabs').children;
+	assert.deepEqual(tabs.map((t) => t.textContent), ['Прилавок', 'Полка', 'Журнал']);
+	assert.deepEqual(tabs.map((t) => t.attributes.role), ['tab', 'tab', 'tab']);
+	const panel = byId('shop-panel');
+	assert.match(panel.textContent, /0 свёртков/);
+	assert.match(panel.textContent, /Копоть58 %/);
+	// Guarantees are a number at the rarity, the rules are behind «?» (DESIGN.md «Интерфейс без пояснений»).
+	const star = panel.find((n) => n.has?.('r-star'));
+	assert.equal(cls(star, 'odds-pity').textContent, '≤25');
+	assert.match(cls(star, 'odds-pity').title, /Звезда — не позже чем через 25 свёртков/);
+	assert.equal(cls(panel.find((n) => n.has?.('r-flame')), 'odds-have').textContent, '🔒', 'an empty rarity is a lock, not a sentence');
+	assert.equal(cls(panel, 'counter-seals').textContent, '', 'seals are pictures only');
+	assert.match(cls(panel, 'counter-seals').attributes['aria-label'], /Печати 0 из 3/);
+	assert.equal(panel.filter((n) => n.has?.('bud-where')).length, 3, 'portal / personal as icons');
+	assert.equal(panel.filter((n) => n.has?.('bud-row')).length, 3, 'three tasks on the board');
+	assert.equal(byId('shop-deal').textContent, `0/${OG_DAY_CAP} `);
+	assert.equal(byId('shop-note').textContent, '⚠ гость');
+	assert.match(byId('shop-note').title, /в этом браузере/);
+	// The open button waits for a bundle.
+	assert.equal(panel.find((n) => n.textContent === 'Вскрыть свёрток').disabled, true);
+	// Buy: the first press asks, the second buys at the shared price.
+	let buy = cls(panel, 'counter-buy');
+	assert.equal(buy.textContent, `Свёрток за ${BUNDLE_PRICE} `);
+	buy.click();
+	buy = cls(byId('shop-panel'), 'counter-buy');
+	assert.equal(buy.textContent, `Точно? ${BUNDLE_PRICE} `);
+	buy.click();
+	assert.deepEqual([shop.wallet().og, shop.wallet().cases], [20, 1]);
+	assert.equal(cases.textContent, '1');
+	assert.equal(cases.parent.has('has-cases'), true);
+	assert.equal(JSON.parse(store.get('nh.og')).cases, 1, 'kept in the browser');
+	buy = cls(byId('shop-panel'), 'counter-buy');
+	assert.equal(buy.attributes['aria-disabled'], 'true');
+	assert.match(buy.textContent, /не хватает 130/);
+	buy.click();
+	assert.equal(shop.wallet().cases, 1, 'nothing bought');
+	assert.deepEqual(sounds, ['buy', 'deny']);
+	// The results of a big run: the board closes, 3 seals make a bundle.
+	const over = (runId, n, bf = null) => ({ runId, stats: [{ pid: 7, og: { n, lines: [{ k: 'life', label: 'Дожили до 08:00', v: n }] }, bf }] });
+	const r = shop.over(over('r1', 50, huge), 7);
+	assert.deepEqual(r.bud.done, [0, 1, 2]);
+	assert.equal(r.bud.cases, 1);
+	assert.equal(shop.wallet().cases, 2);
+	assert.equal(shop.over(over('r1', 50, huge), 7).bud.cases, 1, 'the resent `over` of a reconnect does not count twice');
+	assert.equal(shop.wallet().cases, 2);
+	const capped = shop.over(over('r2', 30), 7);
+	assert.equal(capped.og.n, 10, 'the daily cap: 50 + 10');
+	assert.equal(capped.og.lines.at(-1).k, 'dayCap');
+	assert.equal(shop.wallet().og, 80);
+	// Open: the scene plays the content; the item lands on the shelf, not worn; the journal has a row.
+	shop.open('counter');
+	byId('shop-panel').find((n) => n.textContent === 'Вскрыть свёрток').click();
+	const scene = byId('bundle-scene');
+	assert.equal(scene.open, true);
+	assert.equal(scene.hidden, false);
+	const got = shop.wallet().jr.at(-1);
+	assert.ok(got?.id && shop.wallet().own.includes(got.id));
+	assert.equal(shop.wallet().cases, 1);
+	timers.run();
+	assert.ok(sounds.some((x) => x.startsWith('open:')));
+	assert.equal(scene.filter((n) => n.has?.('shown')).length, 1);
+	cls(scene, 'bscene-close').click();
+	assert.equal(scene.open, false);
+	shop.open('shelf');
+	const card = byId('shop-panel').find((n) => n.dataset.item === got.id);
+	assert.equal(card.has('owned'), true);
+	assert.equal(buttonOf(byId, got.id).textContent, 'Надеть');
+	buttonOf(byId, 's_owl').click();
+	assert.equal(shop.wear().sign, 's_owl');
+	assert.deepEqual(sent.at(-1), { t: 'wear', wear: { title: null, sign: 's_owl', plate: null } }, 'the room sees it');
+	assert.equal(byId('shop-panel').find((n) => n.dataset.item === 's_raven').has('locked'), true);
+	shop.open('journal');
+	assert.equal(byId('shop-panel').filter((n) => n.has?.('jr-row')).length, 1);
+	assert.equal(shop.over({ runId: 'x', stats: [] }, 7), null, 'a director or spectator has no block');
+});
+
+test('гость: испытание дня платит раз в сутки UTC, в т.ч. во вкладке через полночь', async () => {
+	const { setupShop } = await load();
+	const { doc } = setupDom();
+	let now = Date.parse('2026-12-10T23:50:00Z');
+	const store = memStore({ 'nh.og': JSON.stringify({ og: 0 }) });
+	const shop = setupShop({ net: { send() {} }, store, now: () => now, doc, win, timers: fakeTimers() });
+	const over = (runId, n) => ({ runId, daily: { day: 'x' }, stats: [{ pid: 7, og: { n, lines: [{ k: 'life', label: 'Дожили', v: n }] } }] });
+	assert.equal(shop.over(over('a', 20), 7).balance, 20, 'day 1 pays');
+	now = Date.parse('2026-12-11T00:20:00Z');
+	const next = shop.over(over('b', 30), 7);
+	assert.equal(next.og.n, 30, 'the first daily result of the new UTC day is not marked as paid');
+	assert.equal(next.balance, 50, 'day 2 pays in the same tab');
+	assert.equal(shop.over(over('b', 30), 7).balance, 50, 'the same result again pays nothing');
+	const third = shop.over(over('c', 30), 7);
+	assert.equal(third.og.lines[0].k, 'dailyPaid');
+	assert.equal(third.balance, 50);
+	assert.equal(shop.day(), '2026-12-11');
+});
+
+test('игрок портала: состояние с сервера, вскрытие и покупка шлют только команду, подарок ветерану', async () => {
+	const { setupShop } = await load();
+	const { doc, byId } = setupDom();
+	const sent = [], toasts = [], sounds = [];
+	const timers = fakeTimers();
+	const shop = setupShop({ net: { send: (m) => sent.push(m) }, store: memStore(), now: () => MON, sound: { ogBuy: () => sounds.push('buy'), ogDeny: () => sounds.push('deny') }, toast: (t) => toasts.push(t), doc, win, timers });
+	shop.prog({ t: 'prog', srv: true, og: 300, own: [], wear: {}, day: '2026-12-14', cases: 2, seals: 1, pity: { f: 0, s: 3 }, jr: [], gift: { n: 250, runs: 47 } });
+	assert.equal(shop.srv, true);
+	assert.match(toasts.at(-1), /За 47 прошлых ночей Свечник отложил вам 250/);
+	shop.open();
+	const panel = () => byId('shop-panel');
+	assert.match(panel().textContent, /2 свёртка/);
+	assert.match(cls(panel(), 'counter-seals').attributes['aria-label'], /Печати 1 из 3/);
+	assert.equal(cls(panel().find((n) => n.has?.('r-star')), 'odds-pity').textContent, '≤22');
+	panel().find((n) => n.textContent === 'Вскрыть свёрток').click();
+	assert.deepEqual(sent.at(-1), { t: 'open' }, 'the server rolls');
+	assert.equal(panel().find((n) => n.textContent === 'Вскрываем…').disabled, true);
+	shop.opened({ t: 'opened', content: { r: 'candle', id: 's_owl' } });
+	assert.equal(byId('bundle-scene').open, true);
+	assert.match(byId('bundle-scene').textContent, /Сова/);
+	cls(panel(), 'counter-buy').click();
+	cls(panel(), 'counter-buy').click();
+	assert.deepEqual(sent.at(-1), { t: 'buyCase' }, 'no price, no balance');
+	cls(byId('shop-panel'), 'bud-swap')?.click();
+	// A refusal brings the open button back.
+	panel().find((n) => n.textContent === 'Вскрыть свёрток').click();
+	shop.denied();
+	assert.equal(panel().find((n) => n.textContent === 'Вскрыть свёрток').disabled, false);
+	// Results: the server balance and board, nothing added in the browser.
+	const view = shop.over({ runId: 'r9', stats: [{ pid: 3, og: { n: 18, lines: [], bal: 999 }, bud: { done: [0], cases: 0 } }] }, 3);
+	assert.equal(view.balance, 999);
+	assert.deepEqual(view.bud, { done: [0], cases: 0 });
+	assert.equal(shop.wallet().og, 999);
+	// In a run the shop does not open bundles.
+	const inRun = setupShop({ net: { send: (m) => sent.push(m) }, store: memStore({ 'nh.og': JSON.stringify({ cases: 1 }) }), now: () => MON, toast: (t) => toasts.push(t), inRun: () => true, doc, win, timers });
+	inRun.open('counter');
+	panel().find((n) => n.textContent === 'Вскрыть свёрток').click();
+	assert.equal(inRun.wallet().cases, 1);
+	assert.match(toasts.at(-1), /забег/i);
+});
+
+test('строка игрока и блок «Огарки» в итогах', async () => {
+	const { decorateName, renderOgBlock } = await load();
+	const { doc } = setupDom();
+	const line = new Node('li');
+	const name = new Node('span');
+	name.textContent = 'Вика';
+	line.append(name);
+	decorateName(name, { sign: 's_mug', title: 't_coffee', plate: 'p_dawn' }, line, doc);
+	assert.deepEqual(line.children.map((n) => n.className), ['shop-ico shop-ico-16', '', 'shop-title']);
+	assert.equal(line.children[0].title, 'Знак: Кружка');
+	assert.equal(line.children[2].textContent, 'Кофе и клинок');
+	assert.ok(line.classList.contains('plate-p_dawn'));
+	const plain = new Node('li');
+	const n2 = new Node('span');
+	plain.append(n2);
+	decorateName(n2, { sign: '<img>', plate: 'nope' }, plain, doc);
+	assert.equal(plain.children.length, 1, 'junk draws nothing');
+
+	const root = new Node('section');
+	const og = { n: 18, lines: [{ k: 'life', label: 'Дожили до 08:00', v: 11 }, { k: 'boss', label: 'Боссы ×2', v: 4 }, { k: 'revive', label: 'Подъёмы ×1', v: 1 }, { k: 'award', label: 'Награда итогов', v: 2 }] };
+	const timers = fakeTimers(), sounds = [];
+	const slots = [
+		{ k: 'kills', where: 'portal', thr: { lunch: 600, night: 1000 }, need: 600, prog: 600, done: true },
+		{ k: 'survive', where: 'personal', thr: { lunch: 300, night: 420 }, need: 300, prog: 200, done: false },
+		{ k: 'bosses', where: 'personal', thr: { lunch: 2, night: 3 }, need: 2, prog: 2, done: true },
+	];
+	const bud = { done: [0, 2], seals: 2, cases: 1, closed: false, rested: false, slots, hist: [] };
+	renderOgBlock(root, og, { balance: 120, bud, day: '2026-12-14', onShop: () => sounds.push('shop'), sound: { ogLine: (i) => sounds.push('line' + i), ogTotal: () => sounds.push('total'), budSeal: () => sounds.push('seal') }, win, doc, timers });
+	assert.equal(root.hidden, false);
+	assert.equal(root.find((n) => n.className === 'og-total').textContent, '+0', 'counts up from zero');
+	timers.run();
+	assert.equal(root.find((n) => n.className === 'og-total').textContent, '+18');
+	assert.equal(root.filter((n) => n.tag === 'li').length, 4 + 2);
+	assert.deepEqual(sounds, ['line0', 'line1', 'line2', 'line3', 'total', 'seal']);
+	assert.match(root.textContent, /✓ Набей 600 врагов за день/);
+	assert.match(cls(root, 'seal-row').attributes['aria-label'], /Печати 2 из 3/);
+	assert.match(root.textContent, /2\/3/);
+	assert.equal(cls(root, 'bud-res-ready').textContent, '+1');
+	root.find((n) => n.textContent === 'В лавку').click();
+	assert.equal(sounds.at(-1), 'shop');
+	// prefers-reduced-motion: the numbers at once, no timers.
+	const t2 = fakeTimers();
+	renderOgBlock(root, og, { win: { matchMedia: () => ({ matches: true }) }, doc, timers: t2 });
+	assert.equal(t2.q.length, 0);
+	assert.equal(root.find((n) => n.className === 'og-total').textContent, '+18');
+	renderOgBlock(root, null, { doc, win });
+	assert.equal(root.hidden, true);
+});
+
+test('стили лавки и свёртков: телефон во весь экран, 2 колонки, пиксели и reduced-motion', () => {
+	const css = fs.readFileSync(new URL('../public/shop.css', import.meta.url), 'utf8');
+	for (const s of ['@media (max-width: 480px)', 'repeat(2, minmax(0, 1fr))', '100dvh', 'prefers-reduced-motion', 'image-rendering: pixelated']) assert.ok(css.includes(s), s);
+	const bcss = fs.readFileSync(new URL('../public/bundles.css', import.meta.url), 'utf8');
+	for (const s of ['@media (max-width: 480px)', 'prefers-reduced-motion', 'image-rendering: pixelated', '.bundle-scene::backdrop', 'steps(4)']) assert.ok(bcss.includes(s), s);
+	assert.ok(fs.existsSync(new URL('../public/sprites/bundles432.png', import.meta.url)), 'the Codex atlas');
+	const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+	assert.ok(html.includes('href="/shop.css"'));
+	assert.ok(html.includes('href="/bundles.css"'));
+	assert.match(html, /<dialog id="bundle-scene"/, 'the scene is a modal dialog above the shop and the lobby');
+	for (const id of ['lobby-circle', 'circle-board', 'circle-fire', 'circle-laid', 'circle-put', 'circle-open']) assert.ok(html.includes(`id="${id}"`), id);
+	assert.equal((html.match(/data-shop-cases/g) ?? []).length, 2);
+	assert.equal((html.match(/data-open-shop/g) ?? []).length, 2, 'menu and lobby');
+	for (const id of ['shop', 'shop-tabs', 'shop-panel', 'shop-balance', 'over-og']) assert.ok(html.includes(`id="${id}"`), id);
+	assert.match(html, /id="shop-tabs"[^>]*role="tablist"/);
+	assert.match(html, /id="shop-balance"[^>]*role="status"/);
+});

@@ -6,10 +6,16 @@
 import { HEROES, DUOS, MODES, ACH_STATS, mergeAchStats, unlockAgg, unlockedHeroes } from '../public/shared/content.js';
 import { sanitizeCosmetic, cosmeticOwned } from '../public/shared/cosmetics.js';
 import { sanitizeHat, hatOwned } from '../public/shared/hats.js';
+import { sanitizeOwned, sanitizeWear, emptyWear, wearItem, utcDay, payDay, sanitizeOgDay } from '../public/shared/shop.js';
+import { sanitizePity, sanitizeJournal, openBundle, buyBundle, receive, CASES_MAX } from '../public/shared/bundles.js';
+import { applyRun, ensureBoard, swapSlot, sanitizeBudState, emptyBud } from '../public/shared/budniki.js';
+import { veteranGift } from './wallet.js';
 
-// Player objects. 2 (#138): hat counters and the chosen hat. A server of schema 1 drops unknown fields when it saves,
-// so it must not write these objects: it reads a newer schema as read-only (see load) and leaves the player in the browser.
-export const SCHEMA = 2;
+// Player objects. 2 (#138): hat counters and the chosen hat. 3 (#139/#432): the wallet and the Candler's bundles. A server
+// of an older schema drops unknown fields when it saves, so it must not write these objects: it reads a newer schema as
+// read-only (see load) and leaves the player in the browser.
+export const SCHEMA = 3;
+export const PAID_KEEP = 32; // last paid runIds: one run pays once, also from the queue after a failed read
 // The weekly board did not change: it stays readable and writable by older servers.
 export const BOARD_SCHEMA = 1;
 export const BASE_URL = 'https://vibecode.bitrix24.tech/v1';
@@ -59,7 +65,15 @@ export function mergeProgress(a, b) {
 	return { ach, duos: sanitizeDuos([...(a?.duos ?? []), ...(b?.duos ?? [])]) };
 }
 
-export const emptyRecord = (uid) => ({ schema: SCHEMA, uid, ach: sanitizeAch({}), duos: [], migrated: false, runs: 0, updatedAt: 0, cos: null, hat: null });
+// #432: the bundles (cases, pity, journal) and the weekday board (bud, rest, last, hist, past, seals) live next to the
+// wallet; ogDay is the daily cap of огарки. All of it is additive inside schema 3.
+const emptyBag = () => ({ cases: 0, pity: sanitizePity(null), jr: [], ogDay: null, ...emptyBud() });
+const emptyWallet = () => ({ og: 0, own: [], wear: emptyWear(), paid: [], dly: null, gift: null, ...emptyBag() });
+// The seed of a portal user's personal tasks.
+export const budSeed = (uid) => `u:${uid}`;
+export const emptyRecord = (uid) => ({ schema: SCHEMA, uid, ach: sanitizeAch({}), duos: [], migrated: false, runs: 0, updatedAt: 0, cos: null, hat: null, ...emptyWallet(), gift: 0 });
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const runIdOf = (v) => (typeof v === 'string' && v.length > 0 && v.length <= 64 ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : null);
 
 // Reads a stored player object of any known schema; null for garbage.
 export function parseRecord(text, uid) {
@@ -77,10 +91,29 @@ export function parseRecord(text, uid) {
 		cos: sanitizeCosmetic(raw.cos),
 		// #138: additive too; a hat that is no longer opened by the totals is dropped.
 		hat: hatOwned(sanitizeAch(raw.ach), raw.hat) ? sanitizeHat(raw.hat) : null,
+		...parseWallet(raw),
 	};
 }
 
-export const recordJson = (rec) => JSON.stringify({ schema: SCHEMA, uid: rec.uid, ach: rec.ach, duos: rec.duos, migrated: rec.migrated, runs: rec.runs, updatedAt: rec.updatedAt, cos: rec.cos ?? null, hat: rec.hat ?? null });
+// #139: a record of schema 1 or 2 has no wallet: gift null means «the veteran gift is still due» (load()).
+function parseWallet(raw) {
+	if (raw.schema < 3 || typeof raw.og !== 'number') return emptyWallet();
+	const own = sanitizeOwned(raw.own);
+	return {
+		og: intIn(raw.og, 1e9), own, wear: sanitizeWear(raw.wear, own),
+		paid: (Array.isArray(raw.paid) ? raw.paid : []).map(runIdOf).filter(Boolean).slice(-PAID_KEEP),
+		dly: typeof raw.dly === 'string' && DAY_RE.test(raw.dly) ? raw.dly : null, gift: intIn(raw.gift, 1e6),
+		cases: intIn(raw.cases, CASES_MAX), pity: sanitizePity(raw.pity), jr: sanitizeJournal(raw.jr), ogDay: sanitizeOgDay(raw.ogDay),
+		...sanitizeBudState(raw),
+	};
+}
+
+export const recordJson = (rec) => JSON.stringify({
+	schema: SCHEMA, uid: rec.uid, ach: rec.ach, duos: rec.duos, migrated: rec.migrated, runs: rec.runs, updatedAt: rec.updatedAt, cos: rec.cos ?? null, hat: rec.hat ?? null,
+	og: rec.og ?? 0, own: rec.own ?? [], wear: rec.wear ?? emptyWear(), paid: (rec.paid ?? []).slice(-PAID_KEEP), dly: rec.dly ?? null, gift: rec.gift ?? 0,
+	cases: rec.cases ?? 0, pity: rec.pity ?? sanitizePity(null), jr: rec.jr ?? [], ogDay: rec.ogDay ?? null,
+	bud: rec.bud ?? null, rest: rec.rest ?? 0, last: rec.last ?? null, hist: rec.hist ?? [], past: rec.past ?? [], seals: rec.seals ?? 0,
+});
 export const unlockedOf = (rec) => unlockedHeroes(rec.ach);
 
 // ISO 8601 week of a date (UTC): «2026-W46».
@@ -252,7 +285,15 @@ export class ProgressStore {
 				}
 				p.rec = rec;
 				p.failN = 0;
+				// #139: the first read without a wallet: what the old nights saved up, once (gift stays as the amount).
+				if (rec.gift === null) {
+					rec.gift = veteranGift(rec.runs, rec.ach.wins, rec.ach.lords);
+					rec.og += rec.gift;
+					rec.giftNew = rec.gift > 0;
+					this.touch(rec, playerKey(uid));
+				}
 				for (const run of p.pending.splice(0)) this.applyRun(uid, run);
+				for (const pay of p.pays?.splice(0) ?? []) this.applyPay(uid, pay);
 				return rec;
 			} catch (e) {
 				this.fail('read', playerKey(uid), e, p);
@@ -298,6 +339,94 @@ export class ProgressStore {
 			this.touch(rec, playerKey(uid));
 		}
 		return true;
+	}
+
+	// #139/#432: the shop of a portal user on the stored record, by the rules of shared/ (the same as a guest's browser):
+	// wear | open (one bundle alone) | buyCase (a bundle for огарки) | swap (the free swap of a task). {ok, …} or {code}.
+	shop(uid, msg, now = this.now()) {
+		const rec = this.record(uid);
+		if (!rec) return { code: 'wait' };
+		const day = utcDay(now);
+		let r;
+		if (msg.t === 'wear') r = wearItem(rec, msg.slot, msg.id ?? null);
+		else if (msg.t === 'open') r = openBundle(rec, day);
+		else if (msg.t === 'buyCase') r = buyBundle(rec);
+		else if (msg.t === 'swap') {
+			ensureBoard(rec, day, budSeed(uid));
+			r = swapSlot(rec, msg.i, day, budSeed(uid));
+		} else r = { code: 'item' };
+		if (r.ok) this.touch(rec, playerKey(uid));
+		return r;
+	}
+
+	// #432 «Круг у костра»: the bank of a portal user's bundles (server/circle.js).
+	bundleState(uid) {
+		const rec = this.record(uid);
+		return rec ? { own: [...rec.own], pity: { ...rec.pity }, cases: rec.cases } : null;
+	}
+	bundleOpened(uid) {
+		const rec = this.record(uid);
+		if (!rec || !(rec.cases > 0)) return false;
+		rec.cases -= 1;
+		this.touch(rec, playerKey(uid));
+		return true;
+	}
+	// What the circle gave survives a record that is not in memory now (the player left, a failed read): it waits in the
+	// same queue as огарки of a run, keeps the slot alive and is applied once after the read.
+	bundleReceive(uid, content, day, by = null) {
+		if (!this.enabled || !bitrixUid(uid)) return false;
+		const rec = this.record(uid);
+		if (!rec) {
+			const p = this.slot(uid);
+			p.pays ??= [];
+			if (p.pays.length < 50) p.pays.push({ bundle: { content, day, by } });
+			if (!p.loading && !p.failN) this.load(uid).then((r) => r && this.onLoaded?.(uid, r));
+			return null;
+		}
+		receive(rec, content, day, by);
+		this.touch(rec, playerKey(uid));
+		return true;
+	}
+
+	// #139: огарки of one finished run: { runId, n, daily, day }. A runId is paid once (also from the queue after a failed
+	// read); a run without an id pays nothing. The daily challenge pays the first finished attempt of a UTC day.
+	// Returns the balance after the run, or null (not read yet — applied when it comes in; or not paid).
+	payRun(uid, pay) {
+		if (!this.enabled || !bitrixUid(uid)) return null;
+		const p = this.slot(uid);
+		if (!p.rec) {
+			p.pays ??= [];
+			if (p.pays.length < 50) p.pays.push(pay);
+			return null;
+		}
+		return this.applyPay(uid, pay);
+	}
+
+	// One run: огарки up to the daily cap (60 🕯 a UTC day, the daily challenge's seal included), then the weekday board.
+	// Returns {bal, cut, bud} — the balance after the run, how much the cap held back, the board's result (budniki.js
+	// applyRun) — or null (a run without an id, or one already paid).
+	applyPay(uid, pay) {
+		const rec = this.record(uid);
+		if (pay?.bundle) {
+			receive(rec, pay.bundle.content, pay.bundle.day, pay.bundle.by ?? null);
+			this.touch(rec, playerKey(uid));
+			return null;
+		}
+		const id = runIdOf(pay?.runId);
+		if (!id) {
+			this.log.warn?.(`[storage] run without id: no огарки for players/${uid}.json`);
+			return null;
+		}
+		if (rec.paid.includes(id)) return null;
+		rec.paid = [...rec.paid, id].slice(-PAID_KEEP);
+		const day = typeof pay.day === 'string' && DAY_RE.test(pay.day) ? pay.day : utcDay(this.now());
+		const n = pay.daily && rec.dly === day ? 0 : intIn(pay.n, 1000);
+		const paid = payDay(rec, n, day);
+		rec.og = Math.min(1e9, rec.og + paid);
+		if (pay.daily && n > 0) rec.dly = day;
+		const bud = pay.bf ? applyRun(rec, pay.bf, day, budSeed(uid)) : null;
+		this.touch(rec, playerKey(uid));
+		return { bal: rec.og, cut: n - paid, bud };
 	}
 
 	// A run ended for this user: the server's own counts (runAchievements) join the totals. Returns the totals or null.
@@ -454,11 +583,13 @@ export class ProgressStore {
 			started.push(this.write(key));
 		}
 		for (const [uid, p] of this.players) {
-			if (!p.rec && !p.loading && p.refs > 0 && p.failN && now >= p.retryAt) {
+			// #139: queued runs and огарки keep the slot and its retries after the last session left (no loss on release).
+			const queued = p.pending.length > 0 || p.pays?.length > 0;
+			if (!p.rec && !p.loading && (p.refs > 0 || queued) && p.failN && now >= p.retryAt) {
 				this.load(uid).then((rec) => rec && this.onLoaded?.(uid, rec));
 			}
 			const o = this.objects.get(playerKey(uid));
-			if (p.refs === 0 && !p.loading && !p.pending.length && !(o && (o.dirty || o.inflight))) {
+			if (p.refs === 0 && !p.loading && !queued && !(o && (o.dirty || o.inflight))) {
 				this.players.delete(uid);
 				this.objects.delete(playerKey(uid));
 			}
@@ -513,8 +644,26 @@ export function hatMsg(store, uid, msg) {
 }
 
 // `prog` to a client: whether the weekly board is on and, for a portal user whose object is read, the server totals.
-export const progressMsg = (store, rec) => ({
-	t: 'prog', board: store.enabled, srv: !!rec,
-	...(rec ? { ach: rec.ach, duos: rec.duos, mig: rec.migrated, cos: rec.cos ?? null, hat: rec.hat ?? null } : {}),
-});
+// #139: the wallet goes with it: balance, bought, worn, goal, today's deal; `gift` once, right after the veteran gift.
+// #432: the bundles and today's board of a portal user for the client (the board of a weekday is made on first look).
+function bagMsg(rec, day) {
+	ensureBoard(rec, day, budSeed(rec.uid));
+	return {
+		cases: rec.cases ?? 0, seals: rec.seals ?? 0, pity: rec.pity, jr: rec.jr ?? [], ogDay: rec.ogDay ?? null,
+		bud: rec.bud?.day === day ? rec.bud : null, rest: rec.rest ?? 0, last: rec.last ?? null, hist: rec.hist ?? [],
+	};
+}
+
+export function progressMsg(store, rec, now = Date.now()) {
+	const day = utcDay(now);
+	const msg = {
+		t: 'prog', board: store.enabled, srv: !!rec,
+		...(rec ? { ach: rec.ach, duos: rec.duos, mig: rec.migrated, cos: rec.cos ?? null, hat: rec.hat ?? null, og: rec.og ?? 0, own: rec.own ?? [], wear: rec.wear ?? emptyWear(), dly: rec.dly ?? null, day, ...bagMsg(rec, day) } : {}),
+	};
+	if (rec?.giftNew) {
+		msg.gift = { n: rec.gift, runs: rec.runs };
+		rec.giftNew = false;
+	}
+	return msg;
+}
 

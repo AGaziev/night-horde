@@ -1,0 +1,606 @@
+{
+ "palettes": [
+  {
+   "id": "ashen",
+   "name": "Пепельная",
+   "tones": [
+    "#474c5c",
+    "#6c7386",
+    "#9aa1b3",
+    "#c9cdd8"
+   ]
+  },
+  {
+   "id": "copper",
+   "name": "Медная",
+   "tones": [
+    "#5a3524",
+    "#8c5533",
+    "#bd7d4b",
+    "#e2ab78"
+   ]
+  },
+  {
+   "id": "lunar",
+   "name": "Лунная",
+   "tones": [
+    "#5d6370",
+    "#9ba1ae",
+    "#d3d7de",
+    "#f5f3ec"
+   ]
+  },
+  {
+   "id": "blued",
+   "name": "Воронёная",
+   "tones": [
+    "#2a3040",
+    "#323949",
+    "#4b5467",
+    "#a7b6cc"
+   ]
+  },
+  {
+   "id": "dawn",
+   "name": "Рассветная",
+   "tones": [
+    "#6d4a3b",
+    "#ad774d",
+    "#dca76a",
+    "#f6dcae"
+   ],
+   "shimmer": true
+  }
+ ],
+ "items": {
+  "sign_candle": {
+   "name": "Свеча",
+   "rarity": "Копоть",
+   "kind": "sign",
+   "file": "sign_candle.png",
+   "cell": [
+    32,
+    32
+   ],
+   "frames": 1,
+   "fps": 0,
+   "rows": [
+    "native",
+    "ashen",
+    "copper",
+    "lunar",
+    "blued",
+    "dawn",
+    "dawn2"
+   ],
+   "zone": "воск свечи — столбик от фитиля до подсвечника",
+   "zoneShare": 0.44
+  },
+  "sign_key": {
+   "name": "Ключ",
+   "rarity": "Копоть",
+   "kind": "sign",
+   "file": "sign_key.png",
+   "cell": [
+    32,
+    32
+   ],
+   "frames": 1,
+   "fps": 0,
+   "rows": [
+    "native",
+    "ashen",
+    "copper",
+    "lunar",
+    "blued"
+   ],
+   "zone": "ушко ключа (кольцо-головка)",
+   "zoneShare": 0.4,
+   "notIssued": {
+    "dawn": 14.8
+   }
+  },
+  "sign_owl": {
+   "name": "Сова",
+   "rarity": "Свеча",
+   "kind": "sign",
+   "file": "sign_owl.png",
+   "cell": [
+    32,
+    32
+   ],
+   "frames": 1,
+   "fps": 0,
+   "rows": [
+    "native",
+    "copper",
+    "lunar",
+    "dawn",
+    "dawn2"
+   ],
+   "zone": "оперение груди и крыльев ниже лицевого диска",
+   "zoneShare": 0.44,
+   "notIssued": {
+    "ashen": 7.6,
+    "blued": 15.3
+   }
+  },
+  "sign_moon": {
+   "name": "Месяц",
+   "rarity": "Свеча",
+   "kind": "sign",
+   "file": "sign_moon.png",
+   "cell": [
+    32,
+    32
+   ],
+   "frames": 1,
+   "fps": 0,
+   "rows": [
+    "native",
+    "ashen",
+    "copper",
+    "lunar",
+    "blued",
+    "dawn",
+    "dawn2"
+   ],
+   "zone": "тело серпа внутри светлого ободка",
+   "zoneShare": 0.54
+  },
+  "sign_mug": {
+   "name": "Кружка",
+   "rarity": "Свеча",
+   "kind": "sign",
+   "file": "sign_mug.png",
+   "cell": [
+    32,
+    32
+   ],
+   "frames": 1,
+   "fps": 0,
+   "rows": [
+    "native",
+    "ashen",
+    "lunar",
+    "blued",
+    "dawn",
+    "dawn2"
+   ],
+   "zone": "глазурь: светлые полосы корпуса и венчик",
+   "zoneShare": 0.49,
+   "notIssued": {
+    "copper": 12.4
+   }
+  },
+  "sign_lantern": {
+   "name": "Фонарь-череп",
+   "rarity": "Свеча",
+   "kind": "sign",
+   "file": "sign_lantern.png",
+   "cell": [
+    32,
+    32
+   ],
+   "frames": 1,
+   "fps": 0,
+   "rows": [
+    "native",
+    "ashen",
+    "copper",
+    "lunar",
+    "blued",
+    "dawn",
+    "dawn2"
+   ],
+   "zone": "купол черепа над глазницами — «крышка» фонаря под дужкой",
+   "zoneShare": 0.34
+  },
+  "sign_raven": {
+   "name": "Ворон",
+   "rarity": "Звезда",
+   "kind": "sign",
+   "file": "sign_raven.png",
+   "cell": [
+    32,
+    32
+   ],
+   "frames": 2,
+   "fps": 2,
+   "rows": [
+    "native",
+    "copper",
+    "lunar",
+    "dawn",
+    "dawn2"
+   ],
+   "zone": "крыло — сложенное в кадре 1 и поднятое в кадре 2",
+   "zoneShare": 0.44,
+   "notIssued": {
+    "ashen": 7.8,
+    "blued": 14.4
+   }
+  },
+  "sign_clip": {
+   "name": "Скрепка-оберег",
+   "rarity": "Копоть",
+   "kind": "sign",
+   "file": "sign_clip.png",
+   "cell": [
+    32,
+    32
+   ],
+   "frames": 1,
+   "fps": 0,
+   "rows": [
+    "native",
+    "ashen",
+    "copper",
+    "lunar",
+    "blued",
+    "dawn",
+    "dawn2"
+   ],
+   "zone": "бусина и узелок нити на скрепке",
+   "zoneShare": 0.52
+  },
+  "sign_inkwell": {
+   "name": "Чернильница",
+   "rarity": "Копоть",
+   "kind": "sign",
+   "file": "sign_inkwell.png",
+   "cell": [
+    32,
+    32
+   ],
+   "frames": 1,
+   "fps": 0,
+   "rows": [
+    "native",
+    "ashen",
+    "copper",
+    "lunar",
+    "blued",
+    "dawn",
+    "dawn2"
+   ],
+   "zone": "опахало пера",
+   "zoneShare": 0.48
+  },
+  "sign_horseshoe": {
+   "name": "Подкова-гвоздь",
+   "rarity": "Копоть",
+   "kind": "sign",
+   "file": "sign_horseshoe.png",
+   "cell": [
+    32,
+    32
+   ],
+   "frames": 1,
+   "fps": 0,
+   "rows": [
+    "native",
+    "ashen",
+    "copper",
+    "lunar",
+    "blued",
+    "dawn",
+    "dawn2"
+   ],
+   "zone": "подкова без гвоздя",
+   "zoneShare": 0.5
+  },
+  "sign_hourglass": {
+   "name": "Песочные часики",
+   "rarity": "Копоть",
+   "kind": "sign",
+   "file": "sign_hourglass.png",
+   "cell": [
+    32,
+    32
+   ],
+   "frames": 1,
+   "fps": 0,
+   "rows": [
+    "native",
+    "ashen",
+    "copper",
+    "lunar",
+    "blued",
+    "dawn",
+    "dawn2"
+   ],
+   "zone": "песок в колбах",
+   "zoneShare": 0.51
+  },
+  "plate_parchment": {
+   "name": "Пергамент",
+   "rarity": "Копоть",
+   "kind": "plate",
+   "file": "plate_parchment.png",
+   "cell": [
+    96,
+    48
+   ],
+   "frames": 1,
+   "fps": 0,
+   "slice": 12,
+   "rows": [
+    "native",
+    "ashen",
+    "copper",
+    "lunar",
+    "blued",
+    "dawn",
+    "dawn2"
+   ],
+   "zone": "кант и уголки",
+   "zoneShare": 0.29
+  },
+  "plate_iron": {
+   "name": "Кованое железо",
+   "rarity": "Свеча",
+   "kind": "plate",
+   "file": "plate_iron.png",
+   "cell": [
+    96,
+    48
+   ],
+   "frames": 1,
+   "fps": 0,
+   "slice": 12,
+   "rows": [
+    "native",
+    "ashen",
+    "copper",
+    "lunar",
+    "blued",
+    "dawn",
+    "dawn2"
+   ],
+   "zone": "заклёпки и кант",
+   "zoneShare": 0.3
+  },
+  "plate_stars": {
+   "name": "Звёздная ночь",
+   "rarity": "Свеча",
+   "kind": "plate",
+   "file": "plate_stars.png",
+   "cell": [
+    96,
+    48
+   ],
+   "frames": 1,
+   "fps": 0,
+   "slice": 12,
+   "rows": [
+    "native",
+    "ashen",
+    "copper",
+    "lunar",
+    "blued",
+    "dawn",
+    "dawn2"
+   ],
+   "zone": "звёзды и кант",
+   "zoneShare": 0.26
+  },
+  "plate_table": {
+   "name": "Стол при свече",
+   "rarity": "Свеча",
+   "kind": "plate",
+   "file": "plate_table.png",
+   "cell": [
+    96,
+    48
+   ],
+   "frames": 1,
+   "fps": 0,
+   "slice": 12,
+   "rows": [
+    "native",
+    "ashen",
+    "copper",
+    "lunar",
+    "blued",
+    "dawn",
+    "dawn2"
+   ],
+   "zone": "воск свечи в углу и кайма скатерти",
+   "zoneShare": 0.45
+  },
+  "plate_board": {
+   "name": "Доска объявлений",
+   "rarity": "Свеча",
+   "kind": "plate",
+   "file": "plate_board.png",
+   "cell": [
+    96,
+    48
+   ],
+   "frames": 1,
+   "fps": 0,
+   "slice": 12,
+   "rows": [
+    "native",
+    "ashen",
+    "copper",
+    "lunar",
+    "blued",
+    "dawn",
+    "dawn2"
+   ],
+   "zone": "приколотые записки",
+   "zoneShare": 0.5
+  },
+  "plate_dawn": {
+   "name": "Рассветная",
+   "rarity": "Звезда",
+   "kind": "plate",
+   "file": "plate_dawn.png",
+   "cell": [
+    96,
+    48
+   ],
+   "frames": 4,
+   "fps": 4,
+   "slice": 12,
+   "rows": [
+    "native",
+    "ashen",
+    "lunar",
+    "blued"
+   ],
+   "zone": "полоса восхода",
+   "zoneShare": 0.29,
+   "notIssued": {
+    "copper": 14.0,
+    "dawn": 0.0
+   }
+  },
+  "skin_knife_feather": {
+   "name": "Ножи-перья",
+   "rarity": "Пламя",
+   "kind": "skin",
+   "file": "skin_knife_feather.png",
+   "cell": [
+    32,
+    32
+   ],
+   "frames": 4,
+   "fps": 12,
+   "base": "knife",
+   "rows": [
+    "native",
+    "ashen",
+    "copper",
+    "lunar",
+    "blued",
+    "dawn",
+    "dawn2"
+   ],
+   "zone": "опахало пера",
+   "zoneShare": 0.37
+  },
+  "skin_knife_office": {
+   "name": "Канцелярские ножи",
+   "rarity": "Пламя",
+   "kind": "skin",
+   "file": "skin_knife_office.png",
+   "cell": [
+    32,
+    32
+   ],
+   "frames": 4,
+   "fps": 12,
+   "base": "knife",
+   "rows": [
+    "native",
+    "ashen",
+    "copper",
+    "lunar",
+    "blued",
+    "dawn",
+    "dawn2"
+   ],
+   "zone": "корпус-скоба",
+   "zoneShare": 0.54
+  },
+  "skin_bolt_candle": {
+   "name": "Свечные искры",
+   "rarity": "Пламя",
+   "kind": "skin",
+   "file": "skin_bolt_candle.png",
+   "cell": [
+    32,
+    32
+   ],
+   "frames": 4,
+   "fps": 12,
+   "base": "bolt",
+   "rows": [
+    "native",
+    "ashen",
+    "copper",
+    "lunar",
+    "blued",
+    "dawn",
+    "dawn2"
+   ],
+   "zone": "капля воска",
+   "zoneShare": 0.32
+  },
+  "skin_sickle_moon": {
+   "name": "Серп-полумесяц",
+   "rarity": "Пламя",
+   "kind": "skin",
+   "file": "skin_sickle_moon.png",
+   "cell": [
+    32,
+    32
+   ],
+   "frames": 4,
+   "fps": 12,
+   "base": "sickle",
+   "rows": [
+    "native",
+    "ashen",
+    "copper",
+    "lunar",
+    "blued",
+    "dawn",
+    "dawn2"
+   ],
+   "zone": "тело клинка без кромки",
+   "zoneShare": 0.58
+  },
+  "skin_spear_quill": {
+   "name": "Копьё-перо",
+   "rarity": "Пламя",
+   "kind": "skin",
+   "file": "skin_spear_quill.png",
+   "cell": [
+    32,
+    32
+   ],
+   "frames": 4,
+   "fps": 12,
+   "base": "spear",
+   "rows": [
+    "native",
+    "ashen",
+    "copper",
+    "lunar",
+    "blued",
+    "dawn",
+    "dawn2"
+   ],
+   "zone": "опахало пера",
+   "zoneShare": 0.46
+  },
+  "skin_orbit_mug": {
+   "name": "Хоровод кружек",
+   "rarity": "Пламя",
+   "kind": "skin",
+   "file": "skin_orbit_mug.png",
+   "cell": [
+    32,
+    32
+   ],
+   "frames": 4,
+   "fps": 12,
+   "base": "duo_iceblade",
+   "rows": [
+    "native",
+    "ashen",
+    "copper",
+    "lunar",
+    "blued",
+    "dawn",
+    "dawn2"
+   ],
+   "zone": "глазурь кружки",
+   "zoneShare": 0.49
+  }
+ }
+}

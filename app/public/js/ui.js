@@ -551,7 +551,10 @@ export class UI {
 			const li = el('li');
 			const isDirector = horde && p.role === 'director';
 			li.appendChild(isDirector ? el('span', 'director-mark', '☠') : heroMark(p.hero, p.color));
-			li.appendChild(el('span', 'grow', p.name));
+			const name = el('span', '', p.name);
+			li.appendChild(el('span', 'grow')).appendChild(name);
+			// #139: sign, title and plate from «Лавка Свечника», drawn by main.js (shop.js) so ui.js keeps its imports.
+			this.wearLine?.(name, p.wear, li);
 			const hero = HEROES[p.hero];
 			if (isDirector) li.appendChild(el('span', 'tag tag-mode', 'За орду'));
 			else if (hero) li.appendChild(el('span', p.loan ? 'tag tag-loan' : 'tag', p.loan ? `${hero.name} · на одну ночь` : hero.name));
@@ -1380,7 +1383,8 @@ export class UI {
 			const tr = el('tr', s.pid === me ? 'me' : '');
 			const name = el('td');
 			name.appendChild(heroMark(s.hero, s.color || '#90a4ae'));
-			name.appendChild(el('span', '', s.name));
+			const who = name.appendChild(el('span', '', s.name));
+			this.wearLine?.(who, s.wear, null);
 			tr.appendChild(name);
 			tr.appendChild(el('td', '', HEROES[s.hero]?.name || '—'));
 			tr.appendChild(el('td', 'num', String(s.level ?? '—')));
@@ -1392,7 +1396,10 @@ export class UI {
 		// v23: the results card (group, awards, finale, a tab per player) replaces the plain table when the server sent one.
 		this.card = !horde && msg.card && typeof msg.card === 'object' ? msg.card : null;
 		this.cardColors = new Map(stats.map((s) => [s.pid, s.color || '#90a4ae']));
-		const shown = renderResults($('over-card'), this.card, me, this.cardColors);
+		const wear = new Map((Array.isArray(msg.stats) ? msg.stats : []).map((s) => [s.pid, s.wear]));
+		const shown = renderResults($('over-card'), this.card, me, this.cardColors, { wearOf: (pid) => wear.get(pid), wearLine: this.wearLine });
+		// #139: this player's огарки, drawn by main.js (shop.js).
+		this.ogBlock?.($('over-og'), msg);
 		$('over-table').hidden = shown;
 		$('over-share').hidden = !shown;
 		$('over-again').hidden = !isHost;

@@ -9,6 +9,8 @@
 	<link rel="stylesheet" href="/style.css">
 	<link rel="stylesheet" href="/cosmetics.css">
 	<link rel="stylesheet" href="/hats.css">
+	<link rel="stylesheet" href="/shop.css">
+	<link rel="stylesheet" href="/bundles.css">
 </head>
 <body>
 	<canvas id="game" aria-label="Игровое поле"></canvas>
@@ -25,6 +27,7 @@
 			<p id="menu-crown" class="menu-crown" hidden></p>
 			<div class="menu-actions">
 				<button id="menu-create" class="btn btn-primary">Создать комнату</button>
+				<button class="btn btn-ghost shop-open" data-open-shop type="button"><span class="shop-open-coin" aria-hidden="true"></span><span data-shop-balance>0</span> <span class="shop-open-cases"><span class="shop-open-bundle" aria-hidden="true"></span><span data-shop-cases>0</span></span> · Лавка</button>
 				<button class="btn btn-ghost" data-open-run-history>История забегов</button>
 				<button class="btn btn-ghost" data-open-combinations>Комбинации оружия</button>
 				<div class="join-row">
@@ -114,11 +117,35 @@
 			</div>
 			<h2>Игроки <span id="lobby-count" class="muted"></span></h2>
 			<ul id="lobby-players" class="player-list"></ul>
+			<section id="lobby-circle" class="lobby-circle" aria-labelledby="lobby-circle-title" hidden>
+				<div class="circle-head">
+					<h2 id="lobby-circle-title">Круг у костра</h2>
+					<details class="rules-tip" id="circle-rules">
+						<summary aria-label="Правила круга">?</summary>
+						<p class="small">Каждый, кто положил свёрток, выбирает одну вещь из любого свёртка круга — это копия, у хозяина ничего не пропадает. На выбор 15 с; не успели — достаётся вещь из своего свёртка. Свёртки дают будники: три печати — свёрток.</p>
+					</details>
+				</div>
+				<div class="circle-wrap">
+					<div id="circle-board" class="circle-bud"></div>
+					<div class="circle-fireside">
+						<div class="circle-ring">
+							<span id="circle-fire" class="circle-fire" aria-hidden="true"></span>
+							<div id="circle-laid" class="circle-laid" aria-live="polite"></div>
+						</div>
+						<div class="circle-actions">
+							<button id="circle-put" class="btn btn-small" type="button">Положить свёрток</button>
+							<button id="circle-open" class="btn btn-small btn-primary" type="button" hidden>Вскрыть</button>
+						</div>
+						<p id="circle-hint" class="muted small"></p>
+					</div>
+				</div>
+			</section>
 			<div class="lobby-actions">
 				<button id="lobby-ready" class="btn">Готов</button>
 				<button id="lobby-start" class="btn btn-primary" hidden>Начать</button>
 				<button id="lobby-invite" class="btn" hidden>Позвать на игру</button>
 				<button class="btn btn-ghost" data-open-run-history>История забегов</button>
+				<button class="btn btn-ghost shop-open" data-open-shop type="button"><span class="shop-open-coin" aria-hidden="true"></span><span data-shop-balance>0</span> <span class="shop-open-cases"><span class="shop-open-bundle" aria-hidden="true"></span><span data-shop-cases>0</span></span> · Лавка</button>
 			</div>
 			<div id="lobby-countdown" class="lobby-countdown" hidden>
 				<span>До старта <strong id="lobby-countdown-time" role="timer"></strong></span>
@@ -184,6 +211,24 @@
 		</form>
 		<p id="lobby-invite-status" class="muted small" role="status"></p>
 	</dialog>
+
+	<dialog id="shop" class="panel game-dialog shop-dialog" aria-labelledby="shop-title">
+		<header class="game-dialog-head shop-head">
+			<span id="shop-board" class="shop-board" aria-hidden="true"></span>
+			<h2 id="shop-title">Лавка Свечника</h2>
+			<form method="dialog"><button class="btn btn-ghost btn-small">Закрыть</button></form>
+		</header>
+		<div class="shop-bar">
+			<span class="shop-bal"><span class="shop-ico shop-ico-16 shop-coin shop-coin-atlas" aria-hidden="true"></span><b id="shop-balance" role="status" aria-live="polite"></b></span>
+			<span id="shop-note" class="shop-guest small" hidden></span>
+			<span id="shop-deal" class="shop-deal small"></span>
+		</div>
+		<div id="shop-mine" class="shop-mine"></div>
+		<div id="shop-tabs" class="shop-tabs" role="tablist" aria-label="Полки лавки"></div>
+		<div id="shop-panel" class="shop-panel" role="tabpanel"></div>
+	</dialog>
+
+	<dialog id="bundle-scene" class="bundle-scene" aria-label="Свёрток Свечника"></dialog>
 
 	<dialog id="run-history" class="panel game-dialog" aria-labelledby="run-history-title">
 		<header class="game-dialog-head">
@@ -396,6 +441,7 @@
 			<p id="over-sub" class="muted center"></p>
 			<div id="over-unlock" class="over-unlock" hidden></div>
 			<div id="over-hats" class="over-hats" hidden></div>
+			<section id="over-og" class="over-og" aria-label="Огарки за забег" hidden></section>
 			<div id="over-card" class="res" hidden></div>
 			<div id="over-share" class="over-log" hidden>
 				<button id="over-share-text" class="btn btn-small" type="button">Скопировать итоги</button>
