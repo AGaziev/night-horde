@@ -55,10 +55,10 @@ try {
 			pages.push(p);
 			return p;
 		};
-		const shot = async (p, name) => {
+		const shot = async (p, name, full = false) => {
 			await wait(700);
 			const file = `${prefix}-${name}-${vname}.png`;
-			await p.screenshot({ path: path.join(out, file) });
+			await p.screenshot({ path: path.join(out, file), fullPage: full });
 			texts[file] = await p.evaluate(() => {
 				// Hidden for the eye, kept for the screen reader (clip-path: inset(50%)): not seen text.
 				const srOnly = (n) => { for (; n; n = n.parentElement) if (getComputedStyle(n).clipPath === 'inset(50%)') return true; return false; };
@@ -120,42 +120,51 @@ try {
 			await seat.first().click();
 			await shot(A, '03-closeup-other');
 		}
-		// Check frames (#453 review): every hero sitting with a hat at ×3 (the resting frame), then every frame of the
-		// sitting sheet with the hat at ×2 — the hat must sit on the head in all of them.
-		if (viewport.width >= 1000) for (const [name, scale, all] of [['04-heroes-sit', 3, false], ['05-heroes-sit-frames', 2, true]]) {
-			await A.evaluate(async ({ scale, all }) => {
+		// Check frames (#453 review, #468 rule): every sitting hero in every hat at ×2 (the resting frame), the rule of the pair
+		// under it; then every frame of the sitting sheet at ×2 with one hat each — the hat sits on the head in all of them.
+		if (viewport.width >= 1000) for (const [name, all] of [['04-heroes-hats', false], ['05-heroes-sit-frames', true]]) {
+			await A.evaluate(async ({ all }) => {
 				const { heroFigure } = await import('/js/camp.js');
 				const { HEROES } = await import('/shared/content.js');
 				const { HATS } = await import('/shared/hats.js');
 				const { sprites } = await import('/js/sprites.js');
 				const hats = Object.keys(HATS), colors = ['#4fc3f7', '#ff8a65', '#aed581', '#ba68c8', '#ffd54f', '#4db6ac', '#f06292', '#90a4ae'];
+				const RULE = { full: 'целиком', part: 'на убор', cover: 'накрывает', float: 'парит', no: 'нет' };
 				document.getElementById('check-sheet')?.remove();
 				const box = document.createElement('div');
 				box.id = 'check-sheet';
-				box.style.cssText = 'position:fixed;inset:0;z-index:999;background:#0c0f0d;display:grid;align-content:start;gap:4px;padding:8px;'
-					+ `grid-template-columns:repeat(${all ? 5 : 4},1fr);font:16px Georgia;color:#efe3cc`;
+				box.style.cssText = 'position:absolute;left:0;top:0;right:0;min-height:100vh;z-index:999;background:#0c0f0d;display:grid;'
+					+ `align-content:start;gap:2px 4px;padding:8px;grid-template-columns:120px repeat(${all ? 4 : hats.length},1fr);`
+					+ 'font:15px Georgia;color:#efe3cc';
+				const label = (t) => { const l = document.createElement('div'); l.textContent = t; l.style.alignSelf = 'center'; box.append(l); };
+				const figure = (hero, i, hat, k, note) => {
+					const fig = heroFigure(hero, colors[i], hat, new Map([[hero, k]]));
+					const cell = document.createElement('div');
+					cell.style.cssText = 'display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:150px';
+					const img = new Image();
+					img.src = fig?.url ?? '';
+					img.style.cssText = `width:${(fig?.w ?? 0) * 2}px;height:${(fig?.h ?? 0) * 2}px;image-rendering:pixelated`;
+					cell.append(img);
+					const l = document.createElement('div');
+					l.textContent = note;
+					l.style.cssText = 'font-size:13px;color:#a89a80';
+					cell.append(l);
+					box.append(cell);
+				};
 				Object.keys(HEROES).forEach((hero, i) => {
 					const s = sprites.get('sit_' + hero);
-					const frames = all ? [...Array(s?.frames ?? 1).keys()] : [1];
-					for (const [j, hat] of (all ? [hats[i % hats.length]] : [hats[i % hats.length]]).entries()) {
-						if (all) { const l = document.createElement('div'); l.textContent = `${hero} · ${hat}`; l.style.alignSelf = 'center'; box.append(l); }
-						for (const k of frames) {
-							const fig = heroFigure(hero, colors[i], hat, new Map([[hero, k]]));
-							const cell = document.createElement('div');
-							cell.style.cssText = 'display:flex;flex-direction:column;align-items:center;justify-content:flex-end';
-							const img = new Image();
-							img.src = fig?.url ?? '';
-							img.style.cssText = `width:${(fig?.w ?? 0) * scale}px;height:${(fig?.h ?? 0) * scale}px;image-rendering:pixelated`;
-							cell.append(img);
-							if (!all) { const l = document.createElement('div'); l.textContent = `${hero} · ${hat}${s ? '' : ' · стоя'}`; cell.append(l); }
-							box.append(cell);
-						}
-						void j;
+					if (all) {
+						const hat = hats[i % hats.length];
+						label(`${hero} · ${hat}`);
+						for (let k = 0; k < (s?.frames ?? 1); k++) figure(hero, i, hat, k, `кадр ${k}`);
+					} else {
+						label(hero);
+						for (const hat of hats) figure(hero, i, hat, 1, `${hat} · ${RULE[s?.hatSit?.[hat]?.rule] ?? 'старая точка'}`);
 					}
 				});
 				document.body.append(box);
-			}, { scale, all });
-			await shot(A, name);
+			}, { all });
+			await shot(A, name, true);
 		}
 		for (const p of pages) await p.context().close();
 	}

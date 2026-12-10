@@ -577,6 +577,33 @@
 	font: 500 17px/1.25 var(--camp-font);
 }
 #screen-lobby.camp .camp-rule[hidden] { display: none; }
+/* The ember (components.md, «Пояснения по запросу»): on a touch screen every element with a rule on request shows a
+   6×6 wax square in its upper left corner — «here is an explanation»; a mouse and the keyboard do without it. */
+@media (pointer: coarse) {
+	#screen-lobby.camp .camp-conds-row[aria-haspopup],
+	#screen-lobby.camp .camp-socket[aria-haspopup],
+	#screen-lobby.camp .hero-card.locked,
+	#screen-lobby.camp .hero-card.taken,
+	#screen-lobby.camp .hat-btn.hat-locked,
+	#screen-lobby.camp .cos-btn.cos-locked { position: relative; }
+	#screen-lobby.camp .camp-conds-row[aria-haspopup]::after,
+	#screen-lobby.camp .camp-socket[aria-haspopup]::after,
+	#screen-lobby.camp .hero-card.locked::after,
+	#screen-lobby.camp .hero-card.taken::after,
+	#screen-lobby.camp .hat-btn.hat-locked::after,
+	#screen-lobby.camp .cos-btn.cos-locked::after {
+		content: '';
+		position: absolute;
+		z-index: 2;
+		top: 1px;
+		left: 1px;
+		width: 6px;
+		height: 6px;
+		background: var(--wax);
+		outline: 2px solid var(--outline);
+		pointer-events: none;
+	}
+}
 #screen-lobby.camp .camp-rule:focus-visible { outline: 2px solid var(--ash); outline-offset: 2px; }
 #screen-lobby.camp .camp-rule-text { flex: 1; display: grid; gap: 2px; margin: 0; }
 #screen-lobby.camp .camp-rule-line:first-child { font-weight: 700; }

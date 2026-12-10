@@ -37,7 +37,10 @@ export function heroFigure(hero, color, hat, sit, doc = document) {
 	if (figures.has(key)) return figures.get(key);
 	const s = sprites.tinted(id, color);
 	if (!s) return null;
-	const hs = hat && s.hat ? sprites.get('hat_' + hat) : null;
+	// A sitting hero dresses by the rule of #468 (hats-sit.json of #452): its own sheet and point per pair, «no» — no hat
+	// (the native headgear stays); without a record — the standing hat on the old point.
+	const fit = id !== hero && hat ? s.hatSit?.[hat] : null;
+	const hs = fit ? (fit.rule === 'no' ? null : sprites.get(fit.sheet)) : hat && s.hat ? sprites.get('hat_' + hat) : null;
 	const pad = 64;
 	const c = mk(doc, 'canvas');
 	c.width = s.cw + pad * 2;
@@ -45,9 +48,10 @@ export function heroFigure(hero, color, hat, sit, doc = document) {
 	const ctx = c.getContext('2d', { willReadFrequently: true });
 	ctx.imageSmoothingEnabled = false;
 	const x = pad + s.ax, y = pad + s.ay;
-	const pts = hat === 'halo' && s.hatHalo ? s.hatHalo : s.hat;
+	const pts = fit ? fit.points : hat === 'halo' && s.hatHalo ? s.hatHalo : s.hat;
 	const p = hs && (pts?.[k] ?? pts?.[0]);
-	const drawHat = () => p && blit(ctx, hs, 0, x + p[0] - s.ax, y + p[1] - s.ay, 1, false);
+	// The sitting hats move with the hero: the same frame; the standing ones keep their first frame.
+	const drawHat = () => p && blit(ctx, hs, fit ? Math.min(k, hs.frames - 1) : 0, x + p[0] - s.ax, y + p[1] - s.ay, 1, false);
 	if (hat === 'halo') drawHat();
 	blit(ctx, s, k, x, y, 1, false);
 	if (hat !== 'halo') drawHat();

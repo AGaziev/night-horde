@@ -12,7 +12,7 @@ import { MAX_PLAYERS, HEROES } from '../public/shared/content.js';
 // ui_key.json. The pure parts are checked here; the browser frames are pm/lobby453-browser.mjs (qa-evidence/453).
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
 const artSource = read('../public/js/camp-art.js');
-const { sheetVars, sitSheets, sitFromAtlas, UI_SCALE } = await import('data:text/javascript;base64,' + Buffer.from(artSource).toString('base64'));
+const { sheetVars, sitSheets, sitFromAtlas, hatsSit, HAT_RULES, UI_SCALE } = await import('data:text/javascript;base64,' + Buffer.from(artSource).toString('base64'));
 const html = read('../public/index.html');
 const css = read('../public/camp.css').replace(/\/\*[\s\S]*?\*\//g, '');
 const key = JSON.parse(read('../public/sprites/ui_key.json'));
@@ -180,24 +180,73 @@ test('the sitting poses of #452 come from ui.json and hat-anchors-sit.json witho
 	assert.deepEqual(sitFromAtlas({ other: {} }, anchors), {});
 });
 
-test('a worn hat sits on the head of every sitting hero in every frame (#453: «шапки летают»)', () => {
+test('the sitting hats of #452 by the rule of #468: hats-sit.json is read without code, bad records left out', () => {
+	const json = {
+		cell: [32, 32], frames: 4, anchor: [16, 30],
+		hats: { crown: { file: 'hat_crown_sit.png', mount: 'hat_crown_sit_mount.png' }, halo: { file: '../x.png', mount: null } },
+		place: {
+			witch: { crown: { rule: 'part', sheet: 'mount', points: [[1, 2], [1, 2], [1, 2], [1, 2]] }, feather: { rule: 'no', points: [] } },
+			knight: { crown: { rule: 'over', sheet: 'base', points: [[1, 2]] }, halo: { rule: 'float', sheet: 'base', points: [['a', 1]] } },
+		},
+	};
+	const fit = hatsSit(json);
+	assert.deepEqual(fit.sheets, [{ id: 'hatsit_crown', file: 'hat_crown_sit.png' }, { id: 'hatsit_crown_mount', file: 'hat_crown_sit_mount.png' }]);
+	assert.deepEqual(fit.place, {
+		witch: { crown: { rule: 'part', sheet: 'hatsit_crown_mount', points: json.place.witch.crown.points }, feather: { rule: 'no', sheet: 'hatsit_feather', points: [] } },
+	}, 'unknown rule and broken points are left out');
+	assert.deepEqual(hatsSit(null).place, {});
+	assert.deepEqual(HAT_RULES, ['full', 'part', 'cover', 'float', 'no']);
+});
+
+// The real data: every hero × hat × frame of the lobby, drawn as camp.js draws it (hat anchor on the point in the cell).
+test('every sitting hero wears every hat on its head in every frame: no stack in the air, the halo floats close (#453, #468)', () => {
 	const ui = JSON.parse(read('../public/sprites/ui.json'));
-	const anchors = JSON.parse(read('../public/sprites/hat-anchors-sit.json'));
-	const sheets = sitFromAtlas(ui, anchors);
+	const fit = hatsSit(JSON.parse(read('../public/sprites/hats-sit.json')));
+	const heroes = sitFromAtlas(ui, null);
+	const png = (f) => decodePng(fs.readFileSync(new URL('../public/sprites/' + f, import.meta.url)));
+	const hatPng = Object.fromEntries(fit.sheets.map(({ id, file }) => [id, png(file)]));
+	const hats = ['banner', 'crown', 'feather', 'halo', 'hood', 'horns'];
+	let worn = 0;
 	for (const hero of Object.keys(HEROES)) {
-		const e = sheets[hero];
-		assert.ok(e, hero);
-		const { width, px } = decodePng(fs.readFileSync(new URL('../public/sprites/' + e.file, import.meta.url)));
-		const solid = (x, y) => x >= 0 && y >= 0 && y < e.cell[1] && px[(y * width + x) * 4 + 3] > 127;
-		for (let k = 0; k < e.frames; k++) {
-			const [hx, hy] = e.hat[k];
-			const ox = k * e.cell[0];
-			// The head is right under the point (within 2 px down, 2 px aside): the hat does not hang in the air.
-			let touch = false;
-			for (let dy = 0; dy <= 2 && !touch; dy++) for (let dx = -2; dx <= 2 && !touch; dx++) touch = solid(ox + hx + dx, hy + dy);
-			assert.ok(touch, `${hero} frame ${k}: the hat point [${hx}, ${hy}] hangs in the air`);
+		const e = heroes[hero];
+		const body = png(e.file);
+		const [cw, ch] = e.cell;
+		const solid = (k, x, y) => x >= 0 && y >= 0 && x < cw && y < ch && body.px[(y * body.width + k * cw + x) * 4 + 3] > 127;
+		for (const hat of hats) {
+			const p = fit.place[hero]?.[hat];
+			assert.ok(p, `${hero} × ${hat}: a rule`);
+			if (p.rule === 'no') continue;
+			assert.equal(p.points.length, e.frames, `${hero} × ${hat}: a point per frame`);
+			const sheet = hatPng[p.sheet];
+			assert.ok(sheet, p.sheet);
+			for (let k = 0; k < e.frames; k++) {
+				const [px0, py0] = p.points[k];
+				const ox = px0 - fit.anchor[0], oy = py0 - fit.anchor[1];
+				let touch = 0, lowest = -1;
+				const cols = new Set();
+				for (let y = 0; y < fit.cell[1]; y++) for (let x = 0; x < fit.cell[0]; x++) {
+					if (sheet.px[(y * sheet.width + k * fit.cell[0] + x) * 4 + 3] <= 127) continue;
+					const X = ox + x, Y = oy + y;
+					if (Y > lowest) lowest = Y;
+					cols.add(X);
+					// Touches: the hat pixel is on the hero or right above one.
+					if (solid(k, X, Y) || solid(k, X, Y + 1)) touch++;
+				}
+				assert.ok(lowest >= 0, `${hero} × ${hat} frame ${k}: the hat is drawn`);
+				if (p.rule === 'float') {
+					// The halo: over the head, not on it, at most 4 px of art above the hero under it (its own columns: the
+					// spear of the spearmaiden is higher and aside).
+					let top = ch;
+					for (const x of cols) for (let y = 0; y < top; y++) if (solid(k, x, y)) { top = y; break; }
+					const gap = top - lowest - 1;
+					assert.ok(gap >= 1 && gap <= 4, `${hero} × halo frame ${k}: ${gap} px above the head`);
+				} else assert.ok(touch >= 2, `${hero} × ${hat} frame ${k} (${p.rule}): hangs in the air`);
+				worn++;
+			}
 		}
 	}
+	// 48 pairs × 4 frames, 8 pairs «no» by the rule of #468.
+	assert.equal(worn, (48 - 8) * 4);
 });
 
 test('the lobby markup keeps every control and adds the camp', () => {
@@ -239,6 +288,11 @@ test('rules on request: every socket and the room conditions open a note; the no
 	assert.match(html, /id="camp-pick" class="camp-pick" role="dialog"/);
 	assert.match(html, /id="camp-pick-close"[^>]*aria-label="Закрыть"/);
 	assert.match(main, /!document\.querySelector\('\.camp-rule:not\(\[hidden\]\)'\)/);
+	// The ember on a touch screen marks every element with a rule (components.md): 6×6 wax, upper left.
+	const ember = css.slice(css.indexOf('@media (pointer: coarse)'));
+	for (const sel of ['.camp-conds-row[aria-haspopup]::after', '.camp-socket[aria-haspopup]::after', '.hero-card.locked::after',
+		'.hero-card.taken::after', '.hat-btn.hat-locked::after', '.cos-btn.cos-locked::after']) assert.ok(ember.includes(sel), sel);
+	assert.match(ember, /width: 6px;\s*height: 6px;\s*background: var\(--wax\);/);
 	// Hero buttons keep their names: the chosen one is pressed, a closed one says so in words.
 	assert.match(ui, /card\.setAttribute\('aria-pressed', String\(hid === id\)\)/);
 	assert.match(ui, /el\('span', 'hero-sr', ', закрыт'\)/);
