@@ -5,7 +5,7 @@ import {
 	SEATS, SHELF, SEAT_SPOTS, seatTable, shelfOf, plateOf, readyCount, seatLabel, nextSeated, swipeDir, arrivals,
 	scaleFor, seatScales,
 } from '../public/shared/camp.js';
-import { MAX_PLAYERS } from '../public/shared/content.js';
+import { MAX_PLAYERS, HEROES } from '../public/shared/content.js';
 
 // #453 «Ночной лагерь»: the lobby as a camp fire with eight places, a closeup with the shelf of things, Codex art from
 // ui_key.json. The pure parts are checked here; the browser frames are pm/lobby453-browser.mjs (qa-evidence/453).
@@ -114,6 +114,18 @@ test('the sitting poses of #452 come from ui.json and hat-anchors-sit.json witho
 	});
 	assert.equal(sit.witch.hat, undefined, 'no anchors — no hat point, the hat is not drawn');
 	assert.deepEqual(sitFromAtlas(null, null), {});
+	// The sheets of #452 in the game: every hero sits, strips match the cell, a hat point for every frame.
+	const real = sitFromAtlas(JSON.parse(read('../public/sprites/ui.json')), JSON.parse(read('../public/sprites/hat-anchors-sit.json')));
+	assert.deepEqual(Object.keys(real).sort(), Object.keys(HEROES).sort());
+	for (const [hero, e] of Object.entries(real)) {
+		for (const file of [e.file, e.mask]) {
+			const png = fs.readFileSync(new URL('../public/sprites/' + file, import.meta.url));
+			assert.equal(png.readUInt32BE(16), e.cell[0] * e.frames, file);
+			assert.equal(png.readUInt32BE(20), e.cell[1], file);
+		}
+		assert.equal(e.hat.length, e.frames, hero);
+		assert.ok(e.pose < e.frames, hero);
+	}
 	assert.deepEqual(sitFromAtlas({ other: {} }, anchors), {});
 });
 
