@@ -282,7 +282,7 @@ export const FINALE = {
 	},
 	// × the regular final-boss hp, index = players − 1 (the last one for bigger groups)
 	// v43 (#42): the packs no longer eat the group's damage — 2–4 players get a lighter Lord at night.
-	hpMul: { night: [2.1, 1.35, 1.1, 1.2], lunch: [1.8, 1, 1, 0.85] }, // #151 wave 2: solo 2.5 → 2.1 (lunch 1.8), lunch fours 1 → 0.85
+	hpMul: { night: [2.1, 1.2, 1.1, 1.2], lunch: [1.8, 1, 1, 0.85] }, // #151 wave 2: solo 2.5 → 2.1 (lunch 1.8), night pair 1.35 → 1.2, lunch fours 1 → 0.85
 	// v43 (#42 review): the pair ×1.45 (a wave 47, darkness 42 vs 100–140 hp — still three hits to fall).
 	dmgMul: [0.8, 1.2, 1.1, 1],   // the Lord's hits in the finale (lever); #151 wave 2: solo 1 → 0.8, pair 1.45 → 1.2 (no Ward weapon)
 	// …× this by mode, so his wave stays ≤ 49 for every group (two waves do not down a 100-hp hero): three at lunch have the
