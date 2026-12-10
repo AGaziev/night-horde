@@ -5553,7 +5553,7 @@ export class Room {
 				const thrown = this.throwBombs(h, n, L.fuse, lobKind, (x, y) => ({
 					x, y, r: L.radius * areaMul * bigMul, pdmg: 0, edmg: dmg, owner: h, src, burn: id === 'bomb' ? BOMB_BURN : null,
 					kind: lobKind === 0 ? 0 : lobKind === 1 ? 6 : 4,
-					then: lobKind === 1 ? (b) => this.firePool(h, b, L, damageScale) : lobKind === 2 ? (b) => this.iceBurst(h, b, L) : null,
+					then: lobKind === 1 ? (b) => this.firePool(h, b, L, dmgMul, damageScale, src) : lobKind === 2 ? (b) => this.iceBurst(h, b, L, src) : null,
 				}), cross);
 				w.t = thrown ? L.cd * cdMul : 0.2;
 				return;
@@ -6760,17 +6760,20 @@ export class Room {
 		return true;
 	}
 
-	firePool(h, b, L, damageScale) {
+	// #403: the pool lands after the fuse, when Отзвук has already restored the hero's multiplier and SRC, so the cast
+	// passes its own multiplier and source in.
+	firePool(h, b, L, dmgMul, damageScale, src) {
+		const share = src.echo ? HERO_VERBS.witch.damage : 1;
 		const z = {
-			id: this.nextId++, owner: h, x: b.x, y: b.y, r: b.r * 0.9, life: L.pool * h.mods.durMul, dmg: L.poolDmg * h.mods.dmgMul * damageScale,
-			tick: L.tick, t: 0, slow: h.trait.puddleSlow, src: SRC.molotov, wet: true, burn: L.poolDmg * MOLOTOV_BURN * damageScale, burnDur: 1.5,
+			id: this.nextId++, owner: h, x: b.x, y: b.y, r: b.r * 0.9, life: L.pool * h.mods.durMul, dmg: L.poolDmg * dmgMul,
+			tick: L.tick, t: 0, slow: h.trait.puddleSlow, src, wet: true, burn: L.poolDmg * MOLOTOV_BURN * damageScale * share, burnDur: 1.5,
 		};
 		this.puddles.push(z);
 		this.fx.push(['zk', z.id, 1]);
 	}
 
 	// Freeze everyone in the blast; 0.5 s later the frozen ones shatter into shards around them.
-	iceBurst(h, b, L) {
+	iceBurst(h, b, L, src) {
 		const frozen = [];
 		const dur = L.freeze * h.mods.ctrlMul * h.mods.durMul;
 		for (const e of this.grid.query(b.x, b.y, b.r + MAX_ENEMY_R, this.q3)) {
@@ -6785,7 +6788,7 @@ export class Room {
 				this.fx.push(['shard', Math.round(f.x), Math.round(f.y)]);
 				for (const e of this.grid.query(f.x, f.y, L.shardR + MAX_ENEMY_R, this.q3)) {
 					const rr = L.shardR + e.r * 0.5;
-					if (!e.dead && dist2(e.x, e.y, f.x, f.y) < rr * rr) this.hurtEnemy(e, shard, h, SRC.icebomb);
+					if (!e.dead && dist2(e.x, e.y, f.x, f.y) < rr * rr) this.hurtEnemy(e, shard, h, src);
 				}
 			}
 		});

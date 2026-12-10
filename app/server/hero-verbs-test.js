@@ -264,3 +264,38 @@ test('Отзвук: the double repeats every own weapon at 20% and no foreign on
 		assert.ok(bad.length < hits.echo.length / 2, `${id}: echo ${[...new Set(bad)].slice(0, 4)} vs own ${[...new Set(hits.own)].slice(0, 4)}`);
 	}
 });
+
+// #403 CEO review: the deferred parts of a bomb duo (Коктейль's fire pool, Ледяная граната's shards) keep the cast's
+// damage multiplier and source, so the double's share stays 20% and its damage is credited to the verb.
+test('Отзвук: Коктейль pool and Ледяная граната shards of the double stay at 20% and count as the verb', () => {
+	const share = HERO_VERBS.witch.damage;
+	for (const id of ['molotov', 'icebomb']) {
+		const { r, h } = room('witch');
+		for (let i = 0; i < 2 * TICK_HZ; i++) { h.x = i * 2; h.movedT = r.time; r.tick(dt); }
+		h.weapons.set(id, { lvl: 3, t: 0, parts: DUOS[id].parts.map((p) => ({ id: p, lvl: 3, t: 0 })) });
+		const d = doublePos(r, h);
+		for (const x of [h.x + 60, d.x + 60]) for (let k = 0; k < 4; k++) foe(r, x + (k % 2) * 10, (k >> 1) * 10);
+		const hits = { own: [], echo: [] };
+		const hurt = r.hurtEnemy.bind(r);
+		r.hurtEnemy = (e, dmg, by, src) => {
+			if (by === h && src?.weapon) (src.echo ? hits.echo : hits.own).push([src.weapon, dmg]);
+			return hurt(e, dmg, by, src);
+		};
+		const pools = [];
+		const push = r.puddles.push.bind(r.puddles);
+		r.puddles.push = (...z) => { pools.push(...z); return push(...z); };
+		for (let i = 0; i < 2 * TICK_HZ; i++) { h.movedT = r.time; r.tick(dt); }
+		const own = new Set(hits.own.map(([w, v]) => w + Math.round(v * share * 100)));
+		const bad = hits.echo.filter(([w, v]) => !own.has(w + Math.round(v * 100)));
+		assert.ok(hits.echo.length >= 2, `${id}: the double hit (${hits.echo.length})`);
+		assert.deepEqual(bad, [], `${id}: every echo hit is 20% of an own hit; own ${JSON.stringify(hits.own.slice(0, 6))}`);
+		if (id === 'molotov') {
+			const mine = pools.filter((z) => z.owner === h);
+			const echo = mine.filter((z) => z.src.echo), orig = mine.filter((z) => !z.src.echo);
+			assert.ok(echo.length && orig.length, `both throw a pool (${orig.length}/${echo.length})`);
+			assert.ok(Math.abs(echo[0].dmg - orig[0].dmg * share) < 1e-9, `pool ${echo[0].dmg} vs ${orig[0].dmg}`);
+			assert.ok(Math.abs(echo[0].burn - orig[0].burn * share) < 1e-9, `burn ${echo[0].burn} vs ${orig[0].burn}`);
+			assert.equal(orig[0].dmg, DUOS.molotov.levels[2].poolDmg * h.mods.dmgMul, 'the witch\'s own pool is unchanged');
+		}
+	}
+});
