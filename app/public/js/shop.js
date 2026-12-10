@@ -133,7 +133,7 @@ export function renderOgBlock(root, og, { balance = null, goal = null, day = utc
 }
 
 // The wallet, the shop dialog and its buttons. store: localStorage-like {get, set}; sound: Sound; toast(text, kind).
-export function setupShop({ net, store, sound = null, toast = () => {}, getName = () => '', inRun = () => false, doc = document, win = window, timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) } }) {
+export function setupShop({ net, store, sound = null, toast = () => {}, getName = () => '', inRun = () => false, now = () => Date.now(), doc = document, win = window, timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) } }) {
 	const $ = (id) => doc.getElementById(id);
 	const dialog = $('shop');
 	const readGuest = () => {
@@ -145,10 +145,12 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 			return { og: 0, own: [], wear: emptyWear(), goal: null };
 		}
 	};
-	const st = { srv: false, w: readGuest(), day: utcDay(), deal: null, tab: 'title', confirm: null, confirmTimer: null, pendingBuy: null };
+	const st = { srv: false, w: readGuest(), day: null, deal: null, tab: 'title', confirm: null, confirmTimer: null, pendingBuy: null };
 	const listeners = new Set();
-	const today = () => st.day || utcDay();
-	const deal = () => st.deal ?? dealFor(today());
+	// #139: the day comes from the clock on every use: a tab left open past UTC midnight moves to the new day.
+	// The server's day and deal count only while they are today's.
+	const today = () => utcDay(now());
+	const deal = () => (st.deal && st.day === today() ? st.deal : dealFor(today()));
 	const saveGuest = () => { if (!st.srv) store.set('nh.og', JSON.stringify(st.w)); };
 
 	function changed() {

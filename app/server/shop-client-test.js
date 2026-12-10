@@ -139,6 +139,26 @@ test('гость: витрина, покупка в два нажатия, «н�
 	assert.equal(shop.over({ runId: 'x', stats: [] }, 7), null, 'a director or spectator has no block');
 });
 
+test('гость: вкладка открыта через полночь UTC — испытание дня платит в каждый из двух дней, повтор нет', async () => {
+	const { setupShop } = await load();
+	const { doc } = setupDom();
+	let now = Date.parse('2026-12-10T23:50:00Z');
+	const store = memStore({ 'nh.og': JSON.stringify({ og: 0 }) });
+	const shop = setupShop({ net: { send() {} }, store, now: () => now, doc, win, timers: fakeTimers() });
+	shop.prog({ srv: false, day: '2026-12-10', deal: dealFor('2026-12-10') });
+	const over = (runId, n) => ({ runId, daily: { day: 'x' }, stats: [{ pid: 7, og: { n, lines: [{ k: 'life', label: 'Дожили', v: n }] } }] });
+	assert.equal(shop.over(over('a', 20), 7).balance, 20, 'day 1 pays');
+	now = Date.parse('2026-12-11T00:20:00Z');
+	const next = shop.over(over('b', 30), 7);
+	assert.equal(next.og.n, 30, 'the first daily result of the new UTC day is not marked as paid');
+	assert.equal(next.balance, 50, 'day 2 pays in the same tab');
+	assert.equal(shop.over(over('b', 30), 7).balance, 50, 'the same result again pays nothing');
+	const third = shop.over(over('c', 30), 7);
+	assert.equal(third.og.lines[0].k, 'dailyPaid');
+	assert.equal(third.balance, 50, 'a second attempt of day 2 pays nothing');
+	assert.equal(shop.day(), '2026-12-11', 'the shop moved to the new day');
+});
+
 test('игрок портала: кошелёк с сервера, покупка шлёт только id, подарок ветерану', async () => {
 	const { setupShop } = await load();
 	const { doc, byId } = setupDom();
