@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Мета-прогрессия вокруг свёртков — Ночная орда</title>
+<style>
+:root {
+	color-scheme: dark;
+	--page: #0b0b0b; --surface: #191919; --card: #141414; --ink: #efefef; --ink2: #9c9c9c; --grid: #303030; --axis: #474747;
+	--ring: rgba(255,255,255,0.10); --plan: #338ced; --base: #e76624; --take: #338ced; --later: #00a888; --no: #9c9c9c;
+	--ember: #f2a03d;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1180px; margin: 0 auto; padding: 32px 20px 64px; }
+h1 { font: 600 30px/1.2 Georgia, "Times New Roman", serif; margin: 0 0 6px; overflow-wrap: anywhere; }
+.chart { overflow-x: auto; }
+@media (max-width: 600px) { h1 { font-size: 24px; } main { padding: 20px 14px 48px; } .card dl { grid-template-columns: 1fr; } .card dt { margin-top: 4px; } }
+h1 span { color: var(--ember); }
+h2 { font: 600 21px/1.3 Georgia, serif; margin: 44px 0 6px; }
+.sub { color: var(--ink2); margin: 0 0 18px; }
+a { color: #7fb6f5; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)); gap: 12px; margin-top: 20px; }
+.tile { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; padding: 14px 16px; }
+.tile b { display: block; font-size: 28px; font-weight: 600; }
+.tile span { color: var(--ink2); font-size: 13px; }
+.legend { display: flex; gap: 18px; flex-wrap: wrap; color: var(--ink2); font-size: 13px; margin: 8px 0 12px; }
+.legend i { display: inline-block; width: 22px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 6px; }
+.legend i.dash { border-top-style: dashed; }
+.legend i.dot { width: 10px; height: 10px; border-radius: 50%; border: none; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 12px; }
+.mini { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; padding: 12px 12px 6px; position: relative; }
+.mini h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.mini .meta { color: var(--ink2); font-size: 12px; margin-bottom: 4px; }
+.mini svg, .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; padding: 16px; position: relative; }
+.tip { position: absolute; pointer-events: none; background: #262626; border: 1px solid var(--ring); border-radius: 6px; padding: 6px 9px; font-size: 12px; white-space: nowrap; display: none; z-index: 5; box-shadow: 0 4px 14px rgba(0,0,0,.5); }
+.tip b { font-weight: 600; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 14px; }
+.card { background: var(--card); border: 1px solid var(--ring); border-radius: 12px; padding: 16px 18px; border-top: 3px solid var(--no); }
+.card.take { border-top-color: var(--take); } .card.later { border-top-color: var(--later); } .card.base { border-top-color: var(--ember); }
+.card h3 { margin: 0 0 2px; font: 600 18px/1.3 Georgia, serif; }
+.card .badge { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 99px; background: #262626; color: var(--ink2); margin-bottom: 8px; }
+.card .fant { font-style: italic; color: #d9cbb4; margin: 6px 0 10px; }
+.card dl { display: grid; grid-template-columns: 92px 1fr; gap: 4px 10px; margin: 0; font-size: 13px; }
+.card dt { color: var(--ink2); }
+.card dd { margin: 0; }
+.nums { display: flex; gap: 14px; margin: 10px 0 2px; font-size: 13px; color: var(--ink2); }
+.nums b { color: var(--ink); font-size: 17px; display: block; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+th { color: var(--ink2); font-weight: 500; }
+.hyp td:first-child { color: var(--ember); font-weight: 600; }
+details { margin-top: 10px; color: var(--ink2); font-size: 13px; overflow-x: auto; }
+summary { cursor: pointer; }
+.combo { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+.chip { background: var(--surface); border: 1px solid var(--ring); border-radius: 99px; padding: 5px 14px; font-size: 14px; }
+.chip.ember { border-color: var(--ember); }
+.arrow { color: var(--ink2); }
+footer { color: var(--ink2); font-size: 12px; margin-top: 48px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Что держит игрока месяцами: <span>мета-прогрессия вокруг свёртков</span></h1>
+<p class="sub">«Ночная орда» · исследование для Issue #139 · 2026-12-10 · подробный текст — <a href="meta.md">meta.md</a>.
+Обычный игрок: 2 Обеда в будний день ≈ 6 свёртков в неделю (≈ 26 в месяц) и ≈ 43 забега в месяц.</p>
+
+<div class="tiles">
+	<div class="tile"><b>11</b><span>систем рассмотрено, 5 рекомендовано сочетать, 2 отклонены</span></div>
+	<div class="tile"><b>≈ 8 мес.</b><span>живёт «Огранка» у обычного игрока без новых вещей</span></div>
+	<div class="tile"><b>≈ 730</b><span>целей на старте у рекомендованного сочетания (у одной Огранки 210)</span></div>
+	<div class="tile"><b>4</b><span>разных мотива вместо одного: вещь, история, знание, ритм года</span></div>
+</div>
+
+<h2>Рекомендация: что сочетать</h2>
+<p class="sub">Огранка остаётся стержнем. Каждая добавка цепляет другой мотив. Одна новая система в квартал.</p>
+<div class="combo">
+	<span class="chip ember">Огранка и партии</span><span class="arrow">+</span>
+	<span class="chip">Наборы Свечника · Q1</span><span class="arrow">→</span>
+	<span class="chip">Свитки Свечника · Q2</span><span class="arrow">→</span>
+	<span class="chip">Книга ночи · Q3</span><span class="arrow">→</span>
+	<span class="chip">Особые ночи или Свечи героя · Q4</span>
+	<span class="arrow">·</span><span class="chip">Праздники компании: пилот — Новый год</span>
+</div>
+<div class="chart" id="comboChart"></div>
+
+<h2>Запас целей по месяцам</h2>
+<p class="sub">Сколько целей осталось у обычного игрока на конец месяца. Модель грубая и сравнивает системы между собой; шкала у
+каждого графика своя. Наведите курсор, чтобы увидеть числа.</p>
+<div class="legend"><span><i style="border-color:var(--plan)"></i>с планом выпуска</span><span><i class="dash" style="border-color:var(--base)"></i>без нового контента</span></div>
+<div class="grid" id="minis"></div>
+<details><summary>Таблица значений (месяцы 0, 3, 6, 12, 18, 24)</summary><div id="stockTable"></div></details>
+
+<h2>Стоимость × срок жизни</h2>
+<p class="sub">По горизонтали — стоимость контента (1 — тексты и счётчики, 5 — код, баланс и симуляции на каждую единицу).
+По вертикали — срок жизни без нового контента, месяцы; 24+ — дольше горизонта. Размер круга — число целей на старте.
+Хорошо — вверху слева.</p>
+<div class="legend"><span><i class="dot" style="background:var(--take)"></i>брать</span><span><i class="dot" style="background:var(--later)"></i>позже, после замеров</span><span><i class="dot" style="background:var(--no)"></i>не брать</span><span><i class="dot" style="background:var(--ember)"></i>уже выбрано</span></div>
+<div class="chart" id="matrix"></div>
+
+<h2>Карточки систем</h2>
+<div class="cards" id="cards"></div>
+
+<h2>Гипотезы</h2>
+<div class="chart"><table class="hyp" id="hyp"></table></div>
+
+<h2>Правила этики свёртков</h2>
+<div class="chart"><table>
+<tr><td>Шансы видны</td><td>в лавке, до вскрытия (по образцу App Store 3.1.1, хотя денег у нас нет)</td></tr>
+<tr><td>Гарантия</td><td>Зарок и защита от повторов: ни одна цель не зависит от удачи без потолка (как гарантия Genshin)</td></tr>
+<tr><td>Ничего не уходит</td><td>нет ограниченных баннеров, архивных титулов и отсчётов; пропущенное возвращается</td></tr>
+<tr><td>Нет денег и обмена</td><td>огарки ограничены днём</td></tr>
+<tr><td>Сила не копится</td><td>мета даёт вид, текст и память, но не урон: коридор побед 25–40 % не уезжает</td></tr>
+</table></div>
+
+<footer>Код игры не менялся. Источники — по ссылкам в карточках и в meta.md. Числа съедания — оценки по модели, а не замеры.</footer>
+</main>
+<div class="tip" id="tip"></div>
+<script>
+const M = 24;
+const sim = (g0, eat, add = () => 0) => { let s = g0; const out = [g0]; for (let m = 1; m <= M; m++) { s += add(m); s -= Math.min(s, eat(m, s)); out.push(Math.round(s)); } return out; };
+const S = [
+	{ id: 'facet', name: 'Огранка и партии', dec: 'base', cost: 3, life: 8, g0: 210, eat: () => 26, add: () => 36,
+		badge: 'уже выбрано · стержень', fant: '«Сова в Воронёной огранке есть только у меня и у Веры».',
+		mech: 'Собрал редкость — свёрток даёт огранку: палитровый вариант вещи, 5 на вещь. Раз в месяц партия из 6–8 вещей.',
+		roll: 'Каждый свёрток — новая цель.', eatTxt: '26 в мес. свёртками; партия +36', ref: [['Marvel Snap: Infinity Split', 'https://marvelsnapzone.com/infinity-splits/']] },
+	{ id: 'sets', name: 'Наборы Свечника', dec: 'take', cost: 1, life: 8, g0: 60, eat: () => 7.4, add: () => 6,
+		badge: 'брать · Q1, вместе с огранкой', fant: '«Мне не хватает одной таблички до „Зимней ночи“».',
+		mech: '10 наборов по 3–4 вещи из базы; кант строки за набор. Второй ярус — весь набор в одной огранке.',
+		roll: 'Зарок на недостающую вещь набора.', eatTxt: '≈ 7 в мес.; партия +6', ref: [['Stardew Valley: Bundles', 'https://stardewvalleywiki.com/Bundles']] },
+	{ id: 'scrolls', name: 'Свитки Свечника', dec: 'take', cost: 3, life: 3, g0: 12, eat: () => 4, add: (m) => (m % 3 === 1 && m > 1 ? 12 : 0),
+		badge: 'брать · Q2', fant: '«Открыли свёрток у костра, а там шестая глава. Прочитали всем отрядом».',
+		mech: 'Сезон — 12 глав, по главе в неделю. Глава добавляется к свёртку; вскрыта в Круге — получает весь круг. Книга сезона даёт прозвище.',
+		roll: 'Глава добавляется к свёртку, вещь не вытесняет.', eatTxt: '4 в мес., ровно со скоростью выхода', ref: [['Destinypedia: Lore', 'https://destinypedia.com/Lore'], ['Hades: Codex', 'https://hades.fandom.com/wiki/River_Denizens']] },
+	{ id: 'book', name: 'Книга ночи', dec: 'take', cost: 2, life: 11, g0: 441, eat: (m) => 15 + 115 * 0.55 ** (m - 1), add: () => 12,
+		badge: 'брать · Q3', fant: '«Я видел Плевуна 200 раз и наконец прочитал, откуда он».',
+		mech: '≈ 147 записей: враги, боссы, оружие, пассивки, реликвии, эволюции, дуэты. Уровни «встретил / 25 / 200» раскрывают абзацы.',
+		roll: 'Третий уровень записи можно получить из свёртка — помощь редкому игроку.', eatTxt: '130 в первый мес., потом 15–25', ref: [['VS: Grimoire', 'https://www.pocketgamer.com/vampire-survivors/grimoire'], ['VS: Collection', 'https://primagames.com/tips/vampire-survivors-full-and-complete-collection-guide-unlocks']] },
+	{ id: 'calendar', name: 'Праздники компании', dec: 'take', cost: 2.5, life: 12, g0: 10, eat: () => 10 / 12, add: (m) => (m % 12 === 0 ? 10 : 0),
+		badge: 'брать · пилот — Новый год', fant: '«В день рождения компании у костра гирлянды, а свёрток в праздничной обёртке».',
+		mech: '≈ 10 праздников в год: праздничный свёрток с вещью года, украшенный костёр. Пятница — только украшение, без наград.',
+		roll: 'Праздничная обёртка будников; пропущенная вещь приходит в пул через месяц.', eatTxt: '0,8 в мес. календарём', ref: [['Nookipedia: события ACNH', 'https://nookipedia.com/wiki/Event/New_Horizons']] },
+	{ id: 'seals', name: 'Свечи героя', dec: 'later', cost: 1, life: 13, g0: 96, eat: (m, s) => 2 + 12 * s / 96, add: (m) => (m % 4 === 0 ? 12 : 0),
+		badge: 'позже · дёшево', fant: '«У Копейщицы горят все свечи, кроме „соло в Обед“».',
+		mech: 'Сетка 8 героев × 4 режима × 3 размера отряда = 96 клеток. Победа в новой клетке зажигает свечу. Сложность не растёт.',
+		roll: 'Первая свеча в строке даёт печать будника, не свёрток.', eatTxt: '14 → 3 в мес. победами', ref: [['Balatro: Stickers', 'https://balatrogame.fandom.com/wiki/Stickers'], ['Hades: Fated List', 'https://screenrant.com/hades-unlock-fated-list-minor-prophecies-guide/']] },
+	{ id: 'nights', name: 'Особые ночи', dec: 'later', cost: 5, life: 14, g0: 12, eat: (m, s) => 2.5 * s / 12, add: (m) => (m % 3 === 0 ? 2 : 0),
+		badge: 'позже · Q4, если сработает гипотеза 3', fant: '«Олег достал из Звезды приглашение на Лунную ночь — идём все».',
+		mech: 'Свёрток Звезды иногда даёт приглашение: одна особая ночь для всей комнаты. 12 ночей в каталоге, каждая проходит баланс.',
+		roll: '≈ 1 из 10 свёртков; приглашение не сгорает.', eatTxt: '≈ 2,5 приглашения в мес., с повторами', ref: [['DRG: Machine Events', 'https://deeprockgalactic.wiki.gg/wiki/Machine_Events']] },
+	{ id: 'chronicle', name: 'Летопись отряда', dec: 'later', cost: 2, life: 8, g0: 60, eat: (m) => Math.max(3, 10 * 0.9 ** (m - 1)), add: () => 4,
+		badge: 'позже · вместе с летописью портала', fant: '«Сотый Обед с Верой. Первая победа над Владыкой втроём — 3 марта».',
+		mech: '≈ 60 шаблонов вех и вехи для каждой пары коллег. Вехой можно поделиться в чате. Видит только игрок и его отряд.',
+		roll: '«100 Обедов вместе» кладёт свёрток в Круг у костра.', eatTxt: '10 → 3 в мес.; пары +4', ref: [['Destiny 2: Triumphs', 'https://www.destinypedia.com/Triumph']] },
+	{ id: 'museum', name: 'Музей портала', dec: 'later', cost: 2, life: 3, g0: 210, eat: (m, s) => s * 0.7, add: () => 36,
+		badge: 'позже · объединить с летописью портала', fant: '«Табличку „Первая Сова в Воронёной огранке — Вера“ видят все».',
+		mech: 'Одна полка на портал. Первый, кто вскрыл вещь, — на табличке навсегда. Пороги «портал собрал 50 / 100 / 200» дают кант всем.',
+		roll: 'Каждый свёрток на портале двигает музей.', eatTxt: '70 % остатка в мес. всем порталом', ref: [['Stardew Valley: Museum', 'https://stardewvalleywiki.com/museum']] },
+	{ id: 'ascend', name: 'Ступени костра', dec: 'later', cost: 4, life: 24, g0: 40, eat: () => 1.5, add: (m) => (m % 4 === 0 ? 5 : 0),
+		badge: 'позже · только настройка комнаты', fant: '«Мы с ребятами на третьем жаре».',
+		mech: 'Жар 1–5 по желанию комнаты, 40 звёзд на портретах. Только косметика. Риск — раскол отряда.',
+		roll: 'Не связана со свёртками.', eatTxt: '1,5 в мес., только заядлые', ref: [['Slay the Spire: Ascension', 'https://www.pocketgamer.com/slay-the-spire/ascension-guide']] },
+	{ id: 'remelt', name: 'Переплавка повторов', dec: 'no', cost: 1, life: 0, g0: 0, chartless: true,
+		badge: 'не брать', fant: '«Три лишние вещи — выбираю огранку сам».',
+		mech: 'Повтор → воск → вещь на выбор. Целей не добавляет, ускоряет съедание пула на 10–15 %. Вторая валюта рядом с огарками.',
+		roll: 'Выбор уже дают Зарок и возврат огарками.', eatTxt: '0 целей', ref: [['Hearthstone: Crafting', 'https://hearthstone.wiki.gg/wiki/Crafting']] },
+	{ id: 'mirror', name: 'Зеркало ночи', dec: 'no', cost: 4, life: 0, g0: 0, chartless: true,
+		badge: 'не брать', fant: '«Чем больше играю, тем сильнее».',
+		mech: 'Постоянные усиления за забеги. Ветеран и новичок в одном отряде играют разные игры, коридор 25–40 % уезжает.',
+		roll: '—', eatTxt: '—', ref: [['Hades: Mirror of Night', 'https://hades.wiki.fextralife.com/Mirror+of+the+Night']] },
+];
+for (const s of S) if (!s.chartless) { s.base = sim(s.g0, s.eat); s.plan = sim(s.g0, s.eat, s.add); }
+
+const NS = 'http://www.w3.org/2000/svg';
+const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (parent) parent.appendChild(e); return e; };
+const tip = document.getElementById('tip');
+const showTip = (html, ev) => { tip.innerHTML = html; tip.style.display = 'block'; const x = ev.pageX + 14, y = ev.pageY - 10; tip.style.left = Math.min(x, window.scrollX + innerWidth - tip.offsetWidth - 8) + 'px'; tip.style.top = y + 'px'; };
+const hideTip = () => { tip.style.display = 'none'; };
+const niceMax = (v) => { const p = 10 ** Math.floor(Math.log10(v)); return Math.ceil(v / p) * p; };
+
+function lineChart(host, series, { w = 300, h = 150, label = '' } = {}) {
+	const pad = { l: 34, r: 8, t: 8, b: 22 };
+	const max = niceMax(Math.max(...series.flatMap((s) => s.data), 1));
+	const svg = el('svg', { viewBox: `0 0 ${w} ${h}`, role: 'img', 'aria-label': label }, host);
+	const X = (m) => pad.l + (w - pad.l - pad.r) * m / M, Y = (v) => pad.t + (h - pad.t - pad.b) * (1 - v / max);
+	for (const v of [0, max / 2, max]) { el('line', { x1: pad.l, x2: w - pad.r, y1: Y(v), y2: Y(v), stroke: v ? 'var(--grid)' : 'var(--axis)', 'stroke-width': 1 }, svg); el('text', { x: pad.l - 5, y: Y(v) + 4, 'text-anchor': 'end', fill: 'var(--ink2)', 'font-size': 10 }, svg).textContent = Math.round(v); }
+	for (const m of [0, 6, 12, 18, 24]) el('text', { x: X(m), y: h - 6, 'text-anchor': 'middle', fill: 'var(--ink2)', 'font-size': 10 }, svg).textContent = m ? m + ' мес' : '0';
+	for (const s of series) el('polyline', { points: s.data.map((v, m) => `${X(m)},${Y(v)}`).join(' '), fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-dasharray': s.dash ? '5 4' : 'none', 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, svg);
+	const cross = el('line', { y1: pad.t, y2: h - pad.b, stroke: 'var(--ink2)', 'stroke-width': 1, opacity: 0 }, svg);
+	const dots = series.map((s) => el('circle', { r: 4, fill: s.color, stroke: 'var(--surface)', 'stroke-width': 2, opacity: 0 }, svg));
+	const hit = el('rect', { x: pad.l, y: 0, width: w - pad.l - pad.r, height: h, fill: 'transparent' }, svg);
+	hit.addEventListener('mousemove', (ev) => {
+		const r = svg.getBoundingClientRect(); const m = Math.max(0, Math.min(M, Math.round((ev.clientX - r.left) / r.width * w - pad.l) / ((w - pad.l - pad.r) / M)));
+		const mm = Math.round(m); cross.setAttribute('x1', X(mm)); cross.setAttribute('x2', X(mm)); cross.setAttribute('opacity', 0.6);
+		series.forEach((s, i) => { dots[i].setAttribute('cx', X(mm)); dots[i].setAttribute('cy', Y(s.data[mm])); dots[i].setAttribute('opacity', 1); });
+		showTip(`<b>${label}</b> · месяц ${mm}<br>` + series.map((s) => `<span style="color:${s.color}">●</span> ${s.name}: <b>${s.data[mm]}</b>`).join('<br>'), ev);
+	});
+	hit.addEventListener('mouseleave', () => { cross.setAttribute('opacity', 0); dots.forEach((d) => d.setAttribute('opacity', 0)); hideTip(); });
+	return svg;
+}
+const lifeTxt = (a) => { const i = a.findIndex((v, j) => j > 0 && v <= 0.05 * a[0]); return i < 0 ? 'не кончается за 24 мес.' : `≈ ${i} мес.`; };
+
+// Mini charts
+const minis = document.getElementById('minis');
+for (const s of S.filter((x) => !x.chartless)) {
+	const d = document.createElement('div'); d.className = 'mini';
+	d.innerHTML = `<h3>${s.name}</h3><div class="meta">старт ${s.g0} · без контента ${s.id === 'scrolls' ? '3 мес. на сезон' : lifeTxt(s.base)} · с планом ${s.id === 'scrolls' ? 'сезон в квартал' : lifeTxt(s.plan)}</div>`;
+	minis.appendChild(d);
+	lineChart(d, [{ name: 'с планом', data: s.plan, color: 'var(--plan)' }, { name: 'без контента', data: s.base, color: 'var(--base)', dash: true }], { label: s.name });
+}
+// Stock table
+const months = [0, 3, 6, 12, 18, 24];
+document.getElementById('stockTable').innerHTML = '<table><tr><th>Система</th><th>Сценарий</th>' + months.map((m) => `<th>${m}</th>`).join('') + '</tr>' +
+	S.filter((x) => !x.chartless).map((s) => `<tr><td rowspan="2">${s.name}</td><td>с планом</td>${months.map((m) => `<td>${s.plan[m]}</td>`).join('')}</tr><tr><td>без контента</td>${months.map((m) => `<td>${s.base[m]}</td>`).join('')}</tr>`).join('') + '</table>';
+
+// Combo chart: recommended mix vs facet alone (plan scenario, no content scenario)
+const pick = ['facet', 'sets', 'scrolls', 'book', 'calendar'];
+const sum = (key) => Array.from({ length: M + 1 }, (_, m) => pick.reduce((a, id) => a + S.find((s) => s.id === id)[key][m], 0));
+const facet = S[0];
+const ch = document.getElementById('comboChart');
+ch.insertAdjacentHTML('beforeend', '<div class="legend"><span><i style="border-color:var(--plan)"></i>сочетание, с планом</span><span><i class="dash" style="border-color:var(--plan)"></i>сочетание, без нового контента</span><span><i style="border-color:var(--ember)"></i>одна Огранка, с планом</span><span><i class="dash" style="border-color:var(--ember)"></i>одна Огранка, без контента</span></div>');
+lineChart(ch, [
+	{ name: 'сочетание, с планом', data: sum('plan'), color: 'var(--plan)' },
+	{ name: 'сочетание, без контента', data: sum('base'), color: 'var(--plan)', dash: true },
+	{ name: 'Огранка, с планом', data: facet.plan, color: 'var(--ember)' },
+	{ name: 'Огранка, без контента', data: facet.base, color: 'var(--ember)', dash: true },
+], { w: Math.max(320, ch.clientWidth - 32), h: 260, label: 'Запас целей обычного игрока' });
+
+// Matrix
+const mx = document.getElementById('matrix');
+{
+	const w = Math.max(300, mx.clientWidth - 32), narrow = w < 700, h = narrow ? 460 : 420, pad = { l: 56, r: 24, t: 20, b: 44 };
+	const svg = el('svg', { viewBox: `0 0 ${w} ${h}`, role: 'img', 'aria-label': 'Стоимость и срок жизни' }, mx);
+	const X = (c) => pad.l + (w - pad.l - pad.r) * (c - 0.5) / 5, Y = (l) => pad.t + (h - pad.t - pad.b) * (1 - Math.min(l, 26) / 26);
+	for (const l of [0, 6, 12, 18, 24]) { el('line', { x1: pad.l, x2: w - pad.r, y1: Y(l), y2: Y(l), stroke: l ? 'var(--grid)' : 'var(--axis)' }, svg); el('text', { x: pad.l - 8, y: Y(l) + 4, 'text-anchor': 'end', fill: 'var(--ink2)', 'font-size': 12 }, svg).textContent = l === 24 ? '24+' : l; }
+	for (const c of [1, 2, 3, 4, 5]) el('text', { x: X(c), y: h - 22, 'text-anchor': 'middle', fill: 'var(--ink2)', 'font-size': 12 }, svg).textContent = c;
+	el('text', { x: (w + pad.l) / 2, y: h - 4, 'text-anchor': 'middle', fill: 'var(--ink2)', 'font-size': 12 }, svg).textContent = 'стоимость контента →';
+	const yl = el('text', { x: 14, y: h / 2, 'text-anchor': 'middle', fill: 'var(--ink2)', 'font-size': 12, transform: `rotate(-90 14 ${h / 2})` }, svg); yl.textContent = 'срок жизни без контента, мес. →';
+	const col = { base: 'var(--ember)', take: 'var(--take)', later: 'var(--later)', no: 'var(--no)' };
+	const offs = { sets: [0, -26], seals: [0, -26], remelt: [0, -22], museum: [-6, 30], chronicle: [14, 30], scrolls: [0, 30], facet: [0, -30], calendar: [0, -28], mirror: [0, -22], book: [0, -30], nights: [0, -24], ascend: [0, -28] };
+	const jitter = { sets: -0.14, chronicle: 0.14, museum: -0.14, seals: 0.12, remelt: -0.1 };
+	for (const s of [...S].sort((a, b) => b.g0 - a.g0)) {
+		const r = s.g0 ? 7 + Math.sqrt(s.g0) * 1.15 : 7;
+		const cx = X(s.cost + (jitter[s.id] ?? 0)), cy = Y(s.life);
+		const c = el('circle', { cx, cy, r, fill: col[s.dec], 'fill-opacity': 0.55, stroke: col[s.dec], 'stroke-width': 2 }, svg);
+		const [dx, dy] = offs[s.id] ?? [0, -r - 6];
+		if (narrow) el('text', { x: cx, y: cy + 4, 'text-anchor': 'middle', fill: 'var(--ink)', 'font-size': 11, 'font-weight': 600, 'pointer-events': 'none' }, svg).textContent = S.indexOf(s) + 1;
+		else el('text', { x: cx + dx, y: cy + (dy < 0 ? Math.min(dy, -r - 6) : Math.max(dy, r + 14)), 'text-anchor': 'middle', fill: 'var(--ink)', 'font-size': 12 }, svg).textContent = s.name;
+		c.addEventListener('mousemove', (ev) => showTip(`<b>${s.name}</b><br>стоимость ${s.cost} · срок ${s.life >= 24 ? '24+' : s.life} мес. · целей ${s.g0}<br>${s.badge}`, ev));
+		c.addEventListener('mouseleave', hideTip);
+	}
+	if (narrow) mx.insertAdjacentHTML('beforeend', '<ol style="margin:10px 0 0;padding-left:22px;font-size:13px;color:var(--ink2);columns:2;column-gap:18px">' + S.map((s) => `<li>${s.name}</li>`).join('') + '</ol>');
+}
+
+// Cards
+document.getElementById('cards').innerHTML = S.map((s) => `<div class="card ${s.dec}">
+	<h3>${s.name}</h3><span class="badge">${s.badge}</span>
+	<div class="fant">${s.fant}</div>
+	<dl><dt>Механика</dt><dd>${s.mech}</dd><dt>Свёрток</dt><dd>${s.roll}</dd><dt>Съедание</dt><dd>${s.eatTxt}</dd>
+	<dt>Референс</dt><dd>${s.ref.map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`).join(', ')}</dd></dl>
+	<div class="nums"><span><b>${s.g0 || '—'}</b>целей</span><span><b>${s.chartless ? '—' : s.id === 'scrolls' ? '3 / сезон' : s.life >= 24 ? '24+' : '≈ ' + s.life}</b>мес. без контента</span><span><b>${s.cost}</b>стоимость</span></div>
+</div>`).join('');
+
+// Hypotheses
+const H = [
+	['Наборы дают ближнюю цель и интерес к вещам, которые иначе не носят', 'доля игроков в полном наборе; Зароки на вещь незакрытого набора', '≥ 30 % активных носят набор через 2 мес.; ≥ 25 % Зароков — на вещь набора'],
+	['Книга ночи даёт цель равнодушным к косметике и не толкает к гринду', 'открытия Книги в неделю; разнообразие оружия; забегов в день', '≥ 50 % открывают раз в неделю; разнообразие +10 %; забегов не больше'],
+	['Глава Свитка — повод вскрывать свёртки вместе', 'доля групповых вскрытий в неделю главы; дочитывание сезона', '+15 п. п. групповых вскрытий; ≥ 60 % дочитали сезон 1'],
+	['Свечи героя уводят от одного любимого героя', 'разных героев на игрока в месяц; доля побед', 'медиана с 2 до 4 героев; победы в коридоре 25–40 %'],
+	['Особая ночь собирает отряд больше обычного', 'размер отряда; использованные за неделю приглашения; доля побед', '+1 игрок в среднем; ≥ 70 % приглашений; победы в коридоре'],
+	['Праздник компании возвращает редких игроков без FOMO', 'редкие игроки в праздничную неделю; жалобы «пропустил»', '+20 % редких игроков; ни одной жалобы'],
+	['Вехи с коллегами ценятся выше вещей', 'доля расшаренных вех; открытия Летописи', '≥ 25 % вех расшарены; Летопись открывают не реже лавки'],
+	['Заядлым нужен вызов по желанию, и он не раскалывает отряд', 'доля комнат с Жаром; средний размер отряда', '≥ 15 % заядлых пробуют; размер отряда не падает'],
+];
+document.getElementById('hyp').innerHTML = '<tr><th>#</th><th>Верим</th><th>Меряем</th><th>Успех, если</th></tr>' + H.map((r, i) => `<tr><td>${i + 1}</td><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('');
+</script>
+</body>
+</html>
