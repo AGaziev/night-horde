@@ -12,7 +12,29 @@
       90
     ],
     "bodyRadius": 14,
-    "mask": "knight_mask.png"
+    "mask": "knight_mask.png",
+    "hat": [
+      [
+        53,
+        4
+      ],
+      [
+        53,
+        4
+      ],
+      [
+        51,
+        7
+      ],
+      [
+        49,
+        11
+      ],
+      [
+        95,
+        90
+      ]
+    ]
   },
   "witch": {
     "file": "witch.png",
@@ -27,7 +49,29 @@
       90
     ],
     "bodyRadius": 14,
-    "mask": "witch_mask.png"
+    "mask": "witch_mask.png",
+    "hat": [
+      [
+        42,
+        4
+      ],
+      [
+        41,
+        4
+      ],
+      [
+        42,
+        4
+      ],
+      [
+        40,
+        5
+      ],
+      [
+        95,
+        87
+      ]
+    ]
   },
   "ranger": {
     "file": "ranger.png",
@@ -42,7 +86,29 @@
       90
     ],
     "bodyRadius": 14,
-    "mask": "ranger_mask.png"
+    "mask": "ranger_mask.png",
+    "hat": [
+      [
+        52,
+        4
+      ],
+      [
+        53,
+        4
+      ],
+      [
+        52,
+        4
+      ],
+      [
+        46,
+        4
+      ],
+      [
+        0,
+        90
+      ]
+    ]
   },
   "herald": {
     "file": "herald.png",
@@ -57,7 +123,29 @@
       90
     ],
     "bodyRadius": 14,
-    "mask": "herald_mask.png"
+    "mask": "herald_mask.png",
+    "hat": [
+      [
+        43,
+        4
+      ],
+      [
+        44,
+        4
+      ],
+      [
+        43,
+        4
+      ],
+      [
+        41,
+        4
+      ],
+      [
+        94,
+        90
+      ]
+    ]
   },
   "smith": {
     "file": "smith.png",
@@ -72,7 +160,29 @@
       90
     ],
     "bodyRadius": 14,
-    "mask": "smith_mask.png"
+    "mask": "smith_mask.png",
+    "hat": [
+      [
+        49,
+        4
+      ],
+      [
+        53,
+        4
+      ],
+      [
+        48,
+        4
+      ],
+      [
+        48,
+        4
+      ],
+      [
+        2,
+        90
+      ]
+    ]
   },
   "stormcaller": {
     "file": "stormcaller.png",
@@ -87,7 +197,29 @@
       90
     ],
     "bodyRadius": 14,
-    "mask": "stormcaller_mask.png"
+    "mask": "stormcaller_mask.png",
+    "hat": [
+      [
+        56,
+        4
+      ],
+      [
+        55,
+        4
+      ],
+      [
+        56,
+        4
+      ],
+      [
+        55,
+        5
+      ],
+      [
+        95,
+        90
+      ]
+    ]
   },
   "alchemist": {
     "file": "alchemist.png",
@@ -102,7 +234,29 @@
       90
     ],
     "bodyRadius": 14,
-    "mask": "alchemist_mask.png"
+    "mask": "alchemist_mask.png",
+    "hat": [
+      [
+        45,
+        4
+      ],
+      [
+        46,
+        4
+      ],
+      [
+        42,
+        5
+      ],
+      [
+        42,
+        5
+      ],
+      [
+        95,
+        86
+      ]
+    ]
   },
   "bat": {
     "file": "bat.png",
@@ -463,7 +617,29 @@
       90
     ],
     "bodyRadius": 14,
-    "mask": "spearmaiden_mask.png"
+    "mask": "spearmaiden_mask.png",
+    "hat": [
+      [
+        64,
+        17
+      ],
+      [
+        65,
+        17
+      ],
+      [
+        64,
+        16
+      ],
+      [
+        68,
+        17
+      ],
+      [
+        95,
+        86
+      ]
+    ]
   },
   "sniper": {
     "file": "sniper.png",
@@ -1167,5 +1343,83 @@
       40
     ],
     "bodyRadius": 12
+  },
+  "hat_crown": {
+    "file": "hat_crown.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 4,
+    "fps": 6,
+    "anchor": [
+      16,
+      30
+    ]
+  },
+  "hat_horns": {
+    "file": "hat_horns.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 4,
+    "fps": 6,
+    "anchor": [
+      16,
+      30
+    ]
+  },
+  "hat_feather": {
+    "file": "hat_feather.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 4,
+    "fps": 6,
+    "anchor": [
+      16,
+      30
+    ]
+  },
+  "hat_banner": {
+    "file": "hat_banner.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 4,
+    "fps": 6,
+    "anchor": [
+      16,
+      30
+    ]
+  },
+  "hat_halo": {
+    "file": "hat_halo.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 4,
+    "fps": 6,
+    "anchor": [
+      16,
+      30
+    ]
+  },
+  "hat_hood": {
+    "file": "hat_hood.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 4,
+    "fps": 6,
+    "anchor": [
+      16,
+      30
+    ]
   }
 }

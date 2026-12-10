@@ -1,0 +1,80 @@
+{
+  "hat_crown": {
+    "file": "hat_crown.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 4,
+    "fps": 6,
+    "anchor": [
+      16,
+      30
+    ]
+  },
+  "hat_horns": {
+    "file": "hat_horns.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 4,
+    "fps": 6,
+    "anchor": [
+      16,
+      30
+    ]
+  },
+  "hat_feather": {
+    "file": "hat_feather.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 4,
+    "fps": 6,
+    "anchor": [
+      16,
+      30
+    ]
+  },
+  "hat_banner": {
+    "file": "hat_banner.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 4,
+    "fps": 6,
+    "anchor": [
+      16,
+      30
+    ]
+  },
+  "hat_halo": {
+    "file": "hat_halo.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 4,
+    "fps": 6,
+    "anchor": [
+      16,
+      30
+    ]
+  },
+  "hat_hood": {
+    "file": "hat_hood.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 4,
+    "fps": 6,
+    "anchor": [
+      16,
+      30
+    ]
+  }
+}
