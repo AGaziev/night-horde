@@ -1,0 +1,153 @@
+{
+ "_doc": "Координаты в CSS px кадра. x,y — точка якоря сидячего героя [48,90] (земля под ним). flip — отразить героя, чтобы смотрел на огонь. Рисовать по возрастанию y.",
+ "desktop": {
+  "frame": [
+   1280,
+   800
+  ],
+  "scene": "bg_camp.png",
+  "sceneScale": 2,
+  "heroScale": 2,
+  "fire": {
+   "x": 420,
+   "y": 470,
+   "scale": 2
+  },
+  "seats": [
+   {
+    "x": 697,
+    "y": 507,
+    "flip": true,
+    "row": "front",
+    "id": 0
+   },
+   {
+    "x": 535,
+    "y": 589,
+    "flip": true,
+    "row": "front",
+    "id": 1
+   },
+   {
+    "x": 305,
+    "y": 589,
+    "flip": false,
+    "row": "front",
+    "id": 2
+   },
+   {
+    "x": 143,
+    "y": 507,
+    "flip": false,
+    "row": "front",
+    "id": 3
+   },
+   {
+    "x": 143,
+    "y": 393,
+    "flip": false,
+    "row": "back",
+    "id": 4
+   },
+   {
+    "x": 305,
+    "y": 311,
+    "flip": false,
+    "row": "back",
+    "id": 5
+   },
+   {
+    "x": 535,
+    "y": 311,
+    "flip": true,
+    "row": "back",
+    "id": 6
+   },
+   {
+    "x": 697,
+    "y": 393,
+    "flip": true,
+    "row": "back",
+    "id": 7
+   }
+  ],
+  "closeup": [
+   860,
+   80,
+   400,
+   520
+  ]
+ },
+ "phone": {
+  "frame": [
+   320,
+   568
+  ],
+  "scene": "bg_camp_phone.png",
+  "sceneScale": 1,
+  "heroScale": 1,
+  "fire": {
+   "x": 160,
+   "y": 268,
+   "scale": 1
+  },
+  "seats": [
+   {
+    "x": 269,
+    "y": 288,
+    "flip": true,
+    "row": "front",
+    "id": 0
+   },
+   {
+    "x": 205,
+    "y": 342,
+    "flip": true,
+    "row": "front",
+    "id": 1
+   },
+   {
+    "x": 115,
+    "y": 342,
+    "flip": false,
+    "row": "front",
+    "id": 2
+   },
+   {
+    "x": 51,
+    "y": 288,
+    "flip": false,
+    "row": "front",
+    "id": 3
+   },
+   {
+    "x": 51,
+    "y": 212,
+    "flip": false,
+    "row": "back",
+    "id": 4
+   },
+   {
+    "x": 115,
+    "y": 158,
+    "flip": false,
+    "row": "back",
+    "id": 5
+   },
+   {
+    "x": 205,
+    "y": 158,
+    "flip": true,
+    "row": "back",
+    "id": 6
+   },
+   {
+    "x": 269,
+    "y": 212,
+    "flip": true,
+    "row": "back",
+    "id": 7
+   }
+  ]
+ }
+}
