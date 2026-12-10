@@ -105,7 +105,7 @@ function wire(ui, Game, r, sent, pid) {
 	return { game, input, outbox, deliver, sounds, paused, net };
 }
 
-const FORGE = { id: 'forge', kind: 'rare', name: 'Кузня удачи', icon: '⚒', desc: 'Случайный предмет: +1 уровень с легендарным бонусом', level: 0 };
+const FORGE = { id: 'forge', kind: 'rare', name: 'Кузня удачи', icon: '⚒', desc: 'Легендарная перековка случайного предмета: оружию +2 уровня и +1 переброс, артефакту — легендарная прибавка', level: 0 };
 
 // A coop room: the hero has an open offer whose second card is «Кузня удачи», one more offer waits in the queue.
 function scene({ weapons = [['frost', 3]], passives = [], solo = false, queue = 1 } = {}) {
@@ -148,14 +148,20 @@ test('#81: a weapon result flips the same card, holds 5 s, then the queued offer
 		r.handle(h.pid, outbox.at(-1));
 		const got = deliver();
 		assert.deepEqual(got.map((m) => m.t).filter((t) => t === 'reforge' || t === 'lvl'), ['reforge', 'lvl'], 'the result comes before the next offer');
-		assert.equal(h.weapons.get('frost').lvl, 4); assert.equal(h.rerolls, rerolls + 1);
+		assert.equal(h.weapons.get('frost').lvl, 5); assert.equal(h.rerolls, rerolls + 1);
 		assert.deepEqual(toasts, [], 'no toast: the result is on the card');
 		assert.ok(sounds.includes('legendary'));
 
 		assert.equal(box.children[0].children[0], card, 'the same card turned over');
 		assert.ok(box.children[0].classes.has('card-reveal'), 'it flips');
 		const back = card.textContent;
-		assert.match(back, /Иней/); assert.match(back, /3 → 4/); assert.match(back, /\+1 переброс/);
+		assert.match(back, /Иней/); assert.match(back, /3 → 5/); assert.match(back, /\+1 переброс/);
+		// #142: the back reads as a legendary card — title, rarity label and frame, the gain in large print.
+		assert.equal(document.getElementById('levelup-title-text').textContent, 'Легендарная перековка');
+		assert.ok(ui.levelup.classes.has('forge-legend'), 'the panel title takes the legendary colour');
+		assert.ok(card.classes.has('rar-legend') && card.classes.has('rar'), 'the legendary frame from RARITIES');
+		assert.equal(card.querySelectorAll('.card-rarity')[0]?.textContent, 'Легендарная');
+		assert.equal(card.querySelectorAll('.card-forge-gain')[0]?.textContent, '+2 уровня');
 		assert.equal(box.children[0].attrs.role, 'status', 'the result is announced');
 		assert.equal(cont.hidden, false); assert.equal(cont.disabled, true, '«Продолжить» waits until the back is readable');
 
@@ -172,7 +178,7 @@ test('#81: a weapon result flips the same card, holds 5 s, then the queued offer
 		const before = offerMessages(outbox).length;
 		advance(10000);
 		assert.equal(offerMessages(outbox).length, before, 'no second pick');
-		assert.equal(h.weapons.get('frost').lvl, 4, 'the reward is applied once');
+		assert.equal(h.weapons.get('frost').lvl, 5, 'the reward is applied once');
 	} finally { restore(); }
 });
 

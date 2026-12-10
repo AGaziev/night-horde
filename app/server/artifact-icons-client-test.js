@@ -136,7 +136,7 @@ test('the back of the «Кузня удачи» card shows the reforged Подк
 		ui.resetForge();
 		ui.showOffer({ ...sent.findLast((x) => x.msg.t === 'lvl').msg, choices: [{ id: 'forge', kind: 'forge', name: 'Кузня удачи', icon: '⚒', desc: '', level: 1 }] });
 		ui.holdForge(0);
-		ui.showForgeResult({ t: 'reforge', source: 'forge', result: { id: 'whip', kind: 'weapon', name: 'Клинок', from: 3, to: 4 } });
+		ui.showForgeResult({ t: 'reforge', source: 'forge', result: { id: 'whip', kind: 'weapon', name: 'Клинок', from: 3, to: 5, add: 2, rerolls: 1, rar: 3 } });
 		const { WEAPONS } = await import('../public/shared/content.js');
 		assertAtlas(pics(box.children[0].children[0])[0], 'weapon:whip', WEAPONS.whip.icon, 'a reforged weapon');
 	} finally { restore(); }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Room } from './game.js';
+import { RARITIES } from '../public/shared/content.js';
 
 function fixed(value, action) { const old = Math.random; Math.random = () => value; try { return action(); } finally { Math.random = old; } }
 function encounter(level = 4, keepPartCard = false) {
@@ -50,8 +51,12 @@ test('4547137368: real final guard reward refreshes an open duo and rejects the 
 	assert.equal(h.queue, before.queue - 1); assert.equal(sent.filter(x => x.pid === h.pid && x.msg.t === 'reforge').length, 1);
 });
 test('4547137368: a part III→IV invalidates the old epoch even while the duo stays level I', () => {
+	// #142: the legendary reforge now lifts a weapon by two, which also raises this duo's tier; a one-level part
+	// change (the old reforge step) still has to replace the offer identity, so the step is narrowed here.
 	const { r, h, last, old } = encounter(3);
-	fixed(0, () => r.killEnemy(last, h));
+	const levels = RARITIES[3].levels;
+	RARITIES[3].levels = 1;
+	try { fixed(0, () => r.killEnemy(last, h)); } finally { RARITIES[3].levels = levels; }
 	assert.equal(h.weapons.get('bolt').lvl, 4); assert.equal(h.offer[0].level, 1);
 	assert.deepEqual(h.offer, old.choices, 'the visible tier/card fields may be identical');
 	assert.notEqual(h.offerEpoch, old.offerEpoch, 'the changed part dependency still replaces offer identity');
@@ -87,4 +92,11 @@ for (const invalid of ['recipe', 'missing', 'imprinted', 'underlevel', 'duplicat
 	r.sendOffer(h); const before = resources(r, h);
 	assert.equal(r.fuseDuo(h, h.offer[0]), false);
 	r.handle(h.pid, { t: 'pick', i: 0, offerEpoch: h.offerEpoch }); assert.deepEqual(resources(r, h), before);
+});
+test('#142: the legendary reforge lifts a part III→V, and the open duo follows to level II', () => {
+	const { r, h, last, old } = encounter(3);
+	fixed(0, () => r.killEnemy(last, h));
+	assert.equal(h.weapons.get('bolt').lvl, 5); assert.equal(h.lastReforge.result.add, 2);
+	assert.equal(h.offer[0].id, 'orrery'); assert.equal(h.offer[0].level, 2);
+	assert.notEqual(h.offerEpoch, old.offerEpoch);
 });
