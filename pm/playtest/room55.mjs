@@ -162,7 +162,21 @@ await sec('marks', async () => {
 		r.mkFrames = {}; for (const w of wire) { r.mkFrames[w.pid] ??= [0, 0]; r.mkFrames[w.pid][0]++; if (w.json.includes('"mk"')) r.mkFrames[w.pid][1]++; }
 		return r;
 	};
-	return { heroes1: run(1), heroes2: run(2), heroes3: run(3), heroes3leave2: run(3, 2) };
+	// a hat does not open mid-run in the Horde: hero 2 is 5 kills short of «Капюшон жнеца» and makes them
+	const hordeHat = (() => {
+		const wire = [];
+		const hub = new Hub((pid, msg) => wire.push({ pid, msg }));
+		for (let i = 1; i <= 3; i++) hub.addPlayer(i, 'P' + i, 'pt55h-' + i);
+		hub.handle(1, { t: 'create', hero: 'ranger', ruleset: 'horde' });
+		const room = hub.players.get(1).room;
+		for (let i = 2; i <= 3; i++) hub.handle(i, { t: 'join', code: room.code, hero: 'witch', hat: null, hatBase: { kills: 99_995 } }); // server.js hatMsg turns a guest's ach into hatBase
+		hub.handle(1, { t: 'start' });
+		room.spawn = () => {};
+		const h = room.heroes.get(2); h.kills += 5;
+		for (let i = 0; i < 60; i++) room.step(1 / C.TICK_HZ);
+		return { horde: room.isHorde, base: room.members.get(2).hatBase ?? null, kills: h.kills, hatOpen: wire.filter((w) => w.msg.t === 'hatOpen').length, heroHat: h.hat ?? null };
+	})();
+	return { heroes1: run(1), heroes2: run(2), heroes3: run(3), heroes3leave2: run(3, 2), hordeHat };
 });
 
 console.log(JSON.stringify(out, null, 1));

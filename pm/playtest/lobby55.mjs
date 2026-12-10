@@ -7,7 +7,7 @@ const TAG = process.env.TAG || 'lx55', VIEWS = (process.env.VIEWS || 'desk,p390,
 const S = await stand(TAG, +(process.env.PORT || 40211));
 const browser = await chromium.launch({ headless: true, args: ['--mute-audio'] });
 const out = { steps: [] }, issues = [];
-const HEROS = { wins: 50, knightBest: 900, knifeKills: 1000, bosses: 20, lords: 3 };
+const HEROS = { wins: 50, knightBest: 900, knifeKills: 1000, bosses: 20, lords: +(process.env.LORDS ?? 3) }; // LORDS=0 — no «👑 N» tag
 // looks need their own stats; `half` opens the look «Рассвет» (wins) and the hat «Знамя стаи»
 const ACH = { none: { ...HEROS, wins: 1, revives: 9 }, half: { ...HEROS, revives: 12, packFlawless: 1, kills: 1234 } };
 async function page(view, ach, look = '', hat = '') {

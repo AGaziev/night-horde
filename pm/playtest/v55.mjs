@@ -281,6 +281,25 @@ try {
 		note({ step: 'after-leave', panel: await panel(H[0]), heroes: await H[0].evaluate(() => window.__nh.game.latest()?.p?.length) });
 		await shot(H[0], `${TAG}-alone-${H[0].tagName}-${H[0].view}`);
 	}
+	if (SCENE === 'banner362') {
+		// #362 re-check: the own «Новая связка» banner and two allies' duo toasts in the same second, through the game's own
+		// ui.banner / ui.toast (the calls main.js makes on `duo`); covered share of the banner, two measures 0.35 and 1.5 s later
+		for (const view of VIEWS) {
+			const p = await client(names[0], view, ACHS.none);
+			await lobbyOnly([p]); await start([p], ['Страж'], 'lunch'); S.cmd(['god', names[0], 1]); await wait(2500);
+			await p.evaluate(() => { const { ui } = window.__nh; ui.banner('Новая связка: Ночной ловчий · слот освобождён'); ui.toast('Боб: связка «Шаровая молния»', 'info'); ui.toast('Вера: связка «Коктейль»', 'info'); });
+			for (const ms of [350, 1500]) {
+				await wait(ms === 350 ? 350 : 1150);
+				const m = await p.evaluate(() => { const b = document.getElementById('banner'), r = b.getBoundingClientRect();
+					const ts = [...document.querySelectorAll('#toasts > *')].filter((t) => getComputedStyle(t).display !== 'none').map((t) => t.getBoundingClientRect());
+					let cov = 0; for (const t of ts) { const w = Math.max(0, Math.min(r.right, t.right) - Math.max(r.left, t.left)), h = Math.max(0, Math.min(r.bottom, t.bottom) - Math.max(r.top, t.top)); cov += w * h; }
+					return { banner: b.hidden ? null : b.innerText.replace(/\s+/g, ' '), box: [r.left, r.top, r.right, r.bottom].map(Math.round), btr: getComputedStyle(b).transform, toasts: ts.map((t) => [t.left, t.top, t.right, t.bottom].map(Math.round)), covered: r.width ? +(cov / (r.width * r.height)).toFixed(2) : 0 }; });
+				note({ step: 'banner362', view, ms, ...m });
+				await shot(p, `${TAG}-${view}-${ms}`);
+			}
+			await p.context().close();
+		}
+	}
 	if (SCENE === 'bugler') {
 		const p = await client(names[0], VIEWS[0], ACHS.none);
 		await lobbyOnly([p]); await start([p], ['Страж'], 'lunch');
