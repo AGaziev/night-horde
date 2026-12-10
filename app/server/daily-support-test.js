@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Room } from './game.js';
-import { EVOS, xpForNext } from '../public/shared/content.js';
+import { PASSIVES, RELIC_AWAKEN, RELIC_AWAKEN_LEVEL, xpForNext } from '../public/shared/content.js';
 import { dailyFor } from '../public/shared/daily.js';
 import { SnapshotDecoder } from '../public/js/snapshot-codec.js';
 
@@ -28,24 +28,37 @@ for (const age of [7.99, 8]) test(`Swarm v5: native fusion grant, gift at age ${
 	const { r, h, donor, frames, messages } = scene();
 	r.time = r.swarm.cohorts[0].at + 1;
 	const daily = structuredClone(r.daily), birth = r.time;
-	h.weapons = new Map([['ward', { lvl: 3, t: 0 }], ['aura', { lvl: 3, t: 0 }]]);
-	r.updateWeapon(h, 'ward', h.weapons.get('ward'), dt); r.hurtPlayer(h, 10); h.iframes = 0;
-	const own = h.ward;
-	donor.weapons.set('ward', { lvl: 5, t: 0 }); donor.passives.set(EVOS.bastion.requires, 1);
-	pick(r, donor, r.evoCard(donor, 'bastion'));
-	r.updateWeapon(donor, 'bastion', donor.weapons.get('bastion'), dt); r.hurtPlayer(donor, 10);
+	// #357: Оберег is an item (a catalyst at ITEM_LEVEL), Бастион its awakening; neither sits in the weapon slots.
+	assert.ok(r.takeRelic(h, 'ward')); h.weapons = new Map([['aura', { lvl: 3, t: 0 }]]); r.updateCombos(h);
+	r.updateRelics(h, dt); assert.equal(h.ward, 1); r.hurtPlayer(h, 10); h.iframes = 0;
+	assert.equal(h.ward, 0, 'the item charge is spent, so the hero can take a gift');
+	const [req, awakened] = RELIC_AWAKEN.ward;
+	assert.ok(r.takeRelic(donor, 'ward')); donor.passives.set(req, RELIC_AWAKEN_LEVEL);
+	assert.equal(r.readyEvo(donor), awakened);
+	pick(r, donor, r.evoCard(donor, awakened));
+	assert.ok(donor.relics.has('bastion') && !donor.relics.has('ward') && !donor.weapons.size);
+	r.updateRelics(donor, dt); r.hurtPlayer(donor, 10);
 	assert.equal(h.sharedWard?.grantedAt, birth); assert.equal(h.sharedWard?.until, birth + 8);
+	// The Противовес card on top of a ward item: the synergy hint must not read the old Ward weapon.
+	const brace = { id: 'counterweight', kind: 'passive', name: PASSIVES.counterweight.name, level: 1 };
+	r.waveHints(h, brace);
+	assert.equal(brace.synHint, undefined);
 	r.grantOffer(h);
 	const offer = messages.findLast(m => m.t === 'lvl' && m.choices.some(c => c.id === 'dome'));
 	assert.ok(offer, 'production grant offers the ready III+III Dome');
 	r.handle(h.pid, { t: 'pick', i: offer.choices.findIndex(c => c.id === 'dome'), offerEpoch: offer.offerEpoch });
-	assert.deepEqual([...h.weapons.keys()], ['dome']); assert.equal(h.ward, own);
+	assert.deepEqual([...h.weapons.keys()], ['dome']); assert.ok(h.relics.has('ward')); assert.equal(h.ward, 0, 'no free charge');
 	const expected = r.snapshot(), decoded = new SnapshotDecoder().decode(frames.at(-1));
 	assert.deepEqual(decoded.wardGift, [[h.pid, birth + 8]]);
 	assert.deepEqual(decoded.support, expected.support); assert.deepEqual(decoded.swarm, expected.swarm);
+	// The Dome takes over the item shield with its running recharge: no own charge before the gift ends.
+	r.updateWeapon(h, 'dome', h.weapons.get('dome'), dt);
+	assert.equal(h.ward, 0); assert.ok(h.weapons.get('dome').t > 8); h.iframes = 0;
+	const hp = h.hp;
 	const blocked = donor.support.blocked;
 	r.time = birth + age; r.hurtPlayer(h, 10, 'daily-contact', r.time);
-	assert.equal(h.ward, own - (age < 8 ? 0 : 1)); assert.equal(h.sharedWard, null);
+	assert.equal(h.ward, 0); assert.equal(h.sharedWard, null);
+	assert.ok(age < 8 ? h.hp === hp : h.hp < hp, `the gift holds the hit at ${age} s only`);
 	assert.equal(donor.support.blocked - blocked, age < 8 ? 10 : 0);
 	assert.deepEqual(r.daily, daily); r.finish(true, 1);
 	assert.deepEqual(r.lastLog.daily, daily); assert.deepEqual(r.overMsg.card.daily, daily);
