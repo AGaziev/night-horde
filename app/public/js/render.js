@@ -55,6 +55,19 @@ const PROP_ART = { tomb: 'prop_tomb', barrel: 'prop_barrel', lamp: 'prop_lamp' }
 const STAKES = Array.from({ length: 15 }, (_, i) => i / 15 * TAU).filter((a) => a <= .5 || a >= 2.3)
 	.map((a, i) => ({ x: Math.round(Math.cos(a) * 165), y: Math.round(Math.sin(a) * 125) + 12, v: i }));
 const DECOR_CELL = 200;
+// #120: trap sheet by snapshot kind (0 snare, 1 mine, 2 mine recharging, 3 spike, 4 wolf pit, 5 sprung snare), the radius
+// used if a row has none, and the kinds that are snares (Растяжка threads them, sprung or not).
+const TRAP_SHEET = ['trap_jaw', 'trap_mine', 'trap_mine', 'trap_spike', 'trap_pit', 'trap_jaw'];
+const TRAP_R = [30, 26, 26, 14, 30, 30];
+const SNARE = [true, false, false, false, false, true];
+// Frame: an open snare 0, a sprung one 2 (frame 1 is the closing jaws of drawTrapSnaps); an armed mine blinks 0/1, a
+// recharging one is frame 2; spikes and the pit idle through their frames. Neighbours are out of phase by id.
+function trapFrame(kind, s, now, id) {
+	if (kind === 0) return 0;
+	if (kind === 5 || kind === 2) return Math.min(2, s.frames - 1);
+	const n = kind === 1 ? Math.min(2, s.frames) : s.frames;
+	return n > 1 && s.fps ? Math.floor(now * s.fps + id * 0.618 * n) % n : 0;
+}
 const ITEM_ARROWS = 3;
 const ALLY_ARROWS = 4; // standing-ally arrows after merging close directions
 const MARK_ARROWS = 3; // #22 team marks off-screen, nearest first
@@ -238,7 +251,7 @@ export class Renderer {
 			this.drawEventGround(ctx, game, now);
 			this.drawMarks(ctx, game, now);
 			this.drawWarns(ctx, game, now);
-			this.drawTraps(ctx, view.b, now);
+			this.drawTraps(ctx, view.b, now, game);
 			this.drawItems(ctx, view.b, now);
 			this.drawGems(ctx, view, now);
 			this.drawAuras(ctx, game, now);
@@ -1228,7 +1241,10 @@ export class Renderer {
 			ctx.arc(x, y, r * 1.05, 0, TAU);
 			ctx.fill();
 		}
-		if (st & ST.root) {
+		// #120: a caught enemy wears closed steel jaws round its feet (Codex sheet); the strokes are the atlas-less fallback.
+		const caught = st & ST.root && this.sprites.ready ? this.sprites.get('trap_root') : null;
+		if (caught) blit(ctx, caught, caught.frames > 1 && caught.fps ? (Math.floor(now * caught.fps + Math.abs(x) * 0.37) % caught.frames) : 0, x, y + r * 0.85, ART * r / (caught.body || r), false);
+		else if (st & ST.root) {
 			ctx.strokeStyle = '#8d6e63';
 			ctx.lineWidth = 2;
 			ctx.beginPath();
@@ -2757,13 +2773,25 @@ export class Renderer {
 		}
 	}
 
-	// Traps [id, x, y, kind, pid]: 0 trap, 1 mine, 2 mine recharging, 3 knife spike; Растяжка links its traps with threads.
-	drawTraps(ctx, snap, now) {
+	// Traps [id, x, y, kind, pid, r]: 0 snare, 1 mine, 2 mine recharging, 3 knife spike, 4 wolf pit, 5 snare that went off
+	// and re-arms; Растяжка links its traps with threads. #120: Codex sheets, scaled so that `bodyRadius` art pixels (the
+	// ring of teeth, of pegs, the pit's rim) are the trigger radius r — the drawn zone is the real one. The vector drawing
+	// below is only the fallback without the atlas.
+	drawTraps(ctx, snap, now, game) {
 		const t = snap.tr;
-		if (!t.length) return;
-		const tripR = this.tripwireRadii(snap);
+		const sp = this.sprites.ready ? this.sprites : null;
+		const seen = (this.trapSeen ??= new Map()), frame = (this.trapFrameNo = (this.trapFrameNo ?? 0) + 1);
+		if (seen.size > 2048) seen.clear();
+		const tripR = sp ? null : this.tripwireRadii(snap);
 		for (let i = 0; i + TR_STRIDE <= t.length; i += TR_STRIDE) {
-			const x = t[i + 1], y = t[i + 2], kind = t[i + 3] | 0;
+			const x = t[i + 1], y = t[i + 2], kind = t[i + 3] | 0, r = t[i + 5] || TRAP_R[kind] || 14;
+			const s = sp?.get(TRAP_SHEET[kind]);
+			if (s?.body) {
+				if (kind === 0 || kind === 5) seen.set(x * 65536 + y, [r, frame]);
+				if (x + r < this.vx0 || x - r > this.vx1 || y + r < this.vy0 || y - r > this.vy1) continue;
+				blit(ctx, s, trapFrame(kind, s, now, t[i]), x, y, r / s.body, false);
+				continue;
+			}
 			if (!this.visible(x, y)) continue;
 			if (kind === 4) {
 				// Wolf pit: dark hole ringed with stakes.
@@ -2836,6 +2864,19 @@ export class Renderer {
 			ctx.arc(x, y, 2.5, 0, TAU);
 			ctx.fill();
 		}
+		if (sp && game?.trapSnaps.length) this.drawTrapSnaps(ctx, game, sp, seen, frame);
+	}
+
+	// #120: a snare that went off and vanished closes its jaws where it stood (frames 1 → 2 of the sheet) at the radius it
+	// had; one that stays and re-arms is already drawn sprung by its snapshot row.
+	drawTrapSnaps(ctx, game, sp, seen, frame) {
+		const s = sp.get('trap_jaw');
+		if (!s?.body) return;
+		for (const w of game.trapSnaps) {
+			const known = seen.get(w.x * 65536 + w.y);
+			if (!known || known[1] === frame || !this.visible(w.x, w.y)) continue;
+			blit(ctx, s, w.t < w.life * 0.4 ? 1 : 2, w.x, w.y, known[0] / s.body, false);
+		}
 	}
 
 	// pid -> trap bite radius for players with Растяжка (null when nobody has it).
@@ -2874,9 +2915,9 @@ export class Renderer {
 		const segs = [];
 		for (let i = 0; i + TR_STRIDE <= t.length; i += TR_STRIDE) {
 			const link = owners.get(t[i + 4]);
-			if (!link || t[i + 3] !== 0) continue;
+			if (!link || !SNARE[t[i + 3]]) continue;
 			for (let j = i + TR_STRIDE; j + TR_STRIDE <= t.length; j += TR_STRIDE) {
-				if (t[j + 4] !== t[i + 4] || t[j + 3] !== 0) continue;
+				if (t[j + 4] !== t[i + 4] || !SNARE[t[j + 3]]) continue;
 				const dx = t[j + 1] - t[i + 1], dy = t[j + 2] - t[i + 2];
 				if (dx * dx + dy * dy > link * link) continue;
 				segs.push(t[i + 1], t[i + 2], t[j + 1], t[j + 2]);

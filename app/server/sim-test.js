@@ -52,8 +52,8 @@ function checkSnapshot(s) {
 	flat(s.b, 5);
 	flat(s.g, 4);
 	flat(s.z, 4);
-	flat(s.tr, 5);
-	for (let i = 0; i < s.tr.length; i += 5) assert.ok([0, 1, 2, 3, 4].includes(s.tr[i + 3]), 'trap kind');
+	flat(s.tr, 6);
+	for (let i = 0; i < s.tr.length; i += 6) assert.ok([0, 1, 2, 3, 4, 5].includes(s.tr[i + 3]) && s.tr[i + 5] > 0, 'trap kind and radius');
 	assert.ok(isInt(s.syn) && s.syn >= 0 && s.syn <= 20, 'synergy');
 	flat(s.it, 4);
 	for (let i = 0; i < s.e.length; i += 6) {
@@ -1233,7 +1233,7 @@ console.log('over/again/leave: ok');
 		assert.ok(take('boom').some((b) => b[4] === 5) && e.hp < 1e5, 'mine blast');
 		const snap = r.snapshot();
 		let recharging = false;
-		for (let i = 0; i < snap.tr.length; i += 5) if (snap.tr[i + 3] === 2) recharging = true;
+		for (let i = 0; i < snap.tr.length; i += 6) if (snap.tr[i + 3] === 2) recharging = true;
 		assert.ok(recharging, 'mine stays and recharges');
 		console.log('duo minefield: ok');
 	}
