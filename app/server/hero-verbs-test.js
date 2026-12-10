@@ -37,19 +37,61 @@ test('every hero has a verb with a name, a line and an own family of real weapon
 	for (const [id, v] of Object.entries(HERO_VERBS)) {
 		assert.ok(v.name && v.line && v.desc, id);
 		assert.ok(v.family.includes(HEROES[id].weapon), `${id}: the start weapon is own`);
-		for (const w of v.family) assert.ok(WEAPONS[w] || ITEM_ATTACKS[w], `${id}: ${w} exists`); // #151: Оберег and Фонарь are items now
+		// #386: three real weapons; Оберег, Фонарь and Камертон are items and live in `items`.
+		assert.equal(new Set(v.family).size, 3, `${id}: three own weapons`);
+		for (const w of v.family) assert.ok(WEAPONS[w], `${id}: ${w} is a weapon`);
+		for (const w of v.items ?? []) assert.ok(ITEM_ATTACKS[w] && !v.family.includes(w), `${id}: ${w} is an item, not a family weapon`);
 		assert.equal(HERO_PERKS[id].name, v.name, 'the old perk name follows the verb');
 	}
 });
 
-test('own weapons: family, duos with an own part, evolutions, Заклинательница shock, Звонарь Камертон', () => {
+test('own weapons: family, items, duos with an own part, evolutions; items are not weapon cards', () => {
 	assert.ok(isNative('knight', 'whip'));
 	assert.ok(!isNative('knight', 'bolt'));
 	const evo = Object.keys(EVOS).find((id) => EVOS[id].from === 'whip');
 	if (evo) assert.ok(isNative('knight', evo), 'an evolution of Клинок is own');
-	const shock = Object.keys(WEAPONS).find((id) => id !== 'lightning' && WEAPONS[id].tags?.includes('shock'));
-	if (shock) assert.ok(isNative('stormcaller', shock), 'any shock weapon is own for Заклинательница');
+	// #386: every shock duo or evolution holds Гроза, so it stays own for Заклинательница without a tag rule.
+	for (const id of [...Object.keys(DUOS), ...Object.keys(EVOS)]) {
+		if ((DUOS[id] ?? EVOS[id]).tags?.includes('shock')) assert.ok(isNative('stormcaller', id), `${id} is own for Заклинательница`);
+	}
 	assert.ok(isNative('herald', 'tuning') && !isNativeCard('herald', 'tuning'), 'Камертон charges the bell but is not a weapon card');
+	for (const [hero, item] of [['knight', 'ward'], ['witch', 'lantern'], ['herald', 'ward'], ['herald', 'lantern']]) {
+		assert.ok(isNative(hero, item) && !isNativeCard(hero, item), `${hero}: ${item} charges the verb but is not a weapon card`);
+	}
+	const witchFam = HERO_VERBS.witch.family;
+	const lanternDuo = Object.keys(DUOS).find((id) => DUOS[id].parts.includes('lantern') && !DUOS[id].parts.some((p) => witchFam.includes(p)));
+	if (lanternDuo) assert.ok(isNative('witch', lanternDuo), 'a duo with Фонарь stays own for Ведьма');
+});
+
+// #386 (playtest v54): Звонарь and Заклинательница never saw a new «★ родное» card, Ведьма 8 of 400. Every hero meets
+// new own weapon cards about as often as the others: 60–120 per 400 first offers — not rarer, not dominating (team_gamedesign
+// on #386: Заклинательница ~114 next to an untouched Следопыт ~108). Counted on 1200 seeded offers; one 400 swings by ±20.
+const mulberry = (a) => () => {
+	a = (a + 0x6d2b79f5) | 0;
+	let t = Math.imul(a ^ (a >>> 15), 1 | a);
+	t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+	return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+test('every hero meets new own weapon cards on the first offers', () => {
+	const random = Math.random, N = 1200;
+	try {
+		for (const hero of Object.keys(HEROES)) {
+			Math.random = mulberry(386);
+			let fresh = 0;
+			for (let i = 0; i < N; i++) {
+				const r = new Room('N' + i, () => {});
+				r.addPlayer(1, 'P', hero); r.start(); r.spawn = () => {};
+				const h = r.heroes.get(1); r.time = 60;
+				for (const c of r.makeChoices(h)) {
+					if (c.kind !== 'weapon') continue;
+					assert.equal(!!c.native, isNativeCard(hero, c.id), `${hero}: the badge follows the family (${c.id})`);
+					if (c.native && c.id !== h.startWeapon) fresh++;
+				}
+			}
+			const per400 = Math.round(fresh * 400 / N);
+			assert.ok(per400 >= 60 && per400 <= 120, `${hero}: ${per400} new own weapon cards per 400 offers`);
+		}
+	} finally { Math.random = random; }
 });
 
 test('Страж «Рубеж»: standing makes a stance, allies in the ring take −20%, the stance outlives a short step', () => {

@@ -62,19 +62,20 @@ export const xpForNext = (level, players = 1) => Math.round((5 + (level - 1) * 8
 export const PLAYER_COLORS = ['#4fc3f7', '#ff8a65', '#aed581', '#ba68c8', '#ffd54f', '#4db6ac', '#f06292', '#90a4ae'];
 
 // #232: every hero has one verb — a mechanic that changes where to stand and how to move. It charges only from hits of
-// the hero's own weapons (`family`, plus every duo or evolution with an own part; Заклинательница: everything `shock`).
-// Own weapon cards weigh ×2, the first own weapon of a run comes at least «Редкая», cards carry the hero's badge.
+// the hero's own weapons: `family` (#386: exactly three WEAPONS), `items` (item attacks: Оберег, Фонарь, Камертон) and
+// every duo or evolution with an own part. Own weapon cards (family only) weigh ×2, the first own weapon of a run comes
+// at least «Редкая», cards carry the hero's badge.
 // Logic: server/hero-verbs.js. `line` — one line for the lobby and the start hint; `desc` — the full rule.
 export const HERO_VERBS = {
 	knight: {
-		name: 'Рубеж', line: 'Стой — и кольцо держит отряд', family: ['whip', 'orbit', 'ward'],
+		name: 'Рубеж', line: 'Стой — и кольцо держит отряд', family: ['whip', 'orbit', 'aura'], items: ['ward'],
 		desc: 'Постоял 0,5 с — стойка: Клинок бьёт и за спину, союзники в кольце 120 получают −10% урона, враги отлетают от кольца, щит заряжается за 8 с вместо 20. 12 родных попаданий в стойке — «Удар у ворот».',
 		stanceAfter: 0.5, stanceHold: 0.6, stanceBack: 105, radius: 120, allyDr: 0.1, dup: 0.6, knock: 40, knockCd: 1,
 		shield: 20, shieldStance: 8, firm: 12, wave: { r: 160, dmg: 30, perLevel: 3, kb: 60 },
 	},
 	witch: {
-		name: 'Отзвук', line: 'Кружи — двойник бьёт с фланга', family: ['bolt', 'prism', 'lantern'],
-		desc: 'За Ведьмой идёт двойник — её место 1,5 с назад. Родные заклинания он повторяет из своей точки с 20% урона. Рывок оставляет двойника на месте старта на 2,5 с.',
+		name: 'Отзвук', line: 'Кружи — двойник бьёт с фланга', family: ['bolt', 'prism', 'bomb'], items: ['lantern'],
+		desc: 'За Ведьмой идёт двойник — её место 1,5 с назад. Родное оружие он повторяет из своей точки с 20% урона. Рывок оставляет двойника на месте старта на 2,5 с.',
 		delay: 1.5, damage: 0.2, dashHold: 2.5,
 	},
 	ranger: {
@@ -88,12 +89,12 @@ export const HERO_VERBS = {
 		reach: 260, width: 26, dmg: 44, perLevel: 1.5, ram: 0.4, maxRam: 6, kb: 50, refund: 0.7, floor: 4, pierceRefund: 1.5, pierceHits: 3,
 	},
 	stormcaller: {
-		name: 'Сеть', line: 'Развесь заряды — замкни сеть рывком', family: ['lightning'], familyTags: ['shock'],
-		desc: 'Родные молнии вешают заряд на 3 с (до 8 врагов). Заряженные ближе 220 соединены дугой, которая раз в 0,5 с бьёт оба конца. Рывок замыкает сеть: все заряды разряжаются разом.',
+		name: 'Сеть', line: 'Развесь заряды — замкни сеть рывком', family: ['lightning', 'bolt', 'flask'],
+		desc: 'Родные попадания вешают заряд на 3 с (до 8 врагов). Заряженные ближе 220 соединены дугой, которая раз в 0,5 с бьёт оба конца. Рывок замыкает сеть: все заряды разряжаются разом.',
 		dur: 3, max: 8, link: 220, tick: 0.5, arc: 4, arcPerLevel: 0.6, burst: 20, burstPer: 4, burstPerLevel: 1,
 	},
 	herald: {
-		name: 'Колокол', line: 'Раскачай колокол — и ударь сполох рывком', family: ['aura', 'ward', 'lantern'], items: ['tuning'],
+		name: 'Колокол', line: 'Раскачай колокол — и ударь сполох рывком', family: ['aura', 'frost', 'lightning'], items: ['tuning', 'ward', 'lantern'],
 		desc: 'Родные удары раскачивают колокол. Полный колокол и рывок — сполох: союзники рядом лечатся и 4 с перезаряжаются на 10% быстрее, враги вплотную оглушены. Не позвонили за 6 с — колокол бьёт сам вполсилы.',
 		max: 40, enemyCd: 0.5, heal: 4, healPerLevel: 0.4, haste: 0.9, hasteDur: 4, allyR: 260, stunR: 140, stun: 0.35, auto: 6, autoMul: 0.5,
 	},
