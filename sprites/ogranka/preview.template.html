@@ -3,163 +3,175 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Зоны огранки</title>
+<title>Огранки волны 1</title>
 <style>
-:root { --bg: #151827; --panel: #1e2236; --line: #2a2e44; --text: #e8dcc0; --muted: #8d92ad; }
+:root { --bg: #0f1120; --panel: #151827; --line: #2a2e44; --text: #e8dcc0; --muted: #9aa0b8; --me: #90caf9; }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, sans-serif; }
-main { max-width: 1240px; margin: 0 auto; padding: 24px 16px 48px; }
-h1 { font-size: 24px; margin: 0 0 6px; }
-.lead { color: var(--muted); margin: 0 0 20px; max-width: 900px; }
-.pal { display: flex; flex-wrap: wrap; gap: 14px; margin: 0 0 24px; }
-.pal div { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
-.pal i { display: inline-block; width: 14px; height: 14px; border: 1px solid #000; }
-.item { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 0 0 16px; }
-.item h2 { font-size: 17px; margin: 0 0 4px; }
-.item h2 small { color: var(--muted); font-weight: 400; margin-left: 8px; }
-.zone { margin: 0 0 12px; }
-.zone b { color: #f0c175; font-weight: 600; }
-.row { display: flex; flex-wrap: wrap; gap: 10px; }
-.tile { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
-.tile canvas { image-rendering: pixelated; background: #10121d; border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
-.small { margin-top: 10px; display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
-.small canvas { image-rendering: pixelated; background: #2a2e44; border-radius: 4px; padding: 3px; }
-@media (max-width: 700px) { .tile canvas { padding: 3px; } }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif; }
+main { max-width: 1180px; margin: 0 auto; padding: 20px 16px 60px; }
+h1 { font-size: 22px; margin: 0 0 6px; }
+h2 { font-size: 17px; margin: 34px 0 10px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+.lead { color: var(--muted); margin: 0 0 16px; max-width: 900px; }
+.pal { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 8px; }
+.pal div { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.pal i { width: 14px; height: 14px; display: inline-block; border-radius: 2px; }
+.item { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 0 0 12px; }
+.head { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; margin-bottom: 8px; }
+.head b { font-size: 15px; }
+.head span { color: var(--muted); font-size: 13px; }
+.skip { color: #d8b77a; }
+.looks { display: flex; flex-wrap: wrap; gap: 10px; }
+.look { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 12px; color: var(--muted); }
+.look canvas { image-rendering: pixelated; background: #10121d; border: 1px solid var(--line); border-radius: 6px; }
+.look.off { opacity: 0.35; }
+.rows { display: grid; gap: 6px; margin-top: 10px; }
+.rows.two { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+/* The lobby line, as the game shows it (style.css .player-list li): 10px 12px padding, 10px radius. */
+.lrow { display: flex; align-items: center; gap: 8px; padding: 10px 12px; min-height: 42px; border-radius: 10px;
+	background: rgba(255, 255, 255, 0.035); border: 1px solid var(--line); min-width: 0; }
+.lrow.plate { border: 6px solid transparent; padding: 4px 6px; border-radius: 0; image-rendering: pixelated;
+	border-image-repeat: round; border-image-width: 6px; background-clip: padding-box; }
+.lrow .sg { width: 16px; height: 16px; image-rendering: pixelated; flex: none; }
+.lrow .nm { color: var(--me); font-weight: 600; white-space: nowrap; }
+.lrow .tt { color: #c9bfa8; font-style: italic; font-size: 0.8em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lrow .tg { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.battle { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; padding: 10px;
+	background: #22261d; border-radius: 8px; }
+.battle canvas { image-rendering: pixelated; }
+.battle .cap { color: #c8c3b0; font-size: 12px; width: 100%; }
+@media (max-width: 600px) { main { padding: 14px 16px 40px; } .look canvas { max-width: 100%; } }
 </style>
 </head>
 <body>
 <main>
-<h1>Зоны огранки — вещи Лавки Свечника со спрайтом</h1>
-<p class="lead">Огранка красит только зону маски вещи (шаблон + маска, решение владельца 2026-12-10). Тона внутри зоны
-переводятся в 4 тона палитры по яркости исходного пикселя (тень, средний, свет, блик), контур и всё вне маски остаются
-родными. Вторая колонка — маска поверх обесцвеченной вещи. «Рассветная» мерцает двумя кадрами. Спрайты знаков — из PR #382
-(ветка <code>claude/issue-139-cosmetics-shop-57321c</code>). Вещи без спрайта описаны текстом в
-<code>pm/design/ogranka-zones.md</code>.</p>
+<h1>Огранки волны 1 — все вещи</h1>
+<p class="lead">Огранка перекрашивает только зону маски вещи. Слева родной вид, затем маска (зона подсвечена) и огранки.
+Блеклая плитка — огранка совпадает с родным видом и этой вещи не выдаётся. «Рассветная» мерцает двумя кадрами.
+Ниже каждой вещи — она в размере строки лобби (знак 16 px, табличка за строкой) или в бою (облик 16 px рядом с исходным
+снарядом). Сборка: <code>python3 sprites/build_ogranka.py</code>.</p>
 <div class="pal" id="pal"></div>
-<div id="items"></div>
+<div id="list"></div>
 </main>
 <script>
 const ITEMS = /*DATA*/[];
-// 4 tones per palette: shadow, mid, light, highlight. No player colours, no red, no bright gold (shop-longevity.md §3, §7).
-const PALETTES = [
-	{ name: 'Пепельная', tones: ['#474c5c', '#6c7386', '#9aa1b3', '#c9cdd8'] },
-	{ name: 'Медная', tones: ['#5a3524', '#8c5533', '#bd7d4b', '#e2ab78'] },
-	{ name: 'Лунная', tones: ['#5d6370', '#9ba1ae', '#d3d7de', '#f5f3ec'] },
-	{ name: 'Воронёная', tones: ['#1e232e', '#323949', '#4b5467', '#a7b6cc'] },
-	{ name: 'Рассветная', tones: ['#6d4a3b', '#ad774d', '#dca76a', '#f6dcae'], shimmer: true },
-];
-const MAX_SCALE = 7;
-const lum = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
-// Tone map of one item: distinct zone colours ranked by brightness. The brightest goes to «light», the next ones down
-// to «mid» and «shadow». «Highlight» only when the zone has 3+ colours and its brightest colour is a small accent
-// (< 20 % of the zone), so a plain light zone does not turn into one big glare.
-function toneMap(spr, msk) {
-	const count = new Map();
-	for (let i = 0; i < spr.data.length; i += 4) {
-		if (!spr.data[i + 3] || !msk.data[i + 3]) continue;
-		const k = (spr.data[i] << 16) | (spr.data[i + 1] << 8) | spr.data[i + 2];
-		count.set(k, (count.get(k) || 0) + 1);
-	}
-	const total = [...count.values()].reduce((a, b) => a + b, 0);
-	const keys = [...count.keys()].sort((a, b) => lum(b >> 16, (b >> 8) & 255, b & 255) - lum(a >> 16, (a >> 8) & 255, a & 255));
-	const top = keys.length >= 3 && count.get(keys[0]) / total < 0.2 ? 3 : 2;
-	const map = new Map();
-	keys.forEach((k, n) => map.set(k, Math.max(0, top - n)));
-	return map;
-}
-const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const PALETTES = /*PALETTES*/[];
+const BASES = /*BASES*/{};
+const KIND = { sign: 'Знаки', plate: 'Таблички', skin: 'Облики оружия' };
+const NAMES = Object.fromEntries([['native', 'родной'], ...PALETTES.map((p) => [p.id, p.name])]);
+const animated = [];
 
-function load(src) {
-	return new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.src = src; });
-}
-function pixels(im) {
-	const c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
-	const x = c.getContext('2d'); x.drawImage(im, 0, 0); return x.getImageData(0, 0, im.width, im.height);
-}
-// Bounding box of the opaque pixels of every frame together, so all frames crop the same way.
-function bbox(data, frames, cell) {
-	let x0 = cell, y0 = cell, x1 = -1, y1 = -1;
-	for (let f = 0; f < frames; f++) for (let y = 0; y < cell; y++) for (let x = 0; x < cell; x++) {
-		if (data.data[((y * data.width) + f * cell + x) * 4 + 3]) {
-			x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
-		}
-	}
-	return { x: Math.max(0, x0 - 1), y: Math.max(0, y0 - 1), w: Math.min(cell, x1 + 2) - Math.max(0, x0 - 1), h: Math.min(cell, y1 + 2) - Math.max(0, y0 - 1) };
-}
-// mode: 'orig' | 'mask' | palette object; step shifts tones by one for the shimmer frame.
-function render(spr, msk, frame, cell, box, mode, step, scale, tones) {
-	const c = document.createElement('canvas'); c.width = box.w * scale; c.height = box.h * scale;
-	c.style.width = c.width + 'px'; c.style.height = c.height + 'px';
-	const g = c.getContext('2d');
-	for (let y = 0; y < box.h; y++) for (let x = 0; x < box.w; x++) {
-		const i = (((box.y + y) * spr.width) + frame * cell + box.x + x) * 4;
-		const a = spr.data[i + 3]; if (!a) continue;
-		let [r, gg, b] = [spr.data[i], spr.data[i + 1], spr.data[i + 2]];
-		const inZone = msk.data[i + 3] > 0;
-		if (mode === 'mask') {
-			const L = lum(r, gg, b) * 0.55 + 20;
-			[r, gg, b] = inZone ? [240, 193, 117].map((v) => Math.round(v * (0.45 + L / 400))) : [L, L, L];
-		} else if (mode !== 'orig' && inZone) {
-			const t = Math.min(3, tones.get((r << 16) | (gg << 8) | b) + step);
-			[r, gg, b] = rgb(mode.tones[t]);
-		}
-		g.fillStyle = `rgb(${r},${gg},${b})`; g.fillRect(x * scale, y * scale, scale, scale);
-	}
+const load = (src) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.src = src; });
+function cut(img, cw, ch, frame, row, scale, w = cw, h = ch) {
+	const c = document.createElement('canvas');
+	c.width = w * scale; c.height = h * scale;
+	const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+	g.drawImage(img, frame * cw, row * ch, cw, ch, 0, 0, w * scale, h * scale);
 	return c;
 }
-function tile(canvas, label) {
-	const t = document.createElement('div'); t.className = 'tile'; t.append(canvas, label); return t;
+// A cell that plays its frames, and for Рассветная also flips between its two shimmer rows.
+function live(img, it, rowIds, scale) {
+	const [cw, ch] = it.cell;
+	const c = cut(img, cw, ch, 0, it.rows.indexOf(rowIds[0]), scale);
+	animated.push({ c, img, it, rows: rowIds.map((r) => it.rows.indexOf(r)), scale });
+	return c;
+}
+function maskView(img, mask, it, scale) {
+	const [cw, ch] = it.cell;
+	const c = cut(img, cw, ch, 0, 0, scale);
+	const g = c.getContext('2d');
+	const m = cut(mask, cw, ch, 0, 0, scale);
+	const d = g.getImageData(0, 0, c.width, c.height), md = m.getContext('2d').getImageData(0, 0, c.width, c.height);
+	for (let i = 0; i < d.data.length; i += 4) {
+		if (!d.data[i + 3]) continue;
+		const L = (0.299 * d.data[i] + 0.587 * d.data[i + 1] + 0.114 * d.data[i + 2]) * 0.5 + 18;
+		if (md.data[i + 3]) { d.data[i] = 240; d.data[i + 1] = 180; d.data[i + 2] = 90; } else { d.data[i] = d.data[i + 1] = d.data[i + 2] = L; }
+	}
+	g.putImageData(d, 0, 0);
+	return c;
+}
+const rowsOf = (pid) => (PALETTES.find((p) => p.id === pid)?.shimmer ? [pid, pid + '2'] : [pid]);
+function look(label, canvas, off) {
+	const d = document.createElement('div'); d.className = 'look' + (off ? ' off' : '');
+	d.append(canvas, Object.assign(document.createElement('span'), { textContent: label }));
+	return d;
+}
+function lobbyRow(it, img, rid, label) {
+	const row = document.createElement('div'); row.className = 'lrow';
+	const [cw, ch] = it.cell;
+	if (it.kind === 'plate') {
+		row.classList.add('plate');
+		const url = cut(img, cw, ch, 0, it.rows.indexOf(rid), 1).toDataURL();
+		row.style.borderImageSource = `url(${url})`;
+		row.style.borderImageSlice = `${it.slice} fill`;
+		row.style.borderImageWidth = `${it.slice / 2}px`;
+		row.style.borderWidth = `${it.slice / 2}px`;
+	}
+	if (it.kind === 'sign') {
+		const s = live(img, it, rowsOf(rid), 1); s.className = 'sg'; row.append(s);
+	}
+	row.append(Object.assign(document.createElement('span'), { className: 'nm', textContent: 'Алан' }),
+		Object.assign(document.createElement('span'), { className: 'tt', textContent: '· Полуночник' }),
+		Object.assign(document.createElement('span'), { className: 'tg', textContent: label }));
+	return row;
 }
 
-document.getElementById('pal').append(...PALETTES.map((p) => {
-	const d = document.createElement('div');
-	d.innerHTML = p.tones.map((t) => `<i style="background:${t}"></i>`).join('') + ' ' + p.name;
-	return d;
-}));
-
-(async () => {
-	const root = document.getElementById('items');
-	const shimmerPairs = [];
+async function main() {
+	document.getElementById('pal').append(...PALETTES.map((p) => {
+		const d = document.createElement('div');
+		d.innerHTML = p.tones.map((t) => `<i style="background:${t}"></i>`).join('') + ' ' + p.name;
+		return d;
+	}));
+	const list = document.getElementById('list');
+	let kind = null;
 	for (const it of ITEMS) {
-		const spr = pixels(await load(it.sprite));
-		const msk = pixels(await load(it.mask));
-		const box = bbox(spr, it.frames, it.cell);
-		const tones = toneMap(spr, msk);
-		const SCALE = Math.max(4, Math.min(MAX_SCALE, Math.floor(140 / Math.max(box.w, box.h * 0.8))));
-		const sec = document.createElement('section'); sec.className = 'item'; sec.dataset.id = it.id;
-		sec.innerHTML = `<h2>${it.name}<small>${it.rarity} · зона ≈ ${Math.round(it.share * 100)}% тела вещи · маска <code>${it.maskFile}</code></small></h2>`
-			+ `<p class="zone"><b>Зона:</b> ${it.zone} — ${it.why}.</p>`;
-		for (let f = 0; f < it.frames; f++) {
-			const row = document.createElement('div'); row.className = 'row';
-			if (f) row.style.marginTop = '10px';
-			const suffix = it.frames > 1 ? ` · кадр ${f + 1}` : '';
-			row.append(tile(render(spr, msk, f, it.cell, box, 'orig', 0, SCALE, tones), 'оригинал' + suffix));
-			row.append(tile(render(spr, msk, f, it.cell, box, 'mask', 0, SCALE, tones), 'зона маски'));
-			for (const p of PALETTES) {
-				const a = render(spr, msk, f, it.cell, box, p, 0, SCALE, tones);
-				if (p.shimmer) shimmerPairs.push([a, render(spr, msk, f, it.cell, box, p, 1, SCALE, tones)]);
-				row.append(tile(a, p.name));
+		if (it.kind !== kind) { kind = it.kind; list.append(Object.assign(document.createElement('h2'), { textContent: KIND[kind] })); }
+		const [img, mask] = await Promise.all([load(it.sheet), load(it.mask)]);
+		const box = document.createElement('section'); box.className = 'item'; box.id = it.id;
+		const skip = Object.keys(it.skip || {});
+		box.innerHTML = `<div class="head"><b>${it.name}</b><span>${it.rarity} · ${it.id}</span>
+			<span>зона: ${it.zone} — ${Math.round(it.share * 100)} % тела</span>
+			${skip.length ? `<span class="skip">не выдаётся: ${skip.map((k) => NAMES[k] + ' (ΔE ' + it.skip[k] + ')').join(', ')}</span>` : ''}</div>`;
+		const scale = it.kind === 'plate' ? 2 : 4;
+		const looks = document.createElement('div'); looks.className = 'looks';
+		looks.append(look('родной', live(img, it, ['native'], scale)), look('маска', maskView(img, mask, it, scale)));
+		for (const p of PALETTES) {
+			if (it.rows.includes(p.id)) looks.append(look(p.name, live(img, it, rowsOf(p.id), scale)));
+			else looks.append(look(p.name + ' — не выдаётся', live(img, it, ['native'], scale), true));
+		}
+		box.append(looks);
+		const ids = it.rows.filter((r) => !r.endsWith('2'));
+		if (it.kind === 'skin') {
+			const b = document.createElement('div'); b.className = 'battle';
+			b.append(Object.assign(document.createElement('div'), { className: 'cap', textContent: 'В бою: исходный снаряд и все огранки, 16 px (игровой масштаб 0,5) и 32 px' }));
+			const base = BASES[it.base] && await load(BASES[it.base]);
+			for (const sc of [0.5, 1]) {
+				if (base) b.append(cut(base, 32, 32, 0, 0, sc));
+				for (const r of ids) b.append(live(img, it, rowsOf(r), sc));
 			}
-			sec.append(row);
+			box.append(b);
+		} else {
+			const rows = document.createElement('div'); rows.className = 'rows two';
+			for (const r of ids) rows.append(lobbyRow(it, img, r, NAMES[r]));
+			box.append(rows);
 		}
-		const small = document.createElement('div'); small.className = 'small';
-		small.append('В размере строки лобби (16 CSS px):');
-		for (const m of ['orig', ...PALETTES]) small.append(render(spr, msk, 0, it.cell, box, m, 0, 1, tones));
-		sec.append(small);
-		root.append(sec);
+		list.append(box);
 	}
-	let on = false;
+	let t = 0;
 	setInterval(() => {
-		on = !on;
-		for (const [a, b] of shimmerPairs) {
-			const src = on ? b : a; const holder = a.parentNode; if (!holder) continue;
-			const ctx = a.getContext('2d');
-			if (!a._orig) { a._orig = document.createElement('canvas'); a._orig.width = a.width; a._orig.height = a.height; a._orig.getContext('2d').drawImage(a, 0, 0); }
-			ctx.clearRect(0, 0, a.width, a.height); ctx.drawImage(on ? b : a._orig, 0, 0);
+		t++;
+		for (const a of animated) {
+			const [cw, ch] = a.it.cell;
+			const fps = a.it.frames > 1 ? (a.it.fps || 4) : 0;
+			const frame = fps ? Math.floor(t * fps / 8) % a.it.frames : 0;
+			const row = a.rows[Math.floor(t / 4) % a.rows.length];
+			const g = a.c.getContext('2d'); g.imageSmoothingEnabled = false;
+			g.clearRect(0, 0, a.c.width, a.c.height);
+			g.drawImage(a.img, frame * cw, row * ch, cw, ch, 0, 0, cw * a.scale, ch * a.scale);
 		}
-	}, 450);
+	}, 125);
 	document.body.dataset.ready = '1';
-})();
+}
+main();
 </script>
 </body>
 </html>
