@@ -1379,7 +1379,10 @@ export class UI {
 			this.set('hud-peak', 'class', 'hud-peak hud-fin' + (fin.phase >= 2 && fin.left <= 10 ? ' hud-last' : ''));
 		} else {
 			this.set('hud-peak', 'class', 'hud-peak');
-			if (pk) this.set('hud-peak', 'text', `${pk.def.name} · ${Math.ceil(pk.left)} с`);
+			// #156: a peak that cuts the enemies' xp says so — the stalled bar reads as the peak, not as a bug.
+			const xpm = pk?.def.xpMul;
+			// No-break spaces keep «опыт ×0,5 · 39 с» whole: on a 320 px phone the pill breaks after the name only.
+			if (pk) this.set('hud-peak', 'text', `${pk.def.name}${xpm && xpm !== 1 ? ` · опыт\u00a0×${String(xpm).replace('.', ',')}\u00a0·` : ' ·'}\u00a0${Math.ceil(pk.left)}\u00a0с`);
 		}
 		const ev = game.event();
 		this.set('hud-event', 'hidden', !ev);

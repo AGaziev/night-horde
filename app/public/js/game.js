@@ -222,6 +222,7 @@ export class Game {
 		this.hurtFlash = 0;
 		this.dawn = null;
 		this.dawnSeen = false;
+		this.coolSeen = false; // #156: the first cooled gem of the run gets a hint
 		this.absorb = null;
 		this.lordDie = null;
 		this.hold = 0;
@@ -585,6 +586,13 @@ export class Game {
 		this.syn = msg.syn | 0;
 		snap.bIdx = indexFlat(snap.b, 5);
 		snap.gIdx = indexFlat(snap.g, 4);
+		if (!this.coolSeen) {
+			for (let i = 3; i < snap.g.length; i += 4) if (snap.g[i] >= 4) {
+				this.coolSeen = true;
+				this.onEvent('gemcool');
+				break;
+			}
+		}
 		this.snaps.push(snap);
 		this.trackMarks(snap);
 		this.syncSpectate(snap);
@@ -1706,6 +1714,15 @@ export class Game {
 				this.absorb = { t: 0, cx: +ev[2], cy: +ev[3], pts };
 				this.shake = 16;
 				this.onEvent('absorb', ev[1] | 0);
+				break;
+			}
+			case 'gabsorb': {
+				// #156: the gems left on the field join the threads of the absorbed horde (no second shake or toast).
+				const last = this.snaps[this.snaps.length - 2] ?? this.snaps[this.snaps.length - 1];
+				if (!this.absorb) this.absorb = { t: 0, cx: +ev[2], cy: +ev[3], pts: [] };
+				const g = last?.g ?? [];
+				const step = Math.max(1, Math.ceil(g.length / 4 / 40)) * 4;
+				for (let j = 0; j + 4 <= g.length; j += step) this.absorb.pts.push(+g[j + 1], +g[j + 2]);
 				break;
 			}
 			case 'lorddie': {

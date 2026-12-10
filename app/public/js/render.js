@@ -23,6 +23,9 @@ const TILE = 96;
 const CAMERA_GLIDE_SECONDS = 0.45; // #182: ease of the camera pulled home by a revive
 const GEM_COLORS = ['#4fc3f7', '#81c784', '#f06292', '#ffd54f'];
 const GEM_SIZE = [5, 6.5, 8.5, 9.5];
+// #156: a cooled gem glows ember instead of its tier colour; at most this many crawling ones get a spark tail per frame,
+// the sparks stand this far apart behind it.
+const GEM_COOL_GLOW = '#ff8f3a', GEM_TAILS = 60, GEM_TAILS_LITE = 30, GEM_TAIL_STEP = 7;
 // #123: the gem sheet holds two frames per tier (plain, glint); a gem's foot lies this far under its centre.
 const GEM_FOOT = [6, 7.5, 9.5, 10.5];
 const BOSS_T = ENEMY_TYPES.indexOf('boss');
@@ -137,6 +140,8 @@ export class Renderer {
 		this.camAnchor = { x: 0, y: 0 };
 		this.idle = 0;
 		this.tmp = { x: 0, y: 0 };
+		// #156: a touch device draws half the spark tails.
+		this.phone = !!globalThis.matchMedia?.('(pointer: coarse)')?.matches;
 		// Per-type batched enemy buffers (no per-frame allocation).
 		this.ex = [];
 		this.ey = [];
@@ -701,14 +706,17 @@ export class Renderer {
 		const g = b.g;
 		if (!g.length) return;
 		// #123: pixel gems from the Codex sheet; the soft tier glow under them stays an effect layer.
-		const sheet = this.sprites?.get('gems') ?? null;
-		for (let tier = 0; tier < 4; tier++) {
+		// #156: tier + 4 is a cooled gem («Хвост кометы»): its own sheet, an ember glow and, while it crawls, a spark tail.
+		const sheet = this.sprites?.get('gems') ?? null, cool = this.sprites?.get('gems_cool') ?? sheet;
+		const spark = this.sprites?.get('gem_spark') ?? null;
+		for (let k = 0; k < 8; k++) {
+			const tier = k & 3, cooled = k >= 4;
 			const s = GEM_SIZE[tier];
-			ctx.fillStyle = GEM_COLORS[tier];
-			ctx.globalAlpha = 0.18;
+			ctx.fillStyle = cooled ? GEM_COOL_GLOW : GEM_COLORS[tier];
+			ctx.globalAlpha = cooled ? 0.1 : 0.18;
 			ctx.beginPath();
 			for (let i = 0; i + 4 <= g.length; i += 4) {
-				if ((g[i + 3] | 0) !== tier) continue;
+				if ((g[i + 3] | 0) !== k) continue;
 				const p = this.lerpFlat(a.g, a.gIdx, g, i, t, this.tmp);
 				if (!this.visible(p.x, p.y)) continue;
 				ctx.moveTo(p.x + s * 2, p.y);
@@ -719,7 +727,7 @@ export class Renderer {
 			if (sheet) continue;
 			ctx.beginPath();
 			for (let i = 0; i + 4 <= g.length; i += 4) {
-				if ((g[i + 3] | 0) !== tier) continue;
+				if ((g[i + 3] | 0) !== k) continue;
 				const p = this.lerpFlat(a.g, a.gIdx, g, i, t, this.tmp);
 				if (!this.visible(p.x, p.y)) continue;
 				const bob = Math.sin(now * 4 + g[i]) * 1.5;
@@ -733,22 +741,38 @@ export class Renderer {
 			ctx.fill();
 		}
 		if (sheet) {
+			let tails = this.lite || this.phone ? GEM_TAILS_LITE : GEM_TAILS;
 			for (let i = 0; i + 4 <= g.length; i += 4) {
 				const p = this.lerpFlat(a.g, a.gIdx, g, i, t, this.tmp);
 				if (!this.visible(p.x, p.y)) continue;
-				const tier = Math.min(3, Math.max(0, g[i + 3] | 0));
+				const code = g[i + 3] | 0, cooled = code >= 4, tier = code & 3;
+				const bob = Math.sin(now * 4 + g[i]) * 1.5;
+				if (cooled && spark && tails > 0) {
+					// The crawl between the two snapshots gives the tail its direction; a resting gem has none.
+					const j = a.gIdx.get(g[i]);
+					const dx = j === undefined ? 0 : g[i + 1] - a.g[j + 1], dy = j === undefined ? 0 : g[i + 2] - a.g[j + 2];
+					const d = Math.hypot(dx, dy);
+					if (d > 0.5) {
+						tails--;
+						for (let n = 0; n < 3; n++) {
+							const back = GEM_TAIL_STEP * (n + 1) / d;
+							blit(ctx, spark, n, p.x - dx * back, p.y + bob - dy * back, ART, false);
+						}
+					}
+				}
 				// Each gem glints a quarter of the time, out of phase with its neighbours.
 				const glint = (Math.floor(now * 1.6 + g[i] * 0.37) & 3) === 0 ? 1 : 0;
-				blit(ctx, sheet, tier * 2 + glint, p.x, p.y + Math.sin(now * 4 + g[i]) * 1.5 + GEM_FOOT[tier], ART, false);
+				blit(ctx, cooled ? cool : sheet, tier * 2 + (cooled && cool === sheet ? 0 : glint), p.x, p.y + bob + GEM_FOOT[tier], ART, false);
 			}
 			return;
 		}
 		ctx.fillStyle = 'rgba(255,255,255,0.75)';
 		ctx.beginPath();
 		for (let i = 0; i + 4 <= g.length; i += 4) {
+			if ((g[i + 3] | 0) >= 4) continue;
 			const p = this.lerpFlat(a.g, a.gIdx, g, i, t, this.tmp);
 			if (!this.visible(p.x, p.y)) continue;
-			const s = GEM_SIZE[Math.min(3, Math.max(0, g[i + 3] | 0))] * 0.35;
+			const s = GEM_SIZE[(g[i + 3] | 0) & 3] * 0.35;
 			const y = p.y + Math.sin(now * 4 + g[i]) * 1.5 - s;
 			ctx.moveTo(p.x - s * 0.5, y);
 			ctx.lineTo(p.x, y - s);
@@ -758,7 +782,6 @@ export class Renderer {
 		ctx.fill();
 	}
 
-	// Interpolates x,y (at offsets +1/+2 for g/b/e layouts handled by caller) of a flat record by id.
 	lerpFlat(aArr, aIdx, bArr, i, t, out) {
 		const bx = bArr[i + 1], by = bArr[i + 2];
 		const j = aIdx.get(bArr[i]);
