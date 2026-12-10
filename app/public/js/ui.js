@@ -728,7 +728,8 @@ export class UI {
 		const choices = offer.choices;
 		// The Altar swap list levels are part of the key: a reforge under an open swap must redraw the list.
 		const key = choices.map((c) => `${c.kind}:${c.id}:${c.level}:${c.rar ?? ''}:${c.donor ?? ''}:${c.draft ?? ''}`
-			+ (Array.isArray(c.replace) ? `:${c.replace.map((r) => `${r.id}:${r.level}`).join(',')}` : '')).join('|')
+			+ (Array.isArray(c.replace) ? `:${c.replace.map((r) => `${r.id}:${r.level}`).join(',')}` : '')
+			+ (Array.isArray(c.swap) ? `:swap:${c.swap.map((x) => x.id).join(',')}` : '')).join('|') // #151 wave 2: the belt changed
 			+ JSON.stringify(offer.slots) + JSON.stringify(offer.relicSlots);
 		const sl = Array.isArray(offer.slots) ? offer.slots : null;
 		const pending = offer.pending | 0;

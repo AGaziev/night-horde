@@ -832,6 +832,11 @@ export class Room {
 		this.bossPlan = shuffle([...BOSS_POOL]);
 		this.hostile = [];
 		this.smokes = [];
+		// #151 wave 2: a new run must not inherit the last run's salt circles, camps or dropped items (and their owners).
+		this.salts = [];
+		this.camps = [];
+		this.relicDrops = [];
+		this.contactEnemy = null;
 		this.outposts = null;
 		this.caravan = null;
 		this.nextCaravanTry = 0;
@@ -1779,7 +1784,12 @@ export class Room {
 		}
 		if (c.kind === 'imprint' && !this.imprint(h, c)) return;
 		// #151 wave 2: an item that does not fit needs a valid item to replace.
-		if (c.kind === 'relic' && !this.relicFits(h, c.id) && !this.relicSwapTargets(h, c.id).includes(msg.drop)) return;
+		if (c.kind === 'relic' && !this.relicFits(h, c.id) && !this.relicSwapTargets(h, c.id).includes(msg.drop)) {
+			// The belt changed under an open offer (an ally's drop picked up): show the cards as they are now.
+			this.refreshRelicCards(h);
+			this.sendOffer(h);
+			return;
+		}
 		if (c.kind === 'swap') {
 			if (h.swapUsed || !h.swapPending || !c.replace.some(({ id }) => id === msg.drop)
 				|| !h.passives.has(msg.drop) || h.passives.has(c.id)) return;
@@ -1910,6 +1920,23 @@ export class Room {
 	activeRelic(h) {
 		for (const id of h.relics) if (RELICS[id]?.type === 'active') return id;
 		return null;
+	}
+
+	// #151 wave 2: rebuild the item cards of an open offer after the belt changed. A card that can no longer be taken is
+	// dropped; an offer left empty becomes an ordinary one. Returns true when the offer changed.
+	refreshRelicCards(h) {
+		if (!h.offer?.some((c) => c.kind === 'relic')) return false;
+		const before = JSON.stringify(h.offer);
+		const next = [];
+		for (const c of h.offer) {
+			if (c.kind !== 'relic') next.push(c);
+			else if (this.relicOffered(h, c.id, true)) next.push({ ...this.relicCard(h, c.id), ...(c.trophy ? { trophy: 1 } : {}) });
+		}
+		if (h.offerRelics) h.offerRelics = h.offerRelics.filter((id) => this.relicOffered(h, id, true));
+		h.offer = next.length ? next : this.makeChoices(h, true);
+		if (JSON.stringify(h.offer) === before) return false;
+		h.offerEpochRequired = true;
+		return true;
 	}
 
 	relicCard(h, id) {
@@ -2196,6 +2223,7 @@ export class Room {
 			this.fx.push(['relic', taker.pid, g.relic]);
 			this.updateCombos(taker);
 			this.sendRelics(taker);
+			if (this.refreshRelicCards(taker)) this.sendOffer(taker);
 		}
 		this.relicDrops = keep;
 	}
@@ -5959,7 +5987,12 @@ export class Room {
 
 	// Ward / Bastion: charges refill one per cd; a full shield starts the run full.
 	wardTick(h, w, L, dt) {
-		h.wardMax = L.charges + h.mods.amount;
+		// #151 wave 2: Оберег is a catalyst that stays, so a hero can hold several ward duos. They share one shield, and only
+		// the first of them (`wardDuo`) refills it — one timer, one limit.
+		const wid = this.weaponContext?.weapon;
+		if (w !== h.itemWard && DUOS[wid]?.parts.includes('ward') && wid !== this.wardDuo(h)) return;
+		// The item shield keeps its own limit (Оберег 1, Бастион 2): «Эхо» adds no charge to an item.
+		h.wardMax = L.charges + (w === h.itemWard ? 0 : h.mods.amount);
 		if (h.ward > h.wardMax && w.init) h.ward = h.wardMax;
 		if (!w.init) {
 			w.init = true;

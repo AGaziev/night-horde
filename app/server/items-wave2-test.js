@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { Room } from './game.js';
 import {
 	TICK_HZ, RELICS, RELIC_IDS, RELIC_POOL, WEAPONS, WEAPON_IDS, ITEM_TYPES, RELIC_WARD, RELIC_LANTERN, RELIC_SALT, RELIC_CAMP,
-	RELIC_CLOAK, RELIC_DROP, RELIC_WATCH, RELIC_AWAKEN, RELIC_AWAKEN_LEVEL, RELIC_BASTION, DUO_BY_PAIR, duoKey,
+	RELIC_CLOAK, RELIC_DROP, RELIC_WATCH, RELIC_AWAKEN, RELIC_AWAKEN_LEVEL, RELIC_BASTION, DUO_BY_PAIR, duoKey, DUOS,
 } from '../public/shared/content.js';
 
 const dt = 1 / TICK_HZ;
@@ -262,4 +262,75 @@ test('«Дозор каждому»: the first boss chest with items carries О�
 	const offer = s.rollRelics(g, 2, true);
 	assert.equal(offer[0], 'lantern');
 	assert.deepEqual(s.relicSwapTargets(g, 'lantern'), ['anchor']);
+});
+
+test('a new run after «снова» starts without the last run\'s salt, camp or dropped item', () => {
+	const r = room(['ranger', 'witch']);
+	const [a, b] = [r.heroes.get(1), r.heroes.get(2)];
+	give(r, a, 'salt');
+	give(r, b, 'camp');
+	r.useSalt(a);
+	r.useCamp(b);
+	r.removeRelic(a, 'salt', true);
+	assert.ok(r.salts.length && r.camps.length && r.relicDrops.length);
+	r.finish(false);
+	r.toLobby();
+	r.start();
+	assert.equal(r.time, 0);
+	assert.deepEqual([r.salts.length, r.camps.length, r.relicDrops.length], [0, 0, 0]);
+	for (const h of r.heroes.values()) assert.equal(r.campMul(h), 1, 'no revive bonus from the old fire');
+});
+
+test('an item picked up under an open offer: the cards follow the belt, a stale pick reopens the choice', () => {
+	const r = room(['ranger', 'knight']);
+	const [a, b] = r.heroes.values();
+	b.x = 300;
+	give(r, a, 'cloak');
+	give(r, b, 'tuning');
+	a.offer = [r.relicCard(a, 'salt'), r.relicCard(a, 'totem')];
+	assert.ok(!a.offer[1].swap, 'the totem fits now');
+	// The ally drops Камертон at the hero's feet: the belt fills while the offer is open.
+	r.removeRelic(b, 'tuning', true);
+	r.relicDrops[0].x = a.x; r.relicDrops[0].y = a.y;
+	sent.length = 0;
+	r.updateRelicDrops();
+	assert.ok(a.relics.has('tuning') && a.relics.size === 2);
+	const lvl = sent.filter(([pid, m]) => pid === 1 && m.t === 'lvl').at(-1)?.[1];
+	assert.ok(lvl?.choices, 'a fresh offer is sent');
+	assert.deepEqual(lvl.choices.find((c) => c.id === 'totem').swap.map((x) => x.id), ['cloak', 'tuning'], 'the totem now asks what to replace');
+	// A pick without a drop is refused, and the open offer is sent again instead of leaving the panel hidden.
+	sent.length = 0;
+	const i = a.offer.findIndex((c) => c.id === 'totem');
+	r.handle(1, { t: 'pick', i, offerEpoch: a.offerEpoch });
+	assert.ok(!a.relics.has('totem'));
+	assert.ok(sent.some(([pid, m]) => pid === 1 && m.t === 'lvl' && m.choices?.length), 'the choice is open again');
+	r.handle(1, { t: 'pick', i, drop: 'tuning', offerEpoch: a.offerEpoch });
+	assert.ok(a.relics.has('totem') && !a.relics.has('tuning'));
+});
+
+test('Оберег: two ward duos share one shield with one refill timer; «Эхо» adds no charge to the item shield', () => {
+	const r = room(['ranger']);
+	const h = r.heroes.get(1);
+	give(r, h, 'ward');
+	h.weapons.set('phalanx', { lvl: 1, t: 0 });
+	h.weapons.set('riposte', { lvl: 1, t: 0 });
+	run(r, 0.2);
+	const L = DUOS[r.wardDuo(h)].levels[0];
+	assert.equal(h.wardMax, L.charges);
+	h.ward = 0;
+	run(r, L.cd * h.mods.cdMul + 0.1);
+	assert.equal(h.ward, 1, 'one charge per refill, not one per duo');
+	// The item alone, then the awakened item, with «Эхо».
+	const s = room(['ranger']);
+	const g = s.heroes.get(1);
+	g.passives.set('echo', 1);
+	s.recalcMods(g);
+	assert.ok(g.mods.amount >= 1);
+	give(s, g, 'ward');
+	run(s, 0.2);
+	assert.equal(g.wardMax, RELIC_WARD.charges, 'Оберег keeps 1');
+	g.relics.delete('ward');
+	g.relics.add('bastion');
+	run(s, 0.2);
+	assert.equal(g.wardMax, RELIC_BASTION.charges, 'Бастион keeps 2');
 });
