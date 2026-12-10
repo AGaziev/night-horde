@@ -27,7 +27,17 @@
     },
     "hood": {
       "file": "hat_hood_sit.png",
-      "mount": null
+      "mount": null,
+      "anchor": [
+        16,
+        11
+      ],
+      "variants": {
+        "ranger": "hat_hood_sit_ranger.png",
+        "herald": "hat_hood_sit_herald.png",
+        "stormcaller": "hat_hood_sit_stormcaller.png",
+        "spearmaiden": "hat_hood_sit_spearmaiden.png"
+      }
     },
     "horns": {
       "file": "hat_horns_sit.png",
@@ -197,20 +207,20 @@
         "sheet": "mount",
         "points": [
           [
-            64,
-            41
+            54,
+            43
           ],
           [
-            62,
-            47
+            53,
+            49
           ],
           [
-            62,
-            48
+            53,
+            50
           ],
           [
-            61,
-            48
+            51,
+            50
           ]
         ]
       },
@@ -394,23 +404,23 @@
       },
       "hood": {
         "rule": "cover",
-        "sheet": "base",
+        "sheet": "ranger",
         "points": [
           [
-            54,
-            48
+            53,
+            46
           ],
           [
-            52,
-            54
+            51,
+            50
           ],
           [
-            52,
-            55
+            51,
+            51
           ],
           [
-            50,
-            54
+            48,
+            49
           ]
         ]
       },
@@ -528,23 +538,23 @@
       },
       "hood": {
         "rule": "cover",
-        "sheet": "base",
+        "sheet": "herald",
         "points": [
           [
-            53,
-            47
+            52,
+            45
           ],
           [
-            51,
-            54
+            50,
+            50
           ],
           [
-            51,
-            55
+            50,
+            51
           ],
           [
-            51,
-            54
+            50,
+            50
           ]
         ]
       },
@@ -666,19 +676,19 @@
         "points": [
           [
             55,
-            47
+            44
           ],
           [
             51,
-            54
+            50
           ],
           [
             51,
-            55
+            51
           ],
           [
             53,
-            54
+            50
           ]
         ]
       },
@@ -796,23 +806,23 @@
       },
       "hood": {
         "rule": "full",
-        "sheet": "base",
+        "sheet": "stormcaller",
         "points": [
           [
-            55,
-            48
+            57,
+            45
           ],
           [
             53,
-            54
+            50
           ],
           [
             53,
-            55
+            51
           ],
           [
-            55,
-            55
+            53,
+            51
           ]
         ]
       },
@@ -867,20 +877,20 @@
         "sheet": "mount",
         "points": [
           [
-            56,
-            40
+            51,
+            39
           ],
           [
-            59,
+            52,
+            46
+          ],
+          [
+            52,
             47
           ],
           [
-            59,
-            48
-          ],
-          [
-            58,
-            47
+            50,
+            46
           ]
         ]
       },
@@ -1064,23 +1074,23 @@
       },
       "hood": {
         "rule": "full",
-        "sheet": "base",
+        "sheet": "spearmaiden",
         "points": [
           [
-            59,
-            47
+            56,
+            44
           ],
           [
-            59,
-            54
+            56,
+            50
           ],
           [
-            59,
-            55
+            56,
+            51
           ],
           [
-            58,
-            54
+            55,
+            50
           ]
         ]
       },

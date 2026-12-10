@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Build the seated hat strips, per-pose attachment points and fitting proof."""
 
+import argparse
 import json
+import subprocess
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 sys.dont_write_bytecode = True
 from build_hats138 import INK, SPECS, label
@@ -17,6 +20,7 @@ CELL = 32
 HERO_CELL = 96
 FRAMES = 4
 ANCHOR = (16, 30)
+HOOD_ANCHOR = (16, 11)
 HATS = ("banner", "crown", "feather", "halo", "hood", "horns")
 
 RULES = {
@@ -45,8 +49,63 @@ HORN_MOUNT = (
     "..####....####..",
 )
 BERET = ("....#dbc#.", "...#bbbbb#", "..#bbaaab#", "..#aaa##a#", "...######.")
-COWL = ("...#aab##.", "...#aabb#.", "..#aabbd##", "..#aabc##.",
-        ".#aabc##..", ".#bcc#b#..", "###..###..")
+
+# Inclusive spans, top to bottom from y=-4 relative to the hood anchor.
+# Each cut on the right follows the brow, cheek and jaw of the seated profile.
+HOOD_PROFILES = {
+    "ranger": (
+        None, (-1, 2), (-5, 5), (-6, 6), (-7, 7), (-8, 8),
+        (-9, 11), (-10, 12), (-11, 12), (-11, 12), (-11, 12), (-11, 9),
+        (-9, 7), (-9, 6), (-10, 4), (-10, 3), (-11, 2), (-12, 1),
+        (-13, 1), (-14, 1), (-14, 2), (-13, 4), (-11, 7), (-9, 3),
+    ),
+    "herald": (
+        None, (-1, 2), (-5, 6), (-6, 7), (-7, 8), (-8, 9),
+        (-9, 10), (-10, 11), (-10, 12), (-10, 12), (-10, 7), (-10, 5),
+        (-9, 4), (-9, 3), (-10, 2), (-11, 1), (-12, 1), (-12, 1),
+        (-13, 1), (-14, 2), (-14, 4), (-13, 9), (-11, 7), (-9, 5),
+    ),
+    "smith": (
+        None, (-2, 2), (-4, 4), (-5, 6), (-6, 7), (-6, 8),
+        (-7, 9), (-7, 10), (-7, 10), (-7, 10), (-7, 9), (-7, 6),
+        (-8, 2), (-9, 1), (-10, 0), (-10, 0), (-11, 0), (-11, 0),
+        (-12, 0), (-12, 1), (-11, 1), (-10, 1), (-8, 8), (-5, 5),
+    ),
+    "stormcaller": (
+        (-1, 2), (-3, 4), (-5, 6), (-6, 7), (-7, 8), (-8, 9),
+        (-9, 10), (-10, 11), (-10, 11), (-11, 11), (-11, 11), (-11, 9),
+        (-12, 7), (-13, 6), (-14, 5), (-15, 3), (-15, 2), (-15, 2),
+        (-15, 2), (-14, 3), (-13, 4), (-12, 7), (-10, 5), (-8, 2),
+    ),
+    "spearmaiden": (
+        (-1, 2), (-3, 4), (-5, 5), (-6, 6), (-7, 7), (-8, 8),
+        (-9, 9), (-10, 10), (-11, 10), (-12, 10), (-13, 10), (-14, 6),
+        (-14, 5), (-14, 3), (-14, 2), (-14, 1), (-14, 0), (-14, 0),
+        (-14, 0), (-14, 1), (-14, 2), (-13, 9), (-11, 7), (-9, 4),
+    ),
+}
+
+# Nudges from the measured top keep the opening on the face as the head tilts.
+HOOD_OFFSETS = {
+    "ranger": ((1, 2), (0, 0), (0, 0), (-1, -1)),
+    "herald": ((0, 2), (0, 0), (0, 0), (-1, 0)),
+    "smith": ((1, 1), (0, 0), (0, 0), (0, 0)),
+    "stormcaller": ((2, 1), (0, 0), (0, 0), (-2, 0)),
+    "spearmaiden": ((1, 1), (0, 0), (0, 0), (2, 0)),
+}
+
+# Foreground spear pixels to leave open, relative to the measured head top.
+# Each segment gives the first and past-last row, then the inclusive x span.
+SPEAR_GAPS = (
+    ((-4, 2, -7, -3), (2, 7, -7, -4), (7, 10, -7, -5), (10, 12, -8, -5),
+     (12, 17, -8, -6), (17, 21, -9, -7)),
+    ((-5, 1, -7, -3), (1, 5, -7, -4), (5, 11, -7, -5), (11, 19, -8, -6),
+     (19, 20, -9, -6)),
+    ((-5, 0, -7, -3), (0, 4, -7, -4), (4, 10, -7, -5), (10, 18, -8, -6),
+     (18, 19, -9, -6)),
+    ((-4, 2, -6, -2), (2, 6, -6, -3), (6, 12, -6, -4), (12, 13, -7, -4),
+     (13, 20, -7, -5)),
+)
 
 ART = {
     ("banner", "base"): tuple(flag + BANNER_MAST + BANNER_HELM for flag in (
@@ -62,10 +121,10 @@ ART = {
         (".....#....", "...#.d.#..", ".#.a#a#a#.", "#aaadaaada", "#baacaaab#", ".########."),
     ),
     ("crown", "mount"): (
-        ("......d...", "..d...a.a.", "#dadaaaada", "#daaaacaab", ".##bbbb##."),
-        ("......d...", "..d...a.a.", "#aadaaaada", "#aadaacaab", ".##bbbb##."),
-        ("......d...", "..a...d.a.", "#aadaaaada", "#aaaaacaab", ".##bbbb##."),
-        ("......d...", "..a...a.d.", "#aadaaaada", "#aaaaacdab", ".##bbbb##."),
+        (".d.........d.", "#aa...d...aa#", "#baadacadaab#", ".#abbacabba#.", "..##bbbb##..."),
+        (".d.........a.", "#aa...d...aa#", "#badaacadaab#", ".#abbacabba#.", "..##bbbb##..."),
+        (".a.........d.", "#aa...d...aa#", "#baadacaadab#", ".#abbacabba#.", "..##bbbb##..."),
+        (".d.........d.", "#aa...a...aa#", "#baadacadaab#", ".#abbdcabba#.", "..##bbbb##..."),
     ),
     ("feather", "base"): tuple(tip + BERET for tip in (
         ("cc#.......", ".dcc......", "..#dc.....", "...#d#...."),
@@ -79,12 +138,6 @@ ART = {
         ("..#bbaa#..", ".bc....ab.", "#c......d#", ".bb....bb.", "..#bbbb#.."),
         ("..#aabb#..", ".ba....cb.", "#c......d#", ".bb....bb.", "..#bbbb#.."),
     ),
-    ("hood", "base"): tuple(tip + COWL for tip in (
-        ("..####....", ".#bcbb##..", "#a##abb##."),
-        (".#####....", "#bbcbb##..", "#..#abb##."),
-        ("..####....", ".#bcbb##..", "#aa#abb##."),
-        ("..........", ".#####....", "#a#cbbb##."),
-    )),
     ("horns", "base"): (HORN_HELM,) * 3 + (
         HORN_HELM[:4] + (".##ccec##.", "..#ccec#..", HORN_HELM[-1]),
     ),
@@ -111,6 +164,55 @@ def draw_cell(rows, swatches):
     return cell
 
 
+def draw_hood(hero, phase, swatches):
+    silhouette = {
+        (x, y)
+        for y, span in enumerate(HOOD_PROFILES[hero], -4)
+        if span is not None
+        for x in range(span[0], span[1] + 1)
+    }
+    ink, shadow, cloth, trim, silver = INK, *swatches
+    clasp = ((-3, 15), (-2, 15), (-3, 16), (-2, 16))
+    dx, dy = HOOD_OFFSETS[hero][phase]
+    gaps = SPEAR_GAPS[phase] if hero == "spearmaiden" else ()
+    cell = Image.blank(CELL, CELL)
+    for x, y in silhouette:
+        if any(top <= y + dy < bottom and left <= x + dx <= right
+               for top, bottom, left, right in gaps):
+            continue
+        edge = any((x + u, y + v) not in silhouette
+                   for u, v in ((-1, 0), (1, 0), (0, -1), (0, 1)))
+        if edge:
+            color = ink
+        elif (x, y) in clasp:
+            color = silver if (x, y) == clasp[phase] else trim
+        elif (x + 2, y) not in silhouette and (4 <= y <= 10 or y >= 16):
+            color = trim
+        elif y in (0, 1, 2) and y <= x <= y + 1:
+            color = trim
+        elif x < -3 - abs(y - 5) // 3 or y >= 17 or (y > 5 and (x + 3, y) not in silhouette):
+            color = shadow
+        else:
+            color = cloth
+        cell.set_pixel(HOOD_ANCHOR[0] + x, HOOD_ANCHOR[1] + y, color)
+    return cell
+
+
+def save_strip(file, frames):
+    if len(frames) != FRAMES or len({bytes(f.pixels) for f in frames}) < 2:
+        raise ValueError(f"{file} needs four animated frames")
+    strip = Image.blank(CELL * FRAMES, CELL)
+    for phase, frame in enumerate(frames):
+        left, top, right, bottom = frame.alpha_bbox()
+        if min(left, top, CELL - right, CELL - bottom) < 1:
+            raise ValueError(f"{file} exceeds its cell margin")
+        strip.paste(frame, phase * CELL, 0)
+    path = OUT / file
+    strip.save(path)
+    if path.stat().st_size > 20_000:
+        raise ValueError(f"{file} exceeds 20 KB")
+
+
 def make_hats():
     hats = {}
     files = {}
@@ -119,23 +221,26 @@ def make_hats():
         files[name] = {"file": f"{filename}.png", "mount": None}
         swatches = tuple(tuple(bytes.fromhex(value)) + (255,)
                          for value in SPECS[name][2].split())
+        if name == "hood":
+            files[name].update(anchor=HOOD_ANCHOR, variants={})
+            for hero in HOOD_PROFILES:
+                variant = "base" if hero == "smith" else hero
+                file = files[name]["file"] if variant == "base" else f"{filename}_{hero}.png"
+                frames = [draw_hood(hero, phase, swatches) for phase in range(FRAMES)]
+                save_strip(file, frames)
+                hats[name, variant] = frames
+                if variant != "base":
+                    files[name]["variants"][variant] = file
+            continue
         for variant in ("base", "mount"):
             poses = ART.get((name, variant))
             if poses is None:
                 continue
             frames = [draw_cell(rows, swatches) for rows in poses]
-            if len(frames) != FRAMES or len({bytes(f.pixels) for f in frames}) < 2:
-                raise ValueError(f"{name}/{variant} needs four animated frames")
             hats[name, variant] = frames
             suffix = "_mount" if variant == "mount" else ""
             file = f"{filename}{suffix}.png"
-            strip = Image.blank(CELL * FRAMES, CELL)
-            for phase, frame in enumerate(frames):
-                strip.paste(frame, phase * CELL, 0)
-            path = OUT / file
-            strip.save(path)
-            if path.stat().st_size > 20_000:
-                raise ValueError(f"{file} exceeds 20 KB")
+            save_strip(file, frames)
             if variant == "mount":
                 files[name]["mount"] = file
     return hats, files
@@ -145,10 +250,10 @@ def alpha(frame, x, y):
     return 0 <= x < frame.width and 0 <= y < frame.height and frame.pixel(x, y)[3] != 0
 
 
-def load_heroes(fit):
+def load_heroes(fit, source=OUT):
     heroes = {}
     for hero, entry in fit.items():
-        strip = Image.load(OUT / f"{hero}_sit.png")
+        strip = Image.load(source / f"{hero}_sit.png")
         if (strip.width, strip.height) != (HERO_CELL * FRAMES, HERO_CELL):
             raise ValueError(f"Unexpected seated strip size for {hero}")
         frames = [strip.crop(i * HERO_CELL, 0, (i + 1) * HERO_CELL, HERO_CELL)
@@ -162,6 +267,28 @@ def load_heroes(fit):
                 raise ValueError(f"Stale head measurements for {hero}: {marks}")
         heroes[hero] = frames
     return heroes
+
+
+def hat_crown_point(hero, frame, marks):
+    top_x, top_y = marks["top"]
+    row_y = marks["row"][2]
+    if hero == "witch":
+        # Two rows above the first brim pixels, the cone and bent tip are apart.
+        section_y, contact_y = row_y - 2, row_y + 2
+    else:
+        # Measure the alchemist's crown before the tail and brim join its run.
+        section_y, contact_y = top_y + 1, top_y + 2
+    center = min((x for x in range(frame.width) if alpha(frame, x, section_y)),
+                 key=lambda x: abs(x - top_x))
+    left = right = center
+    while alpha(frame, left - 1, section_y):
+        left -= 1
+    while alpha(frame, right + 1, section_y):
+        right += 1
+    x = (left + right) // 2
+    if not alpha(frame, x, contact_y):
+        raise ValueError(f"{hero}/crown: ring misses the hat below its alpha section")
+    return x, contact_y
 
 
 def fit_point(hero, frame, marks, hat, rule, art):
@@ -181,14 +308,8 @@ def fit_point(hero, frame, marks, hat, rule, art):
     if rule == "part":
         y = row_y
         preferred = middle
-        if hat == "crown":
-            # Stay to the right of the witch's cone and the knight's plume.
-            if hero == "witch":
-                preferred = right - 5
-            elif hero == "alchemist":
-                preferred = right - 6  # Save the two square goggle lenses.
-            elif hero == "knight":
-                preferred = right - 4
+        if hat == "crown" and hero == "knight":
+            preferred = right - 4  # Clear the plume.
     elif rule == "cover":
         y = row_y
         preferred = (top_x + middle + 1) // 2
@@ -228,6 +349,12 @@ def make_placements(fit, heroes, hats):
         place[hero] = {}
         for name, rule in zip(HATS, RULES[entry["class"]]):
             variant = "mount" if rule == "part" else "base"
+            if name == "hood" and rule != "no":
+                variant = hero if hero != "smith" else "base"
+                points = [(x + dx, y + dy) for (x, y), (dx, dy) in
+                          zip((marks["top"] for marks in entry["frames"]), HOOD_OFFSETS[hero])]
+                place[hero][name] = {"rule": rule, "sheet": variant, "points": points}
+                continue
             points = []
             for frame, marks, art in zip(heroes[hero], entry["frames"],
                                          hats[name, variant]):
@@ -235,7 +362,10 @@ def make_placements(fit, heroes, hats):
                 left, right, _ = marks["row"]
                 if rule != "no" and x1 - x0 > right - left + 3:
                     raise ValueError(f"{hero}/{name}: hat exceeds the head width by more than 2 px")
-                points.append(fit_point(hero, frame, marks, name, rule, art))
+                if name == "crown" and entry["class"] == "hat":
+                    points.append(hat_crown_point(hero, frame, marks))
+                else:
+                    points.append(fit_point(hero, frame, marks, name, rule, art))
             place[hero][name] = {"rule": rule, "sheet": variant, "points": points}
     return place
 
@@ -251,22 +381,22 @@ CAPTION = 90
 LINEUP = {
     "knight": "feather",
     "witch": "crown",
-    "ranger": "horns",
+    "ranger": "hood",
     "herald": "hood",
-    "smith": "banner",
-    "stormcaller": "feather",
+    "smith": "hood",
+    "stormcaller": "hood",
     "alchemist": "crown",
-    "spearmaiden": "halo",
+    "spearmaiden": "hood",
 }
 
 
-def pose_tile(hero, art, placement, phase, ground):
+def pose_tile(hero, art, placement, phase, ground, anchor):
     pane = Image.blank(VIEW_W, VIEW_H, BASE)
     pane.paste(ground, 0, 0)
     offset_x, offset_y = -VIEW[0], -VIEW[1]
     rule = placement["rule"]
     x, y = placement["points"][phase]
-    ax, ay = x - ANCHOR[0] + offset_x, y - ANCHOR[1] + offset_y
+    ax, ay = x - anchor[0] + offset_x, y - anchor[1] + offset_y
     if rule == "float":
         # The spear remains in front of the ring.
         pane.paste(art, ax, ay)
@@ -304,15 +434,19 @@ def draw_section(proof, y_start, scale, heroes, tiles):
                 proof.paste(tile.resize_nearest(VIEW_W * scale, VIEW_H * scale), x, y)
 
 
-def make_proof(heroes, hats, placements):
-    ground = Image.load(OUT / "ground.png").crop(0, 0, VIEW_W, VIEW_H)
-    tiles = {
-        (hero, hat, phase): pose_tile(frame, hats[hat, placement["sheet"]][phase],
-                                      placement, phase, ground)
-        for hero, frames in heroes.items()
-        for hat, placement in placements[hero].items()
-        for phase, frame in enumerate(frames)
-    }
+def make_tiles(heroes, hats, metadata, pairs, source=OUT):
+    ground = Image.load(source / "ground.png").crop(0, 0, VIEW_W, VIEW_H)
+    tiles = {}
+    for hero, hat in pairs:
+        placement = metadata["place"][hero][hat]
+        anchor = metadata["hats"][hat].get("anchor", metadata["anchor"])
+        arts = hats[hat, placement["sheet"]]
+        for phase, (frame, art) in enumerate(zip(heroes[hero], arts)):
+            tiles[hero, hat, phase] = pose_tile(frame, art, placement, phase, ground, anchor)
+    return tiles
+
+
+def make_proof(heroes, tiles):
     width, large_h = section_size(4)
     _, small_h = section_size(2)
     proof = Image.blank(width, large_h + small_h + 2 * VIEW_H + 115, BASE)
@@ -320,21 +454,74 @@ def make_proof(heroes, hats, placements):
     draw_section(proof, 27, 4, heroes, tiles)
     label(proof, "CAMP HATS 2X", GUTTER, large_h + 30)
     draw_section(proof, large_h + 52, 2, heroes, tiles)
-    top = large_h + small_h + 58
-    label(proof, "FRAME 1   2X", GUTTER, top)
+    lineup = Image.blank(len(heroes) * 138 + GUTTER, 2 * VIEW_H + 56, BASE)
+    label(lineup, "FRAME 1   2X", GUTTER, GUTTER)
     for index, hero in enumerate(heroes):
-        hat = LINEUP[hero]
-        if placements[hero][hat]["rule"] == "no":
-            raise ValueError(f"{hero}/{hat}: lineup needs a visible hat")
         x = GUTTER + index * 138
-        label(proof, hero.upper(), x, top + 22)
-        tile = tiles[hero, hat, 1]
-        proof.paste(tile.resize_nearest(2 * VIEW_W, 2 * VIEW_H), x, top + 44)
+        label(lineup, hero.upper(), x, 32)
+        tile = tiles[hero, LINEUP[hero], 1]
+        lineup.paste(tile.resize_nearest(2 * VIEW_W, 2 * VIEW_H), x, 54)
+    proof.paste(lineup, 0, large_h + small_h + 48)
     SHOTS.mkdir(exist_ok=True)
     proof.save(SHOTS / "camp-hats-sit.png", compress_level=6)
+    lineup.save(SHOTS / "camp-hats-sit-row.png", compress_level=6)
+
+
+def baseline_tiles(revision, pairs):
+    def read_blob(file):
+        return subprocess.check_output(["git", "show", f"{revision}:./out/{file}"], cwd=ROOT)
+
+    metadata = json.loads(read_blob("hats-sit.json"))
+    fit = json.loads(read_blob("hat-fit-sit.json"))
+    with TemporaryDirectory() as directory:
+        source = Path(directory)
+        for file in ("ground.png", *(f"{hero}_sit.png" for hero in fit)):
+            (source / file).write_bytes(read_blob(file))
+        heroes = load_heroes(fit, source)
+        hats = {}
+        for hero, hat in pairs:
+            sheet = metadata["place"][hero][hat]["sheet"]
+            if (hat, sheet) in hats:
+                continue
+            entry = metadata["hats"][hat]
+            file = {"base": entry["file"], "mount": entry["mount"], **entry.get("variants", {})}[sheet]
+            path = source / file
+            path.write_bytes(read_blob(file))
+            strip = Image.load(path)
+            hats[hat, sheet] = [strip.crop(i * CELL, 0, (i + 1) * CELL, CELL) for i in range(FRAMES)]
+        return make_tiles(heroes, hats, metadata, pairs, source)
+
+
+def make_comparison(heroes, hats, metadata, revision):
+    pairs = [("witch", "crown"), ("alchemist", "crown")] + [(hero, "hood") for hero in heroes]
+    before = baseline_tiles(revision, pairs)
+    after = make_tiles(heroes, hats, metadata, pairs)
+    crop = (0, 6, 53, 56)  # Keep the head, shoulders and crossed-out slot marker.
+    width = (crop[2] - crop[0]) * 4
+    height = (crop[3] - crop[1]) * 4
+    caption = 146
+    group = FRAMES * width + GUTTER
+    comparison = Image.blank(caption + 2 * group, HEADER + len(pairs) * (height + GUTTER), BASE)
+    for index, (title, tiles) in enumerate((("BEFORE", before), ("AFTER", after))):
+        start = caption + index * group
+        label(comparison, title, start, GUTTER)
+        for phase in range(FRAMES):
+            x = start + phase * width
+            label(comparison, str(phase), x + width // 2, 30)
+            for row, (hero, hat) in enumerate(pairs):
+                y = HEADER + row * (height + GUTTER)
+                if index == phase == 0:
+                    label(comparison, hero.upper(), GUTTER, y + 24)
+                    label(comparison, hat.upper(), GUTTER, y + 43)
+                tile = tiles[hero, hat, phase].crop(*crop)
+                comparison.paste(tile.resize_nearest(width, height), x, y)
+    comparison.save(SHOTS / "camp-hats-sit-fix.png", compress_level=6)
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compare", metavar="REVISION", help="make the 4x comparison against a Git revision")
+    args = parser.parse_args()
     fit = json.loads((OUT / "hat-fit-sit.json").read_text())
     heroes = load_heroes(fit)
     hats, files = make_hats()
@@ -342,7 +529,10 @@ def main():
     metadata = {"cell": [CELL, CELL], "frames": FRAMES, "anchor": ANCHOR,
                 "hats": files, "place": place}
     (OUT / "hats-sit.json").write_text(json.dumps(metadata, indent=2) + "\n")
-    make_proof(heroes, hats, place)
+    pairs = [(hero, hat) for hero in heroes for hat in HATS]
+    make_proof(heroes, make_tiles(heroes, hats, metadata, pairs))
+    if args.compare:
+        make_comparison(heroes, hats, metadata, args.compare)
     print(f"{len(hats)} strips, {len(heroes) * len(HATS) * FRAMES} fittings")
 
 
