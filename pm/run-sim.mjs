@@ -85,7 +85,21 @@ function chooseHuman(h, choices) {
 	return bi;
 }
 
+// SIM_WANT="sickle,traps,nighthunter" (#436): heroes in seats SIM_WANT_SEATS (csv of pids, default "1") take any offered
+// card with one of these ids first — an addressed measurement of one build; the other seats pick as usual.
+const WANT = new Set(process.env.SIM_WANT?.split(',').filter(Boolean) ?? []);
+const WANT_SEATS = new Set((process.env.SIM_WANT_SEATS ?? '1').split(',').map(Number));
 function choose(h, choices) {
+	if (WANT.size && WANT_SEATS.has(h.pid)) {
+		const i = choices.findIndex((c) => WANT.has(c.id) && c.kind !== 'heal');
+		if (i >= 0) return i;
+		// Other duos and evolutions would eat a wanted part: the seat picks among the rest of the offer.
+		const keep = choices.map((c, k) => k).filter((k) => !['duo', 'evo'].includes(choices[k].kind));
+		if (keep.length && keep.length < choices.length) return keep[chooseAny(h, keep.map((k) => choices[k]))];
+	}
+	return chooseAny(h, choices);
+}
+function chooseAny(h, choices) {
 	if (pick === 'human') return chooseHuman(h, choices);
 	if (pick !== 'smart') {
 		let r = Math.random() * PICK_W.slice(0, choices.length).reduce((a, b) => a + b, 0);
