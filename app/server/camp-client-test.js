@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { test } from 'node:test';
 import {
 	SEATS, SHELF, SEAT_SPOTS, seatTable, shelfOf, plateOf, readyCount, seatLabel, nextSeated, swipeDir, arrivals,
+	scaleFor, seatScales,
 } from '../public/shared/camp.js';
 import { MAX_PLAYERS } from '../public/shared/content.js';
 
@@ -10,7 +11,7 @@ import { MAX_PLAYERS } from '../public/shared/content.js';
 // ui_key.json. The pure parts are checked here; the browser frames are pm/lobby453-browser.mjs (qa-evidence/453).
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
 const artSource = read('../public/js/camp-art.js');
-const { sheetVars, sitSheets, UI_SCALE } = await import('data:text/javascript;base64,' + Buffer.from(artSource).toString('base64'));
+const { sheetVars, sitSheets, sitFromAtlas, UI_SCALE } = await import('data:text/javascript;base64,' + Buffer.from(artSource).toString('base64'));
 const html = read('../public/index.html');
 const css = read('../public/camp.css').replace(/\/\*[\s\S]*?\*\//g, '');
 const key = JSON.parse(read('../public/sprites/ui_key.json'));
@@ -100,6 +101,30 @@ test('Codex art comes only from ui_key.json: every sheet exists and matches its 
 	assert.deepEqual(Object.keys(sitSheets({ sit_knight: { file: 'k.png', cell: [96, 96] }, sit_bad: {}, ui_night: key.ui_night })), ['knight']);
 	// Every CSS use of the art keeps a fallback, so a missing sheet never leaves an empty frame.
 	for (const m of css.matchAll(/var\((--ui-[a-z0-9-]+)\)/g)) assert.fail(`${m[1]} without a fallback`);
+});
+
+test('the sitting poses of #452 come from ui.json and hat-anchors-sit.json without code', () => {
+	const ui = { sit: { cell: [96, 96], frames: 4, fps: 2, loop: [1, 2], anchor: [48, 90], heroes: ['knight', 'witch', '../x'] } };
+	const anchors = { knight: [[51, 38], [54, 48], [54, 49], [54, 48]] };
+	const sit = sitFromAtlas(ui, anchors);
+	assert.deepEqual(Object.keys(sit), ['knight', 'witch'], 'only hero ids, no paths');
+	assert.deepEqual(sit.knight, {
+		file: 'knight_sit.png', mask: 'knight_sit_mask.png', cell: [96, 96], frames: 4, anchor: [48, 90], fps: 2,
+		hat: anchors.knight, pose: 1,
+	});
+	assert.equal(sit.witch.hat, undefined, 'no anchors — no hat point, the hat is not drawn');
+	assert.deepEqual(sitFromAtlas(null, null), {});
+	assert.deepEqual(sitFromAtlas({ other: {} }, anchors), {});
+});
+
+test('every place at the fire shares one whole multiple', () => {
+	assert.equal(scaleFor(50, 112), 2);
+	assert.equal(scaleFor(500, 112), 1, 'never below 1');
+	// Standing bodies of ~44 art px give ×2; a sitting one of 34 alone would give ×3 — together they stay ×2.
+	assert.deepEqual(seatScales([44, 46]), { seat: 2, phone: 1 });
+	assert.deepEqual(seatScales([34, 36]), { seat: 3, phone: 2 });
+	assert.deepEqual(seatScales([34, 44]), { seat: 2, phone: 1 });
+	assert.deepEqual(seatScales([NaN, 0]), { seat: null, phone: null });
 });
 
 test('the lobby markup keeps every control and adds the camp', () => {

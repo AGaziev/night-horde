@@ -120,3 +120,16 @@ export function arrivals(known, players) {
 	for (const p of Array.isArray(players) ? players : []) if (p && !known.has(p.pid)) out.add(p.pid);
 	return out;
 }
+
+// Whole multiples of the art for a figure `h` art pixels tall to reach about `target` CSS pixels.
+export const scaleFor = (h, target) => Math.max(1, Math.floor(target / Math.max(1, h)));
+// Height of a figure at a place at the fire: wide screen and phone.
+export const SEAT_PX = 112, SEAT_PHONE_PX = 76;
+
+// One multiple for every place at the fire: the smallest of the bodies present (feet to crown, art px), so a hero with a
+// tall hat or a sitting one never looks larger or smaller than the others. null — nobody to measure.
+export function seatScales(bodies) {
+	const list = (Array.isArray(bodies) ? bodies : []).filter((b) => b > 0);
+	const at = (px) => (list.length ? Math.min(...list.map((b) => scaleFor(b, px))) : null);
+	return { seat: at(SEAT_PX), phone: at(SEAT_PHONE_PX) };
+}

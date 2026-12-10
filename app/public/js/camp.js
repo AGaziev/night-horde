@@ -1,14 +1,15 @@
 // #453 «Ночной лагерь»: the lobby as a camp. Eight places around the fire (the server's `seat`), a closeup of one player
-// with every thing he wears on a shelf of five sockets, the room's conditions as icons, «В ночь N/8», the last chat line
+// with every thing they wear on a shelf of five sockets, the room's conditions as icons, «В ночь N/8», the last chat line
 // as a note at its author. No explanation on screen (DESIGN.md «Интерфейс без пояснений»): words live in title and
 // aria-label. Heroes, hats and signs are the atlas sprites; plates, the closeup and «В ночь» are Codex's 9-slices
-// (camp-art.js); sitting poses come by key from ui_key.json and replace the standing ones without code.
+// (camp-art.js); sitting poses of #452 come by key and replace the standing ones without code.
 import { HEROES, MODES } from '/shared/content.js';
 import { MAPS, DEFAULT_MAP } from '/shared/maps.js';
 
 import { shopItem } from '/shared/shop.js';
 import {
-	SEATS, SEAT_SPOTS, SHELF_NAMES, arrivals, nextSeated, plateOf, readyCount, seatLabel, seatTable, shelfOf, swipeDir,
+	SEATS, SEAT_SPOTS, SHELF_NAMES, arrivals, nextSeated, plateOf, readyCount, scaleFor, seatLabel, seatScales, seatTable,
+	shelfOf, swipeDir, SEAT_PX, SEAT_PHONE_PX,
 } from '/shared/camp.js';
 import { sprites, blit } from './sprites.js';
 import { shopIcon } from './shop.js';
@@ -25,12 +26,14 @@ function mk(doc, tag, cls, text) {
 	return n;
 }
 
-// A hero with his hat as one picture: the tinted sheet (the sitting one when #452 lists it), frame 0, the hat on the
-// manifest's point (the halo behind the head), cropped to the opaque pixels. Art pixels; CSS scales by whole numbers.
+// A hero with his hat as one picture: the tinted sheet (the sitting one when #452 lists it, at its resting frame), the
+// hat on the manifest's point (the halo behind the head), cropped to the opaque pixels. Art pixels; CSS scales by whole
+// numbers. `sit` — Map hero → frame of the sitting sheet (camp-art.js).
 const figures = new Map();
 export function heroFigure(hero, color, hat, sit, doc = document) {
 	const id = sit?.has(hero) ? 'sit_' + hero : hero;
-	const key = `${id}|${color}|${hat ?? ''}`;
+	const k = id === hero ? 0 : (sit.get?.(hero) ?? 0);
+	const key = `${id}|${k}|${color}|${hat ?? ''}`;
 	if (figures.has(key)) return figures.get(key);
 	const s = sprites.tinted(id, color);
 	if (!s) return null;
@@ -43,10 +46,10 @@ export function heroFigure(hero, color, hat, sit, doc = document) {
 	ctx.imageSmoothingEnabled = false;
 	const x = pad + s.ax, y = pad + s.ay;
 	const pts = hat === 'halo' && s.hatHalo ? s.hatHalo : s.hat;
-	const p = hs && pts?.[0];
+	const p = hs && (pts?.[k] ?? pts?.[0]);
 	const drawHat = () => p && blit(ctx, hs, 0, x + p[0] - s.ax, y + p[1] - s.ay, 1, false);
 	if (hat === 'halo') drawHat();
-	blit(ctx, s, 0, x, y, 1, false);
+	blit(ctx, s, k, x, y, 1, false);
 	if (hat !== 'halo') drawHat();
 	const { data, width, height } = ctx.getImageData(0, 0, c.width, c.height);
 	let x0 = width, y0 = height, x1 = -1, y1 = -1;
@@ -66,19 +69,22 @@ export function heroFigure(hero, color, hat, sit, doc = document) {
 	out.height = h;
 	out.getContext('2d').drawImage(c, x - half, y0, w, h, 0, 0, w, h);
 	// The head line for the strip of heads: the body's hat point (not the halo's, which floats above), else the upper third.
-	const hp = s.hat?.[0];
-	const fig = { url: out.toDataURL(), w, h, head: Math.min(h, Math.round(hp ? y + hp[1] - s.ay - y0 + 12 : h * 0.35)) };
+	const hp = s.hat?.[k] ?? s.hat?.[0];
+	const fig = { url: out.toDataURL(), w, h, head: Math.min(h, Math.round(hp ? y + hp[1] - s.ay - y0 + 12 : h * 0.35)),
+		body: hp ? s.ay - hp[1] : h };
 	figures.set(key, fig);
 	return fig;
 }
 
-// Whole multiples of the art for each place the figure is shown: a place at the fire (104 / 72 px), the closeup (256 / 124).
-export const scaleFor = (h, target) => Math.max(1, Math.floor(target / Math.max(1, h)));
+// Whole multiples of the art for each place the figure is shown, by the body (feet to crown, without the hat): a place
+// at the fire (112 / 76 px), the closeup (264 / 124). Places share one multiple, the smallest (seatScales), so a hero
+// with a tall hat or a sitting one never stands out larger or smaller than the others.
 function setScales(img, fig) {
-	img.style.setProperty('--k-seat', scaleFor(fig.h, 112));
-	img.style.setProperty('--k-phone', scaleFor(fig.h, 76));
-	img.style.setProperty('--k-cu', scaleFor(fig.h, 264));
-	img.style.setProperty('--k-cu-phone', scaleFor(fig.h, 124));
+	const b = fig.body || fig.h;
+	img.style.setProperty('--k-seat', scaleFor(b, SEAT_PX));
+	img.style.setProperty('--k-phone', scaleFor(b, SEAT_PHONE_PX));
+	img.style.setProperty('--k-cu', scaleFor(b, 264));
+	img.style.setProperty('--k-cu-phone', scaleFor(b, 124));
 }
 
 function figureImg(doc, fig, cls) {
@@ -90,6 +96,7 @@ function figureImg(doc, fig, cls) {
 		img.style.setProperty('--fw', fig.w);
 		img.style.setProperty('--fh', fig.h);
 		img.style.setProperty('--fhead', fig.head);
+		img.dataset.body = String(fig.body || fig.h);
 		setScales(img, fig);
 	} else img.hidden = true;
 	return img;
@@ -142,7 +149,7 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 	if (!root || !scene || !seatsBox || !closeup) return { render() {}, chat() {}, reset() {} };
 	const phone = win.matchMedia?.('(max-width: 560px), (max-height: 500px)');
 	const reduced = win.matchMedia?.('(prefers-reduced-motion: reduce)');
-	let sit = new Set();
+	let sit = new Map();
 	let last = null, me = null, selected = null, known = null, focus = false;
 	const seatNodes = [];
 	for (let i = 0; i < SEATS; i++) {
@@ -415,6 +422,12 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 			setFocus(false);
 		}
 		table.forEach((p, i) => drawSeat(seatNodes[i], p, p && fresh.has(p.pid)));
+		const heroes = seatNodes.map((n) => n.querySelector?.('.camp-hero:not([hidden])')).filter(Boolean);
+		const k = seatScales(heroes.map((img) => +img.dataset.body));
+		for (const img of heroes) {
+			if (k.seat) img.style.setProperty('--k-seat', k.seat);
+			if (k.phone) img.style.setProperty('--k-phone', k.phone);
+		}
 		const pick = selected ?? me;
 		drawCloseup(table.find((p) => p?.pid === pick) ?? table.find((p) => p?.pid === me) ?? null);
 		drawConds();

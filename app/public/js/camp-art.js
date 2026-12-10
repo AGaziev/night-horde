@@ -3,12 +3,15 @@
 // a sheet without it is a picture (one property per frame). New or redrawn sheets of #452 come in without code:
 //  - ui_<name> with slice → --ui-<name>-<k>-bi (the whole border-image value) and --ui-<name>-bw (border widths);
 //  - icon_<name> → --ui-icon-<name> (the first frame, a background image);
-//  - sit_<hero> → the sitting pose of a hero at the fire ({file, cell, frames, fps, anchor, mask, hat}); camp.js
-//    takes it instead of the standing sheet as soon as it is listed.
+//  - sit_<hero> → the sitting pose of a hero at the fire ({file, cell, frames, fps, anchor, mask, hat, pose}); camp.js
+//    takes it instead of the standing sheet as soon as it is listed. The form Codex builds in #452 (the `sit` record of
+//    sprites/ui.json, <hero>_sit.png, hat-anchors-sit.json) is read as well, see sitFromAtlas.
 // Art is shown at whole multiples only (UI_SCALE), with image-rendering: pixelated (camp.css).
 
 export const UI_KEY_URL = '/sprites/ui_key.json';
 export const UI_SCALE = 2;
+export const UI_ATLAS_URL = '/sprites/ui.json';
+export const SIT_ANCHORS_URL = '/sprites/hat-anchors-sit.json';
 const BASE = '/sprites/';
 
 // CSS property names and values of one sheet. Pure: the test checks them without a browser.
@@ -26,6 +29,25 @@ export function sheetVars(name, entry, frameUrls) {
 	frameUrls.forEach((url, k) => {
 		out[`--ui-${short}-${k}-bi`] = `url("${url}") ${t} ${r} ${b} ${l} fill / ${bw} stretch`;
 	});
+	return out;
+}
+
+// The sitting poses of #452 as Codex builds them: one `sit` record in sprites/ui.json for all heroes
+// ({cell, frames, fps, loop, anchor, heroes}), sheets <hero>_sit.png / <hero>_sit_mask.png and the hat points per frame
+// in hat-anchors-sit.json. Gives { knight: entry, … } in the form of the atlas manifest; `pose` — the resting frame.
+export function sitFromAtlas(ui, anchors) {
+	const out = {};
+	const sit = ui?.sit;
+	if (!sit || !Array.isArray(sit.cell) || !Array.isArray(sit.heroes)) return out;
+	for (const hero of sit.heroes) {
+		if (typeof hero !== 'string' || !/^[a-z]+$/.test(hero)) continue;
+		const entry = { file: `${hero}_sit.png`, mask: `${hero}_sit_mask.png`, cell: sit.cell, frames: sit.frames | 0 || 1 };
+		if (Array.isArray(sit.anchor)) entry.anchor = sit.anchor;
+		if (sit.fps) entry.fps = sit.fps;
+		if (Array.isArray(anchors?.[hero])) entry.hat = anchors[hero];
+		entry.pose = Array.isArray(sit.loop) && Number.isInteger(sit.loop[0]) ? sit.loop[0] : 0;
+		out[hero] = entry;
+	}
 	return out;
 }
 
@@ -60,16 +82,16 @@ function frameUrl(doc, img, cw, ch, k) {
 }
 
 // Loads the key, sets the custom properties on :root and registers the sitting sheets in the sprite atlas.
-// Resolves with { key, sit } (sit — hero ids with a sitting pose); never rejects: no key — no art, the CSS fallbacks stay.
+// Resolves with { key, sit } (sit — Map hero → resting frame of the sitting pose); never rejects: no key — no art, the CSS fallbacks stay.
 export async function loadCampArt({ doc = document, sprites = null, fetchFn = fetch } = {}) {
 	let key = null;
 	try {
 		const res = await fetchFn(UI_KEY_URL);
 		if (res.ok) key = await res.json();
 	} catch {
-		return { key: null, sit: new Set() };
+		return { key: null, sit: new Map() };
 	}
-	if (!key || typeof key !== 'object') return { key: null, sit: new Set() };
+	if (!key || typeof key !== 'object') return { key: null, sit: new Map() };
 	const root = doc.documentElement;
 	await Promise.all(Object.entries(key).map(async ([name, entry]) => {
 		if (!entry || typeof entry.file !== 'string' || !Array.isArray(entry.cell) || /^sit_/.test(name)) return;
@@ -84,13 +106,16 @@ export async function loadCampArt({ doc = document, sprites = null, fetchFn = fe
 			// A missing sheet keeps its CSS fallback.
 		}
 	}));
-	const sit = new Set();
+	const sit = new Map();
 	if (sprites) {
-		await Promise.all(Object.entries(sitSheets(key)).map(async ([hero, entry]) => {
+		const [ui, anchors] = await Promise.all([UI_ATLAS_URL, SIT_ANCHORS_URL].map((url) => fetchFn(url)
+			.then((r) => (r.ok ? r.json() : null)).catch(() => null)));
+		const sheets = { ...sitFromAtlas(ui, anchors), ...sitSheets(key) };
+		await Promise.all(Object.entries(sheets).map(async ([hero, entry]) => {
 			try {
 				const m = { anchor: [entry.cell[0] / 2, entry.cell[1] - 2], ...entry };
 				sprites.map.set('sit_' + hero, await sprites.decode('sit_' + hero, m, BASE + entry.file, entry.mask ? BASE + entry.mask : null));
-				sit.add(hero);
+				sit.set(hero, Math.min(Math.max(0, entry.pose | 0), Math.max(1, entry.frames | 0) - 1));
 			} catch {
 				// No sitting pose: the hero stands at the fire.
 			}
