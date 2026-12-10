@@ -563,6 +563,13 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			else ui.toast(`${game.meta(arg).name}: предмет «${R.name}»`, 'info');
 			break;
 		}
+		case 'rdrop': { // #151 wave 2: a swapped-out item lies for an ally
+			const R = RELICS[arg2];
+			if (!R) break;
+			if (arg === state.me) ui.toast(`«${R.name}» лежит на земле: союзник может подобрать`, 'info');
+			else ui.toast(`${game.meta(arg).name}: «${R.name}» на земле — подберите, если есть место`, 'info');
+			break;
+		}
 		case 'trophy': // #151 «Трофей отряда»: one hero of a big party picks the boss chest items
 			if (arg === state.me) ui.toast('🏆 Трофей отряда — ваш: выберите предмет', 'info');
 			else ui.toast(`🏆 Трофей отряда достался: ${game.meta(arg).name}`, 'info');
@@ -730,6 +737,8 @@ function pick(i, drop) {
 	if (ui.banMode) return void ban(i);
 	if (!ui.cardReady(i)) return;
 	const c = game.offer?.choices?.[i];
+	// #151 wave 2: a digit on an item card with one belt item to replace takes it in its place.
+	if (drop === undefined && c?.kind === 'relic' && c.swap?.length === 1) drop = c.swap[0].id;
 	if (game.pick(i, drop)) {
 		sound.card('pick');
 		// #81: «Кузня удачи» keeps its card until the server's result turns it over.
@@ -1025,6 +1034,8 @@ function updateItemButton() {
 	const right = dash.width && !shortLandscape.matches ? `${Math.round(innerWidth - dash.left + 12)}px` : '';
 	if (btn.style.right !== right) btn.style.right = right;
 	// Announce the moment it is ready again after a real cooldown (the label alone changes silently).
+	// #151 wave 2: a swap or an awakening puts another item on the button — its cooldown starts a new count.
+	if (btn.dataset.item !== id) { btn.dataset.item = id; btn.dataset.peak = '0'; }
 	const peak = Math.max(+btn.dataset.peak || 0, left);
 	if (left === 0 && peak >= 3) ui.toast(`${R.icon} ${R.name}: можно применить`, 'info');
 	btn.dataset.peak = left === 0 ? '0' : String(peak);

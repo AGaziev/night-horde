@@ -1,5 +1,5 @@
 // Client-side game state: own hero prediction, snapshot buffer with interpolation, effect events.
-import { HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, RELICS } from '/shared/content.js';
+import { HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, RELICS, RELIC_IDS } from '/shared/content.js';
 import { mapSpeedAt } from '/shared/maps.js';
 import { HORDE_RULESET, HORDE_ARENA, HORDE_COMBAT, HORDE_BOSS_AT, HORDE_BOSS_TYPE } from '/shared/horde-content.js';
 import { MARKS } from '/shared/marks.js';
@@ -116,6 +116,11 @@ export class Game {
 		this.coals = []; // «Уголёк» heat jumping to a neighbour (Issue #150)
 		this.arcs = []; // blade arcs (#149) {pid, a, half, range, x, y, kind, t}
 		this.rings = [];
+		// #151 wave 2: salt rings and campfires {x, y, r, end} (server time), lights pid -> {end, beacon}, awakened pid -> id.
+		this.salts = [];
+		this.camps = [];
+		this.lights = new Map();
+		this.awakened = new Map();
 		this.duoFx = []; // #231 wave 1: hooks with chains, ice shards, fire cuts {kind, t, life, ...}
 		this.wireFx = []; // Растяжка (#148): a thread just strung across a pack or cutting someone flashes on top of the crowd
 		this.trapSnaps = []; // #120: snares that went off — the renderer closes their jaws where they stood {x, y, t, life}
@@ -193,6 +198,10 @@ export class Game {
 		this.passives = {};
 		this.pvals = {};
 		this.relics = []; // #40: the relic slot (message `rel`), shown in the HUD
+		this.salts.length = 0;
+		this.camps.length = 0;
+		this.lights.clear();
+		this.awakened.clear();
 		this.relicReady = {}; // #151: active item id -> server time it is ready again
 		this.embers = {}; // v20: embers taken so far (message `emb`), shown in the HUD
 		this.offer = null;
@@ -456,6 +465,7 @@ export class Game {
 		if (!offer || !offer.choices[i]) return false;
 		const c = offer.choices[i];
 		if (c.kind === 'swap' && !c.replace?.some(({ id }) => id === drop)) return false;
+		if (c.kind === 'relic' && c.swap && !c.swap.some(({ id }) => id === drop)) return false; // #151 wave 2
 		if (c.kind === 'passive' && PASSIVES[c.id]) {
 			if (typeof c.val === 'number') this.pvals[c.id] = this.passiveVal(c.id) + c.val;
 			this.passives[c.id] = c.level || this.passiveLevel(c.id) + 1;
@@ -1385,6 +1395,20 @@ export class Game {
 				this.rings.push({ x: +ev[1], y: +ev[2], t: 0, life: +ev[4] || 4, r0: r, r1: r, color: '#b0bec5' });
 				break;
 			}
+			case 'salt': // #151 wave 2: a salt ring [x, y, r, seconds] — salt piles from the atlas (render.js)
+			case 'camp': { // a campfire [x, y, r, seconds] — the campfire strip and the thin outline of its warmth
+				const z = { x: +ev[1], y: +ev[2], r: +ev[3] || 120, end: this.view.tm + (+ev[4] || 4) };
+				(ev[0] === 'salt' ? this.salts : this.camps).push(z);
+				this.rings.push({ x: z.x, y: z.y, t: 0, life: 0.33, r0: z.r * 0.25, r1: z.r, color: ev[0] === 'salt' ? '#eceff1' : '#ffb74d', fill: true });
+				if (ev[0] === 'camp') this.rings.push({ x: z.x, y: z.y, t: 0, life: +ev[4] || 8, r0: z.r, r1: z.r, color: '#ffb74d' });
+				break;
+			}
+			case 'rdrop': // #151 wave 2: a swapped-out item on the ground [id, relic index, x, y, owner pid] (drawn from `it`)
+				this.onEvent('rdrop', ev[5], RELIC_IDS[ev[2] | 0]);
+				break;
+			case 'ilight': // #151 wave 2: Фонарь / Маяк light [pid, seconds, relic index]
+				this.lights.set(ev[1], { end: this.view.tm + (+ev[2] || 5), beacon: RELIC_IDS[ev[3] | 0] === 'beacon' });
+				break;
 			case 'horn': { // #151: the war horn [pid, x, y, r, seconds] — the existing `buildring` flash in gold
 				const r = +ev[4] || 340;
 				this.rings.push({ x: +ev[2], y: +ev[3], t: 0, life: 0.33, r0: r * 0.25, r1: r, color: '#ffd47e', fill: true });
@@ -1501,6 +1525,7 @@ export class Game {
 			}
 			case 'evo': {
 				const E = EVOS[ev[2]];
+				if (RELICS[ev[2]]?.awakened) this.awakened.set(ev[1], ev[2]); // #151 wave 2: Бастион / Маяк in the belt
 				this.onEvent('evo', ev[1], ev[2]);
 				const pt = this.playerPos(ev[1], { x: 0, y: 0 });
 				if (E && pt) {

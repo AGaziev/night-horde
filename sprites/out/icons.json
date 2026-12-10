@@ -16,10 +16,10 @@
     "weapon:bomb",
     "weapon:frost",
     "weapon:traps",
-    "weapon:lantern",
+    "item:lantern",
     "weapon:trail",
     "weapon:spear",
-    "weapon:ward",
+    "item:ward",
     "weapon:prism",
     "passive:might",
     "passive:haste",
@@ -40,6 +40,10 @@
     "passive:coil",
     "passive:counterweight",
     "passive:ashseal",
-    "passive:bond"
+    "passive:bond",
+    "item:salt",
+    "item:camp",
+    "item:bastion",
+    "item:beacon"
   ]
 }

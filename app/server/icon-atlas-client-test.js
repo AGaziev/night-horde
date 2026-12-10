@@ -74,7 +74,7 @@ async function harness() {
 
 const text = (n) => [n.text ?? '', ...n.children.map(text)].join(' ');
 const pics = (n) => n.descendants().filter((d) => d.classes.has('px-atlas'));
-const { ICON_ORDER, iconCellStyle } = await import('../public/shared/icon-atlas.js');
+const { ICON_ORDER, iconCell, iconCellStyle } = await import('../public/shared/icon-atlas.js');
 const { WEAPONS, PASSIVES, DUOS, RELICS } = await import('../public/shared/content.js');
 function assertAtlas(pic, key, symbol, tag) {
 	assert.ok(pic, `${tag}: an atlas picture`);
@@ -133,6 +133,8 @@ test('the «Книга связок» draws weapon parts from the atlas and keep
 			assert.equal(inline.length, D.parts.length, `${id}: one icon per part`);
 			D.parts.forEach((p, j) => {
 				if (WEAPONS[p]) assertAtlas(pics(inline[j])[0], 'weapon:' + p, WEAPONS[p].icon, `${id} part ${p}`);
+				// #151 wave 2: an item with an atlas cell (Фонарь, Оберег) draws it; a wave-1 item keeps its symbol (#181).
+				else if (iconCell('item', p) >= 0) assertAtlas(pics(inline[j])[0], 'item:' + p, RELICS[p].icon, `${id} item ${p}`);
 				else { assert.equal(pics(inline[j]).length, 0, `${id}: item ${p} keeps its symbol`); assert.equal(inline[j].text, (RELICS[p] ?? PASSIVES[p]).icon); }
 			});
 			assert.ok(text(parts).includes(' + ') || D.parts.length === 1, `${id}: parts joined by +`);

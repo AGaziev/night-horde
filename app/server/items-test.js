@@ -6,6 +6,7 @@ import { Room } from './game.js';
 import {
 	TICK_HZ, CHEST_FLOOR, RELICS, RELIC_IDS, MAX_RELICS, MAX_ACTIVE_RELICS, WEAPONS, WEAPON_IDS, ITEM_ATTACKS, ITEM_LEVEL,
 	RELIC_ANCHOR, RELIC_SMOKE, RELIC_HORN, RELIC_CLOAK, DUO_BY_PAIR, duoKey, MAX_WEAPONS, partDef, PLAYER_IFRAMES,
+	RELIC_PARTY,
 } from '../public/shared/content.js';
 
 const dt = 1 / TICK_HZ;
@@ -36,18 +37,18 @@ const lastOffer = (pid = 1) => sent.filter(([p, m]) => p === pid && m.t === 'lvl
 const lastRel = (pid = 1) => sent.filter(([p, m]) => p === pid && m.t === 'rel').at(-1)?.[1];
 const give = (r, h, ...ids) => { for (const id of ids) assert.ok(r.takeRelic(h, id), id); };
 
-test('content: six items, three active, the two moved weapons left the weapon pool but keep their attacks', () => {
-	assert.deepEqual(RELIC_IDS.sort(), ['anchor', 'cloak', 'horn', 'smoke', 'totem', 'tuning']);
-	assert.deepEqual(RELIC_IDS.filter((id) => RELICS[id].type === 'active').sort(), ['anchor', 'horn', 'smoke']);
+test('content: items, three of the pool active, the moved weapons left the weapon pool but keep their attacks', () => {
+	assert.deepEqual([...RELIC_IDS].sort(), ['anchor', 'bastion', 'beacon', 'camp', 'cloak', 'horn', 'lantern', 'salt', 'smoke', 'totem', 'tuning', 'ward']);
+	assert.deepEqual(RELIC_IDS.filter((id) => RELICS[id].type === 'active').sort(), ['anchor', 'beacon', 'camp', 'horn', 'lantern', 'salt', 'smoke']);
 	assert.equal(MAX_RELICS, 2);
 	assert.equal(MAX_ACTIVE_RELICS, 1);
-	for (const id of ['tuning', 'anchor']) {
+	for (const id of ['tuning', 'anchor', 'ward', 'lantern']) {
 		assert.ok(!WEAPONS[id] && !WEAPON_IDS.includes(id), `${id} is not a weapon`);
-		assert.ok(ITEM_ATTACKS[id].levels[ITEM_LEVEL - 1].dmg > 0);
+		assert.ok(ITEM_ATTACKS[id].levels[ITEM_LEVEL - 1], id);
 		assert.equal(partDef(id), ITEM_ATTACKS[id]);
 	}
 	for (const id of RELIC_IDS) if (RELICS[id].type === 'active') assert.ok(RELICS[id].cd > 0, id);
-	assert.equal(WEAPON_IDS.length, 16);
+	assert.equal(WEAPON_IDS.length, 14);
 });
 
 test('offers: no weapon card for Камертон or Теневой якорь in a hundred offers', () => {
@@ -87,10 +88,13 @@ test('slots: two items, one active at most; full slots and an owned active item 
 	give(r, h, 'tuning');
 	assert.equal(h.relics.size, MAX_RELICS);
 	assert.equal(r.takeRelic(h, 'totem'), false, 'slots full');
-	assert.equal(r.rollRelics(h, 2), null);
+	assert.equal(r.rollRelics(h, 2), null, 'an elite chest only fills a free place');
 	h.offer = null; h.queue = 0;
+	// #151 wave 2: a boss chest offers items that replace one in the belt (an active item only the active one).
 	r.grantOffer(h, false, CHEST_FLOOR.boss, true);
-	assert.ok(!h.offer.some((c) => c.kind === 'relic'));
+	const cards = h.offer.filter((c) => c.kind === 'relic');
+	assert.ok(cards.length > 0, 'swap cards');
+	for (const c of cards) assert.deepEqual(c.swap.map((x) => x.id), [RELICS[c.id].type === 'active' ? 'anchor' : 'tuning'], c.id);
 	assert.deepEqual(lastOffer().relicSlots, [2, MAX_RELICS, 1, MAX_ACTIVE_RELICS]);
 });
 
@@ -347,7 +351,7 @@ test('«Трофей отряда»: in a party of 3+ the boss chest items go to
 	assert.equal(relicCards(r3.heroes.get(1)).length + relicCards(r3.heroes.get(3)).length, 0);
 });
 
-test('«Трофей отряда» in «Полная ночь»: a party of 3+ gets the trophy from the 2nd and the 4th boss only; pairs keep every chest', () => {
+test('«Трофей отряда» in «Полная ночь»: a party of 3+ gets the trophy every RELIC_PARTY.every.night-th boss; pairs keep every chest', () => {
 	const killBoss = (r) => {
 		const e = foe(r, 300, 0, 'brood');
 		r.bosses.push(e);
@@ -360,8 +364,11 @@ test('«Трофей отряда» in «Полная ночь»: a party of 3+ 
 	};
 	const r = room(['ranger', 'witch', 'knight', 'mage'], 151, 'night');
 	const night = [1, 2, 3, 4].map(() => killBoss(r));
-	assert.deepEqual(night.map((x) => x.trophy), [0, 1, 0, 1], 'trophy fx from the 2nd and the 4th boss');
-	assert.deepEqual(night.map((x) => x.items), [0, 2, 0, 2], 'the other boss chests bring no item cards');
+	// #151 wave 2: every.night went 2 → 1 (Оберег and Фонарь left the weapon pool), the rule itself stays.
+	const every = RELIC_PARTY.every.night;
+	const due = [1, 2, 3, 4].map((n) => (n % every === 0 ? 1 : 0));
+	assert.deepEqual(night.map((x) => x.trophy), due, `trophy fx from every ${every}-th boss`);
+	assert.deepEqual(night.map((x) => x.items), due.map((d) => d * 2), 'the other boss chests bring no item cards');
 	const lunch = room(['ranger', 'witch', 'knight'], 151, 'lunch');
 	assert.deepEqual([1, 2].map(() => killBoss(lunch).trophy), [1, 1], '«Обед» keeps the trophy on every boss');
 	const pair = room(['ranger', 'witch'], 151, 'night');

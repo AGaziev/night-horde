@@ -13,7 +13,8 @@ function setup(passives = []) {
 	h.passives = new Map(passives); r.recalcMods(h);
 	return { r, h };
 }
-const plain = (c) => c.kind === 'weapon' || c.kind === 'passive';
+// Эхо (`noRarity`) never rolls a rarity, so it is not a plain card here.
+const plain = (c) => c.kind === 'weapon' || (c.kind === 'passive' && !PASSIVES[c.id].noRarity);
 
 // Cards: two different icons and two different first words of the role.
 assert.notEqual(PASSIVES.luck.icon, PASSIVES.clover.icon);

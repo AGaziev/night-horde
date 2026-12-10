@@ -2,8 +2,12 @@
 import {
 	ENEMIES, ENEMY_TYPES, HEROES, WEAPONS, HOSTILE_R, orbitAngle, MAX_ENEMIES, ST, ELITE_R_MUL, ELITE_AFFIXES, ITEM_TYPES,
 	BREAK_TILE, breakableAt, PROJECTILE_KINDS, DUOS, EVOS, REACTIONS, beaconAngle, SHIELD_DIRS, SHIELD_SHIFT, weaponLevel, FINALE,
-	REVIVE_RADIUS,
+	REVIVE_RADIUS, RELIC_IDS, RELICS,
 } from '/shared/content.js';
+import { ICON_ATLAS_FILE, iconCell } from '/shared/icon-atlas.js';
+
+// #151 wave 2: a dropped item is drawn with its atlas icon (the same picture as in the HUD).
+const iconAtlas = typeof Image === 'function' ? Object.assign(new Image(), { src: ICON_ATLAS_FILE }) : null;
 import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE } from './game.js';
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
 import { Overlay, DprController } from './display.js';
@@ -246,6 +250,7 @@ export class Renderer {
 			this.drawCaravan(ctx, game);
 			this.drawIceTrail(ctx, game);
 			this.drawPuddles(ctx, view.b, now, game);
+			this.drawItemZones(ctx, game, now);
 			this.drawSteams(ctx, game, now);
 			this.drawBanners(ctx, game, now);
 			this.drawEventGround(ctx, game, now);
@@ -2975,8 +2980,54 @@ export class Renderer {
 		for (let i = 0; i + 4 <= it.length; i += 4) {
 			const x = it[i + 2], y = it[i + 3];
 			if (!this.visible(x, y)) continue;
-			const type = ITEM_TYPES[it[i + 1] | 0];
+			const ti = it[i + 1] | 0;
+			if (ti >= ITEM_TYPES.length) { this.drawRelicDrop(ctx, RELIC_IDS[ti - ITEM_TYPES.length], x, y + Math.sin(now * 3 + it[i]) * 2); continue; }
+			const type = ITEM_TYPES[ti];
 			drawItem(ctx, type, x, y, now, Math.sin(now * 3 + it[i]) * 2, this.sprites?.get('item_' + type) ?? null, it[i], this.lite);
+		}
+	}
+
+	// #151 wave 2: the swapped-out item lies for an ally — its 32 px atlas icon at 24 world units, whole pixels.
+	drawRelicDrop(ctx, id, x, y) {
+		// Камертон and Якорь keep their old weapon cells; wave-1 items have no cell yet (#181): their font icon on a disc.
+		const cell = iconCell('item', id) >= 0 ? iconCell('item', id) : iconCell('weapon', id);
+		if (cell < 0 || !iconAtlas?.complete || !iconAtlas.naturalWidth) {
+			ctx.fillStyle = 'rgba(10, 12, 20, 0.7)';
+			ctx.beginPath();
+			ctx.arc(x, y, 13, 0, TAU);
+			ctx.fill();
+			ctx.font = '17px sans-serif';
+			ctx.textAlign = 'center';
+			ctx.textBaseline = 'middle';
+			ctx.fillStyle = '#fff';
+			ctx.fillText(RELICS[id]?.icon ?? '?', x, y + 1);
+			return;
+		}
+		ctx.drawImage(iconAtlas, cell * 32, 0, 32, 32, Math.round(x) - 12, Math.round(y) - 12, 24, 24);
+	}
+
+	// #151 wave 2: Соляной круг — salt piles from the atlas along the ring; Костёр привала — the campfire strip.
+	drawItemZones(ctx, game, now) {
+		const tm = game.view.tm;
+		if (game.salts.length) game.salts = game.salts.filter((z) => z.end > tm);
+		if (game.camps.length) game.camps = game.camps.filter((z) => z.end > tm);
+		const salt = this.sprites.ready ? this.sprites.get('salt_pile') : null;
+		for (const z of game.salts) {
+			if (!this.visible(z.x, z.y)) continue;
+			const n = Math.max(12, Math.round((TAU * z.r) / 12));
+			for (let k = 0; k < n; k++) {
+				const a = (k / n) * TAU, px = z.x + Math.cos(a) * z.r, py = z.y + Math.sin(a) * z.r;
+				if (salt) blit(ctx, salt, (k * 7 + (z.x | 0)) % salt.frames, Math.round(px), Math.round(py), 0.5, false);
+				else {
+					ctx.fillStyle = '#eceff1';
+					ctx.fillRect(Math.round(px) - 2, Math.round(py) - 2, 4, 4);
+				}
+			}
+		}
+		const fire = this.sprites.ready ? this.sprites.get('campfire') : null;
+		for (const z of game.camps) {
+			if (!this.visible(z.x, z.y)) continue;
+			if (fire) blit(ctx, fire, walkFrame(fire, now, z.x), Math.round(z.x), Math.round(z.y), 0.5, false);
 		}
 	}
 
@@ -3918,7 +3969,11 @@ export class Renderer {
 				if (sprite) this.drawHeroSprite(ctx, sprite, x, y, meta.color, fx || 1, fy || 0, now, me, moving, pid);
 				else drawHero(ctx, x, y, meta.hero, meta.color, fx || 1, fy || 0, now, me);
 				const wl = visualWeapons(row[P.w]);
-				this.drawWard(ctx, x, y, wardCharges(row, game.view.b, game.view.tm), wl.some((w) => Array.isArray(w) && w[0] === 'bastion'), now);
+				// #151 wave 2: Бастион as an item (own belt, or another hero's awakening seen as an event).
+				const bastion = wl.some((w) => Array.isArray(w) && w[0] === 'bastion') || (me ? game.relics.includes('bastion') : game.awakened.get(pid) === 'bastion');
+				this.drawWard(ctx, x, y, wardCharges(row, game.view.b, game.view.tm), bastion, now);
+				const light = game.lights.get(pid);
+				if (light?.beacon && light.end > game.view.tm) this.drawBeacon(ctx, x, y, EVOS.beacon.levels[0], game.areaMul(pid), game.view.tm, pid);
 				if (row[P.heroShield]) {
 					ctx.strokeStyle = '#a5e5ff';
 					ctx.lineWidth = 1.7;

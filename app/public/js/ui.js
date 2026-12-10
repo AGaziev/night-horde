@@ -455,7 +455,7 @@ export class UI {
 			const parts = el('div', 'duo-cell-parts');
 			D.parts.forEach((p, k) => {
 				if (k) parts.appendChild(el('span', '', ' + '));
-				parts.appendChild(atlasIcon(el('span', 'px-inline', partDef(p).icon), WEAPONS[p] ? 'weapon' : 'passive', p));
+				parts.appendChild(atlasIcon(el('span', 'px-inline', partDef(p).icon), WEAPONS[p] ? 'weapon' : RELICS[p] ? 'item' : 'passive', p));
 				parts.appendChild(el('span', '', ` ${partDef(p).name}${WEAPONS[p] ? '' : ' (предмет)'}`));
 			});
 			cell.appendChild(parts);
@@ -728,7 +728,8 @@ export class UI {
 		const choices = offer.choices;
 		// The Altar swap list levels are part of the key: a reforge under an open swap must redraw the list.
 		const key = choices.map((c) => `${c.kind}:${c.id}:${c.level}:${c.rar ?? ''}:${c.donor ?? ''}:${c.draft ?? ''}`
-			+ (Array.isArray(c.replace) ? `:${c.replace.map((r) => `${r.id}:${r.level}`).join(',')}` : '')).join('|')
+			+ (Array.isArray(c.replace) ? `:${c.replace.map((r) => `${r.id}:${r.level}`).join(',')}` : '')
+			+ (Array.isArray(c.swap) ? `:swap:${c.swap.map((x) => x.id).join(',')}` : '')).join('|') // #151 wave 2: the belt changed
 			+ JSON.stringify(offer.slots) + JSON.stringify(offer.relicSlots);
 		const sl = Array.isArray(offer.slots) ? offer.slots : null;
 		const pending = offer.pending | 0;
@@ -854,13 +855,16 @@ export class UI {
 				return;
 			}
 			const R = RARITIES[c.kind === 'rare' && c.id === 'forge' ? 3 : c.rar];
-			const card = el('button', (c.kind === 'rare' ? 'card card-rare' : c.kind === 'relic' ? 'card card-relic' : c.kind === 'ember' ? 'card card-ember' : DUOS[c.id] ? 'card card-duo-up' : 'card') + (R ? ` rar rar-${R.id}` : ''));
-			card.type = 'button';
+			// #151 wave 2: an item that can replace one of two belt items asks which (a button per item, no card click).
+			const pickDrop = c.kind === 'relic' && c.swap?.length > 1;
+			const card = el(pickDrop ? 'div' : 'button', (c.kind === 'rare' ? 'card card-rare' : c.kind === 'relic' ? 'card card-relic' : c.kind === 'ember' ? 'card card-ember' : DUOS[c.id] ? 'card card-duo-up' : 'card') + (R ? ` rar rar-${R.id}` : ''));
+			if (!pickDrop) card.type = 'button';
 			card.appendChild(el('span', 'card-key', String(i + 1)));
 			const role = c.kind === 'weapon' ? ROLES[WEAPONS[c.id]?.role] : null; // v24: the role decides the affinity
 			card.appendChild(el('span', 'card-kind', c.kind === 'weapon' ? (DUOS[c.id] ? 'связка' : 'оружие' + (role ? ` · ${role.icon} ${role.name}` : '')) : c.kind === 'passive' ? 'артефакт' : c.kind === 'rare' ? 'перековка' : c.kind === 'relic' ? (c.type === 'active' ? 'предмет · активный' : 'предмет') : c.kind === 'ember' ? 'угли' : ''));
 			const def = c.kind === 'weapon' ? weaponDef(c.id) : c.kind === 'passive' ? PASSIVES[c.id] : null;
 			card.appendChild(c.kind === 'weapon' || c.kind === 'passive' ? atlasIcon(el('div', 'card-icon', c.icon || def?.icon || '?'), c.kind, c.id, c.kind === 'weapon' ? DUOS[c.id]?.sprite : def?.sprite)
+				: c.kind === 'relic' ? atlasIcon(el('div', 'card-icon', c.icon || '?'), 'item', c.id)
 				: el('div', 'card-icon', c.icon || '?'));
 			card.appendChild(el('div', 'card-name', c.name || def?.name || c.id));
 			if (R) card.appendChild(el('div', 'card-rarity', R.name));
@@ -874,11 +878,23 @@ export class UI {
 					: el('div', 'card-level', `Ур. ${jump ? `${from}→` : ''}${lvlText(c.id, c.level)}${jump}`));
 			}
 			if (c.kind === 'relic') {
-				const slot = `Слот предмета ${(offer.relicSlots?.[0] ?? 0) + 1}/${offer.relicSlots?.[1] ?? MAX_RELICS}`;
+				const slot = c.swap ? `Заменит: ${c.swap.map((x) => x.name).join(' или ')}` : `Слот предмета ${(offer.relicSlots?.[0] ?? 0) + 1}/${offer.relicSlots?.[1] ?? MAX_RELICS}`;
 				card.appendChild(el('div', 'card-level card-new', c.type === 'active' ? `${slot} · кнопка F, перезарядка ${c.cd} с` : `${slot} · работает сам`));
 				if (c.trophy) card.appendChild(el('div', 'card-hint card-hint-rec', '🏆 трофей отряда: предмет из этого сундука — только вам'));
+				// #151 wave 2: what the item is against, and what downed this hero this run among it.
+				if (c.counter?.length) card.appendChild(el('div', 'card-hint card-counter', `Против: ${c.counter.map(counterName).join(', ')}`));
+				if (c.killer) card.appendChild(el('div', 'card-hint card-hint-rec', c.killer.id === 'down' ? `Вы падали ×${c.killer.n}` : `Вас валил ${ENEMIES[c.killer.id]?.name ?? c.killer.id} ×${c.killer.n}`));
+			}
+			if (pickDrop) {
+				for (const x of c.swap) {
+					const b = el('button', 'btn card-swap-button', `Вместо «${x.name}»`);
+					b.type = 'button';
+					b.addEventListener('click', () => this.onPick?.(i, x.id));
+					card.appendChild(b);
+				}
 			}
 			card.appendChild(el('div', 'card-desc', c.desc || def?.desc || ''));
+			if (c.kind === 'relic' && c.awaken) card.appendChild(el('div', 'card-hint', `⚡ с «${c.awaken.reqName}» ${c.awaken.need} ур. → «${c.awaken.name}»`));
 			if (c.kind === 'ember') card.appendChild(el('div', 'card-level', `×${c.level}`));
 			if (c.draft) card.appendChild(el('div', 'card-hint card-hint-rec', c.draft === 'fit' ? '★ Для текущей сборки' : '↗ Другое направление'));
 			if (c.rec) card.appendChild(el('div', 'card-hint card-hint-rec', c.rec === 2 ? '★ рекомендуем: оружия мало для середины забега' : '★ рекомендуем: одного оружия мало'));
@@ -893,7 +909,11 @@ export class UI {
 			if (evoId) card.appendChild(el('div', 'card-hint', `⚡ на 5 ур. с «${PASSIVES[EVOS[evoId].requires].name}» → «${EVOS[evoId].name}»`));
 			if (c.kind === 'passive') {
 				const evo = Object.values(EVOS).find((E) => E.requires === c.id);
-				if (evo && c.level === 1) card.appendChild(el('div', 'card-hint', `⚡ «${WEAPONS[evo.from].name}» 5 ур. → «${evo.name}»`));
+				// #151 wave 2: Оберег and Фонарь are items now — they awaken with this artifact at level 5.
+				const item = evo && !WEAPONS[evo.from] && RELICS[evo.from];
+				const awk = item && Object.keys(EVOS).find((k) => EVOS[k] === evo);
+				if (evo && c.level === 1) card.appendChild(el('div', 'card-hint', item ? `⚡ с предметом «${item.name}» на 5 ур. → «${RELICS[awk]?.name ?? evo.name}»`
+					: `⚡ «${WEAPONS[evo.from].name}» 5 ур. → «${evo.name}»`));
 			}
 			let hints = 0;
 			if (c.forgeHint) {
@@ -925,7 +945,7 @@ export class UI {
 				card.appendChild(line);
 			}
 			if (c.pairHint) card.appendChild(el('div', 'card-hint card-hint-react', `✦ с «${c.pairHint.withName}»${c.pairHint.ally ? ' союзника' : ''}: ${c.pairHint.desc}`));
-			card.addEventListener('click', () => this.onPick && this.onPick(i));
+			if (!pickDrop) card.addEventListener('click', () => this.onPick && this.onPick(i, c.swap?.[0]?.id));
 			add(card, c, i);
 		});
 		box.style.gridTemplateColumns = `repeat(${Math.max(1, choices.length)}, 1fr)`;
@@ -985,9 +1005,9 @@ export class UI {
 		card.appendChild(el('span', 'card-kind', 'связка'));
 		const icons = el('div', 'card-icon duo-icons');
 		const [ia, ib] = c.partIcons || ['?', '?'];
-		icons.appendChild(atlasIcon(el('span', 'duo-part duo-a', ia), WEAPONS[c.parts?.[0]] ? 'weapon' : 'passive', c.parts?.[0]));
+		icons.appendChild(atlasIcon(el('span', 'duo-part duo-a', ia), WEAPONS[c.parts?.[0]] ? 'weapon' : RELICS[c.parts?.[0]] ? 'item' : 'passive', c.parts?.[0]));
 		icons.appendChild(spriteIcon(el('span', 'duo-main', c.icon || '?'), DUOS[c.id]?.sprite)); // #231: Codex duo icons
-		icons.appendChild(atlasIcon(el('span', 'duo-part duo-b', ib), WEAPONS[c.parts?.[1]] ? 'weapon' : 'passive', c.parts?.[1]));
+		icons.appendChild(atlasIcon(el('span', 'duo-part duo-b', ib), WEAPONS[c.parts?.[1]] ? 'weapon' : RELICS[c.parts?.[1]] ? 'item' : 'passive', c.parts?.[1]));
 		card.appendChild(icons);
 		card.appendChild(el('div', 'card-name', c.name));
 		card.appendChild(el('div', 'card-level card-new', `Связка: ${(c.partNames || []).join(' + ')} · Ур. ${ROMAN[c.level - 1] || c.level}`));
@@ -1025,19 +1045,20 @@ export class UI {
 		const card = el('button', 'card card-evo');
 		card.type = 'button';
 		card.appendChild(el('span', 'card-key', String(i + 1)));
-		card.appendChild(el('span', 'card-kind', 'эволюция'));
+		card.appendChild(el('span', 'card-kind', c.item ? 'пробуждение предмета' : 'эволюция'));
 		const icons = el('div', 'card-icon duo-icons');
-		icons.appendChild(atlasIcon(el('span', 'duo-part duo-a', c.fromIcon || '?'), 'weapon', c.from));
-		icons.appendChild(el('span', 'duo-main', c.icon || '?'));
+		icons.appendChild(atlasIcon(el('span', 'duo-part duo-a', c.fromIcon || '?'), c.item ? 'item' : 'weapon', c.from));
+		icons.appendChild(c.item ? atlasIcon(el('span', 'duo-main', c.icon || '?'), 'item', c.id) : el('span', 'duo-main', c.icon || '?'));
 		// #247: the artifact an evolution needs (Маяк needs Подкова) shows its pixel icon.
 		icons.appendChild(atlasIcon(el('span', 'duo-part duo-b', c.reqIcon || '?'), 'passive', c.requires));
 		card.appendChild(icons);
 		card.appendChild(el('div', 'card-name', c.name));
-		card.appendChild(el('div', 'card-level card-new', `Эволюция: ${c.fromName} + ${c.reqName}`));
+		card.appendChild(el('div', 'card-level card-new', `${c.item ? 'Пробуждение' : 'Эволюция'}: ${c.fromName} + ${c.reqName}`));
 		card.appendChild(el('div', 'card-desc', c.desc || ''));
 		// #234: the evolution replaces only the weapon; the artifact keeps its slot, level and bonuses (game.js evolve()).
 		card.appendChild(el('div', 'card-hint', `«${c.reqName}» остаётся, бонусы работают`));
-		card.appendChild(el('div', 'card-warn', '⚠ оружие не сможет войти в связку'));
+		// #151 wave 2: an awakened item takes the item's place in the belt; it opens no new duos.
+		card.appendChild(el('div', 'card-warn', c.item ? `⚠ «${c.fromName}» станет «${c.name}» на том же месте пояса и не откроет новых связок` : '⚠ оружие не сможет войти в связку'));
 		if (c.loseOvr?.length) card.appendChild(el('div', 'card-warn', `⚠ разгон «${c.loseOvr.join('», «')}» пропадёт`));
 		card.addEventListener('click', () => this.onPick && this.onPick(i));
 		return card;
@@ -1435,7 +1456,7 @@ export class UI {
 			const box = $('hud-relics');
 			box.hidden = !rs.length;
 			if (!rs.length) box.textContent = '';
-			else fillIcons(box, rs.map((id) => [RELICS[id].icon, '', `${RELICS[id].name} — ${RELICS[id].type === 'active' ? 'активный предмет (F)' : 'предмет'}. ${RELICS[id].desc}`, 'hud-icon-relic']), `${rs.length}/${MAX_RELICS}`, 'Предметы');
+			else fillIcons(box, rs.map((id) => [RELICS[id].icon, '', `${RELICS[id].name} — ${RELICS[id].type === 'active' ? 'активный предмет (F)' : 'предмет'}. ${RELICS[id].desc}`, 'hud-icon-relic', '', ['item', id]]), `${rs.length}/${MAX_RELICS}`, 'Предметы');
 		}
 
 		// v20: embers taken so far with their total effect.
@@ -2000,6 +2021,12 @@ function spriteIcon(box, sprite) {
 // #121: the cell of the weapon and artifact atlas as the box's picture. The symbol stays inside as the accessible name
 // and stays visible until the atlas has loaded (html.icons-ready), so a failed PNG leaves the old symbol. Without a cell
 // (duos, evolutions, items) the per-file sprite or the symbol stays.
+// #151 wave 2: «Против: …» on item cards — an enemy kind, or a situation.
+const COUNTER_NAMES = { crowd: 'толпы', down: 'падений', boss: 'Владыки и боссов' };
+function counterName(id) {
+	return COUNTER_NAMES[id] ?? ENEMIES[id]?.name ?? id;
+}
+
 function atlasIcon(box, kind, id, sprite = null) {
 	const cell = iconCell(kind, id);
 	if (cell < 0) return spriteIcon(box, sprite);

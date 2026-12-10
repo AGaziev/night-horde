@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
 	TICK_HZ, MAX_ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, WEAPON_IDS, ENEMIES, REVIVE_SECONDS, HEROES, NO_TRAIT, heroTrait,
-	ITEM_TYPES, ST, ELITE_AFFIXES, ELITE_HP_MUL, MAX_GEMS, SKIP_XP, REROLLS_START, PASSIVES, WEAPONS, BREAK_TILE,
+	ITEM_TYPES, ST, ELITE_AFFIXES, ELITE_HP_MUL, MAX_GEMS, SKIP_XP, REROLLS_START, PASSIVES, WEAPONS, RELICS, BREAK_TILE,
 	breakableAt, xpForNext, PLAYER_RADIUS, ITEMS, MAX_LEVEL, MAX_WEAPONS, MAX_PASSIVES, SHIELD_DIRS, SHIELD_SHIFT,
 	DUOS, DUO_IDS, DUO_BY_PAIR, duoKey, MAX_DUOS, SYNERGY_PER, EVOS, EVO_IDS, EVO_BY_WEAPON, EMBERS, teamXpMul,
 	GAME_VERSION, enemyHpScale, enemyDmgScale, BOSS_TIMES, BOSS_POOL, FINAL_BOSS, bossHpScale,
@@ -59,7 +59,7 @@ function checkSnapshot(s) {
 	for (let i = 0; i < s.e.length; i += 6) {
 		assert.ok(s.e[i + 1] >= 0 && s.e[i + 1] < ENEMY_TYPES.length);
 		assert.ok(s.e[i + 4] >= 1 && s.e[i + 4] <= 100);
-		const state = s.e[i + 5] & ~(ST.resonance | ST.stormMarked | ST.guard | ST.hot);
+		const state = s.e[i + 5] & ~(ST.resonance | ST.stormMarked | ST.guard | ST.hot | ST.stun | ST.statue | ST.hooked); // #341
 		assert.ok(state >= 0 && state < (SHIELD_DIRS << SHIELD_SHIFT), 'state mask');
 		if (state >= 512) assert.ok(state & ST.shield, 'facing bits only with a shield');
 	}
@@ -69,9 +69,11 @@ function checkSnapshot(s) {
 	assert.ok(Array.isArray(s.fx));
 	const known = ['hit', 'die', 'zap', 'slash', 'hurt', 'down', 'up', 'lvl', 'boss', 'chest', 'shot', 'ptgt', 'pend', 'slowz',
 		'eshot', 'epend', 'lob', 'boom', 'warn', 'frost', 'snap', 'brk', 'item', 'open', 'elite', 'blink', 'inv',
-		'tslash', 'tfan', 'orb', 'orbm', 'zk', 'shard', 'duo', 'evo', 'cone', 'crescent', 'bell', 'ward', 'bline', 'react', 'banner', 'peakw', 'peak', 'pring', 'dawn', 'evt', 'evte', 'eorb', 'altar', 'apulse', 'ovr', 'buildring', 'buildbeam', 'outposts', 'coldwave', 'cancel', 'relic', 'save', 'wire', 'arc', 'trophy', 'use', 'smoke', 'horn', 'coal']; // #151 items, #150 coal
+		'tslash', 'tfan', 'orb', 'orbm', 'zk', 'shard', 'duo', 'evo', 'cone', 'crescent', 'bell', 'ward', 'bline', 'react', 'banner', 'peakw', 'peak', 'pring', 'dawn', 'evt', 'evte', 'eorb', 'altar', 'apulse', 'ovr', 'buildring', 'buildbeam', 'outposts', 'coldwave', 'cancel', 'relic', 'save', 'wire', 'arc', 'trophy', 'use', 'smoke', 'horn', 'coal',
+		'rodin', 'rodnet', 'statue', 'hook', 'icesh', 'dashcut', // #231 wave-1 duos (#341)
+		'salt', 'camp', 'ilight', 'rdrop', 'rgone']; // #151 items, #150 coal, #151 wave 2
 	const arity = {
-		ptgt: 4, pend: 5, inv: 3, eshot: 8, epend: 6, lob: 9, tslash: 5, tfan: 3, orb: 10, orbm: 10, zk: 3, shard: 3, duo: 3, evo: 3, cone: 5, crescent: 3, bell: 3, ward: 3, bline: 7, boom: 5, warn: 5, snap: 3, brk: 3, item: 5, open: 4, elite: 3, blink: 3, react: 5, banner: 6, peakw: 2, peak: 2, pring: 4, dawn: 2, evt: 3, evte: 3, eorb: 9, altar: 3, apulse: 3, ovr: 4, buildring: 5, buildbeam: 5, coldwave: 8, cancel: 3, relic: 3, save: 2, wire: 6, coal: 5, arc: 8, trophy: 2, use: 3, smoke: 5, horn: 6,
+		ptgt: 4, pend: 5, inv: 3, eshot: 8, epend: 6, lob: 9, tslash: 5, tfan: 3, orb: 10, orbm: 10, zk: 3, shard: 3, duo: 3, evo: 3, cone: 5, crescent: 3, bell: 3, ward: 3, bline: 7, boom: 5, warn: 5, snap: 3, brk: 3, item: 5, open: 4, elite: 3, blink: 3, react: 5, banner: 6, peakw: 2, peak: 2, pring: 4, dawn: 2, evt: 3, evte: 3, eorb: 9, altar: 3, apulse: 3, ovr: 4, buildring: 5, buildbeam: 5, coldwave: 8, cancel: 3, relic: 3, save: 2, wire: 6, coal: 5, arc: 8, trophy: 2, use: 3, smoke: 5, horn: 6, rodin: 3, rodnet: 2, statue: 2, salt: 5, camp: 5, ilight: 4, rdrop: 6, rgone: 3,
 	};
 	for (const f of s.fx) {
 		assert.ok(known.includes(f[0]), `fx ${f[0]}`);
@@ -562,27 +564,27 @@ console.log('over/again/leave: ok');
 		const r = mkRoom();
 		const h = r.heroes.get(1);
 		// v27: six weapons with no duo pair among them, six artifacts without evolutions (#231: Серп + Капканы became a duo)
-		h.weapons = new Map(['bolt', 'knives', 'frost', 'trail', 'prism', 'ward'].map((id) => [id, { lvl: 2, t: 0 }])); // no duo pairs
-		h.passives = new Map(['crit', 'might', 'swift', 'regen', 'magnet', 'area'].map((id) => [id, 1])); // no evolution pairs
+		h.weapons = new Map(['bolt', 'whip', 'flask', 'frost', 'spear', 'prism'].map((id) => [id, { lvl: 2, t: 0 }])); // no duo pairs (#151 wave 2: Оберег is an item now)
+		h.passives = new Map(['crit', 'haste', 'swift', 'regen', 'magnet', 'area'].map((id) => [id, 1])); // no evolution pairs
 		r.recalcMods(h);
 		for (let k = 0; k < 100; k++) {
 			for (const c of r.makeChoices(h)) {
 				assert.ok(c.kind === 'heal' || c.kind === 'rare' || c.level > 1, `no new picks with full slots: ${c.kind}:${c.id}`);
 			}
 		}
-		h.weapons.delete('ward');
+		h.weapons.delete('prism');
 		sent.length = 0;
 		r.grantOffer(h);
 		assert.deepEqual(lastOffer().slots, [5, 6, 6, 6], 'slots in the offer');
 		for (const w of h.weapons.values()) w.lvl = MAX_LEVEL;
 		// v20: overclocks come before embers, so the weapons here are already overclocked.
 		for (const w of h.weapons.values()) w.oc = 1;
-		h.weapons.set('ward', { lvl: MAX_LEVEL, t: 0, oc: 1 });
+		h.weapons.set('prism', { lvl: MAX_LEVEL, t: 0, oc: 1 });
 		for (const id of h.passives.keys()) h.passives.set(id, MAX_LEVEL);
 		h.offer = null;
 		assert.deepEqual(r.makeChoices(h).map((c) => c.kind), ['ember', 'ember', 'ember'], 'all maxed: embers instead of healing');
 		// Screenshot 9:50: everything owned is maxed, but a weapon slot is free — new weapons, never embers.
-		h.weapons.delete('ward');
+		h.weapons.delete('prism');
 		for (let k = 0; k < 50; k++) {
 			h.lastOfferNewW = k % 2 === 0;
 			const c = r.makeChoices(h);
@@ -590,7 +592,7 @@ console.log('over/again/leave: ok');
 			assert.equal(c.length, 3);
 		}
 		// Same with a free artifact slot: artifacts fill the offer, embers stay out.
-		h.weapons.set('ward', { lvl: MAX_LEVEL, t: 0, oc: 1 });
+		h.weapons.set('prism', { lvl: MAX_LEVEL, t: 0, oc: 1 });
 		h.passives.delete('regen');
 		r.recalcMods(h);
 		for (let k = 0; k < 30; k++) assert.ok(!r.makeChoices(h).some((x) => x.kind === 'ember'), 'free artifact slot: no embers');
@@ -1403,7 +1405,7 @@ console.log('over/again/leave: ok');
 		// A duo part cannot evolve, an evolved weapon cannot join a duo.
 		h2.weapons = new Map([['crescent', { lvl: 1, t: 0 }], ['lightning', { lvl: 5, t: 0 }]]);
 		assert.ok(!r2.makeChoices(h2).some((c) => c.kind === 'duo'), 'no duo with an evolved weapon');
-		for (const id of EVO_IDS) assert.ok(PASSIVES[EVOS[id].requires] && WEAPONS[EVOS[id].from], `${id} parts exist`);
+		for (const id of EVO_IDS) assert.ok(PASSIVES[EVOS[id].requires] && (WEAPONS[EVOS[id].from] || RELICS[EVOS[id].from]), `${id} parts exist`);
 		console.log('evolution card: ok');
 	}
 
@@ -1859,7 +1861,7 @@ console.log('over/again/leave: ok');
 	for (const n of [1, 2, 4]) assert.ok(Math.abs(enemyHpScale(170, n) - grace(170, C.EARLY_HP) * (1 + 0.12 * 2) * (1 + 0.55 * (n - 1) + 0.05 * (n - 1) ** 2)) < 1e-9, 'pre-3:00 hp curve');
 	assert.ok(enemyHpScale(600, 2) / enemyHpScale(180, 2) > 1.4 * (enemyHpScale(600, 1) / enemyHpScale(180, 1)), 'groups ramp after 3:00');
 	assert.equal(enemyDmgScale(780, 2), enemyDmgScale(780, 1), 'v17: pairs hit like solo');
-	assert.ok(Math.abs(enemyHpScale(600, 1) - (1 + 0.12 * 10 + 0.02 * 49) * (1 + 0.08 * 0.4) * (1 + 0.035 * 7)) < 1e-9, 'solo: +3.5%/min after 3:00 (v15)');
+	assert.ok(Math.abs(enemyHpScale(600, 1) - (1 + 0.12 * 10 + 0.02 * 49) * (1 + C.PRESSURE.endQuad * C.PRESSURE.endGroupMul[0]) * (1 + 0.035 * 7)) < 1e-9, 'solo: +3.5%/min after 3:00 (v15)');
 	assert.equal(enemyDmgScale(600, 1), 1 + 0.06 * 7);
 	assert.ok(enemyDmgScale(0, 1) === C.EARLY_DMG.from && enemyDmgScale(C.EARLY_DMG.until / 2, 1) < 1, 'early hits are softer');
 	assert.ok(enemyDmgScale(600, 4) > enemyDmgScale(600, 2));

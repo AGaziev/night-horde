@@ -1139,5 +1139,33 @@
       40
     ],
     "bodyRadius": 14
+  },
+  "salt_pile": {
+    "file": "salt_pile.png",
+    "cell": [
+      16,
+      16
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      8,
+      12
+    ],
+    "bodyRadius": 4
+  },
+  "campfire": {
+    "file": "campfire.png",
+    "cell": [
+      48,
+      48
+    ],
+    "frames": 4,
+    "fps": 10,
+    "anchor": [
+      24,
+      40
+    ],
+    "bodyRadius": 12
   }
 }
