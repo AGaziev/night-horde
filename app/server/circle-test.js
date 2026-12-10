@@ -179,3 +179,24 @@ test('итоги: факты забега для будников у каждо�
 	assert.equal(bf.squad, true);
 	assert.ok(bf.weapons >= 1);
 });
+
+test('будник «подними стартовое оружие»: уровень до эволюции и в связке засчитывается, недобор — нет', () => {
+	const run = (lvl, how) => {
+		const sent = [];
+		const room = new Room('EVOL', (pid, msg) => sent.push({ pid, msg }));
+		room.addPlayer(1, 'Аня', 'knight'); // start weapon: Кнут (whip)
+		room.onRunEnd = () => new Map();
+		room.start();
+		const h = room.heroes.get(1);
+		h.weapons.get('whip').lvl = lvl;
+		if (how === 'evo') assert.equal(room.evolve(h, { id: 'crescent' }), true);
+		if (how === 'duo') h.weapons = new Map([['thunderslash', { lvl: 2, t: 0, parts: [{ id: 'whip', lvl }, { id: 'lightning', lvl: 3 }] }]]);
+		room.time = 300;
+		room.finish(false, 0);
+		return sent.find(({ msg }) => msg.t === 'over').msg.stats.find((s) => s.pid === 1).bf.startLvl;
+	};
+	assert.equal(run(5, null), 5);
+	assert.equal(run(5, 'evo'), 5, 'Кнут V turned into Полумесяц still counts as V');
+	assert.equal(run(3, 'evo'), 3, 'III stays III: no level is invented');
+	assert.equal(run(4, 'duo'), 4, 'the part of a duo keeps its level');
+});

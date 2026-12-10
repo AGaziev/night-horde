@@ -4,7 +4,6 @@
 // just as good as the shop's solo opening.
 import { renderBoard, renderScene, closeScene, bundleIcon } from './shop.js';
 import { CAMPFIRE_FILE } from '/shared/bundles-atlas.js';
-import { caseWord } from '/shared/bundles.js';
 import { shopItem } from '/shared/shop.js';
 
 function mk(doc, tag, cls, text) {
@@ -40,15 +39,16 @@ export function setupCircle({ net, shop, sound = null, toast = () => {}, me = ()
 		}));
 		const put = $('circle-put');
 		const mine = laidMine();
-		put.textContent = mine ? 'Забрать свёрток' : bag.cases > 0 ? `Положить свёрток (${bag.cases})` : 'Свёртков нет';
+		put.textContent = mine ? 'Забрать' : bag.cases > 0 ? `Положить (${bag.cases})` : 'Свёртков нет';
 		put.disabled = !mine && !(bag.cases > 0);
 		const open = $('circle-open');
 		open.hidden = !st.c.laid.length;
-		open.textContent = st.c.laid.length > 1 ? `Вскрыть кругом (${st.c.laid.length})` : 'Вскрыть';
+		open.textContent = `Вскрыть (${st.c.laid.length})`;
+		// The rules live in the tooltip: the fire, the bundles and the buttons say the rest (DESIGN.md).
 		const hint = $('circle-hint');
-		hint.textContent = st.c.laid.length
-			? 'Каждый, кто положил свёрток, выберет одну вещь из любого свёртка круга. У хозяина ничего не пропадает.'
-			: bag.cases > 0 ? `У вас ${bag.cases} ${caseWord(bag.cases)}. Положите к костру — вскроем вместе, или вскройте в лавке.` : 'Свёртки дают будники: три печати — свёрток.';
+		hint.textContent = '';
+		hint.hidden = true;
+		$('lobby-circle-title').title = 'Каждый, кто положил свёрток, выбирает одну вещь из любого свёртка круга; у хозяина ничего не пропадает. Свёртки дают будники: три печати — свёрток.';
 	}
 
 	function showPick() {

@@ -371,9 +371,18 @@ export class ProgressStore {
 		this.touch(rec, playerKey(uid));
 		return true;
 	}
+	// What the circle gave survives a record that is not in memory now (the player left, a failed read): it waits in the
+	// same queue as огарки of a run, keeps the slot alive and is applied once after the read.
 	bundleReceive(uid, content, day, by = null) {
+		if (!this.enabled || !bitrixUid(uid)) return false;
 		const rec = this.record(uid);
-		if (!rec) return false;
+		if (!rec) {
+			const p = this.slot(uid);
+			p.pays ??= [];
+			if (p.pays.length < 50) p.pays.push({ bundle: { content, day, by } });
+			if (!p.loading && !p.failN) this.load(uid).then((r) => r && this.onLoaded?.(uid, r));
+			return null;
+		}
 		receive(rec, content, day, by);
 		this.touch(rec, playerKey(uid));
 		return true;
@@ -398,6 +407,11 @@ export class ProgressStore {
 	// applyRun) — or null (a run without an id, or one already paid).
 	applyPay(uid, pay) {
 		const rec = this.record(uid);
+		if (pay?.bundle) {
+			receive(rec, pay.bundle.content, pay.bundle.day, pay.bundle.by ?? null);
+			this.touch(rec, playerKey(uid));
+			return null;
+		}
 		const id = runIdOf(pay?.runId);
 		if (!id) {
 			this.log.warn?.(`[storage] run without id: no огарки for players/${uid}.json`);

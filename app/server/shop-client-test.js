@@ -105,13 +105,20 @@ test('гость: прилавок, будники дают свёрток, по
 	assert.deepEqual(tabs.map((t) => t.textContent), ['Прилавок', 'Полка', 'Журнал']);
 	assert.deepEqual(tabs.map((t) => t.attributes.role), ['tab', 'tab', 'tab']);
 	const panel = byId('shop-panel');
-	assert.match(panel.textContent, /Свёртков пока нет/);
-	assert.match(panel.textContent, /Шансы следующего свёртка/);
+	assert.match(panel.textContent, /0 свёртков/);
 	assert.match(panel.textContent, /Копоть58 %/);
-	assert.match(panel.textContent, /Звезда — не позже чем через 25 свёртков/);
+	// Guarantees are a number at the rarity, the rules are behind «?» (DESIGN.md «Интерфейс без пояснений»).
+	const star = panel.find((n) => n.has?.('r-star'));
+	assert.equal(cls(star, 'odds-pity').textContent, '≤25');
+	assert.match(cls(star, 'odds-pity').title, /Звезда — не позже чем через 25 свёртков/);
+	assert.equal(cls(panel.find((n) => n.has?.('r-flame')), 'odds-have').textContent, '🔒', 'an empty rarity is a lock, not a sentence');
+	assert.equal(cls(panel, 'counter-seals').textContent, '', 'seals are pictures only');
+	assert.match(cls(panel, 'counter-seals').attributes['aria-label'], /Печати 0 из 3/);
+	assert.equal(panel.filter((n) => n.has?.('bud-where')).length, 3, 'portal / personal as icons');
 	assert.equal(panel.filter((n) => n.has?.('bud-row')).length, 3, 'three tasks on the board');
-	assert.match(byId('shop-deal').textContent, new RegExp(`Сегодня огарков: 0/${OG_DAY_CAP}`));
-	assert.match(byId('shop-note').textContent, /в этом браузере/);
+	assert.equal(byId('shop-deal').textContent, `0/${OG_DAY_CAP} `);
+	assert.equal(byId('shop-note').textContent, '⚠ гость');
+	assert.match(byId('shop-note').title, /в этом браузере/);
 	// The open button waits for a bundle.
 	assert.equal(panel.find((n) => n.textContent === 'Вскрыть свёрток').disabled, true);
 	// Buy: the first press asks, the second buys at the shared price.
@@ -201,8 +208,8 @@ test('игрок портала: состояние с сервера, вскр�
 	shop.open();
 	const panel = () => byId('shop-panel');
 	assert.match(panel().textContent, /2 свёртка/);
-	assert.match(panel().textContent, /Печати 1\/3/);
-	assert.match(panel().textContent, /Звезда — не позже чем через 22 свёртка/);
+	assert.match(cls(panel(), 'counter-seals').attributes['aria-label'], /Печати 1 из 3/);
+	assert.equal(cls(panel().find((n) => n.has?.('r-star')), 'odds-pity').textContent, '≤22');
 	panel().find((n) => n.textContent === 'Вскрыть свёрток').click();
 	assert.deepEqual(sent.at(-1), { t: 'open' }, 'the server rolls');
 	assert.equal(panel().find((n) => n.textContent === 'Вскрываем…').disabled, true);
@@ -265,8 +272,9 @@ test('строка игрока и блок «Огарки» в итогах', a
 	assert.equal(root.filter((n) => n.tag === 'li').length, 4 + 2);
 	assert.deepEqual(sounds, ['line0', 'line1', 'line2', 'line3', 'total', 'seal']);
 	assert.match(root.textContent, /✓ Набей 600 врагов за день/);
-	assert.match(root.textContent, /Печати 2\/3 · будники 2\/3/);
-	assert.match(root.textContent, /\+1 свёрток — вскройте в лобби у костра или в лавке/);
+	assert.match(cls(root, 'seal-row').attributes['aria-label'], /Печати 2 из 3/);
+	assert.match(root.textContent, /2\/3/);
+	assert.equal(cls(root, 'bud-res-ready').textContent, '+1');
 	root.find((n) => n.textContent === 'В лавку').click();
 	assert.equal(sounds.at(-1), 'shop');
 	// prefers-reduced-motion: the numbers at once, no timers.

@@ -199,15 +199,23 @@ const bundleBank = {
 		if (m.uid && store.enabled) {
 			store.bundleOpened(m.uid);
 			queueMicrotask(() => sendProgress(m.uid));
-		} else byPid.get(m.pid)?.conn?.send(JSON.stringify({ t: 'bundle', op: 'opened' }), false);
+		} else toGuest(m.pid, { t: 'bundle', op: 'opened' });
 	},
 	receive(m, content, day, by) {
 		if (m.uid && store.enabled) {
 			store.bundleReceive(m.uid, content, day, by);
 			queueMicrotask(() => sendProgress(m.uid));
-		} else byPid.get(m.pid)?.conn?.send(JSON.stringify({ t: 'bundle', op: 'got', content, day, by }), false);
+		} else toGuest(m.pid, { t: 'bundle', op: 'got', content, day, by });
 	},
 };
+// A guest's bundle lives in their browser: what the circle did to it waits in the session while the connection is
+// down and is sent once when the same session comes back (attach), in order.
+function toGuest(pid, msg) {
+	const s = byPid.get(pid);
+	if (!s) return;
+	if (s.conn) s.conn.send(JSON.stringify(msg), false);
+	else if ((s.bundleQueue ??= []).length < 20) s.bundleQueue.push(msg);
+}
 hub.bundles = bundleBank;
 
 function scheduleRemoval(s, ms) {
@@ -254,6 +262,7 @@ function attach(s, conn, proto) {
 	hub.setOffline(s.pid, false);
 	hub.welcome(s.pid);
 	conn.send(JSON.stringify(progressMsg(store, s.uid ? store.record(s.uid) : null)), false);
+	for (const msg of s.bundleQueue?.splice(0) ?? []) conn.send(JSON.stringify(msg), false);
 	if (proto !== PROTO) conn.send(JSON.stringify({ t: 'err', msg: 'Игра обновилась — обновите страницу (F5), чтобы играть дальше' }), false);
 }
 

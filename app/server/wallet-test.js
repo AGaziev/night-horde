@@ -196,6 +196,27 @@ test('кошелёк в записи игрока: схема 3, подарок 
 	assert.equal(await newer.retain('5'), null);
 });
 
+test('вещь из Круга для игрока портала, чья запись не в памяти, ждёт чтения и выдаётся один раз', async () => {
+	let now = 1_000_000;
+	const backend = stub({ [playerKey('88')]: recordJson({ ...emptyRecord('88'), gift: 0, cases: 1 }) });
+	const loaded = [];
+	const store = new ProgressStore({ backend, log: quiet, now: () => now, onLoaded: (uid) => loaded.push(uid) });
+	assert.equal(store.record('88'), null, 'not read: the player left before the circle handed out');
+	assert.equal(store.bundleReceive('88', { r: 'soot', id: 's_owl' }, '2026-12-10', 'Вера'), null, 'queued');
+	for (let i = 0; i < 5 && !store.record('88'); i++) await tick();
+	const rec = store.record('88');
+	assert.deepEqual(rec.own, ['s_owl'], 'applied after the read');
+	assert.equal(rec.jr.at(-1).by, 'Вера');
+	assert.deepEqual(loaded, ['88'], 'the client gets the new state');
+	assert.equal(store.bundleReceive('88', { r: 'candle', id: 's_mug' }, '2026-12-10'), true, 'in memory: at once');
+	assert.deepEqual(rec.own, ['s_owl', 's_mug']);
+	now += 60_000;
+	store.tick();
+	await store.flush();
+	assert.deepEqual(JSON.parse(backend.data.get(playerKey('88'))).own, ['s_owl', 's_mug'], 'written once each');
+	assert.equal(store.bundleReceive('x', { r: 'soot', id: 's_owl' }, '2026-12-10'), false, 'not a portal id');
+});
+
 test('отложенная выплата портала переживает уход сессии и применяется один раз после чтения', async () => {
 	let now = 1_000_000, down = true;
 	const backend = stub({ [playerKey('77')]: recordJson({ ...emptyRecord('77'), gift: 0, og: 50 }) });

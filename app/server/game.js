@@ -6148,6 +6148,8 @@ export class Room {
 			return true;
 		}
 		if (!E || !h.weapons.has(E.from)) return false;
+		// #432: the level the source reached stays known after it turns into the evolution (the weekday task counts it).
+		h.weaponPeak = { ...h.weaponPeak, [E.from]: Math.max(h.weaponPeak?.[E.from] ?? 0, h.weapons.get(E.from).lvl ?? 0) };
 		const next = new Map();
 		for (const [id, w] of h.weapons) next.set(id === E.from ? card.id : id, id === E.from ? { lvl: 1, t: 0.3 } : w);
 		h.weapons = next;
@@ -7681,6 +7683,17 @@ export class Room {
 		});
 	}
 
+	// #432: the highest level a weapon reached this run, also when it is gone into an evolution or lives on in a duo.
+	weaponLineLevel(h, id) {
+		let lvl = Math.max(h.weapons.get(id)?.lvl ?? 0, h.weaponPeak?.[id] ?? 0);
+		for (const [duo, w] of h.weapons) {
+			if (!DUOS[duo]?.parts.includes(id)) continue;
+			const part = w.parts?.find((x) => x.id === id);
+			lvl = Math.max(lvl, part?.lvl ?? duoPartLevel(w.lvl));
+		}
+		return lvl;
+	}
+
 	// #432: the facts of one hero's run for the weekday board (budniki.js sanitizeFacts).
 	budFacts(h, card, players) {
 		if (!h) return null;
@@ -7690,7 +7703,7 @@ export class Room {
 			bosses: Math.max(0, (this.bossKills ?? 0) - (h.boss0 ?? 0)), weapons: h.weapons.size, lvl: h.level ?? 0,
 			duos: [...h.weapons.keys()].filter((id) => DUOS[id]).length,
 			awards: Array.isArray(card?.awards) ? card.awards.filter((a) => a.pid === h.pid).length : 0,
-			revives: h.revives ?? 0, knifeKills: h.knifeKills ?? 0, startLvl: h.weapons.get(start)?.lvl ?? 0,
+			revives: h.revives ?? 0, knifeKills: h.knifeKills ?? 0, startLvl: this.weaponLineLevel(h, start),
 			daily: !!this.daily, squad: players >= 2,
 		};
 	}

@@ -124,7 +124,7 @@ try {
 		await shot(a, `${name}-results`);
 		const over = await a.evaluate(() => ({ text: document.getElementById('over-og').textContent, cases: localStorage.getItem('nh.og') && JSON.parse(localStorage.getItem('nh.og')).cases }));
 		facts.push({ view: name, over });
-		assert.match(over.text, /День закрыт/);
+		assert.match(over.text, /На сегодня всё/);
 		// «На сегодня всё»: the closed board at the counter.
 		await a.click('#over-og .og-foot .btn');
 		await a.waitForSelector('#shop[open]');

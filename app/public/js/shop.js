@@ -111,27 +111,37 @@ export function itemPreview(it, name, doc = document, size = 32) {
 	return box;
 }
 
-// The weekday board as tablets: used by the shop counter, the lobby and the results.
+// The weekday board as tablets: used by the shop counter, the lobby and the results. Icons, numbers and states
+// instead of sentences (DESIGN.md «Интерфейс без пояснений»): the explanation is in the title on hover/long press.
+const WHERE_ICON = { portal: ['👥', 'Общий для всего портала сегодня'], personal: ['👤', 'Личный'], mine: ['👤', 'Про вашего героя'] };
 export function renderBoard(root, bag, { day, compact = false, onSwap = null, doc = document } = {}) {
 	root.replaceChildren();
 	const b = bag?.bud;
 	const mode = mainMode(bag?.hist);
 	const head = mk(doc, 'div', 'bud-head');
 	const allDone = !!b && b.slots.every((s) => s.done);
-	head.append(bundleIcon(allDone || !b ? 'candle:off' : 'candle:on', 32, doc));
+	const candle = bundleIcon(allDone || !b ? 'candle:off' : 'candle:on', 32, doc);
+	head.append(candle);
 	const title = mk(doc, 'div', 'bud-title');
 	title.append(mk(doc, 'b', '', 'Будники'), mk(doc, 'span', 'muted small', ' · ' + dayTitle(day)));
 	head.append(title);
+	if (b?.rested && !allDone) {
+		const rest = mk(doc, 'span', 'bud-rest', '×2');
+		rest.title = 'Отдых у костра: сегодня каждый будник даёт 2 печати';
+		head.append(rest);
+	}
 	root.append(head);
+	root.classList.toggle('bud-done', allDone);
 	if (!isWeekday(day)) {
-		root.append(mk(doc, 'p', 'bud-note', 'В выходные будников нет — отдыхай. Огарки начисляются как обычно.'));
+		const off = mk(doc, 'p', 'bud-note', 'Выходной');
+		off.title = 'В выходные будников нет. Огарки начисляются как обычно.';
+		root.append(off);
 		return;
 	}
 	if (!b) {
-		root.append(mk(doc, 'p', 'bud-note muted', 'Доска загружается…'));
+		root.append(mk(doc, 'p', 'bud-note muted', '…'));
 		return;
 	}
-	if (b.rested && !allDone) root.append(mk(doc, 'p', 'bud-rest', 'Отдых у костра: сегодня каждый будник даёт 2 печати'));
 	const ul = mk(doc, 'ul', 'bud-list');
 	b.slots.forEach((s, i) => {
 		const li = mk(doc, 'li', 'bud-row' + (s.done ? ' done' : ''));
@@ -139,21 +149,39 @@ export function renderBoard(root, bag, { day, compact = false, onSwap = null, do
 		const txt = mk(doc, 'span', 'bud-text');
 		txt.append(mk(doc, 'span', '', budText(s, mode)));
 		const pr = budProgress(s, mode);
-		if (pr && !s.done) txt.append(mk(doc, 'span', 'bud-prog muted small', pr));
-		if (!compact) txt.append(mk(doc, 'span', 'bud-where muted small', s.where === 'portal' ? 'общий для всех сегодня' : s.where === 'mine' ? 'про твоего героя' : 'личный'));
+		if (pr && !s.done) txt.append(mk(doc, 'span', 'bud-prog small', pr));
 		li.append(txt);
+		if (!compact) {
+			const [ico, tip] = WHERE_ICON[s.where] ?? WHERE_ICON.personal;
+			const w = mk(doc, 'span', 'bud-where', ico);
+			w.title = tip;
+			w.setAttribute('aria-label', tip);
+			li.append(w);
+		}
 		if (s.done) li.append(mk(doc, 'span', 'bud-ok', '✓'));
 		else if (onSwap && i > 0 && !b.swap && !allDone) {
-			const sw = mk(doc, 'button', 'btn btn-ghost btn-small bud-swap', 'Заменить');
+			const sw = mk(doc, 'button', 'btn btn-ghost btn-small bud-swap', '↻');
 			sw.type = 'button';
-			sw.title = 'Одна бесплатная замена в день';
+			sw.title = 'Заменить (одна бесплатная замена в день)';
+			sw.setAttribute('aria-label', 'Заменить будник');
 			sw.addEventListener('click', () => onSwap(i));
 			li.append(sw);
 		}
 		ul.append(li);
 	});
 	root.append(ul);
-	if (allDone) root.append(mk(doc, 'p', 'bud-closed', 'День закрыт. Хорошо отдохнули — завтра будут новые.'));
+	if (allDone) root.append(mk(doc, 'p', 'bud-closed', 'На сегодня всё'));
+}
+
+// Three seals towards a bundle as pictures only; the count is for screen readers and the tooltip.
+function sealRow(n, cls, doc) {
+	const row = mk(doc, 'div', cls);
+	for (let k = 0; k < SEALS_PER_CASE; k++) row.append(sealIcon(k < n, doc));
+	const label = `Печати ${n} из ${SEALS_PER_CASE}: три печати — свёрток`;
+	row.title = label;
+	row.setAttribute('role', 'img');
+	row.setAttribute('aria-label', label);
+	return row;
 }
 
 // The «Огарки» block of the results, and under it what the run did to the weekday board.
@@ -210,7 +238,7 @@ export function renderOgBlock(root, og, { balance = null, bud = null, day = utcD
 	}
 }
 
-// «Будники» on the results: the closed tasks of this run, seals and a bundle, «День закрыт · свёрток готов».
+// «Будники» on the results: the closed tasks of this run, seals and a bundle.
 function budResults(bud, day, doc) {
 	const box = mk(doc, 'div', 'bud-res');
 	const head = mk(doc, 'div', 'bud-res-head');
@@ -222,26 +250,35 @@ function budResults(bud, day, doc) {
 		const s = bud.slots?.[i];
 		if (!s) continue;
 		const li = mk(doc, 'li', 'bud-res-row');
-		li.append(mk(doc, 'span', '', '✓ ' + budText(s, mode)), mk(doc, 'b', '', bud.rested ? '2 печати' : 'печать'));
+		const val = mk(doc, 'b', '');
+		for (let k = 0; k < (bud.rested ? 2 : 1); k++) val.append(sealIcon(true, doc));
+		val.title = bud.rested ? '2 печати (отдых)' : 'Печать';
+		li.append(mk(doc, 'span', '', '✓ ' + budText(s, mode)), val);
 		ul.append(li);
 	}
 	if (!bud.done?.length) {
 		const open = (bud.slots ?? []).filter((s) => !s.done);
-		const li = mk(doc, 'li', 'og-zero');
-		li.append(mk(doc, 'span', '', open.length ? `Ближе к цели: ${budText(open[0], mode)} — ${budProgress(open[0], mode)}` : 'Все будники дня уже закрыты'));
-		ul.append(li);
+		if (open.length) {
+			const li = mk(doc, 'li', 'og-zero');
+			li.append(mk(doc, 'span', '', budText(open[0], mode)), mk(doc, 'b', '', budProgress(open[0], mode)));
+			ul.append(li);
+		}
 	}
 	box.append(ul);
+	const foot = mk(doc, 'div', 'bud-res-seals');
+	foot.append(sealRow(bud.seals ?? 0, 'seal-row', doc));
 	const done = (bud.slots ?? []).filter((s) => s.done).length;
-	const seals = mk(doc, 'div', 'bud-res-seals');
-	for (let k = 0; k < SEALS_PER_CASE; k++) seals.append(sealIcon(k < (bud.seals ?? 0), doc));
-	seals.append(mk(doc, 'span', 'small', ` Печати ${bud.seals ?? 0}/${SEALS_PER_CASE} · будники ${done}/3`));
-	box.append(seals);
+	const tally = mk(doc, 'span', 'small', `${done}/3`);
+	tally.title = 'Будники дня';
+	foot.append(tally);
+	box.append(foot);
 	if (bud.cases > 0) {
 		const ready = mk(doc, 'p', 'bud-res-ready');
-		ready.append(bundleIcon('bundle:0', 32, doc), mk(doc, 'span', '', bud.closed ? `День закрыт · ${bud.cases > 1 ? `${bud.cases} свёртка готовы` : 'свёрток готов'} — к костру?` : `${bud.cases > 1 ? `+${bud.cases} свёртка` : '+1 свёрток'} — вскройте в лобби у костра или в лавке`));
+		ready.append(bundleIcon('bundle:0', 32, doc), mk(doc, 'b', '', `+${bud.cases}`));
+		ready.title = 'Новый свёрток: вскройте у костра в лобби или в лавке';
+		if (bud.closed) ready.append(mk(doc, 'span', 'muted small', 'На сегодня всё'));
 		box.append(ready);
-	} else if (bud.closed) box.append(mk(doc, 'p', 'bud-res-ready', 'День закрыт. Хорошо отдохнули — завтра будут новые.'));
+	} else if (bud.closed) box.append(mk(doc, 'p', 'bud-res-ready', 'На сегодня всё'));
 	return box;
 }
 
@@ -276,7 +313,7 @@ export function renderScene(root, { title, bundles, pick = null, getName = () =>
 		const it = shopItem(b.content.id);
 		const what = mk(doc, 'div', 'bscene-what');
 		if (it) what.append(itemPreview(it, getName(), doc), mk(doc, 'b', 'bscene-name', it.name), mk(doc, 'span', 'muted small', SLOT_NAMES[it.slot]));
-		else what.append(coinText(mk(doc, 'b', 'bscene-name'), `+${b.content.og} 🕯`, doc), mk(doc, 'span', 'muted small', 'Всё собрано — повтор огарками (вне дневного предела)'));
+		else what.append(coinText(mk(doc, 'b', 'bscene-name'), `+${b.content.og} 🕯`, doc), mk(doc, 'span', 'muted small', 'Всё собрано'));
 		c.append(what);
 		if (b.name) c.append(mk(doc, 'span', 'bscene-owner muted small', b.mine ? 'ваш свёрток' : `свёрток: ${b.name}`));
 		if (pick) {
@@ -301,7 +338,9 @@ export function renderScene(root, { title, bundles, pick = null, getName = () =>
 		fill.style.animationDuration = `${left}ms`;
 		bar.append(fill);
 		bar.setAttribute('aria-hidden', 'true');
-		panel.append(mk(doc, 'p', 'muted small center', pick.chosen === null ? 'Выберите одну вещь из любого свёртка — у хозяина ничего не пропадёт. Не успели — достанется своя.' : 'Ждём остальных…'), bar);
+		const hint = mk(doc, 'p', 'muted small center', pick.chosen === null ? 'Выберите одну вещь' : 'Ждём остальных…');
+		hint.title = 'Из любого свёртка круга; у хозяина ничего не пропадает. Не успели — достанется своя.';
+		panel.append(hint, bar);
 	}
 	if (onClose) {
 		const close = mk(doc, 'button', 'btn btn-primary bscene-close', 'Готово');
@@ -416,11 +455,8 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		for (let k = 0; k < Math.min(3, Math.max(1, st.w.cases)); k++) pile.append(bundleIcon('bundle:0', 64, doc));
 		stack.append(pile);
 		const info = mk(doc, 'div', 'counter-info');
-		info.append(mk(doc, 'b', 'counter-count', st.w.cases > 0 ? `${st.w.cases} ${caseWord(st.w.cases)}` : 'Свёртков пока нет'));
-		const seals = mk(doc, 'div', 'counter-seals');
-		for (let k = 0; k < SEALS_PER_CASE; k++) seals.append(sealIcon(k < st.w.seals, doc));
-		seals.append(mk(doc, 'span', 'small', ` Печати ${st.w.seals}/${SEALS_PER_CASE}`));
-		info.append(seals);
+		info.append(mk(doc, 'b', 'counter-count', `${st.w.cases} ${caseWord(st.w.cases)}`));
+		info.append(sealRow(st.w.seals, 'counter-seals', doc));
 		const acts = mk(doc, 'div', 'counter-acts');
 		const open = mk(doc, 'button', 'btn btn-primary', st.pending === 'open' ? 'Вскрываем…' : 'Вскрыть свёрток');
 		open.type = 'button';
@@ -435,7 +471,11 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		buy.addEventListener('click', () => pressBuy(short));
 		acts.append(open, buy);
 		info.append(acts);
-		if (inCircle()) info.append(mk(doc, 'p', 'muted small', 'Ваш свёрток лежит у костра в лобби.'));
+		if (inCircle()) {
+			const fire = mk(doc, 'p', 'muted small', '🔥 у костра');
+			fire.title = 'Ваш свёрток лежит у костра в лобби';
+			info.append(fire);
+		}
 		stack.append(info);
 		box.append(stack);
 		const board = mk(doc, 'div', 'shop-bud');
@@ -444,28 +484,42 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		return box;
 	}
 
+	// The odds: one row per rarity with its guarantee as a number («≤4»); the rules are behind «?».
 	function odds() {
 		const box = mk(doc, 'div', 'shop-odds');
-		box.append(mk(doc, 'h3', 'shop-odds-title', 'Шансы следующего свёртка'));
+		box.append(mk(doc, 'h3', 'shop-odds-title', 'Шансы'));
 		const o = oddsFor(st.w);
 		const count = shelfCount(st.w.own);
 		const tbl = mk(doc, 'ul', 'odds-list');
+		const pity = { flame: o.flameIn, star: o.starIn };
 		for (const r of RARITY_ORDER) {
-			const li = mk(doc, 'li', 'odds-row r-' + r + (o.odds[r] ? '' : ' off'));
-			li.append(bundleIcon('seal:' + r, 16, doc), mk(doc, 'span', 'odds-name', RARITY[r].name), mk(doc, 'b', 'odds-pct', `${String(o.odds[r]).replace('.', ',')} %`));
 			const c = count[r];
-			li.append(mk(doc, 'span', 'odds-have muted small', c ? `${c.have}/${c.of}` : 'облики оружия ещё в пути'));
+			const li = mk(doc, 'li', 'odds-row r-' + r + (o.odds[r] ? '' : ' off'));
+			li.append(bundleIcon('seal:' + r, 16, doc), mk(doc, 'span', 'odds-name', RARITY[r].name));
+			if (pity[r] !== undefined && pity[r] !== null) {
+				const g = mk(doc, 'span', 'odds-pity', `≤${pity[r]}`);
+				g.title = `${RARITY[r].name}${r === 'flame' ? ' или выше' : ''} — не позже чем через ${pity[r]} ${caseWord(pity[r])}`;
+				li.append(g);
+			}
+			li.append(mk(doc, 'b', 'odds-pct', `${String(o.odds[r]).replace('.', ',')} %`));
+			const have = mk(doc, 'span', 'odds-have muted small', c ? `${c.have}/${c.of}` : '🔒');
+			have.title = c ? 'Собрано на полке' : 'Вещей этой редкости пока нет';
+			li.append(have);
 			tbl.append(li);
 		}
 		box.append(tbl);
+		const more = mk(doc, 'details', 'odds-more');
+		const sum = mk(doc, 'summary', 'small', '?');
+		sum.setAttribute('aria-label', 'Как устроены шансы');
+		more.append(sum);
 		const g = mk(doc, 'ul', 'odds-notes small');
 		const add = (t) => g.append(mk(doc, 'li', '', t));
-		add('Свёрток всегда приносит вещь, которой у вас нет. Если в выпавшей редкости всё собрано, её шанс уходит в соседнюю.');
-		add(o.starIn !== null ? `Звезда — не позже чем через ${o.starIn} ${caseWord(o.starIn)}.` : 'Все вещи Звезды у вас есть.');
-		add(o.flameIn !== null ? `Пламя или выше — не позже чем через ${o.flameIn} ${caseWord(o.flameIn)}.` : 'Гарантия Пламени начнёт счёт вместе с обликами оружия.');
-		if (o.refund) add('Собрано всё: свёрток вернёт огарки (+15 / 30 / 150 🕯), пока не придут огранки.');
-		add('Свёртки и печати не сгорают. Будники — только в будни, за пропущенный день копится отдых.');
-		box.append(g);
+		add('Свёрток всегда приносит вещь, которой у вас нет; шанс собранной редкости уходит в соседнюю.');
+		add('≤N — гарантия: эта редкость придёт не позже чем через N свёртков.');
+		add('Всё собрано — свёрток возвращает огарки (+15 / 30 / 60 / 150).');
+		add('Свёртки и печати не сгорают. Будники — в будни; пропущенный день копит отдых (×2 печати).');
+		more.append(g);
+		box.append(more);
 		return box;
 	}
 
@@ -476,15 +530,17 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		const name = mk(doc, 'span', 'shop-line-name', getName() || 'Вы');
 		line.append(name);
 		decorateName(name, st.w.wear, line, doc);
-		mine.append(mk(doc, 'span', 'muted small', 'Вас видят так:'), line);
+		line.title = 'Так вас видят в лобби, чате и итогах';
+		mine.append(line);
 		box.append(mine);
 		for (const slot of SHOP_SLOTS) {
-			box.append(mk(doc, 'h3', 'shelf-slot', `${SLOT_NAMES[slot]} · ${WHERE[slot]}`));
+			const h = mk(doc, 'h3', 'shelf-slot', SLOT_NAMES[slot]);
+			h.title = 'Видно: ' + WHERE[slot];
+			box.append(h);
 			const grid = mk(doc, 'div', 'shop-grid');
 			for (const it of SHOP_ITEMS.filter((i) => i.slot === slot)) grid.append(card(it));
 			box.append(grid);
 		}
-		box.append(mk(doc, 'p', 'muted small', 'Только внешний вид: на силу, баланс и цвет игрока не влияет. Вещи приходят только из свёртков.'));
 		return box;
 	}
 
@@ -492,7 +548,8 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		const owned = st.w.own.includes(it.id), worn = st.w.wear[it.slot] === it.id;
 		const c = mk(doc, 'div', `shop-card r-${it.rarity}` + (owned ? ' owned' : ' locked') + (it.legend ? ' legend' : ''));
 		c.dataset.item = it.id;
-		c.append(itemPreview(it, getName(), doc), mk(doc, 'b', 'shop-name', it.name), mk(doc, 'span', 'shop-text', it.text));
+		c.title = it.text;
+		c.append(itemPreview(it, getName(), doc), mk(doc, 'b', 'shop-name', it.name));
 		const r = mk(doc, 'span', 'shop-where');
 		r.append(bundleIcon('seal:' + it.rarity, 16, doc), doc.createTextNode(' ' + RARITY[it.rarity].name));
 		c.append(r);
@@ -503,14 +560,18 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 			b.setAttribute('aria-label', `${it.name}: ${worn ? 'снять' : 'надеть'}`);
 			b.addEventListener('click', () => wear(it.slot, worn ? null : it.id));
 			c.append(b);
-		} else c.append(mk(doc, 'span', 'shop-lock muted small', 'Ещё не выпала'));
+		} else {
+			const lock = mk(doc, 'span', 'shop-lock muted', '🔒');
+			lock.setAttribute('aria-label', 'Ещё не выпала');
+			c.append(lock);
+		}
 		return c;
 	}
 
 	function journal() {
 		const box = mk(doc, 'div', 'shop-journal');
 		if (!st.w.jr.length) {
-			box.append(mk(doc, 'p', 'muted', 'Вскрытых свёртков пока нет. Здесь будут последние 50.'));
+			box.append(mk(doc, 'p', 'muted center', '—'));
 			return box;
 		}
 		const ul = mk(doc, 'ul', 'jr-list');
@@ -519,7 +580,11 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 			const it = shopItem(e.id);
 			li.append(mk(doc, 'span', 'jr-day muted small', dayTitle(e.d)), bundleIcon('seal:' + e.r, 16, doc), mk(doc, 'span', 'jr-r', RARITY[e.r].name));
 			li.append(it ? mk(doc, 'b', '', it.name) : coinText(mk(doc, 'b', ''), `+${e.og} 🕯`, doc));
-			if (e.by) li.append(mk(doc, 'span', 'muted small', `из свёртка: ${e.by}`));
+			if (e.by) {
+				const by = mk(doc, 'span', 'muted small', `🔥 ${e.by}`);
+				by.title = `Из свёртка: ${e.by} (Круг у костра)`;
+				li.append(by);
+			}
 			ul.append(li);
 		}
 		box.append(ul);
@@ -532,9 +597,12 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		$('shop-panel').setAttribute('aria-labelledby', 'shop-tab-' + st.tab);
 		coinText($('shop-balance'), `${st.w.og} 🕯 · ${st.w.cases} ${caseWord(st.w.cases)}`, doc);
 		const used = st.w.ogDay?.day === today() ? st.w.ogDay.n : 0;
-		$('shop-deal').textContent = `Сегодня огарков: ${used}/${OG_DAY_CAP}`;
-		$('shop-note').textContent = st.srv ? '' : 'Свёртки гостя хранятся в этом браузере. Войдите через портал, чтобы они не потерялись.';
-		$('shop-note').hidden = st.srv;
+		coinText($('shop-deal'), `${used}/${OG_DAY_CAP} 🕯`, doc);
+		$('shop-deal').title = `Огарков сегодня: ${used} из ${OG_DAY_CAP}`;
+		const note = $('shop-note');
+		note.textContent = st.srv ? '' : '⚠ гость';
+		note.title = st.srv ? '' : 'Свёртки гостя хранятся только в этом браузере. Игроки портала хранят их на сервере.';
+		note.hidden = st.srv;
 		$('shop-mine')?.replaceChildren();
 		const panel = $('shop-panel');
 		panel.replaceChildren(st.tab === 'shelf' ? shelf() : st.tab === 'journal' ? journal() : counter());
