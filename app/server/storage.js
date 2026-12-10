@@ -5,8 +5,13 @@
 // keeps the old behaviour: progress stays in the browser (localStorage).
 import { HEROES, DUOS, MODES, ACH_STATS, mergeAchStats, unlockedHeroes } from '../public/shared/content.js';
 import { sanitizeCosmetic, cosmeticOwned } from '../public/shared/cosmetics.js';
+import { sanitizeOwned, sanitizeWear, sanitizeShopId, emptyWear, buyItem, wearItem, setGoalItem, utcDay, dealFor } from '../public/shared/shop.js';
+import { veteranGift } from './wallet.js';
 
-export const SCHEMA = 1;
+// #139: 2 — the wallet (og, own, wear, goal, paid, dly, gift). A server of schema 1 writes only the fields it knows and
+// would wipe the wallet; it reads a schema 2 object as «newer» and leaves it alone (load()).
+export const SCHEMA = 2;
+export const PAID_KEEP = 32; // last paid runIds: one run pays once, also from the queue after a failed read
 export const BASE_URL = 'https://vibecode.bitrix24.tech/v1';
 const REQ_TIMEOUT_MS = 10_000;
 
@@ -46,7 +51,10 @@ export function mergeProgress(a, b) {
 	return { ach, duos: sanitizeDuos([...(a?.duos ?? []), ...(b?.duos ?? [])]) };
 }
 
-export const emptyRecord = (uid) => ({ schema: SCHEMA, uid, ach: sanitizeAch({}), duos: [], migrated: false, runs: 0, updatedAt: 0, cos: null });
+const emptyWallet = () => ({ og: 0, own: [], wear: emptyWear(), goal: null, paid: [], dly: null, gift: null });
+export const emptyRecord = (uid) => ({ schema: SCHEMA, uid, ach: sanitizeAch({}), duos: [], migrated: false, runs: 0, updatedAt: 0, cos: null, ...emptyWallet(), gift: 0 });
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const runIdOf = (v) => (typeof v === 'string' && v.length > 0 && v.length <= 64 ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : null);
 
 // Reads a stored player object of any known schema; null for garbage.
 export function parseRecord(text, uid) {
@@ -62,10 +70,25 @@ export function parseRecord(text, uid) {
 		migrated: raw.migrated === true, runs: intIn(raw.runs, 1e9), updatedAt: intIn(raw.updatedAt, 1e15),
 		// #19: additive field, records written before it open with no look.
 		cos: sanitizeCosmetic(raw.cos),
+		...parseWallet(raw),
 	};
 }
 
-export const recordJson = (rec) => JSON.stringify({ schema: SCHEMA, uid: rec.uid, ach: rec.ach, duos: rec.duos, migrated: rec.migrated, runs: rec.runs, updatedAt: rec.updatedAt, cos: rec.cos ?? null });
+// #139: a record of schema 1 has no wallet: gift null means «the veteran gift is still due» (load()).
+function parseWallet(raw) {
+	if (raw.schema < 2 || typeof raw.og !== 'number') return emptyWallet();
+	const own = sanitizeOwned(raw.own);
+	return {
+		og: intIn(raw.og, 1e9), own, wear: sanitizeWear(raw.wear, own), goal: sanitizeShopId(raw.goal),
+		paid: (Array.isArray(raw.paid) ? raw.paid : []).map(runIdOf).filter(Boolean).slice(-PAID_KEEP),
+		dly: typeof raw.dly === 'string' && DAY_RE.test(raw.dly) ? raw.dly : null, gift: intIn(raw.gift, 1e6),
+	};
+}
+
+export const recordJson = (rec) => JSON.stringify({
+	schema: SCHEMA, uid: rec.uid, ach: rec.ach, duos: rec.duos, migrated: rec.migrated, runs: rec.runs, updatedAt: rec.updatedAt, cos: rec.cos ?? null,
+	og: rec.og ?? 0, own: rec.own ?? [], wear: rec.wear ?? emptyWear(), goal: rec.goal ?? null, paid: (rec.paid ?? []).slice(-PAID_KEEP), dly: rec.dly ?? null, gift: rec.gift ?? 0,
+});
 export const unlockedOf = (rec) => unlockedHeroes(rec.ach);
 
 // ISO 8601 week of a date (UTC): «2026-W46».
@@ -232,7 +255,15 @@ export class ProgressStore {
 				}
 				p.rec = rec;
 				p.failN = 0;
+				// #139: the first read without a wallet: what the old nights saved up, once (gift stays as the amount).
+				if (rec.gift === null) {
+					rec.gift = veteranGift(rec.runs, rec.ach.wins, rec.ach.lords);
+					rec.og += rec.gift;
+					rec.giftNew = rec.gift > 0;
+					this.touch(rec, playerKey(uid));
+				}
 				for (const run of p.pending.splice(0)) this.applyRun(uid, run);
+				for (const pay of p.pays?.splice(0) ?? []) this.applyPay(uid, pay);
 				return rec;
 			} catch (e) {
 				this.fail('read', playerKey(uid), e, p);
@@ -266,6 +297,48 @@ export class ProgressStore {
 			this.touch(rec, playerKey(uid));
 		}
 		return true;
+	}
+
+	// #139: purchases of a portal user: the shop rules of shared/shop.js on the stored wallet. {ok} or {code, need}.
+	shop(uid, msg, now = this.now()) {
+		const rec = this.record(uid);
+		if (!rec) return { code: 'wait' };
+		const w = { og: rec.og, own: [...rec.own], wear: { ...rec.wear }, goal: rec.goal };
+		const r = msg.t === 'buy' ? buyItem(w, msg.id, utcDay(now)) : msg.t === 'wear' ? wearItem(w, msg.slot, msg.id ?? null) : msg.t === 'goal' ? setGoalItem(w, msg.id ?? null) : { code: 'item' };
+		if (!r.ok) return r;
+		Object.assign(rec, w);
+		this.touch(rec, playerKey(uid));
+		return r;
+	}
+
+	// #139: огарки of one finished run: { runId, n, daily, day }. A runId is paid once (also from the queue after a failed
+	// read); a run without an id pays nothing. The daily challenge pays the first finished attempt of a UTC day.
+	// Returns the balance after the run, or null (not read yet — applied when it comes in; or not paid).
+	payRun(uid, pay) {
+		if (!this.enabled || !bitrixUid(uid)) return null;
+		const p = this.slot(uid);
+		if (!p.rec) {
+			p.pays ??= [];
+			if (p.pays.length < 50) p.pays.push(pay);
+			return null;
+		}
+		return this.applyPay(uid, pay);
+	}
+
+	applyPay(uid, pay) {
+		const rec = this.record(uid);
+		const id = runIdOf(pay?.runId);
+		if (!id) {
+			this.log.warn?.(`[storage] run without id: no огарки for players/${uid}.json`);
+			return null;
+		}
+		if (rec.paid.includes(id)) return null;
+		if (pay.daily && rec.dly === pay.day) return null;
+		rec.paid = [...rec.paid, id].slice(-PAID_KEEP);
+		rec.og = Math.min(1e9, rec.og + intIn(pay.n, 1000));
+		if (pay.daily && typeof pay.day === 'string' && DAY_RE.test(pay.day)) rec.dly = pay.day;
+		this.touch(rec, playerKey(uid));
+		return rec.og;
 	}
 
 	// A run ended for this user: the server's own counts (runAchievements) join the totals. Returns the totals or null.
@@ -464,8 +537,17 @@ export class ProgressStore {
 }
 
 // `prog` to a client: whether the weekly board is on and, for a portal user whose object is read, the server totals.
-export const progressMsg = (store, rec) => ({
-	t: 'prog', board: store.enabled, srv: !!rec,
-	...(rec ? { ach: rec.ach, duos: rec.duos, mig: rec.migrated, cos: rec.cos ?? null } : {}),
-});
+// #139: the wallet goes with it: balance, bought, worn, goal, today's deal; `gift` once, right after the veteran gift.
+export function progressMsg(store, rec, now = Date.now()) {
+	const day = utcDay(now);
+	const msg = {
+		t: 'prog', board: store.enabled, srv: !!rec,
+		...(rec ? { ach: rec.ach, duos: rec.duos, mig: rec.migrated, cos: rec.cos ?? null, og: rec.og ?? 0, own: rec.own ?? [], wear: rec.wear ?? emptyWear(), goal: rec.goal ?? null, dly: rec.dly ?? null, day, deal: dealFor(day) } : {}),
+	};
+	if (rec?.giftNew) {
+		msg.gift = { n: rec.gift, runs: rec.runs };
+		rec.giftNew = false;
+	}
+	return msg;
+}
 

@@ -12,6 +12,8 @@ import { createLobbyInvites, inviteCapacity, inviteDelivery } from './lobby-invi
 import { PROTO, clientProto } from './snapshot-codec.js';
 import { TICK_HZ, GAME_VERSION, MAX_PLAYERS } from '../public/shared/content.js';
 import { ProgressStore, vibeBackend, bitrixUid, progressMsg, unlockedOf, isoWeek } from './storage.js';
+import { shopError, utcDay } from '../public/shared/shop.js';
+import { runOgarki } from './wallet.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.resolve(fileURLToPath(new URL('../public/', import.meta.url)));
@@ -131,6 +133,7 @@ function sendProgress(uid) {
 // Totals and weekly records at the end of a run (called by the room, synchronously, before `over`).
 hub.onRunEnd = (info) => {
 	const tot = new Map();
+	payOgarki(info);
 	if (!store.enabled || info.daily) return tot;
 	for (const st of info.stats) {
 		const s = byPid.get(st.pid);
@@ -145,6 +148,31 @@ hub.onRunEnd = (info) => {
 	}
 	return tot;
 };
+
+// #139: a portal user's огарки join the wallet the server keeps (once per runId); `og.bal` is the balance after it.
+// The daily challenge pays the first finished attempt of a UTC day: a second one is shown as already paid.
+function payOgarki(info) {
+	if (!store.enabled) return;
+	const day = utcDay();
+	const paid = new Set();
+	for (const st of info.stats) {
+		const s = byPid.get(st.pid);
+		const rec = s?.uid && store.record(s.uid);
+		if (!s?.uid || !st.og) continue;
+		if (info.daily && rec && rec.dly === day) st.og = runOgarki({ daily: true, dailyPaid: true });
+		if (st.og.n <= 0) {
+			if (rec) st.og.bal = rec.og;
+			continue;
+		}
+		const bal = store.payRun(s.uid, { runId: info.runId, n: st.og.n, daily: !!info.daily, day });
+		if (bal !== null) {
+			st.og.bal = bal;
+			paid.add(s.uid);
+		}
+	}
+	// The `prog` after the run carries the new balance to the menu and the shop.
+	queueMicrotask(() => { for (const uid of paid) sendProgress(uid); });
+}
 
 function scheduleRemoval(s, ms) {
 	clearTimeout(s.timer);
@@ -258,6 +286,25 @@ function serverCos(s, msg) {
 	return { ...msg, cos: rec.cos };
 }
 
+// #139: «Лавка Свечника» of a portal user with a read object: the server checks the price and the wallet and keeps them.
+// A guest's wallet is in the browser: the server passes the worn items on, like the guest's hero list.
+const SHOP_MSGS = new Set(['buy', 'wear', 'goal']);
+function serverWallet(s, msg) {
+	const rec = s.uid && store.record(s.uid);
+	if (SHOP_MSGS.has(msg.t)) {
+		if (!rec) return msg.t === 'wear' ? msg : null;
+		const r = hub.inRun(s.pid) && msg.t === 'buy' ? { code: 'run' } : store.shop(s.uid, msg);
+		if (!r.ok) {
+			s.conn?.send(JSON.stringify({ t: 'err', msg: shopError(r.code, r.need) }), false);
+			sendProgress(s.uid);
+			return null;
+		}
+		sendProgress(s.uid);
+		return msg.t === 'goal' ? null : { t: 'wear', wear: rec.wear };
+	}
+	return rec ? { ...msg, wear: rec.wear } : msg;
+}
+
 function dispatch(s, msg) {
 	if (!msg || typeof msg !== 'object' || Array.isArray(msg)) return;
 	if (!allowMessage(s)) return;
@@ -275,6 +322,10 @@ function dispatch(s, msg) {
 		}
 		if (msg.t === 'cos' || msg.t === 'create' || msg.t === 'join') {
 			msg = serverCos(s, msg);
+			if (!msg) return;
+		}
+		if (SHOP_MSGS.has(msg.t) || msg.t === 'create' || msg.t === 'join') {
+			msg = serverWallet(s, msg);
 			if (!msg) return;
 		}
 		hub.handle(s.pid, msg);

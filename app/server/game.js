@@ -35,6 +35,8 @@ import { SnapshotEncoder, PROTO, isLegacy, isCompatible } from './snapshot-codec
 import { HordeMode } from './horde-mode.js';
 import { HORDE_ARENA, HORDE_LIMITS, HORDE_MAX_HEROES, HORDE_RULESET, HORDE_SECONDS, HORDE_BOSS_AT, HORDE_BOSS_TYPE, HORDE_COMBAT, clampHordePosition } from '../public/shared/horde-content.js';
 import { sanitizeCosmetic } from '../public/shared/cosmetics.js';
+import { sanitizeWear } from '../public/shared/shop.js';
+import { runOgarki, hordeOgarki } from './wallet.js';
 import { movingCircleImpact, circleOverlapsArc } from '../public/shared/combat-geometry.js';
 import { DASH } from '../public/shared/mobility.js';
 import { requestDash, stepMobility, mobilitySnapshot, dashContactTime, hasActualDash } from './mobility.js';
@@ -439,7 +441,7 @@ export class Room {
 		return this.isHorde ? null : this.dailySelected ? DEFAULT_MAP : this.map;
 	}
 
-	addPlayer(pid, name, hero, unlocked = null, uid = null, cos = null) {
+	addPlayer(pid, name, hero, unlocked = null, uid = null, cos = null, wear = null) {
 		if (this.state !== 'lobby') return 'Игра уже идёт';
 		if (!this.admits(uid)) return ROOM_CLOSED;
 		if (this.isHorde && !isCompatible(pid)) return 'Игра обновилась — обновите страницу (F5), чтобы играть за орду';
@@ -449,7 +451,7 @@ export class Room {
 		const color = PLAYER_COLORS.find((c) => !usedColors.has(c)) ?? PLAYER_COLORS[0];
 		let pick = sanitizeHero(hero) ?? 'knight';
 		if (unlocked && !unlocked.has(pick)) pick = unlocked.has('knight') ? 'knight' : unlocked.values().next().value;
-		this.members.set(pid, { pid, name, hero: pick, role: 'hero', ready: false, color, unlocked, uid, cos: sanitizeCosmetic(cos) });
+		this.members.set(pid, { pid, name, hero: pick, role: 'hero', ready: false, color, unlocked, uid, cos: sanitizeCosmetic(cos), wear: sanitizeWear(wear) });
 		if (this.host === null) this.host = pid;
 		this.sendLobby();
 		this.sendChat(pid);
@@ -584,7 +586,7 @@ export class Room {
 			bossSchedule: this.isHorde ? { type: HORDE_BOSS_TYPE, at: HORDE_BOSS_AT } : null,
 			startsAt: this.startsAt, serverNow: Date.now(),
 			inviteBatchId: this.inviteBatch?.id ?? null, inviteRevision: this.inviteRevision,
-			players: [...this.members.values()].map(({ pid, name, hero, ready, color, role, cos }) => ({ pid, name, hero, ready, color, role, cos: cos ?? null })),
+			players: [...this.members.values()].map(({ pid, name, hero, ready, color, role, cos, wear }) => ({ pid, name, hero, ready, color, role, cos: cos ?? null, wear: wear ?? null })),
 		};
 	}
 
@@ -656,7 +658,7 @@ export class Room {
 		}
 		switch (msg.t) {
 			case 'chat': {
-				const r = this.chat.accept(pid, m.name, msg.text, msg.cid);
+				const r = this.chat.accept(pid, m.name, msg.text, msg.cid, m.wear);
 				if (r.error) this.send(pid, { t: 'chat-err', code: this.code, cid: r.cid, msg: r.error });
 				else if (r.duplicate) this.send(pid, { t: 'chat', code: this.code, m: r.message });
 				else this.broadcast({ t: 'chat', code: this.code, m: r.message });
@@ -697,6 +699,11 @@ export class Room {
 					m.cos = sanitizeCosmetic(msg.id);
 					this.sendLobby();
 				}
+				break;
+			case 'wear':
+				// #139: title, sign and plate from «Лавка Свечника»; a portal user's purchases are checked by the server before this.
+				m.wear = sanitizeWear(msg.wear);
+				if (this.state === 'lobby') this.sendLobby();
 				break;
 			case 'heroes':
 				// A hero opened during the session (end of a run): the client resends its list.
@@ -2349,14 +2356,14 @@ export class Room {
 
 	// The member joins at once; its hero drafts the catch-up levels outside the simulation, so the shared
 	// clock, enemies and the others' offers do not wait or change until it steps onto the field.
-	beginLateJoin(pid, name, hero, unlocked = null, uid = null, cos = null) {
+	beginLateJoin(pid, name, hero, unlocked = null, uid = null, cos = null, wear = null) {
 		const error = this.lateJoinError(pid, uid);
 		if (error) return error;
 		const usedColors = new Set([...this.members.values()].map((m) => m.color));
 		const color = PLAYER_COLORS.find((c) => !usedColors.has(c)) ?? PLAYER_COLORS[0];
 		let pick = sanitizeHero(hero) ?? 'knight';
 		if (unlocked && !unlocked.has(pick)) pick = unlocked.has('knight') ? 'knight' : unlocked.values().next().value;
-		const m = { pid, name, hero: pick, role: 'hero', ready: true, color, unlocked, uid, cos: sanitizeCosmetic(cos) };
+		const m = { pid, name, hero: pick, role: 'hero', ready: true, color, unlocked, uid, cos: sanitizeCosmetic(cos), wear: sanitizeWear(wear) };
 		this.members.set(pid, m);
 		if (this.host === null) this.host = pid;
 		const h = makeHero(m, 0, 0);
@@ -2394,6 +2401,9 @@ export class Room {
 		h.lastPosT = this.time;
 		h.offer = null;
 		h.queue = 0;
+		// #139: огарки of a catch-up hero count from here, and only the bosses slain after it.
+		h.joinT = this.time;
+		h.boss0 = this.bossKills ?? 0;
 		const had = this.heroes.size;
 		this.heroes.set(h.pid, h);
 		const uid = this.members.get(h.pid)?.uid;
@@ -7416,6 +7426,18 @@ export class Room {
 		};
 	}
 
+	// #139: огарки of one hero for this run (wallet.js); a catch-up hero counts from his entry.
+	runOgarki(h, win, card) {
+		if (!h) return { n: 0, lines: [] };
+		const joinT = h.joinT ?? 0;
+		return runOgarki({
+			present: Math.max(0, this.time - joinT), time: this.time, len: this.runLength, mode: this.mode, grade: win ? this.grade : 0,
+			bosses: Math.max(0, (this.bossKills ?? 0) - (h.boss0 ?? 0)), revives: h.revives ?? 0,
+			awards: Array.isArray(card?.awards) ? card.awards.filter((a) => a.pid === h.pid).length : 0,
+			late: !!h.lateJoin, daily: !!this.daily,
+		});
+	}
+
 	// What the finale came to, for `over` and the run log: null if the Lord never came out.
 	finaleResult() {
 		const f = this.fin, L = f?.lord;
@@ -7462,28 +7484,35 @@ export class Room {
 			pid: h.pid, name: h.name, hero: h.hero, kills: h.kills, dmg: Math.round(h.dmg), level: h.level,
 			...(!this.isHorde ? { ach: this.daily ? null : this.runAchievements(h, win) } : {}),
 		}));
-		// v22: the server keeps the totals of portal users; `tot` is a player's totals after this run.
-		if (!this.isHorde && this.onRunEnd) {
-			const duos = new Map([...this.heroes.values()].map((h) => [h.pid, [...h.weapons.keys()].filter((id) => DUOS[id])]));
-			try {
-				const tot = this.onRunEnd({ win, grade, daily: this.daily, mode: this.mode, time: Math.round(this.time), players: stats.length, stats, duos });
-				for (const s of stats) if (tot?.has(s.pid)) s.tot = tot.get(s.pid);
-			} catch (e) {
-				console.error('run end hook', e);
-			}
-		}
+		// #139: the results card goes first: its awards pay огарки. Then every hero's огарки (`og`), the wallet hook may
+		// replace them (a daily challenge already paid today) and add the balance.
 		let card = null;
 		try {
 			card = this.isHorde ? null : this.runLog?.card(this, log) ?? null;
 		} catch (e) {
 			console.error('results card', e);
 		}
+		const runId = log?.id ?? null;
+		for (const s of stats) {
+			s.wear = this.members.get(s.pid)?.wear ?? null;
+			s.og = this.isHorde ? hordeOgarki() : this.runOgarki(this.heroes.get(s.pid), win, card);
+		}
+		// v22: the server keeps the totals of portal users; `tot` is a player's totals after this run.
+		if (!this.isHorde && this.onRunEnd) {
+			const duos = new Map([...this.heroes.values()].map((h) => [h.pid, [...h.weapons.keys()].filter((id) => DUOS[id])]));
+			try {
+				const tot = this.onRunEnd({ win, grade, daily: this.daily, mode: this.mode, time: Math.round(this.time), players: stats.length, stats, duos, runId });
+				for (const s of stats) if (tot?.has(s.pid)) s.tot = tot.get(s.pid);
+			} catch (e) {
+				console.error('run end hook', e);
+			}
+		}
 		if (log) runStore.add(log, this.runUids, card, this.runBuilds());
 		this.overMsg = {
 			t: 'over', win, grade, daily: this.daily, fin: this.finaleResult(), card, time: Math.round(this.time * 10) / 10, host: this.host, mode: this.mode, len: this.runLength,
 			ruleset: this.ruleset, directorPid: this.directorPid, directorWin: this.isHorde && !win, reason: this.resultReason,
 			stats,
-			runId: log?.id ?? null, log,
+			runId, log,
 		};
 		this.broadcast(this.overMsg);
 	}
@@ -7743,7 +7772,7 @@ export class Hub {
 				room.setMode(msg.mode);
 				room.setMap(msg.map);
 				this.rooms.set(room.code, room);
-				room.addPlayer(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid, msg.cos);
+				room.addPlayer(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid, msg.cos, msg.wear);
 				if (msg.ruleset === HORDE_RULESET) { room.setRuleset(HORDE_RULESET); room.sendLobby(); }
 				p.room = room;
 				this.pushRooms();
@@ -7763,7 +7792,7 @@ export class Hub {
 					const late = room.lateJoinError(pid, p.uid);
 					if (late) return err(late);
 					this.leaveRoom(pid);
-					const e = room.beginLateJoin(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid, msg.cos);
+					const e = room.beginLateJoin(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid, msg.cos, msg.wear);
 					if (e) return err(e);
 					p.room = room;
 					this.pushRooms();
@@ -7772,7 +7801,7 @@ export class Hub {
 				if (room.size >= room.maxMembers) return err('Комната заполнена');
 				if (room.isHorde && p.uid !== null && p.uid !== undefined && [...room.members.values()].some((m) => m.uid !== null && m.uid !== undefined && String(m.uid) === String(p.uid))) return err('В Орде один пользователь может занимать только одно место');
 				this.leaveRoom(pid);
-				const e = room.addPlayer(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid, msg.cos);
+				const e = room.addPlayer(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid, msg.cos, msg.wear);
 				if (e) return err(e);
 				p.room = room;
 				this.pushRooms();
