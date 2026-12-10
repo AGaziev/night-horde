@@ -1565,5 +1565,30 @@
       32,
       60
     ]
+  },
+  "chat_bubble": {
+    "file": "chat_bubble.png",
+    "cell": [
+      24,
+      24
+    ],
+    "frames": 9,
+    "anchor": [
+      0,
+      0
+    ],
+    "mask": "chat_bubble_mask.png",
+    "slice": 6,
+    "order": [
+      "say",
+      "shout",
+      "chorus_a",
+      "chorus_b",
+      "tail",
+      "tail_gold",
+      "dot_a",
+      "dot_b",
+      "speech_icon"
+    ]
   }
 }
