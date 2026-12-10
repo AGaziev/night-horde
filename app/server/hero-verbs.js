@@ -401,8 +401,12 @@ function alchemistTick(room, h) {
 	for (const z of room.puddles) {
 		if (z.owner !== h || z.lab !== undefined) continue;
 		// #395: trail tiles and Кадило clouds are a moving field with their own count; as labs they ate the cap of 8.
-		const field = z.trail || z.src?.weapon === 'censer';
+		const censer = z.src?.weapon === 'censer', field = z.trail || censer;
 		z.lab = !field && !!z.src && (z.src === VERB_SRC.alchemist || nativeSrc(h, z.src));
+		if (censer && !(z.slow >= A.slow)) { // as the v53 «лужи замедляют» trait did: the slow only, no lab, no cap
+			if (!(z.slow > 0)) room.fx.push(['slowz', z.id]);
+			z.slow = A.slow;
+		}
 		if (!z.lab) continue;
 		if (z.src !== VERB_SRC.alchemist) z.life *= A.life;
 		if (!(z.slow > 0)) room.fx.push(['slowz', z.id]);

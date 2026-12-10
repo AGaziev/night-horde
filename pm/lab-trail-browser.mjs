@@ -1,5 +1,6 @@
 // Issue #395 evidence: the real client on servers started by pm/lab-trail-scene.mjs. The hero walks right, then down;
-// a screenshot right after, and how many zones the client holds in its latest snapshot.
+// a screenshot right after, and the length of the flat zone list `z` in the client's latest snapshot (four values per
+// zone record). It compares snapshots; it does not measure the trail length or the Кадило clouds apart.
 // Desktop 1280×800 and phone 320×568 (touch). TARGETS: «name=url» pairs; the file is <PREFIX>-<name>-<size>.png.
 // PLAYWRIGHT_MODULE=<…/playwright/index.mjs> CHROME=<chrome> OUT=qa-evidence/395 PREFIX=before \
 //   TARGETS=alchemist=http://127.0.0.1:4695,knight=http://127.0.0.1:4696 node pm/lab-trail-browser.mjs

@@ -194,6 +194,9 @@ test('#395: Алхимик — огненный след и облака Кад�
 	assert.equal(tiles[0].length, tiles[1].length, 'the trail is as long as the knight\'s');
 	assert.equal(clouds[0].length, clouds[1].length, 'as many Кадило clouds as the knight');
 	assert.ok([...tiles[0], ...clouds[0]].every((z) => !z.lab), 'field patches are not labs');
+	assert.ok(clouds[0].every((z) => z.slow === HERO_VERBS.alchemist.slow), 'Кадило clouds of the alchemist slow by 35%, as in v53');
+	assert.ok(clouds[1].every((z) => !(z.slow > 0)), 'the knight\'s do not');
+	assert.ok(tiles[0].every((z) => !(z.slow > 0)), 'trail tiles do not slow, as in v53');
 	const [alc] = hs;
 	for (let i = 0; i < 12; i++) {
 		r.puddles.push({ id: r.nextId++, owner: alc, x: i * 50, y: 900, r: 40, life: 5, dmg: 1, tick: 0.5, t: 0, slow: 0,
