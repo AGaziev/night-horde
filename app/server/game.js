@@ -7505,6 +7505,8 @@ export class Room {
 		if (en.hookedT > t) st |= ST.hooked;
 		if (en.elite) st |= ST.elite;
 		if (en.windT > 0 || en.fuseT > 0) st |= ST.windup;
+		// #360: the Sniper's sprite faces the side its fan flies to, not the side it last walked to.
+		if (en.ai === 'sniper' && en.windT > 0 && en.bvx < 0) st |= ST.aimLeft;
 		if (en.ai === 'shield') {
 			const k = Math.round((en.fa / (Math.PI * 2)) * SHIELD_DIRS);
 			st |= ST.shield | ((((k % SHIELD_DIRS) + SHIELD_DIRS) % SHIELD_DIRS) << SHIELD_SHIFT);
