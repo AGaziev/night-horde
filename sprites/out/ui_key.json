@@ -40,5 +40,13 @@
       6,
       12
     ]
+  },
+  "ui_arrive": {
+    "file": "ui_arrive.png",
+    "cell": [
+      32,
+      16
+    ],
+    "frames": 4
   }
 }
