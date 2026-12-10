@@ -628,6 +628,7 @@ input[type="text"]:focus { border-color: var(--accent); }
 	z-index: 8;
 	animation: rise 0.2s ease-out;
 }
+@keyframes rise-plain { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: none; } }
 @keyframes rise { from { opacity: 0; transform: translate(-50%, 20px); } to { opacity: 1; transform: translate(-50%, 0); } }
 .levelup-title { text-align: center; font-weight: 900; font-size: 1.1rem; color: var(--accent); text-shadow: 0 2px 8px #000; margin-bottom: 8px; }
 .levelup-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -1248,14 +1249,24 @@ input[type="text"]:focus { border-color: var(--accent); }
 	.levelup .levelup-actions { order: -1; margin: 0 0 6px; flex-wrap: nowrap; }
 	.levelup .levelup-actions .btn { flex: 1 1 0; min-width: 0; white-space: normal; line-height: 1.15; }
 }
+/* #398: in a group the run goes on under the offer and the dash stays live, so the panel keeps clear of the dash and
+   the item button beside it: above their row wherever the centred panel would reach the dash column (narrower than
+   1080 px), and on a landscape phone left of the column of the dash, the item and the minimap (below). */
+@media (max-width: 1080px) and (min-height: 501px) {
+	.levelup { bottom: calc(var(--dash-bottom) + 64px); max-height: calc(100dvh - 80px - var(--dash-bottom) - 64px); }
+}
 /* Portrait: the panel ends under the HUD lines (--levelup-top from ui.js), so the boss bar and the dawn plate stay in view. */
 @media (max-width: 560px) and (min-height: 501px) {
-	.levelup { max-height: calc(100dvh - max(80px, var(--levelup-top, 0px)) - max(30px, calc(env(safe-area-inset-bottom) + 24px))); }
+	.levelup { max-height: calc(100dvh - max(80px, var(--levelup-top, 0px)) - var(--dash-bottom) - 64px); }
 }
 /* Landscape: the panel takes the height under the HUD lines (the HP bar, the clock and the boss bar stay in view) down
    to the bottom. */
 @media (max-height: 500px) {
 	.levelup { top: max(calc(env(safe-area-inset-top) + 56px), var(--levelup-top, 0px)); bottom: max(4px, env(safe-area-inset-bottom)); max-height: none; }
+	.levelup {
+		left: max(6px, env(safe-area-inset-left)); right: calc(max(8px, env(safe-area-inset-right)) + var(--minimap) + 124px);
+		width: auto; transform: none; animation-name: rise-plain;
+	}
 	/* The title and the two actions share the first row, the slot counts go under them. #248: a wrapping flex row, not
 	   a grid — the «▾ ещё ниже» cue (::after, sticky) then takes a full-width last row and follows the lower edge; in a
 	   grid it stuck to its own cell under the first card. */
@@ -1576,3 +1587,13 @@ body:has(#levelup:not([hidden]):not(.defer)) .snd { z-index: 7; }
 .hud-down-offer { display: block; margin-top: 6px; color: #ffd54f; font-size: 0.82rem; text-shadow: 0 1px 3px #000; }
 .hud-down-offer[hidden] { display: none; }
 .offer-live { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* #398: on a narrow landscape phone (568–760 px) the panel left of the dash column is too narrow for the title and the
+   two actions in one row and for the card type line: the actions take their own row, the type line hides as on narrow
+   portrait phones (a duo or forge card keeps it). */
+@media (max-height: 500px) and (max-width: 760px) {
+	.levelup .levelup-actions { flex: 0 0 100%; margin: 4px 0 0; }
+	.levelup .levelup-actions .btn { flex: 1 1 0; }
+	.card-kind { display: none; }
+	.card-duo .card-kind, .card-evo .card-kind { display: block; position: static; font-size: 0.6rem; }
+}

@@ -55,6 +55,8 @@ const sound = new Sound();
 game.sound = sound;
 const chatBubbles = new ChatBubbles({ game, onEvent: (kind, pid) => sound.chat(kind, game, pid) });
 input.onDash = () => game.requestDash(input);
+// #398: in a group the run goes on under the offer, and Space on a focused card dashes (cards: click, Enter, digits).
+input.spaceOnCards = () => !game.frozen && !!game.offer;
 net.on('dash', msg => game.acceptDash(msg));
 $('hud-dash').addEventListener('pointerdown', e => {
 	if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -1150,7 +1152,7 @@ function frame(now) {
 			teamMarks.update();
 			const left = Math.ceil(game.dashRemaining()), dash = $('hud-dash');
 			dash.hidden = game.isDirector();
-			const disabled = !game.isAlive() || game.frozen || !!game.offer || !!game.dashWaiting || !!game.dashTravel || left > 0;
+			const disabled = !game.isAlive() || game.frozen || !!game.dashWaiting || !!game.dashTravel || left > 0;
 			const label = left ? `Рывок · ${left}` : touchOnly.matches ? 'Рывок' : 'Рывок · пробел';
 			const accessible = left ? `Рывок, перезарядка ${left} с` : 'Рывок готов';
 			if (dash.disabled !== disabled) dash.disabled = disabled;

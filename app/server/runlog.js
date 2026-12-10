@@ -117,6 +117,7 @@ export class RunLog {
 			ovr: { seen: 0, took: [] }, bans: [], slotsFullT: null,
 			relics: [], saves: [], // #40: relics taken (kept after a totem is spent) and totem saves [time, source]
 			net: newNet(), netMin: [], // #328: connection state and per-minute rows (see netFormat)
+			dashNo: {}, // #398: refused dash requests by reason (see dashRefusal in mobility.js)
 		});
 	}
 
@@ -143,6 +144,12 @@ export class RunLog {
 			}
 			if (late !== null && late > n.late) n.late = late;
 		}
+	}
+
+	// #398: a dash request the server turned down, by reason (offer, pause, cooldown, trap, down, dashing, late…).
+	dashRefused(h, reason) {
+		const p = this.p.get(h.pid);
+		if (p) p.dashNo[reason] = (p.dashNo[reason] ?? 0) + 1;
 	}
 
 	// #328: every server tick, frozen ones included. While the client legitimately sends no input (a pause, an own
@@ -556,7 +563,8 @@ export class RunLog {
 				downs: p.downs, ups: p.ups, minHp: Math.round(Math.max(0, p.minHp)), minHpAt: r1(p.minHpT), maxHp: h.maxHp,
 				duos: p.duos, ...(p.duoGain ? { duoGain: p.duoGain } : {}), evos: p.evos, rarity: p.rar,
 				...(room.isHorde ? {} : { ach: room.runAchievements?.(h, win) }),
-				hpByMin: p.hpMin, dpsByMin: p.dps, netByMin: p.netMin ?? [], net: netTotal(p.netMin ?? []), deaths: p.deaths, drops: p.drops ?? [], declinedNewWeapon: p.declinedW, declinedNewWeaponLonely: p.declinedLonely,
+				hpByMin: p.hpMin, dpsByMin: p.dps, netByMin: p.netMin ?? [], net: netTotal(p.netMin ?? []), deaths: p.deaths, drops: p.drops ?? [],
+				...(Object.keys(p.dashNo ?? {}).length ? { dashRefused: { ...p.dashNo } } : {}), declinedNewWeapon: p.declinedW, declinedNewWeaponLonely: p.declinedLonely,
 				build: {
 					weapons: [...h.weapons].map(([id, w]) => `${id}${w.lvl}`),
 					passives: [...h.passives].map(([id, l]) => `${id}${l}`),

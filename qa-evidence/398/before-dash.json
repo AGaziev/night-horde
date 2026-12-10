@@ -1,0 +1,122 @@
+[
+  {
+    "device": "phone 390×844",
+    "panelOpen": {
+      "offer": true,
+      "panelHidden": false,
+      "panel": [
+        8,
+        299,
+        374,
+        515
+      ],
+      "dash": [
+        266,
+        668,
+        104,
+        56
+      ],
+      "dashText": "Рывок",
+      "dashDisabled": true,
+      "hitIsDash": false,
+      "hitInCard": true,
+      "hit": "card-hint card-hint-aff"
+    },
+    "tap": {
+      "dashed": false,
+      "offerOpen": false,
+      "samePanel": false
+    },
+    "errors": []
+  },
+  {
+    "device": "desktop 1280×800",
+    "panelOpen": {
+      "offer": true,
+      "panelHidden": false,
+      "panel": [
+        260,
+        412,
+        760,
+        358
+      ],
+      "dash": [
+        1121,
+        598,
+        139,
+        56
+      ],
+      "dashText": "Рывок · пробел",
+      "dashDisabled": true,
+      "hitIsDash": true,
+      "hitInCard": false,
+      "hit": "hud-dash"
+    },
+    "space": {
+      "dashed": false,
+      "offerOpen": true,
+      "samePanel": true
+    },
+    "errors": []
+  },
+  {
+    "device": "phone 320×568",
+    "panelOpen": {
+      "offer": true,
+      "panelHidden": false,
+      "panel": [
+        8,
+        80,
+        304,
+        458
+      ],
+      "dash": [
+        120,
+        480,
+        104,
+        56
+      ],
+      "dashText": "Рывок",
+      "dashDisabled": true,
+      "hitIsDash": false,
+      "hitInCard": true,
+      "hit": "card-desc"
+    },
+    "tap": {
+      "dashed": false,
+      "offerOpen": false,
+      "samePanel": false
+    },
+    "errors": []
+  },
+  {
+    "device": "phone 568×320",
+    "panelOpen": {
+      "offer": true,
+      "panelHidden": false,
+      "panel": [
+        8,
+        59,
+        552,
+        257
+      ],
+      "dash": [
+        368,
+        250,
+        104,
+        44
+      ],
+      "dashText": "Рывок",
+      "dashDisabled": true,
+      "hitIsDash": false,
+      "hitInCard": true,
+      "hit": "card-desc"
+    },
+    "tap": {
+      "dashed": false,
+      "offerOpen": false,
+      "samePanel": false
+    },
+    "errors": []
+  }
+]
