@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build ImageGen UI sheets and a two-panel lobby proof without Pillow."""
 
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -19,7 +20,9 @@ INK, CLOTH, ROOTS, WARM, EMBER, HOT, BRIGHT, ASH, NAIL = (
     for code in "0b0908 16120f 211a15 5a3a24 a8642c ff9a3c ffd08a 6b6258 b8ab90".split()
 )
 PALETTE = (INK, CLOTH, ROOTS, WARM, EMBER, HOT, BRIGHT, ASH, NAIL)
-ARRIVE_PALETTE = (EMBER, HOT, BRIGHT, ASH)
+ARRIVE_PALETTE = (EMBER, HOT, BRIGHT, ASH, NAIL, WARM)
+ARRIVE_WIDTH, ARRIVE_HEIGHT = 64, 32
+ARRIVE_ANCHOR = (32, 31)
 CLEAR = (0, 0, 0, 0)
 SLICES = {
     "ui_nameplate": (4, 8, 4, 8),
@@ -161,23 +164,74 @@ def night_buttons():
     return [normal, hover, pressed]
 
 
+ARRIVAL_INK = dict(zip("EOBANW", ARRIVE_PALETTE))
+SPARK_PLUS = ("..W..", ".WOW.", "WOBOW", ".WOW.", "..W..")
+SPARK_DOT = ("OO", "OO")
+
+
+def stamp_arrival(frame, left, top, rows):
+    for y, row in enumerate(rows, top):
+        for x, mark in enumerate(row, left):
+            if mark != ".":
+                frame.set_pixel(x, y, ARRIVAL_INK[mark])
+
+
+def mirror_arrival(frame, offset, top, rows):
+    """Draw a mark outward from the anchor on both sides."""
+    center = ARRIVE_ANCHOR[0]
+    stamp_arrival(frame, center + offset, top, rows)
+    stamp_arrival(frame, center - offset - len(rows[0]) + 1, top,
+                  (row[::-1] for row in rows))
+
+
 def arrival_flashes():
-    # All four quadrants use the same origin (308, 550), at 16 source pixels per art pixel.
-    # Tight per-frame crops would inflate the fading embers and move the ground line.
-    edits = (
-        ((15, 11, CLEAR), (12, 13, CLEAR), (21, 13, CLEAR), (13, 15, ASH)),
-        ((8, 2, CLEAR), (9, 3, CLEAR), (20, 2, CLEAR), (24, 5, CLEAR),
-         (25, 6, CLEAR), (7, 6, CLEAR), (4, 9, CLEAR), (13, 14, ASH),
-         (15, 13, ASH), (17, 14, ASH), (2, 15, CLEAR), (27, 15, CLEAR)),
-        ((9, 2, CLEAR), (16, 0, HOT)),
-        ((24, 3, EMBER), (15, 9, EMBER)),
-    )
-    frames = []
-    for tile, repairs in zip(source_tiles("arrive", 2, 2), edits):
-        frame = sample(tile, 32, 16, bounds=(52, 294, 564, 550), palette=ARRIVE_PALETTE)
-        for x, y, color in repairs:
-            frame.set_pixel(x, y, color)
-        frames.append(frame)
+    # Pixel redraw of the five poses from the ImageGen concept.
+    frames = [Image.blank(ARRIVE_WIDTH, ARRIVE_HEIGHT) for _ in range(5)]
+    impact, spread, peak, fade, settled = frames
+
+    mirror_arrival(impact, 7, 27, ("NNN..........", "AAANNNNN.....",
+                                     "AAAAAAAANNN..", "..AAAAAAAAAA."))
+    stamp_arrival(impact, 23, 19, (
+        ".........W.........",
+        ".........O.........",
+        ".........O.........",
+        "........WOW........",
+        ".......WOBOW.......",
+        "...WWOOBBBBBOOWW...",
+        "..WOOOOOOOOOOOOOW..",
+        "....WWWOOWOOWWW....",
+        ".......WOWOW.......",
+        ".......E...E.......",
+    ))
+    mirror_arrival(impact, 5, 15, SPARK_DOT)
+    mirror_arrival(impact, 10, 17, SPARK_PLUS)
+    mirror_arrival(impact, 15, 23, SPARK_DOT)
+    mirror_arrival(impact, 3, 29, ("EE",))
+
+    mirror_arrival(spread, 12, 27, ("NNNNN........", "AAAAANNNNN...",
+                                     "AAAAAAAAAANNN", ".AAAAAAAAAA.."))
+    for offset, top in ((9, 10), (19, 14), (26, 22)):
+        mirror_arrival(spread, offset, top, SPARK_PLUS)
+    for offset, top in ((5, 15), (16, 8), (26, 18)):
+        mirror_arrival(spread, offset, top, SPARK_DOT)
+    mirror_arrival(spread, 7, 23, ("E", "E"))
+    mirror_arrival(spread, 5, 29, ("EE",))
+
+    mirror_arrival(peak, 18, 28, ("NNNN......", "AAAANNN...", ".AAAAAAAA."))
+    mirror_arrival(peak, 8, 1, SPARK_PLUS)
+    mirror_arrival(peak, 18, 7, SPARK_PLUS)
+    mirror_arrival(peak, 27, 16, SPARK_DOT)
+    mirror_arrival(peak, 11, 6, ("E",))
+    mirror_arrival(peak, 8, 29, ("EE",))
+
+    mirror_arrival(fade, 21, 28, ("NNN.....", "AAANNN..", ".AAAAAA."))
+    mirror_arrival(fade, 12, 13, SPARK_PLUS)
+    mirror_arrival(fade, 23, 23, SPARK_DOT)
+    mirror_arrival(fade, 5, 29, ("EE", "EE"))
+
+    mirror_arrival(settled, 22, 30, ("AA",))
+    mirror_arrival(settled, 9, 28, ("EE", "EE"))
+    stamp_arrival(settled, 31, 29, ("EE", "EE"))
     return frames
 
 
@@ -244,12 +298,12 @@ def make_check(sheets):
         button = nine_slice(cell, SLICES["ui_night"], 120, 28)
         scene.paste(button, 897, 560 + 70 * index)
 
-    # Four successive exposures at the same ground anchor beneath the witch.
+    # Five successive exposures at the same ground anchor beneath the witch.
     ground_y = 1016
-    for x, cell in zip((244, 508, 772, 1036), sheets["ui_arrive"]):
+    for x, cell in zip((192, 416, 640, 864, 1088), sheets["ui_arrive"]):
         paste_world(scene, world, "witch", 0, 2, x, ground_y)
         flash = cell.resize_nearest(cell.width * 2, cell.height * 2)
-        scene.paste(flash, x - flash.width // 2, ground_y - flash.height)
+        scene.paste(flash, x - ARRIVE_ANCHOR[0] * 2, ground_y - ARRIVE_ANCHOR[1] * 2)
 
     check = Image.blank(width, 2 * height)
     check.paste(scene, 0, 0)
@@ -263,48 +317,36 @@ def make_check(sheets):
 
 
 def main():
-    builders = (
-        ("ui_nameplate", 48, nameplates),
-        ("ui_closeup", 64, closeup),
-        ("ui_night", 64, night_buttons),
-        ("ui_arrive", 32, arrival_flashes),
-    )
-    sheets = {}
-    metadata = {}
-    colors = set()
-    for name, width, build in builders:
-        filename = f"{name}.png"
-        path = OUT / filename
-        reuse = name in SLICES and path.is_file()
-        if reuse:
-            strip = Image.load(path)
-            if strip.width % width:
-                raise ValueError(f"{name}: strip width must be a multiple of {width}")
-            cells = [strip.crop(x, 0, x + width, strip.height) for x in range(0, strip.width, width)]
-        else:
-            cells = build()
-            strip = Image.blank(width * len(cells), cells[0].height)
-            for i, cell in enumerate(cells):
-                strip.paste(cell, i * width, 0)
-
-        palette = PALETTE if name in SLICES else ARRIVE_PALETTE
-        used = {tuple(strip.pixels[i:i + 4]) for i in range(0, len(strip.pixels), 4)}
-        if CLEAR not in used or not used - {CLEAR} or used - {CLEAR, *palette}:
-            raise ValueError(f"{name}: invalid palette or alpha")
-        used.remove(CLEAR)
-        colors.update(used)
-
-        if not reuse:
-            strip.save(path)
-        sheets[name] = cells
-        print(f"{filename}: {strip.width}×{strip.height}, {len(used)} colors, {path.stat().st_size} bytes")
-        metadata[name] = {"file": filename, "cell": [width, strip.height], "frames": len(cells)}
-        if name in SLICES:
-            metadata[name]["slice"] = list(SLICES[name])
-    print(f"Shared palette: {len(colors)} opaque colors. Alpha: 0/255")
-    (OUT / "ui_key.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
-    SHOTS.mkdir(exist_ok=True)
-    make_check(sheets).save(SHOTS / "camp-ui-key-check.png")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--key-check", action="store_true", help="also rebuild the original UI proof")
+    args = parser.parse_args()
+    metadata_file = OUT / "ui_key.json"
+    metadata = json.loads(metadata_file.read_text(encoding="utf-8"))
+    cells = arrival_flashes()
+    strip = Image.blank(ARRIVE_WIDTH * len(cells), ARRIVE_HEIGHT)
+    for i, cell in enumerate(cells):
+        left, top, right, bottom = cell.alpha_bbox()
+        if not (1 <= left < right < ARRIVE_WIDTH and 1 <= top < bottom < ARRIVE_HEIGHT):
+            raise ValueError(f"ui_arrive frame {i}: invalid margin")
+        strip.paste(cell, i * ARRIVE_WIDTH, 0)
+    used = {tuple(strip.pixels[i:i + 4]) for i in range(0, len(strip.pixels), 4)}
+    if CLEAR not in used or not used - {CLEAR} or used - {CLEAR, *ARRIVE_PALETTE}:
+        raise ValueError("ui_arrive: invalid palette or alpha")
+    path = OUT / "ui_arrive.png"
+    strip.save(path)
+    metadata["ui_arrive"] = {"file": path.name, "cell": [ARRIVE_WIDTH, ARRIVE_HEIGHT],
+                             "frames": len(cells), "fps": 12, "anchor": list(ARRIVE_ANCHOR)}
+    metadata_file.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+    print(f"{path.name}: {strip.width}×{strip.height}, {len(used) - 1} colors, {path.stat().st_size} bytes")
+    if args.key_check:
+        sheets = {"ui_arrive": cells}
+        for name in SLICES:
+            spec = metadata[name]
+            image = Image.load(OUT / spec["file"])
+            width, height = spec["cell"]
+            sheets[name] = [image.crop(x, 0, x + width, height) for x in range(0, image.width, width)]
+        SHOTS.mkdir(exist_ok=True)
+        make_check(sheets).save(SHOTS / "camp-ui-key-check.png")
 
 
 if __name__ == "__main__":

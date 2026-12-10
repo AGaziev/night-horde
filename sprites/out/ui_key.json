@@ -44,9 +44,14 @@
   "ui_arrive": {
     "file": "ui_arrive.png",
     "cell": [
-      32,
-      16
+      64,
+      32
     ],
-    "frames": 4
+    "frames": 5,
+    "fps": 12,
+    "anchor": [
+      32,
+      31
+    ]
   }
 }
