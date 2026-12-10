@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ночная орда — баффы из свёртка</title>
+<style>
+:root {
+	color-scheme: dark;
+	--surface-0: #121212;
+	--surface-1: #191919;
+	--surface-2: #232323;
+	--line: #333333;
+	--grid: #2a2a2a;
+	--text-primary: #efefef;
+	--text-secondary: #9c9c9c;
+	--accent: #e7a85a;
+	--series-1: #338ced;
+	--series-2: #e76624;
+	--series-3: #00a888;
+	--good: #0aac23;
+	--warn: #d28e05;
+	--bad: #eb6263;
+	--corridor: rgba(10, 172, 35, 0.12);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--surface-0); color: var(--text-primary); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1120px; margin: 0 auto; padding: 32px 20px 64px; }
+h1 { font-size: 28px; margin: 0 0 4px; }
+h2 { font-size: 20px; margin: 48px 0 12px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+h3 { font-size: 16px; margin: 24px 0 8px; }
+p, li { color: var(--text-primary); }
+.muted { color: var(--text-secondary); }
+.lead { color: var(--text-secondary); margin: 0 0 24px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.tile { background: var(--surface-1); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+.tile b { display: block; font-size: 26px; color: var(--accent); }
+.tile span { color: var(--text-secondary); font-size: 13px; }
+.panel { background: var(--surface-1); border: 1px solid var(--line); border-radius: 12px; padding: 16px; overflow-x: auto; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--text-secondary); margin: 0 0 8px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.legend .band { width: 18px; height: 10px; border-radius: 2px; background: var(--corridor); border: 1px solid rgba(10,172,35,.5); }
+svg text { fill: var(--text-secondary); font-size: 12px; }
+svg .lbl { fill: var(--text-primary); }
+.tip { position: fixed; pointer-events: none; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13px; display: none; z-index: 10; max-width: 300px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--text-secondary); font-weight: 600; }
+td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+details { margin-top: 12px; }
+summary { cursor: pointer; color: var(--text-secondary); }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.card { background: var(--surface-1); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.card .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.card .ico { font-size: 22px; }
+.card h4 { margin: 0; font-size: 15px; flex: 1; }
+.card .eff { font-size: 14px; }
+.card .meta { font-size: 12px; color: var(--text-secondary); }
+.pill { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); white-space: nowrap; }
+.pill.s0 { color: var(--text-secondary); }
+.pill.s1 { color: var(--good); border-color: rgba(10,172,35,.5); }
+.pill.s2 { color: var(--warn); border-color: rgba(210,142,5,.5); }
+.pill.sm { color: var(--bad); border-color: rgba(235,98,99,.5); }
+.fam { font-size: 12px; color: var(--accent); text-transform: uppercase; letter-spacing: .04em; margin: 20px 0 8px; }
+.hyp { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.hyp .card dl { margin: 4px 0 0; }
+.hyp .card h4 { flex: none; }
+.hyp .card dt { font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
+.hyp .card dd { margin: 0; font-size: 14px; }
+.rules { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.rules .card b { color: var(--accent); }
+.flow text { font-size: 13px; }
+.flow .box { fill: var(--surface-2); stroke: var(--line); }
+.flow .hot { stroke: var(--accent); }
+.flow .t { fill: var(--text-primary); font-weight: 600; }
+.note { border-left: 3px solid var(--accent); padding: 8px 12px; background: var(--surface-1); border-radius: 0 8px 8px 0; margin: 12px 0; }
+a { color: var(--series-1); }
+</style>
+</head>
+<body>
+<main>
+<h1>Баффы из свёртка: припасы, угощения, дары и уговоры</h1>
+<p class="lead">Ночная орда · исследование к Issue #139 · 2026-12-10 · текст: <a href="buffs.md">buffs.md</a>. Код игры не менялся; числа побед — симулятор <code>pm/run-sim.mjs</code>, бот <code>human</code>, 30 парных забегов на ячейку (оценка, не приёмка).</p>
+
+<div class="tiles" id="tiles"></div>
+
+<h2>Свёрток → припас → забег</h2>
+<div class="panel">
+<svg class="flow" viewBox="0 0 1060 300" width="100%" role="img" aria-label="Схема: свёрток даёт вещь и вкладыш; вкладыш — припас, угощение, дар или уговор; всё попадает в котомку и в лобби, затем в забег">
+	<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#9c9c9c"/></marker></defs>
+	<g stroke="#9c9c9c" stroke-width="1.5" fill="none" marker-end="url(#ar)">
+		<path d="M150 150 L205 150"/>
+		<path d="M350 128 L395 60"/><path d="M350 140 L395 125"/><path d="M350 160 L395 190"/><path d="M350 172 L395 255"/>
+		<path d="M590 60 L640 130"/><path d="M590 125 L640 140"/><path d="M590 190 L640 160"/><path d="M590 255 L640 172"/>
+		<path d="M860 150 L885 150"/>
+	</g>
+	<rect class="box hot" x="10" y="115" width="140" height="70" rx="10"/>
+	<text class="t" x="80" y="145" text-anchor="middle">Свёрток</text>
+	<text x="80" y="165" text-anchor="middle">будники · 150 🕯</text>
+	<rect class="box" x="210" y="105" width="140" height="90" rx="10"/>
+	<text class="t" x="280" y="135" text-anchor="middle">Вещь коллекции</text>
+	<text x="280" y="155" text-anchor="middle">без силы, как было</text>
+	<text x="280" y="177" text-anchor="middle" fill="#e7a85a">+ вкладыш 30 %</text>
+	<rect class="box" x="400" y="30" width="190" height="56" rx="10"/><text class="t" x="495" y="54" text-anchor="middle">🎒 Припас</text><text x="495" y="73" text-anchor="middle">себе, 1 место</text>
+	<rect class="box" x="400" y="96" width="190" height="56" rx="10"/><text class="t" x="495" y="120" text-anchor="middle">🍞 Угощение</text><text x="495" y="139" text-anchor="middle">отряду, через Круг</text>
+	<rect class="box" x="400" y="162" width="190" height="56" rx="10"/><text class="t" x="495" y="186" text-anchor="middle">🎁 Дар</text><text x="495" y="205" text-anchor="middle">только другу</text>
+	<rect class="box" x="400" y="228" width="190" height="56" rx="10"/><text class="t" x="495" y="252" text-anchor="middle">🌑 Уговор ночи</text><text x="495" y="271" text-anchor="middle">риск → огарки, печать</text>
+	<rect class="box hot" x="645" y="100" width="215" height="100" rx="10"/>
+	<text class="t" x="752" y="128" text-anchor="middle">Котомка и лобби</text>
+	<text x="752" y="150" text-anchor="middle">не сгорает · не копится</text>
+	<text x="752" y="170" text-anchor="middle">«Взять в забег» ☑</text>
+	<text x="752" y="190" text-anchor="middle">одно угощение на отряд</text>
+	<rect class="box" x="890" y="105" width="160" height="90" rx="10"/>
+	<text class="t" x="970" y="135" text-anchor="middle">Забег</text>
+	<text x="970" y="155" text-anchor="middle">виден всем 🧺</text>
+	<text x="970" y="175" text-anchor="middle">испытание дня — без</text>
+</svg>
+</div>
+
+<h2>Влияние на победы</h2>
+<p class="muted">Слева — доля побед с припасом у <b>всех</b> героев (доза у всех в каждом забеге; это не оценка «в жизни»). Зелёная полоса — коридор 25–40 %. Справа — парная разница с базой и 95 % интервал. Наведите на точку.</p>
+<div class="legend" id="legend"></div>
+<div class="panel"><svg id="chart" width="100%" role="img" aria-label="Доля побед по вариантам припасов и ячейкам"></svg></div>
+<details><summary>Таблица значений</summary><div class="panel" style="margin-top:8px"><table id="tbl"></table></div></details>
+<div id="corridor"></div>
+
+<h2>Каталог</h2>
+<div id="cards"></div>
+
+<h2>Правила хранения</h2>
+<div class="rules" id="rules"></div>
+
+<h2>Правило «косметика не влияет на силу»</h2>
+<div class="note"><b>Рекомендация — вариант A.</b> «Вещи коллекции (знаки, прозвища, таблички, облики, огранки) без силы. Припас — не вещь: один забег, потолок силы (предлагаем ≤ 3 п. п.), виден всем, не продаётся». Это предложение: решение владельца по правилу силы и потолку не принято, замером потолок не подтверждён. Запуск волнами: сначала угощение и дар (вариант B), личные припасы — после замера и опроса.</div>
+<table>
+	<tr><th>Вариант</th><th>Суть</th><th>Плюс</th><th>Минус</th></tr>
+	<tr><td>A. Уточнить</td><td>вещи без силы, припас — отдельная сущность с бюджетом</td><td>честно, правило о вещах прежнее</td><td>новая сущность — решение владельца</td></tr>
+	<tr><td>B. Только отряду</td><td>личной силы нет, свёрток угощает отряд и дарит</td><td>бафф социальный, нет «я сильнее тебя»</td><td>нет личных припасов</td></tr>
+	<tr><td>C. Сила за риск</td><td>силы нет, лавка даёт только уговоры</td><td>правило не меняется</td><td>сложнее, а не приятнее — мимо идеи</td></tr>
+</table>
+
+<h2>Гипотезы</h2>
+<div class="hyp" id="hyp"></div>
+</main>
+<div class="tip" id="tip"></div>
+<script>
+const DATA = [{"cell": "1-human-lunch", "variant": "base", "n": 30, "wins": 7, "pct": 23.33, "ci": [11.79, 40.93], "pairs": 30, "diff": 0, "diffCi": [0, 0], "plus": 0, "minus": 0, "endMin": 8.82}, {"cell": "1-human-lunch", "variant": "hp15", "n": 30, "wins": 9, "pct": 30, "ci": [16.66, 47.88], "pairs": 30, "diff": 6.67, "diffCi": [-6.4, 19.73], "plus": 3, "minus": 1, "endMin": 8.78}, {"cell": "1-human-lunch", "variant": "rr1", "n": 30, "wins": 7, "pct": 23.33, "ci": [11.79, 40.93], "pairs": 30, "diff": 0, "diffCi": [0, 0], "plus": 0, "minus": 0, "endMin": 8.82}, {"cell": "1-human-lunch", "variant": "mag20", "n": 30, "wins": 10, "pct": 33.33, "ci": [19.23, 51.22], "pairs": 30, "diff": 10, "diffCi": [-11.74, 31.74], "plus": 7, "minus": 4, "endMin": 8.96}, {"cell": "1-human-lunch", "variant": "dmg5", "n": 30, "wins": 7, "pct": 23.33, "ci": [11.79, 40.93], "pairs": 30, "diff": 0, "diffCi": [-21.01, 21.01], "plus": 5, "minus": 5, "endMin": 7.83}, {"cell": "1-human-lunch", "variant": "dmg10", "n": 30, "wins": 8, "pct": 26.67, "ci": [14.18, 44.45], "pairs": 30, "diff": 3.33, "diffCi": [-14.21, 20.87], "plus": 4, "minus": 3, "endMin": 8.45}, {"cell": "1-human-lunch", "variant": "dmg25", "n": 30, "wins": 4, "pct": 13.33, "ci": [5.31, 29.68], "pairs": 30, "diff": -10, "diffCi": [-29.6, 9.6], "plus": 3, "minus": 6, "endMin": 8.51}, {"cell": "1-human-lunch", "variant": "curse20", "n": 30, "wins": 3, "pct": 10, "ci": [3.46, 25.62], "pairs": 30, "diff": -13.33, "diffCi": [-33.78, 7.11], "plus": 3, "minus": 7, "endMin": 7.66}, {"cell": "1-human-lunch", "variant": "cursePact", "n": 30, "wins": 6, "pct": 20, "ci": [9.5, 37.31], "pairs": 30, "diff": -3.33, "diffCi": [-23.23, 16.56], "plus": 4, "minus": 5, "endMin": 7.73}, {"cell": "2-human-lunch", "variant": "base", "n": 30, "wins": 10, "pct": 33.33, "ci": [19.23, 51.22], "pairs": 30, "diff": 0, "diffCi": [0, 0], "plus": 0, "minus": 0, "endMin": 9.5}, {"cell": "2-human-lunch", "variant": "hp15", "n": 30, "wins": 15, "pct": 50, "ci": [33.15, 66.85], "pairs": 30, "diff": 16.67, "diffCi": [-2.32, 35.66], "plus": 7, "minus": 2, "endMin": 9.56}, {"cell": "2-human-lunch", "variant": "rr1", "n": 30, "wins": 10, "pct": 33.33, "ci": [19.23, 51.22], "pairs": 30, "diff": 0, "diffCi": [0, 0], "plus": 0, "minus": 0, "endMin": 9.5}, {"cell": "2-human-lunch", "variant": "mag20", "n": 30, "wins": 14, "pct": 46.67, "ci": [30.23, 63.86], "pairs": 30, "diff": 13.33, "diffCi": [-15.99, 42.65], "plus": 12, "minus": 8, "endMin": 9.69}, {"cell": "2-human-lunch", "variant": "dmg5", "n": 30, "wins": 13, "pct": 43.33, "ci": [27.38, 60.8], "pairs": 30, "diff": 10, "diffCi": [-9.6, 29.6], "plus": 6, "minus": 3, "endMin": 9.4}, {"cell": "2-human-lunch", "variant": "dmg10", "n": 30, "wins": 11, "pct": 36.67, "ci": [21.87, 54.49], "pairs": 30, "diff": 3.33, "diffCi": [-22.37, 29.04], "plus": 8, "minus": 7, "endMin": 9.54}, {"cell": "2-human-lunch", "variant": "dmg25", "n": 30, "wins": 18, "pct": 60, "ci": [42.32, 75.41], "pairs": 30, "diff": 26.67, "diffCi": [3.78, 49.56], "plus": 11, "minus": 3, "endMin": 9.7}, {"cell": "2-human-lunch", "variant": "curse20", "n": 30, "wins": 15, "pct": 50, "ci": [33.15, 66.85], "pairs": 30, "diff": 16.67, "diffCi": [0.17, 33.17], "plus": 6, "minus": 1, "endMin": 9.2}, {"cell": "2-human-lunch", "variant": "cursePact", "n": 30, "wins": 6, "pct": 20, "ci": [9.5, 37.31], "pairs": 30, "diff": -13.33, "diffCi": [-35.84, 9.17], "plus": 4, "minus": 8, "endMin": 9.41}, {"cell": "4-human-lunch", "variant": "base", "n": 30, "wins": 12, "pct": 40, "ci": [24.59, 57.68], "pairs": 30, "diff": 0, "diffCi": [0, 0], "plus": 0, "minus": 0, "endMin": 8.31}, {"cell": "4-human-lunch", "variant": "hp15", "n": 30, "wins": 13, "pct": 43.33, "ci": [27.38, 60.8], "pairs": 30, "diff": 3.33, "diffCi": [-20.59, 27.26], "plus": 7, "minus": 6, "endMin": 8.4}, {"cell": "4-human-lunch", "variant": "rr1", "n": 30, "wins": 12, "pct": 40, "ci": [24.59, 57.68], "pairs": 30, "diff": 0, "diffCi": [0, 0], "plus": 0, "minus": 0, "endMin": 8.31}, {"cell": "4-human-lunch", "variant": "mag20", "n": 30, "wins": 14, "pct": 46.67, "ci": [30.23, 63.86], "pairs": 30, "diff": 6.67, "diffCi": [-19.8, 33.14], "plus": 9, "minus": 7, "endMin": 8.78}, {"cell": "4-human-lunch", "variant": "dmg5", "n": 30, "wins": 17, "pct": 56.67, "ci": [39.2, 72.62], "pairs": 30, "diff": 16.67, "diffCi": [-10.05, 43.38], "plus": 11, "minus": 6, "endMin": 8.84}, {"cell": "4-human-lunch", "variant": "dmg10", "n": 30, "wins": 14, "pct": 46.67, "ci": [30.23, 63.86], "pairs": 30, "diff": 6.67, "diffCi": [-19.8, 33.14], "plus": 9, "minus": 7, "endMin": 8.78}, {"cell": "4-human-lunch", "variant": "dmg25", "n": 30, "wins": 13, "pct": 43.33, "ci": [27.38, 60.8], "pairs": 30, "diff": 3.33, "diffCi": [-22.37, 29.04], "plus": 8, "minus": 7, "endMin": 8.76}, {"cell": "4-human-lunch", "variant": "curse20", "n": 30, "wins": 9, "pct": 30, "ci": [16.66, 47.88], "pairs": 30, "diff": -10, "diffCi": [-29.6, 9.6], "plus": 3, "minus": 6, "endMin": 7.77}, {"cell": "4-human-lunch", "variant": "cursePact", "n": 30, "wins": 3, "pct": 10, "ci": [3.46, 25.62], "pairs": 30, "diff": -30, "diffCi": [-49.14, -10.86], "plus": 1, "minus": 10, "endMin": 7.69}, {"cell": "4-human-lunch", "variant": "one10", "n": 30, "wins": 13, "pct": 43.33, "ci": [27.38, 60.8], "pairs": 30, "diff": 3.33, "diffCi": [-18.67, 25.34], "plus": 6, "minus": 5, "endMin": 8.59}, {"cell": "1-human-night", "variant": "base", "n": 30, "wins": 8, "pct": 26.67, "ci": [14.18, 44.45], "pairs": 30, "diff": 0, "diffCi": [0, 0], "plus": 0, "minus": 0, "endMin": 13.4}, {"cell": "1-human-night", "variant": "dmg10", "n": 30, "wins": 7, "pct": 23.33, "ci": [11.79, 40.93], "pairs": 30, "diff": -3.33, "diffCi": [-23.23, 16.56], "plus": 4, "minus": 5, "endMin": 13.44}, {"cell": "1-human-night", "variant": "cursePact", "n": 30, "wins": 6, "pct": 20, "ci": [9.5, 37.31], "pairs": 30, "diff": -6.67, "diffCi": [-27.54, 14.21], "plus": 4, "minus": 6, "endMin": 11.87}, {"cell": "4-human-night", "variant": "base", "n": 30, "wins": 13, "pct": 43.33, "ci": [27.38, 60.8], "pairs": 30, "diff": 0, "diffCi": [0, 0], "plus": 0, "minus": 0, "endMin": 13.16}, {"cell": "4-human-night", "variant": "dmg10", "n": 30, "wins": 14, "pct": 46.67, "ci": [30.23, 63.86], "pairs": 30, "diff": 3.33, "diffCi": [-20.59, 27.26], "plus": 7, "minus": 6, "endMin": 13.48}, {"cell": "4-human-night", "variant": "cursePact", "n": 30, "wins": 14, "pct": 46.67, "ci": [30.23, 63.86], "pairs": 30, "diff": 3.33, "diffCi": [-24.04, 30.7], "plus": 9, "minus": 8, "endMin": 13.19}];
+const VARS = {
+	base: 'Без припаса', rr1: 'Лишнее перо (+1/+1)', hp15: 'Тёплая рукавица (+15 HP)', mag20: 'Зоркий фонарик (+20 % сбора)',
+	dmg5: 'Уголёк за пазухой (+5 % урона)', dmg10: '+10 % урона (за бюджетом)', one10: '+10 % урона одному из 4',
+	dmg25: '×1,25 урона = Знамя (запрет)', curse20: 'Голодная ночь (враги +20 %)', cursePact: 'Тёмный свёрток (враги +20 %, герои +15 %)',
+};
+const ORDER = ['base', 'rr1', 'hp15', 'mag20', 'dmg5', 'dmg10', 'one10', 'dmg25', 'curse20', 'cursePact'];
+const CELLS = { '1-human-lunch': ['Обед, соло', 'var(--series-1)'], '2-human-lunch': ['Обед, двое', 'var(--series-2)'], '4-human-lunch': ['Обед, четверо', 'var(--series-3)'],
+	'1-human-night': ['Ночь, соло', 'var(--series-1)'], '4-human-night': ['Ночь, четверо', 'var(--series-3)'] };
+const fmt = (x) => x.toFixed(1).replace('.', ',');
+const tip = document.getElementById('tip');
+function showTip(e, html) { tip.innerHTML = html; tip.style.display = 'block'; tip.style.left = Math.min(e.clientX + 14, innerWidth - 310) + 'px'; tip.style.top = (e.clientY + 14) + 'px'; }
+function hideTip() { tip.style.display = 'none'; }
+
+// Chart: rows = variants, two panels (absolute %, paired diff), one dot per cell.
+(function chart() {
+	const svg = document.getElementById('chart');
+	const cells = Object.keys(CELLS).filter((c) => DATA.some((d) => d.cell === c));
+	const vars = ORDER.filter((v) => DATA.some((d) => d.variant === v));
+	const leg = document.getElementById('legend');
+	leg.innerHTML = cells.map((c) => `<span><i style="background:${CELLS[c][1]};${c.includes('night') ? 'border-radius:2px' : ''}"></i>${CELLS[c][0]}</span>`).join('') + '<span><i class="band"></i>коридор 25–40 %</span><span>■ — Ночь, ● — Обед</span>';
+	const W = 1080, L = 290, P1 = [L, L + 360], G = 50, P2 = [P1[1] + G, W - 20], rowH = 48, top = 28;
+	const H = top + vars.length * rowH + 30;
+	svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+	const x1 = (p) => P1[0] + (P1[1] - P1[0]) * p / 70;
+	const DMIN = -40, DMAX = 40;
+	const x2 = (d) => P2[0] + (P2[1] - P2[0]) * (Math.max(DMIN, Math.min(DMAX, d)) - DMIN) / (DMAX - DMIN);
+	let s = '';
+	s += `<rect x="${x1(25)}" y="${top - 6}" width="${x1(40) - x1(25)}" height="${vars.length * rowH + 6}" fill="var(--corridor)"/>`;
+	s += `<rect x="${x2(-3)}" y="${top - 6}" width="${x2(3) - x2(-3)}" height="${vars.length * rowH + 6}" fill="rgba(231,168,90,.1)"/>`;
+	for (const t of [0, 10, 20, 30, 40, 50, 60, 70]) s += `<line x1="${x1(t)}" x2="${x1(t)}" y1="${top - 6}" y2="${top + vars.length * rowH}" stroke="var(--grid)"/><text x="${x1(t)}" y="${H - 10}" text-anchor="middle">${t}%</text>`;
+	for (const t of [-40, -20, 0, 20, 40]) s += `<line x1="${x2(t)}" x2="${x2(t)}" y1="${top - 6}" y2="${top + vars.length * rowH}" stroke="${t === 0 ? '#555' : 'var(--grid)'}"/><text x="${x2(t)}" y="${H - 10}" text-anchor="middle">${t > 0 ? '+' : ''}${t}</text>`;
+	s += `<text class="lbl" x="${P1[0]}" y="14">Доля побед</text><text class="lbl" x="${P2[0]}" y="14">Δ к базе, п. п. (полоса ±3 — бюджет)</text>`;
+	vars.forEach((v, r) => {
+		const y = top + r * rowH + rowH / 2;
+		s += `<text class="lbl" x="${L - 12}" y="${y + 4}" text-anchor="end">${VARS[v]}</text>`;
+		cells.forEach((c, k) => {
+			const d = DATA.find((o) => o.cell === c && o.variant === v);
+			if (!d) return;
+			const dy = (k - (cells.length - 1) / 2) * 8, col = CELLS[c][1], night = c.includes('night');
+			const tipHtml = `<b>${VARS[v]}</b><br>${CELLS[c][0]}: ${d.wins}/${d.n} = ${fmt(d.pct)} % [${fmt(d.ci[0])}–${fmt(d.ci[1])}]` + (v === 'base' ? '' : `<br>Δ ${d.diff >= 0 ? '+' : ''}${fmt(d.diff)} п. п. [${fmt(d.diffCi[0])}…${fmt(d.diffCi[1])}], пар +${d.plus}/−${d.minus}`);
+			const mark = (cx) => night ? `<rect x="${cx - 4.5}" y="${y + dy - 4.5}" width="9" height="9" rx="1.5" fill="${col}" stroke="var(--surface-1)" stroke-width="2"/>` : `<circle cx="${cx}" cy="${y + dy}" r="5" fill="${col}" stroke="var(--surface-1)" stroke-width="2"/>`;
+			s += `<g data-tip="${encodeURIComponent(tipHtml)}"><rect x="${P1[0]}" y="${y + dy - 4}" width="${P1[1] - P1[0]}" height="8" fill="transparent"/>${mark(x1(d.pct))}</g>`;
+			if (v !== 'base') s += `<g data-tip="${encodeURIComponent(tipHtml)}"><rect x="${P2[0]}" y="${y + dy - 4}" width="${P2[1] - P2[0]}" height="8" fill="transparent"/><line x1="${x2(d.diffCi[0])}" x2="${x2(d.diffCi[1])}" y1="${y + dy}" y2="${y + dy}" stroke="${col}" stroke-width="2" stroke-linecap="round" opacity=".6"/>${mark(x2(d.diff))}</g>`;
+		});
+		if (r < vars.length - 1) s += `<line x1="20" x2="${W - 20}" y1="${y + rowH / 2}" y2="${y + rowH / 2}" stroke="var(--grid)" stroke-dasharray="2 4"/>`;
+	});
+	svg.innerHTML = s;
+	svg.querySelectorAll('[data-tip]').forEach((g) => { g.addEventListener('mousemove', (e) => showTip(e, decodeURIComponent(g.dataset.tip))); g.addEventListener('mouseleave', hideTip); });
+	const tbl = document.getElementById('tbl');
+	tbl.innerHTML = '<tr><th>Вариант</th><th>Ячейка</th><th>Победы</th><th>% [Wilson 95 %]</th><th>Δ, п. п. [парный 95 %] (+/−)</th></tr>' +
+		vars.flatMap((v) => cells.map((c) => DATA.find((o) => o.cell === c && o.variant === v)).filter(Boolean).map((d) =>
+			`<tr><td>${VARS[d.variant]}</td><td>${CELLS[d.cell][0]}</td><td class="num">${d.wins}/${d.n}</td><td class="num">${fmt(d.pct)} [${fmt(d.ci[0])}–${fmt(d.ci[1])}]</td><td class="num">${d.variant === 'base' ? '—' : `${d.diff >= 0 ? '+' : ''}${fmt(d.diff)} [${fmt(d.diffCi[0])}…${fmt(d.diffCi[1])}] (+${d.plus}/−${d.minus})`}</td></tr>`)).join('');
+})();
+
+const TILES = [["16", "припасов, угощений, даров и уговоров в каталоге"], ["1 020", "запусков: 150 базовых + 870 с припасом, 30 пар на ячейку"], ["+9…+10 п. п.", "слабый припас у всех и всегда (сумма Обеда)"], ["4–5 п. п.", "верхняя граница сценария «доза у отряда в 20 % забегов» — выше предлагаемого потолка 3"], ["+27 п. п.", "урон ×1,25 у двоих — запрет подтверждён"], ["−16 п. п.", "Тёмный свёрток по Обеду — это риск, не ноль"]];
+document.getElementById('tiles').innerHTML = TILES.map(([b, s]) => `<div class="tile"><b>${b}</b><span>${s}</span></div>`).join('');
+const CORR = "<h3>Сумма по трём ячейкам Обеда (90 пар; база — одни и те же 90 запусков для всех вариантов)</h3>\n<div class=\"panel\"><table><tr><th>Вариант</th><th>Δ «у всех, всегда», п. п. [95 %]</th><th>Сценарий 0,2 × Δ [95 %]</th><th>Что это значит</th></tr>\n<tr><td>Тёплая рукавица (+15 HP)</td><td class=\"num\">+8,9 [−2,1…19,9]</td><td class=\"num\">+1,8 [−0,4…<b>4,0</b>]</td><td>не значимо; граница сценария выше 3</td></tr>\n<tr><td>Зоркий фонарик (+20 % сбора)</td><td class=\"num\">+10,0 [−4,9…24,9]</td><td class=\"num\">+2,0 [−1,0…<b>5,0</b>]</td><td>не значимо; граница сценария выше 3</td></tr>\n<tr><td>Уголёк за пазухой (+5 % урона)</td><td class=\"num\">+8,9 [−4,1…21,9]</td><td class=\"num\">+1,8 [−0,8…<b>4,4</b>]</td><td>не значимо; граница сценария выше 3</td></tr>\n<tr><td>+10 % урона</td><td class=\"num\">+4,4 [−9,0…17,9]</td><td class=\"num\">+0,9 [−1,8…3,6]</td><td>шум; в каталог не берём</td></tr>\n<tr><td>×1,25 урона (Знамя)</td><td class=\"num\">+6,7 [−6,8…20,1]; у двоих <b>+26,7 [3,8…49,6]</b></td><td class=\"num\">у двоих +5,3 [0,8…9,9]</td><td>значимый сигнал — запрет</td></tr>\n<tr><td>Голодная ночь (враги +20 %)</td><td class=\"num\">−2,2 [−13,4…8,9]</td><td class=\"num\">—</td><td>шум выборки; механика — минус</td></tr>\n<tr><td>Тёмный свёрток (враги +20 %, герои +15 %)</td><td class=\"num\"><b>−15,6 [−27,5…−3,6]</b></td><td class=\"num\">—</td><td>значимый сигнал — риск; награда вне силы</td></tr>\n</table></div>\n<div class=\"note\"><b>Наблюдено:</b> значимы только ×1,25 урона у двоих и Тёмный свёрток. Слабые дозы — направление «плюс», интервалы содержат 0.<br>\n<b>Предлагаем (идея):</b> дозы не сильнее одного шага Крепости, Магнита или уголька; потолок среднего сдвига ≤ 3 п. п. — гипотеза, решение владельца не принято.<br>\n<b>Условный сценарий:</b> вся доза у всего отряда в случайных 20 % забегов → +1,8…+2,0 п. п., но верхние границы 4,0–5,0 п. п. Личный поток (припас у одного героя) этим не установлен: эффект «у одного из четырёх» не мерили, кроме одной ячейки.<br>\n<b>Ограничения:</b> 30 пар не различают 3 п. п. — нужно ≈ 1 700 пар на ячейку; 150 базовых запусков общие для всех вариантов ячейки; «Лишнее перо» бот не видит.</div>";
+document.getElementById('corridor').innerHTML = CORR;
+
+const S = { 0: ['s0', 'без силы'], 1: ['s1', 'слабая'], 2: ['s2', 'средняя'], m: ['sm', 'минус'] };
+const CAT = [
+	['Личный припас — себе', [
+		['🪶', 'Лишнее перо', '+1 «Перебросить» и +1 «Изгнать» на старте', 1, 'вкладыш 30 %', 'выбор, а не урон'],
+		['🧤', 'Тёплая рукавица', '+15 к макс. здоровью', 1, 'вкладыш 30 %', 'соло-новичку заметнее'],
+		['🔦', 'Зоркий фонарик', '+20 % радиуса сбора', 1, 'вкладыш 30 %', 'удобство'],
+		['🔥', 'Уголёк за пазухой', '+5 % урона на забег (один уголёк «Угли ярости»)', 2, 'вкладыш 30 %, редкий', 'самый силовой — держать на 5 %'],
+		['🕯', 'Счастливая свеча', 'первая карточка не ниже «Редкой»', 1, 'вкладыш 30 %', 'нет'],
+		['👣', 'Лёгкие обмотки', '+5 % скорости первые 3 минуты', 1, 'вкладыш 30 %', 'малозаметен — кандидат на вылет'],
+	]],
+	['Угощение — всему отряду, через Круг у костра', [
+		['🍞', 'Каравай у костра', 'каждому +1 «Перебросить»', 1, 'свёрток дарителя · 150 🕯', 'нет'],
+		['🍵', 'Горячий сбитень', 'каждому +10 к макс. здоровью', 1, 'то же', 'нет'],
+		['⚗', 'Склянка на привал', 'на первом боссе каждому Склянка ярости', 2, 'то же', 'один раз, финал не трогает'],
+		['🏮', 'Общий фонарь', 'каждому +15 % радиуса сбора', 1, 'то же', 'нет'],
+	]],
+	['Дар — нельзя взять себе, только подарить', [
+		['🧿', 'Оберег от друга', '+15 к здоровью и «Оберег от Веры» в HUD', 1, '1 из 5 свёртков после сбора коллекции', 'новички без друзей — см. Свеча новичку'],
+		['✉', 'Записка «держись»', '+1 «Изгнать» и фраза дарителя из списка', 1, 'то же', 'фразы только из списка'],
+		['🌱', 'Свеча новичку', 'Лишнее перо + Тёплая рукавица', 1, 'то же; получатель < 5 забегов', 'нельзя «старичку»'],
+	]],
+	['Уговор ночи — отряд включает сам, риск ради меты', [
+		['🌑', 'Голодная ночь', 'враги +20 % урона', 'm', 'свиток из свёртка; включает хозяин', 'награда: +1 печать, огарки ×1,5'],
+		['🖤', 'Тёмный свёрток (пакт)', 'враги +20 % урона, герои +15 % урона', 'm', 'свёрток с меткой «тёмный»', 'замер −16 п. п.; награда — огранка-тень и +1 печать'],
+		['🎉', 'Праздничная ночь', 'враги рассыпаются конфетти, музыка с бубенцами', 0, 'вкладыш 10 %', 'мутатор-шутка'],
+	]],
+];
+document.getElementById('cards').innerHTML = CAT.map(([f, items]) => `<div class="fam">${f}</div><div class="cards">` + items.map(([ic, n, e, s, how, risk]) =>
+	`<div class="card"><div class="top"><span class="ico">${ic}</span><h4>${n}</h4><span class="pill ${S[s][0]}">${S[s][1]}</span></div><div class="eff">${e}</div><div class="meta">Как получить: ${how}</div><div class="meta">Риск: ${risk}</div></div>`).join('') + '</div>').join('')
+	+ '<div class="note" style="margin-top:16px"><b>Никогда:</b> урон ×1,25+ на забег (это Знамя), оживление и щит от падения, пропуск босса, влияние на Владыку, больше одного припаса на героя, сила за деньги.</div>';
+
+const RULES = [
+	['Не сгорает', 'лежит в котомке хоть месяц — нет «зайди, пока бафф»'],
+	['Не копится', '1 припас + 1 дар + 1 уговор. Второй — заменить или +15 🕯 (потолок 60 🕯 в день)'],
+	['Решает игрок', 'переключатель «Взять в забег» в лобби'],
+	['Угощение — в Круг', 'действует одно на отряд, выбирает хозяин лобби'],
+	['Дар — адресный', 'нельзя взять себе, нельзя вернуть, нет обмена'],
+	['Испытание дня', 'без припасов: рекорд по одинаковым правилам'],
+	['Рекорды недели', 'засчитываются, у строки значок 🧺'],
+	['Без напоминаний', 'вне лобби о припасе молчим'],
+];
+document.getElementById('rules').innerHTML = RULES.map(([a, b]) => `<div class="card"><b>${a}</b><span class="meta" style="font-size:13px">${b}</span></div>`).join('');
+
+const HYP = [
+	['H1 · личный припас', 'Слабый припас делает свёрток ценнее и после сбора коллекции, не ломая баланс', 'сдвиг побед «у всех / без»; вскрытия у «собравших всё»', 'ни одна ячейка > 40 %, сдвиг ≤ 3 п. п.; вскрытий не меньше'],
+	['H2 · угощение', 'Угощение в Круге делает дарителя заметным в бою и собирает отряд', 'доля забегов с угощением; кто угощает', '≥ 50 % «собравших всё» угощают раз в неделю'],
+	['H3 · без давления', 'Не сгорает и не копится — не толкает играть больше', 'Обедов в день у полной котомки против остальных', 'разница < 10 %; дней с 3+ забегами не больше +5 %'],
+	['H4 · переключатель', '«Взять в забег» снимает «трать сейчас»', 'доля забегов, где припас оставлен', '10–40 % — выбор живой'],
+	['H5 · дар', 'Дар, который нельзя взять себе, — знак внимания, а не долг', 'доля отданных за неделю; новичкам; опрос', '≥ 60 % отданы; «надо отдариться» < 20 %'],
+	['H6 · уговор', 'Уговор даёт опытным цель без новой силы', 'доля забегов с уговором; их победы', '5–20 % забегов; победы 15–30 %'],
+	['H7 · значок 🧺', 'Значок в рекордах снимает спор «нечестно»', 'жалобы в чате; доля рекордов с 🧺', '0 жалоб за месяц; доля ≈ доле забегов ±10 п. п.'],
+	['H8 · шутка', 'Мутатор без силы ценится не меньше силового', 'как часто берут; опрос', '≥ 50 % берут; не хуже середины списка'],
+];
+document.getElementById('hyp').innerHTML = HYP.map(([t, a, b, c]) => `<div class="card"><h4>${t}</h4><dl><dt>Верим</dt><dd>${a}</dd><dt>Меряем</dt><dd>${b}</dd><dt>Успех, если</dt><dd>${c}</dd></dl></div>`).join('');
+</script>
+</body>
+</html>
