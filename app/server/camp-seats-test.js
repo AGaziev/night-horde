@@ -71,4 +71,48 @@ const seats = (lobby) => new Map(lobby.players.map((p) => [p.pid, p.seat]));
 	assert.deepEqual(seats(last(sent, 1, 'lobby')), before, 'places survive the run');
 }
 
+// --- 5. the ninth player does not come in, so the places never run out; a role or hero change keeps the place ---
+{
+	const { hub: h, room: r, sent } = room(MAX_PLAYERS);
+	h.addPlayer(99, 'Лишний', 'u99');
+	h.handle(99, { t: 'join', code: r.code, heroes: ALL });
+	assert.ok(!r.members.has(99), 'a full room takes nobody');
+	const before = seats(last(sent, 1, 'lobby'));
+	const other = [...r.members.values()].find((m) => m.pid === 2);
+	const free = ALL.find((id) => ![...r.members.values()].some((m) => m.hero === id));
+	if (free) h.handle(2, { t: 'hero', hero: free });
+	h.handle(3, { t: 'ready', v: true });
+	assert.deepEqual(seats(last(sent, 1, 'lobby')), before, 'hero and ready changes keep the places');
+	assert.ok(other);
+}
+
+// --- 6. the Horde: the director and the heroes have places too, a side change keeps them ---
+{
+	const sent = [];
+	const h = new Hub((pid, msg) => sent.push([pid, msg]));
+	h.onRunEnd = () => new Map();
+	for (let i = 1; i <= 3; i++) h.addPlayer(i, 'Игрок' + i, 'u' + i);
+	h.handle(1, { t: 'create', hero: 'ranger', ruleset: 'horde' });
+	const r = h.players.get(1).room;
+	for (const i of [2, 3]) h.handle(i, { t: 'join', code: r.code, hero: 'witch' });
+	const before = seats(last(sent, 1, 'lobby'));
+	assert.equal(new Set(before.values()).size, 3);
+	h.handle(2, { t: 'role', role: 'director' });
+	h.handle(2, { t: 'role', role: 'hero' });
+	assert.deepEqual(seats(last(sent, 1, 'lobby')), before, 'a side change keeps the place');
+}
+
+// --- 7. a latecomer of a running night gets a free place as well ---
+{
+	const { hub: h, room: r } = room(2);
+	r.start();
+	h.addPlayer(3, 'Опоздавший', 'u3');
+	h.handle(3, { t: 'join', code: r.code, heroes: ALL });
+	const m = r.members.get(3);
+	assert.ok(m, 'the latecomer is in');
+	const all = [...r.members.values()].map((x) => x.seat);
+	assert.ok(Number.isInteger(m.seat) && m.seat >= 0 && m.seat < MAX_PLAYERS);
+	assert.equal(new Set(all).size, all.length, 'his place is free');
+}
+
 console.log('camp-seats-test: ok');
