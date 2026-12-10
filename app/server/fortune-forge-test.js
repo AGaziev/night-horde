@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { Room } from './game.js';
-import { passiveValue, passiveStep, weaponMaxLevel, MAX_LEVEL } from '../public/shared/content.js';
+import { passiveValue, passiveStep, weaponMaxLevel, MAX_LEVEL, RARITIES } from '../public/shared/content.js';
 
 const rnd = (value, f) => { const old = Math.random; Math.random = () => value; try { return f(); } finally { Math.random = old; } };
 function setup(weapons, passives = []) {
@@ -18,10 +18,10 @@ const pick = (r, h) => { h.offer = [{ id: 'forge', kind: 'rare' }]; r.onPick(h.p
 	const { r, h, sent } = setup([['whip', 1], ['bolt', 2], ['aura', 5]]);
 	const rerolls = h.rerolls;
 	rnd(0, () => pick(r, h));
-	assert.equal(h.weapons.get('whip').lvl + h.weapons.get('bolt').lvl, 4, 'one random item receives exactly one level');
+	assert.equal(h.weapons.get('whip').lvl + h.weapons.get('bolt').lvl, 5, '#142: one random weapon receives the legendary +2 levels');
 	assert.equal(h.rerolls, rerolls + 1, 'a legendary weapon reforge grants one reroll');
 	const msg = sent.findLast(([, m]) => m.t === 'reforge')?.[1];
-	assert.ok(msg?.result?.name && msg.result.from === 1 && msg.result.to === 2, 'visible exact result');
+	assert.ok(msg?.result?.name && msg.result.from === 1 && msg.result.to === 3 && msg.result.add === 2 && msg.result.rerolls === 1, 'visible exact result');
 	assert.equal(r.runLog.p.get(h.pid).reforges.length, 1, 'reforge outcome retained in the run log');
 }
 for (const [id, value] of [['might', 0.26], ['vigor', 53]]) {
@@ -73,5 +73,37 @@ for (const [id, value] of [['might', 0.26], ['vigor', 53]]) {
  r.resync(h.pid);
  const receipt=sent.findLast(([,m])=>m.t==='reforge')[1];
  assert.equal(receipt.source,'outposts');assert.equal(receipt.result,null,'reconnect repeats the latest empty outcome');
+}
+// #142: a weapon reforge is the legendary row of RARITIES — +2 levels up to the max, +1 reroll — in the state,
+// the receipt, the run log and its summary.
+{
+	const R = RARITIES[3];
+	const { r, h, sent } = setup([['whip', 1]]);
+	const rerolls = h.rerolls;
+	rnd(0, () => pick(r, h));
+	assert.equal(h.weapons.get('whip').lvl, 1 + R.levels, 'legendary +2');
+	assert.equal(h.rerolls, rerolls + R.rerolls);
+	const res = sent.findLast(([, m]) => m.t === 'reforge')[1].result;
+	assert.deepEqual([res.from, res.to, res.add, res.rerolls, res.rar, res.bonus], [1, 3, 2, 1, 3, '+2 уровня · +1 переброс']);
+	assert.deepEqual(r.runLog.p.get(h.pid).reforges.map(x => [x.from, x.to, x.add]), [[1, 3, 2]]);
+	const summary = r.runLog.build(r, false).summary.join('\n');
+	assert.match(summary, /легендарные перековки: Клинок 1→3 \(\+2 уровня · \+1 переброс\)/);
+}
+{
+	// One below the max: the cap leaves one level, the reroll stays.
+	const { r, h } = setup([['whip', weaponMaxLevel('whip') - 1]]);
+	const rerolls = h.rerolls;
+	rnd(0, () => r.legendaryReforge(h, 'outposts'));
+	assert.equal(h.weapons.get('whip').lvl, weaponMaxLevel('whip'), 'never above the max');
+	assert.deepEqual([h.lastReforge.result.add, h.lastReforge.result.bonus], [1, '+1 уровень · +1 переброс']);
+	assert.equal(h.rerolls, rerolls + 1);
+}
+{
+	// A duo I is lifted to III (its max) at once, and its combos are rebuilt.
+	const { r, h } = setup([['orrery', 1]]);
+	h.weapons.get('orrery').parts = [{ id: 'bolt', lvl: 5 }, { id: 'orbit', lvl: 5 }];
+	rnd(0, () => r.legendaryReforge(h, 'caravan'));
+	assert.equal(h.weapons.get('orrery').lvl, weaponMaxLevel('orrery'));
+	assert.deepEqual([h.lastReforge.result.from, h.lastReforge.result.to], [1, 3]);
 }
 console.log('Fortune forge: one legendary item, rarity values, exclusions, stale offers and result: OK');

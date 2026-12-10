@@ -170,7 +170,9 @@ const SHIELD_COS = Math.cos((ENEMIES.shield.arc * Math.PI) / 180);
 const WEAPON_SHORT = { count: 3, frac: 0.4 }; // v29: see makeChoices
 const OVR_REGULAR_MAX = 2; // the overclock pair comes once fewer regular cards than this are left
 const OVR_SPIKE = { frac: 0.25, root: 0.5, life: 4, max: 14 }; // spikes of the «Осколки» and «Шипы» overclocks
-const FORGE_CARD = { id: 'forge', kind: 'rare', name: 'Кузня удачи', icon: '⚒', desc: 'Случайный предмет: +1 уровень с легендарным бонусом', level: 0 };
+// #142: the card promises the legendary row of RARITIES, the same one legendaryReforge applies.
+const FORGE_CARD = { id: 'forge', kind: 'rare', name: 'Кузня удачи', icon: '⚒', level: 0,
+	desc: `Легендарная перековка случайного предмета: оружию +${RARITIES[3].levels} уровня и +${RARITIES[3].rerolls} переброс, артефакту — легендарная прибавка` };
 const fieldSource = (src) => (src?.weapon ?? 'other') + ':' + (src?.component ?? 'signature');
 function trimOwned(list, owner, max, match) {
 	let excess = list.filter(item => item.owner === owner && match(item)).length - max;
@@ -1379,9 +1381,15 @@ export class Room {
 		const def = kind === 'weapon' ? weaponDef(id) : PASSIVES[id];
 		const result = { id, kind, name: def.name, from, to: from + 1, rar: 3 };
 		if (kind === 'weapon') {
-			h.weapons.get(id).lvl++;
-			h.rerolls++;
-			result.bonus = '+1 переброс';
+			// #142: the same numbers as a legendary weapon card — its levels (capped by the max) and its rerolls.
+			const R = RARITIES[3];
+			const add = Math.max(1, Math.min(weaponMaxLevel(id) - from, R.levels));
+			h.weapons.get(id).lvl = from + add;
+			h.rerolls += R.rerolls;
+			result.to = from + add;
+			result.add = add;
+			result.rerolls = R.rerolls;
+			result.bonus = `+${add} ${add === 1 ? 'уровень' : 'уровня'} · +${R.rerolls} переброс`;
 			this.updateCombos(h);
 		} else {
 			const val = passiveStep(id, 3);

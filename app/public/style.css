@@ -1174,6 +1174,16 @@ input[type="text"]:focus { border-color: var(--accent); }
 .levelup.forge .card:not(.card-back) { animation: veil-pulse 0.6s ease-in-out infinite; }
 .levelup.forge .card-back .card-level { font-size: 0.95rem; font-weight: 800; }
 .card-forge-bonus { font-size: 0.9rem; font-weight: 800; color: #ffd54f; }
+/* #142: the result of «Кузня удачи» is a legendary card: gold title, the gain in large print. */
+.levelup.forge-legend .levelup-title { color: #ffc107; text-shadow: 0 0 10px rgba(255, 193, 7, 0.55); }
+.card-forge-gain { font-size: 1.35rem; font-weight: 900; line-height: 1.15; color: #ffe082; text-shadow: 0 0 8px rgba(255, 193, 7, 0.5); margin-top: 4px; }
+.card-forge-gains { display: flex; flex-direction: column; align-items: center; }
+.card-forge-gains .card-forge-bonus { margin: 0; }
+@media (max-width: 560px), (max-height: 500px) {
+	.card-forge-gains { flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: baseline; column-gap: 10px; }
+	.card-forge-gain { font-size: 1.15rem; margin-top: 2px; }
+}
+.levelup.forge .card-forge-legend.card-back { background: linear-gradient(170deg, rgba(255, 193, 7, 0.24), rgb(18, 20, 34) 65%); }
 .levelup.forge #levelup-continue { min-width: 160px; }
 .levelup-actions .btn-primary kbd { color: inherit; opacity: 0.7; }
 @media (prefers-reduced-motion: reduce) { .levelup.forge .card:not(.card-back) { animation: none; } }

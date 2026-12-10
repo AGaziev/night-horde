@@ -34,16 +34,16 @@ function encounter() {
 }
 const lastPick = (r, h) => r.runLog.p.get(h.pid).picks.at(-1);
 
-test('#24: the outpost reward raises Иней III→IV under an open Кузня card, the pick log keeps IV', () => {
+test('#24: the outpost reward raises Иней III→V under an open Кузня card, the pick log keeps V', () => {
 	const { r, h, last, sent, old } = encounter();
 	fixed(0, () => r.killEnemy(last, h));
-	assert.deepEqual([h.lastReforge.result.id, h.lastReforge.result.from, h.lastReforge.result.to], ['frost', 3, 4]);
-	assert.equal(h.offer[0].level, 4, 'the carrier card follows the applied upgrade');
+	assert.deepEqual([h.lastReforge.result.id, h.lastReforge.result.from, h.lastReforge.result.to], ['frost', 3, 5]);
+	assert.equal(h.offer[0].level, 5, 'the carrier card follows the applied upgrade');
 	const others = (cards) => cards.slice(1).filter(c => !(c.kind === 'weapon' && c.id === 'frost'));
 	assert.deepEqual(others(h.offer), others(old.choices), 'cards of other items are untouched');
 	assert.notEqual(h.offerEpoch, old.offerEpoch, 'the changed card gets a new epoch');
 	const fresh = sent.findLast(x => x.pid === h.pid && x.msg.t === 'lvl').msg;
-	assert.equal(fresh.choices[0].level, 4);
+	assert.equal(fresh.choices[0].level, 5);
 
 	const picks = r.runLog.p.get(h.pid).picks.length;
 	r.handle(h.pid, { t: 'pick', i: 0, offerEpoch: old.offerEpoch });
@@ -52,8 +52,8 @@ test('#24: the outpost reward raises Иней III→IV under an open Кузня 
 
 	r.handle(h.pid, { t: 'pick', i: 0, offerEpoch: h.offerEpoch });
 	assert.equal(h.weapons.get('frost').imprint, 'sickle');
-	assert.equal(h.weapons.get('frost').lvl, 4);
-	assert.deepEqual(lastPick(r, h).slice(2, 6), ['pick', 'frost', 'imprint', 4], 'the log names the level the imprint was applied to');
+	assert.equal(h.weapons.get('frost').lvl, 5);
+	assert.deepEqual(lastPick(r, h).slice(2, 6), ['pick', 'frost', 'imprint', 5], 'the log names the level the imprint was applied to');
 });
 
 test('#24: a repeated outpost reward and a reconnect do not duplicate the reforge', () => {
@@ -80,7 +80,7 @@ test('#24: a repeated outpost reward and a reconnect do not duplicate the reforg
 	r.handle(h.pid, { t: 'pick', i: 0, offerEpoch: epoch });
 	assert.equal(log.picks.filter(e => e[2] === 'pick' && e[4] === 'imprint').length, 1, 'one imprint pick in the log');
 	assert.equal(log.reforges.length, 1);
-	assert.equal(h.weapons.get('frost').lvl, 4);
+	assert.equal(h.weapons.get('frost').lvl, 5);
 });
 
 function arena(weapons) {

@@ -1143,12 +1143,24 @@ export class UI {
 		card.classList.add('card-back');
 		card.appendChild(el('span', 'card-kind', 'перековка'));
 		if (r) {
+			// #142: the result is a legendary card — its frame, colour and label from RARITIES, the gain in large print.
+			const R = RARITIES[r.rar ?? 3];
+			card.classList.add('rar', `rar-${R.id}`, 'card-forge-legend');
+			this.levelup.classList.add('forge-legend');
+			$('levelup-title-text').textContent = 'Легендарная перековка';
 			const def = r.kind === 'weapon' ? weaponDef(r.id) : PASSIVES[r.id];
 			// #247: a reforged artifact shows its pixel icon on the back of the card.
 			card.appendChild(atlasIcon(el('div', 'card-icon', def?.icon || '⚒'), r.kind === 'weapon' ? 'weapon' : 'passive', r.id));
 			card.appendChild(el('div', 'card-name', r.name || def?.name || r.id));
+			card.appendChild(el('div', 'card-rarity', R.name));
 			card.appendChild(el('div', 'card-level', `Ур. ${lvlText(r.id, r.from)} → ${lvlText(r.id, r.to)}`));
-			if (r.bonus) card.appendChild(el('div', 'card-desc card-forge-bonus', r.bonus));
+			if (r.kind === 'weapon' && r.add) {
+				// One row: on a phone both lines fit next to each other above the fold.
+				const gains = el('div', 'card-forge-gains');
+				gains.appendChild(el('div', 'card-forge-gain', `+${r.add} ${r.add === 1 ? 'уровень' : 'уровня'}`));
+				if (r.rerolls) gains.appendChild(el('div', 'card-desc card-forge-bonus', `+${r.rerolls} переброс`));
+				card.appendChild(gains);
+			} else if (r.bonus) card.appendChild(el('div', 'card-forge-gain', r.bonus));
 		} else {
 			card.appendChild(el('div', 'card-icon', '⚒'));
 			card.appendChild(el('div', 'card-name', 'Улучшать нечего'));
@@ -1233,7 +1245,7 @@ export class UI {
 		for (const t of f.timers) clearTimeout(t);
 		this.forge = null;
 		this.forgeDownPause = false;
-		this.levelup.classList.remove('forge');
+		this.levelup.classList.remove('forge', 'forge-legend');
 		f.wrap.removeAttribute?.('role');
 		f.wrap.removeAttribute?.('aria-live');
 		const cont = $('levelup-continue');
