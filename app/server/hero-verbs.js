@@ -495,12 +495,16 @@ export function castCdMul(room, h, id) {
 	return k;
 }
 
-// Snapshot field: [a, b] — knight [stance 0/1, firmness], witch [double x, y], ranger [gauge, 0], stormcaller
+// Snapshot field: [a, b] — knight [stance 0/1, firmness, stand-still build-up 0..1 to the stance (#387)], witch [double x, y], ranger [gauge, 0], stormcaller
 // [charges, 0], herald [bell, 0], smith [heat, reforge], alchemist [lab puddles, 0], spearmaiden [0, 0].
+// Witch and spearmaiden gauges are the dash readiness from snapshot `mob` (shared/verb-gauge.js).
 export function verbRow(room, h) {
 	const v = h.verb;
 	switch (h.hero) {
-		case 'knight': return [v.stance ? 1 : 0, v.firm];
+		case 'knight': {
+			const still = h.dash ? 0 : Math.min(1, Math.max(0, room.time - h.movedT) / V.knight.stanceAfter);
+			return [v.stance ? 1 : 0, v.firm, v.stance ? 1 : Math.round(still * 100) / 100];
+		}
 		case 'witch': { const d = doublePos(room, h); return [Math.round(d.x), Math.round(d.y)]; }
 		case 'ranger': return [Math.round(v.gauge), 0];
 		case 'stormcaller': return [liveNet(room, h).length, 0];
