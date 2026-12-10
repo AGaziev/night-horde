@@ -854,7 +854,8 @@ export class Game {
 
 	requestDash(input) {
 		if (this.myTrap()) return false; // #208: no dash out of «Капкан»
-		if (!this.running || !this.mobilityRun || this.frozen || this.offer || !this.isAlive() || this.dashWaiting || this.dashTravel || this.dashRemaining() > 0) return false;
+		// #398: an open offer does not block the dash — in solo it pauses the run (frozen), in a group the run goes on.
+		if (!this.running || !this.mobilityRun || this.frozen || !this.isAlive() || this.dashWaiting || this.dashTravel || this.dashRemaining() > 0) return false;
 		const v = input.vector(), len = Math.hypot(v.x, v.y);
 		const x = len ? v.x / len : this.local.fx, y = len ? v.y / len : this.local.fy;
 		this.dashWaiting = performance.now() + 1500;
