@@ -32,7 +32,7 @@ test('caravan: native team reward once, both modes and 1–8 participants, inclu
 		touch(r, hs[0]); assert.equal(c.status, 'claimed'); assert.equal(calls, n);
 		for (const [i, h] of hs.entries()) {
 			assert.equal(h.weapons.get('whip').lvl, 5, '#142: a legendary +2'); assert.equal(h.rerolls, rerolls[i] + 1); assert.equal(h.xp, threshold * .25);
-			assert.equal(h.hp, i === 1 ? 0 : h.maxHp * .7); if (i === 1) assert.equal(h.st, 1);
+			assert.ok(Math.abs(h.hp - (i === 1 ? 0 : h.maxHp * .7)) < 1e-9, `hp ${h.hp}`); // #391: heroes differ, so float rounding if (i === 1) assert.equal(h.st, 1);
 			assert.equal(h.lastReforge.source, 'caravan'); assert.equal(h.lastReforge.result.from, 3); assert.equal(h.lastReforge.result.to, 5);
 			assert.equal(r.runLog.p.get(h.pid).reforges.length, 1); assert.equal(r.runLog.p.get(h.pid).reforges[0].source, 'caravan');
 			assert.ok(!h.victoryBanner && !h.forgeUsed);

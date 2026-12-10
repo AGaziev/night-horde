@@ -978,6 +978,8 @@ input[type="text"]:focus { border-color: var(--accent); }
 	.hero-card canvas { width: 44px; height: 44px; }
 	.hero-pic, .hero-pic .portrait { width: 52px; height: 52px; }
 	.hero-desc { font-size: 0.72rem; }
+	.hero-taken { top: 4px; font-size: 0.68rem; }
+	.hero-taken .portrait { width: 20px; height: 20px; }
 	.room-code { font-size: 1.6rem; }
 	.hud-time { font-size: 1.25rem; }
 	.hud-top { top: 18px; }
@@ -1134,6 +1136,33 @@ input[type="text"]:focus { border-color: var(--accent); }
 .hero-cond { font-size: 0.74rem; line-height: 1.3; color: var(--accent); padding: 4px 6px; border-radius: 8px; background: rgba(255, 183, 77, 0.1); }
 .hero-cond-bar { display: block; height: 4px; margin-top: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
 .hero-cond-bar i { display: block; height: 100%; background: var(--accent); }
+/* #391: a hero another player of the room holds. Interface layer in the pixel language of the atlas (pm/sprite-audit.md
+   §3): square plate, 2 px near-black outline, hard 2 px drop without blur, the holder's pixel portrait in his colour. */
+.hero-card.taken { cursor: not-allowed; background: rgba(255, 255, 255, 0.02); }
+.hero-card.taken:hover { background: rgba(255, 255, 255, 0.03); }
+.hero-card.taken .hero-pic, .hero-card.taken .hero-desc, .hero-card.taken .hero-weapon, .hero-card.taken .hero-stats,
+.hero-card.taken .hero-trait, .hero-card.taken .hero-kin { opacity: 0.3; filter: grayscale(1); }
+.hero-taken { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px;
+	max-width: calc(100% - 8px); padding: 2px 6px 2px 2px; background: #1b2420; border: 2px solid #07080c; border-radius: 0;
+	box-shadow: 2px 2px 0 #07080c; font-family: var(--mono); font-size: 0.72rem; font-weight: 700; color: var(--text);
+	image-rendering: pixelated; white-space: nowrap; }
+.hero-taken[hidden] { display: none; }
+.hero-card.taken .hero-lock { display: none; }
+.hero-taken .portrait { width: 26px; height: 26px; margin: 0; background: #0b0d14; }
+.hero-taken .dot { flex: none; border-radius: 0; }
+.hero-taken-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* #391 «Герой на одну ночь»: a locked free hero becomes selectable while every own hero is held. Same pixel plate. */
+.hero-card.locked.loanable { cursor: pointer; }
+.hero-card.locked.loanable .hero-pic, .hero-card.locked.loanable .hero-desc, .hero-card.locked.loanable .hero-weapon,
+.hero-card.locked.loanable .hero-stats, .hero-card.locked.loanable .hero-trait { opacity: 1; filter: none; }
+.hero-card.locked.loanable .hero-lock { display: none; }
+.hero-loan { position: absolute; top: 6px; left: 4px; right: 4px; padding: 1px 4px; background: #ffb74d; color: #1b2420;
+	border: 2px solid #07080c; border-radius: 0; box-shadow: 0 2px 0 #07080c; font-family: var(--mono); font-size: 0.68rem;
+	font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; text-align: center; }
+.hero-loan[hidden] { display: none; }
+.hero-loan-hint { color: var(--accent); margin: -4px 0 8px; }
+.tag.tag-loan { color: #1b2420; background: #ffb74d; border-radius: 0; box-shadow: inset 0 0 0 2px #07080c; }
+.over-loan { margin-top: 6px; font-weight: 700; color: var(--accent); }
 .over-unlock {
 	margin: 14px auto 4px; max-width: 420px; padding: 12px 16px; border-radius: var(--radius); text-align: center;
 	border: 1px solid var(--accent); background: rgba(255, 183, 77, 0.12); animation: unlock-in 0.6s ease-out;

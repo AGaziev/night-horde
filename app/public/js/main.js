@@ -307,7 +307,10 @@ net.on('lobby', (msg) => {
 	state.myReady = ui.renderLobby(msg, state.me);
 	lobbyInvites.update(msg, state.me);
 	const mine = (msg.players || []).find((p) => p.pid === state.me);
-	if (mine && HEROES[mine.hero]) state.hero = mine.hero;
+	if (mine && HEROES[mine.hero]) {
+		state.hero = mine.hero;
+		if (!mine.loan) store.set('nh.hero', mine.hero); // #391: a hero for one night is not remembered as the own pick
+	}
 	if (mine && 'cos' in mine) setCos(sanitizeCosmetic(mine.cos));
 	drawCosmetics();
 	if (mine && 'hat' in mine) setHat(sanitizeHat(mine.hat));
@@ -439,6 +442,11 @@ net.on('late', (msg) => {
 	ui.show('late');
 	ui.renderLate(msg);
 	sound.setMode('lobby');
+});
+// #391: the wanted hero was held in the room; the server gave a free one (borrowed for one night if needed).
+net.on('hero-swap', (msg) => {
+	if (!HEROES[msg.want] || !HEROES[msg.hero]) return;
+	ui.toast(`${HEROES[msg.want].name} занят — вы ${HEROES[msg.hero].name}${msg.loan ? ' · на одну ночь' : ''}`, 'info');
 });
 net.on('late-joined', (msg) => {
 	if (msg.pid === state.me) return;
@@ -862,14 +870,18 @@ ui.onSkip = input.onSkip = skip;
 // DOM controls
 
 ui.onHero = (id) => {
-	if (!unlocked().has(id)) {
+	if (!unlocked().has(id) && !ui.heroLoanable(id)) {
 		ui.toast(`${HEROES[id].name} пока закрыт. ${unlockProgress(id, ach.stats)}`, 'info');
 		return;
 	}
-	state.hero = id;
-	store.set('nh.hero', id);
+	// #391: one hero — one player; the server refuses too (two players pressing at once).
+	const holder = ui.heroTakenBy(id);
+	if (holder) {
+		ui.toast(`${HEROES[id].name} уже в отряде: его взял ${holder.name}`, 'info');
+		return;
+	}
+	// No optimistic switch: the server's lobby says whose the hero is (two players may press at once).
 	net.send({ t: 'hero', hero: id });
-	ui.selectHero(id, state.lobby?.players?.find((p) => p.pid === state.me)?.color || '#90a4ae');
 };
 ui.onMode = (id) => net.send({ t: 'mode', mode: id });
 ui.onMap = (id) => net.send({ t: 'map', map: id });
