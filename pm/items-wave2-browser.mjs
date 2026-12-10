@@ -1,6 +1,7 @@
 // #151 wave 2 browser check: swap cards of a full belt (one target — a tap, two — a button per item), the dropped item
 // on the ground and its toast, Соляной круг, Костёр привала, the Фонарь beam, Оберег in the belt and the awakening card,
-// on desktop 1280×800 and phone 320×568.
+// on desktop 1280×800 and phone 320×568; and an item picked up under an open offer (the cards follow the belt, a stale
+// tap reopens the current choice, the new swap applies once).
 // PLAYWRIGHT_MODULE=<path to playwright/index.mjs> [CHROMIUM_PATH=<browser binary>] REVIEW_OUTPUT=<dir> node pm/items-wave2-browser.mjs
 import fs from 'node:fs';
 import os from 'node:os';
@@ -26,8 +27,10 @@ if(m.cmd==='drop'){r.removeRelic(h,m.id,true);}
 if(m.cmd==='nudge'){for(const g of r.relicDrops??[])g.x+=70;}
 if(m.cmd==='awaken'){h.offer=null;h.queue=0;h.passives.set('vigor',5);r.recalcMods(h);h.duoDefer={};r.grantOffer(h);}
 if(m.cmd==='down'){h.downsBy={spitter:2};}
+if(m.cmd==='relicoffer'){r.enemies=[];h.queue=0;h.offer=m.ids.map(id=>r.relicCard(h,id));r.sendOffer(h);}
+if(m.cmd==='pickup'){r.takeRelic(h,m.id);r.removeRelic(h,m.id,true);const g=r.relicDrops.at(-1);g.x=h.x;g.y=h.y;g.allyAt=0;r.updateRelicDrops();}
 const pend=r.relicDrops?.length??0;
-process.send({request:m.request,st:h.st,relics:[...h.relics],uses:{...h.relicUses},ward:h.ward,wardMax:h.wardMax,drops:pend,salts:r.salts?.length??0,camps:r.camps?.length??0,
+process.send({request:m.request,st:h.st,relics:[...h.relics],uses:{...h.relicUses},ward:h.ward,wardMax:h.wardMax,drops:pend,epoch:h.offerEpoch,salts:r.salts?.length??0,camps:r.camps?.length??0,
  inside:r.salts?.length?r.enemies.filter(e=>Math.hypot(e.x-r.salts[0].x,e.y-r.salts[0].y)<r.salts[0].r-1).length:null,
  marked:r.enemies.filter(e=>e.markT>r.time).length,offer:(h.offer??[]).map(c=>({kind:c.kind,id:c.id,swap:c.swap?.map(x=>x.id),item:c.item}))});});
 await import(${JSON.stringify(root + 'app/server/server.js')});`;
@@ -139,6 +142,35 @@ try {
 		row.awakenVw = await vw();
 		await p.screenshot({ path: path.join(out, `${label}-6-awaken.png`) });
 
+		// 6. An item picked up under an open offer: Тотем fits a belt of one item, then Камертон lands in the belt.
+		await ipc('give', code, { ids: ['cloak'] });
+		const open = await ipc('relicoffer', code, { ids: ['salt', 'totem'] });
+		await p.waitForFunction((e) => __nh.game.offer?.offerEpoch === e && !document.querySelector('#levelup').hidden, open.epoch);
+		const totemCard = () => p.locator('#levelup-cards .card-relic', { hasText: 'Тотем' });
+		await totemCard().waitFor({ state: 'visible' });
+		row.pickupBefore = { epoch: open.epoch, tag: await totemCard().evaluate((b) => b.tagName) };
+		const picked = await ipc('pickup', code, { id: 'tuning' });
+		await p.waitForFunction((e) => __nh.game.offer?.offerEpoch === e, picked.epoch);
+		await totemCard().locator('button', { hasText: 'Камертон' }).waitFor({ state: 'visible' });
+		await p.waitForTimeout(400);
+		row.pickupAfter = { relics: picked.relics, epoch: picked.epoch, buttons: await totemCard().locator('button').allInnerTexts() };
+		await p.screenshot({ path: path.join(out, `${label}-7-pickup-cards.png`) });
+		// A tap on the old card arrives with the old epoch: refused, the current choice comes back.
+		const totemIdx = picked.offer.findIndex((c) => c.id === 'totem');
+		await p.evaluate(([i, e]) => __nh.net.send({ t: 'pick', i, offerEpoch: e }), [totemIdx, open.epoch]);
+		await p.waitForTimeout(500);
+		row.stale = await ipc('state', code);
+		row.staleOpen = await p.evaluate(() => !document.querySelector('#levelup').hidden && !!__nh.game.offer);
+		// The new swap: Тотем in place of Камертон, applied once even after a repeated tap.
+		const swapBtn = totemCard().locator('button', { hasText: 'Камертон' });
+		if (label === 'desktop') await swapBtn.click(); else await swapBtn.tap();
+		await p.waitForFunction(() => document.querySelector('#levelup').hidden);
+		await p.evaluate(([i, e]) => __nh.net.send({ t: 'pick', i, drop: 'tuning', offerEpoch: e }), [totemIdx, picked.epoch]);
+		await p.waitForTimeout(500);
+		row.swapped = await ipc('state', code);
+		row.pickupVw = await vw();
+		await p.screenshot({ path: path.join(out, `${label}-8-pickup-swapped.png`) });
+
 		rows.push(row);
 		assert.ok(row.cards.length >= 1, 'item cards in the chest');
 		for (const c of row.cards) {
@@ -158,11 +190,21 @@ try {
 		assert.ok(row.awaken.offer.some((c) => c.kind === 'evo' && c.id === 'bastion' && c.item), 'the awakening card');
 		assert.match(row.evoText, /пробуждение предмета/i);
 		assert.equal(row.awakenVw[1] > row.awakenVw[0], false);
+		assert.equal(row.pickupBefore.tag, 'BUTTON', 'Тотем fits before the pickup: one tap');
+		assert.deepEqual(row.pickupAfter.relics.sort(), ['cloak', 'tuning']);
+		assert.ok(row.pickupAfter.epoch > row.pickupBefore.epoch, 'a new offer epoch');
+		assert.ok(row.pickupAfter.buttons.some((t) => /Каменная накидка/.test(t)) && row.pickupAfter.buttons.some((t) => /Камертон/.test(t)), 'the card names both swap targets');
+		assert.deepEqual(row.stale.relics.sort(), ['cloak', 'tuning'], 'the stale tap changes nothing');
+		assert.equal(row.stale.epoch, row.pickupAfter.epoch);
+		assert.ok(row.staleOpen, 'the current choice stays open after the stale tap');
+		assert.deepEqual(row.swapped.relics.sort(), ['cloak', 'totem'], 'Тотем in place of Камертон, once');
+		assert.equal(row.swapped.offer.length, 0, 'the offer is closed');
+		assert.equal(row.pickupVw[1] > row.pickupVw[0], false);
 		assert.deepEqual(errors, []);
 		await ctx.close();
 	}
 	fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify({ head: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(), node: process.version, rows }, null, 2));
-	console.log('PASS swap cards, dropped item, salt, camp, lantern, ward, awakening on 1280×800 and 320×568');
+	console.log('PASS swap cards, dropped item, salt, camp, lantern, ward, awakening, pickup under an open offer on 1280×800 and 320×568');
 } finally {
 	await browser?.close();
 	child.kill();
