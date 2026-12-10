@@ -1,0 +1,805 @@
+// #139/#432 «Лавка Свечника»: the wallet of огарки (🕯), the Candler's bundles and the weekday board («будники»), the
+// shop dialog (counter, shelf, journal), the opening scene, the player's line (sign, nickname, plate) in the lobby, the
+// chat and the results, and the «Огарки»/«Будники» block of the results. A portal user's state is kept by the server
+// (prog); a guest's lives in this browser (nh.og) with the same rules (shared/bundles.js, shared/budniki.js).
+// Interface layer only: bundles, seals, tablets, the candle and signs are Codex pixel art from the atlases.
+import {
+	SHOP_ITEMS, SHOP_SLOTS, SLOT_NAMES, shopItem, sanitizeOwned, sanitizeWear, emptyWear, utcDay, ogWord, wearItem,
+	shopError, payDay, sanitizeOgDay, OG_DAY_CAP,
+} from '/shared/shop.js';
+import { SHOP_BOARD_FILE, shopCellStyle } from '/shared/shop-atlas.js';
+import { bundleCellStyle } from '/shared/bundles-atlas.js';
+import {
+	RARITY, RARITY_ORDER, BUNDLE_PRICE, oddsFor, openBundle, buyBundle, receive, sanitizePity, sanitizeJournal, shelfCount,
+	caseWord, emptyPity,
+} from '/shared/bundles.js';
+import {
+	ensureBoard, applyRun, swapSlot, budText, budProgress, sanitizeBudState, mainMode, isWeekday, SEALS_PER_CASE,
+} from '/shared/budniki.js';
+
+const CONFIRM_MS = 3000;
+const TABS = [['counter', 'Прилавок'], ['shelf', 'Полка'], ['journal', 'Журнал']];
+const WHERE = { title: 'лобби · чат · итоги', sign: 'лобби · чат · итоги', plate: 'лобби · итоги' };
+const DOW = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+
+function mk(doc, tag, cls, text) {
+	const n = doc.createElement(tag);
+	if (cls) n.className = cls;
+	if (text !== undefined) n.textContent = text;
+	return n;
+}
+
+// A pixel picture from the shop atlas (the coin or a sign), size 16 or 32.
+export function shopIcon(key, size = 16, doc = document) {
+	const n = mk(doc, 'span', `shop-ico shop-ico-${size}`);
+	Object.assign(n.style, shopCellStyle(key));
+	n.setAttribute('aria-hidden', 'true');
+	if (key === 'coin:0') n.classList.add('shop-coin');
+	if (key === 'sign:raven0') n.classList.add('shop-raven');
+	return n;
+}
+
+// A pixel picture from the bundles atlas (bundle, seal, flame, tablet, candle), size 16, 32 or 64.
+export function bundleIcon(key, size = 32, doc = document) {
+	const n = mk(doc, 'span', `bnd-ico bnd-ico-${size}`);
+	Object.assign(n.style, bundleCellStyle(key));
+	n.setAttribute('aria-hidden', 'true');
+	n.dataset.cell = key;
+	return n;
+}
+
+// One seal of the three towards a bundle: an earned one in wax, a missing one as a faint imprint.
+function sealIcon(earned, doc) {
+	const n = bundleIcon('seal:candle', 16, doc);
+	if (!earned) n.classList.add('off');
+	return n;
+}
+
+// The player's line in the lobby, the chat and the results: a sign before the name, a nickname after it, a plate behind.
+// nameEl is the element holding the name; line gets the plate class (null — no plate, e.g. the chat).
+export function decorateName(nameEl, wear, line = null, doc = document) {
+	const w = sanitizeWear(wear);
+	const sign = shopItem(w.sign), title = shopItem(w.title), plate = shopItem(w.plate);
+	if (sign) {
+		const ico = shopIcon(sign.cell, 16, doc);
+		ico.title = 'Знак: ' + sign.name;
+		nameEl.before(ico);
+	}
+	if (title) {
+		const t = mk(doc, 'span', 'shop-title' + (title.legend ? ' legend' : ''), title.name);
+		t.title = 'Прозвище из свёртка Свечника';
+		nameEl.after(t);
+	}
+	if (line && plate) {
+		line.classList.add('shop-plate', 'plate-' + plate.id);
+		line.title = 'Табличка: ' + plate.name;
+	}
+}
+
+// Text with the pixel coin in place of «🕯» (the label stays readable for screen readers through aria-label).
+function coinText(node, text, doc) {
+	const parts = String(text).split('🕯');
+	node.replaceChildren();
+	parts.forEach((part, i) => {
+		if (part) node.append(doc.createTextNode(part));
+		if (i < parts.length - 1) node.append(shopIcon('coin:0', 16, doc));
+	});
+	return node;
+}
+
+const reducedMotion = (win) => !!win.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+export function dayTitle(day) {
+	const d = new Date(day + 'T00:00:00Z');
+	return Number.isNaN(+d) ? '' : `${DOW[d.getUTCDay()]}, ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+}
+
+// How a thing of a bundle looks: a sign as itself, a nickname or a plate on a line with the player's name.
+export function itemPreview(it, name, doc = document, size = 32) {
+	const box = mk(doc, 'div', 'shop-prev');
+	if (!it) return box;
+	if (it.slot === 'sign') {
+		box.append(shopIcon(it.cell, size, doc));
+		return box;
+	}
+	const line = mk(doc, 'div', 'shop-line');
+	const n = mk(doc, 'span', 'shop-line-name', name || 'Вы');
+	line.append(n);
+	box.append(line);
+	decorateName(n, { [it.slot]: it.id }, line, doc);
+	return box;
+}
+
+// The weekday board as tablets: used by the shop counter, the lobby and the results. Icons, numbers and states
+// instead of sentences (DESIGN.md «Интерфейс без пояснений»): the explanation is in the title on hover/long press.
+const WHERE_ICON = { portal: ['👥', 'Общий для всего портала сегодня'], personal: ['👤', 'Личный'], mine: ['👤', 'Про вашего героя'] };
+export function renderBoard(root, bag, { day, compact = false, onSwap = null, doc = document } = {}) {
+	root.replaceChildren();
+	const b = bag?.bud;
+	const mode = mainMode(bag?.hist);
+	const head = mk(doc, 'div', 'bud-head');
+	const allDone = !!b && b.slots.every((s) => s.done);
+	const candle = bundleIcon(allDone || !b ? 'candle:off' : 'candle:on', 32, doc);
+	head.append(candle);
+	const title = mk(doc, 'div', 'bud-title');
+	title.append(mk(doc, 'b', '', 'Будники'), mk(doc, 'span', 'muted small', ' · ' + dayTitle(day)));
+	head.append(title);
+	if (b?.rested && !allDone) {
+		const rest = mk(doc, 'span', 'bud-rest', '×2');
+		rest.title = 'Отдых у костра: сегодня каждый будник даёт 2 печати';
+		head.append(rest);
+	}
+	root.append(head);
+	root.classList.toggle('bud-done', allDone);
+	if (!isWeekday(day)) {
+		const off = mk(doc, 'p', 'bud-note', 'Выходной');
+		off.title = 'В выходные будников нет. Огарки начисляются как обычно.';
+		root.append(off);
+		return;
+	}
+	if (!b) {
+		root.append(mk(doc, 'p', 'bud-note muted', '…'));
+		return;
+	}
+	const ul = mk(doc, 'ul', 'bud-list');
+	b.slots.forEach((s, i) => {
+		const li = mk(doc, 'li', 'bud-row' + (s.done ? ' done' : ''));
+		li.append(bundleIcon(s.done ? 'tablet:done' : 'tablet:open', 32, doc));
+		const txt = mk(doc, 'span', 'bud-text');
+		txt.append(mk(doc, 'span', '', budText(s, mode)));
+		const pr = budProgress(s, mode);
+		if (pr && !s.done) txt.append(mk(doc, 'span', 'bud-prog small', pr));
+		li.append(txt);
+		if (!compact) {
+			const [ico, tip] = WHERE_ICON[s.where] ?? WHERE_ICON.personal;
+			const w = mk(doc, 'span', 'bud-where', ico);
+			w.title = tip;
+			w.setAttribute('aria-label', tip);
+			li.append(w);
+		}
+		if (s.done) li.append(mk(doc, 'span', 'bud-ok', '✓'));
+		else if (onSwap && i > 0 && !b.swap && !allDone) {
+			const sw = mk(doc, 'button', 'btn btn-ghost btn-small bud-swap', '↻');
+			sw.type = 'button';
+			sw.title = 'Заменить (одна бесплатная замена в день)';
+			sw.setAttribute('aria-label', 'Заменить будник');
+			sw.addEventListener('click', () => onSwap(i));
+			li.append(sw);
+		}
+		ul.append(li);
+	});
+	root.append(ul);
+	if (allDone) root.append(mk(doc, 'p', 'bud-closed', 'На сегодня всё'));
+}
+
+// Three seals towards a bundle as pictures only; the count is for screen readers and the tooltip.
+function sealRow(n, cls, doc) {
+	const row = mk(doc, 'div', cls);
+	for (let k = 0; k < SEALS_PER_CASE; k++) row.append(sealIcon(k < n, doc));
+	const label = `Печати ${n} из ${SEALS_PER_CASE}: три печати — свёрток`;
+	row.title = label;
+	row.setAttribute('role', 'img');
+	row.setAttribute('aria-label', label);
+	return row;
+}
+
+// The «Огарки» block of the results, and under it what the run did to the weekday board.
+export function renderOgBlock(root, og, { balance = null, bud = null, day = utcDay(), onShop = null, sound = null, win = window, doc = document, timers = { set: (fn, ms) => setTimeout(fn, ms) } } = {}) {
+	root.replaceChildren();
+	root.hidden = !og || !Array.isArray(og.lines);
+	if (root.hidden) return;
+	const head = mk(doc, 'div', 'og-head');
+	const total = mk(doc, 'b', 'og-total', '+0');
+	head.append(shopIcon('coin:0', 32, doc), mk(doc, 'span', 'og-title', 'Огарки'), total);
+	root.append(head);
+	const ul = mk(doc, 'ul', 'og-lines');
+	root.append(ul);
+	const n = Math.max(0, og.n | 0);
+	const instant = reducedMotion(win);
+	const rows = og.lines.map((l) => {
+		const li = mk(doc, 'li', l.v > 0 ? '' : 'og-zero');
+		li.append(mk(doc, 'span', '', l.label), mk(doc, 'b', '', l.v > 0 ? `+${l.v}` : l.v < 0 ? String(l.v) : ''));
+		return li;
+	});
+	const budBox = bud ? budResults(bud, day, doc) : null;
+	const foot = mk(doc, 'div', 'og-foot');
+	if (balance !== null) foot.append(coinText(mk(doc, 'span', 'og-bal'), `Всего: ${balance} 🕯`, doc));
+	if (onShop) {
+		const b = mk(doc, 'button', 'btn btn-small', 'В лавку');
+		b.type = 'button';
+		b.addEventListener('click', () => onShop());
+		foot.append(b);
+	}
+	if (budBox) root.append(budBox);
+	root.append(foot);
+	if (instant) {
+		ul.append(...rows);
+		total.textContent = `+${n}`;
+		return;
+	}
+	// 0.4 s after the results, a line every 180 ms with a rising «тинь», then the total counts up in 0.8 s.
+	rows.forEach((li, i) => timers.set(() => {
+		ul.append(li);
+		li.classList.add('og-in');
+		if (og.lines[i].v > 0) sound?.ogLine?.(i);
+	}, 400 + i * 180));
+	const start = 400 + rows.length * 180;
+	const steps = 16;
+	for (let s = 1; s <= steps; s++) {
+		timers.set(() => {
+			total.textContent = `+${Math.round((n * s) / steps)}`;
+			if (s === steps && n > 0) {
+				sound?.ogTotal?.();
+				head.classList.add('og-done');
+				if (bud?.done?.length) sound?.budSeal?.();
+			}
+		}, start + s * 50);
+	}
+}
+
+// «Будники» on the results: the closed tasks of this run, seals and a bundle.
+function budResults(bud, day, doc) {
+	const box = mk(doc, 'div', 'bud-res');
+	const head = mk(doc, 'div', 'bud-res-head');
+	head.append(bundleIcon('tablet:done', 32, doc), mk(doc, 'b', '', 'Будники'));
+	box.append(head);
+	const mode = mainMode(bud.hist);
+	const ul = mk(doc, 'ul', 'og-lines');
+	for (const i of bud.done ?? []) {
+		const s = bud.slots?.[i];
+		if (!s) continue;
+		const li = mk(doc, 'li', 'bud-res-row');
+		const val = mk(doc, 'b', '');
+		for (let k = 0; k < (bud.rested ? 2 : 1); k++) val.append(sealIcon(true, doc));
+		val.title = bud.rested ? '2 печати (отдых)' : 'Печать';
+		li.append(mk(doc, 'span', '', '✓ ' + budText(s, mode)), val);
+		ul.append(li);
+	}
+	if (!bud.done?.length) {
+		const open = (bud.slots ?? []).filter((s) => !s.done);
+		if (open.length) {
+			const li = mk(doc, 'li', 'og-zero');
+			li.append(mk(doc, 'span', '', budText(open[0], mode)), mk(doc, 'b', '', budProgress(open[0], mode)));
+			ul.append(li);
+		}
+	}
+	box.append(ul);
+	const foot = mk(doc, 'div', 'bud-res-seals');
+	foot.append(sealRow(bud.seals ?? 0, 'seal-row', doc));
+	const done = (bud.slots ?? []).filter((s) => s.done).length;
+	const tally = mk(doc, 'span', 'small', `${done}/3`);
+	tally.title = 'Будники дня';
+	foot.append(tally);
+	box.append(foot);
+	if (bud.cases > 0) {
+		const ready = mk(doc, 'p', 'bud-res-ready');
+		ready.append(bundleIcon('bundle:0', 32, doc), mk(doc, 'b', '', `+${bud.cases}`));
+		ready.title = 'Новый свёрток: вскройте у костра в лобби или в лавке';
+		if (bud.closed) ready.append(mk(doc, 'span', 'muted small', 'На сегодня всё'));
+		box.append(ready);
+	} else if (bud.closed) box.append(mk(doc, 'p', 'bud-res-ready', 'На сегодня всё'));
+	return box;
+}
+
+// «?» with the rules: a <details> opens by touch, by Tab + Enter/Space and closes the same way. The scene is redrawn on
+// every circle update, so the open state and the focus of each tip survive the redraw.
+const tipState = new Map(); // key -> {open, focus}
+export function rulesTip(doc, key, label, text) {
+	const st = tipState.get(key) ?? { open: false, focus: false };
+	const d = mk(doc, 'details', 'rules-tip');
+	if (st.open) d.open = true;
+	const sum = mk(doc, 'summary', '', '?');
+	sum.setAttribute('aria-label', label);
+	d.append(sum, mk(doc, 'p', 'small', text));
+	d.addEventListener('toggle', () => tipState.set(key, { ...(tipState.get(key) ?? {}), open: d.open }));
+	sum.addEventListener('focus', () => tipState.set(key, { open: d.open, focus: true }));
+	sum.addEventListener('blur', () => tipState.set(key, { open: d.open, focus: false }));
+	if (st.focus) queueMicrotask(() => sum.isConnected && sum.focus());
+	return d;
+}
+
+// The opening scene: one bundle (alone) or the circle's bundles. Each bundle opens at once into its rarity — no drum,
+// no slow-down before a rare one (calm.md rule 6); prefers-reduced-motion shows the result at once.
+// bundles: [{name, content: {r, id|og}, mine, taken}], pick: null | {can(i), chosen, onPick(i), endsAt}.
+export function renderScene(root, { title, bundles, pick = null, getName = () => '', onClose = null, sound = null, win = window, doc = document, timers = { set: (fn, ms) => setTimeout(fn, ms) }, now = () => Date.now() }) {
+	root.replaceChildren();
+	root.hidden = false;
+	root.classList.remove('shake');
+	// A modal <dialog>: the scene stays above the shop and the lobby, which are modal dialogs themselves.
+	if (typeof root.showModal === 'function' && !root.open) root.showModal();
+	const instant = reducedMotion(win);
+	const panel = mk(doc, 'div', 'bscene-panel');
+	panel.setAttribute('role', 'dialog');
+	panel.setAttribute('aria-label', title);
+	panel.append(mk(doc, 'h2', 'bscene-title', title));
+	const row = mk(doc, 'div', 'bscene-row');
+	const cards = bundles.map((b, i) => {
+		const c = mk(doc, 'div', `bscene-card r-${b.content.r}` + (instant ? ' shown' : ''));
+		const stage = mk(doc, 'div', 'bscene-stage');
+		const flame = bundleIcon('flame:' + b.content.r, 64, doc);
+		flame.classList.add('bscene-flame');
+		const pack = bundleIcon('bundle:0', 64, doc);
+		pack.classList.add('bscene-pack');
+		stage.append(flame, pack);
+		c.append(stage);
+		const r = RARITY[b.content.r];
+		const lab = mk(doc, 'span', 'bscene-rarity');
+		lab.append(bundleIcon('seal:' + b.content.r, 16, doc), doc.createTextNode(' ' + r.name));
+		c.append(lab);
+		const it = shopItem(b.content.id);
+		const what = mk(doc, 'div', 'bscene-what');
+		if (it) what.append(itemPreview(it, getName(), doc), mk(doc, 'b', 'bscene-name', it.name), mk(doc, 'span', 'muted small', SLOT_NAMES[it.slot]));
+		else what.append(coinText(mk(doc, 'b', 'bscene-name'), `+${b.content.og} 🕯`, doc), mk(doc, 'span', 'muted small', 'Всё собрано'));
+		c.append(what);
+		if (b.name) c.append(mk(doc, 'span', 'bscene-owner muted small', b.mine ? 'ваш свёрток' : `свёрток: ${b.name}`));
+		if (pick) {
+			const btn = mk(doc, 'button', 'btn btn-small bscene-pick');
+			btn.type = 'button';
+			const can = pick.can(i);
+			btn.textContent = pick.chosen === i ? 'Выбрано ✓' : can === true ? 'Взять' : can;
+			if (can !== true || pick.chosen !== null) btn.disabled = true;
+			if (pick.chosen === i) c.classList.add('chosen');
+			btn.addEventListener('click', () => pick.onPick(i));
+			c.append(btn);
+		}
+		if (b.taken?.length) c.append(mk(doc, 'span', 'bscene-taken small', 'взяли: ' + b.taken.join(', ')));
+		row.append(c);
+		return c;
+	});
+	panel.append(row);
+	if (pick?.endsAt) {
+		const left = Math.max(0, pick.endsAt - now());
+		const bar = mk(doc, 'div', 'bscene-time');
+		const fill = mk(doc, 'span', 'bscene-time-fill');
+		fill.style.animationDuration = `${left}ms`;
+		bar.append(fill);
+		bar.setAttribute('aria-hidden', 'true');
+		const hint = mk(doc, 'div', 'bscene-hint muted small');
+		hint.append(mk(doc, 'span', '', pick.chosen === null ? 'Выберите одну вещь' : 'Ждём остальных…'),
+			rulesTip(doc, 'circle-pick', 'Правила выбора', 'Можно взять вещь из любого свёртка круга — это копия, у хозяина ничего не пропадает. Не успели — достаётся вещь из своего свёртка.'));
+		panel.append(hint, bar);
+	}
+	if (onClose) {
+		const close = mk(doc, 'button', 'btn btn-primary bscene-close', 'Готово');
+		close.type = 'button';
+		close.addEventListener('click', () => onClose());
+		panel.append(close);
+	}
+	root.append(panel);
+	if (instant) return;
+	// 0–0.3 s the twine burns (frames 1–2), 0.3 s the flame of the rarity shows at once on every bundle, 1.0 s the thing.
+	const frame = (k) => cards.forEach((c) => {
+		const p = c.querySelector('.bscene-pack');
+		if (p) Object.assign(p.style, bundleCellStyle('bundle:' + k));
+	});
+	timers.set(() => frame(1), 120);
+	timers.set(() => frame(2), 260);
+	timers.set(() => {
+		frame(3);
+		cards.forEach((c) => c.classList.add('lit'));
+	}, 340);
+	timers.set(() => cards.forEach((c) => c.classList.add('shown')), 1000);
+	if (bundles.some((b) => ['flame', 'star'].includes(b.content.r))) timers.set(() => root.classList.add('shake'), 1600);
+	timers.set(() => root.classList.remove('shake'), 1800);
+	sound?.bundleOpen?.(bundles.map((b) => b.content.r));
+}
+
+export function closeScene(root) {
+	if (!root) return;
+	root.hidden = true;
+	if (root.open && typeof root.close === 'function') root.close();
+	root.replaceChildren();
+}
+
+// The wallet, the bundles, the board and the shop dialog. store: localStorage-like {get, set}; sound: Sound; toast(text).
+export function setupShop({ net, store, sound = null, toast = () => {}, getName = () => '', inRun = () => false, inCircle = () => false, now = () => Date.now(), doc = document, win = window, timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) } }) {
+	const $ = (id) => doc.getElementById(id);
+	const dialog = $('shop');
+	const scene = $('bundle-scene');
+	const guestId = () => {
+		let id = store.get('nh.gid');
+		if (!id) {
+			id = 'g:' + Math.random().toString(36).slice(2, 12);
+			store.set('nh.gid', id);
+		}
+		return id;
+	};
+	const readGuest = () => {
+		try {
+			const raw = JSON.parse(store.get('nh.og') || '{}') || {};
+			const own = sanitizeOwned(raw.own);
+			return {
+				og: Math.max(0, Math.floor(+raw.og || 0)), own, wear: sanitizeWear(raw.wear, own),
+				cases: Math.max(0, Math.min(999, Math.floor(+raw.cases || 0))), pity: sanitizePity(raw.pity), jr: sanitizeJournal(raw.jr),
+				ogDay: sanitizeOgDay(raw.ogDay), ...sanitizeBudState(raw),
+			};
+		} catch {
+			return { og: 0, own: [], wear: emptyWear(), cases: 0, pity: emptyPity(), jr: [], ogDay: null, ...sanitizeBudState(null) };
+		}
+	};
+	const st = { srv: false, w: readGuest(), tab: 'counter', confirm: null, confirmTimer: null, pending: null };
+	const listeners = new Set();
+	const today = () => utcDay(now());
+	const saveGuest = () => { if (!st.srv) store.set('nh.og', JSON.stringify(st.w)); };
+	// A guest's board of today is made in the browser by the same seeded code.
+	const guestBoard = () => {
+		if (st.srv) return;
+		const had = st.w.bud?.day;
+		ensureBoard(st.w, today(), guestId());
+		if (st.w.bud?.day !== had) saveGuest();
+	};
+
+	function changed() {
+		guestBoard();
+		for (const b of doc.querySelectorAll('[data-shop-balance]')) b.textContent = String(st.w.og);
+		for (const b of doc.querySelectorAll('[data-shop-cases]')) {
+			b.textContent = String(st.w.cases);
+			b.parentElement?.classList.toggle('has-cases', st.w.cases > 0);
+		}
+		for (const b of doc.querySelectorAll('[data-open-shop]')) b.setAttribute('aria-label', `Лавка Свечника: ${st.w.og} ${ogWord(st.w.og)}, ${st.w.cases} ${caseWord(st.w.cases)}`);
+		if (dialog?.open) render();
+		for (const fn of listeners) fn(api.wear(), api.bag());
+	}
+
+	// --- dialog ---
+
+	function tabButton(id, label) {
+		const b = mk(doc, 'button', 'shop-tab', label);
+		b.type = 'button';
+		b.id = 'shop-tab-' + id;
+		b.setAttribute('role', 'tab');
+		b.setAttribute('aria-controls', 'shop-panel');
+		b.setAttribute('aria-selected', String(st.tab === id));
+		b.tabIndex = st.tab === id ? 0 : -1;
+		b.addEventListener('click', () => { st.tab = id; render(); $('shop-tab-' + id)?.focus(); });
+		b.addEventListener('keydown', (e) => {
+			const i = TABS.findIndex(([t]) => t === id);
+			const next = e.key === 'ArrowRight' ? TABS[(i + 1) % TABS.length] : e.key === 'ArrowLeft' ? TABS[(i + TABS.length - 1) % TABS.length] : null;
+			if (!next) return;
+			e.preventDefault();
+			st.tab = next[0];
+			render();
+			$('shop-tab-' + next[0])?.focus();
+		});
+		return b;
+	}
+
+	// The counter: the stack of bundles, the seals, a bundle for огарки, the board and the odds of the next bundle.
+	function counter() {
+		const box = mk(doc, 'div', 'shop-counter');
+		const stack = mk(doc, 'div', 'counter-stack');
+		const pile = mk(doc, 'div', 'counter-pile' + (st.w.cases > 0 ? '' : ' empty'));
+		for (let k = 0; k < Math.min(3, Math.max(1, st.w.cases)); k++) pile.append(bundleIcon('bundle:0', 64, doc));
+		stack.append(pile);
+		const info = mk(doc, 'div', 'counter-info');
+		info.append(mk(doc, 'b', 'counter-count', `${st.w.cases} ${caseWord(st.w.cases)}`));
+		info.append(sealRow(st.w.seals, 'counter-seals', doc));
+		const acts = mk(doc, 'div', 'counter-acts');
+		const open = mk(doc, 'button', 'btn btn-primary', st.pending === 'open' ? 'Вскрываем…' : 'Вскрыть свёрток');
+		open.type = 'button';
+		open.disabled = !(st.w.cases > 0) || st.pending === 'open';
+		open.addEventListener('click', () => openOne());
+		const buy = mk(doc, 'button', 'btn btn-small counter-buy');
+		buy.type = 'button';
+		const short = Math.max(0, BUNDLE_PRICE - st.w.og);
+		coinText(buy, st.confirm === 'buy' ? `Точно? ${BUNDLE_PRICE} 🕯` : short > 0 ? `Свёрток за ${BUNDLE_PRICE} 🕯 · не хватает ${short}` : `Свёрток за ${BUNDLE_PRICE} 🕯`, doc);
+		buy.setAttribute('aria-label', `Свёрток за ${BUNDLE_PRICE} ${ogWord(BUNDLE_PRICE)}${short > 0 ? `, не хватает ${short}` : ''}`);
+		if (short > 0) buy.setAttribute('aria-disabled', 'true');
+		buy.addEventListener('click', () => pressBuy(short));
+		acts.append(open, buy);
+		info.append(acts);
+		if (inCircle()) {
+			const fire = mk(doc, 'p', 'muted small', '🔥 у костра');
+			fire.title = 'Ваш свёрток лежит у костра в лобби';
+			info.append(fire);
+		}
+		stack.append(info);
+		box.append(stack);
+		const board = mk(doc, 'div', 'shop-bud');
+		renderBoard(board, st.w, { day: today(), onSwap: swap, doc });
+		box.append(board, odds());
+		return box;
+	}
+
+	// The odds: one row per rarity with its guarantee as a number («≤4»); the rules are behind «?».
+	function odds() {
+		const box = mk(doc, 'div', 'shop-odds');
+		box.append(mk(doc, 'h3', 'shop-odds-title', 'Шансы'));
+		const o = oddsFor(st.w);
+		const count = shelfCount(st.w.own);
+		const tbl = mk(doc, 'ul', 'odds-list');
+		const pity = { flame: o.flameIn, star: o.starIn };
+		for (const r of RARITY_ORDER) {
+			const c = count[r];
+			const li = mk(doc, 'li', 'odds-row r-' + r + (o.odds[r] ? '' : ' off'));
+			li.append(bundleIcon('seal:' + r, 16, doc), mk(doc, 'span', 'odds-name', RARITY[r].name));
+			if (pity[r] !== undefined && pity[r] !== null) {
+				const g = mk(doc, 'span', 'odds-pity', `≤${pity[r]}`);
+				g.title = `${RARITY[r].name}${r === 'flame' ? ' или выше' : ''} — не позже чем через ${pity[r]} ${caseWord(pity[r])}`;
+				li.append(g);
+			}
+			li.append(mk(doc, 'b', 'odds-pct', `${String(o.odds[r]).replace('.', ',')} %`));
+			const have = mk(doc, 'span', 'odds-have muted small', c ? `${c.have}/${c.of}` : '🔒');
+			have.title = c ? 'Собрано на полке' : 'Вещей этой редкости пока нет';
+			li.append(have);
+			tbl.append(li);
+		}
+		box.append(tbl);
+		const more = mk(doc, 'details', 'odds-more');
+		const sum = mk(doc, 'summary', 'small', '?');
+		sum.setAttribute('aria-label', 'Как устроены шансы');
+		more.append(sum);
+		const g = mk(doc, 'ul', 'odds-notes small');
+		const add = (t) => g.append(mk(doc, 'li', '', t));
+		add('Свёрток всегда приносит вещь, которой у вас нет; шанс собранной редкости уходит в соседнюю.');
+		add('≤N — гарантия: эта редкость придёт не позже чем через N свёртков.');
+		add('Всё собрано — свёрток возвращает огарки (+15 / 30 / 60 / 150).');
+		add('Свёртки и печати не сгорают. Будники — в будни; пропущенный день копит отдых (×2 печати).');
+		more.append(g);
+		box.append(more);
+		return box;
+	}
+
+	function shelf() {
+		const box = mk(doc, 'div', 'shop-shelf');
+		const mine = mk(doc, 'div', 'shop-mine');
+		const line = mk(doc, 'div', 'shop-line');
+		const name = mk(doc, 'span', 'shop-line-name', getName() || 'Вы');
+		line.append(name);
+		decorateName(name, st.w.wear, line, doc);
+		line.title = 'Так вас видят в лобби, чате и итогах';
+		mine.append(line);
+		box.append(mine);
+		for (const slot of SHOP_SLOTS) {
+			const h = mk(doc, 'h3', 'shelf-slot', SLOT_NAMES[slot]);
+			h.title = 'Видно: ' + WHERE[slot];
+			box.append(h);
+			const grid = mk(doc, 'div', 'shop-grid');
+			for (const it of SHOP_ITEMS.filter((i) => i.slot === slot)) grid.append(card(it));
+			box.append(grid);
+		}
+		return box;
+	}
+
+	function card(it) {
+		const owned = st.w.own.includes(it.id), worn = st.w.wear[it.slot] === it.id;
+		const c = mk(doc, 'div', `shop-card r-${it.rarity}` + (owned ? ' owned' : ' locked') + (it.legend ? ' legend' : ''));
+		c.dataset.item = it.id;
+		c.title = it.text;
+		c.append(itemPreview(it, getName(), doc), mk(doc, 'b', 'shop-name', it.name));
+		const r = mk(doc, 'span', 'shop-where');
+		r.append(bundleIcon('seal:' + it.rarity, 16, doc), doc.createTextNode(' ' + RARITY[it.rarity].name));
+		c.append(r);
+		if (owned) {
+			const b = mk(doc, 'button', 'btn btn-small shop-buy', worn ? 'Надето ✓' : 'Надеть');
+			b.type = 'button';
+			b.dataset.state = worn ? 'worn' : 'owned';
+			b.setAttribute('aria-label', `${it.name}: ${worn ? 'снять' : 'надеть'}`);
+			b.addEventListener('click', () => wear(it.slot, worn ? null : it.id));
+			c.append(b);
+		} else {
+			const lock = mk(doc, 'span', 'shop-lock muted', '🔒');
+			lock.setAttribute('aria-label', 'Ещё не выпала');
+			c.append(lock);
+		}
+		return c;
+	}
+
+	function journal() {
+		const box = mk(doc, 'div', 'shop-journal');
+		if (!st.w.jr.length) {
+			box.append(mk(doc, 'p', 'muted center', '—'));
+			return box;
+		}
+		const ul = mk(doc, 'ul', 'jr-list');
+		for (const e of [...st.w.jr].reverse()) {
+			const li = mk(doc, 'li', 'jr-row');
+			const it = shopItem(e.id);
+			li.append(mk(doc, 'span', 'jr-day muted small', dayTitle(e.d)), bundleIcon('seal:' + e.r, 16, doc), mk(doc, 'span', 'jr-r', RARITY[e.r].name));
+			li.append(it ? mk(doc, 'b', '', it.name) : coinText(mk(doc, 'b', ''), `+${e.og} 🕯`, doc));
+			if (e.by) {
+				const by = mk(doc, 'span', 'muted small', `🔥 ${e.by}`);
+				by.title = `Из свёртка: ${e.by} (Круг у костра)`;
+				li.append(by);
+			}
+			ul.append(li);
+		}
+		box.append(ul);
+		return box;
+	}
+
+	function render() {
+		const tabs = $('shop-tabs');
+		tabs.replaceChildren(...TABS.map(([id, label]) => tabButton(id, label)));
+		$('shop-panel').setAttribute('aria-labelledby', 'shop-tab-' + st.tab);
+		coinText($('shop-balance'), `${st.w.og} 🕯 · ${st.w.cases} ${caseWord(st.w.cases)}`, doc);
+		const used = st.w.ogDay?.day === today() ? st.w.ogDay.n : 0;
+		coinText($('shop-deal'), `${used}/${OG_DAY_CAP} 🕯`, doc);
+		$('shop-deal').title = `Огарков сегодня: ${used} из ${OG_DAY_CAP}`;
+		const note = $('shop-note');
+		note.textContent = st.srv ? '' : '⚠ гость';
+		note.title = st.srv ? '' : 'Свёртки гостя хранятся только в этом браузере. Игроки портала хранят их на сервере.';
+		note.hidden = st.srv;
+		$('shop-mine')?.replaceChildren();
+		const panel = $('shop-panel');
+		panel.replaceChildren(st.tab === 'shelf' ? shelf() : st.tab === 'journal' ? journal() : counter());
+	}
+
+	function open(tab) {
+		if (!dialog) return;
+		if (tab) st.tab = tab;
+		st.confirm = null;
+		render();
+		if (!dialog.open) dialog.showModal();
+	}
+
+	// --- actions ---
+
+	function openOne() {
+		if (!(st.w.cases > 0) || st.pending) return;
+		if (inRun()) { toast(shopError('run'), 'info'); return; }
+		if (inCircle()) { toast(shopError('circle'), 'info'); return; }
+		if (st.srv) {
+			st.pending = 'open';
+			render();
+			net.send({ t: 'open' });
+			return;
+		}
+		const r = openBundle(st.w, today());
+		if (!r.ok) return;
+		saveGuest();
+		changed();
+		showOpened(r.content);
+	}
+
+	function showOpened(content) {
+		if (!scene) return;
+		renderScene(scene, {
+			title: 'Свёрток Свечника', bundles: [{ name: null, content, mine: true }], getName, sound, win, doc, timers, now,
+			onClose: () => closeScene(scene),
+		});
+		scene.querySelector('.bscene-close')?.focus();
+	}
+
+	function pressBuy(short) {
+		if (short > 0) { sound?.ogDeny?.(); return; }
+		if (inRun()) { toast(shopError('run'), 'info'); return; }
+		if (st.confirm !== 'buy') {
+			st.confirm = 'buy';
+			timers.clear(st.confirmTimer);
+			st.confirmTimer = timers.set(() => { if (st.confirm === 'buy') { st.confirm = null; render(); } }, CONFIRM_MS);
+			render();
+			doc.querySelector('.counter-buy')?.focus();
+			return;
+		}
+		st.confirm = null;
+		timers.clear(st.confirmTimer);
+		if (st.srv) {
+			net.send({ t: 'buyCase' });
+			sound?.ogBuy?.();
+			return;
+		}
+		const r = buyBundle(st.w);
+		if (!r.ok) { toast(shopError(r.code, r.need), 'info'); return; }
+		sound?.ogBuy?.();
+		saveGuest();
+		changed();
+	}
+
+	function swap(i) {
+		if (st.srv) {
+			net.send({ t: 'swap', i });
+			return;
+		}
+		if (!swapSlot(st.w, i, today(), guestId()).ok) { toast(shopError('swap'), 'info'); return; }
+		saveGuest();
+		changed();
+	}
+
+	function wear(slot, id) {
+		if (st.srv) {
+			net.send({ t: 'wear', slot, id });
+			return;
+		}
+		if (!wearItem(st.w, slot, id).ok) return;
+		saveGuest();
+		net.send({ t: 'wear', wear: st.w.wear });
+		changed();
+	}
+
+	const api = {
+		open,
+		get srv() { return st.srv; },
+		wallet: () => st.w,
+		bag: () => st.w,
+		wear: () => ({ ...st.w.wear }),
+		day: today,
+		guestId,
+		onWear(fn) { listeners.add(fn); },
+		// `prog` from the server: a portal user's state replaces the guest one; the veteran gift is announced once.
+		prog(msg) {
+			if (!msg.srv || typeof msg.og !== 'number') return;
+			st.srv = true;
+			const own = sanitizeOwned(msg.own);
+			st.w = {
+				og: Math.max(0, msg.og | 0), own, wear: sanitizeWear(msg.wear, own), cases: Math.max(0, msg.cases | 0),
+				pity: sanitizePity(msg.pity), jr: sanitizeJournal(msg.jr), ogDay: sanitizeOgDay(msg.ogDay), ...sanitizeBudState(msg),
+			};
+			if (st.pending === 'open') st.pending = null;
+			if (msg.gift?.n > 0) toast(`За ${msg.gift.runs} прошлых ${msg.gift.runs % 10 === 1 && msg.gift.runs % 100 !== 11 ? 'ночь' : 'ночей'} Свечник отложил вам ${msg.gift.n} 🕯`, 'info');
+			changed();
+		},
+		// The server rolled a bundle opened alone: play exactly that content.
+		opened(msg) {
+			st.pending = null;
+			if (msg?.content) showOpened(msg.content);
+			changed();
+		},
+		// A guest's bundle in the circle: the server rolled it (opened) and the guest received a thing (got).
+		guestBundle(msg) {
+			if (st.srv || !msg) return;
+			if (msg.op === 'opened') st.w.cases = Math.max(0, st.w.cases - 1);
+			if (msg.op === 'got' && msg.content) receive(st.w, msg.content, msg.day || today(), msg.by || null);
+			saveGuest();
+			changed();
+		},
+		// A shop refusal (`err`) while an opening waits: the button comes back.
+		denied() {
+			if (!st.pending) return;
+			st.pending = null;
+			sound?.ogDeny?.();
+			changed();
+		},
+		// `over`: this player's огарки and board for the results. A guest counts them once per runId (the server resends
+		// `over` on reconnect), with the daily cap and the daily challenge once per UTC day; a portal user's come from
+		// the server (og.bal, bud).
+		over(msg, me) {
+			const mine = (Array.isArray(msg.stats) ? msg.stats : []).find((s) => s.pid === me);
+			let og = mine?.og && Array.isArray(mine.og.lines) ? { ...mine.og, lines: [...mine.og.lines] } : null;
+			if (!og) return null;
+			if (st.srv) {
+				if (typeof og.bal === 'number' && og.bal !== st.w.og) { st.w.og = og.bal; changed(); }
+				return { og, balance: typeof og.bal === 'number' ? og.bal : st.w.og, bud: mine.bud ?? null };
+			}
+			const runId = msg.runId != null ? String(msg.runId) : null;
+			const counted = runId && store.get('nh.ogRun') === runId;
+			let bud = null;
+			if (!counted) {
+				const day = today();
+				if (msg.daily && og.n > 0 && store.get('nh.ogDly') === day) {
+					og = { n: 0, lines: [{ k: 'dailyPaid', label: 'Огарки за испытание сегодня уже получены', v: 0 }] };
+				}
+				if (runId) store.set('nh.ogRun', runId);
+				const paid = payDay(st.w, og.n, day);
+				if (paid < og.n) {
+					og.lines.push({ k: 'dayCap', label: `Больше ${OG_DAY_CAP} 🕯 за день Свечник не берёт — отдыхай`, v: paid - og.n });
+					og.n = paid;
+				}
+				if (og.n > 0) {
+					if (msg.daily) store.set('nh.ogDly', day);
+					st.w.og += og.n;
+				}
+				if (mine.bf) {
+					const r = applyRun(st.w, mine.bf, day, guestId());
+					if (r) bud = { ...r, slots: st.w.bud?.slots ?? [], seals: st.w.seals, hist: st.w.hist };
+				}
+				store.set('nh.ogBud', JSON.stringify(bud));
+				saveGuest();
+				changed();
+			} else {
+				try { bud = JSON.parse(store.get('nh.ogBud') || 'null'); } catch { bud = null; }
+			}
+			return { og, balance: st.w.og, bud };
+		},
+	};
+
+	for (const b of doc.querySelectorAll('[data-open-shop]')) b.addEventListener('click', () => open());
+	dialog?.addEventListener('close', () => { st.confirm = null; timers.clear(st.confirmTimer); });
+	const board = $('shop-board');
+	if (board) board.style.backgroundImage = `url(${SHOP_BOARD_FILE})`;
+	changed();
+	return api;
+}
+
+export { SHOP_SLOTS };

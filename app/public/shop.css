@@ -1,0 +1,239 @@
+/* #139 «Лавка Свечника»: огарки, the shop dialog, the player's sign/title/plate and the «Огарки» block of the results.
+   Pixel art comes from the Codex atlas (sprites/shop139.png); everything else is the interface layer.
+   Plates and titles never use player colours (allies are recognised by them), red or pure gold. */
+
+/* Atlas pictures: whole multiples only. */
+.shop-ico {
+	display: inline-block;
+	flex: none;
+	vertical-align: -3px;
+	image-rendering: pixelated;
+	background-repeat: no-repeat;
+}
+.shop-ico-16 { width: 16px; height: 16px; }
+.shop-ico-32 { width: 32px; height: 32px; }
+.shop-coin, .shop-open-coin, .shop-coin-atlas {
+	background-image: url(/sprites/shop139.png);
+	background-size: 1100% 100%;
+	background-position: 0 0;
+	image-rendering: pixelated;
+	animation: shop-coin 0.75s steps(1) infinite;
+}
+.shop-open-coin { display: inline-block; width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px; }
+@keyframes shop-coin {
+	0% { background-position: 0 0; }
+	33% { background-position: 10% 0; }
+	66% { background-position: 20% 0; }
+}
+.shop-raven { animation: shop-raven 1.6s steps(1) infinite; }
+@keyframes shop-raven {
+	0%, 70% { background-position: 90% 0; }
+	75%, 90% { background-position: 100% 0; }
+}
+
+/* A player's line: sign before the name, title after it, plate behind. */
+.shop-title {
+	margin-left: 6px;
+	font-size: 0.8em;
+	font-style: italic;
+	color: #c9bfa8;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.shop-title::before { content: '· '; color: var(--muted); font-style: normal; }
+.shop-title.legend { color: #e8dcc0; text-shadow: 0 0 6px rgba(232, 220, 192, 0.35); animation: shop-glow 3.2s ease-in-out infinite; }
+@keyframes shop-glow { 50% { text-shadow: 0 0 10px rgba(255, 196, 120, 0.45); } }
+.player-list .grow, .shop-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.player-list .grow > span:first-of-type:not(.shop-ico) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-author:has(.shop-ico, .shop-title) { display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: 4px; vertical-align: bottom; }
+.chat-author .shop-title { margin-left: 0; font-weight: 400; }
+
+.shop-plate.plate-p_parchment {
+	background: linear-gradient(90deg, rgba(214, 196, 158, 0.2), rgba(150, 124, 84, 0.1));
+	border-color: rgba(214, 196, 158, 0.4);
+}
+.shop-plate.plate-p_iron {
+	background:
+		radial-gradient(circle at 8px 50%, rgba(200, 205, 220, 0.45) 0 2px, transparent 2.5px),
+		radial-gradient(circle at calc(100% - 8px) 50%, rgba(200, 205, 220, 0.45) 0 2px, transparent 2.5px),
+		repeating-linear-gradient(0deg, rgba(120, 126, 145, 0.16) 0 3px, rgba(70, 74, 90, 0.16) 3px 6px);
+	border-color: rgba(160, 166, 185, 0.45);
+}
+.shop-plate.plate-p_stars {
+	background:
+		radial-gradient(1px 1px at 12% 30%, #e8dcc0, transparent),
+		radial-gradient(1px 1px at 38% 70%, #c5c8dc, transparent),
+		radial-gradient(1.5px 1.5px at 64% 25%, #e8dcc0, transparent),
+		radial-gradient(1px 1px at 86% 60%, #c5c8dc, transparent),
+		linear-gradient(90deg, rgba(28, 30, 52, 0.9), rgba(40, 38, 62, 0.75));
+	border-color: rgba(197, 200, 220, 0.3);
+}
+.shop-plate.plate-p_dawn {
+	background: linear-gradient(90deg, rgba(30, 32, 56, 0.9), rgba(96, 62, 70, 0.55), rgba(220, 150, 90, 0.28), rgba(30, 32, 56, 0.9));
+	background-size: 300% 100%;
+	border-color: rgba(232, 180, 130, 0.45);
+	animation: shop-dawn 9s ease-in-out infinite;
+}
+@keyframes shop-dawn { 0%, 100% { background-position: 0 0; } 50% { background-position: 100% 0; } }
+
+/* Menu and lobby button */
+.shop-open { display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+
+/* Dialog */
+.shop-dialog { max-width: 760px; }
+.shop-head { gap: 10px; }
+.shop-head h2 { flex: 1; min-width: 0; font-size: 1.15rem; }
+.shop-board {
+	flex: none;
+	width: 96px;
+	height: 32px;
+	background-size: 100% 100%;
+	image-rendering: pixelated;
+}
+.shop-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-bottom: 8px; }
+.shop-bal { display: inline-flex; align-items: center; gap: 6px; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.shop-deal { color: #e8dcc0; }
+.shop-deal:empty { display: none; }
+#shop-note { margin: 0 0 8px; }
+.shop-mine { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.shop-mine .shop-line {
+	flex: 1;
+	padding: 8px 12px;
+	background: rgba(255, 255, 255, 0.035);
+	border: 1px solid var(--panel-border);
+	border-radius: 10px;
+}
+.shop-tabs { display: flex; gap: 6px; margin-bottom: 10px; overflow-x: auto; scrollbar-width: none; }
+.shop-tab {
+	flex: none;
+	min-height: 36px;
+	padding: 6px 14px;
+	color: var(--muted);
+	font: inherit;
+	background: rgba(255, 255, 255, 0.04);
+	border: 1px solid var(--panel-border);
+	border-radius: 999px;
+	cursor: pointer;
+}
+.shop-tab[aria-selected="true"] { color: var(--accent); border-color: var(--accent); }
+.shop-tab:focus-visible, .shop-buy:focus-visible, .shop-goal:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.shop-panel > p { margin: 0 0 8px; }
+.shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+.shop-card {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+	padding: 10px;
+	background: rgba(255, 255, 255, 0.035);
+	border: 1px solid var(--panel-border);
+	border-radius: 10px;
+}
+.shop-card.legend { border-color: rgba(232, 220, 192, 0.45); }
+.shop-card.deal { border-color: rgba(255, 183, 77, 0.6); }
+.shop-card.owned { background: rgba(232, 220, 192, 0.06); }
+.shop-card.soon { opacity: 0.75; }
+.shop-card.stamp { animation: shop-stamp 0.2s ease-out; }
+@keyframes shop-stamp { from { transform: scale(1.06); } to { transform: none; } }
+.shop-deal-tag {
+	position: absolute;
+	top: -8px;
+	right: 8px;
+	padding: 1px 6px;
+	font-size: 0.7rem;
+	color: #1b1410;
+	background: #e8b46a;
+	border-radius: 999px;
+}
+.shop-prev { display: flex; align-items: center; justify-content: center; min-height: 40px; }
+.shop-prev .shop-line {
+	width: 100%;
+	padding: 6px 8px;
+	font-size: 0.85rem;
+	background: rgba(255, 255, 255, 0.035);
+	border: 1px solid var(--panel-border);
+	border-radius: 8px;
+	overflow: hidden;
+}
+.shop-line-name { flex: 0 0 auto; max-width: 60%; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shop-line .shop-title, .player-list .shop-title { flex: 0 1 auto; min-width: 0; }
+.shop-buy .shop-ico, .shop-where .shop-ico, .shop-deal .shop-ico, .og-bal .shop-ico { margin-left: 3px; vertical-align: -3px; }
+.pl-head.shop-plate { padding: 6px 10px; border-width: 1px; border-style: solid; border-radius: 10px; }
+.shop-soon-mark { font-size: 1.6rem; color: var(--muted); }
+.shop-name { font-size: 0.95rem; }
+.shop-text { font-size: 0.78rem; color: var(--muted); line-height: 1.3; }
+.shop-where { font-size: 0.72rem; color: var(--muted); margin-top: auto; }
+.shop-buy { width: 100%; min-height: 40px; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shop-buy[data-state="confirm"] { color: #1b1410; background: var(--accent); border-color: var(--accent); animation: shop-pulse 0.8s ease-in-out infinite; }
+.shop-buy[data-state="worn"] { color: var(--ok); border-color: var(--ok); }
+.shop-buy[data-state="short"], .shop-buy[data-state="wait"] { opacity: 0.6; cursor: default; }
+@keyframes shop-pulse { 50% { filter: brightness(1.15); } }
+.shop-goal {
+	align-self: flex-start;
+	padding: 2px 0;
+	color: var(--muted);
+	font: inherit;
+	font-size: 0.75rem;
+	background: none;
+	border: 0;
+	cursor: pointer;
+}
+.shop-goal[aria-pressed="true"] { color: #e8dcc0; }
+
+/* Progress to a price */
+.og-track { display: block; height: 6px; background: rgba(255, 255, 255, 0.08); border-radius: 3px; overflow: hidden; }
+.og-fill { display: block; height: 100%; background: linear-gradient(90deg, #a8977a, #e8dcc0); }
+
+/* Results: «Огарки» */
+.over-og {
+	margin: 0 0 12px;
+	padding: 10px 12px;
+	background: rgba(232, 220, 192, 0.05);
+	border: 1px solid rgba(232, 220, 192, 0.25);
+	border-radius: 12px;
+}
+.og-head { display: flex; align-items: center; gap: 8px; }
+.og-title { flex: 1; font-weight: 700; }
+.og-total { font-size: 1.4rem; font-variant-numeric: tabular-nums; color: #e8dcc0; }
+.og-head.og-done .og-total { animation: shop-stamp 0.3s ease-out; }
+.og-lines { list-style: none; margin: 6px 0; padding: 0; font-size: 0.9rem; }
+.og-lines li { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
+.og-lines li b { font-variant-numeric: tabular-nums; color: #e8dcc0; }
+.og-lines li.og-zero { color: var(--muted); }
+.og-lines li.og-in { animation: og-in 0.25s ease-out; }
+@keyframes og-in { from { opacity: 0; transform: translateX(-6px); } }
+.og-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 0.85rem; }
+.og-bal { color: var(--muted); }
+.og-goal { flex: 1 1 160px; display: flex; flex-direction: column; gap: 3px; }
+.og-goal.ready > span:first-child { color: #e8dcc0; font-weight: 700; }
+
+@media (max-width: 360px) {
+	.lobby-actions .shop-open { flex-basis: 100%; }
+}
+
+@media (max-width: 480px) {
+	.shop-dialog {
+		width: 100vw;
+		max-width: none;
+		height: 100dvh;
+		max-height: none;
+		margin: 0;
+		border-radius: 0;
+		padding: 12px;
+	}
+	.shop-board { width: 48px; height: 16px; }
+	.shop-head h2 { font-size: 1rem; }
+	.shop-mine { flex-direction: column; align-items: stretch; gap: 4px; }
+	.shop-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+	.shop-card { padding: 8px; }
+	.shop-where { display: none; }
+	.shop-text { font-size: 0.72rem; }
+	.shop-buy { font-size: 0.78rem; padding-inline: 4px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.shop-coin, .shop-open-coin, .shop-coin-atlas, .shop-raven, .shop-title.legend, .shop-plate.plate-p_dawn,
+	.shop-buy[data-state="confirm"], .og-lines li.og-in, .shop-card.stamp, .og-head.og-done .og-total { animation: none; }
+}

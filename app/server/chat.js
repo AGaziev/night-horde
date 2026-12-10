@@ -11,7 +11,8 @@ export class Chat {
 	}
 
 	// Author pid and name come from the room, never from the message.
-	accept(pid, name, value, cid) {
+	// #139: wear — the author's title and sign from «Лавка Свечника» at the moment of writing (catalog ids, sanitized by the room).
+	accept(pid, name, value, cid, wear = null) {
 		if (typeof cid !== 'string' || !CHAT_CID.test(cid)) return { error: 'Ошибка отправки', cid: null };
 		const known = this.seen.get(pid)?.get(cid);
 		if (known) return { message: known, duplicate: true };
@@ -25,6 +26,8 @@ export class Chat {
 		if (rate.tokens < 1) return { error: 'Слишком часто', cid };
 		rate.tokens -= 1;
 		const message = { id: this.nextId++, pid, name, text, at: now, cid };
+		if (wear?.sign) message.sign = wear.sign;
+		if (wear?.title) message.title = wear.title;
 		this.log.push(message);
 		if (this.log.length > CHAT.history) this.log.splice(0, this.log.length - CHAT.history);
 		let seen = this.seen.get(pid);
