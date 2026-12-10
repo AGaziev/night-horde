@@ -125,6 +125,18 @@ function groupBlock(c) {
 	// #229: the same clock as the results header (rounded down, capped by the run length).
 	const len = c.len || modeOf(c.mode).seconds;
 	bigTile(box, runClock(c.time || 0, len), `из ${runClock(len)}`);
+	// #156 «Хвост кометы»: how the xp came in — picked up hot, crawled in cooled, or left to the night.
+	if (c.xp) {
+		const [hot, cool, left] = c.xp, all = hot + cool + left;
+		if (all > 0) {
+			const pc = (v) => Math.round((v / all) * 100);
+			const note = el('p', 'res-note res-xp', `Опыт: горячим ${pc(hot)}% · остывшим ${pc(cool)}% · остался в ночи ${pc(left)}%`);
+			note.title = 'Кристалл, который 8 секунд никто не подобрал, остывает и сам ползёт к ближайшему герою. «Остался в ночи» — опыт, который лежал на земле в конце забега.';
+			const wrap = el('div', 'res-group-wrap');
+			wrap.append(box, note);
+			return wrap;
+		}
+	}
 	return box;
 }
 

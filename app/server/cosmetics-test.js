@@ -96,7 +96,7 @@ test('комната показывает облик в лобби, меняет
 	room.handle(1, { t: 'cos', id: 'dawn' });
 	assert.equal(room.members.get(1).cos, 'keeper', 'no change during a run');
 	assert.equal(sent.length, 0);
-	assert.equal(PROTO, 43, 'snapshot protocol is the one from main (#151 wave 2), #19 does not change it');
+	assert.equal(PROTO, 44, 'snapshot protocol is the one from main (#156 cooled gems), #19 does not change it');
 	assert.equal(typeof GAME_VERSION, 'string');
 });
 

@@ -1306,6 +1306,32 @@
       45
     ]
   },
+  "gems_cool": {
+    "file": "gems_cool.png",
+    "cell": [
+      48,
+      48
+    ],
+    "frames": 8,
+    "fps": 0,
+    "anchor": [
+      24,
+      45
+    ]
+  },
+  "gem_spark": {
+    "file": "gem_spark.png",
+    "cell": [
+      16,
+      16
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      8,
+      8
+    ]
+  },
   "prop_tomb": {
     "file": "prop_tomb.png",
     "cell": [

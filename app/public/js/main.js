@@ -722,6 +722,15 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 		case 'peak':
 			ui.banner(`${arg.name}!`, '', BANNER.peak);
 			break;
+		case 'gemcool': {
+			// #156: the first cooled gem of a run, in the first five runs of this browser.
+			const n = +(store.get('nh.coolHint') || 0);
+			if (n < 5) {
+				store.set('nh.coolHint', String(n + 1));
+				ui.toast('Оставленные кристаллы через 8 с ползут к вам. Кружите — и они догонят', 'info');
+			}
+			break;
+		}
 		case 'dawn':
 			// After the Lord's death its own gold banner is already up.
 			if (arg !== 2) ui.banner('Рассвет! Ночь отступила');
@@ -789,7 +798,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			ui.toast(arg > 0 ? 'Луч рассвета поднял павших' : 'Луч рассвета: павших нет', 'info');
 			break;
 		case 'absorb':
-			if (arg > 0) ui.toast('Владыка поглотил орду', 'info');
+			if (arg > 0) ui.toast('Владыка поглотил орду — новый опыт не падает, соберите кристаллы с земли', 'info'); // #156
 			break;
 		case 'lorddie':
 			ui.banner('Владыка повержен!', 'banner-gold');

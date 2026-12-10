@@ -223,6 +223,7 @@ export class Game {
 		this.hurtFlash = 0;
 		this.dawn = null;
 		this.dawnSeen = false;
+		this.coolSeen = false; // #156: the first cooled gem of the run gets a hint
 		this.absorb = null;
 		this.lordDie = null;
 		this.hold = 0;
@@ -597,6 +598,13 @@ export class Game {
 		this.syn = msg.syn | 0;
 		snap.bIdx = indexFlat(snap.b, 5);
 		snap.gIdx = indexFlat(snap.g, 4);
+		if (!this.coolSeen) {
+			for (let i = 3; i < snap.g.length; i += 4) if (snap.g[i] >= 4) {
+				this.coolSeen = true;
+				this.onEvent('gemcool');
+				break;
+			}
+		}
 		this.snaps.push(snap);
 		this.trackMarks(snap);
 		this.syncSpectate(snap);
