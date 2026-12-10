@@ -680,6 +680,8 @@ export class Game {
 		this.markNews = [];
 		this.markPrimed = false;
 		this.markSentTm = null;
+		this.markReply = null; // #144: the latest teammate mark one can answer, {id, pid, def, until}
+		this.markRepliedId = null;
 	}
 
 	// #135: in the Horde heroes mark too (two or more of them); the director neither marks nor sees marks.
@@ -729,10 +731,25 @@ export class Game {
 			const id = row[0] + ':' + row[4];
 			if (this.markSeen.has(id)) continue;
 			this.markSeen.add(id);
-			if (this.markPrimed && row[0] !== this.me && +row[4] > snap.tm) this.markNews.push({ pid: row[0], def: MARKS.list[row[1]] });
+			if (this.markPrimed && row[0] !== this.me && +row[4] > snap.tm) {
+				this.markNews.push({ pid: row[0], def: MARKS.list[row[1]] });
+				this.markReply = { id, pid: row[0], def: MARKS.list[row[1]], until: +row[4] };
+			}
 		}
 		this.markPrimed = true;
 		if (this.markSeen.size > 64) this.markSeen = new Set(snap.mk.filter(Array.isArray).map((row) => row[0] + ':' + row[4]));
+	}
+
+	// #144 wave 2b: the teammate mark to answer now — the latest one, while it lives and until answered; never for the
+	// director, the dead or the own marks.
+	replyTarget() {
+		const r = this.markReply, s = this.latest();
+		if (!r || !s || r.id === this.markRepliedId || s.tm >= r.until || !this.canMark() || !this.isAlive()) return null;
+		return r;
+	}
+
+	markReplied(id) {
+		this.markRepliedId = id;
 	}
 
 	takeMarkNews() {

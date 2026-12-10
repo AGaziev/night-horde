@@ -54,6 +54,8 @@ export class Input {
 				if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) this.onMark(mark);
 				return;
 			}
+			// #144: X answers a teammate's mark during the run; with nothing to answer it stays «skip» of an offer.
+			if (e.code === 'KeyX' && this.enabled && this.onReply && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && this.onReply()) return;
 			const m = /^(?:Digit|Numpad)([1-3])$/.exec(e.code);
 			if (m && this.onDigit) this.onDigit(Number(m[1]) - 1);
 			else if (e.code === 'KeyR' && this.onReroll) this.onReroll();

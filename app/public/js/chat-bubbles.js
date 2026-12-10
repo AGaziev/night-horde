@@ -27,6 +27,8 @@ export const BUBBLE = Object.freeze({
 	margin: 8, // from the screen edges
 	ghost: 0.4, // alpha over an attack warning (the telegraph stays visible, the words stay legible)
 	downed: 0.7, // alpha of a downed author's bubble
+	farFade: 0.35, // wave 2b: alpha lost by a bubble at the screen corner, so the near voices read first
+	farFrom: 0.3, // fading starts at this share of the screen's short side from the centre (the own hero)
 	shoutMax: 14, // code points
 	chorusMax: 20,
 	chorusWindow: 3, // seconds
@@ -157,6 +159,12 @@ export function placeBubbles(items, view, warnRects = [], visible = 5) {
 		if (!dot) full.push(p);
 	}
 	return placed;
+}
+
+// #144 wave 2b: how far a head point (x, y) is from the screen centre, where the own hero is: 0 near, 1 at a corner.
+export function farness(x, y, w, h) {
+	const d = Math.hypot(x - w / 2, y - h / 2), from = BUBBLE.farFrom * Math.min(w, h), to = Math.hypot(w, h) / 2;
+	return to > from ? Math.max(0, Math.min(1, (d - from) / (to - from))) : 0;
 }
 
 // Messages received during a run: one per player, a new one replaces the previous; the panel keeps the history.

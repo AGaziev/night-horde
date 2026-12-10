@@ -17,7 +17,7 @@ import { Overlay, DprController } from './display.js';
 import { MapArt } from './map-art.js';
 import { mapSpeedAt } from '/shared/maps.js';
 import { HORDE_LIMITS, HORDE_PACKS } from '/shared/horde-content.js';
-import { BUBBLE, bubbleLayout, wrapLines, placeBubbles } from './chat-bubbles.js';
+import { BUBBLE, bubbleLayout, wrapLines, placeBubbles, farness } from './chat-bubbles.js';
 
 // The inventory row already describes the only active attack. Parts are lineage metadata.
 const visualWeapons = (list) => Array.isArray(list) ? list : [];
@@ -4627,7 +4627,9 @@ export class Renderer {
 			if (!art) continue;
 			const row = rows?.get(b.pid);
 			const s = this.toScreen(pos.x, pos.y - BUBBLE.head, pos);
-			items.push({ pid: b.pid, x: s.x, y: s.y, w: art.w, h: art.h, born: b.born, dotW: 22, dotH: 14, b, art, down: row?.[P.st] === 1 });
+			// The own bubble never fades; a teammate's far from the own hero fades a little (wave 2b).
+			const far = b.pid === game.me ? 0 : farness(s.x, s.y, this.w, this.h);
+			items.push({ pid: b.pid, x: s.x, y: s.y, w: art.w, h: art.h, born: b.born, dotW: 22, dotH: 14, b, art, far, down: row?.[P.st] === 1 });
 		}
 		if (!items.length) return;
 		const view = { w: this.w, h: this.h, top: Math.max(BUBBLE.margin, this.arrowBox.t - 20) };
@@ -4637,7 +4639,7 @@ export class Renderer {
 		// Oldest first, so the newest bubble ends on top.
 		for (let i = placed.length - 1; i >= 0; i--) {
 			const p = placed[i], b = p.b, bottom = p.top + p.h;
-			ctx.globalAlpha = b.alpha * (p.ghost ? BUBBLE.ghost : 1) * (p.down ? BUBBLE.downed : 1);
+			ctx.globalAlpha = b.alpha * (p.ghost ? BUBBLE.ghost : 1) * (p.down ? BUBBLE.downed : 1) * (1 - BUBBLE.farFade * p.far);
 			const sheet = p.art.sheet;
 			if (sheet) {
 				// Pixel tail from the atlas: its top rows overlap the bubble's bottom edge.
