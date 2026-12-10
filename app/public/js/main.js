@@ -418,6 +418,12 @@ net.on('horde', (msg) => hordeUI.receive(msg));
 net.on('horde-resync', (msg) => game.onHordeResync(msg));
 net.on('horde-status', (msg) => game.onHordeStatus(msg));
 net.on('horde-fx', (msg) => game.onHordeFx(msg));
+// #155: normally ahead of the snapshot with the down; if it is late, the plain banner is already up — add a toast.
+net.on('down-report', (msg) => {
+	if (!game.onDownReport(msg)) return;
+	const report = game.takeDownReport();
+	if (report?.cause) ui.toast(`Добил: ${report.cause}${report.detail ? ' · ' + report.detail : ''}`, 'info');
+});
 
 // #9: joined a running run — draft the catch-up levels on a separate screen, the cards come as usual `lvl`.
 net.on('late', (msg) => {
@@ -617,8 +623,11 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			break;
 
 		case 'down':
-			if (arg === state.me) ui.banner('Вы пали!');
-			else ui.toast(`${game.meta(arg).name} пал${game.isDirector() ? '' : ' — поднимите его!'}`, 'info');
+			if (arg === state.me) {
+				const report = game.takeDownReport(); // #155: the Horde names what finished the hero
+				ui.banner(report?.banner ?? 'Вы пали!');
+				if (report?.detail) ui.toast(report.detail, 'info');
+			} else ui.toast(`${game.meta(arg).name} пал${game.isDirector() ? '' : ' — поднимите его!'}`, 'info');
 			break;
 		case 'up':
 			if (arg === state.me) ui.toast('Вас подняли!', 'info');
