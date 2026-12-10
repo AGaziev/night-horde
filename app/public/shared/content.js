@@ -1617,7 +1617,8 @@ export const HEAL_OFFER_HP = 0.5; // below this hp fraction the 3rd card is alwa
 
 // Enemy state bits in snapshot `e` (6th field).
 // hot (Issue #150): additive bit — older clients ignore it.
-export const ST = { burn: 1, chill: 2, frozen: 4, wet: 8, mark: 16, root: 32, elite: 64, shield: 128, windup: 256, resonance: 8192, stormMarked: 16384, guard: 32768, hot: 65536, stun: 131072, statue: 262144, hooked: 524288 };
+// aimLeft (Issue #360): a Sniper («Трубач») in its windup faces its volley, to the left; additive like hot.
+export const ST = { burn: 1, chill: 2, frozen: 4, wet: 8, mark: 16, root: 32, elite: 64, shield: 128, windup: 256, resonance: 8192, stormMarked: 16384, guard: 32768, hot: 65536, stun: 131072, statue: 262144, hooked: 524288, aimLeft: 1048576 };
 
 // Elites: from ELITE_START every ELITE_EVERY seconds one regular enemy becomes an elite.
 export const ELITE_START = 240;

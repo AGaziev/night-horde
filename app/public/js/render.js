@@ -1042,7 +1042,9 @@ export class Renderer {
 			}
 			if (ty === SNIPER_T || ty === GOLD_T) this.drawSpecialGlow(ctx, ty, x, y, r, f, now, ids[k]);
 			const frame = still ? 0 : ty === SNIPER_T && (f & ST.windup) ? attackFrame(s, now) : walkFrame(s, now, ids[k]);
-			blit(ctx, s, frame, x, y + foot, scale, dx[k] < -0.3);
+			// #360: in the windup the Sniper faces its volley (server bit), otherwise the side it moves to.
+			const flip = ty === SNIPER_T && (f & ST.windup) ? (f & ST.aimLeft) !== 0 : dx[k] < -0.3;
+			blit(ctx, s, frame, x, y + foot, scale, flip);
 			if (ty === BLOATER_T && (f & ST.windup) && Math.sin(now * 30) > 0) {
 				ctx.fillStyle = 'rgba(255,82,82,0.45)';
 				ctx.beginPath();

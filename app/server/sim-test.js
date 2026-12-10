@@ -60,7 +60,7 @@ function checkSnapshot(s) {
 	for (let i = 0; i < s.e.length; i += 6) {
 		assert.ok(s.e[i + 1] >= 0 && s.e[i + 1] < ENEMY_TYPES.length);
 		assert.ok(s.e[i + 4] >= 1 && s.e[i + 4] <= 100);
-		const state = s.e[i + 5] & ~(ST.resonance | ST.stormMarked | ST.guard | ST.hot | ST.stun | ST.statue | ST.hooked); // #341
+		const state = s.e[i + 5] & ~(ST.resonance | ST.stormMarked | ST.guard | ST.hot | ST.stun | ST.statue | ST.hooked | ST.aimLeft); // #341, #360
 		assert.ok(state >= 0 && state < (SHIELD_DIRS << SHIELD_SHIFT), 'state mask');
 		if (state >= 512) assert.ok(state & ST.shield, 'facing bits only with a shield');
 	}
