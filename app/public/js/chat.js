@@ -10,7 +10,7 @@ function randomCid() {
 	return Array.from(bytes, (b) => b.toString(36).padStart(2, '0')).join('').slice(0, 20);
 }
 
-export function setupChat({ net, onChange = () => {}, newCid = randomCid, win = window, doc = document, timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) } }) {
+export function setupChat({ net, decorate = null, onChange = () => {}, newCid = randomCid, win = window, doc = document, timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) } }) {
 	const $ = (id) => doc.getElementById(id);
 	const root = $('chat'), toggle = $('chat-toggle'), badge = $('chat-unread'), panel = $('chat-panel');
 	const list = $('chat-log'), form = $('chat-form'), field = $('chat-input'), close = $('chat-close');
@@ -27,7 +27,15 @@ export function setupChat({ net, onChange = () => {}, newCid = randomCid, win = 
 
 	function row(m) {
 		const li = el('li', `chat-msg${m.pid === me ? ' mine' : ''}${m.state === 'sent' ? '' : ' ' + m.state}`);
-		li.append(el('span', 'chat-author', m.name), el('span', 'chat-text', m.text));
+		const author = el('span', 'chat-author', m.name);
+		// #139: the author's sign and title from «Лавка Свечника» (decorate is given by main.js).
+		if (decorate && (m.sign || m.title)) {
+			const name = el('span', '', m.name);
+			author.textContent = '';
+			author.append(name);
+			decorate(name, { sign: m.sign, title: m.title });
+		}
+		li.append(author, el('span', 'chat-text', m.text));
 		if (m.state === 'pending') li.append(el('span', 'chat-note', 'отправка…'));
 		if (m.state === 'failed') {
 			li.append(el('span', 'chat-note', `не отправлено: ${m.error}`));

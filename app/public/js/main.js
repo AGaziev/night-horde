@@ -17,6 +17,7 @@ import { setupLobbyInvites } from './lobby-invites.js';
 import { renderCosmetics, cosmeticTag } from './cosmetics.js';
 import { COSMETICS, cosmeticOwned, sanitizeCosmetic } from '/shared/cosmetics.js';
 import { setupChat } from './chat.js';
+import { setupShop, decorateName, renderOgBlock } from './shop.js';
 import { ChatBubbles } from './chat-bubbles.js';
 import { setupHeroStories } from './hero-stories.js';
 import { HORDE_RULESET, HORDE_SECONDS } from '/shared/horde-content.js';
@@ -41,7 +42,7 @@ setupCombinations();
 const heroStories = setupHeroStories();
 const lobbyInvites = setupLobbyInvites(net, (msg) => ui.toast(msg, 'info'));
 // Room chat: keys go to its field only while it has focus (input.js isTyping), so the hero keeps its controls.
-const chat = setupChat({ net });
+const chat = setupChat({ net, decorate: (name, wear) => decorateName(name, wear) });
 // #144: run messages also pop as bubbles over the author's hero (the panel keeps the history).
 net.on('chat', (msg) => { chat.receive(msg); chatBubbles.receive(msg); });
 net.on('chat-err', (msg) => chat.error(msg));
@@ -124,6 +125,18 @@ const state = {
 	migSent: false,
 };
 
+// #139 «Лавка Свечника»: the wallet (server for a portal user, this browser for a guest), the shop and the worn items.
+const shop = setupShop({ net, store, sound, toast: (text, kind) => ui.toast(text, kind), getName: () => state.name, inRun: () => ui.screen === 'game' || ui.screen === 'late' });
+ui.wearLine = (name, wear, line) => decorateName(name, wear, line);
+ui.ogBlock = (root, msg) => {
+	const view = msg.ogView;
+	const key = String(msg.runId ?? '') + ':' + (view?.og?.n ?? '');
+	// The results are redrawn on resize: the block keeps its animation and sound to the first show.
+	if (root.dataset.run === key && !root.hidden) return;
+	root.dataset.run = key;
+	renderOgBlock(root, view?.og, { balance: view?.balance ?? null, goal: shop.goal(), day: shop.day(), onShop: () => shop.open(), sound });
+};
+
 function goMenu() {
 	lobbyInvites.update(null);
 	chat.join(null);
@@ -158,7 +171,7 @@ function joinRoom(code) {
 		ui.toast('Введите код комнаты');
 		return;
 	}
-	net.send({ t: 'join', code, hero: state.hero, heroes: [...unlocked()], cos: state.cos });
+	net.send({ t: 'join', code, hero: state.hero, heroes: [...unlocked()], cos: state.cos, wear: shop.wear() });
 }
 
 function joinInvitedRoom(currentCode) {
@@ -206,6 +219,7 @@ net.on('welcome', (msg) => {
 // v22: progress from the server. The first time the browser hands over its own totals once (the server keeps the
 // bigger of both); afterwards the server's totals replace the local ones, localStorage is only a cache.
 net.on('prog', (msg) => {
+	shop.prog(msg);
 	const boardWas = state.board;
 	state.board = msg.board === true;
 	ui.setBoard(state.board);
@@ -487,6 +501,7 @@ function showOver(msg) {
 	$('hud-spectate').hidden = true;
 	ui.showPause(false);
 	msg.unlockedNow ??= takeAchievements(msg);
+	msg.ogView ??= shop.over(msg, state.me);
 	if (msg.unlockedNow.length) sound.legendary();
 	if (msg.host !== undefined) state.host = msg.host;
 	const stats = (Array.isArray(msg.stats) ? msg.stats : []).map((s) => ({ ...s, color: game.meta(s.pid).color }));
@@ -518,6 +533,7 @@ ui.onForgeClose = (queued) => {
 
 net.on('err', (msg) => {
 	hordeUI.denied();
+	shop.denied();
 	ui.toast(msg.msg || 'Ошибка');
 });
 // v24: the first trigger of an affinity kind in this run.
@@ -811,7 +827,7 @@ $('menu-name').addEventListener('change', (e) => {
 	store.set('nh.name', name);
 	net.send({ t: 'name', name });
 });
-$('menu-create').addEventListener('click', () => net.send({ t: 'create', hero: state.hero, mode: state.mode, map: state.map, heroes: [...unlocked()], cos: state.cos }));
+$('menu-create').addEventListener('click', () => net.send({ t: 'create', hero: state.hero, mode: state.mode, map: state.map, heroes: [...unlocked()], cos: state.cos, wear: shop.wear() }));
 $('menu-join').addEventListener('click', () => joinRoom($('menu-code').value));
 $('menu-code').addEventListener('keydown', (e) => {
 	if (e.key === 'Enter') joinRoom(e.target.value);

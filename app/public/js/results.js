@@ -38,7 +38,8 @@ function mark(hero, color) {
 	return dot;
 }
 
-export function renderResults(root, value, me, cols) {
+// opts (#139): wearOf(pid) — the worn shop items of a player, wearLine(nameEl, wear) draws them next to the name.
+export function renderResults(root, value, me, cols, opts = {}) {
 	const previous = views.get(root);
 	previous?.resize.disconnect();
 	views.delete(root);
@@ -82,7 +83,7 @@ export function renderResults(root, value, me, cols) {
 			button.setAttribute('aria-selected', String(active));
 		}
 		const color = colorOf(player.pid);
-		const chart = renderPlayer(body, player, color);
+		const chart = renderPlayer(body, player, color, opts);
 		redraw = chart ? () => drawChart(chart, player, color) : null;
 		redraw?.();
 	}
@@ -93,7 +94,9 @@ export function renderResults(root, value, me, cols) {
 		button.dataset.pid = p.pid;
 		button.setAttribute('role', 'tab');
 		button.style.setProperty('--c', colorOf(p.pid));
-		button.append(el('span', '', p.name), el('span', p.downs ? 'res-tab-downs' : 'res-tab-downs zero', `✝${p.downs}`));
+		const tabName = el('span', '', p.name);
+		button.append(tabName, el('span', p.downs ? 'res-tab-downs' : 'res-tab-downs zero', `✝${p.downs}`));
+		opts.wearLine?.(tabName, { sign: opts.wearOf?.(p.pid)?.sign }, null);
 		button.addEventListener('click', () => select(p));
 		tabs.appendChild(button);
 	}
@@ -203,11 +206,13 @@ function eventsBlock(c) {
 	return s;
 }
 
-function renderPlayer(box, p, color) {
+function renderPlayer(box, p, color, opts = {}) {
 	box.replaceChildren();
 	box.style.setProperty('--c', color);
 	const head = el('div', 'pl-head');
-	head.append(mark(p.hero, color), el('b', '', p.name), el('span', 'muted', `${p.heroName} · ур. ${p.level}${STATE[p.state] ? ` · ${STATE[p.state]}` : ''}`));
+	const name = el('b', '', p.name);
+	head.append(mark(p.hero, color), name, el('span', 'muted', `${p.heroName} · ур. ${p.level}${STATE[p.state] ? ` · ${STATE[p.state]}` : ''}`));
+	opts.wearLine?.(name, opts.wearOf?.(p.pid), head);
 	box.appendChild(head);
 	// The three numbers players asked for, big.
 	const big = el('div', 'pl-big');

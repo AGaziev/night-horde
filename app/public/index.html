@@ -8,6 +8,7 @@
 	<link rel="icon" href="/_gw/icon">
 	<link rel="stylesheet" href="/style.css">
 	<link rel="stylesheet" href="/cosmetics.css">
+	<link rel="stylesheet" href="/shop.css">
 </head>
 <body>
 	<canvas id="game" aria-label="Игровое поле"></canvas>
@@ -24,6 +25,7 @@
 			<p id="menu-crown" class="menu-crown" hidden></p>
 			<div class="menu-actions">
 				<button id="menu-create" class="btn btn-primary">Создать комнату</button>
+				<button class="btn btn-ghost shop-open" data-open-shop type="button"><span class="shop-open-coin" aria-hidden="true"></span><span data-shop-balance>0</span> · Лавка</button>
 				<button class="btn btn-ghost" data-open-run-history>История забегов</button>
 				<button class="btn btn-ghost" data-open-combinations>Комбинации оружия</button>
 				<div class="join-row">
@@ -115,6 +117,7 @@
 				<button id="lobby-start" class="btn btn-primary" hidden>Начать</button>
 				<button id="lobby-invite" class="btn" hidden>Позвать на игру</button>
 				<button class="btn btn-ghost" data-open-run-history>История забегов</button>
+				<button class="btn btn-ghost shop-open" data-open-shop type="button"><span class="shop-open-coin" aria-hidden="true"></span><span data-shop-balance>0</span> · Лавка</button>
 			</div>
 			<div id="lobby-countdown" class="lobby-countdown" hidden>
 				<span>До старта <strong id="lobby-countdown-time" role="timer"></strong></span>
@@ -179,6 +182,22 @@
 			</fieldset>
 		</form>
 		<p id="lobby-invite-status" class="muted small" role="status"></p>
+	</dialog>
+
+	<dialog id="shop" class="panel game-dialog shop-dialog" aria-labelledby="shop-title">
+		<header class="game-dialog-head shop-head">
+			<span id="shop-board" class="shop-board" aria-hidden="true"></span>
+			<h2 id="shop-title">Лавка Свечника</h2>
+			<form method="dialog"><button class="btn btn-ghost btn-small">Закрыть</button></form>
+		</header>
+		<div class="shop-bar">
+			<span class="shop-bal"><span class="shop-ico shop-ico-16 shop-coin shop-coin-atlas" aria-hidden="true"></span><b id="shop-balance" role="status" aria-live="polite"></b></span>
+			<span id="shop-deal" class="shop-deal small"></span>
+		</div>
+		<p id="shop-note" class="muted small" hidden></p>
+		<div id="shop-mine" class="shop-mine"></div>
+		<div id="shop-tabs" class="shop-tabs" role="tablist" aria-label="Полки лавки"></div>
+		<div id="shop-panel" class="shop-panel" role="tabpanel"></div>
 	</dialog>
 
 	<dialog id="run-history" class="panel game-dialog" aria-labelledby="run-history-title">
@@ -391,6 +410,7 @@
 			<h1 id="over-title" class="over-title">Победа</h1>
 			<p id="over-sub" class="muted center"></p>
 			<div id="over-unlock" class="over-unlock" hidden></div>
+			<section id="over-og" class="over-og" aria-label="Огарки за забег" hidden></section>
 			<div id="over-card" class="res" hidden></div>
 			<div id="over-share" class="over-log" hidden>
 				<button id="over-share-text" class="btn btn-small" type="button">Скопировать итоги</button>

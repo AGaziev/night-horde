@@ -841,6 +841,38 @@ export class Sound {
 		if (v) this.bell(v.out, v.t, 74, 0.25, 0.5);
 	}
 
+	// #139 «Лавка Свечника»: a short «тинь» per earned line (half a tone higher each), a warm two-overtone bell for the
+	// total, a struck match and a low chord for a purchase, a dull wooden knock when огарков is not enough.
+	ogLine(i) {
+		if (!this.ready()) return;
+		const v = this.voice('og', 0.08, 0, 0, 0.2);
+		if (v) this.tone(v.out, v.t, 'sine', 1320 * 2 ** (i / 12), 1320 * 2 ** (i / 12), 0.04, 0.5);
+	}
+
+	ogTotal() {
+		if (!this.ready()) return;
+		const v = this.voice('og-total', 0.14, 0, 0, 0.8);
+		if (!v) return;
+		this.tone(v.out, v.t, 'sine', 660, 660, 0.6, 0.45, 0.005);
+		this.tone(v.out, v.t, 'sine', 990, 990, 0.5, 0.25, 0.005);
+		this.send(v, 0.4);
+	}
+
+	ogBuy() {
+		if (!this.ready()) return;
+		const v = this.voice('og-buy', 0.18, 0, 0, 1);
+		if (!v) return;
+		this.hiss(v.out, v.t, 'highpass', 3000, 6000, 1, 0.08, 0.6);
+		[55, 59, 62].forEach((m) => this.bell(v.out, v.t + 0.1, m, 0.7, 0.35));
+		this.send(v, 0.5);
+	}
+
+	ogDeny() {
+		if (!this.ready()) return;
+		const v = this.voice('og-deny', 0.14, 0, 0, 0.3);
+		if (v) this.thump(v.out, v.t, 220, 120, 0.09, 0.6);
+	}
+
 	// Per-snapshot hook: crystal pickups, new puddles and music intensity.
 	readSnapshot(game) {
 		const snap = game.latest();
