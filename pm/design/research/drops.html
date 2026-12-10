@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Что ещё в свёртке — Ночная орда</title>
+<style>
+:root {
+	color-scheme: dark;
+	--bg: #0b0d14;
+	--panel: #141724;
+	--panel-2: #1a1e2e;
+	--border: rgba(140, 150, 200, 0.16);
+	--text: #e8e9f3;
+	--muted: #8d92ad;
+	--accent: #ffb74d;
+	--flame: #ff7043;
+	--wax: #ffe082;
+	--ok: #81c784;
+	--warn: #ffb74d;
+	--bad: #ef5350;
+	--g-wear: #338ced;
+	--g-night: #e76624;
+	--g-story: #00a888;
+	--g-craft: #d28e05;
+	--g-party: #e24d8b;
+	--g-pet: #0aac23;
+	--g-comfort: #9887ef;
+	--font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+	--mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body {
+	margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 var(--font);
+	background-image: radial-gradient(ellipse 900px 420px at 50% -120px, rgba(255, 152, 0, .16), transparent 70%);
+}
+main { max-width: 1180px; margin: 0 auto; padding: 32px 20px 64px; }
+h1 { font-size: 34px; margin: 0 0 6px; letter-spacing: .3px; }
+h1 .flame { color: var(--accent); }
+h2 { font-size: 20px; margin: 44px 0 4px; display: flex; gap: 10px; align-items: baseline; }
+h2 .n { font: 600 13px var(--mono); color: var(--accent); }
+.lead { color: var(--muted); margin: 0 0 14px; max-width: 760px; }
+.sub { color: var(--muted); margin: 0 0 16px; font-size: 14px; }
+.panel { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px; }
+.mono { font-family: var(--mono); }
+a { color: var(--wax); }
+
+/* hero tiles */
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 20px; }
+.tile { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; }
+.tile b { display: block; font: 700 30px var(--mono); color: var(--wax); }
+.tile span { color: var(--muted); font-size: 13px; }
+
+/* tree */
+.tree { display: grid; grid-template-columns: 170px 1fr; gap: 18px; align-items: stretch; }
+.root {
+	display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+	background: linear-gradient(180deg, #2a1d12, #18120d); border: 1px solid rgba(255, 183, 77, .35);
+	border-radius: 14px; padding: 16px; position: relative;
+}
+.root .bundle { font-size: 44px; filter: drop-shadow(0 0 12px rgba(255, 183, 77, .5)); }
+.root b { color: var(--wax); font-size: 18px; }
+.root small { color: var(--muted); }
+.branches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.branch { background: var(--panel); border: 1px solid var(--border); border-left: 4px solid var(--c); border-radius: 12px; padding: 10px 12px; }
+.branch h3 { margin: 0 0 6px; font-size: 14px; display: flex; justify-content: space-between; gap: 6px; }
+.branch h3 .tag { font: 600 10.5px var(--mono); padding: 2px 6px; border-radius: 6px; white-space: nowrap; align-self: start; }
+.tag.keep { background: rgba(129, 199, 132, .14); color: var(--ok); }
+.tag.give { background: rgba(226, 77, 139, .16); color: #f48fb1; }
+.tag.has { background: rgba(141, 146, 173, .16); color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chip { font-size: 12.5px; padding: 3px 8px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--border); }
+.legend-inline { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 12px; color: var(--muted); font-size: 13px; }
+
+/* stacked bars */
+.bars { display: grid; gap: 18px; }
+.bar-row { display: grid; grid-template-columns: 210px 1fr; gap: 14px; align-items: center; }
+.bar-row .name b { display: block; font-size: 15px; }
+.bar-row .name small { color: var(--muted); font-size: 12.5px; }
+.stack { display: flex; gap: 2px; height: 40px; }
+.seg {
+	background: var(--c); height: 100%; display: flex; align-items: center; justify-content: center;
+	font: 600 12px var(--mono); color: #0b0d14; cursor: default; min-width: 0; overflow: hidden; white-space: nowrap;
+}
+.seg:first-child { border-radius: 4px 0 0 4px; }
+.seg:last-child { border-radius: 0 4px 4px 0; }
+.seg:hover { filter: brightness(1.15); }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 4px 0 18px; font-size: 13px; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: var(--c); margin-right: 6px; vertical-align: -1px; }
+.axis { display: grid; grid-template-columns: 210px 1fr; gap: 14px; margin-top: 4px; }
+.axis .ticks { display: flex; justify-content: space-between; color: var(--muted); font: 11px var(--mono); }
+details { margin-top: 14px; color: var(--muted); font-size: 13px; }
+details table { border-collapse: collapse; margin-top: 8px; width: 100%; }
+details td, details th { border-bottom: 1px solid var(--border); padding: 4px 8px; text-align: left; }
+details td.num, details th.num { text-align: right; font-family: var(--mono); }
+
+/* runway */
+.runway { display: grid; gap: 10px; }
+.rw { display: grid; grid-template-columns: 210px 1fr 70px; gap: 14px; align-items: center; }
+.rw .track { height: 22px; background: var(--panel-2); border-radius: 4px; position: relative; }
+.rw .fill { height: 100%; border-radius: 0 4px 4px 0; background: var(--accent); }
+.rw .fill.dim { background: #6d5a3a; }
+.rw b { font: 700 16px var(--mono); color: var(--wax); text-align: right; }
+.rw small { color: var(--muted); font-size: 12.5px; display: block; }
+
+/* matrix */
+.matrix-wrap { display: grid; grid-template-columns: 34px 1fr; gap: 8px; }
+.ylab { writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; color: var(--muted); font-size: 13px; }
+.matrix { display: grid; grid-template-columns: 52px repeat(4, 1fr); gap: 4px; }
+.mcell { min-height: 74px; background: var(--panel-2); border-radius: 8px; padding: 6px; display: flex; flex-wrap: wrap; gap: 4px; align-content: flex-start; }
+.mcell.sweet { background: rgba(129, 199, 132, .10); outline: 1px dashed rgba(129, 199, 132, .35); }
+.mcell.sour { background: rgba(239, 83, 80, .08); }
+.mhead { color: var(--muted); font: 12px var(--mono); display: flex; align-items: center; justify-content: center; }
+.idea-chip {
+	font-size: 12px; padding: 3px 7px; border-radius: 6px; background: var(--panel); border: 1px solid var(--border);
+	border-left: 3px solid var(--c); cursor: default; white-space: nowrap;
+}
+.idea-chip .cost { color: var(--muted); font: 10px var(--mono); margin-left: 4px; }
+.xlab { text-align: center; color: var(--muted); font-size: 13px; margin-top: 6px; }
+
+/* idea cards */
+.cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; position: relative; border-top: 3px solid var(--c); }
+.card h4 { margin: 0 0 2px; font-size: 15px; padding-right: 30px; }
+.card .branch-name { color: var(--muted); font-size: 12px; }
+.card .fantasy { font-size: 13px; margin: 8px 0 10px; color: #cfd2e6; font-style: italic; min-height: 38px; }
+.card .verdict { position: absolute; top: 10px; right: 12px; font-size: 18px; }
+.meter { display: grid; grid-template-columns: 82px 1fr; align-items: center; font-size: 12px; color: var(--muted); margin-top: 3px; }
+.pips { display: flex; gap: 3px; }
+.pips i { width: 14px; height: 8px; border-radius: 2px; background: #262b3d; }
+.pips.good i.on { background: var(--ok); }
+.pips.bad i.on { background: var(--flame); }
+.pips.cost i.on { background: var(--muted); }
+.card .ref { margin-top: 8px; font-size: 12px; color: var(--muted); }
+
+/* hypotheses */
+.hyps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.hyp { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+.hyp .id { font: 700 13px var(--mono); color: var(--accent); }
+.hyp dl { margin: 6px 0 0; display: grid; gap: 6px; }
+.hyp dt { font: 600 11px var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+.hyp dd { margin: 0; font-size: 13px; }
+.hyp dd.win { color: var(--ok); }
+
+/* principles */
+.rules { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+.rule { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px; text-align: center; font-size: 13px; }
+.rule .ico { font-size: 26px; display: block; margin-bottom: 4px; }
+.rejected { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 12px; }
+.rej { border: 1px dashed rgba(239, 83, 80, .4); border-radius: 12px; padding: 10px 12px; font-size: 13px; color: var(--muted); }
+.rej b { color: #ef9a9a; display: block; text-decoration: line-through; font-size: 13.5px; }
+
+#tip {
+	position: fixed; pointer-events: none; z-index: 10; background: #0f121c; border: 1px solid rgba(255, 183, 77, .4);
+	border-radius: 8px; padding: 7px 10px; font-size: 12.5px; max-width: 280px; opacity: 0; transition: opacity .1s;
+	box-shadow: 0 8px 24px rgba(0, 0, 0, .5);
+}
+#tip b { color: var(--wax); }
+footer { margin-top: 48px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--border); padding-top: 14px; }
+
+@media (max-width: 900px) {
+	.tiles, .cards, .hyps { grid-template-columns: repeat(2, 1fr); }
+	.branches { grid-template-columns: repeat(2, 1fr); }
+	.rules { grid-template-columns: repeat(3, 1fr); }
+	.rejected { grid-template-columns: repeat(2, 1fr); }
+	.tree { grid-template-columns: 1fr; }
+	.bar-row, .axis, .rw { grid-template-columns: 1fr; }
+	.axis > div:first-child { display: none; }
+}
+@media (max-width: 560px) {
+	.cards, .hyps, .branches { grid-template-columns: 1fr; }
+	.matrix-wrap { grid-template-columns: 1fr; }
+	.ylab { display: none; }
+	.panel { padding: 12px; }
+	.matrix { grid-template-columns: 22px repeat(4, minmax(0, 1fr)); gap: 3px; }
+	.mcell { padding: 3px; min-height: 56px; }
+	.idea-chip { white-space: normal; font-size: 10.5px; padding: 2px 4px; max-width: 100%; overflow-wrap: anywhere; }
+}
+</style>
+</head>
+<body>
+<main>
+
+<h1>Что ещё в <span class="flame">свёртке</span></h1>
+<p class="lead">Кроме косметики. Исследование для Лавки Свечника (#139) · 2026-12-10 ·
+	подробности и источники — <a href="drops.md">drops.md</a></p>
+
+<div class="tiles">
+	<div class="tile"><b>8</b><span>веток содержимого</span></div>
+	<div class="tile"><b>16</b><span>идей с оценкой</span></div>
+	<div class="tile"><b>8</b><span>гипотез для проверки</span></div>
+	<div class="tile"><b>×2</b><span>запас огранок в смеси «Вкус ночи»</span></div>
+</div>
+
+<h2><span class="n">01</span> Дерево содержимого</h2>
+<p class="sub">Принцип: <b>собираешь, а не тратишь</b>. Тратится только то, что даришь другим.</p>
+<div class="tree">
+	<div class="root"><div class="bundle">🎁</div><b>Свёрток</b><small>основа + довесок</small></div>
+	<div class="branches" id="branches"></div>
+</div>
+<div class="legend-inline">
+	<span><span class="tag keep" style="font:600 11px var(--mono);padding:2px 6px;border-radius:6px">навсегда</span> собирается в коллекцию</span>
+	<span><span class="tag give" style="font:600 11px var(--mono);padding:2px 6px;border-radius:6px">другим</span> тратится на отряд</span>
+	<span><span class="tag has" style="font:600 11px var(--mono);padding:2px 6px;border-radius:6px">есть</span> уже в игре</span>
+</div>
+
+<h2><span class="n">02</span> Три состава свёртка</h2>
+<p class="sub">Доли всех предметов. В А и В свёрток = 2 предмета (вещь + довесок), в Б — 1 предмет с выбором ветки.</p>
+<div class="panel">
+	<div class="legend" id="legend"></div>
+	<div class="bars" id="bars"></div>
+	<div class="axis"><div></div><div class="ticks"><span>0 %</span><span>25 %</span><span>50 %</span><span>75 %</span><span>100 %</span></div></div>
+	<details><summary>Таблица долей</summary><table id="mixTable"></table></details>
+</div>
+
+<h2><span class="n">03</span> Сколько месяцев хватит огранок</h2>
+<p class="sub">Обычный игрок: ≈ 26 свёртков в месяц, 210 целей «Огранки» (35 вещей × 6) без новых партий.</p>
+<div class="panel runway" id="runway"></div>
+
+<h2><span class="n">04</span> Карта идей: ценность против риска</h2>
+<p class="sub">Риск = давление + баланс (по 1–5). Цифра на фишке — стоимость разработки 1–5. Зелёная зона — брать первыми.</p>
+<div class="panel">
+	<div class="matrix-wrap">
+		<div class="ylab">↑ риск: давление + баланс</div>
+		<div><div class="matrix" id="matrix"></div><div class="xlab">ценность для игрока →</div></div>
+	</div>
+</div>
+
+<h2><span class="n">05</span> Идеи</h2>
+<p class="sub">✅ брать · ⚠ после соседнего вектора · ❌ не сейчас</p>
+<div class="cards" id="cards"></div>
+
+<h2><span class="n">06</span> Гипотезы</h2>
+<div class="hyps" id="hyps"></div>
+
+<h2><span class="n">07</span> Без давления</h2>
+<div class="rules">
+	<div class="rule"><span class="ico">🕯</span>Ничего не сгорает</div>
+	<div class="rule"><span class="ico">🧺</span>Нет «копи на потом»</div>
+	<div class="rule"><span class="ico">⏸</span>Нет «сыграй ещё»: печатей сверх дня нет</div>
+	<div class="rule"><span class="ico">⚖</span>Сила только боковая, 25–40 % побед</div>
+	<div class="rule"><span class="ico">🔥</span>Срабатывает на весь отряд</div>
+	<div class="rule"><span class="ico">🚫</span>Нет рынка и обмена</div>
+</div>
+<div class="rejected">
+	<div class="rej"><b>Постоянная сила</b>SWBF II (2017), Golden Egg VS</div>
+	<div class="rej"><b>Удвоитель печатей</b>3-й Обед «окупается»</div>
+	<div class="rej"><b>Расходник на себя</b>шейдеры Destiny 2</div>
+	<div class="rej"><b>Обмен вещами</b>тест KSA</div>
+	<div class="rej"><b>Таймер вскрытия</b>срок = давление</div>
+</div>
+
+<footer>
+	Ночная орда · вектор «содержимое свёртка». Соседние векторы: баффы и модификаторы · социальный · мета и долгая жизнь ·
+	без давления. Источники по играм — в <a href="drops.md">drops.md</a> §3 и §8. Код игры не менялся.
+</footer>
+</main>
+<div id="tip" role="tooltip"></div>
+
+<script>
+const G = {
+	wear: { name: 'Носимое', c: 'var(--g-wear)' },
+	night: { name: 'Вкус ночи', c: 'var(--g-night)' },
+	story: { name: 'Цели и история', c: 'var(--g-story)' },
+	craft: { name: 'Ремесло', c: 'var(--g-craft)' },
+	party: { name: 'Для отряда', c: 'var(--g-party)' },
+	pet: { name: 'Спутники', c: 'var(--g-pet)' },
+	comfort: { name: 'Утешение', c: 'var(--g-comfort)' },
+};
+
+const BRANCHES = [
+	{ g: 'wear', id: 'A', name: 'Носимое', tag: 'has', items: ['знаки', 'таблички', 'прозвища', 'облики оружия', 'шапки', 'огранки'] },
+	{ g: 'night', id: 'B', name: 'Вкус ночи', tag: 'keep', items: ['талисман', 'карта ночи', 'зерно ночи'] },
+	{ g: 'story', id: 'C', name: 'Цели и история', tag: 'keep', items: ['записка-поручение', 'страница летописи', 'ключ особой ночи'] },
+	{ g: 'craft', id: 'D', name: 'Ремесло', tag: 'keep', items: ['ингредиенты', 'рецепт у Свечника'] },
+	{ g: 'pet', id: 'E', name: 'Спутники', tag: 'keep', items: ['светляк', 'гость у костра'] },
+	{ g: 'party', id: 'F', name: 'Для отряда', tag: 'give', items: ['пирог на всех', 'подарочный свёрток', 'событие у костра', 'записка в ночи'] },
+	{ g: 'party', id: 'G', name: 'Голос', tag: 'keep', items: ['реплика героя'] },
+	{ g: 'comfort', id: 'H', name: 'Утешение', tag: 'give', items: ['огарки', 'свеча выбора'] },
+];
+const TAG = { keep: 'навсегда', give: 'другим', has: 'есть' };
+document.getElementById('branches').innerHTML = BRANCHES.map((b) => `
+	<div class="branch" style="--c:${G[b.g].c}">
+		<h3><span><span class="mono" style="color:var(--muted)">${b.id}</span> ${b.name}</span><span class="tag ${b.tag}">${b.id === 'H' ? 'огарки есть' : TAG[b.tag]}</span></h3>
+		<div class="chips">${b.items.map((i) => `<span class="chip">${i}</span>`).join('')}</div>
+	</div>`).join('');
+
+// Shares of all items (A and C: two items per bundle, so every довесок share is halved).
+const MIXES = [
+	{ name: 'А · Скромный довесок', note: 'осторожный старт, баланс не трогает', parts: [
+		['wear', 50, 'вещь или огранка'], ['comfort', 15, 'огарки'], ['craft', 12.5, 'ингредиенты'],
+		['story', 10, 'страница летописи'], ['party', 12.5, 'реплика/событие 7,5 · пирог 5'] ] },
+	{ name: 'Б · Вкус ночи', note: 'приглашение в забег · рекомендуем вторым шагом', parts: [
+		['wear', 50, 'вещь или огранка'], ['night', 12, 'карта ночи'], ['story', 18, 'страница 10 · записка 5 · ключ 3'],
+		['craft', 12, 'ингредиенты'], ['party', 8, 'пирог на всех'] ] },
+	{ name: 'В · Костёр', note: 'для отряда · по выводам «социального»', parts: [
+		['wear', 50, 'вещь или огранка'], ['party', 27.5, 'пирог 12,5 · событие 10 · подарок 5'],
+		['story', 12.5, 'страница 7,5 · ключ 5'], ['comfort', 5, 'огарки'], ['craft', 2.5, 'ингредиенты'], ['pet', 2.5, 'светляк'] ] },
+];
+const order = ['wear', 'night', 'story', 'craft', 'party', 'pet', 'comfort'];
+document.getElementById('legend').innerHTML = order.map((k) => `<span><i style="--c:${G[k].c}"></i>${G[k].name}</span>`).join('');
+const fmt = (v) => String(v).replace('.', ',');
+document.getElementById('bars').innerHTML = MIXES.map((m) => {
+	const parts = [...m.parts].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
+	return `<div class="bar-row"><div class="name"><b>${m.name}</b><small>${m.note}</small></div>
+		<div class="stack">${parts.map(([k, v, d]) => `<div class="seg" style="--c:${G[k].c};flex:${v}"
+			data-tip="<b>${G[k].name} · ${fmt(v)} %</b><br>${d}">${v >= 8 ? fmt(v) + '%' : ''}</div>`).join('')}</div></div>`;
+}).join('');
+document.getElementById('mixTable').innerHTML = `<tr><th>Ветка</th>${MIXES.map((m) => `<th class="num">${m.name.split(' · ')[0]}</th>`).join('')}</tr>`
+	+ order.map((k) => `<tr><td>${G[k].name}</td>${MIXES.map((m) => { const p = m.parts.find((x) => x[0] === k); return `<td class="num">${p ? fmt(p[1]) + ' %' : '—'}</td>`; }).join('')}</tr>`).join('');
+
+const RUNWAY = [
+	['Сейчас: только косметика', 'каждый свёрток — цель', 8.1],
+	['Смесь А', 'основа та же, довесок не тратит цели', 8.1],
+	['Смесь В', 'то же', 8.1],
+	['Смесь Б', 'косметика в 50 % свёртков: 13 целей в месяц', 16.2],
+];
+document.getElementById('runway').innerHTML = RUNWAY.map(([n, s, v]) => `
+	<div class="rw"><div><span>${n}</span><small>${s}</small></div>
+		<div class="track"><div class="fill ${v > 10 ? '' : 'dim'}" style="width:${v / 18 * 100}%"
+			data-tip="<b>${n}</b><br>210 / ${v > 10 ? 13 : 26} ≈ ${fmt(v)} мес."></div></div>
+		<b>${Math.round(v)} мес</b></div>`).join('');
+
+const IDEAS = [
+	{ n: 'Пирог на всех', g: 'party', b: 'F1', v: 4, p: 1, bal: 2, c: 2, ok: '✅', f: '«Алан угостил: каждому +1 переброс на эту ночь»', ref: 'DRG · Abyss Bar' },
+	{ n: 'Карта ночи', g: 'night', b: 'B2', v: 4, p: 1, bal: 3, c: 2, ok: '✅', f: '«Кладём „Ночь светляков“ — посмотрим, что будет»', ref: 'VS · Arcanas, DRG · Mutators' },
+	{ n: 'Страницы летописи', g: 'story', b: 'C2', v: 3, p: 1, bal: 1, c: 1, ok: '✅', f: '«Собрал главу про Владыку — откуда пришла орда»', ref: 'Stardew · Lost Books' },
+	{ n: 'Рецепты у Свечника', g: 'craft', b: 'D', v: 4, p: 2, bal: 1, c: 3, ok: '✅', f: '«Ещё 5 воска — и Сова в Воронёной огранке моя»', ref: 'AC · DIY, RL · Blueprints' },
+	{ n: 'Ключ особой ночи', g: 'story', b: 'C3', v: 5, p: 2, bal: 3, c: 4, ok: '✅', f: '«У меня ключ от „Затмения“ — зову всех!»', ref: 'PoE · Maps, VS · Relics' },
+	{ n: 'Светляк-спутник', g: 'pet', b: 'E1', v: 5, p: 1, bal: 1, c: 4, ok: '✅', f: '«У костра светляк садится Ведьме на плечо»', ref: 'Terraria · Pets' },
+	{ n: 'Событие у костра', g: 'party', b: 'F3', v: 3, p: 1, bal: 1, c: 2, ok: '✅', f: '«Кто-то запустил фейерверк — все в лобби ахнули»', ref: 'DRG · ритуалы базы' },
+	{ n: 'Реплики', g: 'party', b: 'G1', v: 3, p: 1, bal: 1, c: 1, ok: '✅', f: '«Звонарь: „Звон — значит живы“»', ref: 'эмоции в мультиплеерах' },
+	{ n: 'Свеча выбора', g: 'comfort', b: 'H2', v: 3, p: 1, bal: 1, c: 1, ok: '✅', f: '«Будник „Победить Кузнецом“ не моё — поменяю»', ref: 'переброс заданий' },
+	{ n: 'Талисман', g: 'night', b: 'B1', v: 4, p: 2, bal: 4, c: 3, ok: '⚠', f: '«Возьму Пёрышко: быстрее, но хрупче»', ref: 'Hades · Keepsakes' },
+	{ n: 'Записка-поручение', g: 'story', b: 'C1', v: 4, p: 3, bal: 1, c: 2, ok: '⚠', f: '«Выпало „Победить без лечения“ — кто со мной?»', ref: 'Hades · Fated List' },
+	{ n: 'Подарочный свёрток', g: 'party', b: 'F2', v: 4, p: 2, bal: 1, c: 2, ok: '⚠', f: '«Подарил Вере свёрток на день рождения»', ref: 'AC · Wrapping paper' },
+	{ n: 'Записка в ночи', g: 'party', b: 'F4', v: 4, p: 1, bal: 1, c: 3, ok: '⚠', f: '«Здесь Олег танцевал с Владыкой»', ref: 'Dark Souls · сообщения' },
+	{ n: 'Гость у костра', g: 'pet', b: 'E2', v: 3, p: 1, bal: 1, c: 3, ok: '⚠', f: '«У костра сегодня играет бродячий музыкант»', ref: 'обитатели хабов' },
+	{ n: 'Зерно ночи', g: 'night', b: 'B3', v: 3, p: 2, bal: 1, c: 5, ok: '❌', f: '«Вера прошла „Ночь № 4815“ — сыграем её же»', ref: 'StS · Daily Climb, DRG · Deep Dives' },
+	{ n: 'Удвоитель печатей', g: 'comfort', b: '—', v: 2, p: 5, bal: 2, c: 1, ok: '❌', f: '«Ещё один свёрток сегодня, если сыграю ещё»', ref: 'анти-пример' },
+];
+const pips = (n, cls) => `<span class="pips ${cls}">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`;
+document.getElementById('cards').innerHTML = IDEAS.map((i) => `
+	<div class="card" style="--c:${G[i.g].c}">
+		<span class="verdict">${i.ok}</span>
+		<h4>${i.n}</h4><div class="branch-name">${i.b} · ${G[i.g].name}</div>
+		<div class="fantasy">${i.f}</div>
+		<div class="meter"><span>ценность</span>${pips(i.v, 'good')}</div>
+		<div class="meter"><span>давление</span>${pips(i.p, 'bad')}</div>
+		<div class="meter"><span>баланс</span>${pips(i.bal, 'bad')}</div>
+		<div class="meter"><span>стоимость</span>${pips(i.c, 'cost')}</div>
+		<div class="ref">как в: ${i.ref}</div>
+	</div>`).join('');
+
+// Matrix: x = value 2..5, y = risk (pressure + balance) 7..2 top to bottom.
+const xs = [2, 3, 4, 5], ys = [7, 6, 5, 4, 3, 2];
+let mx = '<div></div>' + xs.map((x) => `<div class="mhead">${x}</div>`).join('');
+for (const y of ys) {
+	mx += `<div class="mhead">${y}</div>`;
+	for (const x of xs) {
+		const here = IDEAS.filter((i) => i.v === x && i.p + i.bal === y);
+		const cls = x >= 4 && y <= 3 ? 'sweet' : y >= 6 ? 'sour' : '';
+		mx += `<div class="mcell ${cls}">${here.map((i) => `<span class="idea-chip" style="--c:${G[i.g].c}"
+			data-tip="<b>${i.n}</b> ${i.ok}<br>ценность ${i.v} · давление ${i.p} · баланс ${i.bal} · стоимость ${i.c}">${i.n}<span class="cost">${i.c}</span></span>`).join('')}</div>`;
+	}
+}
+document.getElementById('matrix').innerHTML = mx;
+
+const HYPS = [
+	['H1', 'Довесок радует, даже если основа — повтор огранки', 'Опрос «порадовал?» 1–5: смесь А против одной косметики; доля довесков, использованных за 7 дней', '≥ +0,5 балла и ≥ 60 % довесков в деле'],
+	['H2', 'Карта ночи даёт повод сыграть иначе, а не больше', 'Доля ночей с картой, забегов в день на игрока, победы с картой', '≥ 30 % ночей с картой, забегов ≤ +10 %, победы 25–40 %'],
+	['H3', 'Пирог на всех чаще собирает группы', 'Доля ночей с 2+ игроками в комнатах с пирогом и без', '+10 п. п. групповых ночей без роста забегов на игрока'],
+	['H4', 'Ключ особой ночи заставляет позвать коллег', 'Размер комнаты в ночь по ключу против обычной', '≥ +0,5 игрока, ≥ 70 % ключей использованы за месяц'],
+	['H5', 'Рецепты снимают разочарование от невезения', 'Доля собравших рецепт за месяц, жалобы «не выпадает»', '≥ 50 % собрали, жалоб вдвое меньше'],
+	['H6', 'Страницы летописи читают', 'Открытия книги, «прочитать у костра»', '≥ 30 % открыли книгу, ≥ 10 % собрали главу'],
+	['H7', 'Записки без срока не давят', 'Опрос «чувствую обязанность», забеги в день', '«Обязанность» ≤ 20 %, забегов ≤ +10 %'],
+	['H8', 'Светляк не мешает читать бой', 'FPS и время тика на 8 героях, опрос «видно врагов?»', 'Без регресса, «мешает» ≤ 10 %'],
+];
+document.getElementById('hyps').innerHTML = HYPS.map(([id, b, m, w]) => `
+	<div class="hyp"><span class="id">${id}</span><dl>
+		<dt>Верим</dt><dd>${b}</dd><dt>Меряем</dt><dd>${m}</dd><dt>Успех, если</dt><dd class="win">${w}</dd></dl></div>`).join('');
+
+const tip = document.getElementById('tip');
+document.addEventListener('mousemove', (e) => {
+	const t = e.target.closest('[data-tip]');
+	if (!t) { tip.style.opacity = 0; return; }
+	tip.innerHTML = t.dataset.tip;
+	tip.style.opacity = 1;
+	const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8);
+	tip.style.left = x + 'px';
+	tip.style.top = (e.clientY + 16) + 'px';
+});
+</script>
+</body>
+</html>
