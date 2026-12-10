@@ -1555,8 +1555,13 @@ export class Room {
 		} else if (source !== 'forge' && h.offer && (h.offer.some(c => c.kind === kind && c.id === id)
 			|| (h.offer.some(c => c.kind === 'rare' && c.id === 'forge') && !this.reforgePool(h).length))) {
 			h.offerEpochRequired = true;
-			if (result.to === (kind === 'weapon' ? weaponMaxLevel(id) : MAX_LEVEL)) h.offer = this.makeChoices(h, true);
-			else for (const c of h.offer) if (c.kind === kind && c.id === id) {
+			if (result.to === (kind === 'weapon' ? weaponMaxLevel(id) : MAX_LEVEL)) {
+				// #464: only the card that can no longer be taken (and «Кузня удачи» with nothing left to reforge) is
+				// replaced, in its own place; the other cards and their order stay as the player saw them.
+				const gone = c => (c.kind === kind && c.id === id) || (c.kind === 'rare' && c.id === 'forge' && !this.reforgePool(h).length);
+				const fresh = this.makeChoices(h, true).filter(n => !gone(n) && !h.offer.some(c => c.kind === n.kind && c.id === n.id));
+				h.offer = h.offer.map(c => (gone(c) ? fresh.shift() : c)).filter(Boolean);
+			} else for (const c of h.offer) if (c.kind === kind && c.id === id) {
 				c.level = result.to + 1;
 				if (c.rar !== undefined) this.setRarity(h, c, c.rar);
 				else if (kind === 'weapon') { c.desc = upgradeDesc(id, c.level); this.lineageNote(h, c); }

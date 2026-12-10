@@ -4,10 +4,12 @@
 // DUO=thundermarks LVL=3 PORT=3043 HORDE_RUNS_DIR=/tmp/horde-duo node pm/duo-wave1-scene.mjs
 const APP = process.env.APP ?? new URL('../app/', import.meta.url).pathname;
 const { Room } = await import(APP + '/server/game.js');
-const { DUOS, enemyHpScale } = await import(APP + '/public/shared/content.js');
+const { DUOS, ENEMIES, enemyHpScale } = await import(APP + '/public/shared/content.js');
 const DUO = process.env.DUO ?? 'thundermarks', LVL = +(process.env.LVL ?? 3), T = +(process.env.T ?? 300);
 const ALLY = process.env.ALLY === '1', ALLY_X = +(process.env.ALLY_X ?? 200), SNIPERS = process.env.SNIPERS === '1';
 const CROWD = process.env.CROWD === '1'; // CROWD=1: six ghouls a second walk in from 260 px (an encirclement)
+// BRUTES=1 (#436): three Громилы walk in from 220 px and two Плевуны keep their line — the hook pins the first, drags the others.
+const BRUTES = process.env.BRUTES === '1';
 if (!DUOS[DUO]) throw new Error(`no duo ${DUO}`);
 
 const start = Room.prototype.start;
@@ -33,6 +35,14 @@ Room.prototype.step = function stepScripted(dt) {
 			const e = this.spawnEnemy('sniper', [a], 1);
 			const ang = Math.random() * Math.PI * 2;
 			e.x = a.x + Math.cos(ang) * 300; e.y = a.y + Math.sin(ang) * 300;
+		}
+	}
+	if (a && BRUTES && this.state === 'play' && this.tickNo % 45 === 0) {
+		for (const [type, n, d] of [['brute', 3, 220], ['spitter', 2, 300]]) {
+			for (let k = this.enemies.filter((e) => !e.dead && e.def === ENEMIES[type]).length; k < n; k++) {
+				const e = this.spawnEnemy(type, [a], 1), ang = Math.random() * Math.PI * 2;
+				e.x = a.x + Math.cos(ang) * d; e.y = a.y + Math.sin(ang) * d;
+			}
 		}
 	}
 	if (a && CROWD && this.state === 'play' && this.tickNo % 30 === 0 && this.enemies.length < 120) {

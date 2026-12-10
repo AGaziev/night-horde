@@ -11,9 +11,19 @@ const SCENES = {
 	nighthunter: { env: { SNIPERS: '1' }, at: 6, wait: () => window.__review.game.duoFx.some((f) => f.kind === 'hook' && f.t > f.fly + 0.08) },
 	icefortress: { env: { CROWD: '1' }, at: 7 },
 	firestep: { env: {}, at: 5, dash: true },
+	// #436: Громилы pinned where they stand, a Плевун dragged to `stop`; the frame waits for a landed hook.
+	nighthunter436: { duo: 'nighthunter', env: { BRUTES: '1' }, at: 5, wait: () => {
+		const g = window.__review.game, half = [innerWidth / 2 - 30, innerHeight / 2 - 60].map((v) => v / (window.__review.renderer.zoom || 1));
+		return g.duoFx.some((f) => {
+			const e = f.kind === 'hook' && f.t > f.fly + 0.1 && g.enemyPos(f.eid, { x: 0, y: 0 });
+			return e && Math.abs(e.x - g.local.x) < half[0] && Math.abs(e.y - g.local.y) < half[1];
+		});
+	} },
 };
-const only = process.argv[2]?.split(',') ?? Object.keys(SCENES);
-const SIZES = [[1280, 800, false], [390, 844, true], [320, 568, true]];
+const only = process.argv[2]?.split(',') ?? Object.keys(SCENES).filter((id) => !SCENES[id].duo);
+// REVIEW_SIZES="1280x800,320x568" limits the frame sizes.
+const SIZES = [[1280, 800, false], [390, 844, true], [320, 568, true]]
+	.filter(([w, hh]) => !process.env.REVIEW_SIZES || process.env.REVIEW_SIZES.split(',').includes(`${w}x${hh}`));
 const results = [];
 let browser;
 try {
@@ -23,7 +33,7 @@ try {
 		const sc = SCENES[duo];
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'duo-scene-')), url = `http://127.0.0.1:${++port}`;
 		const child = spawn(process.execPath, ['pm/duo-wave1-scene.mjs'], { cwd: root, stdio: 'ignore',
-			env: { ...process.env, ...sc.env, DUO: duo, PORT: String(port), HORDE_RUNS_DIR: dir, VIBE_APP_KEY: '' } });
+			env: { ...process.env, ...sc.env, DUO: sc.duo ?? duo, PORT: String(port), HORDE_RUNS_DIR: dir, VIBE_APP_KEY: '' } });
 		const exited = once(child, 'exit');
 		try {
 			let ready = false;
@@ -57,7 +67,7 @@ try {
 					await page.waitForFunction(() => window.__review.game.duoFx.some((f) => f.kind === 'cut'), null, { timeout: 2000 });
 					await page.keyboard.up('ArrowRight');
 				}
-				if (sc.wait) await page.waitForFunction(sc.wait, null, { timeout: 4000 }).catch(() => {});
+				if (sc.wait) await page.waitForFunction(sc.wait, null, { timeout: 4000, polling: 16 }).catch(() => {});
 				const took = (Date.now() - t0) / 1000;
 				const file = path.join(out, `${duo}-${width}.png`);
 				await page.screenshot({ path: file });

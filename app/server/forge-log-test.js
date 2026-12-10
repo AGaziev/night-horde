@@ -39,8 +39,12 @@ test('#24: the outpost reward raises Иней III→V under an open Кузня c
 	fixed(0, () => r.killEnemy(last, h));
 	assert.deepEqual([h.lastReforge.result.id, h.lastReforge.result.from, h.lastReforge.result.to], ['frost', 3, 5]);
 	assert.equal(h.offer[0].level, 5, 'the carrier card follows the applied upgrade');
-	const others = (cards) => cards.slice(1).filter(c => !(c.kind === 'weapon' && c.id === 'frost'));
-	assert.deepEqual(others(h.offer), others(old.choices), 'cards of other items are untouched');
+	// #464: every card of another item keeps its place; a Иней upgrade card, if the offer had one, is replaced in place.
+	assert.equal(h.offer.length, old.choices.length);
+	old.choices.forEach((c, i) => {
+		if (i > 0 && !(c.kind === 'weapon' && c.id === 'frost')) assert.deepEqual(h.offer[i], c, 'cards of other items are untouched');
+	});
+	assert.ok(!h.offer.some(c => c.kind === 'weapon' && c.id === 'frost'), 'no upgrade card for the maxed Иней');
 	assert.notEqual(h.offerEpoch, old.offerEpoch, 'the changed card gets a new epoch');
 	const fresh = sent.findLast(x => x.pid === h.pid && x.msg.t === 'lvl').msg;
 	assert.equal(fresh.choices[0].level, 5);
@@ -54,6 +58,25 @@ test('#24: the outpost reward raises Иней III→V under an open Кузня c
 	assert.equal(h.weapons.get('frost').imprint, 'sickle');
 	assert.equal(h.weapons.get('frost').lvl, 5);
 	assert.deepEqual(lastPick(r, h).slice(2, 6), ['pick', 'frost', 'imprint', 5], 'the log names the level the imprint was applied to');
+});
+
+// #464: the offer also holds a Иней upgrade card that the reward makes impossible (Иней reaches V): only that card is
+// replaced, in its own place; the Кузня card (now at V) and the cards of other items keep their places.
+test('#464: a reward that maxes a weapon replaces only its upgrade card', () => {
+	const { r, h, last, sent } = encounter();
+	const frost = { id: 'frost', kind: 'weapon', name: 'Иней', icon: '❄', desc: 'up', level: 4 };
+	h.offer = [h.offer[0], frost, ...h.offer.slice(1).filter(c => !(c.kind === 'weapon' && c.id === 'frost'))].slice(0, 3);
+	r.sendOffer(h);
+	const old = sent.findLast(x => x.pid === h.pid && x.msg.t === 'lvl').msg;
+	assert.equal(old.choices.length, 3);
+	fixed(0, () => r.killEnemy(last, h));
+	assert.equal(h.weapons.get('frost').lvl, 5);
+	assert.equal(h.offer.length, 3, 'the offer keeps its size');
+	assert.deepEqual([h.offer[0].kind, h.offer[0].id, h.offer[0].level], ['imprint', 'frost', 5], 'the Кузня card follows the upgrade');
+	assert.deepEqual(h.offer[2], old.choices[2], 'the other card stays in its place');
+	assert.ok(!(h.offer[1].kind === 'weapon' && h.offer[1].id === 'frost'), 'the maxed upgrade card is gone');
+	assert.ok(!old.choices.some(c => c.kind === h.offer[1].kind && c.id === h.offer[1].id), 'its place takes a card not yet offered');
+	assert.notEqual(h.offerEpoch, old.offerEpoch, 'the changed offer gets a new epoch');
 });
 
 test('#24: a repeated outpost reward and a reconnect do not duplicate the reforge', () => {
