@@ -3,12 +3,16 @@ export function castConfluence(room, h, L, src, effect) {
   const damage = L.dmg * h.mods.dmgMul;
   if (effect === 'sonicShield') return room.tuningWave(h, L, damage, src);
   const range = (L.range ?? L.radius) * h.mods.areaMul;
-  const center = room.densestPoints(h, 1, range)[0];
+  // #168: a focus duo turns its beam or wave on a boss in reach — control does not hold him, so the main strike goes there;
+  // otherwise it aims at the densest group as before.
+  const aim = L.focusMul && effect !== 'shockBeam' ? room.focusEnemy(h.x,h.y,range) : null;
+  const center = aim?.boss ? aim : room.densestPoints(h, 1, range)[0];
   if (!center) return false;
   if (effect.endsWith('Beam')) {
     const angle = Math.atan2(center.y-h.y,center.x-h.x), seen = new Set();
     // Spend the focused damage once, leaving side beams and every chain at their own budget.
-    const focus=L.focusMul ? room.nearestEnemies(center.x,center.y,1,range)[0] : null;
+    // #168: the boss in range is the focus of the new control beams; Дуговой лазер keeps its nearest target.
+    const focus=!L.focusMul ? null : effect==='shockBeam' ? room.nearestEnemies(center.x,center.y,1,range)[0] : room.focusEnemy(center.x,center.y,range);
     const nearby = room.grid.query(h.x,h.y,range+80,[]);
     const spread = [-0.34,0,0.34];
     for (let i=0;i<Math.min(2,h.mods.amount);i++) spread.push(i ? 0.6 : -0.6);
@@ -34,6 +38,7 @@ export function castConfluence(room, h, L, src, effect) {
     const a=Math.atan2(center.y-h.y,center.x-h.x);
     const wave={id:room.nextId++,owner:h,x:h.x,y:h.y,dx:Math.cos(a),dy:Math.sin(a),distance:0,range,
       width:L.radius*h.mods.areaMul,speed:420,dmg:damage,src,hit:new Set(),slow:0.45,
+      focus:L.focusMul?room.focusEnemy(center.x,center.y,range):null,focusMul:L.focusMul??1,
       dur:L.dur*h.mods.durMul,freeze:L.freeze*h.mods.ctrlMul*h.mods.durMul,resonance:1.4};
     room.coldWaves.push(wave);
     room.fx.push(['coldwave',Math.round(h.x),Math.round(h.y),a,Math.round(range),Math.round(L.radius*h.mods.areaMul),420,wave.id]);
