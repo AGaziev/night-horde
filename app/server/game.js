@@ -7967,6 +7967,13 @@ export class Hub {
 		this.players.set(pid, { pid, name, uid, room: null });
 	}
 
+	// The last member left: an open «Круг у костра» ends now with the choices made and the defaults (#432) — a room that
+	// is gone is neither ticked nor seen by finishCircles(), and the spent bundles must reach their owners.
+	dropRoom(room) {
+		if (room.circle?.open) room.circle.finish();
+		this.rooms.delete(room.code);
+	}
+
 	// #432: the server stops (deploy): every open «Круг у костра» ends with the choices made so far and the defaults, so
 	// the spent bundles reach their owners' records before the last write. Returns how many circles were closed.
 	finishCircles() {
@@ -8015,7 +8022,7 @@ export class Hub {
 		if (!room) return;
 		p.room = null;
 		room.removePlayer(pid);
-		if (room.size === 0 && room.startsAt === null) this.rooms.delete(room.code);
+		if (room.size === 0 && room.startsAt === null) this.dropRoom(room);
 		this.pushRooms();
 	}
 
@@ -8150,7 +8157,7 @@ export class Hub {
 				room.start();
 				started = true;
 			} else {
-				this.rooms.delete(room.code);
+				this.dropRoom(room);
 			}
 		}
 		if (started) this.pushRooms();

@@ -252,6 +252,50 @@ test('штатная остановка между вскрытием Круга
 	assert.equal(rec.jr.length, 1, 'one journal line: given exactly once');
 });
 
+test('вскрытие Круга → последний участник вышел из лобби → остановка: в свежем чтении вещь ровно один раз', async () => {
+	let now = Date.UTC(2026, 11, 14, 12);
+	const backend = stub({
+		[playerKey('92')]: recordJson({ ...emptyRecord('92'), gift: 0, cases: 1 }),
+		[playerKey('93')]: recordJson({ ...emptyRecord('93'), gift: 0, cases: 1 }),
+	});
+	const store = new ProgressStore({ backend, log: quiet, now: () => now });
+	await store.retain('92');
+	await store.retain('93');
+	const bank = {
+		cases: (m) => store.record(m.uid)?.cases ?? 0,
+		state: (m) => store.bundleState(m.uid),
+		opened: (m) => store.bundleOpened(m.uid),
+		receive: (m, content, day, by) => store.bundleReceive(m.uid, content, day, by),
+	};
+	const hub = new Hub(() => {});
+	hub.bundles = bank;
+	hub.addPlayer(1, 'Аня', '92');
+	hub.addPlayer(2, 'Боря', '93');
+	hub.handle(1, { t: 'create', hero: 'knight' });
+	const room = [...hub.rooms.values()][0];
+	hub.handle(2, { t: 'join', code: room.code, hero: 'witch' });
+	room.circle.now = () => now;
+	hub.handle(1, { t: 'circle', op: 'put' });
+	hub.handle(2, { t: 'circle', op: 'put' });
+	hub.handle(1, { t: 'circle', op: 'open' });
+	const contents = room.circle.open.bundles.map((b) => [b.who.uid, b.content]);
+	// Both close the dialog and leave the lobby before the choice ends: the room is removed.
+	hub.leaveRoom(1);
+	hub.leaveRoom(2);
+	assert.equal(hub.rooms.size, 0);
+	assert.equal(room.circle.open, null, 'the circle ended with the room');
+	// SIGTERM in this interval: nothing is left to close, the write already has the results.
+	assert.equal(hub.finishCircles(), 0);
+	await store.flush(5_000);
+	const fresh = new ProgressStore({ backend, log: quiet, now: () => now });
+	for (const [uid, content] of contents) {
+		const rec = await fresh.retain(uid);
+		assert.equal(rec.cases, 0, uid);
+		assert.deepEqual(rec.own, content.id ? [content.id] : [], uid);
+		assert.equal(rec.jr.length, 1, `${uid}: given exactly once`);
+	}
+});
+
 test('отложенная выплата портала переживает уход сессии и применяется один раз после чтения', async () => {
 	let now = 1_000_000, down = true;
 	const backend = stub({ [playerKey('77')]: recordJson({ ...emptyRecord('77'), gift: 0, og: 50 }) });
