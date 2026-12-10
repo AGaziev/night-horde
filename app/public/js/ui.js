@@ -333,7 +333,13 @@ export class UI {
 			if (h.traitDesc) card.appendChild(el('div', 'hero-trait', `★ ${h.traitDesc}`));
 			const lock = el('span', 'hero-lock', '🔒');
 			const cond = el('div', 'hero-cond');
-			card.append(lock, cond);
+			// #391: who of the room already holds this hero (filled by setTaken).
+			const taken = el('div', 'hero-taken');
+			taken.hidden = true;
+			// #391 «Герой на одну ночь»: a locked free hero while every own one is held.
+			const loan = el('div', 'hero-loan', 'На одну ночь');
+			loan.hidden = true;
+			card.append(lock, cond, taken, loan);
 			card.addEventListener('click', () => this.onHero && this.onHero(id));
 			// Issue #43: the story button sits next to the card (a button cannot hold another button).
 			const story = el('button', 'btn btn-ghost btn-small hero-story-btn', 'История героя');
@@ -344,7 +350,7 @@ export class UI {
 			const slot = el('div', 'hero-slot');
 			slot.append(card, story);
 			grid.appendChild(slot);
-			this.heroCards.set(id, { card, cv, img, lock, cond });
+			this.heroCards.set(id, { card, cv, img, lock, cond, taken, loan });
 		}
 		this.selectHero(selected, '#90a4ae');
 	}
@@ -392,6 +398,8 @@ export class UI {
 	}
 
 	setUnlocks(unlocked, stats) {
+		this.unlocked = unlocked;
+		this.achStats = stats;
 		for (const [id, { card, lock, cond }] of this.heroCards) {
 			const open = unlocked.has(id);
 			card.classList.toggle('locked', !open);
@@ -408,6 +416,50 @@ export class UI {
 			cond.appendChild(bar);
 			card.title = `Закрыт: ${u.text.toLowerCase()}`;
 		}
+	}
+
+	// #391: heroes held by the other players of the room: the holder's portrait in his colour and name; not selectable.
+	setTaken(players, me) {
+		this.takenBy = new Map();
+		for (const p of players) if (p.pid !== me && p.role !== 'director' && HEROES[p.hero]) this.takenBy.set(p.hero, p);
+		const mine = players.find((p) => p.pid === me);
+		const open = this.unlocked ?? new Set(Object.keys(HEROES));
+		const ownFree = [...open].filter((id) => !this.takenBy.has(id));
+		this.loanOpen = !ownFree.length;
+		const hint = $('lobby-hero-hint');
+		const back = mine?.loan && ownFree.length ? HEROES[ownFree[0]].name : '';
+		if (hint) {
+			hint.textContent = this.loanOpen ? 'Ваши герои заняты — возьмите героя на одну ночь'
+				: back ? `Освободился ${back} — можно взять своего` : '';
+			hint.hidden = !hint.textContent;
+		}
+		for (const [id, { card, taken, loan }] of this.heroCards ?? []) {
+			const p = this.takenBy.get(id);
+			const loanable = !p && !open.has(id) && (this.loanOpen || (mine?.loan && mine.hero === id));
+			card.classList.toggle('loanable', loanable);
+			loan.hidden = !loanable;
+			if (loanable) card.setAttribute('aria-disabled', 'false');
+			card.classList.toggle('taken', !!p);
+			taken.hidden = !p;
+			taken.textContent = '';
+			if (!p) {
+				card.removeAttribute('data-taken-by');
+				if (!loanable) card.setAttribute('aria-disabled', String(card.classList.contains('locked')));
+				continue;
+			}
+			card.dataset.takenBy = p.name;
+			card.setAttribute('aria-disabled', 'true');
+			taken.append(heroMark(p.hero, p.color), el('span', 'hero-taken-name', p.name));
+			taken.title = `Занят: ${p.name}`;
+		}
+	}
+
+	heroTakenBy(id) {
+		return this.takenBy?.get(id) ?? null;
+	}
+
+	heroLoanable(id) {
+		return !!this.heroCards.get(id)?.card.classList.contains('loanable');
 	}
 
 	selectHero(id, color) {
@@ -502,7 +554,7 @@ export class UI {
 			li.appendChild(el('span', 'grow', p.name));
 			const hero = HEROES[p.hero];
 			if (isDirector) li.appendChild(el('span', 'tag tag-mode', 'За орду'));
-			else if (hero) li.appendChild(el('span', 'tag', hero.name));
+			else if (hero) li.appendChild(el('span', p.loan ? 'tag tag-loan' : 'tag', p.loan ? `${hero.name} · на одну ночь` : hero.name));
 			// #19: look badge, provided by main.js (cosmetics.js) so ui.js keeps its imports.
 			const look = !isDirector && this.lookTag?.(p.cos);
 			if (look) li.appendChild(look);
@@ -522,6 +574,7 @@ export class UI {
 				if (!isDirector) this.selectHero(p.hero, p.color);
 			}
 		}
+		this.setTaken(players, me);
 		const isHost = lobby.host === me;
 		this.renderConditions(lobby, isHost, horde);
 		this.renderRuleset(horde, isHost && lobby.startsAt == null, lobby.bossSchedule);
@@ -709,7 +762,7 @@ export class UI {
 			li.append(dot, el('span', '', `${p.name} · ${HEROES[p.hero]?.name ?? ''} · ур. ${p.level}`));
 			box.appendChild(li);
 		}
-		$('late-title').textContent = hero ? `Догоняете отряд: ${hero}` : 'Догоняете отряд';
+		$('late-title').textContent = hero ? `Догоняете отряд: ${hero}${msg.loan ? ' · на одну ночь' : ''}` : 'Догоняете отряд';
 		const len = +msg.len || 0, from = performance.now() - (+msg.time || 0) * 1000;
 		const until = +msg.until || 0;
 		const tick = () => {
@@ -1310,6 +1363,15 @@ export class UI {
 			}
 			box.appendChild(row);
 			box.appendChild(el('div', 'muted small', 'Выберите его в лобби перед следующим забегом'));
+		}
+		// #391: the own hero was borrowed for this night — how far its opening is now (this run counted).
+		const mineStat = !horde && Array.isArray(msg.stats) ? msg.stats.find((s) => s.pid === me && s.loan && HEROES[s.hero]) : null;
+		if (mineStat) {
+			const id = mineStat.hero, H = HEROES[id];
+			const line = fresh.includes(id) ? `${H.name} теперь с вами навсегда`
+				: `${H.name} — на одну ночь. Откроется навсегда: ${unlockProgress(id, this.achStats)}`;
+			box.appendChild(el('div', 'over-loan', line));
+			box.hidden = false;
 		}
 		const body = $('over-stats');
 		body.textContent = '';

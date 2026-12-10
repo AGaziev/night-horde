@@ -12,7 +12,7 @@ import { SnapshotDecoder } from '../public/js/snapshot-codec.js';
 test('a locked daily countdown survives a ruleset request; Horde clears daily state after cancellation', () => {
 	const hub = new Hub(() => {});
 	hub.addPlayer(1, 'Host'); hub.addPlayer(2, 'Hero');
-	hub.handle(1, { t: 'create', hero: 'witch', mode: 'lunch' });
+	hub.handle(1, { t: 'create', hero: 'knight', mode: 'lunch' });
 	const room = hub.players.get(1).room;
 	hub.handle(2, { t: 'join', code: room.code, hero: 'witch' });
 	room.handle(1, { t: 'daily', enabled: true });
