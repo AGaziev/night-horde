@@ -43,6 +43,8 @@ try {
 	renderer.updateArrowBox = () => {};
 	const text = [], ctx = new Proxy({}, { get: (_, key) => key === 'strokeText' || key === 'fillText' ? value => text.push(value) : () => {} });
 	renderer.drawCaravan(ctx, game);
+	assert.ok(!text.length, '#124: no caption in the world layer');
+	renderer.drawWorldLabels(ctx, game);
 	assert.ok(text.includes('◆ Караван · 0/14'));
 	assert.ok(renderer.arrowList(game, 0).some(arrow => arrow.kind === 'caravan' && arrow.name.includes('1200')));
 	assert.equal(renderer.arrowList(game, 0).find(arrow => arrow.kind === 'caravan').dist, 1200, 'numeric distance feeds the compact label');

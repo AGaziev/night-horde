@@ -41,6 +41,8 @@ try {
 		const renderer = Object.create(Renderer.prototype);
 		Object.assign(renderer, { vx0: -1e6, vx1: 1e6, vy0: -1e6, vy1: 1e6 });
 		text.length = 0; renderer.drawOutposts(ctx, { view: { b: { op } } }, 0);
+		assert.ok(!text.length, '#124: no captions in the world layer');
+		renderer.drawWorldLabels(ctx, { view: { b: { op } } });
 		assert.ok(text.includes('Повержено 1/40 · сундук заперт'));
 	}
 	// A dense same-archetype frame exceeds the old per-type buffer (414) and must all render.
