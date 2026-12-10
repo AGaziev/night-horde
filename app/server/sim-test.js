@@ -862,9 +862,9 @@ console.log('over/again/leave: ok');
 		h2.x = 100;
 		pick('rage');
 		assert.ok(h.rageT > r.time && h2.rageT > r.time, 'rage for allies nearby');
-		r.gems = [{ id: 1, x: 2000, y: 0, xp: 5, gold: false, pull: null }];
+		r.gems = [{ id: 1, x: 2000, y: 0, xp: 5, gold: false, claim: null }];
 		pick('magnet');
-		assert.equal(r.gems[0].pull, h, 'magnet pulls every gem');
+		assert.equal(r.gems[0].claim, h, '#481: «Зов углей» claims every gem where it lies');
 		r.enemies.length = 0; // only the two below: a kill that drops an item (an elite, the golden shade) would fail the check
 		r.events.next = Infinity;
 		const e1 = put(r, 'skel', 200, 0, 30), boss = put(r, 'boss', 300, 0, 1000);
@@ -948,7 +948,7 @@ console.log('over/again/leave: ok');
 		const r = mkRoom();
 		const h = r.heroes.get(1);
 		r.gems = [];
-		for (let i = 0; i < MAX_GEMS; i++) r.gems.push({ id: 10000 + i, x: 100 + i, y: 50, xp: 1, gold: false, pull: null });
+		for (let i = 0; i < MAX_GEMS; i++) r.gems.push({ id: 10000 + i, x: 100 + i, y: 50, xp: 1, gold: false, claim: null });
 		r.gems[7].x = 5000;
 		r.gems[7].xp = 40;
 		r.dropGem(30, 30, 2);
@@ -957,9 +957,9 @@ console.log('over/again/leave: ok');
 		const total = r.gems.reduce((s, g) => s + g.xp, 0);
 		assert.equal(total, MAX_GEMS - 1 + 40 + 2, 'no xp lost');
 		r.gems = [
-			{ id: 1, x: 3000, y: 0, xp: 7, gold: false, pull: null },
-			{ id: 2, x: 3200, y: 100, xp: 5, gold: true, pull: null },
-			{ id: 3, x: 50, y: 0, xp: 1, gold: false, pull: null },
+			{ id: 1, x: 3000, y: 0, xp: 7, gold: false, claim: null },
+			{ id: 2, x: 3200, y: 100, xp: 5, gold: true, claim: null },
+			{ id: 3, x: 50, y: 0, xp: 1, gold: false, claim: null },
 		];
 		r.sweepFarGems([h]);
 		assert.equal(r.gems.length, 2);

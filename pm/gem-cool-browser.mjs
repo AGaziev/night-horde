@@ -1,4 +1,4 @@
-// Issue #156 capture: «Хвост кометы» — gems left 8 s cool and crawl to the hero with their spark tails, the first-cool hint,
+// Issue #156 capture: «Хвост кометы» — gems left 8 s cool and (#481: lying still) reach out to the hero, the first-cool hint,
 // the peak's «опыт ×0,5» in the HUD, the «Магнит» card and the xp line of the results. Desktop 1280×800 and phone 320×568.
 // Real server + real client, scripted scenes through IPC, no game code changes.
 // Usage (Playwright is installed outside app/, never added to package.json):
@@ -21,7 +21,7 @@ const runs = fs.mkdtempSync(path.join(os.tmpdir(), 'gem-cool-'));
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'gem-cool-wrapper-'));
 const imp = (p) => JSON.stringify(path.join(root, p));
 // Hooks: «calm» stops spawns, events and offers and keeps the hero alive; «gems» lays a ring of gems that are already
-// past GEM_COOL.after (they cool on the next tick and crawl) plus fresh ones (still hot), and starts «Затмение»;
+// past GEM_COOL.after (they cool on the next tick and reach out) plus fresh ones (still hot), and starts «Затмение»;
 // «offer» opens a level-up with «Магнит»; «hot» drops gems inside the magnet; «end» finishes the run.
 const wrapper = `const {Room}=await import(${imp('app/server/game.js')});const C=await import(${imp('app/public/shared/content.js')});
 const rooms=new Map(),start=Room.prototype.start;Room.prototype.start=function(){const v=start.call(this);rooms.set(this.code,this);return v;};
@@ -32,12 +32,12 @@ if(m.cmd==='calm'){r.spawn=()=>{};r.events.next=Infinity;r.nextEliteT=r.nextInva
  r.peaks=[];r.enemies=[];r.items=[];r.gems=[];h.offer=null;h.queue=0;Room.prototype.grantOffer=function(){};}
 if(m.cmd==='gems'){r.enemies=[];r.gems=[];const old=r.time-C.GEM_COOL.after-1;
  for(let i=0;i<m.n;i++){const a=i*2.399963,d=260+(i*61)%480,xp=[1,4,20,4][i%4],gold=i%9===8;
-  r.gems.push({id:r.nextId++,x:h.x+Math.cos(a)*d*1.3,y:h.y+Math.sin(a)*d,xp,gold,pull:null,born:i%3===2?r.time:old,cool:false,base:xp});}
+  r.gems.push({id:r.nextId++,x:h.x+Math.cos(a)*d*1.3,y:h.y+Math.sin(a)*d,xp,gold,claim:null,born:i%3===2?r.time:old,cool:false,base:xp});}
  const pk=C.PEAKS.findIndex(p=>p.id==='eclipse');r.peak={...C.PEAKS[pk],i:pk,at:r.time,dur:40};res={gems:r.gems.length};}
 if(m.cmd==='offer'){h.passives=new Map([['magnet',2]]);r.recalcMods(h);
  h.offer=['magnet','might','haste'].map(id=>({id,kind:'passive',name:C.PASSIVES[id].name,icon:C.PASSIVES[id].icon,desc:C.PASSIVES[id].desc,level:(h.passives.get(id)??0)+1}));
  h.offer.forEach(c=>r.setRarity(h,c,0));h.queue=0;r.sendOffer(h);res={offer:h.offer.map(c=>[c.id,c.desc])};}
-if(m.cmd==='hot'){for(let i=0;i<40;i++){const a=i*0.7;r.gems.push({id:r.nextId++,x:h.x+Math.cos(a)*30,y:h.y+Math.sin(a)*30,xp:20,gold:false,pull:null,born:r.time,cool:false,base:20});}}
+if(m.cmd==='hot'){for(let i=0;i<40;i++){const a=i*0.7;r.gems.push({id:r.nextId++,x:h.x+Math.cos(a)*30,y:h.y+Math.sin(a)*30,xp:20,gold:false,claim:null,born:r.time,cool:false,base:20});}}
 if(m.cmd==='end'){r.finish(true);}
 res.xp=[r.xpHot,r.xpCool];res.cool=r.gems.filter(g=>g.cool).length;
 process.send({request:m.request,...res});});
@@ -79,7 +79,7 @@ try {
 		for (let k = 0; k < 4; k++) if (await p.evaluate(() => !document.getElementById('levelup').hidden)) { await p.keyboard.press('Digit1'); await wait(300); }
 		await ipc('calm', code);
 		await wait(800);
-		// 1. The ring of gems: two thirds cool at once and crawl, a third stays hot; «Затмение» runs.
+		// 1. The ring of gems: two thirds cool at once and reach out, a third stays hot; «Затмение» runs.
 		row.gems = await ipc('gems', code, { n: 90 });
 		await wait(1300);
 		row.firstCool = await ipc('peek', code);
@@ -88,7 +88,7 @@ try {
 		row.toast = await p.evaluate(() => document.getElementById('toasts').textContent);
 		row.coolHint = await p.evaluate(() => localStorage.getItem('nh.coolHint'));
 		await p.screenshot({ path: path.join(out, `${label}-crawl.png`) });
-		// A close-up of the tails: zoom in, no HUD.
+		// A close-up of the cooled gems: zoom in, no HUD.
 		await p.evaluate(() => { __nh.renderer.baseZoom = 2; for (const s of ['#hud', '#toasts']) document.querySelector(s).style.visibility = 'hidden'; });
 		await wait(500);
 		await p.screenshot({ path: path.join(out, `${label}-crawl-z2.png`) });
@@ -123,10 +123,10 @@ try {
 		console.log(label, JSON.stringify(row));
 		assert.deepEqual(row.errors, [], `${label}: page errors`);
 		assert.match(row.hud, /Затмение · опыт\u00a0×0,5\u00a0·\u00a0\d+\u00a0с/, `${label}: the peak tells its xp cut`);
-		assert.match(row.toast, /ползут к вам/, `${label}: the first-cool hint`);
+		assert.match(row.toast, /сами тянутся к вам/, `${label}: the first-cool hint`);
 		assert.ok(row.firstCool.cool > 0, `${label}: gems cooled`);
 		assert.ok(row.hudLines <= 2, `${label}: the peak pill takes at most two lines`);
-		assert.match(row.magnetCard.text, /остывшие кристаллы ползут быстрее/, `${label}: the «Магнит» card`);
+		assert.match(row.magnetCard.text, /остывшие кристаллы достаются раньше/, `${label}: the «Магнит» card`);
 		assert.ok(row.resXp && /горячим \d+% · остывшим \d+% · остался в ночи \d+%/.test(row.resXp.text), `${label}: the xp line`);
 		assert.equal(row.resXp.cut, false, `${label}: the xp line is not cut`);
 		assert.ok(row.resXp.inside, `${label}: the xp line inside the card`);

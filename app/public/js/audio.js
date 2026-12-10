@@ -23,6 +23,7 @@ const LIMITS = {
 	gem: [0.045, 1], puddle: [0.12, 2], hurt: [0.14, 1], chat: [0.4, 1], chorus: [10, 1], default: [0.05, 2],
 };
 // Sounds that must play even when the voice pool is full.
+const GEM_HEAR_R = 220; // #481: a gem gone this close to the own hero was taken by us
 const PRIORITY = new Set(['hurt', 'down', 'up', 'lvl', 'pick', 'boss', 'chest', 'duo', 'inv', 'item', 'open', 'elite', 'ui', 'sting', 'bigdie', 'peakw', 'peak', 'dawn', 'legend', 'evt', 'evte', 'altar', 'finw', 'absorb', 'finph', 'lorddie', 'lcue', 'lcrash', 'ltrapped']);
 
 const PENTA = [0, 3, 5, 7, 10]; // minor pentatonic steps
@@ -937,13 +938,14 @@ export class Sound {
 		this.near = near;
 
 		if (!prev || !this.ready()) return;
-		// Crystals that vanished next to the own hero were picked up by us.
+		// Crystals that vanished next to the own hero were picked up by us. #481: they are taken where they lie, up to the
+		// widest pickup radius («Магнит» 5 and «Охота за опытом»), not at the hero's feet.
 		const pg = prev.g, gi = snap.gIdx;
 		let picked = 0, gold = false, cooled = 0;
 		for (let i = 0; i + 4 <= pg.length; i += 4) {
 			if (gi.has(pg[i])) continue;
 			const dx = pg[i + 1] - lx, dy = pg[i + 2] - ly;
-			if (dx * dx + dy * dy < 140 * 140) {
+			if (dx * dx + dy * dy < GEM_HEAR_R * GEM_HEAR_R) {
 				picked++;
 				if ((pg[i + 3] & 3) === 3) gold = true;
 				if (pg[i + 3] >= 4) cooled++; // #156: tier + 4 — a cooled gem

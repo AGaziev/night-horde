@@ -27,9 +27,9 @@ const TILE = 96;
 const CAMERA_GLIDE_SECONDS = 0.45; // #182: ease of the camera pulled home by a revive
 const GEM_COLORS = ['#4fc3f7', '#81c784', '#f06292', '#ffd54f'];
 const GEM_SIZE = [5, 6.5, 8.5, 9.5];
-// #156: a cooled gem glows ember instead of its tier colour; at most this many crawling ones get a spark tail per frame,
-// the sparks stand this far apart behind it.
-const GEM_COOL_GLOW = '#ff8f3a', GEM_TAILS = 60, GEM_TAILS_LITE = 30, GEM_TAIL_STEP = 7;
+// #156: a cooled gem glows ember instead of its tier colour. #481: gems never move, so no tail; a taken gem goes out on
+// its spot — a flash of its colour and the Codex sparks rising this high.
+const GEM_COOL_GLOW = '#ff8f3a', GEM_POP_RISE = 22;
 // #123: the gem sheet holds two frames per tier (plain, glint); a gem's foot lies this far under its centre.
 const GEM_FOOT = [6, 7.5, 9.5, 10.5];
 const BOSS_T = ENEMY_TYPES.indexOf('boss');
@@ -714,9 +714,8 @@ export class Renderer {
 		const g = b.g;
 		if (!g.length) return;
 		// #123: pixel gems from the Codex sheet; the soft tier glow under them stays an effect layer.
-		// #156: tier + 4 is a cooled gem («Хвост кометы»): its own sheet, an ember glow and, while it crawls, a spark tail.
+		// #156: tier + 4 is a cooled gem («Хвост кометы»): its own sheet and an ember glow.
 		const sheet = this.sprites?.get('gems') ?? null, cool = this.sprites?.get('gems_cool') ?? sheet;
-		const spark = this.sprites?.get('gem_spark') ?? null;
 		for (let k = 0; k < 8; k++) {
 			const tier = k & 3, cooled = k >= 4;
 			const s = GEM_SIZE[tier];
@@ -749,25 +748,11 @@ export class Renderer {
 			ctx.fill();
 		}
 		if (sheet) {
-			let tails = this.lite || this.phone ? GEM_TAILS_LITE : GEM_TAILS;
 			for (let i = 0; i + 4 <= g.length; i += 4) {
 				const p = this.lerpFlat(a.g, a.gIdx, g, i, t, this.tmp);
 				if (!this.visible(p.x, p.y)) continue;
 				const code = g[i + 3] | 0, cooled = code >= 4, tier = code & 3;
 				const bob = Math.sin(now * 4 + g[i]) * 1.5;
-				if (cooled && spark && tails > 0) {
-					// The crawl between the two snapshots gives the tail its direction; a resting gem has none.
-					const j = a.gIdx.get(g[i]);
-					const dx = j === undefined ? 0 : g[i + 1] - a.g[j + 1], dy = j === undefined ? 0 : g[i + 2] - a.g[j + 2];
-					const d = Math.hypot(dx, dy);
-					if (d > 0.5) {
-						tails--;
-						for (let n = 0; n < 3; n++) {
-							const back = GEM_TAIL_STEP * (n + 1) / d;
-							blit(ctx, spark, n, p.x - dx * back, p.y + bob - dy * back, ART, false);
-						}
-					}
-				}
 				// Each gem glints a quarter of the time, out of phase with its neighbours.
 				const glint = (Math.floor(now * 1.6 + g[i] * 0.37) & 3) === 0 ? 1 : 0;
 				blit(ctx, cooled ? cool : sheet, tier * 2 + (cooled && cool === sheet ? 0 : glint), p.x, p.y + bob + GEM_FOOT[tier], ART, false);
@@ -4234,7 +4219,28 @@ export class Renderer {
 		}
 	}
 
+	// #481: a taken gem goes out where it lay: a soft flash of its colour and the three Codex sparks rising straight up.
+	drawGemPops(ctx, game) {
+		if (!game.gemPops?.length) return;
+		const spark = this.sprites?.get('gem_spark') ?? null;
+		for (const p of game.gemPops) {
+			if (!this.visible(p.x, p.y)) continue;
+			const k = p.t / p.life, tier = p.code & 3;
+			ctx.globalAlpha = (1 - k) * 0.5;
+			ctx.fillStyle = p.code >= 4 ? GEM_COOL_GLOW : GEM_COLORS[tier];
+			ctx.beginPath();
+			ctx.arc(p.x, p.y, GEM_SIZE[tier] * (1.2 + k * 1.6), 0, TAU);
+			ctx.fill();
+			ctx.globalAlpha = 1 - k;
+			const y = p.y - k * GEM_POP_RISE;
+			if (spark) blit(ctx, spark, Math.min(2, Math.floor(k * 3)), p.x, y, ART, false);
+			else ctx.fillRect(p.x - 1.5, y - 1.5, 3, 3);
+		}
+		ctx.globalAlpha = 1;
+	}
+
 	drawEffects(ctx, game) {
+		this.drawGemPops(ctx, game);
 		// Death and chest rings.
 		for (const r of game.rings) {
 			const k = r.t / r.life;

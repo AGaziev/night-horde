@@ -27,6 +27,8 @@ const MAX_UNACKED_AGE = 1.5;
 const MAX_PENDING_POSITIONS = 256;
 const MAX_SNAPS = 8;
 const MAX_PARTICLES = 700;
+// #481: at most this many gems go out at once (a «Зов углей» clears the field), and for how long.
+const GEM_POPS = 120, GEM_POPS_LITE = 40, GEM_POP_LIFE = 0.45;
 const MAX_NUMBERS = 90;
 export const COAL_LIFE = 0.25; // flight of a «Уголёк» coal, s
 const HORDE_FX_KINDS = new Set(['venom', 'frost', 'storm', 'ember', 'reaper', 'arbalest', 'barrier', 'conductor', 'heal']);
@@ -116,6 +118,7 @@ export class Game {
 		this.coals = []; // «Уголёк» heat jumping to a neighbour (Issue #150)
 		this.arcs = []; // blade arcs (#149) {pid, a, half, range, x, y, kind, t}
 		this.rings = [];
+		this.gemPops = []; // #481: a taken gem goes out where it lay
 		// #151 wave 2: salt rings and campfires {x, y, r, end} (server time), lights pid -> {end, beacon}, awakened pid -> id.
 		this.salts = [];
 		this.camps = [];
@@ -213,6 +216,7 @@ export class Game {
 		this.coals.length = 0;
 		this.arcs.length = 0;
 		this.rings.length = 0;
+		this.gemPops.length = 0;
 		this.wireFx.length = 0;
 		this.trapSnaps.length = 0;
 		this.duoFx.length = 0;
@@ -598,6 +602,7 @@ export class Game {
 		this.syn = msg.syn | 0;
 		snap.bIdx = indexFlat(snap.b, 5);
 		snap.gIdx = indexFlat(snap.g, 4);
+		this.popGems(this.snaps.at(-1), snap);
 		if (!this.coolSeen) {
 			for (let i = 3; i < snap.g.length; i += 4) if (snap.g[i] >= 4) {
 				this.coolSeen = true;
@@ -1672,6 +1677,8 @@ export class Game {
 			case 'item': {
 				const type = ITEM_TYPES[ev[2] | 0];
 				this.burst(+ev[3], +ev[4], type === 'rage' ? '#ff7043' : type === 'dew' ? '#80deea' : '#fff59d', 14, 6);
+				// #481 «Зов углей»: a wave runs out from the hero over the field, the gems go out on their spots.
+				if (type === 'magnet') this.rings.push({ pid: ev[1], x: +ev[3], y: +ev[4], t: 0, life: 0.8, r0: 30, r1: 1100, color: '#ffcc80' });
 				this.onEvent('item', ev[1], type);
 				break;
 			}
@@ -1793,6 +1800,19 @@ export class Game {
 		if (v.numbers !== 'all') this.numbers = this.numbers.filter((n) => v.numbers === 'crits' && n.crit);
 	}
 
+	// #481: gems never fly to a hero. One gone since the last snapshot goes out on its spot: a short flash and sparks
+	// rising up, never moving towards anyone. Far ones (merged by the server) are off screen anyway.
+	popGems(prev, snap) {
+		if (!prev?.g?.length) return;
+		let room = (this.visual.effects === 'lite' ? GEM_POPS_LITE : GEM_POPS) - this.gemPops.length;
+		const pg = prev.g;
+		for (let i = 0; i + 4 <= pg.length && room > 0; i += 4) {
+			if (snap.gIdx.has(pg[i])) continue;
+			this.gemPops.push({ x: pg[i + 1], y: pg[i + 2], code: pg[i + 3] | 0, t: 0, life: GEM_POP_LIFE });
+			room--;
+		}
+	}
+
 	burst(x, y, color, n, spread) {
 		if (this.visual.effects === 'lite') n = Math.ceil(n / 4); // simplified effects: a quarter of the particles
 		for (let i = 0; i < n && this.particles.length < MAX_PARTICLES; i++) {
@@ -1822,6 +1842,7 @@ export class Game {
 		compact(this.coals, (c) => (c.t += dt) < COAL_LIFE);
 		compact(this.arcs, (s) => (s.t += dt) < s.life);
 		compact(this.rings, (r) => (r.t += dt) < r.life);
+		compact(this.gemPops, (p) => (p.t += dt) < p.life);
 		compact(this.wireFx, (w) => (w.t += dt) < w.life);
 		compact(this.trapSnaps, (w) => (w.t += dt) < w.life);
 		compact(this.duoFx, (f) => (f.t += dt) < f.life);

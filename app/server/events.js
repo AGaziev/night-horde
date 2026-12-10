@@ -201,7 +201,7 @@ export class Events {
 							const d = dist2(g.x, g.y, h.x, h.y);
 							if (d < bd) [best, bd] = [h, d];
 						}
-						g.pull = best;
+						g.claim = best;
 					}
 					ev.log.kills = ev.a;
 					this.finish(1);

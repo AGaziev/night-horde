@@ -174,8 +174,8 @@ test('the renderer draws the strips and falls back to vectors without them', asy
 		assert.deepEqual(gems.map((c) => Math.floor(c[2] / CELL / 2)), [0, 3], 'frame of the gem tier: tier 0 and the gold tier 3');
 		assert.ok(!calls.some(([k]) => k === 'lineTo'), 'no vector diamonds under the pixel gems');
 
-		// #156: a cooled gem (tier + 4) takes its frame from gems_cool; one that crawls between the snapshots trails three
-		// sparks (frames 0, 1, 2) behind it, a resting one none; without gems_cool it falls back to the plain frame, no glint.
+		// #156: a cooled gem (tier + 4) takes its frame from gems_cool; without gems_cool it falls back to the plain frame,
+		// no glint. #481: gems never move, so no spark tail is drawn even if positions differ between two snapshots.
 		const spark = { id: 'gem_spark', img: { id: 'gem_spark' }, flip: { id: 'gem_spark' }, cw: 16, ch: 16, frames: 3, walk: 3, fps: 0, ax: 8, ay: 8 };
 		const coolView = { a: { g: [1, -20, 50, 4, 2, 0, 50, 7], gIdx: new Map([[1, 0], [2, 4]]) }, b: { g: [1, 0, 50, 4, 2, 0, 50, 7] }, t: 1 };
 		const coolStrips = { gems: strip('gems', GEM_FRAMES), gems_cool: { ...strip('gems', GEM_FRAMES), id: 'gems_cool', img: { id: 'gems_cool' } }, gem_spark: spark };
@@ -184,25 +184,25 @@ test('the renderer draws the strips and falls back to vectors without them', asy
 		renderer.drawGems(ctx, coolView, 0.3);
 		let img = calls.filter(([k]) => k === 'drawImage');
 		assert.deepEqual(img.filter((c) => c[1].id === 'gems_cool').map((c) => Math.floor(c[2] / CELL / 2)), [0, 3], 'cooled: own sheet, birth tier');
-		assert.deepEqual(img.filter((c) => c[1].id === 'gem_spark').map((c) => c[2] / 16), [0, 1, 2], 'three sparks behind the crawling one only');
-		const sparkX = img.filter((c) => c[1].id === 'gem_spark').map((c) => c[6]);
-		assert.ok(sparkX[0] > sparkX[1] && sparkX[1] > sparkX[2] && sparkX[0] < -4, `the tail lies behind, farther each spark (it crawled right): ${sparkX}`);
+		assert.ok(!img.some((c) => c[1].id === 'gem_spark'), '#481: no spark tail');
 		renderer.sprites = { get: (id) => (id === 'gems' ? coolStrips.gems : null) };
 		calls.length = 0;
 		renderer.drawGems(ctx, coolView, 0.3);
 		img = calls.filter(([k]) => k === 'drawImage');
-		assert.deepEqual(img.map((c) => [c[1].id, c[2] / CELL]), [['gems', 0], ['gems', 6]], 'no gems_cool: the plain frame without glint, no sparks');
-		// The tail cap: 70 crawling cooled gems — 60 tails, 30 on a touch device.
-		const many = [], moved = [];
-		for (let i = 0; i < 70; i++) { many.push(i + 1, i * 3, 0, 4); moved.push(i + 1, i * 3 - 10, 0, 4); }
-		const manyView = { a: { g: moved, gIdx: new Map(moved.map((v, i) => [v, i]).filter((_, i) => i % 4 === 0)) }, b: { g: many }, t: 1 };
+		assert.deepEqual(img.map((c) => [c[1].id, c[2] / CELL]), [['gems', 0], ['gems', 6]], 'no gems_cool: the plain frame without glint');
+		// #481: a taken gem goes out on its spot — a flash and the Codex spark frame by its age, rising straight up.
 		renderer.sprites = { get: (id) => coolStrips[id] ?? null };
-		for (const [phone, cap] of [[false, 60], [true, 30]]) {
-			renderer.phone = phone;
-			calls.length = 0;
-			renderer.drawGems(ctx, manyView, 0.3);
-			assert.equal(calls.filter(([k, im]) => k === 'drawImage' && im.id === 'gem_spark').length, cap * 3, `${cap} tails`);
-		}
+		const pops = [{ x: 300, y: 200, code: 0, t: 0, life: 0.45 }, { x: 500, y: 100, code: 5, t: 0.4, life: 0.45 }];
+		calls.length = 0;
+		renderer.drawGemPops(ctx, { gemPops: pops });
+		img = calls.filter(([k, im]) => k === 'drawImage' && im.id === 'gem_spark');
+		assert.deepEqual(img.map((c) => c[2] / 16), [0, 2], 'spark frame by the age of the pop');
+		const sx = img.map((c) => c[6] + c[8] / 2), sy = img.map((c) => c[7] + c[9] / 2);
+		assert.ok(Math.abs(sx[0] - 300) < 9 && Math.abs(sx[1] - 500) < 9, `sparks stay over the spot: ${sx}`);
+		assert.ok(sy[0] <= 200 + 9 && sy[1] < 100, `and rise straight up: ${sy}`);
+		calls.length = 0;
+		renderer.drawGemPops(ctx, { gemPops: [] });
+		assert.equal(calls.length, 0, 'nothing to go out — nothing drawn');
 		renderer.phone = false;
 		renderer.sprites = { get: (id) => (id === 'gems' ? strip('gems', GEM_FRAMES) : id.startsWith('item_') ? strip(id, ITEM_FRAMES) : null) };
 

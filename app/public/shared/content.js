@@ -615,7 +615,7 @@ export const PASSIVES = {
 	haste: { name: 'Спешка', icon: '⏱', desc: '−8% перезарядки', tpl: '−{v}% перезарядки', stat: 'cdMul', perLevel: -0.08 },
 	vigor: { name: 'Крепость', icon: '❤', desc: '+20 к макс. здоровью', tpl: '+{v} к макс. здоровью', stat: 'maxHp', perLevel: 20 },
 	swift: { name: 'Лёгкость', icon: '👟', desc: '+8% скорости', tpl: '+{v}% скорости', stat: 'speedMul', perLevel: 0.08 },
-	magnet: { name: 'Магнит', icon: '🧲', desc: '+30% радиуса сбора, остывшие кристаллы ползут быстрее', tpl: '+{v}% радиуса сбора, остывшие кристаллы ползут быстрее', stat: 'magnetMul', perLevel: 0.30 },
+	magnet: { name: 'Магнит', icon: '🧲', desc: '+30% радиуса сбора, остывшие кристаллы достаются раньше', tpl: '+{v}% радиуса сбора, остывшие кристаллы достаются раньше', stat: 'magnetMul', perLevel: 0.30 },
 	area: { name: 'Размах', icon: '⬤', desc: '+10% площади оружия', tpl: '+{v}% площади оружия', stat: 'areaMul', perLevel: 0.10 },
 	regen: { name: 'Восстановление', icon: '✚', desc: '+0.5 здоровья в секунду', tpl: '+{v} здоровья в секунду', stat: 'regen', perLevel: 0.5 },
 	crit: { name: 'Острота', icon: '✧', desc: '+6% шанс крита (×2 урона)', tpl: '+{v}% шанс крита (×2 урона)', stat: 'critChance', perLevel: 0.06 },
@@ -785,10 +785,11 @@ export function passiveDesc(id, v) {
 // target's heat at once × boltMul.
 export const EMBER = { dur: 3, fireMul: 1.5, jumpFrac: 0.8, jumpR: 110, minJump: 2, maxJumps: 40, hotFrac: 0.35, boltMul: 1.5 };
 export const BASE_MAGNET = 60;
-export const GEM_PULL_SPEED = 420;
-// #156 «Хвост кометы»: a gem left `after` s outside every magnet cools once (xp × mul, now 1: no discount; a gold one × goldMul) and crawls to
-// the nearest living hero within `reach` px at speed + magnetSpeed × «Магнит» level px/s, through enemies. Heroes run
-// 135–175 px/s, so a straight run outpaces the tail and a kite in circles collects it. Off from the finale prelude on
+// #481: gems never move — one inside a hero's pickup radius is taken where it lies.
+// #156 «Хвост кометы»: a gem left `after` s outside every magnet cools once (xp × mul, now 1: no discount; a gold one × goldMul) and
+// from then on reaches out itself: its reach grows past the hero's radius by speed + magnetSpeed × «Магнит» level px/s, up to
+// `reach` px (the old crawl's timing, the gem lying still). Heroes run 135–175 px/s, so a straight run outpaces it and a kite in
+// circles collects it. Off from the finale prelude on
 // (the gems left stay on the arena for the fight with the Lord) and in «Орда». The snapshot sends a cooled gem as tier + 4.
 export const GEM_COOL = { after: 8, mul: 1, goldMul: 1, speed: 110, magnetSpeed: 20, reach: 1400 };
 
@@ -985,8 +986,8 @@ export const EVENTS = [
 		life: 35, r: 28, dist: 230, hold: 20, ring: 380, base: 16, perMin: 1.6, done: ['Проклятый сундук остался закрыт', 'Волна пережита — эпическая награда!', 'Волна не пережита'],
 	},
 	{
-		id: 'streak', name: 'Серия убийств', hint: 'Убейте {n} врагов за {t} с — короткий бонус урона и магнит для всех',
-		dur: 20, pace: 1.0, min: 30, bonus: { mul: 1.3, dur: 12 }, done: ['Серия сорвалась', 'Серия! +30% урона на 12 с и кристаллы к вам'],
+		id: 'streak', name: 'Серия убийств', hint: 'Убейте {n} врагов за {t} с — короткий бонус урона и все кристаллы — ваши',
+		dur: 20, pace: 1.0, min: 30, bonus: { mul: 1.3, dur: 12 }, done: ['Серия сорвалась', 'Серия! +30% урона на 12 с и все кристаллы — ваши'],
 	},
 ];
 export const EVENT_INDEX = Object.fromEntries(EVENTS.map((e, i) => [e.id, i]));
@@ -1478,8 +1479,8 @@ export const EVOS = {
 		desc: '4 серпа кружат по широкому эллипсу', levels: [{ dmg: 40, count: 4, rx: 300, ry: 200, rps: 0.3, hitCd: 0.5, r: 18 }],
 	},
 	fireworks: {
-		name: 'Салют', hud: 'взрывы, опыт летит к вам', icon: '🎆', from: 'bomb', requires: 'magnet', tags: ['fire', 'aoe'], color: '#ffb74d',
-		desc: 'Большой взрыв с искрами; опыт с убитых летит к вам', levels: [{ dmg: 42, cd: 2.0, count: 2, radius: 100, fuse: 0.55, sparks: 5, sparkFrac: 0.25 }],
+		name: 'Салют', hud: 'взрывы, опыт сразу ваш', icon: '🎆', from: 'bomb', requires: 'magnet', tags: ['fire', 'aoe'], color: '#ffb74d',
+		desc: 'Большой взрыв с искрами; опыт с убитых сразу ваш', levels: [{ dmg: 42, cd: 2.0, count: 2, radius: 100, fuse: 0.55, sparks: 5, sparkFrac: 0.25 }],
 	},
 	blizzard: {
 		name: 'Вьюга', hud: 'метель, заморозка', icon: '🌨', from: 'frost', requires: 'hourglass', tags: ['cold', 'aoe'], color: '#b3e5fc',
@@ -1661,7 +1662,7 @@ export const gemTier = (xp, gold) => (gold ? 3 : xp <= 2 ? 0 : xp <= 9 ? 1 : 2);
 // Pickups on the ground (snapshot `it`, type = index in ITEM_TYPES).
 export const ITEMS = {
 	dew: { name: 'Чаша росы', desc: '+25 здоровья', heal: 25 },
-	magnet: { name: 'Зов углей', desc: 'Все кристаллы летят к вам' },
+	magnet: { name: 'Зов углей', desc: 'Все кристаллы на карте — ваши' },
 	rage: { name: 'Склянка ярости', desc: '+50% урона на 10 с всем рядом', mul: 1.5, dur: 10, radius: 300 },
 	cracker: { name: 'Хлопушка', desc: 'Сметает врагов на экране', radius: 650, bigFrac: 0.1 },
 	slowtime: { name: 'Песок времени', desc: 'Враги на экране замедлены на 6 с', slow: 0.7, dur: 6, radius: 650 },

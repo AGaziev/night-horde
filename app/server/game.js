@@ -4,7 +4,7 @@ import {
 	TICK_HZ, SNAPSHOT_HZ, MAX_PLAYERS, BLADE_MEND, RUN_SECONDS, MAX_ENEMIES, MAX_GEMS, PLAYER_RADIUS,
 	REVIVE_RADIUS, REVIVE_SECONDS, REVIVE_HP_FRACTION, reviveSpeedMul, PLAYER_IFRAMES, MAX_LEVEL,
 	MAX_WEAPONS, MAX_PASSIVES, BOSS_TIMES, xpForNext, PLAYER_COLORS, HEROES, START_HEROES, HERO_VERBS, WEAPONS, PASSIVES,
-	BASE_MAGNET, GEM_PULL_SPEED, GEM_COOL, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, WEAPON_IDS, PASSIVE_IDS,
+	BASE_MAGNET, GEM_COOL, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, WEAPON_IDS, PASSIVE_IDS,
 	WAVES, enemyHpScale, spawnRateScale, SPAWN_DISTANCE, orbitAngle, heroTrait, enemyDmgScale, INVASION, invasionCount, ELITE_EVERY_LATE,
 	passiveValue, baseMods, REROLLS_START, SKIP_XP, RARE_CHANCE, CHEST_RARE_CHANCE, CLOVER_FLOOR_LEVEL, HEAL_OFFER_HP, ST,
 	ELITE_START, ELITE_EVERY, ELITE_HP_MUL, ELITE_R_MUL, ELITE_CHEST_CHANCE, ELITE_AFFIXES,
@@ -4915,7 +4915,7 @@ export class Room {
 		if (e.def.special && e.ai !== 'flee') this.runLog?.special(this, e, 'killed');
 		if (e.burnT > this.time && e.burnOwner?.weapons.has('firepath')) this.spreadFire(e);
 		if (e.markT > this.time && e.lightBy) this.lightDeath(e);
-		if (h && src.weapon === 'fireworks') this.gems[this.gems.length - 1].pull = h;
+		if (h && src.weapon === 'fireworks') this.gems[this.gems.length - 1].claim = h; // #481: taken on the spot
 		if (e.ai === 'exploder' && !e.exploded) {
 			e.exploded = true;
 			const E = e.def;
@@ -5048,7 +5048,7 @@ export class Room {
 			this.gems[wi] = this.gems[this.gems.length - 1];
 			this.gems.pop();
 		}
-		this.gems.push({ id: this.nextId++, x, y, xp, gold, pull: null, born: this.time, cool, base: xp });
+		this.gems.push({ id: this.nextId++, x, y, xp, gold, claim: null, born: this.time, cool, base: xp });
 	}
 
 	// G1: gems farther than FAR from all players are merged next to the nearest one, at the edge of the view.
@@ -5064,7 +5064,7 @@ export class Room {
 					best = h;
 				}
 			}
-			if (bd <= FAR_DIST2 || g.pull) {
+			if (bd <= FAR_DIST2 || g.claim) {
 				this.gems[j++] = g;
 				continue;
 			}
@@ -5080,7 +5080,7 @@ export class Room {
 		for (const [h, gr] of groups) {
 			const dx = gr.sx / gr.n - h.x, dy = gr.sy / gr.n - h.y;
 			const d = Math.hypot(dx, dy) || 1;
-			this.gems.push({ id: this.nextId++, x: h.x + (dx / d) * GEM_SWEEP_PLACE, y: h.y + (dy / d) * GEM_SWEEP_PLACE, xp: gr.xp, gold: false, pull: null,
+			this.gems.push({ id: this.nextId++, x: h.x + (dx / d) * GEM_SWEEP_PLACE, y: h.y + (dy / d) * GEM_SWEEP_PLACE, xp: gr.xp, gold: false, claim: null,
 				born: this.time, cool: gr.cool, base: gr.xp });
 		}
 	}
@@ -5124,7 +5124,7 @@ export class Room {
 				h.hp = Math.min(h.maxHp, h.hp + ITEMS.dew.heal);
 				break;
 			case 'magnet':
-				for (const g of this.gems) g.pull = h;
+				for (const g of this.gems) g.claim = h; // #481: every gem on the map is taken where it lies
 				break;
 			case 'rage': {
 				const R = ITEMS.rage.radius;
@@ -7550,62 +7550,57 @@ export class Room {
 
 	updateGems(dt, alive) {
 		if (!alive.length) return;
-		// #156 «Хвост кометы»: no cooling and no crawl from the finale prelude on and in «Орда».
+		// #156 «Хвост кометы»: no cooling from the finale prelude on and in «Орда».
 		const comet = !this.fin && !this.isHorde;
 		let j = 0;
 		for (const g of this.gems) {
-			let best = null, bd = Infinity;
-			if (g.pull && g.pull.st === 0 && this.heroes.has(g.pull.pid)) {
-				best = g.pull;
-				bd = dist2(g.x, g.y, best.x, best.y);
-			} else {
-				g.pull = null;
-				for (const h of alive) {
-					if (h.st !== 0) continue;
-					const d = dist2(g.x, g.y, h.x, h.y);
-					const mr = BASE_MAGNET * h.mods.magnetMul;
-					if (d < mr * mr && d < bd) {
-						bd = d;
-						best = h;
-					}
-				}
-			}
+			// #481: a gem never moves. A claimed one («Зов углей», the streak reward, «Салют») goes to its hero at once,
+			// any other one inside a hero's pickup radius is taken where it lies.
+			let best = g.claim && g.claim.st === 0 && this.heroes.has(g.claim.pid) ? g.claim : null;
+			g.claim = null;
+			best ??= this.gemTaker(g, alive, comet);
 			if (best) {
-				const d = Math.sqrt(bd);
-				if (d < PLAYER_RADIUS + 6) {
-					this.collectGem(best, g.xp, g.cool);
-					continue;
-				}
-				const step = Math.min(d, (g.pull ? GEM_PULL_SPEED * 2 : GEM_PULL_SPEED) * dt);
-				g.x += ((best.x - g.x) / d) * step;
-				g.y += ((best.y - g.y) / d) * step;
-			} else if (comet) this.crawlGem(g, alive, dt);
+				this.collectGem(best, g.xp, g.cool);
+				continue;
+			}
 			this.gems[j++] = g;
 		}
 		this.gems.length = j;
 	}
 
-	// #156: a gem nobody's magnet reached for GEM_COOL.after s cools once (cheaper) and crawls to the nearest living hero.
-	crawlGem(g, alive, dt) {
-		if (!g.cool) {
-			if (this.time - (g.born ?? this.time) < GEM_COOL.after) return;
-			g.cool = true;
-			g.xp *= g.gold ? GEM_COOL.goldMul : GEM_COOL.mul;
-		}
-		let best = null, bd = GEM_COOL.reach * GEM_COOL.reach;
+	// The nearest living hero whose pickup radius covers the gem. #156/#481: a gem no radius reached for GEM_COOL.after s
+	// cools once and from then on reaches out itself: its reach grows by GEM_COOL.speed + magnetSpeed × «Магнит» level px/s
+	// past the hero's radius, up to GEM_COOL.reach — the time a crawl used to take, with the gem lying still.
+	gemTaker(g, alive, comet) {
+		let best = null, bd = Infinity;
 		for (const h of alive) {
 			if (h.st !== 0) continue;
 			const d = dist2(g.x, g.y, h.x, h.y);
-			if (d < bd) {
+			const mr = BASE_MAGNET * h.mods.magnetMul;
+			if (d < mr * mr && d < bd) {
 				bd = d;
 				best = h;
 			}
 		}
-		if (!best) return;
-		const d = Math.sqrt(bd) || 1;
-		const step = Math.min(d, (GEM_COOL.speed + GEM_COOL.magnetSpeed * (best.passives.get('magnet') ?? 0)) * dt);
-		g.x += ((best.x - g.x) / d) * step;
-		g.y += ((best.y - g.y) / d) * step;
+		if (best || !comet) return best;
+		if (!g.cool) {
+			if (this.time - (g.born ?? this.time) < GEM_COOL.after) return null;
+			g.cool = true;
+			g.coolT = this.time;
+			g.xp *= g.gold ? GEM_COOL.goldMul : GEM_COOL.mul;
+		}
+		const t = this.time - (g.coolT ?? g.born ?? this.time);
+		for (const h of alive) {
+			if (h.st !== 0) continue;
+			const d = dist2(g.x, g.y, h.x, h.y);
+			const v = GEM_COOL.speed + GEM_COOL.magnetSpeed * (h.passives.get('magnet') ?? 0);
+			const r = Math.min(GEM_COOL.reach, BASE_MAGNET * h.mods.magnetMul + v * t);
+			if (d < r * r && d < bd) {
+				bd = d;
+				best = h;
+			}
+		}
+		return best;
 	}
 
 	collectGem(h, xp, cool = false) {
