@@ -26,7 +26,7 @@ function measure(weapon, stage, build, seed, type) {
 		r.spawn = () => {}; r.nextEliteT = r.nextInvasionT = Infinity; r.peaks = []; r.bossAt = []; r.events.next = Infinity; r.addXp = () => {};
 		r.enemies.length = 0;
 		const h = r.heroes.get(1);
-		h.perk.readyAt = Infinity; h.baseHp = 1e7; h.hp = h.maxHp = 1e7; h.x = h.y = 0;
+		h.verb.off = true; h.baseHp = 1e7; h.hp = h.maxHp = 1e7; h.x = h.y = 0;
 		h.weapons = new Map([[weapon, { lvl: stage.wl, t: 0.2 }]]);
 		h.passives = new Map(build.map((id) => [id, stage.pl]));
 		r.recalcMods(h);

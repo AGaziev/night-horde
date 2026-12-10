@@ -1,4 +1,4 @@
-// #81 browser check: the «Кузня удачи» result on the back of the picked card (desktop and phone, mouse, keys, taps,
+// #81 browser check (#142: the result is a legendary card, a weapon gains +2): the «Кузня удачи» result on the back of the picked card (desktop and phone, mouse, keys, taps,
 // reduced motion, coop). REVIEW_OUTPUT=<dir> PLAYWRIGHT_MODULE=<.../playwright/index.mjs> node pm/forge-flip-browser.mjs
 import fs from 'node:fs';
 import os from 'node:os';
@@ -15,7 +15,7 @@ const wrapper = `const {Room}=await import(${JSON.stringify(root + '/app/server/
 const {weaponMaxLevel}=await import(${JSON.stringify(root + '/app/public/shared/content.js')});
 const rooms=new Map(),start=Room.prototype.start;
 Room.prototype.start=function(){const v=start.call(this);rooms.set(this.code,this);this.spawn=()=>{};this.events.next=Infinity;return v;};
-const FORGE={id:'forge',kind:'rare',name:'Кузня удачи',icon:'⚒',desc:'Случайный предмет: +1 уровень с легендарным бонусом',level:0};
+const FORGE={id:'forge',kind:'rare',name:'Кузня удачи',icon:'⚒',desc:'Легендарная перековка случайного предмета: оружию +2 уровня и +1 переброс, артефакту — легендарная прибавка',level:0};
 process.on('message',m=>{const r=rooms.get(m.code);if(!r)return process.send({request:m.request,err:'no room'});
  const h=[...r.heroes.values()][0];r.enemies=[];
  if(m.cmd==='forge'){
@@ -62,7 +62,8 @@ async function geometry(p) {
 			role: document.querySelector('#levelup-cards .card-wrap')?.getAttribute('role'),
 			rerollVisible: getComputedStyle(document.querySelector('#levelup-reroll')).display !== 'none',
 			overflowX: document.querySelector('#levelup-cards .card').scrollWidth > document.querySelector('#levelup-cards .card').clientWidth + 1,
-			hudTime: document.querySelector('#hud-time')?.textContent,
+			hudTime: document.querySelector('#hud-time')?.textContent, title: document.querySelector('#levelup-title-text')?.textContent,
+			legend: !!document.querySelector('#levelup-cards .card.card-back.rar-legend'),
 		};
 	});
 }
@@ -156,8 +157,9 @@ try {
 		assert.ok(r.readable.cardInside && r.readable.contInside, tag + ': card and «Продолжить» on screen');
 		assert.equal(r.readable.overflowX, false, tag);
 		assert.equal(r.readable.contEnabled, true, tag); assert.equal(r.readable.focus, 'levelup-continue', tag);
-		if (r.kind === 'weapon') assert.match(r.readable.text, /3 → 4.*\+1 переброс/, tag);
+		if (r.kind === 'weapon') assert.match(r.readable.text, /3 → 5.*\+2 уровня.*\+1 переброс/, tag); // #142
 		else assert.match(r.readable.text, /2 → 3/, tag);
+		assert.equal(r.readable.title, 'Легендарная перековка', tag); assert.equal(r.readable.legend, true, tag + ': legendary frame');
 		assert.ok(r.reduce ? r.flipMs < 50 : r.flipMs >= 250, tag + ' flip ' + r.flipMs);
 		if (r.close === 'timer' && !r.pause) { assert.ok(r.heldMs >= 4990 && r.heldMs < 5600, tag + ' held ' + r.heldMs); assert.equal(r.early.cards, 1, tag); }
 		else if (!r.pause) assert.ok(r.heldMs < 2000, tag + ' early ' + r.heldMs);
@@ -173,7 +175,7 @@ try {
 			assert.ok(r.heldMs > 5000 + 5000, tag + ': the paused time does not eat the reading time ' + r.heldMs);
 		}
 		const lv = (s) => (r.kind === 'weapon' ? s.weapons[0][1] : s.passives.find(([id]) => id === 'might')[1]);
-		assert.equal(lv(r.end), lv(r.before) + 1, tag + ': reward once');
+		assert.equal(lv(r.end), lv(r.before) + (r.kind === 'weapon' ? 2 : 1), tag + ': reward once');
 		if (r.coop) assert.ok(r.end.time > r.mid.time + 1, tag + ': coop clock runs');
 	}
 	console.log('PASS', rows.map((r) => `${r.name}: flip ${Math.round(r.flipMs)} ms, held ${Math.round(r.heldMs)} ms`).join('; '));

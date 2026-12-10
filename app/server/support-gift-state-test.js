@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {Room} from './game.js';
-function arena(){const r=new Room('GIFT',()=>{});for(let i=1;i<=3;i++)r.addPlayer(i,'P'+i,'ranger');r.start();r.time=100;const [a,b,c]=r.heroes.values();for(const h of [a,b,c]){h.x=h.y=0;h.perk.readyAt=Infinity;h.weapons.clear();}a.weapons.set('bastion',{lvl:1,t:5,init:true});a.ward=a.wardMax=2;return {r,a,b,c};}
+function arena(){const r=new Room('GIFT',()=>{});for(let i=1;i<=3;i++)r.addPlayer(i,'P'+i,'ranger');r.start();r.time=100;const [a,b,c]=r.heroes.values();for(const h of [a,b,c]){h.x=h.y=0;h.verb.off=true;h.weapons.clear();}a.weapons.set('bastion',{lvl:1,t:5,init:true});a.ward=a.wardMax=2;return {r,a,b,c};}
 function gift(r,a,b){r.hurtPlayer(a,20);assert.equal(b.sharedWard?.owner,a);}
 test('CEO41.1 gift neither fills nor resets the recipient own recharge',()=>{
  const {r,a,b}=arena();b.weapons.set('ward',{lvl:3,t:1,init:true});b.ward=1;b.wardMax=2;gift(r,a,b);

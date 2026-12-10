@@ -1,4 +1,4 @@
-import { HEROES, HERO_PERKS, HERO_STORIES, WEAPONS } from '/shared/content.js';
+import { HEROES, HERO_PERKS, HERO_VERBS, HERO_STORIES, WEAPONS } from '/shared/content.js';
 
 // Issue #43: lobby lore window opened by the «История героя» button next to each hero card.
 // The story is atmosphere only; the «В игре» block is built from the same data the game uses.
@@ -10,6 +10,9 @@ export function heroFacts(id) {
 	if (w) facts.push(`${w.icon} ${w.name}. ${w.desc}`);
 	const perk = HERO_PERKS[id];
 	if (perk) facts.push(`★ ${perk.name}. ${perk.desc}`);
+	// #232: own weapons charge the verb, their cards weigh ×2.
+	const kin = (HERO_VERBS[id]?.family ?? []).map((wid) => WEAPONS[wid]?.name).filter(Boolean);
+	if (kin.length) facts.push(`Родное оружие: ${kin.join(', ')}`);
 	if (h.traitDesc) facts.push(`★ ${h.traitDesc}`);
 	return facts;
 }

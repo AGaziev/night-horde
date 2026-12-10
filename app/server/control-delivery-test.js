@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {Room} from './game.js';
 import {DUOS,ITEM_TYPES} from '../public/shared/content.js';
 const dt=1/30;
-function arena(type='shield'){const r=new Room('CTRL-AI',()=>{});r.addPlayer(1,'Owner','ranger');r.start();r.time=100;r.enemies=[];const h=r.heroes.get(1);h.x=1000;h.y=0;h.weapons.clear();h.perk.readyAt=Infinity;const e=r.spawnEnemy(type,[h],1);Object.assign(e,{x:0,y:0,hp:1e6,maxHp:1e6,bs:'dash',bt:.75,bvx:1,bvy:0});return {r,h,e};}
+function arena(type='shield'){const r=new Room('CTRL-AI',()=>{});r.addPlayer(1,'Owner','ranger');r.start();r.time=100;r.enemies=[];const h=r.heroes.get(1);h.x=1000;h.y=0;h.weapons.clear();h.verb.off=true;const e=r.spawnEnemy(type,[h],1);Object.assign(e,{x:0,y:0,hp:1e6,maxHp:1e6,bs:'dash',bt:.75,bvx:1,bvy:0});return {r,h,e};}
 function path(type,mode,frames=23){const {r,h,e}=arena(type),points=[];
  if(mode==='sand'){
   h.x=100;

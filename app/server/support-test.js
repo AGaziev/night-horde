@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {Room} from './game.js';
 import {ITEM_TYPES} from '../public/shared/content.js';
 const r=new Room('SUP',()=>{});for(let i=1;i<=4;i++)r.addPlayer(i,'P'+i,'knight');r.start();r.time=100;r.enemies=[];
-const [h,a,b,c]=r.heroes.values();for(const p of r.heroes.values()){p.x=p.y=0;p.perk.readyAt=Infinity;p.weapons.clear();}
+const [h,a,b,c]=r.heroes.values();for(const p of r.heroes.values()){p.x=p.y=0;p.verb.off=true;p.weapons.clear();}
 h.weapons.set('bastion',{lvl:1,t:0});r.updateWeapon(h,'bastion',h.weapons.get('bastion'),1/30);
 a.ward=a.wardMax=2;b.ward=0;b.wardMax=2;c.ward=0;
 r.hurtPlayer(h,20);assert.equal(a.ward,2);assert.equal(b.ward,0,'gift is independent of own charges');assert.equal(b.sharedWard?.owner,h,'skip a full first ally and share with an eligible one');

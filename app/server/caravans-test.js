@@ -54,7 +54,7 @@ console.log('Caravan: both modes, 1–8 heroes, finite escort, leash, reward-onc
 {
  const { r, hs } = setup(2, 'lunch'); r.time = 210; updateCaravan(r, hs, 1 / 30);
  const snapshot = r.snapshot();
- assert.equal(snapshot.p[0].length, 15, 'caravan metadata preserves the original player row');
+ assert.equal(snapshot.p[0].length, 16, 'caravan metadata preserves the original player row');
  assert.deepEqual(snapshot.cv, caravanSnapshot(r));
  assert.deepEqual(snapshot.mob.map(row => row[0]), hs.map(h => h.pid), 'mobility remains a separate channel from caravan and player rows');
  const c = r.caravan; r.resync(1); assert.equal(r.caravan, c, 'reconnect does not create a second caravan');

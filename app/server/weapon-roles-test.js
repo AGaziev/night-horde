@@ -7,7 +7,7 @@ function arena(id, level = 1) {
   r.addPlayer(1, 'One', 'knight'); r.addPlayer(2, 'Two', 'knight'); r.start();
   r.time = 100; r.enemies.length = 0;
   const h = r.heroes.get(1);
-  h.x = h.y = 0; h.perk.readyAt = Infinity;
+  h.x = h.y = 0; h.verb.off = true;
   h.weapons = new Map([[id, { lvl: level, t: 0 }]]);
   const foe = (x, y = 0, type = 'ghoul') => {
     const e = r.spawnEnemy(type, [h], 1);
@@ -67,9 +67,9 @@ function arena(id, level = 1) {
 {
   const {r,h,w,foe}=arena('ward',5); const e=foe(70);
   r.updateWeapon(h,'ward',w,1/30);assert.ok(e.hp<10000,'charged Ward attacks without being hit');
-  const ready=h.perk.readyAt;
+  const ready=h.verb.shield;
   for(let i=0;i<2;i++){const n=r.fx.filter(f=>f[0]==='boom').length;r.hurtPlayer(h,50);assert.equal(r.fx.filter(f=>f[0]==='boom').length,n+1);}
-  assert.equal(h.perk.readyAt,ready,'Ward does not spend or reset the innate shield');
+  assert.equal(h.verb.shield,ready,'Ward does not spend or reset the innate shield');
   assert.equal(h.ward,1,'one charge per incoming hit');
 }
 console.log('six weapon roles: contact ramp, traveling frost, reusable group traps, support accounting, bounded fire and shield offense passed');

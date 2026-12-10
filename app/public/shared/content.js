@@ -3,7 +3,7 @@ export { DASH, clipDash, dashBounds } from './mobility.js';
 import { CONFLUENCES } from './confluences.js';
 
 // The one place for the game version: run logs, summaries and /api/runs read it. Bump on every release.
-export const GAME_VERSION = 'v53';
+export const GAME_VERSION = 'v54';
 export const TICK_HZ = 30;
 export const SNAPSHOT_HZ = 10;
 export const POS_HZ = 15;
@@ -61,19 +61,59 @@ export const xpForNext = (level, players = 1) => Math.round((5 + (level - 1) * 8
 // Player colors by join order.
 export const PLAYER_COLORS = ['#4fc3f7', '#ff8a65', '#aed581', '#ba68c8', '#ffd54f', '#4db6ac', '#f06292', '#90a4ae'];
 
-export const HERO_PERKS = {
-	knight: { name: 'Щит', desc: 'Раз в 20 с щит поглощает один удар.', cooldown: 20 },
-	witch: { name: 'Эхо атаки', desc: 'Раз в 8 с повторяет атаку с 60% урона и её эффектами.', cooldown: 8, damage: 0.6 },
-	ranger: { name: 'Бросок на ходу', desc: 'На бегу раз в 3 с бросает клинок в преследователя или ближайшего врага.', cooldown: 3 },
-	smith: { name: 'Удар молота', desc: 'Серия попаданий вызывает удар молотом. Разное оружие набирает серию быстрее.', cooldown: 4 },
-	stormcaller: { name: 'Разряд', desc: 'Раз в 6 с отмечает врага. Следующее попадание выпускает молнию из цели.', cooldown: 6 },
-	alchemist: { name: 'Осадок', desc: 'Раз в 6 с попадание оставляет лужу сырости. Она перенимает холод или горение атаки.', cooldown: 6 },
-	spearmaiden: { name: 'Прокол', desc: 'Раз в 6 с попадание пробивает линию врагов через цель.', cooldown: 6 },
-	herald: { name: 'Целительный звон', desc: 'Попадание раз в 15 с лечит вас на 6 и одного союзника рядом на 12.', cooldown: 15, self: 6, ally: 12, range: 145 },
+// #232: every hero has one verb — a mechanic that changes where to stand and how to move. It charges only from hits of
+// the hero's own weapons (`family`, plus every duo or evolution with an own part; Заклинательница: everything `shock`).
+// Own weapon cards weigh ×2, the first own weapon of a run comes at least «Редкая», cards carry the hero's badge.
+// Logic: server/hero-verbs.js. `line` — one line for the lobby and the start hint; `desc` — the full rule.
+export const HERO_VERBS = {
+	knight: {
+		name: 'Рубеж', line: 'Стой — и кольцо держит отряд', family: ['whip', 'orbit', 'ward'],
+		desc: 'Постоял 0,5 с — стойка: Клинок бьёт и за спину, союзники в кольце 120 получают −10% урона, враги отлетают от кольца, щит заряжается за 8 с вместо 20. 12 родных попаданий в стойке — «Удар у ворот».',
+		stanceAfter: 0.5, stanceHold: 0.6, stanceBack: 105, radius: 120, allyDr: 0.1, dup: 0.6, knock: 40, knockCd: 1,
+		shield: 20, shieldStance: 8, firm: 12, wave: { r: 160, dmg: 30, perLevel: 3, kb: 60 },
+	},
+	witch: {
+		name: 'Отзвук', line: 'Кружи — двойник бьёт с фланга', family: ['bolt', 'prism', 'lantern'],
+		desc: 'За Ведьмой идёт двойник — её место 1,5 с назад. Родные заклинания он повторяет из своей точки с 20% урона. Рывок оставляет двойника на месте старта на 2,5 с.',
+		delay: 1.5, damage: 0.2, dashHold: 2.5,
+	},
+	ranger: {
+		name: 'Гон', line: 'Беги — и ловушки лягут на след', family: ['knives', 'sickle', 'traps'],
+		desc: 'Бег заполняет шкалу гона, стоянка дольше 0,3 с её опустошает. На полном гоне родное оружие перезаряжается на 10% быстрее, раз в 1 с летит веер ножей в преследователей, капканы ложатся на ваш след. Рывок на полном гоне роняет капкан.',
+		gain: 20, decay: 50, still: 0.3, full: 100, cdMul: 0.9, knifeCd: 1, fan: 3, trailTraps: 3, trailWindow: 8,
+	},
+	spearmaiden: {
+		name: 'Таранный рывок', line: 'Врывайся в строй — рывок бьёт копьём', family: ['spear', 'prism', 'whip'],
+		desc: 'Рывок — удар копьём по линии 260: урон растёт за каждого пронзённого, враги отлетают в стороны. Каждый пронзённый снимает 0,7 с с перезарядки рывка (не меньше 4 с), родной удар по 3+ врагам — ещё 1,5 с.',
+		reach: 260, width: 26, dmg: 44, perLevel: 1.5, ram: 0.4, maxRam: 6, kb: 50, refund: 0.7, floor: 4, pierceRefund: 1.5, pierceHits: 3,
+	},
+	stormcaller: {
+		name: 'Сеть', line: 'Развесь заряды — замкни сеть рывком', family: ['lightning'], familyTags: ['shock'],
+		desc: 'Родные молнии вешают заряд на 3 с (до 8 врагов). Заряженные ближе 220 соединены дугой, которая раз в 0,5 с бьёт оба конца. Рывок замыкает сеть: все заряды разряжаются разом.',
+		dur: 3, max: 8, link: 220, tick: 0.5, arc: 4, arcPerLevel: 0.6, burst: 20, burstPer: 4, burstPerLevel: 1,
+	},
+	herald: {
+		name: 'Колокол', line: 'Раскачай колокол — и ударь сполох рывком', family: ['aura', 'ward', 'lantern'], items: ['tuning'],
+		desc: 'Родные удары раскачивают колокол. Полный колокол и рывок — сполох: союзники рядом лечатся и 4 с перезаряжаются на 10% быстрее, враги вплотную оглушены. Не позвонили за 6 с — колокол бьёт сам вполсилы.',
+		max: 40, enemyCd: 0.5, heal: 4, healPerLevel: 0.4, haste: 0.9, hasteDur: 4, allyR: 260, stunR: 140, stun: 0.35, auto: 6, autoMul: 0.5,
+	},
+	smith: {
+		name: 'Горн', line: 'Держи толпу — и перекуй своё оружие', family: ['orbit', 'bomb', 'trail'],
+		desc: 'Враги рядом, задетые родным оружием, и полученные удары раскаляют горн. Полный жар — удар наковальни с оглушением и перековка: следующая карточка родного оружия на ступень редкости выше.',
+		heatR: 200, perEnemy: 6, cap: 30, perHit: 8, full: 100, recent: 1.5, anvil: { r: 160, dmg: 34, perLevel: 3.5, stun: 0.6 },
+	},
+	alchemist: {
+		name: 'Полевая лаборатория', line: 'Готовь поле — лужи принимают стихию', family: ['flask', 'frost', 'trail'],
+		desc: 'Родные лужи живут на 80% дольше, замедляют врагов на 35% и окрашиваются стихией попавшего в них удара любого союзника: огонь поджигает, холод замедляет до 55%, молния проводит разряд. Рывок разливает склянку вдоль пути. Не больше 8 луж.',
+		life: 1.8, cap: 8, slow: 0.35, coldSlow: 0.55, dashStep: 60, dashLife: 1.8, dashR: 42,
+	},
 };
 
+// Lobby and story cards read the verb as the hero's ability.
+export const HERO_PERKS = Object.fromEntries(Object.entries(HERO_VERBS).map(([id, v]) => [id, { name: v.name, desc: v.desc }]));
+
 export const HEROES = {
-	knight: { name: 'Страж', desc: 'Крепкий воин с клинком', hp: 140, speed: 150, weapon: 'whip', color: '#90caf9' },
+	knight: { name: 'Страж', desc: 'Крепкий воин с клинком', hp: 150, speed: 145, weapon: 'whip', color: '#90caf9' },
 	witch: { name: 'Ведьма', desc: 'Самонаводящиеся искры', hp: 100, speed: 160, weapon: 'bolt', color: '#ce93d8' },
 	ranger: { name: 'Следопыт', desc: 'Быстрый, метает ножи', hp: 110, speed: 175, weapon: 'knives', color: '#a5d6a7' },
 	herald: {
@@ -81,16 +121,14 @@ export const HEROES = {
 	},
 	smith: {
 		name: 'Кузнец', desc: 'Танк с кружащими молотами', hp: 170, speed: 135, weapon: 'orbit', color: '#ffab91',
-		trait: { dmgTaken: 0.8, taunt: 250 }, traitDesc: '−20% урона; враги ближе 250 идут на него',
+		trait: { dmgTaken: 0.9, taunt: 250 }, traitDesc: '−10% урона; враги ближе 250 идут на него',
 		orbitSkin: 'hammer',
 	},
 	stormcaller: {
 		name: 'Заклинательница бурь', desc: 'Хрупкая, бьёт молниями', hp: 90, speed: 160, weapon: 'lightning', color: '#80deea',
-		trait: { chainBonus: 1 }, traitDesc: 'Молния перескакивает на 1 цель больше',
 	},
 	alchemist: {
 		name: 'Алхимик', desc: 'Контроль толпы зельями', hp: 110, speed: 155, weapon: 'flask', color: '#e6ee9c',
-		trait: { puddleSlow: 0.35 }, traitDesc: 'Лужи замедляют врагов на 35%',
 	},
 	spearmaiden: {
 		name: 'Копейщица', desc: 'Прошивает строй копьём', hp: 150, speed: 150, weapon: 'spear', color: '#ef9a9a',
@@ -1588,7 +1626,8 @@ export const HEAL_OFFER_HP = 0.5; // below this hp fraction the 3rd card is alwa
 
 // Enemy state bits in snapshot `e` (6th field).
 // hot (Issue #150): additive bit — older clients ignore it.
-export const ST = { burn: 1, chill: 2, frozen: 4, wet: 8, mark: 16, root: 32, elite: 64, shield: 128, windup: 256, resonance: 8192, stormMarked: 16384, guard: 32768, hot: 65536, stun: 131072, statue: 262144, hooked: 524288 };
+// aimLeft (Issue #360): a Sniper («Трубач») in its windup faces its volley, to the left; additive like hot.
+export const ST = { burn: 1, chill: 2, frozen: 4, wet: 8, mark: 16, root: 32, elite: 64, shield: 128, windup: 256, resonance: 8192, stormMarked: 16384, guard: 32768, hot: 65536, stun: 131072, statue: 262144, hooked: 524288, aimLeft: 1048576 };
 
 // Elites: from ELITE_START every ELITE_EVERY seconds one regular enemy becomes an elite.
 export const ELITE_START = 240;

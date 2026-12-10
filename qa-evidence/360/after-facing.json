@@ -1,0 +1,59 @@
+{
+  "runtime": "v24.18.0",
+  "report": [
+    {
+      "tag": "after",
+      "width": 1280,
+      "height": 800,
+      "frame": "qa-evidence/360/after-1280.png",
+      "frameMirrored": true,
+      "samples": 40,
+      "judged": 20,
+      "wrong": 0,
+      "bySide": {
+        "right": {
+          "n": 9,
+          "mirrored": 9,
+          "wrong": 0
+        },
+        "above/below": {
+          "n": 20,
+          "mirrored": 0,
+          "wrong": 0
+        },
+        "left": {
+          "n": 11,
+          "mirrored": 0,
+          "wrong": 0
+        }
+      }
+    },
+    {
+      "tag": "after",
+      "width": 320,
+      "height": 568,
+      "frame": "qa-evidence/360/after-320.png",
+      "frameMirrored": true,
+      "samples": 40,
+      "judged": 21,
+      "wrong": 0,
+      "bySide": {
+        "right": {
+          "n": 11,
+          "mirrored": 11,
+          "wrong": 0
+        },
+        "above/below": {
+          "n": 19,
+          "mirrored": 0,
+          "wrong": 0
+        },
+        "left": {
+          "n": 10,
+          "mirrored": 0,
+          "wrong": 0
+        }
+      }
+    }
+  ]
+}

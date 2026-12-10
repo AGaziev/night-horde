@@ -18,7 +18,7 @@ export function competitionScene({mode='night',star=true,shot=true,entry=107.990
   for(const [pid,name] of [[1,'A'],[2,'B'],[3,'C'],[4,'D']])r.addPlayer(pid,name,'ranger');
   r.start();r.time=100;r.enemies=[];r.events.next=Infinity;r.spawn=()=>{};
   const [a,b,c,d]=r.heroes.values();
-  for(const h of [a,b,c,d]){h.hp=h.maxHp=100;h.weapons.clear();h.perk.readyAt=Infinity;h.iframes=0;}
+  for(const h of [a,b,c,d]){h.hp=h.maxHp=100;h.weapons.clear();h.verb.off=true;h.iframes=0;}
   Object.assign(a,{x:0,y:0});Object.assign(b,{x:200,y:0});Object.assign(c,{x:100,y:60});Object.assign(d,{x:100,y:-60});
   bastion(r,a);bastion(r,b);
   if(second==='far')Object.assign(d,{x:100,y:-200});

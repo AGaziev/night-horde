@@ -31,9 +31,9 @@ test('caravan: native team reward once, both modes and 1–8 participants, inclu
 		const rerolls = hs.map(h => h.rerolls), threshold = xpForNext(15, n);
 		touch(r, hs[0]); assert.equal(c.status, 'claimed'); assert.equal(calls, n);
 		for (const [i, h] of hs.entries()) {
-			assert.equal(h.weapons.get('whip').lvl, 4); assert.equal(h.rerolls, rerolls[i] + 1); assert.equal(h.xp, threshold * .25);
+			assert.equal(h.weapons.get('whip').lvl, 5, '#142: a legendary +2'); assert.equal(h.rerolls, rerolls[i] + 1); assert.equal(h.xp, threshold * .25);
 			assert.equal(h.hp, i === 1 ? 0 : h.maxHp * .7); if (i === 1) assert.equal(h.st, 1);
-			assert.equal(h.lastReforge.source, 'caravan'); assert.equal(h.lastReforge.result.from, 3); assert.equal(h.lastReforge.result.to, 4);
+			assert.equal(h.lastReforge.source, 'caravan'); assert.equal(h.lastReforge.result.from, 3); assert.equal(h.lastReforge.result.to, 5);
 			assert.equal(r.runLog.p.get(h.pid).reforges.length, 1); assert.equal(r.runLog.p.get(h.pid).reforges[0].source, 'caravan');
 			assert.ok(!h.victoryBanner && !h.forgeUsed);
 		}
@@ -93,9 +93,9 @@ test('caravan: external reward refreshes the native imprint carrier and rejects 
 	h.weapons = new Map([['frost', { lvl: 3, t: 0 }], ['sickle', { lvl: 3, t: 0 }]]); h.passives.clear(); h.forgeUsed = false; h.forgeDefer = 0;
 	r.recalcMods(h); r.updateCombos(h); r.grantOffer(h);
 	assert.equal(h.offer[0].kind, 'imprint'); assert.equal(h.offer[0].id, 'frost'); const epoch = h.offerEpoch;
-	fixed(0, () => touch(r, h)); assert.equal(h.offer[0].level, 4); assert.notEqual(h.offerEpoch, epoch);
+	fixed(0, () => touch(r, h)); assert.equal(h.offer[0].level, 5); assert.notEqual(h.offerEpoch, epoch);
 	const before = resources(r, h); r.handle(h.pid, { t: 'pick', i: 0, offerEpoch: epoch }); assert.deepEqual(resources(r, h), before);
-	r.handle(h.pid, { t: 'pick', i: 0, offerEpoch: h.offerEpoch }); assert.equal(h.weapons.get('frost').lvl, 4); assert.equal(h.weapons.get('frost').imprint, 'sickle');
+	r.handle(h.pid, { t: 'pick', i: 0, offerEpoch: h.offerEpoch }); assert.equal(h.weapons.get('frost').lvl, 5); assert.equal(h.weapons.get('frost').imprint, 'sickle');
 });
 
 test('caravan: reaching an expired or finale event cannot grant any partial team reward', () => {

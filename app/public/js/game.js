@@ -47,7 +47,7 @@ export const TR_STRIDE = 6;
 const TRAP_SNAP_LIFE = 0.3;
 
 // Player row indexes in snapshot `p`.
-export const P = { pid: 0, x: 1, y: 2, hp: 3, maxHp: 4, level: 5, xp: 6, xpNext: 7, st: 8, rev: 9, fx: 10, fy: 11, w: 12, ward: 13, heroShield: 14 };
+export const P = { pid: 0, x: 1, y: 2, hp: 3, maxHp: 4, level: 5, xp: 6, xpNext: 7, st: 8, rev: 9, fx: 10, fy: 11, w: 12, ward: 13, heroShield: 14, verb: 15 }; // #232 verb: [a, b], see server/hero-verbs.js verbRow
 
 // Own charges drive weapon behavior; a temporary Bastion gift is display-only support.
 export const wardCharges = (row, snap, tm) => (row[P.ward] | 0) + (snap?.wardGift?.get(row[P.pid]) > tm ? 1 : 0);
@@ -670,14 +670,19 @@ export class Game {
 		this.markSentTm = null;
 	}
 
+	// #135: in the Horde heroes mark too (two or more of them); the director neither marks nor sees marks.
 	canMark() {
-		return this.running && this.ruleset !== HORDE_RULESET && !this.solo();
+		if (!this.running || this.isDirector()) return false;
+		if (this.ruleset !== HORDE_RULESET) return !this.solo();
+		const s = this.latest();
+		return (s ? s.p.length : this.count) >= 2;
 	}
 
 	// Marks alive at render time `tm` (server clock), for the arena, edge arrows and the radar.
 	liveMarks(tm = this.view.tm) {
 		const s = this.view.b || this.latest();
 		const out = [];
+		if (this.isDirector()) return out;
 		for (const row of s?.mk ?? EMPTY) {
 			if (!Array.isArray(row) || row.length < 6) continue;
 			const def = MARKS.list[row[1]];
@@ -721,7 +726,7 @@ export class Game {
 	takeMarkNews() {
 		const out = this.markNews;
 		this.markNews = [];
-		return out;
+		return this.isDirector() ? [] : out;
 	}
 
 	// Active peak at the render clock: {def, left} or null.

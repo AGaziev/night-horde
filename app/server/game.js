@@ -3,7 +3,7 @@ import { dailyFor, dailyInMode } from '../public/shared/daily.js';
 import {
 	TICK_HZ, SNAPSHOT_HZ, MAX_PLAYERS, BLADE_MEND, RUN_SECONDS, MAX_ENEMIES, MAX_GEMS, PLAYER_RADIUS,
 	REVIVE_RADIUS, REVIVE_SECONDS, REVIVE_HP_FRACTION, reviveSpeedMul, PLAYER_IFRAMES, MAX_LEVEL,
-	MAX_WEAPONS, MAX_PASSIVES, BOSS_TIMES, xpForNext, PLAYER_COLORS, HEROES, HERO_PERKS, WEAPONS, PASSIVES,
+	MAX_WEAPONS, MAX_PASSIVES, BOSS_TIMES, xpForNext, PLAYER_COLORS, HEROES, HERO_VERBS, WEAPONS, PASSIVES,
 	BASE_MAGNET, GEM_PULL_SPEED, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, WEAPON_IDS, PASSIVE_IDS,
 	WAVES, enemyHpScale, spawnRateScale, SPAWN_DISTANCE, orbitAngle, heroTrait, enemyDmgScale, INVASION, invasionCount, ELITE_EVERY_LATE,
 	passiveValue, baseMods, REROLLS_START, SKIP_XP, RARE_CHANCE, CHEST_RARE_CHANCE, CLOVER_FLOOR_LEVEL, HEAL_OFFER_HP, ST,
@@ -27,7 +27,10 @@ import { OUTPOST, updateOutposts, guardKilled, openOutpostChest, closeOutposts, 
 import { CARAVAN, updateCaravan, caravanGuardKilled, confineCaravanGuard, caravanSnapshot, boundCaravanShot } from './caravans.js';
 import { Events, STREAK_MUL, FOG_DEF } from './events.js';
 import { castConfluence } from './confluences.js';
-import { blockHeroHit, heroShieldReady, canRepeatCast, onWeaponHit, repeatCast, scoutKnife, stormMarked } from './hero-perks.js';
+import {
+	blockHeroHit, heroShieldReady, onVerbHit, heroVerbTick, verbDash, onHeroHurt, coverMul, castCdMul, stanceBack, trailSpot,
+	echoes, doublePos, netCharged, isNativeCard, reforgeCard, newVerb, verbRow,
+} from './hero-verbs.js';
 import { RunLog, runStore, enemyKey } from './runlog.js';
 import { projectControlPoint, projectControlSeparation, controlPointDiffers, controlScale as observedControlScale, lockDelivered } from './control-observation.js';
 import { newSupport, supportStats, activeWardGift, expireWardGift, canReceiveWardGift, deferWardGift, healSupport, controlTick, timedControl, resolveControl } from './support.js';
@@ -169,7 +172,9 @@ const SHIELD_COS = Math.cos((ENEMIES.shield.arc * Math.PI) / 180);
 const WEAPON_SHORT = { count: 3, frac: 0.4 }; // v29: see makeChoices
 const OVR_REGULAR_MAX = 2; // the overclock pair comes once fewer regular cards than this are left
 const OVR_SPIKE = { frac: 0.25, root: 0.5, life: 4, max: 14 }; // spikes of the «Осколки» and «Шипы» overclocks
-const FORGE_CARD = { id: 'forge', kind: 'rare', name: 'Кузня удачи', icon: '⚒', desc: 'Случайный предмет: +1 уровень с легендарным бонусом', level: 0 };
+// #142: the card promises the legendary row of RARITIES, the same one legendaryReforge applies.
+const FORGE_CARD = { id: 'forge', kind: 'rare', name: 'Кузня удачи', icon: '⚒', level: 0,
+	desc: `Легендарная перековка случайного предмета: оружию +${RARITIES[3].levels} уровня и +${RARITIES[3].rerolls} переброс, артефакту — легендарная прибавка` };
 const fieldSource = (src) => (src?.weapon ?? 'other') + ':' + (src?.component ?? 'signature');
 function trimOwned(list, owner, max, match) {
 	let excess = list.filter(item => item.owner === owner && match(item)).length - max;
@@ -306,7 +311,7 @@ function makeHero(member, x, y) {
 		level: 1, xp: 0, st: 0, rev: 0, iframes: 0,
 		weapons: new Map([[h.weapon, { lvl: 1, t: 0.3 }]]),
 		trait: heroTrait(member.hero),
-		perk: { readyAt: HERO_PERKS[member.hero]?.cooldown ?? 0, receivedBellAt: -Infinity },
+		verb: newVerb(member.hero), // #232 the hero's verb (server/hero-verbs.js)
 		passives: new Map(),
 		mods: baseMods(),
 		kills: 0, dmg: 0, dmgBy: {}, supportDamage: 0, support: newSupport(), revives: 0, knifeKills: 0,
@@ -1022,8 +1027,13 @@ export class Room {
 	}
 
 	// #22 team mark: the server takes the hero position (never the client's) and keeps one mark per cooldown.
+	// #22/#135: marks need a team. In the Horde only heroes mark, and only when there are at least two of them.
+	marksOn() {
+		return this.isHorde ? this.heroes.size >= 2 : !this.isSolo();
+	}
+
 	onMark(pid, msg) {
-		if (this.state !== 'play' || this.isHorde || this.isSolo() || typeof msg.kind !== 'string') return;
+		if (this.state !== 'play' || !this.marksOn() || typeof msg.kind !== 'string') return;
 		const h = this.heroes.get(pid);
 		const kind = MARK_INDEX.get(msg.kind);
 		if (!h || kind === undefined || (h.mark && this.time < h.mark.ready)) return;
@@ -1200,7 +1210,7 @@ export class Room {
 				// The hero's starting weapon pulls its duo partners: weight ×2. #342: an owned rule-duo part late in the run
 				// pulls its partner with weight ×RULE_DUO_PULL_WEIGHT.
 				if (this.ruleDuoPull(h, id)) for (let k = 1; k < RULE_DUO_PULL_WEIGHT; k++) newW.push(card);
-				else if (duoPulls(id, h.startWeapon) && !h.fused.has(h.startWeapon)) newW.push(card);
+				else if ((duoPulls(id, h.startWeapon) && !h.fused.has(h.startWeapon)) || isNativeCard(h.hero, id)) newW.push(card);
 			}
 		}
 		for (const id of PASSIVE_IDS) {
@@ -1325,6 +1335,16 @@ export class Room {
 		if (floor > 0 && cards.length && !cards.some((c) => c.rar >= floor)) {
 			this.setRarity(h, cards[Math.floor(Math.random() * cards.length)], rollRarity(fortune, floor));
 		}
+		// #232: own weapon cards carry the hero's badge; the first own weapon of the run comes at least «Редкая»;
+		// Кузнец's «перековка» lifts the next own weapon card one step.
+		for (const c of cards) {
+			if (c.kind !== 'weapon' || !isNativeCard(h.hero, c.id)) continue;
+			c.native = h.hero;
+			let rar = c.rar;
+			if (!h.weapons.has(c.id) && ![...h.weapons.keys()].some((id) => id !== h.startWeapon && isNativeCard(h.hero, id))) rar = Math.max(rar, 1);
+			rar = reforgeCard(h, c, rar, RARITIES.length - 1);
+			if (rar !== c.rar) this.setRarity(h, c, rar);
+		}
 	}
 
 	// Final numbers of a card at rarity `rar`: weapons +levels (and rerolls), artifacts a scaled step.
@@ -1380,9 +1400,15 @@ export class Room {
 		const def = kind === 'weapon' ? weaponDef(id) : PASSIVES[id];
 		const result = { id, kind, name: def.name, from, to: from + 1, rar: 3 };
 		if (kind === 'weapon') {
-			h.weapons.get(id).lvl++;
-			h.rerolls++;
-			result.bonus = '+1 переброс';
+			// #142: the same numbers as a legendary weapon card — its levels (capped by the max) and its rerolls.
+			const R = RARITIES[3];
+			const add = Math.max(1, Math.min(weaponMaxLevel(id) - from, R.levels));
+			h.weapons.get(id).lvl = from + add;
+			h.rerolls += R.rerolls;
+			result.to = from + add;
+			result.add = add;
+			result.rerolls = R.rerolls;
+			result.bonus = `+${add} ${add === 1 ? 'уровень' : 'уровня'} · +${R.rerolls} переброс`;
 			this.updateCombos(h);
 		} else {
 			const val = passiveStep(id, 3);
@@ -1457,7 +1483,7 @@ export class Room {
 		for (let i = 0; i < out.length; i++) {
 			const c = out[i];
 			if (c.kind !== 'weapon' || c.level !== 1 || !WEAPONS[c.id] || !h.recent.has(c.id)) continue;
-			if ((duoPulls(c.id, h.startWeapon) && !h.fused.has(h.startWeapon)) || this.ruleDuoPull(h, c.id)) continue;
+			if ((duoPulls(c.id, h.startWeapon) && !h.fused.has(h.startWeapon)) || this.ruleDuoPull(h, c.id) || isNativeCard(h.hero, c.id)) continue;
 			const pool = newW.filter((x) => !h.recent.has(x.id) && !used.has('weapon' + x.id) && (c.draft !== 'fit' || this.fitsBuild(h, x)));
 			if (!pool.length || roll() >= NOVELTY.swap) continue;
 			const alt = pool.find((x) => this.fitsBuild(h, x)) ?? pool[0];
@@ -4475,7 +4501,8 @@ export class Room {
 		const flashPart = Math.min(reaction.flash, dealt);
 		if (h) {
 			h.dmg += dealt;
-			h.dmgBy[src.weapon] = (h.dmgBy[src.weapon] ?? 0) + dealt - flashPart;
+			const by = src.echo ? 'verb_witch' : src.weapon; // #232 the double's casts count as Ведьма's verb
+			h.dmgBy[by] = (h.dmgBy[by] ?? 0) + dealt - flashPart;
 			if (flashPart > 0) h.dmgBy.r_flash = (h.dmgBy.r_flash ?? 0) + flashPart;
 			if (dmg > h.bestHit[0]) h.bestHit = [dmg, src.weapon, this.time];
 		}
@@ -4506,7 +4533,7 @@ export class Room {
 		}
 		if (!e.dead && canSeedAsh) this.seedAsh(e, h, weaponDamage);
 		if (h?.st === 0 && !h.offline && dealt > 0 && !src.raw && !src.react && !src.perk
-			&& src.coilJumps === undefined && Object.hasOwn(SRC, src.weapon)) onWeaponHit(this, h, e, weaponDamage, src);
+			&& src.coilJumps === undefined && !src.echo && Object.hasOwn(SRC, src.weapon)) onVerbHit(this, h, e, weaponDamage, src);
 		this.lastCrit = crit;
 		return dmg;
 	}
@@ -4676,7 +4703,10 @@ export class Room {
 		this.weaponContext = { h, weapon: id, part: id, scale: (DUOS[id].signaturePower ?? DUO_SIGNATURE_POWER) * duoLineagePower(w.lvl, w.parts ?? []) };
 		try { return fn(); } finally { this.weaponContext = previous; }
 	}
-	onDashStart(h) { startFireDash(this, h); }
+	onDashStart(h) {
+		startFireDash(this, h);
+		verbDash(this, h); // #232 the dash is the hero's button
+	}
 
 	// «Громовые вешки» (#231): a short stun from an arc — no reactions (unlike root), bosses are immune.
 	stun(e, dur) {
@@ -5107,7 +5137,7 @@ export class Room {
 			for (const [id, w] of h.weapons) this.updateWeapon(h, id, w, dt);
 			this.updateRelics(h, dt);
 			this.sampleDamage(h);
-			if (h.hero === 'ranger' && !h.offline) scoutKnife(this, h);
+			heroVerbTick(this, h, dt);
 		}
 	}
 
@@ -5149,6 +5179,8 @@ export class Room {
 		const guard = h.guard;
 		h.guard = 0;
 		if (h.altarCurseT > this.time) dmg *= ALTAR_DEALS[1].takenMul;
+		dmg *= coverMul(this, h); // #232 «Рубеж»: inside a standing Guard's ring
+		onHeroHurt(this, h);
 		const lost = Math.min(h.hp, Math.max(1, dmg * h.trait.dmgTaken - h.mods.armor - guard));
 		h.hp -= lost;
 		h.taken += lost; // #138 «Перо невредимого»
@@ -5232,16 +5264,37 @@ export class Room {
 				for (const part of w.parts) part.lvl = Math.max(part.lvl, duoPartLevel(w.lvl));
 				this.weaponContext = { h, weapon: id, part: id,
 					scale: (DUOS[id].signaturePower ?? DUO_SIGNATURE_POWER) * duoLineagePower(w.lvl, w.parts) };
-				if (h.hero === 'witch' && !h.offline && this.time >= h.perk.readyAt && w.t <= dt && canRepeatCast(id)) repeatCast(this, h, id, w, dt);
-				else this.castWeapon(h, id, w, dt);
+				this.castVerbWeapon(h, id, w, dt);
 			} finally { this.weaponContext = previous; }
 			return;
 		}
-		if (h.hero === 'witch' && !h.offline && this.time >= h.perk.readyAt && w.t <= dt && canRepeatCast(id)) {
-			repeatCast(this, h, id, w, dt);
-			return;
-		}
+		this.castVerbWeapon(h, id, w, dt);
+	}
+
+	// #232: a cast that starts this tick gets the verb's cooldown factor; Ведьма's double re-casts her own weapons.
+	castVerbWeapon(h, id, w, dt) {
+		const before = w.t;
+		const echo = w.t <= dt && echoes(h, id) ? { ...w } : null;
+		const beforeId = this.nextId, beforeDamage = h.dmg, beforeTimers = this.timers.length;
 		this.castWeapon(h, id, w, dt);
+		if (w.t > before) w.t *= castCdMul(this, h, id);
+		if (!echo || (this.nextId === beforeId && h.dmg === beforeDamage && this.timers.length === beforeTimers)) return;
+		const d = doublePos(this, h), saved = SRC[id], x = h.x, y = h.y, dmgMul = h.mods.dmgMul;
+		SRC[id] = { ...saved, echo: true };
+		h.x = d.x;
+		h.y = d.y;
+		// The echo's share goes through the hero's damage multiplier: some casts (Путеводная звезда, Сияние, Светоч…)
+		// compute their damage from h.mods and ignore castWeapon's damageScale.
+		h.mods.dmgMul = dmgMul * HERO_VERBS.witch.damage;
+		try {
+			this.castWeapon(h, id, echo, dt);
+		} finally {
+			SRC[id] = saved;
+			h.mods.dmgMul = dmgMul;
+			h.x = x;
+			h.y = y;
+		}
+		this.fx.push(['buildring', Math.round(d.x), Math.round(d.y), 24, 0]);
 	}
 
 	castWeapon(h, id, w, dt, damageScale = 1) {
@@ -5429,12 +5482,14 @@ export class Room {
 				return;
 			case 'whip': {
 				const range = L.range * areaMul;
-				this.whipSwing(h, L, range, dmg);
+				const back = stanceBack(h, L.back); // #232 a standing Guard cuts behind him too
+				const swing = back === L.back ? L : { ...L, back };
+				this.whipSwing(h, swing, range, dmg);
 				if (oc === 'twin') {
 					const equipped = h.weapons.get(id);
 					this.after(0.25, () => {
 						if (h.st !== 0 || h.weapons.get('whip') !== equipped) return;
-						this.whipSwing(h, L, range, dmg);
+						this.whipSwing(h, swing, range, dmg);
 					});
 				}
 				w.t = L.cd * cdMul;
@@ -6749,7 +6804,11 @@ export class Room {
 	// Traps (kind 0), mines (1) and knife spikes (3): behind a moving hero, in a ring around a standing one, or at o.x/o.y.
 	layTrap(h, o) {
 		let x, y;
-		if (o.x !== undefined) {
+		const track = trailSpot(this, h, o); // #232 «Гон»: own traps on full chase go onto the track
+		if (track) {
+			x = track.x;
+			y = track.y;
+		} else if (o.x !== undefined) {
 			x = o.x;
 			y = o.y;
 		} else if (this.time - h.movedT < MOVE_RECENT) {
@@ -7537,7 +7596,7 @@ export class Room {
 		if (en.burnT > t || en.heat > 0) st |= ST.burn;
 		if (en.heat > 0 && en.heat >= EMBER.hotFrac * en.hp) st |= ST.hot;
 		if (en.resonanceT > t) st |= ST.resonance;
-		if (stormMarked(en, t)) st |= ST.stormMarked;
+		if (netCharged(en, t)) st |= ST.stormMarked; // #232 «Сеть»: a charged enemy
 		if (en.slowT > t) st |= ST.chill;
 		if (en.frozenT > t) st |= ST.frozen;
 		if (en.wetT > t) st |= ST.wet;
@@ -7548,6 +7607,8 @@ export class Room {
 		if (en.hookedT > t) st |= ST.hooked;
 		if (en.elite) st |= ST.elite;
 		if (en.windT > 0 || en.fuseT > 0) st |= ST.windup;
+		// #360: the Sniper's sprite faces the side its fan flies to, not the side it last walked to.
+		if (en.ai === 'sniper' && en.windT > 0 && en.bvx < 0) st |= ST.aimLeft;
 		if (en.ai === 'shield') {
 			const k = Math.round((en.fa / (Math.PI * 2)) * SHIELD_DIRS);
 			st |= ST.shield | ((((k % SHIELD_DIRS) + SHIELD_DIRS) % SHIELD_DIRS) << SHIELD_SHIFT);
@@ -7571,7 +7632,7 @@ export class Room {
 				: w.imprint ? [id, w.lvl, h.mods.amount, w.oc ?? 0, w.imprint]
 				: w.oc ? [id, w.lvl, h.mods.amount, w.oc]
 				: (id === 'orbit' || id === 'windmill' || id === 'firewheel') && h.mods.amount > 0 ? [id, w.lvl, h.mods.amount] : [id, w.lvl])),
-			h.ward, heroShieldReady(h, this.time) ? 1 : 0,
+			h.ward, heroShieldReady(h) ? 1 : 0, verbRow(this, h), // #232 the verb state (HUD)
 		]);
 		const e = [];
 		for (const en of this.enemies) {
@@ -7635,7 +7696,7 @@ export class Room {
 		if (ev) msg.ev = ev;
 		// #22 team marks: [pid, kind, x, y, until, ready] while the mark or its cooldown lasts; room members only.
 		const mk = [];
-		for (const h of ps) {
+		if (this.marksOn()) for (const h of ps) {
 			const m = h.mark;
 			if (m && this.time < Math.max(m.until, m.ready)) mk.push([h.pid, m.kind, Math.round(m.x), Math.round(m.y), Math.round(m.until * 10) / 10, Math.ceil(m.ready * 10 - 1e-6) / 10]);
 		}
@@ -7660,17 +7721,29 @@ export class Room {
 		this.needKey ??= new Set();
 		const out = this.snapCodec.encode(msg);
 		let delta = null, key = null, plain = null;
+		// #135: the Horde director never receives the heroes' team marks. `mk` is a raw field, not a codec
+		// channel, so dropping it for one recipient leaves the shared delta state intact.
+		const hideFrom = this.isHorde && msg.mk ? this.directorPid : null;
+		const blind = hideFrom === null ? null : { msg: withoutMarks(msg), delta: null, key: null, plain: null };
 		for (const pid of this.members.keys()) {
 			if (this.daily && isLegacy(pid)) continue;
 			if (this.lateDrafts.has(pid)) continue;
+			const v = pid === hideFrom ? blind : null;
 			let json;
-			if (isLegacy(pid)) json = plain ??= JSON.stringify(legacySnapshot(msg));
-			else if (out.isKey || this.needKey.has(pid)) json = key ??= JSON.stringify({ ...out.key(), consumedAttacks: [...(this.consumedAttacks?.values() ?? [])] });
-			else json = delta ??= JSON.stringify(out.delta);
+			if (isLegacy(pid)) json = v ? (v.plain ??= JSON.stringify(legacySnapshot(v.msg))) : (plain ??= JSON.stringify(legacySnapshot(msg)));
+			else if (out.isKey || this.needKey.has(pid)) {
+				const make = () => ({ ...out.key(), consumedAttacks: [...(this.consumedAttacks?.values() ?? [])] });
+				json = v ? (v.key ??= JSON.stringify(withoutMarks(make()))) : (key ??= JSON.stringify(make()));
+			} else json = v ? (v.delta ??= JSON.stringify(withoutMarks(out.delta))) : (delta ??= JSON.stringify(out.delta));
 			this.needKey.delete(pid);
-			this.send(pid, msg, json);
+			this.send(pid, v ? v.msg : msg, json);
 		}
 	}
+}
+
+function withoutMarks(o) {
+	const { mk, ...rest } = o;
+	return rest;
 }
 
 // Lobby/rooms router. Knows nothing about transports: everything goes through send(pid, msg, json?).

@@ -13,7 +13,7 @@ function scene(lvl, foes) {
 	r.enemies = [];
 	const h = r.heroes.get(1);
 	Object.assign(h, { x: 0, y: 0, fx: 1, fy: 0 });
-	h.perk.readyAt = Infinity;
+	h.verb.off = true;
 	h.passives = new Map();
 	h.weapons = new Map([['whip', { lvl, t: 0 }]]);
 	r.recalcMods(h);

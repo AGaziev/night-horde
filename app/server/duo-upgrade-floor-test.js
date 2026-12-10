@@ -29,7 +29,7 @@ function fight(parts, upgrade, seed, secs = 40) {
 		r.bossAt = [];
 		const h = r.heroes.get(1);
 		h.hp = h.maxHp = 1e9;
-		h.perk.readyAt = Infinity;
+		h.verb.off = true;
 		h.weapons = new Map(parts.map(([id, lvl]) => [id, { lvl, t: 0.3 }]));
 		// The fusion through the real card path.
 		h.offer = r.makeChoices(h).filter((c) => c.kind === 'duo' && c.id === 'abatis');

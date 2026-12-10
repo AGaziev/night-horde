@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {Room} from './game.js';
 import {movingCircleImpact} from '../public/shared/combat-geometry.js';
 const dt=1/30,life=1/64;
-function arena(){const r=new Room('TTL',()=>{});r.addPlayer(1,'P','ranger');r.start();r.time=100;r.enemies=[];const h=r.heroes.get(1);h.x=h.y=0;h.weapons.clear();h.perk.readyAt=Infinity;h.iframes=0;return {r,h};}
+function arena(){const r=new Room('TTL',()=>{});r.addPlayer(1,'P','ranger');r.start();r.time=100;r.enemies=[];const h=r.heroes.get(1);h.x=h.y=0;h.weapons.clear();h.verb.off=true;h.iframes=0;return {r,h};}
 for(const offset of [-1/524288,0,1/524288])test('r13-45 strict lifetime entry offset '+offset,()=>{
  const {r,h}=arena(),hp=h.hp,start=r.time,x=-29-512*offset;
  r.hostile=[{id:800,x,y:0,vx:512,vy:0,life,dmg:20,from:'expiry'}];r.tick(dt);

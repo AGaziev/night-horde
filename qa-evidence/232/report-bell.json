@@ -1,0 +1,49 @@
+{
+ "steps": [
+  {
+   "step": "bell 30",
+   "frac": 0.75,
+   "afterDash": {
+    "bell": 30,
+    "frac": 0.75,
+    "flashAt": null,
+    "hp": 140,
+    "x": 180,
+    "y": 0,
+    "dashOff": true
+   }
+  },
+  {
+   "step": "bell 39",
+   "frac": 0.975
+  },
+  {
+   "step": "bell 40",
+   "frac": 1,
+   "before": {
+    "bell": 40,
+    "frac": 1,
+    "flashAt": null,
+    "hp": 110,
+    "x": 180,
+    "y": 0,
+    "dashOff": false
+   },
+   "afterDash": {
+    "bell": 0,
+    "frac": 0,
+    "flashAt": 18.290899999999443,
+    "hp": 114,
+    "x": 260,
+    "y": 0,
+    "dashOff": true
+   },
+   "healed": 4
+  },
+  {
+   "step": "new touch after the dash",
+   "moved": 72
+  }
+ ],
+ "errors": []
+}

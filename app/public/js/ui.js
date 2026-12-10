@@ -2,7 +2,7 @@ import { dailyLabel } from '/shared/daily.js';
 import { BannerQueue } from '/shared/banner-queue.js';
 import { runClock, runEarly } from '/shared/run-clock.js';
 // DOM screens, HUD, level-up panel, toasts.
-import { ENEMIES, ENEMY_TYPES, HEROES, HERO_PERKS, WEAPONS, PASSIVES, MAX_PLAYERS, MAX_WEAPONS, MAX_PASSIVES, DUOS, DUO_BY_PAIR, duoKey, weaponDef, ROMAN, EVOS, EVO_BY_WEAPON, RARITIES, MODES, MODE_IDS, modeOf, modeLabel, UNLOCKS, unlockProgress, ALTAR_DEALS, OVERCLOCKS, EMBERS, forgeRecipe, ROLES, AFFINITY, AFFINITY_IDS, affinityOf, RELICS, MAX_RELICS, partDef, FINALE } from '/shared/content.js';
+import { ENEMIES, ENEMY_TYPES, HEROES, HERO_VERBS, WEAPONS, PASSIVES, MAX_PLAYERS, MAX_WEAPONS, MAX_PASSIVES, DUOS, DUO_BY_PAIR, duoKey, weaponDef, ROMAN, EVOS, EVO_BY_WEAPON, RARITIES, MODES, MODE_IDS, modeOf, modeLabel, UNLOCKS, unlockProgress, ALTAR_DEALS, OVERCLOCKS, EMBERS, forgeRecipe, ROLES, AFFINITY, AFFINITY_IDS, affinityOf, RELICS, MAX_RELICS, partDef, FINALE } from '/shared/content.js';
 import { MAPS, MAP_IDS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
 import { ICON_ATLAS_FILE, iconCell, iconCellStyle } from '/shared/icon-atlas.js';
 import { HORDE_RULESET, HORDE_MAX_HEROES, HORDE_BOSS_AT, HORDE_BOSS_TYPE, HORDE_SECONDS } from '/shared/horde-content.js';
@@ -321,8 +321,15 @@ export class UI {
 			}
 			card.appendChild(wLine);
 			card.appendChild(el('div', 'hero-stats', `❤ ${h.hp} · ➜ ${h.speed}`));
-			const perk = HERO_PERKS[id];
-			if (perk) card.appendChild(el('div', 'hero-trait', `★ ${perk.name}. ${perk.desc}`));
+			// #232: the hero's verb in one line and the three own weapons (their cards weigh ×2 and carry the hero's badge).
+			const verb = HERO_VERBS[id];
+			if (verb) {
+				card.appendChild(el('div', 'hero-trait', `★ ${verb.name}: ${verb.line}`));
+				const kin = el('div', 'hero-kin');
+				kin.title = 'Родное оружие: заряжает механику героя';
+				for (const wid of verb.family) if (WEAPONS[wid]) kin.appendChild(atlasIcon(el('span', 'px-inline', WEAPONS[wid].icon), 'weapon', wid));
+				card.appendChild(kin);
+			}
 			if (h.traitDesc) card.appendChild(el('div', 'hero-trait', `★ ${h.traitDesc}`));
 			const lock = el('span', 'hero-lock', '🔒');
 			const cond = el('div', 'hero-cond');
@@ -729,7 +736,7 @@ export class UI {
 		}
 		const choices = offer.choices;
 		// The Altar swap list levels are part of the key: a reforge under an open swap must redraw the list.
-		const key = choices.map((c) => `${c.kind}:${c.id}:${c.level}:${c.rar ?? ''}:${c.donor ?? ''}:${c.draft ?? ''}`
+		const key = choices.map((c) => `${c.kind}:${c.id}:${c.level}:${c.rar ?? ''}:${c.donor ?? ''}:${c.draft ?? ''}:${c.native ?? ''}`
 			+ (Array.isArray(c.replace) ? `:${c.replace.map((r) => `${r.id}:${r.level}`).join(',')}` : '')
 			+ (Array.isArray(c.swap) ? `:swap:${c.swap.map((x) => x.id).join(',')}` : '')).join('|') // #151 wave 2: the belt changed
 			+ JSON.stringify(offer.slots) + JSON.stringify(offer.relicSlots);
@@ -870,6 +877,12 @@ export class UI {
 				: el('div', 'card-icon', c.icon || '?'));
 			card.appendChild(el('div', 'card-name', c.name || def?.name || c.id));
 			if (R) card.appendChild(el('div', 'card-rarity', R.name));
+			if (c.native && HEROES[c.native]) {
+				// #232: an own weapon of the hero (charges the verb).
+				const badge = el('div', 'card-native', `★ родное · ${HEROES[c.native].name}`);
+				badge.style.color = HEROES[c.native].color;
+				card.appendChild(badge);
+			}
 			if (c.kind === 'weapon' || c.kind === 'passive') {
 				// A new pick costs a slot: show which one it takes.
 				const slot = sl ? (c.kind === 'weapon' ? ` · слот ${sl[0] + 1}/${sl[1]}` : ` · слот ${sl[2] + 1}/${sl[3]}`) : '';
@@ -1132,12 +1145,24 @@ export class UI {
 		card.classList.add('card-back');
 		card.appendChild(el('span', 'card-kind', 'перековка'));
 		if (r) {
+			// #142: the result is a legendary card — its frame, colour and label from RARITIES, the gain in large print.
+			const R = RARITIES[r.rar ?? 3];
+			card.classList.add('rar', `rar-${R.id}`, 'card-forge-legend');
+			this.levelup.classList.add('forge-legend');
+			$('levelup-title-text').textContent = 'Легендарная перековка';
 			const def = r.kind === 'weapon' ? weaponDef(r.id) : PASSIVES[r.id];
 			// #247: a reforged artifact shows its pixel icon on the back of the card.
 			card.appendChild(atlasIcon(el('div', 'card-icon', def?.icon || '⚒'), r.kind === 'weapon' ? 'weapon' : 'passive', r.id));
 			card.appendChild(el('div', 'card-name', r.name || def?.name || r.id));
+			card.appendChild(el('div', 'card-rarity', R.name));
 			card.appendChild(el('div', 'card-level', `Ур. ${lvlText(r.id, r.from)} → ${lvlText(r.id, r.to)}`));
-			if (r.bonus) card.appendChild(el('div', 'card-desc card-forge-bonus', r.bonus));
+			if (r.kind === 'weapon' && r.add) {
+				// One row: on a phone both lines fit next to each other above the fold.
+				const gains = el('div', 'card-forge-gains');
+				gains.appendChild(el('div', 'card-forge-gain', `+${r.add} ${r.add === 1 ? 'уровень' : 'уровня'}`));
+				if (r.rerolls) gains.appendChild(el('div', 'card-desc card-forge-bonus', `+${r.rerolls} переброс`));
+				card.appendChild(gains);
+			} else if (r.bonus) card.appendChild(el('div', 'card-forge-gain', r.bonus));
 		} else {
 			card.appendChild(el('div', 'card-icon', '⚒'));
 			card.appendChild(el('div', 'card-name', 'Улучшать нечего'));
@@ -1222,7 +1247,7 @@ export class UI {
 		for (const t of f.timers) clearTimeout(t);
 		this.forge = null;
 		this.forgeDownPause = false;
-		this.levelup.classList.remove('forge');
+		this.levelup.classList.remove('forge', 'forge-legend');
 		f.wrap.removeAttribute?.('role');
 		f.wrap.removeAttribute?.('aria-live');
 		const cont = $('levelup-continue');

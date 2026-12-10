@@ -11,7 +11,7 @@ function arena(weapons, players = 1) {
 	for (let pid = 1; pid <= players; pid++) r.addPlayer(pid, `P${pid}`, 'knight');
 	r.start(); r.time = 100; r.enemies.length = 0;
 	const h = r.heroes.get(1);
-	h.x = h.y = 0; h.perk.readyAt = Infinity;
+	h.x = h.y = 0; h.verb.off = true;
 	h.weapons = new Map(weapons.map(([id, lvl]) => [id, { lvl, t: 0 }]));
 	r.updateCombos(h);
 	return { r, h, sent };
@@ -75,12 +75,12 @@ test('4540714284: an asymmetric fusion spends and refills the actual inherited W
 			assert.equal(h.wardMax, charges, `Ward ${ward} retains its charges after fusion`);
 			assert.equal(h.ward, charges);
 			assert.equal(w.t, cooldown, `Ward ${ward} retains its refill clock`);
-			const hp = h.hp, ready = h.perk.readyAt;
+			const hp = h.hp, ready = h.verb.shield;
 			for (let n = charges; n > 0; n--) {
 				r.hurtPlayer(h, 50, 'test');
 				assert.equal(h.ward, n - 1, 'one real incoming hit spends one inherited charge');
 				assert.equal(h.hp, hp);
-				assert.equal(h.perk.readyAt, ready, 'the inherited shield does not spend the hero shield');
+				assert.equal(h.verb.shield, ready, 'the inherited shield does not spend the hero shield');
 			}
 			r.updateWeapon(h, 'resonantshield', w, cooldown - 0.01);
 			assert.equal(h.ward, 0, 'a charge cannot refill early');
@@ -160,7 +160,7 @@ test('4540714319: Whirlwind has only its signature contact clock', () => {
 test('4540714319: all blades of one ring still share a cooldown, independently for each player', () => {
 	const { r, h } = arena([['orbit', 3]], 2);
 	const ally = r.heroes.get(2);
-	ally.x = ally.y = 0; ally.perk.readyAt = Infinity;
+	ally.x = ally.y = 0; ally.verb.off = true;
 	ally.weapons = new Map([['orbit', { lvl: 3, t: 0 }]]);
 	const e = foe(r, 0); e.r = 120; // Every blade overlaps this one large target.
 	for (const owner of [h, ally]) {

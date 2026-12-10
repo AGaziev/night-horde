@@ -112,9 +112,9 @@ test('#24: an outpost reward refreshing the open Кузня card keeps revealed 
 		const focused = document.activeElement;
 		ui.setBanMode(true);
 
-		fixed(0, () => r.killEnemy(last, h)); // the ally's kill: Иней III→IV, new epoch
+		fixed(0, () => r.killEnemy(last, h)); // the ally's kill: Иней III→V, new epoch
 		const fresh = lvl();
-		assert.notEqual(fresh.offerEpoch, first.offerEpoch); assert.equal(fresh.choices[0].level, 4);
+		assert.notEqual(fresh.offerEpoch, first.offerEpoch); assert.equal(fresh.choices[0].level, 5);
 		assert.equal(ui.showOffer(fresh), false, 'a refresh is not a new draw (no legendary sound)');
 		assert.equal(box.children.filter((w) => w.classes.has('card-veil')).length, 0, 'no card is hidden again');
 		assert.ok(fresh.choices.every((_, i) => ui.cardReady(i)), 'every card stays selectable at once');
@@ -235,9 +235,9 @@ test('#24: a reroll rejected after an outpost reward refreshed the offer keeps r
 		input.onReroll(); // reroll@epoch1 is still on its way to the server
 		const stale = outbox.at(-1);
 		assert.equal(stale.t, 'reroll'); assert.equal(stale.offerEpoch, first.offerEpoch);
-		fixed(0, () => r.killEnemy(last, h)); // meanwhile the ally clears the last outpost: Иней III→IV, epoch 2
+		fixed(0, () => r.killEnemy(last, h)); // meanwhile the ally clears the last outpost: Иней III→V, epoch 2
 		const [bg] = deliver();
-		assert.notEqual(bg.offerEpoch, first.offerEpoch); assert.equal(bg.choices[0].level, 4); assert.equal(bg.rerolled, undefined);
+		assert.notEqual(bg.offerEpoch, first.offerEpoch); assert.equal(bg.choices[0].level, 5); assert.equal(bg.rerolled, undefined);
 		assert.equal(bg.rerolls, rerolls + 1, 'the reward adds a reroll');
 
 		r.handle(h.pid, stale);

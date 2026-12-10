@@ -133,13 +133,38 @@ try {
 	assert.equal(marks.send('here'), false);
 	net.connected = true;
 
-	// Solo and the Horde: no panel, nothing sent.
+	// Solo: no panel, nothing sent.
 	game.begin({ players: [two[0]] });
 	assert.equal(game.canMark(), false);
 	marks.update();
 	assert.equal(root.hidden, true);
-	game.begin({ players: two, ruleset: 'horde', directorPid: 2 });
-	assert.equal(game.canMark(), false);
+	// #135 the Horde: heroes mark like in co-op (players of the start message are heroes only, the director is apart).
+	game.begin({ players: two, ruleset: 'horde', directorPid: 3 });
+	assert.equal(game.canMark(), true, 'Horde hero with a teammate marks');
+	marks.update();
+	assert.equal(root.hidden, false, 'Horde hero sees the panel');
+	sent.length = 0;
+	assert.equal(marks.send('help'), true);
+	assert.deepEqual(sent.at(-1), { t: 'mark', kind: 'help' });
+	game.onSnapshot({ tm: 200, p: [], e: [], fx: [], mk: [[2, help, 10, 20, 204, 204]] });
+	game.view.b = game.latest();
+	assert.equal(game.liveMarks(201).length, 1, 'Horde hero sees a teammate mark');
+	game.begin({ players: [two[0]], ruleset: 'horde', directorPid: 3 });
+	assert.equal(game.canMark(), false, 'a lone Horde hero has nobody to call');
+	// The director neither marks nor draws marks, even if a row reached him.
+	game.me = 3;
+	game.begin({ players: two, ruleset: 'horde', directorPid: 3 });
+	assert.equal(game.canMark(), false, 'director has no panel');
+	marks.update();
+	assert.equal(root.hidden, true);
+	sent.length = 0;
+	assert.equal(marks.send('here'), false);
+	assert.equal(sent.length, 0);
+	game.onSnapshot({ tm: 300, p: [], e: [], fx: [], mk: [[2, help, 10, 20, 304, 304]] });
+	game.view.b = game.latest();
+	assert.deepEqual(game.liveMarks(301), [], 'director draws no marks');
+	assert.deepEqual(game.takeMarkNews(), [], 'director hears no marks');
+	game.me = 1;
 	game.stop();
 	assert.equal(game.canMark(), false);
 
@@ -175,7 +200,7 @@ try {
 	input.enabled = false; key('KeyF'); input.enabled = true;
 	assert.equal(back, 1, 'F is off outside the run');
 	assert.deepEqual(spectate, [-1, 1], 'F does not cycle allies');
-	console.log('Team marks client: snapshot, lifetime, arrows, arena label, HUD buttons, tap/click/keys, cooldown, solo/horde, text-only output: OK');
+	console.log('Team marks client: snapshot, lifetime, arrows, arena label, HUD buttons, tap/click/keys, cooldown, solo, Horde heroes yes / director no, text-only output: OK');
 } finally {
 	fs.rmSync(tmp, { recursive: true, force: true });
 	for (const [k, d] of Object.entries(saved)) if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k];

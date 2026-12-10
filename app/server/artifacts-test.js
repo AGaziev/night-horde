@@ -12,7 +12,7 @@ room.time = 100;
 room.enemies.length = 0;
 const h = room.heroes.get(1), ally = room.heroes.get(2);
 h.x = h.y = ally.x = ally.y = 0;
-h.perk.readyAt = Infinity;
+h.verb.off = true;
 const originalRandom = Math.random;
 try {
   Math.random = () => 0;

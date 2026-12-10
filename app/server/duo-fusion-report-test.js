@@ -17,7 +17,7 @@ function room(players = 1) {
 	r.bossAt = [];
 	const h = r.heroes.get(1);
 	h.hp = h.maxHp = 1e9;
-	h.perk.readyAt = Infinity;
+	h.verb.off = true;
 	const e = r.spawnEnemy('brute', [h], 1);
 	Object.assign(e, { x: 80, y: 0, hp: 1e9, maxHp: 1e9, speed: 0, dmg: 0, shotT: 1e9 });
 	const run = (secs) => {
