@@ -59,6 +59,9 @@ const PROJ_ART = { bolt: 0.8, knife: 0.8, sickle: 1, icedisc: 1, spear: 1.6, hos
 const DECOR = ['prop_gravestone', 'prop_stump', 'prop_mushrooms'];
 // #124: breakable props, whole or broken (the last frame lies where the prop stood).
 const PROP_ART = { tomb: 'prop_tomb', barrel: 'prop_barrel', lamp: 'prop_lamp' };
+// #125: an enemy body is the atlas sheet or, without it, the embedded pixel silhouette — never blank, never vector
+// next to sprites. The vector draw* code below is only the last resort before the silhouettes decode.
+const enemyArt = (sp, id) => (sp.visual ? sp.visual(id) : sp.get(id));
 // Outpost palisade: stake angles on the 165×125 ellipse, with the entrance (0.5…2.3 rad) left open.
 const STAKES = Array.from({ length: 15 }, (_, i) => i / 15 * TAU).filter((a) => a <= .5 || a >= 2.3)
 	.map((a, i) => ({ x: Math.round(Math.cos(a) * 165), y: Math.round(Math.sin(a) * 125) + 12, v: i }));
@@ -1020,7 +1023,7 @@ export class Renderer {
 	}
 
 	drawEnemySprites(ctx, ty, n, now) {
-		const s = this.sprites.get(ENEMY_TYPES[ty]);
+		const s = enemyArt(this.sprites, ENEMY_TYPES[ty]);
 		if (!s) return false;
 		const r = ENEMIES[ENEMY_TYPES[ty]].r;
 		const sc = ART * r / (s.body || r);
@@ -1526,7 +1529,7 @@ export class Renderer {
 			ctx.lineWidth = 3;
 			ctx.stroke();
 		}
-		const s = this.sprites.get(ENEMY_TYPES[ty]);
+		const s = enemyArt(this.sprites, ENEMY_TYPES[ty]);
 		if (s) {
 			const f = (st & ST.windup) && s.attack ? attackFrame(s, now) : (st & (ST.frozen | ST.root)) ? 0 : walkFrame(s, now, id);
 			return blit(ctx, s, f, x, y + r * 0.85, ART * r / (s.body || r), dx < -0.3);
