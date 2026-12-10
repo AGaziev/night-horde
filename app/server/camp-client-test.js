@@ -183,17 +183,27 @@ test('the sitting poses of #452 come from ui.json and hat-anchors-sit.json witho
 test('the sitting hats of #452 by the rule of #468: hats-sit.json is read without code, bad records left out', () => {
 	const json = {
 		cell: [32, 32], frames: 4, anchor: [16, 30],
-		hats: { crown: { file: 'hat_crown_sit.png', mount: 'hat_crown_sit_mount.png' }, halo: { file: '../x.png', mount: null } },
+		hats: {
+			crown: { file: 'hat_crown_sit.png', mount: 'hat_crown_sit_mount.png' }, halo: { file: '../x.png', mount: null },
+			hood: { file: 'hat_hood_sit.png', anchor: [16, 11], variants: { ranger: 'hat_hood_sit_ranger.png', smith: '../y.png' } },
+		},
 		place: {
 			witch: { crown: { rule: 'part', sheet: 'mount', points: [[1, 2], [1, 2], [1, 2], [1, 2]] }, feather: { rule: 'no', points: [] } },
 			knight: { crown: { rule: 'over', sheet: 'base', points: [[1, 2]] }, halo: { rule: 'float', sheet: 'base', points: [['a', 1]] } },
+			ranger: { hood: { rule: 'cover', sheet: 'ranger', points: [[3, 4]] } },
+			smith: { hood: { rule: 'full', sheet: 'smith', points: [[3, 4]] } },
 		},
 	};
 	const fit = hatsSit(json);
-	assert.deepEqual(fit.sheets, [{ id: 'hatsit_crown', file: 'hat_crown_sit.png' }, { id: 'hatsit_crown_mount', file: 'hat_crown_sit_mount.png' }]);
+	assert.deepEqual(fit.sheets, [
+		{ id: 'hatsit_crown', file: 'hat_crown_sit.png', anchor: [16, 30] }, { id: 'hatsit_crown_mount', file: 'hat_crown_sit_mount.png', anchor: [16, 30] },
+		{ id: 'hatsit_hood', file: 'hat_hood_sit.png', anchor: [16, 11] }, { id: 'hatsit_hood_ranger', file: 'hat_hood_sit_ranger.png', anchor: [16, 11] },
+	], 'own anchor of a hat; hero variants; no paths');
 	assert.deepEqual(fit.place, {
 		witch: { crown: { rule: 'part', sheet: 'hatsit_crown_mount', points: json.place.witch.crown.points }, feather: { rule: 'no', sheet: 'hatsit_feather', points: [] } },
-	}, 'unknown rule and broken points are left out');
+		ranger: { hood: { rule: 'cover', sheet: 'hatsit_hood_ranger', points: [[3, 4]] } },
+		smith: { hood: { rule: 'full', sheet: 'hatsit_hood', points: [[3, 4]] } },
+	}, 'unknown rule and broken points are left out; a hero sheet only when it is listed');
 	assert.deepEqual(hatsSit(null).place, {});
 	assert.deepEqual(HAT_RULES, ['full', 'part', 'cover', 'float', 'no']);
 });
@@ -204,7 +214,7 @@ test('every sitting hero wears every hat on its head in every frame: no stack in
 	const fit = hatsSit(JSON.parse(read('../public/sprites/hats-sit.json')));
 	const heroes = sitFromAtlas(ui, null);
 	const png = (f) => decodePng(fs.readFileSync(new URL('../public/sprites/' + f, import.meta.url)));
-	const hatPng = Object.fromEntries(fit.sheets.map(({ id, file }) => [id, png(file)]));
+	const hatPng = Object.fromEntries(fit.sheets.map(({ id, file, anchor }) => [id, { ...png(file), anchor }]));
 	const hats = ['banner', 'crown', 'feather', 'halo', 'hood', 'horns'];
 	let worn = 0;
 	for (const hero of Object.keys(HEROES)) {
@@ -221,7 +231,7 @@ test('every sitting hero wears every hat on its head in every frame: no stack in
 			assert.ok(sheet, p.sheet);
 			for (let k = 0; k < e.frames; k++) {
 				const [px0, py0] = p.points[k];
-				const ox = px0 - fit.anchor[0], oy = py0 - fit.anchor[1];
+				const ox = px0 - sheet.anchor[0], oy = py0 - sheet.anchor[1];
 				let touch = 0, lowest = -1;
 				const cols = new Set();
 				for (let y = 0; y < fit.cell[1]; y++) for (let x = 0; x < fit.cell[0]; x++) {
@@ -247,6 +257,8 @@ test('every sitting hero wears every hat on its head in every frame: no stack in
 	}
 	// 48 pairs × 4 frames, 8 pairs «no» by the rule of #468.
 	assert.equal(worn, (48 - 8) * 4);
+	// The hood of 40 px art: a sheet of its own for the heroes with a native hood or a tall head (#452, 2417c86).
+	for (const hero of ['ranger', 'herald', 'stormcaller', 'spearmaiden']) assert.equal(fit.place[hero].hood.sheet, `hatsit_hood_${hero}`, hero);
 });
 
 test('the lobby markup keeps every control and adds the camp', () => {

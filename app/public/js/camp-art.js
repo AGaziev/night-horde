@@ -13,7 +13,9 @@ export const UI_SCALE = 2;
 export const UI_ATLAS_URL = '/sprites/ui.json';
 export const SIT_ANCHORS_URL = '/sprites/hat-anchors-sit.json';
 // #452 by the rule of #468 (components.md §10): the hats of the sitting heroes, drawn for the 40 px art, and where each
-// sits on each hero: place.<hero>.<hat> = { rule, sheet: base | mount, points: one per frame in the hero's cell }.
+// sits on each hero: place.<hero>.<hat> = { rule, sheet: base | mount | <hero>, points: one per frame in the hero's cell }.
+// A hat may have its own anchor (hats.<hat>.anchor, else the common one) and sheets of its own for some heroes
+// (hats.<hat>.variants.<hero>, the pair's sheet is then the hero's name).
 export const HATS_SIT_URL = '/sprites/hats-sit.json';
 export const HAT_RULES = Object.freeze(['full', 'part', 'cover', 'float', 'no']);
 const BASE = '/sprites/';
@@ -55,8 +57,9 @@ export function sitFromAtlas(ui, anchors) {
 	return out;
 }
 
-// The checked form of hats-sit.json: { sheets: [{ id, file }], place: { hero: { hat: { rule, sheet, points } } } }.
-// Sheet ids: hatsit_<hat> and hatsit_<hat>_mount. A pair with a broken record is left out: the hero keeps the old point.
+// The checked form of hats-sit.json: { sheets: [{ id, file, anchor }], place: { hero: { hat: { rule, sheet, points } } } }.
+// Sheet ids: hatsit_<hat>, hatsit_<hat>_mount, hatsit_<hat>_<hero>. A pair with a broken record is left out: the hero
+// keeps the old point.
 export function hatsSit(json) {
 	const out = { cell: null, frames: 0, anchor: null, sheets: [], place: {} };
 	if (!json || !Array.isArray(json.cell) || !Array.isArray(json.anchor) || !json.hats || !json.place) return out;
@@ -64,18 +67,28 @@ export function hatsSit(json) {
 	out.frames = Math.max(1, json.frames | 0);
 	out.anchor = json.anchor;
 	const ok = (f) => typeof f === 'string' && /^[a-z0-9_]+\.png$/.test(f);
+	const point = (q) => Array.isArray(q) && q.length === 2 && q.every(Number.isFinite);
+	const variants = {};
 	for (const [hat, h] of Object.entries(json.hats)) {
 		if (!/^[a-z]+$/.test(hat) || !h) continue;
-		if (ok(h.file)) out.sheets.push({ id: `hatsit_${hat}`, file: h.file });
-		if (ok(h.mount)) out.sheets.push({ id: `hatsit_${hat}_mount`, file: h.mount });
+		const anchor = point(h.anchor) ? h.anchor : json.anchor;
+		if (ok(h.file)) out.sheets.push({ id: `hatsit_${hat}`, file: h.file, anchor });
+		if (ok(h.mount)) out.sheets.push({ id: `hatsit_${hat}_mount`, file: h.mount, anchor });
+		for (const [hero, file] of Object.entries(h.variants ?? {})) {
+			if (!/^[a-z]+$/.test(hero) || !ok(file)) continue;
+			out.sheets.push({ id: `hatsit_${hat}_${hero}`, file, anchor });
+			(variants[hat] ??= new Set()).add(hero);
+		}
 	}
 	for (const [hero, hats] of Object.entries(json.place)) {
 		if (!/^[a-z]+$/.test(hero) || !hats) continue;
 		for (const [hat, p] of Object.entries(hats)) {
 			if (!p || !HAT_RULES.includes(p.rule)) continue;
-			const pts = Array.isArray(p.points) && p.points.every((q) => Array.isArray(q) && q.length === 2 && q.every(Number.isFinite)) ? p.points : null;
+			const pts = Array.isArray(p.points) && p.points.every(point) ? p.points : null;
 			if (p.rule !== 'no' && !pts) continue;
-			(out.place[hero] ??= {})[hat] = { rule: p.rule, sheet: p.sheet === 'mount' ? `hatsit_${hat}_mount` : `hatsit_${hat}`, points: pts };
+			const sheet = p.sheet === 'mount' ? `hatsit_${hat}_mount`
+				: p.sheet === hero && variants[hat]?.has(hero) ? `hatsit_${hat}_${hero}` : `hatsit_${hat}`;
+			(out.place[hero] ??= {})[hat] = { rule: p.rule, sheet, points: pts };
 		}
 	}
 	return out;
@@ -142,9 +155,9 @@ export async function loadCampArt({ doc = document, sprites = null, fetchFn = fe
 			.then((r) => (r.ok ? r.json() : null)).catch(() => null)));
 		const fit = hatsSit(hatsJson);
 		const hatSheets = new Set();
-		await Promise.all(fit.sheets.map(async ({ id, file }) => {
+		await Promise.all(fit.sheets.map(async ({ id, file, anchor }) => {
 			try {
-				sprites.map.set(id, await sprites.decode(id, { cell: fit.cell, frames: fit.frames, anchor: fit.anchor }, BASE + file));
+				sprites.map.set(id, await sprites.decode(id, { cell: fit.cell, frames: fit.frames, anchor }, BASE + file));
 				hatSheets.add(id);
 			} catch {
 				// No sitting hat: the pair falls back to the old point.
