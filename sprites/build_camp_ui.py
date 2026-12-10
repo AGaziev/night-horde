@@ -675,31 +675,65 @@ def build_torches():
     return frames
 
 
-def panel_art(tile, size, inset, fill, lit_edge=None, silhouette=None):
+def panel_art(tile, size, inset, fill):
     drawing = art_sample(tile.crop(*tile.alpha_bbox(150)), size, size)
-    silhouette = silhouette or drawing
     panel = Image.blank(size, size)
     for y in range(size):
         sy = size // 2 if inset <= y < size - inset else y
         for x in range(size):
             sx = size // 2 if inset <= x < size - inset else x
-            r, g, b, _ = drawing.pixel(sx, sy)
-            if silhouette.pixel(sx, sy)[3]:
-                edge = lit_edge and (sy == size - 1 or (r > 46 and r > max(g, b) + 10))
-                panel.set_pixel(x, y, lit_edge if edge else fill)
+            if drawing.pixel(sx, sy)[3]:
+                panel.set_pixel(x, y, fill)
     return panel
 
 
-def build_panels():
-    normal, selected = art_cells("scrap", columns=2)
-    first = panel_art(normal, 32, 8, SEAT, WARM)
-    second = panel_art(selected, 32, 8, SEAT, WAX, first)
+def build_scraps():
+    # Each profile is an 8 px corner, a 16 px repeat, then another 8 px corner.
+    # Depths run left to right on horizontal edges and top to bottom on vertical ones.
+    top = (3, 3, 1, 1, 2, 0, 0, 1,
+           1, 1, 0, 0, 0, 2, 1, 1, 1, 1, 1, 3, 3, 1, 1, 1,
+           1, 0, 0, 2, 3, 2, 2, 3)
+    right = (2, 1, 0, 0, 2, 3, 1, 1,
+             1, 1, 3, 3, 0, 1, 1, 0, 0, 0, 1, 1, 1, 2, 1, 1,
+             1, 2, 3, 3, 0, 0, 1, 2)
+    bottom = (2, 0, 0, 2, 2, 3, 1, 1,
+              1, 1, 1, 3, 3, 2, 1, 1, 1, 1, 0, 0, 0, 1, 2, 1,
+              1, 3, 2, 2, 0, 0, 2, 2)
+    left = (3, 2, 2, 0, 0, 1, 2, 1,
+            1, 1, 0, 0, 1, 1, 1, 1, 1, 3, 3, 1, 2, 2, 1, 1,
+            1, 0, 0, 2, 3, 1, 1, 2)
+    size = 32
+    last = size - 1
+    frames = []
+    for edge in (WARM, EMBER):
+        frame = Image.blank(size, size)
+        for y in range(frame.height):
+            right_x = last - right[y]
+            for x in range(left[y], right_x + 1):
+                bottom_y = last - bottom[x]
+                if y < top[x] or y > bottom_y:
+                    continue
+                color = INK if y == top[x] or x == right_x else SEAT
+                # Light also catches the faces of the tears aimed down or left.
+                faces_down = y == bottom_y or (y < last and x < left[y + 1])
+                faces_left = x == left[y] or (x > 0 and y > last - bottom[x - 1])
+                if faces_down or faces_left:
+                    color = edge
+                # The accents stay in the corners so each panel has just two.
+                if edge == EMBER and y == bottom_y and x in (4, 28, 29):
+                    color = HOT
+                frame.set_pixel(x, y, color)
+        frames.append(frame)
+    return frames
+
+
+def build_note():
     paper, = art_cells("note")
     for i in range(0, len(paper.pixels), 4):
         red, green, blue, _ = paper.pixels[i:i + 4]
         if green < blue or red < 160:
             paper.pixels[i:i + 4] = bytes(CLEAR)
-    return [first, second], [panel_art(paper, 16, 5, PAPER)]
+    return panel_art(paper, 16, 5, PAPER)
 
 
 def build_icons():
@@ -746,13 +780,12 @@ def build_backdrop(name, swatches, replacements=None):
 
 
 def build_camp_interface(metadata):
-    scraps, notes = build_panels()
     sheets = {
         "ui_socket": build_sockets(),
         "ui_gem": build_gems(),
         "ui_torch": build_torches(),
-        "ui_scrap": scraps,
-        "ui_note": notes,
+        "ui_scrap": build_scraps(),
+        "ui_note": [build_note()],
         "ui_icons": build_icons(),
         "bg_dawn": [build_backdrop("bg_dawn", DAWN_SWATCHES, {"535b6e": "5d6370", "5a5e71": "5d6370",
                                                              "e5a059": "dca76a"})],
@@ -772,8 +805,9 @@ def build_camp_interface(metadata):
             strip = pack(frames)
             path = OUT / spec["file"]
             scene = name.startswith("bg_")
+            palette = UI_PALETTE | {EMBER, HOT} if name == "ui_scrap" else UI_PALETTE
             assert set(strip.pixels[3::4]) == ({255} if scene else {0, 255}), name
-            assert len(colors(strip)) <= 32 if scene else colors(strip) <= UI_PALETTE, name
+            assert len(colors(strip)) <= 32 if scene else colors(strip) <= palette, name
             strip.save(path)
             assert path.stat().st_size <= (160000 if scene else 40000), name
             print(f"{name}: {strip.width}×{strip.height}, {len(colors(strip))} colors, {path.stat().st_size} B")
@@ -789,8 +823,8 @@ def zoom(image, scale):
     return image.resize_nearest(image.width * scale, image.height * scale)
 
 
-def stretch_panel(frame, width, height, inset):
-    """Keep 9-slice corners at double scale and stretch the other five regions."""
+def stretch_panel(frame, width, height, inset, *, repeat_edges=False):
+    """Keep corners at double scale and optionally tile the four edges at that scale."""
     source_x = (0, inset, frame.width - inset, frame.width)
     source_y = (0, inset, frame.height - inset, frame.height)
     target_x = (0, inset * 2, width - inset * 2, width)
@@ -799,9 +833,15 @@ def stretch_panel(frame, width, height, inset):
     for row in range(3):
         for col in range(3):
             part = frame.crop(source_x[col], source_y[row], source_x[col + 1], source_y[row + 1])
-            part = part.resize_nearest(target_x[col + 1] - target_x[col],
-                                       target_y[row + 1] - target_y[row])
-            panel.paste(part, target_x[col], target_y[row])
+            left, right = target_x[col:col + 2]
+            top, bottom = target_y[row:row + 2]
+            if repeat_edges and ((row == 1) != (col == 1)):
+                tile = zoom(part, 2)
+                for y in range(top, bottom, tile.height):
+                    for x in range(left, right, tile.width):
+                        panel.paste(tile.crop(0, 0, right - x, bottom - y), x, y)
+            else:
+                panel.paste(part.resize_nearest(right - left, bottom - top), left, top)
     return panel
 
 
@@ -835,9 +875,9 @@ def check_camp_ui(sheets, ground):
     label(panels, "4. SCRAP AND NOTE", 28, 16)
     for index, scrap in enumerate(sheets["ui_scrap"]):
         x = 28 + index * 446
-        panels.paste(stretch_panel(scrap, 430, 300, 8), x, 50)
+        panels.paste(stretch_panel(scrap, 430, 300, 8, repeat_edges=True), x, 50)
         label(panels, f"{index}  430 X 300", x + 20, 72)
-        panels.paste(stretch_panel(scrap, 340, 120, 8), 920, 50 + index * 130)
+        panels.paste(stretch_panel(scrap, 340, 120, 8, repeat_edges=True), 920, 50 + index * 130)
         label(panels, f"{index}  340 X 120", 940, 72 + index * 130)
     panels.paste(stretch_panel(sheets["ui_note"][0], 340, 40, 5), 920, 310)
     message = Image.blank(214, 15)
