@@ -11,6 +11,20 @@ export const SEATS = MAX_PLAYERS;
 export const SHELF = Object.freeze(['hat', 'sign', 'weapon', 'plate', 'set']);
 export const SHELF_NAMES = Object.freeze({ hat: 'Шапка', sign: 'Знак', weapon: 'Облик оружия', plate: 'Табличка', set: 'Набор' });
 
+// The rule of a socket for its note (camp.js): where the thing comes from and what it changes. Shown on request only.
+const SOCKET_RULES = Object.freeze({
+	hat: 'Шапки даются за редкие достижения.',
+	sign: 'Знак покупается в лавке Свечника.',
+	weapon: 'Облик оружия покупается в лавке Свечника.',
+	plate: 'Табличка покупается в лавке Свечника.',
+	set: 'Набор — несколько вещей лавки одного стиля.',
+});
+export function socketRule(slot, item) {
+	const out = [SOCKET_RULES[slot] ?? '', 'Только внешний вид: на силу героя не влияет.'];
+	if (item?.facet) out.push(`Огранка: ${item.facet}.`);
+	return out.filter(Boolean);
+}
+
 // The camp on a wide screen exactly as the frame A-Lobby of the design system (#449), in its CSS px of 1280×800: the
 // point of each place is the middle of its block, 160 wide, the block starts 150 above it; the hero stands on the
 // ground point 24 above (`GROUND`). Upper arc behind the fire, lower arc in front of it. The fire is a 96×96 box.

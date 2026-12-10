@@ -9,7 +9,7 @@ import { MAPS, DEFAULT_MAP } from '/shared/maps.js';
 import { shopItem } from '/shared/shop.js';
 import {
 	SEATS, SEAT_SPOTS, SEAT_GEOMETRY, SEAT_K, PHONE_CELLS, CAMP_FIRE, CAMP_FRAME, SHELF_NAMES, arrivals, nextSeated, plateOf,
-	readyCount, seatLabel, seatTable, shelfOf, swipeDir,
+	readyCount, seatLabel, seatTable, shelfOf, socketRule, swipeDir,
 } from '/shared/camp.js';
 import { sprites, blit } from './sprites.js';
 import { shopIcon } from './shop.js';
@@ -239,10 +239,64 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 	});
 	closeup.addEventListener('pointercancel', () => { touch = null; });
 	doc.addEventListener('keydown', (e) => {
-		if (e.key === 'Escape' && focus && !root.hidden && !doc.querySelector('dialog[open]')) {
-			setFocus(false);
-		}
+		if (e.key !== 'Escape' || root.hidden || doc.querySelector('dialog[open]')) return;
+		if (rule && !rule.hidden) hideRule(true);
+		else if (focus) setFocus(false);
 	});
+
+	// The note with a rule (components.md: «записка с правилом»): the explanation of a room condition, a thing or a
+	// closed hero on request — a tap or Enter on the element. It closes by its ×, Esc or a tap outside; the focus goes
+	// back to the element, nothing is chosen or changed.
+	const rule = root ? mk(doc, 'div', 'camp-rule') : null;
+	const ruleText = mk(doc, 'p', 'camp-rule-text');
+	const ruleClose = mk(doc, 'button', 'camp-icon camp-rule-close');
+	let ruleFrom = null;
+	if (rule) {
+		rule.setAttribute('role', 'dialog');
+		rule.tabIndex = -1;
+		rule.hidden = true;
+		ruleClose.type = 'button';
+		ruleClose.dataset.uiIcon = 'close';
+		ruleClose.title = 'Закрыть';
+		ruleClose.setAttribute('aria-label', 'Закрыть');
+		ruleClose.addEventListener('click', () => hideRule(true));
+		rule.append(ruleText, ruleClose);
+		root.append(rule);
+		doc.addEventListener('pointerdown', (e) => {
+			if (!rule.hidden && !rule.contains(e.target) && e.target !== ruleFrom && !ruleFrom?.contains?.(e.target)) hideRule(false);
+		});
+	}
+	function showRule(anchor, lines) {
+		if (!rule) return;
+		const text = lines.filter(Boolean);
+		ruleText.replaceChildren(...text.map((t) => mk(doc, 'span', 'camp-rule-line', t)));
+		rule.setAttribute('aria-label', text[0] ?? '');
+		ruleFrom = anchor;
+		anchor?.setAttribute?.('aria-expanded', 'true');
+		rule.hidden = false;
+		// Next to the element, inside the window.
+		const r = anchor?.getBoundingClientRect?.();
+		const vw = win.innerWidth || 1280, vh = win.innerHeight || 800;
+		const w = Math.min(320, vw - 16);
+		const left = r ? Math.max(8, Math.min(vw - w - 8, r.left + r.width / 2 - w / 2)) : 8;
+		rule.style.setProperty('--rule-w', `${w}px`);
+		rule.style.setProperty('--rule-left', `${left}px`);
+		const below = r ? r.bottom + 8 : 64;
+		rule.style.setProperty('--rule-top', `${below + 140 > vh && r ? Math.max(8, r.top - 8 - 140) : below}px`);
+		rule.focus?.({ preventScroll: true });
+	}
+	function hideRule(back) {
+		if (!rule || rule.hidden) return;
+		rule.hidden = true;
+		ruleFrom?.setAttribute?.('aria-expanded', 'false');
+		if (back) {
+			// The lobby may have been redrawn meanwhile: back to the same element by its key.
+			const key = ruleFrom?.dataset?.ruleKey;
+			const to = ruleFrom?.isConnected === false && key ? doc.querySelector?.(`[data-rule-key="${key}"]`) : ruleFrom;
+			to?.focus?.({ preventScroll: true });
+		}
+		ruleFrom = null;
+	}
 
 	function setFocus(on) {
 		const was = focus;
@@ -320,13 +374,16 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 	function socket(slot, item, p, mine) {
 		const li = mk(doc, 'li', 'camp-socket-cell');
 		const label = `${SHELF_NAMES[slot]}: ${item.id ? item.name || 'надета' : 'пусто'}`;
-		const interactive = mine && (slot === 'hat' || slot === 'sign' || slot === 'plate');
-		const s = mk(doc, interactive ? 'button' : 'span', 'camp-socket');
-		if (interactive) {
-			s.type = 'button';
-			s.addEventListener('click', () => (slot === 'hat' && onPickToggle ? onPickToggle(s) : onShop()));
+		const action = mine && (slot === 'hat' || slot === 'sign' || slot === 'plate');
+		const s = mk(doc, 'button', 'camp-socket');
+		s.type = 'button';
+		if (action) s.addEventListener('click', () => (slot === 'hat' && onPickToggle ? onPickToggle(s) : onShop()));
+		else {
+			s.setAttribute('aria-haspopup', 'dialog');
+			s.addEventListener('click', () => showRule(s, [label, ...socketRule(slot, item)]));
 		}
 		s.dataset.slot = slot;
+		s.dataset.ruleKey = 'socket-' + slot;
 		s.title = label;
 		s.setAttribute('aria-label', label);
 		s.classList.toggle('empty', !item.id);
@@ -385,8 +442,13 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 		const isHost = last.host === me;
 		const settings = $('lobby-settings');
 		conds.replaceChildren();
-		const box = mk(doc, isHost ? 'button' : 'span', 'camp-conds-row');
-		if (isHost) {
+		const box = mk(doc, 'button', 'camp-conds-row');
+		box.type = 'button';
+		box.dataset.ruleKey = 'conds';
+		if (!isHost) {
+			box.setAttribute('aria-haspopup', 'dialog');
+			box.addEventListener('click', () => showRule(box, ['Условия комнаты', ...conditionChips(last).map((c) => c.title)]));
+		} else {
 			box.type = 'button';
 			box.setAttribute('aria-expanded', String(!!settings?.open));
 			box.setAttribute('aria-controls', 'lobby-settings');
@@ -482,6 +544,8 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 			setFocus(false);
 		},
 		get selected() { return selected ?? me; },
+		// The note with a rule next to an element of the lobby (a closed or taken hero in the row, main.js).
+		rule(anchor, lines) { showRule(anchor, lines); },
 	};
 	sprites.whenReady(() => { if (last) draw(); });
 	Promise.resolve(art).then((a) => {

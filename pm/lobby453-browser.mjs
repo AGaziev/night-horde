@@ -60,10 +60,12 @@ try {
 			const file = `${prefix}-${name}-${vname}.png`;
 			await p.screenshot({ path: path.join(out, file) });
 			texts[file] = await p.evaluate(() => {
+				// Hidden for the eye, kept for the screen reader (clip-path: inset(50%)): not seen text.
+				const srOnly = (n) => { for (; n; n = n.parentElement) if (getComputedStyle(n).clipPath === 'inset(50%)') return true; return false; };
 				const W = innerWidth, H = innerHeight, rows = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
 				for (let t; (t = walk.nextNode());) {
 					const s = t.textContent.replace(/\s+/g, ' ').trim(), el = t.parentElement;
-					if (!s || !el || el.closest('[hidden],script,style,option,dialog:not([open]),.camp-sr,.lobby-conditions') || getComputedStyle(el).visibility === 'hidden' || +getComputedStyle(el).opacity === 0) continue;
+					if (!s || !el || el.closest('[hidden],script,style,option,dialog:not([open]),.camp-sr,.lobby-conditions') || getComputedStyle(el).visibility === 'hidden' || +getComputedStyle(el).opacity === 0 || srOnly(el)) continue;
 					const r = document.createRange(); r.selectNodeContents(t);
 					if (![...r.getClientRects()].some((b) => b.width > 1 && b.bottom > 0 && b.top < H && b.right > 0 && b.left < W)) continue;
 					rows.push(s);

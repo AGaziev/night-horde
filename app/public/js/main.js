@@ -148,24 +148,36 @@ net.on('opened', (msg) => shop.opened(msg));
 // #453 «Ночной лагерь»: the lobby scene. Codex's interface art and the sitting poses come by key from ui_key.json.
 const campArt = loadCampArt({ sprites });
 const camp = setupCamp({ onShop: () => shop.open('counter'), onPickToggle: togglePick, art: campArt });
-// The hat and look pickers open from the hat socket of the own closeup and close on Esc or a click outside.
+// The hat and look pickers open from the hat socket of the own closeup and close by their ×, Esc or a tap outside;
+// the focus goes back to the hat socket (the closeup stays as it was).
 function togglePick(anchor) {
 	const pick = $('camp-pick');
-	pick.hidden = !pick.hidden;
-	anchor?.setAttribute('aria-expanded', String(!pick.hidden));
-	if (!pick.hidden) pick.querySelector('[aria-checked="true"]')?.focus({ preventScroll: true });
+	if (!pick.hidden) return closePick(true);
+	pick.hidden = false;
+	anchor?.setAttribute('aria-expanded', 'true');
+	pick.scrollTop = 0;
+	(pick.querySelector('[aria-checked="true"]') ?? $('camp-pick-close'))?.focus({ preventScroll: true });
 }
+function closePick(back) {
+	const pick = $('camp-pick');
+	if (pick.hidden) return;
+	pick.hidden = true;
+	const socket = document.querySelector('.camp-socket[data-slot="hat"]');
+	socket?.setAttribute('aria-expanded', 'false');
+	if (back) socket?.focus({ preventScroll: true });
+}
+$('camp-pick-close').addEventListener('click', () => closePick(true));
 document.addEventListener('pointerdown', (e) => {
 	const pick = $('camp-pick');
-	if (!pick.hidden && !pick.contains(e.target) && !e.target.closest?.('.camp-socket[data-slot="hat"]')) pick.hidden = true;
+	if (!pick.hidden && !pick.contains(e.target) && !e.target.closest?.('.camp-socket[data-slot="hat"], .camp-rule')) closePick(false);
 });
 document.addEventListener('keydown', (e) => {
-	const pick = $('camp-pick');
-	if (e.key === 'Escape' && !pick.hidden) {
-		pick.hidden = true;
-		document.querySelector('.camp-socket[data-slot="hat"]')?.focus({ preventScroll: true });
+	// A note with a rule over the picker closes first (camp.js), the picker on the next Esc.
+	if (e.key === 'Escape' && !$('camp-pick').hidden && !document.querySelector('.camp-rule:not([hidden])')) {
+		e.stopImmediatePropagation();
+		closePick(true);
 	}
-});
+}, true);
 ui.wearLine = (name, wear, line) => decorateName(name, wear, line);
 ui.ogBlock = (root, msg) => {
 	const view = msg.ogView;
@@ -311,14 +323,14 @@ function drawHats() {
 			if (!state.srv) setHat(id);
 			net.send({ t: 'hat', id });
 		},
-		onLocked: (text) => ui.toast(text, 'info'),
+		onLocked: (text, b) => ruleNote(b, [text]),
 	});
 }
 
 function drawCosmetics() {
 	const stats = unlockAll ? Object.fromEntries(Object.values(COSMETICS).map((c) => [c.stat, c.need])) : ach.stats;
 	renderCosmetics($('lobby-cosmetics'), {
-		stats, current: state.cos, onPick: (id) => net.send({ t: 'cos', id }), onLocked: (text) => ui.toast(text, 'info'),
+		stats, current: state.cos, onPick: (id) => net.send({ t: 'cos', id }), onLocked: (text, b) => ruleNote(b, [text]),
 	});
 }
 
@@ -928,15 +940,24 @@ ui.onSkip = input.onSkip = skip;
 
 // DOM controls
 
+// #453: in the camp the rule of a closed or taken hero opens as a note at its card (focus comes back to the card);
+// elsewhere — a toast as before.
+function ruleNote(anchor, lines) {
+	if (anchor && !$('screen-lobby').hidden) camp.rule(anchor, lines);
+	else ui.toast(lines.join(' '), 'info');
+}
+function heroRule(id, lines) {
+	ruleNote(ui.heroCards?.get(id)?.card, lines);
+}
 ui.onHero = (id) => {
 	if (!unlocked().has(id) && !ui.heroLoanable(id)) {
-		ui.toast(`${HEROES[id].name} пока закрыт. ${unlockProgress(id, ach.stats)}`, 'info');
+		heroRule(id, [`${HEROES[id].name} пока закрыт.`, unlockProgress(id, ach.stats)]);
 		return;
 	}
 	// #391: one hero — one player; the server refuses too (two players pressing at once).
 	const holder = ui.heroTakenBy(id);
 	if (holder) {
-		ui.toast(`${HEROES[id].name} уже в отряде: его взял ${holder.name}`, 'info');
+		heroRule(id, [`${HEROES[id].name} уже в отряде: его взял ${holder.name}.`]);
 		return;
 	}
 	// No optimistic switch: the server's lobby says whose the hero is (two players may press at once).

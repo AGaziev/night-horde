@@ -4,7 +4,7 @@ import zlib from 'node:zlib';
 import { test } from 'node:test';
 import {
 	SEATS, SHELF, SEAT_SPOTS, seatTable, shelfOf, plateOf, readyCount, seatLabel, nextSeated, swipeDir, arrivals,
-	SEAT_GEOMETRY, SEAT_K, CAMP_FIRE, CAMP_FRAME, GROUND, PHONE_CELLS,
+	SEAT_GEOMETRY, SEAT_K, CAMP_FIRE, CAMP_FRAME, GROUND, PHONE_CELLS, socketRule,
 } from '../public/shared/camp.js';
 import { MAX_PLAYERS, HEROES } from '../public/shared/content.js';
 
@@ -209,6 +209,51 @@ test('the lobby markup keeps every control and adds the camp', () => {
 	assert.match(html, /<link rel="stylesheet" href="\/camp.css">/);
 	// Icon buttons have words for the screen reader.
 	for (const m of html.matchAll(/<button[^>]*class="[^"]*camp-icon[^"]*"[^>]*>/g)) assert.match(m[0], /aria-label="[^"]+"/, m[0]);
+});
+
+// #453 CEO review: the paths of pm/lobby453-a11y.mjs (24 browser checks on 320×568) kept by their source here.
+test('rules on request: every socket and the room conditions open a note; the note closes back to its element', () => {
+	const camp = read('../public/js/camp.js'), main = read('../public/js/main.js'), ui = read('../public/js/ui.js');
+	for (const slot of SHELF) {
+		const lines = socketRule(slot, { id: 'x', facet: null });
+		assert.ok(lines.length >= 2 && lines.every((l) => l.endsWith('.')), slot);
+		assert.match(lines.join(' '), /на силу героя не влияет/);
+	}
+	assert.match(socketRule('hat', { id: 'crown', facet: 'Искра' }).join(' '), /Огранка: Искра\./);
+	// Every socket is a button: an own hat opens the picker, an own sign or plate the shop, the rest the note.
+	assert.match(camp, /const s = mk\(doc, 'button', 'camp-socket'\);/);
+	assert.match(camp, /showRule\(s, \[label, \.\.\.socketRule\(slot, item\)\]\)/);
+	// The guest's conditions are a button with the note; the host's open the settings.
+	assert.match(camp, /const box = mk\(doc, 'button', 'camp-conds-row'\);/);
+	assert.match(camp, /showRule\(box, \['Условия комнаты'/);
+	// The note: a dialog with ×, Esc and a tap outside; the focus back to the element by its key after a redraw.
+	assert.match(camp, /rule\.setAttribute\('role', 'dialog'\)/);
+	assert.match(camp, /ruleClose\.setAttribute\('aria-label', 'Закрыть'\)/);
+	assert.match(camp, /data-rule-key="\$\{key\}"/);
+	// Closed heroes, hats and looks explain themselves in the same note, not in a toast.
+	assert.match(main, /heroRule\(id, \[`\$\{HEROES\[id\]\.name\} пока закрыт\.`/);
+	assert.equal((main.match(/onLocked: \(text, b\) => ruleNote\(b, \[text\]\)/g) || []).length, 2);
+	assert.match(read('../public/js/hats.js'), /onLocked\?\.\(b\.lockedText, b\)/);
+	assert.match(read('../public/js/cosmetics.js'), /onLocked\?\.\(b\.lockedText, b\)/);
+	// The picker: a dialog with ×; Esc closes a note over it first, then the picker, back to the hat socket.
+	assert.match(html, /id="camp-pick" class="camp-pick" role="dialog"/);
+	assert.match(html, /id="camp-pick-close"[^>]*aria-label="Закрыть"/);
+	assert.match(main, /!document\.querySelector\('\.camp-rule:not\(\[hidden\]\)'\)/);
+	// Hero buttons keep their names: the chosen one is pressed, a closed one says so in words.
+	assert.match(ui, /card\.setAttribute\('aria-pressed', String\(hid === id\)\)/);
+	assert.match(ui, /el\('span', 'hero-sr', ', закрыт'\)/);
+});
+
+test('phone: the picker stays reachable from the closeup, names stay for the screen reader', () => {
+	const phone = css.slice(css.indexOf('@media (max-width: 560px)'));
+	// The closeup hides the hero row but not the picker inside its box (it was the hidden parent).
+	assert.match(phone, /#screen-lobby\.camp\.camp-focus #lobby-hero-box > :not\(\.camp-pick\) \{ display: none; \}/);
+	assert.doesNotMatch(css, /camp-focus #lobby-hero-box \{ display: none; \}/);
+	// Above the bottom with «Готов» and «В ночь»: it scrolls.
+	assert.match(phone, /\.camp-pick \{ top: 52px;[^}]*max-height: calc\(100dvh - 52px - 148px\); \}/);
+	// Names hidden for the eye only, never display: none.
+	assert.doesNotMatch(phone, /\.hero-name[^{]*\{[^}]*display: none/);
+	assert.match(phone, /\.hero-card \.hero-name,\s*#screen-lobby\.camp \.hero-taken \{\s*position: absolute !important;[^}]*clip-path: inset\(50%\);/);
 });
 
 test('camp CSS: own font, pixel art at whole sizes, readable text, phone targets, scoped to the camp', () => {

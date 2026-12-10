@@ -302,6 +302,7 @@ export class UI {
 		for (const [id, h] of Object.entries(HEROES)) {
 			const card = el('button', 'hero-card');
 			card.type = 'button';
+			card.dataset.ruleKey = 'hero-' + id; // #453: the note with its rule comes back to this card
 			card.style.setProperty('--hero-color', h.color);
 			const pic = el('div', 'hero-pic');
 			const cv = document.createElement('canvas');
@@ -331,7 +332,11 @@ export class UI {
 				card.appendChild(kin);
 			}
 			if (h.traitDesc) card.appendChild(el('div', 'hero-trait', `★ ${h.traitDesc}`));
-			const lock = el('span', 'hero-lock', '🔒');
+			// #453: the lock in words for the screen reader («Следопыт, закрыт»), the glyph for the eye.
+			const lock = el('span', 'hero-lock');
+			const glyph = el('span', '', '🔒');
+			glyph.setAttribute('aria-hidden', 'true');
+			lock.append(glyph, el('span', 'hero-sr', ', закрыт'));
 			const cond = el('div', 'hero-cond');
 			// #391: who of the room already holds this hero (filled by setTaken).
 			const taken = el('div', 'hero-taken');
@@ -468,6 +473,7 @@ export class UI {
 		for (const [hid, { card, cv, img }] of this.heroCards) {
 			const c = hid === id ? color : '#5c6378';
 			card.classList.toggle('selected', hid === id);
+			card.setAttribute('aria-pressed', String(hid === id));
 			const url = live && sprites.portrait(hid, c, 0);
 			cv.hidden = !!url;
 			img.hidden = !url;
