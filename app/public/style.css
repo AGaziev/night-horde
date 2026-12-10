@@ -337,6 +337,7 @@ input[type="text"]:focus { border-color: var(--accent); }
 @keyframes mark-reply-in { from { transform: scale(0.82) translateY(4px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .hud-mark-reply { animation: mark-reply-fade 0.16s linear; } }
 @keyframes mark-reply-fade { from { opacity: 0; } to { opacity: 1; } }
+.mark-reply #levelup-skip kbd { display: none; }
 /* A downed hero must still reach «Нужна помощь»: on tall screens (portrait phones) the downed panel at 22% would
    cover the command row, so it moves above the row while the row is shown. Short landscape screens keep 22%. */
 @media (min-height: 600px) {

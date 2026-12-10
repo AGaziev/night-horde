@@ -86,7 +86,8 @@ secondFingerTaps($('levelup'));
 const teamMarks = new TeamMarks({ root: $('hud-marks'), live: $('hud-marks-live'), game, net, onReply: (text) => chat.say(text) });
 input.markKeys = MARK_BY_CODE;
 input.onMark = kind => { if (ui.screen === 'game') teamMarks.send(kind); };
-input.onReply = () => ui.screen === 'game' && !ui.offerOpen() && teamMarks.answer();
+// X answers a fresh teammate mark even over open cards (the cards and their epoch stay); with nothing to answer it skips.
+input.onReply = () => ui.screen === 'game' && teamMarks.answer();
 for (const [id, dir] of [['spectate-prev', -1], ['spectate-next', 1]]) {
 	// Blur so a focused button does not keep Space (dash) or arrows after the hero gets up.
 	$(id).addEventListener('click', e => { game.spectateStep(dir); if (e.detail !== 0) e.currentTarget.blur(); });

@@ -23,12 +23,15 @@ let rng=144144;Math.random=()=>{rng=(Math.imul(rng,1664525)+1013904223)>>>0;retu
 const {Room}=await import(${imp('app/server/game.js')});
 const rooms=new Map(),start=Room.prototype.start;
 Room.prototype.start=function(){const v=start.call(this);rooms.set(this.code,this);this.audit={skip:true};return v;};
+const keep=new Set();
 setInterval(()=>{for(const r of rooms.values()){if(r.state!=='play')continue;for(const h of r.heroes.values()){if(h.st===0)h.hp=h.maxHp;
- for(let k=0;k<3&&h.offer;k++)r.handle(h.pid,{t:"skip"});}}},15);
+ for(let k=0;k<3&&h.offer&&!keep.has(h.pid);k++)r.handle(h.pid,{t:"skip"});}}},15);
 function clear(r){r.enemies=[];r.hostile=[];r.projectiles=[];r.gems=[];r.items=[];r.traps=[];r.puddles=[];r.orbs=[];r.steams=[];r.banners=[];}
 const scenes={
  calm(r){r.spawn=()=>{};r.events.next=Infinity;r.nextEliteT=r.nextInvasionT=Infinity;r.peaks=[];r.bossIdx=r.bossAt.length;r.nextCaravanTry=Infinity;clear(r);return{}},
  tp(r,m){for(const [pid,x,y] of m.to){const h=r.heroes.get(pid);h.moveEpoch=(h.moveEpoch??0)+1;h.x=x;h.y=y;h.lastPosT=r.time;}return{epochs:Object.fromEntries(m.to.map(([pid])=>[pid,r.heroes.get(pid).moveEpoch]))}},
+ offer(r,m){const h=r.heroes.get(m.pid);keep.add(m.pid);if(!h.offer)r.grantOffer(h);return{epoch:h.offerEpoch,cards:h.offer.map(c=>c.kind+':'+c.id)}},
+ release(r,m){keep.delete(m.pid);return{}},
  crowd(r,m){const h=[...r.heroes.values()][0],types=['ghoul','skel','bat','wisp','brute','spitter','bloater'];
   for(let i=0;i<m.n;i++){const a=i*2.399963,d=90+(i*37)%460;const e=r.spawnEnemy(types[i%types.length],[...r.heroes.values()],1,[h.x+Math.cos(a)*d,h.y+Math.sin(a)*d]);e.hp=e.maxHp=5e4;e.speed=0;}
   return{enemies:r.enemies.length}},
@@ -231,6 +234,32 @@ try {
 		await shot(A, 'reply-chorus'); await shot(B, 'reply-chorus');
 	}
 
+	// 9d. CEO review of wave 2b: X with a card focused answers the fresh mark and keeps the cards and their epoch.
+	if (!base) {
+		await wait(4200); // C's mark cooldown
+		const before = await ipc('offer', code, { pid: pid[A.name] });
+		await A.p.waitForFunction(() => __nh.ui.offerOpen(), null, { timeout: 5000 });
+		await A.p.evaluate(() => document.querySelector('#levelup-cards button')?.focus());
+		await C.tap('.hud-mark[data-kind="gather"]');
+		await A.p.waitForSelector('#hud-marks .hud-mark-reply:not([hidden])', { timeout: 5000 });
+		const skipHint = await A.p.evaluate(() => getComputedStyle(document.querySelector('#levelup-skip kbd')).display);
+		await A.p.keyboard.press('x');
+		await waitBubble(A, pid[A.name], 'Иду!');
+		await wait(400);
+		const after = await ipc('offer', code, { pid: pid[A.name] });
+		checks.replyOverOffer = { before, after, skipHint, open: await A.p.evaluate(() => __nh.ui.offerOpen()),
+			focusOnCard: await A.p.evaluate(() => !!document.activeElement?.closest?.('#levelup-cards')) };
+		await shot(A, 'reply-offer');
+		// Answered: nothing left to answer, so X is «Отказаться» again and spends the cards.
+		await A.p.waitForSelector('#hud-marks .hud-mark-reply', { state: 'hidden', timeout: 5000 });
+		await A.p.keyboard.press('x');
+		await wait(500);
+		const later = await ipc('offer', code, { pid: pid[A.name] });
+		checks.replyOverOffer.skipAfter = later.epoch !== before.epoch;
+		await ipc('release', code, { pid: pid[A.name] });
+		await wait(300);
+	}
+
 	// 10. Bubbles fade out after their life; the other room never saw any.
 	await wait(6500);
 	checks.expired = await A.p.evaluate(() => __nh.chatBubbles?.live().length ?? null);
@@ -259,6 +288,11 @@ try {
 		assert.ok(checks.replyButton.text.startsWith('Держись!') && checks.replyButton.inside, JSON.stringify(checks.replyButton));
 		assert.ok(checks.reply.A.chorus && checks.reply.B.chorus, 'two answers sing: ' + JSON.stringify(checks.reply));
 		assert.equal(checks.reply.hiddenAfter, true, 'answered: the button goes');
+		const pickOffer = ({ epoch, cards }) => ({ epoch, cards });
+		assert.deepEqual(pickOffer(checks.replyOverOffer.after), pickOffer(checks.replyOverOffer.before), 'X answered, the cards and epoch stayed: ' + JSON.stringify(checks.replyOverOffer));
+		assert.equal(checks.replyOverOffer.open, true);
+		assert.equal(checks.replyOverOffer.skipAfter, true, 'with nothing to answer X skips as before');
+		assert.equal(checks.replyOverOffer.skipHint, 'none', 'the skip button drops its X hint while X answers');
 		assert.deepEqual(checks.reply.panel, ['Держись!', 'Держись!'], 'answers are chat messages');
 		assert.equal(checks.perf.measureCallsSteady, 0, 'no measureText in steady frames');
 		assert.equal(checks.expired, 0);

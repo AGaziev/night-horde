@@ -13,6 +13,7 @@ if (typeof Image === 'function' && typeof document !== 'undefined' && document.d
 export class TeamMarks {
 	// onReply(text): sends the answer as a chat message, true when it went out (#144 wave 2b).
 	constructor({ root, live, game, net, doc = document, onReply = () => false }) {
+		this.doc = doc;
 		this.root = root;
 		this.live = live;
 		this.game = game;
@@ -101,7 +102,7 @@ export class TeamMarks {
 	update() {
 		const hidden = !this.game.canMark();
 		if (this.root.hidden !== hidden) this.root.hidden = hidden;
-		if (hidden) return;
+		if (hidden) { if (this.reply.id) { this.reply.id = null; this.reply.b.hidden = true; this.doc.documentElement?.classList?.toggle('mark-reply', false); } return; }
 		this.updateReply();
 		const cd = this.game.markCooldown();
 		const disabled = !this.net.connected || cd > 0;
@@ -119,6 +120,8 @@ export class TeamMarks {
 		if (r.id === id) return;
 		r.id = id;
 		r.b.hidden = !id;
+		// While X answers, the «Отказаться (X)» of the cards drops its X hint (CSS).
+		this.doc.documentElement?.classList?.toggle('mark-reply', !!id);
 		if (!id) return;
 		const meta = this.game.meta(t.pid), name = String(meta.name ?? '');
 		r.text.textContent = t.def.reply;
