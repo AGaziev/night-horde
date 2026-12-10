@@ -58,6 +58,12 @@ try {
 	await ipc('move', room, { name: 'Анна', x: -55, y: -40 });
 	await ipc('move', room, { name: 'Боб', x: 55, y: 50 });
 	await wait(700);
+	if (process.env.SCENE_ONLY) {
+		// Baseline frames of the same scene on another revision (no checks): SCENE_ONLY=before.
+		for (const [p, f] of [[H1, 'desk1280-hero-marks'], [H2, 'phone320-hero-marks'], [D, 'desk1280-director-no-marks']]) await shot(p, `${process.env.SCENE_ONLY}-${f}.png`);
+		console.log('scene frames written');
+		await browser.close(); child.kill(); await exited; fs.rmSync(runs, { recursive: true, force: true }); process.exit(0);
+	}
 
 	const pd = await panel(D), p1 = await panel(H1), p2 = await panel(H2);
 	check('heroes see the command row (desktop and phone)', !p1.hidden && !p2.hidden && p1.n === 3 && p2.n === 3, { p1, p2 });
