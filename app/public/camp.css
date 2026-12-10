@@ -751,8 +751,8 @@
 	#screen-lobby.camp .camp-title { display: none; }
 	#screen-lobby.camp .camp-fire { left: calc(50% - 24px); top: auto; bottom: 6px; width: 48px; height: 48px; background-size: 192px 48px; animation-name: camp-fire-s; }
 	@keyframes camp-fire-s { to { background-position: -192px 0; } }
-	/* Left of the fire, under the places, never over it: the whole line, wrapped upwards when long. */
-	#screen-lobby.camp .camp-note { left: 0; top: auto; bottom: 6px; max-width: calc(50% - 32px); padding: 2px 6px; line-height: 1.05; font-size: 16px; }
+	/* Above the grid, in the free right end of the row of room icons: over no hero, plate or the fire; wraps. */
+	#screen-lobby.camp .camp-note { left: auto; right: 0; top: -46px; bottom: auto; max-width: 132px; padding: 2px 6px; line-height: 1.05; font-size: 16px; }
 	#screen-lobby.camp .camp-closeup { display: none; }
 	#screen-lobby.camp .camp-bottom { position: sticky; z-index: 40; left: auto; right: auto; bottom: 0; flex-direction: column; align-items: stretch; gap: 6px; padding: 4px 0; background: var(--night); }
 	#screen-lobby.camp .camp-more { margin-top: 0; padding: 16px 0 0; }
