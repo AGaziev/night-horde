@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Зоны огранки</title>
+<style>
+:root { --bg: #151827; --panel: #1e2236; --line: #2a2e44; --text: #e8dcc0; --muted: #8d92ad; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, sans-serif; }
+main { max-width: 1240px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { font-size: 24px; margin: 0 0 6px; }
+.lead { color: var(--muted); margin: 0 0 20px; max-width: 900px; }
+.pal { display: flex; flex-wrap: wrap; gap: 14px; margin: 0 0 24px; }
+.pal div { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.pal i { display: inline-block; width: 14px; height: 14px; border: 1px solid #000; }
+.item { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 0 0 16px; }
+.item h2 { font-size: 17px; margin: 0 0 4px; }
+.item h2 small { color: var(--muted); font-weight: 400; margin-left: 8px; }
+.zone { margin: 0 0 12px; }
+.zone b { color: #f0c175; font-weight: 600; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; }
+.tile { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
+.tile canvas { image-rendering: pixelated; background: #10121d; border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
+.small { margin-top: 10px; display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+.small canvas { image-rendering: pixelated; background: #2a2e44; border-radius: 4px; padding: 3px; }
+@media (max-width: 700px) { .tile canvas { padding: 3px; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Зоны огранки — вещи Лавки Свечника со спрайтом</h1>
+<p class="lead">Огранка красит только зону маски вещи (шаблон + маска, решение владельца 2026-12-10). Тона внутри зоны
+переводятся в 4 тона палитры по яркости исходного пикселя (тень, средний, свет, блик), контур и всё вне маски остаются
+родными. Вторая колонка — маска поверх обесцвеченной вещи. «Рассветная» мерцает двумя кадрами. Спрайты знаков — из PR #382
+(ветка <code>claude/issue-139-cosmetics-shop-57321c</code>). Вещи без спрайта описаны текстом в
+<code>pm/design/ogranka-zones.md</code>.</p>
+<div class="pal" id="pal"></div>
+<div id="items"></div>
+</main>
+<script>
+const ITEMS = [{"id": "sign_candle", "name": "Знак «Свеча»", "rarity": "Копоть", "zone": "воск свечи — столбик от фитиля до подсвечника", "why": "свеча — это воск: «медная» или «воронёная» свеча читается сразу; пламя и латунный подсвечник с ручкой остаются родными, чтобы знак не путался с огарком-валютой", "frames": 1, "cell": 32, "share": 0.44, "zonePx": 46, "sprite": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAvElEQVR42mNgGAVkAlFhhf8DavnKFKP/A+IIkKUgfL3Llf6OgPn8w8HSgXEAsiMGzPIXdw78R6YHxAEwPGAOWDG9CoxHrgMGzBGDzgEDHgWjDhh1wKgDBp0DYI0VGKaJAzb0hoNxSYQDGMMsgsnBLIexqdYEQzYY5gB0OWQLQWxkB1LkY5hvQRjdAchy2EKDKkGO3AiBOQAdYwsRqsU7ss/RLUX3PU2b4uhRQtMUjysLYgt2undK6OrzYQ8A87KQ7ighNiMAAAAASUVORK5CYII=", "mask": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAOElEQVR42u3WMQoAIAwEwfz/09FG8AHCRZhp0m5xRaqA3/R230jAISAeEIkYFWADAgQI8BsAvLAAkYG3SZP9e7YAAAAASUVORK5CYII=", "maskFile": "ogranka/masks/sign_candle_mask.png"}, {"id": "sign_key", "name": "Знак «Ключ»", "rarity": "Копоть", "zone": "ушко ключа (кольцо-головка)", "why": "ушко — то, за что держат и что гравируют; стержень и бородка остаются латунными, по ним ключ узнаётся на 16 px", "frames": 1, "cell": 32, "share": 0.4, "zonePx": 67, "sprite": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAA4UlEQVR42mNgGAWDFYgKK/zHheli+Ys7B+B4Q284CqapI5AtR7e4JMIBjGnmCEI+R3YETaID5gD04IZhZEfQJBSQLcFmAbo8LCQGxAHIUUEzByA7ApvvaeIAWPyihwC6HNUtR7YEOZGhY2TLqZ4T0H2JKxsSSitUKYKRQwLZohXTq1CyKs2KZ2RHYHMMzHKaFs+44h+ZBmFQiNCloiI2VOhaTQ9ISBCTc+jmCGwhQdPcMWhDYsAdgdyYGbDcgd6YwZYu6OKAASkjkAspWA5AdxDdCymYA+ieJbE5aLSrN2gBAFZLKoUv4IYjAAAAAElFTkSuQmCC", "mask": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAQUlEQVR42u3VsQ0AIAgFUfZfGhfwExvAwL2Wwks0YgYIHmg9PD3AH5QG3GZlAWq+J+C7K9j3Bto+IhXCfgAAACMdpskLBFbChQUAAAAASUVORK5CYII=", "maskFile": "ogranka/masks/sign_key_mask.png"}, {"id": "sign_owl", "name": "Знак «Сова»", "rarity": "Свеча", "zone": "оперение груди и крыльев (ниже лицевого диска)", "why": "сова узнаётся по лицевому диску и глазам — они остаются костяными; огранка даёт породу птицы: медная, лунная, воронёная сова", "frames": 1, "cell": 32, "share": 0.44, "zonePx": 145, "sprite": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABO0lEQVR42u2XvQ0CMQyFbwdEzxxILEFLwRqIHWhoWIGGHRiEAdjikIuHHtZLyI/RUVwkSxedY39xHPtuGObxr2O5WI0mk9mwhafzbWwxgjVY3wUAKTXUuk4aWm+2Vca8c1sfCsBHosTrdgHkIEqk2zkDQEoc7/aHt34IAELLhlM7NjG91tuTTKjn4/4hHsLmXifkFijnHkI5Z4gmAOUcIfUQ18sxq9MEkQNgBwyg3v8cwJ4t6cIBSnLAdg4Jz4GSW8AA4bcAoVR3nouMOedilaqGTTlgZ8vFRzlRzYcFNqoA2Pm36pfrAwxQBVGye1UJw6IAADbimxIDqbnXrwZgA5j740iBwJmyUd2G2TkkFXp0TA4522m+ih4gBaKSLqQlq2NJHYUPd/cHiYdB5VPfg/xukp+ViB+ZeUwyXiUU6q65CJzoAAAAAElFTkSuQmCC", "mask": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAATElEQVR42u3TMQ4AIAhDUe5/aV0dhADWgeS/mZRGgxkAAAACK9CZky0/w7Nz8uVVswtUS3kZrRKdV/EyygVevuSW8/UiZOenOE1glA1S0UHbKo0KCgAAAABJRU5ErkJggg==", "maskFile": "ogranka/masks/sign_owl_mask.png"}, {"id": "sign_moon", "name": "Знак «Месяц»", "rarity": "Свеча", "zone": "светлая сторона серпа (свет месяца)", "why": "цвет месяца — его суть (медный, лунный, рассветный месяц); теневая кромка серпа и звёздочка-крест остаются костяными и держат форму. Спорная зона: ≈ 3/4 тела, потому что у знака нет второй смысловой части — меньше уже не читается на 16 px", "frames": 1, "cell": 32, "share": 0.74, "zonePx": 154, "sprite": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAuElEQVR42mNgGAWjgAIgKqzwHxemm8Uv7hzAimnmGHyW0tQhhHwMwiumV4Ex1aOFkOXYLKZbkNPMYlItp1lKHxDLSfE9TfM5pb4nO21Qy/cwc6juAFJ8TlZhBFII8iUlDiBHH1UdgJ6O6BoCVEkDsOKVEkdQlAuICQWa1vvUCgWqOGBQOIKScoFuIUGz9gCyAwiFBjbHUK1FhJw7iHEITaIJ3RH4QoemzXR8DqFL3wBf52S0y0YKAAAB5FIflL1UxQAAAABJRU5ErkJggg==", "mask": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAASElEQVR42u2XyQkAMAzDsv/S7QSFvmwFpAV8QSAzIts5DyqiESNRMUTd2NQR8WrtpsemjxmoT6ABW9AE8i7g50DNgjDlzyA/XLEFZbdCnb80AAAAAElFTkSuQmCC", "maskFile": "ogranka/masks/sign_moon_mask.png"}, {"id": "sign_mug", "name": "Знак «Кружка»", "rarity": "Свеча", "zone": "глазурь кружки — светлые полосы корпуса и венчик", "why": "кружка своя у каждого в офисе — отличается глазурью; тёмные обручи, ручка и пар остаются, форма кружки не меняется", "frames": 1, "cell": 32, "share": 0.49, "zonePx": 97, "sprite": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAA+UlEQVR42u2XzQ3CMAyFuwPizgScuDMAC7ADW3CGC3twYcGiHIyentwoduxGSI1kNYrSvM8/Sdpp2pqz7XeHeaj48/Weh0EIwKoQKKQBlGcaDIZ8STwtIry4lv80gJq3Q7xvSccqW477qeIWCxf/PG4mC4MQ8cvp+LMlr3FOGAR6b0lBWCTKAvfruTn0ZS5aSF0IhMVElMfcALXc12pBrAuitrBmOB/7LgBciHOqmcyRdziNbgAOo/Sl8HAsHEATqAEUC4+ABoDbjscQgN91A7C3LQAozlFJAeAa6BLnW9BahLwtuw4hz0EUdjVbDyJ3uCM/Srb/xb9sX5T4lryAC8KkAAAAAElFTkSuQmCC", "mask": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAS0lEQVR42u3SMQoAIAxD0d7/0ro6lErBGJH/dmlsGgEAQGE0HR9+48329/YA9hpsw9E5LOn6136zzmX9ZwOqALItEMB2A88EAL43AQ5xgozqJtixAAAAAElFTkSuQmCC", "maskFile": "ogranka/masks/sign_mug_mask.png"}, {"id": "sign_lantern", "name": "Знак «Фонарь-череп»", "rarity": "Свеча", "zone": "купол черепа над глазницами — «крышка» фонаря под дужкой", "why": "череп-фонарь узнаётся по глазницам с огнём и зубам — они остаются костяными и тёплыми; купол под дужкой читается как крышка фонаря, и медная или воронёная крышка меняет вещь, не перекрашивая её целиком. Весь череп в зоне давал ≈ 75 % тела — «перекрашен целиком»", "frames": 1, "cell": 32, "share": 0.34, "zonePx": 58, "sprite": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABAElEQVR42mNgGAVDDYgKK/zHheli+YeDpWBcEuGAgWnqCJjlMIvQMc0dAbMElwWE5Knie0KG08wR2AzGlvjo4gAYRk6M6GmBZtGALeXTPSeA8Is7B1AsXTG9ivZlAcxiEAZZCGMji8EcQnfLkeVoEhIwBxCyHNkRVLUcn8XIwU+TqEB2ALJFhBxEEwfA4hebI5BzCE0cALPgepfrf2yOQsYD4gCYONVzASxY0S2CicFoZHGapwHkeKdbIkTPAeihgKyGJgURcgLDlwto2iKC+Q5k4YbecIzooFldgC03oEcDTSsjbEUyeulIU8uxJUi6VMOEWkZ07ZRgyxWj/URqAADVmpxQOurw7gAAAABJRU5ErkJggg==", "mask": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAM0lEQVR42u3OwQkAIAwEwfTfdLQCBSFEZeZ3r9sIAF6U02qXHu+0nl8RUBKRB/4KAAAqDXkq5xnRrVCrAAAAAElFTkSuQmCC", "maskFile": "ogranka/masks/sign_lantern_mask.png"}, {"id": "sign_raven", "name": "Знак «Ворон» (2 кадра)", "rarity": "Звезда", "zone": "крыло — сложенное в кадре 1 и поднятое в кадре 2", "why": "у ворона взмах крыла — вся анимация, огранка подсвечивает именно его; голова с глазом-искрой, клюв, хвост и лапы остаются чёрно-серыми, ворон не перестаёт быть вороном", "frames": 2, "cell": 32, "share": 0.44, "zonePx": 146, "sprite": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAYAAACinX6EAAABeUlEQVR42u1Z2w3CMAzMDoh/5kBiCX75YA2W4Ic92IFBGIAtioIU6XR12rSxa/qIZKEiyNlnn+u0IWzrv9Z+d2hWHfz98WziZ7LVEXA8nX8WiUAyVkkCkjE7IsY4jKXPJFyut5Y8uvZ3IywBDy1h6T9dROBvNfBVmxg7Ha3EEQ6Yg0j7RBKSIQm1+Or6jdef96uVkZIKkjKfLEeCBr5K9qNTyDo6mwIo7QUcFO6D32niV2VfyoJkJb2AtY57Mwla+KObHhtmQeNWyIEnDAv8wWUvlRgGMZaEPglY4hc5h2XY5cQY3bEUpLK2xC/Oeq7JsP5qiObgp8IvCj5doybZYc0+44HfeVrDDOQytgj83IDCpWY1ebni84iZKzXrzHvhiwcVZloaSJaCHyS9sebMJi1vfIlt1pzlIyxvfHHGx+Mnglpl3w2/794qzeOaU5crfu6eyuC5c3ptNrzxg6Sx0pOghiZd8U1PUjPAD94vJlb7YmRb29rW5OsL7AZIyWEJyaQAAAAASUVORK5CYII=", "mask": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAYAAACinX6EAAAAfElEQVR42u2YMQ7AIAwD+f+noQtShRTShcjFdxNMxIYEQmsAUvQHewPeYIKrET3AQvQXI641ZCdyji1ORbbrlqlhkwpZGtjWAknBFYHJmnA6qF8IrzgF0XpS4td7ump9iW4terBYNio211JWC65vVHZz+08NAAAAAACQZwDl5UXXvbqY8AAAAABJRU5ErkJggg==", "maskFile": "ogranka/masks/sign_raven_mask.png"}];
+// 4 tones per palette: shadow, mid, light, highlight. No player colours, no red, no bright gold (shop-longevity.md §3, §7).
+const PALETTES = [
+	{ name: 'Пепельная', tones: ['#474c5c', '#6c7386', '#9aa1b3', '#c9cdd8'] },
+	{ name: 'Медная', tones: ['#5a3524', '#8c5533', '#bd7d4b', '#e2ab78'] },
+	{ name: 'Лунная', tones: ['#5d6370', '#9ba1ae', '#d3d7de', '#f5f3ec'] },
+	{ name: 'Воронёная', tones: ['#1e232e', '#323949', '#4b5467', '#a7b6cc'] },
+	{ name: 'Рассветная', tones: ['#6d4a3b', '#ad774d', '#dca76a', '#f6dcae'], shimmer: true },
+];
+const MAX_SCALE = 7;
+const lum = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
+// Tone map of one item: distinct zone colours ranked by brightness. The brightest goes to «light», the next ones down
+// to «mid» and «shadow». «Highlight» only when the zone has 3+ colours and its brightest colour is a small accent
+// (< 20 % of the zone), so a plain light zone does not turn into one big glare.
+function toneMap(spr, msk) {
+	const count = new Map();
+	for (let i = 0; i < spr.data.length; i += 4) {
+		if (!spr.data[i + 3] || !msk.data[i + 3]) continue;
+		const k = (spr.data[i] << 16) | (spr.data[i + 1] << 8) | spr.data[i + 2];
+		count.set(k, (count.get(k) || 0) + 1);
+	}
+	const total = [...count.values()].reduce((a, b) => a + b, 0);
+	const keys = [...count.keys()].sort((a, b) => lum(b >> 16, (b >> 8) & 255, b & 255) - lum(a >> 16, (a >> 8) & 255, a & 255));
+	const top = keys.length >= 3 && count.get(keys[0]) / total < 0.2 ? 3 : 2;
+	const map = new Map();
+	keys.forEach((k, n) => map.set(k, Math.max(0, top - n)));
+	return map;
+}
+const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+
+function load(src) {
+	return new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.src = src; });
+}
+function pixels(im) {
+	const c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
+	const x = c.getContext('2d'); x.drawImage(im, 0, 0); return x.getImageData(0, 0, im.width, im.height);
+}
+// Bounding box of the opaque pixels of every frame together, so all frames crop the same way.
+function bbox(data, frames, cell) {
+	let x0 = cell, y0 = cell, x1 = -1, y1 = -1;
+	for (let f = 0; f < frames; f++) for (let y = 0; y < cell; y++) for (let x = 0; x < cell; x++) {
+		if (data.data[((y * data.width) + f * cell + x) * 4 + 3]) {
+			x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+		}
+	}
+	return { x: Math.max(0, x0 - 1), y: Math.max(0, y0 - 1), w: Math.min(cell, x1 + 2) - Math.max(0, x0 - 1), h: Math.min(cell, y1 + 2) - Math.max(0, y0 - 1) };
+}
+// mode: 'orig' | 'mask' | palette object; step shifts tones by one for the shimmer frame.
+function render(spr, msk, frame, cell, box, mode, step, scale, tones) {
+	const c = document.createElement('canvas'); c.width = box.w * scale; c.height = box.h * scale;
+	c.style.width = c.width + 'px'; c.style.height = c.height + 'px';
+	const g = c.getContext('2d');
+	for (let y = 0; y < box.h; y++) for (let x = 0; x < box.w; x++) {
+		const i = (((box.y + y) * spr.width) + frame * cell + box.x + x) * 4;
+		const a = spr.data[i + 3]; if (!a) continue;
+		let [r, gg, b] = [spr.data[i], spr.data[i + 1], spr.data[i + 2]];
+		const inZone = msk.data[i + 3] > 0;
+		if (mode === 'mask') {
+			const L = lum(r, gg, b) * 0.55 + 20;
+			[r, gg, b] = inZone ? [240, 193, 117].map((v) => Math.round(v * (0.45 + L / 400))) : [L, L, L];
+		} else if (mode !== 'orig' && inZone) {
+			const t = Math.min(3, tones.get((r << 16) | (gg << 8) | b) + step);
+			[r, gg, b] = rgb(mode.tones[t]);
+		}
+		g.fillStyle = `rgb(${r},${gg},${b})`; g.fillRect(x * scale, y * scale, scale, scale);
+	}
+	return c;
+}
+function tile(canvas, label) {
+	const t = document.createElement('div'); t.className = 'tile'; t.append(canvas, label); return t;
+}
+
+document.getElementById('pal').append(...PALETTES.map((p) => {
+	const d = document.createElement('div');
+	d.innerHTML = p.tones.map((t) => `<i style="background:${t}"></i>`).join('') + ' ' + p.name;
+	return d;
+}));
+
+(async () => {
+	const root = document.getElementById('items');
+	const shimmerPairs = [];
+	for (const it of ITEMS) {
+		const spr = pixels(await load(it.sprite));
+		const msk = pixels(await load(it.mask));
+		const box = bbox(spr, it.frames, it.cell);
+		const tones = toneMap(spr, msk);
+		const SCALE = Math.max(4, Math.min(MAX_SCALE, Math.floor(140 / Math.max(box.w, box.h * 0.8))));
+		const sec = document.createElement('section'); sec.className = 'item'; sec.dataset.id = it.id;
+		sec.innerHTML = `<h2>${it.name}<small>${it.rarity} · зона ≈ ${Math.round(it.share * 100)}% тела вещи · маска <code>${it.maskFile}</code></small></h2>`
+			+ `<p class="zone"><b>Зона:</b> ${it.zone} — ${it.why}.</p>`;
+		for (let f = 0; f < it.frames; f++) {
+			const row = document.createElement('div'); row.className = 'row';
+			if (f) row.style.marginTop = '10px';
+			const suffix = it.frames > 1 ? ` · кадр ${f + 1}` : '';
+			row.append(tile(render(spr, msk, f, it.cell, box, 'orig', 0, SCALE, tones), 'оригинал' + suffix));
+			row.append(tile(render(spr, msk, f, it.cell, box, 'mask', 0, SCALE, tones), 'зона маски'));
+			for (const p of PALETTES) {
+				const a = render(spr, msk, f, it.cell, box, p, 0, SCALE, tones);
+				if (p.shimmer) shimmerPairs.push([a, render(spr, msk, f, it.cell, box, p, 1, SCALE, tones)]);
+				row.append(tile(a, p.name));
+			}
+			sec.append(row);
+		}
+		const small = document.createElement('div'); small.className = 'small';
+		small.append('В размере строки лобби (16 CSS px):');
+		for (const m of ['orig', ...PALETTES]) small.append(render(spr, msk, 0, it.cell, box, m, 0, 1, tones));
+		sec.append(small);
+		root.append(sec);
+	}
+	let on = false;
+	setInterval(() => {
+		on = !on;
+		for (const [a, b] of shimmerPairs) {
+			const src = on ? b : a; const holder = a.parentNode; if (!holder) continue;
+			const ctx = a.getContext('2d');
+			if (!a._orig) { a._orig = document.createElement('canvas'); a._orig.width = a.width; a._orig.height = a.height; a._orig.getContext('2d').drawImage(a, 0, 0); }
+			ctx.clearRect(0, 0, a.width, a.height); ctx.drawImage(on ? b : a._orig, 0, 0);
+		}
+	}, 450);
+	document.body.dataset.ready = '1';
+})();
+</script>
+</body>
+</html>
