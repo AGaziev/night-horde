@@ -5,7 +5,7 @@ import { ENEMIES, enemyHpScale } from '../public/shared/content.js';
 const defaults = structuredClone(ENEMIES), dt = 1 / 30;
 for (const guard of [true, false]) for (const [direction, tx, ty] of [['outward', 600, 0], ['inward', 200, 0], ['tangent', 510, 200]]) {
 	const r = new Room('WARNING', () => {}); r.addPlayer(1, 'One', 'knight'); r.start(); r.time = 600; r.enemies.length = 0;
-	const h = r.heroes.get(1); h.weapons.clear(); h.perk.readyAt = Infinity;
+	const h = r.heroes.get(1); h.weapons.clear(); h.verb.off = true;
 	let e, center = { x: 0, y: 0 };
 	if (guard) {
 		r.updateOutposts([h]); center = r.outposts.posts[0]; h.x = center.x; h.y = center.y; r.updateOutposts([h]);

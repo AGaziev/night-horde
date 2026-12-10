@@ -22,7 +22,7 @@ function arena(count = 2, daily = false) {
 	r.start(); r.time = 100; r.enemies = []; r.spawn = () => {}; r.breakAround = () => {};
 	r.events.next = Infinity; r.peaks = []; r.bossAt = []; r.nextEliteT = r.nextInvasionT = Infinity;
 	const heroes = [...r.heroes.values()];
-	for (const h of heroes) { h.x = h.y = 0; h.hp = h.maxHp = 100; h.weapons.clear(); h.perk.readyAt = Infinity; }
+	for (const h of heroes) { h.x = h.y = 0; h.hp = h.maxHp = 100; h.weapons.clear(); h.verb.off = true; }
 	return { r, heroes, wire };
 }
 function pick(r, h, card) {

@@ -14,7 +14,7 @@ function arena(ember = 5, extra = []) {
 	r.enemies.length = 0;
 	for (const h of r.heroes.values()) {
 		h.x = h.y = 0;
-		h.perk.readyAt = Infinity;
+		h.verb.off = true;
 		h.weapons = new Map();
 		h.passives = new Map();
 		h.pval = {};

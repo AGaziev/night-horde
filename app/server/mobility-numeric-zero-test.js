@@ -12,7 +12,7 @@ const dt=1/30;
 function stick(x,y){const i=Object.create(Input.prototype);i.held={};i.joy={active:true,dx:x/50,dy:y/50};i.out={x:0,y:0};return i;}
 for(const[sx,sy]of[[26,15],[35,20]])test(`actual Input/Game direction at a rounded radial boundary is stationary, stick${sx}/${sy}`,()=>{
  const sent=[],r=new Room('NUMERIC-ZERO',()=>{});r.addPlayer(1,'P','witch');r.start();r.spawn=()=>{};r.breakAround=()=>{};r.events.next=Infinity;r.peaks=[];
- const h=r.heroes.get(1);h.weapons.clear();h.perk.readyAt=Infinity;
+ const h=r.heroes.get(1);h.weapons.clear();h.verb.off=true;
  const input=stick(sx,sy),v=input.vector(),len=Math.hypot(v.x,v.y),dx=v.x/len,dy=v.y/len;
  // Ordinary 30Hz position preparation, using the same tenth-unit wire rounding as Game.update.
  for(let n=1;n<=99;n++){r.handle(1,{t:'pos',x:Math.round(dx*700*n/99*10)/10,y:Math.round(dy*700*n/99*10)/10,fx:dx,fy:dy});r.step(dt);}
@@ -54,7 +54,7 @@ for(const hp of[10,100])test(`rounded 30-degree blocked dash preserves ordinary 
   const r=new Room('ROUND-OFF-BODY',()=>{});r.addPlayer(1,'P','witch');r.addPlayer(2,'Ally','witch');r.start();
   r.time=100;r.spawn=()=>{};r.breakAround=()=>{};r.events.next=Infinity;r.peaks=[];r.bossIdx=r.bossAt.length;r.nextEliteT=r.nextInvasionT=Infinity;
   const h=r.heroes.get(1),input=stick(50*Math.cos(Math.PI/6),25),v=input.vector();
-  for(const p of r.heroes.values()){p.weapons.clear();p.perk.readyAt=Infinity;p.ward=0;p.iframes=0;}
+  for(const p of r.heroes.values()){p.weapons.clear();p.verb.off=true;p.ward=0;p.iframes=0;}
   const initial={x:h.x,y:h.y};
   for(let n=1;n<49;n++){
    r.handle(1,{t:'pos',seq:n,x:Math.round((initial.x+(493.4-initial.x)*n/49)*10)/10,y:Math.round((initial.y+(256-initial.y)*n/49)*10)/10,fx:v.x,fy:v.y});r.step(dt);
@@ -76,7 +76,7 @@ for(const hp of[10,100])test(`rounded 30-degree blocked dash preserves ordinary 
 for(const distance of[24,40])test(`real ${distance}-unit dash retains its early body contact`,()=>{
  const r=new Room('REAL-SHORT-DASH',()=>{});r.addPlayer(1,'P','witch');r.start();r.time=100;
  r.spawn=()=>{};r.breakAround=()=>{};r.events.next=Infinity;r.peaks=[];
- const h=r.heroes.get(1);Object.assign(h,{x:435-distance,y:0,hp:100,maxHp:100,iframes:0,ward:0});h.weapons.clear();h.perk.readyAt=Infinity;
+ const h=r.heroes.get(1);Object.assign(h,{x:435-distance,y:0,hp:100,maxHp:100,iframes:0,ward:0});h.weapons.clear();h.verb.off=true;
  r.fin={cx:0,cy:0,r:449,r1:449,nextAdd:Infinity};
  const e=r.spawnEnemy('ghoul',[h],1);Object.assign(e,{x:h.x+1,y:27,speed:0});
  const calls=[],hurt=r.hurtPlayer;r.hurtPlayer=function(...args){calls.push(args[3]);return hurt.apply(this,args);};

@@ -16,7 +16,7 @@ function scene() {
 	let day = Date.UTC(2026, 10, 14); while (dailyFor(day).id !== 'swarm') day += 86_400_000;
 	r.lockDaily(day); r.start();
 	const [h, donor] = r.heroes.values();
-	for (const p of [h, donor]) { p.x = p.y = 0; p.weapons.clear(); p.perk.readyAt = Infinity; }
+	for (const p of [h, donor]) { p.x = p.y = 0; p.weapons.clear(); p.verb.off = true; }
 	return { r, h, donor, frames, messages };
 }
 function pick(r, h, card) {

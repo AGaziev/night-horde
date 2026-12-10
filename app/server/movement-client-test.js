@@ -125,7 +125,8 @@ test('delayed solo pause discards the rejected prediction tail before resume wit
 			if (frame % 2 === 0) f.room.tick(1 / 30);
 		}
 		assert.ok(rejectedTail > 100, `fixture includes substantial unaccepted movement before pause arrives: ${rejectedTail}`);
-		assert.ok(Math.abs(f.room.heroes.get(1).x - frozenX) < .2, `resume without input cannot commit the rejected tail: ${frozenX} -> ${f.room.heroes.get(1).x}`);
-		assert.ok(Math.abs(f.game.local.x - frozenX) < .2, 'client stays at accepted paused coordinate');
+		// Snapshots carry whole units: a frozen 299.7 is accepted back as 300 (#232 knight speed 145 exposed it).
+		assert.ok(Math.abs(f.room.heroes.get(1).x - frozenX) <= .5, `resume without input cannot commit the rejected tail: ${frozenX} -> ${f.room.heroes.get(1).x}`);
+		assert.ok(Math.abs(f.game.local.x - frozenX) <= .5, 'client stays at accepted paused coordinate');
 	} finally { f.restore(); }
 });

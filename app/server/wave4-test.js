@@ -19,7 +19,7 @@ function room(heroes = ['knight'], mode = 'night') {
 	r.enemies.length = 0;
 	r.time = 400;
 	// Preserve the baseline damage and targeting for the enemy and event fixtures.
-	for (const h of r.heroes.values()) h.perk.readyAt = Infinity;
+	for (const h of r.heroes.values()) h.verb.off = true;
 	return r;
 }
 const hero = (r, pid = 1) => r.heroes.get(pid);

@@ -28,7 +28,7 @@ let card;
 	r.enemies.length = 0;
 	r.time = 200;
 	const h = r.heroes.get(1);
-	h.perk.readyAt = Infinity;
+	h.verb.off = true;
 	r.events.force = 'fog';
 	r.events.next = 0;
 	r.events.tick([h]);

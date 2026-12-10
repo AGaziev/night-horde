@@ -233,6 +233,8 @@ function renderPlayer(box, p, color) {
 	box.appendChild(el('p', 'res-note res-evo', evos.length ? `★ Эволюции за забег: ${evos.join(', ')}`
 		: '★ Эволюций за забег не было: оружие 5 ур. + его артефакт дают эволюцию.'));
 
+	// #232: the hero's verb in numbers.
+	if (p.verb) box.appendChild(el('p', 'res-note res-verb', `★ ${p.verb}`));
 	const ws = sec('Урон по оружию');
 	const max = Math.max(1, ...p.weapons.map((w) => w[1]));
 	p.weapons.forEach(([name, dmg, pct], i) => {
@@ -379,6 +381,7 @@ export function resultsText(c) {
 	for (const p of c.players) {
 		const top = p.weapons[0] ? `, лучшее — ${p.weapons[0][0]} ${Math.round(p.weapons[0][2])}%` : '';
 		out.push(`${p.name} (${p.heroName}, ур. ${p.level}): убийств ${fmtNum(p.kills)}, урон ${fmtNum(p.dmg)}${top}; падал ${p.downs}, поднимали ${p.lifted}, поднял ${p.revives}`);
+		if (p.verb) out.push(`  ${p.verb}`);
 	}
 	if (c.id) out.push('', `Лог #${c.id}`);
 	return out.join('\n');

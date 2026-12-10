@@ -287,6 +287,7 @@ input[type="text"]:focus { border-color: var(--accent); }
 	background: rgba(255, 255, 255, 0.05);
 	border-radius: 8px;
 }
+.hero-kin { display: flex; gap: 4px; justify-content: center; font-size: 0.9rem; } /* #232 the hero's own weapons */
 
 .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; box-shadow: 0 0 10px currentColor; }
 .tag { font-size: 0.72rem; padding: 2px 8px; border-radius: 99px; background: rgba(255, 255, 255, 0.08); color: var(--muted); flex: none; }
@@ -688,6 +689,7 @@ input[type="text"]:focus { border-color: var(--accent); }
 @keyframes legend-shine { 0% { left: -60%; } 55%, 100% { left: 130%; } }
 @keyframes legend-pulse { 50% { box-shadow: 0 0 38px rgba(255, 193, 7, 0.85), 0 10px 30px rgba(0, 0, 0, 0.5); } }
 .card-rarity { font-size: 0.66rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: var(--rar); }
+.card-native { font-size: 0.64rem; font-weight: 800; color: var(--accent); } /* #232 own weapon of the hero */
 @media (prefers-reduced-motion: reduce) { .rar-legend, .rar-legend::after { animation: none; } }
 .levelup-actions { display: flex; justify-content: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .levelup-actions .btn { padding: 6px 12px; font-size: 0.82rem; }

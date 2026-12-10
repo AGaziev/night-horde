@@ -3,6 +3,8 @@
 // human: picks by rarity, loves artifacts, reacts 0.25 s late to a smaller circle and misses a quarter of the shots (the lower bound;
 // smart is the upper one). v18: both bots react to Wave 4 events (see the loop).
 // v20: both bots take overclocks and banish cards (chooseBan).
+// #232: `pos` carries the hero's move epoch: after a dash the server ignores positions of an older epoch (before #232
+// a bot that dashed — only «Огненный рывок» owners — stood frozen for the rest of the run).
 // APP=<dir> selects a code variant (default ../app); MODE=lunch|night sets the run mode (seconds default to it); K0=<n> offsets the hero rotation (parallel chunks).
 // MAP=field|mire selects the run map (Issue #34); bots move at the map speed exactly as the browser predicts. A code variant
 // without maps ignores MAP and runs on its only (open) field.
@@ -10,7 +12,7 @@
 import { queueOffer, drainOffers, runToTerminal } from './sim-runner.mjs';
 const APP = process.env.APP ?? new URL('../app/', import.meta.url).pathname;
 const { Room } = await import(APP + '/server/game.js');
-const { TICK_HZ, MODES, EVOS, EVO_BY_WEAPON, FINALE } = await import(APP + '/public/shared/content.js');
+const { TICK_HZ, MODES, EVOS, EVO_BY_WEAPON, FINALE, HERO_VERBS } = await import(APP + '/public/shared/content.js');
 const MODE = process.env.MODE ?? 'night';
 const MAP = process.env.MAP ?? null;
 const mapSpeedAt = await import(APP + '/public/shared/maps.js').then((m) => m.mapSpeedAt, () => () => 1);
@@ -127,6 +129,67 @@ function chooseBan(h, choices) {
 	return i;
 }
 
+// #232 manners: when and where a hero with a verb dashes ([dx, dy] or null). SIM_VERB_DASH=0: bots never press it.
+const NO_VERB_DASH = process.env.SIM_VERB_DASH === '0';
+const crowdAt = (r, x, y, rad) => {
+	let n = 0;
+	for (const e of r.enemies) if (!e.dead && (e.x - x) ** 2 + (e.y - y) ** 2 < rad * rad) n++;
+	return n;
+};
+function calmDir(r, h) {
+	let best = Infinity, dir = null;
+	for (let k = 0; k < 16; k++) {
+		const a = k * Math.PI / 8, n = crowdAt(r, h.x + Math.cos(a) * DASH_DISTANCE, h.y + Math.sin(a) * DASH_DISTANCE, 130);
+		if (n < best) { best = n; dir = [Math.cos(a), Math.sin(a)]; }
+	}
+	return dir;
+}
+function lineDir(r, h, reach, width) {
+	let best = 0, dir = null;
+	for (let k = 0; k < 16; k++) {
+		const a = k * Math.PI / 8, ux = Math.cos(a), uy = Math.sin(a);
+		let n = 0;
+		for (const e of r.enemies) {
+			if (e.dead) continue;
+			const along = (e.x - h.x) * ux + (e.y - h.y) * uy;
+			if (along > 0 && along < reach && Math.abs((e.x - h.x) * uy - (e.y - h.y) * ux) < width + e.r) n++;
+		}
+		if (n > best) { best = n; dir = [ux, uy]; }
+	}
+	return [best, dir];
+}
+function verbDashDir(r, h, human) {
+	const pressed = crowdAt(r, h.x, h.y, 200) >= (human ? 12 : 9) || h.hp < h.maxHp * 0.35;
+	switch (h.hero) {
+		case 'spearmaiden': {
+			// Into the line where enemies stand in single file; out to the calmest spot when pressed and no line.
+			const [n, dir] = lineDir(r, h, 260, 26);
+			if (n >= (human ? 5 : 4)) return dir;
+			return pressed ? calmDir(r, h) : null;
+		}
+		case 'stormcaller': {
+			let charged = 0;
+			for (const e of r.enemies) if (!e.dead && e.netUntil > r.time) charged++;
+			return charged >= (human ? 6 : 5) || (pressed && charged >= 2) ? calmDir(r, h) : null;
+		}
+		case 'herald': {
+			if (h.verb.bell < (HERO_VERBS?.herald.max ?? 40)) return pressed ? calmDir(r, h) : null; // the server tolls only on a full bell
+			const hurt = [...r.heroes.values()].some((o) => o.st === 0 && o.hp < o.maxHp * 0.7 && (o.x - h.x) ** 2 + (o.y - h.y) ** 2 < 260 * 260);
+			return hurt || pressed || crowdAt(r, h.x, h.y, 140) >= 6 ? calmDir(r, h) : null;
+		}
+		case 'knight':
+			return null; // the Guard stands: no verb on his dash
+		default:
+			// Witch (the double stays in the crowd), ranger (a trap on the start), alchemist (a puddle line): when pressed.
+			return pressed ? calmDir(r, h) : null;
+	}
+}
+// #232 «Рубеж»: a Guard with a verb stops when nothing presses him, so his stance comes up (human: a bit more nervous).
+function guardStands(r, h, human) {
+	if (h.hero !== 'knight' || !h.verb || h.hp < h.maxHp * 0.5) return false;
+	return crowdAt(r, h.x, h.y, human ? 110 : 90) < 3 && !r.hostile.some((s) => (s.x - h.x) ** 2 + (s.y - h.y) ** 2 < 140 * 140);
+}
+
 // TICKS=1: wall time of Room.tick over the last 40% of the run (ms), printed as {tick: {avg, p99, max}}.
 const TICKS = process.env.TICKS ? [] : null;
 
@@ -151,7 +214,7 @@ function runOnce(k) {
 			if (human && i % REACT !== h.pid % REACT && plan.has(h.pid)) {
 				const [vx, vy] = plan.get(h.pid);
 				const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
-				r.handle(h.pid, { t: 'pos', x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
+				r.handle(h.pid, { t: 'pos', epoch: h.moveEpoch ?? 0, x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
 				continue;
 			}
 			let vx = 0, vy = 0;
@@ -159,7 +222,7 @@ function runOnce(k) {
 				const v = dancer.dance(r, h, DANCE_SKILL, danceState, FINALE, (x, y) => mapSpeedAt(r.runMap, x, y)) ?? [0, 0];
 				plan.set(h.pid, v);
 				const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
-				r.handle(h.pid, { t: 'pos', x: h.x + v[0] * sp, y: h.y + v[1] * sp, fx: v[0] || 1, fy: v[1] });
+				r.handle(h.pid, { t: 'pos', epoch: h.moveEpoch ?? 0, x: h.x + v[0] * sp, y: h.y + v[1] * sp, fx: v[0] || 1, fy: v[1] });
 				continue;
 			}
 			if (FLEE && r.fin?.lord && !r.fin.lord.dead) {
@@ -181,9 +244,10 @@ function runOnce(k) {
 				vx /= l; vy /= l;
 				plan.set(h.pid, [vx, vy]);
 				const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
-				r.handle(h.pid, { t: 'pos', x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
+				r.handle(h.pid, { t: 'pos', epoch: h.moveEpoch ?? 0, x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
 				continue;
 			}
+			if (!r.fin && guardStands(r, h, human)) { plan.set(h.pid, [0, 0]); continue; }
 			for (const e of r.enemies) {
 				const dx = h.x - e.x, dy = h.y - e.y; const d2 = dx * dx + dy * dy;
 				if (d2 < SEE * SEE && d2 > 1) { const w = (e.r / 12) * 4000 / d2; vx += dx / Math.sqrt(d2) * w; vy += dy / Math.sqrt(d2) * w; }
@@ -236,7 +300,7 @@ function runOnce(k) {
 			if (l > 0.01) { vx /= l; vy /= l; }
 			plan.set(h.pid, [vx, vy]);
 			const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
-			r.handle(h.pid, { t: 'pos', x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
+			r.handle(h.pid, { t: 'pos', epoch: h.moveEpoch ?? 0, x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
 		}
 		// #151: the active item. Smart uses it the moment the situation calls for it; human looks every 0.5 s, wants a
 		// bigger crowd and skips every third chance. A code variant without items has no relicReady: nothing happens.
@@ -263,6 +327,16 @@ function runOnce(k) {
 				go = down || h.hp < h.maxHp * 0.5 || near(500, (e) => e.boss) > 0;
 			}
 			if (go) r.handle(h.pid, { t: 'use' });
+		}
+		// #232 hero verbs: the dash is the hero's button. Only heroes with a verb (`h.verb`, code variants with #232) press
+		// it, so a baseline without verbs plays exactly as before. Human looks every 0.5 s and wants a bigger reason.
+		for (const h of r.heroes.values()) {
+			if (h.st !== 0 || !h.verb || NO_VERB_DASH || h.weapons.has('firestep') || h.dash || r.time < (h.dashReadyAt ?? 0)) continue;
+			if (human && i % 15 !== h.pid % 15) continue;
+			const dir = verbDashDir(r, h, human);
+			if (!dir) continue;
+			h.simDash = (h.simDash ?? 0) + 1;
+			r.handle(h.pid, { t: 'dash', run: r.runLog?.id, request: h.simDash, expiresAt: Date.now() + 1000, x: dir[0], y: dir[1] });
 		}
 		// #231 «Огненный рывок»: only its owners dash (the other bots never did, so baselines stay comparable).
 		// Ringed — out to the calmest landing spot (it must hold half the enemies or fewer than around the hero now);

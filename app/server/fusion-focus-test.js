@@ -3,7 +3,7 @@ import {Room} from './game.js';
 import {DUOS} from '../public/shared/content.js';
 for(const level of [1,2,3]) {
  const r=new Room('FOCUS',()=>{});r.addPlayer(1,'A','knight');r.start();r.time=100;r.enemies=[];
- const h=r.heroes.get(1);h.x=h.y=0;h.perk.readyAt=Infinity;const w={lvl:level,t:0};h.weapons=new Map([['arclaser',w]]);
+ const h=r.heroes.get(1);h.x=h.y=0;h.verb.off=true;const w={lvl:level,t:0};h.weapons=new Map([['arclaser',w]]);
  for(const x of [100,140,180]){const e=r.spawnEnemy('brute',[h],1);Object.assign(e,{x,y:0,hp:1e6,maxHp:1e6});}
  r.rebuildGrid();const calls=[],hurt=r.hurtEnemy.bind(r);r.hurtEnemy=(e,dmg,owner,src)=>{calls.push({e,dmg,src});return hurt(e,dmg,owner,src);};
  r.updateWeapon(h,'arclaser',w,1/30);

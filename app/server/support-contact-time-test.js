@@ -9,7 +9,7 @@ export function giftScene({mode='night',entry=107.990,own=0,duplicate=false}={})
  const random=Math.random;let state=831,draws=0;Math.random=()=>{draws++;state=(Math.imul(state,1664525)+1013904223)>>>0;return state/2**32;};
  try {
   const r=new Room('GIFT-TOI',()=>{});r.setMode(mode);r.addPlayer(1,'Bastion','ranger');r.addPlayer(2,'Recipient','ranger');r.start();r.time=100;r.enemies=[];r.events.next=Infinity;
-  const [a,b]=r.heroes.values();for(const h of [a,b]){h.y=0;h.hp=h.maxHp=100;h.weapons.clear();h.perk.readyAt=Infinity;}a.x=100;b.x=0;
+  const [a,b]=r.heroes.values();for(const h of [a,b]){h.y=0;h.hp=h.maxHp=100;h.weapons.clear();h.verb.off=true;}a.x=100;b.x=0;
   a.weapons.set('ward',{lvl:5,t:0});a.passives.set(EVOS.bastion.requires,1);a.offer=[r.evoCard(a,'bastion')];r.sendOffer(a);r.handle(a.pid,{t:'pick',i:0,offerEpoch:a.offerEpoch});assert.ok(a.weapons.has('bastion'));r.updateWeapon(a,'bastion',a.weapons.get('bastion'),dt);
   if(own){b.weapons.set('ward',{lvl:3,t:0});r.updateWeapon(b,'ward',b.weapons.get('ward'),dt);while(b.ward>own)r.hurtPlayer(b,1);}
   const donorOwn=a.ward;r.hurtPlayer(a,20,'gift-source');assert.equal(a.ward,donorOwn-1);assert.equal(b.sharedWard?.owner,a);assert.equal(b.sharedWard.until,108);const blocked=a.support.blocked,recipientBlocked=b.support.blocked;

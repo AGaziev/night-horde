@@ -4,7 +4,7 @@ import { DUOS, WEAPONS, duoLineagePower } from '../public/shared/content.js';
 
 for (const [id, def] of Object.entries(DUOS)) {
   const r=new Room('FUSE',()=>{});r.addPlayer(1,'One','knight');r.start();r.time=100;r.enemies.length=0;
-  const h=r.heroes.get(1);h.x=h.y=0;h.perk.readyAt=Infinity;
+  const h=r.heroes.get(1);h.x=h.y=0;h.verb.off=true;
   h.weapons=new Map([[id,{lvl:1,t:0}]]);
   const e=r.spawnEnemy('brute',[h],1);Object.assign(e,{x:50,y:0,hp:1e7,maxHp:1e7,speed:0});r.rebuildGrid();
   for(let frame=0;frame<120;frame++){

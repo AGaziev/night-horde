@@ -13,6 +13,7 @@ function room() {
 	const r = new Room('D2', (pid, msg) => sent.push([pid, msg]));
 	r.addPlayer(1, 'P1', 'knight');
 	r.start();
+	r.heroes.get(1).verb.off = true; // #232: the Guard's stance knockback would move test foes.
 	r.enemies.length = 0;
 	r.time = 100;
 	r.spawn = () => {};

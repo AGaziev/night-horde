@@ -9,7 +9,7 @@ export function frostScene({mode='night',frozen=true,shots='first',contactAlly=f
  const random=Math.random;let state=832,draws=0;Math.random=()=>{draws++;state=(Math.imul(state,1664525)+1013904223)>>>0;return state/2**32;};
  try {
   const r=new Room('FROST-PHASE',()=>{});r.setMode(mode);r.addPlayer(1,'Frost','ranger');r.addPlayer(2,'Ally','ranger');r.start();r.time=100-dt;r.enemies=[];r.events.next=Infinity;
-  const [h,b]=r.heroes.values();for(const p of [h,b]){p.y=0;p.hp=p.maxHp=100;p.weapons.clear();p.perk.readyAt=Infinity;}h.x=26;b.x=contactAlly?-26:1000;
+  const [h,b]=r.heroes.values();for(const p of [h,b]){p.y=0;p.hp=p.maxHp=100;p.weapons.clear();p.verb.off=true;}h.x=26;b.x=contactAlly?-26:1000;
   const e=r.spawnEnemy(enemyType,[h,b],1);Object.assign(e,{x:0,y:0,hp:1e6,maxHp:1e6,dmg:0});if(enemyType==='shield')Object.assign(e,{fa:105*Math.PI/180,dcd:10,bs:0});h.weapons.set('frost',{lvl:1,t:0});r.tick(dt);
   assert.ok(e.frozenT>r.time,'actual FrostI from preceding Room.tick reached the target');assert.equal(e.frozenOwner,h);assert.equal(h.support.control,0,'preparation did not earn prevention');
   if(!frozen){e.frozenT=0;e.frozenOwner=null;}e.dmg=30;for(const p of [h,b]){p.iframes=0;p.hp=100;}
@@ -29,7 +29,7 @@ for(const mode of ['night','lunch'])test('CEO6880837720 protected hero does not 
  const plain=frostScene({mode,enemyType:'shield',frozen:false}),controlled=frostScene({mode,enemyType:'shield'});results.push({name:'protected-shield-action',plain,controlled});assert.equal(controlled.control,dt);assert.deepEqual(controlled.trace[0].hp,plain.trace[0].hp);assert.notEqual(controlled.trace[0].angle,plain.trace[0].angle,'defensive turn is independently prevented despite hero protection');
 });
 test('CEO6880837720 contribution budget resets each native frame, finish and new run',()=>{
- const r=new Room('UNION',()=>{});r.addPlayer(1,'Owner','ranger');r.start();r.time=100;const h=r.heroes.get(1);h.x=300;h.y=0;h.weapons.clear();h.perk.readyAt=Infinity;const e=r.spawnEnemy('ghoul',[h],1);e.x=e.y=0;r.root(e,1,h);r.moveEnemies(dt,[h]);assert.equal(h.support.control,dt);assert.equal(r.controlCredited.size,1);
+ const r=new Room('UNION',()=>{});r.addPlayer(1,'Owner','ranger');r.start();r.time=100;const h=r.heroes.get(1);h.x=300;h.y=0;h.weapons.clear();h.verb.off=true;const e=r.spawnEnemy('ghoul',[h],1);e.x=e.y=0;r.root(e,1,h);r.moveEnemies(dt,[h]);assert.equal(h.support.control,dt);assert.equal(r.controlCredited.size,1);
  r.time+=dt;r.moveEnemies(dt,[h]);assert.equal(h.support.control,2*dt);assert.equal(r.controlCredited.size,1);r.finish(false);assert.equal(r.controlCredited.size,0);r.start();assert.equal(r.controlCredited.size,0);
 });
 process.on('exit',()=>{if(process.env.CONTROL_CONTACT_OUTPUT)fs.writeFileSync(process.env.CONTROL_CONTACT_OUTPUT,JSON.stringify({runtime:process.version,results},null,2));});

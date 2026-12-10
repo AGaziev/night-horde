@@ -6,7 +6,7 @@ import {HORDE_PACKS} from '../public/shared/horde-content.js';
 function encounter() {
  const room=new Room('POSITION-GAP',()=>{});
  room.addPlayer(1,'Director','witch');room.setRuleset('horde');room.addPlayer(2,'Hero','witch');room.start();
- const hero=room.heroes.get(2);hero.speed=150;hero.perk.readyAt=Infinity;
+ const hero=room.heroes.get(2);hero.speed=150;hero.verb.off=true;
  room.onPos(hero.pid,{x:0,y:0,seq:1});
  return{room,hero};
 }

@@ -14,7 +14,7 @@ for(const [i,h] of heroes.entries()){
   const consumed=new Set(pairs[i].flatMap(id=>DUOS[id].parts));
   const rest=WEAPON_IDS.filter(id=>!consumed.has(id)).slice(i%4,i%4+4);
   h.weapons=new Map([...pairs[i].map(id=>[id,{lvl:3,t:0.2}]),...rest.map(id=>[id,{lvl:5,t:0.2}])]);
-  assert.equal(h.weapons.size,6);h.perk.readyAt=Infinity;
+  assert.equal(h.weapons.size,6);h.verb.off=true;
   h.passives=new Map(['haste','echo','area','crit','coil','ashseal'].map(id=>[id,5]));r.recalcMods(h);r.updateCombos(h);
 }
 const times=[],wall=[],maxima={projectiles:0,puddles:0,traps:0,waves:0};

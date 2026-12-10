@@ -1,7 +1,7 @@
 import { dailyLabel } from '/shared/daily.js';
 import { BANNER, peakWarnBanner, midnightBanner } from '/shared/banner-queue.js';
 import { rememberDaily } from './daily-records.js';
-import { HEROES, ITEMS, ELITE_AFFIXES, DUOS, EVOS, PEAK_WARN, ALTAR_DEALS, MODES, DEFAULT_MODE, modeOf, START_HEROES, mergeAchStats, unlockedHeroes, unlockProgress, OVERCLOCKS, WEAPONS, AFFINITY, RELICS, RELIC_HORN, FINALE } from '/shared/content.js';
+import { HEROES, HERO_VERBS, ITEMS, ELITE_AFFIXES, DUOS, EVOS, PEAK_WARN, ALTAR_DEALS, MODES, DEFAULT_MODE, modeOf, START_HEROES, mergeAchStats, unlockedHeroes, unlockProgress, OVERCLOCKS, WEAPONS, AFFINITY, RELICS, RELIC_HORN, FINALE } from '/shared/content.js';
 import { MAPS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
 import { Net } from './net.js';
 import { Input, isVisualRadio, secondFingerTaps } from './input.js';
@@ -307,6 +307,9 @@ net.on('start', (msg) => {
 	$('horde-exit-hint').textContent = game.isDirector() ? 'Уход завершит матч победой героев' : 'Выход из текущего матча';
 	ui.showPause(game.menuPause);
 	if (invitedElsewhere) ui.toast('Откройте приглашение после текущего забега.', 'info');
+	// #232: one line on the hero's verb at the start of a run (heroes only).
+	const verb = !game.isDirector() ? HERO_VERBS[game.meta(state.me)?.hero] : null;
+	if (verb) ui.toast(`★ ${verb.name}: ${verb.line}`, 'info');
 });
 
 net.on('pause', (msg) => {

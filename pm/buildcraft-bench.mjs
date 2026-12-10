@@ -19,7 +19,7 @@ function measure(weapons,layout,build,players,seed){
     for(let i=1;i<=players;i++)r.addPlayer(i,'P'+i,'knight');r.start();
     r.spawn=()=>{};r.nextEliteT=r.nextInvasionT=Infinity;r.peaks=[];r.bossAt=[];r.events.next=Infinity;r.addXp=()=>{};
     r.enemies.length=0;
-    for(const h of r.heroes.values()){h.weapons=new Map();h.perk.readyAt=Infinity;h.baseHp=1e7;h.hp=h.maxHp=1e7;h.x=h.y=0;}
+    for(const h of r.heroes.values()){h.weapons=new Map();h.verb.off=true;h.baseHp=1e7;h.hp=h.maxHp=1e7;h.x=h.y=0;}
     const h=r.heroes.get(1);h.weapons=new Map(weapons.map(([id,lvl])=>[id,{lvl,t:0.2}]));h.passives=new Map(build.map(id=>[id,3]));r.recalcMods(h);
     const enemies=[];
     for(let i=0;i<(layout==='boss'?1:36);i++){
@@ -67,7 +67,7 @@ for(const id of ids){
   rows.push({id,name:D.name,minRatio:worst.ratio,worst,cases});
   console.log(`${id}: min ×${worst.ratio}, ${cases.filter(c=>!c.pass).length} failures`);
 }
-const sourceFiles=['app/server/game.js','app/server/confluences.js','app/server/hero-perks.js','app/public/shared/content.js','app/public/shared/confluences.js'];
+const sourceFiles=['app/server/game.js','app/server/confluences.js','app/server/hero-verbs.js','app/public/shared/content.js','app/public/shared/confluences.js'];
 const sourceHashes=Object.fromEntries(sourceFiles.map(file=>[file,crypto.createHash('sha256').update(fs.readFileSync(new URL('../'+file,import.meta.url))).digest('hex')]));
 const report={revision:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),node:process.version,sourceHashes,
   seconds,seeds,groups:[1,4,8],builds,minimumMeanRatio:1.1,minimumSingleSeedRatio:1,fights,cases:rows.reduce((n,r)=>n+r.cases.length,0),failed,rows};

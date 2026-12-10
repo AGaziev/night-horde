@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {Room} from './game.js';
-function arena(){const r=new Room('CTRL',()=>{});r.addPlayer(1,'Sand','ranger');r.addPlayer(2,'Frost','ranger');r.start();r.time=100;r.enemies=[];const [a,b]=r.heroes.values();for(const h of [a,b]){h.x=1000;h.y=0;h.weapons.clear();h.perk.readyAt=Infinity;}const e=r.spawnEnemy('ghoul',[a],1);Object.assign(e,{x:0,y:0,hp:1e6,maxHp:1e6,speed:20});return {r,a,b,e};}
+function arena(){const r=new Room('CTRL',()=>{});r.addPlayer(1,'Sand','ranger');r.addPlayer(2,'Frost','ranger');r.start();r.time=100;r.enemies=[];const [a,b]=r.heroes.values();for(const h of [a,b]){h.x=1000;h.y=0;h.weapons.clear();h.verb.off=true;}const e=r.spawnEnemy('ghoul',[a],1);Object.assign(e,{x:0,y:0,hp:1e6,maxHp:1e6,speed:20});return {r,a,b,e};}
 test('CEO41.3 equal short frost cannot take ownership of long boss sand',()=>{
  const {r,a,b,e}=arena();e.boss=true;r.slowEnemy(e,.7,6,a);r.time+=.37;r.slowEnemy(e,.4,1.9,b);assert.equal(e.slowOwner,a);assert.equal(e.slowT,106);
  r.time=103;r.moveEnemies(1/30,[a,b]);assert.equal(e.slowOwner,a);assert.equal(e.slow,.4);assert.equal(b.support.control,0);

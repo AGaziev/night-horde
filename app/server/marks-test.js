@@ -29,7 +29,7 @@ assert.ok(MARKS.life > 0 && MARKS.cooldown > 0);
 	assert.deepEqual(m.slice(0, 4), [1, MARK_INDEX.get('help'), 123, -57], 'position comes from the hero, not the client');
 	assert.equal(m[4], 100 + MARKS.life);
 	assert.equal(m[5], 100 + MARKS.cooldown);
-	assert.equal(r.snapshot().p[0].length, 15, 'player rows keep their width');
+	assert.equal(r.snapshot().p[0].length, 16, 'player rows keep their width');
 
 	// Rate limit: repeats before the cooldown are ignored, even a flood in one tick.
 	hs[0].x = 500;
