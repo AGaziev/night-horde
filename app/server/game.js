@@ -1724,7 +1724,11 @@ export class Room {
 		const current = this.currentDuoCard(h, card);
 		if (!current || current.level !== card.level) return false;
 		const [a, b] = card.parts;
-		const shield = card.parts.includes('ward') ? (h.weapons.get('ward') ?? (h.relics.has('ward') ? h.itemWard : null)) : null;
+		// The duo inherits the live shield: the ward weapon, else the ward duo that refills it now (#151 wave 2: the item
+		// stays and its own timer is frozen while a duo holds the shield), else the item.
+		const liveDuo = this.wardDuo(h);
+		const shield = card.parts.includes('ward')
+			? (h.weapons.get('ward') ?? (liveDuo ? h.weapons.get(liveDuo) : null) ?? (h.relics.has('ward') ? h.itemWard : null)) : null;
 		// #151: a catalyst item is not in the weapon slots and stays in its item slot; the duo takes the weapon's slot.
 		const weaponParts = card.parts.filter((part) => h.weapons.has(part));
 		const duo = { lvl: card.level, t: shield ? shield.t : 0.3,

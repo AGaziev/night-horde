@@ -334,3 +334,28 @@ test('Оберег: two ward duos share one shield with one refill timer; «Эх
 	run(s, 0.2);
 	assert.equal(g.wardMax, RELIC_BASTION.charges, 'Бастион keeps 2');
 });
+
+test('Оберег: a second ward duo in an earlier slot takes over the shield with its running recharge', () => {
+	const r = room(['ranger']);
+	const h = r.heroes.get(1);
+	h.perk.readyAt = Infinity;
+	give(r, h, 'ward');
+	h.weapons = new Map([['whip', { lvl: 3, t: 0 }], ['spear', { lvl: 3, t: 0 }]]);
+	const fuse = (id, a, b) => {
+		h.offer = [r.duoCard(h, { id, a, b })];
+		r.sendOffer(h);
+		r.handle(1, { t: 'pick', i: 0, offerEpoch: h.offerEpoch });
+		assert.ok(h.weapons.has(id), `${id} fused`);
+	};
+	fuse('phalanx', 'spear', 'ward');
+	run(r, 0.2);
+	assert.equal(r.wardDuo(h), 'phalanx');
+	h.ward = 0;
+	h.weapons.get('phalanx').t = 5;
+	fuse('riposte', 'whip', 'ward');
+	assert.equal(r.wardDuo(h), 'riposte', 'the earlier slot owns the shield now');
+	const w = h.weapons.get('riposte');
+	r.updateWeapon(h, 'riposte', w, dt);
+	assert.equal(h.ward, 0, 'no free charges');
+	assert.ok(Math.abs(w.t - (5 - dt)) < 1e-6, `the running recharge carries over: ${w.t}`);
+});
