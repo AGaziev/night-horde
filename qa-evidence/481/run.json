@@ -1,0 +1,77 @@
+{
+ "at": "2026-12-10T20:18:35.203Z",
+ "rows": [
+  {
+   "label": "desktop",
+   "errors": [],
+   "field": {
+    "request": 2,
+    "gems": 118
+   },
+   "afterWalk": {
+    "request": 3,
+    "gems": 87,
+    "cool": 8,
+    "hero": [
+     406,
+     0
+    ]
+   },
+   "magnet": {
+    "request": 4,
+    "gems": 120
+   },
+   "afterCall": {
+    "request": 5,
+    "gems": 0,
+    "cool": 0,
+    "hero": [
+     410.8,
+     0
+    ]
+   },
+   "watch": {
+    "moved": 0,
+    "gone": 118,
+    "snaps": 60,
+    "pops": 88
+   }
+  },
+  {
+   "label": "phone320",
+   "errors": [],
+   "field": {
+    "request": 7,
+    "gems": 118
+   },
+   "afterWalk": {
+    "request": 8,
+    "gems": 118,
+    "cool": 8,
+    "hero": [
+     0,
+     0
+    ]
+   },
+   "magnet": {
+    "request": 9,
+    "gems": 120
+   },
+   "afterCall": {
+    "request": 10,
+    "gems": 0,
+    "cool": 0,
+    "hero": [
+     0,
+     0
+    ]
+   },
+   "watch": {
+    "moved": 0,
+    "gone": 118,
+    "snaps": 51,
+    "pops": 118
+   }
+  }
+ ]
+}
