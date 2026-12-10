@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Build the Issue #151 item sprites from pixel-aligned PNG masters."""
+"""Build the Issue #151 item sprites from the icon master and ImageGen sheets."""
 
 import json
 import sys
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-from build_icons121 import CELL, HUD, INK, NEIGHBORS, draw_index, grayscale, opaque_points
-from build_sprites import Image, build_strip, connected_components
+from build_icons121 import (
+    CELL, FIRE, GOLD, HUD, INK, LIGHT, NEIGHBORS, STEEL, WOOD,
+    draw_index, grayscale, nearest_color, opaque_points,
+)
+from build_sprites import Image, connected_components
 
 
 ROOT = Path(__file__).resolve().parent
@@ -18,6 +21,10 @@ PREFIX = "items151w2"
 BASE_COUNT = 36
 ITEM_ICONS = ("item:salt", "item:camp", "item:bastion", "item:beacon")
 RENAMED = {11: ("weapon:lantern", "item:lantern"), 14: ("weapon:ward", "item:ward")}
+
+ALPHA_THRESHOLD = 128
+# Row in each quadrant of items151w2_campfire_src.png where the fixed base starts.
+CAMPFIRE_BASE_ROW = 331
 
 SPECS = {
     "salt_pile": {"file": "salt_pile.png", "cell": [16, 16], "frames": 4,
@@ -88,26 +95,69 @@ def build_atlas():
     return Image(old_width + new_width, CELL, pixels), metadata
 
 
-def build_world_sheet(key, padding, palette, ink):
+def source_tiles(name):
+    source = Image.load(SRC / f"{PREFIX}_{name}_src.png")
+    width, height = source.width // 2, source.height // 2
+    return [source.crop(x, y, x + width, y + height)
+            for y in (0, height) for x in (0, width)]
+
+
+def fit_world_tile(tile, box, cell, padding, palette):
+    left, top, right, bottom = box
+    width, height = cell
+    source_width, source_height = right - left, bottom - top
+    scale = min((width - 2 * padding) / source_width, (height - 2 * padding) / source_height)
+    art_width, art_height = round(source_width * scale), round(source_height * scale)
+    offset_x = (width - art_width) // 2
+    offset_y = height - padding - art_height
+
+    colors = {}
+    for y in range(art_height):
+        sy = top + (2 * y + 1) * source_height // (2 * art_height)
+        for x in range(art_width):
+            sx = left + (2 * x + 1) * source_width // (2 * art_width)
+            *rgb, alpha = tile.pixel(sx, sy)
+            if alpha >= ALPHA_THRESHOLD:
+                colors[x, y] = nearest_color(rgb, palette)
+
+    frame = Image.blank(width, height)
+    for (x, y), color in colors.items():
+        if any((x + dx, y + dy) not in colors for dx, dy in NEIGHBORS):
+            color = INK
+        frame.set_pixel(x + offset_x, y + offset_y, (*color, 255))
+    return frame
+
+
+def build_world_sheet(key, source_name, padding, palette):
     spec = SPECS[key]
     width, height = spec["cell"]
-    num_frames = spec["frames"]
-    asset_id = f"{PREFIX}_{key}"
-    master = Image.load(SRC / f"{asset_id}.png")
-    if (master.width, master.height) != (width * num_frames, height):
-        raise ValueError(f"{key}: wrong master dimensions")
-    if len(opaque_colors(master)) > palette:
-        raise ValueError(f"{key}: palette exceeds the budget")
+    tiles = source_tiles(source_name)
 
-    frames = cells(master, width)
-    if len({bytes(frame.pixels) for frame in frames}) != num_frames:
+    if key == "campfire":
+        # Reuse the upper-left base so small ImageGen variations do not move the logs.
+        start = CAMPFIRE_BASE_ROW * tiles[0].width * 4
+        base = tiles[0].pixels[start:]
+        for tile in tiles[1:]:
+            tile.pixels[start:] = base
+
+    boxes = [tile.alpha_bbox(ALPHA_THRESHOLD - 1) for tile in tiles]
+    if None in boxes:
+        raise ValueError(f"{key}: empty source quadrant")
+
+    if key == "campfire":
+        # One sampling grid across the animation keeps the shared base aligned.
+        left, top, right, bottom = zip(*boxes)
+        boxes = [(min(left), min(top), max(right), max(bottom))] * len(tiles)
+
+    frames = [fit_world_tile(tile, box, spec["cell"], padding, palette)
+              for tile, box in zip(tiles, boxes)]
+    if len({bytes(frame.pixels) for frame in frames}) != spec["frames"]:
         raise ValueError(f"{key}: duplicate frames")
-    for index, frame in enumerate(frames):
-        validate_frame(frame, f"{key}[{index}]", ink, padding)
 
-    sheet = build_strip(asset_id, num_frames, spec["cell"], palette, padding, grounded=True)
-    if sheet.pixels != master.pixels:
-        raise ValueError(f"{key}: strip builder changed the art grid or the grounding")
+    sheet = Image.blank(width * spec["frames"], height)
+    for index, frame in enumerate(frames):
+        validate_frame(frame, f"{key}[{index}]", INK, padding)
+        sheet.paste(frame, index * width, 0)
     return sheet
 
 
@@ -149,19 +199,20 @@ def write_json(path, data):
 def main():
     atlas, metadata = build_atlas()
     sheets = {
-        "salt_pile": build_world_sheet("salt_pile", 2, 5, (23, 26, 34)),
-        "campfire": build_world_sheet("campfire", 4, 12, (23, 19, 29)),
+        "salt_pile": build_world_sheet("salt_pile", "salt", 2, (INK, *STEEL, LIGHT)),
+        "campfire": build_world_sheet("campfire", "campfire", 4, (INK, *STEEL, *GOLD, *FIRE, *WOOD)),
     }
     manifest_path = OUT / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    manifest.update(SPECS)
     check = make_check(atlas, sheets)
 
     atlas.save(OUT / "icons.png")
     write_json(OUT / "icons.json", metadata)
     for key, sheet in sheets.items():
         sheet.save(OUT / SPECS[key]["file"])
-    write_json(manifest_path, manifest)
+    if any(manifest.get(key) != spec for key, spec in SPECS.items()):
+        manifest.update(SPECS)
+        write_json(manifest_path, manifest)
     SHOTS.mkdir(exist_ok=True)
     check.save(SHOTS / f"{PREFIX}-check.png")
 
