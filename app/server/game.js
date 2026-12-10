@@ -884,8 +884,14 @@ export class Room {
 		for (const m of this.members.values()) m.ready = false;
 		// #391: a hero for one night lasts one run. At the next lobby a borrower with an own free hero gets it back;
 		// with the shortage still on he keeps the borrowed one (or picks another free one for the night).
-		for (const m of this.members.values()) {
-			if (m.loan && m.role !== 'director' && [...m.unlocked].some((id) => !this.heroHolder(id, m.pid))) this.autoHero(m, null);
+		// A return frees the borrowed hero, which may be another borrower's own one: repeat until nobody changes.
+		for (let changed = true; changed;) {
+			changed = false;
+			for (const m of this.members.values()) {
+				if (!m.loan || m.role === 'director' || ![...m.unlocked].some((id) => !this.heroHolder(id, m.pid))) continue;
+				this.autoHero(m, null);
+				changed = true;
+			}
 		}
 		this.sendLobby();
 	}

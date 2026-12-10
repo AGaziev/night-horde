@@ -240,4 +240,34 @@ assert.ok(ALL.length >= HORDE_MAX_HEROES);
 	assert.equal(room2.members.get(4).loan, true);
 }
 
+// --- 11. two borrowers: one's return frees the other's own hero; both are back on own heroes for the next run ---
+{
+	const { hub: h, sent } = hub(4);
+	h.handle(1, { t: 'create', hero: 'knight', heroes: ALL });
+	const room = h.players.get(1).room;
+	h.handle(2, { t: 'join', code: room.code, hero: 'witch', heroes: ALL });
+	// Зоя (pid 3, first in the room order) owns only Звонарь; Яша (pid 4) owns only Кузнец and borrows Звонарь.
+	h.handle(3, { t: 'join', code: room.code, hero: 'herald', heroes: ['herald'] });
+	h.handle(4, { t: 'join', code: room.code, hero: 'smith', heroes: ['smith'] });
+	const zoya = room.members.get(3), yasha = room.members.get(4);
+	// The shortage set up by hand: the host on Кузнец, Яша on Звонарь for the night, Зоя on Следопыт for the night.
+	room.setHero(yasha, 'herald');
+	room.setHero(room.members.get(1), 'smith');
+	room.setHero(zoya, 'ranger');
+	assert.equal(zoya.loan, true); assert.equal(yasha.loan, true);
+	assert.ok(unique(heroesOf(room)));
+	room.start();
+	room.finish(false, 0, 'wipe');
+	h.handle(1, { t: 'leave' }); // Кузнец is free now; Звонарь is still Яша's borrowed hero
+	sent.length = 0;
+	h.handle(2, { t: 'again' });
+	assert.equal(room.state, 'lobby');
+	assert.equal(yasha.hero, 'smith'); assert.equal(yasha.loan, false);
+	assert.equal(zoya.hero, 'herald', 'Яша\'s return freed Звонарь: Зоя gets her own hero too');
+	assert.equal(zoya.loan, false);
+	room.start();
+	assert.equal(room.heroes.get(3).hero, 'herald');
+	assert.equal(room.heroes.get(4).hero, 'smith');
+}
+
 console.log('unique heroes: ok');
