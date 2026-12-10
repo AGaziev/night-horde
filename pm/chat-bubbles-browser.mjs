@@ -200,15 +200,17 @@ try {
 
 	// 9b. «Пузыри чата» setting on the phone (#144 wave 2): «Кличи» hides an ordinary phrase, keeps a shout; «Все» back.
 	const pick = (c, v) => c.p.evaluate((v) => document.querySelector(`input[name="vfx-bubbles"][value="${v}"]`).click(), v);
-	await pick(B, 'shouts');
-	await say(A, 'обычная фраза');
-	await waitBubble(B, pid[A.name], 'обычная фраза');
-	await say(C, 'ВПЕРЁД!');
-	await waitBubble(B, pid[C.name], 'ВПЕРЁД!');
-	await wait(300);
-	checks.setting = await B.p.evaluate(() => ({ stored: JSON.parse(localStorage.getItem('nh.vfx')).bubbles, live: __nh.chatBubbles.live().map((b) => b.text) }));
-	await shot(B, 'setting-shouts');
-	await pick(B, 'all');
+	if (!base) {
+		await pick(B, 'shouts');
+		await say(A, 'обычная фраза');
+		await waitBubble(B, pid[A.name], 'обычная фраза');
+		await say(C, 'ВПЕРЁД!');
+		await waitBubble(B, pid[C.name], 'ВПЕРЁД!');
+		await wait(300);
+		checks.setting = await B.p.evaluate(() => ({ stored: JSON.parse(localStorage.getItem('nh.vfx')).bubbles, live: __nh.chatBubbles.live().map((b) => b.text) }));
+		await shot(B, 'setting-shouts');
+		await pick(B, 'all');
+	}
 
 	// 10. Bubbles fade out after their life; the other room never saw any.
 	await wait(6500);

@@ -4623,18 +4623,32 @@ export class Renderer {
 		for (let i = placed.length - 1; i >= 0; i--) {
 			const p = placed[i], b = p.b, bottom = p.top + p.h;
 			ctx.globalAlpha = b.alpha * (p.ghost ? BUBBLE.ghost : 1) * (p.down ? BUBBLE.downed : 1);
-			const frame = p.dot ? '#8b95a5' : p.art.frame;
-			// Tail from the bubble to the author's head point.
-			const tip = Math.max(p.tailX - 3, Math.min(p.tailX + 3, p.x));
-			ctx.fillStyle = '#05060a';
-			ctx.beginPath(); ctx.moveTo(p.tailX - 5.5, bottom - 2); ctx.lineTo(p.tailX + 5.5, bottom - 2); ctx.lineTo(tip, p.y + 1); ctx.closePath(); ctx.fill();
-			ctx.fillStyle = frame;
-			ctx.beginPath(); ctx.moveTo(p.tailX - 3, bottom - 2); ctx.lineTo(p.tailX + 3, bottom - 2); ctx.lineTo(tip, p.y - 1); ctx.closePath(); ctx.fill();
-			if (p.dot) { this.drawSpeechDot(ctx, px(p.left), px(p.top), p.w, p.h, p.art.color); continue; }
+			const sheet = p.art.sheet;
+			if (sheet) {
+				// Pixel tail from the atlas: its top rows overlap the bubble's bottom edge.
+				const cell = (p.art.kind === 'chorus' && !p.dot ? BUBBLE_ART.tailGold : BUBBLE_ART.tail) * BUBBLE_ART.cell;
+				ctx.drawImage(sheet.img, cell + 6, 0, 12, 8, px(p.tailX - 6), px(bottom - 4), 12, 8);
+				if (p.dot) {
+					const f = (BUBBLE_ART.dot + (calm ? 0 : Math.floor(now * 3) & 1)) * BUBBLE_ART.cell;
+					ctx.drawImage(sheet.img, f + 1, 5, 22, 14, px(p.left), px(p.top), 22, 14);
+					continue;
+				}
+			} else {
+				const frame = p.dot ? '#8b95a5' : p.art.frame;
+				// Tail from the bubble to the author's head point.
+				const tip = Math.max(p.tailX - 3, Math.min(p.tailX + 3, p.x));
+				ctx.fillStyle = '#05060a';
+				ctx.beginPath(); ctx.moveTo(p.tailX - 5.5, bottom - 2); ctx.lineTo(p.tailX + 5.5, bottom - 2); ctx.lineTo(tip, p.y + 1); ctx.closePath(); ctx.fill();
+				ctx.fillStyle = frame;
+				ctx.beginPath(); ctx.moveTo(p.tailX - 3, bottom - 2); ctx.lineTo(p.tailX + 3, bottom - 2); ctx.lineTo(tip, p.y - 1); ctx.closePath(); ctx.fill();
+				if (p.dot) { this.drawSpeechDot(ctx, px(p.left), px(p.top), p.w, p.h, p.art.color); continue; }
+			}
 			const sc = calm ? 1 : b.scale;
 			const dx = !calm && b.shout && b.age < BUBBLE.shake ? Math.sin(b.age * 70) * 3 * (1 - b.age / BUBBLE.shake) : 0;
-			if (sc < 1) ctx.drawImage(p.art.canvas, p.tailX + (p.left - p.tailX) * sc, bottom + (p.top - bottom) * sc, p.w * sc, p.h * sc);
-			else ctx.drawImage(p.art.canvas, px(p.left + dx), px(p.top), p.w, p.h);
+			// A chorus frame shimmers: two atlas frames, 4 per second.
+			const pic = p.art.canvas2 && !calm && (Math.floor(now * 4) & 1) ? p.art.canvas2 : p.art.canvas;
+			if (sc < 1) ctx.drawImage(pic, p.tailX + (p.left - p.tailX) * sc, bottom + (p.top - bottom) * sc, p.w * sc, p.h * sc);
+			else ctx.drawImage(pic, px(p.left + dx), px(p.top), p.w, p.h);
 		}
 		ctx.globalAlpha = 1;
 	}
@@ -4651,12 +4665,14 @@ export class Renderer {
 		for (let k = 0; k < 3; k++) ctx.fillRect(x + w / 2 - 6 + k * 5, y + h / 2 - 1, 2, 2);
 	}
 
-	// One bubble picture: a stepped dark frame (the pixel look of the HUD) with a border in the author's colour, gold
-	// for a chorus (with the author's colour as an inner strip), torn edges for a shout; one or two lines of text.
-	// Rebuilt only when the scale, layout, colour or kind changes.
+	// One bubble picture: the pixel 9-slice frame from the `chat_bubble` atlas (wave 2, drawn by Codex) with its border
+	// tinted in the author's colour, gold for a chorus (two shimmer frames), torn edges for a shout; one or two lines of
+	// text. Without the atlas, a stepped frame drawn here. Rebuilt only when the scale, layout, colour, kind or the atlas
+	// changes.
 	bubbleArt(b, color, lay) {
 		const dpr = this.dpr, kind = b.chorus ? 'chorus' : b.shout ? 'shout' : 'say';
-		const key = dpr + '|' + lay.maxW + '|' + lay.lines + '|' + color + '|' + kind;
+		const sheet = this.sprites?.ready && this.sprites.get('chat_bubble') ? this.sprites.tinted('chat_bubble', color) : null;
+		const key = dpr + '|' + lay.maxW + '|' + lay.lines + '|' + color + '|' + kind + '|' + (sheet ? 'px' : 'v');
 		if (b.art?.key === key) return b.art;
 		const canvas = makeCanvas(1, 1);
 		const g = canvas?.getContext('2d');
@@ -4675,6 +4691,26 @@ export class Renderer {
 		canvas.height = Math.ceil(h * dpr);
 		g.setTransform(dpr, 0, 0, dpr, 0, 0);
 		const frame = b.chorus ? '#ffd54f' : color;
+		const text = (gx) => {
+			gx.textBaseline = 'top';
+			gx.textAlign = 'left';
+			gx.font = font;
+			gx.fillStyle = b.chorus ? '#fff3c4' : '#f4f6fb';
+			lines.forEach((l, i) => gx.fillText(l, BUBBLE.padX, BUBBLE.padY + i * lineH + 1));
+		};
+		if (sheet) {
+			const cell = kind === 'chorus' ? BUBBLE_ART.chorus : kind === 'shout' ? BUBBLE_ART.shout : BUBBLE_ART.say;
+			nineSlice(g, sheet.img, cell, w, h, kind === 'shout');
+			text(g);
+			let canvas2 = null;
+			if (kind === 'chorus') {
+				canvas2 = makeCanvas(canvas.width, canvas.height);
+				const g2 = canvas2?.getContext('2d');
+				if (g2) { g2.setTransform(dpr, 0, 0, dpr, 0, 0); nineSlice(g2, sheet.img, BUBBLE_ART.chorus + 1, w, h, false); text(g2); } else canvas2 = null;
+			}
+			b.art = { key, canvas, canvas2, sheet, w, h, color, frame, lines, kind };
+			return b.art;
+		}
 		const step = (x, y, ww, hh, k) => { g.fillRect(x + k, y, ww - 2 * k, hh); g.fillRect(x, y + k, ww, hh - 2 * k); };
 		g.fillStyle = '#05060a'; step(0, 0, w, h, 3);
 		g.fillStyle = frame; step(1, 1, w - 2, h - 2, 2);
@@ -4685,12 +4721,8 @@ export class Renderer {
 			for (let x = 7; x < w - 7; x += 9) { g.fillRect(x, 0, 3, 2); g.fillRect(x + 4, h - 2, 3, 2); }
 		}
 		if (b.chorus) { g.fillStyle = color; g.fillRect(3, 4, 2, h - 8); }
-		g.textBaseline = 'top';
-		g.textAlign = 'left';
-		g.font = font;
-		g.fillStyle = b.chorus ? '#fff3c4' : '#f4f6fb';
-		lines.forEach((l, i) => g.fillText(l, BUBBLE.padX, BUBBLE.padY + i * lineH + 1));
-		b.art = { key, canvas, w, h, color, frame, lines, kind };
+		text(g);
+		b.art = { key, canvas, canvas2: null, sheet: null, w, h, color, frame, lines, kind };
 		return b.art;
 	}
 
@@ -4956,6 +4988,33 @@ export class Renderer {
 		ctx.lineWidth = 1;
 		ctx.stroke();
 	}
+}
+
+// #144 wave 2: cells of the `chat_bubble` atlas (24×24, 1 art px = 1 css px) and its 9-slice corner.
+const BUBBLE_ART = Object.freeze({ cell: 24, slice: 6, say: 0, shout: 1, chorus: 2, tail: 4, tailGold: 5, dot: 6, icon: 8 });
+
+// A 9-slice frame of atlas cell `cell` over w×h css px: corners as drawn, the middle stretched by nearest neighbour;
+// with `tile`, the top and bottom edges repeat (the torn shout edge keeps its teeth instead of stretching them).
+function nineSlice(g, img, cell, w, h, tile) {
+	const S = BUBBLE_ART.cell, c = BUBBLE_ART.slice, m = S - 2 * c, ox = cell * S;
+	g.imageSmoothingEnabled = false;
+	g.drawImage(img, ox + c, c, m, m, c, c, w - 2 * c, h - 2 * c);
+	g.drawImage(img, ox, c, c, m, 0, c, c, h - 2 * c);
+	g.drawImage(img, ox + S - c, c, c, m, w - c, c, c, h - 2 * c);
+	if (tile) {
+		for (let x = c; x < w - c; x += m) {
+			const seg = Math.min(m, w - c - x);
+			g.drawImage(img, ox + c, 0, seg, c, x, 0, seg, c);
+			g.drawImage(img, ox + c, S - c, seg, c, x, h - c, seg, c);
+		}
+	} else {
+		g.drawImage(img, ox + c, 0, m, c, c, 0, w - 2 * c, c);
+		g.drawImage(img, ox + c, S - c, m, c, c, h - c, w - 2 * c, c);
+	}
+	g.drawImage(img, ox, 0, c, c, 0, 0, c, c);
+	g.drawImage(img, ox + S - c, 0, c, c, w - c, 0, c, c);
+	g.drawImage(img, ox, S - c, c, c, 0, h - c, c, c);
+	g.drawImage(img, ox + S - c, S - c, c, c, w - c, h - c, c, c);
 }
 
 // #144: an offscreen canvas for a chat bubble picture; null where there is no canvas (tests without DOM).
