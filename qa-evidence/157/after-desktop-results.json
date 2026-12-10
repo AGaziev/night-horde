@@ -1,0 +1,100 @@
+{
+  "view": "desktop",
+  "checks": [
+    {
+      "name": "lobby desktop: every player name is visible",
+      "ok": true,
+      "detail": [
+        {
+          "name": "Анна",
+          "w": 360,
+          "need": 60
+        },
+        {
+          "name": "Боб",
+          "w": 538,
+          "need": 60
+        },
+        {
+          "name": "Вера",
+          "w": 538,
+          "need": 60
+        }
+      ]
+    },
+    {
+      "name": "A: no mark caption drawn in the world",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "A: mark and ally labels at one edge do not overlap",
+      "ok": true,
+      "detail": {
+        "labels": [
+          "● Боб +1",
+          "✚ Помощь · Боб"
+        ],
+        "overlap": 0,
+        "inside": true
+      }
+    },
+    {
+      "name": "A: edge labels stay on screen",
+      "ok": true,
+      "detail": {
+        "labels": [
+          "● Боб +1",
+          "✚ Помощь · Боб"
+        ],
+        "overlap": 0,
+        "inside": true
+      }
+    },
+    {
+      "name": "A: the mark author is named on the edge pointer",
+      "ok": true,
+      "detail": [
+        "● Боб +1",
+        "✚ Помощь · Боб"
+      ]
+    },
+    {
+      "name": "no page errors",
+      "ok": true,
+      "detail": []
+    }
+  ],
+  "metrics": {
+    "lobby": {
+      "desktop": [
+        {
+          "name": "Анна",
+          "w": 360,
+          "need": 60
+        },
+        {
+          "name": "Боб",
+          "w": 538,
+          "need": 60
+        },
+        {
+          "name": "Вера",
+          "w": 538,
+          "need": 60
+        }
+      ]
+    },
+    "worldCaptions": [],
+    "edge": {
+      "labels": [
+        "● Боб +1",
+        "✚ Помощь · Боб"
+      ],
+      "overlap": 0,
+      "inside": true
+    }
+  },
+  "head": "79452370ace9e8073eb41571b7da3877be58f66d",
+  "node": "v24.18.0"
+}

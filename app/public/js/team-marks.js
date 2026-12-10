@@ -1,6 +1,14 @@
 // #22 quick team commands: one button per MARKS entry (tap / click / Enter), keys Z / C / V via Input.onMark.
 // Text goes in only through textContent; the server takes the position, the client sends just the kind.
-import { MARKS, MARK_INDEX } from '/shared/marks.js';
+import { MARKS, MARK_INDEX, MARK_STRIP_FILE } from '/shared/marks.js';
+
+// #157: the buttons show the pixel icons of the marks once the strip loads (html.marks-ready); until then, or when it
+// fails, the symbol stays visible.
+if (typeof Image === 'function' && typeof document !== 'undefined' && document.documentElement) {
+	const strip = new Image();
+	strip.onload = () => document.documentElement.classList.add('marks-ready');
+	strip.src = MARK_STRIP_FILE;
+}
 
 export class TeamMarks {
 	constructor({ root, live, game, net, doc = document }) {
