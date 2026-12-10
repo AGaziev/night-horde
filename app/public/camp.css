@@ -751,8 +751,8 @@
 	#screen-lobby.camp.camp-focus .camp-seat .camp-sign,
 	#screen-lobby.camp.camp-focus .camp-seat .camp-ring,
 	#screen-lobby.camp.camp-focus .camp-seat .camp-plate-row { display: none; }
-	/* The head line (hat point + 12) at 32: the hat and the face fit the 34 px box. */
-	#screen-lobby.camp.camp-focus .camp-seat .camp-hero { top: calc(32px - var(--fhead, 30) * var(--k) * 1px); }
+	/* The head line (hat point + 12) at 26: the hat point at 14, the face whole above the bottom of the 34 px box. */
+	#screen-lobby.camp.camp-focus .camp-seat .camp-hero { top: calc(26px - var(--fhead, 30) * var(--k) * 1px); }
 	#screen-lobby.camp.camp-focus .camp-seat .camp-body::after { display: none; }
 	#screen-lobby.camp.camp-focus .camp-seat .camp-shadow { top: 6px; }
 	/* The closeup on a phone: the hero ×2 on the ground point (centre, 196), the ring 140, the plate, sockets 40. */
@@ -764,6 +764,7 @@
 		width: auto;
 		height: 300px;
 		margin-top: 2px;
+		overflow: clip; /* a tall hat never covers the strip of heads */
 		touch-action: pan-y;
 	}
 	#screen-lobby.camp.camp-focus .camp-closeup::before { display: none; }

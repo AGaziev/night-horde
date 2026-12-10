@@ -31,9 +31,7 @@ function mk(doc, tag, cls, text) {
 // numbers. `sit` — Map hero → frame of the sitting sheet (camp-art.js).
 const figures = new Map();
 export function heroFigure(hero, color, hat, sit, doc = document) {
-	// Under a worn hat (not the halo, which floats above the own headgear) the bare-headed sheet of #452, if there is one.
-	const bare = hat && hat !== 'halo' && sit?.has(hero) && sprites.get('sitbare_' + hero) ? 'sitbare_' + hero : null;
-	const id = bare ?? (sit?.has(hero) ? 'sit_' + hero : hero);
+	const id = sit?.has(hero) ? 'sit_' + hero : hero;
 	const k = id === hero ? 0 : (sit.get?.(hero) ?? 0);
 	const key = `${id}|${k}|${color}|${hat ?? ''}`;
 	if (figures.has(key)) return figures.get(key);

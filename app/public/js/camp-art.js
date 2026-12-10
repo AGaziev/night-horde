@@ -45,9 +45,6 @@ export function sitFromAtlas(ui, anchors) {
 		if (Array.isArray(sit.anchor)) entry.anchor = sit.anchor;
 		if (sit.fps) entry.fps = sit.fps;
 		if (Array.isArray(anchors?.[hero])) entry.hat = anchors[hero];
-		// The same strip with the head bare (no own hat, hood or helmet): drawn under a worn hat (camp.js). The hat
-		// points of hat-anchors-sit.json stand on this bare head.
-		if (Array.isArray(sit.bare) && sit.bare.includes(hero)) entry.bare = `${hero}_sit_bare.png`;
 		entry.pose = Array.isArray(sit.loop) && Number.isInteger(sit.loop[0]) ? sit.loop[0] : 0;
 		out[hero] = entry;
 	}
@@ -119,11 +116,6 @@ export async function loadCampArt({ doc = document, sprites = null, fetchFn = fe
 				const m = { anchor: [entry.cell[0] / 2, entry.cell[1] - 2], ...entry };
 				const sheet = await sprites.decode('sit_' + hero, m, BASE + entry.file, entry.mask ? BASE + entry.mask : null);
 				sprites.map.set('sit_' + hero, sheet);
-				if (entry.bare) {
-					const bare = await sprites.decode('sitbare_' + hero, m, BASE + entry.bare, entry.mask ? BASE + entry.mask : null)
-						.catch(() => null);
-					if (bare) sprites.map.set('sitbare_' + hero, bare);
-				}
 				sit.set(hero, Math.min(Math.max(0, entry.pose | 0), Math.max(1, entry.frames | 0) - 1));
 			} catch {
 				// No sitting pose: the hero stands at the fire.

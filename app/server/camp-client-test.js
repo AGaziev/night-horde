@@ -184,14 +184,10 @@ test('a worn hat sits on the head of every sitting hero in every frame (#453: «
 	const ui = JSON.parse(read('../public/sprites/ui.json'));
 	const anchors = JSON.parse(read('../public/sprites/hat-anchors-sit.json'));
 	const sheets = sitFromAtlas(ui, anchors);
-	const probe = sitFromAtlas({ sit: { cell: [96, 96], frames: 4, heroes: ['witch', 'smith'], bare: ['witch'] } }, {});
-	assert.equal(probe.witch.bare, 'witch_sit_bare.png');
-	assert.equal(probe.smith.bare, undefined);
 	for (const hero of Object.keys(HEROES)) {
 		const e = sheets[hero];
 		assert.ok(e, hero);
-		// Under a worn hat the bare-headed sheet is drawn, if #452 gave one (camp.js); the point stands on its head.
-		const { width, px } = decodePng(fs.readFileSync(new URL('../public/sprites/' + (e.bare ?? e.file), import.meta.url)));
+		const { width, px } = decodePng(fs.readFileSync(new URL('../public/sprites/' + e.file, import.meta.url)));
 		const solid = (x, y) => x >= 0 && y >= 0 && y < e.cell[1] && px[(y * width + x) * 4 + 3] > 127;
 		for (let k = 0; k < e.frames; k++) {
 			const [hx, hy] = e.hat[k];
