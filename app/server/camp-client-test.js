@@ -222,7 +222,7 @@ test('camp CSS: own font, pixel art at whole sizes, readable text, phone targets
 	// No boards, bevels or gradients on the interface: a gradient is only light (the fire on the ground, the beam over the
 	// chosen place, the glow of «моё» — components.md «Код: луч над выбранным, подсветка „моё“»).
 	for (const rule of css.split('}').filter((r) => r.includes('gradient('))) {
-		assert.match(rule.split('{')[0].trim(), /^#screen-lobby\.camp \.camp-scene::before$|\.selected::before$|\.mine \.camp-body::after$/, rule);
+		assert.match(rule.split('{')[0].trim(), /^#screen-lobby\.camp \.camp-scene::(before|after)$|\.selected::before$|\.mine \.camp-body::after$/, rule);
 	}
 	assert.doesNotMatch(css, /body:has\(#screen-lobby/, 'phone floats stay in style.css (#194)');
 	for (const rule of css.split('}')) {
