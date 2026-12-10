@@ -10,62 +10,62 @@
   "heroScale": 2,
   "fire": {
    "x": 420,
-   "y": 470,
+   "y": 462,
    "scale": 2
   },
   "seats": [
    {
-    "x": 697,
-    "y": 507,
+    "x": 716,
+    "y": 520,
     "flip": true,
     "row": "front",
     "id": 0
    },
    {
-    "x": 535,
-    "y": 589,
+    "x": 542,
+    "y": 634,
     "flip": true,
     "row": "front",
     "id": 1
    },
    {
-    "x": 305,
-    "y": 589,
+    "x": 298,
+    "y": 634,
     "flip": false,
     "row": "front",
     "id": 2
    },
    {
-    "x": 143,
-    "y": 507,
+    "x": 124,
+    "y": 520,
     "flip": false,
     "row": "front",
     "id": 3
    },
    {
-    "x": 143,
-    "y": 393,
+    "x": 124,
+    "y": 360,
     "flip": false,
     "row": "back",
     "id": 4
    },
    {
-    "x": 305,
-    "y": 311,
+    "x": 298,
+    "y": 246,
     "flip": false,
     "row": "back",
     "id": 5
    },
    {
-    "x": 535,
-    "y": 311,
+    "x": 542,
+    "y": 246,
     "flip": true,
     "row": "back",
     "id": 6
    },
    {
-    "x": 697,
-    "y": 393,
+    "x": 716,
+    "y": 360,
     "flip": true,
     "row": "back",
     "id": 7
@@ -94,56 +94,56 @@
   "seats": [
    {
     "x": 269,
-    "y": 288,
+    "y": 293,
     "flip": true,
     "row": "front",
     "id": 0
    },
    {
     "x": 205,
-    "y": 342,
+    "y": 353,
     "flip": true,
     "row": "front",
     "id": 1
    },
    {
     "x": 115,
-    "y": 342,
+    "y": 353,
     "flip": false,
     "row": "front",
     "id": 2
    },
    {
     "x": 51,
-    "y": 288,
+    "y": 293,
     "flip": false,
     "row": "front",
     "id": 3
    },
    {
     "x": 51,
-    "y": 212,
+    "y": 207,
     "flip": false,
     "row": "back",
     "id": 4
    },
    {
     "x": 115,
-    "y": 158,
+    "y": 147,
     "flip": false,
     "row": "back",
     "id": 5
    },
    {
     "x": 205,
-    "y": 158,
+    "y": 147,
     "flip": true,
     "row": "back",
     "id": 6
    },
    {
     "x": 269,
-    "y": 212,
+    "y": 207,
     "flip": true,
     "row": "back",
     "id": 7
