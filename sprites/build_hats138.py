@@ -14,36 +14,48 @@ ROOT = Path(__file__).resolve().parent
 SOURCE = ROOT / "_generated"
 OUT = ROOT / "out"
 SHOTS = ROOT / "shots"
-CELL = 32
-ANCHOR = (16, 30)
+CELL = 64
+ANCHOR = (32, 60)
 FRAMES = 4
 HERO_CELL = 96
 GROUND = (27, 36, 32, 255)
 INK = (27, 20, 36, 255)
 CARDINAL = ((-1, 0), (1, 0), (0, -1), (0, 1))
 
-# Native dimensions and target swatches of the four poses in each ImageGen sheet.
+# Target sampling grid and swatches for the four poses in each ImageGen sheet.
 SPECS = {
-    "crown": (24, 10, "c99a3b 7a5520 3a2a5c ffe8a0"),
-    "horns": (29, 13, "e8dcc0 a8946c 5a5a68 d0342c"),
-    "feather": (24, 15, "2c3a6e 4a5c9e f4f4f0 b8c4d0"),
-    "banner": (22, 26, "8a92a0 4c525e b8562e e08a50"),
-    "halo": (24, 12, "fff4c0 ffd66a b08a2a"),
-    "hood": (24, 20, "3a3440 5c5466 9a8fb0 c8c8d0"),
+    "crown": (38, 17, "c99a3b 7a5520 3a2a5c ffe8a0", (34, 40, 14, 18)),
+    "horns": (50, 22, "e8dcc0 a8946c 5a5a68 521f27 d0342c", (44, 54, 18, 24)),
+    "feather": (40, 27, "2c3a6e 4a5c9e f4f4f0 b8c4d0", (36, 42, 22, 30)),
+    "banner": (34, 52, "8a92a0 4c525e b8562e e08a50", (30, 36, 44, 56)),
+    "halo": (38, 15, "fff4c0 ffd66a b08a2a a8946c", (34, 40, 12, 16)),
+    "hood": (38, 35, "3a3440 5c5466 9a8fb0 c8c8d0", (34, 40, 30, 38)),
 }
 
 # Local cell coordinates. The final point is on the ground beside the fallen hero.
 HERO_ANCHORS = {
-    "knight": [(53, 4), (53, 4), (51, 7), (49, 11), (95, 90)],
-    "witch": [(42, 4), (41, 4), (42, 4), (40, 5), (95, 87)],
-    "ranger": [(52, 4), (53, 4), (52, 4), (46, 4), (0, 90)],
-    "herald": [(43, 4), (44, 4), (43, 4), (41, 4), (94, 90)],
-    "smith": [(49, 4), (53, 4), (48, 4), (48, 4), (2, 90)],
-    "stormcaller": [(56, 4), (55, 4), (56, 4), (55, 5), (95, 90)],
-    "alchemist": [(45, 4), (46, 4), (42, 5), (42, 5), (95, 86)],
-    "spearmaiden": [(64, 17), (65, 17), (64, 16), (68, 17), (95, 86)],
+    "knight": [(55, 22), (54, 22), (53, 19), (52, 25), (91, 90)],
+    "witch": [(47, 21), (48, 21), (49, 21), (46, 21), (91, 90)],
+    "ranger": [(53, 20), (53, 20), (53, 21), (49, 20), (4, 90)],
+    "herald": [(45, 17), (45, 17), (45, 17), (43, 17), (4, 90)],
+    "smith": [(49, 16), (52, 16), (49, 16), (49, 16), (91, 90)],
+    "stormcaller": [(58, 19), (58, 19), (57, 19), (55, 19), (91, 90)],
+    "alchemist": [(48, 18), (49, 18), (44, 18), (43, 18), (91, 90)],
+    "spearmaiden": [(62, 29), (63, 29), (62, 28), (66, 29), (4, 90)],
 }
-FITTING_HATS = ("crown", "halo", "hood", "banner", "horns", "feather", "crown", "banner")
+
+# Top of the head or worn headgear in each walk pose. Ground placement is shared.
+HEAD_TOPS = {
+    "knight": (4, 4, 4, 10),
+    "witch": (4, 4, 4, 4),
+    "ranger": (4, 4, 4, 4),
+    "herald": (4, 4, 4, 4),
+    "smith": (4, 4, 4, 4),
+    "stormcaller": (4, 4, 4, 4),
+    "alchemist": (4, 4, 4, 4),
+    "spearmaiden": (12, 12, 12, 12),
+}
+FITTING_HATS = ("crown", "horns", "hood", "banner", "halo", "feather", "crown", "horns")
 
 # Extend the existing pixel labels for the headings and hero IDs on the check sheet.
 FONT.update({
@@ -78,15 +90,19 @@ def nearest_color(pixel, palette):
     return min(palette, key=lambda color: sum((a - b) ** 2 for a, b in zip(pixel[:3], color)))
 
 
-def transfer(source, component, box, width, height, palette, baseline):
+def transfer(source, component, box, width, height, palette, warm_swatches=()):
     left, top, right, bottom = box
+    neutral = tuple(color for color in palette if color not in warm_swatches)
     sampled = Image.blank(width, height)
     for y in range(height):
         sy = top + (2 * y + 1) * (bottom - top) // (2 * height)
         for x in range(width):
             sx = left + (2 * x + 1) * (right - left) // (2 * width)
             if (sx, sy) in component:
-                sampled.set_pixel(x, y, nearest_color(source.pixel(sx, sy), palette))
+                pixel = source.pixel(sx, sy)
+                red, green, blue, _ = pixel
+                swatches = palette if red - max(green, blue) >= 12 else neutral
+                sampled.set_pixel(x, y, nearest_color(pixel, swatches))
 
     points = main_component(opaque_points(sampled))
     edge = boundary(points)
@@ -97,7 +113,7 @@ def transfer(source, component, box, width, height, palette, baseline):
     cell = Image.blank(CELL, CELL)
     for x, y in points:
         dx = x + ANCHOR[0] - center
-        dy = y + baseline - bottom
+        dy = y + ANCHOR[1] - bottom
         if not (1 <= dx < CELL - 1 and 1 <= dy < CELL - 1):
             raise ValueError(f"Sprite contacts the cell edge at {dx}, {dy}")
         cell.set_pixel(dx, dy, INK if (x, y) in edge else sampled.pixel(x, y))
@@ -105,7 +121,7 @@ def transfer(source, component, box, width, height, palette, baseline):
 
 
 def source_poses(hat):
-    sheet = Image.load(SOURCE / f"hats138_{hat}.png")
+    sheet = Image.load(SOURCE / f"hats138v2_{hat}.png")
     for phase in range(FRAMES):
         row, column = divmod(phase, 2)
         source = sheet.crop(column * sheet.width // 2, row * sheet.height // 2,
@@ -113,28 +129,57 @@ def source_poses(hat):
         yield source, main_component(opaque_points(source))
 
 
-def swatches_for(hat):
-    return (INK, *(tuple(bytes.fromhex(value)) + (255,) for value in SPECS[hat][2].split()))
-
-
 def make_frames(hat):
-    width, height, _ = SPECS[hat]
-    palette = swatches_for(hat)
-    frames = []
-    for source, component in source_poses(hat):
-        box = bounds(component)
-        if hat == "feather":
-            # One registration box keeps the beret stationary as the feather moves.
-            box = (37, 138, 569, 467)
-        if hat == "hood":
-            left, _, _, bottom = box
-            box = (left, bottom - 472, left + 522, bottom)
-        frames.append(transfer(source, component, box, width, height, palette,
-                               29 if hat == "halo" else 30))
+    width, height, swatches, _ = SPECS[hat]
+    palette = (INK, *(tuple(bytes.fromhex(value)) + (255,) for value in swatches.split()))
+    poses = list(source_poses(hat))
+    boxes = [bounds(points) for _, points in poses]
+    if hat in ("feather", "banner", "hood"):
+        # A common scale lets the animated tip move against a registered lower edge.
+        span_x = max(right - left for left, _, right, _ in boxes)
+        span_y = max(bottom - top for _, top, _, bottom in boxes)
+        boxes = [(right - span_x, bottom - span_y, right, bottom)
+                 for _, _, right, bottom in boxes]
+    warm_swatches = palette[-2:] if hat == "horns" else ()
+    frames = [transfer(source, points, box, width, height, palette, warm_swatches)
+              for (source, points), box in zip(poses, boxes)]
+    if hat == "horns":
+        unlit = frames[0]
+        lit = unlit.copy()
+        points = opaque_points(unlit)
+        for x, y in points - boundary(points):
+            if frames[3].pixel(x, y) == palette[-1]:
+                lit.set_pixel(x, y, palette[-1])
+        return [unlit, unlit, unlit, lit]
+    if hat == "halo":
+        return register_halo(frames, palette[1], palette[2])
     if hat == "banner":
-        # The source puts the up and down extremes next to each other.
-        frames[2], frames[3] = frames[3], frames[2]
+        return [frames[0], frames[1], frames[3], frames[2]]
     return frames
+
+
+def register_halo(frames, highlight, gold):
+    # Keep one ring and carry only the glints sampled from the four source poses.
+    base = frames[0].copy()
+    points = opaque_points(base)
+    interior = points - boundary(points)
+    left = min(x for x, _ in points)
+    for x, y in interior:
+        if base.pixel(x, y) == highlight:
+            base.set_pixel(x, y, gold)
+
+    poses = []
+    for frame in frames:
+        source_points = opaque_points(frame)
+        dx = left - min(x for x, _ in source_points)
+        pose = base.copy()
+        for x, y in source_points:
+            if frame.pixel(x, y) == highlight:
+                target = min(interior, key=lambda point: (
+                    abs(point[0] - x - dx) + abs(point[1] - y), point))
+                pose.set_pixel(*target, highlight)
+        poses.append(pose)
+    return poses
 
 
 def pack(frames):
@@ -144,11 +189,26 @@ def pack(frames):
     return strip
 
 
-def fit_hat(board, hero, anchor, hat, left, top, scale=1):
-    board.paste(hero.resize_nearest(HERO_CELL * scale, HERO_CELL * scale) if scale > 1 else hero,
-                left, top)
-    board.paste(hat.resize_nearest(CELL * scale, CELL * scale) if scale > 1 else hat,
-                left + (anchor[0] - ANCHOR[0]) * scale, top + (anchor[1] - ANCHOR[1]) * scale)
+def fit_hat(board, hero, frame, hat, hero_image, hat_image, left, top):
+    x, y = HERO_ANCHORS[hero][frame]
+    if hat == "halo" and frame < FRAMES:
+        # Three transparent rows between the ring's bottom and the head.
+        y = HEAD_TOPS[hero][frame] - 4
+    hat_left = left + x - ANCHOR[0]
+    hat_top = top + y - ANCHOR[1]
+    if frame == FRAMES or hat == "halo":
+        board.paste(hat_image, hat_left, hat_top)
+        board.paste(hero_image, left, top)
+    else:
+        board.paste(hero_image, left, top)
+        board.paste(hat_image, hat_left, hat_top)
+
+
+def draw_pair(board, heroes, hats, hero, frame, hat, left, top, box, scale):
+    x, y, width, height = box
+    pane = Image.blank(width, height, GROUND)
+    fit_hat(pane, hero, frame, hat, heroes[hero][frame], hats[hat][frame % FRAMES], -x, -y)
+    board.paste(pane.resize_nearest(int(width * scale), int(height * scale)), left, top)
 
 
 def load_heroes():
@@ -163,62 +223,77 @@ def load_heroes():
 
 
 def make_check(hats, heroes):
-    board = Image.blank(1200, 3400, GROUND)
+    width, height = 1640, 7380
+    board = Image(width, height, bytearray(GROUND) * (width * height))
 
-    label(board, "HATS 1X", 130, 20)
-    label(board, "HATS 3X", 300, 20)
+    label(board, "A   HATS 1X", 160, 20)
+    label(board, "HATS 3X", 464, 20)
     for phase in range(FRAMES):
-        label(board, str(phase), 142 + phase * 39, 43)
-        label(board, str(phase), 342 + phase * 100, 43)
+        label(board, str(phase), 186 + phase * 70, 53)
+        label(board, str(phase), 554 + phase * 196, 53)
     for row, (hat, frames) in enumerate(hats.items()):
-        top = 65 + row * 104
-        label(board, hat.upper(), 16, top + 39)
+        top = 80 + row * 199
+        label(board, hat.upper(), 16, top + 86)
         for phase, frame in enumerate(frames):
-            board.paste(frame, 130 + phase * 39, top + 32)
-            board.paste(frame.resize_nearest(96, 96), 300 + phase * 100, top)
+            board.paste(frame, 160 + phase * 70, top + 64)
+            board.paste(frame.resize_nearest(CELL * 3, CELL * 3), 464 + phase * 196, top)
 
-    label(board, "SILHOUETTES", 738, 20)
-    silhouettes = Image.blank(424, 92, (220, 220, 208, 255))
+    label(board, "C   SILHOUETTES", 20, 3540)
+    silhouettes = Image.blank(700, 100, (220, 220, 208, 255))
     for index, poses in enumerate(hats.values()):
-        silhouette = Image.blank(CELL, CELL)
+        left = 25 + index * 116
         for x, y in opaque_points(poses[0]):
-            silhouette.set_pixel(x, y, (0, 0, 0, 255))
-        silhouettes.paste(silhouette.resize_nearest(64, 64), 8 + index * 69, 13)
-    board.paste(silhouettes, 738, 55)
+            silhouettes.set_pixel(left + x, y + 15, (0, 0, 0, 255))
+    board.paste(silhouettes, 20, 3570)
     for index, hat in enumerate(hats):
-        caption = Image.blank(len(hat) * 12, 15)
-        label(caption, hat.upper(), 0, 0)
-        board.paste(caption.resize_nearest(len(hat) * 8, 10), 743 + index * 69, 155)
+        label(board, hat.upper(), 45 + index * 116, 3680)
 
-    label(board, "CROWD 1X", 738, 203)
+    label(board, "D   CROWD 1X", 780, 3540)
     crowd_order = (
-        ("knight", "crown", 0, 732, 248), ("stormcaller", "feather", 1, 838, 244),
-        ("smith", "horns", 2, 944, 248), ("witch", "halo", 0, 1047, 252),
-        ("herald", "banner", 3, 770, 298), ("ranger", "hood", 2, 874, 301),
-        ("alchemist", "crown", 1, 980, 297), ("spearmaiden", "feather", 3, 1066, 310),
+        ("knight", "crown", 0, 782, 3600), ("stormcaller", "feather", 1, 853, 3596),
+        ("smith", "horns", 2, 918, 3600), ("witch", "halo", 0, 982, 3594),
+        ("herald", "banner", 3, 808, 3652), ("ranger", "hood", 2, 876, 3646),
+        ("alchemist", "crown", 1, 946, 3654), ("spearmaiden", "feather", 3, 1003, 3660),
     )
     for hero, hat, phase, x, y in crowd_order:
-        fit_hat(board, heroes[hero][phase], HERO_ANCHORS[hero][phase], hats[hat][phase], x, y)
+        fit_hat(board, hero, phase, hat, heroes[hero][phase], hats[hat][phase], x, y)
 
-    label(board, "HERO FIT 2X", 20, 714)
+    label(board, "B   HERO FIT 2X", 20, 1310)
     for phase, caption in enumerate(("STEP 0", "STEP 1", "STEP 2", "STEP 3", "FALL")):
-        label(board, caption, 39 + phase * 235, 741)
-    for row, ((hero, poses), hat) in enumerate(zip(heroes.items(), FITTING_HATS)):
-        top = 814 + row * 246
-        label(board, f"{hero.upper()}  {hat.upper()}", 930, top - 48)
-        for phase, pose in enumerate(poses):
-            fit_hat(board, pose, HERO_ANCHORS[hero][phase], hats[hat][phase % FRAMES],
-                    32 + phase * 235, top, scale=2)
+        label(board, caption, 296 + phase * 260, 1310)
+    for row, (hero, hat) in enumerate(zip(heroes, FITTING_HATS)):
+        top = 1340 + row * 272
+        label(board, hero.upper(), 20, top + 86)
+        label(board, hat.upper(), 20, top + 110)
+        for phase in range(5):
+            box = (-26, 0, 148, 96) if phase == 4 else (0, -37, 96, 133)
+            draw_pair(board, heroes, hats, hero, phase, hat, 260 + phase * 260, top, box, 2)
 
-    label(board, "ALL PAIRS 1X", 20, 2802)
+    label(board, "E   GAME SCALE 0.5X", 20, 3775)
+    label(board, "SAME POSE 2X", 454, 3775)
     for column, hat in enumerate(hats):
-        label(board, hat.upper(), 20 + column * 195, 2830)
-    for index, (hero, poses) in enumerate(heroes.items()):
-        phase = index % FRAMES
-        row, group = divmod(index, 2)
-        for column, frames in enumerate(hats.values()):
-            fit_hat(board, poses[phase], HERO_ANCHORS[hero][phase], frames[phase],
-                    10 + column * 195 + group * 96, 2890 + row * 120)
+        label(board, hat.upper(), 454 + column * 194, 3804)
+    for row, hero in enumerate(heroes):
+        top = 3830 + row * 268
+        label(board, hero.upper(), 20, top)
+        for column, hat in enumerate(hats):
+            box = (0, -36, 96, 132)
+            draw_pair(board, heroes, hats, hero, 0, hat, 20 + column * 53, top + 26, box, 0.5)
+            draw_pair(board, heroes, hats, hero, 0, hat, 454 + column * 194, top, box, 2)
+
+    label(board, "F   HEAD FIT 4X", 20, 5990)
+    for index, hero in enumerate(heroes):
+        row, column = divmod(index, 2)
+        # Show a brim on every hero in this section.
+        hat = "crown" if FITTING_HATS[index] == "halo" else FITTING_HATS[index]
+        left = 20 + column * 793
+        top = 6028 + row * 335
+        label(board, f"{hero.upper()}   {hat.upper()}", left, top)
+        for phase, offset in ((0, 0), (3, 345)):
+            x, y = HERO_ANCHORS[hero][phase]
+            label(board, f"STEP {phase}", left + offset, top + 24)
+            draw_pair(board, heroes, hats, hero, phase, hat, left + offset, top + 47,
+                      (x - 30, y - 52, 60, 68), 4)
     return board
 
 
@@ -242,23 +317,29 @@ def validate(hats):
             margin = min(left, top, CELL - right, CELL - bottom)
             brim = [x for x, y in points if y == bottom - 1]
             center = (min(brim) + max(brim) + 1) // 2
-            if bottom - 1 not in (29, 30) or center != ANCHOR[0] or margin < 1:
+            if not 59 <= bottom - 1 <= 61 or center != ANCHOR[0] or margin < 1:
                 raise ValueError(f"{hat}: invalid baseline, center or margin")
-            if not (18 <= width <= (30 if hat == "horns" else 26)
-                    and 10 <= height <= (28 if hat == "banner" else 20)):
+            min_w, max_w, min_h, max_h = SPECS[hat][3]
+            if not (min_w <= width <= max_w and min_h <= height <= max_h):
                 raise ValueError(f"{hat}: invalid silhouette size {width}×{height}")
             if any(frame.pixel(x, y) != INK for x, y in boundary(points)):
                 raise ValueError(f"{hat}: incomplete outline")
+            for hero, poses in HERO_ANCHORS.items():
+                x, _ = poses[-1]
+                dx = x - ANCHOR[0]
+                overhang = max(0, -left - dx, right + dx - HERO_CELL)
+                if 2 * overhang > width:
+                    raise ValueError(f"{hero}: fallen {hat} extends by more than half its width")
             bottoms.append(bottom - 1)
             margins.append(margin)
             sizes.append(f"{width}×{height}")
-        if not 4 <= len(strip_colors) <= 6:
-            raise ValueError(f"{hat}: invalid palette")
+        if not 5 <= len(strip_colors) <= 7:
+            raise ValueError(f"{hat}: invalid palette with {len(strip_colors)} colors")
         poses = {bytes(frame.pixels) for frame in frames}
         if len(poses) != (2 if hat == "horns" else FRAMES):
             raise ValueError(f"{hat}: unexpected number of distinct poses")
         rows.append((hat, len(strip_colors), bottoms, min(margins), sizes))
-    if len(colors) > 24:
+    if len(colors) > 30:
         raise ValueError("Hat sheets exceed the shared palette budget")
     return rows, colors
 
@@ -281,12 +362,12 @@ def main():
     write_json(OUT / "hat-anchors.json", HERO_ANCHORS)
     make_check(hats, load_heroes()).save(SHOTS / "hats138-check.png")
 
-    print("ImageGen:", ", ".join(f"_generated/hats138_{hat}.png" for hat in hats))
+    print("ImageGen:", ", ".join(f"_generated/hats138v2_{hat}.png" for hat in hats))
     print("build_hats138.py, out/hats138.json, out/hat-anchors.json, shots/hats138-check.png")
     print(f"Всего {len(colors)} непрозрачных цветов, альфа 0/255, контур 1 px.")
     print("Лента | Размер | Цвета | Нижние строки | Поле | Силуэты")
     for hat, count, bottoms, margin, sizes in rows:
-        print(f"out/hat_{hat}.png | 128×32 | {count} | {bottoms} | {margin} px | {', '.join(sizes)}")
+        print(f"out/hat_{hat}.png | 256×64 | {count} | {bottoms} | {margin} px | {', '.join(sizes)}")
     print("Герой | Кадр 0 | Кадр 1 | Кадр 2 | Кадр 3 | Пал")
     for hero, points in HERO_ANCHORS.items():
         print(f"{hero} | " + " | ".join(f"{x},{y}" for x, y in points))
