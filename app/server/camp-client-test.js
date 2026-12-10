@@ -83,23 +83,36 @@ test('places stand where the frame A-Lobby puts them, turned to the fire; the ph
 	assert.ok(PHONE_CELLS.every(([r, c]) => r >= 1 && r <= 2 && c >= 1 && c <= 4));
 });
 
-test('the shelf always has five sockets in order; empty ones stay', () => {
+test('no hat in the lobby (owner, 2026-12-10; #468 open): heroes at the fire and in the closeup wear their own headgear', () => {
+	const camp = read('../public/js/camp.js');
+	assert.equal((camp.match(/heroFigure\(p\.hero, p\.color, null, /g) || []).length, 2, 'the place and the closeup draw no hat');
+	assert.doesNotMatch(camp, /heroFigure\(p\.hero, p\.color, p\.hat/);
+	assert.doesNotMatch(artSource, /fetchFn\(HATS_SIT_URL|HATS_SIT_URL\]/, 'hats-sit.json is not loaded');
+	// The hat part of the picker is hidden; the look part stays.
+	assert.match(html, /id="lobby-hats-title" class="cos-title" hidden/);
+	assert.match(html, /id="lobby-hats" class="hat-pick"[^>]* hidden>/);
+	assert.match(html, /id="camp-pick" class="camp-pick" role="dialog" aria-label="Облик"/);
+});
+
+test('the shelf always has five sockets in order; empty ones stay; no hat in the lobby (owner, #468)', () => {
+	assert.deepEqual(SHELF, ['look', 'sign', 'weapon', 'plate', 'set']);
 	const bare = shelfOf({ name: 'x' });
 	assert.deepEqual(bare.map((s) => s.slot), SHELF);
 	assert.ok(bare.every((s) => s.id === null && s.facet === null));
-	const full = shelfOf({ hat: 'crown', wear: { sign: 's_owl', plate: 'p_parchment', title: 't_midnight', weapon: 'w_future', facets: { sign: 'gold', hat: 'x' } } });
+	const full = shelfOf({ hat: 'crown', cos: 'dawn', wear: { sign: 's_owl', plate: 'p_parchment', title: 't_midnight', weapon: 'w_future', facets: { sign: 'gold', look: 'x' } } });
 	const by = Object.fromEntries(full.map((s) => [s.slot, s]));
-	assert.equal(by.hat.id, 'crown');
-	assert.ok(by.hat.name);
+	assert.equal(by.hat, undefined, 'a worn hat has no socket in the lobby');
+	assert.equal(by.look.id, 'dawn');
+	assert.equal(by.look.name, 'Рассвет');
 	assert.equal(by.sign.id, 's_owl');
 	assert.equal(by.sign.facet, 'gold');
-	assert.equal(by.hat.facet, 'x');
+	assert.equal(by.look.facet, 'x');
 	assert.equal(by.plate.id, 'p_parchment');
 	assert.equal(by.weapon.id, 'w_future', 'a later wave thing still shows its socket as taken');
 	assert.equal(by.set.id, null);
 	// A thing of the wrong slot does not land in a socket.
 	assert.equal(shelfOf({ wear: { sign: 'p_parchment' } })[1].id, null);
-	assert.equal(shelfOf({ hat: 'not-a-hat' })[0].id, null);
+	assert.equal(shelfOf({ cos: 'not-a-look' })[0].id, null);
 });
 
 test('plate, ready count and the words of a place', () => {
@@ -208,7 +221,8 @@ test('the sitting hats of #452 by the rule of #468: hats-sit.json is read withou
 	assert.deepEqual(HAT_RULES, ['full', 'part', 'cover', 'float', 'no']);
 });
 
-// The real data: every hero × hat × frame of the lobby, drawn as camp.js draws it (hat anchor on the point in the cell).
+// The data of #452 kept for #468 (not applied in the lobby: hats are out by the owner's decision): every hero × hat ×
+// frame, the hat anchor on the point in the cell.
 test('every sitting hero wears every hat on its head in every frame: no stack in the air, the halo floats close (#453, #468)', () => {
 	const ui = JSON.parse(read('../public/sprites/ui.json'));
 	const fit = hatsSit(JSON.parse(read('../public/sprites/hats-sit.json')));
@@ -280,8 +294,8 @@ test('rules on request: every socket and the room conditions open a note; the no
 		assert.ok(lines.length >= 2 && lines.every((l) => l.endsWith('.')), slot);
 		assert.match(lines.join(' '), /на силу героя не влияет/);
 	}
-	assert.match(socketRule('hat', { id: 'crown', facet: 'Искра' }).join(' '), /Огранка: Искра\./);
-	// Every socket is a button: an own hat opens the picker, an own sign or plate the shop, the rest the note.
+	assert.match(socketRule('sign', { id: 's_owl', facet: 'Искра' }).join(' '), /Огранка: Искра\./);
+	// Every socket is a button: an own look opens the picker, an own sign or plate the shop, the rest the note.
 	assert.match(camp, /const s = mk\(doc, 'button', 'camp-socket'\);/);
 	assert.match(camp, /showRule\(s, \[label, \.\.\.socketRule\(slot, item\)\]\)/);
 	// The guest's conditions are a button with the note; the host's open the settings.
@@ -296,7 +310,7 @@ test('rules on request: every socket and the room conditions open a note; the no
 	assert.equal((main.match(/onLocked: \(text, b\) => ruleNote\(b, \[text\]\)/g) || []).length, 2);
 	assert.match(read('../public/js/hats.js'), /onLocked\?\.\(b\.lockedText, b\)/);
 	assert.match(read('../public/js/cosmetics.js'), /onLocked\?\.\(b\.lockedText, b\)/);
-	// The picker: a dialog with ×; Esc closes a note over it first, then the picker, back to the hat socket.
+	// The picker: a dialog with ×; Esc closes a note over it first, then the picker, back to the look socket.
 	assert.match(html, /id="camp-pick" class="camp-pick" role="dialog"/);
 	assert.match(html, /id="camp-pick-close"[^>]*aria-label="Закрыть"/);
 	assert.match(main, /!document\.querySelector\('\.camp-rule:not\(\[hidden\]\)'\)/);

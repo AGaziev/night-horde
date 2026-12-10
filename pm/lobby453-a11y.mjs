@@ -1,5 +1,5 @@
 // #453, CEO review: the three paths of the camp lobby on a 320×568 phone, with a real server and two real clients.
-// 1) own place → hat socket → visible scrolling picker → choice → back to the closeup; «Готов» and «В ночь» stay usable;
+// 1) own place → look socket → visible scrolling picker → choice → back to the closeup (hats are out of the lobby); «Готов» and «В ночь» stay usable;
 // 2) room conditions, the rule of a thing and of a closed hero open by a tap or the keyboard and close back to their
 //    element, nothing chosen or changed; 3) every hero button of the row keeps a distinct accessible name.
 // PLAYWRIGHT_MODULE=<path to playwright/index.mjs> [REVIEW_OUTPUT=<dir>] node pm/lobby453-a11y.mjs
@@ -46,54 +46,55 @@ try {
 	await A.waitForFunction(() => __nh.state.lobby?.players?.length === 2);
 	await wait(500);
 
-	// 1. The picker of hat and look from the own closeup.
+	// 1. The look picker from the own closeup.
 	await A.locator('[data-camp-seat].mine').click();
 	await A.waitForFunction(() => document.getElementById('screen-lobby').classList.contains('camp-focus'));
-	await A.locator('.camp-socket[data-slot="hat"]').click();
+	await A.locator('.camp-socket[data-slot="look"]').click();
 	const pick = await A.evaluate(() => {
 		const el = document.getElementById('camp-pick'), r = el.getBoundingClientRect(), cs = getComputedStyle(el);
 		const ready = document.getElementById('lobby-ready').getBoundingClientRect();
 		return { shown: !el.hidden && cs.display !== 'none' && r.height > 40, top: r.top, bottom: r.bottom, readyTop: ready.top, scroll: cs.overflowY,
-			hats: el.querySelectorAll('#lobby-hats [role="radio"]').length };
+			looks: el.querySelectorAll('#lobby-cosmetics .cos-btn').length,
+			hatsShown: !!el.querySelector('#lobby-hats:not([hidden])') };
 	});
-	check('1. гнездо шапки открывает видимую панель на 320 px', pick.shown, JSON.stringify(pick));
+	check('1. гнездо облика открывает видимую панель на 320 px', pick.shown && pick.looks > 0, JSON.stringify(pick));
+	check('1. выбора шапки в лобби нет', !pick.hatsShown);
 	check('1. панель прокручивается и кончается над «Готов»', pick.scroll === 'auto' && pick.top >= 0 && pick.bottom <= pick.readyTop, `${Math.round(pick.bottom)} ≤ ${Math.round(pick.readyTop)}`);
 	check('1. «Готов» доступна при открытой панели', await usable(A, '#lobby-ready'));
 	check('1. «В ночь» доступна при открытой панели', await usable(A, '#lobby-start'));
 	await A.screenshot({ path: path.join(out, 'a11y-1-pick-320x568.png') });
-	// The server checks the achievements itself (?unlockall opens the hats in the client only): the path is checked up to
-	// the choice sent; whether the server takes a hat is the server's test.
+	// The path is checked up to the choice sent; whether the server takes a look is the server's test.
 	await A.evaluate(() => { const n = __nh.net, send = n.send.bind(n); window.__sent = []; n.send = (m) => { __sent.push(m); return send(m); }; });
-	const target = A.locator('#lobby-hats .hat-btn:not(.selected):not(.hat-locked)').first();
+	const target = A.locator('#lobby-cosmetics .cos-btn:not(.selected):not(.cos-locked)').first();
 	await target.click();
-	const sent = await A.evaluate(() => __sent.filter((m) => m.t === 'hat'));
-	check('1. выбор шапки уходит на сервер', sent.length === 1 && sent[0].id, JSON.stringify(sent));
+	const sent = await A.evaluate(() => __sent.filter((m) => m.t === 'cos'));
+	check('1. выбор облика уходит на сервер', sent.length === 1 && sent[0].id, JSON.stringify(sent));
 	const pickOpen = await A.evaluate(() => !document.getElementById('camp-pick').hidden);
 	check('1. панель остаётся открытой после выбора', pickOpen);
 	await A.locator('#camp-pick-close').click();
 	const back1 = await active(A);
 	const still = await A.evaluate(() => ({ hidden: document.getElementById('camp-pick').hidden, focus: document.getElementById('screen-lobby').classList.contains('camp-focus') }));
-	check('1. × закрывает панель и возвращает фокус на гнездо шапки', still.hidden && back1.slot === 'hat', JSON.stringify(back1));
+	check('1. × закрывает панель и возвращает фокус на гнездо облика', still.hidden && back1.slot === 'look', JSON.stringify(back1));
 	check('1. крупный план остаётся открытым', still.focus);
 
 	// 2. Rules on request: a closed hat, room conditions (guest), a thing of another player, a closed hero.
-	// The rule of a closed hat (Боб has none open): own closeup → hat socket → a closed hat → a note over the picker;
-	// Esc closes the note only, the focus back on that hat; the next Esc closes the picker, the focus on the socket.
+	// The rule of a closed look (Боб has none open): own closeup → look socket → a closed look → a note over the picker;
+	// Esc closes the note only, the focus back on that look; the next Esc closes the picker, the focus on the socket.
 	await B.locator('[data-camp-seat].mine').click();
 	await B.waitForFunction(() => document.getElementById('screen-lobby').classList.contains('camp-focus'));
-	await B.locator('.camp-socket[data-slot="hat"]').click();
-	const lockedHat = B.locator('#lobby-hats .hat-btn.hat-locked').first();
+	await B.locator('.camp-socket[data-slot="look"]').click();
+	const lockedHat = B.locator('#lobby-cosmetics .cos-btn.cos-locked').first();
 	if (await lockedHat.count()) {
 		const hatKey = await lockedHat.getAttribute('data-rule-key');
 		await lockedHat.focus(); await B.keyboard.press('Enter');
 		const rh = await B.evaluate(() => { const n = document.querySelector('.camp-rule'); return { shown: !n.hidden, text: n.textContent }; });
-		check('2. Enter на закрытой шапке открывает её правило', rh.shown && rh.text.length > 10, rh.text.slice(0, 80));
+		check('2. Enter на закрытом облике открывает его правило', rh.shown && rh.text.length > 10, rh.text.slice(0, 80));
 		await B.keyboard.press('Escape');
 		const bh = await active(B);
-		check('2. Esc закрывает правило шапки, фокус на ней, панель открыта', bh.key === hatKey && await B.evaluate(() => !document.getElementById('camp-pick').hidden), `${bh.key} = ${hatKey}`);
-	} else check('2. в панели есть закрытая шапка', false);
+		check('2. Esc закрывает правило облика, фокус на нём, панель открыта', bh.key === hatKey && await B.evaluate(() => !document.getElementById('camp-pick').hidden), `${bh.key} = ${hatKey}`);
+	} else check('2. в панели есть закрытый облик', false);
 	await B.keyboard.press('Escape');
-	check('2. второй Esc закрывает панель, фокус на гнезде шапки', (await active(B)).slot === 'hat' && await B.evaluate(() => document.getElementById('camp-pick').hidden));
+	check('2. второй Esc закрывает панель, фокус на гнезде облика', (await active(B)).slot === 'look' && await B.evaluate(() => document.getElementById('camp-pick').hidden));
 	await B.keyboard.press('Escape');
 	const lobbyBefore = await B.evaluate(() => JSON.stringify({ m: __nh.state.lobby.mode, map: __nh.state.lobby.map, r: __nh.state.lobby.ruleset, d: __nh.state.lobby.daily }));
 	await B.locator('.camp-conds-row').focus();

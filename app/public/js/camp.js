@@ -12,8 +12,8 @@ import {
 	readyCount, seatLabel, seatTable, shelfOf, socketRule, swipeDir,
 } from '/shared/camp.js';
 import { sprites, blit } from './sprites.js';
+import { COSMETICS } from '../shared/cosmetics.js';
 import { shopIcon } from './shop.js';
-import { hatPic } from './hats.js';
 import { bubbleLife, bubbleText } from './chat-bubbles.js';
 
 const HORDE = 'horde';
@@ -37,10 +37,7 @@ export function heroFigure(hero, color, hat, sit, doc = document) {
 	if (figures.has(key)) return figures.get(key);
 	const s = sprites.tinted(id, color);
 	if (!s) return null;
-	// A sitting hero dresses by the rule of #468 (hats-sit.json of #452): its own sheet and point per pair, «no» — no hat
-	// (the native headgear stays); without a record — the standing hat on the old point.
-	const fit = id !== hero && hat ? s.hatSit?.[hat] : null;
-	const hs = fit ? (fit.rule === 'no' ? null : sprites.get(fit.sheet)) : hat && s.hat ? sprites.get('hat_' + hat) : null;
+	const hs = hat && s.hat ? sprites.get('hat_' + hat) : null;
 	const pad = 64;
 	const c = mk(doc, 'canvas');
 	c.width = s.cw + pad * 2;
@@ -48,10 +45,9 @@ export function heroFigure(hero, color, hat, sit, doc = document) {
 	const ctx = c.getContext('2d', { willReadFrequently: true });
 	ctx.imageSmoothingEnabled = false;
 	const x = pad + s.ax, y = pad + s.ay;
-	const pts = fit ? fit.points : hat === 'halo' && s.hatHalo ? s.hatHalo : s.hat;
+	const pts = hat === 'halo' && s.hatHalo ? s.hatHalo : s.hat;
 	const p = hs && (pts?.[k] ?? pts?.[0]);
-	// The sitting hats move with the hero: the same frame; the standing ones keep their first frame.
-	const drawHat = () => p && blit(ctx, hs, fit ? Math.min(k, hs.frames - 1) : 0, x + p[0] - s.ax, y + p[1] - s.ay, 1, false);
+	const drawHat = () => p && blit(ctx, hs, 0, x + p[0] - s.ax, y + p[1] - s.ay, 1, false);
 	if (hat === 'halo') drawHat();
 	blit(ctx, s, k, x, y, 1, false);
 	if (hat !== 'halo') drawHat();
@@ -326,7 +322,8 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 
 	function figureFor(p, cls) {
 		if (!p || p.role === 'director' || !HEROES[p.hero]) return figureImg(doc, null, cls);
-		return figureImg(doc, heroFigure(p.hero, p.color, p.hat, sit, doc), cls);
+		// Heroes at the fire wear only their native headgear: hats are out of the lobby (owner, #468).
+		return figureImg(doc, heroFigure(p.hero, p.color, null, sit, doc), cls);
 	}
 
 	function drawSeat(n, p, isNew) {
@@ -378,10 +375,10 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 	function socket(slot, item, p, mine) {
 		const li = mk(doc, 'li', 'camp-socket-cell');
 		const label = `${SHELF_NAMES[slot]}: ${item.id ? item.name || 'надета' : 'пусто'}`;
-		const action = mine && (slot === 'hat' || slot === 'sign' || slot === 'plate');
+		const action = mine && (slot === 'look' || slot === 'sign' || slot === 'plate');
 		const s = mk(doc, 'button', 'camp-socket');
 		s.type = 'button';
-		if (action) s.addEventListener('click', () => (slot === 'hat' && onPickToggle ? onPickToggle(s) : onShop()));
+		if (action) s.addEventListener('click', () => (slot === 'look' && onPickToggle ? onPickToggle(s) : onShop()));
 		else {
 			s.setAttribute('aria-haspopup', 'dialog');
 			s.addEventListener('click', () => showRule(s, [label, ...socketRule(slot, item)]));
@@ -392,7 +389,13 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 		s.setAttribute('aria-label', label);
 		s.classList.toggle('empty', !item.id);
 		if (!item.id) s.append(mk(doc, 'span', 'camp-hook'));
-		else if (slot === 'hat') s.append(hatPic(item.id, 'm'));
+		else if (slot === 'look') {
+			const c = COSMETICS[item.id];
+			const g = mk(doc, 'span', 'camp-look', c.icon);
+			g.style.color = c.color;
+			g.setAttribute('aria-hidden', 'true');
+			s.append(g);
+		}
 		else if (slot === 'sign') s.append(shopIcon(shopItem(item.id).cell, 32, doc));
 		else if (slot === 'plate') s.append(mk(doc, 'span', `camp-swatch shop-plate plate-${item.id}`));
 		else s.append(mk(doc, 'span', 'camp-thing'));
@@ -413,7 +416,7 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 		closeup.classList.toggle('mine', mine);
 		closeup.style.setProperty('--seat-color', p.color);
 		closeup.setAttribute('aria-label', seatLabel(p));
-		const fig = p.role !== 'director' && HEROES[p.hero] ? heroFigure(p.hero, p.color, p.hat, null, doc) : null; // in full height
+		const fig = p.role !== 'director' && HEROES[p.hero] ? heroFigure(p.hero, p.color, null, null, doc) : null; // in full height, no hat
 		cuHero.hidden = !fig;
 		if (fig) {
 			cuHero.src = fig.url;

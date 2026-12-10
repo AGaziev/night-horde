@@ -16,6 +16,7 @@ export const SIT_ANCHORS_URL = '/sprites/hat-anchors-sit.json';
 // sits on each hero: place.<hero>.<hat> = { rule, sheet: base | mount | <hero>, points: one per frame in the hero's cell }.
 // A hat may have its own anchor (hats.<hat>.anchor, else the common one) and sheets of its own for some heroes
 // (hats.<hat>.variants.<hero>, the pair's sheet is then the hero's name).
+// Not applied: hats are out of the lobby by the owner's decision (2026-12-10); the data waits for #468.
 export const HATS_SIT_URL = '/sprites/hats-sit.json';
 export const HAT_RULES = Object.freeze(['full', 'part', 'cover', 'float', 'no']);
 const BASE = '/sprites/';
@@ -151,26 +152,13 @@ export async function loadCampArt({ doc = document, sprites = null, fetchFn = fe
 	}));
 	const sit = new Map();
 	if (sprites) {
-		const [ui, anchors, hatsJson] = await Promise.all([UI_ATLAS_URL, SIT_ANCHORS_URL, HATS_SIT_URL].map((url) => fetchFn(url)
+		const [ui, anchors] = await Promise.all([UI_ATLAS_URL, SIT_ANCHORS_URL].map((url) => fetchFn(url)
 			.then((r) => (r.ok ? r.json() : null)).catch(() => null)));
-		const fit = hatsSit(hatsJson);
-		const hatSheets = new Set();
-		await Promise.all(fit.sheets.map(async ({ id, file, anchor }) => {
-			try {
-				sprites.map.set(id, await sprites.decode(id, { cell: fit.cell, frames: fit.frames, anchor }, BASE + file));
-				hatSheets.add(id);
-			} catch {
-				// No sitting hat: the pair falls back to the old point.
-			}
-		}));
 		const sheets = { ...sitFromAtlas(ui, anchors), ...sitSheets(key) };
 		await Promise.all(Object.entries(sheets).map(async ([hero, entry]) => {
 			try {
 				const m = { anchor: [entry.cell[0] / 2, entry.cell[1] - 2], ...entry };
 				const sheet = await sprites.decode('sit_' + hero, m, BASE + entry.file, entry.mask ? BASE + entry.mask : null);
-				// The hats of this hero (camp.js heroFigure); only pairs whose sheet loaded. The tinted copies inherit it.
-				const own = fit.place[hero];
-				if (own) sheet.hatSit = Object.fromEntries(Object.entries(own).filter(([, p]) => p.rule === 'no' || hatSheets.has(p.sheet)));
 				sprites.map.set('sit_' + hero, sheet);
 				sit.set(hero, Math.min(Math.max(0, entry.pose | 0), Math.max(1, entry.frames | 0) - 1));
 			} catch {

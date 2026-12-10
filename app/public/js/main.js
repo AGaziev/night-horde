@@ -148,8 +148,8 @@ net.on('opened', (msg) => shop.opened(msg));
 // #453 «Ночной лагерь»: the lobby scene. Codex's interface art and the sitting poses come by key from ui_key.json.
 const campArt = loadCampArt({ sprites });
 const camp = setupCamp({ onShop: () => shop.open('counter'), onPickToggle: togglePick, art: campArt });
-// The hat and look pickers open from the hat socket of the own closeup and close by their ×, Esc or a tap outside;
-// the focus goes back to the hat socket (the closeup stays as it was).
+// The look picker opens from the look socket of the own closeup and closes by its ×, Esc or a tap outside; the focus
+// goes back to the socket (the closeup stays as it was). Hats are out of the lobby (owner, #468): their part is hidden.
 function togglePick(anchor) {
 	const pick = $('camp-pick');
 	if (!pick.hidden) return closePick(true);
@@ -162,14 +162,14 @@ function closePick(back) {
 	const pick = $('camp-pick');
 	if (pick.hidden) return;
 	pick.hidden = true;
-	const socket = document.querySelector('.camp-socket[data-slot="hat"]');
+	const socket = document.querySelector('.camp-socket[data-slot="look"]');
 	socket?.setAttribute('aria-expanded', 'false');
 	if (back) socket?.focus({ preventScroll: true });
 }
 $('camp-pick-close').addEventListener('click', () => closePick(true));
 document.addEventListener('pointerdown', (e) => {
 	const pick = $('camp-pick');
-	if (!pick.hidden && !pick.contains(e.target) && !e.target.closest?.('.camp-socket[data-slot="hat"], .camp-rule')) closePick(false);
+	if (!pick.hidden && !pick.contains(e.target) && !e.target.closest?.('.camp-socket[data-slot="look"], .camp-rule')) closePick(false);
 });
 document.addEventListener('keydown', (e) => {
 	// A note with a rule over the picker closes first (camp.js), the picker on the next Esc.

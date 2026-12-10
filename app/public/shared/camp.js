@@ -1,19 +1,20 @@
 // #453 «Ночной лагерь»: who sits where at the camp fire and what lies on a player's shelf. Pure, shared by the lobby
 // (js/camp.js) and the tests. Things give only looks; the lobby is where the others see them (owner's decision).
 import { MAX_PLAYERS, HEROES } from './content.js';
-import { HATS, sanitizeHat } from './hats.js';
+import { COSMETICS, sanitizeCosmetic } from './cosmetics.js';
 import { shopItem } from './shop.js';
 
 export const SEATS = MAX_PLAYERS;
 
+// Hats are out of the lobby (owner, 2026-12-10: they are discussed apart, #468): the first socket is the hero's look.
 // The shelf of the closeup, always in this order. Weapon looks (#426) and the party set (#427) have no data yet:
 // their sockets stay empty (a hook) and fill without layout changes once `wear.weapon` / `wear.set` come.
-export const SHELF = Object.freeze(['hat', 'sign', 'weapon', 'plate', 'set']);
-export const SHELF_NAMES = Object.freeze({ hat: 'Шапка', sign: 'Знак', weapon: 'Облик оружия', plate: 'Табличка', set: 'Набор' });
+export const SHELF = Object.freeze(['look', 'sign', 'weapon', 'plate', 'set']);
+export const SHELF_NAMES = Object.freeze({ look: 'Облик', sign: 'Знак', weapon: 'Облик оружия', plate: 'Табличка', set: 'Набор' });
 
 // The rule of a socket for its note (camp.js): where the thing comes from and what it changes. Shown on request only.
 const SOCKET_RULES = Object.freeze({
-	hat: 'Шапки даются за редкие достижения.',
+	look: 'Облик открывается достижениями.',
 	sign: 'Знак покупается в лавке Свечника.',
 	weapon: 'Облик оружия покупается в лавке Свечника.',
 	plate: 'Табличка покупается в лавке Свечника.',
@@ -67,9 +68,9 @@ export function shelfOf(p) {
 	const facets = w.facets && typeof w.facets === 'object' ? w.facets : {};
 	return SHELF.map((slot) => {
 		let id = null, name = '';
-		if (slot === 'hat') {
-			id = sanitizeHat(p?.hat);
-			name = id ? HATS[id].name : '';
+		if (slot === 'look') {
+			id = sanitizeCosmetic(p?.cos);
+			name = id ? COSMETICS[id].name : '';
 		} else {
 			const it = shopItem(w[slot]);
 			if (it && it.slot === slot) {

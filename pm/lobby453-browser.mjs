@@ -120,21 +120,19 @@ try {
 			await seat.first().click();
 			await shot(A, '03-closeup-other');
 		}
-		// Check frames (#453 review, #468 rule): every sitting hero in every hat at ×2 (the resting frame), the rule of the pair
-		// under it; then every frame of the sitting sheet at ×2 with one hat each — the hat sits on the head in all of them.
-		if (viewport.width >= 1000) for (const [name, all] of [['04-heroes-hats', false], ['05-heroes-sit-frames', true]]) {
-			await A.evaluate(async ({ all }) => {
+		// Check frames: hats are out of the lobby (owner, 2026-12-10; #468 open) — every sitting hero in its own headgear at
+		// ×2, as the place draws it (no hat), then every frame of the sitting sheet.
+		if (viewport.width >= 1000) for (const name of ['04-heroes-native']) {
+			await A.evaluate(async () => {
 				const { heroFigure } = await import('/js/camp.js');
 				const { HEROES } = await import('/shared/content.js');
-				const { HATS } = await import('/shared/hats.js');
 				const { sprites } = await import('/js/sprites.js');
-				const hats = Object.keys(HATS), colors = ['#4fc3f7', '#ff8a65', '#aed581', '#ba68c8', '#ffd54f', '#4db6ac', '#f06292', '#90a4ae'];
-				const RULE = { full: 'целиком', part: 'на убор', cover: 'накрывает', float: 'парит', no: 'нет' };
+				const colors = ['#4fc3f7', '#ff8a65', '#aed581', '#ba68c8', '#ffd54f', '#4db6ac', '#f06292', '#90a4ae'];
 				document.getElementById('check-sheet')?.remove();
 				const box = document.createElement('div');
 				box.id = 'check-sheet';
 				box.style.cssText = 'position:absolute;left:0;top:0;right:0;min-height:100vh;z-index:999;background:#0c0f0d;display:grid;'
-					+ `align-content:start;gap:2px 4px;padding:8px;grid-template-columns:120px repeat(${all ? 4 : hats.length},1fr);`
+					+ 'align-content:start;gap:2px 4px;padding:8px;grid-template-columns:120px repeat(4,1fr);'
 					+ 'font:15px Georgia;color:#efe3cc';
 				const label = (t) => { const l = document.createElement('div'); l.textContent = t; l.style.alignSelf = 'center'; box.append(l); };
 				const figure = (hero, i, hat, k, note) => {
@@ -153,17 +151,11 @@ try {
 				};
 				Object.keys(HEROES).forEach((hero, i) => {
 					const s = sprites.get('sit_' + hero);
-					if (all) {
-						const hat = hats[i % hats.length];
-						label(`${hero} · ${hat}`);
-						for (let k = 0; k < (s?.frames ?? 1); k++) figure(hero, i, hat, k, `кадр ${k}`);
-					} else {
-						label(hero);
-						for (const hat of hats) figure(hero, i, hat, 1, `${hat} · ${RULE[s?.hatSit?.[hat]?.rule] ?? 'старая точка'}`);
-					}
+					label(hero);
+					for (let k = 0; k < (s?.frames ?? 1); k++) figure(hero, i, null, k, `кадр ${k}`);
 				});
 				document.body.append(box);
-			}, { all });
+			}, {});
 			await shot(A, name, true);
 		}
 		for (const p of pages) await p.context().close();
