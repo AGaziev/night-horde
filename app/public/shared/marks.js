@@ -9,5 +9,7 @@ export const MARKS = {
 		{ id: 'gather', icon: '◎', label: 'Собираемся', short: 'Сбор', key: 'V', code: 'KeyV' },
 	],
 };
+// #157: the command icons, one 32×32 cell per entry of `list`, in its order (here, help, gather).
+export const MARK_STRIP_FILE = '/sprites/marks.png';
 export const MARK_INDEX = new Map(MARKS.list.map((m, i) => [m.id, i]));
 export const MARK_BY_CODE = new Map(MARKS.list.map((m) => [m.code, m.id]));

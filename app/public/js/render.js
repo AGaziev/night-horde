@@ -5,9 +5,12 @@ import {
 	REVIVE_RADIUS, RELIC_IDS, RELICS, HERO_VERBS,
 } from '/shared/content.js';
 import { ICON_ATLAS_FILE, iconCell } from '/shared/icon-atlas.js';
+import { MARK_INDEX, MARK_STRIP_FILE } from '/shared/marks.js';
 
 // #151 wave 2: a dropped item is drawn with its atlas icon (the same picture as in the HUD).
 const iconAtlas = typeof Image === 'function' ? Object.assign(new Image(), { src: ICON_ATLAS_FILE }) : null;
+// #157: the team mark in the world is its pixel icon (sprites/marks.png), not a caption; `ready` only after the load.
+const markStrip = typeof Image === 'function' ? Object.assign(new Image(), { src: MARK_STRIP_FILE }) : null;
 import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE } from './game.js';
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
 import { Overlay, DprController } from './display.js';
@@ -76,6 +79,7 @@ const ITEM_ARROWS = 3;
 const ALLY_ARROWS = 4; // standing-ally arrows after merging close directions
 const MARK_ARROWS = 3; // #22 team marks off-screen, nearest first
 const MARK_R = 36;
+const MARK_ICON = 24; // #157: the 32 px mark icon at 24 world units, like a dropped item
 const ALLY_MERGE = 0.4; // rad: allies closer in direction share an arrow
 // #268: what the tug arrows must keep clear of — the HUD and the floating buttons that swallow taps.
 const TUG_OBSTACLES = '.hud-xp, .hud-left > *, .hud-center > *, .hud-right > *, #hud-allies, #hud-support,'
@@ -3175,16 +3179,22 @@ export class Renderer {
 	}
 
 	// Wave 4 events on the ground: red fog, the altar, the cursed chest and its hold ring, the star countdown.
-	// #22 team marks: a pulsing ring in the author's colour with «icon command · name». Drawn before the attack
-	// warnings, so a mark never covers a telegraph; it fades out over its last half second.
+	// #22 / #157 team marks: a pulsing ring in the author's colour and the command icon under it; the author is named on
+	// the off-screen pointer and in the announcement, never as text in the world. Drawn before the attack warnings, so a
+	// mark never covers a telegraph; it fades out over its last half second.
 	drawMarks(ctx, game, now) {
 		const list = game.liveMarks(game.view.tm);
 		if (!list.length) return;
+		const strip = markStrip?.complete && markStrip.naturalWidth ? markStrip : null;
 		ctx.save();
-		ctx.font = 'bold 15px system-ui, sans-serif';
-		ctx.textAlign = 'center';
-		ctx.textBaseline = 'top';
-		ctx.lineJoin = 'round';
+		ctx.imageSmoothingEnabled = false;
+		if (!strip) {
+			// Until the strip loads (or when it fails): the command symbol alone.
+			ctx.font = 'bold 15px system-ui, sans-serif';
+			ctx.textAlign = 'center';
+			ctx.textBaseline = 'middle';
+			ctx.lineJoin = 'round';
+		}
 		for (const m of list) {
 			const meta = game.meta(m.pid);
 			const r = MARK_R * (1 + Math.sin(now * 6) * 0.08);
@@ -3197,13 +3207,18 @@ export class Renderer {
 			ctx.lineWidth = 3;
 			ctx.strokeStyle = meta.color;
 			ctx.stroke();
-			const label = `${m.def.icon} ${m.def.short} · ${shortName(meta.name)}`;
-			ctx.lineWidth = 4;
-			ctx.strokeStyle = '#000';
-			// Under the ring: the hero name and the hp bar stay readable above it.
-			ctx.strokeText(label, m.x, m.y + r + 6);
-			ctx.fillStyle = meta.color;
-			ctx.fillText(label, m.x, m.y + r + 6);
+			// Hung on the bottom of the ring, a little lower: the hero name and the hp bar above it stay readable.
+			const cy = Math.round(m.y + MARK_R + 6);
+			const cell = MARK_INDEX.get(m.def.id) ?? -1;
+			if (strip && cell >= 0) {
+				ctx.drawImage(strip, cell * 32, 0, 32, 32, Math.round(m.x) - MARK_ICON / 2, cy - MARK_ICON / 2, MARK_ICON, MARK_ICON);
+			} else {
+				ctx.lineWidth = 4;
+				ctx.strokeStyle = '#000';
+				ctx.strokeText(m.def.icon, m.x, cy);
+				ctx.fillStyle = meta.color;
+				ctx.fillText(m.def.icon, m.x, cy);
+			}
 		}
 		ctx.restore();
 	}

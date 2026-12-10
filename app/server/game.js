@@ -5255,7 +5255,14 @@ export class Room {
 			this.horde?.combat.clearHero(h);
 			this.fx.push(['down', h.pid]);
 			this.events.onDown(h);
+			this.reportDown(h, from);
 		}
+	}
+
+	// #155: in the Horde the downed hero alone learns what finished them (a direct message, not the snapshot).
+	reportDown(h, from) {
+		if (!this.isHorde || !this.runLog) return;
+		this.send(h.pid, { t: 'down-report', pid: h.pid, ...this.runLog.downReport(this, h, from) });
 	}
 
 	// #151 wave 2: what downed this hero this run (enemy kind, «boss:dash» → «boss»), for «Вас валил …» on item cards.

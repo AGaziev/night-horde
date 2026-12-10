@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { stackEdgeLabels } from '../public/js/display.js';
+import { stackEdgeLabels, STACKED } from '../public/js/display.js';
 
 // Issue #192: chat captions of off-screen allies at the screen edge stack apart instead of overlapping. The browser
 // check is pm/edge-labels-browser.mjs.
@@ -46,8 +46,16 @@ out = stackEdgeLabels(items, B);
 assert.equal(JSON.stringify(items), copy);
 const again = stackEdgeLabels(out.map((r, i) => ({ ...r, width: items[i].width, height: items[i].height })), B);
 assert.deepEqual(again, out);
-// Only chat captions are placed in pixels; the caravan path and the other kinds keep their formula.
+// #157: a mark, its author's ally arrow and a downed ally at one edge point the same way — captions of different widths
+// and heights stack apart and stay inside; a lone caption is not moved.
+items = [R(1100, 420, 120, 17), R(1180, 421, 40, 15), R(1170, 424, 50, 15), R(1150, 600, 60, 15)];
+out = stackEdgeLabels(items, wide);
+assert.ok(apart(out.slice(0, 3), items.slice(0, 3)), 'mark, ally and downed apart');
+assert.deepEqual(out[3], { left: 1150, top: 600 }, 'a lone caption keeps its place');
+assert.deepEqual(stackEdgeLabels([R(1100, 420, 120, 17)], wide), [{ left: 1100, top: 420 }]);
+// Chat, mark, ally and downed captions are placed in pixels; the caravan keeps its own path, the rest their formula.
+assert.deepEqual([...STACKED].sort(), ['ally', 'chat', 'down', 'mark']);
 const display = fs.readFileSync(new URL('../public/js/display.js', import.meta.url), 'utf8');
 assert.match(display, /if \(a\.kind === 'caravan'\) \{ this\.avoidCaravanDisclosure\(p, a\); continue; \}/);
-assert.match(display, /if \(a\.kind === 'chat'\) \{\s*if \(!p\.chatSize\)/);
-console.log('Edge chat captions: stacked apart, clamped, order kept, idempotent: OK');
+assert.match(display, /if \(STACKED\.has\(a\.kind\)\) \{\s*if \(!p\.chatSize\)/);
+console.log('Edge captions (chat, mark, ally, downed): stacked apart, clamped, order kept, idempotent: OK');

@@ -216,6 +216,9 @@ input[type="text"]:focus { border-color: var(--accent); }
 }
 .room-list .empty { justify-content: center; color: var(--muted); border-style: dashed; }
 .room-list li { flex-wrap: wrap; }
+/* #157: the tags (hero, look, hat, host, ready) wrap to the next line instead of squeezing the name out (390 px). */
+.player-list li { flex-wrap: wrap; row-gap: 6px; }
+.player-list .grow { min-width: 6em; }
 .director-mark { color: #ffab91; font-size: 1.25rem; width: 22px; text-align: center; }
 .room-code-sm { font-family: var(--mono); font-weight: 700; letter-spacing: 0.08em; color: var(--accent); }
 .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -314,6 +317,11 @@ input[type="text"]:focus { border-color: var(--accent); }
 .hud-marks[hidden] { display: none; }
 .hud-mark { position: relative; width: 52px; min-height: 52px; padding: 4px 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border: 2px solid #8fa3b8; border-radius: 12px; background: #172230e6; color: #eef4fa; font: inherit; font-size: 10px; font-weight: 700; line-height: 1.1; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
 .hud-mark-icon { font-size: 18px; line-height: 1; }
+/* #157: pixel icons of the commands (sprites/marks.png: here, help, gather), 32 px cells shown at 16 px. */
+.marks-ready .hud-mark-icon { width: 16px; height: 16px; overflow: hidden; font-size: 0; color: transparent; background: url(/sprites/marks.png) 0 0 / 300% 100% no-repeat; image-rendering: pixelated; }
+.marks-ready .hud-mark[data-kind="help"] .hud-mark-icon { background-position: 50% 0; }
+.marks-ready .hud-mark[data-kind="gather"] .hud-mark-icon { background-position: 100% 0; }
+.marks-ready .hud-mark:disabled .hud-mark-icon { opacity: 0.55; }
 .hud-mark-key { position: absolute; top: 1px; right: 3px; font: inherit; font-size: 9px; color: #b9c7d6; }
 .hud-mark:disabled { border-color: #59636e; color: #9aa6b2; background: #1d232bdc; cursor: default; }
 .hud-mark:disabled .hud-mark-key { color: #ffe082; font-size: 11px; }

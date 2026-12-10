@@ -1,7 +1,7 @@
 // Client-side game state: own hero prediction, snapshot buffer with interpolation, effect events.
 import { HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, RELICS, RELIC_IDS } from '/shared/content.js';
 import { mapSpeedAt } from '/shared/maps.js';
-import { HORDE_RULESET, HORDE_ARENA, HORDE_COMBAT, HORDE_BOSS_AT, HORDE_BOSS_TYPE } from '/shared/horde-content.js';
+import { HORDE_RULESET, HORDE_ARENA, HORDE_COMBAT, HORDE_BOSS_AT, HORDE_BOSS_TYPE, hordeDownText } from '/shared/horde-content.js';
 import { MARKS } from '/shared/marks.js';
 
 // Cards that «Изгнать» accepts: plain weapons, artifacts and overclock variants (the server checks the same).
@@ -188,6 +188,7 @@ export class Game {
 		this.dashWaiting = 0;
 		this.daily = null;
 		this.clearHordeCombat();
+		this.downReport = null; // #155
 		this.snaps.length = 0;
 		this.spectate = null;
 		this.spectateTargets = EMPTY;
@@ -452,6 +453,17 @@ export class Game {
 			r: Number.isFinite(msg.r) ? Math.max(0, Math.min(500, msg.r)) : 24,
 			life: Number.isFinite(msg.duration) ? Math.max(0.08, Math.min(3, msg.duration)) : 0.4, t: 0,
 		});
+	}
+	// #155: what downed this hero in the Horde. True when the snapshot already showed the down (the report came late).
+	onDownReport(msg) {
+		if (msg?.pid !== this.me) return false;
+		this.downReport = { ...hordeDownText(msg), at: performance.now() };
+		return this.latest()?.pMap.get(this.me)?.[P.st] === 1;
+	}
+	takeDownReport() {
+		const r = this.downReport;
+		this.downReport = null;
+		return r && performance.now() - r.at < 5000 ? r : null;
 	}
 	inBanner() {
 		for (const b of this.banners) if (b.t < b.life && Math.hypot(this.local.x - b.x, this.local.y - b.y) < b.r) return true;
