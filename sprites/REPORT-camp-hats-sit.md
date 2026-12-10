@@ -9,11 +9,11 @@
 | `hat_crown_sit_mount.png` | 13×5 | 233 | 5 | `#c99a3b` `#7a5520` `#3a2a5c` `#ffe8a0` |
 | `hat_feather_sit.png` | 9–10×8–9 | 228 | 5 | `#2c3a6e` `#4a5c9e` `#f4f4f0` `#b8c4d0` |
 | `hat_halo_sit.png` | 10×5 | 206 | 5 | `#fff4c0` `#ffd66a` `#b08a2a` `#a8946c` |
-| `hat_hood_sit.png` | 23×25 | 633 | 5 | `#3a3440` `#5c5466` `#9a8fb0` `#c8c8d0` |
-| `hat_hood_sit_herald.png` | 25×25 | 548 | 5 | та же палитра |
-| `hat_hood_sit_ranger.png` | 27×23 | 643 | 5 | та же палитра |
-| `hat_hood_sit_spearmaiden.png` | 29×20 | 661 | 5 | та же палитра |
-| `hat_hood_sit_stormcaller.png` | 30×23 | 606 | 5 | та же палитра |
+| `hat_hood_sit.png` | 23–24×19–24 | 436 | 4 | `#3a3440` `#5c5466` `#9a8fb0` |
+| `hat_hood_sit_herald.png` | 25×25 | 375 | 4 | та же палитра |
+| `hat_hood_sit_ranger.png` | 27×23 | 441 | 4 | та же палитра |
+| `hat_hood_sit_spearmaiden.png` | 27–28×19–20 | 534 | 4 | та же палитра |
+| `hat_hood_sit_stormcaller.png` | 30×23 | 436 | 4 | та же палитра |
 | `hat_horns_sit.png` | 10×7 | 219 | 6 | `#e8dcc0` `#a8946c` `#5a5a68` `#521f27` `#d0342c` |
 | `hat_horns_sit_mount.png` | 16×8 | 220 | 5 | `#e8dcc0` `#a8946c` `#5a5a68` `#d0342c` |
 
@@ -34,7 +34,7 @@
 
 Точки рассчитаны по `out/hat-fit-sit.json` и альфе сидячих кадров. Венец Ведьмы центрируется по непрерывному срезу конуса двумя строками выше начала полей. Его обод ложится на переднюю часть полей. У Алхимика срез тульи берётся на строку ниже `top`, обод садится над очками. Задняя дужка раскрыта, чтобы конус и тулья были видны внутри кольца.
 
-Капюшон накрывает макушку и ниспадает к плечам. Для каждой из пяти посадок вырез справа подогнан под глаза, щёку и подбородок. У Копейщицы прозрачная прорезь оставляет перед капюшоном острие и древко. Капюшон рисуется своим цветом. Точки привязаны к `top` с поправками на наклон головы. Между кадрами дыхания 1 и 2 точка опускается на один пиксель вместе с героем.
+Капюшон накрывает макушку и заканчивается у плеч. У Кузнеца в кадрах 1–3 укорочен подол, в проёме видны щека и борода, ниже читаются плечо, рука и грудь. У Копейщицы скруглённый край и крупные плоские участки ткани. Наконечник и древко выходят на передний план через прозрачную прорезь. Между кадрами дыхания 1 и 2 точка опускается на один пиксель вместе с героем.
 
 Для капюшона берётся `hats.hood.anchor` **[16,11]**, чтобы ткань продолжалась ниже точки посадки. `sheet: "base"` у Кузнеца ссылается на `hats.hood.file`, четыре именных ключа `sheet` — на `hats.hood.variants`. Координаты левого верхнего угла клетки получаются вычитанием якоря из точки кадра. [Точки и листы](out/hats-sit.json)
 
@@ -42,68 +42,156 @@
 
 ## Проверка
 
-Просмотрены все 20 кадров в сравнении ×4 и крупно в ×8. Слева базовый `HEAD` `450148c`, справа новые листы. Ткань прилегает к голове и уходит на плечо. В проёмах читаются лицо, глаза и бороды Кузнеца и Герольда. У Ranger и Herald края родных капюшонов не выступают за новый силуэт. В проёме Ranger местами остаются тёмно-оливковые пиксели у глаза и щеки. Острие и древко Копейщицы читаются поверх ткани во всех четырёх позах. [Сравнение ×4 и ×8](shots/camp-hats-sit-fix.png)
+[Сравнение с HEAD `c889be8` в ×4 и ×8](shots/camp-hats-sit-fix.png) показывает все четыре кадра каждого из пяти героев до и после. В ×8 просмотрены посадка, край ткани, проём лица и складки в каждом кадре. [Общий лист — 192 сочетания в ×4 и ×2](shots/camp-hats-sit.png) · [Ряд кадра 1](shots/camp-hats-sit-row.png)
 
-Общий лист содержит 192 сочетания в ×4 и ×2. Ряд кадра 1 показывает пять героев в капюшонах и три другие посадки. [Общий лист](shots/camp-hats-sit.png) · [Ряд кадра 1](shots/camp-hats-sit-row.png)
+В каждом кадре проверены один связный тёмный участок складки и один короткий блик из 1–4 пикселей. Альфа и краевой контур Ranger, Herald и Stormcaller совпадают с HEAD. Размер листов **128×32 px**, альфа **0/255**, прозрачное поле — минимум 1 px. Кадры 1 и 2 используют одинаковую клетку и сдвиг точки `[0, 1]`. Якорь `[16,11]`, имена вариантов и точки других шапок совпадают с HEAD. **216** остальных файлов в `out/` побайтно совпадают с `c889be8`.
 
-Доля изменившейся альфы рассчитана для каждого кадра как число различий из 1024 пикселей клетки. Последний столбец использует только объединение непрозрачных областей двух версий. Сравнение сделано по координатам листа.
+Число пикселей с изменившейся альфой в координатах листа и точки `place.<hero>.hood` после пересчёта.
 
-| Лист | Кадр 0 | Кадр 1 | Кадр 2 | Кадр 3 | Весь лист | Среди непрозрачных в любой из версий |
-|---|---:|---:|---:|---:|---:|---:|
-| `hat_hood_sit.png` | 16,7 % | 19,1 % | 19,1 % | 19,1 % | 759/4096 · 18,5 % | 45,0 % |
-| `hat_hood_sit_ranger.png` | 10,1 % | 9,2 % | 9,2 % | 9,3 % | 386/4096 · 9,4 % | 21,4 % |
-| `hat_hood_sit_herald.png` | 10,4 % | 10,6 % | 10,6 % | 12,2 % | 449/4096 · 11,0 % | 25,9 % |
-| `hat_hood_sit_stormcaller.png` | 9,8 % | 10,3 % | 10,3 % | 8,7 % | 399/4096 · 9,7 % | 21,0 % |
-| `hat_hood_sit_spearmaiden.png` | 21,1 % | 20,1 % | 20,4 % | 21,8 % | 854/4096 · 20,8 % | 48,6 % |
-
-Все пять листов имеют размер 128×32 px, используют пять цветов стоящего капюшона и альфу 0/255. Границы каждой клетки оставляют по 1 px или больше. Между кадрами 1 и 2 содержимое клетки совпадает побайтно, точка посадки смещается на `[0, 1]`. У всех пяти героев обновлены точки `place.<hero>.hood`. Проверены якорь `[16,11]`, имена вариантов и остальные точки. 216 остальных файлов `out/`, включая семь листов других шапок и листы героев, побайтно совпадают с `450148c`.
+| Герой | Кадр 0 | Кадр 1 | Кадр 2 | Кадр 3 | Точки по кадрам |
+|---|---:|---:|---:|---:|---|
+| smith | 87 | 178 | 178 | 181 | `[55,47]` · `[51,54]` · `[51,55]` · `[53,54]` |
+| ranger | 0 | 0 | 0 | 0 | `[54,47]` · `[51,52]` · `[51,53]` · `[48,51]` |
+| herald | 0 | 0 | 0 | 0 | `[54,47]` · `[50,52]` · `[50,53]` · `[49,54]` |
+| stormcaller | 0 | 0 | 0 | 0 | `[54,46]` · `[50,52]` · `[50,53]` · `[50,53]` |
+| spearmaiden | 119 | 99 | 99 | 145 | `[53,47]` · `[53,52]` · `[53,53]` · `[52,49]` |
 
 ## Исходники и сборка
 
-Встроенный ImageGen получил два изображения на героя. Первое содержит четыре позы из его `out/<hero>_sit.png`, кропы 32×32 без новой одежды, увеличенные ближайшим соседом до 512×512 и уложенные в сетку 2×2. Второе представляет прямоугольный фрагмент ткани из первого кадра `out/hat_hood.png`, область `(28,36)–(47,51)` без наружного края, с увеличением ×20. Предыдущие сидячие капюшоны использованы для сравнения готового результата с HEAD.
+Все контуры и ткань получены во встроенном ImageGen. Для Ranger, Herald и Stormcaller входом были принятые игровые листы из `c889be8`. Каждая клетка увеличена ближайшим соседом до 512×512 и уложена в сетку 2×2. Для Кузнеца и Копейщицы использованы кропы поз 32×32 по точкам HEAD с тем же увеличением. Дополнительными референсами стали кадр 0 принятого капюшона Кузнеца и первый кадр капюшона Herald для манеры края и проёма Копейщицы.
 
-| Исходник ImageGen | Игровой лист | Референс посадки |
+| Исходник ImageGen | Игровой лист | Референс |
 |---|---|---|
-| [`camp_hat_sit_hood_base.png`](_generated/camp_hat_sit_hood_base.png) | `out/hat_hood_sit.png` | `out/smith_sit.png` |
-| [`camp_hat_sit_hood_ranger.png`](_generated/camp_hat_sit_hood_ranger.png) | `out/hat_hood_sit_ranger.png` | `out/ranger_sit.png` |
-| [`camp_hat_sit_hood_herald.png`](_generated/camp_hat_sit_hood_herald.png) | `out/hat_hood_sit_herald.png` | `out/herald_sit.png` |
-| [`camp_hat_sit_hood_stormcaller.png`](_generated/camp_hat_sit_hood_stormcaller.png) | `out/hat_hood_sit_stormcaller.png` | `out/stormcaller_sit.png` |
-| [`camp_hat_sit_hood_spearmaiden.png`](_generated/camp_hat_sit_hood_spearmaiden.png) | `out/hat_hood_sit_spearmaiden.png` | `out/spearmaiden_sit.png` |
+| [base rev3](_generated/camp_hat_sit_hood_base_rev3.png) | [Кузнец](out/hat_hood_sit.png) | [Поза](out/smith_sit.png) и кадр 0 капюшона из HEAD |
+| [ranger rev3](_generated/camp_hat_sit_hood_ranger_rev3.png) | [Ranger](out/hat_hood_sit_ranger.png) | Капюшон Ranger из HEAD |
+| [herald rev3](_generated/camp_hat_sit_hood_herald_rev3.png) | [Herald](out/hat_hood_sit_herald.png) | Капюшон Herald из HEAD |
+| [stormcaller rev3](_generated/camp_hat_sit_hood_stormcaller_rev3.png) | [Stormcaller](out/hat_hood_sit_stormcaller.png) | Капюшон Stormcaller из HEAD |
+| [spearmaiden rev3](_generated/camp_hat_sit_hood_spearmaiden_rev3.png) · [ready rev3](_generated/camp_hat_sit_hood_spearmaiden_ready_rev3.png) | [Копейщица](out/hat_hood_sit_spearmaiden.png), кадры 0–2 и 3 соответственно | [Поза](out/spearmaiden_sit.png), край и проём Herald из HEAD |
 
-Ниже задания для выбранных исходников. К общему тексту каждой группы добавлялся абзац соответствующего героя.
-
-### Smith и Herald
-
-```text
-Full equipment overlay sheet, production pixel art. Image 1 shows the exact reference hero, four 32×32 pixel crops magnified in a 2×2 square, with anchor at local x16 y11. Draw a new fitted full purple hood over the existing head in EACH referenced crop. Keep the overlay registered to the existing top of the head, eye, face and shoulder in each crop. Output the hood layer alone in each quadrant on full alpha transparency, no hero. Same exact scale as reference, hard 32×32-like pixel cluster edges, modest peak or round crown rising only about 2–3 px above the referenced skull, finish by shoulder level, open face notch on RIGHT to show the actual eye and cheek. The hood must be large enough to wear over the original native hood. Material is dark plum outlines (#1b1424), drab gray-violet cloth (#5c5466), a chunky shadow-purple crease (#3a3440), very short dim lavender glint (#9a8fb0), a tiny silver (#c8c8d0) fastener. Image 2 informs only material. No characters, weapons, scene, text, backgrounds, soft shading or cast shadows. Four transparent quadrants 0,1,2,3 in reading order. Make 1 and 2 identical in local space, with a slight clasp glint variation only. The left edge must form a single full, continuous, rounded curtain from the crown down across the back of the old headgear to the shoulder. It has NO indentation or hook on the left of the skull. The face opening on the RIGHT should be a relatively low cutout around the exposed skin and beard only. Keep the entire old front brim hidden by the new purple brow right down to where the eye starts. Keep opaque cloth below the cheek where the old hood goes around the chin; it should end in a draped edge and hold the clasp beneath the face. The new form is a cloth hood physically worn over the old headgear, with a robust domed skull and a deep rounded scallop at the right. Image 2 is a rectangular crop of flat colors and fabric clusters, with no shape information.
-
-smith — Smith has a bare brown scalp, eye, warm cheek and short full dark beard. Enclose the back of his bare head and cover his scalp upper half, give the silver clasp on his shoulder some clearance from the beard. Keep the face including its eye and beard visible in all four poses.
-
-herald — Herald wears a burgundy hood with gold brim. Cover burgundy and gold from crown to neckline. The skin and beard are a small area toward the right. The right opening should reveal those existing facial features without disclosing the gold trim.
-```
-
-### Ranger и Stormcaller
-
-```text
-Create a four-frame full head covering for a 32×32 pixel character, as a registered EQUIPMENT OVERLAY texture. First image: four actual pose cells enlarged, 2×2. Draw the new cloth shape above these skulls at the exact same position and pixel scale. Return ONLY the isolated new purple hood layer, no hero pixels whatsoever, and with authentic transparent alpha including the cheek opening. Second image: fabric swatch from inside a standing hood, material, shading and palette only. Five swatches: #1b1424 outline, #3a3440 deep plum fold, #5c5466 gray-purple fabric, tiny short muted #9a8fb0 highlight, tiny #c8c8d0 clasp. Low contrast cloth. Draw straightforward heavy round drape with no fancy tails, face turned right, top rounded or modestly peaked and 2-4 original pixels bigger than the head. All four 32×32 logical quadrants must be distinct and aligned to supplied poses. Same local geometry for quadrants 1 and 2. Solid transparent PNG surrounding every cloth shape. No props, character, text, labels, frame lines, or soft shading.
-
-ranger — Ranger wears olive native hood that MUST be completely hidden by the overlay. Make the new exterior a rounded stepped dome continuing as a smooth back curtain over the shoulder, and include a thin purple near-side folded front rim descending at the far-right edge next to his cheek and connecting to the small clasp collar below. The face is still plainly visible through a small CLEAR oval opening entirely on the right, with opaque cloth on far right, below his cheek, and above the eyebrow. Side profile of a cloth hood closed around the neck. Pixel art face opening is about 6 to 8 native pixels wide and 6 pixels tall, leaving his real eye and cheek visible. In supplied 32-pixel crops the eye/cheek is around x19–24 and y17–23. The crown must cover the existing brim and shade above this window. All existing olive green cloth stays under the overlay, including to the right of the cheek. Can leave the olive shoulder visible.
-
-stormcaller — Stormcaller has long blue hair that should be visible in trails passing OUT from underneath the cloth, so draw a simple solid rounded cap wrapping JUST the skull and forehead. The hood is a smooth domed hood without holes, strange jagged protrusions or windblown tails. Start the back of the hood at the back edge of the skull, near local x6, about 2–3 px left of the skull. Leave the actual flying blue ponytail/tresses well outside the hood. One continuous smooth stepped left contour, finishing as a short purple shoulder fold. It should read like a chunky fabric object, clearly discrete from her hair. Right-facing face is around x19–25 y16–22 in 32×32. Concave opening on RIGHT, leave the original blue eye and peach cheek clear. Silver clasp low near neck.
-```
-
-### Spearmaiden
-
-```text
-Draw a new full hood EQUIPMENT LAYER sprite sheet fitted directly onto Image 1, each 32×32 quadrant enlarged and in exact reading order. Image 1 is the pose/registration reference. Image 2 is a rectangular swatch of the standing hood's gray-purple material, not a silhouette. Draw one opaque purple cloth hood per quadrant, then export only that cloth silhouette with actual transparent background. Four quadrants, hard-edged stepped pixel clusters, 2–3 px outside the top and sides of the skull, suspended in the exact native crop positions from Image 1. Subtly pointed or rounded dome, gray purple #5c5466 with #1b1424 outline, short understated lavender #9a8fb0 highlight, dark plum #3a3440 crease and a tiny silver #c8c8d0 clasp. The back hangs below the head to the shoulder. Face opening smoothly scalloped on the right, with face, body, props and backdrop invisible in this output. No collar strip across the face. Keep the two middle poses identical locally, with tiny clasp lighting change permissible. Output 2×2 transparent square RGBA sheet.
-
-spearmaiden — Spearmaiden has a pale spearpoint and a tan narrow shaft in the foreground, left of her face. The closest part of the spear runs around x8–12 (of 32) in the exact reference with slightly different slope in frame 0, and otherwise x9–11. The hood must be split into a back flap (left of shaft) and the main head-wrapping hood (right of shaft) with a 2 to 4 logical pixel truly clear nearly vertical channel between them, slightly slanted in frame 0, open at both ends. Include both fabric pieces, but do not paint the spear; the reference weapon shines through the clear slit. Keep the full tip region transparent as well. The other clear cutout, open at the right edge, follows the existing peach cheek and eye. Keep the main panel generously rounded around the skull and drape to shoulder level.
-```
-
-`load_hood` переносит альфу и цвет из исходников ImageGen в новые прямоугольники `HOOD_BOUNDS` штатным семплированием. Для обеих фаз дыхания берётся сгенерированный кадр 1, чтобы обеспечить точный сдвиг силуэта вместе с головой. Полные исходные PNG ImageGen сохранены. Попиксельных правок контура при сборке не потребовалось.
-
-Команда сборки из `sprites/` с эталоном ревью.
+У трёх принятых капюшонов сборка переносит новый цвет ткани внутрь альфы прежнего исходника ImageGen. У Кузнеца и Копейщицы масштаб и положение выбраны по альфе новых исходников и поз. Две панели Копейщицы переносились на сетку по отдельности, чтобы подогнать сгенерированную прорезь по древку. После квантования исправлены шесть пикселей с цветом случайной тени в исходных клетках. Полные исходные PNG лежат в локальной папке `_generated/`.
 
 ```sh
-python3 build_camp_hats_sit.py --compare 450148c
+python3 build_camp_hats_sit.py --compare HEAD
+```
+
+## Задания ImageGen
+
+### Smith
+
+```text
+Create one transparent 2×2 sprite sheet of four compact fitted cloth hood overlays for a right-facing seated
+blacksmith. Image 1 shows his actual four pose crops (quadrants 0,1,2,3) on the 32×32 logical grid at 16×
+scale and is for registration only, never paint the underlying man. Image 2 is the accepted pose-0 hood
+profile and is the form reference: brow forward over the brown scalp, clear deep right-facing face and beard
+opening, and a shallow arched bottom with two short ends at the shoulder. Make a newly drawn interpretation of
+that SAME form in all poses. Keep the brow above the eye around logical y15, leave his eye, beard, broad pale
+gray shoulder armor and brown arm clear and the chest uncovered. The back hem arcs up from the shoulder and
+must hug the head, especially in frames 1–3. Place the crown near x15 y7 in all four, outer bounding region
+about x2..24 y6..29. DO NOT stretch the hood down over his silhouette. Four aligned isolated hood cutouts
+only, no body, face, background, or grid, true alpha. Flat blocky 32×32 game pixel art. Mostly solid muted
+purple gray #5c5466, 1-pixel dark plum outline #1b1424, ONE short connected dark fold #3a3440 at shoulder, ONE
+small dim #9a8fb0 glint at crown (two or three pixels). No diagonal stripes, no hatching, no other lighting.
+```
+
+### Ranger, Herald и Stormcaller
+
+```text
+Edit this transparent 2×2 pixel-art hood sprite sheet, identical square canvas and registration (four 32×32
+frames enlarged by nearest neighbour). Preserve every exterior silhouette and face opening exactly, and keep
+the outline in dark aubergine #1b1424. Replace the fabric decoration with an almost completely flat muted
+solid purple-gray #5c5466. Exactly ONE small contiguous low-contrast curved fold in #3a3440 at the shoulder
+and ONE very short subdued 2–3 logical pixel glint #9a8fb0 near the brow or crown, in each frame. At least 85%
+of the cloth interior is a single solid midtone. The fold is a short local shape, never a ribbon across the
+hood. Remove the old diagonal bands, hatching, silver dots, glows, gradients, and extra creases. Maintain any
+true transparent hole and the transparent canvas, return hood art alone as alpha PNG. No characters, shadows,
+text, frame divisions, or other objects. Same fabric shading locations across the breathing frames.
+```
+
+### Ranger, уточнение
+
+Входом был [первый проход Ranger](_generated/camp_hat_sit_hood_ranger_pass1_rev3.png).
+
+```text
+Edit the attached pixel art for the production Ranger hood sprite, 2×2 square, preserve all 4 silhouettes and
+the right face hole. The entire current bright LAVENDER RIM around the face opening must be painted the same
+exact flat gray-purple #5c5466 as the large hood surface; the only outline is dark #1b1424. No light rim
+whatsoever around the hole. Keep exactly ONE tiny crown glint (a single 2×1-pixel dash) and ONE small dark
+fold at the bottom, as already placed. Nothing else changes. Transparent RGBA background and through all 4
+face holes. The midtone fabric occupies all remaining interior pixels. Keep exact hard pixel blocks, no
+gradients. Return the isolated four hoods only.
+```
+
+### Spearmaiden, первый лист
+
+```text
+Draw a NEW dark gray-violet cloth hood for the right-facing seated spear maiden. Return just a transparent
+alpha 2×2 sprite sheet with four hood-only cells aligned to image 1. Image 1 shows four original poses at 16×
+scale (logical 32×32 pixels, frames 0,1,2,3). Image 2 shows Herald's hood solely as inspiration for a calm
+rounded cloth edge with a clean deep right-side crescent opening, not a tracing stencil. The crown must wrap
+Spearmaiden's existing brown hair and finish cleanly at the shoulder. Place the rounded main cap right of her
+spear; include one broad simple back panel left of the shaft. Across the two cloth panels there is an
+uninterrupted narrow transparent slit following the exact light spearpoint and wood shaft in each crop (tip
+around x12–14 y5–12, shaft slopes from x13 to x9 or 10 by y29). Keep that tip and shaft fully visible through
+alpha and leave a large smooth right cutout around the exposed skin and eye at x19–24 y22–27. No painted spear
+or character pixels. A dark single stepped outer rim #1b1424, big flat solid gray-violet #5c5466 panels, one
+dark plum #3a3440 short fold and one very short muted #9a8fb0 glint in each frame. The cloth is dark, matte,
+smooth, continuous and visibly hood-shaped. No white or gray hairlike filaments, stripes, serrations, tufts,
+dense detail, highlights along the rim, gradients, shadows or background. Retain the four canvas positions
+exactly. Use true pixel stairs on the same logical grid.
+```
+
+### Spearmaiden, ткань и прорезь
+
+Входом был [первый проход Копейщицы](_generated/camp_hat_sit_hood_spearmaiden_pass1_rev3.png) вместе с позами и референсом Herald.
+
+```text
+Edit the first hood-only pixel sprite sheet for a 32×32 game. The second image shows the original cropped
+seated spear maiden poses for alignment. The third is a reference for the way the face opening and the rounded
+cloth edge should look. Keep 4 cells in a 2×2 square, with generous clear margins, and return transparent hood
+overlay ONLY. In the first image, smooth the jagged back panel and round its upper left corner. It should be a
+SINGLE big flat panel of #5c5466 with a crisp #1b1424 border, no interior shading or decoration at all on the
+rear (left) of the spear. On the main panel use one SHORT dark fold close to the lower hem, around 4 logical
+pixels long, and one 2-pixel muted crown glint. Erase both long dark diagonal stripes. The main panel retains
+a large smooth right notch around the cheek. Tilt the spear channel so it runs from about x13 at crown height
+towards x10 at shoulder height, as in the actual game poses. This is a true alpha slit, never draw any spear.
+Let it be wider at the spearhead and narrow after it, with clear surrounding alpha. The two edges should be
+smooth straight runs with just a few pixel steps. All four poses look like dark smooth thick cloth with large
+matte panels, one fold and one glint per hood. Crisp logical pixel grid, no writing, text, guides, props,
+bodies or background.
+```
+
+### Spearmaiden, отдельно кадр 3
+
+```text
+Draw a SINGLE transparent pixel art hood equipment overlay, fitted precisely over the game character in image
+1. Image 1 is the exact 32×32 final seated pose crop, magnified 16×. It is the only registration reference.
+Image 2 shows the desired rounded brim and matte cloth style only. The brown-haired woman looks RIGHT, up from
+a seated position. Her pale face is positioned LOW, logical x19–22, y25–30. Draw a smooth rounded hood
+wrapping the brown hair with an open crescent facing down and right: a cap over the head with broad side drape
+down behind her ear. The hood must be open at the right and bottom around her pale face. There is NO
+forward-pointing jaw flap at the bottom; the bottom right corner of the cloth ends behind the cheek at around
+x17–18. Preserve the bottom-space silhouette of her face. Align left and right cloth masses behind her
+vertical spear. The spear itself must be completely absent from this art, represented by a true alpha gap. The
+spearhead is centered x13 and y10–16. At y17–28 the shaft goes from x12 to x11. The foreground slit should be
+narrow and smooth, and the two opaque fabric masses should look like ONE rounded hood interrupted by that
+spear. No ragged edges, tails, or multiple points. One thin ink outline #1b1424, one broad flat solid fill
+#5c5466, one short #3a3440 fold low on the hood, one tiny muted #9a8fb0 glint near the crown. Clean hard pixel
+stairs on the same logical 32px grid. Transparent background, isolated single overlay only, no face, weapon,
+hair, body, text or decoration.
+```
+
+### Spearmaiden, уточнение прорези в кадре 3
+
+Входом был [первый проход кадра 3](_generated/camp_hat_sit_hood_spearmaiden_ready_pass1_rev3.png) вместе с позой кадра 3.
+
+```text
+Edit this single transparent pixel-art hood overlay. Preserve the cap’s outer rounded contour, the exact low
+right face opening, the lower hems and the two cloth colors and accent shapes. Change ONLY the transparent
+spear slit. Open the slit ALL THE WAY THROUGH THE TOP contour so the hood is now TWO COMPLETELY DISCONNECTED
+cloth panels, divided by true transparency. Erase the little bridge over the channel. The slit should be about
+3 logical pixels wide all the way from above the crown through y16 to clear the wide bright spear tip, about
+2–3 px wide below for the shaft. Its center slopes modestly LEFT going down, matching the spear reference in
+image 2. Maintain same profile and palette, one dark fold at back hem, one tiny pale glint on right crown. The
+original hero is for slit alignment only, output just the two cloth shapes on true transparent alpha. Do not
+draw any spear effect or weapon itself.
 ```

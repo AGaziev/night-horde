@@ -53,22 +53,36 @@ HORN_MOUNT = (
 )
 BERET = ("....#dbc#.", "...#bbbbb#", "..#bbaaab#", "..#aaa##a#", "...######.")
 
-# Rectangles fitted from the new ImageGen alpha to each hero's face and shoulders.
+# Registration of the three approved ImageGen silhouettes.
 HOOD_BOUNDS = {
     "ranger": (2, 8, 29, 31),
     "herald": (3, 6, 28, 31),
-    "base": (1, 6, 24, 31),
     "stormcaller": (1, 8, 31, 31),
-    "spearmaiden": (1, 10, 30, 30),
 }
 
 # Nudges from the measured top keep the opening on the face as the head tilts.
 HOOD_OFFSETS = {
     "ranger": ((2, 3), (0, 2), (0, 2), (-1, 1)),
     "herald": ((2, 4), (0, 2), (0, 2), (-2, 4)),
-    "smith": ((1, 4), (-1, 4), (-1, 4), (-1, 4)),
     "stormcaller": ((-1, 2), (-3, 2), (-3, 2), (-5, 2)),
-    "spearmaiden": ((-2, 1), (-3, 0), (-3, 0), (-1, -3)),
+}
+
+# Place the top-left of the redrawn alpha relative to the measured pose top.
+HOOD_ALPHA_OFFSETS = {
+    "smith": ((-14, -1), (-15, -1), (-15, -1), (-15, -1)),
+    "spearmaiden": ((-17, 1), (-18, -1), (-18, -1), (-16, -4)),
+}
+HOOD_VARIANTS = ("ranger", "herald", "base", "stormcaller", "spearmaiden")
+HOOD_PHASES = (0, 1, 1, 3)
+SMITH_HOOD_SIZE = {0: (24, 24), 1: (23, 20), 3: (23, 19)}
+# Width and height before registration, then the front panel's horizontal nudge.
+SPEAR_HOOD_FIT = {0: (26, 19, 1), 1: (26, 20, 2), 3: (26, 20, 2)}
+# Stray shadow-colored samples from partially covered pixels at a rim or glint.
+HOOD_SAMPLE_FIXES = {
+    ("ranger", 1): ((9, 29),),
+    ("ranger", 3): ((26, 19),),
+    ("stormcaller", 0): ((27, 15), (28, 15)),
+    ("spearmaiden", 1): ((5, 14), (22, 10)),
 }
 
 ART = {
@@ -128,20 +142,93 @@ def draw_cell(rows, swatches):
     return cell
 
 
-def load_hood(variant, palette):
-    source = Image.load(SOURCE / f"camp_hat_sit_hood_{variant}.png")
-    left, top, right, bottom = HOOD_BOUNDS[variant]
-    frames = []
-    # Breathing translates the same artwork by one pixel via the attachment point.
-    for phase in (0, 1, 1, 3):
-        row, col = divmod(phase, 2)
-        tile = source.crop(col * source.width // 2, row * source.height // 2,
-                           (col + 1) * source.width // 2, (row + 1) * source.height // 2)
-        art = sample(tile, right - left, bottom - top, palette=palette)
+def hood_tile(source, phase):
+    row, col = divmod(phase, 2)
+    return source.crop(col * source.width // 2, row * source.height // 2,
+                       (col + 1) * source.width // 2, (row + 1) * source.height // 2)
+
+
+def hood_cloth(shape, texture, width, height, palette):
+    """Keep approved coverage and edge ink, registering the new cloth within it."""
+    mask = sample(shape, width, height, palette=palette)
+    cloth = sample(texture, width, height, palette=palette)
+    fabric = palette[1:4]
+    for y in range(height):
+        for x in range(width):
+            original = mask.pixel(x, y)
+            if not original[3]:
+                continue
+            if original == INK and any(
+                not alpha(mask, x + dx, y + dy) for dx, dy in ((0, -1), (-1, 0), (1, 0), (0, 1))
+            ):
+                continue
+            color = cloth.pixel(x, y)
+            mask.set_pixel(x, y, color if color in fabric else palette[2])
+    return mask
+
+
+def spear_panels(art):
+    remaining = {(x, y) for y in range(art.height) for x in range(art.width) if alpha(art, x, y)}
+    panels = []
+    while remaining:
+        panel = [remaining.pop()]
+        for x, y in panel:
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    neighbor = (x + dx, y + dy)
+                    if neighbor in remaining:
+                        remaining.remove(neighbor)
+                        panel.append(neighbor)
+        if len(panel) > 1:
+            panels.append(panel)
+    if len(panels) != 2:
+        raise ValueError("Spearmaiden's hood needs two cloth panels divided by alpha")
+    return sorted(panels, key=lambda panel: min(x for x, _ in panel))
+
+
+def spearmaiden_hood(source, palette):
+    ready = Image.load(SOURCE / "camp_hat_sit_hood_spearmaiden_ready_rev3.png")
+    frames = {}
+    for phase, (width, height, front_nudge) in SPEAR_HOOD_FIT.items():
+        tile = ready if phase == 3 else hood_tile(source, phase)
+        art = sample(tile, width, height, palette=palette)
+        rear, front = spear_panels(art)
         cell = Image.blank(CELL, CELL)
-        cell.paste(art, left, top)
-        frames.append(cell)
+        # Both edges come from ImageGen. Register the panels across the pose's shaft.
+        for panel, left in ((rear, 1), (front, 1 + front_nudge)):
+            for x, y in panel:
+                cell.set_pixel(left + x, 8 + y, art.pixel(x, y))
+        frames[phase] = cell
     return frames
+
+
+def load_hood(variant, palette):
+    source = Image.load(SOURCE / f"camp_hat_sit_hood_{variant}_rev3.png")
+    frames = {}
+    if variant in HOOD_BOUNDS:
+        shape = Image.load(SOURCE / f"camp_hat_sit_hood_{variant}.png")
+        left, top, right, bottom = HOOD_BOUNDS[variant]
+        for phase in (0, 1, 3):
+            art = hood_cloth(hood_tile(shape, phase), hood_tile(source, phase),
+                             right - left, bottom - top, palette)
+            cell = Image.blank(CELL, CELL)
+            cell.paste(art, left, top)
+            frames[phase] = cell
+    elif variant == "base":
+        for phase, (width, height) in SMITH_HOOD_SIZE.items():
+            art = sample(hood_tile(source, phase), width, height, palette=palette)
+            cell = Image.blank(CELL, CELL)
+            cell.paste(art, 1, 6)
+            frames[phase] = cell
+    else:
+        frames = spearmaiden_hood(source, palette)
+    for phase, cell in frames.items():
+        for x, y in HOOD_SAMPLE_FIXES.get((variant, phase), ()):
+            if cell.pixel(x, y) != palette[1]:
+                raise ValueError(f"{variant}/{phase}: stale cloth pixel fix at {(x, y)}")
+            cell.set_pixel(x, y, palette[2])
+    # Breathing translates the same artwork by one pixel via the attachment point.
+    return [frames[phase] for phase in HOOD_PHASES]
 
 
 def save_strip(file, frames):
@@ -169,7 +256,7 @@ def make_hats():
                          for value in SPECS[name][2].split())
         if name == "hood":
             files[name].update(anchor=HOOD_ANCHOR, variants={})
-            for variant in HOOD_BOUNDS:
+            for variant in HOOD_VARIANTS:
                 file = files[name]["file"] if variant == "base" else f"{filename}_{variant}.png"
                 frames = load_hood(variant, (INK, *swatches))
                 save_strip(file, frames)
@@ -296,8 +383,17 @@ def make_placements(fit, heroes, hats):
             variant = "mount" if rule == "part" else "base"
             if name == "hood" and rule != "no":
                 variant = hero if hero != "smith" else "base"
-                points = [(x + dx, y + dy) for (x, y), (dx, dy) in
-                          zip((marks["top"] for marks in entry["frames"]), HOOD_OFFSETS[hero])]
+                tops = (marks["top"] for marks in entry["frames"])
+                if hero in HOOD_ALPHA_OFFSETS:
+                    points = []
+                    for (x, y), (dx, dy), art in zip(
+                        tops, HOOD_ALPHA_OFFSETS[hero], hats[name, variant]
+                    ):
+                        left, top, _, _ = art.alpha_bbox()
+                        points.append((x + dx - left + HOOD_ANCHOR[0],
+                                       y + dy - top + HOOD_ANCHOR[1]))
+                else:
+                    points = [(x + dx, y + dy) for (x, y), (dx, dy) in zip(tops, HOOD_OFFSETS[hero])]
                 place[hero][name] = {"rule": rule, "sheet": variant, "points": points}
                 continue
             points = []
