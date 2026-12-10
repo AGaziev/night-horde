@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { Room, Hub } from './game.js';
-import { ProgressStore, parseRecord, recordJson, emptyRecord, progressMsg, playerKey, sanitizeAch, mergeProgress } from './storage.js';
+import { ProgressStore, parseRecord, recordJson, emptyRecord, progressMsg, playerKey, sanitizeAch, mergeProgress, hatMsg, SCHEMA, BOARD_SCHEMA } from './storage.js';
 import { ACH_STATS, HEROES, MODES, mergeAchStats, heroBit } from '../public/shared/content.js';
 import { HATS, HAT_IDS, sanitizeHat, hatOwned, ownedHats, hatProgress, allHatsStats } from '../public/shared/hats.js';
 import { hatRunStats, hatTick, hatsOfRun, hatChatLine, lordSoloHp, LIVE_HATS } from './hats-run.js';
@@ -143,7 +143,7 @@ test('забег: Венец по доле урона, Рога с потолк�
 	assert.equal(hatRunStats({ ...room, mode: 'lunch', runLength: MODES.lunch.seconds }, room.heroes.get(2), true).cleanNight, 0);
 	assert.deepEqual([hatRunStats(room, room.heroes.get(2), false).cleanNight, hatRunStats(room, room.heroes.get(2), false).packFlawless], [0, 0]);
 	// One down anywhere spoils the banner for everyone; two heroes are not a pack; a catch-up hero does not count.
-	room.heroes.get(3).downsBy = { spit: 1 };
+	room.anyDown = true;
 	assert.equal(hatRunStats(room, room.heroes.get(1), true).packFlawless, 0);
 	const pair = fakeRoom([hero(1), hero(2), hero(3, { lateJoin: true })]);
 	assert.equal(hatRunStats(pair, pair.heroes.get(1), true).packFlawless, 0, 'two from the start + one catch-up');
@@ -215,7 +215,112 @@ test('настоящий забег: счётчики шапок идут в ach
 	assert.ok(sent.some((m) => m.t === 'chat' && /Капюшон жнеца: Аня/.test(m.m?.text)), 'one line in the room chat');
 });
 
-test('спрайты: шесть лент Codex 128×32 в манифесте, у каждого героя точки шапки на 5 кадров', () => {
+// --- CEO review of #381 ---
+
+test('Знамя: павший и вышедший герой всё равно портит его оставшимся, без падений трое получают', () => {
+	const run = (fall) => {
+		const sent = [];
+		const r = new Room(fall ? 'BANNF' : 'BANNO', (pid, msg) => sent.push(msg));
+		for (let p = 1; p <= 4; p++) r.addPlayer(p, 'P' + p, 'knight', null, null, null, null, {});
+		r.start();
+		if (fall) r.downHero(r.heroes.get(4), 'spit');
+		r.removePlayer(4); // leaves the run, fallen or not
+		assert.equal(r.heroes.size, 3);
+		r.finish(true, 1);
+		return sent.find((m) => m.t === 'over').stats.filter((s) => s.ach).map((s) => s.ach.packFlawless);
+	};
+	assert.deepEqual(run(true), [0, 0, 0], 'the fall is remembered after the fallen hero left');
+	assert.deepEqual(run(false), [1, 1, 1], 'three left without a fall: the banner');
+});
+
+test('повторный забег в той же комнате проверяет шапки по своим часам', () => {
+	const sent = [];
+	const r = new Room('HATAGAIN', (pid, msg) => sent.push(msg));
+	r.addPlayer(1, 'Аня', 'knight', null, null, null, null, { kills: 99_990 });
+	r.start();
+	r.time = 600; // a long first night: the next check would be at 601 s of its clock
+	hatTick(r);
+	r.finish(false, 0);
+	r.handle(1, { t: 'again' });
+	assert.equal(r.state, 'lobby');
+	r.start();
+	assert.equal(r.time, 0);
+	r.heroes.get(1).kills = 10;
+	r.time = 2;
+	hatTick(r);
+	assert.deepEqual(sent.filter((m) => m.t === 'hatOpen').map((m) => m.hat), ['hood'], 'opens at the threshold in the second run');
+});
+
+test('откат на сервер схемы 1: запись с шапками он только читает и не перезаписывает', async () => {
+	let now = 1_000_000;
+	const backend = stub({ [playerKey('42')]: JSON.stringify({ schema: 1, uid: '42', ach: { revives: 100 }, duos: [], migrated: true, runs: 3 }) });
+	const store = new ProgressStore({ backend, log: quiet, now: () => now });
+	await store.retain('42');
+	store.addRun('42', { ach: { kills: 7, cleanNight: 950, lordHeroes: heroBit('witch') } });
+	assert.equal(store.setHat('42', 'halo'), true);
+	now += 60_000;
+	store.tick();
+	await store.flush();
+	const saved = backend.data.get(playerKey('42'));
+	const obj = JSON.parse(saved);
+	// A schema-1 server drops unknown fields when it saves, so the object must carry a schema it does not write.
+	assert.equal(SCHEMA, 2);
+	assert.equal(obj.schema, 2);
+	assert.deepEqual([obj.hat, obj.ach.kills, obj.ach.cleanNight, obj.ach.lordHeroes], ['halo', 7, 950, heroBit('witch')]);
+	// The old server (main before #138) runs the same load as this one with SCHEMA = 1: `rec.schema > SCHEMA` → read-only.
+	// Its view of this object is what this store sees for an object one schema ahead: it is never written back.
+	const ahead = stub({ [playerKey('42')]: JSON.stringify({ ...obj, schema: SCHEMA + 1 }) });
+	const before = ahead.data.get(playerKey('42'));
+	const old = new ProgressStore({ backend: ahead, log: quiet, now: () => now });
+	assert.equal(await old.retain('42'), null, 'read-only: the player stays in the browser');
+	old.addRun('42', { ach: { wins: 1 } });
+	assert.equal(old.setHat('42', null), false);
+	now += 60_000;
+	old.tick();
+	await old.flush();
+	assert.equal(ahead.data.get(playerKey('42')), before, 'not a byte changed');
+	// The board did not change its shape and stays at schema 1 for older servers.
+	assert.equal(BOARD_SCHEMA, 1);
+	// And back on the new server the object of schema 2 reads with everything in it.
+	const back = new ProgressStore({ backend, log: quiet, now: () => now });
+	const rec = await back.retain('42');
+	assert.deepEqual([rec.hat, rec.ach.kills, rec.ach.cleanNight], ['halo', 7, 950]);
+});
+
+test('вход с UID: пока запись читается, браузеру не верят ни в шапке, ни в счётчиках', async () => {
+	let release;
+	const gate = new Promise((r) => { release = r; });
+	const data = new Map([[playerKey('42'), JSON.stringify({ schema: 1, uid: '42', ach: { revives: 100 }, duos: [], migrated: true, runs: 1 })]]);
+	const backend = { data, async get(key) { await gate; return data.get(key) ?? null; }, async put(key, text) { data.set(key, text); } };
+	const store = new ProgressStore({ backend, log: quiet });
+	const loaded = store.retain('42');
+	assert.equal(store.reading('42'), true);
+	const forged = { revives: 100, kills: 1e9, wins: 99, lordHeroes: ALL, packFlawless: 9, cleanNight: 1000, lordDmg: 1e9 };
+	// create/join: the browser's hat and totals are dropped while the object is read.
+	const join = hatMsg(store, '42', { t: 'join', code: 'X', hat: 'crown', ach: forged });
+	assert.deepEqual([join.msg.hat, join.msg.hatBase], [null, null]);
+	assert.match(hatMsg(store, '42', { t: 'hat', id: 'crown' }).err, /загружается/);
+	// A guest is not affected: its own browser totals, checked by the room.
+	assert.equal(hatMsg(store, null, { t: 'join', hat: 'halo', ach: { revives: 100 } }).msg.hatBase.revives, 100);
+	// The room: the member joined while reading cannot put on anything; the object comes in — the server totals decide.
+	const sent = [];
+	const r = new Room('HATUID', (pid, msg) => sent.push(msg));
+	r.addPlayer(1, 'Аня', 'knight', null, '42', null, join.msg.hat, join.msg.hatBase);
+	assert.equal(r.members.get(1).hat, null);
+	release();
+	await loaded;
+	assert.equal(store.reading('42'), false);
+	assert.equal(hatMsg(store, '42', { t: 'hat', id: 'crown' }).err, 'Эта шапка ещё не открыта');
+	const ok = hatMsg(store, '42', { t: 'hat', id: 'halo' });
+	assert.deepEqual([ok.msg.id, ok.changed], ['halo', true]);
+	r.setHatBase(1, store.record('42').hat, store.record('42').ach);
+	assert.equal(r.members.get(1).hat, 'halo');
+	assert.equal(r.members.get(1).hatBase.kills, 0, 'server totals, not the forged ones');
+	r.setHatBase(1, 'crown', store.record('42').ach);
+	assert.equal(r.members.get(1).hat, null, 'a hat the totals do not open is not put on');
+});
+
+test('спрайты: шесть лент Codex 256×64 (клетка 64²) в манифесте, у каждого героя точки шапки на 5 кадров', () => {
 	const manifest = JSON.parse(fs.readFileSync(new URL('../public/sprites/manifest.json', import.meta.url)));
 	for (const id of HAT_IDS) {
 		const m = manifest['hat_' + id];

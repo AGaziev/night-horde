@@ -831,6 +831,9 @@ export class Room {
 		this.runHeroes = new Map();
 		this.bossKills = 0;
 		this.bossChests = 0;
+		// #138: a new run checks hats on its own clock and starts with nobody fallen.
+		this.hatCheckT = 0;
+		this.anyDown = false;
 		if (this.isHorde) this.runLength = HORDE_SECONDS;
 		this.tscale = this.isHorde ? 1 : timeScale(this.runLength);
 		this.xpMul = this.isHorde ? 1 : MODES[this.mode].seconds === this.runLength ? MODES[this.mode].xpMul : this.tscale;
@@ -2365,6 +2368,19 @@ export class Room {
 
 	// The member joins at once; its hero drafts the catch-up levels outside the simulation, so the shared
 	// clock, enemies and the others' offers do not wait or change until it steps onto the field.
+	// #138: a portal user's object came in after the member joined (it was still being read): its totals and hat.
+	setHatBase(pid, hat, base) {
+		const m = this.members.get(pid);
+		if (!m) return;
+		m.hatBase = hatFields(null, base).hatBase;
+		if (this.state !== 'lobby' && this.state !== 'over') return;
+		const id = sanitizeHat(hat);
+		const next = id && m.hatBase && hatOwned(m.hatBase, id) ? id : null;
+		if (m.hat === next) return;
+		m.hat = next;
+		if (this.state === 'lobby') this.sendLobby();
+	}
+
 	beginLateJoin(pid, name, hero, unlocked = null, uid = null, cos = null, hat = null, hatBase = null) {
 		const error = this.lateJoinError(pid, uid);
 		if (error) return error;
@@ -5156,6 +5172,7 @@ export class Room {
 	countDown(h, from) {
 		const key = String(from ?? 'other').split(':')[0];
 		(h.downsBy ??= {})[key] = (h.downsBy[key] ?? 0) + 1;
+		this.anyDown = true; // #138: kept for the whole run, a fallen hero who leaves still spoils «Знамя стаи»
 	}
 
 	nearestEnemies(x, y, count, range) {

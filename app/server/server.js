@@ -11,7 +11,7 @@ import { readFeedback, saveFeedback } from './feedback.js';
 import { createLobbyInvites, inviteCapacity, inviteDelivery } from './lobby-invites.js';
 import { PROTO, clientProto } from './snapshot-codec.js';
 import { TICK_HZ, GAME_VERSION, MAX_PLAYERS } from '../public/shared/content.js';
-import { ProgressStore, vibeBackend, bitrixUid, progressMsg, unlockedOf, isoWeek, sanitizeAch } from './storage.js';
+import { ProgressStore, vibeBackend, bitrixUid, progressMsg, unlockedOf, isoWeek, hatMsg } from './storage.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.resolve(fileURLToPath(new URL('../public/', import.meta.url)));
@@ -125,6 +125,7 @@ function sendProgress(uid) {
 		if (s.uid !== uid) continue;
 		s.conn?.send(json, false);
 		syncUnlocked(s);
+		syncHat(s);
 	}
 }
 
@@ -258,20 +259,19 @@ function serverCos(s, msg) {
 	return { ...msg, cos: rec.cos };
 }
 
-// #138: the hat, like the look; a room also gets the totals it counts mid-run hat openings from (`hatBase`).
-// A portal user's come from the server object, a guest's from the browser (the same trust as the guest's look).
+// #138: the hat, like the look (rules in storage.js hatMsg); a room also gets the totals of mid-run hat openings.
 function serverHat(s, msg) {
-	const rec = s.uid && store.record(s.uid);
-	if (msg.t === 'hat') {
-		if (!rec) return msg;
-		if (!store.setHat(s.uid, msg.id ?? null)) {
-			s.conn?.send(JSON.stringify({ t: 'err', msg: 'Эта шапка ещё не открыта' }), false);
-			return null;
-		}
-		sendProgress(s.uid);
-		return { ...msg, id: rec.hat };
+	const r = hatMsg(store, s.uid, msg);
+	if (r.err) {
+		s.conn?.send(JSON.stringify({ t: 'err', msg: r.err }), false);
+		return null;
 	}
-	return rec ? { ...msg, hat: rec.hat, hatBase: rec.ach } : { ...msg, hatBase: sanitizeAch(msg.ach) };
+	if (r.changed) sendProgress(s.uid);
+	return r.msg;
+}
+function syncHat(s) {
+	const rec = store.record(s.uid);
+	if (rec) hub.players.get(s.pid)?.room?.setHatBase?.(s.pid, rec.hat, rec.ach);
 }
 
 function dispatch(s, msg) {

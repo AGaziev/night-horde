@@ -7,7 +7,11 @@ import { HEROES, DUOS, MODES, ACH_STATS, mergeAchStats, unlockAgg, unlockedHeroe
 import { sanitizeCosmetic, cosmeticOwned } from '../public/shared/cosmetics.js';
 import { sanitizeHat, hatOwned } from '../public/shared/hats.js';
 
-export const SCHEMA = 1;
+// Player objects. 2 (#138): hat counters and the chosen hat. A server of schema 1 drops unknown fields when it saves,
+// so it must not write these objects: it reads a newer schema as read-only (see load) and leaves the player in the browser.
+export const SCHEMA = 2;
+// The weekly board did not change: it stays readable and writable by older servers.
+export const BOARD_SCHEMA = 1;
 export const BASE_URL = 'https://vibecode.bitrix24.tech/v1';
 const REQ_TIMEOUT_MS = 10_000;
 
@@ -220,6 +224,11 @@ export class ProgressStore {
 		return this.players.get(uid)?.rec ?? null;
 	}
 
+	// #138: the object of a portal user is still being read; until then nothing the browser says about it is trusted.
+	reading(uid) {
+		return this.enabled && !!bitrixUid(uid) && !!this.players.get(uid)?.loading;
+	}
+
 	load(uid) {
 		const p = this.slot(uid);
 		if (p.rec) return Promise.resolve(p.rec);
@@ -404,7 +413,7 @@ export class ProgressStore {
 		}
 		const week = key.slice('leaderboard/week-'.length, -5);
 		const rows = this.boards.get(week)?.rows;
-		return rows ? JSON.stringify({ schema: SCHEMA, week, rows: Object.fromEntries(rows) }) : null;
+		return rows ? JSON.stringify({ schema: BOARD_SCHEMA, week, rows: Object.fromEntries(rows) }) : null;
 	}
 
 	write(key) {
@@ -484,6 +493,23 @@ export class ProgressStore {
 		const why = e?.name === 'TimeoutError' ? 'timeout' : e?.message ?? String(e);
 		this.log.warn?.(`[storage] ${kind} ${key} failed: ${why} (errors: read ${this.errors.read}, write ${this.errors.write})`);
 	}
+}
+
+// #138: what a session's hat message (`hat`, or the hat fields of `create`/`join`) turns into: {msg}, {err} or {msg, changed}.
+// A portal user's hat and totals come from the server object, a guest's from the browser (the same trust as the guest's
+// look). While a portal user's object is still being read the browser is not trusted either: no hat and no totals until
+// it comes in (server.js syncHat then hands them to the room).
+export function hatMsg(store, uid, msg) {
+	const rec = uid ? store.record(uid) : null;
+	const waiting = !rec && store.reading(uid);
+	if (msg.t === 'hat') {
+		if (waiting) return { err: 'Прогресс ещё загружается, попробуйте через пару секунд' };
+		if (!rec) return { msg };
+		if (!store.setHat(uid, msg.id ?? null)) return { err: 'Эта шапка ещё не открыта' };
+		return { msg: { ...msg, id: rec.hat }, changed: true };
+	}
+	if (waiting) return { msg: { ...msg, hat: null, hatBase: null } };
+	return { msg: rec ? { ...msg, hat: rec.hat, hatBase: rec.ach } : { ...msg, hatBase: sanitizeAch(msg.ach) } };
 }
 
 // `prog` to a client: whether the weekly board is on and, for a portal user whose object is read, the server totals.

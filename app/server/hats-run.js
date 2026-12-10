@@ -37,7 +37,7 @@ export function hatRunStats(room, h, win) {
 	}
 	const night = win && room.mode === 'night' && fullRun(room);
 	// A catch-up hero neither counts towards the three nor spoils the night, unless it fell itself.
-	const flawless = win && heroes.filter((o) => !o.lateJoin).length >= BANNER_PLAYERS && heroes.every((o) => !Object.keys(o.downsBy ?? {}).length);
+	const flawless = win && heroes.filter((o) => !o.lateJoin).length >= BANNER_PLAYERS && !room.anyDown;
 	return {
 		lordHeroes,
 		lordDmg: lordDamage(room, h),
