@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 
 sys.dont_write_bytecode = True
 from build_camp_ui_key import sample
-from build_hats138 import INK, SPECS, label
+from build_hats138 import FONT, INK, SPECS, label
 from build_sprites import Image
 
 
@@ -24,6 +24,7 @@ FRAMES = 4
 ANCHOR = (16, 30)
 HOOD_ANCHOR = (16, 11)
 HATS = ("banner", "crown", "feather", "halo", "hood", "horns")
+FONT["8"] = (7, 5, 7, 5, 7)
 
 RULES = {
     # Order is the same as HATS.
@@ -52,29 +53,22 @@ HORN_MOUNT = (
 )
 BERET = ("....#dbc#.", "...#bbbbb#", "..#bbaaab#", "..#aaa##a#", "...######.")
 
-# Approved alpha bounds in the 32×32 cell. Only the outer rectangle is used
-# for registration; the contour and openings come from each ImageGen frame.
+# Rectangles fitted from the new ImageGen alpha to each hero's face and shoulders.
 HOOD_BOUNDS = {
     "ranger": (2, 8, 29, 31),
-    "herald": (2, 8, 29, 31),
-    "base": (4, 8, 27, 31),
-    "stormcaller": (1, 7, 28, 31),
-    "spearmaiden": (2, 7, 27, 31),
-}
-
-# Stray alpha samples along the sides of the foreground spear opening.
-HOOD_ALPHA_CLEANUP = {
-    ("spearmaiden", 1): ((11, 21),),
-    ("spearmaiden", 2): ((8, 21), (7, 29)),
+    "herald": (3, 6, 28, 31),
+    "base": (1, 6, 24, 31),
+    "stormcaller": (1, 8, 31, 31),
+    "spearmaiden": (1, 10, 30, 30),
 }
 
 # Nudges from the measured top keep the opening on the face as the head tilts.
 HOOD_OFFSETS = {
-    "ranger": ((1, 2), (0, 0), (0, 0), (-1, -1)),
-    "herald": ((0, 2), (0, 0), (0, 0), (-1, 0)),
-    "smith": ((1, 1), (0, 0), (0, 0), (0, 0)),
-    "stormcaller": ((2, 1), (0, 0), (0, 0), (-2, 0)),
-    "spearmaiden": ((1, 1), (0, 0), (0, 0), (2, 0)),
+    "ranger": ((2, 3), (0, 2), (0, 2), (-1, 1)),
+    "herald": ((2, 4), (0, 2), (0, 2), (-2, 4)),
+    "smith": ((1, 4), (-1, 4), (-1, 4), (-1, 4)),
+    "stormcaller": ((-1, 2), (-3, 2), (-3, 2), (-5, 2)),
+    "spearmaiden": ((-2, 1), (-3, 0), (-3, 0), (-1, -3)),
 }
 
 ART = {
@@ -138,15 +132,14 @@ def load_hood(variant, palette):
     source = Image.load(SOURCE / f"camp_hat_sit_hood_{variant}.png")
     left, top, right, bottom = HOOD_BOUNDS[variant]
     frames = []
-    for phase in range(FRAMES):
+    # Breathing translates the same artwork by one pixel via the attachment point.
+    for phase in (0, 1, 1, 3):
         row, col = divmod(phase, 2)
         tile = source.crop(col * source.width // 2, row * source.height // 2,
                            (col + 1) * source.width // 2, (row + 1) * source.height // 2)
         art = sample(tile, right - left, bottom - top, palette=palette)
         cell = Image.blank(CELL, CELL)
         cell.paste(art, left, top)
-        for x, y in HOOD_ALPHA_CLEANUP.get((variant, phase), ()):
-            cell.set_pixel(x, y, (0, 0, 0, 0))
         frames.append(cell)
     return frames
 
@@ -445,34 +438,40 @@ def baseline_tiles(revision, pairs):
 
 
 def make_comparison(heroes, hats, metadata, revision):
-    pairs = [("witch", "crown"), ("alchemist", "crown")] + [(hero, "hood") for hero in heroes]
+    pairs = [(hero, "hood") for hero in ("smith", "ranger", "herald", "stormcaller", "spearmaiden")]
     before = baseline_tiles(revision, pairs)
     after = make_tiles(heroes, hats, metadata, pairs)
-    crop = (0, 6, 53, 56)  # Keep the head, shoulders and crossed-out slot marker.
-    width = (crop[2] - crop[0]) * 4
-    height = (crop[3] - crop[1]) * 4
+    crop = (0, 6, 48, 57)
+    crop_width, crop_height = crop[2] - crop[0], crop[3] - crop[1]
     caption = 146
-    group = FRAMES * width + GUTTER
-    comparison = Image.blank(caption + 2 * group, HEADER + len(pairs) * (height + GUTTER), BASE)
-    for index, (title, tiles) in enumerate((("BEFORE", before), ("AFTER", after))):
-        start = caption + index * group
-        label(comparison, title, start, GUTTER)
-        for phase in range(FRAMES):
-            x = start + phase * width
-            label(comparison, str(phase), x + width // 2, 30)
-            for row, (hero, hat) in enumerate(pairs):
-                y = HEADER + row * (height + GUTTER)
-                if index == phase == 0:
-                    label(comparison, hero.upper(), GUTTER, y + 24)
-                    label(comparison, hat.upper(), GUTTER, y + 43)
-                tile = tiles[hero, hat, phase].crop(*crop)
-                comparison.paste(tile.resize_nearest(width, height), x, y)
+    scales = (4, 8)
+    section_heights = [HEADER + len(pairs) * (crop_height * scale + GUTTER) for scale in scales]
+    canvas_width = caption + 2 * FRAMES * crop_width * max(scales) + 2 * GUTTER
+    comparison = Image.blank(canvas_width, sum(section_heights), BASE)
+    top = 0
+    for scale, section_height in zip(scales, section_heights):
+        width, height = crop_width * scale, crop_height * scale
+        group = FRAMES * width + GUTTER
+        label(comparison, f"{scale}X", GUTTER, top + GUTTER)
+        for index, (title, tiles) in enumerate((("BEFORE", before), ("AFTER", after))):
+            start = caption + index * group
+            label(comparison, title, start, top + GUTTER)
+            for phase in range(FRAMES):
+                x = start + phase * width
+                label(comparison, str(phase), x + width // 2, top + 30)
+                for row, (hero, hat) in enumerate(pairs):
+                    y = top + HEADER + row * (height + GUTTER)
+                    if index == phase == 0:
+                        label(comparison, hero.upper(), GUTTER, y + 24)
+                    tile = tiles[hero, hat, phase].crop(*crop)
+                    comparison.paste(tile.resize_nearest(width, height), x, y)
+        top += section_height
     comparison.save(SHOTS / "camp-hats-sit-fix.png", compress_level=6)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--compare", metavar="REVISION", help="make the 4x comparison against a Git revision")
+    parser.add_argument("--compare", metavar="REVISION", help="compare hoods at 4x and 8x against a Git revision")
     args = parser.parse_args()
     fit = json.loads((OUT / "hat-fit-sit.json").read_text())
     heroes = load_heroes(fit)
