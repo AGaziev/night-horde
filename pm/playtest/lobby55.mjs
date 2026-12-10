@@ -37,7 +37,7 @@ try {
 		step.lookToast = await tap('#lobby-cosmetics .hat-locked, #lobby-cosmetics [aria-disabled="true"], #lobby-cosmetics .cos-locked');
 		await shot(p, `${TAG}-${view}-look-toast`);
 		await wait(4500);
-		step.hatToast = await tap('#lobby-hats [data-hat="crown"]');
+		step.hatToast = await tap(`#lobby-hats [data-hat="${process.env.HAT || 'crown'}"]`);
 		if (step.hatToast) await shot(p, `${TAG}-${view}-hat-toast`);
 		await p.context().close();
 		// name in «Игроки» with tags: none / look / hat / both (an open look id read from the page)
