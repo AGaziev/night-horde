@@ -44,11 +44,11 @@ export function setupCircle({ net, shop, sound = null, toast = () => {}, me = ()
 		const open = $('circle-open');
 		open.hidden = !st.c.laid.length;
 		open.textContent = `Вскрыть (${st.c.laid.length})`;
-		// The rules live in the tooltip: the fire, the bundles and the buttons say the rest (DESIGN.md).
+		// The rules are behind «?» next to the title (index.html #circle-rules): the fire, the bundles and the buttons say
+		// the rest (DESIGN.md «Интерфейс без пояснений»).
 		const hint = $('circle-hint');
 		hint.textContent = '';
 		hint.hidden = true;
-		$('lobby-circle-title').title = 'Каждый, кто положил свёрток, выбирает одну вещь из любого свёртка круга; у хозяина ничего не пропадает. Свёртки дают будники: три печати — свёрток.';
 	}
 
 	function showPick() {

@@ -217,6 +217,41 @@ test('вещь из Круга для игрока портала, чья зап
 	assert.equal(store.bundleReceive('x', { r: 'soot', id: 's_owl' }, '2026-12-10'), false, 'not a portal id');
 });
 
+test('штатная остановка между вскрытием Круга и выдачей: в свежем чтении и расход, и вещь, ровно один раз', async () => {
+	let now = Date.UTC(2026, 11, 14, 12);
+	const backend = stub({ [playerKey('91')]: recordJson({ ...emptyRecord('91'), gift: 0, cases: 2 }) });
+	const store = new ProgressStore({ backend, log: quiet, now: () => now });
+	await store.retain('91');
+	// The same calls the server's bank makes (server.js bundleBank) for a portal player.
+	const bank = {
+		cases: (m) => store.record(m.uid)?.cases ?? 0,
+		state: (m) => store.bundleState(m.uid),
+		opened: (m) => store.bundleOpened(m.uid),
+		receive: (m, content, day, by) => store.bundleReceive(m.uid, content, day, by),
+	};
+	const hub = new Hub(() => {});
+	hub.bundles = bank;
+	hub.addPlayer(1, 'Аня', '91');
+	hub.handle(1, { t: 'create', hero: 'knight' });
+	const room = [...hub.rooms.values()][0];
+	room.circle.now = () => now;
+	hub.handle(1, { t: 'circle', op: 'put' });
+	hub.handle(1, { t: 'circle', op: 'open' });
+	const content = room.circle.open.bundles[0].content;
+	assert.equal(store.record('91').cases, 1, 'spent at the opening');
+	assert.equal(store.record('91').own.length, 0, 'the result still waits in the circle');
+	// SIGTERM: server.js runs hub.finishCircles() and then store.flush().
+	assert.equal(hub.finishCircles(), 1);
+	assert.equal(room.circle.open, null);
+	assert.equal(hub.finishCircles(), 0, 'a second stop closes nothing');
+	await store.flush(5_000);
+	const fresh = new ProgressStore({ backend, log: quiet, now: () => now });
+	const rec = await fresh.retain('91');
+	assert.equal(rec.cases, 1);
+	assert.deepEqual(rec.own, content.id ? [content.id] : []);
+	assert.equal(rec.jr.length, 1, 'one journal line: given exactly once');
+});
+
 test('отложенная выплата портала переживает уход сессии и применяется один раз после чтения', async () => {
 	let now = 1_000_000, down = true;
 	const backend = stub({ [playerKey('77')]: recordJson({ ...emptyRecord('77'), gift: 0, og: 50 }) });

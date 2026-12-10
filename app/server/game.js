@@ -7967,6 +7967,14 @@ export class Hub {
 		this.players.set(pid, { pid, name, uid, room: null });
 	}
 
+	// #432: the server stops (deploy): every open «Круг у костра» ends with the choices made so far and the defaults, so
+	// the spent bundles reach their owners' records before the last write. Returns how many circles were closed.
+	finishCircles() {
+		let n = 0;
+		for (const room of this.rooms.values()) if (room.circle?.open) { room.circle.finish(); n++; }
+		return n;
+	}
+
 	// Deploy check (/api/busy): rooms in a run and players in them, no names or codes.
 	busy() {
 		let playing = 0, players = 0, scheduled = 0;

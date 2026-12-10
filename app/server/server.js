@@ -815,6 +815,7 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
 	process.on(sig, async () => {
 		if (stopping) return;
 		stopping = true;
+		hub.finishCircles(); // #432: a bundle opened in the circle is written with its result, not only with its cost
 		await store.flush(5_000);
 		process.exit(0);
 	});

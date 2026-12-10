@@ -282,6 +282,23 @@ function budResults(bud, day, doc) {
 	return box;
 }
 
+// «?» with the rules: a <details> opens by touch, by Tab + Enter/Space and closes the same way. The scene is redrawn on
+// every circle update, so the open state and the focus of each tip survive the redraw.
+const tipState = new Map(); // key -> {open, focus}
+export function rulesTip(doc, key, label, text) {
+	const st = tipState.get(key) ?? { open: false, focus: false };
+	const d = mk(doc, 'details', 'rules-tip');
+	if (st.open) d.open = true;
+	const sum = mk(doc, 'summary', '', '?');
+	sum.setAttribute('aria-label', label);
+	d.append(sum, mk(doc, 'p', 'small', text));
+	d.addEventListener('toggle', () => tipState.set(key, { ...(tipState.get(key) ?? {}), open: d.open }));
+	sum.addEventListener('focus', () => tipState.set(key, { open: d.open, focus: true }));
+	sum.addEventListener('blur', () => tipState.set(key, { open: d.open, focus: false }));
+	if (st.focus) queueMicrotask(() => sum.isConnected && sum.focus());
+	return d;
+}
+
 // The opening scene: one bundle (alone) or the circle's bundles. Each bundle opens at once into its rarity — no drum,
 // no slow-down before a rare one (calm.md rule 6); prefers-reduced-motion shows the result at once.
 // bundles: [{name, content: {r, id|og}, mine, taken}], pick: null | {can(i), chosen, onPick(i), endsAt}.
@@ -338,8 +355,9 @@ export function renderScene(root, { title, bundles, pick = null, getName = () =>
 		fill.style.animationDuration = `${left}ms`;
 		bar.append(fill);
 		bar.setAttribute('aria-hidden', 'true');
-		const hint = mk(doc, 'p', 'muted small center', pick.chosen === null ? 'Выберите одну вещь' : 'Ждём остальных…');
-		hint.title = 'Из любого свёртка круга; у хозяина ничего не пропадает. Не успели — достанется своя.';
+		const hint = mk(doc, 'div', 'bscene-hint muted small');
+		hint.append(mk(doc, 'span', '', pick.chosen === null ? 'Выберите одну вещь' : 'Ждём остальных…'),
+			rulesTip(doc, 'circle-pick', 'Правила выбора', 'Можно взять вещь из любого свёртка круга — это копия, у хозяина ничего не пропадает. Не успели — достаётся вещь из своего свёртка.'));
 		panel.append(hint, bar);
 	}
 	if (onClose) {

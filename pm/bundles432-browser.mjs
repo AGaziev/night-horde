@@ -96,11 +96,37 @@ try {
 		await wait(300);
 		await b.evaluate(() => document.getElementById('lobby-circle').scrollIntoView({ block: 'center' }));
 		await shot(b, `${name}-circle`);
+		// CEO #382: the rules open by keyboard (Tab to «?», Enter / Space) and close the same way.
+		const tabTo = async (page, sel) => {
+			for (let k = 0; k < 60; k++) {
+				await page.keyboard.press('Tab');
+				if (await page.evaluate((s) => document.activeElement?.matches(s), sel)) return true;
+			}
+			return false;
+		};
+		assert.ok(await tabTo(b, '#circle-rules > summary'), 'lobby rules reachable by Tab');
+		await b.keyboard.press('Enter');
+		assert.equal(await b.evaluate(() => document.getElementById('circle-rules').open), true);
+		await b.evaluate(() => document.querySelector('#circle-rules > p').scrollIntoView({ block: 'center' }));
+		assert.equal(await b.evaluate(() => document.scrollingElement.scrollLeft), 0, 'the open tip adds no horizontal scroll');
+		await shot(b, `${name}-circle-rules`);
+		await b.keyboard.press('Space');
+		assert.equal(await b.evaluate(() => document.getElementById('circle-rules').open), false);
+		await b.click('#circle-rules > summary');
+		assert.equal(await b.evaluate(() => document.getElementById('circle-rules').open), true, 'opens by pointer / touch');
+		await b.click('#circle-rules > summary');
 		facts.push({ view: name, laid: await b.evaluate(() => [...document.querySelectorAll('.circle-bundle')].map((n) => n.textContent)) });
 		await b.click('#circle-open');
 		await a.waitForSelector('#bundle-scene[open] .bscene-pick');
 		await wait(1300);
 		await shot(a, `${name}-circle-pick`);
+		assert.ok(await tabTo(a, '#bundle-scene .rules-tip > summary'), 'pick rules reachable by Tab in the dialog');
+		await a.keyboard.press('Enter');
+		assert.equal(await a.evaluate(() => document.querySelector('#bundle-scene .rules-tip').open), true);
+		await shot(a, `${name}-circle-pick-rules`);
+		await a.keyboard.press('Enter');
+		assert.equal(await a.evaluate(() => document.querySelector('#bundle-scene .rules-tip').open), false);
+		assert.equal(await a.evaluate(() => document.activeElement?.matches('#bundle-scene .rules-tip > summary')), true, 'focus stays');
 		// Алан takes Вика's thing if he may, else his own; Вика takes her own.
 		const picked = await a.evaluate(() => {
 			const btns = [...document.querySelectorAll('#bundle-scene .bscene-card')].map((c) => ({ c, b: c.querySelector('.bscene-pick') }));

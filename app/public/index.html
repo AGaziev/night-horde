@@ -118,7 +118,13 @@
 			<h2>Игроки <span id="lobby-count" class="muted"></span></h2>
 			<ul id="lobby-players" class="player-list"></ul>
 			<section id="lobby-circle" class="lobby-circle" aria-labelledby="lobby-circle-title" hidden>
-				<h2 id="lobby-circle-title">Круг у костра</h2>
+				<div class="circle-head">
+					<h2 id="lobby-circle-title">Круг у костра</h2>
+					<details class="rules-tip" id="circle-rules">
+						<summary aria-label="Правила круга">?</summary>
+						<p class="small">Каждый, кто положил свёрток, выбирает одну вещь из любого свёртка круга — это копия, у хозяина ничего не пропадает. На выбор 15 с; не успели — достаётся вещь из своего свёртка. Свёртки дают будники: три печати — свёрток.</p>
+					</details>
+				</div>
 				<div class="circle-wrap">
 					<div id="circle-board" class="circle-bud"></div>
 					<div class="circle-fireside">
