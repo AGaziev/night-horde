@@ -1,0 +1,44 @@
+{
+  "ui_nameplate": {
+    "file": "ui_nameplate.png",
+    "cell": [
+      48,
+      16
+    ],
+    "frames": 2,
+    "slice": [
+      4,
+      8,
+      4,
+      8
+    ]
+  },
+  "ui_closeup": {
+    "file": "ui_closeup.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 1,
+    "slice": [
+      20,
+      20,
+      20,
+      20
+    ]
+  },
+  "ui_night": {
+    "file": "ui_night.png",
+    "cell": [
+      64,
+      24
+    ],
+    "frames": 3,
+    "slice": [
+      6,
+      12,
+      6,
+      12
+    ]
+  }
+}
