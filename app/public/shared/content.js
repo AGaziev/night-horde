@@ -1134,11 +1134,11 @@ export const DUOS = {
 	},
 	minefield: {
 		name: 'Минное поле', icon: '◈', parts: ['bomb', 'traps'], tags: ['fire', 'aoe', 'trap'],
-		desc: 'Капканы становятся минами, которые перезаряжаются',
+		desc: 'Капканы становятся перезаряжаемыми минами; босс на мине получает втрое, а кто обходит мины — ничего',
 		levels: [
-			{ dmg: 68, cd: 1.6, max: 5, radius: 80, kb: 0, recharge: 6, trigger: 26 },
-			{ dmg: 92, cd: 1.4, max: 6, radius: 90, kb: 0, recharge: 6, trigger: 28 },
-			{ dmg: 160, cd: 1.2, max: 8, radius: 100, kb: 0, recharge: 6, trigger: 30 },
+			{ dmg: 68, cd: 1.6, max: 5, radius: 80, kb: 0, recharge: 6, trigger: 26, bossMul: 3.5 },
+			{ dmg: 92, cd: 1.4, max: 6, radius: 90, kb: 0, recharge: 6, trigger: 28, bossMul: 3.5 },
+			{ dmg: 160, cd: 1.2, max: 8, radius: 100, kb: 0, recharge: 6, trigger: 30, bossMul: 3 },
 		],
 	},
 	icebomb: {
@@ -1202,7 +1202,7 @@ export const DUOS = {
 		levels: [
 			{ charges: 2, cd: 9, dmg: 30, atkCd: 2.2, wall: 3, pierce: 6, width: 18, speed: 700, kb: 60, ring: 8 },
 			{ charges: 2, cd: 8, dmg: 40, atkCd: 2.0, wall: 3, pierce: 8, width: 20, speed: 720, kb: 70, ring: 10 },
-			{ charges: 3, cd: 7, dmg: 37, atkCd: 1.8, wall: 4, pierce: 99, width: 22, speed: 760, kb: 80, ring: 12 },
+			{ charges: 3, cd: 7, dmg: 52, atkCd: 1.8, wall: 4, pierce: 99, width: 22, speed: 760, kb: 80, ring: 12 },
 		],
 	},
 	firewheel: {
@@ -1258,7 +1258,7 @@ export const DUOS = {
 		levels: [
 			{ dmg: 16, atkCd: 1.0, range: 150, arc: 150, back: 130, charges: 2, cd: 9, ripMul: 2, ripR: 160, kb: 80 },
 			{ dmg: 19, atkCd: 0.9, range: 160, arc: 160, back: 140, charges: 2, cd: 8, ripMul: 2, ripR: 170, kb: 80 },
-			{ dmg: 21, atkCd: 0.85, range: 175, arc: 170, back: 150, charges: 3, cd: 7, ripMul: 2.5, ripR: 180, kb: 90 },
+			{ dmg: 25, atkCd: 0.85, range: 175, arc: 170, back: 150, charges: 3, cd: 7, ripMul: 2.5, ripR: 180, kb: 90 },
 		],
 	},
 	rod: {
@@ -1297,7 +1297,7 @@ export const DUOS = {
 		levels: [
 			{ dmg: 36, cd: 1.6, max: 6, root: 1.4, radius: 30, waveR: 70, waveDmg: 51, slow: 0.4, slowDur: 2, freeze: 0.8 },
 			{ dmg: 56, cd: 1.4, max: 7, root: 1.5, radius: 31, waveR: 80, waveDmg: 58, slow: 0.4, slowDur: 2, freeze: 1.0 },
-			{ dmg: 68, cd: 1.2, max: 8, root: 1.7, radius: 32, waveR: 90, waveDmg: 63, slow: 0.45, slowDur: 2.2, freeze: 1.2 },
+			{ dmg: 86, cd: 1.2, max: 8, root: 1.7, radius: 32, waveR: 90, waveDmg: 80, slow: 0.45, slowDur: 2.2, freeze: 1.2 },
 		],
 	},
 	abatis: {

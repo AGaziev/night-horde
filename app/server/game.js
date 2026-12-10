@@ -4974,7 +4974,7 @@ export class Room {
 		for (const e of near) {
 			const rr = b.r + e.r * 0.5;
 			if (e.dead || e === b.skip || dist2(e.x, e.y, b.x, b.y) >= rr * rr) continue;
-			this.hurtEnemy(e, b.edmg, b.owner, b.src);
+			this.hurtEnemy(e, e.boss && b.bossMul ? b.edmg * b.bossMul : b.edmg, b.owner, b.src);
 			if (b.burn && !e.dead) this.burn(e, b.owner, b.edmg * b.burn.frac, b.burn.dur);
 			if (b.kb && !e.dead && !e.boss) this.knock(e, b.x, b.y, b.kb);
 		}
@@ -5281,6 +5281,18 @@ export class Room {
 		const key = String(from ?? 'other').split(':')[0];
 		(h.downsBy ??= {})[key] = (h.downsBy[key] ?? 0) + 1;
 		this.anyDown = true; // #138: kept for the whole run, a fallen hero who leaves still spoils «Знамя стаи»
+	}
+
+	// #168 «фокус» of a control duo: the boss within range — control does not hold him, so the strike goes there —
+	// otherwise the enemy nearest to the point.
+	focusEnemy(x, y, range) {
+		let best = null, bd = range * range;
+		for (const e of this.enemies) {
+			if (e.dead || !e.boss) continue;
+			const d = dist2(x, y, e.x, e.y);
+			if (d <= bd) { bd = d; best = e; }
+		}
+		return best ?? this.nearestEnemies(x, y, 1, range)[0] ?? null;
 	}
 
 	nearestEnemies(x, y, count, range) {
@@ -5648,7 +5660,7 @@ export class Room {
 				return;
 			}
 			case 'minefield':
-				this.layTrap(h, { kind: 1, r: L.trigger * areaMul, dmg, blastR: L.radius * areaMul, kb: L.kb, recharge: L.recharge, max: L.max, src, burn: MINE_BURN });
+				this.layTrap(h, { kind: 1, r: L.trigger * areaMul, dmg, blastR: L.radius * areaMul, kb: L.kb, recharge: L.recharge, max: L.max, src, burn: MINE_BURN, bossMul: L.bossMul });
 				w.t = L.cd * cdMul;
 				return;
 			case 'thunderslash': {
@@ -5960,7 +5972,7 @@ export class Room {
 				const across = Math.abs(ex * wave.dy - ey * wave.dx);
 				if (along < from - e.r || along > wave.distance + e.r || across > wave.width + e.r) continue;
 				wave.hit.add(e);
-				this.hurtEnemy(e, wave.dmg, wave.owner, wave.src);
+				this.hurtEnemy(e, wave.dmg * (e === wave.focus ? wave.focusMul : 1), wave.owner, wave.src);
 				if (e.dead) continue;
 				this.slowEnemy(e, wave.slow, wave.dur, wave.owner);
 				if (!e.boss && wave.freeze > 0) this.freeze(e, wave.freeze, wave.owner);
@@ -6003,8 +6015,10 @@ export class Room {
 		const hit = this.grid.query(h.x, h.y, r, []).filter((e) => !e.dead && dist2(e.x, e.y, h.x, h.y) <= r ** 2);
 		if (!hit.length) return false;
 		this.fx.push(['buildring', Math.round(h.x), Math.round(h.y), Math.round(r), 1]);
+		// #168 Звонкий бастион: the wave strikes its focus (a boss in the ring, else the nearest enemy) ×focusMul.
+		const focus = L.focusMul ? (hit.find((e) => e.boss) ?? hit.reduce((a, e) => (dist2(e.x, e.y, h.x, h.y) < dist2(a.x, a.y, h.x, h.y) ? e : a))) : null;
 		for (const e of hit) {
-			this.hurtEnemy(e, dmg, h, src);
+			this.hurtEnemy(e, dmg * (e === focus ? L.focusMul : 1), h, src);
 			if (e.dead) continue;
 			e.resonanceT = this.time + L.dur * h.mods.durMul;
 			e.resonancePower = L.resonance ?? 1;
@@ -6898,7 +6912,7 @@ export class Room {
 		const kind = o.kind ?? 0;
 		this.traps.push({
 			id: this.nextId++, owner: h, x, y, kind, r: o.r, dmg: o.dmg, root: o.root ?? 0, splash: o.splash ?? 0, src: o.src ? this.weaponSource(h, o.src) : o.src, shards: o.shards ?? false,
-			uses: o.uses, rootTargets: o.rootTargets ?? 1, blastR: o.blastR ?? 0, kb: o.kb ?? 0, recharge: o.recharge ?? 0, burn: o.burn ?? null, rearm: o.rearm ?? 0, life: o.life ?? Infinity, armT: this.time + TRAP_ARM, frost: o.frost ?? null,
+			uses: o.uses, rootTargets: o.rootTargets ?? 1, blastR: o.blastR ?? 0, kb: o.kb ?? 0, recharge: o.recharge ?? 0, burn: o.burn ?? null, bossMul: o.bossMul ?? 1, rearm: o.rearm ?? 0, life: o.life ?? Infinity, armT: this.time + TRAP_ARM, frost: o.frost ?? null,
 		});
 		if (o.max) {
 			const source = fieldSource(this.traps.at(-1).src);
@@ -7386,7 +7400,8 @@ export class Room {
 			}
 			if (t.kind === 1) {
 				// Mine: blast and recharge instead of vanishing.
-				this.explode({ x: t.x, y: t.y, r: t.blastR, pdmg: 0, edmg: t.dmg, owner: t.owner, kind: 5, src, kb: t.kb, burn: t.burn });
+				// #168 Минное поле: a boss in the blast takes the mine ×bossMul; everyone else — the plain blast.
+				this.explode({ x: t.x, y: t.y, r: t.blastR, pdmg: 0, edmg: t.dmg, owner: t.owner, kind: 5, src, kb: t.kb, burn: t.burn, bossMul: t.bossMul });
 				t.armT = this.time + t.recharge;
 				this.traps[j++] = t;
 				continue;
