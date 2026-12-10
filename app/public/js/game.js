@@ -669,14 +669,19 @@ export class Game {
 		this.markSentTm = null;
 	}
 
+	// #135: in the Horde heroes mark too (two or more of them); the director neither marks nor sees marks.
 	canMark() {
-		return this.running && this.ruleset !== HORDE_RULESET && !this.solo();
+		if (!this.running || this.isDirector()) return false;
+		if (this.ruleset !== HORDE_RULESET) return !this.solo();
+		const s = this.latest();
+		return (s ? s.p.length : this.count) >= 2;
 	}
 
 	// Marks alive at render time `tm` (server clock), for the arena, edge arrows and the radar.
 	liveMarks(tm = this.view.tm) {
 		const s = this.view.b || this.latest();
 		const out = [];
+		if (this.isDirector()) return out;
 		for (const row of s?.mk ?? EMPTY) {
 			if (!Array.isArray(row) || row.length < 6) continue;
 			const def = MARKS.list[row[1]];
@@ -720,7 +725,7 @@ export class Game {
 	takeMarkNews() {
 		const out = this.markNews;
 		this.markNews = [];
-		return out;
+		return this.isDirector() ? [] : out;
 	}
 
 	// Active peak at the render clock: {def, left} or null.

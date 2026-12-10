@@ -1003,8 +1003,13 @@ export class Room {
 	}
 
 	// #22 team mark: the server takes the hero position (never the client's) and keeps one mark per cooldown.
+	// #22/#135: marks need a team. In the Horde only heroes mark, and only when there are at least two of them.
+	marksOn() {
+		return this.isHorde ? this.heroes.size >= 2 : !this.isSolo();
+	}
+
 	onMark(pid, msg) {
-		if (this.state !== 'play' || this.isHorde || this.isSolo() || typeof msg.kind !== 'string') return;
+		if (this.state !== 'play' || !this.marksOn() || typeof msg.kind !== 'string') return;
 		const h = this.heroes.get(pid);
 		const kind = MARK_INDEX.get(msg.kind);
 		if (!h || kind === undefined || (h.mark && this.time < h.mark.ready)) return;
@@ -7592,7 +7597,7 @@ export class Room {
 		if (ev) msg.ev = ev;
 		// #22 team marks: [pid, kind, x, y, until, ready] while the mark or its cooldown lasts; room members only.
 		const mk = [];
-		for (const h of ps) {
+		if (this.marksOn()) for (const h of ps) {
 			const m = h.mark;
 			if (m && this.time < Math.max(m.until, m.ready)) mk.push([h.pid, m.kind, Math.round(m.x), Math.round(m.y), Math.round(m.until * 10) / 10, Math.ceil(m.ready * 10 - 1e-6) / 10]);
 		}
@@ -7617,17 +7622,29 @@ export class Room {
 		this.needKey ??= new Set();
 		const out = this.snapCodec.encode(msg);
 		let delta = null, key = null, plain = null;
+		// #135: the Horde director never receives the heroes' team marks. `mk` is a raw field, not a codec
+		// channel, so dropping it for one recipient leaves the shared delta state intact.
+		const hideFrom = this.isHorde && msg.mk ? this.directorPid : null;
+		const blind = hideFrom === null ? null : { msg: withoutMarks(msg), delta: null, key: null, plain: null };
 		for (const pid of this.members.keys()) {
 			if (this.daily && isLegacy(pid)) continue;
 			if (this.lateDrafts.has(pid)) continue;
+			const v = pid === hideFrom ? blind : null;
 			let json;
-			if (isLegacy(pid)) json = plain ??= JSON.stringify(legacySnapshot(msg));
-			else if (out.isKey || this.needKey.has(pid)) json = key ??= JSON.stringify({ ...out.key(), consumedAttacks: [...(this.consumedAttacks?.values() ?? [])] });
-			else json = delta ??= JSON.stringify(out.delta);
+			if (isLegacy(pid)) json = v ? (v.plain ??= JSON.stringify(legacySnapshot(v.msg))) : (plain ??= JSON.stringify(legacySnapshot(msg)));
+			else if (out.isKey || this.needKey.has(pid)) {
+				const make = () => ({ ...out.key(), consumedAttacks: [...(this.consumedAttacks?.values() ?? [])] });
+				json = v ? (v.key ??= JSON.stringify(withoutMarks(make()))) : (key ??= JSON.stringify(make()));
+			} else json = v ? (v.delta ??= JSON.stringify(withoutMarks(out.delta))) : (delta ??= JSON.stringify(out.delta));
 			this.needKey.delete(pid);
-			this.send(pid, msg, json);
+			this.send(pid, v ? v.msg : msg, json);
 		}
 	}
+}
+
+function withoutMarks(o) {
+	const { mk, ...rest } = o;
+	return rest;
 }
 
 // Lobby/rooms router. Knows nothing about transports: everything goes through send(pid, msg, json?).
