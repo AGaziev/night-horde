@@ -1,0 +1,206 @@
+{
+  "sign_clip": {
+    "file": "sign_clip.png",
+    "mask": "sign_clip_mask.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 1,
+    "fps": 0,
+    "kind": "sign",
+    "zoneShare": 0.521
+  },
+  "sign_inkwell": {
+    "file": "sign_inkwell.png",
+    "mask": "sign_inkwell_mask.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 1,
+    "fps": 0,
+    "kind": "sign",
+    "zoneShare": 0.482
+  },
+  "sign_horseshoe": {
+    "file": "sign_horseshoe.png",
+    "mask": "sign_horseshoe_mask.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 1,
+    "fps": 0,
+    "kind": "sign",
+    "zoneShare": 0.4964
+  },
+  "sign_hourglass": {
+    "file": "sign_hourglass.png",
+    "mask": "sign_hourglass_mask.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 1,
+    "fps": 0,
+    "kind": "sign",
+    "zoneShare": 0.5097
+  },
+  "plate_parchment": {
+    "file": "plate_parchment.png",
+    "mask": "plate_parchment_mask.png",
+    "cell": [
+      96,
+      48
+    ],
+    "frames": 1,
+    "fps": 0,
+    "kind": "plate",
+    "zoneShare": 0.2851,
+    "slice": 12
+  },
+  "plate_iron": {
+    "file": "plate_iron.png",
+    "mask": "plate_iron_mask.png",
+    "cell": [
+      96,
+      48
+    ],
+    "frames": 1,
+    "fps": 0,
+    "kind": "plate",
+    "zoneShare": 0.2993,
+    "slice": 12
+  },
+  "plate_stars": {
+    "file": "plate_stars.png",
+    "mask": "plate_stars_mask.png",
+    "cell": [
+      96,
+      48
+    ],
+    "frames": 1,
+    "fps": 0,
+    "kind": "plate",
+    "zoneShare": 0.2573,
+    "slice": 12
+  },
+  "plate_table": {
+    "file": "plate_table.png",
+    "mask": "plate_table_mask.png",
+    "cell": [
+      96,
+      48
+    ],
+    "frames": 1,
+    "fps": 0,
+    "kind": "plate",
+    "zoneShare": 0.4484,
+    "slice": 12
+  },
+  "plate_board": {
+    "file": "plate_board.png",
+    "mask": "plate_board_mask.png",
+    "cell": [
+      96,
+      48
+    ],
+    "frames": 1,
+    "fps": 0,
+    "kind": "plate",
+    "zoneShare": 0.5,
+    "slice": 12
+  },
+  "plate_dawn": {
+    "file": "plate_dawn.png",
+    "mask": "plate_dawn_mask.png",
+    "cell": [
+      96,
+      48
+    ],
+    "frames": 4,
+    "fps": 4,
+    "kind": "plate",
+    "zoneShare": 0.2898,
+    "slice": 12
+  },
+  "skin_knife_feather": {
+    "file": "skin_knife_feather.png",
+    "mask": "skin_knife_feather_mask.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 4,
+    "fps": 12,
+    "kind": "skin",
+    "zoneShare": 0.3675,
+    "base": "knife"
+  },
+  "skin_knife_office": {
+    "file": "skin_knife_office.png",
+    "mask": "skin_knife_office_mask.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 4,
+    "fps": 12,
+    "kind": "skin",
+    "zoneShare": 0.5368,
+    "base": "knife"
+  },
+  "skin_bolt_candle": {
+    "file": "skin_bolt_candle.png",
+    "mask": "skin_bolt_candle_mask.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 4,
+    "fps": 12,
+    "kind": "skin",
+    "zoneShare": 0.316,
+    "base": "bolt"
+  },
+  "skin_sickle_moon": {
+    "file": "skin_sickle_moon.png",
+    "mask": "skin_sickle_moon_mask.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 4,
+    "fps": 12,
+    "kind": "skin",
+    "zoneShare": 0.5792,
+    "base": "sickle"
+  },
+  "skin_spear_quill": {
+    "file": "skin_spear_quill.png",
+    "mask": "skin_spear_quill_mask.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 4,
+    "fps": 12,
+    "kind": "skin",
+    "zoneShare": 0.4576,
+    "base": "spear"
+  },
+  "skin_orbit_mug": {
+    "file": "skin_orbit_mug.png",
+    "mask": "skin_orbit_mug_mask.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 4,
+    "fps": 12,
+    "kind": "skin",
+    "zoneShare": 0.4925,
+    "base": "duo_iceblade"
+  }
+}
