@@ -75,8 +75,8 @@ try {
 			texts[file].seats = await p.evaluate(() => [...document.querySelectorAll('[data-camp-seat][data-name]')].map((n) => {
 				const img = n.querySelector('.camp-hero'), plate = n.querySelector('.camp-plate');
 				const r = img?.getBoundingClientRect(), q = plate?.getBoundingClientRect();
-				const k = img ? parseFloat(getComputedStyle(img).getPropertyValue('--k')) || 0 : 0;
-				return { name: n.dataset.name, w: Math.round(r?.width ?? 0), h: Math.round(r?.height ?? 0), body: Math.round((+img?.dataset.body || 0) * k),
+				const k = img && +img.style.getPropertyValue('--fh') ? r.height / +img.style.getPropertyValue('--fh') : 0;
+				return { name: n.dataset.name, w: Math.round(r?.width ?? 0), h: Math.round(r?.height ?? 0), k: Math.round(k * 100) / 100, body: Math.round((+img?.dataset.body || 0) * k),
 					cx: Math.round(r ? r.left + r.width / 2 : 0), plateDx: r && q ? Math.round(q.left + q.width / 2 - (r.left + r.width / 2)) : null };
 			}));
 			texts[file].fire = await p.evaluate(() => {
@@ -117,6 +117,43 @@ try {
 		if (await seat.count()) {
 			await seat.first().click();
 			await shot(A, '03-closeup-other');
+		}
+		// Check frames (#453 review): every hero sitting with a hat at ×3 (the resting frame), then every frame of the
+		// sitting sheet with the hat at ×2 — the hat must sit on the head in all of them.
+		if (viewport.width >= 1000) for (const [name, scale, all] of [['04-heroes-sit', 3, false], ['05-heroes-sit-frames', 2, true]]) {
+			await A.evaluate(async ({ scale, all }) => {
+				const { heroFigure } = await import('/js/camp.js');
+				const { HEROES } = await import('/shared/content.js');
+				const { HATS } = await import('/shared/hats.js');
+				const { sprites } = await import('/js/sprites.js');
+				const hats = Object.keys(HATS), colors = ['#4fc3f7', '#ff8a65', '#aed581', '#ba68c8', '#ffd54f', '#4db6ac', '#f06292', '#90a4ae'];
+				document.getElementById('check-sheet')?.remove();
+				const box = document.createElement('div');
+				box.id = 'check-sheet';
+				box.style.cssText = 'position:fixed;inset:0;z-index:999;background:#0c0f0d;display:grid;align-content:start;gap:4px;padding:8px;'
+					+ `grid-template-columns:repeat(${all ? 5 : 4},1fr);font:16px Georgia;color:#efe3cc`;
+				Object.keys(HEROES).forEach((hero, i) => {
+					const s = sprites.get('sit_' + hero);
+					const frames = all ? [...Array(s?.frames ?? 1).keys()] : [1];
+					for (const [j, hat] of (all ? [hats[i % hats.length]] : [hats[i % hats.length]]).entries()) {
+						if (all) { const l = document.createElement('div'); l.textContent = `${hero} · ${hat}`; l.style.alignSelf = 'center'; box.append(l); }
+						for (const k of frames) {
+							const fig = heroFigure(hero, colors[i], hat, new Map([[hero, k]]));
+							const cell = document.createElement('div');
+							cell.style.cssText = 'display:flex;flex-direction:column;align-items:center;justify-content:flex-end';
+							const img = new Image();
+							img.src = fig?.url ?? '';
+							img.style.cssText = `width:${(fig?.w ?? 0) * scale}px;height:${(fig?.h ?? 0) * scale}px;image-rendering:pixelated`;
+							cell.append(img);
+							if (!all) { const l = document.createElement('div'); l.textContent = `${hero} · ${hat}${s ? '' : ' · стоя'}`; cell.append(l); }
+							box.append(cell);
+						}
+						void j;
+					}
+				});
+				document.body.append(box);
+			}, { scale, all });
+			await shot(A, name);
 		}
 		for (const p of pages) await p.context().close();
 	}

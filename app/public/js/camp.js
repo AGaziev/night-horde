@@ -8,8 +8,8 @@ import { MAPS, DEFAULT_MAP } from '/shared/maps.js';
 
 import { shopItem } from '/shared/shop.js';
 import {
-	SEATS, SEAT_SPOTS, SEAT_GEOMETRY, PHONE_CELLS, FIRE_SPOT, seatPerspective, SHELF_NAMES, arrivals, nextSeated, plateOf, readyCount, scaleFor, seatLabel, seatScales, seatTable,
-	shelfOf, swipeDir, SEAT_PX, SEAT_PHONE_PX,
+	SEATS, SEAT_SPOTS, SEAT_GEOMETRY, SEAT_K, PHONE_CELLS, CAMP_FIRE, CAMP_FRAME, SHELF_NAMES, arrivals, nextSeated, plateOf,
+	readyCount, seatLabel, seatTable, shelfOf, swipeDir,
 } from '/shared/camp.js';
 import { sprites, blit } from './sprites.js';
 import { shopIcon } from './shop.js';
@@ -50,6 +50,13 @@ export function heroFigure(hero, color, hat, sit, doc = document) {
 	const drawHat = () => p && blit(ctx, hs, 0, x + p[0] - s.ax, y + p[1] - s.ay, 1, false);
 	if (hat === 'halo') drawHat();
 	blit(ctx, s, k, x, y, 1, false);
+	// A worn hat replaces the hero's own headgear: the sitting sheet of #452 carries its mask (camp-art.js).
+	const gear = hs && sprites.get(id)?.headgear;
+	if (gear && hat !== 'halo') {
+		ctx.globalCompositeOperation = 'destination-out';
+		ctx.drawImage(gear, k * s.cw, 0, s.cw, s.ch, x - s.ax, y - s.ay, s.cw, s.ch);
+		ctx.globalCompositeOperation = 'source-over';
+	}
 	if (hat !== 'halo') drawHat();
 	const { data, width, height } = ctx.getImageData(0, 0, c.width, c.height);
 	let x0 = width, y0 = height, x1 = -1, y1 = -1;
@@ -70,21 +77,22 @@ export function heroFigure(hero, color, hat, sit, doc = document) {
 	out.getContext('2d').drawImage(c, x - half, y0, w, h, 0, 0, w, h);
 	// The head line for the strip of heads: the body's hat point (not the halo's, which floats above), else the upper third.
 	const hp = s.hat?.[k] ?? s.hat?.[0];
-	const fig = { url: out.toDataURL(), w, h, head: Math.min(h, Math.round(hp ? y + hp[1] - s.ay - y0 + 12 : h * 0.35)),
+	// ax, ay — the ground point (the sheet's anchor) in the cropped figure: CSS stands it on the place.
+	const fig = { url: out.toDataURL(), w, h, ax: half, ay: y - y0, head: Math.min(h, Math.round(hp ? y + hp[1] - s.ay - y0 + 12 : h * 0.35)),
 		body: hp ? s.ay - hp[1] : h };
 	figures.set(key, fig);
 	return fig;
 }
 
-// Whole multiples of the art for each place the figure is shown, by the body (feet to crown, without the hat): a place
-// at the fire (112 / 76 px), the closeup (264 / 124). Places share one multiple, the smallest (seatScales), so a hero
-// with a tall hat or a sitting one never stands out larger or smaller than the others.
+// Whole multiples only, the same for every hero (A-Lobby): ×2 at the fire, ×1 on a phone, ×3 / ×2 in the closeup.
+// The figure is placed by its ground point (the anchor of the sheet), so a hat never moves the hero.
 function setScales(img, fig) {
-	const b = fig.body || fig.h;
-	img.style.setProperty('--k-seat', scaleFor(b, SEAT_PX));
-	img.style.setProperty('--k-phone', scaleFor(b, SEAT_PHONE_PX));
-	img.style.setProperty('--k-cu', scaleFor(b, 264));
-	img.style.setProperty('--k-cu-phone', scaleFor(b, 124));
+	img.style.setProperty('--k-seat', SEAT_K.wide);
+	img.style.setProperty('--k-phone', SEAT_K.phone);
+	img.style.setProperty('--k-cu', SEAT_K.closeup);
+	img.style.setProperty('--k-cu-phone', SEAT_K.closeupPhone);
+	img.style.setProperty('--fax', fig.ax ?? fig.w / 2);
+	img.style.setProperty('--fay', fig.ay ?? fig.h);
 }
 
 function figureImg(doc, fig, cls) {
@@ -151,34 +159,23 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 	const reduced = win.matchMedia?.('(prefers-reduced-motion: reduce)');
 	let sit = new Map();
 	let last = null, me = null, selected = null, known = null, focus = false;
-	// The fire in the middle of the ellipse. Codex's big fire (#452, ui_fire in ui_key.json) replaces the small campfire
-	// as soon as it is listed: the sheet, its cells and frames come from the key, shown at the multiple of the heroes.
+	// The scene is the 1280×800 frame of A-Lobby; a narrower window shrinks it whole, a wider one centres it.
+	const fit = () => root?.style?.setProperty?.('--frame-k', Math.min(1, (win.innerWidth || CAMP_FRAME.w) / CAMP_FRAME.w));
+	win.addEventListener?.('resize', fit);
+	fit();
+	// The campfire of the frame A-Lobby: a 96×96 box at a fixed spot, the strip of 4 frames ×2.
 	const fire = doc.querySelector?.('#camp-scene .camp-fire');
-	fire?.style.setProperty('--fire-x', FIRE_SPOT[0]);
-	fire?.style.setProperty('--fire-y', FIRE_SPOT[1]);
-	function fireSheet(e) {
-		if (!fire || !e || typeof e.file !== 'string' || !Array.isArray(e.cell)) return;
-		const k = 2, n = Math.max(1, e.frames | 0), [cw, ch] = e.cell;
-		const [, ay] = Array.isArray(e.anchor) ? e.anchor : [cw / 2, ch - 1];
-		fire.style.setProperty('--fire-url', `url("/sprites/${e.file}")`);
-		fire.style.setProperty('--fire-w', `${cw * k}px`);
-		fire.style.setProperty('--fire-h', `${ch * k}px`);
-		fire.style.setProperty('--fire-strip', `${-cw * k * n}px`);
-		fire.style.setProperty('--fire-drop', `${(ch - 1 - ay) * k}px`);
-		fire.style.setProperty('--fire-n', n);
-		fire.style.setProperty('--fire-t', `${n / Math.max(1, e.fps || 8)}s`);
-	}
+	fire?.style.setProperty('--fire-left', `${CAMP_FIRE.left}px`);
+	fire?.style.setProperty('--fire-top', `${CAMP_FIRE.top}px`);
 	const seatNodes = [];
 	for (let i = 0; i < SEATS; i++) {
 		const n = mk(doc, 'button', 'camp-seat');
 		n.type = 'button';
 		n.dataset.campSeat = String(i);
-		const g = SEAT_GEOMETRY[i], view = seatPerspective(g.depth);
-		n.style.setProperty('--x', g.x);
-		n.style.setProperty('--y', g.y);
-		n.style.setProperty('--z', Math.round(g.depth * 10));
-		n.style.setProperty('--p', view.scale);
-		n.style.setProperty('--lit', view.light);
+		const g = SEAT_GEOMETRY[i];
+		n.style.setProperty('--x', `${g.x}px`);
+		n.style.setProperty('--y', `${g.y}px`);
+		n.style.setProperty('--z', Math.round(g.y / 50)); // lower on the screen — in front (under the plates, z 30)
 		n.style.setProperty('--face', g.face);
 		n.style.setProperty('--pr', PHONE_CELLS[i][0]);
 		n.style.setProperty('--pc', PHONE_CELLS[i][1]);
@@ -320,6 +317,10 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 		const torch = mk(doc, 'span', 'camp-torch' + (p.ready ? ' on' : ''));
 		torch.setAttribute('aria-hidden', 'true');
 		plateRow.append(torch, plateNode(doc, p, mine));
+		// The sign hangs above the top of the figure (a tall hat lifts it), never lower than its row of the frame.
+		const fay = fig.style?.getPropertyValue?.('--fay');
+		if (fay) n.style.setProperty('--fay', fay);
+		else n.style.removeProperty?.('--fay');
 		n.append(signNode(doc, p, 32), body, mk(doc, 'span', 'camp-ring'), plateRow);
 	}
 
@@ -444,12 +445,6 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 			setFocus(false);
 		}
 		table.forEach((p, i) => drawSeat(seatNodes[i], p, p && fresh.has(p.pid)));
-		const heroes = seatNodes.map((n) => n.querySelector?.('.camp-hero:not([hidden])')).filter(Boolean);
-		const k = seatScales(heroes.map((img) => +img.dataset.body));
-		for (const img of heroes) {
-			if (k.seat) img.style.setProperty('--k-seat', k.seat);
-			if (k.phone) img.style.setProperty('--k-phone', k.phone);
-		}
 		const pick = selected ?? me;
 		drawCloseup(table.find((p) => p?.pid === pick) ?? table.find((p) => p?.pid === me) ?? null);
 		drawConds();
@@ -479,9 +474,8 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 			const text = bubbleText(m.text.trim());
 			note.textContent = text;
 			note.hidden = false;
-			note.style.setProperty('--x', SEAT_SPOTS[at][0]);
-			note.style.setProperty('--y', SEAT_SPOTS[at][1]);
-			note.style.setProperty('--p', seatPerspective(SEAT_GEOMETRY[at].depth).scale);
+			note.style.setProperty('--x', `${SEAT_SPOTS[at][0]}px`);
+			note.style.setProperty('--y', `${SEAT_SPOTS[at][1]}px`);
 			note.dataset.seat = String(at);
 			note.title = `${m.name ?? ''}: ${text}`;
 			win.clearTimeout(api.noteTimer);
@@ -498,7 +492,6 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 	};
 	sprites.whenReady(() => { if (last) draw(); });
 	Promise.resolve(art).then((a) => {
-		fireSheet(a?.key?.ui_fire);
 		if (a?.sit?.size) {
 			sit = a.sit;
 			figures.clear();

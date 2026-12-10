@@ -11,34 +11,21 @@ export const SEATS = MAX_PLAYERS;
 export const SHELF = Object.freeze(['hat', 'sign', 'weapon', 'plate', 'set']);
 export const SHELF_NAMES = Object.freeze({ hat: 'Шапка', sign: 'Знак', weapon: 'Облик оружия', plate: 'Табличка', set: 'Набор' });
 
-// The fire and the places around it on a wide screen, in per cent of the scene: eight places on an ellipse round the
-// fire, two behind it, two in front and two on each side (angles from straight behind, clockwise), so no place hides
-// the fire and the neighbours on a side keep a hero's height between them. `depth` 0 — the far side (smaller and darker),
-// 1 — the near side; `face` −1 — the place is right of the fire and the hero turns to it (sheets look right).
-export const FIRE_SPOT = Object.freeze([50, 55]);
-export const SEAT_ELLIPSE = Object.freeze([40, 35]);
-const SEAT_ANGLES = [20, 55, 125, 160, 200, 235, 305, 340];
-const [RX, RY] = SEAT_ELLIPSE;
-export const SEAT_GEOMETRY = Object.freeze(Array.from({ length: SEATS }, (_, i) => {
-	const a = (SEAT_ANGLES[i] * Math.PI) / 180;
-	const x = FIRE_SPOT[0] + RX * Math.sin(a), y = FIRE_SPOT[1] - RY * Math.cos(a);
-	return Object.freeze({
-		x: Math.round(x * 10) / 10,
-		y: Math.round(y * 10) / 10,
-		depth: Math.round(((1 - Math.cos(a)) / 2) * 100) / 100,
-		face: x > FIRE_SPOT[0] ? -1 : 1,
-	});
-}));
+// The camp on a wide screen exactly as the frame A-Lobby of the design system (#449), in its CSS px of 1280×800: the
+// point of each place is the middle of its block, 160 wide, the block starts 150 above it; the hero stands on the
+// ground point 24 above (`GROUND`). Upper arc behind the fire, lower arc in front of it. The fire is a 96×96 box.
+// Heroes right of the fire turn to it (`face` −1: the sheets look right).
+export const CAMP_FRAME = Object.freeze({ w: 1280, h: 800 });
+export const CAMP_FIRE = Object.freeze({ left: 362, top: 380, size: 96 });
+export const GROUND = 24;
+const POINTS = [[170, 350], [310, 262], [510, 262], [650, 350], [120, 548], [300, 596], [520, 596], [700, 548]];
+const FIRE_X = CAMP_FIRE.left + CAMP_FIRE.size / 2;
+export const SEAT_GEOMETRY = Object.freeze(POINTS.map(([x, y]) => Object.freeze({ x, y, face: x > FIRE_X ? -1 : 1 })));
 export const SEAT_SPOTS = Object.freeze(SEAT_GEOMETRY.map((g) => Object.freeze([g.x, g.y])));
-// Perspective of a place: the size of the hero (far 0.88 … near 1.12 of the common multiple) and its light
-// (far 0.72 … near 1.08: the near ones catch the fire).
-export const seatPerspective = (depth) => ({
-	scale: Math.round((0.88 + 0.24 * depth) * 100) / 100,
-	light: Math.round((0.72 + 0.36 * depth) * 100) / 100,
-});
-// On a phone the places stand on a 3×3 grid round the fire in the middle cell: [row, column] per place, the same order
-// round the fire as on the wide screen.
-export const PHONE_CELLS = Object.freeze([[1, 2], [1, 3], [2, 3], [3, 3], [3, 2], [3, 1], [2, 1], [1, 1]].map(Object.freeze));
+// Whole multiples only: heroes at the fire ×2 on a wide screen, ×1 on a phone; the closeup ×3 / ×2.
+export const SEAT_K = Object.freeze({ wide: 2, phone: 1, closeup: 3, closeupPhone: 2 });
+// On a phone the places stand on a 4×2 grid, the same order (A-PhoneLobby): [row, column] per place.
+export const PHONE_CELLS = Object.freeze(Array.from({ length: SEATS }, (_, i) => Object.freeze([i < 4 ? 1 : 2, (i % 4) + 1])));
 
 const validSeat = (s) => Number.isInteger(s) && s >= 0 && s < SEATS;
 
@@ -143,15 +130,3 @@ export function arrivals(known, players) {
 	return out;
 }
 
-// Whole multiples of the art for a figure `h` art pixels tall to reach about `target` CSS pixels.
-export const scaleFor = (h, target) => Math.max(1, Math.floor(target / Math.max(1, h)));
-// Height of a figure at a place at the fire: wide screen and phone.
-export const SEAT_PX = 112, SEAT_PHONE_PX = 76;
-
-// One multiple for every place at the fire: the smallest of the bodies present (feet to crown, art px), so a hero with a
-// tall hat or a sitting one never looks larger or smaller than the others. null — nobody to measure.
-export function seatScales(bodies) {
-	const list = (Array.isArray(bodies) ? bodies : []).filter((b) => b > 0);
-	const at = (px) => (list.length ? Math.min(...list.map((b) => scaleFor(b, px))) : null);
-	return { seat: at(SEAT_PX), phone: at(SEAT_PHONE_PX) };
-}

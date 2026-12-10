@@ -45,6 +45,8 @@ export function sitFromAtlas(ui, anchors) {
 		if (Array.isArray(sit.anchor)) entry.anchor = sit.anchor;
 		if (sit.fps) entry.fps = sit.fps;
 		if (Array.isArray(anchors?.[hero])) entry.hat = anchors[hero];
+		// The hero's own headgear (hat, hood, helmet) as a mask strip: erased when the player wears a hat (camp.js).
+		if (sit.headgear) entry.headgear = `${hero}_sit_headgear.png`;
 		entry.pose = Array.isArray(sit.loop) && Number.isInteger(sit.loop[0]) ? sit.loop[0] : 0;
 		out[hero] = entry;
 	}
@@ -114,7 +116,9 @@ export async function loadCampArt({ doc = document, sprites = null, fetchFn = fe
 		await Promise.all(Object.entries(sheets).map(async ([hero, entry]) => {
 			try {
 				const m = { anchor: [entry.cell[0] / 2, entry.cell[1] - 2], ...entry };
-				sprites.map.set('sit_' + hero, await sprites.decode('sit_' + hero, m, BASE + entry.file, entry.mask ? BASE + entry.mask : null));
+				const sheet = await sprites.decode('sit_' + hero, m, BASE + entry.file, entry.mask ? BASE + entry.mask : null);
+				if (entry.headgear) sheet.headgear = await loadImage(BASE + entry.headgear).catch(() => null);
+				sprites.map.set('sit_' + hero, sheet);
 				sit.set(hero, Math.min(Math.max(0, entry.pose | 0), Math.max(1, entry.frames | 0) - 1));
 			} catch {
 				// No sitting pose: the hero stands at the fire.

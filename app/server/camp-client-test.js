@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import zlib from 'node:zlib';
 import { test } from 'node:test';
 import {
 	SEATS, SHELF, SEAT_SPOTS, seatTable, shelfOf, plateOf, readyCount, seatLabel, nextSeated, swipeDir, arrivals,
-	scaleFor, seatScales, SEAT_GEOMETRY, SEAT_ELLIPSE, FIRE_SPOT, PHONE_CELLS, seatPerspective,
+	SEAT_GEOMETRY, SEAT_K, CAMP_FIRE, CAMP_FRAME, GROUND, PHONE_CELLS,
 } from '../public/shared/camp.js';
 import { MAX_PLAYERS, HEROES } from '../public/shared/content.js';
 
@@ -15,6 +16,32 @@ const { sheetVars, sitSheets, sitFromAtlas, UI_SCALE } = await import('data:text
 const html = read('../public/index.html');
 const css = read('../public/camp.css').replace(/\/\*[\s\S]*?\*\//g, '');
 const key = JSON.parse(read('../public/sprites/ui_key.json'));
+
+// Minimal decoder for 8-bit RGBA, non-interlaced PNG.
+function decodePng(buf) {
+	assert.equal(buf.toString('latin1', 1, 4), 'PNG');
+	let pos = 8, width = 0, height = 0;
+	const idat = [];
+	while (pos < buf.length) {
+		const len = buf.readUInt32BE(pos), kind = buf.toString('latin1', pos + 4, pos + 8), data = buf.subarray(pos + 8, pos + 8 + len);
+		if (kind === 'IHDR') {
+			width = data.readUInt32BE(0); height = data.readUInt32BE(4);
+			assert.deepEqual([data[8], data[9], data[12]], [8, 6, 0], 'RGBA 8 bit, not interlaced');
+		} else if (kind === 'IDAT') idat.push(data);
+		pos += 12 + len;
+	}
+	const raw = zlib.inflateSync(Buffer.concat(idat)), stride = width * 4, px = Buffer.alloc(stride * height);
+	for (let y = 0; y < height; y++) {
+		const f = raw[y * (stride + 1)], row = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1)), o = y * stride;
+		for (let x = 0; x < stride; x++) {
+			const a = x >= 4 ? px[o + x - 4] : 0, b = y ? px[o - stride + x] : 0, c = x >= 4 && y ? px[o - stride + x - 4] : 0;
+			const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+			const pred = [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][f];
+			px[o + x] = (row[x] + pred) & 255;
+		}
+	}
+	return { width, height, px };
+}
 
 const P = (pid, seat, extra = {}) => ({ pid, name: 'P' + pid, hero: 'knight', ready: false, seat, ...extra });
 
@@ -32,26 +59,28 @@ test('eight places, one per player; the server seat wins, the rest fill free pla
 	assert.deepEqual(seatTable(null), Array(SEATS).fill(null));
 });
 
-test('places stand on an ellipse round the fire, turned to it, far ones smaller and darker', () => {
-	const [fx, fy] = FIRE_SPOT;
+test('places stand where the frame A-Lobby puts them, turned to the fire; the phone grid is 4×2', () => {
+	// The points of the design system's generator (#449, pm/design/system/frames/A-Lobby.png), CSS px of 1280×800.
+	assert.deepEqual(SEAT_SPOTS.map((p) => [...p]),
+		[[170, 350], [310, 262], [510, 262], [650, 350], [120, 548], [300, 596], [520, 596], [700, 548]]);
+	assert.deepEqual({ ...CAMP_FIRE }, { left: 362, top: 380, size: 96 });
+	assert.deepEqual({ ...CAMP_FRAME }, { w: 1280, h: 800 });
+	assert.equal(GROUND, 24);
+	const fx = CAMP_FIRE.left + CAMP_FIRE.size / 2;
 	for (const [i, g] of SEAT_GEOMETRY.entries()) {
-		assert.ok(g.x > 5 && g.x < 95 && g.y > 15 && g.y < 90, `place ${i} inside the scene`);
-		const nx = (g.x - fx) / SEAT_ELLIPSE[0], ny = (g.y - fy) / SEAT_ELLIPSE[1];
-		assert.ok(Math.abs(nx * nx + ny * ny - 1) < 0.02, `place ${i} on the ellipse`);
 		assert.equal(g.face, g.x > fx ? -1 : 1, `place ${i} turned to the fire`);
-		assert.ok(Math.abs(g.x - fx) > 10, `place ${i} does not hide the fire`);
+		// The block of a place (160 wide, from y−150 to the plate) stays left of the closeup (x 820) and inside the frame.
+		assert.ok(g.x - 80 >= 0 && g.x + 80 <= 820 && g.y - 150 >= 96 && g.y + 40 <= 680, `place ${i} inside the scene`);
+		for (const [j, o] of SEAT_GEOMETRY.entries()) {
+			if (j <= i) continue;
+			assert.ok(Math.abs(g.x - o.x) >= 140 || Math.abs(g.y - o.y) >= 48, `places ${i} and ${j} do not overlap`);
+		}
 	}
-	const far = seatPerspective(0), near = seatPerspective(1);
-	assert.ok(far.scale < 1 && near.scale > 1 && near.scale / far.scale < 1.4, 'a little smaller, not another size');
-	assert.ok(far.light < 1 && near.light > 1);
-	// Depth follows the height on the screen: lower places are nearer.
-	const byY = [...SEAT_GEOMETRY].sort((a, b) => a.y - b.y);
-	for (let i = 1; i < byY.length; i++) assert.ok(byY[i].depth >= byY[i - 1].depth);
-	// Phone: the eight cells round the middle one, where the fire is.
+	// Whole multiples only, the same for every hero.
+	for (const k of Object.values(SEAT_K)) assert.ok(Number.isInteger(k) && k >= 1);
 	const cells = PHONE_CELLS.map(([r, c]) => `${r},${c}`);
 	assert.equal(new Set(cells).size, SEATS);
-	assert.ok(!cells.includes('2,2'));
-	assert.ok(PHONE_CELLS.every(([r, c]) => r >= 1 && r <= 3 && c >= 1 && c <= 3));
+	assert.ok(PHONE_CELLS.every(([r, c]) => r >= 1 && r <= 2 && c >= 1 && c <= 4));
 });
 
 test('the shelf always has five sockets in order; empty ones stay', () => {
@@ -151,14 +180,26 @@ test('the sitting poses of #452 come from ui.json and hat-anchors-sit.json witho
 	assert.deepEqual(sitFromAtlas({ other: {} }, anchors), {});
 });
 
-test('every place at the fire shares one whole multiple', () => {
-	assert.equal(scaleFor(50, 112), 2);
-	assert.equal(scaleFor(500, 112), 1, 'never below 1');
-	// Standing bodies of ~44 art px give ×2; a sitting one of 34 alone would give ×3 — together they stay ×2.
-	assert.deepEqual(seatScales([44, 46]), { seat: 2, phone: 1 });
-	assert.deepEqual(seatScales([34, 36]), { seat: 3, phone: 2 });
-	assert.deepEqual(seatScales([34, 44]), { seat: 2, phone: 1 });
-	assert.deepEqual(seatScales([NaN, 0]), { seat: null, phone: null });
+test('a worn hat sits on the head of every sitting hero in every frame (#453: «шапки летают»)', () => {
+	const ui = JSON.parse(read('../public/sprites/ui.json'));
+	const anchors = JSON.parse(read('../public/sprites/hat-anchors-sit.json'));
+	const sheets = sitFromAtlas(ui, anchors);
+	for (const hero of Object.keys(HEROES)) {
+		const e = sheets[hero];
+		assert.ok(e, hero);
+		const { width, px } = decodePng(fs.readFileSync(new URL('../public/sprites/' + e.file, import.meta.url)));
+		// The hero's own headgear is erased under a worn hat (camp.js); the point must stand on what is left.
+		const gear = e.headgear ? decodePng(fs.readFileSync(new URL('../public/sprites/' + e.headgear, import.meta.url))).px : null;
+		const solid = (x, y) => x >= 0 && y >= 0 && y < e.cell[1] && px[(y * width + x) * 4 + 3] > 127 && !(gear && gear[(y * width + x) * 4 + 3] > 127);
+		for (let k = 0; k < e.frames; k++) {
+			const [hx, hy] = e.hat[k];
+			const ox = k * e.cell[0];
+			// The head is right under the point (within 2 px down, 2 px aside): the hat does not hang in the air.
+			let touch = false;
+			for (let dy = 0; dy <= 2 && !touch; dy++) for (let dx = -2; dx <= 2 && !touch; dx++) touch = solid(ox + hx + dx, hy + dy);
+			assert.ok(touch, `${hero} frame ${k}: the hat point [${hx}, ${hy}] hangs in the air`);
+		}
+	}
 });
 
 test('the lobby markup keeps every control and adds the camp', () => {
@@ -193,9 +234,9 @@ test('camp CSS: own font, pixel art at whole sizes, readable text, phone targets
 		for (const one of sel.split(',')) assert.match(one.trim(), /#screen-lobby\.camp|^:root/, `scoped: ${one.trim()}`);
 	}
 	const phone = css.slice(css.indexOf('@media (max-width: 560px), (max-height: 500px)'));
-	assert.match(phone, /\.camp-seat \{[^}]*min-height: 44px/);
+	assert.match(phone, /\.camp-seat \{[^}]*height: 116px/);
 	assert.match(phone, /\.camp-socket \{ width: 44px; height: 44px; \}/);
-	assert.match(phone, /\.camp-bottom \{ position: sticky; bottom: 0;/);
+	assert.match(phone, /\.camp-bottom \{ position: sticky;[^}]*bottom: 0;/);
 });
 
 console.log('Camp lobby (#453): seats, shelf, swipe, art key, markup and CSS: OK');
