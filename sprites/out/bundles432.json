@@ -1,0 +1,25 @@
+{
+  "file": "bundles432.png",
+  "cell": [
+    32,
+    32
+  ],
+  "order": [
+    "bundle:0",
+    "bundle:1",
+    "bundle:2",
+    "bundle:3",
+    "seal:soot",
+    "seal:candle",
+    "seal:flame",
+    "seal:star",
+    "flame:soot",
+    "flame:candle",
+    "flame:flame",
+    "flame:star",
+    "tablet:open",
+    "tablet:done",
+    "candle:off",
+    "candle:on"
+  ]
+}

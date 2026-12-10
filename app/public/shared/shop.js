@@ -1,40 +1,39 @@
-// #139: «Лавка Свечника». Огарки (🕯) are earned by every ordinary run and spent only on looks of a player's line:
-// a title, a sign before the name and a plate behind the line. Nothing here touches strength, balance or player colours.
-// Prices and the formula are the team_gamedesign decision (Issue #139, design comment): one average run ≈ 25 🕯.
+// #139/#432: «Лавка Свечника». Things of a player's line — a nickname («прозвище») after the name, a sign before it and
+// a plate behind the line — come only from the Candler's bundles (bundles.js); nothing is bought directly. Огарки (🕯)
+// are earned by ordinary runs and buy bundles. Nothing here touches strength, balance or player colours.
+// Rarities are the team_gamedesign decision #432 §1.1: the old prices 40–60 → Копоть, 100–150 → Свеча, 300 → Звезда.
+// Пламя is kept for the weapon looks (#426); until they come it is empty and its weight goes to the rarity below.
 
 export const SHOP_SLOTS = Object.freeze(['title', 'sign', 'plate']);
-export const SLOT_NAMES = Object.freeze({ title: 'Титул', sign: 'Знак', plate: 'Табличка' });
+export const SLOT_NAMES = Object.freeze({ title: 'Прозвище', sign: 'Знак', plate: 'Табличка' });
 
-const item = (slot, id, name, price, text, extra = {}) => Object.freeze({ id, slot, name, price, text, ...extra });
+const item = (slot, id, name, rarity, text, extra = {}) => Object.freeze({ id, slot, name, rarity, text, ...extra });
 
-// Order inside a slot is the shelf order (cheap first).
+// Order inside a slot is the shelf order (common first).
 export const SHOP_ITEMS = Object.freeze([
-	item('title', 't_midnight', 'Полуночник', 40, 'Для тех, кто играет, когда все ушли'),
-	item('title', 't_lunch', 'Обеденный герой', 40, 'Десять минут — и снова за работу'),
-	item('title', 't_window', 'Свет в окне', 60, 'Последним гасит лампу в офисе'),
-	item('title', 't_sleepy', 'Сонный, но живой', 60, 'Дожил до рассвета на одном кофе'),
-	item('title', 't_coffee', 'Кофе и клинок', 60, 'Для тех, кто приходит с кружкой'),
-	item('title', 't_clover', 'Тот, кто взял Клевер', 100, 'Удача — тоже навык'),
-	item('title', 't_dawnfive', 'Без пяти рассвет', 100, 'Всегда на волоске, всегда успевает'),
-	item('title', 't_master', 'Хозяин ночи', 300, 'Ночь знает его по имени', { legend: true }),
-	item('sign', 's_candle', 'Свеча', 40, 'Тихий свет до утра', { cell: 'sign:candle' }),
-	item('sign', 's_key', 'Ключ', 60, 'Открывает любые двери склепа', { cell: 'sign:key' }),
-	item('sign', 's_owl', 'Сова', 100, 'Не спит, пока не рассветёт', { cell: 'sign:owl' }),
-	item('sign', 's_moon', 'Месяц', 100, 'Ночной знак тех, кто дежурит', { cell: 'sign:moon' }),
-	item('sign', 's_mug', 'Кружка', 100, 'Пар над кружкой — лучший оберег', { cell: 'sign:mug' }),
-	item('sign', 's_lantern', 'Фонарь-череп', 150, 'Светит тем, кто не боится', { cell: 'sign:lantern' }),
-	item('sign', 's_raven', 'Ворон', 300, 'Взмахивает крыльями у вашего имени', { cell: 'sign:raven0', cell2: 'sign:raven1', legend: true }),
-	item('plate', 'p_parchment', 'Пергамент', 60, 'Старая бумага летописца'),
-	item('plate', 'p_iron', 'Кованое железо', 100, 'Полосы и заклёпки'),
-	item('plate', 'p_stars', 'Звёздная ночь', 150, 'Ясное небо над ордой'),
-	item('plate', 'p_dawn', 'Рассветная', 300, 'Медленный восход за вашим именем', { legend: true }),
-]);
-
-// Future goods of the same shelf (#140, #141): shown with a price, not sold yet.
-export const SHOP_SOON = Object.freeze([
-	Object.freeze({ id: 'soon_weapon', name: 'Скин оружия', price: 125, text: 'Новый вид любимого оружия — Issue #140' }),
-	Object.freeze({ id: 'soon_hero', name: 'Скин героя', price: 200, text: 'Новый облик героя в бою — Issue #141' }),
-	Object.freeze({ id: 'soon_legend', name: 'Легендарный скин героя', price: 300, text: 'С особой анимацией — Issue #141' }),
+	item('title', 't_midnight', 'Полуночник', 'soot', 'Для тех, кто играет, когда все ушли'),
+	item('title', 't_lunch', 'Обеденный герой', 'soot', 'Десять минут — и снова за работу'),
+	item('title', 't_window', 'Свет в окне', 'soot', 'Последним гасит лампу в офисе'),
+	item('title', 't_sleepy', 'Сонный, но живой', 'soot', 'Дожил до рассвета на одном кофе'),
+	item('title', 't_coffee', 'Кофе и клинок', 'soot', 'Для тех, кто приходит с кружкой'),
+	item('title', 't_onemore', 'Ещё один забег', 'soot', 'Говорит это каждый обед'),
+	item('title', 't_standup', 'После планёрки', 'soot', 'Приходит в лобби с блокнотом'),
+	item('title', 't_friday', 'Пятничный', 'soot', 'Неделя закрыта — ночь открыта'),
+	item('title', 't_afterlunch', 'Отвечу после обеда', 'soot', 'Статус «не беспокоить» на десять минут'),
+	item('title', 't_clover', 'Тот, кто взял Клевер', 'candle', 'Удача — тоже навык'),
+	item('title', 't_dawnfive', 'Без пяти рассвет', 'candle', 'Всегда на волоске, всегда успевает'),
+	item('title', 't_master', 'Хозяин ночи', 'star', 'Ночь знает его по имени', { legend: true }),
+	item('sign', 's_candle', 'Свеча', 'soot', 'Тихий свет до утра', { cell: 'sign:candle' }),
+	item('sign', 's_key', 'Ключ', 'soot', 'Открывает любые двери склепа', { cell: 'sign:key' }),
+	item('sign', 's_owl', 'Сова', 'candle', 'Не спит, пока не рассветёт', { cell: 'sign:owl' }),
+	item('sign', 's_moon', 'Месяц', 'candle', 'Ночной знак тех, кто дежурит', { cell: 'sign:moon' }),
+	item('sign', 's_mug', 'Кружка', 'candle', 'Пар над кружкой — лучший оберег', { cell: 'sign:mug' }),
+	item('sign', 's_lantern', 'Фонарь-череп', 'candle', 'Светит тем, кто не боится', { cell: 'sign:lantern' }),
+	item('sign', 's_raven', 'Ворон', 'star', 'Взмахивает крыльями у вашего имени', { cell: 'sign:raven0', cell2: 'sign:raven1', legend: true }),
+	item('plate', 'p_parchment', 'Пергамент', 'soot', 'Старая бумага летописца'),
+	item('plate', 'p_iron', 'Кованое железо', 'candle', 'Полосы и заклёпки'),
+	item('plate', 'p_stars', 'Звёздная ночь', 'candle', 'Ясное небо над ордой'),
+	item('plate', 'p_dawn', 'Рассветная', 'star', 'Медленный восход за вашим именем', { legend: true }),
 ]);
 
 const BY_ID = new Map(SHOP_ITEMS.map((it) => [it.id, it]));
@@ -57,21 +56,8 @@ export function sanitizeWear(wear, own = null) {
 }
 export const wearEmpty = (w) => !w || SHOP_SLOTS.every((s) => !w[s]);
 
-// UTC date «2026-12-10»: the day of «Товар дня» and of the daily challenge payout.
+// UTC date «2026-12-10»: the day of the weekday board, of the daily cap of огарки and of the daily challenge payout.
 export const utcDay = (now = Date.now()) => new Date(now).toISOString().slice(0, 10);
-
-// «Товар дня»: one catalog item at −25%, the same for everyone (FNV-1a of the UTC date).
-export const DEAL_OFF = 0.25;
-export function dealFor(day) {
-	let h = 2166136261;
-	for (const ch of String(day)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
-	return SHOP_ITEMS[h % SHOP_ITEMS.length].id;
-}
-export function priceOf(id, day = utcDay()) {
-	const it = shopItem(id);
-	if (!it) return null;
-	return it.id === dealFor(day) ? Math.round(it.price * (1 - DEAL_OFF)) : it.price;
-}
 
 // Russian plural of «огарок»: 1 огарок, 2 огарка, 5 огарков.
 export function ogWord(n) {
@@ -81,29 +67,15 @@ export function ogWord(n) {
 
 export const SHOP_ERRORS = Object.freeze({
 	funds: 'Не хватает огарков',
-	owned: 'Это уже куплено',
-	item: 'Такого товара нет',
+	item: 'Такой вещи нет',
 	run: 'Лавка открыта в меню и лобби, не в забеге',
-	wear: 'Сначала купите этот товар',
-	goal: 'Такую цель выбрать нельзя',
-	wait: 'Кошелёк ещё загружается — попробуйте через секунду',
+	wear: 'Эта вещь ещё не выпала из свёртка',
+	cases: 'Свёртков нет — их дают будники',
+	swap: 'Замена на сегодня уже использована',
+	circle: 'Свёрток лежит у костра — вскройте его там или заберите',
+	wait: 'Лавка ещё загружается — попробуйте через секунду',
 });
 export const shopError = (code, need = 0) => (code === 'funds' && need > 0 ? `Не хватает ${need} 🕯` : SHOP_ERRORS[code] ?? 'Не получилось');
-
-// One purchase on a wallet {og, own, wear}: the same rules for the server (portal) and the browser (guest).
-// Returns {ok, price} and changes the wallet, or {code, need} and leaves it as it was. A bought item is worn at once.
-export function buyItem(w, id, day = utcDay()) {
-	const it = shopItem(id);
-	if (!it) return { code: 'item' };
-	if (w.own.includes(it.id)) return { code: 'owned' };
-	const price = priceOf(it.id, day);
-	if (w.og < price) return { code: 'funds', need: price - w.og };
-	w.og -= price;
-	w.own.push(it.id);
-	w.wear = { ...w.wear, [it.slot]: it.id };
-	if (w.goal === it.id) w.goal = null;
-	return { ok: true, price };
-}
 
 // Put on (id) or take off (null) an owned item of a slot.
 export function wearItem(w, slot, id) {
@@ -118,13 +90,13 @@ export function wearItem(w, slot, id) {
 	return { ok: true };
 }
 
-export function setGoalItem(w, id) {
-	if (id === null || id === undefined) {
-		w.goal = null;
-		return { ok: true };
-	}
-	const it = shopItem(id);
-	if (!it || w.own.includes(it.id)) return { code: 'goal' };
-	w.goal = it.id;
-	return { ok: true };
+// #432: огарки a day (UTC) — one cap for all runs of the day, the «Печать дня» included (будники v3 §3.4). A refund for
+// a bundle when everything is collected is outside it. Returns how many of n are paid and moves w.ogDay.
+export const OG_DAY_CAP = 60;
+export function payDay(w, n, day) {
+	const used = w.ogDay?.day === day ? Math.max(0, w.ogDay.n | 0) : 0;
+	const paid = Math.max(0, Math.min(Math.max(0, n | 0), OG_DAY_CAP - used));
+	w.ogDay = { day, n: used + paid };
+	return paid;
 }
+export const sanitizeOgDay = (v) => (v && typeof v === 'object' && /^\d{4}-\d{2}-\d{2}$/.test(String(v.day)) ? { day: v.day, n: Math.max(0, Math.min(OG_DAY_CAP, Math.floor(+v.n) || 0)) } : null);

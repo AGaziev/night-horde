@@ -885,6 +885,36 @@ export class Sound {
 		if (v) this.thump(v.out, v.t, 220, 120, 0.09, 0.6);
 	}
 
+	// #432 свёртки (design #139 §4.1, §13): a seal pressed on a closed weekday task, a bundle laid at the fire, and the
+	// opening — the twine burns (thump + band hiss), the wax melts with one bell per rarity, Звезда plays the legendary.
+	budSeal() {
+		if (!this.ready()) return;
+		const v = this.voice('bud', 0.14, 0, 0, 0.8);
+		if (!v) return;
+		this.bell(v.out, v.t, 77, 0.6, 0.45);
+		this.thump(v.out, v.t + 0.02, 160, 90, 0.1, 0.4);
+		this.send(v, 0.3);
+	}
+
+	bundlePut() {
+		if (!this.ready()) return;
+		const v = this.voice('bundle-put', 0.08, 0, 0, 0.3);
+		if (v) this.hiss(v.out, v.t, 'lowpass', 400, 400, 1, 0.15, 0.4);
+	}
+
+	bundleOpen(rarities = ['soot']) {
+		if (!this.ready()) return;
+		const v = this.voice('bundle', 0.22, 0, 0, 2.2);
+		if (!v) return;
+		this.thump(v.out, v.t, 140, 70, 0.14, 0.5);
+		this.hiss(v.out, v.t, 'bandpass', 1200, 3500, 2, 0.7, 0.25);
+		const midi = { soot: 69, candle: 77, flame: 84, star: 91 };
+		[...new Set(rarities)].forEach((r, i) => this.bell(v.out, v.t + 0.3 + i * 0.08, midi[r] ?? 69, 0.8, 0.4));
+		this.thump(v.out, v.t + 1.0, 200, 120, 0.08, 0.3);
+		this.send(v, 0.5);
+		if (rarities.includes('star')) setTimeout(() => this.legendary(), 1600);
+	}
+
 	// Per-snapshot hook: crystal pickups, new puddles and music intensity.
 	readSnapshot(game) {
 		const snap = game.latest();

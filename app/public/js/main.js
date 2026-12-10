@@ -20,6 +20,7 @@ import { renderHats, hatTag, renderHatCard } from './hats.js';
 import { HATS, hatOwned, sanitizeHat, allHatsStats } from '/shared/hats.js';
 import { setupChat } from './chat.js';
 import { setupShop, decorateName, renderOgBlock } from './shop.js';
+import { setupCircle } from './circle.js';
 import { ChatBubbles } from './chat-bubbles.js';
 import { setupHeroStories } from './hero-stories.js';
 import { HORDE_RULESET, HORDE_SECONDS } from '/shared/horde-content.js';
@@ -137,7 +138,10 @@ const state = {
 };
 
 // #139 «Лавка Свечника»: the wallet (server for a portal user, this browser for a guest), the shop and the worn items.
-const shop = setupShop({ net, store, sound, toast: (text, kind) => ui.toast(text, kind), getName: () => state.name, inRun: () => ui.screen === 'game' || ui.screen === 'late' });
+const shop = setupShop({ net, store, sound, toast: (text, kind) => ui.toast(text, kind), getName: () => state.name, inRun: () => ui.screen === 'game' || ui.screen === 'late', inCircle: () => circle?.inCircle() ?? false });
+// #432 «Круг у костра»: the board and the circle of bundles in the lobby.
+const circle = setupCircle({ net, shop, sound, toast: (text, kind) => ui.toast(text, kind), me: () => state.me, getName: () => state.name });
+net.on('opened', (msg) => shop.opened(msg));
 ui.wearLine = (name, wear, line) => decorateName(name, wear, line);
 ui.ogBlock = (root, msg) => {
 	const view = msg.ogView;
@@ -145,11 +149,12 @@ ui.ogBlock = (root, msg) => {
 	// The results are redrawn on resize: the block keeps its animation and sound to the first show.
 	if (root.dataset.run === key && !root.hidden) return;
 	root.dataset.run = key;
-	renderOgBlock(root, view?.og, { balance: view?.balance ?? null, goal: shop.goal(), day: shop.day(), onShop: () => shop.open(), sound });
+	renderOgBlock(root, view?.og, { balance: view?.balance ?? null, bud: view?.bud ?? null, day: shop.day(), onShop: () => shop.open('counter'), sound });
 };
 
 function goMenu() {
 	lobbyInvites.update(null);
+	circle.leave();
 	chat.join(null);
 	chatBubbles.setRoom(null);
 	heroStories.close();
@@ -322,6 +327,7 @@ net.on('lobby', (msg) => {
 	sound.setMode('lobby');
 	state.myReady = ui.renderLobby(msg, state.me);
 	lobbyInvites.update(msg, state.me);
+	circle.lobby(msg);
 	const mine = (msg.players || []).find((p) => p.pid === state.me);
 	if (mine && HEROES[mine.hero]) {
 		state.hero = mine.hero;

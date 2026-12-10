@@ -39,6 +39,7 @@ import { HordeMode } from './horde-mode.js';
 import { HORDE_ARENA, HORDE_LIMITS, HORDE_MAX_HEROES, HORDE_RULESET, HORDE_SECONDS, HORDE_BOSS_AT, HORDE_BOSS_TYPE, HORDE_COMBAT, clampHordePosition } from '../public/shared/horde-content.js';
 import { sanitizeCosmetic } from '../public/shared/cosmetics.js';
 import { sanitizeWear } from '../public/shared/shop.js';
+import { Circle } from './circle.js';
 import { runOgarki, hordeOgarki } from './wallet.js';
 import { sanitizeHat, hatOwned } from '../public/shared/hats.js';
 import { lordSoloHp, hatRunStats, hatTick, hatsOfRun, hatChatLine } from './hats-run.js';
@@ -350,6 +351,7 @@ export class Room {
 	constructor(code, send) {
 		this.code = code;
 		this.send = send;
+		this.circle = new Circle(this); // #432 «Круг у костра»; the Hub hands it the bank of bundles
 		this.mode = DEFAULT_MODE;
 		this.map = DEFAULT_MAP; // lobby choice of the host (Issue #34)
 		this.runMap = DEFAULT_MAP; // the map of the current run: fixed at start, the Daily always runs on the default field
@@ -478,6 +480,7 @@ export class Room {
 		this.sendLobby();
 		this.tellSwap(m, want);
 		this.sendChat(pid);
+		if (this.circle?.laid.size || this.circle?.open) this.send(pid, this.circle.msg()); // #432: bundles at the fire
 		return null;
 	}
 
@@ -527,6 +530,7 @@ export class Room {
 		this.lateDrafts.delete(pid);
 		const had = this.heroes.size;
 		this.heroes.delete(pid);
+		this.circle?.leave(pid);
 		if (this.host === pid) this.host = this.members.keys().next().value ?? null;
 		if (this.members.size === 0) return;
 		if (this.state === 'lobby') {
@@ -675,6 +679,7 @@ export class Room {
 		if (this.state === 'lobby') {
 			this.send(pid, this.lobbyMsg());
 			this.sendChat(pid);
+			if (this.circle?.laid.size || this.circle?.open) this.send(pid, this.circle.msg());
 			return;
 		}
 		if (this.state === 'play' && this.lateDrafts.has(pid)) {
@@ -767,6 +772,13 @@ export class Room {
 					this.sendLobby();
 				}
 				break;
+			case 'circle': {
+				// #432 «Круг у костра»: only in the lobby; a refusal is a toast for that member.
+				if (this.state !== 'lobby' || this.isHorde) break;
+				const error = this.circle.handle(pid, msg, m);
+				if (error) this.send(pid, { t: 'err', msg: error });
+				break;
+			}
 			case 'wear':
 				// #139: title, sign and plate from «Лавка Свечника»; a portal user's purchases are checked by the server before this.
 				m.wear = sanitizeWear(msg.wear);
@@ -1053,6 +1065,7 @@ export class Room {
 		}
 		this.runMap = this.lobbyMap();
 		this.resetSim();
+		this.circle?.reset(); // #432: unopened bundles go back to their owners
 		this.state = 'play';
 		this.heroes.clear();
 		const members = [...this.members.values()];
@@ -7668,6 +7681,20 @@ export class Room {
 		});
 	}
 
+	// #432: the facts of one hero's run for the weekday board (budniki.js sanitizeFacts).
+	budFacts(h, card, players) {
+		if (!h) return null;
+		const start = HEROES[h.hero]?.weapon;
+		return {
+			present: Math.max(0, Math.floor(this.time - (h.joinT ?? 0))), mode: this.mode, hero: h.hero, kills: h.kills ?? 0,
+			bosses: Math.max(0, (this.bossKills ?? 0) - (h.boss0 ?? 0)), weapons: h.weapons.size, lvl: h.level ?? 0,
+			duos: [...h.weapons.keys()].filter((id) => DUOS[id]).length,
+			awards: Array.isArray(card?.awards) ? card.awards.filter((a) => a.pid === h.pid).length : 0,
+			revives: h.revives ?? 0, knifeKills: h.knifeKills ?? 0, startLvl: h.weapons.get(start)?.lvl ?? 0,
+			daily: !!this.daily, squad: players >= 2,
+		};
+	}
+
 	// What the finale came to, for `over` and the run log: null if the Lord never came out.
 	finaleResult() {
 		const f = this.fin, L = f?.lord;
@@ -7727,6 +7754,8 @@ export class Room {
 		for (const s of stats) {
 			s.wear = this.members.get(s.pid)?.wear ?? null;
 			s.og = this.isHorde ? hordeOgarki() : this.runOgarki(this.heroes.get(s.pid), win, card);
+			// #432: what the weekday board counts of this run (budniki.js); a guest's browser counts the same facts.
+			if (!this.isHorde) s.bf = this.budFacts(this.heroes.get(s.pid), card, stats.length);
 		}
 		// v22: the server keeps the totals of portal users; `tot` is a player's totals after this run.
 		if (!this.isHorde && this.onRunEnd) {
@@ -8020,6 +8049,7 @@ export class Hub {
 				this.leaveRoom(pid);
 				const room = new Room(this.newCode(), this.send);
 				room.onRunEnd = this.onRunEnd;
+				room.circle.bank = this.bundles ?? null;
 				room.onLateClosed = (pid) => this.leaveRoom(pid);
 				room.setMode(msg.mode);
 				room.setMap(msg.map);

@@ -1,15 +1,16 @@
-// #139: огарки and «Лавка Свечника» on the server — the formula, the catalog and today's deal, the wallet in the player
-// object (schema 2, veteran gift, one payout per runId, purchases) and the room (worn items in the lobby, the chat and
-// the results). No network: the app storage is a stub. node server/wallet-test.js
+// #139/#432: огарки and «Лавка Свечника» on the server — the formula, the catalog of bundle items, the wallet in the
+// player object (schema 3, veteran gift, one payout per runId, the daily cap, bundles and the weekday board) and the room
+// (worn items in the lobby, the chat and the results). No network: the app storage is a stub. node server/wallet-test.js
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Room, Hub } from './game.js';
 import { ProgressStore, parseRecord, recordJson, emptyRecord, progressMsg, playerKey, SCHEMA, PAID_KEEP } from './storage.js';
 import { runOgarki, hordeOgarki, veteranGift, OG } from './wallet.js';
 import {
-	SHOP_ITEMS, SHOP_SOON, SHOP_SLOTS, shopItem, sanitizeShopId, sanitizeOwned, sanitizeWear, dealFor, priceOf, utcDay, ogWord,
-	buyItem, wearItem, setGoalItem, shopError,
+	SHOP_ITEMS, SHOP_SLOTS, shopItem, sanitizeShopId, sanitizeOwned, sanitizeWear, utcDay, ogWord, wearItem, shopError,
+	payDay, OG_DAY_CAP,
 } from '../public/shared/shop.js';
+import { RARITY, BUNDLE_PRICE } from '../public/shared/bundles.js';
 import { PROTO } from './snapshot-codec.js';
 
 const tick = () => new Promise((r) => setImmediate(r));
@@ -59,68 +60,63 @@ test('формула огарков: таблица 2.2 дизайна, пото
 	assert.equal(veteranGift(-5, 'x', null), 0);
 });
 
-test('каталог лавки, товар дня и правила покупки одинаковы на сервере и в браузере', () => {
+test('каталог: вещи по редкостям, без цен; надеть только своё; дневной предел огарков', () => {
 	const by = (slot) => SHOP_ITEMS.filter((i) => i.slot === slot).length;
-	assert.deepEqual([by('title'), by('sign'), by('plate')], [8, 7, 4]);
+	assert.deepEqual([by('title'), by('sign'), by('plate')], [12, 7, 4]);
 	assert.equal(new Set(SHOP_ITEMS.map((i) => i.id)).size, SHOP_ITEMS.length);
-	for (const it of SHOP_ITEMS) assert.ok(SHOP_SLOTS.includes(it.slot) && it.price >= 40 && it.price <= 300 && it.name && it.text, it.id);
+	for (const it of SHOP_ITEMS) {
+		assert.ok(SHOP_SLOTS.includes(it.slot) && RARITY[it.rarity] && it.name && it.text, it.id);
+		assert.equal('price' in it, false, 'nothing is sold directly: items come from bundles only');
+	}
 	for (const it of SHOP_ITEMS.filter((i) => i.slot === 'sign')) assert.match(it.cell, /^sign:/);
-	assert.deepEqual(SHOP_SOON.map((s) => s.price), [125, 200, 300]);
+	for (const id of ['t_onemore', 't_standup', 't_friday', 't_afterlunch']) assert.equal(shopItem(id)?.rarity, 'soot', id);
 	for (const bad of ['__proto__', 'toString', '', 5, null, undefined, {}, 'soon_hero']) assert.equal(sanitizeShopId(bad), null);
 	assert.deepEqual(sanitizeOwned(['s_owl', 's_owl', 'x', 't_lunch']), ['s_owl', 't_lunch']);
 	assert.deepEqual(sanitizeWear({ title: 's_owl', sign: 's_owl', plate: 'p_iron' }, ['s_owl']), { title: null, sign: 's_owl', plate: null });
 	assert.deepEqual(sanitizeWear({ plate: 'p_iron' }), { title: null, sign: null, plate: 'p_iron' }, 'no owned list: any catalog item (the room)');
 	assert.equal(utcDay(Date.UTC(2026, 11, 10, 23, 59)), '2026-12-10');
-	const day = '2026-12-10', deal = dealFor(day);
-	assert.equal(dealFor(day), deal, 'deterministic');
-	assert.ok(shopItem(deal));
-	assert.equal(priceOf(deal, day), Math.round(shopItem(deal).price * 0.75));
-	const other = SHOP_ITEMS.find((i) => i.id !== deal);
-	assert.equal(priceOf(other.id, day), other.price);
-	assert.ok(new Set(Array.from({ length: 30 }, (_, i) => dealFor(utcDay(Date.UTC(2026, 11, 1 + i))))).size > 5, 'the deal changes from day to day');
 	assert.deepEqual([1, 2, 5, 11, 21, 24, 112].map(ogWord), ['огарок', 'огарка', 'огарков', 'огарков', 'огарок', 'огарка', 'огарков']);
 
-	const day2 = '2026-01-01';
-	const id = SHOP_ITEMS.find((i) => i.id !== dealFor(day2) && i.price === 60).id;
-	const w = { og: 50, own: [], wear: { title: null, sign: null, plate: null }, goal: id };
-	assert.deepEqual(buyItem(w, id, day2), { code: 'funds', need: 10 });
-	assert.equal(shopError('funds', 10), 'Не хватает 10 🕯');
-	assert.equal(w.og, 50, 'nothing taken on refusal');
-	w.og = 70;
-	assert.deepEqual(buyItem(w, id, day2), { ok: true, price: 60 });
-	assert.equal(w.og, 10);
-	assert.deepEqual(w.own, [id]);
-	assert.equal(w.wear[shopItem(id).slot], id, 'bought → worn at once');
-	assert.equal(w.goal, null, 'the reached goal is cleared');
-	assert.deepEqual(buyItem(w, id, day2), { code: 'owned' });
-	assert.deepEqual(buyItem(w, 'soon_hero', day2), { code: 'item' });
-	assert.deepEqual(wearItem(w, shopItem(id).slot, null), { ok: true });
-	assert.equal(w.wear[shopItem(id).slot], null);
+	const w = { og: 0, own: ['s_owl'], wear: { title: null, sign: null, plate: null }, ogDay: null };
+	assert.deepEqual(wearItem(w, 'sign', 's_owl'), { ok: true });
+	assert.equal(w.wear.sign, 's_owl');
+	assert.deepEqual(wearItem(w, 'sign', null), { ok: true });
 	assert.deepEqual(wearItem(w, 'sign', 's_raven'), { code: 'wear' }, 'not owned');
-	assert.deepEqual(wearItem(w, 'plate', id), { code: 'wear' }, 'wrong slot');
-	assert.deepEqual(setGoalItem(w, 's_raven'), { ok: true });
-	assert.equal(w.goal, 's_raven');
-	assert.deepEqual(setGoalItem(w, id), { code: 'goal' }, 'an owned item is no goal');
-	assert.deepEqual(setGoalItem(w, null), { ok: true });
+	assert.deepEqual(wearItem(w, 'plate', 's_owl'), { code: 'wear' }, 'wrong slot');
+	// 60 🕯 a UTC day, then nothing until the next day.
+	assert.equal(OG_DAY_CAP, 60);
+	assert.equal(payDay(w, 42, '2026-12-10'), 42);
+	assert.equal(payDay(w, 42, '2026-12-10'), 18);
+	assert.equal(payDay(w, 5, '2026-12-10'), 0);
+	assert.equal(payDay(w, 5, '2026-12-11'), 5, 'a new day');
+	assert.equal(shopError('funds', 10), 'Не хватает 10 🕯');
+	for (const code of ['cases', 'swap', 'circle', 'run']) assert.notEqual(shopError(code), 'Не получилось', code);
 });
 
-test('кошелёк в записи игрока: схема 3, подарок ветерану один раз, огарки за забег один раз', async () => {
+test('кошелёк в записи игрока: схема 3, подарок ветерану, огарки за забег один раз, свёртки и будники', async () => {
 	assert.equal(SCHEMA, 3);
 	// #138 wrote schema 2 with a hat and no wallet: it reads with the hat kept and the veteran gift still due.
 	const v2 = parseRecord(JSON.stringify({ schema: 2, uid: '43', ach: { wins: 1 }, duos: [], migrated: true, runs: 3, updatedAt: 5, cos: null, hat: null }), '43');
-	assert.deepEqual([v2.og, v2.gift, v2.hat], [0, null, null]);
+	assert.deepEqual([v2.og, v2.gift, v2.hat, v2.cases], [0, null, null, 0]);
 	const v1 = JSON.stringify({ schema: 1, uid: '42', ach: { wins: 3, lords: 1, revives: 2 }, duos: [], migrated: true, runs: 7, updatedAt: 5, cos: null });
 	const old = parseRecord(v1, '42');
 	assert.equal(old.og, 0);
 	assert.equal(old.gift, null, 'a schema 1 record still waits for its gift');
 	assert.equal(old.ach.wins, 3);
 	assert.equal(emptyRecord('9').gift, 0, 'a new player has no old nights');
-	const round = parseRecord(recordJson({ ...emptyRecord('42'), og: 12, own: ['s_owl', 'bad'], wear: { sign: 's_owl', title: 't_lunch' }, goal: 'p_dawn', paid: ['a', 7], dly: '2026-12-10', gift: 75 }), '42');
-	assert.deepEqual([round.og, round.own, round.wear, round.goal, round.paid, round.dly, round.gift],
-		[12, ['s_owl'], { title: null, sign: 's_owl', plate: null }, 'p_dawn', ['a', '7'], '2026-12-10', 75], 'worn only what is owned');
+	const round = parseRecord(recordJson({
+		...emptyRecord('42'), og: 12, own: ['s_owl', 'bad'], wear: { sign: 's_owl', title: 't_lunch' }, paid: ['a', 7], dly: '2026-12-10', gift: 75,
+		cases: 4, seals: 2, pity: { f: 3, s: 99 }, jr: [{ d: '2026-12-10', r: 'soot', id: 's_owl' }, { d: 'x', r: 'soot', id: 's_owl' }],
+		ogDay: { day: '2026-12-10', n: 30 }, rest: 1, last: '2026-12-09', hist: [{ h: 'witch', m: 'lunch', sq: 0 }],
+	}), '42');
+	assert.deepEqual([round.og, round.own, round.wear, round.paid, round.dly, round.gift],
+		[12, ['s_owl'], { title: null, sign: 's_owl', plate: null }, ['a', '7'], '2026-12-10', 75], 'worn only what is owned');
+	assert.deepEqual([round.cases, round.seals, round.pity, round.jr.length, round.ogDay, round.rest, round.last, round.hist],
+		[4, 2, { f: 3, s: 24 }, 1, { day: '2026-12-10', n: 30 }, 1, '2026-12-09', [{ h: 'witch', m: 'lunch', sq: 0 }]]);
 	assert.equal(JSON.parse(recordJson(round)).schema, 3);
+	assert.equal('goal' in JSON.parse(recordJson(round)), false, 'no shop goal any more');
 
-	let now = Date.UTC(2026, 11, 10, 12);
+	let now = Date.UTC(2026, 11, 10, 12); // Thursday
 	const backend = stub({ [playerKey('42')]: v1 });
 	const store = new ProgressStore({ backend, log: quiet, now: () => now });
 	// A run that ends before the object is read waits in the queue, and is paid once even if it comes twice.
@@ -129,37 +125,60 @@ test('кошелёк в записи игрока: схема 3, подарок 
 	await store.retain('42');
 	const rec = store.record('42');
 	assert.equal(rec.gift, 75, 'min(250, 5·7 + 10·3 + 10·1)');
-	assert.equal(rec.og, 75 + 18, 'gift + the queued run, paid once');
+	assert.equal(rec.og, 75 + 18, 'gift (outside the daily cap) + the queued run, paid once');
 	const prog = progressMsg(store, rec, now);
 	assert.deepEqual(prog.gift, { n: 75, runs: 7 });
 	assert.equal(progressMsg(store, rec, now).gift, undefined, 'the gift is announced once');
 	assert.equal(prog.og, 93);
-	assert.equal(prog.deal, dealFor(utcDay(now)));
+	assert.equal('deal' in prog, false);
+	assert.equal(prog.cases, 0);
+	assert.equal(prog.bud.day, '2026-12-10', 'the board of a weekday is made on the first look');
+	assert.equal(prog.bud.slots.length, 3);
 	assert.deepEqual(progressMsg(store, null), { t: 'prog', board: true, srv: false }, 'a guest gets no wallet');
 	assert.equal(store.payRun('42', { runId: 'r1', n: 18 }), null, 'the same run again pays nothing');
 	assert.equal(store.payRun('42', { runId: null, n: 18 }), null, 'a run without id pays nothing');
-	assert.equal(store.payRun('42', { runId: 'r2', n: 29 }), 122);
-	// The daily challenge: once per UTC day.
-	assert.equal(store.payRun('42', { runId: 'd1', n: 40, daily: true, day: '2026-12-10' }), 162);
-	assert.equal(rec.dly, '2026-12-10');
-	assert.equal(store.payRun('42', { runId: 'd2', n: 40, daily: true, day: '2026-12-10' }), null);
-	assert.equal(store.payRun('42', { runId: 'd3', n: 30, daily: true, day: '2026-12-11' }), 192, 'next day pays again');
-	for (let i = 0; i < PAID_KEEP + 5; i++) store.payRun('42', { runId: 'x' + i, n: 1 });
+	assert.deepEqual(store.payRun('42', { runId: 'r2', n: 29 }), { bal: 122, cut: 0, bud: null });
+	// The daily cap: 18 + 29 already today, 13 left.
+	assert.deepEqual(store.payRun('42', { runId: 'r3', n: 29 }), { bal: 135, cut: 16, bud: null });
+	assert.deepEqual(store.payRun('42', { runId: 'r4', n: 29 }), { bal: 135, cut: 29, bud: null });
+	// The daily challenge: once per UTC day; the next day the cap is fresh.
+	assert.deepEqual(store.payRun('42', { runId: 'd1', n: 40, daily: true, day: '2026-12-11' }), { bal: 175, cut: 0, bud: null });
+	assert.equal(rec.dly, '2026-12-11');
+	assert.deepEqual(store.payRun('42', { runId: 'd2', n: 40, daily: true, day: '2026-12-11' }), { bal: 175, cut: 0, bud: null });
+	for (let i = 0; i < PAID_KEEP + 5; i++) store.payRun('42', { runId: 'x' + i, n: 1, day: '2026-12-12' });
 	assert.equal(rec.paid.length, PAID_KEEP);
-	// Purchases: the server price, never what a client says.
-	const day = utcDay(now), cheap = SHOP_ITEMS.find((i) => i.id !== dealFor(day) && i.slot === 'sign');
+	assert.equal(rec.og, 175 + Math.min(OG_DAY_CAP, PAID_KEEP + 5), 'small runs add up to the daily cap');
+	// The weekday board moves with the run's facts: a 5:00 lunch run closes «Продержись» if it is on the board.
+	now = Date.UTC(2026, 11, 14, 12); // Monday
+	const day = utcDay(now);
+	progressMsg(store, rec, now);
+	const facts = { present: 900, mode: 'lunch', hero: 'witch', kills: 2000, bosses: 5, weapons: 6, lvl: 30, duos: 2, awards: 4, revives: 5, startLvl: 8, daily: true, squad: true };
+	const res = store.payRun('42', { runId: 'b1', n: 10, day, bf: facts });
+	assert.deepEqual(res.bud.done, [0, 1, 2], 'a huge run closes the whole board');
+	assert.equal(res.bud.closed, true);
+	assert.equal(rec.cases, 1, '3 seals make a bundle at once');
+	assert.equal(rec.seals, 0);
+	// Bundles: open alone (the server rolls), buy for огарки (the server price), swap a task, wear.
+	const before = rec.own.length;
+	const opened = store.shop('42', { t: 'open' }, now);
+	assert.equal(opened.ok, true);
+	assert.ok(shopItem(opened.content.id), 'a new item');
+	assert.equal(rec.own.length, before + 1);
+	assert.equal(rec.cases, 0);
+	assert.equal(rec.jr.at(-1).id, opened.content.id);
+	assert.deepEqual(store.shop('42', { t: 'open' }, now), { code: 'cases' });
 	const bal = rec.og;
-	assert.deepEqual(store.shop('42', { t: 'buy', id: cheap.id, price: 1 }), { ok: true, price: cheap.price });
-	assert.equal(rec.og, bal - cheap.price);
-	assert.equal(rec.wear.sign, cheap.id);
-	assert.deepEqual(store.shop('42', { t: 'buy', id: 't_master' }).code, rec.og >= 300 ? undefined : 'funds');
-	assert.deepEqual(store.shop('42', { t: 'goal', id: 't_master' }), { ok: true });
-	assert.deepEqual(store.shop('42', { t: 'wear', slot: 'sign', id: null }), { ok: true });
-	assert.equal(rec.wear.sign, null);
-	assert.deepEqual(store.shop('42', { t: 'wear', slot: 'sign', id: 's_raven' }), { code: 'wear' });
-	assert.deepEqual(store.shop('7', { t: 'buy', id: cheap.id }), { code: 'wait' }, 'object not read yet');
+	assert.deepEqual(store.shop('42', { t: 'buyCase', price: 1 }, now), { ok: true });
+	assert.equal(rec.og, bal - BUNDLE_PRICE);
+	assert.equal(rec.cases, 1);
+	rec.og = 10;
+	assert.deepEqual(store.shop('42', { t: 'buyCase' }, now), { code: 'funds', need: BUNDLE_PRICE - 10 });
+	assert.deepEqual(store.shop('42', { t: 'swap', i: 1 }, now), { code: 'swap' }, 'no swap on a closed day');
+	assert.deepEqual(store.shop('42', { t: 'wear', slot: 'sign', id: null }, now), { ok: true });
+	assert.deepEqual(store.shop('42', { t: 'buy', id: 's_raven' }, now), { code: 'item' }, 'the old direct purchase is gone');
+	assert.deepEqual(store.shop('7', { t: 'open' }), { code: 'wait' }, 'object not read yet');
 	// Everything survives a restart (written as schema 3) and the gift is not given again.
-	const og = rec.og;
+	const snap = { og: rec.og, own: [...rec.own], cases: rec.cases, jr: rec.jr.length, last: rec.last };
 	now += 60_000;
 	store.tick();
 	await store.flush();
@@ -168,8 +187,9 @@ test('кошелёк в записи игрока: схема 3, подарок 
 	const restarted = new ProgressStore({ backend, log: quiet, now: () => now });
 	await restarted.retain('42');
 	const again = restarted.record('42');
-	assert.deepEqual([again.og, again.own, again.goal, again.dly], [og, [cheap.id], 't_master', '2026-12-11']);
-	assert.equal(restarted.payRun('42', { runId: 'x' + (PAID_KEEP + 4), n: 29 }), null, 'paid runs survive the restart');
+	assert.deepEqual({ og: again.og, own: again.own, cases: again.cases, jr: again.jr.length, last: again.last }, snap);
+	assert.equal(again.bud.day, day);
+	assert.equal(restarted.payRun('42', { runId: 'b1', n: 29 }), null, 'paid runs survive the restart');
 	assert.equal(progressMsg(restarted, again).gift, undefined, 'no second gift');
 	// A server of an older schema would wipe the wallet: a newer object stays read-only here, and the reverse holds too.
 	const newer = new ProgressStore({ backend: stub({ [playerKey('5')]: JSON.stringify({ schema: SCHEMA + 1, uid: '5', og: 5 }) }), log: quiet });

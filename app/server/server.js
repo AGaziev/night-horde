@@ -12,7 +12,7 @@ import { createLobbyInvites, inviteCapacity, inviteDelivery } from './lobby-invi
 import { PROTO, clientProto } from './snapshot-codec.js';
 import { TICK_HZ, GAME_VERSION, MAX_PLAYERS } from '../public/shared/content.js';
 import { ProgressStore, vibeBackend, bitrixUid, progressMsg, unlockedOf, isoWeek, hatMsg } from './storage.js';
-import { shopError, utcDay } from '../public/shared/shop.js';
+import { shopError, utcDay, OG_DAY_CAP } from '../public/shared/shop.js';
 import { runOgarki } from './wallet.js';
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -150,7 +150,8 @@ hub.onRunEnd = (info) => {
 	return tot;
 };
 
-// #139: a portal user's огарки join the wallet the server keeps (once per runId); `og.bal` is the balance after it.
+// #139/#432: a portal user's огарки join the wallet the server keeps (once per runId) up to the daily cap; the run also
+// moves today's weekday board. `og.bal` is the balance after it, `bud` the board's result for the results screen.
 // The daily challenge pays the first finished attempt of a UTC day: a second one is shown as already paid.
 function payOgarki(info) {
 	if (!store.enabled) return;
@@ -161,19 +162,53 @@ function payOgarki(info) {
 		const rec = s?.uid && store.record(s.uid);
 		if (!s?.uid || !st.og) continue;
 		if (info.daily && rec && rec.dly === day) st.og = runOgarki({ daily: true, dailyPaid: true });
-		if (st.og.n <= 0) {
+		const r = store.payRun(s.uid, { runId: info.runId, n: st.og.n, daily: !!info.daily, day, bf: st.bf ?? null });
+		if (!r) {
 			if (rec) st.og.bal = rec.og;
 			continue;
 		}
-		const bal = store.payRun(s.uid, { runId: info.runId, n: st.og.n, daily: !!info.daily, day });
-		if (bal !== null) {
-			st.og.bal = bal;
-			paid.add(s.uid);
+		if (r.cut > 0) {
+			st.og.lines.push({ k: 'dayCap', label: `Больше ${OG_DAY_CAP} 🕯 за день Свечник не берёт — отдыхай`, v: -r.cut });
+			st.og.n -= r.cut;
 		}
+		st.og.bal = r.bal;
+		if (r.bud) st.bud = budView(store.record(s.uid), r.bud);
+		paid.add(s.uid);
 	}
-	// The `prog` after the run carries the new balance to the menu and the shop.
+	// The `prog` after the run carries the new balance, bundles and board to the menu, the lobby and the shop.
 	queueMicrotask(() => { for (const uid of paid) sendProgress(uid); });
 }
+
+// #432: what the results show of the board after a run: the closed tasks, seals and bundles.
+function budView(rec, r) {
+	return { ...r, slots: rec?.bud?.slots ?? [], seals: rec?.seals ?? 0, hist: rec?.hist ?? [] };
+}
+
+// #432 «Круг у костра»: the bank of bundles for a room's circle. A portal user's bundles are the server record's; a
+// guest's state comes with `put`, and what happens to it goes back to that browser as `bundle` messages.
+const bundleBank = {
+	cases(m, guest) {
+		if (m.uid && store.enabled) return store.record(m.uid)?.cases ?? 0;
+		return guest?.cases ?? 0;
+	},
+	state(m, guest) {
+		if (m.uid && store.enabled) return store.bundleState(m.uid);
+		return guest ? { own: guest.own, pity: guest.pity, cases: guest.cases } : null;
+	},
+	opened(m, content, day) {
+		if (m.uid && store.enabled) {
+			store.bundleOpened(m.uid);
+			queueMicrotask(() => sendProgress(m.uid));
+		} else byPid.get(m.pid)?.conn?.send(JSON.stringify({ t: 'bundle', op: 'opened' }), false);
+	},
+	receive(m, content, day, by) {
+		if (m.uid && store.enabled) {
+			store.bundleReceive(m.uid, content, day, by);
+			queueMicrotask(() => sendProgress(m.uid));
+		} else byPid.get(m.pid)?.conn?.send(JSON.stringify({ t: 'bundle', op: 'got', content, day, by }), false);
+	},
+};
+hub.bundles = bundleBank;
 
 function scheduleRemoval(s, ms) {
 	clearTimeout(s.timer);
@@ -289,19 +324,24 @@ function serverCos(s, msg) {
 
 // #139: «Лавка Свечника» of a portal user with a read object: the server checks the price and the wallet and keeps them.
 // A guest's wallet is in the browser: the server passes the worn items on, like the guest's hero list.
-const SHOP_MSGS = new Set(['buy', 'wear', 'goal']);
+const SHOP_MSGS = new Set(['wear', 'open', 'buyCase', 'swap']);
 function serverWallet(s, msg) {
 	const rec = s.uid && store.record(s.uid);
 	if (SHOP_MSGS.has(msg.t)) {
 		if (!rec) return msg.t === 'wear' ? msg : null;
-		const r = hub.inRun(s.pid) && msg.t === 'buy' ? { code: 'run' } : store.shop(s.uid, msg);
+		const room = hub.players.get(s.pid)?.room;
+		const r = hub.inRun(s.pid) && msg.t !== 'wear' ? { code: 'run' }
+			: msg.t === 'open' && room?.circle?.laid.has(s.pid) ? { code: 'circle' }
+			: store.shop(s.uid, msg);
 		if (!r.ok) {
-			s.conn?.send(JSON.stringify({ t: 'err', msg: shopError(r.code, r.need) }), false);
+			s.conn?.send(JSON.stringify({ t: 'err', msg: shopError(r.code, r.need), shop: r.code }), false);
 			sendProgress(s.uid);
 			return null;
 		}
+		// The roll is the server's: the client plays the opening of exactly this content.
+		if (msg.t === 'open') s.conn?.send(JSON.stringify({ t: 'opened', content: r.content }), false);
 		sendProgress(s.uid);
-		return msg.t === 'goal' ? null : { t: 'wear', wear: rec.wear };
+		return msg.t === 'wear' ? { t: 'wear', wear: rec.wear } : null;
 	}
 	return rec ? { ...msg, wear: rec.wear } : msg;
 }

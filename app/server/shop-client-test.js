@@ -1,6 +1,7 @@
-// #139 «Лавка Свечника» in the browser, on a small DOM stub: the shop dialog (tabs, «Купить → Точно? → Надето ✓»,
-// «Не хватает N» with progress, goal), the guest wallet (once per runId, the daily challenge once per UTC day), the
-// portal wallet from `prog` (the client sends only the item id), the player's line and the «Огарки» block of the results.
+// #139/#432 «Лавка Свечника» in the browser, on a small DOM stub: the counter (bundles, seals, «Свёрток за 150 🕯» in two
+// presses, the odds), the shelf (only what came from bundles is worn), the journal, the opening scene, the guest wallet
+// (once per runId, the daily cap, the weekday board from `bf`), the portal wallet from `prog` (the client sends only
+// `open`/`buyCase`), the player's line and the «Огарки»/«Будники» block of the results.
 // node server/shop-client-test.js
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -8,7 +9,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
-import { SHOP_ITEMS, dealFor, priceOf, utcDay } from '../public/shared/shop.js';
+import { SHOP_ITEMS, utcDay, OG_DAY_CAP } from '../public/shared/shop.js';
+import { BUNDLE_PRICE } from '../public/shared/bundles.js';
 
 class Node {
 	constructor(tag) {
@@ -18,7 +20,8 @@ class Node {
 		this.classList = {
 			add: (...c) => { const s = new Set(self.className.split(' ').filter(Boolean)); c.forEach((x) => s.add(x)); self.className = [...s].join(' '); },
 			contains: (c) => self.className.split(' ').includes(c),
-			toggle() {},
+			remove: (...c) => { self.className = self.className.split(' ').filter((x) => x && !c.includes(x)).join(' '); },
+			toggle: (c, on) => (on ? self.classList.add(c) : self.classList.remove(c)),
 		};
 	}
 	adopt(list) { for (const n of list) if (n instanceof Node) { n.parent = this; } return list; }
@@ -35,6 +38,10 @@ class Node {
 	click() { for (const fn of this.listeners.click ?? []) fn({ preventDefault() {} }); }
 	focus() {}
 	showModal() { this.open = true; }
+	close() { this.open = false; }
+	get parentElement() { return this.parent; }
+	has(cls) { return this.className.split(' ').includes(cls); }
+	querySelector(sel) { return this.all().slice(1).find((n) => n.has?.(sel.slice(1))) ?? null; }
 	all() { return [this, ...this.children.flatMap((c) => (c instanceof Node ? c.all() : []))]; }
 	find(fn) { return this.all().find(fn); }
 	filter(fn) { return this.all().filter(fn); }
@@ -47,17 +54,14 @@ function setupDom() {
 	const menuButton = new Node('button');
 	menuButton.dataset.openShop = '';
 	const balance = new Node('span');
+	const casesBox = new Node('span'), cases = new Node('span');
+	casesBox.append(cases);
 	const doc = {
 		createElement: (tag) => new Node(tag), createTextNode: textNode, getElementById: byId,
-		querySelectorAll: (sel) => (sel === '[data-shop-balance]' ? [balance] : sel === '[data-open-shop]' ? [menuButton] : []),
-		querySelector: (sel) => {
-			const m = /data-item="([^"]+)"\]( \.shop-buy)?/.exec(sel);
-			if (!m) return null;
-			const card = byId('shop-panel').find((n) => n.dataset.item === m[1]);
-			return m[2] ? card?.find((n) => n.className.includes('shop-buy')) : card;
-		},
+		querySelectorAll: (sel) => (sel === '[data-shop-balance]' ? [balance] : sel === '[data-shop-cases]' ? [cases] : sel === '[data-open-shop]' ? [menuButton] : []),
+		querySelector: (sel) => byId('shop-panel').querySelector(sel),
 	};
-	return { doc, byId, menuButton, balance };
+	return { doc, byId, menuButton, balance, cases };
 }
 
 async function load() {
@@ -73,79 +77,105 @@ const memStore = (init = {}) => { const m = new Map(Object.entries(init)); retur
 const fakeTimers = () => { const q = []; return { q, set: (fn, ms) => { q.push({ fn, ms }); return q.length; }, clear: () => {}, run() { for (const t of q.splice(0).sort((a, b) => a.ms - b.ms)) t.fn(); } }; };
 const win = { matchMedia: () => ({ matches: false }) };
 const buttonOf = (byId, id) => byId('shop-panel').find((n) => n.dataset.item === id).find((n) => n.className.includes('shop-buy'));
+const cls = (root, c) => root.find((n) => n.has?.(c));
+// A run that closes a whole board: three seals → one bundle.
+const huge = { present: 900, mode: 'lunch', hero: 'witch', kills: 5000, bosses: 9, weapons: 8, lvl: 40, duos: 3, awards: 6, revives: 9, knifeKills: 900, startLvl: 9, daily: true, squad: true };
+const MON = Date.parse('2026-12-14T12:00:00Z');
 
-test('гость: витрина, покупка в два нажатия, «не хватает», цель и огарки за забег один раз', async () => {
+test('гость: прилавок, будники дают свёрток, покупка за огарки в два нажатия, вскрытие, полка и журнал', async () => {
 	const { setupShop } = await load();
-	const { doc, byId, menuButton, balance } = setupDom();
+	const { doc, byId, menuButton, balance, cases } = setupDom();
 	const sent = [], toasts = [], sounds = [];
-	const day = utcDay();
-	const cheap = SHOP_ITEMS.find((i) => i.slot === 'sign' && i.id !== dealFor(day) && i.price === 60);
-	const store = memStore({ 'nh.og': JSON.stringify({ og: 70, own: ['__proto__', 's_owl'], wear: { sign: 's_raven' } }) });
+	const store = memStore({ 'nh.og': JSON.stringify({ og: 170, own: ['__proto__', 's_owl'], wear: { sign: 's_raven' } }) });
 	const timers = fakeTimers();
-	const shop = setupShop({ net: { send: (m) => sent.push(m) }, store, sound: { ogBuy: () => sounds.push('buy'), ogDeny: () => sounds.push('deny') }, toast: (t) => toasts.push(t), getName: () => 'Алан', doc, win, timers });
-	assert.equal(balance.textContent, '70');
+	const shop = setupShop({
+		net: { send: (m) => sent.push(m) }, store, now: () => MON,
+		sound: { ogBuy: () => sounds.push('buy'), ogDeny: () => sounds.push('deny'), bundleOpen: (r) => sounds.push('open:' + r.join()) },
+		toast: (t) => toasts.push(t), getName: () => 'Алан', doc, win, timers,
+	});
+	assert.equal(balance.textContent, '170');
+	assert.equal(cases.textContent, '0');
 	assert.deepEqual(shop.wallet().own, ['s_owl'], 'junk dropped');
 	assert.equal(shop.wear().sign, null, 'a sign that is not owned is not worn');
+	assert.equal(shop.bag().bud.day, '2026-12-14', 'a guest gets today\'s board in the browser');
+	assert.ok(store.get('nh.gid'), 'a guest seed for the personal tasks');
 	menuButton.click();
 	assert.equal(byId('shop').open, true);
 	const tabs = byId('shop-tabs').children;
-	assert.deepEqual(tabs.map((t) => t.attributes.role), ['tab', 'tab', 'tab', 'tab']);
-	assert.deepEqual(tabs.map((t) => t.textContent), ['Титулы', 'Знаки', 'Таблички', 'Скоро']);
-	assert.equal(tabs[0].attributes['aria-selected'], 'true');
-	assert.equal(byId('shop-panel').filter((n) => n.className.startsWith('shop-card')).length, 8);
+	assert.deepEqual(tabs.map((t) => t.textContent), ['Прилавок', 'Полка', 'Журнал']);
+	assert.deepEqual(tabs.map((t) => t.attributes.role), ['tab', 'tab', 'tab']);
+	const panel = byId('shop-panel');
+	assert.match(panel.textContent, /Свёртков пока нет/);
+	assert.match(panel.textContent, /Шансы следующего свёртка/);
+	assert.match(panel.textContent, /Копоть58 %/);
+	assert.match(panel.textContent, /Звезда — не позже чем через 25 свёртков/);
+	assert.equal(panel.filter((n) => n.has?.('bud-row')).length, 3, 'three tasks on the board');
+	assert.match(byId('shop-deal').textContent, new RegExp(`Сегодня огарков: 0/${OG_DAY_CAP}`));
 	assert.match(byId('shop-note').textContent, /в этом браузере/);
-	tabs[1].click();
-	assert.equal(byId('shop-panel').filter((n) => n.className.startsWith('shop-card')).length, 7);
-	// Buy: first press asks, the second buys; the price is the shared one.
-	let b = buttonOf(byId, cheap.id);
-	assert.equal(b.textContent, 'Купить · 60 ');
-	assert.match(b.attributes['aria-label'], new RegExp(`${cheap.name}, знак, 60 огарков`));
-	b.click();
-	b = buttonOf(byId, cheap.id);
-	assert.equal(b.dataset.state, 'confirm');
-	assert.equal(b.textContent, 'Точно? 60 ');
-	b.click();
-	assert.equal(shop.wallet().og, 10);
-	assert.equal(shop.wear().sign, cheap.id, 'worn at once');
-	assert.deepEqual(sent.at(-1), { t: 'wear', wear: { title: null, sign: cheap.id, plate: null } }, 'the room sees it');
-	assert.equal(JSON.parse(store.get('nh.og')).og, 10, 'kept in the browser');
-	assert.equal(buttonOf(byId, cheap.id).textContent, 'Надето ✓');
-	assert.deepEqual(sounds, ['buy']);
-	// Not enough: a disabled button with what is missing and a progress bar.
-	const raven = buttonOf(byId, 's_raven');
-	assert.equal(raven.dataset.state, 'short');
-	assert.equal(raven.textContent, `Не хватает ${priceOf('s_raven', day) - 10} `);
-	assert.equal(raven.attributes['aria-disabled'], 'true');
-	const bar = byId('shop-panel').find((n) => n.dataset.item === 's_raven').find((n) => n.attributes.role === 'progressbar');
-	assert.equal(bar.attributes['aria-valuenow'], '10');
-	raven.click();
-	assert.equal(shop.wallet().og, 10, 'nothing bought');
-	// A confirm that waits too long goes back.
-	const owl = buttonOf(byId, 's_owl');
-	assert.equal(owl.textContent, 'Надеть');
-	owl.click();
+	// The open button waits for a bundle.
+	assert.equal(panel.find((n) => n.textContent === 'Вскрыть свёрток').disabled, true);
+	// Buy: the first press asks, the second buys at the shared price.
+	let buy = cls(panel, 'counter-buy');
+	assert.equal(buy.textContent, `Свёрток за ${BUNDLE_PRICE} `);
+	buy.click();
+	buy = cls(byId('shop-panel'), 'counter-buy');
+	assert.equal(buy.textContent, `Точно? ${BUNDLE_PRICE} `);
+	buy.click();
+	assert.deepEqual([shop.wallet().og, shop.wallet().cases], [20, 1]);
+	assert.equal(cases.textContent, '1');
+	assert.equal(cases.parent.has('has-cases'), true);
+	assert.equal(JSON.parse(store.get('nh.og')).cases, 1, 'kept in the browser');
+	buy = cls(byId('shop-panel'), 'counter-buy');
+	assert.equal(buy.attributes['aria-disabled'], 'true');
+	assert.match(buy.textContent, /не хватает 130/);
+	buy.click();
+	assert.equal(shop.wallet().cases, 1, 'nothing bought');
+	assert.deepEqual(sounds, ['buy', 'deny']);
+	// The results of a big run: the board closes, 3 seals make a bundle.
+	const over = (runId, n, bf = null) => ({ runId, stats: [{ pid: 7, og: { n, lines: [{ k: 'life', label: 'Дожили до 08:00', v: n }] }, bf }] });
+	const r = shop.over(over('r1', 50, huge), 7);
+	assert.deepEqual(r.bud.done, [0, 1, 2]);
+	assert.equal(r.bud.cases, 1);
+	assert.equal(shop.wallet().cases, 2);
+	assert.equal(shop.over(over('r1', 50, huge), 7).bud.cases, 1, 'the resent `over` of a reconnect does not count twice');
+	assert.equal(shop.wallet().cases, 2);
+	const capped = shop.over(over('r2', 30), 7);
+	assert.equal(capped.og.n, 10, 'the daily cap: 50 + 10');
+	assert.equal(capped.og.lines.at(-1).k, 'dayCap');
+	assert.equal(shop.wallet().og, 80);
+	// Open: the scene plays the content; the item lands on the shelf, not worn; the journal has a row.
+	shop.open('counter');
+	byId('shop-panel').find((n) => n.textContent === 'Вскрыть свёрток').click();
+	const scene = byId('bundle-scene');
+	assert.equal(scene.open, true);
+	assert.equal(scene.hidden, false);
+	const got = shop.wallet().jr.at(-1);
+	assert.ok(got?.id && shop.wallet().own.includes(got.id));
+	assert.equal(shop.wallet().cases, 1);
+	timers.run();
+	assert.ok(sounds.some((x) => x.startsWith('open:')));
+	assert.equal(scene.filter((n) => n.has?.('shown')).length, 1);
+	cls(scene, 'bscene-close').click();
+	assert.equal(scene.open, false);
+	shop.open('shelf');
+	const card = byId('shop-panel').find((n) => n.dataset.item === got.id);
+	assert.equal(card.has('owned'), true);
+	assert.equal(buttonOf(byId, got.id).textContent, 'Надеть');
+	buttonOf(byId, 's_owl').click();
 	assert.equal(shop.wear().sign, 's_owl');
-	const goal = byId('shop-panel').find((n) => n.dataset.item === 's_raven').find((n) => n.className === 'shop-goal');
-	goal.click();
-	assert.equal(shop.goal(), 's_raven');
-	// The results: огарки join the guest wallet once per runId; the daily challenge once a UTC day.
-	const over = (runId, n, daily = null) => ({ runId, daily, stats: [{ pid: 7, og: { n, lines: [{ k: 'life', label: 'Дожили до 08:00', v: n }] } }] });
-	assert.equal(shop.over(over('r1', 18), 7).balance, 28);
-	assert.equal(shop.over(over('r1', 18), 7).balance, 28, 'the resent `over` of a reconnect does not pay twice');
-	assert.equal(shop.over(over('d1', 40, { day }), 7).balance, 68);
-	const again = shop.over(over('d2', 40, { day }), 7);
-	assert.equal(again.balance, 68);
-	assert.equal(again.og.lines[0].k, 'dailyPaid');
+	assert.deepEqual(sent.at(-1), { t: 'wear', wear: { title: null, sign: 's_owl', plate: null } }, 'the room sees it');
+	assert.equal(byId('shop-panel').find((n) => n.dataset.item === 's_raven').has('locked'), true);
+	shop.open('journal');
+	assert.equal(byId('shop-panel').filter((n) => n.has?.('jr-row')).length, 1);
 	assert.equal(shop.over({ runId: 'x', stats: [] }, 7), null, 'a director or spectator has no block');
 });
 
-test('гость: вкладка открыта через полночь UTC — испытание дня платит в каждый из двух дней, повтор нет', async () => {
+test('гость: испытание дня платит раз в сутки UTC, в т.ч. во вкладке через полночь', async () => {
 	const { setupShop } = await load();
 	const { doc } = setupDom();
 	let now = Date.parse('2026-12-10T23:50:00Z');
 	const store = memStore({ 'nh.og': JSON.stringify({ og: 0 }) });
 	const shop = setupShop({ net: { send() {} }, store, now: () => now, doc, win, timers: fakeTimers() });
-	shop.prog({ srv: false, day: '2026-12-10', deal: dealFor('2026-12-10') });
 	const over = (runId, n) => ({ runId, daily: { day: 'x' }, stats: [{ pid: 7, og: { n, lines: [{ k: 'life', label: 'Дожили', v: n }] } }] });
 	assert.equal(shop.over(over('a', 20), 7).balance, 20, 'day 1 pays');
 	now = Date.parse('2026-12-11T00:20:00Z');
@@ -155,45 +185,49 @@ test('гость: вкладка открыта через полночь UTC �
 	assert.equal(shop.over(over('b', 30), 7).balance, 50, 'the same result again pays nothing');
 	const third = shop.over(over('c', 30), 7);
 	assert.equal(third.og.lines[0].k, 'dailyPaid');
-	assert.equal(third.balance, 50, 'a second attempt of day 2 pays nothing');
-	assert.equal(shop.day(), '2026-12-11', 'the shop moved to the new day');
+	assert.equal(third.balance, 50);
+	assert.equal(shop.day(), '2026-12-11');
 });
 
-test('игрок портала: кошелёк с сервера, покупка шлёт только id, подарок ветерану', async () => {
+test('игрок портала: состояние с сервера, вскрытие и покупка шлют только команду, подарок ветерану', async () => {
 	const { setupShop } = await load();
 	const { doc, byId } = setupDom();
 	const sent = [], toasts = [], sounds = [];
-	const shop = setupShop({ net: { send: (m) => sent.push(m) }, store: memStore(), sound: { ogBuy: () => sounds.push('buy'), ogDeny: () => sounds.push('deny') }, toast: (t) => toasts.push(t), doc, win, timers: fakeTimers() });
-	const day = '2026-12-10', deal = dealFor(day);
-	shop.prog({ t: 'prog', srv: true, og: 300, own: [], wear: {}, goal: null, day, deal, gift: { n: 250, runs: 47 } });
+	const timers = fakeTimers();
+	const shop = setupShop({ net: { send: (m) => sent.push(m) }, store: memStore(), now: () => MON, sound: { ogBuy: () => sounds.push('buy'), ogDeny: () => sounds.push('deny') }, toast: (t) => toasts.push(t), doc, win, timers });
+	shop.prog({ t: 'prog', srv: true, og: 300, own: [], wear: {}, day: '2026-12-14', cases: 2, seals: 1, pity: { f: 0, s: 3 }, jr: [], gift: { n: 250, runs: 47 } });
 	assert.equal(shop.srv, true);
 	assert.match(toasts.at(-1), /За 47 прошлых ночей Свечник отложил вам 250/);
-	shop.open('plate');
-	const it = SHOP_ITEMS.find((i) => i.slot === 'plate' && i.id !== deal);
-	buttonOf(byId, it.id).click();
-	buttonOf(byId, it.id).click();
-	assert.deepEqual(sent.at(-1), { t: 'buy', id: it.id }, 'no price, no balance');
-	assert.equal(buttonOf(byId, it.id).dataset.state, 'wait');
-	shop.prog({ t: 'prog', srv: true, og: 300 - it.price, own: [it.id], wear: { plate: it.id }, goal: null, day, deal });
-	assert.equal(buttonOf(byId, it.id).textContent, 'Надето ✓');
-	assert.deepEqual(sounds, ['buy']);
-	assert.equal(byId('shop-balance').textContent, `${300 - it.price} огарков`);
-	buttonOf(byId, it.id).click();
-	assert.deepEqual(sent.at(-1), { t: 'wear', slot: 'plate', id: null }, 'taking off asks the server');
-	// A refusal brings the button back.
-	const other = SHOP_ITEMS.find((i) => i.slot === 'plate' && i.id !== deal && i.id !== it.id && i.price <= 300 - it.price);
-	buttonOf(byId, other.id).click();
-	buttonOf(byId, other.id).click();
+	shop.open();
+	const panel = () => byId('shop-panel');
+	assert.match(panel().textContent, /2 свёртка/);
+	assert.match(panel().textContent, /Печати 1\/3/);
+	assert.match(panel().textContent, /Звезда — не позже чем через 22 свёртка/);
+	panel().find((n) => n.textContent === 'Вскрыть свёрток').click();
+	assert.deepEqual(sent.at(-1), { t: 'open' }, 'the server rolls');
+	assert.equal(panel().find((n) => n.textContent === 'Вскрываем…').disabled, true);
+	shop.opened({ t: 'opened', content: { r: 'candle', id: 's_owl' } });
+	assert.equal(byId('bundle-scene').open, true);
+	assert.match(byId('bundle-scene').textContent, /Сова/);
+	cls(panel(), 'counter-buy').click();
+	cls(panel(), 'counter-buy').click();
+	assert.deepEqual(sent.at(-1), { t: 'buyCase' }, 'no price, no balance');
+	cls(byId('shop-panel'), 'bud-swap')?.click();
+	// A refusal brings the open button back.
+	panel().find((n) => n.textContent === 'Вскрыть свёрток').click();
 	shop.denied();
-	assert.equal(buttonOf(byId, other.id).dataset.state, 'buy');
-	// Results: the server balance, nothing added in the browser.
-	const view = shop.over({ runId: 'r9', stats: [{ pid: 3, og: { n: 18, lines: [], bal: 999 } }] }, 3);
+	assert.equal(panel().find((n) => n.textContent === 'Вскрыть свёрток').disabled, false);
+	// Results: the server balance and board, nothing added in the browser.
+	const view = shop.over({ runId: 'r9', stats: [{ pid: 3, og: { n: 18, lines: [], bal: 999 }, bud: { done: [0], cases: 0 } }] }, 3);
 	assert.equal(view.balance, 999);
+	assert.deepEqual(view.bud, { done: [0], cases: 0 });
 	assert.equal(shop.wallet().og, 999);
-	shop.open('soon');
-	const soon = byId('shop-panel').filter((n) => n.className === 'shop-card soon');
-	assert.equal(soon.length, 3);
-	assert.ok(soon.every((c) => c.find((n) => n.className.includes('shop-buy')).disabled));
+	// In a run the shop does not open bundles.
+	const inRun = setupShop({ net: { send: (m) => sent.push(m) }, store: memStore({ 'nh.og': JSON.stringify({ cases: 1 }) }), now: () => MON, toast: (t) => toasts.push(t), inRun: () => true, doc, win, timers });
+	inRun.open('counter');
+	panel().find((n) => n.textContent === 'Вскрыть свёрток').click();
+	assert.equal(inRun.wallet().cases, 1);
+	assert.match(toasts.at(-1), /забег/i);
 });
 
 test('строка игрока и блок «Огарки» в итогах', async () => {
@@ -217,16 +251,22 @@ test('строка игрока и блок «Огарки» в итогах', a
 	const root = new Node('section');
 	const og = { n: 18, lines: [{ k: 'life', label: 'Дожили до 08:00', v: 11 }, { k: 'boss', label: 'Боссы ×2', v: 4 }, { k: 'revive', label: 'Подъёмы ×1', v: 1 }, { k: 'award', label: 'Награда итогов', v: 2 }] };
 	const timers = fakeTimers(), sounds = [];
-	renderOgBlock(root, og, { balance: 120, goal: 't_master', day: '2026-12-10', onShop: () => sounds.push('shop'), sound: { ogLine: (i) => sounds.push('line' + i), ogTotal: () => sounds.push('total') }, win, doc, timers });
+	const slots = [
+		{ k: 'kills', where: 'portal', thr: { lunch: 600, night: 1000 }, need: 600, prog: 600, done: true },
+		{ k: 'survive', where: 'personal', thr: { lunch: 300, night: 420 }, need: 300, prog: 200, done: false },
+		{ k: 'bosses', where: 'personal', thr: { lunch: 2, night: 3 }, need: 2, prog: 2, done: true },
+	];
+	const bud = { done: [0, 2], seals: 2, cases: 1, closed: false, rested: false, slots, hist: [] };
+	renderOgBlock(root, og, { balance: 120, bud, day: '2026-12-14', onShop: () => sounds.push('shop'), sound: { ogLine: (i) => sounds.push('line' + i), ogTotal: () => sounds.push('total'), budSeal: () => sounds.push('seal') }, win, doc, timers });
 	assert.equal(root.hidden, false);
 	assert.equal(root.find((n) => n.className === 'og-total').textContent, '+0', 'counts up from zero');
 	timers.run();
 	assert.equal(root.find((n) => n.className === 'og-total').textContent, '+18');
-	assert.equal(root.filter((n) => n.tag === 'li').length, 4);
-	assert.deepEqual(sounds, ['line0', 'line1', 'line2', 'line3', 'total']);
-	const goalBar = root.find((n) => n.attributes.role === 'progressbar');
-	assert.equal(goalBar.attributes['aria-valuenow'], '120');
-	assert.match(root.textContent, /Цель: Хозяин ночи · 120\/300/);
+	assert.equal(root.filter((n) => n.tag === 'li').length, 4 + 2);
+	assert.deepEqual(sounds, ['line0', 'line1', 'line2', 'line3', 'total', 'seal']);
+	assert.match(root.textContent, /✓ Набей 600 врагов за день/);
+	assert.match(root.textContent, /Печати 2\/3 · будники 2\/3/);
+	assert.match(root.textContent, /\+1 свёрток — вскройте в лобби у костра или в лавке/);
 	root.find((n) => n.textContent === 'В лавку').click();
 	assert.equal(sounds.at(-1), 'shop');
 	// prefers-reduced-motion: the numbers at once, no timers.
@@ -238,11 +278,18 @@ test('строка игрока и блок «Огарки» в итогах', a
 	assert.equal(root.hidden, true);
 });
 
-test('стили лавки: телефон во весь экран, 2 колонки, пиксели и reduced-motion', () => {
+test('стили лавки и свёртков: телефон во весь экран, 2 колонки, пиксели и reduced-motion', () => {
 	const css = fs.readFileSync(new URL('../public/shop.css', import.meta.url), 'utf8');
 	for (const s of ['@media (max-width: 480px)', 'repeat(2, minmax(0, 1fr))', '100dvh', 'prefers-reduced-motion', 'image-rendering: pixelated']) assert.ok(css.includes(s), s);
+	const bcss = fs.readFileSync(new URL('../public/bundles.css', import.meta.url), 'utf8');
+	for (const s of ['@media (max-width: 480px)', 'prefers-reduced-motion', 'image-rendering: pixelated', '.bundle-scene::backdrop', 'steps(4)']) assert.ok(bcss.includes(s), s);
+	assert.ok(fs.existsSync(new URL('../public/sprites/bundles432.png', import.meta.url)), 'the Codex atlas');
 	const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
 	assert.ok(html.includes('href="/shop.css"'));
+	assert.ok(html.includes('href="/bundles.css"'));
+	assert.match(html, /<dialog id="bundle-scene"/, 'the scene is a modal dialog above the shop and the lobby');
+	for (const id of ['lobby-circle', 'circle-board', 'circle-fire', 'circle-laid', 'circle-put', 'circle-open']) assert.ok(html.includes(`id="${id}"`), id);
+	assert.equal((html.match(/data-shop-cases/g) ?? []).length, 2);
 	assert.equal((html.match(/data-open-shop/g) ?? []).length, 2, 'menu and lobby');
 	for (const id of ['shop', 'shop-tabs', 'shop-panel', 'shop-balance', 'over-og']) assert.ok(html.includes(`id="${id}"`), id);
 	assert.match(html, /id="shop-tabs"[^>]*role="tablist"/);
