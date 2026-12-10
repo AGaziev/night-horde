@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Свёртки без затягивания — Ночная орда</title>
+<style>
+:root{
+	--bg:#0f0d12;--panel:#17141c;--panel2:#1e1a25;--line:#2c2634;--text:#ece5d8;--muted:#9a90a6;
+	--ember:#ff8a3d;--candle:#f3dca6;--ash:#8d92ad;
+	--p0:#4fb39a;--p1:#7cc46b;--p2:#d8c25a;--p3:#ee9a45;--p4:#e2603f;--p5:#b8325a;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+a{color:var(--candle)}
+.wrap{max-width:1180px;margin:0 auto;padding:32px 24px 64px}
+header{display:flex;gap:20px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:20px}
+h1{margin:0;font-size:30px;letter-spacing:.2px}
+h1 small{display:block;font-size:14px;color:var(--muted);font-weight:400;margin-top:6px}
+h2{font-size:21px;margin:44px 0 6px}
+h2 + p.lead{margin-top:0;color:var(--muted)}
+.flame{font-size:40px;filter:drop-shadow(0 0 12px #ff8a3d88)}
+.tldr{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:20px}
+.tldr div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:14px}
+.tldr b{color:var(--candle)}
+
+/* pressure scale */
+.scale{margin-top:16px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.track{height:10px;border-radius:6px;background:linear-gradient(90deg,var(--p0),var(--p1),var(--p2),var(--p3),var(--p4),var(--p5));margin:4px 0 14px}
+.cols{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.col{background:var(--panel2);border-radius:10px;padding:10px;min-height:120px;border-top:4px solid var(--c)}
+.col h3{margin:0;font-size:15px;display:flex;align-items:baseline;gap:8px}
+.col h3 .n{font-size:22px;color:var(--c);font-weight:700}
+.col .what{font-size:12px;color:var(--muted);margin:2px 0 6px;min-height:34px}
+.col .rule{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--c);margin-bottom:8px;font-weight:700}
+.chip{display:block;font-size:12.5px;line-height:1.3;padding:6px 8px;margin:6px 0;border-radius:7px;background:#ffffff08;border:1px solid #ffffff14}
+.chip.ours{border-left:3px solid var(--candle)}
+.chip.nb{border-left:3px solid #8fb7ff}
+.chip .rng{float:right;font-size:11px;color:var(--muted);margin-left:6px}
+.chip .why{display:block;color:var(--muted);font-size:11.5px;margin-top:2px}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-top:12px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.col.forbid{background:repeating-linear-gradient(135deg,var(--panel2),var(--panel2) 10px,#24151b 10px,#24151b 20px)}
+
+/* week */
+.week{width:100%;border-collapse:separate;border-spacing:6px;margin-top:10px}
+.week th{font-size:12.5px;color:var(--muted);font-weight:600;text-align:center}
+.week th.who{text-align:left;width:190px}
+.week td{background:var(--panel);border:1px solid var(--line);border-radius:9px;height:74px;vertical-align:top;padding:6px;font-size:12px}
+.week td.who{background:none;border:none;vertical-align:middle}
+.week td.who b{display:block;font-size:14px}
+.week td.who span{color:var(--muted);font-size:12px}
+.week td.off{background:#14121a;border-style:dashed}
+.run{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--ember);margin:0 2px 2px 0;box-shadow:0 0 6px #ff8a3d66}
+.run.free{background:#6b5a7a;box-shadow:none}
+.tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:9px;margin-top:4px;background:#ffffff0d;color:var(--candle)}
+.tag.rest{color:#9fd8ff}
+.tag.close{color:#cbb7ff}
+.tag.mute{color:var(--muted)}
+.weekbox{overflow-x:auto;max-width:100%}
+.weeknote{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;margin-top:10px;font-size:13px;color:var(--muted)}
+
+/* cards */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px;margin-top:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.card h3{margin:0;font-size:16px;display:flex;gap:10px;align-items:baseline}
+.card h3 .num{color:var(--ember);font-weight:800;font-size:15px;min-width:24px}
+.do,.dont{font-size:13.5px;padding:7px 10px;border-radius:8px}
+.do{background:#4fb39a14;border-left:3px solid var(--p0)}
+.dont{background:#e2603f12;border-left:3px solid var(--p4)}
+.do b,.dont b{font-size:11px;text-transform:uppercase;letter-spacing:.6px;display:block;margin-bottom:2px}
+.do b{color:var(--p0)}.dont b{color:var(--p4)}
+.src{font-size:12px;color:var(--muted)}
+.hyp dl{margin:0;display:grid;grid-template-columns:86px 1fr;gap:6px 10px;font-size:13.5px}
+.hyp dt{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.5px;padding-top:2px}
+.hyp dt.ok{color:var(--p1)}
+.hyp dd{margin:0}
+
+/* metrics */
+table.m{width:100%;border-collapse:collapse;margin-top:12px;font-size:13.5px}
+table.m th,table.m td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+table.m th{color:var(--muted);font-weight:600;font-size:12.5px}
+table.m td.ok{color:var(--p1);white-space:nowrap}
+table.m td.bad{color:var(--p4);white-space:nowrap}
+.callout{margin-top:14px;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--candle);border-radius:10px;padding:12px 14px;font-size:14px}
+footer{margin-top:48px;color:var(--muted);font-size:12.5px;border-top:1px solid var(--line);padding-top:14px}
+@media (max-width:900px){.cols{grid-template-columns:repeat(2,1fr)}.week th.who{width:120px}}
+@media (max-width:560px){table.m td.ok,table.m td.bad{white-space:normal}table.m{font-size:12.5px}.cols{grid-template-columns:1fr}.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+	<div>
+		<h1>Свёртки без затягивания<small>Ночная орда · Лавка Свечника · вектор «психология отдыха на работе» · 2026-12-10 · подробно — <a href="calm.md">calm.md</a></small></h1>
+	</div>
+	<div class="flame" aria-hidden="true">🕯</div>
+</header>
+
+<div class="tldr">
+	<div><b>Не «как удержать», а «как отпустить».</b> Свёрток радует и закрывает перерыв, а не открывает следующий.</div>
+	<div><b>Ядро #139 уже спокойное:</b> без денег, без передачи, шансы видны, гарантии, потолки, отдых за пропуск.</div>
+	<div><b>Риск — в добавках.</b> В продукт идёт уровень давления ≤ 2; уровень 3 — только с компенсатором; 4–5 — никогда.</div>
+	<div><b>Хочет больше?</b> Игра открыта, награды — нет. Сверх потолка свёртков не бывает ни за что.</div>
+</div>
+
+<h2>Шкала давления</h2>
+<p class="lead">Один вопрос: что теряет игрок, который сегодня не зашёл или зашёл один раз?</p>
+<div class="scale">
+	<div class="track"></div>
+	<div class="cols" id="cols"></div>
+	<div class="legend">
+		<span><i style="background:var(--candle)"></i>механики #139 и долгой жизни лавки</span>
+		<span><i style="background:#8fb7ff"></i>идеи соседних векторов (оценка заранее, сверить с их PR)</span>
+		<span><i style="background:repeating-linear-gradient(135deg,#333,#333 3px,#5a2a35 3px,#5a2a35 6px)"></i>не делаем</span>
+	</div>
+</div>
+
+<h2>Ритм недели</h2>
+<p class="lead">Будники v3: 2 Обеда ≈ 20–25 минут, свёрток в день, потом «на сегодня всё». Цифры — свёртков в неделю по расчёту v3.</p>
+<div class="weekbox">
+<table class="week" id="week"></table>
+</div>
+<div class="weeknote">
+	<div><span class="run"></span> забег Обеда в счёт доски · <span class="run free"></span> вольный забег без награды</div>
+	<div><span class="tag close">свеча гаснет</span> все 3 будника, свёрток · <span class="tag">свёрток</span> 3 печати без закрытой доски · <span class="tag rest">отдых ×2</span> печати вдвое за пропуск</div>
+	<div><span class="tag mute">нет доски</span> выходные: только огарки с потолком 60 🕯, никакой выгоды от субботы</div>
+</div>
+
+<h2>12 принципов</h2>
+<p class="lead">Делаем / не делаем и почему. Источники — ссылками, полностью в calm.md §6.</p>
+<div class="grid" id="principles"></div>
+
+<h2>Гипотезы</h2>
+<p class="lead">Стартовые пороги до первого замера.</p>
+<div class="grid hyp" id="hyps"></div>
+
+<h2>Метрики здоровья</h2>
+<p class="lead">Чтобы заметить затягивание раньше, чем его заметят сами игроки.</p>
+<div class="weekbox"><table class="m" id="metrics">
+	<thead><tr><th>#</th><th>Метрика</th><th>Норма</th><th>Красный сигнал</th><th>Что делаем</th></tr></thead>
+	<tbody></tbody>
+</table></div>
+<div class="callout"><b>Не цель:</b> DAU, удержание D7/D30, время в игре. Если растут — это повод проверить метрики 1–5, а не победа.
+При красном сигнале сначала <b>убираем повод</b>, а не вводим запрет: правильный ответ — чтобы 4-й забег ничего не давал.</div>
+
+<footer>Код игры не менялся. Опора: Issue #139 (дизайн, будники v3, черновик «припас»), pm/design/shop-longevity.md.
+Шкала соседних векторов оценена до выхода их PR.</footer>
+</div>
+
+<script>
+const LEVELS=[
+	{n:0,name:'Тишина',what:'Ничего не тянет. Награда просто есть',rule:'делаем',c:'var(--p0)'},
+	{n:1,name:'Приглашение',what:'Приятный повод, пропуск ничего не стоит',rule:'делаем',c:'var(--p1)'},
+	{n:2,name:'Цель',what:'Хочется идти к цели, но она подождёт',rule:'делаем, следим',c:'var(--p2)'},
+	{n:3,name:'Тяга',what:'Пропуск ощущается: «сегодня упущу»',rule:'только с компенсатором',c:'var(--p3)'},
+	{n:4,name:'Срочность',what:'Пропуск — потеря: сгорает, уходит',rule:'не делаем',c:'var(--p4)',forbid:true},
+	{n:5,name:'Азарт',what:'Без потолка, «почти», деньги, обмен',rule:'никогда',c:'var(--p5)',forbid:true},
+];
+// [level, title, source(ours|nb), range label, why]
+const MECH=[
+	[0,'Защита от повторов, журнал','ours','','снимают неопределённость'],
+	[0,'Экран «Шансы» со счётчиками','ours','','в один тап с прилавка'],
+	[0,'Звук, эмоция, прозвище, след','nb','0–1','что может выпасть'],
+	[1,'Гарантия Пламени ≤ 6','ours','','«не позже чем через N»'],
+	[1,'Отдых у костра','ours','','пропуск даёт, а не отнимает'],
+	[1,'Витрина из 3 вещей','ours','','без оценок и лайков'],
+	[1,'Даритель: угощение в круг','ours','',''],
+	[1,'Круг у костра','ours','1–2','без ожидания и уведомлений'],
+	[1,'Совместный будник отряда','nb','','только помогает закрыть день'],
+	[2,'Будники 3 в день + «на сегодня всё»','ours','','без серий и квот'],
+	[2,'Зарок','ours','','смена бесплатная'],
+	[2,'Гарантия Звезды ≤ 25','ours','','не обнуляется за пропуск'],
+	[2,'Огранка','ours','','без «% собрано» и наград за набор'],
+	[2,'Партия 6–8 вещей в месяц','ours','','не уходит из пула'],
+	[2,'Мастерство вещи','ours','2–3','ранги за забеги, с потолком'],
+	[2,'Припас: не сгорает, 1 слот','nb','','баффы'],
+	[2,'Отрядное угощение-припас','nb','','не складывается'],
+	[2,'Огарки внутри свёртка','nb','','в дневной потолок'],
+	[2,'Журнал сезона без срока','nb','','мета'],
+	[2,'Престиж, уровень аккаунта','nb','','без наград за часы'],
+	[3,'Летопись портала','ours','','без провала и «осталось»'],
+	[3,'Осколки и крафт из повторов','nb','2–3','вторая валюта = второй гринд'],
+	[3,'Стопка припасов','nb','','держать 1 слот'],
+	[3,'Лента «кто что вскрыл»','nb','','только чат комнаты'],
+	[3,'«Ларец недели» за 10 будников','ours','3–4','недельная квота; не возвращать'],
+	[4,'Припас сгорает к концу дня','nb','',''],
+	[4,'Сила только из свёртка','nb','','бьёт по коридору 25–40 %'],
+	[4,'«Тебя ждут у костра» — пуш','nb','',''],
+	[4,'Боевой пропуск с концом сезона','nb','',''],
+	[4,'Серия дней, награда за вход','nb','',''],
+	[4,'Ротация лавки с уходом вещей','nb','',''],
+	[4,'Счастливый час, двойные шансы','nb','',''],
+	[5,'Подарок / обмен вещи','nb','','передача = азарт по KSA'],
+	[5,'Свёрток за забеги сверх потолка','nb','',''],
+	[5,'Анимация «почти выиграл»','nb','',''],
+	[5,'Деньги в любом виде','nb','',''],
+];
+const cols=document.getElementById('cols');
+for(const L of LEVELS){
+	const el=document.createElement('div');
+	el.className='col'+(L.forbid?' forbid':'');el.style.setProperty('--c',L.c);
+	el.innerHTML=`<h3><span class="n">${L.n}</span>${L.name}</h3><div class="what">${L.what}</div><div class="rule">${L.rule}</div>`;
+	for(const m of MECH.filter(x=>x[0]===L.n)){
+		const d=document.createElement('span');d.className='chip '+m[2];
+		d.innerHTML=(m[3]?`<span class="rng">${m[3]}</span>`:'')+m[1]+(m[4]?`<span class="why">${m[4]}</span>`:'');
+		el.appendChild(d);
+	}
+	cols.appendChild(el);
+}
+
+const DAYS=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
+const R='<span class="run"></span>',F='<span class="run free"></span>';
+const CL='<span class="tag close">свеча гаснет</span>',BX='<span class="tag">свёрток</span>',OFF='<span class="tag mute">нет доски</span>';
+const WEEK=[
+	{who:'Редкий',sub:'1 Обед в пн, ср, пт · ≈ 3,7 свёртка',d:[R+'<br><span class="tag mute">1–2 из 3</span>','','<span class="tag rest">отдых ×2</span><br>'+R+'<br>'+BX,'',`<span class="tag rest">отдых ×2</span><br>${R}<br>${BX}`,OFF,OFF]},
+	{who:'Обычный',sub:'2 Обеда × 5 дней · ≈ 6,0',d:[R+R+'<br>'+CL,R+R+'<br>'+CL,R+R+R+'<br>'+CL,R+R+'<br>'+CL,R+R+'<br>'+CL,OFF,OFF]},
+	{who:'Заядлый',sub:'6 забегов в день · ≈ 7,0 (+15 %)',d:[0,1,2,3,4].map(()=>R+R+F+F+F+F+'<br>'+CL+'<span class="tag mute">дальше ради игры</span>').concat([F+F+'<br>'+OFF,OFF])},
+	{who:'В отпуске',sub:'2 недели · ничего не сгорает',d:['<span class="tag mute">отпуск</span>','<span class="tag mute">отпуск</span>','<span class="tag mute">отпуск</span>','<span class="tag mute">…</span>','<span class="tag mute">…</span>','','']},
+	{who:'Вернулся',sub:'«Свечник сберёг: 2 отдыха, 7 новинок»',d:['<span class="tag rest">отдых ×2</span><br>'+R+R+'<br>'+CL,'<span class="tag rest">отдых ×2</span><br>'+R+R+'<br>'+CL,R+R+'<br>'+CL,R+R+'<br>'+CL,R+R+'<br>'+CL,OFF,OFF]},
+];
+const wk=document.getElementById('week');
+wk.innerHTML='<tr><th class="who"></th>'+DAYS.map(d=>`<th>${d}</th>`).join('')+'</tr>'+
+	WEEK.map(r=>`<tr><td class="who"><b>${r.who}</b><span>${r.sub}</span></td>`+r.d.map((c,i)=>`<td class="${i>4?'off':''}">${c}</td>`).join('')+'</tr>').join('');
+
+const P=[
+	['Награждаем остановку','Закрытие дня — отдельный тёплый момент: Свечник гасит свечу, «до завтра».','Подливать будники, бонус за 4-й забег, таймер до новых будников.','Пик и конец (Kahneman, 1993); нет точки остановки — приём автоматов (Schüll, 2012)'],
+	['Потолок у каждого источника','Будники — 1 свёрток в день (2 с отдыхом), огарки — 60 🕯. Заядлый ≤ +20 % к обычному.','«Свёрток за каждые N убийств», бонус за час игры.','Будники v3 §3.4: заядлый 7,0 против 6,0'],
+	['Пропуск ничего не отнимает','Ничего не сгорает. Пропущенный день копит отдых (до 2).','Серии входа, недельные квоты, сгорание.','Автономия на обеде снижает усталость (Trougakos et al., 2014); rested XP в WoW'],
+	['Случайно «что», а не «выпало ли»','Каждый свёрток — новая вещь, Пламя ≤ 6, Звезда ≤ 25.','Пустые свёртки, дубликаты, редкость без гарантии.','Лутбокс структурно похож на азарт (Drummond & Sauer, 2018)'],
+	['Шансы видны в один тап','Шансы, гарантии и счётчики на прилавке, журнал вскрытий.','Шансы в справке, скрытая «мягкая» гарантия.','UK: шансы у 64 % игр, на экране покупки — 1 из 75 (Xiao et al., 2023)'],
+	['Анимация честная','Свёрток сразу раскрывается в выпавшую редкость.','Звезда проскакивает мимо, барабан тормозит у редкого.','Почти-выигрыш усиливает желание играть (Clark et al., 2009)'],
+	['Ничего не передаётся','Вещи только свои: нельзя обменять, отдать, продать.','Рынок, обмен, подарок вещи, деньги.','KSA: случайность + передача = азарт; r = 0,27 с проблемной игрой (Spicer et al., 2022)'],
+	['Время не ускоряется','Свёрток — за будник, огарки — до потолка, и всё.','«Вскрой сейчас за завтрашние будники», двойные шансы в обед.','«Хищнические» схемы (King & Delfabbro, 2018)'],
+	['Игра не зовёт','Никаких уведомлений, сообщений в Битрикс24, значков.','«Свёрток готов», «Серёга вскрывает без тебя».','Восстановление = отключение и контроль (Sonnentag & Fritz, 2007)'],
+	['Общее — приглашение','Круг у костра необязателен, соло-вскрытие равноправно.','Общие цели с провалом, «отряд не закрыл из-за тебя», рейтинги.','«Надо играть» → обсессивная страсть (Przybylski et al., 2009)'],
+	['Новинки без срока','Партия не уходит, ранний заход ничего не даёт.','Ротация с изъятием, «только эту неделю».','Анти-пример — ротация Fortnite (shop-longevity §2)'],
+	['Мерим отдых, а не удержание','Северная звезда: «закрыл день и ушёл довольным».','Цели на рост забегов, дней, времени сессии.','Игры помогают восстановиться после работы (Reinecke, 2009)'],
+];
+document.getElementById('principles').innerHTML=P.map((p,i)=>`<div class="card"><h3><span class="num">${i+1}</span>${p[0]}</h3><div class="do"><b>Делаем</b>${p[1]}</div><div class="dont"><b>Не делаем</b>${p[2]}</div><div class="src">${p[3]}</div></div>`).join('');
+
+const H=[
+	['H1','«Свеча гаснет» — закрытие дня как награда','Тёплый момент закрытия доски помогает уйти довольным.','Забеги после закрытия в тот же день; опрос «отдохнул / устал».','≥ 80 % закрытых дней — не больше 1 забега после; ≥ 70 % «отдохнул».'],
+	['H2','Видимая гарантия убирает азарт','Счётчик «Пламя не позже чем через N» снижает серийные вскрытия и «не везёт».','Серии соло-вскрытий; «не везёт» в чатах и опросе.','Серий 5+ < 10 %; «не везёт» < 20 %.'],
+	['H3','Отдых у костра выравнивает редких','Редкий получает ≥ 55 % свёртков обычного и не чувствует отставания.','Поток по когортам; опрос «отстаю от коллег».','Редкий / обычный ≥ 0,55; «отстаю» < 20 %.'],
+	['H4','Отпуск — пауза, а не долг','Вернувшийся играет в своём ритме, а не догоняет.','Забеги в первую неделю после паузы против прежней медианы.','≤ +30 % к прежнему ритму; вернулись ≥ 60 %.'],
+	['H5','«Хочу ещё» без наград не тянет остальных','Заядлые играют ради игры, это не становится нормой.','Доля дней с 6+ забегами; вечер и выходные.','≤ 5 % и без роста 4 недели; вечер и выходные не растут.'],
+	['H6','Круг у костра — праздник, а не лотерея','Общий выбор переносит внимание с «мне» на «нам».','Доля вскрытий кругом; ожидание до вскрытия; опрос.','Кругом ≥ 40 %; медиана ожидания ≥ 2 ч; «вместе интереснее» ≥ 60 %.'],
+	['H7','Партия без срока не вызывает FOMO','Без изъятия и бонуса за ранний заход всплеска нет.','Забеги в неделю выхода партии против медианы 4 недель.','Прирост ≤ 15 % и не дольше недели.'],
+	['H8','Припас без сгорания не зовёт','Припас, который лежит сколько угодно, не создаёт повода зайти.','Игровые дни до и после; сколько дней лежит припас.','Игровых дней + ≤ 5 %; ≥ 30 % припасов лежат > 3 дней.'],
+];
+document.getElementById('hyps').innerHTML=H.map(h=>`<div class="card"><h3><span class="num">${h[0]}</span>${h[1]}</h3><dl><dt>Верим</dt><dd>${h[2]}</dd><dt>Меряем</dt><dd>${h[3]}</dd><dt class="ok">Успех, если</dt><dd>${h[4]}</dd></dl></div>`).join('');
+
+const M=[
+	['Забегов на игрока в будний день','медиана 2, p90 ≤ 4','p90 ≥ 6','ищем награду за лишние забеги'],
+	['Доля игроко-дней с 6+ забегами','≤ 5 %','> 10 % или рост 4 нед.','проверяем потолки'],
+	['Забеги после закрытия доски','медиана 0–1','медиана ≥ 2','усиливаем «на сегодня всё»'],
+	['Отдельных заходов в день','1–2','≥ 4 у > 10 %','игра дёргает: ищем повод'],
+	['Забеги после 19:00 и в выходные','как до свёртков','рост > 20 %','что выгодно вечером?'],
+	['Серии соло-вскрытий 5+','< 10 %','> 25 %','проверяем анимацию и подачу'],
+	['От получения свёртка до вскрытия','медиана ≥ 2 ч','< 5 мин у > 70 %','проверяем Круг у костра'],
+	['Поток: заядлый / обычный','≤ 1,2','> 1,4','где-то нет потолка'],
+	['Поток: редкий / обычный','≥ 0,55','< 0,45','отдыха мало'],
+	['Ритм в 1-ю неделю после паузы','≤ 1,3×','> 1,6×','возвращение стало «догонялками»'],
+	['Опрос: «скорее отдохнул»','≥ 70 %','< 55 %','разбор с фокус-группой'],
+	['Опрос: «захожу, потому что надо»','≤ 15 %','> 25 %','ищем обязанность'],
+];
+document.querySelector('#metrics tbody').innerHTML=M.map((m,i)=>`<tr><td>${i+1}</td><td>${m[0]}</td><td class="ok">${m[1]}</td><td class="bad">${m[2]}</td><td>${m[3]}</td></tr>`).join('');
+</script>
+</body>
+</html>
