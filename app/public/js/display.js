@@ -22,6 +22,9 @@ function caravanSafe(r, avoid, width, height, angle, gap) {
 // overlap (transitively) form a stack in the order of their tops and are pushed apart vertically by `gap`; a stack
 // past the bottom is lifted back, then held at the top (without room, kept on the screen). Returns new {left, top} in the input order; the input is not
 // changed and a second pass changes nothing.
+// Edge captions that are stacked apart instead of the fixed formula; the caravan keeps its own placement.
+export const STACKED = new Set(['chat', 'mark', 'ally', 'down']);
+
 export function stackEdgeLabels(items, bounds, gap = 2) {
 	const out = items.map((r) => ({
 		left: Math.max(bounds.left, Math.min(r.left, bounds.right - r.width)),
@@ -190,8 +193,9 @@ export class Overlay {
 			p.label.style.whiteSpace = a.kind === 'caravan' ? 'normal' : '';
 			const cos = Math.cos(a.ang);
 			const ax = cos > 0.35 ? '-100%' : cos < -0.35 ? '0%' : '-50%';
-			// #192: a chat caption is placed in pixels after the loop, apart from the others; its size is read once per text.
-			if (a.kind === 'chat') {
+			// #192 / #157: chat, mark, ally and downed captions are placed in pixels after the loop, apart from each other
+			// (a mark and its author's arrow point the same way); the size is read once per text.
+			if (STACKED.has(a.kind)) {
 				if (!p.chatSize) { const w = p.label.offsetWidth, h = p.label.offsetHeight; if (w && h) p.chatSize = { w, h }; }
 				if (p.chatSize) {
 					const { w, h } = p.chatSize, shift = cos > 0.35 ? -w : cos < -0.35 ? 0 : -w / 2;

@@ -73,11 +73,16 @@ try {
 	assert.ok(arrow.name.includes('<img'), 'author name passes as text; display.js writes it with textContent');
 	renderer.onScreen = () => true;
 	assert.equal(renderer.arrowList(game, 0).some((a) => a.kind === 'mark'), false);
-	// Arena drawing: label with icon, command and author, under the attack warnings (drawn before drawWarns).
+	// Arena drawing (#157): no caption in the world — without the icon strip (no Image here) only the command symbol;
+	// the author is named on the edge arrow. Under the attack warnings (drawn before drawWarns).
 	const text = [];
 	const ctx = new Proxy({}, { get: (_, key) => (key === 'fillText' || key === 'strokeText' ? (v) => text.push(v) : () => ({ addColorStop() {} })), set: () => true });
 	renderer.drawMarks(ctx, game, 0);
-	assert.ok(text.some((t) => t.includes(MARKS.list[help].short) && t.includes('<img')), text.join('|'));
+	assert.ok(text.length > 0 && text.every((t) => t === MARKS.list[help].icon), text.join('|'));
+	const src = fs.readFileSync(new URL('../public/js/render.js', import.meta.url), 'utf8');
+	const body = src.slice(src.indexOf('\tdrawMarks(ctx, game, now) {'), src.indexOf('\tdrawEventGround('));
+	assert.match(body, /ctx\.drawImage\(strip, cell \* 32, 0, 32, 32,/, 'with the strip: the 32 px cell of the command');
+	assert.doesNotMatch(body, /shortName|meta\.name|def\.short/, 'no author or command words in the world');
 	const order = fs.readFileSync(new URL('../public/js/render.js', import.meta.url), 'utf8');
 	assert.ok(order.indexOf('this.drawMarks(ctx, game, now)') < order.indexOf('this.drawWarns(ctx, game, now)'), 'marks never cover attack warnings');
 
