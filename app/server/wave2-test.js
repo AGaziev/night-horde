@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Room } from './game.js';
 import { srcName } from './runlog.js';
 import {
-	TICK_HZ, DUOS, DUO_BY_PAIR, duoKey, EVOS, EVO_IDS, PASSIVES, PASSIVE_IDS, WEAPONS, REACTIONS, REACTION_IDS, REACT, ST, GOLD_GEM_MUL,
+	TICK_HZ, DUOS, DUO_BY_PAIR, duoKey, EVOS, EVO_IDS, PASSIVES, PASSIVE_IDS, WEAPONS, REACTIONS, REACTION_IDS, REACT, ST, GOLD_GEM_MUL, RELICS,
 } from '../public/shared/content.js';
 
 const dt = 1 / TICK_HZ;
@@ -47,7 +47,7 @@ const reacts = (r, kind) => r.fx.filter((f) => f[0] === 'react' && f[1] === REAC
 	const req = {};
 	for (const id of EVO_IDS) {
 		const E = EVOS[id];
-		assert.ok(WEAPONS[E.from] && PASSIVES[E.requires], id);
+		assert.ok((WEAPONS[E.from] || RELICS[E.from]) && PASSIVES[E.requires], id); // #151 wave 2: Оберег and Фонарь awaken as items
 		assert.ok(!req[E.requires], `${E.requires} opens one evolution`);
 		req[E.requires] = id;
 	}

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Room } from './game.js';
-import { HEROES, HERO_VERBS, HERO_PERKS, WEAPONS, EVOS, DUOS, RARITIES, TICK_HZ } from '../public/shared/content.js';
+import { HEROES, HERO_VERBS, HERO_PERKS, WEAPONS, EVOS, DUOS, RARITIES, TICK_HZ, ITEM_ATTACKS } from '../public/shared/content.js';
 import { isNative, isNativeCard, coverMul, doublePos, castCdMul, verbDash, verbRow, verbReport, reforgeCard, onVerbHit,
 	onHeroHurt, colourLabs, VERB_SRC } from './hero-verbs.js';
 
@@ -37,7 +37,7 @@ test('every hero has a verb with a name, a line and an own family of real weapon
 	for (const [id, v] of Object.entries(HERO_VERBS)) {
 		assert.ok(v.name && v.line && v.desc, id);
 		assert.ok(v.family.includes(HEROES[id].weapon), `${id}: the start weapon is own`);
-		for (const w of v.family) assert.ok(WEAPONS[w], `${id}: ${w} exists`);
+		for (const w of v.family) assert.ok(WEAPONS[w] || ITEM_ATTACKS[w], `${id}: ${w} exists`); // #151: Оберег and Фонарь are items now
 		assert.equal(HERO_PERKS[id].name, v.name, 'the old perk name follows the verb');
 	}
 });

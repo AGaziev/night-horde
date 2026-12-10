@@ -4,14 +4,16 @@
 export const ICON_ATLAS_FILE = '/sprites/icons.png';
 export const ICON_ORDER = [
 	'weapon:bolt', 'weapon:whip', 'weapon:knives', 'weapon:orbit', 'weapon:aura', 'weapon:lightning', 'weapon:flask', 'weapon:sickle',
-	'weapon:bomb', 'weapon:frost', 'weapon:traps', 'weapon:lantern', 'weapon:trail', 'weapon:spear', 'weapon:ward', 'weapon:prism',
+	'weapon:bomb', 'weapon:frost', 'weapon:traps', 'item:lantern', 'weapon:trail', 'weapon:spear', 'item:ward', 'weapon:prism',
 	'passive:might', 'passive:haste', 'passive:vigor', 'passive:swift', 'passive:magnet', 'passive:area', 'passive:regen', 'passive:crit',
 	'passive:echo', 'passive:hourglass', 'passive:mail', 'passive:ember', 'passive:frostcore', 'passive:luck', 'passive:clover', 'passive:lens',
 	'passive:coil', 'passive:counterweight', 'passive:ashseal', 'passive:bond',
+	// #151 wave 2: Фонарь and Оберег became items (their cells kept); new items and the awakened ones.
+	'item:salt', 'item:camp', 'item:bastion', 'item:beacon',
 ];
 const INDEX = new Map(ICON_ORDER.map((key, i) => [key, i]));
 
-// Cell of `kind:id` ('weapon' | 'passive'), or -1 when the atlas has no picture for it (duos, evolutions, items).
+// Cell of `kind:id` ('weapon' | 'passive' | 'item'), or -1 when the atlas has no picture for it (duos, evolutions, wave-1 items — #181).
 export const iconCell = (kind, id) => INDEX.get(`${kind}:${id}`) ?? -1;
 
 // Background offsets in percent, so one rule fits the 16 and the 32 px box.

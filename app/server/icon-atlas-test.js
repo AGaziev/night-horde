@@ -54,12 +54,15 @@ test('the atlas order is the manifest order and covers every weapon and artifact
 	assert.equal('/sprites/' + manifest.file, ICON_ATLAS_FILE);
 	assert.deepEqual(manifest.cell, [CELL, CELL]);
 	assert.deepEqual(manifest.order, ICON_ORDER, 'shared/icon-atlas.js and sprites/icons.json list the same cells');
-	const want = [...Object.keys(WEAPONS).map((id) => 'weapon:' + id), ...Object.keys(PASSIVES).map((id) => 'passive:' + id)];
-	assert.deepEqual([...ICON_ORDER].sort(), want.sort(), 'one cell per weapon and artifact, nothing extra');
+	// #151 wave 2: Фонарь and Оберег became items (their cells kept); the new items and the awakened ones have cells too.
+	const items = ['lantern', 'ward', 'salt', 'camp', 'bastion', 'beacon'].map((id) => 'item:' + id);
+	const want = [...Object.keys(WEAPONS).map((id) => 'weapon:' + id), ...Object.keys(PASSIVES).map((id) => 'passive:' + id), ...items];
+	assert.deepEqual([...ICON_ORDER].sort(), want.sort(), 'one cell per weapon, artifact and wave-2 item, nothing extra');
 	assert.equal(new Set(ICON_ORDER).size, ICON_ORDER.length);
 	assert.equal(iconCell('weapon', 'traps'), ICON_ORDER.indexOf('weapon:traps'));
 	assert.equal(iconCell('weapon', 'thunderslash'), -1, 'a duo has no cell yet');
-	assert.equal(iconCell('passive', 'tuning'), -1, 'an item has no cell yet');
+	assert.equal(iconCell('item', 'tuning'), -1, 'a wave-1 item has no cell yet (#181)');
+	assert.equal(iconCell('item', 'ward'), 14, 'Оберег kept its cell');
 	assert.deepEqual(iconCellStyle(0), { backgroundSize: `${ICON_ORDER.length * 100}% 100%`, backgroundPosition: '0% 0' });
 	assert.equal(iconCellStyle(ICON_ORDER.length - 1).backgroundPosition, '100% 0');
 });

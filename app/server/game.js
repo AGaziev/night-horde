@@ -21,6 +21,7 @@ import {
 	DUO_SIGNATURE_POWER, duoPartLevel, duoLineagePower,
 	RELICS, RELIC_IDS, MAX_RELICS, RELIC_TOTEM, MAX_ACTIVE_RELICS, RELIC_BOSS_CARDS, RELIC_ELITE_CHANCE,
 	RELIC_ANCHOR, RELIC_SMOKE, RELIC_HORN, RELIC_CLOAK, ITEM_ATTACKS, ITEM_LEVEL, partDef, RELIC_PARTY,
+	RELIC_WARD, RELIC_LANTERN, RELIC_SALT, RELIC_CAMP, RELIC_BASTION, RELIC_BEACON, RELIC_DROP, RELIC_WATCH, RELIC_POOL, RELIC_AWAKEN, RELIC_AWAKEN_LEVEL,
 } from '../public/shared/content.js';
 import { OUTPOST, updateOutposts, guardKilled, openOutpostChest, closeOutposts, confineGuard as confineOutpostGuard, outpostSnapshot, boundGuardShot } from './outposts.js';
 import { CARAVAN, updateCaravan, caravanGuardKilled, confineCaravanGuard, caravanSnapshot, boundCaravanShot } from './caravans.js';
@@ -49,7 +50,7 @@ import { Chat } from './chat.js';
 const SNAPSHOT_EVERY = Math.max(1, Math.round(TICK_HZ / SNAPSHOT_HZ));
 const HORDE_POS_JITTER_SECONDS = 0.2;
 // Row widths of the flat snapshot arrays; must match the pushes in Room.snapshot() (the codec relies on them).
-const SNAP_STRIDE = { e: 6, g: 4, z: 4, tr: 5, it: 4 };
+const SNAP_STRIDE = { e: 6, g: 4, z: 4, tr: 6, it: 4 };
 const CELL = 64;
 const MAX_ENEMY_R = Math.max(...Object.values(ENEMIES).map((e) => e.r));
 const VIEW_DIST2 = 1000 * 1000;
@@ -67,6 +68,7 @@ const CHAIN_RANGE = 170;
 const BOLT_RANGE = 700;
 const HEAL_AMOUNT = 40;
 const REVIVE_IFRAMES = 1.5;
+const RELIC_PICK_R = 40; // #151 wave 2: a hero picks up a dropped item within this distance
 // #9: a latecomer may join a running co-op run during the first two thirds (10:00 of the night) and
 // before the finale; the catch-up hero is two levels below the group average and drafts those levels first.
 const LATE_JOIN_WINDOW = 2 / 3;
@@ -95,6 +97,8 @@ const BUILD_FAMILIES = [
 export const NOVELTY = Object.freeze({ runs: 2, swap: 0.5 });
 const SICKLE_CATCH = PLAYER_RADIUS + 10;
 const TRAP_ARM = 0.25;
+// Snapshot trap kinds beyond the trap's own kind (#120): a mine that is not armed yet and a snare that went off.
+const TRAP_MINE_RECHARGING = 2, TRAP_SPRUNG = 5;
 const TRAP_FAR2 = 1200 * 1200;
 const TRAP_BEHIND = 30;
 const MOVE_RECENT = 0.3;
@@ -177,6 +181,14 @@ function trimOwned(list, owner, max, match) {
 		list[kept++] = item;
 	}
 	list.length = kept;
+}
+// #120: pages of an older protocol read trap rows 5 wide and know no sprung snare; their plain snapshot keeps that shape.
+export function legacySnapshot(msg) {
+	const tr = msg.tr, w = SNAP_STRIDE.tr;
+	if (!tr?.length) return msg;
+	const old = [];
+	for (let i = 0; i + w <= tr.length; i += w) old.push(tr[i], tr[i + 1], tr[i + 2], tr[i + 3] === TRAP_SPRUNG ? 0 : tr[i + 3], tr[i + 4]);
+	return { ...msg, tr: old };
 }
 const shuffle = (a) => {
 	for (let i = a.length - 1; i > 0; i--) {
@@ -305,6 +317,8 @@ function makeHero(member, x, y) {
 		relics: new Set(), totemTaken: false, offerRelics: null, eliteQueue: 0, offerElite: false, relicReady: {}, relicUses: {},
 		trophyQueue: [], offerTrophy: false, // «Трофей отряда»: per queued boss chest — does it carry this hero's item cards
 		itemTuning: { lvl: ITEM_LEVEL, t: 0.5 }, cloakAt: 0, hornT: 0,
+		// #151 wave 2: the item shield's clock (Оберег / Бастион), the light clocks; lanternT / beaconT — the light burns until.
+		itemWard: { lvl: ITEM_LEVEL, t: 0 }, itemLight: { lvl: ITEM_LEVEL, t: 0 }, lanternT: 0, beaconT: 0, relicSwaps: [], relicGifts: [], watchDone: false,
 		affN: Object.fromEntries(AFFINITY_IDS.map((id) => [id, 0])), affSeen: new Set(), // v24 affinity triggers
 		// v23 results card: the strongest single hit [dmg, source, time], kill times of the last STREAK_WINDOW s, best streak [kills, time].
 		bestHit: [0, null, 0], kq: [], kqi: 0, bestStreak: [0, 0],
@@ -548,6 +562,7 @@ export class Room {
 		h.st = 1;
 		h.rev = 0;
 		h.downT = this.time;
+		this.countDown(h, from);
 		this.horde?.combat.clearHero(h);
 		this.fx.push(['down', h.pid]);
 		this.events.onDown(h);
@@ -830,6 +845,11 @@ export class Room {
 		this.bossPlan = shuffle([...BOSS_POOL]);
 		this.hostile = [];
 		this.smokes = [];
+		// #151 wave 2: a new run must not inherit the last run's salt circles, camps or dropped items (and their owners).
+		this.salts = [];
+		this.camps = [];
+		this.relicDrops = [];
+		this.contactEnemy = null;
 		this.outposts = null;
 		this.caravan = null;
 		this.nextCaravanTry = 0;
@@ -1141,7 +1161,7 @@ export class Room {
 			// «Трофей отряда»: in a big party this boss chest's items went to another hero.
 			const skip = h.offerSpin && h.trophyQueue.shift() === false;
 			h.offerTrophy = h.offerSpin && !skip && this.bigParty();
-			h.offerRelics = h.offerSpin ? (skip ? null : this.rollRelics(h, RELIC_BOSS_CARDS))
+			h.offerRelics = h.offerSpin ? (skip ? null : this.rollRelics(h, RELIC_BOSS_CARDS, true))
 				: h.offerElite && this.canRollRelic(h) && Math.random() < RELIC_ELITE_CHANCE * (1 + h.mods.luck) ? this.rollRelics(h, 1) : null;
 		} else h.offerSpin = false;
 		const boost = h.offerBoost;
@@ -1717,7 +1737,11 @@ export class Room {
 		const current = this.currentDuoCard(h, card);
 		if (!current || current.level !== card.level) return false;
 		const [a, b] = card.parts;
-		const shield = card.parts.includes('ward') ? h.weapons.get('ward') : null;
+		// The duo inherits the live shield: the ward weapon, else the ward duo that refills it now (#151 wave 2: the item
+		// stays and its own timer is frozen while a duo holds the shield), else the item.
+		const liveDuo = this.wardDuo(h);
+		const shield = card.parts.includes('ward')
+			? (h.weapons.get('ward') ?? (liveDuo ? h.weapons.get(liveDuo) : null) ?? (h.relics.has('ward') ? h.itemWard : null)) : null;
 		// #151: a catalyst item is not in the weapon slots and stays in its item slot; the duo takes the weapon's slot.
 		const weaponParts = card.parts.filter((part) => h.weapons.has(part));
 		const duo = { lvl: card.level, t: shield ? shield.t : 0.3,
@@ -1786,6 +1810,13 @@ export class Room {
 			return;
 		}
 		if (c.kind === 'imprint' && !this.imprint(h, c)) return;
+		// #151 wave 2: an item that does not fit needs a valid item to replace.
+		if (c.kind === 'relic' && !this.relicFits(h, c.id) && !this.relicSwapTargets(h, c.id).includes(msg.drop)) {
+			// The belt changed under an open offer (an ally's drop picked up): show the cards as they are now.
+			this.refreshRelicCards(h);
+			this.sendOffer(h);
+			return;
+		}
 		if (c.kind === 'swap') {
 			if (h.swapUsed || !h.swapPending || !c.replace.some(({ id }) => id === msg.drop)
 				|| !h.passives.has(msg.drop) || h.passives.has(c.id)) return;
@@ -1832,7 +1863,7 @@ export class Room {
 		} else if (c.kind === 'rare') {
 			this.legendaryReforge(h);
 		} else if (c.kind === 'relic') {
-			this.takeRelic(h, c.id);
+			this.takeRelic(h, c.id, msg.drop);
 			this.updateCombos(h);
 		} else if (c.kind === 'heal' && h.st === 0) {
 			h.hp = Math.min(h.maxHp, h.hp + HEAL_AMOUNT);
@@ -1843,26 +1874,53 @@ export class Room {
 	}
 
 	// #40 / #151: no items in the Daily (its rating) and the Horde (its own rules); a free slot, at most one active item,
-	// the totem once per run. `n` different items in random order (fewer when fewer fit).
+	// the totem once per run. An awakened item counts as its item (no second Оберег next to Бастион).
 	relicFits(h, id) {
 		const R = RELICS[id];
-		if (!R || h.relics.has(id) || h.relics.size >= MAX_RELICS) return false;
+		if (!R || this.relicOwned(h, id) || h.relics.size >= MAX_RELICS) return false;
 		if (id === 'totem' && h.totemTaken) return false;
 		return R.type !== 'active' || !this.activeRelic(h);
 	}
 
-	canRollRelic(h) {
-		return !this.isHorde && !this.daily && RELIC_IDS.some((id) => this.relicFits(h, id));
+	relicOwned(h, id) {
+		return h.relics.has(id) || (RELIC_AWAKEN[id] && h.relics.has(RELIC_AWAKEN[id][1]));
 	}
 
-	rollRelics(h, n) {
-		if (!this.canRollRelic(h)) return null;
-		const pool = shuffle(RELIC_IDS.filter((id) => this.relicFits(h, id)));
-		const out = [];
-		for (const id of pool) {
-			if (out.length >= Math.min(n, MAX_RELICS - h.relics.size)) break;
-			// Two active items cannot both be taken anyway, but they still make a fair choice between them.
-			out.push(id);
+	// #151 wave 2: what a boss-chest item can replace when it does not fit — an active item only the active one,
+	// a passive item a passive one of a full belt.
+	relicSwapTargets(h, id) {
+		const R = RELICS[id];
+		if (!R || R.awakened || this.relicOwned(h, id) || (id === 'totem' && h.totemTaken) || this.relicFits(h, id)) return [];
+		if (R.type === 'active') {
+			const a = this.activeRelic(h);
+			return a ? [a] : [];
+		}
+		return h.relics.size >= MAX_RELICS ? [...h.relics].filter((x) => RELICS[x]?.type !== 'active') : [];
+	}
+
+	relicOffered(h, id, swap) {
+		return this.relicFits(h, id) || (swap && this.relicSwapTargets(h, id).length > 0);
+	}
+
+	// `swap`: a boss chest also offers items that replace one in the belt (an elite chest only fills a free place).
+	canRollRelic(h, swap = false) {
+		return !this.isHorde && !this.daily && RELIC_POOL.some((id) => this.relicOffered(h, id, swap));
+	}
+
+	rollRelics(h, n, swap = false) {
+		if (!this.canRollRelic(h, swap)) return null;
+		const fit = shuffle(RELIC_POOL.filter((id) => this.relicFits(h, id)));
+		let out = fit.slice(0, Math.min(n, MAX_RELICS - h.relics.size));
+		// Two active items cannot both be taken anyway, but they still make a fair choice between them.
+		if (swap && out.length < n) out.push(...shuffle(RELIC_POOL.filter((id) => !out.includes(id) && !fit.includes(id) && this.relicOffered(h, id, true))).slice(0, n - out.length));
+		// #151 wave 2 «Дозор каждому»: the hero's first boss chest with items carries a watch item (Оберег or Фонарь).
+		if (swap && !h.watchDone) {
+			h.watchDone = true;
+			const watch = RELIC_WATCH.first.filter((id) => this.relicOffered(h, id, true));
+			if (watch.length) {
+				const id = watch[Math.floor(Math.random() * watch.length)];
+				out = [id, ...out.filter((x) => x !== id)].slice(0, n);
+			}
 		}
 		return out.length ? out : null;
 	}
@@ -1880,7 +1938,7 @@ export class Room {
 	trophyHero() {
 		let best = null;
 		for (const h of this.heroes.values()) {
-			if (h.offline || !this.canRollRelic(h)) continue;
+			if (h.offline || !this.canRollRelic(h, true)) continue;
 			if (!best || h.relics.size < best.relics.size || (h.relics.size === best.relics.size && h.dmg < best.dmg)) best = h;
 		}
 		return best;
@@ -1891,9 +1949,42 @@ export class Room {
 		return null;
 	}
 
+	// #151 wave 2: rebuild the item cards of an open offer after the belt changed. A card that can no longer be taken is
+	// dropped; an offer left empty becomes an ordinary one. Returns true when the offer changed.
+	refreshRelicCards(h) {
+		if (!h.offer?.some((c) => c.kind === 'relic')) return false;
+		const before = JSON.stringify(h.offer);
+		const next = [];
+		for (const c of h.offer) {
+			if (c.kind !== 'relic') next.push(c);
+			else if (this.relicOffered(h, c.id, true)) next.push({ ...this.relicCard(h, c.id), ...(c.trophy ? { trophy: 1 } : {}) });
+		}
+		if (h.offerRelics) h.offerRelics = h.offerRelics.filter((id) => this.relicOffered(h, id, true));
+		h.offer = next.length ? next : this.makeChoices(h, true);
+		if (JSON.stringify(h.offer) === before) return false;
+		h.offerEpochRequired = true;
+		return true;
+	}
+
 	relicCard(h, id) {
 		const R = RELICS[id];
-		const card = { id, kind: 'relic', name: R.name, icon: R.icon, desc: R.desc, level: 0, type: R.type, cd: R.cd };
+		const card = { id, kind: 'relic', name: R.name, icon: R.icon, desc: R.desc, level: 0, type: R.type, cd: R.cd,
+			...(R.counter ? { counter: R.counter } : {}) };
+		// #151 wave 2: «Вас валил Плевун ×2» — what downed this hero this run among what the item is against.
+		let killer = null;
+		for (const k of R.counter ?? []) {
+			const n = k === 'down' ? Object.values(h.downsBy ?? {}).reduce((a, b) => a + b, 0) : h.downsBy?.[k] ?? 0;
+			if (n > (killer?.n ?? 0)) killer = { id: k, n };
+		}
+		if (killer) card.killer = killer;
+		// A full belt: the card names what it replaces (the hero picks one, `drop`).
+		const swap = this.relicFits(h, id) ? [] : this.relicSwapTargets(h, id);
+		if (swap.length) card.swap = swap.map((x) => ({ id: x, name: RELICS[x].name, icon: RELICS[x].icon }));
+		// The awakening this item leads to.
+		if (RELIC_AWAKEN[id]) {
+			const [req, awk] = RELIC_AWAKEN[id];
+			card.awaken = { id: awk, name: RELICS[awk].name, req, reqName: PASSIVES[req].name, need: RELIC_AWAKEN_LEVEL };
+		}
 		// A catalyst item names the duos it opens with the weapons the hero already has.
 		if (ITEM_ATTACKS[id]) {
 			const list = [];
@@ -1907,9 +1998,15 @@ export class Room {
 		return card;
 	}
 
-	takeRelic(h, id) {
-		if (!this.relicFits(h, id)) return false;
+	takeRelic(h, id, drop = null) {
+		if (!this.relicFits(h, id)) {
+			if (!drop || !this.relicSwapTargets(h, id).includes(drop)) return false;
+			this.removeRelic(h, drop, true);
+			h.relicSwaps.push([round3(this.time), drop, id]);
+			this.runLog?.relicSwap?.(this, h, drop, id);
+		}
 		h.relics.add(id);
+		if (id === 'ward' || id === 'bastion') h.itemWard = { lvl: ITEM_LEVEL, t: 0 }; // a new shield fills on its first tick
 		if (id === 'totem') h.totemTaken = true;
 		if (id === 'cloak') h.cloakAt = this.time;
 		if (RELICS[id].type === 'active') h.relicReady[id] = this.time;
@@ -1925,7 +2022,9 @@ export class Room {
 		const h = this.heroes.get(pid);
 		const id = h && this.activeRelic(h);
 		if (!id || h.st !== 0 || h.offline || h.offer || this.time < (h.relicReady[id] ?? 0)) return;
-		const used = id === 'anchor' ? this.useAnchor(h) : id === 'smoke' ? this.useSmoke(h) : id === 'horn' ? this.useHorn(h) : false;
+		const use = { anchor: this.useAnchor, smoke: this.useSmoke, horn: this.useHorn, lantern: this.useLantern, beacon: this.useBeacon,
+			salt: this.useSalt, camp: this.useCamp }[id];
+		const used = use ? use.call(this, h) : false;
 		if (!used) return;
 		h.relicReady[id] = this.time + RELICS[id].cd;
 		h.relicUses[id] = (h.relicUses[id] ?? 0) + 1;
@@ -1958,6 +2057,83 @@ export class Room {
 		return true;
 	}
 
+	// #151 wave 2: Фонарь / Маяк light for a few seconds after the button (updateRelics casts while it burns).
+	useLantern(h) {
+		h.lanternT = this.time + RELIC_LANTERN.dur * h.mods.durMul;
+		h.itemLight.t = 0;
+		this.fx.push(['ilight', h.pid, round3(RELIC_LANTERN.dur * h.mods.durMul), RELIC_IDS.indexOf('lantern')]);
+		return true;
+	}
+
+	useBeacon(h) {
+		h.beaconT = this.time + RELIC_BEACON.dur * h.mods.durMul;
+		h.itemLight.t = 0;
+		this.fx.push(['ilight', h.pid, round3(RELIC_BEACON.dur * h.mods.durMul), RELIC_IDS.indexOf('beacon')]);
+		return true;
+	}
+
+	// Соляной круг: a ring of salt around the hero for a few seconds (updateSalts keeps enemies out).
+	useSalt(h) {
+		const S = RELIC_SALT;
+		const r = Math.round(S.radius * h.mods.areaMul), dur = S.dur * h.mods.durMul;
+		(this.salts ??= []).push({ x: h.x, y: h.y, r, t: this.time + dur, owner: h });
+		this.fx.push(['salt', Math.round(h.x), Math.round(h.y), r, round3(dur)]);
+		return true;
+	}
+
+	// Костёр привала: heals heroes at the fire, speeds revives there, sets enemies at the fire alight (updateCamps).
+	useCamp(h) {
+		const C = RELIC_CAMP;
+		const r = Math.round(C.radius * h.mods.areaMul), dur = C.dur * h.mods.durMul;
+		(this.camps ??= []).push({ x: h.x, y: h.y, r, t: this.time + dur, owner: h, tickT: 0 });
+		this.fx.push(['camp', Math.round(h.x), Math.round(h.y), r, round3(dur)]);
+		return true;
+	}
+
+	// Ordinary enemies and elites stay on the salt's edge (pushed out after they move); bosses walk in slowed.
+	updateSalts() {
+		if (!this.salts?.length) return;
+		this.salts = this.salts.filter((c) => c.t > this.time);
+		for (const c of this.salts) {
+			for (const e of this.enemies) {
+				if (e.dead) continue;
+				const dx = e.x - c.x, dy = e.y - c.y, edge = c.r + (e.r ?? 0);
+				if (dx * dx + dy * dy >= edge * edge) continue;
+				if (e.boss) {
+					this.slowEnemy(e, RELIC_SALT.bossSlow, 0.3, c.owner);
+					continue;
+				}
+				const d = Math.hypot(dx, dy) || 1;
+				e.x = c.x + (dx / d) * edge;
+				e.y = c.y + (dy / d) * edge;
+			}
+		}
+	}
+
+	// Two ticks a second: heroes at the fire heal, enemies at the fire catch fire.
+	updateCamps(dt) {
+		if (!this.camps?.length) return;
+		this.camps = this.camps.filter((c) => c.t > this.time);
+		for (const c of this.camps) {
+			c.tickT -= dt;
+			if (c.tickT > 0) continue;
+			c.tickT = 0.5;
+			const r2 = c.r * c.r;
+			for (const o of this.heroes.values()) {
+				if (o.st === 0 && !o.offline && o.hp < o.maxHp && dist2(o.x, o.y, c.x, c.y) < r2) this.healSupport(c.owner, o, RELIC_CAMP.heal * 0.5);
+			}
+			for (const e of this.grid.query(c.x, c.y, c.r + MAX_ENEMY_R, [])) {
+				if (!e.dead && dist2(e.x, e.y, c.x, c.y) < r2) this.burn(e, c.owner, RELIC_CAMP.burn * c.owner.mods.dmgMul, 2);
+			}
+		}
+	}
+
+	// A revive at a campfire goes RELIC_CAMP.revive times faster.
+	campMul(h) {
+		for (const c of this.camps ?? []) if (c.t > this.time && dist2(h.x, h.y, c.x, c.y) < c.r * c.r) return RELIC_CAMP.revive;
+		return 1;
+	}
+
 	// #151: smoke clouds put out hostile shots inside them and slow the enemies there.
 	updateSmokes() {
 		if (!this.smokes?.length) return;
@@ -1975,6 +2151,40 @@ export class Room {
 	updateRelics(h, dt) {
 		if (!h.relics.size) return;
 		if (h.relics.has('tuning')) this.castWeapon(h, 'tuning', h.itemTuning, dt);
+		// One shield per hero: a duo built with the ward ticks its own charges (castWeapon), the item stays quiet then.
+		if (this.itemShield(h) && !this.wardDuo(h)) this.wardTick(h, h.itemWard, this.itemShieldLevel(h), dt);
+		if (h.relics.has('lantern') && h.lanternT > this.time) {
+			const L = this.itemLanternLevel(h);
+			h.itemLight.t -= dt;
+			if (h.itemLight.t <= 0) h.itemLight.t = this.lanternTick(h, L, this.weaponSource(h, SRC.lantern)) ? L.tick : 0.2;
+		}
+		if (h.relics.has('beacon') && h.beaconT > this.time) this.beaconTick(h, h.itemLight, this.itemBeaconLevel(h), dt);
+	}
+
+	// #151 wave 2: Оберег / Бастион in the belt ('ward' | 'bastion' | null).
+	itemShield(h) {
+		return h.relics.has('bastion') ? 'bastion' : h.relics.has('ward') ? 'ward' : null;
+	}
+
+	// A duo built with the ward (its own shield), if any.
+	wardDuo(h) {
+		for (const id of h.weapons.keys()) if (DUOS[id]?.parts.includes('ward')) return id;
+		return null;
+	}
+
+	itemShieldLevel(h) {
+		const id = this.itemShield(h);
+		if (id === 'bastion') return { ...attackLevel('bastion', 1, 0, h.mods), ...RELIC_BASTION };
+		return { ...attackLevel('ward', ITEM_LEVEL, 0, h.mods), ...RELIC_WARD };
+	}
+
+	itemLanternLevel(h) {
+		const R = RELIC_LANTERN;
+		return { ...attackLevel('lantern', ITEM_LEVEL, 0, h.mods), range: R.range, angle: R.angle, mark: R.mark };
+	}
+
+	itemBeaconLevel(h) {
+		return { ...attackLevel('beacon', 1, 0, h.mods), mark: RELIC_BEACON.mark };
 	}
 
 	// #151: the stone cloak swallows the next melee hit (not a shot) once per RELIC_CLOAK.cd seconds.
@@ -1982,14 +2192,74 @@ export class Room {
 		if (!h.relics.has('cloak') || this.time < h.cloakAt || String(from).includes(':shot')) return false;
 		h.cloakAt = this.time + RELIC_CLOAK.cd;
 		h.iframes = PLAYER_IFRAMES;
+		// Wave 2: the enemy whose body hit the cloak (bodyContact) is stunned; bosses are immune (stun()).
+		if (this.contactEnemy && !this.contactEnemy.dead) this.stun(this.contactEnemy, RELIC_CLOAK.stun);
 		this.fx.push(['buildring', Math.round(h.x), Math.round(h.y), 30, 2]);
 		return true;
+	}
+
+	// #151 wave 2: an item leaves the belt; `drop` — it lies on the ground for an ally (RELIC_DROP).
+	removeRelic(h, id, drop = false) {
+		if (!h.relics.delete(id)) return;
+		delete h.relicReady[id];
+		if (id === 'lantern') h.lanternT = 0;
+		if (id === 'beacon') h.beaconT = 0;
+		if ((id === 'ward' || id === 'bastion') && !this.wardDuo(h)) {
+			h.ward = 0;
+			h.wardMax = 0;
+		}
+		if (!drop) return;
+		const g = { id: this.nextId++, relic: id, x: h.x, y: h.y, owner: h, until: this.time + RELIC_DROP.life, allyAt: this.time + RELIC_DROP.allyOnly };
+		(this.relicDrops ??= []).push(g);
+		this.fx.push(['rdrop', g.id, RELIC_IDS.indexOf(id), Math.round(g.x), Math.round(g.y), h.pid]);
+	}
+
+	// A hero who walks over a dropped item takes it if it fits a free place: the first seconds — only an ally,
+	// a totem — only a hero who has not spent one.
+	updateRelicDrops() {
+		if (!this.relicDrops?.length) return;
+		const keep = [];
+		for (const g of this.relicDrops) {
+			if (g.until <= this.time) {
+				this.fx.push(['rgone', g.id, 0]);
+				continue;
+			}
+			let taker = null;
+			for (const o of this.heroes.values()) {
+				if (o.st !== 0 || o.offline || (o === g.owner && this.time < g.allyAt)) continue;
+				if (dist2(o.x, o.y, g.x, g.y) > RELIC_PICK_R * RELIC_PICK_R) continue;
+				if (g.relic === 'totem' ? o.totemUsed || o.relics.has('totem') || o.relics.size >= MAX_RELICS : !this.relicFits(o, g.relic)) continue;
+				if (RELICS[g.relic].awakened && (o.relics.size >= MAX_RELICS || (RELICS[g.relic].type === 'active' && this.activeRelic(o)))) continue;
+				taker = o;
+				break;
+			}
+			if (!taker) {
+				keep.push(g);
+				continue;
+			}
+			taker.relics.add(g.relic);
+			if (g.relic === 'totem') taker.totemTaken = true;
+			if (g.relic === 'ward' || g.relic === 'bastion') taker.itemWard = { lvl: ITEM_LEVEL, t: 0 };
+			if (g.relic === 'cloak') taker.cloakAt = this.time;
+			if (RELICS[g.relic].type === 'active') taker.relicReady[g.relic] = this.time;
+			if (taker !== g.owner) {
+				g.owner.relicGifts.push([round3(this.time), g.relic, taker.pid]);
+				this.runLog?.relicGift?.(this, g.owner, taker, g.relic);
+			}
+			this.fx.push(['rgone', g.id, taker.pid]);
+			this.fx.push(['relic', taker.pid, g.relic]);
+			this.updateCombos(taker);
+			this.sendRelics(taker);
+			if (this.refreshRelicCards(taker)) this.sendOffer(taker);
+		}
+		this.relicDrops = keep;
 	}
 
 	// #40: the totem turns a lethal hit into totem hp and a short invulnerability, once; it is spent on the spot.
 	tryTotem(h, from) {
 		if (h.st !== 0 || h.offline || !h.relics.has('totem')) return false;
 		h.relics.delete('totem');
+		h.totemUsed = true;
 		h.hp = Math.max(1, Math.round(h.maxHp * RELIC_TOTEM.hpFrac));
 		this.fx.push(['save', h.pid]);
 		this.runLog?.save(this, h, from);
@@ -2242,10 +2512,13 @@ export class Room {
 		if (alive.length) {
 			this.moveEnemies(dt, alive);
 		}
+		this.updateSalts(); // #151 wave 2: after the enemies moved, before the grid sees them
 		if (this.fin) this.finaleWall();
 		this.rebuildGrid();
 		updateFireDashes(this); // #231 «Огненный рывок»: after the grid sees this tick's enemies
 		this.updateSmokes();
+		this.updateCamps(dt);
+		this.updateRelicDrops();
 		this.updateHostile(dt);
 		this.horde?.combat.tick(dt);
 		this.updatePlayers(dt, alive);
@@ -3986,7 +4259,9 @@ export class Room {
 		if (e.finLord && e.bs === 'dash' && this.fin) {
 			return this.hurtPlayer(h, this.waltzDmg(h, FINALE.atk.steps.pct), 'boss:dash', contactAt);
 		}
-		this.hurtPlayer(h, cd * (1 - braced), e.caravan ? 'caravan' : e.outpost ? 'outpost' : e.elite ? 'elite' : enemyKey(e), contactAt);
+		this.contactEnemy = e;
+		try { this.hurtPlayer(h, cd * (1 - braced), e.caravan ? 'caravan' : e.outpost ? 'outpost' : e.elite ? 'elite' : enemyKey(e), contactAt); }
+		finally { this.contactEnemy = null; }
 	}
 
 	eliteTick(e, target, dt) {
@@ -4870,10 +5145,17 @@ export class Room {
 			h.st = 1;
 			h.rev = 0;
 			h.downT = this.time;
+			this.countDown(h, from);
 			this.horde?.combat.clearHero(h);
 			this.fx.push(['down', h.pid]);
 			this.events.onDown(h);
 		}
+	}
+
+	// #151 wave 2: what downed this hero this run (enemy kind, «boss:dash» → «boss»), for «Вас валил …» on item cards.
+	countDown(h, from) {
+		const key = String(from ?? 'other').split(':')[0];
+		(h.downsBy ??= {})[key] = (h.downsBy[key] ?? 0) + 1;
 	}
 
 	nearestEnemies(x, y, count, range) {
@@ -5644,9 +5926,17 @@ export class Room {
 
 	evoCard(h, id) {
 		const E = EVOS[id];
+		// #151 wave 2: an item in the belt awakens (the awakened item's own name and text).
+		if (!h.weapons.has(E.from) && h.relics.has(E.from)) {
+			const A = RELICS[id], F = RELICS[E.from];
+			return {
+				id, kind: 'evo', item: 1, name: A.name, icon: A.icon, desc: A.desc, level: 1, from: E.from, requires: E.requires, type: A.type,
+				fromName: F.name, fromIcon: F.icon, reqName: PASSIVES[E.requires].name, reqIcon: PASSIVES[E.requires].icon, loseOvr: [],
+			};
+		}
 		return {
 			id, kind: 'evo', name: E.name, icon: E.icon, desc: E.desc, level: 1, from: E.from, requires: E.requires,
-			fromName: WEAPONS[E.from].name, fromIcon: WEAPONS[E.from].icon, reqName: PASSIVES[E.requires].name, reqIcon: PASSIVES[E.requires].icon,
+			fromName: partDef(E.from).name, fromIcon: partDef(E.from).icon, reqName: PASSIVES[E.requires].name, reqIcon: PASSIVES[E.requires].icon,
 			loseOvr: this.ovrNames(h, [E.from]),
 		};
 	}
@@ -5659,11 +5949,29 @@ export class Room {
 			if (h.duoDefer[evo] > h.offerNo) continue;
 			return evo;
 		}
+		// #151 wave 2: an item in the belt + its artifact at RELIC_AWAKEN_LEVEL. A ward duo already holds the shield.
+		for (const [item, [req, awk]] of Object.entries(RELIC_AWAKEN)) {
+			if (!h.relics.has(item) || (h.passives.get(req) ?? 0) < RELIC_AWAKEN_LEVEL || h.duoDefer[awk] > h.offerNo) continue;
+			if (item === 'ward' && this.wardDuo(h)) continue;
+			return awk;
+		}
 		return null;
 	}
 
 	evolve(h, card) {
 		const E = EVOS[card.id];
+		if (E && !h.weapons.has(E.from) && h.relics.has(E.from) && RELIC_AWAKEN[E.from]?.[1] === card.id) {
+			h.relics.delete(E.from);
+			h.relics.add(card.id);
+			if (RELICS[card.id].type === 'active') h.relicReady[card.id] = h.relicReady[E.from] ?? this.time;
+			delete h.relicReady[E.from];
+			if (E.from === 'lantern') h.lanternT = 0;
+			h.evolved.add(E.from);
+			this.fx.push(['evo', h.pid, card.id]);
+			this.runLog?.fused(this, h, 'evo', card.id);
+			this.sendRelics(h);
+			return true;
+		}
 		if (!E || !h.weapons.has(E.from)) return false;
 		const next = new Map();
 		for (const [id, w] of h.weapons) next.set(id === E.from ? card.id : id, id === E.from ? { lvl: 1, t: 0.3 } : w);
@@ -5735,14 +6043,19 @@ export class Room {
 
 	// Ward / Bastion: charges refill one per cd; a full shield starts the run full.
 	wardTick(h, w, L, dt) {
-		h.wardMax = L.charges + h.mods.amount;
+		// #151 wave 2: Оберег is a catalyst that stays, so a hero can hold several ward duos. They share one shield, and only
+		// the first of them (`wardDuo`) refills it — one timer, one limit.
+		const wid = this.weaponContext?.weapon;
+		if (w !== h.itemWard && DUOS[wid]?.parts.includes('ward') && wid !== this.wardDuo(h)) return;
+		// The item shield keeps its own limit (Оберег 1, Бастион 2): «Эхо» adds no charge to an item.
+		h.wardMax = L.charges + (w === h.itemWard ? 0 : h.mods.amount);
 		if (h.ward > h.wardMax && w.init) h.ward = h.wardMax;
 		if (!w.init) {
 			w.init = true;
 			h.ward = h.wardMax;
 			w.t = L.cd * h.mods.cdMul;
 		}
-		if (!DUOS[this.weaponContext?.weapon]) this.wardBash(h, w, L, dt, h.weapons.has('bastion') ? SRC.bastion : SRC.ward);
+		if (!DUOS[this.weaponContext?.weapon]) this.wardBash(h, w, L, dt, h.weapons.has('bastion') || (w === h.itemWard && h.relics.has('bastion')) ? SRC.bastion : SRC.ward);
 		if (h.ward >= h.wardMax) {
 			w.t = L.cd * h.mods.cdMul;
 			return;
@@ -5761,10 +6074,14 @@ export class Room {
 			h.sharedWard = null; h.iframes = PLAYER_IFRAMES;
 			this.fx.push(['ward', h.pid, h.ward]); return;
 		}
-		const id = [...h.weapons.keys()].find((k) => k === 'bastion' || DUOS[k]?.parts.includes('ward')) ?? 'ward';
-		const w = h.weapons.get(id), previous = this.weaponContext;
+		// #151 wave 2: a ward duo answers first; otherwise the item in the belt (Бастион / Оберег) with its own numbers.
+		const weaponId = [...h.weapons.keys()].find((k) => k === 'bastion' || DUOS[k]?.parts.includes('ward')) ?? (h.weapons.has('ward') ? 'ward' : undefined);
+		const item = weaponId ? null : this.itemShield(h);
+		const id = weaponId ?? item ?? 'ward';
+		const w = weaponId ? h.weapons.get(id) : item ? h.itemWard : undefined, previous = this.weaponContext;
+		const L = item ? this.itemShieldLevel(h) : null;
 		if(DUOS[id]) this.weaponContext={h,weapon:id,part:id,scale:(DUOS[id].signaturePower ?? DUO_SIGNATURE_POWER)*duoLineagePower(w.lvl,w.parts)};
-		try { this.wardAnswer(h,id,w,contactAt); } finally { this.weaponContext=previous; }
+		try { this.wardAnswer(h,id,w,contactAt,L); } finally { this.weaponContext=previous; }
 	}
 
 	// #68: a reservation is not a charge. A later rejected grant must not flash, so the recipient flashes once,
@@ -5778,8 +6095,8 @@ export class Room {
 		}
 	}
 
-	wardAnswer(h, id, w, contactAt) {
-		const L = attackLevel(id, w?.lvl ?? 1, w?.oc, h.mods, w?.parts);
+	wardAnswer(h, id, w, contactAt, itemL = null) {
+		const L = itemL ?? attackLevel(id, w?.lvl ?? 1, w?.oc, h.mods, w?.parts);
 		h.ward--;
 		if (h.mods.brace > 0) h.blockCharge = Math.min(3, h.blockCharge + 1);
 		h.iframes = PLAYER_IFRAMES;
@@ -5806,7 +6123,7 @@ export class Room {
 			if (t) this.strikeAt(h, t, L.counter * h.mods.dmgMul, L.counterChain + h.trait.chainBonus, SRC.rod);
 			return;
 		}
-		if (id === 'ward' || id === 'bastion' || h.ward <= 0 || overclockId(id, w?.oc) === 'thorns') {
+		if (id === 'ward' || id === 'bastion' || h.ward <= 0) {
 			this.explode({ x: h.x, y: h.y, r: L.burstR * h.mods.areaMul, pdmg: 0, edmg: L.burstDmg * h.mods.dmgMul, owner: h, kind: 7, src: SRC[id], kb: L.kb });
 		}
 		if (id === 'bastion') {
@@ -6955,6 +7272,7 @@ export class Room {
 			if (t.frost) this.frostWave(t, src);
 			if (stays) {
 				t.armT = this.time + t.rearm;
+				t.fired = true;
 				this.traps[j++] = t;
 			}
 			if (t.shards) shards.push(t);
@@ -7107,7 +7425,7 @@ export class Room {
 				if (o.st === 0 && dist2(o.x, o.y, h.x, h.y) < REVIVE_RADIUS * REVIVE_RADIUS) helpers.push(o);
 			}
 			const helped = helpers.length > 0;
-			h.rev = helped ? h.rev + rate * reviveSpeedMul(helpers.length) : Math.max(0, h.rev - rate * 0.5);
+			h.rev = helped ? h.rev + rate * reviveSpeedMul(helpers.length) * this.campMul(h) : Math.max(0, h.rev - rate * 0.5);
 			if (h.rev >= 100) {
 				h.st = 0;
 				h.rev = 0;
@@ -7274,10 +7592,14 @@ export class Room {
 		const tr = [];
 		for (const t of this.traps) {
 			if (!visible(t.x, t.y)) continue;
-			tr.push(t.id, Math.round(t.x), Math.round(t.y), t.kind === 1 && t.armT > this.time ? 2 : t.kind, t.owner.pid);
+			// #120: the trigger radius rides along so the drawn zone is the real one; 5 — a snare that went off and re-arms.
+			const kind = t.armT <= this.time ? t.kind : t.kind === 1 ? TRAP_MINE_RECHARGING : t.kind === 0 && t.fired ? TRAP_SPRUNG : t.kind;
+			tr.push(t.id, Math.round(t.x), Math.round(t.y), kind, t.owner.pid, Math.round(t.r));
 		}
 		const it = [];
 		for (const i of this.items) if (visible(i.x, i.y)) it.push(i.id, i.type, Math.round(i.x), Math.round(i.y));
+		// #151 wave 2: a dropped item rides the item channel as type ITEM_TYPES.length + its index in RELIC_IDS.
+		for (const g of this.relicDrops ?? []) if (visible(g.x, g.y)) it.push(g.id, ITEM_TYPES.length + RELIC_IDS.indexOf(g.relic), Math.round(g.x), Math.round(g.y));
 		const boss = this.bosses.find((x) => !x.dead);
 		let bossBar = null;
 		if (boss) {
@@ -7345,7 +7667,7 @@ export class Room {
 			if (this.daily && isLegacy(pid)) continue;
 			if (this.lateDrafts.has(pid)) continue;
 			let json;
-			if (isLegacy(pid)) json = plain ??= JSON.stringify(msg);
+			if (isLegacy(pid)) json = plain ??= JSON.stringify(legacySnapshot(msg));
 			else if (out.isKey || this.needKey.has(pid)) json = key ??= JSON.stringify({ ...out.key(), consumedAttacks: [...(this.consumedAttacks?.values() ?? [])] });
 			else json = delta ??= JSON.stringify(out.delta);
 			this.needKey.delete(pid);

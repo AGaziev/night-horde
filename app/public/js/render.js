@@ -2,8 +2,12 @@
 import {
 	ENEMIES, ENEMY_TYPES, HEROES, WEAPONS, HOSTILE_R, orbitAngle, MAX_ENEMIES, ST, ELITE_R_MUL, ELITE_AFFIXES, ITEM_TYPES,
 	BREAK_TILE, breakableAt, PROJECTILE_KINDS, DUOS, EVOS, REACTIONS, beaconAngle, SHIELD_DIRS, SHIELD_SHIFT, weaponLevel, FINALE,
-	REVIVE_RADIUS, HERO_VERBS,
+	REVIVE_RADIUS, RELIC_IDS, RELICS, HERO_VERBS,
 } from '/shared/content.js';
+import { ICON_ATLAS_FILE, iconCell } from '/shared/icon-atlas.js';
+
+// #151 wave 2: a dropped item is drawn with its atlas icon (the same picture as in the HUD).
+const iconAtlas = typeof Image === 'function' ? Object.assign(new Image(), { src: ICON_ATLAS_FILE }) : null;
 import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE } from './game.js';
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
 import { Overlay, DprController } from './display.js';
@@ -55,6 +59,19 @@ const PROP_ART = { tomb: 'prop_tomb', barrel: 'prop_barrel', lamp: 'prop_lamp' }
 const STAKES = Array.from({ length: 15 }, (_, i) => i / 15 * TAU).filter((a) => a <= .5 || a >= 2.3)
 	.map((a, i) => ({ x: Math.round(Math.cos(a) * 165), y: Math.round(Math.sin(a) * 125) + 12, v: i }));
 const DECOR_CELL = 200;
+// #120: trap sheet by snapshot kind (0 snare, 1 mine, 2 mine recharging, 3 spike, 4 wolf pit, 5 sprung snare), the radius
+// used if a row has none, and the kinds that are snares (Растяжка threads them, sprung or not).
+const TRAP_SHEET = ['trap_jaw', 'trap_mine', 'trap_mine', 'trap_spike', 'trap_pit', 'trap_jaw'];
+const TRAP_R = [30, 26, 26, 14, 30, 30];
+const SNARE = [true, false, false, false, false, true];
+// Frame: an open snare 0, a sprung one 2 (frame 1 is the closing jaws of drawTrapSnaps); an armed mine blinks 0/1, a
+// recharging one is frame 2; spikes and the pit idle through their frames. Neighbours are out of phase by id.
+function trapFrame(kind, s, now, id) {
+	if (kind === 0) return 0;
+	if (kind === 5 || kind === 2) return Math.min(2, s.frames - 1);
+	const n = kind === 1 ? Math.min(2, s.frames) : s.frames;
+	return n > 1 && s.fps ? Math.floor(now * s.fps + id * 0.618 * n) % n : 0;
+}
 const ITEM_ARROWS = 3;
 const ALLY_ARROWS = 4; // standing-ally arrows after merging close directions
 const MARK_ARROWS = 3; // #22 team marks off-screen, nearest first
@@ -233,12 +250,13 @@ export class Renderer {
 			this.drawCaravan(ctx, game);
 			this.drawIceTrail(ctx, game);
 			this.drawPuddles(ctx, view.b, now, game);
+			this.drawItemZones(ctx, game, now);
 			this.drawSteams(ctx, game, now);
 			this.drawBanners(ctx, game, now);
 			this.drawEventGround(ctx, game, now);
 			this.drawMarks(ctx, game, now);
 			this.drawWarns(ctx, game, now);
-			this.drawTraps(ctx, view.b, now);
+			this.drawTraps(ctx, view.b, now, game);
 			this.drawItems(ctx, view.b, now);
 			this.drawGems(ctx, view, now);
 			this.drawAuras(ctx, game, now);
@@ -1228,7 +1246,10 @@ export class Renderer {
 			ctx.arc(x, y, r * 1.05, 0, TAU);
 			ctx.fill();
 		}
-		if (st & ST.root) {
+		// #120: a caught enemy wears closed steel jaws round its feet (Codex sheet); the strokes are the atlas-less fallback.
+		const caught = st & ST.root && this.sprites.ready ? this.sprites.get('trap_root') : null;
+		if (caught) blit(ctx, caught, caught.frames > 1 && caught.fps ? (Math.floor(now * caught.fps + Math.abs(x) * 0.37) % caught.frames) : 0, x, y + r * 0.85, ART * r / (caught.body || r), false);
+		else if (st & ST.root) {
 			ctx.strokeStyle = '#8d6e63';
 			ctx.lineWidth = 2;
 			ctx.beginPath();
@@ -2757,13 +2778,25 @@ export class Renderer {
 		}
 	}
 
-	// Traps [id, x, y, kind, pid]: 0 trap, 1 mine, 2 mine recharging, 3 knife spike; Растяжка links its traps with threads.
-	drawTraps(ctx, snap, now) {
+	// Traps [id, x, y, kind, pid, r]: 0 snare, 1 mine, 2 mine recharging, 3 knife spike, 4 wolf pit, 5 snare that went off
+	// and re-arms; Растяжка links its traps with threads. #120: Codex sheets, scaled so that `bodyRadius` art pixels (the
+	// ring of teeth, of pegs, the pit's rim) are the trigger radius r — the drawn zone is the real one. The vector drawing
+	// below is only the fallback without the atlas.
+	drawTraps(ctx, snap, now, game) {
 		const t = snap.tr;
-		if (!t.length) return;
-		const tripR = this.tripwireRadii(snap);
+		const sp = this.sprites.ready ? this.sprites : null;
+		const seen = (this.trapSeen ??= new Map()), frame = (this.trapFrameNo = (this.trapFrameNo ?? 0) + 1);
+		if (seen.size > 2048) seen.clear();
+		const tripR = sp ? null : this.tripwireRadii(snap);
 		for (let i = 0; i + TR_STRIDE <= t.length; i += TR_STRIDE) {
-			const x = t[i + 1], y = t[i + 2], kind = t[i + 3] | 0;
+			const x = t[i + 1], y = t[i + 2], kind = t[i + 3] | 0, r = t[i + 5] || TRAP_R[kind] || 14;
+			const s = sp?.get(TRAP_SHEET[kind]);
+			if (s?.body) {
+				if (kind === 0 || kind === 5) seen.set(x * 65536 + y, [r, frame]);
+				if (x + r < this.vx0 || x - r > this.vx1 || y + r < this.vy0 || y - r > this.vy1) continue;
+				blit(ctx, s, trapFrame(kind, s, now, t[i]), x, y, r / s.body, false);
+				continue;
+			}
 			if (!this.visible(x, y)) continue;
 			if (kind === 4) {
 				// Wolf pit: dark hole ringed with stakes.
@@ -2836,6 +2869,19 @@ export class Renderer {
 			ctx.arc(x, y, 2.5, 0, TAU);
 			ctx.fill();
 		}
+		if (sp && game?.trapSnaps.length) this.drawTrapSnaps(ctx, game, sp, seen, frame);
+	}
+
+	// #120: a snare that went off and vanished closes its jaws where it stood (frames 1 → 2 of the sheet) at the radius it
+	// had; one that stays and re-arms is already drawn sprung by its snapshot row.
+	drawTrapSnaps(ctx, game, sp, seen, frame) {
+		const s = sp.get('trap_jaw');
+		if (!s?.body) return;
+		for (const w of game.trapSnaps) {
+			const known = seen.get(w.x * 65536 + w.y);
+			if (!known || known[1] === frame || !this.visible(w.x, w.y)) continue;
+			blit(ctx, s, w.t < w.life * 0.4 ? 1 : 2, w.x, w.y, known[0] / s.body, false);
+		}
 	}
 
 	// pid -> trap bite radius for players with Растяжка (null when nobody has it).
@@ -2874,9 +2920,9 @@ export class Renderer {
 		const segs = [];
 		for (let i = 0; i + TR_STRIDE <= t.length; i += TR_STRIDE) {
 			const link = owners.get(t[i + 4]);
-			if (!link || t[i + 3] !== 0) continue;
+			if (!link || !SNARE[t[i + 3]]) continue;
 			for (let j = i + TR_STRIDE; j + TR_STRIDE <= t.length; j += TR_STRIDE) {
-				if (t[j + 4] !== t[i + 4] || t[j + 3] !== 0) continue;
+				if (t[j + 4] !== t[i + 4] || !SNARE[t[j + 3]]) continue;
 				const dx = t[j + 1] - t[i + 1], dy = t[j + 2] - t[i + 2];
 				if (dx * dx + dy * dy > link * link) continue;
 				segs.push(t[i + 1], t[i + 2], t[j + 1], t[j + 2]);
@@ -2934,8 +2980,54 @@ export class Renderer {
 		for (let i = 0; i + 4 <= it.length; i += 4) {
 			const x = it[i + 2], y = it[i + 3];
 			if (!this.visible(x, y)) continue;
-			const type = ITEM_TYPES[it[i + 1] | 0];
+			const ti = it[i + 1] | 0;
+			if (ti >= ITEM_TYPES.length) { this.drawRelicDrop(ctx, RELIC_IDS[ti - ITEM_TYPES.length], x, y + Math.sin(now * 3 + it[i]) * 2); continue; }
+			const type = ITEM_TYPES[ti];
 			drawItem(ctx, type, x, y, now, Math.sin(now * 3 + it[i]) * 2, this.sprites?.get('item_' + type) ?? null, it[i], this.lite);
+		}
+	}
+
+	// #151 wave 2: the swapped-out item lies for an ally — its 32 px atlas icon at 24 world units, whole pixels.
+	drawRelicDrop(ctx, id, x, y) {
+		// Камертон and Якорь keep their old weapon cells; wave-1 items have no cell yet (#181): their font icon on a disc.
+		const cell = iconCell('item', id) >= 0 ? iconCell('item', id) : iconCell('weapon', id);
+		if (cell < 0 || !iconAtlas?.complete || !iconAtlas.naturalWidth) {
+			ctx.fillStyle = 'rgba(10, 12, 20, 0.7)';
+			ctx.beginPath();
+			ctx.arc(x, y, 13, 0, TAU);
+			ctx.fill();
+			ctx.font = '17px sans-serif';
+			ctx.textAlign = 'center';
+			ctx.textBaseline = 'middle';
+			ctx.fillStyle = '#fff';
+			ctx.fillText(RELICS[id]?.icon ?? '?', x, y + 1);
+			return;
+		}
+		ctx.drawImage(iconAtlas, cell * 32, 0, 32, 32, Math.round(x) - 12, Math.round(y) - 12, 24, 24);
+	}
+
+	// #151 wave 2: Соляной круг — salt piles from the atlas along the ring; Костёр привала — the campfire strip.
+	drawItemZones(ctx, game, now) {
+		const tm = game.view.tm;
+		if (game.salts.length) game.salts = game.salts.filter((z) => z.end > tm);
+		if (game.camps.length) game.camps = game.camps.filter((z) => z.end > tm);
+		const salt = this.sprites.ready ? this.sprites.get('salt_pile') : null;
+		for (const z of game.salts) {
+			if (!this.visible(z.x, z.y)) continue;
+			const n = Math.max(12, Math.round((TAU * z.r) / 12));
+			for (let k = 0; k < n; k++) {
+				const a = (k / n) * TAU, px = z.x + Math.cos(a) * z.r, py = z.y + Math.sin(a) * z.r;
+				if (salt) blit(ctx, salt, (k * 7 + (z.x | 0)) % salt.frames, Math.round(px), Math.round(py), 0.5, false);
+				else {
+					ctx.fillStyle = '#eceff1';
+					ctx.fillRect(Math.round(px) - 2, Math.round(py) - 2, 4, 4);
+				}
+			}
+		}
+		const fire = this.sprites.ready ? this.sprites.get('campfire') : null;
+		for (const z of game.camps) {
+			if (!this.visible(z.x, z.y)) continue;
+			if (fire) blit(ctx, fire, walkFrame(fire, now, z.x), Math.round(z.x), Math.round(z.y), 0.5, false);
 		}
 	}
 
@@ -3878,7 +3970,11 @@ export class Renderer {
 				if (sprite) this.drawHeroSprite(ctx, sprite, x, y, meta.color, fx || 1, fy || 0, now, me, moving, pid);
 				else drawHero(ctx, x, y, meta.hero, meta.color, fx || 1, fy || 0, now, me);
 				const wl = visualWeapons(row[P.w]);
-				this.drawWard(ctx, x, y, wardCharges(row, game.view.b, game.view.tm), wl.some((w) => Array.isArray(w) && w[0] === 'bastion'), now);
+				// #151 wave 2: Бастион as an item (own belt, or another hero's awakening seen as an event).
+				const bastion = wl.some((w) => Array.isArray(w) && w[0] === 'bastion') || (me ? game.relics.includes('bastion') : game.awakened.get(pid) === 'bastion');
+				this.drawWard(ctx, x, y, wardCharges(row, game.view.b, game.view.tm), bastion, now);
+				const light = game.lights.get(pid);
+				if (light?.beacon && light.end > game.view.tm) this.drawBeacon(ctx, x, y, EVOS.beacon.levels[0], game.areaMul(pid), game.view.tm, pid);
 				if (row[P.heroShield]) {
 					ctx.strokeStyle = '#a5e5ff';
 					ctx.lineWidth = 1.7;

@@ -149,11 +149,12 @@ test('the evolution card that needs Подкова shows its picture beside the 
 		const { EVOS } = await import('../public/shared/content.js');
 		const id = Object.keys(EVOS).find((k) => EVOS[k].requires === 'luck');
 		assert.ok(id, 'an evolution needs Подкова');
-		h.weapons = new Map([[EVOS[id].from, { lvl: 8, t: 0 }]]); h.passives = new Map([['luck', 5]]); r.recalcMods(h);
+		// #151 wave 2: Маяк is the awakening of the item Фонарь (in the belt) with Подкова at level 5.
+		h.relics.add(EVOS[id].from); h.passives = new Map([['luck', 5]]); r.recalcMods(h);
 		ui.showOffer({ choices: [r.evoCard(h, id)], pending: 0, rerolls: 0, slots: [1, 6, 1, 6] });
 		const card = box.children[0].children[0];
 		assertAtlas(pics(card.querySelectorAll('.duo-b')[0])[0], 'passive:luck', 'Ω', 'the needed artifact');
-		const { WEAPONS } = await import('../public/shared/content.js');
-		assertAtlas(pics(card.querySelectorAll('.duo-a')[0])[0], 'weapon:' + EVOS[id].from, WEAPONS[EVOS[id].from].icon, 'the evolving weapon');
+		const { RELICS } = await import('../public/shared/content.js');
+		assertAtlas(pics(card.querySelectorAll('.duo-a')[0])[0], 'item:' + EVOS[id].from, RELICS[EVOS[id].from].icon, 'the awakening item');
 	} finally { restore(); }
 });

@@ -67,20 +67,23 @@ const NEW_B = ['frostsnare', 'abatis', 'harpoon', 'rockets', 'stingers', 'whirlw
 	const V26 = ['prism', 'tuning', 'anchor'];
 	// #231 wave 1 adds four new pairs on top: Копьё, Гроза, Серп, Капканы, Хоровод, Иней, Клинок, След get one more.
 	const W231 = new Set(['spear', 'lightning', 'sickle', 'traps', 'orbit', 'frost', 'whip', 'trail']);
-	for (const id of Object.keys(WEAPONS).filter((id) => !V26.includes(id))) assert.ok(per[id] >= 4 && per[id] <= (W231.has(id) ? 6 : 5), `${id}: ${per[id]} duos`);
+	// #151 wave 2: Фонарь and Оберег became items; their duos stay (a weapon + the item), so they still count here.
+	const POOL = [...Object.keys(WEAPONS), 'lantern', 'ward'];
+	for (const id of POOL.filter((id) => !V26.includes(id))) assert.ok(per[id] >= 4 && per[id] <= (W231.has(id) ? 6 : 5), `${id}: ${per[id]} duos`);
 	for (const id of V26) assert.equal(per[id], 4, `${id}: four fusion partners`);
 	for (const id of ['lantern', 'trail', 'ward']) assert.ok(per[id] >= 4, `${id} gets its new duos (${per[id]})`);
 	if (DUOS.whirlwind) {
 		// Delivery B: 30 duos, exactly 4 per weapon; affinity on the other 75 pairs as in pm/DUOS-v2-design.md.
 		assert.equal(Object.keys(DUOS).length, 43); // + #231 wave 1
 		const W1 = new Set(['thundermarks', 'nighthunter', 'icefortress', 'firestep']);
-		for (const id of Object.keys(WEAPONS).filter((id) => !V26.includes(id))) assert.equal(Object.entries(DUOS).filter(([k, d]) => !W1.has(k) && d.parts.includes(id) && !d.parts.some(p => V26.includes(p))).length, 4, id);
+		for (const id of POOL.filter((id) => !V26.includes(id))) assert.equal(Object.entries(DUOS).filter(([k, d]) => !W1.has(k) && d.parts.includes(id) && !d.parts.some(p => V26.includes(p))).length, 4, id);
 		// The design's 75 affinities are among the 15 weapons of v24; the v26 weapons add their own pairs on top.
 		const n = {};
 		const ids = Object.keys(WEAPONS).filter((id) => !V26.includes(id));
 		for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) { const a = affinityOf(ids[i], ids[j]); if (a) n[a] = (n[a] ?? 0) + 1; }
 		// #231: the four new duo pairs leave the affinity table (a duo pair has no affinity): −1 aim, crossfire, drag, vise.
-		assert.deepEqual(n, { recoil: 20, drag: 19, aim: 17, soak: 6, crossfire: 5, vise: 4 });
+		// #151 wave 2: an item is not a weapon and has no affinity — Фонарь and Оберег leave their pairs.
+		assert.deepEqual(n, { recoil: 17, drag: 10, aim: 15, soak: 3, crossfire: 5, vise: 2 });
 	}
 	for (const id of NEW_A) {
 		assert.ok(DUOS[id], id);
@@ -89,9 +92,10 @@ const NEW_B = ['frostsnare', 'abatis', 'harpoon', 'rockets', 'stingers', 'whirlw
 	}
 	for (const id of ['glow', 'pitch', 'firescythe']) assert.ok(STATE_SOURCES.burn.includes(id), `${id} burns`);
 	for (const W of Object.values(WEAPONS)) assert.ok(ROLES[W.role], `${W.name} has a role`);
-	// #151: Камертон (ring) and Теневой якорь (trace) became items, the weapon pool keeps 5 / 6 / 5 roles.
+	// #151: Камертон (ring) and Теневой якорь (trace) became items, the weapon pool keeps 5 / 6 / 5 roles;
+	// wave 2: Оберег (ring) and Фонарь (trace) followed them — 4 / 6 / 4.
 	const perRole = Object.keys(ROLES).map((r) => Object.values(WEAPONS).filter((W) => W.role === r).length);
-	assert.deepEqual(Object.fromEntries(Object.keys(ROLES).map((r, i) => [r, perRole[i]])), { ring: 5, shot: 6, trace: 5 });
+	assert.deepEqual(Object.fromEntries(Object.keys(ROLES).map((r, i) => [r, perRole[i]])), { ring: 4, shot: 6, trace: 4 });
 	assert.deepEqual(['prism', 'tuning', 'anchor'].map((id) => partDef(id).role), ['shot', 'ring', 'trace']);
 	assert.equal(AFFINITY_IDS.length, 6);
 	// Every pair of plain weapons has either a duo or an affinity.
@@ -110,7 +114,8 @@ const NEW_B = ['frostsnare', 'abatis', 'harpoon', 'rockets', 'stingers', 'whirlw
 	assert.equal(affinityOf('flask', 'traps'), 'soak');
 	assert.equal(affinityOf('bolt', 'whip'), 'recoil');
 	assert.equal(affinityOf('whip', 'flask'), 'drag');
-	assert.equal(affinityOf('knives', 'lantern'), 'aim');
+	assert.equal(affinityOf('bolt', 'flask'), 'aim');
+	assert.equal(affinityOf('knives', 'lantern'), null, '#151 wave 2: an item has no affinity');
 	console.log('content: OK');
 }
 
@@ -408,14 +413,14 @@ function pair(a, b) {
 	console.log('drag: OK');
 }
 {
-	// Наводка: +12% from everyone for 2 s, on top of a mark.
-	const { r, e, hit } = pair('knives', 'lantern');
+	// Наводка: +12% from everyone for 2 s, on top of a mark. #151 wave 2: Фонарь is an item, Искра + Колба keep the rule.
+	const { r, e, hit } = pair('bolt', 'flask');
 	e.markT = r.time + 10;
 	e.markMul = 0.2;
-	hit('knives');
-	hit('lantern');
+	hit('bolt');
+	hit('flask');
 	assert.ok(e.aimT > r.time);
-	assert.ok(Math.abs(hit('knives') - 10 * 1.2 * (1 + AFFINITY.aim.vuln)) < 1e-9, 'mark and aim multiply');
+	assert.ok(Math.abs(hit('bolt') - 10 * 1.2 * (1 + AFFINITY.aim.vuln)) < 1e-9, 'mark and aim multiply');
 	console.log('aim: OK');
 }
 {
@@ -436,7 +441,7 @@ function pair(a, b) {
 }
 {
 	// In a real fight: every rule fires from the weapons themselves.
-	const pairs = { vise: ['whip', 'frost'], crossfire: ['bolt', 'knives'], soak: ['flask', 'traps'], recoil: ['bolt', 'whip'], drag: ['whip', 'flask'], aim: ['knives', 'lantern'] };
+	const pairs = { vise: ['whip', 'frost'], crossfire: ['bolt', 'knives'], soak: ['flask', 'traps'], recoil: ['bolt', 'whip'], drag: ['whip', 'flask'], aim: ['bolt', 'flask'] };
 	for (const [rule, [a, b]] of Object.entries(pairs)) {
 		const { r, h } = room();
 		h.weapons.set(a, { lvl: 3, t: 0 });
@@ -450,18 +455,19 @@ function pair(a, b) {
 {
 	// Cards: every owned partner (two at most, the higher level first); the affinity line only without a partner.
 	const { r, h } = room();
-	h.weapons = new Map([['ward', { lvl: 2, t: 0 }], ['lightning', { lvl: 4, t: 0 }], ['whip', { lvl: 1, t: 0 }]]);
+	// #151 wave 2: Оберег is an item now; Искра with Молнией and Орбитой shows the same hints.
+	h.weapons = new Map([['bolt', { lvl: 2, t: 0 }], ['lightning', { lvl: 4, t: 0 }], ['orbit', { lvl: 1, t: 0 }]]);
 	const c = { kind: 'weapon', id: 'aura', level: 1 };
 	r.duoHint(h, { ...c });
-	const card = { kind: 'weapon', id: 'ward', level: 3 };
+	const card = { kind: 'weapon', id: 'bolt', level: 3 };
 	r.duoHint(h, card);
-	assert.deepEqual(card.duoHints.map((x) => x.id), ['rod', 'riposte'], 'both partners, the higher level first');
-	assert.equal(card.duoHint.id, 'rod', 'old clients read the first one');
+	assert.deepEqual(card.duoHints.map((x) => x.id), ['orb', 'orrery'], 'both partners, the higher level first');
+	assert.equal(card.duoHint.id, 'orb', 'old clients read the first one');
 	assert.equal(card.affHint, undefined);
-	const lone = { kind: 'weapon', id: 'frost', level: 1 };
+	const lone = { kind: 'weapon', id: 'flask', level: 1 };
 	r.duoHint(h, lone);
 	assert.equal(lone.duoHints, undefined);
-	assert.deepEqual([lone.affHint.id, lone.affHint.with], ['vise', 'ward'], 'affinity with the first owned weapon');
+	assert.deepEqual([lone.affHint.id, lone.affHint.with], ['aim', 'bolt'], 'affinity with the first owned weapon');
 	console.log('card hints: OK');
 }
 console.log('duos2-test: OK');

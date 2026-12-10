@@ -35,21 +35,23 @@ function setBuild(r, h, weapons, passives = ['crit', 'might', 'haste', 'regen', 
 	h.weapons = new Map(weapons.map((id) => [id, { lvl, t: 0 }]));
 	// #231: Серп + Капканы became «Ночной ловчий»; an imprint keeps Капканы out of duos, so the build stays pair-free.
 	if (h.weapons.has('sickle') && h.weapons.has('traps')) h.weapons.get('traps').imprint = 'none';
+	// #151 wave 2: Фонарь and Оберег became items; Бомба takes the last slot with an imprint (no duo with Колба/Капканы, no evolution).
+	if (h.weapons.has('bomb') && weapons.length === 6) h.weapons.get('bomb').imprint = 'none';
 	h.passives = new Map(passives.map((id) => [id, MAX_LEVEL]));
 	r.recalcMods(h);
 	r.updateCombos(h);
 	h.offer = null;
 	h.duoDefer = {};
 }
-// v24: the only six weapons with no duo pair among the 30 duos (since #231 Капканы carry an imprint, see setBuild); orbit is the weapon under test, ward the last slot.
-const NO_PAIRS = ['orbit', 'flask', 'sickle', 'traps', 'lantern', 'ward']; // no duo pairs, no evolutions with the artifacts above
+// v24: six weapons with no duo pair (Капканы and Бомба carry an imprint, see setBuild); orbit is the weapon under test, bomb the last slot.
+const NO_PAIRS = ['orbit', 'flask', 'sickle', 'traps', 'prism', 'bomb']; // no duo pairs, no evolutions with the artifacts above
 
 assert.equal(GAME_VERSION, 'v53');
-assert.equal(PROTO, 41); // #208 wave 2: «Капкан» (`tug`)
+assert.equal(PROTO, 43); // #151 wave 2: dropped items in `it`, item fx (42 — #120 trap radius)
 
 // --- table: two variants for each plain weapon, one-line descriptions, stats patched only at level 5 ---
 {
-	assert.equal(WEAPON_IDS.length, 16); // #151: Камертон and Теневой якорь became items (no overclocks)
+	assert.equal(WEAPON_IDS.length, 14); // #151: Камертон, Теневой якорь, then Фонарь and Оберег became items (no overclocks)
 	const names = new Set();
 	for (const id of WEAPON_IDS) {
 		assert.equal(OVERCLOCKS[id]?.length, 2, `two overclocks for ${id}`);
@@ -117,10 +119,10 @@ assert.equal(PROTO, 41); // #208 wave 2: «Капкан» (`tug`)
 	assert.ok(!kinds(c).includes('ember'), 'rare forge is not a reason to issue fallback embers');
 	// One overclock left: its two cards, no embers.
 	h.passives.set('crit', 5);
-	delete h.weapons.get('ward').oc;
+	delete h.weapons.get('bomb').oc;
 	h.duoDefer = {};
 	c = r.makeChoices(h);
-	assert.deepEqual(c.map((x) => `${x.kind}:${x.id}:${x.v}`), ['ovr:ward:1', 'ovr:ward:2']);
+	assert.deepEqual(c.map((x) => `${x.kind}:${x.id}:${x.v}`), ['ovr:bomb:1', 'ovr:bomb:2']);
 	// Low hp: healing joins as the third card.
 	h.hp = 1;
 	c = r.makeChoices(h);
@@ -373,7 +375,7 @@ assert.equal(PROTO, 41); // #208 wave 2: «Капкан» (`tug`)
 	h.weapons.get('orbit').lvl = 4;
 	delete h.weapons.get('orbit').oc;
 	r.time = 500;
-	h.offer = [{ id: 'ward', kind: 'weapon', level: 1, add: 1 }];
+	h.offer = [{ id: 'bomb', kind: 'weapon', level: 1, add: 1 }];
 	r.handle(1, { t: 'pick', i: 0 });
 	assert.equal(r.runLog.p.get(1).slotsFullT, null, 'artifact slot still free');
 	r.time = 520;
@@ -446,7 +448,7 @@ function fight(id, oc, seconds = 12) {
 		for (const oc of [1, 2]) {
 			const f = fight(id, oc);
 			const name = `${id}/${OVERCLOCKS[id][oc - 1].id}`;
-			if (id !== 'ward') assert.ok(f.dmg > 0, `${name} deals damage`);
+			assert.ok(f.dmg > 0, `${name} deals damage`);
 			assert.ok(base.dmg >= 0);
 			assert.equal(f.h.weapons.get(id).oc, oc);
 		}
@@ -463,26 +465,6 @@ function fight(id, oc, seconds = 12) {
 	assert.ok(fight('spear', 1).seen.back > 0 && fight('spear', 0).seen.back === 0, 'back: the spear returns');
 	assert.ok(fight('trail', 1).seen.maxPuddleR > fight('trail', 0).seen.maxPuddleR * 1.4, 'wide trail');
 	assert.ok(fight('bomb', 1).seen.fx.has('boom'));
-	// Ward: «Быстрый щит» has one charge, «Отдача» two and bursts on every absorbed hit.
-	const q = fight('ward', 2, 2);
-	assert.equal(q.h.wardMax, 1);
-	const th = fight('ward', 1, 2);
-	assert.equal(th.h.wardMax, 2);
-	th.h.ward = 2;
-	th.r.fx = [];
-	th.r.wardAbsorb(th.h);
-	assert.ok(th.r.fx.some((f) => f[0] === 'boom'), 'thorns: burst with a charge left');
-	const plain = fight('ward', 0, 2);
-	plain.h.ward = 3;
-	plain.r.fx = [];
-	plain.r.wardAbsorb(plain.h);
-	assert.ok(plain.r.fx.some((f) => f[0] === 'boom'), 'plain ward answers every block');
-	assert.equal(weaponLevel('ward', 5, 1).burstDmg, weaponLevel('ward', 5).burstDmg * 2, 'thorns doubles the answer instead of unlocking the base behavior');
-	// Taking an overclock on a full ward trims the charges.
-	const w = fight('ward', 0, 2);
-	w.h.ward = 3;
-	w.r.overclock(w.h, { id: 'ward', v: 2 });
-	assert.equal(w.h.ward, 1);
 	console.log('all overclocks fight: OK');
 }
 

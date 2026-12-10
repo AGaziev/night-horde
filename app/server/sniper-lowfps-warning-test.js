@@ -209,12 +209,12 @@ console.log(`pause between frames and with frames running, ${cases} cases: lanes
 
 // 4. A page opened before this fix (PROTO 24 ages lanes by its capped frame dt) reloads on the server's welcome.
 {
-	assert.equal(PROTO, 41);
+	assert.equal(PROTO, 43); // #151 wave 2 after #120
 	const netFile = new URL('../public/js/net.js', import.meta.url);
 	const codecUrl = new URL('../public/js/snapshot-codec.js', import.meta.url).href;
 	const netSource = fs.readFileSync(netFile, 'utf8').replace("'./snapshot-codec.js'", JSON.stringify(codecUrl));
 	const { Net } = await import('data:text/javascript;base64,' + Buffer.from(netSource).toString('base64'));
-	for (const legacy of [24, 25, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39]) {
+	for (const legacy of [24, 25, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41]) {
 		const oldSource = `const PROTO = ${legacy};\n` + netSource.replace('import { PROTO, SnapshotDecoder }', 'import { SnapshotDecoder }');
 		const { Net: OldNet } = await import('data:text/javascript;base64,' + Buffer.from(oldSource).toString('base64'));
 		let welcome;

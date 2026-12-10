@@ -36,6 +36,8 @@ export function drainOffers(room, pending, choose, chooseBan) {
 				action.drop = card.replace?.[0]?.id; // First selectable artifact, without an additional build optimization.
 				if (!action.drop) throw diagnostic('SIMULATION_INVALID_SWAP', room, { pid, i });
 			}
+			// #151 wave 2: a full belt — the item card names what it replaces; the bot drops the first one offered.
+			if (card.kind === 'relic' && card.swap?.length) action.drop = card.swap[0].id;
 			act(h, action);
 		}
 	}

@@ -8,7 +8,7 @@ let seed = 7;
 const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
 const ri = (a, b) => a + Math.floor(rnd() * (b - a + 1));
 
-const STRIDES = { e: 6, g: 4, z: 4, tr: 5, it: 4 };
+const STRIDES = { e: 6, g: 4, z: 4, tr: 6, it: 4 }; // the room's SNAP_STRIDE (tr 6 since #120)
 const world = { tm: 0, nextId: 1, enemies: [], gems: [], players: [] };
 for (let pid = 1; pid <= 4; pid++) world.players.push({ pid, x: ri(-500, 500), y: ri(-500, 500), w: [['bolt', 1]] });
 
@@ -48,7 +48,7 @@ function plain() {
 	const msg = {
 		t: 's', tm: t, k: world.nextId, syn: 10, boss: rnd() < 0.5 ? null : [100, 200, 3],
 		p: world.players.map((p) => [p.pid, p.x, p.y, 50, 100, 3, 1.5, 20, 0, 0, 0.71, -0.71, p.w, 0]),
-		e, b: [], g, z: [], tr: rnd() < 0.5 ? [] : [world.nextId, 1, 2, 0, 1], it: [],
+		e, b: [], g, z: [], tr: rnd() < 0.5 ? [] : [world.nextId, 1, 2, 0, 1, 30], it: [],
 		fx: [
 			['hit', ri(-3000, 3000), ri(-3000, 3000), ri(1, 999)], ['hit', 10, 20, 30, 1, 2],
 			['shot', 9, 2, 1.5, -2.25, 312.5, -0.333, 1.2, -1, Math.round((t - 0.033) * 1000) / 1000],
