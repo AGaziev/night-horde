@@ -9,7 +9,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 from build_sprites import Image
 from build_camp_ui_key import ARRIVE_ANCHOR, ARRIVE_WIDTH
-from build_hats138 import ANCHOR as HAT_ANCHOR, CELL as HAT_CELL, INK as HAT_INK, label
+from build_hats138 import ANCHOR as HAT_ANCHOR, CELL as HAT_CELL, FONT, INK as HAT_INK, label
 
 ROOT = Path(__file__).resolve().parent
 SOURCE = ROOT / "_generated"
@@ -556,6 +556,323 @@ def arrival_lobby(old_path, arrival, seated, ground, world):
     proof.save(SHOTS / "camp-ui-arrive-1280.png")
 
 
+# Sections 2–4 — inventory, interface and results.
+
+ICON_KEYS = (
+    "fight", "map", "link", "chat", "sound", "settings", "share", "download",
+    "back", "time", "kills", "fall", "revive", "lock", "book", "shop", "crown", "close",
+)
+ASH = (184, 171, 144, 255)
+WAX = (255, 208, 138, 255)
+PAPER = (241, 230, 207, 255)
+GEM_COLORS = (
+    ((154, 161, 179, 255), (71, 76, 92, 255)),
+    ((189, 125, 75, 255), (90, 53, 36, 255)),
+    ((211, 215, 222, 255), (93, 99, 112, 255)),
+    ((75, 84, 103, 255), (42, 48, 64, 255)),
+    ((220, 167, 106, 255), (109, 74, 59, 255)),
+)
+UI_PALETTE = {INK, SEAT, WARM, WAX, ASH, PAPER} | {color for pair in GEM_COLORS for color in pair}
+DAWN_SWATCHES = (
+    "535b6e", "5a5e71", "626376", "6a6677", "726975", "7c6d73", "8b7270",
+    "99786e", "b1816a", "c38a67", "d59261", "e5a059",
+    "16141a", "212028", "414350", "2d1e1e", "372424", "463239", "3c3241",
+    "504758", "302d38", "5c4141", "704e3c", "a04d31", "e57d37", "ffc273",
+)
+DUSK_SWATCHES = (
+    "101420", "1a2433", "222e3d", "283747", "334456",
+    "080b11", "101622", "1e2835", "20191d", "2a2022", "191c25",
+    "262d3b", "343c47", "434852", "302b32", "241c1c",
+)
+
+
+def art_cells(name, columns=1, rows=1):
+    source = Image.load(SOURCE / f"camp_ui_{name}.png")
+    for row in range(rows):
+        for col in range(columns):
+            tile = source.crop(source.width * col // columns, source.height * row // rows,
+                               source.width * (col + 1) // columns, source.height * (row + 1) // rows)
+            yield tile
+
+
+def art_sample(image, width, height):
+    frame = Image.blank(width, height)
+    for y in range(height):
+        for x in range(width):
+            pixel = image.pixel((2 * x + 1) * image.width // (2 * width),
+                                (2 * y + 1) * image.height // (2 * height))
+            if pixel[3] >= 150:
+                frame.set_pixel(x, y, (*pixel[:3], 255))
+    return frame
+
+
+def build_sockets():
+    frames = []
+    for index, tile in enumerate(art_cells("socket", columns=3)):
+        drawing = art_sample(tile.crop(*tile.alpha_bbox(150)), 18, 18)
+        frame = Image.blank(20, 20)
+        frame.paste(Image.blank(18, 18, INK), 1, 1)
+        frame.paste(Image.blank(18, 1, WARM), 1, 18)
+        for y in range(17):
+            for x in range(18):
+                r, g, b, a = drawing.pixel(x, y)
+                if index == 0 and a and g >= 74:
+                    frame.set_pixel(x + 1, y + 1, ASH)
+                if index == 2 and a and r >= 105:
+                    frame.set_pixel(x + 1, y + 1, WAX)
+        frames.append(frame)
+    return frames
+
+
+def build_gems():
+    frames = []
+    for tile, (light, shadow) in zip(art_cells("gem", columns=5), GEM_COLORS):
+        drawing = art_sample(tile.crop(*tile.alpha_bbox(150)), 5, 5)
+        frame = Image.blank(7, 7)
+        for y in range(5):
+            for x in range(5):
+                if not drawing.pixel(x, y)[3]:
+                    continue
+                # The dark facets keep a visible rim even on an ink socket.
+                if (x, y) in ((0, 2), (4, 2), (2, 4)):
+                    facet = INK
+                else:
+                    facet = light if y < 2 or (y == 2 and x in (1, 2)) else shadow
+                frame.set_pixel(x + 1, y + 1, facet)
+        frames.append(frame)
+    return frames
+
+
+def build_torches():
+    tiles = list(art_cells("torch", columns=4))
+    boxes = [tile.alpha_bbox(150) for tile in tiles]
+    top = min(box[1] for box in boxes)
+    bottom = max(box[3] for box in boxes)
+    # Keep one origin for the heads and stems across the four animation cels.
+    frames = []
+    for index, (tile, (left, _, right, _)) in enumerate(zip(tiles, boxes)):
+        center = (left + right) // 2
+        drawing = art_sample(tile.crop(center - 117, top, center + 117, bottom), 6, 10)
+        frame = Image.blank(8, 12)
+        for y in range(drawing.height):
+            for x in range(drawing.width):
+                r, g, b, a = drawing.pixel(x, y)
+                if not a:
+                    continue
+                if index < 3 and r >= 125:
+                    color = WAX
+                elif index == 3 and y < 5 and abs(r - b) < 15:
+                    color = ASH
+                else:
+                    color = WARM if r >= 40 else INK
+                frame.set_pixel(x + 1, y + 1, color)
+        if index == 3:
+            frame.set_pixel(5, 2, ASH)
+            frame.set_pixel(4, 6, INK)
+            for y in range(8, 11):
+                frame.set_pixel(4, y, CLEAR)
+        frames.append(frame)
+    return frames
+
+
+def panel_art(tile, size, inset, fill, lit_edge=None, silhouette=None):
+    drawing = art_sample(tile.crop(*tile.alpha_bbox(150)), size, size)
+    silhouette = silhouette or drawing
+    panel = Image.blank(size, size)
+    for y in range(size):
+        sy = size // 2 if inset <= y < size - inset else y
+        for x in range(size):
+            sx = size // 2 if inset <= x < size - inset else x
+            r, g, b, _ = drawing.pixel(sx, sy)
+            if silhouette.pixel(sx, sy)[3]:
+                edge = lit_edge and (sy == size - 1 or (r > 46 and r > max(g, b) + 10))
+                panel.set_pixel(x, y, lit_edge if edge else fill)
+    return panel
+
+
+def build_panels():
+    normal, selected = art_cells("scrap", columns=2)
+    first = panel_art(normal, 32, 8, SEAT, WARM)
+    second = panel_art(selected, 32, 8, SEAT, WAX, first)
+    paper, = art_cells("note")
+    for i in range(0, len(paper.pixels), 4):
+        red, green, blue, _ = paper.pixels[i:i + 4]
+        if green < blue or red < 160:
+            paper.pixels[i:i + 4] = bytes(CLEAR)
+    return [first, second], [panel_art(paper, 16, 5, PAPER)]
+
+
+def build_icons():
+    frames = []
+    for tile in art_cells("icons", columns=6, rows=3):
+        glyph = tile.crop(*tile.alpha_bbox(150))
+        scale = 14 / max(glyph.width, glyph.height)
+        width, height = round(glyph.width * scale), round(glyph.height * scale)
+        sample = art_sample(glyph, width, height)
+        frame = Image.blank(16, 16)
+        for y in range(height):
+            for x in range(width):
+                if sample.pixel(x, y)[3]:
+                    frame.set_pixel(x + (16 - width) // 2, y + (16 - height) // 2, ASH)
+        frames.append(frame)
+    # Keep the raven's beak joined and restore small details lost in downsampling.
+    frames[6].set_pixel(13, 3, ASH)
+    frames[9].set_pixel(7, 7, ASH)
+    frames[9].set_pixel(8, 8, ASH)
+    frames[14].set_pixel(1, 4, ASH)
+    frames[14].set_pixel(1, 9, ASH)
+    frames[15].set_pixel(7, 7, ASH)
+    frames[15].set_pixel(9, 7, CLEAR)
+    return frames
+
+
+def build_backdrop(name, swatches, replacements=None):
+    source, = art_cells(name)
+    sample = art_sample(source, 640, 400)
+    palette = [tuple(bytes.fromhex(color)) for color in swatches]
+    replacements = replacements or {}
+    if name == "bg_dusk":
+        # The generated upper sky is a solid field with compression-sized variations.
+        sample.paste(Image.blank(640, 190, (*palette[0], 255)), 0, 0)
+    cache = {}
+    for i in range(0, len(sample.pixels), 4):
+        rgb = tuple(sample.pixels[i:i + 3])
+        if rgb not in cache:
+            nearest = min(palette, key=lambda swatch: sum((a - b) ** 2 for a, b in zip(rgb, swatch)))
+            rgb_key = bytes(nearest).hex()
+            cache[rgb] = bytes.fromhex(replacements.get(rgb_key, rgb_key)) + b"\xff"
+        sample.pixels[i:i + 4] = cache[rgb]
+    return sample
+
+
+def build_camp_interface(metadata):
+    scraps, notes = build_panels()
+    sheets = {
+        "ui_socket": build_sockets(),
+        "ui_gem": build_gems(),
+        "ui_torch": build_torches(),
+        "ui_scrap": scraps,
+        "ui_note": notes,
+        "ui_icons": build_icons(),
+        "bg_dawn": [build_backdrop("bg_dawn", DAWN_SWATCHES, {"535b6e": "5d6370", "5a5e71": "5d6370",
+                                                             "e5a059": "dca76a"})],
+        "bg_dusk": [build_backdrop("bg_dusk", DUSK_SWATCHES)],
+    }
+    extras = {
+        "ui_torch": {"fps": 8, "loop": [0, 1, 2]},
+        "ui_scrap": {"slice": [8, 8, 8, 8]},
+        "ui_note": {"slice": [5, 5, 5, 5]},
+        "ui_icons": {"keys": list(ICON_KEYS)},
+    }
+    for name, frames in sheets.items():
+        spec = {"file": f"{name}.png", "cell": [frames[0].width, frames[0].height],
+                "frames": len(frames), **extras.get(name, {})}
+        metadata[name] = spec
+        if name.startswith("bg_") or "slice" in spec:
+            strip = pack(frames)
+            path = OUT / spec["file"]
+            scene = name.startswith("bg_")
+            assert set(strip.pixels[3::4]) == ({255} if scene else {0, 255}), name
+            assert len(colors(strip)) <= 32 if scene else colors(strip) <= UI_PALETTE, name
+            strip.save(path)
+            assert path.stat().st_size <= (160000 if scene else 40000), name
+            print(f"{name}: {strip.width}×{strip.height}, {len(colors(strip))} colors, {path.stat().st_size} B")
+        else:
+            assert all(colors(frame) <= UI_PALETTE for frame in frames), name
+            save_strip(name, frames)
+    assert len(ICON_KEYS) == len(sheets["ui_icons"])
+    write_json("ui.json", metadata)
+    check_camp_ui(sheets, ground_tile())
+
+
+def zoom(image, scale):
+    return image.resize_nearest(image.width * scale, image.height * scale)
+
+
+def stretch_panel(frame, width, height, inset):
+    """Keep 9-slice corners at double scale and stretch the other five regions."""
+    source_x = (0, inset, frame.width - inset, frame.width)
+    source_y = (0, inset, frame.height - inset, frame.height)
+    target_x = (0, inset * 2, width - inset * 2, width)
+    target_y = (0, inset * 2, height - inset * 2, height)
+    panel = Image.blank(width, height)
+    for row in range(3):
+        for col in range(3):
+            part = frame.crop(source_x[col], source_y[row], source_x[col + 1], source_y[row + 1])
+            part = part.resize_nearest(target_x[col + 1] - target_x[col],
+                                       target_y[row + 1] - target_y[row])
+            panel.paste(part, target_x[col], target_y[row])
+    return panel
+
+
+def check_camp_ui(sheets, ground):
+    FONT.update({"6": (7, 4, 7, 5, 7), "7": (7, 1, 2, 2, 2),
+                 "8": (7, 5, 7, 5, 7), "9": (7, 5, 7, 1, 7)})
+    width = 1280
+    shelf = scenery(width, 256, ground, scale=2)
+    label(shelf, "3. SHELF", 28, 16)
+    label(shelf, "SOCKET X2", 406, 42)
+    label(shelf, "GEM X2", 406, 124)
+    label(shelf, "TORCH X2", 798, 42)
+    shelf.paste(gray(shelf.crop(778, 112, 1060, 150)), 778, 112)
+    for row, socket in enumerate(sheets["ui_socket"]):
+        for col, gem in enumerate(sheets["ui_gem"]):
+            example = socket.copy()
+            example.paste(gem, 12, 12)
+            shelf.paste(zoom(example, 3), 28 + col * 68, 43 + row * 68)
+        shelf.paste(zoom(socket, 2), 406 + row * 52, 66)
+    gem_row = Image.blank(174, 28, INK)
+    for index, gem in enumerate(sheets["ui_gem"]):
+        gem_row.paste(zoom(gem, 2), 10 + index * 35, 7)
+    shelf.paste(gem_row, 406, 149)
+    for index, torch in enumerate(sheets["ui_torch"]):
+        x = 798 + index * 50
+        shelf.paste(zoom(torch, 2), x, 72)
+        shelf.paste(zoom(gray(torch), 2), x, 123)
+        label(shelf, str(index), x + 3, 154)
+
+    panels = scenery(width, 368, ground, scale=2)
+    label(panels, "4. SCRAP AND NOTE", 28, 16)
+    for index, scrap in enumerate(sheets["ui_scrap"]):
+        x = 28 + index * 446
+        panels.paste(stretch_panel(scrap, 430, 300, 8), x, 50)
+        label(panels, f"{index}  430 X 300", x + 20, 72)
+        panels.paste(stretch_panel(scrap, 340, 120, 8), 920, 50 + index * 130)
+        label(panels, f"{index}  340 X 120", 940, 72 + index * 130)
+    panels.paste(stretch_panel(sheets["ui_note"][0], 340, 40, 5), 920, 310)
+    message = Image.blank(214, 15)
+    label(message, "STAY BY THE FIRE.", 0, 0)
+    for i, alpha in enumerate(message.pixels[3::4]):
+        if alpha:
+            message.pixels[i * 4:i * 4 + 4] = bytes(SEAT)
+    panels.paste(message, 936, 323)
+
+    icons = scenery(width, 147, ground, scale=2)
+    label(icons, "5. ICONS X2", 28, 16)
+    icons.paste(gray(icons.crop(16, 79, width - 16, 116)), 16, 79)
+    for index, icon in enumerate(sheets["ui_icons"]):
+        x = 28 + index * 66
+        icons.paste(zoom(icon, 2), x, 43)
+        icons.paste(zoom(gray(icon), 2), x, 81)
+        label(icons, f"{index:02}", x + 4, 119)
+
+    results = scenery(width, 623, ground, scale=2)
+    label(results, "6. DAWN AND DUSK", 28, 16)
+    dawn, dusk = (sheets[key][0] for key in ("bg_dawn", "bg_dusk"))
+    for index, scene in enumerate((dawn, dusk)):
+        results.paste(scene.resize_nearest(320, 200), 28, 42 + index * 216)
+        phone = scene.crop(240, 58, 400, 342)
+        results.paste(zoom(phone, 2), 384 + index * 340, 42)
+
+    sections = (shelf, panels, icons, results)
+    proof = Image.blank(width, sum(section.height for section in sections) + 24, BASE)
+    y = 0
+    for section in sections:
+        proof.paste(section, 0, y)
+        y += section.height + 8
+    proof.save(SHOTS / "camp-ui-check-2.png")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
@@ -563,11 +880,16 @@ def main():
                       help="refresh the camp proof using the existing seated sprites")
     mode.add_argument("--hats-only", action="store_true",
                       help="refresh hat fit data and proof using the existing seated sprites")
+    mode.add_argument("--ui-only", action="store_true",
+                      help="build sections 2–4 and their proof using the ImageGen sources")
     parser.add_argument("--previous-arrival", type=Path, help="32×16 × 4 strip for the comparison proof")
     parser.add_argument("--previous-seated", type=Path, help="directory with the prior seated sheets for measurements")
     args = parser.parse_args()
     SHOTS.mkdir(exist_ok=True)
     metadata = read_json("ui.json") if (OUT / "ui.json").exists() else {}
+    if args.ui_only:
+        build_camp_interface(metadata)
+        return
     if args.arrival_only or args.hats_only:
         seated = {hero: split(Image.load(OUT / f"{hero}_sit.png"), CELL) for hero in HEROES}
         anchors = read_json("hat-anchors-sit.json")

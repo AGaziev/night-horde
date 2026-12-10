@@ -26,5 +26,107 @@
     ],
     "scale": 2,
     "hatFit": "hat-fit-sit.json"
+  },
+  "ui_socket": {
+    "file": "ui_socket.png",
+    "cell": [
+      20,
+      20
+    ],
+    "frames": 3
+  },
+  "ui_gem": {
+    "file": "ui_gem.png",
+    "cell": [
+      7,
+      7
+    ],
+    "frames": 5
+  },
+  "ui_torch": {
+    "file": "ui_torch.png",
+    "cell": [
+      8,
+      12
+    ],
+    "frames": 4,
+    "fps": 8,
+    "loop": [
+      0,
+      1,
+      2
+    ]
+  },
+  "ui_scrap": {
+    "file": "ui_scrap.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 2,
+    "slice": [
+      8,
+      8,
+      8,
+      8
+    ]
+  },
+  "ui_note": {
+    "file": "ui_note.png",
+    "cell": [
+      16,
+      16
+    ],
+    "frames": 1,
+    "slice": [
+      5,
+      5,
+      5,
+      5
+    ]
+  },
+  "ui_icons": {
+    "file": "ui_icons.png",
+    "cell": [
+      16,
+      16
+    ],
+    "frames": 18,
+    "keys": [
+      "fight",
+      "map",
+      "link",
+      "chat",
+      "sound",
+      "settings",
+      "share",
+      "download",
+      "back",
+      "time",
+      "kills",
+      "fall",
+      "revive",
+      "lock",
+      "book",
+      "shop",
+      "crown",
+      "close"
+    ]
+  },
+  "bg_dawn": {
+    "file": "bg_dawn.png",
+    "cell": [
+      640,
+      400
+    ],
+    "frames": 1
+  },
+  "bg_dusk": {
+    "file": "bg_dusk.png",
+    "cell": [
+      640,
+      400
+    ],
+    "frames": 1
   }
 }
