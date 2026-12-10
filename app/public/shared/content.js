@@ -1366,11 +1366,12 @@ export const DUOS = {
 	},
 	nighthunter: {
 		name: 'Ночной ловчий', icon: '⛓', parts: ['sickle', 'traps'], tags: ['phys', 'proj', 'trap'], sprite: 'icon_duo_hunter.png', offerPull: false, ruleSlot: true,
-		desc: 'Серп-крюк вытаскивает стрелка или элиту из строя в капкан у ваших ног; цель на крючке получает больше урона от всех',
+		desc: 'Серп-крюк выдёргивает стрелка из строя, а громилу пригвождает на месте — капкан держит обоих; цель на крючке получает больше урона от всех',
+		// stop (#436): a dragged shooter lands no closer to the hero; melee enemies and elites are pinned where they stand.
 		levels: [
-			{ dmg: 30, cd: 1.5, count: 1, range: 320, speed: 760, pull: 240, pullTime: 0.25, mark: 0.25, markDur: 3, trapDmg: 68, trapRoot: 1.6, trapR: 32, trapSplash: 46, trapMax: 6, eliteRoot: 0.6, bossSlow: 0.4, bossSlowDur: 0.8 },
-			{ dmg: 40, cd: 1.4, count: 1, range: 340, speed: 760, pull: 240, pullTime: 0.25, mark: 0.30, markDur: 3, trapDmg: 75, trapRoot: 1.8, trapR: 32, trapSplash: 54, trapMax: 7, eliteRoot: 0.6, bossSlow: 0.4, bossSlowDur: 0.8 },
-			{ dmg: 52, cd: 1.3, count: 2, range: 360, speed: 760, pull: 260, pullTime: 0.25, mark: 0.35, markDur: 3, trapDmg: 95, trapRoot: 2.0, trapR: 34, trapSplash: 62, trapMax: 8, eliteRoot: 0.6, bossSlow: 0.4, bossSlowDur: 0.8 },
+			{ dmg: 30, cd: 1.5, count: 1, range: 320, speed: 760, pull: 240, pullTime: 0.25, stop: 110, mark: 0.25, markDur: 3, trapDmg: 68, trapRoot: 1.6, trapR: 32, trapSplash: 46, trapMax: 6, eliteRoot: 0.6, bossSlow: 0.4, bossSlowDur: 0.8 },
+			{ dmg: 40, cd: 1.4, count: 1, range: 340, speed: 760, pull: 240, pullTime: 0.25, stop: 110, mark: 0.30, markDur: 3, trapDmg: 75, trapRoot: 1.8, trapR: 32, trapSplash: 54, trapMax: 7, eliteRoot: 0.6, bossSlow: 0.4, bossSlowDur: 0.8 },
+			{ dmg: 52, cd: 1.3, count: 2, range: 360, speed: 760, pull: 260, pullTime: 0.25, stop: 110, mark: 0.35, markDur: 3, trapDmg: 95, trapRoot: 2.0, trapR: 34, trapSplash: 62, trapMax: 8, eliteRoot: 0.6, bossSlow: 0.4, bossSlowDur: 0.8 },
 		],
 	},
 	icefortress: {

@@ -134,6 +134,77 @@ for (const b of [ST.stun, ST.statue, ST.hooked]) assert.ok(b > 65536, 'new bits 
 	assert.ok(Math.abs(boss.x - 300) < 1, 'a boss stays where it is');
 }
 
+// --- #436: the hook never brings a melee enemy to its owner. Громила is pinned where it stands, a shooter lands no closer
+// than `stop`, the trap closes on the hooked enemy at once; an elite is pinned under its own position (#319); a Трубач whose
+// fan is shown is not dragged (#318). ---
+{
+	const L = DUOS.nighthunter.levels[2];
+	assert.ok(L.stop >= 100, 'a dragged shooter stops well short of the hero');
+	const hooked = (r, h, e) => { give(h, 'nighthunter', 3); for (let i = 0; i < 2 * TICK_HZ && !(e.hookedT > r.time); i++) r.tick(dt); return e.hookedT > r.time; };
+	// Громила (melee, the sturdiest on screen) walks toward the hero: hooked, pinned, takes the trap, does not come closer.
+	{
+		const { r, h } = room();
+		const brute = foe(r, 200, 0, 1e6, 'brute');
+		brute.speed = 50;
+		assert.ok(hooked(r, h, brute), 'the brute is the target');
+		const x0 = brute.x;
+		ticks(r, 0.3);
+		const hp = brute.maxHp - brute.hp;
+		assert.ok(Math.abs(brute.x - x0) < 1, `the brute stays where it was hooked (${Math.round(x0)} → ${Math.round(brute.x)})`);
+		assert.ok(brute.rootT > r.time + L.trapRoot - 0.5, 'the trap holds it at once');
+		assert.ok(hp >= L.dmg + L.trapDmg * 0.9, `hook and trap both bite (${Math.round(hp)})`);
+		ticks(r, L.trapRoot - 0.5);
+		assert.ok(Math.abs(brute.x - x0) < 1, `still pinned far from the hero (${Math.round(brute.x)})`);
+	}
+	// A shooter is dragged out of its line, lands at `stop`, and the trap holds it there.
+	{
+		const { r, h } = room();
+		const spit = foe(r, 330, 0, 1e6, 'spitter');
+		assert.ok(hooked(r, h, spit), 'the spitter is the target');
+		ticks(r, L.pullTime + 0.15);
+		assert.ok(spit.x < 330 - 100, `dragged (${Math.round(spit.x)})`);
+		assert.ok(spit.x >= L.stop - 1, `not closer than stop (${Math.round(spit.x)})`);
+		assert.ok(spit.rootT > r.time + L.trapRoot - 0.5, 'rooted at the landing point');
+	}
+	// An elite is not dragged: pinned for eliteRoot under its own position, the trap bites it (#319).
+	{
+		const { r, h } = room();
+		const elite = foe(r, 300, 0, 1e6, 'brute');
+		elite.elite = true;
+		assert.ok(hooked(r, h, elite), 'the elite is the target');
+		ticks(r, 0.1);
+		assert.ok(Math.abs(elite.x - 300) < 1, 'the elite stays');
+		assert.ok(elite.rootT > r.time && elite.rootT <= r.time + L.eliteRoot, 'elite root stays short');
+		assert.ok(elite.maxHp - elite.hp >= L.dmg + L.trapDmg * 0.9, 'the trap closes under the elite');
+	}
+	// Трубач with the fan already shown keeps it where it was shown (#318): pinned, not dragged.
+	{
+		const { r, h } = room();
+		const sn = foe(r, 300, 0, 1e6, 'sniper');
+		sn.windT = 5;
+		assert.ok(hooked(r, h, sn), 'the sniper is the target');
+		ticks(r, 0.4);
+		assert.ok(Math.abs(sn.x - 300) < 1, 'a winding sniper is not dragged');
+		assert.ok(sn.rootT > r.time, 'but pinned');
+	}
+	// Owner with real hit points in a ring of walking brutes: the hook does not bring them in.
+	{
+		const { r, h } = room();
+		h.hp = h.maxHp = 110;
+		give(h, 'nighthunter', 3);
+		const ring = [];
+		for (let i = 0; i < 6; i++) {
+			const e = r.spawnEnemy('brute', [h], 1);
+			e.x = Math.cos(i * 1.047) * 260; e.y = Math.sin(i * 1.047) * 260; e.hp = e.maxHp = 1e6;
+			ring.push(e);
+		}
+		let touched = 0;
+		ticks(r, 3, () => { touched = Math.max(touched, ring.filter((e) => Math.hypot(e.x - h.x, e.y - h.y) < e.r + 30).length); });
+		assert.equal(touched, 0, 'no brute is brought to the hero within 3 s');
+		assert.equal(h.hp, 110);
+	}
+}
+
 // --- «Ледяная крепость»: blades turn ghouls into statues; own blades skip them; statues block; elites only slow; thaw ---
 {
 	const { r, h } = room();

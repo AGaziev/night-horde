@@ -157,17 +157,40 @@ function throwHook(room, h, e, L, dmg, src) {
 			e.markOwner = h;
 		}
 		e.hookedT = room.time + L.markDur * h.mods.durMul;
-		// The landing point: up to `pull` toward the hero, stopping a little short of him.
+		if (e.boss) {
+			room.layTrap(h, { x: e.x, y: e.y, r: L.trapR * h.mods.areaMul, dmg: L.trapDmg * h.mods.dmgMul, root: L.trapRoot * h.mods.ctrlMul * h.mods.durMul,
+				splash: L.trapSplash * h.mods.areaMul, max: L.trapMax, src, uses: 1, rootTargets: 1 });
+			room.slowEnemy(e, L.bossSlow, L.bossSlowDur, h);
+			return;
+		}
+		// #436: only a plain shooter is dragged out of the line, and never closer than `stop` to the hero; a melee enemy, an
+		// elite or a Трубач whose fan is already shown (#318) is pinned where it stands. Either way the trap snaps on the
+		// hooked enemy itself (#319) — dragging a Громила to the owner's feet and letting it go killed the owner.
+		const ai = e.ai ?? e.def?.ai;
 		const dist = Math.hypot(e.x - h.x, e.y - h.y) || 1;
-		const pull = e.boss ? 0 : Math.min(L.pull * h.mods.areaMul, Math.max(0, dist - 48));
+		const drags = !e.elite && (ai === 'ranged' || (ai === 'sniper' && !(e.windT > 0)));
+		const pull = drags ? Math.min(L.pull * h.mods.areaMul, Math.max(0, dist - L.stop)) : 0;
 		const x1 = e.x + (h.x - e.x) / dist * pull, y1 = e.y + (h.y - e.y) / dist * pull;
-		room.layTrap(h, { x: x1, y: y1, r: L.trapR * h.mods.areaMul, dmg: L.trapDmg * h.mods.dmgMul, root: L.trapRoot * h.mods.ctrlMul * h.mods.durMul,
-			splash: L.trapSplash * h.mods.areaMul, max: L.trapMax, src, uses: 1, rootTargets: 1 });
-		if (e.boss) { room.slowEnemy(e, L.bossSlow, L.bossSlowDur, h); return; }
-		if (e.elite) { room.root(e, L.eliteRoot * h.mods.ctrlMul, h); return; }
-		if (pull > 4) e.chain = { x0: e.x, y0: e.y, x1, y1, t0: room.time, t1: room.time + L.pullTime };
+		if (pull > 4) {
+			e.chain = { x0: e.x, y0: e.y, x1, y1, t0: room.time, t1: room.time + L.pullTime };
+			// The chain holds it on the way; the trap takes over at the landing point.
+			room.root(e, L.pullTime, h);
+			room.after(L.pullTime, () => { if (!e.dead) snapTrap(room, h, e, L, src); });
+		} else snapTrap(room, h, e, L, src);
 	});
 }
+
+// The hunter's trap closes on the hooked enemy at once (no arming): its damage and root on it, splash damage around.
+function snapTrap(room, h, e, L, src) {
+	room.fx.push(['snap', Math.round(e.x), Math.round(e.y)]);
+	room.root(e, e.elite ? L.eliteRoot * h.mods.ctrlMul : L.trapRoot * h.mods.ctrlMul * h.mods.durMul, h);
+	const dmg = L.trapDmg * h.mods.dmgMul, splash = L.trapSplash * h.mods.areaMul;
+	room.hurtEnemy(e, dmg, h, src);
+	for (const o of room.grid.query(e.x, e.y, splash + room.maxEnemyR, room.q3)) {
+		if (o !== e && !o.dead && dist2(o.x, o.y, e.x, e.y) < (splash + o.r * 0.5) ** 2) room.hurtEnemy(o, dmg * TRAP_SPLASH_FRAC, h, src);
+	}
+}
+const TRAP_SPLASH_FRAC = 0.5; // as an ordinary trap's splash (game.js SPLASH_FRAC)
 
 const round2 = v => Math.round(v * 100) / 100;
 
