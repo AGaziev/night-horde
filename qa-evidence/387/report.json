@@ -1,0 +1,242 @@
+[
+ {
+  "view": "desk-1280",
+  "shots": [
+   {
+    "tag": "before-dash",
+    "file": "desk-1280-before-dash.png",
+    "bars": [
+     [
+      "spearmaiden",
+      1
+     ],
+     [
+      "knight",
+      0.09
+     ],
+     [
+      "witch",
+      0.7
+     ],
+     [
+      "ranger",
+      0.71
+     ],
+     [
+      "herald",
+      0.45
+     ],
+     [
+      "smith",
+      0.52
+     ],
+     [
+      "stormcaller",
+      0.13
+     ],
+     [
+      "alchemist",
+      0.25
+     ]
+    ]
+   },
+   {
+    "tag": "dash-recharge",
+    "file": "desk-1280-dash-recharge.png",
+    "bars": [
+     [
+      "spearmaiden",
+      0.16
+     ],
+     [
+      "knight",
+      0.45
+     ],
+     [
+      "witch",
+      0.88
+     ],
+     [
+      "ranger",
+      0.71
+     ],
+     [
+      "herald",
+      0.45
+     ],
+     [
+      "smith",
+      0.81
+     ],
+     [
+      "stormcaller",
+      0.13
+     ],
+     [
+      "alchemist",
+      0.13
+     ]
+    ]
+   },
+   {
+    "tag": "dash-ready",
+    "file": "desk-1280-dash-ready.png",
+    "bars": [
+     [
+      "spearmaiden",
+      1
+     ],
+     [
+      "knight",
+      0.27
+     ],
+     [
+      "witch",
+      0.44
+     ],
+     [
+      "ranger",
+      0.71
+     ],
+     [
+      "herald",
+      0.45
+     ],
+     [
+      "smith",
+      0.81
+     ],
+     [
+      "stormcaller",
+      0.13
+     ],
+     [
+      "alchemist",
+      0.13
+     ]
+    ]
+   }
+  ],
+  "errors": []
+ },
+ {
+  "view": "phone-320",
+  "shots": [
+   {
+    "tag": "before-dash",
+    "file": "phone-320-before-dash.png",
+    "bars": [
+     [
+      "spearmaiden",
+      1
+     ],
+     [
+      "knight",
+      0.27
+     ],
+     [
+      "witch",
+      0.69
+     ],
+     [
+      "ranger",
+      0.71
+     ],
+     [
+      "herald",
+      0.45
+     ],
+     [
+      "smith",
+      0.23
+     ],
+     [
+      "stormcaller",
+      0.13
+     ],
+     [
+      "alchemist",
+      0.25
+     ]
+    ]
+   },
+   {
+    "tag": "dash-recharge",
+    "file": "phone-320-dash-recharge.png",
+    "bars": [
+     [
+      "spearmaiden",
+      0.15
+     ],
+     [
+      "knight",
+      0.55
+     ],
+     [
+      "witch",
+      0.87
+     ],
+     [
+      "ranger",
+      0.71
+     ],
+     [
+      "herald",
+      0.45
+     ],
+     [
+      "smith",
+      0.52
+     ],
+     [
+      "stormcaller",
+      0.25
+     ],
+     [
+      "alchemist",
+      0.13
+     ]
+    ]
+   },
+   {
+    "tag": "dash-ready",
+    "file": "phone-320-dash-ready.png",
+    "bars": [
+     [
+      "spearmaiden",
+      1
+     ],
+     [
+      "knight",
+      0.73
+     ],
+     [
+      "witch",
+      0.9
+     ],
+     [
+      "ranger",
+      0.71
+     ],
+     [
+      "herald",
+      0.45
+     ],
+     [
+      "smith",
+      0.81
+     ],
+     [
+      "stormcaller",
+      0.13
+     ],
+     [
+      "alchemist",
+      0.25
+     ]
+    ]
+   }
+  ],
+  "errors": []
+ }
+]

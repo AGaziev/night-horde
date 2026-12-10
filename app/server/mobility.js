@@ -9,15 +9,33 @@ export const hasActualDash = h => !!h.dashPath && hasDashMovement(
  Math.max(Math.abs(h.dashPath.x ?? 0), Math.abs(h.dashPath.y ?? 0)),
 );
 
+// #398: why the server turns a fresh dash request down, or null when it may go.
+export function dashRefusal(room, h) {
+	if (room.state !== 'play') return 'state';
+	if (room.frozen || room.paused) return h.offer ? 'offer' : 'pause';
+	if (h.offline) return 'offline';
+	if (h.st !== 0) return 'down';
+	if (h.trap) return 'trap'; // #208: no dash out of «Капкан»
+	if (h.dash) return 'dashing';
+	if (room.time < (h.dashReadyAt ?? 0)) return 'cooldown';
+	return null;
+}
+
 export function requestDash(room, pid, msg) {
 	const h = room.heroes.get(pid);
 	if (!h) return;
 	const identity = { run: msg.run, request: msg.request };
-	const fresh = msg.run === room.runLog?.id && Number.isSafeInteger(msg.request) && msg.request > (h.dashRequest ?? 0)
-		&& Number.isFinite(msg.expiresAt) && msg.expiresAt >= Date.now() && msg.expiresAt <= Date.now() + 2000;
-	const ok = room.state === 'play' && !room.frozen && !room.paused && !h.offer && !h.offline && h.st === 0
-		&& fresh && !h.dash && !h.trap && room.time >= (h.dashReadyAt ?? 0); // #208: no dash out of «Капкан»
-	if (!ok) {
+	const newId = msg.run === room.runLog?.id && Number.isSafeInteger(msg.request) && msg.request > (h.dashRequest ?? 0);
+	const fresh = newId && Number.isFinite(msg.expiresAt) && msg.expiresAt >= Date.now() && msg.expiresAt <= Date.now() + 2000;
+	// #398: an open offer no longer blocks the dash. In solo it pauses the run (room.frozen); in a group the run goes
+	// on and the dash is the hero's way out while choosing.
+	const reason = !newId ? null : !fresh ? 'late' : dashRefusal(room, h);
+	if (!fresh || reason) {
+		// #398: every refused new request is logged once, with its reason; a replay of the same request is not.
+		if (reason && msg.request > (h.dashRefusedReq ?? 0)) {
+			h.dashRefusedReq = msg.request;
+			room.runLog?.dashRefused?.(h, reason);
+		}
 		room.send(pid, { t: 'dash', ...identity, ok: false, epoch: h.moveEpoch ?? 0 });
 		return;
 	}

@@ -55,6 +55,8 @@ const sound = new Sound();
 game.sound = sound;
 const chatBubbles = new ChatBubbles({ game, onEvent: (kind, pid) => sound.chat(kind, game, pid) });
 input.onDash = () => game.requestDash(input);
+// #398: in a group the run goes on under the offer, and Space on a focused card dashes (cards: click, Enter, digits).
+input.spaceOnCards = () => !game.frozen && !!game.offer;
 net.on('dash', msg => game.acceptDash(msg));
 $('hud-dash').addEventListener('pointerdown', e => {
 	if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -83,9 +85,11 @@ input.onSurfaceDown = (e) => {
 };
 secondFingerTaps($('levelup'));
 // #22 quick team commands: buttons over the dash and keys Z / C / V.
-const teamMarks = new TeamMarks({ root: $('hud-marks'), live: $('hud-marks-live'), game, net });
+const teamMarks = new TeamMarks({ root: $('hud-marks'), live: $('hud-marks-live'), game, net, onReply: (text) => chat.say(text) });
 input.markKeys = MARK_BY_CODE;
 input.onMark = kind => { if (ui.screen === 'game') teamMarks.send(kind); };
+// X answers a fresh teammate mark even over open cards (the cards and their epoch stay); with nothing to answer it skips.
+input.onReply = () => ui.screen === 'game' && teamMarks.answer();
 for (const [id, dir] of [['spectate-prev', -1], ['spectate-next', 1]]) {
 	// Blur so a focused button does not keep Space (dash) or arrows after the hero gets up.
 	$(id).addEventListener('click', e => { game.spectateStep(dir); if (e.detail !== 0) e.currentTarget.blur(); });
@@ -305,7 +309,10 @@ net.on('lobby', (msg) => {
 	state.myReady = ui.renderLobby(msg, state.me);
 	lobbyInvites.update(msg, state.me);
 	const mine = (msg.players || []).find((p) => p.pid === state.me);
-	if (mine && HEROES[mine.hero]) state.hero = mine.hero;
+	if (mine && HEROES[mine.hero]) {
+		state.hero = mine.hero;
+		if (!mine.loan) store.set('nh.hero', mine.hero); // #391: a hero for one night is not remembered as the own pick
+	}
 	if (mine && 'cos' in mine) setCos(sanitizeCosmetic(mine.cos));
 	drawCosmetics();
 	if (mine && 'hat' in mine) setHat(sanitizeHat(mine.hat));
@@ -418,6 +425,12 @@ net.on('horde', (msg) => hordeUI.receive(msg));
 net.on('horde-resync', (msg) => game.onHordeResync(msg));
 net.on('horde-status', (msg) => game.onHordeStatus(msg));
 net.on('horde-fx', (msg) => game.onHordeFx(msg));
+// #155: normally ahead of the snapshot with the down; if it is late, the plain banner is already up — add a toast.
+net.on('down-report', (msg) => {
+	if (!game.onDownReport(msg)) return;
+	const report = game.takeDownReport();
+	if (report?.cause) ui.toast(`Добил: ${report.cause}${report.detail ? ' · ' + report.detail : ''}`, 'info');
+});
 
 // #9: joined a running run — draft the catch-up levels on a separate screen, the cards come as usual `lvl`.
 net.on('late', (msg) => {
@@ -431,6 +444,11 @@ net.on('late', (msg) => {
 	ui.show('late');
 	ui.renderLate(msg);
 	sound.setMode('lobby');
+});
+// #391: the wanted hero was held in the room; the server gave a free one (borrowed for one night if needed).
+net.on('hero-swap', (msg) => {
+	if (!HEROES[msg.want] || !HEROES[msg.hero]) return;
+	ui.toast(`${HEROES[msg.want].name} занят — вы ${HEROES[msg.hero].name}${msg.loan ? ' · на одну ночь' : ''}`, 'info');
 });
 net.on('late-joined', (msg) => {
 	if (msg.pid === state.me) return;
@@ -617,8 +635,11 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			break;
 
 		case 'down':
-			if (arg === state.me) ui.banner('Вы пали!');
-			else ui.toast(`${game.meta(arg).name} пал${game.isDirector() ? '' : ' — поднимите его!'}`, 'info');
+			if (arg === state.me) {
+				const report = game.takeDownReport(); // #155: the Horde names what finished the hero
+				ui.banner(report?.banner ?? 'Вы пали!');
+				if (report?.detail) ui.toast(report.detail, 'info');
+			} else ui.toast(`${game.meta(arg).name} пал${game.isDirector() ? '' : ' — поднимите его!'}`, 'info');
 			break;
 		case 'up':
 			if (arg === state.me) ui.toast('Вас подняли!', 'info');
@@ -860,14 +881,18 @@ ui.onSkip = input.onSkip = skip;
 // DOM controls
 
 ui.onHero = (id) => {
-	if (!unlocked().has(id)) {
+	if (!unlocked().has(id) && !ui.heroLoanable(id)) {
 		ui.toast(`${HEROES[id].name} пока закрыт. ${unlockProgress(id, ach.stats)}`, 'info');
 		return;
 	}
-	state.hero = id;
-	store.set('nh.hero', id);
+	// #391: one hero — one player; the server refuses too (two players pressing at once).
+	const holder = ui.heroTakenBy(id);
+	if (holder) {
+		ui.toast(`${HEROES[id].name} уже в отряде: его взял ${holder.name}`, 'info');
+		return;
+	}
+	// No optimistic switch: the server's lobby says whose the hero is (two players may press at once).
 	net.send({ t: 'hero', hero: id });
-	ui.selectHero(id, state.lobby?.players?.find((p) => p.pid === state.me)?.color || '#90a4ae');
 };
 ui.onMode = (id) => net.send({ t: 'mode', mode: id });
 ui.onMap = (id) => net.send({ t: 'map', map: id });
@@ -1051,12 +1076,12 @@ const VFX_HINT = {
 	lite: 'Меньше частиц, без тряски, свечения и ярких вспышек. Предупреждения атак видны всегда.',
 };
 function renderVisual() {
-	for (const kind of ['numbers', 'effects']) {
+	for (const kind of ['numbers', 'effects', 'bubbles']) {
 		for (const el of document.getElementsByName('vfx-' + kind)) el.checked = el.value === game.visual[kind];
 	}
 	$('vfx-hint').textContent = VFX_HINT[game.visual.effects];
 }
-for (const kind of ['numbers', 'effects']) {
+for (const kind of ['numbers', 'effects', 'bubbles']) {
 	for (const el of document.getElementsByName('vfx-' + kind)) {
 		el.addEventListener('change', () => {
 			if (!el.checked) return;
@@ -1138,7 +1163,7 @@ function frame(now) {
 			teamMarks.update();
 			const left = Math.ceil(game.dashRemaining()), dash = $('hud-dash');
 			dash.hidden = game.isDirector();
-			const disabled = !game.isAlive() || game.frozen || !!game.offer || !!game.dashWaiting || !!game.dashTravel || left > 0;
+			const disabled = !game.isAlive() || game.frozen || !!game.dashWaiting || !!game.dashTravel || left > 0;
 			const label = left ? `Рывок · ${left}` : touchOnly.matches ? 'Рывок' : 'Рывок · пробел';
 			const accessible = left ? `Рывок, перезарядка ${left} с` : 'Рывок готов';
 			if (dash.disabled !== disabled) dash.disabled = disabled;

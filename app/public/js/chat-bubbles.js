@@ -27,6 +27,8 @@ export const BUBBLE = Object.freeze({
 	margin: 8, // from the screen edges
 	ghost: 0.4, // alpha over an attack warning (the telegraph stays visible, the words stay legible)
 	downed: 0.7, // alpha of a downed author's bubble
+	farFade: 0.35, // wave 2b: alpha lost by a bubble at the screen corner, so the near voices read first
+	farFrom: 0.3, // fading starts at this share of the screen's short side from the centre (the own hero)
 	shoutMax: 14, // code points
 	chorusMax: 20,
 	chorusWindow: 3, // seconds
@@ -159,6 +161,12 @@ export function placeBubbles(items, view, warnRects = [], visible = 5) {
 	return placed;
 }
 
+// #144 wave 2b: how far a head point (x, y) is from the screen centre, where the own hero is: 0 near, 1 at a corner.
+export function farness(x, y, w, h) {
+	const d = Math.hypot(x - w / 2, y - h / 2), from = BUBBLE.farFrom * Math.min(w, h), to = Math.hypot(w, h) / 2;
+	return to > from ? Math.max(0, Math.min(1, (d - from) / (to - from))) : 0;
+}
+
 // Messages received during a run: one per player, a new one replaces the previous; the panel keeps the history.
 // onEvent(kind, pid): 'say' (a teammate's bubble), 'shout', 'chorus' — for sound; never for the own message.
 export class ChatBubbles {
@@ -209,9 +217,16 @@ export class ChatBubbles {
 		if (this.items.size > BUBBLE.cap) this.items.delete(this.items.keys().next().value);
 		const chorus = this.joinChorus(b, now);
 		const mine = pid === game.me;
-		if (chorus) this.onEvent('chorus', pid);
-		else if (!mine) this.onEvent(shout ? 'shout' : 'say', pid);
+		if (chorus) { if (this.shows(b)) this.onEvent('chorus', pid); }
+		else if (!mine && this.shows(b)) this.onEvent(shout ? 'shout' : 'say', pid);
 		return true;
+	}
+
+	// The player's «Пузыри чата» setting (#144 wave 2): all, only shouts and choruses, or none. A hidden bubble keeps
+	// living, so switching back shows what is still being said; the chat panel always has every message.
+	shows(b) {
+		const mode = this.game?.visual?.bubbles ?? 'all';
+		return mode === 'all' || (mode === 'shouts' && (b.shout || b.chorus));
 	}
 
 	// Two or more different players with the same short phrase within the window: every one of them sings in gold.
@@ -242,7 +257,7 @@ export class ChatBubbles {
 			b.age = Math.max(0, age);
 			b.alpha = Math.min(1, (b.life - age) / BUBBLE.fade);
 			b.scale = b.age < BUBBLE.pop ? 0.82 + 0.18 * (b.age / BUBBLE.pop) : 1;
-			out.push(b);
+			if (this.shows(b)) out.push(b);
 		}
 		return out;
 	}
@@ -250,7 +265,7 @@ export class ChatBubbles {
 	// Edge-arrow label for an off-screen author: «Имя: начало фразы…», at most BUBBLE.teaser code points.
 	teaser(pid, name, now = this.clock()) {
 		const b = this.items.get(pid);
-		if (!b || now - b.born >= b.life) return null;
+		if (!b || now - b.born >= b.life || !this.shows(b)) return null;
 		const head = bubbleText(name, 9) + ': ';
 		return head + bubbleText(b.text, Math.max(6, BUBBLE.teaser - points(head).length));
 	}

@@ -17,7 +17,16 @@ assert.match(short, /\.levelup-title \{ order: -2;/);
 assert.match(short, /\.levelup \.levelup-actions \{ order: -1;[^}]*flex-wrap: nowrap;/, 'actions under the title');
 const landscape = [...css.matchAll(/@media \(max-height: 500px\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join('\n');
 assert.match(landscape, /\.levelup \{ top: max\(calc\(env\(safe-area-inset-top\) \+ 56px\), var\(--levelup-top, 0px\)\); bottom: max\(4px, env\(safe-area-inset-bottom\)\); max-height: none; \}/, 'landscape: under the HUD lines');
-assert.match(css, /@media \(max-width: 560px\) and \(min-height: 501px\) \{\s*\.levelup \{ max-height: calc\(100dvh - max\(80px, var\(--levelup-top, 0px\)\) - max\(30px, calc\(env\(safe-area-inset-bottom\) \+ 24px\)\)\); \}/, 'portrait: under the HUD lines');
+assert.match(css, /@media \(max-width: 560px\) and \(min-height: 501px\) \{\s*\.levelup \{ max-height: calc\(100dvh - max\(80px, var\(--levelup-top, 0px\)\) - var\(--dash-bottom\) - 64px\); \}/, 'portrait: under the HUD lines, above the dash row');
+// #398: in a group the dash stays live under the offer, so the panel keeps clear of «Рывок» and the item button: above
+// their row below 1080 px, left of the dash column in landscape; Space on a focused card dashes while the run goes on.
+assert.match(css, /@media \(max-width: 1080px\) and \(min-height: 501px\) \{\s*\.levelup \{ bottom: calc\(var\(--dash-bottom\) \+ 64px\);/, 'above the dash row');
+assert.match(landscape, /\.levelup \{\s*left: max\(6px, env\(safe-area-inset-left\)\); right: calc\(max\(8px, env\(safe-area-inset-right\)\) \+ var\(--minimap\) \+ 124px\);\s*width: auto; transform: none; animation-name: rise-plain;/, 'landscape: left of the dash column');
+const main = fs.readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
+const input = fs.readFileSync(new URL('../public/js/input.js', import.meta.url), 'utf8');
+assert.doesNotMatch(main.match(/const disabled = [^\n]*/)[0], /game\.offer/, 'the dash button is not disabled by an offer');
+assert.match(main, /input\.spaceOnCards = \(\) => !game\.frozen && !!game\.offer;/);
+assert.match(input, /closest\?\.\('#levelup'\) && !!this\.spaceOnCards\?\.\(\)/, 'Space on a card dashes in a group');
 assert.match(landscape, /\.levelup:not\(\[hidden\]\) \{ display: flex; flex-flow: row wrap; align-items: center; column-gap: 10px; align-content: flex-start; \}/, 'landscape: a wrapping row');
 assert.match(landscape, /\.levelup > \* \{ flex: 0 0 100%; min-width: 0; \}/);
 assert.match(landscape, /\.levelup \.levelup-title \{ flex: 1 1 0; min-width: 0;/);

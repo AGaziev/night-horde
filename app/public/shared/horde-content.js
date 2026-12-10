@@ -32,6 +32,24 @@ export const HORDE_WEAPONS = Object.freeze({
 	reaper: { id: 'reaper', name: 'Серп охоты', icon: '☾', tags: ['melee', 'area'], cooldown: 5, range: 110, damage: 12, desc: 'Боец готовит удар по области. По ослабленной ядом или морозом цели урон выше' },
 });
 
+// #155: what a director's hit is called in the run log and on the downed hero's screen (`horde:<id>` sources).
+const HORDE_HIT_NAMES = Object.freeze({ poison: 'Яд Чумного жезла', conductor: 'Разряд Медного проводника' });
+export const hordeHitName = (id) => HORDE_HIT_NAMES[id] ?? HORDE_WEAPONS[id]?.name ?? 'Орда';
+
+// #155: the downed hero's lines from a `down-report` — the cause in the banner, the top sources of the last 5 s in a toast
+// short enough for a 320 px phone. Anything malformed is dropped, never shown raw.
+const DOWN_DETAIL_MAX = 60;
+const cleanName = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+export function hordeDownText(report) {
+	const cause = cleanName(report?.cause, 32);
+	const sources = (Array.isArray(report?.sources) ? report.sources : [])
+		.filter((s) => Array.isArray(s) && cleanName(s[0], 32) && Number.isFinite(s[1]) && s[1] > 0)
+		.slice(0, 3).map(([name, n]) => `${cleanName(name, 32)} ${Math.round(n)}`);
+	let detail = sources.length ? 'За 5 с: ' + sources.join(', ') : null;
+	while (detail && detail.length > DOWN_DETAIL_MAX && sources.length > 1) { sources.pop(); detail = 'За 5 с: ' + sources.join(', '); }
+	return { banner: cause ? `Вы пали! Добил: ${cause}` : 'Вы пали!', cause, detail };
+}
+
 export const HORDE_ARTIFACTS = Object.freeze({
 	lens: { id: 'lens', name: 'Треснувшая линза', icon: '◉', tags: ['projectile', 'siege'], requiresWeapon: true, desc: 'За уровень: +12% дальности оружия и +8% скорости снарядов' },
 	hourglass: { id: 'hourglass', name: 'Песочные часы', icon: '⌛', tags: ['duration', 'poison', 'control'], requiresWeaponTags: ['duration'], desc: 'За уровень: +20% длительности яда и замедления' },

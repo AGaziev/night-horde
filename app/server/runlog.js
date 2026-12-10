@@ -10,7 +10,7 @@ import {
 	SPECIALS, EVENTS, EVENT_INDEX, ALTAR_DEALS, MAX_WEAPONS, MAX_PASSIVES, OVERCLOCKS, WEAPONS, PASSIVES, RELICS,
 	DUOS, DUO_IDS, isRuleDuo,
 } from '../public/shared/content.js';
-import { hordeCardDef, hordeSynergies } from '../public/shared/horde-content.js';
+import { hordeCardDef, hordeHitName, hordeSynergies } from '../public/shared/horde-content.js';
 
 export const RUN_ID_RE = /^[A-Z0-9]{6}$/;
 const ID_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -56,8 +56,9 @@ const SRC_NAMES = {
 const SPECIAL_IDS = Object.keys(SPECIALS);
 const PASSIVE_OR_WEAPON = (id) => weaponDef(id)?.name ?? PASSIVES[id]?.name ?? id;
 export const srcName = (id) => SRC_NAMES[id] ?? (id.startsWith('r_') && REACTIONS[id.slice(2)] ? `Реакция «${REACTIONS[id.slice(2)].name}»` : null) ?? weaponDef(id)?.name ?? id;
-const enemyName = (key) => {
+export const enemyName = (key) => {
 	const [type, how] = key.split(':');
+	if (type === 'horde') return hordeHitName(how); // #155: the director's weapon, not a bare «horde»
 	if (type === 'event') return EVENTS[EVENT_INDEX[how]]?.name ?? how;
 	const base = type === 'outpost' ? 'Охрана аванпоста' : type === 'caravan' ? 'Охрана каравана' : type === 'elite' ? 'Элита' : ENEMIES[type]?.name ?? type;
 	return how === 'shot' ? `${base} (выстрел)` : how === 'blast' ? `${base} (взрыв)` : how === 'dash' ? `${base} (рывок)` : how === 'wave' ? `${base} (волна)` : base;
@@ -116,6 +117,7 @@ export class RunLog {
 			ovr: { seen: 0, took: [] }, bans: [], slotsFullT: null,
 			relics: [], saves: [], // #40: relics taken (kept after a totem is spent) and totem saves [time, source]
 			net: newNet(), netMin: [], // #328: connection state and per-minute rows (see netFormat)
+			dashNo: {}, // #398: refused dash requests by reason (see dashRefusal in mobility.js)
 		});
 	}
 
@@ -142,6 +144,12 @@ export class RunLog {
 			}
 			if (late !== null && late > n.late) n.late = late;
 		}
+	}
+
+	// #398: a dash request the server turned down, by reason (offer, pause, cooldown, trap, down, dashing, late…).
+	dashRefused(h, reason) {
+		const p = this.p.get(h.pid);
+		if (p) p.dashNo[reason] = (p.dashNo[reason] ?? 0) + 1;
 	}
 
 	// #328: every server tick, frozen ones included. While the client legitimately sends no input (a pause, an own
@@ -405,6 +413,17 @@ export class RunLog {
 		this.p.get(h.pid)?.saves.push([r1(room.time), from]);
 	}
 
+	// #155: what downed this hero — the finishing source and the top three of the last `secs` seconds, by name.
+	downReport(room, h, from, secs = 5) {
+		const by = {};
+		for (const [t, k, v] of this.p.get(h.pid)?.hits ?? []) if (t >= room.time - secs) by[k] = (by[k] ?? 0) + v;
+		const top = Object.entries(by).sort((a, b) => b[1] - a[1]);
+		// The finishing source is always listed, even when it only took the last few points.
+		const keep = top.slice(0, 3);
+		if (by[from] && !keep.some(([k]) => k === from)) keep[2] = [from, by[from]];
+		return { cause: enemyName(from), sources: keep.map(([k, v]) => [enemyName(k), Math.round(v)]) };
+	}
+
 	// A down: by a hit (from hurt) or without one (v19: dropped connection, from = 'offline').
 	down(room, h, from) {
 		const p = this.p.get(h.pid);
@@ -544,7 +563,8 @@ export class RunLog {
 				downs: p.downs, ups: p.ups, minHp: Math.round(Math.max(0, p.minHp)), minHpAt: r1(p.minHpT), maxHp: h.maxHp,
 				duos: p.duos, ...(p.duoGain ? { duoGain: p.duoGain } : {}), evos: p.evos, rarity: p.rar,
 				...(room.isHorde ? {} : { ach: room.runAchievements?.(h, win) }),
-				hpByMin: p.hpMin, dpsByMin: p.dps, netByMin: p.netMin ?? [], net: netTotal(p.netMin ?? []), deaths: p.deaths, drops: p.drops ?? [], declinedNewWeapon: p.declinedW, declinedNewWeaponLonely: p.declinedLonely,
+				hpByMin: p.hpMin, dpsByMin: p.dps, netByMin: p.netMin ?? [], net: netTotal(p.netMin ?? []), deaths: p.deaths, drops: p.drops ?? [],
+				...(Object.keys(p.dashNo ?? {}).length ? { dashRefused: { ...p.dashNo } } : {}), declinedNewWeapon: p.declinedW, declinedNewWeaponLonely: p.declinedLonely,
 				build: {
 					weapons: [...h.weapons].map(([id, w]) => `${id}${w.lvl}`),
 					passives: [...h.passives].map(([id, l]) => `${id}${l}`),
