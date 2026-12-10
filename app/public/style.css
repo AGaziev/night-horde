@@ -216,6 +216,9 @@ input[type="text"]:focus { border-color: var(--accent); }
 }
 .room-list .empty { justify-content: center; color: var(--muted); border-style: dashed; }
 .room-list li { flex-wrap: wrap; }
+/* #157: the tags (hero, look, hat, host, ready) wrap to the next line instead of squeezing the name out (390 px). */
+.player-list li { flex-wrap: wrap; row-gap: 6px; }
+.player-list .grow { min-width: 6em; }
 .director-mark { color: #ffab91; font-size: 1.25rem; width: 22px; text-align: center; }
 .room-code-sm { font-family: var(--mono); font-weight: 700; letter-spacing: 0.08em; color: var(--accent); }
 .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -287,6 +290,7 @@ input[type="text"]:focus { border-color: var(--accent); }
 	background: rgba(255, 255, 255, 0.05);
 	border-radius: 8px;
 }
+.hero-kin { display: flex; gap: 4px; justify-content: center; font-size: 0.9rem; } /* #232 the hero's own weapons */
 
 .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; box-shadow: 0 0 10px currentColor; }
 .tag { font-size: 0.72rem; padding: 2px 8px; border-radius: 99px; background: rgba(255, 255, 255, 0.08); color: var(--muted); flex: none; }
@@ -313,11 +317,27 @@ input[type="text"]:focus { border-color: var(--accent); }
 .hud-marks[hidden] { display: none; }
 .hud-mark { position: relative; width: 52px; min-height: 52px; padding: 4px 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border: 2px solid #8fa3b8; border-radius: 12px; background: #172230e6; color: #eef4fa; font: inherit; font-size: 10px; font-weight: 700; line-height: 1.1; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
 .hud-mark-icon { font-size: 18px; line-height: 1; }
+/* #157: pixel icons of the commands (sprites/marks.png: here, help, gather), 32 px cells shown at 16 px. */
+.marks-ready .hud-mark-icon { width: 16px; height: 16px; overflow: hidden; font-size: 0; color: transparent; background: url(/sprites/marks.png) 0 0 / 300% 100% no-repeat; image-rendering: pixelated; }
+.marks-ready .hud-mark[data-kind="help"] .hud-mark-icon { background-position: 50% 0; }
+.marks-ready .hud-mark[data-kind="gather"] .hud-mark-icon { background-position: 100% 0; }
+.marks-ready .hud-mark:disabled .hud-mark-icon { opacity: 0.55; }
 .hud-mark-key { position: absolute; top: 1px; right: 3px; font: inherit; font-size: 9px; color: #b9c7d6; }
 .hud-mark:disabled { border-color: #59636e; color: #9aa6b2; background: #1d232bdc; cursor: default; }
 .hud-mark:disabled .hud-mark-key { color: #ffe082; font-size: 11px; }
 .hud-mark:focus-visible { outline: 3px solid #ffe082; outline-offset: 3px; }
 @media (hover: none) { .hud-mark:not(:disabled) .hud-mark-key { display: none; } }
+/* #144 wave 2b: the answer to a teammate's fresh mark — over the command row at its right end (the row already fills a
+   320 px phone), framed in the author's colour (set inline), the answer large and the author under it; pops in, with
+   reduced motion only fades. */
+.hud-mark-reply { position: absolute; right: 0; bottom: calc(100% + 6px); width: auto; min-width: 60px; padding: 4px 8px; border-style: solid; background: #141a20f0; animation: mark-reply-in 0.16s ease-out; }
+.hud-mark-reply[hidden] { display: none; }
+.hud-mark-reply-text { font-size: 14px; font-weight: 800; line-height: 1.1; color: #fff3c4; white-space: nowrap; }
+.hud-mark-reply .hud-mark-name { max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #c9d3de; }
+@keyframes mark-reply-in { from { transform: scale(0.82) translateY(4px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .hud-mark-reply { animation: mark-reply-fade 0.16s linear; } }
+@keyframes mark-reply-fade { from { opacity: 0; } to { opacity: 1; } }
+.mark-reply #levelup-skip kbd { display: none; }
 /* A downed hero must still reach «Нужна помощь»: on tall screens (portrait phones) the downed panel at 22% would
    cover the command row, so it moves above the row while the row is shown. Short landscape screens keep 22%. */
 @media (min-height: 600px) {
@@ -619,6 +639,7 @@ input[type="text"]:focus { border-color: var(--accent); }
 	z-index: 8;
 	animation: rise 0.2s ease-out;
 }
+@keyframes rise-plain { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: none; } }
 @keyframes rise { from { opacity: 0; transform: translate(-50%, 20px); } to { opacity: 1; transform: translate(-50%, 0); } }
 .levelup-title { text-align: center; font-weight: 900; font-size: 1.1rem; color: var(--accent); text-shadow: 0 2px 8px #000; margin-bottom: 8px; }
 .levelup-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -688,6 +709,7 @@ input[type="text"]:focus { border-color: var(--accent); }
 @keyframes legend-shine { 0% { left: -60%; } 55%, 100% { left: 130%; } }
 @keyframes legend-pulse { 50% { box-shadow: 0 0 38px rgba(255, 193, 7, 0.85), 0 10px 30px rgba(0, 0, 0, 0.5); } }
 .card-rarity { font-size: 0.66rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: var(--rar); }
+.card-native { font-size: 0.64rem; font-weight: 800; color: var(--accent); } /* #232 own weapon of the hero */
 @media (prefers-reduced-motion: reduce) { .rar-legend, .rar-legend::after { animation: none; } }
 .levelup-actions { display: flex; justify-content: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .levelup-actions .btn { padding: 6px 12px; font-size: 0.82rem; }
@@ -967,6 +989,8 @@ input[type="text"]:focus { border-color: var(--accent); }
 	.hero-card canvas { width: 44px; height: 44px; }
 	.hero-pic, .hero-pic .portrait { width: 52px; height: 52px; }
 	.hero-desc { font-size: 0.72rem; }
+	.hero-taken { top: 4px; font-size: 0.68rem; }
+	.hero-taken .portrait { width: 20px; height: 20px; }
 	.room-code { font-size: 1.6rem; }
 	.hud-time { font-size: 1.25rem; }
 	.hud-top { top: 18px; }
@@ -1123,6 +1147,33 @@ input[type="text"]:focus { border-color: var(--accent); }
 .hero-cond { font-size: 0.74rem; line-height: 1.3; color: var(--accent); padding: 4px 6px; border-radius: 8px; background: rgba(255, 183, 77, 0.1); }
 .hero-cond-bar { display: block; height: 4px; margin-top: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
 .hero-cond-bar i { display: block; height: 100%; background: var(--accent); }
+/* #391: a hero another player of the room holds. Interface layer in the pixel language of the atlas (pm/sprite-audit.md
+   §3): square plate, 2 px near-black outline, hard 2 px drop without blur, the holder's pixel portrait in his colour. */
+.hero-card.taken { cursor: not-allowed; background: rgba(255, 255, 255, 0.02); }
+.hero-card.taken:hover { background: rgba(255, 255, 255, 0.03); }
+.hero-card.taken .hero-pic, .hero-card.taken .hero-desc, .hero-card.taken .hero-weapon, .hero-card.taken .hero-stats,
+.hero-card.taken .hero-trait, .hero-card.taken .hero-kin { opacity: 0.3; filter: grayscale(1); }
+.hero-taken { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px;
+	max-width: calc(100% - 8px); padding: 2px 6px 2px 2px; background: #1b2420; border: 2px solid #07080c; border-radius: 0;
+	box-shadow: 2px 2px 0 #07080c; font-family: var(--mono); font-size: 0.72rem; font-weight: 700; color: var(--text);
+	image-rendering: pixelated; white-space: nowrap; }
+.hero-taken[hidden] { display: none; }
+.hero-card.taken .hero-lock { display: none; }
+.hero-taken .portrait { width: 26px; height: 26px; margin: 0; background: #0b0d14; }
+.hero-taken .dot { flex: none; border-radius: 0; }
+.hero-taken-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* #391 «Герой на одну ночь»: a locked free hero becomes selectable while every own hero is held. Same pixel plate. */
+.hero-card.locked.loanable { cursor: pointer; }
+.hero-card.locked.loanable .hero-pic, .hero-card.locked.loanable .hero-desc, .hero-card.locked.loanable .hero-weapon,
+.hero-card.locked.loanable .hero-stats, .hero-card.locked.loanable .hero-trait { opacity: 1; filter: none; }
+.hero-card.locked.loanable .hero-lock { display: none; }
+.hero-loan { position: absolute; top: 6px; left: 4px; right: 4px; padding: 1px 4px; background: #ffb74d; color: #1b2420;
+	border: 2px solid #07080c; border-radius: 0; box-shadow: 0 2px 0 #07080c; font-family: var(--mono); font-size: 0.68rem;
+	font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; text-align: center; }
+.hero-loan[hidden] { display: none; }
+.hero-loan-hint { color: var(--accent); margin: -4px 0 8px; }
+.tag.tag-loan { color: #1b2420; background: #ffb74d; border-radius: 0; box-shadow: inset 0 0 0 2px #07080c; }
+.over-loan { margin-top: 6px; font-weight: 700; color: var(--accent); }
 .over-unlock {
 	margin: 14px auto 4px; max-width: 420px; padding: 12px 16px; border-radius: var(--radius); text-align: center;
 	border: 1px solid var(--accent); background: rgba(255, 183, 77, 0.12); animation: unlock-in 0.6s ease-out;
@@ -1172,6 +1223,16 @@ input[type="text"]:focus { border-color: var(--accent); }
 .levelup.forge .card:not(.card-back) { animation: veil-pulse 0.6s ease-in-out infinite; }
 .levelup.forge .card-back .card-level { font-size: 0.95rem; font-weight: 800; }
 .card-forge-bonus { font-size: 0.9rem; font-weight: 800; color: #ffd54f; }
+/* #142: the result of «Кузня удачи» is a legendary card: gold title, the gain in large print. */
+.levelup.forge-legend .levelup-title { color: #ffc107; text-shadow: 0 0 10px rgba(255, 193, 7, 0.55); }
+.card-forge-gain { font-size: 1.35rem; font-weight: 900; line-height: 1.15; color: #ffe082; text-shadow: 0 0 8px rgba(255, 193, 7, 0.5); margin-top: 4px; }
+.card-forge-gains { display: flex; flex-direction: column; align-items: center; }
+.card-forge-gains .card-forge-bonus { margin: 0; }
+@media (max-width: 560px), (max-height: 500px) {
+	.card-forge-gains { flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: baseline; column-gap: 10px; }
+	.card-forge-gain { font-size: 1.15rem; margin-top: 2px; }
+}
+.levelup.forge .card-forge-legend.card-back { background: linear-gradient(170deg, rgba(255, 193, 7, 0.24), rgb(18, 20, 34) 65%); }
 .levelup.forge #levelup-continue { min-width: 160px; }
 .levelup-actions .btn-primary kbd { color: inherit; opacity: 0.7; }
 @media (prefers-reduced-motion: reduce) { .levelup.forge .card:not(.card-back) { animation: none; } }
@@ -1199,14 +1260,24 @@ input[type="text"]:focus { border-color: var(--accent); }
 	.levelup .levelup-actions { order: -1; margin: 0 0 6px; flex-wrap: nowrap; }
 	.levelup .levelup-actions .btn { flex: 1 1 0; min-width: 0; white-space: normal; line-height: 1.15; }
 }
+/* #398: in a group the run goes on under the offer and the dash stays live, so the panel keeps clear of the dash and
+   the item button beside it: above their row wherever the centred panel would reach the dash column (narrower than
+   1080 px), and on a landscape phone left of the column of the dash, the item and the minimap (below). */
+@media (max-width: 1080px) and (min-height: 501px) {
+	.levelup { bottom: calc(var(--dash-bottom) + 64px); max-height: calc(100dvh - 80px - var(--dash-bottom) - 64px); }
+}
 /* Portrait: the panel ends under the HUD lines (--levelup-top from ui.js), so the boss bar and the dawn plate stay in view. */
 @media (max-width: 560px) and (min-height: 501px) {
-	.levelup { max-height: calc(100dvh - max(80px, var(--levelup-top, 0px)) - max(30px, calc(env(safe-area-inset-bottom) + 24px))); }
+	.levelup { max-height: calc(100dvh - max(80px, var(--levelup-top, 0px)) - var(--dash-bottom) - 64px); }
 }
 /* Landscape: the panel takes the height under the HUD lines (the HP bar, the clock and the boss bar stay in view) down
    to the bottom. */
 @media (max-height: 500px) {
 	.levelup { top: max(calc(env(safe-area-inset-top) + 56px), var(--levelup-top, 0px)); bottom: max(4px, env(safe-area-inset-bottom)); max-height: none; }
+	.levelup {
+		left: max(6px, env(safe-area-inset-left)); right: calc(max(8px, env(safe-area-inset-right)) + var(--minimap) + 124px);
+		width: auto; transform: none; animation-name: rise-plain;
+	}
 	/* The title and the two actions share the first row, the slot counts go under them. #248: a wrapping flex row, not
 	   a grid — the «▾ ещё ниже» cue (::after, sticky) then takes a full-width last row and follows the lower edge; in a
 	   grid it stuck to its own cell under the first card. */
@@ -1527,3 +1598,13 @@ body:has(#levelup:not([hidden]):not(.defer)) .snd { z-index: 7; }
 .hud-down-offer { display: block; margin-top: 6px; color: #ffd54f; font-size: 0.82rem; text-shadow: 0 1px 3px #000; }
 .hud-down-offer[hidden] { display: none; }
 .offer-live { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* #398: on a narrow landscape phone (568–760 px) the panel left of the dash column is too narrow for the title and the
+   two actions in one row and for the card type line: the actions take their own row, the type line hides as on narrow
+   portrait phones (a duo or forge card keeps it). */
+@media (max-height: 500px) and (max-width: 760px) {
+	.levelup .levelup-actions { flex: 0 0 100%; margin: 4px 0 0; }
+	.levelup .levelup-actions .btn { flex: 1 1 0; }
+	.card-kind { display: none; }
+	.card-duo .card-kind, .card-evo .card-kind { display: block; position: static; font-size: 0.6rem; }
+}

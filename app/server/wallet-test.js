@@ -104,8 +104,11 @@ test('каталог лавки, товар дня и правила покуп�
 	assert.deepEqual(setGoalItem(w, null), { ok: true });
 });
 
-test('кошелёк в записи игрока: схема 2, подарок ветерану один раз, огарки за забег один раз', async () => {
-	assert.equal(SCHEMA, 2);
+test('кошелёк в записи игрока: схема 3, подарок ветерану один раз, огарки за забег один раз', async () => {
+	assert.equal(SCHEMA, 3);
+	// #138 wrote schema 2 with a hat and no wallet: it reads with the hat kept and the veteran gift still due.
+	const v2 = parseRecord(JSON.stringify({ schema: 2, uid: '43', ach: { wins: 1 }, duos: [], migrated: true, runs: 3, updatedAt: 5, cos: null, hat: null }), '43');
+	assert.deepEqual([v2.og, v2.gift, v2.hat], [0, null, null]);
 	const v1 = JSON.stringify({ schema: 1, uid: '42', ach: { wins: 3, lords: 1, revives: 2 }, duos: [], migrated: true, runs: 7, updatedAt: 5, cos: null });
 	const old = parseRecord(v1, '42');
 	assert.equal(old.og, 0);
@@ -115,7 +118,7 @@ test('кошелёк в записи игрока: схема 2, подарок 
 	const round = parseRecord(recordJson({ ...emptyRecord('42'), og: 12, own: ['s_owl', 'bad'], wear: { sign: 's_owl', title: 't_lunch' }, goal: 'p_dawn', paid: ['a', 7], dly: '2026-12-10', gift: 75 }), '42');
 	assert.deepEqual([round.og, round.own, round.wear, round.goal, round.paid, round.dly, round.gift],
 		[12, ['s_owl'], { title: null, sign: 's_owl', plate: null }, 'p_dawn', ['a', '7'], '2026-12-10', 75], 'worn only what is owned');
-	assert.equal(JSON.parse(recordJson(round)).schema, 2);
+	assert.equal(JSON.parse(recordJson(round)).schema, 3);
 
 	let now = Date.UTC(2026, 11, 10, 12);
 	const backend = stub({ [playerKey('42')]: v1 });
@@ -155,13 +158,13 @@ test('кошелёк в записи игрока: схема 2, подарок 
 	assert.equal(rec.wear.sign, null);
 	assert.deepEqual(store.shop('42', { t: 'wear', slot: 'sign', id: 's_raven' }), { code: 'wear' });
 	assert.deepEqual(store.shop('7', { t: 'buy', id: cheap.id }), { code: 'wait' }, 'object not read yet');
-	// Everything survives a restart (written as schema 2) and the gift is not given again.
+	// Everything survives a restart (written as schema 3) and the gift is not given again.
 	const og = rec.og;
 	now += 60_000;
 	store.tick();
 	await store.flush();
 	const saved = JSON.parse(backend.data.get(playerKey('42')));
-	assert.equal(saved.schema, 2);
+	assert.equal(saved.schema, 3);
 	const restarted = new ProgressStore({ backend, log: quiet, now: () => now });
 	await restarted.retain('42');
 	const again = restarted.record('42');
@@ -207,8 +210,8 @@ test('отложенная выплата портала переживает у
 test('комната: надетое в лобби, чате и итогах; огарки каждому герою в over', () => {
 	const sent = [];
 	const room = new Room('ABCD', (pid, msg) => sent.push({ pid, msg }));
-	room.addPlayer(1, 'Аня', 'knight', null, null, null, { title: 't_lunch', sign: 's_owl', plate: 'p_iron' });
-	room.addPlayer(2, 'Боря', 'witch', null, null, null, { sign: '__proto__', title: 's_owl' });
+	room.addPlayer(1, 'Аня', 'knight', null, null, null, null, null, { title: 't_lunch', sign: 's_owl', plate: 'p_iron' });
+	room.addPlayer(2, 'Боря', 'witch', null, null, null, null, null, { sign: '__proto__', title: 's_owl' });
 	const lobby = () => room.lobbyMsg().players.map(({ pid, wear }) => ({ pid, wear }));
 	assert.deepEqual(lobby(), [
 		{ pid: 1, wear: { title: 't_lunch', sign: 's_owl', plate: 'p_iron' } },
@@ -239,7 +242,7 @@ test('комната: надетое в лобби, чате и итогах; о
 	assert.equal(a.og.n, sum(a.og));
 	assert.ok(a.og.n >= 15 && a.og.n <= 20, `8:00, 2 bosses, 1 revive: ${a.og.n}`);
 	assert.deepEqual(a.wear, { title: 't_lunch', sign: 's_owl', plate: 'p_iron' });
-	assert.equal(PROTO, 43, 'additive: the snapshot protocol stays');
+	assert.equal(PROTO, 44, 'additive: the snapshot protocol stays');
 });
 
 test('опоздавший получает огарки за своё время и боссов после входа; Орда — ноль; сервер видит runId', () => {

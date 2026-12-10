@@ -20,6 +20,7 @@ export class Input {
 		this.onSkip = null;
 		this.onBan = null;
 		this.onDash = null;
+		this.spaceOnCards = null; // #398: true while Space on a level-up card means the dash
 		this.onUse = null; // #151: the active item (F)
 		this.onSpectate = null;
 		this.onReturnCamera = null; // #129: F brings the camera back to the own downed hero
@@ -30,7 +31,8 @@ export class Input {
 
 		addEventListener('keydown', (e) => {
 			if (isTyping(e)) return;
-			if (e.code === 'Space' && this.enabled && e.target?.tagName !== 'BUTTON') {
+			const onCard = e.target?.tagName === 'BUTTON' && !!e.target.closest?.('#levelup') && !!this.spaceOnCards?.();
+			if (e.code === 'Space' && this.enabled && (e.target?.tagName !== 'BUTTON' || onCard)) {
 				e.preventDefault();
 				if (!e.repeat) this.onDash?.();
 				return;
@@ -52,6 +54,8 @@ export class Input {
 				if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) this.onMark(mark);
 				return;
 			}
+			// #144: X answers a teammate's mark during the run; with nothing to answer it stays «skip» of an offer.
+			if (e.code === 'KeyX' && this.enabled && this.onReply && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && this.onReply()) return;
 			const m = /^(?:Digit|Numpad)([1-3])$/.exec(e.code);
 			if (m && this.onDigit) this.onDigit(Number(m[1]) - 1);
 			else if (e.code === 'KeyR' && this.onReroll) this.onReroll();

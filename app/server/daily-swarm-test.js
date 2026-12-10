@@ -13,7 +13,7 @@ function setup(mode = 'night', n = 1, version = DAILY_VERSION) {
 	r.lockDaily(at);
 	r.daily = { ...r.daily, version, ...(version === 1 ? { mods: { enemyRate: 1.15, xp: 1.15 } } : {}) };
 	r.start();
-	for (const h of r.heroes.values()) { h.weapons.clear(); h.perk.readyAt = Infinity; }
+	for (const h of r.heroes.values()) { h.weapons.clear(); h.verb.off = true; }
 	return r;
 }
 function begin(r, c) {

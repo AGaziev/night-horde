@@ -6,7 +6,7 @@ import { DUO_BY_PAIR, duoKey, DUOS, affinityOf } from '../public/shared/content.
 for(const [id,D] of Object.entries(CONFLUENCES)) {
   assert.equal(DUO_BY_PAIR[duoKey(...D.parts)],id);assert.equal(affinityOf(...D.parts),null);
   const r=new Room('NEW',()=>{});r.addPlayer(1,'One','knight');r.start();r.time=100;r.enemies.length=0;
-  const h=r.heroes.get(1);h.x=h.y=0;h.perk.readyAt=Infinity;const w={lvl:1,t:0};h.weapons=new Map([[id,w]]);
+  const h=r.heroes.get(1);h.x=h.y=0;h.verb.off=true;const w={lvl:1,t:0};h.weapons=new Map([[id,w]]);
   const enemies=[];
   for(let i=0;i<4;i++){const e=r.spawnEnemy('ghoul',[h],1);Object.assign(e,{x:50+i*20,y:0,hp:10000,maxHp:10000,speed:0});enemies.push(e);}
   r.rebuildGrid();r.castWeapon(h,id,w,1/30);
@@ -26,8 +26,8 @@ for(const [id,D] of Object.entries(CONFLUENCES)) {
     r.updatePuddles(1/30);assert.ok(enemies.some(e=>e.burnT>r.time));
   }
   if(D.effect==='sonicShield'){
-    const ready=h.perk.readyAt,before=h.dmg; r.wardAbsorb(h);
-    assert.ok(h.dmg>before,'a block answers with an offensive sonic pulse');assert.equal(h.perk.readyAt,ready);
+    const ready=h.verb.shield,before=h.dmg; r.wardAbsorb(h);
+    assert.ok(h.dmg>before,'a block answers with an offensive sonic pulse');assert.equal(h.verb.shield,ready);
   }
 }
 assert.equal(Object.keys(DUOS).length,43); // #231 wave 1 adds four duos

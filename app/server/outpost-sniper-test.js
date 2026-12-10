@@ -8,7 +8,7 @@ const close = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-8, `${msg}: ${a} vs 
 function arena(kind, distance, mode, ready = true) {
 	const r = new Room('GUARD-SNIPER', () => {}); r.setMode(mode); r.addPlayer(1, 'One', 'knight'); r.start();
 	r.enemies.length = 0; r.time = r.runLength * 2 / 3;
-	const h = r.heroes.get(1); h.perk.readyAt = Infinity; h.weapons.clear();
+	const h = r.heroes.get(1); h.verb.off = true; h.weapons.clear();
 	let e;
 	if (kind === 'guard') {
 		r.updateOutposts([h]); const p = r.outposts.posts[0]; h.x = p.x; h.y = p.y; r.updateOutposts([h]);

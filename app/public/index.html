@@ -8,6 +8,7 @@
 	<link rel="icon" href="/_gw/icon">
 	<link rel="stylesheet" href="/style.css">
 	<link rel="stylesheet" href="/cosmetics.css">
+	<link rel="stylesheet" href="/hats.css">
 	<link rel="stylesheet" href="/shop.css">
 </head>
 <body>
@@ -105,10 +106,13 @@
 			</div>
 			<div id="lobby-hero-box">
 				<h2>Выберите героя</h2>
+				<p id="lobby-hero-hint" class="muted small mode-hint hero-loan-hint" role="status" hidden></p>
 				<div id="lobby-heroes" class="hero-grid"></div>
 				<h3 id="lobby-cosmetics-title" class="cos-title">Облик</h3>
 				<div id="lobby-cosmetics" class="cos-pick" role="radiogroup" aria-labelledby="lobby-cosmetics-title"></div>
-				<p class="muted small cos-hint">Только внешний вид: на силу героя не влияет.</p>
+				<h3 id="lobby-hats-title" class="cos-title">Шапка</h3>
+				<div id="lobby-hats" class="hat-pick" role="radiogroup" aria-labelledby="lobby-hats-title"></div>
+				<p class="muted small cos-hint">Только внешний вид: на силу героя не влияет. Шапки — за редкие достижения.</p>
 			</div>
 			<h2>Игроки <span id="lobby-count" class="muted"></span></h2>
 			<ul id="lobby-players" class="player-list"></ul>
@@ -292,7 +296,7 @@
 		<details id="hud-caravan" class="hud-caravan" hidden>
 			<summary id="hud-caravan-status"></summary>
 			<p>Необязательная цель: охрана сильнее обычных врагов. Уничтожьте всю охрану и коснитесь груза до конца отсчёта.</p>
-			<p>Награда каждому — легендарная перековка: +1 уровень случайного своего предмета с бонусом и 25% порога следующего уровня. Если все подходящие предметы максимальны — один переброс. Живым дополнительно лечение на 20% максимального здоровья, павшие не воскреснут. Можно пройти мимо.</p>
+			<p>Награда каждому — легендарная перековка случайного своего предмета (оружию +2 уровня и переброс, артефакту легендарная прибавка) и 25% порога следующего уровня. Если все подходящие предметы максимальны — один переброс. Живым дополнительно лечение на 20% максимального здоровья, павшие не воскреснут. Можно пройти мимо.</p>
 		</details>
 		<div id="hud-boss" class="hud-boss" hidden>
 			<div class="hud-boss-name" id="hud-boss-name"><span id="hud-boss-title" class="hud-boss-title">Владыка ночи</span><span id="hud-boss-phase" class="hud-boss-phase" hidden></span></div>
@@ -410,6 +414,7 @@
 			<h1 id="over-title" class="over-title">Победа</h1>
 			<p id="over-sub" class="muted center"></p>
 			<div id="over-unlock" class="over-unlock" hidden></div>
+			<div id="over-hats" class="over-hats" hidden></div>
 			<section id="over-og" class="over-og" aria-label="Огарки за забег" hidden></section>
 			<div id="over-card" class="res" hidden></div>
 			<div id="over-share" class="over-log" hidden>
@@ -467,6 +472,14 @@
 					<label><input type="radio" name="vfx-effects" value="lite"><span>Упрощённые</span></label>
 				</div>
 				<p id="vfx-hint" class="vfx-hint"></p>
+			</fieldset>
+			<fieldset class="vfx-group">
+				<legend>Пузыри чата</legend>
+				<div class="vfx-seg">
+					<label><input type="radio" name="vfx-bubbles" value="all"><span>Все</span></label>
+					<label><input type="radio" name="vfx-bubbles" value="shouts"><span>Кличи</span></label>
+					<label><input type="radio" name="vfx-bubbles" value="off"><span>Выкл</span></label>
+				</div>
 			</fieldset>
 		</div>
 	</div>

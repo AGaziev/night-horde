@@ -1,0 +1,142 @@
+{
+  "view": "phone",
+  "checks": [
+    {
+      "name": "lobby 390: every player name is visible",
+      "ok": false,
+      "detail": [
+        {
+          "name": "Анна",
+          "w": 0,
+          "need": 38
+        },
+        {
+          "name": "Боб",
+          "w": 120,
+          "need": 60
+        },
+        {
+          "name": "Вера",
+          "w": 120,
+          "need": 60
+        }
+      ]
+    },
+    {
+      "name": "lobby phone: every player name is visible",
+      "ok": true,
+      "detail": [
+        {
+          "name": "Анна",
+          "w": 228,
+          "need": 60
+        },
+        {
+          "name": "Боб",
+          "w": 228,
+          "need": 60
+        },
+        {
+          "name": "Вера",
+          "w": 228,
+          "need": 60
+        }
+      ]
+    },
+    {
+      "name": "A: no mark caption drawn in the world",
+      "ok": false,
+      "detail": [
+        "➤ Сюда · Анна"
+      ]
+    },
+    {
+      "name": "A: mark and ally labels at one edge do not overlap",
+      "ok": false,
+      "detail": {
+        "labels": [
+          "● Боб +1",
+          "✚ Помощь · Боб"
+        ],
+        "overlap": 563,
+        "inside": true
+      }
+    },
+    {
+      "name": "A: edge labels stay on screen",
+      "ok": true,
+      "detail": {
+        "labels": [
+          "● Боб +1",
+          "✚ Помощь · Боб"
+        ],
+        "overlap": 563,
+        "inside": true
+      }
+    },
+    {
+      "name": "A: the mark author is named on the edge pointer",
+      "ok": true,
+      "detail": [
+        "● Боб +1",
+        "✚ Помощь · Боб"
+      ]
+    },
+    {
+      "name": "no page errors",
+      "ok": true,
+      "detail": []
+    }
+  ],
+  "metrics": {
+    "lobby": {
+      "390": [
+        {
+          "name": "Анна",
+          "w": 0,
+          "need": 38
+        },
+        {
+          "name": "Боб",
+          "w": 120,
+          "need": 60
+        },
+        {
+          "name": "Вера",
+          "w": 120,
+          "need": 60
+        }
+      ],
+      "phone": [
+        {
+          "name": "Анна",
+          "w": 228,
+          "need": 60
+        },
+        {
+          "name": "Боб",
+          "w": 228,
+          "need": 60
+        },
+        {
+          "name": "Вера",
+          "w": 228,
+          "need": 60
+        }
+      ]
+    },
+    "worldCaptions": [
+      "➤ Сюда · Анна"
+    ],
+    "edge": {
+      "labels": [
+        "● Боб +1",
+        "✚ Помощь · Боб"
+      ],
+      "overlap": 563,
+      "inside": true
+    }
+  },
+  "head": "79452370ace9e8073eb41571b7da3877be58f66d",
+  "node": "v24.18.0"
+}

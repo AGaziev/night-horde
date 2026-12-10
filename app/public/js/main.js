@@ -1,7 +1,7 @@
 import { dailyLabel } from '/shared/daily.js';
 import { BANNER, peakWarnBanner, midnightBanner } from '/shared/banner-queue.js';
 import { rememberDaily } from './daily-records.js';
-import { HEROES, ITEMS, ELITE_AFFIXES, DUOS, EVOS, PEAK_WARN, ALTAR_DEALS, MODES, DEFAULT_MODE, modeOf, START_HEROES, mergeAchStats, unlockedHeroes, unlockProgress, OVERCLOCKS, WEAPONS, AFFINITY, RELICS, RELIC_HORN, FINALE } from '/shared/content.js';
+import { HEROES, HERO_VERBS, ITEMS, ELITE_AFFIXES, DUOS, EVOS, PEAK_WARN, ALTAR_DEALS, MODES, DEFAULT_MODE, modeOf, START_HEROES, mergeAchStats, unlockedHeroes, unlockProgress, OVERCLOCKS, WEAPONS, AFFINITY, RELICS, RELIC_HORN, FINALE } from '/shared/content.js';
 import { MAPS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
 import { Net } from './net.js';
 import { Input, isVisualRadio, secondFingerTaps } from './input.js';
@@ -16,6 +16,8 @@ import { setupCombinations } from './combinations.js';
 import { setupLobbyInvites } from './lobby-invites.js';
 import { renderCosmetics, cosmeticTag } from './cosmetics.js';
 import { COSMETICS, cosmeticOwned, sanitizeCosmetic } from '/shared/cosmetics.js';
+import { renderHats, hatTag, renderHatCard } from './hats.js';
+import { HATS, hatOwned, sanitizeHat, allHatsStats } from '/shared/hats.js';
 import { setupChat } from './chat.js';
 import { setupShop, decorateName, renderOgBlock } from './shop.js';
 import { ChatBubbles } from './chat-bubbles.js';
@@ -54,6 +56,8 @@ const sound = new Sound();
 game.sound = sound;
 const chatBubbles = new ChatBubbles({ game, onEvent: (kind, pid) => sound.chat(kind, game, pid) });
 input.onDash = () => game.requestDash(input);
+// #398: in a group the run goes on under the offer, and Space on a focused card dashes (cards: click, Enter, digits).
+input.spaceOnCards = () => !game.frozen && !!game.offer;
 net.on('dash', msg => game.acceptDash(msg));
 $('hud-dash').addEventListener('pointerdown', e => {
 	if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -82,9 +86,11 @@ input.onSurfaceDown = (e) => {
 };
 secondFingerTaps($('levelup'));
 // #22 quick team commands: buttons over the dash and keys Z / C / V.
-const teamMarks = new TeamMarks({ root: $('hud-marks'), live: $('hud-marks-live'), game, net });
+const teamMarks = new TeamMarks({ root: $('hud-marks'), live: $('hud-marks-live'), game, net, onReply: (text) => chat.say(text) });
 input.markKeys = MARK_BY_CODE;
 input.onMark = kind => { if (ui.screen === 'game') teamMarks.send(kind); };
+// X answers a fresh teammate mark even over open cards (the cards and their epoch stay); with nothing to answer it skips.
+input.onReply = () => ui.screen === 'game' && teamMarks.answer();
 for (const [id, dir] of [['spectate-prev', -1], ['spectate-next', 1]]) {
 	// Blur so a focused button does not keep Space (dash) or arrows after the hero gets up.
 	$(id).addEventListener('click', e => { game.spectateStep(dir); if (e.detail !== 0) e.currentTarget.blur(); });
@@ -92,6 +98,7 @@ for (const [id, dir] of [['spectate-prev', -1], ['spectate-next', 1]]) {
 $('spectate-self').addEventListener('click', e => { game.returnToBody(); if (e.detail !== 0) e.currentTarget.blur(); });
 const hordeUI = new HordeUI({ game, net, renderer, canvas, ui });
 ui.lookTag = cosmeticTag;
+ui.hatTag = hatTag; // #138
 game.visual = loadVisual();
 
 // Hero unlocks live in this browser: totals of per-run stats the server sends in `over`.
@@ -107,6 +114,9 @@ const savedHero = store.get('nh.hero');
 // #19: chosen look; guests keep it here, for a portal user the server's choice replaces it (prog).
 const cosOpen = (id) => !id || unlockAll || cosmeticOwned(ach.stats, id);
 const savedCos = sanitizeCosmetic(store.get('nh.cos'));
+// #138: chosen hat, kept like the look.
+const hatOpen = (id) => !id || unlockAll || hatOwned(ach.stats, id);
+const savedHat = sanitizeHat(store.get('nh.hat'));
 
 const state = {
 	me: null,
@@ -114,6 +124,7 @@ const state = {
 	hero: HEROES[savedHero] && unlocked().has(savedHero) ? savedHero : START_HEROES[0],
 	mode: MODES[store.get('nh.mode')] ? store.get('nh.mode') : DEFAULT_MODE,
 	cos: cosOpen(savedCos) ? savedCos : null,
+	hat: hatOpen(savedHat) ? savedHat : null,
 	map: MAPS[store.get('nh.map')] ? store.get('nh.map') : DEFAULT_MAP,
 	lobby: null,
 	host: null,
@@ -171,7 +182,7 @@ function joinRoom(code) {
 		ui.toast('Введите код комнаты');
 		return;
 	}
-	net.send({ t: 'join', code, hero: state.hero, heroes: [...unlocked()], cos: state.cos, wear: shop.wear() });
+	net.send({ t: 'join', code, hero: state.hero, heroes: [...unlocked()], cos: state.cos, hat: state.hat, ach: ach.stats, wear: shop.wear() });
 }
 
 function joinInvitedRoom(currentCode) {
@@ -244,11 +255,34 @@ net.on('prog', (msg) => {
 		net.send({ t: 'cos', id: state.cos });
 	} else setCos(sanitizeCosmetic(msg.cos));
 	drawCosmetics();
+	// #138: the same hand-over for the hat.
+	if (msg.hat == null && state.hat && !state.hatSent) {
+		state.hatSent = true;
+		net.send({ t: 'hat', id: state.hat });
+	} else setHat(sanitizeHat(msg.hat));
+	drawHats();
 });
 
 function setCos(id) {
 	state.cos = id;
 	store.set('nh.cos', id ?? '');
+}
+
+function setHat(id) {
+	state.hat = id;
+	store.set('nh.hat', id ?? '');
+}
+
+function drawHats() {
+	renderHats($('lobby-hats'), {
+		stats: unlockAll ? allHatsStats() : ach.stats, current: state.hat,
+		onPick: (id) => {
+			// A guest's room takes the choice as is; keep it here at once so the next lobby shows it.
+			if (!state.srv) setHat(id);
+			net.send({ t: 'hat', id });
+		},
+		onLocked: (text) => ui.toast(text, 'info'),
+	});
 }
 
 function drawCosmetics() {
@@ -289,9 +323,14 @@ net.on('lobby', (msg) => {
 	state.myReady = ui.renderLobby(msg, state.me);
 	lobbyInvites.update(msg, state.me);
 	const mine = (msg.players || []).find((p) => p.pid === state.me);
-	if (mine && HEROES[mine.hero]) state.hero = mine.hero;
+	if (mine && HEROES[mine.hero]) {
+		state.hero = mine.hero;
+		if (!mine.loan) store.set('nh.hero', mine.hero); // #391: a hero for one night is not remembered as the own pick
+	}
 	if (mine && 'cos' in mine) setCos(sanitizeCosmetic(mine.cos));
 	drawCosmetics();
+	if (mine && 'hat' in mine) setHat(sanitizeHat(mine.hat));
+	drawHats();
 	joinInvitedRoom(msg.code);
 });
 
@@ -321,6 +360,9 @@ net.on('start', (msg) => {
 	$('horde-exit-hint').textContent = game.isDirector() ? 'Уход завершит матч победой героев' : 'Выход из текущего матча';
 	ui.showPause(game.menuPause);
 	if (invitedElsewhere) ui.toast('Откройте приглашение после текущего забега.', 'info');
+	// #232: one line on the hero's verb at the start of a run (heroes only).
+	const verb = !game.isDirector() ? HERO_VERBS[game.meta(state.me)?.hero] : null;
+	if (verb) ui.toast(`★ ${verb.name}: ${verb.line}`, 'info');
 });
 
 net.on('pause', (msg) => {
@@ -397,6 +439,12 @@ net.on('horde', (msg) => hordeUI.receive(msg));
 net.on('horde-resync', (msg) => game.onHordeResync(msg));
 net.on('horde-status', (msg) => game.onHordeStatus(msg));
 net.on('horde-fx', (msg) => game.onHordeFx(msg));
+// #155: normally ahead of the snapshot with the down; if it is late, the plain banner is already up — add a toast.
+net.on('down-report', (msg) => {
+	if (!game.onDownReport(msg)) return;
+	const report = game.takeDownReport();
+	if (report?.cause) ui.toast(`Добил: ${report.cause}${report.detail ? ' · ' + report.detail : ''}`, 'info');
+});
 
 // #9: joined a running run — draft the catch-up levels on a separate screen, the cards come as usual `lvl`.
 net.on('late', (msg) => {
@@ -411,8 +459,14 @@ net.on('late', (msg) => {
 	ui.renderLate(msg);
 	sound.setMode('lobby');
 });
+// #391: the wanted hero was held in the room; the server gave a free one (borrowed for one night if needed).
+net.on('hero-swap', (msg) => {
+	if (!HEROES[msg.want] || !HEROES[msg.hero]) return;
+	ui.toast(`${HEROES[msg.want].name} занят — вы ${HEROES[msg.hero].name}${msg.loan ? ' · на одну ночь' : ''}`, 'info');
+});
 net.on('late-joined', (msg) => {
 	if (msg.pid === state.me) return;
+	if (msg.arena && msg.hero) Object.assign(game.meta(msg.pid), { name: msg.name, hero: msg.hero, color: msg.color || game.meta(msg.pid).color, hat: sanitizeHat(msg.hat) });
 	ui.toast(msg.arena ? `${msg.name} вступает в бой (ур. ${msg.level})` : `${msg.name} догоняет отряд`, 'info');
 });
 // The window closed before the last catch-up card: back to the menu with the reason (the server already let us out).
@@ -494,6 +548,36 @@ function takeAchievements(msg) {
 	return unlockAll ? [] : [...unlocked()].filter((id) => !before.has(id));
 }
 
+// #138: the hat lands on the head mid-run (the server already put it on for this run): toast, sound and the flash.
+net.on('hatOpen', (msg) => {
+	const id = sanitizeHat(msg.hat);
+	if (!id) return;
+	const own = msg.pid === state.me;
+	game.meta(msg.pid).hat = id;
+	game.meta(msg.pid).hatAt = performance.now();
+	ui.toast(own ? `Открыта шапка: ${HATS[id].name}!` : `${msg.name} надевает шапку «${HATS[id].name}»`, 'info');
+	sound.hatOpen(own);
+});
+
+// Results: the own new hats with «Надеть», the others' in one line. A run is shown once (the server resends `over`).
+function showHats(msg) {
+	const list = Array.isArray(msg.stats) ? msg.stats : [];
+	const valid = (s) => (Array.isArray(s.hats) ? s.hats.map(sanitizeHat).filter(Boolean) : []);
+	const mine = valid(list.find((s) => s.pid === state.me) ?? {});
+	const others = list.filter((s) => s.pid !== state.me).flatMap((s) => valid(s).map((hat) => ({ name: s.name, hat })));
+	renderHatCard($('over-hats'), {
+		mine, others, current: state.hat,
+		onWear: (id) => {
+			setHat(id);
+			net.send({ t: 'hat', id });
+		},
+	});
+	if (mine.length && store.get('nh.hatRun') !== msg.runId) {
+		store.set('nh.hatRun', msg.runId ?? '');
+		sound.hatOpen(true);
+	}
+}
+
 function showOver(msg) {
 	rememberDaily(null, msg);
 	game.stop();
@@ -506,6 +590,7 @@ function showOver(msg) {
 	if (msg.host !== undefined) state.host = msg.host;
 	const stats = (Array.isArray(msg.stats) ? msg.stats : []).map((s) => ({ ...s, color: game.meta(s.pid).color }));
 	ui.renderOver({ ...msg, stats }, state.me, state.host === state.me);
+	showHats(msg);
 	feedback.forRun(net.portal ? msg.runId : null);
 	ui.show('over');
 	const ownWin = msg.ruleset === HORDE_RULESET && msg.directorPid === state.me ? msg.directorWin === true : msg.win;
@@ -566,8 +651,11 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			break;
 
 		case 'down':
-			if (arg === state.me) ui.banner('Вы пали!');
-			else ui.toast(`${game.meta(arg).name} пал${game.isDirector() ? '' : ' — поднимите его!'}`, 'info');
+			if (arg === state.me) {
+				const report = game.takeDownReport(); // #155: the Horde names what finished the hero
+				ui.banner(report?.banner ?? 'Вы пали!');
+				if (report?.detail) ui.toast(report.detail, 'info');
+			} else ui.toast(`${game.meta(arg).name} пал${game.isDirector() ? '' : ' — поднимите его!'}`, 'info');
 			break;
 		case 'up':
 			if (arg === state.me) ui.toast('Вас подняли!', 'info');
@@ -650,6 +738,15 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 		case 'peak':
 			ui.banner(`${arg.name}!`, '', BANNER.peak);
 			break;
+		case 'gemcool': {
+			// #156: the first cooled gem of a run, in the first five runs of this browser.
+			const n = +(store.get('nh.coolHint') || 0);
+			if (n < 5) {
+				store.set('nh.coolHint', String(n + 1));
+				ui.toast('Оставленные кристаллы через 8 с ползут к вам. Кружите — и они догонят', 'info');
+			}
+			break;
+		}
 		case 'dawn':
 			// After the Lord's death its own gold banner is already up.
 			if (arg !== 2) ui.banner('Рассвет! Ночь отступила');
@@ -717,7 +814,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			ui.toast(arg > 0 ? 'Луч рассвета поднял павших' : 'Луч рассвета: павших нет', 'info');
 			break;
 		case 'absorb':
-			if (arg > 0) ui.toast('Владыка поглотил орду', 'info');
+			if (arg > 0) ui.toast('Владыка поглотил орду — новый опыт не падает, соберите кристаллы с земли', 'info'); // #156
 			break;
 		case 'lorddie':
 			ui.banner('Владыка повержен!', 'banner-gold');
@@ -800,14 +897,18 @@ ui.onSkip = input.onSkip = skip;
 // DOM controls
 
 ui.onHero = (id) => {
-	if (!unlocked().has(id)) {
+	if (!unlocked().has(id) && !ui.heroLoanable(id)) {
 		ui.toast(`${HEROES[id].name} пока закрыт. ${unlockProgress(id, ach.stats)}`, 'info');
 		return;
 	}
-	state.hero = id;
-	store.set('nh.hero', id);
+	// #391: one hero — one player; the server refuses too (two players pressing at once).
+	const holder = ui.heroTakenBy(id);
+	if (holder) {
+		ui.toast(`${HEROES[id].name} уже в отряде: его взял ${holder.name}`, 'info');
+		return;
+	}
+	// No optimistic switch: the server's lobby says whose the hero is (two players may press at once).
 	net.send({ t: 'hero', hero: id });
-	ui.selectHero(id, state.lobby?.players?.find((p) => p.pid === state.me)?.color || '#90a4ae');
 };
 ui.onMode = (id) => net.send({ t: 'mode', mode: id });
 ui.onMap = (id) => net.send({ t: 'map', map: id });
@@ -827,7 +928,7 @@ $('menu-name').addEventListener('change', (e) => {
 	store.set('nh.name', name);
 	net.send({ t: 'name', name });
 });
-$('menu-create').addEventListener('click', () => net.send({ t: 'create', hero: state.hero, mode: state.mode, map: state.map, heroes: [...unlocked()], cos: state.cos, wear: shop.wear() }));
+$('menu-create').addEventListener('click', () => net.send({ t: 'create', hero: state.hero, mode: state.mode, map: state.map, heroes: [...unlocked()], cos: state.cos, hat: state.hat, ach: ach.stats, wear: shop.wear() }));
 $('menu-join').addEventListener('click', () => joinRoom($('menu-code').value));
 $('menu-code').addEventListener('keydown', (e) => {
 	if (e.key === 'Enter') joinRoom(e.target.value);
@@ -991,12 +1092,12 @@ const VFX_HINT = {
 	lite: 'Меньше частиц, без тряски, свечения и ярких вспышек. Предупреждения атак видны всегда.',
 };
 function renderVisual() {
-	for (const kind of ['numbers', 'effects']) {
+	for (const kind of ['numbers', 'effects', 'bubbles']) {
 		for (const el of document.getElementsByName('vfx-' + kind)) el.checked = el.value === game.visual[kind];
 	}
 	$('vfx-hint').textContent = VFX_HINT[game.visual.effects];
 }
-for (const kind of ['numbers', 'effects']) {
+for (const kind of ['numbers', 'effects', 'bubbles']) {
 	for (const el of document.getElementsByName('vfx-' + kind)) {
 		el.addEventListener('change', () => {
 			if (!el.checked) return;
@@ -1078,7 +1179,7 @@ function frame(now) {
 			teamMarks.update();
 			const left = Math.ceil(game.dashRemaining()), dash = $('hud-dash');
 			dash.hidden = game.isDirector();
-			const disabled = !game.isAlive() || game.frozen || !!game.offer || !!game.dashWaiting || !!game.dashTravel || left > 0;
+			const disabled = !game.isAlive() || game.frozen || !!game.dashWaiting || !!game.dashTravel || left > 0;
 			const label = left ? `Рывок · ${left}` : touchOnly.matches ? 'Рывок' : 'Рывок · пробел';
 			const accessible = left ? `Рывок, перезарядка ${left} с` : 'Рывок готов';
 			if (dash.disabled !== disabled) dash.disabled = disabled;

@@ -1,0 +1,33 @@
+/* #138: hat picker in the lobby, the hat badge and the results card. Hat pictures are the first 64² frame of
+   Codex's strip (256×64), scaled without smoothing. */
+.hat-pic {
+	display: inline-block; flex: none; vertical-align: middle;
+	background-repeat: no-repeat; background-position: 0 0; image-rendering: pixelated;
+}
+.hat-pic-s { width: 24px; height: 24px; background-size: 96px 24px; }
+.hat-pic-m { width: 40px; height: 40px; background-size: 160px 40px; }
+.hat-pic-l { width: 96px; height: 96px; background-size: 384px 96px; }
+.hat-pick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.hat-btn { min-width: 0; }
+.hat-name { display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 0.92rem; min-height: 32px; }
+.hat-hint { text-align: center; font-size: 0.78rem; overflow-wrap: anywhere; }
+.hat-since { text-align: center; font-size: 0.7rem; opacity: 0.6; }
+.hat-since:empty { display: none; }
+.hat-btn.hat-locked { border-style: dashed; }
+.hat-btn.hat-locked .hat-pic { filter: brightness(0) opacity(0.55); }
+.hat-btn.hat-locked .hat-name span, .hat-btn.hat-locked .hat-hint { opacity: 0.7; }
+.tag-hat { display: inline-flex; align-items: center; gap: 3px; background: rgba(255, 255, 255, 0.06); }
+.over-hats { margin: 10px 0; display: grid; gap: 8px; }
+.hat-card {
+	display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 10px;
+	border: 1px solid rgba(255, 214, 106, 0.55); background: rgba(255, 214, 106, 0.08);
+}
+.hat-card-text { display: grid; gap: 4px; justify-items: start; }
+@media (max-width: 640px) {
+	.hat-pick { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+	.hat-name { flex-direction: column; gap: 0; font-size: 0.85rem; }
+	.hat-hint { font-size: 0.72rem; }
+	/* The release note stays in the tap toast and the screen-reader label: the phone grid keeps short cards. */
+	.hat-since { display: none; }
+	.hat-pic-l { width: 64px; height: 64px; background-size: 256px 64px; }
+}

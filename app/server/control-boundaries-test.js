@@ -8,7 +8,7 @@ export function scene({kind='root',near=true,guard=false,type='ghoul',attack=fal
  Math.random=()=>{draws++;state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296;};
  try {
  const r=new Room('R16',()=>{});r.addPlayer(1,'Owner','ranger');r.addPlayer(2,'Ally','ranger');r.start();r.time=100;r.enemies=[];
- const [h,b]=r.heroes.values();for(const p of [h,b]){p.y=0;p.weapons.clear();p.perk.readyAt=Infinity;p.hp=p.maxHp=100;p.iframes=0;}
+ const [h,b]=r.heroes.values();for(const p of [h,b]){p.y=0;p.weapons.clear();p.verb.off=true;p.hp=p.maxHp=100;p.iframes=0;}
  h.x=guard?630:near?26:300;b.x=guard?640:1000;
  const e=r.spawnEnemy(type,[h],1);Object.assign(e,{x:guard?(near?520:300):0,y:0,hp:1e6,maxHp:1e6,dmg:8});if(guard)e.outpost={x:0,y:0};
  if(attack){e.windT=2;e.shotT=3;}

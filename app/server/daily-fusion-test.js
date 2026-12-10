@@ -24,7 +24,7 @@ function scene(rule, mode) {
 	while (dailyFor(day).id !== rule) day += 86_400_000;
 	room.lockDaily(day); room.start();
 	const hero = room.heroes.get(1);
-	hero.x = hero.y = 0; hero.perk.readyAt = Infinity;
+	hero.x = hero.y = 0; hero.verb.off = true;
 	hero.weapons = new Map([['bolt', { lvl: 3, t: 0 }], ['lightning', { lvl: 3, t: 0 }], ['knives', { lvl: 3, t: 0 }]]);
 	return { room, hero, frames, messages };
 }

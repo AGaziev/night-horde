@@ -2,7 +2,7 @@
 // fx packed into a token string. Shared by the client decoder and server/snapshot-codec.js.
 // Format reference: DESIGN.md, «Снимок s».
 
-export const PROTO = 43; // #151 wave 2: dropped items ride `it` (type ITEM_TYPES.length + relic index), new fx salt/camp/ilight/rdrop/rgone.
+export const PROTO = 44; // #156: a cooled gem rides `g` as tier + 4 (43 — #151 wave 2: dropped items in `it`, item fx).
 // 42: #120: trap rows carry the trigger radius (`tr` 6 wide) and kind 5, a sprung snare re-arming.
 // 41: #231 wave 1 duos: rods (`pol`), stun/statue bits, per-hero dash cooldown (`mob[4]`).
 // 40: #208 wave 2 «Капкан»: a caught hero stands and tugs (`tug`); older pages would keep walking — they reload.

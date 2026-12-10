@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { Hub, Room } from './game.js';
 import { RUN_ID_RE, runStore, logText, summarize } from './runlog.js';
+import { heroVerbTick } from './hero-verbs.js';
 import { SnapshotDecoder } from '../public/js/snapshot-codec.js';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -27,7 +28,7 @@ function checkSnapshot(s) {
 	assert.ok(isInt(s.k));
 	assert.ok(Array.isArray(s.p));
 	for (const p of s.p) {
-		assert.equal(p.length, 15);
+		assert.equal(p.length, 16); // #232: [15] is the verb row
 		assert.ok(p[14] === 0 || p[14] === 1, 'hero shield');
 		assert.ok(isInt(p[13]) && p[13] >= 0, 'ward charges');
 		for (let i = 0; i < 10; i++) assert.ok(isInt(p[i]), `p[${i}] int`);
@@ -59,13 +60,13 @@ function checkSnapshot(s) {
 	for (let i = 0; i < s.e.length; i += 6) {
 		assert.ok(s.e[i + 1] >= 0 && s.e[i + 1] < ENEMY_TYPES.length);
 		assert.ok(s.e[i + 4] >= 1 && s.e[i + 4] <= 100);
-		const state = s.e[i + 5] & ~(ST.resonance | ST.stormMarked | ST.guard | ST.hot | ST.stun | ST.statue | ST.hooked); // #341
+		const state = s.e[i + 5] & ~(ST.resonance | ST.stormMarked | ST.guard | ST.hot | ST.stun | ST.statue | ST.hooked | ST.aimLeft); // #341, #360
 		assert.ok(state >= 0 && state < (SHIELD_DIRS << SHIELD_SHIFT), 'state mask');
 		if (state >= 512) assert.ok(state & ST.shield, 'facing bits only with a shield');
 	}
 	for (let i = 0; i < s.it.length; i += 4) assert.ok(s.it[i + 1] >= 0 && s.it[i + 1] < ITEM_TYPES.length);
 	for (let i = 0; i < s.b.length; i += 5) assert.ok(s.b[i + 1] >= 0 && s.b[i + 1] < PROJECTILE_KINDS.length);
-	for (let i = 0; i < s.g.length; i += 4) assert.ok([0, 1, 2, 3].includes(s.g[i + 3]));
+	for (let i = 0; i < s.g.length; i += 4) assert.ok([0, 1, 2, 3, 4, 5, 6, 7].includes(s.g[i + 3])); // #156: + 4 = cooled
 	assert.ok(Array.isArray(s.fx));
 	const known = ['hit', 'die', 'zap', 'slash', 'hurt', 'down', 'up', 'lvl', 'boss', 'chest', 'shot', 'ptgt', 'pend', 'slowz',
 		'eshot', 'epend', 'lob', 'boom', 'warn', 'frost', 'snap', 'brk', 'item', 'open', 'elite', 'blink', 'inv',
@@ -73,7 +74,7 @@ function checkSnapshot(s) {
 		'rodin', 'rodnet', 'statue', 'hook', 'icesh', 'dashcut', // #231 wave-1 duos (#341)
 		'salt', 'camp', 'ilight', 'rdrop', 'rgone']; // #151 items, #150 coal, #151 wave 2
 	const arity = {
-		ptgt: 4, pend: 5, inv: 3, eshot: 8, epend: 6, lob: 9, tslash: 5, tfan: 3, orb: 10, orbm: 10, zk: 3, shard: 3, duo: 3, evo: 3, cone: 5, crescent: 3, bell: 3, ward: 3, bline: 7, boom: 5, warn: 5, snap: 3, brk: 3, item: 5, open: 4, elite: 3, blink: 3, react: 5, banner: 6, peakw: 2, peak: 2, pring: 4, dawn: 2, evt: 3, evte: 3, eorb: 9, altar: 3, apulse: 3, ovr: 4, buildring: 5, buildbeam: 5, coldwave: 8, cancel: 3, relic: 3, save: 2, wire: 6, coal: 5, arc: 8, trophy: 2, use: 3, smoke: 5, horn: 6, rodin: 3, rodnet: 2, statue: 2, salt: 5, camp: 5, ilight: 4, rdrop: 6, rgone: 3,
+		ptgt: 4, pend: 5, inv: 3, eshot: 8, epend: 6, lob: 9, tslash: 5, tfan: 3, orb: 10, orbm: 10, zk: 3, shard: 3, duo: 3, evo: 3, cone: 5, crescent: 3, bell: 3, ward: 3, bline: 7, boom: 5, warn: 5, snap: 3, brk: 3, item: 5, open: 4, elite: 3, blink: 3, react: 5, banner: 6, peakw: 2, peak: 2, pring: 4, dawn: 2, evt: 3, evte: 3, eorb: 9, altar: 3, apulse: 3, ovr: 4, buildring: 5, buildbeam: 5, coldwave: 8, cancel: 3, relic: 3, save: 2, wire: 6, coal: 5, arc: 8, trophy: 2, use: 3, smoke: 5, horn: 6, rodin: 3, rodnet: 2, statue: 2, hook: 5, icesh: 4, dashcut: 6, salt: 5, camp: 5, ilight: 4, rdrop: 6, rgone: 3,
 	};
 	for (const f of s.fx) {
 		assert.ok(known.includes(f[0]), `fx ${f[0]}`);
@@ -230,7 +231,7 @@ assert.deepEqual(stats.errs, ['Начать игру может только х�
 // --- game over + again ---
 for (const h of room.heroes.values()) {
 	h.ward = 0;
-	h.perk.readyAt = Infinity; // test game over, independent of the hero shield
+	h.verb.off = true; // test game over, independent of the hero shield
 	room.hurtPlayer(h, 1e9);
 }
 room.tick(dt);
@@ -377,13 +378,13 @@ console.log('over/again/leave: ok');
 	for (const id of ['knight', 'witch', 'ranger']) assert.deepEqual(heroTrait(id), { ...NO_TRAIT }, `${id} has no trait`);
 	for (const [id, h] of Object.entries(HEROES)) assert.ok(!h.trait || typeof h.traitDesc === 'string', `${id} traitDesc`);
 
-	// Smith: takes 20% less damage and pulls enemies within 250 to himself.
+	// Smith: takes 10% less damage (#232) and pulls enemies within 250 to himself.
 	{
 		const r = traitRoom(['smith', 'witch']);
 		const [sm, wi] = [r.heroes.get(1), r.heroes.get(2)];
 		const hp0 = sm.hp;
 		r.hurtPlayer(sm, 10);
-		assert.ok(Math.abs(hp0 - sm.hp - 8) < 1e-9, 'smith takes 80% damage');
+		assert.ok(Math.abs(hp0 - sm.hp - 9) < 1e-9, 'smith takes 90% damage');
 		const hpW = wi.hp;
 		r.hurtPlayer(wi, 10);
 		assert.equal(hpW - wi.hp, 10, 'others take full damage');
@@ -406,7 +407,7 @@ console.log('over/again/leave: ok');
 		console.log('trait smith armor + taunt: ok');
 	}
 
-	// Stormcaller: one more chain jump than the same lightning level of another hero.
+	// Stormcaller: no trait since #232.
 	{
 		const zapsFor = (hero) => {
 			const r = traitRoom([hero]);
@@ -419,8 +420,9 @@ console.log('over/again/leave: ok');
 			r.updateWeapon(h, 'lightning', h.weapons.get('lightning'), dtt);
 			return r.fx.filter((f) => f[0] === 'zap').length;
 		};
+		// #232: the extra jump moved into «Сеть»; Гроза chains the same for every hero.
 		assert.equal(zapsFor('knight'), 1, 'lightning lvl1: no chain');
-		assert.equal(zapsFor('stormcaller'), 2, 'stormcaller: +1 chain');
+		assert.equal(zapsFor('stormcaller'), 1, 'stormcaller: no trait chain');
 		console.log('trait stormcaller chain: ok');
 	}
 
@@ -435,6 +437,7 @@ console.log('over/again/leave: ok');
 			r.rebuildGrid();
 			r.fx = [];
 			r.updateWeapon(h, 'flask', h.weapons.get('flask'), dtt);
+			heroVerbTick(r, h, dtt); // #232: «Полевая лаборатория» makes own puddles slow
 			const slowFx = r.fx.filter((f) => f[0] === 'slowz').length;
 			r.updatePuddles(dtt);
 			const x0 = e.x;
@@ -469,7 +472,7 @@ console.log('over/again/leave: ok');
 		heroes.forEach((hero, i) => r.addPlayer(i + 1, `N${i + 1}`, hero));
 		r.start();
 		r.spawn = () => {};
-		for (const h of r.heroes.values()) { h.x = 0; h.y = 0; }
+		for (const h of r.heroes.values()) { h.x = 0; h.y = 0; h.verb.off = true; } // weapons alone; verbs: hero-verbs-test.js
 		return r;
 	};
 	const put = (r, type, x, y, hp = 1000) => {
@@ -542,7 +545,7 @@ console.log('over/again/leave: ok');
 		const low = r.makeChoices(h);
 		assert.equal(low[2].kind, 'heal', 'heal in slot 3 at low hp');
 		h.hp = h.maxHp;
-		// Rare card from a chest-boosted offer, applied: +1 to one weapon, plus a reroll.
+		// Rare card from a chest-boosted offer, applied: the legendary +2 to one weapon (#142), plus a reroll.
 		h.weapons = new Map([['whip', { lvl: 1, t: 0 }], ['bolt', { lvl: 2, t: 0 }], ['aura', { lvl: 5, t: 0 }]]);
 		let rare = null;
 		for (let k = 0; k < 400 && !rare; k++) {
@@ -552,7 +555,7 @@ console.log('over/again/leave: ok');
 		assert.ok(rare, 'rare card shows up');
 		h.offer = [rare];
 		r.handle(1, { t: 'pick', i: 0 });
-		assert.equal(h.weapons.get('whip').lvl + h.weapons.get('bolt').lvl, 4, 'rare: one weapon +1');
+		assert.equal(h.weapons.get('whip').lvl + h.weapons.get('bolt').lvl, 5, 'rare: one weapon +2');
 		assert.equal(h.weapons.get('aura').lvl, 5);
 		console.log('G4 weighted offers + rare: ok');
 	}
@@ -985,7 +988,7 @@ console.log('over/again/leave: ok');
 		r.spawn = () => {};
 		r.nextInvasionT = Infinity;
 		r.nextEliteT = Infinity;
-		for (const h of r.heroes.values()) { h.x = 0; h.y = 0; h.hp = h.maxHp = 1e6; }
+		for (const h of r.heroes.values()) { h.x = 0; h.y = 0; h.hp = h.maxHp = 1e6; h.verb.off = true; } // duos alone (#232)
 		return r;
 	};
 	const put = (r, type, x, y, hp = 1e5) => {
@@ -1287,18 +1290,17 @@ console.log('over/again/leave: ok');
 		assert.ok(frozen, 'frozen on the way back');
 		console.log('duo icedisc: ok');
 	}
-	// Herald keeps healing allies with Aurora instead of Aura.
+	// Herald: Aurora keeps Aura's place in «Колокол» (#232) — a duo with an own part rings the bell.
 	{
 		const r = mkRoom(['herald', 'knight']);
-		const [h, ally] = [r.heroes.get(1), r.heroes.get(2)];
+		const h = r.heroes.get(1);
+		h.verb.off = false;
 		h.weapons = new Map([['aurora', { lvl: 1, t: 0 }]]);
-		ally.x = 40;
-		ally.hp = 100;
 		r.time = 20;
 		put(r, 'brute', 35, 0);
 		run(r, 1);
-		assert.equal(ally.hp, 112, 'Aurora hits can trigger a single healing bell');
-		console.log('duo herald trait: ok');
+		assert.ok(h.verb.bell >= 1, `Aurora hits ring the bell: ${h.verb.bell}`);
+		console.log('duo herald verb: ok');
 	}
 }
 
@@ -1314,7 +1316,7 @@ console.log('over/again/leave: ok');
 		r.spawn = () => {};
 		r.nextInvasionT = Infinity;
 		r.nextEliteT = Infinity;
-		for (const h of r.heroes.values()) { h.x = 0; h.y = 0; h.hp = h.maxHp = 1e6; }
+		for (const h of r.heroes.values()) { h.x = 0; h.y = 0; h.hp = h.maxHp = 1e6; h.verb.off = true; } // duos alone (#232)
 		return r;
 	};
 	const put = (r, type, x, y, hp = 1e5) => {
@@ -2182,7 +2184,7 @@ console.log('over/again/leave: ok');
 		let tot = {};
 		tot = C.mergeAchStats(tot, { wins: 0, knightBest: 200, revives: 3, knifeKills: 100 });
 		tot = C.mergeAchStats(tot, { wins: 1, knightBest: 120, revives: 4, knifeKills: 50 });
-		assert.deepEqual(tot, { wins: 1, knightBest: 200, revives: 7, knifeKills: 150, bosses: 0, lords: 0 });
+		assert.deepEqual(tot, { wins: 1, knightBest: 200, revives: 7, knifeKills: 150, bosses: 0, lords: 0, lordHeroes: 0, lordDmg: 0, cleanNight: 0, packFlawless: 0, kills: 0 });
 		assert.ok(C.unlockedHeroes(tot).includes('stormcaller') && !C.unlockedHeroes(tot).includes('smith'));
 		assert.equal(C.unlockProgress('herald', tot), 'Поднимите союзников: 7/10');
 		assert.equal(C.unlockProgress('smith', tot), 'Продержитесь 5:00 Стражем: 3:20/5:00');
@@ -2220,8 +2222,11 @@ console.log('over/again/leave: ok');
 		r.finish(true);
 		const over = out.filter(([, m]) => m.t === 'over').pop()[1];
 		const a1 = over.stats.find((s) => s.pid === 1).ach, a2 = over.stats.find((s) => s.pid === 2).ach;
-		assert.deepEqual(a1, { wins: 1, knightBest: 320, revives: 1, knifeKills: 0, bosses: 0, lords: 0 });
-		assert.deepEqual(a2, { wins: 1, knightBest: 0, revives: 0, knifeKills: 1, bosses: 0, lords: 0 });
+		const old = (a) => Object.fromEntries(['wins', 'knightBest', 'revives', 'knifeKills', 'bosses', 'lords'].map((k) => [k, a[k]]));
+		assert.deepEqual(old(a1), { wins: 1, knightBest: 320, revives: 1, knifeKills: 0, bosses: 0, lords: 0 });
+		assert.deepEqual(old(a2), { wins: 1, knightBest: 0, revives: 0, knifeKills: 1, bosses: 0, lords: 0 });
+		// #138: nobody took damage (the ranger was put down by hand), two heroes are not a pack
+		assert.deepEqual([a1.cleanNight, a2.cleanNight, a1.kills, a2.kills, a1.packFlawless], [1000, 1000, 0, 1, 0], 'hat stats');
 		assert.ok(C.unlockedHeroes(C.mergeAchStats({}, a1)).includes('smith'), 'knight 5:20 opens the smith');
 		// Boss kills count for every player in the room (Копейщица).
 		const rb = new Room('BK', () => {});

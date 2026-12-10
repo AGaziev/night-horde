@@ -52,8 +52,8 @@ function makeStore(backend, t0 = Date.UTC(2026, 10, 10, 12)) {
 	return { st, clock };
 }
 
-assert.equal(GAME_VERSION, 'v53');
-assert.equal(PROTO, 43); // #151 wave 2: dropped items in `it`, item fx (42 — #120 trap radius)
+assert.equal(GAME_VERSION, 'v56');
+assert.equal(PROTO, 44); // #156 cooled gems; #151 wave 2: dropped items in `it`, item fx (42 — #120 trap radius)
 
 // --- ids: only plain numbers are portal users ---
 assert.equal(bitrixUid('42'), '42');
@@ -70,7 +70,7 @@ assert.equal(boardKey('2026-W46'), 'leaderboard/week-2026-W46.json');
 // --- sanitizing what a browser sends ---
 {
 	const a = sanitizeAch({ wins: '7', knightBest: 99999, revives: -5, knifeKills: 1e12, bosses: NaN, lords: 50, extra: 1 });
-	assert.deepEqual(a, { wins: 7, knightBest: ACH_LIMITS.knightBest, revives: 0, knifeKills: ACH_LIMITS.knifeKills, bosses: 0, lords: 7 });
+	assert.deepEqual(a, { wins: 7, knightBest: ACH_LIMITS.knightBest, revives: 0, knifeKills: ACH_LIMITS.knifeKills, bosses: 0, lords: 7, lordHeroes: 0, lordDmg: 0, cleanNight: 0, packFlawless: 0, kills: 0 });
 	assert.ok(!('extra' in a));
 }
 
@@ -79,7 +79,7 @@ assert.equal(boardKey('2026-W46'), 'leaderboard/week-2026-W46.json');
 	const server = { ach: { wins: 3, knightBest: 200, revives: 12, knifeKills: 100, bosses: 1, lords: 1 }, duos: ['thunderslash'] };
 	const local = { ach: { wins: 1, knightBest: 320, revives: 2, knifeKills: 900, bosses: 6, lords: 0 }, duos: ['thunderslash', 'nope', 42] };
 	const m = mergeProgress(server, local);
-	assert.deepEqual(m.ach, { wins: 3, knightBest: 320, revives: 12, knifeKills: 900, bosses: 6, lords: 1 });
+	assert.deepEqual(m.ach, { wins: 3, knightBest: 320, revives: 12, knifeKills: 900, bosses: 6, lords: 1, lordHeroes: 0, lordDmg: 0, cleanNight: 0, packFlawless: 0, kills: 0 });
 	assert.ok(m.duos.every((id) => id !== 'nope'));
 	assert.deepEqual(mergeProgress(local, server), m); // order does not matter
 }

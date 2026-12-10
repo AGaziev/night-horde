@@ -104,15 +104,20 @@ export function setupChat({ net, decorate = null, onChange = () => {}, newCid = 
 
 	toggle.addEventListener('click', () => setOpen(!open));
 	close.addEventListener('click', () => setOpen(false));
-	form.addEventListener('submit', (e) => {
-		e.preventDefault();
-		const text = sanitizeChatText(field.value);
-		if (!text || !code) return;
-		field.value = '';
+	// A message from this player: the field or a quick answer to a mark (#144). False when there is nothing to send;
+	// without connection it still lands in the log as «not sent» with a retry, like a typed one.
+	function say(value) {
+		const text = sanitizeChatText(value);
+		if (!text || !code) return false;
 		const m = { cid: newCid(), pid: me, name: 'Вы', text };
 		messages.push(m);
 		transmit(m);
 		render();
+		return true;
+	}
+	form.addEventListener('submit', (e) => {
+		e.preventDefault();
+		if (say(field.value)) field.value = '';
 	});
 	// Enter opens the chat from the game or lobby when no control has focus; typing then belongs to the field.
 	win.addEventListener('keydown', (e) => {
@@ -177,6 +182,7 @@ export function setupChat({ net, decorate = null, onChange = () => {}, newCid = 
 			root.hidden = !visible;
 			if (!visible) setOpen(false);
 		},
+		say,
 		open: () => setOpen(true),
 		close: () => setOpen(false),
 		toggle: () => setOpen(!open),

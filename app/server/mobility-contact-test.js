@@ -12,7 +12,7 @@ function setup({ type = 'ram', x, y, dx = 0, dy = 0, dash = true, speed, partial
 	room.spawn = () => {}; room.breakAround = () => {};
 	const hero = room.heroes.get(1);
 	Object.assign(hero, { x: 0, y: 0, hp: 100, maxHp: 100, ward: 0, iframes: 0 });
-	hero.weapons.clear(); hero.perk.readyAt = Infinity;
+	hero.weapons.clear(); hero.verb.off = true;
 	const enemy = room.spawnEnemy(type, [hero], 1);
 	Object.assign(enemy, { x, y, bs: 'dash', bt: ENEMIES.ram.dashTime, bvx: dx, bvy: dy, immuneT: 0, frozenT: 0, rootT: 0 });
 	if (speed !== undefined) enemy.def = { ...enemy.def, dashSpeed: speed };

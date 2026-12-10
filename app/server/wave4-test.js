@@ -19,7 +19,7 @@ function room(heroes = ['knight'], mode = 'night') {
 	r.enemies.length = 0;
 	r.time = 400;
 	// Preserve the baseline damage and targeting for the enemy and event fixtures.
-	for (const h of r.heroes.values()) h.perk.readyAt = Infinity;
+	for (const h of r.heroes.values()) h.verb.off = true;
 	return r;
 }
 const hero = (r, pid = 1) => r.heroes.get(pid);
@@ -93,7 +93,9 @@ const fxOf = (r, name) => r.fx.filter((f) => f[0] === name);
 	assert.ok(Math.abs(Math.max(...ang) - Math.min(...ang) - ENEMIES.sniper.spread * (ENEMIES.sniper.fan - 1)) < 0.02, 'lanes span the fan');
 	assert.equal(fxOf(r, 'eorb').length, 0, 'no orb during the windup');
 	assert.ok(r.enemyState(e) & ST.windup, 'windup bit while aiming');
+	assert.ok(r.enemyState(e) & ST.aimLeft, 'the hero is to the left: the windup faces left (#360)');
 	run(r, ENEMIES.sniper.windup);
+	assert.equal(r.enemyState(e) & ST.aimLeft, 0, 'no facing bit once the volley is out (#360)');
 	const orbs = fxOf(r, 'eorb');
 	assert.equal(orbs.length, ENEMIES.sniper.fan, 'a fan of orbs after the windup');
 	assert.equal(orbs[0].length, 9);
@@ -104,6 +106,20 @@ const fxOf = (r, name) => r.fx.filter((f) => f[0] === name);
 	assert.ok(h.hp < hp0, 'a standing player is hit');
 	assert.ok(r.runLog.p.get(1).taken['sniper:shot'] > 0, 'logged as sniper:shot');
 	console.log('sniper telegraph + orbs: OK');
+}
+{
+	// #360: a Sniper left of the hero aims right — no aimLeft; other windups (Плевун) never carry it.
+	const r = room(), h = hero(r);
+	const e = foe(r, 'sniper', -400, 0);
+	e.shotT = 0;
+	run(r, 0.1);
+	assert.ok(r.enemyState(e) & ST.windup, 'winding up');
+	assert.equal(r.enemyState(e) & ST.aimLeft, 0, 'the hero is to the right: no aimLeft');
+	const sp = foe(r, 'spitter', -200, 0);
+	sp.windT = 0.5; sp.bvx = -1;
+	assert.equal(r.enemyState(sp) & ST.aimLeft, 0, 'aimLeft only for the Sniper');
+	assert.ok(h, 'hero present');
+	console.log('sniper windup facing bit: OK');
 }
 {
 	// Sidestepping after the telegraph dodges the whole fan.

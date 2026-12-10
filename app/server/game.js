@@ -3,8 +3,8 @@ import { dailyFor, dailyInMode } from '../public/shared/daily.js';
 import {
 	TICK_HZ, SNAPSHOT_HZ, MAX_PLAYERS, BLADE_MEND, RUN_SECONDS, MAX_ENEMIES, MAX_GEMS, PLAYER_RADIUS,
 	REVIVE_RADIUS, REVIVE_SECONDS, REVIVE_HP_FRACTION, reviveSpeedMul, PLAYER_IFRAMES, MAX_LEVEL,
-	MAX_WEAPONS, MAX_PASSIVES, BOSS_TIMES, xpForNext, PLAYER_COLORS, HEROES, HERO_PERKS, WEAPONS, PASSIVES,
-	BASE_MAGNET, GEM_PULL_SPEED, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, WEAPON_IDS, PASSIVE_IDS,
+	MAX_WEAPONS, MAX_PASSIVES, BOSS_TIMES, xpForNext, PLAYER_COLORS, HEROES, START_HEROES, HERO_VERBS, WEAPONS, PASSIVES,
+	BASE_MAGNET, GEM_PULL_SPEED, GEM_COOL, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, WEAPON_IDS, PASSIVE_IDS,
 	WAVES, enemyHpScale, spawnRateScale, SPAWN_DISTANCE, orbitAngle, heroTrait, enemyDmgScale, INVASION, invasionCount, ELITE_EVERY_LATE,
 	passiveValue, baseMods, REROLLS_START, SKIP_XP, RARE_CHANCE, CHEST_RARE_CHANCE, CLOVER_FLOOR_LEVEL, HEAL_OFFER_HP, ST,
 	ELITE_START, ELITE_EVERY, ELITE_HP_MUL, ELITE_R_MUL, ELITE_CHEST_CHANCE, ELITE_AFFIXES,
@@ -27,7 +27,10 @@ import { OUTPOST, updateOutposts, guardKilled, openOutpostChest, closeOutposts, 
 import { CARAVAN, updateCaravan, caravanGuardKilled, confineCaravanGuard, caravanSnapshot, boundCaravanShot } from './caravans.js';
 import { Events, STREAK_MUL, FOG_DEF } from './events.js';
 import { castConfluence } from './confluences.js';
-import { blockHeroHit, heroShieldReady, canRepeatCast, onWeaponHit, repeatCast, scoutKnife, stormMarked } from './hero-perks.js';
+import {
+	blockHeroHit, heroShieldReady, onVerbHit, heroVerbTick, verbDash, onHeroHurt, coverMul, castCdMul, stanceBack, trailSpot,
+	echoes, doublePos, netCharged, isNativeCard, reforgeCard, newVerb, verbRow,
+} from './hero-verbs.js';
 import { RunLog, runStore, enemyKey } from './runlog.js';
 import { projectControlPoint, projectControlSeparation, controlPointDiffers, controlScale as observedControlScale, lockDelivered } from './control-observation.js';
 import { newSupport, supportStats, activeWardGift, expireWardGift, canReceiveWardGift, deferWardGift, healSupport, controlTick, timedControl, resolveControl } from './support.js';
@@ -37,6 +40,8 @@ import { HORDE_ARENA, HORDE_LIMITS, HORDE_MAX_HEROES, HORDE_RULESET, HORDE_SECON
 import { sanitizeCosmetic } from '../public/shared/cosmetics.js';
 import { sanitizeWear } from '../public/shared/shop.js';
 import { runOgarki, hordeOgarki } from './wallet.js';
+import { sanitizeHat, hatOwned } from '../public/shared/hats.js';
+import { lordSoloHp, hatRunStats, hatTick, hatsOfRun, hatChatLine } from './hats-run.js';
 import { movingCircleImpact, circleOverlapsArc } from '../public/shared/combat-geometry.js';
 import { DASH } from '../public/shared/mobility.js';
 import { requestDash, stepMobility, mobilitySnapshot, dashContactTime, hasActualDash } from './mobility.js';
@@ -169,7 +174,9 @@ const SHIELD_COS = Math.cos((ENEMIES.shield.arc * Math.PI) / 180);
 const WEAPON_SHORT = { count: 3, frac: 0.4 }; // v29: see makeChoices
 const OVR_REGULAR_MAX = 2; // the overclock pair comes once fewer regular cards than this are left
 const OVR_SPIKE = { frac: 0.25, root: 0.5, life: 4, max: 14 }; // spikes of the «Осколки» and «Шипы» overclocks
-const FORGE_CARD = { id: 'forge', kind: 'rare', name: 'Кузня удачи', icon: '⚒', desc: 'Случайный предмет: +1 уровень с легендарным бонусом', level: 0 };
+// #142: the card promises the legendary row of RARITIES, the same one legendaryReforge applies.
+const FORGE_CARD = { id: 'forge', kind: 'rare', name: 'Кузня удачи', icon: '⚒', level: 0,
+	desc: `Легендарная перековка случайного предмета: оружию +${RARITIES[3].levels} уровня и +${RARITIES[3].rerolls} переброс, артефакту — легендарная прибавка` };
 const fieldSource = (src) => (src?.weapon ?? 'other') + ':' + (src?.component ?? 'signature');
 function trimOwned(list, owner, max, match) {
 	let excess = list.filter(item => item.owner === owner && match(item)).length - max;
@@ -182,12 +189,19 @@ function trimOwned(list, owner, max, match) {
 	list.length = kept;
 }
 // #120: pages of an older protocol read trap rows 5 wide and know no sprung snare; their plain snapshot keeps that shape.
+// #156: they know gem tiers 0–3 only — a cooled gem (tier + 4) goes as its plain tier.
 export function legacySnapshot(msg) {
-	const tr = msg.tr, w = SNAP_STRIDE.tr;
-	if (!tr?.length) return msg;
-	const old = [];
-	for (let i = 0; i + w <= tr.length; i += w) old.push(tr[i], tr[i + 1], tr[i + 2], tr[i + 3] === TRAP_SPRUNG ? 0 : tr[i + 3], tr[i + 4]);
-	return { ...msg, tr: old };
+	const tr = msg.tr, w = SNAP_STRIDE.tr, g = msg.g;
+	const cooled = g?.some((v, i) => i % 4 === 3 && v >= 4);
+	if (!tr?.length && !cooled) return msg;
+	const out = { ...msg };
+	if (tr?.length) {
+		const old = [];
+		for (let i = 0; i + w <= tr.length; i += w) old.push(tr[i], tr[i + 1], tr[i + 2], tr[i + 3] === TRAP_SPRUNG ? 0 : tr[i + 3], tr[i + 4]);
+		out.tr = old;
+	}
+	if (cooled) out.g = g.map((v, i) => (i % 4 === 3 ? v & 3 : v));
+	return out;
 }
 const shuffle = (a) => {
 	for (let i = a.length - 1; i > 0; i--) {
@@ -213,6 +227,9 @@ export function sanitizeName(v) {
 const sanitizeHero = (v) => (typeof v === 'string' && Object.hasOwn(HEROES, v) ? v : null);
 const sanitizeMode = (v) => (typeof v === 'string' && Object.hasOwn(MODES, v) ? v : null);
 // Heroes a client says it has opened (trusted, see UNLOCKS); null = no list, everything allowed.
+// #138: a member's hat and the totals mid-run hat openings count from (null when unknown).
+const hatFields = (hat, base) => ({ hat: sanitizeHat(hat), hatBase: base && typeof base === 'object' ? base : null });
+
 export const sanitizeUnlocked = (v) => {
 	if (!Array.isArray(v)) return null;
 	const set = new Set(v.slice(0, 32).map(sanitizeHero).filter(Boolean));
@@ -297,13 +314,13 @@ const lateKey = (pid, uid) => (uid !== null && uid !== undefined ? 'u:' + uid : 
 function makeHero(member, x, y) {
 	const h = HEROES[member.hero];
 	return {
-		pid: member.pid, name: member.name, hero: member.hero, color: member.color,
+		pid: member.pid, name: member.name, hero: member.hero, color: member.color, hat: member.hat ?? null, taken: 0,
 		x, y, fx: 1, fy: 0, lastPosT: 0, mvx: 1, mvy: 0, movedT: -1, trapRing: 0, rageT: 0,
 		hp: h.hp, baseHp: h.hp, maxHp: h.hp, speed: h.speed,
 		level: 1, xp: 0, st: 0, rev: 0, iframes: 0,
 		weapons: new Map([[h.weapon, { lvl: 1, t: 0.3 }]]),
 		trait: heroTrait(member.hero),
-		perk: { readyAt: HERO_PERKS[member.hero]?.cooldown ?? 0, receivedBellAt: -Infinity },
+		verb: newVerb(member.hero), // #232 the hero's verb (server/hero-verbs.js)
 		passives: new Map(),
 		mods: baseMods(),
 		kills: 0, dmg: 0, dmgBy: {}, supportDamage: 0, support: newSupport(), revives: 0, knifeKills: 0,
@@ -381,6 +398,7 @@ export class Room {
 			const uids = [...this.members.values()].map((m) => m.uid).filter((uid) => uid !== null && uid !== undefined).map(String);
 			if (new Set(uids).size !== uids.length) return 'В Орде один пользователь может занимать только одно место';
 		}
+		const wasDirector = this.members.get(this.directorPid);
 		this.ruleset = id;
 		this.dailySelected = false;
 		this.daily = null;
@@ -388,6 +406,8 @@ export class Room {
 		this.runLength = this.isHorde ? HORDE_SECONDS : MODES[this.mode].seconds;
 		this.startsAt = null;
 		for (const m of this.members.values()) { m.role = m.pid === this.directorPid ? 'director' : 'hero'; m.ready = false; }
+		// #391: the former director becomes a hero; the one who already had his hero keeps it.
+		if (wasDirector?.role === 'hero' && this.heroHolder(wasDirector.hero, wasDirector.pid)) this.autoHero(wasDirector, wasDirector.hero);
 		return null;
 	}
 
@@ -397,6 +417,7 @@ export class Room {
 		if (!m) return 'Участник не найден';
 		if (role === 'director' && this.directorPid !== null && this.directorPid !== pid) return 'Место полководца уже занято';
 		m.role = role;
+		if (role === 'hero' && !this.canTake(m, m.hero)) this.autoHero(m, m.hero); // #391
 		if (role === 'director') this.directorPid = pid;
 		else if (this.directorPid === pid) this.directorPid = null;
 		m.ready = false;
@@ -441,7 +462,7 @@ export class Room {
 		return this.isHorde ? null : this.dailySelected ? DEFAULT_MAP : this.map;
 	}
 
-	addPlayer(pid, name, hero, unlocked = null, uid = null, cos = null, wear = null) {
+	addPlayer(pid, name, hero, unlocked = null, uid = null, cos = null, hat = null, hatBase = null, wear = null) {
 		if (this.state !== 'lobby') return 'Игра уже идёт';
 		if (!this.admits(uid)) return ROOM_CLOSED;
 		if (this.isHorde && !isCompatible(pid)) return 'Игра обновилась — обновите страницу (F5), чтобы играть за орду';
@@ -449,13 +470,50 @@ export class Room {
 		if (this.isHorde && uid !== null && uid !== undefined && [...this.members.values()].some((m) => m.uid !== null && m.uid !== undefined && String(m.uid) === String(uid))) return 'В Орде один пользователь может занимать только одно место';
 		const usedColors = new Set([...this.members.values()].map((m) => m.color));
 		const color = PLAYER_COLORS.find((c) => !usedColors.has(c)) ?? PLAYER_COLORS[0];
-		let pick = sanitizeHero(hero) ?? 'knight';
-		if (unlocked && !unlocked.has(pick)) pick = unlocked.has('knight') ? 'knight' : unlocked.values().next().value;
-		this.members.set(pid, { pid, name, hero: pick, role: 'hero', ready: false, color, unlocked, uid, cos: sanitizeCosmetic(cos), wear: sanitizeWear(wear) });
+		const want = sanitizeHero(hero) ?? 'knight';
+		const m = { pid, name, hero: null, role: 'hero', ready: false, color, unlocked, uid, cos: sanitizeCosmetic(cos), ...hatFields(hat, hatBase), wear: sanitizeWear(wear) };
+		this.autoHero(m, want); // #391: before the member is in, so he does not hold his own wish
+		this.members.set(pid, m);
 		if (this.host === null) this.host = pid;
 		this.sendLobby();
+		this.tellSwap(m, want);
 		this.sendChat(pid);
 		return null;
+	}
+
+	// #391: one hero — one player in the room, in the lobby and in the run (a drafting latecomer included).
+	// The member other than `pid` who holds `hero`; the Horde's director has no hero.
+	heroHolder(hero, pid = null) {
+		for (const m of this.members.values()) if (m.pid !== pid && m.role !== 'director' && m.hero === hero) return m;
+		return null;
+	}
+
+	// #391 «Герой на одну ночь»: a free hero is the member's if it is open to him, is already his, or every hero open
+	// to him is held by others — then he borrows a locked one for this run (m.loan, a label only).
+	canTake(m, hero) {
+		if (!HEROES[hero] || this.heroHolder(hero, m.pid)) return false;
+		if (!m.unlocked || m.unlocked.has(hero) || m.hero === hero) return true;
+		return ![...m.unlocked].some((id) => !this.heroHolder(id, m.pid));
+	}
+
+	setHero(m, hero) {
+		m.hero = hero;
+		m.loan = !!m.unlocked && !m.unlocked.has(hero);
+	}
+
+	// The wanted hero if he may take it; else the first free open one (start heroes first), else a free locked one.
+	// With 8 heroes and at most 8 seats there is always a free hero (unique-heroes-test.js keeps that invariant).
+	autoHero(m, want) {
+		const order = [want, ...START_HEROES, ...Object.keys(HEROES)];
+		const pick = order.find((id) => id && (!m.unlocked || m.unlocked.has(id)) && this.canTake(m, id))
+			?? Object.keys(HEROES).find((id) => this.canTake(m, id)) ?? want;
+		this.setHero(m, pick);
+		return pick;
+	}
+
+	// The joining player wanted a hero someone holds: he learns which one he got instead.
+	tellSwap(m, want) {
+		if (want && want !== m.hero && this.heroHolder(want, m.pid)) this.send(m.pid, { t: 'hero-swap', want, hero: m.hero, loan: !!m.loan });
 	}
 
 	sendChat(pid) {
@@ -557,6 +615,7 @@ export class Room {
 	}
 
 	downHero(h, from) {
+		h.taken += Math.max(0, h.hp); // #138: an instant down takes the rest of the health
 		h.hp = 0;
 		h.st = 1;
 		h.rev = 0;
@@ -586,7 +645,7 @@ export class Room {
 			bossSchedule: this.isHorde ? { type: HORDE_BOSS_TYPE, at: HORDE_BOSS_AT } : null,
 			startsAt: this.startsAt, serverNow: Date.now(),
 			inviteBatchId: this.inviteBatch?.id ?? null, inviteRevision: this.inviteRevision,
-			players: [...this.members.values()].map(({ pid, name, hero, ready, color, role, cos, wear }) => ({ pid, name, hero, ready, color, role, cos: cos ?? null, wear: wear ?? null })),
+			players: [...this.members.values()].map(({ pid, name, hero, ready, color, role, cos, hat, loan, wear }) => ({ pid, name, hero, ready, color, role, cos: cos ?? null, hat: hat ?? null, loan: !!loan, wear: wear ?? null })),
 		};
 	}
 
@@ -601,7 +660,7 @@ export class Room {
 			ruleset: this.ruleset, directorPid: this.directorPid, arena: this.isHorde ? HORDE_ARENA : null,
 			roundId: this.horde?.roundId ?? null,
 			bossSchedule: this.isHorde ? { type: HORDE_BOSS_TYPE, at: HORDE_BOSS_AT } : null,
-			players: [...this.heroes.values()].map((h) => ({ pid: h.pid, name: h.name, hero: h.hero, color: h.color, x: Math.round(h.x), y: Math.round(h.y), fx: h.fx, fy: h.fy, dashRequest: h.dashRequest ?? 0 })),
+			players: [...this.heroes.values()].map((h) => ({ pid: h.pid, name: h.name, hero: h.hero, color: h.color, hat: h.hat ?? null, x: Math.round(h.x), y: Math.round(h.y), fx: h.fx, fy: h.fy, dashRequest: h.dashRequest ?? 0 })),
 			broken: this.brokenList ?? [],
 		};
 	}
@@ -684,11 +743,19 @@ export class Room {
 			case 'hero': {
 				const hero = sanitizeHero(msg.hero);
 				if (this.state === 'lobby' && hero) {
-					if (m.unlocked && !m.unlocked.has(hero)) {
-						this.send(pid, { t: 'err', msg: 'Этот герой ещё не открыт' });
+					// #391: the first request wins; the second keeps his hero and gets the lobby that shows who took it.
+					const holder = m.role !== 'director' && this.heroHolder(hero, pid);
+					if (holder) {
+						this.send(pid, { t: 'err', msg: `${HEROES[hero].name} уже в отряде: его взял ${holder.name}` });
+						this.send(pid, this.lobbyMsg());
 						break;
 					}
-					m.hero = hero;
+					if (!this.canTake(m, hero)) {
+						this.send(pid, { t: 'err', msg: 'Этот герой ещё не открыт' });
+						this.send(pid, this.lobbyMsg());
+						break;
+					}
+					this.setHero(m, hero);
 					this.sendLobby();
 				}
 				break;
@@ -705,9 +772,27 @@ export class Room {
 				m.wear = sanitizeWear(msg.wear);
 				if (this.state === 'lobby') this.sendLobby();
 				break;
+			case 'hat':
+				// #138: same as the look; a guest's choice must at least be opened by the totals the browser sent.
+				if (this.state === 'lobby' || this.state === 'over') {
+					const id = sanitizeHat(msg.id);
+					if (id && m.hatBase && !hatOwned(m.hatBase, id)) break;
+					m.hat = id;
+					// From the results screen («Надеть») the choice waits for the next lobby.
+					if (this.state === 'lobby') this.sendLobby();
+				}
+				break;
 			case 'heroes':
 				// A hero opened during the session (end of a run): the client resends its list.
 				m.unlocked = sanitizeUnlocked(msg.heroes) ?? m.unlocked;
+				// #391: the list may come after the player entered (a portal user's object is read later).
+				if (this.state === 'lobby' && m.unlocked) {
+					const own = m.unlocked.has(m.hero) || ![...m.unlocked].some((id) => !this.heroHolder(id, pid));
+					// A hero for one night is never taken away; only a hero he could not have got is replaced.
+					if (!own && !m.loan && m.role !== 'director') this.autoHero(m, m.hero);
+					else this.setHero(m, m.hero);
+					this.sendLobby();
+				}
 				break;
 			case 'daily':
 				if (this.isHorde || this.state !== 'lobby' || this.startsAt !== null) break;
@@ -811,6 +896,17 @@ export class Room {
 		this.heroes.clear();
 		this.resetSim();
 		for (const m of this.members.values()) m.ready = false;
+		// #391: a hero for one night lasts one run. At the next lobby a borrower with an own free hero gets it back;
+		// with the shortage still on he keeps the borrowed one (or picks another free one for the night).
+		// A return frees the borrowed hero, which may be another borrower's own one: repeat until nobody changes.
+		for (let changed = true; changed;) {
+			changed = false;
+			for (const m of this.members.values()) {
+				if (!m.loan || m.role === 'director' || ![...m.unlocked].some((id) => !this.heroHolder(id, m.pid))) continue;
+				this.autoHero(m, null);
+				changed = true;
+			}
+		}
 		this.sendLobby();
 	}
 
@@ -822,6 +918,9 @@ export class Room {
 		this.runHeroes = new Map();
 		this.bossKills = 0;
 		this.bossChests = 0;
+		// #138: a new run checks hats on its own clock and starts with nobody fallen.
+		this.hatCheckT = 0;
+		this.anyDown = false;
 		if (this.isHorde) this.runLength = HORDE_SECONDS;
 		this.tscale = this.isHorde ? 1 : timeScale(this.runLength);
 		this.xpMul = this.isHorde ? 1 : MODES[this.mode].seconds === this.runLength ? MODES[this.mode].xpMul : this.tscale;
@@ -841,6 +940,7 @@ export class Room {
 		this.projectiles = [];
 		this.coldWaves = [];
 		this.gems = [];
+		this.xpHot = this.xpCool = 0; // #156: xp collected hot / cooled
 		this.puddles = [];
 		this.bosses = [];
 		this.bossIdx = 0;
@@ -1010,8 +1110,13 @@ export class Room {
 	}
 
 	// #22 team mark: the server takes the hero position (never the client's) and keeps one mark per cooldown.
+	// #22/#135: marks need a team. In the Horde only heroes mark, and only when there are at least two of them.
+	marksOn() {
+		return this.isHorde ? this.heroes.size >= 2 : !this.isSolo();
+	}
+
 	onMark(pid, msg) {
-		if (this.state !== 'play' || this.isHorde || this.isSolo() || typeof msg.kind !== 'string') return;
+		if (this.state !== 'play' || !this.marksOn() || typeof msg.kind !== 'string') return;
 		const h = this.heroes.get(pid);
 		const kind = MARK_INDEX.get(msg.kind);
 		if (!h || kind === undefined || (h.mark && this.time < h.mark.ready)) return;
@@ -1188,7 +1293,7 @@ export class Room {
 				// The hero's starting weapon pulls its duo partners: weight ×2. #342: an owned rule-duo part late in the run
 				// pulls its partner with weight ×RULE_DUO_PULL_WEIGHT.
 				if (this.ruleDuoPull(h, id)) for (let k = 1; k < RULE_DUO_PULL_WEIGHT; k++) newW.push(card);
-				else if (duoPulls(id, h.startWeapon) && !h.fused.has(h.startWeapon)) newW.push(card);
+				else if ((duoPulls(id, h.startWeapon) && !h.fused.has(h.startWeapon)) || isNativeCard(h.hero, id)) newW.push(card);
 			}
 		}
 		for (const id of PASSIVE_IDS) {
@@ -1313,6 +1418,16 @@ export class Room {
 		if (floor > 0 && cards.length && !cards.some((c) => c.rar >= floor)) {
 			this.setRarity(h, cards[Math.floor(Math.random() * cards.length)], rollRarity(fortune, floor));
 		}
+		// #232: own weapon cards carry the hero's badge; the first own weapon of the run comes at least «Редкая»;
+		// Кузнец's «перековка» lifts the next own weapon card one step.
+		for (const c of cards) {
+			if (c.kind !== 'weapon' || !isNativeCard(h.hero, c.id)) continue;
+			c.native = h.hero;
+			let rar = c.rar;
+			if (!h.weapons.has(c.id) && ![...h.weapons.keys()].some((id) => id !== h.startWeapon && isNativeCard(h.hero, id))) rar = Math.max(rar, 1);
+			rar = reforgeCard(h, c, rar, RARITIES.length - 1);
+			if (rar !== c.rar) this.setRarity(h, c, rar);
+		}
 	}
 
 	// Final numbers of a card at rarity `rar`: weapons +levels (and rerolls), artifacts a scaled step.
@@ -1368,9 +1483,15 @@ export class Room {
 		const def = kind === 'weapon' ? weaponDef(id) : PASSIVES[id];
 		const result = { id, kind, name: def.name, from, to: from + 1, rar: 3 };
 		if (kind === 'weapon') {
-			h.weapons.get(id).lvl++;
-			h.rerolls++;
-			result.bonus = '+1 переброс';
+			// #142: the same numbers as a legendary weapon card — its levels (capped by the max) and its rerolls.
+			const R = RARITIES[3];
+			const add = Math.max(1, Math.min(weaponMaxLevel(id) - from, R.levels));
+			h.weapons.get(id).lvl = from + add;
+			h.rerolls += R.rerolls;
+			result.to = from + add;
+			result.add = add;
+			result.rerolls = R.rerolls;
+			result.bonus = `+${add} ${add === 1 ? 'уровень' : 'уровня'} · +${R.rerolls} переброс`;
 			this.updateCombos(h);
 		} else {
 			const val = passiveStep(id, 3);
@@ -1445,7 +1566,7 @@ export class Room {
 		for (let i = 0; i < out.length; i++) {
 			const c = out[i];
 			if (c.kind !== 'weapon' || c.level !== 1 || !WEAPONS[c.id] || !h.recent.has(c.id)) continue;
-			if ((duoPulls(c.id, h.startWeapon) && !h.fused.has(h.startWeapon)) || this.ruleDuoPull(h, c.id)) continue;
+			if ((duoPulls(c.id, h.startWeapon) && !h.fused.has(h.startWeapon)) || this.ruleDuoPull(h, c.id) || isNativeCard(h.hero, c.id)) continue;
 			const pool = newW.filter((x) => !h.recent.has(x.id) && !used.has('weapon' + x.id) && (c.draft !== 'fit' || this.fitsBuild(h, x)));
 			if (!pool.length || roll() >= NOVELTY.swap) continue;
 			const alt = pool.find((x) => this.fitsBuild(h, x)) ?? pool[0];
@@ -2349,22 +2470,36 @@ export class Room {
 	lateMsg(h) {
 		return {
 			t: 'late', code: this.code, mode: this.mode, len: this.runLength, time: Math.round(this.time), until: Math.floor(this.lateUntil()),
-			hero: h.hero, level: h.level, picks: h.offer ? h.queue + 1 : 0,
+			hero: h.hero, loan: !!this.members.get(h.pid)?.loan, level: h.level, picks: h.offer ? h.queue + 1 : 0,
 			players: [...this.heroes.values()].map((o) => ({ pid: o.pid, name: o.name, hero: o.hero, color: o.color, level: o.level })),
 		};
 	}
 
 	// The member joins at once; its hero drafts the catch-up levels outside the simulation, so the shared
 	// clock, enemies and the others' offers do not wait or change until it steps onto the field.
-	beginLateJoin(pid, name, hero, unlocked = null, uid = null, cos = null, wear = null) {
+	// #138: a portal user's object came in after the member joined (it was still being read): its totals and hat.
+	setHatBase(pid, hat, base) {
+		const m = this.members.get(pid);
+		if (!m) return;
+		m.hatBase = hatFields(null, base).hatBase;
+		if (this.state !== 'lobby' && this.state !== 'over') return;
+		const id = sanitizeHat(hat);
+		const next = id && m.hatBase && hatOwned(m.hatBase, id) ? id : null;
+		if (m.hat === next) return;
+		m.hat = next;
+		if (this.state === 'lobby') this.sendLobby();
+	}
+
+	beginLateJoin(pid, name, hero, unlocked = null, uid = null, cos = null, hat = null, hatBase = null, wear = null) {
 		const error = this.lateJoinError(pid, uid);
 		if (error) return error;
 		const usedColors = new Set([...this.members.values()].map((m) => m.color));
 		const color = PLAYER_COLORS.find((c) => !usedColors.has(c)) ?? PLAYER_COLORS[0];
-		let pick = sanitizeHero(hero) ?? 'knight';
-		if (unlocked && !unlocked.has(pick)) pick = unlocked.has('knight') ? 'knight' : unlocked.values().next().value;
-		const m = { pid, name, hero: pick, role: 'hero', ready: true, color, unlocked, uid, cos: sanitizeCosmetic(cos), wear: sanitizeWear(wear) };
+		const want = sanitizeHero(hero) ?? 'knight';
+		const m = { pid, name, hero: null, role: 'hero', ready: true, color, unlocked, uid, cos: sanitizeCosmetic(cos), ...hatFields(hat, hatBase), wear: sanitizeWear(wear) };
+		this.autoHero(m, want); // #391: only a hero nobody in the run (or in its catch-up draft) holds
 		this.members.set(pid, m);
+		this.tellSwap(m, want);
 		if (this.host === null) this.host = pid;
 		const h = makeHero(m, 0, 0);
 		const levels = [...this.heroes.values()].map((o) => o.level);
@@ -2414,7 +2549,7 @@ export class Room {
 		this.send(h.pid, this.startMsg());
 		this.sendEmbers(h);
 		this.sendPassives(h);
-		this.broadcast({ t: 'late-joined', pid: h.pid, name: h.name, level: h.level, arena: true });
+		this.broadcast({ t: 'late-joined', pid: h.pid, name: h.name, level: h.level, arena: true, hero: h.hero, color: h.color, hat: h.hat ?? null });
 	}
 
 	onReroll(pid, msg = {}) {
@@ -2525,6 +2660,7 @@ export class Room {
 		this.updateBlasts();
 		this.updateOrbs(dt);
 		this.updateTimers();
+		hatTick(this); // #138
 		this.updateTraps(dt);
 		this.updatePuddles(dt);
 		for (const e of this.enemies) {
@@ -2928,6 +3064,7 @@ export class Room {
 		b.group = b.id;
 		b.finLord = true;
 		b.by = new Map();
+		b.soloHp = lordSoloHp(this, slot); // #138: per-run cap of «Рога Владыки»
 		b.immuneT = this.time + FINALE.lordSpawnWarn;
 		this.bosses.push(b);
 		b.bs = 0;
@@ -4451,7 +4588,8 @@ export class Room {
 		const flashPart = Math.min(reaction.flash, dealt);
 		if (h) {
 			h.dmg += dealt;
-			h.dmgBy[src.weapon] = (h.dmgBy[src.weapon] ?? 0) + dealt - flashPart;
+			const by = src.echo ? 'verb_witch' : src.weapon; // #232 the double's casts count as Ведьма's verb
+			h.dmgBy[by] = (h.dmgBy[by] ?? 0) + dealt - flashPart;
 			if (flashPart > 0) h.dmgBy.r_flash = (h.dmgBy.r_flash ?? 0) + flashPart;
 			if (dmg > h.bestHit[0]) h.bestHit = [dmg, src.weapon, this.time];
 		}
@@ -4482,7 +4620,7 @@ export class Room {
 		}
 		if (!e.dead && canSeedAsh) this.seedAsh(e, h, weaponDamage);
 		if (h?.st === 0 && !h.offline && dealt > 0 && !src.raw && !src.react && !src.perk
-			&& src.coilJumps === undefined && Object.hasOwn(SRC, src.weapon)) onWeaponHit(this, h, e, weaponDamage, src);
+			&& src.coilJumps === undefined && !src.echo && Object.hasOwn(SRC, src.weapon)) onVerbHit(this, h, e, weaponDamage, src);
 		this.lastCrit = crit;
 		return dmg;
 	}
@@ -4652,7 +4790,10 @@ export class Room {
 		this.weaponContext = { h, weapon: id, part: id, scale: (DUOS[id].signaturePower ?? DUO_SIGNATURE_POWER) * duoLineagePower(w.lvl, w.parts ?? []) };
 		try { return fn(); } finally { this.weaponContext = previous; }
 	}
-	onDashStart(h) { startFireDash(this, h); }
+	onDashStart(h) {
+		startFireDash(this, h);
+		verbDash(this, h); // #232 the dash is the hero's button
+	}
 
 	// «Громовые вешки» (#231): a short stun from an arc — no reactions (unlike root), bosses are immune.
 	stun(e, dur) {
@@ -4851,7 +4992,7 @@ export class Room {
 		for (const e of near) {
 			const rr = b.r + e.r * 0.5;
 			if (e.dead || e === b.skip || dist2(e.x, e.y, b.x, b.y) >= rr * rr) continue;
-			this.hurtEnemy(e, b.edmg, b.owner, b.src);
+			this.hurtEnemy(e, e.boss && b.bossMul ? b.edmg * b.bossMul : b.edmg, b.owner, b.src);
 			if (b.burn && !e.dead) this.burn(e, b.owner, b.edmg * b.burn.frac, b.burn.dur);
 			if (b.kb && !e.dead && !e.boss) this.knock(e, b.x, b.y, b.kb);
 		}
@@ -4866,6 +5007,7 @@ export class Room {
 	}
 
 	dropGem(x, y, xp, gold = false) {
+		let cool = false;
 		if (this.gems.length >= MAX_GEMS) {
 			// G1: fold the gem farthest from every player into the new one, so XP never drifts out of reach.
 			let wi = 0, wd = -1;
@@ -4883,10 +5025,12 @@ export class Room {
 			}
 			const far = this.gems[wi];
 			xp += far.xp; // the gold look is not inherited: tier follows the merged xp
+			// #156: folding into a cooled gem keeps it cooled; the fresh part skips its discount (rare: only at the cap).
+			if (far.cool) cool = true;
 			this.gems[wi] = this.gems[this.gems.length - 1];
 			this.gems.pop();
 		}
-		this.gems.push({ id: this.nextId++, x, y, xp, gold, pull: null });
+		this.gems.push({ id: this.nextId++, x, y, xp, gold, pull: null, born: this.time, cool, base: xp });
 	}
 
 	// G1: gems farther than FAR from all players are merged next to the nearest one, at the edge of the view.
@@ -4907,8 +5051,9 @@ export class Room {
 				continue;
 			}
 			let gr = groups.get(best);
-			if (!gr) groups.set(best, gr = { xp: 0, sx: 0, sy: 0, n: 0 });
+			if (!gr) groups.set(best, gr = { xp: 0, sx: 0, sy: 0, n: 0, cool: false });
 			gr.xp += g.xp;
+			if (g.cool) gr.cool = true;
 			gr.sx += g.x;
 			gr.sy += g.y;
 			gr.n++;
@@ -4917,7 +5062,8 @@ export class Room {
 		for (const [h, gr] of groups) {
 			const dx = gr.sx / gr.n - h.x, dy = gr.sy / gr.n - h.y;
 			const d = Math.hypot(dx, dy) || 1;
-			this.gems.push({ id: this.nextId++, x: h.x + (dx / d) * GEM_SWEEP_PLACE, y: h.y + (dy / d) * GEM_SWEEP_PLACE, xp: gr.xp, gold: false, pull: null });
+			this.gems.push({ id: this.nextId++, x: h.x + (dx / d) * GEM_SWEEP_PLACE, y: h.y + (dy / d) * GEM_SWEEP_PLACE, xp: gr.xp, gold: false, pull: null,
+				born: this.time, cool: gr.cool, base: gr.xp });
 		}
 	}
 
@@ -5083,7 +5229,7 @@ export class Room {
 			for (const [id, w] of h.weapons) this.updateWeapon(h, id, w, dt);
 			this.updateRelics(h, dt);
 			this.sampleDamage(h);
-			if (h.hero === 'ranger' && !h.offline) scoutKnife(this, h);
+			heroVerbTick(this, h, dt);
 		}
 	}
 
@@ -5125,8 +5271,11 @@ export class Room {
 		const guard = h.guard;
 		h.guard = 0;
 		if (h.altarCurseT > this.time) dmg *= ALTAR_DEALS[1].takenMul;
+		dmg *= coverMul(this, h); // #232 «Рубеж»: inside a standing Guard's ring
+		onHeroHurt(this, h);
 		const lost = Math.min(h.hp, Math.max(1, dmg * h.trait.dmgTaken - h.mods.armor - guard));
 		h.hp -= lost;
+		h.taken += lost; // #138 «Перо невредимого»
 		const saved = h.hp <= 0 && this.tryTotem(h, from);
 		this.runLog?.hurt(this, h, lost, from);
 		h.iframes = saved ? Math.max(PLAYER_IFRAMES, RELIC_TOTEM.iframes) : PLAYER_IFRAMES;
@@ -5140,13 +5289,33 @@ export class Room {
 			this.horde?.combat.clearHero(h);
 			this.fx.push(['down', h.pid]);
 			this.events.onDown(h);
+			this.reportDown(h, from);
 		}
+	}
+
+	// #155: in the Horde the downed hero alone learns what finished them (a direct message, not the snapshot).
+	reportDown(h, from) {
+		if (!this.isHorde || !this.runLog) return;
+		this.send(h.pid, { t: 'down-report', pid: h.pid, ...this.runLog.downReport(this, h, from) });
 	}
 
 	// #151 wave 2: what downed this hero this run (enemy kind, «boss:dash» → «boss»), for «Вас валил …» on item cards.
 	countDown(h, from) {
 		const key = String(from ?? 'other').split(':')[0];
 		(h.downsBy ??= {})[key] = (h.downsBy[key] ?? 0) + 1;
+		this.anyDown = true; // #138: kept for the whole run, a fallen hero who leaves still spoils «Знамя стаи»
+	}
+
+	// #168 «фокус» of a control duo: the boss within range — control does not hold him, so the strike goes there —
+	// otherwise the enemy nearest to the point.
+	focusEnemy(x, y, range) {
+		let best = null, bd = range * range;
+		for (const e of this.enemies) {
+			if (e.dead || !e.boss) continue;
+			const d = dist2(x, y, e.x, e.y);
+			if (d <= bd) { bd = d; best = e; }
+		}
+		return best ?? this.nearestEnemies(x, y, 1, range)[0] ?? null;
 	}
 
 	nearestEnemies(x, y, count, range) {
@@ -5206,16 +5375,37 @@ export class Room {
 				for (const part of w.parts) part.lvl = Math.max(part.lvl, duoPartLevel(w.lvl));
 				this.weaponContext = { h, weapon: id, part: id,
 					scale: (DUOS[id].signaturePower ?? DUO_SIGNATURE_POWER) * duoLineagePower(w.lvl, w.parts) };
-				if (h.hero === 'witch' && !h.offline && this.time >= h.perk.readyAt && w.t <= dt && canRepeatCast(id)) repeatCast(this, h, id, w, dt);
-				else this.castWeapon(h, id, w, dt);
+				this.castVerbWeapon(h, id, w, dt);
 			} finally { this.weaponContext = previous; }
 			return;
 		}
-		if (h.hero === 'witch' && !h.offline && this.time >= h.perk.readyAt && w.t <= dt && canRepeatCast(id)) {
-			repeatCast(this, h, id, w, dt);
-			return;
-		}
+		this.castVerbWeapon(h, id, w, dt);
+	}
+
+	// #232: a cast that starts this tick gets the verb's cooldown factor; Ведьма's double re-casts her own weapons.
+	castVerbWeapon(h, id, w, dt) {
+		const before = w.t;
+		const echo = w.t <= dt && echoes(h, id) ? { ...w } : null;
+		const beforeId = this.nextId, beforeDamage = h.dmg, beforeTimers = this.timers.length;
 		this.castWeapon(h, id, w, dt);
+		if (w.t > before) w.t *= castCdMul(this, h, id);
+		if (!echo || (this.nextId === beforeId && h.dmg === beforeDamage && this.timers.length === beforeTimers)) return;
+		const d = doublePos(this, h), saved = SRC[id], x = h.x, y = h.y, dmgMul = h.mods.dmgMul;
+		SRC[id] = { ...saved, echo: true };
+		h.x = d.x;
+		h.y = d.y;
+		// The echo's share goes through the hero's damage multiplier: some casts (Путеводная звезда, Сияние, Светоч…)
+		// compute their damage from h.mods and ignore castWeapon's damageScale.
+		h.mods.dmgMul = dmgMul * HERO_VERBS.witch.damage;
+		try {
+			this.castWeapon(h, id, echo, dt);
+		} finally {
+			SRC[id] = saved;
+			h.mods.dmgMul = dmgMul;
+			h.x = x;
+			h.y = y;
+		}
+		this.fx.push(['buildring', Math.round(d.x), Math.round(d.y), 24, 0]);
 	}
 
 	castWeapon(h, id, w, dt, damageScale = 1) {
@@ -5403,12 +5593,14 @@ export class Room {
 				return;
 			case 'whip': {
 				const range = L.range * areaMul;
-				this.whipSwing(h, L, range, dmg);
+				const back = stanceBack(h, L.back); // #232 a standing Guard cuts behind him too
+				const swing = back === L.back ? L : { ...L, back };
+				this.whipSwing(h, swing, range, dmg);
 				if (oc === 'twin') {
 					const equipped = h.weapons.get(id);
 					this.after(0.25, () => {
 						if (h.st !== 0 || h.weapons.get('whip') !== equipped) return;
-						this.whipSwing(h, L, range, dmg);
+						this.whipSwing(h, swing, range, dmg);
 					});
 				}
 				w.t = L.cd * cdMul;
@@ -5472,7 +5664,7 @@ export class Room {
 				const thrown = this.throwBombs(h, n, L.fuse, lobKind, (x, y) => ({
 					x, y, r: L.radius * areaMul * bigMul, pdmg: 0, edmg: dmg, owner: h, src, burn: id === 'bomb' ? BOMB_BURN : null,
 					kind: lobKind === 0 ? 0 : lobKind === 1 ? 6 : 4,
-					then: lobKind === 1 ? (b) => this.firePool(h, b, L, damageScale) : lobKind === 2 ? (b) => this.iceBurst(h, b, L) : null,
+					then: lobKind === 1 ? (b) => this.firePool(h, b, L, dmgMul, damageScale, src) : lobKind === 2 ? (b) => this.iceBurst(h, b, L, src) : null,
 				}), cross);
 				w.t = thrown ? L.cd * cdMul : 0.2;
 				return;
@@ -5491,7 +5683,7 @@ export class Room {
 				return;
 			}
 			case 'minefield':
-				this.layTrap(h, { kind: 1, r: L.trigger * areaMul, dmg, blastR: L.radius * areaMul, kb: L.kb, recharge: L.recharge, max: L.max, src, burn: MINE_BURN });
+				this.layTrap(h, { kind: 1, r: L.trigger * areaMul, dmg, blastR: L.radius * areaMul, kb: L.kb, recharge: L.recharge, max: L.max, src, burn: MINE_BURN, bossMul: L.bossMul });
 				w.t = L.cd * cdMul;
 				return;
 			case 'thunderslash': {
@@ -5803,7 +5995,7 @@ export class Room {
 				const across = Math.abs(ex * wave.dy - ey * wave.dx);
 				if (along < from - e.r || along > wave.distance + e.r || across > wave.width + e.r) continue;
 				wave.hit.add(e);
-				this.hurtEnemy(e, wave.dmg, wave.owner, wave.src);
+				this.hurtEnemy(e, wave.dmg * (e === wave.focus ? wave.focusMul : 1), wave.owner, wave.src);
 				if (e.dead) continue;
 				this.slowEnemy(e, wave.slow, wave.dur, wave.owner);
 				if (!e.boss && wave.freeze > 0) this.freeze(e, wave.freeze, wave.owner);
@@ -5846,8 +6038,10 @@ export class Room {
 		const hit = this.grid.query(h.x, h.y, r, []).filter((e) => !e.dead && dist2(e.x, e.y, h.x, h.y) <= r ** 2);
 		if (!hit.length) return false;
 		this.fx.push(['buildring', Math.round(h.x), Math.round(h.y), Math.round(r), 1]);
+		// #168 Звонкий бастион: the wave strikes its focus (a boss in the ring, else the nearest enemy) ×focusMul.
+		const focus = L.focusMul ? (hit.find((e) => e.boss) ?? hit.reduce((a, e) => (dist2(e.x, e.y, h.x, h.y) < dist2(a.x, a.y, h.x, h.y) ? e : a))) : null;
 		for (const e of hit) {
-			this.hurtEnemy(e, dmg, h, src);
+			this.hurtEnemy(e, dmg * (e === focus ? L.focusMul : 1), h, src);
 			if (e.dead) continue;
 			e.resonanceT = this.time + L.dur * h.mods.durMul;
 			e.resonancePower = L.resonance ?? 1;
@@ -6679,17 +6873,20 @@ export class Room {
 		return true;
 	}
 
-	firePool(h, b, L, damageScale) {
+	// #403: the pool lands after the fuse, when Отзвук has already restored the hero's multiplier and SRC, so the cast
+	// passes its own multiplier and source in.
+	firePool(h, b, L, dmgMul, damageScale, src) {
+		const share = src.echo ? HERO_VERBS.witch.damage : 1;
 		const z = {
-			id: this.nextId++, owner: h, x: b.x, y: b.y, r: b.r * 0.9, life: L.pool * h.mods.durMul, dmg: L.poolDmg * h.mods.dmgMul * damageScale,
-			tick: L.tick, t: 0, slow: h.trait.puddleSlow, src: SRC.molotov, wet: true, burn: L.poolDmg * MOLOTOV_BURN * damageScale, burnDur: 1.5,
+			id: this.nextId++, owner: h, x: b.x, y: b.y, r: b.r * 0.9, life: L.pool * h.mods.durMul, dmg: L.poolDmg * dmgMul,
+			tick: L.tick, t: 0, slow: h.trait.puddleSlow, src, wet: true, burn: L.poolDmg * MOLOTOV_BURN * damageScale * share, burnDur: 1.5,
 		};
 		this.puddles.push(z);
 		this.fx.push(['zk', z.id, 1]);
 	}
 
 	// Freeze everyone in the blast; 0.5 s later the frozen ones shatter into shards around them.
-	iceBurst(h, b, L) {
+	iceBurst(h, b, L, src) {
 		const frozen = [];
 		const dur = L.freeze * h.mods.ctrlMul * h.mods.durMul;
 		for (const e of this.grid.query(b.x, b.y, b.r + MAX_ENEMY_R, this.q3)) {
@@ -6704,7 +6901,7 @@ export class Room {
 				this.fx.push(['shard', Math.round(f.x), Math.round(f.y)]);
 				for (const e of this.grid.query(f.x, f.y, L.shardR + MAX_ENEMY_R, this.q3)) {
 					const rr = L.shardR + e.r * 0.5;
-					if (!e.dead && dist2(e.x, e.y, f.x, f.y) < rr * rr) this.hurtEnemy(e, shard, h, SRC.icebomb);
+					if (!e.dead && dist2(e.x, e.y, f.x, f.y) < rr * rr) this.hurtEnemy(e, shard, h, src);
 				}
 			}
 		});
@@ -6723,7 +6920,11 @@ export class Room {
 	// Traps (kind 0), mines (1) and knife spikes (3): behind a moving hero, in a ring around a standing one, or at o.x/o.y.
 	layTrap(h, o) {
 		let x, y;
-		if (o.x !== undefined) {
+		const track = trailSpot(this, h, o); // #232 «Гон»: own traps on full chase go onto the track
+		if (track) {
+			x = track.x;
+			y = track.y;
+		} else if (o.x !== undefined) {
 			x = o.x;
 			y = o.y;
 		} else if (this.time - h.movedT < MOVE_RECENT) {
@@ -6737,7 +6938,7 @@ export class Room {
 		const kind = o.kind ?? 0;
 		this.traps.push({
 			id: this.nextId++, owner: h, x, y, kind, r: o.r, dmg: o.dmg, root: o.root ?? 0, splash: o.splash ?? 0, src: o.src ? this.weaponSource(h, o.src) : o.src, shards: o.shards ?? false,
-			uses: o.uses, rootTargets: o.rootTargets ?? 1, blastR: o.blastR ?? 0, kb: o.kb ?? 0, recharge: o.recharge ?? 0, burn: o.burn ?? null, rearm: o.rearm ?? 0, life: o.life ?? Infinity, armT: this.time + TRAP_ARM, frost: o.frost ?? null,
+			uses: o.uses, rootTargets: o.rootTargets ?? 1, blastR: o.blastR ?? 0, kb: o.kb ?? 0, recharge: o.recharge ?? 0, burn: o.burn ?? null, bossMul: o.bossMul ?? 1, rearm: o.rearm ?? 0, life: o.life ?? Infinity, armT: this.time + TRAP_ARM, frost: o.frost ?? null,
 		});
 		if (o.max) {
 			const source = fieldSource(this.traps.at(-1).src);
@@ -7225,7 +7426,8 @@ export class Room {
 			}
 			if (t.kind === 1) {
 				// Mine: blast and recharge instead of vanishing.
-				this.explode({ x: t.x, y: t.y, r: t.blastR, pdmg: 0, edmg: t.dmg, owner: t.owner, kind: 5, src, kb: t.kb, burn: t.burn });
+				// #168 Минное поле: a boss in the blast takes the mine ×bossMul; everyone else — the plain blast.
+				this.explode({ x: t.x, y: t.y, r: t.blastR, pdmg: 0, edmg: t.dmg, owner: t.owner, kind: 5, src, kb: t.kb, burn: t.burn, bossMul: t.bossMul });
 				t.armT = this.time + t.recharge;
 				this.traps[j++] = t;
 				continue;
@@ -7328,6 +7530,8 @@ export class Room {
 
 	updateGems(dt, alive) {
 		if (!alive.length) return;
+		// #156 «Хвост кометы»: no cooling and no crawl from the finale prelude on and in «Орда».
+		const comet = !this.fin && !this.isHorde;
 		let j = 0;
 		for (const g of this.gems) {
 			let best = null, bd = Infinity;
@@ -7349,20 +7553,45 @@ export class Room {
 			if (best) {
 				const d = Math.sqrt(bd);
 				if (d < PLAYER_RADIUS + 6) {
-					this.collectGem(best, g.xp);
+					this.collectGem(best, g.xp, g.cool);
 					continue;
 				}
 				const step = Math.min(d, (g.pull ? GEM_PULL_SPEED * 2 : GEM_PULL_SPEED) * dt);
 				g.x += ((best.x - g.x) / d) * step;
 				g.y += ((best.y - g.y) / d) * step;
-			}
+			} else if (comet) this.crawlGem(g, alive, dt);
 			this.gems[j++] = g;
 		}
 		this.gems.length = j;
 	}
 
-	collectGem(h, xp) {
+	// #156: a gem nobody's magnet reached for GEM_COOL.after s cools once (cheaper) and crawls to the nearest living hero.
+	crawlGem(g, alive, dt) {
+		if (!g.cool) {
+			if (this.time - (g.born ?? this.time) < GEM_COOL.after) return;
+			g.cool = true;
+			g.xp *= g.gold ? GEM_COOL.goldMul : GEM_COOL.mul;
+		}
+		let best = null, bd = GEM_COOL.reach * GEM_COOL.reach;
+		for (const h of alive) {
+			if (h.st !== 0) continue;
+			const d = dist2(g.x, g.y, h.x, h.y);
+			if (d < bd) {
+				bd = d;
+				best = h;
+			}
+		}
+		if (!best) return;
+		const d = Math.sqrt(bd) || 1;
+		const step = Math.min(d, (GEM_COOL.speed + GEM_COOL.magnetSpeed * (best.passives.get('magnet') ?? 0)) * dt);
+		g.x += ((best.x - g.x) / d) * step;
+		g.y += ((best.y - g.y) / d) * step;
+	}
+
+	collectGem(h, xp, cool = false) {
 		xp *= this.xpMul;
+		if (cool) this.xpCool += xp;
+		else this.xpHot += xp;
 		const greed = (o) => (o.altarXpT > this.time ? ALTAR_DEALS[1].xpMul : 1);
 		this.addXp(h, xp * h.mods.xpMul * greed(h));
 		for (const o of this.heroes.values()) if (o !== h) this.addXp(o, xp * o.mods.xpMul * greed(o));
@@ -7423,6 +7652,7 @@ export class Room {
 			knifeKills: h.knifeKills,
 			bosses: this.bossKills ?? 0,
 			lords: this.grade === 2 ? 1 : 0,
+			...hatRunStats(this, h, win),
 		};
 	}
 
@@ -7482,6 +7712,7 @@ export class Room {
 		this.lastLog = log;
 		const stats = [...this.resultHeroes().values()].map((h) => ({
 			pid: h.pid, name: h.name, hero: h.hero, kills: h.kills, dmg: Math.round(h.dmg), level: h.level,
+			...(this.members.get(h.pid)?.loan ? { loan: true } : {}),
 			...(!this.isHorde ? { ach: this.daily ? null : this.runAchievements(h, win) } : {}),
 		}));
 		// #139: the results card goes first: its awards pay огарки. Then every hero's огарки (`og`), the wallet hook may
@@ -7507,6 +7738,12 @@ export class Room {
 				console.error('run end hook', e);
 			}
 		}
+		// #138: hats opened by this run — on the results and one line in the room chat.
+		const hatsOpened = this.isHorde || this.daily ? [] : hatsOfRun(this, stats);
+		if (hatsOpened.length) {
+			const message = this.chat.system?.(`🎩 Открыта шапка — ${hatChatLine(hatsOpened)}`);
+			if (message) this.broadcast({ t: 'chat', code: this.code, m: message });
+		}
 		if (log) runStore.add(log, this.runUids, card, this.runBuilds());
 		this.overMsg = {
 			t: 'over', win, grade, daily: this.daily, fin: this.finaleResult(), card, time: Math.round(this.time * 10) / 10, host: this.host, mode: this.mode, len: this.runLength,
@@ -7523,7 +7760,7 @@ export class Room {
 		if (en.burnT > t || en.heat > 0) st |= ST.burn;
 		if (en.heat > 0 && en.heat >= EMBER.hotFrac * en.hp) st |= ST.hot;
 		if (en.resonanceT > t) st |= ST.resonance;
-		if (stormMarked(en, t)) st |= ST.stormMarked;
+		if (netCharged(en, t)) st |= ST.stormMarked; // #232 «Сеть»: a charged enemy
 		if (en.slowT > t) st |= ST.chill;
 		if (en.frozenT > t) st |= ST.frozen;
 		if (en.wetT > t) st |= ST.wet;
@@ -7534,6 +7771,8 @@ export class Room {
 		if (en.hookedT > t) st |= ST.hooked;
 		if (en.elite) st |= ST.elite;
 		if (en.windT > 0 || en.fuseT > 0) st |= ST.windup;
+		// #360: the Sniper's sprite faces the side its fan flies to, not the side it last walked to.
+		if (en.ai === 'sniper' && en.windT > 0 && en.bvx < 0) st |= ST.aimLeft;
 		if (en.ai === 'shield') {
 			const k = Math.round((en.fa / (Math.PI * 2)) * SHIELD_DIRS);
 			st |= ST.shield | ((((k % SHIELD_DIRS) + SHIELD_DIRS) % SHIELD_DIRS) << SHIELD_SHIFT);
@@ -7557,7 +7796,7 @@ export class Room {
 				: w.imprint ? [id, w.lvl, h.mods.amount, w.oc ?? 0, w.imprint]
 				: w.oc ? [id, w.lvl, h.mods.amount, w.oc]
 				: (id === 'orbit' || id === 'windmill' || id === 'firewheel') && h.mods.amount > 0 ? [id, w.lvl, h.mods.amount] : [id, w.lvl])),
-			h.ward, heroShieldReady(h, this.time) ? 1 : 0,
+			h.ward, heroShieldReady(h) ? 1 : 0, verbRow(this, h), // #232 the verb state (HUD)
 		]);
 		const e = [];
 		for (const en of this.enemies) {
@@ -7568,7 +7807,8 @@ export class Room {
 		const g = [];
 		for (const gm of this.gems) {
 			if (!visible(gm.x, gm.y)) continue;
-			g.push(gm.id, Math.round(gm.x), Math.round(gm.y), gemTier(gm.xp, gm.gold));
+			// #156: a cooled gem keeps the tier it was born with and rides as tier + 4.
+			g.push(gm.id, Math.round(gm.x), Math.round(gm.y), gemTier(gm.base ?? gm.xp, gm.gold) + (gm.cool ? 4 : 0));
 		}
 		const z = [];
 		for (const pz of this.puddles) if (!pz.hidden && visible(pz.x, pz.y)) z.push(pz.id, Math.round(pz.x), Math.round(pz.y), Math.round(pz.r));
@@ -7621,7 +7861,7 @@ export class Room {
 		if (ev) msg.ev = ev;
 		// #22 team marks: [pid, kind, x, y, until, ready] while the mark or its cooldown lasts; room members only.
 		const mk = [];
-		for (const h of ps) {
+		if (this.marksOn()) for (const h of ps) {
 			const m = h.mark;
 			if (m && this.time < Math.max(m.until, m.ready)) mk.push([h.pid, m.kind, Math.round(m.x), Math.round(m.y), Math.round(m.until * 10) / 10, Math.ceil(m.ready * 10 - 1e-6) / 10]);
 		}
@@ -7646,17 +7886,29 @@ export class Room {
 		this.needKey ??= new Set();
 		const out = this.snapCodec.encode(msg);
 		let delta = null, key = null, plain = null;
+		// #135: the Horde director never receives the heroes' team marks. `mk` is a raw field, not a codec
+		// channel, so dropping it for one recipient leaves the shared delta state intact.
+		const hideFrom = this.isHorde && msg.mk ? this.directorPid : null;
+		const blind = hideFrom === null ? null : { msg: withoutMarks(msg), delta: null, key: null, plain: null };
 		for (const pid of this.members.keys()) {
 			if (this.daily && isLegacy(pid)) continue;
 			if (this.lateDrafts.has(pid)) continue;
+			const v = pid === hideFrom ? blind : null;
 			let json;
-			if (isLegacy(pid)) json = plain ??= JSON.stringify(legacySnapshot(msg));
-			else if (out.isKey || this.needKey.has(pid)) json = key ??= JSON.stringify({ ...out.key(), consumedAttacks: [...(this.consumedAttacks?.values() ?? [])] });
-			else json = delta ??= JSON.stringify(out.delta);
+			if (isLegacy(pid)) json = v ? (v.plain ??= JSON.stringify(legacySnapshot(v.msg))) : (plain ??= JSON.stringify(legacySnapshot(msg)));
+			else if (out.isKey || this.needKey.has(pid)) {
+				const make = () => ({ ...out.key(), consumedAttacks: [...(this.consumedAttacks?.values() ?? [])] });
+				json = v ? (v.key ??= JSON.stringify(withoutMarks(make()))) : (key ??= JSON.stringify(make()));
+			} else json = v ? (v.delta ??= JSON.stringify(withoutMarks(out.delta))) : (delta ??= JSON.stringify(out.delta));
 			this.needKey.delete(pid);
-			this.send(pid, msg, json);
+			this.send(pid, v ? v.msg : msg, json);
 		}
 	}
+}
+
+function withoutMarks(o) {
+	const { mk, ...rest } = o;
+	return rest;
 }
 
 // Lobby/rooms router. Knows nothing about transports: everything goes through send(pid, msg, json?).
@@ -7772,7 +8024,7 @@ export class Hub {
 				room.setMode(msg.mode);
 				room.setMap(msg.map);
 				this.rooms.set(room.code, room);
-				room.addPlayer(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid, msg.cos, msg.wear);
+				room.addPlayer(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid, msg.cos, msg.hat, msg.hatBase, msg.wear);
 				if (msg.ruleset === HORDE_RULESET) { room.setRuleset(HORDE_RULESET); room.sendLobby(); }
 				p.room = room;
 				this.pushRooms();
@@ -7792,7 +8044,7 @@ export class Hub {
 					const late = room.lateJoinError(pid, p.uid);
 					if (late) return err(late);
 					this.leaveRoom(pid);
-					const e = room.beginLateJoin(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid, msg.cos, msg.wear);
+					const e = room.beginLateJoin(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid, msg.cos, msg.hat, msg.hatBase, msg.wear);
 					if (e) return err(e);
 					p.room = room;
 					this.pushRooms();
@@ -7801,7 +8053,7 @@ export class Hub {
 				if (room.size >= room.maxMembers) return err('Комната заполнена');
 				if (room.isHorde && p.uid !== null && p.uid !== undefined && [...room.members.values()].some((m) => m.uid !== null && m.uid !== undefined && String(m.uid) === String(p.uid))) return err('В Орде один пользователь может занимать только одно место');
 				this.leaveRoom(pid);
-				const e = room.addPlayer(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid, msg.cos, msg.wear);
+				const e = room.addPlayer(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid, msg.cos, msg.hat, msg.hatBase, msg.wear);
 				if (e) return err(e);
 				p.room = room;
 				this.pushRooms();

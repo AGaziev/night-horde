@@ -3,15 +3,19 @@
 // The server is the only writer: everything lives in a memory cache, writes go out in batches with a per-object
 // minimum interval and never two at once for the same object. Without a key or while the storage fails the game
 // keeps the old behaviour: progress stays in the browser (localStorage).
-import { HEROES, DUOS, MODES, ACH_STATS, mergeAchStats, unlockedHeroes } from '../public/shared/content.js';
+import { HEROES, DUOS, MODES, ACH_STATS, mergeAchStats, unlockAgg, unlockedHeroes } from '../public/shared/content.js';
 import { sanitizeCosmetic, cosmeticOwned } from '../public/shared/cosmetics.js';
+import { sanitizeHat, hatOwned } from '../public/shared/hats.js';
 import { sanitizeOwned, sanitizeWear, sanitizeShopId, emptyWear, buyItem, wearItem, setGoalItem, utcDay, dealFor } from '../public/shared/shop.js';
 import { veteranGift } from './wallet.js';
 
-// #139: 2 — the wallet (og, own, wear, goal, paid, dly, gift). A server of schema 1 writes only the fields it knows and
-// would wipe the wallet; it reads a schema 2 object as «newer» and leaves it alone (load()).
-export const SCHEMA = 2;
+// Player objects. 2 (#138): hat counters and the chosen hat. 3 (#139/#432): the wallet and the Candler's bundles. A server
+// of an older schema drops unknown fields when it saves, so it must not write these objects: it reads a newer schema as
+// read-only (see load) and leaves the player in the browser.
+export const SCHEMA = 3;
 export const PAID_KEEP = 32; // last paid runIds: one run pays once, also from the queue after a failed read
+// The weekly board did not change: it stays readable and writable by older servers.
+export const BOARD_SCHEMA = 1;
 export const BASE_URL = 'https://vibecode.bitrix24.tech/v1';
 const REQ_TIMEOUT_MS = 10_000;
 
@@ -20,7 +24,11 @@ export const bitrixUid = (v) => (typeof v === 'string' && /^[1-9][0-9]{0,11}$/.t
 
 // Upper bounds for stored stats: well above any honest total, they only stop absurd values from a migrated browser.
 const MAX_RUN_SEC = Math.max(...Object.values(MODES).map((m) => m.seconds));
-export const ACH_LIMITS = { wins: 100_000, knightBest: MAX_RUN_SEC, revives: 1_000_000, knifeKills: 100_000_000, bosses: 1_000_000, lords: 100_000 };
+export const ACH_LIMITS = {
+	wins: 100_000, knightBest: MAX_RUN_SEC, revives: 1_000_000, knifeKills: 100_000_000, bosses: 1_000_000, lords: 100_000,
+	// #138
+	lordHeroes: 2 ** Object.keys(HEROES).length - 1, lordDmg: 1_000_000_000, cleanNight: 1000, packFlawless: 100_000, kills: 1_000_000_000,
+};
 const MAX_DUOS = Object.keys(DUOS).length;
 
 const intIn = (v, max) => {
@@ -33,6 +41,9 @@ export function sanitizeAch(raw) {
 	for (const k of ACH_STATS) out[k] = intIn(raw?.[k], ACH_LIMITS[k] ?? 0);
 	// Every Lord slain is a win.
 	out.lords = Math.min(out.lords, out.wins);
+	// #138: a mask keeps only known hero bits (clamping would turn a too big number into «every hero»).
+	const n = Math.floor(Number(raw?.lordHeroes));
+	out.lordHeroes = Number.isFinite(n) && n > 0 ? (n & ACH_LIMITS.lordHeroes) >>> 0 : 0;
 	return out;
 }
 
@@ -47,12 +58,13 @@ export function sanitizeDuos(raw) {
 export function mergeProgress(a, b) {
 	const x = sanitizeAch(a?.ach), y = sanitizeAch(b?.ach);
 	const ach = {};
-	for (const k of ACH_STATS) ach[k] = Math.max(x[k], y[k]);
+	// #138: the hero mask joins by OR — the browser and the server may each know heroes the other does not.
+	for (const k of ACH_STATS) ach[k] = unlockAgg(k) === 'or' ? (x[k] | y[k]) >>> 0 : Math.max(x[k], y[k]);
 	return { ach, duos: sanitizeDuos([...(a?.duos ?? []), ...(b?.duos ?? [])]) };
 }
 
 const emptyWallet = () => ({ og: 0, own: [], wear: emptyWear(), goal: null, paid: [], dly: null, gift: null });
-export const emptyRecord = (uid) => ({ schema: SCHEMA, uid, ach: sanitizeAch({}), duos: [], migrated: false, runs: 0, updatedAt: 0, cos: null, ...emptyWallet(), gift: 0 });
+export const emptyRecord = (uid) => ({ schema: SCHEMA, uid, ach: sanitizeAch({}), duos: [], migrated: false, runs: 0, updatedAt: 0, cos: null, hat: null, ...emptyWallet(), gift: 0 });
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const runIdOf = (v) => (typeof v === 'string' && v.length > 0 && v.length <= 64 ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : null);
 
@@ -70,13 +82,15 @@ export function parseRecord(text, uid) {
 		migrated: raw.migrated === true, runs: intIn(raw.runs, 1e9), updatedAt: intIn(raw.updatedAt, 1e15),
 		// #19: additive field, records written before it open with no look.
 		cos: sanitizeCosmetic(raw.cos),
+		// #138: additive too; a hat that is no longer opened by the totals is dropped.
+		hat: hatOwned(sanitizeAch(raw.ach), raw.hat) ? sanitizeHat(raw.hat) : null,
 		...parseWallet(raw),
 	};
 }
 
-// #139: a record of schema 1 has no wallet: gift null means «the veteran gift is still due» (load()).
+// #139: a record of schema 1 or 2 has no wallet: gift null means «the veteran gift is still due» (load()).
 function parseWallet(raw) {
-	if (raw.schema < 2 || typeof raw.og !== 'number') return emptyWallet();
+	if (raw.schema < 3 || typeof raw.og !== 'number') return emptyWallet();
 	const own = sanitizeOwned(raw.own);
 	return {
 		og: intIn(raw.og, 1e9), own, wear: sanitizeWear(raw.wear, own), goal: sanitizeShopId(raw.goal),
@@ -86,7 +100,7 @@ function parseWallet(raw) {
 }
 
 export const recordJson = (rec) => JSON.stringify({
-	schema: SCHEMA, uid: rec.uid, ach: rec.ach, duos: rec.duos, migrated: rec.migrated, runs: rec.runs, updatedAt: rec.updatedAt, cos: rec.cos ?? null,
+	schema: SCHEMA, uid: rec.uid, ach: rec.ach, duos: rec.duos, migrated: rec.migrated, runs: rec.runs, updatedAt: rec.updatedAt, cos: rec.cos ?? null, hat: rec.hat ?? null,
 	og: rec.og ?? 0, own: rec.own ?? [], wear: rec.wear ?? emptyWear(), goal: rec.goal ?? null, paid: (rec.paid ?? []).slice(-PAID_KEEP), dly: rec.dly ?? null, gift: rec.gift ?? 0,
 });
 export const unlockedOf = (rec) => unlockedHeroes(rec.ach);
@@ -232,6 +246,11 @@ export class ProgressStore {
 		return this.players.get(uid)?.rec ?? null;
 	}
 
+	// #138: the object of a portal user is still being read; until then nothing the browser says about it is trusted.
+	reading(uid) {
+		return this.enabled && !!bitrixUid(uid) && !!this.players.get(uid)?.loading;
+	}
+
 	load(uid) {
 		const p = this.slot(uid);
 		if (p.rec) return Promise.resolve(p.rec);
@@ -294,6 +313,18 @@ export class ProgressStore {
 		if (!rec || (id !== null && (!cos || !cosmeticOwned(rec.ach, cos)))) return false;
 		if (rec.cos !== cos) {
 			rec.cos = cos;
+			this.touch(rec, playerKey(uid));
+		}
+		return true;
+	}
+
+	// #138: the chosen hat, same rules as the look.
+	setHat(uid, id) {
+		const rec = this.record(uid);
+		const hat = sanitizeHat(id);
+		if (!rec || (id !== null && (!hat || !hatOwned(rec.ach, hat)))) return false;
+		if (rec.hat !== hat) {
+			rec.hat = hat;
 			this.touch(rec, playerKey(uid));
 		}
 		return true;
@@ -454,7 +485,7 @@ export class ProgressStore {
 		}
 		const week = key.slice('leaderboard/week-'.length, -5);
 		const rows = this.boards.get(week)?.rows;
-		return rows ? JSON.stringify({ schema: SCHEMA, week, rows: Object.fromEntries(rows) }) : null;
+		return rows ? JSON.stringify({ schema: BOARD_SCHEMA, week, rows: Object.fromEntries(rows) }) : null;
 	}
 
 	write(key) {
@@ -538,13 +569,30 @@ export class ProgressStore {
 	}
 }
 
+// #138: what a session's hat message (`hat`, or the hat fields of `create`/`join`) turns into: {msg}, {err} or {msg, changed}.
+// A portal user's hat and totals come from the server object, a guest's from the browser (the same trust as the guest's
+// look). Until a portal user's object is read successfully (still reading, or the read failed) the browser is not trusted
+// either: no hat and no totals until it comes in (server.js syncHat then hands them to the room).
+export function hatMsg(store, uid, msg) {
+	const rec = uid ? store.record(uid) : null;
+	const waiting = !rec && store.enabled && !!bitrixUid(uid);
+	if (msg.t === 'hat') {
+		if (waiting) return { err: 'Прогресс ещё загружается, шапку можно будет надеть после загрузки' };
+		if (!rec) return { msg };
+		if (!store.setHat(uid, msg.id ?? null)) return { err: 'Эта шапка ещё не открыта' };
+		return { msg: { ...msg, id: rec.hat }, changed: true };
+	}
+	if (waiting) return { msg: { ...msg, hat: null, hatBase: null } };
+	return { msg: rec ? { ...msg, hat: rec.hat, hatBase: rec.ach } : { ...msg, hatBase: sanitizeAch(msg.ach) } };
+}
+
 // `prog` to a client: whether the weekly board is on and, for a portal user whose object is read, the server totals.
 // #139: the wallet goes with it: balance, bought, worn, goal, today's deal; `gift` once, right after the veteran gift.
 export function progressMsg(store, rec, now = Date.now()) {
 	const day = utcDay(now);
 	const msg = {
 		t: 'prog', board: store.enabled, srv: !!rec,
-		...(rec ? { ach: rec.ach, duos: rec.duos, mig: rec.migrated, cos: rec.cos ?? null, og: rec.og ?? 0, own: rec.own ?? [], wear: rec.wear ?? emptyWear(), goal: rec.goal ?? null, dly: rec.dly ?? null, day, deal: dealFor(day) } : {}),
+		...(rec ? { ach: rec.ach, duos: rec.duos, mig: rec.migrated, cos: rec.cos ?? null, hat: rec.hat ?? null, og: rec.og ?? 0, own: rec.own ?? [], wear: rec.wear ?? emptyWear(), goal: rec.goal ?? null, dly: rec.dly ?? null, day, deal: dealFor(day) } : {}),
 	};
 	if (rec?.giftNew) {
 		msg.gift = { n: rec.gift, runs: rec.runs };

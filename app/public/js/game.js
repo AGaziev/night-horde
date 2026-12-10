@@ -1,7 +1,7 @@
 // Client-side game state: own hero prediction, snapshot buffer with interpolation, effect events.
 import { HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, RELICS, RELIC_IDS } from '/shared/content.js';
 import { mapSpeedAt } from '/shared/maps.js';
-import { HORDE_RULESET, HORDE_ARENA, HORDE_COMBAT, HORDE_BOSS_AT, HORDE_BOSS_TYPE } from '/shared/horde-content.js';
+import { HORDE_RULESET, HORDE_ARENA, HORDE_COMBAT, HORDE_BOSS_AT, HORDE_BOSS_TYPE, hordeDownText } from '/shared/horde-content.js';
 import { MARKS } from '/shared/marks.js';
 
 // Cards that «Изгнать» accepts: plain weapons, artifacts and overclock variants (the server checks the same).
@@ -47,7 +47,7 @@ export const TR_STRIDE = 6;
 const TRAP_SNAP_LIFE = 0.3;
 
 // Player row indexes in snapshot `p`.
-export const P = { pid: 0, x: 1, y: 2, hp: 3, maxHp: 4, level: 5, xp: 6, xpNext: 7, st: 8, rev: 9, fx: 10, fy: 11, w: 12, ward: 13, heroShield: 14 };
+export const P = { pid: 0, x: 1, y: 2, hp: 3, maxHp: 4, level: 5, xp: 6, xpNext: 7, st: 8, rev: 9, fx: 10, fy: 11, w: 12, ward: 13, heroShield: 14, verb: 15 }; // #232 verb: [a, b], see server/hero-verbs.js verbRow
 
 // Own charges drive weapon behavior; a temporary Bastion gift is display-only support.
 export const wardCharges = (row, snap, tm) => (row[P.ward] | 0) + (snap?.wardGift?.get(row[P.pid]) > tm ? 1 : 0);
@@ -111,7 +111,7 @@ export class Game {
 		this.numbers = [];
 		this.particles = [];
 		// Damage numbers 'all' | 'crits' | 'off' and effects 'full' | 'lite' (Issue #11); main.js loads them from visual.js.
-		this.visual = { numbers: 'all', effects: 'full' };
+		this.visual = { numbers: 'all', effects: 'full', bubbles: 'all' };
 		this.zaps = [];
 		this.coals = []; // «Уголёк» heat jumping to a neighbour (Issue #150)
 		this.arcs = []; // blade arcs (#149) {pid, a, half, range, x, y, kind, t}
@@ -188,6 +188,7 @@ export class Game {
 		this.dashWaiting = 0;
 		this.daily = null;
 		this.clearHordeCombat();
+		this.downReport = null; // #155
 		this.snaps.length = 0;
 		this.spectate = null;
 		this.spectateTargets = EMPTY;
@@ -222,6 +223,7 @@ export class Game {
 		this.hurtFlash = 0;
 		this.dawn = null;
 		this.dawnSeen = false;
+		this.coolSeen = false; // #156: the first cooled gem of the run gets a hint
 		this.absorb = null;
 		this.lordDie = null;
 		this.hold = 0;
@@ -277,6 +279,7 @@ export class Game {
 				name: p.name || 'Игрок',
 				hero: HEROES[p.hero] ? p.hero : 'knight',
 				color: p.color || PLAYER_COLORS[i % PLAYER_COLORS.length],
+				hat: typeof p.hat === 'string' ? p.hat : null, // #138
 			});
 			if (p.pid === this.me) {
 				this.dashRequest = p.dashRequest ?? 0;
@@ -356,7 +359,7 @@ export class Game {
 		this.players.clear();
 		for (const p of list || EMPTY) {
 			if (p.role === 'director') continue;
-			this.players.set(p.pid, { pid: p.pid, name: p.name, hero: p.hero, color: p.color });
+			this.players.set(p.pid, { pid: p.pid, name: p.name, hero: p.hero, color: p.color, hat: p.hat ?? null });
 		}
 	}
 
@@ -451,6 +454,17 @@ export class Game {
 			r: Number.isFinite(msg.r) ? Math.max(0, Math.min(500, msg.r)) : 24,
 			life: Number.isFinite(msg.duration) ? Math.max(0.08, Math.min(3, msg.duration)) : 0.4, t: 0,
 		});
+	}
+	// #155: what downed this hero in the Horde. True when the snapshot already showed the down (the report came late).
+	onDownReport(msg) {
+		if (msg?.pid !== this.me) return false;
+		this.downReport = { ...hordeDownText(msg), at: performance.now() };
+		return this.latest()?.pMap.get(this.me)?.[P.st] === 1;
+	}
+	takeDownReport() {
+		const r = this.downReport;
+		this.downReport = null;
+		return r && performance.now() - r.at < 5000 ? r : null;
 	}
 	inBanner() {
 		for (const b of this.banners) if (b.t < b.life && Math.hypot(this.local.x - b.x, this.local.y - b.y) < b.r) return true;
@@ -584,6 +598,13 @@ export class Game {
 		this.syn = msg.syn | 0;
 		snap.bIdx = indexFlat(snap.b, 5);
 		snap.gIdx = indexFlat(snap.g, 4);
+		if (!this.coolSeen) {
+			for (let i = 3; i < snap.g.length; i += 4) if (snap.g[i] >= 4) {
+				this.coolSeen = true;
+				this.onEvent('gemcool');
+				break;
+			}
+		}
 		this.snaps.push(snap);
 		this.trackMarks(snap);
 		this.syncSpectate(snap);
@@ -667,16 +688,23 @@ export class Game {
 		this.markNews = [];
 		this.markPrimed = false;
 		this.markSentTm = null;
+		this.markReply = null; // #144: the latest teammate mark one can answer, {id, pid, def, until}
+		this.markRepliedId = null;
 	}
 
+	// #135: in the Horde heroes mark too (two or more of them); the director neither marks nor sees marks.
 	canMark() {
-		return this.running && this.ruleset !== HORDE_RULESET && !this.solo();
+		if (!this.running || this.isDirector()) return false;
+		if (this.ruleset !== HORDE_RULESET) return !this.solo();
+		const s = this.latest();
+		return (s ? s.p.length : this.count) >= 2;
 	}
 
 	// Marks alive at render time `tm` (server clock), for the arena, edge arrows and the radar.
 	liveMarks(tm = this.view.tm) {
 		const s = this.view.b || this.latest();
 		const out = [];
+		if (this.isDirector()) return out;
 		for (const row of s?.mk ?? EMPTY) {
 			if (!Array.isArray(row) || row.length < 6) continue;
 			const def = MARKS.list[row[1]];
@@ -711,16 +739,31 @@ export class Game {
 			const id = row[0] + ':' + row[4];
 			if (this.markSeen.has(id)) continue;
 			this.markSeen.add(id);
-			if (this.markPrimed && row[0] !== this.me && +row[4] > snap.tm) this.markNews.push({ pid: row[0], def: MARKS.list[row[1]] });
+			if (this.markPrimed && row[0] !== this.me && +row[4] > snap.tm) {
+				this.markNews.push({ pid: row[0], def: MARKS.list[row[1]] });
+				this.markReply = { id, pid: row[0], def: MARKS.list[row[1]], until: +row[4] };
+			}
 		}
 		this.markPrimed = true;
 		if (this.markSeen.size > 64) this.markSeen = new Set(snap.mk.filter(Array.isArray).map((row) => row[0] + ':' + row[4]));
 	}
 
+	// #144 wave 2b: the teammate mark to answer now — the latest one, while it lives and until answered; never for the
+	// director, the dead or the own marks.
+	replyTarget() {
+		const r = this.markReply, s = this.latest();
+		if (!r || !s || r.id === this.markRepliedId || s.tm >= r.until || !this.canMark() || !this.isAlive()) return null;
+		return r;
+	}
+
+	markReplied(id) {
+		this.markRepliedId = id;
+	}
+
 	takeMarkNews() {
 		const out = this.markNews;
 		this.markNews = [];
-		return out;
+		return this.isDirector() ? [] : out;
 	}
 
 	// Active peak at the render clock: {def, left} or null.
@@ -836,7 +879,8 @@ export class Game {
 
 	requestDash(input) {
 		if (this.myTrap()) return false; // #208: no dash out of «Капкан»
-		if (!this.running || !this.mobilityRun || this.frozen || this.offer || !this.isAlive() || this.dashWaiting || this.dashTravel || this.dashRemaining() > 0) return false;
+		// #398: an open offer does not block the dash — in solo it pauses the run (frozen), in a group the run goes on.
+		if (!this.running || !this.mobilityRun || this.frozen || !this.isAlive() || this.dashWaiting || this.dashTravel || this.dashRemaining() > 0) return false;
 		const v = input.vector(), len = Math.hypot(v.x, v.y);
 		const x = len ? v.x / len : this.local.fx, y = len ? v.y / len : this.local.fy;
 		this.dashWaiting = performance.now() + 1500;

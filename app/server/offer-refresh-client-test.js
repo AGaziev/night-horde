@@ -112,9 +112,9 @@ test('#24: an outpost reward refreshing the open Кузня card keeps revealed 
 		const focused = document.activeElement;
 		ui.setBanMode(true);
 
-		fixed(0, () => r.killEnemy(last, h)); // the ally's kill: Иней III→IV, new epoch
+		fixed(0, () => r.killEnemy(last, h)); // the ally's kill: Иней III→V, new epoch
 		const fresh = lvl();
-		assert.notEqual(fresh.offerEpoch, first.offerEpoch); assert.equal(fresh.choices[0].level, 4);
+		assert.notEqual(fresh.offerEpoch, first.offerEpoch); assert.equal(fresh.choices[0].level, 5);
 		assert.equal(ui.showOffer(fresh), false, 'a refresh is not a new draw (no legendary sound)');
 		assert.equal(box.children.filter((w) => w.classes.has('card-veil')).length, 0, 'no card is hidden again');
 		assert.ok(fresh.choices.every((_, i) => ui.cardReady(i)), 'every card stays selectable at once');
@@ -187,8 +187,9 @@ test('#24: a reroll returning the same cards and rarities without draft marks tu
 		// #151: the weapon pool shrank to 16, so the seeds that repeat the same offer changed (were 395 / 57 with Капканы).
 		// #342: from 5:00 Клинок 5 pulls Пламенный след ×3 («поздний зов»), so both seeds changed again (were 8 / 2488).
 		// #151 wave 2: Фонарь and Оберег left the weapon pool (14 weapons), the seeds changed again (were 6332 / 35675).
+		// #386: Ореол joined Стража's own weapons (×2 weight), the reroll seed changed again (was 6301).
 		seededBy(1, () => r.grantOffer(h, false, 1));
-		assert.deepEqual(h.offer.map(c => [c.id, c.rar, c.draft]), [['traps', 1, 'fit'], ['clover', 0, 'pivot'], ['coil', undefined, undefined]]);
+		assert.deepEqual(h.offer.map(c => [c.id, c.rar, c.draft]), [['orbit', 1, 'fit'], ['luck', 1, 'pivot'], ['regen', 0, undefined]]);
 
 		const { game, input, outbox, deliver } = wire(ui, Game, r, sent, 1);
 		deliver();
@@ -200,19 +201,19 @@ test('#24: a reroll returning the same cards and rarities without draft marks tu
 		r.time = 360; // 6:00
 		input.onReroll();
 		assert.equal(outbox.at(-1).t, 'reroll');
-		seededBy(6301, () => r.handle(1, outbox.at(-1)));
+		seededBy(179, () => r.handle(1, outbox.at(-1)));
 		deliver();
-		assert.deepEqual(h.offer.map(c => [c.id, c.rar, c.draft]), [['traps', 1, undefined], ['clover', 0, undefined], ['coil', undefined, undefined]],
+		assert.deepEqual(h.offer.map(c => [c.id, c.rar, c.draft]), [['orbit', 1, undefined], ['luck', 1, undefined], ['regen', 0, undefined]],
 			'same cards and rarities, the draft marks are gone');
 		assert.notEqual(game.offer.offerEpoch, first.offerEpoch);
 		assert.equal(ui.banMode, false, 'the player\'s reroll turns «Изгнать» off');
 
-		ui.onPick(0); // a click on «Капканы»
+		ui.onPick(0); // a click on «Хоровод»
 		assert.equal(outbox.at(-1).t, 'pick', 'the click picks, it does not banish');
 		r.handle(1, outbox.at(-1));
 		assert.equal(h.bans, bans, 'no ban charge spent');
-		assert.ok(!h.banned.has('weapon:traps'));
-		assert.ok(h.weapons.has('traps'));
+		assert.ok(!h.banned.has('weapon:orbit'));
+		assert.ok(h.weapons.has('orbit'));
 	} finally { restore(); }
 });
 
@@ -235,9 +236,9 @@ test('#24: a reroll rejected after an outpost reward refreshed the offer keeps r
 		input.onReroll(); // reroll@epoch1 is still on its way to the server
 		const stale = outbox.at(-1);
 		assert.equal(stale.t, 'reroll'); assert.equal(stale.offerEpoch, first.offerEpoch);
-		fixed(0, () => r.killEnemy(last, h)); // meanwhile the ally clears the last outpost: Иней III→IV, epoch 2
+		fixed(0, () => r.killEnemy(last, h)); // meanwhile the ally clears the last outpost: Иней III→V, epoch 2
 		const [bg] = deliver();
-		assert.notEqual(bg.offerEpoch, first.offerEpoch); assert.equal(bg.choices[0].level, 4); assert.equal(bg.rerolled, undefined);
+		assert.notEqual(bg.offerEpoch, first.offerEpoch); assert.equal(bg.choices[0].level, 5); assert.equal(bg.rerolled, undefined);
 		assert.equal(bg.rerolls, rerolls + 1, 'the reward adds a reroll');
 
 		r.handle(h.pid, stale);

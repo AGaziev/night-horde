@@ -1,15 +1,16 @@
 import { supportStats } from './support.js';
+import { verbReport } from './hero-verbs.js';
 import { compareDaily, dailyKey, dailyLabel } from '../public/shared/daily.js';
 // Run telemetry and a bounded archive of completed runs.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {
-	GAME_VERSION, HEROES, ENEMIES, ENEMY_TYPES, weaponDef, enemyHpScale, enemyDmgScale, REACTIONS, RARITIES, modeOf,
+	GAME_VERSION, HEROES, HERO_VERBS, ENEMIES, ENEMY_TYPES, weaponDef, enemyHpScale, enemyDmgScale, REACTIONS, RARITIES, modeOf,
 	SPECIALS, EVENTS, EVENT_INDEX, ALTAR_DEALS, MAX_WEAPONS, MAX_PASSIVES, OVERCLOCKS, WEAPONS, PASSIVES, RELICS,
 	DUOS, DUO_IDS, isRuleDuo,
 } from '../public/shared/content.js';
-import { hordeCardDef, hordeSynergies } from '../public/shared/horde-content.js';
+import { hordeCardDef, hordeHitName, hordeSynergies } from '../public/shared/horde-content.js';
 
 export const RUN_ID_RE = /^[A-Z0-9]{6}$/;
 const ID_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -47,14 +48,17 @@ const newNet = () => ({ lastInput: null, gapFrom: null, rtt: null, rttAt: null, 
 
 const r1 = (v) => Math.round(v * 10) / 10;
 const SRC_NAMES = {
+	// #232 hero verbs; perk_* — older logs.
+	...Object.fromEntries(Object.entries(HERO_VERBS).map(([id, v]) => ['verb_' + id, v.name])),
 	perk_witch: 'Эхо атаки', perk_ranger: 'Бросок на ходу', perk_smith: 'Удар молота',
 	perk_stormcaller: 'Разряд', perk_alchemist: 'Осадок', perk_spearmaiden: 'Прокол',
 	burn: 'Поджог', ember: 'Уголёк', blast: 'Взрывы', cracker: 'Хлопушки', star: 'Падающая звезда', other: 'Прочее' };
 const SPECIAL_IDS = Object.keys(SPECIALS);
 const PASSIVE_OR_WEAPON = (id) => weaponDef(id)?.name ?? PASSIVES[id]?.name ?? id;
 export const srcName = (id) => SRC_NAMES[id] ?? (id.startsWith('r_') && REACTIONS[id.slice(2)] ? `Реакция «${REACTIONS[id.slice(2)].name}»` : null) ?? weaponDef(id)?.name ?? id;
-const enemyName = (key) => {
+export const enemyName = (key) => {
 	const [type, how] = key.split(':');
+	if (type === 'horde') return hordeHitName(how); // #155: the director's weapon, not a bare «horde»
 	if (type === 'event') return EVENTS[EVENT_INDEX[how]]?.name ?? how;
 	const base = type === 'outpost' ? 'Охрана аванпоста' : type === 'caravan' ? 'Охрана каравана' : type === 'elite' ? 'Элита' : ENEMIES[type]?.name ?? type;
 	return how === 'shot' ? `${base} (выстрел)` : how === 'blast' ? `${base} (взрыв)` : how === 'dash' ? `${base} (рывок)` : how === 'wave' ? `${base} (волна)` : base;
@@ -113,6 +117,7 @@ export class RunLog {
 			ovr: { seen: 0, took: [] }, bans: [], slotsFullT: null,
 			relics: [], saves: [], // #40: relics taken (kept after a totem is spent) and totem saves [time, source]
 			net: newNet(), netMin: [], // #328: connection state and per-minute rows (see netFormat)
+			dashNo: {}, // #398: refused dash requests by reason (see dashRefusal in mobility.js)
 		});
 	}
 
@@ -139,6 +144,12 @@ export class RunLog {
 			}
 			if (late !== null && late > n.late) n.late = late;
 		}
+	}
+
+	// #398: a dash request the server turned down, by reason (offer, pause, cooldown, trap, down, dashing, late…).
+	dashRefused(h, reason) {
+		const p = this.p.get(h.pid);
+		if (p) p.dashNo[reason] = (p.dashNo[reason] ?? 0) + 1;
 	}
 
 	// #328: every server tick, frozen ones included. While the client legitimately sends no input (a pause, an own
@@ -402,6 +413,17 @@ export class RunLog {
 		this.p.get(h.pid)?.saves.push([r1(room.time), from]);
 	}
 
+	// #155: what downed this hero — the finishing source and the top three of the last `secs` seconds, by name.
+	downReport(room, h, from, secs = 5) {
+		const by = {};
+		for (const [t, k, v] of this.p.get(h.pid)?.hits ?? []) if (t >= room.time - secs) by[k] = (by[k] ?? 0) + v;
+		const top = Object.entries(by).sort((a, b) => b[1] - a[1]);
+		// The finishing source is always listed, even when it only took the last few points.
+		const keep = top.slice(0, 3);
+		if (by[from] && !keep.some(([k]) => k === from)) keep[2] = [from, by[from]];
+		return { cause: enemyName(from), sources: keep.map(([k, v]) => [enemyName(k), Math.round(v)]) };
+	}
+
 	// A down: by a hit (from hurt) or without one (v19: dropped connection, from = 'offline').
 	down(room, h, from) {
 		const p = this.p.get(h.pid);
@@ -537,11 +559,12 @@ export class RunLog {
 			const taken = Object.fromEntries(Object.entries(p.taken).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, Math.round(v)]));
 			return {
 				pid: h.pid, name: h.name, hero: h.hero, heroName: HEROES[h.hero]?.name ?? h.hero, level: h.level,
-				kills: h.kills, dmg: Math.round(h.dmg), dmgBy, support: supportStats(h), supportDamage: Math.round(h.supportDamage), taken, takenTotal: Math.round(Object.values(p.taken).reduce((s, v) => s + v, 0)),
+				kills: h.kills, dmg: Math.round(h.dmg), dmgBy, ...(h.verb ? { verb: verbReport(room, h) } : {}), support: supportStats(h), supportDamage: Math.round(h.supportDamage), taken, takenTotal: Math.round(Object.values(p.taken).reduce((s, v) => s + v, 0)),
 				downs: p.downs, ups: p.ups, minHp: Math.round(Math.max(0, p.minHp)), minHpAt: r1(p.minHpT), maxHp: h.maxHp,
 				duos: p.duos, ...(p.duoGain ? { duoGain: p.duoGain } : {}), evos: p.evos, rarity: p.rar,
 				...(room.isHorde ? {} : { ach: room.runAchievements?.(h, win) }),
-				hpByMin: p.hpMin, dpsByMin: p.dps, netByMin: p.netMin ?? [], net: netTotal(p.netMin ?? []), deaths: p.deaths, drops: p.drops ?? [], declinedNewWeapon: p.declinedW, declinedNewWeaponLonely: p.declinedLonely,
+				hpByMin: p.hpMin, dpsByMin: p.dps, netByMin: p.netMin ?? [], net: netTotal(p.netMin ?? []), deaths: p.deaths, drops: p.drops ?? [],
+				...(Object.keys(p.dashNo ?? {}).length ? { dashRefused: { ...p.dashNo } } : {}), declinedNewWeapon: p.declinedW, declinedNewWeaponLonely: p.declinedLonely,
 				build: {
 					weapons: [...h.weapons].map(([id, w]) => `${id}${w.lvl}`),
 					passives: [...h.passives].map(([id, l]) => `${id}${l}`),
@@ -596,6 +619,9 @@ export class RunLog {
 			reactions: { ...(room.reactN ?? {}) },
 			events: this.events,
 			fogXp: Math.round(this.fogXp),
+			// #156 «Хвост кометы»: xp collected from hot gems, from cooled ones, and left (swallowed by the Lord or on the ground).
+			xp: { hot: Math.round(room.xpHot ?? 0), cool: Math.round(room.xpCool ?? 0),
+				left: Math.round((room.gems ?? []).reduce((s, g) => s + g.xp, 0) * (room.xpMul ?? 1)) },
 			left: this.left,
 			finale,
 			specials: Object.fromEntries(Object.entries(this.specials).map(([id, S]) => {
@@ -667,7 +693,7 @@ function resultsCard(log, heroes, telemetry) {
 		const hit = h?.bestHit ?? [0, null, 0];
 		return {
 			pid: t.pid ?? i + 1, name: t.name, hero: t.hero, heroName: t.heroName ?? HEROES[t.hero]?.name ?? t.hero,
-			level: t.level, kills: t.kills, dmg: t.dmg, maxHp: t.maxHp,
+			level: t.level, kills: t.kills, dmg: t.dmg, maxHp: t.maxHp, verb: t.verb?.line ?? null, // #232
 			weapons: (t.dmgBy ?? []).slice(0, 8).map((d) => [d.name, d.dmg, d.pct]),
 			// #151: items carried at the end (taken ones, a spent totem too) with the active item's uses: [icon, name, uses].
 			items: (t.build?.relics ?? []).map((id) => [RELICS[id]?.icon ?? '', RELICS[id]?.name ?? id, t.uses?.[id] ?? 0]),
@@ -697,6 +723,7 @@ function resultsCard(log, heroes, telemetry) {
 		bosses: (log.bosses ?? []).map((b) => [b.name, b.at, b.sec ?? null, !!b.absorbed]),
 		// [name, at, outcome, ok]: ok is null for single-outcome events (fog), else res 1 is the good one.
 		fogXp: Math.round(log.fogXp ?? 0),
+		xp: log.xp ? [log.xp.hot, log.xp.cool, log.xp.left] : null,
 		events: (log.events ?? []).map((e) => {
 			const D = EVENTS[EVENT_INDEX[e.id]];
 			return [D?.name ?? e.id, e.at, D?.done?.[e.res] ?? '', (D?.done?.length ?? 0) < 2 ? null : e.res === 1];
@@ -762,6 +789,10 @@ export function summarize(log) {
 			const extra = [S.shots ? `выстрелов ${S.shots}` : '', S.blocked ? `щит поглотил ${S.blocked}` : ''].filter(Boolean);
 			return `${ENEMIES[id].name} (с ${mmss(S.first)}) — появилось ${S.spawned}, убито ${S.killed}, урон по игрокам ${S.dmgToPlayers}${extra.length ? ', ' + extra.join(', ') : ''}`;
 		}).join('; '));
+	}
+	if (log.xp && (log.xp.hot || log.xp.cool || log.xp.left)) {
+		const { hot, cool, left } = log.xp, all = hot + cool + left || 1, pc = (v) => Math.round((v / all) * 100);
+		out.push(`Опыт: горячим ${hot} (${pc(hot)}%), остывшим ${cool} (${pc(cool)}%), остался в ночи ${left} (${pc(left)}%)`);
 	}
 	if (log.events?.length) {
 		out.push('События: ' + log.events.map((e) => {

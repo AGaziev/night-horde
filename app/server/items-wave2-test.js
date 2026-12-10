@@ -338,7 +338,7 @@ test('Оберег: two ward duos share one shield with one refill timer; «Эх
 test('Оберег: a second ward duo in an earlier slot takes over the shield with its running recharge', () => {
 	const r = room(['ranger']);
 	const h = r.heroes.get(1);
-	h.perk.readyAt = Infinity;
+	h.verb.off = true; // #232: no hero verb or shield in the way
 	give(r, h, 'ward');
 	h.weapons = new Map([['whip', { lvl: 3, t: 0 }], ['spear', { lvl: 3, t: 0 }]]);
 	const fuse = (id, a, b) => {

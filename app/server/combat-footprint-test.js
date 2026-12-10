@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {Room} from './game.js';
 const r=new Room('HIT',()=>{});r.addPlayer(1,'P','knight');r.start();r.time=10;
-const h=r.heroes.get(1);h.x=h.y=0;h.perk.readyAt=Infinity;h.ward=0;h.hp=100;
+const h=r.heroes.get(1);h.x=h.y=0;h.verb.off=true;h.ward=0;h.hp=100;
 r.hostile=[{id:1,x:-60,y:0,vx:3600,vy:0,life:2,dmg:10}];
 r.updateHostile(1/30);assert.equal(h.hp,90,'shot crosses player within one tick');
 h.hp=100;h.iframes=0;h.x=60;h.hostilePos={x:-60,y:0};
@@ -31,7 +31,7 @@ assert.deepEqual([g.arcs[0].x,g.arcs[0].y,g.arcs[0].range,g.arcs[0].a,Math.round
 g.shotEvent(['eshot',9,0,0,600,0,1,10]);g.shotEvent(['epend',9,10.02]);assert.equal(g.hostile.get(9).end,10.02,'client never prolongs a collided hostile');
 {
  const room=new Room('BORN',()=>{});room.addPlayer(1,'P','ranger');room.start();room.time=100;
- const hero=room.heroes.get(1);hero.x=hero.y=0;hero.hp=100;hero.ward=0;hero.perk.readyAt=Infinity;
+ const hero=room.heroes.get(1);hero.x=hero.y=0;hero.hp=100;hero.ward=0;hero.verb.off=true;
  const spitter=room.spawnEnemy('spitter',[hero],1);spitter.x=-25;spitter.y=0;
  room.fireHostile(spitter,hero);const born=room.fx.findLast(e=>e[0]==='eshot');
  room.updateHostile(1/30);assert.equal(hero.hp,100,'new shot cannot travel before its advertised birth');

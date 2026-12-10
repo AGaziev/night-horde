@@ -812,6 +812,18 @@ export class Sound {
 		this.send(v, 0.7);
 	}
 
+	// #138: a hat opened — a low bell under a short rising chorus (1.2 s); someone else's hat — one quiet bell.
+	hatOpen(own = true) {
+		if (!this.ready()) return;
+		const v = this.voice('hat', own ? 0.24 : 0.1, 0, 0, own ? 1.4 : 0.8);
+		if (!v) return;
+		if (own) {
+			this.bell(v.out, v.t, 43, 1.2, 0.55);
+			[67, 71, 74, 79].forEach((m, i) => this.tone(v.out, v.t + 0.12 + i * 0.09, 'triangle', mtof(m), mtof(m), 0.7 - i * 0.08, 0.12, 0.04));
+		} else this.bell(v.out, v.t, 84, 0.6, 0.35);
+		this.send(v, 0.6);
+	}
+
 	// #144 chat bubbles: a soft two-note blip for a teammate's message (panned to the author, pitch by player), a low
 	// «hop» for a shout and a major chord for a chorus. The own message is silent.
 	chat(kind, game, pid) {
@@ -897,16 +909,17 @@ export class Sound {
 		if (!prev || !this.ready()) return;
 		// Crystals that vanished next to the own hero were picked up by us.
 		const pg = prev.g, gi = snap.gIdx;
-		let picked = 0, gold = false;
+		let picked = 0, gold = false, cooled = 0;
 		for (let i = 0; i + 4 <= pg.length; i += 4) {
 			if (gi.has(pg[i])) continue;
 			const dx = pg[i + 1] - lx, dy = pg[i + 2] - ly;
 			if (dx * dx + dy * dy < 140 * 140) {
 				picked++;
-				if (pg[i + 3] === 3) gold = true;
+				if ((pg[i + 3] & 3) === 3) gold = true;
+				if (pg[i + 3] >= 4) cooled++; // #156: tier + 4 — a cooled gem
 			}
 		}
-		if (picked) this.gem(picked, gold);
+		if (picked) this.gem(picked, gold, cooled === picked);
 
 		const pz = prev.z, z = snap.z;
 		if (z.length) {
@@ -924,15 +937,20 @@ export class Sound {
 		}
 	}
 
-	gem(n, gold) {
+	// #156: a pick of cooled gems only rings a semitone lower with a short ember crackle.
+	gem(n, gold, cooled = false) {
 		const now = this.ctx.currentTime;
 		this.gemStreak = now - this.gemLast < 0.7 ? this.gemStreak + n : 0;
 		this.gemLast = now;
 		const v = this.voice('gem', gold ? 0.16 : 0.07, 0, 0, 0.3);
 		if (!v) return;
 		const s = Math.min(this.gemStreak, 14);
-		const m = 74 + PENTA[s % 5] + 12 * Math.floor(s / 5);
+		const m = 74 + PENTA[s % 5] + 12 * Math.floor(s / 5) - (cooled ? 1 : 0);
 		this.bell(v.out, v.t, m, gold ? 0.5 : 0.18, 0.6);
+		if (cooled && now - (this.crackleLast ?? 0) > 0.15) {
+			this.crackleLast = now;
+			this.hiss(v.out, v.t, 'highpass', 2400, 0, 2, 0.05, 0.25);
+		}
 		if (gold) {
 			this.bell(v.out, v.t + 0.07, m + 7, 0.5, 0.5);
 			this.bell(v.out, v.t + 0.14, m + 12, 0.6, 0.5);

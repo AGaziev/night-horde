@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';import{test}from'node:test';import{Room}from'./game.js';
 const dt=1/30;
-function room(){const r=new Room('COOP',()=>{});r.addPlayer(1,'Target','witch');r.addPlayer(2,'Ally','witch');r.start();r.spawn=()=>{};r.breakAround=()=>{};r.events.next=Infinity;for(const h of r.heroes.values()){Object.assign(h,{x:0,y:0,hp:100,maxHp:100,iframes:0,ward:0});h.weapons.clear();h.perk.readyAt=Infinity;}return r;}
+function room(){const r=new Room('COOP',()=>{});r.addPlayer(1,'Target','witch');r.addPlayer(2,'Ally','witch');r.start();r.spawn=()=>{};r.breakAround=()=>{};r.events.next=Infinity;for(const h of r.heroes.values()){Object.assign(h,{x:0,y:0,hp:100,maxHp:100,iframes:0,ward:0});h.weapons.clear();h.verb.off=true;}return r;}
 function dash(r,h){r.handle(h.pid,{t:'dash',x:1,y:0,run:r.runLog.id,request:1,expiresAt:Date.now()+1500});}
 for(const distance of [500,700,1000])for(const movingAlly of[false,true])test(`main45 stationary target uses swept collision, remote dash${movingAlly}/${distance}`,()=>{
  const r=room(),h=r.heroes.get(1),a=r.heroes.get(2);a.x=distance;if(movingAlly)dash(r,a);

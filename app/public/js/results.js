@@ -128,6 +128,18 @@ function groupBlock(c) {
 	// #229: the same clock as the results header (rounded down, capped by the run length).
 	const len = c.len || modeOf(c.mode).seconds;
 	bigTile(box, runClock(c.time || 0, len), `из ${runClock(len)}`);
+	// #156 «Хвост кометы»: how the xp came in — picked up hot, crawled in cooled, or left to the night.
+	if (c.xp) {
+		const [hot, cool, left] = c.xp, all = hot + cool + left;
+		if (all > 0) {
+			const pc = (v) => Math.round((v / all) * 100);
+			const note = el('p', 'res-note res-xp', `Опыт: горячим ${pc(hot)}% · остывшим ${pc(cool)}% · остался в ночи ${pc(left)}%`);
+			note.title = 'Кристалл, который 8 секунд никто не подобрал, остывает и сам ползёт к ближайшему герою. «Остался в ночи» — опыт, который лежал на земле в конце забега.';
+			const wrap = el('div', 'res-group-wrap');
+			wrap.append(box, note);
+			return wrap;
+		}
+	}
 	return box;
 }
 
@@ -238,6 +250,8 @@ function renderPlayer(box, p, color, opts = {}) {
 	box.appendChild(el('p', 'res-note res-evo', evos.length ? `★ Эволюции за забег: ${evos.join(', ')}`
 		: '★ Эволюций за забег не было: оружие 5 ур. + его артефакт дают эволюцию.'));
 
+	// #232: the hero's verb in numbers.
+	if (p.verb) box.appendChild(el('p', 'res-note res-verb', `★ ${p.verb}`));
 	const ws = sec('Урон по оружию');
 	const max = Math.max(1, ...p.weapons.map((w) => w[1]));
 	p.weapons.forEach(([name, dmg, pct], i) => {
@@ -384,6 +398,7 @@ export function resultsText(c) {
 	for (const p of c.players) {
 		const top = p.weapons[0] ? `, лучшее — ${p.weapons[0][0]} ${Math.round(p.weapons[0][2])}%` : '';
 		out.push(`${p.name} (${p.heroName}, ур. ${p.level}): убийств ${fmtNum(p.kills)}, урон ${fmtNum(p.dmg)}${top}; падал ${p.downs}, поднимали ${p.lifted}, поднял ${p.revives}`);
+		if (p.verb) out.push(`  ${p.verb}`);
 	}
 	if (c.id) out.push('', `Лог #${c.id}`);
 	return out.join('\n');

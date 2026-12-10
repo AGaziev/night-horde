@@ -11,7 +11,7 @@ function room(horde = true) {
 	r.addPlayer(2, 'Recipient', 'ranger'); r.addPlayer(3, 'Bastion', 'ranger');
 	assert.equal(r.start(), true);
 	r.time = 100; r.enemies = [];
-	for (const h of r.heroes.values()) { h.weapons.clear(); h.x = h.y = 0; h.perk.readyAt = Infinity; }
+	for (const h of r.heroes.values()) { h.weapons.clear(); h.x = h.y = 0; h.verb.off = true; }
 	return r;
 }
 

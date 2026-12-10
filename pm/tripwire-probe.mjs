@@ -52,7 +52,7 @@ function run(weapons, scenario, seed) {
 		const h = r.heroes.get(1);
 		h.weapons = new Map(weapons.map(([id, lvl]) => [id, { lvl, t: 0.2 }]));
 		h.passives = new Map();
-		h.perk.readyAt = Infinity;
+		h.verb.off = true;
 		h.hp = h.maxHp = h.baseHp = 1e9;
 		r.recalcMods(h);
 		h.x = h.y = 0;

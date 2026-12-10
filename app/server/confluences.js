@@ -3,12 +3,13 @@ export function castConfluence(room, h, L, src, effect) {
   const damage = L.dmg * h.mods.dmgMul;
   if (effect === 'sonicShield') return room.tuningWave(h, L, damage, src);
   const range = (L.range ?? L.radius) * h.mods.areaMul;
-  const center = room.densestPoints(h, 1, range)[0];
+  // #168: a focus duo turns its beam or wave on a boss in reach — control does not hold him, so the main strike goes there;
+  // otherwise it aims at the densest group as before.
+  const aim = L.focusMul && effect !== 'shockBeam' ? room.focusEnemy(h.x,h.y,range) : null;
+  const center = aim?.boss ? aim : room.densestPoints(h, 1, range)[0];
   if (!center) return false;
   if (effect.endsWith('Beam')) {
-    const angle = Math.atan2(center.y-h.y,center.x-h.x), seen = new Set();
-    // Spend the focused damage once, leaving side beams and every chain at their own budget.
-    const focus=L.focusMul ? room.nearestEnemies(center.x,center.y,1,range)[0] : null;
+    const angle = Math.atan2(center.y-h.y,center.x-h.x), seen = new Set(), hits = [];
     const nearby = room.grid.query(h.x,h.y,range+80,[]);
     const spread = [-0.34,0,0.34];
     for (let i=0;i<Math.min(2,h.mods.amount);i++) spread.push(i ? 0.6 : -0.6);
@@ -19,24 +20,37 @@ export function castConfluence(room, h, L, src, effect) {
         if(e.dead||seen.has(e))continue;
         const x=e.x-h.x,y=e.y-h.y,along=x*dx+y*dy;
         if(along<0||along>range||Math.abs(x*dy-y*dx)>L.width*h.mods.areaMul+e.r)continue;
-        seen.add(e);room.hurtEnemy(e,damage*(e===focus ? L.focusMul : 1),h,src);
-        if(e.dead)continue;
-        if(effect==='resonanceBeam'){e.resonanceT=room.time+L.dur*h.mods.durMul;e.resonancePower=1.3;e.resonanceWeapon=src.weapon;}
-        if(effect==='markBeam' && (!(e.markT>room.time)||e.markMul<=L.mark)){
-          e.markMul=L.mark;e.markT=room.time+L.dur*h.mods.durMul;e.markOwner=h;
-        }
-        if(effect==='shockBeam')room.strikeAt(h,e,damage*0.35,L.chain,src);
+        seen.add(e);hits.push(e);
       }
+    }
+    // Spend the focused damage once, leaving side beams and every chain at their own budget. Дуговой лазер keeps its
+    // nearest target; #168 control beams pick the focus among the enemies the beams actually reach.
+    const focus=!L.focusMul ? null : effect==='shockBeam' ? room.nearestEnemies(center.x,center.y,1,range)[0] : pickFocus(hits,center);
+    for(const e of hits) {
+      if(e.dead)continue;
+      room.hurtEnemy(e,damage*(e===focus ? L.focusMul : 1),h,src);
+      if(e.dead)continue;
+      if(effect==='resonanceBeam'){e.resonanceT=room.time+L.dur*h.mods.durMul;e.resonancePower=1.3;e.resonanceWeapon=src.weapon;}
+      if(effect==='markBeam' && (!(e.markT>room.time)||e.markMul<=L.mark)){
+        e.markMul=L.mark;e.markT=room.time+L.dur*h.mods.durMul;e.markOwner=h;
+      }
+      if(effect==='shockBeam')room.strikeAt(h,e,damage*0.35,L.chain,src);
     }
     return true;
   }
   if(effect==='choirWave') {
-    const a=Math.atan2(center.y-h.y,center.x-h.x);
-    const wave={id:room.nextId++,owner:h,x:h.x,y:h.y,dx:Math.cos(a),dy:Math.sin(a),distance:0,range,
-      width:L.radius*h.mods.areaMul,speed:420,dmg:damage,src,hit:new Set(),slow:0.45,
+    const a=Math.atan2(center.y-h.y,center.x-h.x),dx=Math.cos(a),dy=Math.sin(a),width=L.radius*h.mods.areaMul;
+    // #168: the focus is chosen among the enemies standing in the wave's corridor at the cast.
+    const reach=L.focusMul ? room.grid.query(h.x,h.y,range+80,[]).filter((e)=>{
+      const x=e.x-h.x,y=e.y-h.y,along=x*dx+y*dy;
+      return !e.dead&&along>=-e.r&&along<=range+e.r&&Math.abs(x*dy-y*dx)<=width+e.r;
+    }) : [];
+    const wave={id:room.nextId++,owner:h,x:h.x,y:h.y,dx,dy,distance:0,range,
+      width,speed:420,dmg:damage,src,hit:new Set(),slow:0.45,
+      focus:L.focusMul?pickFocus(reach,center):null,focusMul:L.focusMul??1,
       dur:L.dur*h.mods.durMul,freeze:L.freeze*h.mods.ctrlMul*h.mods.durMul,resonance:1.4};
     room.coldWaves.push(wave);
-    room.fx.push(['coldwave',Math.round(h.x),Math.round(h.y),a,Math.round(range),Math.round(L.radius*h.mods.areaMul),420,wave.id]);
+    room.fx.push(['coldwave',Math.round(h.x),Math.round(h.y),a,Math.round(range),Math.round(width),420,wave.id]);
     return true;
   }
   const radius=L.radius*h.mods.areaMul;
@@ -55,4 +69,14 @@ export function castConfluence(room, h, L, src, effect) {
     room.addPatch(h,center.x,center.y,radius,L.dur*h.mods.durMul,damage,L.tick,src,L.burn,'inferno',5,{burnDur:4});
   }
   return true;
+}
+
+// #168 «фокус»: a boss among the reachable enemies first (control does not hold him), otherwise the one nearest to the aim.
+function pickFocus(reach,center) {
+  let best=null,bd=Infinity;
+  for(const e of reach) {
+    const d=(e.x-center.x)**2+(e.y-center.y)**2-(e.boss ? 1e12 : 0);
+    if(d<bd){bd=d;best=e;}
+  }
+  return best;
 }

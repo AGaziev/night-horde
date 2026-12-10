@@ -18,7 +18,7 @@ function reactionScene({ kind = 'shatter', marked = true, local = false, sameOwn
 		r.start(); r.time = 100; r.enemies.length = 0; r.synergy = 0;
 		const [a, b, c] = [...r.heroes.values()];
 		for (const h of [a, b, c]) {
-			h.x = h.y = 0; h.perk.readyAt = Infinity;
+			h.x = h.y = 0; h.verb.off = true;
 			h.weapons = new Map([['lantern', { lvl: 1, t: 0 }]]);
 		}
 		function enemy(type, x, y, hp) {

@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {Room} from './game.js';
 import {REVIVE_SECONDS} from '../public/shared/content.js';
 const dt=1/30;
-function arena(){const r=new Room('TOI',()=>{});r.addPlayer(1,'P','ranger');r.start();r.time=100;r.enemies=[];const h=r.heroes.get(1);h.x=h.y=0;h.hp=h.maxHp=100;h.weapons.clear();h.perk.readyAt=Infinity;h.iframes=0;return {r,h};}
+function arena(){const r=new Room('TOI',()=>{});r.addPlayer(1,'P','ranger');r.start();r.time=100;r.enemies=[];const h=r.heroes.get(1);h.x=h.y=0;h.hp=h.maxHp=100;h.weapons.clear();h.verb.off=true;h.iframes=0;return {r,h};}
 function shot(r,id,entry,dmg=10,life=1){const radius=21;return {id,x:-radius-600*entry,y:0,vx:600,vy:0,life,dmg,from:'test'};}
 function step(r,h){r.time+=dt;r.updateHostile(dt);r.rebuildGrid();r.updatePlayers(dt,[h]);}
 for(const protection of [dt,.015])test('CEO45.1 swept hit uses existing protection at entry '+protection,()=>{
@@ -34,7 +34,7 @@ test('CEO45.1 actual Room tick respects a partial revive protection grant and ph
  h.iframes=0;r.hostile=[shot(r,3,.02,25),shot(r,2,.005,7)];r.tick(dt);assert.equal(h.hp,93,'real tick orders contacts before weapon/body phases');
 });
 test('CEO45.1 real revive plus 44 actual ticks protects a swept entry before expiry',()=>{
- const r=new Room('REV',()=>{});r.addPlayer(1,'Revived','ranger');r.addPlayer(2,'Helper','ranger');r.start();r.time=1;const [h,helper]=r.heroes.values();for(const p of [h,helper]){p.x=p.y=0;p.weapons.clear();p.perk.readyAt=Infinity;}
+ const r=new Room('REV',()=>{});r.addPlayer(1,'Revived','ranger');r.addPlayer(2,'Helper','ranger');r.start();r.time=1;const [h,helper]=r.heroes.values();for(const p of [h,helper]){p.x=p.y=0;p.weapons.clear();p.verb.off=true;}
  r.hurtPlayer(h,1e6);assert.equal(h.st,1);r.updateRevive(REVIVE_SECONDS);assert.equal(h.st,0);assert.equal(helper.revives,1);helper.x=1000;
  for(let i=0;i<44;i++)r.tick(dt);assert.ok(Math.abs(h.iframes-dt)<1e-8);const hp=h.hp;
  r.hostile=[shot(r,1,.005,20)];r.tick(dt);assert.equal(h.hp,hp,'44-tick revive protection is live at the visible contact time');
@@ -44,8 +44,8 @@ test('CEO45.1 body at the preceding endpoint protects the following projectile',
  r.hostile=[shot(r,1,.005,20)];r.tick(dt);assert.equal(h.hp,88);
 });
 test('CEO45.1 chronological contacts trigger innate shield once',()=>{
- const {r,h}=arena();h.hero='knight';h.perk.readyAt=0;r.hostile=[shot(r,2,.022,20),shot(r,1,.005,7)];r.tick(dt);assert.equal(h.hp,100);assert.ok(h.perk.readyAt>r.time);// Actual perk state, no mocked damage callback.
- const ready=h.perk.readyAt;r.hostile=[shot(r,3,.005,20)];r.tick(dt);assert.equal(h.perk.readyAt,ready,'protected subsequent contact cannot trigger the perk again');assert.equal(h.hp,100);
+ const {r,h}=arena();h.hero='knight';h.verb.off=false;h.verb.shield=1;r.hostile=[shot(r,2,.022,20),shot(r,1,.005,7)];r.tick(dt);assert.equal(h.hp,100);assert.ok(h.verb.shield<1);// Actual perk state, no mocked damage callback.
+ const ready=h.verb.shield;r.hostile=[shot(r,3,.005,20)];r.tick(dt);assert.ok(h.verb.shield>=ready&&h.verb.shield<1,'protected subsequent contact cannot trigger the shield again (it only keeps charging)');assert.equal(h.hp,100);
 });
 for(const life of [1,0,-1])test('CEO45.1 newborn zero-travel birth overlap, life '+life,()=>{
  const {r,h}=arena();r.hostile=[{id:1,x:0,y:0,vx:600,vy:0,life,dmg:20,bornAt:r.time+dt}];r.tick(dt);assert.equal(h.hp,life>0?80:100,'birth endpoint is a contact only while alive');

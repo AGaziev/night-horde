@@ -1,0 +1,153 @@
+{
+  "checks": [
+    {
+      "name": "Horde run with the director apart",
+      "ok": true
+    },
+    {
+      "name": "heroes see the command row (desktop and phone)",
+      "ok": true,
+      "detail": {
+        "p1": {
+          "hidden": false,
+          "n": 3,
+          "w": [
+            52,
+            52,
+            52
+          ],
+          "overDash": false,
+          "overMap": false,
+          "overlaps": [],
+          "inside": true
+        },
+        "p2": {
+          "hidden": false,
+          "n": 3,
+          "w": [
+            52,
+            52,
+            52
+          ],
+          "overDash": false,
+          "overMap": false,
+          "overlaps": [],
+          "inside": true
+        }
+      }
+    },
+    {
+      "name": "director has no command row",
+      "ok": true,
+      "detail": {
+        "hidden": true,
+        "n": 3,
+        "w": [
+          0,
+          0,
+          0
+        ],
+        "overDash": false,
+        "overMap": false,
+        "overlaps": [],
+        "inside": true
+      }
+    },
+    {
+      "name": "desktop hero: row inside, clear of dash, radar and other HUD",
+      "ok": true,
+      "detail": {
+        "hidden": false,
+        "n": 3,
+        "w": [
+          52,
+          52,
+          52
+        ],
+        "overDash": false,
+        "overMap": false,
+        "overlaps": [],
+        "inside": true
+      }
+    },
+    {
+      "name": "phone hero 320×568: targets ≥ 44 px, inside, clear of dash, radar and other HUD",
+      "ok": true,
+      "detail": {
+        "hidden": false,
+        "n": 3,
+        "w": [
+          52,
+          52,
+          52
+        ],
+        "overDash": false,
+        "overMap": false,
+        "overlaps": [],
+        "inside": true
+      }
+    },
+    {
+      "name": "H2 sees H1’s «Нужна помощь»",
+      "ok": true,
+      "detail": [
+        {
+          "pid": 2,
+          "id": "help"
+        }
+      ]
+    },
+    {
+      "name": "server holds both hero marks",
+      "ok": true,
+      "detail": [
+        {
+          "name": "Анна",
+          "kind": 1
+        },
+        {
+          "name": "Боб",
+          "kind": 2
+        }
+      ]
+    },
+    {
+      "name": "H1 hears H2’s command",
+      "ok": true,
+      "detail": "Боб: Собираемся"
+    },
+    {
+      "name": "director cannot place a mark",
+      "ok": true,
+      "detail": [
+        {
+          "name": "Анна",
+          "kind": 1
+        },
+        {
+          "name": "Боб",
+          "kind": 2
+        }
+      ]
+    },
+    {
+      "name": "director receives no mk on the wire; heroes do",
+      "ok": true,
+      "detail": {
+        "dWire": 0,
+        "hWire": 6
+      }
+    },
+    {
+      "name": "director draws no marks",
+      "ok": true
+    },
+    {
+      "name": "no page errors",
+      "ok": true,
+      "detail": []
+    }
+  ],
+  "head": "5a131a8287d28a610b5814f343c08fb57f17869d",
+  "node": "v24.18.0"
+}

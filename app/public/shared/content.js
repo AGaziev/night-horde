@@ -3,7 +3,7 @@ export { DASH, clipDash, dashBounds } from './mobility.js';
 import { CONFLUENCES } from './confluences.js';
 
 // The one place for the game version: run logs, summaries and /api/runs read it. Bump on every release.
-export const GAME_VERSION = 'v53';
+export const GAME_VERSION = 'v56';
 export const TICK_HZ = 30;
 export const SNAPSHOT_HZ = 10;
 export const POS_HZ = 15;
@@ -61,19 +61,60 @@ export const xpForNext = (level, players = 1) => Math.round((5 + (level - 1) * 8
 // Player colors by join order.
 export const PLAYER_COLORS = ['#4fc3f7', '#ff8a65', '#aed581', '#ba68c8', '#ffd54f', '#4db6ac', '#f06292', '#90a4ae'];
 
-export const HERO_PERKS = {
-	knight: { name: 'Щит', desc: 'Раз в 20 с щит поглощает один удар.', cooldown: 20 },
-	witch: { name: 'Эхо атаки', desc: 'Раз в 8 с повторяет атаку с 60% урона и её эффектами.', cooldown: 8, damage: 0.6 },
-	ranger: { name: 'Бросок на ходу', desc: 'На бегу раз в 3 с бросает клинок в преследователя или ближайшего врага.', cooldown: 3 },
-	smith: { name: 'Удар молота', desc: 'Серия попаданий вызывает удар молотом. Разное оружие набирает серию быстрее.', cooldown: 4 },
-	stormcaller: { name: 'Разряд', desc: 'Раз в 6 с отмечает врага. Следующее попадание выпускает молнию из цели.', cooldown: 6 },
-	alchemist: { name: 'Осадок', desc: 'Раз в 6 с попадание оставляет лужу сырости. Она перенимает холод или горение атаки.', cooldown: 6 },
-	spearmaiden: { name: 'Прокол', desc: 'Раз в 6 с попадание пробивает линию врагов через цель.', cooldown: 6 },
-	herald: { name: 'Целительный звон', desc: 'Попадание раз в 15 с лечит вас на 6 и одного союзника рядом на 12.', cooldown: 15, self: 6, ally: 12, range: 145 },
+// #232: every hero has one verb — a mechanic that changes where to stand and how to move. It charges only from hits of
+// the hero's own weapons: `family` (#386: exactly three WEAPONS), `items` (item attacks: Оберег, Фонарь, Камертон) and
+// every duo or evolution with an own part. Own weapon cards (family only) weigh ×2, the first own weapon of a run comes
+// at least «Редкая», cards carry the hero's badge.
+// Logic: server/hero-verbs.js. `line` — one line for the lobby and the start hint; `desc` — the full rule.
+export const HERO_VERBS = {
+	knight: {
+		name: 'Рубеж', line: 'Стой — и кольцо держит отряд', family: ['whip', 'orbit', 'aura'], items: ['ward'],
+		desc: 'Постоял 0,5 с — стойка: Клинок бьёт и за спину, союзники в кольце 120 получают −10% урона, враги отлетают от кольца, щит заряжается за 8 с вместо 20. 12 родных попаданий в стойке — «Удар у ворот».',
+		stanceAfter: 0.5, stanceHold: 0.6, stanceBack: 105, radius: 120, allyDr: 0.1, dup: 0.6, knock: 40, knockCd: 1,
+		shield: 20, shieldStance: 8, firm: 12, wave: { r: 160, dmg: 30, perLevel: 3, kb: 60 },
+	},
+	witch: {
+		name: 'Отзвук', line: 'Кружи — двойник бьёт с фланга', family: ['bolt', 'prism', 'bomb'], items: ['lantern'],
+		desc: 'За Ведьмой идёт двойник — её место 1,5 с назад. Родное оружие он повторяет из своей точки с 20% урона. Рывок оставляет двойника на месте старта на 2,5 с.',
+		delay: 1.5, damage: 0.2, dashHold: 2.5,
+	},
+	ranger: {
+		name: 'Гон', line: 'Беги — и ловушки лягут на след', family: ['knives', 'sickle', 'traps'],
+		desc: 'Бег заполняет шкалу гона, стоянка дольше 0,3 с её опустошает. На полном гоне родное оружие перезаряжается на 10% быстрее, раз в 1 с летит веер ножей в преследователей, капканы ложатся на ваш след. Рывок на полном гоне роняет капкан.',
+		gain: 20, decay: 50, still: 0.3, full: 100, cdMul: 0.9, knifeCd: 1, fan: 3, trailTraps: 3, trailWindow: 8,
+	},
+	spearmaiden: {
+		name: 'Таранный рывок', line: 'Врывайся в строй — рывок бьёт копьём', family: ['spear', 'prism', 'whip'],
+		desc: 'Рывок — удар копьём по линии 260: урон растёт за каждого пронзённого, враги отлетают в стороны. Каждый пронзённый снимает 0,7 с с перезарядки рывка (не меньше 4 с), родной удар по 3+ врагам — ещё 1,5 с.',
+		reach: 260, width: 26, dmg: 44, perLevel: 1.5, ram: 0.4, maxRam: 6, kb: 50, refund: 0.7, floor: 4, pierceRefund: 1.5, pierceHits: 3,
+	},
+	stormcaller: {
+		name: 'Сеть', line: 'Развесь заряды — замкни сеть рывком', family: ['lightning', 'bolt', 'flask'],
+		desc: 'Родные попадания вешают заряд на 3 с (до 8 врагов). Заряженные ближе 220 соединены дугой, которая раз в 0,5 с бьёт оба конца. Рывок замыкает сеть: все заряды разряжаются разом.',
+		dur: 3, max: 8, link: 220, tick: 0.5, arc: 4, arcPerLevel: 0.6, burst: 20, burstPer: 4, burstPerLevel: 1,
+	},
+	herald: {
+		name: 'Колокол', line: 'Раскачай колокол — и ударь сполох рывком', family: ['aura', 'frost', 'lightning'], items: ['tuning', 'ward', 'lantern'],
+		desc: 'Родные удары раскачивают колокол. Полный колокол и рывок — сполох: союзники рядом лечатся и 4 с перезаряжаются на 10% быстрее, враги вплотную оглушены. Не позвонили за 6 с — колокол бьёт сам вполсилы.',
+		max: 40, enemyCd: 0.5, heal: 4, healPerLevel: 0.4, haste: 0.9, hasteDur: 4, allyR: 260, stunR: 140, stun: 0.35, auto: 6, autoMul: 0.5,
+	},
+	smith: {
+		name: 'Горн', line: 'Держи толпу — и перекуй своё оружие', family: ['orbit', 'bomb', 'trail'],
+		desc: 'Враги рядом, задетые родным оружием, и полученные удары раскаляют горн. Полный жар — удар наковальни с оглушением и перековка: следующая карточка родного оружия на ступень редкости выше.',
+		heatR: 200, perEnemy: 6, cap: 30, perHit: 8, full: 100, recent: 1.5, anvil: { r: 160, dmg: 34, perLevel: 3.5, stun: 0.6 },
+	},
+	alchemist: {
+		name: 'Полевая лаборатория', line: 'Готовь поле — лужи принимают стихию', family: ['flask', 'frost', 'trail'],
+		desc: 'Родные лужи живут на 80% дольше, замедляют врагов на 35% и окрашиваются стихией попавшего в них удара любого союзника: огонь поджигает, холод замедляет до 55%, молния проводит разряд. Рывок разливает склянку вдоль пути. Следы оружия и облака Кадила лабораторией не становятся, но облака Кадила замедляют врагов на 35%. Не больше 8 луж.',
+		life: 1.8, cap: 8, slow: 0.35, coldSlow: 0.55, dashStep: 60, dashLife: 1.8, dashR: 42,
+	},
 };
 
+// Lobby and story cards read the verb as the hero's ability.
+export const HERO_PERKS = Object.fromEntries(Object.entries(HERO_VERBS).map(([id, v]) => [id, { name: v.name, desc: v.desc }]));
+
 export const HEROES = {
-	knight: { name: 'Страж', desc: 'Крепкий воин с клинком', hp: 140, speed: 150, weapon: 'whip', color: '#90caf9' },
+	knight: { name: 'Страж', desc: 'Крепкий воин с клинком', hp: 150, speed: 145, weapon: 'whip', color: '#90caf9' },
 	witch: { name: 'Ведьма', desc: 'Самонаводящиеся искры', hp: 100, speed: 160, weapon: 'bolt', color: '#ce93d8' },
 	ranger: { name: 'Следопыт', desc: 'Быстрый, метает ножи', hp: 110, speed: 175, weapon: 'knives', color: '#a5d6a7' },
 	herald: {
@@ -81,16 +122,14 @@ export const HEROES = {
 	},
 	smith: {
 		name: 'Кузнец', desc: 'Танк с кружащими молотами', hp: 170, speed: 135, weapon: 'orbit', color: '#ffab91',
-		trait: { dmgTaken: 0.8, taunt: 250 }, traitDesc: '−20% урона; враги ближе 250 идут на него',
+		trait: { dmgTaken: 0.9, taunt: 250 }, traitDesc: '−10% урона; враги ближе 250 идут на него',
 		orbitSkin: 'hammer',
 	},
 	stormcaller: {
 		name: 'Заклинательница бурь', desc: 'Хрупкая, бьёт молниями', hp: 90, speed: 160, weapon: 'lightning', color: '#80deea',
-		trait: { chainBonus: 1 }, traitDesc: 'Молния перескакивает на 1 цель больше',
 	},
 	alchemist: {
 		name: 'Алхимик', desc: 'Контроль толпы зельями', hp: 110, speed: 155, weapon: 'flask', color: '#e6ee9c',
-		trait: { puddleSlow: 0.35 }, traitDesc: 'Лужи замедляют врагов на 35%',
 	},
 	spearmaiden: {
 		name: 'Копейщица', desc: 'Прошивает строй копьём', hp: 150, speed: 150, weapon: 'spear', color: '#ef9a9a',
@@ -325,17 +364,26 @@ export const UNLOCKS = {
 	ranger: { stat: 'knifeKills', agg: 'sum', need: 600, text: 'Убейте врагов ножами' },
 	spearmaiden: { stat: 'bosses', agg: 'sum', need: 5, text: 'Одолейте боссов' },
 };
-export const ACH_STATS = ['wins', 'knightBest', 'revives', 'knifeKills', 'bosses', 'lords'];
-export const unlockAgg = (stat) => Object.values(UNLOCKS).find((u) => u.stat === stat)?.agg ?? 'sum';
+// #138 hats: lordHeroes — bit per hero (HEROES order) that slew the Lord, lordDmg — damage to the Lord (capped per run),
+// cleanNight — best «Полная ночь» won as 1000 − damage taken, packFlawless — flawless group nights, kills — all kills.
+export const ACH_STATS = ['wins', 'knightBest', 'revives', 'knifeKills', 'bosses', 'lords', 'lordHeroes', 'lordDmg', 'cleanNight', 'packFlawless', 'kills'];
+const ACH_AGG = { lordHeroes: 'or', cleanNight: 'max' };
+export const unlockAgg = (stat) => ACH_AGG[stat] ?? Object.values(UNLOCKS).find((u) => u.stat === stat)?.agg ?? 'sum';
 // Adds one run's stats to the stored totals (both plain objects); returns a new object.
 export function mergeAchStats(total, run) {
 	const out = {};
 	for (const k of ACH_STATS) {
 		const a = Math.max(0, +total?.[k] || 0), b = Math.max(0, +run?.[k] || 0);
-		out[k] = unlockAgg(k) === 'max' ? Math.max(a, b) : a + b;
+		const agg = unlockAgg(k);
+		out[k] = agg === 'max' ? Math.max(a, b) : agg === 'or' ? (a | b) >>> 0 : a + b;
 	}
 	return out;
 }
+// Bit of a hero in `lordHeroes`.
+export const heroBit = (heroId) => {
+	const i = Object.keys(HEROES).indexOf(heroId);
+	return i < 0 ? 0 : 2 ** i;
+};
 // Hero ids open for these totals (start heroes first, in HEROES order).
 export const unlockedHeroes = (stats) => Object.keys(HEROES).filter((id) => START_HEROES.includes(id) || (UNLOCKS[id] && (+stats?.[UNLOCKS[id].stat] || 0) >= UNLOCKS[id].need));
 // «Поднимите союзников: 3/10», «Продержитесь 5:00 Стражем: 3:12/5:00».
@@ -567,7 +615,7 @@ export const PASSIVES = {
 	haste: { name: 'Спешка', icon: '⏱', desc: '−8% перезарядки', tpl: '−{v}% перезарядки', stat: 'cdMul', perLevel: -0.08 },
 	vigor: { name: 'Крепость', icon: '❤', desc: '+20 к макс. здоровью', tpl: '+{v} к макс. здоровью', stat: 'maxHp', perLevel: 20 },
 	swift: { name: 'Лёгкость', icon: '👟', desc: '+8% скорости', tpl: '+{v}% скорости', stat: 'speedMul', perLevel: 0.08 },
-	magnet: { name: 'Магнит', icon: '🧲', desc: '+30% радиуса сбора', tpl: '+{v}% радиуса сбора', stat: 'magnetMul', perLevel: 0.30 },
+	magnet: { name: 'Магнит', icon: '🧲', desc: '+30% радиуса сбора, остывшие кристаллы ползут быстрее', tpl: '+{v}% радиуса сбора, остывшие кристаллы ползут быстрее', stat: 'magnetMul', perLevel: 0.30 },
 	area: { name: 'Размах', icon: '⬤', desc: '+10% площади оружия', tpl: '+{v}% площади оружия', stat: 'areaMul', perLevel: 0.10 },
 	regen: { name: 'Восстановление', icon: '✚', desc: '+0.5 здоровья в секунду', tpl: '+{v} здоровья в секунду', stat: 'regen', perLevel: 0.5 },
 	crit: { name: 'Острота', icon: '✧', desc: '+6% шанс крита (×2 урона)', tpl: '+{v}% шанс крита (×2 урона)', stat: 'critChance', perLevel: 0.06 },
@@ -738,6 +786,11 @@ export function passiveDesc(id, v) {
 export const EMBER = { dur: 3, fireMul: 1.5, jumpFrac: 0.8, jumpR: 110, minJump: 2, maxJumps: 40, hotFrac: 0.35, boltMul: 1.5 };
 export const BASE_MAGNET = 60;
 export const GEM_PULL_SPEED = 420;
+// #156 «Хвост кометы»: a gem left `after` s outside every magnet cools once (xp × mul, now 1: no discount; a gold one × goldMul) and crawls to
+// the nearest living hero within `reach` px at speed + magnetSpeed × «Магнит» level px/s, through enemies. Heroes run
+// 135–175 px/s, so a straight run outpaces the tail and a kite in circles collects it. Off from the finale prelude on
+// (the gems left stay on the arena for the fight with the Lord) and in «Орда». The snapshot sends a cooled gem as tier + 4.
+export const GEM_COOL = { after: 8, mul: 1, goldMul: 1, speed: 110, magnetSpeed: 20, reach: 1400 };
 
 export const ENEMIES = {
 	bat: { name: 'Тень', hp: 6, speed: 110, dmg: 5, r: 10, xp: 1, color: '#7e57c2' },
@@ -1087,11 +1140,11 @@ export const DUOS = {
 	},
 	minefield: {
 		name: 'Минное поле', icon: '◈', parts: ['bomb', 'traps'], tags: ['fire', 'aoe', 'trap'],
-		desc: 'Капканы становятся минами, которые перезаряжаются',
+		desc: 'Капканы становятся перезаряжаемыми минами; босс на мине получает втрое, а кто обходит мины — ничего',
 		levels: [
-			{ dmg: 68, cd: 1.6, max: 5, radius: 80, kb: 0, recharge: 6, trigger: 26 },
-			{ dmg: 92, cd: 1.4, max: 6, radius: 90, kb: 0, recharge: 6, trigger: 28 },
-			{ dmg: 160, cd: 1.2, max: 8, radius: 100, kb: 0, recharge: 6, trigger: 30 },
+			{ dmg: 68, cd: 1.6, max: 5, radius: 80, kb: 0, recharge: 6, trigger: 26, bossMul: 3.5 },
+			{ dmg: 92, cd: 1.4, max: 6, radius: 90, kb: 0, recharge: 6, trigger: 28, bossMul: 3.5 },
+			{ dmg: 160, cd: 1.2, max: 8, radius: 100, kb: 0, recharge: 6, trigger: 30, bossMul: 3 },
 		],
 	},
 	icebomb: {
@@ -1155,7 +1208,7 @@ export const DUOS = {
 		levels: [
 			{ charges: 2, cd: 9, dmg: 30, atkCd: 2.2, wall: 3, pierce: 6, width: 18, speed: 700, kb: 60, ring: 8 },
 			{ charges: 2, cd: 8, dmg: 40, atkCd: 2.0, wall: 3, pierce: 8, width: 20, speed: 720, kb: 70, ring: 10 },
-			{ charges: 3, cd: 7, dmg: 37, atkCd: 1.8, wall: 4, pierce: 99, width: 22, speed: 760, kb: 80, ring: 12 },
+			{ charges: 3, cd: 7, dmg: 52, atkCd: 1.8, wall: 4, pierce: 99, width: 22, speed: 760, kb: 80, ring: 12 },
 		],
 	},
 	firewheel: {
@@ -1211,7 +1264,7 @@ export const DUOS = {
 		levels: [
 			{ dmg: 16, atkCd: 1.0, range: 150, arc: 150, back: 130, charges: 2, cd: 9, ripMul: 2, ripR: 160, kb: 80 },
 			{ dmg: 19, atkCd: 0.9, range: 160, arc: 160, back: 140, charges: 2, cd: 8, ripMul: 2, ripR: 170, kb: 80 },
-			{ dmg: 21, atkCd: 0.85, range: 175, arc: 170, back: 150, charges: 3, cd: 7, ripMul: 2.5, ripR: 180, kb: 90 },
+			{ dmg: 25, atkCd: 0.85, range: 175, arc: 170, back: 150, charges: 3, cd: 7, ripMul: 2.5, ripR: 180, kb: 90 },
 		],
 	},
 	rod: {
@@ -1250,7 +1303,7 @@ export const DUOS = {
 		levels: [
 			{ dmg: 36, cd: 1.6, max: 6, root: 1.4, radius: 30, waveR: 70, waveDmg: 51, slow: 0.4, slowDur: 2, freeze: 0.8 },
 			{ dmg: 56, cd: 1.4, max: 7, root: 1.5, radius: 31, waveR: 80, waveDmg: 58, slow: 0.4, slowDur: 2, freeze: 1.0 },
-			{ dmg: 68, cd: 1.2, max: 8, root: 1.7, radius: 32, waveR: 90, waveDmg: 63, slow: 0.45, slowDur: 2.2, freeze: 1.2 },
+			{ dmg: 86, cd: 1.2, max: 8, root: 1.7, radius: 32, waveR: 90, waveDmg: 80, slow: 0.45, slowDur: 2.2, freeze: 1.2 },
 		],
 	},
 	abatis: {
@@ -1579,7 +1632,8 @@ export const HEAL_OFFER_HP = 0.5; // below this hp fraction the 3rd card is alwa
 
 // Enemy state bits in snapshot `e` (6th field).
 // hot (Issue #150): additive bit — older clients ignore it.
-export const ST = { burn: 1, chill: 2, frozen: 4, wet: 8, mark: 16, root: 32, elite: 64, shield: 128, windup: 256, resonance: 8192, stormMarked: 16384, guard: 32768, hot: 65536, stun: 131072, statue: 262144, hooked: 524288 };
+// aimLeft (Issue #360): a Sniper («Трубач») in its windup faces its volley, to the left; additive like hot.
+export const ST = { burn: 1, chill: 2, frozen: 4, wet: 8, mark: 16, root: 32, elite: 64, shield: 128, windup: 256, resonance: 8192, stormMarked: 16384, guard: 32768, hot: 65536, stun: 131072, statue: 262144, hooked: 524288, aimLeft: 1048576 };
 
 // Elites: from ELITE_START every ELITE_EVERY seconds one regular enemy becomes an elite.
 export const ELITE_START = 240;

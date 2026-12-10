@@ -13,7 +13,7 @@ function scene() {
  const messages = [], r = new Room('HORDE-DASH', (pid, msg) => messages.push({pid, msg}));
  r.addPlayer(1, 'Director', 'witch'); r.setRuleset('horde'); r.addPlayer(2, 'Hero', 'witch');
  assert.equal(r.start(), true);
- const h = r.heroes.get(2); h.weapons.clear(); h.perk.readyAt = Infinity;
+ const h = r.heroes.get(2); h.weapons.clear(); h.verb.off = true;
  Object.assign(h, {x: 0, y: 0, hp: 100, maxHp: 100, ward: 0, iframes: 0});
  return {r, h, messages};
 }

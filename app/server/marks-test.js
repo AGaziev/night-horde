@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { Room, Hub } from './game.js';
 import { MARKS, MARK_INDEX } from '../public/shared/marks.js';
+import { SnapshotDecoder } from '../public/js/snapshot-codec.js';
+import { clientProto, PROTO } from './snapshot-codec.js';
 
 // Team marks (#22): a quick command puts a mark at the author's hero, lives MARKS.life seconds,
 // one per player per MARKS.cooldown, and reaches only the members of the author's room.
@@ -29,7 +31,7 @@ assert.ok(MARKS.life > 0 && MARKS.cooldown > 0);
 	assert.deepEqual(m.slice(0, 4), [1, MARK_INDEX.get('help'), 123, -57], 'position comes from the hero, not the client');
 	assert.equal(m[4], 100 + MARKS.life);
 	assert.equal(m[5], 100 + MARKS.cooldown);
-	assert.equal(r.snapshot().p[0].length, 15, 'player rows keep their width');
+	assert.equal(r.snapshot().p[0].length, 16, 'player rows keep their width');
 
 	// Rate limit: repeats before the cooldown are ignored, even a flood in one tick.
 	hs[0].x = 500;
@@ -102,4 +104,53 @@ assert.ok(MARKS.life > 0 && MARKS.cooldown > 0);
 	assert.equal((a.snapshot().mk ?? []).some((m) => m[0] === 3), false);
 }
 
-console.log('Team marks: server position, kinds, rate limit, expiry, downed hero, solo, run reset, room-only delivery: OK');
+{
+	// #135 the Horde: heroes mark like in co-op; the director (host, not a hero) neither marks nor receives marks.
+	const wire = [];
+	const hub = new Hub((pid, msg, json) => { if (msg.t === 's') wire.push({ pid, msg, json }); });
+	for (let i = 1; i <= 4; i++) hub.addPlayer(i, 'P' + i, 'horde-marks-' + i);
+	hub.handle(1, { t: 'create', hero: 'ranger', ruleset: 'horde' });
+	const room = hub.players.get(1).room;
+	for (let i = 2; i <= 3; i++) hub.handle(i, { t: 'join', code: room.code, hero: 'ranger' });
+	hub.handle(1, { t: 'start' });
+	assert.equal(room.isHorde, true);
+	assert.equal(room.directorPid, 1);
+	assert.equal(room.heroes.has(1), false, 'director is not a hero');
+	room.spawn = () => {}; room.time = 40;
+	hub.handle(1, { t: 'mark', kind: 'gather' });
+	assert.equal(room.snapshot().mk, undefined, 'director cannot place a mark');
+	hub.handle(2, { t: 'mark', kind: 'help' });
+	assert.deepEqual(room.snapshot().mk.map((m) => m.slice(0, 2)), [[2, MARK_INDEX.get('help')]], 'a Horde hero marks');
+	// Same rate limit as co-op.
+	hub.handle(2, { t: 'mark', kind: 'here' });
+	assert.equal(room.snapshot().mk[0][1], MARK_INDEX.get('help'));
+	// Delivery: heroes get mk, the director gets every frame (key and delta) without it.
+	const director = new SnapshotDecoder(), hero = new SnapshotDecoder();
+	wire.length = 0;
+	room.needKey.add(1); room.needKey.add(3);
+	for (let i = 0; i < 3; i++) { room.time += 0.05; room.snapshot(); }
+	const of = (pid) => wire.filter((w) => w.pid === pid);
+	assert.equal(of(1).length, 3);
+	assert.equal(JSON.parse(of(1)[0].json).K, 1, 'the director key frame is covered');
+	for (const w of of(1)) {
+		assert.equal(w.msg.mk, undefined);
+		assert.equal('mk' in JSON.parse(w.json), false);
+		const frame = director.decode(JSON.parse(w.json));
+		assert.equal(frame.mk, undefined);
+		assert.ok(Number.isFinite(frame.tm) && Array.isArray(frame.p), 'director still gets the snapshot');
+	}
+	for (const w of of(3)) assert.deepEqual(hero.decode(JSON.parse(w.json)).mk.map((m) => m[0]), [2], 'teammate receives the mark');
+	assert.ok(of(2).every((w) => Array.isArray(w.msg.mk)));
+	// An older client in the director seat gets the plain snapshot without marks too.
+	clientProto.set(1, PROTO - 1);
+	wire.length = 0; room.time += 0.05; room.snapshot();
+	clientProto.delete(1);
+	assert.equal('mk' in JSON.parse(of(1)[0].json), false, 'legacy director frame has no marks');
+	// A lone Horde hero has nobody to call.
+	room.removePlayer(3);
+	room.time += MARKS.cooldown + MARKS.life + 1;
+	hub.handle(2, { t: 'mark', kind: 'here' });
+	assert.equal(room.snapshot().mk, undefined, 'one hero left: no marks');
+}
+
+console.log('Team marks: server position, kinds, rate limit, expiry, downed hero, solo, run reset, room-only delivery, Horde heroes yes / director no: OK');
