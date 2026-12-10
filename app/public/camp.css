@@ -728,10 +728,10 @@
 	#screen-lobby.camp .camp-plate.shop-plate { border-width: 1px; padding: 0 3px; }
 	#screen-lobby.camp .camp-name { font-size: 16px; }
 	#screen-lobby.camp .camp-title { display: none; }
-	#screen-lobby.camp .camp-fire { left: calc(50% - 24px); top: auto; bottom: 2px; width: 48px; height: 48px; background-size: 192px 48px; animation-name: camp-fire-s; }
+	#screen-lobby.camp .camp-fire { left: calc(50% - 24px); top: auto; bottom: 6px; width: 48px; height: 48px; background-size: 192px 48px; animation-name: camp-fire-s; }
 	@keyframes camp-fire-s { to { background-position: -192px 0; } }
-	/* One line left of the fire, under the places (never over a name); the whole line is in its title. */
-	#screen-lobby.camp .camp-note { left: 0; top: auto; bottom: 8px; max-width: calc(50% - 32px); padding: 4px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; }
+	/* Left of the fire, under the places, never over it: the whole line, wrapped upwards when long. */
+	#screen-lobby.camp .camp-note { left: 0; top: auto; bottom: 6px; max-width: calc(50% - 32px); padding: 2px 6px; line-height: 1.05; font-size: 16px; }
 	#screen-lobby.camp .camp-closeup { display: none; }
 	#screen-lobby.camp .camp-bottom { position: sticky; z-index: 40; left: auto; right: auto; bottom: 0; flex-direction: column; align-items: stretch; gap: 6px; padding: 4px 0; background: var(--night); }
 	#screen-lobby.camp .camp-more { margin-top: 0; padding: 16px 0 0; }
@@ -742,14 +742,18 @@
 	#screen-lobby.camp.camp-focus .camp-fire,
 	#screen-lobby.camp.camp-focus .camp-note { display: none; }
 	#screen-lobby.camp.camp-focus .camp-seats { grid-template-columns: repeat(8, 36px); justify-content: space-between; gap: 0; padding: 0 0 4px; }
-	#screen-lobby.camp.camp-focus .camp-seat { grid-row: auto; grid-column: auto; height: 44px; overflow: hidden; }
-	#screen-lobby.camp.camp-focus .camp-seat::after { content: ''; position: absolute; left: 6px; bottom: 0; width: 24px; height: 4px; background: var(--seat-color, #2c2a25); }
+	/* A cell 36×44: the head 34 whole in its own box (no neighbour under it), 2 px, the cloak strip 24×4. */
+	#screen-lobby.camp.camp-focus .camp-seat { grid-row: auto; grid-column: auto; height: 44px; }
+	#screen-lobby.camp.camp-focus .camp-seat .camp-body { inset: 2px 1px auto; height: 34px; overflow: hidden; }
+	#screen-lobby.camp.camp-focus .camp-seat::after { content: ''; position: absolute; left: 6px; bottom: 2px; width: 24px; height: 4px; background: var(--seat-color, #2c2a25); }
 	#screen-lobby.camp.camp-focus .camp-seat:not(.ready)::after { opacity: 0.45; }
 	#screen-lobby.camp.camp-focus .camp-seat.selected { background: rgba(239, 227, 204, 0.1); }
 	#screen-lobby.camp.camp-focus .camp-seat .camp-sign,
 	#screen-lobby.camp.camp-focus .camp-seat .camp-ring,
 	#screen-lobby.camp.camp-focus .camp-seat .camp-plate-row { display: none; }
-	#screen-lobby.camp.camp-focus .camp-seat .camp-hero { top: calc(30px - var(--fhead, 30) * var(--k) * 1px); }
+	/* The head line (hat point + 12) at 32: the hat and the face fit the 34 px box. */
+	#screen-lobby.camp.camp-focus .camp-seat .camp-hero { top: calc(32px - var(--fhead, 30) * var(--k) * 1px); }
+	#screen-lobby.camp.camp-focus .camp-seat .camp-body::after { display: none; }
 	#screen-lobby.camp.camp-focus .camp-seat .camp-shadow { top: 6px; }
 	/* The closeup on a phone: the hero ×2 on the ground point (centre, 196), the ring 140, the plate, sockets 40. */
 	#screen-lobby.camp.camp-focus .camp-closeup:not([hidden]) {
