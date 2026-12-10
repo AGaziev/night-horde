@@ -55,5 +55,9 @@ for (const f of process.argv.slice(2)) {
 		const q = (k) => gaps[Math.min(gaps.length - 1, Math.floor(gaps.length * k))];
 		console.log(`\nДольше всего без уровня в последней трети до финала (жив), с: медиана ${q(0.5)}, 90-й перцентиль ${q(0.9)}, максимум ${gaps.at(-1)}; ≥30 с — ${pct(gaps.filter((g) => g >= 30).length, gaps.length)} забегов.`);
 	}
+	if (runs[0].xpHot !== null && runs[0].xpHot !== undefined) {
+		const hot = runs.reduce((t, r) => t + r.xpHot, 0), cool = runs.reduce((t, r) => t + r.xpCool, 0);
+		console.log(`\nСобрано горячим ${pct(hot, hot + cool)}, остывшим ${pct(cool, hot + cool)}; съедено Владыкой в среднем ${r0(runs.reduce((t, r) => t + r.xpLeft, 0) / runs.length)}.`);
+	}
 	console.log(`\nОпыт на земле в конце: ${r0(left)}; магнит в сборке: ${pct(magnet, runs.length)}; пали ${fell.length}.`);
 }

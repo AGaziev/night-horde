@@ -34,11 +34,11 @@ Room.prototype.dropGem = function (x, y, xp, gold) {
 	return dropGem.call(this, x, y, xp, gold);
 };
 const collectGem = Room.prototype.collectGem;
-Room.prototype.collectGem = function (h, xp) {
+Room.prototype.collectGem = function (h, xp, ...rest) {
 	const s = S(this);
 	M(s, this.time).got += xp;
 	s.got += xp;
-	return collectGem.call(this, h, xp);
+	return collectGem.call(this, h, xp, ...rest);
 };
 const sweep = Room.prototype.sweepFarGems;
 Room.prototype.sweepFarGems = function (alive) {
@@ -97,6 +97,10 @@ Room.prototype.finish = function (...a) {
 	s.end = this.time;
 	s.win = !!a[0];
 	s.leftXp = this.gems.reduce((t, g) => t + g.xp, 0);
+	// #156: xp collected hot / cooled and swallowed by the Lord (absent in code variants without «Хвост кометы»).
+	s.xpHot = this.xpHot ?? null;
+	s.xpCool = this.xpCool ?? null;
+	s.xpLeft = this.xpLeft ?? null;
 	s.xpMul = this.xpMul;
 	const h0 = [...this.heroes.values()][0];
 	s.magnetMul = h0.mods.magnetMul;
