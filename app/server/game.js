@@ -4,7 +4,7 @@ import {
 	TICK_HZ, SNAPSHOT_HZ, MAX_PLAYERS, BLADE_MEND, RUN_SECONDS, MAX_ENEMIES, MAX_GEMS, PLAYER_RADIUS,
 	REVIVE_RADIUS, REVIVE_SECONDS, REVIVE_HP_FRACTION, reviveSpeedMul, PLAYER_IFRAMES, MAX_LEVEL,
 	MAX_WEAPONS, MAX_PASSIVES, BOSS_TIMES, xpForNext, PLAYER_COLORS, HEROES, HERO_VERBS, WEAPONS, PASSIVES,
-	BASE_MAGNET, GEM_PULL_SPEED, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, WEAPON_IDS, PASSIVE_IDS,
+	BASE_MAGNET, GEM_PULL_SPEED, GEM_COOL, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, WEAPON_IDS, PASSIVE_IDS,
 	WAVES, enemyHpScale, spawnRateScale, SPAWN_DISTANCE, orbitAngle, heroTrait, enemyDmgScale, INVASION, invasionCount, ELITE_EVERY_LATE,
 	passiveValue, baseMods, REROLLS_START, SKIP_XP, RARE_CHANCE, CHEST_RARE_CHANCE, CLOVER_FLOOR_LEVEL, HEAL_OFFER_HP, ST,
 	ELITE_START, ELITE_EVERY, ELITE_HP_MUL, ELITE_R_MUL, ELITE_CHEST_CHANCE, ELITE_AFFIXES,
@@ -187,12 +187,19 @@ function trimOwned(list, owner, max, match) {
 	list.length = kept;
 }
 // #120: pages of an older protocol read trap rows 5 wide and know no sprung snare; their plain snapshot keeps that shape.
+// #156: they know gem tiers 0–3 only — a cooled gem (tier + 4) goes as its plain tier.
 export function legacySnapshot(msg) {
-	const tr = msg.tr, w = SNAP_STRIDE.tr;
-	if (!tr?.length) return msg;
-	const old = [];
-	for (let i = 0; i + w <= tr.length; i += w) old.push(tr[i], tr[i + 1], tr[i + 2], tr[i + 3] === TRAP_SPRUNG ? 0 : tr[i + 3], tr[i + 4]);
-	return { ...msg, tr: old };
+	const tr = msg.tr, w = SNAP_STRIDE.tr, g = msg.g;
+	const cooled = g?.some((v, i) => i % 4 === 3 && v >= 4);
+	if (!tr?.length && !cooled) return msg;
+	const out = { ...msg };
+	if (tr?.length) {
+		const old = [];
+		for (let i = 0; i + w <= tr.length; i += w) old.push(tr[i], tr[i + 1], tr[i + 2], tr[i + 3] === TRAP_SPRUNG ? 0 : tr[i + 3], tr[i + 4]);
+		out.tr = old;
+	}
+	if (cooled) out.g = g.map((v, i) => (i % 4 === 3 ? v & 3 : v));
+	return out;
 }
 const shuffle = (a) => {
 	for (let i = a.length - 1; i > 0; i--) {
@@ -858,6 +865,7 @@ export class Room {
 		this.projectiles = [];
 		this.coldWaves = [];
 		this.gems = [];
+		this.xpHot = this.xpCool = this.xpLeft = 0; // #156: xp collected hot / cooled, xp the Lord swallowed
 		this.puddles = [];
 		this.bosses = [];
 		this.bossIdx = 0;
@@ -2958,6 +2966,12 @@ export class Room {
 		this.hostile.length = 0;
 		this.blasts = this.blasts.filter((b) => b.kind === 0);
 		this.fx.push(['absorb', n, f.cx, f.cy]);
+		// #156: the Lord swallows the gems left on the field too (their xp is lost; the results show it).
+		if (this.gems.length) {
+			this.xpLeft += this.gems.reduce((s, g) => s + g.xp, 0) * this.xpMul;
+			this.fx.push(['gabsorb', this.gems.length, f.cx, f.cy]);
+			this.gems.length = 0;
+		}
 		const players = this.heroes.size;
 		this.finDmg = finaleDmgMul(players, this.mode);
 		let x = f.cx, y = f.cy;
@@ -4920,6 +4934,7 @@ export class Room {
 	}
 
 	dropGem(x, y, xp, gold = false) {
+		let cool = false;
 		if (this.gems.length >= MAX_GEMS) {
 			// G1: fold the gem farthest from every player into the new one, so XP never drifts out of reach.
 			let wi = 0, wd = -1;
@@ -4937,10 +4952,12 @@ export class Room {
 			}
 			const far = this.gems[wi];
 			xp += far.xp; // the gold look is not inherited: tier follows the merged xp
+			// #156: folding into a cooled gem keeps it cooled; the fresh part skips its discount (rare: only at the cap).
+			if (far.cool) cool = true;
 			this.gems[wi] = this.gems[this.gems.length - 1];
 			this.gems.pop();
 		}
-		this.gems.push({ id: this.nextId++, x, y, xp, gold, pull: null });
+		this.gems.push({ id: this.nextId++, x, y, xp, gold, pull: null, born: this.time, cool, base: xp });
 	}
 
 	// G1: gems farther than FAR from all players are merged next to the nearest one, at the edge of the view.
@@ -4961,8 +4978,9 @@ export class Room {
 				continue;
 			}
 			let gr = groups.get(best);
-			if (!gr) groups.set(best, gr = { xp: 0, sx: 0, sy: 0, n: 0 });
+			if (!gr) groups.set(best, gr = { xp: 0, sx: 0, sy: 0, n: 0, cool: false });
 			gr.xp += g.xp;
+			if (g.cool) gr.cool = true;
 			gr.sx += g.x;
 			gr.sy += g.y;
 			gr.n++;
@@ -4971,7 +4989,8 @@ export class Room {
 		for (const [h, gr] of groups) {
 			const dx = gr.sx / gr.n - h.x, dy = gr.sy / gr.n - h.y;
 			const d = Math.hypot(dx, dy) || 1;
-			this.gems.push({ id: this.nextId++, x: h.x + (dx / d) * GEM_SWEEP_PLACE, y: h.y + (dy / d) * GEM_SWEEP_PLACE, xp: gr.xp, gold: false, pull: null });
+			this.gems.push({ id: this.nextId++, x: h.x + (dx / d) * GEM_SWEEP_PLACE, y: h.y + (dy / d) * GEM_SWEEP_PLACE, xp: gr.xp, gold: false, pull: null,
+				born: this.time, cool: gr.cool, base: gr.xp });
 		}
 	}
 
@@ -7413,6 +7432,8 @@ export class Room {
 
 	updateGems(dt, alive) {
 		if (!alive.length) return;
+		// #156 «Хвост кометы»: no cooling and no crawl from the finale prelude on and in «Орда».
+		const comet = !this.fin && !this.isHorde;
 		let j = 0;
 		for (const g of this.gems) {
 			let best = null, bd = Infinity;
@@ -7434,20 +7455,45 @@ export class Room {
 			if (best) {
 				const d = Math.sqrt(bd);
 				if (d < PLAYER_RADIUS + 6) {
-					this.collectGem(best, g.xp);
+					this.collectGem(best, g.xp, g.cool);
 					continue;
 				}
 				const step = Math.min(d, (g.pull ? GEM_PULL_SPEED * 2 : GEM_PULL_SPEED) * dt);
 				g.x += ((best.x - g.x) / d) * step;
 				g.y += ((best.y - g.y) / d) * step;
-			}
+			} else if (comet) this.crawlGem(g, alive, dt);
 			this.gems[j++] = g;
 		}
 		this.gems.length = j;
 	}
 
-	collectGem(h, xp) {
+	// #156: a gem nobody's magnet reached for GEM_COOL.after s cools once (cheaper) and crawls to the nearest living hero.
+	crawlGem(g, alive, dt) {
+		if (!g.cool) {
+			if (this.time - (g.born ?? this.time) < GEM_COOL.after) return;
+			g.cool = true;
+			g.xp *= g.gold ? GEM_COOL.goldMul : GEM_COOL.mul;
+		}
+		let best = null, bd = GEM_COOL.reach * GEM_COOL.reach;
+		for (const h of alive) {
+			if (h.st !== 0) continue;
+			const d = dist2(g.x, g.y, h.x, h.y);
+			if (d < bd) {
+				bd = d;
+				best = h;
+			}
+		}
+		if (!best) return;
+		const d = Math.sqrt(bd) || 1;
+		const step = Math.min(d, (GEM_COOL.speed + GEM_COOL.magnetSpeed * (best.passives.get('magnet') ?? 0)) * dt);
+		g.x += ((best.x - g.x) / d) * step;
+		g.y += ((best.y - g.y) / d) * step;
+	}
+
+	collectGem(h, xp, cool = false) {
 		xp *= this.xpMul;
+		if (cool) this.xpCool += xp;
+		else this.xpHot += xp;
 		const greed = (o) => (o.altarXpT > this.time ? ALTAR_DEALS[1].xpMul : 1);
 		this.addXp(h, xp * h.mods.xpMul * greed(h));
 		for (const o of this.heroes.values()) if (o !== h) this.addXp(o, xp * o.mods.xpMul * greed(o));
@@ -7643,7 +7689,8 @@ export class Room {
 		const g = [];
 		for (const gm of this.gems) {
 			if (!visible(gm.x, gm.y)) continue;
-			g.push(gm.id, Math.round(gm.x), Math.round(gm.y), gemTier(gm.xp, gm.gold));
+			// #156: a cooled gem keeps the tier it was born with and rides as tier + 4.
+			g.push(gm.id, Math.round(gm.x), Math.round(gm.y), gemTier(gm.base ?? gm.xp, gm.gold) + (gm.cool ? 4 : 0));
 		}
 		const z = [];
 		for (const pz of this.puddles) if (!pz.hidden && visible(pz.x, pz.y)) z.push(pz.id, Math.round(pz.x), Math.round(pz.y), Math.round(pz.r));

@@ -614,7 +614,7 @@ export const PASSIVES = {
 	haste: { name: 'Спешка', icon: '⏱', desc: '−8% перезарядки', tpl: '−{v}% перезарядки', stat: 'cdMul', perLevel: -0.08 },
 	vigor: { name: 'Крепость', icon: '❤', desc: '+20 к макс. здоровью', tpl: '+{v} к макс. здоровью', stat: 'maxHp', perLevel: 20 },
 	swift: { name: 'Лёгкость', icon: '👟', desc: '+8% скорости', tpl: '+{v}% скорости', stat: 'speedMul', perLevel: 0.08 },
-	magnet: { name: 'Магнит', icon: '🧲', desc: '+30% радиуса сбора', tpl: '+{v}% радиуса сбора', stat: 'magnetMul', perLevel: 0.30 },
+	magnet: { name: 'Магнит', icon: '🧲', desc: '+30% радиуса сбора, остывшие кристаллы ползут быстрее', tpl: '+{v}% радиуса сбора, остывшие кристаллы ползут быстрее', stat: 'magnetMul', perLevel: 0.30 },
 	area: { name: 'Размах', icon: '⬤', desc: '+10% площади оружия', tpl: '+{v}% площади оружия', stat: 'areaMul', perLevel: 0.10 },
 	regen: { name: 'Восстановление', icon: '✚', desc: '+0.5 здоровья в секунду', tpl: '+{v} здоровья в секунду', stat: 'regen', perLevel: 0.5 },
 	crit: { name: 'Острота', icon: '✧', desc: '+6% шанс крита (×2 урона)', tpl: '+{v}% шанс крита (×2 урона)', stat: 'critChance', perLevel: 0.06 },
@@ -785,6 +785,11 @@ export function passiveDesc(id, v) {
 export const EMBER = { dur: 3, fireMul: 1.5, jumpFrac: 0.8, jumpR: 110, minJump: 2, maxJumps: 40, hotFrac: 0.35, boltMul: 1.5 };
 export const BASE_MAGNET = 60;
 export const GEM_PULL_SPEED = 420;
+// #156 «Хвост кометы»: a gem left `after` s outside every magnet cools once (xp × mul; a gold one × goldMul) and crawls to
+// the nearest living hero within `reach` px at speed + magnetSpeed × «Магнит» level px/s, through enemies. Heroes run
+// 135–175 px/s, so a straight run outpaces the tail and a kite in circles collects it. Off from the finale prelude on
+// (the Lord swallows the gems left) and in «Орда». The snapshot sends a cooled gem as tier + 4.
+export const GEM_COOL = { after: 8, mul: 0.75, goldMul: 1, speed: 110, magnetSpeed: 20, reach: 1400 };
 
 export const ENEMIES = {
 	bat: { name: 'Тень', hp: 6, speed: 110, dmg: 5, r: 10, xp: 1, color: '#7e57c2' },

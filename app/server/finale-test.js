@@ -79,7 +79,7 @@ function force(r, lord, beats) {
 }
 
 assert.equal(GAME_VERSION, 'v55');
-assert.equal(PROTO, 43); // #151 wave 2: dropped items in `it`, item fx (42 — #120 trap radius)
+assert.equal(PROTO, 44); // #156 cooled gems; #151 wave 2: dropped items in `it`, item fx (42 — #120 trap radius)
 
 // --- 1. schedule ---
 {
@@ -209,7 +209,7 @@ assert.equal(PROTO, 43); // #151 wave 2: dropped items in `it`, item fx (42 — 
 	assert.equal(r.enemies.filter((e) => !e.dead && e !== lord).length, 0, 'everyone but the Lord is gone');
 	assert.ok(ram.dead && !r.bosses.includes(ram) && r.bosses.length === 1 && r.bosses[0] === lord);
 	assert.equal(r.kills, before.kills, 'no kills');
-	assert.equal(r.gems.length, before.gems, 'no gems');
+	assert.equal(r.gems.length, 0, 'no new gems; #156: the Lord swallows the ones left');
 	assert.equal(r.bossKills, before.bossKills, 'the absorbed boss is not a kill');
 	assert.deepEqual(alive(r).map((h) => h.level), before.lvl);
 	assert.equal(r.hostile.length, 0, 'enemy shots are cleared');

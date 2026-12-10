@@ -66,7 +66,7 @@ function checkSnapshot(s) {
 	}
 	for (let i = 0; i < s.it.length; i += 4) assert.ok(s.it[i + 1] >= 0 && s.it[i + 1] < ITEM_TYPES.length);
 	for (let i = 0; i < s.b.length; i += 5) assert.ok(s.b[i + 1] >= 0 && s.b[i + 1] < PROJECTILE_KINDS.length);
-	for (let i = 0; i < s.g.length; i += 4) assert.ok([0, 1, 2, 3].includes(s.g[i + 3]));
+	for (let i = 0; i < s.g.length; i += 4) assert.ok([0, 1, 2, 3, 4, 5, 6, 7].includes(s.g[i + 3])); // #156: + 4 = cooled
 	assert.ok(Array.isArray(s.fx));
 	const known = ['hit', 'die', 'zap', 'slash', 'hurt', 'down', 'up', 'lvl', 'boss', 'chest', 'shot', 'ptgt', 'pend', 'slowz',
 		'eshot', 'epend', 'lob', 'boom', 'warn', 'frost', 'snap', 'brk', 'item', 'open', 'elite', 'blink', 'inv',

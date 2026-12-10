@@ -599,6 +599,9 @@ export class RunLog {
 			reactions: { ...(room.reactN ?? {}) },
 			events: this.events,
 			fogXp: Math.round(this.fogXp),
+			// #156 «Хвост кометы»: xp collected from hot gems, from cooled ones, and left (swallowed by the Lord or on the ground).
+			xp: { hot: Math.round(room.xpHot ?? 0), cool: Math.round(room.xpCool ?? 0),
+				left: Math.round((room.xpLeft ?? 0) + (room.gems ?? []).reduce((s, g) => s + g.xp, 0) * (room.xpMul ?? 1)) },
 			left: this.left,
 			finale,
 			specials: Object.fromEntries(Object.entries(this.specials).map(([id, S]) => {
@@ -700,6 +703,7 @@ function resultsCard(log, heroes, telemetry) {
 		bosses: (log.bosses ?? []).map((b) => [b.name, b.at, b.sec ?? null, !!b.absorbed]),
 		// [name, at, outcome, ok]: ok is null for single-outcome events (fog), else res 1 is the good one.
 		fogXp: Math.round(log.fogXp ?? 0),
+		xp: log.xp ? [log.xp.hot, log.xp.cool, log.xp.left] : null,
 		events: (log.events ?? []).map((e) => {
 			const D = EVENTS[EVENT_INDEX[e.id]];
 			return [D?.name ?? e.id, e.at, D?.done?.[e.res] ?? '', (D?.done?.length ?? 0) < 2 ? null : e.res === 1];
@@ -765,6 +769,10 @@ export function summarize(log) {
 			const extra = [S.shots ? `выстрелов ${S.shots}` : '', S.blocked ? `щит поглотил ${S.blocked}` : ''].filter(Boolean);
 			return `${ENEMIES[id].name} (с ${mmss(S.first)}) — появилось ${S.spawned}, убито ${S.killed}, урон по игрокам ${S.dmgToPlayers}${extra.length ? ', ' + extra.join(', ') : ''}`;
 		}).join('; '));
+	}
+	if (log.xp && (log.xp.hot || log.xp.cool || log.xp.left)) {
+		const { hot, cool, left } = log.xp, all = hot + cool + left || 1, pc = (v) => Math.round((v / all) * 100);
+		out.push(`Опыт: горячим ${hot} (${pc(hot)}%), остывшим ${cool} (${pc(cool)}%), остался в ночи ${left} (${pc(left)}%)`);
 	}
 	if (log.events?.length) {
 		out.push('События: ' + log.events.map((e) => {
