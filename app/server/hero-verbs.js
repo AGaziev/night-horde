@@ -19,18 +19,17 @@ export const VERB_SRC = {
 // confluence duos (they time their casts by `castT`).
 const NO_ECHO = new Set(['orrery']);
 
-const FAMILY = Object.fromEntries(Object.entries(V).map(([id, v]) => [id, new Set(v.family)]));
+// #386: `family` — three weapons (cards «★ родное»); `items` — item attacks that charge the verb too (Оберег, Фонарь,
+// Камертон). Duos and evolutions of either are own.
+const FAMILY = Object.fromEntries(Object.entries(V).map(([id, v]) => [id, new Set([...v.family, ...(v.items ?? [])])]));
 
-// Own weapon of `hero`: a family weapon, a duo with an own part, an evolution of an own weapon, Заклинательница —
-// anything `shock`; items only charge a verb when listed in `items` (Камертон for Звонарь).
+// Own weapon of `hero`: a family weapon or item, a duo with an own part, an evolution of an own weapon.
 export function isNative(hero, id) {
 	const fam = FAMILY[hero];
 	if (!fam || !id) return false;
 	if (fam.has(id)) return true;
 	if (DUOS[id]?.parts.some((p) => fam.has(p))) return true;
-	if (EVOS[id] && fam.has(EVOS[id].from)) return true;
-	if (V[hero].familyTags && (WEAPONS[id] ?? DUOS[id] ?? EVOS[id])?.tags?.some((t) => V[hero].familyTags.includes(t))) return true;
-	return !!V[hero].items?.includes(id);
+	return !!EVOS[id] && fam.has(EVOS[id].from);
 }
 
 // Own weapon card (weight ×2, rarity floor, badge): items are not weapon cards.

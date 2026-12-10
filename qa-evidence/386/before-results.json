@@ -1,0 +1,280 @@
+{
+ "base": "origin/main",
+ "errors": [],
+ "results": [
+  {
+   "view": "1280x800",
+   "scene": "lobby",
+   "kin": [
+    {
+     "hero": "Страж",
+     "icons": [
+      {
+       "text": "⚔",
+       "atlas": true,
+       "w": 16
+      },
+      {
+       "text": "◎",
+       "atlas": true,
+       "w": 16
+      }
+     ]
+    },
+    {
+     "hero": "Ведьма",
+     "icons": [
+      {
+       "text": "✦",
+       "atlas": true,
+       "w": 16
+      },
+      {
+       "text": "◇",
+       "atlas": true,
+       "w": 16
+      }
+     ]
+    },
+    {
+     "hero": "Следопыт",
+     "icons": [
+      {
+       "text": "➶",
+       "atlas": true,
+       "w": 16
+      },
+      {
+       "text": "☾",
+       "atlas": true,
+       "w": 16
+      },
+      {
+       "text": "⊓",
+       "atlas": true,
+       "w": 16
+      }
+     ]
+    },
+    {
+     "hero": "Звонарь",
+     "icons": [
+      {
+       "text": "◌",
+       "atlas": true,
+       "w": 16
+      }
+     ]
+    },
+    {
+     "hero": "Кузнец",
+     "icons": [
+      {
+       "text": "◎",
+       "atlas": true,
+       "w": 16
+      },
+      {
+       "text": "✹",
+       "atlas": true,
+       "w": 16
+      },
+      {
+       "text": "🔥",
+       "atlas": true,
+       "w": 16
+      }
+     ]
+    },
+    {
+     "hero": "Заклинательница бурь",
+     "icons": [
+      {
+       "text": "ϟ",
+       "atlas": true,
+       "w": 16
+      }
+     ]
+    },
+    {
+     "hero": "Алхимик",
+     "icons": [
+      {
+       "text": "⚗",
+       "atlas": true,
+       "w": 16
+      },
+      {
+       "text": "❄",
+       "atlas": true,
+       "w": 16
+      },
+      {
+       "text": "🔥",
+       "atlas": true,
+       "w": 16
+      }
+     ]
+    },
+    {
+     "hero": "Копейщица",
+     "icons": [
+      {
+       "text": "↟",
+       "atlas": true,
+       "w": 16
+      },
+      {
+       "text": "◇",
+       "atlas": true,
+       "w": 16
+      },
+      {
+       "text": "⚔",
+       "atlas": true,
+       "w": 16
+      }
+     ]
+    }
+   ],
+   "wide": false
+  },
+  {
+   "view": "320x568",
+   "scene": "lobby",
+   "kin": [
+    {
+     "hero": "Страж",
+     "icons": [
+      {
+       "text": "⚔",
+       "atlas": true,
+       "w": 16
+      },
+      {
+       "text": "◎",
+       "atlas": true,
+       "w": 16
+      }
+     ]
+    },
+    {
+     "hero": "Ведьма",
+     "icons": [
+      {
+       "text": "✦",
+       "atlas": true,
+       "w": 16
+      },
+      {
+       "text": "◇",
+       "atlas": true,
+       "w": 16
+      }
+     ]
+    },
+    {
+     "hero": "Следопыт",
+     "icons": [
+      {
+       "text": "➶",
+       "atlas": true,
+       "w": 16
+      },
+      {
+       "text": "☾",
+       "atlas": true,
+       "w": 16
+      },
+      {
+       "text": "⊓",
+       "atlas": true,
+       "w": 16
+      }
+     ]
+    },
+    {
+     "hero": "Звонарь",
+     "icons": [
+      {
+       "text": "◌",
+       "atlas": true,
+       "w": 16
+      }
+     ]
+    },
+    {
+     "hero": "Кузнец",
+     "icons": [
+      {
+       "text": "◎",
+       "atlas": true,
+       "w": 16
+      },
+      {
+       "text": "✹",
+       "atlas": true,
+       "w": 16
+      },
+      {
+       "text": "🔥",
+       "atlas": true,
+       "w": 16
+      }
+     ]
+    },
+    {
+     "hero": "Заклинательница бурь",
+     "icons": [
+      {
+       "text": "ϟ",
+       "atlas": true,
+       "w": 16
+      }
+     ]
+    },
+    {
+     "hero": "Алхимик",
+     "icons": [
+      {
+       "text": "⚗",
+       "atlas": true,
+       "w": 16
+      },
+      {
+       "text": "❄",
+       "atlas": true,
+       "w": 16
+      },
+      {
+       "text": "🔥",
+       "atlas": true,
+       "w": 16
+      }
+     ]
+    },
+    {
+     "hero": "Копейщица",
+     "icons": [
+      {
+       "text": "↟",
+       "atlas": true,
+       "w": 16
+      },
+      {
+       "text": "◇",
+       "atlas": true,
+       "w": 16
+      },
+      {
+       "text": "⚔",
+       "atlas": true,
+       "w": 16
+      }
+     ]
+    }
+   ],
+   "wide": false
+  }
+ ]
+}
