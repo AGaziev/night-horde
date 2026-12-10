@@ -1,0 +1,29 @@
+{
+  "sit": {
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 4,
+    "fps": 2,
+    "loop": [
+      1,
+      2
+    ],
+    "anchor": [
+      48,
+      90
+    ],
+    "heroes": [
+      "knight",
+      "witch",
+      "ranger",
+      "herald",
+      "smith",
+      "stormcaller",
+      "alchemist",
+      "spearmaiden"
+    ],
+    "scale": 2
+  }
+}

@@ -475,6 +475,7 @@ export class Room {
 		const want = sanitizeHero(hero) ?? 'knight';
 		const m = { pid, name, hero: null, role: 'hero', ready: false, color, unlocked, uid, cos: sanitizeCosmetic(cos), ...hatFields(hat, hatBase), wear: sanitizeWear(wear) };
 		this.autoHero(m, want); // #391: before the member is in, so he does not hold his own wish
+		m.seat = this.freeSeat();
 		this.members.set(pid, m);
 		if (this.host === null) this.host = pid;
 		this.sendLobby();
@@ -482,6 +483,14 @@ export class Room {
 		this.sendChat(pid);
 		if (this.circle?.laid.size || this.circle?.open) this.send(pid, this.circle.msg()); // #432: bundles at the fire
 		return null;
+	}
+
+	// #453: a random free place of the MAX_PLAYERS at the camp fire. It stays the player's while he is in the room, so the
+	// others do not jump when someone comes or goes.
+	freeSeat(rnd = Math.random) {
+		const used = new Set([...this.members.values()].map((m) => m.seat));
+		const free = Array.from({ length: MAX_PLAYERS }, (_, i) => i).filter((i) => !used.has(i));
+		return free.length ? free[Math.floor(rnd() * free.length)] : 0;
 	}
 
 	// #391: one hero — one player in the room, in the lobby and in the run (a drafting latecomer included).
@@ -649,7 +658,7 @@ export class Room {
 			bossSchedule: this.isHorde ? { type: HORDE_BOSS_TYPE, at: HORDE_BOSS_AT } : null,
 			startsAt: this.startsAt, serverNow: Date.now(),
 			inviteBatchId: this.inviteBatch?.id ?? null, inviteRevision: this.inviteRevision,
-			players: [...this.members.values()].map(({ pid, name, hero, ready, color, role, cos, hat, loan, wear }) => ({ pid, name, hero, ready, color, role, cos: cos ?? null, hat: hat ?? null, loan: !!loan, wear: wear ?? null })),
+			players: [...this.members.values()].map(({ pid, name, hero, ready, color, role, cos, hat, loan, wear, seat }) => ({ pid, name, hero, ready, color, role, cos: cos ?? null, hat: hat ?? null, loan: !!loan, wear: wear ?? null, seat })),
 		};
 	}
 
@@ -2516,6 +2525,7 @@ export class Room {
 		const want = sanitizeHero(hero) ?? 'knight';
 		const m = { pid, name, hero: null, role: 'hero', ready: true, color, unlocked, uid, cos: sanitizeCosmetic(cos), ...hatFields(hat, hatBase), wear: sanitizeWear(wear) };
 		this.autoHero(m, want); // #391: only a hero nobody in the run (or in its catch-up draft) holds
+		m.seat = this.freeSeat();
 		this.members.set(pid, m);
 		this.tellSwap(m, want);
 		if (this.host === null) this.host = pid;

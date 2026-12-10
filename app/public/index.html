@@ -11,6 +11,8 @@
 	<link rel="stylesheet" href="/hats.css">
 	<link rel="stylesheet" href="/shop.css">
 	<link rel="stylesheet" href="/bundles.css">
+	<link rel="stylesheet" href="/camp.css">
+	<link rel="preload" href="/fonts/alegreya-sc-700-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
 </head>
 <body>
 	<canvas id="game" aria-label="Игровое поле"></canvas>
@@ -48,17 +50,23 @@
 		</div>
 	</section>
 
-	<!-- Lobby -->
-	<section id="screen-lobby" class="screen" hidden>
+	<!-- Lobby: #453 «Ночной лагерь» — eight places at the fire, a closeup of one player, the room as icons -->
+	<section id="screen-lobby" class="screen camp" hidden>
 		<div class="panel lobby-panel">
-			<div class="lobby-head">
-				<div>
-					<div class="muted small">Комната</div>
-					<div id="lobby-code" class="room-code">—</div>
+			<div class="lobby-head camp-top">
+				<div class="camp-id">
+					<div class="muted small camp-sr">Комната</div>
+					<div id="lobby-code" class="room-code" title="Код комнаты">—</div>
 				</div>
-				<div class="lobby-head-actions">
-					<button id="lobby-copy" class="btn btn-small">Скопировать ссылку</button>
-					<button id="lobby-leave" class="btn btn-ghost btn-small">Выйти</button>
+				<div class="lobby-head-actions camp-tools">
+					<button id="lobby-copy" class="btn btn-small camp-icon" data-ui-icon="link" title="Скопировать ссылку" aria-label="Скопировать ссылку"><span class="camp-sr">Скопировать ссылку</span></button>
+					<div id="camp-conds" class="camp-conds"></div>
+					<button id="lobby-invite" class="btn camp-icon" data-ui-icon="invite" title="Позвать на игру" aria-label="Позвать на игру" hidden><span class="camp-sr">Позвать на игру</span></button>
+					<button class="btn btn-ghost camp-icon" data-ui-icon="history" data-open-run-history title="История забегов" aria-label="История забегов"><span class="camp-sr">История забегов</span></button>
+				</div>
+				<div class="camp-tools camp-tools-end">
+					<button class="btn btn-ghost shop-open camp-wallet" data-open-shop type="button" title="Лавка Свечника"><span class="shop-open-coin" aria-hidden="true"></span><span data-shop-balance>0</span> <span class="shop-open-cases"><span class="shop-open-bundle" aria-hidden="true"></span><span data-shop-cases>0</span></span><span class="camp-sr"> · Лавка</span></button>
+					<button id="lobby-leave" class="btn btn-ghost btn-small camp-icon" data-ui-icon="leave" title="Выйти из комнаты" aria-label="Выйти из комнаты"><span class="camp-sr">Выйти</span></button>
 				</div>
 			</div>
 			<!-- #143: everyone reads one line of the room conditions; only the host gets the folded settings panel. -->
@@ -100,67 +108,80 @@
 					</div>
 				</div>
 			</details>
-			<div id="lobby-role-box" hidden>
-				<h2>Ваша сторона</h2>
-				<div id="lobby-role" class="mode-pick" role="radiogroup" aria-label="Ваша сторона"></div>
-				<p id="lobby-role-hint" class="muted small mode-hint" role="status"></p>
-			</div>
-			<div id="lobby-hero-box">
-				<h2>Выберите героя</h2>
-				<p id="lobby-hero-hint" class="muted small mode-hint hero-loan-hint" role="status" hidden></p>
-				<div id="lobby-heroes" class="hero-grid"></div>
-				<h3 id="lobby-cosmetics-title" class="cos-title">Облик</h3>
-				<div id="lobby-cosmetics" class="cos-pick" role="radiogroup" aria-labelledby="lobby-cosmetics-title"></div>
-				<h3 id="lobby-hats-title" class="cos-title">Шапка</h3>
-				<div id="lobby-hats" class="hat-pick" role="radiogroup" aria-labelledby="lobby-hats-title"></div>
-				<p class="muted small cos-hint">Только внешний вид: на силу героя не влияет. Шапки — за редкие достижения.</p>
-			</div>
-			<h2>Игроки <span id="lobby-count" class="muted"></span></h2>
-			<ul id="lobby-players" class="player-list"></ul>
-			<section id="lobby-circle" class="lobby-circle" aria-labelledby="lobby-circle-title" hidden>
-				<div class="circle-head">
-					<h2 id="lobby-circle-title">Круг у костра</h2>
-					<details class="rules-tip" id="circle-rules">
-						<summary aria-label="Правила круга">?</summary>
-						<p class="small">Каждый, кто положил свёрток, выбирает одну вещь из любого свёртка круга — это копия, у хозяина ничего не пропадает. На выбор 15 с; не успели — достаётся вещь из своего свёртка. Свёртки дают будники: три печати — свёрток.</p>
-					</details>
+			<div class="camp-stage">
+				<div id="camp-scene" class="camp-scene">
+					<span class="camp-fire" aria-hidden="true"></span>
+					<div id="camp-seats" class="camp-seats" role="group" aria-label="Места у костра"></div>
 				</div>
-				<div class="circle-wrap">
-					<div id="circle-board" class="circle-bud"></div>
-					<div class="circle-fireside">
-						<div class="circle-ring">
-							<span id="circle-fire" class="circle-fire" aria-hidden="true"></span>
-							<div id="circle-laid" class="circle-laid" aria-live="polite"></div>
-						</div>
-						<div class="circle-actions">
-							<button id="circle-put" class="btn btn-small" type="button">Положить свёрток</button>
-							<button id="circle-open" class="btn btn-small btn-primary" type="button" hidden>Вскрыть</button>
-						</div>
-						<p id="circle-hint" class="muted small"></p>
+				<section id="camp-closeup" class="camp-closeup" aria-live="polite" hidden></section>
+			</div>
+			<div class="camp-bottom">
+				<div id="lobby-hero-box">
+					<h2 class="camp-sr">Выберите героя</h2>
+					<p id="lobby-hero-hint" class="muted small mode-hint hero-loan-hint" role="status" hidden></p>
+					<div id="lobby-heroes" class="hero-grid"></div>
+					<!-- #453: the look picker opens from the look socket of the own closeup -->
+					<div id="camp-pick" class="camp-pick" role="dialog" aria-label="Облик" hidden>
+						<button id="camp-pick-close" type="button" class="btn btn-ghost camp-icon camp-pick-close" data-ui-icon="close" title="Закрыть" aria-label="Закрыть"><span class="camp-sr">Закрыть</span></button>
+						<h3 id="lobby-cosmetics-title" class="cos-title">Облик</h3>
+						<div id="lobby-cosmetics" class="cos-pick" role="radiogroup" aria-labelledby="lobby-cosmetics-title"></div>
+						<!-- Hats are out of the lobby by the owner's decision (#468): the picker stays for the run, hidden here. -->
+						<h3 id="lobby-hats-title" class="cos-title" hidden>Шапка</h3>
+						<div id="lobby-hats" class="hat-pick" role="radiogroup" aria-labelledby="lobby-hats-title" hidden></div>
+						<p class="muted small cos-hint">Только внешний вид: на силу героя не влияет.</p>
 					</div>
 				</div>
-			</section>
-			<div class="lobby-actions">
-				<button id="lobby-ready" class="btn">Готов</button>
-				<button id="lobby-start" class="btn btn-primary" hidden>Начать</button>
-				<button id="lobby-invite" class="btn" hidden>Позвать на игру</button>
-				<button class="btn btn-ghost" data-open-run-history>История забегов</button>
-				<button class="btn btn-ghost shop-open" data-open-shop type="button"><span class="shop-open-coin" aria-hidden="true"></span><span data-shop-balance>0</span> <span class="shop-open-cases"><span class="shop-open-bundle" aria-hidden="true"></span><span data-shop-cases>0</span></span> · Лавка</button>
+				<div class="lobby-actions">
+					<button id="lobby-ready" class="btn camp-ready" aria-pressed="false"><span class="camp-torch" aria-hidden="true"></span><span class="camp-ready-text">Готов</span></button>
+					<button id="lobby-start" class="btn btn-primary camp-night" hidden>В ночь <span id="lobby-ready-count" class="camp-night-n"></span></button>
+				</div>
+				<div id="lobby-countdown" class="lobby-countdown" hidden>
+					<span title="До старта"><span class="camp-sr">До старта </span><span class="camp-ico" data-ui-icon="clock" aria-hidden="true"></span><strong id="lobby-countdown-time" role="timer"></strong></span>
+					<button id="lobby-cancel-start" class="btn btn-small btn-ghost camp-icon camp-text-icon" data-ui-icon="close" title="Остановить отсчёт" aria-label="Остановить отсчёт" hidden>Остановить отсчёт</button>
+				</div>
 			</div>
-			<div id="lobby-countdown" class="lobby-countdown" hidden>
-				<span>До старта <strong id="lobby-countdown-time" role="timer"></strong></span>
-				<button id="lobby-cancel-start" class="btn btn-small btn-ghost" hidden>Остановить отсчёт</button>
+			<div class="camp-more">
+				<div id="lobby-role-box" hidden>
+					<h2>Ваша сторона</h2>
+					<div id="lobby-role" class="mode-pick" role="radiogroup" aria-label="Ваша сторона"></div>
+					<p id="lobby-role-hint" class="muted small mode-hint" role="status"></p>
+				</div>
+				<h2 class="camp-sr">Игроки <span id="lobby-count" class="muted"></span></h2>
+				<ul id="lobby-players" class="player-list camp-sr"></ul>
+				<section id="lobby-circle" class="lobby-circle" aria-labelledby="lobby-circle-title" hidden>
+					<div class="circle-head">
+						<h2 id="lobby-circle-title">Круг у костра</h2>
+						<details class="rules-tip" id="circle-rules">
+							<summary aria-label="Правила круга">?</summary>
+							<p class="small">Каждый, кто положил свёрток, выбирает одну вещь из любого свёртка круга — это копия, у хозяина ничего не пропадает. На выбор 15 с; не успели — достаётся вещь из своего свёртка. Свёртки дают будники: три печати — свёрток.</p>
+						</details>
+					</div>
+					<div class="circle-wrap">
+						<div id="circle-board" class="circle-bud"></div>
+						<div class="circle-fireside">
+							<div class="circle-ring">
+								<span id="circle-fire" class="circle-fire" aria-hidden="true"></span>
+								<div id="circle-laid" class="circle-laid" aria-live="polite"></div>
+							</div>
+							<div class="circle-actions">
+								<button id="circle-put" class="btn btn-small" type="button">Положить свёрток</button>
+								<button id="circle-open" class="btn btn-small btn-primary" type="button" hidden>Вскрыть</button>
+							</div>
+							<p id="circle-hint" class="muted small"></p>
+						</div>
+					</div>
+				</section>
+				<p id="lobby-hint" class="muted small center"></p>
+				<details id="duo-book" class="duo-book">
+					<summary><span>Книга связок</span> <span id="duo-book-count" class="muted"></span></summary>
+					<button class="btn btn-ghost btn-small" data-open-combinations>Открыть матрицу комбинаций</button>
+					<p class="muted small">Связка — слияние двух оружий 3-го уровня в новое. Открытые вами показаны с именем.</p>
+					<div id="duo-book-grid" class="duo-book-grid"></div>
+					<h3>Сродство</h3>
+					<p class="muted small">У каждой пары оружия без связки есть сродство по ролям: враг, задетый одним оружием, через миг получает от другого добавку.</p>
+					<ul id="duo-book-aff" class="duo-book-aff"></ul>
+				</details>
 			</div>
-			<p id="lobby-hint" class="muted small center"></p>
-			<details id="duo-book" class="duo-book">
-				<summary><span>Книга связок</span> <span id="duo-book-count" class="muted"></span></summary>
-				<button class="btn btn-ghost btn-small" data-open-combinations>Открыть матрицу комбинаций</button>
-				<p class="muted small">Связка — слияние двух оружий 3-го уровня в новое. Открытые вами показаны с именем.</p>
-				<div id="duo-book-grid" class="duo-book-grid"></div>
-				<h3>Сродство</h3>
-				<p class="muted small">У каждой пары оружия без связки есть сродство по ролям: враг, задетый одним оружием, через миг получает от другого добавку.</p>
-				<ul id="duo-book-aff" class="duo-book-aff"></ul>
-			</details>
 		</div>
 	</section>
 

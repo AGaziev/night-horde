@@ -44,7 +44,8 @@ export function renderHats(root, { stats, current, onPick, onLocked }) {
 			if (id) head.append(hatPic(id), el('span', '', HATS[id].name));
 			else head.textContent = 'Без шапки';
 			b.append(head, el('span', 'hat-hint'), el('span', 'hat-since'));
-			b.addEventListener('click', () => (b.open ? root.handlers.onPick?.(id) : root.handlers.onLocked?.(b.lockedText)));
+			b.addEventListener('click', () => (b.open ? root.handlers.onPick?.(id) : root.handlers.onLocked?.(b.lockedText, b)));
+			b.dataset.ruleKey = 'hat-' + id; // #453: the note with its rule comes back to this button
 			root.appendChild(b);
 		}
 	}

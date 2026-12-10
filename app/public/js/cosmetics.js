@@ -33,7 +33,8 @@ export function renderCosmetics(root, { stats, current, onPick, onLocked }) {
 			b.setAttribute('role', 'radio');
 			b.appendChild(el('b', '', id ? `${COSMETICS[id].icon} ${COSMETICS[id].name}` : 'Без облика'));
 			b.appendChild(el('span', ''));
-			b.addEventListener('click', () => (b.open ? root.handlers.onPick?.(id) : root.handlers.onLocked?.(b.lockedText)));
+			b.addEventListener('click', () => (b.open ? root.handlers.onPick?.(id) : root.handlers.onLocked?.(b.lockedText, b)));
+			b.dataset.ruleKey = 'cos-' + id; // #453: the note with its rule comes back to this button
 			root.appendChild(b);
 		}
 	}
