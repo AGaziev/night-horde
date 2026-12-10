@@ -212,6 +212,25 @@ try {
 		await pick(B, 'all');
 	}
 
+	// 9c. Answer to a mark (#144 wave 2b): C calls for help, B taps «Держись!», A presses X — two equal answers, a chorus.
+	if (!base) {
+		await wait(1500);
+		await C.tap('.hud-mark[data-kind="help"]');
+		for (const c of [A, B]) await c.p.waitForSelector('#hud-marks .hud-mark-reply:not([hidden])', { timeout: 5000 });
+		await wait(250);
+		checks.replyButton = await B.p.evaluate(() => { const b = document.querySelector('#hud-marks .hud-mark-reply'), r = b.getBoundingClientRect();
+			return { text: b.textContent, label: b.getAttribute('aria-label'), inside: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight }; });
+		await shot(B, 'reply-button'); await shot(A, 'reply-button');
+		await B.tap('#hud-marks .hud-mark-reply');
+		await A.p.keyboard.press('x');
+		for (const c of [A, B]) await waitBubble(A, pid[c.name], 'Держись!');
+		await wait(300);
+		checks.reply = { A: await bubbleOf(A, pid[A.name]), B: await bubbleOf(A, pid[B.name]),
+			hiddenAfter: await A.p.evaluate(() => document.querySelector('#hud-marks .hud-mark-reply').hidden),
+			panel: await C.p.evaluate(() => [...document.querySelectorAll('#chat-log .chat-text')].slice(-2).map((n) => n.textContent)) };
+		await shot(A, 'reply-chorus'); await shot(B, 'reply-chorus');
+	}
+
 	// 10. Bubbles fade out after their life; the other room never saw any.
 	await wait(6500);
 	checks.expired = await A.p.evaluate(() => __nh.chatBubbles?.live().length ?? null);
@@ -237,6 +256,10 @@ try {
 		assert.ok(checks.edge.some((t) => t.includes('Я справа')), JSON.stringify(checks.edge));
 		assert.equal(checks.landscape.lines.length, 1);
 		assert.deepEqual(checks.setting, { stored: 'shouts', live: ['ВПЕРЁД!'] }, JSON.stringify(checks.setting));
+		assert.ok(checks.replyButton.text.startsWith('Держись!') && checks.replyButton.inside, JSON.stringify(checks.replyButton));
+		assert.ok(checks.reply.A.chorus && checks.reply.B.chorus, 'two answers sing: ' + JSON.stringify(checks.reply));
+		assert.equal(checks.reply.hiddenAfter, true, 'answered: the button goes');
+		assert.deepEqual(checks.reply.panel, ['Держись!', 'Держись!'], 'answers are chat messages');
 		assert.equal(checks.perf.measureCallsSteady, 0, 'no measureText in steady frames');
 		assert.equal(checks.expired, 0);
 		assert.deepEqual(checks.otherRoom, { bubbles: 0, log: 0 });

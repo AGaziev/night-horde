@@ -100,6 +100,15 @@ assert.match(texts().at(-1), /не отправлено: нет ответа/);
 chat.receive({ t: 'chat', code: 'ABCD', log: [{ id: 1, pid: 2, name: 'Боря', text: 'x', at: 1, cid: 'cid-remote-1' }, { id: 4, pid: 1, name: 'Аня', text: 'тишина', at: 4, cid: 'cid-local-4' }] });
 assert.deepEqual(texts(), ['Боря | x', 'Аня | тишина', 'Вы | обрыв | не отправлено: нет связи | Повторить'], 'history replaces the log, confirmed retry is not duplicated');
 
+// #144 wave 2b: a quick answer to a mark goes through the same path as a typed message; the field is untouched.
+dom['chat-input'].value = 'черновик';
+assert.equal(chat.say('  Иду! '), true);
+assert.deepEqual(sent.at(-1), { t: 'chat', text: 'Иду!', cid: 'cid-local-5' });
+assert.equal(dom['chat-input'].value, 'черновик', 'the draft in the field stays');
+assert.match(texts().at(-1), /Иду!/);
+assert.equal(chat.say('   '), false, 'nothing to send');
+dom['chat-input'].value = '';
+
 // Upgrade offer and leaving the room hide/clear it; a new room starts empty.
 chat.setScreen('game', { offer: true });
 assert.equal(dom.chat.hidden, true);

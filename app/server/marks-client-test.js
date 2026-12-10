@@ -8,7 +8,7 @@ import { MARKS, MARK_INDEX, MARK_BY_CODE } from '../public/shared/marks.js';
 // Team marks (#22) on the client: snapshot field, arena/arrow/minimap selection, HUD buttons, keys and taps.
 // A tiny fake DOM records how text gets in: innerHTML is forbidden, names stay plain text.
 class El {
-	constructor(tag) { this.tagName = tag.toUpperCase(); this.children = []; this.attrs = {}; this.listeners = {}; this.hidden = false; this.disabled = false; this._text = ''; this.className = ''; this.dataset = {}; }
+	constructor(tag) { this.tagName = tag.toUpperCase(); this.children = []; this.attrs = {}; this.listeners = {}; this.hidden = false; this.disabled = false; this.style = {}; this._text = ''; this.className = ''; this.dataset = {}; }
 	set innerHTML(_) { throw new Error('innerHTML is not allowed for team marks'); }
 	set textContent(v) { this._text = String(v); this.children = []; }
 	get textContent() { return this._text + this.children.map((c) => c.textContent).join(''); }
@@ -88,9 +88,13 @@ try {
 
 	// HUD: buttons built from MARKS with text only; tap and click send just the kind.
 	const root = new El('div'), live = new El('div');
-	const marks = new TeamMarks({ root, live, game, net, doc });
-	assert.equal(root.children.length, MARKS.list.length);
-	root.children.forEach((b, i) => {
+	const replies = [];
+	const marks = new TeamMarks({ root, live, game, net, doc, onReply: (text) => { replies.push(text); return true; } });
+	const kids = root.children.filter((b) => b.dataset.kind);
+	const reply = root.children.find((b) => b.className.includes('hud-mark-reply'));
+	assert.ok(reply && reply.hidden, 'the answer button waits for a teammate mark');
+	assert.equal(kids.length, MARKS.list.length);
+	kids.forEach((b, i) => {
 		const m = MARKS.list[i];
 		assert.equal(b.tagName, 'BUTTON');
 		assert.equal(b.attrs.type, 'button');
@@ -101,11 +105,11 @@ try {
 	});
 	marks.update();
 	assert.equal(root.hidden, false);
-	assert.ok(root.children.every((b) => !b.disabled));
-	root.children[help].fire('pointerdown', { pointerType: 'touch', button: 0 });
+	assert.ok(kids.every((b) => !b.disabled));
+	kids[help].fire('pointerdown', { pointerType: 'touch', button: 0 });
 	assert.deepEqual(sent, [{ t: 'mark', kind: 'help' }], 'no coordinates leave the client');
 	marks.update();
-	assert.ok(root.children.every((b) => b.disabled), 'buttons wait for the server answer');
+	assert.ok(kids.every((b) => b.disabled), 'buttons wait for the server answer');
 	assert.equal(marks.send('here'), false, 'no second request while waiting');
 	assert.equal(sent.length, 1);
 	// Server confirms: cooldown from the own row; the label shows seconds left.
@@ -113,30 +117,62 @@ try {
 	game.view.b = game.latest();
 	assert.equal(game.markCooldown(), 4);
 	marks.update();
-	assert.ok(root.children.every((b) => b.disabled));
-	assert.match(root.children[0].textContent, /4/);
+	assert.ok(kids.every((b) => b.disabled));
+	assert.match(kids[0].textContent, /4/);
 	assert.deepEqual(game.takeMarkNews(), [], 'own marks are not announced');
 	// A new teammate mark is announced as text (screen readers).
 	game.onSnapshot({ tm: 102, p: [], e: [], fx: [], mk: [[2, MARK_INDEX.get('gather'), 300, -40, 106, 106], [1, help, 0, 0, 105, 105]] });
 	marks.announce();
 	assert.equal(live.textContent, `${two[1].name}: ${MARKS.list[MARK_INDEX.get('gather')].label}`);
+	// #144 wave 2b: the answer to the fresh teammate mark — text only, the author's colour, once, then gone.
+	game.view.b = game.latest();
+	marks.update();
+	assert.equal(reply.hidden, false, 'a fresh teammate mark: the answer shows');
+	assert.ok(reply.textContent.startsWith(MARKS.list[MARK_INDEX.get('gather')].reply), reply.textContent);
+	assert.equal(reply.style.borderColor, game.meta(2).color);
+	assert.ok(reply.attrs['aria-label'].includes(two[1].name), 'the author name is plain text');
+	assert.equal(reply.attrs['aria-keyshortcuts'], 'X');
+	reply.fire('pointerdown', { pointerType: 'touch', button: 0 });
+	assert.deepEqual(replies, ['Иду!'], 'the answer goes out through the chat');
+	assert.ok(!sent.some((m) => m.t === 'chat'), 'TeamMarks itself sends no chat frame');
+	marks.update();
+	assert.equal(reply.hidden, true, 'answered once');
+	assert.equal(marks.answer(), false, 'no second answer to the same mark');
+	assert.deepEqual(MARKS.list.map((m) => m.reply), ['Иду!', 'Держись!', 'Иду!']);
 	game.onSnapshot({ tm: 106, p: [], e: [], fx: [], mk: [] });
 	game.view.b = game.latest();
 	marks.update();
-	assert.ok(root.children.every((b) => !b.disabled), 'ready again after the cooldown');
-	root.children[0].fire('click', { detail: 0 });
+	assert.ok(kids.every((b) => !b.disabled), 'ready again after the cooldown');
+	kids[0].fire('click', { detail: 0 });
 	assert.deepEqual(sent.at(-1), { t: 'mark', kind: 'here' }, 'keyboard click (Enter/Space on the focused button)');
-	assert.equal(root.children[0].blurred, undefined, 'keyboard users keep focus on the button');
+	assert.equal(kids[0].blurred, undefined, 'keyboard users keep focus on the button');
 	game.onSnapshot({ tm: 120, p: [], e: [], fx: [], mk: [] });
-	root.children[2].fire('pointerdown', { pointerType: 'mouse', button: 0 });
+	kids[2].fire('pointerdown', { pointerType: 'mouse', button: 0 });
 	assert.deepEqual(sent.at(-1), { t: 'mark', kind: 'gather' });
-	assert.equal(root.children[2].blurred, true, 'a mouse click gives Space back to the dash');
+	assert.equal(kids[2].blurred, true, 'a mouse click gives Space back to the dash');
 	game.onSnapshot({ tm: 130, p: [], e: [], fx: [], mk: [] });
 	net.connected = false;
 	marks.update();
-	assert.ok(root.children.every((b) => b.disabled), 'disabled without connection');
+	assert.ok(kids.every((b) => b.disabled), 'disabled without connection');
 	assert.equal(marks.send('here'), false);
 	net.connected = true;
+
+	// A new mark answers again; an expired one does not; a downed answerer gets nothing.
+	game.onSnapshot({ tm: 140, p: [], e: [], fx: [], mk: [[2, help, 0, 0, 144, 144]] });
+	game.view.b = game.latest();
+	marks.update();
+	assert.equal(reply.hidden, false);
+	assert.ok(reply.textContent.startsWith('Держись!'));
+	game.onSnapshot({ tm: 144.5, p: [], e: [], fx: [], mk: [] });
+	game.view.b = game.latest();
+	marks.update();
+	assert.equal(reply.hidden, true, 'the mark expired: nothing to answer');
+	assert.equal(marks.answer(), false);
+	const fails = new TeamMarks({ root: new El('div'), live: new El('div'), game, net, doc, onReply: () => false });
+	game.onSnapshot({ tm: 150, p: [], e: [], fx: [], mk: [[2, help, 0, 0, 154, 154]] });
+	game.view.b = game.latest();
+	assert.equal(fails.answer(), false, 'chat refused: the mark stays answerable');
+	assert.ok(game.replyTarget(), 'still answerable');
 
 	// Solo: no panel, nothing sent.
 	game.begin({ players: [two[0]] });
@@ -202,6 +238,19 @@ try {
 	key('KeyF', { target: { tagName: 'TEXTAREA' } });
 	key('KeyF', { ctrlKey: true }); key('KeyF', { metaKey: true }); key('KeyF', { altKey: true });
 	assert.equal(back, 1, 'F ignores auto-repeat, text fields and Ctrl/Cmd/Alt+F');
+	// #144 wave 2b: X answers a mark when there is one; otherwise it stays «skip» of an upgrade offer.
+	let answers = 0, skips = 0, can = true;
+	input.onReply = () => { if (!can) return false; answers++; return true; };
+	input.onSkip = () => skips++;
+	key('KeyX');
+	assert.deepEqual([answers, skips], [1, 0], 'X answers the mark');
+	key('KeyX', { repeat: true });
+	key('KeyX', { target: { tagName: 'INPUT' } });
+	assert.equal(answers, 1, 'no repeat, not while typing');
+	can = false;
+	skips = 0;
+	key('KeyX');
+	assert.deepEqual([answers, skips], [1, 1], 'nothing to answer: X skips as before');
 	input.enabled = false; key('KeyF'); input.enabled = true;
 	assert.equal(back, 1, 'F is off outside the run');
 	assert.deepEqual(spectate, [-1, 1], 'F does not cycle allies');
