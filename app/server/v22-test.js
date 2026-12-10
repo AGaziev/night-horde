@@ -53,7 +53,7 @@ function makeStore(backend, t0 = Date.UTC(2026, 10, 10, 12)) {
 }
 
 assert.equal(GAME_VERSION, 'v53');
-assert.equal(PROTO, 42); // #151 wave 2: dropped items in `it`, item fx
+assert.equal(PROTO, 43); // #151 wave 2: dropped items in `it`, item fx (42 — #120 trap radius)
 
 // --- ids: only plain numbers are portal users ---
 assert.equal(bitrixUid('42'), '42');

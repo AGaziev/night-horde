@@ -79,7 +79,7 @@ function force(r, lord, beats) {
 }
 
 assert.equal(GAME_VERSION, 'v53');
-assert.equal(PROTO, 42); // #151 wave 2: dropped items in `it`, item fx
+assert.equal(PROTO, 43); // #151 wave 2: dropped items in `it`, item fx (42 — #120 trap radius)
 
 // --- 1. schedule ---
 {

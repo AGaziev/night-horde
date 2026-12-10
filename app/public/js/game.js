@@ -41,8 +41,10 @@ const REACT_LABEL_LIFE = 0.9;
 const REACT_LABEL_EVERY = 0.5; // per reaction kind, so labels do not pile up
 // Puddle looks announced by 'zk': 1 burning pool, 2 censer cloud, 3 lane of light (Солнечное копьё, v24).
 export const ZK_FIRE = 1, ZK_CLOUD = 2, ZK_LIGHT = 3, ZK_FURROW = 4; // 4: furrow of «Огненный рывок» (#231)
-// Trap records in snapshot `tr`: [id, x, y, kind, ownerPid]; kind 0 trap, 1 mine, 2 mine recharging, 3 spike.
-export const TR_STRIDE = 5;
+// Trap records in snapshot `tr`: [id, x, y, kind, ownerPid, trigger radius]; kind 0 snare, 1 mine, 2 mine recharging,
+// 3 spike, 4 wolf pit, 5 snare that went off and re-arms (#120).
+export const TR_STRIDE = 6;
+const TRAP_SNAP_LIFE = 0.3;
 
 // Player row indexes in snapshot `p`.
 export const P = { pid: 0, x: 1, y: 2, hp: 3, maxHp: 4, level: 5, xp: 6, xpNext: 7, st: 8, rev: 9, fx: 10, fy: 11, w: 12, ward: 13, heroShield: 14 };
@@ -121,6 +123,7 @@ export class Game {
 		this.awakened = new Map();
 		this.duoFx = []; // #231 wave 1: hooks with chains, ice shards, fire cuts {kind, t, life, ...}
 		this.wireFx = []; // Растяжка (#148): a thread just strung across a pack or cutting someone flashes on top of the crowd
+		this.trapSnaps = []; // #120: snares that went off — the renderer closes their jaws where they stood {x, y, t, life}
 		this.coldWaves = [];
 		this.cancelledWaves = new Set();
 		this.consumedAttacks = new Set();
@@ -210,6 +213,7 @@ export class Game {
 		this.arcs.length = 0;
 		this.rings.length = 0;
 		this.wireFx.length = 0;
+		this.trapSnaps.length = 0;
 		this.duoFx.length = 0;
 		this.coldWaves.length = 0;
 		this.cancelledWaves.clear();
@@ -1613,6 +1617,7 @@ export class Game {
 				break;
 			}
 			case 'snap':
+				this.trapSnaps.push({ x: +ev[1], y: +ev[2], t: 0, life: TRAP_SNAP_LIFE });
 				this.burst(+ev[1], +ev[2], '#bcaaa4', 8, 4);
 				this.rings.push({ x: +ev[1], y: +ev[2], t: 0, life: 0.25, r0: 6, r1: 26, color: '#d7ccc8' });
 				break;
@@ -1774,6 +1779,7 @@ export class Game {
 		compact(this.arcs, (s) => (s.t += dt) < s.life);
 		compact(this.rings, (r) => (r.t += dt) < r.life);
 		compact(this.wireFx, (w) => (w.t += dt) < w.life);
+		compact(this.trapSnaps, (w) => (w.t += dt) < w.life);
 		compact(this.duoFx, (f) => (f.t += dt) < f.life);
 		compact(this.coldWaves, (w) => (w.t += dt) < w.life);
 		// Telegraphs count down the server's windups on the telegraph clock (teleClock); those added without it count
