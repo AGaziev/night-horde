@@ -320,6 +320,38 @@ test('вход с UID: пока запись читается, браузеру 
 	assert.equal(r.members.get(1).hat, null, 'a hat the totals do not open is not put on');
 });
 
+test('вход с UID: ошибка чтения → старт без гостевой шапки → запись пришла, открытие в бою засчитано', async () => {
+	let now = 1_000_000, broken = true;
+	const data = new Map([[playerKey('42'), JSON.stringify({ schema: 2, uid: '42', ach: { revives: 99 }, duos: [], migrated: true, runs: 1 })]]);
+	const backend = { data, async get(key) { await tick(); if (broken) throw new Error('503'); return data.get(key) ?? null; }, async put(key, text) { data.set(key, text); } };
+	const sent = [];
+	const r = new Room('HATFAIL', (pid, msg) => sent.push(msg));
+	// server.js: sendProgress → syncHat once the object comes in.
+	const store = new ProgressStore({ backend, log: quiet, now: () => now, onLoaded: (uid, rec) => r.setHatBase(1, rec.hat, rec.ach) });
+	assert.equal(await store.retain('42'), null, 'the read failed');
+	assert.equal(store.reading('42'), false);
+	const join = hatMsg(store, '42', { t: 'create', hat: 'crown', ach: { lordHeroes: ALL, revives: 100 } });
+	assert.deepEqual([join.msg.hat, join.msg.hatBase], [null, null], 'guest hat and totals are not confirmed after a failed read');
+	assert.match(hatMsg(store, '42', { t: 'hat', id: 'crown' }).err, /загружается/);
+	r.addPlayer(1, 'Аня', 'knight', null, '42', null, join.msg.hat, join.msg.hatBase);
+	r.start();
+	assert.equal(r.startMsg().players[0].hat, null, 'starts without a hat');
+	hatTick(r);
+	assert.equal(sent.filter((m) => m.t === 'hatOpen').length, 0);
+	// The storage is back: the retry reads the object and the room takes the server totals mid-run.
+	broken = false;
+	now += 60_000;
+	store.tick();
+	while (!store.record('42')) await tick();
+	assert.equal(r.members.get(1).hatBase.revives, 99);
+	r.heroes.get(1).revives = 1;
+	r.time = 5;
+	hatTick(r);
+	assert.deepEqual(sent.filter((m) => m.t === 'hatOpen').map((m) => m.hat), ['halo'], 'a rightful opening in the fight');
+	r.finish(true, 1);
+	assert.ok(sent.find((m) => m.t === 'over').stats[0].hats.includes('halo'));
+});
+
 test('спрайты: шесть лент Codex 256×64 (клетка 64²) в манифесте, у каждого героя точки шапки на 5 кадров', () => {
 	const manifest = JSON.parse(fs.readFileSync(new URL('../public/sprites/manifest.json', import.meta.url)));
 	for (const id of HAT_IDS) {

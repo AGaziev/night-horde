@@ -497,13 +497,13 @@ export class ProgressStore {
 
 // #138: what a session's hat message (`hat`, or the hat fields of `create`/`join`) turns into: {msg}, {err} or {msg, changed}.
 // A portal user's hat and totals come from the server object, a guest's from the browser (the same trust as the guest's
-// look). While a portal user's object is still being read the browser is not trusted either: no hat and no totals until
-// it comes in (server.js syncHat then hands them to the room).
+// look). Until a portal user's object is read successfully (still reading, or the read failed) the browser is not trusted
+// either: no hat and no totals until it comes in (server.js syncHat then hands them to the room).
 export function hatMsg(store, uid, msg) {
 	const rec = uid ? store.record(uid) : null;
-	const waiting = !rec && store.reading(uid);
+	const waiting = !rec && store.enabled && !!bitrixUid(uid);
 	if (msg.t === 'hat') {
-		if (waiting) return { err: 'Прогресс ещё загружается, попробуйте через пару секунд' };
+		if (waiting) return { err: 'Прогресс ещё загружается, шапку можно будет надеть после загрузки' };
 		if (!rec) return { msg };
 		if (!store.setHat(uid, msg.id ?? null)) return { err: 'Эта шапка ещё не открыта' };
 		return { msg: { ...msg, id: rec.hat }, changed: true };
