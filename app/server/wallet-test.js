@@ -173,6 +173,37 @@ test('кошелёк в записи игрока: схема 2, подарок 
 	assert.equal(await newer.retain('5'), null);
 });
 
+test('отложенная выплата портала переживает уход сессии и применяется один раз после чтения', async () => {
+	let now = 1_000_000, down = true;
+	const backend = stub({ [playerKey('77')]: recordJson({ ...emptyRecord('77'), gift: 0, og: 50 }) });
+	const get = backend.get;
+	backend.get = async (key) => { if (down) { await tick(); throw new Error('storage down'); } return get(key); };
+	const store = new ProgressStore({ backend, log: quiet, now: () => now });
+	assert.equal(await store.retain('77'), null, 'the read failed');
+	assert.equal(store.payRun('77', { runId: 'late-1', n: 5, daily: true, day: '2026-12-10' }), null, 'queued');
+	store.release('77');
+	now += 10 * 60_000;
+	store.tick();
+	await tick(); await tick();
+	assert.ok(store.players.has('77'), 'the slot with a queued payout is not dropped after the session left');
+	down = false;
+	now += 10 * 60_000;
+	store.tick();
+	for (let i = 0; i < 5 && !store.record('77'); i++) await tick();
+	assert.equal(store.record('77')?.og, 55, 'applied after the read');
+	assert.equal(store.payRun('77', { runId: 'late-1', n: 5, daily: true, day: '2026-12-10' }), null, 'once');
+	now += 60_000;
+	store.tick();
+	await tick();
+	assert.equal(JSON.parse(backend.data.get(playerKey('77'))).og, 55, 'written');
+	now += 60_000;
+	store.tick();
+	await tick();
+	assert.equal(store.players.has('77'), false, 'dropped once written');
+	const again = new ProgressStore({ backend, log: quiet, now: () => now });
+	assert.equal((await again.retain('77')).og, 55, 'a new read sees 55, not 50');
+});
+
 test('комната: надетое в лобби, чате и итогах; огарки каждому герою в over', () => {
 	const sent = [];
 	const room = new Room('ABCD', (pid, msg) => sent.push({ pid, msg }));

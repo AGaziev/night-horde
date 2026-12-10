@@ -495,11 +495,13 @@ export class ProgressStore {
 			started.push(this.write(key));
 		}
 		for (const [uid, p] of this.players) {
-			if (!p.rec && !p.loading && p.refs > 0 && p.failN && now >= p.retryAt) {
+			// #139: queued runs and огарки keep the slot and its retries after the last session left (no loss on release).
+			const queued = p.pending.length > 0 || p.pays?.length > 0;
+			if (!p.rec && !p.loading && (p.refs > 0 || queued) && p.failN && now >= p.retryAt) {
 				this.load(uid).then((rec) => rec && this.onLoaded?.(uid, rec));
 			}
 			const o = this.objects.get(playerKey(uid));
-			if (p.refs === 0 && !p.loading && !p.pending.length && !(o && (o.dirty || o.inflight))) {
+			if (p.refs === 0 && !p.loading && !queued && !(o && (o.dirty || o.inflight))) {
 				this.players.delete(uid);
 				this.objects.delete(playerKey(uid));
 			}
