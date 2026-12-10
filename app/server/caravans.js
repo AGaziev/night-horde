@@ -123,7 +123,10 @@ export function confineCaravanGuard(e) {
 	if (d > CARAVAN.leash) { e.x = c.x + dx / d * CARAVAN.leash; e.y = c.y + dy / d * CARAVAN.leash; }
 }
 
+// JSON turns -0 into 0, so a wagon just left of an axis must not round to -0 on the wire.
+const wireRound = v => Math.round(v) || 0;
+
 export const caravanSnapshot = room => {
 	const c = room.caravan;
-	return c && c.status !== 'expired' && c.status !== 'claimed' ? { status: c.status, x: Math.round(c.x), y: Math.round(c.y), killed: c.killed, total: c.total, expires: c.expires } : null;
+	return c && c.status !== 'expired' && c.status !== 'claimed' ? { status: c.status, x: wireRound(c.x), y: wireRound(c.y), killed: c.killed, total: c.total, expires: c.expires } : null;
 };
