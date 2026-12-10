@@ -35,6 +35,8 @@ import { SnapshotEncoder, PROTO, isLegacy, isCompatible } from './snapshot-codec
 import { HordeMode } from './horde-mode.js';
 import { HORDE_ARENA, HORDE_LIMITS, HORDE_MAX_HEROES, HORDE_RULESET, HORDE_SECONDS, HORDE_BOSS_AT, HORDE_BOSS_TYPE, HORDE_COMBAT, clampHordePosition } from '../public/shared/horde-content.js';
 import { sanitizeCosmetic } from '../public/shared/cosmetics.js';
+import { sanitizeHat, hatOwned } from '../public/shared/hats.js';
+import { lordSoloHp, hatRunStats, hatTick, hatsOfRun, hatChatLine } from './hats-run.js';
 import { movingCircleImpact, circleOverlapsArc } from '../public/shared/combat-geometry.js';
 import { DASH } from '../public/shared/mobility.js';
 import { requestDash, stepMobility, mobilitySnapshot, dashContactTime, hasActualDash } from './mobility.js';
@@ -211,6 +213,9 @@ export function sanitizeName(v) {
 const sanitizeHero = (v) => (typeof v === 'string' && Object.hasOwn(HEROES, v) ? v : null);
 const sanitizeMode = (v) => (typeof v === 'string' && Object.hasOwn(MODES, v) ? v : null);
 // Heroes a client says it has opened (trusted, see UNLOCKS); null = no list, everything allowed.
+// #138: a member's hat and the totals mid-run hat openings count from (null when unknown).
+const hatFields = (hat, base) => ({ hat: sanitizeHat(hat), hatBase: base && typeof base === 'object' ? base : null });
+
 export const sanitizeUnlocked = (v) => {
 	if (!Array.isArray(v)) return null;
 	const set = new Set(v.slice(0, 32).map(sanitizeHero).filter(Boolean));
@@ -295,7 +300,7 @@ const lateKey = (pid, uid) => (uid !== null && uid !== undefined ? 'u:' + uid : 
 function makeHero(member, x, y) {
 	const h = HEROES[member.hero];
 	return {
-		pid: member.pid, name: member.name, hero: member.hero, color: member.color,
+		pid: member.pid, name: member.name, hero: member.hero, color: member.color, hat: member.hat ?? null, taken: 0,
 		x, y, fx: 1, fy: 0, lastPosT: 0, mvx: 1, mvy: 0, movedT: -1, trapRing: 0, rageT: 0,
 		hp: h.hp, baseHp: h.hp, maxHp: h.hp, speed: h.speed,
 		level: 1, xp: 0, st: 0, rev: 0, iframes: 0,
@@ -439,7 +444,7 @@ export class Room {
 		return this.isHorde ? null : this.dailySelected ? DEFAULT_MAP : this.map;
 	}
 
-	addPlayer(pid, name, hero, unlocked = null, uid = null, cos = null) {
+	addPlayer(pid, name, hero, unlocked = null, uid = null, cos = null, hat = null, hatBase = null) {
 		if (this.state !== 'lobby') return 'Игра уже идёт';
 		if (!this.admits(uid)) return ROOM_CLOSED;
 		if (this.isHorde && !isCompatible(pid)) return 'Игра обновилась — обновите страницу (F5), чтобы играть за орду';
@@ -449,7 +454,7 @@ export class Room {
 		const color = PLAYER_COLORS.find((c) => !usedColors.has(c)) ?? PLAYER_COLORS[0];
 		let pick = sanitizeHero(hero) ?? 'knight';
 		if (unlocked && !unlocked.has(pick)) pick = unlocked.has('knight') ? 'knight' : unlocked.values().next().value;
-		this.members.set(pid, { pid, name, hero: pick, role: 'hero', ready: false, color, unlocked, uid, cos: sanitizeCosmetic(cos) });
+		this.members.set(pid, { pid, name, hero: pick, role: 'hero', ready: false, color, unlocked, uid, cos: sanitizeCosmetic(cos), ...hatFields(hat, hatBase) });
 		if (this.host === null) this.host = pid;
 		this.sendLobby();
 		this.sendChat(pid);
@@ -555,6 +560,7 @@ export class Room {
 	}
 
 	downHero(h, from) {
+		h.taken += Math.max(0, h.hp); // #138: an instant down takes the rest of the health
 		h.hp = 0;
 		h.st = 1;
 		h.rev = 0;
@@ -584,7 +590,7 @@ export class Room {
 			bossSchedule: this.isHorde ? { type: HORDE_BOSS_TYPE, at: HORDE_BOSS_AT } : null,
 			startsAt: this.startsAt, serverNow: Date.now(),
 			inviteBatchId: this.inviteBatch?.id ?? null, inviteRevision: this.inviteRevision,
-			players: [...this.members.values()].map(({ pid, name, hero, ready, color, role, cos }) => ({ pid, name, hero, ready, color, role, cos: cos ?? null })),
+			players: [...this.members.values()].map(({ pid, name, hero, ready, color, role, cos, hat }) => ({ pid, name, hero, ready, color, role, cos: cos ?? null, hat: hat ?? null })),
 		};
 	}
 
@@ -599,7 +605,7 @@ export class Room {
 			ruleset: this.ruleset, directorPid: this.directorPid, arena: this.isHorde ? HORDE_ARENA : null,
 			roundId: this.horde?.roundId ?? null,
 			bossSchedule: this.isHorde ? { type: HORDE_BOSS_TYPE, at: HORDE_BOSS_AT } : null,
-			players: [...this.heroes.values()].map((h) => ({ pid: h.pid, name: h.name, hero: h.hero, color: h.color, x: Math.round(h.x), y: Math.round(h.y), fx: h.fx, fy: h.fy, dashRequest: h.dashRequest ?? 0 })),
+			players: [...this.heroes.values()].map((h) => ({ pid: h.pid, name: h.name, hero: h.hero, color: h.color, hat: h.hat ?? null, x: Math.round(h.x), y: Math.round(h.y), fx: h.fx, fy: h.fy, dashRequest: h.dashRequest ?? 0 })),
 			broken: this.brokenList ?? [],
 		};
 	}
@@ -696,6 +702,16 @@ export class Room {
 				if (this.state === 'lobby') {
 					m.cos = sanitizeCosmetic(msg.id);
 					this.sendLobby();
+				}
+				break;
+			case 'hat':
+				// #138: same as the look; a guest's choice must at least be opened by the totals the browser sent.
+				if (this.state === 'lobby' || this.state === 'over') {
+					const id = sanitizeHat(msg.id);
+					if (id && m.hatBase && !hatOwned(m.hatBase, id)) break;
+					m.hat = id;
+					// From the results screen («Надеть») the choice waits for the next lobby.
+					if (this.state === 'lobby') this.sendLobby();
 				}
 				break;
 			case 'heroes':
@@ -2349,14 +2365,14 @@ export class Room {
 
 	// The member joins at once; its hero drafts the catch-up levels outside the simulation, so the shared
 	// clock, enemies and the others' offers do not wait or change until it steps onto the field.
-	beginLateJoin(pid, name, hero, unlocked = null, uid = null, cos = null) {
+	beginLateJoin(pid, name, hero, unlocked = null, uid = null, cos = null, hat = null, hatBase = null) {
 		const error = this.lateJoinError(pid, uid);
 		if (error) return error;
 		const usedColors = new Set([...this.members.values()].map((m) => m.color));
 		const color = PLAYER_COLORS.find((c) => !usedColors.has(c)) ?? PLAYER_COLORS[0];
 		let pick = sanitizeHero(hero) ?? 'knight';
 		if (unlocked && !unlocked.has(pick)) pick = unlocked.has('knight') ? 'knight' : unlocked.values().next().value;
-		const m = { pid, name, hero: pick, role: 'hero', ready: true, color, unlocked, uid, cos: sanitizeCosmetic(cos) };
+		const m = { pid, name, hero: pick, role: 'hero', ready: true, color, unlocked, uid, cos: sanitizeCosmetic(cos), ...hatFields(hat, hatBase) };
 		this.members.set(pid, m);
 		if (this.host === null) this.host = pid;
 		const h = makeHero(m, 0, 0);
@@ -2404,7 +2420,7 @@ export class Room {
 		this.send(h.pid, this.startMsg());
 		this.sendEmbers(h);
 		this.sendPassives(h);
-		this.broadcast({ t: 'late-joined', pid: h.pid, name: h.name, level: h.level, arena: true });
+		this.broadcast({ t: 'late-joined', pid: h.pid, name: h.name, level: h.level, arena: true, hero: h.hero, color: h.color, hat: h.hat ?? null });
 	}
 
 	onReroll(pid, msg = {}) {
@@ -2515,6 +2531,7 @@ export class Room {
 		this.updateBlasts();
 		this.updateOrbs(dt);
 		this.updateTimers();
+		hatTick(this); // #138
 		this.updateTraps(dt);
 		this.updatePuddles(dt);
 		for (const e of this.enemies) {
@@ -2918,6 +2935,7 @@ export class Room {
 		b.group = b.id;
 		b.finLord = true;
 		b.by = new Map();
+		b.soloHp = lordSoloHp(this, slot); // #138: per-run cap of «Рога Владыки»
 		b.immuneT = this.time + FINALE.lordSpawnWarn;
 		this.bosses.push(b);
 		b.bs = 0;
@@ -5117,6 +5135,7 @@ export class Room {
 		if (h.altarCurseT > this.time) dmg *= ALTAR_DEALS[1].takenMul;
 		const lost = Math.min(h.hp, Math.max(1, dmg * h.trait.dmgTaken - h.mods.armor - guard));
 		h.hp -= lost;
+		h.taken += lost; // #138 «Перо невредимого»
 		const saved = h.hp <= 0 && this.tryTotem(h, from);
 		this.runLog?.hurt(this, h, lost, from);
 		h.iframes = saved ? Math.max(PLAYER_IFRAMES, RELIC_TOTEM.iframes) : PLAYER_IFRAMES;
@@ -7413,6 +7432,7 @@ export class Room {
 			knifeKills: h.knifeKills,
 			bosses: this.bossKills ?? 0,
 			lords: this.grade === 2 ? 1 : 0,
+			...hatRunStats(this, h, win),
 		};
 	}
 
@@ -7471,6 +7491,12 @@ export class Room {
 			} catch (e) {
 				console.error('run end hook', e);
 			}
+		}
+		// #138: hats opened by this run — on the results and one line in the room chat.
+		const hatsOpened = this.isHorde || this.daily ? [] : hatsOfRun(this, stats);
+		if (hatsOpened.length) {
+			const message = this.chat.system?.(`🎩 Открыта шапка — ${hatChatLine(hatsOpened)}`);
+			if (message) this.broadcast({ t: 'chat', code: this.code, m: message });
 		}
 		let card = null;
 		try {
@@ -7743,7 +7769,7 @@ export class Hub {
 				room.setMode(msg.mode);
 				room.setMap(msg.map);
 				this.rooms.set(room.code, room);
-				room.addPlayer(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid, msg.cos);
+				room.addPlayer(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid, msg.cos, msg.hat, msg.hatBase);
 				if (msg.ruleset === HORDE_RULESET) { room.setRuleset(HORDE_RULESET); room.sendLobby(); }
 				p.room = room;
 				this.pushRooms();
@@ -7763,7 +7789,7 @@ export class Hub {
 					const late = room.lateJoinError(pid, p.uid);
 					if (late) return err(late);
 					this.leaveRoom(pid);
-					const e = room.beginLateJoin(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid, msg.cos);
+					const e = room.beginLateJoin(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid, msg.cos, msg.hat, msg.hatBase);
 					if (e) return err(e);
 					p.room = room;
 					this.pushRooms();
@@ -7772,7 +7798,7 @@ export class Hub {
 				if (room.size >= room.maxMembers) return err('Комната заполнена');
 				if (room.isHorde && p.uid !== null && p.uid !== undefined && [...room.members.values()].some((m) => m.uid !== null && m.uid !== undefined && String(m.uid) === String(p.uid))) return err('В Орде один пользователь может занимать только одно место');
 				this.leaveRoom(pid);
-				const e = room.addPlayer(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid, msg.cos);
+				const e = room.addPlayer(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid, msg.cos, msg.hat, msg.hatBase);
 				if (e) return err(e);
 				p.room = room;
 				this.pushRooms();

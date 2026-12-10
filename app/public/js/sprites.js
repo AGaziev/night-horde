@@ -152,6 +152,7 @@ export class Sprites {
 			ax: m.anchor[0], ay: m.anchor[1],
 			body: m.bodyRadius || 0,
 			attack: Array.isArray(m.attackFrames) ? m.attackFrames : null,
+			hat: Array.isArray(m.hat) ? m.hat : null, // #138: hero sheets — where a hat sits, per frame (cell px)
 			// Heroes keep the fallen pose in the last frame; bosses keep attack frames at the end.
 			walk: m.attackFrames ? Math.min(...m.attackFrames) : m.mask ? frames - 1 : frames,
 			flip,

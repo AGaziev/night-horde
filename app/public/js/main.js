@@ -16,6 +16,8 @@ import { setupCombinations } from './combinations.js';
 import { setupLobbyInvites } from './lobby-invites.js';
 import { renderCosmetics, cosmeticTag } from './cosmetics.js';
 import { COSMETICS, cosmeticOwned, sanitizeCosmetic } from '/shared/cosmetics.js';
+import { renderHats, hatTag, renderHatCard } from './hats.js';
+import { HATS, hatOwned, sanitizeHat, allHatsStats } from '/shared/hats.js';
 import { setupChat } from './chat.js';
 import { ChatBubbles } from './chat-bubbles.js';
 import { setupHeroStories } from './hero-stories.js';
@@ -91,6 +93,7 @@ for (const [id, dir] of [['spectate-prev', -1], ['spectate-next', 1]]) {
 $('spectate-self').addEventListener('click', e => { game.returnToBody(); if (e.detail !== 0) e.currentTarget.blur(); });
 const hordeUI = new HordeUI({ game, net, renderer, canvas, ui });
 ui.lookTag = cosmeticTag;
+ui.hatTag = hatTag; // #138
 game.visual = loadVisual();
 
 // Hero unlocks live in this browser: totals of per-run stats the server sends in `over`.
@@ -106,6 +109,9 @@ const savedHero = store.get('nh.hero');
 // #19: chosen look; guests keep it here, for a portal user the server's choice replaces it (prog).
 const cosOpen = (id) => !id || unlockAll || cosmeticOwned(ach.stats, id);
 const savedCos = sanitizeCosmetic(store.get('nh.cos'));
+// #138: chosen hat, kept like the look.
+const hatOpen = (id) => !id || unlockAll || hatOwned(ach.stats, id);
+const savedHat = sanitizeHat(store.get('nh.hat'));
 
 const state = {
 	me: null,
@@ -113,6 +119,7 @@ const state = {
 	hero: HEROES[savedHero] && unlocked().has(savedHero) ? savedHero : START_HEROES[0],
 	mode: MODES[store.get('nh.mode')] ? store.get('nh.mode') : DEFAULT_MODE,
 	cos: cosOpen(savedCos) ? savedCos : null,
+	hat: hatOpen(savedHat) ? savedHat : null,
 	map: MAPS[store.get('nh.map')] ? store.get('nh.map') : DEFAULT_MAP,
 	lobby: null,
 	host: null,
@@ -158,7 +165,7 @@ function joinRoom(code) {
 		ui.toast('Введите код комнаты');
 		return;
 	}
-	net.send({ t: 'join', code, hero: state.hero, heroes: [...unlocked()], cos: state.cos });
+	net.send({ t: 'join', code, hero: state.hero, heroes: [...unlocked()], cos: state.cos, hat: state.hat, ach: ach.stats });
 }
 
 function joinInvitedRoom(currentCode) {
@@ -230,11 +237,34 @@ net.on('prog', (msg) => {
 		net.send({ t: 'cos', id: state.cos });
 	} else setCos(sanitizeCosmetic(msg.cos));
 	drawCosmetics();
+	// #138: the same hand-over for the hat.
+	if (msg.hat == null && state.hat && !state.hatSent) {
+		state.hatSent = true;
+		net.send({ t: 'hat', id: state.hat });
+	} else setHat(sanitizeHat(msg.hat));
+	drawHats();
 });
 
 function setCos(id) {
 	state.cos = id;
 	store.set('nh.cos', id ?? '');
+}
+
+function setHat(id) {
+	state.hat = id;
+	store.set('nh.hat', id ?? '');
+}
+
+function drawHats() {
+	renderHats($('lobby-hats'), {
+		stats: unlockAll ? allHatsStats() : ach.stats, current: state.hat,
+		onPick: (id) => {
+			// A guest's room takes the choice as is; keep it here at once so the next lobby shows it.
+			if (!state.srv) setHat(id);
+			net.send({ t: 'hat', id });
+		},
+		onLocked: (text) => ui.toast(text, 'info'),
+	});
 }
 
 function drawCosmetics() {
@@ -278,6 +308,8 @@ net.on('lobby', (msg) => {
 	if (mine && HEROES[mine.hero]) state.hero = mine.hero;
 	if (mine && 'cos' in mine) setCos(sanitizeCosmetic(mine.cos));
 	drawCosmetics();
+	if (mine && 'hat' in mine) setHat(sanitizeHat(mine.hat));
+	drawHats();
 	joinInvitedRoom(msg.code);
 });
 
@@ -399,6 +431,7 @@ net.on('late', (msg) => {
 });
 net.on('late-joined', (msg) => {
 	if (msg.pid === state.me) return;
+	if (msg.arena && msg.hero) Object.assign(game.meta(msg.pid), { name: msg.name, hero: msg.hero, color: msg.color || game.meta(msg.pid).color, hat: sanitizeHat(msg.hat) });
 	ui.toast(msg.arena ? `${msg.name} вступает в бой (ур. ${msg.level})` : `${msg.name} догоняет отряд`, 'info');
 });
 // The window closed before the last catch-up card: back to the menu with the reason (the server already let us out).
@@ -480,6 +513,36 @@ function takeAchievements(msg) {
 	return unlockAll ? [] : [...unlocked()].filter((id) => !before.has(id));
 }
 
+// #138: the hat lands on the head mid-run (the server already put it on for this run): toast, sound and the flash.
+net.on('hatOpen', (msg) => {
+	const id = sanitizeHat(msg.hat);
+	if (!id) return;
+	const own = msg.pid === state.me;
+	game.meta(msg.pid).hat = id;
+	game.meta(msg.pid).hatAt = performance.now();
+	ui.toast(own ? `Открыта шапка: ${HATS[id].name}!` : `${msg.name} надевает шапку «${HATS[id].name}»`, 'info');
+	sound.hatOpen(own);
+});
+
+// Results: the own new hats with «Надеть», the others' in one line. A run is shown once (the server resends `over`).
+function showHats(msg) {
+	const list = Array.isArray(msg.stats) ? msg.stats : [];
+	const valid = (s) => (Array.isArray(s.hats) ? s.hats.map(sanitizeHat).filter(Boolean) : []);
+	const mine = valid(list.find((s) => s.pid === state.me) ?? {});
+	const others = list.filter((s) => s.pid !== state.me).flatMap((s) => valid(s).map((hat) => ({ name: s.name, hat })));
+	renderHatCard($('over-hats'), {
+		mine, others, current: state.hat,
+		onWear: (id) => {
+			setHat(id);
+			net.send({ t: 'hat', id });
+		},
+	});
+	if (mine.length && store.get('nh.hatRun') !== msg.runId) {
+		store.set('nh.hatRun', msg.runId ?? '');
+		sound.hatOpen(true);
+	}
+}
+
 function showOver(msg) {
 	rememberDaily(null, msg);
 	game.stop();
@@ -491,6 +554,7 @@ function showOver(msg) {
 	if (msg.host !== undefined) state.host = msg.host;
 	const stats = (Array.isArray(msg.stats) ? msg.stats : []).map((s) => ({ ...s, color: game.meta(s.pid).color }));
 	ui.renderOver({ ...msg, stats }, state.me, state.host === state.me);
+	showHats(msg);
 	feedback.forRun(net.portal ? msg.runId : null);
 	ui.show('over');
 	const ownWin = msg.ruleset === HORDE_RULESET && msg.directorPid === state.me ? msg.directorWin === true : msg.win;
@@ -811,7 +875,7 @@ $('menu-name').addEventListener('change', (e) => {
 	store.set('nh.name', name);
 	net.send({ t: 'name', name });
 });
-$('menu-create').addEventListener('click', () => net.send({ t: 'create', hero: state.hero, mode: state.mode, map: state.map, heroes: [...unlocked()], cos: state.cos }));
+$('menu-create').addEventListener('click', () => net.send({ t: 'create', hero: state.hero, mode: state.mode, map: state.map, heroes: [...unlocked()], cos: state.cos, hat: state.hat, ach: ach.stats }));
 $('menu-join').addEventListener('click', () => joinRoom($('menu-code').value));
 $('menu-code').addEventListener('keydown', (e) => {
 	if (e.key === 'Enter') joinRoom(e.target.value);

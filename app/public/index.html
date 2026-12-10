@@ -8,6 +8,7 @@
 	<link rel="icon" href="/_gw/icon">
 	<link rel="stylesheet" href="/style.css">
 	<link rel="stylesheet" href="/cosmetics.css">
+	<link rel="stylesheet" href="/hats.css">
 </head>
 <body>
 	<canvas id="game" aria-label="Игровое поле"></canvas>
@@ -106,7 +107,9 @@
 				<div id="lobby-heroes" class="hero-grid"></div>
 				<h3 id="lobby-cosmetics-title" class="cos-title">Облик</h3>
 				<div id="lobby-cosmetics" class="cos-pick" role="radiogroup" aria-labelledby="lobby-cosmetics-title"></div>
-				<p class="muted small cos-hint">Только внешний вид: на силу героя не влияет.</p>
+				<h3 id="lobby-hats-title" class="cos-title">Шапка</h3>
+				<div id="lobby-hats" class="hat-pick" role="radiogroup" aria-labelledby="lobby-hats-title"></div>
+				<p class="muted small cos-hint">Только внешний вид: на силу героя не влияет. Шапки — за редкие достижения.</p>
 			</div>
 			<h2>Игроки <span id="lobby-count" class="muted"></span></h2>
 			<ul id="lobby-players" class="player-list"></ul>
@@ -391,6 +394,7 @@
 			<h1 id="over-title" class="over-title">Победа</h1>
 			<p id="over-sub" class="muted center"></p>
 			<div id="over-unlock" class="over-unlock" hidden></div>
+			<div id="over-hats" class="over-hats" hidden></div>
 			<div id="over-card" class="res" hidden></div>
 			<div id="over-share" class="over-log" hidden>
 				<button id="over-share-text" class="btn btn-small" type="button">Скопировать итоги</button>

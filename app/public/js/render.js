@@ -92,6 +92,7 @@ const ARROW_SKEW = 1.35; // rad: a moved pointer stays within this of the target
 const TUG_SIZES = [44, 34, 26]; // px: the glyph shrinks only when the HUD leaves no room for a bigger one
 const MM_RANGE = 1600; // world units from the hero to the minimap rim
 const HERO_FOOT = 14 * 0.95;
+const HAT_DROP = 0.6, HAT_DROP_H = 70; // #138: a hat opened mid-run falls onto the head
 const HORDE_FX_COLORS = {
 	venom: '#c1ed76', frost: '#9beaff', storm: '#ffe18c', ember: '#ffad85', reaper: '#edc5ff',
 	arbalest: '#ffeec7', barrier: '#cbb8ff', conductor: '#ffd38a', heal: '#8af2bf',
@@ -3966,7 +3967,7 @@ export class Renderer {
 			const sprite = this.sprites.ready ? this.sprites.tinted(meta.hero, meta.color) : null;
 			if (down) this.drawDowned(ctx, x, y, meta, row[P.rev] || 0, now, sprite, fx, reviveHelpers(b.p, row));
 			else {
-				if (sprite) this.drawHeroSprite(ctx, sprite, x, y, meta.color, fx || 1, fy || 0, now, me, moving, pid);
+				if (sprite) this.drawHeroSprite(ctx, sprite, x, y, meta.color, fx || 1, fy || 0, now, me, moving, pid, meta);
 				else drawHero(ctx, x, y, meta.hero, meta.color, fx || 1, fy || 0, now, me);
 				const wl = visualWeapons(row[P.w]);
 				// #151 wave 2: Бастион as an item (own belt, or another hero's awakening seen as an event).
@@ -3986,7 +3987,8 @@ export class Renderer {
 			ctx.font = '600 12px system-ui, sans-serif';
 			ctx.lineWidth = 3;
 			ctx.strokeStyle = 'rgba(0,0,0,0.85)';
-			const ny = sprite && !down ? y - 40 : y - 34;
+			// #138: a hat pushes the name up over it.
+			const ny = Math.min(sprite && !down ? y - 40 : y - 34, (sprite && !down && meta.hatTop) ? meta.hatTop - 7 : Infinity);
 			ctx.strokeText(meta.name, x, ny);
 			ctx.fillStyle = me ? '#ffffff' : meta.color;
 			ctx.fillText(meta.name, x, ny);
@@ -4003,7 +4005,7 @@ export class Renderer {
 		if (!mineDrawn && game.me !== null && game.running && !game.isDirector() && !b.pMap.has(game.me)) {
 			const meta = game.meta(game.me);
 			const sprite = this.sprites.ready ? this.sprites.tinted(meta.hero, meta.color) : null;
-			if (sprite) this.drawHeroSprite(ctx, sprite, game.local.x, game.local.y, meta.color, game.local.fx, game.local.fy, now, true, false, game.me);
+			if (sprite) this.drawHeroSprite(ctx, sprite, game.local.x, game.local.y, meta.color, game.local.fx, game.local.fy, now, true, false, game.me, meta);
 			else drawHero(ctx, game.local.x, game.local.y, meta.hero, meta.color, game.local.fx, game.local.fy, now, true);
 		}
 	}
@@ -4024,7 +4026,7 @@ export class Renderer {
 		return m.v > 25;
 	}
 
-	drawHeroSprite(ctx, s, x, y, color, fx, fy, now, me, moving, pid) {
+	drawHeroSprite(ctx, s, x, y, color, fx, fy, now, me, moving, pid, meta = null) {
 		const r = 14;
 		ctx.fillStyle = 'rgba(0,0,0,0.38)';
 		ctx.beginPath();
@@ -4048,7 +4050,23 @@ export class Renderer {
 		ctx.closePath();
 		ctx.fill();
 		ctx.globalAlpha = 1;
-		blit(ctx, s, moving ? walkFrame(s, now, pid) : 0, x, y + HERO_FOOT, ART * r / (s.body || r), ux < -0.2);
+		const k = moving ? walkFrame(s, now, pid) : 0, scale = ART * r / (s.body || r);
+		blit(ctx, s, k, x, y + HERO_FOOT, scale, ux < -0.2);
+		if (meta) meta.hatTop = this.drawHat(ctx, s, k, x, y + HERO_FOOT, scale, ux < -0.2, meta, now, pid);
+	}
+
+	// #138: the hat on the hero's head (Codex's strip, the point per hero frame from the manifest). Mid-run it drops onto
+	// the head in HAT_DROP s. Returns the hat's top edge (world y) or null.
+	drawHat(ctx, s, k, x, y, scale, flip, meta, now, pid) {
+		const hs = meta.hat && s.hat ? this.sprites.get('hat_' + meta.hat) : null;
+		const p = hs && s.hat[Math.min(k, s.hat.length - 1)];
+		if (!p) return null;
+		const hx = x + (flip ? s.ax - p[0] : p[0] - s.ax) * scale;
+		let hy = y + (p[1] - s.ay) * scale;
+		const since = meta.hatAt ? (performance.now() - meta.hatAt) / 1000 : Infinity;
+		if (since < HAT_DROP) hy -= HAT_DROP_H * (1 - since / HAT_DROP) ** 2;
+		blit(ctx, hs, walkFrame(hs, now, pid), hx, hy, ART, flip);
+		return hy - hs.ay * ART;
 	}
 
 	drawDowned(ctx, x, y, meta, rev, now, sprite, fx, helpers = 0) {
@@ -4056,7 +4074,10 @@ export class Renderer {
 		ctx.beginPath();
 		ctx.ellipse(x, y + 8, 20, 7, 0, 0, TAU);
 		ctx.fill();
-		if (sprite) blit(ctx, sprite, sprite.frames - 1, x, y + HERO_FOOT, ART * 14 / (sprite.body || 14), fx < -0.2);
+		if (sprite) {
+			blit(ctx, sprite, sprite.frames - 1, x, y + HERO_FOOT, ART * 14 / (sprite.body || 14), fx < -0.2);
+			this.drawHat(ctx, sprite, sprite.frames - 1, x, y + HERO_FOOT, ART * 14 / (sprite.body || 14), fx < -0.2, meta, 0, meta.pid ?? 0); // #138: knocked off, beside him
+		}
 		else {
 			ctx.fillStyle = '#5f6370';
 			ctx.beginPath();

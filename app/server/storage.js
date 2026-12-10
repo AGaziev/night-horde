@@ -3,8 +3,9 @@
 // The server is the only writer: everything lives in a memory cache, writes go out in batches with a per-object
 // minimum interval and never two at once for the same object. Without a key or while the storage fails the game
 // keeps the old behaviour: progress stays in the browser (localStorage).
-import { HEROES, DUOS, MODES, ACH_STATS, mergeAchStats, unlockedHeroes } from '../public/shared/content.js';
+import { HEROES, DUOS, MODES, ACH_STATS, mergeAchStats, unlockAgg, unlockedHeroes } from '../public/shared/content.js';
 import { sanitizeCosmetic, cosmeticOwned } from '../public/shared/cosmetics.js';
+import { sanitizeHat, hatOwned } from '../public/shared/hats.js';
 
 export const SCHEMA = 1;
 export const BASE_URL = 'https://vibecode.bitrix24.tech/v1';
@@ -15,7 +16,11 @@ export const bitrixUid = (v) => (typeof v === 'string' && /^[1-9][0-9]{0,11}$/.t
 
 // Upper bounds for stored stats: well above any honest total, they only stop absurd values from a migrated browser.
 const MAX_RUN_SEC = Math.max(...Object.values(MODES).map((m) => m.seconds));
-export const ACH_LIMITS = { wins: 100_000, knightBest: MAX_RUN_SEC, revives: 1_000_000, knifeKills: 100_000_000, bosses: 1_000_000, lords: 100_000 };
+export const ACH_LIMITS = {
+	wins: 100_000, knightBest: MAX_RUN_SEC, revives: 1_000_000, knifeKills: 100_000_000, bosses: 1_000_000, lords: 100_000,
+	// #138
+	lordHeroes: 2 ** Object.keys(HEROES).length - 1, lordDmg: 1_000_000_000, cleanNight: 1000, packFlawless: 100_000, kills: 1_000_000_000,
+};
 const MAX_DUOS = Object.keys(DUOS).length;
 
 const intIn = (v, max) => {
@@ -28,6 +33,9 @@ export function sanitizeAch(raw) {
 	for (const k of ACH_STATS) out[k] = intIn(raw?.[k], ACH_LIMITS[k] ?? 0);
 	// Every Lord slain is a win.
 	out.lords = Math.min(out.lords, out.wins);
+	// #138: a mask keeps only known hero bits (clamping would turn a too big number into «every hero»).
+	const n = Math.floor(Number(raw?.lordHeroes));
+	out.lordHeroes = Number.isFinite(n) && n > 0 ? (n & ACH_LIMITS.lordHeroes) >>> 0 : 0;
 	return out;
 }
 
@@ -42,11 +50,12 @@ export function sanitizeDuos(raw) {
 export function mergeProgress(a, b) {
 	const x = sanitizeAch(a?.ach), y = sanitizeAch(b?.ach);
 	const ach = {};
-	for (const k of ACH_STATS) ach[k] = Math.max(x[k], y[k]);
+	// #138: the hero mask joins by OR — the browser and the server may each know heroes the other does not.
+	for (const k of ACH_STATS) ach[k] = unlockAgg(k) === 'or' ? (x[k] | y[k]) >>> 0 : Math.max(x[k], y[k]);
 	return { ach, duos: sanitizeDuos([...(a?.duos ?? []), ...(b?.duos ?? [])]) };
 }
 
-export const emptyRecord = (uid) => ({ schema: SCHEMA, uid, ach: sanitizeAch({}), duos: [], migrated: false, runs: 0, updatedAt: 0, cos: null });
+export const emptyRecord = (uid) => ({ schema: SCHEMA, uid, ach: sanitizeAch({}), duos: [], migrated: false, runs: 0, updatedAt: 0, cos: null, hat: null });
 
 // Reads a stored player object of any known schema; null for garbage.
 export function parseRecord(text, uid) {
@@ -62,10 +71,12 @@ export function parseRecord(text, uid) {
 		migrated: raw.migrated === true, runs: intIn(raw.runs, 1e9), updatedAt: intIn(raw.updatedAt, 1e15),
 		// #19: additive field, records written before it open with no look.
 		cos: sanitizeCosmetic(raw.cos),
+		// #138: additive too; a hat that is no longer opened by the totals is dropped.
+		hat: hatOwned(sanitizeAch(raw.ach), raw.hat) ? sanitizeHat(raw.hat) : null,
 	};
 }
 
-export const recordJson = (rec) => JSON.stringify({ schema: SCHEMA, uid: rec.uid, ach: rec.ach, duos: rec.duos, migrated: rec.migrated, runs: rec.runs, updatedAt: rec.updatedAt, cos: rec.cos ?? null });
+export const recordJson = (rec) => JSON.stringify({ schema: SCHEMA, uid: rec.uid, ach: rec.ach, duos: rec.duos, migrated: rec.migrated, runs: rec.runs, updatedAt: rec.updatedAt, cos: rec.cos ?? null, hat: rec.hat ?? null });
 export const unlockedOf = (rec) => unlockedHeroes(rec.ach);
 
 // ISO 8601 week of a date (UTC): «2026-W46».
@@ -263,6 +274,18 @@ export class ProgressStore {
 		if (!rec || (id !== null && (!cos || !cosmeticOwned(rec.ach, cos)))) return false;
 		if (rec.cos !== cos) {
 			rec.cos = cos;
+			this.touch(rec, playerKey(uid));
+		}
+		return true;
+	}
+
+	// #138: the chosen hat, same rules as the look.
+	setHat(uid, id) {
+		const rec = this.record(uid);
+		const hat = sanitizeHat(id);
+		if (!rec || (id !== null && (!hat || !hatOwned(rec.ach, hat)))) return false;
+		if (rec.hat !== hat) {
+			rec.hat = hat;
 			this.touch(rec, playerKey(uid));
 		}
 		return true;
@@ -466,6 +489,6 @@ export class ProgressStore {
 // `prog` to a client: whether the weekly board is on and, for a portal user whose object is read, the server totals.
 export const progressMsg = (store, rec) => ({
 	t: 'prog', board: store.enabled, srv: !!rec,
-	...(rec ? { ach: rec.ach, duos: rec.duos, mig: rec.migrated, cos: rec.cos ?? null } : {}),
+	...(rec ? { ach: rec.ach, duos: rec.duos, mig: rec.migrated, cos: rec.cos ?? null, hat: rec.hat ?? null } : {}),
 });
 

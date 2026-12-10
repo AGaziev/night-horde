@@ -277,6 +277,7 @@ export class Game {
 				name: p.name || 'Игрок',
 				hero: HEROES[p.hero] ? p.hero : 'knight',
 				color: p.color || PLAYER_COLORS[i % PLAYER_COLORS.length],
+				hat: typeof p.hat === 'string' ? p.hat : null, // #138
 			});
 			if (p.pid === this.me) {
 				this.dashRequest = p.dashRequest ?? 0;
@@ -356,7 +357,7 @@ export class Game {
 		this.players.clear();
 		for (const p of list || EMPTY) {
 			if (p.role === 'director') continue;
-			this.players.set(p.pid, { pid: p.pid, name: p.name, hero: p.hero, color: p.color });
+			this.players.set(p.pid, { pid: p.pid, name: p.name, hero: p.hero, color: p.color, hat: p.hat ?? null });
 		}
 	}
 
