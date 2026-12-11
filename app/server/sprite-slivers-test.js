@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { test } from 'node:test';
 
-// Issue #503: equal-width slicing of Codex sources left pieces of the neighbouring pose inside cells (a foot beside the
-// last walk frame of every hero, gunner's pipes). The client only drops pieces that touch the cell side, so these must
+// Issue #503: equal-width slicing of Codex sources moved pieces of a pose into the neighbouring cell (the feet of a
+// fallen hero beside the last walk frame, gunner's pipes). The client only drops pieces that touch the cell side, so these must
 // not be in the sheets: no detached piece under a quarter of the figure with its centre in the outer quarter of the
 // cell.
 // Left out by design: the wisp's floating motes and the wisps of smoke around the boss in its last attack frame.
