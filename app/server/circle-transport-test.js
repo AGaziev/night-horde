@@ -1,4 +1,4 @@
-// #432 CEO review: «Круг у костра» over the real transport. A guest's bundle is rolled by the server from the state the
+// #432 CEO review, #484: «Круг у костра» over the real transport. A guest's bundle is rolled by the server from the state the
 // browser sent; when that guest's connection is down at the moment the circle hands things out, the result waits in the
 // session and arrives once when the same session comes back. A connected guest is the control. node server/circle-transport-test.js
 import { PROTO } from './snapshot-codec.js';
@@ -66,26 +66,27 @@ Server.prototype.listen = function (...args) {
 	b.send({ t: 'circle', op: 'put', w: guest });
 	await b.until((m) => m.t === 'circle' && m.laid?.length === 2);
 	b.send({ t: 'circle', op: 'open' });
-	const pick = await a.until((m) => m.t === 'circle' && m.phase === 'pick');
+	const opening = await a.until((m) => m.t === 'circle' && m.phase === 'open');
+	assert.equal('pickers' in opening, false, 'no choice step (#484)');
 	await a.until((m) => m.t === 'bundle' && m.op === 'opened');
 	await b.until((m) => m.t === 'bundle' && m.op === 'opened');
 	const pidA = a.messages.find((m) => m.t === 'welcome').pid;
-	const own = pick.bundles.findIndex((x) => x.pid === pidA);
-	a.send({ t: 'circle', op: 'pick', i: own });
-	await b.until((m) => m.t === 'circle' && m.picks && Object.keys(m.picks).length === 1);
-	// A's connection drops; B's choice ends the circle while A is away.
+	const own = opening.bundles.findIndex((x) => x.pid === pidA);
+	const ownB = 1 - own;
+	// A's connection drops during the opening; the circle hands out while A is away.
 	a.ws.terminate();
 	await wait(150);
 	const fromB = b.messages.length;
-	b.send({ t: 'circle', op: 'pick', i: pick.bundles.findIndex((x) => x.pid !== pidA) === own ? own : 1 - own });
 	const gotB = await b.until((m) => m.t === 'bundle' && m.op === 'got', fromB);
-	assert.ok(gotB.content?.r, 'the connected guest gets their thing at once (control)');
-	await b.until((m) => m.t === 'circle-done', fromB);
+	assert.deepEqual(gotB.content, opening.bundles[ownB].content, 'the connected guest gets their own bundle (control)');
+	assert.equal(gotB.by, null, 'no «from the bundle of» mark');
+	await b.until((m) => m.t === 'circle' && m.phase === 'idle', fromB);
 	// A comes back in the same session: exactly one `got`, with the content of A's own bundle.
 	a = await connection(sidA);
 	await a.until((m) => m.t === 'welcome');
 	const gotA = await a.until((m) => m.t === 'bundle' && m.op === 'got');
-	assert.deepEqual(gotA.content, pick.bundles[own].content);
+	assert.equal(gotA.by, null);
+	assert.deepEqual(gotA.content, opening.bundles[own].content);
 	await wait(200);
 	assert.equal(a.messages.filter((m) => m.t === 'bundle').length, 1, 'once, no duplicate and no second `opened`');
 	// A second reconnect brings nothing again.

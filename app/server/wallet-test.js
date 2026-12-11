@@ -196,7 +196,7 @@ test('кошелёк в записи игрока: схема 3, подарок 
 	assert.equal(await newer.retain('5'), null);
 });
 
-test('вещь из Круга для игрока портала, чья запись не в памяти, ждёт чтения и выдаётся один раз', async () => {
+test('вещь из Круга для игрока портала, чья запись не в памяти, ждёт чтения и выдаётся один раз (старые записи с by читаются)', async () => {
 	let now = 1_000_000;
 	const backend = stub({ [playerKey('88')]: recordJson({ ...emptyRecord('88'), gift: 0, cases: 1 }) });
 	const loaded = [];
@@ -250,6 +250,7 @@ test('штатная остановка между вскрытием Круга
 	assert.equal(rec.cases, 1);
 	assert.deepEqual(rec.own, content.id ? [content.id] : []);
 	assert.equal(rec.jr.length, 1, 'one journal line: given exactly once');
+	assert.equal('by' in rec.jr[0], false, '#484: one\'s own bundle, no «from the bundle of» mark');
 });
 
 test('вскрытие Круга → последний участник вышел из лобби → остановка: в свежем чтении вещь ровно один раз', async () => {
@@ -279,7 +280,7 @@ test('вскрытие Круга → последний участник выш
 	hub.handle(2, { t: 'circle', op: 'put' });
 	hub.handle(1, { t: 'circle', op: 'open' });
 	const contents = room.circle.open.bundles.map((b) => [b.who.uid, b.content]);
-	// Both close the dialog and leave the lobby before the choice ends: the room is removed.
+	// Both close the dialog and leave the lobby before the opening ends: the room is removed.
 	hub.leaveRoom(1);
 	hub.leaveRoom(2);
 	assert.equal(hub.rooms.size, 0);
@@ -293,6 +294,7 @@ test('вскрытие Круга → последний участник выш
 		assert.equal(rec.cases, 0, uid);
 		assert.deepEqual(rec.own, content.id ? [content.id] : [], uid);
 		assert.equal(rec.jr.length, 1, `${uid}: given exactly once`);
+		assert.equal('by' in rec.jr[0], false, `${uid}: no «from the bundle of» mark`);
 	}
 });
 

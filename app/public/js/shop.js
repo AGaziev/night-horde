@@ -301,8 +301,8 @@ export function rulesTip(doc, key, label, text) {
 
 // The opening scene: one bundle (alone) or the circle's bundles. Each bundle opens at once into its rarity — no drum,
 // no slow-down before a rare one (calm.md rule 6); prefers-reduced-motion shows the result at once.
-// bundles: [{name, content: {r, id|og}, mine, taken}], pick: null | {can(i), chosen, onPick(i), endsAt}.
-export function renderScene(root, { title, bundles, pick = null, getName = () => '', onClose = null, sound = null, win = window, doc = document, timers = { set: (fn, ms) => setTimeout(fn, ms) }, now = () => Date.now() }) {
+// bundles: [{name, content: {r, id|og}, mine}]; name — the owner, shown over the bundle in the circle.
+export function renderScene(root, { title, bundles, getName = () => '', onClose = null, sound = null, win = window, doc = document, timers = { set: (fn, ms) => setTimeout(fn, ms) }, now = () => Date.now() }) {
 	root.replaceChildren();
 	root.hidden = false;
 	root.classList.remove('shake');
@@ -314,7 +314,7 @@ export function renderScene(root, { title, bundles, pick = null, getName = () =>
 	panel.setAttribute('aria-label', title);
 	panel.append(mk(doc, 'h2', 'bscene-title', title));
 	const row = mk(doc, 'div', 'bscene-row');
-	const cards = bundles.map((b, i) => {
+	const cards = bundles.map((b) => {
 		const c = mk(doc, 'div', `bscene-card r-${b.content.r}` + (instant ? ' shown' : ''));
 		const stage = mk(doc, 'div', 'bscene-stage');
 		const flame = bundleIcon('flame:' + b.content.r, 64, doc);
@@ -322,6 +322,7 @@ export function renderScene(root, { title, bundles, pick = null, getName = () =>
 		const pack = bundleIcon('bundle:0', 64, doc);
 		pack.classList.add('bscene-pack');
 		stage.append(flame, pack);
+		if (b.name) c.append(mk(doc, 'span', 'bscene-owner small', b.mine ? 'ваш' : b.name));
 		c.append(stage);
 		const r = RARITY[b.content.r];
 		const lab = mk(doc, 'span', 'bscene-rarity');
@@ -329,37 +330,14 @@ export function renderScene(root, { title, bundles, pick = null, getName = () =>
 		c.append(lab);
 		const it = shopItem(b.content.id);
 		const what = mk(doc, 'div', 'bscene-what');
-		if (it) what.append(itemPreview(it, getName(), doc), mk(doc, 'b', 'bscene-name', it.name), mk(doc, 'span', 'muted small', SLOT_NAMES[it.slot]));
+		// #484: another's thing is theirs — its preview carries the owner's name, not the viewer's.
+		if (it) what.append(itemPreview(it, b.name && !b.mine ? b.name : getName(), doc), mk(doc, 'b', 'bscene-name', it.name), mk(doc, 'span', 'muted small', SLOT_NAMES[it.slot]));
 		else what.append(coinText(mk(doc, 'b', 'bscene-name'), `+${b.content.og} 🕯`, doc), mk(doc, 'span', 'muted small', 'Всё собрано'));
 		c.append(what);
-		if (b.name) c.append(mk(doc, 'span', 'bscene-owner muted small', b.mine ? 'ваш свёрток' : `свёрток: ${b.name}`));
-		if (pick) {
-			const btn = mk(doc, 'button', 'btn btn-small bscene-pick');
-			btn.type = 'button';
-			const can = pick.can(i);
-			btn.textContent = pick.chosen === i ? 'Выбрано ✓' : can === true ? 'Взять' : can;
-			if (can !== true || pick.chosen !== null) btn.disabled = true;
-			if (pick.chosen === i) c.classList.add('chosen');
-			btn.addEventListener('click', () => pick.onPick(i));
-			c.append(btn);
-		}
-		if (b.taken?.length) c.append(mk(doc, 'span', 'bscene-taken small', 'взяли: ' + b.taken.join(', ')));
 		row.append(c);
 		return c;
 	});
 	panel.append(row);
-	if (pick?.endsAt) {
-		const left = Math.max(0, pick.endsAt - now());
-		const bar = mk(doc, 'div', 'bscene-time');
-		const fill = mk(doc, 'span', 'bscene-time-fill');
-		fill.style.animationDuration = `${left}ms`;
-		bar.append(fill);
-		bar.setAttribute('aria-hidden', 'true');
-		const hint = mk(doc, 'div', 'bscene-hint muted small');
-		hint.append(mk(doc, 'span', '', pick.chosen === null ? 'Выберите одну вещь' : 'Ждём остальных…'),
-			rulesTip(doc, 'circle-pick', 'Правила выбора', 'Можно взять вещь из любого свёртка круга — это копия, у хозяина ничего не пропадает. Не успели — достаётся вещь из своего свёртка.'));
-		panel.append(hint, bar);
-	}
 	if (onClose) {
 		const close = mk(doc, 'button', 'btn btn-primary bscene-close', 'Готово');
 		close.type = 'button';

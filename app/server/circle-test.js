@@ -1,11 +1,12 @@
-// #432 «Круг у костра» (server/circle.js): bundles laid at the lobby fire open together; everyone who laid one picks one
-// thing from any bundle without taking it from its owner; 15 s to choose, then one's own; a chat line only for Свеча+;
-// guests' bundles come with `put`; the run start returns unopened bundles. node server/circle-test.js
+// #432/#484 «Круг у костра» (server/circle.js): bundles laid at the lobby fire open together and everyone who laid one gets
+// the content of their own bundle — no choice, no copies; a chat line only for Свеча+; guests' bundles come with `put`;
+// the run start returns unopened bundles. node server/circle-test.js
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Circle, CIRCLE, circleChatLine } from './circle.js';
 import { Room, Hub } from './game.js';
-import { itemsOf } from '../public/shared/bundles.js';
+import { itemsOf, receive } from '../public/shared/bundles.js';
+import { shopItem } from '../public/shared/shop.js';
 
 // A bank over plain wallets: pid -> w (the server's records and the guests' browsers in one).
 function bankOf(wallets) {
@@ -49,17 +50,18 @@ test('положить, забрать, вскрыть: свёртки уход�
 	assert.equal(c.handle(3, { op: 'put', w: { own: [], pity: null, cases: 1 } }, room.members.get(3)), null);
 	assert.equal(c.handle(2, { op: 'open' }, room.members.get(2)), null, 'anyone in the lobby may open');
 	const m = room.sent.at(-1);
-	assert.equal(m.phase, 'pick');
+	assert.equal(m.phase, 'open');
 	assert.equal(m.bundles.length, 2);
-	assert.deepEqual(m.pickers, [1, 3]);
-	assert.equal(m.left, (CIRCLE.revealSec + CIRCLE.pickSec) * 1000);
-	assert.equal(timers.t.ms, 17200);
+	assert.deepEqual(m.bundles.map((b) => b.name), ['Аня', 'Гость'], 'every bundle carries its owner');
+	assert.equal('pickers' in m || 'picks' in m, false, 'no choice step');
+	assert.equal(m.left, CIRCLE.revealSec * 1000);
+	assert.equal(timers.t.ms, CIRCLE.revealSec * 1000, 'only the opening plays, no 15 s choice');
 	assert.equal(wallets.get(1).cases, 1);
 	assert.deepEqual(bank.log, [['opened', 1], ['opened', 3]]);
-	assert.equal(c.handle(1, { op: 'put' }, room.members.get(1)), 'Круг уже вскрыт — дождитесь выбора');
+	assert.equal(c.handle(1, { op: 'put' }, room.members.get(1)), 'Круг уже вскрыт');
 });
 
-test('выбор: чужая вещь — своя копия, хозяин ничего не теряет; уже есть и чужие огарки нельзя; таймер — своё', () => {
+test('каждый получает содержимое своего свёртка; чужое не выдаётся; pick старого клиента ничего не меняет', () => {
 	const room = fakeRoom(['Аня', 'Боря', 'Вера']);
 	const soot = itemsOf('soot').map((i) => i.id);
 	const wallets = new Map([[1, wallet(1)], [2, wallet(1)], [3, wallet(1)]]);
@@ -68,51 +70,74 @@ test('выбор: чужая вещь — своя копия, хозяин ни
 	for (const pid of [1, 2, 3]) c.handle(pid, { op: 'put' }, room.members.get(pid));
 	c.handle(1, { op: 'open' }, room.members.get(1));
 	const o = c.open;
-	// Make the contents known: Боря's bundle brings a candle item that Вера already has.
 	o.bundles[0].content = { r: 'soot', id: soot[0] };
-	o.bundles[1].content = { r: 'candle', id: itemsOf('candle')[0].id };
+	o.bundles[1].content = { r: 'star', id: itemsOf('star')[0].id };
 	o.bundles[2].content = { r: 'soot', og: 15 };
-	o.bundles[2].own.add(itemsOf('candle')[0].id);
-	assert.equal(c.handle(1, { op: 'pick', i: 2 }, room.members.get(1)), 'Огарки из чужого свёртка не берут — только вещь');
-	assert.equal(c.handle(3, { op: 'pick', i: 1 }, room.members.get(3)), 'Это у вас уже есть');
-	assert.equal(c.handle(1, { op: 'pick', i: 1 }, room.members.get(1)), null, 'Аня takes Боря\'s thing');
-	assert.equal(c.handle(1, { op: 'pick', i: 0 }, room.members.get(1)), null);
-	assert.equal(o.picks.get(1), 1, 'one pick only');
-	assert.equal(c.handle(2, { op: 'pick', i: 1 }, room.members.get(2)), null, 'the owner takes it too');
-	// Вера does not choose: the timer gives her own bundle.
+	const sent = room.sent.length;
+	// A tab opened before the update still sends `pick`: it is ignored and the circle does not end early.
+	assert.equal(c.handle(1, { op: 'pick', i: 1 }, room.members.get(1)), null);
+	assert.equal(room.sent.length, sent, 'pick changes nothing');
+	assert.ok(c.open, 'the opening is not cut short');
 	timers.t.fn();
 	assert.equal(c.open, null);
-	const got = bank.log.filter((l) => l[0] === 'got');
-	assert.deepEqual(got, [
-		['got', 1, itemsOf('candle')[0].id, 'Боря'],
-		['got', 2, itemsOf('candle')[0].id, null],
+	assert.deepEqual(bank.log.filter((l) => l[0] === 'got'), [
+		['got', 1, soot[0], null],
+		['got', 2, itemsOf('star')[0].id, null],
 		['got', 3, 15, null],
-	]);
-	const done = room.sent.find((x) => x.t === 'circle-done');
-	assert.deepEqual(done.got, [{ pid: 1, i: 1 }, { pid: 2, i: 1 }, { pid: 3, i: 2 }]);
+	], 'one thing each, from their own bundle, no «from the bundle of» mark');
+	assert.equal(room.sent.some((x) => x.t === 'circle-done'), false);
 	const chat = room.sent.find((x) => x.t === 'chat');
-	assert.match(chat.m.text, /^🕯 Круг у костра \(3\): Свеча «.+» · свёрток: Боря · взяли: Аня, Боря$/);
+	assert.equal(chat.m.text, `🕯 Круг у костра (3): Звезда «${shopItem(itemsOf('star')[0].id).name}» — Боря`);
 	assert.equal(room.sent.at(-1).phase, 'idle');
+});
+
+test('гарантии и журнал — как при соло-вскрытии того же содержимого', () => {
+	const room = fakeRoom(['Аня', 'Боря']);
+	const start = () => ({ cases: 1, own: [], pity: { f: 7, s: 20 }, og: 0, jr: [] });
+	const wallets = new Map([[1, start()], [2, start()]]);
+	const day = '2026-12-14';
+	const bank = {
+		cases: (m) => wallets.get(m.pid).cases,
+		state: (m) => ({ own: [...wallets.get(m.pid).own], pity: { ...wallets.get(m.pid).pity }, cases: wallets.get(m.pid).cases }),
+		opened: (m) => { wallets.get(m.pid).cases--; },
+		receive: (m, content, d, by) => receive(wallets.get(m.pid), content, d, by),
+	};
+	const timers = fakeTimers();
+	const c = new Circle(room, bank, { now: () => Date.UTC(2026, 11, 14, 12), timers });
+	c.handle(1, { op: 'put' }, room.members.get(1));
+	c.handle(2, { op: 'put' }, room.members.get(2));
+	c.handle(2, { op: 'open' }, room.members.get(2));
+	const contents = c.open.bundles.map((b) => b.content);
+	timers.t.fn();
+	contents.forEach((content, i) => {
+		const solo = start();
+		solo.cases--;
+		receive(solo, content, day);
+		assert.deepEqual(wallets.get(i + 1), solo, `${i + 1}: the same as opening it alone`);
+		assert.equal('by' in wallets.get(i + 1).jr.at(-1), false);
+	});
 });
 
 test('чат: Копоть не объявляется; круг из одного — тот же свёрток', () => {
 	const only = [{ pid: 1, name: 'Аня', content: { r: 'soot', id: itemsOf('soot')[0].id } }];
-	assert.equal(circleChatLine(only, new Map([[0, ['Аня']]])), null);
-	const left = [{ pid: 1, name: 'Аня', content: { r: 'candle', id: itemsOf('candle')[0].id } }];
-	assert.equal(circleChatLine(left, new Map()), null, 'a thing nobody took is not announced');
+	assert.equal(circleChatLine(only), null);
+	const two = [
+		{ pid: 1, name: 'Вера', content: { r: 'candle', id: itemsOf('candle')[0].id } },
+		{ pid: 2, name: 'Алан', content: { r: 'star', og: 120 } },
+	];
+	assert.equal(circleChatLine(two), `🕯 Круг у костра (2): Свеча «${shopItem(itemsOf('candle')[0].id).name}» — Вера`, 'огарки are not news');
 	const room = fakeRoom(['Аня']);
 	const wallets = new Map([[1, wallet(1)]]);
 	const bank = bankOf(wallets), timers = fakeTimers();
 	const c = new Circle(room, bank, { now: () => 1e12, timers });
 	c.handle(1, { op: 'put' }, room.members.get(1));
 	c.handle(1, { op: 'open' }, room.members.get(1));
-	c.handle(1, { op: 'pick', i: 0 }, room.members.get(1));
-	assert.equal(c.open, null, 'everyone picked: no waiting for the timer');
-	assert.equal(timers.t.fn, null);
+	timers.t.fn();
+	assert.equal(c.open, null);
 	assert.equal(wallets.get(1).own.length, 1);
 });
 
-test('уход и старт забега: положенный свёрток возвращается, открытый выбор закрывается своим', () => {
+test('уход и старт забега: положенный свёрток возвращается, открытый круг выдаёт своё', () => {
 	const room = fakeRoom(['Аня', 'Боря']);
 	const wallets = new Map([[1, wallet(1)], [2, wallet(1)]]);
 	const bank = bankOf(wallets), timers = fakeTimers();

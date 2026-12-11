@@ -71,7 +71,7 @@
 .counter-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .counter-buy { display: inline-flex; align-items: center; gap: 2px; }
 .counter-buy[aria-disabled="true"] { opacity: 0.6; cursor: default; }
-.counter-acts .btn:focus-visible, .bud-swap:focus-visible, .bscene-pick:focus-visible, .bscene-close:focus-visible,
+.counter-acts .btn:focus-visible, .bud-swap:focus-visible, .bscene-close:focus-visible,
 #circle-put:focus-visible, #circle-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* ---- Weekday board: tablets under a candle ---- */
@@ -128,7 +128,6 @@
 }
 .odds-more { margin-top: 6px; }
 .circle-head { display: flex; align-items: center; gap: 8px; }
-.bscene-hint { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; }
 .rules-tip { position: relative; display: inline-block; }
 .rules-tip > summary {
 	display: inline-flex;
@@ -164,9 +163,6 @@
 .circle-head { position: relative; }
 .circle-head .rules-tip { position: static; }
 .circle-head .rules-tip > p { left: 0; width: min(320px, 100%); box-sizing: border-box; transform: none; }
-/* In the scene the tip spans the hint row, not the small «?»: it never leaves a 320 px screen. */
-.bscene-hint { position: relative; }
-.bscene-hint .rules-tip { position: static; }
 .odds-more > summary {
 	display: inline-flex;
 	align-items: center;
@@ -257,7 +253,6 @@
 	transition: border-color 0.2s, box-shadow 0.2s;
 }
 .bscene-card.lit { border-color: var(--r); box-shadow: 0 0 18px -6px var(--r); }
-.bscene-card.chosen { outline: 2px solid var(--accent); outline-offset: 2px; }
 .bscene-stage { position: relative; width: 128px; height: 128px; margin-top: 40px; }
 .bscene-stage .bnd-ico { position: absolute; width: 128px; height: 128px; left: 0; }
 .bscene-pack { top: 0; }
@@ -265,25 +260,15 @@
 .bscene-flame { z-index: 1; top: -58px; opacity: 0; transform: scale(0.6); transform-origin: 50% 90%; transition: opacity 0.15s, transform 0.25s; }
 .bscene-card.lit .bscene-flame, .bscene-card.shown .bscene-flame { opacity: 1; transform: none; animation: bscene-flicker 1.2s ease-in-out infinite; }
 @keyframes bscene-flicker { 50% { transform: scale(1.04, 0.97); } }
-.bscene-rarity, .bscene-what, .bscene-owner, .bscene-pick, .bscene-taken { opacity: 0; transition: opacity 0.2s; }
+/* #484: the owner's name is over the bundle from the start — the circle is a shared sight of whose bundle is whose. */
+.bscene-owner { position: relative; z-index: 2; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.bscene-rarity, .bscene-what { opacity: 0; transition: opacity 0.2s; }
 .bscene-card.lit .bscene-rarity { opacity: 1; }
-.bscene-card.shown .bscene-rarity, .bscene-card.shown .bscene-what, .bscene-card.shown .bscene-owner,
-.bscene-card.shown .bscene-pick, .bscene-card.shown .bscene-taken { opacity: 1; }
+.bscene-card.shown .bscene-rarity, .bscene-card.shown .bscene-what { opacity: 1; }
 .bscene-rarity { display: inline-flex; align-items: center; gap: 4px; color: var(--r); font-weight: 700; letter-spacing: 0.02em; }
 .bscene-what { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 100%; text-align: center; }
 .bscene-what .shop-prev { width: 100%; }
 .bscene-name { display: inline-flex; align-items: center; gap: 2px; }
-.bscene-pick { width: 100%; min-height: 36px; }
-.bscene-taken { color: var(--r-candle); text-align: center; }
-.bscene-time { width: min(420px, 100%); height: 6px; background: rgba(255, 255, 255, 0.08); border-radius: 3px; overflow: hidden; }
-.bscene-time-fill {
-	display: block;
-	height: 100%;
-	background: linear-gradient(90deg, #a8977a, var(--r-candle));
-	transform-origin: 0 50%;
-	animation: bscene-time linear forwards;
-}
-@keyframes bscene-time { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 .bscene-close { min-width: 160px; }
 .center { text-align: center; }
 
@@ -366,6 +351,6 @@
 
 @media (prefers-reduced-motion: reduce) {
 	.bscene-card.lit .bscene-flame, .bscene-card.shown .bscene-flame, .bundle-scene.shake .bscene-panel,
-	.circle-fire, .circle-bundle, .bscene-time-fill { animation: none; }
-	.bscene-flame, .bscene-rarity, .bscene-what, .bscene-owner, .bscene-pick, .bscene-taken { transition: none; }
+	.circle-fire, .circle-bundle { animation: none; }
+	.bscene-flame, .bscene-rarity, .bscene-what { transition: none; }
 }
