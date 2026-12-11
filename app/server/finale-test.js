@@ -78,7 +78,7 @@ function force(r, lord, beats) {
 	r.startCombo(lord, beats);
 }
 
-assert.equal(GAME_VERSION, 'v57');
+assert.equal(GAME_VERSION, 'v58');
 assert.equal(PROTO, 44); // #156 cooled gems; #151 wave 2: dropped items in `it`, item fx (42 — #120 trap radius)
 
 // --- 1. schedule ---
