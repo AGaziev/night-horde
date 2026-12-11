@@ -257,14 +257,70 @@ def fit_frame(frame: Image, cell_w: int, cell_h: int, padding: int, grounded: bo
     return result
 
 
+def split_poses(source: Image, frames: int) -> list[Image]:
+    """#503: one image per pose. Codex draws the poses in a row, but a pose may reach into its neighbour's share of
+    the width (a fallen hero's feet, a fan of pipes); cutting at equal widths gave one frame a piece of the next and
+    cut it off the next. The largest piece in each share is that pose's figure; every other piece goes whole to the
+    figure nearest to it."""
+    source = source.copy()
+    source.clean_alpha()
+    w, h = source.width, source.height
+    alpha = source.pixels[3::4]
+    seen = bytearray(w * h)
+    pieces = []
+    for start in range(w * h):
+        if seen[start] or not alpha[start]:
+            continue
+        seen[start] = 1
+        stack = [start]
+        piece = []
+        while stack:
+            i = stack.pop()
+            piece.append(i)
+            x, y = i % w, i // w
+            for ny in (y - 1, y, y + 1):
+                if 0 <= ny < h:
+                    for nx in (x - 1, x, x + 1):
+                        if 0 <= nx < w:
+                            j = ny * w + nx
+                            if not seen[j] and alpha[j]:
+                                seen[j] = 1
+                                stack.append(j)
+        pieces.append(piece)
+    share = lambda piece: min(frames - 1, int(sum(i % w for i in piece) / len(piece) * frames / w))
+    figures = {}
+    for piece in pieces:
+        k = share(piece)
+        if k not in figures or len(piece) > len(figures[k]):
+            figures[k] = piece
+    # nearest figure for every pixel: breadth-first growth from all figures at once
+    label = bytearray(b"\xff") * (w * h)
+    queue = []
+    for k, piece in figures.items():
+        for i in piece:
+            label[i] = k
+        queue.extend(piece)
+    for i in queue:
+        x, y = i % w, i // w
+        for j in ((i - 1) if x else -1, (i + 1) if x < w - 1 else -1, i - w, i + w):
+            if 0 <= j < w * h and label[j] == 255:
+                label[j] = label[i]
+                queue.append(j)
+    poses = [Image.blank(w, h) for _ in range(frames)]
+    for piece in pieces:
+        votes = Counter(label[i] for i in piece)
+        k = votes.most_common(1)[0][0]
+        for i in piece:
+            poses[k].pixels[i * 4:i * 4 + 4] = source.pixels[i * 4:i * 4 + 4]
+    return poses
+
+
 def build_strip(asset_id: str, frames: int, cell, palette: int, padding: int, grounded: bool) -> Image:
     source = Image.load(SRC / f"{asset_id}.png")
     cell_w, cell_h = cell
     result = Image.blank(cell_w * frames, cell_h)
-    for index in range(frames):
-        left = round(source.width * index / frames)
-        right = round(source.width * (index + 1) / frames)
-        frame = fit_frame(source.crop(left, 0, right, source.height), cell_w, cell_h, padding, grounded)
+    for index, pose in enumerate(split_poses(source, frames)):
+        frame = fit_frame(pose, cell_w, cell_h, padding, grounded)
         result.paste(frame, index * cell_w, 0, alpha_blend=False)
     return quantize(result, palette)
 
