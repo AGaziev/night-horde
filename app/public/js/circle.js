@@ -1,10 +1,9 @@
-// #432 «Круг у костра» in the lobby: the weekday board as tablets, the fire with the bundles laid around it, and the
-// shared opening where everyone who laid a bundle picks one thing from ANY bundle of the circle (server/circle.js).
+// #432/#484 «Круг у костра» in the lobby: the weekday board as tablets, the fire with the bundles laid around it, and the
+// shared opening: the bundles flare up together and everyone gets what their own bundle held (server/circle.js).
 // Nothing calls the player back: no notifications, no waiting for anyone (calm.md rules 9–10) — a circle of one is
 // just as good as the shop's solo opening.
 import { renderBoard, renderScene, closeScene, bundleIcon } from './shop.js';
 import { CAMPFIRE_FILE } from '/shared/bundles-atlas.js';
-import { shopItem } from '/shared/shop.js';
 
 function mk(doc, tag, cls, text) {
 	const n = doc.createElement(tag);
@@ -13,11 +12,11 @@ function mk(doc, tag, cls, text) {
 	return n;
 }
 
-export function setupCircle({ net, shop, sound = null, toast = () => {}, me = () => null, getName = () => '', doc = document, win = window, now = () => Date.now() }) {
+export function setupCircle({ net, shop, sound = null, me = () => null, getName = () => '', doc = document, win = window, now = () => Date.now() }) {
 	const $ = (id) => doc.getElementById(id);
 	const root = $('lobby-circle');
 	const scene = $('bundle-scene');
-	const st = { c: { laid: [], phase: 'idle' }, lobby: null, sceneId: null, done: null };
+	const st = { c: { laid: [], phase: 'idle' }, lobby: null, sceneId: null };
 
 	const laidMine = () => st.c.laid.some((l) => l.pid === me());
 
@@ -51,53 +50,19 @@ export function setupCircle({ net, shop, sound = null, toast = () => {}, me = ()
 		hint.hidden = true;
 	}
 
-	function showPick() {
+	// The opening: every bundle of the circle with its owner's name. The scene plays once per circle; the server hands
+	// out the things when the opening is over and the scene stays until «Готово».
+	function showOpen() {
 		const c = st.c;
-		if (!scene || c.phase !== 'pick') return;
-		const pid = me();
-		const myBundle = c.bundles.findIndex((b) => b.pid === pid);
-		const picker = c.pickers.includes(pid);
-		const own = new Set(shop.bag().own);
-		const chosen = c.picks?.[pid] ?? null;
-		const can = (i) => {
-			const b = c.bundles[i];
-			if (!picker) return 'Только для тех, кто положил свёрток';
-			if (b.pid === pid) return true;
-			if (!b.content.id) return 'Огарки — только хозяину';
-			if (own.has(b.content.id)) return 'Уже есть';
-			return true;
-		};
-		const fresh = st.sceneId !== c.id;
+		if (!scene || c.phase !== 'open' || st.sceneId === c.id) return;
 		st.sceneId = c.id;
+		const pid = me();
 		renderScene(scene, {
 			title: `Круг у костра (${c.bundles.length})`,
 			bundles: c.bundles.map((b) => ({ name: b.name, content: b.content, mine: b.pid === pid })),
-			pick: picker ? { can, chosen, endsAt: c.endsAt, onPick: (i) => net.send({ t: 'circle', op: 'pick', i }) } : null,
-			getName, sound: fresh ? sound : null, win, doc, now,
-			timers: fresh ? undefined : { set: (fn) => fn() },
-			onClose: picker ? null : () => closeScene(scene),
-		});
-		if (myBundle < 0 && !picker) scene.querySelector('.bscene-close')?.focus();
-	}
-
-	function showDone(msg) {
-		const c = st.last;
-		if (!scene || !c || c.id !== msg.id) return;
-		const pid = me();
-		const taken = c.bundles.map(() => []);
-		for (const g of msg.got ?? []) {
-			const who = c.bundles.find((b) => b.pid === g.pid)?.name ?? '';
-			taken[g.i]?.push(g.pid === pid ? 'вы' : who);
-		}
-		renderScene(scene, {
-			title: 'Круг у костра: выбор сделан',
-			bundles: c.bundles.map((b, i) => ({ name: b.name, content: b.content, mine: b.pid === pid, taken: taken[i] })),
-			getName, win, doc, now, timers: { set: (fn) => fn() },
+			getName, sound, win, doc, now,
 			onClose: () => closeScene(scene),
 		});
-		const g = (msg.got ?? []).find((x) => x.pid === pid);
-		const it = g && shopItem(c.bundles[g.i]?.content.id);
-		if (it) toast(`Из круга у вас: «${it.name}» — наденьте на полке лавки`, 'info');
 		scene.querySelector('.bscene-close')?.focus();
 	}
 
@@ -113,14 +78,10 @@ export function setupCircle({ net, shop, sound = null, toast = () => {}, me = ()
 	$('circle-open')?.addEventListener('click', () => net.send({ t: 'circle', op: 'open' }));
 
 	net.on('circle', (msg) => {
-		st.c = { laid: Array.isArray(msg.laid) ? msg.laid : [], phase: msg.phase, id: msg.id, bundles: msg.bundles ?? [], picks: msg.picks ?? {}, pickers: msg.pickers ?? [], endsAt: now() + (Number(msg.left) || 0) };
-		if (msg.phase === 'pick') {
-			st.last = st.c;
-			showPick();
-		}
+		st.c = { laid: Array.isArray(msg.laid) ? msg.laid : [], phase: msg.phase, id: msg.id, bundles: msg.bundles ?? [] };
+		showOpen();
 		render();
 	});
-	net.on('circle-done', (msg) => showDone(msg));
 	net.on('bundle', (msg) => shop.guestBundle(msg));
 	shop.onWear(() => render());
 

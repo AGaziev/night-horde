@@ -10,7 +10,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import { SHOP_ITEMS, utcDay, OG_DAY_CAP } from '../public/shared/shop.js';
-import { BUNDLE_PRICE } from '../public/shared/bundles.js';
+import { BUNDLE_PRICE, itemsOf } from '../public/shared/bundles.js';
 
 class Node {
 	constructor(tag) {
@@ -302,4 +302,31 @@ test('стили лавки и свёртков: телефон во весь э
 	for (const id of ['shop', 'shop-tabs', 'shop-panel', 'shop-balance', 'over-og']) assert.ok(html.includes(`id="${id}"`), id);
 	assert.match(html, /id="shop-tabs"[^>]*role="tablist"/);
 	assert.match(html, /id="shop-balance"[^>]*role="status"/);
+});
+
+test('#484 сцена Круга: свёртки разом, над каждым имя хозяина, без шага выбора и таймера', async () => {
+	const { renderScene } = await load();
+	const { doc } = setupDom();
+	const root = new Node('dialog');
+	const timers = fakeTimers();
+	const [star, candle] = [itemsOf('star')[0], itemsOf('candle')[0]];
+	renderScene(root, {
+		title: 'Круг у костра (2)',
+		bundles: [{ name: 'Алан', content: { r: 'star', id: star.id }, mine: true }, { name: 'Вика', content: { r: 'candle', id: candle.id }, mine: false }],
+		onClose: () => {}, getName: () => 'Алан', doc, win, timers,
+	});
+	const cards = root.filter((n) => n.has?.('bscene-card'));
+	assert.equal(cards.length, 2);
+	assert.deepEqual(cards.map((c) => cls(c, 'bscene-owner')?.textContent), ['ваш', 'Вика']);
+	cards.forEach((c) => assert.equal(c.children[0].has('bscene-owner'), true, 'the name is over the bundle'));
+	for (const gone of ['bscene-pick', 'bscene-time', 'bscene-hint', 'bscene-taken', 'rules-tip']) assert.equal(cls(root, gone), undefined, gone);
+	assert.ok(cls(root, 'bscene-close'));
+	timers.run();
+	assert.match(root.textContent, new RegExp(star.name));
+	assert.match(cards[1].textContent, /Вика/, 'another\'s thing is previewed with its owner\'s name');
+	assert.doesNotMatch(cards[1].textContent, /Алан/);
+	assert.doesNotMatch(root.textContent, /выбер|выбор|Взять|копи/i);
+	const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+	const rules = html.match(/id="circle-rules">[\s\S]*?<\/details>/)[0];
+	assert.doesNotMatch(rules, /выбор|выбира|копи|15 с/i, 'the lobby rules say nothing of a choice or a copy');
 });

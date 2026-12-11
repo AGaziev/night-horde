@@ -1,5 +1,6 @@
 // Issue #432 «Свёртки Свечника»: real server and client, two guests. Frames: the counter with bundles, seals, the board
-// and the odds; the opening of one bundle; «Круг у костра» in the lobby (bundles at the fire, the choice, the result);
+// and the odds; the opening of one bundle; «Круг у костра» in the lobby (bundles at the fire, the shared opening where
+// everyone gets their own bundle — #484, no choice step — and the chat line);
 // the results of a run that closes the day; the board «на сегодня всё». The server wrapper ends a run at 8:00.
 // Playwright is installed outside app/ and is never added to package.json.
 // PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs REVIEW_OUTPUT=qa-evidence/432 node pm/bundles432-browser.mjs
@@ -34,7 +35,8 @@ const WALLETS = [
 			slot('survive', { lunch: 300, night: 420 }, false, 260),
 		] },
 	},
-	{ og: 45, own: ['s_mug', 't_coffee', 'p_parchment'], wear: { sign: 's_mug', title: 't_coffee', plate: 'p_parchment' }, cases: 1, seals: 0 },
+	// Вика's next bundle is a Звезда (the guarantee is one short): the circle has a line for the room chat.
+	{ og: 45, own: ['s_mug', 't_coffee', 'p_parchment'], wear: { sign: 's_mug', title: 't_coffee', plate: 'p_parchment' }, cases: 1, seals: 0, pity: { f: 0, s: 24 } },
 ];
 const shot = (p, name) => p.screenshot({ path: path.join(out, `${name}.png`) });
 const wide = (p) => p.evaluate(() => document.documentElement.scrollWidth > innerWidth);
@@ -116,31 +118,39 @@ try {
 		assert.equal(await b.evaluate(() => document.getElementById('circle-rules').open), true, 'opens by pointer / touch');
 		await b.click('#circle-rules > summary');
 		facts.push({ view: name, laid: await b.evaluate(() => [...document.querySelectorAll('.circle-bundle')].map((n) => n.textContent)) });
+		const rules = await b.evaluate(() => document.querySelector('#circle-rules > p').textContent);
+		assert.doesNotMatch(rules, /выбор|выбира|копи|15 с/i, 'the lobby rules say nothing of a choice or a copy');
 		await b.click('#circle-open');
-		await a.waitForSelector('#bundle-scene[open] .bscene-pick');
+		await a.waitForSelector('#bundle-scene[open] .bscene-card .bscene-owner');
 		await wait(1300);
-		await shot(a, `${name}-circle-pick`);
-		assert.ok(await tabTo(a, '#bundle-scene .rules-tip > summary'), 'pick rules reachable by Tab in the dialog');
-		await a.keyboard.press('Enter');
-		assert.equal(await a.evaluate(() => document.querySelector('#bundle-scene .rules-tip').open), true);
-		await shot(a, `${name}-circle-pick-rules`);
-		await a.keyboard.press('Enter');
-		assert.equal(await a.evaluate(() => document.querySelector('#bundle-scene .rules-tip').open), false);
-		assert.equal(await a.evaluate(() => document.activeElement?.matches('#bundle-scene .rules-tip > summary')), true, 'focus stays');
-		// Алан takes Вика's thing if he may, else his own; Вика takes her own.
-		const picked = await a.evaluate(() => {
-			const btns = [...document.querySelectorAll('#bundle-scene .bscene-card')].map((c) => ({ c, b: c.querySelector('.bscene-pick') }));
-			const other = btns.find((x) => !x.c.querySelector('.bscene-owner')?.textContent.includes('ваш') && !x.b.disabled);
-			(other ?? btns.find((x) => !x.b.disabled)).b.click();
-			return other ? 'other' : 'own';
-		});
-		await wait(200);
-		await b.evaluate(() => [...document.querySelectorAll('#bundle-scene .bscene-card')].find((c) => c.querySelector('.bscene-owner')?.textContent.includes('ваш'))?.querySelector('.bscene-pick')?.click());
-		await a.waitForFunction(() => document.querySelector('#bundle-scene .bscene-title')?.textContent.includes('выбор сделан'), null, { timeout: 20000 });
+		await shot(a, `${name}-circle-open`);
+		await shot(b, `${name}-circle-open-b`);
+		const scene = await a.evaluate(() => ({
+			title: document.querySelector('#bundle-scene .bscene-title')?.textContent,
+			owners: [...document.querySelectorAll('#bundle-scene .bscene-owner')].map((n) => n.textContent),
+			cards: [...document.querySelectorAll('#bundle-scene .bscene-card')].map((c) => c.textContent),
+			choice: document.querySelectorAll('#bundle-scene .bscene-pick, #bundle-scene .bscene-time, #bundle-scene .rules-tip').length,
+			text: document.getElementById('bundle-scene').textContent,
+		}));
+		assert.equal(scene.cards.length, 2);
+		assert.deepEqual(scene.owners.sort(), ['Вика', 'ваш'].sort(), 'the owner over every bundle');
+		assert.equal(scene.choice, 0, 'no choice step, no timer, no rules of a choice');
+		assert.doesNotMatch(scene.text, /выбер|выбор|Взять|копи/i);
+		// The opening is over: everyone got their own; the room chat has who got what (Свеча and better).
+		const line = await b.waitForFunction(() => [...document.querySelectorAll('#chat-log li, .chat-log li, .chat-msg')]
+			.map((n) => n.textContent).find((t) => t.includes('Круг у костра (2)')), null, { timeout: 10000 }).then((h) => h.jsonValue());
+		assert.match(line, /Звезда «.+» — Вика/);
+		assert.doesNotMatch(line, /взяли|свёрток:/);
 		await wait(300);
 		await shot(a, `${name}-circle-done`);
-		facts.push({ view: name, picked, chat: await b.evaluate(() => [...document.querySelectorAll('#chat-log li, .chat-log li')].map((n) => n.textContent).slice(-2)) });
+		facts.push({ view: name, scene: { title: scene.title, owners: scene.owners, cards: scene.cards }, chat: line,
+			journal: await b.evaluate(() => JSON.parse(localStorage.getItem('nh.og')).jr.at(-1)) });
 		for (const p of pages) await p.evaluate(() => document.querySelector('#bundle-scene .bscene-close')?.click());
+		// The line in the room chat, as Вика sees it.
+		await b.evaluate(() => document.getElementById('chat-toggle')?.click());
+		await wait(300);
+		await shot(b, `${name}-circle-chat`);
+		await b.evaluate(() => document.getElementById('chat-close')?.click());
 		// A run: 8:00 closes «Продержись 7:00» — the day is closed, the seal makes a bundle.
 		for (const p of pages) await p.evaluate(() => window.__nh.net.send({ t: 'ready', v: true }));
 		await a.evaluate(() => window.__nh.net.send({ t: 'start' }));

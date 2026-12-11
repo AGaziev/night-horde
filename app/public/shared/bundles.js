@@ -124,7 +124,7 @@ export function rollBundle(w, rnd = Math.random) {
 	return { r, og: RARITY[r].refund };
 }
 
-// The guarantees move with what the player RECEIVED (in the circle — what they took, design #432 §1.3): Звезда resets
+// The guarantees move with what the player RECEIVED (in the circle — the content of their own bundle, #484): Звезда resets
 // the star counter, Пламя or Звезда the flame one; otherwise a counter grows while its rarity has something new.
 export function advancePity(w, r, freshBefore = freshRarities(w.own)) {
 	const p = sanitizePity(w.pity);
@@ -135,7 +135,7 @@ export function advancePity(w, r, freshBefore = freshRarities(w.own)) {
 }
 
 // The player receives a content: a new item goes on the shelf (not worn), огарки go to the wallet; the guarantees
-// move; one journal row (by: the owner of the bundle it came from, in the circle).
+// move; one journal row (by: the owner of the bundle it came from — only in rows written before #484).
 export function receive(w, content, day, by = null) {
 	advancePity(w, content.r, freshRarities(w.own));
 	if (content.id && shopItem(content.id)) {

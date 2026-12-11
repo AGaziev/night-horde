@@ -143,7 +143,7 @@ const state = {
 // #139 «Лавка Свечника»: the wallet (server for a portal user, this browser for a guest), the shop and the worn items.
 const shop = setupShop({ net, store, sound, toast: (text, kind) => ui.toast(text, kind), getName: () => state.name, inRun: () => ui.screen === 'game' || ui.screen === 'late', inCircle: () => circle?.inCircle() ?? false });
 // #432 «Круг у костра»: the board and the circle of bundles in the lobby.
-const circle = setupCircle({ net, shop, sound, toast: (text, kind) => ui.toast(text, kind), me: () => state.me, getName: () => state.name });
+const circle = setupCircle({ net, shop, sound, me: () => state.me, getName: () => state.name });
 net.on('opened', (msg) => shop.opened(msg));
 // #453 «Ночной лагерь»: the lobby scene. Codex's interface art and the sitting poses come by key from ui_key.json.
 const campArt = loadCampArt({ sprites });
