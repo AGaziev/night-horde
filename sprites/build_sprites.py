@@ -257,6 +257,42 @@ def fit_frame(frame: Image, cell_w: int, cell_h: int, padding: int, grounded: bo
     return result
 
 
+def drop_cut_pieces(frame: Image, threshold: int = 8) -> Image:
+    """#503: equal-width slicing cuts off parts of the neighbouring pose; drop small pieces the cut line touches."""
+    seen = bytearray(frame.width * frame.height)
+    pieces = []
+    for start in range(frame.width * frame.height):
+        if seen[start] or frame.pixels[start * 4 + 3] <= threshold:
+            continue
+        seen[start] = 1
+        stack = [start]
+        piece = []
+        cut = False
+        while stack:
+            i = stack.pop()
+            piece.append(i)
+            x, y = i % frame.width, i // frame.width
+            if x == 0 or x == frame.width - 1:
+                cut = True
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    nx, ny = x + dx, y + dy
+                    if 0 <= nx < frame.width and 0 <= ny < frame.height:
+                        j = ny * frame.width + nx
+                        if not seen[j] and frame.pixels[j * 4 + 3] > threshold:
+                            seen[j] = 1
+                            stack.append(j)
+        pieces.append((piece, cut))
+    if not pieces:
+        return frame
+    largest = max(len(piece) for piece, _ in pieces)
+    for piece, cut in pieces:
+        if cut and len(piece) < largest * 0.25:
+            for i in piece:
+                frame.pixels[i * 4:i * 4 + 4] = b"\0\0\0\0"
+    return frame
+
+
 def build_strip(asset_id: str, frames: int, cell, palette: int, padding: int, grounded: bool) -> Image:
     source = Image.load(SRC / f"{asset_id}.png")
     cell_w, cell_h = cell
@@ -264,7 +300,8 @@ def build_strip(asset_id: str, frames: int, cell, palette: int, padding: int, gr
     for index in range(frames):
         left = round(source.width * index / frames)
         right = round(source.width * (index + 1) / frames)
-        frame = fit_frame(source.crop(left, 0, right, source.height), cell_w, cell_h, padding, grounded)
+        sliced = drop_cut_pieces(source.crop(left, 0, right, source.height))
+        frame = fit_frame(sliced, cell_w, cell_h, padding, grounded)
         result.paste(frame, index * cell_w, 0, alpha_blend=False)
     return quantize(result, palette)
 
