@@ -917,6 +917,7 @@
 #screen-lobby.camp .camp-socket.empty { background-image: var(--ui-socket-0, none); }
 #screen-lobby.camp .camp-socket:hover { background-image: var(--ui-socket-2, none); }
 #screen-lobby.camp .camp-socket .facet-gem { position: absolute; top: 2px; right: 2px; }
+#screen-lobby.camp .camp-rule:has(.facet-gem) { color: var(--paper); background: var(--ink); }
 #screen-lobby.camp .camp-rule-line .facet-gem { margin-right: 5px; }
 @media (max-width: 560px), (max-height: 500px) {
 	#screen-lobby.camp .camp-seat .camp-plate:has(.shop-ico) { grid-template-columns: minmax(0,1fr) 16px; width: 56px; column-gap: 1px; padding-inline: 1px; }

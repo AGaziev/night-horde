@@ -1,4 +1,4 @@
-import { FACETS, facetName } from './ogranka.js';
+import { FACETS } from './ogranka.js';
 // #453 «Ночной лагерь»: who sits where at the camp fire and what lies on a player's shelf. Pure, shared by the lobby
 // (js/camp.js) and the tests. Things give only looks; the lobby is where the others see them (owner's decision).
 import { MAX_PLAYERS, HEROES } from './content.js';
@@ -8,8 +8,7 @@ import { shopItem } from './shop.js';
 export const SEATS = MAX_PLAYERS;
 
 // Hats are out of the lobby (owner, 2026-12-10: they are discussed apart, #468): the first socket is the hero's look.
-// The shelf of the closeup, always in this order. Weapon looks (#426) and the party set (#427) have no data yet:
-// their sockets stay empty (a hook) and fill without layout changes once `wear.weapon` / `wear.set` come.
+// The five sockets stay in the same order. Only the set socket is reserved for a future release.
 export const SHELF = Object.freeze(['look', 'sign', 'weapon', 'plate', 'set']);
 export const SHELF_NAMES = Object.freeze({ look: 'Облик', sign: 'Знак Лавки', weapon: 'Облик оружия', plate: 'Табличка', set: 'Набор' });
 
@@ -23,7 +22,8 @@ const SOCKET_RULES = Object.freeze({
 });
 export function socketRule(slot, item) {
 	const out = [SOCKET_RULES[slot] ?? '', 'Только внешний вид: на силу героя не влияет.'];
-	if (item?.facet) out.push(`Огранка: ${FACETS.includes(item.facet) ? facetName(item.facet) : item.facet}.`);
+	// Catalog facets are already in the heading, next to the stone.
+	if (item?.facet && !FACETS.includes(item.facet)) out.push(`Огранка: ${item.facet}.`);
 	if (slot === 'weapon' && shopItem(item?.id)) out.push(shopItem(item.id).text + '.');
 	return out.filter(Boolean);
 }
