@@ -39,7 +39,37 @@ if (command === '--plan') {
 }
 assert.equal(readFileSync(folder + '/manifest.json', 'utf8'), manifest);
 console.log('Manifest SHA256', sha(manifest), 'pairs', plan.pairs.length);
-if (command === '--check') process.exit(0);
+if (command === '--check') {
+	// Synthetic early defeat before any choices. No Room or simulator required.
+	const logs = [{ id: 'TEST01', win: false }];
+	const c = { terminal: true, state: 'over', finishCalls: 1, logId: logs[0].id, runLength: 600, iterations: 60, time: 2 };
+	const trace = { finish: [{ pid: 1 }, { pid: 2 }], ticks: 60, midpoint: null, offers: [], actions: [] };
+	const sample = { logs, completion: [c], trace };
+	validateAttempt(sample);
+	for (const field of ['offers', 'actions']) {
+		for (const invalid of [undefined, null, 'broken', { length: 1 }]) {
+			assert.throws(() => validateAttempt({ ...sample, trace: { ...trace, [field]: invalid } }), assert.AssertionError);
+		}
+	}
+	assert.throws(() => validateAttempt({ ...sample, logs: [] }), assert.AssertionError);
+	assert.throws(() => validateAttempt({ ...sample, completion: [{ ...c, terminal: false }] }), assert.AssertionError);
+	console.log('Empty terminal trace accepted, corrupt traces and incomplete runs rejected');
+	process.exit(0);
+}
+
+function validateAttempt({ logs, completion, trace }) {
+	assert.equal(logs.length, 1);
+	assert.equal(completion.length, 1);
+	const c = completion[0];
+	assert.ok(c.terminal === true && c.state === 'over' && c.finishCalls >= 1);
+	assert.ok(logs[0]?.id && c.logId === logs[0].id);
+	assert.equal(c.runLength, 600);
+	assert.equal(trace.finish.length, 2);
+	assert.equal(trace.ticks, c.iterations);
+	assert.ok(Array.isArray(trace.offers), 'Missing or invalid offers');
+	assert.ok(Array.isArray(trace.actions), 'Missing or invalid actions');
+	assert.equal(!!trace.midpoint, Math.round(c.time * 30) >= 9000);
+}
 
 const dir = folder + '/local';
 mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -72,16 +102,7 @@ for (const { seed, order } of plan.pairs) {
 			if (result.error) throw result.error;
 			assert.equal(result.status, 0);
 			const { logs, completion, trace, resources } = JSON.parse(result.stdout);
-			assert.equal(logs.length, 1);
-			assert.equal(completion.length, 1);
-			const c = completion[0];
-			assert.ok(c.terminal === true && c.state === 'over' && c.finishCalls >= 1);
-			assert.ok(logs[0]?.id && c.logId === logs[0].id);
-			assert.equal(c.runLength, 600);
-			assert.equal(trace.finish.length, 2);
-			assert.equal(trace.ticks, c.iterations);
-			assert.ok(trace.offers.length && trace.actions.length);
-			assert.equal(!!trace.midpoint, Math.round(c.time * 30) >= 9000);
+			validateAttempt({ logs, completion, trace });
 			Object.assign(status, { status: 'OK', cpuUs: resources.userCPUTime + resources.systemCPUTime,
 				maxRSSKiB: resources.maxRSS, sha256: sha(result.stdout) });
 		} catch (error) {

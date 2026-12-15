@@ -5,7 +5,7 @@
   "hashes": {
     "pm/run-sim.mjs": "d6d5794347ae5e6ed1ea4fca400262cbda81f4b10231cf2369808aed0cfc2642",
     "pm/sim-runner.mjs": "766855ed8334edbf872b81e3da05681bc0e57eedb8ebcc55ee1ad29dffb2177a",
-    "pm/issue-18b/series.mjs": "743a6ad08939df45c0c9b9b8488e5e35b09fa36a29dd39d203bcb7e91e5129b5",
+    "pm/issue-18b/series.mjs": "26fc03ab982d5cc4ba21832d0559e8b8bd5cb5f3adda9437e5b5e09b70e6c43b",
     "pm/issue-18b/adapter.mjs": "d51332f9e6bd13777496c8affd55e3fa7801d3d382c29e4456022a5a43629ada",
     "pm/issue-18b/policy.mjs": "b4b57dd39ed43c5a2863eff19975ab82c025fe0fab6374019c68221ad71848b0",
     "pm/issue-18b/observe.mjs": "3ae3f19f876e37bb9b69b58f14e781f3333e392d90f9eb10b14a67f6ebf099c1"
