@@ -1,0 +1,4 @@
+320x568 PASS settings, toggle off/on, two heroes, ready, start
+568x320 PASS settings, toggle off/on, two heroes, ready, start
+844x390 PASS settings, toggle off/on, two heroes, ready, start
+390x844 PASS settings, toggle off/on, two heroes, ready, start

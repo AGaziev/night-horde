@@ -1,0 +1,13 @@
+4faa206e0d1605391f3e45e71b3a5e058199e3e7 v24.18.0
+storage: on
+Ночная орда: http://localhost:37529
+{ portal: true, n: 24, local: 11, present: 657, bosses: 1, replays: 2 }
+{
+  portal: false,
+  n: 23,
+  local: 34,
+  present: 647,
+  bosses: 1,
+  replays: 2
+}
+K5 PASS
