@@ -34,7 +34,7 @@ import {
 import { RunLog, runStore, enemyKey } from './runlog.js';
 import { projectControlPoint, projectControlSeparation, controlPointDiffers, controlScale as observedControlScale, lockDelivered } from './control-observation.js';
 import { newSupport, supportStats, activeWardGift, expireWardGift, canReceiveWardGift, deferWardGift, healSupport, controlTick, timedControl, resolveControl } from './support.js';
-import { SnapshotEncoder, PROTO, isLegacy, isCompatible } from './snapshot-codec.js';
+import { SnapshotEncoder, PROTO, isLegacy, needsLegacyRows, isCompatible } from './snapshot-codec.js';
 import { HordeMode } from './horde-mode.js';
 import { HORDE_ARENA, HORDE_LIMITS, HORDE_MAX_HEROES, HORDE_RULESET, HORDE_SECONDS, HORDE_BOSS_AT, HORDE_BOSS_TYPE, HORDE_COMBAT, clampHordePosition } from '../public/shared/horde-content.js';
 import { sanitizeCosmetic } from '../public/shared/cosmetics.js';
@@ -922,7 +922,10 @@ export class Room {
 		this.frozen = false;
 		this.heroes.clear();
 		this.resetSim();
-		for (const m of this.members.values()) m.ready = false;
+		for (const m of this.members.values()) {
+			m.ready = false;
+			if (m.nextWear) { m.wear = m.nextWear; delete m.nextWear; }
+		}
 		// #391: a hero for one night lasts one run. At the next lobby a borrower with an own free hero gets it back;
 		// with the shortage still on he keeps the borrowed one (or picks another free one for the night).
 		// A return frees the borrowed hero, which may be another borrower's own one: repeat until nobody changes.
@@ -7965,7 +7968,7 @@ export class Room {
 			if (this.lateDrafts.has(pid)) continue;
 			const v = pid === hideFrom ? blind : null;
 			let json;
-			if (isLegacy(pid)) json = v ? (v.plain ??= JSON.stringify(legacySnapshot(v.msg))) : (plain ??= JSON.stringify(legacySnapshot(msg)));
+			if (needsLegacyRows(pid)) json = v ? (v.plain ??= JSON.stringify(legacySnapshot(v.msg))) : (plain ??= JSON.stringify(legacySnapshot(msg)));
 			else if (out.isKey || this.needKey.has(pid)) {
 				const make = () => ({ ...out.key(), consumedAttacks: [...(this.consumedAttacks?.values() ?? [])] });
 				json = v ? (v.key ??= JSON.stringify(withoutMarks(make()))) : (key ??= JSON.stringify(make()));

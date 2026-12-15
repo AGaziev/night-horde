@@ -128,6 +128,15 @@ function sendProgress(uid) {
 		s.conn?.send(json, false);
 		syncUnlocked(s);
 		syncHat(s);
+		// A cold join has neutral equipment until the server read completes. Keep a live run frozen.
+		const room = hub.players.get(s.pid)?.room;
+		const member = room?.members.get(s.pid);
+		if (!member || !rec) continue;
+		if (room.state === 'play') member.nextWear = rec.wear;
+		else {
+			delete member.nextWear;
+			if (JSON.stringify(member.wear) !== JSON.stringify(rec.wear)) hub.handle(s.pid, { t: 'wear', wear: rec.wear });
+		}
 	}
 }
 
@@ -370,9 +379,6 @@ function serverWallet(s, msg) {
 		if (msg.t === 'open') s.conn?.send(JSON.stringify({ t: 'opened', content: r.content }), false);
 		sendProgress(s.uid);
 		if (msg.t === 'wear') {
-			for (const peer of sessions.values()) {
-				if (peer.uid === s.uid && !hub.inRun(peer.pid)) hub.handle(peer.pid, { t: 'wear', wear: rec.wear });
-			}
 			s.conn?.send(JSON.stringify({ t: 'worn' }), false);
 		}
 		return null;
