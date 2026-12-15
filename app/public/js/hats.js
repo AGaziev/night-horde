@@ -72,24 +72,31 @@ export function renderHatCard(box, { mine = [], others = [], current, onWear }) 
 	box.textContent = '';
 	box.hidden = !mine.length && !others.length;
 	if (box.hidden) return;
+	const buttons = [];
+	function markWorn(selected) {
+		for (const { id, wear } of buttons) {
+			wear.disabled = id === selected;
+			wear.textContent = wear.disabled ? 'Надет' : 'Надеть';
+		}
+	}
 	for (const id of mine) {
 		const h = HATS[id];
 		const card = el('div', 'hat-card');
 		card.append(hatPic(id, 'l'));
 		const text = el('div', 'hat-card-text');
 		text.append(el('b', '', `Открыт знак: ${h.name}`), el('div', 'muted small', h.text));
-		const wear = el('button', 'btn small hat-wear', current === id ? 'Надет' : 'Надеть');
+		const wear = el('button', 'btn small hat-wear');
 		wear.type = 'button';
-		wear.disabled = current === id;
+		buttons.push({ id, wear });
 		wear.addEventListener('click', () => {
 			onWear?.(id);
-			wear.textContent = 'Надет';
-			wear.disabled = true;
+			markWorn(id);
 		});
 		text.appendChild(wear);
 		card.appendChild(text);
 		box.appendChild(card);
 	}
+	markWorn(current);
 	if (others.length) box.appendChild(el('div', 'muted small hat-others', others.map((o) => `${o.name} открывает знак «${HATS[o.hat].name}»`).join(' · ')));
 }
 
