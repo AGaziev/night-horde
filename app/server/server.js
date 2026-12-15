@@ -120,19 +120,12 @@ function createSession(req) {
 	return s;
 }
 
-// Only one live connection of the account receives the transition, even on a shared progress broadcast.
-function sendPlayerProgress(s, msg) {
-	if (!s.conn) return;
-	const notice = s.uid && store.enabled ? store.takeSignNotice(s.uid) : null;
-	s.conn.send(JSON.stringify(notice ? { ...msg, signNotice: notice } : msg), false);
-}
-
 function sendProgress(uid) {
 	const rec = store.record(uid);
-	const msg = progressMsg(store, rec);
+	const json = JSON.stringify(progressMsg(store, rec));
 	for (const s of sessions.values()) {
 		if (s.uid !== uid) continue;
-		sendPlayerProgress(s, msg);
+		s.conn?.send(json, false);
 		syncUnlocked(s);
 		syncHat(s);
 	}
@@ -268,7 +261,7 @@ function attach(s, conn, proto) {
 	clientProto.set(s.pid, proto);
 	hub.setOffline(s.pid, false);
 	hub.welcome(s.pid);
-	sendPlayerProgress(s, progressMsg(store, s.uid ? store.record(s.uid) : null));
+	conn.send(JSON.stringify(progressMsg(store, s.uid ? store.record(s.uid) : null)), false);
 	for (const msg of s.bundleQueue?.splice(0) ?? []) conn.send(JSON.stringify(msg), false);
 	if (proto !== PROTO) conn.send(JSON.stringify({ t: 'err', msg: 'Игра обновилась — обновите страницу (F5), чтобы играть дальше' }), false);
 }
@@ -293,6 +286,14 @@ function allowMessage(s) {
 
 // v22 messages that need the session's portal user: the browser's progress handed over once, the weekly top.
 function handleProgress(s, msg) {
+	// v59 also receives prog, but cannot display the transition. Only a capable client claims it.
+	if (msg.t === 'signNotice') {
+		if (s.uid && s.conn) {
+			const text = store.takeSignNotice(s.uid);
+			if (text) s.conn.send(JSON.stringify({ t: 'signNotice', text }), false);
+		}
+		return true;
+	}
 	if (msg.t === 'mig') {
 		const rec = s.uid && store.record(s.uid);
 		if (!rec || s.migSent) return true;

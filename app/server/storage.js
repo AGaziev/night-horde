@@ -92,6 +92,7 @@ export function parseRecord(text, uid) {
 		// #138: additive too; a hat that is no longer opened by the totals is dropped.
 		hat: hatOwned(sanitizeAch(raw.ach), raw.hat) ? sanitizeHat(raw.hat) : null,
 		signsSeen: raw.signsSeen === true,
+		...(raw.beforeSignRun && raw.signsSeen !== true ? { beforeSignRun: sanitizeAch(raw.beforeSignRun) } : {}),
 		...parseWallet(raw),
 	};
 }
@@ -111,7 +112,7 @@ function parseWallet(raw) {
 
 export const recordJson = (rec) => JSON.stringify({
 	schema: SCHEMA, uid: rec.uid, ach: rec.ach, duos: rec.duos, migrated: rec.migrated, runs: rec.runs, updatedAt: rec.updatedAt, cos: rec.cos ?? null, hat: rec.hat ?? null,
-	signsSeen: rec.signsSeen === true,
+	signsSeen: rec.signsSeen === true, beforeSignRun: rec.beforeSignRun,
 	og: rec.og ?? 0, own: rec.own ?? [], wear: rec.wear ?? emptyWear(), paid: (rec.paid ?? []).slice(-PAID_KEEP), dly: rec.dly ?? null, gift: rec.gift ?? 0,
 	cases: rec.cases ?? 0, pity: rec.pity ?? sanitizePity(null), jr: rec.jr ?? [], ogDay: rec.ogDay ?? null,
 	bud: rec.bud ?? null, rest: rec.rest ?? 0, last: rec.last ?? null, hist: rec.hist ?? [], past: rec.past ?? [], seals: rec.seals ?? 0,
@@ -294,8 +295,6 @@ export class ProgressStore {
 					rec.giftNew = rec.gift > 0;
 					this.touch(rec, playerKey(uid));
 				}
-				// A run may have ended while the first read was being retried. Only the old totals qualify.
-				if (!rec.signsSeen && p.pending.length) rec.beforePending = rec.ach;
 				for (const run of p.pending.splice(0)) this.applyRun(uid, run);
 				for (const pay of p.pays?.splice(0) ?? []) this.applyPay(uid, pay);
 				return rec;
@@ -316,6 +315,9 @@ export class ProgressStore {
 		const m = mergeProgress(rec, { ach: local?.ach, duos: local?.duos });
 		rec.ach = m.ach;
 		rec.duos = m.duos;
+		// Import the old choice with the totals, before the first post-migration broadcast.
+		if (!rec.hat && hatOwned(rec.ach, local?.hat)) rec.hat = local.hat;
+		if (rec.beforeSignRun) rec.beforeSignRun = mergeProgress({ ach: rec.beforeSignRun }, { ach: local?.beforeRun ?? local?.ach }).ach;
 		rec.migrated = true;
 		this.touch(rec, playerKey(uid));
 		return rec;
@@ -340,8 +342,8 @@ export class ProgressStore {
 		if (!rec?.migrated || rec.signsSeen) return null;
 		rec.signsSeen = true;
 		this.touch(rec, playerKey(uid));
-		const notice = signNotice(rec.beforePending ?? rec.ach, rec.hat);
-		delete rec.beforePending;
+		const notice = signNotice(rec.beforeSignRun ?? rec.ach, rec.hat);
+		delete rec.beforeSignRun;
 		return notice;
 	}
 
@@ -459,6 +461,9 @@ export class ProgressStore {
 
 	applyRun(uid, run) {
 		const rec = this.record(uid);
+		// A queued run or a v59 tab can finish before the first capable client asks.
+		// Keep the pre-run totals until that request, even across a restart.
+		if (!rec.signsSeen) rec.beforeSignRun ??= rec.ach;
 		rec.ach = sanitizeAch(mergeAchStats(rec.ach, sanitizeAch(run.ach)));
 		rec.duos = sanitizeDuos([...rec.duos, ...(run.duos ?? [])]);
 		rec.runs++;
@@ -676,6 +681,7 @@ export function progressMsg(store, rec, now = Date.now()) {
 		t: 'prog', board: store.enabled, srv: !!rec,
 		...(rec ? { ach: rec.ach, duos: rec.duos, mig: rec.migrated, cos: rec.cos ?? null, hat: rec.hat ?? null, og: rec.og ?? 0, own: rec.own ?? [], wear: rec.wear ?? emptyWear(), dly: rec.dly ?? null, day, ...bagMsg(rec, day) } : {}),
 	};
+	if (rec?.migrated && !rec.signsSeen) msg.signsPending = true;
 	if (rec?.giftNew) {
 		msg.gift = { n: rec.gift, runs: rec.runs };
 		rec.giftNew = false;

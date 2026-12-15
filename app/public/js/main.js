@@ -113,7 +113,8 @@ setupDiag(params); // #16: phone check overlay, only with ?diag=1
 if (params.has('unlockall')) store.set('nh.unlockall', params.get('unlockall') === '1' ? '1' : '');
 const unlockAll = store.get('nh.unlockall') === '1';
 const readJson = (k) => { try { return JSON.parse(store.get(k) || '{}') || {}; } catch { return {}; } };
-const ach = { stats: readJson('nh.ach') };
+const initialStats = readJson('nh.ach');
+const ach = { stats: initialStats };
 const unlocked = () => new Set(unlockAll ? Object.keys(HEROES) : unlockedHeroes(ach.stats));
 const savedHero = store.get('nh.hero');
 // #19: chosen look; guests keep it here, for a portal user the server's choice replaces it (prog).
@@ -270,11 +271,12 @@ net.on('welcome', (msg) => {
 	joinInvitedRoom();
 });
 
+net.on('signNotice', ({ text }) => ui.toast(text, 'info'));
+
 // v22: progress from the server. The first time the browser hands over its own totals once (the server keeps the
 // bigger of both); afterwards the server's totals replace the local ones, localStorage is only a cache.
 net.on('prog', (msg) => {
 	shop.prog(msg);
-	if (msg.signNotice) ui.toast(msg.signNotice, 'info');
 	// A portal account can still be waiting for its record. Never use its browser cache as a guest.
 	if ((!net.portal || !msg.board) && !store.get('nh.signsSeen')) {
 		store.set('nh.signsSeen', '1');
@@ -289,7 +291,9 @@ net.on('prog', (msg) => {
 	if (!msg.mig) {
 		if (!state.migSent) {
 			state.migSent = true;
-			net.send({ t: 'mig', ach: ach.stats, duos: [...knownDuos()] });
+			// A run may have ended while the record was loading. Keep its new openings out of the notice.
+			const beforeRun = initialStats !== ach.stats ? initialStats : undefined;
+			net.send({ t: 'mig', ach: ach.stats, duos: [...knownDuos()], hat: savedHat, beforeRun });
 		}
 		return;
 	}
@@ -310,6 +314,7 @@ net.on('prog', (msg) => {
 		state.hatSent = true;
 		net.send({ t: 'hat', id: state.hat });
 	} else setHat(sanitizeHat(msg.hat));
+	if (msg.signsPending) net.send({ t: 'signNotice' });
 	drawHats();
 });
 

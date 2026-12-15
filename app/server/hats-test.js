@@ -413,3 +413,59 @@ test('поздняя загрузка записи: достижение в ож
 	assert.equal(store.record('42').ach.revives, 100);
 	assert.equal(store.takeSignNotice('42'), null);
 });
+
+test('К16: прогресс для старой вкладки не расходует показ, первая миграция учитывает выбранный знак', async () => {
+	const store = new ProgressStore({ backend: stub(), log: quiet });
+	const rec = await store.retain('42');
+	assert.equal(progressMsg(store, rec).signsPending, undefined);
+	store.migrate('42', { ach: { revives: 111, kills: 100123 }, hat: 'hood' });
+	assert.equal(rec.hat, 'hood');
+	for (let i = 0; i < 2; i++) {
+		const msg = progressMsg(store, rec);
+		assert.equal(msg.signsPending, true);
+		assert.equal(msg.signNotice, undefined);
+		assert.equal(rec.signsSeen, false);
+	}
+	assert.equal(store.takeSignNotice('42'), 'Ваша шапка стала знаком: Блуждающая душа');
+	assert.equal(progressMsg(store, rec).signsPending, undefined);
+	assert.equal(store.takeSignNotice('42'), null);
+});
+
+test('К16: первый импорт добавляет старые открытия к снимку до очереди, закрытый знак не надевается', async () => {
+	const old = JSON.stringify({ schema: 3, uid: '42', migrated: false, ach: { revives: 99, lordDmg: 1e6 } });
+	const store = new ProgressStore({ backend: stub({ [playerKey('42')]: old }), log: quiet });
+	const loading = store.retain('42');
+	store.addRun('42', { ach: { revives: 1 } });
+	await loading;
+	const rec = store.migrate('42', { ach: { kills: 100000, revives: 100 }, beforeRun: { kills: 100000, revives: 99 }, hat: 'crown' });
+	assert.equal(rec.hat, null);
+	assert.equal(rec.ach.revives, 100);
+	assert.equal(store.takeSignNotice('42'), 'Ваши шапки стали знаками: Серп луны, Блуждающая душа');
+});
+
+test('К16: накопленный забег уже есть в локальных итогах, выбор на сервере имеет приоритет', async () => {
+	const old = JSON.stringify({ schema: 3, uid: '42', migrated: false, ach: { lordDmg: 1e6 }, hat: 'horns' });
+	const store = new ProgressStore({ backend: stub({ [playerKey('42')]: old }), log: quiet });
+	const loading = store.retain('42');
+	store.addRun('42', { ach: { revives: 1 } });
+	await loading;
+	const beforeRun = { kills: 100000, revives: 99 };
+	const rec = store.migrate('42', { ach: { ...beforeRun, revives: 100 }, beforeRun, hat: 'hood' });
+	assert.equal(rec.hat, 'horns');
+	assert.equal(rec.ach.revives, 100);
+	assert.equal(store.takeSignNotice('42'), 'Ваша шапка стала знаком: Серп луны');
+});
+
+test('К17: открытие в старой вкладке до первого запроса не считается прежней шапкой', async () => {
+	const backend = stub();
+	const store = new ProgressStore({ backend, log: quiet });
+	await store.retain('42');
+	store.migrate('42', { ach: { revives: 99 } });
+	store.addRun('42', { ach: { revives: 1 } });
+	await store.flush();
+	const again = new ProgressStore({ backend, log: quiet });
+	await again.retain('42');
+	assert.equal(again.record('42').ach.revives, 100);
+	assert.equal(again.takeSignNotice('42'), null);
+	assert.equal(JSON.parse(recordJson(again.record('42'))).beforeSignRun, undefined);
+});
