@@ -30,6 +30,15 @@ async function check(p) {
 	assert.match(await p.textContent('#hud-mode'), /Топь/);
 	assert.deepEqual(await p.evaluate(() => [__nh.game.moveMulAt(362,410), __nh.game.moveMulAt(0,0)]), [0.85, 1]);
 }
+// In a pair the host starts at (+50,0), the guest at (-50,0).
+// Align both with the pool centre before holding the diagonal.
+async function walk(host,guest) {
+	await host.keyboard.down('KeyS');
+	await host.waitForFunction(() => __nh.game.local.y >= 88);
+	await Promise.all([host.keyboard.down('KeyD'), guest.keyboard.down('KeyS'), guest.keyboard.down('KeyD')]);
+	await host.waitForFunction(() => __nh.game.local.y >= 400);
+	for (const p of [host,guest]) for (const key of ['KeyD','KeyS']) await p.keyboard.up(key);
+}
 const shot = (p, name) => p.screenshot({ path: out + '/' + name + '.png', scale: 'css' });
 // Capture actual draws from start through movement without changing the map or cache.
 async function observe(p) {
@@ -117,9 +126,8 @@ try {
 	await Promise.all([check(host),check(guest)]);
 	const before = await guest.evaluate(() => __nh.state.me);
 	assert(before);
-	for (const p of [host,guest]) for (const key of ['KeyD','KeyS']) await p.keyboard.down(key);
-	await host.waitForFunction(() => { const g=__nh.game; return g.moveMulAt(g.local.x,g.local.y)<1; }, null, {timeout:6000});
-	for (const p of [host,guest]) for (const key of ['KeyD','KeyS']) await p.keyboard.up(key);
+	await walk(host,guest);
+	assert(await host.evaluate(() => { const g=__nh.game; return g.moveMulAt(g.local.x,g.local.y)<1; }));
 	await Promise.all([shot(host,'desktop'), shot(guest,'phone')]);
 	const natural = [];
 	for (const p of [host,guest]) natural.push(await p.evaluate(() => window.stopDrawSample()));
@@ -128,19 +136,22 @@ try {
 	await check(guest);
 	assert.equal(await guest.evaluate(() => __nh.state.me), before);
 	console.log('field → mire, guest, start, HUD, reload, identity and wet/dry movement PASS');
-	for (const [i, p] of [host,guest].entries()) {
-		await p.context().close();
-		const field = i ? await page(390,844,3,true) : await page(1280,800,2,false);
-		await field.click('#menu-create');
-		await field.waitForFunction(() => window.__nh?.state.lobby?.map === 'field');
-		await observe(field);
-		await field.click('#lobby-start');
-		await field.waitForFunction(() => __nh.game.running && __nh.game.map === 'field' && __nh.renderer.sprites.ready);
-		await wait(3200);
-		natural.push(await field.evaluate(() => window.stopDrawSample()));
-		await shot(field, i ? 'field-phone' : 'field-desktop');
-		await field.context().close();
+	for (const p of [host,guest]) await p.context().close();
+	const field = await page(1280,800,2,false), mobile = await page(390,844,3,true);
+	await field.click('#menu-create');
+	await field.waitForFunction(() => window.__nh?.state.lobby?.map === 'field');
+	await mobile.fill('#menu-code', (await field.textContent('#lobby-code')).trim());
+	await mobile.tap('#menu-join');
+	await mobile.waitForFunction(() => window.__nh?.state.lobby?.map === 'field');
+	await mobile.tap('#lobby-ready');
+	await Promise.all([observe(field),observe(mobile)]);
+	await field.click('#lobby-start');
+	for (const p of [field,mobile]) {
+		await p.waitForFunction(() => __nh.game.running && __nh.game.map === 'field' && __nh.renderer.sprites.ready);
 	}
+	await walk(field,mobile);
+	await Promise.all([shot(field,'field-desktop'), shot(mobile,'field-phone')]);
+	for (const p of [field,mobile]) natural.push(await p.evaluate(() => window.stopDrawSample()));
 	assert.deepEqual(errors, []);
 	console.log(JSON.stringify({ chrome:browser.version(), desktop, phone, natural }));
 } finally {
