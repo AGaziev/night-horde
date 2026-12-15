@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { Hub } from './game.js';
-import { DUOS, EVOS } from '../public/shared/content.js';
+import { Hub, Room } from './game.js';
+import { DUOS, EVOS, RELICS } from '../public/shared/content.js';
 
 // Use the production state and role controls. Only browser-root URLs and unused canvas imports are adapted.
 const browserSource = (name) => fs.readFileSync(new URL('../public/js/' + name, import.meta.url), 'utf8')
 	.replaceAll("'/shared/", "'" + new URL('../public/shared/', import.meta.url).href);
 const moduleUrl = (source) => 'data:text/javascript;base64,' + Buffer.from(source).toString('base64');
 const gameUrl = moduleUrl(browserSource('game.js'));
-const { Game } = await import(gameUrl);
+const { Game, P } = await import(gameUrl);
 const uiUrl = moduleUrl(browserSource('ui.js')
 	.replace("import { drawHeroPreview } from './render.js';", '')
 	.replace("import { sprites } from './sprites.js';", '')
@@ -151,6 +151,44 @@ test('resync effect dedup also covers a snapshot gap and stale snapshots cannot 
 });
 
 
+function observeDuo(client, remember) {
+	const main = browserSource('main.js');
+	const handler = main.slice(main.indexOf('game.onEvent ='), main.indexOf('\nfunction pick('));
+	const banners = [], freed = [], ui = { banner: (text) => banners.push(text), flashWeapons() {}, toast() {}, markFreedSlot: (n) => freed.push(n) };
+	new Function('game', 'state', 'ui', 'rememberDuo', 'DUOS', 'EVOS', 'RELICS', 'P', 'HORDE_RULESET', handler)(
+		client, { me: client.me }, ui, remember, DUOS, EVOS, RELICS, P, 'horde');
+	return { banners, freed };
+}
+
+for (const [id, weapons, items, message] of [
+	['rockets', ['bolt', 'bomb'], [], 'слот освобождён'],
+	['spectral', ['prism'], ['tuning'], 'слот сохранён'],
+	['gravitybell', [], ['tuning', 'anchor'], 'слот занят'],
+]) test(`#14: ${id} announces the real weapon slot change before and after the snapshot`, () => {
+	const room = new Room('SLOTS', () => {});
+	room.addPlayer(1, 'Hero', 'ranger'); room.start();
+	const hero = room.heroes.get(1);
+	hero.weapons = new Map(['knives', ...weapons].map(w => [w, { lvl: 3, t: 0 }]));
+	for (const item of items) assert.ok(room.takeRelic(hero, item));
+	room.updateCombos(hero);
+	hero.offer = [room.duoCard(hero, hero.combos.find(c => c.id === id && c.ready))];
+	const row = () => [...hero.weapons].map(([key, w]) => [key, w.lvl]);
+	const before = row();
+	room.onPick(1, { i: 0 });
+	const after = row();
+	assert.deepEqual(after.map(w => w[0]), ['knives', id]);
+	const event = room.fx.find(e => e[0] === 'duo');
+	for (const snapshot of [before, after]) {
+		const client = new Game({ send() {} });
+		client.me = 1;
+		client.myRow = () => ({ [P.w]: snapshot });
+		const { banners, freed } = observeDuo(client, () => false);
+		client.effect(event);
+		assert.deepEqual(banners, [`Связка: ${DUOS[id].name} · ${message}`]);
+		assert.deepEqual(freed, after.length < before.length ? [after.length] : []);
+	}
+});
+
 test('real onPick/fuseDuo events in PvP do not grow the fresh PvE book; PvE discoveries still persist', (t) => {
 	const storage = new Map();
 	const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
@@ -169,11 +207,8 @@ test('real onPick/fuseDuo events in PvP do not grow the fresh PvE book; PvE disc
 			if (previous) Object.defineProperty(globalThis, key, previous); else delete globalThis[key];
 		}
 	});
-	const main = browserSource('main.js');
-	const handler = main.slice(main.indexOf('game.onEvent ='), main.indexOf('\nfunction pick('));
 	const client = new Game({ send() {} }); client.me = 2;
-	const banners = [], freed = [], ui = { banner: (text) => banners.push(text), flashWeapons() {}, toast() {}, markFreedSlot: (n) => freed.push(n) };
-	new Function('game', 'state', 'ui', 'rememberDuo', 'DUOS', 'EVOS', 'HORDE_RULESET', handler)(client, { me: 2 }, ui, rememberDuo, DUOS, EVOS, 'horde');
+	const { banners, freed } = observeDuo(client, rememberDuo);
 	for (const ruleset of ['horde', 'pve']) {
 		const hub = new Hub(() => {}); hub.addPlayer(1, 'Host'); hub.addPlayer(2, 'Hero');
 		hub.handle(1, { t: 'create', hero: 'ranger', ruleset });
