@@ -282,7 +282,7 @@ export const FINALE = {
 	// «Сердце открыто»: only after a combo. For `bonus` s he takes ×mul from heroes within `r` (a gold ring), the last
 	// slap.warn s of the window are the windup of «Отмашка». A charge into the wall stuns him: crash s of ×crashMul from
 	// anywhere. The last waltz ends with `last` s of ×lastMul from anywhere.
-	open: { t: 2.4, bonus: 1.2, mul: 1.6, r: 260, crash: 2.2, crashMul: 1.6, last: 2.5, lastMul: 1.7 },
+	open: { t: 2.4, rescue: 1.8, bonus: 1.2, mul: 1.6, r: 260, crash: 2.2, crashMul: 1.6, last: 2.5, lastMul: 1.7 },
 	// «Рассветная метка» (#208 wave 2): a clean step out of a strike that was coming for the hero — +per damage to the Lord
 	// for `life` s, up to `max` stacks (a reward for the dance, not for the build).
 	dawnMark: { per: 0.08, max: 3, life: 6 },
