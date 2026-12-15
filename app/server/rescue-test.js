@@ -121,3 +121,70 @@ for (const x of [245, 275]) {
 	steps(15);
 	assert.ok(Math.abs(b.rev - (x === 245 ? 0 : 25)) < 1e-6);
 }
+
+// Departure and reconnect cannot carry a hold across another fall or restore a spent rescue.
+{
+	const { r, steps, hs: [a, b, c] } = scene(3);
+	c.x -= 100;
+	steps(20);
+	r.removePlayer(c.pid);
+	steps(1);
+	assert.equal(r.fin.hold.start, 0);
+	r.setOffline(b.pid, true);
+	assert.equal(r.rescueSnapshot(), undefined);
+	r.setOffline(b.pid, false);
+	steps(33);
+	assert.equal(b.st, 1);
+	r.dawnRevive();
+	r.downHero(b, 'fresh');
+	r.lordOpen(r.fin.lord, 'heart');
+	steps(54);
+	r.setOffline(b.pid, true);
+	r.setOffline(b.pid, false);
+	r.resync(a.pid);
+	assert.deepEqual(r.snapshot().rs, [3]);
+	assert.equal(a.revives, 1);
+}
+{
+	const { r, steps, hs: [a, b] } = scene();
+	steps(20);
+	r.removePlayer(b.pid);
+	assert.equal(r.rescueSnapshot(), undefined);
+	assert.equal(r.fin.hold, null);
+	assert.equal(a.revives, 0);
+}
+// A new contact can take over in the same tick when the previous target loses its last hand.
+for (const k of [17, 18]) {
+	const { r, steps, hs: [a, b, c] } = scene(3);
+	r.downHero(c, 'test');
+	c.x = a.x - 100;
+	steps(k);
+	a.x = c.x;
+	steps(54);
+	assert.equal(c.st, k === 17 ? 0 : 1);
+	assert.equal(b.st, 1);
+}
+// The ordinary path remains available after the cutoff, in other openings and with the daily rules.
+for (const kind of ['crash', 'last', 'daily']) {
+	const { r, l, steps, hs: [a, b] } = scene();
+	if (kind === 'daily') r.daily = {};
+	else r.lordOpen(l, kind);
+	steps(54);
+	assert.equal(b.st, 1);
+	steps(36);
+	assert.equal(b.st, 0);
+	assert.equal(a.revives, 1);
+	assert.equal(r.fin.rescueUsed, false);
+}
+// The ray is checked earlier in Room.tick. A later manual success must not consume it.
+{
+	const { r, steps, hs: [a, b] } = scene();
+	steps(54);
+	assert.equal(r.fin.ray, false);
+	assert.equal(b.st, 0);
+	r.downHero(b, 'test');
+	r.time += 3;
+	r.lordPhase(r.fin.lord, 3);
+	r.updateFinale(dt, [a]);
+	assert.deepEqual([r.fin.ray, r.fin.revived, b.st, a.revives], [true, 1, 0, 1]);
+}

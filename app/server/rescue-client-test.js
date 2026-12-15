@@ -71,3 +71,34 @@ net.receive(invite);
 assert.equal(game.rescueState().kind, 1);
 game.onSnapshot({ tm: r.time + 1, rs: [2, 1, -3, 5, 2, 12] });
 assert.equal(game.rescueState(), null);
+
+// No gesture on a recovery key after a missed success, no lingering gold after a missed break.
+for (const missing of ['break', 'success', 'opening', 'middle']) {
+	r.start();
+	net.dispatch({ t: 'start' });
+	const [hand, target] = r.heroes.values();
+	r.time = r.finPlan.lord + 1;
+	r.finaleLord([hand, target], r.bossAt.length - 1);
+	r.downHero(target, 'test');
+	hand.y = target.y;
+	hand.x = target.x + 59;
+	r.lordOpen(r.fin.lord, 'heart');
+	sounds.length = 0;
+	const lost = missing === 'opening' ? 1 : missing === 'middle' ? 6 : missing === 'break' ? 8 : 18;
+	for (let i = 1; i < lost; i++) { send(); effects(); }
+	if (missing === 'break') hand.x -= 200;
+	send(true);
+	net.keyAskedAt = -Infinity;
+	send();
+	assert.equal(game.rescueState(), null);
+	r.handle(1, { t: 'kf' });
+	const recovered = send();
+	assert.equal(JSON.parse(recovered).K, 1);
+	net.receive(recovered);
+	effects();
+	if (missing === 'middle' || missing === 'opening') assert.equal(game.rescueState().kind, 2);
+	else assert.equal(game.rescueState(), null);
+	assert.equal(sounds.filter(x => x === 'rhold').length, missing === 'opening' ? 0 : 1);
+	assert.equal(sounds.includes('up'), false);
+	assert.equal(hand.revives, missing === 'success' ? 1 : 0);
+}

@@ -693,7 +693,7 @@ export class Sound {
 				break;
 			}
 			case 'rhold':
-				if (!(v = this.atPlayer('rhold', game, ev[1], 0.14, 0, 0.24))) return;
+				if (!(v = this.atPlayer('rhold', game, ev[1], 0.14, 0.17, 0.65))) return;
 				this.tone(v.out, v.t, 'triangle', mtof(55), mtof(62), 0.17, 0.32);
 				break;
 			case 'lopen': // the heart opens: a short bright note
