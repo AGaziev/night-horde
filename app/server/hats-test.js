@@ -403,3 +403,13 @@ test('текст перехода следует выбору и порядку 
 	assert.equal(signNotice({ revives: 101 }, null), 'Ваша шапка стала знаком: Нимб спасителя');
 	assert.equal(signNotice({ revives: 101, lordDmg: 1e6 }, null), 'Ваши шапки стали знаками: Серп луны, Нимб спасителя');
 });
+
+test('поздняя загрузка записи: достижение в ожидающем забеге не было открыто до выпуска', async () => {
+	const old = JSON.stringify({ schema: 3, uid: '42', migrated: true, ach: { revives: 99 }, hat: null });
+	const store = new ProgressStore({ backend: stub({ [playerKey('42')]: old }), log: quiet });
+	const loading = store.retain('42');
+	store.addRun('42', { ach: { revives: 1 } });
+	await loading;
+	assert.equal(store.record('42').ach.revives, 100);
+	assert.equal(store.takeSignNotice('42'), null);
+});

@@ -83,15 +83,13 @@ test('places stand where the frame A-Lobby puts them, turned to the fire; the ph
 	assert.ok(PHONE_CELLS.every(([r, c]) => r >= 1 && r <= 2 && c >= 1 && c <= 4));
 });
 
-test('no hat in the lobby (owner, 2026-12-10; #468 open): heroes at the fire and in the closeup wear their own headgear', () => {
+test('achievement signs at the fire and in the closeup, picker inside the look dialog (#502)', () => {
 	const camp = read('../public/js/camp.js');
-	assert.equal((camp.match(/heroFigure\(p\.hero, p\.color, null, /g) || []).length, 2, 'the place and the closeup draw no hat');
-	assert.doesNotMatch(camp, /heroFigure\(p\.hero, p\.color, p\.hat/);
-	assert.doesNotMatch(artSource, /fetchFn\(HATS_SIT_URL|HATS_SIT_URL\]/, 'hats-sit.json is not loaded');
-	// The hat part of the picker is hidden; the look part stays.
-	assert.match(html, /id="lobby-hats-title" class="cos-title" hidden/);
-	assert.match(html, /id="lobby-hats" class="hat-pick"[^>]* hidden>/);
-	assert.match(html, /id="camp-pick" class="camp-pick" role="dialog" aria-label="Облик"/);
+	assert.match(camp, /p\.hat/);
+	assert.match(artSource, /HATS_SIT_URL\]/);
+	assert.match(html, /<summary id="lobby-hats-title"[^>]*>Знак<\/summary>/);
+	assert.match(html, /id="lobby-hats" class="hat-pick" role="radiogroup"/);
+	assert.match(html, /id="camp-pick" class="camp-pick" role="dialog"/);
 });
 
 test('the shelf always has five sockets in order; empty ones stay; no hat in the lobby (owner, #468)', () => {
@@ -364,3 +362,60 @@ test('camp CSS: own font, pixel art at whole sizes, readable text, phone targets
 });
 
 console.log('Camp lobby (#453): seats, shelf, swipe, art key, markup and CSS: OK');
+
+// #502. Compare actual opaque pixels, including every animation phase and every walk/sit point.
+test('six floating signs keep a transparent row above the eight native headpieces', () => {
+	const manifest = JSON.parse(read('../public/sprites/manifest.json'));
+	const sit = hatsSit(JSON.parse(read('../public/sprites/hats-sit.json')));
+	const png = (file) => decodePng(fs.readFileSync(new URL('../public/sprites/' + file, import.meta.url)));
+	const forbidden = new Set([0xffd54f, 0xb3e5fc, 0x82e8ff, 0x4fc3f7, 0xff8a32, 0xe1f5fe]);
+	let lowest = -Infinity;
+	for (const id of ['crown', 'horns', 'feather', 'banner', 'hood', 'halo']) {
+		const sheet = manifest['hat_' + id];
+		const { px, width } = png(sheet.file);
+		const palette = new Set(), phases = new Set();
+		let maxWidth = 0, maxHeight = 0;
+		for (let k = 0; k < sheet.frames; k++) {
+			const xs = [], ys = [], rows = [];
+			for (let y = 0; y < 64; y++) {
+				const start = (y * width + k * 64) * 4;
+				rows.push(px.subarray(start, start + 256));
+				for (let x = 0; x < 64; x++) {
+					const offset = start + x * 4;
+					if (!px[offset + 3]) continue;
+					assert.equal(px[offset + 3], 255);
+					const color = px.readUIntBE(offset, 3);
+					assert.ok(!forbidden.has(color), id);
+					palette.add(color);
+					xs.push(x);
+					ys.push(y);
+				}
+			}
+			assert.ok(xs.length, id + ' empty frame ' + k);
+			phases.add(Buffer.concat(rows).toString('base64'));
+			maxWidth = Math.max(maxWidth, Math.max(...xs) - Math.min(...xs) + 1);
+			maxHeight = Math.max(maxHeight, Math.max(...ys) - Math.min(...ys) + 1);
+			lowest = Math.max(lowest, Math.max(...ys) - sheet.anchor[1]);
+		}
+		if (id !== 'halo') {
+			assert.ok(maxWidth <= 36 && maxHeight <= 16, id);
+			assert.ok(phases.size > 1, id);
+		}
+		console.log(id, sheet.frames, 'frames', sheet.fps, 'fps', maxWidth, '×', maxHeight,
+			[...palette].map((c) => '#' + c.toString(16).padStart(6, '0')).join(' '));
+	}
+	for (const hero of Object.keys(HEROES)) {
+		for (const seated of [false, true]) {
+			const points = seated ? sit.place[hero].halo.points : manifest[hero].hatHalo;
+			const { px, width } = png(seated ? hero + '_sit.png' : manifest[hero].file);
+			assert.equal(points.length, 4);
+			for (const [k, [, anchor]] of points.entries()) {
+				for (let y = 0; y <= anchor + lowest + 1; y++) for (let x = 0; x < 96; x++) {
+					// Only the tip of the spear passes in front of a sign, never the head.
+					if (hero === 'spearmaiden' && (seated ? x >= 47 && x <= 53 : x >= 52 && x <= 62)) continue;
+					assert.equal(px[(y * width + k * 96 + x) * 4 + 3], 0, `${hero} seated=${seated} frame=${k} (${x},${y})`);
+				}
+			}
+		}
+	}
+});

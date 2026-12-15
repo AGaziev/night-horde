@@ -294,6 +294,8 @@ export class ProgressStore {
 					rec.giftNew = rec.gift > 0;
 					this.touch(rec, playerKey(uid));
 				}
+				// A run may have ended while the first read was being retried. Only the old totals qualify.
+				if (!rec.signsSeen && p.pending.length) rec.beforePending = rec.ach;
 				for (const run of p.pending.splice(0)) this.applyRun(uid, run);
 				for (const pay of p.pays?.splice(0) ?? []) this.applyPay(uid, pay);
 				return rec;
@@ -338,7 +340,9 @@ export class ProgressStore {
 		if (!rec?.migrated || rec.signsSeen) return null;
 		rec.signsSeen = true;
 		this.touch(rec, playerKey(uid));
-		return signNotice(rec.ach, rec.hat);
+		const notice = signNotice(rec.beforePending ?? rec.ach, rec.hat);
+		delete rec.beforePending;
+		return notice;
 	}
 
 	// #138: the chosen hat, same rules as the look.

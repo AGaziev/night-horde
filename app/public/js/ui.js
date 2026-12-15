@@ -1392,7 +1392,8 @@ export class UI {
 		for (const s of stats) {
 			const tr = el('tr', s.pid === me ? 'me' : '');
 			const name = el('td');
-			name.appendChild(heroMark(s.hero, s.color || '#90a4ae'));
+			const mark = heroMark(s.hero, s.color || '#90a4ae');
+			name.appendChild(this.signMark?.(mark, s.hat) ?? mark);
 			const who = name.appendChild(el('span', '', s.name));
 			this.wearLine?.(who, s.wear, null);
 			tr.appendChild(name);
@@ -1407,7 +1408,11 @@ export class UI {
 		this.card = !horde && msg.card && typeof msg.card === 'object' ? msg.card : null;
 		this.cardColors = new Map(stats.map((s) => [s.pid, s.color || '#90a4ae']));
 		const wear = new Map((Array.isArray(msg.stats) ? msg.stats : []).map((s) => [s.pid, s.wear]));
-		const shown = renderResults($('over-card'), this.card, me, this.cardColors, { wearOf: (pid) => wear.get(pid), wearLine: this.wearLine });
+		const signs = new Map(stats.map((s) => [s.pid, s.hat]));
+		const shown = renderResults($('over-card'), this.card, me, this.cardColors, {
+			wearOf: (pid) => wear.get(pid), wearLine: this.wearLine,
+			signMark: (mark, pid) => this.signMark?.(mark, signs.get(pid)) ?? mark,
+		});
 		// #139: this player's огарки, drawn by main.js (shop.js).
 		this.ogBlock?.($('over-og'), msg);
 		$('over-table').hidden = shown;

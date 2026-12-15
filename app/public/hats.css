@@ -1,21 +1,34 @@
-/* #138: hat picker in the lobby, the hat badge and the results card. Hat pictures are the first 64² frame of
-   Codex's strip (256×64), scaled without smoothing. */
+/* #502: bottom 20 art pixels of the Codex strips, anchored at (32,60) in a 64² cell. */
 .hat-pic {
+	--unit: 1px;
+	--cell: calc(64 * var(--unit));
 	display: inline-block; flex: none; vertical-align: middle;
-	background-repeat: no-repeat; background-position: 0 0; image-rendering: pixelated;
+	width: var(--cell); height: calc(20 * var(--unit));
+	background-repeat: no-repeat; background-position: left bottom; image-rendering: pixelated;
+	background-size: calc(var(--frames) * var(--cell)) var(--cell);
+	animation: float-sign calc(var(--frames) * 1s / 6) steps(var(--frames)) infinite;
 }
-.hat-pic-s { width: 24px; height: 24px; background-size: 96px 24px; }
-.hat-pic-m { width: 40px; height: 40px; background-size: 160px 40px; }
-.hat-pic-l { width: 96px; height: 96px; background-size: 384px 96px; }
-.hat-pick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+@keyframes float-sign { to { background-position-x: calc(-1 * var(--frames) * var(--cell)); } }
+.hat-pic-s { --unit: 0.5px; }
+.hat-pic-l { --unit: 1.5px; }
+.hat-pic-float { position: absolute; pointer-events: none; }
+.sign-mark {
+	display: inline-flex; position: relative; align-items: center; justify-content: center;
+	width: 40px; padding-top: 21px; vertical-align: middle;
+}
+.sign-mark .hat-pic { top: 0; left: calc(50% - 32px); }
+.sign-mark .portrait-sm { margin: 0; }
+#sign-picker summary { cursor: pointer; margin: 0; padding: 12px 0; }
+#sign-picker summary:focus-visible { outline: 2px solid currentColor; }
+.hat-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr)); gap: 8px; }
 .hat-btn { min-width: 0; }
-.hat-name { display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 0.92rem; min-height: 32px; }
+.hat-name { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; font-size: 0.92rem; min-height: 32px; }
 .hat-hint { text-align: center; font-size: 0.78rem; overflow-wrap: anywhere; }
 .hat-since { text-align: center; font-size: 0.7rem; opacity: 0.6; }
 .hat-since:empty { display: none; }
 .hat-btn.hat-locked { border-style: dashed; }
-.hat-btn.hat-locked .hat-pic { filter: brightness(0) opacity(0.55); }
-.hat-btn.hat-locked .hat-name span, .hat-btn.hat-locked .hat-hint { opacity: 0.7; }
+.hat-btn.hat-locked .hat-pic { filter: grayscale(1) opacity(0.75); }
+.hat-btn.hat-locked .hat-name span, .hat-btn.hat-locked .hat-hint { opacity: 0.9; }
 .tag-hat { display: inline-flex; align-items: center; gap: 3px; background: rgba(255, 255, 255, 0.06); }
 .over-hats { margin: 10px 0; display: grid; gap: 8px; }
 .hat-card {
@@ -29,5 +42,28 @@
 	.hat-hint { font-size: 0.72rem; }
 	/* The release note stays in the tap toast and the screen-reader label: the phone grid keeps short cards. */
 	.hat-since { display: none; }
-	.hat-pic-l { width: 64px; height: 64px; background-size: 256px 64px; }
+	.hat-pic-l { --unit: 1px; }
+}
+
+/* #502: same ground and scale as the body, sign behind it. Mirror the anchor with the seat. */
+#screen-lobby.camp .camp-body .hat-pic-float {
+	--unit: calc(var(--ks) * 1px);
+	left: calc(var(--gx) + (var(--dx) * var(--face, 1) - 32) * var(--unit));
+	top: calc(var(--gy) + (var(--dy) - 16) * var(--unit));
+	transform: scaleX(var(--face, 1));
+}
+#screen-lobby.camp .camp-cu-stage .hat-pic-float {
+	--unit: 3px;
+	left: calc(220px + (var(--dx) - 32) * var(--unit));
+	top: calc(282px + (var(--dy) - 16) * var(--unit));
+}
+#screen-lobby.camp .camp-closeup.has-float { overflow: visible; }
+@media (max-width: 560px), (max-height: 500px) {
+	#screen-lobby.camp.camp-focus .camp-body .hat-pic-float { display: none; }
+	#screen-lobby.camp.camp-focus .camp-closeup.has-float:not([hidden]) { margin-top: 36px; overflow: visible; }
+	#screen-lobby.camp.camp-focus .camp-cu-stage .hat-pic-float {
+		--unit: 2px;
+		left: calc(50% + (var(--dx) - 32) * var(--unit));
+		top: calc(181px + (var(--dy) - 16) * var(--unit));
+	}
 }

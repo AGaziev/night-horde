@@ -16,7 +16,7 @@ import { setupCombinations } from './combinations.js';
 import { setupLobbyInvites } from './lobby-invites.js';
 import { renderCosmetics, cosmeticTag } from './cosmetics.js';
 import { COSMETICS, cosmeticOwned, sanitizeCosmetic } from '/shared/cosmetics.js';
-import { renderHats, hatTag, renderHatCard } from './hats.js';
+import { renderHats, hatTag, renderHatCard, signMark } from './hats.js';
 import { setupCamp } from './camp.js';
 import { loadCampArt } from './camp-art.js';
 import { sprites } from './sprites.js';
@@ -102,6 +102,7 @@ for (const [id, dir] of [['spectate-prev', -1], ['spectate-next', 1]]) {
 $('spectate-self').addEventListener('click', e => { game.returnToBody(); if (e.detail !== 0) e.currentTarget.blur(); });
 const hordeUI = new HordeUI({ game, net, renderer, canvas, ui });
 ui.lookTag = cosmeticTag;
+ui.signMark = signMark;
 ui.hatTag = hatTag; // #138
 game.visual = loadVisual();
 
