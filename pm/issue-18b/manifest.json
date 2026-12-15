@@ -5,12 +5,12 @@
   "hashes": {
     "pm/run-sim.mjs": "d6d5794347ae5e6ed1ea4fca400262cbda81f4b10231cf2369808aed0cfc2642",
     "pm/sim-runner.mjs": "766855ed8334edbf872b81e3da05681bc0e57eedb8ebcc55ee1ad29dffb2177a",
-    "pm/issue-18bb/series.mjs": "99de048b12323f93bc6698dafbd3057e2a920af0a75e0b03849e3e858f18c128",
-    "pm/issue-18bb/adapter.mjs": "7f690b44567cb14a7bd235f1804efd5b2f7976c60fecb917c6182167afc177c1",
-    "pm/issue-18bb/policy.mjs": "b4b57dd39ed43c5a2863eff19975ab82c025fe0fab6374019c68221ad71848b0",
-    "pm/issue-18bb/observe.mjs": "3ae3f19f876e37bb9b69b58f14e781f3333e392d90f9eb10b14a67f6ebf099c1"
+    "pm/issue-18b/series.mjs": "743a6ad08939df45c0c9b9b8488e5e35b09fa36a29dd39d203bcb7e91e5129b5",
+    "pm/issue-18b/adapter.mjs": "d51332f9e6bd13777496c8affd55e3fa7801d3d382c29e4456022a5a43629ada",
+    "pm/issue-18b/policy.mjs": "b4b57dd39ed43c5a2863eff19975ab82c025fe0fab6374019c68221ad71848b0",
+    "pm/issue-18b/observe.mjs": "3ae3f19f876e37bb9b69b58f14e781f3333e392d90f9eb10b14a67f6ebf099c1"
   },
-  "adaptedSHA256": "7a83cbd22f7789e1f7b84d08b18f7e6b912ece28ccc05fb9e4fe183d0b5b1a3f",
+  "adaptedSHA256": "80bba522bfecb99ad593c46df93b535bfc15c0e58dabdafe1a65f3ee636fa18b",
   "env": {
     "APP": "app",
     "MAP": "field",
@@ -22,7 +22,7 @@
   },
   "args": [
     "--import",
-    "./pm/issue-18bb/adapter.mjs",
+    "./pm/issue-18b/adapter.mjs",
     "pm/run-sim.mjs",
     "2",
     "1",

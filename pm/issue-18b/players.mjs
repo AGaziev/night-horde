@@ -1,4 +1,4 @@
-// #18, K6–K8. Node 24, node --random-seed=18 pm/issue-18bb/players.mjs
+// #18, K6–K8. Node 24, node --random-seed=18 pm/issue-18b/players.mjs
 // In-memory protocol probes. Set time and ally levels directly, no simulation or server.
 import assert from 'node:assert/strict';
 import { mock } from 'node:test';

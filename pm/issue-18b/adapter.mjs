@@ -20,8 +20,8 @@ export function adaptedSource() {
 		'drainOffers(r, pending, (h, cards) => target(h, cards, choose), chooseBan); afterChoices(r);');
 	replace('logs, completion, tick }', 'logs, completion, tick, trace, resources: process.resourceUsage() }');
 	// run-sim already has a local "tick" summary.
-	return `import { target } from './issue-18bb/policy.mjs';
-import { start, tick as measuredTick, afterChoices, trace } from './issue-18bb/observe.mjs';
+	return `import { target } from './issue-18b/policy.mjs';
+import { start, tick as measuredTick, afterChoices, trace } from './issue-18b/observe.mjs';
 ` + source;
 }
 

@@ -9,7 +9,7 @@ import { adaptedSource } from './adapter.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 process.chdir(root);
-const folder = 'pm/issue-18bb';
+const folder = 'pm/issue-18b';
 const command = process.argv[2];
 assert.ok(['--plan', '--check', '--next'].includes(command));
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
