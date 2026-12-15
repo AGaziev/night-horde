@@ -1719,7 +1719,7 @@ export const RELICS = {
 	},
 	cloak: {
 		name: 'Каменная накидка', icon: '🪨', type: 'passive',
-		desc: `Раз в ${RELIC_CLOAK.cd} с полностью поглощает следующий удар вплотную (выстрелы не держит) и оглушает ударившего на ${RELIC_CLOAK.stun} с`,
+		desc: `Раз в ${RELIC_CLOAK.cd}\u00a0с гасит урон от одного удара, волны или взрыва. Снаряды проходят. При блоке удара телом враг оглушён на ${RELIC_CLOAK.stun}\u00a0с, если он не босс.`,
 		counter: ['brute', 'skel'],
 	},
 	totem: {
