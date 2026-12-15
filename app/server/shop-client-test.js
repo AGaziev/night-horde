@@ -284,6 +284,8 @@ test('игрок портала: состояние с сервера, вскр�
 	shop.opened({ t: 'opened', content: { r: 'candle', id: 's_owl' } });
 	assert.equal(byId('bundle-scene').open, true);
 	assert.match(byId('bundle-scene').textContent, /Сова/);
+	assert.match(panel().textContent, /Обновляем шансы/);
+	shop.prog({ srv: true, og: 300, cases: 1, own: ['s_owl'], wear: {}, day: '2026-12-14' });
 	cls(panel(), 'counter-buy').click();
 	cls(panel(), 'counter-buy').click();
 	assert.deepEqual(sent.at(-1), { t: 'buyCase' }, 'no price, no balance');

@@ -96,7 +96,8 @@ export function renderResults(root, value, me, cols, opts = {}) {
 		button.style.setProperty('--c', colorOf(p.pid));
 		const tabName = el('span', '', p.name);
 		button.append(tabName, el('span', p.downs ? 'res-tab-downs' : 'res-tab-downs zero', `✝${p.downs}`));
-		opts.wearLine?.(tabName, { sign: opts.wearOf?.(p.pid)?.sign }, null);
+		const wear = opts.wearOf?.(p.pid);
+		opts.wearLine?.(tabName, { sign: wear?.sign, facets: wear?.facets }, null);
 		button.addEventListener('click', () => select(p));
 		tabs.appendChild(button);
 	}

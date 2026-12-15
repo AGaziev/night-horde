@@ -7,7 +7,7 @@ import {
 	SHOP_ITEMS, SHOP_SLOTS, SLOT_NAMES, shopItem, collection, sanitizeWear, emptyWear, utcDay, ogWord, wearItem,
 	shopError, payDay, sanitizeOgDay, OG_DAY_CAP,
 } from '/shared/shop.js';
-import { FACETS, facetBit, facetName } from '/shared/ogranka.js';
+import { facetBit, facetName } from '/shared/ogranka.js';
 import { artwork, gem, plateArt, accent } from './ogranka.js';
 import { SHOP_BOARD_FILE, shopCellStyle } from '/shared/shop-atlas.js';
 import { bundleCellStyle } from '/shared/bundles-atlas.js';
@@ -600,12 +600,37 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		const c = mk(doc, 'div', `shop-card r-${it.rarity}` + (owned ? ' owned' : ' locked') + (it.legend ? ' legend' : ''));
 		c.dataset.item = it.id;
 		c.title = it.text;
-		c.append(itemPreview(it, getName(), doc), mk(doc, 'b', 'shop-name', it.name));
+		c.append(itemPreview(it, getName(), doc, 32, worn ? st.w.pick[it.id] : null), mk(doc, 'b', 'shop-name', it.name));
 		const r = mk(doc, 'span', 'shop-where');
 		r.append(bundleIcon('seal:' + it.rarity, 16, doc), doc.createTextNode(' ' + RARITY[it.rarity].name));
 		c.append(r);
 		if (owned) {
-			const b = mk(doc, 'button', 'btn btn-small shop-buy', worn ? 'Надето ✓' : 'Надеть');
+			if (it.attack) c.append(mk(doc, 'small', 'shop-target', it.text));
+			if (worn) {
+				c.classList.add('worn');
+				const key = st.w.pick[it.id], enabled = !!st.w.fac[it.id];
+				const toggle = mk(doc, enabled ? 'button' : 'span', 'facet-toggle');
+				if (key) toggle.append(gem(doc, key));
+				toggle.append(doc.createTextNode(facetName(key)));
+				if (enabled) {
+					toggle.type = 'button';
+					toggle.dataset.trigger = it.id;
+					toggle.setAttribute('aria-label', it.name + ' · ' + facetName(key) + ' · Выбрать огранку');
+					toggle.setAttribute('aria-expanded', String(st.expanded === it.id));
+					toggle.addEventListener('click', () => {
+						st.expanded = st.expanded === it.id ? null : it.id;
+						st.retry = null;
+						render();
+						const focus = st.expanded ? '.facet-option[aria-pressed=true]' : '[data-trigger="' + it.id + '"]';
+						dialog.querySelector(focus)?.focus({ preventScroll: true });
+						reveal(it.id);
+					});
+				}
+				c.append(toggle);
+			}
+			const b = mk(doc, 'button', 'btn btn-small shop-buy', worn ? 'Снять' : 'Надеть');
+			b.dataset.action = it.id;
+			b.disabled = !!st.saving;
 			b.type = 'button';
 			b.dataset.state = worn ? 'worn' : 'owned';
 			b.setAttribute('aria-label', `${it.name}: ${worn ? 'снять' : 'надеть'}`);
@@ -618,6 +643,74 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		}
 		return c;
 	}
+
+	function reveal(id) {
+		const card = dialog.querySelector('[data-item="' + id + '"]');
+		if (!card) return;
+		card.scrollIntoView({ block: 'start' });
+	}
+
+	function variants(it) {
+		const box = mk(doc, 'section', 'facet-strip');
+		box.setAttribute('aria-label', 'Огранки · ' + it.name);
+		const keys = ['native', ...it.facets.filter(k => st.w.fac[it.id] & facetBit(k))];
+		const pick = st.w.pick[it.id] ?? 'native';
+		if (keys.length <= 4) {
+			const example = mk(doc, 'div', 'facet-sample');
+			example.append(itemPreview(it, getName(), doc, 64, pick), mk(doc, 'b', '', it.name));
+			box.append(example);
+		}
+		const list = mk(doc, 'div', 'facet-options');
+		list.dataset.count = keys.length;
+		for (const key of keys) {
+			const b = mk(doc, 'button', 'facet-option');
+			b.type = 'button';
+			b.dataset.choice = key;
+			b.title = it.name + ' · ' + facetName(key);
+			b.setAttribute('aria-label', b.title);
+			b.setAttribute('aria-pressed', String(key === pick));
+			b.setAttribute('aria-disabled', String(!!st.saving));
+			b.append(itemPreview(it, getName(), doc, 32, key), mk(doc, 'span', 'facet-label', facetName(key)));
+			if (key !== 'native') b.append(gem(doc, key));
+			b.addEventListener('click', () => { if (key !== pick) wear(it.slot, it.id, key); });
+			b.addEventListener('keydown', e => {
+				const width = win.getComputedStyle(list).gridTemplateColumns.split(' ').length;
+				const step = { ArrowRight: 1, ArrowLeft: -1, ArrowUp: -width, ArrowDown: width }[e.key];
+				if (!step || Math.abs(step) >= keys.length) return;
+				e.preventDefault();
+				list.children[(keys.indexOf(key) + step + keys.length) % keys.length].focus();
+			});
+			list.append(b);
+		}
+		box.append(list);
+		return box;
+	}
+
+	function placeVariants() {
+		const it = shopItem(st.expanded);
+		if (!it || st.w.wear[it.slot] !== it.id) return;
+		const card = dialog.querySelector('[data-item="' + it.id + '"]');
+		if (!card) return;
+		const grid = card.parentElement;
+		const strip = grid.querySelector('.facet-strip') ?? variants(it);
+		const cols = win.getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+		const cards = [...grid.querySelectorAll('.shop-card')];
+		const next = cards[(Math.floor(cards.indexOf(card) / cols) + 1) * cols] ?? null;
+		if (strip.parentElement !== grid || strip.nextSibling !== next) grid.insertBefore(strip, next);
+	}
+	win.addEventListener?.('resize', () => {
+		if (!dialog?.open || !st.expanded) return;
+		placeVariants();
+		reveal(st.expanded);
+	});
+	dialog?.addEventListener('cancel', e => {
+		if (!st.expanded || st.tab !== 'shelf') return;
+		e.preventDefault();
+		const id = st.expanded;
+		st.expanded = null;
+		render();
+		dialog.querySelector('[data-trigger="' + id + '"]')?.focus();
+	});
 
 	function journal() {
 		const box = mk(doc, 'div', 'shop-journal');
@@ -661,15 +754,38 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		note.hidden = st.srv;
 		$('shop-mine')?.replaceChildren();
 		const panel = $('shop-panel');
+		const active = doc.activeElement?.dataset;
 		panel.replaceChildren(st.tab === 'shelf' ? shelf() : st.tab === 'journal' ? journal() : counter());
+		if (st.tab === 'shelf') {
+			placeVariants();
+			if (st.retry) {
+				const { slot, id, facet } = st.retry;
+				const error = mk(doc, 'div', 'facet-error', 'Не сохранено ');
+				error.setAttribute('role', 'alert');
+				const retry = mk(doc, 'button', 'btn btn-small', 'Повторить');
+				retry.type = 'button';
+				retry.addEventListener('click', () => wear(slot, id, facet));
+				error.append(retry);
+				(panel.querySelector('.facet-strip') ?? panel.querySelector('[data-item="' + (id || st.w.wear[slot]) + '"]') ?? panel).append(error);
+			}
+			for (const key of ['choice','trigger','action']) {
+				if (active?.[key]) panel.querySelector('[data-' + key + '="' + active[key] + '"]')?.focus({ preventScroll: true });
+			}
+		}
 	}
 
-	function open(tab) {
+	function open(tab, itemId) {
 		if (!dialog) return;
 		if (tab) st.tab = tab;
 		st.confirm = null;
 		render();
 		if (!dialog.open) dialog.showModal();
+		placeVariants();
+		if (itemId) {
+			const card = dialog.querySelector('[data-item="' + itemId + '"]');
+			card?.querySelector('button')?.focus({ preventScroll: true });
+			reveal(itemId);
+		}
 	}
 
 	// --- actions ---
@@ -679,7 +795,9 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		if (inRun()) { toast(shopError('run'), 'info'); return; }
 		if (inCircle()) { toast(shopError('circle'), 'info'); return; }
 		if (st.srv) {
+			if (net.connected === false) return toast(shopError('wait'), 'info');
 			st.pending = 'open';
+			st.openFrom = st.w.cases;
 			render();
 			net.send({ t: 'open' });
 			return;
@@ -747,13 +865,18 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		if (!st.saving) return;
 		st.retry = ok ? null : st.saving;
 		st.saving = null;
-		if (ok) sound?.ogBuy?.();
+		if (ok) {
+			if (st.expanded && st.w.wear[shopItem(st.expanded).slot] !== st.expanded) st.expanded = null;
+			sound?.ogBuy?.();
+		}
 		else toast('Не сохранено', 'info');
 		changed();
 	}
 	net.on?.('worn', () => saved(true));
-	net.on?.('status', m => { if (!m.connected) saved(false); });
-	net.on?.('send-error', m => { if (m.messages.some(x => x.t === 'wear')) saved(false); });
+	net.on?.('status', m => {
+		if (!m.connected) { saved(false); api.denied(); }
+	});
+	net.on?.('send-error', m => { if (m.messages.some(x => x.t === 'wear' || x.t === 'open')) api.denied(); });
 
 	const api = {
 		open,
@@ -786,13 +909,12 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 				og: Math.max(0, msg.og | 0), ...collection(msg), cases: Math.max(0, msg.cases | 0),
 				pity: sanitizePity(msg.pity), jr: sanitizeJournal(msg.jr), ogDay: sanitizeOgDay(msg.ogDay), ...sanitizeBudState(msg),
 			};
-			if (st.pending === 'open') st.pending = null;
+			if (st.pending === 'open' && msg.cases < st.openFrom) st.pending = null;
 			if (msg.gift?.n > 0) toast(`За ${msg.gift.runs} прошлых ${msg.gift.runs % 10 === 1 && msg.gift.runs % 100 !== 11 ? 'ночь' : 'ночей'} Свечник отложил вам ${msg.gift.n} 🕯`, 'info');
 			changed();
 		},
 		// The server rolled a bundle opened alone: play exactly that content.
 		opened(msg) {
-			st.pending = null;
 			if (msg?.content) showOpened(msg.content);
 			changed();
 		},
@@ -893,7 +1015,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 	};
 
 	for (const b of doc.querySelectorAll('[data-open-shop]')) b.addEventListener('click', () => open());
-	dialog?.addEventListener('close', () => { st.confirm = null; timers.clear(st.confirmTimer); });
+	dialog?.addEventListener('close', () => { st.expanded = null; st.confirm = null; timers.clear(st.confirmTimer); });
 	const board = $('shop-board');
 	if (board) board.style.backgroundImage = `url(${SHOP_BOARD_FILE})`;
 	changed();

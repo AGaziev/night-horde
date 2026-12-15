@@ -157,7 +157,7 @@ const circle = setupCircle({ net, shop, sound, me: () => state.me, getName: () =
 net.on('opened', (msg) => shop.opened(msg));
 // #453 «Ночной лагерь»: the lobby scene. Codex's interface art and the sitting poses come by key from ui_key.json.
 const campArt = loadCampArt({ sprites });
-const camp = setupCamp({ onShop: () => shop.open('counter'), onPickToggle: togglePick, art: campArt });
+const camp = setupCamp({ onShop: id => shop.open(id ? 'shelf' : 'counter', id), onPickToggle: togglePick, art: campArt });
 // The look picker opens from the look socket of the own closeup and closes by its ×, Esc or a tap outside; the focus
 // goes back to the socket (the closeup stays as it was).
 function togglePick(anchor) {

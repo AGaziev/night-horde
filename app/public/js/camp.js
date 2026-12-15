@@ -15,6 +15,8 @@ import { HATS, sanitizeHat } from '/shared/hats.js';
 import { hatPic } from './hats.js';
 import { sprites, blit } from './sprites.js';
 import { COSMETICS } from '../shared/cosmetics.js';
+import { artwork, gem, plateArt, accent } from './ogranka.js';
+import { facetName } from '/shared/ogranka.js';
 import { shopIcon } from './shop.js';
 import { bubbleLife, bubbleText } from './chat-bubbles.js';
 
@@ -102,22 +104,17 @@ function figureImg(doc, fig, cls) {
 function plateNode(doc, p, mine, cls = '') {
 	const info = plateOf(p);
 	const plate = mk(doc, 'span', `camp-plate ${cls}`.trim());
-	if (info.plate) plate.classList.add('shop-plate', 'plate-' + info.plate);
+	if (info.plate) plateArt(plate, shopItem(info.plate), p.wear.facets?.plate);
 	else plate.classList.add(mine ? 'camp-plate-own' : 'camp-plate-dark');
 	if (info.set) plate.classList.add('camp-plate-set');
 	plate.append(mk(doc, 'b', 'camp-name', info.name));
-	if (info.title) plate.append(mk(doc, 'small', 'camp-title' + (info.legend ? ' legend' : ''), info.title));
-	return plate;
-}
-
-function signNode(doc, p, size) {
-	const it = shopItem(p?.wear?.sign);
-	const box = mk(doc, 'span', 'camp-sign');
-	if (it?.cell) {
-		box.append(shopIcon(it.cell, size, doc));
-		box.title = 'Знак: ' + it.name;
+	if (!cls && p.wear?.sign) plate.append(artwork(doc, shopItem(p.wear.sign), p.wear.facets?.sign, 16));
+	if (info.title) {
+		const t = mk(doc, 'small', 'camp-title' + (info.legend ? ' legend' : ''), info.title);
+		accent(t, p.wear.facets?.title);
+		plate.append(t);
 	}
-	return box;
+	return plate;
 }
 
 // The room's conditions as icon-boards: rules (Horde), night length, map, the Daily. Words only in the title.
@@ -365,7 +362,8 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 			win.setTimeout(() => n.classList.remove('camp-arrive'), ARRIVE_MS);
 		}
 		const signName = HATS[sanitizeHat(p.hat)]?.name;
-		const label = seatLabel(p) + (signName ? ' · ' + signName : '');
+		const worn = shelfOf(p).filter(it => it.name).map(it => it.name + (it.facet ? ' · ' + facetName(it.facet) : ''));
+		const label = [seatLabel(p), signName, ...worn].filter(Boolean).join(' · ');
 		n.title = label;
 		n.setAttribute('aria-label', label);
 		n.setAttribute('aria-pressed', String(p.pid === (selected ?? me)));
@@ -384,19 +382,22 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 		const fay = fig.style?.getPropertyValue?.('--fay');
 		if (fay) n.style.setProperty('--fay', sign ? Math.max(+fay, 17 - hero.halo[1]) : fay);
 		else n.style.removeProperty?.('--fay');
-		n.append(signNode(doc, p, 32), body, mk(doc, 'span', 'camp-ring'), plateRow);
+		n.append(body, mk(doc, 'span', 'camp-ring'), plateRow);
 	}
 
 	function socket(slot, item, p, mine) {
 		const li = mk(doc, 'li', 'camp-socket-cell');
-		const label = `${SHELF_NAMES[slot]}: ${item.id ? item.name || 'надета' : 'пусто'}`;
-		const action = mine && (slot === 'look' || slot === 'sign' || slot === 'plate');
+		const label = [SHELF_NAMES[slot], item.id ? item.name || 'надета' : 'пусто', item.facet && facetName(item.facet)].filter(Boolean).join(' · ');
+		const action = mine && (slot === 'look' || slot === 'sign' || slot === 'plate' || slot === 'weapon');
 		const s = mk(doc, 'button', 'camp-socket');
 		s.type = 'button';
-		if (action) s.addEventListener('click', () => (slot === 'look' && onPickToggle ? onPickToggle(s) : onShop()));
+		if (action) s.addEventListener('click', () => (slot === 'look' && onPickToggle ? onPickToggle(s) : onShop(item.id)));
 		else {
 			s.setAttribute('aria-haspopup', 'dialog');
-			s.addEventListener('click', () => showRule(s, [label, ...socketRule(slot, item)]));
+			s.addEventListener('click', () => {
+				showRule(s, [label, ...socketRule(slot, item)]);
+				if (item.facet) ruleText.firstChild.prepend(gem(doc, item.facet));
+			});
 		}
 		s.dataset.slot = slot;
 		s.dataset.ruleKey = 'socket-' + slot;
@@ -411,11 +412,15 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 			g.setAttribute('aria-hidden', 'true');
 			s.append(g);
 		}
-		else if (slot === 'sign') s.append(shopIcon(shopItem(item.id).cell, 32, doc));
-		else if (slot === 'plate') s.append(mk(doc, 'span', `camp-swatch shop-plate plate-${item.id}`));
+		else if ((slot === 'sign' || slot === 'weapon') && shopItem(item.id)) s.append(artwork(doc, shopItem(item.id), item.facet));
+		else if (slot === 'plate') {
+			const swatch = mk(doc, 'span', 'camp-swatch');
+			plateArt(swatch, shopItem(item.id), item.facet);
+			s.append(swatch);
+		}
 		else s.append(mk(doc, 'span', 'camp-thing'));
 		if (item.facet) {
-			const f = mk(doc, 'i', 'camp-facet');
+			const f = gem(doc, item.facet);
 			f.dataset.facet = item.facet;
 			s.append(f);
 		}
@@ -445,10 +450,11 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 		}
 		cord.replaceChildren();
 		const sign = shopItem(p.wear?.sign);
-		cord.hidden = !sign?.cell;
-		if (sign?.cell) {
-			cord.append(shopIcon(sign.cell, 32, doc));
-			cord.title = 'Знак: ' + sign.name;
+		cord.hidden = !sign;
+		if (sign) {
+			const art = artwork(doc, sign, p.wear.facets?.sign, 64);
+			cord.append(art);
+			cord.title = 'Знак Лавки · ' + art.title;
 		}
 		cuPlate.replaceChildren(plateNode(doc, p, mine, 'camp-plate-big'));
 		shelf.replaceChildren(...shelfOf(p).map((it) => socket(it.slot, it, p, mine)));
