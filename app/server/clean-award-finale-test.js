@@ -10,8 +10,11 @@ const dt = 1 / TICK_HZ;
 function finaleDown(n) {
 	const r = new Room('CLEAN', () => {});
 	r.setMode('lunch');
-	for (let i = 1; i <= n; i++) r.addPlayer(i, 'P' + i, 'knight');
+	r.addPlayer(1, 'P1', 'knight');
+	if (n === 2) r.addPlayer(2, 'P2', 'witch');
 	r.start();
+	// #244: random kills and damage can fill both of P2's award slots before «Ни царапины».
+	if (n === 2) r.heroes.get(2).weapons.clear();
 	r.events.next = Infinity;
 	const step = (keep) => {
 		for (const h of r.heroes.values()) {
@@ -27,10 +30,13 @@ function finaleDown(n) {
 	for (let i = 0; i < (FINALE.prelude + 8) * TICK_HZ && r.state === 'play' && !(r.fin?.lord && r.time > r.fin.fightAt + 3); i++) step(() => true);
 	assert.ok(r.fin?.lord && r.time > r.fin.fightAt, 'the fight with the Lord is on');
 	const h = r.heroes.get(1);
-	for (let k = 0; k < 40 && h.st === 0; k++) {
+	assert.equal(h.st, 0, 'hero 1 is standing before the finale hits');
+	for (let k = 0; k < 40; k++) {
 		h.iframes = 0;
 		r.hurtPlayer(h, h.maxHp * 2, 'boss:wave');
+		if (h.st === 1) break;
 		r.tick(dt);
+		assert.equal(h.st, 0, 'hero 1 must fall from the scripted hit');
 	}
 	assert.equal(h.st, 1, 'hero 1 is down in the finale');
 	for (let i = 0; i < 3 * TICK_HZ && r.state === 'play'; i++) step((x) => x.pid !== 1);
@@ -45,7 +51,12 @@ for (const n of [1, 2]) {
 	assert.equal(p.downs, 1, `${n}: the finale down is counted`);
 	const clean = c.awards.find((a) => a.id === 'clean');
 	assert.notEqual(clean?.pid, 1, `${n}: no «Ни царапины» for the hero who fell in the finale`);
-	if (n === 2) assert.equal(clean?.pid, 2, 'the partner who never fell still gets it');
+	if (n === 2) {
+		const partner = c.players.find((x) => x.pid === 2);
+		assert.equal(partner.downs, 0, 'the partner never fell');
+		assert.equal(partner.state, 'alive', 'the partner is standing at the end');
+		assert.equal(clean?.pid, 2, 'the partner who never fell still gets it');
+	}
 }
 
 // The text has no gender: what is taken, not who took it.
