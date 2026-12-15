@@ -10,6 +10,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import { SHOP_ITEMS, utcDay, OG_DAY_CAP } from '../public/shared/shop.js';
+import { Circle } from './circle.js';
 import { BUNDLE_PRICE, itemsOf } from '../public/shared/bundles.js';
 
 class Node {
@@ -406,7 +407,7 @@ test('К9, К12: подтверждаем только записанное, п�
 	const own = itemsOf('candle').map(i => i.id);
 	const store = memStore({ 'nh.og': JSON.stringify({ cases: 2, own, wear: { sign: 's_owl' } }) });
 	const sent = [];
-	const loadGuest = () => setupShop({ net: { send: m => sent.push(m) }, store, doc: setupDom().doc, win, now: () => MON });
+	const loadGuest = () => setupShop({ net: { send: m => sent.push(m) }, store, doc: setupDom().doc, win, timers: fakeTimers(), now: () => MON });
 	let shop = loadGuest();
 	const send = (op, id, facet) => shop.guestBundle({ op, id, content: { id: 's_owl', r: 'candle', facet } });
 	const save = store.set;
@@ -427,4 +428,58 @@ test('К9, К12: подтверждаем только записанное, п�
 	assert.equal(shop.wallet().jr.length, 2);
 	assert.equal(shop.wallet().fac.s_owl, 6);
 	assert.equal(sent.filter(m => m.t === 'bundleAck').length, 6);
+});
+
+test('К9, К12: две вкладки, истёкший резерв не участвует в броске и раскрытии', async () => {
+	const { setupShop } = await load();
+	for (const cases of [1, 2]) {
+		let clock = MON;
+		const now = () => clock, timers = fakeTimers(), sent = [], shown = [];
+		const store = memStore({ 'nh.og': JSON.stringify({
+			cases, own: SHOP_ITEMS.map(i => i.id), fac: Object.fromEntries(SHOP_ITEMS.map(i => [i.id, i.id === 's_owl' ? 15 : 31])),
+		}) });
+		const a = setupShop({ net: { send: msg => sent.push(msg) }, store, doc: setupDom().doc, win, timers, now });
+		const { doc, byId } = setupDom();
+		const b = setupShop({ net: { send() {} }, store, doc, win, timers, now });
+		const m = { pid: 7, name: 'Алан' };
+		const room = { members: new Map([[7, m]]), broadcast: msg => shown.push(msg), send: (_, msg) => a.checkReserve(7, msg.id) };
+		const circle = new Circle(room, {
+			verifyGuest: true, cases: (_, w) => w.cases, state: (_, w) => w,
+			opened() { assert.fail('устаревший бросок'); },
+		}, { now, timers });
+		a.reserve(7);
+		circle.handle(7, sent.shift(), m);
+		b.open('counter');
+		const solo = () => byId('shop-panel').find(n => n.textContent === 'Вскрыть свёрток').click();
+		solo();
+		assert.equal(JSON.parse(store.get('nh.og')).cases, cases, 'действующий резерв блокирует соло');
+		clock += 61000;
+		solo();
+		const saved = JSON.parse(store.get('nh.og'));
+		assert.equal(saved.cases, cases - 1);
+		assert.equal(saved.jr[0].facet, 'dawn');
+		circle.handle(7, { op: 'open' }, m);
+		circle.handle(7, sent.shift(), m);
+		assert.equal(shown.some(x => x.phase === 'open'), false);
+		assert.equal(circle.laid.size, 0);
+		assert.deepEqual(JSON.parse(store.get('nh.og')), saved);
+	}
+});
+
+test('К9: сохранённый opened завершает выдачу после истечения сессии даже без got', async () => {
+	const { setupShop } = await load();
+	const store = memStore({ 'nh.og': JSON.stringify({ cases: 1, own: itemsOf('candle').map(i => i.id) }) });
+	let clock = MON;
+	const tab = () => setupShop({ net: { send() {} }, store, doc: setupDom().doc, win, timers: fakeTimers(), now: () => clock });
+	const msg = { op: 'opened', id: 'expired', content: { id: 's_owl', r: 'candle', facet: 'copper' }, day: utcDay(clock) };
+	const a = tab();
+	a.guestBundle(msg);
+	assert.equal(a.wallet().jr.length, 0);
+	clock += 61000;
+	const b = tab();
+	assert.equal(b.wallet().jr.length, 1);
+	assert.equal(b.wallet().cases, 0);
+	b.guestBundle({ ...msg, op: 'got' });
+	assert.equal(tab().wallet().jr.length, 1);
+	assert.equal(JSON.parse(store.get('nh.og')).receipts[0].got, true);
 });

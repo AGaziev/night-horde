@@ -202,6 +202,7 @@ function reserved(uid) {
 	return false;
 }
 const bundleBank = {
+	verifyGuest: true,
 	portal: m => !!m.uid && store.enabled,
 	busy(m) {
 		return this.portal(m) ? reserved(m.uid) || !!store.record(m.uid)?.pendingBundle
@@ -219,7 +220,7 @@ const bundleBank = {
 		if (m.uid && store.enabled) {
 			if (!store.bundleOpened(m.uid, content, day, id)) return false;
 			queueMicrotask(() => sendProgress(m.uid));
-		} else toGuest(m.pid, { t: 'bundle', op: 'opened', id });
+		} else toGuest(m.pid, { t: 'bundle', op: 'opened', id, content, day });
 	},
 	receive(m, content, day, by, id) {
 		if (m.uid && store.enabled) {

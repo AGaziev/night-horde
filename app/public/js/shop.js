@@ -405,7 +405,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 			return {
 				og: Math.max(0, Math.floor(+raw.og || 0)), ...collection(raw),
 				receipts: Array.isArray(raw.receipts) ? raw.receipts.slice(-24) : [],
-				reserve: raw.reserve?.until > now() ? raw.reserve : null,
+				reserve: raw.reserve?.id || raw.reserve?.until > now() ? raw.reserve : null,
 				cases: Math.max(0, Math.min(999, Math.floor(+raw.cases || 0))), pity: sanitizePity(raw.pity), jr: sanitizeJournal(raw.jr),
 				ogDay: sanitizeOgDay(raw.ogDay), ...sanitizeBudState(raw),
 			};
@@ -425,11 +425,36 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		try { return localWallet() && store.set('nh.og', JSON.stringify(w)) !== false; }
 		catch { return false; }
 	};
+	// The receipt survives the session. Normally got settles it after the reveal.
+	// If that packet never arrives, recover the same result on this page or the next visit.
+	function settle(w, receipt, content, day) {
+		if (!content || !receive(w, content, day || today())) return false;
+		receipt.got = true;
+		if (w.reserve?.id === receipt.id) w.reserve = null;
+		return true;
+	}
+	function recover(w) {
+		const r = w.reserve;
+		if (!r?.id || r.until > now()) return;
+		const receipt = w.receipts.find(x => x.id === r.id);
+		if (receipt && !receipt.got && r.content && settle(w, receipt, r.content, r.day)) return;
+		w.reserve = null;
+	}
+	function scheduleRecovery() {
+		timers.clear(st.recovery);
+		const r = st.w.reserve;
+		if (!r?.id || !localWallet()) return;
+		if (r.until <= now()) editGuest(() => {});
+		else st.recovery = timers.set(() => {
+			if (st.w.reserve?.id === r.id && localWallet()) editGuest(() => {});
+		}, r.until - now() + 1);
+	}
 	// Read inside the cross-tab lock. Only publish the new appearance or acknowledge delivery after commit.
 	function editGuest(edit, done, failed = () => toast('Не сохранено. Повторите попытку', 'info')) {
 		const commit = () => {
 			if (!localWallet()) return failed();
 			const w = readGuest();
+			recover(w);
 			const result = edit(w);
 			if (result?.code) return failed(result.code);
 			if (!saveGuest(w)) return failed();
@@ -437,6 +462,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 			changed();
 			done?.(result);
 		};
+		if (net.incompatible) return failed('version');
 		if (win.navigator?.locks) return win.navigator.locks.request('nh.og', commit);
 		return commit();
 	}
@@ -447,6 +473,17 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		if (old !== JSON.stringify(st.w.wear) && !inRun()) net.send({ t: 'wear', wear: st.w.wear });
 		changed();
 	});
+	// Keep a live tab's lease. A suspended tab may renew only while it still owns a valid lease.
+	function renew(pid) {
+		timers.clear(st.renewal);
+		st.renewal = timers.set(() => {
+			if (!localWallet() || st.w.reserve?.pid !== pid) return;
+			editGuest(w => {
+				if (w.reserve?.pid !== pid || w.reserve.id) return { code: 'circle' };
+				w.reserve.until = now() + 60000;
+			}, () => renew(pid), () => net.send({ t: 'circle', op: 'take' }));
+		}, 20000);
+	}
 	// A guest's board of today is made in the browser by the same seeded code.
 	const guestBoard = () => {
 		if (!localWallet()) return;
@@ -503,7 +540,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		const acts = mk(doc, 'div', 'counter-acts');
 		const open = mk(doc, 'button', 'btn btn-primary', st.pending === 'open' ? 'Вскрываем…' : 'Вскрыть свёрток');
 		open.type = 'button';
-		open.disabled = !(st.w.cases > 0) || st.pending === 'open';
+		open.disabled = !(st.w.cases > 0) || !!st.w.reserve?.id || st.pending === 'open';
 		open.addEventListener('click', () => openOne());
 		const buy = mk(doc, 'button', 'btn btn-small counter-buy');
 		buy.type = 'button';
@@ -899,14 +936,14 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 				replay.render?.();
 			}
 			if (!msg.srv) {
-				if (localWallet()) changed();
+				if (localWallet()) { changed(); scheduleRecovery(); }
 				return;
 			}
 			if (typeof msg.og !== 'number') return;
 			st.srv = true;
 
 			st.w = {
-				og: Math.max(0, msg.og | 0), ...collection(msg), cases: Math.max(0, msg.cases | 0),
+				og: Math.max(0, msg.og | 0), ...collection(msg), reserve: msg.bundlePending ? { id: true } : null, cases: Math.max(0, msg.cases | 0),
 				pity: sanitizePity(msg.pity), jr: sanitizeJournal(msg.jr), ogDay: sanitizeOgDay(msg.ogDay), ...sanitizeBudState(msg),
 			};
 			if (st.pending === 'open' && msg.cases < st.openFrom) st.pending = null;
@@ -926,10 +963,21 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 				w.reserve = { pid, until: now() + 60000 };
 			}, () => {
 				const { own, fac, pity, cases } = st.w;
+				renew(pid);
 				net.send({ t: 'circle', op: 'put', w: { own, fac, pity, cases } });
 			}, () => toast(shopError('circle'), 'info'));
 		},
+		checkReserve(pid, id) {
+			const reply = w => net.send({ t: 'circle', op: 'checked', id, w });
+			editGuest(w => {
+				if (!w.cases || w.reserve?.pid !== pid || w.reserve.id) return { code: 'circle' };
+				w.reserve.until = now() + 60000;
+				const { own, fac, pity, cases } = w;
+				return { own, fac, pity, cases };
+			}, reply, () => reply(null));
+		},
 		release(pid) {
+			timers.clear(st.renewal);
 			if (!localWallet() || st.w.reserve?.pid !== pid) return;
 			editGuest(w => { if (w.reserve?.pid === pid && !w.reserve.id) w.reserve = null; });
 		},
@@ -944,14 +992,15 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 					w.cases--;
 					w.receipts.push(receipt = { id });
 					w.receipts = w.receipts.slice(-24);
-					w.reserve = { ...w.reserve, id, until: now() + 60000 };
+					w.reserve = { id, content: msg.content, day: msg.day, until: now() + 5000 };
 				}
 				if (op === 'got' && !receipt.got) {
-					if (!msg.content || !receive(w, msg.content, msg.day || today())) return { code: 'item' };
-					receipt.got = true;
-					if (w.reserve?.id === id) w.reserve = null;
+					if (!settle(w, receipt, msg.content, msg.day)) return { code: 'item' };
 				}
-			}, () => net.send({ t: 'bundleAck', id, op }));
+			}, () => {
+				net.send({ t: 'bundleAck', id, op });
+				if (op === 'opened') scheduleRecovery();
+			});
 		},
 		// A shop refusal (`err`) while an opening waits: the button comes back.
 		denied() {
@@ -1019,6 +1068,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 	const board = $('shop-board');
 	if (board) board.style.backgroundImage = `url(${SHOP_BOARD_FILE})`;
 	changed();
+	scheduleRecovery();
 	return api;
 }
 

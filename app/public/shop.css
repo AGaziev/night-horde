@@ -262,6 +262,7 @@
 	image-rendering: pixelated;
 	animation: none;
 }
+.pl-head.shop-plate[data-sheet] { padding-block: 10px; border-image-width: 6px; }
 .shop-plate[data-sheet=plate_dawn] { animation: plate-sun 1s steps(1) infinite; }
 .shop-plate[data-facet=dawn] { animation: plate-wax 1s steps(1) infinite; }
 @keyframes plate-sun {

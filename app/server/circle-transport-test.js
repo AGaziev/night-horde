@@ -89,12 +89,18 @@ Server.prototype.listen = function (...args) {
 	b.send({ t: 'circle', op: 'put', w: guest });
 	await b.until((m) => m.t === 'circle' && m.laid?.length === 2);
 	b.send({ t: 'circle', op: 'open' });
+	for (const tab of [a, b]) {
+		const { id } = await tab.until(m => m.t === 'circleCheck');
+		assert.ok(!tab.messages.some(m => m.phase === 'open'));
+		tab.send({ t: 'circle', op: 'checked', id, w: guest });
+	}
 	const opening = await a.until((m) => m.t === 'circle' && m.phase === 'open');
 	assert.equal('pickers' in opening, false, 'no choice step (#484)');
-	await a.until((m) => m.t === 'bundle' && m.op === 'opened');
+	const saved = await a.until((m) => m.t === 'bundle' && m.op === 'opened');
 	await b.until((m) => m.t === 'bundle' && m.op === 'opened');
 	const pidA = a.messages.find((m) => m.t === 'welcome').pid;
 	const own = opening.bundles.findIndex((x) => x.pid === pidA);
+	assert.deepEqual(saved.content, opening.bundles[own].content);
 	const ownB = 1 - own;
 	// A's connection drops during the opening; the circle hands out while A is away.
 	a.ws.terminate();
@@ -168,6 +174,7 @@ Server.prototype.listen = function (...args) {
 	assert.deepEqual(reveal.bundles[0].content, { id: 's_owl', facet: 'dawn', r: 'star' });
 	const pending = await second.until(m => m.t === 'prog' && m.cases === 0);
 	assert.equal(pending.jr.length, 0);
+	assert.equal(pending.bundlePending, true);
 	const grant = await second.until(m => m.t === 'prog' && m.jr?.length === 1);
 	assert.equal(grant.fac.s_owl, 22);
 	assert.equal(grant.wear.facets.sign, 'copper');

@@ -57,12 +57,13 @@ export class Circle {
 			case 'put': return this.put(pid, member, msg);
 			case 'take': return this.take(pid);
 			case 'open': return this.openCircle(pid);
+			case 'checked': return this.checked(pid, msg);
 			default: return null;
 		}
 	}
 
 	put(pid, member, msg) {
-		if (this.open) return 'Круг уже вскрыт';
+		if (this.open || this.check) return 'Круг уже вскрыт';
 		if (this.laid.has(pid)) return null;
 		if (this.laid.size >= CIRCLE.max) return 'У костра нет места';
 		const guest = member.uid && this.bank?.portal?.(member) !== false ? null : guestState(msg);
@@ -82,7 +83,48 @@ export class Circle {
 
 	// Anyone in the lobby may open the circle once a bundle lies there; every laid bundle is rolled for its owner.
 	openCircle(pid) {
-		if (this.open || !this.laid.size) return null;
+		if (this.open || this.check || !this.laid.size) return null;
+		// A browser may have released its lease or opened in another tab since put. Ask each
+		// guest to renew under the wallet lock and supply a fresh snapshot before any roll.
+		const waiting = new Set([...this.laid.values()].filter(l => l.guest).map(l => l.pid));
+		if (!this.bank?.verifyGuest || !waiting.size) return this.roll(pid);
+		const id = randomUUID();
+		this.check = { id, pid, waiting, until: this.now() + 5000 };
+		this.check.timer = this.timers.set(() => this.completeCheck(id), 5000);
+		for (const guest of waiting) this.room.send(guest, { t: 'circleCheck', id });
+		return null;
+	}
+
+	checked(pid, msg) {
+		const c = this.check;
+		if (!c || c.id !== msg.id || !c.waiting.has(pid)) return null;
+		if (this.now() >= c.until) return this.completeCheck(c.id);
+		c.waiting.delete(pid);
+		const l = this.laid.get(pid);
+		if (l) {
+			l.guest = guestState(msg);
+			if (!l.guest.cases) this.laid.delete(pid);
+		}
+		if (!c.waiting.size) this.completeCheck(c.id);
+		return null;
+	}
+
+	completeCheck(id) {
+		const c = this.check;
+		if (c?.id !== id) return null;
+		this.cancelCheck();
+		for (const pid of c.waiting) this.laid.delete(pid);
+		if (this.laid.size) this.roll(c.pid);
+		else this.send();
+		return null;
+	}
+
+	cancelCheck() {
+		if (this.check) this.timers.clear(this.check.timer);
+		this.check = null;
+	}
+
+	roll(pid) {
 		const day = utcDay(this.now());
 		const id = randomUUID(), bundles = [];
 		for (const l of this.laid.values()) {
@@ -128,6 +170,7 @@ export class Circle {
 
 	// The run starts: unopened bundles go back to their owners, an opened circle hands out what it has.
 	reset() {
+		this.cancelCheck();
 		if (this.open) this.finish();
 		if (this.laid.size) {
 			this.laid.clear();

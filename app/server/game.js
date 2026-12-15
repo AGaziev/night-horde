@@ -8001,6 +8001,7 @@ export class Hub {
 	// The last member left: an open «Круг у костра» ends now with the choices made and the defaults (#432) — a room that
 	// is gone is neither ticked nor seen by finishCircles(), and the spent bundles must reach their owners.
 	dropRoom(room) {
+		room.circle?.cancelCheck();
 		if (room.circle?.open) room.circle.finish();
 		this.rooms.delete(room.code);
 	}
@@ -8009,7 +8010,10 @@ export class Hub {
 	// the spent bundles reach their owners' records before the last write. Returns how many circles were closed.
 	finishCircles() {
 		let n = 0;
-		for (const room of this.rooms.values()) if (room.circle?.open) { room.circle.finish(); n++; }
+		for (const room of this.rooms.values()) {
+			room.circle?.cancelCheck();
+			if (room.circle?.open) { room.circle.finish(); n++; }
+		}
 		return n;
 	}
 

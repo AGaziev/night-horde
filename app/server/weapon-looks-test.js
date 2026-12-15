@@ -57,3 +57,33 @@ test('К18: вид закрепляется только за подходяще
 		}
 	}
 });
+
+test('К18: одна и та же пара авторов у соседа, опоздавшего и после переподключения', () => {
+	const clients = new Map([[1, new Game({})], [2, new Game({})]]);
+	const r = new Room('LATE', (pid, msg) => {
+		const g = clients.get(pid);
+		if (msg.t === 'start') g.begin(msg);
+		if (msg.t === 'late-joined' && msg.arena) g.registerLook(msg);
+	});
+	r.lateJoin = true;
+	r.addPlayer(1, 'Алан', 'knight', null, null, null, null, null, { weapon: 'w_knife_feather', facets: { weapon: 'copper' } });
+	r.start();
+	assert.equal(r.beginLateJoin(2, 'Вера', 'ranger', null, null, null, null, null, { weapon: 'w_knife_office', facets: { weapon: 'lunar' } }), null);
+	assert.equal(r.heroes.size, 2);
+	const check = () => {
+		for (const h of r.heroes.values()) {
+			r.addProjectile(h, 'knife', 0, 300, 10, 1, 1, null);
+			const ev = r.fx.at(-1);
+			for (const g of clients.values()) {
+				g.shotEvent(ev);
+				assert.equal(g.shots.get(ev[1]).look.facet, h.pid === 1 ? 'copper' : 'lunar');
+			}
+		}
+	};
+	check();
+	for (const pid of clients.keys()) {
+		clients.set(pid, new Game({}));
+		r.resync(pid);
+	}
+	check();
+});

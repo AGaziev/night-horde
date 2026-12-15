@@ -82,6 +82,7 @@ export function setupCircle({ net, shop, sound = null, me = () => null, getName 
 		showOpen();
 		render();
 	});
+	net.on('circleCheck', msg => shop.checkReserve(me(), msg.id));
 	net.on('bundle', (msg) => shop.guestBundle(msg));
 	shop.onWear(() => render());
 

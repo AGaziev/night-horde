@@ -692,7 +692,7 @@ export function progressMsg(store, rec, now = Date.now()) {
 	const day = utcDay(now);
 	const msg = {
 		t: 'prog', board: store.enabled, srv: !!rec,
-		...(rec ? { ach: rec.ach, duos: rec.duos, mig: rec.migrated, cos: rec.cos ?? null, hat: rec.hat ?? null, og: rec.og ?? 0, own: rec.own ?? [], fac: rec.fac ?? {}, pick: rec.pick ?? {}, wear: rec.wear ?? emptyWear(), dly: rec.dly ?? null, day, ...bagMsg(rec, day) } : {}),
+		...(rec ? { ach: rec.ach, duos: rec.duos, mig: rec.migrated, cos: rec.cos ?? null, hat: rec.hat ?? null, og: rec.og ?? 0, own: rec.own ?? [], fac: rec.fac ?? {}, pick: rec.pick ?? {}, wear: rec.wear ?? emptyWear(), dly: rec.dly ?? null, day, ...bagMsg(rec, day), ...(rec.pendingBundle ? { bundlePending: true } : {}) } : {}),
 	};
 	if (rec?.migrated && !rec.signsSeen) msg.signsPending = true;
 	if (rec?.giftNew) {
