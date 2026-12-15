@@ -20,6 +20,7 @@ import { renderHats, hatTag, renderHatCard, signMark } from './hats.js';
 import { setupCamp } from './camp.js';
 import { loadCampArt } from './camp-art.js';
 import { sprites } from './sprites.js';
+import { SHEETS } from '/shared/ogranka.js';
 import { HATS, hatOwned, sanitizeHat, signNotice, allHatsStats } from '/shared/hats.js';
 import { setupChat } from './chat.js';
 import { setupShop, decorateName, renderOgBlock } from './shop.js';
@@ -39,6 +40,13 @@ const store = {
 	get(k) { try { return localStorage.getItem(k); } catch { return null; } },
 	set(k, v) { try { localStorage.setItem(k, v); } catch { /* ignore */ } },
 };
+
+// The small sheets load independently of the main atlas. Never tint their finished rows.
+const skins = Object.fromEntries(Object.entries(SHEETS).filter(([id]) => id.startsWith('skin_'))
+	.map(([id, s]) => [id, { ...s, file: 'ogranka/' + s.file, anchor: [16, 16] }]));
+sprites.loadMany(skins, Object.keys(skins)).then(missing => {
+	if (missing.length) sprites.retry(skins, 0, missing);
+});
 
 const net = new Net();
 const ui = new UI();
@@ -523,6 +531,7 @@ net.on('hero-swap', (msg) => {
 });
 net.on('late-joined', (msg) => {
 	if (msg.pid === state.me) return;
+	if (msg.arena && msg.hero) game.registerLook(msg);
 	if (msg.arena && msg.hero) Object.assign(game.meta(msg.pid), { name: msg.name, hero: msg.hero, color: msg.color || game.meta(msg.pid).color, hat: sanitizeHat(msg.hat) });
 	ui.toast(msg.arena ? `${msg.name} вступает в бой (ур. ${msg.level})` : `${msg.name} догоняет отряд`, 'info');
 });

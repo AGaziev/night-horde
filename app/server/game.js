@@ -38,7 +38,7 @@ import { SnapshotEncoder, PROTO, isLegacy, isCompatible } from './snapshot-codec
 import { HordeMode } from './horde-mode.js';
 import { HORDE_ARENA, HORDE_LIMITS, HORDE_MAX_HEROES, HORDE_RULESET, HORDE_SECONDS, HORDE_BOSS_AT, HORDE_BOSS_TYPE, HORDE_COMBAT, clampHordePosition } from '../public/shared/horde-content.js';
 import { sanitizeCosmetic } from '../public/shared/cosmetics.js';
-import { sanitizeWear } from '../public/shared/shop.js';
+import { sanitizeWear, shopItem } from '../public/shared/shop.js';
 import { Circle } from './circle.js';
 import { runOgarki, hordeOgarki } from './wallet.js';
 import { sanitizeHat, hatOwned } from '../public/shared/hats.js';
@@ -312,10 +312,15 @@ function upgradeDesc(weaponId, toLevel, fromLevel = toLevel - 1) {
 
 const lateKey = (pid, uid) => (uid !== null && uid !== undefined ? 'u:' + uid : 'p:' + pid);
 
+function combatLook(h) {
+	return h.wear?.weapon ? { author: h.author, weapon: h.wear.weapon, facet: h.wear.facets?.weapon } : {};
+}
+
 function makeHero(member, x, y) {
 	const h = HEROES[member.hero];
 	return {
 		pid: member.pid, name: member.name, hero: member.hero, color: member.color, hat: member.hat ?? null, taken: 0,
+		wear: member.wear, skinAttack: shopItem(member.wear?.weapon)?.attack,
 		x, y, fx: 1, fy: 0, lastPosT: 0, mvx: 1, mvy: 0, movedT: -1, trapRing: 0, rageT: 0,
 		hp: h.hp, baseHp: h.hp, maxHp: h.hp, speed: h.speed,
 		level: 1, xp: 0, st: 0, rev: 0, iframes: 0,
@@ -673,7 +678,7 @@ export class Room {
 			ruleset: this.ruleset, directorPid: this.directorPid, arena: this.isHorde ? HORDE_ARENA : null,
 			roundId: this.horde?.roundId ?? null,
 			bossSchedule: this.isHorde ? { type: HORDE_BOSS_TYPE, at: HORDE_BOSS_AT } : null,
-			players: [...this.heroes.values()].map((h) => ({ pid: h.pid, name: h.name, hero: h.hero, color: h.color, hat: h.hat ?? null, x: Math.round(h.x), y: Math.round(h.y), fx: h.fx, fy: h.fy, dashRequest: h.dashRequest ?? 0 })),
+			players: [...this.heroes.values()].map((h) => ({ pid: h.pid, name: h.name, hero: h.hero, color: h.color, hat: h.hat ?? null, ...combatLook(h), x: Math.round(h.x), y: Math.round(h.y), fx: h.fx, fy: h.fy, dashRequest: h.dashRequest ?? 0 })),
 			broken: this.brokenList ?? [],
 		};
 	}
@@ -1081,11 +1086,13 @@ export class Room {
 		const members = [...this.members.values()];
 		this.runDirectorName = this.isHorde ? this.members.get(this.directorPid)?.name ?? '' : null;
 		const list = members.filter((m) => !this.isHorde || m.role === 'hero');
+		this.nextAuthor = 1;
 		this.runUids = members.map((m) => m.uid).filter(Boolean);
 		list.forEach((m, i) => {
 			const a = (i / list.length) * Math.PI * 2;
 			const r = list.length > 1 ? 50 : 0;
 			const h = makeHero(m, Math.cos(a) * r, Math.sin(a) * r);
+			h.author = this.nextAuthor++;
 			h.recent = this.recentWeapons(m);
 			this.recalcMods(h);
 			h.hp = h.maxHp;
@@ -2569,6 +2576,7 @@ export class Room {
 		h.joinT = this.time;
 		h.boss0 = this.bossKills ?? 0;
 		const had = this.heroes.size;
+		h.author = this.nextAuthor++;
 		this.heroes.set(h.pid, h);
 		const uid = this.members.get(h.pid)?.uid;
 		if (uid) this.runUids?.push(uid);
@@ -2578,7 +2586,7 @@ export class Room {
 		this.send(h.pid, this.startMsg());
 		this.sendEmbers(h);
 		this.sendPassives(h);
-		this.broadcast({ t: 'late-joined', pid: h.pid, name: h.name, level: h.level, arena: true, hero: h.hero, color: h.color, hat: h.hat ?? null });
+		this.broadcast({ t: 'late-joined', pid: h.pid, name: h.name, level: h.level, arena: true, ...combatLook(h), hero: h.hero, color: h.color, hat: h.hat ?? null });
 	}
 
 	onReroll(pid, msg = {}) {
@@ -7244,7 +7252,11 @@ export class Room {
 		const ev = ['shot', p.id, p.kind, Math.round(p.x), Math.round(p.y), Math.round(p.vx), Math.round(p.vy),
 			round3(life), target ? target.id : -1, round3(this.time)];
 		if (outT > 0) ev.push(h.pid, round3(outT));
-		else if (opts.big) ev.push(-1, 0, opts.big); // v20: a big projectile («Шаровая молния»)
+		else {
+			if (opts.big) ev.push(-1, 0, opts.big);
+			// A return already has a pid. The short cosmetic author never initiates a turn.
+			if (h.skinAttack === kind && h.author) ev.push(h.author);
+		}
 		this.fx.push(ev);
 	}
 
@@ -7781,7 +7793,7 @@ export class Room {
 		}
 		const runId = log?.id ?? null;
 		for (const s of stats) {
-			s.wear = this.members.get(s.pid)?.wear ?? null;
+			s.wear = this.heroes.get(s.pid)?.wear ?? this.members.get(s.pid)?.wear ?? null;
 			s.og = this.isHorde ? hordeOgarki() : this.runOgarki(this.heroes.get(s.pid), win, card);
 			// #432: what the weekday board counts of this run (budniki.js); a guest's browser counts the same facts.
 			if (!this.isHorde) s.bf = this.budFacts(this.heroes.get(s.pid), card, stats.length);

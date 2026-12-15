@@ -1,3 +1,5 @@
+import { shopItem } from '/shared/shop.js';
+import { SHEETS } from '/shared/ogranka.js';
 // Client-side game state: own hero prediction, snapshot buffer with interpolation, effect events.
 import { HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, RELICS, RELIC_IDS } from '/shared/content.js';
 import { mapSpeedAt } from '/shared/maps.js';
@@ -84,6 +86,8 @@ export class Game {
 		this.hordeStatusAt = 0;
 		this.hordeResyncTime = -Infinity; this.hordeResyncAt = 0; this.hordeQueuedFx = null;
 		this.hordeFx = [];
+		this.looks = new Map();
+		this.authors = new Map();
 		this.players = new Map(); // pid -> {pid, name, hero, color}
 		this.snaps = [];
 		this.resetClock();
@@ -178,6 +182,8 @@ export class Game {
 	}
 
 	reset() {
+		this.looks.clear();
+		this.authors.clear();
 		this.cancelDash();
 		this.resetMarks();
 		this.moveEpoch = 0;
@@ -274,6 +280,7 @@ export class Game {
 		for (let i = 0; i + 1 < br.length; i += 2) this.broken.add((br[i] | 0) * 100003 + (br[i + 1] | 0));
 		const list = Array.isArray(msg.players) ? msg.players : EMPTY;
 		list.forEach((p, i) => {
+			this.registerLook(p);
 			this.players.set(p.pid, {
 				pid: p.pid,
 				name: p.name || 'Игрок',
@@ -353,6 +360,15 @@ export class Game {
 		this.ackAt = performance.now() / 1000;
 		this.posTimer = 0;
 		this.net.discardPositions?.();
+	}
+
+	registerLook({ pid, weapon, facet, author }) {
+		const it = shopItem(weapon);
+		if (!it?.attack || !Number.isInteger(author) || author <= 0) return;
+		const rows = SHEETS[it.sheet].rows;
+		const key = it.facets.includes(facet) ? facet : 'native';
+		this.authors.set(author, pid);
+		this.looks.set(pid, { sheet: it.sheet, attack: it.attack, facet: key, row: rows.indexOf(key) });
 	}
 
 	setLobbyPlayers(list) {
@@ -1099,13 +1115,18 @@ export class Game {
 			case 'shot': {
 				if (this.consumedAttacks.has(`0:${ev[1]}`)) break;
 				const st = +ev[9] || 0;
+				const returning = ev.length === 12 && ev[10] > 0;
+				const code = ev.length === 11 ? ev[10] : ev.length === 14 ? ev[13] : null;
+				const authorPid = returning ? ev[10] : this.authors.get(code);
+				const look = this.looks.get(authorPid);
 				this.shots.set(ev[1], {
+					authorPid, look: look?.attack === PROJECTILE_KINDS[ev[2]] ? look : null,
 					kind: ev[2] | 0, x: +ev[3], y: +ev[4], vx: +ev[5], vy: +ev[6],
 					speed: Math.hypot(+ev[5], +ev[6]) || 1, target: ev[8] | 0, retarget: null,
 					st, simT: st, end: st + (+ev[7] || 1), endX: null, endY: null, show: false,
 					// Returning projectile (sickle): owner pid and the time it turns back.
 					// v20: a 13th field marks a big projectile («Шаровая молния»), its owner field is -1.
-					owner: ev.length >= 12 && ev[10] >= 0 ? ev[10] : null, turn: ev.length >= 12 && ev[10] >= 0 ? st + (+ev[11] || 0) : Infinity,
+					owner: returning ? ev[10] : null, turn: returning ? st + (+ev[11] || 0) : Infinity,
 					big: ev.length >= 13 ? ev[12] | 0 : 0,
 				});
 				break;
