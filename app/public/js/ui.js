@@ -213,6 +213,10 @@ export class UI {
 	}
 
 	resetCaravan() {
+		if (this.caravanObserver) {
+			this.caravanObserver.disconnect();
+			this.caravanObserver = null;
+		}
 		const card = $('hud-caravan'), focused = card.contains(document.activeElement);
 		card.open = false;
 		this.set('hud-caravan', 'hidden', true);
@@ -1516,7 +1520,10 @@ export class UI {
 		if (!snap) { this.resetCaravan(); return; }
 		const cv = snap.cv;
 		if (!cv) this.resetCaravan();
-		else this.set('hud-caravan', 'hidden', false);
+		else {
+			this.set('hud-caravan', 'hidden', false);
+			if (!this.caravanObserver && typeof ResizeObserver === 'function') this.watchCaravan();
+		}
 		if (cv) this.set('hud-caravan-status', 'text', `◆ Караван · ${cv.status === 'open' ? 'заберите груз' : `охрана ${cv.killed}/${cv.total}`} · ${Math.max(0, Math.ceil(cv.expires - snap.tm))} с · перековка каждому · необязательно`);
 		const result = snap.swarmResult && snap.tm >= snap.swarmResult.end && snap.tm < snap.swarmResult.end + 6 ? snap.swarmResult : null;
 		this.set('hud-swarm', 'hidden', !snap.swarm && !result);
@@ -1697,6 +1704,47 @@ export class UI {
 			this.set('hud-boss-dawn', 'text', dawnLine());
 		}
 		if (this.bannerDirty) { this.bannerDirty = false; this.placeBannerIfShown(); }
+	}
+
+	// #335: measure only on appearance or a HUD resize. The card is outside the grid and
+	// isn't observed: opening it or scrolling the description cannot move the target.
+	watchCaravan() {
+		const card = $('hud-caravan'), top = document.querySelector('.hud-top');
+		const parts = document.querySelectorAll('.hud-left > *, .hud-center > *, #hud-allies, #hud-pause, #hud-support, .hud-challenge > *, '
+			+ '#hud-boss, #hud-down, #hud-marks, .hud-mark-reply, #hud-dash, #hud-item, #snd, .chat-toggle, .fx-minimap');
+		this.caravanObserver = new ResizeObserver(() => {
+			if (card.hidden || this.hud.hidden) return;
+			const hud = this.hud.getBoundingClientRect(), edge = top.getBoundingClientRect();
+			const boxes = [...parts].map(n => n.getBoundingClientRect()).filter(r => r.width && r.height);
+			const gap = 6, left = edge.left + 46, right = edge.right; // leave the sound buttons free
+			const column = top.querySelector('.hud-left').getBoundingClientRect();
+			const middle = innerWidth / 2, maxWidth = 290;
+			const side = Math.max(column.right + gap, right - maxWidth, innerWidth > innerHeight ? middle + 40 + gap : 0);
+			// Compare free vertical intervals below the slots and beside them. Prefer a
+			// whole description on desktop and keep the hero clear on small screens.
+			let best;
+			for (const [x, end] of [[left, Math.min(left + maxWidth, right)], [side, right]]) {
+				const width = end - x;
+				if (width < 120) continue;
+				const obstacles = boxes.filter(r => r.left < end + gap && r.right > x - gap);
+				if (x < middle + 40 && end > middle - 40)
+					obstacles.push({ top: innerHeight / 2 - 42, bottom: innerHeight / 2 + 32 });
+				let y = edge.top;
+				obstacles.push({ top: hud.bottom, bottom: hud.bottom });
+				for (const r of obstacles.sort((a, b) => a.top - b.top)) {
+					const room = r.top - gap - y;
+					// Beyond 260px the full-width card already fits. Keep at least a touch target before optimising area.
+					const score = room < 46 ? room : Math.min(room, 260) * width;
+					if (room > 0 && (!best || score > best.score)) best = { x, y, width, room, score };
+					y = Math.max(y, r.bottom + gap);
+				}
+			}
+			if (best) Object.assign(card.style, {
+				left: best.x + 'px', top: (best.y - hud.top) + 'px',
+				width: best.width + 'px', maxHeight: best.room + 'px',
+			});
+		});
+		for (const node of [this.hud, top, ...parts]) this.caravanObserver.observe(node);
 	}
 
 	// #228: on a portrait phone the toasts never lie on the slot rows or the lines under them («Слаженность», the support
