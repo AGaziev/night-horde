@@ -40,5 +40,35 @@
       6,
       12
     ]
+  },
+  "ui_gem": {
+    "file": "ui_gem.png",
+    "cell": [
+      7,
+      7
+    ],
+    "frames": 5
+  },
+  "ui_socket": {
+    "file": "ui_socket.png",
+    "cell": [
+      20,
+      20
+    ],
+    "frames": 3
+  },
+  "ui_scrap": {
+    "file": "ui_scrap.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 2,
+    "slice": [
+      8,
+      8,
+      8,
+      8
+    ]
   }
 }

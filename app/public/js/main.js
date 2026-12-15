@@ -38,7 +38,7 @@ import { MARK_BY_CODE } from '/shared/marks.js';
 const $ = (id) => document.getElementById(id);
 const store = {
 	get(k) { try { return localStorage.getItem(k); } catch { return null; } },
-	set(k, v) { try { localStorage.setItem(k, v); } catch { /* ignore */ } },
+	set(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } },
 };
 
 // The small sheets load independently of the main atlas. Never tint their finished rows.
@@ -684,7 +684,7 @@ ui.onForgeClose = (queued) => {
 
 net.on('err', (msg) => {
 	hordeUI.denied();
-	shop.denied();
+	if (msg.shop) shop.denied();
 	ui.toast(msg.msg || 'Ошибка');
 });
 // v24: the first trigger of an affinity kind in this run.
