@@ -1,8 +1,9 @@
 // #432: «свёртки Свечника» — the Candler's bundles. A bundle is earned by the weekday board (budniki.js: 3 seals = 1
 // bundle) or bought for огарки, and opened alone in the shop or together in «Круг у костра» in the lobby. It always
-// brings something the player does not have: a new item of the rolled rarity. Odds, both guarantees and the journal
+// brings something the player does not have: a new item or facet. Odds, both guarantees and the journal
 // are shown before opening; nothing is sold for money, traded or given away (design #139, calm.md rules 4–7).
 // The same code rolls on the server (portal users: the record) and in the browser (guests: localStorage).
+import { facetBit } from './ogranka.js';
 import { SHOP_ITEMS, shopItem } from './shop.js';
 
 // Rarity of an item is in the catalog (shop.js `rarity`). Order is from common to rare. Colours are the wax of the seal
@@ -40,9 +41,14 @@ const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 export function sanitizeJournal(list) {
 	const out = [];
 	for (const e of Array.isArray(list) ? list.slice(-JOURNAL_KEEP) : []) {
-		if (!e || typeof e !== 'object' || !RARITY[e.r] || !DAY_RE.test(String(e.d))) continue;
+		if (!e || typeof e !== 'object' || !RARITY_ORDER.includes(e.r) || !DAY_RE.test(String(e.d))) continue;
 		const row = { d: e.d, r: e.r };
-		if (shopItem(e.id)) row.id = e.id;
+		if ('facet' in e) {
+			const it = shopItem(e.id);
+			if (!it?.facets.includes(e.facet) || e.r !== (e.facet === 'dawn' ? 'star' : it.rarity)) continue;
+			row.id = it.id;
+			row.facet = e.facet;
+		} else if (shopItem(e.id)) row.id = e.id;
 		else if (e.og > 0) row.og = intIn(e.og, 1000);
 		else continue;
 		if (typeof e.by === 'string' && e.by) row.by = e.by.slice(0, 20);
@@ -51,10 +57,25 @@ export function sanitizeJournal(list) {
 	return out;
 }
 
-// Which rarities still hold something new for the player (an empty rarity of the catalog holds nothing).
-export function freshRarities(own) {
-	const has = new Set(own ?? []);
-	return RARITY_ORDER.filter((r) => itemsOf(r).some((it) => !has.has(it.id)));
+// A single uniform draw inside each rarity. Dawn joins the star pool only
+// after both collections of bases are complete, even when star was empty.
+export function rewardLists(w) {
+	const own = new Set(w?.own);
+	const lists = { soot: [], candle: [], flame: [], star: [] };
+	for (const { id, rarity: r } of SHOP_ITEMS) if (!own.has(id)) lists[r].push({ r, id });
+	const complete = new Set(RARITY_ORDER.filter(r => !lists[r].length));
+	for (const { id, rarity, facets } of SHOP_ITEMS) {
+		if (!complete.has(rarity)) continue;
+		for (const facet of facets) {
+			const r = facet === 'dawn' ? 'star' : rarity;
+			if (complete.has(r) && !(w.fac?.[id] & facetBit(facet))) lists[r].push({ r, id, facet });
+		}
+	}
+	return lists;
+}
+
+export function freshRarities(w, lists = rewardLists(w)) {
+	return RARITY_ORDER.filter(r => lists[r].length);
 }
 
 // The chances of the next bundle — the same numbers the roll uses, so the «Шансы» screen shows exactly what is rolled
@@ -63,8 +84,8 @@ export function freshRarities(own) {
 // empty rarity never raises the chance of Звезда. When everything is collected the bundle rolls the base weights of the
 // rarities of the catalog and brings огарки back (`refund`). The guarantees count only while their rarity has something
 // new for the player; otherwise they are frozen and shown as such.
-export function oddsFor(w) {
-	const fresh = freshRarities(w?.own);
+export function oddsFor(w, lists = rewardLists(w)) {
+	const fresh = freshRarities(w, lists);
 	const p = sanitizePity(w?.pity);
 	const weight = Object.fromEntries(RARITY_ORDER.map((r) => [r, 0]));
 	const refund = fresh.length === 0;
@@ -91,42 +112,33 @@ export function oddsFor(w) {
 	const sum = RARITY_ORDER.reduce((s, r) => s + weight[r], 0) || 1;
 	const odds = Object.fromEntries(RARITY_ORDER.map((r) => [r, Math.round((weight[r] / sum) * 1000) / 10]));
 	return {
-		odds, weight, refund, live: liveRarities(),
+		odds, weight, refund, lists, live: liveRarities(),
 		flameIn: flameOn ? PITY.flame - p.f : null, starIn: starOn ? PITY.star - p.s : null,
 	};
 }
 
-export function rollRarity(w, rnd = Math.random) {
-	const { weight } = oddsFor(w);
+export function rollRarity(w, rnd = Math.random, lists) {
+	const { weight } = oddsFor(w, lists);
 	const sum = RARITY_ORDER.reduce((s, r) => s + weight[r], 0);
-	let x = rnd() * sum;
+	const x = rnd();
+	let edge = 0;
 	for (const r of RARITY_ORDER) {
 		if (!weight[r]) continue;
-		x -= weight[r];
-		if (x < 0) return r;
+		edge += weight[r];
+		if (x < edge / sum) return r;
 	}
 	return [...RARITY_ORDER].reverse().find((r) => weight[r] > 0) ?? 'soot';
 }
 
-// #427 hook: what a bundle brings when the player has every item. Until огранки come it is огарки back (the «повтор»
-// table; outside the daily cap of огарки — nothing burns, calm.md rule 3). A later wave registers
-// `complete(w, rarity, rnd)` → content ({r, facet…}) or null, and `fresh(w)` to count огранки as something new.
-export const BUNDLE_HOOKS = { complete: null };
-
-// What one bundle brings to its owner: {r, id} (a new item) or {r, og} (everything is collected). Pure: w is not changed.
-export function rollBundle(w, rnd = Math.random) {
-	const r = rollRarity(w, rnd);
-	const own = new Set(w?.own ?? []);
-	const fresh = itemsOf(r).filter((it) => !own.has(it.id));
-	if (fresh.length) return { r, id: fresh[Math.floor(rnd() * fresh.length) % fresh.length].id };
-	const ext = BUNDLE_HOOKS.complete?.(w, r, rnd);
-	if (ext) return { r, ...ext };
-	return { r, og: RARITY[r].refund };
+export function rollBundle(w, rnd = Math.random, lists = rewardLists(w)) {
+	const r = rollRarity(w, rnd, lists);
+	const pool = lists[r];
+	return pool.length ? pool[Math.floor(rnd() * pool.length) % pool.length] : { r, og: RARITY[r].refund };
 }
 
 // The guarantees move with what the player RECEIVED (in the circle — the content of their own bundle, #484): Звезда resets
 // the star counter, Пламя or Звезда the flame one; otherwise a counter grows while its rarity has something new.
-export function advancePity(w, r, freshBefore = freshRarities(w.own)) {
+export function advancePity(w, r, freshBefore = freshRarities(w)) {
 	const p = sanitizePity(w.pity);
 	w.pity = {
 		f: rank(r) >= rank('flame') ? 0 : freshBefore.includes('flame') ? Math.min(PITY.flame - 1, p.f + 1) : 0,
@@ -136,24 +148,33 @@ export function advancePity(w, r, freshBefore = freshRarities(w.own)) {
 
 // The player receives a content: a new item goes on the shelf (not worn), огарки go to the wallet; the guarantees
 // move; one journal row (by: the owner of the bundle it came from — only in rows written before #484).
-export function receive(w, content, day, by = null) {
-	advancePity(w, content.r, freshRarities(w.own));
-	if (content.id && shopItem(content.id)) {
+export function receive(w, content, day, by = null, lists = rewardLists(w)) {
+	const fresh = freshRarities(w, lists);
+	const { r, id, facet, og } = content;
+	if (!RARITY_ORDER.includes(r)) return false;
+	if (id ? !lists[r].some(c => c.id === id && c.facet === facet)
+		: fresh.length || facet !== undefined || og !== RARITY[r].refund) return false;
+	advancePity(w, r, fresh);
+	if (facet) {
+		(w.fac ??= {})[id] = (w.fac[id] ?? 0) | facetBit(facet);
+	} else if (id) {
 		if (!w.own.includes(content.id)) w.own = [...w.own, content.id];
 	} else if (content.og > 0) {
 		w.og = Math.min(1e9, (w.og ?? 0) + intIn(content.og, 1000));
 	}
-	const row = { d: day, r: content.r, ...(content.id ? { id: content.id } : { og: content.og }) };
+	const row = { d: day, r, ...(id ? { id } : { og }), ...(facet ? { facet } : {}) };
 	if (by) row.by = by;
 	w.jr = sanitizeJournal([...(w.jr ?? []), row]);
+	return true;
 }
 
 // Opening alone: one bundle from the stack. Returns {ok, content} and changes w, or {code}.
 export function openBundle(w, day, rnd = Math.random) {
 	if (!(w.cases > 0)) return { code: 'cases' };
-	const content = rollBundle(w, rnd);
+	const lists = rewardLists(w);
+	const content = rollBundle(w, rnd, lists);
+	if (!receive(w, content, day, null, lists)) return { code: 'item' };
 	w.cases -= 1;
-	receive(w, content, day);
 	return { ok: true, content };
 }
 
