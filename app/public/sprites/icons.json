@@ -44,6 +44,12 @@
     "item:salt",
     "item:camp",
     "item:bastion",
-    "item:beacon"
+    "item:beacon",
+    "item:tuning",
+    "item:anchor",
+    "item:smoke",
+    "item:horn",
+    "item:cloak",
+    "item:totem"
   ]
 }

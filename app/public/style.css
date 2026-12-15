@@ -1070,6 +1070,24 @@ input[type="text"]:focus { border-color: var(--accent); }
 	.hero-stats { font-size: 0.68rem; }
 }
 
+/* #14: keep the choice and its consequences together, even beside a long weapon name. */
+.levelup-cards .card { overflow-wrap: anywhere; }
+.levelup-cards .card > * { max-width: 100%; }
+.levelup-cards .card-name { hyphens: auto; }
+:is(.card-duo, .card-imprint) .card-kind { position: static; }
+.levelup-cards .card:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+.card-summary { font-size: 0.82rem; line-height: 1.2; }
+.card-pair { font-weight: 700; color: var(--accent); }
+.card-forecast { color: var(--ok); }
+@media (max-width: 560px) and (orientation: portrait) {
+	.levelup-cards :is(.card-duo, .card-imprint) { padding-top: 4px; gap: 2px; }
+	:is(.card-duo, .card-imprint) .card-key { top: 4px; left: 5px; }
+	:is(.card-duo, .card-imprint) .card-kind { line-height: 14px; }
+	:is(.card-duo, .card-imprint) .card-name { font-size: 13px; line-height: 14px; }
+	.card-summary { font-size: 12px; line-height: 14px; }
+	#levelup-pending { font-size: 12px; }
+}
+
 /* Sound button and volume panel */
 .snd {
 	position: fixed; z-index: 25;
@@ -1303,6 +1321,28 @@ input[type="text"]:focus { border-color: var(--accent); }
 	.levelup-title { order: -2; margin-bottom: 4px; }
 	.levelup .levelup-actions { order: -1; margin: 0 0 6px; flex-wrap: nowrap; }
 	.levelup .levelup-actions .btn { flex: 1 1 0; min-width: 0; white-space: normal; line-height: 1.15; }
+}
+/* Taller recipes can put the counters directly over a hero's name on the battlefield. */
+@media (min-width: 561px) and (min-height: 501px) {
+	.levelup:has(.card-summary) :is(.levelup-title, .levelup-slots) {
+		width: fit-content; margin-inline: auto; padding: 2px 10px;
+		border-radius: 8px; background: #0a0c16;
+	}
+}
+/* Leave the actions reachable above a tall recipe on larger phones too. */
+@media (max-width: 560px) and (min-height: 621px) {
+	.levelup:not([hidden]):has(.card-summary) { display: flex; flex-direction: column; }
+	.levelup:has(.card-summary) .levelup-title { order: -2; margin-bottom: 4px; }
+	.levelup:has(.card-summary) .levelup-actions { order: -1; margin: 0 0 6px; }
+}
+@media (max-width: 560px) and (min-height: 501px) and (max-height: 620px) {
+	.levelup:has(.card-summary) .card-rarity { font-size: 10px; letter-spacing: 0; }
+	.levelup:has(.card-summary) .levelup-title { font-size: 1rem; margin-bottom: 2px; }
+	.levelup:has(.card-summary) .levelup-slots { font-size: 0.72rem; margin-bottom: 3px; }
+	.levelup.more:has(.card-summary)::after {
+		height: 24px; margin-top: -24px; line-height: 30px;
+		background: linear-gradient(transparent, #0a0c16 40%);
+	 }
 }
 /* #398: in a group the run goes on under the offer and the dash stays live, so the panel keeps clear of the dash and
    the item button beside it: above their row wherever the centred panel would reach the dash column (narrower than

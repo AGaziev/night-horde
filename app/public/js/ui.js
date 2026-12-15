@@ -125,8 +125,31 @@ function eventLabel(ev) {
 // #234: what the running event gives, a short second line of its HUD pill (the fog doubles the xp of kills inside its circle).
 const eventWhy = (ev) => (ev.def.id === 'fog' ? `убийства в круге: опыт ×${ev.def.xpMul}` : '');
 
-// «: 5/6 → 4/6» (weapon slots) for a pick that frees one weapon slot; nothing when the offer has no slot counts.
-const slotShift = (sl) => (sl ? `: ${sl[0]}/${sl[1]} → ${sl[0] - 1}/${sl[1]}` : '');
+// A duo or imprint turns two parts into one weapon. Belt items are never consumed.
+function weaponSlots(sl, weapons) {
+	const [used, max] = sl ?? [];
+	if (!Number.isInteger(used) || !Number.isInteger(max) || used < weapons || used > max) return null;
+	const after = used + 1 - weapons;
+	return after <= max ? { used, max, after } : null;
+}
+
+const slotShift = (slots) => slots ? `: ${slots.used}/${slots.max} → ${slots.after}/${slots.max}` : '';
+
+// Only describe lingering effects for the recipe and direction that actually allow them.
+const offerEffects = {
+	rockets: 'Атаки 2→1. Взрыв и поджог. Старый огонь догорит.',
+	spectral: 'Камертон в поясе. Лучи метят.',
+	gravitybell: 'Оба в поясе. Воронка бьёт.',
+	'sickle:frost': 'Замедляет на возврате. Волна Инея дойдёт.',
+	'frost:sickle': 'Волна Инея выпускает три серпа.',
+};
+
+function cardSummary(card, c, pair, slots) {
+	const effect = offerEffects[c.kind === 'imprint' ? `${c.id}:${c.donor}` : c.id];
+	if (pair) card.appendChild(el('div', 'card-summary card-pair', pair));
+	if (slots) card.appendChild(el('div', 'card-summary card-forecast', `Оружие ${slots.used}→${slots.after}`));
+	if (effect) card.appendChild(el('div', 'card-summary', effect));
+}
 
 export class UI {
 	constructor() {
@@ -832,6 +855,8 @@ export class UI {
 		const ids = choices.map((c) => `${c.kind}:${c.id}:${c.donor ?? ''}:${c.v ?? ''}:${c.rar ?? ''}`);
 		const refresh = !drawn && !this.levelup.hidden && this.offerIds?.length === ids.length
 			&& ids.every((id, i) => id === this.offerIds[i]);
+		// A reward can change the epoch while the player is still reading the same cards.
+		const scrollTop = refresh ? this.levelup.scrollTop : 0;
 		const prevReady = refresh ? (this.readyAt ?? []) : [];
 		const active = refresh ? document.activeElement : null;
 		const focusCard = active && box.contains?.(active) ? [...box.children].findIndex((w) => w.contains(active)) : -1;
@@ -901,17 +926,21 @@ export class UI {
 				return;
 			}
 			if (c.kind === 'imprint') {
-				const card = el('button', 'card card-evo');
+				const card = el('button', 'card card-evo card-imprint');
 				card.type = 'button';
 				card.appendChild(el('span', 'card-key', String(i + 1)));
 				card.appendChild(el('span', 'card-kind', 'кузня'));
-				card.appendChild(atlasIcon(el('div', 'card-icon', c.icon), 'weapon', c.id)); // #121: the carrier's icon
 				card.appendChild(el('div', 'card-name', c.name));
+				const carrier = [c.carrierName, ROMAN[c.level - 1] || c.level].filter(Boolean).join(' ');
+				const donor = { sickle: 'Серпа', frost: 'Инея', flask: 'Зелья', lightning: 'Грозы' }[c.donor];
+				const slots = weaponSlots(sl, 2);
+				cardSummary(card, c, donor ? `${carrier} бьёт без ${donor}` : `${carrier} ← ${c.donorName}`, slots);
+				card.appendChild(atlasIcon(el('div', 'card-icon', c.icon), 'weapon', c.id)); // #121: the carrier's icon
 				// Issue #14: the card name is the property, `donorName` the weapon it comes from — never call the donor a property.
 				card.appendChild(el('div', 'card-level', `«${c.carrierName}» получает свойство от «${c.donorName}»`));
 				card.appendChild(el('div', 'card-desc', c.desc));
 				card.appendChild(el('div', 'card-hint', `Не связка: атакует только «${c.carrierName}»`));
-				card.appendChild(el('div', 'card-slot', `Слот «${c.donorName}» освободится${slotShift(sl)}`));
+				card.appendChild(el('div', 'card-slot', `Слот «${c.donorName}» освободится${slotShift(slots)}`));
 				card.appendChild(el('div', 'card-warn', 'Носитель сохраняет уровень, но не эволюционирует и не входит в связку'));
 				card.addEventListener('click', () => this.onPick?.(i));
 				add(card, c, i);
@@ -1032,6 +1061,7 @@ export class UI {
 		box.style.gridTemplateColumns = `repeat(${Math.max(1, choices.length)}, 1fr)`;
 		this.closeHudTip();
 		this.levelup.hidden = false;
+		this.levelup.scrollTop = scrollTop;
 		this.placeOffer(true);
 		this.syncOfferDowned(this.downed, offer.pending | 0);
 		this.levelupMore();
@@ -1089,8 +1119,16 @@ export class UI {
 		icons.appendChild(atlasIcon(el('span', 'duo-part duo-a', ia), WEAPONS[c.parts?.[0]] ? 'weapon' : RELICS[c.parts?.[0]] ? 'item' : 'passive', c.parts?.[0]));
 		icons.appendChild(spriteIcon(el('span', 'duo-main', c.icon || '?'), DUOS[c.id]?.sprite)); // #231: Codex duo icons
 		icons.appendChild(atlasIcon(el('span', 'duo-part duo-b', ib), WEAPONS[c.parts?.[1]] ? 'weapon' : RELICS[c.parts?.[1]] ? 'item' : 'passive', c.parts?.[1]));
-		card.appendChild(icons);
 		card.appendChild(el('div', 'card-name', c.name));
+		const items = new Set(c.items ?? []);
+		const names = (c.parts ?? []).map((id, k) => [id, c.partNames?.[k] ?? '?']);
+		const weapons = names.filter(([id]) => !items.has(id));
+		const itemNames = names.filter(([id]) => items.has(id)).map(([, name]) => name);
+		const complete = names.length === 2 && items.size === itemNames.length
+			&& names.every(([id]) => items.has(id) ? RELICS[id] : WEAPONS[id]);
+		const slots = complete ? weaponSlots(sl, weapons.length) : null;
+		cardSummary(card, c, c.partNames?.join(' + '), slots);
+		card.appendChild(icons);
 		card.appendChild(el('div', 'card-level card-new', `Связка: ${(c.partNames || []).join(' + ')} · Ур. ${ROMAN[c.level - 1] || c.level}`));
 		card.appendChild(el('div', 'card-desc', c.desc || ''));
 		// Issue #14: the duo takes the first part's slot (server fuseDuo), the second part's slot is freed.
@@ -1104,16 +1142,13 @@ export class UI {
 			card.appendChild(now);
 		}
 		// #151: a catalyst item stays in its item slot; the duo takes the weapon's slot (two items take a free one).
-		const items = new Set(c.items ?? []);
-		const names = (c.parts ?? []).map((id, k) => [id, (c.partNames ?? [])[k] ?? '?']);
-		const weapons = names.filter(([id]) => !items.has(id)), itemNames = names.filter(([id]) => items.has(id)).map(([, n]) => n);
 		if (itemNames.length) {
 			card.appendChild(el('div', 'card-hint', `Предмет «${itemNames.join('», «')}» — катализатор, остаётся в поясе`));
 			card.appendChild(el('div', 'card-slot', weapons.length ? `Займёт слот «${weapons[0][1]}»` : 'Займёт свободный слот оружия'));
 			if (weapons.length) card.appendChild(el('div', 'card-warn', '⚠ это оружие не сможет эволюционировать'));
 		} else {
 			card.appendChild(el('div', 'card-hint', 'Одна атака вместо двух'));
-			card.appendChild(el('div', 'card-slot', `Займёт слот «${carrier}», слот «${freed}» освободится${slotShift(sl)}`));
+			card.appendChild(el('div', 'card-slot', `Займёт слот «${carrier}», слот «${freed}» освободится${slotShift(slots)}`));
 			card.appendChild(el('div', 'card-warn', '⚠ эти оружия не смогут эволюционировать'));
 		}
 		if (c.loseOvr?.length) card.appendChild(el('div', 'card-warn', `⚠ разгон «${c.loseOvr.join('», «')}» пропадёт`));

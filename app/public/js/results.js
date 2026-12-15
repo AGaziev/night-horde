@@ -2,7 +2,8 @@ import { dailyLabel } from '/shared/daily.js';
 import { runClock } from '/shared/run-clock.js';
 // v23 results screen: group numbers, awards, the finale, a tab per player with small canvas charts, events,
 // plus the shareable text and PNG card. Data: `over.card` from the server (server/runlog.js, card()).
-import { modeOf, PLAYER_COLORS, EVENTS, EVENT_INDEX } from '/shared/content.js';
+import { modeOf, PLAYER_COLORS, EVENTS, EVENT_INDEX, RELICS } from '/shared/content.js';
+import { iconCell, iconCellStyle } from '/shared/icon-atlas.js';
 import { sprites } from './sprites.js';
 
 function el(tag, cls, text) {
@@ -219,6 +220,29 @@ function eventsBlock(c) {
 	return s;
 }
 
+// History rows have no id. Keep the original text for unknown or ambiguous pairs.
+function itemLine(items) {
+	const line = el('p', 'res-note');
+	for (const [i, [icon, name, uses]] of items.entries()) {
+		if (i) line.append(' · ');
+		const label = ` ${name}${uses ? ` ×${uses}` : ''}`;
+		const matches = Object.keys(RELICS).filter((id) => RELICS[id].icon === icon && RELICS[id].name === name);
+		const cell = matches.length === 1 ? iconCell('item', matches[0]) : -1;
+		if (cell < 0) {
+			line.append(icon + label);
+			continue;
+		}
+		const item = el('span', 'px-inline');
+		item.style.display = 'inline-block';
+		const pic = el('span', 'px-atlas', icon);
+		pic.setAttribute('aria-hidden', 'true'); // The adjacent name identifies the item.
+		Object.assign(pic.style, iconCellStyle(cell));
+		item.append(pic, label);
+		line.appendChild(item);
+	}
+	return line;
+}
+
 function renderPlayer(box, p, color, opts = {}) {
 	box.replaceChildren();
 	box.style.setProperty('--c', color);
@@ -272,7 +296,7 @@ function renderPlayer(box, p, color, opts = {}) {
 	// #151: the items of this hero — what is worth showing others along with the damage.
 	if (p.items?.length) {
 		const is = sec('Предметы');
-		is.appendChild(el('p', 'res-note', p.items.map(([icon, name, uses]) => `${icon} ${name}${uses ? ` ×${uses}` : ''}`).join(' · ')));
+		is.appendChild(itemLine(p.items));
 		box.appendChild(is);
 	}
 
