@@ -18,7 +18,7 @@ const thousands = (v) => Math.floor(v).toLocaleString('ru-RU');
 // value(stats) → progress number, need → threshold; line(stats) → progress text for a closed hat.
 export const HATS = {
 	crown: {
-		name: 'Венец ночи', stat: 'lordHeroes', need: HERO_IDS.length, since: true,
+		name: 'Призрачная корона', stat: 'lordHeroes', need: HERO_IDS.length, since: true,
 		text: 'Повергните Владыку каждым из 8 героев',
 		value: (s) => popcount(num(s, 'lordHeroes') & ALL_HEROES),
 		line(s) {
@@ -28,13 +28,13 @@ export const HATS = {
 		},
 	},
 	horns: {
-		name: 'Рога Владыки', stat: 'lordDmg', need: 1_000_000, since: true,
+		name: 'Серп луны', stat: 'lordDmg', need: 1_000_000, since: true,
 		text: 'Нанесите Владыке 1 000 000 урона',
 		value: (s) => num(s, 'lordDmg'),
 		line(s) { return `Урон по Владыке: ${thousands(Math.min(this.need, this.value(s)))} / ${thousands(this.need)}`; },
 	},
 	feather: {
-		name: 'Перо невредимого', stat: 'cleanNight', need: 900, since: true,
+		name: 'Неугасимый огарок', stat: 'cleanNight', need: 900, since: true,
 		text: 'Переживите «Полную ночь», получив не больше 100 урона',
 		value: (s) => num(s, 'cleanNight'),
 		line(s) {
@@ -43,7 +43,7 @@ export const HATS = {
 		},
 	},
 	banner: {
-		name: 'Знамя стаи', stat: 'packFlawless', need: 1, since: true,
+		name: 'Вымпел стаи', stat: 'packFlawless', need: 1, since: true,
 		text: 'Переживите ночь втроём или больше, и никто ни разу не упал',
 		value: (s) => num(s, 'packFlawless'),
 		line() { return this.text; },
@@ -55,7 +55,7 @@ export const HATS = {
 		line(s) { return `Подъёмов союзников: ${Math.floor(Math.min(this.need, this.value(s)))}/${this.need}`; },
 	},
 	hood: {
-		name: 'Капюшон жнеца', stat: 'kills', need: 100_000, since: true,
+		name: 'Блуждающая душа', stat: 'kills', need: 100_000, since: true,
 		text: 'Убейте 100 000 врагов',
 		value: (s) => num(s, 'kills'),
 		line(s) { return `Убито врагов: ${thousands(Math.min(this.need, this.value(s)))} / ${thousands(this.need)}`; },
@@ -77,3 +77,10 @@ export function hatProgress(id, stats) {
 }
 // Stats that make every hat open (?unlockall=1).
 export const allHatsStats = () => ({ lordHeroes: ALL_HEROES, lordDmg: HATS.horns.need, cleanNight: 1000, packFlawless: 1, revives: HATS.halo.need, kills: HATS.hood.need });
+
+export function signNotice(stats, hat) {
+	const ids = hatOwned(stats, hat) ? [hat] : ownedHats(stats);
+	if (!ids.length) return null;
+	const names = ids.map((id) => HATS[id].name).join(', ');
+	return ids.length === 1 ? `Ваша шапка стала знаком: ${names}` : `Ваши шапки стали знаками: ${names}`;
+}

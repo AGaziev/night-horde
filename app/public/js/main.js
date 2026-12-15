@@ -20,7 +20,7 @@ import { renderHats, hatTag, renderHatCard } from './hats.js';
 import { setupCamp } from './camp.js';
 import { loadCampArt } from './camp-art.js';
 import { sprites } from './sprites.js';
-import { HATS, hatOwned, sanitizeHat, allHatsStats } from '/shared/hats.js';
+import { HATS, hatOwned, sanitizeHat, signNotice, allHatsStats } from '/shared/hats.js';
 import { setupChat } from './chat.js';
 import { setupShop, decorateName, renderOgBlock } from './shop.js';
 import { setupCircle } from './circle.js';
@@ -149,7 +149,7 @@ net.on('opened', (msg) => shop.opened(msg));
 const campArt = loadCampArt({ sprites });
 const camp = setupCamp({ onShop: () => shop.open('counter'), onPickToggle: togglePick, art: campArt });
 // The look picker opens from the look socket of the own closeup and closes by its ×, Esc or a tap outside; the focus
-// goes back to the socket (the closeup stays as it was). Hats are out of the lobby (owner, #468): their part is hidden.
+// goes back to the socket (the closeup stays as it was).
 function togglePick(anchor) {
 	const pick = $('camp-pick');
 	if (!pick.hidden) return closePick(true);
@@ -273,6 +273,13 @@ net.on('welcome', (msg) => {
 // bigger of both); afterwards the server's totals replace the local ones, localStorage is only a cache.
 net.on('prog', (msg) => {
 	shop.prog(msg);
+	if (msg.signNotice) ui.toast(msg.signNotice, 'info');
+	// A portal account can still be waiting for its record. Never use its browser cache as a guest.
+	if ((!net.portal || !msg.board) && !store.get('nh.signsSeen')) {
+		store.set('nh.signsSeen', '1');
+		const note = signNotice(ach.stats, state.hat);
+		if (note) ui.toast(note, 'info');
+	}
 	const boardWas = state.board;
 	state.board = msg.board === true;
 	ui.setBoard(state.board);
@@ -592,14 +599,14 @@ function takeAchievements(msg) {
 	return unlockAll ? [] : [...unlocked()].filter((id) => !before.has(id));
 }
 
-// #138: the hat lands on the head mid-run (the server already put it on for this run): toast, sound and the flash.
+// #138: the sign floats down mid-run (the server already put it on for this run): toast, sound and the flash.
 net.on('hatOpen', (msg) => {
 	const id = sanitizeHat(msg.hat);
 	if (!id) return;
 	const own = msg.pid === state.me;
 	game.meta(msg.pid).hat = id;
 	game.meta(msg.pid).hatAt = performance.now();
-	ui.toast(own ? `Открыта шапка: ${HATS[id].name}!` : `${msg.name} надевает шапку «${HATS[id].name}»`, 'info');
+	ui.toast(own ? `Открыт знак: ${HATS[id].name}!` : `${msg.name} открывает знак «${HATS[id].name}»`, 'info');
 	sound.hatOpen(own);
 });
 
@@ -632,7 +639,7 @@ function showOver(msg) {
 	msg.ogView ??= shop.over(msg, state.me);
 	if (msg.unlockedNow.length) sound.legendary();
 	if (msg.host !== undefined) state.host = msg.host;
-	const stats = (Array.isArray(msg.stats) ? msg.stats : []).map((s) => ({ ...s, color: game.meta(s.pid).color }));
+	const stats = (Array.isArray(msg.stats) ? msg.stats : []).map((s) => ({ ...s, hat: s.hat ?? game.meta(s.pid).hat, color: game.meta(s.pid).color }));
 	ui.renderOver({ ...msg, stats }, state.me, state.host === state.me);
 	showHats(msg);
 	feedback.forRun(net.portal ? msg.runId : null);

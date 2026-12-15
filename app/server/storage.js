@@ -5,7 +5,7 @@
 // keeps the old behaviour: progress stays in the browser (localStorage).
 import { HEROES, DUOS, MODES, ACH_STATS, mergeAchStats, unlockAgg, unlockedHeroes } from '../public/shared/content.js';
 import { sanitizeCosmetic, cosmeticOwned } from '../public/shared/cosmetics.js';
-import { sanitizeHat, hatOwned } from '../public/shared/hats.js';
+import { sanitizeHat, hatOwned, signNotice } from '../public/shared/hats.js';
 import { sanitizeOwned, sanitizeWear, emptyWear, wearItem, utcDay, payDay, sanitizeOgDay } from '../public/shared/shop.js';
 import { sanitizePity, sanitizeJournal, openBundle, buyBundle, receive, CASES_MAX } from '../public/shared/bundles.js';
 import { applyRun, ensureBoard, swapSlot, sanitizeBudState, emptyBud } from '../public/shared/budniki.js';
@@ -71,7 +71,7 @@ const emptyBag = () => ({ cases: 0, pity: sanitizePity(null), jr: [], ogDay: nul
 const emptyWallet = () => ({ og: 0, own: [], wear: emptyWear(), paid: [], dly: null, gift: null, ...emptyBag() });
 // The seed of a portal user's personal tasks.
 export const budSeed = (uid) => `u:${uid}`;
-export const emptyRecord = (uid) => ({ schema: SCHEMA, uid, ach: sanitizeAch({}), duos: [], migrated: false, runs: 0, updatedAt: 0, cos: null, hat: null, ...emptyWallet(), gift: 0 });
+export const emptyRecord = (uid) => ({ schema: SCHEMA, uid, ach: sanitizeAch({}), duos: [], migrated: false, runs: 0, updatedAt: 0, cos: null, hat: null, signsSeen: false, ...emptyWallet(), gift: 0 });
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const runIdOf = (v) => (typeof v === 'string' && v.length > 0 && v.length <= 64 ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : null);
 
@@ -91,6 +91,7 @@ export function parseRecord(text, uid) {
 		cos: sanitizeCosmetic(raw.cos),
 		// #138: additive too; a hat that is no longer opened by the totals is dropped.
 		hat: hatOwned(sanitizeAch(raw.ach), raw.hat) ? sanitizeHat(raw.hat) : null,
+		signsSeen: raw.signsSeen === true,
 		...parseWallet(raw),
 	};
 }
@@ -110,6 +111,7 @@ function parseWallet(raw) {
 
 export const recordJson = (rec) => JSON.stringify({
 	schema: SCHEMA, uid: rec.uid, ach: rec.ach, duos: rec.duos, migrated: rec.migrated, runs: rec.runs, updatedAt: rec.updatedAt, cos: rec.cos ?? null, hat: rec.hat ?? null,
+	signsSeen: rec.signsSeen === true,
 	og: rec.og ?? 0, own: rec.own ?? [], wear: rec.wear ?? emptyWear(), paid: (rec.paid ?? []).slice(-PAID_KEEP), dly: rec.dly ?? null, gift: rec.gift ?? 0,
 	cases: rec.cases ?? 0, pity: rec.pity ?? sanitizePity(null), jr: rec.jr ?? [], ogDay: rec.ogDay ?? null,
 	bud: rec.bud ?? null, rest: rec.rest ?? 0, last: rec.last ?? null, hist: rec.hist ?? [], past: rec.past ?? [], seals: rec.seals ?? 0,
@@ -327,6 +329,16 @@ export class ProgressStore {
 			this.touch(rec, playerKey(uid));
 		}
 		return true;
+	}
+
+	// #502: claim on a connected session, after migration. An empty first visit counts too:
+	// a sign earned later is not an old hat.
+	takeSignNotice(uid) {
+		const rec = this.record(uid);
+		if (!rec?.migrated || rec.signsSeen) return null;
+		rec.signsSeen = true;
+		this.touch(rec, playerKey(uid));
+		return signNotice(rec.ach, rec.hat);
 	}
 
 	// #138: the chosen hat, same rules as the look.
@@ -634,9 +646,9 @@ export function hatMsg(store, uid, msg) {
 	const rec = uid ? store.record(uid) : null;
 	const waiting = !rec && store.enabled && !!bitrixUid(uid);
 	if (msg.t === 'hat') {
-		if (waiting) return { err: 'Прогресс ещё загружается, шапку можно будет надеть после загрузки' };
+		if (waiting) return { err: 'Прогресс ещё загружается, знак можно будет надеть после загрузки' };
 		if (!rec) return { msg };
-		if (!store.setHat(uid, msg.id ?? null)) return { err: 'Эта шапка ещё не открыта' };
+		if (!store.setHat(uid, msg.id ?? null)) return { err: 'Этот знак ещё не открыт' };
 		return { msg: { ...msg, id: rec.hat }, changed: true };
 	}
 	if (waiting) return { msg: { ...msg, hat: null, hatBase: null } };

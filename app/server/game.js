@@ -7766,7 +7766,7 @@ export class Room {
 		const log = this.runLog?.build(this, win) ?? null;
 		this.lastLog = log;
 		const stats = [...this.resultHeroes().values()].map((h) => ({
-			pid: h.pid, name: h.name, hero: h.hero, kills: h.kills, dmg: Math.round(h.dmg), level: h.level,
+			pid: h.pid, name: h.name, hero: h.hero, hat: h.hat ?? null, kills: h.kills, dmg: Math.round(h.dmg), level: h.level,
 			...(this.members.get(h.pid)?.loan ? { loan: true } : {}),
 			...(!this.isHorde ? { ach: this.daily ? null : this.runAchievements(h, win) } : {}),
 		}));
@@ -7798,7 +7798,7 @@ export class Room {
 		// #138: hats opened by this run — on the results and one line in the room chat.
 		const hatsOpened = this.isHorde || this.daily ? [] : hatsOfRun(this, stats);
 		if (hatsOpened.length) {
-			const message = this.chat.system?.(`🎩 Открыта шапка — ${hatChatLine(hatsOpened)}`);
+			const message = this.chat.system?.(`✦ Открыт знак — ${hatChatLine(hatsOpened)}`);
 			if (message) this.broadcast({ t: 'chat', code: this.code, m: message });
 		}
 		if (log) runStore.add(log, this.runUids, card, this.runBuilds());

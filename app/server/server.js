@@ -120,12 +120,19 @@ function createSession(req) {
 	return s;
 }
 
+// Only one live connection of the account receives the transition, even on a shared progress broadcast.
+function sendPlayerProgress(s, msg) {
+	if (!s.conn) return;
+	const notice = s.uid && store.enabled ? store.takeSignNotice(s.uid) : null;
+	s.conn.send(JSON.stringify(notice ? { ...msg, signNotice: notice } : msg), false);
+}
+
 function sendProgress(uid) {
 	const rec = store.record(uid);
-	const json = JSON.stringify(progressMsg(store, rec));
+	const msg = progressMsg(store, rec);
 	for (const s of sessions.values()) {
 		if (s.uid !== uid) continue;
-		s.conn?.send(json, false);
+		sendPlayerProgress(s, msg);
 		syncUnlocked(s);
 		syncHat(s);
 	}
@@ -261,7 +268,7 @@ function attach(s, conn, proto) {
 	clientProto.set(s.pid, proto);
 	hub.setOffline(s.pid, false);
 	hub.welcome(s.pid);
-	conn.send(JSON.stringify(progressMsg(store, s.uid ? store.record(s.uid) : null)), false);
+	sendPlayerProgress(s, progressMsg(store, s.uid ? store.record(s.uid) : null));
 	for (const msg of s.bundleQueue?.splice(0) ?? []) conn.send(JSON.stringify(msg), false);
 	if (proto !== PROTO) conn.send(JSON.stringify({ t: 'err', msg: 'Игра обновилась — обновите страницу (F5), чтобы играть дальше' }), false);
 }
