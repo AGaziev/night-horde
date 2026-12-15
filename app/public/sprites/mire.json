@@ -1,0 +1,9 @@
+{
+  "file": "mire.png",
+  "cell": [128, 128],
+  "frames": 4,
+  "layers": ["deep", "shallow", "mud", "shore"],
+  "pixelsPerUnit": 2,
+  "source": "Codex, #157",
+  "sha256": "5eefd804304477a6ae97f52d636143701b2db4b34468ef1f75fe212cb8dd81eb"
+}
