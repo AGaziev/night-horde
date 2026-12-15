@@ -238,14 +238,23 @@ test('портал без bal: задержка чтения прогресса 
 });
 
 test('портал с отключённым хранилищем: локальная выплата один раз при обоих порядках сообщений', async () => {
-	const { setupShop } = await load();
+	const { setupShop, renderOgBlock } = await load();
 	for (const early of [false, true]) {
 		const store = memStore();
-		const shop = setupShop({ net: { portal: true }, store, now: () => MON, doc: setupDom().doc, win });
+		const { doc } = setupDom();
+		const shop = setupShop({ net: { portal: true }, store, now: () => MON, doc, win });
 		const msg = { runId: 'r', stats: [{ pid: 7, og: { n: 12, lines: [] }, bf: huge }] };
-		if (early) shop.over(msg, 7);
-		shop.prog({ board: false, srv: false });
-		if (!early) shop.over(msg, 7);
+		const prog = { board: false, srv: false };
+		if (!early) shop.prog(prog);
+		const view = shop.over(msg, 7);
+		const root = new Node('section');
+		renderOgBlock(root, view.og, { ...view, day: shop.day(), win, doc, timers: fakeTimers() });
+		if (early) {
+			shop.over(msg, 7); // reconnect again before the wallet decision
+			shop.prog(prog);
+		}
+		assert.match(root.textContent, /Всего: 12/);
+		assert.ok(cls(root, 'bud-res'));
 		assert.equal(shop.wallet().og, 12);
 		assert.equal(shop.over(msg, 7).balance, 12);
 		assert.equal(shop.wallet().cases, 1);
