@@ -407,6 +407,11 @@ export class RunLog {
 	relicGift(room, owner, taker, id) {
 		const p = this.p.get(owner.pid);
 		if (p) (p.relicGifts ??= []).push([r1(room.time), id, taker.pid]);
+		// #40: keep the totem in the recipient's build even after a save or a handoff back.
+		if (id === 'totem') {
+			const recipient = this.p.get(taker.pid);
+			if (recipient && !recipient.relics.includes(id)) recipient.relics.push(id);
+		}
 	}
 
 	save(room, h, from) {
