@@ -1,0 +1,303 @@
+{
+  "version": "c1e8063760c07c23b18ef0b1acfbfae1c0b14961",
+  "app": "3a8c75fbbf22aef7654600f0d222343533634e9d",
+  "node": "v24.18.0",
+  "hashes": {
+    "pm/run-sim.mjs": "d6d5794347ae5e6ed1ea4fca400262cbda81f4b10231cf2369808aed0cfc2642",
+    "pm/sim-runner.mjs": "766855ed8334edbf872b81e3da05681bc0e57eedb8ebcc55ee1ad29dffb2177a",
+    "pm/issue-18bb/series.mjs": "99de048b12323f93bc6698dafbd3057e2a920af0a75e0b03849e3e858f18c128",
+    "pm/issue-18bb/adapter.mjs": "7f690b44567cb14a7bd235f1804efd5b2f7976c60fecb917c6182167afc177c1",
+    "pm/issue-18bb/policy.mjs": "b4b57dd39ed43c5a2863eff19975ab82c025fe0fab6374019c68221ad71848b0",
+    "pm/issue-18bb/observe.mjs": "3ae3f19f876e37bb9b69b58f14e781f3333e392d90f9eb10b14a67f6ebf099c1"
+  },
+  "adaptedSHA256": "7a83cbd22f7789e1f7b84d08b18f7e6b912ece28ccc05fb9e4fe183d0b5b1a3f",
+  "env": {
+    "APP": "app",
+    "MAP": "field",
+    "MODE": "lunch",
+    "SIM_UID": "1",
+    "K0": "0",
+    "TICKS": "1",
+    "VIBE_APP_KEY": ""
+  },
+  "args": [
+    "--import",
+    "./pm/issue-18bb/adapter.mjs",
+    "pm/run-sim.mjs",
+    "2",
+    "1",
+    "human",
+    "600",
+    "knight,ranger"
+  ],
+  "history": [
+    {
+      "sim1": [
+        "whip",
+        "bomb",
+        "frost",
+        "orbit"
+      ],
+      "sim2": [
+        "knives",
+        "traps",
+        "prism"
+      ]
+    },
+    {
+      "sim1": [
+        "whip",
+        "bomb",
+        "frost",
+        "lightning"
+      ],
+      "sim2": [
+        "knives",
+        "orbit",
+        "lightning"
+      ]
+    }
+  ],
+  "pairs": [
+    {
+      "seed": 180000,
+      "order": "AB"
+    },
+    {
+      "seed": 180001,
+      "order": "BA"
+    },
+    {
+      "seed": 180002,
+      "order": "AB"
+    },
+    {
+      "seed": 180003,
+      "order": "BA"
+    },
+    {
+      "seed": 180004,
+      "order": "AB"
+    },
+    {
+      "seed": 180005,
+      "order": "BA"
+    },
+    {
+      "seed": 180006,
+      "order": "AB"
+    },
+    {
+      "seed": 180007,
+      "order": "BA"
+    },
+    {
+      "seed": 180008,
+      "order": "AB"
+    },
+    {
+      "seed": 180009,
+      "order": "BA"
+    },
+    {
+      "seed": 180010,
+      "order": "AB"
+    },
+    {
+      "seed": 180011,
+      "order": "BA"
+    },
+    {
+      "seed": 180012,
+      "order": "AB"
+    },
+    {
+      "seed": 180013,
+      "order": "BA"
+    },
+    {
+      "seed": 180014,
+      "order": "AB"
+    },
+    {
+      "seed": 180015,
+      "order": "BA"
+    },
+    {
+      "seed": 180016,
+      "order": "AB"
+    },
+    {
+      "seed": 180017,
+      "order": "BA"
+    },
+    {
+      "seed": 180018,
+      "order": "AB"
+    },
+    {
+      "seed": 180019,
+      "order": "BA"
+    },
+    {
+      "seed": 180020,
+      "order": "AB"
+    },
+    {
+      "seed": 180021,
+      "order": "BA"
+    },
+    {
+      "seed": 180022,
+      "order": "AB"
+    },
+    {
+      "seed": 180023,
+      "order": "BA"
+    },
+    {
+      "seed": 180024,
+      "order": "AB"
+    },
+    {
+      "seed": 180025,
+      "order": "BA"
+    },
+    {
+      "seed": 180026,
+      "order": "AB"
+    },
+    {
+      "seed": 180027,
+      "order": "BA"
+    },
+    {
+      "seed": 180028,
+      "order": "AB"
+    },
+    {
+      "seed": 180029,
+      "order": "BA"
+    },
+    {
+      "seed": 180030,
+      "order": "AB"
+    },
+    {
+      "seed": 180031,
+      "order": "BA"
+    },
+    {
+      "seed": 180032,
+      "order": "AB"
+    },
+    {
+      "seed": 180033,
+      "order": "BA"
+    },
+    {
+      "seed": 180034,
+      "order": "AB"
+    },
+    {
+      "seed": 180035,
+      "order": "BA"
+    },
+    {
+      "seed": 180036,
+      "order": "AB"
+    },
+    {
+      "seed": 180037,
+      "order": "BA"
+    },
+    {
+      "seed": 180038,
+      "order": "AB"
+    },
+    {
+      "seed": 180039,
+      "order": "BA"
+    },
+    {
+      "seed": 180040,
+      "order": "AB"
+    },
+    {
+      "seed": 180041,
+      "order": "BA"
+    },
+    {
+      "seed": 180042,
+      "order": "AB"
+    },
+    {
+      "seed": 180043,
+      "order": "BA"
+    },
+    {
+      "seed": 180044,
+      "order": "AB"
+    },
+    {
+      "seed": 180045,
+      "order": "BA"
+    },
+    {
+      "seed": 180046,
+      "order": "AB"
+    },
+    {
+      "seed": 180047,
+      "order": "BA"
+    },
+    {
+      "seed": 180048,
+      "order": "AB"
+    },
+    {
+      "seed": 180049,
+      "order": "BA"
+    },
+    {
+      "seed": 180050,
+      "order": "AB"
+    },
+    {
+      "seed": 180051,
+      "order": "BA"
+    },
+    {
+      "seed": 180052,
+      "order": "AB"
+    },
+    {
+      "seed": 180053,
+      "order": "BA"
+    },
+    {
+      "seed": 180054,
+      "order": "AB"
+    },
+    {
+      "seed": 180055,
+      "order": "BA"
+    },
+    {
+      "seed": 180056,
+      "order": "AB"
+    },
+    {
+      "seed": 180057,
+      "order": "BA"
+    },
+    {
+      "seed": 180058,
+      "order": "AB"
+    },
+    {
+      "seed": 180059,
+      "order": "BA"
+    }
+  ]
+}

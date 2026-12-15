@@ -4,14 +4,9 @@ import { Room } from '../../app/server/game.js';
 import { runStore } from '../../app/server/runlog.js';
 import { isNativeCard } from '../../app/server/hero-verbs.js';
 import { duoPulls } from '../../app/public/shared/content.js';
-import { target, history } from './policy.mjs';
+import { target, history, seedHistory } from './policy.mjs';
 
-assert.equal(runStore.runs.length, 0);
-assert.ok(!runStore.dir);
-for (const [i, builds] of history.entries()) {
-	runStore.add({ id: 'TEST0' + i, at: '2000-01-0' + (i+1) + 'T00:00:00Z', mode: 'lunch',
-		win: false, grade: 0, time: 0, team: [], summary: [] }, Object.keys(builds), null, builds);
-}
+seedHistory(runStore);
 function start(uid, ordinary = true) {
 	const room = new Room('CTRL', () => {});
 	if (!ordinary) room.preferNovelWeapons = () => {};
