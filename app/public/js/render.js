@@ -103,7 +103,7 @@ const ARROW_SKEW = 1.35; // rad: a moved pointer stays within this of the target
 const TUG_SIZES = [44, 34, 26]; // px: the glyph shrinks only when the HUD leaves no room for a bigger one
 const MM_RANGE = 1600; // world units from the hero to the minimap rim
 const HERO_FOOT = 14 * 0.95;
-const HAT_DROP = 0.6, HAT_DROP_H = 70; // #138: a hat opened mid-run falls onto the head
+const SIGN_DROP = 0.4, SIGN_DROP_H = 12;
 const HORDE_FX_COLORS = {
 	venom: '#c1ed76', frost: '#9beaff', storm: '#ffe18c', ember: '#ffad85', reaper: '#edc5ff',
 	arbalest: '#ffeec7', barrier: '#cbb8ff', conductor: '#ffd38a', heal: '#8af2bf',
@@ -4032,11 +4032,19 @@ export class Renderer {
 			ctx.font = '600 12px system-ui, sans-serif';
 			ctx.lineWidth = 3;
 			ctx.strokeStyle = 'rgba(0,0,0,0.85)';
-			// #138: a hat pushes the name up over it.
-			const ny = Math.min(sprite && !down ? y - 40 : y - 34, (sprite && !down && meta.hatTop) ? meta.hatTop - 7 : Infinity);
-			ctx.strokeText(meta.name, x, ny);
+			// Keep the normal height. Leave the halo point clear, with the name beside it.
+			const ny = sprite && !down ? y - 40 : y - 34;
+			let nx = x;
+			if (sprite && meta.hat) {
+				const roomLeft = x - this.camX + this.w / (2 * this.zoom);
+				const left = roomLeft > ctx.measureText(meta.name).width + 20;
+				ctx.textAlign = left ? 'right' : 'left';
+				nx += left ? -18 : 18;
+			}
+			ctx.strokeText(meta.name, nx, ny);
 			ctx.fillStyle = me ? '#ffffff' : meta.color;
-			ctx.fillText(meta.name, x, ny);
+			ctx.fillText(meta.name, nx, ny);
+			ctx.textAlign = 'center';
 			if (!down) {
 				const hp = Math.max(0, Math.min(1, row[P.hp] / (row[P.maxHp] || 1)));
 				ctx.fillStyle = 'rgba(0,0,0,0.65)';
@@ -4156,26 +4164,28 @@ export class Renderer {
 		ctx.fill();
 		ctx.globalAlpha = 1;
 		const k = moving ? walkFrame(s, now, pid) : 0, scale = ART * r / (s.body || r);
-		// #138: the halo hangs behind the head (a spear passes in front of it), other hats sit over it
-		const behind = meta?.hat === 'halo';
-		if (behind) meta.hatTop = this.drawHat(ctx, s, k, x, y + HERO_FOOT, scale, ux < -0.2, meta, now, pid);
+		if (meta?.hat) this.drawHat(ctx, s, k, x, y + HERO_FOOT, scale, ux < -0.2, meta, now, pid);
 		blit(ctx, s, k, x, y + HERO_FOOT, scale, ux < -0.2);
-		if (meta && !behind) meta.hatTop = this.drawHat(ctx, s, k, x, y + HERO_FOOT, scale, ux < -0.2, meta, now, pid);
 	}
 
-	// #138: the hat on the hero's head (Codex's 64² strip, the point per hero frame from the manifest; the halo has its own). Mid-run it drops onto
-	// the head in HAT_DROP s. Returns the hat's top edge (world y) or null.
+	// #502: all signs float behind the hero. The glint lights only the strip's own pixels.
 	drawHat(ctx, s, k, x, y, scale, flip, meta, now, pid) {
-		const hs = meta.hat && s.hat ? this.sprites.get('hat_' + meta.hat) : null;
-		const pts = meta.hat === 'halo' && s.hatHalo && k < s.hatHalo.length ? s.hatHalo : s.hat;
-		const p = hs && pts[Math.min(k, pts.length - 1)];
-		if (!p) return null;
+		const hs = this.sprites.get('hat_' + meta.hat);
+		const p = s.hatHalo?.[k] ?? s.hatHalo?.[0];
+		if (!hs || !p) return;
 		const hx = x + (flip ? s.ax - p[0] : p[0] - s.ax) * scale;
 		let hy = y + (p[1] - s.ay) * scale;
-		const since = meta.hatAt ? (performance.now() - meta.hatAt) / 1000 : Infinity;
-		if (since < HAT_DROP) hy -= HAT_DROP_H * (1 - since / HAT_DROP) ** 2;
-		blit(ctx, hs, walkFrame(hs, now, pid), hx, hy, ART, flip);
-		return hy - hs.ay * ART;
+		const since = meta.hatAt == null ? Infinity : (performance.now() - meta.hatAt) / 1000;
+		const frame = walkFrame(hs, now, pid);
+		if (since < SIGN_DROP) hy -= SIGN_DROP_H * (1 - since / SIGN_DROP) ** 2;
+		blit(ctx, hs, frame, hx, hy, ART, flip);
+		if (since > SIGN_DROP - 0.15 && since < SIGN_DROP) {
+			ctx.save();
+			ctx.globalCompositeOperation = 'lighter';
+			ctx.globalAlpha *= 0.35 * Math.sin(Math.PI * (SIGN_DROP - since) / 0.15);
+			blit(ctx, hs, frame, hx, hy, ART, flip);
+			ctx.restore();
+		}
 	}
 
 	drawDowned(ctx, x, y, meta, rev, now, sprite, fx, helpers = 0) {
@@ -4184,7 +4194,7 @@ export class Renderer {
 		ctx.ellipse(x, y + 8, 20, 7, 0, 0, TAU);
 		ctx.fill();
 		if (sprite) {
-			this.drawHat(ctx, sprite, sprite.frames - 1, x, y + HERO_FOOT, ART * 14 / (sprite.body || 14), fx < -0.2, meta, 0, meta.pid ?? 0); // #138: knocked off, beside him (behind the body)
+			if (meta.hat) this.drawHat(ctx, sprite, 0, x, y + HERO_FOOT, ART * 14 / (sprite.body || 14), fx < -0.2, meta, now, meta.pid ?? 0);
 			blit(ctx, sprite, sprite.frames - 1, x, y + HERO_FOOT, ART * 14 / (sprite.body || 14), fx < -0.2);
 		}
 		else {

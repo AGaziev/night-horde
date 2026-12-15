@@ -11,6 +11,8 @@ import {
 	SEATS, SEAT_SPOTS, SEAT_GEOMETRY, SEAT_K, PHONE_CELLS, CAMP_FIRE, CAMP_FRAME, SHELF_NAMES, arrivals, nextSeated, plateOf,
 	readyCount, seatLabel, seatTable, shelfOf, socketRule, swipeDir,
 } from '/shared/camp.js';
+import { HATS, sanitizeHat } from '/shared/hats.js';
+import { hatPic } from './hats.js';
 import { sprites, blit } from './sprites.js';
 import { COSMETICS } from '../shared/cosmetics.js';
 import { shopIcon } from './shop.js';
@@ -26,18 +28,15 @@ function mk(doc, tag, cls, text) {
 	return n;
 }
 
-// A hero with his hat as one picture: the tinted sheet (the sitting one when #452 lists it, at its resting frame), the
-// hat on the manifest's point (the halo behind the head), cropped to the opaque pixels. Art pixels; CSS scales by whole
-// numbers. `sit` — Map hero → frame of the sitting sheet (camp-art.js).
+// Cache the tinted hero alone. The animated sign is a separate layer on the halo point.
 const figures = new Map();
-export function heroFigure(hero, color, hat, sit, doc = document) {
+export function heroFigure(hero, color, sit, doc = document) {
 	const id = sit?.has(hero) ? 'sit_' + hero : hero;
 	const k = id === hero ? 0 : (sit.get?.(hero) ?? 0);
-	const key = `${id}|${k}|${color}|${hat ?? ''}`;
+	const key = `${id}|${k}|${color}`;
 	if (figures.has(key)) return figures.get(key);
 	const s = sprites.tinted(id, color);
 	if (!s) return null;
-	const hs = hat && s.hat ? sprites.get('hat_' + hat) : null;
 	const pad = 64;
 	const c = mk(doc, 'canvas');
 	c.width = s.cw + pad * 2;
@@ -45,12 +44,7 @@ export function heroFigure(hero, color, hat, sit, doc = document) {
 	const ctx = c.getContext('2d', { willReadFrequently: true });
 	ctx.imageSmoothingEnabled = false;
 	const x = pad + s.ax, y = pad + s.ay;
-	const pts = hat === 'halo' && s.hatHalo ? s.hatHalo : s.hat;
-	const p = hs && (pts?.[k] ?? pts?.[0]);
-	const drawHat = () => p && blit(ctx, hs, 0, x + p[0] - s.ax, y + p[1] - s.ay, 1, false);
-	if (hat === 'halo') drawHat();
 	blit(ctx, s, k, x, y, 1, false);
-	if (hat !== 'halo') drawHat();
 	const { data, width, height } = ctx.getImageData(0, 0, c.width, c.height);
 	let x0 = width, y0 = height, x1 = -1, y1 = -1;
 	for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) {
@@ -72,6 +66,7 @@ export function heroFigure(hero, color, hat, sit, doc = document) {
 	const hp = s.hat?.[k] ?? s.hat?.[0];
 	// ax, ay — the ground point (the sheet's anchor) in the cropped figure: CSS stands it on the place.
 	const fig = { url: out.toDataURL(), w, h, ax: half, ay: y - y0, head: Math.min(h, Math.round(hp ? y + hp[1] - s.ay - y0 + 12 : h * 0.35)),
+		halo: s.hatHalo?.[k] && [s.hatHalo[k][0] - s.ax, s.hatHalo[k][1] - s.ay],
 		body: hp ? s.ay - hp[1] : h };
 	figures.set(key, fig);
 	return fig;
@@ -298,11 +293,14 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 		ruleFrom = null;
 	}
 
+	let focusScroll = 0;
 	function setFocus(on) {
 		const was = focus;
 		focus = !!on;
+		if (focus && !was) focusScroll = root.scrollTop;
 		root.classList.toggle('camp-focus', focus);
 		if (was && !focus) {
+			root.scrollTop = focusScroll;
 			const n = seatNodes.find((s) => s.dataset.pid === String(selected));
 			n?.focus({ preventScroll: true });
 		}
@@ -312,6 +310,12 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 		selected = pid;
 		if (byHand && phone?.matches) setFocus(true);
 		if (last) draw();
+		if (byHand && focus && closeup.classList.contains('has-float')) {
+			// On short phones the extra headroom can put the look socket behind the sticky start bar.
+			const bottom = root.querySelector('.camp-bottom').getBoundingClientRect().top;
+			const shift = shelf.getBoundingClientRect().bottom + 4 - bottom;
+			if (shift > 0 && shift <= scene.getBoundingClientRect().top) root.scrollTop += shift;
+		}
 	}
 
 	function step(dir) {
@@ -320,10 +324,17 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 		draw();
 	}
 
-	function figureFor(p, cls) {
-		if (!p || p.role === 'director' || !HEROES[p.hero]) return figureImg(doc, null, cls);
-		// Heroes at the fire wear only their native headgear: hats are out of the lobby (owner, #468).
-		return figureImg(doc, heroFigure(p.hero, p.color, null, sit, doc), cls);
+	function figureFor(p, seated) {
+		if (p.role === 'director' || !HEROES[p.hero]) return null;
+		return heroFigure(p.hero, p.color, seated ? sit : null, doc);
+	}
+
+	function floatingSign(fig, p) {
+		if (!sanitizeHat(p.hat) || !fig?.halo) return null;
+		const sign = hatPic(p.hat, 'float');
+		sign.style.setProperty('--dx', fig.halo[0]);
+		sign.style.setProperty('--dy', fig.halo[1]);
+		return sign;
 	}
 
 	function drawSeat(n, p, isNew) {
@@ -353,12 +364,16 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 			n.classList.add('camp-arrive');
 			win.setTimeout(() => n.classList.remove('camp-arrive'), ARRIVE_MS);
 		}
-		const label = seatLabel(p);
+		const signName = HATS[sanitizeHat(p.hat)]?.name;
+		const label = seatLabel(p) + (signName ? ' · ' + signName : '');
 		n.title = label;
 		n.setAttribute('aria-label', label);
 		n.setAttribute('aria-pressed', String(p.pid === (selected ?? me)));
-		const fig = figureFor(p, 'camp-hero');
+		const hero = figureFor(p, true);
+		const fig = figureImg(doc, hero, 'camp-hero');
 		const body = mk(doc, 'span', 'camp-body');
+		const sign = floatingSign(hero, p);
+		if (sign) body.append(sign);
 		body.append(fig);
 		if (fig.hidden) body.append(mk(doc, 'span', 'camp-shadow', p.role === 'director' ? '☠' : '?'));
 		const plateRow = mk(doc, 'span', 'camp-plate-row');
@@ -367,7 +382,7 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 		plateRow.append(torch, plateNode(doc, p, mine));
 		// The sign hangs above the top of the figure (a tall hat lifts it), never lower than its row of the frame.
 		const fay = fig.style?.getPropertyValue?.('--fay');
-		if (fay) n.style.setProperty('--fay', fay);
+		if (fay) n.style.setProperty('--fay', sign ? Math.max(+fay, 17 - hero.halo[1]) : fay);
 		else n.style.removeProperty?.('--fay');
 		n.append(signNode(doc, p, 32), body, mk(doc, 'span', 'camp-ring'), plateRow);
 	}
@@ -416,7 +431,11 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 		closeup.classList.toggle('mine', mine);
 		closeup.style.setProperty('--seat-color', p.color);
 		closeup.setAttribute('aria-label', seatLabel(p));
-		const fig = p.role !== 'director' && HEROES[p.hero] ? heroFigure(p.hero, p.color, null, null, doc) : null; // in full height, no hat
+		const fig = figureFor(p, false);
+		const float = floatingSign(fig, p);
+		stage.querySelector('.hat-pic-float')?.remove();
+		if (float) stage.insertBefore(float, cuHero);
+		closeup.classList.toggle('has-float', !!float);
 		cuHero.hidden = !fig;
 		if (fig) {
 			cuHero.src = fig.url;

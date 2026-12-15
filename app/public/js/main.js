@@ -16,11 +16,11 @@ import { setupCombinations } from './combinations.js';
 import { setupLobbyInvites } from './lobby-invites.js';
 import { renderCosmetics, cosmeticTag } from './cosmetics.js';
 import { COSMETICS, cosmeticOwned, sanitizeCosmetic } from '/shared/cosmetics.js';
-import { renderHats, hatTag, renderHatCard } from './hats.js';
+import { renderHats, hatTag, renderHatCard, signMark } from './hats.js';
 import { setupCamp } from './camp.js';
 import { loadCampArt } from './camp-art.js';
 import { sprites } from './sprites.js';
-import { HATS, hatOwned, sanitizeHat, allHatsStats } from '/shared/hats.js';
+import { HATS, hatOwned, sanitizeHat, signNotice, allHatsStats } from '/shared/hats.js';
 import { setupChat } from './chat.js';
 import { setupShop, decorateName, renderOgBlock } from './shop.js';
 import { setupCircle } from './circle.js';
@@ -102,6 +102,7 @@ for (const [id, dir] of [['spectate-prev', -1], ['spectate-next', 1]]) {
 $('spectate-self').addEventListener('click', e => { game.returnToBody(); if (e.detail !== 0) e.currentTarget.blur(); });
 const hordeUI = new HordeUI({ game, net, renderer, canvas, ui });
 ui.lookTag = cosmeticTag;
+ui.signMark = signMark;
 ui.hatTag = hatTag; // #138
 game.visual = loadVisual();
 
@@ -112,7 +113,8 @@ setupDiag(params); // #16: phone check overlay, only with ?diag=1
 if (params.has('unlockall')) store.set('nh.unlockall', params.get('unlockall') === '1' ? '1' : '');
 const unlockAll = store.get('nh.unlockall') === '1';
 const readJson = (k) => { try { return JSON.parse(store.get(k) || '{}') || {}; } catch { return {}; } };
-const ach = { stats: readJson('nh.ach') };
+const initialStats = readJson('nh.ach');
+const ach = { stats: initialStats };
 const unlocked = () => new Set(unlockAll ? Object.keys(HEROES) : unlockedHeroes(ach.stats));
 const savedHero = store.get('nh.hero');
 // #19: chosen look; guests keep it here, for a portal user the server's choice replaces it (prog).
@@ -149,7 +151,7 @@ net.on('opened', (msg) => shop.opened(msg));
 const campArt = loadCampArt({ sprites });
 const camp = setupCamp({ onShop: () => shop.open('counter'), onPickToggle: togglePick, art: campArt });
 // The look picker opens from the look socket of the own closeup and closes by its ×, Esc or a tap outside; the focus
-// goes back to the socket (the closeup stays as it was). Hats are out of the lobby (owner, #468): their part is hidden.
+// goes back to the socket (the closeup stays as it was).
 function togglePick(anchor) {
 	const pick = $('camp-pick');
 	if (!pick.hidden) return closePick(true);
@@ -269,10 +271,18 @@ net.on('welcome', (msg) => {
 	joinInvitedRoom();
 });
 
+net.on('signNotice', ({ text }) => ui.toast(text, 'info'));
+
 // v22: progress from the server. The first time the browser hands over its own totals once (the server keeps the
 // bigger of both); afterwards the server's totals replace the local ones, localStorage is only a cache.
 net.on('prog', (msg) => {
 	shop.prog(msg);
+	// A portal account can still be waiting for its record. Never use its browser cache as a guest.
+	if ((!net.portal || !msg.board) && !store.get('nh.signsSeen')) {
+		store.set('nh.signsSeen', '1');
+		const note = signNotice(ach.stats, state.hat);
+		if (note) ui.toast(note, 'info');
+	}
 	const boardWas = state.board;
 	state.board = msg.board === true;
 	ui.setBoard(state.board);
@@ -281,7 +291,9 @@ net.on('prog', (msg) => {
 	if (!msg.mig) {
 		if (!state.migSent) {
 			state.migSent = true;
-			net.send({ t: 'mig', ach: ach.stats, duos: [...knownDuos()] });
+			// A run may have ended while the record was loading. Keep its new openings out of the notice.
+			const beforeRun = initialStats !== ach.stats ? initialStats : undefined;
+			net.send({ t: 'mig', ach: ach.stats, duos: [...knownDuos()], hat: savedHat, beforeRun });
 		}
 		return;
 	}
@@ -302,6 +314,7 @@ net.on('prog', (msg) => {
 		state.hatSent = true;
 		net.send({ t: 'hat', id: state.hat });
 	} else setHat(sanitizeHat(msg.hat));
+	if (msg.signsPending) net.send({ t: 'signNotice' });
 	drawHats();
 });
 
@@ -592,14 +605,14 @@ function takeAchievements(msg) {
 	return unlockAll ? [] : [...unlocked()].filter((id) => !before.has(id));
 }
 
-// #138: the hat lands on the head mid-run (the server already put it on for this run): toast, sound and the flash.
+// #138: the sign floats down mid-run (the server already put it on for this run): toast, sound and the flash.
 net.on('hatOpen', (msg) => {
 	const id = sanitizeHat(msg.hat);
 	if (!id) return;
 	const own = msg.pid === state.me;
 	game.meta(msg.pid).hat = id;
 	game.meta(msg.pid).hatAt = performance.now();
-	ui.toast(own ? `Открыта шапка: ${HATS[id].name}!` : `${msg.name} надевает шапку «${HATS[id].name}»`, 'info');
+	ui.toast(own ? `Открыт знак: ${HATS[id].name}!` : `${msg.name} открывает знак «${HATS[id].name}»`, 'info');
 	sound.hatOpen(own);
 });
 
@@ -632,7 +645,7 @@ function showOver(msg) {
 	msg.ogView ??= shop.over(msg, state.me);
 	if (msg.unlockedNow.length) sound.legendary();
 	if (msg.host !== undefined) state.host = msg.host;
-	const stats = (Array.isArray(msg.stats) ? msg.stats : []).map((s) => ({ ...s, color: game.meta(s.pid).color }));
+	const stats = (Array.isArray(msg.stats) ? msg.stats : []).map((s) => ({ ...s, hat: s.hat ?? game.meta(s.pid).hat, color: game.meta(s.pid).color }));
 	ui.renderOver({ ...msg, stats }, state.me, state.host === state.me);
 	showHats(msg);
 	feedback.forRun(net.portal ? msg.runId : null);

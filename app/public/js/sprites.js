@@ -136,7 +136,12 @@ export class Sprites {
 			// No manifest: retried below, the silhouettes cover the enemies meanwhile.
 		}
 		if (!manifest) return this.retry(null, 0);
-		const missing = await this.loadMany(manifest, Object.keys(manifest));
+		// A slow sign must not hold back the heroes, including portraits already shown on the results.
+		const ids = Object.keys(manifest);
+		this.loadMany(manifest, ids.filter((id) => id.startsWith('hat_'))).then((missing) => {
+			if (missing.length) this.retry(manifest, 0, missing);
+		});
+		const missing = await this.loadMany(manifest, ids.filter((id) => !id.startsWith('hat_')));
 		this.settle();
 		if (missing.length) this.retry(manifest, 0, missing);
 	}
@@ -193,6 +198,8 @@ export class Sprites {
 
 	async loadOne(id, m) {
 		this.map.set(id, await this.decode(id, m, BASE + m.file, m.mask ? BASE + m.mask : null));
+		// A late sign (including a retry) appears on existing figures without invalidating the hero cache.
+		if (id.startsWith('hat_')) globalThis.document?.documentElement?.style.setProperty('--' + id, `url("${BASE + m.file}")`);
 	}
 
 	async decode(id, m, src, maskSrc = null) {

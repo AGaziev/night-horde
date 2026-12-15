@@ -223,7 +223,8 @@ function renderPlayer(box, p, color, opts = {}) {
 	box.style.setProperty('--c', color);
 	const head = el('div', 'pl-head');
 	const name = el('b', '', p.name);
-	head.append(mark(p.hero, color), name, el('span', 'muted', `${p.heroName} · ур. ${p.level}${STATE[p.state] ? ` · ${STATE[p.state]}` : ''}`));
+	const portrait = mark(p.hero, color);
+	head.append(opts.signMark?.(portrait, p.pid) ?? portrait, name, el('span', 'muted', `${p.heroName} · ур. ${p.level}${STATE[p.state] ? ` · ${STATE[p.state]}` : ''}`));
 	opts.wearLine?.(name, opts.wearOf?.(p.pid), head);
 	box.appendChild(head);
 	// The three numbers players asked for, big.

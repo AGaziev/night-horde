@@ -16,7 +16,7 @@ export const SIT_ANCHORS_URL = '/sprites/hat-anchors-sit.json';
 // sits on each hero: place.<hero>.<hat> = { rule, sheet: base | mount | <hero>, points: one per frame in the hero's cell }.
 // A hat may have its own anchor (hats.<hat>.anchor, else the common one) and sheets of its own for some heroes
 // (hats.<hat>.variants.<hero>, the pair's sheet is then the hero's name).
-// Not applied: hats are out of the lobby by the owner's decision (2026-12-10); the data waits for #468.
+// #502 uses only the halo points. The signs use the same strips as standing heroes.
 export const HATS_SIT_URL = '/sprites/hats-sit.json';
 export const HAT_RULES = Object.freeze(['full', 'part', 'cover', 'float', 'no']);
 const BASE = '/sprites/';
@@ -152,12 +152,13 @@ export async function loadCampArt({ doc = document, sprites = null, fetchFn = fe
 	}));
 	const sit = new Map();
 	if (sprites) {
-		const [ui, anchors] = await Promise.all([UI_ATLAS_URL, SIT_ANCHORS_URL].map((url) => fetchFn(url)
+		const [ui, anchors, hats] = await Promise.all([UI_ATLAS_URL, SIT_ANCHORS_URL, HATS_SIT_URL].map((url) => fetchFn(url)
 			.then((r) => (r.ok ? r.json() : null)).catch(() => null)));
+		const { place } = hatsSit(hats);
 		const sheets = { ...sitFromAtlas(ui, anchors), ...sitSheets(key) };
 		await Promise.all(Object.entries(sheets).map(async ([hero, entry]) => {
 			try {
-				const m = { anchor: [entry.cell[0] / 2, entry.cell[1] - 2], ...entry };
+				const m = { anchor: [entry.cell[0] / 2, entry.cell[1] - 2], ...entry, hatHalo: place[hero]?.halo?.points };
 				const sheet = await sprites.decode('sit_' + hero, m, BASE + entry.file, entry.mask ? BASE + entry.mask : null);
 				sprites.map.set('sit_' + hero, sheet);
 				sit.set(hero, Math.min(Math.max(0, entry.pose | 0), Math.max(1, entry.frames | 0) - 1));

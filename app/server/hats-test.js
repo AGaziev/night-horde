@@ -21,6 +21,7 @@ const ALL = 2 ** Object.keys(HEROES).length - 1;
 
 test('набор шапок: шесть, на существующих и новых счётчиках, мусор отбрасывается', () => {
 	assert.deepEqual(HAT_IDS, ['crown', 'horns', 'feather', 'banner', 'halo', 'hood']);
+	assert.deepEqual(HAT_IDS.map((id) => HATS[id].name), ['Призрачная корона', 'Серп луны', 'Неугасимый огарок', 'Вымпел стаи', 'Нимб спасителя', 'Блуждающая душа']);
 	for (const h of Object.values(HATS)) assert.ok(ACH_STATS.includes(h.stat) && h.need > 0 && h.name && h.text, h.name);
 	for (const bad of ['__proto__', 'toString', '', 'CROWN', 5, null, undefined, {}]) assert.equal(sanitizeHat(bad), null);
 	assert.deepEqual(ownedHats({}), []);
@@ -191,9 +192,9 @@ test('итоги: открытые за забег шапки у каждого,
 	const opened = hatsOfRun(room, stats);
 	assert.deepEqual(stats.map((s) => s.hats), [['banner', 'halo'], ['banner'], undefined]);
 	assert.equal(room.members.get(1).hatBase.revives, 100, 'the room keeps the new totals for the next run');
-	assert.equal(hatChatLine(opened), 'Знамя стаи: Аня, Боря · Нимб спасителя: Аня');
+	assert.equal(hatChatLine(opened), 'Вымпел стаи: Аня, Боря · Нимб спасителя: Аня');
 	const chat = new Chat(() => 5);
-	const m = chat.system('🎩 Открыта шапка — ' + hatChatLine(opened));
+	const m = chat.system('✦ Открыт знак — ' + hatChatLine(opened));
 	assert.equal(m.pid, 0);
 	assert.ok(chat.snapshot().includes(m));
 	assert.deepEqual(hatsOfRun(room, [{ pid: 1, name: 'Аня', ach: { revives: 1 } }])[0], undefined, 'nothing new the second time');
@@ -212,7 +213,7 @@ test('настоящий забег: счётчики шапок идут в ach
 	assert.ok(st.hats.includes('hood'), '99 990 + 12 ≥ 100 000');
 	assert.ok(st.hats.includes('feather'), 'a night won with no damage taken');
 	for (const k of ['lordHeroes', 'lordDmg', 'cleanNight', 'packFlawless']) assert.ok(k in st.ach, k);
-	assert.ok(sent.some((m) => m.t === 'chat' && /Капюшон жнеца: Аня/.test(m.m?.text)), 'one line in the room chat');
+	assert.ok(sent.some((m) => m.t === 'chat' && /Блуждающая душа: Аня/.test(m.m?.text)), 'one line in the room chat');
 });
 
 // --- CEO review of #381 ---
@@ -310,7 +311,7 @@ test('вход с UID: пока запись читается, браузеру 
 	release();
 	await loaded;
 	assert.equal(store.reading('42'), false);
-	assert.equal(hatMsg(store, '42', { t: 'hat', id: 'crown' }).err, 'Эта шапка ещё не открыта');
+	assert.equal(hatMsg(store, '42', { t: 'hat', id: 'crown' }).err, 'Этот знак ещё не открыт');
 	const ok = hatMsg(store, '42', { t: 'hat', id: 'halo' });
 	assert.deepEqual([ok.msg.id, ok.changed], ['halo', true]);
 	r.setHatBase(1, store.record('42').hat, store.record('42').ach);
@@ -352,13 +353,15 @@ test('вход с UID: ошибка чтения → старт без гост�
 	assert.ok(sent.find((m) => m.t === 'over').stats[0].hats.includes('halo'));
 });
 
-test('спрайты: шесть лент Codex 256×64 (клетка 64²) в манифесте, у каждого героя точки шапки на 5 кадров', () => {
+test('спрайты: шесть лент Codex (клетка 64²) в манифесте, у каждого героя точки шапки на 5 кадров', () => {
 	const manifest = JSON.parse(fs.readFileSync(new URL('../public/sprites/manifest.json', import.meta.url)));
 	for (const id of HAT_IDS) {
 		const m = manifest['hat_' + id];
-		assert.deepEqual([m.file, m.cell, m.frames, m.anchor], [`hat_${id}.png`, [64, 64], 4, [32, 60]], id);
+		const frames = id === 'halo' ? 4 : 8;
+		assert.equal(m.fps, 6);
+		assert.deepEqual([m.file, m.cell, m.frames, m.anchor], [`hat_${id}.png`, [64, 64], frames, [32, 60]], id);
 		const png = fs.readFileSync(new URL('../public/sprites/' + m.file, import.meta.url));
-		assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [256, 64], id);
+		assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [frames * 64, 64], id);
 	}
 	for (const id of Object.keys(HEROES)) {
 		const hat = manifest[id].hat;
@@ -370,4 +373,99 @@ test('спрайты: шесть лент Codex 256×64 (клетка 64²) в �
 		assert.equal(halo?.length, 4, id);
 		halo.forEach(([x, y], k) => assert.ok(x === hat[k][0] && y < hat[k][1], `${id}: halo above the head`));
 	}
+});
+
+test('переход один на аккаунт, в том числе в двух сессиях, после перезапуска и при пустом первом входе', async () => {
+	const backend = stub();
+	const store = new ProgressStore({ backend, log: quiet });
+	await Promise.all([store.retain('42'), store.retain('42'), store.retain('43')]);
+	store.migrate('42', { ach: { revives: 101, kills: 123456 } });
+	store.setHat('42', 'hood');
+	assert.equal(store.takeSignNotice('42'), 'Ваша шапка стала знаком: Блуждающая душа');
+	assert.equal(store.takeSignNotice('42'), null);
+	assert.equal(store.takeSignNotice('43'), null);
+	store.migrate('43', {});
+	assert.equal(store.takeSignNotice('43'), null);
+	store.addRun('43', { ach: { revives: 100 } });
+	await store.flush();
+	const again = new ProgressStore({ backend, log: quiet });
+	for (const uid of ['42', '43']) {
+		await again.retain(uid);
+		assert.equal(again.takeSignNotice(uid), null);
+	}
+	assert.equal(again.record('42').hat, 'hood');
+	assert.equal(again.record('43').ach.revives, 100);
+});
+
+test('текст перехода следует выбору и порядку знаков', async () => {
+	const { signNotice } = await import('../public/shared/hats.js');
+	assert.equal(signNotice({}, null), null);
+	assert.equal(signNotice({ revives: 101 }, null), 'Ваша шапка стала знаком: Нимб спасителя');
+	assert.equal(signNotice({ revives: 101, lordDmg: 1e6 }, null), 'Ваши шапки стали знаками: Серп луны, Нимб спасителя');
+});
+
+test('поздняя загрузка записи: достижение в ожидающем забеге не было открыто до выпуска', async () => {
+	const old = JSON.stringify({ schema: 3, uid: '42', migrated: true, ach: { revives: 99 }, hat: null });
+	const store = new ProgressStore({ backend: stub({ [playerKey('42')]: old }), log: quiet });
+	const loading = store.retain('42');
+	store.addRun('42', { ach: { revives: 1 } });
+	await loading;
+	assert.equal(store.record('42').ach.revives, 100);
+	assert.equal(store.takeSignNotice('42'), null);
+});
+
+test('К16: прогресс для старой вкладки не расходует показ, первая миграция учитывает выбранный знак', async () => {
+	const store = new ProgressStore({ backend: stub(), log: quiet });
+	const rec = await store.retain('42');
+	assert.equal(progressMsg(store, rec).signsPending, undefined);
+	store.migrate('42', { ach: { revives: 111, kills: 100123 }, hat: 'hood' });
+	assert.equal(rec.hat, 'hood');
+	for (let i = 0; i < 2; i++) {
+		const msg = progressMsg(store, rec);
+		assert.equal(msg.signsPending, true);
+		assert.equal(msg.signNotice, undefined);
+		assert.equal(rec.signsSeen, false);
+	}
+	assert.equal(store.takeSignNotice('42'), 'Ваша шапка стала знаком: Блуждающая душа');
+	assert.equal(progressMsg(store, rec).signsPending, undefined);
+	assert.equal(store.takeSignNotice('42'), null);
+});
+
+test('К16: первый импорт добавляет старые открытия к снимку до очереди, закрытый знак не надевается', async () => {
+	const old = JSON.stringify({ schema: 3, uid: '42', migrated: false, ach: { revives: 99, lordDmg: 1e6 } });
+	const store = new ProgressStore({ backend: stub({ [playerKey('42')]: old }), log: quiet });
+	const loading = store.retain('42');
+	store.addRun('42', { ach: { revives: 1 } });
+	await loading;
+	const rec = store.migrate('42', { ach: { kills: 100000, revives: 100 }, beforeRun: { kills: 100000, revives: 99 }, hat: 'crown' });
+	assert.equal(rec.hat, null);
+	assert.equal(rec.ach.revives, 100);
+	assert.equal(store.takeSignNotice('42'), 'Ваши шапки стали знаками: Серп луны, Блуждающая душа');
+});
+
+test('К16: накопленный забег уже есть в локальных итогах, выбор на сервере имеет приоритет', async () => {
+	const old = JSON.stringify({ schema: 3, uid: '42', migrated: false, ach: { lordDmg: 1e6 }, hat: 'horns' });
+	const store = new ProgressStore({ backend: stub({ [playerKey('42')]: old }), log: quiet });
+	const loading = store.retain('42');
+	store.addRun('42', { ach: { revives: 1 } });
+	await loading;
+	const beforeRun = { kills: 100000, revives: 99 };
+	const rec = store.migrate('42', { ach: { ...beforeRun, revives: 100 }, beforeRun, hat: 'hood' });
+	assert.equal(rec.hat, 'horns');
+	assert.equal(rec.ach.revives, 100);
+	assert.equal(store.takeSignNotice('42'), 'Ваша шапка стала знаком: Серп луны');
+});
+
+test('К17: открытие в старой вкладке до первого запроса не считается прежней шапкой', async () => {
+	const backend = stub();
+	const store = new ProgressStore({ backend, log: quiet });
+	await store.retain('42');
+	store.migrate('42', { ach: { revives: 99 } });
+	store.addRun('42', { ach: { revives: 1 } });
+	await store.flush();
+	const again = new ProgressStore({ backend, log: quiet });
+	await again.retain('42');
+	assert.equal(again.record('42').ach.revives, 100);
+	assert.equal(again.takeSignNotice('42'), null);
+	assert.equal(JSON.parse(recordJson(again.record('42'))).beforeSignRun, undefined);
 });

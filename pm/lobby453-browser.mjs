@@ -120,7 +120,7 @@ try {
 			await seat.first().click();
 			await shot(A, '03-closeup-other');
 		}
-		// Check frames: hats are out of the lobby (owner, 2026-12-10; #468 open) — every sitting hero in its own headgear at
+		// Check frames: every sitting hero in its own headgear at
 		// ×2, as the place draws it (no hat), then every frame of the sitting sheet.
 		if (viewport.width >= 1000) for (const name of ['04-heroes-native']) {
 			await A.evaluate(async () => {
@@ -135,8 +135,8 @@ try {
 					+ 'align-content:start;gap:2px 4px;padding:8px;grid-template-columns:120px repeat(4,1fr);'
 					+ 'font:15px Georgia;color:#efe3cc';
 				const label = (t) => { const l = document.createElement('div'); l.textContent = t; l.style.alignSelf = 'center'; box.append(l); };
-				const figure = (hero, i, hat, k, note) => {
-					const fig = heroFigure(hero, colors[i], hat, new Map([[hero, k]]));
+				const figure = (hero, i, k, note) => {
+					const fig = heroFigure(hero, colors[i], new Map([[hero, k]]));
 					const cell = document.createElement('div');
 					cell.style.cssText = 'display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:150px';
 					const img = new Image();
@@ -152,7 +152,7 @@ try {
 				Object.keys(HEROES).forEach((hero, i) => {
 					const s = sprites.get('sit_' + hero);
 					label(hero);
-					for (let k = 0; k < (s?.frames ?? 1); k++) figure(hero, i, null, k, `кадр ${k}`);
+					for (let k = 0; k < (s?.frames ?? 1); k++) figure(hero, i, k, `кадр ${k}`);
 				});
 				document.body.append(box);
 			}, {});
