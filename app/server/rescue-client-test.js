@@ -102,3 +102,36 @@ for (const missing of ['break', 'success', 'opening', 'middle']) {
 	assert.equal(sounds.includes('up'), false);
 	assert.equal(hand.revives, missing === 'success' ? 1 : 0);
 }
+
+// A normal banner lasts 2700 ms. Both a fast ordinary revival and a rescue can finish first.
+const { BannerQueue, midnightBanner } = await import('../public/shared/banner-queue.js');
+const main = fs.readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
+const cases = main.slice(main.indexOf("case 'down':"), main.indexOf("case 'relic':", main.indexOf("case 'down':")));
+const notify = new Function('kind', 'arg', 'state', 'ui', 'game', '$', main.match(/const helpSuffix = .*?;/)[0] + 'switch(kind){' + cases + '}');
+for (const up of [['up', 2], ['up', 2, 'rescue', 1, 54]]) {
+	for (const priority of [false, true]) {
+		let now = 0, visible = null;
+		const q = new BannerQueue({ show: text => visible = text, hide: () => visible = null, now: () => now,
+			later: () => 1, cancel() {} });
+		const toasts = [];
+		const ui = { banner: (...args) => q.push(...args), dropBanner: key => q.drop(key), toast: text => toasts.push(text) };
+		game.onEvent = (kind, arg) => notify(kind, arg, { me: 2 }, ui, game, () => ({ children: [] }));
+		if (priority) ui.banner(...midnightBanner(2.4, now));
+		game.effect(['down', 2]);
+		assert.equal(visible, priority ? 'Полночь! Бегите к свету' : 'Вы пали!');
+		now = up.length === 2 ? 1500 : 1800;
+		game.effect(['up', 1]);
+		assert.ok(visible);
+		game.effect(up);
+		assert.deepEqual(toasts, ['Вас подняли!']);
+		assert.equal(visible, priority ? 'Полночь! Бегите к свету' : null);
+		assert.equal(q.queue.length, 0);
+	}
+}
+{
+	const pending = ['Отмашка', 'Мия пал — поднимите его!', 'Ян пал — поднимите его!'];
+	const children = pending.map(textContent => ({ textContent, remove: () => pending.splice(pending.indexOf(textContent), 1) }));
+	const ally = { isDirector: () => false, meta: () => ({ name: 'Мия' }) };
+	notify('up', 2, { me: 1 }, {}, ally, () => ({ children }));
+	assert.deepEqual(pending, ['Отмашка', 'Ян пал — поднимите его!']);
+}
