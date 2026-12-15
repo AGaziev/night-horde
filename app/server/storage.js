@@ -6,7 +6,7 @@
 import { HEROES, DUOS, MODES, ACH_STATS, mergeAchStats, unlockAgg, unlockedHeroes } from '../public/shared/content.js';
 import { sanitizeCosmetic, cosmeticOwned } from '../public/shared/cosmetics.js';
 import { sanitizeHat, hatOwned, signNotice } from '../public/shared/hats.js';
-import { sanitizeOwned, sanitizeWear, emptyWear, wearItem, utcDay, payDay, sanitizeOgDay } from '../public/shared/shop.js';
+import { collection, emptyWear, wearItem, utcDay, payDay, sanitizeOgDay } from '../public/shared/shop.js';
 import { sanitizePity, sanitizeJournal, openBundle, buyBundle, receive, CASES_MAX } from '../public/shared/bundles.js';
 import { applyRun, ensureBoard, swapSlot, sanitizeBudState, emptyBud } from '../public/shared/budniki.js';
 import { veteranGift } from './wallet.js';
@@ -14,7 +14,7 @@ import { veteranGift } from './wallet.js';
 // Player objects. 2 (#138): hat counters and the chosen hat. 3 (#139/#432): the wallet and the Candler's bundles. A server
 // of an older schema drops unknown fields when it saves, so it must not write these objects: it reads a newer schema as
 // read-only (see load) and leaves the player in the browser.
-export const SCHEMA = 3;
+export const SCHEMA = 4; // #427: lifetime facets, preferences and pending circle grants
 export const PAID_KEEP = 32; // last paid runIds: one run pays once, also from the queue after a failed read
 // The weekly board did not change: it stays readable and writable by older servers.
 export const BOARD_SCHEMA = 1;
@@ -68,7 +68,7 @@ export function mergeProgress(a, b) {
 // #432: the bundles (cases, pity, journal) and the weekday board (bud, rest, last, hist, past, seals) live next to the
 // wallet; ogDay is the daily cap of огарки. All of it is additive inside schema 3.
 const emptyBag = () => ({ cases: 0, pity: sanitizePity(null), jr: [], ogDay: null, ...emptyBud() });
-const emptyWallet = () => ({ og: 0, own: [], wear: emptyWear(), paid: [], dly: null, gift: null, ...emptyBag() });
+const emptyWallet = () => ({ og: 0, own: [], fac: {}, pick: {}, wear: emptyWear(), paid: [], dly: null, gift: null, ...emptyBag() });
 // The seed of a portal user's personal tasks.
 export const budSeed = (uid) => `u:${uid}`;
 export const emptyRecord = (uid) => ({ schema: SCHEMA, uid, ach: sanitizeAch({}), duos: [], migrated: false, runs: 0, updatedAt: 0, cos: null, hat: null, signsSeen: false, ...emptyWallet(), gift: 0 });
@@ -100,9 +100,11 @@ export function parseRecord(text, uid) {
 // #139: a record of schema 1 or 2 has no wallet: gift null means «the veteran gift is still due» (load()).
 function parseWallet(raw) {
 	if (raw.schema < 3 || typeof raw.og !== 'number') return emptyWallet();
-	const own = sanitizeOwned(raw.own);
+	const items = collection(raw.schema >= 4 ? raw : { own: raw.own, wear: raw.wear });
 	return {
-		og: intIn(raw.og, 1e9), own, wear: sanitizeWear(raw.wear, own),
+		og: intIn(raw.og, 1e9), ...items,
+		pendingBundle: raw.schema >= 4 && typeof raw.pendingBundle?.id === 'string' && DAY_RE.test(raw.pendingBundle.day) && raw.pendingBundle.content
+			? raw.pendingBundle : undefined,
 		paid: (Array.isArray(raw.paid) ? raw.paid : []).map(runIdOf).filter(Boolean).slice(-PAID_KEEP),
 		dly: typeof raw.dly === 'string' && DAY_RE.test(raw.dly) ? raw.dly : null, gift: intIn(raw.gift, 1e6),
 		cases: intIn(raw.cases, CASES_MAX), pity: sanitizePity(raw.pity), jr: sanitizeJournal(raw.jr), ogDay: sanitizeOgDay(raw.ogDay),
@@ -112,8 +114,8 @@ function parseWallet(raw) {
 
 export const recordJson = (rec) => JSON.stringify({
 	schema: SCHEMA, uid: rec.uid, ach: rec.ach, duos: rec.duos, migrated: rec.migrated, runs: rec.runs, updatedAt: rec.updatedAt, cos: rec.cos ?? null, hat: rec.hat ?? null,
-	signsSeen: rec.signsSeen === true, beforeSignRun: rec.beforeSignRun,
-	og: rec.og ?? 0, own: rec.own ?? [], wear: rec.wear ?? emptyWear(), paid: (rec.paid ?? []).slice(-PAID_KEEP), dly: rec.dly ?? null, gift: rec.gift ?? 0,
+	pendingBundle: rec.pendingBundle, signsSeen: rec.signsSeen === true, beforeSignRun: rec.beforeSignRun,
+	og: rec.og ?? 0, own: rec.own ?? [], fac: rec.fac ?? {}, pick: rec.pick ?? {}, wear: rec.wear ?? emptyWear(), paid: (rec.paid ?? []).slice(-PAID_KEEP), dly: rec.dly ?? null, gift: rec.gift ?? 0,
 	cases: rec.cases ?? 0, pity: rec.pity ?? sanitizePity(null), jr: rec.jr ?? [], ogDay: rec.ogDay ?? null,
 	bud: rec.bud ?? null, rest: rec.rest ?? 0, last: rec.last ?? null, hist: rec.hist ?? [], past: rec.past ?? [], seals: rec.seals ?? 0,
 });
@@ -287,6 +289,11 @@ export class ProgressStore {
 					return null;
 				}
 				p.rec = rec;
+				// Debit and result share one stored snapshot. After a restart there is no live circle timer.
+				if (rec.pendingBundle) {
+					const { content, day, id } = rec.pendingBundle;
+					this.bundleReceive(uid, content, day, null, id);
+				}
 				p.failN = 0;
 				// #139: the first read without a wallet: what the old nights saved up, once (gift stays as the amount).
 				if (rec.gift === null) {
@@ -366,8 +373,8 @@ export class ProgressStore {
 		if (!rec) return { code: 'wait' };
 		const day = utcDay(now);
 		let r;
-		if (msg.t === 'wear') r = wearItem(rec, msg.slot, msg.id ?? null);
-		else if (msg.t === 'open') r = openBundle(rec, day);
+		if (msg.t === 'wear') r = wearItem(rec, msg.slot, msg.id, msg.facet);
+		else if (msg.t === 'open') r = rec.pendingBundle ? { code: 'circle' } : openBundle(rec, day);
 		else if (msg.t === 'buyCase') r = buyBundle(rec);
 		else if (msg.t === 'swap') {
 			ensureBoard(rec, day, budSeed(uid));
@@ -380,28 +387,34 @@ export class ProgressStore {
 	// #432 «Круг у костра»: the bank of a portal user's bundles (server/circle.js).
 	bundleState(uid) {
 		const rec = this.record(uid);
-		return rec ? { own: [...rec.own], pity: { ...rec.pity }, cases: rec.cases } : null;
+		return rec && !rec.pendingBundle ? { own: [...rec.own], fac: { ...rec.fac }, pity: { ...rec.pity }, cases: rec.cases } : null;
 	}
-	bundleOpened(uid) {
+	bundleOpened(uid, content, day, id) {
 		const rec = this.record(uid);
-		if (!rec || !(rec.cases > 0)) return false;
+		if (!rec || rec.pendingBundle || !(rec.cases > 0)) return false;
+		if (id) rec.pendingBundle = { id, day, content };
 		rec.cases -= 1;
 		this.touch(rec, playerKey(uid));
 		return true;
 	}
 	// What the circle gave survives a record that is not in memory now (the player left, a failed read): it waits in the
 	// same queue as огарки of a run, keeps the slot alive and is applied once after the read.
-	bundleReceive(uid, content, day, by = null) {
+	bundleReceive(uid, content, day, by = null, id = null) {
 		if (!this.enabled || !bitrixUid(uid)) return false;
 		const rec = this.record(uid);
 		if (!rec) {
 			const p = this.slot(uid);
 			p.pays ??= [];
-			if (p.pays.length < 50) p.pays.push({ bundle: { content, day, by } });
+			if (p.pays.length < 50) p.pays.push({ bundle: { content, day, by, id } });
 			if (!p.loading && !p.failN) this.load(uid).then((r) => r && this.onLoaded?.(uid, r));
 			return null;
 		}
-		receive(rec, content, day, by);
+		if (id || rec.pendingBundle) {
+			if (!id || id !== rec.pendingBundle?.id) return false;
+			({ content, day } = rec.pendingBundle);
+		}
+		if (!receive(rec, content, day, by)) return false;
+		delete rec.pendingBundle;
 		this.touch(rec, playerKey(uid));
 		return true;
 	}
@@ -426,8 +439,8 @@ export class ProgressStore {
 	applyPay(uid, pay) {
 		const rec = this.record(uid);
 		if (pay?.bundle) {
-			receive(rec, pay.bundle.content, pay.bundle.day, pay.bundle.by ?? null);
-			this.touch(rec, playerKey(uid));
+			const { content, day, by, id } = pay.bundle;
+			this.bundleReceive(uid, content, day, by, id);
 			return null;
 		}
 		const id = runIdOf(pay?.runId);
@@ -679,7 +692,7 @@ export function progressMsg(store, rec, now = Date.now()) {
 	const day = utcDay(now);
 	const msg = {
 		t: 'prog', board: store.enabled, srv: !!rec,
-		...(rec ? { ach: rec.ach, duos: rec.duos, mig: rec.migrated, cos: rec.cos ?? null, hat: rec.hat ?? null, og: rec.og ?? 0, own: rec.own ?? [], wear: rec.wear ?? emptyWear(), dly: rec.dly ?? null, day, ...bagMsg(rec, day) } : {}),
+		...(rec ? { ach: rec.ach, duos: rec.duos, mig: rec.migrated, cos: rec.cos ?? null, hat: rec.hat ?? null, og: rec.og ?? 0, own: rec.own ?? [], fac: rec.fac ?? {}, pick: rec.pick ?? {}, wear: rec.wear ?? emptyWear(), dly: rec.dly ?? null, day, ...bagMsg(rec, day) } : {}),
 	};
 	if (rec?.migrated && !rec.signsSeen) msg.signsPending = true;
 	if (rec?.giftNew) {

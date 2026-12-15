@@ -790,6 +790,7 @@ export class Room {
 			}
 			case 'wear':
 				// #139: title, sign and plate from «Лавка Свечника»; a portal user's purchases are checked by the server before this.
+				if (this.state !== 'lobby' && this.state !== 'over') break;
 				m.wear = sanitizeWear(msg.wear);
 				if (this.state === 'lobby') this.sendLobby();
 				break;

@@ -6,8 +6,10 @@
 // The bank holds the bundles: for a portal user the server record (storage.js), for a guest what the browser sent with
 // `put` (own, pity, cases — the same trust as the guest's hero list). Bundles leave the stack only when the circle opens:
 // laying one and taking it back, or a start of the run, costs nothing.
-import { rollBundle, RARITY } from '../public/shared/bundles.js';
-import { shopItem, utcDay } from '../public/shared/shop.js';
+import { randomUUID } from 'node:crypto';
+import { facetName } from '../public/shared/ogranka.js';
+import { rollBundle, RARITY, sanitizePity } from '../public/shared/bundles.js';
+import { shopItem, utcDay, collection } from '../public/shared/shop.js';
 
 export const CIRCLE = Object.freeze({
 	revealSec: 2.2, // the opening plays on the clients; then everyone gets their own and the chat line goes out
@@ -63,7 +65,8 @@ export class Circle {
 		if (this.open) return 'Круг уже вскрыт';
 		if (this.laid.has(pid)) return null;
 		if (this.laid.size >= CIRCLE.max) return 'У костра нет места';
-		const guest = member.uid ? null : guestState(msg);
+		const guest = member.uid && this.bank?.portal?.(member) !== false ? null : guestState(msg);
+		if (this.bank?.busy?.(member)) return 'Свёрток уже у костра';
 		const have = this.bank?.cases(member, guest) ?? 0;
 		if (!(have > 0)) return 'Свёртков нет — их дают будники';
 		this.laid.set(pid, { pid, name: member.name, guest, treat: false });
@@ -81,14 +84,14 @@ export class Circle {
 	openCircle(pid) {
 		if (this.open || !this.laid.size) return null;
 		const day = utcDay(this.now());
-		const bundles = [];
+		const id = randomUUID(), bundles = [];
 		for (const l of this.laid.values()) {
 			const m = this.room.members.get(l.pid);
 			if (!m) continue;
 			const w = this.bank?.state(m, l.guest);
 			if (!w || !(w.cases > 0)) continue;
 			const content = rollBundle(w);
-			this.bank.opened(m, content, day);
+			if (this.bank.opened(m, content, day, id) === false) continue;
 			bundles.push({ pid: l.pid, name: l.name, content, treat: l.treat, who: { pid: m.pid ?? l.pid, uid: m.uid ?? null, name: m.name } });
 		}
 		this.laid.clear();
@@ -96,7 +99,7 @@ export class Circle {
 			this.send();
 			return 'Свёртков нет — их дают будники';
 		}
-		this.open = { id: `${day}:${this.now()}`, bundles, day, opener: pid, endsAt: this.now() + CIRCLE.revealSec * 1000 };
+		this.open = { id, bundles, day, opener: pid, endsAt: this.now() + CIRCLE.revealSec * 1000 };
 		this.open.timer = this.timers.set(() => this.finish(), CIRCLE.revealSec * 1000);
 		this.send();
 		return null;
@@ -109,10 +112,10 @@ export class Circle {
 		if (!o) return;
 		this.timers.clear(o.timer);
 		this.open = null;
-		for (const b of o.bundles) this.bank?.receive(this.room.members.get(b.pid) ?? b.who, b.content, o.day, null);
+		for (const b of o.bundles) this.bank?.receive(this.room.members.get(b.pid) ?? b.who, b.content, o.day, null, o.id);
 		const line = circleChatLine(o.bundles);
 		if (line) {
-			const message = this.room.chat?.system?.(line);
+			const message = this.room.chat?.system?.(line, true);
 			if (message) this.room.broadcast({ t: 'chat', code: this.room.code, m: message });
 		}
 		this.send();
@@ -136,7 +139,8 @@ export class Circle {
 function guestState(msg) {
 	const g = msg?.w;
 	if (!g || typeof g !== 'object') return { own: [], pity: null, cases: 0 };
-	return { own: Array.isArray(g.own) ? g.own.slice(0, 200) : [], pity: g.pity ?? null, cases: Math.max(0, Math.min(999, Math.floor(+g.cases || 0))) };
+	const { own, fac } = collection(g);
+	return { own, fac, pity: sanitizePity(g.pity), cases: Math.max(0, Math.min(999, Math.floor(+g.cases || 0))) };
 }
 
 // «🕯 Круг у костра (3): Пламя «Сова» — Вера · Звезда «Ворон» — Алан» — who got what, things of Свеча or better.
@@ -146,7 +150,7 @@ export function circleChatLine(bundles) {
 	for (const b of bundles) {
 		if (!b.content.id || !ANNOUNCE.has(b.content.r)) continue;
 		const it = shopItem(b.content.id);
-		parts.push(`${RARITY[b.content.r].name} «${it.name}» — ${b.name}`);
+		parts.push(`${RARITY[b.content.r].name} «${it.name}${b.content.facet ? ' · ' + facetName(b.content.facet) : ''}» — ${b.name}`);
 	}
 	return parts.length ? `🕯 Круг у костра (${bundles.length}): ${parts.join(' · ')}` : null;
 }

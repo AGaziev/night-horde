@@ -33,7 +33,7 @@ export function setupChat({ net, decorate = null, onChange = () => {}, newCid = 
 			const name = el('span', '', m.name);
 			author.textContent = '';
 			author.append(name);
-			decorate(name, { sign: m.sign, title: m.title });
+			decorate(name, { sign: m.sign, title: m.title, facets: m.facets });
 		}
 		li.append(author, el('span', 'chat-text', m.text));
 		if (m.state === 'pending') li.append(el('span', 'chat-note', 'отправка…'));

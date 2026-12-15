@@ -28,6 +28,9 @@ export class Chat {
 		const message = { id: this.nextId++, pid, name, text, at: now, cid };
 		if (wear?.sign) message.sign = wear.sign;
 		if (wear?.title) message.title = wear.title;
+		for (const slot of ['sign', 'title']) {
+			if (message[slot] && wear.facets?.[slot]) (message.facets ??= {})[slot] = wear.facets[slot];
+		}
 		this.log.push(message);
 		if (this.log.length > CHAT.history) this.log.splice(0, this.log.length - CHAT.history);
 		let seen = this.seen.get(pid);
@@ -38,8 +41,9 @@ export class Chat {
 	}
 
 	// #138: a line from the game itself (pid 0, no rate limit): opened hats on the results.
-	system(value) {
-		const text = sanitizeChatText(value);
+	system(value, circle = false) {
+		// Only the server-generated line with up to eight named rewards can exceed the user limit.
+		const text = sanitizeChatText(value, circle ? 800 : CHAT.textMax);
 		if (!text) return null;
 		const message = { id: this.nextId++, pid: 0, name: 'Ночь', text, at: this.now(), cid: null, sys: true };
 		this.log.push(message);

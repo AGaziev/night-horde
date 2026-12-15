@@ -186,26 +186,37 @@ function budView(rec, r) {
 
 // #432 «Круг у костра»: the bank of bundles for a room's circle. A portal user's bundles are the server record's; a
 // guest's state comes with `put`, and what happens to it goes back to that browser as `bundle` messages.
+function reserved(uid) {
+	for (const session of sessions.values()) {
+		if (session.uid === uid && hub.players.get(session.pid)?.room?.circle?.laid.has(session.pid)) return true;
+	}
+	return false;
+}
 const bundleBank = {
+	portal: m => !!m.uid && store.enabled,
+	busy(m) {
+		return this.portal(m) ? reserved(m.uid) || !!store.record(m.uid)?.pendingBundle
+			: !!byPid.get(m.pid)?.bundleQueue?.length;
+	},
 	cases(m, guest) {
 		if (m.uid && store.enabled) return store.record(m.uid)?.cases ?? 0;
 		return guest?.cases ?? 0;
 	},
 	state(m, guest) {
 		if (m.uid && store.enabled) return store.bundleState(m.uid);
-		return guest ? { own: guest.own, pity: guest.pity, cases: guest.cases } : null;
+		return guest ? { own: guest.own, fac: guest.fac, pity: guest.pity, cases: guest.cases } : null;
 	},
-	opened(m, content, day) {
+	opened(m, content, day, id) {
 		if (m.uid && store.enabled) {
-			store.bundleOpened(m.uid);
+			if (!store.bundleOpened(m.uid, content, day, id)) return false;
 			queueMicrotask(() => sendProgress(m.uid));
-		} else toGuest(m.pid, { t: 'bundle', op: 'opened' });
+		} else toGuest(m.pid, { t: 'bundle', op: 'opened', id });
 	},
-	receive(m, content, day, by) {
+	receive(m, content, day, by, id) {
 		if (m.uid && store.enabled) {
-			store.bundleReceive(m.uid, content, day, by);
+			store.bundleReceive(m.uid, content, day, by, id);
 			queueMicrotask(() => sendProgress(m.uid));
-		} else toGuest(m.pid, { t: 'bundle', op: 'got', content, day, by });
+		} else toGuest(m.pid, { t: 'bundle', op: 'got', id, content, day, by });
 	},
 };
 // A guest's bundle lives in their browser: what the circle did to it waits in the session while the connection is
@@ -213,8 +224,9 @@ const bundleBank = {
 function toGuest(pid, msg) {
 	const s = byPid.get(pid);
 	if (!s) return;
-	if (s.conn) s.conn.send(JSON.stringify(msg), false);
-	else if ((s.bundleQueue ??= []).length < 20) s.bundleQueue.push(msg);
+	// One outstanding opening per session. A socket write is not a storage acknowledgement.
+	(s.bundleQueue ??= []).push(msg);
+	if (clientProto.get(pid) === PROTO) s.conn?.send(JSON.stringify(msg), false);
 }
 hub.bundles = bundleBank;
 
@@ -262,7 +274,7 @@ function attach(s, conn, proto) {
 	hub.setOffline(s.pid, false);
 	hub.welcome(s.pid);
 	conn.send(JSON.stringify(progressMsg(store, s.uid ? store.record(s.uid) : null)), false);
-	for (const msg of s.bundleQueue?.splice(0) ?? []) conn.send(JSON.stringify(msg), false);
+	if (proto === PROTO) for (const msg of s.bundleQueue ?? []) conn.send(JSON.stringify(msg), false);
 	if (proto !== PROTO) conn.send(JSON.stringify({ t: 'err', msg: 'Игра обновилась — обновите страницу (F5), чтобы играть дальше' }), false);
 }
 
@@ -345,10 +357,9 @@ const SHOP_MSGS = new Set(['wear', 'open', 'buyCase', 'swap']);
 function serverWallet(s, msg) {
 	const rec = s.uid && store.record(s.uid);
 	if (SHOP_MSGS.has(msg.t)) {
-		if (!rec) return msg.t === 'wear' ? msg : null;
-		const room = hub.players.get(s.pid)?.room;
-		const r = hub.inRun(s.pid) && msg.t !== 'wear' ? { code: 'run' }
-			: msg.t === 'open' && room?.circle?.laid.has(s.pid) ? { code: 'circle' }
+		if (!rec && !(s.uid && store.enabled)) return msg.t === 'wear' && !hub.inRun(s.pid) ? msg : null;
+		const r = !rec ? { code: 'wait' } : hub.inRun(s.pid) ? { code: 'run' }
+			: msg.t === 'open' && reserved(s.uid) ? { code: 'circle' }
 			: store.shop(s.uid, msg);
 		if (!r.ok) {
 			s.conn?.send(JSON.stringify({ t: 'err', msg: shopError(r.code, r.need), shop: r.code }), false);
@@ -358,9 +369,15 @@ function serverWallet(s, msg) {
 		// The roll is the server's: the client plays the opening of exactly this content.
 		if (msg.t === 'open') s.conn?.send(JSON.stringify({ t: 'opened', content: r.content }), false);
 		sendProgress(s.uid);
-		return msg.t === 'wear' ? { t: 'wear', wear: rec.wear } : null;
+		if (msg.t === 'wear') {
+			for (const peer of sessions.values()) {
+				if (peer.uid === s.uid && !hub.inRun(peer.pid)) hub.handle(peer.pid, { t: 'wear', wear: rec.wear });
+			}
+			s.conn?.send(JSON.stringify({ t: 'worn' }), false);
+		}
+		return null;
 	}
-	return rec ? { ...msg, wear: rec.wear } : msg;
+	return s.uid && store.enabled ? { ...msg, wear: rec?.wear ?? null } : msg;
 }
 
 // #138: the hat, like the look (rules in storage.js hatMsg); a room also gets the totals of mid-run hat openings.
@@ -387,6 +404,16 @@ function dispatch(s, msg) {
 		if ((clientProto.get(s.pid) ?? 0) < PROTO && ((current?.daily && msg.t !== 'leave') || joining?.dailySelected || joining?.daily)) {
 			s.conn?.send(JSON.stringify({ t: 'err', msg: 'Обновите страницу, чтобы участвовать в испытании дня' }), false);
 			return;
+		}
+		if (SHOP_MSGS.has(msg.t) || msg.t === 'circle' || msg.t === 'bundleAck') {
+			if (clientProto.get(s.pid) !== PROTO) {
+				s.conn?.send(JSON.stringify({ t: 'err', shop: 'version', msg: 'Обновите страницу для доступа к Лавке' }), false);
+				return;
+			}
+			if (msg.t === 'bundleAck') {
+				s.bundleQueue = s.bundleQueue?.filter(m => m.id !== msg.id || m.op !== msg.op);
+				return;
+			}
 		}
 		if (handleProgress(s, msg)) return;
 		if (msg.t === 'heroes' || msg.t === 'create' || msg.t === 'join') {

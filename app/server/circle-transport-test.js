@@ -88,7 +88,10 @@ Server.prototype.listen = function (...args) {
 	assert.equal(gotA.by, null);
 	assert.deepEqual(gotA.content, opening.bundles[own].content);
 	await wait(200);
-	assert.equal(a.messages.filter((m) => m.t === 'bundle').length, 1, 'once, no duplicate and no second `opened`');
+	assert.deepEqual(a.messages.filter(m => m.t === 'bundle').map(m => [m.op, m.id]), [['opened', opening.id], ['got', opening.id]]);
+	for (const op of ['opened', 'got']) a.send({ t: 'bundleAck', op, id: opening.id });
+	a.send({ t: 'chat', text: 'ok', cid: 'ack-0427' });
+	await a.until(m => m.t === 'chat' && m.m?.cid === 'ack-0427');
 	// A second reconnect brings nothing again.
 	const again = await connection(sidA);
 	await again.until((m) => m.t === 'welcome');
