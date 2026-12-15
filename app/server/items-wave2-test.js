@@ -178,6 +178,38 @@ test('full belt: a swap card drops the old item, an ally picks it up, the owner 
 	assert.deepEqual(r.runLog.p.get(1).relicSwaps?.map(([, d, t]) => [d, t]), [['smoke', 'salt']]);
 });
 
+for (const spent of [false, true]) test(`gifted totem: recipient's final build and results after resync (spent=${spent})`, () => {
+	const r = room(['ranger', 'witch']);
+	const [a, b] = r.heroes.values();
+	give(r, a, 'totem', 'horn');
+	assert.ok(r.takeRelic(a, 'ward', 'totem'));
+	r.updateRelicDrops();
+	assert.ok(b.relics.has('totem'));
+	if (spent) r.hurtPlayer(b, 1e6, 'boss');
+	r.resync(b.pid);
+	assert.equal(b.relics.has('totem'), !spent);
+	r.finish(false);
+	const [sender, recipient] = r.lastLog.team;
+	assert.deepEqual(sender.build.relics, ['totem', 'horn', 'ward']);
+	assert.deepEqual(sender.relicGifts, [[400, 'totem', b.pid]]);
+	assert.equal(recipient.saves.length, spent ? 1 : 0);
+	assert.deepEqual(recipient.build.relics, ['totem']);
+	const player = r.overMsg.card.players.find((p) => p.pid === b.pid);
+	assert.deepEqual(player.items.map(([, name]) => name), [RELICS.totem.name]);
+});
+
+test('a returned totem appears only once in the original holder’s build', () => {
+	const r = room(['ranger', 'witch']);
+	const [a, b] = r.heroes.values();
+	give(r, a, 'totem');
+	r.removeRelic(a, 'totem', true);
+	r.updateRelicDrops();
+	r.removeRelic(b, 'totem', true);
+	r.updateRelicDrops();
+	assert.ok(a.relics.has('totem'));
+	assert.deepEqual(r.runLog.build(r, false).team.map((p) => p.build.relics), [['totem'], ['totem']]);
+});
+
 test('a dropped totem goes only to a hero who never spent one; a drop expires', () => {
 	const r = room(['ranger', 'knight']);
 	const [a, b] = r.heroes.values();
