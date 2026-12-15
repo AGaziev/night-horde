@@ -196,6 +196,71 @@ test('гость: испытание дня платит раз в сутки UT
 	assert.equal(shop.day(), '2026-12-11');
 });
 
+test('welcome → over → prog: F5 портала не меняет кошелёк гостя и маркер его забега', async () => {
+	const { setupShop } = await load();
+	const store = memStore({ 'nh.gid': 'g:test' });
+	const connect = (portal) => setupShop({ net: { portal }, store, now: () => MON, doc: setupDom().doc, win });
+	const guest = { runId: 'A', daily: true, stats: [{ pid: 7, og: { n: 11, lines: [] }, bf: huge }] };
+	const first = connect(false).over(guest, 7);
+	assert.equal(first.balance, 11);
+	assert.equal(first.bud.cases, 1);
+	const saved = new Map(store.m);
+	store.set = (key) => assert.fail('unexpected write: ' + key);
+	for (const bal of [36, 0]) {
+		const og = { n: bal, bal, lines: [{ k: 'life', v: bal }] };
+		const bud = { done: [1], cases: 0 };
+		const msg = { runId: 'B', stats: [{ pid: 7, og, bud, bf: huge }] };
+		const shop = connect(true);
+		for (let i = 0; i < 2; i++) {
+			assert.deepEqual(shop.over(msg, 7), { og, balance: bal, bud });
+			assert.deepEqual(store.m, saved);
+		}
+		shop.prog({ board: true, srv: true, og: bal });
+		assert.equal(shop.wallet().og, bal);
+		assert.equal(shop.over(msg, 7).balance, bal);
+		assert.deepEqual(store.m, saved);
+	}
+	assert.deepEqual(connect(false).over(guest, 7), first);
+	assert.deepEqual(store.m, saved);
+});
+
+test('портал без bal: задержка чтения прогресса не превращает игрока в гостя', async () => {
+	const { setupShop } = await load();
+	const store = memStore();
+	const shop = setupShop({ net: { portal: true }, store, now: () => MON, doc: setupDom().doc, win });
+	const msg = { runId: 'r', stats: [{ pid: 7, og: { n: 12, lines: [] }, bf: huge }] };
+	assert.equal(shop.over(msg, 7).balance, null);
+	shop.prog({ board: true, srv: false });
+	assert.equal(shop.over(msg, 7).balance, null);
+	shop.prog({ board: true, srv: true, og: 42 });
+	assert.equal(shop.wallet().og, 42);
+	assert.equal(store.m.size, 0);
+});
+
+test('портал с отключённым хранилищем: локальная выплата один раз при обоих порядках сообщений', async () => {
+	const { setupShop, renderOgBlock } = await load();
+	for (const early of [false, true]) {
+		const store = memStore();
+		const { doc } = setupDom();
+		const shop = setupShop({ net: { portal: true }, store, now: () => MON, doc, win });
+		const msg = { runId: 'r', stats: [{ pid: 7, og: { n: 12, lines: [] }, bf: huge }] };
+		const prog = { board: false, srv: false };
+		if (!early) shop.prog(prog);
+		const view = shop.over(msg, 7);
+		const root = new Node('section');
+		renderOgBlock(root, view.og, { ...view, day: shop.day(), win, doc, timers: fakeTimers() });
+		if (early) {
+			shop.over(msg, 7); // reconnect again before the wallet decision
+			shop.prog(prog);
+		}
+		assert.match(root.textContent, /Всего: 12/);
+		assert.ok(cls(root, 'bud-res'));
+		assert.equal(shop.wallet().og, 12);
+		assert.equal(shop.over(msg, 7).balance, 12);
+		assert.equal(shop.wallet().cases, 1);
+	}
+});
+
 test('игрок портала: состояние с сервера, вскрытие и покупка шлют только команду, подарок ветерану', async () => {
 	const { setupShop } = await load();
 	const { doc, byId } = setupDom();
