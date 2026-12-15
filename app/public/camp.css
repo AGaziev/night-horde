@@ -769,7 +769,8 @@
 	#screen-lobby.camp .camp-icon, #screen-lobby.camp .camp-conds-row, #screen-lobby.camp .camp-wallet { padding: 0 4px; font-size: 18px; }
 	#screen-lobby.camp .camp-conds-row { gap: 8px; }
 	#screen-lobby.camp .camp-wallet { font-size: 20px; }
-	#screen-lobby.camp .lobby-settings { top: 96px; left: 8px; width: calc(100% - 16px); max-height: calc(100dvh - 180px); }
+	/* Let the last setting scroll above the sticky hero bar (z-index: 40). */
+	#screen-lobby.camp .lobby-settings { z-index: 41; top: 96px; left: 8px; width: calc(100% - 16px); max-height: calc(100dvh - 180px); }
 
 	#screen-lobby.camp .camp-stage { position: relative; left: auto; top: auto; width: auto; height: auto; zoom: 1; pointer-events: auto; }
 	#screen-lobby.camp .camp-scene { position: relative; inset: auto; padding-bottom: 44px; }
