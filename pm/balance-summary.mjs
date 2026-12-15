@@ -17,7 +17,10 @@ function slotWeapons(p, t) {
 		if (x[2] !== 'pick') continue;
 		if (x[4] === 'weapon') w.add(x[3]);
 		else if (x[4] === 'duo') { for (const part of DUOS[x[3]].parts) w.delete(part); w.add(x[3]); }
-		else if (x[4] === 'evo') { w.delete(EVOS[x[3]].from); w.add(x[3]); }
+		else if (x[4] === 'evo') {
+			// Since #151, Ward and Lantern evolve in the belt. Older logs have them in weapon slots.
+			if (w.delete(EVOS[x[3]].from)) w.add(x[3]);
+		}
 		else if (x[4] === 'imprint') w.delete(imprintDonor(x[3]));
 	}
 	return w;
