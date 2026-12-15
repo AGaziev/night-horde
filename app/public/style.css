@@ -100,9 +100,51 @@ button, input { font: inherit; color: inherit; }
 	z-index: 10;
 }
 .screen-dim { background: rgba(5, 6, 10, 0.72); backdrop-filter: blur(3px); }
-/* #9: below the level-up panel (z-index 8), which shows the catch-up cards over it. */
-.screen-late { z-index: 7; background: var(--bg); padding-bottom: 50dvh; }
-.late-panel { margin: 0; padding: 18px 20px; }
+/* #9: the draft has no combat HUD. Let the summary and cards scroll separately
+   and keep the exit in its own row, even when the next offer is taller. */
+body:has(#screen-late:not([hidden])) {
+	display: flex;
+	flex-direction: column;
+	padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+		calc(52px + max(8px, env(safe-area-inset-bottom))) max(8px, env(safe-area-inset-left));
+}
+.screen-late {
+	position: relative;
+	flex: 1;
+	padding: 0;
+	margin-bottom: 8px;
+	z-index: 7;
+}
+.screen-late::before { content: ''; position: fixed; inset: 0; background: var(--bg); z-index: -1; }
+.screen-late .late-panel { max-height: 100%; overflow-y: auto; padding: 12px 16px; }
+.late-panel p { margin: 4px 0; }
+@media (max-height: 500px) {
+	.screen-late .late-panel { padding: 6px 12px; font-size: 0.88rem; }
+	.late-panel .late-title { font-size: 1rem; margin-bottom: 2px; }
+}
+#screen-late:not([hidden]) + #levelup {
+	position: relative;
+	inset: auto;
+	transform: none;
+	animation: none;
+	align-self: center;
+	flex: none;
+	width: min(760px, 100%);
+	max-height: 65%;
+}
+/* No dash column in the draft: short phones can keep the card names in view. */
+@media (min-width: 520px) and (max-width: 760px) and (max-height: 500px) {
+	#screen-late:not([hidden]) + #levelup .levelup-actions { flex: none; margin: 0; }
+	#screen-late:not([hidden]) + #levelup .levelup-actions .btn { flex: none; }
+	#screen-late:not([hidden]) + #levelup .card { padding-top: 6px; }
+}
+#late-leave {
+	position: fixed;
+	inset: auto 0 max(8px, env(safe-area-inset-bottom));
+	margin-inline: auto;
+	width: fit-content;
+	min-height: 44px;
+}
 .late-title { margin: 0 0 6px; font-size: 1.3rem; color: var(--accent); }
 .late-info { margin: 0 0 4px; font-weight: 700; }
 .late-players { list-style: none; margin: 10px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; }
