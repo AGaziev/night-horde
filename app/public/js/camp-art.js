@@ -29,7 +29,10 @@ export function sheetVars(name, entry, frameUrls) {
 		out[`--ui-${name.replace(/_/g, '-')}`] = `url("${frameUrls[0]}")`;
 		return out;
 	}
-	if (!Array.isArray(entry.slice) || entry.slice.length !== 4) return out;
+	if (!Array.isArray(entry.slice) || entry.slice.length !== 4) {
+		frameUrls.forEach((url, k) => { out[`--ui-${short}-${k}`] = `url("${url}")`; });
+		return out;
+	}
 	const [t, r, b, l] = entry.slice.map((n) => Math.max(0, n | 0));
 	const bw = [t, r, b, l].map((n) => `${n * UI_SCALE}px`).join(' ');
 	out[`--ui-${short}-bw`] = bw;

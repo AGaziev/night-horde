@@ -245,7 +245,10 @@ export class Net {
 			this.onSnapshot(msg);
 			return;
 		}
-		if (msg.t === 'welcome' && msg.v !== PROTO && this.reloadForUpdate()) return;
+		if (msg.t === 'welcome') {
+			this.incompatible = msg.v !== PROTO;
+			if (this.incompatible && this.reloadForUpdate()) return;
+		}
 		if (msg.t === 'pong') {
 			if (typeof msg.c === 'number') this.ping = Math.round(performance.now() - msg.c);
 			this.awaitingPong = false;
@@ -285,6 +288,10 @@ export class Net {
 	}
 
 	send(msg) {
+		if (this.incompatible && ['circle','wear','bundleAck','open','buyCase','swap'].includes(msg.t)) {
+			this.emit('err', { shop: 'version', msg: 'Обновите страницу для доступа к Лавке' });
+			return;
+		}
 		if (!this.connected) return;
 		if (this.transport === 'WS' && this.ws && this.ws.readyState === 1) {
 			this.ws.send(JSON.stringify(msg));

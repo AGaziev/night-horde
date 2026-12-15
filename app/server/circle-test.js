@@ -225,3 +225,35 @@ test('будник «подними стартовое оружие»: уров�
 	assert.equal(run(3, 'evo'), 3, 'III stays III: no level is invented');
 	assert.equal(run(4, 'duo'), 4, 'the part of a duo keeps its level');
 });
+
+test('К9, К15: длинная строка Круга, прежние реплики сохраняют свой вид', async () => {
+	const { Chat } = await import('./chat.js');
+	const chat = new Chat();
+	const line = circleChatLine(Array.from({ length: 8 }, (_, i) => ({
+		name: 'Я'.repeat(19) + i, content: { id: 'w_knife_office', facet: 'dawn', r: 'star' },
+	})));
+	const m = chat.system(line, true);
+	assert.equal(m.text, line);
+	assert.match(m.text, /Канцелярские ножи · Рассветная» — Я{19}7$/);
+	const wear = { title: 't_master', sign: 's_owl', plate: 'p_iron', facets: { title: 'blued', sign: 'copper', plate: 'lunar' } };
+	const first = chat.accept(1, 'Алан', line, 'test-cid-1', wear).message;
+	wear.facets.sign = 'dawn';
+	assert.equal([...first.text].length, 200);
+	assert.deepEqual(first.facets, { sign: 'copper', title: 'blued' });
+	assert.equal(chat.accept(1, 'Алан', 'тест', 'test-cid-1', wear).message, first);
+	assert.equal(chat.accept(1, 'Алан', 'тест', 'test-cid-2', wear).message.facets.sign, 'dawn');
+});
+
+test('К15: 50 длинных строк Круга с именами UTF-8 восстанавливаются по порядку', () => {
+	const wire = [];
+	const r = new Room('CHAT', (_, msg) => wire.push(msg));
+	const line = circleChatLine(Array.from({ length: 8 }, () => ({
+		name: '名'.repeat(20), content: { id: 'w_knife_office', facet: 'dawn', r: 'star' },
+	})));
+	for (let i = 0; i < 50; i++) r.chat.system(line, true);
+	r.sendChat(1);
+	assert.deepEqual(wire.map(m => m.part), [1, 2]);
+	assert.equal(wire[0].series, wire[1].series);
+	assert.ok(wire.every(m => Buffer.byteLength(JSON.stringify(m)) <= 60 * 1024));
+	assert.deepEqual(wire.flatMap(m => m.log), r.chat.snapshot());
+});

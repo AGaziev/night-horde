@@ -4,9 +4,11 @@
 // (prog); a guest's lives in this browser (nh.og) with the same rules (shared/bundles.js, shared/budniki.js).
 // Interface layer only: bundles, seals, tablets, the candle and signs are Codex pixel art from the atlases.
 import {
-	SHOP_ITEMS, SHOP_SLOTS, SLOT_NAMES, shopItem, sanitizeOwned, sanitizeWear, emptyWear, utcDay, ogWord, wearItem,
+	SHOP_ITEMS, SHOP_SLOTS, SLOT_NAMES, shopItem, collection, sanitizeWear, emptyWear, utcDay, ogWord, wearItem,
 	shopError, payDay, sanitizeOgDay, OG_DAY_CAP,
 } from '/shared/shop.js';
+import { facetBit, facetName } from '/shared/ogranka.js';
+import { artwork, gem, plateArt, accent } from './ogranka.js';
 import { SHOP_BOARD_FILE, shopCellStyle } from '/shared/shop-atlas.js';
 import { bundleCellStyle } from '/shared/bundles-atlas.js';
 import {
@@ -19,7 +21,7 @@ import {
 
 const CONFIRM_MS = 3000;
 const TABS = [['counter', 'Прилавок'], ['shelf', 'Полка'], ['journal', 'Журнал']];
-const WHERE = { title: 'лобби · чат · итоги', sign: 'лобби · чат · итоги', plate: 'лобби · итоги' };
+const WHERE = { title: 'лобби · чат · итоги', sign: 'лобби · чат · итоги', plate: 'лобби · итоги', weapon: 'лобби · бой' };
 const DOW = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
 const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
 
@@ -62,18 +64,18 @@ export function decorateName(nameEl, wear, line = null, doc = document) {
 	const w = sanitizeWear(wear);
 	const sign = shopItem(w.sign), title = shopItem(w.title), plate = shopItem(w.plate);
 	if (sign) {
-		const ico = shopIcon(sign.cell, 16, doc);
-		ico.title = 'Знак: ' + sign.name;
+		const ico = artwork(doc, sign, w.facets?.sign, 16);
+		ico.title = 'Знак Лавки · ' + ico.title;
 		nameEl.before(ico);
 	}
 	if (title) {
 		const t = mk(doc, 'span', 'shop-title' + (title.legend ? ' legend' : ''), title.name);
 		t.title = 'Прозвище из свёртка Свечника';
+		accent(t, w.facets?.title, doc);
 		nameEl.after(t);
 	}
 	if (line && plate) {
-		line.classList.add('shop-plate', 'plate-' + plate.id);
-		line.title = 'Табличка: ' + plate.name;
+		plateArt(line, plate, w.facets?.plate);
 	}
 }
 
@@ -96,18 +98,18 @@ export function dayTitle(day) {
 }
 
 // How a thing of a bundle looks: a sign as itself, a nickname or a plate on a line with the player's name.
-export function itemPreview(it, name, doc = document, size = 32) {
+export function itemPreview(it, name, doc = document, size = 32, facet) {
 	const box = mk(doc, 'div', 'shop-prev');
 	if (!it) return box;
-	if (it.slot === 'sign') {
-		box.append(shopIcon(it.cell, size, doc));
+	if (it.slot === 'sign' || it.slot === 'weapon') {
+		box.append(artwork(doc, it, facet, size));
 		return box;
 	}
 	const line = mk(doc, 'div', 'shop-line');
 	const n = mk(doc, 'span', 'shop-line-name', name || 'Вы');
 	line.append(n);
 	box.append(line);
-	decorateName(n, { [it.slot]: it.id }, line, doc);
+	decorateName(n, { [it.slot]: it.id, facets: { [it.slot]: facet } }, line, doc);
 	return box;
 }
 
@@ -314,7 +316,7 @@ export function rulesTip(doc, key, label, text) {
 // The opening scene: one bundle (alone) or the circle's bundles. Each bundle opens at once into its rarity — no drum,
 // no slow-down before a rare one (calm.md rule 6); prefers-reduced-motion shows the result at once.
 // bundles: [{name, content: {r, id|og}, mine}]; name — the owner, shown over the bundle in the circle.
-export function renderScene(root, { title, bundles, getName = () => '', onClose = null, sound = null, win = window, doc = document, timers = { set: (fn, ms) => setTimeout(fn, ms) }, now = () => Date.now() }) {
+export function renderScene(root, { title, bundles, elapsed = 0, getName = () => '', onClose = null, sound = null, win = window, doc = document, timers = { set: (fn, ms) => setTimeout(fn, ms) }, now = () => Date.now() }) {
 	root.replaceChildren();
 	root.hidden = false;
 	root.classList.remove('shake');
@@ -343,7 +345,7 @@ export function renderScene(root, { title, bundles, getName = () => '', onClose 
 		const it = shopItem(b.content.id);
 		const what = mk(doc, 'div', 'bscene-what');
 		// #484: another's thing is theirs — its preview carries the owner's name, not the viewer's.
-		if (it) what.append(itemPreview(it, b.name && !b.mine ? b.name : getName(), doc), mk(doc, 'b', 'bscene-name', it.name), mk(doc, 'span', 'muted small', SLOT_NAMES[it.slot]));
+		if (it) what.append(itemPreview(it, b.name && !b.mine ? b.name : getName(), doc, 32, b.content.facet), mk(doc, 'b', 'bscene-name', it.name), mk(doc, 'span', 'muted small', b.content.facet ? facetName(b.content.facet) : SLOT_NAMES[it.slot]));
 		else what.append(coinText(mk(doc, 'b', 'bscene-name'), `+${b.content.og} 🕯`, doc), mk(doc, 'span', 'muted small', 'Всё собрано'));
 		c.append(what);
 		row.append(c);
@@ -358,21 +360,22 @@ export function renderScene(root, { title, bundles, getName = () => '', onClose 
 	}
 	root.append(panel);
 	if (instant) return;
+	const at = (fn, ms) => ms <= elapsed ? fn() : timers.set(fn, ms - elapsed);
 	// 0–0.3 s the twine burns (frames 1–2), 0.3 s the flame of the rarity shows at once on every bundle, 1.0 s the thing.
 	const frame = (k) => cards.forEach((c) => {
 		const p = c.querySelector('.bscene-pack');
 		if (p) Object.assign(p.style, bundleCellStyle('bundle:' + k));
 	});
-	timers.set(() => frame(1), 120);
-	timers.set(() => frame(2), 260);
-	timers.set(() => {
+	at(() => frame(1), 120);
+	at(() => frame(2), 260);
+	at(() => {
 		frame(3);
 		cards.forEach((c) => c.classList.add('lit'));
 	}, 340);
-	timers.set(() => cards.forEach((c) => c.classList.add('shown')), 1000);
-	if (bundles.some((b) => ['flame', 'star'].includes(b.content.r))) timers.set(() => root.classList.add('shake'), 1600);
-	timers.set(() => root.classList.remove('shake'), 1800);
-	sound?.bundleOpen?.(bundles.map((b) => b.content.r));
+	at(() => cards.forEach((c) => c.classList.add('shown')), 1000);
+	if (bundles.some((b) => ['flame', 'star'].includes(b.content.r))) at(() => root.classList.add('shake'), 1600);
+	at(() => root.classList.remove('shake'), 1800);
+	if (elapsed < 340) sound?.bundleOpen?.(bundles.map((b) => b.content.r));
 }
 
 export function closeScene(root) {
@@ -398,9 +401,11 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 	const readGuest = () => {
 		try {
 			const raw = JSON.parse(store.get('nh.og') || '{}') || {};
-			const own = sanitizeOwned(raw.own);
+
 			return {
-				og: Math.max(0, Math.floor(+raw.og || 0)), own, wear: sanitizeWear(raw.wear, own),
+				og: Math.max(0, Math.floor(+raw.og || 0)), ...collection(raw),
+				receipts: Array.isArray(raw.receipts) ? raw.receipts.slice(-24) : [],
+				reserve: raw.reserve?.id || raw.reserve?.until > now() ? raw.reserve : null,
 				cases: Math.max(0, Math.min(999, Math.floor(+raw.cases || 0))), pity: sanitizePity(raw.pity), jr: sanitizeJournal(raw.jr),
 				ogDay: sanitizeOgDay(raw.ogDay), ...sanitizeBudState(raw),
 			};
@@ -416,7 +421,69 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 	let storageEnabled = null;
 	let pendingOver = null;
 	const localWallet = () => !st.srv && (!net.portal || storageEnabled === false);
-	const saveGuest = () => { if (localWallet()) store.set('nh.og', JSON.stringify(st.w)); };
+	const saveGuest = (w = st.w) => {
+		try { return localWallet() && store.set('nh.og', JSON.stringify(w)) !== false; }
+		catch { return false; }
+	};
+	// The receipt survives the session. Normally got settles it after the reveal.
+	// If that packet never arrives, recover the same result on this page or the next visit.
+	function settle(w, receipt, content, day) {
+		if (!content || !receive(w, content, day || today())) return false;
+		receipt.got = true;
+		if (w.reserve?.id === receipt.id) w.reserve = null;
+		return true;
+	}
+	function recover(w) {
+		const r = w.reserve;
+		if (!r?.id || r.until > now()) return;
+		const receipt = w.receipts.find(x => x.id === r.id);
+		if (receipt && !receipt.got && r.content && settle(w, receipt, r.content, r.day)) return;
+		w.reserve = null;
+	}
+	function scheduleRecovery() {
+		timers.clear(st.recovery);
+		const r = st.w.reserve;
+		if (!r?.id || !localWallet()) return;
+		if (r.until <= now()) editGuest(() => {});
+		else st.recovery = timers.set(() => {
+			if (st.w.reserve?.id === r.id && localWallet()) editGuest(() => {});
+		}, r.until - now() + 1);
+	}
+	// Read inside the cross-tab lock. Only publish the new appearance or acknowledge delivery after commit.
+	function editGuest(edit, done, failed = () => toast('Не сохранено. Повторите попытку', 'info')) {
+		const commit = () => {
+			if (!localWallet()) return failed();
+			const w = readGuest();
+			recover(w);
+			const result = edit(w);
+			if (result?.code) return failed(result.code);
+			if (!saveGuest(w)) return failed();
+			st.w = w;
+			changed();
+			done?.(result);
+		};
+		if (net.incompatible) return failed('version');
+		if (win.navigator?.locks) return win.navigator.locks.request('nh.og', commit);
+		return commit();
+	}
+	win.addEventListener?.('storage', e => {
+		if (e.key !== 'nh.og' || !localWallet()) return;
+		const old = JSON.stringify(st.w.wear);
+		st.w = readGuest();
+		if (old !== JSON.stringify(st.w.wear) && !inRun()) net.send({ t: 'wear', wear: st.w.wear });
+		changed();
+	});
+	// Keep a live tab's lease. A suspended tab may renew only while it still owns a valid lease.
+	function renew(pid) {
+		timers.clear(st.renewal);
+		st.renewal = timers.set(() => {
+			if (!localWallet() || st.w.reserve?.pid !== pid) return;
+			editGuest(w => {
+				if (w.reserve?.pid !== pid || w.reserve.id) return { code: 'circle' };
+				w.reserve.until = now() + 60000;
+			}, () => renew(pid), () => net.send({ t: 'circle', op: 'take' }));
+		}, 20000);
+	}
 	// A guest's board of today is made in the browser by the same seeded code.
 	const guestBoard = () => {
 		if (!localWallet()) return;
@@ -473,7 +540,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		const acts = mk(doc, 'div', 'counter-acts');
 		const open = mk(doc, 'button', 'btn btn-primary', st.pending === 'open' ? 'Вскрываем…' : 'Вскрыть свёрток');
 		open.type = 'button';
-		open.disabled = !(st.w.cases > 0) || st.pending === 'open';
+		open.disabled = !(st.w.cases > 0) || !!st.w.reserve?.id || st.pending === 'open';
 		open.addEventListener('click', () => openOne());
 		const buy = mk(doc, 'button', 'btn btn-small counter-buy');
 		buy.type = 'button';
@@ -493,7 +560,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		box.append(stack);
 		const board = mk(doc, 'div', 'shop-bud');
 		renderBoard(board, st.w, { day: today(), onSwap: swap, doc });
-		box.append(board, odds());
+		box.append(board, st.pending === 'open' || st.w.reserve?.id ? mk(doc, 'p', 'muted', 'Обновляем шансы…') : odds());
 		return box;
 	}
 
@@ -515,8 +582,15 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 				li.append(g);
 			}
 			li.append(mk(doc, 'b', 'odds-pct', `${String(o.odds[r]).replace('.', ',')} %`));
-			const have = mk(doc, 'span', 'odds-have muted small', c ? `${c.have}/${c.of}` : '🔒');
-			have.title = c ? 'Собрано на полке' : 'Вещей этой редкости пока нет';
+			const have = mk(doc, 'span', 'odds-have muted small');
+			if (c.have === c.of) {
+				have.append(gem(doc, r === 'star' ? 'dawn' : 'ashen'), doc.createTextNode(String(o.lists[r].length)));
+				have.title = 'Доступно огранок: ' + o.lists[r].length;
+				have.setAttribute('aria-label', have.title);
+			} else {
+				have.textContent = `${c.have}/${c.of}`;
+				have.title = 'Собрано на полке';
+			}
 			li.append(have);
 			tbl.append(li);
 		}
@@ -527,7 +601,8 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		more.append(sum);
 		const g = mk(doc, 'ul', 'odds-notes small');
 		const add = (t) => g.append(mk(doc, 'li', '', t));
-		add('Свёрток всегда приносит вещь, которой у вас нет; шанс собранной редкости уходит в соседнюю.');
+		add('Сначала выпадают все вещи редкости, затем их огранки. Камень показывает, сколько огранок сейчас доступно. Шанс пустой редкости переходит к соседней.');
+		add('Рассветная выпадает из Звезды, когда собраны все вещи её родной редкости и все три вещи Звезды.');
 		add('≤N — гарантия: эта редкость придёт не позже чем через N свёртков.');
 		add('Всё собрано — свёрток возвращает огарки (+15 / 30 / 60 / 150).');
 		add('Свёртки и печати не сгорают. Будники — в будни; пропущенный день копит отдых (×2 печати).');
@@ -562,12 +637,37 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		const c = mk(doc, 'div', `shop-card r-${it.rarity}` + (owned ? ' owned' : ' locked') + (it.legend ? ' legend' : ''));
 		c.dataset.item = it.id;
 		c.title = it.text;
-		c.append(itemPreview(it, getName(), doc), mk(doc, 'b', 'shop-name', it.name));
+		c.append(itemPreview(it, getName(), doc, 32, worn ? st.w.pick[it.id] : null), mk(doc, 'b', 'shop-name', it.name));
 		const r = mk(doc, 'span', 'shop-where');
 		r.append(bundleIcon('seal:' + it.rarity, 16, doc), doc.createTextNode(' ' + RARITY[it.rarity].name));
 		c.append(r);
 		if (owned) {
-			const b = mk(doc, 'button', 'btn btn-small shop-buy', worn ? 'Надето ✓' : 'Надеть');
+			if (it.attack) c.append(mk(doc, 'small', 'shop-target', it.text));
+			if (worn) {
+				c.classList.add('worn');
+				const key = st.w.pick[it.id], enabled = !!st.w.fac[it.id];
+				const toggle = mk(doc, enabled ? 'button' : 'span', 'facet-toggle');
+				if (key) toggle.append(gem(doc, key));
+				toggle.append(doc.createTextNode(facetName(key)));
+				if (enabled) {
+					toggle.type = 'button';
+					toggle.dataset.trigger = it.id;
+					toggle.setAttribute('aria-label', it.name + ' · ' + facetName(key) + ' · Выбрать огранку');
+					toggle.setAttribute('aria-expanded', String(st.expanded === it.id));
+					toggle.addEventListener('click', () => {
+						st.expanded = st.expanded === it.id ? null : it.id;
+						st.retry = null;
+						render();
+						const focus = st.expanded ? '.facet-option[aria-pressed=true]' : '[data-trigger="' + it.id + '"]';
+						dialog.querySelector(focus)?.focus({ preventScroll: true });
+						reveal(it.id);
+					});
+				}
+				c.append(toggle);
+			}
+			const b = mk(doc, 'button', 'btn btn-small shop-buy', worn ? 'Снять' : 'Надеть');
+			b.dataset.action = it.id;
+			b.disabled = !!st.saving;
 			b.type = 'button';
 			b.dataset.state = worn ? 'worn' : 'owned';
 			b.setAttribute('aria-label', `${it.name}: ${worn ? 'снять' : 'надеть'}`);
@@ -581,6 +681,74 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		return c;
 	}
 
+	function reveal(id) {
+		const card = dialog.querySelector('[data-item="' + id + '"]');
+		if (!card) return;
+		card.scrollIntoView({ block: 'start' });
+	}
+
+	function variants(it) {
+		const box = mk(doc, 'section', 'facet-strip');
+		box.setAttribute('aria-label', 'Огранки · ' + it.name);
+		const keys = ['native', ...it.facets.filter(k => st.w.fac[it.id] & facetBit(k))];
+		const pick = st.w.pick[it.id] ?? 'native';
+		if (keys.length <= 4) {
+			const example = mk(doc, 'div', 'facet-sample');
+			example.append(itemPreview(it, getName(), doc, 64, pick), mk(doc, 'b', '', it.name));
+			box.append(example);
+		}
+		const list = mk(doc, 'div', 'facet-options');
+		list.dataset.count = keys.length;
+		for (const key of keys) {
+			const b = mk(doc, 'button', 'facet-option');
+			b.type = 'button';
+			b.dataset.choice = key;
+			b.title = it.name + ' · ' + facetName(key);
+			b.setAttribute('aria-label', b.title);
+			b.setAttribute('aria-pressed', String(key === pick));
+			b.setAttribute('aria-disabled', String(!!st.saving));
+			b.append(itemPreview(it, getName(), doc, 32, key), mk(doc, 'span', 'facet-label', facetName(key)));
+			if (key !== 'native') b.append(gem(doc, key));
+			b.addEventListener('click', () => { if (key !== pick) wear(it.slot, it.id, key); });
+			b.addEventListener('keydown', e => {
+				const width = win.getComputedStyle(list).gridTemplateColumns.split(' ').length;
+				const step = { ArrowRight: 1, ArrowLeft: -1, ArrowUp: -width, ArrowDown: width }[e.key];
+				if (!step || Math.abs(step) >= keys.length) return;
+				e.preventDefault();
+				list.children[(keys.indexOf(key) + step + keys.length) % keys.length].focus();
+			});
+			list.append(b);
+		}
+		box.append(list);
+		return box;
+	}
+
+	function placeVariants() {
+		const it = shopItem(st.expanded);
+		if (!it || st.w.wear[it.slot] !== it.id) return;
+		const card = dialog.querySelector('[data-item="' + it.id + '"]');
+		if (!card) return;
+		const grid = card.parentElement;
+		const strip = grid.querySelector('.facet-strip') ?? variants(it);
+		const cols = win.getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+		const cards = [...grid.querySelectorAll('.shop-card')];
+		const next = cards[(Math.floor(cards.indexOf(card) / cols) + 1) * cols] ?? null;
+		if (strip.parentElement !== grid || strip.nextSibling !== next) grid.insertBefore(strip, next);
+	}
+	win.addEventListener?.('resize', () => {
+		if (!dialog?.open || !st.expanded) return;
+		placeVariants();
+		reveal(st.expanded);
+	});
+	dialog?.addEventListener('cancel', e => {
+		if (!st.expanded || st.tab !== 'shelf') return;
+		e.preventDefault();
+		const id = st.expanded;
+		st.expanded = null;
+		render();
+		dialog.querySelector('[data-trigger="' + id + '"]')?.focus();
+	});
+
 	function journal() {
 		const box = mk(doc, 'div', 'shop-journal');
 		if (!st.w.jr.length) {
@@ -592,7 +760,12 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 			const li = mk(doc, 'li', 'jr-row');
 			const it = shopItem(e.id);
 			li.append(mk(doc, 'span', 'jr-day muted small', dayTitle(e.d)), bundleIcon('seal:' + e.r, 16, doc), mk(doc, 'span', 'jr-r', RARITY[e.r].name));
-			li.append(it ? mk(doc, 'b', '', it.name) : coinText(mk(doc, 'b', ''), `+${e.og} 🕯`, doc));
+			if (it) {
+				const label = mk(doc, 'b', '', it.name);
+				if (it.slot === 'title') accent(label, e.facet, doc);
+				if (e.facet) label.append(doc.createTextNode(' · ' + facetName(e.facet)));
+				li.append(label);
+			} else li.append(coinText(mk(doc, 'b', ''), `+${e.og} 🕯`, doc));
 			if (e.by) {
 				const by = mk(doc, 'span', 'muted small', `🔥 ${e.by}`);
 				by.title = `Из свёртка: ${e.by} (Круг у костра)`;
@@ -618,15 +791,38 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		note.hidden = st.srv;
 		$('shop-mine')?.replaceChildren();
 		const panel = $('shop-panel');
+		const active = doc.activeElement?.dataset;
 		panel.replaceChildren(st.tab === 'shelf' ? shelf() : st.tab === 'journal' ? journal() : counter());
+		if (st.tab === 'shelf') {
+			placeVariants();
+			if (st.retry) {
+				const { slot, id, facet } = st.retry;
+				const error = mk(doc, 'div', 'facet-error', 'Не сохранено ');
+				error.setAttribute('role', 'alert');
+				const retry = mk(doc, 'button', 'btn btn-small', 'Повторить');
+				retry.type = 'button';
+				retry.addEventListener('click', () => wear(slot, id, facet));
+				error.append(retry);
+				(panel.querySelector('.facet-strip') ?? panel.querySelector('[data-item="' + (id || st.w.wear[slot]) + '"]') ?? panel).append(error);
+			}
+			for (const key of ['choice','trigger','action']) {
+				if (active?.[key]) panel.querySelector('[data-' + key + '="' + active[key] + '"]')?.focus({ preventScroll: true });
+			}
+		}
 	}
 
-	function open(tab) {
+	function open(tab, itemId) {
 		if (!dialog) return;
 		if (tab) st.tab = tab;
 		st.confirm = null;
 		render();
 		if (!dialog.open) dialog.showModal();
+		placeVariants();
+		if (itemId) {
+			const card = dialog.querySelector('[data-item="' + itemId + '"]');
+			card?.querySelector('button')?.focus({ preventScroll: true });
+			reveal(itemId);
+		}
 	}
 
 	// --- actions ---
@@ -636,16 +832,15 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		if (inRun()) { toast(shopError('run'), 'info'); return; }
 		if (inCircle()) { toast(shopError('circle'), 'info'); return; }
 		if (st.srv) {
+			if (net.connected === false) return toast(shopError('wait'), 'info');
 			st.pending = 'open';
+			st.openFrom = st.w.cases;
 			render();
 			net.send({ t: 'open' });
 			return;
 		}
-		const r = openBundle(st.w, today());
-		if (!r.ok) return;
-		saveGuest();
-		changed();
-		showOpened(r.content);
+		editGuest(w => w.reserve ? { code: 'circle' } : openBundle(w, today()),
+			r => showOpened(r.content), code => toast(code ? shopError(code) : 'Не сохранено', 'info'));
 	}
 
 	function showOpened(content) {
@@ -675,11 +870,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 			sound?.ogBuy?.();
 			return;
 		}
-		const r = buyBundle(st.w);
-		if (!r.ok) { toast(shopError(r.code, r.need), 'info'); return; }
-		sound?.ogBuy?.();
-		saveGuest();
-		changed();
+		editGuest(buyBundle, () => sound?.ogBuy?.());
 	}
 
 	function swap(i) {
@@ -687,21 +878,42 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 			net.send({ t: 'swap', i });
 			return;
 		}
-		if (!swapSlot(st.w, i, today(), guestId()).ok) { toast(shopError('swap'), 'info'); return; }
-		saveGuest();
-		changed();
+		editGuest(w => swapSlot(w, i, today(), guestId()));
 	}
 
-	function wear(slot, id) {
+	function wear(slot, id, facet) {
+		if (inRun() || st.saving) return;
+		const request = { t: 'wear', slot, id, ...(facet ? { facet } : {}) };
+		st.saving = request;
+		st.retry = null;
 		if (st.srv) {
-			net.send({ t: 'wear', slot, id });
+			if (net.connected === false) return saved(false);
+			render();
+			net.send(request);
 			return;
 		}
-		if (!wearItem(st.w, slot, id).ok) return;
-		saveGuest();
-		net.send({ t: 'wear', wear: st.w.wear });
+		editGuest(w => wearItem(w, slot, id, facet), () => {
+			net.send({ t: 'wear', wear: st.w.wear });
+			saved(true);
+		}, () => saved(false));
+	}
+
+	function saved(ok) {
+		if (!st.saving) return;
+		st.retry = ok ? null : st.saving;
+		st.saving = null;
+		if (ok) {
+			if (st.expanded && st.w.wear[shopItem(st.expanded).slot] !== st.expanded) st.expanded = null;
+			sound?.ogBuy?.();
+		}
+		else toast('Не сохранено', 'info');
 		changed();
 	}
+	net.on?.('worn', () => saved(true));
+	net.on?.('status', m => {
+		if (!m.connected) { saved(false); api.denied(); }
+	});
+	net.on?.('send-error', m => { if (m.messages.some(x => x.t === 'wear' || x.t === 'open')) api.denied(); });
 
 	const api = {
 		open,
@@ -724,36 +936,75 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 				replay.render?.();
 			}
 			if (!msg.srv) {
-				if (localWallet()) changed();
+				if (localWallet()) { changed(); scheduleRecovery(); }
 				return;
 			}
 			if (typeof msg.og !== 'number') return;
 			st.srv = true;
-			const own = sanitizeOwned(msg.own);
+
 			st.w = {
-				og: Math.max(0, msg.og | 0), own, wear: sanitizeWear(msg.wear, own), cases: Math.max(0, msg.cases | 0),
+				og: Math.max(0, msg.og | 0), ...collection(msg), reserve: msg.bundlePending ? { id: true } : null, cases: Math.max(0, msg.cases | 0),
 				pity: sanitizePity(msg.pity), jr: sanitizeJournal(msg.jr), ogDay: sanitizeOgDay(msg.ogDay), ...sanitizeBudState(msg),
 			};
-			if (st.pending === 'open') st.pending = null;
+			if (st.pending === 'open' && msg.cases < st.openFrom) st.pending = null;
 			if (msg.gift?.n > 0) toast(`За ${msg.gift.runs} прошлых ${msg.gift.runs % 10 === 1 && msg.gift.runs % 100 !== 11 ? 'ночь' : 'ночей'} Свечник отложил вам ${msg.gift.n} 🕯`, 'info');
 			changed();
 		},
 		// The server rolled a bundle opened alone: play exactly that content.
 		opened(msg) {
-			st.pending = null;
 			if (msg?.content) showOpened(msg.content);
 			changed();
 		},
 		// A guest's bundle in the circle: the server rolled it (opened) and the guest received a thing (got).
+		reserve(pid) {
+			if (st.srv) return net.send({ t: 'circle', op: 'put' });
+			editGuest(w => {
+				if (w.reserve || !w.cases) return { code: 'circle' };
+				w.reserve = { pid, until: now() + 60000 };
+			}, () => {
+				const { own, fac, pity, cases } = st.w;
+				renew(pid);
+				net.send({ t: 'circle', op: 'put', w: { own, fac, pity, cases } });
+			}, () => toast(shopError('circle'), 'info'));
+		},
+		checkReserve(pid, id) {
+			const reply = w => net.send({ t: 'circle', op: 'checked', id, w });
+			editGuest(w => {
+				if (!w.cases || w.reserve?.pid !== pid || w.reserve.id) return { code: 'circle' };
+				w.reserve.until = now() + 60000;
+				const { own, fac, pity, cases } = w;
+				return { own, fac, pity, cases };
+			}, reply, () => reply(null));
+		},
+		release(pid) {
+			timers.clear(st.renewal);
+			if (!localWallet() || st.w.reserve?.pid !== pid) return;
+			editGuest(w => { if (w.reserve?.pid === pid && !w.reserve.id) w.reserve = null; });
+		},
 		guestBundle(msg) {
-			if (st.srv || !msg) return;
-			if (msg.op === 'opened') st.w.cases = Math.max(0, st.w.cases - 1);
-			if (msg.op === 'got' && msg.content) receive(st.w, msg.content, msg.day || today(), msg.by || null);
-			saveGuest();
-			changed();
+			if (!localWallet() || !msg?.id || !['opened', 'got'].includes(msg.op)) return;
+			const { id, op } = msg;
+			editGuest(w => {
+				w.receipts ??= [];
+				let receipt = w.receipts.find(x => x.id === id);
+				if (!receipt) {
+					if (!w.cases) return { code: 'cases' };
+					w.cases--;
+					w.receipts.push(receipt = { id });
+					w.receipts = w.receipts.slice(-24);
+					w.reserve = { id, content: msg.content, day: msg.day, until: now() + 5000 };
+				}
+				if (op === 'got' && !receipt.got) {
+					if (!settle(w, receipt, msg.content, msg.day)) return { code: 'item' };
+				}
+			}, () => {
+				net.send({ t: 'bundleAck', id, op });
+				if (op === 'opened') scheduleRecovery();
+			});
 		},
 		// A shop refusal (`err`) while an opening waits: the button comes back.
 		denied() {
+			saved(false);
 			if (!st.pending) return;
 			st.pending = null;
 			sound?.ogDeny?.();
@@ -779,6 +1030,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 				}
 				return view;
 			}
+			st.w = readGuest();
 			const runId = msg.runId != null ? String(msg.runId) : null;
 			const counted = runId && store.get('nh.ogRun') === runId;
 			let bud = null;
@@ -812,10 +1064,11 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 	};
 
 	for (const b of doc.querySelectorAll('[data-open-shop]')) b.addEventListener('click', () => open());
-	dialog?.addEventListener('close', () => { st.confirm = null; timers.clear(st.confirmTimer); });
+	dialog?.addEventListener('close', () => { st.expanded = null; st.confirm = null; timers.clear(st.confirmTimer); });
 	const board = $('shop-board');
 	if (board) board.style.backgroundImage = `url(${SHOP_BOARD_FILE})`;
 	changed();
+	scheduleRecovery();
 	return api;
 }
 

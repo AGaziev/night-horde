@@ -77,7 +77,7 @@ const put = (r, type, x, y) => {
 };
 
 test('protocol 42: trap rows are 6 wide on both sides', () => {
-	assert.equal(PROTO, 44); // #156 cooled gems; #151 wave 2 after #120
+	assert.equal(PROTO, 45); // #156 cooled gems; #151 wave 2 after #120
 	assert.equal(TR_STRIDE, 6);
 });
 
@@ -129,7 +129,7 @@ test('pages of an older protocol get 5-wide rows without kind 5; the room only s
 	const r = new Room('T120L', (pid, m, json) => sent.push([pid, m.t, json]));
 	r.addPlayer(1, 'Новый', 'knight');
 	r.addPlayer(2, 'Старый', 'knight');
-	clientProto.set(2, PROTO - 1);
+	clientProto.set(2, 41); // last five-field reader
 	try {
 		r.start();
 		r.spawn = () => {};
@@ -149,6 +149,26 @@ test('pages of an older protocol get 5-wide rows without kind 5; the room only s
 	} finally {
 		clientProto.delete(2);
 	}
+});
+
+test('К19: reader 44 keeps both six-wide traps, sprung status, cooled tier and shot owner semantics', () => {
+	const wire = [];
+	const r = new Room('OLD44', (pid, m, json) => { if (m.t === 's') wire.push(JSON.parse(json)); });
+	r.addPlayer(7, 'Гость', 'ranger', null, null, null, null, null, { weapon: 'w_knife_feather' });
+	clientProto.set(7, 44);
+	try {
+		r.start();
+		r.addProjectile(r.heroes.get(7), 'knife', 0, 300, 10, 1, 1, null);
+		const tr = [7, 10, 20, 5, 1, 34, 8, -5, 6, 1, 2, 26], g = [1, 1, 2, 6];
+		const snap = r.snapshot();
+		r.sendSnapshot({ ...snap, tr, g });
+		const decoder = new SnapshotDecoder();
+		const read = wire.map(msg => decoder.decode(msg)).at(-1);
+		assert.deepEqual(read.tr, tr);
+		assert.deepEqual(read.g, g);
+		const shot = read.fx.find(e => e[0] === 'shot');
+		assert.ok(shot && !(shot.length >= 12 && shot[10] >= 0));
+	} finally { clientProto.delete(7); }
 });
 
 test('the delta codec carries 6-wide trap rows and radius changes', () => {

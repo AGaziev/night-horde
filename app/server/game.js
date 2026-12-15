@@ -34,11 +34,11 @@ import {
 import { RunLog, runStore, enemyKey } from './runlog.js';
 import { projectControlPoint, projectControlSeparation, controlPointDiffers, controlScale as observedControlScale, lockDelivered } from './control-observation.js';
 import { newSupport, supportStats, activeWardGift, expireWardGift, canReceiveWardGift, deferWardGift, healSupport, controlTick, timedControl, resolveControl } from './support.js';
-import { SnapshotEncoder, PROTO, isLegacy, isCompatible } from './snapshot-codec.js';
+import { SnapshotEncoder, PROTO, isLegacy, needsLegacyRows, isCompatible } from './snapshot-codec.js';
 import { HordeMode } from './horde-mode.js';
 import { HORDE_ARENA, HORDE_LIMITS, HORDE_MAX_HEROES, HORDE_RULESET, HORDE_SECONDS, HORDE_BOSS_AT, HORDE_BOSS_TYPE, HORDE_COMBAT, clampHordePosition } from '../public/shared/horde-content.js';
 import { sanitizeCosmetic } from '../public/shared/cosmetics.js';
-import { sanitizeWear } from '../public/shared/shop.js';
+import { sanitizeWear, shopItem } from '../public/shared/shop.js';
 import { Circle } from './circle.js';
 import { runOgarki, hordeOgarki } from './wallet.js';
 import { sanitizeHat, hatOwned } from '../public/shared/hats.js';
@@ -312,10 +312,15 @@ function upgradeDesc(weaponId, toLevel, fromLevel = toLevel - 1) {
 
 const lateKey = (pid, uid) => (uid !== null && uid !== undefined ? 'u:' + uid : 'p:' + pid);
 
+function combatLook(h) {
+	return h.wear?.weapon ? { author: h.author, weapon: h.wear.weapon, facet: h.wear.facets?.weapon } : {};
+}
+
 function makeHero(member, x, y) {
 	const h = HEROES[member.hero];
 	return {
 		pid: member.pid, name: member.name, hero: member.hero, color: member.color, hat: member.hat ?? null, taken: 0,
+		wear: member.wear, skinAttack: shopItem(member.wear?.weapon)?.attack,
 		x, y, fx: 1, fy: 0, lastPosT: 0, mvx: 1, mvy: 0, movedT: -1, trapRing: 0, rageT: 0,
 		hp: h.hp, baseHp: h.hp, maxHp: h.hp, speed: h.speed,
 		level: 1, xp: 0, st: 0, rev: 0, iframes: 0,
@@ -529,7 +534,15 @@ export class Room {
 	}
 
 	sendChat(pid) {
-		this.send(pid, { t: 'chat', code: this.code, log: this.chat.snapshot() });
+		const log = this.chat.snapshot();
+		const msg = { t: 'chat', code: this.code, log };
+		// 50 eight-owner announcements with long UTF-8 names can exceed 60 KiB.
+		// Split only on message boundaries, without replaying history as live chat.
+		if (!isCompatible(pid) || Buffer.byteLength(JSON.stringify(msg)) <= 60 * 1024) return this.send(pid, msg);
+		const series = this.chatSeries = (this.chatSeries ?? 0) + 1;
+		const mid = Math.ceil(log.length / 2);
+		this.send(pid, { ...msg, series, part: 1, log: log.slice(0, mid) });
+		this.send(pid, { ...msg, series, part: 2, log: log.slice(mid) });
 	}
 
 	removePlayer(pid) {
@@ -673,7 +686,7 @@ export class Room {
 			ruleset: this.ruleset, directorPid: this.directorPid, arena: this.isHorde ? HORDE_ARENA : null,
 			roundId: this.horde?.roundId ?? null,
 			bossSchedule: this.isHorde ? { type: HORDE_BOSS_TYPE, at: HORDE_BOSS_AT } : null,
-			players: [...this.heroes.values()].map((h) => ({ pid: h.pid, name: h.name, hero: h.hero, color: h.color, hat: h.hat ?? null, x: Math.round(h.x), y: Math.round(h.y), fx: h.fx, fy: h.fy, dashRequest: h.dashRequest ?? 0 })),
+			players: [...this.heroes.values()].map((h) => ({ pid: h.pid, name: h.name, hero: h.hero, color: h.color, hat: h.hat ?? null, ...combatLook(h), x: Math.round(h.x), y: Math.round(h.y), fx: h.fx, fy: h.fy, dashRequest: h.dashRequest ?? 0 })),
 			broken: this.brokenList ?? [],
 		};
 	}
@@ -790,6 +803,7 @@ export class Room {
 			}
 			case 'wear':
 				// #139: title, sign and plate from «Лавка Свечника»; a portal user's purchases are checked by the server before this.
+				if (this.state !== 'lobby' && this.state !== 'over') break;
 				m.wear = sanitizeWear(msg.wear);
 				if (this.state === 'lobby') this.sendLobby();
 				break;
@@ -916,7 +930,10 @@ export class Room {
 		this.frozen = false;
 		this.heroes.clear();
 		this.resetSim();
-		for (const m of this.members.values()) m.ready = false;
+		for (const m of this.members.values()) {
+			m.ready = false;
+			if (m.nextWear) { m.wear = m.nextWear; delete m.nextWear; }
+		}
 		// #391: a hero for one night lasts one run. At the next lobby a borrower with an own free hero gets it back;
 		// with the shortage still on he keeps the borrowed one (or picks another free one for the night).
 		// A return frees the borrowed hero, which may be another borrower's own one: repeat until nobody changes.
@@ -1080,11 +1097,13 @@ export class Room {
 		const members = [...this.members.values()];
 		this.runDirectorName = this.isHorde ? this.members.get(this.directorPid)?.name ?? '' : null;
 		const list = members.filter((m) => !this.isHorde || m.role === 'hero');
+		this.nextAuthor = 1;
 		this.runUids = members.map((m) => m.uid).filter(Boolean);
 		list.forEach((m, i) => {
 			const a = (i / list.length) * Math.PI * 2;
 			const r = list.length > 1 ? 50 : 0;
 			const h = makeHero(m, Math.cos(a) * r, Math.sin(a) * r);
+			h.author = this.nextAuthor++;
 			h.recent = this.recentWeapons(m);
 			this.recalcMods(h);
 			h.hp = h.maxHp;
@@ -2568,6 +2587,7 @@ export class Room {
 		h.joinT = this.time;
 		h.boss0 = this.bossKills ?? 0;
 		const had = this.heroes.size;
+		h.author = this.nextAuthor++;
 		this.heroes.set(h.pid, h);
 		const uid = this.members.get(h.pid)?.uid;
 		if (uid) this.runUids?.push(uid);
@@ -2577,7 +2597,7 @@ export class Room {
 		this.send(h.pid, this.startMsg());
 		this.sendEmbers(h);
 		this.sendPassives(h);
-		this.broadcast({ t: 'late-joined', pid: h.pid, name: h.name, level: h.level, arena: true, hero: h.hero, color: h.color, hat: h.hat ?? null });
+		this.broadcast({ t: 'late-joined', pid: h.pid, name: h.name, level: h.level, arena: true, ...combatLook(h), hero: h.hero, color: h.color, hat: h.hat ?? null });
 	}
 
 	onReroll(pid, msg = {}) {
@@ -7243,7 +7263,11 @@ export class Room {
 		const ev = ['shot', p.id, p.kind, Math.round(p.x), Math.round(p.y), Math.round(p.vx), Math.round(p.vy),
 			round3(life), target ? target.id : -1, round3(this.time)];
 		if (outT > 0) ev.push(h.pid, round3(outT));
-		else if (opts.big) ev.push(-1, 0, opts.big); // v20: a big projectile («Шаровая молния»)
+		else {
+			if (opts.big) ev.push(-1, 0, opts.big);
+			// A return already has a pid. The short cosmetic author never initiates a turn.
+			if (h.skinAttack === kind && h.author) ev.push(h.author);
+		}
 		this.fx.push(ev);
 	}
 
@@ -7780,7 +7804,7 @@ export class Room {
 		}
 		const runId = log?.id ?? null;
 		for (const s of stats) {
-			s.wear = this.members.get(s.pid)?.wear ?? null;
+			s.wear = this.heroes.get(s.pid)?.wear ?? this.members.get(s.pid)?.wear ?? null;
 			s.og = this.isHorde ? hordeOgarki() : this.runOgarki(this.heroes.get(s.pid), win, card);
 			// #432: what the weekday board counts of this run (budniki.js); a guest's browser counts the same facts.
 			if (!this.isHorde) s.bf = this.budFacts(this.heroes.get(s.pid), card, stats.length);
@@ -7952,7 +7976,7 @@ export class Room {
 			if (this.lateDrafts.has(pid)) continue;
 			const v = pid === hideFrom ? blind : null;
 			let json;
-			if (isLegacy(pid)) json = v ? (v.plain ??= JSON.stringify(legacySnapshot(v.msg))) : (plain ??= JSON.stringify(legacySnapshot(msg)));
+			if (needsLegacyRows(pid)) json = v ? (v.plain ??= JSON.stringify(legacySnapshot(v.msg))) : (plain ??= JSON.stringify(legacySnapshot(msg)));
 			else if (out.isKey || this.needKey.has(pid)) {
 				const make = () => ({ ...out.key(), consumedAttacks: [...(this.consumedAttacks?.values() ?? [])] });
 				json = v ? (v.key ??= JSON.stringify(withoutMarks(make()))) : (key ??= JSON.stringify(make()));
@@ -7985,6 +8009,7 @@ export class Hub {
 	// The last member left: an open «Круг у костра» ends now with the choices made and the defaults (#432) — a room that
 	// is gone is neither ticked nor seen by finishCircles(), and the spent bundles must reach their owners.
 	dropRoom(room) {
+		room.circle?.cancelCheck();
 		if (room.circle?.open) room.circle.finish();
 		this.rooms.delete(room.code);
 	}
@@ -7993,7 +8018,10 @@ export class Hub {
 	// the spent bundles reach their owners' records before the last write. Returns how many circles were closed.
 	finishCircles() {
 		let n = 0;
-		for (const room of this.rooms.values()) if (room.circle?.open) { room.circle.finish(); n++; }
+		for (const room of this.rooms.values()) {
+			room.circle?.cancelCheck();
+			if (room.circle?.open) { room.circle.finish(); n++; }
+		}
 		return n;
 	}
 

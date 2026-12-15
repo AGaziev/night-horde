@@ -62,22 +62,22 @@ test('формула огарков: таблица 2.2 дизайна, пото
 
 test('каталог: вещи по редкостям, без цен; надеть только своё; дневной предел огарков', () => {
 	const by = (slot) => SHOP_ITEMS.filter((i) => i.slot === slot).length;
-	assert.deepEqual([by('title'), by('sign'), by('plate')], [12, 7, 4]);
+	assert.deepEqual([by('title'), by('sign'), by('plate'), by('weapon')], [12, 11, 6, 6]);
 	assert.equal(new Set(SHOP_ITEMS.map((i) => i.id)).size, SHOP_ITEMS.length);
 	for (const it of SHOP_ITEMS) {
 		assert.ok(SHOP_SLOTS.includes(it.slot) && RARITY[it.rarity] && it.name && it.text, it.id);
 		assert.equal('price' in it, false, 'nothing is sold directly: items come from bundles only');
 	}
-	for (const it of SHOP_ITEMS.filter((i) => i.slot === 'sign')) assert.match(it.cell, /^sign:/);
+	for (const it of SHOP_ITEMS.filter((i) => i.slot === 'sign')) assert.match(it.sheet, /^sign_/);
 	for (const id of ['t_onemore', 't_standup', 't_friday', 't_afterlunch']) assert.equal(shopItem(id)?.rarity, 'soot', id);
 	for (const bad of ['__proto__', 'toString', '', 5, null, undefined, {}, 'soon_hero']) assert.equal(sanitizeShopId(bad), null);
 	assert.deepEqual(sanitizeOwned(['s_owl', 's_owl', 'x', 't_lunch']), ['s_owl', 't_lunch']);
-	assert.deepEqual(sanitizeWear({ title: 's_owl', sign: 's_owl', plate: 'p_iron' }, ['s_owl']), { title: null, sign: 's_owl', plate: null });
-	assert.deepEqual(sanitizeWear({ plate: 'p_iron' }), { title: null, sign: null, plate: 'p_iron' }, 'no owned list: any catalog item (the room)');
+	assert.deepEqual(sanitizeWear({ title: 's_owl', sign: 's_owl', plate: 'p_iron', weapon: null }, ['s_owl']), { title: null, sign: 's_owl', plate: null, weapon: null });
+	assert.deepEqual(sanitizeWear({ plate: 'p_iron', weapon: null }), { title: null, sign: null, plate: 'p_iron', weapon: null }, 'no owned list: any catalog item (the room)');
 	assert.equal(utcDay(Date.UTC(2026, 11, 10, 23, 59)), '2026-12-10');
 	assert.deepEqual([1, 2, 5, 11, 21, 24, 112].map(ogWord), ['огарок', 'огарка', 'огарков', 'огарков', 'огарок', 'огарка', 'огарков']);
 
-	const w = { og: 0, own: ['s_owl'], wear: { title: null, sign: null, plate: null }, ogDay: null };
+	const w = { og: 0, own: ['s_owl'], wear: { title: null, sign: null, plate: null, weapon: null }, ogDay: null };
 	assert.deepEqual(wearItem(w, 'sign', 's_owl'), { ok: true });
 	assert.equal(w.wear.sign, 's_owl');
 	assert.deepEqual(wearItem(w, 'sign', null), { ok: true });
@@ -94,7 +94,7 @@ test('каталог: вещи по редкостям, без цен; наде�
 });
 
 test('кошелёк в записи игрока: схема 3, подарок ветерану, огарки за забег один раз, свёртки и будники', async () => {
-	assert.equal(SCHEMA, 3);
+	assert.equal(SCHEMA, 4);
 	// #138 wrote schema 2 with a hat and no wallet: it reads with the hat kept and the veteran gift still due.
 	const v2 = parseRecord(JSON.stringify({ schema: 2, uid: '43', ach: { wins: 1 }, duos: [], migrated: true, runs: 3, updatedAt: 5, cos: null, hat: null }), '43');
 	assert.deepEqual([v2.og, v2.gift, v2.hat, v2.cases], [0, null, null, 0]);
@@ -110,10 +110,10 @@ test('кошелёк в записи игрока: схема 3, подарок 
 		ogDay: { day: '2026-12-10', n: 30 }, rest: 1, last: '2026-12-09', hist: [{ h: 'witch', m: 'lunch', sq: 0 }],
 	}), '42');
 	assert.deepEqual([round.og, round.own, round.wear, round.paid, round.dly, round.gift],
-		[12, ['s_owl'], { title: null, sign: 's_owl', plate: null }, ['a', '7'], '2026-12-10', 75], 'worn only what is owned');
+		[12, ['s_owl'], { title: null, sign: 's_owl', plate: null, weapon: null }, ['a', '7'], '2026-12-10', 75], 'worn only what is owned');
 	assert.deepEqual([round.cases, round.seals, round.pity, round.jr.length, round.ogDay, round.rest, round.last, round.hist],
 		[4, 2, { f: 3, s: 24 }, 1, { day: '2026-12-10', n: 30 }, 1, '2026-12-09', [{ h: 'witch', m: 'lunch', sq: 0 }]]);
-	assert.equal(JSON.parse(recordJson(round)).schema, 3);
+	assert.equal(JSON.parse(recordJson(round)).schema, 4);
 	assert.equal('goal' in JSON.parse(recordJson(round)), false, 'no shop goal any more');
 
 	let now = Date.UTC(2026, 11, 10, 12); // Thursday
@@ -183,7 +183,7 @@ test('кошелёк в записи игрока: схема 3, подарок 
 	store.tick();
 	await store.flush();
 	const saved = JSON.parse(backend.data.get(playerKey('42')));
-	assert.equal(saved.schema, 3);
+	assert.equal(saved.schema, 4);
 	const restarted = new ProgressStore({ backend, log: quiet, now: () => now });
 	await restarted.retain('42');
 	const again = restarted.record('42');
@@ -202,7 +202,7 @@ test('вещь из Круга для игрока портала, чья зап
 	const loaded = [];
 	const store = new ProgressStore({ backend, log: quiet, now: () => now, onLoaded: (uid) => loaded.push(uid) });
 	assert.equal(store.record('88'), null, 'not read: the player left before the circle handed out');
-	assert.equal(store.bundleReceive('88', { r: 'soot', id: 's_owl' }, '2026-12-10', 'Вера'), null, 'queued');
+	assert.equal(store.bundleReceive('88', { r: 'candle', id: 's_owl' }, '2026-12-10', 'Вера'), null, 'queued');
 	for (let i = 0; i < 5 && !store.record('88'); i++) await tick();
 	const rec = store.record('88');
 	assert.deepEqual(rec.own, ['s_owl'], 'applied after the read');
@@ -332,12 +332,12 @@ test('отложенная выплата портала переживает у
 test('комната: надетое в лобби, чате и итогах; огарки каждому герою в over', () => {
 	const sent = [];
 	const room = new Room('ABCD', (pid, msg) => sent.push({ pid, msg }));
-	room.addPlayer(1, 'Аня', 'knight', null, null, null, null, null, { title: 't_lunch', sign: 's_owl', plate: 'p_iron' });
+	room.addPlayer(1, 'Аня', 'knight', null, null, null, null, null, { title: 't_lunch', sign: 's_owl', plate: 'p_iron', weapon: null });
 	room.addPlayer(2, 'Боря', 'witch', null, null, null, null, null, { sign: '__proto__', title: 's_owl' });
 	const lobby = () => room.lobbyMsg().players.map(({ pid, wear }) => ({ pid, wear }));
 	assert.deepEqual(lobby(), [
-		{ pid: 1, wear: { title: 't_lunch', sign: 's_owl', plate: 'p_iron' } },
-		{ pid: 2, wear: { title: null, sign: null, plate: null } },
+		{ pid: 1, wear: { title: 't_lunch', sign: 's_owl', plate: 'p_iron', weapon: null } },
+		{ pid: 2, wear: { title: null, sign: null, plate: null, weapon: null } },
 	]);
 	sent.length = 0;
 	room.handle(2, { t: 'wear', wear: { sign: 's_raven' } });
@@ -363,8 +363,8 @@ test('комната: надетое в лобби, чате и итогах; о
 	const a = over.stats.find((s) => s.pid === 1);
 	assert.equal(a.og.n, sum(a.og));
 	assert.ok(a.og.n >= 15 && a.og.n <= 20, `8:00, 2 bosses, 1 revive: ${a.og.n}`);
-	assert.deepEqual(a.wear, { title: 't_lunch', sign: 's_owl', plate: 'p_iron' });
-	assert.equal(PROTO, 44, 'additive: the snapshot protocol stays');
+	assert.deepEqual(a.wear, { title: 't_lunch', sign: 's_owl', plate: 'p_iron', weapon: null });
+	assert.equal(PROTO, 45, '#427: current protocol');
 });
 
 test('опоздавший получает огарки за своё время и боссов после входа; Орда — ноль; сервер видит runId', () => {
@@ -393,4 +393,40 @@ test('опоздавший получает огарки за своё врем�
 	assert.equal(info.stats.find((s) => s.pid === 2).wear.title, 't_window');
 	assert.ok(info.runId === null || typeof info.runId === 'string' || typeof info.runId === 'number');
 	assert.deepEqual(hordeOgarki().lines[0].label, 'В Орде огарки пока не начисляются');
+});
+
+test('К10–К13: схема 3, выбор по вещи, закрытые пары, восстановление незавершённого Круга', async () => {
+	const uid = '427', day = '2026-12-15';
+	const own = SHOP_ITEMS.filter(i => i.rarity === 'candle').map(i => i.id);
+	const backend = stub({ [playerKey(uid)]: JSON.stringify({ schema: 3, uid, own, wear: { sign: 's_owl', facets: { sign: 'dawn' } },
+		og: 211, gift: 12, cases: 3, pity: { f: 3, s: 14 }, jr: [{ d: day, id: 's_owl', r: 'candle' }] }) });
+	const store = new ProgressStore({ backend, log: quiet });
+	const w = await store.retain(uid);
+	assert.deepEqual([w.og, w.gift, w.jr.length, w.pity.f, w.pity.s, w.wear.facets], [211, 12, 1, 3, 14, undefined]);
+	const wear = (id, facet) => store.shop(uid, { t: 'wear', slot: 'sign', id, facet });
+	const c = { id: 's_owl', r: 'candle', facet: 'copper' };
+	assert.equal(wear(c.id, c.facet).code, 'wear');
+	assert.ok(store.bundleOpened(uid, c, day, 'one'));
+	assert.equal(store.shop(uid, { t: 'open' }).code, 'circle');
+	assert.equal(store.bundleOpened(uid, c, day, 'two'), false);
+	assert.equal(store.bundleReceive(uid, c, day, null, 'two'), false);
+	assert.ok(store.bundleReceive(uid, c, day, null, 'one'));
+	assert.equal(store.bundleReceive(uid, c, day, null, 'one'), false);
+	assert.ok(wear(c.id, c.facet).ok);
+	for (const bad of [null, 'dawn', 'ashen', 'dawn2', '__proto__']) assert.equal(wear(c.id, bad).code, 'wear');
+	assert.deepEqual(w.wear.facets, { sign: 'copper' });
+	assert.ok(wear('s_mug').ok);
+	assert.equal(wear('s_mug', 'copper').code, 'wear');
+	assert.equal(w.wear.facets, undefined);
+	assert.ok(wear(c.id).ok);
+	assert.equal(w.wear.facets.sign, c.facet);
+	assert.ok(store.bundleOpened(uid, { ...c, facet: 'lunar' }, day, 'three'));
+	await store.flush();
+	const restart = new ProgressStore({ backend, log: quiet });
+	const after = await restart.retain(uid);
+	assert.deepEqual([after.cases, after.jr.length, after.fac.s_owl, after.pick.s_owl], [1, 3, 6, 'copper']);
+	assert.deepEqual(after.wear.facets, { sign: 'copper' });
+	assert.ok(wearItem(after, 'sign', c.id, 'native').ok);
+	assert.equal(after.wear.facets, undefined);
+	assert.equal(after.pick.s_owl, undefined);
 });

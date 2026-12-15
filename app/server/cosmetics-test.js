@@ -44,7 +44,7 @@ test('выбор облика хранится в записи игрока: с�
 	assert.equal(parsed.cos, null);
 	assert.equal(parsed.ach.wins, 3);
 	assert.equal(parsed.runs, 7);
-	assert.equal(SCHEMA, 3); // #139/#432: the wallet and bundles
+	assert.equal(SCHEMA, 4); // #427: collection and choices
 	assert.equal(emptyRecord('42').cos, null);
 	assert.equal(parseRecord(JSON.stringify({ ...JSON.parse(old), cos: 'hunter' }), '42').cos, 'hunter', 'stored choice survives even if the counter dropped');
 	assert.equal(parseRecord(JSON.stringify({ ...JSON.parse(old), cos: '<img>' }), '42').cos, null);
@@ -97,7 +97,7 @@ test('комната показывает облик в лобби, меняет
 	room.handle(1, { t: 'cos', id: 'dawn' });
 	assert.equal(room.members.get(1).cos, 'keeper', 'no change during a run');
 	assert.equal(sent.length, 0);
-	assert.equal(PROTO, 44, 'snapshot protocol is the one from main (#156 cooled gems), #19 does not change it');
+	assert.equal(PROTO, 45, '#427: current protocol');
 	assert.equal(typeof GAME_VERSION, 'string');
 });
 

@@ -20,6 +20,7 @@ import { renderHats, hatTag, renderHatCard, signMark } from './hats.js';
 import { setupCamp } from './camp.js';
 import { loadCampArt } from './camp-art.js';
 import { sprites } from './sprites.js';
+import { SHEETS } from '/shared/ogranka.js';
 import { HATS, hatOwned, sanitizeHat, signNotice, allHatsStats } from '/shared/hats.js';
 import { setupChat } from './chat.js';
 import { setupShop, decorateName, renderOgBlock } from './shop.js';
@@ -37,8 +38,15 @@ import { MARK_BY_CODE } from '/shared/marks.js';
 const $ = (id) => document.getElementById(id);
 const store = {
 	get(k) { try { return localStorage.getItem(k); } catch { return null; } },
-	set(k, v) { try { localStorage.setItem(k, v); } catch { /* ignore */ } },
+	set(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } },
 };
+
+// The small sheets load independently of the main atlas. Never tint their finished rows.
+const skins = Object.fromEntries(Object.entries(SHEETS).filter(([id]) => id.startsWith('skin_'))
+	.map(([id, s]) => [id, { ...s, file: 'ogranka/' + s.file, anchor: [16, 16] }]));
+sprites.loadMany(skins, Object.keys(skins)).then(missing => {
+	if (missing.length) sprites.retry(skins, 0, missing);
+});
 
 const net = new Net();
 const ui = new UI();
@@ -149,7 +157,7 @@ const circle = setupCircle({ net, shop, sound, me: () => state.me, getName: () =
 net.on('opened', (msg) => shop.opened(msg));
 // #453 «Ночной лагерь»: the lobby scene. Codex's interface art and the sitting poses come by key from ui_key.json.
 const campArt = loadCampArt({ sprites });
-const camp = setupCamp({ onShop: () => shop.open('counter'), onPickToggle: togglePick, art: campArt });
+const camp = setupCamp({ onShop: id => shop.open(id ? 'shelf' : 'counter', id), onPickToggle: togglePick, art: campArt });
 // The look picker opens from the look socket of the own closeup and closes by its ×, Esc or a tap outside; the focus
 // goes back to the socket (the closeup stays as it was).
 function togglePick(anchor) {
@@ -523,6 +531,7 @@ net.on('hero-swap', (msg) => {
 });
 net.on('late-joined', (msg) => {
 	if (msg.pid === state.me) return;
+	if (msg.arena && msg.hero) game.registerLook(msg);
 	if (msg.arena && msg.hero) Object.assign(game.meta(msg.pid), { name: msg.name, hero: msg.hero, color: msg.color || game.meta(msg.pid).color, hat: sanitizeHat(msg.hat) });
 	ui.toast(msg.arena ? `${msg.name} вступает в бой (ур. ${msg.level})` : `${msg.name} догоняет отряд`, 'info');
 });
@@ -675,7 +684,7 @@ ui.onForgeClose = (queued) => {
 
 net.on('err', (msg) => {
 	hordeUI.denied();
-	shop.denied();
+	if (msg.shop) shop.denied();
 	ui.toast(msg.msg || 'Ошибка');
 });
 // v24: the first trigger of an affinity kind in this run.

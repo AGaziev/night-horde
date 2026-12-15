@@ -10,6 +10,9 @@ export const KEY_EVERY = 10;
 // pid -> protocol the client announced on connect; absent means the current one (tests, bots).
 export const clientProto = new Map();
 export const isLegacy = (pid) => (clientProto.get(pid) ?? PROTO) < PROTO;
+// 44 reads the current key/delta channels. Its FX reader skips the optional author.
+// Keep the stricter version gates for daily, Horde and wallet commands.
+export const needsLegacyRows = pid => (clientProto.get(pid) ?? PROTO) < 44;
 export const isCompatible = (pid) => (clientProto.get(pid) ?? PROTO) === PROTO;
 
 const FX_ID = new Map(FX_NAMES.map((n, i) => [n, i + 1]));

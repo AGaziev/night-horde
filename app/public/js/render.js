@@ -1915,7 +1915,9 @@ export class Renderer {
 					const pos = game.playerPos(row[P.pid], this.tmp);
 					if (!pos) continue;
 					const L = duoLevel('icefortress', wl[1]);
-					this.drawIceBlades(ctx, pos.x, pos.y, L, L.count + Math.max(0, wl[2] | 0), L.radius * game.areaMul(row[P.pid]), tm);
+					const count = L.count + Math.max(0, wl[2] | 0), r = L.radius * game.areaMul(row[P.pid]);
+					if (!this.drawMugs(ctx, game.looks?.get(row[P.pid]), pos.x, pos.y, L, count, r, tm))
+						this.drawIceBlades(ctx, pos.x, pos.y, L, count, r, tm);
 					continue;
 				}
 				if (wl[0] !== 'orbit' && wl[0] !== 'whirlwind') continue;
@@ -1927,6 +1929,7 @@ export class Renderer {
 				if (!pos) continue;
 				const px = pos.x, py = pos.y;
 				const r = def.radius * game.areaMul(row[P.pid]);
+				if (this.drawMugs(ctx, game.looks?.get(row[P.pid]), px, py, def, def.count, r, tm)) continue;
 				if (HEROES[game.meta(row[P.pid]).hero]?.orbitSkin === 'hammer') {
 					this.drawHammers(ctx, px, py, r, def, tm);
 					continue;
@@ -2193,14 +2196,34 @@ export class Renderer {
 	}
 
 	// Sprite at x,y rotated by ang around its anchor; resets to the world transform afterwards via endRot().
-	rotBlit(ctx, s, f, x, y, ang, scale) {
+	rotBlit(ctx, s, f, x, y, ang, scale, row = 0) {
 		const k = this.k, c = Math.cos(ang) * k, n = Math.sin(ang) * k;
 		ctx.setTransform(c, n, -n, c, this.ox + k * x, this.oy + k * y);
-		ctx.drawImage(s.img, f * s.cw, 0, s.cw, s.ch, -s.ax * scale, -s.ay * scale, s.cw * scale, s.ch * scale);
+		ctx.drawImage(s.img, f * s.cw, row * s.ch, s.cw, s.ch, -s.ax * scale, -s.ay * scale, s.cw * scale, s.ch * scale);
 	}
 
 	endRot(ctx) {
 		ctx.setTransform(this.k, 0, 0, this.k, this.ox, this.oy);
+	}
+
+	skinRow(look) {
+		if (!look) return 0;
+		if (look.facet !== 'dawn') return look.row;
+		this.motionQuery ??= globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+		return look.row + (this.motionQuery?.matches ? 0 : Math.floor(performance.now() / 500) % 2);
+	}
+
+	drawMugs(ctx, look, px, py, def, count, r, tm) {
+		if (look?.attack !== 'orbit') return false;
+		const sh = this.sprites.get(look.sheet);
+		if (!sh) return false;
+		const row = this.skinRow(look);
+		for (let i = 0; i < count; i++) {
+			const a = orbitAngle(tm, def.rps, i, count);
+			this.rotBlit(ctx, sh, walkFrame(sh, tm, i), px + Math.cos(a) * r, py + Math.sin(a) * r, a + Math.PI / 2, 0.8, row);
+		}
+		this.endRot(ctx);
+		return true;
 	}
 
 	drawShotSprites(ctx, shots, now) {
@@ -2224,11 +2247,12 @@ export class Renderer {
 		}
 		ctx.lineCap = 'butt';
 		for (const s of shots) {
-			const sh = sheets[s.kind];
+			const skin = s.look && sp.get(s.look.sheet);
+			const sh = skin || sheets[s.kind];
 			if (!sh) continue;
 			const id = PROJECTILE_KINDS[s.kind];
 			const ang = s.kind === SICKLE_K ? now * 16 + s.st * 7 : s.kind === ICEDISC_K ? now * 14 + s.st * 5 : Math.atan2(s.vy, s.vx);
-			this.rotBlit(ctx, sh, walkFrame(sh, now, (s.st * 997) | 0), s.x, s.y, ang, PROJ_ART[id] ?? 1);
+			this.rotBlit(ctx, sh, walkFrame(sh, now, (s.st * 997) | 0), s.x, s.y, ang, PROJ_ART[id] ?? 1, skin ? this.skinRow(s.look) : 0);
 		}
 		this.endRot(ctx);
 		return true;

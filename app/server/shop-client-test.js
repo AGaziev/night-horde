@@ -10,6 +10,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import { SHOP_ITEMS, utcDay, OG_DAY_CAP } from '../public/shared/shop.js';
+import { Circle } from './circle.js';
 import { BUNDLE_PRICE, itemsOf } from '../public/shared/bundles.js';
 
 class Node {
@@ -69,6 +70,9 @@ async function load() {
 	fs.writeFileSync(path.join(tmp, 'package.json'), '{"type":"module"}');
 	const source = fs.readFileSync(new URL('../public/js/shop.js', import.meta.url), 'utf8').replace(/'\/shared\/([^']+)'/g,
 		(_, file) => JSON.stringify(new URL('../public/shared/' + file, import.meta.url).href));
+	const art = fs.readFileSync(new URL('../public/js/ogranka.js', import.meta.url), 'utf8')
+		.replaceAll("'/shared/", "'" + new URL('../public/shared/', import.meta.url).href);
+	fs.writeFileSync(path.join(tmp, 'ogranka.js'), art);
 	fs.writeFileSync(path.join(tmp, 'shop.js'), source);
 	return import(pathToFileURL(path.join(tmp, 'shop.js')));
 }
@@ -111,7 +115,7 @@ test('гость: прилавок, будники дают свёрток, по
 	const star = panel.find((n) => n.has?.('r-star'));
 	assert.equal(cls(star, 'odds-pity').textContent, '≤25');
 	assert.match(cls(star, 'odds-pity').title, /Звезда — не позже чем через 25 свёртков/);
-	assert.equal(cls(panel.find((n) => n.has?.('r-flame')), 'odds-have').textContent, '🔒', 'an empty rarity is a lock, not a sentence');
+	assert.equal(cls(panel.find((n) => n.has?.('r-flame')), 'odds-have').textContent, '0/6', 'Пламя starts with six weapon looks');
 	assert.equal(cls(panel, 'counter-seals').textContent, '', 'seals are pictures only');
 	assert.match(cls(panel, 'counter-seals').attributes['aria-label'], /Печати 0 из 3/);
 	assert.equal(panel.filter((n) => n.has?.('bud-where')).length, 3, 'portal / personal as icons');
@@ -170,7 +174,7 @@ test('гость: прилавок, будники дают свёрток, по
 	assert.equal(buttonOf(byId, got.id).textContent, 'Надеть');
 	buttonOf(byId, 's_owl').click();
 	assert.equal(shop.wear().sign, 's_owl');
-	assert.deepEqual(sent.at(-1), { t: 'wear', wear: { title: null, sign: 's_owl', plate: null } }, 'the room sees it');
+	assert.deepEqual(sent.at(-1), { t: 'wear', wear: { title: null, sign: 's_owl', plate: null, weapon: null } }, 'the room sees it');
 	assert.equal(byId('shop-panel').find((n) => n.dataset.item === 's_raven').has('locked'), true);
 	shop.open('journal');
 	assert.equal(byId('shop-panel').filter((n) => n.has?.('jr-row')).length, 1);
@@ -281,6 +285,8 @@ test('игрок портала: состояние с сервера, вскр�
 	shop.opened({ t: 'opened', content: { r: 'candle', id: 's_owl' } });
 	assert.equal(byId('bundle-scene').open, true);
 	assert.match(byId('bundle-scene').textContent, /Сова/);
+	assert.match(panel().textContent, /Обновляем шансы/);
+	shop.prog({ srv: true, og: 300, cases: 1, own: ['s_owl'], wear: {}, day: '2026-12-14' });
 	cls(panel(), 'counter-buy').click();
 	cls(panel(), 'counter-buy').click();
 	assert.deepEqual(sent.at(-1), { t: 'buyCase' }, 'no price, no balance');
@@ -311,7 +317,7 @@ test('строка игрока и блок «Огарки» в итогах', a
 	line.append(name);
 	decorateName(name, { sign: 's_mug', title: 't_coffee', plate: 'p_dawn' }, line, doc);
 	assert.deepEqual(line.children.map((n) => n.className), ['shop-ico shop-ico-16', '', 'shop-title']);
-	assert.equal(line.children[0].title, 'Знак: Кружка');
+	assert.equal(line.children[0].title, 'Знак Лавки · Кружка · Родной вид');
 	assert.equal(line.children[2].textContent, 'Кофе и клинок');
 	assert.ok(line.classList.contains('plate-p_dawn'));
 	const plain = new Node('li');
@@ -394,4 +400,86 @@ test('#484 сцена Круга: свёртки разом, над каждым
 	const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
 	const rules = html.match(/id="circle-rules">[\s\S]*?<\/details>/)[0];
 	assert.doesNotMatch(rules, /выбор|выбира|копи|15 с/i, 'the lobby rules say nothing of a choice or a copy');
+});
+
+test('К9, К12: подтверждаем только записанное, повтор обеих фаз и пропущенный opened', async () => {
+	const { setupShop } = await load();
+	const own = itemsOf('candle').map(i => i.id);
+	const store = memStore({ 'nh.og': JSON.stringify({ cases: 2, own, wear: { sign: 's_owl' } }) });
+	const sent = [];
+	const loadGuest = () => setupShop({ net: { send: m => sent.push(m) }, store, doc: setupDom().doc, win, timers: fakeTimers(), now: () => MON });
+	let shop = loadGuest();
+	const send = (op, id, facet) => shop.guestBundle({ op, id, content: { id: 's_owl', r: 'candle', facet } });
+	const save = store.set;
+	store.set = () => false;
+	send('opened', 'a');
+	assert.equal(shop.wallet().cases, 2);
+	assert.equal(sent.length, 0);
+	store.set = save;
+	for (let i = 0; i < 2; i++) {
+		send('opened', 'a');
+		send('got', 'a', 'copper');
+		shop = loadGuest();
+	}
+	assert.equal(shop.wallet().cases, 1);
+	send('got', 'b', 'lunar');
+	send('opened', 'b');
+	assert.equal(shop.wallet().cases, 0);
+	assert.equal(shop.wallet().jr.length, 2);
+	assert.equal(shop.wallet().fac.s_owl, 6);
+	assert.equal(sent.filter(m => m.t === 'bundleAck').length, 6);
+});
+
+test('К9, К12: две вкладки, истёкший резерв не участвует в броске и раскрытии', async () => {
+	const { setupShop } = await load();
+	for (const cases of [1, 2]) {
+		let clock = MON;
+		const now = () => clock, timers = fakeTimers(), sent = [], shown = [];
+		const store = memStore({ 'nh.og': JSON.stringify({
+			cases, own: SHOP_ITEMS.map(i => i.id), fac: Object.fromEntries(SHOP_ITEMS.map(i => [i.id, i.id === 's_owl' ? 15 : 31])),
+		}) });
+		const a = setupShop({ net: { send: msg => sent.push(msg) }, store, doc: setupDom().doc, win, timers, now });
+		const { doc, byId } = setupDom();
+		const b = setupShop({ net: { send() {} }, store, doc, win, timers, now });
+		const m = { pid: 7, name: 'Алан' };
+		const room = { members: new Map([[7, m]]), broadcast: msg => shown.push(msg), send: (_, msg) => a.checkReserve(7, msg.id) };
+		const circle = new Circle(room, {
+			verifyGuest: true, cases: (_, w) => w.cases, state: (_, w) => w,
+			opened() { assert.fail('устаревший бросок'); },
+		}, { now, timers });
+		a.reserve(7);
+		circle.handle(7, sent.shift(), m);
+		b.open('counter');
+		const solo = () => byId('shop-panel').find(n => n.textContent === 'Вскрыть свёрток').click();
+		solo();
+		assert.equal(JSON.parse(store.get('nh.og')).cases, cases, 'действующий резерв блокирует соло');
+		clock += 61000;
+		solo();
+		const saved = JSON.parse(store.get('nh.og'));
+		assert.equal(saved.cases, cases - 1);
+		assert.equal(saved.jr[0].facet, 'dawn');
+		circle.handle(7, { op: 'open' }, m);
+		circle.handle(7, sent.shift(), m);
+		assert.equal(shown.some(x => x.phase === 'open'), false);
+		assert.equal(circle.laid.size, 0);
+		assert.deepEqual(JSON.parse(store.get('nh.og')), saved);
+	}
+});
+
+test('К9: сохранённый opened завершает выдачу после истечения сессии даже без got', async () => {
+	const { setupShop } = await load();
+	const store = memStore({ 'nh.og': JSON.stringify({ cases: 1, own: itemsOf('candle').map(i => i.id) }) });
+	let clock = MON;
+	const tab = () => setupShop({ net: { send() {} }, store, doc: setupDom().doc, win, timers: fakeTimers(), now: () => clock });
+	const msg = { op: 'opened', id: 'expired', content: { id: 's_owl', r: 'candle', facet: 'copper' }, day: utcDay(clock) };
+	const a = tab();
+	a.guestBundle(msg);
+	assert.equal(a.wallet().jr.length, 0);
+	clock += 61000;
+	const b = tab();
+	assert.equal(b.wallet().jr.length, 1);
+	assert.equal(b.wallet().cases, 0);
+	b.guestBundle({ ...msg, op: 'got' });
+	assert.equal(tab().wallet().jr.length, 1);
+	assert.equal(JSON.parse(store.get('nh.og')).receipts[0].got, true);
 });

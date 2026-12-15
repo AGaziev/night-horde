@@ -115,3 +115,20 @@ for (const [id, it] of Object.entries(manifest.items)) {
 		assert.ok(zone.size / body <= 0.6 + 1e-9, `repainted ${zone.size} of ${body}`);
 	});
 }
+
+test('К4: all 23 sheets and all issued rows are used exactly once', async () => {
+	const { SHOP_ITEMS } = await import('../public/shared/shop.js');
+	assert.equal(SHOP_ITEMS.length, 35);
+	const { SHEETS, PALETTES } = await import('../public/shared/ogranka.js');
+	assert.deepEqual(PALETTES, manifest.palettes);
+	assert.deepEqual(SHOP_ITEMS.map(i => i.sheet).filter(Boolean).sort(), Object.keys(manifest.items).sort());
+	for (const i of SHOP_ITEMS) {
+		const sheet = manifest.items[i.sheet];
+		if (i.slot === 'title') assert.equal(sheet, undefined);
+		else {
+			assert.equal(sheet.name, i.name);
+			for (const key of Object.keys(SHEETS[i.sheet])) assert.deepEqual(SHEETS[i.sheet][key], sheet[key]);
+		}
+		assert.deepEqual(i.facets, PALETTES.map(p => p.id).filter(k => !sheet || sheet.rows.includes(k)));
+	}
+});
