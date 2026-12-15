@@ -243,3 +243,17 @@ test('К9, К15: длинная строка Круга, прежние репл
 	assert.equal(chat.accept(1, 'Алан', 'тест', 'test-cid-1', wear).message, first);
 	assert.equal(chat.accept(1, 'Алан', 'тест', 'test-cid-2', wear).message.facets.sign, 'dawn');
 });
+
+test('К15: 50 длинных строк Круга с именами UTF-8 восстанавливаются по порядку', () => {
+	const wire = [];
+	const r = new Room('CHAT', (_, msg) => wire.push(msg));
+	const line = circleChatLine(Array.from({ length: 8 }, () => ({
+		name: '名'.repeat(20), content: { id: 'w_knife_office', facet: 'dawn', r: 'star' },
+	})));
+	for (let i = 0; i < 50; i++) r.chat.system(line, true);
+	r.sendChat(1);
+	assert.deepEqual(wire.map(m => m.part), [1, 2]);
+	assert.equal(wire[0].series, wire[1].series);
+	assert.ok(wire.every(m => Buffer.byteLength(JSON.stringify(m)) <= 60 * 1024));
+	assert.deepEqual(wire.flatMap(m => m.log), r.chat.snapshot());
+});

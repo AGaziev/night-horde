@@ -111,7 +111,7 @@ function plateNode(doc, p, mine, cls = '') {
 	if (!cls && p.wear?.sign) plate.append(artwork(doc, shopItem(p.wear.sign), p.wear.facets?.sign, 16));
 	if (info.title) {
 		const t = mk(doc, 'small', 'camp-title' + (info.legend ? ' legend' : ''), info.title);
-		accent(t, p.wear.facets?.title);
+		accent(t, p.wear.facets?.title, doc);
 		plate.append(t);
 	}
 	return plate;

@@ -15,6 +15,7 @@ export function setupChat({ net, decorate = null, onChange = () => {}, newCid = 
 	const root = $('chat'), toggle = $('chat-toggle'), badge = $('chat-unread'), panel = $('chat-panel');
 	const list = $('chat-log'), form = $('chat-form'), field = $('chat-input'), close = $('chat-close');
 	let code = null, me = null, open = false, visible = false, unread = 0;
+	let historyPart = null;
 	let messages = []; // {id?, cid, pid, name, text, state: 'sent'|'pending'|'failed', error?}
 	const waits = new Map(); // cid -> timer
 
@@ -142,6 +143,7 @@ export function setupChat({ net, decorate = null, onChange = () => {}, newCid = 
 		join(next) {
 			if (next === code) return;
 			code = next ?? null;
+			historyPart = null;
 			for (const cid of waits.keys()) settle(cid);
 			messages = [];
 			unread = 0;
@@ -151,6 +153,12 @@ export function setupChat({ net, decorate = null, onChange = () => {}, newCid = 
 			if (!msg?.code) return;
 			if (msg.code !== code) this.join(msg.code); // the server only sends the own room's chat
 			if (Array.isArray(msg.log)) {
+				if (msg.part === 1) { historyPart = msg; return; }
+				if (msg.part === 2) {
+					if (!historyPart || historyPart.series !== msg.series) return;
+					msg = { ...msg, log: historyPart.log.concat(msg.log) };
+				}
+				historyPart = null;
 				const ids = new Set(msg.log.map((m) => m.cid + '|' + m.pid));
 				const local = messages.filter((m) => m.state !== 'sent' && !ids.has(m.cid + '|' + m.pid));
 				for (const m of messages) if (m.state !== 'sent' && ids.has(m.cid + '|' + m.pid)) settle(m.cid);
@@ -171,6 +179,7 @@ export function setupChat({ net, decorate = null, onChange = () => {}, newCid = 
 		},
 		connection(connected) {
 			if (connected) return;
+			historyPart = null;
 			for (const m of messages) if (m.state === 'pending') { settle(m.cid); m.state = 'failed'; m.error = 'нет связи'; }
 			render();
 		},

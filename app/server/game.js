@@ -534,7 +534,15 @@ export class Room {
 	}
 
 	sendChat(pid) {
-		this.send(pid, { t: 'chat', code: this.code, log: this.chat.snapshot() });
+		const log = this.chat.snapshot();
+		const msg = { t: 'chat', code: this.code, log };
+		// 50 eight-owner announcements with long UTF-8 names can exceed 60 KiB.
+		// Split only on message boundaries, without replaying history as live chat.
+		if (!isCompatible(pid) || Buffer.byteLength(JSON.stringify(msg)) <= 60 * 1024) return this.send(pid, msg);
+		const series = this.chatSeries = (this.chatSeries ?? 0) + 1;
+		const mid = Math.ceil(log.length / 2);
+		this.send(pid, { ...msg, series, part: 1, log: log.slice(0, mid) });
+		this.send(pid, { ...msg, series, part: 2, log: log.slice(mid) });
 	}
 
 	removePlayer(pid) {

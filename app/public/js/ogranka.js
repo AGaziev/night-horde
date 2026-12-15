@@ -9,15 +9,15 @@ export function gem(doc, facet) {
 	return n;
 }
 
-export function accent(node, facet) {
+export function accent(node, facet, doc = node.ownerDocument) {
 	const p = PALETTES.find(p => p.id === facet);
 	if (!p) return;
 	const [letter, ...rest] = [...node.textContent];
-	const initial = (node.ownerDocument ?? document).createElement('span');
+	const initial = doc.createElement('span');
 	initial.textContent = letter;
 	initial.className = 'facet-initial';
 	node.replaceChildren(initial, rest.join(''));
-	node.style.setProperty('--facet', p.tones[3]);
+	node.style.setProperty?.('--facet', p.tones[3]);
 	node.dataset.facet = facet;
 	node.title = node.textContent + ' · ' + p.name;
 }

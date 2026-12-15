@@ -71,7 +71,7 @@ export function decorateName(nameEl, wear, line = null, doc = document) {
 	if (title) {
 		const t = mk(doc, 'span', 'shop-title' + (title.legend ? ' legend' : ''), title.name);
 		t.title = 'Прозвище из свёртка Свечника';
-		accent(t, w.facets?.title);
+		accent(t, w.facets?.title, doc);
 		nameEl.after(t);
 	}
 	if (line && plate) {
@@ -762,7 +762,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 			li.append(mk(doc, 'span', 'jr-day muted small', dayTitle(e.d)), bundleIcon('seal:' + e.r, 16, doc), mk(doc, 'span', 'jr-r', RARITY[e.r].name));
 			if (it) {
 				const label = mk(doc, 'b', '', it.name);
-				if (it.slot === 'title') accent(label, e.facet);
+				if (it.slot === 'title') accent(label, e.facet, doc);
 				if (e.facet) label.append(doc.createTextNode(' · ' + facetName(e.facet)));
 				li.append(label);
 			} else li.append(coinText(mk(doc, 'b', ''), `+${e.og} 🕯`, doc));
