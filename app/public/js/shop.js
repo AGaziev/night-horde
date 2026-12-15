@@ -399,10 +399,15 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 	const st = { srv: false, w: readGuest(), tab: 'counter', confirm: null, confirmTimer: null, pending: null };
 	const listeners = new Set();
 	const today = () => utcDay(now());
-	const saveGuest = () => { if (!st.srv) store.set('nh.og', JSON.stringify(st.w)); };
+	// On reconnect welcome → over can precede prog. Only an explicit board:false enables
+	// local payouts for a portal session. srv:false alone can mean a pending server read.
+	let storageEnabled = null;
+	let pendingOver = null;
+	const localWallet = () => !st.srv && (!net.portal || storageEnabled === false);
+	const saveGuest = () => { if (localWallet()) store.set('nh.og', JSON.stringify(st.w)); };
 	// A guest's board of today is made in the browser by the same seeded code.
 	const guestBoard = () => {
-		if (st.srv) return;
+		if (!localWallet()) return;
 		const had = st.w.bud?.day;
 		ensureBoard(st.w, today(), guestId());
 		if (st.w.bud?.day !== had) saveGuest();
@@ -697,7 +702,16 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		onWear(fn) { listeners.add(fn); },
 		// `prog` from the server: a portal user's state replaces the guest one; the veteran gift is announced once.
 		prog(msg) {
-			if (!msg.srv || typeof msg.og !== 'number') return;
+			storageEnabled = msg.board;
+			const replay = pendingOver;
+			pendingOver = null;
+			if (!msg.srv) {
+				if (!localWallet()) return;
+				if (replay) api.over(replay.msg, replay.me);
+				changed();
+				return;
+			}
+			if (typeof msg.og !== 'number') return;
 			st.srv = true;
 			const own = sanitizeOwned(msg.own);
 			st.w = {
@@ -736,9 +750,13 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 			const mine = (Array.isArray(msg.stats) ? msg.stats : []).find((s) => s.pid === me);
 			let og = mine?.og && Array.isArray(mine.og.lines) ? { ...mine.og, lines: [...mine.og.lines] } : null;
 			if (!og) return null;
-			if (st.srv) {
-				if (typeof og.bal === 'number' && og.bal !== st.w.og) { st.w.og = og.bal; changed(); }
-				return { og, balance: typeof og.bal === 'number' ? og.bal : st.w.og, bud: mine.bud ?? null };
+			const hasBalance = typeof og.bal === 'number';
+			if (hasBalance || !localWallet()) {
+				// Until prog, st.w still belongs to the guest. Show the result without touching it.
+				if (st.srv && hasBalance && og.bal !== st.w.og) { st.w.og = og.bal; changed(); }
+				if (!st.srv && storageEnabled === null && !hasBalance) pendingOver = { msg, me };
+				const balance = hasBalance ? og.bal : (st.srv ? st.w.og : null);
+				return { og, balance, bud: mine.bud ?? null };
 			}
 			const runId = msg.runId != null ? String(msg.runId) : null;
 			const counted = runId && store.get('nh.ogRun') === runId;
