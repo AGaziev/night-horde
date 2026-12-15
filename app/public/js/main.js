@@ -774,11 +774,17 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			const name = DUOS[arg2]?.name || 'связка';
 			if (arg === state.me) {
 				const first = !game.daily && game.ruleset !== HORDE_RULESET && rememberDuo(arg2);
-				// #147: the fusion is an event — the banner names the freed slot, the HUD marks it until it is filled.
-				const w = Array.isArray(game.myRow()?.[P.w]) ? game.myRow()[P.w] : [];
-				const count = w.some((x) => Array.isArray(x) && x[0] === arg2) ? w.length : Math.max(0, w.length - 1);
-				ui.banner(`${first ? 'Новая связка' : 'Связка'}: ${name} · слот освобождён`);
-				ui.markFreedSlot(count);
+				// Catalysts stay in the belt. Only two weapon parts free a weapon slot.
+				const itemCount = DUOS[arg2]?.parts.filter((id) => RELICS[id]).length;
+				const slot = ['слот освобождён', 'слот сохранён', 'слот занят'][itemCount];
+				ui.banner(`${first ? 'Новая связка' : 'Связка'}: ${name}${slot ? ' · ' + slot : ''}`);
+				if (itemCount === 0) {
+					// The snapshot may still show the two parts instead of the duo.
+					const weapons = game.myRow()?.[P.w];
+					const w = Array.isArray(weapons) ? weapons : [];
+					const count = w.some((x) => Array.isArray(x) && x[0] === arg2) ? w.length : Math.max(0, w.length - 1);
+					ui.markFreedSlot(count);
+				}
 				ui.flashWeapons();
 			} else {
 				ui.toast(`${game.meta(arg).name}: связка «${name}»`, 'info');
