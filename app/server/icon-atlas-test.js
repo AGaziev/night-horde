@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { test } from 'node:test';
-import { WEAPONS, PASSIVES } from '../public/shared/content.js';
+import { WEAPONS, PASSIVES, RELICS } from '../public/shared/content.js';
 import { ICON_ATLAS_FILE, ICON_ORDER, iconCell, iconCellStyle } from '../public/shared/icon-atlas.js';
 
 // Issue #121: the weapon and artifact icons are one pixel atlas (pm/sprite-audit.md §7): a horizontal PNG strip of
@@ -49,19 +50,18 @@ const file = new URL(ICON_ATLAS_FILE.replace('/sprites/', ''), SPRITES);
 const bytes = fs.readFileSync(file);
 const { width, height, px } = decodePng(bytes);
 
-test('the atlas order is the manifest order and covers every weapon and artifact once', () => {
+test('the atlas order is the manifest order and covers every weapon, artifact and item once', () => {
 	const manifest = JSON.parse(fs.readFileSync(new URL('icons.json', SPRITES), 'utf8'));
 	assert.equal('/sprites/' + manifest.file, ICON_ATLAS_FILE);
 	assert.deepEqual(manifest.cell, [CELL, CELL]);
 	assert.deepEqual(manifest.order, ICON_ORDER, 'shared/icon-atlas.js and sprites/icons.json list the same cells');
-	// #151 wave 2: Фонарь and Оберег became items (their cells kept); the new items and the awakened ones have cells too.
-	const items = ['lantern', 'ward', 'salt', 'camp', 'bastion', 'beacon'].map((id) => 'item:' + id);
+	const items = Object.keys(RELICS).map((id) => 'item:' + id);
 	const want = [...Object.keys(WEAPONS).map((id) => 'weapon:' + id), ...Object.keys(PASSIVES).map((id) => 'passive:' + id), ...items];
-	assert.deepEqual([...ICON_ORDER].sort(), want.sort(), 'one cell per weapon, artifact and wave-2 item, nothing extra');
+	assert.deepEqual([...ICON_ORDER].sort(), want.sort(), 'one cell per weapon, artifact and item, nothing extra');
 	assert.equal(new Set(ICON_ORDER).size, ICON_ORDER.length);
 	assert.equal(iconCell('weapon', 'traps'), ICON_ORDER.indexOf('weapon:traps'));
 	assert.equal(iconCell('weapon', 'thunderslash'), -1, 'a duo has no cell yet');
-	assert.equal(iconCell('item', 'tuning'), -1, 'a wave-1 item has no cell yet (#181)');
+	assert.deepEqual(ICON_ORDER.slice(40), ['item:tuning', 'item:anchor', 'item:smoke', 'item:horn', 'item:cloak', 'item:totem']);
 	assert.equal(iconCell('item', 'ward'), 14, 'Оберег kept its cell');
 	assert.deepEqual(iconCellStyle(0), { backgroundSize: `${ICON_ORDER.length * 100}% 100%`, backgroundPosition: '0% 0' });
 	assert.equal(iconCellStyle(ICON_ORDER.length - 1).backgroundPosition, '100% 0');
@@ -94,5 +94,14 @@ test('every cell is a picture of its own with a clear border', () => {
 		assert.equal(edge, 0, `${key}: nothing on the cell border`);
 		assert.ok(!seen.has(sig), `${key}: not a copy of ${seen.get(sig)}`);
 		seen.set(sig, key);
+	}
+});
+
+test('#181 keeps the original 40 RGBA cells and ships the generated atlas verbatim', () => {
+	const hash = createHash('sha256');
+	for (let y = 0; y < CELL; y++) hash.update(px.subarray(y * width * 4, (y * width + 40 * CELL) * 4));
+	assert.equal(hash.digest('hex'), '6200ca0773fe625464b5890303bf9cffd6bdbc4d2ac8ab2f65c2acbac46af9c8');
+	for (const name of ['icons.png', 'icons.json']) {
+		assert.deepEqual(fs.readFileSync(new URL(name, SPRITES)), fs.readFileSync(new URL('../../sprites/out/' + name, import.meta.url)));
 	}
 });

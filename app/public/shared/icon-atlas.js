@@ -1,4 +1,4 @@
-// #121: one pixel atlas for the weapon and artifact icons instead of font symbols.
+// #121: one pixel atlas for the weapon, artifact and item icons instead of font symbols.
 // sprites/icons.png is a horizontal strip of 32×32 cells in this order (sprites/icons.json lists the same order).
 // Drawn at whole multiples only: 16 or 32 CSS px.
 export const ICON_ATLAS_FILE = '/sprites/icons.png';
@@ -10,10 +10,11 @@ export const ICON_ORDER = [
 	'passive:coil', 'passive:counterweight', 'passive:ashseal', 'passive:bond',
 	// #151 wave 2: Фонарь and Оберег became items (their cells kept); new items and the awakened ones.
 	'item:salt', 'item:camp', 'item:bastion', 'item:beacon',
+	'item:tuning', 'item:anchor', 'item:smoke', 'item:horn', 'item:cloak', 'item:totem',
 ];
 const INDEX = new Map(ICON_ORDER.map((key, i) => [key, i]));
 
-// Cell of `kind:id` ('weapon' | 'passive' | 'item'), or -1 when the atlas has no picture for it (duos, evolutions, wave-1 items — #181).
+// Cell of `kind:id` ('weapon' | 'passive' | 'item'), or -1 when the atlas has no picture for it (duos, evolutions).
 export const iconCell = (kind, id) => INDEX.get(`${kind}:${id}`) ?? -1;
 
 // Background offsets in percent, so one rule fits the 16 and the 32 px box.

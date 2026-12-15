@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 // Issue #121: weapon and artifact icons come from one pixel atlas (shared/icon-atlas.js, sprites/icons.png) on the pick
 // card, the overclock and forge-imprint cards, both parts of a duo card and the «Книга связок»; a duo keeps its own
-// Codex icon, an item its symbol. The symbol stays inside the picture as its name. Production ui.js in a stub DOM.
+// Codex icon. The symbol stays inside the picture as its name. Production ui.js in a stub DOM.
 const contentUrl = JSON.stringify(new URL('../public/shared/content.js', import.meta.url).href);
 const gameSource = fs.readFileSync(new URL('../public/js/game.js', import.meta.url), 'utf8').replaceAll("'/shared/", "'" + new URL('../public/shared/', import.meta.url).href);
 const gameUrl = 'data:text/javascript;base64,' + Buffer.from(gameSource).toString('base64');
@@ -74,7 +74,7 @@ async function harness() {
 
 const text = (n) => [n.text ?? '', ...n.children.map(text)].join(' ');
 const pics = (n) => n.descendants().filter((d) => d.classes.has('px-atlas'));
-const { ICON_ORDER, iconCell, iconCellStyle } = await import('../public/shared/icon-atlas.js');
+const { ICON_ORDER, iconCellStyle } = await import('../public/shared/icon-atlas.js');
 const { WEAPONS, PASSIVES, DUOS, RELICS } = await import('../public/shared/content.js');
 function assertAtlas(pic, key, symbol, tag) {
 	assert.ok(pic, `${tag}: an atlas picture`);
@@ -85,13 +85,13 @@ function assertAtlas(pic, key, symbol, tag) {
 }
 const offer = (choices) => ({ t: 'lvl', choices, pending: 0, rerolls: 0, bans: 0, skipXp: 0, slots: [1, 6, 1, 6], offerEpoch: 1 });
 
-test('every weapon and artifact pick card draws its own atlas cell', async () => {
+test('every weapon, artifact and item pick card draws its own atlas cell', async () => {
 	const { ui, box, restore } = await harness();
 	try {
-		for (const [kind, defs] of [['weapon', WEAPONS], ['passive', PASSIVES]]) {
+		for (const [kind, defs] of [['weapon', WEAPONS], ['passive', PASSIVES], ['item', RELICS]]) {
 			for (const [id, d] of Object.entries(defs)) {
 				ui.offerKey = '';
-				ui.showOffer(offer([{ id, kind, level: 1, name: d.name, icon: d.icon, desc: d.desc }]));
+				ui.showOffer(offer([{ id, kind: kind === 'item' ? 'relic' : kind, level: 1, name: d.name, icon: d.icon, desc: d.desc }]));
 				const icon = box.children[0].children[0].querySelectorAll('.card-icon')[0];
 				assertAtlas(pics(icon)[0], `${kind}:${id}`, d.icon, `${kind} ${id}`);
 			}
@@ -120,7 +120,7 @@ test('the overclock and forge-imprint cards show the weapon, a duo card both par
 	} finally { restore(); }
 });
 
-test('the «Книга связок» draws weapon parts from the atlas and keeps the symbol of an item part', async () => {
+test('the «Книга связок» draws weapon and item parts from the atlas', async () => {
 	const { ui, restore } = await harness();
 	try {
 		const grid = globalThis.document.getElementById('duo-book-grid');
@@ -133,9 +133,8 @@ test('the «Книга связок» draws weapon parts from the atlas and keep
 			assert.equal(inline.length, D.parts.length, `${id}: one icon per part`);
 			D.parts.forEach((p, j) => {
 				if (WEAPONS[p]) assertAtlas(pics(inline[j])[0], 'weapon:' + p, WEAPONS[p].icon, `${id} part ${p}`);
-				// #151 wave 2: an item with an atlas cell (Фонарь, Оберег) draws it; a wave-1 item keeps its symbol (#181).
-				else if (iconCell('item', p) >= 0) assertAtlas(pics(inline[j])[0], 'item:' + p, RELICS[p].icon, `${id} item ${p}`);
-				else { assert.equal(pics(inline[j]).length, 0, `${id}: item ${p} keeps its symbol`); assert.equal(inline[j].text, (RELICS[p] ?? PASSIVES[p]).icon); }
+				else if (RELICS[p]) assertAtlas(pics(inline[j])[0], 'item:' + p, RELICS[p].icon, `${id} item ${p}`);
+				else assertAtlas(pics(inline[j])[0], 'passive:' + p, PASSIVES[p].icon, `${id} artifact ${p}`);
 			});
 			assert.ok(text(parts).includes(' + ') || D.parts.length === 1, `${id}: parts joined by +`);
 		}
