@@ -1,7 +1,7 @@
 import { shopItem } from '/shared/shop.js';
 import { SHEETS } from '/shared/ogranka.js';
 // Client-side game state: own hero prediction, snapshot buffer with interpolation, effect events.
-import { HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, RELICS, RELIC_IDS } from '/shared/content.js';
+import { HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, TICK_HZ, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, RELICS, RELIC_IDS } from '/shared/content.js';
 import { mapSpeedAt } from '/shared/maps.js';
 import { HORDE_RULESET, HORDE_ARENA, HORDE_COMBAT, HORDE_BOSS_AT, HORDE_BOSS_TYPE, hordeDownText } from '/shared/horde-content.js';
 import { MARKS } from '/shared/marks.js';
@@ -65,6 +65,20 @@ function indexFlat(arr, stride) {
 
 const SHOT_STEP = 1 / 60;
 const MIN_SHOT_VISIBLE = 0.08;
+
+const rescueEvent = ev => ev?.[0] === 'rhold' || (ev?.[0] === 'up' && ev[2] === 'rescue');
+function rescueRow(rs, players) {
+	if (!Array.isArray(rs) || !rs.every(n => Number.isSafeInteger(n) && n >= 0)) return null;
+	const [kind, tick, left, start, pid, count] = rs;
+	if (kind === 3 && rs.length === 1) return rs;
+	const total = Math.round(FINALE.open.t * TICK_HZ), hold = Math.round(FINALE.open.rescue * TICK_HZ);
+	if (!(left > 0 && left <= total)) return null;
+	const down = id => players.get(id)?.[P.st] === 1;
+	if (kind === 1 && left > hold && rs.length > 3 && rs.slice(3).every(down)) return rs;
+	if (kind === 2 && rs.length === 6 && down(pid) && start >= tick && start - tick < total - hold
+		&& count > 0 && count < hold && start - tick + count - 1 === total - left) return rs;
+	return null;
+}
 
 export class Game {
 	constructor(net) {
@@ -182,6 +196,7 @@ export class Game {
 	}
 
 	reset() {
+		this.lastHold = this.lastSave = this.rescueSuccess = null;
 		this.looks.clear();
 		this.authors.clear();
 		this.cancelDash();
@@ -543,6 +558,7 @@ export class Game {
 			}) };
 		}
 		if (msg.gap) {
+			this.clearRescue();
 			// Delta without its base (net.js asked for a key): only projectile events are usable.
 			for (const ev of msg.fx) if (Array.isArray(ev)) this.shotEvent(ev);
 			return;
@@ -604,6 +620,7 @@ export class Game {
 		const pe = this.snaps.length ? this.snaps[this.snaps.length - 1].ev : null;
 		if (snap.ev && pe && pe[0] === snap.ev[0] && pe[2] !== snap.ev[2]) this.onEvent('evphase', EVENTS[snap.ev[0]], snap.ev[2]);
 		for (const row of snap.p) if (Array.isArray(row)) snap.pMap.set(row[P.pid], row);
+		snap.rs = rescueRow(msg.rs, snap.pMap);
 		for (const ev of snap.fx) if (Array.isArray(ev)) {
 			this.shotEvent(ev);
 			if (ev[0] === 'dawn') this.dawnSeen = true;
@@ -805,6 +822,43 @@ export class Game {
 		// #42: duel phase 1..3 and the window after the Lord's hit (seconds left), when the server sends them.
 		return { phase: f[0] | 0, left: Math.max(0, (+f[1] || 0) - age), cx: +f[2], cy: +f[3], r: Math.max(+f[5], +f[4] - FINALE.ring.shrink * age), r1: +f[5],
 			duel: f[6] | 0, open: Math.max(0, (+f[7] || 0) - age), openR: +f[8] || 0 };
+	}
+
+	// Never infer a rescue from the shorter damage bonus or from ordinary revive progress.
+	rescueState(now = performance.now() / 1000) {
+		const s = this.latest(), rs = s?.rs;
+		if (!rs) return null;
+		const [kind, , left, start, pid, count] = rs;
+		const age = Math.max(0, now - s.at);
+		if (kind === 3) return this.rescueSuccess?.until > now ? this.rescueSuccess : null;
+		if (age > 0.35) return null; // stalled delivery
+		const ticks = age * TICK_HZ, hold = Math.round(FINALE.open.rescue * TICK_HZ);
+		if (kind === 1) return left - ticks > hold ? { kind, pids: rs.slice(3) } : null;
+		if (left <= ticks) return null;
+		return { kind, start, pid, progress: Math.min(0.99, (count + ticks) / hold) };
+	}
+
+	clearRescue() {
+		this.rescueSuccess = null;
+		for (const snap of this.snaps) {
+			snap.rs = null;
+			if (!snap.applied) snap.fx = snap.fx.filter(e => !rescueEvent(e));
+		}
+	}
+
+	rescueEffect(ev, s) {
+		if (performance.now() / 1000 - s.at > 0.35) return;
+		const success = ev[0] === 'up', start = success ? ev[3] : ev[2], pid = ev[1];
+		if (success) {
+			if (this.latest()?.rs?.[0] !== 3 || start === this.lastSave) return;
+			this.lastSave = start;
+			this.rescueSuccess = { kind: 3, pid, until: performance.now() / 1000 + 0.16 };
+		} else {
+			const state = this.rescueState();
+			if (state?.kind !== 2 || state.start !== start || state.pid !== pid || start === this.lastHold) return;
+			this.lastHold = start;
+		}
+		this.effect(ev);
 	}
 
 	myRow() {
@@ -1287,7 +1341,10 @@ export class Game {
 			if (s.applied || (s.tm > rt + 0.001 && i >= n - 2)) continue;
 			s.applied = true;
 			this.fxTm = s.tm;
-			for (const ev of s.fx) if (Array.isArray(ev)) this.effect(ev);
+			for (const ev of s.fx) if (Array.isArray(ev)) {
+				if (rescueEvent(ev)) this.rescueEffect(ev, s);
+				else this.effect(ev);
+			}
 			this.fxTm = null;
 		}
 	}

@@ -299,6 +299,7 @@ export class Renderer {
 			this.lordOpen = game.finale?.()?.open ?? 0;
 			this.lordOpenR = game.finale?.()?.openR ?? 0;
 			this.drawBossMarks(ctx, now);
+			this.drawRescue(ctx, game);
 			if (game.isDirector()) this.drawHordeOrders(ctx, game, now);
 		}
 
@@ -4003,6 +4004,80 @@ export class Renderer {
 			ctx.fill();
 		}
 		ctx.lineCap = 'butt';
+	}
+
+	// HUD geometry in CSS pixels. Keep the glove on its chosen side as helpers move.
+	drawRescue(ctx, game) {
+		const state = game.rescueState?.();
+		if (!state) { this.rescueSlots = null; return; }
+		const z = this.zoom, d = this.dpr, f = game.finale();
+		if (!f) return;
+		const hand = this.sprites.get('rescue_hand');
+		const targets = state.pids ?? [state.pid], occupied = [], people = [];
+		for (const row of game.view.b.p) {
+			const pid = row[P.pid], p = game.playerPos(pid, {});
+			if (p) people.push({ pid, x: p.x, y: p.y, down: row[P.st] === 1 });
+		}
+		const slots = new Map(), r = 28 * z + 5.5;
+		ctx.save();
+		ctx.scale(1 / z, 1 / z);
+		for (const pid of targets) {
+			const body = people.find(p => p.pid === pid);
+			if (!body || (!body.down && state.kind !== 3)) continue;
+			const x = body.x * z, y = body.y * z;
+			const distance = p => Math.hypot(p.x - body.x, p.y - body.y);
+			const helper = people.filter(p => !p.down && p.pid !== pid).sort((a, b) => distance(a) - distance(b))[0];
+			const side = helper?.x > body.x ? -1 : 1;
+			const prev = this.rescueSlots?.get(pid);
+			const candidates = prev ? [prev] : [];
+			for (const sign of [side, -side]) for (const angle of [15, 35, 60, -15, -35]) candidates.push({ sign, angle });
+			let best = Infinity, chosen;
+			for (const slot of candidates) {
+				const { sign, angle } = slot, a = angle * Math.PI / 180;
+				const hx = (Math.round((x + sign * (r + 11) * Math.cos(a)) * d + this.ox) - this.ox) / d;
+				const hy = (Math.round((y + (r + 11) * Math.sin(a)) * d + this.oy) - this.oy) / d;
+				const sx = hx + this.ox / d, sy = hy + this.oy / d;
+				let cost = 0;
+				if (sx < 9 || sx > this.w - 9 || sy < 9 || sy > this.h - 9) cost += 100;
+				if (Math.hypot(hx - f.cx * z, hy - f.cy * z) > f.r * z - 12) cost += 10;
+				for (const zone of [...game.warns, ...game.lordDarks]) {
+					const edge = (u, v) => Math.abs(Math.hypot(u - zone.x * z, v - zone.y * z) - zone.r * z);
+					if (edge(hx, hy) < 13) cost += 20;
+					if (state.kind === 2) for (let deg = -38; deg <= 62; deg += 10) {
+						const t = deg * Math.PI / 180;
+						if (edge(x + sign * r * Math.cos(t), y + r * Math.sin(t)) < 5) cost += 3;
+					}
+				}
+				for (const p of people) {
+					const dx = Math.abs(hx - p.x * z), dy = hy - p.y * z;
+					if (dx < 20 * z + 8 && Math.abs(dy + 36 * z) < 9 * z + 8) cost += 5;
+					if (p.down && dx < 17 * z + 8 && Math.abs(dy - 47 * z) < 10 * z + 8) cost += 4;
+					if (p !== body && Math.hypot(dx, dy) < 19 * z + 9) cost += 6;
+				}
+				if (occupied.some(p => Math.abs(p.hx - hx) < 17 && Math.abs(p.hy - hy) < 17)) cost += 30;
+				if (cost < best) { best = cost; chosen = { slot, hx, hy }; }
+				if (!cost) break;
+			}
+			const { slot, hx, hy } = chosen;
+			slots.set(pid, slot);
+			occupied.push(chosen);
+			if (state.kind === 2) {
+				ctx.save();
+				ctx.translate(x, y);
+				ctx.scale(slot.sign, 1);
+				for (const [color, width, k] of [['#151320', 5, 1], ['#80521f', 2.5, 1], ['#f5d68a', 2.5, state.progress]]) {
+					ctx.strokeStyle = color;
+					ctx.lineWidth = width;
+					ctx.beginPath();
+					ctx.arc(0, 0, r, -38 * Math.PI / 180, (100 * k - 38) * Math.PI / 180);
+					ctx.stroke();
+				}
+				ctx.restore();
+			}
+			if (hand) blit(ctx, hand, state.kind - 1, hx, hy, 0.5, false);
+		}
+		ctx.restore();
+		this.rescueSlots = slots;
 	}
 
 	drawPlayers(ctx, game, now) {

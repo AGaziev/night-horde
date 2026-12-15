@@ -79,7 +79,7 @@ function force(r, lord, beats) {
 }
 
 assert.equal(GAME_VERSION, 'v63');
-assert.equal(PROTO, 45); // #156 cooled gems; #151 wave 2: dropped items in `it`, item fx (42 — #120 trap radius)
+assert.equal(PROTO, 46); // #42 rescue state and effects
 
 // --- 1. schedule ---
 {

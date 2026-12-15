@@ -247,9 +247,22 @@ function joinInvitedRoom(currentCode) {
 	if (code !== currentCode) joinRoom(code);
 }
 
+let rescueHint = '';
+function announceRescue() {
+	const rescue = game.rescueState();
+	const hint = rescue?.kind === 1 ? 'Можно быстро поднять союзника'
+		: rescue?.kind === 2 ? 'Быстрый подъём. Оставайтесь рядом'
+		: rescue?.kind === 3 ? 'Союзник спасён' : '';
+	if (hint !== rescueHint) {
+		rescueHint = hint;
+		$('hud-rescue-live').textContent = hint;
+	}
+}
+
 // Network events
 
 net.on('status', ({ connected, transport }) => {
+	if (!connected) game.clearRescue();
 	hordeUI.connection();
 	chat.connection(connected);
 	ui.setNet(transport, net.ping, connected);
@@ -589,6 +602,7 @@ net.on('emb', (msg) => {
 });
 
 net.on('over', (msg) => {
+	game.clearRescue();
 	input.setEnabled(false);
 	hordeUI.stop();
 	$('horde-exit').hidden = true;
@@ -1257,6 +1271,7 @@ function frame(now) {
 		if (ui.screen === 'game') {
 			ui.trapHint = renderer.trapHint; // #324: the phone toasts keep below the tug hint
 			ui.updateHud(game);
+			announceRescue();
 			teamMarks.update();
 			const left = Math.ceil(game.dashRemaining()), dash = $('hud-dash');
 			dash.hidden = game.isDirector();
