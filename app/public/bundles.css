@@ -228,7 +228,7 @@
 	background: radial-gradient(ellipse at 50% 60%, rgba(60, 38, 24, 0.92), rgba(8, 9, 14, 0.96) 70%);
 	overflow-y: auto;
 }
-.bundle-scene[open] { display: flex; align-items: center; justify-content: center; }
+.bundle-scene[open] { display: flex; align-items: safe center; justify-content: center; }
 .bundle-scene::backdrop { background: rgba(5, 6, 10, 0.6); }
 .bundle-scene.shake .bscene-panel { animation: bscene-shake 0.2s linear; }
 @keyframes bscene-shake {
