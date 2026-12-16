@@ -13,7 +13,7 @@ const iconAtlas = typeof Image === 'function' ? Object.assign(new Image(), { src
 // #157: the team mark in the world is its pixel icon (sprites/marks.png), not a caption; `ready` only after the load.
 const markStrip = typeof Image === 'function' ? Object.assign(new Image(), { src: MARK_STRIP_FILE }) : null;
 import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE } from './game.js';
-import { sprites, blit, blitHero, walkFrame, attackFrame } from './sprites.js';
+import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
 import { Overlay, DprController } from './display.js';
 import { LordCamera } from './lord-camera.js';
 import { MapArt } from './map-art.js';
@@ -4422,7 +4422,7 @@ export class Renderer {
 		ctx.globalAlpha = 1;
 		const k = moving ? walkFrame(s, now, pid) : 0, scale = ART * r / (s.body || r);
 		if (meta?.hat) this.drawHat(ctx, s, k, x, y + HERO_FOOT, scale, ux < -0.2, meta, now, pid);
-		blitHero(ctx, this.sprites, s, k, x, y + HERO_FOOT, scale, ux < -0.2, meta?.cos);
+		blit(ctx, s, k, x, y + HERO_FOOT, scale, ux < -0.2);
 	}
 
 	// #502: all signs float behind the hero. The glint lights only the strip's own pixels.
@@ -4452,7 +4452,7 @@ export class Renderer {
 		ctx.fill();
 		if (sprite) {
 			if (meta.hat) this.drawHat(ctx, sprite, 0, x, y + HERO_FOOT, ART * 14 / (sprite.body || 14), fx < -0.2, meta, now, meta.pid ?? 0);
-			blitHero(ctx, this.sprites, sprite, sprite.frames - 1, x, y + HERO_FOOT, ART * 14 / (sprite.body || 14), fx < -0.2, meta.cos);
+			blit(ctx, sprite, sprite.frames - 1, x, y + HERO_FOOT, ART * 14 / (sprite.body || 14), fx < -0.2);
 		}
 		else {
 			ctx.fillStyle = '#5f6370';

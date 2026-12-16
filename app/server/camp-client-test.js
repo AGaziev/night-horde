@@ -83,34 +83,36 @@ test('places stand where the frame A-Lobby puts them, turned to the fire; the ph
 	assert.ok(PHONE_CELLS.every(([r, c]) => r >= 1 && r <= 2 && c >= 1 && c <= 4));
 });
 
-test('achievement signs at the fire and in the closeup, picker inside the look dialog (#502)', () => {
+test('achievement signs at the fire and in the closeup, direct sign picker (#596)', () => {
 	const camp = read('../public/js/camp.js');
 	assert.match(camp, /p\.hat/);
 	assert.match(artSource, /HATS_SIT_URL\]/);
-	assert.match(html, /<summary id="lobby-hats-title"[^>]*>Знак<\/summary>/);
+	assert.match(html, /<h3 id="lobby-hats-title">Знак достижения<\/h3>/);
+	assert.doesNotMatch(html, /lobby-cosmetics|cos-status|sign-picker/);
 	assert.match(html, /id="lobby-hats" class="hat-pick" role="radiogroup"/);
 	assert.match(html, /id="camp-pick" class="camp-pick" role="dialog"/);
 });
 
-test('the shelf always has five sockets in order; empty ones stay; no hat in the lobby (owner, #468)', () => {
-	assert.deepEqual(SHELF, ['look', 'sign', 'weapon', 'plate', 'set']);
+test('achievement sign and shop sign occupy distinct sockets, independently of legacy cos (#596)', () => {
+	assert.deepEqual(SHELF, ['hat', 'sign', 'weapon', 'plate', 'set']);
 	const bare = shelfOf({ name: 'x' });
 	assert.deepEqual(bare.map((s) => s.slot), SHELF);
 	assert.ok(bare.every((s) => s.id === null && s.facet === null));
-	const full = shelfOf({ hat: 'crown', cos: 'dawn', wear: { sign: 's_owl', plate: 'p_parchment', title: 't_midnight', weapon: 'w_future', facets: { sign: 'gold', look: 'x' } } });
+	const full = shelfOf({ hat: 'crown', cos: 'dawn', wear: { sign: 's_owl', plate: 'p_parchment', title: 't_midnight', weapon: 'w_future', facets: { sign: 'gold', hat: 'x' } } });
 	const by = Object.fromEntries(full.map((s) => [s.slot, s]));
-	assert.equal(by.hat, undefined, 'a worn hat has no socket in the lobby');
-	assert.equal(by.look.id, 'dawn');
-	assert.equal(by.look.name, 'Рассвет');
+	assert.equal(by.look, undefined);
+	assert.equal(by.hat.id, 'crown');
+	assert.equal(by.hat.name, 'Призрачная корона');
+	for (const cos of ['dawn', 'keeper', 'hunter']) assert.deepEqual(shelfOf({ cos }), bare);
 	assert.equal(by.sign.id, 's_owl');
 	assert.equal(by.sign.facet, 'gold');
-	assert.equal(by.look.facet, 'x');
+	assert.equal(by.hat.facet, null);
 	assert.equal(by.plate.id, 'p_parchment');
 	assert.equal(by.weapon.id, 'w_future', 'a later wave thing still shows its socket as taken');
 	assert.equal(by.set.id, null);
 	// A thing of the wrong slot does not land in a socket.
 	assert.equal(shelfOf({ wear: { sign: 'p_parchment' } })[1].id, null);
-	assert.equal(shelfOf({ cos: 'not-a-look' })[0].id, null);
+	assert.equal(shelfOf({ hat: 'not-a-sign' })[0].id, null);
 });
 
 test('plate, ready count and the words of a place', () => {
@@ -293,7 +295,7 @@ test('rules on request: every socket and the room conditions open a note; the no
 		assert.match(lines.join(' '), /на силу героя не влияет/);
 	}
 	assert.match(socketRule('sign', { id: 's_owl', facet: 'Искра' }).join(' '), /Огранка: Искра\./);
-	// Every socket is a button: an own look opens the picker, an own sign or plate the shop, the rest the note.
+	// Every socket is a button: an achievement sign opens the picker, an own sign or plate the shop, the rest the note.
 	assert.match(camp, /const s = mk\(doc, 'button', 'camp-socket'\);/);
 	assert.match(camp, /showRule\(s, \[label, \.\.\.socketRule\(slot, item\)\]\)/);
 	// The guest's conditions are a button with the note; the host's open the settings.
@@ -303,19 +305,19 @@ test('rules on request: every socket and the room conditions open a note; the no
 	assert.match(camp, /rule\.setAttribute\('role', 'dialog'\)/);
 	assert.match(camp, /ruleClose\.setAttribute\('aria-label', 'Закрыть'\)/);
 	assert.match(camp, /data-rule-key="\$\{key\}"/);
-	// Closed heroes, hats and looks explain themselves in the same note, not in a toast.
+	// Closed heroes and signs explain themselves in the same note, not in a toast.
 	assert.match(main, /heroRule\(id, \[`\$\{HEROES\[id\]\.name\} пока закрыт\.`/);
-	assert.equal((main.match(/onLocked: \(text, b\) => ruleNote\(b, \[text\]\)/g) || []).length, 2);
+	assert.equal((main.match(/onLocked: \(text, b\) => ruleNote\(b, \[text\]\)/g) || []).length, 1);
 	assert.match(read('../public/js/hats.js'), /onLocked\?\.\(b\.lockedText, b\)/);
-	assert.match(read('../public/js/cosmetics.js'), /onLocked\?\.\(b\.lockedText, b\)/);
-	// The picker: a dialog with ×; Esc closes a note over it first, then the picker, back to the look socket.
+	assert.doesNotMatch(main, /store\.set\('nh\.cos'|t: 'cos'|renderCosmetics/);
+	// The picker: a dialog with ×; Esc closes a note over it first, then the picker, back to the sign socket.
 	assert.match(html, /id="camp-pick" class="camp-pick" role="dialog"/);
 	assert.match(html, /id="camp-pick-close"[^>]*aria-label="Закрыть"/);
 	assert.match(main, /!document\.querySelector\('\.camp-rule:not\(\[hidden\]\)'\)/);
 	// The ember on a touch screen marks every element with a rule (components.md): 6×6 wax, upper left.
 	const ember = css.slice(css.indexOf('@media (pointer: coarse)'));
 	for (const sel of ['.camp-conds-row[aria-haspopup]::after', '.camp-socket[aria-haspopup]::after', '.hero-card.locked::after',
-		'.hero-card.taken::after', '.hat-btn.hat-locked::after', '.cos-btn.cos-locked::after']) assert.ok(ember.includes(sel), sel);
+		'.hero-card.taken::after', '.hat-btn.hat-locked::after']) assert.ok(ember.includes(sel), sel);
 	assert.match(ember, /width: 6px;\s*height: 6px;\s*background: var\(--wax\);/);
 	// Hero buttons keep their names: the chosen one is pressed, a closed one says so in words.
 	assert.match(ui, /card\.setAttribute\('aria-pressed', String\(hid === id\)\)/);

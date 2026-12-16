@@ -4,9 +4,7 @@
 // need no network, and a sheet that failed to load is requested again a few times.
 import { FALLBACK_SPRITES } from './fallback-sprites.js';
 
-// The three columns repeat for each pose of the underlying body.
-const motifs = ['dawn', 'keeper', 'hunter'];
-const optional = id => id.startsWith('blade_') || id.startsWith('hat_') || id.startsWith('cos_');
+const optional = id => id.startsWith('blade_') || id.startsWith('hat_');
 const BASE = '/sprites/';
 // #125: pauses before the repeated requests of a missing manifest or sheet; after the last one the silhouette stays.
 export const RETRY_MS = [1500, 4000, 9000];
@@ -147,7 +145,8 @@ export class Sprites {
 	}
 
 	baseSheets(manifest, attempt) {
-		const ids = Object.keys(manifest);
+		// Older manifests still contain the retired shoulder strips and picker icons.
+		const ids = Object.keys(manifest).filter(id => !id.startsWith('cos_'));
 		for (const id of ids.filter(optional)) {
 			this.loadOne(id, manifest[id]).catch(() => this.retry(manifest, attempt, [id]));
 		}
@@ -207,20 +206,13 @@ export class Sprites {
 	async loadOne(id, m) {
 		this.map.set(id, await this.decode(id, m, BASE + m.file, m.mask ? BASE + m.mask : null));
 		// A late sign (including a retry) appears on existing figures without invalidating the hero cache.
-		if (id.startsWith('hat_') || id === 'cos_icons') globalThis.document?.documentElement?.style.setProperty('--' + id, `url("${BASE + m.file}")`);
-		if (this.ready && (m.mask || id.startsWith('cos_')) && !this.refresh && this.heroListeners.size) {
+		if (id.startsWith('hat_')) globalThis.document?.documentElement?.style.setProperty('--' + id, `url("${BASE + m.file}")`);
+		if (this.ready && m.mask && !this.refresh && this.heroListeners.size) {
 			this.refresh = requestAnimationFrame(() => {
 				this.refresh = null;
 				for (const fn of this.heroListeners) fn();
 			});
 		}
-	}
-
-	// No per-colour copies of a shoulder strip. The body determines frame, anchor and direction.
-	shoulder(body, cos) {
-		if (!cos || !motifs.includes(cos)) return null;
-		const id = body.startsWith('sit_') ? body.slice(4) + '_sit' : body;
-		return this.get('cos_' + id);
 	}
 
 	async decode(id, m, src, maskSrc = null) {
@@ -230,9 +222,7 @@ export class Sprites {
 		// Silhouettes are drawn with clean cell edges; only atlas sheets carry slicing slivers.
 		// #181: pre-checked clear margins, radial strips never face left. Avoid a 26 MiB mirror pair.
 		const radial = id.startsWith('blade_') || id === 'item_smoke' || id === 'item_horn';
-		const detail = id.startsWith('cos_');
-		if (detail && (raw.width !== cw * frames || raw.height !== ch)) throw Error('Invalid cosmetic strip');
-		const clean = !detail && !radial && frames > 1 && cw >= 64 && src.startsWith(BASE) ? cleanEdges(raw, cw, ch, frames) : raw;
+		const clean = !radial && frames > 1 && cw >= 64 && src.startsWith(BASE) ? cleanEdges(raw, cw, ch, frames) : raw;
 		const box = mask ? opaqueBox(clean, cw, ch, frames - 1) : null;
 		const img = await bitmap(clean);
 		const flip = !radial && frames > 1 ? await bitmap(mirror(img, cw, ch, frames)) : img;
@@ -291,9 +281,8 @@ export class Sprites {
 }
 
 // Hero portrait as a data URL: frame cropped to the walk-cycle box, square, native art pixels.
-Sprites.prototype.portrait = function (id, color, frame = 0, cos = null) {
-	const detail = this.shoulder(id, cos);
-	const key = id + '|' + color + '|' + frame + '|' + (detail ? cos : '');
+Sprites.prototype.portrait = function (id, color, frame = 0) {
+	const key = id + '|' + color + '|' + frame;
 	let url = this.portraits.get(key);
 	if (url) return url;
 	const s = this.tinted(id, color);
@@ -305,7 +294,6 @@ Sprites.prototype.portrait = function (id, color, frame = 0, cos = null) {
 	c.height = side;
 	const x = ctx2d(c);
 	x.drawImage(s.img, frame * s.cw + bx, by, bw, bh, (side - bw) >> 1, side - bh, bw, bh);
-	if (detail) x.drawImage(detail.img, (3 * frame + motifs.indexOf(cos)) * s.cw + bx, by, bw, bh, (side - bw) >> 1, side - bh, bw, bh);
 	url = c.toDataURL();
 	this.portraits.set(key, url);
 	return url;
@@ -320,12 +308,6 @@ export function blit(ctx, s, k, x, y, scale, flip) {
 	const w = s.cw * scale, h = s.ch * scale;
 	const ax = (flip ? s.cw - s.ax : s.ax) * scale;
 	ctx.drawImage(flip ? s.flip : s.img, k * s.cw, 0, s.cw, s.ch, x - ax, y - s.ay * scale, w, h);
-}
-
-export function blitHero(ctx, atlas, s, k, x, y, scale, flip, cos) {
-	blit(ctx, s, k, x, y, scale, flip);
-	const detail = cos && atlas.shoulder(s.id, cos);
-	if (detail) blit(ctx, detail, 3 * k + motifs.indexOf(cos), x, y, scale, flip);
 }
 
 // Walk frame from time and id so neighbours are out of phase.

@@ -120,7 +120,30 @@ test('опоздавший (#9) входит в идущий забег со с�
 	assert.equal(room.members.get(2)?.cos ?? null, null, 'junk is dropped on a late entry too');
 });
 
-test('клиент: выбор облика в лобби, закрытые с условием, бейдж у игрока', async () => {
+test('#596: сохранение знака не меняет облик, прогресс и вещи старой записи', async () => {
+	for (const cos of Object.keys(COSMETICS)) {
+		const uid = '42';
+		const raw = { schema: 3, uid, cos, og: 17, runs: 18, migrated: true, ach: { wins: 2, bosses: 7, revives: 105 },
+			own: ['s_inkwell', 't_dawnfive'], wear: { sign: 's_inkwell', title: 't_dawnfive' } };
+		const backend = stub({ [playerKey(uid)]: JSON.stringify(raw) });
+		const store = new ProgressStore({ backend, log: quiet });
+		await store.retain(uid);
+		assert.ok(store.setHat(uid, 'halo'));
+		await store.flush();
+		const restarted = new ProgressStore({ backend, log: quiet });
+		await restarted.retain(uid);
+		const rec = restarted.record(uid);
+		assert.equal(rec.hat, 'halo');
+		assert.equal(rec.cos, cos);
+		assert.equal(rec.runs, raw.runs);
+		assert.equal(rec.og, raw.og);
+		for (const key of Object.keys(raw.ach)) assert.equal(rec.ach[key], raw.ach[key]);
+		assert.deepEqual(rec.own, raw.own);
+		for (const slot of Object.keys(raw.wear)) assert.equal(rec.wear[slot], raw.wear[slot]);
+	}
+});
+
+test('#596: в списке игроков нет наплечных значков даже у старых профилей', async () => {
 	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cosmetics-client-'));
 	const oldDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
 	const oldObserver = Object.getOwnPropertyDescriptor(globalThis, 'ResizeObserver');
@@ -153,53 +176,15 @@ test('клиент: выбор облика в лобби, закрытые с �
 		const byId = (id) => { if (!nodes.has(id)) nodes.set(id, new Node('div')); return nodes.get(id); };
 		Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: (tag) => new Node(tag), getElementById: byId } });
 		Object.defineProperty(globalThis, 'ResizeObserver', { configurable: true, value: class { observe() {} disconnect() {} } });
-		const { renderCosmetics, cosmeticTag } = await import(pathToFileURL(path.join(tmp, 'cosmetics.js')));
-
-		const root = new Node('div');
-		const picks = [], locked = [];
-		const draw = (current) => renderCosmetics(root, {
-			stats: { wins: 2, revives: 3 }, current, onPick: (id) => picks.push(id), onLocked: (text) => locked.push(text),
-		});
-		draw('dawn');
-		const buttons = root.children;
-		assert.deepEqual(buttons.map((b) => b.dataset.cos), ['', 'dawn', 'keeper', 'hunter'], '«без облика» first');
-		assert.ok(buttons.every((b) => b.tag === 'button' && b.type === 'button' && b.attributes.role === 'radio'));
-		assert.deepEqual(buttons.map((b) => b.attributes['aria-checked']), ['false', 'true', 'false', 'false']);
-		assert.deepEqual(buttons.map((b) => b.attributes['aria-disabled'] ?? 'false'), ['false', 'false', 'true', 'true']);
-		assert.match(buttons[2].textContent, /Поднимите союзников: 3\/10/, 'closed look shows its condition and progress');
-		assert.match(buttons[2].attributes['aria-label'], /Хранитель.*закрыт.*3\/10/);
-		buttons[2].click();
-		assert.deepEqual(picks, [], 'closed look does not change the choice');
-		assert.equal(locked.length, 1);
-		buttons[0].click();
-		buttons[1].click();
-		assert.deepEqual(picks, [null, 'dawn']);
-		const firstButton = root.children[1];
-		draw(null);
-		assert.equal(root.children.length, 4);
-		assert.equal(root.children[1], firstButton, 'lobby updates keep the same buttons (keyboard focus stays)');
-		assert.equal(root.children[0].attributes['aria-checked'], 'true');
-
-		const tag = cosmeticTag('hunter');
-		assert.equal(tag.className, 'tag tag-cos');
-		assert.match(tag.textContent, /Ловчий/);
-		assert.equal(cosmeticTag(null), null);
-		assert.equal(cosmeticTag('__proto__'), null);
-
-		// The lobby list shows the look of every player, own included; the director of the horde has none.
 		const { UI } = await import(pathToFileURL(path.join(tmp, 'ui.js')));
 		const ui = Object.create(UI.prototype);
 		ui.selectHero = () => {}; ui.renderDuoBook = () => {};
-		ui.lookTag = cosmeticTag;
-		ui.renderLobby({ code: 'ABCDEF', mode: 'lunch', host: 1, players: [
-			{ pid: 1, name: 'Аня', hero: 'witch', cos: 'keeper' }, { pid: 2, name: 'Боря', hero: 'knight', cos: null },
-		] }, 2);
+		ui.lookTag = () => assert.fail('legacy badge requested');
+		const players = Object.keys(COSMETICS).map((cos, pid) => ({ pid, name: 'Игрок', hero: 'witch', cos }));
+		ui.renderLobby({ code: 'ABCDEF', mode: 'lunch', host: 1, players }, 2);
 		const rows = byId('lobby-players').children;
-		assert.ok(rows[0].children.some((n) => n.className === 'tag tag-cos' && /Хранитель/.test(n.textContent)), 'сосед видит облик');
-		assert.ok(!rows[1].children.some((n) => n.className === 'tag tag-cos'));
-		delete ui.lookTag;
-		ui.renderLobby({ code: 'ABCDEF', mode: 'lunch', host: 1, players: [{ pid: 1, name: 'Аня', hero: 'witch', cos: 'keeper' }] }, 1);
-		assert.ok(!byId('lobby-players').children[0].children.some((n) => n.className === 'tag tag-cos'), 'без колбэка список как прежде');
+		assert.equal(rows.length, players.length);
+		for (const row of rows) assert.doesNotMatch(row.textContent, /Ловчий|Хранитель|Рассвет/);
 	} finally {
 		if (oldDocument) Object.defineProperty(globalThis, 'document', oldDocument);
 		else delete globalThis.document;

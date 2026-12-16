@@ -11,10 +11,9 @@ import {
 	SEATS, SEAT_SPOTS, SEAT_GEOMETRY, SEAT_K, PHONE_CELLS, CAMP_FIRE, CAMP_FRAME, SHELF_NAMES, arrivals, nextSeated, plateOf,
 	readyCount, seatLabel, seatTable, shelfOf, socketRule, swipeDir,
 } from '/shared/camp.js';
-import { HATS, sanitizeHat } from '/shared/hats.js';
+import { sanitizeHat } from '/shared/hats.js';
 import { hatPic } from './hats.js';
-import { sprites, blitHero } from './sprites.js';
-import { lookIcon } from './cosmetics.js';
+import { sprites, blit } from './sprites.js';
 import { artwork, gem, plateArt, accent } from './ogranka.js';
 import { facetName } from '/shared/ogranka.js';
 import { shopIcon } from './shop.js';
@@ -32,10 +31,10 @@ function mk(doc, tag, cls, text) {
 
 // Cache the tinted hero alone. The animated sign is a separate layer on the halo point.
 const figures = new Map();
-export function heroFigure(hero, color, sit, doc = document, cos = null) {
+export function heroFigure(hero, color, sit, doc = document) {
 	const id = sit?.has(hero) ? 'sit_' + hero : hero;
 	const k = id === hero ? 0 : (sit.get?.(hero) ?? 0);
-	const key = `${id}|${k}|${color}|${sprites.shoulder(id, cos) ? cos : ''}`;
+	const key = `${id}|${k}|${color}`;
 	if (figures.has(key)) return figures.get(key);
 	const s = sprites.tinted(id, color);
 	if (!s) return null;
@@ -46,7 +45,7 @@ export function heroFigure(hero, color, sit, doc = document, cos = null) {
 	const ctx = c.getContext('2d', { willReadFrequently: true });
 	ctx.imageSmoothingEnabled = false;
 	const x = pad + s.ax, y = pad + s.ay;
-	blitHero(ctx, sprites, s, k, x, y, 1, false, cos);
+	blit(ctx, s, k, x, y, 1, false);
 	const { data, width, height } = ctx.getImageData(0, 0, c.width, c.height);
 	let x0 = width, y0 = height, x1 = -1, y1 = -1;
 	for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) {
@@ -308,7 +307,7 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 		if (byHand && phone?.matches) setFocus(true);
 		if (last) draw();
 		if (byHand && focus && closeup.classList.contains('has-float')) {
-			// On short phones the extra headroom can put the look socket behind the sticky start bar.
+			// On short phones the extra headroom can put the sign socket behind the sticky start bar.
 			const bottom = root.querySelector('.camp-bottom').getBoundingClientRect().top;
 			const shift = shelf.getBoundingClientRect().bottom + 4 - bottom;
 			if (shift > 0 && shift <= scene.getBoundingClientRect().top) root.scrollTop += shift;
@@ -323,7 +322,7 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 
 	function figureFor(p, seated) {
 		if (p.role === 'director' || !HEROES[p.hero]) return null;
-		return heroFigure(p.hero, p.color, seated ? sit : null, doc, p.cos);
+		return heroFigure(p.hero, p.color, seated ? sit : null, doc);
 	}
 
 	function floatingSign(fig, p) {
@@ -361,9 +360,8 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 			n.classList.add('camp-arrive');
 			win.setTimeout(() => n.classList.remove('camp-arrive'), ARRIVE_MS);
 		}
-		const signName = p.role !== 'director' && HATS[sanitizeHat(p.hat)]?.name;
 		const worn = p.role === 'director' ? [] : shelfOf(p).filter(it => it.name).map(it => it.name + (it.facet ? ' · ' + facetName(it.facet) : ''));
-		const label = [seatLabel(p), signName, ...worn].filter(Boolean).join(' · ');
+		const label = [seatLabel(p), ...worn].filter(Boolean).join(' · ');
 		n.title = label;
 		n.setAttribute('aria-label', label);
 		n.setAttribute('aria-pressed', String(p.pid === (selected ?? me)));
@@ -387,11 +385,11 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 
 	function socket(slot, item, p, mine) {
 		const li = mk(doc, 'li', 'camp-socket-cell');
-		const label = [SHELF_NAMES[slot], item.id ? item.name || 'надета' : 'пусто', item.facet && facetName(item.facet)].filter(Boolean).join(' · ');
-		const action = mine && (slot === 'look' || slot === 'sign' || slot === 'plate' || slot === 'weapon');
+		const label = [mine && slot === 'hat' ? 'Выбрать знак достижения' : SHELF_NAMES[slot], item.id ? item.name || 'надета' : 'пусто', item.facet && facetName(item.facet)].filter(Boolean).join(' · ');
+		const action = mine && (slot === 'hat' || slot === 'sign' || slot === 'plate' || slot === 'weapon');
 		const s = mk(doc, 'button', 'camp-socket');
 		s.type = 'button';
-		if (action) s.addEventListener('click', () => (slot === 'look' && onPickToggle ? onPickToggle(s) : onShop(item.id)));
+		if (action) s.addEventListener('click', () => (slot === 'hat' && onPickToggle ? onPickToggle(s) : onShop(item.id)));
 		else {
 			s.setAttribute('aria-haspopup', 'dialog');
 			s.addEventListener('click', () => {
@@ -401,15 +399,16 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 		}
 		s.dataset.slot = slot;
 		s.dataset.ruleKey = 'socket-' + p.pid + '-' + slot;
-		if (mine && slot === 'look') {
+		if (mine && slot === 'hat') {
+			s.setAttribute('aria-haspopup', 'dialog');
 			s.setAttribute('aria-controls', 'camp-pick');
 			s.setAttribute('aria-expanded', String(!$('camp-pick').hidden));
 		}
 		s.title = label;
 		s.setAttribute('aria-label', label);
-		s.classList.toggle('empty', !item.id);
-		if (!item.id) s.append(mk(doc, 'span', 'camp-hook'));
-		else if (slot === 'look') s.append(lookIcon(doc, item.id));
+		s.classList.toggle('empty', !item.id && slot !== 'hat');
+		if (slot === 'hat') s.append(item.id ? hatPic(item.id) : mk(doc, 'span', 'camp-sign-label', 'Знак'));
+		else if (!item.id) s.append(mk(doc, 'span', 'camp-hook'));
 		else if ((slot === 'sign' || slot === 'weapon') && shopItem(item.id)) s.append(artwork(doc, shopItem(item.id), item.facet));
 		else if (slot === 'plate') {
 			const swatch = mk(doc, 'span', 'camp-swatch');
@@ -464,7 +463,7 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 			hideRule(false);
 			onPickClose?.(false);
 		}
-		const items = shelfOf(p).filter(it => !director || it.slot !== 'look');
+		const items = shelfOf(p).filter(it => !director || it.slot !== 'hat');
 		shelf.replaceChildren(...items.map(it => socket(it.slot, it, p, mine)));
 		const previous = active?.dataset?.ruleKey;
 		if (previous?.startsWith('socket-') || returnFocus) {

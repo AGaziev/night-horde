@@ -30,9 +30,8 @@ export function hatTag(id) {
 }
 
 // Radio buttons «без знака» + every hat; a closed one shows its condition and progress and does not change the choice.
-// Built once and updated in place (lobby updates keep keyboard focus), like the look picker.
+// Built once and updated in place (lobby updates keep keyboard focus).
 export function renderHats(root, { stats, current, onPick, onLocked }) {
-	if (!root.children.length) root.parentElement.open = HAT_IDS.some((id) => hatOwned(stats, id));
 	root.handlers = { onPick, onLocked };
 	if (root.children.length !== IDS.length) {
 		root.textContent = '';
