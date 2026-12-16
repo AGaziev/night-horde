@@ -1,5 +1,5 @@
 import { dailyLabel } from '/shared/daily.js';
-import { BANNER, peakWarnBanner, midnightBanner } from '/shared/banner-queue.js';
+import { BANNER, peakWarnBanner } from '/shared/banner-queue.js';
 import { rememberDaily } from './daily-records.js';
 import { HEROES, HERO_VERBS, ITEMS, ELITE_AFFIXES, DUOS, EVOS, PEAK_WARN, ALTAR_DEALS, MODES, DEFAULT_MODE, modeOf, START_HEROES, mergeAchStats, unlockedHeroes, unlockProgress, OVERCLOCKS, WEAPONS, AFFINITY, RELICS, RELIC_HORN, FINALE } from '/shared/content.js';
 import { MAPS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
@@ -422,6 +422,7 @@ net.on('start', (msg) => {
 	clearTimeout(overTimer);
 	if (ui.screen !== 'game') chat.close(); // the run starts with the field free; history stays
 	game.begin(msg);
+	ui.clearMidnight();
 	ui.clearHordeDown();
 	chatBubbles.reset();
 	hordeUI.begin();
@@ -447,6 +448,7 @@ net.on('start', (msg) => {
 net.on('pause', (msg) => {
 	if (!game.running || game.ruleset === HORDE_RULESET) return;
 	game.setPause(msg.on, msg.menu);
+	ui.syncMidnight(game);
 	ui.showPause(game.menuPause);
 	input.setEnabled(!game.menuPause);
 	ui.pauseForge(game.menuPause); // #81: the result's reading time stands still under the pause menu
@@ -901,7 +903,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			if (arg === state.me) ui.toast(`Рассветная метка ×${arg2}: +${Math.round(arg2 * FINALE.dawnMark.per * 100)}% по Владыке`, 'info');
 			break;
 		case 'lmark':
-			if (arg === state.me) ui.banner('На вас метка — отбегите от своих!', '', { prio: 1, deadline: performance.now() + FINALE.atk.mark.warn * 1000 }); // #263: for its windup
+			if (arg === state.me) ui.banner('На вас метка — отбегите от своих!', '', { key: 'lord-mark', prio: 1, deadline: performance.now() + FINALE.atk.mark.warn * 1000 }); // #263: for its windup
 			break;
 		case 'lchain':
 			if (arg === state.me || arg2 === state.me) ui.toast(`Цепь: вы и ${game.meta(arg === state.me ? arg2 : arg)?.name ?? 'союзник'} — сбегитесь ближе`, 'info');
@@ -913,11 +915,17 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 		case 'lfloor':
 			ui.toast(`${Math.round(FINALE.killFloor * 100)}% добьёте после «Последнего вальса»`, 'info');
 			break;
-		case 'mid':
-			ui.banner(...midnightBanner(arg2 || FINALE.atk.midnight.warn, performance.now())); // #263: not replaced for its windup
-			ui.toast(arg > 2 ? 'В островке света помещаются двое — третий гасит свет' : 'Встаньте в золотой круг до удара', 'info');
+		case 'mid': {
+			const warn = arg2 || FINALE.atk.midnight.warn;
+			const now = game.latest()?.tm ?? 0;
+			const hitAt = (game.fxTm ?? now) + warn;
+			const left = Math.min(warn, hitAt - now);
+			const hint = arg > 2 ? 'В островке света помещаются двое — третий гасит свет' : 'Встаньте в золотой круг до удара';
+			ui.showMidnight(left, hitAt, hint, arg > 2 ? 'Полночь! В круг по двое' : null);
 			break;
+		}
 		case 'lopen':
+			ui.clearMidnight();
 			if (arg > 0 && !state.heartTold) {
 				state.heartTold = true;
 				ui.toast('Сердце Владыки открыто — бейте из золотого круга, пока он не взмахнул', 'info');
