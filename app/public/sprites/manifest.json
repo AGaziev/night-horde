@@ -915,6 +915,54 @@
     ],
     "bodyRadius": 8
   },
+  "lord_midnight": {
+    "file": "lord_midnight.png",
+    "cell": [
+      192,
+      192
+    ],
+    "frames": 4,
+    "fps": 6,
+    "anchor": [
+      96,
+      184
+    ],
+    "bodyRadius": 40,
+    "attackFrames": [
+      0,
+      1,
+      2,
+      3
+    ]
+  },
+  "lord_light": {
+    "file": "lord_light.png",
+    "cell": [
+      320,
+      320
+    ],
+    "frames": 4,
+    "fps": 6,
+    "anchor": [
+      160,
+      160
+    ],
+    "bodyRadius": 150
+  },
+  "lord_night": {
+    "file": "lord_night.png",
+    "cell": [
+      128,
+      128
+    ],
+    "frames": 1,
+    "fps": 0,
+    "anchor": [
+      0,
+      0
+    ],
+    "bodyRadius": 0
+  },
   "lord_dark": {
     "file": "lord_dark.png",
     "cell": [
