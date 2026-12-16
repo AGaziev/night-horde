@@ -308,6 +308,19 @@
 }
 #screen-lobby.camp .camp-sign .shop-ico { image-rendering: pixelated; }
 #screen-lobby.camp .camp-body { position: absolute; z-index: calc(10 + var(--z, 0)); inset: 0; pointer-events: none; }
+/* The first barrel frame sits behind the hips, opposite the direction of the knees. */
+@media (min-width: 1280px) and (min-height: 720px) {
+	#screen-lobby.camp .camp-body.seated::before {
+		content: '';
+		position: absolute;
+		left: calc(var(--gx) - 32px - 18px * var(--face, 1));
+		top: calc(var(--gy) - 37px);
+		width: 64px;
+		height: 36px;
+		background: url(/sprites/prop_barrel.png) left top no-repeat;
+		image-rendering: pixelated;
+	}
+}
 #screen-lobby.camp .camp-hero,
 #screen-lobby.camp .camp-cu-hero {
 	display: block;
