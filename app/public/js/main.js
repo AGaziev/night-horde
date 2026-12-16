@@ -7,7 +7,7 @@ import { Net } from './net.js';
 import { Input, isVisualRadio, secondFingerTaps } from './input.js';
 import { Game, P } from './game.js';
 import { Renderer } from './render.js';
-import { UI, rememberDuo, rememberDuos, knownDuos, fmtTime, reforgeMessage, duoReportText } from './ui.js';
+import { UI, atlasIcon, rememberDuo, rememberDuos, knownDuos, fmtTime, reforgeMessage, duoReportText } from './ui.js';
 import { Sound } from './audio.js';
 import { cardText, cardImage } from './results.js';
 import { setupRunHistory } from './run-history.js';
@@ -1259,7 +1259,17 @@ function updateItemButton() {
 	const label = compact ? (left ? `${R.icon} ${left}` : R.icon)
 		: left ? `${R.icon} ${R.name} · ${left}` : `${R.icon} ${R.name}${key}`;
 	if (btn.disabled !== disabled) btn.disabled = disabled;
-	if (btn.textContent !== label) btn.textContent = label;
+	// Keep the belt's atlas cell (or its fallback symbol) mounted through the countdown.
+	if (btn.dataset.item !== id) {
+		const icon = document.createElement('span');
+		icon.className = 'px-inline';
+		icon.setAttribute('aria-hidden', 'true');
+		icon.textContent = R.icon;
+		btn.replaceChildren(atlasIcon(icon, 'item', id), document.createTextNode(''));
+		btn.dataset.item = id;
+		btn.dataset.peak = '0';
+	}
+	if (btn.textContent !== label) btn.lastChild.data = label.slice(R.icon.length);
 	if (btn.getAttribute('aria-label') !== accessible) btn.setAttribute('aria-label', accessible);
 	if (btn.title !== R.desc) btn.title = R.desc;
 	// Sit left of the dash whatever its label width (it differs by screen and label); 12 px gap.
@@ -1268,7 +1278,6 @@ function updateItemButton() {
 	if (btn.style.right !== right) btn.style.right = right;
 	// Announce the moment it is ready again after a real cooldown (the label alone changes silently).
 	// #151 wave 2: a swap or an awakening puts another item on the button — its cooldown starts a new count.
-	if (btn.dataset.item !== id) { btn.dataset.item = id; btn.dataset.peak = '0'; }
 	const peak = Math.max(+btn.dataset.peak || 0, left);
 	if (left === 0 && peak >= 3) ui.toast(`${R.icon} ${R.name}: можно применить`, 'info');
 	btn.dataset.peak = left === 0 ? '0' : String(peak);
