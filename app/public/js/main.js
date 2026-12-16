@@ -223,6 +223,12 @@ function goGame() {
 	if (ui.screen !== 'game') {
 		ui.resetHud();
 		ui.show('game');
+		// #477: the host can start while a guest is choosing a sign. Dismiss the note and picker
+		// after the lobby is hidden so their focus return cannot take the keys from the game.
+		if (!$('camp-pick').hidden) {
+			document.querySelector('.camp-rule:not([hidden]) .camp-rule-close')?.click();
+			closePick(false);
+		}
 	}
 	input.setEnabled(!game.isDirector());
 	sound.setMode('game');
@@ -560,6 +566,8 @@ net.on('late-joined', (msg) => {
 net.on('late-closed', (msg) => {
 	if (ui.screen !== 'late') return;
 	goMenu();
+	// #116: the focused draft card lives outside screen-late, so show() misses it.
+	ui.focusScreen();
 	ui.toast(msg.msg || 'Время на подготовку вышло');
 });
 $('late-leave').addEventListener('click', () => {
