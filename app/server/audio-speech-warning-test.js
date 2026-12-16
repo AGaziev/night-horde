@@ -1,0 +1,78 @@
+// #618: real speech/FX routing, with Web Audio automation recorded at the nodes it reaches.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const file = new URL('../public/js/audio.js', import.meta.url);
+const source = fs.readFileSync(file, 'utf8').replaceAll("'/shared/", "'" + new URL('../public/shared/', import.meta.url).href);
+const { Sound } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+
+function param() {
+	return {
+		value: 1, ramps: [],
+		cancelScheduledValues() { this.ramps = []; },
+		setValueAtTime() {}, setTargetAtTime() {},
+		linearRampToValueAtTime(value, t) { this.ramps.push({ value, t }); },
+	};
+}
+const node = () => ({
+	connect(to) { this.to = to; return to; }, disconnect() {}, gain: param(), pan: param(), start() {}, stop() {},
+});
+const game = { local: { x: 0, y: 0 } };
+function scene() {
+	let speech, warning;
+	const ctx = {
+		currentTime: 0, state: 'running', createGain: node, createStereoPanner: node,
+		createBufferSource: () => (speech = node()),
+		createBuffer: (_, n, rate) => ({ duration: n / rate, copyToChannel() {} }),
+	};
+	const sound = Object.assign(Object.create(Sound.prototype), {
+		ctx, settings: { sfx: .8 }, voiceEnds: [], rate: new Map(), stats: { sfx: 0, limited: 0, dropped: 0 },
+		master: node(), sfxBus: node(), tone(out) { warning = out; }, hiss() {},
+	});
+	const play = (delay = 0) => sound.playSpeech(new Float32Array(44100), { vol: 1, pan: 0 }, () => {}, delay);
+	const warn = (d = 0) => { warning = null; sound.playFx(['warn', d, 0], game); return warning; };
+	function speechRamps() {
+		const ramps = [];
+		for (let n = speech; n && n !== sound.master; n = n.to) ramps.push(...n.gain.ramps);
+		return ramps;
+	}
+	return { sound, play, warn, speechRamps, finish: () => speech.onended() };
+}
+
+const base = scene().warn().gain.value;
+const { sound, play, warn, speechRamps } = scene();
+const clip = play();
+sound.ctx.currentTime = .35;
+const cue = warn();
+clip.update({ vol: .25, pan: .3 });
+const speech = speechRamps(), fx = cue.gain.ramps;
+assert.ok(speech.some(r => r.value < .6), 'nearby warn makes speech briefly quieter');
+assert.ok(fx.some(r => r.value > base * 2), 'only this cue stands out');
+assert.equal(speech.at(-1).value, 1, 'speech returns to its current spatial level');
+assert.equal(fx.at(-1).value, base);
+for (const ramps of [speech, fx]) {
+	assert.ok(ramps[0].t > .35 && ramps.at(-1).t > ramps[0].t && ramps.at(-1).t < .65);
+}
+const second = warn();
+assert.equal(second.gain.value, base, 'second simultaneous warn is still audible');
+assert.deepEqual(second.gain.ramps, [], 'do not stack boosts');
+assert.equal(warn(), null, 'third warn is rate-limited');
+assert.deepEqual(speechRamps(), speech);
+assert.deepEqual(sound.master.gain.ramps, []);
+assert.deepEqual(sound.sfxBus.gain.ramps, []);
+
+for (const mode of ['mute', 'effects off', 'out of range', 'too quiet', 'stopped', 'finished', 'scheduled']) {
+	const s = scene();
+	const handle = s.play(mode === 'scheduled' ? .1 : 0);
+	if (mode === 'mute') s.sound.settings.muted = true;
+	if (mode === 'effects off') s.sound.settings.sfx = 0;
+	if (mode === 'stopped') handle.stop();
+	if (mode === 'finished') s.finish();
+	const v = s.warn(mode === 'out of range' ? 1050 : mode === 'too quiet' ? 700 : 0);
+	if (['stopped', 'finished', 'scheduled'].includes(mode)) {
+		assert.equal(v.gain.value, base, mode);
+		assert.deepEqual(v.gain.ramps, [], mode);
+	} else assert.equal(v, null, mode);
+	assert.deepEqual(s.speechRamps(), [], mode);
+}
+console.log('#618 warning under speech: local gain envelopes and existing limits OK');
