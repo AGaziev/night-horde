@@ -1544,9 +1544,10 @@ export class UI {
 		this.set('hud-event', 'hidden', !ev);
 		const evText = ev ? `${eventLabel(ev)} · ${Math.ceil(ev.left)} с` : '', evWhy = ev ? eventWhy(ev) : '';
 		// Refit an open offer on the first frame after the fog changes the height of the HUD.
-		if (this.offerFog !== !!evWhy) {
-			this.offerFog = !!evWhy;
+		if (this.fogVisible !== !!evWhy) {
+			this.fogVisible = !!evWhy;
 			this.offerAt = -Infinity;
+			this.bannerDirty = true;
 		}
 		if (ev && this.cache['hud-event:parts'] !== evText + '|' + evWhy) {
 			this.cache['hud-event:parts'] = evText + '|' + evWhy;
@@ -1846,7 +1847,9 @@ export class UI {
 			return ctx.measureText(n.textContent).width * 1.25;
 		}));
 		const read = (o) => Math.min(ENOUGH, o.lines * (o.x1 - o.x0 - 20));
-		const want = matchMedia('(max-height: 620px)').matches && !boss.hidden ? 1 : Math.max(1, Math.min(2, list.children.length));
+		// The Caravan can occupy the entire lower band. Keep the latest warning whole above it.
+		const crowded = !boss.hidden || (this.fogVisible && !$('hud-caravan').hidden);
+		const want = matchMedia('(max-height: 620px)').matches && crowded ? 1 : Math.max(1, Math.min(2, list.children.length));
 		const rank = (o) => [Math.min(want, o.count), read(o), o.count, -o.top];
 		const better = (b, a) => { const x = rank(b), y = rank(a); for (let i = 0; i < 4; i++) if (Math.abs(x[i] - y[i]) > 0.5) return x[i] > y[i]; return false; };
 		const pick = (list) => list.reduce((a, b) => (better(b, a) ? b : a), { top: Infinity, count: 1, lines: 0, x0: 16, x1: W - 16 });
@@ -1857,7 +1860,7 @@ export class UI {
 		// icon drawn there (#324: the toasts of the phase start used to cover them).
 		if (read(best) < ENOUGH || best.count < want) {
 			const y0 = Math.max(innerHeight / 2 + 36, hint ? hint.bottom + 10 : 0);
-			const below = ['snd', 'hud-marks', 'hud-dash', 'hud-item', 'hud-down', 'chat-toggle'].map((id) => shownBox($(id), true)).filter(Boolean);
+			const below = ['snd', 'hud-marks', 'hud-dash', 'hud-item', 'hud-down', 'chat-toggle', 'hud-caravan'].map((id) => shownBox($(id), true)).filter(Boolean);
 			const y1 = Math.min(innerHeight - 8, ...below.filter((r) => r.left < W / 2 + 30 && r.right > W / 2 - 30 && r.bottom > y0).map((r) => r.top - 6));
 			const side = below.filter((r) => r.top < y1 && r.bottom > y0 && !(r.left < W / 2 + 30 && r.right > W / 2 - 30));
 			const x0 = Math.max(8, ...side.filter((r) => r.right <= W / 2).map((r) => r.right + 8));

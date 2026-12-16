@@ -65,6 +65,8 @@ for (const [id, e] of Object.entries(EVOS)) test('evolution offer: ' + id, t => 
 		assert.ok(lines[4]);
 		assert.equal(lines[5], choice.reqName + ' и бонусы остаются');
 		assert.match(card.children[6].className, /card-icon/);
+		assert.ok(card['aria-label'].includes(choice.reqName + ' и бонусы остаются'));
+		assert.match(card['aria-label'], /оружие не сможет войти в связку/);
 		assert.ok(lines.includes('⚠ оружие не сможет войти в связку'));
 		if (OVERCLOCKS[e.from]?.length) assert.ok(lines.includes('⚠ разгон «' + OVERCLOCKS[e.from][0].name + '» пропадёт'));
 		if (id === 'swarm') {
@@ -80,4 +82,12 @@ for (const [id, e] of Object.entries(EVOS)) test('evolution offer: ' + id, t => 
 	assert.equal(h.passives.get(e.requires), level);
 	assert.deepEqual([...h.weapons.keys()], item ? before : [id]);
 	if (item) assert.deepEqual([...h.relics], [id]);
+});
+
+test('unrecognised evolution keeps its own recipe and effect', t => {
+	const card = show(t, { kind: 'evo', id: 'future', from: 'bolt', fromName: 'Искра', reqName: 'Эхо', name: 'Звёзды', desc: 'Зажигает звёзды' });
+	const lines = card.children.map(n => n.textContent);
+	assert.ok(lines.includes('Эволюция: Искра + Эхо'));
+	assert.ok(lines.includes('Зажигает звёзды'));
+	assert.ok(lines.includes('«Эхо» остаётся, бонусы работают'));
 });

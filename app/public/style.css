@@ -539,7 +539,7 @@ input[type="text"]:focus { border-color: var(--accent); }
 .hud-event { background: rgba(150, 100, 0, 0.6); border-color: rgba(255, 213, 79, 0.8); }
 /* #234: the pill names the event and, on a second smaller line, what it gives. */
 .hud-event-name, .hud-event-why { display: block; }
-.hud-event-why { font-size: 0.66rem; font-weight: 600; line-height: 1.15; color: #ffe082; }
+.hud-event-why { font-size: 11px; text-wrap: balance; font-weight: 600; line-height: 1.15; color: #ffe082; }
 /* v21 finale: the line under the clock; the last 10 s it grows and pulses. */
 .hud-fin { background: rgba(140, 20, 30, 0.65); border-color: rgba(255, 138, 128, 0.8); }
 .hud-last { font-size: 1.05rem; animation: hud-last 0.5s ease-in-out infinite alternate; }
@@ -1692,6 +1692,8 @@ body:has(#levelup:not([hidden]):not(.defer)) .snd { z-index: 7; }
 }
 
 /* #234: weapon evolutions only. The belt, forge and altar also use .card-evo. */
+/* The tall phone's flex layout for summaries must yield to the downed state. */
+.levelup.defer:has(.card-evolution) { display: none; }
 .levelup-cards .card-evolution { padding-top: 6px; gap: 3px; border-color: #c69445; }
 .card-evolution .card-kind { position: static; padding-inline: 10px; letter-spacing: 0; line-height: 14px; }
 .card-evolution .card-key { left: 6px; line-height: 14px; }
@@ -1700,7 +1702,6 @@ body:has(#levelup:not([hidden]):not(.defer)) .snd { z-index: 7; }
 .card-evolution .card-desc { color: #b4bbd1; }
 .card-evolution :is(.card-name, .card-summary) { width: 100%; overflow-wrap: break-word; hyphens: manual; }
 .hud-event:has(.hud-event-why) { background: #573c0e; border-radius: 14px; padding-inline: 4px; }
-.hud-event-why { font-size: 11px; text-wrap: balance; }
 .res-fog { color: #b6def9; text-wrap: balance; }
 @media (max-width: 600px), (max-height: 500px) {
 	.levelup-cards .card-evolution { padding: 4px 3px 8px; gap: 2px; }
@@ -1734,4 +1735,18 @@ body:has(#levelup:not([hidden]):not(.defer)) .snd { z-index: 7; }
 	.levelup:has(.card-evolution) .levelup-actions .btn span { display: block; }
 	.levelup:has(.card-evolution) .levelup-title { font-size: 14px; text-align: center; line-height: 16px; }
 	.card-evolution .card-keep { font-weight: 500; letter-spacing: -0.12px; }
+}
+@media (max-width: 380px) and (min-height: 501px) {
+	.hud-top:has(#hud-event:not([hidden]) .hud-event-why) { grid-template-columns: minmax(112px, 1fr) minmax(109px, 1fr) minmax(0, 1fr); column-gap: 4px; }
+	.hud-event:has(.hud-event-why) { padding-inline: 2px; }
+	.hud-event-why { letter-spacing: -0.25px; }
+}
+/* Short landscapes: use the space to the right of the 6 slots, below the event and above the Caravan. */
+@media (max-height: 500px) {
+	body:has(#hud-event:not([hidden]) .hud-event-why):not(:has(#hud-peak:not([hidden]), #hud-boss:not([hidden]))) .toasts {
+		top: 92px; left: max(calc(230px + env(safe-area-inset-left)), 50% - 230px); right: max(8px, env(safe-area-inset-right)); width: auto; transform: none;
+	}
+}
+@media (max-height: 360px) {
+	body:has(#hud-event:not([hidden]) .hud-event-why) .toast:nth-last-child(n+2) { display: none; }
 }
