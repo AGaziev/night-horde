@@ -86,6 +86,12 @@ const cls = (root, c) => root.find((n) => n.has?.(c));
 const huge = { present: 900, mode: 'lunch', hero: 'witch', kills: 5000, bosses: 9, weapons: 8, lvl: 40, duos: 3, awards: 6, revives: 9, knifeKills: 900, startLvl: 9, daily: true, squad: true };
 const MON = Date.parse('2026-12-14T12:00:00Z');
 
+function assertLocked(byId, id) {
+	const card = byId('shop-panel').find((n) => n.dataset.item === id);
+	assert.equal(card.has('locked'), true, id);
+	assert.equal(buttonOf(byId, id), undefined, id + ' cannot be worn');
+}
+
 test('гость: прилавок, будники дают свёрток, покупка за огарки в два нажатия, вскрытие, полка и журнал', async () => {
 	const { setupShop } = await load();
 	const { doc, byId, menuButton, balance, cases } = setupDom();
@@ -154,6 +160,8 @@ test('гость: прилавок, будники дают свёрток, по
 	assert.equal(capped.og.n, 10, 'the daily cap: 50 + 10');
 	assert.equal(capped.og.lines.at(-1).k, 'dayCap');
 	assert.equal(shop.wallet().og, 80);
+	shop.open('shelf');
+	assertLocked(byId, 's_raven');
 	// Open: the scene plays the content; the item lands on the shelf, not worn; the journal has a row.
 	shop.open('counter');
 	byId('shop-panel').find((n) => n.textContent === 'Вскрыть свёрток').click();
@@ -175,11 +183,50 @@ test('гость: прилавок, будники дают свёрток, по
 	buttonOf(byId, 's_owl').click();
 	assert.equal(shop.wear().sign, 's_owl');
 	assert.deepEqual(sent.at(-1), { t: 'wear', wear: { title: null, sign: 's_owl', plate: null, weapon: null } }, 'the room sees it');
-	assert.equal(byId('shop-panel').find((n) => n.dataset.item === 's_raven').has('locked'), true);
+	assertLocked(byId, got.id === 's_raven' ? 's_lantern' : 's_raven');
 	shop.open('journal');
 	assert.equal(byId('shop-panel').filter((n) => n.has?.('jr-row')).length, 1);
 	assert.equal(shop.over({ runId: 'x', stats: [] }, 7), null, 'a director or spectator has no block');
 });
+
+for (const [id, r, roll] of [['s_raven', 'star', 0.99], ['s_lantern', 'candle', 0.6]]) {
+	test('гость: знак из свёртка можно надеть только после выдачи — ' + id, async (t) => {
+		const { setupShop } = await load();
+		const { doc, byId } = setupDom();
+		const timers = fakeTimers(), sent = [];
+		const store = memStore({ 'nh.og': JSON.stringify({ cases: 1, own: ['s_owl'] }) });
+		const shop = setupShop({ net: { send: (m) => sent.push(m) }, store, now: () => MON, doc, win, timers });
+		shop.open('shelf');
+		assertLocked(byId, 's_raven');
+		assertLocked(byId, 's_lantern');
+		shop.open('counter');
+		// Force only the rarity and the item within it for this opening.
+		const pool = itemsOf(r).filter((it) => it.id !== 's_owl');
+		const index = pool.findIndex((it) => it.id === id);
+		assert.ok(index >= 0);
+		const draws = [roll, (index + 0.5) / pool.length];
+		t.mock.method(Math, 'random', () => draws.shift(), { times: 2 });
+		byId('shop-panel').find((n) => n.textContent === 'Вскрыть свёрток').click();
+		timers.run();
+		cls(byId('bundle-scene'), 'bscene-close').click();
+		const saved = JSON.parse(store.get('nh.og'));
+		assert.equal(saved.cases, 0);
+		assert.deepEqual(saved.jr, [{ d: '2026-12-14', r, id }]);
+		assert.deepEqual(saved.own, ['s_owl', id]);
+		assert.equal(shop.wear().sign, null);
+		shop.open('shelf');
+		assertLocked(byId, id === 's_raven' ? 's_lantern' : 's_raven');
+		const card = byId('shop-panel').find((n) => n.dataset.item === id);
+		assert.equal(card.has('owned'), true);
+		assert.equal(card.has('locked'), false);
+		assert.equal(buttonOf(byId, id).textContent, 'Надеть');
+		buttonOf(byId, id).click();
+		const wear = { title: null, sign: id, plate: null, weapon: null };
+		assert.deepEqual(shop.wear(), wear);
+		assert.deepEqual(JSON.parse(store.get('nh.og')).wear, wear);
+		assert.deepEqual(sent.at(-1), { t: 'wear', wear });
+	});
+}
 
 test('гость: испытание дня платит раз в сутки UTC, в т.ч. во вкладке через полночь', async () => {
 	const { setupShop } = await load();

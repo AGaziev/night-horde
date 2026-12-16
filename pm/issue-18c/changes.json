@@ -1,0 +1,68 @@
+{
+  "app/server/game.js": [
+    [
+      "if (!pool.length || roll() >= NOVELTY.swap) continue;",
+      "if (!pool.length) continue;\n\t\t\tconst draw = roll();\n\t\t\tif (globalThis.probe18?.stop(this, h, c, i, draw, pool, used) || draw >= NOVELTY.swap) continue;"
+    ],
+    [
+      "out[i] = { ...alt, ...(c.draft ? { draft: c.draft } : {}) };",
+      "out[i] = { ...alt, ...(c.draft ? { draft: c.draft } : {}) };\n\t\t\tglobalThis.probe18?.swap(this, h, c, out[i], i);"
+    ],
+    [
+      "if (current) return { ...c, ...current };",
+      "if (current) return globalThis.probe18.copy(c, { ...c, ...current });"
+    ],
+    [
+      "return rebased;",
+      "return globalThis.probe18.copy(c, rebased);"
+    ],
+    [
+      "? { ...c, level: result.to } : c",
+      "? globalThis.probe18.copy(c, { ...c, level: result.to }) : c"
+    ],
+    [
+      "? { ...c, replace: c.replace.map(r => (r.id === id ? { ...r, level: result.to } : r)) }",
+      "? globalThis.probe18.copy(c, { ...c, replace: c.replace.map(r => (r.id === id ? { ...r, level: result.to } : r)) })"
+    ],
+    [
+      "card === c ? { ...card, ...current } : card",
+      "card === c ? globalThis.probe18.copy(card, { ...card, ...current }) : card"
+    ],
+    [
+      "next.push({ ...this.relicCard(h, c.id), ...(c.trophy ? { trophy: 1 } : {}) });",
+      "next.push(globalThis.probe18.copy(c, { ...this.relicCard(h, c.id), ...(c.trophy ? { trophy: 1 } : {}) }));"
+    ],
+    [
+      "out[slot3] = { ...heal,",
+      "globalThis.probe18.loss(h, out[slot3], 'heal'); out[slot3] = { ...heal,"
+    ],
+    [
+      "if (Math.random() < rare && this.reforgePool(h).length) out[slot3] = { ...FORGE_CARD };",
+      "if (Math.random() < rare && this.reforgePool(h).length) { globalThis.probe18.loss(h, out[slot3], 'forge'); out[slot3] = { ...FORGE_CARD }; }"
+    ],
+    [
+      "for (let i = 0; i < cards.length; i++) out[at + i] = cards[i];",
+      "for (let i = 0; i < cards.length; i++) { globalThis.probe18.loss(h, out[at+i], 'item'); out[at+i] = cards[i]; }"
+    ]
+  ],
+  "pm/issue-18b/players.mjs": [
+    [
+      "assert.equal(room.heroes.size, 2);",
+      "assert.equal(room.heroes.size, 2); globalThis.probe18.bind(room);"
+    ]
+  ],
+  "pm/run-sim.mjs": [
+    [
+      "r.start();",
+      "globalThis.probe18.start(r);"
+    ],
+    [
+      "if (TICKS) {\n\t\t\tconst t0 = performance.now();\n\t\t\tr.tick(dt);\n\t\t\tif (r.time > SECS * 0.6) TICKS.push(performance.now() - t0);\n\t\t} else r.tick(dt);\n\t\tdrainOffers(r, pending, choose, chooseBan);",
+      "globalThis.probe18.step(r, dt, TICKS, pending, choose, chooseBan);"
+    ],
+    [
+      "logs, completion, tick }",
+      "logs, completion, tick, trace: globalThis.probe18.finish(), resources: process.resourceUsage() }"
+    ]
+  ]
+}

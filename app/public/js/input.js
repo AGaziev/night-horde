@@ -31,7 +31,8 @@ export class Input {
 
 		addEventListener('keydown', (e) => {
 			if (isTyping(e)) return;
-			const onCard = e.target?.tagName === 'BUTTON' && !!e.target.closest?.('#levelup') && !!this.spaceOnCards?.();
+			const onCard = e.target?.tagName === 'BUTTON' && e.target.classList.contains('card')
+				&& !!e.target.closest?.('#levelup') && !!this.spaceOnCards?.();
 			if (e.code === 'Space' && this.enabled && (e.target?.tagName !== 'BUTTON' || onCard)) {
 				e.preventDefault();
 				if (!e.repeat) this.onDash?.();
