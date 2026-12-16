@@ -817,6 +817,34 @@
     ],
     "bodyRadius": 21
   },
+  "shield_down": {
+    "file": "shield_down.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 4,
+    "fps": 6,
+    "anchor": [
+      48,
+      90
+    ],
+    "bodyRadius": 21
+  },
+  "shield_up": {
+    "file": "shield_up.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 4,
+    "fps": 6,
+    "anchor": [
+      48,
+      90
+    ],
+    "bodyRadius": 21
+  },
   "caravan": {
     "file": "caravan.png",
     "cell": [

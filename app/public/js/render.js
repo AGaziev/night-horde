@@ -1142,7 +1142,7 @@ export class Renderer {
 			}
 			const still = (f & (ST.frozen | ST.root)) !== 0;
 			if (ty === SHIELD_T) {
-				this.drawShieldUnit(ctx, s, x, y, foot, scale, f, still ? 0 : walkFrame(s, now, ids[k]), now);
+				this.drawShieldUnit(ctx, s, x, y, foot, scale, f, still, ids[k], now);
 				continue;
 			}
 			if (ty === SNIPER_T || ty === GOLD_T) this.drawSpecialGlow(ctx, ty, x, y, r, f, now, ids[k]);
@@ -1161,9 +1161,15 @@ export class Renderer {
 	}
 
 	// Shieldbearer: the figure faces its shield; a steel arc marks the guarded front (×0,2 damage), the rest is open.
-	drawShieldUnit(ctx, s, x, y, foot, scale, st, frame, now) {
+	drawShieldUnit(ctx, side, x, y, foot, scale, st, still, id, now) {
 		const a = shieldAngle(st), r = ENEMIES.shield.r;
-		blit(ctx, s, frame, x, y + foot, scale, Math.cos(a) < 0);
+		const dir = (st >> SHIELD_SHIFT) & (SHIELD_DIRS - 1);
+		// Keep the side pose on exact diagonals. Pick the sheet before stepping (the fallback has two frames).
+		const vertical = dir >= 3 && dir <= 5 ? enemyArt(this.sprites, 'shield_down')
+			: dir >= 11 && dir <= 13 ? enemyArt(this.sprites, 'shield_up') : null;
+		const sheet = vertical || side;
+		const frame = still ? 0 : walkFrame(sheet, now, id);
+		blit(ctx, sheet, frame, x, y + foot, scale, !vertical && Math.cos(a) < 0);
 		ctx.save();
 		ctx.lineCap = 'round';
 		ctx.strokeStyle = 'rgba(20,30,40,0.85)';
