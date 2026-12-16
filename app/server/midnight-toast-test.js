@@ -173,6 +173,7 @@ test('desktop #585: the dawn notice clears the countdown even after the horn exp
 	ui.banner(...peakWarnBanner('Предрассветный натиск', 4, performance.now()));
 	ui.toast('До рассвета', 'info');
 	assert.equal(banner.textContent, 'Предрассветный натиск через 4 с');
+	assert.match(banner.className, /\bbanner-countdown\b/);
 	assert.equal(children.length, 2);
 	assert.ok(top() >= 312, 'keep both notices below the countdown immediately');
 	tick(2300);

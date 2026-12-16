@@ -1686,6 +1686,13 @@ body:has(#levelup:not([hidden]):not(.defer)) .snd { z-index: 7; }
 	.toasts { top: calc(var(--hud-rail-top, 152px) + 8px); left: auto; right: max(20px, env(safe-area-inset-right)); transform: none; margin-top: 0; align-items: flex-end; width: min(420px, calc(50vw - 120px)); }
 	body:has(#levelup:not([hidden]):not(.defer)) .toast:nth-last-child(n+3) { display: none; }
 }
+/* #585: below the countdown the second toast can reach the cards. Leave half
+   the 760px panel, an 8px gap and the shelf's right inset. */
+@media (min-width: 1280px) and (min-height: 720px) {
+	body:has(.banner-countdown:not([hidden])) #levelup:not([hidden]):not(.defer) ~ .toasts {
+		max-width: min(420px, calc(50vw - 388px - max(20px, env(safe-area-inset-right))));
+	}
+}
 /* #16: ?diag=1 event overlay for phone checks; it never takes a touch except its copy button. */
 .diag {
 	position: fixed; z-index: 60; left: max(4px, env(safe-area-inset-left)); top: calc(env(safe-area-inset-top) + 70px);
