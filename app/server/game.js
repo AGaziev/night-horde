@@ -731,7 +731,10 @@ export class Room {
 				this.sendEmbers(h);
 				this.sendPassives(h);
 				this.sendRelics(h);
-				if (h.lastReforge) this.send(pid, h.lastReforge);
+				// #93: a later caravan/outpost must not overwrite the receipt for a pending forge pick.
+				// Keep the event as the outer message for older clients.
+				if (h.lastReforge) this.send(pid, h.lastForge && h.lastForge !== h.lastReforge
+					? { ...h.lastReforge, forge: h.lastForge } : h.lastReforge);
 			}
 			if (h?.offer) this.sendOffer(h);
 			// #208: the finale's telegraphs under way (a Midnight with its islands too), with the time they have left.
@@ -1521,18 +1524,31 @@ export class Room {
 			...[...h.passives].filter(([id, lvl]) => lvl < MAX_LEVEL && !PASSIVES[id].noRarity).map(([id]) => ({ id, kind: 'passive' }))];
 	}
 
+	sendReforge(h, receipt) {
+		if (receipt.source === 'forge') {
+			receipt.offerEpoch = h.offerEpoch;
+			h.lastForge = receipt;
+		} else if (h.lastForge) {
+			// A repeated event alongside the forge receipt must not replay its own sound either.
+			h.reforgeEvent = (h.reforgeEvent ?? 0) + 1;
+			receipt.eventId = `${this.runLog?.id}:${h.reforgeEvent}`;
+		}
+		h.lastReforge = receipt;
+		this.send(h.pid, receipt);
+	}
+
 	legendaryReforge(h, source = 'forge') {
 		const pool = this.reforgePool(h);
 		const item = pool[Math.floor(Math.random() * pool.length)];
 		if (!item) {
-			h.lastReforge = { t: 'reforge', source, result: null };
+			const receipt = { t: 'reforge', source, result: null };
 			if (source === 'caravan') {
 				h.rerolls++;
-				h.lastReforge.fallback = { kind: 'reroll', amount: 1 };
+				receipt.fallback = { kind: 'reroll', amount: 1 };
 				this.runLog?.reforged(this, h, source, { fallback: 'reroll', amount: 1 });
 				if (h.offer) this.sendOffer(h);
 			}
-			this.send(h.pid, h.lastReforge);
+			this.sendReforge(h, receipt);
 			return null;
 		}
 		const { id, kind } = item;
@@ -1561,8 +1577,7 @@ export class Room {
 			result.bonus = passiveDesc(id, val);
 			this.sendPassives(h);
 		}
-		h.lastReforge = { t: 'reforge', source, result };
-		this.send(h.pid, h.lastReforge);
+		this.sendReforge(h, { t: 'reforge', source, result });
 		this.runLog?.reforged(this, h, source, result);
 		// A Кузня card names the carrier's current level, which the pick keeps and the log records.
 		if (source !== 'forge' && kind === 'weapon' && h.offer?.some(c => c.kind === 'imprint' && c.id === id)) {

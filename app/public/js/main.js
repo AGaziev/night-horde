@@ -710,6 +710,12 @@ function showOver(msg) {
 
 net.on('reforge', (msg) => {
 	if (!game.running && ui.screen !== 'late') return;
+	// #93: resync may also carry the forge receipt preceding this event.
+	if (msg.forge) net.emit('reforge', msg.forge);
+	if (msg.eventId) {
+		if (game.lastReforgeEvent === msg.eventId) return;
+		game.lastReforgeEvent = msg.eventId;
+	}
 	const r = msg.result;
 	// #81: a «Кузня удачи» pick shows its result on the back of the same card instead of a toast.
 	const held = ui.showForgeResult(msg);
@@ -1000,10 +1006,11 @@ function pick(i, drop) {
 	const c = game.offer?.choices?.[i];
 	// #151 wave 2: a digit on an item card with one belt item to replace takes it in its place.
 	if (drop === undefined && c?.kind === 'relic' && c.swap?.length === 1) drop = c.swap[0].id;
+	const offerEpoch = game.offer?.offerEpoch;
 	if (game.pick(i, drop)) {
 		sound.card('pick');
 		// #81: «Кузня удачи» keeps its card until the server's result turns it over.
-		if (!(c?.kind === 'rare' && c.id === 'forge' && ui.holdForge(i))) ui.hideOffer();
+		if (!(c?.kind === 'rare' && c.id === 'forge' && ui.holdForge(i, offerEpoch))) ui.hideOffer();
 	}
 }
 ui.onPick = pick;
