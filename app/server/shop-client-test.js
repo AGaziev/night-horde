@@ -831,3 +831,64 @@ test('#629. Недоступное чтение после ошибки запи
 	assert.equal(writes, 1);
 	assert.match(byId('shop-panel').textContent, /Повторить/);
 });
+
+test('#632 К5. Повтор с карточки и из панели проверяет вещь внутри блокировки гостя', async () => {
+	const { setupShop } = await load();
+	for (const via of ['card', 'bar']) {
+		const { doc, byId } = setupDom(), queue = [];
+		const wallet = { own: ['s_owl', 's_key'], wear: { sign: 's_owl' } };
+		const store = memStore({ 'nh.og': JSON.stringify(wallet) });
+		const locks = { request: (_, commit) => { queue.push(commit); } };
+		const shop = setupShop({ net: { send() {} }, store, doc, win: { ...win, navigator: { locks } }, timers: fakeTimers() });
+		shop.open('shelf');
+		const set = store.set;
+		store.set = (k, v) => k === 'nh.og' ? false : set(k, v);
+		buttonOf(byId, 's_owl').click();
+		queue.shift()();
+		store.set = set;
+		const retry = via === 'card' ? buttonOf(byId, 's_owl') : byId('shop-vow').find(n => n.dataset.vowAction === 'retry');
+		assert.equal(retry.textContent, 'Повторить');
+		retry.click();
+		const replacement = JSON.stringify({ ...wallet, wear: { sign: 's_key' } });
+		set('nh.og', replacement);
+		queue.shift()();
+		assert.equal(store.get('nh.og'), replacement, via);
+		assert.equal(shop.wear().sign, 's_key');
+		assert.equal(buttonOf(byId, 's_key').textContent, 'Снять');
+		assert.doesNotMatch(byId('shop-vow').textContent, /Повторить/);
+		buttonOf(byId, 's_key').click();
+		queue.shift()();
+		assert.equal(shop.wear().sign, null);
+	}
+});
+
+test('#632 К6. Объявление после сворачивания полки называет подтверждённую или отклонённую пару', async () => {
+	const { setupShop } = await load();
+	for (const ok of [false, true]) {
+		const { doc, byId } = setupDom(), handlers = {};
+		const net = { portal: true, connected: true, send() {}, on: (key, fn) => { handlers[key] = fn; } };
+		const panel = byId('shop-panel');
+		const item = () => panel.find(n => n.dataset.item === 's_owl');
+		byId('shop').querySelector = sel => sel === '[data-item="s_owl"]' ? item() : null;
+		const shop = setupShop({ net, doc, store: memStore(), timers: fakeTimers(),
+			win: { ...win, getComputedStyle: () => ({ gridTemplateColumns: '1fr 1fr 1fr 1fr' }) } });
+		const wallet = { srv: true, board: true, og: 0, own: ['s_owl'], fac: { s_owl: 2 } };
+		shop.prog(wallet);
+		shop.open('shelf');
+		item().find(n => n.dataset.trigger).click();
+		panel.find(n => n.dataset.choice === 'copper').click();
+		panel.find(n => n.dataset.apply).click();
+		panel.find(n => n.dataset.back).click();
+		if (ok) {
+			shop.prog({ ...wallet, wear: { sign: 's_owl' }, pick: { s_owl: 'copper' } });
+			handlers.worn();
+		} else handlers.err({ shop: 'wear' });
+		const status = byId('shop-status');
+		assert.match(status.textContent, /Сова · Медная/);
+		assert.match(status.textContent, ok ? /Надето/ : /не сохранён/);
+		if (!ok) assert.match(byId('shop-vow').textContent, /Сова · Медная/);
+		item().find(n => n.dataset.trigger).click();
+		panel.find(n => n.dataset.choice === 'lunar').click();
+		assert.doesNotMatch(status.textContent, /Медная/);
+	}
+});

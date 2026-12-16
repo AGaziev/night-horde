@@ -632,11 +632,19 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		write({ t: 'wear', slot, id, ...(facet ? { facet, equip: true } : {}) });
 	}
 
+	const pairName = request => shopItem(request.id).name + ' · ' + facetName(request.facet);
+
+	function clearResult() {
+		st.failure = null;
+		st.wearNotice = null;
+	}
+
 	// Serialize the two shelf actions. Keep the confirmed wallet until commit or readback.
 	function write(request) {
 		if (st.request) return;
+		if (request.expectedId && st.w.wear[request.slot] !== request.expectedId) return;
 		st.request = request;
-		st.failure = null;
+		clearResult();
 		if (inRun()) return finishWrite('run');
 		if (st.srv) {
 			if (!net.connected || net.incompatible) return finishWrite('wait');
@@ -647,11 +655,11 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		}
 		if (!localWallet()) return finishWrite('wait');
 		if (dialog?.open) render();
-		const { slot, id, facet, equip, vow, rev } = request;
-		editGuest(w => request.t === 'wear' ? wearItem(w, slot, id, facet, equip)
+		const { slot, id, facet, equip, expectedId, vow, rev } = request;
+		editGuest(w => request.t === 'wear' ? wearItem(w, slot, id, facet, equip, expectedId)
 			: w.reserve?.check ? { code: 'circle' } : changeVow(w, vow, rev),
 			() => finishWrite(), code => {
-				if (code === 'storage' || code === 'stale') return syncWallet(code);
+				if (code === 'storage' || code === 'stale' || code === 'wearChanged') return syncWallet(code);
 				finishWrite(code || 'wait');
 			});
 	}
@@ -663,6 +671,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		st.request = null;
 		st.sync = null;
 		st.failure = code ? { request, code } : null;
+		if (request.equip) st.wearNotice = code ? writeStatus() : pairName(request) + ' · Надето';
 		if (!code && request.t === 'wear') {
 			if (localWallet()) net.send({ t: 'wear', wear: st.w.wear });
 			sound?.ogBuy?.();
@@ -725,8 +734,10 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		if (st.sync) return st.sync.unavailable ? 'Ответ не получен. Проверьте кошелёк' : 'Ответ не получен. Сверяем кошелёк…';
 		if (st.failure) {
 			const { request, code } = st.failure;
-			return (request.t === 'vow' ? 'Зарок не сохранён. ' : 'Наряд не сохранён. ') + shopError(code);
+			const subject = request.equip ? pairName(request) + ' · ' : '';
+			return subject + (request.t === 'vow' ? 'Зарок не сохранён. ' : 'Наряд не сохранён. ') + shopError(code);
 		}
+		if (st.request?.equip) return pairName(st.request) + ' · Сохраняем наряд…';
 		if (st.request?.t === 'wear') return 'Сохраняем наряд…';
 		if (st.vowSave === 'retry') return 'Сервер не сохранил Зарок. Повторяем…';
 		if (st.request) return 'Сохраняем Зарок…';
@@ -736,6 +747,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 	function retryable() {
 		const request = st.failure?.request;
 		if (!request || matches(request)) return false;
+		if (request.expectedId) return st.w.wear[request.slot] === request.expectedId;
 		// After another tab changes the goal, require a new explicit decision.
 		return request.t !== 'vow' || request.rev === st.w.vowRev;
 	}
@@ -769,7 +781,10 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		}
 		const status = writeStatus();
 		if (status) bar.append(mk(doc, 'span', st.failure ? 'vow-error' : '', status));
-		if (retryable()) action('Повторить', () => write(st.failure.request), 'retry');
+		if (retryable()) {
+			const { request } = st.failure;
+			action('Повторить', () => write(request), 'retry');
+		}
 		if (st.sync?.unavailable) action('Сверить кошелёк', () => syncWallet(), 'sync');
 		bar.hidden = !bar.children.length;
 	}
@@ -784,12 +799,13 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		b.setAttribute('aria-controls', 'shop-panel');
 		b.setAttribute('aria-selected', String(st.tab === id));
 		b.tabIndex = st.tab === id ? 0 : -1;
-		b.addEventListener('click', () => { st.tab = id; render(); $('shop-tab-' + id)?.focus(); });
+		b.addEventListener('click', () => { clearResult(); st.tab = id; render(); $('shop-tab-' + id)?.focus(); });
 		b.addEventListener('keydown', (e) => {
 			const i = TABS.findIndex(([t]) => t === id);
 			const next = e.key === 'ArrowRight' ? TABS[(i + 1) % TABS.length] : e.key === 'ArrowLeft' ? TABS[(i + TABS.length - 1) % TABS.length] : null;
 			if (!next) return;
 			e.preventDefault();
+			clearResult();
 			st.tab = next[0];
 			render();
 			$('shop-tab-' + next[0])?.focus();
@@ -919,7 +935,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 			if (worn) c.classList.add('worn');
 			const request = st.request ?? st.failure?.request;
 			const direct = request?.t === 'wear' && !request.equip && request.slot === it.slot &&
-				(request.id === it.id || (request.id === null && worn));
+				(request.id === it.id || (request.expectedId === it.id && worn));
 			const sync = direct && st.sync?.unavailable;
 			const label = sync ? 'Сверить кошелёк' : direct && retryable() ? 'Повторить' : worn ? 'Снять' : 'Надеть';
 			const b = mk(doc, 'button', 'btn btn-small shop-buy', label);
@@ -928,7 +944,11 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 			b.type = 'button';
 			b.dataset.state = worn ? 'worn' : 'owned';
 			b.setAttribute('aria-label', it.name + ' · ' + label);
-			b.addEventListener('click', () => sync ? syncWallet() : wear(it.slot, worn ? null : it.id));
+			b.addEventListener('click', () => {
+				if (sync) return syncWallet();
+				if (worn) write({ t: 'wear', slot: it.slot, id: null, expectedId: it.id });
+				else wear(it.slot, it.id);
+			});
 			c.append(b);
 			if (direct) c.append(mk(doc, 'span', 'facet-message', writeStatus()));
 			if (it.facets.length && (localWallet() || st.srv)) {
@@ -966,7 +986,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		st.tab = 'shelf';
 		st.expanded = it.id;
 		st.preview = key;
-		st.failure = null;
+		clearResult();
 		render();
 		dialog.querySelector('.facet-option[aria-pressed=true]')?.focus({ preventScroll: true });
 		reveal(it.id);
@@ -974,7 +994,8 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 
 	function collapse() {
 		const id = st.expanded;
-		st.expanded = st.preview = st.failure = null;
+		st.expanded = st.preview = null;
+		clearResult();
 		render();
 		dialog.querySelector('[data-trigger="' + id + '"]')?.focus();
 	}
@@ -985,8 +1006,10 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 	});
 
 	function announce(text) {
+		// A late result belongs to the submitted pair, even if the player moved on.
+		const message = st.wearNotice ?? (st.request?.equip ? writeStatus() : text);
 		const status = $('shop-status');
-		if (status.textContent !== text) status.textContent = text;
+		if (status.textContent !== message) status.textContent = message;
 	}
 
 	function socket(it, key) {
@@ -1086,9 +1109,10 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		const keys = ['native', ...it.facets];
 		function select(key, focus) {
 			st.preview = key;
-			if (focus && st.failure) {
-				st.failure = null;
-				vowBar();
+			if (focus) {
+				const hadFailure = !!st.failure;
+				clearResult();
+				if (hadFailure) vowBar();
 			}
 			for (const b of list.children) {
 				const selected = b.dataset.choice === key;
@@ -1208,6 +1232,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 	function open(tab, itemId) {
 		if (!dialog) return;
 		if (tab) st.tab = tab;
+		clearResult();
 		st.confirm = null;
 		render();
 		if (!dialog.open) dialog.showModal();
@@ -1464,7 +1489,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 	};
 
 	for (const b of doc.querySelectorAll('[data-open-shop]')) b.addEventListener('click', () => open());
-	dialog?.addEventListener('close', () => { st.expanded = null; st.preview = null; st.confirm = null; timers.clear(st.confirmTimer); });
+	dialog?.addEventListener('close', () => { clearResult(); st.expanded = null; st.preview = null; st.confirm = null; timers.clear(st.confirmTimer); });
 	const board = $('shop-board');
 	if (board) board.style.backgroundImage = `url(${SHOP_BOARD_FILE})`;
 	changed();

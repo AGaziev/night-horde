@@ -467,3 +467,21 @@ test('#629. Одно подтверждение надевает пару, ст�
 	assert.deepEqual(loaded.pick, { s_owl: 'copper' });
 	assert.deepEqual(loaded.vow, vow);
 });
+
+test('#632 К5. Повтор снятия Совы не снимает Ключ, надетый в другой вкладке', async () => {
+	const uid = '632';
+	const backend = stub({ [playerKey(uid)]: JSON.stringify({ schema: 5, uid, og: 0,
+		own: ['s_owl', 's_key'], wear: { sign: 's_owl' }, fac: { s_key: 2 }, pick: { s_key: 'copper' } }) });
+	const store = new ProgressStore({ backend, log: quiet });
+	const w = await store.retain(uid);
+	const remove = { t: 'wear', slot: 'sign', id: null };
+	assert.ok(store.shop(uid, { ...remove, id: 's_key' }).ok);
+	const before = recordJson(w);
+	assert.equal(store.shop(uid, { ...remove, expectedId: 's_owl' }).code, 'wearChanged');
+	assert.equal(recordJson(w), before);
+	assert.ok(store.shop(uid, { ...remove, expectedId: 's_key' }).ok);
+	assert.equal(w.wear.sign, null);
+	assert.ok(store.shop(uid, { ...remove, id: 's_owl' }).ok);
+	assert.ok(store.shop(uid, remove).ok, 'legacy request');
+	assert.equal(w.wear.sign, null);
+});
