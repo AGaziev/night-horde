@@ -30,7 +30,10 @@ export class Input {
 		this.out = { x: 0, y: 0 };
 
 		addEventListener('keydown', (e) => {
-			if (isTyping(e)) return;
+			if (isTyping(e)) {
+				if (e.target.tagName === 'SELECT') stepAltarList(e);
+				return;
+			}
 			const onCard = e.target?.tagName === 'BUTTON' && e.target.classList.contains('card')
 				&& !!e.target.closest?.('#levelup') && !!this.spaceOnCards?.();
 			if (e.code === 'Space' && this.enabled && (e.target?.tagName !== 'BUTTON' || onCard)) {
@@ -170,12 +173,28 @@ export function secondFingerTaps(root) {
 	}, true);
 }
 
-// Keys that belong to the focused field, not to the game. A focused visual-settings radio group keeps the arrows
+// #109: on macOS a closed select can open its picker instead of stepping to the next item.
+// Keep ↑/↓ then Tab → Enter available on the Altar, including on a list rebuilt by a reforge.
+function stepAltarList(e) {
+	const list = e.target;
+	if (!list.classList?.contains('card-swap-select') || (e.code !== 'ArrowUp' && e.code !== 'ArrowDown')) return;
+	if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing) return;
+	if (globalThis.CSS?.supports('selector(:open)') && list.matches(':open')) return;
+
+	e.preventDefault();
+	const next = list.selectedIndex + (e.code === 'ArrowDown' ? 1 : -1);
+	if (next < 0 || next >= list.options.length) return;
+	list.selectedIndex = next;
+	list.dispatchEvent(new Event('input', { bubbles: true }));
+	list.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+// Keys that belong to the focused field, not to the game. A focused select or visual-settings radio group keeps the arrows
 // to switch its option; WASD and the other game keys still reach the hero.
 export function isTyping(e) {
 	const t = e.target;
 	if (!t) return false;
-	if (isVisualRadio(t)) return e.code.startsWith('Arrow');
+	if (t.tagName === 'SELECT' || isVisualRadio(t)) return e.code.startsWith('Arrow');
 	return t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || !!t.isContentEditable;
 }
 
