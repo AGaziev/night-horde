@@ -1781,7 +1781,7 @@ body:has(#levelup:not([hidden]):not(.defer)) .snd { z-index: 7; }
 }
 
 /* #195: leave the first two circles clear. Keep the existing banner queue,
-   with its fade and timing, above the arena and the toast rail to the right. */
+   with its fade and timing, above the arena and the toasts at the sides. */
 .lord-entrance .banner {
 	top: calc(var(--hud-boss-bottom, 143px) + 26px);
 	font-size: 1.45rem;
@@ -1789,4 +1789,18 @@ body:has(#levelup:not([hidden]):not(.defer)) .snd { z-index: 7; }
 	animation-name: banner-low;
 	transform: translate(-50%, -50%);
 }
-.lord-entrance .toasts { width: 290px; }
+/* Four notices in one tall stack would hide the reply and dash buttons. */
+.lord-entrance .toasts {
+	display: grid;
+	grid-template-columns: 260px 300px;
+	justify-content: space-between;
+	justify-items: end;
+	align-items: start;
+	left: 50px;
+	width: auto;
+	max-width: none;
+}
+.lord-entrance .toast { grid-column: 2; padding: 5px 8px; font-size: 0.82rem; line-height: 1.2; }
+.lord-entrance .toast:nth-child(n+3) { grid-column: 1; justify-self: start; }
+.lord-entrance .toast:nth-child(odd) { grid-row: 1; }
+.lord-entrance .toast:nth-child(even) { grid-row: 2; }
