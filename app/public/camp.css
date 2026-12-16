@@ -325,7 +325,7 @@
 		width: 68px;
 		height: 30px;
 		transform: scaleX(var(--face, 1));
-		background: url(/camp-stump.svg) center no-repeat;
+		background: url(/camp-stump.png) center / 100% 100% no-repeat;
 		image-rendering: pixelated;
 	}
 }
