@@ -147,7 +147,7 @@ function fromTable() {
 }
 
 const table = process.argv[2] === '--table';
-if (!table) assert.deepEqual(readdirSync('local').sort(), pairs.map(p => String(p.seed)));
+if (!table) assert.deepEqual(readdirSync(new URL('local/', import.meta.url)).sort(), pairs.map(p => String(p.seed)));
 const runs = table ? fromTable() : pairs.map(loadPair);
 const rows = runs.flatMap(({ A, B }) => [A, B]);
 if (process.argv[2] === '--csv') {
