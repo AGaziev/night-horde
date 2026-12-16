@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { Room } from './game.js';
+import { Net } from '../public/js/net.js';
 
 // #81: actual Room messages -> the actual main.js handlers -> production UI. Only the DOM, clock and timers are adapted.
 const gameSource = fs.readFileSync(new URL('../public/js/game.js', import.meta.url), 'utf8').replaceAll("'/shared/", "'" + new URL('../public/shared/', import.meta.url).href);
@@ -749,5 +750,368 @@ for (const scenario of ['lost pick', 'lost reply', 'lost reply + caravan', 'lost
 			if (saved) Object.defineProperty(globalThis, 'sessionStorage', saved);
 			else delete globalThis.sessionStorage;
 		}
+	});
+}
+
+for (const [order, remaining] of [
+	['click result release', READ_MS - 1000],
+	['result click release', READ_MS - 1000],
+	['click release result', FLIP_MS + READ_MS],
+	['result click close release', 0],
+]) {
+	test(`#112: one early solo pause at the first unfreeze (${order})`, async () => {
+		const env = await picked({ solo: true, queue: 0 });
+		const { ui, game, r, h, outbox, deliver, advance, sent, net, box, restore } = env;
+		try {
+			const p = wirePause(env, env);
+			ui.onPick(1);
+			r.handle(h.pid, outbox.at(-1));
+			// Deliver the real receipt separately from Room's pause:false.
+			const receipt = sent.findIndex(x => x.msg.t === 'reforge');
+			assert.ok(receipt >= 0);
+			const [result] = sent.splice(receipt, 1);
+			const steps = {
+				click() {
+					p.pauseButton();
+					assert.deepEqual(p.sentPause, [], 'still held by the offer');
+				},
+				result() {
+					net.emit('reforge', result.msg);
+					advance(FLIP_MS + 1000);
+					assert.ok(backShown(box));
+				},
+				close() {
+					p.key('Enter');
+					assert.ok(ui.levelup.hidden);
+				},
+				release() {
+					r.updateFrozen(); deliver();
+					assert.deepEqual(p.sentPause, [{ t: 'pause', v: true }]);
+					assert.ok(r.paused && game.menuPause && ui.pauseShown);
+				},
+			};
+			for (const step of order.split(' ')) steps[step]();
+			const time = r.time;
+			r.tick(1 / 30);
+			assert.equal(r.time, time);
+			advance(10000);
+			p.key('Escape');
+			assert.deepEqual(p.sentPause.map(m => m.v), [true, false]);
+			assert.ok(!r.frozen && !game.menuPause);
+			if (remaining) {
+				advance(remaining - 1);
+				assert.ok(backShown(box));
+				advance(1);
+			}
+			assert.ok(ui.levelup.hidden);
+		} finally { restore(); }
+	});
+}
+
+for (const trigger of ['click', 'hide', 'both']) {
+	test(`#112: ${trigger} and repeated hiding share one request until the menu is acknowledged`, async () => {
+		const env = await picked({ solo: true, queue: 0 });
+		const { ui, game, r, h, outbox, net, deliver, restore } = env;
+		try {
+			const p = wirePause(env, env);
+			const requests = [];
+			net.send = msg => { requests.push(msg); r.handle(h.pid, msg); };
+			ui.onPick(1);
+			if (trigger === 'both') p.pauseButton();
+			if (trigger !== 'click') p.visibility(true);
+			r.handle(h.pid, outbox.at(-1));
+			r.updateFrozen(); deliver();
+			if (trigger === 'click') p.pauseButton();
+			assert.ok(r.paused && !game.menuPause);
+			p.visibility(false); p.visibility(true);
+			assert.deepEqual(requests, [{ t: 'pause', v: true }]);
+			deliver();
+			assert.ok(game.menuPause);
+		} finally { restore(); }
+	});
+}
+
+for (const scenario of ['queue', 'refusal', 'cancel']) {
+	test(`#112: ${scenario} discards the early pause, including on the next release`, async () => {
+		const env = await picked({ solo: true, queue: scenario === 'queue' ? 1 : 0 });
+		const { ui, game, r, h, outbox, deliver, advance, restore } = env;
+		try {
+			const p = wirePause(env, env);
+			ui.onPick(1);
+			p.pauseButton();
+			if (scenario === 'cancel') {
+				h.offer = null;
+				r.sendOffer(h);
+			} else if (scenario === 'refusal') {
+				r.handle(h.pid, { ...outbox.at(-1), offerEpoch: -1 });
+			} else {
+				r.handle(h.pid, outbox.at(-1));
+			}
+			deliver();
+			advance(FLIP_MS + READ_MS);
+			if (scenario !== 'cancel') {
+				assert.equal(game.offer.offerEpoch, h.offerEpoch);
+				ui.onPick(0);
+				r.handle(h.pid, outbox.at(-1));
+			}
+			r.updateFrozen(); deliver();
+			assert.ok(!r.frozen && !game.frozen);
+			assert.deepEqual(p.sentPause, []);
+		} finally { restore(); }
+	});
+}
+
+for (const close of [false, true]) {
+	test(`#112: lost SSE pause permits a new click without replay (result ${close ? 'closed' : 'open'})`, async () => {
+		const env = await picked({ solo: true, queue: 0 });
+		const { ui, game, r, h, outbox, net, deliver, advance, restore } = env;
+		const originalFetch = globalThis.fetch;
+		try {
+			const p = wirePause(env, env);
+			// Keep the handler wiring, but use the actual SSE batch and send-error path.
+			Object.assign(net, {
+				send: Net.prototype.send, flush: Net.prototype.flush,
+				connected: true, transport: 'SSE', outbox: [], attempt: 1,
+			});
+			const posts = [];
+			globalThis.fetch = async (_, { body }) => {
+				const batch = [JSON.parse(body)].flat();
+				posts.push(batch);
+				if (posts.length === 1) throw new Error('lost POST');
+				for (const msg of batch) r.handle(h.pid, msg);
+				return Response.json({ ok: true });
+			};
+			ui.onPick(1);
+			p.pauseButton();
+			r.handle(h.pid, outbox.at(-1));
+			r.updateFrozen(); deliver();
+			await net.flush();
+			advance(FLIP_MS);
+			if (close) p.key('Enter');
+			await net.flush();
+			advance(1000);
+			assert.equal(ui.forgeBusy(), !close);
+			assert.ok(!r.paused && !game.menuPause);
+			const pause = { t: 'pause', v: true };
+			assert.deepEqual(posts, [[pause]], 'no automatic replay after a failed POST');
+			p.pauseButton();
+			await net.flush(); deliver();
+			assert.deepEqual(posts, [[pause], [pause]], 'a fresh click sends a second POST');
+			assert.ok(r.paused && ui.pauseShown && game.menuPause);
+		} finally { globalThis.fetch = originalFetch; restore(); }
+	});
+}
+
+test('#112: a late SSE error from the previous run cannot unlock the new pause request', async () => {
+	const env = await picked({ solo: true, queue: 0 });
+	const { ui, game, net, r, h, outbox, deliver, restore } = env;
+	try {
+		const p = wirePause(env, env);
+		const requests = [];
+		net.send = msg => requests.push(msg);
+		const pickAndPause = () => {
+			ui.onPick(1);
+			p.pauseButton();
+			r.handle(h.pid, outbox.at(-1));
+			r.updateFrozen(); deliver();
+		};
+		const cards = structuredClone(h.offer);
+		pickAndPause();
+		assert.equal(requests.length, 1);
+		r.handle(h.pid, { t: 'quit' });
+		ui.hideOffer(); game.stop();
+		r.start(); game.begin(r.startMsg());
+		const next = r.heroes.get(h.pid);
+		next.offer = cards;
+		r.sendOffer(next); r.updateFrozen(); deliver();
+		pickAndPause();
+		assert.equal(requests.length, 2);
+		net.emit('send-error', { messages: [requests[0]] });
+		p.pauseButton();
+		assert.equal(requests.length, 2, 'still awaiting the new confirmation');
+		r.handle(h.pid, requests[1]); deliver();
+		assert.ok(r.paused && game.menuPause);
+	} finally { restore(); }
+});
+
+for (const arrival of ['before freeze', 'during offer', 'after pick before tick']) {
+	test(`#112: a pause overtaken by a new offer cannot strand the run (${arrival})`, async () => {
+		const env = await picked({ solo: true, queue: 0 });
+		const { ui, game, net, r, h, outbox, deliver, advance, restore } = env;
+		try {
+			const p = wirePause(env, env);
+			const delayed = [];
+			net.send = msg => delayed.push(msg);
+			ui.onPick(1);
+			p.pauseButton();
+			r.handle(h.pid, outbox.at(-1));
+			r.updateFrozen(); deliver();
+			assert.deepEqual(delayed, [{ t: 'pause', v: true }]);
+
+			// Combat has resumed on the server. Another level arrives before the POST.
+			r.grantOffer(h);
+			if (arrival === 'before freeze') r.handle(h.pid, delayed.shift());
+			r.updateFrozen(); deliver();
+			if (arrival === 'during offer') r.handle(h.pid, delayed.shift());
+			assert.ok(game.frozen && !game.menuPause && !ui.pauseShown, 'only the offer holds the run');
+			advance(FLIP_MS + READ_MS);
+			assert.equal(game.offer?.offerEpoch, h.offerEpoch);
+			ui.onPick(0);
+			r.handle(h.pid, outbox.at(-1));
+			if (arrival === 'after pick before tick') r.handle(h.pid, delayed.shift());
+			const time = r.time;
+			r.tick(1 / 30); deliver();
+			assert.ok(r.time > time && !r.paused && !game.frozen, 'the next pick restarts the solo clock');
+			assert.deepEqual(delayed, [], 'no replay on the next release');
+			p.pauseButton();
+			r.handle(h.pid, delayed.shift()); deliver();
+			assert.ok(r.paused && game.menuPause && ui.pauseShown, 'a new click still works');
+		} finally { restore(); }
+	});
+}
+
+test('#112: solo pause is usable again after a joining hero overtakes the request', async () => {
+	const env = await picked({ solo: true, queue: 0 });
+	const { ui, game, net, r, h, outbox, deliver, advance, restore } = env;
+	try {
+		const p = wirePause(env, env);
+		const snapshot = mainSource.match(/net\.on\('s', \(msg\) => \{[\s\S]*?\n\}\);/)[0];
+		new Function('net', 'game', 'HORDE_RULESET', 'sound', 'teamMarks', snapshot)(
+			net, game, 'horde', { snapshot() {} }, { announce() {} });
+		ui.onPick(1);
+		p.pauseButton();
+		r.handle(h.pid, outbox.at(-1));
+		r.lateJoin = true;
+		assert.equal(r.beginLateJoin(2, 'Two', 'witch'), null);
+		deliver(); // pause:false before the snapshot with the new hero
+		assert.equal(p.sentPause.length, 1);
+		assert.ok(!r.paused && !r.isSolo());
+		net.emit('s', { tm: 1, p: [[1], [2]] });
+		assert.ok(!game.solo());
+		p.pauseButton();
+		assert.equal(p.sentPause.length, 1);
+		r.removePlayer(2);
+		net.emit('s', { tm: 2, p: [[1]] });
+		advance(FLIP_MS + READ_MS);
+		assert.ok(game.solo() && !game.menuPause);
+		p.pauseButton();
+		assert.equal(p.sentPause.length, 2, 'the first new solo click reaches the server');
+		assert.ok(r.paused && ui.pauseShown && game.menuPause);
+	} finally { restore(); }
+});
+
+for (const ackFirst of [true, false]) {
+	test(`#112: lost POST response after the server paused (menu first: ${ackFirst})`, async () => {
+		const env = await picked({ solo: true, queue: 0 });
+		const { ui, game, net, r, h, outbox, deliver, restore } = env;
+		try {
+			const p = wirePause(env, env);
+			const requests = [];
+			net.send = msg => { requests.push(msg); r.handle(h.pid, msg); };
+			ui.onPick(1);
+			p.pauseButton();
+			r.handle(h.pid, outbox.at(-1));
+			r.updateFrozen(); deliver();
+			assert.ok(r.paused);
+			if (ackFirst) deliver();
+			net.emit('send-error', { messages: [requests[0]] });
+			deliver();
+			p.visibility(true); p.visibility(false);
+			assert.ok(ui.pauseShown && game.menuPause);
+			assert.deepEqual(requests.map(m => m.v), [true]);
+			p.key('Escape'); deliver();
+			assert.ok(!r.frozen && !game.menuPause);
+			p.pauseButton(); deliver();
+			assert.deepEqual(requests.map(m => m.v), [true, false, true]);
+			assert.ok(r.paused && game.menuPause);
+		} finally { restore(); }
+	});
+}
+
+for (const phase of ['open', 'expired', 'closed on return', 'late error', 'visible click']) {
+	test(`#112: hiding again after a failed pause is a new action (${phase})`, async () => {
+		const env = await picked({ solo: true, queue: 0 });
+		const { ui, game, net, r, h, outbox, deliver, advance, restore } = env;
+		try {
+			const p = wirePause(env, env);
+			const requests = [];
+			net.send = msg => requests.push(msg);
+			ui.onPick(1);
+			r.handle(h.pid, outbox.at(-1));
+			r.updateFrozen(); deliver();
+			advance(FLIP_MS);
+			if (phase === 'visible click') p.pauseButton();
+			else p.visibility(true);
+			assert.deepEqual(requests, [{ t: 'pause', v: true }]);
+			const fail = () => net.emit('send-error', { messages: [requests[0]] });
+			if (phase !== 'late error') fail();
+			advance(phase === 'expired' ? READ_MS + 1 : 1000);
+			if (phase !== 'visible click') {
+				p.visibility(true); // still hidden
+				p.visibility(false);
+			}
+			if (phase === 'closed on return' || phase === 'late error') p.key('Enter');
+			if (phase === 'late error') fail();
+			assert.equal(requests.length, 1, 'no replay in the background or on return');
+			assert.equal(ui.forgeBusy(), phase === 'open' || phase === 'visible click');
+			p.visibility(true);
+			p.visibility(true); // the same transition must not send twice
+			assert.equal(requests.length, 2, 'the next trip to the background pauses again');
+			r.handle(h.pid, requests[1]); deliver();
+			const time = r.time;
+			r.tick(1 / 30);
+			assert.equal(r.time, time);
+			assert.ok(r.paused && game.menuPause && ui.pauseShown);
+		} finally { restore(); }
+	});
+}
+
+for (const outcome of ['second delivered', 'both lost', 'first confirmed', 'visible again']) {
+	test(`#112: another hide while the first POST is pending (${outcome})`, async () => {
+		const env = await picked({ solo: true, queue: 0 });
+		const { ui, game, net, r, h, outbox, deliver, advance, restore } = env;
+		try {
+			const p = wirePause(env, env);
+			const requests = [];
+			net.send = msg => requests.push(msg);
+			ui.onPick(1);
+			r.handle(h.pid, outbox.at(-1));
+			r.updateFrozen(); deliver();
+			advance(FLIP_MS);
+			p.visibility(true);
+			p.visibility(false);
+			assert.deepEqual(requests, [{ t: 'pause', v: true }]);
+			p.visibility(true);
+			assert.equal(requests.length, 1, 'wait for the in-flight request');
+			if (outcome === 'first confirmed') {
+				r.handle(h.pid, requests[0]); deliver();
+				assert.ok(game.menuPause);
+			}
+			if (outcome === 'visible again') p.visibility(false);
+			net.emit('send-error', { messages: [requests[0]] });
+			if (outcome === 'visible again') {
+				assert.equal(requests.length, 1);
+				assert.ok(!game.menuPause && !r.frozen);
+				return;
+			}
+			if (outcome === 'first confirmed') {
+				assert.equal(requests.length, 1, 'the menu already covers both hides');
+			} else {
+				assert.equal(requests.length, 2, 'the second hide still needs a pause');
+				if (outcome === 'both lost') {
+					net.emit('send-error', { messages: [requests[1]] });
+					p.visibility(true);
+					advance(READ_MS + 1);
+					assert.equal(requests.length, 2, 'no replay in the same hidden interval');
+					p.visibility(false); p.visibility(true);
+					assert.equal(requests.length, 3, 'a third hide can pause again');
+				}
+				r.handle(h.pid, requests.at(-1)); deliver();
+			}
+			const time = r.time;
+			r.tick(1 / 30);
+			assert.equal(r.time, time);
+			assert.ok(r.paused && ui.pauseShown && game.menuPause);
+		} finally { restore(); }
 	});
 }

@@ -882,7 +882,11 @@ export class Room {
 				break;
 			case 'pause':
 				// A drafting latecomer has no hero on the field and must not hold someone else's solo run.
-				if (!this.lateDrafts.has(pid)) this.setPaused(msg.v === true);
+				if (this.lateDrafts.has(pid)) break;
+				// #112: a late menu request must not take over an offer's freeze. Until the
+				// next tick after the pick, updateFrozen would have no change to announce.
+				if (msg.v === true && (this.frozen || this.heroes.get(pid)?.offer)) break;
+				this.setPaused(msg.v === true);
 				break;
 			case 'quit':
 				// Solo only: leave the run for the room lobby without results.
