@@ -4,6 +4,8 @@ import { runClock } from '/shared/run-clock.js';
 // plus the shareable text and PNG card. Data: `over.card` from the server (server/runlog.js, card()).
 import { modeOf, PLAYER_COLORS, EVENTS, EVENT_INDEX, RELICS } from '/shared/content.js';
 import { iconCell, iconCellStyle } from '/shared/icon-atlas.js';
+import { sanitizeWear, shopItem } from '/shared/shop.js';
+import { PALETTES, SHEETS } from '/shared/ogranka.js';
 import { sprites } from './sprites.js';
 
 function el(tag, cls, text) {
@@ -75,6 +77,12 @@ export function renderResults(root, value, me, cols, opts = {}) {
 	const view = { id: c.id, pid: null, resize };
 	views.set(root, view);
 	resize.observe(root);
+	if (opts.pngButton) {
+		opts.pngButton.disabled = true;
+		preparePng(c, opts.wearOf).then(() => {
+			if (views.get(root) === view) opts.pngButton.disabled = false;
+		});
+	}
 
 	function select(player) {
 		view.pid = player.pid;
@@ -434,11 +442,54 @@ export function resultsText(c) {
 	return out.join('\n');
 }
 
+// Prepare only this finish's art before the click. No wait inside the phone's share gesture.
+const pngRows = new WeakMap();
+async function preparePng(c, wearOf) {
+	const rows = new Map(), images = new Map();
+	pngRows.set(c, rows);
+	for (const { pid } of c.players) {
+		const wear = sanitizeWear(wearOf?.(pid));
+		const title = shopItem(wear.title), sign = shopItem(wear.sign);
+		if (!title && !sign) continue;
+		const accent = PALETTES.find(p => p.id === wear.facets?.title)?.tones[3];
+		const row = { title, accent };
+		rows.set(pid, row);
+		if (!sign) continue;
+		const sheet = SHEETS[sign.sheet];
+		if (!images.has(sheet)) {
+			const img = new Image();
+			img.src = '/sprites/ogranka/' + sheet.file;
+			images.set(sheet, img);
+		}
+		row.image = images.get(sheet);
+		row.cell = sheet.cell;
+		row.sheetRow = sheet.rows.indexOf(wear.facets?.sign ?? 'native');
+	}
+	if (!images.size) return;
+	// A stalled or broken sheet must not block saving, or change a later export of this card.
+	const decoded = new Set();
+	let timer;
+	await Promise.race([
+		Promise.allSettled([...images.values()].map(async img => {
+			await img.decode();
+			decoded.add(img);
+		})),
+		new Promise(resolve => { timer = setTimeout(resolve, 1500); }),
+	]);
+	clearTimeout(timer);
+	for (const row of rows.values()) {
+		if (!decoded.has(row.image)) row.image = null;
+	}
+}
+
 // The PNG card: a fixed 1080 px wide canvas, height by the number of players and awards.
 export function resultsCanvas(c, colorOf) {
 	const W = 1080, pad = 56;
 	const awards = (c.awards ?? []).slice(0, 8);
-	const H = 360 + (c.fin ? 90 : 0) + Math.ceil(awards.length / 2) * 92 + c.players.length * 104 + 90;
+	const rows = pngRows.get(c);
+	const rowHeight = p => rows?.get(p.pid)?.title ? 104 : 90;
+	const playersHeight = c.players.reduce((sum, p) => sum + rowHeight(p) + 14, 0);
+	const H = 360 + (c.fin ? 90 : 0) + Math.ceil(awards.length / 2) * 92 + playersHeight + 90;
 	const cv = document.createElement('canvas');
 	cv.width = W;
 	cv.height = H;
@@ -513,22 +564,42 @@ export function resultsCanvas(c, colorOf) {
 	});
 	y += Math.ceil(awards.length / 2) * 92 + (awards.length ? 10 : 0);
 	for (const p of c.players) {
+		const row = rows?.get(p.pid), h = rowHeight(p), mid = y + h / 2;
 		g.fillStyle = 'rgba(255,255,255,0.04)';
-		roundRect(g, pad, y, W - pad * 2, 90, 14);
+		roundRect(g, pad, y, W - pad * 2, h, 14);
 		g.fill();
 		g.fillStyle = colorOf(p.pid);
 		g.beginPath();
-		g.arc(pad + 34, y + 45, 16, 0, Math.PI * 2);
+		g.arc(pad + 34, mid, 16, 0, Math.PI * 2);
 		g.fill();
-		text(p.name, pad + 66, y + 38, 28, '#e8e9f3', 800, 'left', 380);
-		text(`${p.heroName} · ур. ${p.level}${p.weapons[0] ? ` · ${p.weapons[0][0]} ${Math.round(p.weapons[0][2])}%` : ''}`, pad + 66, y + 70, 20, '#8d92ad', 500, 'left', 400);
+		let x = pad + 66;
+		if (row?.image) {
+			const [w, height] = row.cell;
+			g.imageSmoothingEnabled = false;
+			try {
+				g.drawImage(row.image, 0, row.sheetRow * height, w, height, x + 4, mid - 16, 32, 32);
+				x += 44;
+			} catch { /* A missing sign must not cost the player the rest of the PNG. */ }
+		}
+		const width = 506 - x; // First statistic starts at 514.
+		text(p.name, x, y + 38, 28, '#e8e9f3', 800, 'left', width);
+		if (row?.title) {
+			let name = row.title.name, offset = 0;
+			if (row.accent) {
+				text(name[0], x, y + 66, 24, row.accent, 800);
+				offset = g.measureText(name[0]).width;
+				name = name.slice(1);
+			}
+			text(name, x + offset, y + 66, 20, row.title.legend ? '#e8dcc0' : '#c9bfa8', 600, 'left', width - offset);
+		}
+		text(`${p.heroName} · ур. ${p.level}${p.weapons[0] ? ` · ${p.weapons[0][0]} ${Math.round(p.weapons[0][2])}%` : ''}`, x, row?.title ? y + 88 : y + 70, row?.title ? 17 : 20, '#8d92ad', 500, 'left', width);
 		const cols = [[fmtNum(p.kills), 'убийств'], [fmtShort(p.dmg), 'урон'], [String(p.downs), 'падал'], [String(p.lifted), 'подняли'], [String(p.revives), 'поднял']];
 		cols.forEach(([v, l], i) => {
 			const cx = 560 + i * 94;
-			text(v, cx, y + 44, 28, i === 2 && p.downs ? '#ef9a9a' : '#e8e9f3', 800, 'center', 92);
-			text(l, cx, y + 70, 17, '#8d92ad', 500, 'center', 92);
+			text(v, cx, mid - 1, 28, i === 2 && p.downs ? '#ef9a9a' : '#e8e9f3', 800, 'center', 92);
+			text(l, cx, mid + 25, 17, '#8d92ad', 500, 'center', 92);
 		});
-		y += 104;
+		y += h + 14;
 	}
 	text(`Лог #${c.id ?? '—'} · ${c.v ?? ''}`, W / 2, H - 36, 20, '#5d6280', 500, 'center');
 	return cv;
