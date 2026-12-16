@@ -1,7 +1,7 @@
 // Issue #231, wave 1: four duos whose effect changes how a hero plays.
 // «Громовые вешки» (rods and arcs between rods and heroes), «Ночной ловчий» (a hook drags the most dangerous enemy
 // into a trap), «Ледяная крепость» (blades turn enemies into ice statues — a wall), «Огненный рывок» (the dash cuts).
-import { poleArcs } from '../public/shared/content.js';
+import { ENEMIES, poleArcs } from '../public/shared/content.js';
 import { segmentDistance2 } from '../public/shared/mobility.js';
 
 const dist2 = (ax, ay, bx, by) => (ax - bx) ** 2 + (ay - by) ** 2;
@@ -125,14 +125,23 @@ export function nighthunterCast(room, h, w, L, dmg, src) {
 		cast++;
 	}
 	w.t = cast ? L.cd * h.mods.cdMul : 0.2;
-	// Between throws an ordinary trap goes under the nearest enemy, as Капканы did (design: traps stay).
+	// Between throws leave the ordinary trap on the owner's path if a wisp is already close.
 	if (cast) room.after(w.t / 2, () => {
 		if (h.st !== 0 || !h.weapons.has('nighthunter')) return;
-		const e = room.nearestEnemies(h.x, h.y, 1, 220)[0];
-		const d = e ? Math.hypot(e.x - h.x, e.y - h.y) || 1 : 1, reach = Math.min(110, d * 0.7);
+		const { x, y } = h;
+		let spot;
+		if (room.enemies.some(e => !e.dead && e.def === ENEMIES.wisp && dist2(x, y, e.x, e.y) < 90 ** 2)) {
+			spot = { x, y };
+		} else {
+			const e = room.nearestEnemies(x, y, 1, 220)[0];
+			if (e) {
+				const d = Math.hypot(e.x - x, e.y - y) || 1, reach = Math.min(110, d * 0.7);
+				spot = { x: x + (e.x - x) / d * reach, y: y + (e.y - y) / d * reach };
+			}
+		}
 		room.layTrap(h, { r: L.trapR * h.mods.areaMul, dmg: L.trapDmg * h.mods.dmgMul, root: L.trapRoot * h.mods.ctrlMul * h.mods.durMul,
 			splash: L.trapSplash * h.mods.areaMul, max: L.trapMax, src, uses: 2, rearm: 1.8, rootTargets: 2,
-			...(e ? { x: h.x + (e.x - h.x) / d * reach, y: h.y + (e.y - h.y) / d * reach } : {}) });
+			...spot });
 	});
 }
 
