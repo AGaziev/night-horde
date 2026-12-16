@@ -198,7 +198,26 @@ ui.ogBlock = (root, msg) => {
 	renderOgBlock(root, view?.og, { balance: view?.balance ?? null, bud: view?.bud ?? null, day: shop.day(), onShop: () => shop.open('counter'), sound });
 };
 
+// Native dialogs keep focus inside the active section and restore it to its button.
+const campPages = [...document.querySelectorAll('.camp-pages button')].map(button => {
+	const dialog = $(button.getAttribute('aria-controls'));
+	button.addEventListener('click', () => dialog.showModal());
+	return { button, dialog, section: dialog.querySelector('section') };
+});
+
+function syncCampPages(leaving = false) {
+	for (const { button, dialog, section } of campPages) {
+		button.hidden = section.hidden;
+		if (dialog.open && (leaving || button.hidden)) {
+			// The matrix is a separate modal above the book. Close it before restoring focus.
+			if (dialog.id === 'camp-book-dialog') $('combination-matrix').close();
+			dialog.close();
+		}
+	}
+}
+
 function goMenu() {
+	syncCampPages(true);
 	camp.reset();
 	lobbyInvites.update(null);
 	circle.leave();
@@ -217,6 +236,7 @@ function goMenu() {
 }
 
 function goGame() {
+	syncCampPages(true);
 	lobbyInvites.update(null);
 	runHistory.close();
 	heroStories.close();
@@ -390,6 +410,7 @@ net.on('lobby', (msg) => {
 	lobbyInvites.update(msg, state.me);
 	camp.render(msg, state.me);
 	circle.lobby(msg);
+	syncCampPages();
 	const mine = (msg.players || []).find((p) => p.pid === state.me);
 	if (mine && HEROES[mine.hero]) {
 		state.hero = mine.hero;

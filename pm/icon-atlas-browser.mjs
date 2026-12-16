@@ -89,7 +89,7 @@ try {
 		await p.waitForFunction(() => window.__nh?.net.connected);
 		await p.locator('#menu-create').click();
 		await p.waitForSelector('#screen-lobby:not([hidden])');
-		await p.locator('#duo-book summary').click();
+		await p.locator('[aria-controls="camp-book-dialog"]').click();
 		assert.equal(await p.locator('.duo-cell.open').count(), 0);
 		await p.evaluate(async () => {
 			const { DUOS } = await import('/shared/content.js');
@@ -112,7 +112,7 @@ try {
 		await p.locator('#duo-book [data-open-combinations]').click();
 		await capture('matrix');
 		await p.keyboard.press('Escape');
-		await p.locator('#duo-book summary').click();
+		await p.locator('#camp-book-dialog form button').click();
 		await p.locator('#lobby-heroes').scrollIntoViewIfNeeded();
 		await capture('lobby');
 		await p.locator('#lobby-start').click();

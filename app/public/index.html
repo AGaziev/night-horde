@@ -63,6 +63,11 @@
 					<button id="lobby-invite" class="btn camp-icon" data-ui-icon="invite" title="Позвать на игру" aria-label="Позвать на игру" hidden><span class="camp-sr">Позвать на игру</span></button>
 					<button class="btn btn-ghost camp-icon" data-ui-icon="history" data-open-run-history title="История забегов" aria-label="История забегов"><span class="camp-sr">История забегов</span></button>
 				</div>
+				<nav class="camp-pages" aria-label="Разделы лобби">
+					<button type="button" class="btn btn-ghost" aria-haspopup="dialog" aria-controls="camp-circle-dialog">Круг у костра</button>
+					<button type="button" class="btn btn-ghost" aria-haspopup="dialog" aria-controls="camp-role-dialog">Ваша сторона</button>
+					<button type="button" class="btn btn-ghost" aria-haspopup="dialog" aria-controls="camp-book-dialog">Книга связок</button>
+				</nav>
 				<div class="camp-tools camp-tools-end">
 					<button class="btn btn-ghost shop-open camp-wallet" data-open-shop type="button" title="Лавка Свечника"><span class="shop-open-coin" aria-hidden="true"></span><span data-shop-balance>0</span> <span class="shop-open-cases"><span class="shop-open-bundle" aria-hidden="true"></span><span data-shop-cases>0</span></span><span class="camp-sr"> · Лавка</span></button>
 					<button id="lobby-leave" class="btn btn-ghost btn-small camp-icon" data-ui-icon="leave" title="Выйти из комнаты" aria-label="Выйти из комнаты"><span class="camp-sr">Выйти</span></button>
@@ -136,46 +141,57 @@
 				</div>
 			</div>
 			<div class="camp-more">
-				<div id="lobby-role-box" hidden>
-					<h2>Ваша сторона</h2>
-					<div id="lobby-role" class="mode-pick" role="radiogroup" aria-label="Ваша сторона"></div>
-					<p id="lobby-role-hint" class="muted small mode-hint" role="status"></p>
-				</div>
+				<dialog id="camp-role-dialog" class="panel game-dialog camp-page" aria-labelledby="lobby-role-title">
+					<form method="dialog"><button class="btn btn-ghost btn-small" autofocus>Закрыть</button></form>
+					<section id="lobby-role-box" hidden>
+						<h2 id="lobby-role-title">Ваша сторона</h2>
+						<div id="lobby-role" class="mode-pick" role="radiogroup" aria-label="Ваша сторона"></div>
+						<p id="lobby-role-hint" class="muted small mode-hint" role="status"></p>
+					</section>
+				</dialog>
 				<h2 class="camp-sr">Игроки <span id="lobby-count" class="muted"></span></h2>
 				<ul id="lobby-players" class="player-list camp-sr"></ul>
-				<section id="lobby-circle" class="lobby-circle" aria-labelledby="lobby-circle-title" hidden>
-					<div class="circle-head">
-						<h2 id="lobby-circle-title">Круг у костра</h2>
-						<details class="rules-tip" id="circle-rules">
-							<summary aria-label="Правила круга">?</summary>
-							<p class="small">Свёртки круга вскрываются разом, каждому — содержимое своего. Свёртки дают будники: три печати — свёрток.</p>
-						</details>
-					</div>
-					<div class="circle-wrap">
-						<div id="circle-board" class="circle-bud"></div>
-						<div class="circle-fireside">
-							<div class="circle-ring">
-								<span id="circle-fire" class="circle-fire" aria-hidden="true"></span>
-								<div id="circle-laid" class="circle-laid" aria-live="polite"></div>
-							</div>
-							<div class="circle-actions">
-								<button id="circle-put" class="btn btn-small" type="button">Положить свёрток</button>
-								<button id="circle-open" class="btn btn-small btn-primary" type="button" hidden>Вскрыть</button>
-							</div>
-							<p id="circle-hint" class="muted small"></p>
+				<dialog id="camp-circle-dialog" class="panel game-dialog camp-page" aria-labelledby="lobby-circle-title">
+					<form method="dialog"><button class="btn btn-ghost btn-small" autofocus>Закрыть</button></form>
+					<section id="lobby-circle" class="lobby-circle" aria-labelledby="lobby-circle-title" hidden>
+						<div class="circle-head">
+							<h2 id="lobby-circle-title">Круг у костра</h2>
+							<details class="rules-tip" id="circle-rules">
+								<summary aria-label="Правила круга">?</summary>
+								<p class="small">Свёртки круга вскрываются разом, каждому — содержимое своего. Свёртки дают будники: три печати — свёрток.</p>
+							</details>
 						</div>
-					</div>
-				</section>
+						<div class="circle-wrap">
+							<div id="circle-board" class="circle-bud"></div>
+							<div class="circle-fireside">
+								<div class="circle-ring">
+									<span id="circle-fire" class="circle-fire" aria-hidden="true"></span>
+									<div id="circle-laid" class="circle-laid" aria-live="polite"></div>
+								</div>
+								<div class="circle-actions">
+									<button id="circle-put" class="btn btn-small" type="button">Положить свёрток</button>
+									<button id="circle-open" class="btn btn-small btn-primary" type="button" hidden>Вскрыть</button>
+								</div>
+								<p id="circle-hint" class="muted small"></p>
+							</div>
+						</div>
+					</section>
+				</dialog>
 				<p id="lobby-hint" class="muted small center"></p>
-				<details id="duo-book" class="duo-book">
-					<summary><span>Книга связок</span> <span id="duo-book-count" class="muted"></span></summary>
-					<button class="btn btn-ghost btn-small" data-open-combinations>Открыть матрицу комбинаций</button>
-					<p class="muted small">Связка — слияние двух оружий 3-го уровня в новое. Открытые вами показаны с именем.</p>
-					<div id="duo-book-grid" class="duo-book-grid"></div>
-					<h3>Сродство</h3>
-					<p class="muted small">У каждой пары оружия без связки есть сродство по ролям: враг, задетый одним оружием, через миг получает от другого добавку.</p>
-					<ul id="duo-book-aff" class="duo-book-aff"></ul>
-				</details>
+				<dialog id="camp-book-dialog" class="panel game-dialog camp-page" aria-labelledby="duo-book-title">
+					<form method="dialog"><button class="btn btn-ghost btn-small" autofocus>Закрыть</button></form>
+					<section id="duo-book" class="duo-book">
+						<h2 id="duo-book-title"><span>Книга связок</span> <span id="duo-book-count" class="muted"></span></h2>
+						<div class="camp-book-body">
+							<button class="btn btn-ghost btn-small" data-open-combinations>Открыть матрицу комбинаций</button>
+							<p class="muted small">Связка — слияние двух оружий 3-го уровня в новое. Открытые вами показаны с именем.</p>
+							<div id="duo-book-grid" class="duo-book-grid"></div>
+							<h3>Сродство</h3>
+							<p class="muted small">У каждой пары оружия без связки есть сродство по ролям: враг, задетый одним оружием, через миг получает от другого добавку.</p>
+							<ul id="duo-book-aff" class="duo-book-aff"></ul>
+						</div>
+					</section>
+				</dialog>
 			</div>
 		</div>
 	</section>

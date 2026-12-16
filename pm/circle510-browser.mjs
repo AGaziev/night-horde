@@ -31,6 +31,7 @@ async function guest(index, code, viewport, mobile) {
 	await page.locator('#menu-name').blur();
 	if (code) await page.fill('#menu-code', code);
 	await page.click(code ? '#menu-join' : '#menu-create');
+	await page.click('[aria-controls="camp-circle-dialog"]');
 	await page.waitForSelector('#circle-put:enabled');
 	await page.evaluate(() => __nh.net.on('circle', msg => {
 		if (msg.phase === 'open') window.bundles = msg.bundles.map(b => ({ name: b.name, id: b.content.id }));
