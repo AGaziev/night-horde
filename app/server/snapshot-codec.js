@@ -100,7 +100,8 @@ function flatten(value, nested, stride) {
 }
 
 // Delta of one channel against `prev` (flat, width w). Returns {rec, next}; rec is null when nothing changed.
-export function encodeChannel(prev, cur, w, cfg, tmMilli) {
+// Channel configs have different shapes. Read the offsets once, outside the hot row loop.
+export function encodeChannel(prev, cur, w, { x, y }, tmMilli) {
 	const curAt = new Map();
 	for (let o = 0; o < cur.length; o += w) curAt.set(cur[o], o);
 	const kept = new Set();
@@ -129,8 +130,8 @@ export function encodeChannel(prev, cur, w, cfg, tmMilli) {
 		kept.add(prev[po]);
 		for (let f = 0; f < w; f++) next.push(cur[co + f]);
 		let mask = 0;
-		for (let f = 1; f < w; f++) if (f !== cfg.x && f !== cfg.y && !same(prev[po + f], cur[co + f])) mask |= 1 << f;
-		const dx = cur[co + cfg.x] - prev[po + cfg.x], dy = cur[co + cfg.y] - prev[po + cfg.y];
+		for (let f = 1; f < w; f++) if (f !== x && f !== y && !same(prev[po + f], cur[co + f])) mask |= 1 << f;
+		const dx = cur[co + x] - prev[po + x], dy = cur[co + y] - prev[po + y];
 		if (dx === 0 && dy === 0 && mask === 0) {
 			run++;
 			continue;
@@ -140,7 +141,7 @@ export function encodeChannel(prev, cur, w, cfg, tmMilli) {
 			m += ALPHA[dx - MOVE_MIN] + ALPHA[dy - MOVE_MIN];
 		} else {
 			m += '~';
-			mask |= (1 << cfg.x) | (1 << cfg.y);
+			mask |= (1 << x) | (1 << y);
 		}
 		if (mask) {
 			cw.uint(i);
