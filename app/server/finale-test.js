@@ -78,7 +78,7 @@ function force(r, lord, beats) {
 	r.startCombo(lord, beats);
 }
 
-assert.equal(GAME_VERSION, 'v83');
+assert.equal(GAME_VERSION, 'v84');
 assert.equal(PROTO, 47); // #42 guard telegraph
 
 // --- 1. schedule ---
