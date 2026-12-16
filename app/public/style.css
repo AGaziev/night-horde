@@ -1779,3 +1779,14 @@ body:has(#levelup:not([hidden]):not(.defer)) .snd { z-index: 7; }
 		& .toast:nth-last-child(n+2) { display: none; }
 	}
 }
+
+/* #195: leave the first two circles clear. Keep the existing banner queue,
+   with its fade and timing, above the arena and the toast rail to the right. */
+.lord-entrance .banner {
+	top: calc(var(--hud-boss-bottom, 143px) + 26px);
+	font-size: 1.45rem;
+	max-width: calc(100vw - 640px);
+	animation-name: banner-low;
+	transform: translate(-50%, -50%);
+}
+.lord-entrance .toasts { width: 290px; }
