@@ -51,7 +51,7 @@ try {
 				if (window.cancel) throw new DOMException('Cancel', 'AbortError');
 			};
 		});
-		if (baseline) for (const file of ['ui.js', 'results.js']) {
+		if (baseline) for (const file of ['ui.js', 'results.js', 'main.js']) {
 			const body = execFileSync('git', ['show', baseline + ':app/public/js/' + file]);
 			await page.route(base + '/js/' + file + '*', r => r.fulfill({ contentType: 'text/javascript', body }));
 		}
@@ -83,8 +83,8 @@ try {
 			const name = await page.evaluate(() => 'horde-' + __nh.ui.card.id + '.png');
 			if (download) {
 				const [d] = await Promise.all([page.waitForEvent('download'), tag === 'repeat' ? png.press('Enter') : act(png)]);
-				assert.equal(d.suggestedFilename(), name);
 				await d.saveAs(file);
+				assert.equal(d.suggestedFilename(), name);
 			} else {
 				const count = await page.evaluate(() => shared.length);
 				await act(png);
@@ -100,7 +100,29 @@ try {
 			}
 			const bytes = fs.readFileSync(file);
 			assert.equal(bytes.readUInt32BE(16), 1080);
-			report.push([viewport.width, tag, bytes.length]);
+			report.push([viewport.width, tag, bytes.length, name]);
+			return bytes;
+		}
+		// Hold only the callback, keeping the real encoder and download/share paths.
+		async function saveAcrossResults(clear) {
+			await page.evaluate(() => {
+				const proto = HTMLCanvasElement.prototype, original = proto.toBlob;
+				proto.toBlob = function (callback, ...args) {
+					proto.toBlob = original;
+					original.call(this, blob => { window.finishPng = () => callback(blob); }, ...args);
+				};
+			});
+			async function changeResults() {
+				await page.waitForFunction(() => !!window.finishPng);
+				await show(1, 1, clear);
+				assert.equal(await page.evaluate(() => __nh.ui.card?.id ?? null), clear ? null : 'TEST1');
+				await page.evaluate(() => {
+					const finish = window.finishPng;
+					delete window.finishPng;
+					return finish();
+				});
+			}
+			const [bytes] = await Promise.all([save(clear ? 'slow-clear' : 'slow-next'), changeResults()]);
 			return bytes;
 		}
 		// Read back the actual downloaded file / File, independent of the canvas that produced it.
@@ -156,6 +178,9 @@ try {
 				assert.ok(bytes.equals(await save('repeat')), 'tab selection changed PNG');
 				await show(2, 2);
 				await inspect(await save('sender2'));
+				assert.ok(bytes.equals(await saveAcrossResults(false)), 'new results changed pending PNG');
+				await show(2);
+				assert.ok(bytes.equals(await saveAcrossResults(true)), 'clearing results changed pending PNG');
 			}
 		}
 		await show(8, 1, false, Array(8).fill(fixtures[0]));
