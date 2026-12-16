@@ -1242,7 +1242,7 @@ export const DUOS = {
 	},
 	glow: {
 		name: 'Зарево', icon: '🔆', parts: ['lantern', 'trail'], tags: ['fire', 'aoe'],
-		desc: 'Луч метит и поджигает; помеченный горящий враг при смерти оставляет горящее пятно',
+		desc: 'Зарево автоматически бьёт лучом, метит и поджигает. Если горящий враг с меткой гибнет, остаётся огненное пятно. Фонарь включайте отдельно клавишей F.',
 		levels: [
 			{ dmg: 15, tick: 0.45, range: 240, angle: 60, mark: 0.20, burn: 12, patchR: 30, patchLife: 2, patchDmg: 6, patchTick: 0.3 },
 			{ dmg: 21, tick: 0.45, range: 260, angle: 65, mark: 0.24, burn: 20, patchR: 34, patchLife: 2.2, patchDmg: 8, patchTick: 0.3 },
