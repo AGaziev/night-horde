@@ -286,6 +286,38 @@ export class UI {
 		return n;
 	}
 
+	// #570: effects run on the render clock. Only the latest bonus can keep
+	// an instruction alive. A zero radius alone could also be the last waltz.
+	showLordHint(game, kind, text) {
+		this.clearLordHint();
+		const heart = kind === 'heart';
+		const duration = heart ? FINALE.open.bonus : FINALE.open.crash;
+		this.lordHint = { heart, text, until: (game.fxTm ?? game.latest()?.tm ?? 0) + duration };
+		this.syncLordHint(game);
+	}
+
+	syncLordHint(game) {
+		const hint = this.lordHint;
+		const snap = game.latest(), fin = game.finale();
+		if (!game.running || (snap && (snap.tm >= hint.until || !fin?.open || (fin.openR > 0) !== hint.heart))) {
+			return this.clearLordHint();
+		}
+		if (!game.isAlive()) {
+			if (hint.toast) this.clearLordHint();
+			return;
+		}
+		if (hint.toast) return;
+		// Retry on the next frame, never through an unguarded toast timer.
+		if (this.bannerUntil > performance.now() && globalThis.matchMedia?.(SHORT_PHONE).matches) return;
+		hint.toast = this.toast(hint.text, 'info');
+		if (hint.toast && hint.heart) this.heartTold = true;
+	}
+
+	clearLordHint() {
+		this.lordHint?.toast?.remove();
+		this.lordHint = null;
+	}
+
 	// #533: both instructions belong to this windup. Deferring the hint behind its
 	// own banner would only show it after the strike. A reconnect replaces both.
 	showMidnight(left, hitAt, hint, compact) {

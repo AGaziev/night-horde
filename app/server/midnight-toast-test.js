@@ -218,3 +218,95 @@ test('a fall and its detail during Midnight still reach the player afterwards', 
 	assert.deepEqual(added, ['Причина падения']);
 	assert.equal(document.getElementById('toasts').hidden, false);
 });
+
+// #570: effects arrive on the render clock, while the bonus and the local
+// hero's ability to attack come from the newest snapshot.
+function duel(t) {
+	const { game, ui, children, added, tick } = scene(t, false);
+	game.me = 1;
+	function snap(tm, left, radius, { down = false, phase = 2, fx = [] } = {}) {
+		const p = [[1, 0, 0, down ? 0 : 100, 100, 1, 0, 10, +down], [2, 10, 0, 100, 100, 1, 0, 10, 0]];
+		game.onSnapshot({ tm, p, fin: [2, 30, 0, 0, 440, 440, phase, left, radius], fx });
+	}
+	function frame() {
+		game.view.tm = game.latest().tm;
+		game.applyEffects();
+		if (ui.lordHint) ui.syncLordHint(game);
+		return children.map(n => n.textContent).join();
+	}
+	return { game, ui, snap, frame, added, tick };
+}
+
+const heart = [['lopen', 0, 0, 2.4, 260, 1.2]];
+const crash = [['lcrash', 0, 0, 2.2], ['lopen', 0, 0, 2.2, 0, 2.2]];
+
+test('desktop #570: the first heart hint ends with the bonus, before the slap', t => {
+	const { ui, snap, frame, tick } = duel(t);
+	ui.toast('Награда', 'info');
+	snap(10, 1.2, 260, { fx: heart });
+	assert.match(frame(), /Сердце Владыки открыто — бейте из золотого круга/);
+	snap(11.1, 0.1, 260);
+	assert.match(frame(), /Сердце/);
+	tick(101);
+	assert.equal(frame(), 'Награда', 'the bonus can expire between snapshots');
+	snap(12, 0, 0);
+	snap(20, 1.2, 260, { fx: heart });
+	assert.equal(frame(), 'Награда', 'no repeat on the next opening');
+});
+
+test('desktop #570: a fall removes the visible hint even while watching a living ally', t => {
+	const { game, snap, frame } = duel(t);
+	snap(10, 1.2, 260, { fx: heart });
+	assert.match(frame(), /Сердце/);
+	snap(10.3, 0.9, 260, { down: true });
+	assert.equal(frame(), '');
+	game.spectateStep(1);
+	assert.equal(game.spectate, 2);
+	snap(11.2, 0, 0, { down: true });
+	assert.equal(frame(), '');
+});
+
+for (const same of [true, false]) {
+	test('desktop #570: first usable heart after revival, same window = ' + same, t => {
+		const { game, snap, frame, added } = duel(t);
+		snap(10, 1.2, 260, { down: true, fx: heart });
+		assert.equal(frame(), '');
+		game.spectateStep(1);
+		assert.equal(frame(), '');
+		if (same) snap(10.4, 0.8, 260);
+		else {
+			snap(11.2, 0, 0, { down: true });
+			assert.equal(frame(), '');
+			snap(12, 0, 0);
+			assert.equal(frame(), '');
+			snap(20, 1.2, 260, { fx: heart });
+		}
+		assert.match(frame(), /Сердце/);
+		assert.equal(added.length, 1);
+	});
+}
+
+test('desktop #570: an overdue effect never announces a closed heart', t => {
+	const { snap, frame, added } = duel(t);
+	snap(10, 1.2, 260, { fx: heart });
+	snap(11.3, 0, 0);
+	frame();
+	assert.deepEqual(added, []);
+	snap(20, 1.2, 260, { fx: heart });
+	assert.match(frame(), /Сердце/);
+});
+
+test('desktop #570: consecutive crashes stop at expiry and phase immunity, not the last waltz', t => {
+	const { snap, frame, added } = duel(t);
+	snap(10, 2.2, 0, { fx: crash });
+	assert.match(frame(), /оглушён/);
+	snap(12.2, 0, 0);
+	assert.equal(frame(), '');
+	snap(20, 2.2, 0, { fx: crash });
+	assert.match(frame(), /оглушён/);
+	snap(20.3, 0, 0, { phase: 3 });
+	assert.equal(frame(), '');
+	snap(30, 2.5, 0, { phase: 3, fx: [['lopen', 0, 0, 2.5, 0, 2.5]] });
+	assert.equal(frame(), '');
+	assert.equal(added.length, 2);
+});
