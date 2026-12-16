@@ -198,6 +198,9 @@ ui.ogBlock = (root, msg) => {
 	renderOgBlock(root, view?.og, { balance: view?.balance ?? null, bud: view?.bud ?? null, day: shop.day(), onShop: () => shop.open('counter'), sound });
 };
 
+const campStory = document.querySelector('.camp-cu-story');
+campStory.addEventListener('click', () => heroStories.open(campStory.dataset.heroStory));
+
 // Native dialogs keep focus inside the active section and restore it to its button.
 const campPages = [...document.querySelectorAll('.camp-pages button')].map(button => {
 	const dialog = $(button.getAttribute('aria-controls'));

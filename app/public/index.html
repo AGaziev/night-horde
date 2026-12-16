@@ -58,19 +58,31 @@
 					<div id="lobby-code" class="room-code" title="Код комнаты">—</div>
 				</div>
 				<div class="lobby-head-actions camp-tools">
-					<button id="lobby-copy" class="btn btn-small camp-icon" data-ui-icon="link" title="Скопировать ссылку" aria-label="Скопировать ссылку"><span class="camp-sr">Скопировать ссылку</span></button>
+					<div class="camp-dropdown">
+						<button id="camp-invite" type="button" aria-expanded="false" aria-controls="camp-invite-actions">Пригласить<span aria-hidden="true">▾</span></button>
+						<div id="camp-invite-actions" class="camp-flyout" hidden>
+							<button id="lobby-copy" type="button">Скопировать ссылку</button>
+							<button id="lobby-invite" type="button" aria-haspopup="dialog" hidden>Позвать на игру</button>
+						</div>
+					</div>
 					<div id="camp-conds" class="camp-conds"></div>
-					<button id="lobby-invite" class="btn camp-icon" data-ui-icon="invite" title="Позвать на игру" aria-label="Позвать на игру" hidden><span class="camp-sr">Позвать на игру</span></button>
-					<button class="btn btn-ghost camp-icon" data-ui-icon="history" data-open-run-history title="История забегов" aria-label="История забегов"><span class="camp-sr">История забегов</span></button>
 				</div>
-				<nav class="camp-pages" aria-label="Разделы лобби">
-					<button type="button" class="btn btn-ghost" aria-haspopup="dialog" aria-controls="camp-circle-dialog">Круг у костра</button>
-					<button type="button" class="btn btn-ghost" aria-haspopup="dialog" aria-controls="camp-role-dialog">Ваша сторона</button>
-					<button type="button" class="btn btn-ghost" aria-haspopup="dialog" aria-controls="camp-book-dialog">Книга связок</button>
-				</nav>
 				<div class="camp-tools camp-tools-end">
-					<button class="btn btn-ghost shop-open camp-wallet" data-open-shop type="button" title="Лавка Свечника"><span class="shop-open-coin" aria-hidden="true"></span><span data-shop-balance>0</span> <span class="shop-open-cases"><span class="shop-open-bundle" aria-hidden="true"></span><span data-shop-cases>0</span></span><span class="camp-sr"> · Лавка</span></button>
-					<button id="lobby-leave" class="btn btn-ghost btn-small camp-icon" data-ui-icon="leave" title="Выйти из комнаты" aria-label="Выйти из комнаты"><span class="camp-sr">Выйти</span></button>
+					<div class="camp-dropdown">
+						<button id="camp-menu" type="button" aria-expanded="false" aria-controls="camp-sections">Меню<span aria-hidden="true">▾</span></button>
+						<nav id="camp-sections" class="camp-flyout" aria-label="Разделы лобби" hidden>
+							<div class="camp-pages">
+								<button type="button" aria-haspopup="dialog" aria-controls="camp-circle-dialog">Круг у костра</button>
+								<button type="button" aria-haspopup="dialog" aria-controls="camp-role-dialog">Ваша сторона</button>
+								<button type="button" aria-haspopup="dialog" aria-controls="camp-book-dialog">Книга связок</button>
+							</div>
+							<button type="button" data-open-run-history aria-haspopup="dialog">История забегов</button>
+							<button class="shop-open camp-wallet" data-open-shop type="button" aria-haspopup="dialog" title="Лавка Свечника"><span>Лавка</span><span class="shop-open-coin" aria-hidden="true"></span><span data-shop-balance>0</span> <span class="shop-open-cases"><span class="shop-open-bundle" aria-hidden="true"></span><span data-shop-cases>0</span></span></button>
+							<button type="button" class="camp-cu-shop" aria-haspopup="dialog">Облик</button>
+							<button type="button" class="camp-cu-story" aria-haspopup="dialog">История героя</button>
+						</nav>
+					</div>
+					<button id="lobby-leave" type="button" title="Выйти из комнаты">Выйти</button>
 				</div>
 			</div>
 			<!-- #143: everyone reads one line of the room conditions; only the host gets the folded settings panel. -->
@@ -142,7 +154,7 @@
 					</div>
 				</div>
 				<div class="lobby-actions">
-					<button id="lobby-ready" class="btn camp-ready" aria-pressed="false"><span class="camp-torch" aria-hidden="true"></span><span class="camp-ready-text">Готов</span></button>
+					<button id="lobby-ready" class="btn camp-ready" aria-pressed="false">Я готов</button>
 					<button id="lobby-start" class="btn btn-primary camp-night" hidden>В ночь <span id="lobby-ready-count" class="camp-night-n"></span></button>
 				</div>
 				<div id="lobby-countdown" class="lobby-countdown" hidden>

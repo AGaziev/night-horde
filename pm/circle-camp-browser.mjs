@@ -7,7 +7,7 @@ import { join } from 'node:path';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const browser = await chromium.launch({ channel: 'chrome', args: ['--mute-audio'] });
 const errors = [];
-const header = '[aria-controls="camp-circle-dialog"]';
+const header = '#camp-menu';
 const fire = (p, name) => p.locator('.camp-stage').getByRole('button', { name, exact: true });
 const shot = (p, id) => process.env.REVIEW_OUTPUT && p.screenshot({ path: join(process.env.REVIEW_OUTPUT, id + '.png') });
 
@@ -60,6 +60,9 @@ async function pair(start) {
 		'ellipsis must clip only the name');
 	await shot(b, 'first');
 	await b.keyboard.press('Enter');
+	await b.keyboard.press('Tab');
+	await b.keyboard.press('Enter');
+	await b.waitForSelector('#camp-circle-dialog[open]');
 	assert.equal(await b.locator('.circle-bundle').count(), 1);
 	await b.keyboard.press('Escape');
 	assert.ok(await b.locator(header).evaluate(n => n === document.activeElement));
