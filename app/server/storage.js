@@ -6,7 +6,7 @@
 import { HEROES, DUOS, MODES, ACH_STATS, mergeAchStats, unlockAgg, unlockedHeroes } from '../public/shared/content.js';
 import { sanitizeCosmetic, cosmeticOwned } from '../public/shared/cosmetics.js';
 import { sanitizeHat, hatOwned, signNotice } from '../public/shared/hats.js';
-import { collection, emptyWear, wearItem, utcDay, payDay, sanitizeOgDay } from '../public/shared/shop.js';
+import { collection, emptyWear, sanitizeWear, wearItem, utcDay, payDay, sanitizeOgDay } from '../public/shared/shop.js';
 import { changeVow, vowFields, sanitizePity, sanitizeJournal, openBundle, buyBundle, receive, CASES_MAX } from '../public/shared/bundles.js';
 import { applyRun, ensureBoard, swapSlot, sanitizeBudState, emptyBud } from '../public/shared/budniki.js';
 import { veteranGift } from './wallet.js';
@@ -16,7 +16,7 @@ import { veteranGift } from './wallet.js';
 // read-only (see load) and leaves the player in the browser.
 export const SCHEMA = 5; // #428: prevent older servers from discarding vows
 export const PAID_KEEP = 32; // last paid runIds: one run pays once, also from the queue after a failed read
-// The weekly board did not change: it stays readable and writable by older servers.
+// Optional record wear is backwards readable. Older writers drop it on rewrite.
 export const BOARD_SCHEMA = 1;
 export const BASE_URL = 'https://vibecode.bitrix24.tech/v1';
 const REQ_TIMEOUT_MS = 10_000;
@@ -135,6 +135,20 @@ export function isoWeek(date = new Date()) {
 export const playerKey = (uid) => `players/${uid}.json`;
 export const boardKey = (week) => `leaderboard/week-${week}.json`;
 
+// Only the two public slots shown beside the name. Validate both new results and stored rows.
+function recordWear(raw) {
+	if (!raw) return null;
+	const w = sanitizeWear(raw);
+	if (!w.sign && !w.title) return null;
+	const wear = {};
+	for (const slot of ['sign', 'title']) {
+		if (!w[slot]) continue;
+		wear[slot] = w[slot];
+		if (w.facets?.[slot]) (wear.facets ??= {})[slot] = w.facets[slot];
+	}
+	return wear;
+}
+
 // A weekly record: «Владыка повержен» > win > fall, then longer, then more kills.
 export function sanitizeEntry(e) {
 	if (!e || typeof e !== 'object') return null;
@@ -142,9 +156,11 @@ export function sanitizeEntry(e) {
 	if (!hero) return null;
 	const name = typeof e.name === 'string' ? e.name.replace(/[\u0000-\u001f\u007f-\u009f<>]/g, '').trim().slice(0, 20) : '';
 	const lord = e.lord === true;
+	const wear = recordWear(e.wear);
 	return {
 		name: name || 'Игрок', hero, win: e.win === true || lord, lord, time: intIn(e.time, MAX_RUN_SEC), kills: intIn(e.kills, 1e7),
 		mode: typeof e.mode === 'string' && Object.hasOwn(MODES, e.mode) ? e.mode : 'night', players: Math.max(1, intIn(e.players, 8)), at: intIn(e.at, 1e15),
+		...(wear && { wear }),
 	};
 }
 const rank = (e) => (e.lord ? 2 : e.win ? 1 : 0);
@@ -581,7 +597,10 @@ export class ProgressStore {
 		return [...rows.entries()]
 			.sort((a, b) => betterEntry(b[1], a[1]) || a[1].at - b[1].at)
 			.slice(0, n)
-			.map(([uid, e]) => ({ name: e.name, hero: e.hero, win: e.win, lord: e.lord, time: e.time, kills: e.kills, mode: e.mode, players: e.players, me: uid === askUid }));
+			.map(([uid, e]) => ({
+				name: e.name, hero: e.hero, win: e.win, lord: e.lord, time: e.time, kills: e.kills,
+				mode: e.mode, players: e.players, me: uid === askUid, ...(e.wear && { wear: e.wear }),
+			}));
 	}
 
 	// --- writing ---

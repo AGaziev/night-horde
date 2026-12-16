@@ -273,12 +273,89 @@ assert.equal(boardKey('2026-W46'), 'leaderboard/week-2026-W46.json');
 	assert.equal(st.top(week)[0].name, 'Третий');
 }
 
+// #625: finish wear belongs to the record, even while the week's read is pending.
+{
+	const week = '2026-W46', key = boardKey(week), b = stub();
+	const { st, clock } = makeStore(b);
+	const first = { name: 'Саша', hero: 'knight', win: true, lord: false, time: 900, kills: 2000, mode: 'night', players: 2 };
+	const owl = { sign: 's_owl', title: 't_midnight', facets: { sign: 'copper', title: 'lunar' } };
+	const wear = { ...owl, plate: 'p_iron', weapon: 'w_knife_feather', own: ['s_key'], facets: { ...owl.facets, plate: 'ashen' } };
+	st.addResult('7', { ...first, at: 1, wear });
+	wear.sign = 's_key';
+	wear.facets.title = 'dawn';
+	await st.loadBoard(week);
+
+	async function check(record, at) {
+		const expected = { ...record, me: true };
+		assert.deepEqual(st.top(week, '7'), [expected]);
+		clock.t += BOARD_MIN_INTERVAL_MS;
+		await Promise.all(st.tick());
+		assert.deepEqual(JSON.parse(b.data.get(key)).rows['7'], { ...record, at });
+		const fresh = makeStore(b).st;
+		await fresh.loadBoard(week);
+		assert.deepEqual(fresh.top(week, '7'), [expected]);
+	}
+
+	await check({ ...first, wear: owl }, 1);
+	st.addResult('7', { ...first, name: 'Равно', hero: 'witch', at: 2, wear: { sign: 's_raven' } });
+	await check({ ...first, name: 'Равно', wear: owl }, 1);
+	st.addResult('7', { ...first, name: 'Хуже', time: 899, kills: 2500, at: 3, wear: {} });
+	await check({ ...first, name: 'Хуже', wear: owl }, 1);
+
+	const keyOnly = { ...first, kills: 2001, wear: { sign: 's_key' } };
+	st.addResult('7', { ...keyOnly, at: 4 });
+	await check(keyOnly, 4);
+	const titleOnly = { ...first, kills: 2002, wear: { title: 't_master', facets: { title: 'dawn' } } };
+	st.addResult('7', { ...titleOnly, at: 5 });
+	await check(titleOnly, 5);
+	st.addResult('7', { ...first, kills: 2003, at: 6, wear: { plate: 'p_iron', facets: { sign: 'copper' } } });
+	await check({ ...first, kills: 2003 }, 6);
+
+	const best = { ...first, kills: 2004, wear: owl };
+	st.addResult('7', { ...best, at: 7 });
+	await check(best, 7);
+	clock.t = Date.UTC(2026, 10, 16);
+	st.addResult('7', { ...first, time: 10, wear: { sign: 's_raven' } });
+	await st.loadBoard('2026-W47');
+	await Promise.all(st.tick());
+	const fresh = makeStore(b).st;
+	await Promise.all([fresh.loadBoard(week), fresh.loadBoard('2026-W47')]);
+	assert.deepEqual(fresh.top(week), [{ ...best, me: false }]);
+	assert.deepEqual(fresh.top('2026-W47'), [{ ...first, time: 10, wear: { sign: 's_raven' }, me: false }]);
+}
+
+// A legacy row and untrusted data from disk. Ties still use the original timestamp.
+{
+	const week = '2026-W46', key = boardKey(week);
+	const rows = {
+		1: { hero: 'knight', at: 3, hat: 's_key' },
+		2: { hero: 'witch', at: 2, wear: { sign: 't_lunch', title: 't_master', facets: { sign: 'lunar', title: 'blued' }, uid: '8' } },
+		3: { hero: 'smith', at: 1, wear: { sign: 's_owl', title: ['t_lunch'], facets: { sign: 'ashen', title: 'dawn' } } },
+	};
+	const b = stub({ [key]: JSON.stringify({ schema: 1, week, rows }) });
+	const { st } = makeStore(b);
+	st.addResult('1', { hero: 'knight', wear: { sign: 's_key' } });
+	st.addResult('4', { hero: 'witch', at: 4, wear: { sign: '__proto__', title: 'constructor', facets: 'dawn' } });
+	await st.loadBoard(week);
+	const top = st.top(week, '2');
+	assert.deepEqual(top.map(r => r.hero), ['smith', 'witch', 'knight', 'witch']);
+	assert.deepEqual(top.map(r => r.me), [false, true, false, false]);
+	assert.deepEqual(top[0].wear, { sign: 's_owl' });
+	assert.deepEqual(top[1].wear, { title: 't_master', facets: { title: 'blued' } });
+	assert.ok(!('wear' in top[2]) && !('wear' in top[3]));
+	await Promise.all(st.tick());
+	const saved = JSON.parse(b.data.get(key)).rows;
+	assert.deepEqual(saved['2'].wear, top[1].wear);
+	assert.deepEqual(saved['3'].wear, top[0].wear);
+	assert.ok(!('wear' in saved['1']) && !('wear' in saved['4']));
+}
+
 // --- the weekly board while the storage is down: kept in memory, not written over an unread object ---
 {
 	const b = stub();
 	b.fail = true;
 	const { st, clock } = makeStore(b);
-	st.addResult('2', { name: 'Вторая', hero: 'knight', win: true, time: 900, kills: 10 });
+	st.addResult('2', { name: 'Вторая', hero: 'knight', win: true, time: 900, kills: 10, wear: { sign: 's_key' } });
 	await settle();
 	clock.t += 60_000;
 	await Promise.all(st.tick());
@@ -290,6 +367,7 @@ assert.equal(boardKey('2026-W46'), 'leaderboard/week-2026-W46.json');
 	st.tick();
 	await settle();
 	assert.equal(st.top(isoWeek(new Date(clock.t))).length, 2);
+	assert.deepEqual(st.top(isoWeek(new Date(clock.t)))[0].wear, { sign: 's_key' });
 }
 
 // --- the room's run-end hook: server counts, `tot` in `over` for portal users only ---
