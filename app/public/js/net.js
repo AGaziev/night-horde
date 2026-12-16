@@ -195,7 +195,7 @@ export class Net {
 		this.unansweredSince = null;
 		this.awaitingPong = false;
 		this.missedPings = 0;
-		this.snapDec.reset();
+		this.resetSnapshots();
 		this.transport = transport;
 		this.connected = true;
 		this.failedAttempts = 0;
@@ -245,6 +245,7 @@ export class Net {
 			this.onSnapshot(msg);
 			return;
 		}
+		if (msg.t === 'start') this.resetSnapshots();
 		if (msg.t === 'welcome') {
 			this.incompatible = msg.v !== PROTO;
 			if (this.incompatible && this.reloadForUpdate()) return;
@@ -260,7 +261,19 @@ export class Net {
 	}
 
 	// Snapshots are deltas against the previous one; after a gap only the events go on until a key arrives.
+	resetSnapshots() {
+		this.snapDec.reset();
+		this.highSq = -1;
+		this.keyAskedAt = -Infinity;
+	}
+
 	onSnapshot(msg) {
+		// A late key must not restore a superseded window. A key for a missing base
+		// may share the number of the last rejected delta.
+		if (typeof msg.sq === 'number') {
+			if (msg.sq <= this.snapDec.sq || msg.sq < this.highSq || (msg.sq === this.highSq && msg.K !== 1)) return;
+			this.highSq = msg.sq;
+		}
 		let snap = null;
 		try { snap = this.snapDec.decode(msg); } catch { this.snapDec.reset(); }
 		if (snap) {

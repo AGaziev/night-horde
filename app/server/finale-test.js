@@ -79,7 +79,7 @@ function force(r, lord, beats) {
 }
 
 assert.equal(GAME_VERSION, 'v64');
-assert.equal(PROTO, 45); // #156 cooled gems; #151 wave 2: dropped items in `it`, item fx (42 — #120 trap radius)
+assert.equal(PROTO, 46); // #42 rescue state and effects
 
 // --- 1. schedule ---
 {
@@ -1141,3 +1141,30 @@ assert.equal(PROTO, 45); // #156 cooled gems; #151 wave 2: dropped items in `it`
 	console.log(`12 load: OK (8 players: enemies max ${maxAll}, tick avg ${L.tickAvg} ms, max ${L.tickMs} ms; before the finale ${refAvg.toFixed(2)} ms)`);
 }
 console.log('finale-test: OK');
+
+// #42: Midnight itself downs the second player, after an empty ray. The heart starts in that same tick.
+{
+	const r = room(2, 'lunch'), lord = toFight(r), a = hero(r, 1), b = hero(r, 2);
+	r.time = 570;
+	r.lordPhase(lord, 3);
+	assert.ok(run(r, 2, () => r.fin.ray));
+	assert.equal(r.fin.revived, 0);
+	const { cx, cy } = r.fin;
+	r.lightIslands = () => [[cx + 173.25, cy], [cx - 173.25, cy]];
+	Object.assign(lord, { x: cx, y: cy });
+	Object.assign(a, { x: cx + 230, y: cy, iframes: 0 });
+	Object.assign(b, { x: cx + 270, y: cy, iframes: 0, hp: 1 });
+	force(r, lord, [['midnight']]);
+	assert.ok(run(r, 4, () => b.st === 1, true));
+	assert.equal(lord.openKind, 'heart');
+	assert.ok(close(b.rev, 100 / 90));
+	run(r, 52 * dt, null, true);
+	assert.equal(b.st, 1);
+	run(r, dt, null, true);
+	assert.equal(b.st, 0, '54 contacts, including the opening hit');
+	assert.equal(a.revives, 1);
+	assert.equal(fxOf(r, 'up').length, 1);
+	run(r, 20 * dt, null, true);
+	assert.equal(a.hp, a.maxHp);
+	assert.equal(fxOf(r, 'lcue').filter(f => f[2] === 'slap').length, 1);
+}

@@ -247,9 +247,22 @@ function joinInvitedRoom(currentCode) {
 	if (code !== currentCode) joinRoom(code);
 }
 
+let rescueHint = '';
+function announceRescue() {
+	const rescue = game.rescueState();
+	const hint = rescue?.kind === 1 ? 'Можно быстро поднять союзника'
+		: rescue?.kind === 2 ? 'Быстрый подъём. Оставайтесь рядом'
+		: rescue?.kind === 3 ? 'Союзник спасён' : '';
+	if (hint !== rescueHint) {
+		rescueHint = hint;
+		$('hud-rescue-live').textContent = hint;
+	}
+}
+
 // Network events
 
 net.on('status', ({ connected, transport }) => {
+	if (!connected) game.clearRescue();
 	hordeUI.connection();
 	chat.connection(connected);
 	ui.setNet(transport, net.ping, connected);
@@ -589,6 +602,7 @@ net.on('emb', (msg) => {
 });
 
 net.on('over', (msg) => {
+	game.clearRescue();
 	input.setEnabled(false);
 	hordeUI.stop();
 	$('horde-exit').hidden = true;
@@ -693,6 +707,19 @@ net.on('aff', (msg) => {
 	if (A && WEAPONS[msg.a] && WEAPONS[msg.b]) ui.toast(`≈ Сродство «${A.name}»: ${WEAPONS[msg.a].name} + ${WEAPONS[msg.b].name} — ${A.desc}`, 'info');
 });
 
+// A short phone may defer a toast until the current banner is gone. Check a delayed
+// call for help against the latest snapshot before the browser paints it.
+const helpSuffix = ' пал — поднимите его!';
+new MutationObserver(records => {
+	for (const record of records) for (const node of record.addedNodes) {
+		const text = node.textContent;
+		if (!text?.endsWith(helpSuffix)) continue;
+		const name = text.slice(0, -helpSuffix.length);
+		const players = game.latest()?.p;
+		if (players && !players.some(row => row[P.st] === 1 && game.meta(row[P.pid]).name === name)) node.remove();
+	}
+}).observe($('toasts'), { childList: true });
+
 // Game events
 
 game.onEvent = (kind, arg, arg2, arg3) => {
@@ -719,12 +746,20 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 		case 'down':
 			if (arg === state.me) {
 				const report = game.takeDownReport(); // #155: the Horde names what finished the hero
-				ui.banner(report?.banner ?? 'Вы пали!');
+				ui.banner(report?.banner ?? 'Вы пали!', '', { key: 'down' });
 				if (report?.detail) ui.toast(report.detail, 'info');
 			} else ui.toast(`${game.meta(arg).name} пал${game.isDirector() ? '' : ' — поднимите его!'}`, 'info');
 			break;
 		case 'up':
-			if (arg === state.me) ui.toast('Вас подняли!', 'info');
+			if (arg === state.me) {
+				ui.dropBanner('down');
+				ui.toast('Вас подняли!', 'info');
+			} else if (!game.isDirector()) {
+				const call = game.meta(arg).name + helpSuffix;
+				for (const toast of Array.from($('toasts').children)) {
+					if (toast.textContent === call) { toast.remove(); break; }
+				}
+			}
 			break;
 		case 'relic': {
 			const R = RELICS[arg2];
@@ -1257,6 +1292,7 @@ function frame(now) {
 		if (ui.screen === 'game') {
 			ui.trapHint = renderer.trapHint; // #324: the phone toasts keep below the tug hint
 			ui.updateHud(game);
+			announceRescue();
 			teamMarks.update();
 			const left = Math.ceil(game.dashRemaining()), dash = $('hud-dash');
 			dash.hidden = game.isDirector();

@@ -47,7 +47,7 @@ function setBuild(r, h, weapons, passives = ['crit', 'might', 'haste', 'regen', 
 const NO_PAIRS = ['orbit', 'flask', 'sickle', 'traps', 'prism', 'bomb']; // no duo pairs, no evolutions with the artifacts above
 
 assert.equal(GAME_VERSION, 'v64');
-assert.equal(PROTO, 45); // #156 cooled gems; #151 wave 2: dropped items in `it`, item fx (42 — #120 trap radius)
+assert.equal(PROTO, 46); // #42 rescue state and effects
 
 // --- table: two variants for each plain weapon, one-line descriptions, stats patched only at level 5 ---
 {

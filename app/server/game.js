@@ -73,6 +73,8 @@ const CHAIN_RANGE = 170;
 const BOLT_RANGE = 700;
 const HEAL_AMOUNT = 40;
 const REVIVE_IFRAMES = 1.5;
+const HEART_TICKS = Math.round(FINALE.open.t * TICK_HZ);
+const HOLD_TICKS = Math.round(FINALE.open.rescue * TICK_HZ);
 const RELIC_PICK_R = 40; // #151 wave 2: a hero picks up a dropped item within this distance
 // #9: a latecomer may join a running co-op run during the first two thirds (10:00 of the night) and
 // before the finale; the catch-up hero is two levels below the group average and drafts those levels first.
@@ -552,6 +554,7 @@ export class Room {
 		this.lateDrafts.delete(pid);
 		const had = this.heroes.size;
 		this.heroes.delete(pid);
+		if (this.fin?.hold && (this.fin.hold.pid === pid || this.heroes.size < 2)) this.fin.hold = null;
 		this.circle?.leave(pid);
 		if (this.host === pid) this.host = this.members.keys().next().value ?? null;
 		if (this.members.size === 0) return;
@@ -633,6 +636,7 @@ export class Room {
 		const h = this.heroes.get(pid);
 		if (!h || this.state !== 'play' || h.offline === off) return;
 		h.offline = off;
+		if (off && this.fin?.hold?.pid === pid) this.fin.hold = null;
 		this.runLog?.offline(this, h, off);
 		const online = [...this.heroes.values()].some((o) => !o.offline);
 		if (off && (online || this.isHorde) && h.st === 0) this.downHero(h, 'offline');
@@ -3060,7 +3064,7 @@ export class Room {
 		for (const h of pool) if (dist2(h.x, h.y, mx, my) < dist2(c.x, c.y, mx, my)) c = h;
 		const r1 = finaleRingR(this.heroes.size);
 		const far = Math.max(0, ...all.map((h) => Math.hypot(h.x - c.x, h.y - c.y)));
-		this.fin = { cx: Math.round(c.x), cy: Math.round(c.y), r: Math.max(r1, far) + FINALE.ring.pad, r1, lord: null, fightAt: 0, phase: 1, shown: 0, phaseAt: [], rage: false, rageT: 0, ray: false, last: false, revived: 0, killed: null,
+		this.fin = { rescueUsed: false, hold: null, heart: null, cx: Math.round(c.x), cy: Math.round(c.y), r: Math.max(r1, far) + FINALE.ring.pad, r1, lord: null, fightAt: 0, phase: 1, shown: 0, phaseAt: [], rage: false, rageT: 0, ray: false, last: false, revived: 0, killed: null,
 			hits: [], pools: [], tele: [], combos: 0, midnight: 0, lastWaltz: 0, floorTold: false };
 		this.fx.push(['fin', 1]);
 		this.runLog?.finStart(this);
@@ -3916,6 +3920,8 @@ export class Room {
 		e.windT = 0;
 		e.combo = null;
 		e.openKind = kind;
+		f.hold = null;
+		f.heart = kind === 'heart' ? { tick: this.tickNo, phase: f.phase, ep: e.ep } : null;
 		if (kind === 'heart') {
 			e.bs = 'open';
 			e.openT = now + O.t;
@@ -5349,6 +5355,7 @@ export class Room {
 
 	// #151 wave 2: what downed this hero this run (enemy kind, «boss:dash» → «boss»), for «Вас валил …» on item cards.
 	countDown(h, from) {
+		if (this.fin?.hold?.pid === h.pid) this.fin.hold = null;
 		const key = String(from ?? 'other').split(':')[0];
 		(h.downsBy ??= {})[key] = (h.downsBy[key] ?? 0) + 1;
 		this.anyDown = true; // #138: kept for the whole run, a fallen hero who leaves still spoils «Знамя стаи»
@@ -7663,7 +7670,85 @@ export class Room {
 		}
 	}
 
+	// The heart lasts longer than its damage bonus. Use tick numbers for the strict 17/18 boundary.
+	rescueLeft() {
+		const f = this.fin, w = f?.heart;
+		if (!w || f.rescueUsed || f.killed || this.state !== 'play' || !this.finPlan || this.daily || this.isHorde
+			|| this.heroes.size < 2 || this.heroes.size > 8 || MODES[this.mode]?.seconds !== this.runLength
+			|| Math.round(this.time * TICK_HZ) >= this.runLength * TICK_HZ) return 0;
+		const l = f.lord;
+		if (f.phase !== w.phase || !this.lordLive(l, w.ep) || l.bs !== 'open' || l.openKind !== 'heart' || this.time >= l.openT) return 0;
+		return Math.max(0, HEART_TICKS - (this.tickNo - w.tick));
+	}
+
+	rescueHands(target) {
+		const hands = [];
+		for (const h of this.heroes.values()) {
+			if (!h.offline && h.st === 0 && dist2(h.x, h.y, target.x, target.y) < REVIVE_RADIUS ** 2) hands.push(h);
+		}
+		return hands;
+	}
+
+	// Sample before anyone stands up. Changing helpers is fine, an empty tick loses the hold.
+	rescueContact() {
+		const f = this.fin, left = this.rescueLeft();
+		const old = f.hold;
+		f.hold = null;
+		if (!left) return null;
+		let best = Infinity, chosen = null;
+		for (const h of this.heroes.values()) {
+			if (h.st !== 1 || h.offline) continue;
+			const hands = this.rescueHands(h);
+			if (!hands.length) continue;
+			if (old?.pid === h.pid && old.last === this.tickNo - 1) {
+				old.last = this.tickNo;
+				f.hold = old;
+				return hands;
+			}
+			if (left <= HOLD_TICKS) continue;
+			const d = Math.min(...hands.map(o => dist2(o.x, o.y, h.x, h.y)));
+			if (d < best || (d === best && h.pid < chosen.pid)) {
+				best = d;
+				chosen = { pid: h.pid, hands };
+			}
+		}
+		if (!chosen) return null;
+		f.hold = { pid: chosen.pid, start: this.tickNo, last: this.tickNo };
+		this.fx.push(['rhold', chosen.pid, this.tickNo]);
+		return chosen.hands;
+	}
+
+	rescueSnapshot() {
+		const f = this.fin;
+		if (f.rescueUsed) return [3];
+		const left = this.rescueLeft();
+		if (!left) return;
+		const { hold, heart } = f;
+		if (hold) {
+			const h = this.heroes.get(hold.pid);
+			if (h?.st === 1 && !h.offline && this.rescueHands(h).length)
+				return [2, heart.tick, left, hold.start, hold.pid, hold.last - hold.start + 1];
+		}
+		if (left <= HOLD_TICKS) return;
+		const online = [...this.heroes.values()].filter(h => !h.offline);
+		if (!online.some(h => h.st === 0)) return;
+		const pids = online.filter(h => h.st === 1).map(h => h.pid).sort((a, b) => a - b);
+		if (pids.length) return [1, heart.tick, left, ...pids];
+	}
+
+	manualRevive(h, helpers, hold = null) {
+		h.st = 0;
+		h.rev = 0;
+		h.hp = h.maxHp * REVIVE_HP_FRACTION;
+		h.iframes = REVIVE_IFRAMES;
+		h.lastPosT = this.time;
+		for (const o of helpers) o.revives++;
+		this.fx.push(hold ? ['up', h.pid, 'rescue', hold.start, this.tickNo] : ['up', h.pid]);
+		this.runLog?.up(this, h);
+	}
+
 	updateRevive(dt) {
+		const hands = this.fin?.heart && !this.fin.rescueUsed ? this.rescueContact() : null;
 		const rate = (100 / REVIVE_SECONDS) * dt;
 		for (const h of this.heroes.values()) {
 			if (h.st !== 1) continue;
@@ -7673,16 +7758,15 @@ export class Room {
 			}
 			const helped = helpers.length > 0;
 			h.rev = helped ? h.rev + rate * reviveSpeedMul(helpers.length) * this.campMul(h) : Math.max(0, h.rev - rate * 0.5);
-			if (h.rev >= 100) {
-				h.st = 0;
-				h.rev = 0;
-				h.hp = h.maxHp * REVIVE_HP_FRACTION;
-				h.iframes = REVIVE_IFRAMES;
-				h.lastPosT = this.time;
-				for (const o of helpers) o.revives++;
-				this.fx.push(['up', h.pid]);
-				this.runLog?.up(this, h);
-			}
+			if (h.rev >= 100) this.manualRevive(h, helpers);
+		}
+		if (!hands) return;
+		const f = this.fin, hold = f.hold, h = this.heroes.get(hold.pid);
+		if (h.st !== 1) f.hold = null; // ordinary help won, including ties
+		else if (this.tickNo - hold.start + 1 >= HOLD_TICKS) {
+			f.rescueUsed = true;
+			f.hold = null;
+			this.manualRevive(h, hands, hold);
 		}
 	}
 
@@ -7930,6 +8014,8 @@ export class Room {
 			msg.fin = [this.finPhase(), Math.max(0, Math.round(((f.lord ? this.runLength : this.finPlan.lord) - this.time) * 10) / 10), f.cx, f.cy, Math.round(f.r), f.r1,
 				f.phase, Math.round(open * 10) / 10, open > 0 ? L.bonusR : 0];
 			// #208 wave 2: the caught — [pid, x, y, changes done, needed, seconds to rust]; «Рассветная метка» — [pid, stacks, s].
+			const rs = this.rescueSnapshot();
+			if (rs) msg.rs = rs;
 			const caught = [], dawn = [];
 			for (const h of this.heroes.values()) {
 				if (h.trap) caught.push([h.pid, Math.round(h.trap.x), Math.round(h.trap.y), h.trap.done, h.trap.need, Math.round(Math.max(0, h.trap.until - this.time) * 10) / 10]);

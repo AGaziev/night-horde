@@ -957,6 +957,20 @@
     ],
     "bodyRadius": 8
   },
+  "rescue_hand": {
+    "file": "rescue_hand.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      16,
+      16
+    ],
+    "bodyRadius": 0
+  },
   "lord_chain_icon": {
     "file": "lord_chain_icon.png",
     "cell": [
