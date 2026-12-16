@@ -321,9 +321,9 @@
 		content: '';
 		position: absolute;
 		left: calc(var(--gx) - 34px - 16px * var(--face, 1));
-		top: calc(var(--gy) - 21px);
+		top: calc(var(--gy) - 22px);
 		width: 68px;
-		height: 30px;
+		height: 24px;
 		transform: scaleX(var(--face, 1));
 		background: url(/camp-stump.png) center / 100% 100% no-repeat;
 		image-rendering: pixelated;

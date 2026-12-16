@@ -48,8 +48,8 @@ async function checkVisibleSupports(page, scene, count) {
 	const hidden = await snap();
 	await style.evaluate(el => el.remove());
 	await backdrop.evaluate(el => el.remove());
-	const rows = await page.evaluate(async frames => {
-		const width = 60, height = 24; // hip to outer edge of the seat, just above the ground
+	const measurements = await page.evaluate(async frames => {
+		const width = 60, height = 34; // include the ground below the original coverage window
 		const images = await Promise.all(frames.map(async src => {
 			const image = new Image();
 			image.src = 'data:image/png;base64,' + src;
@@ -67,18 +67,38 @@ async function checkVisibleSupports(page, scene, count) {
 			const x = Math.round(ring.left + ring.width / 2) - (face > 0 ? width : 0);
 			const y = Math.round(ring.top + ring.height / 2) - 22;
 			const [a, b] = images.map(ctx => ctx.getImageData(x, y, width, height).data);
-			let solidRows = 0;
+			// The source sprite faces right before CSS mirroring. Check the boot
+			// half so a stray pixel under the cloak cannot stand in for the sole.
+			const hero = body.querySelector('.camp-hero');
+			const rect = hero.getBoundingClientRect();
+			const canvas = document.createElement('canvas');
+			canvas.width = hero.naturalWidth;
+			canvas.height = hero.naturalHeight;
+			const ctx = canvas.getContext('2d');
+			ctx.drawImage(hero, 0, 0);
+			const half = canvas.width / 2;
+			const pixels = ctx.getImageData(half, 0, half, canvas.height).data;
+			const last = pixels.findLastIndex((v, i) => i % 4 === 3 && v > 0);
+			const bottom = (Math.floor(last / (half * 4)) + 1) * rect.height / canvas.height;
+			const sole = Math.round(rect.top + bottom) - y - 1;
+			let solidRows = 0, root = -1;
 			for (let row = 0; row < height; row++) {
 				let exposed = 0;
 				for (let i = row * width * 4; i < (row + 1) * width * 4; i += 4) {
 					if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 50) exposed++;
 				}
-				if (exposed >= 24) solidRows++;
+				if (exposed) root = row;
+				if (row < 24 && exposed >= 24) solidRows++;
 			}
-			return solidRows;
+			return { solidRows, root, sole };
 		});
 	}, [visible, hidden]);
-	console.log(scene, 'visible rows', rows);
+	const rows = measurements.map(m => m.solidRows);
+	console.log(scene, 'visible rows', rows, 'stump minus sole (px)', measurements.map(m => m.root - m.sole));
 	assert.equal(rows.length, count);
+	for (const { root, sole } of measurements) {
+		assert.ok(sole >= 0 && root >= 0, scene + ': missing boot or stump');
+		assert.equal(root, sole, scene + ': boots and stump must share a ground line');
+	}
 	assert.ok(rows.every(n => n >= 12), scene + ': too little support visible beneath a seated hero');
 }
