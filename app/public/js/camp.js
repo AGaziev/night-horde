@@ -35,7 +35,7 @@ const figures = new Map();
 export function heroFigure(hero, color, sit, doc = document, cos = null) {
 	const id = sit?.has(hero) ? 'sit_' + hero : hero;
 	const k = id === hero ? 0 : (sit.get?.(hero) ?? 0);
-	const key = `${id}|${k}|${color}|${sprites.shoulder(id, cos) ? cos : ""}`;
+	const key = `${id}|${k}|${color}|${sprites.shoulder(id, cos) ? cos : ''}`;
 	if (figures.has(key)) return figures.get(key);
 	const s = sprites.tinted(id, color);
 	if (!s) return null;
@@ -459,6 +459,7 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 		const picking = $('camp-pick');
 		const director = p.role === 'director';
 		const closing = (!mine || director) && !picking.hidden;
+		const returnFocus = closing && (picking.contains(active) || rule?.contains(active));
 		if (closing) {
 			hideRule(false);
 			onPickClose?.(false);
@@ -466,12 +467,13 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 		const items = shelfOf(p).filter(it => !director || it.slot !== 'look');
 		shelf.replaceChildren(...items.map(it => socket(it.slot, it, p, mine)));
 		const previous = active?.dataset?.ruleKey;
-		if (previous?.startsWith('socket-') || (closing && picking.contains(active))) {
+		if (previous?.startsWith('socket-') || returnFocus) {
 			const target = shelf.querySelector(`[data-rule-key="${previous}"]`) ?? seatNodes.find(n => n.dataset.pid === String(p.pid));
 			target?.focus({ preventScroll: true });
 		}
 		own.hidden = !mine;
-		if (mine && HEROES[p.hero]) {
+		story.hidden = director;
+		if (mine && !director && HEROES[p.hero]) {
 			story.dataset.heroStory = p.hero;
 			story.title = `История героя: ${HEROES[p.hero].name}`;
 			story.setAttribute('aria-label', story.title);

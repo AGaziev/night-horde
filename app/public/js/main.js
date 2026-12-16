@@ -317,14 +317,18 @@ net.on('prog', (msg) => {
 	state.board = msg.board === true;
 	ui.setBoard(state.board);
 	if (state.board && !boardWas && ui.screen === 'menu') net.send({ t: 'top' });
-	state.cosMode = msg.srv ? 'portal' : net.portal && msg.board ? 'waiting' : 'guest';
+	const profile = msg.srv || (net.portal && msg.board);
+	state.cosMode = !profile ? 'guest' : msg.srv && msg.mig ? 'portal' : 'waiting';
 	state.cosSave = msg.cosSave;
 	if (!msg.srv || !msg.ach) {
 		drawCosmetics();
 		return;
 	}
 	state.cos = sanitizeCosmetic(msg.cos);
+	// Only the confirmed target ends the wait, including on an older server.
+	if (state.cosPending && state.cosTarget === state.cos) finishPick();
 	if (!msg.mig) {
+		drawCosmetics();
 		if (!state.migSent) {
 			state.migSent = true;
 			// A run may have ended while the record was loading. Keep its new openings out of the notice.
@@ -353,6 +357,7 @@ net.on('prog', (msg) => {
 function pickCos(id) {
 	if (state.cosPending || state.cosMode === 'waiting' || id === state.cos) return;
 	if (state.cosMode === 'guest') return net.send({ t: 'cos', id });
+	state.cosTarget = id;
 	state.cosPending = setTimeout(() => {
 		finishPick();
 		ui.toast('Нет ответа о смене облика. Проверьте выбор');
@@ -361,7 +366,6 @@ function pickCos(id) {
 	net.send({ t: 'cos', id, from: state.cos });
 }
 
-net.on('cos-ok', finishPick);
 function finishPick() {
 	clearTimeout(state.cosPending);
 	state.cosPending = null;

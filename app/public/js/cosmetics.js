@@ -41,7 +41,7 @@ export function renderCosmetics(root, { stats, current, busy = false, onPick, on
 			b.setAttribute('role', 'radio');
 			if (id) b.appendChild(lookIcon(document, id));
 			b.appendChild(el('b', '', id ? COSMETICS[id].name : 'Без облика'));
-			b.appendChild(el('span', ''));
+			b.hint = b.appendChild(el('span', ''));
 			b.addEventListener('click', () => (b.open ? root.handlers.onPick?.(id) : root.handlers.onLocked?.(b.lockedText, b)));
 			b.dataset.ruleKey = 'cos-' + id; // #453: the note with its rule comes back to this button
 			root.appendChild(b);
@@ -58,6 +58,6 @@ export function renderCosmetics(root, { stats, current, busy = false, onPick, on
 		b.setAttribute('aria-checked', String(id === chosen));
 		b.setAttribute('aria-disabled', String(!open || busy));
 		if (c) b.setAttribute('aria-label', open ? c.name : `${c.name}: закрыт. ${hint}`);
-		b.children[c ? 2 : 1].textContent = hint;
+		b.hint.textContent = hint;
 	});
 }
