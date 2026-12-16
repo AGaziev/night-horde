@@ -47,6 +47,12 @@ for (const mode of ['night', 'lunch']) for (const reconnect of [false, true]) {
 	if (reconnect) r.setOffline(c.pid, false);
 	r.tick(dt);
 	assert.ok(!f.hits.includes(hit));
-	if (reconnect) assert.equal(a.st, 1, mode + ': three connected heroes overfill the island at impact');
-	else assert.deepEqual([a.hp, b.hp], [50, 75], mode + ': both places belong to the connected pair');
+	if (reconnect) {
+		assert.deepEqual([a.st, b.st], [1, 1], mode + ': three connected heroes overfill the island at impact');
+		assert.ok(c.hp < c.maxHp, 'the returning hero takes the same strike even after both allies fall');
+		assert.deepEqual(heroes.map(h => h.dawnN || 0), [0, 0, 0]);
+	} else {
+		assert.deepEqual([a.hp, b.hp], [50, 75], mode + ': both places belong to the connected pair');
+		assert.deepEqual(heroes.map(h => h.dawnN || 0), [1, 1, 0]);
+	}
 }

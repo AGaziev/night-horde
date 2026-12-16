@@ -3794,9 +3794,14 @@ export class Room {
 			const due = [];
 			f.hits = f.hits.filter((p) => (p.t <= now + 1e-9 ? (due.push(p), false) : true));
 			for (const p of due) {
+				// #550: resolve island occupancy at impact, before the first fall can free a place.
+				const midnightHits = p.kind === 'midnight'
+					? new Set([...this.heroes.values()].filter(h => h.st === 0 && p.test(h)))
+					: null;
 				for (const h of this.heroes.values()) {
 					if (h.st !== 0) continue;
-					if (!p.test(h)) {
+					const hit = midnightHits ? midnightHits.has(h) : p.test(h);
+					if (!hit) {
 						if (p.exposed?.includes(h) && !h.offline) {
 							this.dawnMark(h);
 							p.guards?.marks.push(h.pid);
