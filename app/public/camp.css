@@ -934,3 +934,30 @@
 	#screen-lobby.camp .camp-seat .camp-plate[data-sheet] { border-image-width: 4px; }
 	#screen-lobby.camp.camp-focus .camp-cu-cord { right: 28px; top: 20px; }
 }
+
+/* #595. Keep the plate centred on the feet. The same 152px of text fit inside either frame. */
+@media (min-width: 1280px) and (min-height: 720px) {
+	#screen-lobby.camp .camp-seat .camp-plate-own,
+	#screen-lobby.camp .camp-seat .camp-plate-dark { border-inline-width: 10px; }
+	#screen-lobby.camp .camp-seat .camp-plate:has(.camp-title),
+	#screen-lobby.camp .camp-seat .camp-plate:has(.shop-ico) { width: 172px; }
+	#screen-lobby.camp .camp-seat .camp-title {
+		line-height: 18px;
+		white-space: normal;
+		overflow: visible;
+		text-overflow: clip;
+	}
+	/* An unlit shaft at this scale reads as a detached stroke of the frame. */
+	#screen-lobby.camp .camp-plate-row > .camp-torch:not(.on) { display: none; }
+	#screen-lobby.camp .camp-plate-row > .camp-torch.on {
+		right: calc(50% + 56px);
+		top: -28px;
+		transform: none;
+		height: 24px;
+		background-size: 12px 24px;
+	}
+
+	/* A long holder name must not push the hero picker into a second row over the lower plates. */
+	#screen-lobby.camp .hero-slot:has(.hero-card.taken) { flex: 1 1 80px; }
+	#screen-lobby.camp .hero-card.taken { grid-template-columns: minmax(0, 1fr); }
+}
