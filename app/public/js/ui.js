@@ -206,6 +206,10 @@ export class UI {
 		this.weaponRow = null;
 		this.weaponsResize = new ResizeObserver(() => { if (this.weaponRow) drawDuoLinks($('hud-weapons'), this.weaponRow); });
 		this.weaponsResize.observe($('hud-weapons'));
+		// In the Horde a phone can turn before there is a boss bar to watch.
+		addEventListener('resize', () => {
+			if (this.hordeDown) this.placeBannerIfShown();
+		});
 	}
 
 	show(name) {
@@ -251,6 +255,9 @@ export class UI {
 		// #400: a deferred toast belongs to a single fall. Its detail stays readable on demand.
 		const down = kind?.down;
 		if (down && down !== this.hordeDown) return;
+		// #567: the next fall can precede even a deferred confirmation of the lift.
+		const revival = kind?.revival;
+		if (revival && (revival !== this.revival || this.hordeDown)) return;
 		// #128: on a short phone screen a toast that comes with a banner («Фаза 2» + «Теперь он бросается рывком…»)
 		// shows right after the banner instead of under it. Desktop and tall phones show it at once.
 		const wait = (this.bannerUntil ?? 0) - performance.now();
@@ -259,7 +266,8 @@ export class UI {
 			return;
 		}
 		const box = $('toasts');
-		const n = el('div', 'toast' + (kind === 'info' || down ? ' info' : ''), msg);
+		const n = el('div', 'toast' + (kind === 'info' || revival || down ? ' info' : ''), msg);
+		if (revival) revival.toast = n;
 		if (down) {
 			n.setAttribute('aria-live', 'off');
 			down.toast = n;
@@ -347,15 +355,15 @@ export class UI {
 		this.placeWarningToasts();
 	}
 
-	hasLordWarning() {
+	hasProtectedBanner() {
 		const key = this.bannerQueue?.current?.key;
-		return key === 'lord-mark' || key === 'midnight';
+		return key === 'lord-mark' || key === 'midnight' || (key === 'down' && !!this.hordeDown);
 	}
 
 	// A queued warning can appear over a toast already on screen. Recheck
 	// whenever it moves, too (the dawn line can change the Lord's bar).
 	placeWarningToasts() {
-		if (!this.hasLordWarning()) return;
+		if (!this.hasProtectedBanner()) return;
 		// New phone notices already wait for the banner. Keep older ones off the
 		// islands too, without extending their lifetime or replaying them.
 		const list = $('toasts');
@@ -1580,7 +1588,10 @@ export class UI {
 	// #400: bind the private report to the snapshot, even if several arrive between frames.
 	syncHordeDown(game) {
 		if (game.myRow()?.[P.st] !== 1) return this.clearHordeDown();
-		this.hordeDown ??= { since: game.latest().tm, report: game.takeDownReport() };
+		if (this.hordeDown) return;
+		this.revival?.toast?.remove();
+		this.revival = null;
+		this.hordeDown = { since: game.latest().tm, report: game.takeDownReport() };
 	}
 
 	clearHordeDown() {
@@ -1926,7 +1937,7 @@ export class UI {
 		const parts = [...column, support, ...[...document.querySelectorAll('.hud-center > *, .hud-challenge > *')].map((n) => shownBox(n)),
 			shownBox($('hud-allies'), true), shownBox($('hud-pause'), true), shownBox($('hud-caravan'), true), shownBox(boss, true)].filter(Boolean);
 		// Keep the full warning clear, including the 8 px slide of an incoming toast.
-		if (this.hasLordWarning()) {
+		if (this.hasProtectedBanner()) {
 			const b = shownBox($('banner'), true);
 			if (b) parts.push({ left: b.left, right: b.right, top: b.top, bottom: b.bottom + 8 });
 		}
@@ -2026,7 +2037,7 @@ export class UI {
 		this.railDirty = false; this.railAt = now;
 		const bottom = (n) => (n && !n.closest('[hidden]') && n.getClientRects().length ? n.getBoundingClientRect().bottom : 0);
 		// The second notice (heart after the dawn bonus) can reach the zooming banner.
-		const warning = this.hasLordWarning() ? bottom($('banner')) : 0;
+		const warning = this.hasProtectedBanner() ? bottom($('banner')) : 0;
 		const top = Math.round(Math.max(bottom(document.querySelector('.hud-top')), bottom($('hud-boss')), Math.ceil(warning)));
 		if (top !== this.railTop) { this.railTop = top; root.style.setProperty('--hud-rail-top', `${top}px`); }
 	}
@@ -2098,6 +2109,9 @@ export class UI {
 	}
 
 	placeBanner(b) {
+		const down = this.bannerQueue?.current?.key === 'down' && this.hordeDown;
+		// A report may arrive after the effect or while the banner waits in the queue.
+		if (down?.report?.banner && b.textContent !== down.report.banner) b.textContent = down.report.banner;
 		b.style.left = b.style.top = b.style.width = '';
 		if (typeof globalThis.matchMedia !== 'function' || !matchMedia(LOW_BANNER).matches || !b.getBoundingClientRect) return;
 		const box = (n, content) => {
@@ -2119,6 +2133,12 @@ export class UI {
 		const h = b.getBoundingClientRect().height;
 		const hits = [...lines, box($('hud-support'), true), ...[...document.querySelectorAll('.hud-challenge > *')].map((n) => box(n, true)),
 			box($('hud-allies'), false), box($('hud-pause'), false)].filter((r) => r && r.left < right && r.right > left);
+		// #567: landscape toasts have a fixed row. Preserve an earlier call for help
+		// and fit the fall below it. In portrait placeToasts fits around the banner.
+		if (down && matchMedia('(max-height: 500px)').matches) {
+			const row = box($('toasts'), false);
+			if (row) hits.push(row);
+		}
 		const y = [top, ...hits.map((r) => r.bottom + 4)].filter((v) => v >= top).sort((p, q) => p - q)
 			.find((v) => hits.every((r) => r.bottom + 4 <= v || r.top >= v + h + 4)) ?? top;
 		b.style.top = `${Math.round(y - hud.top)}px`;
