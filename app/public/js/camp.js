@@ -56,6 +56,20 @@ export function heroFigure(hero, color, sit, doc = document) {
 		if (j > y1) y1 = j;
 	}
 	if (x1 < 0) return null;
+	// The sitting atlas bakes a flat support (#16120f) into the five ground rows.
+	// Erase only the leading run before the boots, never matching colours inside the hero.
+	if (id !== hero) {
+		for (let j = y - 4; j <= y; j++) {
+			let i = x0;
+			while (i < x && !data[(j * width + i) * 4 + 3]) i++;
+			const start = i;
+			for (; i < x; i++) {
+				const k = (j * width + i) * 4;
+				if (data[k] !== 22 || data[k + 1] !== 18 || data[k + 2] !== 15) break;
+			}
+			if (i > start) ctx.clearRect(start, j, i - start, 1);
+		}
+	}
 	// Keep the figure centred on its feet, so the ring and the plate stay under the body, not under the weapon.
 	const half = Math.max(x - x0, x1 + 1 - x);
 	const w = half * 2, h = y1 + 1 - y0;
