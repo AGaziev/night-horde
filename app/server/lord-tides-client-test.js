@@ -30,7 +30,7 @@ function scene() {
 		renderer.drawBoss({ drawImage(...args) { image = args; } }, 10, 20, 99, undefined, 0, 21, dx);
 		return image;
 	}
-	return { game, sprites, draw };
+	return { game, sprites, renderer, draw };
 }
 
 for (const [name, life, events] of [
@@ -100,4 +100,40 @@ test('the first frame waits for the disc on the server clock, leaving the run dr
 	assert.deepEqual(draw().slice(0, 2), ['lord_ebb', 0]);
 	game.stop();
 	assert.equal(draw()[0], 'boss');
+});
+
+test('stacked hits fade over the gesture only, including crits, until the sheet goes away', async () => {
+	const { ENEMY_TYPES } = await import('../public/shared/content.js');
+	const boss = ENEMY_TYPES.indexOf('boss');
+	const { game, sprites, renderer } = scene();
+	renderer.ecount = { [boss]: 1 };
+	renderer.ex = { [boss]: [0] };
+	renderer.ey = { [boss]: [0] };
+	game.numbers = [
+		{ x: 0, y: -25, t: 0, v: 11 },
+		{ x: 80, y: 0, t: 0, v: 12 },
+		{ x: 20, y: 0, t: 0, v: 13, crit: true, mine: true },
+		{ x: 80, y: 0, t: 0, v: 14, crit: true, mine: true },
+	];
+	function alphas() {
+		const values = [];
+		renderer.drawEffects({
+			save() {}, restore() {}, translate() {}, scale() {}, strokeText() {},
+			fillText() { values.push(this.globalAlpha); },
+		}, game);
+		return values;
+	}
+	const normal = alphas();
+	assert.deepEqual(normal, [0.35, 1, 0.35, 1]);
+	for (const kind of ['ebb', 'flood', 'crash']) {
+		game.effect(kind === 'crash' ? ['lcrash', 0, 0, 2.2] : ['lcue', kind, 0, 0]);
+		game.particles.length = 0;
+		const [hit, outside, crit, farCrit] = alphas();
+		assert.ok(hit > 0 && hit <= 0.05 && crit === hit);
+		assert.deepEqual([outside, farCrit], [1, 1]);
+		sprites.delete('lord_' + kind);
+		assert.deepEqual(alphas(), normal);
+		game.clearTelegraphs();
+		assert.deepEqual(alphas(), normal);
+	}
 });
