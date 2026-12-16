@@ -33,6 +33,8 @@ const GEM_SIZE = [5, 6.5, 8.5, 9.5];
 const GEM_COOL_GLOW = '#ff8f3a', GEM_TAILS = 60, GEM_TAILS_LITE = 30, GEM_TAIL_STEP = 7;
 // #123: the gem sheet holds two frames per tier (plain, glint); a gem's foot lies this far under its centre.
 const GEM_FOOT = [6, 7.5, 9.5, 10.5];
+// A rejoin sends the remaining lifetime. Resume the art without changing the warning clock.
+const midnightStep = (signal, sheet) => Math.floor((signal.t + Math.max(0, FINALE.atk.midnight.warn - signal.life)) * sheet.fps);
 const BOSS_T = ENEMY_TYPES.indexOf('boss');
 // Finale Lord mark radius (just outside the cloak spikes) and how much numbers and particles over his body are dimmed.
 const LORD_MARK_R = ENEMIES.boss.r * 1.45;
@@ -1623,6 +1625,14 @@ export class Renderer {
 			ctx.lineWidth = 3;
 			ctx.stroke();
 		}
+		const night = ty === BOSS_T && this.game?.lordNight?.[0];
+		const pose = night && this.sprites.get('lord_midnight');
+		if (pose) {
+			const step = midnightStep(night, pose);
+			// Raise once, then hold the gesture on the last pair.
+			const frame = step < 2 ? step : 2 + step % 2;
+			return blit(ctx, pose, frame, x, y + r * 0.85, ART * r / pose.body, dx < -0.3);
+		}
 		const s = enemyArt(this.sprites, ENEMY_TYPES[ty]);
 		if (s) {
 			const f = this.guard && ty === BOSS_T ? 0 : (st & ST.windup) && s.attack ? attackFrame(s, now) : (st & (ST.frozen | ST.root)) ? 0 : walkFrame(s, now, id);
@@ -2555,7 +2565,7 @@ export class Renderer {
 
 	// #208 «Полночный вальс» telegraphs. Under the bodies (edges = false) a tinted area; over them (edges = true) a dark
 	// underline, a bright running edge and the fill of the windup, as drawWarns/drawWarnEdges do for circles and lanes.
-	// Red is «it hits here», the light islands of Midnight are drawn gold in drawFinale.
+	// Red is «it hits here», the light islands of Midnight are drawn gold in drawMidnight.
 	drawWaltz(ctx, game, now, edges) {
 		if (this.guard?.tick < 36) this.drawGuardWarning(ctx, this.guard, edges);
 		const bands = game.lordBands, cones = game.lordCones, whirls = game.lordWhirls, darks = game.lordDarks;
@@ -4741,7 +4751,15 @@ export class Renderer {
 		if (!night?.length && !lights?.length) return;
 		const k = night.length ? Math.min(1, night[0].t / night[0].life) : 1;
 		if (night.length) {
-			ctx.fillStyle = `rgba(4,2,12,${(0.25 + 0.45 * k).toFixed(2)})`;
+			const tile = this.sprites?.get('lord_night');
+			if (tile && this.nightTile !== tile.img) {
+				this.nightPattern = ctx.createPattern(tile.img, 'repeat');
+				this.nightPattern.setTransform({ a: ART, d: ART });
+				this.nightTile = tile.img;
+			}
+			ctx.save();
+			ctx.globalAlpha = 0.25 + 0.45 * k;
+			ctx.fillStyle = tile ? this.nightPattern : '#04020c';
 			ctx.beginPath();
 			ctx.rect(x0 - 40, y0 - 40, x1 - x0 + 80, y1 - y0 + 80);
 			for (const l of lights) {
@@ -4749,20 +4767,21 @@ export class Renderer {
 				ctx.arc(l.x, l.y, l.r, 0, TAU);
 			}
 			ctx.fill('evenodd');
+			ctx.restore();
 		}
-		const p = 0.5 + 0.5 * Math.sin(now * 6);
+		const rim = this.sprites?.get('lord_light');
 		for (const l of lights) {
 			const lk = Math.min(1, l.t / l.life);
-			ctx.beginPath();
-			ctx.arc(l.x, l.y, l.r, 0, TAU);
-			ctx.fillStyle = `rgba(255,236,179,${(0.12 + 0.1 * p).toFixed(2)})`;
-			ctx.fill();
-			ctx.lineWidth = 5;
-			ctx.strokeStyle = 'rgba(30,15,0,0.6)';
-			ctx.stroke();
-			ctx.lineWidth = 3;
-			ctx.strokeStyle = `rgba(255,213,79,${(0.75 + 0.25 * p).toFixed(2)})`;
-			ctx.stroke();
+			if (rim) {
+				blit(ctx, rim, midnightStep(l, rim) % rim.frames, l.x, l.y, l.r / rim.body, false);
+			} else {
+				// Keep the safe boundary visible while the atlas retries.
+				ctx.beginPath();
+				ctx.arc(l.x, l.y, l.r, 0, TAU);
+				ctx.lineWidth = 3;
+				ctx.strokeStyle = '#ffd54f';
+				ctx.stroke();
+			}
 			// The fill of the windup runs round the rim; the capacity as pips over the island.
 			ctx.beginPath();
 			ctx.arc(l.x, l.y, l.r + 7, -Math.PI / 2, -Math.PI / 2 + TAU * lk);
