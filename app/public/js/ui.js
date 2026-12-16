@@ -351,6 +351,7 @@ export class UI {
 		b.hidden = true;
 		b.textContent = text;
 		b.className = cls ? `banner ${cls}` : 'banner';
+		if (this.isPeakCountdown()) b.className += ' banner-countdown';
 		b.hidden = false;
 		this.placeBanner(b);
 		b.hidden = true;
@@ -363,7 +364,13 @@ export class UI {
 		this.placeWarningToasts();
 	}
 
+	// #585: peak countdowns compute their text when dequeued and have no key.
+	isPeakCountdown() {
+		return typeof this.bannerQueue?.current?.text === 'function';
+	}
+
 	hasProtectedBanner() {
+		if (this.isPeakCountdown() && globalThis.matchMedia?.(DESKTOP_RAIL).matches) return true;
 		const key = this.bannerQueue?.current?.key;
 		return key === 'lord-mark' || key === 'midnight' || (key === 'down' && !!this.hordeDown);
 	}
