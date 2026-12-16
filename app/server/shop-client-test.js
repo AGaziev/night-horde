@@ -603,3 +603,78 @@ test('#428 К7. Без блокировки отказ сохраняет пре
 	shop.over({ runId: 'offline', stats: [{ pid: 7, og: { n: 15, lines: [] } }] }, 7);
 	assert.equal(store.get('nh.og'), raw);
 });
+
+test('#428 К7. Запись v75, «Надеть» и повтор одних итогов в обоих порядках', async () => {
+	const { setupShop } = await load();
+	const vow = { id: 's_owl', facet: 'dawn' };
+	const msg = { runId: 'mixed', stats: [{ pid: 7, og: { n: 11, lines: [] }, bf: huge }] };
+	for (const first of ['v75', 'current']) {
+		const store = memStore({ 'nh.og': JSON.stringify({ cases: 2, own: ['s_owl','s_raven'], pity: { f: 3, s: 8 },
+			jr: [{ d: '2026-12-14', id: 's_owl', r: 'candle', facet: 'lunar', fulfilled: true }], fac: { s_owl: 4 } }) });
+		const tab = () => setupShop({ net: { send() {} }, store, doc: setupDom().doc, win, timers: fakeTimers(), now: () => MON });
+		const shop = tab();
+		shop.setVow(vow);
+		shop.reserve(7);
+		shop.checkReserve(7, 'mixed-check');
+		shop.release(7);
+		// v75 reconstructs nh.og from known fields, including its own journal format.
+		const legacyWrite = edit => {
+			const w = JSON.parse(store.get('nh.og'));
+			for (const key of ['vow','vowRev','paid','dailyPaid','checkedId']) delete w[key];
+			for (const row of w.jr) delete row.fulfilled;
+			edit(w);
+			store.set('nh.og', JSON.stringify(w));
+		};
+		const legacyOver = () => {
+			if (store.get('nh.ogRun') === msg.runId) return;
+			store.set('nh.ogRun', msg.runId);
+			legacyWrite(w => { w.og += 11; });
+		};
+		if (first === 'v75') legacyOver();
+		else shop.over(msg, 7);
+		legacyWrite(w => { w.wear.sign = 's_raven'; });
+		const restored = tab();
+		assert.deepEqual(restored.wallet().vow, vow);
+		if (first === 'v75') restored.over(msg, 7);
+		else legacyOver();
+		const w = tab().wallet();
+		assert.equal(w.og, 11);
+		assert.deepEqual(w.paid.map(p => p.runId), ['mixed']);
+		assert.deepEqual(w.vow, vow);
+		assert.equal(w.vowRev, 1);
+		assert.equal(w.checkedId, 'mixed-check');
+		assert.equal(w.wear.sign, 's_raven');
+		assert.equal(w.jr.length, 1);
+		assert.ok(w.jr[0].fulfilled);
+		assert.deepEqual(w.pity, { f: 3, s: 8 });
+		if (first === 'current') {
+			assert.equal(w.cases, 3);
+			assert.deepEqual(JSON.parse(store.get('nh.ogBud')), w.paid[0].bud);
+		}
+	}
+});
+
+test('#428 К7. Сбой записи не оставляет ложную квитанцию v75, повтор оплачивает один раз', async () => {
+	const { setupShop } = await load();
+	const store = memStore({ 'nh.og': JSON.stringify({ own: ['s_owl'] }), 'nh.ogRun': 'before',
+		'nh.ogBud': 'null', 'nh.ogDly': '2026-12-13' });
+	const tab = () => setupShop({ net: { send() {} }, store, doc: setupDom().doc, win, timers: fakeTimers(), now: () => MON });
+	const vow = { id: 's_owl', facet: 'dawn' };
+	tab().setVow(vow);
+	const msg = { runId: 'after', daily: true, stats: [{ pid: 7, og: { n: 9, lines: [] }, bf: huge }] };
+	const saved = new Map(store.m);
+	const set = store.set;
+	for (const fail of ['nh.ogCompat', 'nh.ogDly', 'nh.ogBud', 'nh.ogRun', 'nh.og']) {
+		store.set = (key, value) => key === fail ? false : set(key, value);
+		assert.equal(tab().over(msg, 7).balance, null);
+		assert.deepEqual(store.m, saved);
+	}
+	store.set = set;
+	assert.equal(tab().over(msg, 7).balance, 9);
+	assert.equal(tab().over(msg, 7).balance, 9);
+	assert.equal(store.get('nh.ogDly'), utcDay(MON));
+	assert.equal(store.get('nh.ogRun'), 'after');
+	assert.deepEqual(tab().wallet().paid.map(p => p.runId), ['before','after']);
+	assert.equal(tab().over({ ...msg, runId: 'before', daily: false }, 7).balance, 9);
+	assert.deepEqual(tab().wallet().vow, vow);
+});

@@ -399,19 +399,33 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		}
 		return id;
 	};
+	const today = () => utcDay(now());
 	const readGuest = () => {
 		try {
-			const raw = JSON.parse(store.get('nh.og') || '{}') || {};
+			const text = store.get('nh.og');
+			const raw = JSON.parse(text || '{}') || {};
 			const items = collection(raw);
-
+			// A tab left open on v75 rewrites only the fields it knows. Never restore
+			// balances, wear, inventory or a cleared vow from the compatibility copy.
+			const legacy = text && !Object.hasOwn(raw, 'vowRev');
+			const extra = legacy ? JSON.parse(store.get('nh.ogCompat') || 'null') : null;
+			const meta = extra?.gid && extra.gid === store.get('nh.gid') ? extra : raw;
+			const jr = sanitizeJournal(raw.jr);
+			if (meta !== raw && Array.isArray(meta.hits)) {
+				// Lifetime pairs occur at most once. Restore flags only on existing rows.
+				for (const row of jr) {
+					if (row.facet && meta.hits.includes(row.id + ':' + row.facet)) row.fulfilled = true;
+				}
+			}
+			const oldDay = store.get('nh.ogDly');
 			return {
-				og: Math.max(0, Math.floor(+raw.og || 0)), ...items, ...vowFields(items, raw),
-				paid: Array.isArray(raw.paid) ? raw.paid.slice(-32) : [],
-				checkedId: typeof raw.checkedId === 'string' ? raw.checkedId : null,
-				dailyPaid: raw.dailyPaid ?? store.get('nh.ogDly'),
+				og: Math.max(0, Math.floor(+raw.og || 0)), ...items, ...vowFields(items, meta),
+				paid: Array.isArray(meta.paid) ? meta.paid.slice(-32) : [],
+				checkedId: typeof meta.checkedId === 'string' ? meta.checkedId : null,
+				dailyPaid: oldDay === today() ? oldDay : meta.dailyPaid ?? oldDay,
 				receipts: Array.isArray(raw.receipts) ? raw.receipts.slice(-24) : [],
 				reserve: raw.reserve?.id || raw.reserve?.until > now() ? raw.reserve : null,
-				cases: Math.max(0, Math.min(999, Math.floor(+raw.cases || 0))), pity: sanitizePity(raw.pity), jr: sanitizeJournal(raw.jr),
+				cases: Math.max(0, Math.min(999, Math.floor(+raw.cases || 0))), pity: sanitizePity(raw.pity), jr,
 				ogDay: sanitizeOgDay(raw.ogDay), ...sanitizeBudState(raw),
 			};
 		} catch {
@@ -420,16 +434,40 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 	};
 	const st = { srv: false, w: readGuest(), tab: 'counter', confirm: null, confirmTimer: null, pending: null };
 	const listeners = new Set();
-	const today = () => utcDay(now());
 	// On reconnect welcome → over can precede prog. Only an explicit board:false enables
 	// local payouts for a portal session. srv:false alone can mean a pending server read.
 	let storageEnabled = null;
 	let pendingOver = null;
 	const localWallet = () => !st.srv && (!net.portal || storageEnabled === false);
-	const saveGuest = (w) => {
-		try { return localWallet() && store.set('nh.og', JSON.stringify(w)) !== false; }
-		catch { return false; }
-	};
+	// nh.og remains the commit point for both the payment and its receipt.
+	// Publish v75's replay markers under the same lock and undo them on write failure.
+	function saveGuest(w, payout) {
+		if (!localWallet()) return false;
+		const undo = [];
+		const mirror = (key, value) => {
+			const before = store.get(key);
+			if (before === value) return;
+			if (store.set(key, value) === false) throw Error('storage');
+			undo.push([key, before]);
+		};
+		try {
+			const { vow, vowRev, checkedId, paid, dailyPaid } = w;
+			const hits = w.jr.filter(row => row.fulfilled).map(row => row.id + ':' + row.facet);
+			mirror('nh.ogCompat', JSON.stringify({ gid: guestId(), vow, vowRev, checkedId, paid, dailyPaid, hits }));
+			if (payout) {
+				if (payout.daily) mirror('nh.ogDly', dailyPaid);
+				if (payout.runId) {
+					mirror('nh.ogBud', JSON.stringify(payout.bud));
+					mirror('nh.ogRun', payout.runId);
+				}
+			}
+			if (store.set('nh.og', JSON.stringify(w)) !== false) return true;
+		} catch { /* quota or unavailable storage */ }
+		for (const [key, before] of undo.reverse()) {
+			try { store.set(key, before ?? ''); } catch { /* storage disabled */ }
+		}
+		return false;
+	}
 	// The receipt survives the session. Normally got settles it after the reveal.
 	// If that packet never arrives, recover the same result on this page or the next visit.
 	function settle(w, receipt, content, day) {
@@ -464,7 +502,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 			ensureBoard(w, today(), guestId());
 			const result = edit(w);
 			if (result?.code) return failed(result.code);
-			if ((!result?.replay || recovered) && !saveGuest(w)) {
+			if ((!result?.replay || recovered) && !saveGuest(w, result?.payout)) {
 				st.storageError = true;
 				if (dialog?.open) render();
 				return failed('storage');
@@ -1212,11 +1250,15 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 			const runId = msg.runId != null ? String(msg.runId) : null;
 			editGuest(w => {
 				const previous = runId && w.paid.find(p => p?.runId === runId);
-				if (previous) return { replay: true, og: previous.og, bud: previous.bud };
+				if (previous) return { replay: true, og: previous.og ?? og, bud: previous.bud };
+				const legacyId = store.get('nh.ogRun');
 				let bud = null;
-				if (runId && store.get('nh.ogRun') === runId) {
-					try { bud = JSON.parse(store.get('nh.ogBud') || 'null'); } catch {}
-					return { replay: true, og, bud };
+				if (legacyId && !w.paid.some(p => p?.runId === legacyId)) {
+					let last = null;
+					try { last = JSON.parse(store.get('nh.ogBud') || 'null'); } catch {}
+					// Import the old receipt before replacing its single run marker.
+					w.paid = [...w.paid, { runId: legacyId, bud: last }].slice(-32);
+					if (runId === legacyId) return { og, bud: last };
 				}
 				const day = today();
 				if (msg.daily && og.n > 0 && w.dailyPaid === day) {
@@ -1236,7 +1278,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 					if (r) bud = { ...r, slots: w.bud?.slots ?? [], seals: w.seals, hist: w.hist };
 				}
 				if (runId) w.paid = [...w.paid, { runId, og, bud }].slice(-32);
-				return { og, bud };
+				return { og, bud, payout: { runId, bud, daily: msg.daily && og.n > 0 } };
 			}, result => finish({ og: result.og, bud: result.bud, balance: st.w.og }), () => {
 				finish({ og: { n: 0, lines: [{ k: 'storage', label: 'Не удалось сохранить награду в браузере', v: 0 }] } });
 			});
