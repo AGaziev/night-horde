@@ -218,7 +218,10 @@ export class UI {
 	show(name) {
 		const focused = document.activeElement;
 		// #143: the session settings fold every time the lobby opens; while the host works in them they stay open.
-		if (name === 'lobby' && this.screen !== 'lobby') $('lobby-settings').open = false;
+		if (name === 'lobby' && this.screen !== 'lobby') {
+			$('lobby-settings').open = false;
+			this.heroRoom = null;
+		}
 		if (name !== 'game' && this.hordeDown) this.clearHordeDown();
 		this.screen = name;
 		for (const [k, node] of Object.entries(this.screens)) node.hidden = k !== name;
@@ -470,12 +473,15 @@ export class UI {
 			if (h.traitDesc) card.appendChild(el('div', 'hero-trait', `★ ${h.traitDesc}`));
 			// #453: the lock in words for the screen reader («Следопыт, закрыт»), the glyph for the eye.
 			const lock = el('span', 'hero-lock');
-			const glyph = el('span', '', '🔒');
+			const glyph = el('span', 'camp-ico');
+			glyph.dataset.uiIcon = 'lock';
 			glyph.setAttribute('aria-hidden', 'true');
 			lock.append(glyph, el('span', 'hero-sr', ', закрыт'));
 			const cond = el('div', 'hero-cond');
-			// #391: who of the room already holds this hero (filled by setTaken).
-			const taken = el('div', 'hero-taken');
+			// #608: show the holder separately from the hero name.
+			const taken = el('span', 'hero-taken');
+			const holder = el('span', 'hero-taken-name');
+			taken.appendChild(holder);
 			taken.hidden = true;
 			// #391 «Герой на одну ночь»: a locked free hero while every own one is held.
 			const loan = el('div', 'hero-loan', 'На одну ночь');
@@ -491,7 +497,7 @@ export class UI {
 			const slot = el('div', 'hero-slot');
 			slot.append(card, story);
 			grid.appendChild(slot);
-			this.heroCards.set(id, { card, cv, img, lock, cond, taken, loan });
+			this.heroCards.set(id, { card, cv, img, lock, cond, taken, holder, loan });
 		}
 		this.selectHero(selected, '#90a4ae');
 	}
@@ -547,7 +553,6 @@ export class UI {
 			card.setAttribute('aria-disabled', String(!open));
 			lock.hidden = open;
 			cond.hidden = open;
-			card.title = id === 'stormcaller' ? HEROES[id].name : '';
 			if (open || !UNLOCKS[id]) continue;
 			const u = UNLOCKS[id];
 			cond.textContent = unlockProgress(id, stats);
@@ -556,11 +561,12 @@ export class UI {
 			fill.style.width = `${Math.min(100, ((+stats?.[u.stat] || 0) / u.need) * 100).toFixed(0)}%`;
 			bar.appendChild(fill);
 			cond.appendChild(bar);
-			card.title = [card.title, `Закрыт: ${u.text.toLowerCase()}`].filter(Boolean).join(' · ');
 		}
+		// Progress can arrive after the room snapshot.
+		if (this.lastLobby) this.setTaken(this.lastLobby[0].players ?? [], this.lastLobby[1]);
 	}
 
-	// #391: heroes held by the other players of the room: the holder's portrait in his colour and name; not selectable.
+	// #391: a held hero cannot be selected. A free locked one may be borrowed for the night.
 	setTaken(players, me) {
 		this.takenBy = new Map();
 		for (const p of players) if (p.pid !== me && p.role !== 'director' && HEROES[p.hero]) this.takenBy.set(p.hero, p);
@@ -568,31 +574,41 @@ export class UI {
 		const open = this.unlocked ?? new Set(Object.keys(HEROES));
 		const ownFree = [...open].filter((id) => !this.takenBy.has(id));
 		this.loanOpen = !ownFree.length;
-		const hint = $('lobby-hero-hint');
-		const back = mine?.loan && ownFree.length ? HEROES[ownFree[0]].name : '';
-		if (hint) {
-			hint.textContent = this.loanOpen ? 'Ваши герои заняты — возьмите героя на одну ночь'
-				: back ? `Освободился ${back} — можно взять своего` : '';
-			hint.hidden = !hint.textContent;
-		}
-		for (const [id, { card, taken, loan }] of this.heroCards ?? []) {
+		let canSwitch = false;
+		for (const [id, { card, taken, holder, loan, lock }] of this.heroCards ?? []) {
 			const p = this.takenBy.get(id);
-			const loanable = !p && !open.has(id) && (this.loanOpen || (mine?.loan && mine.hero === id));
+			const own = mine?.hero === id;
+			const loanable = !p && !open.has(id) && (this.loanOpen || (own && !!mine.loan));
+			const locked = !open.has(id) && !loanable;
+			if (!own && !p && !locked) canSwitch = true;
 			card.classList.toggle('loanable', loanable);
-			loan.hidden = !loanable;
-			if (loanable) card.setAttribute('aria-disabled', 'false');
 			card.classList.toggle('taken', !!p);
-			taken.hidden = !p;
-			taken.textContent = '';
-			if (!p) {
-				card.removeAttribute('data-taken-by');
-				if (!loanable) card.setAttribute('aria-disabled', String(card.classList.contains('locked')));
-				continue;
-			}
-			card.dataset.takenBy = p.name;
-			card.setAttribute('aria-disabled', 'true');
-			taken.append(heroMark(p.hero, p.color), el('span', 'hero-taken-name', p.name));
-			taken.title = `Занят: ${p.name}`;
+			card.setAttribute('aria-disabled', String(!!p || locked));
+			loan.hidden = !loanable;
+			lock.hidden = !locked;
+			taken.hidden = !p && !own;
+			holder.textContent = p?.name ?? (own ? 'Вы' : '');
+			card.style.setProperty('--seat-color', (own ? mine : p)?.color ?? '');
+			if (p) card.dataset.takenBy = p.name;
+			else card.removeAttribute('data-taken-by');
+
+			const name = HEROES[id].name;
+			const status = p ? 'Занят: ' + p.name : own ? 'Вы' : '';
+			const rule = loanable ? 'На одну ночь' : locked && UNLOCKS[id] ? 'Закрыт: ' + UNLOCKS[id].text.toLowerCase() : '';
+			card.title = [name, status, rule].filter(Boolean).join(' · ');
+			if (p || loanable) card.setAttribute('aria-label', card.title);
+			else card.removeAttribute('aria-label');
+		}
+		const heading = $('lobby-hero-title');
+		const title = canSwitch ? 'Выбери героя' : 'Твой герой';
+		if (heading && heading.textContent !== title) heading.textContent = title;
+		const hint = $('lobby-hero-hint');
+		if (hint) {
+			const back = mine?.loan && ownFree.length ? HEROES[ownFree[0]].name : '';
+			let text = back ? `Герой «${back}» снова доступен` : '';
+			if (this.loanOpen) text = canSwitch ? 'Твои герои заняты. Свободных можно взять на одну ночь' : 'На одну ночь';
+			if (hint.textContent !== text) hint.textContent = text;
+			hint.hidden = !text;
 		}
 	}
 
@@ -602,6 +618,40 @@ export class UI {
 
 	heroLoanable(id) {
 		return !!this.heroCards.get(id)?.card.classList.contains('loanable');
+	}
+
+	// #608. Only an explicit choice or readiness confirmed by the room folds the list.
+	clearHeroRequests() {
+		this.requestedHero = null;
+		this.requestedReady = false;
+	}
+
+	setHeroRowOpen(open, focus = false) {
+		const choices = $('lobby-hero-choices');
+		const change = $('lobby-hero-change');
+		const moveFocus = focus || (!open && choices.contains(document.activeElement));
+		choices.hidden = !open;
+		$('lobby-hero-summary').hidden = open;
+		change.setAttribute('aria-expanded', String(open));
+		if (moveFocus) {
+			const target = open ? this.heroCards.get(this.heroSel.id).card : change;
+			target.focus({ preventScroll: true });
+		}
+	}
+
+	syncHeroRow(code, mine) {
+		if (!mine || mine.role === 'director') {
+			this.heroRoom = null;
+			return;
+		}
+		if (this.heroRoom !== code) {
+			this.heroRoom = code;
+			this.clearHeroRequests();
+			this.setHeroRowOpen(true);
+		} else if (this.requestedHero === mine.hero || (this.requestedReady && mine.ready)) {
+			this.clearHeroRequests();
+			this.setHeroRowOpen(false);
+		}
 	}
 
 	selectHero(id, color) {
@@ -617,6 +667,15 @@ export class UI {
 			if (url) img.src = url;
 			else drawHeroPreview(cv, hid, c);
 		}
+		const portrait = $('lobby-hero-portrait');
+		const fallback = $('lobby-hero-preview');
+		const url = live && sprites.portrait(id, color);
+		portrait.hidden = !url;
+		fallback.hidden = !!url;
+		if (url) portrait.src = url;
+		else drawHeroPreview(fallback, id, color);
+		$('lobby-hero-name').textContent = HEROES[id].name;
+		$('lobby-hero-summary').style.setProperty('--seat-color', color);
 		this.animateSelected();
 	}
 
@@ -734,6 +793,7 @@ export class UI {
 			}
 		}
 		this.setTaken(players, me);
+		this.syncHeroRow(lobby.code, mine);
 		const isHost = lobby.host === me;
 		this.renderConditions(lobby, isHost, horde);
 		this.renderRuleset(horde, isHost && lobby.startsAt == null, lobby.bossSchedule);

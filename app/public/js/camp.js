@@ -605,7 +605,11 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 		},
 		get selected() { return selected ?? me; },
 		// The note with a rule next to an element of the lobby (a closed or taken hero in the row, main.js).
-		rule(anchor, lines) { showRule(anchor, lines); },
+		rule(anchor, lines) {
+			// A hero can be both taken and locked. Enter still explains the unlock, plus the full holder name.
+			const holder = anchor.dataset.takenBy;
+			showRule(anchor, holder && anchor.classList.contains('locked') ? [...lines, 'Занят: ' + holder] : lines);
+		},
 	};
 	sprites.whenReady(() => { if (last) draw(); });
 	sprites.heroListeners.add(() => { if (last && !root.hidden) draw(); });

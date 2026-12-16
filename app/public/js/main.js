@@ -1055,8 +1055,37 @@ ui.onHero = (id) => {
 		return;
 	}
 	// No optimistic switch: the server's lobby says whose the hero is (two players may press at once).
+	if (id === state.hero) {
+		// Accept the room's existing pick locally, unless another choice is still in flight.
+		if (!ui.requestedHero && !ui.requestedReady && state.lobby?.players.some(p => p.pid === state.me && p.hero === id)) {
+			ui.setHeroRowOpen(false);
+		}
+		return;
+	}
+	if (net.connected) ui.requestedHero = id;
 	net.send({ t: 'hero', hero: id });
 };
+$('lobby-ready').addEventListener('click', () => {
+	ui.requestedReady = net.connected && !state.myReady;
+});
+net.on('err', ({ msg }) => {
+	// The protocol has no request ID. Only the two refusals from Room.handle('hero')
+	// cancel the pending pick. A role error can arrive before either lobby confirmation.
+	const hero = HEROES[ui.requestedHero];
+	if (hero && (msg === 'Этот герой ещё не открыт' || msg?.startsWith(`${hero.name} уже в отряде: его взял `))) {
+		ui.requestedHero = null;
+	}
+});
+net.on('status', ({ connected }) => { if (!connected) ui.clearHeroRequests(); });
+$('lobby-hero-change').addEventListener('click', () => ui.setHeroRowOpen(true, true));
+// Check overlays before their own Escape handlers dismiss them.
+document.addEventListener('keydown', (e) => {
+	if (e.key !== 'Escape' || e.repeat || e.defaultPrevented || ui.screen !== 'lobby') return;
+	if ($('lobby-hero-box').hidden || $('lobby-hero-choices').hidden || chat.isOpen() || !$('snd-panel').hidden) return;
+	if (document.querySelector('dialog[open], .camp-rule:not([hidden]), #camp-pick:not([hidden]), #lobby-settings[open]')) return;
+	if (document.querySelector('.camp-flyout:not([hidden]), [role="menu"]:not([hidden])')) return;
+	ui.setHeroRowOpen(false, true);
+}, true);
 ui.onMode = (id) => net.send({ t: 'mode', mode: id });
 ui.onMap = (id) => net.send({ t: 'map', map: id });
 $('lobby-daily').addEventListener('change', (event) => net.send({ t: 'daily', enabled: event.target.checked }));
