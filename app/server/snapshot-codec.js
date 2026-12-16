@@ -100,8 +100,12 @@ function flatten(value, nested, stride) {
 }
 
 // Delta of one channel against `prev` (flat, width w). Returns {rec, next}; rec is null when nothing changed.
-// Channel configs have different shapes. Read the offsets once, outside the hot row loop.
 export function encodeChannel(prev, cur, w, { x, y }, tmMilli) {
+	// #546: keep differently shaped channel configs out of the function V8 optimizes for the row loops.
+	return encodeRows(prev, cur, w, x, y, tmMilli);
+}
+
+function encodeRows(prev, cur, w, x, y, tmMilli) {
 	const curAt = new Map();
 	for (let o = 0; o < cur.length; o += w) curAt.set(cur[o], o);
 	const kept = new Set();
