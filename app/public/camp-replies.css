@@ -1,0 +1,54 @@
+/* #614. Use the speaking player's own two-line nameplate space, including on a full bench. */
+@media (min-width: 1280px) and (min-height: 720px) {
+	#screen-lobby.camp .camp-seat:has(> .camp-note) .camp-plate { visibility: hidden; }
+	#screen-lobby.camp .camp-seat > .camp-note {
+		left: var(--gx);
+		top: 136px;
+		transform: translateX(-50%);
+		width: 184px;
+		padding: 2px 4px;
+		border: 2px solid var(--wood-edge);
+		background: var(--window);
+		color: var(--ash);
+		box-shadow: 0 2px var(--outline);
+		font: 14px/18px var(--font);
+		text-align: center;
+		pointer-events: none;
+	}
+	#screen-lobby.camp .camp-note::before {
+		content: '';
+		position: absolute;
+		bottom: 100%;
+		left: calc(50% - 5px);
+		border: 5px solid transparent;
+		border-bottom-color: var(--wood-edge);
+	}
+	#screen-lobby.camp .camp-note > * {
+		display: block;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	#screen-lobby.camp .camp-note .camp-name {
+		color: var(--wax);
+		font: 700 17px/18px var(--camp-font);
+	}
+
+	/* A separate floating panel keeps the toggle at the bottom left and the entire hero row clickable.
+	   It occupies just the large portrait, between the toolbar and the equipment shelf. */
+	#screen-lobby:not([hidden]) ~ #chat .chat-panel {
+		position: fixed;
+		left: calc(50% + 212px);
+		top: max(76px, 50dvh - 300px);
+		width: 376px;
+		height: min(300px, 40dvh);
+		border-radius: 0;
+		border: 2px solid #6b4e35;
+		background: #141a16;
+		color: #efe3cc;
+	}
+	#screen-lobby:not([hidden]) ~ #chat .chat-head {
+		color: #ffe0a8;
+		font: 700 18px/1 'Alegreya SC', Georgia, serif;
+	}
+}

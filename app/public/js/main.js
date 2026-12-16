@@ -59,6 +59,8 @@ const chat = setupChat({ net, decorate: (name, wear) => decorateName(name, wear)
 // #144: run messages also pop as bubbles over the author's hero (the panel keeps the history).
 net.on('chat', (msg) => { chat.receive(msg); chatBubbles.receive(msg); if (ui.screen === 'lobby') camp.chat(msg); });
 net.on('chat-err', (msg) => chat.error(msg));
+// In the lobby the chat, menu and sign picker share the portrait area. Keep drafts when switching.
+$('camp-menu')?.addEventListener('click', () => chat.close());
 const game = new Game(net);
 const canvas = $('game');
 const renderer = new Renderer(canvas);
@@ -161,6 +163,7 @@ const camp = setupCamp({ onShop: id => shop.open(id ? 'shelf' : 'counter', id), 
 function togglePick(anchor) {
 	const pick = $('camp-pick');
 	if (!pick.hidden) return closePick(true);
+	chat.close();
 	pick.hidden = false;
 	anchor?.setAttribute('aria-expanded', 'true');
 	pick.scrollTop = 0;
@@ -429,6 +432,7 @@ net.on('start', (msg) => {
 	const invitedElsewhere = state.urlRoom && state.urlRoom !== state.resumeRoom;
 	state.urlRoom = '';
 	clearTimeout(overTimer);
+	camp.clearChat();
 	if (ui.screen !== 'game') chat.close(); // the run starts with the field free; history stays
 	game.begin(msg);
 	ui.clearMidnight();

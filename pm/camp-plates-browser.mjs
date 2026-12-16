@@ -40,13 +40,8 @@ try {
 					text.selectNodeContents(title);
 					const bounds = text.getBoundingClientRect();
 					check(title.scrollWidth <= title.clientWidth && bounds.bottom <= plate.bottom, 'title clipped');
-					const torch = seat.querySelector('.camp-torch');
-					if (torch.classList.contains('on')) {
-						const box = torch.getBoundingClientRect();
-						check(box.width > 0 && plates.every(other =>
-							box.bottom < other.top || box.top > other.bottom || box.left > other.right || box.right < other.left
-						), 'ready indicator');
-					}
+					const marked = getComputedStyle(name, '::before').content.includes('✓');
+					check(marked === !!(Number(seat.dataset.campSeat) % 2), 'ready indicator');
 					const long = seat.dataset.pid === '8';
 					check((name.scrollWidth > name.clientWidth) === long, 'name overflow');
 					if (long) check(getComputedStyle(name).textOverflow === 'ellipsis', 'long name');
@@ -61,7 +56,27 @@ try {
 		return errors;
 	});
 	assert.deepEqual(failures.slice(0, 5), []);
-	console.log('Camp name plates, shop icons and all titles OK');
+	// #614. A ready player speaks on their own plate, then their name and title return together.
+	const seat = page.locator('.camp-seat[data-pid="8"]');
+	const plate = seat.locator('.camp-plate');
+	const original = await plate.innerText();
+	const text = 'Давайте откроем вместе';
+	await seat.evaluate((element, text) => {
+		const { pid, name } = element.dataset;
+		window.__nh.net.emit('chat', { t: 'chat', code: 'TEST', m: { id: 1, pid: Number(pid), name, text } });
+	}, text);
+	const note = seat.locator('.camp-note');
+	await note.waitFor({ state: 'visible' });
+	assert.equal(await plate.isVisible(), false);
+	assert.equal(await note.locator('.camp-name').textContent(), await seat.getAttribute('data-name'));
+	assert.match(await note.locator('.camp-name').evaluate(n => getComputedStyle(n, '::before').content), /✓/);
+	assert.equal(await note.locator('span').textContent(), text);
+	assert.equal(await note.locator('span').evaluate(n => n.scrollWidth <= n.clientWidth), true, 'medium reply clipped');
+	await note.waitFor({ state: 'detached', timeout: 10000 });
+	assert.equal(await plate.isVisible(), true);
+	assert.equal(await plate.innerText(), original);
+	assert.match(await plate.locator('.camp-name').evaluate(n => getComputedStyle(n, '::before').content), /✓/);
+	console.log('Camp name plates, shop icons, all titles and ready checks during and after a reply OK');
 } finally {
 	await browser.close();
 }

@@ -1,6 +1,6 @@
 // #453 «Ночной лагерь»: the lobby as a camp. Eight places around the fire (the server's `seat`), a closeup of one player
-// with every thing they wear on a shelf of five sockets, the room's conditions as icons, «В ночь N/8», the last chat line
-// as a note at its author. No explanation on screen (DESIGN.md «Интерфейс без пояснений»): words live in title and
+// with every thing they wear on a shelf of five sockets, the room's conditions as icons, «В ночь N/8», live chat notes
+// at their authors. No explanation on screen (DESIGN.md «Интерфейс без пояснений»): words live in title and
 // aria-label. Heroes, hats and signs are the atlas sprites; plates, the closeup and «В ночь» are Codex's 9-slices
 // (camp-art.js); sitting poses of #452 come by key and replace the standing ones without code.
 import { HEROES, MODES } from '/shared/content.js';
@@ -17,7 +17,7 @@ import { sprites, blit } from './sprites.js';
 import { artwork, gem, plateArt, accent } from './ogranka.js';
 import { facetName } from '/shared/ogranka.js';
 import { shopIcon } from './shop.js';
-import { bubbleLife, bubbleText } from './chat-bubbles.js';
+import { campReplies } from './camp-replies.js';
 
 const HORDE = 'horde';
 const ARRIVE_MS = 900;
@@ -152,7 +152,7 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 	const seatsBox = $('camp-seats');
 	const closeup = $('camp-closeup');
 	const conds = $('camp-conds');
-	if (!root || !scene || !seatsBox || !closeup) return { render() {}, chat() {}, reset() {} };
+	if (!root || !scene || !seatsBox || !closeup) return { render() {}, chat() {}, clearChat() {}, reset() {} };
 	const phone = win.matchMedia?.('(max-width: 560px), (max-height: 500px)');
 	const reduced = win.matchMedia?.('(prefers-reduced-motion: reduce)');
 	let sit = new Map();
@@ -185,10 +185,7 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 		seatNodes.push(n);
 	}
 	seatsBox.replaceChildren(...seatNodes);
-	const note = mk(doc, 'p', 'camp-note');
-	note.hidden = true;
-	note.setAttribute('aria-hidden', 'true');
-	scene.append(note);
+	const replies = campReplies(doc, win, seatNodes);
 
 	// The closeup's fixed parts.
 	closeup.replaceChildren();
@@ -560,6 +557,7 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 			setFocus(false);
 		}
 		table.forEach((p, i) => drawSeat(seatNodes[i], p, p && fresh.has(p.pid)));
+		replies.sync(last.code);
 		const pick = selected ?? me;
 		drawCloseup(table.find((p) => p?.pid === pick) ?? table.find((p) => p?.pid === me) ?? null);
 		drawConds();
@@ -580,27 +578,15 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 			me = myPid;
 			draw();
 		},
-		// The last chat line of the room as a paper note at its author's place; it fades like the bubbles of the run.
 		chat(msg) {
-			const m = msg?.m;
-			if (!m || Array.isArray(msg.log) || typeof m.text !== 'string' || !m.text.trim() || root.hidden || !last) return;
-			const at = seatTable(last.players).findIndex((p) => p?.pid === m.pid);
-			if (at < 0) return;
-			const text = bubbleText(m.text.trim());
-			note.textContent = text;
-			note.hidden = false;
-			note.style.setProperty('--x', `${SEAT_SPOTS[at][0]}px`);
-			note.style.setProperty('--y', `${SEAT_SPOTS[at][1]}px`);
-			note.dataset.seat = String(at);
-			note.title = `${m.name ?? ''}: ${text}`;
-			win.clearTimeout(api.noteTimer);
-			api.noteTimer = win.setTimeout(() => { note.hidden = true; }, Math.max(4000, bubbleLife(text, false) * 1000));
+			if (last && !root.hidden) replies.receive(msg);
 		},
+		clearChat: replies.clear,
 		reset() {
 			last = null;
 			known = null;
 			selected = null;
-			note.hidden = true;
+			replies.clear();
 			setFocus(false);
 		},
 		get selected() { return selected ?? me; },
