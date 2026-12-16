@@ -2495,6 +2495,12 @@ export class Room {
 
 	// --- #9: joining a running co-op run ---
 
+	// A solo return is safe unless a partner left during an announced strike.
+	// Count members, including late arrivals still choosing their upgrades.
+	requiresGuardProtocol() {
+		return this.state === 'play' && !this.daily && !!this.finPlan && (this.members.size >= 2 || !!this.fin?.guards);
+	}
+
 	// Why `pid` (with portal user `uid`) cannot join this running room now, or null.
 	lateJoinError(pid, uid) {
 		if (this.state === 'over') return 'Забег уже закончился — дождитесь новой игры в лобби';
@@ -2504,6 +2510,7 @@ export class Room {
 		if (this.daily) return 'В испытание дня нельзя войти после старта';
 		if (!isCompatible(pid)) return 'Игра обновилась — обновите страницу (F5), чтобы войти в забег';
 		if (!this.lateJoin) return LATE_JOIN_OFF;
+		if (this.finPlan && [...this.members.keys()].some(id => !isCompatible(id))) return 'Перед совместным забегом всем игрокам нужно обновить страницу';
 		if (this.members.size >= this.maxMembers) return 'Комната заполнена';
 		if (this.departed.has(lateKey(pid, uid))) return 'В этот забег вернуться нельзя';
 		if (uid != null && [...this.members.values()].some((m) => m.uid != null && String(m.uid) === String(uid))) return 'Вы уже участвуете в этом забеге';

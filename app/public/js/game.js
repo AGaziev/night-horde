@@ -1025,8 +1025,10 @@ export class Game {
 		this.teleTm = this.teleClock();
 		const g = this.guard;
 		if (g) {
-			g.tick = Math.max(g.tick, g.base + Math.floor((performance.now() - g.at) * TICK_HZ / 1000));
-			if (g.tick >= 45) this.guard = null;
+			// Interpolate poses, but only the server can end danger or clear the pair.
+			const limit = g.base < 36 ? 35 : 44;
+			const elapsed = Math.floor((performance.now() - g.at) * TICK_HZ / 1000);
+			g.tick = Math.max(g.tick, Math.min(limit, g.base + elapsed));
 		}
 		this.applyEffects();
 		this.advanceShots();

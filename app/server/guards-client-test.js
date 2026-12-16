@@ -64,13 +64,33 @@ for (const drop of [false, true]) {
 	assert.equal(game.guard.tick, 7);
 	assert.equal(game.guard.ep, l.ep);
 	assert.equal(game.guard.r, 60);
-	for (let i = 0; i < 10; i++) advance();
+	for (let i = 0; i < 9; i++) advance();
+	assert.equal(game.guard.tick, 34);
+	// Server stalls with two ticks to go. Even half a second later the
+	// renderer must still see the warning (tick < 36), with no replay.
+	const before = cues.slice();
+	game.guard.at -= 500;
+	game.update(1 / 60);
+	assert.equal(game.guard?.tick, 35);
+	r.needKey.add(1);
+	r.snapshot();
+	receive(wire);
+	assert.equal(game.guard.tick, 35);
+	assert.deepEqual(cues, before);
+	advance();
 	assert.equal(game.guard.tick, 37);
 	receive(first);
 	receive(key);
 	assert.equal(game.guard.tick, 37);
 	assert.deepEqual(cues, drop ? ['shut'] : ['guards', 'shut']);
-	for (let i = 0; i < 3; i++) advance();
+	game.guard.at -= 500;
+	game.update(1 / 60);
+	assert.equal(game.guard?.tick, 44);
+	advance();
+	assert.equal(game.guard.tick, 44);
+	assert.deepEqual(cues, drop ? ['shut'] : ['guards', 'shut']);
+	advance();
+	advance();
 	assert.equal(game.guard, null);
 	receive(key);
 	assert.equal(game.guard, null);

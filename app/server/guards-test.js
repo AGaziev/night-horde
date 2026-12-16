@@ -143,4 +143,29 @@ for (const cancel of [s => s.r.lordPhase(s.l, 3), s => s.l.dead = true, s => s.l
 	assert.equal(g.hp[0][0], 2);
 	assert.equal(r.runLog.fin.taken.adds, 0);
 }
+{
+	// A tab from v67 can still play alone. A current latecomer must not
+	// silently turn that run into one with an invisible threat.
+	const r = new Room('SOLO', () => {});
+	r.addPlayer(1, 'A', 'smith');
+	clientProto.set(1, PROTO - 1);
+	try {
+		r.start();
+		assert.equal(r.state, 'play');
+		assert.match(r.lateJoinError(2, null), /обновить/);
+		assert.equal(r.requiresGuardProtocol(), false);
+	} finally { clientProto.delete(1); }
+	assert.equal(r.lateJoinError(2, null), null);
+}
+for (const announced of [false, true]) {
+	const { r, start, ticks } = scene();
+	assert.equal(r.requiresGuardProtocol(), true);
+	if (announced) start();
+	r.removePlayer(2);
+	assert.equal(r.requiresGuardProtocol(), announced);
+	if (!announced) start();
+	assert.equal(!!r.snapshot().gd, announced);
+	ticks(45);
+	assert.equal(r.requiresGuardProtocol(), false);
+}
 console.log('Створ: timing, exits, fallback, cancellation and old page OK');
