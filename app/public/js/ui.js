@@ -1844,6 +1844,7 @@ export class UI {
 
 		this.set('hud-kills', 'text', String(snap.k));
 		const row = snap.pMap.get(game.me);
+		const watch = game.canSpectate();
 		const support = snap.support?.find(([pid]) => pid === game.me);
 		const parts = support ? [[support[5], 'Метки союзникам'], [support[2], 'Лечение'], [support[3], 'Блок'], [support[4], 'Контроль, с']].filter(([n])=>n>0).map(([n,label])=>`${label}: ${Math.round(n).toLocaleString('ru-RU')}`) : [];
 		this.set('hud-support', 'hidden', !parts.length);
@@ -1860,7 +1861,6 @@ export class UI {
 			this.set('hud-down', 'hidden', row[P.st] !== 1);
 			this.syncOfferDowned(row[P.st] === 1, game.offer?.pending | 0);
 			this.updateDownText(game.beingRevived);
-			const watch = game.canSpectate();
 			this.set('hud-spectate', 'hidden', !watch);
 			this.set('spectate-name', 'text', !watch ? '' : game.spectate === null ? 'Смотреть за союзником' : 'Смотрим: ' + game.meta(game.spectate).name);
 			this.set('spectate-self', 'hidden', !watch || game.spectate === null);
@@ -1945,8 +1945,9 @@ export class UI {
 		if (!(game.syn > 0) && this.hudTip?.btn.id === 'hud-syn') this.closeHudTip();
 		if (game.syn > 0) this.set('hud-syn', 'text', `Слаженность +${game.syn}%`);
 
-		// Allies.
-		const allies = [];
+		// Switching the camera can change the current ally without a new snapshot.
+		const watchedPid = watch ? game.spectate : null;
+		const allies = [watchedPid];
 		for (const r of snap.p) {
 			if (r[P.pid] === game.me) continue;
 			const m = game.meta(r[P.pid]);
@@ -1963,7 +1964,13 @@ export class UI {
 				const down = r[P.st] === 1;
 				const li = el('li', down ? 'down' : '');
 				li.appendChild(heroMark(m.hero, m.color));
-				li.appendChild(el('span', 'nm', (down ? '✝ ' : '') + m.name));
+				const name = el('span', 'nm', (down ? '✝ ' : '') + m.name);
+				if (!down && watchedPid !== null && r[P.pid] === watchedPid) {
+					li.setAttribute('aria-current', 'true');
+					li.setAttribute('aria-label', m.name + ', камера на союзнике');
+					name.setAttribute('aria-hidden', 'true');
+				}
+				li.appendChild(name);
 				const bar = el('div', 'bar');
 				const fill = el('i');
 				fill.style.width = `${down ? 0 : Math.max(0, Math.min(100, (r[P.hp] / (r[P.maxHp] || 1)) * 100))}%`;
