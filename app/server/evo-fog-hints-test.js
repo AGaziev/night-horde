@@ -53,7 +53,7 @@ let card;
 	assert.ok(card.players[0].fused.some(([, name, kind]) => kind === 'evo' && name === EVOS.swarm.name), 'the evolution is on the card');
 }
 
-// --- 3. the results screen: «★ Эволюции за забег» per hero, «Опыт из тумана» under the events ---
+// --- 3. the results screen: «★ Эволюции за забег» per hero, fog drops under the events ---
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'evo-fog-'));
 const oldDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
 const oldObserver = Object.getOwnPropertyDescriptor(globalThis, 'ResizeObserver');
@@ -82,9 +82,9 @@ try {
 	// No chart: the canvas needs a real window.
 	const text = (c) => { const root = new Node(); renderResults(root, { ...c, players: c.players.map((p) => ({ ...p, dpm: [] })) }, 1); return root.textContent; };
 	const shown = text(card);
-	assert.match(shown, new RegExp(`Опыт из тумана: ${card.fogXp.toLocaleString('ru-RU').replace(/\s/g, '\\s')} — враги, убитые в круге тумана, дают опыт ×2`), 'fog xp under the events');
-	assert.match(text({ ...card, events: [[FOG.name, 200, FOG.done[0], null]], fogXp: 0 }), /Опыт из тумана: 0 — /, 'a fog without kills inside: 0');
-	assert.doesNotMatch(text({ ...card, events: [], fogXp: 0 }), /Опыт из тумана/, 'no fog this run — no line');
+	assert.match(shown, new RegExp(`В круге выпало ${card.fogXp.toLocaleString('ru-RU').replace(/\s/g, '\\s')} опыта · ×2 уже учтено`), 'fog xp under the events');
+	assert.match(text({ ...card, events: [[FOG.name, 200, FOG.done[0], null]], fogXp: 0 }), /В круге выпало 0 опыта · ×2 уже учтено/, 'a fog without kills inside: 0');
+	assert.doesNotMatch(text({ ...card, events: [], fogXp: 0 }), /В круге выпало|Опыт из тумана/, 'no fog this run — no line');
 	assert.match(shown, /★ Эволюции за забег: «Рой светляков»/, 'the hero tab names the evolution');
 	assert.match(text({ ...card, players: card.players.map((p) => ({ ...p, fused: [] })) }),
 		/★ Эволюций за забег не было: оружие 5 ур\. \+ его артефакт дают эволюцию\./, 'no evolution: how one is made');
@@ -97,7 +97,7 @@ try {
 // --- 4. HUD wiring: the evolution line under the slots, the fog pill with its second line ---
 const html = read('../public/index.html'), ui = read('../public/js/ui.js'), css = read('../public/style.css').replace(/\/\*[\s\S]*?\*\//g, '');
 assert.ok(html.indexOf('id="hud-evo"') > html.indexOf('id="hud-weapons"') && html.indexOf('id="hud-evo"') < html.indexOf('id="hud-embers"'), '#hud-evo in the left column under the slots');
-assert.match(ui, /ev\.def\.id === 'fog' \? `убийства в круге: опыт ×\$\{ev\.def\.xpMul\}`/, 'fog pill: what the fog gives, from xpMul');
+assert.match(ui, /ev\.def\.id === 'fog' \? `Враг погиб в\sкруге → опыт\s×\$\{ev\.def\.xpMul\}`/, 'fog pill: what the fog gives, from xpMul');
 assert.match(ui, /el\('span', 'hud-event-why', evWhy\)/);
 assert.match(ui, /`★ «\$\{evos\[0\]\.name\}»: \$\{evos\[0\]\.hud\}`/, 'one evolution: name and what it does');
 assert.match(ui, /`★ Эволюции: \$\{evos\.map/, 'several: their names');

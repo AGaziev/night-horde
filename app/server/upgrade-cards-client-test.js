@@ -154,7 +154,7 @@ test('#234: the evolution teaser names the result; the evolution card says the a
 		assert.equal(i, 0, 'the evolution is offered first');
 		ui.showOffer(lvl);
 		const card = box.children[i].children[0];
-		assert.ok(linesOf(card, 'card-hint').includes('«Эхо» остаётся, бонусы работают'), text(card));
+		assert.match(text(card), /Рой светляков\s+вместо Искры\s+Искры дробятся при попадании\s+Эхо и бонусы остаются/);
 		assert.ok(linesOf(card, 'card-warn').includes('⚠ оружие не сможет войти в связку'), 'the old warning stays');
 		r.handle(1, { t: 'pick', i, offerEpoch: h.offerEpoch });
 		assert.deepEqual([...h.weapons.keys()], ['whip', 'swarm'], 'the evolution takes the weapon slot');
