@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { Room } from './game.js';
 import { requestDash, mobilitySnapshot } from './mobility.js';
-import { TICK_HZ, DUOS, DUO_IDS, DUO_BY_PAIR, duoKey, duoPulls, ST, poleArcs } from '../public/shared/content.js';
+import { TICK_HZ, SNAPSHOT_HZ, ENEMIES, enemyHpScale, DUOS, DUO_IDS, DUO_BY_PAIR, duoKey, duoPulls, ST, poleArcs } from '../public/shared/content.js';
 import { DASH } from '../public/shared/mobility.js';
 
 const dt = 1 / TICK_HZ;
@@ -203,6 +203,106 @@ for (const b of [ST.stun, ST.statue, ST.hooked]) assert.ok(b > 65536, 'new bits 
 		assert.equal(touched, 0, 'no brute is brought to the hero within 3 s');
 		assert.equal(h.hp, 110);
 	}
+}
+
+// #318: time the shot with an uninterrupted Room, then change only the control around that tick.
+{
+	const { windup } = ENEMIES.sniper, castTick = 6;
+	function volley({ cast, rootUntil, cancelAt } = {}) {
+		const { r, h } = room();
+		r.time = 600;
+		h.verb.off = true;
+		const e = r.spawnEnemy('sniper', [h], enemyHpScale(r.nt, 1), [300, 0]);
+		e.shotT = 0;
+		const fans = [];
+		let hit;
+		for (let t = 0; t < 4 * TICK_HZ; t++) {
+			if (t === cast) give(h, 'nighthunter');
+			if (cancelAt !== undefined && t === cancelAt + 1) h.y = 130; // distinguish a fresh aim from a delayed first volley
+			const buf = r.fx, start = buf.length; // a snapshot can replace r.fx
+			r.tick(dt);
+			const fx = buf.slice(start);
+			assert.ok(!e.dead && e.hp > 0 && !e.elite && r.enemies.length === 1);
+			const lanes = fx.filter(ev => ev[0] === 'bline');
+			if (lanes.length) {
+				assert.equal(lanes.length, 5);
+				assert.equal(new Set(lanes.map(l => l.slice(3, 5).join())).size, 5, 'five distinct directions');
+				assert.ok(e.rootT <= r.time, 'free to aim again');
+				fans.push({ t, lanes });
+			}
+			if (t === 0) assert.equal(fans.length, 1);
+			if (t === castTick && rootUntil !== undefined) {
+				r.root(e, rootUntil - r.time, h);
+				assert.equal(e.rootT, rootUntil);
+			}
+			if (t === cast) {
+				assert.ok(e.windT > 0 && fx.some(ev => ev[0] === 'hook' && ev[2] === e.id));
+				h.weapons.get('nighthunter').t = Infinity; // isolate one throw
+			}
+			if (hit === undefined && e.hookedT > r.time) {
+				hit = t;
+				if (cancelAt !== undefined) {
+					assert.ok(e.windT > 0);
+					assert.ok(fx.some(ev => ev[0] === 'snap') && e.rootT > r.time);
+					assert.ok(!e.chain);
+					assert.deepEqual([e.x, e.y], [300, 0]);
+				} else {
+					// moveEnemies released the volley before updateTimers resolved the hook this tick.
+					assert.ok(e.windT === 0 && e.chain, 'the sniper can be dragged after firing');
+				}
+			}
+			if (t === cancelAt) {
+				assert.ok(e.rootT > r.time && !e.chain && e.x === 300 && e.y === 0);
+				assert.equal(e.windT, 0, 'the first windup ends under roots');
+			}
+			const shots = r.hostile.filter(s => s.from === 'sniper:shot');
+			const orbs = fx.filter(ev => ev[0] === 'eorb');
+			assert.deepEqual(shots.map(s => s.id), orbs.map(o => o[1]));
+			if (!shots.length) continue;
+			// This is the first tick with any shots. A shot on release or before the new fan fails here.
+			assert.equal(fans.length, cancelAt === undefined ? 1 : 2);
+			const fan = fans.at(-1);
+			assert.ok(Math.abs((t - fan.t) * dt - windup) <= dt + 1e-8, 'full windup');
+			assert.equal(shots.length, 5);
+			for (const [i, s] of shots.entries()) {
+				const [, x, y, x2, y2] = fan.lanes[i];
+				assert.deepEqual([Math.round(s.x), Math.round(s.y)], [x, y]);
+				assert.deepEqual(orbs[i].slice(2, 6), [x, y, Math.round(s.vx), Math.round(s.vy)]);
+				assert.ok(Math.abs(s.x + s.vx * s.life - x2) <= 1 && Math.abs(s.y + s.vy * s.life - y2) <= 1);
+			}
+			const ids = new Set(shots.map(s => s.id));
+			assert.equal(ids.size, 5);
+			const time = r.time;
+			if (hit === t) {
+				const origin = new Map(shots.map(s => [s.id, s.x]));
+				r.tick(dt);
+				const flying = r.hostile.filter(s => s.from === 'sniper:shot');
+				assert.deepEqual(new Set(flying.map(s => s.id)), ids);
+				assert.ok(flying.every(s => s.x < origin.get(s.id)), 'all five continue towards the hero');
+			}
+			return { t, time, fans, hit, release: e.rootT };
+		}
+		assert.fail('no volley after release');
+	}
+
+	const { t: T, time } = volley();
+	const early = volley({ cast: castTick, cancelAt: T });
+	assert.ok(early.hit > castTick && early.hit < T);
+	const flight = early.hit - castTick;
+	const last = volley({ cast: T - 1 - flight, cancelAt: T });
+	assert.equal(last.hit, T - 1);
+	for (const scene of [early, last, volley({ rootUntil: time + dt, cancelAt: T })]) {
+		const [first, next] = scene.fans;
+		assert.ok(scene.release > time);
+		assert.ok((next.t - T) * dt >= 1 / SNAPSHOT_HZ, 'leave at least one snapshot between fans');
+		assert.notDeepEqual(next.lanes, first.lanes);
+	}
+	const expired = volley({ rootUntil: time });
+	assert.equal(expired.release, time);
+	assert.equal(expired.t, T);
+	const late = volley({ cast: T - flight });
+	assert.equal(late.hit, T);
+	assert.equal(late.t, T);
 }
 
 // --- «Ледяная крепость»: blades turn ghouls into statues; own blades skip them; statues block; elites only slow; thaw ---
