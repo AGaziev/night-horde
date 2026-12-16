@@ -46,8 +46,9 @@ export function setupCircle({ net, shop, sound = null, me = () => null, getName 
 		// The rules are behind «?» next to the title (index.html #circle-rules): the fire, the bundles and the buttons say
 		// the rest (DESIGN.md «Интерфейс без пояснений»).
 		const hint = $('circle-hint');
-		hint.textContent = '';
-		hint.hidden = true;
+		const vow = shop.vowInfo?.();
+		hint.textContent = vow ? 'Зарок · ' + vow.name + ' · ' + vow.condition : '';
+		hint.hidden = !vow;
 	}
 
 	// The opening: every bundle of the circle with its owner's name. The scene plays once per circle; the server hands
@@ -59,7 +60,7 @@ export function setupCircle({ net, shop, sound = null, me = () => null, getName 
 		const pid = me();
 		renderScene(scene, {
 			title: `Круг у костра (${c.bundles.length})`,
-			bundles: c.bundles.map((b) => ({ name: b.name, content: b.content, mine: b.pid === pid })),
+			bundles: c.bundles.map((b) => ({ name: b.name, content: b.pid === pid && st.fulfilled === c.id ? { ...b.content, fulfilled: true } : b.content, mine: b.pid === pid })),
 			getName, sound, win, doc, now, elapsed: Math.max(0, 2200 - (c.left ?? 2200)),
 			onClose: () => closeScene(scene),
 		});
@@ -76,6 +77,7 @@ export function setupCircle({ net, shop, sound = null, me = () => null, getName 
 	});
 	$('circle-open')?.addEventListener('click', () => net.send({ t: 'circle', op: 'open' }));
 
+	net.on('circleVow', msg => { st.fulfilled = msg.id; });
 	net.on('circle', (msg) => {
 		if (msg.phase === 'idle' && !msg.laid?.some(l => l.pid === me())) shop.release(me());
 		st.c = { laid: Array.isArray(msg.laid) ? msg.laid : [], phase: msg.phase, id: msg.id, left: msg.left, bundles: msg.bundles ?? [] };

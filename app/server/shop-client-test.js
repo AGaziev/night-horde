@@ -79,7 +79,7 @@ async function load() {
 
 const memStore = (init = {}) => { const m = new Map(Object.entries(init)); return { m, get: (k) => m.get(k) ?? null, set: (k, v) => m.set(k, String(v)) }; };
 const fakeTimers = () => { const q = []; return { q, set: (fn, ms) => { q.push({ fn, ms }); return q.length; }, clear: () => {}, run() { for (const t of q.splice(0).sort((a, b) => a.ms - b.ms)) t.fn(); } }; };
-const win = { matchMedia: () => ({ matches: false }) };
+const win = { navigator: { locks: { request: (_, commit) => { commit(); } } }, matchMedia: () => ({ matches: false }) };
 const buttonOf = (byId, id) => byId('shop-panel').find((n) => n.dataset.item === id).find((n) => n.className.includes('shop-buy'));
 const cls = (root, c) => root.find((n) => n.has?.(c));
 // A run that closes a whole board: three seals → one bundle.
@@ -457,18 +457,23 @@ test('К9, К12: подтверждаем только записанное, п�
 	const loadGuest = () => setupShop({ net: { send: m => sent.push(m) }, store, doc: setupDom().doc, win, timers: fakeTimers(), now: () => MON });
 	let shop = loadGuest();
 	const send = (op, id, facet) => shop.guestBundle({ op, id, content: { id: 's_owl', r: 'candle', facet } });
+	shop.reserve(7);
+	shop.checkReserve(7, 'a');
+	sent.length = 0;
 	const save = store.set;
 	store.set = () => false;
-	send('opened', 'a');
+	send('opened', 'a', 'copper');
 	assert.equal(shop.wallet().cases, 2);
 	assert.equal(sent.length, 0);
 	store.set = save;
 	for (let i = 0; i < 2; i++) {
-		send('opened', 'a');
+		send('opened', 'a', 'copper');
 		send('got', 'a', 'copper');
 		shop = loadGuest();
 	}
 	assert.equal(shop.wallet().cases, 1);
+	shop.reserve(7);
+	shop.checkReserve(7, 'b');
 	send('got', 'b', 'lunar');
 	send('opened', 'b');
 	assert.equal(shop.wallet().cases, 0);
@@ -520,6 +525,8 @@ test('К9: сохранённый opened завершает выдачу пос�
 	const tab = () => setupShop({ net: { send() {} }, store, doc: setupDom().doc, win, timers: fakeTimers(), now: () => clock });
 	const msg = { op: 'opened', id: 'expired', content: { id: 's_owl', r: 'candle', facet: 'copper' }, day: utcDay(clock) };
 	const a = tab();
+	a.reserve(7);
+	a.checkReserve(7, msg.id);
 	a.guestBundle(msg);
 	assert.equal(a.wallet().jr.length, 0);
 	clock += 61000;
@@ -529,4 +536,70 @@ test('К9: сохранённый opened завершает выдачу пос�
 	b.guestBundle({ ...msg, op: 'got' });
 	assert.equal(tab().wallet().jr.length, 1);
 	assert.equal(JSON.parse(store.get('nh.og')).receipts[0].got, true);
+});
+
+test('#428 К7. Конкурентный выбор, итоги, сверка и недоставка в двух вкладках', async () => {
+	const { setupShop } = await load();
+	const own = SHOP_ITEMS.map(i => i.id);
+	const owl = { id: 's_owl', facet: 'dawn' }, knife = { id: 'w_knife_feather', facet: 'blued' };
+	const store = memStore({ 'nh.og': JSON.stringify({ cases: 2, own, pity: { f: 5, s: 24 } }) });
+	const sent = [], queue = [];
+	let clock = MON;
+	const locks = { request(key, commit) { assert.equal(key, 'nh.og'); queue.push(commit); } };
+	const drain = () => { while (queue.length) queue.shift()(); };
+	const tab = () => setupShop({ net: { send: msg => sent.push(msg) }, store, doc: setupDom().doc,
+		win: { ...win, navigator: { locks } }, timers: fakeTimers(), now: () => clock });
+	const read = () => JSON.parse(store.get('nh.og'));
+	const a = tab(), b = tab();
+	a.setVow(owl);
+	b.setVow(knife);
+	const result = { runId: 'one', stats: [{ pid: 7, og: { n: 9, lines: [] } }] };
+	b.over(result, 7);
+	a.over(result, 7);
+	drain();
+	assert.deepEqual(read().vow, owl);
+	assert.equal(read().og, 9);
+	a.reserve(7);
+	a.checkReserve(7, 'check');
+	drain();
+	assert.deepEqual(sent.at(-1).w.vow, owl);
+	const opened = { op: 'opened', id: 'check', day: utcDay(clock), content: { ...owl, r: 'star', fulfilled: true } };
+	const before = read();
+	b.guestBundle({ ...opened, id: 'wrong' });
+	b.setVow(knife);
+	drain();
+	assert.deepEqual(read(), before);
+	a.guestBundle(opened);
+	drain();
+	assert.equal(read().cases, 1);
+	b.setVow(knife);
+	drain();
+	assert.deepEqual(read().vow, knife);
+	clock += 5100;
+	const c = tab();
+	drain();
+	assert.equal(read().jr.length, 1);
+	assert.ok(read().jr[0].fulfilled);
+	assert.deepEqual(read().vow, knife);
+	assert.deepEqual(read().pity, { f: 0, s: 0 });
+	const after = read();
+	c.guestBundle({ ...opened, op: 'got' });
+	a.guestBundle(opened);
+	b.guestBundle({ ...opened, op: 'got', id: 'unknown' });
+	drain();
+	assert.deepEqual(read(), after);
+});
+
+test('#428 К7. Без блокировки отказ сохраняет прежнюю цель и запас', async () => {
+	const { setupShop } = await load();
+	const raw = JSON.stringify({ own: ['s_owl'], cases: 1, vow: { id: 's_owl', facet: 'lunar' } });
+	const store = memStore({ 'nh.og': raw });
+	const { doc, byId } = setupDom();
+	const shop = setupShop({ net: { send() {} }, store, doc, win: { ...win, navigator: {} }, timers: fakeTimers(), now: () => MON });
+	shop.open('counter');
+	shop.setVow(null);
+	assert.match(byId('shop-vow').textContent, /только для чтения.*Повторить/);
+	byId('shop-panel').find(n => n.textContent === 'Вскрыть свёрток').click();
+	shop.over({ runId: 'offline', stats: [{ pid: 7, og: { n: 15, lines: [] } }] }, 7);
+	assert.equal(store.get('nh.og'), raw);
 });
