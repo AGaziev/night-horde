@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import WebSocket from 'ws';
+import { PROTO, SnapshotDecoder } from '../public/js/snapshot-codec.js';
 import { Room, Hub } from './game.js';
 import {
 	TICK_HZ, ENEMIES, WARN_MIN, EVENTS, EVENT_INDEX, enemyHpScale, bossHpScale, enemyDmgScale, modeDmgMul, modeHpMul,
@@ -163,7 +164,7 @@ console.log('leave rescale: OK');
 	assert.ok(Math.abs(fourTwoDown / four - spawnRateScale(3) / spawnRateScale(4)) < 1e-6, 'four with two down spawn like three');
 	console.log('spawn with downed: OK');
 }
-// --- 2 on the real server: a dropped player lies down, comes back to the same run (plain snapshots, protocol 10) ---
+// --- 2 on the real server: a dropped player lies down, comes back to the same run (protocol 47+, old tab cannot take over) ---
 {
 	const port = 3900 + Math.floor(Math.random() * 90);
 	const srv = spawn(process.execPath, [new URL('./server.js', import.meta.url).pathname], { env: { ...process.env, PORT: String(port), HORDE_RUNS_DIR: '/tmp/horde-v19-test' }, stdio: 'ignore' });
@@ -174,8 +175,8 @@ console.log('leave rescale: OK');
 		}
 		throw new Error('server did not start');
 	};
-	const client = (sid) => new Promise((ok) => {
-		const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?sid=${sid}&v=10`);
+	const client = (sid, version = PROTO) => new Promise((ok) => {
+		const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?sid=${sid}&v=${version}`);
 		const c = { ws, msgs: [], send: (m) => ws.send(JSON.stringify(m)), wait: async (pred, ms = 4000) => {
 			const t0 = Date.now();
 			for (;;) {
@@ -185,7 +186,11 @@ console.log('leave rescale: OK');
 				await new Promise((r) => setTimeout(r, 30));
 			}
 		} };
-		ws.on('message', (d) => c.msgs.push(JSON.parse(String(d))));
+		const decoder = new SnapshotDecoder();
+		ws.on('message', d => {
+			const msg = JSON.parse(String(d));
+			c.msgs.push(msg.t === 's' ? decoder.decode(msg) : msg);
+		});
 		ws.on('open', () => ok(c));
 	});
 	try {
@@ -198,6 +203,12 @@ console.log('leave rescale: OK');
 		await a.wait((m) => m.t === 'lobby' && m.players.length === 2);
 		a.send({ t: 'start' });
 		await b.wait((m) => m.t === 'start');
+		for (const version of [10, PROTO - 1]) {
+			const old = await client(s2.sid, version);
+			await old.wait(m => m.t === 'err' && /обновите страницу/.test(m.msg));
+			assert.ok(!old.msgs.some(m => m.t === 'start' || m.t === 's'));
+			assert.equal(b.ws.readyState, WebSocket.OPEN);
+		}
 		b.ws.close();
 		const down = await a.wait((m) => m.t === 's' && m.p.some((r) => r[0] === wb.pid && r[8] === 1));
 		assert.ok(down, 'the dropped hero lies down for the others');

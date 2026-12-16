@@ -210,6 +210,7 @@ export class Renderer {
 		this.trapHint = null;
 		const view = game.view;
 		const inGame = game.running && view.b;
+		if (this.guard && (!game.guard || !inGame)) this.guardButtons?.forEach(b => b.classList.remove('over-guard'));
 		this.guard = inGame ? game.guard : null;
 		this.game = game;
 		// Simplified effects (Issue #11): no shake, flashes, glow blur, trails or lightning halos, fewer particles.
@@ -2467,6 +2468,20 @@ export class Renderer {
 		// 2 art pixels per world unit. Register [48,48] on the axis, feet at [48,90].
 		const dx = (x - (leftA ? ax : bx)) * (1 - t) + (tick < 36 ? 30 : 20) * t;
 		const dy = (y - (leftA ? ay : by)) * (1 - t);
+		// On narrow screens the left end can sit directly behind the audio controls.
+		// Only fade the backdrop. Keep both hit targets, symbols and focus rings fixed.
+		if (typeof document !== 'undefined') {
+			this.guardButtons ??= document.querySelectorAll('#snd .snd-btn');
+			for (const b of this.guardButtons) {
+				const box = b.getBoundingClientRect(), margin = 24 * this.zoom;
+				const overlaps = sign => {
+					const px = (this.ox + (x + sign * dx) * this.k) / this.dpr;
+					const py = (this.oy + (y + sign * dy) * this.k) / this.dpr;
+					return px + margin >= box.left && px - margin <= box.right && py + margin >= box.top && py - margin <= box.bottom;
+				};
+				b.classList.toggle('over-guard', overlaps(-1) || overlaps(1));
+			}
+		}
 		blit(ctx, s, frame, x - dx, y - dy + 21, 0.5, false);
 		blit(ctx, s, frame, x + dx, y + dy + 21, 0.5, true);
 	}
