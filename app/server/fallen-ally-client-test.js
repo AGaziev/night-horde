@@ -1,0 +1,137 @@
+// #440: protect the fallen hero and keep neighbouring damage visible.
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { test } from 'node:test';
+import { ENEMY_TYPES } from '../public/shared/content.js';
+
+const hooks = registerHooks({
+	resolve(id, context, next) {
+		return next(id.startsWith('/shared/') ? new URL('../public' + id, import.meta.url).href : id, context);
+	},
+});
+const { Game, P } = await import('../public/js/game.js');
+const { Renderer } = await import('../public/js/render.js');
+hooks.deregister();
+
+const boss = ENEMY_TYPES.indexOf('boss');
+function hero(pid, x, y, down = true) {
+	return [pid, x, y, down ? 0 : 80, 100, 1, 0, 0, +down, down ? 40 : 0, 1, 0, []];
+}
+function hit(x, y, v, crit = false, t = 0) {
+	return { x, y, v, crit, mine: true, t };
+}
+
+function scene(rows) {
+	const game = new Game({});
+	game.running = true;
+	const snap = { p: rows, pMap: new Map(rows.map(row => [row[P.pid], row])) };
+	game.view = { a: snap, b: snap, t: 1, et: 1, tm: 12 };
+	for (const [pid] of rows) game.players.set(pid, { pid, name: 'P' + pid, hero: 'ranger', color: '#ffffff' });
+	const r = Object.assign(Object.create(Renderer.prototype), {
+		w: 1280, h: 720, camX: 0, camY: 0, zoom: 1, vx0: -700, vx1: 700, vy0: -420, vy1: 420,
+		tmp: {}, heroMotion: new Map(), sprites: new Map(), ecount: {}, ex: {}, ey: {}, game,
+	});
+	const ink = [], names = [];
+	const ctx = {
+		beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, rotate() {}, ellipse() {}, arc() {}, stroke() {}, fill() {}, fillRect() {}, strokeText() {},
+		save() {}, restore() {}, translate() {}, scale() {},
+		measureText(text) {
+			const half = String(text).length * 4;
+			return { width: half * 2, actualBoundingBoxLeft: half, actualBoundingBoxRight: half,
+				actualBoundingBoxAscent: 5, actualBoundingBoxDescent: 5 };
+		},
+		fillText(text, x, y) {
+			if (/^P/.test(text)) names.push([text, x, y]);
+			else if (/^\d/.test(text)) ink.push(String(text));
+		},
+	};
+	function draw(numbers) {
+		ink.length = names.length = 0;
+		game.numbers = numbers;
+		r.drawPlayers(ctx, game, 1);
+		r.drawEffects(ctx, game);
+		return ink.slice();
+	}
+	return { draw, r, game, names, ctx };
+}
+
+test('protect every visible fall, including name and ring, until rising or leaving the screen', () => {
+	const a = hero(1, 0, 0), b = hero(2, 300, 10);
+	const { draw, r } = scene([a, b]);
+	const hits = [hit(0, 4, 10), hit(0, -38, 11), hit(37, 0, 12), hit(300, 10, 13, true), hit(39, 39, 14)];
+	const original = structuredClone(hits);
+	assert.deepEqual(draw(hits), ['14']);
+	a[P.rev] = 0;
+	r.camX = 0.75;
+	assert.deepEqual(draw(hits), ['14']);
+	a[P.st] = 0;
+	r.camX = -341;
+	assert.deepEqual(draw(hits), ['10', '11', '12', '14', '13!']);
+	assert.deepEqual(hits, original);
+});
+
+test('crit pop and rise change the overlap, leaving adjacent hits intact', () => {
+	const { draw } = scene([hero(1, 0, 0)]);
+	assert.deepEqual(draw([hit(48, 0, 15, true), hit(54, 0, 16, true), hit(0, 48, 17)]), ['17', '16!']);
+	assert.deepEqual(draw([hit(48, 0, 15, true, 0.4), hit(0, 48, 17, false, 0.6)]), ['15!']);
+});
+
+test('apply the Lord gesture offset before testing the final ink, including critical hits', () => {
+	const fallen = hero(1, 0, -68);
+	const { draw, r, game } = scene([fallen]);
+	r.ecount[boss] = 1;
+	r.ex[boss] = r.ey[boss] = [0];
+	r.sprites.set('lord_slap', {});
+	game.lordPoses = [{ kind: 'slap' }];
+	const hits = [hit(0, 0, 18), hit(0, 0, 19, true), hit(110, 0, 20)];
+	assert.deepEqual(draw(hits), ['20']);
+	fallen[P.y] = 0;
+	assert.deepEqual(draw(hits), ['18', '20', '19!']);
+	r.sprites.clear();
+	assert.deepEqual(draw(hits), ['20']);
+});
+
+test('coincident helper and fallen keep their names and anchor in either snapshot order', () => {
+	const down = hero(1, 120, 10), helper = hero(2, 120, 10, false);
+	for (const rows of [[down, helper], [helper, down]]) {
+		const { draw, names } = scene(rows);
+		draw([]);
+		assert.deepEqual(names.map(a => a[0]), ['P2', 'P1']);
+		assert.deepEqual(names[1], ['P1', 120, -24]);
+		assert.ok(Math.abs(names[0][2] - names[1][2]) >= 14);
+	}
+});
+
+test('Lord entrance retains every ally through the scaled local layer, then clears on the next frame', () => {
+	const me = hero(1, 0, 0, false), atFeet = hero(2, 0, 0), other = hero(3, 140, 0);
+	const { draw, r, game, ctx, names } = scene([atFeet, me, other]);
+	game.me = 1;
+	r.zoom = 0.35;
+	r.lordFrame = { zoom: r.zoom };
+	const hits = [hit(0, 0, 21), hit(140, 0, 22), hit(230, 0, 23)];
+	assert.deepEqual(draw(hits), ['23']);
+	r.drawPlayers(ctx, game, 1, true);
+	assert.deepEqual(names.map(a => a[0]), ['P3', 'P1', 'P2']);
+	const late = [];
+	ctx.fillText = text => late.push(String(text));
+	r.drawEffects(ctx, game);
+	assert.deepEqual(late, ['23']);
+	r.lordFrame = null;
+	atFeet[P.st] = other[P.st] = 0;
+	late.length = 0;
+	draw(hits);
+	assert.deepEqual(late.slice(-3), ['21', '22', '23']);
+});
+
+test('entrance restores the canvas even before the local row arrives', () => {
+	const { draw, r, game, ctx } = scene([hero(2, 80, 0)]);
+	game.me = 1;
+	r.zoom = 0.35;
+	r.lordFrame = { zoom: r.zoom };
+	let depth = 0;
+	ctx.save = () => depth++;
+	ctx.restore = () => depth--;
+	draw([]);
+	r.drawPlayers(ctx, game, 1, true);
+	assert.equal(depth, 0);
+});
