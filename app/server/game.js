@@ -720,7 +720,12 @@ export class Room {
 		}
 		if (this.state === 'play') {
 			this.needKey?.add(pid);
-			this.send(pid, this.startMsg());
+			const start = this.startMsg();
+			// #634: only the reconnecting player missed earlier launches. A queued
+			// launch can already have hit, so it need not be among the live shots.
+			const live = this.hostile.filter(s => s.fanShot && s.life > 0).map(s => s.fanShot);
+			if (live.length || this.pendingFan) start.fan = { live, pending: this.pendingFan ?? [] };
+			this.send(pid, start);
 			const h = this.heroes.get(pid);
 			if (h) {
 				// #399: replay the finishing cause privately, without rebuilding the five-second damage list.
@@ -1040,6 +1045,7 @@ export class Room {
 		this.synergy = 0;
 		this.spawnAcc = 0;
 		this.fx = [];
+		this.pendingFan = null;
 		this.hitFx = 0;
 		this.heatJumps = 0;
 		this.dieFx = 0;
@@ -4231,7 +4237,12 @@ export class Room {
 		const s = { id: this.nextId++, x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life, dmg: 0, pct, from };
 		s.bornAt = this.time;
 		this.hostile.push(s);
-		this.fx.push(['eshot', s.id, Math.round(x), Math.round(y), Math.round(s.vx), Math.round(s.vy), round3(life), round3(this.time)]);
+		const shot = ['eshot', s.id, Math.round(x), Math.round(y), Math.round(s.vx), Math.round(s.vy), round3(life), round3(this.time)];
+		this.fx.push(shot);
+		if (from === 'boss:shot') {
+			s.fanShot = shot; // retain the original rounded trajectory until impact or expiry
+			(this.pendingFan ??= []).push(s.id);
+		}
 	}
 
 	// The Lord cycles: shock ring around itself → ring of bolts → swarm call. Faster below half hp.
@@ -8135,6 +8146,7 @@ export class Room {
 		if (pol) msg.pol = pol;
 		if (this.poleArcs?.length) msg.pla = this.poleArcs;
 		this.fx = [];
+		this.pendingFan = null;
 		this.hitFx = 0;
 		this.heatJumps = 0;
 		this.dieFx = 0;

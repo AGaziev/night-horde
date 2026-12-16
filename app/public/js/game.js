@@ -262,6 +262,7 @@ export class Game {
 		this.hold = 0;
 		this.dawnPending = null;
 		this.hostile.clear();
+		this.resumedFan = null;
 		this.lobs.clear();
 		this.clearTelegraphs();
 		this.broken.clear();
@@ -286,6 +287,17 @@ export class Game {
 	begin(msg) {
 		this.reset();
 		this.guard = null;
+		// #634: resume silently at the original start time. Only an unsent,
+		// still live launch may play a sound when its snapshot arrives.
+		if (Array.isArray(msg.fan?.live) && Array.isArray(msg.fan.pending)) {
+			this.resumedFan = new Map();
+			for (const ev of msg.fan.live) {
+				if (!Array.isArray(ev) || ev[0] !== 'eshot') continue;
+				this.enemyShot(ev);
+				this.resumedFan.set(ev[1], false);
+			}
+			for (const id of msg.fan.pending) this.resumedFan.set(id, this.hostile.has(id));
+		}
 		this.mobilityRun = msg.mobilityRun;
 		this.serverOffset = Number.isFinite(msg.serverNow) ? msg.serverNow - Date.now() : 0;
 		this.dashRequest = 0;
@@ -597,6 +609,7 @@ export class Game {
 			this.resetClock();
 			this.shots.clear();
 			this.hostile.clear();
+			this.resumedFan = null;
 			this.lobs.clear();
 			this.clearTelegraphs();
 			this.resetMarks();
@@ -1200,8 +1213,18 @@ export class Game {
 		return out;
 	}
 
+	enemyShot(ev) {
+		const st = +ev[7] || 0;
+		this.hostile.set(ev[1], { x0: +ev[2], y0: +ev[3], vx: +ev[4], vy: +ev[5], st, end: st + (+ev[6] || 1), x: +ev[2], y: +ev[3], show: false });
+	}
+
 	// Shot events are taken in as soon as a snapshot arrives: a projectile may start and end between two snapshots.
 	shotEvent(ev) {
+		if (ev[0] === 'eshot' && this.resumedFan?.has(ev[1])) {
+			if (this.resumedFan.get(ev[1]) && this.hostile.has(ev[1])) this.sound?.shot(ev, this);
+			this.resumedFan.set(ev[1], false);
+			return;
+		}
 		this.sound?.shot(ev, this);
 		switch (ev[0]) {
 			case 'cancel': {
@@ -1237,8 +1260,7 @@ export class Game {
 				break;
 			}
 			case 'eshot': {
-				const st = +ev[7] || 0;
-				this.hostile.set(ev[1], { x0: +ev[2], y0: +ev[3], vx: +ev[4], vy: +ev[5], st, end: st + (+ev[6] || 1), x: +ev[2], y: +ev[3], show: false });
+				this.enemyShot(ev);
 				break;
 			}
 			case 'eorb': {
