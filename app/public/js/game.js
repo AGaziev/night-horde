@@ -1554,10 +1554,9 @@ export class Game {
 			if (ev[0] === 'bline' && ev[5] === ENEMIES.boss.r * 2) this.lordPose('steps4', ev[6], atk.steps.warn);
 			if (ev[0] === 'warn' && ev[3] === atk.slap.r) this.lordPose('slap', ev[4], atk.slap.warn);
 			if (ev[0] === 'lcone' && ev[4] === atk.bow.arc && ev[5] === atk.bow.r) {
-				// The double may share the Lord's centre. After the main cone expires only its
-				// delayed copy can remain in solo; while both are live the server sends the main one first.
+				// The double can share the Lord's centre. The current roster cannot identify who
+				// was online at cast time. With both cones present the main one comes first.
 				const ambiguous = snap.fin[6] >= 2 && ev[6] <= FINALE.waltz.double.delay
-					&& snap.p.filter(row => row?.[P.st] === 0).length <= 1
 					&& tele.fx.filter(row => row?.[0] === 'lcone').length === 1;
 				if (!ambiguous) this.lordPose('court2', ev[6], atk.bow.warn);
 				break;

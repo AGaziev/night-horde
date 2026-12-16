@@ -289,14 +289,28 @@ test('tele plus a first snapshot carrying the same lane cannot restart the windu
 	assert.equal(draw()[0], 'boss');
 });
 
-test('a lone late cone can be the double even at the Lord’s coordinates', () => {
+test('a lone late cone can be the double even with two living rows on rejoin', () => {
+	// Offline heroes still have st=0. The snapshot cannot tell who was online when the Lord bowed.
+	const hero = [1, 10, 20, 100, 100, 1, 0, 10, 0];
+	const ally = [2, 70, 20, 100, 100, 1, 0, 10, 0];
+	for (const p of [[hero], [hero, ally]]) {
+		const { game, draw } = scene();
+		game.onTele({ tm: 10, fx: [[...bow.slice(0, -1), 0.4]] });
+		game.onSnapshot({ tm: 10, p, e: [21, boss, 10, 20, 90, 0], fin: [2, 30, 0, 0, 440, 440, 2, 0, 0] });
+		frame(game, 10);
+		assert.deepEqual(game.lordCones.map(c => c.life), [0.4]);
+		assert.equal(draw()[0], 'boss');
+	}
+});
+
+test('with both cones at the same centre only the first one restores the bow', () => {
 	const { game, draw } = scene();
-	game.onTele({ tm: 10, fx: [[...bow.slice(0, -1), 0.4]] });
-	game.onSnapshot({ tm: 10, p: [[1, 10, 20, 100, 100, 1, 0, 10, 0]],
-		e: [21, boss, 10, 20, 90, 0], fin: [2, 30, 0, 0, 440, 440, 2, 0, 0] });
-	frame(game, 10);
-	assert.equal(game.lordCones.length, 1);
+	game.onTele({ tm: 10, fx: [[...bow.slice(0, -1), 0.4], [...bow.slice(0, -1), 1]] });
+	snapshot(game, 10, []);
+	assert.deepEqual(draw().slice(0, 2), ['lord_court2', 576]);
+	frame(game, 10.41);
 	assert.equal(draw()[0], 'boss');
+	assert.deepEqual(game.lordCones.map(c => c.life), [1]);
 });
 
 test('phase, death and leaving the run discard pending gestures', () => {
