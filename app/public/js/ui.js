@@ -247,13 +247,13 @@ export class UI {
 		$('connecting').hidden = !on || this.screen !== null;
 	}
 
-	toast(msg, kind = 'error', immediate = false) {
+	toast(msg, kind = 'error') {
 		// #400: a deferred toast belongs to a single fall. Its detail stays readable on demand.
 		const down = kind?.down;
 		if (down && down !== this.hordeDown) return;
 		// #128: on a short phone screen a toast that comes with a banner («Фаза 2» + «Теперь он бросается рывком…»)
 		// shows right after the banner instead of under it. Desktop and tall phones show it at once.
-		const wait = immediate ? 0 : (this.bannerUntil ?? 0) - performance.now();
+		const wait = (this.bannerUntil ?? 0) - performance.now();
 		if (wait > 0 && globalThis.matchMedia?.(SHORT_PHONE).matches) {
 			setTimeout(() => this.toast(msg, kind), wait);
 			return;
@@ -274,20 +274,38 @@ export class UI {
 
 	// #533: both instructions belong to this windup. Deferring the hint behind its
 	// own banner would only show it after the strike. A reconnect replaces both.
-	showMidnight(left, hitAt, hint) {
+	showMidnight(left, hitAt, hint, compact) {
 		this.clearMidnight();
 		if (left <= 0) return;
 		const [text, cls, opts] = midnightBanner(left, performance.now());
-		this.banner(text, cls, { ...opts, key: 'midnight' });
-		const toast = this.toast(hint, 'info', true);
+		// On short phones a second box would cover the very island to run to.
+		const short = globalThis.matchMedia?.(SHORT_PHONE).matches;
+		this.banner(short && compact ? compact : text, cls, { ...opts, key: 'midnight' });
+		const toast = short ? null : this.toast(hint, 'info');
 		const timer = setTimeout(() => this.clearMidnight(), left * 1000);
-		this.midnight = { hitAt, toast, timer };
+		this.midnight = { hitAt, toast, timer, hint, compact };
+	}
+
+	// Solo pauses (including an offer) freeze server time, not DOM timers or
+	// animations. Restart both messages for the time left in the frozen snapshot.
+	syncMidnight(game) {
+		const mid = this.midnight;
+		if (!mid) return;
+		const left = mid.hitAt - (game.latest()?.tm ?? 0);
+		if (left <= 0) return this.clearMidnight();
+		if (game.frozen && !mid.paused) {
+			clearTimeout(mid.timer);
+			mid.paused = true;
+		} else if (!game.frozen && mid.paused) {
+			this.showMidnight(left, mid.hitAt, mid.hint, mid.compact);
+		}
 	}
 
 	clearMidnight() {
 		if (!this.midnight) return;
 		clearTimeout(this.midnight.timer);
-		this.midnight.toast.remove();
+		this.midnight.toast?.remove();
+		$('toasts').hidden = false;
 		this.midnight = null;
 		this.dropBanner('midnight');
 	}
@@ -338,9 +356,14 @@ export class UI {
 	// whenever it moves, too (the dawn line can change the Lord's bar).
 	placeWarningToasts() {
 		if (!this.hasLordWarning()) return;
+		// New phone notices already wait for the banner. Keep older ones off the
+		// islands too, without extending their lifetime or replaying them.
+		const list = $('toasts');
+		list.hidden = this.bannerQueue.current.key === 'midnight' && globalThis.matchMedia?.(SHORT_PHONE).matches;
+		if (list.hidden) return;
 		this.railDirty = this.toastsDirty = true;
 		this.placeRail();
-		if ($('toasts').children.length) this.placeToasts();
+		if (list.children.length) this.placeToasts();
 	}
 
 	setNet(transport, ping, connected) {
@@ -1587,7 +1610,7 @@ export class UI {
 
 	updateHud(game) {
 		const snap = game.latest();
-		if (this.midnight && snap?.tm >= this.midnight.hitAt) this.clearMidnight();
+		if (this.midnight) this.syncMidnight(game);
 		this.set('hud-time', 'text', fmtTime(game.view.tm));
 		// #189: the run length is its own part, so a narrow phone can drop it and keep the mode on one line.
 		if (this.cache['hud-mode:parts'] !== this.modeText) {

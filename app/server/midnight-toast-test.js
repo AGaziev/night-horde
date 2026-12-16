@@ -41,6 +41,8 @@ for (const n of [2, 3]) {
 		const { game, ui, added, banner, children, tick } = scene(t, true);
 		game.effect(['mid', 2.4, n]);
 		assert.match(banner.textContent, /Полночь/);
+		assert.match(banner.textContent, n === 2 ? /Бегите к свету/ : /по двое/);
+		assert.equal(children.length, 0, 'leave the light islands visible until the strike');
 		tick(2300);
 		ui.toast('Награда', 'info');
 		const before = added.length;
@@ -84,6 +86,16 @@ test('reconnect replaces the old windup and releases the next banner after 600 m
 	assert.equal(banner.textContent, 'Следующее');
 	tick(600);
 	assert.equal(banner.hidden, false);
+});
+
+test('a previous toast cannot cover the target island during Midnight on a short phone', t => {
+	const { game, ui, tick } = scene(t, true);
+	const toasts = document.getElementById('toasts');
+	ui.toast('Луч рассвета: павших нет', 'info');
+	game.effect(['mid', 2.4, 3]);
+	assert.equal(toasts.hidden, true);
+	tick(2400);
+	assert.equal(toasts.hidden, false);
 });
 
 test('a late snapshot does not replay a windup that has already ended', t => {
@@ -145,4 +157,41 @@ test('desktop: the right shelf clears the zooming Mark and returns after it', t 
 	tick(2700);
 	ui.placeRail();
 	assert.equal(top, 0);
+});
+
+test('solo: resuming after a long pause restores only the remaining windup', t => {
+	const { game, ui, banner, children, tick } = scene(t, false);
+	let tm = 570;
+	game.latest = () => ({ tm });
+	game.fxTm = tm;
+	game.effect(['mid', 2.4, 2]);
+	tick(1000);
+	tm = 571;
+	game.frozen = true;
+	ui.syncMidnight(game);
+	tick(5000);
+	game.frozen = false;
+	ui.syncMidnight(game);
+	assert.equal(banner.hidden, false);
+	assert.match(children[0].textContent, /Встаньте/);
+	tick(1300);
+	assert.equal(banner.hidden, false);
+	tm = 572.4;
+	ui.syncMidnight(game);
+	assert.equal(banner.hidden, true);
+	assert.equal(children.length, 0);
+});
+
+test('a fall and its detail during Midnight still reach the player afterwards', t => {
+	const { game, ui, banner, added, tick } = scene(t, true);
+	game.effect(['mid', 2.4, 2]);
+	tick(1000);
+	ui.banner('Вы пали! Добил: Владыка', '', { key: 'down' });
+	ui.toast('Причина падения', 'info');
+	tick(1400);
+	assert.match(banner.textContent, /Добил/);
+	tick(300);
+	tick(2400);
+	assert.deepEqual(added, ['Причина падения']);
+	assert.equal(document.getElementById('toasts').hidden, false);
 });

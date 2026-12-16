@@ -448,6 +448,7 @@ net.on('start', (msg) => {
 net.on('pause', (msg) => {
 	if (!game.running || game.ruleset === HORDE_RULESET) return;
 	game.setPause(msg.on, msg.menu);
+	ui.syncMidnight(game);
 	ui.showPause(game.menuPause);
 	input.setEnabled(!game.menuPause);
 	ui.pauseForge(game.menuPause); // #81: the result's reading time stands still under the pause menu
@@ -916,9 +917,11 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			break;
 		case 'mid': {
 			const warn = arg2 || FINALE.atk.midnight.warn;
-			const hitAt = game.fxTm == null ? Infinity : game.fxTm + warn;
-			const left = Math.min(warn, hitAt - (game.latest()?.tm ?? 0));
-			ui.showMidnight(left, hitAt, arg > 2 ? 'В островке света помещаются двое — третий гасит свет' : 'Встаньте в золотой круг до удара');
+			const now = game.latest()?.tm ?? 0;
+			const hitAt = (game.fxTm ?? now) + warn;
+			const left = Math.min(warn, hitAt - now);
+			const hint = arg > 2 ? 'В островке света помещаются двое — третий гасит свет' : 'Встаньте в золотой круг до удара';
+			ui.showMidnight(left, hitAt, hint, arg > 2 ? 'Полночь! В круг по двое' : null);
 			break;
 		}
 		case 'lopen':
