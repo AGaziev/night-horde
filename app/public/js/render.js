@@ -1631,12 +1631,11 @@ export class Renderer {
 			ctx.lineWidth = 3;
 			ctx.stroke();
 		}
-		const signal = ty === BOSS_T && this.game?.lordPoses?.[0];
+		const signal = ty === BOSS_T && this.game?.lordPoses?.at(-1);
 		if (signal) {
 			const sheet = this.sprites.get('lord_' + signal.kind);
 			if (sheet) {
-				const duration = signal.kind === 'crash' ? FINALE.open.crash : FINALE.atk[signal.kind].warn;
-				const age = signal.t + Math.max(0, duration - signal.life);
+				const age = signal.t + signal.offset;
 				const frame = Math.min(sheet.frames - 1, Math.floor(age * sheet.fps));
 				return blit(ctx, sheet, frame, x, y + r * 0.85, ART * r / sheet.body, dx < -0.3);
 			}
@@ -4613,9 +4612,13 @@ export class Renderer {
 
 		// Damage numbers; over the finale Lord's body they are dimmed so his figure stays readable (Issue #42).
 		if (game.numbers.length) {
-			// Several hits can stack on the same hand. Fade only the numbers over a visible gesture.
-			const signal = game.lordPoses?.[0];
-			const lordAlpha = signal && this.sprites.get('lord_' + signal.kind) ? 0.04 : LORD_FX_ALPHA;
+			// Keep stacked hits above the moving hands. Only the tides and stun use the stronger fade.
+			const signal = game.lordPoses?.at(-1);
+			const pose = signal && this.sprites.get('lord_' + signal.kind);
+			const fade = pose && (signal.kind === 'ebb' || signal.kind === 'flood' || signal.kind === 'crash');
+			const lordAlpha = fade ? 0.04 : LORD_FX_ALPHA;
+			// The finale has a single Lord. Leave the usual 10 px gap above his silhouette.
+			const top = pose && !fade && lords ? this.ey[BOSS_T][0] - LORD_MARK_R - 10 : Infinity;
 			ctx.font = '800 14px system-ui, sans-serif';
 			ctx.textAlign = 'center';
 			ctx.textBaseline = 'middle';
@@ -4624,8 +4627,10 @@ export class Renderer {
 			for (const n of game.numbers) {
 				if (n.crit) continue;
 				const k = n.t / 0.8;
-				const y = n.y - k * 26;
-				ctx.globalAlpha = (k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4) * (lords && this.overLord(n.x, y) ? lordAlpha : 1);
+				const rise = k * 26;
+				const over = lords && this.overLord(n.x, n.y - rise);
+				const y = (over ? Math.min(n.y, top) : n.y) - rise;
+				ctx.globalAlpha = (k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4) * (over ? lordAlpha : 1);
 				ctx.strokeText(n.v, n.x, y);
 				ctx.fillStyle = n.fire ? '#ff7a2f' : n.v >= 30 ? '#ffb74d' : '#ffffff';
 				ctx.fillText(n.v, n.x, y);
@@ -4637,9 +4642,11 @@ export class Renderer {
 				if (!n.crit) continue;
 				const k = n.t / 0.8;
 				const pop = k < 0.15 ? 1 + (0.15 - k) * 3 : 1;
-				const y = n.y - k * 30;
+				const rise = k * 30;
+				const over = lords && this.overLord(n.x, n.y - rise);
+				const y = (over ? Math.min(n.y, top) : n.y) - rise;
 				ctx.globalAlpha = (k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4) * (n.mine ? 1 : 0.7)
-					* (lords && this.overLord(n.x, y) ? lordAlpha : 1);
+					* (over ? lordAlpha : 1);
 				ctx.save();
 				ctx.translate(n.x, y);
 				ctx.scale(pop, pop);

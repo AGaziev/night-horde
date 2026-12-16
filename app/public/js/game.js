@@ -35,6 +35,7 @@ const HORDE_FX_KINDS = new Set(['venom', 'frost', 'storm', 'ember', 'reaper', 'a
 const MAX_HORDE_FX = 80;
 // Enemies are flat records of E_STRIDE: [id, type, x, y, hpPct, stateBits].
 export const E_STRIDE = 6;
+const LORD_TYPE = ENEMY_TYPES.indexOf('boss');
 const SICKLE_CATCH = 24;
 const ICEDISC = PROJECTILE_KINDS.indexOf('icedisc');
 const ICE_TRAIL_LIFE = 2.5;
@@ -55,6 +56,14 @@ export const P = { pid: 0, x: 1, y: 2, hp: 3, maxHp: 4, level: 5, xp: 6, xpNext:
 export const wardCharges = (row, snap, tm) => (row[P.ward] | 0) + (snap?.wardGift?.get(row[P.pid]) > tm ? 1 : 0);
 
 const EMPTY = [];
+
+function atLord(snap, x, y) {
+	if (!snap?.fin) return false;
+	for (let i = 0; i < snap.e.length; i += E_STRIDE) {
+		if (snap.e[i + 1] === LORD_TYPE && snap.e[i + 2] === x && snap.e[i + 3] === y) return true;
+	}
+	return false;
+}
 
 function indexFlat(arr, stride) {
 	const m = new Map();
@@ -655,6 +664,7 @@ export class Game {
 				break;
 			}
 		}
+		if (prevTm === null && snap.fin) this.resumeLordPose(snap);
 		this.snaps.push(snap);
 		this.trackMarks(snap);
 		this.syncSpectate(snap);
@@ -663,7 +673,10 @@ export class Game {
 			const old = this.snaps.shift();
 			if (!old.applied) {
 				this.fxTm = old.tm;
-				for (const ev of old.fx) if (Array.isArray(ev)) this.telegraphEvent(ev);
+				for (const ev of old.fx) if (Array.isArray(ev)) {
+					this.telegraphEvent(ev);
+					this.lordPoseEvent(ev, old);
+				}
 				this.fxTm = null;
 			}
 		}
@@ -1381,7 +1394,7 @@ export class Game {
 			this.fxTm = s.tm;
 			for (const ev of s.fx) if (Array.isArray(ev)) {
 				if (rescueEvent(ev)) this.rescueEffect(ev, s);
-				else this.effect(ev);
+				else this.effect(ev, s);
 			}
 			this.fxTm = null;
 		}
@@ -1470,25 +1483,96 @@ export class Game {
 	onTele(msg) {
 		if (!this.running || !Array.isArray(msg?.fx)) return;
 		this.fxTm = Number.isFinite(msg.tm) ? msg.tm : null;
+		// On reconnect tele precedes the first snapshot with the Lord's position.
+		if (!this.snaps.length) this.lordTele = msg;
 		for (const ev of msg.fx) {
 			if (!Array.isArray(ev)) continue;
 			this.telegraphEvent(ev);
 			// Rejoin sends only the remaining shapes, without lcue. Only the ebb disc has this radius.
 			if (ev[0] === 'warn' && +ev[3] === FINALE.atk.ebb.r) {
-				this.addTelegraph(this.lordPoses, { kind: 'ebb', t: 0, life: Math.max(0.1, +ev[4] || 0.5) });
+				this.lordPose('ebb', ev[4], FINALE.atk.ebb.warn);
 			}
-			if (ev[0] === 'lring') this.addTelegraph(this.lordPoses, { kind: 'flood', t: 0, life: Math.max(0.1, +ev[5] || 1.2) });
+			if (ev[0] === 'lring') this.lordPose('flood', ev[5], FINALE.atk.flood.warn);
 			if (ev[0] === 'mid') this.onEvent('mid', ev[2] | 0, +ev[1] || 0);
 		}
 		this.fxTm = null;
 	}
 
+	lordPose(kind, life, duration = life) {
+		if (!(life > 0 && life <= duration)) return;
+		// A reconnect between the strike and the next snapshot can send both tele and the original fx.
+		if (this.fxTm !== null) {
+			const active = p => p.kind === kind && p.born + p.life > this.fxTm;
+			if (this.lordPoses.some(active) || this.teleWait.some(([list, p]) => list === this.lordPoses && active(p))) return;
+		}
+		this.addTelegraph(this.lordPoses, { kind, t: 0, life, offset: duration - life });
+	}
+
+	// Also used when a hidden tab drops a snapshot, without replaying sounds or particles.
+	lordPoseEvent(ev, snap) {
+		if (!this.running) return;
+		const { atk, open } = FINALE;
+		switch (ev[0]) {
+			case 'lcue':
+				// The double has a separate sector but no cue.
+				if (ev[1] === 'bow') this.lordPose('court2', atk.bow.warn);
+				else if (ev[1] === 'ebb' || ev[1] === 'flood' || ev[1] === 'slap') this.lordPose(ev[1], atk[ev[1]].warn);
+				break;
+			case 'bline':
+				// Only the first lane has a cue. All three start at the stationary Lord.
+				if (ev[5] === ENEMIES.boss.r * 2 && ev[6] === atk.steps.warn && atLord(snap, ev[1], ev[2])) {
+					this.lordPose('steps4', ev[6]);
+				}
+				break;
+			case 'lopen':
+				if (ev[4] === open.r) this.lordPose('open2', ev[5]);
+				// The simultaneous stun window also has radius zero, but never lasts open.last.
+				else if (ev[4] === 0 && ev[3] === open.last && ev[5] === open.last) this.lordPose('open2', ev[5]);
+				break;
+			case 'lcrash':
+				this.lordPose('crash', +ev[3] || open.crash);
+				break;
+			case 'finph':
+			case 'lorddie':
+				this.clearLordPoses();
+				break;
+		}
+	}
+
+	resumeLordPose(snap) {
+		const tele = this.lordTele;
+		this.lordTele = null;
+		const { atk, open } = FINALE;
+		if (snap.fin[8] === open.r && !snap.fx.some(ev => ev?.[0] === 'lopen')) {
+			// fin[7] counts the bonus alone. A zero radius cannot distinguish stun from last waltz.
+			this.fxTm = snap.tm;
+			this.lordPose('open2', snap.fin[7], open.bonus);
+		}
+		this.fxTm = Number.isFinite(tele?.tm) ? tele.tm : snap.tm;
+		for (const ev of tele?.fx ?? EMPTY) {
+			if (!Array.isArray(ev) || !atLord(snap, ev[1], ev[2])) continue;
+			if (ev[0] === 'bline' && ev[5] === ENEMIES.boss.r * 2) this.lordPose('steps4', ev[6], atk.steps.warn);
+			if (ev[0] === 'warn' && ev[3] === atk.slap.r) this.lordPose('slap', ev[4], atk.slap.warn);
+			if (ev[0] === 'lcone' && ev[4] === atk.bow.arc && ev[5] === atk.bow.r) {
+				// The double can share the Lord's centre. The current roster cannot identify who
+				// was online at cast time. With both cones present the main one comes first.
+				const ambiguous = snap.fin[6] >= 2 && ev[6] <= FINALE.waltz.double.delay
+					&& tele.fx.filter(row => row?.[0] === 'lcone').length === 1;
+				if (!ambiguous) this.lordPose('court2', ev[6], atk.bow.warn);
+				break;
+			}
+		}
+		this.fxTm = null;
+	}
+
 	clearLordPoses() {
+		this.lordTele = null;
 		this.lordPoses.length = 0;
 		compact(this.teleWait, ([list]) => list !== this.lordPoses);
 	}
 
 	clearTelegraphs() {
+		this.lordTele = null;
 		this.guard = null;
 		this.itemFx.length = 0;
 		this.warns.length = 0;
@@ -1498,8 +1582,9 @@ export class Game {
 		this.teleWait.length = 0;
 	}
 
-	effect(ev) {
+	effect(ev, snap) {
 		this.sound?.fx(ev, this);
+		this.lordPoseEvent(ev, snap);
 		switch (ev[0]) {
 			case 'hit': {
 				const crit = ev[4] === 1, fire = ev[4] === 2; // 2: fire over time (burn, «Уголёк» heat), drawn orange
@@ -1649,17 +1734,11 @@ export class Game {
 			case 'lfloor':
 				this.onEvent(ev[0]);
 				break;
-			case 'lcue':
-				if (ev[1] === 'ebb' || ev[1] === 'flood') {
-					this.addTelegraph(this.lordPoses, { kind: ev[1], t: 0, life: FINALE.atk[ev[1]].warn });
-				}
-				break;
 			case 'lopen': // #208 the Lord's heart opens (r > 0: near him), a stun or the last window
 				this.rings.push({ x: +ev[1], y: +ev[2], t: 0, life: 0.6, r0: 30, r1: (+ev[4] || 160), color: '#ffd54f' });
 				this.onEvent('lopen', +ev[4] || 0);
 				break;
 			case 'lcrash': // #208 the Lord crashed into the wall: stunned
-				this.addTelegraph(this.lordPoses, { kind: 'crash', t: 0, life: +ev[3] || FINALE.open.crash });
 				this.burst(+ev[1], +ev[2], '#d1c4e9', 22, 14);
 				this.shake = Math.max(this.shake, 10);
 				this.onEvent('lcrash');
@@ -1852,7 +1931,6 @@ export class Game {
 				this.onEvent('fin', ev[1] | 0, ev[2] | 0);
 				break;
 			case 'finph': // #42: the Lord roars into the next phase of the duel
-				this.clearLordPoses();
 				this.shake = Math.max(this.shake, 12);
 				this.evoFlash = { color: (ev[1] | 0) >= 3 ? '#ff5252' : '#b388ff', t: 0 };
 				this.onEvent('finph', ev[1] | 0, ev[5] | 0);
@@ -1877,7 +1955,6 @@ export class Game {
 				break;
 			}
 			case 'lorddie': {
-				this.clearLordPoses();
 				const x = +ev[2], y = +ev[3];
 				this.lordDie = { t: 0, x, y };
 				this.hold = FINALE.killHold;
@@ -1967,7 +2044,9 @@ export class Game {
 		compact(this.warns, age);
 		compact(this.blines, age);
 		compact(this.spokes, age);
-		for (const l of [this.lordBands, this.lordCones, this.lordWhirls, this.lordDarks, this.lordLights, this.lordNight, this.lordPoses, this.lordTraps, this.lordChains, this.lordMarks]) compact(l, age);
+		for (const l of [this.lordBands, this.lordCones, this.lordWhirls, this.lordDarks, this.lordLights, this.lordNight, this.lordTraps, this.lordChains, this.lordMarks]) compact(l, age);
+		// A new gesture takes over immediately, even at a rounded snapshot boundary.
+		if (this.lordPoses.length) compact(this.lordPoses, (p) => age(p) && p.life - p.t > 1e-9);
 		compact(this.iceTrail, (p) => (p.t += dt) < ICE_TRAIL_LIFE);
 		compact(this.fans, (f) => (f.t += dt) < 0.45);
 		compact(this.cones, (c) => (c.t += dt) < 0.45);
