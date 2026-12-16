@@ -111,3 +111,16 @@ test('no sheet: previous indicators only, recover mid-cast, reset clears both', 
 	g.reset();
 	assert.deepEqual(draw(0.2), []);
 });
+
+test('queued effects catch up to the snapshot clock and cannot cross a clock reset', () => {
+	const { g, draw } = scene(false);
+	g.fxTm = 401;
+	g.effect(['horn', 1, 0, 0, 340, 5]);
+	assert.deepEqual(draw(0.9), []);
+	assert.deepEqual(draw(1.165)[0].slice(0, 2), ['item_horn', 1]);
+	g.fxTm = 402;
+	g.effect(['smoke', 0, 0]);
+	g.clearTelegraphs();
+	assert.deepEqual(draw(1.2), []);
+	assert.deepEqual(draw(2.1), []);
+});

@@ -221,7 +221,6 @@ export class Game {
 		this.passives = {};
 		this.pvals = {};
 		this.relics = []; // #40: the relic slot (message `rel`), shown in the HUD
-		this.itemFx.length = 0;
 		this.salts.length = 0;
 		this.camps.length = 0;
 		this.lights.clear();
@@ -1443,6 +1442,7 @@ export class Game {
 	}
 
 	clearTelegraphs() {
+		this.itemFx.length = 0;
 		this.warns.length = 0;
 		this.blines.length = 0;
 		this.spokes.length = 0;
