@@ -2468,10 +2468,10 @@ export class Renderer {
 		// 2 art pixels per world unit. Register [48,48] on the axis, feet at [48,90].
 		const dx = (x - (leftA ? ax : bx)) * (1 - t) + (tick < 36 ? 30 : 20) * t;
 		const dy = (y - (leftA ? ay : by)) * (1 - t);
-		// On narrow screens the left end can sit directly behind the audio controls.
+		// On narrow screens an end can sit behind the audio controls or team marks.
 		// Only fade the backdrop. Keep both hit targets, symbols and focus rings fixed.
 		if (typeof document !== 'undefined') {
-			this.guardButtons ??= document.querySelectorAll('#snd .snd-btn');
+			this.guardButtons ??= document.querySelectorAll('#snd .snd-btn, #hud-marks .hud-mark');
 			for (const b of this.guardButtons) {
 				const box = b.getBoundingClientRect(), margin = 24 * this.zoom;
 				const overlaps = sign => {
@@ -4206,11 +4206,14 @@ export class Renderer {
 			// Keep the normal height. Leave the halo point clear, with the name beside it.
 			const ny = sprite && !down ? y - 40 : y - 34;
 			let nx = x;
-			if (sprite && meta.hat) {
+			const g = this.guard;
+			const overGuard = g && g.tick < 30 && ((Math.abs(ny - g.ay) < 24 && Math.abs(x - g.ax) < 24)
+				|| (Math.abs(ny - g.by) < 24 && Math.abs(x - g.bx) < 24));
+			if (sprite && meta.hat || overGuard) {
 				const roomLeft = x - this.camX + this.w / (2 * this.zoom);
 				const left = roomLeft > ctx.measureText(meta.name).width + 20;
 				ctx.textAlign = left ? 'right' : 'left';
-				nx += left ? -18 : 18;
+				nx += (left ? -1 : 1) * (overGuard ? 24 : 18);
 			}
 			ctx.strokeText(meta.name, nx, ny);
 			ctx.fillStyle = me ? '#ffffff' : meta.color;

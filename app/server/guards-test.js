@@ -108,4 +108,39 @@ for (const cancel of [s => s.r.lordPhase(s.l, 3), s => s.l.dead = true, s => s.l
 	clientProto.set(2, PROTO - 1);
 	try { assert.equal(r.start(), false); } finally { clientProto.delete(2); }
 }
+
+{
+	const { r, l, hs: [a, b], start } = scene();
+	l.x = r.fin.cx + r.fin.r - 248;
+	a.x = b.x = l.x + 110;
+	start();
+	assert.ok(r.fin.guards, 'exactly 84 between cap centre and movement limit');
+}
+{
+	const { r, l, hs: [a, b], start } = scene();
+	b.x = l.x;
+	b.y = l.y + 110;
+	r.heroes = new Map([[2, b], [1, a]]);
+	start();
+	assert.equal(r.fin.guards.a.x, l.x - 150, 'pid tie independent of insertion order');
+}
+{
+	const { r, l, hs: [a, b], start, ticks } = scene();
+	start();
+	a.y += 90;
+	ticks(1);
+	b.y = l.y;
+	ticks(1);
+	a.y -= 90;
+	a.ward = 1;
+	ticks(34);
+	const g = r.runLog.fin.guards;
+	assert.deepEqual(g.exits, [[1, 1]]);
+	assert.deepEqual(g.entries, [[2, 2], [1, 3]]);
+	assert.deepEqual(g.hits, [1, 2]);
+	assert.deepEqual(g.marks, []);
+	assert.deepEqual(g.blocks, [1]);
+	assert.equal(g.hp[0][0], 2);
+	assert.equal(r.runLog.fin.taken.adds, 0);
+}
 console.log('Створ: timing, exits, fallback, cancellation and old page OK');
