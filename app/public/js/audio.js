@@ -287,6 +287,7 @@ export class Sound {
 		gain.linearRampToValueAtTime(peak, t + .075);
 		gain.linearRampToValueAtTime(base, t + .16);
 		speech.cue = { gain, base, until: t + .21 };
+		return depth;
 	}
 
 	// --- Voice management ---
@@ -361,7 +362,7 @@ export class Sound {
 
 	// --- Synth primitives (all scheduled at absolute time t into dest) ---
 
-	tone(dest, t, type, f0, f1, dur, vol, attack = 0.004) {
+	tone(dest, t, type, f0, f1, dur, vol, attack = 0.004, hold = 0) {
 		const c = this.ctx;
 		const o = c.createOscillator();
 		o.type = type;
@@ -370,6 +371,7 @@ export class Sound {
 		const g = c.createGain();
 		g.gain.setValueAtTime(0.0001, t);
 		g.gain.linearRampToValueAtTime(vol, t + attack);
+		if (hold) g.gain.setValueAtTime(vol, t + attack + hold);
 		g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
 		o.connect(g).connect(dest);
 		o.start(t);
@@ -570,12 +572,14 @@ export class Sound {
 				}
 				break;
 			}
-			case 'warn':
+			case 'warn': {
 				if (!(v = this.at('warn', game, +ev[1], +ev[2], 0.08, 0, 0.35))) return;
-				this.mixWarning(v);
+				const depth = this.mixWarning(v) ?? 0;
 				this.hiss(v.out, v.t, 'highpass', 5000, 5000, 0.7, 0.3, 0.5, 0.05);
-				this.tone(v.out, v.t, 'square', 1400, 1400, 0.03, 0.15);
+				// Sustain the pitch through consonants without raising the noise or the entire mix.
+				this.tone(v.out, v.t, 'square', 1400, 1400, .03 + .065 * depth, .15 + .125 * depth, .004, .044 * depth);
 				break;
+			}
 			case 'frost':
 				if (!(v = this.atPlayer('frost', game, ev[1], 0.16, 0.6, 0.5))) return;
 				this.hiss(v.out, v.t, 'highpass', 5000, 8000, 0.7, 0.45, 0.5, 0.03);

@@ -27,7 +27,11 @@ function scene() {
 	};
 	const sound = Object.assign(Object.create(Sound.prototype), {
 		ctx, settings: { sfx: .8 }, voiceEnds: [], rate: new Map(), stats: { sfx: 0, limited: 0, dropped: 0 },
-		master: node(), sfxBus: node(), tone(out) { warning = out; }, hiss() {},
+		master: node(), sfxBus: node(), tone(out, t, type, hz, to, duration, level, attack, hold = 0) {
+			warning = out;
+			warning.note = { type, hz, duration, level, hold };
+		},
+		hiss() {},
 	});
 	const play = (delay = 0) => sound.playSpeech(new Float32Array(44100), { vol: 1, pan: 0 }, () => {}, delay);
 	const warn = (d = 0) => { warning = null; sound.playFx(['warn', d, 0], game); return warning; };
@@ -39,11 +43,17 @@ function scene() {
 	return { sound, play, warn, speechRamps, finish: () => speech.onended() };
 }
 
-const base = scene().warn().gain.value;
+const plain = scene().warn();
+const base = plain.gain.value;
+assert.deepEqual(plain.note, { type: 'square', hz: 1400, duration: .03, level: .15, hold: 0 });
 const { sound, play, warn, speechRamps } = scene();
 const clip = play();
 sound.ctx.currentTime = .35;
 const cue = warn();
+assert.equal(cue.note.hz, plain.note.hz);
+assert.ok(cue.note.level > plain.note.level, 'emphasize the tone over the hiss');
+assert.ok(cue.note.hold >= .03 && cue.note.duration > cue.note.hold && cue.note.duration <= .12,
+	'keep a distinct pitch through an initial consonant');
 clip.update({ vol: .25, pan: .3 });
 const speech = speechRamps(), fx = cue.gain.ramps;
 assert.ok(speech.some(r => r.value < .6), 'nearby warn makes speech briefly quieter');
@@ -54,6 +64,7 @@ for (const ramps of [speech, fx]) {
 	assert.ok(ramps[0].t > .35 && ramps.at(-1).t > ramps[0].t && ramps.at(-1).t < .65);
 }
 const second = warn();
+assert.deepEqual(second.note, plain.note);
 assert.equal(second.gain.value, base, 'second simultaneous warn is still audible');
 assert.deepEqual(second.gain.ramps, [], 'do not stack boosts');
 assert.equal(warn(), null, 'third warn is rate-limited');
@@ -72,6 +83,7 @@ for (const mode of ['mute', 'effects off', 'out of range', 'too quiet', 'stopped
 	if (['stopped', 'finished', 'scheduled'].includes(mode)) {
 		assert.equal(v.gain.value, base, mode);
 		assert.deepEqual(v.gain.ramps, [], mode);
+		assert.deepEqual(v.note, plain.note, mode);
 	} else assert.equal(v, null, mode);
 	assert.deepEqual(s.speechRamps(), [], mode);
 }
