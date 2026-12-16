@@ -13,8 +13,8 @@ import {
 } from '/shared/camp.js';
 import { HATS, sanitizeHat } from '/shared/hats.js';
 import { hatPic } from './hats.js';
-import { sprites, blit } from './sprites.js';
-import { COSMETICS } from '../shared/cosmetics.js';
+import { sprites, blitHero } from './sprites.js';
+import { lookIcon } from './cosmetics.js';
 import { artwork, gem, plateArt, accent } from './ogranka.js';
 import { facetName } from '/shared/ogranka.js';
 import { shopIcon } from './shop.js';
@@ -32,10 +32,10 @@ function mk(doc, tag, cls, text) {
 
 // Cache the tinted hero alone. The animated sign is a separate layer on the halo point.
 const figures = new Map();
-export function heroFigure(hero, color, sit, doc = document) {
+export function heroFigure(hero, color, sit, doc = document, cos = null) {
 	const id = sit?.has(hero) ? 'sit_' + hero : hero;
 	const k = id === hero ? 0 : (sit.get?.(hero) ?? 0);
-	const key = `${id}|${k}|${color}`;
+	const key = `${id}|${k}|${color}|${sprites.shoulder(id, cos) ? cos : ''}`;
 	if (figures.has(key)) return figures.get(key);
 	const s = sprites.tinted(id, color);
 	if (!s) return null;
@@ -46,7 +46,7 @@ export function heroFigure(hero, color, sit, doc = document) {
 	const ctx = c.getContext('2d', { willReadFrequently: true });
 	ctx.imageSmoothingEnabled = false;
 	const x = pad + s.ax, y = pad + s.ay;
-	blit(ctx, s, k, x, y, 1, false);
+	blitHero(ctx, sprites, s, k, x, y, 1, false, cos);
 	const { data, width, height } = ctx.getImageData(0, 0, c.width, c.height);
 	let x0 = width, y0 = height, x1 = -1, y1 = -1;
 	for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) {
@@ -132,7 +132,7 @@ export function conditionChips(lobby) {
 	return chips;
 }
 
-export function setupCamp({ doc = document, win = window, onShop = () => {}, onPickToggle = null, art = null } = {}) {
+export function setupCamp({ doc = document, win = window, onShop = () => {}, onPickToggle = null, onPickClose = null, art = null } = {}) {
 	const $ = (id) => doc.getElementById(id);
 	const root = $('screen-lobby');
 	const scene = $('camp-scene');
@@ -323,7 +323,7 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 
 	function figureFor(p, seated) {
 		if (p.role === 'director' || !HEROES[p.hero]) return null;
-		return heroFigure(p.hero, p.color, seated ? sit : null, doc);
+		return heroFigure(p.hero, p.color, seated ? sit : null, doc, p.cos);
 	}
 
 	function floatingSign(fig, p) {
@@ -361,8 +361,8 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 			n.classList.add('camp-arrive');
 			win.setTimeout(() => n.classList.remove('camp-arrive'), ARRIVE_MS);
 		}
-		const signName = HATS[sanitizeHat(p.hat)]?.name;
-		const worn = shelfOf(p).filter(it => it.name).map(it => it.name + (it.facet ? ' · ' + facetName(it.facet) : ''));
+		const signName = p.role !== 'director' && HATS[sanitizeHat(p.hat)]?.name;
+		const worn = p.role === 'director' ? [] : shelfOf(p).filter(it => it.name).map(it => it.name + (it.facet ? ' · ' + facetName(it.facet) : ''));
 		const label = [seatLabel(p), signName, ...worn].filter(Boolean).join(' · ');
 		n.title = label;
 		n.setAttribute('aria-label', label);
@@ -400,18 +400,16 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 			});
 		}
 		s.dataset.slot = slot;
-		s.dataset.ruleKey = 'socket-' + slot;
+		s.dataset.ruleKey = 'socket-' + p.pid + '-' + slot;
+		if (mine && slot === 'look') {
+			s.setAttribute('aria-controls', 'camp-pick');
+			s.setAttribute('aria-expanded', String(!$('camp-pick').hidden));
+		}
 		s.title = label;
 		s.setAttribute('aria-label', label);
 		s.classList.toggle('empty', !item.id);
 		if (!item.id) s.append(mk(doc, 'span', 'camp-hook'));
-		else if (slot === 'look') {
-			const c = COSMETICS[item.id];
-			const g = mk(doc, 'span', 'camp-look', c.icon);
-			g.style.color = c.color;
-			g.setAttribute('aria-hidden', 'true');
-			s.append(g);
-		}
+		else if (slot === 'look') s.append(lookIcon(doc, item.id));
 		else if ((slot === 'sign' || slot === 'weapon') && shopItem(item.id)) s.append(artwork(doc, shopItem(item.id), item.facet));
 		else if (slot === 'plate') {
 			const swatch = mk(doc, 'span', 'camp-swatch');
@@ -457,9 +455,25 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 			cord.title = 'Знак Лавки · ' + art.title;
 		}
 		cuPlate.replaceChildren(plateNode(doc, p, mine, 'camp-plate-big'));
-		shelf.replaceChildren(...shelfOf(p).map((it) => socket(it.slot, it, p, mine)));
+		const active = doc.activeElement;
+		const picking = $('camp-pick');
+		const director = p.role === 'director';
+		const closing = (!mine || director) && !picking.hidden;
+		const returnFocus = closing && (picking.contains(active) || rule?.contains(active));
+		if (closing) {
+			hideRule(false);
+			onPickClose?.(false);
+		}
+		const items = shelfOf(p).filter(it => !director || it.slot !== 'look');
+		shelf.replaceChildren(...items.map(it => socket(it.slot, it, p, mine)));
+		const previous = active?.dataset?.ruleKey;
+		if (previous?.startsWith('socket-') || returnFocus) {
+			const target = shelf.querySelector(`[data-rule-key="${previous}"]`) ?? seatNodes.find(n => n.dataset.pid === String(p.pid));
+			target?.focus({ preventScroll: true });
+		}
 		own.hidden = !mine;
-		if (mine && HEROES[p.hero]) {
+		story.hidden = director;
+		if (mine && !director && HEROES[p.hero]) {
 			story.dataset.heroStory = p.hero;
 			story.title = `История героя: ${HEROES[p.hero].name}`;
 			story.setAttribute('aria-label', story.title);
@@ -580,6 +594,7 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 		rule(anchor, lines) { showRule(anchor, lines); },
 	};
 	sprites.whenReady(() => { if (last) draw(); });
+	sprites.heroListeners.add(() => { if (last && !root.hidden) draw(); });
 	Promise.resolve(art).then((a) => {
 		if (a?.sit?.size) {
 			sit = a.sit;

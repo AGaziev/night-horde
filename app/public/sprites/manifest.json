@@ -1672,5 +1672,243 @@
       682
     ],
     "bodyRadius": 340
+  },
+  "cos_alchemist": {
+    "file": "cos_alchemist.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 15,
+    "fps": 0,
+    "anchor": [
+      48,
+      90
+    ],
+    "bodyRadius": 14
+  },
+  "cos_alchemist_sit": {
+    "file": "cos_alchemist_sit.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 12,
+    "fps": 0,
+    "anchor": [
+      48,
+      90
+    ],
+    "bodyRadius": 14
+  },
+  "cos_herald": {
+    "file": "cos_herald.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 15,
+    "fps": 0,
+    "anchor": [
+      48,
+      90
+    ],
+    "bodyRadius": 14
+  },
+  "cos_herald_sit": {
+    "file": "cos_herald_sit.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 12,
+    "fps": 0,
+    "anchor": [
+      48,
+      90
+    ],
+    "bodyRadius": 14
+  },
+  "cos_icons": {
+    "file": "cos_icons.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      16,
+      16
+    ],
+    "bodyRadius": 0
+  },
+  "cos_knight": {
+    "file": "cos_knight.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 15,
+    "fps": 0,
+    "anchor": [
+      48,
+      90
+    ],
+    "bodyRadius": 14
+  },
+  "cos_knight_sit": {
+    "file": "cos_knight_sit.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 12,
+    "fps": 0,
+    "anchor": [
+      48,
+      90
+    ],
+    "bodyRadius": 14
+  },
+  "cos_ranger": {
+    "file": "cos_ranger.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 15,
+    "fps": 0,
+    "anchor": [
+      48,
+      90
+    ],
+    "bodyRadius": 14
+  },
+  "cos_ranger_sit": {
+    "file": "cos_ranger_sit.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 12,
+    "fps": 0,
+    "anchor": [
+      48,
+      90
+    ],
+    "bodyRadius": 14
+  },
+  "cos_smith": {
+    "file": "cos_smith.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 15,
+    "fps": 0,
+    "anchor": [
+      48,
+      90
+    ],
+    "bodyRadius": 14
+  },
+  "cos_smith_sit": {
+    "file": "cos_smith_sit.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 12,
+    "fps": 0,
+    "anchor": [
+      48,
+      90
+    ],
+    "bodyRadius": 14
+  },
+  "cos_spearmaiden": {
+    "file": "cos_spearmaiden.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 15,
+    "fps": 0,
+    "anchor": [
+      48,
+      90
+    ],
+    "bodyRadius": 14
+  },
+  "cos_spearmaiden_sit": {
+    "file": "cos_spearmaiden_sit.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 12,
+    "fps": 0,
+    "anchor": [
+      48,
+      90
+    ],
+    "bodyRadius": 14
+  },
+  "cos_stormcaller": {
+    "file": "cos_stormcaller.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 15,
+    "fps": 0,
+    "anchor": [
+      48,
+      90
+    ],
+    "bodyRadius": 14
+  },
+  "cos_stormcaller_sit": {
+    "file": "cos_stormcaller_sit.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 12,
+    "fps": 0,
+    "anchor": [
+      48,
+      90
+    ],
+    "bodyRadius": 14
+  },
+  "cos_witch": {
+    "file": "cos_witch.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 15,
+    "fps": 0,
+    "anchor": [
+      48,
+      90
+    ],
+    "bodyRadius": 14
+  },
+  "cos_witch_sit": {
+    "file": "cos_witch_sit.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 12,
+    "fps": 0,
+    "anchor": [
+      48,
+      90
+    ],
+    "bodyRadius": 14
   }
 }

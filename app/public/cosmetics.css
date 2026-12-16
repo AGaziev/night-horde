@@ -10,3 +10,16 @@
 @media (max-width: 640px) {
 	.cos-pick { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 }
+.cos-icon {
+	display: inline-block;
+	width: 16px;
+	height: 16px;
+	flex: none;
+	vertical-align: middle;
+	image-rendering: pixelated;
+	background: var(--cos_icons, none) no-repeat 0 0 / 300% 100%;
+}
+.cos-icon.cos-keeper { background-position: 50% 0; }
+.cos-icon.cos-hunter { background-position: 100% 0; }
+.tag-cos .cos-icon { margin-right: 4px; }
+#cos-status:not(:empty) { font-size: .85rem; margin-bottom: 8px; }

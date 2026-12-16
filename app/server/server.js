@@ -53,7 +53,8 @@ const STORAGE_PREFIX = /^[A-Za-z0-9_-]+\/$/.test(process.env.HORDE_STORAGE_PREFI
 const progressBackend = APP_KEY ? vibeBackend(APP_KEY, { prefix: STORAGE_PREFIX }) : null;
 const store = new ProgressStore({
 	backend: progressBackend,
-	onLoaded: (uid) => sendProgress(uid),
+	onLoaded: uid => sendProgress(uid),
+	onCosSave: uid => sendProgress(uid, true),
 });
 console.log(`storage: ${store.enabled ? `on${STORAGE_PREFIX ? `, prefix ${STORAGE_PREFIX}` : ''}` : 'off (no VIBE_APP_KEY)'}`);
 
@@ -120,24 +121,32 @@ function createSession(req) {
 	return s;
 }
 
-function sendProgress(uid) {
+function sendProgress(uid, lookOnly = false) {
 	const rec = store.record(uid);
 	const json = JSON.stringify(progressMsg(store, rec));
+	const changed = new Set();
 	for (const s of sessions.values()) {
 		if (s.uid !== uid) continue;
 		s.conn?.send(json, false);
-		syncUnlocked(s);
-		syncHat(s);
-		// A cold join has neutral equipment until the server read completes. Keep a live run frozen.
+		// Install the preference before syncUnlocked broadcasts the lobby. A running hero
+		// keeps its own copy. A look-only response must not reassign heroes or signs.
 		const room = hub.players.get(s.pid)?.room;
 		const member = room?.members.get(s.pid);
 		if (!member || !rec) continue;
+		if (member.cos !== rec.cos) {
+			member.cos = rec.cos;
+			if (lookOnly && room.state === 'lobby') changed.add(room);
+		}
+		if (lookOnly) continue;
+		syncUnlocked(s);
+		syncHat(s);
 		if (room.state === 'play') member.nextWear = rec.wear;
 		else {
 			delete member.nextWear;
 			if (JSON.stringify(member.wear) !== JSON.stringify(rec.wear)) hub.handle(s.pid, { t: 'wear', wear: rec.wear });
 		}
 	}
+	for (const room of changed) room.sendLobby();
 }
 
 // Totals and weekly records at the end of a run (called by the room, synchronously, before `over`).
@@ -345,20 +354,14 @@ function syncUnlocked(s) {
 	if (list && hub.players.get(s.pid)?.room) hub.handle(s.pid, { t: 'heroes', heroes: list });
 }
 
-// #19: for a portal user with a read object the server keeps the look and checks it is opened by the server totals.
-// Guests keep the look in the browser, like their hero list. Returns the message to pass on or null.
+// Guests use the old room command. A portal read failure never grants guest privileges.
 function serverCos(s, msg) {
-	const rec = s.uid && store.record(s.uid);
-	if (!rec) return msg;
-	if (msg.t === 'cos') {
-		if (!store.setCos(s.uid, msg.id ?? null)) {
-			s.conn?.send(JSON.stringify({ t: 'err', msg: 'Этот облик ещё не открыт' }), false);
-			return null;
-		}
-		sendProgress(s.uid);
-		return { ...msg, id: rec.cos };
-	}
-	return { ...msg, cos: rec.cos };
+	if (!s.uid || !store.enabled) return msg;
+	if (msg.t !== 'cos') return { ...msg, cos: store.record(s.uid)?.cos ?? null };
+	const error = store.chooseCos(s.uid, msg, hub.players.get(s.pid)?.room, s.pid);
+	sendProgress(s.uid, true);
+	if (error) s.conn?.send(JSON.stringify({ t: 'err', cos: true, msg: error }), false);
+	return null;
 }
 
 // #139: «Лавка Свечника» of a portal user with a read object: the server checks the price and the wallet and keeps them.

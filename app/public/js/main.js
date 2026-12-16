@@ -157,7 +157,7 @@ const circle = setupCircle({ net, shop, sound, me: () => state.me, getName: () =
 net.on('opened', (msg) => shop.opened(msg));
 // #453 «Ночной лагерь»: the lobby scene. Codex's interface art and the sitting poses come by key from ui_key.json.
 const campArt = loadCampArt({ sprites });
-const camp = setupCamp({ onShop: id => shop.open(id ? 'shelf' : 'counter', id), onPickToggle: togglePick, art: campArt });
+const camp = setupCamp({ onShop: id => shop.open(id ? 'shelf' : 'counter', id), onPickToggle: togglePick, onPickClose: closePick, art: campArt });
 // The look picker opens from the look socket of the own closeup and closes by its ×, Esc or a tap outside; the focus
 // goes back to the socket (the closeup stays as it was).
 function togglePick(anchor) {
@@ -277,6 +277,9 @@ net.on('status', ({ connected, transport }) => {
 net.on('ping', (ping) => ui.setNet(net.transport, ping, net.connected));
 
 net.on('welcome', (msg) => {
+	state.cosMode = net.portal ? 'waiting' : 'guest';
+	clearTimeout(state.cosPending);
+	state.cosPending = null;
 	state.me = msg.pid;
 	state.resumeRoom = msg.room;
 	chat.setMe(msg.pid);
@@ -314,8 +317,18 @@ net.on('prog', (msg) => {
 	state.board = msg.board === true;
 	ui.setBoard(state.board);
 	if (state.board && !boardWas && ui.screen === 'menu') net.send({ t: 'top' });
-	if (!msg.srv || !msg.ach) return;
+	const profile = msg.srv || (net.portal && msg.board);
+	state.cosMode = !profile ? 'guest' : msg.srv && msg.mig ? 'portal' : 'waiting';
+	state.cosSave = msg.cosSave;
+	if (!msg.srv || !msg.ach) {
+		drawCosmetics();
+		return;
+	}
+	state.cos = sanitizeCosmetic(msg.cos);
+	// Only the confirmed target ends the wait, including on an older server.
+	if (state.cosPending && state.cosTarget === state.cos) finishPick();
 	if (!msg.mig) {
+		drawCosmetics();
 		if (!state.migSent) {
 			state.migSent = true;
 			// A run may have ended while the record was loading. Keep its new openings out of the notice.
@@ -330,11 +343,6 @@ net.on('prog', (msg) => {
 	rememberDuos(msg.duos);
 	ui.setUnlocks(unlocked(), ach.stats);
 	ui.setLords(ach.stats.lords);
-	// A look chosen before the server object was read is handed over once; afterwards the server's choice wins.
-	if (msg.cos === null && state.cos && !state.cosSent) {
-		state.cosSent = true;
-		net.send({ t: 'cos', id: state.cos });
-	} else setCos(sanitizeCosmetic(msg.cos));
 	drawCosmetics();
 	// #138: the same hand-over for the hat.
 	if (msg.hat == null && state.hat && !state.hatSent) {
@@ -345,9 +353,23 @@ net.on('prog', (msg) => {
 	drawHats();
 });
 
-function setCos(id) {
-	state.cos = id;
-	store.set('nh.cos', id ?? '');
+// Only a click sends a command. Never replay a local choice on prog, migration or reconnect.
+function pickCos(id) {
+	if (state.cosPending || state.cosMode === 'waiting' || id === state.cos) return;
+	if (state.cosMode === 'guest') return net.send({ t: 'cos', id });
+	state.cosTarget = id;
+	state.cosPending = setTimeout(() => {
+		finishPick();
+		ui.toast('Нет ответа о смене облика. Проверьте выбор');
+	}, 5000);
+	drawCosmetics();
+	net.send({ t: 'cos', id, from: state.cos });
+}
+
+function finishPick() {
+	clearTimeout(state.cosPending);
+	state.cosPending = null;
+	drawCosmetics();
 }
 
 function setHat(id) {
@@ -368,9 +390,13 @@ function drawHats() {
 }
 
 function drawCosmetics() {
+	$('cos-status').textContent = state.cosMode === 'waiting' ? 'Ждём данные об обликах. Можно начать игру'
+		: state.cosPending ? 'Меняем облик…'
+		: state.cosSave === 'retry' ? 'Облик выбран, но не сохранён. Повторим сохранение'
+		: state.cosSave === 'pending' ? 'Сохраняем облик…' : '';
 	const stats = unlockAll ? Object.fromEntries(Object.values(COSMETICS).map((c) => [c.stat, c.need])) : ach.stats;
 	renderCosmetics($('lobby-cosmetics'), {
-		stats, current: state.cos, onPick: (id) => net.send({ t: 'cos', id }), onLocked: (text, b) => ruleNote(b, [text]),
+		stats, current: state.cos, busy: !!state.cosPending || state.cosMode === 'waiting', onPick: pickCos, onLocked: (text, b) => ruleNote(b, [text]),
 	});
 }
 
@@ -411,7 +437,10 @@ net.on('lobby', (msg) => {
 		state.hero = mine.hero;
 		if (!mine.loan) store.set('nh.hero', mine.hero); // #391: a hero for one night is not remembered as the own pick
 	}
-	if (mine && 'cos' in mine) setCos(sanitizeCosmetic(mine.cos));
+	if (mine && 'cos' in mine) {
+		state.cos = sanitizeCosmetic(mine.cos);
+		if (state.cosMode === 'guest') store.set('nh.cos', state.cos ?? '');
+	}
 	drawCosmetics();
 	if (mine && 'hat' in mine) setHat(sanitizeHat(mine.hat));
 	drawHats();
@@ -559,7 +588,7 @@ net.on('hero-swap', (msg) => {
 net.on('late-joined', (msg) => {
 	if (msg.pid === state.me) return;
 	if (msg.arena && msg.hero) game.registerLook(msg);
-	if (msg.arena && msg.hero) Object.assign(game.meta(msg.pid), { name: msg.name, hero: msg.hero, color: msg.color || game.meta(msg.pid).color, hat: sanitizeHat(msg.hat) });
+	if (msg.arena && msg.hero) Object.assign(game.meta(msg.pid), { name: msg.name, hero: msg.hero, color: msg.color || game.meta(msg.pid).color, cos: sanitizeCosmetic(msg.cos), hat: sanitizeHat(msg.hat) });
 	ui.toast(msg.arena ? `${msg.name} вступает в бой (ур. ${msg.level})` : `${msg.name} догоняет отряд`, 'info');
 });
 // The window closed before the last catch-up card: back to the menu with the reason (the server already let us out).
@@ -684,7 +713,7 @@ function showOver(msg) {
 	msg.ogView ??= shop.over(msg, state.me);
 	if (msg.unlockedNow.length) sound.legendary();
 	if (msg.host !== undefined) state.host = msg.host;
-	const stats = (Array.isArray(msg.stats) ? msg.stats : []).map((s) => ({ ...s, hat: s.hat ?? game.meta(s.pid).hat, color: game.meta(s.pid).color }));
+	const stats = (Array.isArray(msg.stats) ? msg.stats : []).map((s) => ({ ...s, hat: s.hat ?? game.meta(s.pid).hat, cos: sanitizeCosmetic(s.cos), color: s.color || game.meta(s.pid).color }));
 	ui.renderOver({ ...msg, stats }, state.me, state.host === state.me);
 	showHats(msg);
 	feedback.forRun(net.portal ? msg.runId : null);
@@ -713,6 +742,7 @@ ui.onForgeClose = (queued) => {
 };
 
 net.on('err', (msg) => {
+	if (msg.cos) finishPick();
 	hordeUI.denied();
 	if (msg.shop) shop.denied();
 	ui.toast(msg.msg || 'Ошибка');
