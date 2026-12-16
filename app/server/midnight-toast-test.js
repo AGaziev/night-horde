@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { FINALE } from '../public/shared/content.js';
-import { midnightBanner } from '../public/shared/banner-queue.js';
+import { midnightBanner, peakWarnBanner } from '../public/shared/banner-queue.js';
 
 const hooks = registerHooks({
 	resolve(id, context, next) {
@@ -138,8 +138,7 @@ test('320×568: the queued Mark moves an existing toast off the text as soon as 
 	assert.ok(top() >= 162.4 + 8, 'even the entering toast is below the Mark');
 });
 
-test('desktop: the right shelf clears the zooming Mark and returns after it', t => {
-	const { game, ui, banner, tick } = scene(t, false);
+function desktopShelf(ui, banner) {
 	let top;
 	document.documentElement = { style: { setProperty: (_, value) => { top = parseFloat(value); } } };
 	document.querySelector = () => null;
@@ -150,13 +149,36 @@ test('desktop: the right shelf clears the zooming Mark and returns after it', t 
 	});
 	ui.placeRail();
 	assert.equal(top, 0);
+	return () => top;
+}
+
+test('desktop: the right shelf clears the zooming Mark and returns after it', t => {
+	const { game, ui, banner, tick } = scene(t, false);
+	const top = desktopShelf(ui, banner);
 	game.effect(['ldawn', 1, 1]);
 	game.effect(['lopen', 0, 0, 2.4, 260]);
 	game.effect(['lmark', 1, 140, 3]);
-	assert.ok(top >= 312, 'keep both notices below the banner');
+	assert.ok(top() >= 312, 'keep both notices below the banner');
 	tick(2700);
 	ui.placeRail();
-	assert.equal(top, 0);
+	assert.equal(top(), 0);
+});
+
+test('desktop #585: the dawn notice clears the countdown even after the horn expires', t => {
+	const { ui, banner, children, tick } = scene(t, false);
+	const top = desktopShelf(ui, banner);
+	ui.toast('Боевой рог', 'info');
+	tick(1000);
+	ui.placeRail(); // a fresh HUD measurement must be invalidated when the warning appears
+	ui.banner(...peakWarnBanner('Предрассветный натиск', 4, performance.now()));
+	ui.toast('До рассвета', 'info');
+	assert.equal(banner.textContent, 'Предрассветный натиск через 4 с');
+	assert.equal(children.length, 2);
+	assert.ok(top() >= 312, 'keep both notices below the countdown immediately');
+	tick(2300);
+	ui.placeRail();
+	assert.deepEqual(children.map(n => n.textContent), ['До рассвета']);
+	assert.ok(top() >= 312, 'keep the remaining notice below the countdown');
 });
 
 test('solo: resuming after a long pause restores only the remaining windup', t => {

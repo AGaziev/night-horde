@@ -364,7 +364,11 @@ export class UI {
 	}
 
 	hasProtectedBanner() {
-		const key = this.bannerQueue?.current?.key;
+		const current = this.bannerQueue?.current;
+		// #585: peak countdowns compute their text when dequeued and have no key.
+		// Keep the desktop shelf below them even when the first toast expires.
+		if (typeof current?.text === 'function' && globalThis.matchMedia?.(DESKTOP_RAIL).matches) return true;
+		const key = current?.key;
 		return key === 'lord-mark' || key === 'midnight' || (key === 'down' && !!this.hordeDown);
 	}
 
