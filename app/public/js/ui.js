@@ -441,7 +441,13 @@ export class UI {
 			img.hidden = true;
 			pic.append(cv, img);
 			card.appendChild(pic);
-			card.appendChild(el('div', 'hero-name', h.name));
+			const name = el('div', 'hero-name', h.name);
+			if (id === 'stormcaller') {
+				name.textContent = 'Буря';
+				name.setAttribute('aria-hidden', 'true');
+				card.appendChild(el('span', 'hero-sr', h.name));
+			}
+			card.appendChild(name);
 			card.appendChild(el('div', 'hero-desc', h.desc));
 			const w = WEAPONS[h.weapon];
 			// #121: the weapon's atlas icon before its name.
@@ -541,6 +547,7 @@ export class UI {
 			card.setAttribute('aria-disabled', String(!open));
 			lock.hidden = open;
 			cond.hidden = open;
+			card.title = id === 'stormcaller' ? HEROES[id].name : '';
 			if (open || !UNLOCKS[id]) continue;
 			const u = UNLOCKS[id];
 			cond.textContent = unlockProgress(id, stats);
@@ -549,7 +556,7 @@ export class UI {
 			fill.style.width = `${Math.min(100, ((+stats?.[u.stat] || 0) / u.need) * 100).toFixed(0)}%`;
 			bar.appendChild(fill);
 			cond.appendChild(bar);
-			card.title = `Закрыт: ${u.text.toLowerCase()}`;
+			card.title = [card.title, `Закрыт: ${u.text.toLowerCase()}`].filter(Boolean).join(' · ');
 		}
 	}
 
