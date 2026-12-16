@@ -170,11 +170,12 @@ test('#234: the evolution teaser names the result; the evolution card says the a
 	} finally { restore(); }
 });
 
-// #234: the fog says why to fight inside it, in one line that fits a short phone toast.
-test('#234: the Red fog hint names the doubled experience inside, short enough for one line', async () => {
+// #234: the initial warning names both risks. The HUD explains the multiplier for the whole event.
+test('#234: the Red fog warns about speed and damage, short enough for one line', async () => {
 	const { EVENTS } = await import(new URL('../public/shared/content.js', import.meta.url));
 	const fog = EVENTS.find((e) => e.id === 'fog');
-	assert.equal(fog.hint, 'В тумане: опыт ×2, враги злее и быстрее');
+	assert.equal(fog.hint, 'В круге враги быстрее и бьют сильнее');
 	assert.ok(fog.hint.length <= 40);
-	assert.equal(fog.xpMul, 2, 'the text tells the real multiplier');
+	assert.ok(fog.speedMul > 1 && fog.dmgMul > 1);
+	assert.equal(fog.xpMul, 2, 'the HUD shows the real multiplier');
 });
