@@ -16,11 +16,11 @@ import { hatPic } from './hats.js';
 import { sprites, blit } from './sprites.js';
 import { artwork, gem, plateArt, accent } from './ogranka.js';
 import { facetName } from '/shared/ogranka.js';
-import { shopIcon } from './shop.js';
 import { campReplies } from './camp-replies.js';
 
 const HORDE = 'horde';
 const ARRIVE_MS = 900;
+const SOCKET_CAPTIONS = { hat: 'Знак героя', sign: 'Знак Лавки', weapon: 'Оружие', plate: 'Табличка', set: 'Набор' };
 
 function mk(doc, tag, cls, text) {
 	const n = doc.createElement(tag);
@@ -130,7 +130,7 @@ function plateNode(doc, p, mine, cls = '') {
 	return plate;
 }
 
-// The room's conditions as icon-boards: rules (Horde), night length, map, the Daily. Words only in the title.
+// The room mode is always visible. Other conditions also appear in the accessible name.
 export function conditionChips(lobby) {
 	const chips = [];
 	if (lobby?.ruleset === HORDE) chips.push({ icon: 'horde', text: '', title: 'Орда против героев' });
@@ -208,25 +208,61 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 	cuNext.setAttribute('aria-label', 'Следующий игрок');
 	cuNext.addEventListener('click', () => step(1));
 	const stage = mk(doc, 'div', 'camp-cu-stage');
-	const cord = mk(doc, 'span', 'camp-cu-cord');
+	const hint = mk(doc, 'div', 'camp-hint');
+	hint.hidden = true;
+	hint.setAttribute('aria-hidden', 'true');
 	const cuHero = figureImg(doc, null, 'camp-cu-hero');
-	stage.append(cord, cuHero);
+	stage.append(cuHero);
 	const cuPlate = mk(doc, 'div', 'camp-cu-platebox');
 	const shelf = mk(doc, 'ol', 'camp-shelf');
 	shelf.setAttribute('aria-label', 'Вещи');
-	const own = mk(doc, 'div', 'camp-cu-own');
-	const shopBtn = mk(doc, 'button', 'camp-icon camp-cu-shop');
-	shopBtn.type = 'button';
-	shopBtn.title = 'Лавка Свечника';
-	shopBtn.setAttribute('aria-label', 'Лавка Свечника');
-	shopBtn.append(shopIcon('coin:0', 32, doc), mk(doc, 'span', 'camp-cu-arrow', '›'));
-	shopBtn.lastChild.setAttribute('aria-hidden', 'true');
+	const shopBtn = root.querySelector('.camp-cu-shop');
+	const story = root.querySelector('.camp-cu-story');
 	shopBtn.addEventListener('click', () => onShop());
-	const story = mk(doc, 'button', 'camp-icon camp-cu-story');
-	story.type = 'button';
-	story.dataset.uiIcon = 'book';
-	own.append(shopBtn, story);
-	closeup.append(cuClose, cuPrev, cuNext, stage, cuPlate, shelf, own);
+	closeup.append(cuClose, cuPrev, cuNext, stage, cuPlate, shelf, hint);
+
+	const settings = $('lobby-settings');
+	function closeSettings(back) {
+		if (!settings.open) return;
+		settings.open = false;
+		const button = conds.querySelector('button');
+		button.setAttribute('aria-expanded', 'false');
+		if (back) button.focus({ preventScroll: true });
+	}
+	doc.addEventListener('pointerdown', e => {
+		if (!settings.contains(e.target) && !conds.contains(e.target)) closeSettings(false);
+	});
+	for (const dropdown of root.querySelectorAll('.camp-dropdown')) {
+		const trigger = dropdown.querySelector('button');
+		const panel = dropdown.querySelector('.camp-flyout');
+		function setOpen(open, back = false) {
+			panel.hidden = !open;
+			trigger.setAttribute('aria-expanded', String(open));
+			if (back) trigger.focus({ preventScroll: true });
+		}
+		trigger.addEventListener('click', () => {
+			closeSettings(false);
+			hideRule(false);
+			onPickClose?.(false);
+			setOpen(panel.hidden);
+		});
+		// Native dialogs remember the focused element at showModal(), before the item is hidden.
+		panel.addEventListener('click', e => {
+			if (e.target.closest('button')) setOpen(false, true);
+		}, true);
+		dropdown.addEventListener('keydown', e => {
+			if (e.key === 'Escape' && !panel.hidden) {
+				e.preventDefault();
+				e.stopPropagation();
+				setOpen(false, true);
+			}
+		});
+		const outside = e => {
+			if (!panel.hidden && !dropdown.contains(e.target)) setOpen(false);
+		};
+		doc.addEventListener('pointerdown', outside);
+		doc.addEventListener('focusin', outside);
+	}
 
 	// Phone: swipe the closeup sideways to browse, down to close.
 	let touch = null;
@@ -243,6 +279,7 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 	doc.addEventListener('keydown', (e) => {
 		if (e.key !== 'Escape' || root.hidden || doc.querySelector('dialog[open]')) return;
 		if (rule && !rule.hidden) hideRule(true);
+		else if (settings.open) closeSettings(true);
 		else if (focus) setFocus(false);
 	});
 
@@ -355,7 +392,7 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 			n.disabled = true;
 			n.title = 'Свободное место';
 			n.setAttribute('aria-label', 'Свободное место');
-			n.append(mk(doc, 'span', 'camp-sign'), mk(doc, 'span', 'camp-shadow', '?'), mk(doc, 'span', 'camp-ring'));
+			n.removeAttribute('aria-pressed');
 			return;
 		}
 		const mine = p.pid === me;
@@ -385,9 +422,7 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 		body.append(fig);
 		if (fig.hidden) body.append(mk(doc, 'span', 'camp-shadow', p.role === 'director' ? '☠' : '?'));
 		const plateRow = mk(doc, 'span', 'camp-plate-row');
-		const torch = mk(doc, 'span', 'camp-torch' + (p.ready ? ' on' : ''));
-		torch.setAttribute('aria-hidden', 'true');
-		plateRow.append(torch, plateNode(doc, p, mine));
+		plateRow.append(plateNode(doc, p, mine));
 		// The sign hangs above the top of the figure (a tall hat lifts it), never lower than its row of the frame.
 		const fay = fig.style?.getPropertyValue?.('--fay');
 		if (fay) n.style.setProperty('--fay', sign ? Math.max(+fay, 17 - hero.halo[1]) : fay);
@@ -397,7 +432,9 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 
 	function socket(slot, item, p, mine) {
 		const li = mk(doc, 'li', 'camp-socket-cell');
-		const label = [mine && slot === 'hat' ? 'Выбрать знак достижения' : SHELF_NAMES[slot], item.id ? item.name || 'надета' : 'пусто', item.facet && facetName(item.facet)].filter(Boolean).join(' · ');
+		const caption = SOCKET_CAPTIONS[slot];
+		const name = mine && slot === 'hat' ? 'Выбрать знак достижения' : SHELF_NAMES[slot];
+		const label = [caption, name !== caption && name, item.id ? item.name || 'надета' : 'пусто', item.facet && facetName(item.facet)].filter(Boolean).join(' · ');
 		const action = mine && (slot === 'hat' || slot === 'sign' || slot === 'plate' || slot === 'weapon');
 		const s = mk(doc, 'button', 'camp-socket');
 		s.type = 'button';
@@ -416,18 +453,26 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 			s.setAttribute('aria-controls', 'camp-pick');
 			s.setAttribute('aria-expanded', String(!$('camp-pick').hidden));
 		}
-		s.title = label;
 		s.setAttribute('aria-label', label);
-		s.classList.toggle('empty', !item.id && slot !== 'hat');
-		if (slot === 'hat') s.append(item.id ? hatPic(item.id) : mk(doc, 'span', 'camp-sign-label', 'Знак'));
-		else if (!item.id) s.append(mk(doc, 'span', 'camp-hook'));
+		s.setAttribute('aria-description', socketRule(slot, item).join(' '));
+		const describe = () => {
+			hint.textContent = label;
+			hint.hidden = false;
+		};
+		s.addEventListener('focus', describe);
+		s.addEventListener('mouseenter', describe);
+		s.addEventListener('mouseleave', () => { if (doc.activeElement !== s) hint.hidden = true; });
+		s.addEventListener('blur', () => { hint.hidden = true; });
+		s.classList.toggle('empty', !item.id);
+		if (slot === 'hat' && item.id) s.append(hatPic(item.id));
 		else if ((slot === 'sign' || slot === 'weapon') && shopItem(item.id)) s.append(artwork(doc, shopItem(item.id), item.facet));
-		else if (slot === 'plate') {
+		else if (slot === 'plate' && item.id) {
 			const swatch = mk(doc, 'span', 'camp-swatch');
 			plateArt(swatch, shopItem(item.id), item.facet);
 			s.append(swatch);
 		}
-		else s.append(mk(doc, 'span', 'camp-thing'));
+		else if (item.id) s.append(mk(doc, 'span', 'camp-thing'));
+		s.append(mk(doc, 'span', 'camp-caption', caption));
 		if (item.facet) {
 			const f = gem(doc, item.facet);
 			f.dataset.facet = item.facet;
@@ -457,15 +502,8 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 			cuHero.style.setProperty('--fh', fig.h);
 			setScales(cuHero, fig);
 		}
-		cord.replaceChildren();
-		const sign = shopItem(p.wear?.sign);
-		cord.hidden = !sign;
-		if (sign) {
-			const art = artwork(doc, sign, p.wear.facets?.sign, 64);
-			cord.append(art);
-			cord.title = 'Знак Лавки · ' + art.title;
-		}
-		cuPlate.replaceChildren(plateNode(doc, p, mine, 'camp-plate-big'));
+		cuPlate.textContent = p.role === 'director' ? 'За орду' : HEROES[p.hero]?.name ?? p.name;
+		hint.hidden = true;
 		const active = doc.activeElement;
 		const picking = $('camp-pick');
 		const director = p.role === 'director';
@@ -482,8 +520,8 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 			const target = shelf.querySelector(`[data-rule-key="${previous}"]`) ?? seatNodes.find(n => n.dataset.pid === String(p.pid));
 			target?.focus({ preventScroll: true });
 		}
-		own.hidden = !mine;
-		story.hidden = director;
+		shopBtn.hidden = !mine;
+		story.hidden = !mine || director || !HEROES[p.hero];
 		if (mine && !director && HEROES[p.hero]) {
 			story.dataset.heroStory = p.hero;
 			story.title = `История героя: ${HEROES[p.hero].name}`;
@@ -497,7 +535,7 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 	function drawConds() {
 		if (!conds || !last) return;
 		const isHost = last.host === me;
-		const settings = $('lobby-settings');
+		const hadFocus = conds.contains(doc.activeElement);
 		conds.replaceChildren();
 		const box = mk(doc, 'button', 'camp-conds-row');
 		box.type = 'button';
@@ -513,23 +551,24 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 				if (!settings || last.startsAt != null) return;
 				settings.open = !settings.open;
 				box.setAttribute('aria-expanded', String(settings.open));
+				if (settings.open) settings.querySelector('button:enabled, input:enabled')?.focus();
 			});
 		}
-		const words = [];
-		for (const c of conditionChips(last)) {
-			const chip = mk(doc, 'span', 'camp-chip');
+		const chips = conditionChips(last);
+		const words = chips.map(c => c.title);
+		box.textContent = last.ruleset === HORDE ? 'Орда против героев · 15 мин' : words[0];
+		for (const chip of chips) {
+			if (chip.icon === 'clock' || chip.icon === 'horde' || (chip.icon === 'map' && (last.map ?? DEFAULT_MAP) === DEFAULT_MAP)) continue;
 			const ico = mk(doc, 'span', 'camp-ico');
-			ico.dataset.uiIcon = c.icon;
-			chip.append(ico);
-			if (c.text) chip.append(mk(doc, 'span', 'camp-chip-n', c.text));
-			chip.title = c.title;
-			words.push(c.title);
-			box.append(chip);
+			ico.dataset.uiIcon = chip.icon;
+			ico.title = chip.title;
+			box.append(ico);
 		}
 		const title = (isHost ? 'Настройки комнаты: ' : 'Условия комнаты: ') + words.join(' · ');
 		box.title = title;
 		box.setAttribute('aria-label', title);
 		conds.append(box);
+		if (hadFocus) box.focus({ preventScroll: true });
 	}
 
 	function drawNight() {
@@ -591,7 +630,11 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 		},
 		get selected() { return selected ?? me; },
 		// The note with a rule next to an element of the lobby (a closed or taken hero in the row, main.js).
-		rule(anchor, lines) { showRule(anchor, lines); },
+		rule(anchor, lines) {
+			// A hero can be both taken and locked. Enter still explains the unlock, plus the full holder name.
+			const holder = anchor.dataset.takenBy;
+			showRule(anchor, holder && anchor.classList.contains('locked') ? [...lines, 'Занят: ' + holder] : lines);
+		},
 	};
 	sprites.whenReady(() => { if (last) draw(); });
 	sprites.heroListeners.add(() => { if (last && !root.hidden) draw(); });
