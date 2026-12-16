@@ -115,12 +115,15 @@ export const SHOP_ERRORS = Object.freeze({
 export const shopError = (code, need = 0) => (code === 'funds' && need > 0 ? `Не хватает ${need} 🕯` : SHOP_ERRORS[code] ?? 'Не получилось');
 
 // Put on (id) or take off (null) an owned item of a slot.
-export function wearItem(w, slot, id, facet) {
+// Only an explicit confirmation may replace the slot and choose a facet together.
+// A legacy facet change must never re-equip an item removed by another tab.
+export function wearItem(w, slot, id, facet, equip = false) {
+	if (equip !== false && (equip !== true || facet === undefined)) return { code: 'wear' };
 	if (!SHOP_SLOTS.includes(slot)) return { code: 'wear' };
 	const it = shopItem(id);
 	if (id !== null && (!it || it.slot !== slot || !w.own.includes(id))) return { code: 'wear' };
 	if (facet !== undefined) {
-		if (!it || w.wear[slot] !== id) return { code: 'wear' };
+		if (!it || (!equip && w.wear[slot] !== id)) return { code: 'wear' };
 		if (facet !== 'native' && (!it.facets.includes(facet) || !(w.fac?.[id] & facetBit(facet)))) return { code: 'wear' };
 		if (facet === 'native') delete w.pick?.[id];
 		else (w.pick ??= {})[id] = facet;
