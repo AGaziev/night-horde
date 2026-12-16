@@ -219,11 +219,12 @@ const TOP_N = 10;
 
 export class ProgressStore {
 	// backend: {get, put} or null (storage off). onLoaded(uid, rec) — a player's object came in (or was retried in).
-	constructor({ backend = null, log = console, now = () => Date.now(), onLoaded = null } = {}) {
+	constructor({ backend = null, log = console, now = () => Date.now(), onLoaded = null, onCosSave = null } = {}) {
 		this.backend = backend;
 		this.log = log;
 		this.now = now;
 		this.onLoaded = onLoaded;
+		this.onCosSave = onCosSave;
 		this.players = new Map(); // uid -> {rec|null, refs, loading, failN, retryAt, pending: [runs]}
 		this.boards = new Map(); // week -> {rows|null, loading, failN, retryAt, pending: [[uid, entry]]}
 		this.objects = new Map(); // storage key -> {dirty, inflight, lastWrite, failN, retryAt}
@@ -330,6 +331,20 @@ export class ProgressStore {
 		return rec;
 	}
 
+	// Validate the observed value and change it synchronously. An old tab cannot distinguish an
+	// intentional selection from automatic replay of its local cache after a reset.
+	chooseCos(uid, msg, room, pid) {
+		const member = room?.members.get(pid);
+		if (room?.state !== 'lobby' || member?.uid !== uid || member.role !== 'hero') return 'Выберите героя у костра, чтобы сменить облик';
+		const rec = this.record(uid);
+		if (!rec) return 'Ждём данные об обликах. Можно начать игру';
+		if (msg.id === rec.cos) return null;
+		if (!Object.hasOwn(msg, 'from')) return 'Чтобы сменить облик, обновите страницу';
+		if (msg.from !== rec.cos) return 'Облик изменился в другой вкладке. Выберите заново';
+		if (!this.setCos(uid, msg.id)) return 'Этот облик ещё не открыт';
+		return null;
+	}
+
 	// #19: the chosen look (null = none). Only a look opened by the stored totals; false leaves the record as it was.
 	setCos(uid, id) {
 		const rec = this.record(uid);
@@ -337,6 +352,8 @@ export class ProgressStore {
 		if (!rec || (id !== null && (!cos || !cosmeticOwned(rec.ach, cos)))) return false;
 		if (rec.cos !== cos) {
 			rec.cos = cos;
+			// Acknowledgement in the room and persistence of the batched record are separate.
+			this.obj(playerKey(uid)).cosChange = { uid };
 			this.touch(rec, playerKey(uid));
 		}
 		return true;
@@ -588,6 +605,7 @@ export class ProgressStore {
 		}
 		o.dirty = false;
 		o.lastWrite = this.now();
+		const change = o.cosChange;
 		o.inflight = this.backend.put(key, text).then(
 			() => {
 				o.failN = 0;
@@ -600,6 +618,10 @@ export class ProgressStore {
 			},
 		).finally(() => {
 			o.inflight = null;
+			if (change && change === o.cosChange) {
+				if (!o.failN) delete o.cosChange;
+				this.onCosSave?.(change.uid);
+			}
 		});
 		return o.inflight;
 	}
@@ -694,6 +716,8 @@ export function progressMsg(store, rec, now = Date.now()) {
 		t: 'prog', board: store.enabled, srv: !!rec,
 		...(rec ? { ach: rec.ach, duos: rec.duos, mig: rec.migrated, cos: rec.cos ?? null, hat: rec.hat ?? null, og: rec.og ?? 0, own: rec.own ?? [], fac: rec.fac ?? {}, pick: rec.pick ?? {}, wear: rec.wear ?? emptyWear(), dly: rec.dly ?? null, day, ...bagMsg(rec, day), ...(rec.pendingBundle ? { bundlePending: true } : {}) } : {}),
 	};
+	const pending = rec && store.objects?.get(playerKey(rec.uid));
+	if (pending?.cosChange) msg.cosSave = pending.failN ? 'retry' : 'pending';
 	if (rec?.migrated && !rec.signsSeen) msg.signsPending = true;
 	if (rec?.giftNew) {
 		msg.gift = { n: rec.gift, runs: rec.runs };

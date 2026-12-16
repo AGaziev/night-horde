@@ -322,7 +322,7 @@ function combatLook(h) {
 function makeHero(member, x, y) {
 	const h = HEROES[member.hero];
 	return {
-		pid: member.pid, name: member.name, hero: member.hero, color: member.color, hat: member.hat ?? null, taken: 0,
+		pid: member.pid, name: member.name, hero: member.hero, color: member.color, cos: sanitizeCosmetic(member.cos), hat: member.hat ?? null, taken: 0,
 		wear: member.wear, skinAttack: shopItem(member.wear?.weapon)?.attack,
 		x, y, fx: 1, fy: 0, lastPosT: 0, mvx: 1, mvy: 0, movedT: -1, trapRing: 0, rageT: 0,
 		hp: h.hp, baseHp: h.hp, maxHp: h.hp, speed: h.speed,
@@ -691,7 +691,7 @@ export class Room {
 			ruleset: this.ruleset, directorPid: this.directorPid, arena: this.isHorde ? HORDE_ARENA : null,
 			roundId: this.horde?.roundId ?? null,
 			bossSchedule: this.isHorde ? { type: HORDE_BOSS_TYPE, at: HORDE_BOSS_AT } : null,
-			players: [...this.heroes.values()].map((h) => ({ pid: h.pid, name: h.name, hero: h.hero, color: h.color, hat: h.hat ?? null, ...combatLook(h), x: Math.round(h.x), y: Math.round(h.y), fx: h.fx, fy: h.fy, dashRequest: h.dashRequest ?? 0 })),
+			players: [...this.heroes.values()].map((h) => ({ pid: h.pid, name: h.name, hero: h.hero, color: h.color, cos: h.cos, hat: h.hat ?? null, ...combatLook(h), x: Math.round(h.x), y: Math.round(h.y), fx: h.fx, fy: h.fy, dashRequest: h.dashRequest ?? 0 })),
 			broken: this.brokenList ?? [],
 		};
 	}
@@ -794,7 +794,7 @@ export class Room {
 			}
 			case 'cos':
 				// #19: look in the lobby only; ownership of a portal user is checked by the server before this.
-				if (this.state === 'lobby') {
+				if (this.state === 'lobby' && m.role === 'hero') {
 					m.cos = sanitizeCosmetic(msg.id);
 					this.sendLobby();
 				}
@@ -2622,7 +2622,7 @@ export class Room {
 		this.send(h.pid, this.startMsg());
 		this.sendEmbers(h);
 		this.sendPassives(h);
-		this.broadcast({ t: 'late-joined', pid: h.pid, name: h.name, level: h.level, arena: true, ...combatLook(h), hero: h.hero, color: h.color, hat: h.hat ?? null });
+		this.broadcast({ t: 'late-joined', pid: h.pid, name: h.name, level: h.level, arena: true, ...combatLook(h), hero: h.hero, color: h.color, cos: h.cos, hat: h.hat ?? null });
 	}
 
 	onReroll(pid, msg = {}) {
@@ -7938,7 +7938,7 @@ export class Room {
 		const log = this.runLog?.build(this, win) ?? null;
 		this.lastLog = log;
 		const stats = [...this.resultHeroes().values()].map((h) => ({
-			pid: h.pid, name: h.name, hero: h.hero, hat: h.hat ?? null, kills: h.kills, dmg: Math.round(h.dmg), level: h.level,
+			pid: h.pid, name: h.name, hero: h.hero, color: h.color, cos: h.cos, hat: h.hat ?? null, kills: h.kills, dmg: Math.round(h.dmg), level: h.level,
 			...(this.members.get(h.pid)?.loan ? { loan: true } : {}),
 			...(!this.isHorde ? { ach: this.daily ? null : this.runAchievements(h, win) } : {}),
 		}));

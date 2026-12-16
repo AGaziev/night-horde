@@ -183,10 +183,18 @@ export class UI {
 		this.lastOver = null;
 		// Portraits switch from vector icons to sprites once the atlas arrives.
 		sprites.whenReady(() => {
-			if (this.heroSel) this.selectHero(this.heroSel.id, this.heroSel.color);
+			if (this.heroSel) this.selectHero(this.heroSel.id, this.heroSel.color, this.heroSel.cos);
 			if (this.lastLobby) this.renderLobby(...this.lastLobby);
 			if (this.lastOver) this.renderOver(...this.lastOver);
 			this.cache.allies = '';
+		});
+		sprites.heroListeners.add(() => {
+			if (this.screen === 'lobby' && this.heroSel) this.selectHero(this.heroSel.id, this.heroSel.color, this.heroSel.cos);
+			for (const img of document.querySelectorAll('img[data-look]')) {
+				const { hero, color, look } = img.dataset;
+				const url = sprites.portrait(hero, color, 0, look);
+				if (url && url !== img.src) img.src = url;
+			}
 		});
 		this.offerKey = '';
 		this.onPick = null;
@@ -574,7 +582,7 @@ export class UI {
 			}
 			card.dataset.takenBy = p.name;
 			card.setAttribute('aria-disabled', 'true');
-			taken.append(heroMark(p.hero, p.color), el('span', 'hero-taken-name', p.name));
+			taken.append(heroMark(p.hero, p.color, p.cos), el('span', 'hero-taken-name', p.name));
 			taken.title = `Занят: ${p.name}`;
 		}
 	}
@@ -587,14 +595,14 @@ export class UI {
 		return !!this.heroCards.get(id)?.card.classList.contains('loanable');
 	}
 
-	selectHero(id, color) {
-		this.heroSel = { id, color };
+	selectHero(id, color, cos = null) {
+		this.heroSel = { id, color, cos };
 		const live = sprites.ready;
 		for (const [hid, { card, cv, img }] of this.heroCards) {
 			const c = hid === id ? color : '#5c6378';
 			card.classList.toggle('selected', hid === id);
 			card.setAttribute('aria-pressed', String(hid === id));
-			const url = live && sprites.portrait(hid, c, 0);
+			const url = live && sprites.portrait(hid, c, 0, hid === id ? cos : null);
 			cv.hidden = !!url;
 			img.hidden = !url;
 			if (url) img.src = url;
@@ -618,7 +626,7 @@ export class UI {
 				return;
 			}
 			f = (f + 1) % sheet.walk;
-			sel.img.src = sprites.portrait(this.heroSel.id, this.heroSel.color, f);
+			sel.img.src = sprites.portrait(this.heroSel.id, this.heroSel.color, f, this.heroSel.cos);
 		}, 1000 / (sheet.fps || 8));
 	}
 
@@ -676,7 +684,7 @@ export class UI {
 		for (const p of players) {
 			const li = el('li');
 			const isDirector = horde && p.role === 'director';
-			li.appendChild(isDirector ? el('span', 'director-mark', '☠') : heroMark(p.hero, p.color));
+			li.appendChild(isDirector ? el('span', 'director-mark', '☠') : heroMark(p.hero, p.color, p.cos));
 			const name = el('span', '', p.name);
 			li.appendChild(el('span', 'grow')).appendChild(name);
 			// #139: sign, title and plate from «Лавка Свечника», drawn by main.js (shop.js) so ui.js keeps its imports.
@@ -700,7 +708,7 @@ export class UI {
 			list.appendChild(li);
 			if (p.pid === me) {
 				myReady = !!p.ready;
-				if (!isDirector) this.selectHero(p.hero, p.color);
+				if (!isDirector) this.selectHero(p.hero, p.color, p.cos);
 			}
 		}
 		this.setTaken(players, me);
@@ -1546,7 +1554,7 @@ export class UI {
 		for (const s of stats) {
 			const tr = el('tr', s.pid === me ? 'me' : '');
 			const name = el('td');
-			const mark = heroMark(s.hero, s.color || '#90a4ae');
+			const mark = heroMark(s.hero, s.color || '#90a4ae', s.cos);
 			name.appendChild(this.signMark?.(mark, s.hat) ?? mark);
 			const who = name.appendChild(el('span', '', s.name));
 			this.wearLine?.(who, s.wear, null);
@@ -1562,10 +1570,11 @@ export class UI {
 		this.card = !horde && msg.card && typeof msg.card === 'object' ? msg.card : null;
 		this.cardColors = new Map(stats.map((s) => [s.pid, s.color || '#90a4ae']));
 		const wear = new Map((Array.isArray(msg.stats) ? msg.stats : []).map((s) => [s.pid, s.wear]));
+		const looks = new Map(stats.map(s => [s.pid, s.cos]));
 		const signs = new Map(stats.map((s) => [s.pid, s.hat]));
 		const shown = renderResults($('over-card'), this.card, me, this.cardColors, {
 			pngButton: $('over-share-png'),
-			wearOf: (pid) => wear.get(pid), wearLine: this.wearLine,
+			cosOf: pid => looks.get(pid), wearOf: (pid) => wear.get(pid), wearLine: this.wearLine,
 			signMark: (mark, pid) => this.signMark?.(mark, signs.get(pid)) ?? mark,
 		});
 		// #139: this player's огарки, drawn by main.js (shop.js).
@@ -1796,7 +1805,7 @@ export class UI {
 		for (const r of snap.p) {
 			if (r[P.pid] === game.me) continue;
 			const m = game.meta(r[P.pid]);
-			allies.push(`${r[P.pid]}:${m.name}:${r[P.st]}:${Math.round((r[P.hp] / (r[P.maxHp] || 1)) * 20)}`);
+			allies.push(`${r[P.pid]}:${m.name}:${m.cos}:${r[P.st]}:${Math.round((r[P.hp] / (r[P.maxHp] || 1)) * 20)}`);
 		}
 		const aKey = allies.join('|');
 		if (this.cache.allies !== aKey) {
@@ -1808,7 +1817,7 @@ export class UI {
 				const m = game.meta(r[P.pid]);
 				const down = r[P.st] === 1;
 				const li = el('li', down ? 'down' : '');
-				li.appendChild(heroMark(m.hero, m.color));
+				li.appendChild(heroMark(m.hero, m.color, m.cos));
 				li.appendChild(el('span', 'nm', (down ? '✝ ' : '') + m.name));
 				const bar = el('div', 'bar');
 				const fill = el('i');
@@ -2332,10 +2341,11 @@ export class UI {
 }
 
 // Player marker: hero portrait in the player's colour, or the old colour dot until the atlas loads.
-function heroMark(hero, color) {
-	const url = hero && sprites.ready ? sprites.portrait(hero, color, 0) : null;
+function heroMark(hero, color, cos = null) {
+	const url = hero && sprites.ready ? sprites.portrait(hero, color, 0, cos) : null;
 	if (url) {
 		const img = el('img', 'portrait portrait-sm');
+		if (cos) Object.assign(img.dataset, { hero, color, look: cos });
 		img.alt = '';
 		img.src = url;
 		return img;

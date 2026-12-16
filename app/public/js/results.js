@@ -28,10 +28,11 @@ const card = (c) => (c && typeof c === 'object' && Array.isArray(c.players) ? c 
 
 const views = new WeakMap();
 
-function mark(hero, color) {
-	const url = hero && sprites.ready ? sprites.portrait(hero, color, 0) : null;
+function mark(hero, color, cos = null) {
+	const url = hero && sprites.ready ? sprites.portrait(hero, color, 0, cos) : null;
 	if (url) {
 		const img = el('img', 'portrait portrait-sm');
+		if (cos) Object.assign(img.dataset, { hero, color, look: cos });
 		img.alt = '';
 		img.src = url;
 		return img;
@@ -260,7 +261,7 @@ function renderPlayer(box, p, color, opts = {}) {
 	box.style.setProperty('--c', color);
 	const head = el('div', 'pl-head');
 	const name = el('b', '', p.name);
-	const portrait = mark(p.hero, color);
+	const portrait = mark(p.hero, color, opts.cosOf?.(p.pid));
 	head.append(opts.signMark?.(portrait, p.pid) ?? portrait, name, el('span', 'muted', `${p.heroName} · ур. ${p.level}${STATE[p.state] ? ` · ${STATE[p.state]}` : ''}`));
 	opts.wearLine?.(name, opts.wearOf?.(p.pid), head);
 	box.appendChild(head);
