@@ -527,6 +527,8 @@ net.on('down-report', (msg) => {
 	const report = game.takeDownReport(), down = ui.hordeDown;
 	if (!report?.cause || !down || down.report?.cause) return;
 	down.report = report;
+	// Complete the current line without restarting its animation or the queue.
+	if (ui.bannerQueue?.current?.key === 'down') ui.placeBannerIfShown();
 	if (down.banner) ui.toast(`Добил: ${report.cause}${report.detail ? ' · ' + report.detail : ''}`, { down });
 });
 
@@ -764,7 +766,8 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 		case 'up':
 			if (arg === state.me) {
 				ui.dropBanner('down');
-				ui.toast('Вас подняли!', 'info');
+				ui.revival = {};
+				ui.toast('Вас подняли!', { revival: ui.revival });
 			} else if (!game.isDirector()) {
 				const call = game.meta(arg).name + helpSuffix;
 				for (const toast of Array.from($('toasts').children)) {
