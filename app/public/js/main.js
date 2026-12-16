@@ -481,27 +481,35 @@ net.on('pause', (msg) => {
 	// #112: the offer can release before or after the forge receipt. A hidden tab and a
 	// click share one request, including the trip back from the server with the menu state.
 	if (msg.on || !game.solo()) game.forgePause = null;
-	else if (document.hidden || game.forgePause === 'waiting') togglePause(true);
+	else if (document.hidden || game.forgePause?.waiting) togglePause(true);
 });
 
 function togglePause(on = !game.menuPause) {
 	if (ui.screen !== 'game' || !game.solo()) return;
+	const request = { t: 'pause', v: on };
 	if (on) {
-		if (game.menuPause || game.forgePause === 'sent') return;
+		if (game.menuPause || game.forgePause?.request) return;
+		if (game.forgePause?.failed && document.hidden) return;
 		const forge = ui.forge;
 		if ((!ui.levelup.hidden && !forge) || forge?.queued?.choices?.length) return;
 		// The player may close the result before the server releases the old offer.
-		if (forge || game.forgePause === 'waiting') {
+		if (forge || game.forgePause) {
 			if (game.frozen) {
 				// Only the button persists. For auto-pause we recheck visibility at release.
-				if (!document.hidden) game.forgePause = 'waiting';
+				if (!document.hidden) game.forgePause = { waiting: true };
 				return;
 			}
-			game.forgePause = 'sent';
+			game.forgePause = { request };
 		}
 	}
-	net.send({ t: 'pause', v: on });
+	net.send(request);
 }
+// Net.flush reports the original SSE batch. Only its own failure releases the button:
+// a late error from another run must not unlock a newer request. Never replay a failed POST.
+net.on('send-error', ({ messages }) => {
+	const request = game.forgePause?.request;
+	if (request && messages.includes(request)) game.forgePause = { failed: true };
+});
 $('hud-pause').addEventListener('click', (e) => {
 	togglePause(true);
 	e.currentTarget.blur();
@@ -549,6 +557,8 @@ net.on('s', (msg) => {
 	// The server resends `start` on reconnect, so stray snapshots outside a run are ignored.
 	if (game.running) {
 		game.onSnapshot(msg);
+		// A stale solo client may have sent a pause the now cooperative room ignored.
+		if (game.forgePause && !game.solo()) game.forgePause = null;
 		if (game.ruleset === HORDE_RULESET) ui.syncHordeDown(game);
 		sound.snapshot(game);
 		teamMarks.announce();
@@ -590,6 +600,7 @@ net.on('hero-swap', (msg) => {
 });
 net.on('late-joined', (msg) => {
 	if (msg.pid === state.me) return;
+	if (msg.arena) game.forgePause = null; // a brief visit can fall between snapshots
 	if (msg.arena && msg.hero) game.registerLook(msg);
 	if (msg.arena && msg.hero) Object.assign(game.meta(msg.pid), { name: msg.name, hero: msg.hero, color: msg.color || game.meta(msg.pid).color, cos: sanitizeCosmetic(msg.cos), hat: sanitizeHat(msg.hat) });
 	ui.toast(msg.arena ? `${msg.name} вступает в бой (ур. ${msg.level})` : `${msg.name} догоняет отряд`, 'info');
