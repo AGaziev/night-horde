@@ -375,3 +375,24 @@ span.facet-toggle { background: none; }
 .shop-shelf .shop-where { justify-content: center; margin-top: 0; }
 .facet-option .shop-line:has(.shop-title) { justify-content: center; }
 .facet-strip .shop-prev .shop-line.shop-plate .shop-line-name { display: block; max-width: 90%; }
+
+/* #428. The vow is private, separate from the equipped palette. */
+#shop-vow:not([hidden]) {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px 10px;
+	padding: 7px 10px;
+	margin: 0 0 10px;
+	color: #ffe0a8;
+	background: #211911;
+	border-left: 3px solid #e2ab78;
+	font-size: 16px;
+}
+#shop-vow .btn:first-of-type { margin-left: auto; }
+#shop-vow button:focus-visible { outline: 2px dashed #fff4e0; outline-offset: 2px; }
+#shop-vow .vow-error { color: #ffb59b; flex-basis: 70%; }
+.vow-hit, #lobby-circle #circle-hint, .vow-odds { color: #ffe0a8; font-size: 16px; }
+.vow-odds { margin: 6px 0; }
+.shop-shelf .vow-trigger[aria-expanded=true] { background: #724221; }
+.vow-strip .facet-option { font-size: 16px; }

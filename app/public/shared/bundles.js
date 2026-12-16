@@ -48,6 +48,7 @@ export function sanitizeJournal(list) {
 			if (!it?.facets.includes(e.facet) || e.r !== (e.facet === 'dawn' ? 'star' : it.rarity)) continue;
 			row.id = it.id;
 			row.facet = e.facet;
+			if (e.fulfilled === true) row.fulfilled = true;
 		} else if (shopItem(e.id)) row.id = e.id;
 		else if (e.og > 0) row.og = intIn(e.og, 1000);
 		else continue;
@@ -56,6 +57,29 @@ export function sanitizeJournal(list) {
 	}
 	return out;
 }
+
+// A vow can wait for other bases. Only rewardLists decides when it can win.
+export function validVow(w, target) {
+	const it = shopItem(target?.id);
+	if (!it || !w.own.includes(it.id) || !it.facets.includes(target.facet)
+		|| (w.fac?.[it.id] & facetBit(target.facet))) return null;
+	return { id: it.id, facet: target.facet };
+}
+
+export function vowFields(w, raw) {
+	return { vow: validVow(w, raw.vow), vowRev: intIn(raw.vowRev, Number.MAX_SAFE_INTEGER - 1) };
+}
+
+export function changeVow(w, target, rev) {
+	if (rev !== (w.vowRev ?? 0)) return { code: 'stale' };
+	const vow = validVow(w, target);
+	if (!vow && target !== null) return { code: 'vow' };
+	w.vow = vow;
+	w.vowRev = rev + 1;
+	return { ok: true };
+}
+
+const matches = (v, c) => !!v && v.id === c.id && v.facet === c.facet;
 
 // A single uniform draw inside each rarity. Dawn joins the star pool only
 // after both collections of bases are complete, even when star was empty.
@@ -133,6 +157,8 @@ export function rollRarity(w, rnd = Math.random, lists) {
 export function rollBundle(w, rnd = Math.random, lists = rewardLists(w)) {
 	const r = rollRarity(w, rnd, lists);
 	const pool = lists[r];
+	const hit = w.vow && pool.find(c => c.facet && matches(w.vow, c));
+	if (hit) return { ...hit, fulfilled: true };
 	return pool.length ? pool[Math.floor(rnd() * pool.length) % pool.length] : { r, og: RARITY[r].refund };
 }
 
@@ -163,6 +189,8 @@ export function receive(w, content, day, by = null, lists = rewardLists(w)) {
 		w.og = Math.min(1e9, (w.og ?? 0) + intIn(content.og, 1000));
 	}
 	const row = { d: day, r, ...(id ? { id } : { og }), ...(facet ? { facet } : {}) };
+	if (facet && matches(w.vow, content)) changeVow(w, null, w.vowRev ?? 0);
+	if (facet && content.fulfilled === true) row.fulfilled = true;
 	if (by) row.by = by;
 	w.jr = sanitizeJournal([...(w.jr ?? []), row]);
 	return true;

@@ -54,6 +54,7 @@ const progressBackend = APP_KEY ? vibeBackend(APP_KEY, { prefix: STORAGE_PREFIX 
 const store = new ProgressStore({
 	backend: progressBackend,
 	onLoaded: uid => sendProgress(uid),
+	onVowSave: uid => sendProgress(uid, true),
 	onCosSave: uid => sendProgress(uid, true),
 });
 console.log(`storage: ${store.enabled ? `on${STORAGE_PREFIX ? `, prefix ${STORAGE_PREFIX}` : ''}` : 'off (no VIBE_APP_KEY)'}`);
@@ -223,7 +224,7 @@ const bundleBank = {
 	},
 	state(m, guest) {
 		if (m.uid && store.enabled) return store.bundleState(m.uid);
-		return guest ? { own: guest.own, fac: guest.fac, pity: guest.pity, cases: guest.cases } : null;
+		return guest ? { own: guest.own, vow: guest.vow, fac: guest.fac, pity: guest.pity, cases: guest.cases } : null;
 	},
 	opened(m, content, day, id) {
 		if (m.uid && store.enabled) {
@@ -366,7 +367,7 @@ function serverCos(s, msg) {
 
 // #139: «Лавка Свечника» of a portal user with a read object: the server checks the price and the wallet and keeps them.
 // A guest's wallet is in the browser: the server passes the worn items on, like the guest's hero list.
-const SHOP_MSGS = new Set(['wear', 'open', 'buyCase', 'swap']);
+const SHOP_MSGS = new Set(['vow', 'wear', 'open', 'buyCase', 'swap']);
 function serverWallet(s, msg) {
 	const rec = s.uid && store.record(s.uid);
 	if (SHOP_MSGS.has(msg.t)) {
@@ -382,6 +383,7 @@ function serverWallet(s, msg) {
 		// The roll is the server's: the client plays the opening of exactly this content.
 		if (msg.t === 'open') s.conn?.send(JSON.stringify({ t: 'opened', content: r.content }), false);
 		sendProgress(s.uid);
+		if (msg.t === 'vow') s.conn?.send(JSON.stringify({ t: 'vowed' }), false);
 		if (msg.t === 'wear') {
 			s.conn?.send(JSON.stringify({ t: 'worn' }), false);
 		}

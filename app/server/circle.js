@@ -8,7 +8,7 @@
 // laying one and taking it back, or a start of the run, costs nothing.
 import { randomUUID } from 'node:crypto';
 import { facetName } from '../public/shared/ogranka.js';
-import { rollBundle, RARITY, sanitizePity } from '../public/shared/bundles.js';
+import { validVow, rollBundle, RARITY, sanitizePity } from '../public/shared/bundles.js';
 import { shopItem, utcDay, collection } from '../public/shared/shop.js';
 
 export const CIRCLE = Object.freeze({
@@ -41,7 +41,7 @@ export class Circle {
 			laid: [...this.laid.values()].map(({ pid, name, treat }) => ({ pid, name, ...(treat ? { treat: true } : {}) })),
 			...(o ? {
 				phase: 'open', id: o.id, left: Math.max(0, o.endsAt - this.now()),
-				bundles: o.bundles.map(({ pid, name, content, treat }) => ({ pid, name, content, ...(treat ? { treat: true } : {}) })),
+				bundles: o.bundles.map(({ pid, name, content: { fulfilled, ...content }, treat }) => ({ pid, name, content, ...(treat ? { treat: true } : {}) })),
 			} : { phase: 'idle' }),
 		};
 	}
@@ -114,7 +114,7 @@ export class Circle {
 		if (c?.id !== id) return null;
 		this.cancelCheck();
 		for (const pid of c.waiting) this.laid.delete(pid);
-		if (this.laid.size) this.roll(c.pid);
+		if (this.laid.size) this.roll(c.pid, c.id);
 		else this.send();
 		return null;
 	}
@@ -124,9 +124,9 @@ export class Circle {
 		this.check = null;
 	}
 
-	roll(pid) {
+	roll(pid, id = randomUUID()) {
 		const day = utcDay(this.now());
-		const id = randomUUID(), bundles = [];
+		const bundles = [];
 		for (const l of this.laid.values()) {
 			const m = this.room.members.get(l.pid);
 			if (!m) continue;
@@ -134,6 +134,7 @@ export class Circle {
 			if (!w || !(w.cases > 0)) continue;
 			const content = rollBundle(w);
 			if (this.bank.opened(m, content, day, id) === false) continue;
+			if (content.fulfilled) this.room.send(l.pid, { t: 'circleVow', id });
 			bundles.push({ pid: l.pid, name: l.name, content, treat: l.treat, who: { pid: m.pid ?? l.pid, uid: m.uid ?? null, name: m.name } });
 		}
 		this.laid.clear();
@@ -183,7 +184,7 @@ function guestState(msg) {
 	const g = msg?.w;
 	if (!g || typeof g !== 'object') return { own: [], pity: null, cases: 0 };
 	const { own, fac } = collection(g);
-	return { own, fac, pity: sanitizePity(g.pity), cases: Math.max(0, Math.min(999, Math.floor(+g.cases || 0))) };
+	return { own, fac, vow: validVow({ own, fac }, g.vow), pity: sanitizePity(g.pity), cases: Math.max(0, Math.min(999, Math.floor(+g.cases || 0))) };
 }
 
 // «🕯 Круг у костра (3): Пламя «Сова» — Вера · Звезда «Ворон» — Алан» — who got what, things of Свеча or better.

@@ -132,8 +132,12 @@ Server.prototype.listen = function (...args) {
 	const cold = await connection(coldSid);
 	cold.send({ t: 'create', hero: 'ranger', wear: { weapon: 'w_knife_office' } });
 	assert.equal((await cold.until(m => m.t === 'lobby')).players[0].wear.weapon, null);
-	cold.send({ t: 'wear', slot: 'weapon', id: 'w_knife_office' });
+	const vow = { id: 's_owl', facet: 'dawn' };
+	cold.send({ t: 'vow', vow, rev: 0 });
 	await cold.until(m => m.shop === 'wait');
+	const waitFrom = cold.messages.length;
+	cold.send({ t: 'wear', slot: 'weapon', id: 'w_knife_office' });
+	await cold.until(m => m.shop === 'wait', waitFrom);
 	fs.writeFileSync(path.join(dir, 'load'), '');
 	await cold.until(m => m.t === 'lobby' && m.players[0].wear.facets?.weapon === 'copper');
 	cold.send({ t: 'start' });
@@ -165,6 +169,17 @@ Server.prototype.listen = function (...args) {
 	await observer.until(m => m.t === 'lobby');
 	second.send({ t: 'wear', slot: 'sign', id: 's_owl', facet: 'dawn' });
 	await second.until(m => m.shop === 'wear');
+	// #428. Both devices act on revision zero. Exactly one command may win.
+	portal.send({ t: 'vow', vow, rev: 0, uid: '428' });
+	second.send({ t: 'vow', vow, rev: 0 });
+	for (const c of [portal, second]) {
+		const progress = await c.until(m => m.t === 'prog' && m.vowRev === 1);
+		assert.deepEqual(progress.vow, vow);
+	}
+	const replies = await Promise.all([portal, second].map(c => c.until(m => m.t === 'vowed' || m.shop === 'stale')));
+	assert.equal(replies.filter(m => m.t === 'vowed').length, 1);
+	assert.ok(!back.messages.some(m => m.vow), 'other UID never receives a vow');
+	assert.ok(!observer.messages.some(m => JSON.stringify(m).includes('s_owl') && m.vow));
 	portal.send({ t: 'circle', op: 'put', w: guest });
 	await portal.until(m => m.t === 'circle' && m.laid.length === 1);
 	second.send({ t: 'open' });
@@ -175,7 +190,11 @@ Server.prototype.listen = function (...args) {
 	const pending = await second.until(m => m.t === 'prog' && m.cases === 0);
 	assert.equal(pending.jr.length, 0);
 	assert.equal(pending.bundlePending, true);
+	assert.equal((await portal.until(m => m.t === 'circleVow')).id, reveal.id);
+	assert.ok(!observer.messages.some(m => m.t === 'circleVow' || m.vow || m.players?.some(p => p.vow)));
 	const grant = await second.until(m => m.t === 'prog' && m.jr?.length === 1);
+	assert.ok(grant.jr[0].fulfilled);
+	assert.equal(grant.vow, null);
 	assert.equal(grant.fac.s_owl, 22);
 	assert.equal(grant.wear.facets.sign, 'copper');
 	second.send({ t: 'wear', slot: 'sign', id: 's_owl', facet: 'dawn' });

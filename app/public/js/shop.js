@@ -13,7 +13,7 @@ import { SHOP_BOARD_FILE, shopCellStyle } from '/shared/shop-atlas.js';
 import { bundleCellStyle } from '/shared/bundles-atlas.js';
 import {
 	RARITY, RARITY_ORDER, BUNDLE_PRICE, oddsFor, openBundle, buyBundle, receive, sanitizePity, sanitizeJournal, shelfCount,
-	caseWord, emptyPity,
+	caseWord, emptyPity, vowFields, changeVow, rewardLists,
 } from '/shared/bundles.js';
 import {
 	ensureBoard, applyRun, swapSlot, budText, budProgress, sanitizeBudState, mainMode, isWeekday, SEALS_PER_CASE,
@@ -347,6 +347,7 @@ export function renderScene(root, { title, bundles, elapsed = 0, getName = () =>
 		// #484: another's thing is theirs — its preview carries the owner's name, not the viewer's.
 		if (it) what.append(itemPreview(it, b.name && !b.mine ? b.name : getName(), doc, 32, b.content.facet), mk(doc, 'b', 'bscene-name', it.name), mk(doc, 'span', 'muted small', b.content.facet ? facetName(b.content.facet) : SLOT_NAMES[it.slot]));
 		else what.append(coinText(mk(doc, 'b', 'bscene-name'), `+${b.content.og} 🕯`, doc), mk(doc, 'span', 'muted small', 'Всё собрано'));
+		if (b.mine && b.content.fulfilled) what.append(mk(doc, 'b', 'vow-hit', 'Зарок исполнен'));
 		c.append(what);
 		row.append(c);
 		return c;
@@ -398,33 +399,121 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		}
 		return id;
 	};
+	const today = () => utcDay(now());
+	// v75 copies receipt objects verbatim even when it strips paid and vowRev.
+	// Keep the commit witness in that part of nh.og, alongside the actual payout.
+	const pendingKey = 'nh.ogPending';
+	const mirrors = ['nh.ogCompat', 'nh.ogDly', 'nh.ogBud', 'nh.ogRun'];
+	function pendingPayment(raw) {
+		const tx = JSON.parse(store.get(pendingKey) || 'null');
+		if (!tx || tx.gid !== store.get('nh.gid')) return null;
+		if (raw.receipts?.some(r => r?.payment === tx.runId)) return null;
+		return tx;
+	}
+
+	// Only the wallet writer repairs an interrupted update. Repeating the repair
+	// after another interruption is safe because the intent is cleared last.
+	function repairPayment() {
+		if (!store.get(pendingKey)) return true;
+		try {
+			const tx = pendingPayment(JSON.parse(store.get('nh.og') || '{}'));
+			if (tx) {
+				for (const key of mirrors) {
+					if (store.set(key, tx.before[key] ?? '') === false) return false;
+				}
+			}
+			return store.set(pendingKey, '') !== false;
+		} catch { return false; }
+	}
+
 	const readGuest = () => {
 		try {
-			const raw = JSON.parse(store.get('nh.og') || '{}') || {};
-
+			const text = store.get('nh.og');
+			const raw = JSON.parse(text || '{}') || {};
+			const items = collection(raw);
+			const pending = pendingPayment(raw);
+			const marker = key => pending ? pending.before[key] : store.get(key);
+			// A tab left open on v75 rewrites only the fields it knows. Never restore
+			// balances, wear, inventory or a cleared vow from the compatibility copy.
+			const legacy = text && !Object.hasOwn(raw, 'vowRev');
+			const extra = legacy ? JSON.parse(marker('nh.ogCompat') || 'null') : null;
+			const meta = extra?.gid && extra.gid === store.get('nh.gid') ? extra : raw;
+			const jr = sanitizeJournal(raw.jr);
+			if (meta !== raw && Array.isArray(meta.hits)) {
+				// Lifetime pairs occur at most once. Restore flags only on existing rows.
+				for (const row of jr) {
+					if (row.facet && meta.hits.includes(row.id + ':' + row.facet)) row.fulfilled = true;
+				}
+			}
+			const oldDay = marker('nh.ogDly');
 			return {
-				og: Math.max(0, Math.floor(+raw.og || 0)), ...collection(raw),
-				receipts: Array.isArray(raw.receipts) ? raw.receipts.slice(-24) : [],
+				og: Math.max(0, Math.floor(+raw.og || 0)), ...items, ...vowFields(items, meta),
+				paid: Array.isArray(meta.paid) ? meta.paid.slice(-32) : [],
+				checkedId: typeof meta.checkedId === 'string' ? meta.checkedId : null,
+				dailyPaid: oldDay === today() ? oldDay : meta.dailyPaid ?? oldDay,
+				receipts: Array.isArray(raw.receipts) ? raw.receipts.slice(-24).filter(r => r?.id) : [],
 				reserve: raw.reserve?.id || raw.reserve?.until > now() ? raw.reserve : null,
-				cases: Math.max(0, Math.min(999, Math.floor(+raw.cases || 0))), pity: sanitizePity(raw.pity), jr: sanitizeJournal(raw.jr),
+				cases: Math.max(0, Math.min(999, Math.floor(+raw.cases || 0))), pity: sanitizePity(raw.pity), jr,
 				ogDay: sanitizeOgDay(raw.ogDay), ...sanitizeBudState(raw),
 			};
 		} catch {
-			return { og: 0, own: [], wear: emptyWear(), cases: 0, pity: emptyPity(), jr: [], ogDay: null, ...sanitizeBudState(null) };
+			return { unreadable: true, og: 0, ...collection({}), cases: 0, pity: emptyPity(), jr: [], ogDay: null, ...sanitizeBudState(null) };
 		}
 	};
 	const st = { srv: false, w: readGuest(), tab: 'counter', confirm: null, confirmTimer: null, pending: null };
 	const listeners = new Set();
-	const today = () => utcDay(now());
 	// On reconnect welcome → over can precede prog. Only an explicit board:false enables
 	// local payouts for a portal session. srv:false alone can mean a pending server read.
 	let storageEnabled = null;
 	let pendingOver = null;
 	const localWallet = () => !st.srv && (!net.portal || storageEnabled === false);
-	const saveGuest = (w = st.w) => {
-		try { return localWallet() && store.set('nh.og', JSON.stringify(w)) !== false; }
-		catch { return false; }
-	};
+	// nh.og remains the commit point for both the payment and its receipt.
+	// Publish v75's replay markers under the same lock and undo them on write failure.
+	function saveGuest(w, payout) {
+		if (!localWallet()) return false;
+		const undo = [];
+		const mirror = (key, value) => {
+			const before = store.get(key);
+			if (before === value) return;
+			if (store.set(key, value) === false) throw Error('storage');
+			undo.push([key, before]);
+		};
+		try {
+			const { vow, vowRev, checkedId, paid, dailyPaid } = w;
+			const gid = guestId();
+			let wallet = w;
+			if (payout?.runId) {
+				const before = Object.fromEntries(mirrors.map(key => [key, store.get(key)]));
+				mirror(pendingKey, JSON.stringify({ gid, runId: payout.runId, before }));
+				const receipts = [...w.receipts];
+				const last = Math.max(0, receipts.length - 1);
+				receipts[last] = { ...receipts[last], payment: payout.runId };
+				wallet = { ...w, receipts };
+			}
+			const hits = w.jr.filter(row => row.fulfilled).map(row => row.id + ':' + row.facet);
+			mirror('nh.ogCompat', JSON.stringify({ gid, vow, vowRev, checkedId, paid, dailyPaid, hits }));
+			if (payout) {
+				if (payout.daily) mirror('nh.ogDly', dailyPaid);
+				if (payout.runId) {
+					mirror('nh.ogBud', JSON.stringify(payout.bud));
+					mirror('nh.ogRun', payout.runId);
+				}
+			}
+			if (store.set('nh.og', JSON.stringify(wallet)) === false) throw Error('storage');
+		} catch {
+			for (const [key, before] of undo.reverse()) {
+				try {
+					if (store.set(key, before ?? '') === false) break;
+				} catch { break; } // Leave the intent for the next writer.
+			}
+			return false;
+		}
+		// Once nh.og is committed, even failed cleanup cannot undo this payment.
+		if (payout?.runId) {
+			try { store.set(pendingKey, ''); } catch { /* repaired on the next write */ }
+		}
+		return true;
+	}
 	// The receipt survives the session. Normally got settles it after the reveal.
 	// If that packet never arrives, recover the same result on this page or the next visit.
 	function settle(w, receipt, content, day) {
@@ -437,7 +526,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		const r = w.reserve;
 		if (!r?.id || r.until > now()) return;
 		const receipt = w.receipts.find(x => x.id === r.id);
-		if (receipt && !receipt.got && r.content && settle(w, receipt, r.content, r.day)) return;
+		if (receipt && !receipt.got && r.content && settle(w, receipt, r.content, r.day)) return true;
 		w.reserve = null;
 	}
 	function scheduleRecovery() {
@@ -453,18 +542,26 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 	function editGuest(edit, done, failed = () => toast('Не сохранено. Повторите попытку', 'info')) {
 		const commit = () => {
 			if (!localWallet()) return failed();
+			if (!repairPayment()) return failed('storage');
 			const w = readGuest();
-			recover(w);
+			if (w.unreadable) return failed('storage');
+			const recovered = recover(w);
+			ensureBoard(w, today(), guestId());
 			const result = edit(w);
 			if (result?.code) return failed(result.code);
-			if (!saveGuest(w)) return failed();
+			if ((!result?.replay || recovered) && !saveGuest(w, result?.payout)) {
+				st.storageError = true;
+				if (dialog?.open) render();
+				return failed('storage');
+			}
+			st.storageError = false;
 			st.w = w;
 			changed();
 			done?.(result);
 		};
 		if (net.incompatible) return failed('version');
-		if (win.navigator?.locks) return win.navigator.locks.request('nh.og', commit);
-		return commit();
+		if (!win.navigator?.locks) return failed('locks');
+		return win.navigator.locks.request('nh.og', commit)?.catch(() => failed('locks'));
 	}
 	win.addEventListener?.('storage', e => {
 		if (e.key !== 'nh.og' || !localWallet()) return;
@@ -472,6 +569,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		st.w = readGuest();
 		if (old !== JSON.stringify(st.w.wear) && !inRun()) net.send({ t: 'wear', wear: st.w.wear });
 		changed();
+		scheduleRecovery();
 	});
 	// Keep a live tab's lease. A suspended tab may renew only while it still owns a valid lease.
 	function renew(pid) {
@@ -487,9 +585,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 	// A guest's board of today is made in the browser by the same seeded code.
 	const guestBoard = () => {
 		if (!localWallet()) return;
-		const had = st.w.bud?.day;
 		ensureBoard(st.w, today(), guestId());
-		if (st.w.bud?.day !== had) saveGuest();
 	};
 
 	function changed() {
@@ -502,6 +598,117 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		for (const b of doc.querySelectorAll('[data-open-shop]')) b.setAttribute('aria-label', `Лавка Свечника: ${st.w.og} ${ogWord(st.w.og)}, ${st.w.cases} ${caseWord(st.w.cases)}`);
 		if (dialog?.open) render();
 		for (const fn of listeners) fn(api.wear(), api.bag());
+	}
+
+	function vowInfo() {
+		const v = st.w.vow;
+		if (!v || !(localWallet() || st.srv)) return null;
+		const it = shopItem(v.id);
+		const r = v.facet === 'dawn' ? 'star' : it.rarity;
+		const ready = rewardLists(st.w)[r].some(c => c.id === v.id && c.facet === v.facet);
+		const count = shelfCount(st.w.own);
+		const missing = [...new Set([it.rarity, r])].filter(k => count[k].have < count[k].of)
+			.map(k => RARITY[k].name + ' ' + count[k].have + '/' + count[k].of);
+		const when = { soot: 'При первой Копоти', candle: 'При первой Свече', star: 'При первой Звезде', flame: 'При первом Пламени' };
+		return { it, r, name: it.name + ' · ' + facetName(v.facet),
+			condition: ready ? when[r] : RARITY[r].name + ' · Ждёт · ' + missing.join(' · ') };
+	}
+
+	function vowDone(code) {
+		if (!st.vowRequest) return;
+		st.vowError = code ? { target: st.vowRequest.vow, code } : null;
+		timers.clear(st.vowTimer);
+		st.vowRequest = null;
+		if (dialog?.open) {
+			render();
+			if (code) dialog.querySelector('[data-vow-action="retry"]')?.focus();
+		}
+	}
+
+	function setVow(vow) {
+		if (st.vowRequest) return;
+		const rev = st.w.vowRev;
+		st.vowRequest = { t: 'vow', vow, rev };
+		st.vowError = null;
+		if (inRun()) return vowDone('run');
+		if (st.srv) {
+			if (!net.connected || net.incompatible) return vowDone('wait');
+			st.vowTimer = timers.set(() => vowDone('wait'), 12000);
+			render();
+			return net.send(st.vowRequest);
+		}
+		if (!localWallet()) return vowDone('wait');
+		editGuest(w => w.reserve?.check ? { code: 'circle' } : changeVow(w, vow, rev),
+			() => vowDone(), code => vowDone(code || 'storage'));
+	}
+
+	net.on?.('vowed', () => vowDone());
+	net.on?.('err', m => { if (m.shop) vowDone(m.shop); });
+
+	function vowBar() {
+		const bar = $('shop-vow');
+		if (!bar) return;
+		const info = vowInfo();
+		bar.replaceChildren();
+		const action = (label, fn, key) => {
+			const b = mk(doc, 'button', 'btn btn-small', label);
+			b.type = 'button';
+			b.dataset.vowAction = key;
+			b.addEventListener('click', fn);
+			bar.append(b);
+		};
+		if (info) {
+			bar.append(gem(doc, st.w.vow.facet), mk(doc, 'b', '', 'Зарок · ' + info.name),
+				mk(doc, 'span', '', info.condition));
+			action('Сменить', () => chooseVow(info.it.id), 'change');
+			action('Снять Зарок', () => setVow(null), 'clear');
+		} else if (st.tab === 'counter' && st.w.own.length && (localWallet() || st.srv)) {
+			action('Дать Зарок на полке', () => open('shelf'), 'shelf');
+		}
+		if (st.vowError) {
+			const { target, code } = st.vowError;
+			bar.append(mk(doc, 'span', 'vow-error', 'Не сохранено. ' + shopError(code)));
+			action('Повторить', () => setVow(target), 'retry');
+		} else if (st.vowRequest || st.vowSave) {
+			bar.append(mk(doc, 'span', '', st.vowSave === 'retry' ? 'Сервер не сохранил Зарок. Повторяем…' : 'Сохраняем Зарок…'));
+		}
+		bar.hidden = !bar.children.length;
+	}
+
+	function chooseVow(id) {
+		st.tab = 'shelf';
+		st.expanded = null;
+		st.choosing = id;
+		render();
+		dialog.querySelector('[data-target]')?.focus({ preventScroll: true });
+		reveal(id);
+	}
+
+	function vowOptions(it) {
+		const strip = mk(doc, 'section', 'facet-strip vow-strip');
+		strip.setAttribute('aria-label', 'Зарок · ' + it.name);
+		const list = mk(doc, 'div', 'facet-options');
+		for (const facet of it.facets) {
+			if (st.w.fac[it.id] & facetBit(facet)) continue;
+			const b = mk(doc, 'button', 'facet-option');
+			const active = st.w.vow?.id === it.id && st.w.vow.facet === facet;
+			b.type = 'button';
+			b.dataset.target = facet;
+			b.setAttribute('aria-pressed', String(active));
+			b.setAttribute('aria-label', (active ? 'Снять Зарок' : 'Дать Зарок') + ' · ' + it.name + ' · ' + facetName(facet));
+			b.append(itemPreview(it, getName(), doc, 32, facet), gem(doc, facet),
+				mk(doc, 'span', 'facet-label', facetName(facet)), mk(doc, 'span', 'small', RARITY[facet === 'dawn' ? 'star' : it.rarity].name));
+			b.addEventListener('click', () => setVow(active ? null : { id: it.id, facet }));
+			b.addEventListener('keydown', e => {
+				if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+				e.preventDefault();
+				const n = list.children.length;
+				list.children[([...list.children].indexOf(b) + (e.key === 'ArrowRight' ? 1 : -1) + n) % n].focus();
+			});
+			list.append(b);
+		}
+		strip.append(list);
+		return strip;
 	}
 
 	// --- dialog ---
@@ -578,6 +785,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 			li.append(bundleIcon('seal:' + r, 16, doc), mk(doc, 'span', 'odds-name', RARITY[r].name));
 			if (pity[r] !== undefined && pity[r] !== null) {
 				const g = mk(doc, 'span', 'odds-pity', `≤${pity[r]}`);
+				if (r === 'flame') g.textContent += ' или Звезда';
 				g.title = `${RARITY[r].name}${r === 'flame' ? ' или выше' : ''} — не позже чем через ${pity[r]} ${caseWord(pity[r])}`;
 				li.append(g);
 			}
@@ -595,6 +803,8 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 			tbl.append(li);
 		}
 		box.append(tbl);
+		const info = vowInfo();
+		if (info) box.append(mk(doc, 'p', 'vow-odds', 'Зарок · ' + info.condition));
 		const more = mk(doc, 'details', 'odds-more');
 		const sum = mk(doc, 'summary', 'small', '?');
 		sum.setAttribute('aria-label', 'Как устроены шансы');
@@ -603,7 +813,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		const add = (t) => g.append(mk(doc, 'li', '', t));
 		add('Сначала выпадают все вещи редкости, затем их огранки. Камень показывает, сколько огранок сейчас доступно. Шанс пустой редкости переходит к соседней.');
 		add('Рассветная выпадает из Звезды, когда собраны все вещи её родной редкости и все три вещи Звезды.');
-		add('≤N — гарантия: эта редкость придёт не позже чем через N свёртков.');
+		add('≤N — гарантия за N свёртков. Для Пламени это Пламя или Звезда. Зарок выбирает огранку внутри выпавшей редкости.');
 		add('Всё собрано — свёрток возвращает огарки (+15 / 30 / 60 / 150).');
 		add('Свёртки и печати не сгорают. Будники — в будни; пропущенный день копит отдых (×2 печати).');
 		more.append(g);
@@ -655,6 +865,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 					toggle.setAttribute('aria-label', it.name + ' · ' + facetName(key) + ' · Выбрать огранку');
 					toggle.setAttribute('aria-expanded', String(st.expanded === it.id));
 					toggle.addEventListener('click', () => {
+						st.choosing = null;
 						st.expanded = st.expanded === it.id ? null : it.id;
 						st.retry = null;
 						render();
@@ -673,6 +884,19 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 			b.setAttribute('aria-label', `${it.name}: ${worn ? 'снять' : 'надеть'}`);
 			b.addEventListener('click', () => wear(it.slot, worn ? null : it.id));
 			c.append(b);
+			if (it.facets.some(k => !(st.w.fac[it.id] & facetBit(k)))) {
+				const v = mk(doc, 'button', 'facet-toggle vow-trigger', st.w.vow?.id === it.id ? 'Ваш Зарок' : 'Дать Зарок');
+				v.type = 'button';
+				v.dataset.vow = it.id;
+				v.setAttribute('aria-expanded', String(st.choosing === it.id));
+				v.setAttribute('aria-label', v.textContent + ' · ' + it.name);
+				v.addEventListener('click', () => {
+					if (st.choosing !== it.id) return chooseVow(it.id);
+					st.choosing = null;
+					render();
+				});
+				c.append(v);
+			}
 		} else {
 			const lock = mk(doc, 'span', 'shop-lock muted', '🔒');
 			lock.setAttribute('aria-label', 'Ещё не выпала');
@@ -724,12 +948,12 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 	}
 
 	function placeVariants() {
-		const it = shopItem(st.expanded);
-		if (!it || st.w.wear[it.slot] !== it.id) return;
+		const it = shopItem(st.choosing || st.expanded);
+		if (!it || !st.w.own.includes(it.id) || (!st.choosing && st.w.wear[it.slot] !== it.id)) return;
 		const card = dialog.querySelector('[data-item="' + it.id + '"]');
 		if (!card) return;
 		const grid = card.parentElement;
-		const strip = grid.querySelector('.facet-strip') ?? variants(it);
+		const strip = grid.querySelector('.facet-strip') ?? (st.choosing ? vowOptions(it) : variants(it));
 		const cols = win.getComputedStyle(grid).gridTemplateColumns.split(' ').length;
 		const cards = [...grid.querySelectorAll('.shop-card')];
 		const next = cards[(Math.floor(cards.indexOf(card) / cols) + 1) * cols] ?? null;
@@ -741,6 +965,14 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		reveal(st.expanded);
 	});
 	dialog?.addEventListener('cancel', e => {
+		if (st.choosing && st.tab === 'shelf') {
+			e.preventDefault();
+			const id = st.choosing;
+			st.choosing = null;
+			render();
+			dialog.querySelector('[data-vow="' + id + '"]')?.focus();
+			return;
+		}
 		if (!st.expanded || st.tab !== 'shelf') return;
 		e.preventDefault();
 		const id = st.expanded;
@@ -763,6 +995,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 			if (it) {
 				const label = mk(doc, 'b', '', it.name);
 				if (it.slot === 'title') accent(label, e.facet, doc);
+				if (e.fulfilled) label.append(doc.createTextNode(' · Зарок исполнен'));
 				if (e.facet) label.append(doc.createTextNode(' · ' + facetName(e.facet)));
 				li.append(label);
 			} else li.append(coinText(mk(doc, 'b', ''), `+${e.og} 🕯`, doc));
@@ -786,12 +1019,19 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		coinText($('shop-deal'), `${used}/${OG_DAY_CAP} 🕯`, doc);
 		$('shop-deal').title = `Огарков сегодня: ${used} из ${OG_DAY_CAP}`;
 		const note = $('shop-note');
-		note.textContent = st.srv ? '' : '⚠ гость';
+		note.textContent = st.srv ? '' : !localWallet() ? 'Ждём кошелёк портала' :
+			st.storageError || st.w.unreadable ? 'Хранилище недоступно · изменения не сохраняются' :
+			!win.navigator?.locks ? 'Кошелёк только для чтения' : '⚠ гость';
 		note.title = st.srv ? '' : 'Свёртки гостя хранятся только в этом браузере. Игроки портала хранят их на сервере.';
 		note.hidden = st.srv;
 		$('shop-mine')?.replaceChildren();
 		const panel = $('shop-panel');
 		const active = doc.activeElement?.dataset;
+		vowBar();
+		if (active?.vowAction) {
+			const action = dialog.querySelector('[data-vow-action="' + active.vowAction + '"]');
+			(action ?? $('shop-tab-' + st.tab))?.focus({ preventScroll: true });
+		}
 		panel.replaceChildren(st.tab === 'shelf' ? shelf() : st.tab === 'journal' ? journal() : counter());
 		if (st.tab === 'shelf') {
 			placeVariants();
@@ -805,7 +1045,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 				error.append(retry);
 				(panel.querySelector('.facet-strip') ?? panel.querySelector('[data-item="' + (id || st.w.wear[slot]) + '"]') ?? panel).append(error);
 			}
-			for (const key of ['choice','trigger','action']) {
+			for (const key of ['choice','trigger','action','vow','target']) {
 				if (active?.[key]) panel.querySelector('[data-' + key + '="' + active[key] + '"]')?.focus({ preventScroll: true });
 			}
 		}
@@ -911,13 +1151,14 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 	}
 	net.on?.('worn', () => saved(true));
 	net.on?.('status', m => {
-		if (!m.connected) { saved(false); api.denied(); }
+		if (!m.connected) { vowDone('wait'); saved(false); api.denied(); }
 	});
-	net.on?.('send-error', m => { if (m.messages.some(x => x.t === 'wear' || x.t === 'open')) api.denied(); });
+	net.on?.('send-error', m => { if (m.messages.some(x => x.t === 'vow')) vowDone('wait'); if (m.messages.some(x => x.t === 'wear' || x.t === 'open')) api.denied(); });
 
 	const api = {
 		open,
 		get srv() { return st.srv; },
+		vowInfo, setVow,
 		wallet: () => st.w,
 		bag: () => st.w,
 		wear: () => ({ ...st.w.wear }),
@@ -931,19 +1172,26 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 			pendingOver = null;
 			if (replay) {
 				waitingForProgress.delete(replay.view.og);
-				if (!msg.srv && localWallet()) Object.assign(replay.view, api.over(replay.msg, replay.me));
+				if (!msg.srv && localWallet()) {
+					const payout = api.over(replay.msg, replay.me);
+					Object.assign(replay.view, payout);
+					const saving = waitingForProgress.get(payout.og);
+					if (saving) saving.render = () => { Object.assign(replay.view, payout); replay.render?.(); };
+				}
 				else if (msg.srv && typeof msg.og === 'number') replay.view.balance = msg.og;
-				replay.render?.();
+				if (!waitingForProgress.has(replay.view.og)) replay.render?.();
 			}
 			if (!msg.srv) {
-				if (localWallet()) { changed(); scheduleRecovery(); }
+				if (localWallet()) { st.w = readGuest(); scheduleRecovery(); }
+				changed();
 				return;
 			}
 			if (typeof msg.og !== 'number') return;
 			st.srv = true;
-
+			st.vowSave = msg.vowSave;
+			const items = collection(msg);
 			st.w = {
-				og: Math.max(0, msg.og | 0), ...collection(msg), reserve: msg.bundlePending ? { id: true } : null, cases: Math.max(0, msg.cases | 0),
+				og: Math.max(0, msg.og | 0), ...items, ...vowFields(items, msg), reserve: msg.bundlePending ? { id: true } : null, cases: Math.max(0, msg.cases | 0),
 				pity: sanitizePity(msg.pity), jr: sanitizeJournal(msg.jr), ogDay: sanitizeOgDay(msg.ogDay), ...sanitizeBudState(msg),
 			};
 			if (st.pending === 'open' && msg.cases < st.openFrom) st.pending = null;
@@ -972,8 +1220,12 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 			editGuest(w => {
 				if (!w.cases || w.reserve?.pid !== pid || w.reserve.id) return { code: 'circle' };
 				w.reserve.until = now() + 60000;
-				const { own, fac, pity, cases } = w;
-				return { own, fac, pity, cases };
+				// circleCheck and its roll share one id. Keep it across disconnects
+				// even if the guest lease expires before the delivery is replayed.
+				w.checkedId = id;
+				w.reserve.check = id;
+				const { own, fac, pity, cases, vow } = w;
+				return { own, fac, pity, cases, vow };
 			}, reply, () => reply(null));
 		},
 		release(pid) {
@@ -988,14 +1240,17 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 				w.receipts ??= [];
 				let receipt = w.receipts.find(x => x.id === id);
 				if (!receipt) {
+					if (w.reserve?.id || w.checkedId !== id) return { code: 'circle' };
 					if (!w.cases) return { code: 'cases' };
+					w.checkedId = null;
 					w.cases--;
 					w.receipts.push(receipt = { id });
 					w.receipts = w.receipts.slice(-24);
 					w.reserve = { id, content: msg.content, day: msg.day, until: now() + 5000 };
 				}
 				if (op === 'got' && !receipt.got) {
-					if (!settle(w, receipt, msg.content, msg.day)) return { code: 'item' };
+					const fixed = w.reserve;
+					if (fixed?.id !== id || !settle(w, receipt, fixed.content, fixed.day)) return { code: 'item' };
 				}
 			}, () => {
 				net.send({ t: 'bundleAck', id, op });
@@ -1030,41 +1285,56 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 				}
 				return view;
 			}
-			st.w = readGuest();
+			// The receipt and the payout commit together, under the same lock as the vow.
+			const view = { og, balance: null, bud: null };
+			const pending = { view };
+			waitingForProgress.set(og, pending);
+			const finish = result => {
+				waitingForProgress.delete(view.og);
+				Object.assign(view, result);
+				pending.render?.();
+			};
 			const runId = msg.runId != null ? String(msg.runId) : null;
-			const counted = runId && store.get('nh.ogRun') === runId;
-			let bud = null;
-			if (!counted) {
+			editGuest(w => {
+				const previous = runId && w.paid.find(p => p?.runId === runId);
+				if (previous) return { replay: true, og: previous.og ?? og, bud: previous.bud };
+				const legacyId = store.get('nh.ogRun');
+				let bud = null;
+				if (legacyId && !w.paid.some(p => p?.runId === legacyId)) {
+					let last = null;
+					try { last = JSON.parse(store.get('nh.ogBud') || 'null'); } catch {}
+					// Import the old receipt before replacing its single run marker.
+					w.paid = [...w.paid, { runId: legacyId, bud: last }].slice(-32);
+					if (runId === legacyId) return { og, bud: last };
+				}
 				const day = today();
-				if (msg.daily && og.n > 0 && store.get('nh.ogDly') === day) {
+				if (msg.daily && og.n > 0 && w.dailyPaid === day) {
 					og = { n: 0, lines: [{ k: 'dailyPaid', label: 'Огарки за испытание сегодня уже получены', v: 0 }] };
 				}
-				if (runId) store.set('nh.ogRun', runId);
-				const paid = payDay(st.w, og.n, day);
+				const paid = payDay(w, og.n, day);
 				if (paid < og.n) {
 					og.lines.push({ k: 'dayCap', label: `Больше ${OG_DAY_CAP} 🕯 за день Свечник не берёт — отдыхай`, v: paid - og.n });
 					og.n = paid;
 				}
 				if (og.n > 0) {
-					if (msg.daily) store.set('nh.ogDly', day);
-					st.w.og += og.n;
+					if (msg.daily) w.dailyPaid = day;
+					w.og += og.n;
 				}
 				if (mine.bf) {
-					const r = applyRun(st.w, mine.bf, day, guestId());
-					if (r) bud = { ...r, slots: st.w.bud?.slots ?? [], seals: st.w.seals, hist: st.w.hist };
+					const r = applyRun(w, mine.bf, day, guestId());
+					if (r) bud = { ...r, slots: w.bud?.slots ?? [], seals: w.seals, hist: w.hist };
 				}
-				store.set('nh.ogBud', JSON.stringify(bud));
-				saveGuest();
-				changed();
-			} else {
-				try { bud = JSON.parse(store.get('nh.ogBud') || 'null'); } catch { bud = null; }
-			}
-			return { og, balance: st.w.og, bud };
+				if (runId) w.paid = [...w.paid, { runId, og, bud }].slice(-32);
+				return { og, bud, payout: { runId, bud, daily: msg.daily && og.n > 0 } };
+			}, result => finish({ og: result.og, bud: result.bud, balance: st.w.og }), () => {
+				finish({ og: { n: 0, lines: [{ k: 'storage', label: 'Не удалось сохранить награду в браузере', v: 0 }] } });
+			});
+			return view;
 		},
 	};
 
 	for (const b of doc.querySelectorAll('[data-open-shop]')) b.addEventListener('click', () => open());
-	dialog?.addEventListener('close', () => { st.expanded = null; st.confirm = null; timers.clear(st.confirmTimer); });
+	dialog?.addEventListener('close', () => { st.choosing = null; st.expanded = null; st.confirm = null; timers.clear(st.confirmTimer); });
 	const board = $('shop-board');
 	if (board) board.style.backgroundImage = `url(${SHOP_BOARD_FILE})`;
 	changed();

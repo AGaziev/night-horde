@@ -94,7 +94,7 @@ test('каталог: вещи по редкостям, без цен; наде�
 });
 
 test('кошелёк в записи игрока: схема 3, подарок ветерану, огарки за забег один раз, свёртки и будники', async () => {
-	assert.equal(SCHEMA, 4);
+	assert.equal(SCHEMA, 5);
 	// #138 wrote schema 2 with a hat and no wallet: it reads with the hat kept and the veteran gift still due.
 	const v2 = parseRecord(JSON.stringify({ schema: 2, uid: '43', ach: { wins: 1 }, duos: [], migrated: true, runs: 3, updatedAt: 5, cos: null, hat: null }), '43');
 	assert.deepEqual([v2.og, v2.gift, v2.hat, v2.cases], [0, null, null, 0]);
@@ -113,7 +113,7 @@ test('кошелёк в записи игрока: схема 3, подарок 
 		[12, ['s_owl'], { title: null, sign: 's_owl', plate: null, weapon: null }, ['a', '7'], '2026-12-10', 75], 'worn only what is owned');
 	assert.deepEqual([round.cases, round.seals, round.pity, round.jr.length, round.ogDay, round.rest, round.last, round.hist],
 		[4, 2, { f: 3, s: 24 }, 1, { day: '2026-12-10', n: 30 }, 1, '2026-12-09', [{ h: 'witch', m: 'lunch', sq: 0 }]]);
-	assert.equal(JSON.parse(recordJson(round)).schema, 4);
+	assert.equal(JSON.parse(recordJson(round)).schema, 5);
 	assert.equal('goal' in JSON.parse(recordJson(round)), false, 'no shop goal any more');
 
 	let now = Date.UTC(2026, 11, 10, 12); // Thursday
@@ -183,7 +183,7 @@ test('кошелёк в записи игрока: схема 3, подарок 
 	store.tick();
 	await store.flush();
 	const saved = JSON.parse(backend.data.get(playerKey('42')));
-	assert.equal(saved.schema, 4);
+	assert.equal(saved.schema, 5);
 	const restarted = new ProgressStore({ backend, log: quiet, now: () => now });
 	await restarted.retain('42');
 	const again = restarted.record('42');
