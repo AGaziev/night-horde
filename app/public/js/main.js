@@ -710,15 +710,24 @@ function showOver(msg) {
 
 net.on('reforge', (msg) => {
 	if (!game.running && ui.screen !== 'late') return;
-	const r = msg.result;
-	// #81: a «Кузня удачи» pick shows its result on the back of the same card instead of a toast.
-	const held = ui.showForgeResult(msg);
-	if (held) {
-		if (r && held === 'shown') sound.legendary();
-		return;
+	// #93: resync may also carry the forge receipt preceding this event.
+	if (msg.forge) net.emit('reforge', msg.forge);
+	// F5 keeps the tab's session but loses the held card. Remember the two receipts separately:
+	// the toast for a caravan/outpost must never evict a forge result that was already shown.
+	const slot = msg.source === 'forge' ? 'lastForge' : 'lastReforgeEvent';
+	const key = 'nh.' + slot;
+	if (msg.eventId) {
+		if (game[slot] === msg.eventId) return;
+		try { if (sessionStorage.getItem(key) === msg.eventId) return; } catch { /* storage unavailable */ }
 	}
-	ui.toast(reforgeMessage(msg), 'info');
-	if (r) sound.legendary();
+	const held = ui.showForgeResult(msg);
+	if (held === 'again') return;
+	if (!held) ui.toast(reforgeMessage(msg), 'info');
+	if (msg.eventId) {
+		game[slot] = msg.eventId;
+		try { sessionStorage.setItem(key, msg.eventId); } catch { /* keep the in-page marker */ }
+	}
+	if (msg.result) sound.legendary();
 });
 // The card's back closed («Продолжить», Enter, Esc or the timer): the offer that waited behind it is shown now.
 ui.onForgeClose = (queued) => {
@@ -1000,10 +1009,11 @@ function pick(i, drop) {
 	const c = game.offer?.choices?.[i];
 	// #151 wave 2: a digit on an item card with one belt item to replace takes it in its place.
 	if (drop === undefined && c?.kind === 'relic' && c.swap?.length === 1) drop = c.swap[0].id;
+	const offerEpoch = game.offer?.offerEpoch;
 	if (game.pick(i, drop)) {
 		sound.card('pick');
 		// #81: «Кузня удачи» keeps its card until the server's result turns it over.
-		if (!(c?.kind === 'rare' && c.id === 'forge' && ui.holdForge(i))) ui.hideOffer();
+		if (!(c?.kind === 'rare' && c.id === 'forge' && ui.holdForge(i, offerEpoch))) ui.hideOffer();
 	}
 }
 ui.onPick = pick;

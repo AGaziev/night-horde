@@ -596,3 +596,158 @@ test('#225: a run that ends before the lift leaves no pause: the next result fli
 		assert.equal(box.children.length, s.h.offer.length, 'the queue opened once');
 	} finally { restore(); }
 });
+
+// #93: A and B have identical cards and upgrade the same item. Only the server knows whether B arrived.
+function chooseSecondForge({ ui, game, box, r, h, net, outbox, deliver, advance }, queue) {
+	net.on('start', msg => game.begin(msg));
+	const cards = h.offer;
+	ui.onPick(1);
+	r.handle(h.pid, outbox.at(-1)); deliver();
+	advance(FLIP_MS);
+	assert.match(box.textContent, /1 → 3/);
+	assert.ok(ui.closeForge());
+	h.offer = structuredClone(cards); h.queue = queue;
+	r.sendOffer(h); deliver();
+	const epoch = game.offer.offerEpoch;
+	assert.notEqual(epoch, outbox.at(-1).offerEpoch);
+	ui.onPick(1);
+	assert.equal(outbox.at(-1).offerEpoch, epoch);
+	return epoch;
+}
+
+for (const [loss, event] of [['pick'], ['reply'], ['reply', 'caravan'], ['reply', 'outposts']]) {
+	test(`#93: reconnect after lost ${loss} on the second forge${event ? ' followed by ' + event : ''}`, async () => {
+		const env = await picked({ weapons: [['frost', 1]], queue: 0 });
+		const { ui, game, box, r, h, sent, outbox, deliver, advance, sounds, toasts, restore } = env;
+		try {
+			const log = r.runLog.p.get(h.pid).reforges;
+			const inventory = () => structuredClone({ levels: [...h.weapons].map(([id, w]) => [id, w.lvl]), rerolls: h.rerolls, log });
+			const reconnect = () => { r.resync(h.pid); deliver(); };
+			const pick = () => fixed(0.5, () => r.handle(h.pid, outbox.at(-1)));
+			const rolls = h.rerolls;
+			const b = chooseSecondForge(env, 1);
+			const before = inventory();
+			sounds.length = 0;
+			if (loss === 'pick') {
+				reconnect();
+				assert.equal(ui.forgeBusy(), false, 'B must be available immediately, without flipping to A');
+				assert.equal(game.offer.offerEpoch, b);
+				assert.deepEqual(inventory(), before);
+				assert.deepEqual(sounds, []); assert.deepEqual(toasts, []);
+				ui.onPick(1);
+				assert.equal(outbox.at(-1).offerEpoch, b);
+				pick(); deliver();
+			} else {
+				const from = sent.length;
+				pick();
+				if (event) {
+					h.weapons.set('whip', { lvl: 1, t: 0 });
+					fixed(0.5, () => r.legendaryReforge(h, event));
+				}
+				sent.splice(from); // lose all replies until the new connection
+				reconnect();
+			}
+			assert.ok(backShown(box), 'the accepted B must turn over before the queued offer');
+			assert.match(box.textContent, /Иней.*3 → 5/);
+			assert.equal(h.weapons.get('frost').lvl, 5);
+			assert.equal(h.rerolls, rolls + (event ? 3 : 2));
+			assert.deepEqual(log.filter(x => x.source === 'forge').map(x => [x.from, x.to]), [[1, 3], [3, 5]]);
+			if (event) {
+				assert.equal(h.weapons.get('whip').lvl, 3);
+				assert.equal(log.at(-1).source, event);
+				assert.match(toasts[0], /1 → 3/);
+			} else assert.deepEqual(toasts, []);
+			const after = inventory(), queue = h.offerEpoch, back = box.children[0];
+			assert.notEqual(queue, b);
+			assert.equal(game.offer, null);
+			advance(FLIP_MS + 100);
+			reconnect();
+			assert.equal(box.children[0], back);
+			assert.equal(game.offer, null);
+			advance(READ_MS - 100);
+			assert.equal(game.offer?.offerEpoch, queue);
+			const next = box.children[0];
+			reconnect(); advance(READ_MS * 2);
+			assert.equal(box.children[0], next, 'the queued offer was drawn only once');
+			assert.equal(game.offer.offerEpoch, queue);
+			assert.deepEqual(inventory(), after);
+			assert.equal(sounds.filter(x => x === 'legendary').length, event ? 2 : 1);
+			assert.equal(toasts.length, event ? 1 : 0);
+		} finally { restore(); }
+	});
+}
+
+for (const source of ['caravan', 'outposts']) {
+	test(`#93: ${source} during an unaccepted pick keeps its toast and never flips B`, async () => {
+		const env = await picked({ weapons: [['frost', 1]], queue: 0 });
+		const { ui, game, box, r, h, outbox, deliver, sounds, toasts, restore } = env;
+		try {
+			chooseSecondForge(env, 0);
+			const stale = outbox.at(-1);
+			// A reward replaces the now impossible Иней upgrade before the server sees the pick.
+			fixed(0.5, () => r.legendaryReforge(h, source));
+			assert.notEqual(h.offerEpoch, stale.offerEpoch);
+			r.handle(h.pid, stale);
+			deliver();
+			assert.equal(game.offer.offerEpoch, h.offerEpoch);
+			assert.equal(ui.forgeBusy(), false);
+			assert.equal(backShown(box), false);
+			assert.match(toasts[0], /Иней 3 → 5/);
+			r.resync(h.pid); deliver();
+			assert.equal(toasts.length, 1);
+			assert.equal(sounds.filter(x => x === 'legendary').length, 2);
+			assert.deepEqual(r.runLog.p.get(h.pid).reforges.map(x => x.source), ['forge', source]);
+		} finally { restore(); }
+	});
+}
+
+// #93 / PR #631: F5 keeps sessionStorage, but neither the held card nor Game survives the reload.
+for (const scenario of ['lost pick', 'lost reply', 'lost reply + caravan', 'lost reply + outposts', 'already shown']) {
+	test(`#93: reload the tab after the second forge (${scenario})`, async () => {
+		const saved = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage'), tab = new Map();
+		Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: {
+			getItem: key => tab.get(key) ?? null, setItem: (key, value) => tab.set(key, String(value)),
+		} });
+		let env;
+		try {
+			env = await picked({ weapons: [['frost', 1]], queue: 0 });
+			const { r, h, sent, outbox, deliver } = env;
+			const b = chooseSecondForge(env, 1);
+			const event = scenario.split(' + ')[1];
+			if (scenario !== 'lost pick') {
+				fixed(0.5, () => r.handle(h.pid, outbox.at(-1)));
+				if (event) {
+					h.weapons.set('whip', { lvl: 1, t: 0 });
+					fixed(0.5, () => r.legendaryReforge(h, event));
+				}
+				if (scenario === 'already shown') deliver();
+			}
+			const inventory = () => structuredClone([h.weapons, h.rerolls, r.runLog.p.get(h.pid).reforges, h.offer, h.queue]);
+			const before = inventory();
+			for (let reload = 0; reload < 2; reload++) {
+				env.restore();
+				sent.length = 0;
+				env = await harness();
+				const w = wire(env.ui, env.Game, r, sent, h.pid);
+				w.net.on('start', msg => w.game.begin(msg));
+				const reconnect = () => { r.resync(h.pid); w.deliver(); };
+				reconnect();
+				const first = env.box.children[0];
+				assert.ok(first && !env.ui.forgeBusy());
+				assert.equal(w.game.offer.offerEpoch, scenario === 'lost pick' ? b : h.offerEpoch);
+				const unseen = !reload && scenario.startsWith('lost reply');
+				if (unseen) assert.match(env.toasts[0] ?? '', /Иней 3 → 5/);
+				if (unseen && event) assert.match(env.toasts[1], /Клинок 1 → 3/);
+				reconnect();
+				assert.equal(env.box.children[0], first);
+				assert.equal(env.toasts.length, unseen ? (event ? 2 : 1) : 0);
+				assert.equal(w.sounds.filter(x => x === 'legendary').length, env.toasts.length);
+				assert.deepEqual(inventory(), before);
+			}
+		} finally {
+			env?.restore();
+			if (saved) Object.defineProperty(globalThis, 'sessionStorage', saved);
+			else delete globalThis.sessionStorage;
+		}
+	});
+}

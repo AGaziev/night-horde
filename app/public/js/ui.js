@@ -1451,7 +1451,7 @@ export class UI {
 	}
 
 	// #81. After a «Кузня удачи» pick the same card stays alone in the panel until the server's `reforge` turns it over.
-	holdForge(i) {
+	holdForge(i, offerEpoch) {
 		const wrap = $('levelup-cards').children[i];
 		const card = wrap?.children[0];
 		if (!card) return false;
@@ -1471,7 +1471,7 @@ export class UI {
 		const cont = $('levelup-continue');
 		cont.hidden = false;
 		cont.disabled = true;
-		this.forge = { wrap, card, shown: false, queued: null, timers: [], closeAt: 0, readableAt: 0 };
+		this.forge = { wrap, card, offerEpoch, shown: false, queued: null, timers: [], closeAt: 0, readableAt: 0 };
 		return true;
 	}
 
@@ -1489,10 +1489,12 @@ export class UI {
 		return true;
 	}
 
-	// Returns 'shown' for a new result, 'again' for the same result resent on reconnect, false when no card waits for it.
+	// Returns 'shown' for a new result, 'again' to ignore a replay, false to show a toast.
 	showForgeResult(msg) {
 		const f = this.forge;
 		if (!f || msg?.source !== 'forge') return false;
+		// #93: a tagged receipt belongs only to its own held card. Old servers send no epoch.
+		if (msg.offerEpoch != null && f.offerEpoch != null && f.offerEpoch !== msg.offerEpoch) return 'again';
 		if (f.shown) return 'again';
 		f.shown = true;
 		const r = msg.result;
