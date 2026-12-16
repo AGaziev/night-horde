@@ -6,7 +6,7 @@ import { FALLBACK_SPRITES } from './fallback-sprites.js';
 
 // The three columns repeat for each pose of the underlying body.
 const motifs = ['dawn', 'keeper', 'hunter'];
-const optional = id => id.startsWith('hat_') || id.startsWith('cos_');
+const optional = id => id.startsWith('blade_') || id.startsWith('hat_') || id.startsWith('cos_');
 const BASE = '/sprites/';
 // #125: pauses before the repeated requests of a missing manifest or sheet; after the last one the silhouette stays.
 export const RETRY_MS = [1500, 4000, 9000];
@@ -229,7 +229,7 @@ export class Sprites {
 		const frames = Math.max(1, m.frames | 0);
 		// Silhouettes are drawn with clean cell edges; only atlas sheets carry slicing slivers.
 		// #181: pre-checked clear margins, radial strips never face left. Avoid a 26 MiB mirror pair.
-		const radial = id === 'item_smoke' || id === 'item_horn';
+		const radial = id.startsWith('blade_') || id === 'item_smoke' || id === 'item_horn';
 		const detail = id.startsWith('cos_');
 		if (detail && (raw.width !== cw * frames || raw.height !== ch)) throw Error('Invalid cosmetic strip');
 		const clean = !detail && !radial && frames > 1 && cw >= 64 && src.startsWith(BASE) ? cleanEdges(raw, cw, ch, frames) : raw;
