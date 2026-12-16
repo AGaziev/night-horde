@@ -751,3 +751,111 @@ for (const scenario of ['lost pick', 'lost reply', 'lost reply + caravan', 'lost
 		}
 	});
 }
+
+for (const [order, remaining] of [
+	['click result release', READ_MS - 1000],
+	['result click release', READ_MS - 1000],
+	['click release result', FLIP_MS + READ_MS],
+	['result click close release', 0],
+]) {
+	test(`#112: one early solo pause at the first unfreeze (${order})`, async () => {
+		const env = await picked({ solo: true, queue: 0 });
+		const { ui, game, r, h, outbox, deliver, advance, sent, net, box, restore } = env;
+		try {
+			const p = wirePause(env, env);
+			ui.onPick(1);
+			r.handle(h.pid, outbox.at(-1));
+			// Deliver the real receipt separately from Room's pause:false.
+			const receipt = sent.findIndex(x => x.msg.t === 'reforge');
+			assert.ok(receipt >= 0);
+			const [result] = sent.splice(receipt, 1);
+			const steps = {
+				click() {
+					p.pauseButton();
+					assert.deepEqual(p.sentPause, [], 'still held by the offer');
+				},
+				result() {
+					net.emit('reforge', result.msg);
+					advance(FLIP_MS + 1000);
+					assert.ok(backShown(box));
+				},
+				close() {
+					p.key('Enter');
+					assert.ok(ui.levelup.hidden);
+				},
+				release() {
+					r.updateFrozen(); deliver();
+					assert.deepEqual(p.sentPause, [{ t: 'pause', v: true }]);
+					assert.ok(r.paused && game.menuPause && ui.pauseShown);
+				},
+			};
+			for (const step of order.split(' ')) steps[step]();
+			const time = r.time;
+			r.tick(1 / 30);
+			assert.equal(r.time, time);
+			advance(10000);
+			p.key('Escape');
+			assert.deepEqual(p.sentPause.map(m => m.v), [true, false]);
+			assert.ok(!r.frozen && !game.menuPause);
+			if (remaining) {
+				advance(remaining - 1);
+				assert.ok(backShown(box));
+				advance(1);
+			}
+			assert.ok(ui.levelup.hidden);
+		} finally { restore(); }
+	});
+}
+
+for (const trigger of ['click', 'hide', 'both']) {
+	test(`#112: ${trigger} and repeated hiding share one request until the menu is acknowledged`, async () => {
+		const env = await picked({ solo: true, queue: 0 });
+		const { ui, game, r, h, outbox, net, deliver, restore } = env;
+		try {
+			const p = wirePause(env, env);
+			const requests = [];
+			net.send = msg => { requests.push(msg); r.handle(h.pid, msg); };
+			ui.onPick(1);
+			if (trigger === 'both') p.pauseButton();
+			if (trigger !== 'click') p.visibility(true);
+			r.handle(h.pid, outbox.at(-1));
+			r.updateFrozen(); deliver();
+			if (trigger === 'click') p.pauseButton();
+			assert.ok(r.paused && !game.menuPause);
+			p.visibility(false); p.visibility(true);
+			assert.deepEqual(requests, [{ t: 'pause', v: true }]);
+			deliver();
+			assert.ok(game.menuPause);
+		} finally { restore(); }
+	});
+}
+
+for (const scenario of ['queue', 'refusal', 'cancel']) {
+	test(`#112: ${scenario} discards the early pause, including on the next release`, async () => {
+		const env = await picked({ solo: true, queue: scenario === 'queue' ? 1 : 0 });
+		const { ui, game, r, h, outbox, deliver, advance, restore } = env;
+		try {
+			const p = wirePause(env, env);
+			ui.onPick(1);
+			p.pauseButton();
+			if (scenario === 'cancel') {
+				h.offer = null;
+				r.sendOffer(h);
+			} else if (scenario === 'refusal') {
+				r.handle(h.pid, { ...outbox.at(-1), offerEpoch: -1 });
+			} else {
+				r.handle(h.pid, outbox.at(-1));
+			}
+			deliver();
+			advance(FLIP_MS + READ_MS);
+			if (scenario !== 'cancel') {
+				assert.equal(game.offer.offerEpoch, h.offerEpoch);
+				ui.onPick(0);
+				r.handle(h.pid, outbox.at(-1));
+			}
+			r.updateFrozen(); deliver();
+			assert.ok(!r.frozen && !game.frozen);
+			assert.deepEqual(p.sentPause, []);
+		} finally { restore(); }
+	});
+}

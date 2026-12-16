@@ -224,6 +224,11 @@ function syncCampPages(leaving = false) {
 	}
 }
 
+function stopGame() {
+	game.forgePause = null;
+	game.stop();
+}
+
 function goMenu() {
 	syncCampPages(true);
 	camp.reset();
@@ -232,7 +237,7 @@ function goMenu() {
 	chat.join(null);
 	chatBubbles.setRoom(null);
 	heroStories.close();
-	game.stop();
+	stopGame();
 	hordeUI.stop();
 	input.setEnabled(false);
 	state.lobby = null;
@@ -394,7 +399,7 @@ net.on('rooms', (msg) => {
 });
 
 net.on('lobby', (msg) => {
-	game.stop();
+	stopGame();
 	hordeUI.stop();
 	$('horde-exit').hidden = true;
 	input.setEnabled(false);
@@ -440,6 +445,7 @@ net.on('start', (msg) => {
 	clearTimeout(overTimer);
 	camp.clearChat();
 	if (ui.screen !== 'game') chat.close(); // the run starts with the field free; history stays
+	game.forgePause = null;
 	game.begin(msg);
 	ui.clearLordHint();
 	ui.clearMidnight();
@@ -472,16 +478,28 @@ net.on('pause', (msg) => {
 	ui.showPause(game.menuPause);
 	input.setEnabled(!game.menuPause);
 	ui.pauseForge(game.menuPause); // #81: the result's reading time stands still under the pause menu
-	// The run went on while the tab is in the background (e.g. a «Кузня удачи» pick with nothing queued was
-	// confirmed after the tab was hidden): the solo run pauses itself now, as on `visibilitychange`.
-	if (!msg.on && document.hidden) togglePause(true);
+	// #112: the offer can release before or after the forge receipt. A hidden tab and a
+	// click share one request, including the trip back from the server with the menu state.
+	if (msg.on || !game.solo()) game.forgePause = null;
+	else if (document.hidden || game.forgePause === 'waiting') togglePause(true);
 });
 
 function togglePause(on = !game.menuPause) {
 	if (ui.screen !== 'game' || !game.solo()) return;
-	// An open offer already holds the run. The «Кузня удачи» result does not (#81): with no offer waiting behind it
-	// the server runs the solo run again, so ⏸ and a background tab must pause it.
-	if (on && !ui.levelup.hidden && !(ui.forgeBusy() && !game.frozen)) return;
+	if (on) {
+		if (game.menuPause || game.forgePause === 'sent') return;
+		const forge = ui.forge;
+		if ((!ui.levelup.hidden && !forge) || forge?.queued?.choices?.length) return;
+		// The player may close the result before the server releases the old offer.
+		if (forge || game.forgePause === 'waiting') {
+			if (game.frozen) {
+				// Only the button persists. For auto-pause we recheck visibility at release.
+				if (!document.hidden) game.forgePause = 'waiting';
+				return;
+			}
+			game.forgePause = 'sent';
+		}
+	}
 	net.send({ t: 'pause', v: on });
 }
 $('hud-pause').addEventListener('click', (e) => {
@@ -554,7 +572,7 @@ net.on('down-report', (msg) => {
 
 // #9: joined a running run — draft the catch-up levels on a separate screen, the cards come as usual `lvl`.
 net.on('late', (msg) => {
-	game.stop();
+	stopGame();
 	hordeUI.stop();
 	lobbyInvites.update(null);
 	input.setEnabled(false);
@@ -593,6 +611,8 @@ net.on('lvl', (msg) => {
 	// #9: a latecomer takes its catch-up cards on the draft screen, before the run starts for it.
 	const late = ui.screen === 'late';
 	if (!late && (!game.running || game.isDirector())) return;
+	// A refused pick or a new offer supersedes the click, even when queued behind the result.
+	if (!ui.forge?.shown || msg.choices?.length) game.forgePause = null;
 	// #81: the «Кузня удачи» result stays on screen; the next offer waits until it closes.
 	if (ui.holdOffer(msg)) return;
 	if (msg.closed || !Array.isArray(msg.choices) || !msg.choices.length) {
@@ -690,7 +710,7 @@ function showHats(msg) {
 
 function showOver(msg) {
 	rememberDaily(null, msg);
-	game.stop();
+	stopGame();
 	// The HUD stays under the results; watch buttons must not stay reachable by Tab there.
 	$('hud-spectate').hidden = true;
 	ui.showPause(false);
