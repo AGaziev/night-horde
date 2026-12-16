@@ -712,19 +712,22 @@ net.on('reforge', (msg) => {
 	if (!game.running && ui.screen !== 'late') return;
 	// #93: resync may also carry the forge receipt preceding this event.
 	if (msg.forge) net.emit('reforge', msg.forge);
+	// F5 keeps the tab's session but loses the held card. Remember the two receipts separately:
+	// the toast for a caravan/outpost must never evict a forge result that was already shown.
+	const slot = msg.source === 'forge' ? 'lastForge' : 'lastReforgeEvent';
+	const key = 'nh.' + slot;
 	if (msg.eventId) {
-		if (game.lastReforgeEvent === msg.eventId) return;
-		game.lastReforgeEvent = msg.eventId;
+		if (game[slot] === msg.eventId) return;
+		try { if (sessionStorage.getItem(key) === msg.eventId) return; } catch { /* storage unavailable */ }
 	}
-	const r = msg.result;
-	// #81: a «Кузня удачи» pick shows its result on the back of the same card instead of a toast.
 	const held = ui.showForgeResult(msg);
-	if (held) {
-		if (r && held === 'shown') sound.legendary();
-		return;
+	if (held === 'again') return;
+	if (!held) ui.toast(reforgeMessage(msg), 'info');
+	if (msg.eventId) {
+		game[slot] = msg.eventId;
+		try { sessionStorage.setItem(key, msg.eventId); } catch { /* keep the in-page marker */ }
 	}
-	ui.toast(reforgeMessage(msg), 'info');
-	if (r) sound.legendary();
+	if (msg.result) sound.legendary();
 });
 // The card's back closed («Продолжить», Enter, Esc or the timer): the offer that waited behind it is shown now.
 ui.onForgeClose = (queued) => {

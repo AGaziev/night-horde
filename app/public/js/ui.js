@@ -1492,10 +1492,9 @@ export class UI {
 	// Returns 'shown' for a new result, 'again' to ignore a replay, false to show a toast.
 	showForgeResult(msg) {
 		const f = this.forge;
-		if (msg?.source !== 'forge') return false;
+		if (!f || msg?.source !== 'forge') return false;
 		// #93: a tagged receipt belongs only to its own held card. Old servers send no epoch.
-		if (msg.offerEpoch != null && (!f || (f.offerEpoch != null && f.offerEpoch !== msg.offerEpoch))) return 'again';
-		if (!f) return false;
+		if (msg.offerEpoch != null && f.offerEpoch != null && f.offerEpoch !== msg.offerEpoch) return 'again';
 		if (f.shown) return 'again';
 		f.shown = true;
 		const r = msg.result;

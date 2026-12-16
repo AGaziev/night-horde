@@ -700,3 +700,54 @@ for (const source of ['caravan', 'outposts']) {
 		} finally { restore(); }
 	});
 }
+
+// #93 / PR #631: F5 keeps sessionStorage, but neither the held card nor Game survives the reload.
+for (const scenario of ['lost pick', 'lost reply', 'lost reply + caravan', 'lost reply + outposts', 'already shown']) {
+	test(`#93: reload the tab after the second forge (${scenario})`, async () => {
+		const saved = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage'), tab = new Map();
+		Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: {
+			getItem: key => tab.get(key) ?? null, setItem: (key, value) => tab.set(key, String(value)),
+		} });
+		let env;
+		try {
+			env = await picked({ weapons: [['frost', 1]], queue: 0 });
+			const { r, h, sent, outbox, deliver } = env;
+			const b = chooseSecondForge(env, 1);
+			const event = scenario.split(' + ')[1];
+			if (scenario !== 'lost pick') {
+				fixed(0.5, () => r.handle(h.pid, outbox.at(-1)));
+				if (event) {
+					h.weapons.set('whip', { lvl: 1, t: 0 });
+					fixed(0.5, () => r.legendaryReforge(h, event));
+				}
+				if (scenario === 'already shown') deliver();
+			}
+			const inventory = () => structuredClone([h.weapons, h.rerolls, r.runLog.p.get(h.pid).reforges, h.offer, h.queue]);
+			const before = inventory();
+			for (let reload = 0; reload < 2; reload++) {
+				env.restore();
+				sent.length = 0;
+				env = await harness();
+				const w = wire(env.ui, env.Game, r, sent, h.pid);
+				w.net.on('start', msg => w.game.begin(msg));
+				const reconnect = () => { r.resync(h.pid); w.deliver(); };
+				reconnect();
+				const first = env.box.children[0];
+				assert.ok(first && !env.ui.forgeBusy());
+				assert.equal(w.game.offer.offerEpoch, scenario === 'lost pick' ? b : h.offerEpoch);
+				const unseen = !reload && scenario.startsWith('lost reply');
+				if (unseen) assert.match(env.toasts[0] ?? '', /Иней 3 → 5/);
+				if (unseen && event) assert.match(env.toasts[1], /Клинок 1 → 3/);
+				reconnect();
+				assert.equal(env.box.children[0], first);
+				assert.equal(env.toasts.length, unseen ? (event ? 2 : 1) : 0);
+				assert.equal(w.sounds.filter(x => x === 'legendary').length, env.toasts.length);
+				assert.deepEqual(inventory(), before);
+			}
+		} finally {
+			env?.restore();
+			if (saved) Object.defineProperty(globalThis, 'sessionStorage', saved);
+			else delete globalThis.sessionStorage;
+		}
+	});
+}

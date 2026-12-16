@@ -1528,8 +1528,9 @@ export class Room {
 		if (receipt.source === 'forge') {
 			receipt.offerEpoch = h.offerEpoch;
 			h.lastForge = receipt;
-		} else if (h.lastForge) {
-			// A repeated event alongside the forge receipt must not replay its own sound either.
+		}
+		// #93: identify both receipts across F5, including picks made before the late joiner's start.
+		if (h.lastForge) {
 			h.reforgeEvent = (h.reforgeEvent ?? 0) + 1;
 			receipt.eventId = `${this.runLog?.id}:${h.reforgeEvent}`;
 		}
