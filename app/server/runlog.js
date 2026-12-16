@@ -986,7 +986,17 @@ export class RunStore {
 			...(log.daily ? { daily: log.daily, kills: log.kills ?? 0 } : {}),
 			players: log.team.map(({ name, hero, level }) => ({ name, hero, level })),
 		};
-		this.index.set(log.id, { row, uids });
+		// #113: index only participants' weapon IDs while the record is already in memory.
+		// Pruning or replacing the entry drops its builds too. Never attach them to a public row.
+		const builds = new Map();
+		if (row.ruleset === 'pve' && !row.daily && record.builds && !Array.isArray(record.builds)) {
+			for (const uid of uids) {
+				if (typeof uid !== 'string' && typeof uid !== 'number') continue;
+				const ids = record.builds[uid];
+				if (Array.isArray(ids)) builds.set(String(uid), ids.filter((id) => typeof id === 'string'));
+			}
+		}
+		this.index.set(log.id, { row, uids, builds });
 		this.rememberDaily(row, uids);
 	}
 
@@ -1009,13 +1019,14 @@ export class RunStore {
 	// #18: base weapons a portal user had in their last `n` ordinary runs (archive metadata, never public).
 	recentWeapons(uid, n) {
 		const out = new Set();
+		const key = String(uid);
 		let seen = 0;
-		for (const r of this.runs) {
+		for (const { builds } of this.recent()) {
 			if (seen >= n) break;
-			const ids = r.builds?.[uid];
-			if (!Array.isArray(ids)) continue;
+			const ids = builds.get(key);
+			if (!ids) continue;
 			seen++;
-			for (const id of ids) if (typeof id === 'string') out.add(id);
+			for (const id of ids) out.add(id);
 		}
 		return [...out];
 	}
