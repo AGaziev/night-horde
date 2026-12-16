@@ -11,6 +11,24 @@ import WebSocket from 'ws';
 import { PROTO } from './snapshot-codec.js';
 
 const runtime = new URL('../../pm/test-runtime.mjs', import.meta.url).pathname;
+
+async function waitForServer(child) {
+	const { promise, resolve, reject } = Promise.withResolvers();
+	const onExit = (code, signal) => reject(new Error(`Invite server exited before ready: ${signal ?? 'code ' + code}`));
+	const timer = setTimeout(() => reject(new Error('Invite server startup timed out')), 5000);
+	child.once('exit', onExit);
+	child.once('error', reject);
+	child.once('message', resolve);
+	try {
+		return await promise;
+	} finally {
+		clearTimeout(timer);
+		child.off('exit', onExit);
+		child.off('error', reject);
+		child.off('message', resolve);
+	}
+}
+
 test('HTTP: состав, владелец, частичная доставка и безопасный повтор, ссылка, отмена и рестарт', async (t) => {
 	let retry = false, unknown = true, gateAccess = false, releaseAccess, gateNotification = false, releaseNotification;
 	const calls = [];
@@ -32,13 +50,21 @@ test('HTTP: состав, владелец, частичная доставка 
 	});
 	fixture.listen(0, '127.0.0.1'); await once(fixture, 'listening');
 	const dir = mkdtempSync(join(tmpdir(), 'horde-invites-'));
-	const base = 'http://127.0.0.1:34381';
 	const child = spawn(process.execPath, ['--import', runtime, '--import', new URL('../../pm/lobby-platform-fixture.mjs', import.meta.url).pathname, new URL('./server.js', import.meta.url).pathname], {
-		env: { ...process.env, PORT: '34381', HORDE_RUNS_DIR: dir, VIBE_APP_KEY: 'local-fixture-key', HORDE_VIBE_SERVER_ID: 'fixture', HORDE_APP_ORIGIN: 'https://game.example', HORDE_TEST_PLATFORM_URL: `http://127.0.0.1:${fixture.address().port}` }, stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+		env: { ...process.env, PORT: '0', HORDE_RUNS_DIR: dir, VIBE_APP_KEY: 'local-fixture-key', HORDE_VIBE_SERVER_ID: 'fixture', HORDE_APP_ORIGIN: 'https://game.example', HORDE_TEST_PLATFORM_URL: `http://127.0.0.1:${fixture.address().port}` }, stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
 	});
-	const exited = once(child, 'exit'); let ws, guest, racingHost, staleHost, collisionHost;
-	t.after(async () => { ws?.terminate(); guest?.terminate(); racingHost?.terminate(); staleHost?.terminate(); collisionHost?.terminate(); child.kill(); await exited; await new Promise((r) => fixture.close(r)); rmSync(dir, { recursive: true, force: true }); });
-	for (let i = 0; i < 70; i++) { if (await fetch(base + '/health').then((r) => r.ok, () => false)) break; await delay(40); }
+	const closed = new Promise((resolve) => child.once('close', resolve));
+	let ws, guest, racingHost, staleHost, collisionHost;
+	t.after(async () => { ws?.terminate(); guest?.terminate(); racingHost?.terminate(); staleHost?.terminate(); collisionHost?.terminate(); child.kill(); await closed; await new Promise((r) => fixture.close(r)); rmSync(dir, { recursive: true, force: true }); });
+
+	const ready = await waitForServer(child);
+	assert.equal(ready?.t, 'test-server-ready');
+	assert.ok(Number.isInteger(ready.port) && ready.port > 0 && ready.port <= 65535);
+	assert.notEqual(ready.port, fixture.address().port);
+	const base = `http://127.0.0.1:${ready.port}`;
+	const health = await fetch(base + '/health', { signal: AbortSignal.timeout(2000) });
+	assert.equal(health.status, 200);
+	assert.equal(await health.text(), 'ok');
 	const headers = { 'X-Vibe-User-Id': '101', 'X-Vibe-User-Name': encodeURIComponent('Хост'), 'X-Vibe-Authorization': 'Bearer vibe_session_fixture' };
 	const { sid } = await (await fetch(base + '/api/session', { headers })).json();
 	ws = new WebSocket(base.replace('http', 'ws') + `/ws?sid=${sid}&v=${PROTO}`, { headers });
