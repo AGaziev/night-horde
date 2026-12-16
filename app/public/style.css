@@ -1411,12 +1411,22 @@ input[type="text"]:focus { border-color: var(--accent); }
 
 /* v22: weekly records in the menu */
 .top-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.top-list li { display: grid; grid-template-columns: 1.6em 1.6em 1fr auto; align-items: center; gap: 6px; padding: 7px 10px; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; background: rgba(255, 255, 255, 0.03); font-size: 14px; }
+.top-list li { display: grid; grid-template-columns: 1.6em 1.6em minmax(0, 1fr) auto; align-items: center; gap: 6px; padding: 7px 10px; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; background: rgba(255, 255, 255, 0.03); font-size: 14px; }
 .top-list li.me { border-color: #ffe082; }
 .top-list li.empty { display: block; text-align: center; color: var(--muted); border-style: dashed; }
 .top-list .top-n { color: var(--muted); font-weight: 700; text-align: right; }
-.top-list .top-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.top-list .top-who small { color: var(--muted); margin-left: 6px; }
+#top-list li:not(.empty) { padding-block: 5px; }
+#top-list .top-who { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: center; column-gap: 6px; padding-left: 4px; }
+#top-list .shop-ico { grid-area: 1 / 1; animation: none; }
+#top-list .top-name { grid-area: 1 / 2; line-height: 17px; overflow-wrap: anywhere; }
+#top-list .top-info { grid-area: 2 / 2; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 13px; line-height: 15px; overflow: hidden; }
+#top-list .shop-title { margin: 0; font-size: 13px; animation: none; }
+#top-list .shop-title::before { content: none; }
+#top-list .facet-initial { animation: none; }
+#top-list small { color: var(--muted); font-size: 12px; white-space: nowrap; }
+/* The dot sits in the gap, outside the clipped line when the hero wraps. */
+#top-list .shop-title + small { position: relative; }
+#top-list .shop-title + small::before { content: '·'; position: absolute; left: -8px; }
 .top-list .top-res { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 #top-note:empty { display: none; }
 

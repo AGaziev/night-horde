@@ -164,7 +164,7 @@ hub.onRunEnd = (info) => {
 		if (t) tot.set(st.pid, t);
 		store.addResult(s.uid, {
 			name: s.portalName || st.name, hero: st.hero, win: info.win, lord: info.grade === 2, time: info.time, kills: st.kills,
-			mode: info.mode, players: info.players, at: Date.now(),
+			mode: info.mode, players: info.players, at: Date.now(), wear: st.wear,
 		});
 	}
 	return tot;

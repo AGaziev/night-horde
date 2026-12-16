@@ -568,8 +568,15 @@ export class UI {
 			const mark = el('span', 'top-mark', r.lord ? '👑' : r.win ? '☀' : '✝');
 			mark.title = r.lord ? 'Владыка повержен' : r.win ? 'Ночь пережита' : 'Отряд пал';
 			li.appendChild(mark);
-			const who = el('span', 'top-who', r.name);
-			who.appendChild(el('small', '', `${HEROES[r.hero]?.name ?? ''}${r.players > 1 ? ` · отряд ${r.players}` : ''}`));
+			const who = el('span', 'top-who');
+			const name = el('span', 'top-name', r.name);
+			who.appendChild(name);
+			this.wearLine?.(name, r.wear, null);
+			const info = el('span', 'top-info');
+			const title = who.querySelector('.shop-title');
+			if (title) info.appendChild(title);
+			info.appendChild(el('small', '', `${HEROES[r.hero]?.name ?? ''}${r.players > 1 ? ` · отряд ${r.players}` : ''}`));
+			who.appendChild(info);
 			li.appendChild(who);
 			li.appendChild(el('span', 'top-res', `${MODES[r.mode]?.short ?? ''} ${fmtTime(r.time)} · ${r.kills}`));
 			list.appendChild(li);
