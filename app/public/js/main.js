@@ -208,7 +208,11 @@ const campPages = [...document.querySelectorAll('.camp-pages button')].map(butto
 function syncCampPages(leaving = false) {
 	for (const { button, dialog, section } of campPages) {
 		button.hidden = section.hidden;
-		if (dialog.open && (leaving || button.hidden)) dialog.close();
+		if (dialog.open && (leaving || button.hidden)) {
+			// The matrix is a separate modal above the book. Close it before restoring focus.
+			if (dialog.id === 'camp-book-dialog') $('combination-matrix').close();
+			dialog.close();
+		}
 	}
 }
 

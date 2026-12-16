@@ -107,6 +107,11 @@ try {
 	await lobby(1);
 	assert.ok(await page.locator('#camp-role-dialog').isHidden());
 	assert.ok(await trigger('book').isVisible());
+	// The nested matrix must not outlive the book when the section is withdrawn.
+	await trigger('book').click();
+	await page.click('#duo-book [data-open-combinations]');
+	await lobby(2, false, false, 'director');
+	assert.equal(await page.locator('dialog[open]').count(), 0);
 	assert.deepEqual(errors, []);
 	console.log('OK: wheel, keyboard, resize, countdown, full lighting, circle, book, matrix, role, focus');
 } finally {
