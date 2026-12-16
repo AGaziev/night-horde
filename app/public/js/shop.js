@@ -426,9 +426,11 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		} catch { return false; }
 	}
 
-	const readGuest = () => {
+	const readGuest = (requireExisting = false) => {
 		try {
 			const text = store.get('nh.og');
+			// The storage adapter returns null for an unavailable read as well as a new wallet.
+			if (requireExisting && !text) return { unreadable: true };
 			const raw = JSON.parse(text || '{}') || {};
 			const items = collection(raw);
 			const pending = pendingPayment(raw);
@@ -566,7 +568,9 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 	win.addEventListener?.('storage', e => {
 		if (e.key !== 'nh.og' || !localWallet()) return;
 		const old = JSON.stringify(st.w.wear);
-		st.w = readGuest();
+		const wallet = readGuest(!!st.sync);
+		if (wallet.unreadable) return;
+		st.w = wallet;
 		if (old !== JSON.stringify(st.w.wear) && !inRun()) net.send({ t: 'wear', wear: st.w.wear });
 		changed();
 		scheduleRecovery();
@@ -600,8 +604,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		for (const fn of listeners) fn(api.wear(), api.bag());
 	}
 
-	function vowInfo() {
-		const v = st.w.vow;
+	function vowInfo(v = st.w.vow) {
 		if (!v || !(localWallet() || st.srv)) return null;
 		const it = shopItem(v.id);
 		const r = v.facet === 'dawn' ? 'star' : it.rarity;
@@ -610,40 +613,150 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		const missing = [...new Set([it.rarity, r])].filter(k => count[k].have < count[k].of)
 			.map(k => RARITY[k].name + ' ' + count[k].have + '/' + count[k].of);
 		const when = { soot: 'При первой Копоти', candle: 'При первой Свече', star: 'При первой Звезде', flame: 'При первом Пламени' };
-		return { it, r, name: it.name + ' · ' + facetName(v.facet),
+		return { it, r, ready, name: it.name + ' · ' + facetName(v.facet),
 			condition: ready ? when[r] : RARITY[r].name + ' · Ждёт · ' + missing.join(' · ') };
 	}
 
-	function vowDone(code) {
-		if (!st.vowRequest) return;
-		st.vowError = code ? { target: st.vowRequest.vow, code } : null;
-		timers.clear(st.vowTimer);
-		st.vowRequest = null;
-		if (dialog?.open) {
-			render();
-			if (code) dialog.querySelector('[data-vow-action="retry"]')?.focus();
-		}
+	const samePair = (a, b) => a?.id === b?.id && a?.facet === b?.facet;
+	function matches(request) {
+		if (request.t === 'vow') return samePair(st.w.vow, request.vow);
+		return st.w.wear[request.slot] === request.id &&
+			(!request.equip || (st.w.pick[request.id] ?? 'native') === request.facet);
 	}
 
 	function setVow(vow) {
-		if (st.vowRequest) return;
-		const rev = st.w.vowRev;
-		st.vowRequest = { t: 'vow', vow, rev };
-		st.vowError = null;
-		if (inRun()) return vowDone('run');
-		if (st.srv) {
-			if (!net.connected || net.incompatible) return vowDone('wait');
-			st.vowTimer = timers.set(() => vowDone('wait'), 12000);
-			render();
-			return net.send(st.vowRequest);
-		}
-		if (!localWallet()) return vowDone('wait');
-		editGuest(w => w.reserve?.check ? { code: 'circle' } : changeVow(w, vow, rev),
-			() => vowDone(), code => vowDone(code || 'storage'));
+		write({ t: 'vow', vow, rev: st.w.vowRev });
 	}
 
-	net.on?.('vowed', () => vowDone());
-	net.on?.('err', m => { if (m.shop) vowDone(m.shop); });
+	function wear(slot, id, facet) {
+		write({ t: 'wear', slot, id, ...(facet ? { facet, equip: true } : {}) });
+	}
+
+	const pairName = request => shopItem(request.id).name + ' · ' + facetName(request.facet);
+
+	function clearResult() {
+		st.failure = null;
+		st.wearNotice = null;
+	}
+
+	// Serialize the two shelf actions. Keep the confirmed wallet until commit or readback.
+	function write(request) {
+		if (st.request) return;
+		if (request.expectedId && st.w.wear[request.slot] !== request.expectedId) return;
+		st.request = request;
+		clearResult();
+		if (inRun()) return finishWrite('run');
+		if (st.srv) {
+			if (!net.connected || net.incompatible) return finishWrite('wait');
+			st.writeTimer = timers.set(syncWallet, 12000);
+			if (dialog?.open) render();
+			net.send(request);
+			return;
+		}
+		if (!localWallet()) return finishWrite('wait');
+		if (dialog?.open) render();
+		const { slot, id, facet, equip, expectedId, vow, rev } = request;
+		editGuest(w => request.t === 'wear' ? wearItem(w, slot, id, facet, equip, expectedId)
+			: w.reserve?.check ? { code: 'circle' } : changeVow(w, vow, rev),
+			() => finishWrite(), code => {
+				if (code === 'storage' || code === 'stale' || code === 'wearChanged') return syncWallet(code);
+				finishWrite(code || 'wait');
+			});
+	}
+
+	function finishWrite(code) {
+		const request = st.request;
+		if (!request) return;
+		timers.clear(st.writeTimer);
+		st.request = null;
+		st.sync = null;
+		st.failure = code ? { request, code } : null;
+		if (request.equip) st.wearNotice = code ? writeStatus() : pairName(request) + ' · Надето';
+		if (!code && request.t === 'wear') {
+			if (localWallet()) net.send({ t: 'wear', wear: st.w.wear });
+			sound?.ogBuy?.();
+		}
+		changed();
+	}
+
+	// An ACK alone cannot confirm the selected pair. A timed-out read can be
+	// repeated, but must never turn into another write without a fresh wallet.
+	let sequence = 0;
+	function syncWallet(code = localWallet() ? 'storage' : 'wait') {
+		if (!st.request) return;
+		timers.clear(st.writeTimer);
+		st.sync = { seq: ++sequence };
+		if (localWallet()) {
+			const w = readGuest(true);
+			if (!w.unreadable) {
+				st.w = w;
+				const confirmed = matches(st.request);
+				st.storageError = !confirmed && code === 'storage';
+				return finishWrite(confirmed ? null : code);
+			}
+		} else if (st.srv && net.connected && !net.incompatible) {
+			st.writeTimer = timers.set(syncUnavailable, 12000);
+			if (dialog?.open) render();
+			net.send({ t: 'shopSync', seq: st.sync.seq });
+			return;
+		}
+		syncUnavailable();
+	}
+
+	function syncUnavailable() {
+		if (!st.sync) return;
+		st.sync.unavailable = true;
+		if (dialog?.open) render();
+	}
+
+	function acknowledged(type) {
+		if (st.request?.t !== type || st.sync) return;
+		if (matches(st.request)) finishWrite();
+		else syncWallet();
+	}
+	net.on?.('worn', () => acknowledged('wear'));
+	net.on?.('vowed', () => acknowledged('vow'));
+	net.on?.('err', m => {
+		if (!st.srv || !st.request || st.sync || !m.shop) return;
+		if (!m.shopAction || m.shopAction === st.request.t) finishWrite(m.shop);
+	});
+	net.on?.('status', m => {
+		if (st.srv && st.request && (!m.connected || st.sync?.unavailable)) syncWallet();
+		if (!m.connected) api.denied();
+	});
+	net.on?.('send-error', ({ messages }) => {
+		if (messages.some(m => m.t === 'open')) api.denied();
+		if (st.srv && messages.includes(st.request)) syncWallet();
+		if (messages.some(m => m.t === 'shopSync' && m.seq === st.sync?.seq)) syncUnavailable();
+	});
+
+	function writeStatus() {
+		if (st.sync) return st.sync.unavailable ? 'Ответ не получен. Проверьте кошелёк' : 'Ответ не получен. Сверяем кошелёк…';
+		if (st.failure) {
+			const { request, code } = st.failure;
+			const subject = request.equip ? pairName(request) + ' · ' : '';
+			return subject + (request.t === 'vow' ? 'Зарок не сохранён. ' : 'Наряд не сохранён. ') + shopError(code);
+		}
+		if (st.request?.equip) return pairName(st.request) + ' · Сохраняем наряд…';
+		if (st.request?.t === 'wear') return 'Сохраняем наряд…';
+		if (st.vowSave === 'retry') return 'Сервер не сохранил Зарок. Повторяем…';
+		if (st.request) return 'Сохраняем Зарок…';
+		return st.vowSave ? 'Запись на сервере…' : '';
+	}
+
+	function retryable() {
+		const request = st.failure?.request;
+		if (!request || matches(request)) return false;
+		if (request.expectedId) return st.w.wear[request.slot] === request.expectedId;
+		// After another tab changes the goal, require a new explicit decision.
+		return request.t !== 'vow' || request.rev === st.w.vowRev;
+	}
+
+	function retryHere(pair) {
+		if (!retryable()) return false;
+		const { request } = st.failure;
+		return samePair(pair, request.t === 'vow' ? request.vow ?? st.w.vow : request);
+	}
 
 	function vowBar() {
 		const bar = $('shop-vow');
@@ -654,61 +767,26 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 			const b = mk(doc, 'button', 'btn btn-small', label);
 			b.type = 'button';
 			b.dataset.vowAction = key;
+			if (key === 'clear') b.setAttribute('aria-disabled', String(!!st.request));
 			b.addEventListener('click', fn);
 			bar.append(b);
 		};
 		if (info) {
 			bar.append(gem(doc, st.w.vow.facet), mk(doc, 'b', '', 'Зарок · ' + info.name),
 				mk(doc, 'span', '', info.condition));
-			action('Сменить', () => chooseVow(info.it.id), 'change');
+			action('Сменить', () => expand(info.it, st.w.vow.facet), 'change');
 			action('Снять Зарок', () => setVow(null), 'clear');
 		} else if (st.tab === 'counter' && st.w.own.length && (localWallet() || st.srv)) {
 			action('Дать Зарок на полке', () => open('shelf'), 'shelf');
 		}
-		if (st.vowError) {
-			const { target, code } = st.vowError;
-			bar.append(mk(doc, 'span', 'vow-error', 'Не сохранено. ' + shopError(code)));
-			action('Повторить', () => setVow(target), 'retry');
-		} else if (st.vowRequest || st.vowSave) {
-			bar.append(mk(doc, 'span', '', st.vowSave === 'retry' ? 'Сервер не сохранил Зарок. Повторяем…' : 'Сохраняем Зарок…'));
+		const status = writeStatus();
+		if (status) bar.append(mk(doc, 'span', st.failure ? 'vow-error' : '', status));
+		if (retryable()) {
+			const { request } = st.failure;
+			action('Повторить', () => write(request), 'retry');
 		}
+		if (st.sync?.unavailable) action('Сверить кошелёк', () => syncWallet(), 'sync');
 		bar.hidden = !bar.children.length;
-	}
-
-	function chooseVow(id) {
-		st.tab = 'shelf';
-		st.expanded = null;
-		st.choosing = id;
-		render();
-		dialog.querySelector('[data-target]')?.focus({ preventScroll: true });
-		reveal(id);
-	}
-
-	function vowOptions(it) {
-		const strip = mk(doc, 'section', 'facet-strip vow-strip');
-		strip.setAttribute('aria-label', 'Зарок · ' + it.name);
-		const list = mk(doc, 'div', 'facet-options');
-		for (const facet of it.facets) {
-			if (st.w.fac[it.id] & facetBit(facet)) continue;
-			const b = mk(doc, 'button', 'facet-option');
-			const active = st.w.vow?.id === it.id && st.w.vow.facet === facet;
-			b.type = 'button';
-			b.dataset.target = facet;
-			b.setAttribute('aria-pressed', String(active));
-			b.setAttribute('aria-label', (active ? 'Снять Зарок' : 'Дать Зарок') + ' · ' + it.name + ' · ' + facetName(facet));
-			b.append(itemPreview(it, getName(), doc, 32, facet), gem(doc, facet),
-				mk(doc, 'span', 'facet-label', facetName(facet)), mk(doc, 'span', 'small', RARITY[facet === 'dawn' ? 'star' : it.rarity].name));
-			b.addEventListener('click', () => setVow(active ? null : { id: it.id, facet }));
-			b.addEventListener('keydown', e => {
-				if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-				e.preventDefault();
-				const n = list.children.length;
-				list.children[([...list.children].indexOf(b) + (e.key === 'ArrowRight' ? 1 : -1) + n) % n].focus();
-			});
-			list.append(b);
-		}
-		strip.append(list);
-		return strip;
 	}
 
 	// --- dialog ---
@@ -721,12 +799,13 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		b.setAttribute('aria-controls', 'shop-panel');
 		b.setAttribute('aria-selected', String(st.tab === id));
 		b.tabIndex = st.tab === id ? 0 : -1;
-		b.addEventListener('click', () => { st.tab = id; render(); $('shop-tab-' + id)?.focus(); });
+		b.addEventListener('click', () => { clearResult(); st.tab = id; render(); $('shop-tab-' + id)?.focus(); });
 		b.addEventListener('keydown', (e) => {
 			const i = TABS.findIndex(([t]) => t === id);
 			const next = e.key === 'ArrowRight' ? TABS[(i + 1) % TABS.length] : e.key === 'ArrowLeft' ? TABS[(i + TABS.length - 1) % TABS.length] : null;
 			if (!next) return;
 			e.preventDefault();
+			clearResult();
 			st.tab = next[0];
 			render();
 			$('shop-tab-' + next[0])?.focus();
@@ -853,49 +932,38 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		c.append(r);
 		if (owned) {
 			if (it.attack) c.append(mk(doc, 'small', 'shop-target', it.text));
-			if (worn) {
-				c.classList.add('worn');
-				const key = st.w.pick[it.id], enabled = !!st.w.fac[it.id];
-				const toggle = mk(doc, enabled ? 'button' : 'span', 'facet-toggle');
-				if (key) toggle.append(gem(doc, key));
-				toggle.append(doc.createTextNode(facetName(key)));
-				if (enabled) {
-					toggle.type = 'button';
-					toggle.dataset.trigger = it.id;
-					toggle.setAttribute('aria-label', it.name + ' · ' + facetName(key) + ' · Выбрать огранку');
-					toggle.setAttribute('aria-expanded', String(st.expanded === it.id));
-					toggle.addEventListener('click', () => {
-						st.choosing = null;
-						st.expanded = st.expanded === it.id ? null : it.id;
-						st.retry = null;
-						render();
-						const focus = st.expanded ? '.facet-option[aria-pressed=true]' : '[data-trigger="' + it.id + '"]';
-						dialog.querySelector(focus)?.focus({ preventScroll: true });
-						reveal(it.id);
-					});
-				}
-				c.append(toggle);
-			}
-			const b = mk(doc, 'button', 'btn btn-small shop-buy', worn ? 'Снять' : 'Надеть');
+			if (worn) c.classList.add('worn');
+			const request = st.request ?? st.failure?.request;
+			const direct = request?.t === 'wear' && !request.equip && request.slot === it.slot &&
+				(request.id === it.id || (request.expectedId === it.id && worn));
+			const sync = direct && st.sync?.unavailable;
+			const label = sync ? 'Сверить кошелёк' : direct && retryable() ? 'Повторить' : worn ? 'Снять' : 'Надеть';
+			const b = mk(doc, 'button', 'btn btn-small shop-buy', label);
 			b.dataset.action = it.id;
-			b.disabled = !!st.saving;
+			b.setAttribute('aria-disabled', String(!!st.request && !sync));
 			b.type = 'button';
 			b.dataset.state = worn ? 'worn' : 'owned';
-			b.setAttribute('aria-label', `${it.name}: ${worn ? 'снять' : 'надеть'}`);
-			b.addEventListener('click', () => wear(it.slot, worn ? null : it.id));
+			b.setAttribute('aria-label', it.name + ' · ' + label);
+			b.addEventListener('click', () => {
+				if (sync) return syncWallet();
+				if (worn) write({ t: 'wear', slot: it.slot, id: null, expectedId: it.id });
+				else wear(it.slot, it.id);
+			});
 			c.append(b);
-			if (it.facets.some(k => !(st.w.fac[it.id] & facetBit(k)))) {
-				const v = mk(doc, 'button', 'facet-toggle vow-trigger', st.w.vow?.id === it.id ? 'Ваш Зарок' : 'Дать Зарок');
-				v.type = 'button';
-				v.dataset.vow = it.id;
-				v.setAttribute('aria-expanded', String(st.choosing === it.id));
-				v.setAttribute('aria-label', v.textContent + ' · ' + it.name);
-				v.addEventListener('click', () => {
-					if (st.choosing !== it.id) return chooseVow(it.id);
-					st.choosing = null;
-					render();
-				});
-				c.append(v);
+			if (direct) c.append(mk(doc, 'span', 'facet-message', writeStatus()));
+			if (it.facets.length && (localWallet() || st.srv)) {
+				const toggle = mk(doc, 'button', 'facet-toggle');
+				const key = worn && st.w.pick[it.id];
+				const count = it.facets.filter(k => obtained(it, k)).length;
+				if (st.w.vow?.id === it.id) toggle.textContent = 'Ваш Зарок';
+				else if (key) toggle.append(gem(doc, key), doc.createTextNode(facetName(key)));
+				else toggle.textContent = `Огранки ${count}/${it.facets.length}`;
+				toggle.type = 'button';
+				toggle.dataset.trigger = it.id;
+				toggle.setAttribute('aria-label', it.name + ' · ' + toggle.textContent);
+				toggle.setAttribute('aria-expanded', String(st.expanded === it.id));
+				toggle.addEventListener('click', () => st.expanded === it.id ? collapse() : expand(it));
+				c.append(toggle);
 			}
 		} else {
 			const lock = mk(doc, 'span', 'shop-lock muted', '🔒');
@@ -911,49 +979,173 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		card.scrollIntoView({ block: 'start' });
 	}
 
+	const obtained = (it, key) => key === 'native' || !!(st.w.fac[it.id] & facetBit(key));
+	const equipped = (it, key) => st.w.wear[it.slot] === it.id && (st.w.pick[it.id] ?? 'native') === key;
+
+	function expand(it, key = st.w.pick[it.id] ?? 'native') {
+		st.tab = 'shelf';
+		st.expanded = it.id;
+		st.preview = key;
+		clearResult();
+		render();
+		dialog.querySelector('.facet-option[aria-pressed=true]')?.focus({ preventScroll: true });
+		reveal(it.id);
+	}
+
+	function collapse() {
+		const id = st.expanded;
+		st.expanded = st.preview = null;
+		clearResult();
+		render();
+		dialog.querySelector('[data-trigger="' + id + '"]')?.focus();
+	}
+	dialog?.addEventListener('cancel', e => {
+		if (!st.expanded) return;
+		e.preventDefault();
+		collapse();
+	});
+
+	function announce(text) {
+		// A late result belongs to the submitted pair, even if the player moved on.
+		const message = st.wearNotice ?? (st.request?.equip ? writeStatus() : text);
+		const status = $('shop-status');
+		if (status.textContent !== message) status.textContent = message;
+	}
+
+	function socket(it, key) {
+		const have = obtained(it, key), worn = equipped(it, key);
+		const target = samePair(st.w.vow, { id: it.id, facet: key });
+		const b = mk(doc, 'button', 'facet-option' + (have ? '' : ' missing'));
+		b.type = 'button';
+		b.dataset.choice = key;
+		const icon = mk(doc, 'span', 'facet-socket');
+		if (it.slot === 'title') {
+			const initial = mk(doc, 'strong', 'facet-letter', it.name[0]);
+			accent(initial, key, doc);
+			icon.append(initial);
+		} else icon.append(itemPreview(it, getName(), doc, 64, key));
+		if (key !== 'native') icon.append(gem(doc, key));
+		if (worn) icon.append(mk(doc, 'b', 'facet-tick', '✓'));
+		let state = worn ? 'Надето' : 'Получено';
+		if (!have) {
+			const info = vowInfo({ id: it.id, facet: key });
+			if (target) {
+				icon.append(bundleIcon(info.ready ? 'candle:on' : 'candle:off', 64, doc));
+				state = 'Зарок · ' + info.condition;
+			} else {
+				icon.append(bundleIcon('seal:' + info.r, 32, doc));
+				state = 'Нет в коллекции · ' + RARITY[info.r].name;
+			}
+		}
+		b.title = it.name + ' · ' + facetName(key) + ' · ' + state;
+		b.setAttribute('aria-label', b.title);
+		b.append(icon, mk(doc, 'span', 'facet-label', facetName(key)));
+		return b;
+	}
+
+	function fitting(it, key) {
+		const have = obtained(it, key), worn = equipped(it, key);
+		const pair = { id: it.id, facet: key }, target = samePair(st.w.vow, pair);
+		const name = it.name + ' · ' + facetName(key);
+		const sample = mk(doc, 'div', 'facet-sample');
+		if (it.slot === 'sign' || it.slot === 'weapon') sample.append(itemPreview(it, getName(), doc, 64, key));
+		const who = mk(doc, 'div', 'facet-who');
+		const line = mk(doc, 'div', 'shop-line');
+		const player = mk(doc, 'span', 'shop-line-name', getName() || 'Вы');
+		line.append(player);
+		const outfit = st.w.wear;
+		decorateName(player, { ...outfit, [it.slot]: it.id, facets: { ...outfit.facets, [it.slot]: key } }, line, doc);
+		who.append(mk(doc, 'b', 'facet-pair', name), line);
+		sample.append(who);
+		const controls = mk(doc, 'div', 'facet-controls');
+		const action = have ? 'Надеть' : target ? 'Снять Зарок' : st.w.vow ? 'Сменить Зарок' : 'Дать Зарок';
+		if (worn && !st.request) controls.append(mk(doc, 'b', '', '✓ Надето'));
+		else {
+			const label = st.sync ? 'Сверить кошелёк' : st.request ? 'Сохраняем…' : retryHere(pair) ? 'Повторить' : action;
+			const apply = mk(doc, 'button', '', label);
+			apply.type = 'button';
+			apply.dataset.apply = it.id;
+			apply.setAttribute('aria-label', label + ' · ' + name);
+			apply.setAttribute('aria-disabled', String(!!st.request && !st.sync?.unavailable));
+			apply.addEventListener('click', () => {
+				if (st.sync?.unavailable) return syncWallet();
+				if (st.request) return;
+				if (have) wear(it.slot, it.id, key);
+				else setVow(target ? null : pair);
+			});
+			controls.append(apply);
+		}
+		const back = mk(doc, 'button', '', worn || target ? 'Свернуть' : 'Отмена');
+		back.type = 'button';
+		back.dataset.back = it.id;
+		back.addEventListener('click', collapse);
+		controls.append(back);
+		sample.append(controls);
+		const foot = mk(doc, 'div', 'facet-foot');
+		const status = writeStatus();
+		if (status) foot.append(mk(doc, 'span', 'facet-message', status));
+		const info = !have && vowInfo(pair);
+		if (info) foot.append(bundleIcon('seal:' + info.r, 16, doc), mk(doc, 'span', '', info.condition));
+		const current = vowInfo();
+		if (current && !target) {
+			const old = mk(doc, 'button', 'facet-current');
+			old.type = 'button';
+			old.dataset.current = current.it.id;
+			old.append(bundleIcon(current.ready ? 'candle:on' : 'candle:off', 32, doc),
+				doc.createTextNode('Зарок · ' + current.name + ' · ' + current.condition));
+			old.addEventListener('click', () => expand(current.it, st.w.vow.facet));
+			foot.append(old);
+		}
+		announce([status, name, worn ? 'Надето' : 'Примерка', have ? 'Получено' : 'Нет в коллекции',
+			info?.condition, current && 'Зарок · ' + current.name].filter(Boolean).join(' · '));
+		return [sample, foot];
+	}
+
 	function variants(it) {
 		const box = mk(doc, 'section', 'facet-strip');
 		box.setAttribute('aria-label', 'Огранки · ' + it.name);
-		const keys = ['native', ...it.facets.filter(k => st.w.fac[it.id] & facetBit(k))];
-		const pick = st.w.pick[it.id] ?? 'native';
-		if (keys.length <= 4) {
-			const example = mk(doc, 'div', 'facet-sample');
-			example.append(itemPreview(it, getName(), doc, 64, pick), mk(doc, 'b', '', it.name));
-			box.append(example);
-		}
 		const list = mk(doc, 'div', 'facet-options');
-		list.dataset.count = keys.length;
-		for (const key of keys) {
-			const b = mk(doc, 'button', 'facet-option');
-			b.type = 'button';
-			b.dataset.choice = key;
-			b.title = it.name + ' · ' + facetName(key);
-			b.setAttribute('aria-label', b.title);
-			b.setAttribute('aria-pressed', String(key === pick));
-			b.setAttribute('aria-disabled', String(!!st.saving));
-			b.append(itemPreview(it, getName(), doc, 32, key), mk(doc, 'span', 'facet-label', facetName(key)));
-			if (key !== 'native') b.append(gem(doc, key));
-			b.addEventListener('click', () => { if (key !== pick) wear(it.slot, it.id, key); });
+		const details = mk(doc, 'div', 'facet-details');
+		const keys = ['native', ...it.facets];
+		function select(key, focus) {
+			st.preview = key;
+			if (focus) {
+				const hadFailure = !!st.failure;
+				clearResult();
+				if (hadFailure) vowBar();
+			}
+			for (const b of list.children) {
+				const selected = b.dataset.choice === key;
+				b.tabIndex = selected ? 0 : -1;
+				b.setAttribute('aria-pressed', String(selected));
+				if (focus && selected) b.focus({ preventScroll: true });
+			}
+			details.replaceChildren(...fitting(it, key));
+			if (focus) box.scrollIntoView({ block: 'nearest' });
+		}
+		keys.forEach((key, index) => {
+			const b = socket(it, key);
+			b.addEventListener('click', () => select(key, true));
 			b.addEventListener('keydown', e => {
-				const width = win.getComputedStyle(list).gridTemplateColumns.split(' ').length;
-				const step = { ArrowRight: 1, ArrowLeft: -1, ArrowUp: -width, ArrowDown: width }[e.key];
-				if (!step || Math.abs(step) >= keys.length) return;
+				const step = { ArrowRight: 1, ArrowLeft: -1, ArrowUp: -1, ArrowDown: 1 }[e.key];
+				if (!step) return;
 				e.preventDefault();
-				list.children[(keys.indexOf(key) + step + keys.length) % keys.length].focus();
+				select(keys[(index + step + keys.length) % keys.length], true);
 			});
 			list.append(b);
-		}
-		box.append(list);
+		});
+		box.append(list, details);
+		select(st.preview, false);
 		return box;
 	}
 
 	function placeVariants() {
-		const it = shopItem(st.choosing || st.expanded);
-		if (!it || !st.w.own.includes(it.id) || (!st.choosing && st.w.wear[it.slot] !== it.id)) return;
+		const it = shopItem(st.expanded);
+		if (!it) return;
 		const card = dialog.querySelector('[data-item="' + it.id + '"]');
 		if (!card) return;
 		const grid = card.parentElement;
-		const strip = grid.querySelector('.facet-strip') ?? (st.choosing ? vowOptions(it) : variants(it));
+		const strip = grid.querySelector('.facet-strip') ?? variants(it);
 		const cols = win.getComputedStyle(grid).gridTemplateColumns.split(' ').length;
 		const cards = [...grid.querySelectorAll('.shop-card')];
 		const next = cards[(Math.floor(cards.indexOf(card) / cols) + 1) * cols] ?? null;
@@ -963,22 +1155,6 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		if (!dialog?.open || !st.expanded) return;
 		placeVariants();
 		reveal(st.expanded);
-	});
-	dialog?.addEventListener('cancel', e => {
-		if (st.choosing && st.tab === 'shelf') {
-			e.preventDefault();
-			const id = st.choosing;
-			st.choosing = null;
-			render();
-			dialog.querySelector('[data-vow="' + id + '"]')?.focus();
-			return;
-		}
-		if (!st.expanded || st.tab !== 'shelf') return;
-		e.preventDefault();
-		const id = st.expanded;
-		st.expanded = null;
-		render();
-		dialog.querySelector('[data-trigger="' + id + '"]')?.focus();
 	});
 
 	function journal() {
@@ -1011,10 +1187,19 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 	}
 
 	function render() {
+		const active = doc.activeElement?.dataset;
+		const tabFocused = doc.activeElement?.id === 'shop-tab-' + st.tab;
+		if (st.tab !== 'shelf' || !st.w.own.includes(st.expanded) || !(localWallet() || st.srv)) {
+			st.expanded = st.preview = null;
+		}
 		const tabs = $('shop-tabs');
 		tabs.replaceChildren(...TABS.map(([id, label]) => tabButton(id, label)));
 		$('shop-panel').setAttribute('aria-labelledby', 'shop-tab-' + st.tab);
-		coinText($('shop-balance'), `${st.w.og} 🕯 · ${st.w.cases} ${caseWord(st.w.cases)}`, doc);
+		const total = `${st.w.og} 🕯 · ${st.w.cases} ${caseWord(st.w.cases)}`;
+		if (total !== st.total) {
+			coinText($('shop-total'), total, doc);
+			st.total = total;
+		}
 		const used = st.w.ogDay?.day === today() ? st.w.ogDay.n : 0;
 		coinText($('shop-deal'), `${used}/${OG_DAY_CAP} 🕯`, doc);
 		$('shop-deal').title = `Огарков сегодня: ${used} из ${OG_DAY_CAP}`;
@@ -1026,8 +1211,9 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		note.hidden = st.srv;
 		$('shop-mine')?.replaceChildren();
 		const panel = $('shop-panel');
-		const active = doc.activeElement?.dataset;
 		vowBar();
+		if (tabFocused) $('shop-tab-' + st.tab)?.focus({ preventScroll: true });
+		if (!st.expanded) announce(writeStatus() || vowInfo()?.name || '');
 		if (active?.vowAction) {
 			const action = dialog.querySelector('[data-vow-action="' + active.vowAction + '"]');
 			(action ?? $('shop-tab-' + st.tab))?.focus({ preventScroll: true });
@@ -1035,18 +1221,10 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		panel.replaceChildren(st.tab === 'shelf' ? shelf() : st.tab === 'journal' ? journal() : counter());
 		if (st.tab === 'shelf') {
 			placeVariants();
-			if (st.retry) {
-				const { slot, id, facet } = st.retry;
-				const error = mk(doc, 'div', 'facet-error', 'Не сохранено ');
-				error.setAttribute('role', 'alert');
-				const retry = mk(doc, 'button', 'btn btn-small', 'Повторить');
-				retry.type = 'button';
-				retry.addEventListener('click', () => wear(slot, id, facet));
-				error.append(retry);
-				(panel.querySelector('.facet-strip') ?? panel.querySelector('[data-item="' + (id || st.w.wear[slot]) + '"]') ?? panel).append(error);
-			}
-			for (const key of ['choice','trigger','action','vow','target']) {
-				if (active?.[key]) panel.querySelector('[data-' + key + '="' + active[key] + '"]')?.focus({ preventScroll: true });
+			for (const key of ['choice','trigger','action','apply','back','current']) {
+				if (!active?.[key]) continue;
+				const focus = panel.querySelector('[data-' + key + '="' + active[key] + '"]');
+				(focus ?? panel.querySelector('.facet-option[aria-pressed=true]') ?? $('shop-tab-shelf'))?.focus({ preventScroll: true });
 			}
 		}
 	}
@@ -1054,6 +1232,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 	function open(tab, itemId) {
 		if (!dialog) return;
 		if (tab) st.tab = tab;
+		clearResult();
 		st.confirm = null;
 		render();
 		if (!dialog.open) dialog.showModal();
@@ -1121,40 +1300,6 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		editGuest(w => swapSlot(w, i, today(), guestId()));
 	}
 
-	function wear(slot, id, facet) {
-		if (inRun() || st.saving) return;
-		const request = { t: 'wear', slot, id, ...(facet ? { facet } : {}) };
-		st.saving = request;
-		st.retry = null;
-		if (st.srv) {
-			if (net.connected === false) return saved(false);
-			render();
-			net.send(request);
-			return;
-		}
-		editGuest(w => wearItem(w, slot, id, facet), () => {
-			net.send({ t: 'wear', wear: st.w.wear });
-			saved(true);
-		}, () => saved(false));
-	}
-
-	function saved(ok) {
-		if (!st.saving) return;
-		st.retry = ok ? null : st.saving;
-		st.saving = null;
-		if (ok) {
-			if (st.expanded && st.w.wear[shopItem(st.expanded).slot] !== st.expanded) st.expanded = null;
-			sound?.ogBuy?.();
-		}
-		else toast('Не сохранено', 'info');
-		changed();
-	}
-	net.on?.('worn', () => saved(true));
-	net.on?.('status', m => {
-		if (!m.connected) { vowDone('wait'); saved(false); api.denied(); }
-	});
-	net.on?.('send-error', m => { if (m.messages.some(x => x.t === 'vow')) vowDone('wait'); if (m.messages.some(x => x.t === 'wear' || x.t === 'open')) api.denied(); });
-
 	const api = {
 		open,
 		get srv() { return st.srv; },
@@ -1167,6 +1312,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		onWear(fn) { listeners.add(fn); },
 		// `prog` from the server: a portal user's state replaces the guest one; the veteran gift is announced once.
 		prog(msg) {
+			if (msg.shopSync !== undefined && msg.shopSync !== st.sync?.seq) return;
 			storageEnabled = msg.board;
 			const replay = pendingOver;
 			pendingOver = null;
@@ -1182,7 +1328,8 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 				if (!waitingForProgress.has(replay.view.og)) replay.render?.();
 			}
 			if (!msg.srv) {
-				if (localWallet()) { st.w = readGuest(); scheduleRecovery(); }
+				if (msg.shopSync !== undefined) return syncUnavailable();
+				if (localWallet() && !st.sync) { st.w = readGuest(); scheduleRecovery(); }
 				changed();
 				return;
 			}
@@ -1196,6 +1343,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 			};
 			if (st.pending === 'open' && msg.cases < st.openFrom) st.pending = null;
 			if (msg.gift?.n > 0) toast(`За ${msg.gift.runs} прошлых ${msg.gift.runs % 10 === 1 && msg.gift.runs % 100 !== 11 ? 'ночь' : 'ночей'} Свечник отложил вам ${msg.gift.n} 🕯`, 'info');
+			if (msg.shopSync !== undefined) return finishWrite(matches(st.request) ? null : 'wait');
 			changed();
 		},
 		// The server rolled a bundle opened alone: play exactly that content.
@@ -1267,7 +1415,6 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		},
 		// A shop refusal (`err`) while an opening waits: the button comes back.
 		denied() {
-			saved(false);
 			if (!st.pending) return;
 			st.pending = null;
 			sound?.ogDeny?.();
@@ -1342,7 +1489,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 	};
 
 	for (const b of doc.querySelectorAll('[data-open-shop]')) b.addEventListener('click', () => open());
-	dialog?.addEventListener('close', () => { st.choosing = null; st.expanded = null; st.confirm = null; timers.clear(st.confirmTimer); });
+	dialog?.addEventListener('close', () => { clearResult(); st.expanded = null; st.preview = null; st.confirm = null; timers.clear(st.confirmTimer); });
 	const board = $('shop-board');
 	if (board) board.style.backgroundImage = `url(${SHOP_BOARD_FILE})`;
 	changed();

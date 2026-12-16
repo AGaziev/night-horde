@@ -410,7 +410,7 @@ export class ProgressStore {
 		const day = utcDay(now);
 		let r;
 		if (msg.t === 'vow') r = changeVow(rec, msg.vow, msg.rev);
-		else if (msg.t === 'wear') r = wearItem(rec, msg.slot, msg.id, msg.facet);
+		else if (msg.t === 'wear') r = wearItem(rec, msg.slot, msg.id, msg.facet, msg.equip, msg.expectedId);
 		else if (msg.t === 'open') r = rec.pendingBundle ? { code: 'circle' } : openBundle(rec, day);
 		else if (msg.t === 'buyCase') r = buyBundle(rec);
 		else if (msg.t === 'swap') {

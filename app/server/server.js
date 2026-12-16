@@ -319,6 +319,14 @@ function allowMessage(s) {
 
 // v22 messages that need the session's portal user: the browser's progress handed over once, the weekly top.
 function handleProgress(s, msg) {
+	// Read back an uncertain shop write on this connection only. Never accept a client uid.
+	if (msg.t === 'shopSync') {
+		if (s.uid && Number.isSafeInteger(msg.seq)) {
+			const prog = progressMsg(store, store.record(s.uid));
+			s.conn?.send(JSON.stringify({ ...prog, shopSync: msg.seq }), false);
+		}
+		return true;
+	}
 	// v59 also receives prog, but cannot display the transition. Only a capable client claims it.
 	if (msg.t === 'signNotice') {
 		if (s.uid && s.conn) {
@@ -377,7 +385,7 @@ function serverWallet(s, msg) {
 			: msg.t === 'open' && reserved(s.uid) ? { code: 'circle' }
 			: store.shop(s.uid, msg);
 		if (!r.ok) {
-			s.conn?.send(JSON.stringify({ t: 'err', msg: shopError(r.code, r.need), shop: r.code }), false);
+			s.conn?.send(JSON.stringify({ t: 'err', msg: shopError(r.code, r.need), shop: r.code, shopAction: msg.t }), false);
 			sendProgress(s.uid);
 			return null;
 		}

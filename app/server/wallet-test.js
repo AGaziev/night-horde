@@ -430,3 +430,58 @@ test('К10–К13: схема 3, выбор по вещи, закрытые па
 	assert.equal(after.wear.facets, undefined);
 	assert.equal(after.pick.s_owl, undefined);
 });
+
+test('#629. Одно подтверждение надевает пару, старая смена огранки требует надетую вещь', async () => {
+	const uid = '629', key = playerKey(uid);
+	const vow = { id: 's_owl', facet: 'dawn' };
+	const backend = stub({ [key]: JSON.stringify({ schema: 5, uid, og: 0, own: ['s_owl', 's_moon'], fac: { s_owl: 2 }, vow }) });
+	const store = new ProgressStore({ backend, log: quiet });
+	const w = await store.retain(uid);
+	const request = { t: 'wear', slot: 'sign', id: 's_owl', facet: 'copper' };
+	const equip = { ...request, equip: true };
+	function reject(msg) {
+		const before = recordJson(w);
+		assert.deepEqual(store.shop(uid, msg), { code: 'wear' });
+		assert.equal(recordJson(w), before);
+	}
+	for (const id of [null, 's_moon', null]) {
+		assert.ok(store.shop(uid, { t: 'wear', slot: 'sign', id }).ok);
+		reject(request);
+		reject({ ...request, facet: 'native' });
+	}
+	assert.deepEqual(store.shop(uid, equip), { ok: true });
+	for (const invalid of [{ slot: 'title' }, { id: 's_raven' }, { id: null }, { equip: 'true' },
+		...['lunar', 'blued', 'dawn2', null, undefined].map(facet => ({ facet }))]) reject({ ...equip, ...invalid });
+	assert.equal(w.wear.sign, 's_owl');
+	assert.equal(w.wear.facets.sign, 'copper');
+	assert.deepEqual(w.pick, { s_owl: 'copper' });
+	assert.ok(store.shop(uid, { ...equip, facet: 'native' }).ok);
+	assert.deepEqual(w.pick, {});
+	assert.equal(w.wear.facets, undefined);
+	assert.ok(store.shop(uid, { t: 'wear', slot: 'sign', id: 's_moon' }).ok);
+	reject(request);
+	assert.ok(store.shop(uid, equip).ok);
+	await store.flush();
+	const loaded = await new ProgressStore({ backend, log: quiet }).retain(uid);
+	assert.deepEqual(loaded.wear, { title: null, sign: 's_owl', plate: null, weapon: null, facets: { sign: 'copper' } });
+	assert.deepEqual(loaded.pick, { s_owl: 'copper' });
+	assert.deepEqual(loaded.vow, vow);
+});
+
+test('#632 К5. Повтор снятия Совы не снимает Ключ, надетый в другой вкладке', async () => {
+	const uid = '632';
+	const backend = stub({ [playerKey(uid)]: JSON.stringify({ schema: 5, uid, og: 0,
+		own: ['s_owl', 's_key'], wear: { sign: 's_owl' }, fac: { s_key: 2 }, pick: { s_key: 'copper' } }) });
+	const store = new ProgressStore({ backend, log: quiet });
+	const w = await store.retain(uid);
+	const remove = { t: 'wear', slot: 'sign', id: null };
+	assert.ok(store.shop(uid, { ...remove, id: 's_key' }).ok);
+	const before = recordJson(w);
+	assert.equal(store.shop(uid, { ...remove, expectedId: 's_owl' }).code, 'wearChanged');
+	assert.equal(recordJson(w), before);
+	assert.ok(store.shop(uid, { ...remove, expectedId: 's_key' }).ok);
+	assert.equal(w.wear.sign, null);
+	assert.ok(store.shop(uid, { ...remove, id: 's_owl' }).ok);
+	assert.ok(store.shop(uid, remove).ok, 'legacy request');
+	assert.equal(w.wear.sign, null);
+});

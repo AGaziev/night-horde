@@ -106,6 +106,7 @@ export const SHOP_ERRORS = Object.freeze({
 	funds: 'Не хватает огарков',
 	item: 'Такой вещи нет',
 	run: 'Лавка открыта в меню и лобби, не в забеге',
+	wearChanged: 'Наряд уже изменён. Проверьте надетую вещь',
 	wear: 'Эта вещь ещё не выпала из свёртка',
 	cases: 'Свёртков нет — их дают будники',
 	swap: 'Замена на сегодня уже использована',
@@ -115,12 +116,20 @@ export const SHOP_ERRORS = Object.freeze({
 export const shopError = (code, need = 0) => (code === 'funds' && need > 0 ? `Не хватает ${need} 🕯` : SHOP_ERRORS[code] ?? 'Не получилось');
 
 // Put on (id) or take off (null) an owned item of a slot.
-export function wearItem(w, slot, id, facet) {
+// Only an explicit confirmation may replace the slot and choose a facet together.
+// A legacy facet change must never re-equip an item removed by another tab.
+export function wearItem(w, slot, id, facet, equip = false, expectedId) {
+	if (equip !== false && (equip !== true || facet === undefined)) return { code: 'wear' };
 	if (!SHOP_SLOTS.includes(slot)) return { code: 'wear' };
+	// Legacy removals have no expectedId. A new one must still target the item the player saw.
+	if (expectedId !== undefined) {
+		if (id !== null || shopItem(expectedId)?.slot !== slot) return { code: 'wear' };
+		if (w.wear[slot] !== expectedId) return { code: 'wearChanged' };
+	}
 	const it = shopItem(id);
 	if (id !== null && (!it || it.slot !== slot || !w.own.includes(id))) return { code: 'wear' };
 	if (facet !== undefined) {
-		if (!it || w.wear[slot] !== id) return { code: 'wear' };
+		if (!it || (!equip && w.wear[slot] !== id)) return { code: 'wear' };
 		if (facet !== 'native' && (!it.facets.includes(facet) || !(w.fac?.[id] & facetBit(facet)))) return { code: 'wear' };
 		if (facet === 'native') delete w.pick?.[id];
 		else (w.pick ??= {})[id] = facet;
