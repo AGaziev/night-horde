@@ -1603,11 +1603,19 @@ export class UI {
 
 	// #400: bind the private report to the snapshot, even if several arrive between frames.
 	syncHordeDown(game) {
+		if (!game.latest()) return; // A delta without its base cannot confirm or dismiss a restored fall.
+		const restored = game.restoredDown;
+		game.restoredDown = null;
 		if (game.myRow()?.[P.st] !== 1) return this.clearHordeDown();
 		if (this.hordeDown) return;
 		this.revival?.toast?.remove();
 		this.revival = null;
-		this.hordeDown = { since: game.latest().tm, report: game.takeDownReport() };
+		this.hordeDown = { since: game.latest().tm, report: restored ?? game.takeDownReport() };
+		// Resync has no down effect. Mark the banner so a queued effect cannot show it twice.
+		if (restored) {
+			this.hordeDown.banner = true;
+			this.banner(restored.banner, '', { key: 'down' });
+		}
 	}
 
 	clearHordeDown() {

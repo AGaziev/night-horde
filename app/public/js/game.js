@@ -211,6 +211,7 @@ export class Game {
 		this.daily = null;
 		this.clearHordeCombat();
 		this.downReport = null; // #155
+		this.restoredDown = null;
 		this.snaps.length = 0;
 		this.spectate = null;
 		this.spectateTargets = EMPTY;
@@ -491,6 +492,15 @@ export class Game {
 	// #155: what downed this hero in the Horde. True when the snapshot already showed the down (the report came late).
 	onDownReport(msg) {
 		if (msg?.pid !== this.me) return false;
+		// A resync report follows start, before the first authoritative snapshot. A fresh fall supersedes it.
+		if (msg.restored) {
+			if (!this.latest() && this.roundId && msg.roundId === this.roundId && !this.downReport) {
+				const report = hordeDownText(msg);
+				if (report.cause) this.restoredDown = report;
+			}
+			return false;
+		}
+		this.restoredDown = null;
 		this.downReport = { ...hordeDownText(msg), at: performance.now() };
 		return this.latest()?.pMap.get(this.me)?.[P.st] === 1;
 	}
