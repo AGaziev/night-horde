@@ -99,6 +99,7 @@ test('an ordinary enemy is named, a drop of the connection reports nothing (#80)
 	const h = pve.heroes.get(1);
 	h.iframes = 0; pve.hurtPlayer(h, h.hp + 10, 'ghoul');
 	assert.equal(h.st, 1);
+	pve.resync(h.pid);
 	assert.equal(sent.filter((m) => m.t === 'down-report').length, 0);
 });
 

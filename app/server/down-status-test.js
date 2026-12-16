@@ -49,9 +49,69 @@ function fixture() {
 	const snap = st => events.s({ tm: ++tm, p: [Object.assign([2], { [P.st]: st })], fx: [] });
 	const frame = reviving => { game.beingRevived = reviving; ui.updateHud(game); };
 	snap(0);
-	return { game, ui, banners, toasts, additions, status, snap, frame,
+	return { game, ui, banners, toasts, additions, status, snap, frame, gap: () => events.s({ tm: ++tm, gap: true, fx: [] }),
 		send: msg => events['down-report'](msg), fall: () => effect({ me: 2 }, ui, game, 2, HORDE_RULESET) };
 }
+
+function startRun(f, roundId = 'round') {
+	const start = main.match(/game\.begin\(msg\);[\s\S]*?(?=chatBubbles\.reset\(\);)/)[0];
+	new Function('game', 'ui', 'msg', start)(f.game, f.ui, { ruleset: HORDE_RULESET, players: [], roundId });
+}
+
+const restored = { pid: 2, cause, restored: true, roundId: 'round' };
+
+test('a restored cause is visible once per start, without an effect or another sources toast', () => {
+	const f = fixture();
+	for (let n = 1; n <= 2; n++) {
+		startRun(f);
+		f.send(restored); f.send(restored); f.gap();
+		assert.equal(f.banners.length, n - 1);
+		f.snap(1); f.frame(false); f.frame(false);
+		assert.equal(f.banners.at(-1), 'Вы пали! Добил: ' + cause);
+		f.send(restored); f.snap(1); f.fall(); f.frame(true);
+		assert.equal(f.banners.length, n);
+		assert.equal(f.additions.length, n);
+		assert.deepEqual(f.toasts, []);
+	}
+});
+
+test('restoration expires on the first standing snapshot and cannot leak into a later fall', () => {
+	const f = fixture();
+	startRun(f);
+	f.send(restored);
+	f.snap(0);
+	f.send(restored);
+	f.snap(1); f.frame(false); f.frame(false); f.fall();
+	assert.deepEqual(f.banners, ['Вы пали!']);
+	assert.deepEqual(f.additions, []);
+	f.snap(0);
+	f.send({ ...report, cause: 'Грозовой тотем' });
+	f.snap(1); f.fall();
+	assert.equal(f.banners.at(-1), 'Вы пали! Добил: Грозовой тотем');
+});
+
+test('a fresh combat report supersedes a pending restoration before the first snapshot', () => {
+	const f = fixture();
+	startRun(f);
+	f.send(restored);
+	f.send({ pid: 2, cause: 'Грозовой тотем' });
+	f.send(restored);
+	f.snap(1); f.fall(); f.frame(false); f.frame(false);
+	assert.deepEqual(f.banners, ['Вы пали! Добил: Грозовой тотем']);
+	assert.deepEqual(f.additions, [' Добил: Грозовой тотем']);
+});
+
+test('restoration belongs to this hero and round only', () => {
+	const f = fixture();
+	startRun(f);
+	f.send(restored);
+	startRun(f, 'next');
+	f.send(restored);
+	f.send({ ...restored, pid: 3, roundId: 'next' });
+	f.snap(1); f.frame(false); f.frame(false); f.fall();
+	assert.deepEqual(f.banners, ['Вы пали!']);
+	assert.deepEqual(f.additions, []);
+});
 
 for (const timing of ['early', 'between snapshot and effect', 'late during lift']) {
 	test('one reason per fall — ' + timing, () => {
@@ -125,8 +185,7 @@ test('a new run clears the status and cancels a deferred toast even without an i
 	f.send(report);
 	f.snap(1); f.fall(); f.frame(false); f.frame(false);
 	const old = f.ui.hordeDown;
-	const start = main.match(/game\.begin\(msg\);[\s\S]*?(?=chatBubbles\.reset\(\);)/)[0];
-	new Function('game', 'ui', 'msg', start)(f.game, f.ui, { ruleset: HORDE_RULESET, players: [] });
+	startRun(f);
 	assert.equal(f.ui.hordeDown, null);
 	assert.equal(f.status.firstChild.data, '');
 	f.snap(1); f.fall(); f.frame(false); f.frame(false);

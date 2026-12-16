@@ -234,3 +234,48 @@ test('native shield charges and sniper fans restore the actual remaining telegra
 	shield.dead = sniper.dead = true;
 	assert.deepEqual(stateSentTo(f, 2, true).lanes, [], 'dead native carriers do not leave active aim lanes');
 });
+
+test('welcome and rejoin replay only the current private combat cause, without recording a new fall', () => {
+	const f = encounter({}, {}, 3);
+	const { room, hub, messages, heroes: [a, b, helper] } = f;
+	const fall = (hero, from) => {
+		hero.iframes = 0;
+		room.hurtPlayer(hero, hero.hp + 100, from);
+	};
+	fall(a, 'horde:arbalest');
+	room.manualRevive(a, [helper]);
+	fall(b, 'horde:poison');
+	const replay = (pid, cause, welcome = true) => {
+		messages.length = 0;
+		stateSentTo(f, pid, welcome);
+		const reports = messages.filter(m => m.msg.t === 'down-report');
+		assert.deepEqual(reports, cause ? [{ pid, msg: {
+			t: 'down-report', pid, cause, restored: true, roundId: room.horde.roundId,
+		} }] : []);
+		if (cause) assert.ok(messages.indexOf(reports[0]) > messages.findIndex(m => m.msg.t === 'start'));
+	};
+	replay(a.pid, null);
+	room.setOffline(a.pid, true);
+	room.setOffline(a.pid, false);
+	replay(a.pid, null);
+	room.manualRevive(a, [helper]);
+	fall(a, 'horde:storm');
+	const record = () => [a, b].map(h => [h.st, h.downT, room.runLog.p.get(h.pid).downs]);
+	const before = structuredClone(record());
+	room.time += 6;
+	replay(a.pid, 'Грозовой тотем');
+	replay(b.pid, 'Яд Чумного жезла');
+	replay(a.pid, 'Грозовой тотем', false);
+	replay(helper.pid, null);
+	replay(room.directorPid, null);
+	assert.deepEqual(record(), before);
+	messages.length = 0;
+	hub.addPlayer(5, 'Late', 'late-5');
+	hub.handle(5, { t: 'join', code: room.code });
+	assert.deepEqual(messages.map(m => m.msg.t), ['err']);
+	assert.match(messages[0].msg.msg, /после начала/);
+	hub.removePlayer(a.pid); // Grace expired.
+	messages.length = 0;
+	hub.welcome(a.pid);
+	assert.deepEqual(messages, []);
+});

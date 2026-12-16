@@ -651,6 +651,7 @@ export class Room {
 		h.st = 1;
 		h.rev = 0;
 		h.downT = this.time;
+		h.downCause = null;
 		this.countDown(h, from);
 		this.horde?.combat.clearHero(h);
 		this.fx.push(['down', h.pid]);
@@ -722,6 +723,11 @@ export class Room {
 			this.send(pid, this.startMsg());
 			const h = this.heroes.get(pid);
 			if (h) {
+				// #399: replay the finishing cause privately, without rebuilding the five-second damage list.
+				const down = h.downCause;
+				if (this.isHorde && h.st === 1 && down && down.downT === h.downT && down.roundId === this.horde.roundId) {
+					this.send(pid, { t: 'down-report', pid, restored: true, roundId: down.roundId, cause: down.cause });
+				}
 				this.sendEmbers(h);
 				this.sendPassives(h);
 				this.sendRelics(h);
@@ -3163,6 +3169,7 @@ export class Room {
 		for (const h of this.heroes.values()) {
 			if (h.st !== 1 || h.offline) continue;
 			h.st = 0;
+			h.downCause = null;
 			h.rev = 0;
 			h.hp = h.maxHp * REVIVE_HP_FRACTION;
 			h.iframes = REVIVE_IFRAMES;
@@ -5413,7 +5420,9 @@ export class Room {
 	// #155: in the Horde the downed hero alone learns what finished them (a direct message, not the snapshot).
 	reportDown(h, from) {
 		if (!this.isHorde || !this.runLog) return;
-		this.send(h.pid, { t: 'down-report', pid: h.pid, ...this.runLog.downReport(this, h, from) });
+		const report = this.runLog.downReport(this, h, from);
+		h.downCause = { cause: report.cause, downT: h.downT, roundId: this.horde.roundId };
+		this.send(h.pid, { t: 'down-report', pid: h.pid, ...report });
 	}
 
 	// #151 wave 2: what downed this hero this run (enemy kind, «boss:dash» → «boss»), for «Вас валил …» on item cards.
@@ -7801,6 +7810,7 @@ export class Room {
 
 	manualRevive(h, helpers, hold = null) {
 		h.st = 0;
+		h.downCause = null;
 		h.rev = 0;
 		h.hp = h.maxHp * REVIVE_HP_FRACTION;
 		h.iframes = REVIVE_IFRAMES;
