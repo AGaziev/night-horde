@@ -1010,13 +1010,20 @@ export class UI {
 				card.appendChild(el('div', 'card-name', c.name));
 				card.appendChild(el('div', 'card-desc', c.desc));
 				const select = el('select', 'card-swap-select');
-				select.setAttribute('aria-label', 'Какой артефакт отдать');
+				select.setAttribute('aria-label', `Какой артефакт отдать за «${c.name}»?`);
 				select.appendChild(new Option('Какой артефакт отдать?', ''));
 				for (const { id, name, level } of c.replace) select.appendChild(new Option(`${name} · ур. ${level}`, id));
 				const replace = el('button', 'btn card-swap-button', 'Заменить');
 				replace.type = 'button';
-				replace.disabled = true;
-				select.addEventListener('change', () => { replace.disabled = !select.value; });
+				const updateReplace = () => {
+					const item = c.replace.find(r => r.id === select.value);
+					replace.disabled = !item;
+					replace.setAttribute('aria-label', item
+						? `Заменить «${item.name}» уровня ${item.level} на «${c.name}»`
+						: `Заменить артефакт на «${c.name}»`);
+				};
+				updateReplace();
+				select.addEventListener('change', updateReplace);
 				replace.addEventListener('click', () => this.onPick?.(i, select.value));
 				card.append(select, replace);
 				add(card, c, i);
