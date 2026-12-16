@@ -680,7 +680,13 @@ export class Sound {
 			case 'lcue': {
 				if (!(v = this.at('lcue', game, +ev[2], +ev[3], 0.26, 0, 1.6))) return;
 				const o = v.out, t = v.t, k = ev[1];
-				if (k === 'ebb') for (const m of [50, 55, 62]) this.tone(o, t, 'sawtooth', mtof(m), mtof(m + 5), 1.1, 0.06, 0.4); // a rising choir: out
+				if (k === 'guards') {
+					this.tone(o, t, 'sawtooth', mtof(43), mtof(50), 0.32, 0.22, 0.035);
+					this.tone(o, t + 0.12, 'triangle', mtof(55), mtof(62), 0.48, 0.32);
+				} else if (k === 'shut') {
+					this.thump(o, t, 135, 47, 0.19, 0.65);
+					this.hiss(o, t, 'bandpass', 3100, 750, 3, 0.16, 0.45, 0.01);
+				} else if (k === 'ebb') for (const m of [50, 55, 62]) this.tone(o, t, 'sawtooth', mtof(m), mtof(m + 5), 1.1, 0.06, 0.4); // a rising choir: out
 				else if (k === 'flood') for (const m of [62, 57, 50]) this.tone(o, t, 'sawtooth', mtof(m), mtof(m - 7), 1.3, 0.06, 0.5); // a falling breath: in
 				else if (k === 'bow') this.hiss(o, t, 'bandpass', 900, 4200, 3, 0.7, 0.35, 0.3); // a blade's whistle
 				else if (k === 'slap') { this.thump(o, t, 70, 32, 0.5, 0.5); this.hiss(o, t + 0.05, 'lowpass', 900, 160, 1, 0.6, 0.4, 0.15); } // a heavy swing of the arm

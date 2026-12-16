@@ -77,7 +77,7 @@ const put = (r, type, x, y) => {
 };
 
 test('protocol 42: trap rows are 6 wide on both sides', () => {
-	assert.equal(PROTO, 46); // #42 rescue state and effects
+	assert.equal(PROTO, 47); // #42 guard telegraph
 	assert.equal(TR_STRIDE, 6);
 });
 
@@ -129,9 +129,9 @@ test('pages of an older protocol get 5-wide rows without kind 5; the room only s
 	const r = new Room('T120L', (pid, m, json) => sent.push([pid, m.t, json]));
 	r.addPlayer(1, 'Новый', 'knight');
 	r.addPlayer(2, 'Старый', 'knight');
-	clientProto.set(2, 41); // last five-field reader
+	r.start();
+	clientProto.set(2, 41); // Exercise the legacy row encoder separately from the co-op start gate.
 	try {
-		r.start();
 		r.spawn = () => {};
 		const h = r.heroes.get(1);
 		r.layTrap(h, { x: h.x + 60, y: h.y, r: 33, dmg: 0 });

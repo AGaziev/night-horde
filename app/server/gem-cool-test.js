@@ -26,7 +26,7 @@ function run(r, sec) {
 	}
 }
 
-assert.equal(PROTO, 46); // #42 rescue state and effects
+assert.equal(PROTO, 47); // #42 guard telegraph
 
 // --- 1. a gem out of reach waits GEM_COOL.after s hot, then cools once and crawls at GEM_COOL.speed ---
 {

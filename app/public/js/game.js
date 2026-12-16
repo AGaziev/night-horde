@@ -274,6 +274,7 @@ export class Game {
 
 	begin(msg) {
 		this.reset();
+		this.guard = null;
 		this.mobilityRun = msg.mobilityRun;
 		this.serverOffset = Number.isFinite(msg.serverNow) ? msg.serverNow - Date.now() : 0;
 		this.dashRequest = 0;
@@ -559,6 +560,8 @@ export class Game {
 			}) };
 		}
 		if (msg.gap) {
+			// gd is self-contained even when the row channels lost their base.
+			this.setGuards(msg.gd);
 			this.clearRescue();
 			// Delta without its base (net.js asked for a key): only projectile events are usable.
 			for (const ev of msg.fx) if (Array.isArray(ev)) this.shotEvent(ev);
@@ -621,6 +624,7 @@ export class Game {
 		const pe = this.snaps.length ? this.snaps[this.snaps.length - 1].ev : null;
 		if (snap.ev && pe && pe[0] === snap.ev[0] && pe[2] !== snap.ev[2]) this.onEvent('evphase', EVENTS[snap.ev[0]], snap.ev[2]);
 		for (const row of snap.p) if (Array.isArray(row)) snap.pMap.set(row[P.pid], row);
+		this.setGuards(msg.gd);
 		snap.rs = rescueRow(msg.rs, snap.pMap);
 		for (const ev of snap.fx) if (Array.isArray(ev)) {
 			this.shotEvent(ev);
@@ -825,6 +829,20 @@ export class Game {
 			duel: f[6] | 0, open: Math.max(0, (+f[7] || 0) - age), openR: +f[8] || 0 };
 	}
 
+	// #42: one clock for both shields. A key after a gap carries the current
+	// pose, never an instruction to replay the appearance or the sound.
+	setGuards(row) {
+		if (!Array.isArray(row) || row.length !== 8 || !row.every(Number.isFinite)) {
+			this.guard = null;
+			return;
+		}
+		const [id, ep, ax, ay, bx, by, r, left] = row;
+		const tick = 36 - left;
+		const prev = this.guard;
+		const floor = prev?.id === id && prev.ep === ep ? prev.tick : 0;
+		this.guard = { id, ep, ax, ay, bx, by, r, tick: Math.max(tick, floor), base: tick, at: performance.now() };
+	}
+
 	// Never infer a rescue from the shorter damage bonus or from ordinary revive progress.
 	rescueState(now = performance.now() / 1000) {
 		const s = this.latest(), rs = s?.rs;
@@ -1005,6 +1023,11 @@ export class Game {
 		}
 		this.updateView(now);
 		this.teleTm = this.teleClock();
+		const g = this.guard;
+		if (g) {
+			g.tick = Math.max(g.tick, g.base + Math.floor((performance.now() - g.at) * TICK_HZ / 1000));
+			if (g.tick >= 45) this.guard = null;
+		}
 		this.applyEffects();
 		this.advanceShots();
 		this.advanceHostile();
@@ -1442,6 +1465,7 @@ export class Game {
 	}
 
 	clearTelegraphs() {
+		this.guard = null;
 		this.itemFx.length = 0;
 		this.warns.length = 0;
 		this.blines.length = 0;

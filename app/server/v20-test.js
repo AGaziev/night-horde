@@ -47,7 +47,7 @@ function setBuild(r, h, weapons, passives = ['crit', 'might', 'haste', 'regen', 
 const NO_PAIRS = ['orbit', 'flask', 'sickle', 'traps', 'prism', 'bomb']; // no duo pairs, no evolutions with the artifacts above
 
 assert.equal(GAME_VERSION, 'v67');
-assert.equal(PROTO, 46); // #42 rescue state and effects
+assert.equal(PROTO, 47); // #42 guard telegraph
 
 // --- table: two variants for each plain weapon, one-line descriptions, stats patched only at level 5 ---
 {

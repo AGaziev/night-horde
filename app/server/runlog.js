@@ -72,17 +72,17 @@ const newRar = () => ({ seen: [0, 0, 0, 0], took: [0, 0, 0, 0] });
 // else on the field ('adds': the packs before v43, now only leftovers such as a late puddle).
 const FIN_CLOSE = 250, FIN_WALL = 40;
 // #208 «Полночный вальс»: ebb, flood, bow, shot (fan and whirl), pincer, dark (its pool), dash (three steps), slap, night.
-const FIN_SRC = { 'boss:wave': 'wave', 'boss:shot': 'shot', 'boss:dash': 'dash', 'boss:zone': 'zone', 'boss:ebb': 'ebb', 'boss:flood': 'flood',
+const FIN_SRC = { 'boss:wave': 'wave', 'boss:shot': 'shot', 'boss:dash': 'dash', 'boss:zone': 'zone', 'boss:guards': 'guards', 'boss:ebb': 'ebb', 'boss:flood': 'flood',
 	'boss:bow': 'bow', 'boss:whirl:shot': 'shot', 'boss:pincer': 'pincer', 'boss:dark': 'dark', 'boss:slap': 'slap', 'boss:night': 'night',
 	'boss:trap': 'trap', 'boss:chain': 'chain', 'boss:mark': 'mark', boss: 'contact' };
 const finSrc = (from) => FIN_SRC[from] ?? 'adds';
 // #208: which strike of the waltz a hit came from (the needles of «Веер» and «Вихрь» apart), for `finale.hit`.
-const FIN_HIT = { 'boss:ebb': 'ebb', 'boss:flood': 'flood', 'boss:bow': 'bow', 'boss:shot': 'fan', 'boss:whirl:shot': 'whirl', 'boss:pincer': 'pincer',
+const FIN_HIT = { 'boss:guards': 'guards', 'boss:ebb': 'ebb', 'boss:flood': 'flood', 'boss:bow': 'bow', 'boss:shot': 'fan', 'boss:whirl:shot': 'whirl', 'boss:pincer': 'pincer',
 	'boss:dark': 'dark', 'boss:dash': 'steps', 'boss:slap': 'slap', 'boss:night': 'midnight', 'boss:trap': 'trap', 'boss:chain': 'chain', 'boss:mark': 'mark' };
-const finTaken = () => ({ wave: 0, shot: 0, dash: 0, zone: 0, ebb: 0, flood: 0, bow: 0, pincer: 0, dark: 0, slap: 0, night: 0, trap: 0, chain: 0, mark: 0, contact: 0, adds: 0 });
-const FIN_TAKEN = { wave: 'волна', shot: 'иглы', dash: 'рывок', zone: 'тьма', ebb: 'отлив', flood: 'прилив', bow: 'поклон', pincer: 'клещи',
+const finTaken = () => ({ wave: 0, shot: 0, dash: 0, zone: 0, guards: 0, ebb: 0, flood: 0, bow: 0, pincer: 0, dark: 0, slap: 0, night: 0, trap: 0, chain: 0, mark: 0, contact: 0, adds: 0 });
+const FIN_TAKEN = { wave: 'волна', shot: 'иглы', dash: 'рывок', zone: 'тьма', guards: 'створ', ebb: 'отлив', flood: 'прилив', bow: 'поклон', pincer: 'клещи',
 	dark: 'остаток тьмы', slap: 'отмашка', night: 'полночь', trap: 'капкан', chain: 'цепь', mark: 'метка', contact: 'касание', adds: 'прочее' };
-const FIN_ATK = { wave: 'волна', ring: 'иглы', charge: 'рывок', zone: 'тьма', ebb: 'отлив', flood: 'прилив', bow: 'поклон', fan: 'веер',
+const FIN_ATK = { wave: 'волна', ring: 'иглы', charge: 'рывок', zone: 'тьма', guards: 'створ', ebb: 'отлив', flood: 'прилив', bow: 'поклон', fan: 'веер',
 	whirl: 'вихрь', pincer: 'клещи', steps: 'три шага', slap: 'отмашка', midnight: 'полночь', trap: 'капкан', chain: 'цепь', mark: 'метка', double: 'двойник' };
 const round = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v)]));
 
@@ -829,7 +829,7 @@ export function summarize(log) {
 			by ? `по Владыке: ${by}` : '', close ? `вплотную: ${close}` : '', wall ? `у стены: ${wall}` : '',
 			`урон по игрокам: ${Object.entries(F.taken).filter(([k, v]) => v > 0 || ['contact', 'adds'].includes(k)).map(([k, v]) => `${FIN_TAKEN[k] ?? k} ${v}`).join(', ')}`,
 			// #208: the waltz — combos, dodges (exposed → hit), windows, crashes, nights, the last waltz.
-			F.exposed && Object.keys(F.exposed).length ? `увороты: ${Object.entries(F.exposed).map(([k, v]) => `${FIN_ATK[k] ?? k} ${v - (F.hit?.[k] ?? 0)}/${v}`).join(', ')}` : '',
+			F.exposed && Object.keys(F.exposed).length ? `увороты: ${Object.entries(F.exposed).map(([k, v]) => `${FIN_ATK[k] ?? k} ${k === 'guards' ? F.guards.marks.length : v - (F.hit?.[k] ?? 0)}/${v}`).join(', ')}` : '',
 			F.trap?.caught ? `капкан: пойман ${F.trap.caught}, вырвался ${F.trap.escaped}, освобождён ${F.trap.freed}, распался ${F.trap.rust}, пал ${F.trap.down}` : '',
 			F.dawn ? `рассветных меток ${F.dawn}` : '',
 			F.combos ? `связок ${F.combos}, окно ${Math.round(F.window?.sec ?? 0)} с, о стену ${F.crash ?? 0}, полночь ${F.midnight ?? 0}${F.lastWaltz !== null && F.lastWaltz !== undefined ? `, последний вальс на ${Math.round(F.lastWaltz)}-й` : ''}` : '',

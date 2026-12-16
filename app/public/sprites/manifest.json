@@ -957,6 +957,20 @@
     ],
     "bodyRadius": 8
   },
+  "lord_guard": {
+    "file": "lord_guard.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 6,
+    "fps": 6,
+    "anchor": [
+      48,
+      90
+    ],
+    "bodyRadius": 20
+  },
   "rescue_hand": {
     "file": "rescue_hand.png",
     "cell": [

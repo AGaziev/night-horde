@@ -79,7 +79,7 @@ function force(r, lord, beats) {
 }
 
 assert.equal(GAME_VERSION, 'v67');
-assert.equal(PROTO, 46); // #42 rescue state and effects
+assert.equal(PROTO, 47); // #42 guard telegraph
 
 // --- 1. schedule ---
 {

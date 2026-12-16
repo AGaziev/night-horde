@@ -289,6 +289,7 @@ export const FINALE = {
 	// Strikes. `pct` — share of the target's max hp (× finaleDmgMul): three big mistakes down anybody, a 100-hp witch and a
 	// 170-hp smith alike; armour and the smith's −20% apply after.
 	atk: {
+		guards: { warn: 1.2, half: 150, r: 60, pct: 0.3 },
 		ebb: { warn: 1.2, r: 210, pct: 0.3 },                         // «Отлив»: a disc around him — out
 		flood: { warn: 1.4, r0: 190, r1: 480, pct: 0.3 },             // «Прилив»: a ring around a safe middle — in
 		// «Поклон»: a cone at the nearest — out of it or aside. As long as the heart's gold ring: a hero greedy at him meets it;

@@ -53,7 +53,7 @@ function makeStore(backend, t0 = Date.UTC(2026, 10, 10, 12)) {
 }
 
 assert.equal(GAME_VERSION, 'v67');
-assert.equal(PROTO, 46); // #42 rescue state and effects
+assert.equal(PROTO, 47); // #42 guard telegraph
 
 // --- ids: only plain numbers are portal users ---
 assert.equal(bitrixUid('42'), '42');
