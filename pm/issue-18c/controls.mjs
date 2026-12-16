@@ -105,6 +105,7 @@ for (const duplicate of [true,false]) {
 	assert.equal(hero.offer[1].id,duplicate ? 'lightning' : 'prism');
 	assert.equal(!!p.spent.get('sim1')?.has('bomb'),!duplicate);
 }
+const firstEvent = p.trace.events.length;
 const [fresh,guard] = start();
 const lost = draw(fresh,guard,'prism');
 publish(fresh,guard,[{...lost}]); // unrelated instance with the same ID
@@ -116,8 +117,9 @@ fresh.time = 18/30;
 p.open(guard);
 fresh.resync(1);
 p.open(guard);
-assert.equal(p.trace.events.filter(e => e.type === 'reveal' && e.pid === 1).length,1);
-assert.equal(p.trace.events.filter(e => e.debit && e.slot === 1).length,1);
+const resyncEvents = p.trace.events.slice(firstEvent);
+assert.equal(resyncEvents.filter(e => e.type === 'reveal' && e.pid === 1).length,1);
+assert.deepEqual(resyncEvents.filter(e => e.debit).map(e => e.slot),[1]);
 draw(fresh,guard,'bomb');
 fresh.start();
 draw(fresh,fresh.heroes.get(1),'prism');

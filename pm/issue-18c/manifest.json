@@ -122,9 +122,9 @@
     "pm/issue-18c/adapter.mjs": "51a0fb262d36fdc5ae49b6b3a29a2b33d13cc56874e613607376f494946d4dd8",
     "pm/issue-18c/changes.json": "3de50eaa052c45f6b795ad79aa5bdefceb2cd155bb2bfdb9cd098aec09449e16",
     "pm/issue-18c/client.mjs": "1843c2346d65fad10e509552d5d95690a2f0123d5a0d4c4409e28da36420de90",
-    "pm/issue-18c/controls.mjs": "b6db18d2576730a52b5bce7c99b13f26833bf29303fe61ee07d37df76936edf1",
+    "pm/issue-18c/controls.mjs": "a9c9d516546b6b0c59f229e49ee36a933ab1ab12f2fa9181a9e2a93395fb8639",
     "pm/issue-18c/probe.mjs": "0917da5fec1637907094642cbb1b9f5c20181d7e7a2b1ec6f51a29740869a396",
-    "pm/issue-18c/series.py": "1211b38bf7b74da9e41550551e3f411b1c09b7c58a9813ba895f8a4722ac6e53",
+    "pm/issue-18c/series.py": "e4e2f95cf66e7760c220f54148b7f0d2321cd0447103b7b82c2a4aff4bec027b",
     "pm/issue-18c/window.mjs": "b3f4b3c7e48956050d2b5e052b7a30ce7671a4681442fa91cdf0896c5f3022db"
   },
   "adapted": {

@@ -84,7 +84,9 @@ class Session:
         self.playwright = str(playwright.resolve())
         self.node = shutil.which('node')
         self.pause = False
-        self.elapsed = 0
+        # The first preflight stopped before position 1. Round its 0.408 s up,
+        # and conservatively include the full intervening wall time in this window.
+        self.elapsed = max(1, time.time() - 1797383002)
         self.child = None
         self.durations = {'T': [], 'H': []}
 
@@ -174,7 +176,7 @@ class Session:
         require(len(rows['B']) == len(rows['C']))
 
     def checkpoint(self, state):
-        record = dict(manifest=self.digest, state=state, used=self.used(), at=clock(),
+        record = dict(manifest=self.digest, state=state, used=self.used(), at=clock(), wall=time.time(),
                       next=self.index, durations=self.durations)
         tmp = self.out/'checkpoint.tmp'
         save(tmp, record)
@@ -207,7 +209,7 @@ class Session:
         self.index = 0
         if resume:
             prev = json.loads((self.out/'checkpoint.json').read_bytes())
-            require(prev['state']=='PAUSE' and prev['manifest']==self.digest and self.start >= prev['at'])
+            require(prev['state']=='PAUSE' and prev['manifest']==self.digest and time.time() >= prev['wall'])
             self.elapsed, self.durations, self.index = prev['used'], prev['durations'], prev['next']
         else:
             self.out.mkdir()
@@ -221,7 +223,7 @@ class Session:
             self.checkpoint('RUNNING')
             if resume:
                 with (self.out/'pauses.jsonl').open('a') as f:
-                    print(json.dumps(dict(seconds=self.start-prev['at'],spent=self.elapsed,next=self.index)),file=f)
+                    print(json.dumps(dict(seconds=time.time()-prev['wall'],spent=self.elapsed,next=self.index)),file=f)
                 self.verify()
             else:
                 self.stage_files()
@@ -275,6 +277,6 @@ if __name__ == '__main__':
     os.umask(0o077)
     _, mode, digest, playwright = sys.argv
     require(mode in ('--approved','--resume'))
-    out = Path(git('rev-parse','--path-format=absolute','--git-common-dir'))/'codex-project-team/evidence/issue-18c'
+    out = Path(git('rev-parse','--path-format=absolute','--git-common-dir'))/'codex-project-team/evidence/issue-18c-r1'
     session = Session(out,digest,Path(playwright))
     sys.exit(0 if session.run(mode=='--resume')=='COMPLETE' else 1)
