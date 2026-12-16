@@ -1713,6 +1713,12 @@ export class Room {
 		};
 	}
 
+	// #289: the fight only advances: horde (including the prelude), then Lord phases 1–3.
+	// Unlike finPhase(), this changes on absorption and every combat phase, but not at dawn alone.
+	damagePhase() {
+		return this.fin?.lord ? this.fin.phase : 0;
+	}
+
 	// #147: a short rolling window of the hero's per-weapon damage (one sample every DMG_SAMPLE_S, ~20 s kept),
 	// for «Сейчас A + B: X урона/с» on the duo card and the report DUO_REPORT_S after a fusion.
 	sampleDamage(h) {
@@ -1725,14 +1731,15 @@ export class Room {
 				rep.seen = this.time;
 				if (this.time - rep.at >= DUO_REPORT_S) {
 					const after = Math.round(((h.dmgBy[rep.id] ?? 0) - rep.base) / (this.time - rep.at));
-					this.send(h.pid, { t: 'duorep', id: rep.id, after, ...(rep.before !== null ? { before: rep.before } : {}) });
-					this.runLog?.duoGain?.(this, h, rep.id, rep.before, after);
+					const before = rep.startPhase === this.damagePhase() ? rep.before : null;
+					this.send(h.pid, { t: 'duorep', id: rep.id, after, ...(before !== null ? { before } : {}) });
+					this.runLog?.duoGain?.(this, h, rep.id, before, after);
 					h.duoRep = null;
 				}
 			}
 		}
 		if (win.length && this.time - win[win.length - 1].t < DMG_SAMPLE_S) return;
-		win.push({ t: this.time, by: { ...h.dmgBy } });
+		win.push({ t: this.time, phase: this.damagePhase(), by: { ...h.dmgBy } });
 		if (win.length > DMG_SAMPLES) win.shift();
 	}
 
@@ -1922,7 +1929,8 @@ export class Room {
 		h.weapons = next;
 		for (const part of weaponParts) h.fused.add(part);
 		// #147: the parts' dps now vs the duo's over the next DUO_REPORT_S; a new window starts with the duo.
-		h.duoRep = { id: card.id, before, at: this.time, seen: this.time, base: h.dmgBy[card.id] ?? 0 };
+		const startPhase = h.dmgWin?.[0]?.phase; // Same oldest sample as weaponDps, even if the fight changed before fusion.
+		h.duoRep = { id: card.id, before, startPhase, at: this.time, seen: this.time, base: h.dmgBy[card.id] ?? 0 };
 		h.dmgWin = [];
 		// Consumed attacks end at fusion; unrelated weapons keep their own fields and missiles.
 		const consumed = (effect) => effect.owner === h && card.parts.includes(effect.src?.weapon);
