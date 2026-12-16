@@ -539,7 +539,7 @@ input[type="text"]:focus { border-color: var(--accent); }
 .hud-event { background: rgba(150, 100, 0, 0.6); border-color: rgba(255, 213, 79, 0.8); }
 /* #234: the pill names the event and, on a second smaller line, what it gives. */
 .hud-event-name, .hud-event-why { display: block; }
-.hud-event-why { font-size: 0.66rem; font-weight: 600; line-height: 1.15; color: #ffe082; }
+.hud-event-why { font-size: 11px; text-wrap: balance; font-weight: 600; line-height: 1.15; color: #ffe082; }
 /* v21 finale: the line under the clock; the last 10 s it grows and pulses. */
 .hud-fin { background: rgba(140, 20, 30, 0.65); border-color: rgba(255, 138, 128, 0.8); }
 .hud-last { font-size: 1.05rem; animation: hud-last 0.5s ease-in-out infinite alternate; }
@@ -1689,4 +1689,81 @@ body:has(#levelup:not([hidden]):not(.defer)) .snd { z-index: 7; }
 	.levelup .levelup-actions .btn { flex: 1 1 0; }
 	.card-kind { display: none; }
 	.card-duo .card-kind, .card-evo .card-kind { display: block; position: static; font-size: 0.6rem; }
+}
+
+/* #234: weapon evolutions only. The belt, forge and altar also use .card-evo. */
+/* The tall phone's flex layout for summaries must yield to the downed state. */
+.levelup.defer:has(.card-evolution) { display: none; }
+.levelup-cards .card-evolution { padding-top: 6px; gap: 3px; border-color: #c69445; }
+.card-evolution .card-kind { position: static; padding-inline: 10px; letter-spacing: 0; line-height: 14px; }
+.card-evolution .card-key { left: 6px; line-height: 14px; }
+.card-evolution .card-keep { color: #95df99; font-weight: 600; }
+.card-evolution .card-pair { font-weight: 500; color: #ffca75; }
+.card-evolution .card-desc { color: #b4bbd1; }
+.card-evolution :is(.card-name, .card-summary) { width: 100%; overflow-wrap: break-word; hyphens: manual; }
+.hud-event:has(.hud-event-why) { background: #573c0e; border-radius: 14px; padding-inline: 4px; }
+.res-fog { color: #b6def9; text-wrap: balance; }
+@media (max-width: 600px), (max-height: 500px) {
+	.levelup-cards .card-evolution { padding: 4px 3px 8px; gap: 2px; }
+	.card-evolution .card-kind { text-transform: none; font-size: 11px; font-weight: 600; color: #c1c6dc; }
+	.card-evolution .card-key { left: 4px; top: 4px; font-size: 11px; }
+	.card-evolution .card-name { font-size: 13px; line-height: 14px; }
+	.card-evolution .card-summary { font-size: 12px; line-height: 14px; }
+}
+@media (max-height: 500px), (max-width: 560px) and (max-height: 620px) {
+	body:has(#hud-event:not([hidden]) .hud-event-why) .card-evolution { padding-top: 2px; }
+	body:has(#hud-event:not([hidden]) .hud-event-why) .card-evolution .card-key { top: 2px; }
+	body:has(#hud-event:not([hidden]) .hud-event-why) .card-evolution :is(.card-kind, .card-summary, .card-name) { line-height: 13px; }
+	body:has(.levelup:not([hidden], .defer) .card-evolution) .hud-event:has(.hud-event-why) .hud-event-name { font-size: 12px; line-height: 13px; }
+}
+@media (max-width: 560px) and (min-height: 501px) and (max-height: 620px) {
+	/* Share the first line while the fog rule and the evolution are both visible. */
+	body:has(.levelup:not([hidden], .defer) .card-evolution) .hud-center:has(#hud-event:not([hidden]) .hud-event-why) {
+		display: grid; grid-template-columns: auto auto; column-gap: 4px; justify-content: center; align-items: baseline;
+		& > * { grid-column: 1 / -1; }
+		& > .hud-time { grid-column: 1; grid-row: 1; font-size: 18px; }
+		& > .hud-kills { grid-column: 2; grid-row: 1; font-size: 11px; }
+	}
+}
+@media (max-height: 500px) {
+	.levelup.more:has(.card-evolution)::after { height: 24px; margin-top: -24px; line-height: 30px; }
+}
+@media (max-height: 500px) and (max-width: 760px) {
+	.levelup:has(.card-evolution) { column-gap: 5px; }
+	.levelup:has(.card-evolution) .levelup-actions { flex: 0 0 74%; margin-top: 0; gap: 4px; }
+	.levelup:has(.card-evolution) .levelup-actions .btn { padding-inline: 4px; white-space: normal; }
+	.levelup:has(.card-evolution) .levelup-actions .btn span { display: block; }
+	.levelup:has(.card-evolution) .levelup-title { font-size: 14px; text-align: center; line-height: 16px; }
+	.card-evolution .card-keep { font-weight: 500; letter-spacing: -0.12px; }
+}
+@media (max-width: 380px) and (min-height: 501px) {
+	.hud-top:has(#hud-event:not([hidden]) .hud-event-why) { grid-template-columns: minmax(112px, 1fr) minmax(109px, 1fr) minmax(0, 1fr); column-gap: 4px; }
+	.hud-event:has(.hud-event-why) { padding-inline: 2px; }
+	.hud-event-why { letter-spacing: -0.25px; }
+}
+/* Short landscapes: use the space to the right of the 6 slots, below the event and above the Caravan. */
+@media (max-height: 500px) {
+	body:has(#hud-event:not([hidden]) .hud-event-why):not(:has(#hud-peak:not([hidden]), #hud-boss:not([hidden]))) {
+		& .toasts {
+			top: 92px; left: max(calc(230px + env(safe-area-inset-left)), 50% - 230px); right: max(8px, env(safe-area-inset-right)); width: auto; transform: none;
+		}
+		/* In co-op the fog can start mid-choice. Leave 8px between the panel and the warning. */
+		&:has(#levelup:not([hidden], .defer)) .toasts {
+			left: auto; width: calc(var(--minimap) + 116px);
+			& .toast { display: -webkit-box; white-space: normal; -webkit-line-clamp: 2; line-clamp: 2; }
+			& .toast:nth-last-child(n+2) { display: none; }
+		}
+	}
+}
+@media (max-height: 360px) {
+	body:has(#hud-event:not([hidden]) .hud-event-why) .toast:nth-last-child(n+2) { display: none; }
+}
+/* Short portrait: one line between the bottom of the offer and the team buttons. */
+@media (max-width: 560px) and (orientation: portrait) and (min-height: 501px) and (max-height: 720px) {
+	body:has(#hud-event:not([hidden]) .hud-event-why):has(#levelup:not([hidden], .defer)) #toasts {
+		top: auto; bottom: calc(var(--dash-bottom) + 32px); margin-top: 0;
+		left: 8px; width: calc(100vw - 16px); transform: none; align-items: center;
+		& .toast { display: block; white-space: nowrap; text-overflow: ellipsis; max-width: 100%; }
+		& .toast:nth-last-child(n+2) { display: none; }
+	}
 }

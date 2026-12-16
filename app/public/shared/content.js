@@ -973,7 +973,7 @@ export const EVENTS = [
 		dist: 240, done: ['Золотая тень сбежала', 'Золотая тень поймана — сундук!'],
 	},
 	{
-		id: 'fog', name: 'Красный туман', hint: 'В тумане: опыт ×2, враги злее и быстрее', // #234: one line on a short phone
+		id: 'fog', name: 'Красный туман', hint: 'В круге враги быстрее и бьют сильнее', // #234: one line on a short phone
 		dur: 30, r: 300, dmgMul: 1.3, speedMul: 1.15, xpMul: 2, done: ['Красный туман рассеялся'],
 	},
 	{

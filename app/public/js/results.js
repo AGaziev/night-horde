@@ -196,9 +196,13 @@ function finaleBlock(c, colorOf) {
 
 function eventsBlock(c) {
 	const ev = c.events ?? [], bosses = c.bosses ?? [];
-	// #234: a fog still running at the end is not among the finished events, its xp is still shown.
-	const fog = (c.fogXp ?? 0) > 0 || ev.some(([name]) => name === EVENTS[EVENT_INDEX.fog]?.name);
-	if (!ev.length && !bosses.length && !fog) return null;
+	// Rebuilding a pre-v50 log substitutes 0 for missing fogXp. Only a completed
+	// fog in a version that records drops can establish a real zero.
+	const fog = EVENTS[EVENT_INDEX.fog];
+	const measuredZero = c.fogXp === 0 && typeof c.v === 'string' && /^v[1-9]\d*$/.test(c.v)
+		&& Number(c.v.slice(1)) >= 50 && ev.some(([name]) => name === fog.name);
+	const showDrops = measuredZero || (Number.isFinite(c.fogXp) && c.fogXp > 0);
+	if (!ev.length && !bosses.length && !showDrops) return null;
 	const s = sec('Боссы и события');
 	const rows = [
 		...bosses.map(([name, at, secs, absorbed]) => [at, name, secs !== null ? `убит за ${Math.round(secs)} с` : absorbed ? 'поглощён Владыкой' : 'не убит', secs !== null ? true : absorbed ? null : false]),
@@ -213,9 +217,9 @@ function eventsBlock(c) {
 		ul.appendChild(li);
 	}
 	s.appendChild(ul);
-	// #234: what standing in «Красный туман» gave: the xp of the enemies killed inside its circle (already doubled).
-	if (fog) {
-		s.appendChild(el('p', 'res-note res-fog', `Опыт из тумана: ${fmtNum(c.fogXp ?? 0)} — враги, убитые в круге тумана, дают опыт ×${EVENTS[EVENT_INDEX.fog].xpMul}.`));
+	// Drops include the multiplier even if the run ended mid-event or nobody collected them.
+	if (showDrops) {
+		s.appendChild(el('p', 'res-note res-fog', `В круге выпало ${fmtNum(c.fogXp)} опыта · ×${fog.xpMul} уже учтено`));
 	}
 	return s;
 }

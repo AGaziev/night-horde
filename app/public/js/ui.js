@@ -123,7 +123,25 @@ function eventLabel(ev) {
 }
 
 // #234: what the running event gives, a short second line of its HUD pill (the fog doubles the xp of kills inside its circle).
-const eventWhy = (ev) => (ev.def.id === 'fog' ? `убийства в круге: опыт ×${ev.def.xpMul}` : '');
+const eventWhy = (ev) => (ev.def.id === 'fog' ? `Враг погиб в круге → опыт ×${ev.def.xpMul}` : '');
+
+// #234: the source name in the genitive, the first visible effect and optional details.
+// The swarm's volley size depends on bonuses, including the very Echo it keeps.
+const evolutionSummary = {
+	bolt: ['Искры', 'Искры дробятся при попадании', 'При попадании каждая искра распадается на две'],
+	whip: ['Клинка', 'Убийства лечат'],
+	knives: ['Ножей', 'Ножи по кругу'],
+	orbit: ['Хоровода', 'Два кольца молотов'],
+	aura: ['Ореола', 'Лечит союзников'],
+	lightning: ['Грозы', 'Крит бьёт цепью'],
+	sickle: ['Серпа', 'Серпы кружат'],
+	bomb: ['Петарды', 'Опыт летит к вам'],
+	frost: ['Инея', 'Метель морозит врагов рядом', 'Вокруг тебя постоянно бушует метель. Она наносит урон, замедляет врагов и периодически замораживает их'],
+	traps: ['Капканов', 'Взрыв держит врагов'],
+	trail: ['Пламенного следа', 'Горят и соседи'],
+	spear: ['Копья', 'Усиливает отряд рядом'],
+	flask: ['Зелья', 'Ледяные лужи'],
+};
 
 // A duo or imprint turns two parts into one weapon. Belt items are never consumed.
 function weaponSlots(sl, weapons) {
@@ -1162,24 +1180,39 @@ export class UI {
 
 	// Evolution card: weapon + artifact → evolved weapon.
 	evoCard(c, i) {
-		const card = el('button', 'card card-evo');
+		const summary = !c.item && EVO_BY_WEAPON[c.from] === c.id && evolutionSummary[c.from];
+		const card = el('button', summary ? 'card card-evo card-evolution' : 'card card-evo');
 		card.type = 'button';
 		card.appendChild(el('span', 'card-key', String(i + 1)));
-		card.appendChild(el('span', 'card-kind', c.item ? 'пробуждение предмета' : 'эволюция'));
+		card.appendChild(el('span', 'card-kind', c.item ? 'пробуждение предмета' : 'Эволюция'));
 		const icons = el('div', 'card-icon duo-icons');
 		icons.appendChild(atlasIcon(el('span', 'duo-part duo-a', c.fromIcon || '?'), c.item ? 'item' : 'weapon', c.from));
 		icons.appendChild(c.item ? atlasIcon(el('span', 'duo-main', c.icon || '?'), 'item', c.id) : el('span', 'duo-main', c.icon || '?'));
 		// #247: the artifact an evolution needs (Маяк needs Подкова) shows its pixel icon.
 		icons.appendChild(atlasIcon(el('span', 'duo-part duo-b', c.reqIcon || '?'), 'passive', c.requires));
-		card.appendChild(icons);
-		card.appendChild(el('div', 'card-name', c.name));
-		card.appendChild(el('div', 'card-level card-new', `${c.item ? 'Пробуждение' : 'Эволюция'}: ${c.fromName} + ${c.reqName}`));
-		card.appendChild(el('div', 'card-desc', c.desc || ''));
-		// #234: the evolution replaces only the weapon; the artifact keeps its slot, level and bonuses (game.js evolve()).
-		card.appendChild(el('div', 'card-hint', `«${c.reqName}» остаётся, бонусы работают`));
+		if (summary) {
+			const [source, effect, detail] = summary;
+			card.appendChild(el('div', 'card-name', c.name));
+			card.appendChild(el('div', 'card-summary card-pair', `вместо ${source}`));
+			card.appendChild(el('div', 'card-summary card-effect', effect));
+			const artifact = c.reqName.replace('Восстановление', 'Восстанов\u00adление');
+			card.appendChild(el('div', 'card-summary card-keep', `${artifact} и бонусы остаются`));
+			card.appendChild(icons);
+			card.appendChild(el('div', 'card-desc', detail ?? c.desc));
+		} else {
+			card.appendChild(icons);
+			card.appendChild(el('div', 'card-name', c.name));
+			card.appendChild(el('div', 'card-level card-new', `${c.item ? 'Пробуждение' : 'Эволюция'}: ${c.fromName} + ${c.reqName}`));
+			card.appendChild(el('div', 'card-desc', c.desc || ''));
+			card.appendChild(el('div', 'card-hint', `«${c.reqName}» остаётся, бонусы работают`));
+		}
 		// #151 wave 2: an awakened item takes the item's place in the belt; it opens no new duos.
 		card.appendChild(el('div', 'card-warn', c.item ? `⚠ «${c.fromName}» станет «${c.name}» на том же месте пояса и не откроет новых связок` : '⚠ оружие не сможет войти в связку'));
 		if (c.loseOvr?.length) card.appendChild(el('div', 'card-warn', `⚠ разгон «${c.loseOvr.join('», «')}» пропадёт`));
+		if (summary) {
+			const label = [...card.children].filter(n => n !== icons).map(n => n.textContent).join('. ');
+			card.setAttribute('aria-label', label.replaceAll('\u00ad', ''));
+		}
 		card.addEventListener('click', () => this.onPick && this.onPick(i));
 		return card;
 	}
@@ -1510,6 +1543,12 @@ export class UI {
 		const ev = game.event();
 		this.set('hud-event', 'hidden', !ev);
 		const evText = ev ? `${eventLabel(ev)} · ${Math.ceil(ev.left)} с` : '', evWhy = ev ? eventWhy(ev) : '';
+		// Refit an open offer on the first frame after the fog changes the height of the HUD.
+		if (this.fogVisible !== !!evWhy) {
+			this.fogVisible = !!evWhy;
+			this.offerAt = -Infinity;
+			this.bannerDirty = true;
+		}
 		if (ev && this.cache['hud-event:parts'] !== evText + '|' + evWhy) {
 			this.cache['hud-event:parts'] = evText + '|' + evWhy;
 			const pill = $('hud-event');
@@ -1808,7 +1847,9 @@ export class UI {
 			return ctx.measureText(n.textContent).width * 1.25;
 		}));
 		const read = (o) => Math.min(ENOUGH, o.lines * (o.x1 - o.x0 - 20));
-		const want = matchMedia('(max-height: 620px)').matches && !boss.hidden ? 1 : Math.max(1, Math.min(2, list.children.length));
+		// The Caravan can occupy the entire lower band. Keep the latest warning whole above it.
+		const crowded = !boss.hidden || (this.fogVisible && !$('hud-caravan').hidden);
+		const want = matchMedia('(max-height: 620px)').matches && crowded ? 1 : Math.max(1, Math.min(2, list.children.length));
 		const rank = (o) => [Math.min(want, o.count), read(o), o.count, -o.top];
 		const better = (b, a) => { const x = rank(b), y = rank(a); for (let i = 0; i < 4; i++) if (Math.abs(x[i] - y[i]) > 0.5) return x[i] > y[i]; return false; };
 		const pick = (list) => list.reduce((a, b) => (better(b, a) ? b : a), { top: Infinity, count: 1, lines: 0, x0: 16, x1: W - 16 });
@@ -1819,7 +1860,7 @@ export class UI {
 		// icon drawn there (#324: the toasts of the phase start used to cover them).
 		if (read(best) < ENOUGH || best.count < want) {
 			const y0 = Math.max(innerHeight / 2 + 36, hint ? hint.bottom + 10 : 0);
-			const below = ['snd', 'hud-marks', 'hud-dash', 'hud-item', 'hud-down', 'chat-toggle'].map((id) => shownBox($(id), true)).filter(Boolean);
+			const below = ['snd', 'hud-marks', 'hud-dash', 'hud-item', 'hud-down', 'chat-toggle', 'hud-caravan'].map((id) => shownBox($(id), true)).filter(Boolean);
 			const y1 = Math.min(innerHeight - 8, ...below.filter((r) => r.left < W / 2 + 30 && r.right > W / 2 - 30 && r.bottom > y0).map((r) => r.top - 6));
 			const side = below.filter((r) => r.top < y1 && r.bottom > y0 && !(r.left < W / 2 + 30 && r.right > W / 2 - 30));
 			const x0 = Math.max(8, ...side.filter((r) => r.right <= W / 2).map((r) => r.right + 8));
