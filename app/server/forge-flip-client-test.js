@@ -1065,3 +1065,53 @@ for (const phase of ['open', 'expired', 'closed on return', 'late error', 'visib
 		} finally { restore(); }
 	});
 }
+
+for (const outcome of ['second delivered', 'both lost', 'first confirmed', 'visible again']) {
+	test(`#112: another hide while the first POST is pending (${outcome})`, async () => {
+		const env = await picked({ solo: true, queue: 0 });
+		const { ui, game, net, r, h, outbox, deliver, advance, restore } = env;
+		try {
+			const p = wirePause(env, env);
+			const requests = [];
+			net.send = msg => requests.push(msg);
+			ui.onPick(1);
+			r.handle(h.pid, outbox.at(-1));
+			r.updateFrozen(); deliver();
+			advance(FLIP_MS);
+			p.visibility(true);
+			p.visibility(false);
+			assert.deepEqual(requests, [{ t: 'pause', v: true }]);
+			p.visibility(true);
+			assert.equal(requests.length, 1, 'wait for the in-flight request');
+			if (outcome === 'first confirmed') {
+				r.handle(h.pid, requests[0]); deliver();
+				assert.ok(game.menuPause);
+			}
+			if (outcome === 'visible again') p.visibility(false);
+			net.emit('send-error', { messages: [requests[0]] });
+			if (outcome === 'visible again') {
+				assert.equal(requests.length, 1);
+				assert.ok(!game.menuPause && !r.frozen);
+				return;
+			}
+			if (outcome === 'first confirmed') {
+				assert.equal(requests.length, 1, 'the menu already covers both hides');
+			} else {
+				assert.equal(requests.length, 2, 'the second hide still needs a pause');
+				if (outcome === 'both lost') {
+					net.emit('send-error', { messages: [requests[1]] });
+					p.visibility(true);
+					advance(READ_MS + 1);
+					assert.equal(requests.length, 2, 'no replay in the same hidden interval');
+					p.visibility(false); p.visibility(true);
+					assert.equal(requests.length, 3, 'a third hide can pause again');
+				}
+				r.handle(h.pid, requests.at(-1)); deliver();
+			}
+			const time = r.time;
+			r.tick(1 / 30);
+			assert.equal(r.time, time);
+			assert.ok(r.paused && ui.pauseShown && game.menuPause);
+		} finally { restore(); }
+	});
+}

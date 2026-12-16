@@ -499,7 +499,7 @@ function togglePause(on = !game.menuPause) {
 				if (!document.hidden) game.forgePause = { waiting: true };
 				return;
 			}
-			game.forgePause = { request };
+			game.forgePause = { request, wasVisible: !document.hidden };
 		}
 	}
 	net.send(request);
@@ -509,8 +509,11 @@ function togglePause(on = !game.menuPause) {
 net.on('send-error', ({ messages }) => {
 	const request = game.forgePause?.request;
 	if (request && messages.includes(request)) {
-		// Suppress only the current hidden interval. A later hide is a new action.
-		game.forgePause = { blockedUntilVisible: document.hidden };
+		// A separate hide may have waited for this POST. Honour it once, never
+		// retry the same hidden interval. A confirmed menu already cleared the request.
+		const newHide = document.hidden && game.forgePause.wasVisible;
+		game.forgePause = { blockedUntilVisible: document.hidden && !newHide };
+		if (newHide) togglePause(true);
 	}
 });
 $('hud-pause').addEventListener('click', (e) => {
@@ -551,6 +554,7 @@ addEventListener('keydown', (e) => {
 document.addEventListener('visibilitychange', () => {
 	if (document.hidden && !game.menuPause) togglePause(true);
 	if (!document.hidden) {
+		if (game.forgePause?.request) game.forgePause.wasVisible = true;
 		if (game.forgePause?.blockedUntilVisible) game.forgePause.blockedUntilVisible = false;
 		ui.forgeTick();
 	}
