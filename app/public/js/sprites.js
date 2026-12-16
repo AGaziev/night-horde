@@ -97,11 +97,11 @@ function cleanEdges(img, cw, ch, frames) {
 	return c;
 }
 
-// Union of opaque pixels over the first `n` frames, so a cropped portrait does not jump while walking.
-function opaqueBox(img, cw, ch, n) {
+// Union of opaque pixels over `n` frames, so a cropped portrait does not jump while walking.
+function opaqueBox(img, cw, ch, n, first = 0) {
 	const c = canvas(cw * n, ch);
 	const x = ctx2d(c);
-	x.drawImage(img, 0, 0);
+	x.drawImage(img, -first * cw, 0);
 	const a = x.getImageData(0, 0, cw * n, ch).data;
 	let x0 = cw, y0 = ch, x1 = -1, y1 = -1;
 	for (let y = 0; y < ch; y++) {
@@ -228,6 +228,7 @@ export class Sprites {
 		const flip = !radial && frames > 1 ? await bitmap(mirror(img, cw, ch, frames)) : img;
 		return {
 			id, img, mask, cw, ch, frames, box,
+			fallenBox: mask ? opaqueBox(clean, cw, ch, 1, frames - 1) : null,
 			fps: m.fps || 0,
 			ax: m.anchor[0], ay: m.anchor[1],
 			body: m.bodyRadius || 0,

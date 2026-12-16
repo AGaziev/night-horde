@@ -107,6 +107,7 @@ const ARROW_SKEW = 1.35; // rad: a moved pointer stays within this of the target
 const TUG_SIZES = [44, 34, 26]; // px: the glyph shrinks only when the HUD leaves no room for a bigger one
 const MM_RANGE = 1600; // world units from the hero to the minimap rim
 const HERO_FOOT = 14 * 0.95;
+const REVIVE_RING = 28, RING_WIDTH = 3, PROGRESS_WIDTH = 4;
 const SIGN_DROP = 0.4, SIGN_DROP_H = 12;
 const HORDE_FX_COLORS = {
 	venom: '#c1ed76', frost: '#9beaff', storm: '#ffe18c', ember: '#ffad85', reaper: '#edc5ff',
@@ -137,6 +138,51 @@ function reviveHelpers(rows, fallen) {
 		if (dx * dx + dy * dy < r2) n++;
 	}
 	return n;
+}
+
+// #440: use world coordinates throughout so camera motion cannot change the overlap.
+const sameCenter = (x, y, p) => Math.abs(x - p.x) < 1 && Math.abs(y - p.y) < 1;
+
+function textBounds(ctx, text, x, y, scale = 1) {
+	const m = ctx.measureText(text), pad = ctx.lineWidth / 2;
+	return {
+		left: x - (m.actualBoundingBoxLeft + pad) * scale, right: x + (m.actualBoundingBoxRight + pad) * scale,
+		top: y - (m.actualBoundingBoxAscent + pad) * scale, bottom: y + (m.actualBoundingBoxDescent + pad) * scale,
+	};
+}
+
+function fallenBody(sprite, flip, x, y) {
+	if (!sprite?.fallenBox) return { left: x - 18, right: x + 18, top: y - 6, bottom: y + 14 };
+	const [u, v, w, h] = sprite.fallenBox, scale = ART * 14 / (sprite.body || 14);
+	const left = x + (flip ? sprite.ax - u - w : u - sprite.ax) * scale;
+	const top = y + HERO_FOOT + (v - sprite.ay) * scale;
+	return { left, right: left + w * scale, top, bottom: top + h * scale };
+}
+
+function overlaps(a, b) {
+	return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+
+function coversFallen(ctx, targets, value, x, y, scale = 1) {
+	if (!targets?.length) return false;
+	let box;
+	for (const f of targets) {
+		if (Math.abs(y - f.y) > 42 + 20 * scale) continue;
+		box ??= textBounds(ctx, value, x, y, scale);
+		if (overlaps(box, f.body) || overlaps(box, f.name)) return true;
+		// The ring is hollow. Only its completed arc has the wider green stroke.
+		const dx = Math.max(box.left, Math.min(box.right, f.x)) - f.x;
+		const dy = Math.max(box.top, Math.min(box.bottom, f.y)) - f.y;
+		const farX = f.x - box.left > box.right - f.x ? box.left - f.x : box.right - f.x;
+		const farY = f.y - box.top > box.bottom - f.y ? box.top - f.y : box.bottom - f.y;
+		const near = dx * dx + dy * dy, far = farX * farX + farY * farY;
+		if (near < (REVIVE_RING + RING_WIDTH / 2) ** 2 && far > (REVIVE_RING - RING_WIDTH / 2) ** 2) return true;
+		if (f.rev && near < (REVIVE_RING + PROGRESS_WIDTH / 2) ** 2 && far > (REVIVE_RING - PROGRESS_WIDTH / 2) ** 2) {
+			const angle = near > REVIVE_RING ** 2 ? Math.atan2(dx, -dy) : Math.atan2(farX, -farY);
+			if ((angle + TAU) % TAU <= TAU * f.rev / 100) return true;
+		}
+	}
+	return false;
 }
 
 export class Renderer {
@@ -352,11 +398,8 @@ export class Renderer {
 					ctx.restore();
 				}
 				this.drawWarnEdges(ctx, game, now);
-				// Keep the local silhouette above the wall, allies and effects.
-				const { x, y } = game.local;
-				this.scaleAt(ctx, x, y + HERO_FOOT, 0.78);
+				// Keep the local silhouette above the wall and effects.
 				this.drawPlayers(ctx, game, now, true);
-				ctx.restore();
 			}
 			this.lordOpen = game.finale?.()?.open ?? 0;
 			this.lordOpenR = game.finale?.()?.openR ?? 0;
@@ -4254,18 +4297,32 @@ export class Renderer {
 		const a = game.view.a;
 		const t = game.view.t;
 		let mineDrawn = false;
+		const targets = this.fallenTargets ??= [];
+		// Draw lifters before the fallen without reordering the snapshot.
+		const fallen = this.fallenRows ??= [];
+		if (!ownLayer) {
+			targets.length = fallen.length = 0;
+			for (const row of b.p) if (row[P.st] === 1) fallen.push(row);
+		}
+		const rows = fallen.length ? b.p.filter(row => row[P.st] !== 1).concat(fallen) : b.p;
 		ctx.textAlign = 'center';
 		ctx.textBaseline = 'middle';
-		for (const row of b.p) {
+		for (const row of rows) {
 			const pid = row[P.pid];
-			if (this.lordFrame && (pid === game.me) !== ownLayer) continue;
+			const me = pid === game.me;
+			const down = row[P.st] === 1;
+			if (this.lordFrame && !down && me !== ownLayer) continue;
 			const pos = game.playerPos(pid, this.tmp);
 			if (!pos) continue;
 			const x = pos.x, y = pos.y;
 			if (!this.visible(x, y)) continue;
+			// At the entrance the local hero has a separate, enlarged pass. A fall
+			// at their feet paints after that hero, still at the original world scale.
+			const atFeet = down && this.lordFrame && sameCenter(x, y, game.local);
+			if (ownLayer && down && !atFeet) continue;
 			const meta = game.meta(pid);
-			const me = pid === game.me;
 			if (me) mineDrawn = true;
+			if (ownLayer && me) this.scaleAt(ctx, x, y + HERO_FOOT, 0.78);
 			let fx, fy;
 			if (me) {
 				fx = game.local.fx;
@@ -4275,11 +4332,11 @@ export class Renderer {
 				fx = ra[P.fx] + (row[P.fx] - ra[P.fx]) * t;
 				fy = ra[P.fy] + (row[P.fy] - ra[P.fy]) * t;
 			}
-			const down = row[P.st] === 1;
-			const moving = this.heroMoving(pid, x, y);
+			const moving = (!ownLayer || me) && this.heroMoving(pid, x, y);
 			const sprite = this.sprites.ready ? this.sprites.tinted(meta.hero, meta.color) : null;
-			if (down) this.drawDowned(ctx, x, y, meta, row[P.rev] || 0, now, sprite, fx, reviveHelpers(b.p, row));
-			else {
+			if (down) {
+				if (!atFeet || ownLayer) this.drawDowned(ctx, x, y, meta, row[P.rev] || 0, now, sprite, fx, reviveHelpers(b.p, row));
+			} else {
 				if (meta.hero === 'witch') this.drawWitchDouble(ctx, row[P.verb], x, y, sprite, meta, fx || 1, fy || 0, now, me);
 				if (sprite) this.drawHeroSprite(ctx, sprite, x, y, meta.color, fx || 1, fy || 0, now, me, moving, pid, meta);
 				else drawHero(ctx, x, y, meta.hero, meta.color, fx || 1, fy || 0, now, me);
@@ -4302,7 +4359,16 @@ export class Renderer {
 			ctx.lineWidth = 3;
 			ctx.strokeStyle = 'rgba(0,0,0,0.85)';
 			// Keep the normal height. Leave the halo point clear, with the name beside it.
-			const ny = sprite && !down ? y - 40 : y - 34;
+			let ny = sprite && !down ? y - 40 : y - 34;
+			if (!down && fallen.length) {
+				for (const other of fallen) {
+					const p = game.playerPos(other[P.pid], this.tmp);
+					if (p && sameCenter(x, y, p)) {
+						ny = y - 54;
+						break;
+					}
+				}
+			}
 			let nx = x;
 			const g = this.guard;
 			const overGuard = g && g.tick < 30 && ((Math.abs(ny - g.ay) < 24 && Math.abs(x - g.ax) < 24)
@@ -4312,6 +4378,16 @@ export class Renderer {
 				const left = roomLeft > ctx.measureText(meta.name).width + 20;
 				ctx.textAlign = left ? 'right' : 'left';
 				nx += (left ? -1 : 1) * (overGuard ? 24 : 18);
+			}
+			if (!ownLayer && down && game.numbers.length && this.onScreen(this.toScreen(x, y, this.tmp))) {
+				targets.push({
+					x, y, rev: row[P.rev], body: fallenBody(sprite, fx < -0.2, x, y),
+					name: textBounds(ctx, meta.name, nx, ny),
+				});
+			}
+			if (atFeet && !ownLayer) {
+				ctx.textAlign = 'center';
+				continue;
 			}
 			ctx.strokeText(meta.name, nx, ny);
 			ctx.fillStyle = me ? '#ffffff' : meta.color;
@@ -4326,13 +4402,16 @@ export class Renderer {
 				this.drawVerbBar(ctx, pid, meta.hero, row[P.verb], x, y + 29, me, now, b.mob?.find((r) => r[0] === pid), game.view.tm);
 				this.drawHordeHeroStatus(ctx, game, pid, x, y, now);
 			}
+			if (ownLayer && me) ctx.restore();
 		}
 		// The own hero is drawn even before the first snapshot that contains it.
 		if ((!this.lordFrame || ownLayer) && !mineDrawn && game.me !== null && game.running && !game.isDirector() && !b.pMap.has(game.me)) {
+			if (ownLayer) this.scaleAt(ctx, game.local.x, game.local.y + HERO_FOOT, 0.78);
 			const meta = game.meta(game.me);
 			const sprite = this.sprites.ready ? this.sprites.tinted(meta.hero, meta.color) : null;
 			if (sprite) this.drawHeroSprite(ctx, sprite, game.local.x, game.local.y, meta.color, game.local.fx, game.local.fy, now, true, false, game.me, meta);
 			else drawHero(ctx, game.local.x, game.local.y, meta.hero, meta.color, game.local.fx, game.local.fy, now, true);
+			if (ownLayer) ctx.restore();
 		}
 	}
 
@@ -4484,15 +4563,15 @@ export class Renderer {
 		// Revive ring.
 		const pulse = 0.5 + Math.sin(now * 5) * 0.2;
 		ctx.strokeStyle = `rgba(255,255,255,${pulse * 0.4})`;
-		ctx.lineWidth = 3;
+		ctx.lineWidth = RING_WIDTH;
 		ctx.beginPath();
-		ctx.arc(x, y, 28, 0, TAU);
+		ctx.arc(x, y, REVIVE_RING, 0, TAU);
 		ctx.stroke();
 		if (rev > 0) {
 			ctx.strokeStyle = '#81c784';
-			ctx.lineWidth = 4;
+			ctx.lineWidth = PROGRESS_WIDTH;
 			ctx.beginPath();
-			ctx.arc(x, y, 28, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, rev / 100));
+			ctx.arc(x, y, REVIVE_RING, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, rev / 100));
 			ctx.stroke();
 			// #338: two or more allies lifting together lift faster; show how many hands are on him.
 			if (helpers >= 2) {
@@ -4630,6 +4709,7 @@ export class Renderer {
 				const rise = k * 26;
 				const over = lords && this.overLord(n.x, n.y - rise);
 				const y = (over ? Math.min(n.y, top) : n.y) - rise;
+				if (coversFallen(ctx, this.fallenTargets, n.v, n.x, y)) continue;
 				ctx.globalAlpha = (k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4) * (over ? lordAlpha : 1);
 				ctx.strokeText(n.v, n.x, y);
 				ctx.fillStyle = n.fire ? '#ff7a2f' : n.v >= 30 ? '#ffb74d' : '#ffffff';
@@ -4645,6 +4725,7 @@ export class Renderer {
 				const rise = k * 30;
 				const over = lords && this.overLord(n.x, n.y - rise);
 				const y = (over ? Math.min(n.y, top) : n.y) - rise;
+				if (coversFallen(ctx, this.fallenTargets, n.v + '!', n.x, y, pop)) continue;
 				ctx.globalAlpha = (k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4) * (n.mine ? 1 : 0.7)
 					* (over ? lordAlpha : 1);
 				ctx.save();
