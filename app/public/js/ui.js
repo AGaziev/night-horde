@@ -212,6 +212,7 @@ export class UI {
 		const focused = document.activeElement;
 		// #143: the session settings fold every time the lobby opens; while the host works in them they stay open.
 		if (name === 'lobby' && this.screen !== 'lobby') $('lobby-settings').open = false;
+		if (name !== 'game' && this.hordeDown) this.clearHordeDown();
 		this.screen = name;
 		for (const [k, node] of Object.entries(this.screens)) node.hidden = k !== name;
 		this.hud.hidden = name !== 'game' && name !== 'over';
@@ -247,6 +248,9 @@ export class UI {
 	}
 
 	toast(msg, kind = 'error') {
+		// #400: a deferred toast belongs to a single fall. Its detail stays readable on demand.
+		const down = kind?.down;
+		if (down && down !== this.hordeDown) return;
 		// #128: on a short phone screen a toast that comes with a banner («Фаза 2» + «Теперь он бросается рывком…»)
 		// shows right after the banner instead of under it. Desktop and tall phones show it at once.
 		const wait = (this.bannerUntil ?? 0) - performance.now();
@@ -255,7 +259,11 @@ export class UI {
 			return;
 		}
 		const box = $('toasts');
-		const n = el('div', 'toast' + (kind === 'info' ? ' info' : ''), msg);
+		const n = el('div', 'toast' + (kind === 'info' || down ? ' info' : ''), msg);
+		if (down) {
+			n.setAttribute('aria-live', 'off');
+			down.toast = n;
+		}
 		box.appendChild(n);
 		while (box.children.length > 4) box.firstChild.remove();
 		setTimeout(() => n.remove(), 3300);
@@ -1510,6 +1518,37 @@ export class UI {
 		else if (prop === 'class') n.className = value;
 	}
 
+	// #400: bind the private report to the snapshot, even if several arrive between frames.
+	syncHordeDown(game) {
+		if (game.myRow()?.[P.st] !== 1) return this.clearHordeDown();
+		this.hordeDown ??= { since: game.latest().tm, report: game.takeDownReport() };
+	}
+
+	clearHordeDown() {
+		if (!this.hordeDown) return;
+		this.dropBanner('down');
+		this.hordeDown.toast?.remove();
+		this.hordeDown = null;
+		this.set('hud-down', 'hidden', true);
+		this.set('hud-down-text', 'text', '');
+	}
+
+	updateDownText(reviving) {
+		const text = reviving ? 'Вас поднимают…' : 'Вы повержены — ждите, пока союзник поднимет вас';
+		const down = this.hordeDown;
+		// Expose the status for a frame before inserting the cause. Only the instruction changes on a lift.
+		if (!down?.line) {
+			this.set('hud-down-text', 'text', text);
+			if (down) down.line = $('hud-down-text').firstChild;
+			return;
+		}
+		if (down.line.data !== text) down.line.data = text;
+		if (down.report?.cause && !down.announced) {
+			$('hud-down-text').appendChild(el('span', 'hud-marks-live', ' Добил: ' + down.report.cause));
+			down.announced = true;
+		}
+	}
+
 	updateHud(game) {
 		const snap = game.latest();
 		this.set('hud-time', 'text', fmtTime(game.view.tm));
@@ -1596,7 +1635,7 @@ export class UI {
 			this.set('hud-hp-text', 'text', `${Math.ceil(hp)} / ${maxHp}`);
 			this.set('hud-down', 'hidden', row[P.st] !== 1);
 			this.syncOfferDowned(row[P.st] === 1, game.offer?.pending | 0);
-			this.set('hud-down-text', 'text', game.beingRevived ? 'Вас поднимают…' : 'Вы повержены — ждите, пока союзник поднимет вас');
+			this.updateDownText(game.beingRevived);
 			const watch = game.canSpectate();
 			this.set('hud-spectate', 'hidden', !watch);
 			this.set('spectate-name', 'text', !watch ? '' : game.spectate === null ? 'Смотреть за союзником' : 'Смотрим: ' + game.meta(game.spectate).name);
