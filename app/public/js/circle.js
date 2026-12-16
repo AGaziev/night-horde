@@ -50,7 +50,7 @@ export function setupCircle({ net, shop, sound = null, me = () => null, getName 
 	const laidMine = () => st.c.laid.some((l) => l.pid === me());
 
 	const widget = mountFire(doc, toggle, openCircle);
-	const header = doc.querySelector('[aria-controls="camp-circle-dialog"]');
+	const header = doc.querySelector('#camp-menu');
 	const put = $('circle-put');
 	const open = $('circle-open');
 	let pending = null;
