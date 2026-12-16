@@ -1,4 +1,4 @@
-// #603. Run with PORT and Playwright on NODE_PATH. Optional SHOTS directory.
+// #603, #605. Run with PORT and Playwright on NODE_PATH. Optional SHOTS directory.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
@@ -20,7 +20,7 @@ try {
 		state.me = guest ? 2 : 1;
 		const heroes = ['stormcaller', 'knight', 'witch', 'ranger', 'herald', 'smith', 'alchemist', 'spearmaiden'];
 		const players = heroes.slice(0, count).map((hero, seat) => ({
-			pid: seat + 1, seat, hero, name: seat ? 'Иван Ветров' : 'Алан Газиев', color: '#49aaff',
+			pid: seat + 1, seat, hero, name: seat === 7 ? 'ОченьДлинныйНикИгрока' : seat ? 'Иван Ветров' : 'Алан Газиев', color: '#49aaff',
 			role: seat === 0 && role ? role : 'hero', ready: !!(seat % 2), hat: 'crown',
 			wear: { title: 't_dawnfive', sign: 's_inkwell' },
 		}));
@@ -43,6 +43,13 @@ try {
 				if (r.width && (r.left < 0 || r.top < 0 || r.bottom > innerHeight || r.right > innerWidth)) issues.push(sel);
 			}
 		}
+		const cards = [...root.querySelectorAll('.hero-card')].map(card => {
+			const { x, y, width, height } = rect(card);
+			const label = rect(card.querySelector(card.classList.contains('taken') ? '.hero-taken-name' : '.hero-name'));
+			if (label.left < x || label.right > x + width || label.top < y || label.bottom > y + height) issues.push('hero label');
+			if (x + width > box('.lobby-actions').left) issues.push('hero over actions');
+			return [x, y, width, height];
+		});
 		const timer = box('#lobby-countdown');
 		if (timer.width && (timer.top < box('.camp-closeup').bottom || timer.bottom > box('.lobby-actions').top)) issues.push('countdown');
 		for (const layer of ['::before', '::after']) {
@@ -50,17 +57,25 @@ try {
 			if (parseFloat(style.width) !== innerWidth || parseFloat(style.height) !== innerHeight) issues.push('light ' + layer);
 		}
 		if (plates.some(r => r.bottom > bottom.top)) issues.push('covered plate');
-		return { viewport: [root.clientWidth, root.clientHeight], extent: [root.scrollWidth, root.scrollHeight],
+		return { cards, viewport: [root.clientWidth, root.clientHeight], extent: [root.scrollWidth, root.scrollHeight],
 			offset: [root.scrollLeft, root.scrollTop, scrollX, scrollY], fire: box('.camp-fire').top,
 			bottom: [bottom.top, bottom.bottom], plates: Math.max(...plates.map(r => r.bottom)), issues };
 	});
+	let slotSize;
 	for (const [width, height] of [[1280, 720], [1452, 957], [1440, 900], [1920, 1080], [1280, 800]]) {
 		await page.setViewportSize({ width, height });
+		let solo;
 		for (const count of [1, 8]) {
 			await lobby(count, count === 8);
 			const before = await bounds();
 			console.log(width, height, count, JSON.stringify(before));
 			if (SHOTS) await page.screenshot({ path: SHOTS + '/' + width + 'x' + height + '-' + count + '.png' });
+			if (count === 1) solo = before.cards;
+			assert.equal(before.cards.length, 8);
+			const [left, top, w, h] = solo[0];
+			slotSize ??= [w, h];
+			assert.deepEqual([w, h], slotSize);
+			assert.deepEqual(before.cards, solo.map((_, i) => [left + i * w, top, w, h]), 'equal hero slots');
 			await page.mouse.move(600, 370);
 			await page.mouse.wheel(300, 1400);
 			await page.keyboard.press('PageDown');
@@ -78,7 +93,9 @@ try {
 		await lobby(8, false, true);
 		assert.ok(await page.locator('#lobby-countdown').isVisible());
 		if (SHOTS && height === 720) await page.screenshot({ path: SHOTS + '/timer.png' });
-		assert.deepEqual((await bounds()).issues, []);
+		const timed = await bounds();
+		assert.deepEqual(timed.cards, solo);
+		assert.deepEqual(timed.issues, []);
 	}
 	await page.setViewportSize({ width: 1280, height: 720 });
 	await lobby(1);
@@ -112,8 +129,33 @@ try {
 	await page.click('#duo-book [data-open-combinations]');
 	await lobby(2, false, false, 'director');
 	assert.equal(await page.locator('dialog[open]').count(), 0);
+	// #605. Use a real room so that the server acknowledges both selection changes.
+	await page.reload({ waitUntil: 'networkidle' });
+	await page.waitForFunction(() => window.__nh.net.connected);
+	await page.click('#menu-create');
+	await page.waitForSelector('#screen-lobby:not([hidden])');
+	await page.evaluate(() => document.fonts.ready);
+	const original = (await bounds()).cards;
+	const hero = id => page.locator('[data-rule-key="hero-' + id + '"]');
+	const storm = hero('stormcaller');
+	assert.equal(await storm.locator('.hero-name').innerText(), 'Буря');
+	assert.equal(await page.getByRole('button', { name: /Заклинательница бурь.*закрыт/ }).count(), 1);
+	assert.match(await storm.getAttribute('title'), /Заклинательница бурь.*победите любым героем/i);
+	await hero('witch').click();
+	await page.waitForFunction(() => window.__nh.state.hero === 'witch');
+	assert.deepEqual((await bounds()).cards, original);
+	await hero('knight').press('Enter');
+	await page.waitForFunction(() => window.__nh.state.hero === 'knight');
+	assert.deepEqual((await bounds()).cards, original);
+	await page.evaluate(() => {
+		const { ui } = window.__nh;
+		ui.setUnlocks(new Set(ui.heroCards.keys()), ui.achStats);
+	});
+	assert.equal(await storm.getAttribute('title'), 'Заклинательница бурь');
+	assert.equal(await page.getByRole('button', { name: 'Заклинательница бурь', exact: true }).count(), 1);
+	assert.deepEqual((await bounds()).cards, original);
 	assert.deepEqual(errors, []);
-	console.log('OK: wheel, keyboard, resize, countdown, full lighting, circle, book, matrix, role, focus');
+	console.log('OK: equal hero slots, mouse and Enter selection, title and accessible name, wheel, keyboard, resize, countdown, full lighting, circle, book, matrix, role, focus');
 } finally {
 	await browser.close();
 }
