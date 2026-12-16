@@ -708,6 +708,13 @@ input[type="text"]:focus { border-color: var(--accent); }
 .card-icon .px-icon { width: 32px; height: 32px; margin: 0.15rem auto; }
 /* #247: the artifact an evolution needs, beside the evolved weapon on its card. */
 .duo-part .px-icon { display: inline-block; width: 16px; height: 16px; margin: 0; vertical-align: middle; }
+/* #351: reserve a separate 16px column for the role and keep the level below the weapon. */
+@media (min-width: 1280px) and (min-height: 720px) {
+	.icons-ready #hud-weapons .hud-icon { padding-bottom: 6px; }
+	.icons-ready #hud-weapons .hud-icon:has(.hud-role) { width: 44px; padding-left: 16px; }
+	.icons-ready .hud-role { left: 2px; top: 6px; }
+	.icons-ready .card:has(.card-kind .px-inline) { padding-top: 24px; }
+}
 /* #121: weapon and artifact icons from one atlas (sprites/icons.png, 32² cells), whole multiples only: 16 or 32 px.
    Until the atlas loads (html.icons-ready) the symbol inside stays visible; afterwards it is hidden but stays the name. */
 .icons-ready .px-atlas { display: block; width: 16px; height: 16px; overflow: hidden; font-size: 0; line-height: 0; color: transparent;
