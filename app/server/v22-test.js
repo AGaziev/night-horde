@@ -52,7 +52,7 @@ function makeStore(backend, t0 = Date.UTC(2026, 10, 10, 12)) {
 	return { st, clock };
 }
 
-assert.equal(GAME_VERSION, 'v64');
+assert.equal(GAME_VERSION, 'v65');
 assert.equal(PROTO, 46); // #42 rescue state and effects
 
 // --- ids: only plain numbers are portal users ---
