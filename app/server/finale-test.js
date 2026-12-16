@@ -78,7 +78,7 @@ function force(r, lord, beats) {
 	r.startCombo(lord, beats);
 }
 
-assert.equal(GAME_VERSION, 'v66');
+assert.equal(GAME_VERSION, 'v67');
 assert.equal(PROTO, 46); // #42 rescue state and effects
 
 // --- 1. schedule ---
