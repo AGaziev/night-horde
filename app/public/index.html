@@ -540,6 +540,11 @@
 		<div id="snd-panel" class="snd-panel" hidden>
 			<label class="snd-row"><span>Музыка</span><input id="snd-music" type="range" min="0" max="100" step="1"></label>
 			<label class="snd-row"><span>Эффекты</span><input id="snd-sfx" type="range" min="0" max="100" step="1"></label>
+			<div class="snd-speech">
+				<label><input id="snd-speech" type="checkbox" aria-describedby="speech-info speech-status"> Озвучивать чат</label>
+				<div id="speech-info">Голоса ИИ · 416 МБ с Hugging Face и сервера игры. Синтез на ПК. Включая, принимаю <a href="/supertonic-license.txt" target="_blank" rel="noopener">условия Supertonic 3 и запреты приложения A</a>.</div>
+				<div id="speech-status" role="status"></div>
+			</div>
 			<div class="snd-hint"><kbd>M</kbd> — выключить звук</div>
 			<fieldset class="vfx-group">
 				<legend>Цифры урона</legend>

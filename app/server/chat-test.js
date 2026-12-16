@@ -59,10 +59,11 @@ const chats = (pid) => sent.filter((s) => s.pid === pid && (s.msg.t === 'chat' |
 assert.deepEqual(chats(2).at(-1), { t: 'chat', code: roomA.code, log: [] }, 'joining player gets the (empty) room history');
 
 sent.length = 0;
-hub.handle(1, { t: 'chat', text: '<b>в атаку</b>', cid: cid(1), pid: 3, name: 'Подделка' });
+hub.handle(1, { t: 'chat', text: '<b>в атаку</b>', cid: cid(1), pid: 3, hero: 'witch', name: 'Подделка' });
 const delivered = chats(1).at(-1);
 assert.equal(delivered.m.text, '<b>в атаку</b>');
 assert.equal(delivered.m.pid, 1, 'author pid comes from the session, not the message');
+assert.equal(delivered.m.hero, 'knight', 'snapshot the room hero, ignore spoofed hero');
 assert.equal(delivered.m.name, 'Аня', 'author name comes from the room member');
 assert.deepEqual(chats(2), [delivered], 'room mate receives it');
 assert.deepEqual(chats(3), [], 'another room does not');

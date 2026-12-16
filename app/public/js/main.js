@@ -8,6 +8,8 @@ import { Input, isVisualRadio, secondFingerTaps } from './input.js';
 import { Game, P } from './game.js';
 import { Renderer } from './render.js';
 import { UI, atlasIcon, rememberDuo, rememberDuos, knownDuos, fmtTime, reforgeMessage, duoReportText } from './ui.js';
+import { Speech } from './speech.js';
+import { revision } from './speech-manifest.js';
 import { Sound } from './audio.js';
 import { cardText, cardImage } from './results.js';
 import { setupRunHistory } from './run-history.js';
@@ -55,7 +57,7 @@ setupCombinations();
 const heroStories = setupHeroStories();
 const lobbyInvites = setupLobbyInvites(net, (msg) => ui.toast(msg, 'info'));
 // Room chat: keys go to its field only while it has focus (input.js isTyping), so the hero keeps its controls.
-const chat = setupChat({ net, decorate: (name, wear) => decorateName(name, wear) });
+const chat = setupChat({ net, onLive: m => speech.receive(m), onRoom: () => speech.clear(), decorate: (name, wear) => decorateName(name, wear) });
 // #144: run messages also pop as bubbles over the author's hero (the panel keeps the history).
 net.on('chat', (msg) => { chat.receive(msg); chatBubbles.receive(msg); if (ui.screen === 'lobby') camp.chat(msg); });
 net.on('chat-err', (msg) => chat.error(msg));
@@ -297,6 +299,7 @@ net.on('status', ({ connected, transport }) => {
 	if (!connected) game.clearRescue();
 	hordeUI.connection();
 	chat.connection(connected);
+	if (!connected) speech.clear();
 	ui.setNet(transport, net.ping, connected);
 	ui.setConnecting(!connected);
 });
@@ -1237,10 +1240,30 @@ async function copyLink() {
 }
 
 // Sound controls
+const voiceBox = $('snd-speech');
+const speech = new Speech(sound, game, () => ui.screen, (text, failed) => {
+	$('speech-status').textContent = text;
+	if (failed) {
+		voiceBox.checked = false;
+		store.set('nh.speech', '');
+	}
+});
+function setSpeech() {
+	store.set('nh.speech', voiceBox.checked ? revision : '');
+	$('speech-status').textContent = voiceBox.checked ? 'Подготовка голосов…' : '';
+	if (!voiceBox.checked) return speech.stop();
+	try {
+		speech.start(new Worker(new URL('./tts.worker.js', import.meta.url), { type: 'module' }));
+	} catch { speech.fail('браузер не поддерживает синтез'); }
+}
+voiceBox.checked = store.get('nh.speech') === revision;
+voiceBox.addEventListener('change', setSpeech);
+if (voiceBox.checked) setSpeech();
 
 function renderSound(st) {
 	const btn = $('snd-toggle');
 	const off = st.muted;
+	if (off) speech.clear();
 	btn.textContent = off ? '🔇' : '🔊';
 	btn.classList.toggle('off', off);
 	btn.setAttribute('aria-label', off ? 'Включить звук' : 'Выключить звук');
@@ -1305,7 +1328,7 @@ addEventListener('pointerdown', (e) => {
 addEventListener('keydown', (e) => {
 	if (e.code !== 'KeyM' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
 	const t = e.target;
-	if (t && ((t.tagName === 'INPUT' && t.type !== 'range' && !isVisualRadio(t)) || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+	if (t && ((t.tagName === 'INPUT' && t.type !== 'range' && t !== voiceBox && !isVisualRadio(t)) || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
 	sound.toggleMute();
 });
 
@@ -1365,6 +1388,7 @@ function frame(now) {
 		chat.setScreen(ui.screen, { offer: ui.offerOpen() });
 		hordeUI.update(dt, input);
 		game.update(dt, input);
+		speech.update();
 		renderer.draw(game, dt, chatBubbles);
 		if (ui.screen === 'game') {
 			ui.trapHint = renderer.trapHint; // #324: the phone toasts keep below the tug hint

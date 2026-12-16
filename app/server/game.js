@@ -755,7 +755,7 @@ export class Room {
 		}
 		switch (msg.t) {
 			case 'chat': {
-				const r = this.chat.accept(pid, m.name, msg.text, msg.cid, m.wear);
+				const r = this.chat.accept(pid, m.name, msg.text, msg.cid, m.wear, m.role === 'hero' ? m.hero : null);
 				if (r.error) this.send(pid, { t: 'chat-err', code: this.code, cid: r.cid, msg: r.error });
 				else if (r.duplicate) this.send(pid, { t: 'chat', code: this.code, m: r.message });
 				else this.broadcast({ t: 'chat', code: this.code, m: r.message });

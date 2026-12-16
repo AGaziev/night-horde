@@ -10,12 +10,12 @@ function randomCid() {
 	return Array.from(bytes, (b) => b.toString(36).padStart(2, '0')).join('').slice(0, 20);
 }
 
-export function setupChat({ net, decorate = null, onChange = () => {}, newCid = randomCid, win = window, doc = document, timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) } }) {
+export function setupChat({ net, onLive = () => {}, onRoom = () => {}, decorate = null, onChange = () => {}, newCid = randomCid, win = window, doc = document, timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) } }) {
 	const $ = (id) => doc.getElementById(id);
 	const root = $('chat'), toggle = $('chat-toggle'), badge = $('chat-unread'), panel = $('chat-panel');
 	const list = $('chat-log'), form = $('chat-form'), field = $('chat-input'), close = $('chat-close');
 	let code = null, me = null, open = false, visible = false, unread = 0;
-	let historyPart = null;
+	let historyPart = null, latest = 0;
 	let messages = []; // {id?, cid, pid, name, text, state: 'sent'|'pending'|'failed', error?}
 	const waits = new Map(); // cid -> timer
 
@@ -143,6 +143,8 @@ export function setupChat({ net, decorate = null, onChange = () => {}, newCid = 
 		join(next) {
 			if (next === code) return;
 			code = next ?? null;
+			latest = 0;
+			onRoom(code);
 			historyPart = null;
 			for (const cid of waits.keys()) settle(cid);
 			messages = [];
@@ -151,8 +153,10 @@ export function setupChat({ net, decorate = null, onChange = () => {}, newCid = 
 		},
 		receive(msg) {
 			if (!msg?.code) return;
+			if (msg.code !== code && msg.m) return;
 			if (msg.code !== code) this.join(msg.code); // the server only sends the own room's chat
 			if (Array.isArray(msg.log)) {
+				for (const m of msg.log) latest = Math.max(latest, m.id);
 				if (msg.part === 1) { historyPart = msg; return; }
 				if (msg.part === 2) {
 					if (!historyPart || historyPart.series !== msg.series) return;
@@ -171,6 +175,11 @@ export function setupChat({ net, decorate = null, onChange = () => {}, newCid = 
 				messages.push({ ...m, state: 'sent' });
 				if (messages.length > CHAT.history * 2) messages.splice(0, messages.length - CHAT.history * 2);
 				if (!open && m.pid !== me) unread++;
+				// IDs increase throughout the room, including history already evicted from the widget.
+				if (m.id > latest) {
+					latest = m.id;
+					if (m.pid && !m.sys) onLive(m);
+				}
 			}
 			render();
 		},

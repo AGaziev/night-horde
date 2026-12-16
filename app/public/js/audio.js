@@ -225,6 +225,30 @@ export class Sound {
 		return this.ctx && this.ctx.state === 'running' && !this.settings.muted;
 	}
 
+	// Speech has no reverb tail and does not compete with warning effects for voices.
+	playSpeech(pcm, pos, end, delay = 0) {
+		const c = this.ctx;
+		const source = c.createBufferSource(), gain = c.createGain(), pan = c.createStereoPanner();
+		source.buffer = c.createBuffer(1, pcm.length, 44100);
+		source.buffer.copyToChannel(pcm, 0);
+		source.connect(gain).connect(pan).connect(this.master);
+		gain.gain.value = pos.vol * .65;
+		pan.pan.value = pos.pan;
+		source.onended = end;
+		source.start(c.currentTime + delay);
+		return {
+			update(p) {
+				gain.gain.setTargetAtTime(p.vol * .65, c.currentTime, .012);
+				pan.pan.setTargetAtTime(p.pan, c.currentTime, .012);
+			},
+			stop() {
+				source.onended = null;
+				source.stop();
+				pan.disconnect();
+			},
+		};
+	}
+
 	// --- Voice management ---
 
 	activeVoices(now) {
