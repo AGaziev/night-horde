@@ -103,6 +103,15 @@ assert.match(ui, /`★ «\$\{evos\[0\]\.name\}»: \$\{evos\[0\]\.hud\}`/, 'one e
 assert.match(ui, /`★ Эволюции: \$\{evos\.map/, 'several: their names');
 assert.match(ui, /\$\('hud-evo'\)\.hidden = true;/, 'reset hides the line');
 assert.match(css, /\.hud-event-name, \.hud-event-why \{ display: block; \}/);
+// During a co-op offer the panel paints above the warning. Keep its text in the free strip.
+const offer = ':has(#levelup:not([hidden], .defer))';
+const landscape = css.split(offer + ' .toasts {')[1]?.split(/\n\s*}/)[0] ?? '';
+assert.match(landscape, /left: auto; width: calc\(var\(--minimap\) \+ 116px\)/, '8px clear of the 124px offer inset');
+assert.match(landscape, /white-space: normal; -webkit-line-clamp: 2/, 'wrap the warning at 568×320');
+const portrait = css.split(offer + ' #toasts {')[1]?.split(/\n\s*}/)[0] ?? '';
+assert.match(portrait, /top: auto; bottom: calc\(var\(--dash-bottom\) \+ 32px\)/, 'under the offer at 320×568');
+assert.match(portrait, /white-space: nowrap/);
+for (const strip of [landscape, portrait]) assert.match(strip, /\.toast:nth-last-child\(n\+2\) \{ display: none;/);
 assert.match(css, /\.hud-evo \{[^}]*font-size: 0\.7rem/);
 assert.match(css, /#hud-evo \{ margin-left: 46px; \}/, 'landscape: right of the sound buttons, like «Блок»');
 assert.match(read('../public/js/display.js'), /#hud-event,#hud-evo,/, 'goal markers keep off the line');
