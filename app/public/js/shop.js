@@ -1204,16 +1204,24 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 			changed();
 		},
 		// A guest's bundle in the circle: the server rolled it (opened) and the guest received a thing (got).
-		reserve(pid) {
+		canReserve() {
+			const writable = st.srv || (localWallet() && !!win.navigator?.locks);
+			return writable && !st.pending && !st.w.reserve && st.w.cases > 0;
+		},
+		reserve(pid, { current = () => true, failed = () => {} } = {}) {
 			if (st.srv) return net.send({ t: 'circle', op: 'put' });
 			editGuest(w => {
+				if (!current()) return { code: 'cancelled' };
 				if (w.reserve || !w.cases) return { code: 'circle' };
 				w.reserve = { pid, until: now() + 60000 };
 			}, () => {
 				const { own, fac, pity, cases } = st.w;
 				renew(pid);
 				net.send({ t: 'circle', op: 'put', w: { own, fac, pity, cases } });
-			}, () => toast(shopError('circle'), 'info'));
+			}, code => {
+				if (code !== 'cancelled') toast(shopError('circle'), 'info');
+				failed();
+			});
 		},
 		checkReserve(pid, id) {
 			const reply = w => net.send({ t: 'circle', op: 'checked', id, w });
