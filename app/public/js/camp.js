@@ -368,6 +368,7 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 		const hero = figureFor(p, true);
 		const fig = figureImg(doc, hero, 'camp-hero');
 		const body = mk(doc, 'span', 'camp-body');
+		if (hero && sit.has(p.hero)) body.classList.add('seated');
 		const sign = floatingSign(hero, p);
 		if (sign) body.append(sign);
 		body.append(fig);
