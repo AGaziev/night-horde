@@ -963,6 +963,86 @@
       3
     ]
   },
+  "lord_court2": {
+    "file": "lord_court2.png",
+    "cell": [
+      192,
+      192
+    ],
+    "frames": 4,
+    "fps": 6,
+    "anchor": [
+      96,
+      184
+    ],
+    "bodyRadius": 40,
+    "attackFrames": [
+      0,
+      1,
+      2,
+      3
+    ]
+  },
+  "lord_steps4": {
+    "file": "lord_steps4.png",
+    "cell": [
+      192,
+      192
+    ],
+    "frames": 4,
+    "fps": 6,
+    "anchor": [
+      96,
+      184
+    ],
+    "bodyRadius": 40,
+    "attackFrames": [
+      0,
+      1,
+      2,
+      3
+    ]
+  },
+  "lord_open2": {
+    "file": "lord_open2.png",
+    "cell": [
+      192,
+      192
+    ],
+    "frames": 4,
+    "fps": 6,
+    "anchor": [
+      96,
+      184
+    ],
+    "bodyRadius": 40,
+    "attackFrames": [
+      0,
+      1,
+      2,
+      3
+    ]
+  },
+  "lord_slap": {
+    "file": "lord_slap.png",
+    "cell": [
+      192,
+      192
+    ],
+    "frames": 4,
+    "fps": 6,
+    "anchor": [
+      96,
+      184
+    ],
+    "bodyRadius": 40,
+    "attackFrames": [
+      0,
+      1,
+      2,
+      3
+    ]
+  },
   "lord_ebb": {
     "file": "lord_ebb.png",
     "cell": [

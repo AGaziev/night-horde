@@ -1,8 +1,11 @@
-// #218: the Lord signals the direction of the tide and slumps at the wall.
+// #218: Lord gestures follow the server's telegraphs.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
+import { ENEMY_TYPES } from '../public/shared/content.js';
+
+const boss = ENEMY_TYPES.indexOf('boss');
 
 const hooks = registerHooks({
 	resolve(id, context, next) {
@@ -34,6 +37,9 @@ function scene() {
 }
 
 for (const [name, life, events] of [
+	['court2', 1.2, [['lcue', 'bow', 10, 20], ['lcone', 10, 20, 0, 120, 260, 1.2]]],
+	['open2', 1.2, [['lopen', 10, 20, 2.4, 260, 1.2]]],
+	['slap', 1.2, [['warn', 10, 20, 170, 1.2], ['lcue', 'slap', 10, 20]]],
 	['ebb', 1.2, [['lcue', 'ebb', 10, 20], ['warn', 10, 20, 210, 1.2]]],
 	['flood', 1.4, [['lcue', 'flood', 10, 20], ['lring', 10, 20, 190, 480, 1.4]]],
 	['crash', 2.2, [['lcrash', 10, 20, 2.2], ['lopen', 10, 20, 2.2, 0, 2.2]]],
@@ -60,7 +66,7 @@ for (const [name, life, events] of [
 	});
 }
 
-test('rejoin resumes a tide, including its age, but not other discs or a final opening', () => {
+test('rejoin resumes a tide, including its age, but not unrelated discs or an ambiguous snapshot', () => {
 	const { game, draw } = scene();
 	game.onTele({ fx: [['warn', 10, 20, 210, 1]] });
 	assert.deepEqual(draw().slice(0, 2), ['lord_ebb', 192]);
@@ -70,7 +76,8 @@ test('rejoin resumes a tide, including its age, but not other discs or a final o
 	game.onTele({ fx: [['lring', 10, 20, 190, 480, 0.5]] });
 	assert.deepEqual(draw().slice(0, 2), ['lord_flood', 576]);
 	game.clearTelegraphs();
-	game.effect(['lopen', 10, 20, 2.5, 0, 2.5]);
+	game.onSnapshot({ tm: 10, fin: [3, 10, 0, 0, 440, 440, 3, 2, 0] });
+	frame(game, 10);
 	assert.equal(draw()[0], 'boss');
 });
 
@@ -102,9 +109,7 @@ test('the first frame waits for the disc on the server clock, leaving the run dr
 	assert.equal(draw()[0], 'boss');
 });
 
-test('stacked hits fade over the gesture only, including crits, until the sheet goes away', async () => {
-	const { ENEMY_TYPES } = await import('../public/shared/content.js');
-	const boss = ENEMY_TYPES.indexOf('boss');
+test('stacked hits fade over the gesture only, including crits, until the sheet goes away', () => {
 	const { game, sprites, renderer } = scene();
 	renderer.ecount = { [boss]: 1 };
 	renderer.ex = { [boss]: [0] };
@@ -136,4 +141,174 @@ test('stacked hits fade over the gesture only, including crits, until the sheet 
 		game.clearTelegraphs();
 		assert.deepEqual(alphas(), normal);
 	}
+});
+
+function frame(game, tm) {
+	game.view.tm = game.teleTm = tm;
+	game.applyEffects();
+	game.updateEffects(0);
+}
+
+function snapshot(game, tm, fx, left = 0, radius = 0) {
+	game.onSnapshot({ tm, e: [21, boss, 10, 20, 90, 0], fin: [2, 30, 0, 0, 440, 440, 2, left, radius], fx });
+	frame(game, tm);
+}
+
+const bow = ['lcone', 10, 20, 0, 120, 260, 1.2];
+const double = ['lcone', 100, 20, 3.14, 120, 260, 1.8];
+const lane = ['bline', 10, 20, 650, 20, 80, 1.2];
+const slap = ['warn', 10, 20, 170, 1.2];
+
+test('the double keeps its own sector after the bow ends', () => {
+	const { game, draw } = scene();
+	snapshot(game, 10, [['lcue', 'bow', 10, 20], bow, double, ['ldouble', 100, 20, 1.8]]);
+	assert.equal(draw()[0], 'lord_court2');
+	assert.equal(game.lordCones.length, 2);
+	frame(game, 11.21);
+	assert.equal(draw()[0], 'boss');
+	assert.deepEqual(game.lordCones.map(c => c.x), [100]);
+});
+
+test('one start per Lord lane, even without another cue, never for a foreign lane', () => {
+	const { game, draw, sprites } = scene();
+	const foreign = [['bline', 0, 0, 200, 200, 80, 1.2], ['bline', 10, 20, 300, 20, 76, 1.2]];
+	snapshot(game, 8, foreign);
+	assert.equal(draw()[0], 'boss');
+	assert.equal(game.blines.length, 2);
+	for (const tm of [10, 12.3, 14.6]) {
+		snapshot(game, tm, tm === 10 ? [['lcue', 'steps', 10, 20], lane] : [lane]);
+		assert.equal(game.lordPoses.length, 1);
+		for (let i = 0; i < 4; i++) {
+			frame(game, tm + 0.17 * i);
+			assert.deepEqual(draw(-1), ['lord_steps4-left', 192 * i, 0, 192, 192, -38, -38, 96, 96]);
+		}
+		frame(game, tm + 1.19);
+		assert.equal(draw()[0], 'lord_steps4');
+		frame(game, tm + 1.21);
+		assert.equal(draw()[0], 'boss');
+	}
+	sprites.delete('lord_steps4');
+	snapshot(game, 17, [['lcue', 'steps', 10, 20], lane]);
+	assert.equal(draw()[0], 'boss');
+	assert.equal(game.blines.length, 1);
+});
+
+test('crash interrupts the step immediately in either order of the two signals', () => {
+	const crash = [['lcrash', 10, 20, 2.2], ['lopen', 10, 20, 2.2, 0, 2.2]];
+	for (const fx of [crash, crash.toReversed()]) {
+		const { game, draw } = scene();
+		snapshot(game, 10, [['lcue', 'steps', 10, 20], lane]);
+		snapshot(game, 10.9, fx, 2.2);
+		assert.deepEqual(draw().slice(0, 2), ['lord_crash', 0]);
+		frame(game, 13.11);
+		assert.equal(draw()[0], 'boss');
+	}
+});
+
+test('slap takes over at the exact end of the bonus, last waltz stays open without a slap', () => {
+	const { game, draw } = scene();
+	snapshot(game, 10, [['lopen', 10, 20, 2.4, 260, 1.2]], 1.2, 260);
+	frame(game, 11.199);
+	assert.deepEqual(draw().slice(0, 2), ['lord_open2', 576]);
+	snapshot(game, 11.2, [slap, ['lcue', 'slap', 10, 20]]);
+	assert.deepEqual(draw().slice(0, 2), ['lord_slap', 0]);
+	frame(game, 12.4);
+	assert.equal(draw()[0], 'boss');
+	snapshot(game, 14, [['lopen', 10, 20, 2.5, 0, 2.5]], 2.5);
+	assert.deepEqual(draw().slice(0, 2), ['lord_open2', 0]);
+	frame(game, 16.499);
+	assert.deepEqual(draw().slice(0, 2), ['lord_open2', 576]);
+	frame(game, 16.5);
+	assert.equal(draw()[0], 'boss');
+});
+
+test('rejoin restores the frame from remaining life, never from the double alone', () => {
+	for (const [fx, left, radius, id] of [
+		[[[...bow.slice(0, -1), 1], [...double.slice(0, -1), 1.6]], 0, 0, 'court2'],
+		[[[...double.slice(0, -1), 0.4]], 0, 0, null],
+		[[[...lane.slice(0, -1), 1]], 0, 0, 'steps4'],
+		[[[...slap.slice(0, -1), 1]], 0, 0, 'slap'],
+		[[], 1, 260, 'open2'],
+		[[], 1, 0, null],
+	]) {
+		const { game, draw } = scene();
+		if (fx.length) game.onTele({ tm: 10, fx });
+		snapshot(game, 10, [], left, radius);
+		if (id) assert.deepEqual(draw().slice(0, 2), ['lord_' + id, 192]);
+		else assert.equal(draw()[0], 'boss');
+		frame(game, 11.01);
+		assert.equal(draw()[0], 'boss');
+	}
+});
+
+test('stacked hits clear the four gestures without moving distant hits or dimming the numbers', () => {
+	const { game, sprites, renderer } = scene();
+	renderer.ecount = { [boss]: 1 };
+	renderer.ex = { [boss]: [10] };
+	renderer.ey = { [boss]: [20] };
+	game.numbers = [{ x: 10, y: 10, t: 0, v: 51 }, { x: 90, y: 10, t: 0, v: 20 },
+		{ x: 10, y: 50, t: 0.23, v: 26 }, { x: 12, y: 10, t: 0, v: 80, crit: true, mine: true }];
+	function hits() {
+		const rows = [];
+		renderer.drawEffects({
+			save() {}, restore() {}, translate(x, y) { this.y = y; }, scale() {}, strokeText() {},
+			fillText(value, x, y) { rows.push([this.y ?? y, this.globalAlpha]); },
+		}, game);
+		return rows;
+	}
+	const normal = hits();
+	for (const [tm, fx] of [[10, [['lcue', 'bow', 10, 20], bow]], [12, [lane]],
+		[14, [['lopen', 10, 20, 2.4, 260, 1.2]]], [15.2, [slap, ['lcue', 'slap', 10, 20]]]]) {
+		snapshot(game, tm, fx);
+		game.rings.length = 0;
+		const [hit, outside, low, crit] = hits();
+		assert.ok(hit[0] <= -42 && low[0] <= -42 && crit[0] <= -42);
+		assert.deepEqual([hit[1], crit[1]], [0.35, 0.35]);
+		assert.deepEqual(outside, normal[1]);
+	}
+	sprites.delete('lord_slap');
+	assert.deepEqual(hits(), normal);
+});
+
+test('returning to a hidden tab keeps the remaining warning and its pose together', () => {
+	const { game, draw } = scene();
+	for (let i = 0; i <= 9; i++) game.onSnapshot({ tm: 10 + i / 10, fx: i ? [] : [['lcue', 'bow', 10, 20], bow] });
+	frame(game, 10.9);
+	assert.equal(game.lordCones.length, 1);
+	assert.deepEqual(draw().slice(0, 2), ['lord_court2', 576]);
+});
+
+test('tele plus a first snapshot carrying the same lane cannot restart the windup', () => {
+	const { game, draw } = scene();
+	game.onTele({ tm: 10, fx: [[...lane.slice(0, -1), 1.14]] });
+	snapshot(game, 10.06, [['lcue', 'steps', 10, 20], lane]);
+	assert.equal(game.lordPoses.length, 1);
+	frame(game, 10.12);
+	assert.deepEqual(draw().slice(0, 2), ['lord_steps4', 192]);
+	frame(game, 11.15);
+	assert.equal(draw()[0], 'boss');
+});
+
+test('a lone late cone can be the double even at the Lord’s coordinates', () => {
+	const { game, draw } = scene();
+	game.onTele({ tm: 10, fx: [[...bow.slice(0, -1), 0.4]] });
+	game.onSnapshot({ tm: 10, p: [[1, 10, 20, 100, 100, 1, 0, 10, 0]],
+		e: [21, boss, 10, 20, 90, 0], fin: [2, 30, 0, 0, 440, 440, 2, 0, 0] });
+	frame(game, 10);
+	assert.equal(game.lordCones.length, 1);
+	assert.equal(draw()[0], 'boss');
+});
+
+test('phase, death and leaving the run discard pending gestures', () => {
+	for (const end of [['finph', 3, 1.4, 10, 20], ['lorddie', 1, 10, 20]]) {
+		const { game, draw } = scene();
+		snapshot(game, 10, [['lopen', 10, 20, 2.4, 260, 1.2]], 1.2, 260);
+		snapshot(game, 10.1, [end]);
+		assert.equal(draw()[0], 'boss');
+	}
+	const { game, draw } = scene();
+	game.onSnapshot({ tm: 10, fx: [['lcue', 'bow', 10, 20], bow] });
+	game.stop();
+	frame(game, 10);
+	assert.equal(draw()[0], 'boss');
 });
