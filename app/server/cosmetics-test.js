@@ -97,7 +97,7 @@ test('комната показывает облик в лобби, меняет
 	room.handle(1, { t: 'cos', id: 'dawn' });
 	assert.equal(room.members.get(1).cos, 'keeper', 'no change during a run');
 	assert.equal(sent.length, 0);
-	assert.equal(PROTO, 46); // #42 rescue state and effects
+	assert.equal(PROTO, 47); // #42 guard telegraph
 	assert.equal(typeof GAME_VERSION, 'string');
 });
 

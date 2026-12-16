@@ -210,6 +210,8 @@ export class Renderer {
 		this.trapHint = null;
 		const view = game.view;
 		const inGame = game.running && view.b;
+		if (this.guard && (!game.guard || !inGame)) this.guardButtons?.forEach(b => b.classList.remove('over-guard'));
+		this.guard = inGame ? game.guard : null;
 		this.game = game;
 		// Simplified effects (Issue #11): no shake, flashes, glow blur, trails or lightning halos, fewer particles.
 		// Warnings, enemy shots and everything else needed to dodge stay as they are.
@@ -277,6 +279,7 @@ export class Renderer {
 			this.drawEnemies(ctx, view, now);
 			this.drawWires(ctx, view.b, now, game); // Растяжка (#148): threads over the crowd, so the cut is visible
 			this.drawPoles(ctx, game, now); // #231 «Громовые вешки»: rods and arcs over the crowd
+			if (this.guard) this.drawGuards(ctx, this.guard);
 			this.drawWarnEdges(ctx, game, now);
 			this.drawPlayers(ctx, game, now);
 			this.drawWaltzHeroes(ctx, game, now);
@@ -1555,7 +1558,7 @@ export class Renderer {
 		}
 		const s = enemyArt(this.sprites, ENEMY_TYPES[ty]);
 		if (s) {
-			const f = (st & ST.windup) && s.attack ? attackFrame(s, now) : (st & (ST.frozen | ST.root)) ? 0 : walkFrame(s, now, id);
+			const f = this.guard && ty === BOSS_T ? 0 : (st & ST.windup) && s.attack ? attackFrame(s, now) : (st & (ST.frozen | ST.root)) ? 0 : walkFrame(s, now, id);
 			return blit(ctx, s, f, x, y + r * 0.85, ART * r / (s.body || r), dx < -0.3);
 		}
 		switch (def.bk) {
@@ -2434,10 +2437,60 @@ export class Renderer {
 		ctx.stroke();
 	}
 
+	// The whole capsule is dangerous at once. The closing shields never
+	// shorten it, even if the sheet has not arrived yet.
+	drawGuardWarning(ctx, { ax, ay, bx, by, r, tick }, edges) {
+		const angle = Math.atan2(by - ay, bx - ax), normal = angle + Math.PI / 2;
+		ctx.beginPath();
+		ctx.arc(ax, ay, r, normal, normal + Math.PI);
+		ctx.arc(bx, by, r, normal + Math.PI, normal + TAU);
+		ctx.closePath();
+		if (!edges) {
+			ctx.fillStyle = 'rgba(255,60,55,' + (0.18 + 0.25 * tick / 36) + ')';
+			ctx.fill();
+			return;
+		}
+		ctx.strokeStyle = '#290d18';
+		ctx.lineWidth = 6;
+		ctx.stroke();
+		ctx.strokeStyle = tick < 30 ? '#ff7770' : '#ffded1';
+		ctx.lineWidth = 3;
+		ctx.stroke();
+	}
+
+	drawGuards(ctx, { ax, ay, bx, by, tick }) {
+		const s = this.sprites?.get('lord_guard');
+		if (!s || tick >= 45) return;
+		const frame = tick < 5 ? 0 : tick < 20 ? 1 : tick < 30 ? 2 : tick < 36 ? 3 : tick < 41 ? 4 : 5;
+		const x = (ax + bx) / 2, y = (ay + by) / 2;
+		const leftA = ax < bx || (ax === bx && ay < by);
+		const t = Math.min(1, Math.max(0, (tick - 29) / 6));
+		// 2 art pixels per world unit. Register [48,48] on the axis, feet at [48,90].
+		const dx = (x - (leftA ? ax : bx)) * (1 - t) + (tick < 36 ? 30 : 20) * t;
+		const dy = (y - (leftA ? ay : by)) * (1 - t);
+		// On narrow screens an end can sit behind the audio controls or team marks.
+		// Only fade the backdrop. Keep both hit targets, symbols and focus rings fixed.
+		if (typeof document !== 'undefined') {
+			this.guardButtons ??= document.querySelectorAll('#snd .snd-btn, #hud-marks .hud-mark');
+			for (const b of this.guardButtons) {
+				const box = b.getBoundingClientRect(), margin = 24 * this.zoom;
+				const overlaps = sign => {
+					const px = (this.ox + (x + sign * dx) * this.k) / this.dpr;
+					const py = (this.oy + (y + sign * dy) * this.k) / this.dpr;
+					return px + margin >= box.left && px - margin <= box.right && py + margin >= box.top && py - margin <= box.bottom;
+				};
+				b.classList.toggle('over-guard', overlaps(-1) || overlaps(1));
+			}
+		}
+		blit(ctx, s, frame, x - dx, y - dy + 21, 0.5, false);
+		blit(ctx, s, frame, x + dx, y + dy + 21, 0.5, true);
+	}
+
 	// #208 «Полночный вальс» telegraphs. Under the bodies (edges = false) a tinted area; over them (edges = true) a dark
 	// underline, a bright running edge and the fill of the windup, as drawWarns/drawWarnEdges do for circles and lanes.
 	// Red is «it hits here», the light islands of Midnight are drawn gold in drawFinale.
 	drawWaltz(ctx, game, now, edges) {
+		if (this.guard?.tick < 36) this.drawGuardWarning(ctx, this.guard, edges);
 		const bands = game.lordBands, cones = game.lordCones, whirls = game.lordWhirls, darks = game.lordDarks;
 		if (!bands?.length && !cones?.length && !whirls?.length && !darks?.length) return;
 		if (!edges) {
@@ -4153,11 +4206,14 @@ export class Renderer {
 			// Keep the normal height. Leave the halo point clear, with the name beside it.
 			const ny = sprite && !down ? y - 40 : y - 34;
 			let nx = x;
-			if (sprite && meta.hat) {
+			const g = this.guard;
+			const overGuard = g && g.tick < 30 && ((Math.abs(ny - g.ay) < 24 && Math.abs(x - g.ax) < 24)
+				|| (Math.abs(ny - g.by) < 24 && Math.abs(x - g.bx) < 24));
+			if (sprite && meta.hat || overGuard) {
 				const roomLeft = x - this.camX + this.w / (2 * this.zoom);
 				const left = roomLeft > ctx.measureText(meta.name).width + 20;
 				ctx.textAlign = left ? 'right' : 'left';
-				nx += left ? -18 : 18;
+				nx += (left ? -1 : 1) * (overGuard ? 24 : 18);
 			}
 			ctx.strokeText(meta.name, nx, ny);
 			ctx.fillStyle = me ? '#ffffff' : meta.color;

@@ -260,8 +260,8 @@ function protoOf(url) {
 
 function attach(s, conn, proto) {
 	const p = hub.players.get(s.pid);
-	if (proto !== PROTO && p?.room?.isHorde) {
-		// An incompatible reconnect must not take over a compatible session or receive Horde state.
+	if (proto !== PROTO && (p?.room?.isHorde || p?.room?.requiresGuardProtocol())) {
+		// An incompatible reconnect must not take over a compatible session or receive unsupported battle state.
 		conn.send(JSON.stringify({ t: 'welcome', v: PROTO, pid: s.pid, name: p.name, room: p.room.code }), false);
 		conn.send(JSON.stringify({ t: 'err', msg: 'Игра обновилась — обновите страницу (F5), чтобы играть дальше' }), false);
 		conn.close();

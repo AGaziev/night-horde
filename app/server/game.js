@@ -1,3 +1,4 @@
+import { prepareGuards, trackGuards, guardRow } from './waltz-guards.js';
 import { initSwarm, tagSwarmEnemy, killedSwarmEnemy, resolveSwarm, swarmSnapshot, swarmResultSnapshot } from './daily-swarm.js';
 import { dailyFor, dailyInMode } from '../public/shared/daily.js';
 import {
@@ -1079,6 +1080,11 @@ export class Room {
 		if (this.dailySelected && [...this.members.keys()].some(pid => isLegacy(pid))) {
 			if (this.startsAt !== null) this.cancelStart();
 			this.send(this.host, { t: 'err', msg: 'Перед испытанием дня всем игрокам нужно обновить страницу' });
+			return false;
+		}
+		if (!this.isHorde && !this.dailySelected && this.members.size >= 2 && [...this.members.keys()].some(pid => !isCompatible(pid))) {
+			if (this.startsAt !== null) this.cancelStart();
+			this.broadcast({ t: 'err', msg: 'Перед совместным забегом всем игрокам нужно обновить страницу' });
 			return false;
 		}
 		if (!this.prepareDaily()) return false;
@@ -2489,6 +2495,12 @@ export class Room {
 
 	// --- #9: joining a running co-op run ---
 
+	// A solo return is safe unless a partner left during an announced strike.
+	// Count members, including late arrivals still choosing their upgrades.
+	requiresGuardProtocol() {
+		return this.state === 'play' && !this.daily && !!this.finPlan && (this.members.size >= 2 || !!this.fin?.guards);
+	}
+
 	// Why `pid` (with portal user `uid`) cannot join this running room now, or null.
 	lateJoinError(pid, uid) {
 		if (this.state === 'over') return 'Забег уже закончился — дождитесь новой игры в лобби';
@@ -2498,6 +2510,7 @@ export class Room {
 		if (this.daily) return 'В испытание дня нельзя войти после старта';
 		if (!isCompatible(pid)) return 'Игра обновилась — обновите страницу (F5), чтобы войти в забег';
 		if (!this.lateJoin) return LATE_JOIN_OFF;
+		if (this.finPlan && [...this.members.keys()].some(id => !isCompatible(id))) return 'Перед совместным забегом всем игрокам нужно обновить страницу';
 		if (this.members.size >= this.maxMembers) return 'Комната заполнена';
 		if (this.departed.has(lateKey(pid, uid))) return 'В этот забег вернуться нельзя';
 		if (uid != null && [...this.members.values()].some((m) => m.uid != null && String(m.uid) === String(uid))) return 'Вы уже участвуете в этом забеге';
@@ -2763,7 +2776,7 @@ export class Room {
 			this.finish(true, 1, this.isHorde ? 'time' : null);
 			return;
 		}
-		if (this.tickNo % SNAPSHOT_EVERY === 0) this.snapshot();
+		if (this.tickNo % SNAPSHOT_EVERY === 0 || this.fin?.guards?.id === this.tickNo) this.snapshot();
 		this.updateFrozen();
 	}
 
@@ -3036,6 +3049,7 @@ export class Room {
 	// #42: the Lord roars into the next phase: stands immune for phaseHold s; the third phase is the rage.
 	lordPhase(lord, to) {
 		const f = this.fin;
+		this.cancelGuards('phase');
 		f.phase = to;
 		f.shown = 0;
 		lord.ep = (lord.ep ?? 0) + 1; // delayed parts of the old phase (a slap, a stun's end) are void
@@ -3583,6 +3597,11 @@ export class Room {
 		if (grp?.length && this.waltzAlive().length >= 2 && e.atkI % 2 === (f.phase === 3 ? 0 : 1) && next[0][0] !== 'midnight') next = [...grp, ...next];
 		if (this.lastWaltzDue(e, next)) return this.startCombo(e, FINALE.waltz.last.beats, true);
 		if (f.phase === 3 && !f.midnight) return this.startCombo(e, next); // the rage opens with Midnight
+		if (f.phase === 2 && e.atkI === 0 && !this.daily && !this.isHorde && this.heroes.size >= 2
+			&& this.heroes.size <= 8 && MODES[this.mode]?.seconds === this.runLength) {
+			f.guards = prepareGuards(this, e, this.waltzAlive());
+			if (f.guards) next = [['guards'], next[1]];
+		}
 		e.atkI++;
 		return this.startCombo(e, next);
 	}
@@ -3636,6 +3655,14 @@ export class Room {
 		const at = now + A.warn, x = e.x, y = e.y;
 		this.fx.push(['lcue', kind, Math.round(x), Math.round(y)]); // its own sound at the windup (the client's audio)
 		switch (kind) {
+			case 'guards': {
+				const g = f.guards;
+				this.waltzHit(at, kind, 'boss:guards', A.pct, alive.filter(g.test), g.test, () => {
+					this.fx.push(['lcue', 'shut', Math.round(x), Math.round(y)]);
+					this.waltzBeat(e, kind);
+				}, { guards: g.log });
+				return at;
+			}
 			case 'ebb': {
 				this.finFx(['warn', Math.round(x), Math.round(y), A.r, round3(A.warn)]);
 				const dbl = this.lordDouble(e, kind, at, alive);
@@ -3643,6 +3670,7 @@ export class Room {
 				return dbl || at;
 			}
 			case 'flood': {
+				f.guards = null;
 				this.finFx(['lring', Math.round(x), Math.round(y), A.r0, A.r1, round3(A.warn)]);
 				const inner = Math.max(0, A.r0 - PLAYER_RADIUS);
 				this.waltzHit(at, kind, 'boss:flood', A.pct, alive, (h) => {
@@ -3739,9 +3767,22 @@ export class Room {
 		return pct * h.maxHp * this.finDmg;
 	}
 
+	cancelGuards(reason) {
+		const f = this.fin;
+		if (!f?.guards) return;
+		f.guards.log.cancel = reason;
+		f.hits = f.hits.filter(p => !p.guards);
+		f.guards = null;
+	}
+
 	// Lands the due pending hits and bites the heroes standing in the darkness pools; runs every tick of the fight.
 	updateWaltz(dt) {
 		const f = this.fin, now = this.time;
+		if (f.guards) {
+			const l = f.lord;
+			if (!this.lordLive(l, f.guards.ep) || f.phase !== 2 || l.bs !== 'wind' || !l.combo) this.cancelGuards('interrupted');
+			else if (l.beat === 0) trackGuards(this, f.guards);
+		}
 		if (f.hits.length) {
 			const due = [];
 			f.hits = f.hits.filter((p) => (p.t <= now + 1e-9 ? (due.push(p), false) : true));
@@ -3749,11 +3790,24 @@ export class Room {
 				for (const h of this.heroes.values()) {
 					if (h.st !== 0) continue;
 					if (!p.test(h)) {
-						if (p.exposed?.includes(h) && !h.offline) this.dawnMark(h); // #208: a clean step out of his way
+						if (p.exposed?.includes(h) && !h.offline) {
+							this.dawnMark(h);
+							p.guards?.marks.push(h.pid);
+						}
 						continue;
 					}
-					if (h.iframes > 0) continue;
+					p.guards?.hits.push(h.pid);
+					if (h.iframes > 0) {
+						p.guards?.blocks.push(h.pid);
+						continue;
+					}
+					const before = h.taken;
 					this.hurtPlayer(h, this.waltzDmg(h, p.pctOf ? p.pctOf(h) : p.pct), p.from);
+					if (p.guards) {
+						if (h.taken === before) p.guards.blocks.push(h.pid);
+						else p.guards.hp.push([h.pid, h.taken - before]);
+						if (h.st !== 0) p.guards.downs.push(h.pid);
+					}
 					if (h.st === 0) p.onHit?.(h);
 				}
 				p.then?.();
@@ -4989,6 +5043,7 @@ export class Room {
 				// The finale Lord leaves no chest: the run ends at the end of this tick (step()).
 				this.runLog?.bossKilled(this, e);
 				this.bossKills++;
+				this.cancelGuards('death');
 				this.fin.killed = { pid: h?.pid ?? null, name: h?.name ?? null, t: this.time };
 				this.fx.push(['lorddie', h?.pid ?? 0, Math.round(e.x), Math.round(e.y)]);
 			} else if (!this.bosses.some((o) => o.group === e.group)) {
@@ -7867,6 +7922,7 @@ export class Room {
 
 	finish(win, grade = win ? 1 : 0, reason = null) {
 		if (this.state === 'over') return;
+		this.cancelGuards('finish');
 		this.grade = grade;
 		this.resultReason = this.isHorde ? reason ?? (win ? 'time' : 'wipe') : null;
 		this.snapshot();
@@ -8022,6 +8078,8 @@ export class Room {
 			msg.fin = [this.finPhase(), Math.max(0, Math.round(((f.lord ? this.runLength : this.finPlan.lord) - this.time) * 10) / 10), f.cx, f.cy, Math.round(f.r), f.r1,
 				f.phase, Math.round(open * 10) / 10, open > 0 ? L.bonusR : 0];
 			// #208 wave 2: the caught — [pid, x, y, changes done, needed, seconds to rust]; «Рассветная метка» — [pid, stacks, s].
+			const gd = guardRow(this);
+			if (gd) msg.gd = gd;
 			const rs = this.rescueSnapshot();
 			if (rs) msg.rs = rs;
 			const caught = [], dawn = [];

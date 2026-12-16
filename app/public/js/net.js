@@ -287,7 +287,7 @@ export class Net {
 		}
 		let fx = [];
 		try { fx = this.snapDec.events(msg); } catch { /* unreadable: skip */ }
-		this.emit('s', { t: 's', gap: true, tm: msg.tm, fx });
+		this.emit('s', { t: 's', gap: true, tm: msg.tm, gd: msg.gd, fx });
 	}
 
 	// The server speaks another protocol: this page is outdated. Reload once a minute at most.

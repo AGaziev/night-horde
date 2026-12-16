@@ -1107,6 +1107,7 @@ input[type="text"]:focus { border-color: var(--accent); }
 	touch-action: manipulation; -webkit-tap-highlight-color: transparent;
 }
 .snd-btn:hover { background: rgba(40, 44, 66, 0.85); }
+.hud-mark.over-guard, .snd-btn.over-guard { background: transparent; }
 .snd-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .snd-btn.off { color: var(--muted); }
 .snd-more { height: 22px; font-size: 14px; }
