@@ -1068,7 +1068,14 @@ ui.onHero = (id) => {
 $('lobby-ready').addEventListener('click', () => {
 	ui.requestedReady = net.connected && !state.myReady;
 });
-net.on('err', () => ui.clearHeroRequests());
+net.on('err', ({ msg }) => {
+	// The protocol has no request ID. Only the two refusals from Room.handle('hero')
+	// cancel the pending pick. A role error can arrive before either lobby confirmation.
+	const hero = HEROES[ui.requestedHero];
+	if (hero && (msg === 'Этот герой ещё не открыт' || msg?.startsWith(`${hero.name} уже в отряде: его взял `))) {
+		ui.requestedHero = null;
+	}
+});
 net.on('status', ({ connected }) => { if (!connected) ui.clearHeroRequests(); });
 $('lobby-hero-change').addEventListener('click', () => ui.setHeroRowOpen(true, true));
 // Check overlays before their own Escape handlers dismiss them.

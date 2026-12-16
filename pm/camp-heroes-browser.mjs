@@ -30,6 +30,13 @@ async function reopen(page, id, key) {
 	await selected(page, id);
 }
 
+// Run after the button's send handler, before the next room snapshot can arrive.
+async function denyUnrelatedRoleOnClick(button) {
+	await button.evaluate(el => el.addEventListener('click', () => {
+		window.__nh.net.emit('err', { t: 'err', msg: 'Место полководца уже занято' });
+	}, { once: true }));
+}
+
 async function reconnect(page) {
 	await page.evaluate(() => new Promise(resolve => {
 		const { net } = window.__nh;
@@ -138,7 +145,11 @@ try {
 	await guest.waitForFunction(() => window.pickError?.includes('уже в отряде'));
 	assert.ok(await grid(guest).isVisible());
 	await selected(guest, 'witch');
+	// The rejected pick must no longer prevent accepting the current hero.
+	await card(guest, 'witch').press('Enter');
+	await reopen(guest, 'witch');
 	await reopen(host, 'alchemist');
+	await denyUnrelatedRoleOnClick(card(host, 'knight'));
 	await card(host, 'knight').click();
 	await host.waitForFunction(() => window.__nh.state.hero === 'knight');
 	await reopen(host, 'knight');
@@ -157,7 +168,10 @@ try {
 	await witch.press('Escape');
 	assert.match(await host.innerText('#lobby-hero-summary'), /Страж/);
 	assert.deepEqual(await host.evaluate(() => window.choices), ['hero', 'hero', 'hero', 'hero']);
+	await denyUnrelatedRoleOnClick(guest.locator('#lobby-ready'));
 	await guest.click('#lobby-ready');
+	await guest.waitForFunction(() => window.__nh.state.myReady);
+	await reopen(guest, 'witch');
 	await host.waitForFunction(() => window.__nh.ui.heroTakenBy('witch')?.ready);
 	await reopen(host, 'knight');
 	await witch.focus();
