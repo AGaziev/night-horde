@@ -76,6 +76,29 @@ try {
 	assert.equal(await plate.isVisible(), true);
 	assert.equal(await plate.innerText(), original);
 	assert.match(await plate.locator('.camp-name').evaluate(n => getComputedStyle(n, '::before').content), /✓/);
+	// The two upper notes share a narrow gap between the outer seats. Try the widest hero at both ends.
+	for (const edge of [0, 3]) {
+		await page.evaluate(({ edge, text }) => {
+			const { net, state } = window.__nh;
+			const lobby = structuredClone(state.lobby);
+			lobby.code = 'ARC' + edge;
+			const knight = lobby.players.find(p => p.hero === 'knight');
+			const outer = lobby.players.find(p => p.seat === edge);
+			[outer.seat, knight.seat] = [knight.seat, outer.seat];
+			net.emit('lobby', lobby);
+			for (const id of [1, 2]) {
+				const { pid, name } = lobby.players.find(p => p.seat === id);
+				net.emit('chat', { t: 'chat', code: lobby.code, m: { id, pid, name, text } });
+			}
+		}, { edge, text });
+		await page.locator('.camp-note').nth(1).waitFor({ state: 'visible' });
+		const gaps = await page.evaluate(() => {
+			const rect = (seat, selector) => document.querySelector(`[data-camp-seat="${seat}"] ${selector}`).getBoundingClientRect();
+			const a = rect(1, '.camp-note'), b = rect(2, '.camp-note');
+			return [a.left - rect(0, '.camp-hero').right, b.left - a.right, rect(3, '.camp-hero').left - b.right];
+		});
+		assert.ok(gaps.every(gap => gap > 0), `Upper replies overlap at edge ${edge}, gaps ${gaps}`);
+	}
 	console.log('Camp name plates, shop icons, all titles and ready checks during and after a reply OK');
 } finally {
 	await browser.close();

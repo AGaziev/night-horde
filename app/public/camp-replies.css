@@ -2,7 +2,7 @@
 @media (min-width: 1280px) and (min-height: 720px) {
 	#screen-lobby.camp .camp-seat:has(> .camp-note) .camp-plate { visibility: hidden; }
 	#screen-lobby.camp .camp-seat > .camp-note {
-		left: var(--gx);
+		left: calc(var(--gx) + var(--note-offset, 0px));
 		top: 136px;
 		transform: translateX(-50%);
 		width: 184px;
@@ -15,11 +15,15 @@
 		text-align: center;
 		pointer-events: none;
 	}
+	/* Keep 4px beside even the 100px knight at either end of the upper arc. Point to the original centre. */
+	#screen-lobby.camp .camp-note:is([data-seat="1"], [data-seat="2"]) {
+		--note-offset: calc(6px * var(--face));
+	}
 	#screen-lobby.camp .camp-note::before {
 		content: '';
 		position: absolute;
 		bottom: 100%;
-		left: calc(50% - 5px);
+		left: calc(50% - 5px - var(--note-offset, 0px));
 		border: 5px solid transparent;
 		border-bottom-color: var(--wood-edge);
 	}
