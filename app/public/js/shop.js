@@ -400,15 +400,43 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		return id;
 	};
 	const today = () => utcDay(now());
+	// v75 copies receipt objects verbatim even when it strips paid and vowRev.
+	// Keep the commit witness in that part of nh.og, alongside the actual payout.
+	const pendingKey = 'nh.ogPending';
+	const mirrors = ['nh.ogCompat', 'nh.ogDly', 'nh.ogBud', 'nh.ogRun'];
+	function pendingPayment(raw) {
+		const tx = JSON.parse(store.get(pendingKey) || 'null');
+		if (!tx || tx.gid !== store.get('nh.gid')) return null;
+		if (raw.receipts?.some(r => r?.payment === tx.runId)) return null;
+		return tx;
+	}
+
+	// Only the wallet writer repairs an interrupted update. Repeating the repair
+	// after another interruption is safe because the intent is cleared last.
+	function repairPayment() {
+		if (!store.get(pendingKey)) return true;
+		try {
+			const tx = pendingPayment(JSON.parse(store.get('nh.og') || '{}'));
+			if (tx) {
+				for (const key of mirrors) {
+					if (store.set(key, tx.before[key] ?? '') === false) return false;
+				}
+			}
+			return store.set(pendingKey, '') !== false;
+		} catch { return false; }
+	}
+
 	const readGuest = () => {
 		try {
 			const text = store.get('nh.og');
 			const raw = JSON.parse(text || '{}') || {};
 			const items = collection(raw);
+			const pending = pendingPayment(raw);
+			const marker = key => pending ? pending.before[key] : store.get(key);
 			// A tab left open on v75 rewrites only the fields it knows. Never restore
 			// balances, wear, inventory or a cleared vow from the compatibility copy.
 			const legacy = text && !Object.hasOwn(raw, 'vowRev');
-			const extra = legacy ? JSON.parse(store.get('nh.ogCompat') || 'null') : null;
+			const extra = legacy ? JSON.parse(marker('nh.ogCompat') || 'null') : null;
 			const meta = extra?.gid && extra.gid === store.get('nh.gid') ? extra : raw;
 			const jr = sanitizeJournal(raw.jr);
 			if (meta !== raw && Array.isArray(meta.hits)) {
@@ -417,13 +445,13 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 					if (row.facet && meta.hits.includes(row.id + ':' + row.facet)) row.fulfilled = true;
 				}
 			}
-			const oldDay = store.get('nh.ogDly');
+			const oldDay = marker('nh.ogDly');
 			return {
 				og: Math.max(0, Math.floor(+raw.og || 0)), ...items, ...vowFields(items, meta),
 				paid: Array.isArray(meta.paid) ? meta.paid.slice(-32) : [],
 				checkedId: typeof meta.checkedId === 'string' ? meta.checkedId : null,
 				dailyPaid: oldDay === today() ? oldDay : meta.dailyPaid ?? oldDay,
-				receipts: Array.isArray(raw.receipts) ? raw.receipts.slice(-24) : [],
+				receipts: Array.isArray(raw.receipts) ? raw.receipts.slice(-24).filter(r => r?.id) : [],
 				reserve: raw.reserve?.id || raw.reserve?.until > now() ? raw.reserve : null,
 				cases: Math.max(0, Math.min(999, Math.floor(+raw.cases || 0))), pity: sanitizePity(raw.pity), jr,
 				ogDay: sanitizeOgDay(raw.ogDay), ...sanitizeBudState(raw),
@@ -452,8 +480,18 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		};
 		try {
 			const { vow, vowRev, checkedId, paid, dailyPaid } = w;
+			const gid = guestId();
+			let wallet = w;
+			if (payout?.runId) {
+				const before = Object.fromEntries(mirrors.map(key => [key, store.get(key)]));
+				mirror(pendingKey, JSON.stringify({ gid, runId: payout.runId, before }));
+				const receipts = [...w.receipts];
+				const last = Math.max(0, receipts.length - 1);
+				receipts[last] = { ...receipts[last], payment: payout.runId };
+				wallet = { ...w, receipts };
+			}
 			const hits = w.jr.filter(row => row.fulfilled).map(row => row.id + ':' + row.facet);
-			mirror('nh.ogCompat', JSON.stringify({ gid: guestId(), vow, vowRev, checkedId, paid, dailyPaid, hits }));
+			mirror('nh.ogCompat', JSON.stringify({ gid, vow, vowRev, checkedId, paid, dailyPaid, hits }));
 			if (payout) {
 				if (payout.daily) mirror('nh.ogDly', dailyPaid);
 				if (payout.runId) {
@@ -461,12 +499,20 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 					mirror('nh.ogRun', payout.runId);
 				}
 			}
-			if (store.set('nh.og', JSON.stringify(w)) !== false) return true;
-		} catch { /* quota or unavailable storage */ }
-		for (const [key, before] of undo.reverse()) {
-			try { store.set(key, before ?? ''); } catch { /* storage disabled */ }
+			if (store.set('nh.og', JSON.stringify(wallet)) === false) throw Error('storage');
+		} catch {
+			for (const [key, before] of undo.reverse()) {
+				try {
+					if (store.set(key, before ?? '') === false) break;
+				} catch { break; } // Leave the intent for the next writer.
+			}
+			return false;
 		}
-		return false;
+		// Once nh.og is committed, even failed cleanup cannot undo this payment.
+		if (payout?.runId) {
+			try { store.set(pendingKey, ''); } catch { /* repaired on the next write */ }
+		}
+		return true;
 	}
 	// The receipt survives the session. Normally got settles it after the reveal.
 	// If that packet never arrives, recover the same result on this page or the next visit.
@@ -496,6 +542,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 	function editGuest(edit, done, failed = () => toast('Не сохранено. Повторите попытку', 'info')) {
 		const commit = () => {
 			if (!localWallet()) return failed();
+			if (!repairPayment()) return failed('storage');
 			const w = readGuest();
 			if (w.unreadable) return failed('storage');
 			const recovered = recover(w);

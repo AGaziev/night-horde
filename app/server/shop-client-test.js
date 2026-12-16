@@ -657,14 +657,14 @@ test('#428 К7. Запись v75, «Надеть» и повтор одних и
 test('#428 К7. Сбой записи не оставляет ложную квитанцию v75, повтор оплачивает один раз', async () => {
 	const { setupShop } = await load();
 	const store = memStore({ 'nh.og': JSON.stringify({ own: ['s_owl'] }), 'nh.ogRun': 'before',
-		'nh.ogBud': 'null', 'nh.ogDly': '2026-12-13' });
+		'nh.ogBud': 'null', 'nh.ogDly': '2026-12-13', 'nh.ogPending': '' });
 	const tab = () => setupShop({ net: { send() {} }, store, doc: setupDom().doc, win, timers: fakeTimers(), now: () => MON });
 	const vow = { id: 's_owl', facet: 'dawn' };
 	tab().setVow(vow);
 	const msg = { runId: 'after', daily: true, stats: [{ pid: 7, og: { n: 9, lines: [] }, bf: huge }] };
 	const saved = new Map(store.m);
 	const set = store.set;
-	for (const fail of ['nh.ogCompat', 'nh.ogDly', 'nh.ogBud', 'nh.ogRun', 'nh.og']) {
+	for (const fail of ['nh.ogPending', 'nh.ogCompat', 'nh.ogDly', 'nh.ogBud', 'nh.ogRun', 'nh.og']) {
 		store.set = (key, value) => key === fail ? false : set(key, value);
 		assert.equal(tab().over(msg, 7).balance, null);
 		assert.deepEqual(store.m, saved);
@@ -677,4 +677,49 @@ test('#428 К7. Сбой записи не оставляет ложную кв�
 	assert.deepEqual(tab().wallet().paid.map(p => p.runId), ['before','after']);
 	assert.equal(tab().over({ ...msg, runId: 'before', daily: false }, 7).balance, 9);
 	assert.deepEqual(tab().wallet().vow, vow);
+});
+
+test('#428 К7. Остановка без отката после каждой записи и повтор в новой вкладке', async () => {
+	const { setupShop } = await load();
+	const vow = { id: 's_owl', facet: 'dawn' };
+	const msg = { runId: 'interrupted', stats: [{ pid: 7, og: { n: 11, lines: [] }, bf: huge }] };
+	const tab = store => setupShop({ net: { send() {} }, store, doc: setupDom().doc, win, timers: fakeTimers(), now: () => MON });
+	const lost = [];
+	for (const daily of [false, true]) {
+		const over = { ...msg, daily };
+		const store = memStore({ 'nh.og': JSON.stringify({ own: ['s_owl'], og: 7, cases: 1 }), 'nh.ogRun': 'prior', 'nh.ogBud': 'null' });
+		tab(store).setVow(vow);
+		const cuts = [['start', new Map(store.m)]];
+		const set = store.set;
+		// Freeze each durable prefix. No exception handler or rollback can touch the frozen copy.
+		store.set = (key, value) => {
+			set(key, value);
+			cuts.push([key, new Map(store.m)]);
+			return true;
+		};
+		tab(store).over(over, 7);
+		assert.ok(cuts.some(([key]) => key === 'nh.ogRun'));
+		assert.ok(cuts.some(([key]) => key === 'nh.og'));
+		for (const [cut, saved] of cuts) {
+			for (const legacy of [false, true]) {
+				const next = memStore(Object.fromEntries(saved));
+				if (legacy) {
+					const w = JSON.parse(next.get('nh.og'));
+					for (const k of ['vow','vowRev','paid','dailyPaid','checkedId']) delete w[k];
+					w.wear.sign = 's_owl';
+					next.set('nh.og', JSON.stringify(w));
+				}
+				tab(next).over(over, 7);
+				tab(next).over(over, 7);
+				const w = tab(next).wallet();
+				if (w.og !== 18 || w.cases !== 2 || w.paid.filter(p => p.runId === msg.runId).length !== 1) {
+					lost.push({ daily, cut, legacy, balance: w.og, cases: w.cases });
+				}
+				assert.deepEqual(w.vow, vow);
+				assert.equal(w.vowRev, 1);
+				if (legacy) assert.equal(w.wear.sign, 's_owl');
+			}
+		}
+	}
+	assert.deepEqual(lost, []);
 });
