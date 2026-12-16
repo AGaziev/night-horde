@@ -99,8 +99,8 @@ const html = read('../public/index.html'), ui = read('../public/js/ui.js'), css 
 assert.ok(html.indexOf('id="hud-evo"') > html.indexOf('id="hud-weapons"') && html.indexOf('id="hud-evo"') < html.indexOf('id="hud-embers"'), '#hud-evo in the left column under the slots');
 assert.match(ui, /ev\.def\.id === 'fog' \? `Враг погиб в\sкруге → опыт\s×\$\{ev\.def\.xpMul\}`/, 'fog pill: what the fog gives, from xpMul');
 assert.match(ui, /el\('span', 'hud-event-why', evWhy\)/);
-assert.match(ui, /`★ «\$\{evos\[0\]\.name\}»: \$\{evos\[0\]\.hud\}`/, 'one evolution: name and what it does');
-assert.match(ui, /`★ Эволюции: \$\{evos\.map/, 'several: their names');
+assert.ok(ui.includes('evos.length === 1 ? ` «${E.name}»: ${E.hud}` : ` «${E.name}»`'), 'one evolution: effect, several: names');
+assert.ok(ui.includes("evos.length > 1 ? '★ Эволюции: '") && ui.includes("inlineIcon('evo', id, E.icon)"), 'star and evolution pictures');
 assert.match(ui, /\$\('hud-evo'\)\.hidden = true;/, 'reset hides the line');
 assert.match(css, /\.hud-event-name, \.hud-event-why \{ display: block; \}/);
 // During a co-op offer the panel paints above the warning. Keep its text in the free strip.

@@ -1,6 +1,14 @@
 import { WEAPONS, ITEM_ATTACKS, partDef, DUOS, DUO_BY_PAIR, duoKey, forgeRecipe, AFFINITY, affinityOf, DUO_MIN_LEVEL, FORGE_MIN_LEVEL } from '/shared/content.js';
 import { CONFLUENCES } from '/shared/confluences.js';
 
+import { atlasIcon } from './ui.js';
+
+function resultLine(kind, id, def, suffix = '') {
+  const line=node('p');
+  line.append(atlasIcon(node('span',def.icon,'px-inline'),kind,id),' '+def.name+suffix);
+  return line;
+}
+
 const codes = {vise:'Т',crossfire:'П',soak:'ПР',recoil:'О',drag:'В',aim:'Н'};
 // #151: Камертон and Теневой якорь are items now; they stay in the matrix as duo catalysts.
 const nameOf = (id) => partDef(id).name + (WEAPONS[id] ? '' : ' (предмет)');
@@ -17,9 +25,9 @@ export function setupCombinations() {
     summary.textContent=`${nameOf(a)} + ${nameOf(b)}`;
     rules.replaceChildren();
     if(duo){
-      rules.append(node('p',`${duo.icon} ${duo.name}${CONFLUENCES[id]?' · новая связка':''}`),node('p',duo.desc),
+      rules.append(resultLine('duo',id,duo,CONFLUENCES[id]?' · новая связка':''),node('p',duo.desc),
         node('p',ITEM_ATTACKS[a]||ITEM_ATTACKS[b]?`Предмет в поясе — катализатор: оружию нужен ${DUO_MIN_LEVEL}-й уровень, предмет остаётся.`:`Оба оружия ${DUO_MIN_LEVEL}-го уровня или выше. Заменяет обе атаки одной особой атакой, которая объединяет их свойства. Освобождает один слот.`,'muted small'));
-    } else if(affinity) rules.append(node('p',`${affinity.icon} ${affinity.name}`),node('p',affinity.desc),node('p','Сродство работает сразу, оружия остаются раздельными.','muted small'));
+    } else if(affinity) rules.append(resultLine('affinity',affinityOf(a,b),affinity),node('p',affinity.desc),node('p','Сродство работает сразу, оружия остаются раздельными.','muted small'));
     if(forge) rules.append(node('p',`⚒ ${forge.name}: ${forge.desc}`),node('p',`Кузня: оба оружия ${FORGE_MIN_LEVEL}-го уровня или выше. ${nameOf(a)} сохраняется, ${nameOf(b)} поглощается. Один раз за забег на игрока.`,'muted small'));
     for(const entry of buttons)entry.button.setAttribute('aria-pressed',String(entry.a===a&&entry.b===b));
   };

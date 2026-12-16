@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { test } from 'node:test';
-import { WEAPONS, PASSIVES, RELICS } from '../public/shared/content.js';
+import { WEAPONS, PASSIVES, RELICS, DUOS, EVOS, ROLES, AFFINITY, EMBERS } from '../public/shared/content.js';
 import { ICON_ATLAS_FILE, ICON_ORDER, iconCell, iconCellStyle } from '../public/shared/icon-atlas.js';
 
 // Issue #121: the weapon and artifact icons are one pixel atlas (pm/sprite-audit.md §7): a horizontal PNG strip of
@@ -50,18 +50,19 @@ const file = new URL(ICON_ATLAS_FILE.replace('/sprites/', ''), SPRITES);
 const bytes = fs.readFileSync(file);
 const { width, height, px } = decodePng(bytes);
 
-test('the atlas order is the manifest order and covers every weapon, artifact and item once', () => {
+test('the atlas order is the manifest order and covers every definition once', () => {
 	const manifest = JSON.parse(fs.readFileSync(new URL('icons.json', SPRITES), 'utf8'));
 	assert.equal('/sprites/' + manifest.file, ICON_ATLAS_FILE);
 	assert.deepEqual(manifest.cell, [CELL, CELL]);
 	assert.deepEqual(manifest.order, ICON_ORDER, 'shared/icon-atlas.js and sprites/icons.json list the same cells');
-	const items = Object.keys(RELICS).map((id) => 'item:' + id);
-	const want = [...Object.keys(WEAPONS).map((id) => 'weapon:' + id), ...Object.keys(PASSIVES).map((id) => 'passive:' + id), ...items];
-	assert.deepEqual([...ICON_ORDER].sort(), want.sort(), 'one cell per weapon, artifact and item, nothing extra');
+	const groups = { weapon: WEAPONS, passive: PASSIVES, item: RELICS, duo: DUOS, evo: EVOS, role: ROLES, affinity: AFFINITY, ember: EMBERS };
+	const want = Object.entries(groups).flatMap(([kind, defs]) => Object.keys(defs)
+		.filter(id => kind !== 'evo' || !RELICS[id]).map(id => kind + ':' + id));
+	assert.deepEqual([...ICON_ORDER].sort(), want.sort(), 'awakened items reuse their item cells');
 	assert.equal(new Set(ICON_ORDER).size, ICON_ORDER.length);
 	assert.equal(iconCell('weapon', 'traps'), ICON_ORDER.indexOf('weapon:traps'));
-	assert.equal(iconCell('weapon', 'thunderslash'), -1, 'a duo has no cell yet');
-	assert.deepEqual(ICON_ORDER.slice(40), ['item:tuning', 'item:anchor', 'item:smoke', 'item:horn', 'item:cloak', 'item:totem']);
+	assert.equal(iconCell('weapon', 'thunderslash'), -1, 'a duo is not a plain weapon');
+	assert.deepEqual(ICON_ORDER.slice(40, 46), ['item:tuning', 'item:anchor', 'item:smoke', 'item:horn', 'item:cloak', 'item:totem']);
 	assert.equal(iconCell('item', 'ward'), 14, 'Оберег kept its cell');
 	assert.deepEqual(iconCellStyle(0), { backgroundSize: `${ICON_ORDER.length * 100}% 100%`, backgroundPosition: '0% 0' });
 	assert.equal(iconCellStyle(ICON_ORDER.length - 1).backgroundPosition, '100% 0');
@@ -104,4 +105,17 @@ test('#181 keeps the original 40 RGBA cells and ships the generated atlas verbat
 	for (const name of ['icons.png', 'icons.json']) {
 		assert.deepEqual(fs.readFileSync(new URL(name, SPRITES)), fs.readFileSync(new URL('../../sprites/out/' + name, import.meta.url)));
 	}
+});
+
+test('#351 preserves the first 46 cells and the approved 68 pictures in exact order', () => {
+	const digest = data => createHash('sha256').update(data).digest('hex');
+	const base = [], extra = [];
+	for (let y = 0; y < CELL; y++) {
+		const split = (y * width + 46 * CELL) * 4;
+		base.push(px.subarray(y * width * 4, split));
+		extra.push(px.subarray(split, (y + 1) * width * 4));
+	}
+	assert.equal(digest(Buffer.concat(base)), '053c338eeb61feaba79e0688c591c685d657d500ad6567ec3eb1900c8e6af6ae');
+	assert.equal(digest(Buffer.concat(extra)), '9ff70af60c61fa3a3b7b9d1279ab0fba1e8ecef21e30e23d57c383dc760c5d46');
+	assert.equal(digest(ICON_ORDER.slice(46).join('\n')), '87d8e3d53157e49acc274513b0f486fd8115d351b65225ca53c4e9ff664d6601');
 });
