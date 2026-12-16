@@ -1482,6 +1482,7 @@ export class UI {
 		const wear = new Map((Array.isArray(msg.stats) ? msg.stats : []).map((s) => [s.pid, s.wear]));
 		const signs = new Map(stats.map((s) => [s.pid, s.hat]));
 		const shown = renderResults($('over-card'), this.card, me, this.cardColors, {
+			pngButton: $('over-share-png'),
 			wearOf: (pid) => wear.get(pid), wearLine: this.wearLine,
 			signMark: (mark, pid) => this.signMark?.(mark, signs.get(pid)) ?? mark,
 		});

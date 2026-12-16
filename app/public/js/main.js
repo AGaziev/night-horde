@@ -1073,11 +1073,12 @@ $('over-share-text').addEventListener('click', async () => {
 	else ui.toast('Не удалось скопировать');
 });
 $('over-share-png').addEventListener('click', () => {
-	if (!ui.card) return;
-	const canvas = cardImage(ui.card, ui.cardColors ?? new Map());
+	const { card, cardColors } = ui;
+	if (!card) return;
+	const name = `horde-${card.id ?? 'run'}.png`;
+	const canvas = cardImage(card, cardColors ?? new Map());
 	canvas.toBlob(async (blob) => {
 		if (!blob) return void ui.toast('Не удалось нарисовать картинку');
-		const name = `horde-${ui.card.id ?? 'run'}.png`;
 		const file = typeof File === 'function' ? new File([blob], name, { type: 'image/png' }) : null;
 		if (file && navigator.canShare?.({ files: [file] }) && matchMedia('(pointer: coarse)').matches) {
 			try {
