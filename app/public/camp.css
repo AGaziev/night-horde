@@ -108,7 +108,7 @@
 	border-radius: 0;
 	box-shadow: none;
 	/* Centre the original 800px composition. The last plate ends at y=635.
-	   On shorter screens reserve 139px below it for the loan hint, heroes and start controls. */
+	   On shorter screens reserve 139px below it for the heading, loan hint, heroes and start controls. */
 	--stage-y: min(100dvh - 774px, 50dvh - 400px);
 	display: block;
 }
@@ -651,7 +651,18 @@
 	flex-wrap: nowrap;
 }
 
-#screen-lobby.camp #lobby-hero-box { flex: 1 1 520px; min-width: 0; }
+#screen-lobby.camp #lobby-hero-box { position: relative; flex: 1 1 520px; min-width: 0; }
+#screen-lobby.camp .hero-heading {
+	position: absolute;
+	left: 1px;
+	bottom: calc(100% + 6px);
+	display: flex;
+	align-items: baseline;
+	gap: 20px;
+	white-space: nowrap;
+}
+#screen-lobby.camp #lobby-hero-title { margin: 0; color: var(--wax); font: 700 22px/1 var(--camp-font); }
+#screen-lobby.camp #lobby-hero-hint { margin: 0; color: var(--ash); font: 500 18px/1 var(--camp-font); }
 #screen-lobby.camp .hero-grid { display: flex; gap: 0; flex-wrap: wrap; }
 #screen-lobby.camp .hero-slot { position: relative; }
 #screen-lobby.camp .hero-card {
@@ -666,11 +677,28 @@
 	border-radius: 0;
 	background: none;
 	transform: none;
-	color: var(--dim);
+	isolation: isolate;
+	color: var(--paper);
 	font: 700 16px/1 var(--camp-font);
 }
-#screen-lobby.camp .hero-card:hover { background: none; filter: brightness(1.15); }
-#screen-lobby.camp .hero-card.selected { background: none; transform: none; color: var(--wax); }
+#screen-lobby.camp .hero-card::before {
+	content: '';
+	position: absolute;
+	inset: 0 3px;
+	z-index: -1;
+	background: rgba(31, 35, 27, .83);
+	border-bottom: 3px solid #916638;
+}
+#screen-lobby.camp .hero-card[aria-disabled="true"] { color: #c5baa4; }
+#screen-lobby.camp .hero-card[aria-disabled="true"]::before { background: rgba(12, 14, 10, .88); border-bottom-color: #4c473e; }
+#screen-lobby.camp .hero-card[aria-disabled="false"]:not(.selected):hover::before { background: var(--wood); border-bottom-color: var(--wax); }
+#screen-lobby.camp .hero-card.selected::before {
+	background: color-mix(in srgb, var(--seat-color) 28%, var(--night));
+	border-bottom-color: var(--seat-color);
+	outline: 2px solid var(--seat-color);
+	outline-offset: -2px;
+}
+#screen-lobby.camp .hero-card.selected { color: color-mix(in srgb, var(--seat-color) 40%, white); }
 #screen-lobby.camp .hero-card .hero-pic { width: 72px; height: 72px; display: flex; align-items: flex-end; justify-content: center; }
 #screen-lobby.camp .hero-card .portrait, #screen-lobby.camp .hero-card canvas { width: 72px; height: 72px; image-rendering: pixelated; margin: 0; }
 #screen-lobby.camp .hero-card .hero-desc,
@@ -681,35 +709,28 @@
 #screen-lobby.camp .hero-card .hero-cond,
 #screen-lobby.camp .hero-card .hero-loan,
 #screen-lobby.camp .hero-story-btn { display: none; }
-/* One short caption per cell: the hero, or the player who holds it (A-Lobby); never cut, never two lines. */
+/* Keep the hero caption in the second row even when another player holds the hero. */
 #screen-lobby.camp .hero-card .hero-name { display: block; grid-row: 2; font-size: 16px; white-space: nowrap; }
-/* A taken hero keeps its name for the screen reader («Ведьма, Боб»): hidden for the eye only. */
-#screen-lobby.camp .hero-card.taken .hero-name {
-	position: absolute;
-	width: 1px;
-	height: 1px;
-	overflow: hidden;
-	clip-path: inset(50%);
-	white-space: nowrap;
-}
-#screen-lobby.camp .hero-card:not(.selected) .hero-pic { filter: brightness(0.55) saturate(0.6); }
-#screen-lobby.camp .hero-card.locked:not(.loanable) .hero-pic { filter: brightness(0); opacity: 0.7; }
-#screen-lobby.camp .hero-card.locked .hero-lock { top: 2px; right: 6px; font-size: 16px; opacity: 0.8; }
-#screen-lobby.camp .hero-card.taken .hero-pic { opacity: 1; filter: brightness(0.3) saturate(0.4); }
-#screen-lobby.camp .hero-card.loanable { box-shadow: inset 0 -2px 0 var(--wax); }
+#screen-lobby.camp .hero-card.locked .hero-pic { filter: grayscale(1) brightness(.53); opacity: 1; }
+#screen-lobby.camp .hero-card.loanable .hero-pic { filter: none; }
+#screen-lobby.camp .hero-card.taken .hero-pic { opacity: 1; filter: brightness(.8); transform: translateY(13px) scale(.75); }
+#screen-lobby.camp .hero-card .hero-lock { top: 2px; right: 6px; }
+#screen-lobby.camp .hero-lock .camp-ico { width: 20px; height: 20px; background-size: contain; }
 #screen-lobby.camp .hero-taken {
-	position: static;
+	position: absolute;
+	top: 2px;
+	left: 5px;
+	max-width: calc(100% - 10px);
 	transform: none;
-	padding: 0;
+	padding: 2px 6px;
 	border: 0;
-	background: none;
+	border-left: 3px solid var(--seat-color);
+	background: #0e1617;
 	box-shadow: none;
 	font: 700 16px/1 var(--camp-font);
-	color: var(--dim);
-	grid-row: 2;
-	white-space: nowrap;
+	color: var(--seat-color);
 }
-#screen-lobby.camp .hero-taken .dot, #screen-lobby.camp .hero-taken .portrait, #screen-lobby.camp .hero-taken canvas { display: none; }
+#screen-lobby.camp .hero-card.selected .hero-taken { background: var(--seat-color); color: var(--night); }
 #screen-lobby.camp .lobby-actions { display: flex; align-items: center; gap: 20px; margin: 0 0 8px auto; flex-wrap: nowrap; }
 #screen-lobby.camp .lobby-actions .btn { min-width: 0; }
 #screen-lobby.camp .camp-ready {
@@ -1012,5 +1033,5 @@
 
 	/* #605. The host at 1280px has 790px beside the actions. Reserve the same space for every hero or holder. */
 	#screen-lobby.camp .hero-grid { display: grid; grid-template-columns: repeat(8, 98px); }
-	#screen-lobby.camp .hero-card { grid-template-columns: minmax(0, 1fr); padding-inline: 2px; }
+	#screen-lobby.camp .hero-card { grid-template-columns: minmax(0, 1fr); height: 98px; padding-inline: 2px; }
 }

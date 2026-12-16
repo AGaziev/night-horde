@@ -121,9 +121,11 @@
 			</div>
 			<div class="camp-bottom">
 				<div id="lobby-hero-box">
-					<h2 class="camp-sr">Выберите героя</h2>
-					<p id="lobby-hero-hint" class="muted small mode-hint hero-loan-hint" role="status" hidden></p>
-					<div id="lobby-heroes" class="hero-grid"></div>
+					<div class="hero-heading">
+						<h2 id="lobby-hero-title">Выбери героя</h2>
+						<p id="lobby-hero-hint" role="status" hidden></p>
+					</div>
+					<div id="lobby-heroes" class="hero-grid" role="group" aria-labelledby="lobby-hero-title" aria-describedby="lobby-hero-hint"></div>
 					<!-- #453: the sign picker opens from the first socket of the own closeup -->
 					<div id="camp-pick" class="camp-pick" role="dialog" aria-labelledby="lobby-hats-title" hidden>
 						<button id="camp-pick-close" type="button" class="btn btn-ghost camp-icon camp-pick-close" data-ui-icon="close" title="Закрыть" aria-label="Закрыть"><span class="camp-sr">Закрыть</span></button>
