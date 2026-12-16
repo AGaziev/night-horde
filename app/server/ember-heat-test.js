@@ -2,9 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from './game.js';
-import { EMBER, PASSIVES, ST, passiveDesc, passiveStep } from '../public/shared/content.js';
+import { EMBER, PASSIVES, ST, STATE_SOURCES, TICK_HZ, WEAPONS, passiveDesc } from '../public/shared/content.js';
 
-const dt = 1 / 30;
+const dt = 1 / TICK_HZ;
 function arena(ember = 5, extra = []) {
 	const r = new Room('EMB', () => {});
 	r.addPlayer(1, 'One', 'knight');
@@ -31,17 +31,10 @@ function foe(r, x, y = 0, hp = 10000) {
 	r.rebuildGrid();
 	return e;
 }
-const WHIP = { weapon: 'whip', tags: ['phys'] };
+const WHIP = { weapon: 'whip', tags: WEAPONS.whip.tags };
 const BOMB = { weapon: 'bomb', tags: ['fire', 'aoe'] };
-// Drains the heat of e with the real tick (no movement, no other enemies' AI).
-function burnOut(r, e, seconds) {
-	for (let t = 0; t < seconds; t += dt) {
-		r.time += dt;
-		if (e.heat > 0 && !e.dead) r.heatTick(e, dt);
-	}
-}
 
-test('a hit stores emberHeat × its damage; a fire hit ×fireMul; the card shows the number', () => {
+test('a hit stores emberHeat × its damage; a fire hit ×fireMul', () => {
 	const { r, h } = arena(5);
 	assert.equal(h.mods.emberHeat, PASSIVES.ember.perLevel * 5);
 	const e = foe(r, 40);
@@ -51,20 +44,109 @@ test('a hit stores emberHeat × its damage; a fire hit ×fireMul; the card shows
 	const f = foe(r, 80);
 	r.hurtEnemy(f, 100, h, BOMB);
 	assert.ok(Math.abs(f.heat - 100 * h.mods.emberHeat * EMBER.fireMul) < 1e-9, 'fire hits store more heat');
-	const v = passiveStep('ember', 0);
-	assert.match(passiveDesc('ember', v), new RegExp(`\\+${Math.round(v * 100)}% урона удара`), 'the card names its share of the hit');
-	assert.match(PASSIVES.ember.desc, /6% урона удара за уровень/);
 });
 
-test('heat burns out by EMBER.dur after the last hit; its ticks store no new heat', () => {
-	const { r, h } = arena(5);
-	const e = foe(r, 40);
+test('Ember cards show the actual share, and the icon distinguishes heat from a burn', () => {
+	const { r, h } = arena(1);
+	for (const [rar, percent] of [5, 7, 10, 16].entries()) {
+		const card = { kind: 'passive', id: 'ember' };
+		r.setRarity(h, card, rar);
+		assert.equal(card.val, percent / 100);
+		assert.ok(card.desc.includes(`+${percent}% урона удара`));
+		assert.match(card.desc, /3 с/);
+		assert.match(card.desc, /огонь.*1,5/i);
+		assert.match(card.desc, /перескоч/i);
+		assert.match(card.desc, /жар не поджигает/i);
+	}
+	assert.equal(r.legendaryReforge(h).bonus, passiveDesc('ember', 0.16));
+	assert.match(PASSIVES.ember.desc, /жар не поджигает/i);
+	assert.doesNotMatch(PASSIVES.ember.desc, /%.*за уровень/);
+});
+
+test('Ember hints at the direct bolt only; an ally’s firecracker unlocks reaction hints', () => {
+	const { r, h, ally } = arena();
+	assert.ok(!STATE_SOURCES.burn.includes('ember'));
+	function hint(id) {
+		const card = { kind: 'weapon', id, level: 1 };
+		r.waveHints(h, card);
+		return card;
+	}
+	assert.equal(hint('frost').reactHint, undefined);
+	const bolt = hint('lightning');
+	assert.equal(bolt.reactHint, undefined);
+	assert.equal(bolt.synHint.withName, PASSIVES.ember.name);
+	assert.match(bolt.synHint.desc, /прямой удар.*оставшийся жар.*×1,5/i);
+	ally.weapons.set('bomb', { lvl: 1, t: 0 });
+	assert.equal(hint('frost').reactHint.name, 'Пар');
+	assert.equal(hint('lightning').reactHint.name, 'Вспышка');
+	assert.deepEqual(hint('lightning').synHint, bolt.synHint);
+});
+
+// #202: start with a real hit, before any burn or heat tick. The second knight has no Ember.
+function heatedArena(neighborX = 70) {
+	const { r, h, ally } = arena();
+	r.affinityOff = true;
+	const e = foe(r, 40), neighbor = foe(r, neighborX);
 	r.hurtEnemy(e, 100, h, WHIP);
-	const stored = e.heat, hp0 = e.hp;
-	burnOut(r, e, EMBER.dur + 0.6);
-	assert.equal(e.heat, 0, 'the pool is empty after the burn-out window');
-	assert.ok(Math.abs((hp0 - e.hp) - stored) < 0.1, `all stored heat is dealt once (${hp0 - e.hp} vs ${stored})`);
-	assert.ok(Math.abs(h.dmgBy.ember - stored) < 0.1, 'heat damage is booked as «Уголёк»');
+	assert.equal(e.heat, 30);
+	assert.ok(e.burnT <= r.time);
+	return { r, h, ally, e, neighbor };
+}
+
+for (const weapon of ['frost', 'lightning']) {
+	const src = { weapon, tags: WEAPONS[weapon].tags };
+	for (const burning of [false, true]) {
+		test(`${weapon} hit on heat ${burning ? 'with' : 'without'} a weapon burn`, () => {
+			const { r, h, e, neighbor } = heatedArena();
+			if (burning) r.burn(e, h, 5, 3);
+			const hp = e.hp, nearbyHp = neighbor.hp, flashBefore = h.dmgBy.r_flash ?? 0;
+			r.hurtEnemy(e, 10, h, src);
+			const steam = burning && weapon === 'frost', flash = burning && weapon === 'lightning';
+			assert.equal(r.reactN.steam, steam ? 1 : 0);
+			assert.equal(r.steams.length, r.reactN.steam);
+			assert.equal(e.steamT > r.time, steam);
+			assert.equal(r.reactN.flash, flash ? 1 : 0);
+			assert.ok(e.burnT <= r.time);
+			assert.equal(e.heat, burning ? 3 : 33, 'the hit adds 3 after any reaction');
+			assert.equal(neighbor.heat, 0);
+			// Flash hits both targets for 10 base + 3 from the hit + 30 old heat.
+			assert.equal(hp - e.hp, flash ? 53 : 10);
+			assert.equal(nearbyHp - neighbor.hp, flash ? 43 : 0);
+			assert.equal((h.dmgBy.r_flash ?? 0) - flashBefore, flash ? 86 : 0);
+		});
+	}
+
+	test(`an ally's ${weapon} hit leaves heat alone until a weapon burn enables the reaction`, () => {
+		const { r, h, ally, e } = heatedArena();
+		r.hurtEnemy(e, 10, ally, src);
+		assert.equal(e.heat, 30);
+		const kind = weapon === 'frost' ? 'steam' : 'flash';
+		assert.equal(r.reactN[kind], 0);
+		r.burn(e, h, 5, 3);
+		r.hurtEnemy(e, 10, ally, src);
+		assert.equal(r.reactN[kind], 1);
+		assert.equal(e.heat, 0);
+		if (kind === 'flash') {
+			assert.equal(ally.dmgBy.r_flash, 86);
+			assert.equal(h.dmgBy.r_flash ?? 0, 0);
+		}
+	});
+}
+
+test('heat ticks deal the stored 30 once within the 3 s window and never refill it', () => {
+	const { r, h, e } = heatedArena();
+	const hp = e.hp;
+	assert.equal(e.heatT - r.time, 3);
+	// The last 0.5 s damage tick can spend the remainder before the deadline.
+	for (let i = 0; i < 3 * TICK_HZ + 1 && e.heat > 0; i++) {
+		r.time += dt;
+		r.heatTick(e, dt);
+		if (r.time < e.heatT - 0.5 - dt) assert.ok(e.heat > 0);
+		assert.ok(Math.abs(e.heat + (h.dmgBy.ember ?? 0) - 30) < 1e-9);
+	}
+	assert.equal(e.heat, 0);
+	assert.ok(Math.abs(hp - e.hp - 30) < 1e-9);
+	assert.ok(Math.abs(h.dmgBy.ember - 30) < 1e-9);
 });
 
 test('a weapon burn tick feeds heat ×1; a reaction does not', () => {
@@ -123,6 +205,21 @@ test('regression: a killing fire hit on a slowed, heat-only enemy (steam puts th
 	assert.ok(n.burnT > r.time && Math.abs(n.burnDps - dps * 0.8) < 1e-6, 'the heat taken before the steam spreads');
 });
 
+for (const burning of [false, true]) {
+	test(`direct bolt burns only the residual heat ${burning ? 'after' : 'without'} Flash`, () => {
+		const { r, h, e } = heatedArena(2000); // only one target in range for the random strike
+		if (burning) r.burn(e, h, 5, 3);
+		const hp = e.hp;
+		h.weapons.set('lightning', { lvl: 1, t: 0 });
+		r.updateWeapon(h, 'lightning', h.weapons.get('lightning'), dt);
+		assert.equal(h.dmgBy.lightning, 20);
+		assert.equal(h.dmgBy.r_flash ?? 0, burning ? 46 : 0);
+		assert.equal(h.dmgBy.ember, burning ? 9 : 54); // (6 or 30 + 6) × 1.5
+		assert.equal(hp - e.hp, burning ? 75 : 74);
+		assert.equal(e.heat, 0);
+	});
+}
+
 test('flash detonates heat into its blast; steam puts it out', () => {
 	const { r, h } = arena(5);
 	const e = foe(r, 40);
@@ -172,7 +269,7 @@ test('heroes without «Уголёк» store no heat', () => {
 
 // #42 duel: the heat works on the finale Lord within his rules — phase floors, the stance immunity, the kill.
 test('the finale Lord: heat burns him, stops at the phase threshold, does nothing in the stance, jumps on his death', async () => {
-	const { TICK_HZ, FINALE } = await import('../public/shared/content.js');
+	const { FINALE } = await import('../public/shared/content.js');
 	const step = 1 / TICK_HZ;
 	const r = new Room('FIN', () => {});
 	r.setMode('night');
