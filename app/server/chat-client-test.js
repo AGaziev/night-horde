@@ -31,7 +31,8 @@ const win = new Node('window');
 const sent = [], timers = new Map();
 let timerId = 0, n = 0, changes = 0;
 const net = { connected: true, send: (m) => sent.push(m) };
-const chat = setupChat({ net, doc, win, onChange: () => changes++, newCid: () => 'cid-local-' + (++n), timers: { set: (fn) => { timers.set(++timerId, fn); return timerId; }, clear: (id) => timers.delete(id) } });
+const live = [];
+const chat = setupChat({ onLive: m => live.push(m.id), net, doc, win, onChange: () => changes++, newCid: () => 'cid-local-' + (++n), timers: { set: (fn) => { timers.set(++timerId, fn); return timerId; }, clear: (id) => timers.delete(id) } });
 const items = () => dom['chat-log'].children;
 const texts = () => items().map((li) => li.children.map((c) => c.textContent).join(' | '));
 
@@ -134,3 +135,17 @@ assert.equal(items().length, 0, 'never concatenate different series');
 chat.receive(chunk(2, 2));
 assert.deepEqual(texts(), ['Боря | 1', 'Боря | 2']);
 console.log('Chat client: markup as text, unread, Enter opens, pending/echo, error+retry same cid, offline/timeout, history merge, hide on offer: OK');
+
+chat.join('TEST');
+live.length = 0;
+const line = (id, more = {}) => ({ id, pid: 1, name: 'Я', text: 'Стой', cid: 'chat-id-' + id, ...more });
+const receive = m => chat.receive({ code: 'TEST', m });
+chat.receive({ code: 'TEST', log: [line(22)] });
+chat.say('Стой');
+assert.deepEqual(live, []);
+receive(line(21)); // older than history
+receive(line(23, { pid: 0, sys: true }));
+receive(line(24));
+receive(line(24));
+receive(line(25));
+assert.deepEqual(live, [24, 25]);

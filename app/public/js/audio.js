@@ -225,6 +225,71 @@ export class Sound {
 		return this.ctx && this.ctx.state === 'running' && !this.settings.muted;
 	}
 
+	// Speech has no reverb tail and does not compete with warning effects for voices.
+	playSpeech(pcm, pos, end, delay = 0) {
+		const c = this.ctx;
+		const source = c.createBufferSource(), gain = c.createGain(), pan = c.createStereoPanner();
+		source.buffer = c.createBuffer(1, pcm.length, 44100);
+		source.buffer.copyToChannel(pcm, 0);
+		// Position updates and the warning envelope must never overwrite one another.
+		const duck = c.createGain();
+		source.connect(gain).connect(duck).connect(pan).connect(this.master);
+		gain.gain.value = pos.vol * .65;
+		pan.pan.value = pos.pan;
+		const start = c.currentTime + delay;
+		const speech = this.speech = { start, until: start + source.buffer.duration, level: gain.gain, duck: duck.gain };
+		const release = () => {
+			if (this.speech === speech) this.speech = null;
+			if (speech.cue && c.currentTime < speech.cue.until) {
+				const { gain, base } = speech.cue;
+				const now = c.currentTime;
+				const current = gain.value;
+				gain.cancelScheduledValues(now);
+				gain.setValueAtTime(current, now);
+				gain.linearRampToValueAtTime(base, now + .012);
+			}
+		};
+		source.onended = () => { release(); end(); };
+		source.start(start);
+		return {
+			update(p) {
+				gain.gain.setTargetAtTime(p.vol * .65, c.currentTime, .012);
+				pan.pan.setTargetAtTime(p.pan, c.currentTime, .012);
+			},
+			stop() {
+				source.onended = null;
+				release();
+				source.stop();
+				pan.disconnect();
+			},
+		};
+	}
+
+	// Called only after spatial attenuation, mute, SFX and voice limits accepted this warn.
+	mixWarning({ t, out }) {
+		const speech = this.speech;
+		if (!speech || t < speech.start || t >= speech.until) return;
+		const depth = Math.min(1, speech.level.value / .65, this.settings.sfx / .8);
+		if (depth <= 0) return;
+
+		// One envelope per burst. Leave simultaneous effects at their usual volume.
+		if (speech.cue && t < speech.cue.until) return;
+		const duck = speech.duck;
+		duck.setValueAtTime(1, t);
+		duck.linearRampToValueAtTime(1 - .66 * depth, t + .009);
+		duck.linearRampToValueAtTime(1 - .66 * depth, t + .075);
+		duck.linearRampToValueAtTime(1, t + .21);
+
+		const gain = out.gain, base = gain.value;
+		const peak = base * (1 + 4 * depth);
+		gain.setValueAtTime(base, t);
+		gain.linearRampToValueAtTime(peak, t + .005);
+		gain.linearRampToValueAtTime(peak, t + .075);
+		gain.linearRampToValueAtTime(base, t + .16);
+		speech.cue = { gain, base, until: t + .21 };
+		return depth;
+	}
+
 	// --- Voice management ---
 
 	activeVoices(now) {
@@ -297,7 +362,7 @@ export class Sound {
 
 	// --- Synth primitives (all scheduled at absolute time t into dest) ---
 
-	tone(dest, t, type, f0, f1, dur, vol, attack = 0.004) {
+	tone(dest, t, type, f0, f1, dur, vol, attack = 0.004, hold = 0) {
 		const c = this.ctx;
 		const o = c.createOscillator();
 		o.type = type;
@@ -306,6 +371,7 @@ export class Sound {
 		const g = c.createGain();
 		g.gain.setValueAtTime(0.0001, t);
 		g.gain.linearRampToValueAtTime(vol, t + attack);
+		if (hold) g.gain.setValueAtTime(vol, t + attack + hold);
 		g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
 		o.connect(g).connect(dest);
 		o.start(t);
@@ -506,11 +572,14 @@ export class Sound {
 				}
 				break;
 			}
-			case 'warn':
+			case 'warn': {
 				if (!(v = this.at('warn', game, +ev[1], +ev[2], 0.08, 0, 0.35))) return;
+				const depth = this.mixWarning(v) ?? 0;
 				this.hiss(v.out, v.t, 'highpass', 5000, 5000, 0.7, 0.3, 0.5, 0.05);
-				this.tone(v.out, v.t, 'square', 1400, 1400, 0.03, 0.15);
+				// Sustain the pitch through consonants without raising the noise or the entire mix.
+				this.tone(v.out, v.t, 'square', 1400, 1400, .03 + .065 * depth, .15 + .125 * depth, .004, .044 * depth);
 				break;
+			}
 			case 'frost':
 				if (!(v = this.atPlayer('frost', game, ev[1], 0.16, 0.6, 0.5))) return;
 				this.hiss(v.out, v.t, 'highpass', 5000, 8000, 0.7, 0.45, 0.5, 0.03);

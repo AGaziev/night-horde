@@ -62,6 +62,7 @@ console.log(`storage: ${store.enabled ? `on${STORAGE_PREFIX ? `, prefix ${STORAG
 const MIME = {
 	'.html': 'text/html; charset=utf-8',
 	'.js': 'text/javascript; charset=utf-8',
+	'.wasm': 'application/wasm',
 	'.mjs': 'text/javascript; charset=utf-8',
 	'.css': 'text/css; charset=utf-8',
 	'.json': 'application/json; charset=utf-8',
@@ -473,6 +474,10 @@ function sendJson(res, code, obj) {
 	sendText(res, code, JSON.stringify(obj), 'application/json; charset=utf-8');
 }
 
+// Only the CPU runtime and its two sidecars. Keep the rest of node_modules private.
+const ORT_DIR = fileURLToPath(new URL('../node_modules/onnxruntime-web/dist/', import.meta.url));
+const ORT_FILES = new Set(['/ort/ort.wasm.min.mjs', '/ort/ort-wasm-simd-threaded.mjs', '/ort/ort-wasm-simd-threaded.wasm']);
+
 function serveStatic(req, res, pathname) {
 	if (req.method !== 'GET' && req.method !== 'HEAD') return sendText(res, 405, 'method not allowed');
 	let rel;
@@ -483,8 +488,9 @@ function serveStatic(req, res, pathname) {
 	}
 	if (rel.includes('\0')) return sendText(res, 400, 'bad request');
 	if (rel.endsWith('/')) rel += 'index.html';
-	const file = path.resolve(PUBLIC_DIR, '.' + path.posix.normalize('/' + rel));
-	if (file !== PUBLIC_DIR && !file.startsWith(PUBLIC_DIR + path.sep)) return sendText(res, 403, 'forbidden');
+	const ort = ORT_FILES.has(rel);
+	const file = ort ? path.join(ORT_DIR, path.basename(rel)) : path.resolve(PUBLIC_DIR, '.' + path.posix.normalize('/' + rel));
+	if (!ort && file !== PUBLIC_DIR && !file.startsWith(PUBLIC_DIR + path.sep)) return sendText(res, 403, 'forbidden');
 	fs.stat(file, (err, st) => {
 		if (err || !st.isFile()) return sendText(res, 404, 'not found');
 		const type = MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream';

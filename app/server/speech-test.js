@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const file = new URL('../public/js/audio.js', import.meta.url);
+const source = fs.readFileSync(file, 'utf8').replaceAll("'/shared/", "'" + new URL('../public/shared/', import.meta.url).href);
+const { Sound } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+const { Speech, splitSpeech, profiles, leadTime } = await import('../public/js/speech.js');
+assert.deepEqual(profiles, {
+	knight: ['M2', 1], witch: ['F1', 1.12], ranger: ['M3', 1.01], herald: ['M1', 1.02],
+	smith: ['M5', .94], stormcaller: ['F4', 1.14], alchemist: ['M4', 1.13], spearmaiden: ['F5', 1],
+});
+const long = 'Ждём на мосту, идём к башне. '.repeat(8).slice(0, 200);
+for (const line of [long, 'я'.repeat(200), 'Подождите, я тоже положу свёрток']) {
+	const parts = splitSpeech(line);
+	if (line === 'я'.repeat(200)) assert.equal(parts.length, 1);
+	else assert.ok(parts.length > 1);
+	assert.equal(parts.join(''), line);
+}
+assert.deepEqual(splitSpeech('Подождите, я тоже положу свёрток'), ['Подождите, ', 'я тоже положу свёрток']);
+const word = 'сверхдлинноесловобезединогопробелавнутри';
+assert.deepEqual(splitSpeech(word + ' идём'), [word + ' ', 'идём']);
+let x = 380, screen = 'lobby', muted = false, stopped = 0;
+const game = { me: 1, local: { x: 0, y: 0 }, playerPos: () => x === null ? null : { x, y: 0 } };
+const sound = Object.assign(Object.create(Sound.prototype), {
+	ready: () => !muted,
+	playSpeech(pcm, pos, end) {
+		const clip = { pcm, ...pos, end };
+		played.push(clip);
+		return { stop() { stopped++; }, update(p) { Object.assign(clip, p); } };
+	},
+});
+const jobs = [], played = [];
+const speech = new Speech(sound, game, () => screen);
+const worker = { postMessage: job => jobs.push(job), terminate() {} };
+const answer = () => {
+	const job = jobs.shift();
+	worker.onmessage({ data: { pcm: job.text } });
+};
+const say = (text, pid = 2, hero = 'knight') => speech.receive({ pid, hero, text });
+say('off');
+speech.start(worker);
+say('loading');
+worker.onmessage({ data: { ready: true } });
+say('unknown', 1, 'other');
+assert.equal(jobs.length, 0);
+for (const pid of [1, 1, 1, 1, 4, 3, 1, 2]) say('голос ' + pid, pid);
+say('overflow');
+for (const pid of [1, 1, 1, 1, 4, 3, 1, 2]) {
+	const n = played.length;
+	answer();
+	assert.equal(played.length, n + 1);
+	assert.equal(played.at(-1).pcm, 'голос ' + pid);
+	assert.equal(played.at(-1).vol, 1);
+	played.at(-1).end();
+}
+assert.equal(jobs.length, 0);
+say(long);
+let full = '';
+while (jobs.length) {
+	answer();
+	full += played.at(-1).pcm;
+	played.at(-1).end();
+}
+assert.equal(full, long);
+screen = 'game';
+for (x of [379, 380, 381, 1049]) {
+	say('раз');
+	answer();
+	assert.equal(played.at(-1).vol, x <= 380 ? 1 : (1 - (x - 380) / 670) ** 2);
+	played.at(-1).end();
+}
+for (x of [1050, 1051, null]) say('вне');
+assert.equal(jobs.length, 0);
+say('своё', 1);
+answer();
+assert.equal(played.at(-1).vol, 1);
+played.at(-1).end();
+x = 0;
+say('секунда');
+answer();
+x = 715;
+speech.update();
+assert.equal(played.at(-1).vol, .25);
+x = 1050;
+speech.update();
+assert.equal(stopped, 1);
+x = 0;
+speech.update();
+assert.equal(jobs.length, 0);
+const before = played.length;
+for (const interrupt of [() => { x = null; }, () => { game.local = null; }, () => { muted = true; }, () => { screen = 'over'; }, () => speech.clear()]) {
+	x = 0; game.local = { x: 0, y: 0 }; muted = false; screen = 'game';
+	say('отмена');
+	interrupt();
+	speech.update();
+	answer();
+	assert.equal(played.length, before);
+}
+
+// Free one slot while seven are still waiting. Only the next fresh line may fill it.
+screen = 'lobby';
+const start = played.length;
+for (let i = 1; i <= 9; i++) say('номер ' + i);
+answer();
+played.at(-1).end();
+say('номер 10');
+for (let i = 0; i < 8; i++) {
+	answer();
+	played.at(-1).end();
+}
+assert.deepEqual(played.slice(start).map(c => c.pcm), [1, 2, 3, 4, 5, 6, 7, 8, 10].map(i => 'номер ' + i));
+
+for (const interrupt of [() => { muted = true; }, () => { screen = 'game'; }, () => speech.clear(), () => speech.stop()]) {
+	muted = false;
+	screen = 'lobby';
+	const count = stopped;
+	say('раз');
+	say('два');
+	answer();
+	interrupt();
+	speech.update();
+	assert.equal(stopped, count + 1);
+	assert.equal(jobs.length, 0);
+}
+
+speech.start(worker);
+worker.onmessage({ data: { ready: true } });
+screen = 'game';
+game.view = { b: { pMap: new Map() } };
+say('старая позиция слушателя');
+assert.equal(jobs.length, 0);
+
+// A very short introductory clause can end before the following chunk is rendered.
+assert.equal(leadTime(.58, true, .74), .12);
+assert.equal(leadTime(.58, true, .94), 0);
+assert.equal(leadTime(1, true, .68), 0);
+assert.equal(leadTime(.58, false, .62), 0);
+console.log('Speech FIFO, overload, distance, cancellation OK');
