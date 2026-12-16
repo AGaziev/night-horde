@@ -1,7 +1,7 @@
 import { shopItem } from '/shared/shop.js';
 import { SHEETS } from '/shared/ogranka.js';
 // Client-side game state: own hero prediction, snapshot buffer with interpolation, effect events.
-import { HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, TICK_HZ, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, RELICS, RELIC_IDS } from '/shared/content.js';
+import { HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, TICK_HZ, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, RELICS, RELIC_IDS, RELIC_SMOKE, RELIC_HORN } from '/shared/content.js';
 import { mapSpeedAt } from '/shared/maps.js';
 import { HORDE_RULESET, HORDE_ARENA, HORDE_COMBAT, HORDE_BOSS_AT, HORDE_BOSS_TYPE, hordeDownText } from '/shared/horde-content.js';
 import { MARKS } from '/shared/marks.js';
@@ -134,6 +134,7 @@ export class Game {
 		this.coals = []; // «Уголёк» heat jumping to a neighbour (Issue #150)
 		this.arcs = []; // blade arcs (#149) {pid, a, half, range, x, y, kind, t}
 		this.rings = [];
+		this.itemFx = []; // #181: stationary smoke and horn strips, timed like snapshot warnings
 		// #151 wave 2: salt rings and campfires {x, y, r, end} (server time), lights pid -> {end, beacon}, awakened pid -> id.
 		this.salts = [];
 		this.camps = [];
@@ -1441,6 +1442,7 @@ export class Game {
 	}
 
 	clearTelegraphs() {
+		this.itemFx.length = 0;
 		this.warns.length = 0;
 		this.blines.length = 0;
 		this.spokes.length = 0;
@@ -1509,14 +1511,10 @@ export class Game {
 			case 'use': // #151: an active item went off (index in RELIC_IDS)
 				this.onEvent('use', ev[1], ev[2]);
 				break;
-			case 'smoke': { // #151: a smoke cloud [x, y, r, seconds]
-				// Information layer only: the cast flash of `buildring` and a thin outline of the area where shots die.
-				// The cloud itself is a sprite ordered from Codex (pm/sprite-audit.md §7), not drawn here.
-				const r = +ev[3] || 170;
-				this.rings.push({ x: +ev[1], y: +ev[2], t: 0, life: 0.33, r0: r * 0.25, r1: r, color: '#9ee8ff', fill: true });
-				this.rings.push({ x: +ev[1], y: +ev[2], t: 0, life: +ev[4] || 4, r0: r, r1: r, color: '#b0bec5' });
+			case 'smoke': // [x, y, radius, seconds] including area and duration modifiers
+				this.addTelegraph(this.itemFx, { sheet: 'item_smoke', x: +ev[1], y: +ev[2], r: +ev[3] || RELIC_SMOKE.radius,
+					t: 0, life: +ev[4] || RELIC_SMOKE.dur });
 				break;
-			}
 			case 'salt': // #151 wave 2: a salt ring [x, y, r, seconds] — salt piles from the atlas (render.js)
 			case 'camp': { // a campfire [x, y, r, seconds] — the campfire strip and the thin outline of its warmth
 				const z = { x: +ev[1], y: +ev[2], r: +ev[3] || 120, end: this.view.tm + (+ev[4] || 4) };
@@ -1531,12 +1529,11 @@ export class Game {
 			case 'ilight': // #151 wave 2: Фонарь / Маяк light [pid, seconds, relic index]
 				this.lights.set(ev[1], { end: this.view.tm + (+ev[2] || 5), beacon: RELIC_IDS[ev[3] | 0] === 'beacon' });
 				break;
-			case 'horn': { // #151: the war horn [pid, x, y, r, seconds] — the existing `buildring` flash in gold
-				const r = +ev[4] || 340;
-				this.rings.push({ x: +ev[2], y: +ev[3], t: 0, life: 0.33, r0: r * 0.25, r1: r, color: '#ffd47e', fill: true });
+			case 'horn': // [pid, x, y, radius, buff seconds] — only the initial 330 ms are visible
+				this.addTelegraph(this.itemFx, { sheet: 'item_horn', x: +ev[2], y: +ev[3], r: +ev[4] || RELIC_HORN.radius,
+					t: 0, life: 0.33 });
 				this.onEvent('horn', ev[1]);
 				break;
-			}
 			case 'up':
 				this.onEvent('up', ev[1]);
 				break;
@@ -1909,6 +1906,8 @@ export class Game {
 		const tc = this.teleTm, tdt = this.frozen ? 0 : dt;
 		if (tc !== null) compact(this.teleWait, ([list, item]) => tc < item.born || void list.push(item));
 		const age = (w) => w.serverStart !== undefined ? (w.t = Math.max(0, this.hordeTime() - w.serverStart)) < w.life : (w.born === undefined ? (w.t += tdt) : (w.t = tc === null ? w.t : Math.max(0, tc - w.born))) < w.life;
+		// Snapshot subtraction can leave a fraction of a nanosecond at the 330 ms boundary.
+		if (this.itemFx.length) compact(this.itemFx, (z) => age(z) && z.life - z.t > 1e-9);
 		compact(this.warns, age);
 		compact(this.blines, age);
 		compact(this.spokes, age);

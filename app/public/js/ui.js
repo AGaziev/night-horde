@@ -2265,7 +2265,7 @@ function counterName(id) {
 	return COUNTER_NAMES[id] ?? ENEMIES[id]?.name ?? id;
 }
 
-function atlasIcon(box, kind, id, sprite = null) {
+export function atlasIcon(box, kind, id, sprite = null) {
 	const cell = iconCell(kind, id);
 	if (cell < 0) return spriteIcon(box, sprite);
 	const symbol = box.textContent;

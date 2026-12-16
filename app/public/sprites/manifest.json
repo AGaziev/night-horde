@@ -1630,5 +1630,33 @@
       "dot_b",
       "speech_icon"
     ]
+  },
+  "item_smoke": {
+    "file": "item_smoke.png",
+    "cell": [
+      564,
+      564
+    ],
+    "frames": 4,
+    "fps": 12,
+    "anchor": [
+      282,
+      282
+    ],
+    "bodyRadius": 140
+  },
+  "item_horn": {
+    "file": "item_horn.png",
+    "cell": [
+      1364,
+      1364
+    ],
+    "frames": 3,
+    "fps": 9.090909090909092,
+    "anchor": [
+      682,
+      682
+    ],
+    "bodyRadius": 340
   }
 }
