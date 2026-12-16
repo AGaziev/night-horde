@@ -489,7 +489,7 @@ function togglePause(on = !game.menuPause) {
 	const request = { t: 'pause', v: on };
 	if (on) {
 		if (game.menuPause || game.forgePause?.request) return;
-		if (game.forgePause?.failed && document.hidden) return;
+		if (game.forgePause?.blockedUntilVisible && document.hidden) return;
 		const forge = ui.forge;
 		if ((!ui.levelup.hidden && !forge) || forge?.queued?.choices?.length) return;
 		// The player may close the result before the server releases the old offer.
@@ -508,7 +508,10 @@ function togglePause(on = !game.menuPause) {
 // a late error from another run must not unlock a newer request. Never replay a failed POST.
 net.on('send-error', ({ messages }) => {
 	const request = game.forgePause?.request;
-	if (request && messages.includes(request)) game.forgePause = { failed: true };
+	if (request && messages.includes(request)) {
+		// Suppress only the current hidden interval. A later hide is a new action.
+		game.forgePause = { blockedUntilVisible: document.hidden };
+	}
 });
 $('hud-pause').addEventListener('click', (e) => {
 	togglePause(true);
@@ -547,7 +550,10 @@ addEventListener('keydown', (e) => {
 // A solo run pauses itself when the tab goes to the background.
 document.addEventListener('visibilitychange', () => {
 	if (document.hidden && !game.menuPause) togglePause(true);
-	if (!document.hidden) ui.forgeTick();
+	if (!document.hidden) {
+		if (game.forgePause?.blockedUntilVisible) game.forgePause.blockedUntilVisible = false;
+		ui.forgeTick();
+	}
 });
 
 // #208: the finale's telegraphs under way, resent after a reconnect (a Midnight with its islands).

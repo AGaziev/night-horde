@@ -888,7 +888,6 @@ for (const close of [false, true]) {
 			await net.flush();
 			advance(FLIP_MS);
 			if (close) p.key('Enter');
-			p.visibility(true); p.visibility(false);
 			await net.flush();
 			advance(1000);
 			assert.equal(ui.forgeBusy(), !close);
@@ -1016,8 +1015,8 @@ for (const ackFirst of [true, false]) {
 			assert.ok(r.paused);
 			if (ackFirst) deliver();
 			net.emit('send-error', { messages: [requests[0]] });
-			p.visibility(true); p.visibility(false);
 			deliver();
+			p.visibility(true); p.visibility(false);
 			assert.ok(ui.pauseShown && game.menuPause);
 			assert.deepEqual(requests.map(m => m.v), [true]);
 			p.key('Escape'); deliver();
@@ -1025,6 +1024,44 @@ for (const ackFirst of [true, false]) {
 			p.pauseButton(); deliver();
 			assert.deepEqual(requests.map(m => m.v), [true, false, true]);
 			assert.ok(r.paused && game.menuPause);
+		} finally { restore(); }
+	});
+}
+
+for (const phase of ['open', 'expired', 'closed on return', 'late error', 'visible click']) {
+	test(`#112: hiding again after a failed pause is a new action (${phase})`, async () => {
+		const env = await picked({ solo: true, queue: 0 });
+		const { ui, game, net, r, h, outbox, deliver, advance, restore } = env;
+		try {
+			const p = wirePause(env, env);
+			const requests = [];
+			net.send = msg => requests.push(msg);
+			ui.onPick(1);
+			r.handle(h.pid, outbox.at(-1));
+			r.updateFrozen(); deliver();
+			advance(FLIP_MS);
+			if (phase === 'visible click') p.pauseButton();
+			else p.visibility(true);
+			assert.deepEqual(requests, [{ t: 'pause', v: true }]);
+			const fail = () => net.emit('send-error', { messages: [requests[0]] });
+			if (phase !== 'late error') fail();
+			advance(phase === 'expired' ? READ_MS + 1 : 1000);
+			if (phase !== 'visible click') {
+				p.visibility(true); // still hidden
+				p.visibility(false);
+			}
+			if (phase === 'closed on return' || phase === 'late error') p.key('Enter');
+			if (phase === 'late error') fail();
+			assert.equal(requests.length, 1, 'no replay in the background or on return');
+			assert.equal(ui.forgeBusy(), phase === 'open' || phase === 'visible click');
+			p.visibility(true);
+			p.visibility(true); // the same transition must not send twice
+			assert.equal(requests.length, 2, 'the next trip to the background pauses again');
+			r.handle(h.pid, requests[1]); deliver();
+			const time = r.time;
+			r.tick(1 / 30);
+			assert.equal(r.time, time);
+			assert.ok(r.paused && game.menuPause && ui.pauseShown);
 		} finally { restore(); }
 	});
 }
