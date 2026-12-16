@@ -10,7 +10,7 @@ try {
 	const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' });
 	const url = 'http://127.0.0.1:' + port + '/';
 	await page.goto(url, { waitUntil: 'networkidle' });
-	for (const scene of ['full', 'single', 'director', 'standing']) {
+	for (const scene of ['full', 'mirror', 'single', 'director', 'standing']) {
 		if (scene === 'standing') {
 			await page.route('**/sprites/*_sit.png', route => route.abort());
 			await page.reload({ waitUntil: 'networkidle' });
@@ -19,22 +19,66 @@ try {
 			const { net, state } = window.__nh;
 			state.me = 1;
 			const heroes = ['stormcaller', 'knight', 'witch', 'ranger', 'herald', 'smith', 'alchemist', 'spearmaiden'];
-			const players = heroes.slice(0, scene === 'full' ? 8 : 1).map((hero, seat) => ({
-				hero, seat, pid: seat + 1, name: 'Игрок', color: '#49aaff', role: scene === 'director' ? 'director' : 'hero',
+			const players = heroes.slice(0, ['full', 'mirror'].includes(scene) ? 8 : 1).map((hero, seat) => ({
+				hero, seat: scene === 'mirror' ? 7 - seat : seat, pid: seat + 1, name: 'Игрок', color: '#49aaff', role: scene === 'director' ? 'director' : 'hero',
 			}));
 			net.emit('lobby', { t: 'lobby', code: 'TEST', host: 1, mode: 'lunch', players });
 			const seats = [...document.querySelectorAll('.camp-seat .camp-body')];
-			const barrels = seats.filter(body => getComputedStyle(body, '::before').backgroundImage.includes('prop_barrel.png'));
-			if (barrels.length) {
-				const image = new Image();
-				image.src = '/sprites/prop_barrel.png';
-				await image.decode();
-			}
-			return [document.querySelectorAll('.camp-seat .camp-hero:not([hidden])').length, barrels.length];
+			const supports = seats.filter(body => getComputedStyle(body, '::before').backgroundImage !== 'none');
+			const figures = [...document.querySelectorAll('.camp-seat .camp-hero:not([hidden])')];
+			await Promise.all(figures.map(img => img.decode()));
+			return [figures.length, supports.length];
 		}, scene);
-		const heroes = scene === 'full' ? 8 : Number(scene !== 'director');
+		const heroes = ['full', 'mirror'].includes(scene) ? 8 : Number(scene !== 'director');
 		assert.deepEqual(result, [heroes, scene === 'standing' ? 0 : heroes], scene);
+		if (result[1]) await checkVisibleSupports(page, scene, result[1]);
 	}
 } finally {
 	await browser.close();
+}
+
+// A loaded image may be clipped or hidden by a cloak. Compare the rendered
+// pixels behind the knees with and without the seat, keeping the hero in place.
+async function checkVisibleSupports(page, scene, count) {
+	const snap = async () => (await page.screenshot({ animations: 'disabled' })).toString('base64');
+	// Isolate coverage from animated firelight and similar brown ground colours.
+	const backdrop = await page.addStyleTag({ content: '.camp-body.seated { background: #808080 }' });
+	const visible = await snap();
+	const style = await page.addStyleTag({ content: '.camp-body.seated::before { visibility: hidden !important }' });
+	const hidden = await snap();
+	await style.evaluate(el => el.remove());
+	await backdrop.evaluate(el => el.remove());
+	const rows = await page.evaluate(async frames => {
+		const width = 60, height = 24; // hip to outer edge of the seat, just above the ground
+		const images = await Promise.all(frames.map(async src => {
+			const image = new Image();
+			image.src = 'data:image/png;base64,' + src;
+			await image.decode();
+			const canvas = document.createElement('canvas');
+			canvas.width = image.width;
+			canvas.height = image.height;
+			const ctx = canvas.getContext('2d', { willReadFrequently: true });
+			ctx.drawImage(image, 0, 0);
+			return ctx;
+		}));
+		return [...document.querySelectorAll('.camp-body.seated')].map(body => {
+			const ring = body.parentElement.querySelector('.camp-ring').getBoundingClientRect();
+			const face = Number(getComputedStyle(body).getPropertyValue('--face'));
+			const x = Math.round(ring.left + ring.width / 2) - (face > 0 ? width : 0);
+			const y = Math.round(ring.top + ring.height / 2) - 22;
+			const [a, b] = images.map(ctx => ctx.getImageData(x, y, width, height).data);
+			let solidRows = 0;
+			for (let row = 0; row < height; row++) {
+				let exposed = 0;
+				for (let i = row * width * 4; i < (row + 1) * width * 4; i += 4) {
+					if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 50) exposed++;
+				}
+				if (exposed >= 24) solidRows++;
+			}
+			return solidRows;
+		});
+	}, [visible, hidden]);
+	console.log(scene, 'visible rows', rows);
+	assert.equal(rows.length, count);
+	assert.ok(rows.every(n => n >= 12), scene + ': too little support visible beneath a seated hero');
 }

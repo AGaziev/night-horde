@@ -308,16 +308,24 @@
 }
 #screen-lobby.camp .camp-sign .shop-ico { image-rendering: pixelated; }
 #screen-lobby.camp .camp-body { position: absolute; z-index: calc(10 + var(--z, 0)); inset: 0; pointer-events: none; }
-/* The first barrel frame sits behind the hips, opposite the direction of the knees. */
+/* Keep the cut surface behind the hips and the roots level with the feet. */
 @media (min-width: 1280px) and (min-height: 720px) {
+	/* Leave the player's colour visible around the support as well as the boots. */
+	#screen-lobby.camp .camp-body.seated + .camp-ring {
+		left: calc(var(--gx) - 55px);
+		top: calc(var(--gy) - 9px);
+		width: 110px;
+		height: 18px;
+	}
 	#screen-lobby.camp .camp-body.seated::before {
 		content: '';
 		position: absolute;
-		left: calc(var(--gx) - 32px - 18px * var(--face, 1));
-		top: calc(var(--gy) - 37px);
-		width: 64px;
-		height: 36px;
-		background: url(/sprites/prop_barrel.png) left top no-repeat;
+		left: calc(var(--gx) - 34px - 16px * var(--face, 1));
+		top: calc(var(--gy) - 21px);
+		width: 68px;
+		height: 30px;
+		transform: scaleX(var(--face, 1));
+		background: url(/camp-stump.png) center / 100% 100% no-repeat;
 		image-rendering: pixelated;
 	}
 }
