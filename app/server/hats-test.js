@@ -265,8 +265,8 @@ test('откат на сервер схемы 1: запись с шапками 
 	const saved = backend.data.get(playerKey('42'));
 	const obj = JSON.parse(saved);
 	// A schema-1 server drops unknown fields when it saves, so the object must carry a schema it does not write.
-	assert.equal(SCHEMA, 4); // #427: collection and choices
-	assert.equal(obj.schema, 4);
+	assert.equal(SCHEMA, 5); // #428: vow
+	assert.equal(obj.schema, 5);
 	assert.deepEqual([obj.hat, obj.ach.kills, obj.ach.cleanNight, obj.ach.lordHeroes], ['halo', 7, 950, heroBit('witch')]);
 	// The old server (main before #138) runs the same load as this one with SCHEMA = 1: `rec.schema > SCHEMA` → read-only.
 	// Its view of this object is what this store sees for an object one schema ahead: it is never written back.

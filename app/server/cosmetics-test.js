@@ -44,7 +44,7 @@ test('выбор облика хранится в записи игрока: с�
 	assert.equal(parsed.cos, null);
 	assert.equal(parsed.ach.wins, 3);
 	assert.equal(parsed.runs, 7);
-	assert.equal(SCHEMA, 4); // #427: collection and choices
+	assert.equal(SCHEMA, 5); // #428: vow
 	assert.equal(emptyRecord('42').cos, null);
 	assert.equal(parseRecord(JSON.stringify({ ...JSON.parse(old), cos: 'hunter' }), '42').cos, 'hunter', 'stored choice survives even if the counter dropped');
 	assert.equal(parseRecord(JSON.stringify({ ...JSON.parse(old), cos: '<img>' }), '42').cos, null);
