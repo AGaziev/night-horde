@@ -1625,6 +1625,16 @@ export class Renderer {
 			ctx.lineWidth = 3;
 			ctx.stroke();
 		}
+		const signal = ty === BOSS_T && this.game?.lordPoses?.[0];
+		if (signal) {
+			const sheet = this.sprites.get('lord_' + signal.kind);
+			if (sheet) {
+				const duration = signal.kind === 'crash' ? FINALE.open.crash : FINALE.atk[signal.kind].warn;
+				const age = signal.t + Math.max(0, duration - signal.life);
+				const frame = Math.min(sheet.frames - 1, Math.floor(age * sheet.fps));
+				return blit(ctx, sheet, frame, x, y + r * 0.85, ART * r / sheet.body, dx < -0.3);
+			}
+		}
 		const night = ty === BOSS_T && this.game?.lordNight?.[0];
 		const pose = night && this.sprites.get('lord_midnight');
 		if (pose) {

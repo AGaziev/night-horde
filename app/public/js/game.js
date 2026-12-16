@@ -163,6 +163,7 @@ export class Game {
 		this.lordDarks = [];
 		this.lordLights = [];
 		this.lordNight = [];
+		this.lordPoses = [];
 		// #208 wave 2: «Капкан» teeth {x, y, r}, «Цепь» {a, b (pids), max}, «Метка» {pid, r}, «Двойник» puffs — on the
 		// telegraph clock too; tugSide — the last side sent while caught.
 		this.lordTraps = [];
@@ -334,6 +335,7 @@ export class Game {
 	}
 
 	stop() {
+		this.clearLordPoses();
 		this.cancelDash();
 		this.clearHordeCombat();
 		this.running = false;
@@ -1471,9 +1473,19 @@ export class Game {
 		for (const ev of msg.fx) {
 			if (!Array.isArray(ev)) continue;
 			this.telegraphEvent(ev);
+			// Rejoin sends only the remaining shapes, without lcue. Only the ebb disc has this radius.
+			if (ev[0] === 'warn' && +ev[3] === FINALE.atk.ebb.r) {
+				this.addTelegraph(this.lordPoses, { kind: 'ebb', t: 0, life: Math.max(0.1, +ev[4] || 0.5) });
+			}
+			if (ev[0] === 'lring') this.addTelegraph(this.lordPoses, { kind: 'flood', t: 0, life: Math.max(0.1, +ev[5] || 1.2) });
 			if (ev[0] === 'mid') this.onEvent('mid', ev[2] | 0, +ev[1] || 0);
 		}
 		this.fxTm = null;
+	}
+
+	clearLordPoses() {
+		this.lordPoses.length = 0;
+		compact(this.teleWait, ([list]) => list !== this.lordPoses);
 	}
 
 	clearTelegraphs() {
@@ -1482,7 +1494,7 @@ export class Game {
 		this.warns.length = 0;
 		this.blines.length = 0;
 		this.spokes.length = 0;
-		for (const l of [this.lordBands, this.lordCones, this.lordWhirls, this.lordDarks, this.lordLights, this.lordNight, this.lordTraps, this.lordChains, this.lordMarks]) l.length = 0;
+		for (const l of [this.lordBands, this.lordCones, this.lordWhirls, this.lordDarks, this.lordLights, this.lordNight, this.lordPoses, this.lordTraps, this.lordChains, this.lordMarks]) l.length = 0;
 		this.teleWait.length = 0;
 	}
 
@@ -1637,11 +1649,17 @@ export class Game {
 			case 'lfloor':
 				this.onEvent(ev[0]);
 				break;
+			case 'lcue':
+				if (ev[1] === 'ebb' || ev[1] === 'flood') {
+					this.addTelegraph(this.lordPoses, { kind: ev[1], t: 0, life: FINALE.atk[ev[1]].warn });
+				}
+				break;
 			case 'lopen': // #208 the Lord's heart opens (r > 0: near him), a stun or the last window
 				this.rings.push({ x: +ev[1], y: +ev[2], t: 0, life: 0.6, r0: 30, r1: (+ev[4] || 160), color: '#ffd54f' });
 				this.onEvent('lopen', +ev[4] || 0);
 				break;
 			case 'lcrash': // #208 the Lord crashed into the wall: stunned
+				this.addTelegraph(this.lordPoses, { kind: 'crash', t: 0, life: +ev[3] || FINALE.open.crash });
 				this.burst(+ev[1], +ev[2], '#d1c4e9', 22, 14);
 				this.shake = Math.max(this.shake, 10);
 				this.onEvent('lcrash');
@@ -1834,6 +1852,7 @@ export class Game {
 				this.onEvent('fin', ev[1] | 0, ev[2] | 0);
 				break;
 			case 'finph': // #42: the Lord roars into the next phase of the duel
+				this.clearLordPoses();
 				this.shake = Math.max(this.shake, 12);
 				this.evoFlash = { color: (ev[1] | 0) >= 3 ? '#ff5252' : '#b388ff', t: 0 };
 				this.onEvent('finph', ev[1] | 0, ev[5] | 0);
@@ -1858,6 +1877,7 @@ export class Game {
 				break;
 			}
 			case 'lorddie': {
+				this.clearLordPoses();
 				const x = +ev[2], y = +ev[3];
 				this.lordDie = { t: 0, x, y };
 				this.hold = FINALE.killHold;
@@ -1947,7 +1967,7 @@ export class Game {
 		compact(this.warns, age);
 		compact(this.blines, age);
 		compact(this.spokes, age);
-		for (const l of [this.lordBands, this.lordCones, this.lordWhirls, this.lordDarks, this.lordLights, this.lordNight, this.lordTraps, this.lordChains, this.lordMarks]) compact(l, age);
+		for (const l of [this.lordBands, this.lordCones, this.lordWhirls, this.lordDarks, this.lordLights, this.lordNight, this.lordPoses, this.lordTraps, this.lordChains, this.lordMarks]) compact(l, age);
 		compact(this.iceTrail, (p) => (p.t += dt) < ICE_TRAIL_LIFE);
 		compact(this.fans, (f) => (f.t += dt) < 0.45);
 		compact(this.cones, (c) => (c.t += dt) < 0.45);
