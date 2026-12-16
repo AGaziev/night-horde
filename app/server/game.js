@@ -3868,7 +3868,7 @@ export class Room {
 			if (i < 0) return false;
 			const [x, y] = isl[i];
 			let n = 0;
-			for (const o of this.heroes.values()) if (o.st === 0 && dist2(o.x, o.y, x, y) <= M.r * M.r) n++;
+			for (const o of this.heroes.values()) if (o.st === 0 && !o.offline && dist2(o.x, o.y, x, y) <= M.r * M.r) n++;
 			return n <= M.cap;
 		};
 		this.waltzHit(at, 'midnight', 'boss:night', M.pct, alive, (h) => !safe(h), () => this.waltzBeat(e, 'midnight'));
