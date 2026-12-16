@@ -57,7 +57,7 @@ async function harness() {
 	globalThis.Option = class extends Node { constructor(text = '', value = '') { super('option'); this.text = text; this.value = value; } };
 	globalThis.setTimeout = (fn, ms) => { const t = { fn, at: clock + ms }; timers.push(t); return t; };
 	globalThis.clearTimeout = (t) => { timers = timers.filter((x) => x !== t); };
-	const { UI } = await import('data:text/javascript;base64,' + Buffer.from(uiSource).toString('base64'));
+	const { UI, atlasIcon } = await import('data:text/javascript;base64,' + Buffer.from(uiSource).toString('base64'));
 	const { Game } = await import(gameUrl);
 	const ui = Object.create(UI.prototype); ui.levelup = node('levelup'); ui.offerKey = ''; ui.revealTimers = [];
 	const reveals = []; ui.onReveal = (i) => reveals.push(i);
@@ -69,7 +69,7 @@ async function harness() {
 		globalThis.document = saved.document; performance.now = saved.now;
 		globalThis.setTimeout = saved.setTimeout; globalThis.clearTimeout = saved.clearTimeout; globalThis.Option = saved.Option;
 	};
-	return { ui, Game, box: node('levelup-cards'), advance, reveals, restore };
+	return { ui, Game, atlasIcon, box: node('levelup-cards'), advance, reveals, restore };
 }
 
 const text = (n) => [n.text ?? '', ...n.children.map(text)].join(' ');
@@ -181,4 +181,18 @@ test('#351 hidden recipes stay secret, known duos and all affinity recipes have 
 			assertAtlas(icons[2], 'affinity:' + id, a.icon, id);
 		}
 	} finally { globalThis.localStorage = previous; restore(); }
+});
+
+test('#351 unknown keys keep their symbol, including when a single-file fallback fails', async () => {
+	const { atlasIcon, restore } = await harness();
+	try {
+		const box = new Node('span');
+		box.textContent = '◇';
+		assert.equal(atlasIcon(box, 'duo', 'missing').textContent, '◇');
+		atlasIcon(box, 'duo', 'missing', 'missing.png');
+		const img = box.children[0];
+		assert.equal(img.alt, '◇');
+		img.onerror();
+		assert.equal(box.textContent, '◇');
+	} finally { restore(); }
 });

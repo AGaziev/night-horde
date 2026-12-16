@@ -710,7 +710,8 @@ input[type="text"]:focus { border-color: var(--accent); }
 .duo-part .px-icon { display: inline-block; width: 16px; height: 16px; margin: 0; vertical-align: middle; }
 /* #351: reserve a separate 16px column for the role and keep the level below the weapon. */
 @media (min-width: 1280px) and (min-height: 720px) {
-	.icons-ready #hud-weapons .hud-icon { padding-bottom: 6px; }
+	.icons-ready #hud-weapons .hud-icon { padding-bottom: 8px; }
+	.icons-ready #hud-weapons .hud-icon b { bottom: 0; line-height: 9px; }
 	.icons-ready #hud-weapons .hud-icon:has(.hud-role) { width: 44px; padding-left: 16px; }
 	.icons-ready .hud-role { left: 2px; top: 6px; }
 	.icons-ready .card:has(.card-kind .px-inline) { padding-top: 24px; }
