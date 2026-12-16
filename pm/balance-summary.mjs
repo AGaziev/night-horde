@@ -69,7 +69,7 @@ function metrics(runs) {
 	for (const { p } of players) for (const d of p.dmgBy) { dmg[d.id] = (dmg[d.id] ?? 0) + d.dmg; tot += d.dmg; }
 	const seen = [0, 0, 0, 0], took = [0, 0, 0, 0];
 	for (const { p } of players) p.rarity.seen.forEach((v, i) => { seen[i] += v; took[i] += p.rarity.took[i]; });
-	const ends = logs.map((l) => (l.win ? l.runLength : l.time) / 60);
+	const ends = logs.map((l) => l.time / 60);
 	return {
 		planned: runs.length, terminal: t.length, wins, nonTerminal: runs.filter((r) => !r.terminal).map((r) => `${r.i}:${r.reason}`),
 		endMin: mean(ends), lossMin: median(logs.filter((l) => !l.win).map((l) => l.time / 60)),
