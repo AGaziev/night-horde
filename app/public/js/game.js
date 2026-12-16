@@ -1,7 +1,7 @@
 import { shopItem } from '/shared/shop.js';
 import { SHEETS } from '/shared/ogranka.js';
 // Client-side game state: own hero prediction, snapshot buffer with interpolation, effect events.
-import { HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, TICK_HZ, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, RELICS, RELIC_IDS, RELIC_SMOKE, RELIC_HORN } from '/shared/content.js';
+import { HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, TICK_HZ, SNAPSHOT_HZ, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, RELICS, RELIC_IDS, RELIC_SMOKE, RELIC_HORN } from '/shared/content.js';
 import { mapSpeedAt } from '/shared/maps.js';
 import { HORDE_RULESET, HORDE_ARENA, HORDE_COMBAT, HORDE_BOSS_AT, HORDE_BOSS_TYPE, hordeDownText } from '/shared/horde-content.js';
 import { MARKS } from '/shared/marks.js';
@@ -180,7 +180,7 @@ export class Game {
 		this.lordMarks = [];
 		this.tugSide = 0;
 		this.tugDone = 0;
-		this.teleWait = []; // telegraphs of a snapshot the telegraph clock has not reached yet: [list, item]
+		this.teleWait = []; // telegraphs of a snapshot the telegraph clock has not reached yet: [list, item, snapshot time]
 		this.teleTm = null; // telegraph clock this frame (teleClock)
 		this.fxTm = null; // server time of the snapshot whose effects are being applied
 		this.broken = new Set(); // broken prop tiles, key tx * 100003 + ty
@@ -696,7 +696,9 @@ export class Game {
 		// Warnings over by the render clock are never shown: without frames they would pile up.
 		if (this.teleWait.length) {
 			const over = this.teleNow();
-			compact(this.teleWait, ([, item]) => item.born + item.life > over);
+			// Before trackClock the first snapshot is ahead of the first frame. Even the last
+			// few milliseconds of a resumed fan can still be visible on that frame.
+			compact(this.teleWait, ([list, item]) => (list === this.spokes && this.clockRef === null) || item.born + item.life > over);
 		}
 
 		const reanchor = this.awaitingSnapshot || this.frozen;
@@ -1438,13 +1440,14 @@ export class Game {
 
 	// Warnings of a snapshot are as old as its server time says; they wait while the telegraph clock is not there yet
 	// (or not set: no frame since the run began). Without a snapshot they start fresh.
-	addTelegraph(list, item) {
-		if (this.fxTm !== null) {
-			item.born = this.fxTm;
+	addTelegraph(list, item, born = this.fxTm) {
+		if (born !== null) {
+			item.born = born;
 			// Over by the newest snapshot (frames stopped for long): never shown, not kept either.
 			if (item.born + item.life <= this.teleNow()) return;
-			if (this.teleTm === null || this.teleTm < item.born) {
-				this.teleWait.push([list, item]);
+			// A restored warning can be older than its message. Wait for the message time.
+			if (this.teleTm === null || this.teleTm < this.fxTm) {
+				this.teleWait.push([list, item, this.fxTm]);
 				return;
 			}
 			item.t = this.teleTm - item.born;
@@ -1453,10 +1456,40 @@ export class Game {
 		list.push(item);
 	}
 
+	// #164: tele gives time left, while ordinary lspk events carry the full windup.
+	// Recover the original start so the bright part of each ray keeps its progress.
+	fanWarning(ev, life = +ev[6]) {
+		const left = +ev[6];
+		if (!(left > 0 && left <= life)) return;
+		const x = +ev[1], y = +ev[2], a0 = +ev[3] || 0;
+		const born = this.fxTm === null ? null : this.fxTm - (life - left);
+		if (born !== null) {
+			// Rejoining before the next snapshot delivers tele followed by the same two lspk.
+			const same = s => s.x === x && s.y === y && s.a0 === a0 && s.born + s.life > this.fxTm;
+			if (this.spokes.some(same) || this.teleWait.some(([list, s]) => list === this.spokes && same(s))) return;
+		}
+		this.addTelegraph(this.spokes, { x, y, a0, n: Math.min(64, ev[4] | 0), len: +ev[5] || 500, t: 0, life }, born);
+	}
+
+	// lspk has only the snapshot time, up to one snapshot late. The first volley carries
+	// its own timestamp, anchoring both warnings. The second fires on the next tick
+	// after its nominal deadline, so its launch is not a clock for the warning.
+	syncFanWarning(s) {
+		const fan = FINALE.atk.fan;
+		for (const shot of this.hostile.values()) {
+			if (shot.x0 !== s.x || shot.y0 !== s.y) continue;
+			const lag = s.born + fan.warn - shot.st;
+			if (lag < -0.001 || lag > 1 / SNAPSHOT_HZ || Math.abs(Math.hypot(shot.vx, shot.vy) - fan.speed) > 1) continue;
+			s.born = shot.st - fan.warn;
+			s.firstShot = shot.st;
+			break;
+		}
+	}
+
 	telegraphEvent(ev) {
 		if (ev[0] === 'bline') this.addTelegraph(this.blines, { x1: +ev[1], y1: +ev[2], x2: +ev[3], y2: +ev[4], w: +ev[5] || 60, t: 0, life: Math.max(0.1, +ev[6] || 0.8) });
 		else if (ev[0] === 'warn') this.addTelegraph(this.warns, { x: +ev[1], y: +ev[2], r: +ev[3] || 60, t: 0, life: Math.max(0.1, +ev[4] || 0.5) });
-		else if (ev[0] === 'lspk') this.addTelegraph(this.spokes, { x: +ev[1], y: +ev[2], a0: +ev[3] || 0, n: Math.min(64, ev[4] | 0), len: +ev[5] || 500, t: 0, life: Math.max(0.1, +ev[6] || 1.2) });
+		else if (ev[0] === 'lspk') this.fanWarning(ev);
 		// #208 the waltz: ['lring', x, y, r0, r1, warn], ['lcone', x, y, angle, arc°, r, warn],
 		// ['lwhirl', x, y, a0, arms, spin rad/s, dur, speed, warn], ['ldark', x, y, r, life], ['light', x, y, r, warn, cap], ['mid', warn, n].
 		else if (ev[0] === 'lring') this.addTelegraph(this.lordBands, { x: +ev[1], y: +ev[2], r0: +ev[3] || 0, r1: +ev[4] || 0, t: 0, life: Math.max(0.1, +ev[5] || 1.2) });
@@ -1507,8 +1540,15 @@ export class Game {
 		this.fxTm = Number.isFinite(msg.tm) ? msg.tm : null;
 		// On reconnect tele precedes the first snapshot with the Lord's position.
 		if (!this.snaps.length) this.lordTele = msg;
+		// In launch order. Between volleys only the last set remains.
+		const lastFan = msg.fx.findLast(ev => ev?.[0] === 'lspk');
 		for (const ev of msg.fx) {
 			if (!Array.isArray(ev)) continue;
+			if (ev[0] === 'lspk') {
+				const fan = FINALE.atk.fan;
+				this.fanWarning(ev, fan.warn + (ev === lastFan ? fan.again : 0));
+				continue;
+			}
 			this.telegraphEvent(ev);
 			// Rejoin sends only the remaining shapes, without lcue. Only the ebb disc has this radius.
 			if (ev[0] === 'warn' && +ev[3] === FINALE.atk.ebb.r) {
@@ -2059,13 +2099,18 @@ export class Game {
 		// Telegraphs count down the server's windups on the telegraph clock (teleClock); those added without it count
 		// frame time, and the server stands still while paused.
 		const tc = this.teleTm, tdt = this.frozen ? 0 : dt;
-		if (tc !== null) compact(this.teleWait, ([list, item]) => tc < item.born || void list.push(item));
+		if (tc !== null) compact(this.teleWait, ([list, item, tm]) => tc < tm || void list.push(item));
 		const age = (w) => w.serverStart !== undefined ? (w.t = Math.max(0, this.hordeTime() - w.serverStart)) < w.life : (w.born === undefined ? (w.t += tdt) : (w.t = tc === null ? w.t : Math.max(0, tc - w.born))) < w.life;
 		// Snapshot subtraction can leave a fraction of a nanosecond at the 330 ms boundary.
 		if (this.itemFx.length) compact(this.itemFx, (z) => age(z) && z.life - z.t > 1e-9);
 		compact(this.warns, age);
 		compact(this.blines, age);
-		compact(this.spokes, age);
+		if (this.spokes.length) compact(this.spokes, s => {
+			if (s.born !== undefined && s.firstShot === undefined) this.syncFanWarning(s);
+			// Projectile time can lead the rounded snapshot clock by a few milliseconds.
+			if (s.life === FINALE.atk.fan.warn && this.view.tm >= s.firstShot) return false;
+			return age(s) && s.life - s.t > 1e-9;
+		});
 		for (const l of [this.lordBands, this.lordCones, this.lordWhirls, this.lordDarks, this.lordLights, this.lordNight, this.lordTraps, this.lordChains, this.lordMarks]) compact(l, age);
 		// A new gesture takes over immediately, even at a rounded snapshot boundary.
 		if (this.lordPoses.length) compact(this.lordPoses, (p) => age(p) && p.life - p.t > 1e-9);
