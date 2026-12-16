@@ -586,14 +586,12 @@
 	#screen-lobby.camp .camp-socket[aria-haspopup],
 	#screen-lobby.camp .hero-card.locked,
 	#screen-lobby.camp .hero-card.taken,
-	#screen-lobby.camp .hat-btn.hat-locked,
-	#screen-lobby.camp .cos-btn.cos-locked { position: relative; }
+	#screen-lobby.camp .hat-btn.hat-locked { position: relative; }
 	#screen-lobby.camp .camp-conds-row[aria-haspopup]::after,
 	#screen-lobby.camp .camp-socket[aria-haspopup]::after,
 	#screen-lobby.camp .hero-card.locked::after,
 	#screen-lobby.camp .hero-card.taken::after,
-	#screen-lobby.camp .hat-btn.hat-locked::after,
-	#screen-lobby.camp .cos-btn.cos-locked::after {
+	#screen-lobby.camp .hat-btn.hat-locked::after {
 		content: '';
 		position: absolute;
 		z-index: 2;
@@ -610,7 +608,8 @@
 #screen-lobby.camp .camp-rule-text { flex: 1; display: grid; gap: 2px; margin: 0; }
 #screen-lobby.camp .camp-rule-line:first-child { font-weight: 700; }
 #screen-lobby.camp .camp-rule-close { flex: none; width: 32px; height: 32px; min-height: 0; padding: 0; background: var(--ink); }
-#screen-lobby.camp .camp-pick .cos-title { color: var(--wax); font-family: var(--camp-font); }
+#screen-lobby.camp .camp-sign-label { font: 16px var(--camp-font); color: var(--wax); }
+#screen-lobby.camp #lobby-hats-title { margin: 0 0 12px; color: var(--wax); font-family: var(--camp-font); }
 
 /* --- Bottom: the hero row, «Готов», «В ночь N/8» ------------------------------------------------------------------ */
 /* The hero row at the left (left 28, bottom 16), «Готов» and «В ночь» at the right (right 30, bottom 24). */

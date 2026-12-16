@@ -14,8 +14,7 @@ import { setupRunHistory } from './run-history.js';
 import { setupFeedback } from './feedback.js';
 import { setupCombinations } from './combinations.js';
 import { setupLobbyInvites } from './lobby-invites.js';
-import { renderCosmetics, cosmeticTag } from './cosmetics.js';
-import { COSMETICS, cosmeticOwned, sanitizeCosmetic } from '/shared/cosmetics.js';
+import { cosmeticOwned, sanitizeCosmetic } from '/shared/cosmetics.js';
 import { renderHats, hatTag, renderHatCard, signMark } from './hats.js';
 import { setupCamp } from './camp.js';
 import { loadCampArt } from './camp-art.js';
@@ -109,7 +108,6 @@ for (const [id, dir] of [['spectate-prev', -1], ['spectate-next', 1]]) {
 }
 $('spectate-self').addEventListener('click', e => { game.returnToBody(); if (e.detail !== 0) e.currentTarget.blur(); });
 const hordeUI = new HordeUI({ game, net, renderer, canvas, ui });
-ui.lookTag = cosmeticTag;
 ui.signMark = signMark;
 ui.hatTag = hatTag; // #138
 game.visual = loadVisual();
@@ -125,10 +123,10 @@ const initialStats = readJson('nh.ach');
 const ach = { stats: initialStats };
 const unlocked = () => new Set(unlockAll ? Object.keys(HEROES) : unlockedHeroes(ach.stats));
 const savedHero = store.get('nh.hero');
-// #19: chosen look; guests keep it here, for a portal user the server's choice replaces it (prog).
+// #596: keep the legacy cos in join/create, but never change the saved guest or portal choice.
 const cosOpen = (id) => !id || unlockAll || cosmeticOwned(ach.stats, id);
 const savedCos = sanitizeCosmetic(store.get('nh.cos'));
-// #138: chosen hat, kept like the look.
+// #138: chosen achievement sign.
 const hatOpen = (id) => !id || unlockAll || hatOwned(ach.stats, id);
 const savedHat = sanitizeHat(store.get('nh.hat'));
 
@@ -158,7 +156,7 @@ net.on('opened', (msg) => shop.opened(msg));
 // #453 «Ночной лагерь»: the lobby scene. Codex's interface art and the sitting poses come by key from ui_key.json.
 const campArt = loadCampArt({ sprites });
 const camp = setupCamp({ onShop: id => shop.open(id ? 'shelf' : 'counter', id), onPickToggle: togglePick, onPickClose: closePick, art: campArt });
-// The look picker opens from the look socket of the own closeup and closes by its ×, Esc or a tap outside; the focus
+// The sign picker opens from the first socket of the own closeup and closes by its ×, Esc or a tap outside; the focus
 // goes back to the socket (the closeup stays as it was).
 function togglePick(anchor) {
 	const pick = $('camp-pick');
@@ -166,20 +164,22 @@ function togglePick(anchor) {
 	pick.hidden = false;
 	anchor?.setAttribute('aria-expanded', 'true');
 	pick.scrollTop = 0;
-	(pick.querySelector('[aria-checked="true"]') ?? $('camp-pick-close'))?.focus({ preventScroll: true });
+	const selected = pick.querySelector('[aria-checked="true"]') ?? $('camp-pick-close');
+	selected.focus({ preventScroll: true });
+	selected.scrollIntoView({ block: 'nearest' });
 }
 function closePick(back) {
 	const pick = $('camp-pick');
 	if (pick.hidden) return;
 	pick.hidden = true;
-	const socket = document.querySelector('.camp-socket[data-slot="look"]');
+	const socket = document.querySelector('.camp-socket[data-slot="hat"]');
 	socket?.setAttribute('aria-expanded', 'false');
 	if (back) socket?.focus({ preventScroll: true });
 }
 $('camp-pick-close').addEventListener('click', () => closePick(true));
 document.addEventListener('pointerdown', (e) => {
 	const pick = $('camp-pick');
-	if (!pick.hidden && !pick.contains(e.target) && !e.target.closest?.('.camp-socket[data-slot="look"], .camp-rule')) closePick(false);
+	if (!pick.hidden && !pick.contains(e.target) && !e.target.closest?.('.camp-socket[data-slot="hat"], .camp-rule')) closePick(false);
 });
 document.addEventListener('keydown', (e) => {
 	// A note with a rule over the picker closes first (camp.js), the picker on the next Esc.
@@ -277,9 +277,6 @@ net.on('status', ({ connected, transport }) => {
 net.on('ping', (ping) => ui.setNet(net.transport, ping, net.connected));
 
 net.on('welcome', (msg) => {
-	state.cosMode = net.portal ? 'waiting' : 'guest';
-	clearTimeout(state.cosPending);
-	state.cosPending = null;
 	state.me = msg.pid;
 	state.resumeRoom = msg.room;
 	chat.setMe(msg.pid);
@@ -317,18 +314,9 @@ net.on('prog', (msg) => {
 	state.board = msg.board === true;
 	ui.setBoard(state.board);
 	if (state.board && !boardWas && ui.screen === 'menu') net.send({ t: 'top' });
-	const profile = msg.srv || (net.portal && msg.board);
-	state.cosMode = !profile ? 'guest' : msg.srv && msg.mig ? 'portal' : 'waiting';
-	state.cosSave = msg.cosSave;
-	if (!msg.srv || !msg.ach) {
-		drawCosmetics();
-		return;
-	}
+	if (!msg.srv || !msg.ach) return;
 	state.cos = sanitizeCosmetic(msg.cos);
-	// Only the confirmed target ends the wait, including on an older server.
-	if (state.cosPending && state.cosTarget === state.cos) finishPick();
 	if (!msg.mig) {
-		drawCosmetics();
 		if (!state.migSent) {
 			state.migSent = true;
 			// A run may have ended while the record was loading. Keep its new openings out of the notice.
@@ -343,7 +331,7 @@ net.on('prog', (msg) => {
 	rememberDuos(msg.duos);
 	ui.setUnlocks(unlocked(), ach.stats);
 	ui.setLords(ach.stats.lords);
-	drawCosmetics();
+
 	// #138: the same hand-over for the hat.
 	if (msg.hat == null && state.hat && !state.hatSent) {
 		state.hatSent = true;
@@ -352,25 +340,6 @@ net.on('prog', (msg) => {
 	if (msg.signsPending) net.send({ t: 'signNotice' });
 	drawHats();
 });
-
-// Only a click sends a command. Never replay a local choice on prog, migration or reconnect.
-function pickCos(id) {
-	if (state.cosPending || state.cosMode === 'waiting' || id === state.cos) return;
-	if (state.cosMode === 'guest') return net.send({ t: 'cos', id });
-	state.cosTarget = id;
-	state.cosPending = setTimeout(() => {
-		finishPick();
-		ui.toast('Нет ответа о смене облика. Проверьте выбор');
-	}, 5000);
-	drawCosmetics();
-	net.send({ t: 'cos', id, from: state.cos });
-}
-
-function finishPick() {
-	clearTimeout(state.cosPending);
-	state.cosPending = null;
-	drawCosmetics();
-}
 
 function setHat(id) {
 	state.hat = id;
@@ -386,17 +355,6 @@ function drawHats() {
 			net.send({ t: 'hat', id });
 		},
 		onLocked: (text, b) => ruleNote(b, [text]),
-	});
-}
-
-function drawCosmetics() {
-	$('cos-status').textContent = state.cosMode === 'waiting' ? 'Ждём данные об обликах. Можно начать игру'
-		: state.cosPending ? 'Меняем облик…'
-		: state.cosSave === 'retry' ? 'Облик выбран, но не сохранён. Повторим сохранение'
-		: state.cosSave === 'pending' ? 'Сохраняем облик…' : '';
-	const stats = unlockAll ? Object.fromEntries(Object.values(COSMETICS).map((c) => [c.stat, c.need])) : ach.stats;
-	renderCosmetics($('lobby-cosmetics'), {
-		stats, current: state.cos, busy: !!state.cosPending || state.cosMode === 'waiting', onPick: pickCos, onLocked: (text, b) => ruleNote(b, [text]),
 	});
 }
 
@@ -437,11 +395,6 @@ net.on('lobby', (msg) => {
 		state.hero = mine.hero;
 		if (!mine.loan) store.set('nh.hero', mine.hero); // #391: a hero for one night is not remembered as the own pick
 	}
-	if (mine && 'cos' in mine) {
-		state.cos = sanitizeCosmetic(mine.cos);
-		if (state.cosMode === 'guest') store.set('nh.cos', state.cos ?? '');
-	}
-	drawCosmetics();
 	if (mine && 'hat' in mine) setHat(sanitizeHat(mine.hat));
 	drawHats();
 	joinInvitedRoom(msg.code);
@@ -713,7 +666,7 @@ function showOver(msg) {
 	msg.ogView ??= shop.over(msg, state.me);
 	if (msg.unlockedNow.length) sound.legendary();
 	if (msg.host !== undefined) state.host = msg.host;
-	const stats = (Array.isArray(msg.stats) ? msg.stats : []).map((s) => ({ ...s, hat: s.hat ?? game.meta(s.pid).hat, cos: sanitizeCosmetic(s.cos), color: s.color || game.meta(s.pid).color }));
+	const stats = (Array.isArray(msg.stats) ? msg.stats : []).map((s) => ({ ...s, hat: s.hat ?? game.meta(s.pid).hat, color: s.color || game.meta(s.pid).color }));
 	ui.renderOver({ ...msg, stats }, state.me, state.host === state.me);
 	showHats(msg);
 	feedback.forRun(net.portal ? msg.runId : null);
@@ -742,7 +695,6 @@ ui.onForgeClose = (queued) => {
 };
 
 net.on('err', (msg) => {
-	if (msg.cos) finishPick();
 	hordeUI.denied();
 	if (msg.shop) shop.denied();
 	ui.toast(msg.msg || 'Ошибка');

@@ -2,19 +2,18 @@ import { FACETS } from './ogranka.js';
 // #453 «Ночной лагерь»: who sits where at the camp fire and what lies on a player's shelf. Pure, shared by the lobby
 // (js/camp.js) and the tests. Things give only looks; the lobby is where the others see them (owner's decision).
 import { MAX_PLAYERS, HEROES } from './content.js';
-import { COSMETICS, sanitizeCosmetic } from './cosmetics.js';
+import { HATS, sanitizeHat } from './hats.js';
 import { shopItem } from './shop.js';
 
 export const SEATS = MAX_PLAYERS;
 
-// Hats are out of the lobby (owner, 2026-12-10: they are discussed apart, #468): the first socket is the hero's look.
 // The five sockets stay in the same order. Only the set socket is reserved for a future release.
-export const SHELF = Object.freeze(['look', 'sign', 'weapon', 'plate', 'set']);
-export const SHELF_NAMES = Object.freeze({ look: 'Облик', sign: 'Знак Лавки', weapon: 'Облик оружия', plate: 'Табличка', set: 'Набор' });
+export const SHELF = Object.freeze(['hat', 'sign', 'weapon', 'plate', 'set']);
+export const SHELF_NAMES = Object.freeze({ hat: 'Знак достижения', sign: 'Знак Лавки', weapon: 'Облик оружия', plate: 'Табличка', set: 'Набор' });
 
 // The rule of a socket for its note (camp.js): where the thing comes from and what it changes. Shown on request only.
 const SOCKET_RULES = Object.freeze({
-	look: 'Облик открывается достижениями.',
+	hat: 'Знак за достижение парит над головой героя.',
 	sign: 'Знак выпадает из свёртка Свечника.',
 	weapon: 'Облик оружия выпадает из свёртка Свечника.',
 	plate: 'Табличка выпадает из свёртка Свечника.',
@@ -70,9 +69,9 @@ export function shelfOf(p) {
 	const facets = w.facets && typeof w.facets === 'object' ? w.facets : {};
 	return SHELF.map((slot) => {
 		let id = null, name = '';
-		if (slot === 'look') {
-			id = sanitizeCosmetic(p?.cos);
-			name = id ? COSMETICS[id].name : '';
+		if (slot === 'hat') {
+			id = sanitizeHat(p?.hat);
+			return { slot, id, name: id ? HATS[id].name : '', facet: null };
 		} else {
 			const it = shopItem(w[slot]);
 			if (it && it.slot === slot) {
