@@ -861,6 +861,16 @@ export function summarize(log) {
 	return out;
 }
 
+// #437: the two-award cap narrows the eligible pool, not the comparison for the title.
+function damageTitle(players, pid, teamSize = players?.length) {
+	const comparable = Array.isArray(players) && players.length > 1 && players.length === teamSize
+		&& players.every((p) => Number.isFinite(p?.dmg) && p.dmg >= 0);
+	if (!comparable || pid == null) return 'За урон';
+	const recipient = players.find((p) => p.pid === pid);
+	const leader = recipient && players.every((p) => p === recipient || (p.pid !== pid && p.dmg < recipient.dmg));
+	return leader ? 'Главный калибр' : 'За урон';
+}
+
 // v23: playful titles for the results card, in priority order. Group titles go to the single best one (a tie gives
 // nobody); in a group a player holds at most two, the next title goes to the best of the rest, so the titles spread.
 // Solo gets the personal ones it earned.
@@ -889,7 +899,8 @@ export function awards(players, log) {
 	add('rescuer', '✚', 'Спасатель', best((p) => p.revives), (p) => `поднял союзников ${p.revives} ${plural(p.revives, 'раз', 'раза', 'раз')}`);
 	if (group) {
 		add('kills', '☠', 'Больше всех убийств', best((p) => p.kills), (p) => `${fmtNum(p.kills)} ${plural(p.kills, 'враг', 'врага', 'врагов')}`);
-		add('dmg', '⚔', 'Главный калибр', best((p) => p.dmg), (p) => `${fmtNum(p.dmg)} урона`);
+		const damage = best((p) => p.dmg);
+		if (damage) add('dmg', '⚔', damageTitle(players, damage.pid), damage, (p) => `${fmtNum(p.dmg)} урона`);
 		add('tank', '🛡', 'Танк', best((p) => p.taken, 100), (p) => `принял ${fmtNum(p.taken)} урона`);
 	}
 	// No scratch: never fell, never dropped under 30% health, and took the least (a group) or under three full healths (solo).
@@ -1033,7 +1044,14 @@ export class RunStore {
 
 	getCard(id) {
 		const record = this.getRecord(id);
-		return record && record.log.ruleset !== 'horde' ? record.card ?? resultsCard(record.log) : null;
+		if (!record || record.log.ruleset === 'horde') return null;
+		const { card, log } = record;
+		if (!card) return resultsCard(log);
+		// Keep archived awards intact, including ties and missing awards. Only refresh the label.
+		if (!Array.isArray(card.awards)) return card;
+		const awards = card.awards.map((a) => a?.id === 'dmg'
+			? { ...a, title: damageTitle(card.players, a.pid, log.team.length) } : a);
+		return { ...card, awards };
 	}
 
 	getRecord(id) {
