@@ -3067,6 +3067,25 @@ export class Renderer {
 
 	// #151 wave 2: Соляной круг — salt piles from the atlas along the ring; Костёр привала — the campfire strip.
 	drawItemZones(ctx, game, now) {
+		for (const { sheet, x, y, r, t, life } of game.itemFx) {
+			// A strip can reach the screen well beyond visible()'s 60-unit centre margin.
+			if (x + r < this.vx0 || x - r > this.vx1 || y + r < this.vy0 || y - r > this.vy1) continue;
+			const smoke = sheet === 'item_smoke';
+			const art = this.sprites.get(sheet);
+			if (!art) {
+				// Old indicators only while the sheet is missing, including during a retry.
+				const rings = [];
+				if (t < 0.33) rings.push({ x, y, t, life: 0.33, r0: r * 0.25, r1: r, color: smoke ? '#9ee8ff' : '#ffd47e', fill: true });
+				if (smoke) rings.push({ x, y, t, life, r0: r, r1: r, color: '#b0bec5' });
+				this.drawRings(ctx, game, rings);
+				continue;
+			}
+			const frame = Math.floor(t * art.fps + 1e-9);
+			// Fade the last smoke cycle without moving the boundary. The horn plays once.
+			if (smoke) ctx.globalAlpha = Math.min(1, (life - t) * art.fps / art.frames);
+			blit(ctx, art, smoke ? frame % art.frames : Math.min(frame, art.frames - 1), x, y, ART * r / art.body, false);
+			ctx.globalAlpha = 1;
+		}
 		const tm = game.view.tm;
 		if (game.salts.length) game.salts = game.salts.filter((z) => z.end > tm);
 		if (game.camps.length) game.camps = game.camps.filter((z) => z.end > tm);
@@ -4343,9 +4362,8 @@ export class Renderer {
 		}
 	}
 
-	drawEffects(ctx, game) {
-		// Death and chest rings.
-		for (const r of game.rings) {
+	drawRings(ctx, game, rings) {
+		for (const r of rings) {
 			const k = r.t / r.life;
 			let x = r.x, y = r.y;
 			if (r.pid !== undefined) {
@@ -4383,7 +4401,10 @@ export class Renderer {
 			}
 		}
 		ctx.globalAlpha = 1;
+	}
 
+	drawEffects(ctx, game) {
+		this.drawRings(ctx, game, game.rings);
 		this.drawArcs(ctx, game);
 
 		// «Уголёк»: a coal arcs from a killed enemy to its neighbour (atlas only, no vector stand-in).
