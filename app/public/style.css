@@ -1003,6 +1003,13 @@ input[type="text"]:focus { border-color: var(--accent); }
 	#hud-weapons .hud-icon { width: 26px; height: 26px; font-size: 14px; }
 	.hud-icons-small .hud-icon { width: 22px; height: 22px; font-size: 11px; }
 }
+/* #535: on short phones where the slots fit in one row each, wrap support before the
+   item and dash. Reserve the minimap, its gap, the wider button and 6 px of clearance. */
+@media (min-width: 540px) and (max-width: 600px) and (min-height: 320px) and (max-height: 390px) {
+	.hud-top:has(#hud-item:not([hidden])) #hud-support {
+		max-width: calc(100% - var(--minimap) - 12px - 104px - 6px);
+	}
+}
 /* «Блок», «Контроль, с» and «Слаженность» rows start right of the sound button on phones; a narrowed boss bar keeps
    its name on one line. #290: the name gives way (an ellipsis), the Lord's phase never does («Владыка н… · фаза 2» on
    568×320 instead of «Владыка ночи · ф…»). */
