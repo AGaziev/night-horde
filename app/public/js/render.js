@@ -56,6 +56,7 @@ const CAP = MAX_ENEMIES + 64;
 const TAU = Math.PI * 2;
 // Sheets are drawn at 2x game units: 0.5 gives one art pixel per device pixel at DPR 2.
 const ART = 0.5;
+const BLADE_STRIPS = ['blade_steel', 'blade_thunder', 'blade_thunder_third'];
 // #295: the caught hero's «A ⇄ D» line and chain icon stand under him (world px from his centre): the hp bar ends at
 // +26 and the trap ring at +32.5, the line takes 54…70, the icon 76.8…99.2. Over him is only his name.
 const WALTZ_HINT_DY = 62, WALTZ_CHAIN_DY = 88;
@@ -3749,37 +3750,40 @@ export class Renderer {
 		}
 	}
 
-	// Blade arcs (#149): the exact sector the server cut, anchored where the swing happened — a filled sweep that is
-	// faint at the hero and bright at the edge, with a rim on the reach and a bright sweep line crossing it in 0.1 s.
-	// It is the attack's telegraph layer (sprite-audit §3), not a hitbox frame. kind: 0 steel, 1 thunder, 2 thunder 3rd.
+	// Each arc already has its own origin and direction, including the rear cut.
+	// Keep the full reach visible from the first frame, even while the strip loads.
 	drawArcs(ctx, game) {
 		if (!game.arcs.length) return;
 		ctx.save();
 		for (const s of game.arcs) {
 			const k = s.t / s.life, fade = 1 - k * k;
 			const x = s.x, y = s.y, a0 = s.a - s.half, a1 = s.a + s.half, R = s.range;
-			const rim = s.kind ? '64,196,255' : '144,202,249';
-			if (this.lite) {
+			const strip = this.lite ? null : this.sprites.get(BLADE_STRIPS[s.kind]);
+			if (!strip) {
+				const rim = s.kind ? '64,196,255' : '144,202,249';
 				ctx.fillStyle = `rgba(${rim},${0.22 * fade})`;
-			} else {
-				const g = ctx.createRadialGradient(x, y, R * 0.15, x, y, R);
-				g.addColorStop(0, `rgba(255,255,255,${0.04 * fade})`);
-				g.addColorStop(0.7, `rgba(${rim},${(s.kind === 2 ? 0.34 : 0.2) * fade})`);
-				g.addColorStop(1, `rgba(255,255,255,${0.6 * fade})`);
-				ctx.fillStyle = g;
+				ctx.beginPath();
+				ctx.moveTo(x, y);
+				ctx.arc(x, y, R, a0, a1);
+				ctx.closePath();
+				ctx.fill();
 			}
-			ctx.beginPath();
-			ctx.moveTo(x, y);
-			ctx.arc(x, y, R, a0, a1);
-			ctx.closePath();
-			ctx.fill();
 			ctx.strokeStyle = `rgba(255,255,255,${0.9 * fade})`;
 			ctx.lineWidth = 3;
 			ctx.beginPath();
 			ctx.arc(x, y, R, a0, a1);
 			ctx.stroke();
 			const sweep = Math.min(1, s.t / 0.1);
-			if (sweep < 1) {
+			if (strip) {
+				// The tip leads the anchor by 24°. Leave 2° at the end and 4° at entry.
+				const angle = a0 + 4 * Math.PI / 180 + (a1 - a0 - Math.PI / 6) * sweep;
+				const frame = Math.min(strip.frames - 1, Math.floor(s.t * strip.fps));
+				ctx.save();
+				ctx.translate(x, y);
+				ctx.rotate(angle);
+				blit(ctx, strip, frame, R * 11 / 12, 0, R / strip.body, false);
+				ctx.restore();
+			} else if (sweep < 1) {
 				const a = a0 + (a1 - a0) * sweep;
 				ctx.strokeStyle = s.kind ? 'rgba(225,245,254,0.95)' : 'rgba(255,255,255,0.95)';
 				ctx.lineWidth = 4;

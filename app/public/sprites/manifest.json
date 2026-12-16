@@ -1910,5 +1910,47 @@
       90
     ],
     "bodyRadius": 14
+  },
+  "blade_steel": {
+    "file": "blade_steel.png",
+    "cell": [
+      96,
+      256
+    ],
+    "frames": 4,
+    "fps": 16,
+    "anchor": [
+      72,
+      128
+    ],
+    "bodyRadius": 288
+  },
+  "blade_thunder": {
+    "file": "blade_thunder.png",
+    "cell": [
+      96,
+      256
+    ],
+    "frames": 4,
+    "fps": 12.5,
+    "anchor": [
+      72,
+      128
+    ],
+    "bodyRadius": 288
+  },
+  "blade_thunder_third": {
+    "file": "blade_thunder_third.png",
+    "cell": [
+      96,
+      256
+    ],
+    "frames": 4,
+    "fps": 12.5,
+    "anchor": [
+      72,
+      128
+    ],
+    "bodyRadius": 288
   }
 }
