@@ -25,21 +25,22 @@ export function requestDash(room, pid, msg) {
 	const h = room.heroes.get(pid);
 	if (!h) return;
 	const identity = { run: msg.run, request: msg.request };
-	const newId = msg.run === room.runLog?.id && Number.isSafeInteger(msg.request) && msg.request > (h.dashRequest ?? 0);
+	// #411: startMsg resumes after the highest request seen, including refusals. Only accepted
+	// requests gate movement: a valid retry after a refusal can still dash.
+	const newId = msg.run === room.runLog?.id && Number.isSafeInteger(msg.request) && msg.request > (h.dashAcceptedRequest ?? 0);
+	const unseen = newId && msg.request > (h.dashRequest ?? 0);
+	if (unseen) h.dashRequest = msg.request;
 	const fresh = newId && Number.isFinite(msg.expiresAt) && msg.expiresAt >= Date.now() && msg.expiresAt <= Date.now() + 2000;
 	// #398: an open offer no longer blocks the dash. In solo it pauses the run (room.frozen); in a group the run goes
 	// on and the dash is the hero's way out while choosing.
 	const reason = !newId ? null : !fresh ? 'late' : dashRefusal(room, h);
 	if (!fresh || reason) {
 		// #398: every refused new request is logged once, with its reason; a replay of the same request is not.
-		if (reason && msg.request > (h.dashRefusedReq ?? 0)) {
-			h.dashRefusedReq = msg.request;
-			room.runLog?.dashRefused?.(h, reason);
-		}
+		if (reason && unseen) room.runLog?.dashRefused?.(h, reason);
 		room.send(pid, { t: 'dash', ...identity, ok: false, epoch: h.moveEpoch ?? 0 });
 		return;
 	}
-	h.dashRequest = msg.request;
+	h.dashAcceptedRequest = msg.request;
 	const valid = Number.isFinite(msg.x) && Number.isFinite(msg.y) && Math.hypot(msg.x, msg.y) > 0.01;
 	const x = valid ? msg.x : h.mvx ?? h.fx, y = valid ? msg.y : h.mvy ?? h.fy;
 	const len = Math.hypot(x, y) || 1;
