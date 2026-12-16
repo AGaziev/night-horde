@@ -93,6 +93,7 @@ try {
 		await b.click('#menu-join');
 		await b.waitForSelector('#screen-lobby:not([hidden])');
 		await wait(300);
+		for (const p of pages) await p.click('[aria-controls="camp-circle-dialog"]');
 		await a.click('#circle-put');
 		await b.click('#circle-put');
 		await wait(300);
@@ -146,6 +147,7 @@ try {
 		facts.push({ view: name, scene: { title: scene.title, owners: scene.owners, cards: scene.cards }, chat: line,
 			journal: await b.evaluate(() => JSON.parse(localStorage.getItem('nh.og')).jr.at(-1)) });
 		for (const p of pages) await p.evaluate(() => document.querySelector('#bundle-scene .bscene-close')?.click());
+		for (const p of pages) await p.click('#camp-circle-dialog form button');
 		// The line in the room chat, as Вика sees it.
 		await b.evaluate(() => document.getElementById('chat-toggle')?.click());
 		await wait(300);

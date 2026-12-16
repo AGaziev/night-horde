@@ -71,7 +71,7 @@
 	inset: 0;
 	padding: 0;
 	display: block;
-	overflow-x: hidden;
+	overflow: clip;
 	color: var(--ash);
 	font-family: var(--camp-font);
 	font-variant-numeric: lining-nums tabular-nums;
@@ -107,8 +107,9 @@
 	border: 0;
 	border-radius: 0;
 	box-shadow: none;
-	/* The first screen is the frame A-Lobby (at least 800 high); the rest of the lobby follows below it. */
-	--frame-h: max(calc(800px * var(--frame-k, 1)), 100dvh);
+	/* Centre the original 800px composition. The last plate ends at y=635.
+	   On shorter screens reserve 139px below it for the loan hint, heroes and start controls. */
+	--stage-y: min(100dvh - 774px, 50dvh - 400px);
 	display: block;
 }
 
@@ -118,7 +119,7 @@
 	z-index: 3;
 	left: 28px;
 	right: 30px;
-	top: 17px;
+	top: clamp(8px, 100dvh - 720px, 17px);
 	display: flex;
 	align-items: center;
 	gap: 4px 8px;
@@ -227,30 +228,34 @@
 	position: absolute;
 	z-index: 1;
 	left: max(0px, calc(50% - 640px));
-	top: 0;
+	top: var(--stage-y);
 	width: 1280px;
-	height: 800px;
+	height: 640px;
 	zoom: var(--frame-k, 1);
 	pointer-events: none;
 }
-#screen-lobby.camp .camp-scene { position: absolute; inset: 0; }
+#screen-lobby.camp .camp-scene {
+	--light: calc(50% - 230px) calc(var(--stage-y) + 432px);
+	position: absolute;
+	inset: 0;
+}
 /* The light of the fire on the ground round it (light, not interface). */
 #screen-lobby.camp .camp-scene::before {
 	content: '';
-	position: absolute;
+	position: fixed;
 	inset: 0;
 	background:
-		radial-gradient(circle 340px at 410px 432px, rgba(255, 146, 52, 0.34), rgba(255, 120, 40, 0.16) 45%, rgba(255, 110, 40, 0.04) 75%, transparent),
-		radial-gradient(ellipse 760px 520px at 410px 432px, transparent 55%, rgba(5, 4, 3, 0.55));
+		radial-gradient(circle 340px at var(--light), rgba(255, 146, 52, 0.34), rgba(255, 120, 40, 0.16) 45%, rgba(255, 110, 40, 0.04) 75%, transparent),
+		radial-gradient(ellipse 760px 520px at var(--light), transparent 55%, rgba(5, 4, 3, 0.55));
 	pointer-events: none;
 }
 /* The fire lights the heroes near it: warm over the figures (under the signs and the plates), fading to the dark. */
 #screen-lobby.camp .camp-scene::after {
 	content: '';
-	position: absolute;
+	position: fixed;
 	inset: 0;
 	z-index: 24;
-	background: radial-gradient(circle 300px at 410px 432px, rgba(255, 150, 60, 0.3), transparent);
+	background: radial-gradient(circle 300px at var(--light), rgba(255, 150, 60, 0.3), transparent);
 	mix-blend-mode: soft-light;
 	pointer-events: none;
 }
@@ -494,7 +499,7 @@
 #screen-lobby.camp .camp-closeup {
 	position: absolute;
 	left: 820px;
-	top: 96px;
+	top: max(96px, calc(84px - var(--stage-y)));
 	width: 440px;
 	height: 500px;
 	overflow: clip; /* a tall hat stays inside the roots of the frame */
@@ -633,20 +638,19 @@
 #screen-lobby.camp #lobby-hats-title { margin: 0 0 12px; color: var(--wax); font-family: var(--camp-font); }
 
 /* --- Bottom: the hero row, «Готов», «В ночь N/8» ------------------------------------------------------------------ */
-/* The hero row at the left (left 28, bottom 16), «Готов» and «В ночь» at the right (right 30, bottom 24). */
 #screen-lobby.camp .camp-bottom {
 	position: absolute;
 	z-index: 3;
 	/* left 28 in the frame; the chat button of the page (style.css) holds the lower left corner, so the row starts after it */
 	left: 64px;
 	right: 30px;
-	bottom: calc(100% - var(--frame-h) + 16px);
+	bottom: 12px;
 	display: flex;
 	align-items: flex-end;
 	gap: 16px;
 	flex-wrap: nowrap;
 }
-#screen-lobby.camp .camp-more { margin-top: var(--frame-h); }
+
 #screen-lobby.camp #lobby-hero-box { flex: 1 1 520px; min-width: 0; }
 #screen-lobby.camp .hero-grid { display: flex; gap: 0; flex-wrap: wrap; }
 #screen-lobby.camp .hero-slot { position: relative; }
@@ -746,7 +750,10 @@
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	margin: 0 0 18px;
+	position: absolute;
+	right: 0;
+	bottom: 76px;
+	margin: 0;
 	padding: 0;
 	border: 0;
 	background: none;
@@ -756,12 +763,38 @@
 #screen-lobby.camp .lobby-countdown[hidden] { display: none; }
 #screen-lobby.camp .lobby-countdown > span { display: inline-flex; align-items: center; gap: 6px; }
 
-/* --- Below the scene: the Horde's side, the circle of bundles, the duo book (scroll down) ------------------------ */
-#screen-lobby.camp .camp-more { max-width: 880px; padding: 24px 28px 0; font-family: system-ui, sans-serif; font-size: 16px; }
-#screen-lobby.camp .camp-more h2 { color: var(--wax); font-family: var(--camp-font); font-size: 18px; }
+/* Extra sections are opened from the toolbar without moving the scene. */
+#screen-lobby.camp .camp-pages { display: flex; gap: 12px; margin-left: 18px; }
+#screen-lobby.camp .camp-pages button {
+	padding: 6px 12px;
+	min-height: 40px;
+	color: var(--wax);
+	font: 700 19px/1 var(--camp-font);
+	border: none;
+	background: transparent;
+}
+#screen-lobby.camp .camp-pages button:hover { color: var(--ash); background: var(--wood-dark); }
+#screen-lobby.camp .camp-pages button:focus-visible { outline: 2px solid var(--ash); }
+#screen-lobby.camp .camp-page {
+	max-width: 860px;
+	max-height: calc(100dvh - 64px);
+	overscroll-behavior: contain;
+	background: var(--window);
+	color: var(--ash);
+	border: 2px solid var(--wood-edge);
+	font: 16px/1.4 system-ui, sans-serif;
+}
+#screen-lobby.camp .camp-page > form { float: right; }
+#screen-lobby.camp .camp-book-body {
+	clear: both;
+	max-height: calc(100dvh - 172px);
+	overflow: auto;
+	overscroll-behavior: contain;
+}
+#screen-lobby.camp .camp-page h2 { color: var(--wax); font: 700 24px/1.2 var(--camp-font); margin: 0 0 16px; }
+#screen-lobby.camp .camp-page .lobby-circle,
+#screen-lobby.camp .camp-page .duo-book { margin: 0; border: 0; padding: 0; background: none; }
 #screen-lobby.camp .camp-more > #lobby-hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-#screen-lobby.camp .camp-more .lobby-circle,
-#screen-lobby.camp .camp-more .duo-book { border-radius: 0; background: rgba(12, 15, 13, 0.85); border: 3px solid var(--outline); }
 
 @media (prefers-reduced-motion: reduce) {
 	#screen-lobby.camp .camp-fire { animation: none; }
@@ -775,7 +808,7 @@
    over the buttons and the places shrink into a strip of eight heads; a swipe sideways browses, down closes. ------ */
 @media (max-width: 560px), (max-height: 500px) {
 	#screen-lobby.camp .lobby-panel {
-		--frame-h: auto;
+		--stage-y: 0px;
 		display: grid;
 		grid-template-rows: auto auto auto auto;
 		gap: 4px;

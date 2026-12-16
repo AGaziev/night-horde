@@ -62,9 +62,9 @@ try {
 			return { state, max: Math.round(max), overlaps: [...found], taps, minTap: Math.round(Math.min(...sizes)) };
 		}, { FLOATS, LOBBY, state });
 		const closed = await sweep('closed');
-		await A.evaluate(() => { const s = document.getElementById('lobby-settings'); if (s) s.open = true; const d = document.getElementById('duo-book'); if (d) d.open = true; });
+		await A.evaluate(() => { const s = document.getElementById('lobby-settings'); if (s) s.open = true; });
 		await wait(200);
-		const opened = await sweep('settings+book');
+		const opened = await sweep('settings');
 		await A.evaluate(() => { const s = document.getElementById('screen-lobby'); s.scrollTop = 0; });
 		await A.screenshot({ path: path.join(out, `${name}-top.png`) });
 		await A.evaluate(() => { const s = document.getElementById('screen-lobby'); s.scrollTop = s.scrollHeight; });
