@@ -1,0 +1,26 @@
+checked/A.json spawn/ebb 90 72 gap 176.23 hero 187.9 cams 1 p95 18.4 fps 60.0
+mark 240 1.7053025658242404e-13 DPR {1, 1.5} release 543.6052843801227 gold 65 34.0 74.0 min change pp -0.8333333333333357
+checked/B.json spawn/ebb 89 65 gap 176.23 hero 260.0 cams 1 p95 18.2 fps 57.7
+mark 213 2.8421709430404007e-13 DPR {1, 1.5} release 543.6092063526503 gold 44 74.5 90.9 min change pp -3.3333333333333286
+old/mirror/frames.json spawn/ebb 88 71 gap -285.3 hero 76.0 cams 1 p95 18.0 fps 59.1
+old/near/frames.json spawn/ebb 88 71 gap -192.3 hero 70.9 cams 1 p95 17.2 fps 59.2
+old/side/frames.json spawn/ebb 81 65 gap -120.6 hero 76.0 cams 1 p95 18.4 fps 55.5
+old/split/frames.json spawn/ebb 90 72 gap -677.1 hero 86.2 cams 1 p95 18.2 fps 60.0
+pair800/A.json spawn/ebb 91 72 gap 199.98 hero 216.2 cams 1 p95 18.2 fps 60.0
+pair800/B.json spawn/ebb 90 72 gap 199.98 hero 300 cams 1 p95 17.3 fps 60.0
+pc-before/A.json spawn/ebb 90 72 gap -210.3 hero 75.9 cams 143 p95 17.5 fps 60.1
+pc-before/B.json spawn/ebb 61 62 gap -211.3 hero 73.4 cams 1 p95 18.5 fps 48.8
+revised/C/frames.json spawn/ebb 91 72 gap 178.85 hero 300 cams 1 p95 18.4 fps 60.0
+revised/E/frames.json spawn/ebb 87 67 gap 182.21 hero 260 cams 1 p95 18.3 fps 57.7
+revised/N/frames.json spawn/ebb 85 71 gap 162.48 hero 105.7 cams 1 p95 18.4 fps 58.3
+revised/S/frames.json spawn/ebb 90 67 gap 144.98 hero 88.2 cams 1 p95 17.5 fps 58.6
+revised/W/frames.json spawn/ebb 88 68 gap 182.21 hero 260 cams 1 p95 17.9 fps 58.3
+revised/keys/frames.json spawn/ebb 89 69 gap 144.98 hero 88.2 cams 2 p95 17.9 fps 58.9
+revised/mirror/frames.json spawn/ebb 84 66 gap 158.06 hero 89.2 cams 1 p95 17.8 fps 56.8
+revised/near/frames.json spawn/ebb 89 72 gap 144.98 hero 151.1 cams 1 p95 18.0 fps 59.8
+revised/side/frames.json spawn/ebb 85 71 gap 174.01 hero 260 cams 1 p95 17.4 fps 58.3
+revised/split/frames.json spawn/ebb 90 72 gap 178.85 hero 81.0 cams 1 p95 18.4 fps 60.0
+checked A toasts 3 contacts 0 minGoldClearanceTowardHero 55.74
+checked B toasts 4 contacts 0 minGoldClearanceTowardHero 217.43
+pair800 A toasts 3 contacts 0 minGoldClearanceTowardHero 94.56
+pair800 B toasts 4 contacts 0 minGoldClearanceTowardHero 257.52
