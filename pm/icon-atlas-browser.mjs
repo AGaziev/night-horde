@@ -55,8 +55,9 @@ const measure = (p) => p.evaluate(() => ({
 	ready: document.documentElement.classList.contains('icons-ready'),
 	wide: document.documentElement.scrollWidth > innerWidth,
 	pics: [...document.querySelectorAll('.px-atlas')].filter((n) => n.getClientRects().length).map((n) => {
-		const r = n.getBoundingClientRect(), s = getComputedStyle(n);
-		return { label: n.ariaLabel, w: r.width, h: r.height, bg: /icons\.png/.test(s.backgroundImage), pixel: s.imageRendering, font: s.fontSize };
+		// The merging parts translate by fractional pixels. Check the CSS cell before translation.
+		const s = getComputedStyle(n);
+		return { label: n.ariaLabel, w: parseFloat(s.width), h: parseFloat(s.height), bg: /icons\.png/.test(s.backgroundImage), pixel: s.imageRendering, font: s.fontSize };
 	}),
 }));
 try {
@@ -163,6 +164,31 @@ try {
 			await capture(kind);
 		}
 		if (!base) assert.equal(await p.locator('img[src*="icon_duo_"]').count(), 0);
+		if (!base) await p.evaluate(async () => {
+			const { DUOS, WEAPONS, EVOS, RELICS } = await import('/shared/content.js');
+			const { iconCell, iconCellStyle } = await import('/shared/icon-atlas.js');
+			const { game, ui } = __nh;
+			function verify(node, kind, id) {
+				const cell = iconCell(kind, id);
+				const position = iconCellStyle(cell).backgroundPosition;
+				if (cell < 0 || node.style.backgroundPositionX !== position.split(' ')[0]) throw Error(kind + ':' + id);
+			}
+			for (const [kind, defs] of [['duo', DUOS], ['evo', EVOS], ['weapon', WEAPONS]]) {
+				for (const [id, def] of Object.entries(defs)) {
+					if (kind === 'evo' && RELICS[id]) continue;
+					const marks = kind === 'duo' ? ['I', 'II', 'III'] : [kind === 'evo' ? '★' : '1'];
+					marks.forEach((mark, i) => {
+						window.loadout = [[id, i + 1]];
+						ui.updateHud(game);
+						const slot = document.querySelector('#hud-weapons .hud-icon');
+						verify(slot.querySelector('.px-atlas'), kind, id);
+						if (!slot.title.includes(def.name) || slot.querySelector('b').textContent !== mark) throw Error(id);
+						if (kind === 'weapon') verify(slot.querySelector('.hud-role .px-atlas'), 'role', def.role);
+						if (kind === 'evo') verify(document.querySelector('#hud-evo .px-atlas'), kind, id);
+					});
+				}
+			}
+		});
 		if (blocked) {
 			await p.unroute('**/sprites/icons.png');
 			await p.reload();
