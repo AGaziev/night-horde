@@ -337,10 +337,10 @@ export class UI {
 	// A queued warning can appear over a toast already on screen. Recheck
 	// whenever it moves, too (the dawn line can change the Lord's bar).
 	placeWarningToasts() {
-		if (this.hasLordWarning() && $('toasts').children.length) {
-			this.toastsDirty = true;
-			this.placeToasts();
-		}
+		if (!this.hasLordWarning()) return;
+		this.railDirty = this.toastsDirty = true;
+		this.placeRail();
+		if ($('toasts').children.length) this.placeToasts();
 	}
 
 	setNet(transport, ping, connected) {
@@ -2002,7 +2002,9 @@ export class UI {
 		if (this.railTop != null && !this.railDirty && now - this.railAt < 1000) return;
 		this.railDirty = false; this.railAt = now;
 		const bottom = (n) => (n && !n.closest('[hidden]') && n.getClientRects().length ? n.getBoundingClientRect().bottom : 0);
-		const top = Math.round(Math.max(bottom(document.querySelector('.hud-top')), bottom($('hud-boss'))));
+		// The second notice (heart after the dawn bonus) can reach the zooming banner.
+		const warning = this.hasLordWarning() ? bottom($('banner')) : 0;
+		const top = Math.round(Math.max(bottom(document.querySelector('.hud-top')), bottom($('hud-boss')), Math.ceil(warning)));
 		if (top !== this.railTop) { this.railTop = top; root.style.setProperty('--hud-rail-top', `${top}px`); }
 	}
 

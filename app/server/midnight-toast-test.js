@@ -113,6 +113,7 @@ test('320×568: the queued Mark moves an existing toast off the text as soon as 
 	});
 	globalThis.innerWidth = 320;
 	globalThis.innerHeight = 568;
+	globalThis.matchMedia = query => ({ matches: !query.includes('min-width: 1000px') });
 	ui.hud = { hidden: false };
 	ui.placeBanner = () => {};
 	ui.toast('Рассветная метка ×1', 'info');
@@ -123,4 +124,25 @@ test('320×568: the queued Mark moves an existing toast off the text as soon as 
 	tick(1000);
 	assert.match(banner.textContent, /На вас метка/);
 	assert.ok(top() >= 162.4 + 8, 'even the entering toast is below the Mark');
+});
+
+test('desktop: the right shelf clears the zooming Mark and returns after it', t => {
+	const { game, ui, banner, tick } = scene(t, false);
+	let top;
+	document.documentElement = { style: { setProperty: (_, value) => { top = parseFloat(value); } } };
+	document.querySelector = () => null;
+	globalThis.matchMedia = query => ({ matches: query.includes('min-width: 1000px') });
+	ui.railObserver = {};
+	Object.assign(banner, {
+		closest: () => banner.hidden, getClientRects: () => [1], getBoundingClientRect: () => ({ bottom: 312 }),
+	});
+	ui.placeRail();
+	assert.equal(top, 0);
+	game.effect(['ldawn', 1, 1]);
+	game.effect(['lopen', 0, 0, 2.4, 260]);
+	game.effect(['lmark', 1, 140, 3]);
+	assert.ok(top >= 312, 'keep both notices below the banner');
+	tick(2700);
+	ui.placeRail();
+	assert.equal(top, 0);
 });
