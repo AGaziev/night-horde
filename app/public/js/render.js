@@ -1,7 +1,7 @@
 // Canvas 2D renderer: everything is procedural.
 import {
 	ENEMIES, ENEMY_TYPES, HEROES, WEAPONS, HOSTILE_R, orbitAngle, MAX_ENEMIES, ST, ELITE_R_MUL, ELITE_AFFIXES, ITEM_TYPES,
-	BREAK_TILE, breakableAt, PROJECTILE_KINDS, DUOS, EVOS, REACTIONS, beaconAngle, SHIELD_DIRS, SHIELD_SHIFT, weaponLevel, FINALE,
+	BREAK_TILE, breakableAt, PROJECTILE_KINDS, DUOS, EVOS, REACTIONS, beaconAngle, SHIELD_DIRS, SHIELD_SHIFT, weaponLevel, FINALE, finaleFight,
 	REVIVE_RADIUS, RELIC_IDS, RELICS,
 } from '/shared/content.js';
 import { ICON_ATLAS_FILE, iconCell } from '/shared/icon-atlas.js';
@@ -15,6 +15,7 @@ const markStrip = typeof Image === 'function' ? Object.assign(new Image(), { src
 import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE } from './game.js';
 import { sprites, blit, blitHero, walkFrame, attackFrame } from './sprites.js';
 import { Overlay, DprController } from './display.js';
+import { LordCamera } from './lord-camera.js';
 import { MapArt } from './map-art.js';
 import { mapSpeedAt } from '/shared/maps.js';
 import { HORDE_LIMITS, HORDE_PACKS } from '/shared/horde-content.js';
@@ -197,14 +198,45 @@ export class Renderer {
 		this.canvas.width = Math.round(this.w * this.dpr);
 		this.canvas.height = Math.round(this.h * this.dpr);
 		this.baseZoom = Math.min(1.1, Math.max(0.6, Math.min(this.w, this.h) / 720));
-		this.zoom = this.baseZoom;
+		if (!this.lordFrame) this.zoom = this.baseZoom;
+	}
+
+	// The snapshot countdown points to the entrance in the prelude and to
+	// dawn afterwards. Both deadlines are whole seconds in either mode.
+	updateLordFrame(game) {
+		const snap = game?.latest?.();
+		let frame = null;
+		if (snap?.fin && game.teleTm != null && game.isAlive() && game.spectate === null
+			&& !game.isDirector() && this.w >= 1280 && this.h >= 720) {
+			const f = game.finale();
+			const deadline = Math.round(snap.tm + snap.fin[1]);
+			const start = f.phase === 1 ? deadline : deadline - finaleFight(deadline);
+			this.lordCamera ??= new LordCamera(FINALE, ENEMIES.boss.r);
+			frame = this.lordCamera.frame(f, game.teleTm - start, game.warns, game.local,
+				this.w, this.h, this.baseZoom, () => {
+					const center = document.querySelector('.hud-center').getBoundingClientRect();
+					// Reserve the bar and banner before the boss arrives, even on an empty HUD.
+					return Math.max(210, center.bottom + 104);
+				});
+			if (frame && !this.lordCamera.announced && game.warns.some(v => v.r === FINALE.lordSpawnR)) {
+				document.getElementById('hud-lord-live').textContent = 'Явился Владыка ночи!';
+				this.lordCamera.announced = true;
+			}
+		} else {
+			this.lordCamera = null;
+		}
+		if (!!frame !== !!this.lordFrame) {
+			document.body.classList.toggle('lord-entrance', !!frame);
+			if (!frame) document.getElementById('hud-lord-live').textContent = '';
+		}
+		this.lordFrame = frame;
 	}
 
 	// bubbles: ChatBubbles (#144) or null; tests and old callers pass nothing.
 	draw(game, dt, bubbles = null) {
 		const ctx = this.ctx;
 		const { w, h, dpr } = this;
-		const z = this.zoom = this.baseZoom * (game.isDirector() ? game.directorCamera.zoom : 1);
+		let z = this.zoom = this.baseZoom * (game.isDirector() ? game.directorCamera.zoom : 1);
 		const now = performance.now() / 1000;
 		this.dt = dt;
 		this.trapHint = null;
@@ -240,8 +272,14 @@ export class Renderer {
 			this.camX = this.idle * 18;
 			this.camY = Math.sin(this.idle * 0.1) * 120;
 		}
+		this.updateLordFrame(inGame ? game : null);
+		if (this.lordFrame) {
+			this.camX = this.lordFrame.x;
+			this.camY = this.lordFrame.y;
+			z = this.zoom = this.lordFrame.zoom;
+		}
 		let sx = 0, sy = 0;
-		if (game.shake > 0 && !lite) {
+		if (game.shake > 0 && !lite && !this.lordFrame) {
 			sx = (Math.random() - 0.5) * game.shake;
 			sy = (Math.random() - 0.5) * game.shake;
 		}
@@ -270,17 +308,18 @@ export class Renderer {
 			this.drawSteams(ctx, game, now);
 			this.drawBanners(ctx, game, now);
 			this.drawEventGround(ctx, game, now);
-			this.drawMarks(ctx, game, now);
+			if (!this.lordFrame) this.drawMarks(ctx, game, now);
 			this.drawWarns(ctx, game, now);
 			this.drawTraps(ctx, view.b, now, game);
 			this.drawItems(ctx, view.b, now);
 			this.drawGems(ctx, view, now);
 			this.drawAuras(ctx, game, now);
+			this.entranceBoss = null;
 			this.drawEnemies(ctx, view, now);
 			this.drawWires(ctx, view.b, now, game); // Растяжка (#148): threads over the crowd, so the cut is visible
 			this.drawPoles(ctx, game, now); // #231 «Громовые вешки»: rods and arcs over the crowd
 			if (this.guard) this.drawGuards(ctx, this.guard);
-			this.drawWarnEdges(ctx, game, now);
+			if (!this.lordFrame) this.drawWarnEdges(ctx, game, now);
 			this.drawPlayers(ctx, game, now);
 			this.drawWaltzHeroes(ctx, game, now);
 			this.drawOrbits(ctx, game, tm);
@@ -299,6 +338,23 @@ export class Renderer {
 			this.drawReactions(ctx, game);
 			this.drawFinale(ctx, game, now, vx0, vy0, vx1, vy1);
 			this.drawMidnight(ctx, game, now, vx0, vy0, vx1, vy1);
+			if (this.lordFrame) {
+				// Keep the mark visible at the wall. The warning still takes priority.
+				this.drawMarks(ctx, game, now);
+				// Draw the Lord above overlapping combat effects, still below the warning.
+				const boss = this.entranceBoss;
+				if (boss) {
+					this.scaleAt(ctx, boss.x, boss.y, 0.47);
+					this.drawBoss(ctx, boss.x, boss.y, now, boss.type, boss.st, boss.id, boss.dx);
+					ctx.restore();
+				}
+				this.drawWarnEdges(ctx, game, now);
+				// Keep the local silhouette above the wall, allies and effects.
+				const { x, y } = game.local;
+				this.scaleAt(ctx, x, y + HERO_FOOT, 0.78);
+				this.drawPlayers(ctx, game, now, true);
+				ctx.restore();
+			}
 			this.lordOpen = game.finale?.()?.open ?? 0;
 			this.lordOpenR = game.finale?.()?.openR ?? 0;
 			this.drawBossMarks(ctx, now);
@@ -325,6 +381,15 @@ export class Renderer {
 		this.overlay.arrows(arrows, arrows ? { left: 4, top: Math.max(4, this.arrowBox.t - 20), right: this.w - 4, bottom: this.h - 4 } : null);
 		this.updateMinimap(game, now, inGame);
 		this.dprCtl.frame();
+	}
+
+	// A legibility floor for sprites only. The projected world anchor stays put.
+	scaleAt(ctx, x, y, minZoom) {
+		const scale = Math.max(1, minZoom / this.zoom);
+		ctx.save();
+		ctx.translate(x, y);
+		ctx.scale(scale, scale);
+		ctx.translate(-x, -y);
 	}
 
 	toScreen(x, y, out) {
@@ -997,7 +1062,8 @@ export class Renderer {
 		// Stable: on equal feet a boss (pushed after the elites) stays on top, as before.
 		if (big.length > 1) big.sort(byFeet);
 		for (const o of big) {
-			if (o.boss) this.drawBoss(ctx, o.x, o.y, now, o.type, o.st, o.id, o.dx);
+			if (this.lordFrame && o.boss && o.type === BOSS_T) this.entranceBoss = o;
+			else if (o.boss) this.drawBoss(ctx, o.x, o.y, now, o.type, o.st, o.id, o.dx);
 			else this.drawElite(ctx, o, now);
 		}
 		this.drawStates(ctx, cnt, now);
@@ -2418,11 +2484,11 @@ export class Renderer {
 		this.drawSpokes(ctx, game, now, true);
 		this.drawWaltz(ctx, game, now, true);
 		if (!game.blines.length && !game.warns.length) return;
-		ctx.lineWidth = 3;
+		ctx.lineWidth = this.lordFrame ? Math.max(3, 2.6 / this.zoom) : 3;
 		ctx.strokeStyle = 'rgba(20,0,0,0.55)';
 		this.warnEdgePaths(ctx, game);
 		ctx.stroke();
-		ctx.lineWidth = 2;
+		ctx.lineWidth = this.lordFrame ? Math.max(2, 1.55 / this.zoom) : 2;
 		ctx.strokeStyle = 'rgba(255,138,128,0.95)';
 		ctx.setLineDash([10, 6]);
 		ctx.lineDashOffset = -now * 50;
@@ -3321,6 +3387,7 @@ export class Renderer {
 		}
 		for (const m of list) {
 			const meta = game.meta(m.pid);
+			if (this.lordFrame) this.scaleAt(ctx, m.x, m.y, 0.65);
 			const r = MARK_R * (1 + Math.sin(now * 6) * 0.08);
 			ctx.globalAlpha = Math.min(1, m.left / 0.5);
 			ctx.beginPath();
@@ -3343,6 +3410,7 @@ export class Renderer {
 				ctx.fillStyle = meta.color;
 				ctx.fillText(m.def.icon, m.x, cy);
 			}
+			if (this.lordFrame) ctx.restore();
 		}
 		ctx.restore();
 	}
@@ -4152,7 +4220,7 @@ export class Renderer {
 		this.rescueSlots = slots;
 	}
 
-	drawPlayers(ctx, game, now) {
+	drawPlayers(ctx, game, now, ownLayer = false) {
 		const b = game.view.b;
 		const a = game.view.a;
 		const t = game.view.t;
@@ -4161,6 +4229,7 @@ export class Renderer {
 		ctx.textBaseline = 'middle';
 		for (const row of b.p) {
 			const pid = row[P.pid];
+			if (this.lordFrame && (pid === game.me) !== ownLayer) continue;
 			const pos = game.playerPos(pid, this.tmp);
 			if (!pos) continue;
 			const x = pos.x, y = pos.y;
@@ -4230,7 +4299,7 @@ export class Renderer {
 			}
 		}
 		// The own hero is drawn even before the first snapshot that contains it.
-		if (!mineDrawn && game.me !== null && game.running && !game.isDirector() && !b.pMap.has(game.me)) {
+		if ((!this.lordFrame || ownLayer) && !mineDrawn && game.me !== null && game.running && !game.isDirector() && !b.pMap.has(game.me)) {
 			const meta = game.meta(game.me);
 			const sprite = this.sprites.ready ? this.sprites.tinted(meta.hero, meta.color) : null;
 			if (sprite) this.drawHeroSprite(ctx, sprite, game.local.x, game.local.y, meta.color, game.local.fx, game.local.fy, now, true, false, game.me, meta);
@@ -4576,10 +4645,10 @@ export class Renderer {
 				ctx.moveTo(xs[k] + this.lordOpenR, ys[k]);
 				ctx.arc(xs[k], ys[k], this.lordOpenR, 0, TAU);
 			}
-			ctx.lineWidth = 5;
+			ctx.lineWidth = this.lordFrame ? Math.max(5, 2.6 / this.zoom) : 5;
 			ctx.strokeStyle = 'rgba(10,0,0,0.5)';
 			ctx.stroke();
-			ctx.lineWidth = 3;
+			ctx.lineWidth = this.lordFrame ? Math.max(3, 1.55 / this.zoom) : 3;
 			ctx.setLineDash([14, 8]);
 			ctx.lineDashOffset = -now * 30;
 			ctx.strokeStyle = `rgba(255,213,79,${(0.45 + 0.5 * open).toFixed(2)})`;
@@ -4593,10 +4662,10 @@ export class Renderer {
 				ctx.moveTo(xs[k] + rx, ys[k] + fy);
 				ctx.ellipse(xs[k], ys[k] + fy, rx, ry, 0, 0, TAU * open);
 			}
-			ctx.lineWidth = 4;
+			ctx.lineWidth = this.lordFrame ? Math.max(4, 2.6 / this.zoom) : 4;
 			ctx.strokeStyle = 'rgba(10,0,0,0.6)';
 			ctx.stroke();
-			ctx.lineWidth = 2;
+			ctx.lineWidth = this.lordFrame ? Math.max(2, 1.55 / this.zoom) : 2;
 			ctx.strokeStyle = 'rgba(255,224,130,0.9)';
 			ctx.stroke();
 		}
