@@ -1,5 +1,5 @@
 import { dailyLabel } from '/shared/daily.js';
-import { BannerQueue } from '/shared/banner-queue.js';
+import { BannerQueue, midnightBanner } from '/shared/banner-queue.js';
 import { runClock, runEarly } from '/shared/run-clock.js';
 // DOM screens, HUD, level-up panel, toasts.
 import { ENEMIES, ENEMY_TYPES, HEROES, HERO_VERBS, WEAPONS, PASSIVES, MAX_PLAYERS, MAX_WEAPONS, MAX_PASSIVES, DUOS, DUO_BY_PAIR, duoKey, weaponDef, ROMAN, EVOS, EVO_BY_WEAPON, RARITIES, MODES, MODE_IDS, modeOf, modeLabel, UNLOCKS, unlockProgress, ALTAR_DEALS, OVERCLOCKS, EMBERS, forgeRecipe, ROLES, AFFINITY, AFFINITY_IDS, affinityOf, RELICS, MAX_RELICS, partDef, FINALE } from '/shared/content.js';
@@ -247,13 +247,13 @@ export class UI {
 		$('connecting').hidden = !on || this.screen !== null;
 	}
 
-	toast(msg, kind = 'error') {
+	toast(msg, kind = 'error', immediate = false) {
 		// #400: a deferred toast belongs to a single fall. Its detail stays readable on demand.
 		const down = kind?.down;
 		if (down && down !== this.hordeDown) return;
 		// #128: on a short phone screen a toast that comes with a banner («Фаза 2» + «Теперь он бросается рывком…»)
 		// shows right after the banner instead of under it. Desktop and tall phones show it at once.
-		const wait = (this.bannerUntil ?? 0) - performance.now();
+		const wait = immediate ? 0 : (this.bannerUntil ?? 0) - performance.now();
 		if (wait > 0 && globalThis.matchMedia?.(SHORT_PHONE).matches) {
 			setTimeout(() => this.toast(msg, kind), wait);
 			return;
@@ -269,6 +269,27 @@ export class UI {
 		setTimeout(() => n.remove(), 3300);
 		// #287: a long toast may need another band on a portrait phone.
 		this.toastsDirty = true; this.placeToasts();
+		return n;
+	}
+
+	// #533: both instructions belong to this windup. Deferring the hint behind its
+	// own banner would only show it after the strike. A reconnect replaces both.
+	showMidnight(left, hitAt, hint) {
+		this.clearMidnight();
+		if (left <= 0) return;
+		const [text, cls, opts] = midnightBanner(left, performance.now());
+		this.banner(text, cls, { ...opts, key: 'midnight' });
+		const toast = this.toast(hint, 'info', true);
+		const timer = setTimeout(() => this.clearMidnight(), left * 1000);
+		this.midnight = { hitAt, toast, timer };
+	}
+
+	clearMidnight() {
+		if (!this.midnight) return;
+		clearTimeout(this.midnight.timer);
+		this.midnight.toast.remove();
+		this.midnight = null;
+		this.dropBanner('midnight');
 	}
 
 	// #263: banners go through a queue — each is shown at least its hold, the finale's Midnight its whole windup.
@@ -305,6 +326,21 @@ export class UI {
 		const ms = cls ? 3500 : 2700;
 		this.bannerUntil = performance.now() + ms;
 		this.bannerTimer = setTimeout(() => { b.hidden = true; }, ms);
+		this.placeWarningToasts();
+	}
+
+	hasLordWarning() {
+		const key = this.bannerQueue?.current?.key;
+		return key === 'lord-mark' || key === 'midnight';
+	}
+
+	// A queued warning can appear over a toast already on screen. Recheck
+	// whenever it moves, too (the dawn line can change the Lord's bar).
+	placeWarningToasts() {
+		if (this.hasLordWarning() && $('toasts').children.length) {
+			this.toastsDirty = true;
+			this.placeToasts();
+		}
 	}
 
 	setNet(transport, ping, connected) {
@@ -1551,6 +1587,7 @@ export class UI {
 
 	updateHud(game) {
 		const snap = game.latest();
+		if (this.midnight && snap?.tm >= this.midnight.hitAt) this.clearMidnight();
 		this.set('hud-time', 'text', fmtTime(game.view.tm));
 		// #189: the run length is its own part, so a narrow phone can drop it and keep the mode on one line.
 		if (this.cache['hud-mode:parts'] !== this.modeText) {
@@ -1865,6 +1902,11 @@ export class UI {
 		const support = shownBox($('hud-support'));
 		const parts = [...column, support, ...[...document.querySelectorAll('.hud-center > *, .hud-challenge > *')].map((n) => shownBox(n)),
 			shownBox($('hud-allies'), true), shownBox($('hud-pause'), true), shownBox($('hud-caravan'), true), shownBox(boss, true)].filter(Boolean);
+		// Keep the full warning clear, including the 8 px slide of an incoming toast.
+		if (this.hasLordWarning()) {
+			const b = shownBox($('banner'), true);
+			if (b) parts.push({ left: b.left, right: b.right, top: b.top, bottom: b.bottom + 8 });
+		}
 		// A toast is 0.78rem × 1.25 per line plus a 6 px frame above and below; toasts stand 6 px apart (style.css, #128).
 		const fits = (room) => [[2, 3], [2, 2], [1, 3], [2, 1], [1, 2], [1, 1]]
 			.filter(([count, lines]) => count * (lines * 15.6 + 12) + (count - 1) * 6 <= room).map(([count, lines]) => ({ count, lines }));
@@ -1977,7 +2019,7 @@ export class UI {
 		if (!this.bossObserver) {
 			this.bossObserver = new ResizeObserver(() => { this.bossDirty = true; });
 			for (const n of document.querySelectorAll('.hud-left, .hud-center, .hud-center > *, #hud-allies, #hud-pause, #hud-support, .hud-challenge')) this.bossObserver.observe(n);
-			addEventListener('resize', () => { this.bossDirty = true; });
+			addEventListener('resize', () => { this.bossDirty = true; this.bannerDirty = true; });
 		}
 		// The Lord's bar has its own place on desktop: a class change places it again. Text that grows sideways inside
 		// an unchanged block is caught by a recheck once a second.
@@ -2024,7 +2066,10 @@ export class UI {
 	// #313: a banner already on the screen follows the HUD that grew under it (same text, same timer).
 	placeBannerIfShown() {
 		const b = $('banner');
-		if (b && !b.hidden) this.placeBanner(b);
+		if (b && !b.hidden) {
+			this.placeBanner(b);
+			this.placeWarningToasts();
+		}
 	}
 
 	placeBanner(b) {
