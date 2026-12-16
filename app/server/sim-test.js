@@ -865,13 +865,9 @@ console.log('over/again/leave: ok');
 		r.gems = [{ id: 1, x: 2000, y: 0, xp: 5, gold: false, pull: null }];
 		pick('magnet');
 		assert.equal(r.gems[0].pull, h, 'magnet pulls every gem');
-		r.enemies.length = 0; // only the two below: a kill that drops an item (an elite, the golden shade) would fail the check
+		r.enemies.length = 0;
 		r.events.next = Infinity;
-		const e1 = put(r, 'skel', 200, 0, 30), boss = put(r, 'boss', 300, 0, 1000);
-		boss.boss = true;
-		h.hp = h.maxHp; // a low-hp kill may drop «Чаша росы» (DEW_DROP) and leave an item behind
-		pick('cracker');
-		assert.ok(e1.dead && Math.abs(boss.hp - 900) < 1e-6, 'cracker: kills small, −10% to big');
+		h.hp = h.maxHp;
 		const e2 = put(r, 'skel', 200, 0);
 		pick('slowtime');
 		assert.ok(e2.slowT > r.time + 5 && e2.slow === ITEMS.slowtime.slow);
@@ -880,6 +876,33 @@ console.log('over/again/leave: ok');
 		pick('chest');
 		assert.ok(lastOffer(), 'chest gives an offer');
 		console.log('props + pickups: ok');
+	}
+
+	// Even at full HP the skeleton can drop dew during the cracker pickup.
+	for (const [draw, drops] of [[C.DEW_DROP.chance / 2, ['dew']], [C.DEW_DROP.chance * 2, []]]) {
+		const r = mkRoom(['knight', 'witch']);
+		const [h, h2] = r.heroes.values();
+		h.hp = h.maxHp;
+		h2.x = 100;
+		r.enemies.length = 0;
+		r.events.next = Infinity;
+		const skel = put(r, 'skel', 200, 0, 30);
+		const boss = put(r, 'boss', 300, 0, 1000);
+		boss.boss = true;
+		r.items = [];
+		const cracker = r.dropItem('cracker', h.x, h.y);
+		r.fx = [];
+		const random = Math.random;
+		try {
+			Math.random = () => draw;
+			r.updateItems(dtt, [h, h2]);
+		} finally {
+			Math.random = random;
+		}
+		assert.ok(!r.items.some((it) => it.id === cracker.id), 'cracker picked');
+		assert.ok(fxOf(r, 'item').some((f) => f[1] === h.pid && f[2] === cracker.type), 'cracker pickup event');
+		assert.ok(skel.dead && Math.abs(boss.hp - 900) < 1e-6, 'cracker: kills small, −10% to big');
+		assert.deepEqual(r.items.map((it) => ITEM_TYPES[it.type]), drops, 'drops after cracker pickup');
 	}
 
 	// Elites and their reward.
