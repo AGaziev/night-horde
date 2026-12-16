@@ -1035,3 +1035,32 @@
 	#screen-lobby.camp .hero-grid { display: grid; grid-template-columns: repeat(8, 98px); }
 	#screen-lobby.camp .hero-card { grid-template-columns: minmax(0, 1fr); height: 98px; padding-inline: 2px; }
 }
+
+/* #608. Keep the same bottom edge and the same space beside the chat in both states. */
+#screen-lobby.camp #lobby-hero-summary {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding: 0 0 2px 2px;
+	color: color-mix(in srgb, var(--seat-color) 40%, white);
+	font: 700 22px/1.1 var(--camp-font);
+}
+#screen-lobby.camp #lobby-hero-summary img,
+#screen-lobby.camp #lobby-hero-summary canvas { width: 72px; height: 72px; image-rendering: pixelated; }
+#screen-lobby.camp #lobby-hero-change {
+	width: 214px;
+	height: 48px;
+	margin-left: 8px;
+	padding: 0;
+	border: var(--ui-nameplate-bw, 0) solid transparent;
+	border-image: var(--ui-nameplate-1-bi, none);
+	background: none;
+	color: var(--wax);
+	font: 700 21px/1 var(--camp-font);
+	cursor: pointer;
+}
+#screen-lobby.camp #lobby-hero-change:hover { filter: brightness(1.2); }
+#screen-lobby.camp #lobby-hero-change:focus-visible { outline: 2px solid var(--ash); outline-offset: 2px; }
+@media (min-width: 1280px) and (min-height: 720px) {
+	#screen-lobby.camp #lobby-hero-summary { height: 98px; padding-top: 22px; }
+}

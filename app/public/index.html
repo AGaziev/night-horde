@@ -121,11 +121,19 @@
 			</div>
 			<div class="camp-bottom">
 				<div id="lobby-hero-box">
-					<div class="hero-heading">
-						<h2 id="lobby-hero-title">Выбери героя</h2>
-						<p id="lobby-hero-hint" role="status" hidden></p>
+					<div id="lobby-hero-choices">
+						<div class="hero-heading">
+							<h2 id="lobby-hero-title">Выбери героя</h2>
+							<p id="lobby-hero-hint" role="status" hidden></p>
+						</div>
+						<div id="lobby-heroes" class="hero-grid" role="group" aria-labelledby="lobby-hero-title" aria-describedby="lobby-hero-hint"></div>
 					</div>
-					<div id="lobby-heroes" class="hero-grid" role="group" aria-labelledby="lobby-hero-title" aria-describedby="lobby-hero-hint"></div>
+					<div id="lobby-hero-summary" hidden>
+						<img id="lobby-hero-portrait" alt="" hidden>
+						<canvas id="lobby-hero-preview" aria-hidden="true"></canvas>
+						<span id="lobby-hero-name"></span>
+						<button id="lobby-hero-change" type="button" aria-controls="lobby-hero-choices" aria-expanded="false" aria-describedby="lobby-hero-name">Сменить героя</button>
+					</div>
 					<!-- #453: the sign picker opens from the first socket of the own closeup -->
 					<div id="camp-pick" class="camp-pick" role="dialog" aria-labelledby="lobby-hats-title" hidden>
 						<button id="camp-pick-close" type="button" class="btn btn-ghost camp-icon camp-pick-close" data-ui-icon="close" title="Закрыть" aria-label="Закрыть"><span class="camp-sr">Закрыть</span></button>

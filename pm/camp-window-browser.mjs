@@ -88,6 +88,17 @@ try {
 			assert.equal(await page.textContent('#lobby-hero-box h2'), count === 1 ? 'Выбери героя' : 'Твой герой');
 			console.log(width, height, count, JSON.stringify(before));
 			if (SHOTS) await page.screenshot({ path: SHOTS + '/' + width + 'x' + height + '-' + count + '.png' });
+			await page.locator('.hero-card.selected').press('Escape');
+			const summary = page.locator('#lobby-hero-summary');
+			assert.ok(await summary.isVisible(), 'Escape folds the hero row');
+			assert.match(await summary.innerText(), count === 1 ? /Заклинательница бурь/ : /Страж/);
+			const folded = await summary.boundingBox();
+			const chat = await page.locator('#chat-toggle').boundingBox();
+			const actions = await page.locator('#screen-lobby .lobby-actions').boundingBox();
+			assert.ok(folded.x > chat.x + chat.width && folded.x + folded.width < actions.x && folded.y + folded.height <= height);
+			if (SHOTS) await page.screenshot({ path: SHOTS + '/' + width + 'x' + height + '-' + count + '-closed.png' });
+			await page.click('#lobby-hero-change');
+			assert.deepEqual((await bounds()).cards, before.cards);
 			if (count === 1) solo = before.cards;
 			assert.equal(before.cards.length, 8);
 			const [left, top, w, h] = solo[0];
@@ -133,13 +144,33 @@ try {
 	await page.setViewportSize({ width: 1280, height: 720 });
 	await lobby(1);
 	const trigger = id => page.locator('[aria-controls="camp-' + id + '-dialog"]');
+	const menu = page.locator('#camp-menu');
+	const hasMenu = await menu.count() > 0;
+	const showSections = async () => {
+		if (hasMenu && await menu.getAttribute('aria-expanded') !== 'true') await menu.click();
+	};
+	const returnTarget = id => hasMenu ? menu : trigger(id);
+	if (hasMenu) {
+		for (const button of [menu, page.locator('#camp-invite')]) {
+			await button.press('Enter');
+			assert.equal(await button.getAttribute('aria-expanded'), 'true');
+			await page.keyboard.press('Tab');
+			await page.keyboard.press('Escape');
+			assert.equal(await button.getAttribute('aria-expanded'), 'false');
+			assert.ok(await button.evaluate(el => el === document.activeElement));
+			assert.ok(await page.locator('#lobby-heroes').isVisible());
+		}
+	}
+	await showSections();
 	await trigger('circle').focus();
 	await page.keyboard.press('Enter');
 	await page.waitForSelector('#circle-put');
 	if (SHOTS) await page.screenshot({ path: SHOTS + '/circle.png' });
 	await page.keyboard.press('Escape');
 	await page.waitForSelector('#camp-circle-dialog', { state: 'hidden' });
-	assert.ok(await trigger('circle').evaluate(el => el === document.activeElement));
+	assert.ok(await returnTarget('circle').evaluate(el => el === document.activeElement));
+	assert.ok(await page.locator('#lobby-heroes').isVisible());
+	await showSections();
 	await trigger('book').click();
 	await page.click('#duo-book [data-open-combinations]');
 	await page.waitForSelector('#combination-matrix[open]');
@@ -147,16 +178,20 @@ try {
 	await page.locator('#duo-book-aff').scrollIntoViewIfNeeded();
 	assert.deepEqual((await bounds()).offset, [0, 0, 0, 0]);
 	await page.click('#camp-book-dialog form button');
-	assert.ok(await trigger('book').evaluate(el => el === document.activeElement));
+	assert.ok(await returnTarget('book').evaluate(el => el === document.activeElement));
 	await lobby(2, false, false, 'hero');
+	await showSections();
 	assert.ok(await trigger('circle').isHidden());
 	await trigger('role').click();
 	await page.waitForSelector('#lobby-role button');
 	await lobby(2, false, false, 'director');
+	// The role dialog is still modal. Check the item itself, even when its menu is closed.
+	if (hasMenu) assert.ok(await trigger('book').evaluate(el => el.hidden));
 	assert.ok(await trigger('book').isHidden());
 	assert.ok(await page.locator('#lobby-hero-box').isHidden());
 	await lobby(1);
 	assert.ok(await page.locator('#camp-role-dialog').isHidden());
+	await showSections();
 	assert.ok(await trigger('book').isVisible());
 	// The nested matrix must not outlive the book when the section is withdrawn.
 	await trigger('book').click();
@@ -177,9 +212,11 @@ try {
 	assert.match(await storm.getAttribute('title'), /Заклинательница бурь.*победите любым героем/i);
 	await hero('witch').click();
 	await page.waitForFunction(() => window.__nh.state.hero === 'witch');
+	await page.click('#lobby-hero-change');
 	assert.deepEqual((await bounds()).cards, original);
 	await hero('knight').press('Enter');
 	await page.waitForFunction(() => window.__nh.state.hero === 'knight');
+	await page.click('#lobby-hero-change');
 	assert.deepEqual((await bounds()).cards, original);
 	await page.evaluate(() => {
 		const { ui } = window.__nh;

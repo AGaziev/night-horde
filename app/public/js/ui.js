@@ -218,7 +218,10 @@ export class UI {
 	show(name) {
 		const focused = document.activeElement;
 		// #143: the session settings fold every time the lobby opens; while the host works in them they stay open.
-		if (name === 'lobby' && this.screen !== 'lobby') $('lobby-settings').open = false;
+		if (name === 'lobby' && this.screen !== 'lobby') {
+			$('lobby-settings').open = false;
+			this.heroRoom = null;
+		}
 		if (name !== 'game' && this.hordeDown) this.clearHordeDown();
 		this.screen = name;
 		for (const [k, node] of Object.entries(this.screens)) node.hidden = k !== name;
@@ -617,6 +620,40 @@ export class UI {
 		return !!this.heroCards.get(id)?.card.classList.contains('loanable');
 	}
 
+	// #608. Only an explicit choice or readiness confirmed by the room folds the list.
+	clearHeroRequests() {
+		this.requestedHero = null;
+		this.requestedReady = false;
+	}
+
+	setHeroRowOpen(open, focus = false) {
+		const choices = $('lobby-hero-choices');
+		const change = $('lobby-hero-change');
+		const moveFocus = focus || (!open && choices.contains(document.activeElement));
+		choices.hidden = !open;
+		$('lobby-hero-summary').hidden = open;
+		change.setAttribute('aria-expanded', String(open));
+		if (moveFocus) {
+			const target = open ? this.heroCards.get(this.heroSel.id).card : change;
+			target.focus({ preventScroll: true });
+		}
+	}
+
+	syncHeroRow(code, mine) {
+		if (!mine || mine.role === 'director') {
+			this.heroRoom = null;
+			return;
+		}
+		if (this.heroRoom !== code) {
+			this.heroRoom = code;
+			this.clearHeroRequests();
+			this.setHeroRowOpen(true);
+		} else if (this.requestedHero === mine.hero || (this.requestedReady && mine.ready)) {
+			this.clearHeroRequests();
+			this.setHeroRowOpen(false);
+		}
+	}
+
 	selectHero(id, color) {
 		this.heroSel = { id, color };
 		const live = sprites.ready;
@@ -630,6 +667,15 @@ export class UI {
 			if (url) img.src = url;
 			else drawHeroPreview(cv, hid, c);
 		}
+		const portrait = $('lobby-hero-portrait');
+		const fallback = $('lobby-hero-preview');
+		const url = live && sprites.portrait(id, color);
+		portrait.hidden = !url;
+		fallback.hidden = !!url;
+		if (url) portrait.src = url;
+		else drawHeroPreview(fallback, id, color);
+		$('lobby-hero-name').textContent = HEROES[id].name;
+		$('lobby-hero-summary').style.setProperty('--seat-color', color);
 		this.animateSelected();
 	}
 
@@ -747,6 +793,7 @@ export class UI {
 			}
 		}
 		this.setTaken(players, me);
+		this.syncHeroRow(lobby.code, mine);
 		const isHost = lobby.host === me;
 		this.renderConditions(lobby, isHost, horde);
 		this.renderRuleset(horde, isHost && lobby.startsAt == null, lobby.bossSchedule);
