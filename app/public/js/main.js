@@ -422,6 +422,7 @@ net.on('start', (msg) => {
 	clearTimeout(overTimer);
 	if (ui.screen !== 'game') chat.close(); // the run starts with the field free; history stays
 	game.begin(msg);
+	ui.clearHordeDown();
 	chatBubbles.reset();
 	hordeUI.begin();
 	const horde = game.ruleset === HORDE_RULESET;
@@ -508,6 +509,7 @@ net.on('s', (msg) => {
 	// The server resends `start` on reconnect, so stray snapshots outside a run are ignored.
 	if (game.running) {
 		game.onSnapshot(msg);
+		if (game.ruleset === HORDE_RULESET) ui.syncHordeDown(game);
 		sound.snapshot(game);
 		teamMarks.announce();
 	}
@@ -517,11 +519,13 @@ net.on('horde', (msg) => hordeUI.receive(msg));
 net.on('horde-resync', (msg) => game.onHordeResync(msg));
 net.on('horde-status', (msg) => game.onHordeStatus(msg));
 net.on('horde-fx', (msg) => game.onHordeFx(msg));
-// #155: normally ahead of the snapshot with the down; if it is late, the plain banner is already up — add a toast.
+// #400: the snapshot may precede the report, and the banner runs on the slower render clock.
 net.on('down-report', (msg) => {
-	if (!game.onDownReport(msg)) return;
-	const report = game.takeDownReport();
-	if (report?.cause) ui.toast(`Добил: ${report.cause}${report.detail ? ' · ' + report.detail : ''}`, 'info');
+	if (!game.running || game.ruleset !== HORDE_RULESET || !game.onDownReport(msg)) return;
+	const report = game.takeDownReport(), down = ui.hordeDown;
+	if (!report?.cause || !down || down.report?.cause) return;
+	down.report = report;
+	if (down.banner) ui.toast(`Добил: ${report.cause}${report.detail ? ' · ' + report.detail : ''}`, { down });
 });
 
 // #9: joined a running run — draft the catch-up levels on a separate screen, the cards come as usual `lvl`.
@@ -745,9 +749,14 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 
 		case 'down':
 			if (arg === state.me) {
-				const report = game.takeDownReport(); // #155: the Horde names what finished the hero
+				const down = ui.hordeDown;
+				// Skip a duplicate or an effect still in the render buffer after recovery.
+				if (down?.banner) break;
+				if (game.fxTm != null && game.ruleset === HORDE_RULESET && (!down || game.fxTm < down.since)) break;
+				if (down) down.banner = true;
+				const report = down ? down.report : game.takeDownReport();
 				ui.banner(report?.banner ?? 'Вы пали!', '', { key: 'down' });
-				if (report?.detail) ui.toast(report.detail, 'info');
+				if (report?.detail) ui.toast(report.detail, { down });
 			} else ui.toast(`${game.meta(arg).name} пал${game.isDirector() ? '' : ' — поднимите его!'}`, 'info');
 			break;
 		case 'up':
