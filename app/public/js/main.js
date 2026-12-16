@@ -441,6 +441,7 @@ net.on('start', (msg) => {
 	camp.clearChat();
 	if (ui.screen !== 'game') chat.close(); // the run starts with the field free; history stays
 	game.begin(msg);
+	ui.clearLordHint();
 	ui.clearMidnight();
 	ui.clearHordeDown();
 	chatBubbles.reset();
@@ -950,13 +951,12 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 		}
 		case 'lopen':
 			ui.clearMidnight();
-			if (arg > 0 && !state.heartTold) {
-				state.heartTold = true;
-				ui.toast('Сердце Владыки открыто — бейте из золотого круга, пока он не взмахнул', 'info');
+			if (arg > 0 && !ui.heartTold) {
+				ui.showLordHint(game, 'heart', 'Сердце Владыки открыто — бейте из золотого круга, пока он не взмахнул');
 			}
 			break;
 		case 'lcrash':
-			ui.toast('Владыка врезался в стену — оглушён!', 'info');
+			ui.showLordHint(game, 'crash', 'Владыка врезался в стену — оглушён!');
 			break;
 		case 'ray':
 			ui.toast(arg > 0 ? 'Луч рассвета поднял павших' : 'Луч рассвета: павших нет', 'info');
@@ -1388,6 +1388,7 @@ function frame(now) {
 		chat.setScreen(ui.screen, { offer: ui.offerOpen() });
 		hordeUI.update(dt, input);
 		game.update(dt, input);
+		if (ui.lordHint) ui.syncLordHint(game);
 		speech.update();
 		renderer.draw(game, dt, chatBubbles);
 		if (ui.screen === 'game') {
