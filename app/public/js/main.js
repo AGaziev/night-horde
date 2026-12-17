@@ -20,7 +20,7 @@ import { cosmeticOwned, sanitizeCosmetic } from '/shared/cosmetics.js';
 import { renderHats, hatTag, renderHatCard, signMark } from './hats.js';
 import { setupCamp } from './camp.js';
 import { loadCampArt } from './camp-art.js';
-import { sprites } from './sprites.js';
+import { sprites, campAssets, campHeroes } from './sprites.js';
 import { SHEETS } from '/shared/ogranka.js';
 import { HATS, hatOwned, sanitizeHat, signNotice, allHatsStats } from '/shared/hats.js';
 import { setupChat } from './chat.js';
@@ -158,8 +158,31 @@ const shop = setupShop({ net, store, sound, toast: (text, kind) => ui.toast(text
 const circle = setupCircle({ net, shop, sound, me: () => state.me, getName: () => state.name });
 net.on('opened', (msg) => shop.opened(msg));
 // #453 «Ночной лагерь»: the lobby scene. Codex's interface art and the sitting poses come by key from ui_key.json.
-const campArt = loadCampArt({ sprites });
+const campArt = loadCampArt({ sprites, assets: campAssets }).catch(() => null);
 const camp = setupCamp({ onShop: id => shop.open(id ? 'shelf' : 'counter', id), onPickToggle: togglePick, onPickClose: closePick, art: campArt });
+
+// #645. Decode only the embedded lobby before first contact (including automatic rejoin).
+// No pending room snapshot, screen switch or combat atlas in this promise.
+async function prepareCamp() {
+	if (!campAssets) return;
+	for (const name of ['ground', 'campfire']) {
+		const url = campAssets.images[name + '.png'];
+		if (url) document.documentElement.style.setProperty('--camp-' + name, 'url(' + url + ')');
+	}
+	for (const id of Object.keys(HATS)) {
+		const url = campAssets.images['hat_' + id + '.png'];
+		if (url) document.documentElement.style.setProperty('--hat_' + id, 'url(' + url + ')');
+	}
+	const fonts = [500, 700].map(async weight => document.fonts.load(weight + ' 16px "Alegreya SC"', 'Лобби ABC'));
+	let timer;
+	await Promise.race([
+		Promise.allSettled([campHeroes, campArt, ...fonts]),
+		new Promise(resolve => { timer = setTimeout(resolve, 400); }),
+	]);
+	clearTimeout(timer);
+}
+const campPrepared = prepareCamp().catch(() => {});
+
 // The sign picker opens from the first socket of the own closeup and closes by its ×, Esc or a tap outside; the focus
 // goes back to the socket (the closeup stays as it was).
 function togglePick(anchor) {
@@ -1466,7 +1489,7 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 ui.setConnecting(true);
-net.start();
+campPrepared.then(() => net.start());
 
 // Debug handle for manual testing.
 window.__nh = { net, game, ui, state, input, P, renderer, sound, ach, unlocked, chat, chatBubbles };

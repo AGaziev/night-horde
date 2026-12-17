@@ -13,6 +13,7 @@ import { PROTO, clientProto } from './snapshot-codec.js';
 import { TICK_HZ, GAME_VERSION, MAX_PLAYERS } from '../public/shared/content.js';
 import { ProgressStore, vibeBackend, bitrixUid, progressMsg, unlockedOf, isoWeek, hatMsg } from './storage.js';
 import { shopError, utcDay, OG_DAY_CAP } from '../public/shared/shop.js';
+import { campFiles } from './camp-assets.js';
 import { runOgarki } from './wallet.js';
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -486,6 +487,13 @@ function sendJson(res, code, obj) {
 const ORT_DIR = fileURLToPath(new URL('../node_modules/onnxruntime-web/dist/', import.meta.url));
 const ORT_FILES = new Set(['/ort/ort.wasm.min.mjs', '/ort/ort-wasm-simd-threaded.mjs', '/ort/ort-wasm-simd-threaded.wasm']);
 
+let camp;
+try {
+	camp = campFiles(PUBLIC_DIR);
+} catch {
+	console.warn('Camp assets unavailable, serving original files');
+}
+
 function serveStatic(req, res, pathname) {
 	if (req.method !== 'GET' && req.method !== 'HEAD') return sendText(res, 405, 'method not allowed');
 	let rel;
@@ -496,6 +504,11 @@ function serveStatic(req, res, pathname) {
 	}
 	if (rel.includes('\0')) return sendText(res, 400, 'bad request');
 	if (rel.endsWith('/')) rel += 'index.html';
+	const body = camp?.get(rel);
+	if (body) {
+		res.writeHead(200, { 'Content-Type': MIME[path.extname(rel)], 'Content-Length': body.length, 'Cache-Control': 'no-cache' });
+		return res.end(req.method === 'HEAD' ? undefined : body);
+	}
 	const ort = ORT_FILES.has(rel);
 	const file = ort ? path.join(ORT_DIR, path.basename(rel)) : path.resolve(PUBLIC_DIR, '.' + path.posix.normalize('/' + rel));
 	if (!ort && file !== PUBLIC_DIR && !file.startsWith(PUBLIC_DIR + path.sep)) return sendText(res, 403, 'forbidden');

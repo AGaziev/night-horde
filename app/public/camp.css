@@ -83,7 +83,7 @@
 	position: fixed;
 	inset: 0;
 	z-index: -1;
-	background: url(/sprites/ground.png) 0 0 / 256px 256px repeat;
+	background: var(--camp-ground, url(/sprites/ground.png)) 0 0 / 256px 256px repeat;
 	opacity: 0.55;
 	image-rendering: pixelated;
 	pointer-events: none;
@@ -263,7 +263,7 @@
 	z-index: 5;
 	width: 96px;
 	height: 96px;
-	background: url(/sprites/campfire.png) 0 0 / 384px 96px no-repeat;
+	background: var(--camp-campfire, url(/sprites/campfire.png)) 0 0 / 384px 96px no-repeat;
 	image-rendering: pixelated;
 	animation: camp-fire 0.4s steps(4) infinite;
 	pointer-events: none;

@@ -22,8 +22,9 @@ export function accent(node, facet, doc = node.ownerDocument) {
 	node.title = node.textContent + ' · ' + p.name;
 }
 
-export function artwork(doc, it, facet, size = 32) {
+export function artwork(doc, it, facet, size = 32, images = null) {
 	const s = SHEETS[it.sheet];
+	const file = 'ogranka/' + s.file;
 	const n = doc.createElement('span');
 	n.className = 'shop-ico shop-ico-' + size;
 	n.dataset.sheet = it.sheet;
@@ -33,7 +34,7 @@ export function artwork(doc, it, facet, size = 32) {
 	n.setAttribute('aria-label', n.title);
 	const row = Math.max(0, s.rows.indexOf(facet));
 	Object.assign(n.style, {
-		width: size + 'px', height: size + 'px', backgroundImage: `url("/sprites/ogranka/${s.file}")`,
+		width: size + 'px', height: size + 'px', backgroundImage: `url("${images?.[file] ?? '/sprites/' + file}")`,
 		backgroundSize: `${size * s.frames}px ${size * s.rows.length}px`,
 		backgroundPosition: `0 ${-row * size}px`,
 	});
