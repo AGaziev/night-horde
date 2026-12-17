@@ -63,7 +63,7 @@ test('отзывы принимают комментарий, переживаю
 		{ rating: null, comment: 'Дайте цвет стрелкам.', runId: null },
 		{ rating: null, comment: 'Хорошо', runId: null },
 	]);
-	assert.ok(feedback.every((row) => row.v === 'v87' && Number.isFinite(Date.parse(row.at))));
+	assert.ok(feedback.every((row) => row.v === 'v88' && Number.isFinite(Date.parse(row.at))));
 	assert.ok(feedback.every((row) => !('sid' in row) && !('uid' in row)));
 });
 
