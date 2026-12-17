@@ -9,14 +9,15 @@ export function campFiles(dir) {
 	const read = file => fs.readFileSync(path.join(dir, file));
 	const json = file => JSON.parse(read('sprites/' + file));
 	const images = {};
-	function include(file) {
+	function include(file, prefix = 'sprites/') {
 		if (!/^(?:ogranka\/)?[a-z0-9_-]+\.png$/.test(file)) return;
 		try {
-			images[file] = 'data:image/png;base64,' + read('sprites/' + file).toString('base64');
+			images[file] = 'data:image/png;base64,' + read(prefix + file).toString('base64');
 		} catch { /* Missing sheets retain the normal URL and client fallback. */ }
 	}
 	include('ground.png');
 	include('campfire.png');
+	include('camp-stump.png', '');
 	const manifest = json('manifest.json');
 	for (const [id, sheet] of Object.entries(manifest)) {
 		if (id.startsWith('hat_')) include(sheet.file);
@@ -42,10 +43,9 @@ export function campFiles(dir) {
 	const data = JSON.stringify({ images, heroes, art }).replaceAll('<', '\\u003c');
 	const html = read('index.html').toString().replace('<!-- camp-assets -->',
 		() => '<script type="application/json" id="camp-assets">' + data + '</script>');
-	const css = read('camp.css').toString().replace(/url\(\/(fonts\/alegreya-sc-[\w-]+\.woff2|camp-stump\.png)\)/g, (original, file) => {
-		const type = file.endsWith('.woff2') ? 'font/woff2' : 'image/png';
+	const css = read('camp.css').toString().replace(/url\(\/(fonts\/alegreya-sc-[\w-]+\.woff2)\)/g, (original, file) => {
 		try {
-			return 'url(data:' + type + ';base64,' + read(file).toString('base64') + ')';
+			return 'url(data:font/woff2;base64,' + read(file).toString('base64') + ')';
 		} catch { return original; }
 	});
 	return new Map([['/index.html', Buffer.from(html)], ['/camp.css', Buffer.from(css)]]);

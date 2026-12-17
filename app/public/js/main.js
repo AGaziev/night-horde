@@ -165,10 +165,23 @@ const camp = setupCamp({ onShop: id => shop.open(id ? 'shelf' : 'counter', id), 
 // No pending room snapshot, screen switch or combat atlas in this promise.
 async function prepareCamp() {
 	if (!campAssets) return;
-	for (const name of ['ground', 'campfire']) {
-		const url = campAssets.images[name + '.png'];
-		if (url) document.documentElement.style.setProperty('--camp-' + name, 'url(' + url + ')');
-	}
+	// A broken url() is still a valid CSS value. Keep camp.css's independent art
+	// unless a full sheet decodes at its native size within the startup budget.
+	let preparing = true;
+	const backgrounds = [
+		['ground', 'ground.png', 256, 256],
+		['campfire', 'campfire.png', 192, 48],
+		['stump', 'camp-stump.png', 34, 12],
+	].map(async ([name, file, width, height]) => {
+		const url = campAssets.images[file];
+		if (!url?.startsWith('data:image/png;base64,')) return;
+		const image = new Image();
+		image.src = url;
+		await image.decode();
+		if (preparing && image.naturalWidth === width && image.naturalHeight === height) {
+			document.documentElement.style.setProperty('--camp-' + name, 'url(' + url + ')');
+		}
+	});
 	for (const id of Object.keys(HATS)) {
 		const url = campAssets.images['hat_' + id + '.png'];
 		if (url) document.documentElement.style.setProperty('--hat_' + id, 'url(' + url + ')');
@@ -176,9 +189,10 @@ async function prepareCamp() {
 	const fonts = [500, 700].map(async weight => document.fonts.load(weight + ' 16px "Alegreya SC"', 'Лобби ABC'));
 	let timer;
 	await Promise.race([
-		Promise.allSettled([campHeroes, campArt, ...fonts]),
+		Promise.allSettled([campHeroes, campArt, ...fonts, ...backgrounds]),
 		new Promise(resolve => { timer = setTimeout(resolve, 400); }),
 	]);
+	preparing = false;
 	clearTimeout(timer);
 }
 const campPrepared = prepareCamp().catch(() => {});

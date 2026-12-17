@@ -15,14 +15,14 @@ test('first frame reuses original pixels and both scripts of each font without p
 	const css = files.get('/camp.css').toString();
 	const { images, heroes, art } = JSON.parse(html.match(/id="camp-assets">(.*?)<\/script>/)[1]);
 	assert.deepEqual(Object.keys(heroes), Object.keys(HEROES));
-	const expected = ['ground.png', 'campfire.png', 'hat_halo.png', 'ogranka/sign_owl.png'];
+	const expected = ['ground.png', 'campfire.png', 'camp-stump.png', 'hat_halo.png', 'ogranka/sign_owl.png'];
 	for (const [id, sheet] of Object.entries(heroes)) {
 		expected.push(sheet.file, sheet.mask, id + '_sit.png', id + '_sit_mask.png');
 	}
 	for (const sheet of Object.values(art['/sprites/ui_key.json'])) expected.push(sheet.file);
 	for (const file of expected) assert.ok(images[file], file);
 	for (const [file, url] of Object.entries(images)) {
-		assert.equal(url, 'data:image/png;base64,' + read('sprites/' + file).toString('base64'), file);
+		assert.equal(url, 'data:image/png;base64,' + read(file === 'camp-stump.png' ? file : 'sprites/' + file).toString('base64'), file);
 	}
 	assert.ok(!images['bat.png'] && !images['shop139.png']);
 	assert.doesNotMatch(html, /rel="preload"[^>]+\.woff2/);
