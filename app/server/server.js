@@ -1,3 +1,4 @@
+import { startVoices } from './voice-service.js';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -91,9 +92,11 @@ const hub = new Hub((pid, msg, json) => {
 	if (s?.conn) {
 		const room = hub.players.get(pid)?.room;
 		if (room?.daily && (clientProto.get(pid) ?? 0) < PROTO && !['welcome', 'err'].includes(msg.t)) return;
+		if (msg.t === 'welcome') msg = { ...msg, voiceKey: s.conn.voiceKey };
 		s.conn.send(json ?? JSON.stringify(msg), msg.t === 's');
 	}
 });
+const voices = startVoices(hub, byPid);
 hub.isConnected = (pid) => !!byPid.get(pid)?.conn;
 
 function headerName(req) {
@@ -288,6 +291,7 @@ function attach(s, conn, proto) {
 		return;
 	}
 	const old = s.conn;
+	conn.voiceKey = crypto.randomUUID();
 	s.conn = conn;
 	clearTimeout(s.timer);
 	s.timer = null;
@@ -437,6 +441,7 @@ function dispatch(s, msg) {
 				return;
 			}
 		}
+		if (msg.t === 'voice') return voices.handle(s, msg);
 		if (handleProgress(s, msg)) return;
 		if (msg.t === 'heroes' || msg.t === 'create' || msg.t === 'join') {
 			const list = serverUnlocked(s);
@@ -483,10 +488,6 @@ function sendJson(res, code, obj) {
 	sendText(res, code, JSON.stringify(obj), 'application/json; charset=utf-8');
 }
 
-// Only the CPU runtime and its two sidecars. Keep the rest of node_modules private.
-const ORT_DIR = fileURLToPath(new URL('../node_modules/onnxruntime-web/dist/', import.meta.url));
-const ORT_FILES = new Set(['/ort/ort.wasm.min.mjs', '/ort/ort-wasm-simd-threaded.mjs', '/ort/ort-wasm-simd-threaded.wasm']);
-
 let camp;
 try {
 	camp = campFiles(PUBLIC_DIR);
@@ -509,9 +510,8 @@ function serveStatic(req, res, pathname) {
 		res.writeHead(200, { 'Content-Type': MIME[path.extname(rel)], 'Content-Length': body.length, 'Cache-Control': 'no-cache' });
 		return res.end(req.method === 'HEAD' ? undefined : body);
 	}
-	const ort = ORT_FILES.has(rel);
-	const file = ort ? path.join(ORT_DIR, path.basename(rel)) : path.resolve(PUBLIC_DIR, '.' + path.posix.normalize('/' + rel));
-	if (!ort && file !== PUBLIC_DIR && !file.startsWith(PUBLIC_DIR + path.sep)) return sendText(res, 403, 'forbidden');
+	const file = path.resolve(PUBLIC_DIR, '.' + path.posix.normalize('/' + rel));
+	if (file !== PUBLIC_DIR && !file.startsWith(PUBLIC_DIR + path.sep)) return sendText(res, 403, 'forbidden');
 	fs.stat(file, (err, st) => {
 		if (err || !st.isFile()) return sendText(res, 404, 'not found');
 		const type = MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
@@ -544,7 +544,7 @@ function handleEvents(req, res, url) {
 	let closed = false;
 	const conn = {
 		send(json, droppable) {
-			if (closed || (droppable && res.writableLength > MAX_BUFFERED)) return;
+			if (closed || (droppable && res.writableLength > MAX_BUFFERED)) return false;
 			res.write(`data: ${json}\n\n`);
 		},
 		close() {
@@ -836,7 +836,7 @@ server.on('upgrade', (req, socket, head) => {
 		let alive = true;
 		const conn = {
 			send(json, droppable) {
-				if (ws.readyState !== ws.OPEN || (droppable && ws.bufferedAmount > MAX_BUFFERED)) return;
+				if (ws.readyState !== ws.OPEN || (droppable && ws.bufferedAmount > MAX_BUFFERED)) return false;
 				ws.send(json);
 			},
 			close() {
@@ -889,6 +889,7 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
 	process.on(sig, async () => {
 		if (stopping) return;
 		stopping = true;
+		voices.stop();
 		hub.finishCircles(); // #432: a bundle opened in the circle is written with its result, not only with its cost
 		await store.flush(5_000);
 		process.exit(0);

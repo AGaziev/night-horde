@@ -5,7 +5,7 @@ import { dirname, join, parse } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { files, revision } from '../public/js/speech-manifest.js';
 import { profiles } from '../public/js/speech.js';
-import { normalize, finish } from '../public/js/speech-model.js';
+import { normalize, finish } from './speech-model.js';
 import * as ort from 'onnxruntime-node';
 
 export async function ensureFile(path, size, hash, download) {

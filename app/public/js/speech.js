@@ -28,52 +28,49 @@ export function leadTime(duration, more, elapsed) {
 	return more ? Math.max(0, Math.min(.12, .8 - duration, .92 - elapsed)) : 0;
 }
 
-// One active source, one synthesized chunk ahead. Never send a backlog to the worker.
+// Only a live chat confirmation followed by its server queue notice can open a line.
 export class Speech {
-	constructor(sound, game, screen, status = () => {}) {
+	constructor(sound, game, screen, status, send) {
 		this.sound = sound;
 		this.game = game;
 		this.screen = screen;
 		this.status = status;
+		this.send = send;
+		this.epoch = 0;
 		this.queue = [];
 	}
 
-	start(worker) {
-		this.stop();
-		this.worker = worker;
-		worker.onerror = () => { if (worker === this.worker) this.fail(); };
-		worker.onmessage = ({ data }) => {
-			if (worker !== this.worker) return;
-			if (data.error) return this.fail(data.error);
-			if (data.ready) {
-				this.ready = true;
-				this.status('Голоса готовы');
-			} else if (data.progress != null) {
-				this.status('Загрузка ' + data.progress + '% · снять флажок для отмены');
-			} else {
-				if (this.job === this.queue[0]) this.job.pcm = data.pcm;
-				this.job = null;
-				this.update();
-			}
-		};
+	enable(on) {
+		this.enabled = on;
+		this.reset();
 	}
 
-	fail(reason = 'ошибка синтеза') {
-		this.stop();
-		this.status('Локальные голоса недоступны · ' + reason, true);
+	connect(key) {
+		this.key = key;
+		this.reset();
 	}
 
-	stop() {
+	join(code) {
+		this.code = code;
+		this.reset();
+	}
+
+	reset() {
 		this.clear();
-		this.worker?.terminate();
-		this.worker = this.job = null;
-		this.ready = false;
+		this.epoch++;
+		this.context = null;
+		this.update();
 	}
 
 	clear() {
+		this.live = null;
 		this.queue.length = 0;
 		this.active?.stop();
 		this.active = null;
+	}
+
+	request(data) {
+		this.send({ t: 'voice', voiceKey: this.key, epoch: this.epoch, ...data });
 	}
 
 	position(pid) {
@@ -87,45 +84,89 @@ export class Speech {
 		return pos.vol > 0 ? pos : null;
 	}
 
-	receive({ pid, hero, text }) {
+	receive({ id, pid, hero }) {
 		this.update();
-		const screen = this.screen();
-		if (!this.ready || !this.sound.ready() || (screen !== 'game' && screen !== 'lobby')) return;
-		if (this.queue.length >= 8 || !Object.hasOwn(profiles, hero) || !this.position(pid)) return;
-		this.queue.push({ screen, pid, hero, received: performance.now(), parts: splitSpeech(text) });
+		if (this.ready && Object.hasOwn(profiles, hero) && this.position(pid)) {
+			this.live = { id, pid, received: performance.now(), chunks: [], frames: [] };
+		}
+	}
+
+	packet(msg) {
+		this.update();
+		if (!this.context || msg.epoch !== this.epoch) return;
+		if (msg.state) {
+			this.ready = msg.state === 'ready';
+			if (!this.ready) this.clear();
+			this.status(this.ready ? 'Голоса готовы' :
+				msg.state === 'warming' ? 'Подготовка голосов…' : 'Озвучка временно недоступна');
+			return;
+		}
+		const { id } = msg;
+		if (msg.busy) {
+			this.status('Озвучка перегружена · сообщение осталось в чате');
+			const i = this.queue.findIndex(line => line.id === id);
+			if (i >= 0) this.remove(i);
+			return;
+		}
+		if (msg.queued) {
+			if (this.live?.id === id && this.queue.length < 8) {
+				this.status('Голоса готовы');
+				this.queue.push(this.live);
+				this.live = null;
+			} else this.request({ done: id });
+			return;
+		}
+		const line = this.queue.find(item => item.id === id);
+		if (!line || !msg.audio) return;
+		const bytes = Uint8Array.fromBase64 ? Uint8Array.fromBase64(msg.audio)
+			: Uint8Array.from(atob(msg.audio), c => c.charCodeAt(0));
+		line.frames.push(new Int16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2));
+		if (!msg.end) return;
+		const pcm = new Float32Array(line.frames.reduce((n, frame) => n + frame.length, 0));
+		let i = 0;
+		for (const frame of line.frames) for (const sample of frame) pcm[i++] = sample / 32768;
+		line.frames.length = 0;
+		line.chunks.push({ pcm, last: msg.last });
 		this.update();
 	}
 
+	remove(i) {
+		const [line] = this.queue.splice(i, 1);
+		this.request({ done: line.id });
+		if (!i) {
+			this.active?.stop();
+			this.active = null;
+		}
+	}
+
 	update() {
-		if (!this.queue.length) return;
-		if (!this.sound.ready() || this.queue[0].screen !== this.screen()) return this.clear();
-		// Once outside the radius a line is gone, including while waiting for an earlier speaker.
+		const screen = this.screen();
+		const context = this.enabled && this.key && this.code && this.sound.ready()
+			&& (screen === 'game' || screen === 'lobby') ? screen : '';
+		if (context !== this.context) {
+			this.clear();
+			this.context = context;
+			this.ready = false;
+			this.epoch++;
+			this.status(this.enabled && context ? 'Подготовка голосов…' : '');
+			if (this.key) this.request({ code: this.code, screen: context });
+		}
 		for (let i = this.queue.length - 1; i >= 0; i--) {
-			if (this.position(this.queue[i].pid)) continue;
-			this.queue.splice(i, 1);
-			if (!i) {
-				this.active?.stop();
-				this.active = null;
-			}
+			if (!this.position(this.queue[i].pid)) this.remove(i);
 		}
 		const line = this.queue[0];
 		if (!line) return;
 		const pos = this.position(line.pid);
 		if (this.active) this.active.update(pos);
-		else if (line.pcm) {
+		else if (line.chunks.length) {
+			const { pcm, last } = line.chunks.shift();
 			const elapsed = (performance.now() - line.received) / 1000;
-			const delay = leadTime(line.pcm.length / 44100, line.parts.length, elapsed);
-			this.active = this.sound.playSpeech(line.pcm, pos, () => {
+			this.active = this.sound.playSpeech(pcm, pos, () => {
 				if (this.queue[0] !== line) return;
 				this.active = null;
-				if (!line.parts.length && !line.pcm && this.job !== line) this.queue.shift();
+				if (last) this.remove(0);
 				this.update();
-			}, delay);
-			line.pcm = null;
-		}
-		if (!this.job && !line.pcm && line.parts.length) {
-			this.job = line;
-			this.worker.postMessage({ hero: line.hero, text: line.parts.shift() });
+			}, leadTime(pcm.length / 44100, !last, elapsed));
 		}
 	}
 }
