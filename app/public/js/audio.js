@@ -229,8 +229,9 @@ export class Sound {
 	playSpeech(pcm, pos, end, delay = 0) {
 		const c = this.ctx;
 		const source = c.createBufferSource(), gain = c.createGain(), pan = c.createStereoPanner();
-		source.buffer = c.createBuffer(1, pcm.length, 44100);
-		source.buffer.copyToChannel(pcm, 0);
+		const buffer = c.createBuffer(1, pcm.length, 44100);
+		buffer.copyToChannel(pcm, 0);
+		source.buffer = buffer;
 		// Position updates and the warning envelope must never overwrite one another.
 		const duck = c.createGain();
 		source.connect(gain).connect(duck).connect(pan).connect(this.master);

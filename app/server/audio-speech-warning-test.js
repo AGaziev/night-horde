@@ -19,11 +19,19 @@ const node = () => ({
 });
 const game = { local: { x: 0, y: 0 } };
 function scene() {
-	let speech, warning;
+	let speech, warning, assignedPcm;
 	const ctx = {
 		currentTime: 0, state: 'running', createGain: node, createStereoPanner: node,
-		createBufferSource: () => (speech = node()),
-		createBuffer: (_, n, rate) => ({ duration: n / rate, copyToChannel() {} }),
+		createBufferSource: () => (speech = {
+			...node(),
+			// #649: Firefox can capture the samples as soon as the source gets its buffer.
+			set buffer(value) { this.audio = value; assignedPcm = value.samples.slice(); },
+			get buffer() { return this.audio; },
+		}),
+		createBuffer: (_, n, rate) => ({
+			duration: n / rate, samples: new Float32Array(n),
+			copyToChannel(pcm, channel) { assert.equal(channel, 0); this.samples.set(pcm); },
+		}),
 	};
 	const sound = Object.assign(Object.create(Sound.prototype), {
 		ctx, settings: { sfx: .8 }, voiceEnds: [], rate: new Map(), stats: { sfx: 0, limited: 0, dropped: 0 },
@@ -40,8 +48,16 @@ function scene() {
 		for (let n = speech; n && n !== sound.master; n = n.to) ramps.push(...n.gain.ramps);
 		return ramps;
 	}
-	return { sound, play, warn, speechRamps, finish: () => speech.onended() };
+	return {
+		sound, play, warn, speechRamps, finish: () => speech.onended(),
+		get assignedPcm() { return assignedPcm; },
+	};
 }
+
+const voice = scene();
+const pcm = new Float32Array([0, .25, -.5, .125]);
+voice.sound.playSpeech(pcm, { vol: 1, pan: 0 }, () => {});
+assert.deepEqual(voice.assignedPcm, pcm, 'source receives the complete speech buffer at assignment');
 
 const plain = scene().warn();
 const base = plain.gain.value;
