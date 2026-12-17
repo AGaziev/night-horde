@@ -30,7 +30,8 @@ export function leadTime(duration, more, elapsed) {
 
 // Only a live chat confirmation followed by its server queue notice can open a line.
 export class Speech {
-	constructor(sound, game, screen, status, send) {
+	constructor(sound, game, screen, status, send, now = () => performance.now()) {
+		this.now = now;
 		this.sound = sound;
 		this.game = game;
 		this.screen = screen;
@@ -45,7 +46,8 @@ export class Speech {
 		this.reset();
 	}
 
-	connect(key) {
+	connect(key, sse = false) {
+		this.sse = sse;
 		this.key = key;
 		this.reset();
 	}
@@ -93,7 +95,14 @@ export class Speech {
 
 	packet(msg) {
 		this.update();
-		if (!this.context || msg.epoch !== this.epoch) return;
+		if (msg.epoch !== this.epoch) return;
+		if (this.sse && msg.state === 'off') {
+			this.syncAt = Infinity;
+			return;
+		}
+		if (!this.context) return;
+		if (this.sse && msg.state === 'expired') return this.reset();
+		if (this.sse && msg.state) this.syncAt = this.now() + 2000;
 		if (msg.state) {
 			this.ready = msg.state === 'ready';
 			if (!this.ready) this.clear();
@@ -149,7 +158,14 @@ export class Speech {
 			this.ready = false;
 			this.epoch++;
 			this.status(this.enabled && context ? 'Подготовка голосов…' : '');
-			if (this.key) this.request({ code: this.code, screen: context });
+			this.pulse = 0;
+			this.syncAt = 0;
+			if (this.key && !this.sse) this.request({ code: this.code, screen: context });
+		}
+		// SSE control POSTs can disappear while the downstream connection remains live.
+		if (this.sse && this.key && this.now() >= this.syncAt) {
+			this.syncAt = this.now() + 500;
+			this.request({ code: this.code, screen: context, pulse: ++this.pulse });
 		}
 		for (let i = this.queue.length - 1; i >= 0; i--) {
 			if (!this.position(this.queue[i].pid)) this.remove(i);

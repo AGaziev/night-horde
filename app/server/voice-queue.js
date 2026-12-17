@@ -1,13 +1,17 @@
 import { setImmediate } from 'node:timers/promises';
 import { profiles, splitSpeech } from '../public/js/speech.js';
 
+// SSE listeners renew every 2 s. A stalled or lost POST must not grant permanent access.
+const SSE_LEASE_MS = 6000;
+
 function send(conn, data) {
 	return conn.send(JSON.stringify({ t: 'voice', epoch: conn.voice.epoch, ...data }), !!data.audio);
 }
 
 // One in-flight part across all rooms. Keep IDs until playback ends, never retain PCM for replay.
 export class VoiceQueue {
-	constructor(connection, synthesize) {
+	constructor(connection, synthesize, now = () => performance.now()) {
+		this.now = now;
 		this.connection = connection;
 		this.synthesize = synthesize;
 		this.queue = [];
@@ -18,18 +22,47 @@ export class VoiceQueue {
 		this.state = state;
 		this.queue.length = 0;
 		for (const { conn } of sessions) {
-			if (!conn?.voice) continue;
+			if (!this.current(conn)) continue;
 			conn.voice.pending.clear();
 			send(conn, { state });
 		}
 	}
 
-	subscribe(conn, room, { epoch, code, screen }, pid) {
-		conn.voice = null;
+	current(conn) {
+		if (conn?.voice && conn.sse && this.now() >= conn.voice.until) conn.voice = null;
+		return conn?.voice;
+	}
+
+	subscribe(conn, room, { epoch, code, screen, pulse = 0 }, pid) {
+		if (!Number.isSafeInteger(epoch) || !Number.isSafeInteger(pulse)) return;
 		const member = room?.members.get(pid);
-		if (!member || room.code !== code || !Number.isSafeInteger(epoch)) return;
-		if (room.state !== (screen === 'game' ? 'play' : screen === 'lobby' ? 'lobby' : null)) return;
+		const valid = member && room.code === code &&
+			room.state === (screen === 'game' ? 'play' : screen === 'lobby' ? 'lobby' : null);
+		if (conn.sse) {
+			// Keep the epoch even after revocation or expiry. Never revive it with a delayed POST.
+			if (epoch < conn.voiceEpoch) return;
+			if (epoch === conn.voiceEpoch) {
+				const voice = this.current(conn);
+				if (voice && valid && voice.member === member && voice.state === room.state) {
+					if (pulse > voice.pulse) {
+						voice.pulse = pulse;
+						voice.until = this.now() + SSE_LEASE_MS;
+					}
+					send(conn, { state: this.state });
+					return;
+				}
+				conn.send(JSON.stringify({ t: 'voice', epoch, state: valid ? 'expired' : 'off' }));
+				return;
+			}
+			conn.voiceEpoch = epoch;
+		}
+		conn.voice = null;
+		if (!valid) {
+			if (conn.sse) conn.send(JSON.stringify({ t: 'voice', epoch, state: 'off' }));
+			return;
+		}
 		conn.voice = { epoch, member, state: room.state, pending: new Set() };
+		if (conn.sse) Object.assign(conn.voice, { pulse, until: this.now() + SSE_LEASE_MS });
 		send(conn, { state: this.state });
 	}
 
@@ -38,7 +71,7 @@ export class VoiceQueue {
 		const audience = [];
 		for (const [pid, member] of room.members) {
 			const conn = this.connection(pid);
-			const voice = conn?.voice;
+			const voice = this.current(conn);
 			if (!voice || voice.member !== member || voice.state !== room.state) continue;
 			if (voice.pending.size >= 8 || this.queue.length >= 16) {
 				send(conn, { busy: true });
@@ -57,7 +90,7 @@ export class VoiceQueue {
 		const recipients = [];
 		for (const { pid, voice } of audience) {
 			const conn = this.connection(pid);
-			if (conn?.voice === voice && voice.state === room.state && voice.member === room.members.get(pid)
+			if (this.current(conn) === voice && voice.state === room.state && voice.member === room.members.get(pid)
 				&& voice.pending.has(id)) recipients.push(conn);
 		}
 		return recipients;

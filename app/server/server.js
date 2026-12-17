@@ -543,6 +543,7 @@ function handleEvents(req, res, url) {
 	const hb = setInterval(() => res.write(': hb\n\n'), SSE_HEARTBEAT_MS);
 	let closed = false;
 	const conn = {
+		sse: true,
 		send(json, droppable) {
 			if (closed || (droppable && res.writableLength > MAX_BUFFERED)) return false;
 			res.write(`data: ${json}\n\n`);

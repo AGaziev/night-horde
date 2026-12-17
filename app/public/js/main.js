@@ -348,7 +348,7 @@ net.on('status', ({ connected, transport }) => {
 net.on('ping', (ping) => ui.setNet(net.transport, ping, net.connected));
 
 net.on('welcome', (msg) => {
-	speech.connect(msg.voiceKey);
+	speech.connect(msg.voiceKey, net.transport === 'SSE');
 	state.me = msg.pid;
 	state.resumeRoom = msg.room;
 	chat.setMe(msg.pid);
