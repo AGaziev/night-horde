@@ -13,7 +13,7 @@ import {
 } from '/shared/camp.js';
 import { sanitizeHat } from '/shared/hats.js';
 import { hatPic } from './hats.js';
-import { sprites, blit } from './sprites.js';
+import { sprites, blit, campAssets } from './sprites.js';
 import { artwork, gem, plateArt, accent } from './ogranka.js';
 import { facetName } from '/shared/ogranka.js';
 import { campReplies } from './camp-replies.js';
@@ -121,7 +121,7 @@ function plateNode(doc, p, mine, cls = '') {
 	else plate.classList.add(mine ? 'camp-plate-own' : 'camp-plate-dark');
 	if (info.set) plate.classList.add('camp-plate-set');
 	plate.append(mk(doc, 'b', 'camp-name', info.name));
-	if (!cls && p.wear?.sign) plate.append(artwork(doc, shopItem(p.wear.sign), p.wear.facets?.sign, 16));
+	if (!cls && p.wear?.sign) plate.append(artwork(doc, shopItem(p.wear.sign), p.wear.facets?.sign, 16, campAssets?.images));
 	if (info.title) {
 		const t = mk(doc, 'small', 'camp-title' + (info.legend ? ' legend' : ''), info.title);
 		accent(t, p.wear.facets?.title, doc);
@@ -370,7 +370,8 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 
 	function figureFor(p, seated) {
 		if (p.role === 'director' || !HEROES[p.hero]) return null;
-		return heroFigure(p.hero, p.color, seated ? sit : null, doc);
+		return heroFigure(p.hero, p.color, seated ? sit : null, doc)
+			?? heroFigure(p.hero, p.color, seated ? null : sit, doc);
 	}
 
 	function floatingSign(fig, p) {
@@ -465,7 +466,7 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 		s.addEventListener('blur', () => { hint.hidden = true; });
 		s.classList.toggle('empty', !item.id);
 		if (slot === 'hat' && item.id) s.append(hatPic(item.id));
-		else if ((slot === 'sign' || slot === 'weapon') && shopItem(item.id)) s.append(artwork(doc, shopItem(item.id), item.facet));
+		else if ((slot === 'sign' || slot === 'weapon') && shopItem(item.id)) s.append(artwork(doc, shopItem(item.id), item.facet, 32, campAssets?.images));
 		else if (slot === 'plate' && item.id) {
 			const swatch = mk(doc, 'span', 'camp-swatch');
 			plateArt(swatch, shopItem(item.id), item.facet);

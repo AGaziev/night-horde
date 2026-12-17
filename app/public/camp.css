@@ -37,6 +37,14 @@
 	unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
+/* #645. Independent first-frame defaults: the central 64×64 tile of sprites/ground.png,
+   the original sprites/campfire.png strip and camp-stump.png. JS overrides only decoded sheets. */
+:root {
+	--camp-ground: url("data:image/png;base64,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");
+	--camp-campfire: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAAAwCAYAAABHTnUeAAADe0lEQVR42u2cTW4TQRCFfQfEGnb8SFwCkFggseAALHIS1qwRG7gQF0BchHVQRaro6bm6ZzwzPa4av5JaiRLb872eet1VbSenk0KhUCgUCoVCoVAoHuLpk+f3NjQTiptM/L9fXsoAits0gCW/DKCQAWQAxa0bQL2AolknHzEx0ABH3Qnw/sncK5LkSJOHCWHa7n+9fTTA9zcvDqGVNarM27hMqDyZvPKjAY6SKLewu+26kkSTWXVCj2oAXqCU/ANMYMniCVN1N4gMwLoqG/vD61dn5pYBNppcTJSqq8scA1QzdrTqVzF16vmemthKJVGrPEADoK5qBqi4qxmX71hpDcD1f9WE8eS3kx5n/vfnW2kDzDV0Ri3p+xSeXJ7YVsJkE9Jq5N0AaIJqJyeRrpaejPcl9eHK1MoSGSBjKdRK/qoGwHn++vnZmRbXk00L50brvpQygE129qThXWyOASqVDlXMjG+qRpVFuoU0OleODMAmyG6AiL+1s1XYzSIt2UqLXhkaVRNpe4KKJphjYDZBNTP3yp8Mq+mcw5TWTlBq8jMfi0YmQPYogbIZmRMoYkd+O2LMoGHqMCV9497rByIDVFk9ewaoyJ+1hGvtwL0yNK0BesnjJuBu/9qNTavxmrP6Z/kQ4FIDZ5n/S0vQq/LzReeWD2gAHL9/vHsYe4kQv/hXw/tFbVgtae+gzoH32tOGP//n3fvHMbouFb/4N4PnC+PgRgzB8Xk+7E0b//0oAeIX/2oB0cUZAIe7OoKPHj/6Bohf/IvhWxfkLcndzaJ6QhF+hAjxi3+YAIaOXMo/ZwdjU/Pp492uN0D84r9YALrVhgE65JRLW0L2vAHiF//FAhia4XvgOAGRm7mL3/psV/ziX31ma80Ib1c9+KlmBV2Pj8PJWStC/OJfzN86s50Cb9VxPSEu2CcHvy4VIH7xr+E/8Zkti1hao0Xw7lyE3+IGiF/8qw3AjurVaK0zXhv+N7c2WqcBfK0tboD4xb/KAHbxngCEYmgcKABrQxaAY239KX7xb9K98xaGACyAGxHfqhC4JSS6hvjFfy3+s0bGX9jOWn34Y1Ak1mD4PHZ99DpbHsGJX/xDPr7qAA7B7+jx9/Z7hI3GqI+zil/8QwWhgJaLUUA0IXv+MYb4xT9MDDYgLiINrPjFv6eYav9IVvziVygUCoVCoVAoFMeP/znMCxFqfgZEAAAAAElFTkSuQmCC");
+	--camp-stump: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACIAAAAMCAYAAAAH4W+EAAAA1UlEQVR4nLVUOwrCQBTMHcQ6tnoNA/YewXNYWHuANIL3sbTxJtbKBEbGx/h2CWtgyO77zby3y3Zd4VsuVq8WKPEUiS+HoQmqhUXi27j9C6IwK4QCno+zTZ4LraW1KcgKyRLnwOXrVOxETvt+Qs3xgMCh5ljIkwpB4P16/BLUCqiJ2lynQhiI/W6z/tgojvbMF+3q00bt/YCDRfCPRbmmXYVjj3/MAWnMY307FQ3SjiOZ+hjvyGIDrqbmWBE6Qr03cUoa96trF+tiJjHuxWv1rGfPfbS9AXk6w4fMoh6xAAAAAElFTkSuQmCC");
+}
+
 #screen-lobby.camp {
 	--night: #0c0f0d;
 	--wood: #3b2a1e;
@@ -83,7 +91,7 @@
 	position: fixed;
 	inset: 0;
 	z-index: -1;
-	background: url(/sprites/ground.png) 0 0 / 256px 256px repeat;
+	background: var(--camp-ground) 0 0 repeat;
 	opacity: 0.55;
 	image-rendering: pixelated;
 	pointer-events: none;
@@ -263,7 +271,7 @@
 	z-index: 5;
 	width: 96px;
 	height: 96px;
-	background: url(/sprites/campfire.png) 0 0 / 384px 96px no-repeat;
+	background: var(--camp-campfire) 0 0 / 384px 96px no-repeat;
 	image-rendering: pixelated;
 	animation: camp-fire 0.4s steps(4) infinite;
 	pointer-events: none;
@@ -325,7 +333,7 @@
 		width: 68px;
 		height: 24px;
 		transform: scaleX(var(--face, 1));
-		background: url(/camp-stump.png) center / 100% 100% no-repeat;
+		background: var(--camp-stump) center / 100% 100% no-repeat;
 		image-rendering: pixelated;
 	}
 }

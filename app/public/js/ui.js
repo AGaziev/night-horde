@@ -695,12 +695,11 @@ export class UI {
 
 	selectHero(id, color) {
 		this.heroSel = { id, color };
-		const live = sprites.ready;
 		for (const [hid, { card, cv, img }] of this.heroCards) {
 			const c = hid === id ? color : '#5c6378';
 			card.classList.toggle('selected', hid === id);
 			card.setAttribute('aria-pressed', String(hid === id));
-			const url = live && sprites.portrait(hid, c);
+			const url = sprites.portrait(hid, c);
 			cv.hidden = !!url;
 			img.hidden = !url;
 			if (url) img.src = url;
@@ -708,7 +707,7 @@ export class UI {
 		}
 		const portrait = $('lobby-hero-portrait');
 		const fallback = $('lobby-hero-preview');
-		const url = live && sprites.portrait(id, color);
+		const url = sprites.portrait(id, color);
 		portrait.hidden = !url;
 		fallback.hidden = !!url;
 		if (url) portrait.src = url;
@@ -723,7 +722,7 @@ export class UI {
 		clearInterval(this.walkTimer);
 		this.walkTimer = 0;
 		const sel = this.heroSel && this.heroCards.get(this.heroSel.id);
-		const sheet = sel && sprites.ready && sprites.get(this.heroSel.id);
+		const sheet = sel && sprites.get(this.heroSel.id);
 		if (!sheet || sheet.walk < 2) return;
 		let f = 0;
 		this.walkTimer = setInterval(() => {

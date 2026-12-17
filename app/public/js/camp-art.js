@@ -130,20 +130,24 @@ function frameUrl(doc, img, cw, ch, k) {
 
 // Loads the key, sets the custom properties on :root and registers the sitting sheets in the sprite atlas.
 // Resolves with { key, sit } (sit — Map hero → resting frame of the sitting pose); never rejects: no key — no art, the CSS fallbacks stay.
-export async function loadCampArt({ doc = document, sprites = null, fetchFn = fetch } = {}) {
+export async function loadCampArt({ doc = document, sprites = null, fetchFn = fetch, assets = null } = {}) {
+	const read = async url => {
+		if (assets?.art[url]) return assets.art[url];
+		const res = await fetchFn(url);
+		return res.ok ? res.json() : null;
+	};
 	let key = null;
 	try {
-		const res = await fetchFn(UI_KEY_URL);
-		if (res.ok) key = await res.json();
+		key = await read(UI_KEY_URL);
 	} catch {
 		return { key: null, sit: new Map() };
 	}
 	if (!key || typeof key !== 'object') return { key: null, sit: new Map() };
 	const root = doc.documentElement;
-	await Promise.all(Object.entries(key).map(async ([name, entry]) => {
+	async function applySheet(name, entry) {
 		if (!entry || typeof entry.file !== 'string' || !Array.isArray(entry.cell) || /^sit_/.test(name)) return;
 		try {
-			const img = await loadImage(BASE + entry.file);
+			const img = await loadImage(assets?.images[entry.file] ?? BASE + entry.file);
 			const [cw, ch] = entry.cell;
 			const n = Math.max(1, entry.frames | 0);
 			const urls = Array.from({ length: n }, (_, k) => frameUrl(doc, img, cw, ch, k));
@@ -152,14 +156,20 @@ export async function loadCampArt({ doc = document, sprites = null, fetchFn = fe
 		} catch {
 			// A missing sheet keeps its CSS fallback.
 		}
-	}));
+	}
+	// A missing optional decoration may still arrive later. Never hold the poses for its network request.
+	const interfaceArt = [];
+	for (const [name, entry] of Object.entries(key)) {
+		const loaded = applySheet(name, entry);
+		if (!assets || assets.images[entry?.file]) interfaceArt.push(loaded);
+	}
 	const sit = new Map();
 	if (sprites) {
-		const [ui, anchors, hats] = await Promise.all([UI_ATLAS_URL, SIT_ANCHORS_URL, HATS_SIT_URL].map((url) => fetchFn(url)
-			.then((r) => (r.ok ? r.json() : null)).catch(() => null)));
+		const [ui, anchors, hats] = await Promise.all([UI_ATLAS_URL, SIT_ANCHORS_URL, HATS_SIT_URL].map(url => read(url).catch(() => null)));
 		const { place } = hatsSit(hats);
 		const sheets = { ...sitFromAtlas(ui, anchors), ...sitSheets(key) };
 		await Promise.all(Object.entries(sheets).map(async ([hero, entry]) => {
+			if (assets && (!assets.images[entry.file] || (entry.mask && !assets.images[entry.mask]))) return;
 			try {
 				const m = { anchor: [entry.cell[0] / 2, entry.cell[1] - 2], ...entry, hatHalo: place[hero]?.halo?.points };
 				const sheet = await sprites.decode('sit_' + hero, m, BASE + entry.file, entry.mask ? BASE + entry.mask : null);
@@ -170,5 +180,6 @@ export async function loadCampArt({ doc = document, sprites = null, fetchFn = fe
 			}
 		}));
 	}
+	await Promise.all(interfaceArt);
 	return { key, sit };
 }

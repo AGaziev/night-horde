@@ -31,7 +31,8 @@ function loadImage(src) {
 		const img = new Image();
 		img.onload = () => resolve(img);
 		img.onerror = reject;
-		img.src = src;
+		// Keep the sheet URL in decode() for the usual edge cleanup.
+		img.src = src.startsWith(BASE) ? (campAssets?.images[src.slice(BASE.length)] ?? src) : src;
 	});
 }
 
@@ -146,7 +147,7 @@ export class Sprites {
 
 	baseSheets(manifest, attempt) {
 		// Older manifests still contain the retired shoulder strips and picker icons.
-		const ids = Object.keys(manifest).filter(id => !id.startsWith('cos_'));
+		const ids = Object.keys(manifest).filter(id => !id.startsWith('cos_') && !campAssets?.heroes[id]);
 		for (const id of ids.filter(optional)) {
 			this.loadOne(id, manifest[id]).catch(() => this.retry(manifest, attempt, [id]));
 		}
@@ -206,8 +207,8 @@ export class Sprites {
 	async loadOne(id, m) {
 		this.map.set(id, await this.decode(id, m, BASE + m.file, m.mask ? BASE + m.mask : null));
 		// A late sign (including a retry) appears on existing figures without invalidating the hero cache.
-		if (id.startsWith('hat_')) globalThis.document?.documentElement?.style.setProperty('--' + id, `url("${BASE + m.file}")`);
-		if (this.ready && m.mask && !this.refresh && this.heroListeners.size) {
+		if (id.startsWith('hat_') && !campAssets?.images[m.file]) globalThis.document?.documentElement?.style.setProperty('--' + id, `url("${BASE + m.file}")`);
+		if ((this.ready || campAssets) && m.mask && !this.refresh && this.heroListeners.size) {
 			this.refresh = requestAnimationFrame(() => {
 				this.refresh = null;
 				for (const fn of this.heroListeners) fn();
@@ -301,7 +302,19 @@ Sprites.prototype.portrait = function (id, color, frame = 0) {
 };
 
 // One atlas for the renderer and the menus.
+function readCampAssets() {
+	try {
+		const text = globalThis.document?.getElementById?.('camp-assets')?.textContent;
+		const data = text && JSON.parse(text);
+		if (data?.images && data.heroes && data.art) return data;
+	} catch { /* The regular atlas and CSS URLs work without the embedded copy. */ }
+	return null;
+}
+export const campAssets = readCampAssets();
 export const sprites = new Sprites();
+export const campHeroes = campAssets && sprites.loadMany(campAssets.heroes, Object.keys(campAssets.heroes)).then(missing => {
+	if (missing.length) sprites.retry(campAssets.heroes, 0, missing);
+});
 sprites.load();
 
 // Draws frame `k` with the anchor (feet) at x,y; `flip` mirrors to face left.

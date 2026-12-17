@@ -12,8 +12,20 @@ try {
 	await page.goto(url, { waitUntil: 'networkidle' });
 	for (const scene of ['full', 'mirror', 'single', 'director', 'standing']) {
 		if (scene === 'standing') {
+			// #645. Fail the embedded sitting strips before the module reads them.
+			await page.addInitScript(() => document.addEventListener('readystatechange', () => {
+				if (document.readyState !== 'interactive') return;
+				const block = document.getElementById('camp-assets');
+				if (!block) return;
+				const data = JSON.parse(block.textContent);
+				for (const file of Object.keys(data.images)) {
+					if (file.endsWith('_sit.png')) data.images[file] = 'data:image/png;base64,AA==';
+				}
+				block.textContent = JSON.stringify(data);
+			}));
 			await page.route('**/sprites/*_sit.png', route => route.abort());
-			await page.reload({ waitUntil: 'networkidle' });
+			await page.reload({ waitUntil: 'domcontentloaded' });
+			await page.waitForFunction(() => window.__nh?.net.connected);
 		}
 		const result = await page.evaluate(async scene => {
 			const { net, state } = window.__nh;
