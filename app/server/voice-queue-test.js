@@ -70,6 +70,15 @@ say(14);
 await answer();
 assert.equal(audio().at(-1)[1].id, 14);
 
+say(15);
+say(16);
+voices.fail();
+assert.equal(connections.get(2).voice.pending.has(15), false);
+assert.equal(received.at(-1)[1].failed, true);
+assert.equal(voices.queue[0].id, 16);
+await answer();
+assert.equal(audio().at(-1)[1].id, 16);
+
 // Fill two rooms, then reject a third even though its own listener has free slots.
 const burst = new VoiceQueue(pid => connections.get(pid), () => {});
 burst.status('ready');

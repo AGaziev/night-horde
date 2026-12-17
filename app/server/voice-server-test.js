@@ -45,7 +45,8 @@ try {
 	let echo;
 	do { echo = await take('chat'); } while (!echo.m);
 	assert.equal(echo.m.text, 'У моста.');
-	for (const url of ['/ort/ort.wasm.min.mjs', '/js/tts.worker.js', '/voice/1']) {
+	assert.match(await (await fetch(base + '/silero-license.txt')).text(), /Silero Team/);
+	for (const url of ['/ort/ort.wasm.min.mjs', '/js/tts.worker.js', '/voice/1', '/base.pt', '/server/voice.py']) {
 		assert.equal((await fetch(base + url)).status, 404);
 	}
 } finally {

@@ -4,11 +4,10 @@ import fs from 'node:fs';
 const file = new URL('../public/js/audio.js', import.meta.url);
 const source = fs.readFileSync(file, 'utf8').replaceAll("'/shared/", "'" + new URL('../public/shared/', import.meta.url).href);
 const { Sound } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
-const { Speech, splitSpeech, profiles, leadTime } = await import('../public/js/speech.js');
-assert.deepEqual(profiles, {
-	knight: ['M2', 1], witch: ['F1', 1.12], ranger: ['M3', 1.01], herald: ['M1', 1.02],
-	smith: ['M5', .94], stormcaller: ['F4', 1.14], alchemist: ['M4', 1.13], spearmaiden: ['F5', 1],
-});
+const { Speech, splitSpeech, speechRevision, speechEnabled, leadTime } = await import('../public/js/speech.js');
+assert.equal(speechEnabled(speechRevision), true);
+assert.equal(speechEnabled('3cadd1ee6394adea1bd021217a0e650ede09a323'), true);
+for (const value of [undefined, null, '', true, 'unknown']) assert.equal(speechEnabled(value), false);
 const long = 'Ждём на мосту, идём к башне. '.repeat(8).slice(0, 200);
 for (const line of [long, 'я'.repeat(200), 'Подождите, я тоже положу свёрток']) {
 	const parts = splitSpeech(line);
@@ -62,6 +61,10 @@ speech.receive({ id: ++id, pid: 1, hero: 'knight' });
 deliver({ id, queued: true });
 assert.equal(speech.queue.length, 0);
 ready();
+say('ошибка');
+jobs.shift();
+deliver({ id, busy: true, failed: true });
+assert.equal(speech.queue.length, 0);
 say('unknown', 1, 'other');
 assert.equal(jobs.length, 0);
 for (const pid of [1, 1, 1, 1, 4, 3, 1, 2]) say('голос ' + pid, pid);
