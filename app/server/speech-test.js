@@ -152,6 +152,26 @@ game.view = { b: { pMap: new Map() } };
 say('старая позиция слушателя');
 assert.equal(jobs.length, 0);
 
+// The next room may reuse the same numeric chat ID. Old frames cannot fill its slot.
+screen = 'lobby';
+speech.join('first');
+say('старое');
+const oldEpoch = speech.epoch;
+jobs.shift();
+speech.join('second');
+id--;
+say('новое');
+const oldCount = played.length;
+deliver({ epoch: oldEpoch, id, audio: 'AQACAA==', end: true, last: true });
+assert.equal(played.length, oldCount);
+answer();
+assert.equal(played.at(-1).pcm, 'новое');
+played.at(-1).end();
+
+// A queued server notice without a live confirmation cannot replay a history entry.
+deliver({ id, queued: true });
+assert.equal(speech.queue.length, 0);
+
 // A very short introductory clause can end before the following chunk is rendered.
 assert.equal(leadTime(.58, true, .74), .12);
 assert.equal(leadTime(.58, true, .94), 0);

@@ -69,4 +69,22 @@ voices.status('ready');
 say(14);
 await answer();
 assert.equal(audio().at(-1)[1].id, 14);
+
+// Fill two rooms, then reject a third even though its own listener has free slots.
+const burst = new VoiceQueue(pid => connections.get(pid), () => {});
+burst.status('ready');
+for (const pid of [2, 4, 5]) {
+	if (pid === 5) {
+		connect(pid);
+		hub.addPlayer(pid, 'Пятый');
+		hub.handle(pid, { t: 'create' });
+	}
+	const current = hub.players.get(pid).room;
+	burst.subscribe(connections.get(pid), current, { code: current.code, screen: 'lobby', epoch: 5 }, pid);
+	for (let id = 1; id <= 8; id++) burst.accept(current, { id, hero: 'knight', text: 'К мосту!' });
+}
+assert.equal(burst.queue.length, 16);
+assert.equal(connections.get(5).voice.pending.size, 0);
+assert.equal(received.filter(([pid, m]) => pid === 5 && m.busy).length, 8);
+
 console.log('Live chat only, bounded FIFO, shared work, audience isolation and recovery OK');
