@@ -8,8 +8,7 @@ import { Input, isVisualRadio, secondFingerTaps } from './input.js';
 import { Game, P } from './game.js';
 import { Renderer } from './render.js';
 import { UI, atlasIcon, rememberDuo, rememberDuos, knownDuos, fmtTime, reforgeMessage, duoReportText } from './ui.js';
-import { Speech } from './speech.js';
-import { revision } from './speech-manifest.js';
+import { Speech, speechEnabled, speechRevision } from './speech.js';
 import { Sound } from './audio.js';
 import { cardText, cardImage } from './results.js';
 import { setupRunHistory } from './run-history.js';
@@ -1334,9 +1333,9 @@ const voiceBox = $('snd-speech');
 const speech = new Speech(sound, game, () => ui.screen,
 	text => { $('speech-status').textContent = text; }, msg => net.send(msg));
 net.on('voice', msg => speech.packet(msg));
-voiceBox.checked = store.get('nh.speech') === revision;
+voiceBox.checked = speechEnabled(store.get('nh.speech'));
 voiceBox.addEventListener('change', () => {
-	store.set('nh.speech', voiceBox.checked ? revision : '');
+	store.set('nh.speech', voiceBox.checked ? speechRevision : '');
 	speech.enable(voiceBox.checked);
 });
 speech.enable(voiceBox.checked);

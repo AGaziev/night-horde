@@ -16,6 +16,12 @@ node server/server.js            # http://localhost:3000
 for t in server/*-test.js; do node "$t"; done
 ```
 
+### Озвучка чата
+
+На новой VM перед выкладкой запустите `bash pm/install-silero.sh` от имени пользователя службы с доступом на запись в `/opt/data`. Нужны Ubuntu 24.04 x86_64, Python 3.12 с venv и curl. Скрипт ставит CPU-версию PyTorch и NumPy в отдельное окружение, загружает [Silero CIS Base](https://github.com/snakers4/silero-models#v5-cis-base-models) и проверяет SHA-256. [Лицензия MIT](app/public/silero-license.txt). Путь `/opt/data/silero-cis-v5` сохраняется между выпусками. Проверка перед запуском из каталога `app` выполняется командой `HORDE_VOICE_DIR=/opt/data/silero-cis-v5 node server/voice-engine-test.js`. Обычным тестам нужен только Python 3 без пакетов.
+
+При `NODE_ENV=production` сервер запускает один процесс синтеза. На других стендах задайте `HORDE_VOICE_DIR` с абсолютным путём к каталогу с `fast/bin/python` и `base.pt`. Значение `off` отключает синтез. При недоступности процесса остаётся текстовый чат. Сообщения обрабатываются на сервере игры. Для частых русских слов ударения задаёт словарь в `app/server/voice.py`.
+
 [Server CI](.github/workflows/server-ci.yml) запускает все серверные тесты на Linux с Node.js 24 при обновлении PR в `main` и при push в `main`. В сводке указан проверенный SHA. Для PR это обычно результат пробного слияния, поэтому сводка также показывает SHA ветки и базы. В артефакте `server-test-logs` доступны логи тестов и `results.json`.
 
 Тот же прогон с логами можно запустить из корня после `npm ci` в `app/` командой `node pm/run-tests.mjs /tmp/horde-server-tests`.

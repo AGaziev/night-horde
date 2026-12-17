@@ -1,8 +1,8 @@
-// The server supplies the hero at send time. Do not infer it from the current lobby.
-export const profiles = {
-	knight: ['M2', 1], witch: ['F1', 1.12], ranger: ['M3', 1.01], herald: ['M1', 1.02],
-	smith: ['M5', .94], stormcaller: ['F4', 1.14], alchemist: ['M4', 1.13], spearmaiden: ['F5', 1],
-};
+import { HEROES } from '../shared/content.js';
+
+// The text stays on the same game server. Keep an existing explicit opt-in from v88/v89.
+export const speechRevision = 'silero-cis-base-v5';
+export const speechEnabled = value => value === speechRevision || value === '3cadd1ee6394adea1bd021217a0e650ede09a323';
 
 export function splitSpeech(text) {
 	const parts = [];
@@ -88,7 +88,7 @@ export class Speech {
 
 	receive({ id, pid, hero }) {
 		this.update();
-		if (this.ready && Object.hasOwn(profiles, hero) && this.position(pid)) {
+		if (this.ready && Object.hasOwn(HEROES, hero) && this.position(pid)) {
 			this.live = { id, pid, received: performance.now(), chunks: [], frames: [] };
 		}
 	}
@@ -111,8 +111,8 @@ export class Speech {
 			return;
 		}
 		const { id } = msg;
-		if (msg.busy) {
-			this.status('Озвучка перегружена · сообщение осталось в чате');
+		if (msg.busy || msg.failed) {
+			this.status(msg.failed ? 'Не удалось озвучить сообщение' : 'Озвучка перегружена · сообщение осталось в чате');
 			const i = this.queue.findIndex(line => line.id === id);
 			if (i >= 0) this.remove(i);
 			return;

@@ -1,32 +1,46 @@
-import { fork } from 'node:child_process';
-import { revision } from '../public/js/speech-manifest.js';
+import { spawn } from 'node:child_process';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
 import { VoiceQueue } from './voice-queue.js';
 
 export function startVoices(hub, sessions) {
-	const configured = process.env.HORDE_VOICE_DIR;
-	const download = !configured && process.env.NODE_ENV === 'production';
-	const dir = download ? '/opt/data/supertonic/' + revision : configured;
+	const dir = process.env.HORDE_VOICE_DIR || (process.env.NODE_ENV === 'production' && '/opt/data/silero-cis-v5');
 	let child, timeout, retry, stopped = false;
 	const voices = new VoiceQueue(pid => sessions.get(pid)?.conn, job => {
 		timeout = setTimeout(() => child.kill('SIGKILL'), 15000);
-		child.send(job, err => { if (err) child.kill(); });
+		child.stdin.write(JSON.stringify(job) + '\n');
 	});
 	hub.onChat = (room, message) => voices.accept(room, message);
 	const status = state => voices.status(state, sessions.values());
 
 	function launch() {
 		// Native failures must not take down the game. Never inherit portal credentials or log input.
-		child = fork(new URL('./voice-child.js', import.meta.url), [dir, download ? 'download' : 'local'], {
-			serialization: 'advanced', execArgv: [], env: { OMP_NUM_THREADS: '1' }, stdio: 'ignore',
+		const script = fileURLToPath(new URL('./voice.py', import.meta.url));
+		const worker = spawn(join(dir, 'fast/bin/python'), ['-I', '-u', script, dir], {
+			env: { OMP_NUM_THREADS: '1', OPENBLAS_NUM_THREADS: '1' }, stdio: ['pipe', 'pipe', 'ignore'],
 		});
-		timeout = setTimeout(() => child.kill('SIGKILL'), download ? 3600000 : 60000);
-		child.on('message', data => {
+		child = worker;
+		const abort = () => worker.kill('SIGKILL');
+		timeout = setTimeout(abort, 60000);
+		const lines = createInterface({ input: worker.stdout });
+		lines.on('line', line => {
+			if (stopped || worker.killed) return;
 			clearTimeout(timeout);
-			if (data.ready) status('ready');
-			else voices.result(data.pcm).catch(() => child.kill());
+			if (voices.state !== 'ready') {
+				if (line !== 'ready') return abort();
+				status('ready');
+				return;
+			}
+			if (line === 'error') return voices.fail();
+			const pcm = Buffer.from(line, 'base64');
+			if (!pcm.length || pcm.length % 2 || pcm.length > 44100 * 2 * 30) return abort();
+			voices.result(pcm).catch(abort);
 		});
-		child.on('error', () => child.kill());
-		child.once('close', () => {
+		lines.on('error', abort);
+		worker.stdin.on('error', abort);
+		worker.on('error', abort);
+		worker.once('close', () => {
 			clearTimeout(timeout);
 			status('down');
 			if (!stopped) retry = setTimeout(launch, 10000);

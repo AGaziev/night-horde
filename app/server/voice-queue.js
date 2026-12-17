@@ -1,5 +1,6 @@
 import { setImmediate } from 'node:timers/promises';
-import { profiles, splitSpeech } from '../public/js/speech.js';
+import { HEROES } from '../public/shared/content.js';
+import { splitSpeech } from '../public/js/speech.js';
 
 // SSE listeners renew every 2 s. A stalled or lost POST must not grant permanent access.
 const SSE_LEASE_MS = 6000;
@@ -67,7 +68,7 @@ export class VoiceQueue {
 	}
 
 	accept(room, { id, hero, text }) {
-		if (this.state !== 'ready' || !Object.hasOwn(profiles, hero)) return;
+		if (this.state !== 'ready' || !Object.hasOwn(HEROES, hero)) return;
 		const audience = [];
 		for (const [pid, member] of room.members) {
 			const conn = this.connection(pid);
@@ -105,6 +106,17 @@ export class VoiceQueue {
 			}
 			this.queue.shift();
 		}
+	}
+
+	fail() {
+		const job = this.queue.shift();
+		if (!job) return;
+		for (const conn of this.listeners(job)) {
+			conn.voice.pending.delete(job.id);
+			// v89 clients also need to release their playback slot.
+			send(conn, { id: job.id, busy: true, failed: true });
+		}
+		this.next();
 	}
 
 	async result(pcm) {
