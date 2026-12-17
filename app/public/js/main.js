@@ -57,7 +57,7 @@ setupCombinations();
 const heroStories = setupHeroStories();
 const lobbyInvites = setupLobbyInvites(net, (msg) => ui.toast(msg, 'info'));
 // Room chat: keys go to its field only while it has focus (input.js isTyping), so the hero keeps its controls.
-const chat = setupChat({ net, onLive: m => speech.receive(m), onRoom: () => speech.clear(), decorate: (name, wear) => decorateName(name, wear) });
+const chat = setupChat({ net, onLive: m => speech.receive(m), onRoom: code => speech.join(code), decorate: (name, wear) => decorateName(name, wear) });
 // #144: run messages also pop as bubbles over the author's hero (the panel keeps the history).
 net.on('chat', (msg) => { chat.receive(msg); chatBubbles.receive(msg); if (ui.screen === 'lobby') camp.chat(msg); });
 net.on('chat-err', (msg) => chat.error(msg));
@@ -341,13 +341,14 @@ net.on('status', ({ connected, transport }) => {
 	if (!connected) game.clearRescue();
 	hordeUI.connection();
 	chat.connection(connected);
-	if (!connected) speech.clear();
+	if (!connected) speech.connect(null);
 	ui.setNet(transport, net.ping, connected);
 	ui.setConnecting(!connected);
 });
 net.on('ping', (ping) => ui.setNet(net.transport, ping, net.connected));
 
 net.on('welcome', (msg) => {
+	speech.connect(msg.voiceKey, net.transport === 'SSE');
 	state.me = msg.pid;
 	state.resumeRoom = msg.room;
 	chat.setMe(msg.pid);
@@ -710,6 +711,7 @@ net.on('emb', (msg) => {
 });
 
 net.on('over', (msg) => {
+	speech.reset();
 	game.clearRescue();
 	input.setEnabled(false);
 	hordeUI.stop();
@@ -1329,29 +1331,20 @@ async function copyLink() {
 
 // Sound controls
 const voiceBox = $('snd-speech');
-const speech = new Speech(sound, game, () => ui.screen, (text, failed) => {
-	$('speech-status').textContent = text;
-	if (failed) {
-		voiceBox.checked = false;
-		store.set('nh.speech', '');
-	}
-});
-function setSpeech() {
-	store.set('nh.speech', voiceBox.checked ? revision : '');
-	$('speech-status').textContent = voiceBox.checked ? 'Подготовка голосов…' : '';
-	if (!voiceBox.checked) return speech.stop();
-	try {
-		speech.start(new Worker(new URL('./tts.worker.js', import.meta.url), { type: 'module' }));
-	} catch { speech.fail('браузер не поддерживает синтез'); }
-}
+const speech = new Speech(sound, game, () => ui.screen,
+	text => { $('speech-status').textContent = text; }, msg => net.send(msg));
+net.on('voice', msg => speech.packet(msg));
 voiceBox.checked = store.get('nh.speech') === revision;
-voiceBox.addEventListener('change', setSpeech);
-if (voiceBox.checked) setSpeech();
+voiceBox.addEventListener('change', () => {
+	store.set('nh.speech', voiceBox.checked ? revision : '');
+	speech.enable(voiceBox.checked);
+});
+speech.enable(voiceBox.checked);
 
 function renderSound(st) {
 	const btn = $('snd-toggle');
 	const off = st.muted;
-	if (off) speech.clear();
+	speech.update();
 	btn.textContent = off ? '🔇' : '🔊';
 	btn.classList.toggle('off', off);
 	btn.setAttribute('aria-label', off ? 'Включить звук' : 'Выключить звук');

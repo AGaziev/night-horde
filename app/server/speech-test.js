@@ -24,23 +24,44 @@ const game = { me: 1, local: { x: 0, y: 0 }, playerPos: () => x === null ? null 
 const sound = Object.assign(Object.create(Sound.prototype), {
 	ready: () => !muted,
 	playSpeech(pcm, pos, end) {
-		const clip = { pcm, ...pos, end };
+		const clip = { pcm: String.fromCharCode(...Array.from(pcm, x => Math.round(x * 32768))), ...pos, end };
 		played.push(clip);
 		return { stop() { stopped++; }, update(p) { Object.assign(clip, p); } };
 	},
 });
 const jobs = [], played = [];
-const speech = new Speech(sound, game, () => screen);
-const worker = { postMessage: job => jobs.push(job), terminate() {} };
+const speech = new Speech(sound, game, () => screen, () => {}, () => {});
+let id = 0;
+const startSpeech = () => {
+	speech.enable(true);
+	speech.connect('connection');
+	speech.join('room');
+	speech.update();
+};
+const deliver = data => speech.packet({ epoch: speech.epoch, ...data });
+const ready = () => deliver({ state: 'ready' });
 const answer = () => {
 	const job = jobs.shift();
-	worker.onmessage({ data: { pcm: job.text } });
+	const bytes = Buffer.from(new Uint16Array(Array.from(job.text, ch => ch.charCodeAt(0))).buffer);
+	const cut = 2;
+	deliver({ id: job.id, audio: bytes.toString('base64', 0, cut) });
+	deliver({ id: job.id, audio: bytes.toString('base64', cut), end: true, last: job.last });
 };
-const say = (text, pid = 2, hero = 'knight') => speech.receive({ pid, hero, text });
+const say = (text, pid = 2, hero = 'knight') => {
+	speech.update();
+	ready();
+	speech.receive({ id: ++id, pid, hero, text });
+	deliver({ id, queued: true });
+	if (!speech.queue.some(line => line.id === id)) return;
+	const parts = splitSpeech(text);
+	parts.forEach((text, i) => jobs.push({ id, text, last: i === parts.length - 1 }));
+};
 say('off');
-speech.start(worker);
-say('loading');
-worker.onmessage({ data: { ready: true } });
+startSpeech();
+speech.receive({ id: ++id, pid: 1, hero: 'knight' });
+deliver({ id, queued: true });
+assert.equal(speech.queue.length, 0);
+ready();
 say('unknown', 1, 'other');
 assert.equal(jobs.length, 0);
 for (const pid of [1, 1, 1, 1, 4, 3, 1, 2]) say('голос ' + pid, pid);
@@ -110,7 +131,7 @@ for (let i = 0; i < 8; i++) {
 }
 assert.deepEqual(played.slice(start).map(c => c.pcm), [1, 2, 3, 4, 5, 6, 7, 8, 10].map(i => 'номер ' + i));
 
-for (const interrupt of [() => { muted = true; }, () => { screen = 'game'; }, () => speech.clear(), () => speech.stop()]) {
+for (const interrupt of [() => { muted = true; }, () => { screen = 'game'; }, () => speech.clear(), () => speech.enable(false)]) {
 	muted = false;
 	screen = 'lobby';
 	const count = stopped;
@@ -120,15 +141,36 @@ for (const interrupt of [() => { muted = true; }, () => { screen = 'game'; }, ()
 	interrupt();
 	speech.update();
 	assert.equal(stopped, count + 1);
+	answer();
 	assert.equal(jobs.length, 0);
 }
 
-speech.start(worker);
-worker.onmessage({ data: { ready: true } });
+startSpeech();
+ready();
 screen = 'game';
 game.view = { b: { pMap: new Map() } };
 say('старая позиция слушателя');
 assert.equal(jobs.length, 0);
+
+// The next room may reuse the same numeric chat ID. Old frames cannot fill its slot.
+screen = 'lobby';
+speech.join('first');
+say('старое');
+const oldEpoch = speech.epoch;
+jobs.shift();
+speech.join('second');
+id--;
+say('новое');
+const oldCount = played.length;
+deliver({ epoch: oldEpoch, id, audio: 'AQACAA==', end: true, last: true });
+assert.equal(played.length, oldCount);
+answer();
+assert.equal(played.at(-1).pcm, 'новое');
+played.at(-1).end();
+
+// A queued server notice without a live confirmation cannot replay a history entry.
+deliver({ id, queued: true });
+assert.equal(speech.queue.length, 0);
 
 // A very short introductory clause can end before the following chunk is rendered.
 assert.equal(leadTime(.58, true, .74), .12);

@@ -766,7 +766,10 @@ export class Room {
 				const r = this.chat.accept(pid, m.name, msg.text, msg.cid, m.wear, m.role === 'hero' ? m.hero : null);
 				if (r.error) this.send(pid, { t: 'chat-err', code: this.code, cid: r.cid, msg: r.error });
 				else if (r.duplicate) this.send(pid, { t: 'chat', code: this.code, m: r.message });
-				else this.broadcast({ t: 'chat', code: this.code, m: r.message });
+				else {
+					this.broadcast({ t: 'chat', code: this.code, m: r.message });
+					this.onChat?.(this, r.message);
+				}
 				break;
 			}
 			case 'ruleset': {
@@ -8319,6 +8322,7 @@ export class Hub {
 				this.leaveRoom(pid);
 				const room = new Room(this.newCode(), this.send);
 				room.onRunEnd = this.onRunEnd;
+				room.onChat = this.onChat;
 				room.circle.bank = this.bundles ?? null;
 				room.onLateClosed = (pid) => this.leaveRoom(pid);
 				room.setMode(msg.mode);
