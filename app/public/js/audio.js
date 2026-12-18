@@ -228,17 +228,14 @@ export class Sound {
 	// Speech has no reverb tail and does not compete with warning effects for voices.
 	playSpeech(pcm, pos, end, delay = 0) {
 		const c = this.ctx;
-		const source = c.createBufferSource(), gain = c.createGain(), pan = c.createStereoPanner();
-		const buffer = c.createBuffer(1, pcm.length, 44100);
-		buffer.copyToChannel(pcm, 0);
-		source.buffer = buffer;
+		const sources = new Set(), gain = c.createGain(), pan = c.createStereoPanner();
 		// Position updates and the warning envelope must never overwrite one another.
 		const duck = c.createGain();
-		source.connect(gain).connect(duck).connect(pan).connect(this.master);
+		gain.connect(duck).connect(pan).connect(this.master);
 		gain.gain.value = pos.vol * .65;
 		pan.pan.value = pos.pan;
 		const start = c.currentTime + delay;
-		const speech = this.speech = { start, until: start + source.buffer.duration, level: gain.gain, duck: duck.gain };
+		const speech = this.speech = { start, until: start, level: gain.gain, duck: duck.gain };
 		const release = () => {
 			if (this.speech === speech) this.speech = null;
 			if (speech.cue && c.currentTime < speech.cue.until) {
@@ -250,17 +247,37 @@ export class Sound {
 				gain.linearRampToValueAtTime(base, now + .012);
 			}
 		};
-		source.onended = () => { release(); end(); };
-		source.start(start);
+		// Schedule adjacent PCM on one clock and one spatial/ducking path. The
+		// event loop may deliver onended long after the next block has started.
+		const append = samples => {
+			const source = c.createBufferSource();
+			const buffer = c.createBuffer(1, samples.length, 44100);
+			buffer.copyToChannel(samples, 0);
+			source.buffer = buffer;
+			source.connect(gain);
+			sources.add(source);
+			source.onended = () => {
+				sources.delete(source);
+				if (!sources.size) { release(); end(); }
+			};
+			const at = Math.max(speech.until, c.currentTime);
+			source.start(at);
+			speech.until = at + buffer.duration;
+		};
+		append(pcm);
 		return {
+			append,
 			update(p) {
 				gain.gain.setTargetAtTime(p.vol * .65, c.currentTime, .012);
 				pan.pan.setTargetAtTime(p.pan, c.currentTime, .012);
 			},
 			stop() {
-				source.onended = null;
+				for (const source of sources) {
+					source.onended = null;
+					source.stop();
+				}
+				sources.clear();
 				release();
-				source.stop();
 				pan.disconnect();
 			},
 		};

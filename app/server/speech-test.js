@@ -86,6 +86,16 @@ while (jobs.length) {
 	played.at(-1).end();
 }
 assert.equal(full, long);
+// A second clause can take longer to synthesize than the first takes to play.
+say(long);
+jobs.length = 0;
+const prior = played.length;
+deliver({ id, stream: true, buffered: true, audio: 'QQA=', end: true });
+speech.update();
+assert.equal(played.length, prior);
+deliver({ id, stream: true, buffered: true, audio: 'QgA=', end: true, last: true });
+assert.equal(played.at(-1).pcm, 'AB');
+played.at(-1).end();
 screen = 'game';
 for (x of [379, 380, 381, 1049]) {
 	say('раз');

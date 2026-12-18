@@ -1,6 +1,7 @@
 // #618: real speech/FX routing, with Web Audio automation recorded at the nodes it reaches.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { Speech } from '../public/js/speech.js';
 
 const file = new URL('../public/js/audio.js', import.meta.url);
 const source = fs.readFileSync(file, 'utf8').replaceAll("'/shared/", "'" + new URL('../public/shared/', import.meta.url).href);
@@ -20,10 +21,13 @@ const node = () => ({
 const game = { local: { x: 0, y: 0 } };
 function scene() {
 	let speech, warning, assignedPcm;
+	const sources = [];
 	const ctx = {
 		currentTime: 0, state: 'running', createGain: node, createStereoPanner: node,
 		createBufferSource: () => (speech = {
 			...node(),
+			start(time) { this.at = time; sources.push(this); },
+			stop() { this.stopped = true; },
 			// #649: Firefox can capture the samples as soon as the source gets its buffer.
 			set buffer(value) { this.audio = value; assignedPcm = value.samples.slice(); },
 			get buffer() { return this.audio; },
@@ -49,7 +53,7 @@ function scene() {
 		return ramps;
 	}
 	return {
-		sound, play, warn, speechRamps, finish: () => speech.onended(),
+		sound, play, warn, speechRamps, sources, finish: () => speech.onended(),
 		get assignedPcm() { return assignedPcm; },
 	};
 }
@@ -104,3 +108,42 @@ for (const mode of ['mute', 'effects off', 'out of range', 'too quiet', 'stopped
 	assert.deepEqual(s.speechRamps(), [], mode);
 }
 console.log('#618 warning under speech: local gain envelopes and existing limits OK');
+
+// Streaming must schedule across frames and clauses without waiting for onended.
+const stream = scene(), { sources } = stream;
+const done = [];
+const chat = new Speech(stream.sound, { me: 1 }, () => 'lobby', () => {}, m => { if (m.done) done.push(m.done); });
+chat.enable(true);
+chat.connect('key');
+chat.join('TEST');
+const deliver = data => chat.packet({ epoch: chat.epoch, ...data });
+deliver({ state: 'ready' });
+const part = (id, end = false, last = false) => deliver({
+	id, stream: true, end, last, audio: Buffer.alloc(44100, 1).toString('base64'),
+});
+for (const id of [1, 2]) {
+	chat.receive({ id, pid: id, hero: 'knight' });
+	deliver({ id, queued: true });
+}
+part(1);
+assert.equal(sources[0].at, .25);
+stream.sound.ctx.currentTime = .6;
+part(1, true);
+part(1, true, true);
+part(2);
+part(2, true, true);
+assert.deepEqual(sources.map(s => s.at), [.25, .75, 1.25]);
+assert.ok(sources.every(s => s.to === sources[0].to), 'shared spatial path');
+sources[0].onended();
+stream.sound.ctx.currentTime = 1;
+assert.ok(stream.warn().gain.ramps.length, 'warning still ducks the following frame');
+sources[1].onended();
+assert.deepEqual(done, []);
+stream.sound.ctx.currentTime = 1.75;
+sources[2].onended();
+assert.deepEqual(done, [1]);
+assert.deepEqual(sources.slice(3).map(s => s.at), [1.75, 2.25]);
+chat.enable(false);
+assert.ok(sources.slice(3).every(s => s.stopped && !s.onended), 'stop playing and scheduled audio');
+assert.equal(stream.sound.speech, null);
+console.log('#653 contiguous speech, shared warning path, FIFO and cancellation OK');

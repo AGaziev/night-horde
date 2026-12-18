@@ -6,6 +6,9 @@ import { join } from 'node:path';
 import { HEROES } from '../public/shared/content.js';
 import { startVoices } from './voice-service.js';
 
+// The loudness bounds below are specific to the unconverted Silero waveform.
+process.env.HORDE_TIMBRE_DIR = 'off';
+execFileSync('python3', ['-I', 'server/timbre_test.py'], { stdio: 'inherit' });
 const dir = process.env.HORDE_VOICE_DIR;
 const enabled = dir && dir !== 'off';
 execFileSync(enabled ? join(dir, 'fast/bin/python') : 'python3', ['-I', 'server/voice_test.py'], { stdio: 'inherit' });
