@@ -129,6 +129,7 @@ export class VoiceQueue {
 		if (job.convert && this.listeners(job).length) {
 			const completed = await job.convert(job.hero, pcm, (block, end) => {
 				job.streaming = true;
+				if (job.parts.length || pcm.byteLength > 8 * 44100 * 2) job.buffered = true;
 				return this.frames(job, block, end);
 			});
 			if (this.queue[0] !== job) return;
@@ -151,7 +152,7 @@ export class VoiceQueue {
 			const audio = bytes.toString('base64', offset, offset + frame);
 			const end = endOfPart && offset + frame >= bytes.length;
 			for (const conn of this.listeners(job)) {
-				if (send(conn, { id: job.id, audio, stream: job.streaming, end, last: end && !job.parts.length }) === false) {
+				if (send(conn, { id: job.id, audio, stream: job.streaming, buffered: job.buffered, end, last: end && !job.parts.length }) === false) {
 					conn.voice.pending.delete(job.id);
 					send(conn, { id: job.id, busy: true });
 				}

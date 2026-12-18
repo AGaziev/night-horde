@@ -130,7 +130,8 @@ export class Speech {
 		const bytes = Uint8Array.fromBase64 ? Uint8Array.fromBase64(msg.audio)
 			: Uint8Array.from(atob(msg.audio), c => c.charCodeAt(0));
 		line.frames.push(new Int16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2));
-		if (!msg.end && !msg.stream) return;
+		// Multiple syntheses can outlast the first clause. Play them on one timeline.
+		if (msg.buffered ? !msg.last : !msg.end && !msg.stream) return;
 		const pcm = new Float32Array(line.frames.reduce((n, frame) => n + frame.length, 0));
 		let i = 0;
 		for (const frame of line.frames) for (const sample of frame) pcm[i++] = sample / 32768;

@@ -79,13 +79,13 @@ try {
 	const frames = await receive(id - 2);
 	assert.deepEqual(frames.map(m => Buffer.from(m.audio, 'base64').length), [49152, 848, 4]);
 	assert.deepEqual(frames.map(m => m.end), [false, false, true]);
-	assert.ok(frames.every((m, i) => m.stream && m.last === (i === 2)));
+	assert.ok(frames.every((m, i) => m.stream && !m.buffered && m.last === (i === 2)));
 	assert.equal(other.length, 1, 'unsubscribe between frames');
 	assert.ok((await receive(id - 1)).every(m => m.stream), 'two simultaneous speakers');
 	assert.deepEqual(base(await receive(id)), ['AQACAA==', 'AQACAA=='], 'queued message stays on Silero');
 
 	const long = await speak('knight', text.repeat(4));
-	assert.ok(long.length > 3 && long.every(m => m.stream) && long.at(-1).last, 'long messages stay complete');
+	assert.ok(long.length > 3 && long.every(m => m.stream && m.buffered) && long.at(-1).last, 'long messages stay complete');
 	assert.deepEqual(base(await speak('witch', text)), ['AQACAA=='], 'failure before first sample');
 	const partial = await speak('ranger', text);
 	assert.equal(partial.length, 2);
