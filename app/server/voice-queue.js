@@ -83,7 +83,10 @@ export class VoiceQueue {
 			audience.push({ pid, voice });
 		}
 		if (!audience.length) return;
-		this.queue.push({ room, id, hero, parts: splitSpeech(text), audience });
+		// Convert one complete utterance, never a sequence that could change voice
+		// or lose its tail on a later failure. Long and queued lines keep Silero.
+		const convert = !this.queue.length && Array.from(text).length <= 56 && this.convert;
+		this.queue.push({ room, id, hero, parts: convert ? [text] : splitSpeech(text), audience, convert });
 		if (this.queue.length === 1) this.next();
 	}
 
@@ -122,6 +125,22 @@ export class VoiceQueue {
 	async result(pcm) {
 		const job = this.queue[0];
 		if (!job) return;
+		if (job.convert && this.listeners(job).length) {
+			const completed = await job.convert(job.hero, pcm, (block, end) => {
+				job.streaming = true;
+				return this.frames(job, block, end);
+			});
+			if (this.queue[0] !== job) return;
+			if (completed) return this.next();
+			// A partial phrase must never be replayed or continued in another voice.
+			if (job.streaming) return this.fail();
+			job.convert = null;
+		}
+		await this.frames(job, pcm, true);
+		if (this.queue[0] === job) this.next();
+	}
+
+	async frames(job, pcm, endOfPart) {
 		// Yield between frames so one long utterance cannot monopolize snapshot delivery.
 		const bytes = Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength);
 		const frame = 48 * 1024;
@@ -129,14 +148,13 @@ export class VoiceQueue {
 			if (offset) await setImmediate();
 			if (this.queue[0] !== job) return;
 			const audio = bytes.toString('base64', offset, offset + frame);
-			const end = offset + frame >= bytes.length;
+			const end = endOfPart && offset + frame >= bytes.length;
 			for (const conn of this.listeners(job)) {
-				if (send(conn, { id: job.id, audio, end, last: end && !job.parts.length }) === false) {
+				if (send(conn, { id: job.id, audio, stream: job.streaming, end, last: end && !job.parts.length }) === false) {
 					conn.voice.pending.delete(job.id);
 					send(conn, { id: job.id, busy: true });
 				}
 			}
 		}
-		this.next();
 	}
 }

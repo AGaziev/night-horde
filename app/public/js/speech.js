@@ -89,7 +89,7 @@ export class Speech {
 	receive({ id, pid, hero }) {
 		this.update();
 		if (this.ready && Object.hasOwn(HEROES, hero) && this.position(pid)) {
-			this.live = { id, pid, received: performance.now(), chunks: [], frames: [] };
+			this.live = { id, pid, received: this.now(), chunks: [], frames: [] };
 		}
 	}
 
@@ -130,12 +130,14 @@ export class Speech {
 		const bytes = Uint8Array.fromBase64 ? Uint8Array.fromBase64(msg.audio)
 			: Uint8Array.from(atob(msg.audio), c => c.charCodeAt(0));
 		line.frames.push(new Int16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2));
-		if (!msg.end) return;
+		if (!msg.end && !msg.stream) return;
 		const pcm = new Float32Array(line.frames.reduce((n, frame) => n + frame.length, 0));
 		let i = 0;
 		for (const frame of line.frames) for (const sample of frame) pcm[i++] = sample / 32768;
 		line.frames.length = 0;
-		line.chunks.push({ pcm, last: msg.last });
+		line.chunks.push(pcm);
+		line.stream = msg.stream;
+		line.last = msg.last;
 		this.update();
 	}
 
@@ -175,14 +177,18 @@ export class Speech {
 		const pos = this.position(line.pid);
 		if (this.active) this.active.update(pos);
 		else if (line.chunks.length) {
-			const { pcm, last } = line.chunks.shift();
-			const elapsed = (performance.now() - line.received) / 1000;
+			const pcm = line.chunks.shift();
+			const elapsed = (this.now() - line.received) / 1000;
+			const delay = line.stream ? (line.started || line.last ? 0 : .25)
+				: leadTime(pcm.length / 44100, !line.last, elapsed);
+			line.started = true;
 			this.active = this.sound.playSpeech(pcm, pos, () => {
 				if (this.queue[0] !== line) return;
 				this.active = null;
-				if (last) this.remove(0);
+				if (line.last) this.remove(0);
 				this.update();
-			}, leadTime(pcm.length / 44100, !last, elapsed));
+			}, delay);
 		}
+		while (line.chunks.length) this.active.append(line.chunks.shift());
 	}
 }
