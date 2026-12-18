@@ -36,21 +36,29 @@ function fixture(t, release = true, previousSourceId = 'v35', releaseVersion = '
 	git('commit', '-m', 'v35');
 	if (previousSourceId === 'v35') git('tag', 'v35');
 	else git('tag', '-a', 'v35', '-m', `Vibecode source: ${previousSourceId}`);
-	if (release) {
-		writeFileSync(versionFile, "export const GAME_VERSION = '" + releaseVersion + "';\n");
-		writeFileSync(join(cwd, 'changelog', releaseVersion + '.txt'), changelog + '\n');
-		git('add', '.');
-		git('commit', '-m', releaseVersion);
-	}
+	if (release) commitVersion({ cwd, git }, releaseVersion);
 	git('push', 'origin', 'main', '--tags');
 	const sha = git('rev-parse', 'HEAD');
 	writeFileSync(join(cwd, 'app/untracked.txt'), 'not in source');
 	return { cwd, git, sha };
 }
 
+function commitVersion({ cwd, git }, version) {
+	writeFileSync(join(cwd, 'app/public/shared/content.js'), "export const GAME_VERSION = '" + version + "';\n");
+	writeFileSync(join(cwd, 'changelog', version + '.txt'), changelog + '\n');
+	git('add', 'app/public/shared/content.js', 'changelog');
+	git('commit', '-m', version);
+}
+
+function nextRelease(repo, version) {
+	commitVersion(repo, version);
+	repo.git('push', 'origin', 'main');
+	return { ...repo, sha: repo.git('rev-parse', 'HEAD') };
+}
+
 function platform({ version = 'v35', sourceId = 'v35', playing = 0, scheduled = 0,
 	success = true, storage = true, apply = true, ready = true, preserve = true,
-	archive = true, deployVersion = 'v36', steps = [{ step: 'data_dirs', status: 'ok' }] } = {}) {
+	archive = true, deployVersion = 'v36', savedId = 'v37', steps = [{ step: 'data_dirs', status: 'ok' }] } = {}) {
 	const calls = [];
 	const tokens = new Map();
 	const busy = { v: version, scheduled, playing, storage };
@@ -118,7 +126,7 @@ function platform({ version = 'v35', sourceId = 'v35', playing = 0, scheduled = 
 					if (success && apply) {
 						busy.v = deployVersion;
 						liveSha = payload.env.HORDE_DEPLOY_SHA;
-						sourceId = 'v37';
+						sourceId = savedId;
 						sourceHash = createHash('sha256').update(Buffer.from(payload.source.content, 'base64')).digest('hex');
 					}
 					return json({ success, data: { source: { savedVersionId: sourceId }, steps } });
@@ -144,9 +152,85 @@ function run(repo, mock, env = credentials, onPause = () => {}) {
 	});
 }
 
-function remoteTag(repo) {
-	return repo.git('ls-remote', '--tags', 'origin', 'refs/tags/v36^{}');
+function remoteTag(repo, version = 'v36') {
+	return repo.git('ls-remote', '--tags', 'origin', 'refs/tags/' + version + '^{}');
 }
+
+test('minor releases use numeric order, distinct source IDs and idempotent annotated tags', async t => {
+	let repo = fixture(t, false);
+	// Git can sort v91.1 below v91 as a prerelease. It must still be the next release.
+	repo.git('config', 'versionsort.suffix', '.1');
+	let version = 'v35', sourceId = 'v35';
+	for (const [deployVersion, savedId] of [['v91', 'v93'], ['v91.1', 'v94'], ['v91.9', 'v96'], ['v91.10', 'v97'], ['v92', 'v98']]) {
+		repo = nextRelease(repo, deployVersion);
+		const mock = platform({ version, sourceId, deployVersion, savedId });
+		await run(repo, mock);
+		assert.equal(mock.payload.baseVersionId, sourceId);
+		assert.equal(mock.payload.changelog, changelog);
+		assert.equal(remoteTag(repo, deployVersion), repo.sha + '\trefs/tags/' + deployVersion + '^{}');
+		assert.equal(repo.git('for-each-ref', '--format=%(contents:subject)', 'refs/tags/' + deployVersion), 'Vibecode source: ' + savedId);
+		const count = mock.calls.length;
+		assert.match(await run(repo, mock, {}), /пропущена/);
+		assert.equal(mock.calls.length, count);
+		version = deployVersion;
+		sourceId = savedId;
+	}
+});
+
+test('a minor tag without an annotated source cannot supply the base snapshot', async t => {
+	const repo = fixture(t, true, 'v35', 'v91.1');
+	repo.git('tag', 'v91.1');
+	const mock = platform();
+	await assert.rejects(run(nextRelease(repo, 'v91.2'), mock), /исходник/);
+	assert.deepEqual(mock.calls, []);
+});
+
+test('invalid game versions and older releases stop before contacting Vibecode', async t => {
+	let repo = fixture(t, true, 'v35', 'v91.10');
+	repo.git('tag', '-a', 'v91.10', '-m', 'Vibecode source: v93');
+	const mock = platform();
+	for (const version of ['v0', 'v0.1', 'v091', 'v091.1', 'v91.0', 'v91.01', 'v91.', 'v91.1.2', 'v91.11x']) {
+		repo = nextRelease(repo, version);
+		await assert.rejects(run(repo, mock), /формате/);
+	}
+	for (const version of ['v91.9', 'v91', 'v90.999']) {
+		repo = nextRelease(repo, version);
+		await assert.rejects(run(repo, mock), /старше.*v91\.10/);
+	}
+	assert.deepEqual(mock.calls, []);
+});
+
+test('recovery of an untagged minor rejects rollback and allows the next release', async t => {
+	const repo = fixture(t, true, 'v35', 'v91.10');
+	const mock = platform({ deployVersion: 'v91.10', savedId: 'v93' });
+	await run(repo, mock);
+	repo.git('tag', '-d', 'v91.10');
+	repo.git('push', 'origin', ':refs/tags/v91.10');
+	await assert.rejects(run(nextRelease(repo, 'v91.9'), mock), /старше.*v91\.10/);
+	assert.equal(remoteTag(repo, 'v91.10'), repo.sha + '\trefs/tags/v91.10^{}');
+	assert.equal(repo.git('for-each-ref', '--format=%(contents:subject)', 'refs/tags/v91.10'), 'Vibecode source: v93');
+	assert.equal(mock.calls.filter(([, path]) => path.endsWith('/deploy')).length, 1);
+	const next = platform({ version: 'v91.10', sourceId: 'v93', deployVersion: 'v91.11', savedId: 'v94' });
+	await run(nextRelease(repo, 'v91.11'), next);
+	assert.equal(next.payload.baseVersionId, 'v93');
+});
+
+test('Vibecode source IDs must remain whole even for minor releases', async t => {
+	const repo = fixture(t, true, 'v35', 'v91.1');
+	const invalidBase = platform({ sourceId: 'v35.1' });
+	await assert.rejects(run(repo, invalidBase), /текущий исходник/);
+	assert.equal(invalidBase.payload, undefined);
+	const invalidResult = platform({ deployVersion: 'v91.1', savedId: 'v91.1' });
+	await assert.rejects(run(repo, invalidResult), /успешную выкладку/);
+	assert.equal(remoteTag(repo, 'v91.1'), '');
+});
+
+test('a malformed source annotation cannot fall back to the game version', async t => {
+	const repo = fixture(t, true, 'v35.1');
+	const mock = platform();
+	await assert.rejects(run(repo, mock), /исходник/);
+	assert.equal(mock.payload, undefined);
+});
 
 test('unchanged release skips without credentials or platform calls', async t => {
 	const repo = fixture(t, false);
@@ -346,18 +430,11 @@ test('recovery accepts the correct upstream tag published after checkout', async
 test('a reverted GAME_VERSION cannot deploy over a newer verified live release', async t => {
 	const repo = fixture(t, true, 'v35', 'v38');
 	const rejected = join(repo.cwd, '..', 'origin', 'hooks', 'pre-receive');
-	const versionFile = join(repo.cwd, 'app/public/shared/content.js');
 	writeFileSync(rejected, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
 	const mock = platform({ deployVersion: 'v38' });
 	await assert.rejects(run(repo, mock), /git push/);
 	rmSync(rejected);
-	writeFileSync(versionFile, "export const GAME_VERSION = 'v36';\n");
-	writeFileSync(join(repo.cwd, 'changelog/v36.txt'), changelog + '\n');
-	repo.git('add', versionFile, 'changelog/v36.txt');
-	repo.git('commit', '-m', 'revert the release version');
-	repo.git('push', 'origin', 'main');
-
-	await assert.rejects(run({ ...repo, sha: repo.git('rev-parse', 'HEAD') }, mock), /старше.*v38/);
+	await assert.rejects(run(nextRelease(repo, 'v36'), mock), /старше.*v38/);
 	assert.equal(mock.calls.filter(([method, path]) => method === 'POST' && path.endsWith('/deploy')).length, 1);
 });
 
