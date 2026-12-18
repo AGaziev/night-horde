@@ -141,13 +141,24 @@ class Converter:
         samples = np.frombuffer(
             base64.b64decode(job["audio"], validate=True), dtype="<i2"
         )
-        if not RATE // 12 <= len(samples) <= RATE * 8:
+        if not RATE // 12 <= len(samples) <= RATE * 30:
             raise ValueError("outside conversion budget")
         weights = np.memmap(
             self.root / (speaker + ".weights"), dtype="float32", mode="r"
         )
         if weights.nbytes != 54555136:
             raise ValueError("decoder size")
+        # Bound peak memory even for long numbers and unbroken words. Cut
+        # unusually long clauses in the quietest 20 ms between 5 and 7 s.
+        while len(samples) > RATE * 8:
+            energy = samples[5 * RATE : 7 * RATE].astype("float32") ** 2
+            window = RATE // 50
+            split = 5 * RATE + int(energy.reshape(-1, window).sum(1).argmin()) * window + window // 2
+            yield from self.section(speaker, weights, samples[:split], False)
+            samples = samples[split:]
+        yield from self.section(speaker, weights, samples, True)
+
+    def section(self, speaker, weights, samples, final):
         features = self.analyze(speaker, samples)
         for start, end, keep, stop in windows(features[0].shape[-1]):
             block = self.decode(weights, features, start, end)
@@ -159,7 +170,7 @@ class Converter:
             if right > left:
                 pcm = (np.clip(y[left:right] * 1.1, -0.98, 0.98) * 32767).astype("<i2")
                 last = start * 441 + right == 8 * 441 + len(samples)
-                yield dict(audio=base64.b64encode(pcm).decode("ascii"), last=last)
+                yield dict(audio=base64.b64encode(pcm).decode("ascii"), last=last and final)
                 if last:
                     return
         raise ValueError("incomplete output")

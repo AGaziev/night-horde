@@ -83,10 +83,11 @@ export class VoiceQueue {
 			audience.push({ pid, voice });
 		}
 		if (!audience.length) return;
-		// Convert one complete utterance, never a sequence that could change voice
-		// or lose its tail on a later failure. Long and queued lines keep Silero.
-		const convert = !this.queue.length && Array.from(text).length <= 56 && this.convert;
-		this.queue.push({ room, id, hero, parts: convert ? [text] : splitSpeech(text), audience, convert });
+		// Allow a reply while the first speaker is still talking. Above that
+		// backlog keep the whole new message on the less expensive path.
+		const convert = this.queue.length < 2 && this.convert;
+		const parts = convert && Array.from(text).length <= 56 ? [text] : splitSpeech(text);
+		this.queue.push({ room, id, hero, parts, audience, convert });
 		if (this.queue.length === 1) this.next();
 	}
 
