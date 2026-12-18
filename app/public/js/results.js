@@ -1,5 +1,6 @@
 import { dailyLabel } from '/shared/daily.js';
 import { runClock } from '/shared/run-clock.js';
+import { parseGameVersion } from '/shared/game-version.js';
 // v23 results screen: group numbers, awards, the finale, a tab per player with small canvas charts, events,
 // plus the shareable text and PNG card. Data: `over.card` from the server (server/runlog.js, card()).
 import { modeOf, PLAYER_COLORS, EVENTS, EVENT_INDEX, RELICS } from '/shared/content.js';
@@ -207,8 +208,8 @@ function eventsBlock(c) {
 	// Rebuilding a pre-v50 log substitutes 0 for missing fogXp. Only a completed
 	// fog in a version that records drops can establish a real zero.
 	const fog = EVENTS[EVENT_INDEX.fog];
-	const measuredZero = c.fogXp === 0 && typeof c.v === 'string' && /^v[1-9]\d*$/.test(c.v)
-		&& Number(c.v.slice(1)) >= 50 && ev.some(([name]) => name === fog.name);
+	const measuredZero = c.fogXp === 0 && parseGameVersion(c.v)?.major >= 50n
+		&& ev.some(([name]) => name === fog.name);
 	const showDrops = measuredZero || (Number.isFinite(c.fogXp) && c.fogXp > 0);
 	if (!ev.length && !bosses.length && !showDrops) return null;
 	const s = sec('Боссы и события');

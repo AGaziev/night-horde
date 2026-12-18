@@ -5,10 +5,10 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { gzipSync } from 'node:zlib';
 import { vibeBackend } from '../app/server/storage.js';
+import { parseGameVersion } from '../app/public/shared/game-version.js';
 
 const platformOrigin = 'https://vibecode.bitrix24.tech';
 const appOrigin = 'https://app-0fdbcfb656d3.vibecode.bitrix24.tech';
-const versionPattern = /^v[1-9]\d*$/;
 const versionFile = 'app/public/shared/content.js';
 const requestTimeout = 30_000;
 const deployTimeout = 20 * 60_000;
@@ -27,24 +27,41 @@ function git(cwd, ...args) {
 
 function gameVersion(cwd, ref) {
 	const content = git(cwd, 'show', `${ref}:${versionFile}`).toString();
-	const version = content.match(/^export const GAME_VERSION = '(v[1-9]\d*)';$/m)?.[1];
-	if (!version) throw new Error(`GAME_VERSION в ${ref} должен быть в формате vN.`);
+	const version = content.match(/^export const GAME_VERSION = '([^']*)';$/m)?.[1];
+	if (!parseGameVersion(version)) throw new Error(`GAME_VERSION в ${ref} должен быть в формате vN или vN.M.`);
 	return version;
 }
 
-function releaseSourceId(cwd, tag) {
-	const [type, subject] = git(cwd, 'for-each-ref', '--format=%(objecttype)%09%(contents:subject)', `refs/tags/${tag}`)
-		.toString().trim().split('\t');
-	return type === 'tag' ? subject?.match(/^Vibecode source: (v[1-9]\d*)$/)?.[1] : undefined;
+function olderThan(version, other) {
+	const a = parseGameVersion(version), b = parseGameVersion(other);
+	return a.major === b.major ? a.minor < b.minor : a.major < b.major;
+}
+
+function isSourceId(value) {
+	return typeof value === 'string' && /^v[1-9]\d*$/.test(value);
+}
+
+function releaseSourceId(cwd, tag, { allowLegacy = false } = {}) {
+	const [type, subject] = git(cwd, 'for-each-ref', '--format=%(objecttype)%0a%(contents:subject)', `refs/tags/${tag}`)
+		.toString().split('\n');
+	// Legacy lightweight tags shared the source ID. Recovered releases must be annotated.
+	if (allowLegacy && type === 'commit' && isSourceId(tag)) return tag;
+	const sourceId = type === 'tag' && subject.match(/^Vibecode source: (.+)$/)?.[1];
+	if (!isSourceId(sourceId)) throw new Error(`Тег ${tag} не подтверждает исходник Vibecode.`);
+	return sourceId;
 }
 
 function previousRelease(cwd, sha) {
-	const tags = git(cwd, 'tag', '--merged', sha, '--list', 'v*', '--sort=-version:refname').toString().split('\n');
-	const tag = tags.find(tag => versionPattern.test(tag));
+	// Git's version sort can be overridden by versionsort.suffix.
+	const tags = git(cwd, 'tag', '--merged', sha, '--list', 'v*').toString().split('\n');
+	let tag;
+	for (const candidate of tags) {
+		if (parseGameVersion(candidate) && (!tag || olderThan(tag, candidate))) tag = candidate;
+	}
 	if (!tag || gameVersion(cwd, `refs/tags/${tag}`) !== tag) {
 		throw new Error('Последний релизный тег в проверенном коммите должен совпадать с GAME_VERSION своего коммита.');
 	}
-	return { tag, sourceId: releaseSourceId(cwd, tag) ?? tag };
+	return { tag, sourceId: releaseSourceId(cwd, tag, { allowLegacy: true }) };
 }
 
 function assertMainHead(cwd, sha) {
@@ -102,7 +119,7 @@ function vibecodeClient(fetch, { VIBE_KEY: key, SERVER_ID: serverId }) {
 			const result = await request('Исходники Vibecode', `${api}/sources`, { timeout });
 			const { currentVersionId, versions } = result?.data ?? {};
 			const source = Array.isArray(versions) && versions.find(source => source?.versionId === currentVersionId);
-			if (result?.success !== true || !versionPattern.test(currentVersionId ?? '') || source?.deployStatus !== 'success') {
+			if (result?.success !== true || !isSourceId(currentVersionId) || source?.deployStatus !== 'success') {
 				throw new Error('Не удалось подтвердить текущий исходник успешной выкладки Vibecode.');
 			}
 			return source;
@@ -155,7 +172,7 @@ function vibecodeClient(fetch, { VIBE_KEY: key, SERVER_ID: serverId }) {
 				},
 			});
 			const savedId = result?.data?.source?.savedVersionId;
-			if (result?.success !== true || !versionPattern.test(savedId ?? '')) {
+			if (result?.success !== true || !isSourceId(savedId)) {
 				throw new Error('Vibecode не подтвердил успешную выкладку и сохранение исходников.');
 			}
 			const steps = result?.data?.steps;
@@ -262,7 +279,7 @@ export async function deployVibecode({ cwd, sha, env, fetch = globalThis.fetch, 
 	const previous = previousRelease(cwd, sha);
 	const version = gameVersion(cwd, sha);
 	if (version === previous.tag) return `GAME_VERSION остался ${version}. Выкладка пропущена.`;
-	if (BigInt(version.slice(1)) < BigInt(previous.tag.slice(1))) {
+	if (olderThan(version, previous.tag)) {
 		throw new Error(`GAME_VERSION ${version} старше последнего релиза ${previous.tag}.`);
 	}
 	if (git(cwd, 'tag', '--list', version).toString().trim()) {
@@ -280,11 +297,11 @@ export async function deployVibecode({ cwd, sha, env, fetch = globalThis.fetch, 
 	const initial = await client.withBusy(read => read());
 	if (initial?.v === previous.tag) assertReleaseSource(source, previous);
 	let liveRelease = previous;
-	if (versionPattern.test(initial?.v ?? '') && BigInt(initial.v.slice(1)) > BigInt(previous.tag.slice(1))) {
+	if (parseGameVersion(initial?.v) && olderThan(previous.tag, initial.v)) {
 		if (initial.storage !== true) throw new Error('/api/busy: хранилище прогресса выключено.');
 		const recovered = await recoverRelease(cwd, sha, initial.v, source, progress);
 		if (initial.v === version) return `Выкладка ${version} уже подтверждена. Тег проверен для ${recovered}.`;
-		if (BigInt(version.slice(1)) < BigInt(initial.v.slice(1))) {
+		if (olderThan(version, initial.v)) {
 			throw new Error(`GAME_VERSION ${version} старше уже выложенного релиза ${initial.v}.`);
 		}
 		liveRelease = { tag: initial.v, sourceId: source.versionId };

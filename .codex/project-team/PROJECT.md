@@ -13,7 +13,7 @@
 
 | Что настроить | Значение и источник |
 | --- | --- |
-| Базовая ветка | `origin/main`. Теги `vN` отмечают версии приложения на проде ([README](../../README.md)). |
+| Базовая ветка | `origin/main`. Теги `vN` и `vN.M` отмечают версии приложения на проде ([README](../../README.md)). |
 | Чистая копия | Node.js 24. Из корня Git выполните `cd app && npm ci`. [Манифест](../../app/package.json), [lockfile](../../app/package-lock.json). |
 | Быстрый прогон | Из `app/`: `node server/<feature>-test.js`. Для лобби и истории см. `server/lobby-invites-test.js` и `server/run-history-test.js`. |
 | Полный прогон | Из `app/`: `set -e; for t in server/*-test.js; do node "$t"; done`. Перед прогоном сохранить SHA из `git rev-parse HEAD` и версию из `node --version`. Результат включает количество файлов, код выхода и вывод провалов. |

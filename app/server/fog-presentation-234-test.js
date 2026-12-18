@@ -95,10 +95,10 @@ test('one total per run, neutral history for an unknown total', t => {
 	const text = results(t);
 	const events = [done, done];
 	const amount = /В круге выпало|Опыт из тумана/;
-	for (const v of ['v50', 'v64']) {
+	for (const v of ['v50', 'v50.1', 'v64', 'v91.1', 'v91.10']) {
 		assert.match(text({ v, events, fogXp: 0 }), /В круге выпало 0 опыта · ×2 уже учтено/);
 	}
-	for (const v of ['v49', undefined, 64, '64', 'v64x', null]) {
+	for (const v of ['v49', 'v49.999', undefined, 64, '64', 'v64x', null, 'v050.1', 'v50.0', 'v50.01', 'v50.1.1']) {
 		const output = text({ v, events, fogXp: 0 });
 		assert.ok(output.includes(fog.done[0]));
 		assert.doesNotMatch(output, amount);
@@ -117,4 +117,8 @@ test('one total per run, neutral history for an unknown total', t => {
 	assert.equal(rebuilt.fogXp, 0);
 	assert.ok(text(rebuilt).includes(fog.done[0]));
 	assert.doesNotMatch(text(rebuilt), amount);
+	const minorLog = { ...log, v: 'v91.1', fogXp: 0 };
+	const minor = RunStore.prototype.getCard.call({ getRecord: () => ({ log: minorLog }) }, log.id);
+	assert.equal(minor.v, 'v91.1');
+	assert.match(text(minor), /В круге выпало 0 опыта · ×2 уже учтено/);
 });
