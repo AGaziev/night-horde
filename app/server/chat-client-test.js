@@ -65,20 +65,39 @@ assert.equal(doc.activeElement, dom['chat-input'], 'focus moves to the field');
 assert.equal(dom['chat-unread'].hidden, true, 'opening clears unread');
 assert.equal(changes, 1, 'controller tells main.js about open/close');
 
-// Send -> pending -> echo with the same cid replaces it.
+// #655: an empty submission stays open; a real send gives the keys back before the echo.
+dom['chat-input'].value = '    ';
+dom['chat-form'].emit('submit');
+assert.equal(sent.length, 0);
+assert.equal(chat.isOpen(), true);
+assert.equal(doc.activeElement, dom['chat-input']);
 dom['chat-input'].value = '  идём   к  каравану ';
 dom['chat-form'].emit('submit');
-assert.deepEqual(sent.at(-1), { t: 'chat', text: 'идём к каравану', cid: 'cid-local-1' });
+assert.deepEqual(sent, [{ t: 'chat', text: 'идём к каравану', cid: 'cid-local-1' }]);
+assert.equal(chat.isOpen(), false, 'sending closes the panel before the echo');
+assert.equal(doc.activeElement, null, 'the field releases the movement keys');
 assert.equal(dom['chat-input'].value, '');
 assert.match(texts().at(-1), /отправка/);
+
+// Enter opens a new draft in battle; a delayed lobby echo must only replace the pending message.
+chat.setScreen('game');
+win.emit('keydown', { code: 'Enter', target: { closest: () => null } });
+assert.equal(chat.isOpen(), true);
+dom['chat-input'].value = 'ещё';
 chat.receive({ t: 'chat', code: 'ABCD', m: { id: 2, pid: 1, name: 'Аня', text: 'идём к каравану', at: 2, cid: 'cid-local-1' } });
 assert.equal(items().length, 2);
 assert.equal(texts().at(-1), 'Аня | идём к каравану');
 assert.equal(timers.size, 0, 'echo clears the pending timer');
+assert.equal(chat.isOpen(), true);
+assert.equal(doc.activeElement, dom['chat-input']);
+assert.equal(dom['chat-input'].value, 'ещё');
 
 // Server refusal -> "not sent" + retry with the same cid; the echo of a retry is shown once.
-dom['chat-input'].value = 'ещё';
 dom['chat-form'].emit('submit');
+assert.equal(sent.length, 2);
+assert.equal(chat.isOpen(), false);
+assert.equal(doc.activeElement, null);
+chat.open();
 chat.error({ t: 'chat-err', code: 'ABCD', cid: 'cid-local-2', msg: 'Слишком часто' });
 assert.match(texts().at(-1), /не отправлено: Слишком часто/);
 const retry = items().at(-1).children.find((c) => c.className === 'chat-retry');
@@ -94,6 +113,7 @@ dom['chat-form'].emit('submit');
 chat.connection(false);
 assert.match(texts().at(-1), /не отправлено: нет связи/);
 net.connected = true;
+chat.open();
 dom['chat-input'].value = 'тишина';
 dom['chat-form'].emit('submit');
 [...timers.values()].at(-1)();
@@ -102,13 +122,32 @@ chat.receive({ t: 'chat', code: 'ABCD', log: [{ id: 1, pid: 2, name: 'Боря',
 assert.deepEqual(texts(), ['Боря | x', 'Аня | тишина', 'Вы | обрыв | не отправлено: нет связи | Повторить'], 'history replaces the log, confirmed retry is not duplicated');
 
 // #144 wave 2b: a quick answer to a mark goes through the same path as a typed message; the field is untouched.
+chat.open();
 dom['chat-input'].value = 'черновик';
 assert.equal(chat.say('  Иду! '), true);
 assert.deepEqual(sent.at(-1), { t: 'chat', text: 'Иду!', cid: 'cid-local-5' });
+assert.equal(chat.isOpen(), true, 'quick replies keep the panel open');
 assert.equal(dom['chat-input'].value, 'черновик', 'the draft in the field stays');
 assert.match(texts().at(-1), /Иду!/);
 assert.equal(chat.say('   '), false, 'nothing to send');
-dom['chat-input'].value = '';
+chat.receive({ t: 'chat', code: 'ABCD', m: { id: 5, pid: 2, name: 'Боря', text: 'Тут', cid: 'cid-remote-5' } });
+assert.equal(chat.isOpen(), true);
+assert.equal(doc.activeElement, dom['chat-input']);
+assert.equal(dom['chat-input'].value, 'черновик');
+
+// Submitting offline keeps the failure and its retry visible.
+net.connected = false;
+const beforeOffline = sent.length;
+dom['chat-form'].emit('submit');
+assert.equal(sent.length, beforeOffline);
+assert.equal(chat.isOpen(), true);
+assert.match(texts().at(-1), /не отправлено: нет связи/);
+net.connected = true;
+items().at(-1).children.find((c) => c.className === 'chat-retry').emit('click');
+assert.equal(sent.length, beforeOffline + 1);
+assert.deepEqual(sent.at(-1), { t: 'chat', text: 'черновик', cid: 'cid-local-6' });
+assert.equal(chat.isOpen(), true, 'retry is not a form submission');
+assert.equal(texts().filter((t) => t.includes('черновик')).length, 1);
 
 // Upgrade offer and leaving the room hide/clear it; a new room starts empty.
 chat.setScreen('game', { offer: true });
