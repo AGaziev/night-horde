@@ -118,7 +118,9 @@ export function setupChat({ net, onLive = () => {}, onRoom = () => {}, decorate 
 	}
 	form.addEventListener('submit', (e) => {
 		e.preventDefault();
-		if (say(field.value)) field.value = '';
+		if (!say(field.value)) return;
+		field.value = '';
+		if (net.connected) setOpen(false);
 	});
 	// Enter opens the chat from the game or lobby when no control has focus; typing then belongs to the field.
 	win.addEventListener('keydown', (e) => {
