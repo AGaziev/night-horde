@@ -16,6 +16,7 @@ export class Input {
 		this.knob = joyEl.firstElementChild;
 		this.enabled = false;
 		this.onDigit = null;
+		this.onSmithy = null; // Only while playing with one weapon. R reads the choice in solo.
 		this.onReroll = null;
 		this.onSkip = null;
 		this.onBan = null;
@@ -36,7 +37,8 @@ export class Input {
 			}
 			const onCard = e.target?.tagName === 'BUTTON' && e.target.classList.contains('card')
 				&& !!e.target.closest?.('#levelup') && !!this.spaceOnCards?.();
-			if (e.code === 'Space' && this.enabled && (e.target?.tagName !== 'BUTTON' || onCard)) {
+			const onSmithy = this.onSmithy && e.target?.classList?.contains('smithy-action');
+			if (e.code === 'Space' && this.enabled && (e.target?.tagName !== 'BUTTON' || onCard || onSmithy)) {
 				e.preventDefault();
 				if (!e.repeat) this.onDash?.();
 				return;
@@ -60,8 +62,15 @@ export class Input {
 			}
 			// #144: X answers a teammate's mark during the run; with nothing to answer it stays «skip» of an offer.
 			if (e.code === 'KeyX' && this.enabled && this.onReply && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && this.onReply()) return;
-			const m = /^(?:Digit|Numpad)([1-3])$/.exec(e.code);
-			if (m && this.onDigit) this.onDigit(Number(m[1]) - 1);
+			const m = /^(?:Digit|Numpad)([1-4])$/.exec(e.code);
+			if (this.onSmithy && (m || e.code === 'KeyR')) {
+				// Manual pause stops movement, but keeps this single choice available.
+				if (e.defaultPrevented || e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey
+					|| e.target?.tagName === 'SELECT' || e.target?.tagName === 'INPUT') return;
+				if (this.onSmithy(m ? Number(m[1]) - 1 : 'read')) e.preventDefault();
+				return;
+			}
+			if (m && Number(m[1]) <= 3 && this.onDigit) this.onDigit(Number(m[1]) - 1);
 			else if (e.code === 'KeyR' && this.onReroll) this.onReroll();
 			else if (e.code === 'KeyX' && this.onSkip) this.onSkip();
 			else if (e.code === 'KeyB' && this.onBan) this.onBan();
