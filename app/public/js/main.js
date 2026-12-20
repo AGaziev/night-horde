@@ -1012,7 +1012,9 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			const n = +(store.get('nh.coolHint') || 0);
 			if (n < 5) {
 				store.set('nh.coolHint', String(n + 1));
-				ui.toast('Оставленные кристаллы через 8 с ползут к вам. Кружите — и они догонят', 'info');
+				ui.toast(game.smithy
+					? 'Кристаллы ускоряют ковку. Через 8 секунд они сами тянутся к вам'
+					: 'Оставленные кристаллы через 8 с ползут к вам. Кружите — и они догонят', 'info');
 			}
 			break;
 		}
