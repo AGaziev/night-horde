@@ -39,6 +39,13 @@ import { visibleAttacks } from '../app/public/js/living-visuals.js';
 	assert.equal(shot(1.1).ev,next);
 	assert.equal(shot(1.1).dx,0);
 	assert.equal(shot(1.2),undefined);
+	const impact={ev:['living',1,'contact',110,10,110,10,18,140,1,1200],start:1.2};
+	const drawing=visibleAttacks([impact],1.22,1,game);
+	assert.equal(drawing[0].front,true,'hit flash remains visible over the enemy');
+	const spell={ev:['living',1,'flask',0,10,200,10,45,330,1,1300,0],start:1.3};
+	const lob=visibleAttacks([spell],1.3,1,game)[0];
+	assert.deepEqual(lob.ev.slice(3,7),[30,10,200,10]);
+	assert.equal(spell.ev[3],0,'adjusting the hand does not modify the snapshot');
 }
 
 const signatures = {knight:['arc','thrust'], witch:['spark','spark'], ranger:['knife','knife','knife'],

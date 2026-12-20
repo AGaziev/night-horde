@@ -84,6 +84,10 @@ function strike(p, e) {
 		contact(p, e);
 		if (first && !p.shard) root.first?.(p, e);
 	}
+	if (first && !p.shard && !p.returning && !p.counter && !root.flash) {
+		root.flash = true;
+		fx(root, 'contact', e, e, Math.min(28, e.r + 10), .145);
+	}
 	if (b.mirror && !p.shard && !root.intercepted && !root.mirrored) {
 		root.mirrored = true;
 		fx(root, 'return', along(e, p.angle, 60), e, 10);

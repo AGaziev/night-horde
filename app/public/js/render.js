@@ -366,6 +366,7 @@ export class Renderer {
 			else this.drawAuras(ctx, game, now);
 			this.entranceBoss = null;
 			this.drawEnemies(ctx, view, now);
+			if (game.ruleset === 'living') game.drawLiving?.(ctx, game.view.tm, true);
 			this.drawWires(ctx, view.b, now, game); // Растяжка (#148): threads over the crowd, so the cut is visible
 			this.drawPoles(ctx, game, now); // #231 «Громовые вешки»: rods and arcs over the crowd
 			if (this.guard) this.drawGuards(ctx, this.guard);
@@ -4344,7 +4345,7 @@ export class Renderer {
 				// Aim the sprite and marker without changing movement or dash direction.
 				const ux = me && aim ? aim.x : (living && fy ? fx : fx || 1);
 				const uy = me && aim ? aim.y : fy || 0;
-				if (sprite) this.drawHeroSprite(ctx, sprite, x, y, meta.color, ux, uy, now, me, moving, pid, meta);
+				if (sprite) this.drawHeroSprite(ctx, sprite, x, y, meta.color, ux, uy, now, me, moving, pid, meta, !living);
 				else drawHero(ctx, x, y, meta.hero, meta.color, ux, uy, now, me);
 				const wl = visualWeapons(row[P.w]);
 				// #151 wave 2: Бастион as an item (own belt, or another hero's awakening seen as an event).
@@ -4416,7 +4417,7 @@ export class Renderer {
 			const meta = game.meta(game.me);
 			const sprite = this.sprites.ready ? this.sprites.tinted(meta.hero, meta.color) : null;
 			const fx = aim?.x ?? game.local.fx, fy = aim?.y ?? game.local.fy;
-			if (sprite) this.drawHeroSprite(ctx, sprite, game.local.x, game.local.y, meta.color, fx, fy, now, true, false, game.me, meta);
+			if (sprite) this.drawHeroSprite(ctx, sprite, game.local.x, game.local.y, meta.color, fx, fy, now, true, false, game.me, meta, !living);
 			else drawHero(ctx, game.local.x, game.local.y, meta.hero, meta.color, fx, fy, now, true);
 			if (ownLayer) ctx.restore();
 		}
@@ -4497,7 +4498,7 @@ export class Renderer {
 		return m.v > 25;
 	}
 
-	drawHeroSprite(ctx, s, x, y, color, fx, fy, now, me, moving, pid, meta = null) {
+	drawHeroSprite(ctx, s, x, y, color, fx, fy, now, me, moving, pid, meta = null, marker = true) {
 		const r = 14;
 		ctx.fillStyle = 'rgba(0,0,0,0.38)';
 		ctx.beginPath();
@@ -4512,15 +4513,17 @@ export class Renderer {
 		}
 		const len = Math.hypot(fx, fy) || 1;
 		const ux = fx / len, uy = fy / len;
-		ctx.fillStyle = color;
-		ctx.globalAlpha = 0.85;
-		ctx.beginPath();
-		ctx.moveTo(x + ux * (r + 10), y + uy * (r + 10));
-		ctx.lineTo(x + ux * (r + 2) - uy * 6, y + uy * (r + 2) + ux * 6);
-		ctx.lineTo(x + ux * (r + 2) + uy * 6, y + uy * (r + 2) - ux * 6);
-		ctx.closePath();
-		ctx.fill();
-		ctx.globalAlpha = 1;
+		if (marker) {
+			ctx.fillStyle = color;
+			ctx.globalAlpha = 0.85;
+			ctx.beginPath();
+			ctx.moveTo(x + ux * (r + 10), y + uy * (r + 10));
+			ctx.lineTo(x + ux * (r + 2) - uy * 6, y + uy * (r + 2) + ux * 6);
+			ctx.lineTo(x + ux * (r + 2) + uy * 6, y + uy * (r + 2) - ux * 6);
+			ctx.closePath();
+			ctx.fill();
+			ctx.globalAlpha = 1;
+		}
 		const k = moving ? walkFrame(s, now, pid) : 0, scale = ART * r / (s.body || r);
 		if (meta?.hat) this.drawHat(ctx, s, k, x, y + HERO_FOOT, scale, ux < -0.2, meta, now, pid);
 		blit(ctx, s, k, x, y + HERO_FOOT, scale, ux < -0.2);

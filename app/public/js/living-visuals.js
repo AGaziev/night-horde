@@ -1,8 +1,10 @@
 // The combat simulation keeps every path. Sample only friendly artwork here,
 // never enemy attacks, pickups or danger indicators.
-const limits = {pool:8,trail:10,thread:6,barb:9,blast:5,cross:4,storm:7,shard:8};
+const limits = {contact:4,pool:8,trail:10,thread:6,barb:9,blast:5,cross:4,storm:7,shard:8};
 const ground = new Set(['pool','trail','thread','barb']);
-const accents = new Set(['blast','cross','shard','storm']);
+const accents = new Set(['blast','cross','shard','storm','contact']);
+const overhead = new Set(['contact','shard','storm','thunder','knife','spark','return','orbit','flask','line','thrust','arc','hammer']);
+const fromHand = new Set(['beam','line','thrust','arc','flask']);
 
 export function visibleAttacks(queue,tm,me,game) {
 	let kept=0;
@@ -50,7 +52,18 @@ export function visibleAttacks(queue,tm,me,game) {
 		}
 		const continuous=kind==='orbit' || (flags & 8);
 		const fade=continuous ? 1 : Math.min(1,(1-p)*4);
-		layers[layer].push({ev,p,dx,dy,alpha:brightness*fade});
+		// A straight ray adjusts only its origin. Spell targets and ground
+		// marks must stay in server space even when the owner is moving.
+		let draw=ev;
+		if (mine && game && fromHand.has(kind) && !flags) {
+			item.hand ??= game.playerPos(owner,{});
+			if (item.hand && Math.hypot(item.hand.x-x,item.hand.y-y)<54) {
+				draw=ev.slice();
+				draw[3]=item.hand.x;
+				draw[4]=item.hand.y;
+			}
+		}
+		layers[layer].push({ev:draw,p,dx,dy,alpha:brightness*fade,front:overhead.has(kind)});
 	}
 	return layers[0].concat(layers[1],layers[2]);
 }

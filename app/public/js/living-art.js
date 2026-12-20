@@ -321,6 +321,9 @@ export function drawAttack(c,hero,ev,p,mini=false) {
 			projectile(c,id,x+radius*Math.cos(phase),y+radius*Math.sin(phase),heading,s,frame*2,0);
 			break;
 		}
+		case 'contact':
+			burst(c,u,v,r,p,light,deep,5);
+			break;
 		case 'blast':
 		case 'cross':
 		case 'aftershock':
@@ -357,9 +360,10 @@ export function drawAim(ctx,game) {
 	ctx.translate(game.local.x,game.local.y);
 	ctx.rotate(Math.atan2(aim.y,aim.x));
 	ctx.beginPath();
-	ctx.moveTo(41,-6);
-	ctx.lineTo(47,0);
-	ctx.lineTo(41,6);
+	ctx.moveTo(36,-10);
+	ctx.lineTo(43,-5);
+	ctx.moveTo(43,5);
+	ctx.lineTo(36,10);
 	stroke(ctx,'#100d22',4);
 	stroke(ctx,light,2);
 	ctx.restore();

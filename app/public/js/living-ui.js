@@ -169,16 +169,19 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 			});
 		}
 	}
-	game.drawLiving=(ctx,tm)=>{
-		for (const {ev,p,dx,dy,alpha} of visibleAttacks(game.livingFx,tm,game.me,game)) {
-			const m=game.meta(ev[1]);
+	let artwork=[];
+	game.drawLiving=(ctx,tm,front=false)=>{
+		if (!front) artwork=visibleAttacks(game.livingFx,tm,game.me,game);
+		for (const item of artwork) {
+			if(item.front!==front) continue;
+			const {ev,p,dx,dy,alpha}=item;
 			ctx.save();
 			ctx.globalAlpha*=alpha;
 			ctx.translate(dx,dy);
-			drawAttack(ctx,m.hero,ev,p);
+			drawAttack(ctx,game.meta(ev[1]).hero,ev,p);
 			ctx.restore();
 		}
-		drawAim(ctx,game);
+		if (front) drawAim(ctx,game);
 	};
 	return {
 		reset:()=>setMode(false),

@@ -211,7 +211,7 @@ test('after a living run classic arrows move again with the original packet and 
 
 test('flight is queued at simulation time before the display clock reaches a snapshot', () => {
 	const { game } = setup();
-	const ev = ['living', 1, 'knife', 0, 0, 72, 0, 13, 67, 1, 1033, 4, 17];
+	const ev = ['living', 1, 'knife', 0, 0, 72, 0, 13, 67, 1, 1033, 12, 1033, 0, 0];
 	const snap = { tm: 1.1, p: [], e: [], b: [], g: [], fx: [ev] };
 	game.onSnapshot(snap);
 	assert.equal(game.livingFx[0]?.start, 1.033);

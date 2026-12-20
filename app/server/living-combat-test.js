@@ -877,7 +877,12 @@ for (const build of [{ thread: 1 }, { barb: 1, back: 1 }]) {
 	for (const [id, along, side] of [[2, 81, -7], [3, 80, 8]]) {
 		room.enemies.push({ id, x: 70 + along * ux - side * uy, y: -12 + along * uy + side * ux, r: 12, hp: 10000, maxHp: 10000 });
 	}
-	run(8);
-	const exit = frames(room, 'shard').find(f => f[3] === 146 && f[4] === -10);
+	const shown = [];
+	for (const steps of [2,3,3]) {
+		run(steps);
+		shown.push(...frames(room, 'shard'));
+		room.fx = [];
+	}
+	const exit = shown.find(f => f[3] === 146 && f[4] === -10);
 	assert.ok(exit && exit[6] < -19, 'native spark keeps its original reflected turn');
 }
