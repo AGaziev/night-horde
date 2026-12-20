@@ -107,17 +107,19 @@ Server.prototype.listen = function (...args) {
 	return { connect, action, origin, output: () => output };
 }
 
-test('an auto-aim tab cannot enter manual combat or replace an aiming client', { timeout: 15_000 }, async (t) => {
+test('older Living tabs cannot enter a full night or replace a current tab', { timeout: 15_000 }, async (t) => {
 	const { connect, action, origin } = await transportServer(t);
-	const old = await connect(null, PROTO, null, '1');
-	assert.equal((await action(old, { t:'create', ruleset:'living' })).t, 'err');
-	const current = await connect(null, PROTO, null, '2');
+	const current = await connect(null, PROTO, null, '3');
 	const lobby = await action(current, { t:'create', ruleset:'living' });
 	assert.equal(lobby.ruleset, 'living');
-	assert.equal((await action(old, { t:'join', code:lobby.code })).t, 'err');
-	assert.equal((await action(old, { t:'create' })).ruleset, 'pve');
-	const reply = await fetch(origin+'/api/events?sid='+current.sid+'&v='+PROTO+'&living=1', {signal:AbortSignal.timeout(3000)});
-	assert.match(await reply.text(), /обновите страницу/i);
+	for (const version of ['1','2']) {
+		const old = await connect(null, PROTO, null, version);
+		assert.equal((await action(old, { t:'create', ruleset:'living' })).t, 'err');
+		assert.equal((await action(old, { t:'join', code:lobby.code })).t, 'err');
+		assert.equal((await action(old, { t:'create' })).ruleset, 'pve');
+		const reply = await fetch(origin+'/api/events?sid='+current.sid+'&v='+PROTO+'&living='+version, {signal:AbortSignal.timeout(3000)});
+		assert.match(await reply.text(), /обновите страницу/i);
+	}
 	assert.equal((await action(current, { t:'start' })).ruleset, 'living');
 });
 
