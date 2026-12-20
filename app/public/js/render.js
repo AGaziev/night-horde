@@ -20,6 +20,7 @@ import { WANDERER, HUNT_BY_BODY } from '/shared/living-encounters.js';
 import { ROUTES } from '/shared/living-routes.js';
 import { drawRoute } from './living-routes.js';
 import { drawMantle } from './living-encounters.js';
+import { drawMeadow } from './living-meadow.js';
 import { MapArt } from './map-art.js';
 import { mapSpeedAt } from '/shared/maps.js';
 import { HORDE_LIMITS, HORDE_PACKS } from '/shared/horde-content.js';
@@ -615,6 +616,7 @@ export class Renderer {
 	// Rare non-colliding decor, seeded by world cell; never on top of a breakable prop.
 	drawDecor(ctx, x0, y0, x1, y1) {
 		const mire = this.game?.running && this.game.map === 'mire' ? 'mire' : null;
+		if (this.game?.running && this.game.ruleset === 'living') drawMeadow(ctx, x0, y0, x1, y1, mire, hash2);
 		const cx0 = Math.floor((x0 - 40) / DECOR_CELL), cx1 = Math.floor((x1 + 40) / DECOR_CELL);
 		const cy0 = Math.floor(y0 / DECOR_CELL), cy1 = Math.floor((y1 + 40) / DECOR_CELL);
 		for (let cy = cy0; cy <= cy1; cy++) {
