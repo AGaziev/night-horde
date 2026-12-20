@@ -383,9 +383,9 @@ for (const h of live.heroes.values()) {
 			const build = n ? { [id]: n } : {};
 			const context = {
 				ferocity: { crit: 10 }, galvanism: { crit: 10, poison: 1 }, detonator: { crit: 10 }, time: { poison: 1, rate: 3 },
-				contagion: { poison: 1 }, jump: {}, homing: { orbit: 1 }, crit: {},
+				contagion: { poison: 1 }, jump: {}, crit: {},
 			};
-			const points = id === 'static' ? [[65, 0]] : id === 'range' ? [[geometry(h.hero).range * 1.05, 0]] : [[65, 0], [75, 4], [85, -4], [105, 10]];
+			const points = id === 'homing' ? [[geometry(h.hero).range * 0.8, 0]] : id === 'static' ? [[65, 0]] : id === 'range' ? [[geometry(h.hero).range * 1.05, 0]] : [[65, 0], [75, 4], [85, -4], [105, 10]];
 			const { room, h: actor, run, e } = battle(h.hero, { ...context[id], ...build }, points);
 			actor.hp = 50;
 			actor.movedT = -5;
@@ -394,10 +394,9 @@ for (const h of live.heroes.values()) {
 			if (id === 'rush') actor.liveRush = 1;
 			let roll = 0;
 			Math.random = () => ++roll % 20 / 20;
-			run(2);
-			if (id === 'homing') {
-				for (const o of room.enemies) { o.y += 85; o.x -= 105; }
-			}
+			run(1);
+			if (id === 'homing') { e.x -= 80; e.y += 190; }
+			run(1);
 			if (id === 'range') e.x *= 1.1;
 			if (id === 'pulse' || id === 'fuse') room.enemies[3].x = geometry(h.hero).range - 10;
 			run(118);
@@ -597,4 +596,21 @@ for (const hero of ['herald', 'smith']) {
 	const hits = room.hits.filter(hit => hit.src.cause === 'return');
 	assert.ok(countFx(room, 'collapse') >= 1, 'distinguish the full returning area from a line');
 	assert.deepEqual(hits.map(hit => hit.e.id).sort(), [1, 2, 3], hero + ' collapses across the full area');
+}
+{
+	const tracks = [];
+	Math.random = () => 0.99;
+	for (const homing of [0, 1, 2]) {
+		const { h, run, e, room } = oneCast('ranger', { homing }, [[220, 0]]);
+		assert.equal(e.hp, homing ? e.maxHp : e.maxHp - 14);
+		assert.equal(h.livePaths.length, homing ? 1 : 0);
+		e.y = 95;
+		run(1);
+		tracks.push(frames(room, 'line').at(-1)[6]);
+		run(30);
+		assert.equal(h.livePaths.length, 0);
+		assert.equal(room.hits.length, 1);
+	}
+	Math.random = originalRandom;
+	assert.ok(tracks[2] > tracks[1] && tracks[1] > tracks[0], 'each homing copy turns harder after launch');
 }

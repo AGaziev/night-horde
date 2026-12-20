@@ -267,9 +267,23 @@ function circle(p, dt) {
 	}
 }
 
-function travel(p) {
+function travel(p, dt) {
 	const { root } = p, { room, g, b } = root;
-	const start = p.route.at(-1);
+	let start = p.route.at(-1);
+	// A moving area locks on for a short wind-up. Its centre may follow the
+	// target's displacement, without moving the origin of the next return.
+	if (b.homing && !p.shard && !p.to && p.route.length === 1 && ['arc', 'wave', 'hammer', 'flask'].includes(g.kind)) {
+		if (!p.aiming) {
+			p.aiming = p.target ? pos(p.target) : pos(start);
+			p.at = room.time + dt;
+			return;
+		}
+		if (!available(room, p.target)) p.target = nearest(room, start, g.range);
+		if (p.target && g.kind !== 'flask') {
+			const drift = Math.min(24 * b.homing, Math.sqrt(distance2(p.aiming, p.target)));
+			start = along(start, toward(p.aiming, p.target), drift);
+		}
+	}
 	if (b.vise && !p.shard && !p.to && !p.reflected && !p.tangent) {
 		if (!available(room, root.focus)) root.focus = nearest(room, root.h, g.range);
 		if (root.focus) {
@@ -294,13 +308,23 @@ function travel(p) {
 		length = Math.min(length, Math.sqrt(distance2(start, target)));
 	}
 	if (guided && !p.to && !exit) {
-		const follow = available(room, target) ? target : nearest(room, start, length, p.afterExit ? new Set([p.last]) : null);
+		const skip = p.afterExit ? new Set([...p.seen, p.last]) : p.seen;
+		const follow = available(room, target) && !skip.has(target) ? target : nearest(room, start, length, skip);
+		p.target = follow;
 		if (follow) p.angle = turning(p.angle, toward(start, follow), 0.40 * (b.homing || 0) + (g.kind === 'spark' ? 0.25 : 0));
+	}
+	// Steer travelling blades on successive server ticks. A leg gets a finite
+	// distance budget, so a moving target cannot prolong a volley forever.
+	let remaining = 0;
+	if (b.homing && !p.to && !exit && !p.curve && !['arc', 'wave', 'hammer', 'flask'].includes(p.kind)) {
+		const budget = p.budget ?? length * (1 + 0.06 * b.homing);
+		length = Math.min(budget, 2340 * Math.max(dt, 1 / 120));
+		remaining = budget - length;
 	}
 	const shape = p.route.length > 1 ? 'line' : p.kind;
 	const edge = boundary(room, start, p.angle, length);
 	const end = along(start, p.angle, edge.length);
-	p.final = !exit && !p.ricochet && !p.jump;
+	p.final = !remaining && !exit && !p.ricochet && !p.jump;
 	let a = start;
 	if (p.curve && !p.curved) {
 		p.curved = true;
@@ -319,6 +343,12 @@ function travel(p) {
 	p.route.push(hit.end);
 	fx(root, p.kind, a, hit.end, g.width / 2, 0.26);
 	root.trace?.(p, a, hit.end);
+	if (remaining > 0 && !hit.stop && edge.length === length) {
+		p.budget = remaining;
+		p.at = room.time + dt;
+		return;
+	}
+	p.budget = null;
 	p.at = room.time + 0.075;
 	if (exit && !hit.stop && edge.length === length) {
 		p.reflected = false;
@@ -360,7 +390,7 @@ export function advance(room, h, dt) {
 			if (p.hold) { if (p.hold <= room.time) release(p); }
 			else if (p.returning) reverse(p);
 			else if (p.orbit) circle(p, dt);
-			else travel(p);
+			else travel(p, dt);
 		}
 		if (!p.done) list[kept++] = p;
 	}
