@@ -1,6 +1,7 @@
+import { moves, icon } from './living-icons.js';
 import { CARDS, RARITIES, LIVING } from '/shared/living.js';
 import { HEROES, WEAPONS } from '/shared/content.js';
-import { ICON_ATLAS_FILE, iconCell, iconCellStyle } from '/shared/icon-atlas.js';
+import { ICON_ATLAS_FILE, iconCell } from '/shared/icon-atlas.js';
 import { geometry, fanAngle } from '/shared/living-geometry.js';
 import { sprites, blit } from './sprites.js';
 
@@ -12,30 +13,6 @@ function el(tag, cls, text) {
 	return n;
 }
 const groups = {stat:'Характеристики', effect:'Эффекты', form:'Форма атаки', rule:'Правила'};
-const moves = {
-	knight:'Стойте на месте, чтобы бить за спину и прикрывать союзников',
-	witch:'Рывок оставит двойника на месте. Зажмите врагов между вами',
-	ranger:'Разгонитесь и сделайте рывок сквозь строй для заднего веера',
-	herald:'Рывок на полном заряде лечит отряд и оглушает врагов',
-	smith:'В гуще врагов молоты раскаляются и оглушают',
-	stormcaller:'Рывок замыкает сеть заряженных врагов',
-	alchemist:'Рывок разливает яд. Проведите врагов через лужу',
-	spearmaiden:'Выстройте врагов в линию и пробейте её для быстрого рывка',
-};
-const signs = ('might haste area lens crit ember counterweight lens ashseal vigor mail regen swift hourglass magnet luck ' +
-	'frostcore ember ashseal bond spear knives magnet trail regen counterweight swift traps sickle bomb aura clover flask whip lightning frost ' +
-	'knives sickle traps anchor sickle echo bolt bond orbit lens prism ward ' +
-	'ember frostcore coil flask bomb flask lightning coil echo ashseal trail bond bolt prism ward hourglass').split(' ');
-const icons = Object.fromEntries(Object.keys(CARDS).map((id,i)=>[id,signs[i]]));
-function icon(id) {
-	const n=el('span','live-icon');
-	const key = icons[id] ?? (id === 'forge' ? 'orbit' : 'vigor');
-	const cell = ['weapon','passive','item'].map(k=>iconCell(k,key)).find(i=>i>=0);
-	Object.assign(n.style, iconCellStyle(cell), { backgroundImage:'url('+ICON_ATLAS_FILE+')' });
-	n.setAttribute('aria-hidden','true');
-	return n;
-}
-
 const nfmt = n => String(+n.toFixed(2)).replace('.',',');
 const compare = (a,b,unit='') => nfmt(a)+' → '+nfmt(b)+unit;
 function detail(c,hero,b) {
@@ -189,7 +166,7 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 		const b=build(), g=geometry(hero,b);
 		const recent=Object.keys(b);
 		const button=$('live-build');
-		button.replaceChildren(icon(HEROES[hero].weapon),el('b','',weapon()+' · '+nfmt(g.damage)));
+		button.replaceChildren(icon(HEROES[hero].weapon,true),el('b','',weapon()+' · '+nfmt(g.damage)));
 		for (const id of recent.slice(-4)) {
 			const sign=icon(id);
 			sign.title=CARDS[id].name+' ×'+b[id];

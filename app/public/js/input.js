@@ -36,7 +36,7 @@ export class Input {
 			}
 			const onCard = e.target?.tagName === 'BUTTON' && e.target.classList.contains('card')
 				&& !!e.target.closest?.('#levelup') && !!this.spaceOnCards?.();
-			if (e.code === 'Space' && this.enabled && (e.target?.tagName !== 'BUTTON' || onCard)) {
+			if (e.code === 'Space' && this.enabled && (e.target?.tagName !== 'BUTTON' || onCard || e.target.matches?.('#live-build, .live-trophy'))) {
 				e.preventDefault();
 				if (!e.repeat) this.onDash?.();
 				return;
