@@ -16,7 +16,7 @@ import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_L
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
 import { Overlay, DprController } from './display.js';
 import { LordCamera } from './lord-camera.js';
-import { WANDERER } from '/shared/living-encounters.js';
+import { WANDERER, HUNT_BY_BODY } from '/shared/living-encounters.js';
 import { drawMantle } from './living-encounters.js';
 import { MapArt } from './map-art.js';
 import { mapSpeedAt } from '/shared/maps.js';
@@ -1316,8 +1316,9 @@ export class Renderer {
 		ctx.fillRect(el.x - r, el.y - r - 10, r * 2, 4);
 		ctx.fillStyle = '#ffca28';
 		ctx.fillRect(el.x - r, el.y - r - 10, r * 2 * Math.max(0, el.h) / 100, 4);
+		const hunt = (el.st & WANDERER) && HUNT_BY_BODY[ENEMY_TYPES[el.type]];
 		const affix = this.game?.eliteAffix.get(el.id);
-		const name = affix !== undefined ? ELITE_AFFIXES[affix]?.name : 'Элита';
+		const name = hunt ? hunt.name : ELITE_AFFIXES[affix]?.name ?? 'Элита';
 		ctx.font = '700 11px system-ui, sans-serif';
 		ctx.textAlign = 'center';
 		ctx.textBaseline = 'middle';

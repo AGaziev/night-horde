@@ -14,7 +14,9 @@ const ALTAR = EVENTS[EVENT_INDEX.altar], CURSED = EVENTS[EVENT_INDEX.cursed], ST
 export const EPIC = CHEST_FLOOR.boss; // «не ниже эпической»
 
 export class Events {
-	constructor(room) {
+	constructor(room, catalog = EVENTS, gap = EVENT_RULES.gap) {
+		this.catalog = catalog;
+		this.gap = gap;
 		this.room = room;
 		this.cur = null;
 		this.last = -1;
@@ -58,10 +60,10 @@ export class Events {
 		if (this.force) {
 			const id = this.force;
 			this.force = null;
-			return EVENT_INDEX[id];
+			return this.catalog.findIndex(def => def.id === id);
 		}
 		let i;
-		do i = Math.floor(Math.random() * EVENTS.length); while (i === this.last && EVENTS.length > 1);
+		do i = Math.floor(Math.random() * this.catalog.length); while (i === this.last && this.catalog.length > 1);
 		return i;
 	}
 
@@ -77,7 +79,7 @@ export class Events {
 	}
 
 	begin(i, alive) {
-		const room = this.room, D = EVENTS[i], t = room.time;
+		const room = this.room, D = this.catalog[i], t = room.time;
 		const ev = { i, id: D.id, at: t, end: t + 30, phase: 0, x: 0, y: 0, r: 0, a: 0, b: 0, log: { id: D.id, name: D.name, at: r1(t), end: null, res: null } };
 		this.cur = ev;
 		this.last = i;
@@ -141,7 +143,7 @@ export class Events {
 		room.fx.push(['evte', ev.i, res]);
 		room.runLog?.event(room, ev.log);
 		this.cur = null;
-		this.next = room.time + EVENT_RULES.gap[0] + Math.random() * (EVENT_RULES.gap[1] - EVENT_RULES.gap[0]);
+		this.next = room.time + this.gap[0] + Math.random() * (this.gap[1] - this.gap[0]);
 	}
 
 	step(alive) {

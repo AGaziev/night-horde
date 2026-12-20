@@ -8289,7 +8289,7 @@ export class Room {
 		if (en.stunT > t) st |= ST.stun;
 		if (en.statueUntil > t) st |= ST.statue;
 		if (en.hookedT > t) st |= ST.hooked;
-		if (en.elite) st |= ST.elite;
+		if (en.elite || en.champion) st |= ST.elite;
 		if (en.def?.body) st |= WANDERER;
 		if (en.windT > 0 || en.fuseT > 0) st |= ST.windup;
 		// #360: the Sniper's sprite faces the side its fan flies to, not the side it last walked to.

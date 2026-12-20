@@ -10,3 +10,16 @@ export const WANDERERS = {
 };
 for (const [id, def] of Object.entries(WANDERERS)) Object.assign(def, { id, special: true, r: ENEMIES[def.body].r });
 export const BY_BODY = Object.fromEntries(Object.values(WANDERERS).map(def => [def.body, def]));
+
+// These extra ev indices only exist in living rooms. The original catalogue
+// keeps its indices and probabilities in the other modes.
+export const HUNTS = [
+	{ id: 'furnace', unit: 'cinder', name: 'Пепельный великан', hint: 'Уходите поперёк цепочки огненных кругов' },
+	{ id: 'loom', unit: 'spinner', name: 'Костяной ткач', hint: 'Между залпами ткач поворачивает звезду из стрел' },
+	{ id: 'swarmkeeper', unit: 'hatcher', name: 'Вожак стаи', hint: 'Бейте вожака, пока он не призвал новых теней' },
+].map(def => ({
+	...def, dur: 24, banner: 'Мини-босс · ' + def.name, arrow: 'Охота',
+	hint: def.hint + '. Победите за {t} с, чтобы получить опыт и здоровье',
+	done: ['Мини-босс скрылся', 'Охота удалась! Каждому 20% уровня и до 12 здоровья'],
+}));
+export const HUNT_BY_BODY = Object.fromEntries(HUNTS.map(hunt => [WANDERERS[hunt.unit].body, hunt]));

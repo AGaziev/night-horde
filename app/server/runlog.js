@@ -1,5 +1,5 @@
 import { CARDS, arsenal } from '../public/shared/living.js';
-import { WANDERERS } from '../public/shared/living-encounters.js';
+import { WANDERERS, HUNTS } from '../public/shared/living-encounters.js';
 import { supportStats } from './support.js';
 import { verbReport } from './hero-verbs.js';
 import { compareDaily, dailyKey, dailyLabel } from '../public/shared/daily.js';
@@ -734,7 +734,7 @@ function resultsCard(log, heroes, telemetry) {
 		fogXp: Math.round(log.fogXp ?? 0),
 		xp: log.xp ? [log.xp.hot, log.xp.cool, log.xp.left] : null,
 		events: (log.events ?? []).map((e) => {
-			const D = EVENTS[EVENT_INDEX[e.id]];
+			const D = EVENTS[EVENT_INDEX[e.id]] ?? HUNTS.find(hunt => hunt.id === e.id);
 			return [D?.name ?? e.id, e.at, D?.done?.[e.res] ?? '', (D?.done?.length ?? 0) < 2 ? null : e.res === 1];
 		}),
 	};
@@ -806,7 +806,7 @@ export function summarize(log) {
 	}
 	if (log.events?.length) {
 		out.push('События: ' + log.events.map((e) => {
-			const D = EVENTS[EVENT_INDEX[e.id]];
+			const D = EVENTS[EVENT_INDEX[e.id]] ?? HUNTS.find(hunt => hunt.id === e.id);
 			const det = [
 				e.id === 'star' && e.hit !== undefined ? `задело врагов ${e.hit}, игроков ${e.hurt}` : '',
 				e.id === 'fog' ? `убито в тумане ${e.kills}` : '',
