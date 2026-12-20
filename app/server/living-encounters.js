@@ -97,7 +97,7 @@ export class LivingEncounters extends Events {
 	// Spend a normal wave slot, never a reserve, a ring or a scripted spawn.
 	waveUnit() {
 		const r = this.room;
-		if (r.time < this.unitAt || r.time >= r.finPlan.warn) return null;
+		if (r.time < this.unitAt || r.time >= (r.finPlan?.warn ?? r.runLength)) return null;
 		this.unitAt = r.time + 14 + Math.random() * 8;
 		if (r.enemies.filter(e => !e.dead && e.def.body).length >= 3) return null;
 		return this.pickUnit();

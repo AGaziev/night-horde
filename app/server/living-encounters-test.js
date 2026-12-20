@@ -12,6 +12,13 @@ function setup(living = true, count = 1) {
 	return [room, [...room.heroes.values()]];
 }
 
+{
+	const [r] = setup();
+	r.finPlan = null;
+	r.time = 29;
+	assert(r.events.waveUnit(), 'short simulations have no finale cutoff');
+}
+
 // We must replace wave slots, not add a second, unbounded stream of enemies.
 for (const living of [true, false]) {
 	const [r, team] = setup(living);
