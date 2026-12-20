@@ -327,6 +327,51 @@ export function drawAttack(c,hero,ev,p,mini=false) {
 			projectile(c,id,x+radius*Math.cos(phase),y+radius*Math.sin(phase),heading,s,frame*2,0);
 			break;
 		}
+		case 'ember': {
+			// A flash with short upward curls, distinct from hostile red circles.
+			const t=Math.sqrt(p);
+			halo(c,x,y,r*(.5+.7*t),'#ff5726',.64*(1-p));
+			for (let i=0;i<10;i++) {
+				const a=i*TAU/10+.24*p, d=r*(.36+.56*t)*(i%2?.66:1);
+				const xx=x+d*Math.cos(a), yy=y+d*Math.sin(a)-15*p;
+				const height=(1-p)*(i%2?14:22);
+				c.beginPath();
+				c.moveTo(xx,yy);
+				c.quadraticCurveTo(xx-7,yy-height*.4,xx+4,yy-height);
+				stroke(c,'#f65018',5*(1-p)+1,.8);
+				stroke(c,'#ffde65',2.4*(1-p)+.5);
+			}
+			break;
+		}
+		case 'ice': {
+			halo(c,x,y,r*1.35,'#30b9ff',.62*(1-p));
+			c.translate(x,y);
+			c.rotate(p*.35);
+			for (let i=0;i<6;i++) {
+				c.rotate(TAU/6);
+				const d=r*p*.8, size=r*(1-p);
+				c.fillStyle=i%2?'#aaf4ff':'#6ac8ff';
+				c.beginPath();
+				c.moveTo(d,0);
+				c.lineTo(d+size*.45,-3);
+				c.lineTo(d+size,0);
+				c.lineTo(d+size*.45,3);
+				c.closePath();
+				c.fill();
+				stroke(c,'#eefeff',1,.75);
+			}
+			break;
+		}
+		case 'toxin': {
+			halo(c,x,y-10*p,r,'#6ebc2e',.6*(1-p));
+			for(let i=0;i<5;i++) {
+				const xx=x+(i-2)*7+3*Math.sin(p*7+i), yy=y+5-(17+i%3*12)*p;
+				const radius=1+(i%2?3:5)*Math.sin(Math.PI*p);
+				ring(c,xx,yy,radius,'#99ec58',1.8);
+				flare(c,xx-radius*.45,yy-radius*.6,2,'#eeffaf');
+			}
+			break;
+		}
 		case 'contact':
 			burst(c,u,v,r,p,light,deep,5);
 			break;

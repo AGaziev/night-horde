@@ -1,9 +1,9 @@
 // The combat simulation keeps every path. Sample only friendly artwork here,
 // never enemy attacks, pickups or danger indicators.
-const limits = {contact:4,pool:8,trail:10,thread:6,barb:9,blast:5,cross:4,storm:7,shard:8};
+const limits = {ember:3,ice:4,toxin:4,contact:4,pool:8,trail:10,thread:6,barb:9,blast:5,cross:4,storm:7,shard:8};
 const ground = new Set(['pool','trail','thread','barb']);
-const accents = new Set(['blast','cross','shard','storm','contact']);
-const overhead = new Set(['contact','shard','storm','thunder','knife','spark','return','orbit','flask','line','thrust','arc','hammer']);
+const accents = new Set(['ember','ice','toxin','blast','cross','shard','storm','contact']);
+const overhead = new Set(['ember','ice','toxin','contact','shard','storm','thunder','knife','spark','return','orbit','flask','line','thrust','arc','hammer']);
 const fromHand = new Set(['beam','line','thrust','arc','flask']);
 
 export function visibleAttacks(queue,tm,me,game) {

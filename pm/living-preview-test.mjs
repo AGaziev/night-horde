@@ -174,6 +174,22 @@ try {
 	assert.equal(frames.unique,8);
 	assert.ok(frames.result.every(([,n])=>n>=6), JSON.stringify(frames));
 	console.log('Animated weapon families',frames);
+	// School feedback stays animated even if the hero stands still.
+	const effects = await page.evaluate(async () => {
+		const { drawAttack }=await import('/js/living-art.js');
+		const canvas=document.createElement('canvas'), ctx=canvas.getContext('2d');
+		canvas.width=canvas.height=192;
+		const frames = new Set([canvas.toDataURL()]);
+		for (const kind of ['ember','ice','toxin','storm']) for (const p of [.12,.4,.7]) {
+			ctx.clearRect(0,0,192,192);
+			ctx.save();
+			drawAttack(ctx,'ranger',['living',1,kind,96,96,96,96,36,260],p);
+			ctx.restore();
+			frames.add(canvas.toDataURL());
+		}
+		return frames.size;
+	});
+	assert.equal(effects,13);
 	// A point impact alone hides the difference between crossed and
 	// parallel paths. Hold the endpoint fixed and change only the origin.
 	const traces = await page.evaluate(async () => {
