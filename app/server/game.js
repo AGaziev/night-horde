@@ -3221,6 +3221,15 @@ export class Room {
 		return at[phase - 1] ?? Infinity;
 	}
 
+	// Horde 2.0: quicker pursuit between combos. Keep every windup and the full heart window.
+	lordSpeed(phase) {
+		return FINALE.waltz.speed[phase - 1] * (this.isLiving ? 1.12 : 1);
+	}
+
+	lordGap() {
+		return FINALE.waltz.gap[this.fin.phase - 1] * (this.isLiving ? 0.88 : 1);
+	}
+
 	// Between combos: walking, in the heart window before «Отмашка» is warned, or stunned at the wall.
 	lordBetween(e) {
 		if (e.bs === 0 || e.bs === 'stun') return true;
@@ -3236,7 +3245,7 @@ export class Room {
 		lord.ep = (lord.ep ?? 0) + 1; // delayed parts of the old phase (a slap, a stun's end) are void
 		lord.bonusT = 0;
 		lord.combo = null;
-		lord.speed = FINALE.waltz.speed[to - 1];
+		lord.speed = this.lordSpeed(to);
 		f.phaseAt.push(Math.round((this.time - f.fightAt) * 10) / 10);
 		lord.immuneT = this.time + FINALE.phaseHold;
 		lord.bs = 0;
@@ -3327,7 +3336,7 @@ export class Room {
 		b.bonusT = 0;
 		b.atkI = 0;
 		b.ep = 0;
-		b.speed = FINALE.waltz.speed[0];
+		b.speed = this.lordSpeed(1);
 		b.atkAt = b.immuneT + 0.8;
 		f.lord = b;
 		f.fightAt = this.time;
@@ -3762,7 +3771,7 @@ export class Room {
 		if (e.bs === 'open') {
 			if (now < e.openT) return true;
 			e.bs = 0;
-			e.atkAt = now + FINALE.waltz.gap[f.phase - 1] * this.finPress('gap', 1) * (f.last ? FINALE.lastCd : 1);
+			e.atkAt = now + this.lordGap() * this.finPress('gap', 1) * (f.last ? FINALE.lastCd : 1);
 			return false;
 		}
 		if (now < e.atkAt || d > 900) {
@@ -4199,7 +4208,7 @@ export class Room {
 			if (kind === 'crash') this.after(t, () => {
 				if (!this.lordLive(e, ep) || e.bs !== 'stun') return;
 				e.bs = 0;
-				e.atkAt = this.time + FINALE.waltz.gap[f.phase - 1] * this.finPress('gap', 1);
+				e.atkAt = this.time + this.lordGap() * this.finPress('gap', 1);
 			});
 		}
 		this.fx.push(['lopen', Math.round(e.x), Math.round(e.y), round3(e.openT - now), kind === 'heart' ? O.r : 0, round3(e.bonusT - now)]);
@@ -4226,8 +4235,8 @@ export class Room {
 	}
 
 	comboTime(beats) {
-		const W = FINALE.waltz, f = this.fin;
-		return beats.reduce((t, b) => t + this.beatTime(b), 0) + W.step * (beats.length - 1) + FINALE.open.t + W.gap[f.phase - 1];
+		const W = FINALE.waltz;
+		return beats.reduce((t, b) => t + this.beatTime(b), 0) + W.step * (beats.length - 1) + FINALE.open.t + this.lordGap();
 	}
 
 	// The last waltz from its first windup to the end of its window.
