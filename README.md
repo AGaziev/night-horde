@@ -4,6 +4,7 @@
 Прод: https://app-0fdbcfb656d3.vibecode.bitrix24.tech (вход через Битрикс24).
 
 ## Где что
+- [Библия игры и раскадровка](docs/bible/README.md) — мир, герои, механики, кадры с развилками и личные пометки.
 - `app/` — игра: сервер на Node 24 (`app/server/`), клиент (`app/public/`), общие данные (`app/public/shared/content.js`). Устройство — `app/DESIGN.md`.
 - `pm/` — история выпусков и решений (`ROADMAP.md`), разборы живых забегов (`PLAYTESTS.md`), отчёты баланса (`balance-v*.md`), симулятор (`run-sim.mjs`).
 - `changelog/` — короткие ченджлоги и полные анонсы по версиям; [обязательный формат и проверка](changelog/README.md).
