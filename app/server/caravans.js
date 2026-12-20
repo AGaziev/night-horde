@@ -47,6 +47,7 @@ export function updateCaravan(room, alive, dt) {
 		const c = create(room, alive);
 		if (!c) return;
 		room.caravan = c;
+		if (room.isLiving) room.livingEvent('caravan');
 		const n = room.heroes.size, brutes = n + 3, shields = 2, ranged = Math.min(4, n + 1);
 		for (let i = 0; i < c.total; i++) {
 			const a = i * Math.PI * 2 / c.total, r = 230 + (i % 3) * 35;
@@ -82,9 +83,11 @@ export function claimCaravan(room) {
 	c.status = 'claimed';
 	clearShots(room, c);
 	for (const h of room.heroes.values()) {
-		room.legendaryReforge(h, 'caravan');
+		if (room.isLiving) room.livingAward(h,c.cargo,'caravan');
+		else room.legendaryReforge(h, 'caravan');
 		room.addXp(h, xpForNext(h.level, room.heroes.size) * .25);
-		if (h.st === 0) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * .2);
+		if (room.isLiving) room.healLiving(h,h.maxHp * .2);
+		else if (h.st === 0) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * .2);
 	}
 	return true;
 }
@@ -93,6 +96,7 @@ export function closeCaravan(room) {
 	const c = room.caravan;
 	if (!c || c.status === 'claimed' || c.status === 'expired') return;
 	c.status = 'expired';
+	if (room.isLiving) room.livingEvent('closed');
 	for (const e of room.enemies) if (e.caravan === c) e.dead = true;
 	clearShots(room, c);
 }

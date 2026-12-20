@@ -1286,6 +1286,16 @@ export class Room {
 
 	// `boost` — extra chance for «Кузня удачи» (small chest); `floor` — lowest rarity of the best card (chests).
 	// `spin` — a boss chest: the client reveals the cards one by one.
+	healLiving(h, amount) { return livingHeal(this,h,amount); }
+
+	livingEvent(event) {
+		if (event === 'caravan') this.caravan.cargo = draft.cargo();
+		for (const h of this.heroes.values()) {
+			if (event === 'outposts') h.trophies = draft.trophies(h);
+			this.sendLiving(h);
+		}
+	}
+
 	sendLiving(h) {
 		const caravan = this.caravan, active = this.outposts?.status === 'active';
 		this.send(h.pid, { t:'living', build:{...h.build}, odds:draft.odds(this),
@@ -2740,6 +2750,7 @@ export class Room {
 		const had = this.heroes.size;
 		h.author = this.nextAuthor++;
 		this.heroes.set(h.pid, h);
+		if (this.isLiving && this.outposts?.status === 'active') h.trophies = draft.trophies(h);
 		const uid = this.members.get(h.pid)?.uid;
 		if (uid) this.runUids?.push(uid);
 		if (had) this.rescaleGroup(had, this.heroes.size);
