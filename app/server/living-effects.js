@@ -1,3 +1,4 @@
+import { mastery, burnHit, burnSplash, fracture, freeze, lightning, staticCharge, venom, instantTicks } from '../public/shared/living-schools.js';
 import { HEROES } from '../public/shared/content.js';
 
 export const pos = p => ({ x: p.x, y: p.y });
@@ -150,15 +151,45 @@ export function expireDamage(s, fraction) {
 	return total;
 }
 
+// A burning target flares on the next contact. Multiple nearby flares
+// from the same volley can scorch a bystander only once. No new statuses.
+function flare(path, e, rank) {
+	const { root, power } = path;
+	deal(root, e, power * burnHit[rank] / 100, 'flare');
+	if (!burnSplash[rank]) return;
+	const seen = root.scorched ??= new Set();
+	if (seen.has(e)) return;
+	seen.add(e);
+	const r = 76 * areaScale(root);
+	fx(root, 'ember', e, e, r, .28);
+	for (const o of near(root.room,e,r)) {
+		if (o === e || seen.has(o) || !available(root.room,o) || distance2(e,o) > (r+o.r)**2) continue;
+		seen.add(o);
+		deal(root, o, power * burnSplash[rank] / 100, 'scorch');
+	}
+}
+
 function status(path, e, s, type, seconds, damage, movement = 0) {
 	const { room, g, b } = path.root;
 	const end = room.time + seconds, step = 0.5 / g.clock;
+	if (type === 'poison') {
+		const rank = path.root.mastery.poison;
+		damage *= 1 + venom[rank] / 100;
+		if (instantTicks[rank]) {
+			deal(path.root, e, damage * instantTicks[rank], 'toxin', true);
+			if (!s.bubbleAt || room.time >= s.bubbleAt) {
+				fx(path.root, 'toxin', e, e, 23, .36);
+				s.bubbleAt = room.time + .32;
+			}
+		}
+	}
 	const prev = type !== 'poison' && s.dots.find(d => d.type === type && !d.transferred);
 	if (prev) {
 		if (type === 'burn') {
 			const instant = Math.max(0, tickCount(prev) * prev.damage - prev.spent) * 0.20;
 			prev.spent += instant;
 			deal(path.root, e, instant, 'ignite');
+			if (path.root.mastery.fire) flare(path, e, path.root.mastery.fire);
 		}
 		prev.end = Math.max(end, prev.end);
 		prev.damage = Math.max(damage, prev.damage);
@@ -194,13 +225,14 @@ function transfer(room, h, e, s) {
 
 export function discharge(path, e, power) {
 	const { root } = path, { room, b } = root;
-	const branches = 1 + (b.static || 0), reach = 165 * areaScale(root);
+	const rank = (root.mastery ??= mastery(b)).shock;
+	const branches = 1 + (b.static || 0), reach = (rank >= 2 ? 245 : 165) * areaScale(root);
 	const others = near(room, e, reach).filter(o => o !== e && available(room, o) && distance2(e, o) <= reach ** 2)
 		.sort((a, c) => distance2(e, a) - distance2(e, c));
 	const network = new Set(root.network?.(e));
 	network.add(e);
 	for (let i = 0; i < Math.min(branches, others.length); i++) network.add(others[i]);
-	power *= 1 + (b.conductor || 0) * 0.20;
+	power *= (1 + (b.conductor || 0) * 0.20) * (1 + lightning[rank] / 100);
 	const empty = Math.max(0, branches - others.length);
 	for (const o of network) {
 		if (!available(room, o)) continue;
@@ -230,13 +262,22 @@ function trigger(path, e, s, crit, marksAllowed) {
 			if (s.tar) s.tarLimited = path.limited || path.shard;
 			else explode(s.tarLimited ? { ...path, limited: true } : path, e, p * 0.55 * b.tar, 'tar');
 		}
-		if (b.frost) {
+		const cold = path.root.mastery.cold;
+		if (b.frost || cold) {
 			s.frost = !s.frost;
 			if (s.frost) s.frostLimited = path.limited || path.shard;
-			else splash(s.frostLimited ? { ...path, limited: true } : path, e, 70,
-				p * b.frost * (0.45 + 0.15 * (b.permafrost || 0)), 'frost');
+			else {
+				if (cold) {
+					deal(path.root, e, p * fracture[cold] / 100, 'fracture');
+					if (freeze[cold] && !e.boss && !e.champion)
+						e.rootT = Math.max(e.rootT || 0, path.root.room.time + freeze[cold]);
+					fx(path.root,'ice',e,e,30,.26);
+				}
+				if (b.frost) splash(s.frostLimited ? { ...path, limited: true } : path, e, 70,
+					p * b.frost * (0.45 + 0.15 * (b.permafrost || 0)), 'frost');
+			}
 		}
-		if (b.static) charge(path, e, s, p * 0.15);
+		if (b.static) charge(path, e, s, p * staticCharge(b.static) / 100);
 		if (b.winding) charge(path, e, s, p * 0.12 * b.winding);
 		if (b.conductor && (h.conductorHits = (h.conductorHits || 0) + 1) % 4 === 0)
 			discharge(path, e, p * b.conductor * 0.24);
@@ -313,6 +354,7 @@ function addStatuses(path, e, s, critical) {
 export function contact(path, e) {
 	const { root } = path, { room, h, b } = root;
 	if (!available(room, e)) return;
+	root.mastery ??= mastery(b);
 	// Copies, shards, turns and the return all belong to one volley.
 	// Every new target takes full damage. Later contacts still apply marks,
 	// but their doses, explosions and charges inherit the weaker hit too.
