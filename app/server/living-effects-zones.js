@@ -147,10 +147,11 @@ function react(path, e, critical) {
 function addZone(path, kind, a, b, r, life, factor) {
 	const { root } = path, { h, room } = root;
 	const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+	const hits = (root.zoneHits ??= Object.create(null))[kind] ??= new Map();
 	const z = { kind, a, b, r, mid, root, extent: Math.sqrt(distance2(a, b)) * 0.5 + r, next: room.time,
 		minX: Math.min(a.x, b.x) - r, maxX: Math.max(a.x, b.x) + r,
 		minY: Math.min(a.y, b.y) - r, maxY: Math.max(a.y, b.y) + r,
-		power: factor * path.power, until: room.time + life, hit: new Set(), mult: path.mult || 1 };
+		power: factor * path.power, until: room.time + life, hits };
 	if ((kind === 'thread' || kind === 'barb') && root.g.hold && path.back) z.pin = path;
 	(h.liveZones ??= []).push(z);
 	if (root.b.cross && (kind === 'barb' || kind === 'thread')) {
@@ -185,12 +186,13 @@ function visit(z) {
 		if (!available(room, e) || !touches(z, e)) continue;
 		if (z.kind === 'pool') slow(room, e, z.element === 'cold' ? 0.55 : 0.30, 0.45);
 		if (!z.power) continue;
-		const first = !z.hit.has(e);
-		z.hit.add(e);
-		for (let i = 0; i < z.mult && !e.dead; i++) {
-			if (first || z.lab) contact({ root, limited: true, kind: z.kind, power: z.power }, e);
-			else deal(root, e, z.power, z.kind, true);
-		}
+		// Overlapping segments of the same kind from one volley share a
+		// tick. Separate volleys and different zone kinds can still overlap.
+		const next = z.hits.get(e);
+		if (next > room.time) continue;
+		z.hits.set(e, z.next);
+		if (next === undefined || z.lab) contact({ root, limited: true, kind: z.kind, power: z.power }, e);
+		else deal(root, e, z.power, z.kind, true);
 	}
 }
 

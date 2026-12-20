@@ -66,7 +66,8 @@ export function deal(root, e, base, cause, periodic = false) {
 	if (b.close && distance2(h, e) < 120 ** 2) damage *= 1 + b.close * 0.2;
 	if (b.aim && e === root.toughest) damage *= 1 + b.aim * 0.15;
 	if (b.finish) damage *= 1 + b.finish * 0.30 * (1 - e.hp / e.maxHp);
-	if (b.weight) damage *= 1 + b.weight * (0.08 + 0.14 * (room.time - root.at));
+	// Time on the ground or an indefinitely refreshed burn must not compound forever.
+	if (b.weight) damage *= 1 + b.weight * (0.08 + 0.10 * Math.min(1.5, room.time - root.at));
 	const source = { weapon: HEROES[h.hero].weapon, living: true, cause, crit: tiers > 0, perk: true, react: true, tags: [] };
 	const hp = e.hp;
 	const amount = room.hurtEnemy(e, damage, h, source);
@@ -244,7 +245,9 @@ function dotHit(d, e, s, damage, movement) {
 	if (damage <= 1e-10) return;
 	const path = d.path;
 	const crit = deal(path.root, e, damage, movement ? 'movement' : d.type, true);
-	trigger(path, e, s, crit, !movement && ++d.ticks <= (path.root.b.repeat || 0));
+	if ((crit && path.root.b.galvanism) || (!movement && path.root.b.repeat)) {
+		trigger({ ...path, power: damage }, e, s, crit, !movement && ++d.ticks <= (path.root.b.repeat || 0));
+	}
 }
 
 export function tickEffects(room, h) {
@@ -305,8 +308,20 @@ function addStatuses(path, e, s, critical) {
 }
 
 export function contact(path, e) {
-	const { root, power: p } = path, { room, h, b } = root;
+	const { root } = path, { room, h, b } = root;
 	if (!available(room, e)) return;
+	// Copies, shards, turns and the return all belong to one volley.
+	// Every new target takes full damage. Later contacts still apply marks,
+	// but their doses, explosions and charges inherit the weaker hit too.
+	// A shard or patch of ground must not spend a full-strength weapon hit.
+	const hits = path.limited || path.shard ? (root.secondaryHits ??= new Map()) : (root.contacts ??= new Map());
+	const previous = hits.get(e) || 0;
+	hits.set(e, previous + 1);
+	if (previous) {
+		const focus = root.focus === e ? b.vise || 0 : 0;
+		path = { ...path, power: path.power / (1 + previous / (2 + focus)) };
+	}
+	const p = path.power;
 	const critical = deal(root, e, p, path.kind);
 	if (!path.cross) root.react?.(path, e, critical);
 	const s = marks(h, e);

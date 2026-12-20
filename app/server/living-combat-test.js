@@ -88,6 +88,69 @@ function direct(build, points) {
 }
 
 const originalRandom = Math.random;
+{
+	Math.random = () => .99;
+	const { room, root, h, path, e } = direct({ poison: 1 }, [[30, 0], [60, 0]]);
+	for (let i=0; i<10; i++) contact(path,e);
+	contact(path,room.enemies[1]);
+	const hits = room.hits.map(hit => hit.damage);
+	assert.equal(hits[0],20);
+	assert.ok(hits[1] < hits[0] && hits[9] < hits[1] && hits[9] > 0);
+	assert.ok(hits.slice(0,10).reduce((a,b)=>a+b) < 90);
+	assert.equal(hits[10],20, 'a spread shot keeps its first hit on each new target');
+	const dots = h.liveMarks.get(e).dots;
+	assert.equal(dots.length,10);
+	assert.ok(dots[9].damage < dots[0].damage);
+	assert.equal(path.power,20);
+	assert.equal(root.targets.size,2);
+	const secondary = {...path, limited:true, power:3};
+	contact(secondary,e);
+	assert.equal(room.hits.at(-1).damage,3,'weapon and secondary hits have separate falloff');
+	contact({...secondary,limited:false,shard:true},e);
+	assert.equal(room.hits.at(-1).damage,2);
+	const focus = direct({vise:2});
+	focus.root.focus = focus.e;
+	contact(focus.path,focus.e);
+	contact(focus.path,focus.e);
+	assert.equal(focus.room.hits[1].damage,16,'two Vise copies halve the overlap penalty on their target');
+}
+{
+	Math.random = () => .99;
+	const {room, path, e, h} = direct({ weight: 4, heat: 1 });
+	contact(path,e);
+	for(let i=1;i<=180;i++){
+		room.time=i/2;
+		tickEffects(room,h);
+		contact({...path,root:{...path.root,at:room.time}},e);
+	}
+	const burn = room.hits.filter(hit=>hit.src.cause==='burn').map(hit=>hit.damage);
+	assert(Math.max(...burn)<5,'a refreshed burn never gets decades of projectile travel time');
+}
+{
+	Math.random = () => 0;
+	const {room,h,e,path}=direct({ poison: 1, galvanism: 1 });
+	contact(path,e);
+	room.time=1;
+	tickEffects(room,h);
+	const arc = room.hits.find(hit=>hit.src.cause==='discharge');
+	assert(arc && arc.damage < 10,'galvanism charges from the poison tick, not its parent strike');
+}
+{
+	Math.random = () => .99;
+	const {room,h,root,path,e} = direct({trail:1,poison:1},[[72,0]]);
+	bindZones(root);
+	for(let i=0;i<4;i++) root.trace(path,{x:i*36,y:0},{x:(i+1)*36,y:0});
+	tickZones(room,h);
+	assert.equal(h.liveMarks.get(e).dots.length,1,'an enemy at a steering seam gets one dose');
+	room.time=.34; tickZones(room,h);
+	assert.equal(room.hits.length,2,'one burning path has one tick per enemy per interval');
+	const spikes = { ...path, root: { ...root, at: room.time } };
+	for(let i=0;i<8;i++) root.zone(spikes, 'barb', e, e, 10, 1, .2);
+	tickZones(room,h);
+	assert.equal(room.hits.filter(hit => hit.src.cause==='barb').length,1,'overlapping pins tick once');
+
+	Math.random = originalRandom;
+}
 Math.random = () => 0.99;
 {
 	const { room, h, path, e } = direct({ poison: 1 });
@@ -465,7 +528,7 @@ for (const [start, next] of examples) {
 }
 console.log('PASS ally pool attribution, 120 rule pairs and five build paths in both orders');
 
-import { bindZones } from './living-effects-zones.js';
+import { bindZones, tickZones } from './living-effects-zones.js';
 {
 	const { root, path, room } = direct({ conductor: 1 }, [[0, 0], [200, 0], [400, 0]]);
 	bindZones(root);
