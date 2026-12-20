@@ -229,7 +229,7 @@ console.log('PASS parallel doses, depletion, transfer, charge ownership, movemen
 function oneCast(hero, build, points) {
 	const state = battle(hero, build, points);
 	state.run(1);
-	state.h.livingCd = Infinity;
+	state.h.liveAim = null;
 	return state;
 }
 function permutations(keys) {
@@ -299,18 +299,33 @@ console.log('PASS idle gating, diagonal aim, assisted targeting and pending echo
 	assert.ok(third > second && second > first, 'piercing increases spear damage in contact order');
 }
 
+{
+	const { room, h, run } = battle('ranger', { pulse: 1 }, [[155, 0], [-155, 0]]);
+	run(1);
+	assert.equal(room.hits.length, 1);
+	h.liveAim = { x: -1, y: 0 };
+	run(3);
+	assert.equal(room.hits.length, 2, 'the second knife keeps the aim captured by the first');
+	h.liveAim = null;
+	run(60);
+	assert.deepEqual(room.hits.map(hit => hit.e.id), [1, 1, 1]);
+	assert.equal(countFx(room, 'knife'), 3);
+	assert.equal(h.livePulse, 1);
+	assert.ok(room.hits[1].t < room.hits[2].t && room.hits[2].t - room.hits[0].t <= .24);
+}
+
 for (const order of permutations(['barb', 'fork', 'back'])) {
 	for (const dash of [false, true]) {
 		const { room, h, run } = oneCast('ranger', Object.fromEntries(order.map(id => [id, 1])), []);
 		run(18);
-		assert.equal(countFx(room, 'barb'), 3);
+		assert.equal(countFx(room, 'barb'), 9);
 		assert.equal(countFx(room, 'return'), 0);
 		if (dash) {
 			h.dash = { x: 1, y: 0 };
 			livingDash(room, h);
 		}
 		run(dash ? 20 : 80);
-		assert.equal(countFx(room, 'return'), 6);
+		assert.equal(countFx(room, 'return'), 18);
 		assert.equal(h.livePaths.length, 0);
 	}
 }
@@ -330,20 +345,20 @@ for (const order of permutations(['barb', 'fork', 'back'])) {
 	livingDash(room, h);
 	assert.equal(countFx(room, 'thread'), 0);
 	run(12);
-	assert.equal(countFx(room, 'thread'), 1);
-	assert.equal(countFx(room, 'barb'), 1);
+	assert.equal(countFx(room, 'thread'), 3);
+	assert.equal(countFx(room, 'barb'), 3);
 	assert.equal(countFx(room, 'return'), 0);
 	livingDash(room, h);
 	run(45);
 	assert.equal(h.livePaths.length, 0);
-	assert.deepEqual(room.hits.filter(hit => hit.src.cause === 'return').map(hit => hit.e.id), [3, 2, 1]);
+	assert.deepEqual(room.hits.filter(hit => hit.src.cause === 'return').map(hit => hit.e.id), [3, 2, 3, 2, 3, 2, 1, 1, 1]);
 }
 {
 	const { room, h, run } = oneCast('ranger', { mirror: 1, orbit: 2, homing: 1 });
-	run(3);
+	run(7);
 	livingDash(room, h);
 	run(24);
-	assert.ok(countFx(room, 'line') > 0, 'dash ends orbit early');
+	assert.ok(countFx(room, 'knife') > 0, 'dash ends orbit early');
 	assert.equal(h.livePaths.length, 0);
 }
 {
@@ -386,9 +401,9 @@ console.log('PASS six pick orders, early release, witch anchor, jump chain and m
 }
 {
 	const { room, run } = oneCast('ranger', { echo: 1, counter: 1, fork: 1, back: 1 });
-	run(20);
-	assert.equal(countFx(room, 'line'), 9);
-	assert.equal(countFx(room, 'return'), 18);
+	run(30);
+	assert.equal(countFx(room, 'knife'), 27);
+	assert.equal(countFx(room, 'return'), 54);
 }
 {
 	const { room, h, run } = oneCast('ranger', { glass: 1, repeat: 1, tar: 1, shards: 1, crit: 10, detonator: 1 });
@@ -403,7 +418,7 @@ console.log('PASS six pick orders, early release, witch anchor, jump chain and m
 	h.dash = { x: 1, y: 0 };
 	livingDash(room, h);
 	run(3);
-	assert.ok(frames(room, 'line').some(f => f[7] > 10));
+	assert.ok(frames(room, 'knife').some(f => f[7] > 10));
 	assert.equal(h.livePulse, 1);
 	assert.ok(room.hits.some(hit => hit.src.cause === 'chase' && hit.e.id === 1));
 	assert.ok(!room.hits.some(hit => hit.e.id === 2), 'the chase fan also follows the arrows');
@@ -459,7 +474,7 @@ console.log('PASS wet reactions and finite pools, traces, cross, delayed glass')
 	const { h, run } = oneCast('ranger', { fork: 2, orbit: 1, trail: 1, cross: 1 }, []);
 	run(19);
 	// A rotating volley leaves one ring per path, not a stack of duplicated blunt ends at every frame.
-	assert.equal(h.liveZones.filter(z => z.kind === 'trail').length, 5);
+	assert.equal(h.liveZones.filter(z => z.kind === 'trail').length, 15);
 }
 {
 	const { room, run } = oneCast('ranger', { fork: 2, back: 2, jump: 2, shards: 1, orbit: 1, echo: 2, trail: 1, cross: 1, thread: 1 });
@@ -610,22 +625,22 @@ import { bindZones, tickZones } from './living-effects-zones.js';
 
 {
 	const { room, h, run } = oneCast('ranger', { fork: 2, back: 2, tar: 1, vein: 1 }, [[65, 0]]);
-	run(10);
-	// The initial fan has three central hits. Each of the two returns splits into three.
-	assert.equal(room.hits.filter(hit => hit.src.cause === 'return').length, 18);
-	assert.equal(countFx(room, 'return'), 30);
-	assert.equal(room.hits.filter(hit => hit.src.cause === 'tar').length, 10);
+	run(14);
+	// Each of three fans has three central hits. Each of the two returns splits into three.
+	assert.equal(room.hits.filter(hit => hit.src.cause === 'return').length, 54);
+	assert.equal(countFx(room, 'return'), 90);
+	assert.equal(room.hits.filter(hit => hit.src.cause === 'tar').length, 31);
 }
 {
 	const { room, h, run } = oneCast('ranger', { fork: 1, vise: 1, homing: 1, orbit: 1 }, [[200, 0], [0, 130]]);
 	room.enemies[1].dead = true;
-	run(25);
-	assert.equal(room.hits.filter(hit => hit.e === room.enemies[0]).length, 3, 'all branches acquire one new target');
+	run(35);
+	assert.equal(room.hits.filter(hit => hit.e === room.enemies[0]).length, 9, 'all branches converge on the target');
 }
 {
 	const { room, h, run } = oneCast('ranger', { jump: 2, thread: 1, barb: 1 });
 	run(20);
-	assert.equal(countFx(room, 'barb'), 1);
+	assert.equal(countFx(room, 'barb'), 3);
 	livingDash(room, h);
 	assert(h.livePaths[0].hold, 'no spindle means no recall');
 }
@@ -678,20 +693,21 @@ import { bindZones, tickZones } from './living-effects-zones.js';
 	h.movedT = -5;
 	run(1);
 	h.livingCd = Infinity;
-	run(19);
-	assert.equal(countFx(room, 'line'), 4, 'ambush cannot spawn a second counter or echo');
-	assert.equal(room.hits.length, 4, 'counter contacts the target at its origin');
-	assert.equal(frames(room, 'line').filter(f => f[3] === 70 && f[5] === 0).reduce((n, f) => n + f[9], 0), 2);
+	run(26);
+	assert.equal(countFx(room, 'knife'), 12, 'ambush cannot spawn a second counter or echo');
+	assert.equal(room.hits.length, 12, 'counter contacts the target at its origin');
+	assert.equal(frames(room, 'knife').filter(f => f[3] === 70 && f[5] === 0).reduce((n, f) => n + f[9], 0), 6);
 }
 {
 	Math.random = () => 0.99;
 	const { room, h, run } = oneCast('ranger', { fork: 5, back: 1, barb: 1, shards: 1 }, []);
+	run(7);
 	room.enemies.push({ id: 1, x: 220, y: 0, r: 12, hp: 10000, maxHp: 10000 });
 	livingDash(room, h);
 	run(10);
 	Math.random = originalRandom;
-	assert.equal(room.hits.filter(hit => hit.src.cause === 'return').length, 6);
-	assert.equal(room.hits.filter(hit => hit.src.cause === 'shard').length, 12, 'each of six first contacts releases a fan');
+	assert.equal(room.hits.filter(hit => hit.src.cause === 'return').length, 18);
+	assert.equal(room.hits.filter(hit => hit.src.cause === 'shard').length, 36, 'each of eighteen first contacts releases a fan');
 }
 {
 	const { room, h, run } = oneCast('ranger', { fork: 1, back: 1, barb: 1, pull: 1 }, []);
@@ -707,7 +723,7 @@ import { bindZones, tickZones } from './living-effects-zones.js';
 	room.enemies.push({ id: 2, x: 50, y: 30, r: 12, hp: 10000, maxHp: 10000 });
 	run(10);
 	assert.ok(room.hits.some(hit => hit.e.id === 2), 'homing resumes after straight exit from ricochet');
-	assert.ok(frames(room, 'line').some(f => f[3] === 150 && f[4] === 0 && f[5] < 150 && f[6] === 0));
+	assert.ok(frames(room, 'knife').some(f => f[3] === 150 && f[4] === 0 && f[5] < 150 && f[6] === 0));
 }
 {
 	const { room, run } = oneCast('ranger', { jump: 1, homing: 1 }, [[50, 0], [100, 0], [70, 90]]);
@@ -725,7 +741,7 @@ for (const build of [{ thread: 1 }, { barb: 1, back: 1 }]) {
 		root.trace({ root, power: 10, group: { size: 2 } }, { x: 200, y: -90 }, { x: 200, y: 90 });
 	};
 	probe();
-	assert.equal(room.hits.filter(hit => hit.src.cause === 'cross').length, 1, 'live pin or thread keeps the crossing');
+	assert.equal(room.hits.filter(hit => hit.src.cause === 'cross').length, 3, 'each live knife pin or thread keeps the crossing');
 	if (build.back) livingDash(room, h);
 	run(30);
 	const n = room.hits.filter(hit => hit.src.cause === 'cross').length;
@@ -745,14 +761,14 @@ for (const hero of ['smith']) {
 	Math.random = () => 0.99;
 	for (const homing of [0, 1, 2]) {
 		const { h, run, e, room } = oneCast('ranger', { homing }, [[220, 0]]);
-		assert.equal(e.hp, homing ? e.maxHp : e.maxHp - 14);
-		assert.equal(h.livePaths.length, homing ? 1 : 0);
+		assert.equal(e.hp, homing ? e.maxHp : e.maxHp - 8.5);
+		assert.equal(h.livePaths.length, homing ? 3 : 2);
 		e.y = 95;
 		run(1);
-		tracks.push(frames(room, 'line').at(-1)[6]);
+		tracks.push(frames(room, 'knife').at(-1)[6]);
 		run(30);
 		assert.equal(h.livePaths.length, 0);
-		assert.equal(room.hits.length, 1);
+		assert.equal(room.hits.length, homing ? 3 : 1);
 	}
 	Math.random = originalRandom;
 	assert.ok(tracks[2] > tracks[1] && tracks[1] > tracks[0], 'each homing copy turns harder after launch');

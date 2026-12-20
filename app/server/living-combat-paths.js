@@ -165,7 +165,10 @@ export function cast(root, a, scale = 1, primary = true, delay = 0, original = f
 		const angle = dir + (b.vise ? 0 : fanAngle(i, g.count));
 		for (let k = 0; k < curves; k++) {
 			const curve = b.crescent ? side * (k % 2 ? -1 : 1) * (1 + 0.1 * k) : 0;
-			forward(root, start, angle, g.damage * scale, primary, delay, group, { target, curve, original });
+			for (let shot = 0; shot < g.burst; shot++) {
+				forward(root, start, angle, g.damage * scale, primary, delay + shot * 0.09 / g.clock,
+					group, { target, curve, original });
+			}
 		}
 	}
 }
