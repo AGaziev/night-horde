@@ -1,6 +1,6 @@
 // The combat simulation keeps every path. Sample only friendly artwork here,
 // never enemy attacks, pickups or danger indicators.
-import { MOTION } from '../shared/living-enchants.js';
+import { MOTION, SECOND_SPARK } from '../shared/living-enchants.js';
 const limits = {ember:3,ice:4,toxin:4,contact:4,pool:8,trail:10,thread:6,barb:9,blast:5,cross:4,storm:7,shard:8};
 const ground = new Set(['pool','trail','thread','barb']);
 const accents = new Set(['ember','ice','toxin','blast','cross','shard','storm','contact']);
@@ -35,7 +35,8 @@ export function visibleAttacks(queue,tm,me,game) {
 		if(count>=(limits[kind]??14)) continue;
 		const cell=kind==='pool'?44:layer===2?12:26;
 		// Consecutive knives share a path, but must remain visible as a burst.
-		const phase=kind==='knife' || kind==='orbit' || kind==='spark' ? item.start : 0;
+		const phase=kind==='spark' ? item.start+':'+owner+':'+(ev[11]&SECOND_SPARK)
+			: kind==='knife' || kind==='orbit' ? item.start : 0;
 		// The return may trace exactly the same fissure in reverse. Keep its
 		// most recent lifetime. Parallel lanes and allies stay independent.
 		const trail=kind==='trail';

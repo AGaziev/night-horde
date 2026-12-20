@@ -10,6 +10,9 @@ export const motifs = [
 export const jewels = ['', 'detonator','contagion','galvanism','repeat','cross','glass','bloodshield','time'];
 export const elements = ['', 'fire','cold','shock','poison'];
 export const MOTION = 31;
+// Paired sparks converge on the same enemy. Keep the second hand distinct
+// even after both guided paths occupy the same screen cell.
+export const SECOND_SPARK = 1 << 19;
 export const motifIndex = Object.fromEntries(motifs.map((key,i)=>[key,i]));
 const secondary = {return:'back', collapse:'back', flank:'crescent', orbit:'orbit', thread:'thread', barb:'barb'};
 const other = {counter:13, trail:11, fuse:1, shards:12, bleed:3};

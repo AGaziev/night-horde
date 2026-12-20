@@ -1,5 +1,5 @@
 import { collapseLife } from './living-visuals.js';
-import { castArt, paintFlags } from '../shared/living-enchants.js';
+import { castArt, paintFlags, SECOND_SPARK } from '../shared/living-enchants.js';
 import { patterns, FIXED_ORIGIN } from '../shared/living-patterns.js';
 import { geometry, fanAngle, bounce } from '../shared/living-geometry.js';
 
@@ -11,7 +11,7 @@ export function previewAttack(hero, build) {
 	const targets = [{x:111,y:27}, {x:146,y:16}, {x:178,y:34}];
 	const events = [];
 	const style = castArt(build);
-	let motif = '';
+	let motif = '', second = false;
 	const radius = Math.min(15, 5 * g.width / g.baseWidth);
 	const bundled = build.vise ? g.count : 1;
 	const reach = Math.min(200-origin.x, 151 * g.range / geometry(hero).range);
@@ -20,6 +20,7 @@ export function previewAttack(hero, build) {
 	let duration = 1.05, mirrored = false, glass = false;
 	function add(kind, a, b, at, life, r = radius, copies = 1, flags = 0, stroke = '') {
 		const art=paintFlags(style,kind,stroke || (kind===g.kind || kind==='thrust' ? motif : ''));
+		if(kind==='spark' && second) flags |= SECOND_SPARK;
 		events.push({ev:['living',0,kind,a.x,a.y,b.x,b.y,r,life*1000,copies,0,flags | art],at,life,copies});
 		duration = Math.max(duration, at + life + .18);
 	}
@@ -62,6 +63,7 @@ export function previewAttack(hero, build) {
 	}
 	function cast(source, delay, attack=g.kind, echo=false) {
 		motif=echo?'echo':'';
+		second=hero==='witch' && source.y>origin.y;
 		const group = {};
 		// At miniature size merge dense fans into representative paths.
 		const parts = build.vise ? 1 : Math.min(g.count,9);
@@ -164,6 +166,7 @@ export function previewAttack(hero, build) {
 		x: origin.x + x * (x < 0 ? 59 : reach / (build.cascade ? 1.2 : 1)),
 		y: clampY(origin.y + y * 44),
 	});
+	second=false;
 	for (const id in patterns) {
 		if (!build[id]) continue;
 		motif=id;

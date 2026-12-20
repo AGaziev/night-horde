@@ -1,3 +1,4 @@
+import { SECOND_SPARK } from '../public/shared/living-enchants.js';
 import { patterns, patternPower, FIXED_ORIGIN } from '../public/shared/living-patterns.js';
 import { bounce, fanAngle } from '../public/shared/living-geometry.js';
 import { fx, nearest, available, pos, near, distance2, contact, splash, areaScale } from './living-effects.js';
@@ -221,6 +222,7 @@ function launchPath(p) {
 		launch.target = targetAt(root, launch.start);
 	}
 	p.start = p.route[0] = launch.start;
+	if (launch.side > 0) p.secondSpark = true;
 	aimPath(p, p.start, launch.target);
 	p.curve *= Math.sign(h.mvx * Math.sin(p.angle) - h.mvy * Math.cos(p.angle)) || 1;
 	p.launch = null;
@@ -370,7 +372,7 @@ function flightSegment(p, start, end, dt, last) {
 		const flags = p.tip || p.born != null ? 1 : !p.patternRange && !p.counter && !p.bounced && !p.to ? 4 : 0;
 		p.born ??= Math.round((room.time - dt) * 1000);
 		p.batch = room.fx;
-		p.segment = row = fx(root, p.kind, start, end, g.width / 2, dt, 1, room.time - dt, flags | 8, p.motif);
+		p.segment = row = fx(root, p.kind, start, end, g.width / 2, dt, 1, room.time - dt, flags | 8 | (p.secondSpark ? SECOND_SPARK : 0), p.motif);
 		if (row) {
 			row.push(p.born);
 			if (flags === 4) row.push(Math.round(root.h.x), Math.round(root.h.y));
