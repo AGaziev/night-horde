@@ -2,7 +2,8 @@ import { moves, icon } from './living-icons.js';
 import { CARDS, RARITIES, LIVING } from '/shared/living.js';
 import { HEROES, WEAPONS } from '/shared/content.js';
 import { ICON_ATLAS_FILE, iconCell } from '/shared/icon-atlas.js';
-import { geometry, fanAngle } from '/shared/living-geometry.js';
+import { geometry } from '/shared/living-geometry.js';
+import { previewAttack } from './living-preview.js';
 import { sprites, blit } from './sprites.js';
 
 const $ = id => document.getElementById(id);
@@ -89,28 +90,82 @@ function drawAttack(ctx, hero, ev, p, color) {
 		else tile(ctx,hero,a,b,kind==='shard'?16:26);
 	}
 }
+// Keep the full halo and hammer sweep inside the shallow preview, including
+// the collapsing final leg. A ricochet or a jump still retraces its own line.
+function previewPart(ctx,hero,ev,p,origin) {
+	const [,,kind,x,y,u,v,r]=ev;
+	const back=kind==='return' && u===origin.x && v===origin.y;
+	const color=back?'#ffcd72':'#76e3f6';
+	const wave=kind==='wave' || (back && hero==='herald');
+	const hammer=kind==='hammer' || (back && hero==='smith');
+	if (wave || hammer) {
+		const cx=back?u:x, cy=back?v:y;
+		const angle=back?Math.atan2(y-v,x-u):Math.atan2(v-y,u-x);
+		const len=Math.hypot(u-x,v-y);
+		const radius=wave?len*(back?1-p:p):len;
+		const sweep=angle+(back?-1:1)*p*2*Math.PI;
+		ctx.beginPath();
+		ctx.ellipse(cx,cy,radius,Math.min(17,radius*.3),0,wave?0:sweep-.7,wave?Math.PI*2:sweep+.7);
+		ctx.lineWidth=Math.max(2,r*.46);
+		ctx.strokeStyle=color;
+		ctx.stroke();
+		if(hammer) tile(ctx,hero,cx+radius*Math.cos(sweep),cy+17*Math.sin(sweep),19);
+		else tile(ctx,hero,cx+radius*Math.cos(angle),cy+17*Math.sin(angle),13);
+		return;
+	}
+	if (kind==='arc') {
+		const s=sprites.get('blade_steel');
+		if (s) blit(ctx,s,Math.floor(p*s.frames),u,v,.28,false);
+		return;
+	}
+	drawAttack(ctx,hero,ev,p,color);
+}
+
 function preview(hero,build) {
 	const canvas=el('canvas','live-preview');
 	canvas.width=208;canvas.height=54;
-	const ctx=canvas.getContext('2d'), g=geometry(hero,build);
+	const ctx=canvas.getContext('2d');
+	const {origin,twin,targets,events,duration}=previewAttack(hero,build);
 	ctx.imageSmoothingEnabled=false;
+	let start, animation;
 	function frame(now) {
-		if (!canvas.isConnected) return;
+		if (!canvas.isConnected) { observer.disconnect(); return; }
+		start ??= now;
+		const t=((now-start)/1000)%duration;
 		ctx.clearRect(0,0,208,54);
-		const targets=sprites.get('skel'), unit=sprites.get(hero);
-		if (unit) blit(ctx,unit,0,23,49,.7,false);
-		if (targets) for(const [x,y] of [[137,40],[168,51],[192,39]]) blit(ctx,targets,0,x,y,.57,true);
-		const t=now/1000%(1.05+g.hold), back=g.returns>0 && t>.46+g.hold, pin=g.hold>0 && t>.46 && !back;
-		const parts=back?g.returns:g.count;
-		for(let i=0;i<Math.min(parts,18);i++) {
-			const y=27+(build.vise?0:Math.sin(fanAngle(i,Math.min(parts,18)))*55);
-			const end=hero==='knight'?131:169;
-			const ev=back?['',0,'return',end,y,23,27,6]:['',0,pin?'barb':g.kind,23,27,end,y,7];
-			drawAttack(ctx,hero,ev,Math.min(1,back?(t-.46-g.hold)/.5:t/.45),'#76e3f6');
+		const dummy=sprites.visual('skel'), unit=sprites.get(hero);
+		if (unit) {
+			blit(ctx,unit,0,origin.x,origin.y+21,.7,false);
+			if (twin) {
+				ctx.globalAlpha=.6;
+				blit(ctx,unit,0,twin.x,twin.y+17,.5,false);
+				ctx.globalAlpha=1;
+			}
 		}
-		requestAnimationFrame(frame);
+		if (dummy) for (const target of targets) {
+			const shift=target===targets[0] && build.homing && !build.vise ? Math.min(12,t*30) : 0;
+			blit(ctx,dummy,0,target.x,target.y+shift+13,.48,true);
+		}
+		for (const {ev,at,life,copies} of events) {
+			const p=(t-at)/life;
+			if (p<0 || p>=1) continue;
+			ctx.save();
+			previewPart(ctx,hero,ev,p,origin);
+			if (copies>1) {
+				ctx.fillStyle='#ffe29e';
+				ctx.font='bold 11px system-ui';
+				ctx.fillText('×'+copies,ev[3]+(ev[5]-ev[3])*p,12);
+			}
+			ctx.restore();
+		}
+		animation=requestAnimationFrame(frame);
 	}
-	requestAnimationFrame(frame);
+	const observer=new IntersectionObserver(entries=>{
+		cancelAnimationFrame(animation);
+		if (!canvas.isConnected) observer.disconnect();
+		else if (entries.at(-1).isIntersecting) animation=requestAnimationFrame(frame);
+	});
+	observer.observe(canvas);
 	return canvas;
 }
 

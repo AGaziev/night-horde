@@ -1,0 +1,122 @@
+import { geometry, fanAngle, bounce } from '../shared/living-geometry.js';
+
+// Project one attack onto three training targets. Keep the combat clock for echoes,
+// orbits and holds, separating successive contacts so the path reads at 158×41.
+export function previewAttack(hero, build) {
+	const g = geometry(hero, build);
+	const origin = {x:26,y:27}, twin = {x:50,y:15};
+	const targets = [{x:111,y:27}, {x:146,y:16}, {x:178,y:34}];
+	const events = [];
+	const radius = Math.min(15, 5 * g.width / g.baseWidth);
+	const bundled = build.vise ? g.count : 1;
+	const reach = Math.min(174, 151 * g.range / geometry(hero).range);
+	const stop = hero === 'ranger' || hero === 'witch';
+	const anchor = hero === 'witch' ? twin : origin;
+	let duration = 1.05, mirrored = false;
+	function add(kind, a, b, at, life, r = radius, copies = 1) {
+		events.push({ev:['living',0,kind,a.x,a.y,b.x,b.y,r],at,life,copies});
+		duration = Math.max(duration, at + life + .18);
+	}
+	const along = (a, angle, d) => ({x:a.x + d*Math.cos(angle), y:a.y + d*Math.sin(angle)});
+	const clampY = y => Math.max(6,Math.min(48,y));
+	const trail = (build.trail || 0) + (build.rift || 0);
+	function leg(kind, a, b, at, life, copies = 1) {
+		add(kind,a,b,at,life,radius,copies);
+		if (trail) add('trail',a,b,at + life,.48 + .3*trail);
+		return at + life;
+	}
+	function finish(points, group, at, counter = false) {
+		const end = points.at(-1), start = points[0];
+		if (hero === 'alchemist' || build.rain) {
+			add('pool',end,end,at,(hero === 'alchemist' ? 2.4 : 1.5) + .5*(build.rain || 0),radius*2.5);
+		}
+		if (build.thread) {
+			const prev = group.previous;
+			const from = prev && Math.hypot(prev.x-end.x,prev.y-end.y)>1 ? prev : start;
+			add('thread',from,end,at,Math.max(g.hold,.55 + .4*build.thread));
+			group.previous = end;
+		}
+		if (g.hold) add('barb',end,end,at,g.hold);
+		for (let i=0;i<Math.min(build.back || 0,4);i++) {
+			let t = at + g.hold + i*.1;
+			for (let j=points.length-1;j>0;j--) {
+				const to = j===1 && !counter ? anchor : points[j-1];
+				t = leg('return',points[j],to,t,.22,bundled*(1+(build.fork || 0)));
+			}
+		}
+		if (build.counter && !counter) {
+			for (let i=1;i<=Math.min(build.counter+(build.echo||0),4);i++) {
+				const t = leg('return',end,anchor,at+i*g.delay,.26);
+				finish([end,anchor],{},t,true);
+			}
+		}
+	}
+	function cast(source, delay) {
+		const group = {};
+		// At miniature size merge dense fans into representative paths.
+		const parts = build.vise ? 1 : Math.min(g.count,9);
+		for (let i=0;i<parts;i++) for (let k=0;k<Math.min(build.crescent || 1,3);k++) {
+			const points = [source];
+			const angle = build.vise ? 0 : fanAngle(i,parts);
+			let a = source, at = delay;
+			for (let j=0;j<Math.min(build.orbit || 0,4);j++) {
+				const exit = along(origin,angle,g.kind==='hammer'?22:17);
+				add('orbit',origin,exit,at,.68/g.clock);
+				at += .68/g.clock;
+				a = exit;
+			}
+			if (a !== source) points.push(a);
+			const guided = build.homing || build.vise || g.kind === 'spark';
+			const target = targets[Math.min(build.pierce || 0,2)];
+			const aimed = build.vise || g.kind === 'storm' || g.kind === 'flask';
+			const direct = stop && (guided || !angle) && !(build.pierce >= targets.length);
+			const x = aimed ? targets[0].x : direct ? target.x : origin.x + reach;
+			const y = direct && !aimed ? target.y : 27+Math.sin(angle)*70;
+			let end = {x,y:clampY(y)};
+			let kind = g.kind;
+			if (build.crescent || (build.homing && !build.vise)) {
+				// For guidance the first dummy changes lanes during flight.
+				const curve = build.crescent ? (k%2?-1:1)*(1+.1*k) : -1;
+				if (build.homing && !build.vise) end.y = 39;
+				const bend = {x:(a.x+x)/2, y:clampY((a.y+y)/2+curve*19)};
+				at = leg('line',a,bend,at,.18);
+				points.push(bend);
+				a = bend;
+				kind = 'line';
+			}
+			at = leg(kind,a,end,at,.26,bundled);
+			points.push(end);
+			if (build.mirror && !mirrored) {
+				// The dummies do not fire, so show the opposing strike on first contact.
+				mirrored = true;
+				const hit = targets[0];
+				add('return',{x:hit.x+44,y:hit.y},hit,at,.18);
+			}
+			for (let j=0;j<Math.min(build.ricochet || 0,4);j++) {
+				const prev = points.at(-2);
+				const dx = end.x-prev.x, dy = end.y-prev.y;
+				const normal = direct && !j ? {x:-1,y:.09} : {x:dx,y:dy};
+				const reflected = bounce(dx,dy,normal.x,normal.y);
+				end = {x:Math.min(197,Math.max(10,end.x + reflected.x)), y:clampY(end.y+reflected.y)};
+				at = leg('line',points.at(-1),end,at,.21);
+				points.push(end);
+			}
+			const visited = new Set(targets.filter(p => Math.hypot(end.x-p.x,end.y-p.y)<9));
+			for (let j=0;j<Math.min(build.jump || 0,5);j++) {
+				const dist = p => Math.hypot(end.x-p.x,end.y-p.y);
+				const next = targets.filter(p=>!visited.has(p)).sort((a,b)=>dist(a)-dist(b))[0] || points.at(-2);
+				visited.add(next);
+				at = leg('line',end,next,at,.2);
+				end = next;
+				points.push(next);
+			}
+			finish(points,group,at);
+		}
+	}
+	for (const source of hero==='witch' ? [origin,twin] : [origin]) {
+		cast(source,0);
+		if (build.vise && g.count===1) cast(source,.08);
+		if (!build.counter) for(let i=1;i<=Math.min(build.echo || 0,4);i++) cast(source,i*g.delay);
+	}
+	return {origin, twin:hero==='witch' ? twin : null, targets, events, duration};
+}

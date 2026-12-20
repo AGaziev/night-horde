@@ -1,0 +1,85 @@
+// Isolated canvas regression, no game server or player account. Run from the repository root.
+import assert from 'node:assert/strict';
+import { previewAttack } from '../app/public/js/living-preview.js';
+import { geometry } from '../app/public/shared/living-geometry.js';
+
+// Sequence matters: two jumps before pinning, then a single reverse traversal.
+const route = previewAttack('ranger',{jump:2,thread:1,barb:1,back:1});
+assert.deepEqual(route.events.map(x=>x.ev[2]),['line','line','line','thread','barb','return','return','return']);
+const point = p => [p.x,p.y];
+const destinations = route.events.map(x=>x.ev.slice(5,7));
+const [a,b,c] = route.targets.map(point);
+assert.deepEqual(destinations,[a,b,c,c,c,b,a,point(route.origin)]);
+assert.equal(route.events[5].at,route.events[4].at+1.5);
+const witch = previewAttack('witch',{fork:2,back:1});
+const returning = witch.events.filter(x=>x.ev[2]==='return');
+assert.equal(returning.reduce((n,x)=>n+x.copies,0),30);
+for(const x of returning) assert.deepEqual(x.ev.slice(5,7),point(witch.twin));
+const build = {time:2, rate:1, orbit:1, echo:1};
+const times = geometry('ranger',build);
+const delayed = previewAttack('ranger',build);
+assert.deepEqual(delayed.events.map(x=>x.at),[0,.68/times.clock,times.delay,times.delay+.68/times.clock]);
+const condensed = previewAttack('ranger',{fork:1,vise:1});
+assert.equal(condensed.events.length,1);
+assert.equal(condensed.events[0].copies,3);
+
+const { chromium } = await import(process.env.PLAYWRIGHT_PATH ?? 'playwright');
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, args: ['--mute-audio'] });
+try {
+	const page = await browser.newPage({ viewport: { width:1280, height:720 } });
+	const errors = [];
+	page.on('pageerror', e => errors.push(e.message));
+	await page.route('**/*', route => {
+		const {pathname} = new URL(route.request().url());
+		if (pathname === '/') return route.fulfill({ contentType:'text/html', body:
+			'<style>.card {display:block;float:left;width:260px;height:165px} canvas {display:block}</style>' +
+			'<div id="live-training"></div><div id="live-rewards"></div><div id="live-close"></div><div id="cards"></div>' });
+		return route.fulfill({ path: 'app/public' + pathname });
+	});
+	await page.goto('http://preview.test/');
+	await page.evaluate(async () => {
+		const { setupLiving } = await import('/js/living-ui.js');
+		const { sprites } = await import('/js/sprites.js');
+		const { CARDS } = await import('/shared/living.js');
+		window.loaded = () => sprites.get('ranger') && sprites.get('skel') && sprites.get('knife');
+		let next = 0;
+		const pending = new Map();
+		window.requestAnimationFrame = cb => { pending.set(++next,cb); return next; };
+		window.cancelAnimationFrame = id => pending.delete(id);
+		window.scheduled = () => pending.size;
+		window.tick = ms => {
+			const batch = [...pending.values()];
+			pending.clear();
+			batch.forEach(cb => cb(ms));
+			return pending.size;
+		};
+		const ui = setupLiving({game:{}, state:{hero:'ranger',me:1},ui:{ setUnlocks(){} }, ach:{}});
+		ui.lobby({ruleset:'living', players:[{hero:'ranger',pid:1}]});
+		const forms = Object.values(CARDS).filter(c => c.group === 'form');
+		for (const c of forms) document.getElementById('cards').append(ui.card({...c,level:1},0));
+	});
+	await page.waitForFunction(() => !!window.loaded() && window.scheduled()===13,null,{polling:25});
+	const diff = await page.evaluate(() => {
+		const base = document.querySelector('#live-training canvas');
+		const cards = [...document.querySelectorAll('.card')];
+		const changes = Object.fromEntries(cards.map(c => [c.dataset.id,0]));
+		for(let ms=0;ms<1800;ms+=25) {
+			tick(ms);
+			const original = base.toDataURL();
+			for(const c of cards) if(c.querySelector('canvas').toDataURL()!==original) changes[c.dataset.id]++;
+		}
+		return changes;
+	});
+	console.log('Frames differing from the initial attack',diff);
+	assert.equal(Object.keys(diff).length,12);
+	assert.deepEqual(Object.keys(diff).filter(k=>!diff[k]),[]);
+	await page.evaluate(() => {
+		document.getElementById('cards').hidden = true;
+		document.getElementById('live-training').hidden = true;
+	});
+	await page.waitForFunction(() => tick(1900) === 0,null,{polling:25,timeout:1500});
+	await page.evaluate(() => {document.getElementById('live-training').hidden = false;});
+	await page.waitForFunction(() => tick(2000) === 1,null,{polling:25,timeout:1500});
+	assert.deepEqual(errors,[]);
+	console.log('Preview visibility and restart OK');
+} finally { await browser.close(); }
