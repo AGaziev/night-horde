@@ -55,7 +55,8 @@ function fixture() {
 
 function startRun(f, roundId = 'round') {
 	const start = main.match(/game\.begin\(msg\);[\s\S]*?(?=chatBubbles\.reset\(\);)/)[0];
-	new Function('game', 'ui', 'msg', start)(f.game, f.ui, { ruleset: HORDE_RULESET, players: [], roundId });
+	new Function('game', 'ui', 'msg', 'live', start)(f.game, f.ui,
+		{ ruleset: HORDE_RULESET, players: [], roundId }, { begin(m) { assert.equal(m.ruleset, HORDE_RULESET); } });
 }
 
 const restored = { pid: 2, cause, restored: true, roundId: 'round' };

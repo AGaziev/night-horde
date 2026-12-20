@@ -17,7 +17,8 @@ const uiUrl = moduleUrl(browserSource('ui.js')
 	.replace("'./game.js'", JSON.stringify(gameUrl)));
 const { UI, knownDuos, rememberDuo } = await import(uiUrl);
 const { setupLobbyInvites } = await import(moduleUrl(browserSource('lobby-invites.js').replace("'./ui.js'", JSON.stringify(uiUrl))));
-const { historyResult, renderHordeHistory } = await import(moduleUrl(browserSource('run-history.js')
+const { historyResult, renderHordeHistory, renderLivingHistory } = await import(moduleUrl(browserSource('run-history.js')
+	.replace("'./living-icons.js'", JSON.stringify(moduleUrl(browserSource('living-icons.js'))))
 	.replace("'./daily-records.js'", JSON.stringify(moduleUrl(browserSource('daily-records.js'))))
 	.replace("'./ui.js'", JSON.stringify(uiUrl)).replace("import { renderResults } from './results.js';", '')));
 
@@ -262,4 +263,23 @@ test('resync dedup uses the snapshot centisecond boundary even when room time ha
 	game.onSnapshot({ tm: 42.25, p: [], fx: [shot, ['eshot', 8, 200, 0, 20, 0, 4, 42.25]] });
 	assert.equal(game.hostile.has(7), false, 'queued old shot is skipped');
 	assert.equal(game.hostile.has(8), true, 'new same-tick shot must survive time rounding');
+});
+
+test('living history renders each finding with its icon and keeps horde results separate', t => {
+	const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
+	t.after(() => { if (previous) Object.defineProperty(globalThis, 'document', previous); else delete globalThis.document; });
+	const createElement = () => ({
+		children: [], style: {}, setAttribute() {}, append(...nodes) { this.children.push(...nodes); },
+		get childElementCount() { return this.children.length; }, replaceChildren() { this.children = []; },
+	});
+	Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement } });
+	const card = createElement();
+	const log = { ruleset: 'living', team: [{ name: 'Ива', hero: 'ranger', level: 4, living: { fork: 2, back: 1 } }] };
+	assert(!renderHordeHistory(card,log));
+	assert(renderLivingHistory(card,log));
+	const [fork,back] = card.children[1].children;
+	assert.equal(fork.children[1].trim(), 'Развилка ×2');
+	assert.equal(back.children[1].trim(), 'Веретено');
+	assert.equal(fork.children[0].className, 'live-icon');
+	assert.notEqual(fork.children[0].style.backgroundPosition,back.children[0].style.backgroundPosition);
 });
