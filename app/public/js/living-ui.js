@@ -65,7 +65,12 @@ function drawAttack(ctx, hero, ev, p, color) {
 		blit(ctx,s,Math.min(s.frames-1,Math.floor(p*s.frames)),0,0,scale,false);
 		ctx.restore();
 	};
-	if (kind==='pool' || kind==='blast' || kind==='cross' || kind==='wave') {
+	if (kind==='collapse') {
+		const radius=length*(1-p), angle=Math.atan2(-dy,-dx)-p*2*Math.PI;
+		ring(ctx,u,v,radius,3,'#ffcd72');
+		if(hero==='smith') tile(ctx,hero,u+radius*Math.cos(angle),v+radius*Math.sin(angle),32);
+		else sprite('gem_spark',u,v,1.4);
+	} else if (kind==='pool' || kind==='blast' || kind==='cross' || kind==='wave') {
 		const radius=kind==='wave' ? length*p : kind==='pool' ? r : r*p;
 		ring(ctx,x,y,radius,3,color);
 		if(kind==='pool') {

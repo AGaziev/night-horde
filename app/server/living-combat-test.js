@@ -595,5 +595,6 @@ for (const hero of ['herald', 'smith']) {
 	livingDash(room, h);
 	run(3);
 	const hits = room.hits.filter(hit => hit.src.cause === 'return');
+	assert.ok(countFx(room, 'collapse') >= 1, 'distinguish the full returning area from a line');
 	assert.deepEqual(hits.map(hit => hit.e.id).sort(), [1, 2, 3], hero + ' collapses across the full area');
 }

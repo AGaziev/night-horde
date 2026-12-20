@@ -223,10 +223,10 @@ function reverse(p) {
 	const end = p.cursor > 0 ? p.route[p.cursor] : p.counter ? p.route[0] : pos(anchor(root));
 	p.angle = toward(start, end);
 	p.final = p.cursor <= 0;
-	fx(root, 'return', start, end, root.g.width / 2, 0.22, p.mult);
 	// The final front converges towards the owner. Jump and ricochet legs
 	// still travel their recorded segments, and shards remain narrow.
 	const area = p.final && !p.shard && (root.g.kind === 'wave' || root.g.kind === 'hammer');
+	fx(root, area ? 'collapse' : 'return', start, end, root.g.width / 2, 0.22, p.mult);
 	if (area) sweep(p, end, start, root.g.kind, root.g.width / 2);
 	else sweep(p, start, end, 'return', root.g.width / 2);
 	root.trace?.(p, start, end);
