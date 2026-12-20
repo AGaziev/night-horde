@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import { Room } from './game.js';
+import { ENEMIES, MAX_ENEMIES, enemyHpScale, spawnRateScale } from '../public/shared/content.js';
+
+function setup(n, mode) {
+	const room = new Room('WAVE', () => {});
+	room.setMode(mode);
+	for (let i = 1; i <= n; i++) room.addPlayer(i, 'P' + i, 'knight');
+	room.start();
+	room.bossAt = [];
+	room.spawnSpecials = room.updateOutposts = () => {};
+	return room;
+}
+
+// Integrate the actual rates and both spawn branches, independently of RNG and the cap.
+function pressure(r, nt) {
+	r.time = nt / r.tscale;
+	const active = [...r.heroes.values()];
+	r.spawnAcc = 0;
+	r.spawn(0.01, active);
+	const rate = r.spawnAcc * 100;
+	const { wave, next, share, hp, nextHp } = r.wavePressure();
+	const mean = (w) => Object.entries(w.types).reduce((s, [id, weight]) => s + ENEMIES[id].hp * weight, 0)
+		/ Object.values(w.types).reduce((a, b) => a + b);
+	const scale = r.modeHp * r.crowdHp;
+	const old = r.currentWave();
+	const legacy = old.rate * spawnRateScale(active.length) * mean(old) * enemyHpScale(nt, active.length) * scale;
+	return { rate, legacy, load: rate * scale * r.entryHp * (mean(wave) * hp * (1 - share) + (next ? mean(next) * nextHp * share : 0)) };
+}
+
+for (const mode of ['night', 'lunch']) {
+	for (let n = 1; n <= 8; n++) {
+		const r = setup(n, mode);
+		let total = 0, original = 0, last;
+		for (let i = 0; i < 300; i++) {
+			const nt = 405 + (i + 0.5) / 10;
+			const { load, legacy } = pressure(r, nt);
+			if (last) assert.ok(Math.abs(load / last - 1) < 0.01);
+			last = load;
+			total += load;
+			original += legacy;
+		}
+		assert.ok(Math.abs(total / original - 1) < 0.002, mode + ' ' + n);
+		for (const nt of [404, 435, 450, 480]) {
+			const { load, legacy } = pressure(r, nt);
+			assert.ok(Math.abs(load - legacy) < 1e-6);
+		}
+	}
+
+	const r = setup(4, mode);
+	const loads = [];
+	for (let i = 0; i <= 45; i++) {
+		const nt = 405 + i * r.tscale;
+		if (r.heroes.size === 4 && nt >= 420.9) {
+			r.time = 420.9 / r.tscale;
+			assert.equal(r.beginLateJoin(5, 'P5', 'alchemist'), null);
+			assert.equal(r.heroes.size, 5);
+		}
+		const { load, legacy } = pressure(r, nt);
+		if (nt >= 420.9 + 20 * r.tscale) assert.ok(Math.abs(load - legacy) < 1e-6);
+		if (i) assert.ok(Math.abs(load / loads.at(-1) - 1) < 0.12, mode + ' at ' + nt);
+		loads.push(load);
+	}
+	console.log(mode, '4→5 peak increase per second', Math.max(...loads.slice(1).map((x, i) => x / loads[i] - 1)));
+	const capped = setup(5, mode);
+	capped.time = 420 / capped.tscale;
+	const hs = [...capped.heroes.values()];
+	for (let i = 0; i < MAX_ENEMIES; i++) capped.spawnEnemy('skel', hs, 1);
+	capped.spawn(2, hs);
+	assert.equal(capped.spawnAcc, 0);
+	assert.equal(capped.enemies.length, MAX_ENEMIES);
+	capped.enemies.length = 0;
+	capped.spawn(0.01, hs);
+	assert.equal(capped.enemies.length, 0);
+}

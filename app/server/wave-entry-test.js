@@ -1,0 +1,108 @@
+// #660 K2–K3: isolate late arrivals from the scheduled wave change.
+import assert from 'node:assert/strict';
+import { Room } from './game.js';
+import { enemyHpScale, spawnRateScale } from '../public/shared/content.js';
+
+const close = (x, y, label) => assert.ok(Math.abs(x - y) < 1e-7, `${label}: ${x} vs ${y}`);
+const alive = room => [...room.heroes.values()].filter(h => h.st === 0);
+
+function setup(mode) {
+	const room = new Room('LATE', () => {});
+	room.setMode(mode);
+	for (const [i, id] of ['knight', 'witch', 'herald', 'stormcaller'].entries()) room.addPlayer(i + 1, 'P' + i, id);
+	room.start();
+	room.bossAt = [];
+	room.spawnSpecials = room.updateOutposts = () => {};
+	room.time = 300 / room.tscale; // No other HP or wave step during the next 30 real seconds.
+	for (const h of alive(room)) h.level = 5;
+	const enemy = room.spawnEnemy('skel', alive(room), enemyHpScale(room.nt, 4));
+	enemy.hp *= 0.4;
+	const max = enemy.maxHp;
+	return { room, enemy, max };
+}
+
+function draft(room, pid) {
+	assert.equal(room.beginLateJoin(pid, 'P' + pid, pid === 5 ? 'alchemist' : 'smith'), null);
+	assert.ok(room.lateDrafts.has(pid));
+	return () => {
+		for (let i = 0; i < 2 && room.lateDrafts.has(pid); i++) {
+			room.onSkip(pid, { offerEpoch: room.lateDrafts.get(pid).offerEpoch });
+		}
+		assert.ok(room.heroes.has(pid));
+	};
+}
+
+// Sample a real ordinary spawn, removing only the probe. Normalize out type and the clock's early HP multiplier.
+function sample(room) {
+	const count = room.enemies.length;
+	room.spawnAcc = 1;
+	room.spawn(0.01, alive(room));
+	assert.equal(room.enemies.length, count + 1);
+	const e = room.enemies.pop();
+	const hp = e.maxHp / (e.def.hp * room.modeHp * room.crowdHp * enemyHpScale(room.nt, 4));
+	const rate = room.spawnAcc / (0.01 * room.currentWave().rate);
+	return { hp, rate };
+}
+
+function steady(room, enemy, max, players) {
+	const { hp, rate } = sample(room);
+	const expected = enemyHpScale(room.nt, players) / enemyHpScale(room.nt, 4);
+	close(hp, expected, 'fresh enemy');
+	close(enemy.maxHp / max, expected, 'existing enemy');
+	close(enemy.hp / enemy.maxHp, 0.4, 'wound');
+	close(rate, spawnRateScale(players), 'spawn rate');
+}
+
+for (const mode of ['night', 'lunch']) {
+	{
+		const { room, enemy, max } = setup(mode);
+		const admit = draft(room, 5);
+		room.time += 3;
+		steady(room, enemy, max, 4);
+		admit();
+		close(enemy.maxHp, max, 'arrival must not instantly increase HP');
+		steady(room, enemy, max, 4);
+		let last = { hp: 1, rate: spawnRateScale(4) };
+		for (let second = 1; second <= 20; second++) {
+			room.time++;
+			const now = sample(room);
+			assert.ok(now.hp > last.hp && now.rate > last.rate, 'HP and frequency ramp throughout the window');
+			close(enemy.maxHp / max, now.hp, 'existing and new enemies follow the same ramp');
+			close(enemy.hp / enemy.maxHp, 0.4, 'rescaling preserves wounds');
+			if (second === 8) {
+				draft(room, 6)();
+				close(enemy.maxHp / max, now.hp, 'second arrival must continue from current HP');
+				const joined = sample(room);
+				close(joined.hp, now.hp, 'second arrival keeps fresh HP continuous');
+				close(joined.rate, now.rate, 'second arrival keeps spawn rate continuous');
+			}
+			last = now;
+		}
+		room.time += 8;
+		steady(room, enemy, max, 6);
+		room.removePlayer(6);
+		steady(room, enemy, max, 5);
+	}
+	for (const leave of [true, false]) {
+		const { room, enemy, max } = setup(mode);
+		draft(room, 5)();
+		room.time += 9;
+		const mid = sample(room);
+		assert.ok(mid.hp > 1 && mid.hp < enemyHpScale(room.nt, 5) / enemyHpScale(room.nt, 4));
+		room.setOffline(5, true);
+		room.setOffline(5, false);
+		close(sample(room).hp, mid.hp, 'reconnect must not restart ramp');
+		if (leave) {
+			room.removePlayer(5);
+			steady(room, enemy, max, 4);
+		}
+		room.time += 11;
+		if (leave) steady(room, enemy, max, 4);
+		else {
+			// A reconnected hero is still down, so only check HP here.
+			close(enemyHpScale(room.nt, 5) / enemyHpScale(room.nt, 4), sample(room).hp, 'original deadline');
+			close(enemy.hp / enemy.maxHp, 0.4, 'reconnect preserves wounds');
+		}
+	}
+	console.log(mode, 'late arrivals, exit and reconnect: OK');
+}

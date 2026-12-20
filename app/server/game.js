@@ -81,6 +81,9 @@ const RELIC_PICK_R = 40; // #151 wave 2: a hero picks up a dropped item within t
 // before the finale; the catch-up hero is two levels below the group average and drafts those levels first.
 const LATE_JOIN_WINDOW = 2 / 3;
 const LATE_JOIN_LEVEL_GAP = 2;
+const ENTRY_SECONDS = 20;
+const WAVE_CHANGE = 420, WAVE_BLEND = 15; // night seconds on either side of the change
+const nextWaveIndex = WAVES.findIndex(w => w.at === WAVE_CHANGE);
 const LATE_JOIN_SPAWN_R = 60;
 const STREAK_WINDOW = 10; // v23: seconds of the kill streak on the results card
 const SLOW_HOLD = 0.1; // seconds a puddle slow lingers after the last check
@@ -589,6 +592,15 @@ export class Room {
 		this.crowdHp = own ? crowdMul(this.mode, 'hp', to) : 1;
 		this.crowdDmg = own ? crowdMul(this.mode, 'dmg', to) : 1;
 		const hpK = (enemyHpScale(nt, to) / enemyHpScale(nt, from)) * (hpNew / hpOld);
+		// #660: only a new arena slot starts a ramp. Drafts and reconnects never pass here.
+		// Each slot has its own deadline; leaving drops the last step, even mid-ramp.
+		const previousEntry = this.entryHp;
+		if (own) {
+			if (to > from) this.arrivals.push(this.time);
+			else this.arrivals.pop();
+			this.entryScale(to);
+		}
+		const ordinaryK = hpK * crowdHpK * this.entryHp / previousEntry;
 		const bossK = (bossHpScale(nt, to) / bossHpScale(nt, from)) * (hpNew / hpOld);
 		const dmgK = (enemyDmgScale(nt, to) / enemyDmgScale(nt, from)) * (dmgNew / dmgOld);
 		const cohortNt = this.outposts?.creationNt ?? nt;
@@ -612,12 +624,12 @@ export class Room {
 				continue;
 			}
 			// The finale Lord also follows his own per-group multiplier; the arena keeps its size.
-			const k = e.outpost ? guardHpK : e.caravan ? caravanHpK : e.finLord ? bossK * (finaleHpMul(this.mode, to) / finaleHpMul(this.mode, from))
-				: e.powerSized ? ((to + 1) / (from + 1)) : e.boss ? bossK : hpK;
-			const ck = e.boss ? 1 : crowdHpK, cdk = e.boss ? 1 : crowdDmgK;
-			e.hp *= k * ck;
-			e.maxHp *= k * ck;
-			if (e.barMax) e.barMax *= k * ck;
+			const k = e.outpost ? guardHpK * crowdHpK : e.caravan ? caravanHpK * crowdHpK : e.finLord ? bossK * (finaleHpMul(this.mode, to) / finaleHpMul(this.mode, from))
+				: e.powerSized ? ((to + 1) / (from + 1)) : e.boss ? bossK : ordinaryK;
+			const cdk = e.boss ? 1 : crowdDmgK;
+			e.hp *= k;
+			e.maxHp *= k;
+			if (e.barMax) e.barMax *= k;
 			e.dmg *= (e.outpost ? guardDmgK : e.caravan ? caravanDmgK : dmgK) * cdk;
 			e.dmgMul *= (e.outpost ? guardDmgK : e.caravan ? caravanDmgK : dmgK) * cdk;
 		}
@@ -1051,6 +1063,9 @@ export class Room {
 		this.timers = [];
 		this.synergy = 0;
 		this.spawnAcc = 0;
+		this.arrivals = [];
+		this.entryHp = 1;
+		this.pendingPlayers = 0;
 		this.fx = [];
 		this.pendingFan = null;
 		this.hitFx = 0;
@@ -2835,11 +2850,11 @@ export class Room {
 		return [p.x + Math.cos(a) * d, p.y + Math.sin(a) * d];
 	}
 
-	spawnEnemy(type, alive, hpMul, position = null) {
+	spawnEnemy(type, alive, hpMul, position = null, { guard = false } = {}) {
 		const E = ENEMIES[type];
 		const [x, y] = position ?? this.randomRingPos(alive);
 		// #206: CROWD multipliers press the ordinary horde only, never a boss (regular ones or the Lord).
-		const crowdHp = E.boss ? 1 : this.crowdHp, dmgMul = enemyDmgScale(this.nt, this.heroes.size) * this.modeDmg * this.finDmg * (E.boss ? 1 : this.crowdDmg);
+		const crowdHp = E.boss ? 1 : this.crowdHp * (guard ? 1 : this.entryHp), dmgMul = enemyDmgScale(this.nt, this.heroes.size) * this.modeDmg * this.finDmg * (E.boss ? 1 : this.crowdDmg);
 		const hp = E.hp * hpMul * this.modeHp * crowdHp * (this.daily?.mods.enemyHp ?? 1);
 		const e = {
 			id: this.nextId++, type: TYPE_INDEX[type], def: E, x, y, hp, maxHp: hp,
@@ -2866,12 +2881,53 @@ export class Room {
 		return n;
 	}
 
+	// Fractional party size for ordinary HP and spawn frequency only. Interpolate
+	// the two real HP curves (their mode multipliers are indexed by integer size).
+	entryScale(n) {
+		while (this.arrivals.length && this.time - this.arrivals[0] >= ENTRY_SECONDS) this.arrivals.shift();
+		this.pendingPlayers = this.arrivals.reduce((sum, at) => sum + 1 - (this.time - at) / ENTRY_SECONDS, 0);
+		this.entryHp = 1;
+		if (!this.arrivals.length) return;
+		const size = Math.max(1, n - this.pendingPlayers);
+		const lo = Math.floor(size);
+		const hp = count => enemyHpScale(this.nt, count) * modeHpMul(this.mode, count) * crowdMul(this.mode, 'hp', count);
+		this.entryHp = (hp(lo) * (1 - (size - lo)) + hp(lo + 1) * (size - lo)) / hp(n);
+	}
+
+	// Mix two spawn streams, not two equally likely rosters. A monster uses
+	// the HP curve of its own stream, so the 30s window keeps its HP budget.
+	wavePressure() {
+		const t = this.nt, n = this.heroes.size;
+		const progress = (t - WAVE_CHANGE + WAVE_BLEND) / (2 * WAVE_BLEND);
+		if (progress <= 0 || progress >= 1) {
+			const wave = this.currentWave();
+			return { wave, rate: wave.rate, hp: enemyHpScale(t, n), share: 0 };
+		}
+		const wave = WAVES[nextWaveIndex - 1], next = WAVES[nextWaveIndex];
+		const rate = wave.rate * (1 - progress) + next.rate * progress;
+		return {
+			wave, next, rate, share: next.rate * progress / rate,
+			hp: enemyHpScale(Math.min(t, WAVE_CHANGE - 0.001), n),
+			nextHp: enemyHpScale(Math.max(t, WAVE_CHANGE), n),
+		};
+	}
+
 	spawn(dt, alive) {
+		if (this.arrivals.length) {
+			const previous = this.entryHp;
+			this.entryScale(this.heroes.size);
+			const k = this.entryHp / previous;
+			for (const e of this.enemies) {
+				if (e.dead || e.boss || e.outpost || e.caravan) continue;
+				e.hp *= k;
+				e.maxHp *= k;
+			}
+		}
 		this.trackBossNear(dt, alive);
 		this.updateOutposts(alive);
 		const n = this.heroes.size;
 		// v19: downed (and dropped) players do not thin the spawn for the rest, but one lying ally cuts it by one at most.
-		const spawnN = Math.max(alive.length, n - 1);
+		const spawnN = Math.max(1, Math.max(alive.length, n - 1) - this.pendingPlayers);
 		while (this.bossIdx < this.bossAt.length && this.time >= this.bossAt[this.bossIdx]) {
 			const slot = this.bossIdx;
 			const type = slot < BOSS_SCHEDULE.length ? this.bossPlan[slot % this.bossPlan.length] : FINAL_BOSS.type;
@@ -2881,12 +2937,11 @@ export class Room {
 		}
 		if (this.fin) return; // v21: from the prelude on the horde comes only as the finale's packs
 		this.spawnSpecials(alive);
-		const wave = this.currentWave();
+		const stream = this.wavePressure();
 		const pk = this.peak;
 		const peakMul = pk?.spawnMul ? 1 + (pk.spawnMul - 1) * Math.min(1, pk.ramp ? (this.time - pk.at) / pk.ramp : 1) : 1;
-		this.spawnAcc += wave.rate * spawnRateScale(spawnN) * peakMul * dt * (this.daily?.mods.enemyRate ?? 1);
+		this.spawnAcc += stream.rate * spawnRateScale(spawnN) * peakMul * dt * (this.daily?.mods.enemyRate ?? 1);
 		if (this.spawnAcc < 1) return;
-		const hpMul = enemyHpScale(this.nt, n);
 		const cap = MAX_ENEMIES + (this.peak?.capAdd ?? 0);
 		let count = this.ordinaryEnemyCount();
 		while (this.spawnAcc >= 1) {
@@ -2895,7 +2950,8 @@ export class Room {
 				this.spawnAcc = 0;
 				break;
 			}
-			const enemy = this.spawnEnemy(this.waveType(wave), alive, hpMul);
+			const useNext = stream.next && Math.random() < stream.share;
+			const enemy = this.spawnEnemy(this.waveType(useNext ? stream.next : stream.wave), alive, useNext ? stream.nextHp : stream.hp);
 			tagSwarmEnemy(this, enemy);
 			count++;
 		}

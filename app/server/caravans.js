@@ -52,7 +52,7 @@ export function updateCaravan(room, alive, dt) {
 			const a = i * Math.PI * 2 / c.total, r = 230 + (i % 3) * 35;
 			const type = i < brutes ? 'brute' : i < brutes + shields ? 'shield' : i < brutes + shields + ranged ? 'spitter' : 'skel';
 			const e = room.spawnEnemy(type, alive, enemyHpScale(c.creationNt, n) * CARAVAN.hp,
-				[c.x + Math.cos(a) * r, c.y + Math.sin(a) * r]);
+				[c.x + Math.cos(a) * r, c.y + Math.sin(a) * r], { guard: true });
 			Object.assign(e, { caravan: c, guardReadyAt: room.time + CARAVAN.preparation });
 			e.dmg *= CARAVAN.damage; e.dmgMul *= CARAVAN.damage;
 			room.fx.push(['warn', Math.round(e.x), Math.round(e.y), e.r + 14, CARAVAN.preparation]);
