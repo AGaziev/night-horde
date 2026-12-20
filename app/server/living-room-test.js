@@ -118,3 +118,38 @@ deep.resync(1);
 assert.equal(restored.build.power,12);
 assert(geometry(holder.hero,restored.build).damage>old);
 console.log('PASS 704 cards, reconnect and every next copy remains available');
+
+{
+	const r = new Room('BELL', () => {});
+	r.setRuleset('living');
+	r.addPlayer(1, 'Bell', 'herald');
+	r.addPlayer(2, 'Ally', 'ranger');
+	assert.ok(r.start());
+	const [a, b] = r.heroes.values();
+	b.x = a.x;
+	b.y = a.y;
+	b.build.bloodshield = 1;
+	function ring() {
+		a.verb.bell = 40;
+		a.dash = { x: 1, y: 0 };
+		r.onDashStart(a);
+		assert.equal(a.verb.bell, 0);
+	}
+	ring();
+	assert.equal(b.guard, 4);
+	assert.equal(b.verbHasteT, 4);
+	assert.equal(a.support.healing, 0);
+	b.hp -= 1;
+	ring();
+	assert.equal(b.hp, b.maxHp);
+	assert.equal(b.guard, 7);
+	assert.equal(a.support.healing, 1);
+	assert.equal(a.verb.stats.healed, 1);
+	b.offline = true;
+	b.hp -= 2;
+	ring();
+	assert.equal(r.healSupport(a, b, 4), 0);
+	assert.equal(b.hp, b.maxHp - 2);
+	assert.equal(b.guard, 7);
+	assert.equal(a.support.healing, 1);
+}
