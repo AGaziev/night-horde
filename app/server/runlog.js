@@ -56,6 +56,7 @@ const SRC_NAMES = {
 	perk_stormcaller: 'Разряд', perk_alchemist: 'Осадок', perk_spearmaiden: 'Прокол',
 	burn: 'Поджог', ember: 'Уголёк', blast: 'Взрывы', cracker: 'Хлопушки', star: 'Падающая звезда', other: 'Прочее' };
 const SPECIAL_IDS = Object.keys(SPECIALS);
+const hunts = Object.fromEntries(HUNTS.map(hunt => [hunt.id, hunt]));
 const PASSIVE_OR_WEAPON = (id) => weaponDef(id)?.name ?? PASSIVES[id]?.name ?? id;
 export const srcName = (id) => SRC_NAMES[id] ?? (id.startsWith('r_') && REACTIONS[id.slice(2)] ? `Реакция «${REACTIONS[id.slice(2)].name}»` : null) ?? weaponDef(id)?.name ?? id;
 const livingSources = new Map(Object.entries(arsenal).map(([hero, [name]]) => [HEROES[hero].weapon, name]));
@@ -64,12 +65,12 @@ export const enemyName = (key) => {
 	const [type, how] = key.split(':');
 	if (type === 'horde') return hordeHitName(how); // #155: the director's weapon, not a bare «horde»
 	if (type === 'event') return EVENTS[EVENT_INDEX[how]]?.name ?? how;
-	const base = type === 'outpost' ? 'Охрана аванпоста' : type === 'caravan' ? 'Охрана каравана' : type === 'elite' ? 'Элита' : ENEMIES[type]?.name ?? WANDERERS[type]?.name ?? type;
+	const base = type === 'outpost' ? 'Охрана аванпоста' : type === 'caravan' ? 'Охрана каравана' : type === 'elite' ? 'Элита' : ENEMIES[type]?.name ?? WANDERERS[type]?.name ?? hunts[type]?.name ?? type;
 	return how === 'shot' ? `${base} (выстрел)` : how === 'blast' ? `${base} (взрыв)` : how === 'dash' ? `${base} (рывок)` : how === 'wave' ? `${base} (волна)` : base;
 };
 const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 export const newRunId = () => Array.from(crypto.randomBytes(6), (b) => ID_CHARS[b % ID_CHARS.length]).join('');
-export const enemyKey = (e) => e.def?.id ?? ENEMY_TYPES[e.type] ?? 'enemy';
+export const enemyKey = (e) => e.champion?.id ?? e.def?.id ?? ENEMY_TYPES[e.type] ?? 'enemy';
 // Card rarity counters per player: offered on screen and taken, index = rarity.
 const newRar = () => ({ seen: [0, 0, 0, 0], took: [0, 0, 0, 0] });
 // v21 finale: what hit a player during the fight with the Lord — his wave, shots, charge, darkness (#42), touch, or anything
@@ -734,7 +735,7 @@ function resultsCard(log, heroes, telemetry) {
 		fogXp: Math.round(log.fogXp ?? 0),
 		xp: log.xp ? [log.xp.hot, log.xp.cool, log.xp.left] : null,
 		events: (log.events ?? []).map((e) => {
-			const D = EVENTS[EVENT_INDEX[e.id]] ?? HUNTS.find(hunt => hunt.id === e.id);
+			const D = EVENTS[EVENT_INDEX[e.id]] ?? hunts[e.id];
 			return [D?.name ?? e.id, e.at, D?.done?.[e.res] ?? '', (D?.done?.length ?? 0) < 2 ? null : e.res === 1];
 		}),
 	};
@@ -806,7 +807,7 @@ export function summarize(log) {
 	}
 	if (log.events?.length) {
 		out.push('События: ' + log.events.map((e) => {
-			const D = EVENTS[EVENT_INDEX[e.id]] ?? HUNTS.find(hunt => hunt.id === e.id);
+			const D = EVENTS[EVENT_INDEX[e.id]] ?? hunts[e.id];
 			const det = [
 				e.id === 'star' && e.hit !== undefined ? `задело врагов ${e.hit}, игроков ${e.hurt}` : '',
 				e.id === 'fog' ? `убито в тумане ${e.kills}` : '',

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { Room } from './game.js';
+import { enemyKey, enemyName } from './runlog.js';
 import { EVENTS, ST, xpForNext } from '../public/shared/content.js';
 import { registerHooks } from 'node:module';
 
@@ -117,6 +118,9 @@ for (const id of ['furnace', 'loom', 'swarmkeeper']) {
 		room.moveEnemies(1 / 30, alive);
 	}
 	const e = room.events.active.champion;
+	const name = room.events.active.log.name;
+	assert.equal(enemyName(enemyKey(e)), name, 'contact credited to the named mini-boss');
+	for (const strike of [...room.blasts, ...room.hostile]) assert(enemyName(strike.from).startsWith(name));
 	if (id === 'furnace') assert.equal(room.blasts.length, 3);
 	if (id === 'loom') assert.equal(room.hostile.filter(s => s.shooter === e).length, 8);
 	if (id === 'swarmkeeper') assert.equal(room.enemies.length, 5);

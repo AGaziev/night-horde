@@ -61,7 +61,7 @@ export class LivingEncounters extends Events {
 		}
 		// No boss group or elite affix: neither reward table is consumed.
 		const e = r.spawnEnemy(hunt.unit, alive, enemyHpScale(r.nt, r.heroes.size), pos);
-		e.champion = true;
+		e.champion = hunt;
 		e.r *= ELITE_R_MUL;
 		e.hp = e.maxHp *= 6;
 		this.cur.champion = e;
@@ -121,7 +121,7 @@ export function wandererCast(room, e, target, distance, dt, alive) {
 			const a = Math.atan2(target.y - e.y, target.x - e.x);
 			for (let i = 0; i < (e.champion ? 3 : 2); i++) {
 				room.addBlast(target.x + Math.cos(a) * 96 * i, target.y + Math.sin(a) * 96 * i,
-					45, 10 * e.dmgMul, 0, null, 9, WARN_MIN + .25 * i, undefined, 'cinder:blast');
+					45, 10 * e.dmgMul, 0, null, 9, WARN_MIN + .25 * i, undefined, (e.champion?.id ?? e.def.id) + ':blast');
 			}
 			break;
 		}
