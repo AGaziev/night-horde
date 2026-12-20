@@ -10,6 +10,8 @@
 // without maps ignores MAP and runs on its only (open) field.
 // Prints {N, pick, logs:[...], completion:[...]}; every log must come from an actual terminal Room.finish.
 import { queueOffer, drainOffers, runToTerminal } from './sim-runner.mjs';
+const livingDodge = process.env.RULESET === 'living' && process.env.LIVING_DASH !== '0'
+	? await import('./living-dodge.mjs') : null;
 const APP = process.env.APP ?? new URL('../app/', import.meta.url).pathname;
 const { Room } = await import(APP + '/server/game.js');
 const { TICK_HZ, MODES, EVOS, EVO_BY_WEAPON, FINALE, HERO_VERBS } = await import(APP + '/public/shared/content.js');
@@ -255,7 +257,8 @@ function runOnce(k) {
 	const directions=new Map();
 	const plan = new Map();
 	const danceState = new Map(); // per run: the dancer's clock is the room's
-	return runToTerminal(r, { k, seconds: SECS, tickHz: TICK_HZ }, (i) => {
+	const dodges = { crowd:0, blast:0, shot:0, lord:0 };
+	const result = runToTerminal(r, { k, seconds: SECS, tickHz: TICK_HZ }, (i) => {
 		for (const h of r.heroes.values()) {
 			if (h.st !== 0) continue;
 			const reacting = !human || i % REACT === h.pid % REACT || !plan.has(h.pid);
@@ -367,6 +370,13 @@ function runOnce(k) {
 			const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
 			r.handle(h.pid, { t: 'pos', ...fire, epoch: h.moveEpoch ?? 0, x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
 		}
+		// Read hazards with the same reaction delay as steering. Keep sending
+		// the independent aim and let the next tick use the server's new epoch.
+		if (livingDodge) for (const h of r.heroes.values()) {
+			if (human && i % REACT !== h.pid % REACT) continue;
+			const reason = livingDodge.tryLivingDash(r,h,plan.get(h.pid),human);
+			if (reason) dodges[reason]++;
+		}
 		// #151: the active item. Smart uses it the moment the situation calls for it; human looks every 0.5 s, wants a
 		// bigger crowd and skips every third chance. A code variant without items has no relicReady: nothing happens.
 		for (const h of r.heroes.values()) {
@@ -440,6 +450,8 @@ function runOnce(k) {
 		} else r.tick(dt);
 		drainOffers(r, pending, choose, chooseBan);
 	});
+	if (r.isLiving) result.completion.dodges = dodges;
+	return result;
 }
 
 const logs = [], completion = [];
