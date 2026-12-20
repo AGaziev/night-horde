@@ -247,7 +247,7 @@ export class RunLog {
 		if (act === 'pick' && card?.kind === 'ovr') p.ovr.took.push([r1(room.time), cid(card)]);
 		if (act === 'ban' && card) p.bans.push([r1(room.time), cid(card)]);
 		for (const c of offer ?? []) if (c.rar !== undefined) p.rar.seen[c.rar]++;
-		if (card?.rar !== undefined) p.rar.took[card.rar]++;
+		if (card?.rar !== undefined && (!room.isLiving || act === 'pick')) p.rar.took[card.rar]++;
 		const newW = (offer ?? []).some((c) => c.kind === 'weapon' && (c.from ?? c.level - 1) === 0);
 		if (newW && act !== 'reroll' && !(card?.kind === 'weapon' && (card.from ?? card.level - 1) === 0)) {
 			p.declinedW++;

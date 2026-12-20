@@ -183,7 +183,7 @@ export class Events {
 					if (h) this.openCursed(ev, h, alive);
 					else if (t >= ev.end) this.finish(0);
 				} else if (t >= ev.end) {
-					const ok = alive.filter((h) => !ev.downed.has(h.pid));
+					const ok = alive.filter((h) => !ev.downed.has(h.pid) && (!ev.contenders || ev.contenders.has(h)));
 					for (const h of ok) room.grantOffer(h, true, EPIC);
 					if (ok.length) room.fx.push(['open', -1, Math.round(ev.x), Math.round(ev.y)]);
 					ev.log.rewarded = ok.length;
@@ -255,6 +255,7 @@ export class Events {
 		ev.phase = 1;
 		ev.end = room.time + CURSED.hold;
 		ev.downed = new Set();
+		if (room.isLiving) ev.contenders = new Set(alive);
 		[ev.x, ev.y] = [h.x, h.y];
 		ev.r = CURSED.ring;
 		const wave = room.currentWave();
@@ -304,7 +305,8 @@ export class Events {
 		const room = this.room;
 		for (const o of room.heroes.values()) {
 			room.addXp(o, xpForNext(o.level, room.heroes.size) * STAR_SHARD.lvlFrac);
-			if (o.st === 0) o.hp = Math.min(o.maxHp, o.hp + STAR_SHARD.heal);
+			if (room.isLiving) room.healLiving(o,STAR_SHARD.heal);
+			else if (o.st === 0) o.hp = Math.min(o.maxHp, o.hp + STAR_SHARD.heal);
 		}
 	}
 
