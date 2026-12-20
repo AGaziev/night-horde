@@ -131,7 +131,7 @@ export function livingStrike(room, lord, kind, alive) {
 		const inside = h => rows.some(row => overlaps(h, row));
 		const last = i === attack.times.length - 1;
 		// At most one hit and one dodge opportunity per player across the whole pattern.
-		room.waltzHit(room.time + warn, kind, 'boss:zone', attack.pct, exposed.filter(inside), inside,
+		room.waltzHit(room.time + warn, kind, 'boss:'+kind, attack.pct, exposed.filter(inside), inside,
 			last ? () => room.waltzBeat(lord, kind) : null, { spent, onHit: h => spent.add(h) });
 		exposed = exposed.filter(h => !inside(h));
 	}

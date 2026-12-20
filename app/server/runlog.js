@@ -61,11 +61,17 @@ const PASSIVE_OR_WEAPON = (id) => weaponDef(id)?.name ?? PASSIVES[id]?.name ?? i
 export const srcName = (id) => SRC_NAMES[id] ?? (id.startsWith('r_') && REACTIONS[id.slice(2)] ? `Реакция «${REACTIONS[id.slice(2)].name}»` : null) ?? weaponDef(id)?.name ?? id;
 const livingSources = new Map(Object.entries(arsenal).map(([hero, [name]]) => [HEROES[hero].weapon, name]));
 const sourceTitle = (id, living) => living && livingSources.has(id) ? livingSources.get(id) : srcName(id);
+const livingStrikes = {
+	crosscut:'перекрестие', comet:'комета', shears:'ножницы', undertow:'сходящиеся кольца', trident:'трезубец',
+	eclipse:'затмение', clock:'часовая стрелка', hammer:'молот', crown:'корона', guillotine:'гильотина',
+};
+const livingSourcesByHit = Object.fromEntries(Object.keys(livingStrikes).map(id => ['boss:'+id,id]));
 export const enemyName = (key) => {
 	const [type, how] = key.split(':');
 	if (type === 'horde') return hordeHitName(how); // #155: the director's weapon, not a bare «horde»
 	if (type === 'event') return EVENTS[EVENT_INDEX[how]]?.name ?? how;
 	const base = type === 'outpost' ? 'Охрана аванпоста' : type === 'caravan' ? 'Охрана каравана' : type === 'elite' ? 'Элита' : ENEMIES[type]?.name ?? WANDERERS[type]?.name ?? hunts[type]?.name ?? type;
+	if (livingSourcesByHit[key]) return base+' ('+livingStrikes[how]+')';
 	return how === 'shot' ? `${base} (выстрел)` : how === 'blast' ? `${base} (взрыв)` : how === 'dash' ? `${base} (рывок)` : how === 'wave' ? `${base} (волна)` : base;
 };
 const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
@@ -77,17 +83,17 @@ const newRar = () => ({ seen: [0, 0, 0, 0], took: [0, 0, 0, 0] });
 // else on the field ('adds': the packs before v43, now only leftovers such as a late puddle).
 const FIN_CLOSE = 250, FIN_WALL = 40;
 // #208 «Полночный вальс»: ebb, flood, bow, shot (fan and whirl), pincer, dark (its pool), dash (three steps), slap, night.
-const FIN_SRC = { 'boss:wave': 'wave', 'boss:shot': 'shot', 'boss:dash': 'dash', 'boss:zone': 'zone', 'boss:guards': 'guards', 'boss:ebb': 'ebb', 'boss:flood': 'flood',
+const FIN_SRC = { ...livingSourcesByHit, 'boss:wave': 'wave', 'boss:shot': 'shot', 'boss:dash': 'dash', 'boss:zone': 'zone', 'boss:guards': 'guards', 'boss:ebb': 'ebb', 'boss:flood': 'flood',
 	'boss:bow': 'bow', 'boss:whirl:shot': 'shot', 'boss:pincer': 'pincer', 'boss:dark': 'dark', 'boss:slap': 'slap', 'boss:night': 'night',
 	'boss:trap': 'trap', 'boss:chain': 'chain', 'boss:mark': 'mark', boss: 'contact' };
 const finSrc = (from) => FIN_SRC[from] ?? 'adds';
 // #208: which strike of the waltz a hit came from (the needles of «Веер» and «Вихрь» apart), for `finale.hit`.
-const FIN_HIT = { 'boss:guards': 'guards', 'boss:ebb': 'ebb', 'boss:flood': 'flood', 'boss:bow': 'bow', 'boss:shot': 'fan', 'boss:whirl:shot': 'whirl', 'boss:pincer': 'pincer',
+const FIN_HIT = { ...livingSourcesByHit, 'boss:guards': 'guards', 'boss:ebb': 'ebb', 'boss:flood': 'flood', 'boss:bow': 'bow', 'boss:shot': 'fan', 'boss:whirl:shot': 'whirl', 'boss:pincer': 'pincer',
 	'boss:dark': 'dark', 'boss:dash': 'steps', 'boss:slap': 'slap', 'boss:night': 'midnight', 'boss:trap': 'trap', 'boss:chain': 'chain', 'boss:mark': 'mark' };
 const finTaken = () => ({ wave: 0, shot: 0, dash: 0, zone: 0, guards: 0, ebb: 0, flood: 0, bow: 0, pincer: 0, dark: 0, slap: 0, night: 0, trap: 0, chain: 0, mark: 0, contact: 0, adds: 0 });
-const FIN_TAKEN = { wave: 'волна', shot: 'иглы', dash: 'рывок', zone: 'тьма', guards: 'створ', ebb: 'отлив', flood: 'прилив', bow: 'поклон', pincer: 'клещи',
+const FIN_TAKEN = { ...livingStrikes, wave: 'волна', shot: 'иглы', dash: 'рывок', zone: 'тьма', guards: 'створ', ebb: 'отлив', flood: 'прилив', bow: 'поклон', pincer: 'клещи',
 	dark: 'остаток тьмы', slap: 'отмашка', night: 'полночь', trap: 'капкан', chain: 'цепь', mark: 'метка', contact: 'касание', adds: 'прочее' };
-const FIN_ATK = { wave: 'волна', ring: 'иглы', charge: 'рывок', zone: 'тьма', guards: 'створ', ebb: 'отлив', flood: 'прилив', bow: 'поклон', fan: 'веер',
+const FIN_ATK = { ...livingStrikes, wave: 'волна', ring: 'иглы', charge: 'рывок', zone: 'тьма', guards: 'створ', ebb: 'отлив', flood: 'прилив', bow: 'поклон', fan: 'веер',
 	whirl: 'вихрь', pincer: 'клещи', steps: 'три шага', slap: 'отмашка', midnight: 'полночь', trap: 'капкан', chain: 'цепь', mark: 'метка', double: 'двойник' };
 const round = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v)]));
 
@@ -297,7 +303,8 @@ export class RunLog {
 			p.minHpT = room.time;
 		}
 		if (this.fin?.lord) {
-			this.fin.taken[finSrc(from)] += amount;
+			const source = finSrc(from);
+			this.fin.taken[source] = (this.fin.taken[source] ?? 0) + amount;
 			// #208: a hit counts only when it took hp — after armour, shields, the totem and the cloak (hurt() is not
 			// called for a blocked one).
 			if (amount > 0 && FIN_HIT[from]) this.fin.hit[FIN_HIT[from]] = (this.fin.hit[FIN_HIT[from]] ?? 0) + 1;
@@ -467,7 +474,8 @@ export class RunLog {
 		const kind = from.split(':')[0];
 		if (this.fin?.lord) {
 			this.fin.downs[h.name] = (this.fin.downs[h.name] ?? 0) + 1;
-			this.fin.downsBy[from === 'offline' ? 'offline' : finSrc(from)]++;
+			const source = from === 'offline' ? 'offline' : finSrc(from);
+			this.fin.downsBy[source] = (this.fin.downsBy[source] ?? 0) + 1;
 			const ph = room.fin?.phase;
 			if (ph >= 1 && ph <= 3) this.fin.downsPh[ph - 1]++;
 		}

@@ -105,6 +105,9 @@ for (const [kind, [shapeNames, x, y]] of Object.entries(patterns)) {
 	room.updateWaltz(dt);
 	assert.equal(still.hp, after, 'no stacking on overlapping shapes');
 	assert.equal(dodge.hp, dodge.maxHp, kind);
+	assert.equal(room.runLog.fin.hit[kind],7,kind);
+	assert(room.runLog.fin.taken[kind]>0);
+	assert.equal(room.runLog.fin.taken.zone,0);
 	assert.equal(dodge.dawnN, 1, 'one mark for a clean dodge');
 	assert.equal(lord.bs, 'open');
 	assert.deepEqual(room.finTeleNow(), []);
