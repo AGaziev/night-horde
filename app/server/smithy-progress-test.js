@@ -1,0 +1,244 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Hub, Room } from './game.js';
+import { HEROES, MAX_LEVEL, TICK_HZ, xpForNext, ALTAR_DEALS } from '../public/shared/content.js';
+import { claimCaravan } from './caravans.js';
+
+const dt = 1 / TICK_HZ;
+function party(heroes = ['knight'], mode = 'lunch', smithy = true) {
+	const inbox = [];
+	const r = new Room('FIRE', (pid, msg) => {
+		if (msg.t !== 's') inbox.push({ pid, ...structuredClone(msg) });
+	}, { smithy });
+	r.setMode(mode);
+	heroes.forEach((hero, i) => r.addPlayer(i + 1, hero, hero, null, String(i + 1)));
+	assert.equal(r.start(), true);
+	const last = (pid = 1) => inbox.findLast(m => m.pid === pid && m.t === 'smithy');
+	// Test the real clock, offer and reward paths without random kills or boss interference.
+	r.spawn = () => {};
+	r.events.next = r.nextEliteT = r.nextInvasionT = Infinity;
+	r.peaks = [];
+	r.bossAt = [];
+	const at = time => { r.time = time - dt; r.tick(dt); };
+	return { r, inbox, h: r.heroes.get(1), last, at };
+}
+
+function oneWeapon(h) {
+	assert.deepEqual([...h.weapons.keys()], [HEROES[h.hero].weapon]);
+	assert.equal(h.passives.size + h.relics.size, 0);
+	assert.equal(h.offer, null);
+	assert.equal(h.queue + h.boostQueue + h.spinQueue + h.eliteQueue + h.trophyQueue.length, 0);
+}
+
+test('#662 regular room advertises the same rules in the menu, lobby, start and private state', () => {
+	const messages = [];
+	const hub = new Hub((_, msg) => messages.push(msg), { smithy: true });
+	hub.addPlayer(1, 'Страж');
+	hub.welcome(1);
+	hub.handle(1, { t: 'create', mode: 'lunch', hero: 'knight' });
+	hub.handle(1, { t: 'start' });
+	for (const t of ['welcome', 'lobby', 'start']) assert.equal(messages.find(m => m.t === t).smithy, true, t);
+	const initial = messages.find(m => m.t === 'smithy');
+	assert.equal(initial.stage, 0);
+	assert.deepEqual(initial.pair, []);
+	assert.equal(initial.choice, null);
+	assert.equal(initial.reward, null);
+});
+
+for (const [mode, scale] of [['lunch', 1], ['night', 1.5]]) {
+	test('#662 ' + mode + ': five changes, three finds, no choices needed for any hero', () => {
+		const { r, inbox, at, last } = party(Object.keys(HEROES), mode);
+		const windows = [[10, 20], [65, 85], [125, 145], [255, 275], [385, 405]];
+		const options = [4, 3, 2, 2, 2];
+		for (const [i, [early, late]] of windows.entries()) {
+			at(early * scale - dt);
+			assert.equal(last().stage, i);
+			at(late * scale);
+			for (const h of r.heroes.values()) {
+				assert.equal(h.smithy.stage, i + 1);
+				const choice = last(h.pid).choice;
+				assert.equal(choice.options.length, options[i]);
+				assert.equal(new Set(choice.options).size, options[i]);
+				assert.ok(choice.options[choice.index]);
+				assert.ok(choice.until > r.time);
+				oneWeapon(h);
+			}
+			at(last().choice.until + dt);
+			assert.equal(last().choice, null);
+			assert.equal(r.frozen, false);
+		}
+		at(450 * scale);
+		for (const h of r.heroes.values()) {
+			const b = h.smithy;
+			assert.deepEqual(b.gear, ['path', 'guard', 'strike']);
+			assert.equal(new Set(b.pair).size, 2);
+			assert.ok(b.pair.includes(b.temper));
+			assert.ok(['hunt', 'guard'].includes(b.technique));
+			assert.ok(['double', 'reverse'].includes(b.mastery));
+			assert.equal(last(h.pid).next, null);
+			assert.equal(inbox.filter(m => m.pid === h.pid && m.reward === 'forge').length, 5);
+			assert.equal(inbox.filter(m => m.pid === h.pid && m.reward === 'gear').length, 3);
+		}
+		assert.ok(!inbox.some(m => m.t === 'lvl'));
+	});
+}
+
+test('#662 the current owner can change each ordered pair, technique, temper and mastery exactly once', () => {
+	const pairs = new Set();
+	for (let first = 0; first < 4; first++) for (let second = 0; second < 3; second++) {
+		const { r, at, h, last } = party(['spearmaiden']);
+		const selected = [];
+		for (const [stage, t] of [20, 85, 145, 275, 405].entries()) {
+			at(t);
+			const { id, options } = last().choice;
+			const i = [first, second, 1, 0, 1][stage];
+			selected.push(options[i]);
+			r.handle(h.pid, { t: 'smithy', id, i });
+			assert.equal(last().choice, null);
+			const after = structuredClone(h.smithy);
+			r.handle(h.pid, { t: 'smithy', id, i: (i + 1) % options.length });
+			assert.deepEqual(h.smithy, after);
+		}
+		assert.deepEqual(h.smithy.pair, selected.slice(0, 2));
+		assert.deepEqual([h.smithy.technique, h.smithy.temper, h.smithy.mastery], selected.slice(2));
+		pairs.add(h.smithy.pair.join('/'));
+	}
+	assert.equal(pairs.size, 12);
+});
+
+test('#662 solo pause, reconnect and a late ally preserve the original deadline and ownership', () => {
+	const { r, inbox, at, h, last } = party();
+	at(20);
+	const { id, until } = last().choice;
+	r.handle(1, { t: 'smithy-open', id, v: true });
+	r.tick(dt);
+	assert.equal(r.time, 20);
+	assert.equal(r.frozen, true);
+	r.setOffline(1, true);
+	r.setOffline(1, false);
+	r.resync(1);
+	assert.equal(inbox.findLast(m => m.t === 'start').smithyOpen, true);
+	assert.equal(last().choice.id, id);
+	assert.equal(last().reward, null);
+	assert.equal(r.beginLateJoin(2, 'Ведьма', 'witch', null, '2'), null);
+	assert.equal(r.frozen, false);
+	assert.equal(r.lateDrafts.size, 0);
+	assert.equal(last(2).choice.until, until);
+	assert.notEqual(last(2).choice.id, id);
+	assert.equal(last(2).reward, null);
+	r.handle(1, { t: 'smithy-open', id, v: true });
+	r.tick(dt);
+	assert.ok(r.time > 20);
+	const original = structuredClone(r.heroes.get(2).smithy);
+	r.handle(2, { t: 'smithy', id, i: 0 });
+	assert.deepEqual(r.heroes.get(2).smithy, original);
+	assert.ok(last(2).choice);
+	assert.equal(r.runAchievements(r.heroes.get(2), true), null);
+	for (const i of [undefined, null, true, '0', -1, 1.5, 4, Infinity]) r.handle(1, { t: 'smithy', id, i });
+	assert.equal(last().choice.id, id);
+	const before = structuredClone(h.smithy);
+	at(until);
+	r.handle(1, { t: 'smithy', id, i: 1 });
+	assert.deepEqual(h.smithy, before);
+	assert.equal(last().choice, null);
+	at(85);
+	const next = last().choice.id;
+	r.handle(1, { t: 'smithy', id, i: 1 });
+	assert.equal(last().choice.id, next);
+	r.finish(false);
+	assert.ok(!JSON.stringify(r.overMsg).includes(next));
+	r.handle(1, { t: 'again' });
+	r.handle(1, { t: 'start' });
+	at(20);
+	assert.notEqual(last().choice.id, id);
+});
+
+test('#662 taking a choice closes its solo pause but does not close the Esc menu', () => {
+	const { r, at, last } = party();
+	at(20);
+	const { id } = last().choice;
+	r.handle(1, { t: 'smithy-open', id, v: true });
+	assert.ok(r.frozen);
+	r.handle(1, { t: 'smithy', id, i: 1 });
+	assert.equal(r.frozen, false);
+	at(85);
+	r.handle(1, { t: 'pause', v: true });
+	r.handle(1, { t: 'smithy', id: last().choice.id, i: 0 });
+	r.tick(dt);
+	assert.equal(r.time, 85);
+	assert.equal(r.paused, true);
+	r.handle(1, { t: 'pause', v: false });
+	r.tick(dt);
+	assert.ok(r.time > 85);
+});
+
+test('#662 shared XP speeds the forge, powers a downed ally, stays useful after mastery and never opens cards', () => {
+	const { r, h, at, last, inbox } = party(['knight', 'witch']);
+	const ally = r.heroes.get(2);
+	r.downHero(ally, 'offline');
+	r.collectGem(h, 35);
+	at(10);
+	assert.equal(h.smithy.stage, 1);
+	assert.equal(ally.smithy.stage, 1);
+	assert.ok(ally.level > 1 && ally.level === h.level);
+	assert.ok(h.mods.dmgMul > 1 && h.mods.dmgMul === ally.mods.dmgMul);
+	at(40);
+	assert.ok(h.mods.speedMul > 1 && h.mods.magnetMul > 1);
+	at(165);
+	assert.ok(h.maxHp > h.baseHp && h.mods.armor > 0);
+	assert.equal(ally.hp, 0);
+	at(310);
+	assert.ok(h.mods.critChance > 0 && h.mods.cdMul < 1);
+	at(430);
+	while (h.level < 41) r.addXp(h, xpForNext(h.level, 2) - h.xp);
+	assert.ok(inbox.some(m => m.pid === 1 && m.reward === 'burst'));
+	assert.equal(h.weapons.get(h.startWeapon).lvl, MAX_LEVEL);
+	assert.equal(last().level, 41);
+	const dmg = h.mods.dmgMul;
+	r.addXp(h, xpForNext(41, 2));
+	assert.ok(h.mods.dmgMul > dmg);
+	oneWeapon(h);
+	oneWeapon(ally);
+	assert.ok(!inbox.some(m => m.t === 'lvl'));
+});
+
+test('#662 elite and boss chests, altar, caravan and outposts upgrade the native attack', () => {
+	const { r, h, inbox } = party(['knight', 'witch']);
+	const reward = f => {
+		const before = h.mods.dmgMul;
+		f();
+		assert.ok(h.mods.dmgMul > before);
+		r.handle(1, { t: 'pick', i: 0 });
+		r.handle(1, { t: 'skip' });
+		for (const hero of r.heroes.values()) oneWeapon(hero);
+	};
+	reward(() => r.useItem(h, r.dropItem('chest', 0, 0), [h]));
+	reward(() => r.events.deal(h, ALTAR_DEALS[0]));
+	r.caravan = { status: 'open', expires: 10 };
+	reward(() => assert.equal(claimCaravan(r), true));
+	const post = { killed: 0, total: 1 };
+	r.outposts = { posts: [post], status: 'active', target: 1 };
+	reward(() => r.guardKilled({ outpost: post }));
+	reward(() => r.grantOffer(h, false, 2, true));
+	assert.ok(!inbox.some(m => m.t === 'lvl' || m.t === 'reforge'));
+});
+
+test('#662 disable flag, Horde and daily all keep their former choices', () => {
+	const { r, h, inbox } = party(['knight'], 'lunch', false);
+	r.addXp(h, 5);
+	assert.ok(h.offer?.length && !h.smithy);
+	assert.ok(!inbox.some(m => m.t === 'smithy'));
+	for (const mode of ['horde', 'daily']) {
+		const room = new Room('OLD', () => {}, { smithy: true });
+		room.addPlayer(1, 'One', 'knight');
+		if (mode === 'horde') {
+			room.addPlayer(2, 'Two', 'witch');
+			room.setRuleset(mode);
+		} else room.handle(1, { t: 'daily', enabled: true });
+		assert.equal(room.start(), true);
+		assert.ok(!room.startMsg().smithy);
+		const hero = [...room.heroes.values()][0];
+		room.grantOffer(hero);
+		assert.ok(!hero.smithy && hero.offer.length);
+	}
+});
