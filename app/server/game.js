@@ -1,5 +1,5 @@
 import { LIVING, CARDS } from '../public/shared/living.js';
-import { LIVING_STATS } from '../public/shared/living-stats.js';
+import { LIVING_STATS, livingDashCooldown } from '../public/shared/living-stats.js';
 import * as draft from './living-draft.js';
 import { livingTick, livingDash } from './living-combat.js';
 import { livingHeal } from './living-effects.js';
@@ -2997,6 +2997,7 @@ export class Room {
 			fuseBy: null, exploded: false, auxT: 0, fa: 0, born: this.time,
 			stunT: 0, statueUntil: 0, statueOwner: null, chain: null, netAt: null, netStunT: 0, // #231 wave 1
 		};
+		if (this.isLiving && !e.boss) e.speed *= 1.07;
 		if (E.ai === 'shield' && alive.length) e.fa = Math.atan2(alive[0].y - y, alive[0].x - x);
 		if (this.isHorde) { e.hordeNt = this.nt; e.hordeSource = 'ambient'; this.horde.confine(e); }
 		this.enemies.push(e);
@@ -5127,7 +5128,7 @@ export class Room {
 	srcOf(id) { return SRC[id]; }
 	get maxEnemyR() { return MAX_ENEMY_R; }
 	dashCooldown(h) {
-		if (this.isLiving) return DASH.cooldown / (1 + .12 * (h.build.recovery ?? 0));
+		if (this.isLiving) return livingDashCooldown(h.build.recovery);
 		return firestepCooldown(this,h) ?? DASH.cooldown;
 	}
 	// Damage a duo deals outside castWeapon (arcs, the dash corridor) carries the duo's power like its casts do.

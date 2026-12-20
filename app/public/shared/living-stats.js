@@ -1,3 +1,5 @@
+export const livingDashCooldown = (recovery = 0) => 2 / (1 + .12 * recovery);
+
 // The shortest weapons need room to take a hit. Ranged heroes trade that
 // health for movement. Leave a small buffer for slow lob and spear windups.
 export const LIVING_STATS = {

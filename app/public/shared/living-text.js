@@ -1,7 +1,6 @@
 import { patterns, patternPower } from './living-patterns.js';
 import { geometry } from './living-geometry.js';
-import { DASH } from './content.js';
-import { LIVING_STATS } from './living-stats.js';
+import { LIVING_STATS, livingDashCooldown } from './living-stats.js';
 
 export const fmt = n => String(+n.toFixed(2)).replace('.',',');
 const span = (a,b) => fmt(a)+' → '+fmt(b);
@@ -46,7 +45,7 @@ export function cardText(c,hero,b,n) {
 		armor:'Снижение на '+value(100-100/(1+.12*before),100-100/(1+.12*n))+'%',
 		regen:stat(0,.5)+' здоровья в секунду',
 		speed:'Скорость +'+7*n+'%',
-		recovery:'Рывок раз в '+value(DASH.cooldown/(1+.12*before),DASH.cooldown/(1+.12*n))+' с',
+		recovery:'Рывок раз в '+value(livingDashCooldown(before),livingDashCooldown(n))+' с',
 		magnet:'Радиус сбора '+stat(36,9),
 		luck:'Вес редких +'+fmt(50*n/(n+5))+'% · эпических +'+fmt(150*n/(n+5))+'%',
 		frost:fmt((45+15*(b.permafrost||0))*n)+'% удара · радиус '+fmt(70*area),
