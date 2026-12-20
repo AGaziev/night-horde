@@ -12,17 +12,24 @@ const motions = {
 	spearmaiden: ['Два острия', 'Копьё летит назад', 'Ледяное копьё', 'Взрыв у острия', 'два острия', 'к рукам'],
 };
 
-export function smithyEffect(hero, pair) {
+const hotPrism = {
+	knight: 'Три дуги', witch: 'Три искры', ranger: 'Три ножа', herald: 'Три волны',
+	smith: 'Три круга молотов', stormcaller: 'Три цепи', alchemist: 'Три потока', spearmaiden: 'Три острия',
+};
+
+export function smithyEffect(hero, pair, temperedPrism = false) {
 	const [first, second] = pair;
 	const words = motions[hero];
 	if (!words || !properties.includes(first)) return '';
-	const start = words[properties.indexOf(first)];
+	const start = first === 'prism' && temperedPrism ? hotPrism[hero] : words[properties.indexOf(first)];
 	if (!second) return start;
-	if (first === 'sickle' && second === 'prism') return 'На возврате — ' + words[4];
+	const fork = temperedPrism ? hotPrism[hero].toLowerCase() : words[4];
+	if (first === 'sickle' && second === 'prism') return 'На возврате — ' + fork;
 	if (first === 'prism' && second === 'sickle') return start + ' → ' + words[5];
 	const end = {
-		prism: words[4], sickle: words[5],
-		frost: first === 'prism' ? 'лёд на концах' : 'лёд', bomb: first === 'prism' ? 'два взрыва' : 'взрыв',
+		prism: fork, sickle: words[5],
+		frost: first === 'prism' ? 'лёд на концах' : 'лёд',
+		bomb: first !== 'prism' ? 'взрыв' : temperedPrism ? 'три взрыва' : 'два взрыва',
 	};
 	return start + ' → ' + end[second];
 }

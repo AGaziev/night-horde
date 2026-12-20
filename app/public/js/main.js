@@ -7,7 +7,7 @@ import { Net } from './net.js';
 import { Input, isVisualRadio, secondFingerTaps } from './input.js';
 import { Game, P } from './game.js';
 import { Renderer } from './render.js';
-import { UI, atlasIcon, rememberDuo, rememberDuos, knownDuos, fmtTime, reforgeMessage, duoReportText } from './ui.js';
+import { UI, atlasIcon, rememberDuo, rememberDuos, knownDuos, fmtTime, reforgeMessage, duoReportText, heroVerbLine } from './ui.js';
 import { Speech, speechEnabled, speechRevision } from './speech.js';
 import { Sound } from './audio.js';
 import { cardText, cardImage } from './results.js';
@@ -30,6 +30,7 @@ import { setupHeroStories } from './hero-stories.js';
 import { HORDE_RULESET, HORDE_SECONDS } from '/shared/horde-content.js';
 import { HordeUI } from './horde-ui.js';
 import { SmithyUI } from './smithy.js';
+import { SMITHY_CURSED_WIN } from '/shared/smithy.js';
 import { VISUAL_KEY, loadVisual, saveVisual, syncVisual } from './visual.js';
 import { TeamMarks } from './team-marks.js';
 import { setupDiag } from './diag.js';
@@ -54,7 +55,7 @@ const ui = new UI();
 const runHistory = setupRunHistory();
 const feedback = setupFeedback(() => net.sid);
 setupCombinations();
-const heroStories = setupHeroStories();
+const heroStories = setupHeroStories(document, () => !!state.lobby?.smithy);
 const lobbyInvites = setupLobbyInvites(net, (msg) => ui.toast(msg, 'info'));
 // Room chat: keys go to its field only while it has focus (input.js isTyping), so the hero keeps its controls.
 const chat = setupChat({ net, onLive: m => speech.receive(m), onRoom: code => speech.join(code), decorate: (name, wear) => decorateName(name, wear) });
@@ -238,7 +239,8 @@ ui.ogBlock = (root, msg) => {
 	// The results are redrawn on resize: the block keeps its animation and sound to the first show.
 	if (root.dataset.run === key && !root.hidden) return;
 	root.dataset.run = key;
-	renderOgBlock(root, view?.og, { balance: view?.balance ?? null, bud: view?.bud ?? null, day: shop.day(), onShop: () => shop.open('counter'), sound });
+	renderOgBlock(root, view?.og, { balance: view?.balance ?? null, bud: view?.bud ?? null, day: shop.day(),
+		smithy: !!msg.card?.players?.some(p => p.smithy), onShop: () => shop.open('counter'), sound });
 };
 
 const campStory = document.querySelector('.camp-cu-story');
@@ -352,6 +354,9 @@ net.on('status', ({ connected, transport }) => {
 net.on('ping', (ping) => ui.setNet(net.transport, ping, net.connected));
 
 net.on('welcome', (msg) => {
+	net.smithy = msg.smithy === true;
+	$('menu-combinations').textContent = net.smithy ? 'Связки для «Орды» и испытания дня' : 'Комбинации оружия';
+	$('combination-title').textContent = net.smithy ? 'Связки · «Орда» и испытание дня' : 'Комбинации оружия';
 	speech.connect(msg.voiceKey, net.transport === 'SSE');
 	state.me = msg.pid;
 	state.resumeRoom = msg.room;
@@ -445,6 +450,10 @@ net.on('lobby', (msg) => {
 	hordeUI.stop();
 	$('horde-exit').hidden = true;
 	input.setEnabled(false);
+	if (state.lobby && !!state.lobby.smithy !== !!msg.smithy) {
+		heroStories.close();
+		$('combination-matrix').close();
+	}
 	state.lobby = msg;
 	state.host = msg.host;
 	chat.join(msg.code);
@@ -468,6 +477,7 @@ net.on('lobby', (msg) => {
 	circle.lobby(msg);
 	syncCampPages();
 	const mine = (msg.players || []).find((p) => p.pid === state.me);
+	ui.smithy.lobby(!!msg.smithy, mine?.hero);
 	if (mine && HEROES[mine.hero]) {
 		state.hero = mine.hero;
 		if (!mine.loan) store.set('nh.hero', mine.hero); // #391: a hero for one night is not remembered as the own pick
@@ -519,7 +529,7 @@ net.on('start', (msg) => {
 	// #232: one line on the hero's verb at the start of a run (heroes only).
 	const hero = game.meta(state.me)?.hero;
 	const verb = !game.isDirector() ? HERO_VERBS[hero] : null;
-	if (verb) ui.toast(`★ ${verb.name}: ${game.smithy && hero === 'smith' ? 'Раскали горн — молоты ударят сильнее' : verb.line}`, 'info');
+	if (verb) ui.toast(heroVerbLine(hero, game.smithy), 'info');
 });
 
 net.on('smithy', msg => {
@@ -940,6 +950,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 		case 'item': {
 			const def = ITEMS[arg2];
 			if (!def) break;
+			if (game.smithy && arg2 === 'chest') break; // The weapon gain is already shown at the XP bar.
 			if (arg === state.me) ui.toast(`${def.name}: ${def.desc}`, 'info');
 			else if (arg2 === 'rage' || arg2 === 'cracker' || arg2 === 'slowtime') ui.toast(`${game.meta(arg).name}: ${def.name}`, 'info');
 			break;
@@ -1086,6 +1097,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			// Wave 4 event: banner with the name, the hint as a toast (the streak goal and the altar deal filled in).
 			ui.banner(arg.banner ?? arg.name, arg.id === 'gold' ? 'banner-gold' : '');
 			let hint = arg.hint.replace('{n}', String(arg2)).replace('{t}', String(arg.dur ?? ''));
+			if (game.smithy && arg.id === 'cursed') hint = `Сундук вызовет волну. Выдержите ${arg.hold} с без падений, чтобы усилить своё оружие.`;
 			const ev = game.event();
 			if (arg.id === 'altar' && ev && ALTAR_DEALS[ev.a]) {
 				hint += `. Сделка «${ALTAR_DEALS[ev.a].name}»: ${ALTAR_DEALS[ev.a].desc}`;
@@ -1098,7 +1110,8 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			if (arg.id === 'cursed') ui.banner(`Волна! Продержитесь ${arg.hold} с`);
 			break;
 		case 'evte':
-			if (arg.done?.[arg2]) ui.toast(arg.done[arg2], 'info');
+			if (game.smithy && arg.id === 'cursed' && arg2 === 1) ui.toast(SMITHY_CURSED_WIN, 'info');
+			else if (arg.done?.[arg2]) ui.toast(arg.done[arg2], 'info');
 			break;
 		case 'altar':
 			if (arg === state.me) ui.banner(`Сделка: ${ALTAR_DEALS[arg2]?.name || 'алтарь'}`);
@@ -1174,7 +1187,7 @@ function heroRule(id, lines) {
 }
 ui.onHero = (id) => {
 	if (!unlocked().has(id) && !ui.heroLoanable(id)) {
-		heroRule(id, [`${HEROES[id].name} пока закрыт.`, unlockProgress(id, ach.stats)]);
+		heroRule(id, [`${HEROES[id].name} пока закрыт.`, unlockProgress(id, ach.stats, state.lobby?.smithy)]);
 		return;
 	}
 	// #391: one hero — one player; the server refuses too (two players pressing at once).

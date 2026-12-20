@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { HEROES } from '../public/shared/content.js';
+import { smithyEffect } from '../public/shared/smithy-weapons.js';
 import { applySmithy, createSmithy, smithyOptions, SMITHY_NAMES, SMITHY_GEAR } from '../public/shared/smithy.js';
 
 const hooks = registerHooks({
@@ -10,6 +11,9 @@ const hooks = registerHooks({
 	},
 });
 const { Game } = await import('../public/js/game.js');
+const { UI } = await import('../public/js/ui.js');
+const { heroFacts } = await import('../public/js/hero-stories.js');
+const { renderBoard, renderOgBlock } = await import('../public/js/shop.js');
 const { SmithyUI } = await import('../public/js/smithy.js');
 const { renderResults, resultsText, resultsCanvas } = await import('../public/js/results.js');
 hooks.deregister();
@@ -17,7 +21,7 @@ hooks.deregister();
 class Element {
 	children = [];
 	dataset = {};
-	classList = { toggle() {} };
+	classList = { toggle() {}, add() {} };
 	style = { setProperty() {} };
 	set textContent(s) { this.children = [String(s)]; }
 	get textContent() { return this.children.map(n => n.textContent ?? n).join(' '); }
@@ -30,6 +34,7 @@ class Element {
 	appendChild(n) { this.append(n); return n; }
 	replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
 	setAttribute(k, v) { this[k] = String(v); }
+	removeAttribute(k) { delete this[k]; }
 	addEventListener(k, fn) { this[k] = fn; }
 	contains(n) { return n === this || this.children.some(c => c.contains?.(n)); }
 	focus() { document.activeElement = this; }
@@ -212,11 +217,86 @@ test('#662: the run itself determines the build on screen, in share text and in 
 		assert.match(text, /Сапоги.*Кольчуга.*Точило/);
 		assert.doesNotMatch(text, /эволюци|артефакт/i);
 	}
-	assert.match(root.textContent, /На возврате — два острия/);
+	assert.match(root.textContent, /На возврате — три острия.*Три острия → к рукам/);
+	player.smithy = { ...player.smithy, pair: ['prism', 'sickle'], temper: 'sickle', mastery: 'double' };
+	assert.match(read()[0], /Три острия → к рукам/);
+	player.smithy = { ...player.smithy, mastery: 'reverse' };
+	assert.match(read()[0], /Два острия → к рукам.*На возврате — два острия/);
 	delete player.smithy;
 	player.weapons.push(['Клинок', 331, 10]);
 	player.fused = [[60, 'Старый шар', 'evo'], [180, 'Буря', 'duo']];
 	const [legacy] = read();
 	assert.match(legacy, /Эволюции за забег.*Старый шар.*Клинок.*Связка.*Буря/);
 	assert.doesNotMatch(legacy, /Кузня|Серп/);
+});
+
+test('#662: a tempered Prism has three branches in either position for every hero, including the delayed explosions', () => {
+	for (const hero of Object.keys(HEROES)) {
+		for (const other of ['sickle', 'frost', 'bomb']) {
+			for (const pair of [['prism', other], [other, 'prism']]) {
+				assert.match(smithyEffect(hero, pair), /дв[ае] /i);
+				const hot = smithyEffect(hero, pair, true);
+				assert.match(hot, /три /i);
+				assert.doesNotMatch(hot, /дв[ае] /i);
+				if (pair[1] === 'bomb') assert.match(hot, /три взрыва/);
+			}
+		}
+	}
+});
+
+test('#662: changing the lobby rules changes the ranger hint and restores the old hero families on return', t => {
+	fixture(t);
+	const ui = Object.create(UI.prototype);
+	ui.heroCards = new Map();
+	ui.selectHero = () => {};
+	ui.buildHeroCards('knight');
+	for (const smithy of [true, false]) {
+		ui.lastLobby = [{ smithy, players: [] }, 1];
+		ui.setUnlocks(new Set(['knight', 'witch']), { knifeKills: 71 });
+		const { card, cond } = ui.heroCards.get('ranger');
+		assert.match(cond.textContent, /71\/600/);
+		assert.match(cond.textContent, smithy ? /двумя свойствами/ : /ножами/);
+		assert.match(card.title, smithy ? /двумя свойствами/ : /ножами/);
+		const smith = heroFacts('smith', smithy).join(' ');
+		assert.match(smith, smithy ? /следующий оборот/ : /карточка/);
+		assert.match(smith, smithy ? /Молоты кружат/ : /Клинки кружат/);
+		if (smithy) {
+			assert.doesNotMatch(heroFacts('stormcaller', true).join(' '), /случайных/);
+			assert.match(heroFacts('alchemist', true).join(' '), /в гущу/);
+		}
+		for (const id of Object.keys(HEROES)) {
+			const facts = heroFacts(id, smithy).join(' ');
+			assert.equal(facts.includes('Родное оружие:'), !smithy);
+			if (smithy) assert.doesNotMatch(facts, /Кадила|карточк|перековк/);
+		}
+	}
+});
+
+test('#662: the optional book shows the current hero and both orders, then gives the matrix back to classic', t => {
+	const { hud, get } = fixture(t);
+	hud.lobby(true, 'spearmaiden');
+	assert.equal(get('classic-book').hidden, true);
+	assert.match(get('smithy-book').textContent, /Копьё.*Призма → Серп.*Серп → Призма.*На возврате — два острия/);
+	hud.lobby(true, 'herald');
+	assert.match(get('smithy-book').textContent, /Ореол.*волны/);
+	hud.lobby(false, 'herald');
+	assert.equal(get('classic-book').hidden, false);
+	assert.equal(get('duo-book-count').hidden, false);
+	assert.equal(get('smithy-book').hidden, true);
+});
+
+test('#662: the shop, campfire and results describe weekday tasks under the same rules as the run', t => {
+	fixture(t);
+	const root = new Element();
+	const slots = ['arsenal', 'duo', 'h_knives'].map((k, i) => ({ k, thr: { lunch: [4, 1, 150][i] }, prog: 0 }));
+	const day = '2026-12-21';
+	for (const smithy of [true, false]) {
+		for (const compact of [false, true]) {
+			renderBoard(root, { bud: { slots } }, { day, compact, smithy });
+			assert.match(root.textContent, smithy ? /IV ступени ковки.*Соедини два свойства.*двумя свойствами/ : /связку/);
+		}
+		const win = { matchMedia: () => ({ matches: true }) };
+		renderOgBlock(root, { n: 1, lines: [] }, { bud: { slots, done: [1] }, day, win, smithy });
+		assert.match(root.textContent, smithy ? /Соедини два свойства/ : /связку/);
+	}
 });

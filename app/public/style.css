@@ -530,6 +530,35 @@ input[type="text"]:focus { border-color: var(--accent); }
 .hud-icon b { position: absolute; right: 1px; bottom: -1px; font-size: 9px; color: var(--accent); text-shadow: 0 1px 2px #000; }
 .hud-icons-small .hud-icon { width: 24px; height: 24px; font-size: 12px; }
 
+/* #662. The selected hero's examples share the camp book with the older rules. */
+#smithy-book { line-height: 1.4; }
+#smithy-book h3 { margin: 18px 0 8px; color: var(--wax); font: 700 20px/1.2 var(--camp-font); }
+#smithy-book p { margin: 10px 0; }
+.smithy-book-hero {
+	display: grid;
+	align-items: center;
+	column-gap: 16px;
+	grid-template-columns: 58px 1fr;
+}
+.smithy-book-hero > .smithy-icon { grid-row: span 2; width: 58px; height: 58px; background: var(--wood); border: 1px solid var(--wood-edge); }
+.icons-ready .smithy-book-hero .px-atlas { width: 32px; height: 32px; }
+.smithy-book-hero b { font: 700 24px/1.25 var(--camp-font); color: var(--wax); }
+.smithy-book-properties { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 16px; }
+.smithy-book-property { display: grid; grid-template-columns: 22px 76px 1fr; align-items: center; font-size: 15px; }
+.smithy-book-property b { color: var(--wax); }
+.smithy-book-examples {
+	display: grid;
+	grid-template-columns: max-content 1fr;
+	gap: 5px 24px;
+	padding: 10px 14px;
+	margin-top: 12px;
+	border-left: 2px solid #d59f60;
+	background: var(--wood-dark);
+}
+.smithy-book-examples b { color: var(--wax); }
+.smithy-book-finds, .smithy-book-finds > span { display: flex; align-items: center; gap: 6px; }
+.smithy-book-finds { flex-wrap: wrap; gap: 8px 26px; font-size: 15px; color: var(--wax); }
+
 /* #662. A permanent weapon and the occasional choice share the left edge.
    The rows keep their position while the XP bar responds to smaller gains. */
 #hud-smithy, #smithy-choices {
@@ -547,9 +576,9 @@ input[type="text"]:focus { border-color: var(--accent); }
 	background: #121311eb;
 	box-shadow: 0 0 0 2px #0e0b0ae0, inset 0 1px #ffda8b1c;
 }
-#smithy-head { width: 248px; pointer-events: auto; }
+#smithy-head { width: 260px; pointer-events: auto; }
 #smithy-head:empty { display: none; }
-.hud-left:has(#hud-smithy:not([hidden])) .hud-hp { width: 248px; }
+.hud-left:has(#hud-smithy:not([hidden])) .hud-hp { width: 260px; }
 .smithy-weapon {
 	display: grid;
 	grid-template-columns: 38px 1fr auto;

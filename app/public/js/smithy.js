@@ -1,7 +1,7 @@
 // #662. The server has already applied each change. The corner offers a short
 // opportunity to replace it and never starts a second draft or pauses a party.
 import { HEROES, PASSIVES, WEAPONS } from '/shared/content.js';
-import { SMITHY_GEAR, SMITHY_NAMES, SMITHY_WINDOW } from '/shared/smithy.js';
+import { SMITHY_GEAR, SMITHY_NAMES, SMITHY_PROPERTIES, SMITHY_WINDOW } from '/shared/smithy.js';
 import { smithyEffect } from '/shared/smithy-weapons.js';
 import { atlasIcon, fmtTime } from './ui.js';
 
@@ -18,7 +18,7 @@ const TEMPER = {
 };
 const BADGES = { hunt: 'lens', guard: 'mail', double: 'ember', reverse: 'echo' };
 const BONUSES = {
-	level: 'Удар стал сильнее', burst: 'Урон ×1,5', chest: 'Сундук усилил оружие отряда',
+	level: 'Удар стал сильнее', burst: 'Урон ×1,5', chest: 'Сундук усилил ваш удар',
 	altar: 'Алтарь усилил оружие', caravan: 'Караван усилил оружие отряда', outposts: 'Аванпосты пали · оружие стало сильнее',
 };
 
@@ -66,7 +66,7 @@ function weaponHead(hero, build) {
 		const seal = el('span', 'smithy-seal');
 		seal.dataset.kind = id;
 		const tempered = build.temper === id || build.mastery === 'double';
-		seal.title = DETAILS[id] + (tempered ? '. Закалка — ' + TEMPER[id] : '');
+		seal.title = tempered ? 'Закалка · ' + TEMPER[id] : DETAILS[id];
 		seal.append(icon(id), SMITHY_NAMES[id]);
 		if (tempered) seal.append(el('span', 'smithy-star', '★'));
 		pair.append(seal);
@@ -82,6 +82,37 @@ function nextStep(build) {
 	return next;
 }
 
+// Optional camp reference. A change of hero updates the examples without
+// changing the selection, readiness, or focus in the lobby.
+function smithyBook(hero) {
+	const h = HEROES[hero];
+	const header = el('div', 'smithy-book-hero');
+	header.append(icon(h.weapon), el('b', '', h.name + ' · ' + WEAPONS[h.weapon].name),
+		el('span', '', 'Одно оружие на весь забег. Кристаллы усиливают весь отряд и приближают ковку.'));
+	const properties = el('div', 'smithy-book-properties');
+	for (const id of SMITHY_PROPERTIES) {
+		const cell = el('div', 'smithy-book-property');
+		cell.append(icon(id), el('b', '', SMITHY_NAMES[id]), el('span', '', DETAILS[id]));
+		properties.append(cell);
+	}
+	const examples = el('div', 'smithy-book-examples');
+	for (const order of [['prism', 'sickle'], ['sickle', 'prism']]) {
+		examples.append(el('b', '', order.map(id => SMITHY_NAMES[id]).join(' → ')), el('span', '', smithyEffect(hero, order)));
+	}
+	const finds = el('div', 'smithy-book-finds');
+	for (const item of Object.values(SMITHY_GEAR)) {
+		const line = el('span', '');
+		line.append(icon(item.icon), item.name + ' · ' + item.role);
+		line.title = item.desc;
+		finds.append(line);
+	}
+	return [header, el('p', '', 'Кузня сама улучшит оружие пять раз за забег. Менять улучшения необязательно. Для замены нажмите цифру у нужного варианта. В одиночку нажмите R, чтобы прочитать на паузе.'),
+		el('h3', '', 'I и II · Порядок свойств меняет удар'), properties, examples,
+		el('h3', '', 'III–V · Приём, закалка и мастерство'),
+		el('p', '', 'Приём направит удар. Закалка усилит одно свойство. Мастерство усилит оба или начнёт чередовать их порядок. Три находки сработают автоматически.'),
+		finds];
+}
+
 export class SmithyUI {
 	constructor({ game, net, sound }) {
 		this.game = game;
@@ -93,6 +124,16 @@ export class SmithyUI {
 		this.panel.addEventListener('keydown', e => {
 			if (e.key === 'Enter' && e.repeat) e.preventDefault();
 		});
+	}
+
+	lobby(smithy, hero) {
+		const book = $('smithy-book');
+		$('classic-book').hidden = $('duo-book-count').hidden = smithy;
+		book.hidden = !smithy;
+		$('camp-open-book').textContent = $('camp-book-title').textContent = smithy ? 'Кузня' : 'Книга связок';
+		if (!smithy || !HEROES[hero] || this.bookHero === hero) return;
+		this.bookHero = hero;
+		book.replaceChildren(...smithyBook(hero));
 	}
 
 	start() {
@@ -246,6 +287,11 @@ export class SmithyUI {
 			el('span', 'smithy-effect', effect(this.hero, build, id)));
 		if (active) button.append(el('span', 'smithy-check', '✓'));
 		if (build.stage < 3) button.append(el('span', 'smithy-detail', DETAILS[id]));
+		if (build.stage === 5) {
+			const order = id === 'reverse' ? [...build.pair].reverse() : build.pair;
+			const preview = smithyEffect(this.hero, order, build.temper === 'prism' || id === 'double');
+			button.append(el('span', 'smithy-detail', preview));
+		}
 		button.addEventListener('click', () => this.act(i, c.id));
 		return button;
 	}

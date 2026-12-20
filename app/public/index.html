@@ -30,7 +30,7 @@
 				<button id="menu-create" class="btn btn-primary">Создать комнату</button>
 				<button class="btn btn-ghost shop-open" data-open-shop type="button"><span class="shop-open-coin" aria-hidden="true"></span><span data-shop-balance>0</span> <span class="shop-open-cases"><span class="shop-open-bundle" aria-hidden="true"></span><span data-shop-cases>0</span></span> · Лавка</button>
 				<button class="btn btn-ghost" data-open-run-history>История забегов</button>
-				<button class="btn btn-ghost" data-open-combinations>Комбинации оружия</button>
+				<button id="menu-combinations" class="btn btn-ghost" data-open-combinations>Комбинации оружия</button>
 				<div class="join-row">
 					<input id="menu-code" type="text" maxlength="8" placeholder="Код комнаты" autocomplete="off" spellcheck="false">
 					<button id="menu-join" class="btn">Войти</button>
@@ -74,7 +74,7 @@
 							<div class="camp-pages">
 								<button type="button" aria-haspopup="dialog" aria-controls="camp-circle-dialog">Круг у костра</button>
 								<button type="button" aria-haspopup="dialog" aria-controls="camp-role-dialog">Ваша сторона</button>
-								<button type="button" aria-haspopup="dialog" aria-controls="camp-book-dialog">Книга связок</button>
+								<button id="camp-open-book" type="button" aria-haspopup="dialog" aria-controls="camp-book-dialog">Книга связок</button>
 							</div>
 							<button type="button" data-open-run-history aria-haspopup="dialog">История забегов</button>
 							<button class="shop-open camp-wallet" data-open-shop type="button" aria-haspopup="dialog" title="Лавка Свечника"><span>Лавка</span><span class="shop-open-coin" aria-hidden="true"></span><span data-shop-balance>0</span> <span class="shop-open-cases"><span class="shop-open-bundle" aria-hidden="true"></span><span data-shop-cases>0</span></span></button>
@@ -203,8 +203,9 @@
 				<dialog id="camp-book-dialog" class="panel game-dialog camp-page" aria-labelledby="duo-book-title">
 					<form method="dialog"><button class="btn btn-ghost btn-small" autofocus>Закрыть</button></form>
 					<section id="duo-book" class="duo-book">
-						<h2 id="duo-book-title"><span>Книга связок</span> <span id="duo-book-count" class="muted"></span></h2>
-						<div class="camp-book-body">
+						<h2 id="duo-book-title"><span id="camp-book-title">Книга связок</span> <span id="duo-book-count" class="muted"></span></h2>
+						<div id="smithy-book" class="camp-book-body" hidden></div>
+						<div id="classic-book" class="camp-book-body">
 							<button class="btn btn-ghost btn-small" data-open-combinations>Открыть матрицу комбинаций</button>
 							<p class="muted small">Связка — слияние двух оружий 3-го уровня в новое. Открытые вами показаны с именем.</p>
 							<div id="duo-book-grid" class="duo-book-grid"></div>

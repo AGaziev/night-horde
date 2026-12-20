@@ -276,7 +276,10 @@ function smithyBlock(p) {
 	const [title, features] = smithyLines(p);
 	const box = el('div', 'res-smithy');
 	box.appendChild(el('b', '', title));
-	const effect = smithyEffect(p.hero, p.smithy.pair);
+	const { pair, temper, mastery } = p.smithy;
+	const hotPrism = temper === 'prism' || mastery === 'double';
+	const orders = mastery === 'reverse' ? [pair, [...pair].reverse()] : [pair];
+	const effect = orders.map(order => smithyEffect(p.hero, order, hotPrism)).filter(Boolean).join(' ↔ ');
 	if (effect) box.appendChild(el('span', '', effect));
 	if (features) box.appendChild(el('span', '', features));
 	const gear = el('div', 'res-finds');

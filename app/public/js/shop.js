@@ -116,7 +116,7 @@ export function itemPreview(it, name, doc = document, size = 32, facet) {
 // The weekday board as tablets: used by the shop counter, the lobby and the results. Icons, numbers and states
 // instead of sentences (DESIGN.md «Интерфейс без пояснений»): the explanation is in the title on hover/long press.
 const WHERE_ICON = { portal: ['👥', 'Общий для всего портала сегодня'], personal: ['👤', 'Личный'], mine: ['👤', 'Про вашего героя'] };
-export function renderBoard(root, bag, { day, compact = false, onSwap = null, doc = document } = {}) {
+export function renderBoard(root, bag, { day, compact = false, onSwap = null, doc = document, smithy = false } = {}) {
 	root.replaceChildren();
 	const b = bag?.bud;
 	const mode = mainMode(bag?.hist);
@@ -149,7 +149,7 @@ export function renderBoard(root, bag, { day, compact = false, onSwap = null, do
 		const li = mk(doc, 'li', 'bud-row' + (s.done ? ' done' : ''));
 		li.append(bundleIcon(s.done ? 'tablet:done' : 'tablet:open', 32, doc));
 		const txt = mk(doc, 'span', 'bud-text');
-		txt.append(mk(doc, 'span', '', budText(s, mode)));
+		txt.append(mk(doc, 'span', '', budText(s, mode, smithy)));
 		const pr = budProgress(s, mode);
 		if (pr && !s.done) txt.append(mk(doc, 'span', 'bud-prog small', pr));
 		li.append(txt);
@@ -191,7 +191,7 @@ function sealRow(n, cls, doc) {
 const waitingForProgress = new WeakMap();
 
 // The «Огарки» block of the results, and under it what the run did to the weekday board.
-export function renderOgBlock(root, og, { balance = null, bud = null, day = utcDay(), onShop = null, sound = null, win = window, doc = document, timers = { set: (fn, ms) => setTimeout(fn, ms) } } = {}) {
+export function renderOgBlock(root, og, { balance = null, bud = null, day = utcDay(), smithy = false, onShop = null, sound = null, win = window, doc = document, timers = { set: (fn, ms) => setTimeout(fn, ms) } } = {}) {
 	root.replaceChildren();
 	root.hidden = !og || !Array.isArray(og.lines);
 	if (root.hidden) return;
@@ -199,7 +199,7 @@ export function renderOgBlock(root, og, { balance = null, bud = null, day = utcD
 	if (pending) {
 		const run = root.dataset.run;
 		pending.render = () => {
-			if (root.dataset.run === run) renderOgBlock(root, pending.view.og, { ...pending.view, day, onShop, sound, win, doc, timers });
+			if (root.dataset.run === run) renderOgBlock(root, pending.view.og, { ...pending.view, day, smithy, onShop, sound, win, doc, timers });
 		};
 		return;
 	}
@@ -216,7 +216,7 @@ export function renderOgBlock(root, og, { balance = null, bud = null, day = utcD
 		li.append(mk(doc, 'span', '', l.label), mk(doc, 'b', '', l.v > 0 ? `+${l.v}` : l.v < 0 ? String(l.v) : ''));
 		return li;
 	});
-	const budBox = bud ? budResults(bud, day, doc) : null;
+	const budBox = bud ? budResults(bud, day, doc, smithy) : null;
 	const foot = mk(doc, 'div', 'og-foot');
 	if (balance !== null) foot.append(coinText(mk(doc, 'span', 'og-bal'), `Всего: ${balance} 🕯`, doc));
 	if (onShop) {
@@ -253,7 +253,7 @@ export function renderOgBlock(root, og, { balance = null, bud = null, day = utcD
 }
 
 // «Будники» on the results: the closed tasks of this run, seals and a bundle.
-function budResults(bud, day, doc) {
+function budResults(bud, day, doc, smithy) {
 	const box = mk(doc, 'div', 'bud-res');
 	const head = mk(doc, 'div', 'bud-res-head');
 	head.append(bundleIcon('tablet:done', 32, doc), mk(doc, 'b', '', 'Будники'));
@@ -267,14 +267,14 @@ function budResults(bud, day, doc) {
 		const val = mk(doc, 'b', '');
 		for (let k = 0; k < (bud.rested ? 2 : 1); k++) val.append(sealIcon(true, doc));
 		val.title = bud.rested ? '2 печати (отдых)' : 'Печать';
-		li.append(mk(doc, 'span', '', '✓ ' + budText(s, mode)), val);
+		li.append(mk(doc, 'span', '', '✓ ' + budText(s, mode, smithy)), val);
 		ul.append(li);
 	}
 	if (!bud.done?.length) {
 		const open = (bud.slots ?? []).filter((s) => !s.done);
 		if (open.length) {
 			const li = mk(doc, 'li', 'og-zero');
-			li.append(mk(doc, 'span', '', budText(open[0], mode)), mk(doc, 'b', '', budProgress(open[0], mode)));
+			li.append(mk(doc, 'span', '', budText(open[0], mode, smithy)), mk(doc, 'b', '', budProgress(open[0], mode)));
 			ul.append(li);
 		}
 	}
@@ -845,7 +845,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		stack.append(info);
 		box.append(stack);
 		const board = mk(doc, 'div', 'shop-bud');
-		renderBoard(board, st.w, { day: today(), onSwap: swap, doc });
+		renderBoard(board, st.w, { day: today(), onSwap: swap, doc, smithy: net.smithy });
 		box.append(board, st.pending === 'open' || st.w.reserve?.id ? mk(doc, 'p', 'muted', 'Обновляем шансы…') : odds());
 		return box;
 	}
