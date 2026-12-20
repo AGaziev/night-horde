@@ -5,9 +5,9 @@ import {
 	SMITHY_STEPS, SMITHY_WINDOW, SMITHY_GEAR, createSmithy, smithyBuild, smithyOptions, applySmithy,
 } from '../public/shared/smithy.js';
 
-const FIRST_PAIR = {
+const RECOMMENDED = {
 	knight: ['sickle', 'bomb'], witch: ['prism', 'frost'], ranger: ['sickle', 'prism'], herald: ['frost', 'bomb'],
-	smith: ['prism', 'sickle'], stormcaller: ['bomb', 'prism'], alchemist: ['frost', 'prism'], spearmaiden: ['prism', 'sickle'],
+	smith: ['prism', 'sickle'], stormcaller: ['bomb', 'prism', 'guard'], alchemist: ['frost', 'prism', 'guard'], spearmaiden: ['sickle', 'prism'],
 };
 const FINDS = Object.keys(SMITHY_GEAR);
 const roundTime = t => Math.round(t * 1000) / 1000;
@@ -25,7 +25,7 @@ function nextStep({ stage, scale, level }) {
 
 function advance(h, stage, until) {
 	const options = smithyOptions(h.smithy, stage);
-	const preferred = FIRST_PAIR[h.hero][stage - 1];
+	const preferred = RECOMMENDED[h.hero][stage - 1];
 	const index = Math.max(0, options.indexOf(preferred));
 	applySmithy(h.smithy, stage, options[index]);
 	h.smithyChoice = until ? { id: randomUUID(), options, index, until } : null;
@@ -155,7 +155,9 @@ export function smithyMods(h, m) {
 		const mail = h.smithy.mastery ? guard.mastery : guard;
 		m.maxHp += mail.hp;
 		m.armor += mail.armor;
-		m.regen += mail.regen;
+		// The Lord strikes for a share of maximum health. Mail at V recovers
+		// the same share for each hero, including the slow, high-HP smith.
+		m.regen += h.smithy.mastery ? (h.baseHp + m.maxHp) * mail.regenFraction : mail.regen;
 	}
 	if (h.smithy.gear.includes('strike')) {
 		m.cdMul *= strike.cd;

@@ -108,6 +108,30 @@ test('#662 the current owner can change each ordered pair, technique, temper and
 	assert.equal(pairs.size, 12);
 });
 
+test('#662 unattended weapons cover the path of fragile heroes and bring back a split spear', () => {
+	const { r, at } = party(['spearmaiden', 'stormcaller', 'alchemist', 'knight']);
+	at(145);
+	const [spear, storm, flask, knight] = [...r.heroes.values()].map(h => h.smithy);
+	assert.deepEqual(spear.pair, ['sickle', 'prism']);
+	assert.equal(spear.technique, 'hunt');
+	assert.equal(storm.technique, 'guard');
+	assert.equal(flask.technique, 'guard');
+	assert.equal(knight.technique, 'hunt');
+});
+
+test('#662 mastery mail heals the same health fraction even after repeated stat rebuilds', () => {
+	const { r, at } = party(Object.keys(HEROES));
+	at(165);
+	for (const h of r.heroes.values()) assert.equal(h.mods.regen, 0.6);
+	at(405);
+	for (const h of r.heroes.values()) {
+		for (let i = 0; i < 3; i++) {
+			assert.ok(Math.abs(h.mods.regen / h.maxHp - 0.0084) < 1e-10, h.hero);
+			r.recalcMods(h);
+		}
+	}
+});
+
 test('#662 solo pause, reconnect and a late ally preserve the original deadline and ownership', () => {
 	const { r, inbox, at, h, last } = party();
 	at(20);
