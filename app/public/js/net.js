@@ -1,5 +1,5 @@
 // Transport layer: WebSocket first, SSE + POST fallback, reconnect with the same sid.
-import { PROTO, SnapshotDecoder } from './snapshot-codec.js';
+import { PROTO, LIVING_PROTOCOL, SnapshotDecoder } from './snapshot-codec.js';
 
 const SID_KEY = 'nh.sid';
 const WS_OPEN_TIMEOUT = 3000;
@@ -94,7 +94,7 @@ export class Net {
 		const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
 		let ws;
 		try {
-			ws = new WebSocket(`${proto}//${location.host}/ws?sid=${encodeURIComponent(this.sid)}&v=${PROTO}&living=1`);
+			ws = new WebSocket(`${proto}//${location.host}/ws?sid=${encodeURIComponent(this.sid)}&v=${PROTO}&living=${LIVING_PROTOCOL}`);
 		} catch {
 			this.fallbackToSse(id);
 			return;
@@ -144,7 +144,7 @@ export class Net {
 	}
 
 	connectSse(id) {
-		const es = new EventSource(`/api/events?sid=${encodeURIComponent(this.sid)}&v=${PROTO}&living=1`);
+		const es = new EventSource(`/api/events?sid=${encodeURIComponent(this.sid)}&v=${PROTO}&living=${LIVING_PROTOCOL}`);
 		this.es = es;
 		let gotMessage = false;
 		es.onmessage = (ev) => {

@@ -10,6 +10,7 @@ import { createFixedStep } from './fixed-step.js';
 import { runStore, logText } from './runlog.js';
 import { readFeedback, saveFeedback } from './feedback.js';
 import { createLobbyInvites, inviteCapacity, inviteDelivery } from './lobby-invites.js';
+import { LIVING_PROTOCOL } from '../public/js/snapshot-codec.js';
 import { PROTO, clientProto } from './snapshot-codec.js';
 import { TICK_HZ, GAME_VERSION, MAX_PLAYERS } from '../public/shared/content.js';
 import { ProgressStore, vibeBackend, bitrixUid, progressMsg, unlockedOf, isoWeek, hatMsg } from './storage.js';
@@ -565,7 +566,7 @@ function handleEvents(req, res, url) {
 		clearInterval(hb);
 		detach(s, conn);
 	});
-	attach(s, conn, protoOf(url), url.searchParams.get('living') === '1');
+	attach(s, conn, protoOf(url), url.searchParams.get('living') === LIVING_PROTOCOL);
 }
 
 function handleSend(req, res, url) {
@@ -866,7 +867,7 @@ server.on('upgrade', (req, socket, head) => {
 			detach(s, conn);
 		});
 		ws.on('error', () => {});
-		attach(s, conn, protoOf(url), url.searchParams.get('living') === '1');
+		attach(s, conn, protoOf(url), url.searchParams.get('living') === LIVING_PROTOCOL);
 	});
 });
 
