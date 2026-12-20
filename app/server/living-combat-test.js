@@ -465,6 +465,13 @@ for (const order of permutations(['barb', 'fork', 'back'])) {
 	run(3);
 	assert.equal(room.hostile.filter(s => !s.life).length, 2);
 	assert.equal(room.hostile[3].life, 3);
+	assert(room.fx.some(row=>row[2]==='return' && (row[11]>>5&31)===12),'interception carries mirror facets');
+}
+{
+	const {room,run}=oneCast('ranger',{mirror:1,back:1});
+	run(16);
+	const skins=room.fx.filter(row=>row[2]==='return').map(row=>row[11]>>5&31);
+	assert(skins.includes(12) && skins.includes(2),'mirror reply and regular return are distinguishable');
 }
 {
 	const { room, run } = oneCast('ranger', { pierce: 1, ricochet: 1 }, [[40, 0], [120, 0]]);

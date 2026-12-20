@@ -17,15 +17,16 @@ export function previewAttack(hero, build) {
 	const stop = hero === 'ranger' || hero === 'witch';
 	const anchor = origin;
 	let duration = 1.05, mirrored = false, glass = false;
-	function add(kind, a, b, at, life, r = radius, copies = 1, flags = 0) {
-		events.push({ev:['living',0,kind,a.x,a.y,b.x,b.y,r,life*1000,copies,0,flags | paintFlags(style,kind,kind===g.kind || kind==='thrust' ? motif : '')],at,life,copies});
+	function add(kind, a, b, at, life, r = radius, copies = 1, flags = 0, stroke = '') {
+		const art=paintFlags(style,kind,stroke || (kind===g.kind || kind==='thrust' ? motif : ''));
+		events.push({ev:['living',0,kind,a.x,a.y,b.x,b.y,r,life*1000,copies,0,flags | art],at,life,copies});
 		duration = Math.max(duration, at + life + .18);
 	}
 	const along = (a, angle, d) => ({x:a.x + d*Math.cos(angle), y:a.y + d*Math.sin(angle)});
 	const clampY = y => Math.max(6,Math.min(48,y));
 	const trail = (build.trail || 0) + (build.rift || 0);
-	function leg(kind, a, b, at, life, copies = 1, flags = 0) {
-		add(kind,a,b,at,life,radius,copies,flags);
+	function leg(kind, a, b, at, life, copies = 1, flags = 0, stroke = '') {
+		add(kind,a,b,at,life,radius,copies,flags,stroke);
 		if (trail) add('trail',a,b,at + life,.48 + .3*trail);
 		return at + life;
 	}
@@ -50,7 +51,7 @@ export function previewAttack(hero, build) {
 		}
 		if (build.counter && !counter && !group.pattern) {
 			for (let i=1;i<=Math.min(build.counter+(build.echo||0),4);i++) {
-				const t = leg('return',end,anchor,at+i*g.delay,.26);
+				const t = leg('return',end,anchor,at+i*g.delay,.26,1,0,i<=build.counter?'rear':'echo');
 				finish([end,anchor],{},t,true);
 			}
 		}
@@ -124,7 +125,7 @@ export function previewAttack(hero, build) {
 			// The dummies do not fire, so show the opposing strike on first contact.
 			mirrored = true;
 			const hit = targets[0];
-			add('return',{x:hit.x+44,y:hit.y},hit,at,.18);
+			add('return',{x:hit.x+44,y:hit.y},hit,at,.18,radius,1,0,'mirror');
 		}
 		for (let j=0;j<Math.min(build.ricochet || 0,4);j++) {
 			const prev = points.at(-2);
@@ -132,7 +133,7 @@ export function previewAttack(hero, build) {
 			const normal = direct && !j ? {x:-1,y:.09} : {x:dx,y:dy};
 			const reflected = bounce(dx,dy,normal.x,normal.y);
 			end = {x:Math.min(197,Math.max(10,end.x + reflected.x)), y:clampY(end.y+reflected.y)};
-			at = leg('line',points.at(-1),end,at,.21);
+			at = leg('line',points.at(-1),end,at,.21,1,0,'ricochet');
 			points.push(end);
 		}
 		const visited = new Set(targets.filter(p => Math.hypot(end.x-p.x,end.y-p.y)<9));
@@ -140,7 +141,7 @@ export function previewAttack(hero, build) {
 			const dist = p => Math.hypot(end.x-p.x,end.y-p.y);
 			const next = targets.filter(p=>!visited.has(p)).sort((a,b)=>dist(a)-dist(b))[0] || points.at(-2);
 			visited.add(next);
-			at = leg('line',end,next,at,.2);
+			at = leg('line',end,next,at,.2,1,0,'jump');
 			end = next;
 			points.push(next);
 		}

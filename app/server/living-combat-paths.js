@@ -65,7 +65,7 @@ function intercept(p, a, b, r) {
 		root.intercepted = true;
 		const target = s.shooter ?? nearest(root.room, s, root.g.range);
 		if (available(root.room, target)) {
-			fx(root, 'return', s, target, r);
+			fx(root, 'return', s, target, r, .18, 1, root.room.time, 0, 'mirror');
 			contact({ root, limited: true, kind: 'mirror', power: p.power * root.b.mirror * 0.5 }, target);
 		}
 		if (--root.intercepts === 0) break;
@@ -91,7 +91,7 @@ function strike(p, e) {
 	}
 	if (b.mirror && !p.shard && !root.intercepted && !root.mirrored) {
 		root.mirrored = true;
-		fx(root, 'return', along(e, p.angle, 60), e, 10);
+		fx(root, 'return', along(e, p.angle, 60), e, 10, .18, 1, room.time, 0, 'mirror');
 		contact({ root, limited: true, kind: 'mirror', power: p.power * b.mirror * 0.25 }, e);
 	}
 	if (!p.shard && b.reap && !root.reaped && e.hp < e.maxHp / 2) {
