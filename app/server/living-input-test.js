@@ -208,3 +208,14 @@ test('after a living run classic arrows move again with the original packet and 
 	game.onSnapshot({ tm: 1, p: [[1, 0, 0, 100, 100, 1, 0, 10, 0]], trap: [[1, 0, 0, 0, 3, 0]] });
 	assert.equal(tick(), null);
 });
+
+test('flight is queued at simulation time before the display clock reaches a snapshot', () => {
+	const { game } = setup();
+	const ev = ['living', 1, 'knife', 0, 0, 72, 0, 13, 67, 1, 1033, 4, 17];
+	const snap = { tm: 1.1, p: [], e: [], b: [], g: [], fx: [ev] };
+	game.onSnapshot(snap);
+	assert.equal(game.livingFx[0]?.start, 1.033);
+	game.onSnapshot(snap);
+	game.effect(ev, snap);
+	assert.equal(game.livingFx.length, 1, 'stale packets and delayed effects never replay a launch');
+});

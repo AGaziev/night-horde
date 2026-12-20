@@ -511,7 +511,7 @@ export class Sound {
 		let v;
 		switch (ev[0]) {
 			case 'living': {
-				if (game.ruleset !== 'living' || ev[1] !== game.me) return;
+				if (game.ruleset !== 'living' || ev[1] !== game.me || (ev[11] & 1)) return;
 				const kind = ev[2];
 				const start = {wave:580, storm:960, spark:830, flask:380, hammer:165, blast:110, arc:280,
 					line:690, return:425, thrust:540, knife:1100, beam:790, thunder:145, impact:260, aftershock:85}[kind];

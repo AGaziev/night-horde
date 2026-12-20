@@ -278,7 +278,7 @@ console.log('PASS idle gating, diagonal aim, assisted targeting and pending echo
 }
 {
 	const { room, h, run } = battle('witch', {}, [[160, 90], [-70, 0]]);
-	run(1);
+	run(8);
 	assert.deepEqual(frames(room, 'spark').map(row => row[4]), [-12, 12]);
 	assert.deepEqual(room.hits.map(hit => hit.e.id), [1, 1], 'both sparks can turn within the aimed sector');
 }
@@ -316,6 +316,24 @@ console.log('PASS idle gating, diagonal aim, assisted targeting and pending echo
 	assert.ok(room.hits[1].t < room.hits[2].t && room.hits[2].t - room.hits[0].t <= .28);
 }
 
+{
+	const { room, h, e, run } = oneCast('ranger', {}, [[330, 0]]);
+	assert.equal(room.hits.length, 0, 'long shots travel before dealing damage');
+	const launch = frames(room, 'knife')[0];
+	assert.ok(launch[5] < 60 && launch[8] <= 34);
+	const first = launch.slice();
+	room.fx = [];
+	h.x = 130;
+	run(2);
+	assert.deepEqual(launch, first, 'sent packets remain immutable');
+	assert.deepEqual(frames(room, 'knife')[0].slice(3,5), first.slice(5,7));
+	e.y = 95;
+	run(7);
+	assert.equal(room.hits.length, 0, 'an enemy can leave the flight path');
+	e.y = 0;
+	run(18);
+	assert.equal(h.livePaths.length, 0);
+}
 for (const range of [0, 4]) {
 	const { room, h, run } = oneCast('smith', { range, tar: 1 }, [[24, 0], [115, 0], [-65, 0], [0, 100]]);
 	assert.deepEqual(room.hits.map(hit => hit.e.id), [1, 2], 'the slam covers close enemies in front');
@@ -508,6 +526,7 @@ console.log('PASS weapon-only combat and bounded copies, shards, glass, counter 
 }
 {
 	const { h, room, run } = oneCast('ranger', { barb: 1, thread: 1, back: 1, tar: 1 });
+	run(1);
 	assert.equal(h.liveZones.length, 2);
 	livingDash(room, h);
 	run(1);
@@ -615,6 +634,8 @@ console.log('PASS 8 × 64 first copy and repeat in combat or real room stats');
 	other.pid = 2;
 	room.heroes.set(other.pid, other);
 	livingTick(room, other, 1 / 30);
+	room.time += 1 / 30;
+	livingTick(room, other, 1 / 30);
 	const reactions = room.hits.filter(hit => hit.src.cause === 'water');
 	assert.equal(reactions.length, 1, 'overlapping pools conduct once');
 	assert.equal(reactions[0].attacker, other);
@@ -678,7 +699,7 @@ import { bindZones, tickZones } from './living-effects-zones.js';
 
 {
 	const { room, h, run } = oneCast('ranger', { fork: 2, back: 2, tar: 1, vein: 1 }, [[80, 0]]);
-	run(14);
+	run(23);
 	// Each of three fans has three central hits. Each of the two returns splits into three.
 	assert.equal(room.hits.filter(hit => hit.src.cause === 'return').length, 54);
 	assert.equal(countFx(room, 'return'), 90);
@@ -754,7 +775,7 @@ import { bindZones, tickZones } from './living-effects-zones.js';
 {
 	Math.random = () => 0.99;
 	const { room, h, run } = oneCast('ranger', { fork: 5, back: 1, barb: 1, shards: 1 }, []);
-	run(7);
+	run(20);
 	room.enemies.push({ id: 1, x: 220, y: 0, r: 12, hp: 10000, maxHp: 10000 });
 	livingDash(room, h);
 	run(10);
@@ -764,6 +785,7 @@ import { bindZones, tickZones } from './living-effects-zones.js';
 }
 {
 	const { room, h, run } = oneCast('ranger', { fork: 1, back: 1, barb: 1, pull: 1 }, []);
+	run(11);
 	const enemy = { id: 1, x: 80, y: 0, r: 12, hp: 10000, maxHp: 10000 };
 	room.enemies.push(enemy);
 	livingDash(room, h);
@@ -776,7 +798,7 @@ import { bindZones, tickZones } from './living-effects-zones.js';
 	room.enemies.push({ id: 2, x: 50, y: 30, r: 12, hp: 10000, maxHp: 10000 });
 	run(10);
 	assert.ok(room.hits.some(hit => hit.e.id === 2), 'homing resumes after straight exit from ricochet');
-	assert.ok(frames(room, 'knife').some(f => f[3] === 150 && f[4] === 0 && f[5] < 150 && f[6] === 0));
+	assert.ok(frames(room, 'knife').some(f => f[3] >= 125 && f[3] <= 150 && f[4] === 0 && f[5] === f[3] - 24 && f[6] === 0));
 }
 {
 	const { room, run } = oneCast('ranger', { jump: 1, homing: 1 }, [[50, 0], [100, 0], [70, 90]]);
@@ -786,7 +808,7 @@ import { bindZones, tickZones } from './living-effects-zones.js';
 }
 for (const build of [{ thread: 1 }, { barb: 1, back: 1 }]) {
 	const { room, h, run } = oneCast('ranger', { ...build, cross: 1 }, []);
-	run(12);
+	run(20);
 	room.enemies.push({ id: 1, x: 200, y: 0, hp: 10000, maxHp: 10000, r: 12 });
 	const probe = () => {
 		const root = { room, h, b: { cross: 1 }, g: geometry('ranger'), at: room.time, targets: new Set(), damage: 0 };
@@ -814,14 +836,14 @@ for (const build of [{ thread: 1 }, { barb: 1, back: 1 }]) {
 	Math.random = () => 0.99;
 	for (const homing of [0, 1, 2]) {
 		const { h, run, e, room } = oneCast('ranger', { homing }, [[220, 0]]);
-		assert.equal(e.hp, homing ? e.maxHp : e.maxHp - geometry('ranger').damage);
-		assert.equal(h.livePaths.length, homing ? 3 : 2);
+		assert.equal(e.hp, e.maxHp, 'knives cannot hit a distant target at spawn');
+		assert.equal(h.livePaths.length, 3);
 		e.y = 95;
 		run(1);
 		tracks.push(frames(room, 'knife').at(-1)[6]);
 		run(30);
 		assert.equal(h.livePaths.length, 0);
-		assert.equal(room.hits.length, homing ? 3 : 1);
+		assert.equal(room.hits.length, homing ? 3 : 0);
 	}
 	Math.random = originalRandom;
 	assert.ok(tracks[2] > tracks[1] && tracks[1] > tracks[0], 'each homing copy turns harder after launch');

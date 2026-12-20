@@ -170,10 +170,11 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 		}
 	}
 	game.drawLiving=(ctx,tm)=>{
-		for (const {ev,p,alpha} of visibleAttacks(game.livingFx,tm,game.me)) {
+		for (const {ev,p,dx,dy,alpha} of visibleAttacks(game.livingFx,tm,game.me,game)) {
 			const m=game.meta(ev[1]);
 			ctx.save();
 			ctx.globalAlpha*=alpha;
+			ctx.translate(dx,dy);
 			drawAttack(ctx,m.hero,ev,p);
 			ctx.restore();
 		}

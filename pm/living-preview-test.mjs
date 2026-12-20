@@ -23,6 +23,24 @@ import { visibleAttacks } from '../app/public/js/living-visuals.js';
 	assert.equal(queue.length,255,'expire old visuals but retain future items');
 }
 
+{
+	const ev = ['living',1,'knife',0,10,110,10,13,100,1,1000,12,1000,0,10];
+	const orbit = ['living',1,'orbit',0,10,78,10,13,700,1,1000,0];
+	const next = ['living',1,'knife',110,10,216,10,13,100,1,1100,9,1000];
+	const queue = [ev,orbit,next].map(ev=>({ev,start:ev[10]/1000}));
+	let x=18;
+	const game={playerPos:()=>({x,y:10})};
+	const shot = (t,kind='knife')=>visibleAttacks(queue,t,1,game).find(item=>item.ev[2]===kind);
+	assert.equal(shot(1).dx,18);
+	x=30;
+	assert.ok(Math.abs(shot(1.05).dx-9)<1e-6,'launched blade detaches from its owner');
+	assert.equal(shot(1.05,'orbit').dx,30);
+	assert.ok(shot(1.099).alpha>.9,'no fade between flight packets');
+	assert.equal(shot(1.1).ev,next);
+	assert.equal(shot(1.1).dx,0);
+	assert.equal(shot(1.2),undefined);
+}
+
 const signatures = {knight:['arc','thrust'], witch:['spark','spark'], ranger:['knife','knife','knife'],
 	herald:['beam'], smith:['hammer','aftershock'], stormcaller:['thunder'], alchemist:['flask','impact','pool'], spearmaiden:['line']};
 for(const [hero,kinds] of Object.entries(signatures)) {

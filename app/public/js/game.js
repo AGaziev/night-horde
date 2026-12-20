@@ -614,6 +614,7 @@ export class Game {
 		if (last && tm < last.tm - 1) {
 			// Server time went backwards: a new run.
 			this.snaps.length = 0;
+			this.livingFx.length = 0;
 			this.resetClock();
 			this.shots.clear();
 			this.hostile.clear();
@@ -670,6 +671,16 @@ export class Game {
 		snap.rs = rescueRow(msg.rs, snap.pMap);
 		for (const ev of snap.fx) if (Array.isArray(ev)) {
 			this.shotEvent(ev);
+			// The first segment can finish before the snapshot itself. Queue on
+			// receipt, then interpolate on the same display clock as the enemies.
+			if (ev[0] === 'living' && this.ruleset === 'living' && Number.isFinite(ev[10])) {
+				const start = ev[10] / 1000;
+				if (ev[2] === 'recall') {
+					for (const item of this.livingFx) {
+						if (item.ev[1] === ev[1] && item.ev[2] === 'orbit' && item.start < start) item.until = start;
+					}
+				} else this.livingFx.push({ ev, start });
+			}
 			if (ev[0] === 'dawn') this.dawnSeen = true;
 		}
 		// Keys replay the run-scoped fusion retirement ledger after a missed cancel delta.
@@ -1680,7 +1691,7 @@ export class Game {
 		this.lordPoseEvent(ev, snap);
 		switch (ev[0]) {
 			case 'living':
-				if (this.ruleset === 'living') this.livingFx.push({ ev, start: this.fxTm ?? snap.tm });
+				if (this.ruleset === 'living' && !Number.isFinite(ev[10])) this.livingFx.push({ ev, start: this.fxTm ?? snap.tm });
 				break;
 			case 'hit': {
 				const crit = ev[4] === 1, fire = ev[4] === 2; // 2: fire over time (burn, «Уголёк» heat), drawn orange

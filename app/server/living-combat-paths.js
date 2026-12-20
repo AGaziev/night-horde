@@ -297,7 +297,7 @@ function circle(p, dt) {
 		p.spin = TAU;
 		p.seen.clear();
 		p.at = room.time;
-		fx(root, 'orbit', h, along(h, p.angle, r), g.width / 2, 0.68 / g.clock);
+		fx(root, 'orbit', h, along(h, p.angle, r), g.width / 2, Math.ceil(0.68 / (g.clock * dt)) * dt, 1, room.time - dt);
 	}
 	const step = Math.min(p.spin, dt * TAU * g.clock / 0.68);
 	const start = along(h, p.angle, r);
@@ -336,9 +336,31 @@ function sweepFlank(p, end) {
 	p.final = final;
 }
 
+// One segment per snapshot, with continuous simulation times at both ends.
+// Never edit an event after its batch has been sent to the clients.
+function flightSegment(p, start, end, dt, last) {
+	const { root } = p, { room, g } = root;
+	let row = p.segment;
+	if (p.batch !== room.fx) {
+		const flags = p.tip ? 1 : !p.counter && !p.bounced ? 4 : 0;
+		p.born ??= Math.round((room.time - dt) * 1000);
+		p.batch = room.fx;
+		p.segment = row = fx(root, p.kind, start, end, g.width / 2, dt, 1, room.time - dt, flags | 8);
+		if (row) {
+			row.push(p.born);
+			if (flags === 4) row.push(Math.round(root.h.x), Math.round(root.h.y));
+		}
+	}
+	if (!row) return;
+	row[5] = Math.round(end.x);
+	row[6] = Math.round(end.y);
+	row[8] = Math.round(room.time * 1000) - row[10];
+	if (last) row[11] |= 2;
+}
+
 function travel(p, dt) {
 	const { root } = p, { room, g, b } = root;
-	let start = p.route.at(-1);
+	let start = p.tip || p.route.at(-1);
 	const outbound = !p.shard && !p.to && !p.reflected && !p.afterExit && !p.tangent && !p.bounced;
 	if (outbound && p.target && (!available(room, p.target) ||
 		(p.target.x - start.x) * p.aim.x + (p.target.y - start.y) * p.aim.y < 0)) p.target = null;
@@ -389,23 +411,24 @@ function travel(p, dt) {
 			follow = available(room, target) ? target : nearest(room, start, length, p.afterExit ? new Set([p.last]) : null);
 		}
 		if (follow) {
-			const spark = outbound && p.route.length === 1 ? 0.7 : 0.25;
+			const spark = outbound && p.route.length === 1 && !p.tip ? 0.7 : 0.25;
 			p.angle = turning(p.angle, toward(start, follow), 0.40 * (b.homing || 0) + (g.kind === 'spark' ? spark : 0));
 		}
 	}
 	// Steer travelling blades on successive server ticks. A leg gets a finite
 	// distance budget, so a moving target cannot prolong a volley forever.
 	let remaining = 0;
-	if (b.homing && !p.to && !exit && !p.curve && p.kind !== 'arc' && !groundStrike(p.kind)) {
-		const budget = p.budget ?? length * (1 + 0.06 * b.homing);
-		length = Math.min(budget, 2340 * Math.max(dt, 1 / 120));
+	const flying = (p.kind === 'knife' || p.kind === 'spark') && !p.curve && !p.to && !exit;
+	if (flying || (b.homing && !p.to && !exit && !p.curve && p.kind !== 'arc' && !groundStrike(p.kind))) {
+		const budget = p.budget ?? length * (1 + 0.06 * (b.homing || 0));
+		length = Math.min(budget, (flying ? 1080 : 2340) * Math.max(dt, 1 / 120));
 		remaining = budget - length;
 	}
 	const point = groundStrike(p.kind);
 	const shape = p.route.length > 1 && !point ? 'line' : p.kind;
 	const edge = boundary(room, start, p.angle, length);
 	const end = along(start, p.angle, edge.length);
-	p.final = !remaining && !exit && !p.ricochet && !p.jump;
+	p.final = (!remaining || edge.length < length) && !exit && !p.ricochet && !p.jump;
 	if (p.kind === 'flask') {
 		const flight = 0.33 / g.clock;
 		fx(root, 'flask', start, end, g.width / 2, flight);
@@ -428,13 +451,24 @@ function travel(p, dt) {
 		root.trace?.(p, start, a);
 	}
 	const hit = sweep(p, a, end, shape, g.width / 2);
+	if (flying) {
+		const last = !remaining || hit.stop || edge.length < length;
+		flightSegment(p, a, hit.end, dt, last);
+		if (!last) {
+			p.tip = hit.end;
+			p.budget = remaining;
+			return;
+		}
+		p.tip = p.segment = p.batch = p.born = null;
+		a = p.route.at(-1);
+	}
 	if (point) sweepFlank(p,hit.end);
 	p.route.push(hit.end);
 	if (shape === 'hammer' && !p.bounced && !p.to) {
 		root.h.livePaths.push({ root, kind: 'aftershock', start: hit.end, at: room.time + 0.23 / g.clock,
 			power: p.power * 0.55, angle: p.angle, limited: true, through: true, hit: true, seen: new Set(), mult: 1, index: 0 });
 	}
-	fx(root, p.kind, a, hit.end, g.width / 2, 0.26);
+	if (!flying) fx(root, p.kind, a, hit.end, g.width / 2, 0.26);
 	root.trace?.(p, a, hit.end);
 	if (remaining > 0 && !hit.stop && edge.length === length) {
 		p.budget = remaining;
@@ -521,6 +555,7 @@ export function recall(h) {
 	for (const p of h.livePaths || []) {
 		if (p.hold && p.back) release(p);
 		else if (p.orbit && p.exit) {
+			fx(p.root, 'recall', h, h, 0, 0.01);
 			p.orbit = 0;
 			p.angle += Math.PI / 2;
 			p.tangent = true;
