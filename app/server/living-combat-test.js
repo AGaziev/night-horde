@@ -465,3 +465,16 @@ for (const [start, next] of examples) {
 	}
 }
 console.log('PASS ally pool attribution, 120 rule pairs and five build paths in both orders');
+
+import { bindZones } from './living-effects-zones.js';
+{
+	const { root, path, room } = direct({ conductor: 1 }, [[0, 0], [200, 0], [400, 0]]);
+	bindZones(root);
+	const add = (a, b) => root.zone(path, 'trail', { x: a, y: 0 }, { x: b, y: 0 }, 5, 1, 0.1);
+	add(0, 100);
+	add(200, 400);
+	assert.equal(root.network(room.enemies[0]).size, 1);
+	assert.equal(root.network(room.enemies[2]).size, 2);
+	add(100, 200);
+	assert.equal(root.network(room.enemies[0]).size, 3, 'a new wire joins cached networks in the same tick');
+}

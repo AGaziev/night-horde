@@ -39,38 +39,41 @@ function collect(room, zones) {
 	return targets;
 }
 
-function addWire(cache, z) {
-	const { cells } = cache;
-	const x0 = Math.floor(z.minX / 96), x1 = Math.floor(z.maxX / 96);
-	const y0 = Math.floor(z.minY / 96), y1 = Math.floor(z.maxY / 96);
-	const node = { z, cells: [] };
-	for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
-		const key = x * 65536 + y;
-		let bin = cells.get(key);
-		if (!bin) cells.set(key, bin = new Set());
-		bin.add(node);
-		node.cells.push(bin);
+function join(cache, group, other) {
+	if (group.lines.length < other.lines.length) [group, other] = [other, group];
+	for (const wire of other.lines) {
+		wire.component = group;
+		group.lines.push(wire);
 	}
+	for (const target of other.targets) group.targets.add(target);
+	cache.groups.delete(other);
+	return group;
 }
 
-function component(cache, z, room) {
-	const group = [], targets = new Set();
-	function take(node) {
-		group.push(node);
-		for (const cell of node.cells) cell.delete(node);
-	}
-	take(z);
-	for (const node of group) {
-		for (const cell of node.cells) for (const other of cell) {
-			if (connected(node.z, other.z)) take(other);
+// A wide or returning weapon often reuses a complete rail of its earlier path.
+// Index each component by cell, merging components as soon as a new bridge lands.
+function addWire(cache, z, room) {
+	const x0 = Math.floor(z.minX / 128), x1 = Math.floor(z.maxX / 128);
+	const y0 = Math.floor(z.minY / 128), y1 = Math.floor(z.maxY / 128);
+	let group;
+	for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+		const key = x * 65536 + y;
+		let bin = cache.cells.get(key);
+		if (!bin) cache.cells.set(key, bin = []);
+		for (const other of bin) {
+			if (other === z || group === other.component || !connected(z, other)) continue;
+			group = group ? join(cache, group, other.component) : other.component;
+			if (cache.groups.size === 1) break;
 		}
+		bin.push(z);
 	}
-	for (const { z } of group) {
-		for (const e of near(room, z.mid, z.extent)) if (available(room, e) && !targets.has(e) && touches(z, e)) targets.add(e);
-		z.network = targets;
-		z.networkAt = room.time;
+	if (!group) {
+		group = { targets: new Set(), lines: [] };
+		cache.groups.add(group);
 	}
-	return targets;
+	group.lines.push(z);
+	z.component = group;
+	for (const e of near(room, z.mid, z.extent)) if (available(room, e) && !group.targets.has(e) && touches(z, e)) group.targets.add(e);
 }
 
 function network(root, e) {
@@ -78,37 +81,32 @@ function network(root, e) {
 	const seeds = wetAt(room, e);
 	if (!root.b.conductor) return collect(room, seeds);
 	const lines = h.liveZones || [];
-	if (h.wires?.at !== room.time || h.wires.lines !== lines || h.wires.length > lines.length)
-		h.wires = { cells: new Map(), at: room.time, lines, length: 0 };
+	if (h.wires?.at !== room.time || h.wires.length > lines.length)
+		h.wires = { cells: new Map(), groups: new Set(), at: room.time, length: 0 };
 	const cache = h.wires;
 	for (; cache.length < lines.length; cache.length++) {
 		const z = lines[cache.length];
-		if (active(room, z)) addWire(cache, z);
+		if (active(room, z)) addWire(cache, z, room);
 	}
 	const targets = collect(room, seeds);
-	for (const z of lines) {
-		if (!active(room, z) || z.networkAt !== room.time) continue;
-		if (touches(z, e) || seeds.some(s => connected(z, s))) {
-			for (const o of z.network) targets.add(o);
-			break;
-		}
-	}
-	// The mutable index removes visited segments immediately, so cycles and
-	// coincident trails are resolved once per owner, even on a dense board.
-	const x0 = Math.floor((e.x - e.r) / 96), x1 = Math.floor((e.x + e.r) / 96);
-	const y0 = Math.floor((e.y - e.r) / 96), y1 = Math.floor((e.y + e.r) / 96);
+	const x0 = Math.floor((e.x - e.r) / 128), x1 = Math.floor((e.x + e.r) / 128);
+	const y0 = Math.floor((e.y - e.r) / 128), y1 = Math.floor((e.y + e.r) / 128);
+	const used = new Set();
 	for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
 		const cell = cache.cells.get(x * 65536 + y);
 		if (!cell) continue;
-		for (const node of cell) {
-			if (!touches(node.z, e)) continue;
-			for (const o of component(cache, node, room)) targets.add(o);
+		for (const z of cell) {
+			const group = z.component;
+			if (used.has(group) || !touches(z, e)) continue;
+			used.add(group);
+			for (const o of group.targets) targets.add(o);
+			if (used.size === cache.groups.size) return targets;
 		}
 	}
-	if (seeds.length) for (const cell of cache.cells.values()) {
-		for (const node of cell) if (seeds.some(s => connected(node.z, s))) {
-			for (const o of component(cache, node, room)) targets.add(o);
-		}
+	if (seeds.length) for (const group of cache.groups) {
+		if (used.has(group)) continue;
+		if (seeds.some(s => group.lines.some(o => connected(o, s))))
+			for (const o of group.targets) targets.add(o);
 	}
 	return targets;
 }
