@@ -614,3 +614,16 @@ for (const hero of ['herald', 'smith']) {
 	Math.random = originalRandom;
 	assert.ok(tracks[2] > tracks[1] && tracks[1] > tracks[0], 'each homing copy turns harder after launch');
 }
+{
+	const { room, run } = oneCast('witch', { shards: 1, ricochet: 1 }, [[70, 0]]);
+	// One shard strikes two neighbours on the short straight reflected leg.
+	// An unmodified spark may turn towards the nearer one again, without
+	// dealing a second hit. Only the additional homing card skips both.
+	const angle = 0.02, ux = Math.cos(angle), uy = Math.sin(angle);
+	for (const [id, along, side] of [[2, 81, -7], [3, 80, 8]]) {
+		room.enemies.push({ id, x: 70 + along * ux - side * uy, y: along * uy + side * ux, r: 12, hp: 10000, maxHp: 10000 });
+	}
+	run(8);
+	const exit = frames(room, 'shard').find(f => f[3] === 146 && f[4] === 2);
+	assert.ok(exit && exit[6] < -7, 'native spark keeps its original reflected turn');
+}

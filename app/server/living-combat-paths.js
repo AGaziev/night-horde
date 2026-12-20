@@ -308,9 +308,14 @@ function travel(p, dt) {
 		length = Math.min(length, Math.sqrt(distance2(start, target)));
 	}
 	if (guided && !p.to && !exit) {
-		const skip = p.afterExit ? new Set([...p.seen, p.last]) : p.seen;
-		const follow = available(room, target) && !skip.has(target) ? target : nearest(room, start, length, skip);
-		p.target = follow;
+		let follow;
+		if (b.homing) {
+			const skip = p.afterExit ? new Set([...p.seen, p.last]) : p.seen;
+			follow = available(room, target) && !skip.has(target) ? target : nearest(room, start, length, skip);
+			p.target = follow;
+		} else {
+			follow = available(room, target) ? target : nearest(room, start, length, p.afterExit ? new Set([p.last]) : null);
+		}
 		if (follow) p.angle = turning(p.angle, toward(start, follow), 0.40 * (b.homing || 0) + (g.kind === 'spark' ? 0.25 : 0));
 	}
 	// Steer travelling blades on successive server ticks. A leg gets a finite
