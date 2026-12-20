@@ -23,7 +23,7 @@ const strength = {
 const waves = [1.12, 1.31, 1.88, 2.8, 3.35, 3.9, 4.5, 5.2];
 const boss = [1, 1, 1.1, 1.2, 1.26, 1.3, 1.35, 1.4];
 const lord = [1.22, 1.22, 1.68, 2.24, 2.45, 2.6, 2.77, 3];
-const duel = { whip: 1.2, bolt: 0.87, knives: 0.84, aura: 1.1, orbit: 1.54, lightning: 0.84, flask: 1.28, spear: 0.72 };
+const duel = { whip: 1.3, bolt: 0.87, knives: 0.84, aura: 1.4, orbit: 1.94, lightning: 0.84, flask: 1.28, spear: 0.61 };
 
 function aim(c) {
 	const { room, h, id, L, area } = c;

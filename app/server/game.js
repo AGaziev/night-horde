@@ -607,7 +607,7 @@ export class Room {
 		const caravanNt = this.caravan?.creationNt ?? nt;
 		const caravanHpK = (enemyHpScale(caravanNt, to) / enemyHpScale(caravanNt, from)) * (hpNew / hpOld);
 		const caravanDmgK = (enemyDmgScale(caravanNt, to) / enemyDmgScale(caravanNt, from)) * (dmgNew / dmgOld);
-		if (this.fin?.lord) this.finDmg = finaleDmgMul(to, this.mode);
+		if (this.fin?.lord) this.finDmg = finaleDmgMul(to, this.mode, this.smithy);
 		for (const e of this.enemies) {
 			if (e.dead) continue;
 			if (this.isHorde) {
@@ -3196,7 +3196,7 @@ export class Room {
 		this.blasts = this.blasts.filter((b) => b.kind === 0);
 		this.fx.push(['absorb', n, f.cx, f.cy]);
 		const players = this.heroes.size;
-		this.finDmg = finaleDmgMul(players, this.mode);
+		this.finDmg = finaleDmgMul(players, this.mode, this.smithy);
 		let x = f.cx, y = f.cy;
 		if (alive.some((h) => dist2(h.x, h.y, x, y) < 150 * 150)) {
 			// Somebody stands in the middle: the spot inside half the arena that is farthest from the alive heroes.

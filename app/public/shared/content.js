@@ -328,6 +328,8 @@ export const FINALE = {
 	// …× this by mode, so his wave stays ≤ 49 for every group (two waves do not down a 100-hp hero): three at lunch have the
 	// mode's ×0.8 and get part of it back, four at lunch have the mode's ×1.4 and lose a bit.
 	dmgMode: { lunch: [0.9, 1, 1.12, 0.9] }, // #151 wave 2: solo lunch 1 → 0.9
+	// #662: final values for the single-weapon builds, including the mode adjustment.
+	smithyDmg: { night: [0.51, 0.79, 0.94, 1], lunch: [0.49, 0.73, 0.90, 0.90] },
 	rageRevive: true,                   // groups: every downed hero who is online rises once, at the rage (third phase)
 	// v23, 3+ players (#9FKPYY): the ray comes at the rage or at this share of the fight, whichever is first — and waits
 	// until somebody is down, so a healthy group does not waste it. Pairs get it at the rage.
@@ -343,7 +345,9 @@ export const finaleFight = (runLength = RUN_SECONDS) => {
 };
 export const finaleRingR = (players) => FINALE.ring.r + FINALE.ring.perPlayer * (Math.max(1, players) - 1);
 export const finaleHpMul = (mode, players) => byPlayers(FINALE.hpMul[mode] ?? FINALE.hpMul.night, players);
-export const finaleDmgMul = (players, mode) => byPlayers(FINALE.dmgMul, players) * (FINALE.dmgMode[mode] ? byPlayers(FINALE.dmgMode[mode], players) : 1);
+export const finaleDmgMul = (players, mode, smithy = false) => smithy
+	? byPlayers(FINALE.smithyDmg[mode] ?? FINALE.smithyDmg.night, players)
+	: byPlayers(FINALE.dmgMul, players) * (FINALE.dmgMode[mode] ? byPlayers(FINALE.dmgMode[mode], players) : 1);
 // Projects a point into the ring; shared by the server (heroes, the Lord) and the client's own-hero prediction.
 export function clampToRing(x, y, cx, cy, r) {
 	const dx = x - cx, dy = y - cy;

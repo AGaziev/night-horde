@@ -2,6 +2,10 @@
 // the Knight's time, spawn with a downed ally. node server/v19-test.js
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import WebSocket from 'ws';
 import { PROTO, SnapshotDecoder } from '../public/js/snapshot-codec.js';
 import { Room, Hub } from './game.js';
@@ -164,12 +168,17 @@ console.log('leave rescale: OK');
 	assert.ok(Math.abs(fourTwoDown / four - spawnRateScale(3) / spawnRateScale(4)) < 1e-6, 'four with two down spawn like three');
 	console.log('spawn with downed: OK');
 }
-// --- 2 on the real server: a dropped player lies down, comes back to the same run (old tab cannot take over) ---
-{
+// --- 2 on the real server: a dropped player lies down, comes back to the same run under either rule set ---
+for (const smithy of [true, false]) {
+	const dir = mkdtempSync(join(tmpdir(), 'horde-v19-'));
 	const port = 3900 + Math.floor(Math.random() * 90);
+	const env = { ...process.env, PORT: String(port), VIBE_APP_KEY: '', HORDE_RUNS_DIR: dir };
+	if (smithy) delete env.HORDE_SMITHY; // server default
+	else env.HORDE_SMITHY = '0';
 	const srv = spawn(process.execPath, ['--import', new URL('../../pm/test-runtime.mjs', import.meta.url).pathname, new URL('./server.js', import.meta.url).pathname], {
-		env: { ...process.env, PORT: String(port), VIBE_APP_KEY: '', HORDE_SMITHY: '1', HORDE_RUNS_DIR: process.env.HORDE_RUNS_DIR || '/tmp/horde-v19-test' }, stdio: 'ignore',
+		env, stdio: 'ignore',
 	});
+	const exited = once(srv, 'exit');
 	const base = `http://127.0.0.1:${port}`;
 	const session = async () => {
 		for (let i = 0; i < 50; i++) {
@@ -204,7 +213,9 @@ console.log('leave rescale: OK');
 		b.send({ t: 'join', code: lobby.code, hero: 'witch' });
 		await a.wait((m) => m.t === 'lobby' && m.players.length === 2);
 		a.send({ t: 'start' });
-		await b.wait((m) => m.t === 'start');
+		assert.equal(!!wb.smithy, smithy);
+		assert.equal(!!lobby.smithy, smithy);
+		assert.equal(!!(await b.wait((m) => m.t === 'start')).smithy, smithy);
 		for (const version of [10, PROTO - 1]) {
 			const old = await client(s2.sid, version);
 			await old.wait(m => m.t === 'err' && /обновите страницу/.test(m.msg));
@@ -231,26 +242,37 @@ console.log('leave rescale: OK');
 		solo.send({ t: 'create', hero: 'knight', mode: 'night' });
 		await solo.wait(m => m.t === 'lobby');
 		solo.send({ t: 'start' });
-		assert.equal((await solo.wait(m => m.t === 'start')).smithy, true);
-		const initial = await solo.wait(m => m.t === 'smithy');
-		solo.send({ t: 'pause', v: true });
-		await solo.wait(m => m.t === 'pause' && m.menu);
-		const legacy = await client(s3.sid, PROTO - 1);
-		await legacy.wait(m => m.t === 'err');
-		assert.ok(!legacy.msgs.some(m => ['s', 'start', 'smithy'].includes(m.t)));
-		assert.equal(solo.ws.readyState, WebSocket.OPEN);
-		const current = await client(s3.sid);
-		assert.equal((await current.wait(m => m.t === 'start')).menu, true);
-		await current.wait(m => m.t === 's' && m.p.length === 1);
-		const restored = await current.wait(m => m.t === 'smithy');
-		assert.equal(restored.stage, initial.stage);
-		assert.equal(restored.reward, null);
-		current.ws.close();
+		assert.equal(!!(await solo.wait(m => m.t === 'start')).smithy, smithy);
+		if (smithy) {
+			const initial = await solo.wait(m => m.t === 'smithy');
+			solo.send({ t: 'pause', v: true });
+			await solo.wait(m => m.t === 'pause' && m.menu);
+			const legacy = await client(s3.sid, PROTO - 1);
+			await legacy.wait(m => m.t === 'err');
+			assert.ok(!legacy.msgs.some(m => ['s', 'start', 'smithy'].includes(m.t)));
+			assert.equal(solo.ws.readyState, WebSocket.OPEN);
+			const current = await client(s3.sid);
+			assert.equal((await current.wait(m => m.t === 'start')).menu, true);
+			await current.wait(m => m.t === 's' && m.p.length === 1);
+			const restored = await current.wait(m => m.t === 'smithy');
+			assert.equal(restored.stage, initial.stage);
+			assert.equal(restored.reward, null);
+			current.ws.close();
+		} else {
+			// A rollback preserves classic solo reconnects from the previous release.
+			const legacy = await client(s3.sid, PROTO - 1);
+			await legacy.wait(m => m.t === 'start');
+			await legacy.wait(m => m.t === 's');
+			assert.ok(!legacy.msgs.some(m => m.t === 'smithy'));
+			legacy.ws.close();
+		}
 		a.ws.close();
 		b2.ws.close();
-		console.log('offline on the server: OK');
+		console.log('offline on the server, ' + (smithy ? 'smithy' : 'classic') + ': OK');
 	} finally {
 		srv.kill();
+		await exited;
+		rmSync(dir, { recursive: true, force: true });
 	}
 }
 console.log('v19-test: OK');

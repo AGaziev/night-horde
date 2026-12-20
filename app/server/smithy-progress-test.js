@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Hub, Room } from './game.js';
-import { HEROES, MAX_LEVEL, TICK_HZ, xpForNext, ALTAR_DEALS, bossTimes, peakSchedule } from '../public/shared/content.js';
+import { HEROES, MAX_LEVEL, TICK_HZ, xpForNext, ALTAR_DEALS, bossTimes, peakSchedule, finaleDmgMul } from '../public/shared/content.js';
 import { claimCaravan } from './caravans.js';
 import { verbReport } from './hero-verbs.js';
 import { SnapshotDecoder } from '../public/js/snapshot-codec.js';
@@ -384,5 +384,65 @@ test('#662 on the final tick, slaying the Lord beats a simultaneous wipe, which 
 		assert.equal(r.overMsg.grade, slay ? 2 : 0);
 		assert.equal(r.overMsg.win, slay);
 		assert.equal(r.overMsg.fin.killedAt, slay ? r.runLength : null);
+	}
+});
+
+test('#662 from two to eight heroes, a fallen ally keeps team gains and revives during a choice', () => {
+	for (let n = 2; n <= 8; n++) {
+		const { r, at, h, last } = party(Object.keys(HEROES).slice(0, n));
+		const ally = r.heroes.get(2);
+		at(275);
+		r.downHero(ally, 'ghoul');
+		const { id } = last().choice, allyId = last(2).choice.id;
+		r.handle(1, { t: 'pause', v: true });
+		r.handle(1, { t: 'smithy-open', v: true, id });
+		const heroes = [...r.heroes.values()];
+		const boss = r.spawnBoss(r.bossPlan[0], heroes.filter(o => !o.st), 0);
+		r.killEnemy(boss, h, r.srcOf(h.startWeapon));
+		r.dropItem('feather', h.x, h.y);
+		assert.equal(r.gems.at(-1).gold, true);
+		r.collectGem(h, 35);
+		assert.equal(ally.hp, 0);
+		ally.x = h.x;
+		ally.y = h.y;
+		ally.rev = 99.99;
+		r.tick(dt);
+		assert.equal(r.frozen, false);
+		assert.ok(r.time > 275);
+		assert.equal(ally.st, 0);
+		assert.ok(ally.hp > 0 && h.revives === 1);
+		assert.equal(last().choice.id, id);
+		assert.equal(last(2).choice.id, allyId);
+		for (const hero of heroes) {
+			assert.ok(hero.level > 1 && hero.level === h.level);
+			assert.ok(hero.smithyPower > 0 && hero.smithyPower === h.smithyPower);
+			assert.equal(hero.smithyRewards.filter(([, kind]) => kind === 'chest').length, 1);
+			oneWeapon(hero);
+		}
+	}
+});
+
+test('#662 Lord damage has its own final multipliers at spawn and when an ally leaves', () => {
+	const expected = { night: [0.51, 0.79, 0.94, 1], lunch: [0.49, 0.73, 0.90, 0.90] };
+	for (const mode of ['lunch', 'night']) for (const smithy of [true, false]) {
+		const value = n => {
+			const i = Math.min(3, n - 1);
+			if (smithy) return expected[mode][i];
+			return [0.8, 1.2, 1.1, 1][i] * (mode === 'lunch' ? [0.9, 1, 1.12, 0.9][i] : 1);
+		};
+		for (let n = 1; n <= 8; n++) {
+			const { r, h } = party(Object.keys(HEROES).slice(0, n), mode, smithy);
+			assert.equal(finaleDmgMul(n, mode, smithy), value(n));
+			if (!smithy) assert.equal(finaleDmgMul(n, mode), value(n));
+			r.time = r.finPlan.lord;
+			r.finaleLord([...r.heroes.values()], 4);
+			assert.equal(r.finDmg, value(n));
+			assert.equal(r.waltzDmg(h, 0.25), 0.25 * h.maxHp * value(n));
+			if (n > 1) {
+				r.removePlayer(n);
+				assert.equal(r.finDmg, value(n - 1));
+				assert.equal(r.waltzDmg(h, 0.25), 0.25 * h.maxHp * value(n - 1));
+			}
+		}
 	}
 });
