@@ -1,16 +1,11 @@
 // Keyboard (layout-independent via e.code) and a floating touch joystick.
 
-const KEYS = {
-	KeyW: 'up', ArrowUp: 'up',
-	KeyS: 'down', ArrowDown: 'down',
-	KeyA: 'left', ArrowLeft: 'left',
-	KeyD: 'right', ArrowRight: 'right',
-};
+const KEYS = new Set(['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 const JOY_RADIUS = 50;
 
 export class Input {
 	constructor(surface, joyEl) {
-		this.held = { up: false, down: false, left: false, right: false };
+		this.held = {};
 		this.joy = { active: false, id: -1, ox: 0, oy: 0, dx: 0, dy: 0 };
 		this.joyEl = joyEl;
 		this.knob = joyEl.firstElementChild;
@@ -47,9 +42,8 @@ export class Input {
 				e.preventDefault();
 				return;
 			}
-			const k = KEYS[e.code];
-			if (k) {
-				this.held[k] = true;
+			if (KEYS.has(e.code)) {
+				if (!e.repeat) this.held[e.code] = true; // don't resurrect a key cleared by blur
 				if (this.enabled) e.preventDefault();
 				return;
 			}
@@ -71,8 +65,7 @@ export class Input {
 			}
 		});
 		addEventListener('keyup', (e) => {
-			const k = KEYS[e.code];
-			if (k) this.held[k] = false;
+			if (KEYS.has(e.code)) this.held[e.code] = false;
 		});
 		addEventListener('blur', () => this.reset());
 		// #16: an app switch or a locked phone can drop the finger without a pointerup; never come back holding a direction.
@@ -125,10 +118,21 @@ export class Input {
 		this.joyEl.hidden = true;
 	}
 
-	// Returns a reused {x, y} with length ≤ 1.
-	vector() {
-		let x = (this.held.right ? 1 : 0) - (this.held.left ? 1 : 0);
-		let y = (this.held.down ? 1 : 0) - (this.held.up ? 1 : 0);
+	aim() {
+		if (!this.enabled) return null;
+		const k = this.held;
+		const x = (k.ArrowRight ? 1 : 0) - (k.ArrowLeft ? 1 : 0);
+		const y = (k.ArrowDown ? 1 : 0) - (k.ArrowUp ? 1 : 0);
+		const len = Math.hypot(x, y);
+		return len ? { x: x / len, y: y / len } : null;
+	}
+
+	// Movement (also used by dash and trap escape). Only living reserves arrows for aiming.
+	vector(aimWithArrows = false) {
+		const k = this.held;
+		const arrows = aimWithArrows ? null : k;
+		let x = (k.KeyD || arrows?.ArrowRight ? 1 : 0) - (k.KeyA || arrows?.ArrowLeft ? 1 : 0);
+		let y = (k.KeyS || arrows?.ArrowDown ? 1 : 0) - (k.KeyW || arrows?.ArrowUp ? 1 : 0);
 		if (this.joy.active) {
 			x += this.joy.dx;
 			y += this.joy.dy;

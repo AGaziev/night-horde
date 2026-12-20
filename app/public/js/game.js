@@ -96,6 +96,7 @@ export class Game {
 		this.me = null;
 		this.running = false;
 		this.ruleset = 'pve';
+		this.liveAim = null;
 		this.roundId = null;
 		this.bossSchedule = null;
 		this.directorPid = null;
@@ -207,6 +208,7 @@ export class Game {
 	}
 
 	reset() {
+		this.liveAim = null;
 		this.lastHold = this.lastSave = this.rescueSuccess = null;
 		this.looks.clear();
 		this.authors.clear();
@@ -362,6 +364,7 @@ export class Game {
 		this.cancelDash();
 		this.clearHordeCombat();
 		this.running = false;
+		this.liveAim = null;
 		this.spectate = null;
 		this.spectateTargets = EMPTY;
 		this.beingRevived = false;
@@ -1013,7 +1016,7 @@ export class Game {
 		if (this.myTrap()) return false; // #208: no dash out of «Капкан»
 		// #398: an open offer does not block the dash — in solo it pauses the run (frozen), in a group the run goes on.
 		if (!this.running || !this.mobilityRun || this.frozen || !this.isAlive() || this.dashWaiting || this.dashTravel || this.dashRemaining() > 0) return false;
-		const v = input.vector(), len = Math.hypot(v.x, v.y);
+		const v = input.vector(this.ruleset === 'living'), len = Math.hypot(v.x, v.y);
 		const x = len ? v.x / len : this.local.fx, y = len ? v.y / len : this.local.fy;
 		this.dashWaiting = performance.now() + 1500;
 		this.pendingDash = ++this.dashRequest;
@@ -1055,6 +1058,7 @@ export class Game {
 	}
 
 	update(dt, input) {
+		this.liveAim = null;
 		const now = performance.now() / 1000;
 		if (this.dashWaiting && now * 1000 >= this.dashWaiting) this.cancelDash();
 		// Freeze frame on the Lord's last hit: the field stands still, then the dawn burn starts.
@@ -1089,15 +1093,16 @@ export class Game {
 			const row = this.myRow();
 			const alive = !row || row[P.st] !== 1;
 			const caught = alive && this.myTrap();
+			const living = this.ruleset === 'living';
+			if (living && alive && !unacknowledged) this.liveAim = input.aim();
+			const v = alive && input.vector(living);
 			if (caught) {
 				// «Капкан»: the hero stands where the teeth shut; the left/right of the keys or the stick tugs at the chain.
 				this.local.x = caught.x;
 				this.local.y = caught.y;
 				this.dashTravel = null;
-				const v = input.vector();
 				if (Math.abs(v.x) > 0.55) this.tug(Math.sign(v.x));
 			} else if (alive) {
-				const v = input.vector();
 				if (this.dashTravel) {
 					const d = this.dashTravel, t = Math.min(dt, d.left);
 					const fin = this.finale();
@@ -1121,6 +1126,12 @@ export class Game {
 				this.local.x = Math.max(-100000, Math.min(100000, this.local.x));
 				this.local.y = Math.max(-100000, Math.min(100000, this.local.y));
 				this.clampLocal();
+			} else if (row) {
+				this.local.x = +row[P.x];
+				this.local.y = +row[P.y];
+			}
+			// A caught living hero can still change aim or stop firing from the locked position.
+			if (alive && (!caught || living)) {
 				this.posTimer -= dt;
 				if (this.posTimer <= 0 && this.me !== null && !this.dashWaiting && !this.dashTravel && this.dashConfirmedEpoch === this.moveEpoch) {
 					this.posTimer += 1 / POS_HZ;
@@ -1128,17 +1139,19 @@ export class Game {
 					const seq = ++this.posSeq;
 					this.pendingPositions.set(seq, { x: this.local.x, y: this.local.y, epoch: this.moveEpoch ?? 0, at: now });
 					if (this.pendingPositions.size > MAX_PENDING_POSITIONS) this.pendingPositions.delete(this.pendingPositions.keys().next().value);
-					this.net.send({
+					const pos = {
 						t: 'pos', seq, epoch: this.moveEpoch ?? 0,
 						x: Math.round(this.local.x * 10) / 10,
 						y: Math.round(this.local.y * 10) / 10,
 						fx: Math.round(this.local.fx * 1000) / 1000,
 						fy: Math.round(this.local.fy * 1000) / 1000,
-					});
+					};
+					if (living) {
+						pos.ax = Math.sign(this.liveAim?.x ?? 0);
+						pos.ay = Math.sign(this.liveAim?.y ?? 0);
+					}
+					this.net.send(pos);
 				}
-			} else if (row) {
-				this.local.x = +row[P.x];
-				this.local.y = +row[P.y];
 			}
 		}
 
