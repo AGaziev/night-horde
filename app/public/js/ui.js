@@ -1738,6 +1738,7 @@ export class UI {
 		else if (prop === 'width') n.style.width = value;
 		else if (prop === 'hidden') n.hidden = value;
 		else if (prop === 'class') n.className = value;
+		else if (prop === 'title') n.title = value;
 	}
 
 	// #400: bind the private report to the snapshot, even if several arrive between frames.
@@ -1835,6 +1836,9 @@ export class UI {
 		if (!cv) this.resetCaravan();
 		else {
 			this.set('hud-caravan', 'hidden', false);
+			this.set('hud-caravan-reward', 'text', game.ruleset === 'living'
+				? 'Каждый герой получит легендарную карту из груза и 25% опыта до следующего уровня. Живые герои восстановят 20% максимального здоровья.'
+				: 'Награда каждому — легендарная перековка случайного своего предмета (оружию +2 уровня и переброс, артефакту легендарная прибавка) и 25% порога следующего уровня. Если все подходящие предметы максимальны — один переброс. Живым дополнительно лечение на 20% максимального здоровья, павшие не воскреснут. Можно пройти мимо.');
 			if (!this.caravanObserver && typeof ResizeObserver === 'function') this.watchCaravan();
 		}
 		if (cv) this.set('hud-caravan-status', 'text', `◆ Караван · ${cv.status === 'open' ? 'заберите груз' : `охрана ${cv.killed}/${cv.total}`} · ${Math.max(0, Math.ceil(cv.expires - snap.tm))} с · ${game.ruleset === 'living' ? 'легендарная карта' : 'перековка каждому'} · необязательно`);
@@ -1845,6 +1849,9 @@ export class UI {
 		const op = snap.op;
 		this.set('hud-outposts', 'hidden', !op);
 		if (op) {
+			this.set('hud-outposts', 'title', game.ruleset === 'living'
+				? 'За зачистку всех аванпостов каждый герой получит Знамя победителя и выбранный трофей. Каждый сундук даёт команде опыт и лечение.'
+				: 'Зачистите все аванпосты: Знамя победителя и легендарная перековка каждому. Каждый сундук даёт команде опыт и лечение.');
 			const killed = op.posts.reduce((sum, post) => sum + post[3], 0);
 			this.set('hud-outposts', 'text', op.status === 'closed' ? '⚑ Аванпосты закрыты · награда упущена'
 				: op.status === 'won' ? `⚑ Аванпосты: ${op.cleared}/${op.total} · победа`
