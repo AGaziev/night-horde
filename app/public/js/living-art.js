@@ -1,3 +1,4 @@
+import { FIXED_ORIGIN } from '../shared/living-patterns.js';
 import { nativeArt, palette, weapon } from './living-cels.js';
 export { nativeArt };
 
@@ -238,6 +239,11 @@ export function drawAttack(c,hero,ev,p,mini=false) {
 	const age=(start-born+p*life)/1000, frame=flags&8?age*28:p*8;
 	const ax=x+dx*p, ay=y+dy*p;
 	c.imageSmoothingEnabled=false;
+	// A hammer or a sky strike normally has no travelling blade. Trace
+	// the approach briefly to distinguish crossing and parallel attacks.
+	if ((flags & FIXED_ORIGIN) && (kind==='hammer' || kind==='thunder')) {
+		wake(c,u,v,a,len*(1-p*p),7*s*(1-p),light,deep);
+	}
 	switch(kind) {
 		case 'pool':
 			pool(c,x,y,r,p);

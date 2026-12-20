@@ -1,9 +1,8 @@
-import { patterns, patternPower } from '../public/shared/living-patterns.js';
+import { patterns, patternPower, FIXED_ORIGIN } from '../public/shared/living-patterns.js';
 import { bounce, fanAngle } from '../public/shared/living-geometry.js';
 import { fx, nearest, available, pos, near, distance2, contact, splash, areaScale } from './living-effects.js';
 
 const TAU = Math.PI * 2;
-const FIXED_ORIGIN = 16; // Do not snap an offset or delayed stroke to the player's current hand.
 const toward = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 const along = (a, angle, r) => ({ x: a.x + Math.cos(angle) * r, y: a.y + Math.sin(angle) * r });
 const anchor = ({ h }) => h;

@@ -1,4 +1,4 @@
-import { patterns } from '../shared/living-patterns.js';
+import { patterns, FIXED_ORIGIN } from '../shared/living-patterns.js';
 import { geometry, fanAngle, bounce } from '../shared/living-geometry.js';
 
 // Project one attack onto three training targets. Keep the combat clock for echoes,
@@ -14,15 +14,15 @@ export function previewAttack(hero, build) {
 	const stop = hero === 'ranger' || hero === 'witch';
 	const anchor = origin;
 	let duration = 1.05, mirrored = false, glass = false;
-	function add(kind, a, b, at, life, r = radius, copies = 1) {
-		events.push({ev:['living',0,kind,a.x,a.y,b.x,b.y,r],at,life,copies});
+	function add(kind, a, b, at, life, r = radius, copies = 1, flags = 0) {
+		events.push({ev:['living',0,kind,a.x,a.y,b.x,b.y,r,life*1000,copies,0,flags],at,life,copies});
 		duration = Math.max(duration, at + life + .18);
 	}
 	const along = (a, angle, d) => ({x:a.x + d*Math.cos(angle), y:a.y + d*Math.sin(angle)});
 	const clampY = y => Math.max(6,Math.min(48,y));
 	const trail = (build.trail || 0) + (build.rift || 0);
-	function leg(kind, a, b, at, life, copies = 1) {
-		add(kind,a,b,at,life,radius,copies);
+	function leg(kind, a, b, at, life, copies = 1, flags = 0) {
+		add(kind,a,b,at,life,radius,copies,flags);
 		if (trail) add('trail',a,b,at + life,.48 + .3*trail);
 		return at + life;
 	}
@@ -91,19 +91,20 @@ export function previewAttack(hero, build) {
 	}
 	function impact(kind, points, group, end, at, direct = false, flank = 0) {
 		const a = points.at(-1), copies = group.pattern ? 1 : bundled;
+		const flags = group.pattern ? FIXED_ORIGIN : 0;
 		if (flank) {
 			const r=kind==='hammer'?16:kind==='flask'?14:radius;
 			const side={x:end.x,y:clampY(end.y+flank*.8*r)};
 			add('flank',end,side,at+(kind==='flask'?.33/g.clock:0),.18,r);
 		}
 		if(kind==='flask') {
-			at=leg(kind,a,end,at,.33/g.clock,copies);
+			at=leg(kind,a,end,at,.33/g.clock,copies,flags);
 			add('impact',end,end,at,.22,14);
 		} else if(kind==='hammer') {
-			add('hammer',a,end,at,.21,16,copies);
+			add('hammer',a,end,at,.21,16,copies,flags);
 			at+=.23/g.clock;
 			add('aftershock',end,end,at,.2,16);
-		} else at = leg(kind,a,end,at,.26,copies);
+		} else at = leg(kind,a,end,at,.26,copies,flags);
 		points.push(end);
 		if (build.shards || (build.glass && !glass)) {
 			const hit=group.pattern ? end : targets[0], pieces=(build.shards ? build.shards+1 : 0)+(glass?0:build.glass||0);

@@ -174,6 +174,29 @@ try {
 	assert.equal(frames.unique,8);
 	assert.ok(frames.result.every(([,n])=>n>=6), JSON.stringify(frames));
 	console.log('Animated weapon families',frames);
+	// A point impact alone hides the difference between crossed and
+	// parallel paths. Hold the endpoint fixed and change only the origin.
+	const traces = await page.evaluate(async () => {
+		const { drawAttack }=await import('/js/living-art.js');
+		const { previewAttack }=await import('/js/living-preview.js');
+		const canvas=document.createElement('canvas');
+		canvas.width=208;
+		canvas.height=54;
+		const ctx=canvas.getContext('2d');
+		return ['smith','stormcaller'].map(hero => {
+			const kind=hero==='smith'?'hammer':'thunder';
+			const ev=previewAttack(hero,{scissors:1}).events.filter(x=>x.ev[2]===kind).at(-1).ev;
+			const draw=y=>{
+				ctx.clearRect(0,0,208,54);
+				const row=ev.slice();
+				row[4]=y;
+				drawAttack(ctx,hero,row,.25,true);
+				return canvas.toDataURL();
+			};
+			return draw(ev[4])!==draw(ev[6]);
+		});
+	});
+	assert.deepEqual(traces,[true,true],'formation origins visible on ground strikes');
 	const diff = await page.evaluate(() => {
 		const base = document.querySelector('#live-training canvas');
 		const cards = [...document.querySelectorAll('.card')];

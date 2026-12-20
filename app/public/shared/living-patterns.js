@@ -1,3 +1,7 @@
+// Visual event flag. Keep the offset origin in world space, even near
+// the hand, and show the approach on weapons normally drawn only at impact.
+export const FIXED_ORIGIN = 16;
+
 // One set of strokes per original volley, independent of burst size, fans
 // and echoes. Local coordinates are fractions of reach along and across aim.
 const stroke = (x, y, delay = 0, fromX = 0, fromY = 0) => ({x, y, delay, fromX, fromY});
