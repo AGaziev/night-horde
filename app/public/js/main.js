@@ -502,7 +502,6 @@ net.on('start', (msg) => {
 	if (ui.screen !== 'game') chat.close(); // the run starts with the field free; history stays
 	game.forgePause = null;
 	game.begin(msg);
-	shop.setSmithy(msg.smithy);
 	ui.clearLordHint();
 	ui.clearMidnight();
 	ui.clearHordeDown();
@@ -516,6 +515,7 @@ net.on('start', (msg) => {
 	$('hud-daily').textContent = msg.daily ? dailyLabel(msg.daily) : '';
 	$('hud-daily').title = msg.daily?.description ?? '';
 	goGame();
+	shop.setSmithy(!!game.smithy);
 	ui.smithy.start();
 	input.onSmithy = game.smithy ? action => !chat.isOpen() && $('snd-panel').hidden && ui.smithy.act(action) : null;
 	$('hud-weapons').hidden = $('hud-passives').hidden = !!game.smithy;
