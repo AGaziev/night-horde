@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from './game.js';
+import { heroVerbTick } from './hero-verbs.js';
 import { HEROES, TICK_HZ } from '../public/shared/content.js';
 
 const dt = 1 / TICK_HZ;
@@ -79,7 +80,7 @@ test('Серп → Призма stays single until the return, then branches on 
 const changes = ['prism', 'sickle', 'frost', 'bomb'];
 const pairs = changes.flatMap(a => changes.filter(b => b !== a).map(b => [a, b]));
 
-// Dense, stationary test grid with an armoured captain to the east. Record the *addresses*
+// A grid with a high-HP captain to the east. Record the enemy identifiers
 // of real hits including repeats. A new picture or a higher damage number alone cannot pass.
 function pattern(hero, pair, forge) {
 	const { room, h, id, w, cast, advance } = field(hero, pair, forge);
@@ -158,7 +159,7 @@ test('one cast owns its recipe through a replacement and a change of power', () 
 	assert.equal(room.projectiles.length + room.timers.length, 0);
 });
 
-test('Смена порядка alternates attacks, Двойная закалка retains both temperatures', () => {
+test('Смена порядка alternates attacks, Двойная закалка empowers both effects', () => {
 	const setup = mastery => {
 		const f = field('spearmaiden', ['prism', 'bomb'], { stage: 5, temper: 'prism', mastery });
 		f.foe(150, 0, 1e8);
@@ -243,4 +244,108 @@ test('all 8 × 12 native builds damage a vulnerable Lord and respect his invulne
 		assert.ok(lord.hp < lord.maxHp && lord.by.get(h.pid) > 0 && h.dmgBy[id] > 0, hero + ' ' + pair);
 		assert.ok(lord.hp >= lord.maxHp * 0.66 - 1e-6, 'phase floor');
 	}
+});
+
+test('Прикрытие replans at the second step, even if the hero turns after the throw', () => {
+	function run(turn) {
+		const { room, h, foe, cast, advance } = field('spearmaiden', ['frost', 'bomb'], { technique: 'guard', stage: 3 });
+		foe(165, 0, 1e8);
+		const flank = foe(0, 115);
+		h.movedT = room.time;
+		cast();
+		advance(0.25);
+		if (turn) { h.mvx = 0; h.mvy = 1; h.y = 12; }
+		h.movedT = room.time;
+		advance(0.8);
+		return flank.maxHp - flank.hp;
+	}
+	assert.equal(run(false), 0);
+	assert.ok(run(true) > 0);
+});
+
+test('Звонарь keeps a pulsing, warming halo which charges the bell and returns inward', () => {
+	const { room, h, foe, cast, advance } = field('herald', []);
+	const e = foe(40, 0);
+	cast();
+	const first = e.maxHp - e.hp;
+	for (let i = 0; i < 3; i++) { advance(0.5); cast(); }
+	const before = e.hp;
+	advance(0.5);
+	cast();
+	assert.ok(e.hp < before - first * 1.45);
+	assert.equal(room.fx.filter(e => e[0] === 'apulse').length, 5);
+	assert.ok(h.verb.bell > 0);
+	h.smithy.pair = ['prism', 'sickle'];
+	cast();
+	advance(0.5);
+	assert.equal(room.fx.filter(e => e[0] === 'buildring' && e[5] === 1).length, 2);
+});
+
+test('Кузнец spends the anvil on one stronger revolution without a weapon card', () => {
+	const attack = hot => {
+		const { h, foe, cast } = field('smith', []);
+		const e = foe(70, 0);
+		h.verb.reforge = hot;
+		cast();
+		assert.equal(h.verb.reforge, 0);
+		assert.equal(h.verb.stats.reforged ?? 0, hot);
+		assert.equal(h.offer, null);
+		return e.maxHp - e.hp;
+	};
+	assert.ok(attack(1) > attack(0) && attack(0) > 0);
+});
+
+test('Ведьма echoes the forged cast from the dash afterimage, still credited separately', () => {
+	const { room, h, foe, cast, advance } = field('witch', ['bomb', 'prism']);
+	foe(110, 0);
+	foe(-340, 0);
+	h.verb.hold = { x: -250, y: 0, until: room.time + 2.5 };
+	cast();
+	assert.deepEqual(room.projectiles.map(p => p.x), [0, -250]);
+	advance(2);
+	assert.ok(h.dmgBy.verb_witch > 0 && h.dmgBy.verb_witch < h.dmgBy.bolt);
+	assert.deepEqual([h.x, h.y, h.mods.dmgMul], [0, 0, 1]);
+});
+
+test('Страж keeps the rear cut in stance and mends after hitting three bodies', () => {
+	const { h, foe, cast } = field('knight', ['sickle', 'bomb']);
+	foe(60, -8);
+	foe(60, 8);
+	const behind = foe(-70, 0);
+	h.verb.stance = true;
+	h.hp -= 10;
+	cast();
+	assert.ok(behind.hp < behind.maxHp);
+	assert.equal(h.hp, h.maxHp - 9);
+	assert.ok(h.verb.firm >= 3);
+});
+
+test('Алхимик throws a wet flask with the native laboratory lifetime, slow and pool cap', () => {
+	const { room, h, foe, cast, advance } = field('alchemist', ['prism', 'sickle']);
+	foe(90, 0);
+	for (let i = 0; i < 10; i++) {
+		cast();
+		assert.equal(room.fx.filter(e => e[0] === 'lob').length, i + 1);
+		advance(0.31);
+		heroVerbTick(room, h, dt);
+	}
+	const last = room.puddles.at(-1);
+	assert.ok(last.wet && last.lab && last.slow >= 0.35 && last.life > 4);
+	assert.equal(h.verb.labs.length, 8);
+	assert.equal(room.puddles.filter(z => z.life > 0).length, 8);
+});
+
+test('Следопыт keeps faster attacks on a full chase and Заклинательница charges the net', () => {
+	const ranger = field('ranger', ['prism', 'frost']);
+	ranger.foe(100, 0);
+	ranger.cast();
+	const ordinary = ranger.w.t;
+	ranger.h.verb.gauge = 100;
+	ranger.cast();
+	assert.ok(ranger.w.t < ordinary);
+	const storm = field('stormcaller', ['sickle', 'prism']);
+	storm.foe(90, 0);
+	storm.foe(140, 0);
+	storm.cast();
+	assert.ok(storm.h.verb.net.size >= 2);
 });
