@@ -31,6 +31,12 @@ for (let i = 0; i < ticks; i++) {
 		} else room.spawnEnemy('ghoul', team, 1);
 		n++;
 	}
+	for (const h of team) {
+		const target = room.enemies.find(e => !e.dead);
+		if (!target) continue;
+		const angle = Math.round(Math.atan2(target.y-h.y,target.x-h.x)/(Math.PI/4))*Math.PI/4;
+		room.onPos(h.pid,{x:h.x,y:h.y,ax:Math.round(Math.cos(angle)),ay:Math.round(Math.sin(angle)),epoch:h.moveEpoch??0});
+	}
 	const start = performance.now(), before = process.cpuUsage();
 	room.tick(1 / 30);
 	frames.push(performance.now() - start);

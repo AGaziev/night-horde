@@ -219,6 +219,22 @@ function guardStands(r, h, human) {
 // TICKS=1: wall time of Room.tick over the last 40% of the run (ms), printed as {tick: {avg, p99, max}}.
 const TICKS = process.env.TICKS ? [] : null;
 
+// Aim with the same eight arrow directions as a player. Aiming is
+// independent of the route to XP. Reuse the most recent decision until
+// the simulated player's next reaction, even when standing still.
+function arrows(room,h) {
+	let value=-Infinity, angle=0;
+	for(const e of room.enemies) {
+		const x=e.x-h.x, y=e.y-h.y, d=Math.hypot(x,y);
+		if(e.dead || d>530) continue;
+		const a=Math.round(Math.atan2(y,x)/(Math.PI/4))*Math.PI/4;
+		const misses=Math.abs(x*Math.sin(a)-y*Math.cos(a)) > e.r+19;
+		const score=(e.boss?150:0)-d-((misses && ['ranger','spearmaiden','herald'].includes(h.hero))?170:0);
+		if(score>value) { angle=a; value=score; }
+	}
+	return {ax:Math.round(Math.cos(angle)),ay:Math.round(Math.sin(angle))};
+}
+
 function runOnce(k) {
 	const pending = [];
 	const r = new Room('SIM', (pid, msg) => {
@@ -236,15 +252,19 @@ function runOnce(k) {
 	const SEE = human ? +(process.env.H_SEE ?? 190) : 260, SHOT_SEE = human ? 90 : 120, GREED = human ? 1.2 : 0.6;
 	// Optional event route for Living Weapons. Only changes the bot's steering.
 	const route = r.isLiving && process.env.LIVING_ROUTE;
+	const directions=new Map();
 	const plan = new Map();
 	const danceState = new Map(); // per run: the dancer's clock is the room's
 	return runToTerminal(r, { k, seconds: SECS, tickHz: TICK_HZ }, (i) => {
 		for (const h of r.heroes.values()) {
 			if (h.st !== 0) continue;
-			if (human && i % REACT !== h.pid % REACT && plan.has(h.pid)) {
+			const reacting = !human || i % REACT === h.pid % REACT || !plan.has(h.pid);
+			if (r.isLiving && reacting) directions.set(h.pid, arrows(r,h));
+			const fire=directions.get(h.pid);
+			if (!reacting) {
 				const [vx, vy] = plan.get(h.pid);
 				const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
-				r.handle(h.pid, { t: 'pos', epoch: h.moveEpoch ?? 0, x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
+				r.handle(h.pid, { t: 'pos', ...fire, epoch: h.moveEpoch ?? 0, x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
 				continue;
 			}
 			let vx = 0, vy = 0;
@@ -252,7 +272,7 @@ function runOnce(k) {
 				const v = dancer.dance(r, h, DANCE_SKILL, danceState, FINALE, (x, y) => mapSpeedAt(r.runMap, x, y)) ?? [0, 0];
 				plan.set(h.pid, v);
 				const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
-				r.handle(h.pid, { t: 'pos', epoch: h.moveEpoch ?? 0, x: h.x + v[0] * sp, y: h.y + v[1] * sp, fx: v[0] || 1, fy: v[1] });
+				r.handle(h.pid, { t: 'pos', ...fire, epoch: h.moveEpoch ?? 0, x: h.x + v[0] * sp, y: h.y + v[1] * sp, fx: v[0] || 1, fy: v[1] });
 				continue;
 			}
 			if (FLEE && r.fin?.lord && !r.fin.lord.dead) {
@@ -274,10 +294,10 @@ function runOnce(k) {
 				vx /= l; vy /= l;
 				plan.set(h.pid, [vx, vy]);
 				const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
-				r.handle(h.pid, { t: 'pos', epoch: h.moveEpoch ?? 0, x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
+				r.handle(h.pid, { t: 'pos', ...fire, epoch: h.moveEpoch ?? 0, x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
 				continue;
 			}
-			if (!r.fin && guardStands(r, h, human)) { plan.set(h.pid, [0, 0]); continue; }
+			if (!r.isLiving && !r.fin && guardStands(r, h, human)) { plan.set(h.pid, [0, 0]); continue; }
 			for (const e of r.enemies) {
 				const dx = h.x - e.x, dy = h.y - e.y; const d2 = dx * dx + dy * dy;
 				if (d2 < SEE * SEE && d2 > 1) { const w = (e.r / 12) * 4000 / d2; vx += dx / Math.sqrt(d2) * w; vy += dy / Math.sqrt(d2) * w; }
@@ -345,7 +365,7 @@ function runOnce(k) {
 			if (l > 0.01) { vx /= l; vy /= l; }
 			plan.set(h.pid, [vx, vy]);
 			const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
-			r.handle(h.pid, { t: 'pos', epoch: h.moveEpoch ?? 0, x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
+			r.handle(h.pid, { t: 'pos', ...fire, epoch: h.moveEpoch ?? 0, x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
 		}
 		// #151: the active item. Smart uses it the moment the situation calls for it; human looks every 0.5 s, wants a
 		// bigger crowd and skips every third chance. A code variant without items has no relicReady: nothing happens.
