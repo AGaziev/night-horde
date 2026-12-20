@@ -20,7 +20,7 @@ import {
 	BOSS_SCHEDULE, BOSS_POOL, FINAL_BOSS, bossHpScale, BOSS_POWER, bossPowerHp, REACT, REACTION_IDS, REACTIONS, reactionHint, SYNERGIES,
 	beaconAngle, PEAK_WARN, peakSchedule, EMBER, DEW_DROP, RARITIES, CHEST_FLOOR, rollRarity, passiveStep, passiveDesc,
 	FINALE, finaleFight, finaleRingR, finaleHpMul, finaleDmgMul, clampToRing,
-	MODES, DEFAULT_MODE, timeScale, bossTimes, modeHpMul, modeDmgMul, crowdMul, SPECIALS, specialCap, SHIELD_DIRS, SHIELD_SHIFT, ALTAR_DEALS,
+	MODES, DEFAULT_MODE, LIVING_MODE, timeScale, bossTimes, modeHpMul, modeDmgMul, crowdMul, SPECIALS, specialCap, SHIELD_DIRS, SHIELD_SHIFT, ALTAR_DEALS,
 	OVERCLOCKS, weaponLevel, attackLevel, overclockId, BANS_START, FORGE_MIN_LEVEL, forgeRecipe,
 	AFFINITY, AFFINITY_IDS, AFFINITY_WINDOW, AFFINITY_EVERY, affinityOf,
 	DUO_SIGNATURE_POWER, duoPartLevel, duoLineagePower,
@@ -67,8 +67,10 @@ const LIVING_POWER = [1, 1, 1, 1, .96, .93, .90, .87];
 const LIVING_PRESSURE = [.69, .76, .80, .89, .94, .97, 1.01, 1.04];
 // Scale newly spawned enemies only. Build strength and previous kills
 // cannot inflate the requirement or change an existing health bar.
-function livingHealth(time, boss) {
-	const late = clamp((time - 300) / 240, 0, 1);
+function livingHealth(room, boss) {
+	const half = room.runLength / 2;
+	const lord = room.finPlan?.lord ?? room.runLength;
+	const late = clamp((room.time - half) / (lord - half), 0, 1);
 	return 1 + (boss ? 1.5 : .85) * late;
 }
 const CELL = 64;
@@ -418,7 +420,7 @@ export class Room {
 		if (id === LIVING || this.isLiving) {
 			if (this.state !== 'lobby' || this.size || this.isLiving) return 'Для других правил создайте новую комнату';
 			this.ruleset = LIVING;
-			this.setMode('lunch');
+			this.setMode(LIVING_MODE);
 			this.dailySelected = false;
 			return null;
 		}
@@ -469,7 +471,7 @@ export class Room {
 	}
 
 	setMode(id) {
-		if (this.isLiving && id !== 'lunch') return false;
+		if (this.isLiving && id !== LIVING_MODE) return false;
 		const mode = sanitizeMode(id);
 		if (!mode || this.startsAt !== null) return false;
 		this.mode = mode;
@@ -2977,7 +2979,7 @@ export class Room {
 		// #206: CROWD multipliers press the ordinary horde only, never a boss (regular ones or the Lord).
 		const crowdHp = E.boss ? 1 : this.crowdHp, dmgMul = enemyDmgScale(this.nt, this.heroes.size) * this.modeDmg * this.finDmg * (E.boss ? 1 : this.crowdDmg);
 		const hp = E.hp * hpMul * this.modeHp * crowdHp * (this.daily?.mods.enemyHp ?? 1)
-			* (this.isLiving ? livingHealth(this.time, E.boss) : 1);
+			* (this.isLiving ? livingHealth(this, E.boss) : 1);
 		const e = {
 			id: this.nextId++, type: TYPE_INDEX[type], def: E, x, y, hp, maxHp: hp,
 			speed: E.speed * (0.9 + Math.random() * 0.2), dmg: E.dmg * dmgMul, dmgMul, r: E.r, xp: E.xp * (this.peak?.xpMul ?? 1),

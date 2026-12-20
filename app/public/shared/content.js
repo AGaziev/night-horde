@@ -202,6 +202,7 @@ export const crowdMul = (mode, key, players = 1) => {
 };
 export const MODE_IDS = Object.keys(MODES);
 export const DEFAULT_MODE = 'night';
+export const LIVING_MODE = 'night';
 export const modeOf = (id) => MODES[id] ?? MODES[DEFAULT_MODE];
 export const modeHpMul = (id, players = 1) => {
 	const m = modeOf(id).hpMul ?? 1;

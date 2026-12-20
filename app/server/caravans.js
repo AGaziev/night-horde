@@ -7,7 +7,7 @@ export const CARAVAN = Object.freeze({
 });
 const d2 = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
 
-function create(room, alive) {
+function create(room, alive, expires) {
 	const heroes = [...room.heroes.values()];
 	const candidate = (h, a, distance) => {
 		const x = h.x + Math.cos(a) * distance, y = h.y + Math.sin(a) * distance;
@@ -20,7 +20,7 @@ function create(room, alive) {
 				|| d2(p, { x: x + (ex - x) * t, y: y + (ey - y) * t }) < CARAVAN.routeDistance ** 2) return null;
 		}
 		return { status: 'guarded', x, y, ax: x, ay: y, bx: ex, by: ey, direction: 1, progress: 0,
-			total: 32 + 4 * (room.heroes.size - 1), killed: 0, creationNt: room.nt, expires: room.runLength * CARAVAN.until };
+			total: 32 + 4 * (room.heroes.size - 1), killed: 0, creationNt: room.nt, expires };
 	};
 	for (let i = 0; i < 64; i++) {
 		const c = candidate(alive[i % alive.length], Math.random() * Math.PI * 2,
@@ -39,12 +39,15 @@ function create(room, alive) {
 
 export function updateCaravan(room, alive, dt) {
 	if (room.isHorde) return;
-	if (room.fin || room.time >= room.runLength * CARAVAN.until) { closeCaravan(room); return; }
+	// 900 × .55 slightly exceeds 495. Keep the Living countdown and claim cutoff at exactly 8:15.
+	const deadline = room.runLength * CARAVAN.until;
+	const expires = room.isLiving ? Math.round(deadline) : deadline;
+	if (room.fin || room.time >= expires) { closeCaravan(room); return; }
 	if (room.time < room.runLength * CARAVAN.from || !alive.length) return;
 	if (!room.caravan) {
 		if (room.time < (room.nextCaravanTry ?? 0)) return;
 		room.nextCaravanTry = room.time + 2;
-		const c = create(room, alive);
+		const c = create(room, alive, expires);
 		if (!c) return;
 		room.caravan = c;
 		if (room.isLiving) room.livingEvent('caravan');
