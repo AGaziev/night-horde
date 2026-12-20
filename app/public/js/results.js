@@ -3,7 +3,9 @@ import { runClock } from '/shared/run-clock.js';
 import { parseGameVersion } from '/shared/game-version.js';
 // v23 results screen: group numbers, awards, the finale, a tab per player with small canvas charts, events,
 // plus the shareable text and PNG card. Data: `over.card` from the server (server/runlog.js, card()).
-import { modeOf, PLAYER_COLORS, EVENTS, EVENT_INDEX, RELICS } from '/shared/content.js';
+import { modeOf, PLAYER_COLORS, EVENTS, EVENT_INDEX, RELICS, HEROES, WEAPONS } from '/shared/content.js';
+import { SMITHY_NAMES, SMITHY_GEAR } from '/shared/smithy.js';
+import { smithyEffect } from '/shared/smithy-weapons.js';
 import { iconCell, iconCellStyle } from '/shared/icon-atlas.js';
 import { sanitizeWear, shopItem } from '/shared/shop.js';
 import { PALETTES, SHEETS } from '/shared/ogranka.js';
@@ -256,6 +258,43 @@ function itemLine(items) {
 	return line;
 }
 
+// Read the rules from this player's archived build. The current lobby and
+// today's server switch do not describe an earlier run.
+function smithyLines(p) {
+	const b = p.smithy;
+	const weapon = WEAPONS[HEROES[p.hero]?.weapon]?.name ?? 'Кузня';
+	const pair = b.pair.map(id => SMITHY_NAMES[id]).join(' → ');
+	const features = [SMITHY_NAMES[b.technique], b.temper && 'Закалка — ' + SMITHY_NAMES[b.temper], SMITHY_NAMES[b.mastery]];
+	return [
+		[weapon, pair, 'Ковка ' + b.stage + '/5'].filter(Boolean).join(' · '),
+		features.filter(Boolean).join(' · '),
+		b.gear.map(id => SMITHY_GEAR[id]?.name).filter(Boolean).join(' · '),
+	];
+}
+
+function smithyBlock(p) {
+	const [title, features] = smithyLines(p);
+	const box = el('div', 'res-smithy');
+	box.appendChild(el('b', '', title));
+	const effect = smithyEffect(p.hero, p.smithy.pair);
+	if (effect) box.appendChild(el('span', '', effect));
+	if (features) box.appendChild(el('span', '', features));
+	const gear = el('div', 'res-finds');
+	for (const id of p.smithy.gear) {
+		const item = SMITHY_GEAR[id];
+		if (!item) continue;
+		const found = el('span', 'px-inline');
+		const pic = el('span', 'px-atlas');
+		pic.setAttribute('aria-hidden', 'true');
+		Object.assign(pic.style, iconCellStyle(iconCell('passive', item.icon)));
+		found.title = item.role + ' · ' + (p.smithy.mastery && item.masteryDesc || item.desc);
+		found.append(pic, item.name);
+		gear.appendChild(found);
+	}
+	if (gear.children.length) box.appendChild(gear);
+	return box;
+}
+
 function renderPlayer(box, p, color, opts = {}) {
 	box.replaceChildren();
 	box.style.setProperty('--c', color);
@@ -284,10 +323,13 @@ function renderPlayer(box, p, color, opts = {}) {
 	if (p.lord) num(fmtNum(p.lord), 'по Владыке');
 	if (p.drops) num(String(p.drops), 'обрыв связи');
 	box.appendChild(nums);
-	// #234: the evolutions of this hero this run, or how one is made.
-	const evos = (p.fused ?? []).filter(([, , kind]) => kind === 'evo').map(([, name]) => `«${name}»`);
-	box.appendChild(el('p', 'res-note res-evo', evos.length ? `★ Эволюции за забег: ${evos.join(', ')}`
-		: '★ Эволюций за забег не было: оружие 5 ур. + его артефакт дают эволюцию.'));
+	if (p.smithy) box.appendChild(smithyBlock(p));
+	else {
+		// #234: the evolutions of this hero this run, or how one is made.
+		const evos = (p.fused ?? []).filter(([, , kind]) => kind === 'evo').map(([, name]) => `«${name}»`);
+		box.appendChild(el('p', 'res-note res-evo', evos.length ? `★ Эволюции за забег: ${evos.join(', ')}`
+			: '★ Эволюций за забег не было: оружие 5 ур. + его артефакт дают эволюцию.'));
+	}
 
 	// #232: the hero's verb in numbers.
 	if (p.verb) box.appendChild(el('p', 'res-note res-verb', `★ ${p.verb}`));
@@ -435,8 +477,9 @@ export function resultsText(c) {
 	for (const a of c.awards ?? []) out.push(`${a.icon} ${a.title}: ${a.name} — ${a.text}`);
 	out.push('');
 	for (const p of c.players) {
-		const top = p.weapons[0] ? `, лучшее — ${p.weapons[0][0]} ${Math.round(p.weapons[0][2])}%` : '';
+		const top = !p.smithy && p.weapons[0] ? `, лучшее — ${p.weapons[0][0]} ${Math.round(p.weapons[0][2])}%` : '';
 		out.push(`${p.name} (${p.heroName}, ур. ${p.level}): убийств ${fmtNum(p.kills)}, урон ${fmtNum(p.dmg)}${top}; падал ${p.downs}, поднимали ${p.lifted}, поднял ${p.revives}`);
+		if (p.smithy) out.push('  ' + smithyLines(p).filter(Boolean).join(' · '));
 		if (p.verb) out.push(`  ${p.verb}`);
 	}
 	if (c.id) out.push('', `Лог #${c.id}`);
@@ -488,7 +531,7 @@ export function resultsCanvas(c, colorOf) {
 	const W = 1080, pad = 56;
 	const awards = (c.awards ?? []).slice(0, 8);
 	const rows = pngRows.get(c);
-	const rowHeight = p => rows?.get(p.pid)?.title ? 104 : 90;
+	const rowHeight = p => (rows?.get(p.pid)?.title ? 104 : 90) + (p.smithy ? 48 : 0);
 	const playersHeight = c.players.reduce((sum, p) => sum + rowHeight(p) + 14, 0);
 	const H = 360 + (c.fin ? 90 : 0) + Math.ceil(awards.length / 2) * 92 + playersHeight + 90;
 	const cv = document.createElement('canvas');
@@ -565,7 +608,7 @@ export function resultsCanvas(c, colorOf) {
 	});
 	y += Math.ceil(awards.length / 2) * 92 + (awards.length ? 10 : 0);
 	for (const p of c.players) {
-		const row = rows?.get(p.pid), h = rowHeight(p), mid = y + h / 2;
+		const row = rows?.get(p.pid), h = rowHeight(p), mid = y + h / 2 - (p.smithy ? 24 : 0);
 		g.fillStyle = 'rgba(255,255,255,0.04)';
 		roundRect(g, pad, y, W - pad * 2, h, 14);
 		g.fill();
@@ -600,6 +643,11 @@ export function resultsCanvas(c, colorOf) {
 			text(v, cx, mid - 1, 28, i === 2 && p.downs ? '#ef9a9a' : '#e8e9f3', 800, 'center', 92);
 			text(l, cx, mid + 25, 17, '#8d92ad', 500, 'center', 92);
 		});
+		if (p.smithy) {
+			const [title, features, finds] = smithyLines(p);
+			text(title, pad + 66, y + h - 42, 21, '#ffda8b', 700, 'left', W - pad * 2 - 80);
+			text([features, finds].filter(Boolean).join('  ·  '), pad + 66, y + h - 15, 19, '#dfd6c6', 500, 'left', W - pad * 2 - 80);
+		}
 		y += h + 14;
 	}
 	text(`Лог #${c.id ?? '—'} · ${c.v ?? ''}`, W / 2, H - 36, 20, '#5d6280', 500, 'center');

@@ -29,6 +29,7 @@ import { ChatBubbles } from './chat-bubbles.js';
 import { setupHeroStories } from './hero-stories.js';
 import { HORDE_RULESET, HORDE_SECONDS } from '/shared/horde-content.js';
 import { HordeUI } from './horde-ui.js';
+import { SmithyUI } from './smithy.js';
 import { VISUAL_KEY, loadVisual, saveVisual, syncVisual } from './visual.js';
 import { TeamMarks } from './team-marks.js';
 import { setupDiag } from './diag.js';
@@ -68,6 +69,7 @@ const renderer = new Renderer(canvas);
 const input = new Input(canvas, $('joystick'));
 const sound = new Sound();
 game.sound = sound;
+ui.smithy = new SmithyUI({ game, net, sound });
 const chatBubbles = new ChatBubbles({ game, onEvent: (kind, pid) => sound.chat(kind, game, pid) });
 input.onDash = () => game.requestDash(input);
 // #398: in a group the run goes on under the offer, and Space on a focused card dashes (cards: click, Enter, digits).
@@ -261,6 +263,8 @@ function syncCampPages(leaving = false) {
 }
 
 function stopGame() {
+	if (game.smithy) ui.smithy.stop();
+	input.onSmithy = null;
 	game.forgePause = null;
 	game.stop();
 }
@@ -299,7 +303,7 @@ function goGame() {
 			closePick(false);
 		}
 	}
-	input.setEnabled(!game.isDirector());
+	input.setEnabled(!game.isDirector() && !game.menuPause);
 	sound.setMode('game');
 }
 
@@ -338,6 +342,7 @@ function announceRescue() {
 
 net.on('status', ({ connected, transport }) => {
 	if (!connected) game.clearRescue();
+	if (!connected && game.smithy) ui.smithy.stop();
 	hordeUI.connection();
 	chat.connection(connected);
 	if (!connected) speech.connect(null);
@@ -497,6 +502,14 @@ net.on('start', (msg) => {
 	$('hud-daily').textContent = msg.daily ? dailyLabel(msg.daily) : '';
 	$('hud-daily').title = msg.daily?.description ?? '';
 	goGame();
+	ui.smithy.start();
+	input.onSmithy = game.smithy ? action => !chat.isOpen() && $('snd-panel').hidden && ui.smithy.act(action) : null;
+	$('hud-weapons').hidden = $('hud-passives').hidden = !!game.smithy;
+	$('caravan-classic').hidden = !!game.smithy;
+	$('caravan-smithy').hidden = !game.smithy;
+	$('hud-outposts').title = game.smithy
+		? 'Зачистите все аванпосты, чтобы усилить оружие отряда и получить Знамя победителя. В сундуках опыт и лечение.'
+		: 'Зачистите все аванпосты: Знамя победителя и легендарная перековка каждому. Каждый сундук даёт команде опыт и лечение.';
 	ui.hud.classList.toggle('horde', horde);
 	ui.hud.classList.toggle('director', game.isDirector());
 	$('horde-exit').hidden = !horde;
@@ -504,15 +517,21 @@ net.on('start', (msg) => {
 	ui.showPause(game.menuPause);
 	if (invitedElsewhere) ui.toast('Откройте приглашение после текущего забега.', 'info');
 	// #232: one line on the hero's verb at the start of a run (heroes only).
-	const verb = !game.isDirector() ? HERO_VERBS[game.meta(state.me)?.hero] : null;
-	if (verb) ui.toast(`★ ${verb.name}: ${verb.line}`, 'info');
+	const hero = game.meta(state.me)?.hero;
+	const verb = !game.isDirector() ? HERO_VERBS[hero] : null;
+	if (verb) ui.toast(`★ ${verb.name}: ${game.smithy && hero === 'smith' ? 'Раскали горн — молоты ударят сильнее' : verb.line}`, 'info');
+});
+
+net.on('smithy', msg => {
+	if (game.running && game.smithy) ui.smithy.receive(msg);
 });
 
 net.on('pause', (msg) => {
 	if (!game.running || game.ruleset === HORDE_RULESET) return;
-	game.setPause(msg.on, msg.menu);
+	game.setPause(msg.on, msg.menu, msg.smithy);
 	ui.syncMidnight(game);
 	ui.showPause(game.menuPause);
+	if (game.smithy) ui.smithy.pause();
 	input.setEnabled(!game.menuPause);
 	ui.pauseForge(game.menuPause); // #81: the result's reading time stands still under the pause menu
 	// #112: the offer can release before or after the forge receipt. A hidden tab and a
@@ -544,6 +563,7 @@ function togglePause(on = !game.menuPause) {
 // Net.flush reports the original SSE batch. Only its own failure releases the button:
 // a late error from another run must not unlock a newer request. Never replay a failed POST.
 net.on('send-error', ({ messages }) => {
+	if (game.smithy) ui.smithy.failed(messages);
 	const request = game.forgePause?.request;
 	if (request && messages.includes(request)) {
 		// A separate hide may have waited for this POST. Honour it once, never
@@ -554,7 +574,8 @@ net.on('send-error', ({ messages }) => {
 	}
 });
 $('hud-pause').addEventListener('click', (e) => {
-	togglePause(true);
+	if (game.smithyOpen) ui.smithy.act('read');
+	else togglePause(true);
 	e.currentTarget.blur();
 });
 $('pause-resume').addEventListener('click', () => togglePause(false));
@@ -578,6 +599,10 @@ addEventListener('keydown', (e) => {
 	// Esc with the chat open closes it and does not pause.
 	if (chat.isOpen()) {
 		chat.close();
+		return;
+	}
+	if (game.smithyOpen) {
+		ui.smithy.act('read');
 		return;
 	}
 	// Esc on the pause menu resumes the run; otherwise it closes the «Кузня удачи» result.
@@ -604,6 +629,7 @@ net.on('s', (msg) => {
 	// The server resends `start` on reconnect, so stray snapshots outside a run are ignored.
 	if (game.running) {
 		game.onSnapshot(msg);
+		if (game.smithy) ui.smithy.sync();
 		// A stale solo client may have sent a pause the now cooperative room ignored.
 		if (game.forgePause && !game.solo()) game.forgePause = null;
 		if (game.ruleset === HORDE_RULESET) ui.syncHordeDown(game);
@@ -668,7 +694,7 @@ $('late-leave').addEventListener('click', () => {
 net.on('lvl', (msg) => {
 	// #9: a latecomer takes its catch-up cards on the draft screen, before the run starts for it.
 	const late = ui.screen === 'late';
-	if (!late && (!game.running || game.isDirector())) return;
+	if (!late && (!game.running || game.isDirector() || game.smithy)) return;
 	// A refused pick or a new offer supersedes the click, even when queued behind the result.
 	if (!ui.forge?.shown || msg.choices?.length) game.forgePause = null;
 	// #81: the «Кузня удачи» result stays on screen; the next offer waits until it closes.
@@ -852,7 +878,8 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 		case 'outposts':
 			if (arg === 'arrive') {
 				ui.banner('⚑ Аванпосты противника');
-				ui.toast(`Аванпостов на карте: ${arg2}. Все гарнизоны повержены — команда получит Знамя победителя и по легендарной перековке`, 'info');
+				ui.toast(game.smithy ? `Аванпостов на карте: ${arg2}. Победите все гарнизоны, чтобы получить Знамя и усилить оружие отряда`
+					: `Аванпостов на карте: ${arg2}. Все гарнизоны повержены — команда получит Знамя победителя и по легендарной перековке`, 'info');
 			} else if (arg === 'clear') ui.toast(`Аванпост ${arg2} зачищен. Сундук даст команде опыт и лечение`, 'info');
 			else if (arg === 'chest') ui.toast('Сундук аванпоста: +20% опыта до уровня и +20% здоровья живым союзникам', 'info');
 			else if (arg === 'won') {
@@ -1060,7 +1087,10 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			ui.banner(arg.banner ?? arg.name, arg.id === 'gold' ? 'banner-gold' : '');
 			let hint = arg.hint.replace('{n}', String(arg2)).replace('{t}', String(arg.dur ?? ''));
 			const ev = game.event();
-			if (arg.id === 'altar' && ev && ALTAR_DEALS[ev.a]) hint += `. Сделка «${ALTAR_DEALS[ev.a].name}»: ${ALTAR_DEALS[ev.a].desc}`;
+			if (arg.id === 'altar' && ev && ALTAR_DEALS[ev.a]) {
+				hint += `. Сделка «${ALTAR_DEALS[ev.a].name}»: ${ALTAR_DEALS[ev.a].desc}`;
+				if (game.smithy) hint += '. Алтарь также усилит ваше оружие';
+			}
 			ui.toast(hint, 'info');
 			break;
 		}

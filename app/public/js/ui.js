@@ -1826,7 +1826,7 @@ export class UI {
 			this.set('hud-caravan', 'hidden', false);
 			if (!this.caravanObserver && typeof ResizeObserver === 'function') this.watchCaravan();
 		}
-		if (cv) this.set('hud-caravan-status', 'text', `◆ Караван · ${cv.status === 'open' ? 'заберите груз' : `охрана ${cv.killed}/${cv.total}`} · ${Math.max(0, Math.ceil(cv.expires - snap.tm))} с · перековка каждому · необязательно`);
+		if (cv) this.set('hud-caravan-status', 'text', `◆ Караван · ${cv.status === 'open' ? 'заберите груз' : `охрана ${cv.killed}/${cv.total}`} · ${Math.max(0, Math.ceil(cv.expires - snap.tm))} с · ${game.smithy ? 'усиление оружия' : 'перековка каждому'} · необязательно`);
 		const result = snap.swarmResult && snap.tm >= snap.swarmResult.end && snap.tm < snap.swarmResult.end + 6 ? snap.swarmResult : null;
 		this.set('hud-swarm', 'hidden', !snap.swarm && !result);
 		if (snap.swarm) this.set('hud-swarm', 'text', `Рой: ${snap.swarm.killed}/${snap.swarm.spawned} · 70% к концу натиска`);
@@ -1867,7 +1867,7 @@ export class UI {
 			if (this.freedSlot && (performance.now() > this.freedSlot.until || w.length > this.freedSlot.count)) this.freedSlot = null;
 			const freed = !!this.freedSlot && w.length < MAX_WEAPONS;
 			const wKey = weaponRowKey(w, freed);
-			if (this.cache.weapons !== wKey) {
+			if (!game.smithy && this.cache.weapons !== wKey) {
 				this.cache.weapons = wKey;
 				const box = $('hud-weapons');
 				// v20: an overclocked weapon (4th field of a plain weapon) gets a violet frame, a mark and the variant in the title.
@@ -1904,8 +1904,8 @@ export class UI {
 				}
 			}
 		}
-		const pKey = JSON.stringify(game.passives);
-		if (this.cache.passives !== pKey) {
+		const pKey = !game.smithy && JSON.stringify(game.passives);
+		if (!game.smithy && this.cache.passives !== pKey) {
 			this.cache.passives = pKey;
 			const ps = Object.entries(game.passives);
 			fillIcons($('hud-passives'), ps.map(([id, lvl]) => [PASSIVES[id]?.icon || '?', lvl, PASSIVES[id] ? `${PASSIVES[id].name} — артефакт. ${PASSIVES[id].desc}` : id, '', '', ['passive', id]]), `${ps.length}/${MAX_PASSIVES}`, 'Слоты артефактов');

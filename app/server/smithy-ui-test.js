@@ -1,0 +1,222 @@
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { test } from 'node:test';
+import { HEROES } from '../public/shared/content.js';
+import { applySmithy, createSmithy, smithyOptions, SMITHY_NAMES, SMITHY_GEAR } from '../public/shared/smithy.js';
+
+const hooks = registerHooks({
+	resolve(id, context, next) {
+		return next(id.startsWith('/shared/') ? new URL('../public' + id, import.meta.url).href : id, context);
+	},
+});
+const { Game } = await import('../public/js/game.js');
+const { SmithyUI } = await import('../public/js/smithy.js');
+const { renderResults, resultsText, resultsCanvas } = await import('../public/js/results.js');
+hooks.deregister();
+
+class Element {
+	children = [];
+	dataset = {};
+	classList = { toggle() {} };
+	style = { setProperty() {} };
+	set textContent(s) { this.children = [String(s)]; }
+	get textContent() { return this.children.map(n => n.textContent ?? n).join(' '); }
+	append(...nodes) {
+		for (const n of nodes) {
+			if (typeof n === 'object') n.parentNode = this;
+			this.children.push(n);
+		}
+	}
+	appendChild(n) { this.append(n); return n; }
+	replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
+	setAttribute(k, v) { this[k] = String(v); }
+	addEventListener(k, fn) { this[k] = fn; }
+	contains(n) { return n === this || this.children.some(c => c.contains?.(n)); }
+	focus() { document.activeElement = this; }
+}
+
+function fixture(t, hero = 'spearmaiden') {
+	const old = globalThis.document;
+	const nodes = {};
+	const get = id => nodes[id] ??= new Element();
+	globalThis.document = { getElementById: get, createElement: () => new Element() };
+	t.after(() => { globalThis.document = old; });
+	const sent = [], sounds = [];
+	const net = { connected: true, send: m => sent.push(m) }, sound = { smithy: kind => sounds.push(kind) };
+	const game = new Game(net);
+	game.me = 1;
+	const start = { smithy: true, players: [{ pid: 1, hero }] };
+	game.begin(start);
+	const hud = new SmithyUI({ game, net, sound });
+	hud.start();
+	const packet = (stage, index = 0, build = game.smithy) => {
+		const options = smithyOptions(build, stage);
+		const update = structuredClone(build);
+		applySmithy(update, stage, options[index]);
+		return { ...update, tm: 20 * stage, next: 20 * stage + 15, reward: 'forge', level: stage * 3,
+			choice: { id: 'step-' + stage, options, index, until: 20 * stage + 12 } };
+	};
+	return { hud, game, net, get, sent, sounds, start, packet };
+}
+
+test('#662: all heroes see the applied property and each alternative in order without losing focus to the HUD', (t) => {
+	for (const id of Object.keys(HEROES)) {
+		const { hud, get, packet } = fixture(t, id);
+		for (let stage = 1; stage <= 5; stage++) {
+			const msg = packet(stage, 1);
+			hud.receive(msg);
+			const buttons = get('smithy-options').children;
+			assert.equal(buttons.length, [4, 3, 2, 2, 2][stage - 1]);
+			buttons.forEach((b, i) => {
+				assert.equal(b['aria-pressed'], String(i === 1));
+				assert.ok(b.textContent.includes(SMITHY_NAMES[msg.choice.options[i]]), b.textContent);
+				assert.ok(b.textContent.length > SMITHY_NAMES[msg.choice.options[i]].length + 6);
+			});
+			assert.equal(document.activeElement, undefined);
+			hud.receive({ ...msg, reward: 'level', tm: msg.tm + 1, level: msg.level + 1 });
+			assert.equal(get('smithy-options').children[0], buttons[0], 'level-up keeps the button under the pointer');
+		}
+	}
+});
+
+test('#662: private choice has a single pending request, a failed POST permits retry and old actions cannot jump stages', t => {
+	const { hud, get, sent, game, sounds, packet } = fixture(t);
+	const m = packet(1);
+	hud.receive(m);
+	const old = get('smithy-options').children[1];
+	for (const i of [-1, 4, NaN, 0.1, '1']) hud.act(i);
+	hud.act(3);
+	hud.act(2);
+	assert.deepEqual(sent, [{ t: 'smithy', id: 'step-1', i: 3 }]);
+	hud.failed([{}]);
+	hud.act(3);
+	assert.equal(sent.length, 1);
+	hud.failed(sent);
+	hud.act(1);
+	assert.equal(sent.length, 2);
+	const confirmed = { ...m, pair: ['sickle'], reward: 'pick', choice: null };
+	hud.receive(confirmed);
+	assert.equal(get('smithy-choices').hidden, true);
+	hud.receive(m);
+	assert.deepEqual(game.smithy.pair, ['sickle']);
+	const next = packet(2);
+	hud.receive(next);
+	old.click({ detail: 1 });
+	assert.equal(sent.length, 2);
+	assert.match(get('smithy-options').textContent, /возврат/i);
+	const now = next.choice.until;
+	game.latest = () => ({ tm: now, p: [1] });
+	hud.sync();
+	hud.act(1);
+	assert.equal(sent.length, 2);
+	assert.equal(get('smithy-choices').hidden, true);
+	assert.deepEqual(sounds, ['forge', 'pick', 'forge']);
+});
+
+test('#662: solo reading pauses only on acknowledgement, the menu preserves the choice, reconnection is silent', t => {
+	const { game, get, net, start, hud, sent, sounds, packet } = fixture(t);
+	const msg = packet(1);
+	hud.receive(msg);
+	hud.act('read');
+	assert.equal(game.frozen, false);
+	assert.deepEqual(sent, [{ t: 'smithy-open', id: msg.choice.id, v: true }]);
+	game.setPause(true, false, true);
+	hud.pause();
+	assert.match(get('smithy-read').textContent, /продолжить/i);
+	game.begin({ ...start, paused: true, smithyOpen: true });
+	hud.start();
+	hud.receive({ ...msg, reward: null });
+	assert.deepEqual(sounds, ['forge']);
+	hud.act('read');
+	assert.equal(sent[1].v, false);
+	game.setPause(true, true);
+	hud.pause();
+	assert.equal(get('smithy-choices').parentNode, get('pause-smithy'));
+	net.connected = false;
+	hud.act(1);
+	assert.equal(sent.length, 2);
+	net.connected = true;
+	hud.act(1);
+	assert.equal(sent[2].i, 1);
+	hud.receive({ ...msg, reward: 'pick', pair: ['sickle'], choice: null });
+	assert.ok(game.menuPause);
+	game.begin({ ...start, players: [...start.players, { pid: 2, hero: 'witch' }] });
+	hud.start();
+	hud.receive({ ...msg, reward: null });
+	hud.act('read');
+	assert.equal(sent.length, 3, 'no pause command from coop');
+	assert.equal(get('smithy-read').hidden, true);
+});
+
+test('#662: finds, a late damage burst and the next step are visible without a card or key', t => {
+	const { game, get, hud } = fixture(t);
+	const initial = { ...createSmithy(), tm: 0, level: 1, choice: null, next: 20 };
+	hud.receive(initial);
+	assert.match(get('smithy-head').textContent, /00:20/);
+	const build = { ...initial, stage: 5, pair: ['prism', 'sickle'], temper: 'prism',
+		technique: 'hunt', mastery: 'reverse', gear: Object.keys(SMITHY_GEAR), next: null, tm: 400 };
+	hud.receive({ ...build, reward: 'gear' });
+	assert.match(get('smithy-head').textContent, /Призма.*→.*Серп/);
+	assert.match(get('smithy-gain').textContent, /Удар/);
+	hud.receive({ ...build, reward: 'burst', burstUntil: 409, heal: 21, level: 45, tm: 404 });
+	assert.match(get('smithy-gain').textContent, /×1,5/);
+	assert.match(get('smithy-gain').textContent, /\+21/);
+	assert.equal(get('smithy-choices').hidden, true);
+	game.stop();
+	hud.stop();
+	assert.equal(get('hud-smithy').hidden, true);
+	assert.equal(get('smithy-gain').hidden, true);
+});
+
+test('#662: a partner joining during the pause request leaves the number keys available', t => {
+	const { game, get, hud, sent, packet } = fixture(t);
+	hud.receive(packet(1));
+	hud.act('read');
+	game.solo = () => false;
+	hud.sync();
+	assert.equal(get('smithy-read').hidden, true);
+	hud.act(2);
+	assert.equal(sent[1]?.i, 2);
+});
+
+test('#662: the run itself determines the build on screen, in share text and in PNG, including after rollback', t => {
+	fixture(t);
+	const old = globalThis.ResizeObserver;
+	globalThis.ResizeObserver = class { observe() {} disconnect() {} };
+	t.after(() => { globalThis.ResizeObserver = old; });
+	document.createTextNode = String;
+	const drawn = [];
+	const context = new Proxy({
+		createLinearGradient: () => ({ addColorStop() {} }),
+		fillText: text => drawn.push(text),
+	}, { get: (o, prop) => o[prop] ?? (() => {}) });
+	document.createElement = () => Object.assign(new Element(), { getContext: () => context });
+	const root = new Element();
+	const player = { pid: 1, hero: 'spearmaiden', name: 'Лиса', heroName: 'Копейщица', level: 38,
+		weapons: [['Копьё', 3100, 100]], smithy: createSmithy() };
+	const card = { id: 'archive', mode: 'night', players: [player] };
+	const read = () => {
+		renderResults(root, card, 1);
+		drawn.length = 0;
+		resultsCanvas(card, () => '#fed');
+		return [root.textContent, resultsText(card), drawn.join(' ')];
+	};
+	for (const text of read()) {
+		assert.match(text, /Копьё/);
+		assert.doesNotMatch(text, /эволюци|артефакт/i);
+	}
+	player.smithy = { stage: 5, pair: ['sickle', 'prism'], technique: 'hunt', temper: 'prism', mastery: 'reverse', gear: ['path', 'guard', 'strike'] };
+	for (const text of read()) {
+		assert.match(text, /Серп → Призма/);
+		assert.match(text, /Охота.*[Зз]акалка.*Призма.*Смена порядка/);
+		assert.match(text, /Сапоги.*Кольчуга.*Точило/);
+		assert.doesNotMatch(text, /эволюци|артефакт/i);
+	}
+	assert.match(root.textContent, /На возврате — два острия/);
+	delete player.smithy;
+	player.weapons.push(['Клинок', 331, 10]);
+	player.fused = [[60, 'Старый шар', 'evo'], [180, 'Буря', 'duo']];
+	const [legacy] = read();
+	assert.match(legacy, /Эволюции за забег.*Старый шар.*Клинок.*Связка.*Буря/);
+	assert.doesNotMatch(legacy, /Кузня|Серп/);
+});

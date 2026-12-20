@@ -334,11 +334,24 @@
 
 	<!-- HUD -->
 	<div id="hud" hidden>
-		<div class="hud-xp"><div id="hud-xp-fill"></div><span id="hud-level">Ур. 1</span></div>
+		<div class="hud-xp"><div id="hud-xp-fill"></div><span id="smithy-gain" hidden></span><span id="hud-level">Ур. 1</span></div>
 		<div class="hud-top">
 			<div class="hud-left">
 				<div class="hud-hp"><div id="hud-hp-fill"></div><span id="hud-hp-text"></span></div>
 				<div id="hud-horde-status" class="hud-horde-status" role="status" hidden></div>
+				<section id="hud-smithy" aria-label="Кузня" hidden>
+					<div id="smithy-head"></div>
+					<div id="smithy-choices" role="group" aria-labelledby="smithy-phase" aria-describedby="smithy-hint" hidden>
+						<div class="smithy-title"><b id="smithy-phase"></b><span id="smithy-timer" role="timer"></span></div>
+						<div class="smithy-time"><div id="smithy-fill"></div></div>
+						<div id="smithy-options"></div>
+						<div class="smithy-footer">
+							<span id="smithy-hint"></span>
+							<button type="button" class="smithy-action" id="smithy-read" aria-keyshortcuts="R" aria-controls="smithy-options" hidden>R · На паузу</button>
+						</div>
+					</div>
+					<div id="smithy-live" class="hud-marks-live" role="status" aria-atomic="true"></div>
+				</section>
 				<div id="hud-weapons" class="hud-icons"></div>
 				<div id="hud-passives" class="hud-icons hud-icons-small"></div>
 				<div id="hud-relics" class="hud-icons hud-icons-small" hidden></div>
@@ -379,7 +392,8 @@
 		<details id="hud-caravan" class="hud-caravan" hidden>
 			<summary id="hud-caravan-status"></summary>
 			<p>Необязательная цель: охрана сильнее обычных врагов. Уничтожьте всю охрану и коснитесь груза до конца отсчёта.</p>
-			<p>Награда каждому — легендарная перековка случайного своего предмета (оружию +2 уровня и переброс, артефакту легендарная прибавка) и 25% порога следующего уровня. Если все подходящие предметы максимальны — один переброс. Живым дополнительно лечение на 20% максимального здоровья, павшие не воскреснут. Можно пройти мимо.</p>
+			<p id="caravan-classic">Награда каждому — легендарная перековка случайного своего предмета (оружию +2 уровня и переброс, артефакту легендарная прибавка) и 25% порога следующего уровня. Если все подходящие предметы максимальны — один переброс. Живым дополнительно лечение на 20% максимального здоровья, павшие не воскреснут. Можно пройти мимо.</p>
+			<p id="caravan-smithy" hidden>Оружие всего отряда станет сильнее. Каждый получит 25% опыта до уровня, а живые герои восстановят 20% здоровья.</p>
 		</details>
 		<div id="hud-boss" class="hud-boss" hidden>
 			<div class="hud-boss-name" id="hud-boss-name"><span id="hud-boss-title" class="hud-boss-title">Владыка ночи</span><span id="hud-boss-phase" class="hud-boss-phase" hidden></span></div>
@@ -483,6 +497,7 @@
 		<div class="panel pause-panel" role="dialog" aria-modal="true" aria-labelledby="pause-title">
 			<h1 id="pause-title" class="pause-title">Пауза</h1>
 			<p id="pause-sub" class="muted center small"></p>
+			<div id="pause-smithy"></div>
 			<div class="pause-actions">
 				<button id="pause-resume" class="btn btn-primary" type="button">Продолжить</button>
 				<button id="pause-quit" class="btn" type="button">Выйти в лобби</button>
