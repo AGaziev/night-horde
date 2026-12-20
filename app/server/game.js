@@ -61,6 +61,10 @@ const SNAPSHOT_EVERY = Math.max(1, Math.round(TICK_HZ / SNAPSHOT_HZ));
 const HORDE_POS_JITTER_SECONDS = 0.2;
 // Row widths of the flat snapshot arrays; must match the pushes in Room.snapshot() (the codec relies on them).
 const SNAP_STRIDE = { e: 6, g: 4, z: 4, tr: 6, it: 4 };
+// Living volleys overlap in co-op. Scale by party size only, never by
+// rolled cards, recent damage, boss phases or the success of a run.
+const LIVING_POWER = [1, .80, .80, .77, .74, .71, .68, .65];
+const LIVING_PRESSURE = [1, 1.20, 1.20, 1.23, 1.26, 1.29, 1.32, 1.35];
 const CELL = 64;
 const MAX_ENEMY_R = Math.max(...Object.values(ENEMIES).map((e) => e.r));
 const VIEW_DIST2 = 1000 * 1000;
@@ -4757,7 +4761,7 @@ export class Room {
 		if (e.dead || dmg <= 0) return 0;
 		if (e.ai === 'flee' && !h) return 0; // the golden shade is the players' catch only
 		if (e.immuneT > this.time) return 0; // the finale Lord while he comes out
-		if (src.living) dmg *= h.mods.dmgMul * (h.livingPower ?? 1);
+		if (src.living) dmg *= h.mods.dmgMul * (LIVING_POWER[this.heroes.size - 1] ?? 1);
 		src = this.weaponSource(h, src);
 		if (!src.raw && !src.react) dmg *= src.scale ?? 1;
 		const now = this.time;
@@ -5578,7 +5582,7 @@ export class Room {
 		if (h.altarCurseT > this.time) dmg *= ALTAR_DEALS[1].takenMul;
 		dmg *= coverMul(this, h); // #232 «Рубеж»: inside a standing Guard's ring
 		if (this.isLiving) {
-			dmg /= 1 + .12 * (h.build.armor ?? 0);
+			dmg *= (LIVING_PRESSURE[this.heroes.size - 1] ?? 1) / (1 + .12 * (h.build.armor ?? 0));
 			livingHurt(this,h);
 		} else onHeroHurt(this, h);
 		const lost = Math.min(h.hp, Math.max(1, dmg * h.trait.dmgTaken - h.mods.armor - guard));
