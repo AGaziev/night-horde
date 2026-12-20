@@ -1,23 +1,37 @@
 import { HEROES, HERO_PERKS, HERO_VERBS, HERO_STORIES, WEAPONS } from '/shared/content.js';
+import { SMITHY_SMITH_DESC } from '/shared/smithy.js';
+
+const SMITHY_ATTACKS = {
+	knight: 'Удар по плотной группе рядом. Если клинок заденет хотя бы троих, герой восстановит 1 здоровья, но не чаще раза в 2 секунды.',
+	smith: 'Молоты кружат вокруг Кузнеца.',
+	stormcaller: 'Молния бьёт по сильному врагу и переходит на соседних.',
+	alchemist: 'Бросает зелье в гущу врагов и оставляет лужу яда.',
+};
+const SMITHY_PERKS = {
+	smith: SMITHY_SMITH_DESC,
+	ranger: 'Бег заполняет шкалу гона. На полном гоне ножи перезаряжаются на 10% быстрее, раз в секунду веер бьёт по преследователям, а рывок оставляет капкан.',
+	alchemist: 'Лужи живут на 80% дольше и замедляют врагов на 35%. Удары союзников могут поджечь лужу, усилить замедление или пустить разряд. Рывок разливает зелье вдоль пути.',
+};
 
 // Issue #43: lobby lore window opened by the «История героя» button next to each hero card.
 // The story is atmosphere only; the «В игре» block is built from the same data the game uses.
-export function heroFacts(id) {
+export function heroFacts(id, smithy = false) {
 	const h = HEROES[id];
 	if (!h) return [];
 	const facts = [`❤ ${h.hp} · ➜ ${h.speed}`];
 	const w = WEAPONS[h.weapon];
-	if (w) facts.push(`${w.icon} ${w.name}. ${w.desc}`);
+	if (w) facts.push(`${w.icon} ${w.name}. ${smithy && SMITHY_ATTACKS[id] || w.desc}`);
 	const perk = HERO_PERKS[id];
-	if (perk) facts.push(`★ ${perk.name}. ${perk.desc}`);
+	if (perk) facts.push(`★ ${perk.name}. ${smithy && SMITHY_PERKS[id] || perk.desc}`);
 	// #232: own weapons charge the verb, their cards weigh ×2.
 	const kin = (HERO_VERBS[id]?.family ?? []).map((wid) => WEAPONS[wid]?.name).filter(Boolean);
-	if (kin.length) facts.push(`Родное оружие: ${kin.join(', ')}`);
+	if (smithy) facts.push('Кузня сама улучшает оружие весь забег. Менять улучшения цифрами можно по желанию.');
+	else if (kin.length) facts.push(`Родное оружие: ${kin.join(', ')}`);
 	if (h.traitDesc) facts.push(`★ ${h.traitDesc}`);
 	return facts;
 }
 
-export function setupHeroStories(doc = document) {
+export function setupHeroStories(doc = document, usesSmithy = () => false) {
 	const $ = (id) => doc.getElementById(id);
 	const dialog = $('hero-story');
 	const title = $('hero-story-title');
@@ -34,7 +48,7 @@ export function setupHeroStories(doc = document) {
 			p.textContent = line;
 			return p;
 		}));
-		facts.replaceChildren(...heroFacts(id).map((line) => {
+		facts.replaceChildren(...heroFacts(id, usesSmithy()).map((line) => {
 			const li = doc.createElement('li');
 			li.textContent = line;
 			return li;

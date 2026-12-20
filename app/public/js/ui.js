@@ -2,10 +2,17 @@ import { dailyLabel } from '/shared/daily.js';
 import { BannerQueue, midnightBanner } from '/shared/banner-queue.js';
 import { runClock, runEarly } from '/shared/run-clock.js';
 // DOM screens, HUD, level-up panel, toasts.
-import { ENEMIES, ENEMY_TYPES, HEROES, HERO_VERBS, WEAPONS, PASSIVES, MAX_PLAYERS, MAX_WEAPONS, MAX_PASSIVES, DUOS, DUO_BY_PAIR, duoKey, weaponDef, ROMAN, EVOS, EVO_BY_WEAPON, RARITIES, MODES, MODE_IDS, modeOf, modeLabel, UNLOCKS, unlockProgress, ALTAR_DEALS, OVERCLOCKS, EMBERS, forgeRecipe, ROLES, AFFINITY, AFFINITY_IDS, affinityOf, RELICS, MAX_RELICS, partDef, FINALE } from '/shared/content.js';
+import { ENEMIES, ENEMY_TYPES, HEROES, HERO_VERBS, WEAPONS, PASSIVES, MAX_PLAYERS, MAX_WEAPONS, MAX_PASSIVES, DUOS, DUO_BY_PAIR, duoKey, weaponDef, ROMAN, EVOS, EVO_BY_WEAPON, RARITIES, MODES, MODE_IDS, modeOf, modeLabel, UNLOCKS, unlockProgress, unlockText, ALTAR_DEALS, OVERCLOCKS, EMBERS, forgeRecipe, ROLES, AFFINITY, AFFINITY_IDS, affinityOf, RELICS, MAX_RELICS, partDef, FINALE } from '/shared/content.js';
 import { MAPS, MAP_IDS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
 import { ICON_ATLAS_FILE, ICON_ORDER, iconCell, iconCellStyle } from '/shared/icon-atlas.js';
 import { HORDE_RULESET, HORDE_MAX_HEROES, HORDE_BOSS_AT, HORDE_BOSS_TYPE, HORDE_SECONDS } from '/shared/horde-content.js';
+
+export function heroVerbLine(id, smithy = false) {
+	const verb = HERO_VERBS[id];
+	const line = smithy && id === 'smith' ? 'Раскали горн — молоты ударят сильнее'
+		: smithy && id === 'ranger' ? 'На полном гоне рывок оставляет капкан' : verb.line;
+	return `★ ${verb.name}: ${line}`;
+}
 
 // Duos the player has ever opened (per browser): unknown ones show as «???» in card hints.
 const DUO_STORE = 'nh.duos';
@@ -495,9 +502,10 @@ export class UI {
 			card.appendChild(el('div', 'hero-stats', `❤ ${h.hp} · ➜ ${h.speed}`));
 			// #232: the hero's verb in one line and the three own weapons (their cards weigh ×2 and carry the hero's badge).
 			const verb = HERO_VERBS[id];
+			let ability, kin;
 			if (verb) {
-				card.appendChild(el('div', 'hero-trait', `★ ${verb.name}: ${verb.line}`));
-				const kin = el('div', 'hero-kin');
+				ability = card.appendChild(el('div', 'hero-trait', heroVerbLine(id)));
+				kin = el('div', 'hero-kin');
 				kin.title = 'Родное оружие: заряжает механику героя';
 				for (const wid of verb.family) if (WEAPONS[wid]) kin.appendChild(atlasIcon(el('span', 'px-inline', WEAPONS[wid].icon), 'weapon', wid));
 				card.appendChild(kin);
@@ -529,7 +537,7 @@ export class UI {
 			const slot = el('div', 'hero-slot');
 			slot.append(card, story);
 			grid.appendChild(slot);
-			this.heroCards.set(id, { card, cv, img, lock, cond, taken, holder, loan });
+			this.heroCards.set(id, { card, cv, img, lock, cond, taken, holder, loan, ability, kin });
 		}
 		this.selectHero(selected, '#90a4ae');
 	}
@@ -586,7 +594,10 @@ export class UI {
 	setUnlocks(unlocked, stats) {
 		this.unlocked = unlocked;
 		this.achStats = stats;
-		for (const [id, { card, lock, cond }] of this.heroCards) {
+		const smithy = !!this.lastLobby?.[0].smithy;
+		for (const [id, { card, lock, cond, ability, kin }] of this.heroCards) {
+			if (kin) kin.hidden = smithy;
+			if (ability) ability.textContent = heroVerbLine(id, smithy);
 			const open = unlocked.has(id);
 			card.classList.toggle('locked', !open);
 			card.setAttribute('aria-disabled', String(!open));
@@ -594,7 +605,7 @@ export class UI {
 			cond.hidden = open;
 			if (open || !UNLOCKS[id]) continue;
 			const u = UNLOCKS[id];
-			cond.textContent = unlockProgress(id, stats);
+			cond.textContent = unlockProgress(id, stats, smithy);
 			const bar = el('span', 'hero-cond-bar');
 			const fill = el('i');
 			fill.style.width = `${Math.min(100, ((+stats?.[u.stat] || 0) / u.need) * 100).toFixed(0)}%`;
@@ -633,7 +644,7 @@ export class UI {
 
 			const name = HEROES[id].name;
 			const status = p ? 'Занят: ' + p.name : own ? 'Вы' : '';
-			const rule = loanable ? 'На одну ночь' : locked && UNLOCKS[id] ? 'Закрыт: ' + UNLOCKS[id].text.toLowerCase() : '';
+			const rule = loanable ? 'На одну ночь' : locked && UNLOCKS[id] ? 'Закрыт: ' + unlockText(id, this.lastLobby?.[0].smithy).toLowerCase() : '';
 			card.title = [name, status, rule].filter(Boolean).join(' · ');
 			if (p || loanable) card.setAttribute('aria-label', card.title);
 			else card.removeAttribute('aria-label');
@@ -792,6 +803,7 @@ export class UI {
 	}
 
 	renderLobby(lobby, me) {
+		const changedRules = !!this.lastLobby?.[0].smithy !== !!lobby.smithy;
 		this.lastLobby = [lobby, me];
 		$('lobby-code').textContent = lobby.code || '—';
 		const players = Array.isArray(lobby.players) ? lobby.players : [];
@@ -830,7 +842,8 @@ export class UI {
 				if (!isDirector) this.selectHero(p.hero, p.color);
 			}
 		}
-		this.setTaken(players, me);
+		if (changedRules && this.unlocked) this.setUnlocks(this.unlocked, this.achStats);
+		else this.setTaken(players, me);
 		this.syncHeroRow(lobby.code, mine);
 		const isHost = lobby.host === me;
 		this.renderConditions(lobby, isHost, horde);
@@ -1673,7 +1686,7 @@ export class UI {
 		if (mineStat) {
 			const id = mineStat.hero, H = HEROES[id];
 			const line = fresh.includes(id) ? `${H.name} теперь с вами навсегда`
-				: `${H.name} — на одну ночь. Откроется навсегда: ${unlockProgress(id, this.achStats)}`;
+				: `${H.name} — на одну ночь. Откроется навсегда: ${unlockProgress(id, this.achStats, !!msg.card?.players?.find(p => p.pid === me)?.smithy)}`;
 			box.appendChild(el('div', 'over-loan', line));
 			box.hidden = false;
 		}
@@ -1826,7 +1839,7 @@ export class UI {
 			this.set('hud-caravan', 'hidden', false);
 			if (!this.caravanObserver && typeof ResizeObserver === 'function') this.watchCaravan();
 		}
-		if (cv) this.set('hud-caravan-status', 'text', `◆ Караван · ${cv.status === 'open' ? 'заберите груз' : `охрана ${cv.killed}/${cv.total}`} · ${Math.max(0, Math.ceil(cv.expires - snap.tm))} с · перековка каждому · необязательно`);
+		if (cv) this.set('hud-caravan-status', 'text', `◆ Караван · ${cv.status === 'open' ? 'заберите груз' : `охрана ${cv.killed}/${cv.total}`} · ${Math.max(0, Math.ceil(cv.expires - snap.tm))} с · ${game.smithy ? 'усиление оружия' : 'перековка каждому'} · необязательно`);
 		const result = snap.swarmResult && snap.tm >= snap.swarmResult.end && snap.tm < snap.swarmResult.end + 6 ? snap.swarmResult : null;
 		this.set('hud-swarm', 'hidden', !snap.swarm && !result);
 		if (snap.swarm) this.set('hud-swarm', 'text', `Рой: ${snap.swarm.killed}/${snap.swarm.spawned} · 70% к концу натиска`);
@@ -1867,7 +1880,7 @@ export class UI {
 			if (this.freedSlot && (performance.now() > this.freedSlot.until || w.length > this.freedSlot.count)) this.freedSlot = null;
 			const freed = !!this.freedSlot && w.length < MAX_WEAPONS;
 			const wKey = weaponRowKey(w, freed);
-			if (this.cache.weapons !== wKey) {
+			if (!game.smithy && this.cache.weapons !== wKey) {
 				this.cache.weapons = wKey;
 				const box = $('hud-weapons');
 				// v20: an overclocked weapon (4th field of a plain weapon) gets a violet frame, a mark and the variant in the title.
@@ -1904,8 +1917,8 @@ export class UI {
 				}
 			}
 		}
-		const pKey = JSON.stringify(game.passives);
-		if (this.cache.passives !== pKey) {
+		const pKey = !game.smithy && JSON.stringify(game.passives);
+		if (!game.smithy && this.cache.passives !== pKey) {
 			this.cache.passives = pKey;
 			const ps = Object.entries(game.passives);
 			fillIcons($('hud-passives'), ps.map(([id, lvl]) => [PASSIVES[id]?.icon || '?', lvl, PASSIVES[id] ? `${PASSIVES[id].name} — артефакт. ${PASSIVES[id].desc}` : id, '', '', ['passive', id]]), `${ps.length}/${MAX_PASSIVES}`, 'Слоты артефактов');

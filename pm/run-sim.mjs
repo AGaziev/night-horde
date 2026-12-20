@@ -12,17 +12,23 @@
 import { queueOffer, drainOffers, runToTerminal } from './sim-runner.mjs';
 const APP = process.env.APP ?? new URL('../app/', import.meta.url).pathname;
 const { Room } = await import(APP + '/server/game.js');
-const { TICK_HZ, MODES, EVOS, EVO_BY_WEAPON, FINALE, HERO_VERBS } = await import(APP + '/public/shared/content.js');
+const { TICK_HZ, MODES, EVOS, EVO_BY_WEAPON, FINALE, HERO_VERBS, smithyEnabled } = await import(APP + '/public/shared/content.js');
 const MODE = process.env.MODE ?? 'night';
+const SMITHY = smithyEnabled?.(process.env.HORDE_SMITHY) ?? false; // #662: older APPs always use classic pickers.
 const MAP = process.env.MAP ?? null;
 const mapSpeedAt = await import(APP + '/public/shared/maps.js').then((m) => m.mapSpeedAt, () => () => 1);
 const DASH_DISTANCE = await import(APP + '/public/shared/mobility.js').then((m) => m.DASH.distance, () => 180);
 // v21 finale knobs for calibration (the shared FINALE object is patched in this process only):
 // FIN_HP="1.4,0.6,0.6,0.6" (this MODE's hpMul), FIN_DMG="1,1,1,1", FIN_RATE=0.4 (adds.rate), FIN_REVIVE=0.
+// FIN_DMG replaces the final smithyDmg[MODE] values in the smithy. Classic rules and older APPs use dmgMul before dmgMode.
 // FLEE=1: the «беглец» manner — in the fight with the Lord the bot only runs from him and from the nearest enemy.
 if (FINALE) {
 	if (process.env.FIN_HP) FINALE.hpMul[MODE] = process.env.FIN_HP.split(',').map(Number);
-	if (process.env.FIN_DMG) FINALE.dmgMul = process.env.FIN_DMG.split(',').map(Number);
+	if (process.env.FIN_DMG) {
+		const dmg = process.env.FIN_DMG.split(',').map(Number);
+		if (SMITHY && FINALE.smithyDmg) FINALE.smithyDmg[MODE] = dmg;
+		else FINALE.dmgMul = dmg;
+	}
 	if (process.env.FIN_RATE) FINALE.adds.rate = +process.env.FIN_RATE;
 	if (process.env.FIN_REVIVE === '0') FINALE.rageRevive = false;
 }
@@ -211,7 +217,7 @@ function runOnce(k) {
 	const pending = [];
 	const r = new Room('SIM', (pid, msg) => {
 		queueOffer(pending, pid, msg);
-	});
+	}, { smithy: SMITHY });
 	r.setMode?.(MODE);
 	if (MAP) r.setMap?.(MAP);
 	for (let pid = 1; pid <= N; pid++) r.addPlayer(pid, 'B' + pid, heroes[(k * N + pid - 1) % heroes.length], null, SIM_UID ? 'sim' + pid : null);

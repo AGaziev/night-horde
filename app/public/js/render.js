@@ -7,6 +7,7 @@ import {
 import { ICON_ATLAS_FILE, iconCell } from '/shared/icon-atlas.js';
 import { MARK_INDEX, MARK_STRIP_FILE } from '/shared/marks.js';
 import { verbFrac } from '/shared/verb-gauge.js';
+import { smithyOrbitRadius } from '/shared/smithy-weapons.js';
 
 // #151 wave 2: a dropped item is drawn with its atlas icon (the same picture as in the HUD).
 const iconAtlas = typeof Image === 'function' ? Object.assign(new Image(), { src: ICON_ATLAS_FILE }) : null;
@@ -1951,7 +1952,8 @@ export class Renderer {
 				const def = wl[0] === 'tocsin' ? EVOS.tocsin.levels[0] : weaponLevel('aura', Math.max(1, Math.min(5, wl[1] | 0)), wl[3] | 0);
 				const pos = game.playerPos(row[P.pid], this.tmp);
 				if (!pos) continue;
-				const r = def.radius * game.areaMul(row[P.pid]);
+				// Smithy rows carry the full size including the banner, even for allies.
+				const r = def.radius * (wl[6] ? wl[6] / 1000 : game.areaMul(row[P.pid]));
 				const meta = game.meta(row[P.pid]);
 				ctx.fillStyle = meta.color;
 				ctx.globalAlpha = 0.08 + Math.sin(now * 3) * 0.03;
@@ -2067,7 +2069,8 @@ export class Renderer {
 				const pos = game.playerPos(row[P.pid], this.tmp);
 				if (!pos) continue;
 				const px = pos.x, py = pos.y;
-				const r = def.radius * game.areaMul(row[P.pid]);
+				const r = def.radius * (wl[6] ? wl[6] / 1000 : game.areaMul(row[P.pid]));
+				def.smithyOrbit = wl[5];
 				if (this.drawMugs(ctx, game.looks?.get(row[P.pid]), px, py, def, def.count, r, tm)) continue;
 				if (HEROES[game.meta(row[P.pid]).hero]?.orbitSkin === 'hammer') {
 					this.drawHammers(ctx, px, py, r, def, tm);
@@ -2214,10 +2217,11 @@ export class Renderer {
 		}
 	}
 
-	drawHammers(ctx, px, py, r, def, tm) {
+	drawHammers(ctx, px, py, radius, def, tm) {
 		ctx.save();
 		for (let i = 0; i < def.count; i++) {
 			const a = orbitAngle(tm, def.rps, i, def.count);
+			const r = smithyOrbitRadius(tm, def.rps, i, radius, def.smithyOrbit);
 			const x = px + Math.cos(a) * r, y = py + Math.sin(a) * r;
 			ctx.save();
 			ctx.translate(x, y);
@@ -2352,13 +2356,14 @@ export class Renderer {
 		return look.row + (this.motionQuery?.matches ? 0 : Math.floor(performance.now() / 500) % 2);
 	}
 
-	drawMugs(ctx, look, px, py, def, count, r, tm) {
+	drawMugs(ctx, look, px, py, def, count, radius, tm) {
 		if (look?.attack !== 'orbit') return false;
 		const sh = this.sprites.get(look.sheet);
 		if (!sh) return false;
 		const row = this.skinRow(look);
 		for (let i = 0; i < count; i++) {
 			const a = orbitAngle(tm, def.rps, i, count);
+			const r = smithyOrbitRadius(tm, def.rps, i, radius, def.smithyOrbit);
 			this.rotBlit(ctx, sh, walkFrame(sh, tm, i), px + Math.cos(a) * r, py + Math.sin(a) * r, a + Math.PI / 2, 0.8, row);
 		}
 		this.endRot(ctx);

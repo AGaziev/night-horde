@@ -2,7 +2,8 @@
 // fx packed into a token string. Shared by the client decoder and server/snapshot-codec.js.
 // Format reference: DESIGN.md, «Снимок s».
 
-export const PROTO = 47; // #42: gd carries the complete guard telegraph in keys and deltas.
+export const PROTO = 48; // #662: one-weapon rules, private smithy choices and solo reading pause.
+// 47 — #42: gd carries the complete guard telegraph in keys and deltas.
 // 45 — #427: facets, circle acknowledgements and shot author. 44 — #156: a cooled gem rides `g` as tier + 4 (43 — #151 wave 2: dropped items in `it`, item fx).
 // 42: #120: trap rows carry the trigger radius (`tr` 6 wide) and kind 5, a sprung snare re-arming.
 // 41: #231 wave 1 duos: rods (`pol`), stun/statue bits, per-hero dash cooldown (`mob[4]`).
