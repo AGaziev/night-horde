@@ -590,3 +590,10 @@ for (const build of [{ thread: 1 }, { barb: 1, back: 1 }]) {
 	probe();
 	assert.equal(room.hits.filter(hit => hit.src.cause === 'cross').length, n, 'recall or expiry removes the crossing');
 }
+for (const hero of ['herald', 'smith']) {
+	const { room, h, run } = oneCast(hero, { back: 1, barb: 1 }, [[70, 0], [0, 85], [-88, 0]]);
+	livingDash(room, h);
+	run(3);
+	const hits = room.hits.filter(hit => hit.src.cause === 'return');
+	assert.deepEqual(hits.map(hit => hit.e.id).sort(), [1, 2, 3], hero + ' collapses across the full area');
+}

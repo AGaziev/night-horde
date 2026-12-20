@@ -93,7 +93,7 @@ function sweep(p, a, b, shape, r) {
 		} else if (shape === 'flask') {
 			if (distance2(b, e) > rr * rr) continue;
 		} else if (segmentDistance(a, b, e) > rr * rr) continue;
-		hits.push({ e, dot });
+		hits.push({ e, dot: radial && p.returning ? -(x * x + y * y) : dot });
 	}
 	hits.sort((x, y) => x.dot - y.dot);
 	let stop;
@@ -224,7 +224,11 @@ function reverse(p) {
 	p.angle = toward(start, end);
 	p.final = p.cursor <= 0;
 	fx(root, 'return', start, end, root.g.width / 2, 0.22, p.mult);
-	sweep(p, start, end, 'return', root.g.width / 2);
+	// The final front converges towards the owner. Jump and ricochet legs
+	// still travel their recorded segments, and shards remain narrow.
+	const area = p.final && !p.shard && (root.g.kind === 'wave' || root.g.kind === 'hammer');
+	if (area) sweep(p, end, start, root.g.kind, root.g.width / 2);
+	else sweep(p, start, end, 'return', root.g.width / 2);
 	root.trace?.(p, start, end);
 	p.start = end;
 	p.at = root.room.time + 0.07;
