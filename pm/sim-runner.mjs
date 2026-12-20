@@ -26,7 +26,7 @@ export function drainOffers(room, pending, choose, chooseBan) {
 	}
 	while (pending.length) {
 		const pid = pending.shift(), h = room.heroes.get(pid);
-		if (!h?.offer?.length) continue; // An earlier action may already have consumed this notification.
+		if (!h?.offer?.length || (room.isLiving && h.st !== 0)) continue; // An earlier action may already have consumed this notification.
 		for (let b = chooseBan(h, h.offer); b >= 0 && h.offer; b = h.offer ? chooseBan(h, h.offer) : -1) act(h, { t: 'ban', i: b });
 		if (h.offer) {
 			const i = choose(h, h.offer), card = h.offer[i];
@@ -41,7 +41,7 @@ export function drainOffers(room, pending, choose, chooseBan) {
 			act(h, action);
 		}
 	}
-	if (room.state === 'play' && [...room.heroes.values()].some((h) => h.offer?.length)) {
+	if (room.state === 'play' && [...room.heroes.values()].some((h) => h.offer?.length && (!room.isLiving || h.st === 0))) {
 		throw diagnostic('SIMULATION_OFFER_PENDING', room);
 	}
 }

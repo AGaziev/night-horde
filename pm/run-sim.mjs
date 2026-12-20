@@ -100,6 +100,17 @@ function choose(h, choices) {
 	return chooseAny(h, choices);
 }
 function chooseAny(h, choices) {
+	if (h.build && (pick === 'human' || pick === 'smart')) {
+		const scores = choices.map(c => {
+			if (c.id === 'heal') return h.hp < h.maxHp * .32 ? 100 : 0;
+			if (c.target) return 48;
+			if (pick === 'human') return 9 * c.rar + 4 * !!h.build[c.id] + Math.random() * 32;
+			const priority = ['fork','back','echo','shards','jump','leech','rate','power','pulse','static','crit'];
+			const synergy = (c.id === 'back' && h.build.fork) || (c.id === 'fork' && h.build.back);
+			return (synergy ? 40 : priority.includes(c.id) ? 18 : 0) + 10 * c.rar + Math.random() * 8;
+		});
+		return scores.indexOf(Math.max(...scores));
+	}
 	if (pick === 'human') return chooseHuman(h, choices);
 	if (pick !== 'smart') {
 		let r = Math.random() * PICK_W.slice(0, choices.length).reduce((a, b) => a + b, 0);
@@ -134,6 +145,7 @@ const LUCK_BANS = process.env.SIM_BAN_LUCK === '0' ? [] : ['luck', 'clover'];
 const BAN_HUMAN = new Set(LUCK_BANS);
 const BAN_SMART = new Set([...LUCK_BANS, 'magnet', 'hourglass']);
 function chooseBan(h, choices) {
+	if (h.build) return -1;
 	if (!(h.bans > 0) || pick === 'rand' || process.env.NOBAN) return -1; // NOBAN=1: bots never banish (to isolate its effect)
 	const set = pick === 'human' ? BAN_HUMAN : BAN_SMART;
 	const i = choices.findIndex((c) => c.kind === 'passive' && (c.level ?? 1) === 1 && set.has(c.id) && !h.passives.has(c.id)
@@ -212,7 +224,9 @@ function runOnce(k) {
 	const r = new Room('SIM', (pid, msg) => {
 		queueOffer(pending, pid, msg);
 	});
-	r.setMode?.(MODE);
+	if (process.env.RULESET === 'living') {
+		if (MODE !== 'lunch' || r.setRuleset('living')) throw new Error('Living weapons require MODE=lunch');
+	} else r.setMode?.(MODE);
 	if (MAP) r.setMap?.(MAP);
 	for (let pid = 1; pid <= N; pid++) r.addPlayer(pid, 'B' + pid, heroes[(k * N + pid - 1) % heroes.length], null, SIM_UID ? 'sim' + pid : null);
 	r.start();
