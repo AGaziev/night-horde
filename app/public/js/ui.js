@@ -1,4 +1,5 @@
 import { dailyLabel } from '/shared/daily.js';
+import { LIVING_STATS } from '/shared/living-stats.js';
 import { BannerQueue, midnightBanner } from '/shared/banner-queue.js';
 import { runClock, runEarly } from '/shared/run-clock.js';
 // DOM screens, HUD, level-up panel, toasts.
@@ -493,7 +494,7 @@ export class UI {
 				wLine.appendChild(el('span', '', ` ${w.name}`));
 			}
 			card.appendChild(wLine);
-			card.appendChild(el('div', 'hero-stats', `❤ ${h.hp} · ➜ ${h.speed}`));
+			const stats = card.appendChild(el('div', 'hero-stats', `❤ ${h.hp} · ➜ ${h.speed}`));
 			// #232: the hero's verb in one line and the three own weapons (their cards weigh ×2 and carry the hero's badge).
 			const verb = HERO_VERBS[id];
 			if (verb) {
@@ -530,7 +531,7 @@ export class UI {
 			const slot = el('div', 'hero-slot');
 			slot.append(card, story);
 			grid.appendChild(slot);
-			this.heroCards.set(id, { card, cv, img, lock, cond, taken, holder, loan });
+			this.heroCards.set(id, { card, cv, img, lock, cond, taken, holder, loan, stats });
 		}
 		this.selectHero(selected, '#90a4ae');
 	}
@@ -615,7 +616,8 @@ export class UI {
 		const ownFree = [...open].filter((id) => !this.takenBy.has(id));
 		this.loanOpen = !ownFree.length;
 		let canSwitch = false;
-		for (const [id, { card, taken, holder, loan, lock }] of this.heroCards ?? []) {
+		const living = this.lastLobby?.[0].ruleset === 'living';
+		for (const [id, { card, taken, holder, loan, lock, stats }] of this.heroCards ?? []) {
 			const p = this.takenBy.get(id);
 			const own = mine?.hero === id;
 			const loanable = !p && !open.has(id) && (this.loanOpen || (own && !!mine.loan));
@@ -635,8 +637,12 @@ export class UI {
 			const name = HEROES[id].name;
 			const status = p ? 'Занят: ' + p.name : own ? 'Вы' : '';
 			const rule = loanable ? 'На одну ночь' : locked && UNLOCKS[id] ? 'Закрыт: ' + UNLOCKS[id].text.toLowerCase() : '';
-			card.title = [name, status, rule].filter(Boolean).join(' · ');
-			if (p || loanable) card.setAttribute('aria-label', card.title);
+			const { hp, speed } = living ? LIVING_STATS[id] : HEROES[id];
+			const statLine = living ? `❤${hp}  ➜${speed}` : `❤ ${hp} · ➜ ${speed}`;
+			if (stats.textContent !== statLine) stats.textContent = statLine;
+			const details = living ? `Здоровье ${hp} · Скорость ${speed}` : '';
+			card.title = [name, status, rule, details].filter(Boolean).join(' · ');
+			if (p || loanable || living) card.setAttribute('aria-label', card.title);
 			else card.removeAttribute('aria-label');
 		}
 		const heading = $('lobby-hero-title');

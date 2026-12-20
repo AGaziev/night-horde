@@ -1078,6 +1078,20 @@
 	/* #605. The host at 1280px has 790px beside the actions. Reserve the same space for every hero or holder. */
 	#screen-lobby.camp .hero-grid { display: grid; grid-template-columns: repeat(8, 98px); }
 	#screen-lobby.camp .hero-card { grid-template-columns: minmax(0, 1fr); height: 98px; padding-inline: 2px; }
+
+	/* Keep all eight starting health and speed pairs visible inside the existing row. */
+	.live-mode #screen-lobby.camp .hero-card { grid-template-rows: 58px 18px 17px; gap: 0; }
+	.live-mode #screen-lobby.camp .hero-card .hero-pic,
+	.live-mode #screen-lobby.camp .hero-card .portrait,
+	.live-mode #screen-lobby.camp .hero-card canvas { width: 56px; height: 56px; }
+	.live-mode #screen-lobby.camp .hero-card.taken .hero-pic { transform: translateY(9px) scale(.73); }
+	.live-mode #screen-lobby.camp .hero-card .hero-stats {
+		display: block;
+		grid-row: 3;
+		white-space: pre;
+		font: 700 16px/1 var(--camp-font);
+		color: #e4d7b6;
+	}
 }
 
 /* #608. Keep the same bottom edge and the same space beside the chat in both states. */

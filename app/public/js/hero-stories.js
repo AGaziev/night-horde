@@ -1,10 +1,17 @@
+import { LIVING_STATS } from '/shared/living-stats.js';
+import { arsenal } from '/shared/living.js';
 import { HEROES, HERO_PERKS, HERO_VERBS, HERO_STORIES, WEAPONS } from '/shared/content.js';
 
 // Issue #43: lobby lore window opened by the «История героя» button next to each hero card.
 // The story is atmosphere only; the «В игре» block is built from the same data the game uses.
-export function heroFacts(id) {
+export function heroFacts(id, living = false) {
 	const h = HEROES[id];
 	if (!h) return [];
+	if (living) {
+		const { hp, speed } = LIVING_STATS[id];
+		const [name, desc] = arsenal[id];
+		return [`❤ ${hp} · ➜ ${speed}`, `${name}. ${desc}`];
+	}
 	const facts = [`❤ ${h.hp} · ➜ ${h.speed}`];
 	const w = WEAPONS[h.weapon];
 	if (w) facts.push(`${w.icon} ${w.name}. ${w.desc}`);
@@ -34,7 +41,8 @@ export function setupHeroStories(doc = document) {
 			p.textContent = line;
 			return p;
 		}));
-		facts.replaceChildren(...heroFacts(id).map((line) => {
+		const living = doc.body.classList.contains('live-mode');
+		facts.replaceChildren(...heroFacts(id, living).map((line) => {
 			const li = doc.createElement('li');
 			li.textContent = line;
 			return li;
