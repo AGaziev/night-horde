@@ -3,6 +3,23 @@ import assert from 'node:assert/strict';
 import { previewAttack } from '../app/public/js/living-preview.js';
 import { geometry } from '../app/public/shared/living-geometry.js';
 
+import { visibleAttacks } from '../app/public/js/living-visuals.js';
+
+{
+	const effect = (owner,kind,x,start=1) => ({ev:['living',owner,kind,x,10,x+12,20,45,1000],start});
+	const crowd = Array.from({length:250},(_,i)=>effect(2,'blast',i*40));
+	const mine = effect(1,'spark',10);
+	const queue = [mine,effect(1,'pool',11),effect(1,'pool',14),effect(1,'barb',12),
+		effect(1,'storm',2,0),effect(1,'spark',1,2),...crowd];
+	const draw=visibleAttacks(queue,1.1,1);
+	assert.ok(draw.some(d=>d.ev===mine.ev));
+	assert.equal(draw.filter(d=>d.ev[2]==='pool').length,1);
+	assert.ok(draw.some(d=>d.ev[2]==='barb'));
+	assert.ok(draw.length<=20);
+	assert.ok(draw.every(d=>d.p>=0 && d.p<1));
+	assert.equal(queue.length,255,'expire old visuals but retain future items');
+}
+
 // Sequence matters: two jumps before pinning, then a single reverse traversal.
 const route = previewAttack('ranger',{jump:2,thread:1,barb:1,back:1});
 assert.deepEqual(route.events.map(x=>x.ev[2]),['line','line','line','thread','barb','return','return','return']);
