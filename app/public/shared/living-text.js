@@ -3,10 +3,13 @@ import { DASH, HEROES } from './content.js';
 
 export const fmt = n => String(+n.toFixed(2)).replace('.',',');
 const span = (a,b) => fmt(a)+' → '+fmt(b);
-const lines = g => g.count+' вперёд'+(g.returns?' · '+g.returns+' назад':'');
+function lines(g,b) {
+	const arcs=b.crescent || 1;
+	return arcs*g.count+' вперёд'+(g.returns?' · '+arcs*g.returns+' назад':'');
+}
 
 export function volleyText(hero,b) {
-	return [lines(geometry(hero,b)), b.crescent && 'дуги ×'+b.crescent, b.echo && 'эхо ×'+b.echo,
+	return [lines(geometry(hero,b),b), b.echo && 'эхо ×'+b.echo,
 		b.counter && 'встречные ×'+b.counter].filter(Boolean).join(' · ');
 }
 
@@ -58,10 +61,10 @@ export function cardText(c,hero,b,n) {
 		ripple:'Волн · '+n+' по 30% удара',
 		risk:'До +'+45*n+'% · рывок сквозь врага при полном здоровье +'+60*n+'%',
 		poison:4*n+'% удара каждые '+step,
-		bleed:8*n+'% каждые '+step+' в течение '+seconds(3+.5*(b.repeat||0)),
+		bleed:(8*n+(b.repeat?4:0))+'% каждые '+step+' в течение '+seconds(3+.5*(b.repeat||0)),
 		static:'Цель и до '+(1+n)+' соседей',
 		rain:'Лужа на '+seconds((hero==='alchemist'?2.4:1.5)+.5*n)+' · радиус '+fmt((hero==='alchemist'?55:42)*area+10*n),
-		fork:lines(next), back:lines(next),
+		fork:lines(next,after), back:lines(next,after),
 		barb:seconds(next.hold)+' · '+16*n+'% удара каждые '+interval,
 		vise:'По выбранной цели +'+22*n+'%',
 		crescent:'Дуг на каждый удар · '+n,
@@ -90,12 +93,38 @@ export function cardText(c,hero,b,n) {
 		time:'Атаки +'+8*n+'% · эффекты ×'+fmt(next.clock),
 	};
 	let action=c.desc;
-	if(id==='back' && hero==='witch') action='Атака возвращается к двойнику или к вам и снова ранит врагов.';
+	if(id==='back' && hero==='witch') action='Искры летят обратно к двойнику и снова ранят врагов на пути.';
 	if(id==='barb' && b.back) action='Бьёт по месту перед возвратом. Рывок сразу отзывает оружие.';
 	if(id==='fork' && b.vise) action='Тиски направят два новых удара в ближайшую цель.';
 	if(id==='echo' && b.counter) action='Эхо бьёт с другого конца пути за 50% урона.';
 	if(id==='pierce') action=pierces?'Ваше оружие уже бьёт насквозь. Прокол усиливает эти удары.':'После попадания атака летит дальше и может поразить ещё одного врага.';
 	if(id==='vise' && next.count===1) action='Бьёт по ближайшей цели и добавляет удар в 45% силы, пока нет веера.';
+	if(id==='rain' && (b.heat || b.furnace)) action='Лужа замедляет на 30%. Огонь в ней обжигает паром всех рядом.';
+	if(id==='rain' && (b.permafrost || b.frost)) action='Лужа замедляет на 30%. Холод в ней останавливает обычных врагов на 0,35 с.';
+	if(id==='vitriol' && b.poison) action='Новая порция яда на 4 с. Ваш Яд уже усиливает её на '+25*b.poison+'%.';
+	if(id==='winding' && b.static) action='Со Статикой каждый удар даёт два заряда. Три за 3 с бьют молнией.';
+	if(id==='leech' && b.bloodshield) action='Лечит после 6 попаданий. Излишек питает взрывы Кровавого щита.';
 	if(id==='galvanism' && b.poison) action='Крит яда или удара даёт заряд. Три заряда за 3 с бьют молнией по группе.';
 	return {action,value:stats[id]};
+}
+
+// Explain concrete interactions in the player's inventory, in attack order.
+export function interactions(hero,b) {
+	const g=geometry(hero,b), notes=[];
+	const arcs=b.crescent || 1;
+	if (b.fork && b.back) {
+		const dest=hero==='witch'?'к двойнику':'к вам';
+		notes.push('Развилка и Веретено. За один залп '+g.count*arcs+' вперёд и '+g.returns*arcs+' обратно '+dest+'.');
+	}
+	if (b.vise && b.fork) notes.push('Тиски сводят веер в ближайшего врага. Второй удар по боссу сохраняет '+fmt(100*(2+b.vise)/(3+b.vise))+'% силы вместо 66,67%.');
+	if (b.barb && b.back) notes.push('Зазубрина удерживает удар на месте '+fmt(g.hold)+' с. Рывок возвращает его раньше.');
+	if (b.counter && b.echo) notes.push('Встречный огонь переносит Эхо в конец пути. Оттуда следуют удары по 32% силы ('+b.counter+'), затем по 50% ('+b.echo+').');
+	if (b.poison && b.vitriol) notes.push('Купорос накладывает вторую порцию яда. Ваш Яд усиливает её на '+25*b.poison+'%.');
+	if (b.galvanism && (b.poison || b.vitriol || b.heat || b.bleed || b.furnace)) notes.push('Гальванизм собирает заряды даже с критов яда, огня и ран. Три заряда за 3 с вызывают молнию. Слабый крит даёт слабый заряд.');
+	if (b.winding && b.static) notes.push('Обмотка и Статика вместе дают два заряда за попадание. Для первого разряда хватит двух ударов.');
+	if ((b.rain || hero==='alchemist') && (b.frost || b.permafrost)) notes.push('Холод в луже останавливает врагов на 0,35 с. Боссы получают дополнительный урон.');
+	if ((b.rain || hero==='alchemist') && (b.heat || b.furnace)) notes.push('Огонь в луже обжигает паром всех рядом с целью.');
+	if (b.detonator && (b.poison || b.bleed || b.heat || b.vitriol || b.furnace)) notes.push('Детонатор переносит '+fmt(100*b.detonator/(4+b.detonator))+'% оставшегося урона состояний в ближайший взрыв. Эта часть расходуется сразу.');
+	if (b.leech && b.bloodshield) notes.push('Когда здоровье полное, Пиявка заряжает Кровавый щит. Удар тратит половину щита на взрыв.');
+	return notes;
 }

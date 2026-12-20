@@ -41,6 +41,10 @@ body:not(.live-mode) .live-only,
 .live-guide { text-align:left; font-size:14px; line-height:1.4; padding:12px 14px; margin:14px 0; background:#0b111c; border-left:3px solid #70dbc5 }
 .live-guide b { color:#aff0dd }
 .live-guide p { margin:5px 0 0 }
+.live-guide p + b { display:block; margin-top:12px }
+.live-links { margin:4px 0; padding-left:19px }
+.live-links li { margin-top:5px }
+.live-links li::marker { color:#74c6bf }
 .live-icon { display:inline-block; width:16px; height:16px; image-rendering:pixelated; vertical-align:middle; flex:none }
 .live-name .live-icon { width:32px; height:32px }
 .live-mode #levelup .card-ban { min-height:22px; padding:3px }

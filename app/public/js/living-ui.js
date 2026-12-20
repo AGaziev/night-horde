@@ -4,7 +4,7 @@ import { CARDS, RARITIES, LIVING } from '/shared/living.js';
 import { HEROES, WEAPONS } from '/shared/content.js';
 import { ICON_ATLAS_FILE, iconCell } from '/shared/icon-atlas.js';
 import { geometry } from '/shared/living-geometry.js';
-import { cardText, volleyText, fmt } from '/shared/living-text.js';
+import { cardText, volleyText, fmt, interactions } from '/shared/living-text.js';
 import { previewAttack } from './living-preview.js';
 import { sprites, blit } from './sprites.js';
 
@@ -240,6 +240,12 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 		rules.append(el('b','',weapon()+' · '+volleyText(hero,b)),
 			el('p','','Первое попадание по каждому врагу наносит полный урон. Повторные удары одного залпа по той же цели слабеют, особенно по боссам.'),
 			el('p','','Урон эффектов указан в долях вызвавшего их удара. Следы одного залпа на одном месте бьют раз в 0,32 с.'));
+		const notes=interactions(hero,b);
+		if (notes.length) {
+			const list=el('ul','live-links');
+			for(const note of notes) list.append(el('li','',note));
+			rules.append(el('b','','Как работают ваши связки'),list);
+		}
 		box.append(rules);
 		for (const [group,name] of Object.entries(groups)) {
 			const choices=Object.values(CARDS).filter(c=>c.group===group && (all || b[c.id]));
@@ -286,7 +292,8 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 		const m=game.living;
 		if (!m || !snap) return;
 		const left=Math.max(0,Math.ceil(m.expires-snap.tm));
-		const key=[m.cargo,m.cargo && left,m.trophies,m.mark,snap.op?.cleared].join('/');
+		const key=[m.cargo,m.cargo && left,m.trophies,m.mark,snap.op?.cleared,
+			(m.cargo || m.trophies) && Object.values(m.build).join(',')].join('/');
 		if(key===lastKey) return;
 		lastKey=key;
 		const focus=rewards.contains(document.activeElement) ? document.activeElement.dataset.mark : null;
@@ -389,8 +396,8 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 			if (!s) return;
 			hero=s.hero;
 			game.living={build:s.build};
-			const box=$('live-result'), g=geometry(hero,s.build);
-			const summary=[HEROES[hero].name,weapon(),g.returns && g.returns+' на возврате',
+			const box=$('live-result');
+			const summary=[HEROES[hero].name,weapon(),volleyText(hero,s.build),
 				s.best && s.best.targets+' целей за атаку'].filter(Boolean).join(' · ');
 			const compare=el('div','live-compare');
 			compare.append(preview(hero,{}),el('b','','→'),preview(hero,s.build));

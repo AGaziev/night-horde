@@ -14,7 +14,7 @@ assert.equal(CARDS.back.name, 'Веретено');
 assert.equal(CARDS.galvanism.rar, 3);
 console.log('64 living cards OK');
 
-const { cardText, volleyText } = await import('../public/shared/living-text.js');
+const { cardText, volleyText, interactions } = await import('../public/shared/living-text.js');
 for (const hero of ['witch','ranger','knight','smith','alchemist','spearmaiden','stormcaller','herald']) {
 	const b = Object.fromEntries(cards.map(c=>[c.id,2]));
 	for (const c of cards) {
@@ -32,4 +32,13 @@ assert.match(cardText(CARDS.barb,'witch',{back:1},1).action,/рывок/i);
 assert.match(cardText(CARDS.galvanism,'witch',{poison:1},1).action,/яд/i);
 assert.match(cardText(CARDS.leech,'ranger',{},3).value,/4,5/);
 assert.match(volleyText('ranger',{fork:1,back:1}),/3 вперёд.*6 назад/);
+assert.deepEqual(interactions('ranger', {leech:2}),[]);
+const pathNotes = interactions('witch',{fork:1,back:2,barb:3,echo:2,counter:1,vise:1,vitriol:2,galvanism:1,poison:2});
+assert.match(pathNotes.join(' '),/12 .*двойник/);
+assert.match(pathNotes.join(' '),/Гальванизм/);
+assert.match(pathNotes.join(' '),/Встречный огонь/);
+assert.doesNotMatch(pathNotes.join(' '),/Смола|Пиявка/);
+assert.match(interactions('ranger',{frost:2,rain:1}).join(' '),/0,35/);
+assert.match(cardText(CARDS.bleed,'witch',{repeat:1},1).value,/12%/);
+assert.match(cardText(CARDS.fork,'witch',{back:1,crescent:2},1).value,/6 вперёд.*12 назад/);
 console.log('PASS concrete first and repeat descriptions for every living weapon');
