@@ -197,34 +197,21 @@ for (const id of ['missing', 'constructor', '__proto__', ['risk']]) {
 }
 console.log('PASS invalid card IDs and ban indices leave offers and inventory intact');
 
+// With the same RNG and luck, a different favourite element cannot
+// steer any slot. Compare ordinary cards only: the forge copies owned items.
 for (const {ids} of Object.values(schools)) {
+	for (const n of [1,3,5,6]) {
+		const actor = fresh(), normal = fresh();
+		actor.build[ids[0]]=n;
+		normal.build.power=n;
+		for (let i=0; i<60; i++) {
+			const offer = h => draft.draw(h,'level',()=>.4).map(c=>c.id);
+			assert.deepEqual(offer(actor),offer(normal),ids[0]+' x'+n+' level '+(i+1));
+		}
+	}
 	const actor = fresh();
 	actor.build[ids[0]]=1;
-	let gap=0, followups=0;
-	for (let i=0;i<60;i++) {
-		const hand=draft.draw(actor,'level',()=>.4);
-		const card=hand.find(c=>ids.includes(c.id));
-		if (card) {
-			followups++;
-			gap=0;
-			assert(card.rar<3);
-			assert(draft.replace(actor,hand.indexOf(card),rng).every(c=>c.id!==card.id));
-			assert(!draft.redraw(actor,rng).some(c=>actor.banned.has(c.id)));
-			actor.banned.clear();
-		} else assert(++gap<=4,ids[0]+' gap '+gap);
-	}
-	assert(followups>=12);
 	for (const id of ids) actor.banned.add(id);
-	for (let i=0;i<20;i++) assert(!draft.draw(actor,'level',rng).some(c=>ids.includes(c.id)));
+	for (let i=0;i<20;i++) assert(!draft.draw(actor,'level',rng).some(c=>actor.banned.has(c.id)));
 }
-console.log('PASS leading school follow-ups with a free choice, bans and no legendary leaks');
-
-for (const [build, expected] of [[{heat:1},'furnace'], [{heat:6},null], [{heat:1,frost:1},null]]) {
-	const actor = {...fresh(),build};
-	const normal = fresh();
-	for (let i=0;i<4;i++) {
-		const a = draft.draw(actor,'level',()=>.4);
-		const b = draft.draw(normal,'level',()=>.4);
-		assert.equal(a[1].id,(i===3 && expected) || b[1].id);
-	}
-}
+console.log('PASS level offers independent of favourite element, including after long gaps');

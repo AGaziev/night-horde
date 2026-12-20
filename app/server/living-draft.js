@@ -1,5 +1,4 @@
 import { CARDS } from '../public/shared/living.js';
-import { schools, schoolOf, points } from '../public/shared/living-schools.js';
 
 const cards = Object.values(CARDS);
 const isCardId = id => typeof id === 'string' && Object.hasOwn(CARDS, id);
@@ -43,20 +42,7 @@ function allowed(h, id) {
 	const left = cards.filter(c => c.id !== id && !h.banned.has(c.id));
 	return pools.every((s,i) => left.filter(c => fits(s,c)).length >= (i === 0 ? 3 : i === 1 ? 2 : 1));
 }
-// Give a single leading element a follow-up after three misses. Only
-// use the ordinary effect slot. A double form/rule guarantee takes
-// precedence for one level. A reroll or ban can still opt out.
-function leadingSchool(build) {
-	let best, high = 0;
-	for (const key of Object.keys(schools)) {
-		const n = points(build,key);
-		if (n > high) { best = key; high = n; }
-		else if (n === high) best = undefined;
-	}
-	// Once the last threshold is unlocked, leave the pool wide open.
-	return high < 6 ? best : undefined;
-}
-function layout(h, source, rng, lead) {
+function layout(h, source, rng) {
 	const stat = slot('stat'), effect = slot('effect');
 	if (source === 'gold') return [stat, slot('form',2), slot('rule',3,3)];
 	if (source === 'boss') return [stat, rng() < .5 ? slot('form',2) : slot('effect',1), slot('rule',2)];
@@ -65,9 +51,7 @@ function layout(h, source, rng, lead) {
 	if (source === 'level') {
 		const form = h.formSeen ? h.noForm >= 9 : h.levelDeals === 4;
 		const rule = h.noRule >= 5;
-		if (form && rule) return [stat,slot('form'),slot('rule')];
-		if (lead && h.lastLead === lead && h.missedSchool >= 3) effect.school = lead;
-		if (form || rule) return [stat, effect, slot(rule ? 'rule' : 'form')];
+		if (form || rule) return [stat, form && rule ? slot('form') : effect, slot(rule ? 'rule' : 'form')];
 	}
 	return [stat, effect, null];
 }
@@ -81,11 +65,6 @@ function fill(h, s, used, avoid, rng) {
 		if (!cards.some(c => fits(s,c) && valid(c))) s = slot('stat');
 	}
 	let pool = cards.filter(c => fits(s,c) && valid(c));
-	if (s.school && !avoid.size) {
-		const related = cards.filter(c => schoolOf[c.id] === s.school && c.rar < 2 && valid(c));
-		const newCard = related.filter(c => !h.build[c.id]);
-		if (related.length) pool = newCard.length ? newCard : related;
-	}
 	if (h.livingDeal.source === 'boss' && s.group === 'effect') {
 		// Prefer epics, but banning both leaves the guaranteed rare-or-better slot playable.
 		const epic = pool.filter(c => c.rar === 2);
@@ -138,13 +117,9 @@ function deal(h, rng, previous) {
 	return d.cards;
 }
 export function draw(h, source = 'level', rng = Math.random) {
-	const lead = source === 'level' && leadingSchool(h.build);
-	h.livingDeal = { source, slots: layout(h,source,rng,lead) };
+	h.livingDeal = { source, slots: layout(h,source,rng) };
 	const offer = deal(h,rng);
 	if (source === 'level') {
-		const matched = !lead || offer.some(c => schoolOf[c.target ?? c.id] === lead);
-		h.missedSchool = matched ? 0 : (lead === h.lastLead ? h.missedSchool : 0) + 1;
-		h.lastLead = lead;
 		h.levelDeals = (h.levelDeals ?? 0) + 1;
 		const form = offer.some(c => c.group === 'form');
 		h.formSeen ||= form;
