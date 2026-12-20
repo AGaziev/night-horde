@@ -47,10 +47,10 @@ function layout(h, source, rng) {
 		const rar = source === 'gold' ? 3 : 2;
 		return [stat, slot('form',2), slot('rule',rar,rar)];
 	}
-	if (source === 'curse') return [stat, slot(rng() < .5 ? 'form' : 'rule',2), null];
+	if (source === 'curse') return [stat, slot(rng() < .25 ? 'form' : 'rule',2), null];
 	if (source === 'elite' || source === 'opener') return [stat, slot('effect',1), null];
 	if (source === 'level') {
-		const form = !h.formSeen && h.levelDeals === 2;
+		const form = !h.formSeen && h.levelDeals === 4;
 		const rule = h.noRule >= 5;
 		if (form || rule) return [stat, form && rule ? slot('form') : effect, slot(rule ? 'rule' : 'form')];
 	}
@@ -61,7 +61,9 @@ function fill(h, s, used, avoid, rng) {
 	const valid = c => !h.banned.has(c.id) && !used.has(c.id);
 	if (!s) {
 		const r = rng();
-		s = slot(r < .53 ? 'stat' : r < .81 ? 'effect' : r < .88 ? 'form' : 'rule');
+		// 2.5% in the free slot, plus the guaranteed form by the fifth level draw.
+		const formChance = ['level','curse'].includes(h.livingDeal.source) ? .025 : .07;
+		s = slot(r < .53 ? 'stat' : r < .88 - formChance ? 'effect' : r < .88 ? 'form' : 'rule');
 		if (!cards.some(c => fits(s,c) && valid(c))) s = slot('stat');
 	}
 	const pool = cards.filter(c => fits(s,c) && valid(c));

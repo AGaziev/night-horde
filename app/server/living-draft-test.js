@@ -12,10 +12,21 @@ assert.equal(draft.weight(1, 5), 5);
 assert.equal(draft.weight(2, 5), 1.75);
 for (let i=1; i<=12; i++) {
 	const cards = draw('level', () => 0);
-	assert.equal(cards.some(c=>c.group === 'form'), i === 3);
+	assert.equal(cards.some(c=>c.group === 'form'), i === 5);
 	assert.equal(cards.some(c=>c.group === 'rule'), i % 6 === 0);
+	if (i === 5 || i % 6 === 0) {
+		const again = draft.redraw(h, rng);
+		assert.equal(again[2].group, cards[2].group);
+		assert(!again.some(c => cards.some(p => p.id === c.id)));
+	}
 	draw('elite');
 	draft.redraw(h, rng);
+	assert.equal(h.levelDeals, i);
+}
+const early = fresh();
+assert.equal(draft.draw(early, 'level', () => .87)[2].group, 'form');
+for (let i=2; i<=5; i++) {
+	assert(!draft.draw(early, 'level', () => 0).some(c => c.group === 'form'));
 }
 for (const id of Object.keys(CARDS)) for (let k=0;k<11;k++) draft.collect(h,id);
 assert.equal(Object.values(h.build).reduce((a,b)=>a+b),704);
@@ -91,3 +102,23 @@ for (const id of ['level','boss','gold','curse','elite','opener','altar']) {
 	assert.equal(draws.size,1);
 }
 console.log('PASS hero-independent offers and luck by source');
+
+// 6470af5 offered a form in 7.57% of level triples and 54.06% of curses.
+// Measure full 60-level runs so the guaranteed first form counts once per run.
+function formRate(source) {
+	seed = 137;
+	const runs = 512, levels = 60;
+	let offers = 0;
+	for (let run = 0; run < runs; run++) {
+		const actor = fresh();
+		for (let i = 0; i < levels; i++) {
+			const cards = draft.draw(actor, source, rng);
+			if (cards.some(c => c.group === 'form')) offers++;
+		}
+	}
+	return offers / (runs * levels);
+}
+for (const [source, baseline] of [['level', .0757], ['curse', .5406]]) {
+	const ratio = formRate(source) / baseline;
+	assert(ratio > .45 && ratio < .55, source + ' form offer ratio ' + ratio);
+}
