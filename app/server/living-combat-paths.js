@@ -256,6 +256,13 @@ function circle(p, dt) {
 function travel(p) {
 	const { root } = p, { room, g, b } = root;
 	const start = p.route.at(-1);
+	if (b.vise && !p.shard && !p.to && !p.reflected && !p.tangent) {
+		if (!available(room, root.focus)) root.focus = nearest(room, root.h, g.range);
+		if (root.focus) {
+			p.target = root.focus;
+			p.angle = toward(start, p.target);
+		}
+	}
 	const target = p.to ?? p.target;
 	let length = p.shard ? 100 : g.range;
 	if (p.to) {
@@ -264,7 +271,7 @@ function travel(p) {
 	} else if (target && (g.kind === 'flask' || g.kind === 'storm' || b.vise)) {
 		length = Math.min(length, Math.sqrt(distance2(start, target)));
 	}
-	if (b.homing || g.kind === 'spark') {
+	if ((b.homing || g.kind === 'spark') && !p.to && !p.reflected) {
 		const follow = available(room, target) ? target : nearest(room, start, length);
 		if (follow) p.angle = turning(p.angle, toward(start, follow), 0.40 * (b.homing || 0) + (g.kind === 'spark' ? 0.25 : 0));
 	}
@@ -305,6 +312,7 @@ function travel(p) {
 		p.exclude = hit.stop;
 		p.pierce = 0;
 		p.target = null;
+		p.reflected = true;
 	} else if (p.jump) {
 		p.jump--;
 		(p.visited ??= new Set()).add(p.last);
@@ -336,6 +344,7 @@ export function recall(h) {
 		else if (p.orbit && p.exit) {
 			p.orbit = 0;
 			p.angle += Math.PI / 2;
+		p.tangent = true;
 			p.route.push(p.exit);
 			p.seen.clear();
 		}

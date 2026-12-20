@@ -478,3 +478,37 @@ import { bindZones } from './living-effects-zones.js';
 	add(100, 200);
 	assert.equal(root.network(room.enemies[0]).size, 3, 'a new wire joins cached networks in the same tick');
 }
+
+{
+	const { room, h, run } = oneCast('ranger', { fork: 2, back: 2, tar: 1, vein: 1 }, [[65, 0]]);
+	run(10);
+	// The initial fan has three central hits. Each of the two returns splits into three.
+	assert.equal(room.hits.filter(hit => hit.src.cause === 'return').length, 18);
+	assert.equal(countFx(room, 'return'), 30);
+	assert.equal(room.hits.filter(hit => hit.src.cause === 'tar').length, 10);
+}
+{
+	const { room, h, run } = oneCast('ranger', { fork: 1, vise: 1, homing: 1, orbit: 1 }, [[200, 0], [0, 130]]);
+	room.enemies[1].dead = true;
+	run(25);
+	assert.equal(room.hits.filter(hit => hit.e === room.enemies[0]).length, 3, 'all branches acquire one new target');
+}
+{
+	const { room, h, run } = oneCast('ranger', { jump: 2, thread: 1, barb: 1 });
+	run(20);
+	assert.equal(countFx(room, 'barb'), 1);
+	livingDash(room, h);
+	assert(h.livePaths[0].hold, 'no spindle means no recall');
+}
+{
+	const { room, h, run } = oneCast('ranger', { jump: 1, shards: 1 }, [[70, 0], [190, 0]]);
+	run(30);
+	assert.ok(room.hits.some(hit => hit.src.cause === 'shard' && hit.e.id === 2));
+	assert.equal(h.livePaths.length, 0);
+}
+{
+	const { room, h, run } = oneCast('ranger', { jump: 1, shards: 1 }, [[410, 80]]);
+	run(30);
+	assert.ok(room.hits.some(hit => hit.src.cause === 'shard'), 'jump may deliver first contact');
+	assert.equal(h.livePaths.length, 0);
+}
