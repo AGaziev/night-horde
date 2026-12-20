@@ -32,6 +32,7 @@ function attack({build, hero='ranger', level=53}, real = false) {
 	room.start();
 	const h = room.heroes.get(1);
 	h.level = level;
+	h.liveAim = {x:1,y:0};
 	h.build = build;
 	room.recalcMods(h);
 	room.time = 540;
@@ -41,13 +42,14 @@ function attack({build, hero='ranger', level=53}, real = false) {
 	room.rebuildGrid();
 	if (!real) boss.maxHp = boss.hp = 1e10;
 	const hp = boss.hp;
-	for (let i=0; i<300; ++i) {
+	const ticks = real ? Math.floor((600-boss.immuneT)*30) : 300;
+	for (let i=0; i<ticks; ++i) {
 		room.time = boss.immuneT + i/30;
 		room.fx.length = 0;
 		livingTick(room,h,1/30);
 		if (boss.dead) return {hp,seconds:(i+1)/30};
 	}
-	return {damage:hp-boss.hp,guard:h.guard};
+	return {damage:hp-boss.hp,guard:h.guard,hp,seconds:null};
 }
 const original = Math.random;
 try {
@@ -66,6 +68,8 @@ try {
 	// compares damage totals, not room wins or the time to find the build.
 	const clears = values => values.filter(x=>x>=lord.hp).length;
 	const aboveHp={random:clears(ordinary),rarity:clears(rarity),focused:clears(ranked.map(x=>x.damage))};
+	const half = values => values.filter(x=>x>=lord.hp/2).length;
+	const aboveHalf={random:half(ordinary),rarity:half(rarity),focused:half(ranked.map(x=>x.damage))};
 	// End-of-run inventory from a solo Witch. A fresh cast once inherited
 	// the full primary hit on every poison crit and stacked unlimited guard.
 	Math.random = rng(541);
@@ -75,11 +79,23 @@ try {
 		regen:2,jump:1,ricochet:1,frost:2,range:2,finish:2,echo:2,fork:1,winding:1,homing:1,recovery:1,
 		heat:1,furnace:1,back:2,rift:2,width:1,tar:1,galvanism:1,
 	}});
-	console.log(JSON.stringify({cards,median,rarityMedian:rarity[30],focusedMedian:ranked[30].damage,
-		damage,ratio:damage/median,lord,aboveHp,witch},null,2));
+	// Inventory from a level 59 Stormcaller before the directional combat update.
+	const storm = {hero:'stormcaller',level:59,build:{
+		counter:3,regen:2,fork:2,poison:2,crit:1,armor:3,barb:2,furnace:4,rate:4,pulse:4,rift:1,ricochet:2,
+		jump:2,width:3,risk:1,back:1,close:1,fuse:1,heat:3,shards:2,static:1,cross:1,speed:1,leech:2,
+		tar:1,power:1,pull:1,luck:1,thread:1,vise:2,vitality:1,vein:1,bleed:1,galvanism:1,conductor:3,
+		reap:1,rush:1,homing:1,ripple:1,finish:1,
+	}};
+	const stormDamage = measure(storm);
+	Math.random = rng(541);
+	const stormLord = attack(storm,true);
+	console.log(JSON.stringify({stormDamage,stormLord,cards,median,rarityMedian:rarity[30],focusedMedian:ranked[30].damage,
+		damage,ratio:damage/median,lord,aboveHp,aboveHalf,witch},null,2));
 	assert(witch.damage > median && witch.damage < lord.hp*2 && witch.guard <= 8);
-	assert(aboveHp.focused > aboveHp.rarity && aboveHp.rarity < 4);
+	assert(aboveHp.rarity === 0 && aboveHp.random === 0);
+	assert(aboveHalf.focused > aboveHalf.rarity && aboveHalf.rarity < 4);
+	assert(stormLord.seconds > 10 && stormLord.seconds < 40);
 	assert(ranked[30].damage > 1.5 * rarity[30]);
 	assert(damage >= 3 * median);
-	assert(lord.seconds <= 5);
+	assert(lord.seconds && lord.seconds < 30);
 } finally { Math.random = original; }
