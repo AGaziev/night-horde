@@ -54,3 +54,6 @@ body:not(.live-mode) .live-only,
 #live-result summary { cursor:pointer; color:#99e6ff }
 .live-history { display:flex; flex-wrap:wrap; gap:8px 14px; margin:8px 0 16px; text-align:left }
 .live-history > span { display:inline-flex; align-items:center; gap:5px; font-size:14px; color:var(--rim) }
+.live-mode #live-status { max-width:min(360px,35vw) }
+#live-build { white-space:nowrap; flex-wrap:wrap }
+#live-build .live-total { margin-left:auto }

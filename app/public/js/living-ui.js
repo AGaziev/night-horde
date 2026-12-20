@@ -88,7 +88,7 @@ function drawAttack(ctx, hero, ev, p, color) {
 		const radius=kind==='wave' ? length*p : kind==='pool' ? r : r*p;
 		ring(ctx,x,y,radius,3,color);
 		if(kind==='pool') {
-			ctx.globalAlpha *= .36;
+			ctx.globalAlpha *= .12;
 			ring(ctx,x,y,radius/2,radius,'#57bbeb');
 		} else sprite('gem_spark',x,y,1.4);
 	} else if (kind==='thread' || kind==='trail') {
@@ -241,6 +241,7 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 		const recent=Object.keys(b);
 		const button=$('live-build');
 		button.replaceChildren(icon(HEROES[hero].weapon,true),el('b','',weapon()+' · '+nfmt(g.damage)));
+		button.title='Базовый урон до поправок за размер отряда и свойства цели. Открыть книгу находок';
 		for (const id of recent.slice(-4)) {
 			const sign=icon(id);
 			sign.title=CARDS[id].name+' ×'+b[id];
@@ -283,6 +284,9 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 		}
 	}
 	game.drawLiving=(ctx,tm)=>{
+		// In the busiest volleys retain the player's own attack and the
+		// boundary of allied pools without stacking dozens of opaque fills.
+		const load=Math.min(1,48/Math.max(1,game.livingFx.length));
 		let kept=0;
 		for (const item of game.livingFx) {
 			const {ev,start}=item, mine=ev[1]===game.me;
@@ -292,7 +296,8 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 			if(p<0) continue;
 			const m=game.meta(ev[1]);
 			ctx.save();
-			ctx.globalAlpha=(mine?.94:.48)*Math.min(1,(1-p)*4);
+			const alpha=mine ? .76+.18*load : .06+.42*load;
+			ctx.globalAlpha=alpha*Math.min(1,(1-p)*4);
 			drawAttack(ctx,m.hero,ev,p,m.color);
 			ctx.restore();
 		}
