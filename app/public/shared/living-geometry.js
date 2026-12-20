@@ -19,7 +19,7 @@ export function geometry(hero, build = {}) {
 	const haste = 0.10 * (build.rate || 0) + 0.08 * time;
 	const clock = 1 + haste * time * 0.6;
 	return {
-		kind, element, clock,
+		kind, element, clock, baseWidth: width,
 		damage: power * (1 + 0.10 * (build.power || 0)), rate: speed * (1 + haste),
 		width: width * (1 + 0.10 * (build.width || 0)), range: reach * (1 + 0.10 * (build.range || 0)),
 		count: 1 + 2 * fork, returns: returnCount(fork, back),

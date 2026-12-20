@@ -77,3 +77,84 @@ for (const hero in HEROES) {
 	assert.equal(h.verb.hold.until, 2.5);
 }
 console.log('PASS native attacks, dash, combat stats and healing');
+
+import { contact, tickEffects, reserve, expireDamage } from './living-effects.js';
+function direct(build, points) {
+	const battleRoom = battle('ranger', build, points);
+	const { room, h, e } = battleRoom;
+	const root = { room, h, b: build, g: geometry(h.hero, build), at: 0, targets: new Set(), damage: 0 };
+	const path = { root, start: h, end: e, kind: 'line', power: 20, primary: true };
+	return { ...battleRoom, root, path };
+}
+
+const originalRandom = Math.random;
+Math.random = () => 0.99;
+{
+	const { room, h, path, e } = direct({ poison: 1 });
+	contact(path, e);
+	room.time = 1;
+	tickEffects(room, h);
+	contact(path, e);
+	room.time = 4;
+	tickEffects(room, h);
+	assert.equal(h.liveMarks.get(e).dots.length, 1);
+	room.time = 5;
+	tickEffects(room, h);
+	assert.equal(room.hits.filter(hit => hit.src.cause === 'poison').length, 16);
+}
+{
+	const { room, h, path, e } = direct({ heat: 1, bleed: 1, poison: 1, tar: 1, frost: 1, repeat: 1 });
+	contact(path, e);
+	const s = h.liveMarks.get(e);
+	assert.equal(s.dots.length, 3);
+	assert.equal(s.tar, true);
+	assert.equal(s.frost, true);
+	const remaining = reserve(s);
+	assert.equal(expireDamage(s, 0.5), remaining / 2);
+	assert.equal(reserve(s), remaining / 2);
+	assert.equal(expireDamage(s, 1), remaining / 2);
+	assert.equal(expireDamage(s, 1), 0);
+	room.time = 4;
+	tickEffects(room, h);
+	assert.equal(room.hits.length, 1);
+}
+{
+	const { room, h, path, e } = direct({ contagion: 1, poison: 1 }, [[10, 0], [20, 0]]);
+	e.hp = 1;
+	contact(path, e);
+	assert.equal(h.liveMarks.get(room.enemies[1]).dots.length, 2, 'new doses transfer on killing blow');
+}
+{
+	const { room, h, path, e } = direct({ static: 1, winding: 1, galvanism: 1, crit: 10, tar: 1, repeat: 1 });
+	contact(path, e);
+	assert.equal(room.hits.filter(hit => hit.src.cause === 'discharge').length, 1);
+	assert.equal(h.liveMarks.get(e).charges.length, 0);
+	assert.ok(h.liveMarks.get(e).tar, 'one mixed hit sets exactly one mark');
+	room.time = 0.5;
+	tickEffects(room, h);
+	assert.equal(room.hits.filter(hit => hit.src.cause === 'tar').length, 1);
+	assert.equal(room.hits.filter(hit => hit.src.cause === 'discharge').length, 2);
+}
+{
+	const { room, h, path, e } = direct({ bleed: 1 });
+	contact(path, e);
+	e.x += 20;
+	room.time = 0.1;
+	tickEffects(room, h);
+	assert.equal(room.hits.at(-1).src.cause, 'movement');
+	e.x += 600;
+	room.time = 0.2;
+	tickEffects(room, h);
+	assert.equal(room.hits.length, 2, 'warp excluded');
+}
+{
+	const { room, path, h, e } = direct({ bloodshield: 1, leech: 1 });
+	contact(path, e);
+	assert(h.guard > 0);
+	assert.equal(room.hits.length, 1);
+	contact(path, e);
+	assert.equal(room.hits.filter(hit => hit.src.cause === 'shield').length, 1);
+	assert(h.guard > 0 && h.guard < 1);
+}
+Math.random = originalRandom;
+console.log('PASS parallel doses, depletion, transfer, charge ownership, movement, shields');

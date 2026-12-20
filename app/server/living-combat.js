@@ -1,7 +1,7 @@
 import { HERO_VERBS as V } from '../public/shared/content.js';
 import { geometry, fanAngle } from '../public/shared/living-geometry.js';
 import { heroVerbTick, verbDash, doublePos } from './hero-verbs.js';
-import { fx, nearest, available, pos, near, distance2, contact } from './living-effects.js';
+import { fx, nearest, available, pos, near, distance2, contact, tickEffects } from './living-effects.js';
 
 function attack(room, h) {
 	const b = { ...h.build }, g = geometry(h.hero, b);
@@ -42,6 +42,7 @@ function cast(root, a, scale) {
 }
 
 export function livingTick(room, h, dt) {
+	tickEffects(room, h);
 	if (h.hero === 'knight' || h.hero === 'witch' || h.hero === 'herald') heroVerbTick(room, h, dt);
 	if (h.guardUntil <= room.time) h.guard = 0;
 	h.livingCd = (h.livingCd ?? 0) - dt;

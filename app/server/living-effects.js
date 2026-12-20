@@ -55,6 +55,258 @@ export function deal(root, e, base, cause, periodic = false) {
 	return tiers;
 }
 
+export const areaScale = root => root.g.width / root.g.baseWidth || 1;
+
+function marks(h, e) {
+	h.liveMarks ??= new Map();
+	let s = h.liveMarks.get(e);
+	if (!s) {
+		s = { dots: [], charges: [], x: e.x, y: e.y };
+		h.liveMarks.set(e, s);
+	}
+	return s;
+}
+
+// A continuation inherits the budget at contact time, independent of the still moving front.
+export function inherit(p) {
+	return { root: p.root, kind: p.kind, power: p.power, jump: p.jump, ricochet: p.ricochet, back: p.back,
+		limited: p.limited, shard: p.shard, returning: p.returning, pass: p.pass, angle: p.angle };
+}
+
+function glass(path, e) {
+	const { root } = path;
+	if (!root.b.glass || path.limited || path.shard) return;
+	root.glass ??= new Set();
+	if (root.glass.has(e)) return;
+	root.glass.add(e);
+	root.fan?.(path, e, root.b.glass + (root.b.shards || 0));
+}
+
+export function splash(path, p, radius, power, cause) {
+	const { root } = path, r = radius * areaScale(root);
+	if (!(power > 0)) return;
+	fx(root, 'blast', p, p, r);
+	for (const e of near(root.room, p, r)) {
+		if (!available(root.room, e) || distance2(p, e) > (r + e.r) ** 2) continue;
+		deal(root, e, power, cause);
+		glass(path, e);
+	}
+}
+
+function explode(path, e, power, cause) {
+	if (path.root.b.fuse && path.pass && !path.pass.done) {
+		path.pass.stored += power;
+		if (path.limited || path.shard) path.pass.limited = true;
+	} else splash(path, e, 60, power, cause);
+}
+
+function tickCount(d) {
+	return Math.max(0, 1 + Math.floor((d.end - d.next + 1e-8) / d.step));
+}
+
+export function reserve(s) {
+	let left = 0;
+	for (const d of s.dots) left += Math.max(0, tickCount(d) * d.damage - d.spent);
+	return left;
+}
+
+// Detonation is a debit on upcoming ticks, never another copy of the full status.
+export function expireDamage(s, fraction) {
+	let total = 0;
+	for (const d of s.dots) {
+		const debit = Math.max(0, tickCount(d) * d.damage - d.spent) * fraction;
+		d.spent += debit;
+		total += debit;
+	}
+	return total;
+}
+
+function status(path, e, s, type, seconds, damage, movement = 0) {
+	const { room, g, b } = path.root;
+	const end = room.time + seconds, step = 0.5 / g.clock;
+	const prev = type !== 'poison' && s.dots.find(d => d.type === type && !d.transferred);
+	if (prev) {
+		if (type === 'burn') {
+			const instant = Math.max(0, tickCount(prev) * prev.damage - prev.spent) * 0.20;
+			prev.spent += instant;
+			deal(path.root, e, instant, 'ignite');
+		}
+		prev.end = Math.max(end, prev.end);
+		prev.damage = Math.max(damage, prev.damage);
+		prev.movement = Math.max(movement, prev.movement);
+		prev.path.limited ||= path.limited || path.shard;
+		return;
+	}
+	s.dots.push({ type, damage, step, end, movement, next: room.time + step, spent: 0, ticks: 0,
+		path: inherit(path), visited: b.contagion ? new Set([e]) : null });
+}
+
+function accept(h, e, d) {
+	d.visited.add(e);
+	marks(h, e).dots.push({ ...d, transferred: true });
+}
+
+function transfer(room, h, e, s) {
+	h.liveMarks.delete(e);
+	if (!s.dots.some(d => d.visited)) return;
+	const candidates = near(room, e, 200).filter(o => available(room, o) && distance2(o, e) <= 200 ** 2)
+		.sort((a, b) => distance2(a, e) - distance2(b, e));
+	for (const d of s.dots) {
+		if (!d.visited || d.end <= room.time || !tickCount(d)) continue;
+		let n = 0;
+		for (const o of candidates) {
+			if (d.visited.has(o)) continue;
+			accept(h, o, d);
+			if (++n >= d.path.root.b.contagion) break;
+		}
+		if (!n) (h.liveCarry ??= []).push(d);
+	}
+}
+
+export function discharge(path, e, power) {
+	const { root } = path, { room, b } = root;
+	const branches = 1 + (b.static || 0), reach = 165 * areaScale(root);
+	const others = near(room, e, reach).filter(o => o !== e && available(room, o) && distance2(e, o) <= reach ** 2)
+		.sort((a, c) => distance2(e, a) - distance2(e, c));
+	const network = root.network?.(e) ?? new Set();
+	network.add(e);
+	for (let i = 0; i < Math.min(branches, others.length); i++) network.add(others[i]);
+	power *= 1 + (b.conductor || 0) * 0.20;
+	const empty = Math.max(0, branches - others.length);
+	for (const o of network) {
+		if (!available(room, o)) continue;
+		deal(root, o, power * (o === e ? 1 + empty * 0.4 : 0.75), 'discharge');
+		fx(root, 'storm', e, o, 7);
+		glass(path, o);
+	}
+}
+
+function charge(path, e, s, power) {
+	const q = s.charges, now = path.root.room.time;
+	while (q.length && q[0].end <= now) q.shift();
+	q.push({ end: now + 3, power, limited: path.limited || path.shard });
+	if (q.length === 3) {
+		const power = q[0].power + q[1].power + q[2].power;
+		const limited = q.some(t => t.limited);
+		q.length = 0;
+		discharge(limited ? { ...path, limited } : path, e, power);
+	}
+}
+
+function trigger(path, e, s, crit, marksAllowed) {
+	const { b, h } = path.root, p = path.power;
+	if (marksAllowed) {
+		if (b.tar) {
+			s.tar = !s.tar;
+			if (s.tar) s.tarLimited = path.limited || path.shard;
+			else explode(s.tarLimited ? { ...path, limited: true } : path, e, p * 0.55 * b.tar, 'tar');
+		}
+		if (b.frost) {
+			s.frost = !s.frost;
+			if (s.frost) s.frostLimited = path.limited || path.shard;
+			else splash(s.frostLimited ? { ...path, limited: true } : path, e, 70,
+				p * b.frost * (0.45 + 0.15 * (b.permafrost || 0)), 'frost');
+		}
+		if (b.static) charge(path, e, s, p * 0.15);
+		if (b.winding) charge(path, e, s, p * 0.12 * b.winding);
+		if (b.conductor && (h.conductorHits = (h.conductorHits || 0) + 1) % 4 === 0)
+			discharge(path, e, p * b.conductor * 0.24);
+	}
+	if (crit && b.galvanism) charge(path, e, s, p * 0.12 * b.galvanism);
+}
+
+function dotHit(d, e, s, damage, movement) {
+	if (damage <= 1e-10) return;
+	const path = d.path;
+	const crit = deal(path.root, e, damage, movement ? 'movement' : d.type, true);
+	trigger(path, e, s, crit, !movement && ++d.ticks <= (path.root.b.repeat || 0));
+}
+
+export function tickEffects(room, h) {
+	if (h.liveCarry?.length) h.liveCarry = h.liveCarry.filter(d => d.end > room.time);
+	if (h.liveVein && h.liveVein.at <= room.time) {
+		const { root, e, damage } = h.liveVein;
+		deal(root, e, damage, 'vein');
+		h.liveVein = null;
+	}
+	if (!h.liveMarks) return;
+	for (const [e, s] of h.liveMarks) {
+		if (e.dead) { transfer(room, h, e, s); continue; }
+		// Enemy motion is measured at simulation ticks. A warp never earns bleed.
+		const length = Math.sqrt(distance2(e, s));
+		s.x = e.x;
+		s.y = e.y;
+		let n = 0;
+		for (const d of s.dots) {
+			if (d.movement && length && length < 160 && !e.dashMotion?.warped && d.end >= room.time)
+				dotHit(d, e, s, d.movement * length, true);
+			while (!e.dead && d.next <= Math.min(d.end, room.time) + 1e-8) {
+				d.next += d.step;
+				const used = Math.min(d.spent, d.damage);
+				d.spent -= used;
+				dotHit(d, e, s, d.damage - used, false);
+			}
+			if (d.end > room.time + 1e-8) s.dots[n++] = d;
+		}
+		s.dots.length = n;
+		if (e.dead) transfer(room, h, e, s);
+	}
+}
+
+function addStatuses(path, e, s, critical) {
+	const { root, power: p } = path, { room, h, b } = root;
+	if (b.detonator && critical) {
+		const limited = s.dots.some(d => d.path.limited || d.path.shard);
+		const spent = expireDamage(s, b.detonator / (4 + b.detonator));
+		explode(limited ? { ...path, limited } : path, e, p * 0.18 * b.detonator + spent, 'detonator');
+	}
+	trigger(path, e, s, critical, true);
+	if (path.cross) return;
+	if (b.heat || b.furnace) status(path, e, s, 'burn', 2, p * (0.10 * (b.heat || 0) + 0.06 * (b.furnace || 0)));
+	if (b.poison) status(path, e, s, 'poison', 4, p * 0.04 * b.poison);
+	if (b.vitriol) status(path, e, s, 'poison', 4, p * 0.027 * b.vitriol * (1 + 0.25 * (b.poison || 0)));
+	if (b.bleed || b.repeat) status(path, e, s, 'bleed', (b.bleed ? 3 : 0.5) + 0.5 * (b.repeat || 0),
+		p * (0.08 * (b.bleed || 0) + (b.repeat ? 0.04 : 0)), p * 0.0015 * (b.bleed || 0));
+	if (h.liveCarry?.length) h.liveCarry = h.liveCarry.filter(d => {
+		if (d.visited.has(e)) return true;
+		accept(h, e, d);
+		return false;
+	});
+	if (b.contagion && !s.infected) {
+		status(path, e, s, 'poison', 4, p * 0.02);
+		s.infected = true;
+	}
+	if (e.dead) transfer(room, h, e, s);
+}
+
 export function contact(path, e) {
-	deal(path.root, e, path.power, path.kind);
+	const { root, power: p } = path, { room, h, b } = root;
+	if (!available(room, e)) return;
+	const critical = deal(root, e, p, path.kind);
+	const s = marks(h, e);
+	if (b.fuse && path.pass && !path.pass.done && !path.cross) path.pass.stored += 0.09 * p * b.fuse;
+	addStatuses(path, e, s, critical);
+	if (path.cross) return;
+	if (b.bloodshield) {
+		const old = h.guard * 0.5;
+		h.guard -= old;
+		if (old > 0) splash(path, e, 65, old * 2 * b.bloodshield, 'shield');
+		if (!root.healed) {
+			root.healed = true;
+			livingHeal(room, h, 1.5 * b.bloodshield);
+		}
+	}
+	if (b.leech && (h.liveLeech = (h.liveLeech || 0) + 1) % 6 === 0)
+		livingHeal(room, h, 1.5 * b.leech, true);
+	if (b.vein) {
+		const other = h.liveVein, damage = p * 0.20 * b.vein;
+		if (other && !other.e.dead && other.e !== e) {
+			deal(other.root, e, other.damage, 'vein');
+			deal(root, other.e, damage, 'vein');
+			h.liveVein = null;
+		} else {
+			if (other) deal(other.root, other.e, other.damage, 'vein');
+			h.liveVein = { root, e, damage, at: room.time + 0.25 };
+		}
+	}
 }
