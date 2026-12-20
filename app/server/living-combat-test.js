@@ -324,3 +324,18 @@ console.log('PASS native verbs and bounded copies, shards, glass, counter shots'
 	assert.ok(countFx(room, 'shard') > n, 'eligible delayed tick creates glass through tar');
 }
 console.log('PASS wet reactions and finite pools, traces, cross, delayed glass');
+
+{
+	const { h, run } = oneCast('ranger', { fork: 2, orbit: 1, trail: 1, cross: 1 }, []);
+	run(19);
+	// A rotating volley leaves one ring per path, not a stack of duplicated blunt ends at every frame.
+	assert.equal(h.liveZones.filter(z => z.kind === 'trail').length, 5);
+}
+{
+	const { room, run } = oneCast('ranger', { fork: 2, back: 2, jump: 2, shards: 1, orbit: 1, echo: 2, trail: 1, cross: 1, thread: 1 });
+	for (let i = 0; i < 80; i++) {
+		room.fx = [];
+		run(3);
+		assert(room.fx.filter(row => row[0] === 'living').length <= 32, 'visual detail adapts to saturated volleys');
+	}
+}

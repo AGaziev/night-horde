@@ -2,7 +2,13 @@ import { elements, crossing } from '../public/shared/living-geometry.js';
 import { segmentDistance } from './living-combat-paths.js';
 import { pos, distance2, available, near, contact, fx, areaScale, deal, splash } from './living-effects.js';
 
-const touches = (z, p) => segmentDistance(z.a, z.b, p) <= (z.r + (p.r || 0)) ** 2;
+function touches(z, p) {
+	const r = z.r + (p.r || 0);
+	if (!z.arc) return segmentDistance(z.a, z.b, p) <= r ** 2;
+	if (distance2(z.mid, p) > (z.extent + (p.r || 0)) ** 2) return false;
+	for (const segment of z.arc) if (segmentDistance(segment.a, segment.b, p) <= r * r) return true;
+	return false;
+}
 const active = (room, z) => z.until > room.time && !(z.pin && z.pin.done);
 const wetAt = (room, e) => {
 	const wet = [];
@@ -14,6 +20,11 @@ const wetAt = (room, e) => {
 
 function connected(x, y) {
 	if (distance2(x.mid, y.mid) > (x.extent + y.extent) ** 2) return false;
+	if (x.arc) {
+		for (const leg of x.arc) if (connected(leg, y)) return true;
+		return false;
+	}
+	if (y.arc) return connected(y, x);
 	const r2 = (x.r + y.r) ** 2;
 	return segmentDistance(x.a, x.b, y.a) <= r2 || segmentDistance(x.a, x.b, y.b) <= r2 ||
 		segmentDistance(y.a, y.b, x.a) <= r2 || segmentDistance(y.a, y.b, x.b) <= r2 ||
@@ -30,8 +41,8 @@ function collect(room, zones) {
 
 function addWire(cache, z) {
 	const { cells } = cache;
-	const x0 = Math.floor((Math.min(z.a.x, z.b.x) - z.r) / 96), x1 = Math.floor((Math.max(z.a.x, z.b.x) + z.r) / 96);
-	const y0 = Math.floor((Math.min(z.a.y, z.b.y) - z.r) / 96), y1 = Math.floor((Math.max(z.a.y, z.b.y) + z.r) / 96);
+	const x0 = Math.floor(z.minX / 96), x1 = Math.floor(z.maxX / 96);
+	const y0 = Math.floor(z.minY / 96), y1 = Math.floor(z.maxY / 96);
 	const node = { z, cells: [] };
 	for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
 		const key = x * 65536 + y;
@@ -84,9 +95,18 @@ function network(root, e) {
 	}
 	// The mutable index removes visited segments immediately, so cycles and
 	// coincident trails are resolved once per owner, even on a dense board.
-	for (const cell of cache.cells.values()) {
+	const x0 = Math.floor((e.x - e.r) / 96), x1 = Math.floor((e.x + e.r) / 96);
+	const y0 = Math.floor((e.y - e.r) / 96), y1 = Math.floor((e.y + e.r) / 96);
+	for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+		const cell = cache.cells.get(x * 65536 + y);
+		if (!cell) continue;
 		for (const node of cell) {
-			if (!touches(node.z, e) && !seeds.some(s => connected(node.z, s))) continue;
+			if (!touches(node.z, e)) continue;
+			for (const o of component(cache, node, room)) targets.add(o);
+		}
+	}
+	if (seeds.length) for (const cell of cache.cells.values()) {
+		for (const node of cell) if (seeds.some(s => connected(node.z, s))) {
 			for (const o of component(cache, node, room)) targets.add(o);
 		}
 	}
@@ -123,6 +143,8 @@ function addZone(path, kind, a, b, r, life, factor) {
 	const { root } = path, { h, room } = root;
 	const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 	const z = { kind, a, b, r, mid, root, extent: Math.sqrt(distance2(a, b)) * 0.5 + r, next: room.time,
+		minX: Math.min(a.x, b.x) - r, maxX: Math.max(a.x, b.x) + r,
+		minY: Math.min(a.y, b.y) - r, maxY: Math.max(a.y, b.y) + r,
 		power: factor * path.power, until: room.time + life, hit: new Set(), mult: path.mult || 1 };
 	if ((kind === 'thread' || kind === 'barb') && root.g.hold && path.back) z.pin = path;
 	(h.liveZones ??= []).push(z);
@@ -169,22 +191,35 @@ function flash(path, p) {
 	}
 }
 
-function trace(path, a, b) {
+function trace(path, a, b, orbitRadius = 0) {
 	if (path.shard || !distance2(a, b)) return;
 	const { root } = path, { room, h } = root;
 	const { trail = 0, rift = 0, cross } = root.b;
 	const life = (trail || rift) ? 0.48 + 0.3 * (trail + rift) : 0.20;
 	if (trail || rift) {
 		const r = areaScale(root) * (8 + rift * 3);
-		addZone(path, 'trail', a, b, r, life, 0.085 * (trail + rift));
-		fx(root, 'trail', a, b, r, life);
+		if (orbitRadius) {
+			const z = path.ring ??= addZone(path, 'trail', a, b, r, life, 0.085 * (trail + rift));
+			if (!z.arc) { z.arc = []; z.mid = pos(h); z.extent = orbitRadius + r; }
+			const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+			z.arc.push({ a, b, r, mid, extent: 0.5 * Math.sqrt(distance2(a, b)) + r });
+			z.extent = Math.max(z.extent, Math.sqrt(distance2(z.mid, b)) + r);
+			z.minX = z.mid.x - z.extent; z.maxX = z.mid.x + z.extent;
+			z.minY = z.mid.y - z.extent; z.maxY = z.mid.y + z.extent;
+			z.until = room.time + life;
+		} else {
+			addZone(path, 'trail', a, b, r, life, 0.085 * (trail + rift));
+			fx(root, 'trail', a, b, r, life);
+		}
 	}
 	const lines = h.liveLines ??= [];
-	path.lineId ??= h.liveLineId = (h.liveLineId || 0) + 1;
-	const leg = { path, a, b, until: room.time + Math.max(life, root.g.hold) };
+	path.lineId ||= h.liveLineId = (h.liveLineId || 0) + 1;
+	const leg = { path, a, b, until: room.time + life,
+		minX: Math.min(a.x, b.x), maxX: Math.max(a.x, b.x), minY: Math.min(a.y, b.y), maxY: Math.max(a.y, b.y) };
 	if (cross) {
 		const seen = path.crossed ??= new Set();
 		for (const prev of lines) {
+			if (prev.maxX < leg.minX || prev.minX > leg.maxX || prev.maxY < leg.minY || prev.minY > leg.maxY) continue;
 			if (prev.path === path || seen.has(prev.path.lineId)) continue;
 			if (prev.path.root === root && a.x === prev.a.x && a.y === prev.a.y) continue;
 			const p = crossing(a, b, prev.a, prev.b);

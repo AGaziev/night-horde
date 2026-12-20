@@ -161,7 +161,7 @@ function release(p) {
 		const start = p.route.at(-1);
 		h.livePaths.push({ ...p, kind: 'return', returning: true, back: 0, mult,
 			at: room.time + i * 0.10, cursor: p.route.length - 2, seen: new Set(), index: 0, through: true,
-			hold: 0, start, pass: { stored: 0, done: false } });
+			hold: 0, start, lineId: 0, crossed: null, pass: { stored: 0, done: false } });
 	}
 	p.hold = 0;
 	p.done = true;
@@ -242,10 +242,11 @@ function circle(p, dt) {
 	p.through = true;
 	sweep(p, start, end, 'orbit', g.width / 2);
 	p.through = through;
-	root.trace?.(p, start, end);
+	root.trace?.(p, start, end, r);
 	p.exit = end;
 	if (p.spin <= 1e-8) {
 		p.spin = 0;
+		p.ring = null;
 		p.orbit--;
 		p.seen.clear();
 		if (!p.orbit) p.route.push(end);

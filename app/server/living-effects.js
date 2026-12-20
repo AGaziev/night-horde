@@ -17,8 +17,20 @@ export function nearest(room, p, range, skip) {
 
 export function fx(root, kind, a, b, r, life = 0.18, count = 1) {
 	const { room, h } = root;
-	room.fx.push(['living', h.pid, kind, Math.round(a.x), Math.round(a.y), Math.round(b.x),
-		Math.round(b.y), Math.round(r), Math.round(life * 1000), count]);
+	// Snapshot budget is visual only. Keep at least one sample per kind and
+	// accumulate identical fan/return events in the representative geometry.
+	if (h.liveFx?.batch !== room.fx) h.liveFx = { batch: room.fx, count: 0, last: Object.create(null) };
+	const cache = h.liveFx, prev = cache.last[kind];
+	if (prev && (cache.count >= 16 || (prev[3] === Math.round(a.x) && prev[4] === Math.round(a.y)
+		&& prev[5] === Math.round(b.x) && prev[6] === Math.round(b.y) && prev[7] === Math.round(r)))) {
+		prev[9] += count;
+		return;
+	}
+	const row = ['living', h.pid, kind, Math.round(a.x), Math.round(a.y), Math.round(b.x),
+		Math.round(b.y), Math.round(r), Math.round(life * 1000), count];
+	cache.last[kind] = row;
+	cache.count++;
+	room.fx.push(row);
 }
 
 export function livingHeal(room, h, amount, leech = false) {
