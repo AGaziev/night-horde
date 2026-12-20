@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { HEROES } from '../public/shared/content.js';
 import { CARDS } from '../public/shared/living.js';
 import * as draft from './living-draft.js';
 const fresh = () => ({ hp: 100, maxHp: 100, banned: new Set(), build: {} });
@@ -61,3 +62,32 @@ hero.build.power=1;
 assert.equal(draft.draw(hero,'opener',()=>0)[2].target,'power');
 assert(draft.replace(hero,2,rng).every(c=>c.target!=='power' && c.id!=='power'));
 console.log('Living offers, bans, guarantees, 704 cards and boss pity OK');
+
+// Equal RNG and inventory, even when every hero can use every card.
+// Keep the forge eligible but compare named cards, not the special slot.
+function samples(luck, source) {
+	const tally = {};
+	seed = 137;
+	for (let i=0; i<2000; ++i) {
+		const actor = fresh();
+		actor.build.luck = luck;
+		for (const c of draft.draw(actor,source,rng)) tally[c.id] = (tally[c.id] ?? 0)+1;
+	}
+	return tally;
+}
+for (const source of ['level','opener','curse','boss','gold']) {
+	const plain = samples(0,source), lucky = samples(5,source);
+	assert(lucky.crit > plain.crit && lucky.power < plain.power,source);
+	if (source==='gold') assert.equal(lucky.galvanism,plain.galvanism);
+	else assert(!plain.galvanism && !lucky.galvanism);
+}
+for (const id of ['level','boss','gold','curse','elite','opener','altar']) {
+	const draws = new Set();
+	for (const hero of Object.keys(HEROES)) {
+		seed = 251;
+		const actor = {...fresh(),hero};
+		draws.add(JSON.stringify(Array.from({length:20},()=>draft.draw(actor,id,rng).map(c=>c.id))));
+	}
+	assert.equal(draws.size,1);
+}
+console.log('PASS hero-independent offers and luck by source');
