@@ -168,7 +168,7 @@ export function discharge(path, e, power) {
 	const branches = 1 + (b.static || 0), reach = 165 * areaScale(root);
 	const others = near(room, e, reach).filter(o => o !== e && available(room, o) && distance2(e, o) <= reach ** 2)
 		.sort((a, c) => distance2(e, a) - distance2(e, c));
-	const network = root.network?.(e) ?? new Set();
+	const network = new Set(root.network?.(e));
 	network.add(e);
 	for (let i = 0; i < Math.min(branches, others.length); i++) network.add(others[i]);
 	power *= 1 + (b.conductor || 0) * 0.20;
@@ -255,7 +255,7 @@ export function tickEffects(room, h) {
 
 function addStatuses(path, e, s, critical) {
 	const { root, power: p } = path, { room, h, b } = root;
-	if (b.detonator && critical) {
+	if (b.detonator && critical && !path.cross) {
 		const limited = s.dots.some(d => d.path.limited || d.path.shard);
 		const spent = expireDamage(s, b.detonator / (4 + b.detonator));
 		explode(limited ? { ...path, limited } : path, e, p * 0.18 * b.detonator + spent, 'detonator');
@@ -283,6 +283,7 @@ export function contact(path, e) {
 	const { root, power: p } = path, { room, h, b } = root;
 	if (!available(room, e)) return;
 	const critical = deal(root, e, p, path.kind);
+	if (!path.cross) root.react?.(path, e, critical);
 	const s = marks(h, e);
 	if (b.fuse && path.pass && !path.pass.done && !path.cross) path.pass.stored += 0.09 * p * b.fuse;
 	addStatuses(path, e, s, critical);

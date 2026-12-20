@@ -1,0 +1,42 @@
+import { Hub } from './game.js';
+import { HEROES } from '../public/shared/content.js';
+import assert from 'node:assert/strict';
+
+const frames = [], bytes = [];
+const hub = new Hub((pid, message, encoded) => {
+	if (pid === 1 && message.t === 's') bytes.push(Buffer.byteLength(encoded ?? JSON.stringify(message)));
+});
+const heroes = Object.keys(HEROES);
+let room;
+for (let i = 1; i <= 8; i++) {
+	hub.addPlayer(i, 'Hero' + i);
+	hub.handle(i, { t: i === 1 ? 'create' : 'join', ruleset: 'living', hero: heroes[i - 1], code: room?.code });
+	room = hub.players.get(i).room;
+}
+assert.equal(room.size, 8);
+assert(room.start());
+const team = [...room.heroes.values()];
+for (const h of team) {
+	h.build = { fork: 2, back: 2, echo: 2, jump: 2, orbit: 1, barb: 1, thread: 1, trail: 1, cross: 1,
+		poison: 1, static: 1, conductor: 1, galvanism: 1, shards: 1, power: 13, rate: 13, width: 13, crit: 13 };
+	assert.equal(Object.values(h.build).reduce((a, b) => a + b), 70);
+}
+let n = 0, paths = 0, zones = 0;
+const ticks = Number(process.argv[2] || 300);
+for (let i = 0; i < ticks; i++) {
+	while (room.enemies.length < 350) {
+		const r = 180 + Math.random() * 400, a = Math.random() * Math.PI * 2;
+		room.spawnEnemy('ghoul', team, 1, [r * Math.cos(a), r * Math.sin(a)]);
+		n++;
+	}
+	const start = performance.now();
+	room.tick(1 / 30);
+	frames.push(performance.now() - start);
+	paths = Math.max(paths, team.reduce((sum, h) => sum + h.livePaths.length, 0));
+	zones = Math.max(zones, team.reduce((sum, h) => sum + (h.liveZones?.length || 0), 0));
+}
+function metrics(data) {
+	data.sort((x, y) => x - y);
+	return { mean: data.reduce((a, b) => a + b, 0) / data.length, p95: data[Math.floor(data.length * 0.95)], peak: data.at(-1) };
+}
+console.log({ ticks, n, paths, zones, tickMs: metrics(frames), bytes: metrics(bytes) });

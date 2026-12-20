@@ -279,3 +279,48 @@ console.log('PASS six pick orders, early release, witch anchor, jump chain and m
 	assert.ok(room.hits.some(hit => hit.src.cause === 'chase'));
 }
 console.log('PASS native verbs and bounded copies, shards, glass, counter shots');
+
+{
+	const { room, h, run, e } = battle('ranger', { rain: 1, winding: 1, static: 1, furnace: 1, permafrost: 1 },
+		[[40, 0], [60, 35], [70, -35], [80, 20]]);
+	run(1);
+	assert.ok(e.slowT > 0 && e.rootT > 0, 'pool before final contact');
+	assert.ok(room.hits.some(hit => hit.src.cause === 'steam'));
+	assert.equal(new Set(room.hits.filter(hit => hit.src.cause === 'water').map(hit => hit.e)).size, 3);
+	assert.equal(h.liveMarks.get(e).charges.length, 2);
+}
+{
+	const { room, h, run } = oneCast('alchemist', {}, [[50, 0]]);
+	run(12);
+	assert.ok(room.hits.some(hit => hit.src.cause === 'pool'));
+	assert.ok(h.verb.labs.length > 0);
+	run(120);
+	assert.equal(h.verb.labs.length, 0);
+}
+{
+	const { h, run, room } = oneCast('ranger', { trail: 1, rift: 1, cross: 1, poison: 1, glass: 1 });
+	run(20);
+	assert.ok(room.hits.some(hit => hit.src.cause === 'cross'));
+	assert.ok(room.hits.some(hit => hit.src.cause === 'trail'));
+	const n = h.liveMarks.get(room.enemies[0]).dots.length;
+	run(8);
+	assert.equal(h.liveMarks.get(room.enemies[0]).dots.length, n, 'zone only doses on first contact');
+	run(150);
+	assert.equal(h.liveZones.length, 0);
+}
+{
+	const { h, room, run } = oneCast('ranger', { barb: 1, thread: 1, back: 1, tar: 1 });
+	assert.equal(h.liveZones.length, 2);
+	livingDash(room, h);
+	run(1);
+	assert.equal(h.liveZones.length, 0);
+}
+{
+	const { room, h, run } = battle('ranger', { glass: 1, repeat: 1, tar: 1 });
+	run(1);
+	h.livingCd = Infinity;
+	const n = countFx(room, 'shard');
+	run(16);
+	assert.ok(countFx(room, 'shard') > n, 'eligible delayed tick creates glass through tar');
+}
+console.log('PASS wet reactions and finite pools, traces, cross, delayed glass');

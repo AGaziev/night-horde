@@ -1,0 +1,228 @@
+import { elements, crossing } from '../public/shared/living-geometry.js';
+import { segmentDistance } from './living-combat-paths.js';
+import { pos, distance2, available, near, contact, fx, areaScale, deal, splash } from './living-effects.js';
+
+const touches = (z, p) => segmentDistance(z.a, z.b, p) <= (z.r + (p.r || 0)) ** 2;
+const active = (room, z) => z.until > room.time && !(z.pin && z.pin.done);
+const wetAt = (room, e) => {
+	const wet = [];
+	for (const ally of room.heroes.values()) {
+		for (const z of ally.liveWater || []) if (active(room, z) && touches(z, e)) wet.push(z);
+	}
+	return wet;
+};
+
+function connected(x, y) {
+	if (distance2(x.mid, y.mid) > (x.extent + y.extent) ** 2) return false;
+	const r2 = (x.r + y.r) ** 2;
+	return segmentDistance(x.a, x.b, y.a) <= r2 || segmentDistance(x.a, x.b, y.b) <= r2 ||
+		segmentDistance(y.a, y.b, x.a) <= r2 || segmentDistance(y.a, y.b, x.b) <= r2 ||
+		!!crossing(x.a, x.b, y.a, y.b);
+}
+
+function collect(room, zones) {
+	const targets = new Set();
+	for (const z of zones) {
+		for (const e of near(room, z.mid, z.extent)) if (available(room, e) && touches(z, e)) targets.add(e);
+	}
+	return targets;
+}
+
+function addWire(cache, z) {
+	const { cells } = cache;
+	const x0 = Math.floor((Math.min(z.a.x, z.b.x) - z.r) / 96), x1 = Math.floor((Math.max(z.a.x, z.b.x) + z.r) / 96);
+	const y0 = Math.floor((Math.min(z.a.y, z.b.y) - z.r) / 96), y1 = Math.floor((Math.max(z.a.y, z.b.y) + z.r) / 96);
+	const node = { z, cells: [] };
+	for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+		const key = x * 65536 + y;
+		let bin = cells.get(key);
+		if (!bin) cells.set(key, bin = new Set());
+		bin.add(node);
+		node.cells.push(bin);
+	}
+}
+
+function component(cache, z, room) {
+	const group = [], targets = new Set();
+	function take(node) {
+		group.push(node);
+		for (const cell of node.cells) cell.delete(node);
+	}
+	take(z);
+	for (const node of group) {
+		for (const cell of node.cells) for (const other of cell) {
+			if (connected(node.z, other.z)) take(other);
+		}
+	}
+	for (const { z } of group) {
+		for (const e of near(room, z.mid, z.extent)) if (available(room, e) && !targets.has(e) && touches(z, e)) targets.add(e);
+		z.network = targets;
+		z.networkAt = room.time;
+	}
+	return targets;
+}
+
+function network(root, e) {
+	const { h, room } = root;
+	const seeds = wetAt(room, e);
+	if (!root.b.conductor) return collect(room, seeds);
+	const lines = h.liveZones || [];
+	if (h.wires?.at !== room.time || h.wires.lines !== lines || h.wires.length > lines.length)
+		h.wires = { cells: new Map(), at: room.time, lines, length: 0 };
+	const cache = h.wires;
+	for (; cache.length < lines.length; cache.length++) {
+		const z = lines[cache.length];
+		if (active(room, z)) addWire(cache, z);
+	}
+	const targets = collect(room, seeds);
+	for (const z of lines) {
+		if (!active(room, z) || z.networkAt !== room.time) continue;
+		if (touches(z, e) || seeds.some(s => connected(z, s))) {
+			for (const o of z.network) targets.add(o);
+			break;
+		}
+	}
+	// The mutable index removes visited segments immediately, so cycles and
+	// coincident trails are resolved once per owner, even on a dense board.
+	for (const cell of cache.cells.values()) {
+		for (const node of cell) {
+			if (!touches(node.z, e) && !seeds.some(s => connected(node.z, s))) continue;
+			for (const o of component(cache, node, room)) targets.add(o);
+		}
+	}
+	return targets;
+}
+
+function slow(room, e, amount, duration) {
+	e.slow = e.slowT > room.time ? Math.max(e.slow, amount) : amount;
+	e.slowT = Math.max(e.slowT || 0, room.time + duration);
+}
+
+function react(path, e, critical) {
+	const { root } = path, { b, room, g } = root;
+	const shares = elements(g.element, b, path.power * (1 + critical * (1 + (b.ferocity || 0) * 0.30)));
+	if (shares.cold) slow(room, e, 0.32, 0.6 + 0.25 * b.permafrost);
+	if (!shares.fire && !shares.cold && !shares.shock && !b.heat && !b.frost) return;
+	const pools = wetAt(room, e);
+	if (!pools.length) return;
+	for (const z of pools) {
+		slow(room, e, 0.24, 0.25);
+		if (z.lab) z.element = shares.fire || b.heat ? 'fire' : shares.cold || b.frost ? 'cold' : 'shock';
+	}
+	if (shares.fire || b.heat) splash(path, e, 70, (shares.fire || 0) * 0.35 + path.power * 0.07 * (b.heat || 0), 'steam');
+	if (shares.cold || b.frost) {
+		if (e.boss) deal(root, e, (shares.cold || 0) * 0.30 + path.power * 0.07 * (b.frost || 0), 'chill');
+		else e.rootT = Math.max(e.rootT || 0, room.time + 0.35);
+	}
+	if (shares.shock) for (const o of collect(room, pools)) {
+		if (o !== e) deal(root, o, shares.shock * 0.50, 'water');
+	}
+}
+
+function addZone(path, kind, a, b, r, life, factor) {
+	const { root } = path, { h, room } = root;
+	const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+	const z = { kind, a, b, r, mid, root, extent: Math.sqrt(distance2(a, b)) * 0.5 + r, next: room.time,
+		power: factor * path.power, until: room.time + life, hit: new Set(), mult: path.mult || 1 };
+	if ((kind === 'thread' || kind === 'barb') && root.g.hold && path.back) z.pin = path;
+	(h.liveZones ??= []).push(z);
+	if (kind === 'pool') {
+		(h.liveWater ??= []).push(z);
+		z.lab = h.hero === 'alchemist';
+		if (z.lab) h.verb.labs.push(z);
+	}
+	return z;
+}
+
+function pool(path, p) {
+	if (path.shard) return;
+	const { root } = path, { h, b } = root;
+	const rain = b.rain || 0, lab = h.hero === 'alchemist';
+	const r = (lab ? 55 : 42) * areaScale(root) + 10 * rain, life = (lab ? 2.4 : 1.5) + 0.5 * rain;
+	addZone(path, 'pool', p, p, r, life, lab ? 0.20 : 0);
+	fx(root, 'pool', p, p, r, life);
+}
+
+function visit(z) {
+	const { root } = z, { room } = root;
+	z.next = room.time + 0.32;
+	for (const e of near(room, z.mid, z.extent)) {
+		if (!available(room, e) || !touches(z, e)) continue;
+		if (z.kind === 'pool') slow(room, e, z.element === 'cold' ? 0.55 : 0.30, 0.45);
+		if (!z.power) continue;
+		const first = !z.hit.has(e);
+		z.hit.add(e);
+		for (let i = 0; i < z.mult && !e.dead; i++) {
+			if (first || z.lab) contact({ root, limited: true, kind: z.kind, power: z.power }, e);
+			else deal(root, e, z.power, z.kind, true);
+		}
+	}
+}
+
+function flash(path, p) {
+	const { root } = path, { room, b } = root;
+	const r = areaScale(root) * (22 + b.cross * 8);
+	for (const e of near(room, p, r)) {
+		if (!available(room, e) || distance2(p, e) > (r + e.r) ** 2) continue;
+		contact({ root, limited: true, cross: true, kind: 'cross', power: path.power * 0.16 * b.cross }, e);
+		fx(root, 'cross', p, p, r);
+	}
+}
+
+function trace(path, a, b) {
+	if (path.shard || !distance2(a, b)) return;
+	const { root } = path, { room, h } = root;
+	const { trail = 0, rift = 0, cross } = root.b;
+	const life = (trail || rift) ? 0.48 + 0.3 * (trail + rift) : 0.20;
+	if (trail || rift) {
+		const r = areaScale(root) * (8 + rift * 3);
+		addZone(path, 'trail', a, b, r, life, 0.085 * (trail + rift));
+		fx(root, 'trail', a, b, r, life);
+	}
+	const lines = h.liveLines ??= [];
+	path.lineId ??= h.liveLineId = (h.liveLineId || 0) + 1;
+	const leg = { path, a, b, until: room.time + Math.max(life, root.g.hold) };
+	if (cross) {
+		const seen = path.crossed ??= new Set();
+		for (const prev of lines) {
+			if (prev.path === path || seen.has(prev.path.lineId)) continue;
+			if (prev.path.root === root && a.x === prev.a.x && a.y === prev.a.y) continue;
+			const p = crossing(a, b, prev.a, prev.b);
+			if (!p) continue;
+			seen.add(prev.path.lineId);
+			flash(path, p);
+		}
+		if (!path.bar && path.group.size === 1 && path.last) {
+			path.bar = true;
+			const p = pos(path.last);
+			const dx = 22 * Math.sin(path.angle), dy = 22 * Math.cos(path.angle);
+			fx(root, 'trail', { x: p.x - dx, y: p.y + dy }, { x: p.x + dx, y: p.y - dy }, 7, life);
+			flash(path, p);
+		}
+	}
+	lines.push(leg);
+}
+
+export function tickZones(room, h) {
+	if (h.liveZones) {
+		let kept = 0;
+		for (const z of h.liveZones) {
+			if (!active(room, z)) continue;
+			if (z.next <= room.time) visit(z);
+			h.liveZones[kept++] = z;
+		}
+		h.liveZones.length = kept;
+	}
+	if (h.liveWater) h.liveWater = h.liveWater.filter(z => active(room, z));
+	if (h.verb.labs.length) h.verb.labs = h.verb.labs.filter(z => active(room, z));
+	if (h.liveLines) h.liveLines = h.liveLines.filter(l => l.until > room.time);
+}
+
+export function bindZones(root) {
+	const { b, h } = root;
+	root.zone = addZone;
+	if (h.hero === 'alchemist' || b.rain) root.pool = pool;
+	if (b.cross || b.trail || b.rift) root.trace = trace;
+	root.network = e => network(root, e);
+	root.react = react;
+}

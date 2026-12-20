@@ -1,3 +1,4 @@
+import { bindZones, tickZones } from './living-effects-zones.js';
 import { cast, advance, recall, fan, segmentDistance } from './living-combat-paths.js';
 import { charge, dashVerb, radial, tickVerb } from './living-combat-verbs.js';
 import { HERO_VERBS as V } from '../public/shared/content.js';
@@ -8,6 +9,8 @@ import { available, near, distance2, nearest, tickEffects, splash } from './livi
 function attack(room, h, primary = true) {
 	const b = { ...h.build }, g = geometry(h.hero, b);
 	const root = { room, h, b, g, at: room.time, targets: new Set(), damage: 0, fan, charge };
+	g.width *= h.mods.areaMul || 1;
+	bindZones(root);
 	root.intercepts = b.mirror || 0;
 	if (b.vise) root.focus = nearest(room, h, g.range);
 	if (primary && b.pulse) root.pulse = (h.livePulse = (h.livePulse || 0) + 1) % 4 === 0;
@@ -33,7 +36,7 @@ function attack(room, h, primary = true) {
 		if (b.shards) fan(path, e, 1 + b.shards);
 		if (root.firstDone) return;
 		root.firstDone = true;
-		if (b.glass) fan(path, e, b.glass);
+		if (b.glass) fan(path, e, b.glass, true);
 		if (root.cracker) splash(path, e, 180, g.damage * 6 * root.cracker, 'cracker');
 		if (b.ripple) for (let i = 1; i <= b.ripple; i++) radial(root, e, 52 + 20 * i, 0.30, 'ripple');
 	};
@@ -65,6 +68,7 @@ export function livingTick(room, h, dt) {
 		h.livingCd += castCdMul(room, h, 'knives') / root.g.rate;
 	}
 	advance(room, h, dt);
+	tickZones(room, h);
 }
 
 export function livingDash(room, h) {

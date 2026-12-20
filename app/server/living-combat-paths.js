@@ -143,12 +143,12 @@ export function cast(root, a, scale = 1, primary = true, delay = 0) {
 	}
 }
 
-export function fan(path, e, n) {
+export function fan(path, e, n, skipOrigin = false) {
 	const { root } = path, start = pos(e);
 	for (let i = 0; i < n; i++) {
 		const angle = (path.angle || 0) + (i - (n - 1) / 2) * 0.54;
 		forward(root, start, angle, path.power * 0.25, false, 0, { size: n }, {
-			kind: 'shard', shard: true, orbit: 0, through: true, jump: path.jump || 0,
+			kind: 'shard', shard: true, exclude: skipOrigin ? e : null, orbit: 0, through: true, jump: path.jump || 0,
 			ricochet: path.ricochet || 0, back: path.returning ? 0 : path.back || 0,
 		});
 	}
