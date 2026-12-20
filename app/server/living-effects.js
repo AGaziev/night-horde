@@ -322,8 +322,11 @@ export function contact(path, e) {
 			livingHeal(room, h, 1.5 * b.bloodshield);
 		}
 	}
-	if (b.leech && (h.liveLeech = (h.liveLeech || 0) + 1) % 6 === 0)
-		livingHeal(room, h, 1.5 * b.leech, true);
+	if (b.leech && (h.liveLeech = (h.liveLeech || 0) + 1) % 6 === 0) {
+		const previous = root.leechCount ?? 0;
+		root.leechCount = previous + 1;
+		livingHeal(room, h, 1.5 * b.leech / (1 + 1.4 * previous), true);
+	}
 	if (b.vein) {
 		const other = h.liveVein, damage = p * 0.20 * b.vein;
 		if (other && !other.e.dead && other.e !== e) {
