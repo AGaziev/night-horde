@@ -5,7 +5,7 @@ const weapons = {
 	witch: ['spark', 'magic', 24, 1.5, 28, 430],
 	ranger: ['knife', 'phys', 8.5, 1.8, 20, 410],
 	herald: ['beam', 'magic', 16, 1.7, 46, 420],
-	smith: ['hammer', 'phys', 16, 1.2, 60, 120],
+	smith: ['hammer', 'phys', 17, 1.2, 160, 90],
 	stormcaller: ['storm', 'shock', 24, 1.05, 32, 390],
 	alchemist: ['flask', 'poison', 14, 1, 110, 340],
 	spearmaiden: ['line', 'phys', 39, 0.88, 34, 340],
@@ -19,10 +19,13 @@ export function geometry(hero, build = {}, thrust = false) {
 	const { fork = 0, back = 0, barb = 0, time = 0 } = build;
 	const haste = 0.10 * (build.rate || 0) + 0.08 * time;
 	const clock = 1 + haste * time * 0.6;
+	const range = reach * (1 + 0.10 * (build.range || 0));
+	// A longer hammer strike keeps its inner edge in melee range.
+	const diameter = kind === 'hammer' ? width + 2 * (range - reach) : width;
 	return {
-		kind, element, clock, baseWidth: width, burst: kind === 'knife' ? 3 : 1,
+		kind, element, clock, baseWidth: diameter, burst: kind === 'knife' ? 3 : 1,
 		damage: power * (1 + 0.10 * (build.power || 0)), rate: speed * (1 + haste),
-		width: width * (1 + 0.10 * (build.width || 0)), range: reach * (1 + 0.10 * (build.range || 0)),
+		width: diameter * (1 + 0.10 * (build.width || 0)), range,
 		count: 1 + 2 * fork, returns: returnCount(fork, back),
 		hold: barb ? 1 + 0.5 * barb : 0, delay: 0.27 / clock,
 	};

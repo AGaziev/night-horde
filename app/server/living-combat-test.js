@@ -314,6 +314,22 @@ console.log('PASS idle gating, diagonal aim, assisted targeting and pending echo
 	assert.ok(room.hits[1].t < room.hits[2].t && room.hits[2].t - room.hits[0].t <= .24);
 }
 
+for (const range of [0, 4]) {
+	const { room, h, run } = oneCast('smith', { range, tar: 1 }, [[24, 0], [115, 0], [-65, 0], [0, 100]]);
+	assert.deepEqual(room.hits.map(hit => hit.e.id), [1, 2], 'the slam covers close enemies in front');
+	h.x = 330;
+	room.enemies[1].y = 290;
+	room.enemies[2].x = 100;
+	run(5);
+	assert.equal(room.hits.length, 2, 'the second impact is delayed');
+	run(4);
+	const again = room.hits.filter(hit => hit.src.cause === 'aftershock');
+	assert.deepEqual(again.map(hit => hit.e.id), [1, 3], 'the second impact checks who is at the original point now');
+	assert.ok(room.hits.some(hit => hit.src.cause === 'tar'));
+	assert.deepEqual(frames(room, 'aftershock')[0].slice(3, 5), frames(room, 'hammer')[0].slice(5, 7));
+	assert.equal(h.livePaths.length, 0);
+}
+
 for (const order of permutations(['barb', 'fork', 'back'])) {
 	for (const dash of [false, true]) {
 		const { room, h, run } = oneCast('ranger', Object.fromEntries(order.map(id => [id, 1])), []);
@@ -540,7 +556,7 @@ for (const h of live.heroes.values()) {
 			let roll = 0;
 			Math.random = () => ++roll % 20 / 20;
 			run(1);
-			if (id === 'homing') { e.x -= 80; e.y += 190; }
+			if (id === 'homing') { e.x = Math.max(12, e.x - 80); e.y += 190; }
 			run(1);
 			if (id === 'range') e.x *= 1.1;
 			if (id === 'pulse' || id === 'fuse') room.enemies[3].x = geometry(h.hero, {}, id === 'pulse').range - 10;
@@ -748,13 +764,13 @@ for (const build of [{ thread: 1 }, { barb: 1, back: 1 }]) {
 	probe();
 	assert.equal(room.hits.filter(hit => hit.src.cause === 'cross').length, n, 'recall or expiry removes the crossing');
 }
-for (const hero of ['smith']) {
-	const { room, h, run } = oneCast(hero, { back: 1, barb: 1 }, [[70, 0], [0, 85], [-88, 0]]);
+{
+	const { room, h, run } = oneCast('smith', { back: 1, barb: 1 }, [[70, 0], [0, 85], [-88, 0]]);
 	livingDash(room, h);
 	run(3);
 	const hits = room.hits.filter(hit => hit.src.cause === 'return');
 	assert.ok(countFx(room, 'collapse') >= 1, 'distinguish the full returning area from a line');
-	assert.deepEqual(hits.map(hit => hit.e.id).sort(), [1, 2, 3], hero + ' collapses across the full area');
+	assert.deepEqual(hits.map(hit => hit.e.id).sort(), [1, 2, 3], 'the returning hammer collapses across the full area');
 }
 {
 	const tracks = [];

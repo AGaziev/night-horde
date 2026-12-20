@@ -97,18 +97,18 @@ function strike(p, e) {
 function sweep(p, a, b, shape, r) {
 	const { root } = p, { room, h } = root;
 	const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy), ux = dx / (len || 1), uy = dy / (len || 1);
-	const radial = shape === 'hammer' || shape === 'arc';
-	const middle = radial ? a : { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 };
+	const radial = shape === 'collapse' || shape === 'arc';
+	const point = shape === 'hammer' || shape === 'flask' || shape === 'aftershock';
+	const middle = radial ? a : point ? b : { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 };
 	const hits = [];
-	for (const e of near(room, middle, (radial ? len : len / 2) + r)) {
+	for (const e of near(room, middle, (radial ? len : point ? 0 : len / 2) + r)) {
 		if (!available(room, e) || p.seen.has(e) || e === p.exclude) continue;
 		const x = e.x - a.x, y = e.y - a.y, dot = x * ux + y * uy, rr = r + e.r;
 		if (radial) {
 			const d = Math.sqrt(x * x + y * y);
 			if (d > len + rr) continue;
 			if (shape === 'arc' && dot < d * 0.34 - rr && !(h.verb.stance && d <= 105 + rr)) continue;
-			if (shape === 'hammer' && d < Math.max(0, len * 0.6 - rr)) continue;
-		} else if (shape === 'flask') {
+		} else if (point) {
 			if (distance2(b, e) > rr * rr) continue;
 		} else if (segmentDistance(a, b, e) > rr * rr) continue;
 		hits.push({ e, dot: radial && p.returning ? -(x * x + y * y) : dot });
@@ -251,7 +251,7 @@ function reverse(p) {
 	// still travel their recorded segments, and shards remain narrow.
 	const area = p.final && !p.shard && root.g.kind === 'hammer';
 	fx(root, area ? 'collapse' : 'return', start, end, root.g.width / 2, 0.22, p.mult);
-	if (area) sweep(p, end, start, root.g.kind, root.g.width / 2);
+	if (area) sweep(p, end, start, 'collapse', root.g.width / 2);
 	else sweep(p, start, end, 'return', root.g.width / 2);
 	root.trace?.(p, start, end);
 	p.start = end;
@@ -351,7 +351,7 @@ function travel(p, dt) {
 		length = Math.min(budget, 2340 * Math.max(dt, 1 / 120));
 		remaining = budget - length;
 	}
-	const shape = p.route.length > 1 ? 'line' : p.kind;
+	const shape = p.route.length > 1 && p.kind !== 'hammer' ? 'line' : p.kind;
 	const edge = boundary(room, start, p.angle, length);
 	const end = along(start, p.angle, edge.length);
 	p.final = !remaining && !exit && !p.ricochet && !p.jump;
@@ -371,6 +371,10 @@ function travel(p, dt) {
 	}
 	const hit = sweep(p, a, end, shape, g.width / 2);
 	p.route.push(hit.end);
+	if (shape === 'hammer' && !p.bounced && !p.to) {
+		root.h.livePaths.push({ root, kind: 'aftershock', start: hit.end, at: room.time + 0.23 / g.clock,
+			power: p.power * 0.55, angle: p.angle, limited: true, through: true, hit: true, seen: new Set(), mult: 1, index: 0 });
+	}
 	fx(root, p.kind, a, hit.end, g.width / 2, 0.26);
 	root.trace?.(p, a, hit.end);
 	if (remaining > 0 && !hit.stop && edge.length === length) {
@@ -418,7 +422,12 @@ export function advance(room, h, dt) {
 	for (let i = 0; i < list.length; i++) {
 		const p = list[i];
 		if (!p.done && p.at <= room.time) {
-			if (p.hold) { if (p.hold <= room.time) release(p); }
+			if (p.kind === 'aftershock') {
+				const r = p.root.g.width / 2;
+				fx(p.root, p.kind, p.start, p.start, r);
+				sweep(p, p.start, p.start, p.kind, r);
+				p.done = true;
+			} else if (p.hold) { if (p.hold <= room.time) release(p); }
 			else if (p.returning) reverse(p);
 			else if (p.orbit) circle(p, dt);
 			else travel(p, dt);
