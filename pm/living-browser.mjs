@@ -57,6 +57,10 @@ try {
 	for (const p of [a,z]) await p.waitForFunction(()=>window.__nh.game.ruleset==='living' && window.__nh.game.latest()?.tm>0);
 	await a.waitForFunction(()=>window.__nh.game.livingFx.length>0);
 	await shot(a,'living-attack');
+	await a.click('#live-build');
+	await a.click('#live-close');
+	await a.keyboard.press('Space');
+	assert(!await a.locator('#live-book').isVisible(), 'space after reading the book should dash');
 	await Promise.all([waitOffer(a),waitOffer(z)]);
 	await shot(a,'living-coop-offer');
 	const start=await a.evaluate(()=>window.__nh.game.local.x);
@@ -86,6 +90,26 @@ try {
 	await pick(solo,0);
 	await solo.waitForFunction(()=>!window.__nh.game.frozen);
 	console.log('Solo pause, reload, reroll and resume OK');
+	// UI only. Use this isolated page after the server-authoritative flow.
+	const overflows = await solo.evaluate(async () => {
+		const {ui,game}=window.__nh;
+		const {CARDS} = await import('/shared/living.js');
+		const issues = [];
+		let epoch = 0;
+		for (const n of [0,1]) {
+			game.living.build = Object.fromEntries(Object.keys(CARDS).map(id => [id,n]));
+			for (const c of Object.values(CARDS)) {
+				const choices = [c,CARDS.power,CARDS.heat].map(card => ({...card,level:n+1,ban:true}));
+				ui.showOffer({t:'lvl',choices,offerEpoch:++epoch,slots:[1,1,0,0],bans:2,rerolls:2});
+				for (const box of document.querySelectorAll('#levelup,.live-card')) {
+					if (box.scrollWidth>box.clientWidth+1 || box.scrollHeight>box.clientHeight+1) issues.push([c.id,n]);
+				}
+			}
+		}
+		return issues;
+	});
+	assert.deepEqual(overflows,[]);
+	console.log('All 64 first offers and repeats fit at 720p');
 	await solo.close();
 
 	const legacy=await player('Ветер');

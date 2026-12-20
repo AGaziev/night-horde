@@ -33,6 +33,20 @@ function detail(c,hero,b) {
 		back:next.count+' вперёд · '+next.returns+' назад',barb:'Закрепление на '+nfmt(next.hold)+' с',
 	};
 	if (c.group==='stat') return stat[c.id];
+	// Keep the panel below the player on 720p. Full rules stay in the book and tooltip.
+	if (c.group==='form') {
+		if (c.id==='fork') return stat.fork+' · Возврат делится ещё раз';
+		if (c.id==='back') return stat.back+' · Двигайтесь, чтобы вести удар за собой';
+		if (c.id==='barb') return stat.barb+' · Рывок отзывает закреплённый удар';
+		if (n) return c.repeat;
+		const brief = {
+			orbit:'Перед выпуском оружие делает оборот, задевая врагов вокруг героя',
+			ricochet:'Удар отскакивает от врага, края арены или предела дальности. Угол зависит от позиции героя',
+			mirror:'Гасит снаряд и бьёт по стрелку. Без снаряда бьёт первую цель с другой стороны',
+			thread:'Режущая нить соединяет концы удара. Один конец тянется за героем',
+		};
+		return brief[c.id] ?? c.desc;
+	}
 	const special = c.id==='galvanism' && b.poison ? 'Критический тик яда даёт заряд' :
 		c.id==='furnace' && b.rain ? 'Огонь в луже поднимает обжигающий пар' :
 		c.id==='winding' && b.static ? 'Сразу два заряда за контакт' :
