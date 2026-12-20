@@ -512,3 +512,21 @@ import { bindZones } from './living-effects-zones.js';
 	assert.ok(room.hits.some(hit => hit.src.cause === 'shard'), 'jump may deliver first contact');
 	assert.equal(h.livePaths.length, 0);
 }
+
+{
+	const { room, root, h, path, e } = direct({ cross: 1 }, [[60, 0]]);
+	bindZones(root);
+	path.group = { size: 2 };
+	root.trace(path, { x: 60, y: -100 }, { x: 60, y: 100 });
+	const second = { ...path, root: { ...root, at: 0.05 }, lineId: 0, crossed: null };
+	room.time = 0.05;
+	root.trace(second, { x: 0, y: 0 }, { x: 120, y: 0 });
+	root.trace(second, { x: 120, y: 0 }, { x: 0, y: 0 });
+	assert.equal(room.hits.length, 1, 'a pair of paths flashes only at the first intersection');
+	const unrelated = { ...path, root: { ...root, h: { ...h, liveLines: undefined, pid: 3 } }, lineId: 0, crossed: null };
+	root.trace(unrelated, { x: 0, y: 0 }, { x: 120, y: 0 });
+	assert.equal(room.hits.length, 1, 'allies do not create a shared crossing');
+	room.time = 1;
+	root.trace({ ...second, lineId: 0, crossed: null }, { x: 0, y: 0 }, { x: 120, y: 0 });
+	assert.equal(room.hits.length, 1, 'expired traces cannot intersect');
+}

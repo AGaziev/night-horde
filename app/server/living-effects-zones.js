@@ -210,13 +210,23 @@ function trace(path, a, b, orbitRadius = 0) {
 			fx(root, 'trail', a, b, r, life);
 		}
 	}
-	const lines = h.liveLines ??= [];
+	const lines = h.liveLines ??= new Map();
 	path.lineId ||= h.liveLineId = (h.liveLineId || 0) + 1;
 	const leg = { path, a, b, until: room.time + life,
 		minX: Math.min(a.x, b.x), maxX: Math.max(a.x, b.x), minY: Math.min(a.y, b.y), maxY: Math.max(a.y, b.y) };
-	if (cross) {
-		const seen = path.crossed ??= new Set();
-		for (const prev of lines) {
+	const x0 = Math.floor(leg.minX / 72), x1 = Math.floor(leg.maxX / 72);
+	const y0 = Math.floor(leg.minY / 72), y1 = Math.floor(leg.maxY / 72);
+	const seen = path.crossed ??= new Set();
+	// Long paths occupy several cells. A visit number avoids both extra
+	// intersection tests and references from old segments to newer volleys.
+	const visit = h.liveVisit = (h.liveVisit || 0) + 1;
+	for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+		const key = x * 65536 + y;
+		let bin = lines.get(key);
+		if (!bin) lines.set(key, bin = []);
+		if (cross) for (const prev of bin) {
+			if (prev.visit === visit || prev.until <= room.time) continue;
+			prev.visit = visit;
 			if (prev.maxX < leg.minX || prev.minX > leg.maxX || prev.maxY < leg.minY || prev.minY > leg.maxY) continue;
 			if (prev.path === path || seen.has(prev.path.lineId)) continue;
 			if (prev.path.root === root && a.x === prev.a.x && a.y === prev.a.y) continue;
@@ -225,6 +235,9 @@ function trace(path, a, b, orbitRadius = 0) {
 			seen.add(prev.path.lineId);
 			flash(path, p);
 		}
+		bin.push(leg);
+	}
+	if (cross) {
 		if (!path.bar && path.group.size === 1 && path.last) {
 			path.bar = true;
 			const p = pos(path.last);
@@ -233,7 +246,6 @@ function trace(path, a, b, orbitRadius = 0) {
 			flash(path, p);
 		}
 	}
-	lines.push(leg);
 }
 
 export function tickZones(room, h) {
@@ -248,7 +260,15 @@ export function tickZones(room, h) {
 	}
 	if (h.liveWater) h.liveWater = h.liveWater.filter(z => active(room, z));
 	if (h.verb.labs.length) h.verb.labs = h.verb.labs.filter(z => active(room, z));
-	if (h.liveLines) h.liveLines = h.liveLines.filter(l => l.until > room.time);
+	if (h.liveLines && !(h.linesExpiry > room.time)) {
+		h.linesExpiry = room.time + 0.25;
+		for (const [key, bin] of h.liveLines) {
+			let n = 0;
+			for (const leg of bin) if (leg.until > room.time) bin[n++] = leg;
+			if (!n) h.liveLines.delete(key);
+			else bin.length = n;
+		}
+	}
 }
 
 export function bindZones(root) {
