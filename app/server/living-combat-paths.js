@@ -60,13 +60,13 @@ function strike(p, e) {
 	for (let i = 0; i < p.mult && !e.dead; i++) {
 		contact(p, e);
 		if (p.primary) root.charge?.(p, e);
+		if (first && !p.shard) root.first?.(p, e);
 	}
 	if (b.mirror && !p.shard && !root.intercepted && !root.mirrored) {
 		root.mirrored = true;
 		fx(root, 'return', along(e, p.angle, 60), e, 10);
 		contact({ root, limited: true, kind: 'mirror', power: p.power * b.mirror * 0.25 }, e);
 	}
-	if (first && !p.shard) root.first?.(p, e);
 	if (!p.shard && b.reap && !root.reaped && e.hp < e.maxHp / 2) {
 		root.reaped = true;
 		root.reap?.(e);
@@ -163,11 +163,15 @@ export function fan(path, e, n, skipOrigin = false) {
 function release(p) {
 	const { root } = p, { room, b, h } = root;
 	for (let i = 0; i < p.back; i++) {
-		const mult = 1 + (b.fork || 0);
+		// Pull changes the geometry seen by the next blade. Only identical
+		// sweeps can share a collision query in this volley.
+		const parts = 1 + (b.fork || 0), mult = b.pull ? 1 : parts;
 		const start = p.route.at(-1);
-		h.livePaths.push({ ...p, kind: 'return', returning: true, back: 0, mult,
-			at: room.time + i * 0.10, cursor: p.route.length - 2, seen: new Set(), index: 0, through: true,
-			hold: 0, start, lineId: 0, crossed: null, pass: { stored: 0, done: false } });
+		for (let j = 0; j < parts; j += mult) {
+			h.livePaths.push({ ...p, kind: 'return', returning: true, back: 0, mult,
+				at: room.time + i * 0.10, cursor: p.route.length - 2, seen: new Set(), index: 0, through: true,
+				hold: 0, start, lineId: 0, crossed: null, pass: { stored: 0, done: false } });
+		}
 	}
 	p.hold = 0;
 	p.done = true;

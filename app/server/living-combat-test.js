@@ -541,3 +541,22 @@ import { bindZones } from './living-effects-zones.js';
 	assert.equal(room.hits.length, 4, 'counter contacts the target at its origin');
 	assert.equal(frames(room, 'line').filter(f => f[3] === 70 && f[5] === 0).reduce((n, f) => n + f[9], 0), 2);
 }
+{
+	Math.random = () => 0.99;
+	const { room, h, run } = oneCast('ranger', { fork: 5, back: 1, barb: 1, shards: 1 }, []);
+	room.enemies.push({ id: 1, x: 220, y: 0, r: 12, hp: 10000, maxHp: 10000 });
+	livingDash(room, h);
+	run(10);
+	Math.random = originalRandom;
+	assert.equal(room.hits.filter(hit => hit.src.cause === 'return').length, 6);
+	assert.equal(room.hits.filter(hit => hit.src.cause === 'shard').length, 12, 'each of six first contacts releases a fan');
+}
+{
+	const { room, h, run } = oneCast('ranger', { fork: 1, back: 1, barb: 1, pull: 1 }, []);
+	const enemy = { id: 1, x: 80, y: 0, r: 12, hp: 10000, maxHp: 10000 };
+	room.enemies.push(enemy);
+	livingDash(room, h);
+	run(1);
+	assert.equal(room.hits.filter(hit => hit.src.cause === 'pull').length, 6);
+	assert.ok(Math.abs(enemy.x - 80 * 0.6 ** 6) < 1e-8);
+}
