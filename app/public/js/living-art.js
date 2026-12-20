@@ -1,4 +1,5 @@
-import { motifIndex } from '../shared/living-enchants.js';
+import { cel, sword, twin, ripples } from './living-weapon-art.js';
+import { motifIndex, SECOND_SPARK } from '../shared/living-enchants.js';
 import { FIXED_ORIGIN } from '../shared/living-patterns.js';
 import { hammer, aftershock, fissure, recall } from './living-smith.js';
 import { attackColors, adorn, inlay } from './living-enchants.js';
@@ -132,15 +133,20 @@ function projectile(c,id,x,y,angle,s,frame,flags,trail=1) {
 	const twist=id==='flask'?frame*.42:id==='hammer'?-.62:0;
 	if(trail) wake(c,x,y,angle,d*1.6*trail,.15*d,light,deep);
 	halo(c,x,y,d*.73,deep,.53);
+	// Let the blade leave the hand before opening large wings or crests.
+	const alpha=c.globalAlpha;
+	if(id==='knife' && (flags&8)) c.globalAlpha*=Math.min(1,frame/.98);
 	adorn(c,flags,x,y,angle,Math.min(47*s,d),frame);
+	c.globalAlpha=alpha;
 	weapon(c,id,x,y,d,angle+twist,frame);
 }
 
 function slash(c,x,y,a,len,p,light,deep,flags,s) {
 	const t=1-(1-p)**3;
-	const end=a-1.18+2.42*t;
-	const start=Math.max(a-1.24,end-1.82);
-	const r=len*(.83+t*.14);
+	const span=s<1 ? .85 : 2.42;
+	const end=a+span*(t-.49);
+	const start=Math.max(a-span*.51,end-span*.75);
+	const r=(s<1?Math.min(len,42):len)*(.83+t*.14);
 	// The arc is swept around the wrist. The leading edge carries the blade.
 	for(let j=0;j<3;j++) {
 		c.beginPath();
@@ -156,15 +162,18 @@ function slash(c,x,y,a,len,p,light,deep,flags,s) {
 	c.arc(x,y,r*.94,Math.max(start,end-1.15),end);
 	stroke(c,white,3);
 	const u=x+r*Math.cos(end), v=y+r*Math.sin(end);
-	halo(c,u,v,len*.34,deep);
-	adorn(c,flags,u,v,end+Math.PI/2,Math.min(len*.64,68*s),p*8);
-	weapon(c,'arc',u,v,Math.min(len*.64,94*s),end,p*8);
-	flare(c,u,v,len*.14,white);
+	halo(c,u,v,r*.34,deep);
+	if(r>20) sword(c,x,y,end,Math.min(146*s,1.15*r),p);
+	adorn(c,flags,u,v,end+Math.PI/2,Math.min(r*.64,68*s),p*8);
+	weapon(c,'arc',u,v,Math.min(r*.64,94*s),end,p*8);
+	flare(c,u,v,r*.14,white);
 }
 
-function pool(c,x,y,r,p) {
-	const phase=TAU*p;
-	halo(c,x,y,r*1.22,'#76dc33',.37);
+function pool(c,x,y,r,p,flags) {
+	const phase=TAU*p, school=flags>>10&7;
+	const [light,deep]=attackColors(flags,palette('flask'));
+	halo(c,x,y,r*1.09,deep,.38);
+	ripples(c,x,y,r,p,school);
 	for(let k=0;k<2;k++) {
 		c.beginPath();
 		for(let i=0;i<32;i++) {
@@ -173,16 +182,16 @@ function pool(c,x,y,r,p) {
 			c.lineTo(x+d*Math.cos(a),y+d*Math.sin(a));
 		}
 		c.closePath();
-		c.fillStyle=k?'#96eb3840':'#17964870';
+		c.fillStyle=k?light+'16':deep+'27';
 		c.fill();
-		stroke(c,k?'#c2ff76':'#8cf054',k?1:2,.7);
+		stroke(c,light,1,k?.32:.54);
 	}
 	for(let i=0;i<8;i++) {
 		const t=(5*p+.37*i)%1;
 		const a=i*2.4, d=r*(.3+.16*(i%4));
 		const u=x+Math.cos(a)*d,v=y+Math.sin(a)*d-r*t*.24;
-		ring(c,u,v,r*(.018+.046*t),'#cbff66',1.5,1-t);
-		c.fillStyle='#edffbf';
+		ring(c,u,v,r*(.018+.046*t),light,1.5,1-t);
+		c.fillStyle=light;
 		c.fillRect(u-1,v-1,2,2);
 	}
 }
@@ -192,6 +201,7 @@ function ray(c,x,y,a,len,r,p,light,deep,flags,s) {
 	c.translate(x,y);
 	c.rotate(a);
 	const w=r*(1-.65*p);
+	c.lineCap='round';
 	c.beginPath();
 	c.moveTo(0,0);
 	c.lineTo(len,0);
@@ -211,7 +221,8 @@ function ray(c,x,y,a,len,r,p,light,deep,flags,s) {
 		flare(c,t*len,(i%2?-1:1)*w*.77,Math.min(w*.44,6),light);
 	}
 	const size=Math.min(54,2.1*r);
-	inlay(c,flags,len,Math.min(54*s,w*2.7),p);
+	// One sun travels down the beam. The two edges meet at the tip.
+	cel(c,15,len*(.16+.75*p),0,Math.min(57*s,2.4*w),0,.94);
 	adorn(c,flags,len,0,0,50*s,p*8);
 	weapon(c,'beam',Math.min(size*.56,len*.3),0,size,0,p*8);
 	halo(c,len,0,w*2.2,deep);
@@ -241,7 +252,7 @@ function thread(c,x,y,u,v,r,p,light,deep,thin,flags,s) {
 // Shared by the book, camp, offers and the battlefield. Age is continuous
 // across snapshot boundaries even when the path changes direction.
 export function drawAttack(c,hero,ev,p,mini=false) {
-	const [,,kind,x,y,u,v,r,life=260,,start=0,flags=0,born=start]=ev;
+	const [,,kind,x,y,u,v,r,life=260,copies=1,start=0,flags=0,born=start]=ev;
 	const dx=u-x, dy=v-y, len=Math.hypot(dx,dy), a=Math.atan2(dy,dx);
 	const s=mini ? .52:1, id=nativeArt[hero] || 'knife', [light,deep]=attackColors(flags,palette(id));
 	const age=(start-born+p*life)/1000, frame=flags&8?age*28:p*8;
@@ -250,11 +261,11 @@ export function drawAttack(c,hero,ev,p,mini=false) {
 	// A hammer or a sky strike normally has no travelling blade. Trace
 	// the approach briefly to distinguish crossing and parallel attacks.
 	if ((flags & FIXED_ORIGIN) && (kind==='hammer' || kind==='thunder')) {
-		wake(c,u,v,a,len*(1-p*p),7*s*(1-p),light,deep);
+		wake(c,u,v,a,Math.min(len,78*s)*(1-p*p),7*s*(1-p),light,deep);
 	}
 	switch(kind) {
 		case 'pool':
-			pool(c,x,y,r,p);
+			pool(c,x,y,r,p,flags);
 			break;
 		case 'trail':
 			if(hero==='smith') fissure(c,x,y,u,v,r,p);
@@ -287,15 +298,27 @@ export function drawAttack(c,hero,ev,p,mini=false) {
 			const tx=x+Math.cos(a)*d, ty=y+Math.sin(a)*d;
 			wake(c,tx,ty,a,d,Math.min(r,14*s),light,deep);
 			if(t===1) flare(c,u,v,18*s*(1-p),white);
-			const head=kind==='thrust'?'lance':id;
-			projectile(c,head,tx,ty,a,s,frame,flags,0);
+			if (kind==='thrust') {
+				sword(c,x,y,a,Math.min(d,91*s),p);
+				adorn(c,flags,tx,ty,a,48*s,frame);
+				if(!cel(c,3,tx-24*s*Math.cos(a),ty-24*s*Math.sin(a),79*s,a))
+					weapon(c,'arc',tx,ty,46*s,a,frame);
+			} else if(id==='lance') {
+				adorn(c,flags,tx,ty,a,48*s,frame);
+				const size=Math.min(d+24*s,114*s);
+				if(!cel(c,p>.35 && p<.77?13:12,tx-.34*size*Math.cos(a),ty-.34*size*Math.sin(a),size,a))
+					weapon(c,id,tx,ty,65*s,a,frame);
+			} else projectile(c,id,tx,ty,a,s,frame,flags,0);
 			break;
 		}
 		case 'thunder':
 		case 'storm': {
 			const sky=kind==='thunder';
-			const top=mini?34:148;
-			if(sky) adorn(c,flags,u+6*s,v-top*(.63-.48*p),Math.PI/2,59*s,frame);
+			const top=mini?Math.min(18,v-2):148;
+			if(sky) {
+				cel(c,14,u+15*s,v-top+7*s,(mini?28:62+12*Math.sin(p*Math.PI))*s,0,.92);
+				adorn(c,flags,u+6*s,v-top*(.63-.48*p),Math.PI/2,59*s,frame);
+			}
 			bolt(c,sky?u+15*s:x,sky?v-top:y,u,v,Math.floor(frame*.66),light,deep,sky?s:s*.6);
 			burst(c,u,v,sky?r:17*s,p,light,deep,sky?10:4);
 			break;
@@ -313,7 +336,10 @@ export function drawAttack(c,hero,ev,p,mini=false) {
 				c.fillStyle=j%2?light:deep;
 				c.fillRect(x+dx*t,y+dy*t-4*t*(1-t)*b,5-j,5-j);
 			}
-			projectile(c,id,ax,ay-z,a,s*1.17,frame,flags,0);
+			const size=61*s;
+			halo(c,ax,ay-z,27*s,deep);
+			adorn(c,flags,ax,ay-z,a,size*.86,frame);
+			if(!cel(c,11,ax,ay-z,size,a+frame*.42)) weapon(c,id,ax,ay-z,size,a,frame);
 			break;
 		}
 		case 'barb':
@@ -386,6 +412,7 @@ export function drawAttack(c,hero,ev,p,mini=false) {
 			break;
 		}
 		case 'contact':
+			if(id==='lance') halo(c,u,v,(21+24*p)*s,deep,.8*(1-p));
 			adorn(c,flags,u,v,a,44*s,frame,true);
 			burst(c,u,v,r,p,light,deep,5);
 			break;
@@ -410,6 +437,12 @@ export function drawAttack(c,hero,ev,p,mini=false) {
 			const k=flags&8?Math.min(1,age*16):1;
 			if(back && ((flags>>5)&31)===motifIndex.back) recall(c,x,y,u,v,p,s);
 			if(flags&2 && p>.68) c.globalAlpha*=1-.56*(p-.68)/.32;
+			if(kind==='spark') {
+				const second=!!(flags&SECOND_SPARK);
+				halo(c,ax,ay,21*s,deep,.44);
+				adorn(c,flags,ax,ay,a,28*s,frame+(second?4:0));
+				if(twin(c,ax,ay,a,s,frame,second,copies)) break;
+			}
 			projectile(c,id,ax,ay,a,s*t*(.75+.25*k),frame,flags,k*t);
 			break;
 		}

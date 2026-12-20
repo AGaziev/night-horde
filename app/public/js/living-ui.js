@@ -51,7 +51,7 @@ function preview(hero,build) {
 		ctx.clearRect(0,0,208,54);
 		const dummy=sprites.visual('skel'), unit=sprites.get(hero);
 		if (unit) {
-			blit(ctx,unit,0,origin.x,origin.y+21,.7,false);
+			blit(ctx,unit,0,origin.x,origin.y+21,.54,false);
 		}
 		if (dummy) for (const target of targets) {
 			const shift=target===targets[0] && build.homing && !build.vise ? Math.min(12,t*30) : 0;

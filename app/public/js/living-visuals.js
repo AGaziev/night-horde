@@ -22,7 +22,7 @@ export function visibleAttacks(queue,tm,me,game) {
 		queue[kept++]=item;
 	}
 	queue.length=kept;
-	const layers=[[],[],[]], seen=new Set(), totals=new Map();
+	const layers=[[],[],[]], seen=new Map(), totals=new Map();
 	const load=Math.min(1,36/Math.max(1,kept));
 	let allies=0;
 	for (let i=kept-1;i>=0;i--) {
@@ -43,8 +43,19 @@ export function visibleAttacks(queue,tm,me,game) {
 		const key=trail
 			? [kind,owner,ev[7],...(x<u || x===u&&y<v?[x,y,u,v]:[u,v,x,y])].join(',')
 			: type+':'+phase+','+Math.round(u/cell)+','+Math.round(v/cell)+','+Math.round(x/cell)+','+Math.round(y/cell);
-		if(seen.has(key)) continue;
-		seen.add(key);
+		const previous=seen.get(key);
+		if(previous) {
+			// Use small satellites for guided shots travelling together. Never
+			// write the display count back into a network event.
+			if(kind==='spark'){
+				if(!previous.copied) {
+					previous.ev=previous.ev.slice();
+					previous.copied=true;
+				}
+				previous.ev[9]=(previous.ev[9]||1)+(ev[9]||1);
+			}
+			continue;
+		}
 		totals.set(type,count+1);
 		if(!mine) allies++;
 		const brightness=mine ? [0.62+.26*load,.5+.36*load,.97][layer] : .12+.42*load;
@@ -75,7 +86,9 @@ export function visibleAttacks(queue,tm,me,game) {
 				draw[4]=item.hand.y;
 			}
 		}
-		layers[layer].push({ev:draw,p,dx,dy,alpha:brightness*fade,front:overhead.has(kind)});
+		const sprite={ev:draw,p,dx,dy,alpha:brightness*fade,front:overhead.has(kind)};
+		seen.set(key,sprite);
+		layers[layer].push(sprite);
 	}
 	return layers[0].concat(layers[1],layers[2]);
 }

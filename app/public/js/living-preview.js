@@ -7,7 +7,7 @@ import { geometry, fanAngle, bounce } from '../shared/living-geometry.js';
 // orbits and holds, separating successive contacts so the path reads at 158×41.
 export function previewAttack(hero, build) {
 	const g = geometry(hero, build);
-	const origin = {x:build.rear || build.windmill || (hero==='smith' && build.back) ? 72 : 26,y:27};
+	const origin = {x:build.rear || build.windmill || build.wings || build.orbit || (hero==='smith' && build.back) ? 72 : 26,y:27};
 	const targets = [{x:111,y:27}, {x:146,y:16}, {x:178,y:34}];
 	const events = [];
 	const style = castArt(build);
@@ -82,7 +82,7 @@ export function previewAttack(hero, build) {
 			const target = targets[Math.min(build.pierce || 0,2)];
 			const aimed = build.vise || ['thunder','storm','flask','hammer','arc'].includes(attack);
 			const direct = stop && (guided || !angle) && !(build.pierce >= targets.length);
-			const x = aimed ? targets[0].x : direct ? target.x : origin.x + reach;
+			const x = attack==='arc' ? origin.x+40 : aimed ? targets[0].x : direct ? target.x : origin.x + reach;
 			const y = direct && !aimed ? target.y : 27+Math.sin(angle)*70;
 			let end = {x,y:clampY(y)};
 			const kind = attack==='storm'?'thunder':attack;
@@ -160,11 +160,11 @@ export function previewAttack(hero, build) {
 		if (!build.counter) for(let i=1;i<=Math.min(build.echo || 0,4);i++)
 			for(let j=0;j<g.burst;j++) cast(source,i*g.delay+j*.1/g.clock,g.kind,true);
 	}
-	// Keep the full silhouette in the miniature, including the space behind
-	// the hero. All strokes in a formation share a thread but not a fan.
+	// Use an oblique projection for the transverse wings to keep them
+	// clear of the hero. Keep a margin for the head of each weapon.
 	const project = (x,y) => ({
-		x: origin.x + x * (x < 0 ? 59 : reach / (build.cascade ? 1.2 : 1)),
-		y: clampY(origin.y + y * 44),
+		x: origin.x + (motif==='wings' && y ? -43 : x * (x < 0 ? 59 : reach / (build.cascade ? 1.2 : 1))),
+		y: clampY(origin.y + y * (motif==='wings' ? 14 : hero==='knight' ? 23 : 38)),
 	});
 	second=false;
 	for (const id in patterns) {

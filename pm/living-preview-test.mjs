@@ -240,6 +240,27 @@ try {
 		});
 	});
 	assert.deepEqual(smith,[4,4,4,4,4],'readable motion across the slam, ground and return');
+	const families=await page.evaluate(async () => {
+		const {drawAttack}=await import('/js/living-art.js');
+		const {castArt,SECOND_SPARK}=await import('/shared/living-enchants.js');
+		const img=new Image();
+		img.src='/sprites/living-relics.png';
+		await img.decode();
+		const c=document.createElement('canvas'), ctx=c.getContext('2d');
+		c.width=320;c.height=192;
+		const pose=(hero,kind,flags,copies=1)=>{
+			ctx.clearRect(0,0,c.width,c.height);
+			ctx.save();
+			drawAttack(ctx,hero,['living',1,kind,86,96,238,96,52,260,copies,0,flags],.4);
+			ctx.restore();
+			return c.toDataURL();
+		};
+		const pools=['heat','frost','static','poison'].map(id=>pose('alchemist','pool',castArt({[id]:1})));
+		const single=pose('witch','spark',0);
+		return [img.width,img.height,new Set(pools).size,single!==pose('witch','spark',SECOND_SPARK),
+			single!==pose('witch','spark',0,3),pose('knight','thrust',0)!==pose('spearmaiden','line',0)];
+	});
+	assert.deepEqual(families,[1536,96,4,true,true,true]);
 	// School feedback stays animated even if the hero stands still.
 	const effects = await page.evaluate(async () => {
 		const { drawAttack }=await import('/js/living-art.js');
