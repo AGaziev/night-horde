@@ -214,6 +214,9 @@ export const modeDmgMul = (id, players = 1) => {
 	return Array.isArray(m) ? m[Math.min(Math.max(1, players), m.length) - 1] : m;
 };
 export const modeLabel = (id) => `${modeOf(id).name} · ${Math.round(modeOf(id).seconds / 60)} мин`;
+// History rows carry their original mode, including ten-minute Living runs.
+export const livingModeLabel = ({ mode = LIVING_MODE, len, runLength } = {}) =>
+	`Орда 2.0 · ${Math.round((len ?? runLength ?? modeOf(mode).seconds) / 60)} мин`;
 // Real seconds -> night seconds factor for a run length.
 export const timeScale = (runLength = RUN_SECONDS) => RUN_SECONDS / runLength;
 // Boss times for a run length: regular ones scale, the final boss keeps its distance from the end.

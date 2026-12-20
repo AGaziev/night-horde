@@ -3,7 +3,7 @@ import { BANNER, peakWarnBanner } from '/shared/banner-queue.js';
 import { rememberDaily } from './daily-records.js';
 import { moves } from './living-icons.js';
 import { setupLiving } from './living-ui.js';
-import { HEROES, HERO_VERBS, ITEMS, ELITE_AFFIXES, DUOS, EVOS, PEAK_WARN, ALTAR_DEALS, MODES, DEFAULT_MODE, modeOf, START_HEROES, mergeAchStats, unlockedHeroes, unlockProgress, OVERCLOCKS, WEAPONS, AFFINITY, RELICS, RELIC_HORN, FINALE } from '/shared/content.js';
+import { HEROES, HERO_VERBS, ITEMS, ELITE_AFFIXES, DUOS, EVOS, PEAK_WARN, ALTAR_DEALS, MODES, DEFAULT_MODE, modeOf, livingModeLabel, START_HEROES, mergeAchStats, unlockedHeroes, unlockProgress, OVERCLOCKS, WEAPONS, AFFINITY, RELICS, RELIC_HORN, FINALE } from '/shared/content.js';
 import { MAPS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
 import { Net } from './net.js';
 import { Input, isVisualRadio, secondFingerTaps } from './input.js';
@@ -502,7 +502,7 @@ net.on('start', (msg) => {
 	const len = +msg.len || (horde ? HORDE_SECONDS : modeOf(msg.mode).seconds);
 	const mapName = !horde && MAPS[msg.map] && msg.map !== DEFAULT_MAP ? ` · ${mapOf(msg.map).short}` : '';
 	ui.modeText = `${horde ? `Орда · ${game.isDirector() ? 'вы за орду' : 'вы герой'}` : modeOf(msg.mode).name}${mapName} · до ${fmtTime(len)}`;
-	if (msg.ruleset === 'living') ui.modeText = 'Орда 2.0 · 10 мин' + mapName;
+	if (msg.ruleset === 'living') ui.modeText = livingModeLabel(msg) + mapName;
 	$('hud-daily').hidden = !msg.daily;
 	$('hud-daily').textContent = msg.daily ? dailyLabel(msg.daily) : '';
 	$('hud-daily').title = msg.daily?.description ?? '';

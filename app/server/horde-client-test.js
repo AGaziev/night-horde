@@ -17,7 +17,7 @@ const uiUrl = moduleUrl(browserSource('ui.js')
 	.replace("'./game.js'", JSON.stringify(gameUrl)));
 const { UI, knownDuos, rememberDuo } = await import(uiUrl);
 const { setupLobbyInvites } = await import(moduleUrl(browserSource('lobby-invites.js').replace("'./ui.js'", JSON.stringify(uiUrl))));
-const { historyResult, renderHordeHistory, renderLivingHistory } = await import(moduleUrl(browserSource('run-history.js')
+const { setupRunHistory, historyResult, renderHordeHistory, renderLivingHistory } = await import(moduleUrl(browserSource('run-history.js')
 	.replace("'./living-icons.js'", JSON.stringify(moduleUrl(browserSource('living-icons.js'))))
 	.replace("'./daily-records.js'", JSON.stringify(moduleUrl(browserSource('daily-records.js'))))
 	.replace("'./ui.js'", JSON.stringify(uiUrl)).replace("import { renderResults } from './results.js';", '')));
@@ -263,6 +263,29 @@ test('resync dedup uses the snapshot centisecond boundary even when room time ha
 	game.onSnapshot({ tm: 42.25, p: [], fx: [shot, ['eshot', 8, 200, 0, 20, 0, 4, 42.25]] });
 	assert.equal(game.hostile.has(7), false, 'queued old shot is skipped');
 	assert.equal(game.hostile.has(8), true, 'new same-tick shot must survive time rounding');
+});
+
+test('living history distinguishes the old lunch and the full night regardless of time survived', async t => {
+	const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
+	t.after(() => { if (previous) Object.defineProperty(globalThis, 'document', previous); else delete globalThis.document; });
+	const nodes = new Map();
+	const createElement = () => ({
+		children: [], setAttribute() {}, addEventListener(event, fn) { this[event] = fn; },
+		append(...nodes) { this.children.push(...nodes); }, replaceChildren() { this.children = []; }, showModal() {},
+	});
+	const getElementById = id => {
+		if (!nodes.has(id)) nodes.set(id, createElement());
+		return nodes.get(id);
+	};
+	const open = createElement();
+	Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement, getElementById, querySelectorAll: () => [open] } });
+	const recent = ['lunch','night'].map(mode => ({ mode, ruleset:'living', players:[], time:90, at:'2026-01-01' }));
+	t.mock.method(globalThis, 'fetch', async () => Response.json({ recent }));
+	setupRunHistory();
+	await open.click();
+	const [lunch,night] = getElementById('run-history-list').children.map(row => row.children[0].children[1].textContent);
+	assert.match(lunch,/Орда 2\.0 · 10 мин/);
+	assert.match(night,/Орда 2\.0 · 15 мин/);
 });
 
 test('living history renders each finding with its icon and keeps horde results separate', t => {

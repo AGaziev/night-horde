@@ -1,5 +1,5 @@
 import { localDailyRecords } from './daily-records.js';
-import { HEROES, modeOf } from '/shared/content.js';
+import { HEROES, modeOf, livingModeLabel } from '/shared/content.js';
 import { fmtTime } from './ui.js';
 import { CARDS, LIVING } from '/shared/living.js';
 import { icon } from './living-icons.js';
@@ -15,7 +15,7 @@ export function historyResult(run, details = false) {
 	return run.win ? (details ? 'Ночь пережита' : 'Победа') : (details ? 'Орда победила' : 'Поражение');
 }
 
-const historyMode = (run) => run.ruleset === 'living' ? 'Орда 2.0 · 10 мин' : run.ruleset === HORDE_RULESET ? 'Орда против героев' : modeOf(run.mode).name;
+const historyMode = (run) => run.ruleset === LIVING ? livingModeLabel(run) : run.ruleset === HORDE_RULESET ? 'Орда против героев' : modeOf(run.mode).name;
 
 export function renderLivingHistory(container, log) {
 	if (log?.ruleset !== LIVING || !Array.isArray(log.team)) return false;
