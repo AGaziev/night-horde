@@ -339,3 +339,74 @@ console.log('PASS wet reactions and finite pools, traces, cross, delayed glass')
 		assert(room.fx.filter(row => row[0] === 'living').length <= 32, 'visual detail adapts to saturated volleys');
 	}
 }
+
+import { CARDS } from '../public/shared/living.js';
+import { weight } from './living-draft.js';
+import { Hub } from './game.js';
+const hub = new Hub(() => {});
+let live;
+for (const [i, hero] of Object.keys(HEROES).entries()) {
+	hub.addPlayer(i + 1, 'Hero' + i);
+	hub.handle(i + 1, { t: i ? 'join' : 'create', code: live?.code, ruleset: 'living', hero });
+	live = hub.players.get(i + 1).room;
+}
+assert.ok(live.start());
+for (const h of live.heroes.values()) {
+	const read = {
+		vitality: () => h.maxHp,
+		regen: () => h.mods.regen,
+		speed: () => h.mods.speedMul,
+		magnet: () => h.mods.magnetMul,
+		luck: () => weight(2, h.build.luck),
+		recovery: () => -live.dashCooldown(h),
+		armor: () => {
+			h.hp = 100;
+			h.iframes = 0;
+			live.hurtPlayer(h, 10);
+			return h.hp;
+		},
+	};
+	for (const [id, check] of Object.entries(read)) {
+		let previous = check();
+		for (let copy = 0; copy < 2; copy++) {
+			live.livingAward(h, id, 'level');
+			const value = check();
+			assert.ok(value > previous, h.hero + ' ' + id);
+			previous = value;
+		}
+	}
+	const combat = Object.keys(CARDS).filter(id => !Object.hasOwn(read, id));
+	assert.equal(combat.length, 57);
+	for (const id of combat) {
+		const results = [];
+		for (let n = 0; n <= 2; n++) {
+			const build = n ? { [id]: n } : {};
+			const context = {
+				ferocity: { crit: 10 }, galvanism: { crit: 10, poison: 1 }, detonator: { crit: 10 }, time: { poison: 1, rate: 3 },
+				contagion: { poison: 1 }, jump: {}, homing: { orbit: 1 }, crit: {},
+			};
+			const points = id === 'static' ? [[65, 0]] : id === 'range' ? [[geometry(h.hero).range * 1.05, 0]] : [[65, 0], [75, 4], [85, -4], [105, 10]];
+			const { room, h: actor, run, e } = battle(h.hero, { ...context[id], ...build }, points);
+			actor.hp = 50;
+			actor.movedT = -5;
+			for (const o of room.enemies) o.hp = o.maxHp * 0.40;
+			if (id === 'contagion') e.hp = 1;
+			if (id === 'rush') actor.liveRush = 1;
+			let roll = 0;
+			Math.random = () => ++roll % 20 / 20;
+			run(2);
+			if (id === 'homing') {
+				for (const o of room.enemies) { o.y += 85; o.x -= 105; }
+			}
+			if (id === 'range') e.x *= 1.1;
+			if (id === 'pulse' || id === 'fuse') room.enemies[3].x = geometry(h.hero).range - 10;
+			run(118);
+			const duration = room.hits.map(hit => [hit.t, hit.e.id, hit.damage, hit.src.cause]);
+			results.push(JSON.stringify([duration, room.fx, actor.hp, actor.guard, actor.livingCd, e.slowT, e.rootT,
+				actor.liveWater?.map(z => [z.r, z.until]), actor.liveMarks?.get(e)?.dots.map(d => d.end)]));
+		}
+		Math.random = originalRandom;
+		assert.equal(new Set(results).size, 3, h.hero + ' ' + id);
+	}
+}
+console.log('PASS 8 × 64 first copy and repeat in combat or real room stats');
