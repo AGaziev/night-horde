@@ -22,6 +22,10 @@ const BONUSES = {
 	altar: 'Алтарь усилил оружие', caravan: 'Караван усилил оружие отряда', outposts: 'Аванпосты пали · оружие стало сильнее',
 };
 
+function currentStep(build) {
+	return [null, ...build.pair, build.technique, build.temper, build.mastery][build.stage];
+}
+
 function el(tag, cls, text) {
 	const n = document.createElement(tag);
 	n.className = cls;
@@ -198,7 +202,7 @@ export class SmithyUI {
 			text = item.role + ' · ' + item.name + ' — ' + item.desc.split('. ')[0];
 		}
 		if (kind === 'forge' || kind === 'pick') {
-			const id = [null, ...msg.pair, msg.technique, msg.temper, msg.mastery][msg.stage];
+			const id = currentStep(msg);
 			text = (msg.stage === 4 ? 'Закалка · ' : '') + SMITHY_NAMES[id] + ' — ' + effect(this.hero, msg, id);
 		}
 		if (!text) return;
@@ -246,6 +250,9 @@ export class SmithyUI {
 		}
 		if (!c || now >= c.until) {
 			if (!this.panel.hidden) {
+				if (build.reward !== 'pick') {
+					$('smithy-live').textContent = 'Время выбора истекло. Действует ' + SMITHY_NAMES[currentStep(build)] + '.';
+				}
 				if (this.panel.contains(document.activeElement)) $(this.game.menuPause ? 'pause-resume' : 'game').focus({ preventScroll: true });
 				this.panel.hidden = true;
 				this.pending = this.optionId = null;
@@ -322,6 +329,9 @@ export class SmithyUI {
 		if (!this.pending || !messages.includes(this.pending)) return;
 		this.pending = null;
 		this.sync();
-		$('smithy-hint').textContent = 'Не отправлено · повторите';
+		if (!this.panel.hidden) {
+			$('smithy-hint').textContent = 'Не отправлено · повторите';
+			$('smithy-live').textContent = 'Не отправлено. Повторите выбор.';
+		}
 	}
 }

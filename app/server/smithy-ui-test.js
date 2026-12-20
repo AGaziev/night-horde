@@ -118,6 +118,31 @@ test('#662: private choice has a single pending request, a failed POST permits r
 	assert.deepEqual(sounds, ['forge', 'pick', 'forge']);
 });
 
+test('#662: the live status reports a failed choice and stops offering keys when its window closes', t => {
+	const { hud, game, get, sent, packet } = fixture(t);
+	const live = get('smithy-live'), first = packet(1);
+	hud.receive(first);
+	assert.match(live.textContent, /Заменить цифрой/);
+	hud.act(1);
+	hud.failed(sent);
+	assert.match(live.textContent, /Не отправлено.*повторите/i);
+	hud.act(1);
+	hud.receive({ ...first, pair: ['sickle'], reward: 'pick', choice: null });
+	assert.match(live.textContent, /Серп —/);
+	assert.doesNotMatch(live.textContent, /повторите|Заменить цифрой|истекло/i);
+	const second = packet(2);
+	hud.receive(second);
+	hud.act(1);
+	game.latest = () => ({ tm: second.choice.until, p: [1] });
+	hud.failed(sent);
+	assert.match(live.textContent, /Время выбора истекло.*Призма/);
+	assert.doesNotMatch(live.textContent, /повторите|Заменить цифрой/i);
+	const third = packet(3);
+	hud.receive(third);
+	hud.receive({ ...third, choice: null, reward: null, tm: third.choice.until });
+	assert.match(live.textContent, /Время выбора истекло.*Охота/);
+});
+
 test('#662: solo reading pauses only on acknowledgement, the menu preserves the choice, reconnection is silent', t => {
 	const { game, get, net, start, hud, sent, sounds, packet } = fixture(t);
 	const msg = packet(1);

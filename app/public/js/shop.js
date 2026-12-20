@@ -463,6 +463,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		}
 	};
 	const st = { srv: false, w: readGuest(), tab: 'counter', confirm: null, confirmTimer: null, pending: null };
+	let boardSmithy = !!net.smithy;
 	const listeners = new Set();
 	// On reconnect welcome → over can precede prog. Only an explicit board:false enables
 	// local payouts for a portal session. srv:false alone can mean a pending server read.
@@ -845,7 +846,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		stack.append(info);
 		box.append(stack);
 		const board = mk(doc, 'div', 'shop-bud');
-		renderBoard(board, st.w, { day: today(), onSwap: swap, doc, smithy: net.smithy });
+		renderBoard(board, st.w, { day: today(), onSwap: swap, doc, smithy: boardSmithy });
 		box.append(board, st.pending === 'open' || st.w.reserve?.id ? mk(doc, 'p', 'muted', 'Обновляем шансы…') : odds());
 		return box;
 	}
@@ -1302,6 +1303,12 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 
 	const api = {
 		open,
+		// The host can switch to a daily challenge while a guest is looking at the board.
+		setSmithy(enabled) {
+			if (boardSmithy === !!enabled) return;
+			boardSmithy = !!enabled;
+			if (dialog?.open && st.tab === 'counter') render();
+		},
 		get srv() { return st.srv; },
 		vowInfo, setVow,
 		wallet: () => st.w,

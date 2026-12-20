@@ -283,6 +283,7 @@ function goMenu() {
 	hordeUI.stop();
 	input.setEnabled(false);
 	state.lobby = null;
+	shop.setSmithy(net.smithy);
 	ui.show('menu');
 	$('horde-exit').hidden = true;
 	sound.setMode('menu');
@@ -355,6 +356,7 @@ net.on('ping', (ping) => ui.setNet(net.transport, ping, net.connected));
 
 net.on('welcome', (msg) => {
 	net.smithy = msg.smithy === true;
+	if (!msg.room) shop.setSmithy(net.smithy);
 	$('menu-combinations').textContent = net.smithy ? 'Связки для «Орды» и испытания дня' : 'Комбинации оружия';
 	$('combination-title').textContent = net.smithy ? 'Связки · «Орда» и испытание дня' : 'Комбинации оружия';
 	speech.connect(msg.voiceKey, net.transport === 'SSE');
@@ -455,6 +457,7 @@ net.on('lobby', (msg) => {
 		$('combination-matrix').close();
 	}
 	state.lobby = msg;
+	shop.setSmithy(msg.smithy);
 	state.host = msg.host;
 	chat.join(msg.code);
 	chatBubbles.setRoom(msg.code);
@@ -499,6 +502,7 @@ net.on('start', (msg) => {
 	if (ui.screen !== 'game') chat.close(); // the run starts with the field free; history stays
 	game.forgePause = null;
 	game.begin(msg);
+	shop.setSmithy(msg.smithy);
 	ui.clearLordHint();
 	ui.clearMidnight();
 	ui.clearHordeDown();
