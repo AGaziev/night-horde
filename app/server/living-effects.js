@@ -337,8 +337,14 @@ function addStatuses(path, e, s, critical) {
 	trigger(path, e, s, critical, true);
 	if (path.cross) return;
 	if (b.heat || b.furnace) status(path, e, s, 'burn', 2, p * (0.10 * (b.heat || 0) + 0.06 * (b.furnace || 0)));
-	if (b.poison) status(path, e, s, 'poison', 4, p * 0.04 * b.poison);
-	if (b.vitriol) status(path, e, s, 'poison', 4, p * 0.027 * b.vitriol * (1 + 0.25 * (b.poison || 0)));
+	if (b.poison || b.vitriol) {
+		// One count per contact, shared by weapon and secondary paths in
+		// this volley. Preserve the full native three-knife burst.
+		if (e.finLord) root.lordDoses = (root.lordDoses || 0) + 1;
+		const dose = e.finLord && root.lordDoses > 3 ? p * .4 : p;
+		if (b.poison) status(path, e, s, 'poison', 4, dose * 0.04 * b.poison);
+		if (b.vitriol) status(path, e, s, 'poison', 4, dose * 0.027 * b.vitriol * (1 + 0.25 * (b.poison || 0)));
+	}
 	if (b.bleed || b.repeat) status(path, e, s, 'bleed', (b.bleed ? 3 : 0.5) + 0.5 * (b.repeat || 0),
 		p * (0.08 * (b.bleed || 0) + (b.repeat ? 0.04 : 0)), p * 0.0015 * (b.bleed || 0));
 	if (h.liveCarry?.length) h.liveCarry = h.liveCarry.filter(d => {

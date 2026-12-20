@@ -955,3 +955,30 @@ console.log('PASS six formations, eight native weapons, repeat strength, status 
 	assert.equal(h.livePaths.length,0);
 	assert.ok(room.fx.filter(e=>e[0]==='living').every(e=>e.slice(3,9).every(Number.isFinite)));
 }
+
+{
+	// Both ingredients are one application per contact. Secondary hits
+	// share the same volley, while another caster or volley starts fresh.
+	Math.random=()=>.99;
+	try {
+		const {room,root,path,e,h}=direct({poison:3,vitriol:6});
+		e.boss=e.finLord=true;
+		for(let i=0;i<4;i++) contact(i===3?{...path,limited:true}:path,e);
+		const dots=h.liveMarks.get(e).dots;
+		assert.equal(dots.length,8);
+		for(const j of [0,1]) {
+			assert(Math.abs(dots[4+j].damage/dots[j].damage-.5)<1e-8);
+			assert(Math.abs(dots[6+j].damage/dots[j].damage-.4)<1e-8);
+		}
+		const burst=room.hits.filter(hit=>hit.src.cause==='toxin');
+		assert(Math.abs(burst[6].damage/burst[0].damage-.4)<1e-8);
+		contact({...path,root:{room,h,g:root.g,b:root.b,at:0,targets:new Set(),damage:0}},e);
+		assert.equal(dots[8].damage,dots[0].damage);
+		const regular=direct({poison:3,vitriol:6});
+		regular.e.boss=true;
+		for(let i=0;i<4;i++) contact(i===3?{...regular.path,limited:true}:regular.path,regular.e);
+		const ordinary=regular.h.liveMarks.get(regular.e).dots;
+		assert.equal(ordinary[6].damage,ordinary[0].damage);
+	} finally { Math.random=originalRandom; }
+	console.log('PASS Lord repeat poison versus poison on regular bosses and a fresh volley');
+}
