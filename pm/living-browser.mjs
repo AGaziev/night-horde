@@ -26,6 +26,39 @@ const waitOffer=async p=>{
 	await p.waitForTimeout(300);
 	assert.equal(await p.locator('.live-card').count(),3);
 };
+// Drive the real input handler. No XP or offer injection in a live run.
+async function play(p) {
+	const deadline=Date.now()+85000;
+	let held=[];
+	try {
+		while (Date.now()<deadline) {
+			const next=await p.evaluate(()=>{
+				const {game}=window.__nh, snap=game.latest(), {x,y}=game.local;
+				if (game.offer) return null;
+				function towards(list,stride,offset,keys) {
+					let near=Infinity,dx=0,dy=0;
+					for(let i=offset;i<list.length;i+=stride) {
+						const a=list[i]-x,b=list[i+1]-y,d=Math.hypot(a,b);
+						if(d<near) { dx=a; dy=b; near=d; }
+					}
+					const out=[];
+					if(Math.abs(dx)>near*.38) out.push(keys[dx>0?1:0]);
+					if(Math.abs(dy)>near*.38) out.push(keys[dy>0?3:2]);
+					return out;
+				}
+				return [...towards(snap.e,6,2,['ArrowLeft','ArrowRight','ArrowUp','ArrowDown']),
+					...towards(snap.g,4,1,['a','d','w','s'])];
+			});
+			if (!next) break;
+			for (const key of held) if(!next.includes(key)) await p.keyboard.up(key);
+			for (const key of next) if(!held.includes(key)) await p.keyboard.down(key);
+			held=next;
+			await p.waitForTimeout(140);
+		}
+	} finally { for (const key of held) await p.keyboard.up(key); }
+	assert(await p.evaluate(()=>!!window.__nh.game.offer),'reach a real offer by collecting XP');
+	await waitOffer(p);
+}
 async function pick(p,k) {
 	const id=await p.locator('.live-card').nth(k).getAttribute('data-id');
 	if (!k) await p.keyboard.press('1');
@@ -55,13 +88,27 @@ try {
 	await shot(a,'living-coop-camp');
 	await a.click('#lobby-start');
 	for (const p of [a,z]) await p.waitForFunction(()=>window.__nh.game.ruleset==='living' && window.__nh.game.latest()?.tm>0);
-	await a.waitForFunction(()=>window.__nh.game.livingFx.length>0);
+	assert.match(await a.innerText('#live-controls'),/стрелки/);
+	await a.waitForTimeout(450);
+	assert(!await a.evaluate(()=>window.__nh.game.livingFx.length),'idle heroes cannot shoot');
+	const x=await a.evaluate(()=>window.__nh.game.local.x);
+	await a.keyboard.down('ArrowUp');
+	await a.keyboard.down('ArrowRight');
+	await a.waitForFunction(()=>window.__nh.game.liveAim?.x>.7 && window.__nh.game.liveAim.y<-.7);
+	await a.waitForFunction(()=>window.__nh.game.livingFx.some(x=>x.ev[2]==='knife'));
+	assert(Math.abs(await a.evaluate(()=>window.__nh.game.local.x)-x)<2);
 	await shot(a,'living-attack');
+	await a.keyboard.down('a');
+	await a.waitForFunction(x=>window.__nh.game.local.x<x-15 && window.__nh.game.liveAim?.x>.7,x);
+	for(const k of ['a','ArrowUp','ArrowRight']) await a.keyboard.up(k);
+	await a.waitForTimeout(920);
+	assert(await a.evaluate(()=>!window.__nh.game.liveAim && !window.__nh.game.livingFx.some(x=>x.ev[2]==='knife')));
+	console.log('Idle, eight-way aim, independent movement and release OK');
 	await a.click('#live-build');
 	await a.click('#live-close');
 	await a.keyboard.press('Space');
 	assert(!await a.locator('#live-book').isVisible(), 'space after reading the book should dash');
-	await Promise.all([waitOffer(a),waitOffer(z)]);
+	await Promise.all([play(a),play(z)]);
 	await shot(a,'living-coop-offer');
 	const start=await a.evaluate(()=>window.__nh.game.local.x);
 	await a.keyboard.down('d');
@@ -78,7 +125,8 @@ try {
 	const solo=await player('Север');
 	await solo.click('#menu-living');
 	await solo.click('#lobby-start');
-	await waitOffer(solo);
+	await solo.waitForFunction(()=>window.__nh.game.latest()?.tm>0);
+	await play(solo);
 	await solo.waitForFunction(()=>window.__nh.game.frozen);
 	const before=await solo.evaluate(()=>window.__nh.game.offer);
 	await shot(solo,'living-solo');
@@ -119,6 +167,10 @@ try {
 	await legacy.click('#lobby-start');
 	await legacy.waitForFunction(()=>window.__nh.game.latest()?.tm>0 && window.__nh.game.ruleset==='pve');
 	assert(await legacy.locator('#live-status').isHidden());
+	const orig=await legacy.evaluate(()=>window.__nh.game.local.x);
+	await legacy.keyboard.down('ArrowRight');
+	await legacy.waitForFunction(x=>window.__nh.game.local.x>x+15,orig);
+	await legacy.keyboard.up('ArrowRight');
 	await shot(legacy,'classic-regression');
 	assert.deepEqual(errors,[]);
 	console.log('Classic and browser errors OK');
