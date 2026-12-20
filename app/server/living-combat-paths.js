@@ -97,7 +97,7 @@ function strike(p, e) {
 function sweep(p, a, b, shape, r) {
 	const { root } = p, { room, h } = root;
 	const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy), ux = dx / (len || 1), uy = dy / (len || 1);
-	const radial = shape === 'wave' || shape === 'hammer' || shape === 'arc';
+	const radial = shape === 'hammer' || shape === 'arc';
 	const middle = radial ? a : { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 };
 	const hits = [];
 	for (const e of near(room, middle, (radial ? len : len / 2) + r)) {
@@ -246,7 +246,7 @@ function reverse(p) {
 	p.final = p.cursor <= 0;
 	// The final front converges towards the owner. Jump and ricochet legs
 	// still travel their recorded segments, and shards remain narrow.
-	const area = p.final && !p.shard && (root.g.kind === 'wave' || root.g.kind === 'hammer');
+	const area = p.final && !p.shard && root.g.kind === 'hammer';
 	fx(root, area ? 'collapse' : 'return', start, end, root.g.width / 2, 0.22, p.mult);
 	if (area) sweep(p, end, start, root.g.kind, root.g.width / 2);
 	else sweep(p, start, end, 'return', root.g.width / 2);
@@ -296,7 +296,7 @@ function travel(p, dt) {
 		(p.target.x - start.x) * root.aim.x + (p.target.y - start.y) * root.aim.y < 0)) p.target = null;
 	// A moving area locks on for a short wind-up. Its centre may follow the
 	// target's displacement, without moving the origin of the next return.
-	if (b.homing && !p.shard && !p.to && p.route.length === 1 && ['arc', 'wave', 'hammer', 'flask'].includes(g.kind)) {
+	if (b.homing && !p.shard && !p.to && p.route.length === 1 && ['arc', 'hammer', 'flask'].includes(g.kind)) {
 		if (!p.aiming) {
 			p.aiming = p.target ? pos(p.target) : pos(start);
 			p.at = room.time + dt;
@@ -335,12 +335,15 @@ function travel(p, dt) {
 		} else {
 			follow = available(room, target) ? target : nearest(room, start, length, p.afterExit ? new Set([p.last]) : null);
 		}
-		if (follow) p.angle = turning(p.angle, toward(start, follow), 0.40 * (b.homing || 0) + (g.kind === 'spark' ? 0.25 : 0));
+		if (follow) {
+			const spark = outbound && p.route.length === 1 ? 0.7 : 0.25;
+			p.angle = turning(p.angle, toward(start, follow), 0.40 * (b.homing || 0) + (g.kind === 'spark' ? spark : 0));
+		}
 	}
 	// Steer travelling blades on successive server ticks. A leg gets a finite
 	// distance budget, so a moving target cannot prolong a volley forever.
 	let remaining = 0;
-	if (b.homing && !p.to && !exit && !p.curve && !['arc', 'wave', 'hammer', 'flask'].includes(p.kind)) {
+	if (b.homing && !p.to && !exit && !p.curve && !['arc', 'hammer', 'flask'].includes(p.kind)) {
 		const budget = p.budget ?? length * (1 + 0.06 * b.homing);
 		length = Math.min(budget, 2340 * Math.max(dt, 1 / 120));
 		remaining = budget - length;

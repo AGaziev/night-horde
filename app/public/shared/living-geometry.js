@@ -1,20 +1,21 @@
 // Width is the full thickness in world pixels. Rate counts original casts per second.
 const weapons = {
-	knight: ['arc', 'phys', 20, 1.15, 54, 150],
-	witch: ['spark', 'magic', 16, 1.5, 28, 430],
+	knight: ['arc', 'phys', 30, 1.15, 54, 150],
+	thrust: ['thrust', 'phys', 30, 1.15, 38, 240],
+	witch: ['spark', 'magic', 24, 1.5, 28, 430],
 	ranger: ['line', 'phys', 14, 1.8, 20, 410],
-	herald: ['wave', 'magic', 10, 1.7, 42, 110],
+	herald: ['beam', 'magic', 16, 1.7, 46, 420],
 	smith: ['hammer', 'phys', 16, 1.2, 60, 120],
 	stormcaller: ['storm', 'shock', 24, 1.05, 32, 390],
 	alchemist: ['flask', 'poison', 14, 1, 110, 340],
-	spearmaiden: ['line', 'phys', 26, 0.88, 34, 340],
+	spearmaiden: ['line', 'phys', 39, 0.88, 34, 340],
 };
 
 export const returnCount = (fork = 0, back = 0) => (1 + 2 * fork) * (1 + fork) * back;
 export const fanAngle = (i, count) => (i - (count - 1) / 2) * Math.min(0.19, 2.8 / count);
 
-export function geometry(hero, build = {}) {
-	const [kind, element, power, speed, width, reach] = weapons[hero];
+export function geometry(hero, build = {}, thrust = false) {
+	const [kind, element, power, speed, width, reach] = weapons[hero === 'knight' && thrust ? 'thrust' : hero];
 	const { fork = 0, back = 0, barb = 0, time = 0 } = build;
 	const haste = 0.10 * (build.rate || 0) + 0.08 * time;
 	const clock = 1 + haste * time * 0.6;

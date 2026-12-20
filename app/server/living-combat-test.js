@@ -267,6 +267,38 @@ for (const hero of ['witch', 'stormcaller', 'ranger', 'alchemist']) {
 }
 console.log('PASS idle gating, diagonal aim, assisted targeting and pending echoes');
 
+{
+	const { room, run } = battle('knight', { echo: 1 }, [[95, 86], [216, 0], [60, 0]]);
+	run(56);
+	const contacts = kind => room.hits.filter(hit => hit.src.cause === kind).map(hit => hit.e.id);
+	assert.deepEqual(contacts('arc'), [3, 1, 3, 1, 3, 1], 'each other volley sweeps the flank, including echoes');
+	assert.deepEqual(contacts('thrust'), [3, 2, 3, 2], 'the thrust and its echo reach further in a narrow lane');
+}
+{
+	const { room, h, run } = battle('witch', {}, [[160, 90], [-70, 0]]);
+	h.verb.hold = { x: 0, y: 58, until: 1 };
+	run(1);
+	assert.deepEqual(frames(room, 'spark').map(row => row[4]), [0, 58]);
+	assert.deepEqual(room.hits.map(hit => hit.e.id), [1, 1], 'both sparks can turn within the aimed sector');
+}
+{
+	const { room, h, run } = oneCast('herald', { back: 1, barb: 1 }, [[70, 0], [0, 85], [-88, 0], [360, 0]]);
+	assert.deepEqual(room.hits.filter(hit => hit.src.cause === 'beam').map(hit => hit.e.id), [1, 4]);
+	assert.equal(countFx(room, 'beam'), 1);
+	livingDash(room, h);
+	run(3);
+	assert.equal(countFx(room, 'collapse'), 0);
+	assert.deepEqual(room.hits.filter(hit => hit.src.cause === 'return').map(hit => hit.e.id), [4, 1]);
+}
+{
+	Math.random = () => .99;
+	const { room } = oneCast('spearmaiden', {}, [[290, 0], [176, 0], [100, 0], [-60, 0]]);
+	Math.random = originalRandom;
+	assert.deepEqual(room.hits.map(hit => hit.e.id), [3, 2, 1]);
+	const [first, second, third] = room.hits.map(hit => hit.damage);
+	assert.ok(third > second && second > first, 'piercing increases spear damage in contact order');
+}
+
 for (const order of permutations(['barb', 'fork', 'back'])) {
 	for (const dash of [false, true]) {
 		const { room, h, run } = oneCast('ranger', Object.fromEntries(order.map(id => [id, 1])), []);
@@ -496,7 +528,7 @@ for (const h of live.heroes.values()) {
 			if (id === 'homing') { e.x -= 80; e.y += 190; }
 			run(1);
 			if (id === 'range') e.x *= 1.1;
-			if (id === 'pulse' || id === 'fuse') room.enemies[3].x = geometry(h.hero).range - 10;
+			if (id === 'pulse' || id === 'fuse') room.enemies[3].x = geometry(h.hero, {}, id === 'pulse').range - 10;
 			run(118);
 			const duration = room.hits.map(hit => [hit.t, hit.e.id, hit.damage, hit.src.cause]);
 			results.push(JSON.stringify([duration, room.fx, actor.hp, actor.guard, actor.livingCd, e.slowT, e.rootT,
@@ -700,7 +732,7 @@ for (const build of [{ thread: 1 }, { barb: 1, back: 1 }]) {
 	probe();
 	assert.equal(room.hits.filter(hit => hit.src.cause === 'cross').length, n, 'recall or expiry removes the crossing');
 }
-for (const hero of ['herald', 'smith']) {
+for (const hero of ['smith']) {
 	const { room, h, run } = oneCast(hero, { back: 1, barb: 1 }, [[70, 0], [0, 85], [-88, 0]]);
 	livingDash(room, h);
 	run(3);

@@ -7,13 +7,14 @@ import { doublePos, castCdMul } from './hero-verbs.js';
 import { available, near, distance2, pos, tickEffects, splash, clearRadius } from './living-effects.js';
 
 function attack(room, h, primary = true) {
-	const b = { ...h.build }, g = geometry(h.hero, b);
+	const b = { ...h.build }, g = geometry(h.hero, b, primary && h.liveThrust);
 	const root = { room, h, b, g, at: room.time, targets: new Set(), damage: 0, fan, charge };
 	g.width *= h.mods.areaMul || 1;
 	bindZones(root);
 	root.intercepts = b.mirror || 0;
 	if (primary) {
 		root.aim = pos(h.liveAim);
+		if (h.hero === 'knight') h.liveThrust = !h.liveThrust;
 		if (b.vise) root.focus = aimedTarget(root, h);
 	}
 	if (primary && b.pulse) root.pulse = (h.livePulse = (h.livePulse || 0) + 1) % 4 === 0;
