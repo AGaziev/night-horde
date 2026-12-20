@@ -3245,7 +3245,11 @@ export class Room {
 	lordPhase(lord, to) {
 		const f = this.fin;
 		this.cancelGuards('phase');
-		if (this.isLiving) f.hits = f.hits.filter(hit => !livingStrikeTime(hit.kind));
+		const interrupted = this.isLiving && f.hits.some(hit => livingStrikeTime(hit.kind));
+		if (interrupted) {
+			f.hits = f.hits.filter(hit => !livingStrikeTime(hit.kind));
+			f.tele = f.tele.filter(t => !t.livingStrike);
+		}
 		f.phase = to;
 		f.shown = 0;
 		lord.ep = (lord.ep ?? 0) + 1; // delayed parts of the old phase (a slap, a stun's end) are void
@@ -3262,7 +3266,7 @@ export class Room {
 		// The rage closes the ring on a group (fx field 5 = 1: the client says so).
 		const close = to === 3 && this.heroes.size >= 2;
 		if (close) f.r1 = Math.round(f.r1 * this.finPress('rageRing', FINALE.rageRing));
-		this.fx.push(['finph', to, round3(FINALE.phaseHold), Math.round(lord.x), Math.round(lord.y), close ? 1 : 0]);
+		this.fx.push(['finph', to, round3(FINALE.phaseHold), Math.round(lord.x), Math.round(lord.y), close ? 1 : 0, ...(interrupted ? [1] : [])]);
 		if (to === 3) {
 			f.rage = true;
 			f.rageT = this.time;
@@ -3741,13 +3745,13 @@ export class Room {
 
 	// #208: a telegraph of the waltz goes out as fx and is remembered with its life, so a hero who reconnects in the
 	// middle of a windup gets the shapes he still has to answer (resync → `tele`), with the time they have left.
-	finFx(ev) {
+	finFx(ev, livingStrike = false) {
 		this.fx.push(ev);
 		const f = this.fin, i = FIN_TELE_LIFE[ev[0]];
 		if (!f || i === undefined) return;
 		const now = this.time;
 		f.tele = f.tele.filter((t) => t.at + t.life > now);
-		f.tele.push({ ev, i, at: now, life: +ev[i] });
+		f.tele.push({ ev, i, at: now, life: +ev[i], livingStrike });
 	}
 
 	// The telegraphs still under way, their life cut to what is left (a finished one is not sent again).
@@ -3993,7 +3997,7 @@ export class Room {
 					? new Set([...this.heroes.values()].filter(h => h.st === 0 && p.test(h)))
 					: null;
 				for (const h of this.heroes.values()) {
-					if (h.st !== 0) continue;
+					if (h.st !== 0 || p.spent?.has(h)) continue;
 					const hit = midnightHits ? midnightHits.has(h) : p.test(h);
 					if (!hit) {
 						if (p.exposed?.includes(h) && !h.offline) {

@@ -118,10 +118,24 @@ console.log('PASS visible warnings, reconnect countdowns, hits and walkable exit
 	room.hurtEnemy(lord, lord.maxHp * .4, h);
 	room.updateFinale(dt, [h]);
 	assert.equal(room.fin.phase, 2);
+	assert.deepEqual(room.finTeleNow(),[], 'reconnect never replays a cancelled Living strike');
 	room.time += 2;
 	room.updateWaltz(dt);
 	assert.equal(h.hp, h.maxHp, 'no delayed damage from a cancelled phase');
 	assert.equal(lord.bs, 0);
+}
+
+{
+	const { room, lord, heroes: [,h] } = duel(2);
+	h.x = 150; h.y = 55;
+	room.startCombo(lord,[['hammer']]);
+	h.y = 40;
+	room.time += 1.2;
+	room.updateWaltz(dt);
+	assert(h.hp < h.maxHp);
+	room.time += .4;
+	room.updateWaltz(dt);
+	assert(!h.dawnN, 'already hit during hammer, no dodge mark from its overlapping explosion');
 }
 
 // Adding extra beats leaves fewer combos per phase. Vary their endings so

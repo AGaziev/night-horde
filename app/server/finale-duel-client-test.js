@@ -34,6 +34,17 @@ assert.equal(g.spokes[0].n, 64, 'the spoke count is bounded');
 g.clearTelegraphs();
 assert.equal(g.spokes.length, 0, 'cleared with the other telegraphs (reconnect, new run)');
 
+{
+	const living = new Game({send() {}});
+	living.begin({ruleset:'living',players:[{pid:1,hero:'smith',name:'One',x:0,y:0}]});
+	living.effect(['warn',180,0,80,1.6]);
+	living.effect(['ldark',90,0,40,2]);
+	assert.equal(living.warns.length,1);
+	living.effect(['finph',2,1.4,0,0,0,1]);
+	assert.equal(living.warns.length,0);
+	assert.equal(living.lordDarks.length,1);
+}
+
 // The phase roar.
 g.shake = 0;
 g.effect(['finph', 2, 1.4, 0, 0]);

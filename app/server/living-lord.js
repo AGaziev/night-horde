@@ -127,12 +127,12 @@ export function livingStrike(room, lord, kind, alive) {
 	room.fx.push(['lcue', attack.cue, round(lord.x), round(lord.y)]);
 	for (const [i, warn] of attack.times.entries()) {
 		const rows = attack.shapes(aim, i);
-		for (const row of rows) room.finFx([...row, warn]);
-		const inside = h => !spent.has(h) && rows.some(row => overlaps(h, row));
+		for (const row of rows) room.finFx([...row, warn], true);
+		const inside = h => rows.some(row => overlaps(h, row));
 		const last = i === attack.times.length - 1;
 		// At most one hit and one dodge opportunity per player across the whole pattern.
 		room.waltzHit(room.time + warn, kind, 'boss:zone', attack.pct, exposed.filter(inside), inside,
-			last ? () => room.waltzBeat(lord, kind) : null, { onHit: h => spent.add(h) });
+			last ? () => room.waltzBeat(lord, kind) : null, { spent, onHit: h => spent.add(h) });
 		exposed = exposed.filter(h => !inside(h));
 	}
 	return room.time + livingStrikeTime(kind);

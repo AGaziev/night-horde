@@ -1642,6 +1642,13 @@ export class Game {
 				break;
 			case 'finph':
 			case 'lorddie':
+				if (ev[0] === 'finph' && ev[6] && this.ruleset === 'living') {
+					// These four shape lists belong to the interrupted beat.
+					// Ground hazards and shots from older beats remain live.
+					const shapes = [this.blines, this.warns, this.lordBands, this.lordCones];
+					for (const list of shapes) list.length = 0;
+					compact(this.teleWait, ([list]) => !shapes.includes(list));
+				}
 				this.clearLordPoses();
 				break;
 		}
