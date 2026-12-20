@@ -273,22 +273,30 @@ function travel(p) {
 			p.angle = toward(start, p.target);
 		}
 	}
+	const guided = b.homing || g.kind === 'spark';
+	if (guided && p.to && !p.counter && !available(room, p.to)) {
+		p.to = nearest(room, start, 230, p.visited) || nearest(room, start, 230);
+		if (p.to === p.exclude) p.exclude = null;
+	}
 	const target = p.to ?? p.target;
 	let length = p.shard ? 100 : g.range;
+	const exit = guided && p.reflected;
+	if (exit) length = Math.min(24, length);
+	else if (p.afterExit) length -= 24;
 	if (p.to) {
 		p.angle = toward(start, target);
 		length = Math.sqrt(distance2(start, target));
 	} else if (target && (g.kind === 'flask' || g.kind === 'storm' || b.vise)) {
 		length = Math.min(length, Math.sqrt(distance2(start, target)));
 	}
-	if ((b.homing || g.kind === 'spark') && !p.to && !p.reflected) {
-		const follow = available(room, target) ? target : nearest(room, start, length);
+	if (guided && !p.to && !exit) {
+		const follow = available(room, target) ? target : nearest(room, start, length, p.afterExit ? new Set([p.last]) : null);
 		if (follow) p.angle = turning(p.angle, toward(start, follow), 0.40 * (b.homing || 0) + (g.kind === 'spark' ? 0.25 : 0));
 	}
 	const shape = p.route.length > 1 ? 'line' : p.kind;
 	const edge = boundary(room, start, p.angle, length);
 	const end = along(start, p.angle, edge.length);
-	p.final = !p.ricochet && !p.jump;
+	p.final = !exit && !p.ricochet && !p.jump;
 	let a = start;
 	if (p.curve && !p.curved) {
 		p.curved = true;
@@ -308,6 +316,13 @@ function travel(p) {
 	fx(root, p.kind, a, hit.end, g.width / 2, 0.26);
 	root.trace?.(p, a, hit.end);
 	p.at = room.time + 0.075;
+	if (exit && !hit.stop && edge.length === length) {
+		p.reflected = false;
+		p.afterExit = true;
+		return;
+	}
+	p.afterExit = false;
+	p.reflected = false;
 	p.seen.clear();
 	if (p.ricochet) {
 		p.ricochet--;

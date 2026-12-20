@@ -560,3 +560,16 @@ import { bindZones } from './living-effects-zones.js';
 	assert.equal(room.hits.filter(hit => hit.src.cause === 'pull').length, 6);
 	assert.ok(Math.abs(enemy.x - 80 * 0.6 ** 6) < 1e-8);
 }
+{
+	const { room, run } = oneCast('ranger', { ricochet: 1, homing: 1 }, [[150, 0]]);
+	room.enemies.push({ id: 2, x: 50, y: 30, r: 12, hp: 10000, maxHp: 10000 });
+	run(10);
+	assert.ok(room.hits.some(hit => hit.e.id === 2), 'homing resumes after straight exit from ricochet');
+	assert.ok(frames(room, 'line').some(f => f[3] === 150 && f[4] === 0 && f[5] < 150 && f[6] === 0));
+}
+{
+	const { room, run } = oneCast('ranger', { jump: 1, homing: 1 }, [[50, 0], [100, 0], [70, 90]]);
+	room.enemies[1].dead = true;
+	run(8);
+	assert.ok(room.hits.some(hit => hit.e.id === 3), 'jump replaces a dead preferred target');
+}
