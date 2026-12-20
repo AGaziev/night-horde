@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { HEROES } from '../public/shared/content.js';
 import { CARDS } from '../public/shared/living.js';
+import { schools } from '../public/shared/living-schools.js';
 import * as draft from './living-draft.js';
 const fresh = () => ({ hp: 100, maxHp: 100, banned: new Set(), build: {} });
 let seed = 121;
@@ -195,3 +196,35 @@ for (const id of ['missing', 'constructor', '__proto__', ['risk']]) {
 	assert.deepEqual(actor, before);
 }
 console.log('PASS invalid card IDs and ban indices leave offers and inventory intact');
+
+for (const {ids} of Object.values(schools)) {
+	const actor = fresh();
+	actor.build[ids[0]]=1;
+	let gap=0, followups=0;
+	for (let i=0;i<60;i++) {
+		const hand=draft.draw(actor,'level',()=>.4);
+		const card=hand.find(c=>ids.includes(c.id));
+		if (card) {
+			followups++;
+			gap=0;
+			assert(card.rar<3);
+			assert(draft.replace(actor,hand.indexOf(card),rng).every(c=>c.id!==card.id));
+			assert(!draft.redraw(actor,rng).some(c=>actor.banned.has(c.id)));
+			actor.banned.clear();
+		} else assert(++gap<=4,ids[0]+' gap '+gap);
+	}
+	assert(followups>=12);
+	for (const id of ids) actor.banned.add(id);
+	for (let i=0;i<20;i++) assert(!draft.draw(actor,'level',rng).some(c=>ids.includes(c.id)));
+}
+console.log('PASS leading school follow-ups with a free choice, bans and no legendary leaks');
+
+for (const [build, expected] of [[{heat:1},'furnace'], [{heat:6},null], [{heat:1,frost:1},null]]) {
+	const actor = {...fresh(),build};
+	const normal = fresh();
+	for (let i=0;i<4;i++) {
+		const a = draft.draw(actor,'level',()=>.4);
+		const b = draft.draw(normal,'level',()=>.4);
+		assert.equal(a[1].id,(i===3 && expected) || b[1].id);
+	}
+}
