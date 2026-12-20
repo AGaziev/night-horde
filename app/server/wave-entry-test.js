@@ -106,3 +106,35 @@ for (const mode of ['night', 'lunch']) {
 	}
 	console.log(mode, 'late arrivals, exit and reconnect: OK');
 }
+
+// A minute changes the relative HP curves for parties of 1–3. Existing
+// enemies keep the curve they were born on, even after overlapping joins.
+for (const mode of ['night', 'lunch']) {
+	for (const n of [1, 2, 3, 4]) {
+		const r = new Room('STEP', () => {});
+		r.setMode(mode);
+		for (let i = 1; i <= n; i++) r.addPlayer(i, 'P' + i, 'knight');
+		r.start();
+		r.bossAt = [];
+		r.spawnSpecials = r.updateOutposts = () => {};
+		r.time = 419.9 / r.tscale;
+		const e = r.spawnEnemy('skel', alive(r), enemyHpScale(r.nt, n));
+		const max = e.maxHp;
+		e.hp *= 0.4;
+		for (let j = 1; j <= 2; j++) assert.equal(r.beginLateJoin(n + j, 'Late' + j, 'smith'), null);
+		close(e.maxHp, max, 'two instant arrivals');
+		r.time = 420.1 / r.tscale;
+		r.spawn(0.01, alive(r));
+		assert.ok(e.maxHp >= max, 'no HP drop on minute boundary');
+		r.removePlayer(n + 1);
+		r.removePlayer(n + 2);
+		close(e.maxHp, max, 'no residual scale across minute boundary');
+		close(e.hp / max, 0.4, 'no wound drift');
+	}
+	const { room } = setup(mode);
+	draft(room, 5)();
+	room.setOffline(5, true);
+	close(sample(room).rate, spawnRateScale(4), 'newly offline player only discounted once');
+	room.time += 10;
+	close(sample(room).rate, spawnRateScale(4), 'four active heroes while the arrival is down');
+}

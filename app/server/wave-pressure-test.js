@@ -19,13 +19,14 @@ function pressure(r, nt) {
 	r.spawnAcc = 0;
 	r.spawn(0.01, active);
 	const rate = r.spawnAcc * 100;
-	const { wave, next, share, hp, nextHp } = r.wavePressure();
+	const { wave, next, share, hpNt, nextNt } = r.wavePressure();
 	const mean = (w) => Object.entries(w.types).reduce((s, [id, weight]) => s + ENEMIES[id].hp * weight, 0)
 		/ Object.values(w.types).reduce((a, b) => a + b);
 	const scale = r.modeHp * r.crowdHp;
+	const hp = t => enemyHpScale(t, active.length) * r.entryFactor(t);
 	const old = r.currentWave();
 	const legacy = old.rate * spawnRateScale(active.length) * mean(old) * enemyHpScale(nt, active.length) * scale;
-	return { rate, legacy, load: rate * scale * r.entryHp * (mean(wave) * hp * (1 - share) + (next ? mean(next) * nextHp * share : 0)) };
+	return { rate, legacy, load: rate * scale * (mean(wave) * hp(hpNt) * (1 - share) + (next ? mean(next) * hp(nextNt) * share : 0)) };
 }
 
 for (const mode of ['night', 'lunch']) {
@@ -72,4 +73,31 @@ for (const mode of ['night', 'lunch']) {
 	capped.enemies.length = 0;
 	capped.spawn(0.01, hs);
 	assert.equal(capped.enemies.length, 0);
+}
+
+// Exercise real spawns on both sides of the minute, with each stream present.
+// A solo player gaining a teammate must see the same fresh HP at admission.
+for (const mode of ['night', 'lunch']) {
+	const room = setup(1, mode);
+	room.time = 419.9 / room.tscale;
+	assert.equal(room.beginLateJoin(2, 'P2', 'witch'), null);
+	const solo = setup(1, mode);
+	const originalRandom = Math.random;
+	try {
+		for (const [roll, nt] of [[0.1, 420], [0.9, 419.9]]) {
+			Math.random = () => roll;
+			room.spawnAcc = 1;
+			room.spawn(0.001, [...room.heroes.values()]);
+			const e = room.enemies.at(-1);
+			const expected = e.def.hp * enemyHpScale(nt, 1) * solo.modeHp * solo.crowdHp;
+			assert.ok(Math.abs(e.maxHp - expected) < 1e-6, 'each stream uses its own HP curve');
+		}
+	} finally {
+		Math.random = originalRandom;
+	}
+	const max = room.enemies.map(e => e.maxHp);
+	room.time += 21;
+	room.spawn(0.001, [...room.heroes.values()]);
+	room.removePlayer(2);
+	max.forEach((value, i) => assert.ok(Math.abs(room.enemies[i].maxHp - value) < 1e-6));
 }
