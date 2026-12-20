@@ -130,10 +130,7 @@ function react(path, e, critical) {
 	if (!shares.fire && !shares.cold && !shares.shock && !b.heat && !b.frost) return;
 	const pools = wetAt(room, e);
 	if (!pools.length) return;
-	for (const z of pools) {
-		slow(room, e, 0.24, 0.25);
-		if (z.lab) z.element = shares.fire || b.heat ? 'fire' : shares.cold || b.frost ? 'cold' : 'shock';
-	}
+	slow(room, e, 0.24, 0.25);
 	if (shares.fire || b.heat) splash(path, e, 70, (shares.fire || 0) * 0.35 + path.power * 0.07 * (b.heat || 0), 'steam');
 	if (shares.cold || b.frost) {
 		if (e.boss) deal(root, e, (shares.cold || 0) * 0.30 + path.power * 0.07 * (b.frost || 0), 'chill');
@@ -165,7 +162,6 @@ function addZone(path, kind, a, b, r, life, factor) {
 	if (kind === 'pool') {
 		(h.liveWater ??= []).push(z);
 		z.lab = h.hero === 'alchemist';
-		if (z.lab) h.verb.labs.push(z);
 	}
 	return z;
 }
@@ -184,7 +180,7 @@ function visit(z) {
 	z.next = room.time + 0.32;
 	for (const e of near(room, z.mid, z.extent)) {
 		if (!available(room, e) || !touches(z, e)) continue;
-		if (z.kind === 'pool') slow(room, e, z.element === 'cold' ? 0.55 : 0.30, 0.45);
+		if (z.kind === 'pool') slow(room, e, 0.30, 0.45);
 		if (!z.power) continue;
 		// Overlapping segments of the same kind from one volley share a
 		// tick. Separate volleys and different zone kinds can still overlap.
@@ -289,7 +285,6 @@ export function tickZones(room, h) {
 		h.liveZones.length = kept;
 	}
 	if (h.liveWater) h.liveWater = h.liveWater.filter(z => active(room, z));
-	if (h.verb.labs.length) h.verb.labs = h.verb.labs.filter(z => active(room, z));
 	if (h.liveLines && !(h.linesExpiry > room.time)) {
 		h.linesExpiry = room.time + 0.25;
 		for (const [key, bin] of h.liveLines) {

@@ -1,6 +1,6 @@
 import { LIVING, CARDS } from '../public/shared/living.js';
 import * as draft from './living-draft.js';
-import { livingTick, livingDash, livingHurt } from './living-combat.js';
+import { livingTick, livingDash } from './living-combat.js';
 import { livingHeal } from './living-effects.js';
 import { prepareGuards, trackGuards, guardRow } from './waltz-guards.js';
 import { initSwarm, tagSwarmEnemy, killedSwarmEnemy, resolveSwarm, swarmSnapshot, swarmResultSnapshot } from './daily-swarm.js';
@@ -10,7 +10,7 @@ import {
 	REVIVE_RADIUS, REVIVE_SECONDS, REVIVE_HP_FRACTION, reviveSpeedMul, PLAYER_IFRAMES, MAX_LEVEL,
 	MAX_WEAPONS, MAX_PASSIVES, BOSS_TIMES, xpForNext, PLAYER_COLORS, HEROES, START_HEROES, HERO_VERBS, WEAPONS, PASSIVES,
 	BASE_MAGNET, GEM_PULL_SPEED, GEM_COOL, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, WEAPON_IDS, PASSIVE_IDS,
-	WAVES, enemyHpScale, spawnRateScale, SPAWN_DISTANCE, orbitAngle, heroTrait, enemyDmgScale, INVASION, invasionCount, ELITE_EVERY_LATE,
+	WAVES, enemyHpScale, spawnRateScale, SPAWN_DISTANCE, orbitAngle, NO_TRAIT, heroTrait, enemyDmgScale, INVASION, invasionCount, ELITE_EVERY_LATE,
 	passiveValue, baseMods, REROLLS_START, SKIP_XP, RARE_CHANCE, CHEST_RARE_CHANCE, CLOVER_FLOOR_LEVEL, HEAL_OFFER_HP, ST,
 	ELITE_START, ELITE_EVERY, ELITE_HP_MUL, ELITE_R_MUL, ELITE_CHEST_CHANCE, ELITE_AFFIXES,
 	GOLD_GEM_CHANCE, GOLD_GEM_MUL, GEM_SWEEP_EVERY, GEM_SWEEP_PLACE, gemTier, ITEMS, ITEM_TYPES, ITEM_LIFE,
@@ -335,7 +335,7 @@ function combatLook(h) {
 	return h.wear?.weapon ? { author: h.author, weapon: h.wear.weapon, facet: h.wear.facets?.weapon } : {};
 }
 
-function makeHero(member, x, y) {
+function makeHero(member, x, y, isLiving) {
 	const h = HEROES[member.hero];
 	return {
 		pid: member.pid, name: member.name, hero: member.hero, color: member.color, cos: sanitizeCosmetic(member.cos), hat: member.hat ?? null, taken: 0,
@@ -344,8 +344,8 @@ function makeHero(member, x, y) {
 		hp: h.hp, baseHp: h.hp, maxHp: h.hp, speed: h.speed,
 		level: 1, xp: 0, st: 0, rev: 0, iframes: 0,
 		weapons: new Map([[h.weapon, { lvl: 1, t: 0.3 }]]),
-		trait: heroTrait(member.hero),
-		verb: newVerb(member.hero), // #232 the hero's verb (server/hero-verbs.js)
+		trait: isLiving ? NO_TRAIT : heroTrait(member.hero),
+		verb: isLiving ? null : newVerb(member.hero), // #232 the hero's verb (server/hero-verbs.js)
 		passives: new Map(),
 		mods: baseMods(),
 		kills: 0, dmg: 0, dmgBy: {}, supportDamage: 0, support: newSupport(), revives: 0, knifeKills: 0,
@@ -1177,7 +1177,7 @@ export class Room {
 		list.forEach((m, i) => {
 			const a = (i / list.length) * Math.PI * 2;
 			const r = list.length > 1 ? 50 : 0;
-			const h = makeHero(m, Math.cos(a) * r, Math.sin(a) * r);
+			const h = makeHero(m, Math.cos(a) * r, Math.sin(a) * r, this.isLiving);
 			h.author = this.nextAuthor++;
 			h.recent = this.recentWeapons(m);
 			this.recalcMods(h);
@@ -2737,7 +2737,7 @@ export class Room {
 		this.members.set(pid, m);
 		this.tellSwap(m, want);
 		if (this.host === null) this.host = pid;
-		const h = makeHero(m, 0, 0);
+		const h = makeHero(m, 0, 0, this.isLiving);
 		const levels = [...this.heroes.values()].map((o) => o.level);
 		const avg = levels.length ? levels.reduce((a, b) => a + b, 0) / levels.length : 1;
 		h.level = Math.max(1, Math.floor(avg) - LATE_JOIN_LEVEL_GAP);
@@ -4941,7 +4941,7 @@ export class Room {
 			this.addHeat(e, h, weaponDamage * h.mods.emberHeat * (src !== SRC_BURN && src.tags.includes('fire') ? EMBER.fireMul : 1));
 		}
 		if (!e.dead && canSeedAsh) this.seedAsh(e, h, weaponDamage);
-		if (h?.st === 0 && !h.offline && dealt > 0 && !src.raw && !src.react && !src.perk
+		if (h?.verb && h.st === 0 && !h.offline && dealt > 0 && !src.raw && !src.react && !src.perk
 			&& src.coilJumps === undefined && !src.echo && Object.hasOwn(SRC, src.weapon)) onVerbHit(this, h, e, weaponDamage, src);
 		this.lastCrit = crit;
 		return dmg;
@@ -5627,15 +5627,16 @@ export class Room {
 			this.wardAbsorb(h, contactAt);
 			return;
 		}
-		if (blockHeroHit(this, h) || this.cloakBlock(h, from)) { h.support.blocked += prevented; return; }
+		if ((h.verb && blockHeroHit(this, h)) || this.cloakBlock(h, from)) { h.support.blocked += prevented; return; }
 		const guard = h.guard;
 		h.guard = 0;
 		if (h.altarCurseT > this.time) dmg *= ALTAR_DEALS[1].takenMul;
-		dmg *= coverMul(this, h); // #232 «Рубеж»: inside a standing Guard's ring
 		if (this.isLiving) {
 			dmg *= (LIVING_PRESSURE[this.heroes.size - 1] ?? 1) / (1 + .12 * (h.build.armor ?? 0));
-			livingHurt(this,h);
-		} else onHeroHurt(this, h);
+		} else {
+			dmg *= coverMul(this, h); // #232 «Рубеж»: inside a standing Guard's ring
+			onHeroHurt(this, h);
+		}
 		const lost = Math.min(h.hp, Math.max(1, dmg * h.trait.dmgTaken - h.mods.armor - guard));
 		h.hp -= lost;
 		h.taken += lost; // #138 «Перо невредимого»
@@ -8318,7 +8319,7 @@ export class Room {
 				: w.imprint ? [id, w.lvl, h.mods.amount, w.oc ?? 0, w.imprint]
 				: w.oc ? [id, w.lvl, h.mods.amount, w.oc]
 				: (id === 'orbit' || id === 'windmill' || id === 'firewheel') && h.mods.amount > 0 ? [id, w.lvl, h.mods.amount] : [id, w.lvl])),
-			h.ward, heroShieldReady(h) ? 1 : 0, verbRow(this, h), // #232 the verb state (HUD)
+			h.ward, h.verb && heroShieldReady(h) ? 1 : 0, h.verb ? verbRow(this, h) : null, // #232 the verb state (HUD)
 		]);
 		const e = [];
 		for (const en of this.enemies) {

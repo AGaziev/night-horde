@@ -56,6 +56,7 @@ room.lateJoin=true;
 assert.equal(room.beginLateJoin(3,'Late','witch'),null);
 const late=room.lateDrafts.get(3);
 assert.equal(late.queue,8);
+assert.equal(late.verb,null);
 sent.length=0;
 room.resync(3);
 const restoredLate=sent.find(([pid,m])=>pid===3 && m.t==='late')[1];
@@ -163,29 +164,20 @@ console.log('PASS 704 cards, reconnect and every next copy remains available');
 	b.x = a.x;
 	b.y = a.y;
 	b.build.bloodshield = 1;
-	function ring() {
-		a.verb.bell = 40;
-		a.dash = { x: 1, y: 0 };
-		r.onDashStart(a);
-		assert.equal(a.verb.bell, 0);
-	}
-	ring();
-	assert.equal(b.guard, 4);
-	assert.equal(b.verbHasteT, 4);
-	assert.equal(a.support.healing, 0);
 	b.hp -= 1;
-	ring();
+	a.dash = { x: 1, y: 0 };
+	r.onDashStart(a);
+	assert.equal(b.hp, b.maxHp - 1);
+	assert.equal(b.guard, 0);
+	assert.equal(b.verbHasteT, undefined);
+	assert.equal(a.support.healing, 0);
+	// Shared upgrades still work for the same heroes.
+	a.build.rush = 1;
+	r.onDashStart(a);
+	assert.equal(a.liveRush, 1);
+	r.healLiving(b, 4);
 	assert.equal(b.hp, b.maxHp);
-	assert.equal(b.guard, 7);
-	assert.equal(a.support.healing, 1);
-	assert.equal(a.verb.stats.healed, 1);
-	b.offline = true;
-	b.hp -= 2;
-	ring();
-	assert.equal(r.healSupport(a, b, 4), 0);
-	assert.equal(b.hp, b.maxHp - 2);
-	assert.equal(b.guard, 7);
-	assert.equal(a.support.healing, 1);
+	assert.equal(b.guard, 3);
 }
 
 import { logText } from './runlog.js';

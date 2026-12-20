@@ -1,24 +1,29 @@
 import { bindZones, tickZones } from './living-effects-zones.js';
 import { cast, advance, recall, fan, segmentDistance, aimedTarget } from './living-combat-paths.js';
-import { charge, dashVerb, radial, tickVerb } from './living-combat-verbs.js';
-import { HERO_VERBS as V } from '../public/shared/content.js';
 import { geometry } from '../public/shared/living-geometry.js';
-import { doublePos, castCdMul } from './hero-verbs.js';
-import { available, near, distance2, pos, tickEffects, splash, clearRadius } from './living-effects.js';
+import { available, near, distance2, pos, tickEffects, splash, clearRadius, areaScale, contact, fx } from './living-effects.js';
 
-function attack(room, h, primary = true) {
-	const b = { ...h.build }, g = geometry(h.hero, b, primary && h.liveThrust);
-	const root = { room, h, b, g, at: room.time, targets: new Set(), damage: 0, fan, charge };
+function radial(root, center, radius, factor, kind) {
+	const r = radius * areaScale(root);
+	const path = { root, limited: true, kind, power: root.g.damage * factor };
+	fx(root, 'wave', center, { x: center.x + r, y: center.y }, 12);
+	for (const e of near(root.room, center, r)) {
+		if (!available(root.room, e) || distance2(e, center) > (r + e.r) ** 2) continue;
+		contact(path, e);
+	}
+}
+
+function attack(room, h) {
+	const b = { ...h.build }, g = geometry(h.hero, b, h.liveThrust);
+	const root = { room, h, b, g, at: room.time, targets: new Set(), damage: 0, fan };
 	g.width *= h.mods.areaMul || 1;
 	bindZones(root);
 	root.intercepts = b.mirror || 0;
-	if (primary) {
-		root.aim = pos(h.liveAim);
-		if (h.hero === 'knight') h.liveThrust = !h.liveThrust;
-		if (b.vise) root.focus = aimedTarget(root, h);
-	}
-	if (primary && b.pulse) root.pulse = (h.livePulse = (h.livePulse || 0) + 1) % 4 === 0;
-	if (primary && b.rush) {
+	root.aim = pos(h.liveAim);
+	if (h.hero === 'knight') h.liveThrust = !h.liveThrust;
+	if (b.vise) root.focus = aimedTarget(root, h);
+	if (b.pulse) root.pulse = (h.livePulse = (h.livePulse || 0) + 1) % 4 === 0;
+	if (b.rush) {
 		g.width *= 1 + b.rush * (h.liveRush || 0) * 0.40;
 		h.liveRush = 0;
 	}
@@ -32,7 +37,7 @@ function attack(room, h, primary = true) {
 				(!root.toughest || e.maxHp > root.toughest.maxHp)) root.toughest = e;
 		}
 	}
-	if (primary && h.cracker) {
+	if (h.cracker) {
 		root.cracker = h.cracker;
 		h.cracker = 0;
 	}
@@ -60,7 +65,6 @@ export function livingTick(room, h, dt) {
 	h.livePaths ??= [];
 	clearRadius(room, h);
 	tickEffects(room, h);
-	tickVerb(room, h, dt, attack);
 	if (h.guardUntil <= room.time) h.guard = 0;
 	if (h.build.rush && room.time - h.movedT <= dt) h.liveRush = Math.min(1, (h.liveRush || 0) + dt);
 	h.livingCd = (h.livingCd ?? 0) - dt;
@@ -69,9 +73,12 @@ export function livingTick(room, h, dt) {
 		const root = attack(room, h);
 		const ambush = h.build.ambush && room.time - h.movedT >= 0.4 && h.liveAmbush !== h.movedT;
 		if (ambush) h.liveAmbush = h.movedT;
-		launch(root, h, 1, true, ambush);
-		if (h.hero === 'witch') launch(root, doublePos(room, h), V.witch.damage, false, ambush);
-		h.livingCd += castCdMul(room, h, 'knives') / root.g.rate;
+		if (h.hero === 'witch') {
+			const { x, y } = root.aim;
+			launch(root, { x: h.x + y * 12, y: h.y - x * 12 }, 0.6, true, ambush);
+			launch(root, { x: h.x - y * 12, y: h.y + x * 12 }, 0.6, true, ambush);
+		} else launch(root, h, 1, true, ambush);
+		h.livingCd += 1 / root.g.rate;
 	}
 	advance(room, h, dt);
 	tickZones(room, h);
@@ -85,9 +92,4 @@ export function livingDash(room, h) {
 		if (near(room, h, 200).some(e => available(room, e) && segmentDistance(h, end, e) < (e.r + 18) ** 2) ||
 			room.hostile.some(s => s.life > 0 && segmentDistance(h, end, s) < 20 ** 2)) h.liveRisk = room.time + 1.2;
 	}
-	dashVerb(room, h, attack);
-}
-
-export function livingHurt(room, h) {
-	if (h.hero === 'smith') h.verb.heat += V.smith.perHit;
 }

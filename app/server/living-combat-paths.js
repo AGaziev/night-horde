@@ -1,11 +1,10 @@
 import { bounce, fanAngle } from '../public/shared/living-geometry.js';
-import { doublePos } from './hero-verbs.js';
 import { fx, nearest, available, pos, near, distance2, contact, splash, areaScale } from './living-effects.js';
 
 const TAU = Math.PI * 2;
 const toward = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 const along = (a, angle, r) => ({ x: a.x + Math.cos(angle) * r, y: a.y + Math.sin(angle) * r });
-const anchor = ({ h, room }) => h.hero === 'witch' ? doublePos(room, h) : h;
+const anchor = ({ h }) => h;
 const turning = (from, to, speed) => from + Math.max(-speed, Math.min(speed, Math.atan2(Math.sin(to - from), Math.cos(to - from))));
 
 const groundStrike = kind => kind === 'thunder' || kind === 'hammer' || kind === 'flask';
@@ -83,7 +82,6 @@ function strike(p, e) {
 	if (h.hero === 'spearmaiden') p.power *= 1 + 0.08 * p.index;
 	for (let i = 0; i < p.mult && !e.dead; i++) {
 		contact(p, e);
-		if (p.primary) root.charge?.(p, e);
 		if (first && !p.shard) root.first?.(p, e);
 	}
 	if (b.mirror && !p.shard && !root.intercepted && !root.mirrored) {
@@ -113,7 +111,7 @@ function sweep(p, a, b, shape, r) {
 		if (radial) {
 			const d = Math.sqrt(x * x + y * y);
 			if (d > len + rr) continue;
-			if (shape === 'arc' && dot < d * 0.34 - rr && !(h.verb.stance && d <= 105 + rr)) continue;
+			if (shape === 'arc' && dot < d * 0.34 - rr) continue;
 		} else if (point) {
 			if (distance2(b, e) > rr * rr) continue;
 		} else if (segmentDistance(a, b, e) > rr * rr) continue;

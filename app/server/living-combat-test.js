@@ -26,13 +26,12 @@ assert.deepEqual(crossing({ x: 0, y: 0 }, { x: 3, y: 3 }, { x: 2, y: 0 }, { x: 0
 assert.deepEqual(crossing({ x: 0, y: 0 }, { x: 3, y: 0 }, { x: 2, y: 0 }, { x: 4, y: 0 }), { x: 2, y: 0 });
 console.log('PASS geometry, normalised elements, fan count up to 3036');
 
-import { newVerb } from './hero-verbs.js';
-import { livingTick, livingDash, livingHurt } from './living-combat.js';
+import { livingTick, livingDash } from './living-combat.js';
 import { livingHeal } from './living-effects.js';
 
 function battle(hero, build = {}, points = [[70, 0]]) {
 	const h = { hero, build, x: 0, y: 0, mvx: 1, mvy: 0, movedT: 0, liveAim: { x: 1, y: 0 }, st: 0, pid: 1,
-		hp: 100, maxHp: 100, guard: 0, level: 1, verb: newVerb(hero), mods: { dmgMul: 1 } };
+		hp: 100, maxHp: 100, guard: 0, level: 1, verb: null, mods: { dmgMul: 1 } };
 	const enemies = points.map(([x, y], i) => ({ id: i + 1, x, y, hp: 1e6, maxHp: 1e6, r: 12 }));
 	const room = {
 		time: 0, enemies, fx: [], hostile: [], heroes: new Map([[h.pid, h]]), hits: [],
@@ -64,17 +63,20 @@ for (const hero in HEROES) {
 }
 {
 	const { room, h } = battle('smith', { bloodshield: 1 });
-	livingHurt(room, h);
-	assert(h.verb.heat > 0);
 	h.hp = 99;
 	assert.equal(livingHeal(room, h, 3), 1);
 	assert.equal(h.guard, 2);
 }
 {
-	const { room, h } = battle('witch');
-	h.dash = { x: 1, y: 0 };
-	livingDash(room, h);
-	assert.equal(h.verb.hold.until, 2.5);
+	for (const hero in HEROES) {
+		const { room, h, run } = battle(hero);
+		h.dash = { x: 1, y: 0 };
+		h.liveAim = null;
+		livingDash(room, h);
+		run(3);
+		assert.equal(room.hits.length, 0, hero + ' dash has no native passive damage');
+		assert.equal(h.verb, null);
+	}
 }
 console.log('PASS native attacks, dash, combat stats and healing');
 
@@ -240,9 +242,8 @@ const countFx = (room, kind) => frames(room, kind).reduce((sum, f) => sum + f[9]
 for (const hero in HEROES) {
 	const { h, run, room } = battle(hero, { pulse: 1 }, [[-65, 0], [65, 0]]);
 	h.liveAim = null;
-	h.verb.gauge = 100;
 	run(180);
-	assert.equal(room.hits.length, 0, hero + ' cannot attack from movement or a full gauge');
+	assert.equal(room.hits.length, 0, hero + ' cannot attack from movement alone');
 	assert.ok(!room.fx.some(f => f[0] === 'living'), hero + ' cannot cast without arrows');
 	h.liveAim = { x: -1, y: 0 };
 	run(1);
@@ -276,9 +277,8 @@ console.log('PASS idle gating, diagonal aim, assisted targeting and pending echo
 }
 {
 	const { room, h, run } = battle('witch', {}, [[160, 90], [-70, 0]]);
-	h.verb.hold = { x: 0, y: 58, until: 1 };
 	run(1);
-	assert.deepEqual(frames(room, 'spark').map(row => row[4]), [0, 58]);
+	assert.deepEqual(frames(room, 'spark').map(row => row[4]), [-12, 12]);
 	assert.deepEqual(room.hits.map(hit => hit.e.id), [1, 1], 'both sparks can turn within the aimed sector');
 }
 {
@@ -336,12 +336,12 @@ for (const [roll, expected] of [[.99, 2], [0, 1]]) {
 	Math.random = originalRandom;
 	assert.deepEqual(room.hits.map(hit => hit.e.id), [expected], 'only the randomly chosen strike point takes damage');
 	assert.deepEqual(frames(room, 'thunder')[0].slice(5, 7), [expected === 1 ? 85 : 300, 0]);
-	assert.ok(h.verb.net.has(room.enemies[expected - 1]));
+
 }
 {
 	const { room, h, run } = oneCast('alchemist', {}, [[66, 0], [280, 0], [-115, 0]]);
 	assert.equal(room.hits.length, 0, 'throwing a flask does not hit enemies along the way');
-	assert.equal(h.verb.labs.length, 0);
+	assert.equal(h.liveWater?.length || 0, 0);
 	const flight = frames(room, 'flask')[0];
 	assert.deepEqual(flight.slice(5, 7), [280, 0]);
 	h.x = 150;
@@ -350,7 +350,7 @@ for (const [roll, expected] of [[.99, 2], [0, 1]]) {
 	run(8);
 	assert.equal(room.hits.length, 0, 'nothing is applied until landing');
 	run(3);
-	assert.equal(h.verb.labs.length, 1);
+	assert.equal(h.liveWater?.length || 0, 1);
 	assert.deepEqual(frames(room, 'impact')[0].slice(3, 5), [280, 0]);
 	assert.ok(room.hits.some(hit => hit.src.cause === 'flask'));
 	assert.ok(room.hits.every(hit => hit.e.id === 3 && hit.t >= 1 / 30 + flight[8] / 1000));
@@ -394,7 +394,7 @@ for (const order of permutations(['barb', 'fork', 'back'])) {
 	h.x = 200;
 	run(80);
 	assert.equal(countFx(room, 'return'), 2);
-	assert.ok(frames(room, 'return').every(f => f[5] === 15), 'both bursts return to the held double');
+	assert.ok(frames(room, 'return').every(f => f[5] === 200), 'both bursts return to the moving hero');
 }
 {
 	const { room, h, run } = oneCast('ranger', { jump: 2, thread: 1, barb: 1, back: 1 },
@@ -438,17 +438,13 @@ console.log('PASS six pick orders, early release, witch anchor, jump chain and m
 	const { room, h, run } = battle('knight', { echo: 1 }, Array.from({ length: 12 }, () => [70, 0]));
 	h.movedT = -1;
 	run(12);
-	assert.equal(h.verb.stats.gates, 1, 'additional arc does not charge itself');
-	assert.equal(h.verb.firm, 0);
-	assert.equal(room.hits.filter(hit => hit.src.cause === 'gate').length, 12);
+	assert.equal(room.hits.filter(hit => hit.src.cause === 'gate').length, 0);
 }
 {
 	const { room, h, e } = oneCast('stormcaller', { static: 1 });
-	assert.equal(h.verb.net.size, 1);
 	livingDash(room, h);
-	assert.equal(h.verb.net.size, 0);
-	assert.equal(room.hits.filter(hit => hit.src.cause === 'net').length, 1);
-	assert.equal(h.liveMarks.get(e).charges.length, 2, 'dash uses net only and leaves its own direct charge');
+	assert.equal(room.hits.filter(hit => hit.src.cause === 'net').length, 0);
+	assert.equal(h.liveMarks.get(e).charges.length, 1, 'dash preserves the card charge');
 }
 {
 	const { room, h, run } = battle('witch', { ambush: 1, echo: 1 });
@@ -471,16 +467,14 @@ console.log('PASS six pick orders, early release, witch anchor, jump chain and m
 }
 {
 	const { room, h, run } = battle('ranger', { risk: 1, rush: 1, pulse: 1, echo: 1 }, [[70, 0], [-70, 0]]);
-	h.verb.gauge = 100;
 	h.dash = { x: 1, y: 0 };
 	livingDash(room, h);
 	run(3);
 	assert.ok(frames(room, 'knife').some(f => f[7] > 10));
 	assert.equal(h.livePulse, 1);
-	assert.ok(room.hits.some(hit => hit.src.cause === 'chase' && hit.e.id === 1));
-	assert.ok(!room.hits.some(hit => hit.e.id === 2), 'the chase fan also follows the arrows');
+	assert.ok(room.hits.every(hit => hit.src.cause !== 'chase' && hit.e.id === 1));
 }
-console.log('PASS native verbs and bounded copies, shards, glass, counter shots');
+console.log('PASS weapon-only combat and bounded copies, shards, glass, counter shots');
 
 {
 	const { room, h, run, e } = battle('ranger', { rain: 1, winding: 1, static: 1, furnace: 1, permafrost: 1 },
@@ -495,9 +489,9 @@ console.log('PASS native verbs and bounded copies, shards, glass, counter shots'
 	const { room, h, run } = oneCast('alchemist', {}, [[50, 0]]);
 	run(12);
 	assert.ok(room.hits.some(hit => hit.src.cause === 'pool'));
-	assert.ok(h.verb.labs.length > 0);
+	assert.ok(h.liveWater?.length > 0);
 	run(120);
-	assert.equal(h.verb.labs.length, 0);
+	assert.equal(h.liveWater?.length || 0, 0);
 }
 {
 	const { h, run, room } = oneCast('ranger', { trail: 1, rift: 1, cross: 1, poison: 1, glass: 1 });
@@ -622,7 +616,7 @@ console.log('PASS 8 × 64 first copy and repeat in combat or real room stats');
 	const reactions = room.hits.filter(hit => hit.src.cause === 'water');
 	assert.equal(reactions.length, 1, 'overlapping pools conduct once');
 	assert.equal(reactions[0].attacker, other);
-	assert.equal(h.verb.labs[0].element, 'shock');
+	assert.equal(h.verb, null);
 	assert.equal(h.liveMarks.get(e).charges.length, 0);
 	assert.equal(other.liveMarks.get(e).charges.length, 1);
 }
@@ -831,15 +825,15 @@ for (const build of [{ thread: 1 }, { barb: 1, back: 1 }]) {
 	assert.ok(tracks[2] > tracks[1] && tracks[1] > tracks[0], 'each homing copy turns harder after launch');
 }
 {
-	const { room, run } = oneCast('witch', { shards: 1, ricochet: 1 }, [[70, 0]]);
+	const { room, run } = oneCast('witch', { shards: 1, ricochet: 1 }, [[70, -12]]);
 	// One shard strikes two neighbours on the short straight reflected leg.
 	// An unmodified spark may turn towards the nearer one again, without
 	// dealing a second hit. Only the additional homing card skips both.
 	const angle = 0.02, ux = Math.cos(angle), uy = Math.sin(angle);
 	for (const [id, along, side] of [[2, 81, -7], [3, 80, 8]]) {
-		room.enemies.push({ id, x: 70 + along * ux - side * uy, y: along * uy + side * ux, r: 12, hp: 10000, maxHp: 10000 });
+		room.enemies.push({ id, x: 70 + along * ux - side * uy, y: -12 + along * uy + side * ux, r: 12, hp: 10000, maxHp: 10000 });
 	}
 	run(8);
-	const exit = frames(room, 'shard').find(f => f[3] === 146 && f[4] === 2);
-	assert.ok(exit && exit[6] < -7, 'native spark keeps its original reflected turn');
+	const exit = frames(room, 'shard').find(f => f[3] === 146 && f[4] === -10);
+	assert.ok(exit && exit[6] < -19, 'native spark keeps its original reflected turn');
 }
