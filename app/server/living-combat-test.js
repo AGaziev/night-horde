@@ -334,6 +334,17 @@ console.log('PASS idle gating, diagonal aim, assisted targeting and pending echo
 	run(18);
 	assert.equal(h.livePaths.length, 0);
 }
+for (const hero of ['ranger','witch']) {
+	const { room, h, run } = oneCast(hero, { crescent: 1 }, hero === 'witch' ? [[430, -12]] : [[342, 44]]);
+	assert.equal(room.hits.length, 0, 'a curved projectile cannot hit at launch');
+	const kind = geometry(hero).kind;
+	assert.equal(countFx(room, kind), hero==='ranger'?1:2);
+	const first=frames(room,kind)[0];
+	assert.ok(first[5]<40, 'only the first leg appears');
+	run(21);
+	assert.ok(room.hits.some(hit => hit.t > .25), hero+' completes the arc');
+	assert.ok(!h.livePaths.length);
+}
 for (const range of [0, 4]) {
 	const { room, h, run } = oneCast('smith', { range, tar: 1 }, [[24, 0], [115, 0], [-65, 0], [0, 100]]);
 	assert.deepEqual(room.hits.map(hit => hit.e.id), [1, 2], 'the slam covers close enemies in front');

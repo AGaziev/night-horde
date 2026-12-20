@@ -342,7 +342,7 @@ function flightSegment(p, start, end, dt, last) {
 	const { root } = p, { room, g } = root;
 	let row = p.segment;
 	if (p.batch !== room.fx) {
-		const flags = p.tip ? 1 : !p.counter && !p.bounced ? 4 : 0;
+		const flags = p.tip || p.born != null ? 1 : !p.counter && !p.bounced && !p.to ? 4 : 0;
 		p.born ??= Math.round((room.time - dt) * 1000);
 		p.batch = room.fx;
 		p.segment = row = fx(root, p.kind, start, end, g.width / 2, dt, 1, room.time - dt, flags | 8);
@@ -358,7 +358,38 @@ function flightSegment(p, start, end, dt, last) {
 	if (last) row[11] |= 2;
 }
 
+// A crescent has two connected legs. Keep the original endpoint and sweep
+// the outer half through enemies before turning back into the closing half.
+function bend(p, dt) {
+	const { root, curveFlight: leg } = p;
+	const from = p.tip || p.route.at(-1), to = leg.mid || leg.end;
+	p.angle = toward(from, to);
+	const step = 1080 * dt, last = distance2(from, to) <= step ** 2;
+	const end = last ? to : along(from, p.angle, step);
+	const through = p.through;
+	if (leg.mid) p.through = true;
+	p.final = !leg.mid && last && !p.jump && !p.ricochet;
+	const hit = sweep(p, from, end, 'line', root.g.width / 2);
+	p.through = through;
+	flightSegment(p, from, hit.end, dt, !leg.mid && (last || hit.stop));
+	if (!last && !hit.stop) {
+		p.tip = end;
+		return;
+	}
+	root.trace?.(p, p.route.at(-1), hit.end);
+	p.route.push(hit.end);
+	p.tip = p.batch = p.segment = null;
+	if (leg.mid) {
+		leg.mid = null;
+		return;
+	}
+	p.curveFlight = p.born = null;
+	p.at = root.room.time + .075;
+	completeLeg(p, hit, leg.edge);
+}
+
 function travel(p, dt) {
+	if (p.curveFlight) return bend(p, dt);
 	const { root } = p, { room, g, b } = root;
 	let start = p.tip || p.route.at(-1);
 	const outbound = !p.shard && !p.to && !p.reflected && !p.afterExit && !p.tangent && !p.bounced;
@@ -418,7 +449,8 @@ function travel(p, dt) {
 	// Steer travelling blades on successive server ticks. A leg gets a finite
 	// distance budget, so a moving target cannot prolong a volley forever.
 	let remaining = 0;
-	const flying = (p.kind === 'knife' || p.kind === 'spark') && !p.curve && !p.to && !exit;
+	const missile = p.kind === 'knife' || p.kind === 'spark';
+	const flying = missile && (!p.curve || p.curved) && !p.to && !exit;
 	if (flying || (b.homing && !p.to && !exit && !p.curve && p.kind !== 'arc' && !groundStrike(p.kind))) {
 		const budget = p.budget ?? length * (1 + 0.06 * (b.homing || 0));
 		length = Math.min(budget, (flying ? 1080 : 2340) * Math.max(dt, 1 / 120));
@@ -440,6 +472,10 @@ function travel(p, dt) {
 	if (!point && p.curve && !p.curved) {
 		p.curved = true;
 		a = along(along(start, p.angle, edge.length * 0.5), p.angle + Math.PI / 2, 0.32 * edge.length * p.curve);
+		if (missile) {
+			p.curveFlight = { mid: a, end, edge };
+			return bend(p, dt);
+		}
 		const through = p.through, final = p.final;
 		p.through = true;
 		p.final = false;
