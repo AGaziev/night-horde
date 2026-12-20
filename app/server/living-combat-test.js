@@ -943,3 +943,15 @@ try {
 		[[0,0,0,-168],[0,-168,0,-336],[0,-336,0,-504]], 'the cascade keeps its launch position and aim');
 }
 console.log('PASS six formations, eight native weapons, repeat strength, status effects and interactions');
+
+// A fixed stroke has no player aim. If its jump target dies while the
+// blade pauses, it must finish the short jump, never start a fresh cast.
+{
+	const {room, h, run} = oneCast('ranger',{cascade:1,jump:1,homing:1},[[170,0],[450,0]]);
+	for (let i=0;i<12 && !h.livePaths.some(p=>p.patternRange && p.to?.id);i++) run(1);
+	assert(h.livePaths.some(p=>p.patternRange && p.to?.id === 1));
+	room.enemies[0].dead = true;
+	run(55);
+	assert.equal(h.livePaths.length,0);
+	assert.ok(room.fx.filter(e=>e[0]==='living').every(e=>e.slice(3,9).every(Number.isFinite)));
+}

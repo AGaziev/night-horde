@@ -440,7 +440,9 @@ function travel(p, dt) {
 	if (outbound && b.vise && p.target) p.angle = toward(start, p.target);
 	const guided = !fixed && (b.homing || g.kind === 'spark');
 	if (guided && p.to && !p.counter && !available(room, p.to)) {
-		p.to = nearest(room, start, 230, p.visited) || nearest(room, start, 230);
+		// No live neighbour left: coast to the old endpoint. Clearing
+		// p.to would turn the unfinished jump into a new full-range shot.
+		p.to = nearest(room, start, 230, p.visited) || nearest(room, start, 230) || pos(p.to);
 		if (p.to === p.exclude) p.exclude = null;
 	}
 	const target = p.to ?? p.target;
