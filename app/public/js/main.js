@@ -648,6 +648,11 @@ net.on('late', (msg) => {
 	state.lobby = null;
 	state.urlRoom = '';
 	game.offer = null;
+	// Catch-up choices arrive before Game.begin can clear the previous role.
+	if (msg.ruleset === 'living') {
+		game.ruleset = 'living';
+		game.directorPid = null;
+	}
 	live.begin(msg);
 	ui.show('late');
 	ui.renderLate(msg);

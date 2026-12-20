@@ -283,3 +283,51 @@ test('living history renders each finding with its icon and keeps horde results 
 	assert.equal(fork.children[0].className, 'live-icon');
 	assert.notEqual(fork.children[0].style.backgroundPosition,back.children[0].style.backgroundPosition);
 });
+
+test('former director can use all four draft actions on a living late join without a page reload', () => {
+	const handlers = {}, out = [];
+	const net = { on: (key, fn) => { handlers[key] = fn; }, send: msg => out.push(msg) };
+	const game = new Game(net);
+	game.me = 2;
+	game.begin({ ruleset: 'horde', directorPid: 2, players: [] });
+	assert.ok(game.isDirector());
+	const ui = {
+		show(screen) { this.screen = screen; }, renderLate() {}, holdOffer() {}, showOffer() {},
+		hideOffer() {}, focusScreen() {}, setLatePicks(n) { this.left = n; },
+	};
+	const ctx = {
+		net, game, ui, state: {}, stopGame: () => game.stop(), hordeUI: { stop() {} },
+		lobbyInvites: { update() {} }, input: { setEnabled() {} }, live: { begin() {} }, sound: { setMode() {} },
+	};
+	const main = browserSource('main.js');
+	for (const event of ['late', 'lvl']) {
+		const handler = main.match(new RegExp("net.on\\('" + event + "', \\(msg\\) => \\{[\\s\\S]*?\\n\\}\\);"))[0];
+		new Function(...Object.keys(ctx), handler)(...Object.values(ctx));
+	}
+	const queue = [];
+	const room = new Room('LATE', (pid, msg) => { if (pid === game.me) queue.push(msg); });
+	room.setRuleset('living');
+	room.addPlayer(1, 'Hero', 'knight');
+	assert.ok(room.start());
+	room.heroes.get(1).level = 8;
+	room.lateJoin = true;
+	assert.equal(room.beginLateJoin(2, 'Guest', 'ranger'), null);
+	const deliver = () => { for (const msg of queue.splice(0)) handlers[msg.t]?.(msg); };
+	deliver();
+	assert.equal(ui.left, 5);
+	assert.equal(game.isDirector(), false);
+	assert.equal(game.ruleset, 'living');
+	assert.equal(game.directorPid, null);
+	for (const action of ['reroll', 'ban', 'skip', 'pick', 'pick', 'pick', 'pick']) {
+		const epoch = game.offer.offerEpoch;
+		const i = action === 'ban' ? game.offer.choices.findIndex(c => c.ban) : 0;
+		assert.ok(game[action](i), action);
+		const msg = out.shift();
+		assert.equal(msg.t, action);
+		assert.equal(msg.offerEpoch, epoch);
+		room.handle(game.me, msg);
+		deliver();
+	}
+	assert.equal(room.lateDrafts.size, 0);
+	assert.equal(room.heroes.get(game.me).level, 6);
+});
