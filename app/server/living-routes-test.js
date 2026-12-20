@@ -105,4 +105,18 @@ for(const id of Object.keys(ROUTES)) {
 		assert.equal(a.offer[2].group,'rule');
 	}
 }
+{
+	const {room,team,tick}=setup();
+	team[0].x=99999;
+	team[0].y=0;
+	room.routes.bag=['wisp'];
+	const random=Math.random;
+	try {
+		Math.random=()=>1-Math.acos(-.08)/(2*Math.PI);
+		for(let i=0;i<320;i++) {
+			const p=tick(30+i/10).points[0];
+			assert(Math.max(Math.abs(p.x),Math.abs(p.y))<1e5,'wisp stays inside the world');
+		}
+	} finally { Math.random=random; }
+}
 console.log('PASS three distant timed Living objectives, team rewards, expiry and isolation');

@@ -3,6 +3,7 @@ import { RUN_SECONDS, xpForNext } from '../public/shared/content.js';
 import { segmentDistance2 } from '../public/shared/mobility.js';
 
 const windows = [30,225,555];
+const wispSpeed = 55, sway = 115;
 const away = (p,q,min) => (p.x-q.x)**2+(p.y-q.y)**2 >= min*min;
 const offset = (p,a,d) => ({x:Math.round(p.x+Math.cos(a)*d),y:Math.round(p.y+Math.sin(a)*d)});
 
@@ -26,9 +27,10 @@ function place(id,heroes) {
 		const inside=p=>Math.max(Math.abs(p.x),Math.abs(p.y))<99900;
 		if(!path.every(inside)) continue;
 		if(id==='wisp') {
-			const end=offset(first,a,1760);
-			if(Math.max(Math.abs(end.x),Math.abs(end.y))>99800) continue;
-			if(heroes.some(h=>segmentDistance2(h.x,h.y,first.x,first.y,end.x,end.y)<1000**2)) continue;
+			// Reserve the full lateral sweep plus rounding at both ends.
+			const end=offset(first,a,wispSpeed*ROUTES.wisp.duration);
+			if([first,end].some(p=>Math.max(Math.abs(p.x),Math.abs(p.y))+sway+2>=100000)) continue;
+			if(heroes.some(h=>segmentDistance2(h.x,h.y,first.x,first.y,end.x,end.y)<(1000+sway+2)**2)) continue;
 		}
 		if(!path.every(p=>heroes.every(h=>away(p,h,1000)))) continue;
 		return {path,a};
@@ -77,7 +79,7 @@ export function tickRoute(room,alive) {
 	if(id==='wisp') {
 		const t=now-active.at;
 		active.origin ??= path[0];
-		path[0]=offset(offset(active.origin,a,55*t),a+Math.PI/2,115*Math.sin(t*.68));
+		path[0]=offset(offset(active.origin,a,wispSpeed*t),a+Math.PI/2,sway*Math.sin(t*.68));
 	}
 	for(let i=id==='seals'?path.length-1:0; i>=0; i--) {
 		const p=path[i];
