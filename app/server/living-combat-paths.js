@@ -67,6 +67,10 @@ function strike(p, e) {
 		contact({ root, limited: true, kind: 'mirror', power: p.power * b.mirror * 0.25 }, e);
 	}
 	if (first && !p.shard) root.first?.(p, e);
+	if (!p.shard && b.reap && !root.reaped && e.hp < e.maxHp / 2) {
+		root.reaped = true;
+		root.reap?.(e);
+	}
 	p.index++;
 	p.power = initial;
 }
@@ -128,10 +132,25 @@ export function cast(root, a, scale = 1, primary = true, delay = 0) {
 	const { room, h, g, b } = root, start = pos(a);
 	const target = b.vise ? root.focus : nearest(room, a, g.range);
 	const dir = target ? toward(a, target) : Math.atan2(h.mvy, h.mvx);
-	const group = { size: g.count };
+	const curves = Math.max(1, b.crescent || 0), group = { size: g.count * curves };
+	const side = Math.sign(h.mvx * Math.sin(dir) - h.mvy * Math.cos(dir)) || 1;
 	for (let i = 0; i < g.count; i++) {
 		const angle = dir + (b.vise ? 0 : fanAngle(i, g.count));
-		forward(root, start, angle, g.damage * scale, primary, delay, group, { target });
+		for (let k = 0; k < curves; k++) {
+			const curve = b.crescent ? side * (k % 2 ? -1 : 1) * (1 + 0.1 * k) : 0;
+			forward(root, start, angle, g.damage * scale, primary, delay, group, { target, curve, original: delay === 0 && scale !== 0 });
+		}
+	}
+}
+
+export function fan(path, e, n) {
+	const { root } = path, start = pos(e);
+	for (let i = 0; i < n; i++) {
+		const angle = (path.angle || 0) + (i - (n - 1) / 2) * 0.54;
+		forward(root, start, angle, path.power * 0.25, false, 0, { size: n }, {
+			kind: 'shard', shard: true, orbit: 0, through: true, jump: path.jump || 0,
+			ricochet: path.ricochet || 0, back: path.returning ? 0 : path.back || 0,
+		});
 	}
 }
 
@@ -168,6 +187,13 @@ function finish(p) {
 	const { root, group } = p, { room, g, b } = root;
 	const end = p.route.at(-1);
 	endPass(p, end);
+	if (b.counter && !p.shard && !p.counter && p.original) {
+		const count = b.counter + (b.echo || 0);
+		for (let i = 0; i < count; i++) {
+			forward(root, end, toward(end, p.start), p.power * (i < b.counter ? 0.32 : 0.50),
+				false, g.delay * (i + 1), { size: group.size }, { counter: true, to: anchor(root) });
+		}
+	}
 	if (b.thread && !p.shard) {
 		const from = group.previous && distance2(group.previous, end) > 1 ? group.previous : p.start;
 		const life = Math.max(g.hold, 0.55 + b.thread * 0.4);
@@ -245,10 +271,24 @@ function travel(p) {
 	const edge = boundary(room, start, p.angle, length);
 	const end = along(start, p.angle, edge.length);
 	p.final = !p.ricochet && !p.jump;
-	const hit = sweep(p, start, end, shape, g.width / 2);
+	let a = start;
+	if (p.curve && !p.curved) {
+		p.curved = true;
+		a = along(along(start, p.angle, edge.length * 0.5), p.angle + Math.PI / 2, 0.32 * edge.length * p.curve);
+		const through = p.through, final = p.final;
+		p.through = true;
+		p.final = false;
+		sweep(p, start, a, 'line', g.width / 2);
+		p.final = final;
+		p.through = through;
+		p.route.push(a);
+		fx(root, p.kind, start, a, g.width / 2);
+		root.trace?.(p, start, a);
+	}
+	const hit = sweep(p, a, end, shape, g.width / 2);
 	p.route.push(hit.end);
-	fx(root, p.kind, start, hit.end, g.width / 2, 0.26);
-	root.trace?.(p, start, hit.end);
+	fx(root, p.kind, a, hit.end, g.width / 2, 0.26);
+	root.trace?.(p, a, hit.end);
 	p.at = room.time + 0.075;
 	p.seen.clear();
 	if (p.ricochet) {

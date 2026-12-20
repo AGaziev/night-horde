@@ -232,3 +232,50 @@ for (const order of permutations(['barb', 'fork', 'back'])) {
 	assert.deepEqual(first, [1, 2, 1], 'spend pierce, bounce, come back through the first enemy');
 }
 console.log('PASS six pick orders, early release, witch anchor, jump chain and mirror budget');
+
+{
+	const { room, h, run } = battle('knight', { echo: 1 }, Array.from({ length: 12 }, () => [70, 0]));
+	h.movedT = -1;
+	run(12);
+	assert.equal(h.verb.stats.gates, 1, 'additional arc does not charge itself');
+	assert.equal(h.verb.firm, 0);
+	assert.equal(room.hits.filter(hit => hit.src.cause === 'gate').length, 12);
+}
+{
+	const { room, h, e } = oneCast('stormcaller', { static: 1 });
+	assert.equal(h.verb.net.size, 1);
+	livingDash(room, h);
+	assert.equal(h.verb.net.size, 0);
+	assert.equal(room.hits.filter(hit => hit.src.cause === 'net').length, 1);
+	assert.equal(h.liveMarks.get(e).charges.length, 2, 'dash uses net only and leaves its own direct charge');
+}
+{
+	const { room, h, run } = battle('witch', { ambush: 1, echo: 1 });
+	h.movedT = -2;
+	run(14);
+	assert.equal(countFx(room, 'spark'), 6, 'two origins, one ambush and one echo from each');
+}
+{
+	const { room, run } = oneCast('ranger', { echo: 1, counter: 1, fork: 1, back: 1 });
+	run(20);
+	assert.equal(countFx(room, 'line'), 9);
+	assert.equal(countFx(room, 'return'), 18);
+}
+{
+	const { room, h, run } = oneCast('ranger', { glass: 1, repeat: 1, tar: 1, shards: 1, crit: 10, detonator: 1 });
+	run(90);
+	assert.ok(frames(room, 'shard').length >= 4, 'first contact, shards and glass on tar');
+	assert.equal(h.livePaths.length, 0);
+	assert.ok(room.hits.length < 50, 'shards cannot re-seed the same fan');
+}
+{
+	const { room, h, run } = battle('ranger', { risk: 1, rush: 1, pulse: 1, echo: 1 }, [[-70, 0]]);
+	h.verb.gauge = 100;
+	h.dash = { x: 1, y: 0 };
+	livingDash(room, h);
+	run(3);
+	assert.ok(frames(room, 'line').some(f => f[7] > 10));
+	assert.equal(h.livePulse, 1);
+	assert.ok(room.hits.some(hit => hit.src.cause === 'chase'));
+}
+console.log('PASS native verbs and bounded copies, shards, glass, counter shots');
