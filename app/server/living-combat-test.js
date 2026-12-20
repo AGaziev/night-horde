@@ -530,3 +530,14 @@ import { bindZones } from './living-effects-zones.js';
 	root.trace({ ...second, lineId: 0, crossed: null }, { x: 0, y: 0 }, { x: 120, y: 0 });
 	assert.equal(room.hits.length, 1, 'expired traces cannot intersect');
 }
+
+{
+	const { room, h, run } = battle('ranger', { counter: 1, ambush: 1, echo: 1 });
+	h.movedT = -5;
+	run(1);
+	h.livingCd = Infinity;
+	run(19);
+	assert.equal(countFx(room, 'line'), 4, 'ambush cannot spawn a second counter or echo');
+	assert.equal(room.hits.length, 4, 'counter contacts the target at its origin');
+	assert.equal(frames(room, 'line').filter(f => f[3] === 70 && f[5] === 0).reduce((n, f) => n + f[9], 0), 2);
+}

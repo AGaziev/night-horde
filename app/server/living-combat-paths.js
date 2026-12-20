@@ -97,9 +97,15 @@ function sweep(p, a, b, shape, r) {
 	}
 	hits.sort((x, y) => x.dot - y.dot);
 	let stop;
-	if (!p.through && hits.length > p.pierce) {
-		stop = hits[p.pierce];
-		hits.length = p.pierce + 1;
+	// A counter leaves the victim it starts inside. This contact still deals
+	// damage, but it cannot immediately terminate the newly launched path.
+	let originHits = 0;
+	if (p.counter && !p.returning && p.route.length === 1) {
+		while (originHits < hits.length && distance2(a, hits[originHits].e) <= (r + hits[originHits].e.r) ** 2) originHits++;
+	}
+	if (!p.through && hits.length > p.pierce + originHits) {
+		stop = hits[p.pierce + originHits];
+		hits.length = p.pierce + originHits + 1;
 		const d = Math.max(0, Math.min(len, stop.dot));
 		b = { x: a.x + ux * d, y: a.y + uy * d };
 	}
@@ -110,7 +116,7 @@ function sweep(p, a, b, shape, r) {
 		p.last = e;
 		strike(p, e);
 	}
-	if (!p.through) p.pierce = Math.max(0, p.pierce - hits.length);
+	if (!p.through) p.pierce = Math.max(0, p.pierce - hits.length + originHits);
 	p.exclude = null;
 	return { end: b, stop: stop?.e };
 }
@@ -128,7 +134,7 @@ function forward(root, start, angle, power, primary, delay, group, extras = {}) 
 	return p;
 }
 
-export function cast(root, a, scale = 1, primary = true, delay = 0) {
+export function cast(root, a, scale = 1, primary = true, delay = 0, original = false) {
 	const { room, h, g, b } = root, start = pos(a);
 	const target = b.vise ? root.focus : nearest(room, a, g.range);
 	const dir = target ? toward(a, target) : Math.atan2(h.mvy, h.mvx);
@@ -138,7 +144,7 @@ export function cast(root, a, scale = 1, primary = true, delay = 0) {
 		const angle = dir + (b.vise ? 0 : fanAngle(i, g.count));
 		for (let k = 0; k < curves; k++) {
 			const curve = b.crescent ? side * (k % 2 ? -1 : 1) * (1 + 0.1 * k) : 0;
-			forward(root, start, angle, g.damage * scale, primary, delay, group, { target, curve, original: delay === 0 && scale !== 0 });
+			forward(root, start, angle, g.damage * scale, primary, delay, group, { target, curve, original });
 		}
 	}
 }
@@ -344,7 +350,7 @@ export function recall(h) {
 		else if (p.orbit && p.exit) {
 			p.orbit = 0;
 			p.angle += Math.PI / 2;
-		p.tangent = true;
+			p.tangent = true;
 			p.route.push(p.exit);
 			p.seen.clear();
 		}

@@ -46,7 +46,7 @@ function attack(room, h, primary = true) {
 
 function launch(root, origin, scale, primary, ambush) {
 	const { b, g } = root;
-	cast(root, origin, scale, primary);
+	cast(root, origin, scale, primary, 0, true);
 	if (ambush) cast(root, origin, scale * 0.35 * b.ambush, false);
 	if (b.vise && g.count === 1) cast(root, origin, scale * 0.45, false, 0.08);
 	if (!b.counter) for (let i = 1; i <= b.echo; i++) cast(root, origin, scale * 0.50, false, i * g.delay);
