@@ -35,7 +35,12 @@ body:not(.live-mode) .live-only,
 .live-rarity { color:var(--rim); font-size:11px; text-transform:uppercase; font-weight:700; letter-spacing:1px }
 .live-name { display:flex; gap:8px; align-items:center; justify-content:center; font-size:17px; line-height:1.1; margin:4px 0 }
 .live-desc { font-size:13px; line-height:1.28; text-wrap:pretty; font-weight:450 }
-.live-card .live-preview { height:41px; width:158px }
+.live-card .live-preview { height:39px; width:158px }
+.live-card .live-value { color:var(--rim); font-size:13px; font-weight:700; line-height:1.2; text-wrap:balance; margin-top:auto; padding-top:5px }
+.live-row .live-value { color:#aff0dd; font-size:13px; margin-top:4px; opacity:1 }
+.live-guide { text-align:left; font-size:14px; line-height:1.4; padding:12px 14px; margin:14px 0; background:#0b111c; border-left:3px solid #70dbc5 }
+.live-guide b { color:#aff0dd }
+.live-guide p { margin:5px 0 0 }
 .live-icon { display:inline-block; width:16px; height:16px; image-rendering:pixelated; vertical-align:middle; flex:none }
 .live-name .live-icon { width:32px; height:32px }
 .live-mode #levelup .card-ban { min-height:22px; padding:3px }

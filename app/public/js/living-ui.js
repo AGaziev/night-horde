@@ -3,6 +3,7 @@ import { CARDS, RARITIES, LIVING } from '/shared/living.js';
 import { HEROES, WEAPONS } from '/shared/content.js';
 import { ICON_ATLAS_FILE, iconCell } from '/shared/icon-atlas.js';
 import { geometry } from '/shared/living-geometry.js';
+import { cardText, volleyText, fmt } from '/shared/living-text.js';
 import { previewAttack } from './living-preview.js';
 import { sprites, blit } from './sprites.js';
 
@@ -14,46 +15,6 @@ function el(tag, cls, text) {
 	return n;
 }
 const groups = {stat:'Характеристики', effect:'Эффекты', form:'Форма атаки', rule:'Правила'};
-const nfmt = n => String(+n.toFixed(2)).replace('.',',');
-const compare = (a,b,unit='') => nfmt(a)+' → '+nfmt(b)+unit;
-function detail(c,hero,b) {
-	const n=b[c.id] || 0;
-	const g=geometry(hero,b), next=geometry(hero,{...b,[c.id]:n+1});
-	const delta = (base,per,suffix='') => compare(base+per*n,base+per*(n+1),suffix);
-	const stat = {
-		power:'Урон '+compare(g.damage,next.damage), rate:compare(g.rate,next.rate)+' атак/с',
-		width:'Ширина '+compare(g.width,next.width), range:'Дальность '+compare(g.range,next.range),
-		crit:'Шанс крита '+delta(5,10,'%'),ferocity:'Крит ×'+delta(2,.3),
-		close:'Вблизи +'+delta(0,20,'%'),aim:'По сильнейшему +'+delta(0,15,'%'),
-		finish:'Добивание до +'+delta(0,30,'%'),vitality:'Здоровье '+delta(HEROES[hero].hp,15),
-		armor:'Делитель урона '+delta(1,.12),regen:'Лечение '+delta(0,.5,' ед/с'),
-		speed:'Скорость +'+delta(0,7,'%'),recovery:'Заряд рывка +'+delta(0,12,'%'),
-		magnet:'Притяжение +'+delta(0,25,'%'),luck:'Вес эпических '+compare(1+1.5*n/(n+5),1+1.5*(n+1)/(n+6)),
-		fork:next.count+' вперёд'+(next.returns ? ' · '+next.returns+' назад' : ''),
-		back:next.count+' вперёд · '+next.returns+' назад',barb:'Закрепление на '+nfmt(next.hold)+' с',
-	};
-	if (c.group==='stat') return stat[c.id];
-	// Keep the panel below the player on 720p. Full rules stay in the book and tooltip.
-	if (c.group==='form') {
-		if (c.id==='fork') return stat.fork+' · Возврат делится ещё раз';
-		if (c.id==='back') return stat.back+' · Двигайтесь, чтобы вести удар за собой';
-		if (c.id==='barb') return stat.barb+' · Рывок отзывает закреплённый удар';
-		if (n) return c.repeat;
-		const brief = {
-			orbit:'Перед выпуском оружие делает оборот, задевая врагов вокруг героя',
-			ricochet:'Удар отскакивает от врага, края арены или предела дальности. Угол зависит от позиции героя',
-			mirror:'Гасит снаряд и бьёт по стрелку. Без снаряда бьёт первую цель с другой стороны',
-			thread:'Режущая нить соединяет концы удара. Один конец тянется за героем',
-		};
-		return brief[c.id] ?? c.desc;
-	}
-	const special = c.id==='galvanism' && b.poison ? 'Критический тик яда даёт заряд' :
-		c.id==='furnace' && b.rain ? 'Огонь в луже поднимает обжигающий пар' :
-		c.id==='winding' && b.static ? 'Сразу два заряда за контакт' :
-		c.id==='bloodshield' && b.leech ? 'Излишек лечения Пиявки питает взрыв щита' : '';
-	return [stat[c.id] ?? special, n ? c.repeat : c.desc].filter(Boolean).join(' · ');
-}
-
 const atlas = new Image();
 atlas.src = ICON_ATLAS_FILE;
 function tile(ctx,hero,x,y,d) {
@@ -211,6 +172,11 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 	function list(box, all) {
 		const b=build();
 		box.replaceChildren();
+		const rules=el('div','live-guide');
+		rules.append(el('b','',weapon()+' · '+volleyText(hero,b)),
+			el('p','','Первое попадание по каждому врагу наносит полный урон. Повторные удары одного залпа по той же цели слабеют, особенно по боссам.'),
+			el('p','','Урон эффектов указан в долях вызвавшего их удара. Следы одного залпа на одном месте бьют раз в 0,32 с.'));
+		box.append(rules);
 		for (const [group,name] of Object.entries(groups)) {
 			const choices=Object.values(CARDS).filter(c=>c.group===group && (all || b[c.id]));
 			if (!choices.length) continue;
@@ -221,9 +187,12 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 				const title=el('b','',c.name+count);
 				title.prepend(icon(c.id));
 				title.append(el('small','',RARITIES[c.rar]));
-				const text=el('span','',c.desc);
-				if(c.extra) text.append(el('small','',c.extra));
-				if(c.group==='stat'||c.repeat) text.append(el('small','',c.repeat?'Повтор · '+c.repeat:detail(c,hero,b)));
+				const {action,value}=cardText(c,hero,b,b[c.id]||1);
+				const text=el('span','',action);
+				text.append(el('small','live-value',value));
+				if(c.id==='risk') text.append(el('small','','С полным здоровьем пройдите рывком сквозь врага или выстрел. Бонус действует 1,2 с.'));
+				if(c.id==='leech') text.append(el('small','','Максимум щита · '+(8+4*(b.bloodshield||0))));
+				if(c.id==='galvanism') text.append(el('small','','Сила заряда зависит от урона, который вызвал крит.'));
 				row.append(title,text);
 				box.append(row);
 			}
@@ -238,18 +207,16 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 
 	function renderStatus() {
 		const b=build(), g=geometry(hero,b);
-		const recent=Object.keys(b);
 		const button=$('live-build');
-		button.replaceChildren(icon(HEROES[hero].weapon,true),el('b','',weapon()+' · '+nfmt(g.damage)));
-		button.title='Базовый урон до поправок за размер отряда и свойства цели. Открыть книгу находок';
-		for (const id of recent.slice(-4)) {
-			const sign=icon(id);
-			sign.title=CARDS[id].name+' ×'+b[id];
-			button.append(sign);
-			if(b[id]>1) button.append(el('span','',b[id]));
-		}
+		button.replaceChildren(icon(HEROES[hero].weapon,true),el('b','',weapon()+' · '+fmt(g.damage)+' урона'));
+		button.title=volleyText(hero,b)+' · '+fmt(g.rate)+' атак/с. Открыть книгу находок';
 		button.append(el('span','live-total','Книга · '+Object.values(b).reduce((a,v)=>a+v,0)));
 		$('live-odds').textContent='Следующий босс · '+(game.living?.odds ?? 15)+'% на легендарную';
+	}
+	function tooltip(c) {
+		const b=build();
+		const {action,value}=cardText(c,hero,b,(b[c.id]||0)+1);
+		return action+' '+value;
 	}
 	function update(snap) {
 		const m=game.living;
@@ -263,7 +230,7 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 		if (m.cargo && left) {
 			const text='Караван · '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
 			const row=el('div','live-cargo',text+' · '+CARDS[m.cargo].name);
-			row.title=CARDS[m.cargo].desc;
+			row.title=tooltip(CARDS[m.cargo]);
 			rewards.append(row);
 		}
 		if (m.trophies) {
@@ -275,7 +242,7 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 				btn.type='button';
 				btn.dataset.mark=i;
 				btn.setAttribute('aria-pressed',String(m.mark===i));
-				btn.title=c.desc;
+				btn.title=tooltip(c);
 				btn.prepend(icon(id));
 				btn.onclick=()=>net.send({t:'trophy',i});
 				rewards.append(btn);
@@ -340,20 +307,25 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 			update(game.latest());
 		},
 		update,
-		subtitle:()=>HEROES[hero].name+' · '+weapon()+' · '+Object.keys(build()).length+' разных находок',
+		subtitle:()=>weapon()+' · '+volleyText(hero,build()),
 		source:s=>({boss:'Сундук босса',gold:'Сундук босса',elite:'Сундук элиты',opener:'Сундук элиты',altar:'Алтарь',curse:'Проклятый сундук'})[s] ?? 'Выберите находку',
 		card(c,i) {
 			const card=el('button','card live-card live-tier-'+(c.rar ?? 0));
 			card.type='button';
 			card.dataset.id=c.id;
-			const copy=c.level>1?' ×'+c.level:'';
+			const copy=!c.target && c.level>1?' ×'+c.level:'';
 			const rarity=RARITIES[c.rar] ?? (c.target ? 'Кузница' : 'Помощь');
 			card.append(el('span','card-key',i+1),el('span','live-rarity',rarity),
 				el('b','live-name',c.name+copy));
 			card.querySelector('b').prepend(icon(c.target ?? c.id));
 			if (c.group==='form') card.append(preview(hero,{...build(),[c.id]:c.level}));
-			card.append(el('span','live-desc',detail(c,hero,build())));
-			card.title=[c.desc,c.extra,c.repeat].filter(Boolean).join(' · ');
+			const item=CARDS[c.target ?? c.id];
+			if (item) {
+				const {action,value}=cardText(item,hero,build(),c.level);
+				const text=c.target ? c.desc+'. '+action : action;
+				card.append(el('span','live-desc',text),el('span','live-value',value));
+				card.title=text+' '+value;
+			} else card.append(el('span','live-desc',c.desc));
 			return card;
 		},
 		result(msg) {
