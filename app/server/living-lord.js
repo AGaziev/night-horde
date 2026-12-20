@@ -1,6 +1,6 @@
 // The Horde 2.0 Lord uses the same telegraphs, countdowns and reconnect stream
 // as the waltz. Build the visible shapes first. Hit tests use those exact rows.
-import { PLAYER_RADIUS } from '../public/shared/content.js';
+import { FINALE, PLAYER_RADIUS } from '../public/shared/content.js';
 import { circleOverlapsArc, circleOverlapsRect } from '../public/shared/combat-geometry.js';
 
 const { round, cos, sin, PI } = Math;
@@ -96,11 +96,16 @@ const rotation = Object.keys(attacks);
 // starts, so a phase change or Last Waltz cannot burn unseen attacks.
 export function livingCombo(fin, beats) {
 	if (beats[0][0] === 'midnight') return beats;
-	fin.livingIndex ??= Math.floor(Math.random() * rotation.length);
+	fin.livingOffset ??= Math.floor(Math.random() * rotation.length);
+	fin.livingIndex ??= fin.livingOffset;
 	const count = fin.phase === 1 ? 2 : 1;
 	const extra = Array.from({ length: count }, (_, i) => [rotation[(fin.livingIndex + i) % rotation.length]]);
 	const opener = ['guards', 'chain', 'mark'].includes(beats[0][0]) ? 1 : 0;
-	return [...beats.slice(0, opener), ...extra, ...beats.slice(opener)];
+	// Only a few endings fit per phase. Rotate the single-beat closers and
+	// rage combos across runs. Keep phase two's guards / chain sequence.
+	const list = FINALE.waltz.combos[fin.phase - 1];
+	const ending = fin.phase === 2 ? beats.slice(opener) : list[(fin.lord.atkI + fin.livingOffset) % list.length];
+	return [...beats.slice(0, opener), ...extra, ...ending];
 }
 
 export function livingStrikeTime(kind) {

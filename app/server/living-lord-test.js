@@ -123,3 +123,33 @@ console.log('PASS visible warnings, reconnect countdowns, hits and walkable exit
 	assert.equal(h.hp, h.maxHp, 'no delayed damage from a cancelled phase');
 	assert.equal(lord.bs, 0);
 }
+
+// Adding extra beats leaves fewer combos per phase. Vary their endings so
+// old late attacks (notably the three charges) are still played in real duels.
+{
+	const played = new Set();
+	for (let opener = 0; opener < 10; opener++) {
+		const { room, heroes: [h] } = duel();
+		room.fin.livingOffset = opener;
+		h.iframes = 90;
+		for (let i = 0; i < 75 * TICK_HZ && room.state === 'play'; ++i) room.tick(dt);
+		for (const kind of Object.keys(room.runLog.fin.atk)) played.add(kind);
+	}
+	for (const kind of ['bow','fan','whirl','steps','trap','pincer','ebb','flood','midnight']) {
+		assert.ok(played.has(kind), `missing old attack: ${kind}`);
+	}
+}
+
+// Same warning with the target pressed against the solo wall. Try inward
+// and tangential exits within walking distance after a 300 ms reaction.
+for (const kind of Object.keys(patterns)) {
+	const { room, lord, heroes: [h] } = duel();
+	lord.x = 246;
+	h.x = 426;
+	room.startCombo(lord, [[kind]]);
+	assert.ok(room.fin.hits.some(hit => hit.test(h)), kind);
+	const exits = [{ x: 365, y: 0 }, { x: 361, y: -65 }, { x: 410, y: -100 }, { x: 415, y: -75 }];
+	assert.ok(exits.some(p => Math.hypot(p.x, p.y) <= 426 && Math.hypot(p.x - h.x, p.y) <= 135 * .85 * .9
+		&& room.fin.hits.every(hit => !hit.test(p))), `no walking exit at wall: ${kind}`);
+}
+console.log('PASS legacy attack availability and wall exits for the slowest hero');
