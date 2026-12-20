@@ -7,8 +7,8 @@ const weapons = {
 	herald: ['beam', 'magic', 16, 1.7, 46, 420],
 	smith: ['hammer', 'phys', 17, 1.2, 160, 90],
 	stormcaller: ['thunder', 'shock', 36, 1.05, 70, 390],
-	alchemist: ['flask', 'poison', 21, 1, 110, 340],
-	spearmaiden: ['line', 'phys', 31, 0.88, 34, 340],
+	alchemist: ['flask', 'poison', 21, 1, 118, 340],
+	spearmaiden: ['line', 'phys', 31, 0.96, 34, 340],
 };
 
 export const returnCount = (fork = 0, back = 0) => (1 + 2 * fork) * (1 + fork) * back;
