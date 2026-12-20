@@ -94,7 +94,6 @@ export function cardText(c,hero,b,n) {
 		time:'Атаки +'+8*n+'% · эффекты ×'+fmt(next.clock),
 	};
 	let action=c.desc;
-	if(id==='back' && hero==='witch') action='Искры летят обратно к двойнику и снова ранят врагов на пути.';
 	if(id==='crescent' && ['hammer','thunder','flask'].includes(g.kind)) action='Каждая дуга расширяет удар вбок. Центр остаётся на цели.';
 	if(id==='barb' && b.back) action='Бьёт по месту перед возвратом. Рывок сразу отзывает оружие.';
 	if(id==='fork' && b.vise) action='Тиски направят два новых удара в ближайшую цель в секторе.';
@@ -115,8 +114,7 @@ export function interactions(hero,b) {
 	const g=geometry(hero,b), notes=[];
 	const arcs=b.crescent || 1;
 	if (b.fork && b.back) {
-		const dest=hero==='witch'?'к двойнику':'к вам';
-		notes.push('Развилка и Веретено. '+(hero==='witch'?'На искру':hero==='ranger'?'На нож':'За залп')+' '+g.count*arcs+' вперёд и '+g.returns*arcs+' обратно '+dest+'.');
+		notes.push('Развилка и Веретено. '+(hero==='witch'?'На искру':hero==='ranger'?'На нож':'За залп')+' '+g.count*arcs+' вперёд и '+g.returns*arcs+' обратно к вам.');
 	}
 	if (b.vise && b.fork) notes.push('Тиски сводят веер в ближайшего врага в секторе. Второй удар по боссу сохраняет '+fmt(100*(2+b.vise)/(3+b.vise))+'% силы вместо 66,67%.');
 	if (b.barb && b.back) notes.push('Зазубрина удерживает удар на месте '+fmt(g.hold)+' с. Рывок возвращает его раньше.');

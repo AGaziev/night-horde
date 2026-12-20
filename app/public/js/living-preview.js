@@ -4,14 +4,14 @@ import { geometry, fanAngle, bounce } from '../shared/living-geometry.js';
 // orbits and holds, separating successive contacts so the path reads at 158×41.
 export function previewAttack(hero, build) {
 	const g = geometry(hero, build);
-	const origin = {x:26,y:27}, twin = {x:50,y:15};
+	const origin = {x:26,y:27};
 	const targets = [{x:111,y:27}, {x:146,y:16}, {x:178,y:34}];
 	const events = [];
 	const radius = Math.min(15, 5 * g.width / g.baseWidth);
 	const bundled = build.vise ? g.count : 1;
 	const reach = Math.min(174, 151 * g.range / geometry(hero).range);
 	const stop = hero === 'ranger' || hero === 'witch';
-	const anchor = hero === 'witch' ? twin : origin;
+	const anchor = origin;
 	let duration = 1.05, mirrored = false;
 	function add(kind, a, b, at, life, r = radius, copies = 1) {
 		events.push({ev:['living',0,kind,a.x,a.y,b.x,b.y,r],at,life,copies});
@@ -126,12 +126,12 @@ export function previewAttack(hero, build) {
 			finish(points,group,at);
 		}
 	}
-	for (const source of hero==='witch' ? [origin,twin] : [origin]) {
+	for (const source of hero==='witch' ? [{x:origin.x,y:origin.y-5},{x:origin.x,y:origin.y+5}] : [origin]) {
 		for(let shot=0;shot<g.burst;shot++) cast(source,shot*.09/g.clock);
 		if(hero==='knight') cast(source,1/g.rate,'thrust');
 		if (build.vise && g.count===1) for(let j=0;j<g.burst;j++) cast(source,.08+j*.09/g.clock);
 		if (!build.counter) for(let i=1;i<=Math.min(build.echo || 0,4);i++)
 			for(let j=0;j<g.burst;j++) cast(source,i*g.delay+j*.09/g.clock);
 	}
-	return {origin, twin:hero==='witch' ? twin : null, targets, events, duration};
+	return {origin, targets, events, duration};
 }

@@ -34,7 +34,7 @@ assert.match(cardText(CARDS.leech,'ranger',{},3).value,/4,5/);
 assert.match(volleyText('ranger',{fork:1,back:1}),/На нож .*3 вперёд.*6 назад/);
 assert.deepEqual(interactions('ranger', {leech:2}),[]);
 const pathNotes = interactions('witch',{fork:1,back:2,barb:3,echo:2,counter:1,vise:1,vitriol:2,galvanism:1,poison:2});
-assert.match(pathNotes.join(' '),/12 .*двойник/);
+assert.match(pathNotes.join(' '),/12 .*к вам/);
 assert.match(pathNotes.join(' '),/Гальванизм/);
 assert.match(pathNotes.join(' '),/Встречный огонь/);
 assert.doesNotMatch(pathNotes.join(' '),/Смола|Пиявка/);

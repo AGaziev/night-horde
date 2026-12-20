@@ -1,5 +1,5 @@
 import { visibleAttacks } from './living-visuals.js';
-import { moves, icon } from './living-icons.js';
+import { icon } from './living-icons.js';
 import { CARDS, RARITIES, LIVING, arsenal } from '/shared/living.js';
 import { HEROES } from '/shared/content.js';
 import { drawAttack, attackIcon, drawAim } from './living-art.js';
@@ -20,7 +20,7 @@ function preview(hero,build) {
 	const canvas=el('canvas','live-preview');
 	canvas.width=208;canvas.height=54;
 	const ctx=canvas.getContext('2d');
-	const {origin,twin,targets,events,duration}=previewAttack(hero,build);
+	const {origin,targets,events,duration}=previewAttack(hero,build);
 	ctx.imageSmoothingEnabled=false;
 	let start, animation;
 	function frame(now) {
@@ -31,11 +31,6 @@ function preview(hero,build) {
 		const dummy=sprites.visual('skel'), unit=sprites.get(hero);
 		if (unit) {
 			blit(ctx,unit,0,origin.x,origin.y+21,.7,false);
-			if (twin) {
-				ctx.globalAlpha=.6;
-				blit(ctx,unit,0,twin.x,twin.y+17,.5,false);
-				ctx.globalAlpha=1;
-			}
 		}
 		if (dummy) for (const target of targets) {
 			const shift=target===targets[0] && build.homing && !build.vise ? Math.min(12,t*30) : 0;
@@ -89,7 +84,7 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 		box.replaceChildren();
 		const rules=el('div','live-guide');
 		rules.append(el('b','',weapon()+' · '+volleyText(hero,b)),
-			el('p','',arsenal[hero][1]+' '+moves[hero]),
+			el('p','',arsenal[hero][1]),
 			el('p','','Первое попадание по каждому врагу наносит полный урон. Повторные удары одного залпа по той же цели слабеют, особенно по боссам.'),
 			el('p','','Урон эффектов указан в долях вызвавшего их удара. Следы одного залпа на одном месте бьют раз в 0,32 с.'));
 		const notes=interactions(hero,b);

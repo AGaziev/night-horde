@@ -50,7 +50,7 @@ assert.equal(route.events[5].at,route.events[4].at+1.5);
 const witch = previewAttack('witch',{fork:2,back:1});
 const returning = witch.events.filter(x=>x.ev[2]==='return');
 assert.equal(returning.reduce((n,x)=>n+x.copies,0),30);
-for(const x of returning) assert.deepEqual(x.ev.slice(5,7),point(witch.twin));
+for(const x of returning) assert.deepEqual(x.ev.slice(5,7),point(witch.origin));
 const build = {time:2, rate:1, orbit:1, echo:1};
 const times = geometry('ranger',build);
 const delayed = previewAttack('ranger',build);

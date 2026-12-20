@@ -1,16 +1,6 @@
 import { CARDS } from '/shared/living.js';
 import { ICON_ATLAS_FILE, iconCell, iconCellStyle } from '/shared/icon-atlas.js';
 
-export const moves = {
-	knight:'Стойте на месте, чтобы бить за спину и прикрывать союзников',
-	witch:'Рывок оставит двойника на месте. Зажмите врагов между вами',
-	ranger:'Разгонитесь и сделайте рывок сквозь строй для заднего веера',
-	herald:'Рывок на полном заряде лечит отряд и оглушает врагов',
-	smith:'В гуще врагов молоты раскаляются и оглушают',
-	stormcaller:'Рывок замыкает сеть заряженных врагов',
-	alchemist:'Рывок разливает яд. Проведите врагов через лужу',
-	spearmaiden:'Выстройте врагов в линию и пробейте её для быстрого рывка',
-};
 const signs = ('might haste area lens crit ember counterweight lens ashseal vigor mail regen swift hourglass magnet luck ' +
 	'frostcore ember ashseal bond spear knives magnet trail regen counterweight swift traps sickle bomb aura clover flask whip lightning frost ' +
 	'knives sickle traps anchor sickle echo bolt bond orbit lens prism ward ' +
