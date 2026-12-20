@@ -63,3 +63,23 @@ for (const size of [1,2,3,4,8]) {
 	assert.ok(Math.abs(other.maxHp - other.hp - 14 * other.trait.dmgTaken) < 1e-8);
 }
 console.log('PASS group pressure, armor and classic isolation');
+
+{
+	const [r,p] = setup(2);
+	const second = r.heroes.get(2);
+	const e = r.finaleLord([p,second],4);
+	r.time = e.immuneT + .1;
+	const strike = (who,amount,crit=false) => r.hurtEnemy(e,amount,who,{weapon:'knife', living:true,crit,perk:true,react:true,tags:[]});
+	const read = () => r.snapshot().fx.filter(ev=>ev[0]==='hit');
+	const before=e.hp;
+	for (let i=0;i<20;i++) strike(p,.32,i===19);
+	const expected=Math.round(before-e.hp);
+	strike(second,3);
+	const hits=read();
+	assert.equal(hits.length,2);
+	assert.deepEqual(hits.find(x=>x[4]===1).slice(3),[expected,1,p.pid]);
+	assert.equal(read().length,0);
+	strike(p,.01,true);
+	assert.equal(read().length,0);
+	console.log('PASS grouped damage per enemy, player and snapshot');
+}

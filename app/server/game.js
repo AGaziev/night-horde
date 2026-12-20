@@ -4888,7 +4888,14 @@ export class Room {
 		if (e.boss) this.runLog?.bossHit(this, e, dealt, h);
 		if (e.finLord && h) e.by.set(h.pid, (e.by.get(h.pid) ?? 0) + dealt);
 		this.lastCrit = crit;
-		if (crit && this.critFx < MAX_CRIT_FX) {
+		if (src.living) {
+			const batch = h.liveHits ??= new Map();
+			const hit = batch.get(e);
+			if (hit) {
+				hit.damage += dealt;
+				hit.crit ||= crit;
+			} else batch.set(e, { damage: dealt, crit, pid: h.pid, x: Math.round(e.x), y: Math.round(e.y) });
+		} else if (crit && this.critFx < MAX_CRIT_FX) {
 			this.critFx++;
 			this.fx.push(['hit', Math.round(e.x), Math.round(e.y), Math.max(1, Math.round(dmg)), 1, h.pid]);
 		} else if (this.hitFx < MAX_HIT_FX) {
@@ -8214,8 +8221,32 @@ export class Room {
 		return st;
 	}
 
+	// Round after grouping. Show the largest totals, so a carpet of tiny
+	// poison ticks can't obscure the main strike or the enemy telegraphs.
+	flushLivingHits(ps) {
+		const totals = [];
+		for (const h of ps) {
+			if (!h.liveHits?.size) continue;
+			for (const hit of h.liveHits.values()) if (hit.damage >= .5) totals.push(hit);
+			h.liveHits.clear();
+		}
+		totals.sort((a,b) => b.damage - a.damage);
+		let shown = 0;
+		for (const {x,y,damage,crit,pid} of totals) {
+			if (crit && this.critFx < MAX_CRIT_FX) {
+				this.critFx++;
+				this.fx.push(['hit', x, y, Math.round(damage), 1, pid]);
+			} else if (this.hitFx < MAX_HIT_FX) {
+				this.hitFx++;
+				this.fx.push(['hit', x, y, Math.round(damage)]);
+			}
+			if (++shown >= 5) break;
+		}
+	}
+
 	snapshot() {
 		const ps = [...this.heroes.values()];
+		if (this.isLiving) this.flushLivingHits(ps);
 		const visible = (x, y) => {
 			if (this.isHorde) return true;
 			for (const h of ps) if (dist2(x, y, h.x, h.y) < VIEW_DIST2) return true;
