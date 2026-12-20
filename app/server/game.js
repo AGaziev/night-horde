@@ -755,6 +755,8 @@ export class Room {
 					? { ...h.lastReforge, forge: h.lastForge } : h.lastReforge);
 			}
 			if (h?.offer) this.sendOffer(h);
+			// A paused solo game has no next tick to deliver the key requested above.
+			if (h?.smithy && this.frozen && this.isSolo()) this.snapshot();
 			// #208: the finale's telegraphs under way (a Midnight with its islands too), with the time they have left.
 			const tele = this.fin?.lord && !this.fin.lord.dead ? this.finTeleNow() : [];
 			if (tele.length) this.send(pid, { t: 'tele', tm: round3(this.time), fx: tele });
@@ -1186,6 +1188,10 @@ export class Room {
 		this.updateFrozen();
 	}
 
+	pauseMsg() {
+		return { t: 'pause', on: this.frozen, menu: this.paused, ...(this.smithyClock ? { smithy: this.smithyOpen } : {}) };
+	}
+
 	updateFrozen() {
 		if (this.isHorde) {
 			this.paused = false;
@@ -1201,7 +1207,7 @@ export class Room {
 		this.frozen = frozen;
 		// The last tick's state goes out first so the client freezes on it.
 		if (frozen && this.tickNo % SNAPSHOT_EVERY !== 0) this.snapshot();
-		this.broadcast({ t: 'pause', on: frozen, menu: this.paused, ...(this.smithyClock ? { smithy: this.smithyOpen } : {}) });
+		this.broadcast(this.pauseMsg());
 	}
 
 	// #22 team mark: the server takes the hero position (never the client's) and keeps one mark per cooldown.
@@ -7941,7 +7947,7 @@ export class Room {
 			// v19: a Knight lying at the end counts up to his last down; lifted ones go on counting.
 			knightBest: h.hero === 'knight' ? Math.floor(h.st === 0 ? this.time : h.downT) : 0,
 			revives: h.revives,
-			// Keep the unlock counter across rollout and rollback. Weekday knife tasks still use only actual knife kills.
+			// Keep one unlock counter across rollout and rollback. Weekday facts keep the two sources separate.
 			knifeKills: h.knifeKills + (h.smithyKills ?? 0),
 			bosses: this.bossKills ?? 0,
 			lords: this.grade === 2 ? 1 : 0,

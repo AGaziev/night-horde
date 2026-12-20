@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import { Hub, Room } from './game.js';
 import { HEROES, MAX_LEVEL, TICK_HZ, xpForNext, ALTAR_DEALS, bossTimes, peakSchedule } from '../public/shared/content.js';
 import { claimCaravan } from './caravans.js';
+import { verbReport } from './hero-verbs.js';
+import { SnapshotDecoder } from '../public/js/snapshot-codec.js';
 
 const dt = 1 / TICK_HZ;
 function party(heroes = ['knight'], mode = 'lunch', smithy = true) {
@@ -296,3 +298,91 @@ for (const [mode, seconds, heroes] of [['lunch', 600, ['knight']], ['night', 900
 		assert.ok(r.overMsg.fin.hpLeft > 0);
 	});
 }
+
+test('#662 solo F5 restores the frozen field and decision without waiting for another live tick', () => {
+	for (const menu of [false, true]) {
+		const { r, at, last } = party();
+		at(20);
+		const { id } = last().choice;
+		r.handle(1, menu ? { t: 'pause', v: true } : { t: 'smithy-open', v: true, id });
+		r.setOffline(1, true);
+		r.setOffline(1, false);
+		const frames = [], send = r.send;
+		r.send = (pid, msg, json) => {
+			if (msg.t === 's') frames.push(new SnapshotDecoder().decode(JSON.parse(json)));
+			else send(pid, msg);
+		};
+		r.resync(1);
+		assert.equal(r.frozen, true);
+		assert.equal(last().choice.id, id);
+		assert.equal(frames.length, 1);
+		assert.equal(frames[0].tm, 20);
+		assert.equal(frames[0].p[0][0], 1);
+		assert.equal(r.time, 20);
+	}
+});
+
+test('#662 an ally arriving before the open request does not leave the owner waiting for a pause', () => {
+	const { r, at, inbox, last } = party();
+	at(20);
+	const { id } = last().choice;
+	assert.equal(r.beginLateJoin(2, 'Игрок', 'witch'), null);
+	inbox.length = 0;
+	r.handle(1, { t: 'smithy-open', v: true, id });
+	assert.deepEqual(inbox, [{ pid: 1, t: 'pause', on: false, menu: false, smithy: false }]);
+	r.handle(1, { t: 'smithy', id, i: 0 });
+	assert.equal(last().reward, 'pick');
+	assert.equal(r.frozen, false);
+});
+
+test('#662 late arrival after mastery gets one usable build and no past rewards or choices', () => {
+	const { r, h, at, last } = party();
+	while (h.level < 35) r.addXp(h, xpForNext(h.level, 1) - h.xp);
+	at(385);
+	at(398);
+	assert.equal(h.smithy.stage, 5);
+	assert.equal(r.beginLateJoin(2, 'Игрок', 'witch'), null);
+	const ally = r.heroes.get(2);
+	oneWeapon(ally);
+	assert.equal(ally.level, h.level - 2);
+	assert.equal(ally.smithy.stage, 5);
+	assert.equal(ally.hp, ally.maxHp);
+	assert.deepEqual(ally.smithy.gear, h.smithy.gear);
+	assert.equal(ally.mods.armor, h.mods.armor);
+	assert.equal(last(2).choice, null);
+	assert.equal(last(2).reward, null);
+	assert.deepEqual(ally.smithyRewards, []);
+	assert.equal(r.runAchievements(ally, true), null);
+	at(400);
+	assert.ok(r.beginLateJoin(3, 'Игрок', 'ranger'));
+});
+
+test('#662 the smith results count empowered rotations only in the new rules', () => {
+	const { r, h } = party(['smith']);
+	h.verb.reforge = 1;
+	h.weapons.get(h.startWeapon).t = 0;
+	r.tick(dt);
+	assert.match(verbReport(r, h).line, /усиленных оборотов 1/);
+	const old = party(['smith'], 'lunch', false);
+	assert.match(verbReport(old.r, old.h).line, /перековок 0/);
+});
+
+test('#662 on the final tick, slaying the Lord beats a simultaneous wipe, which otherwise beats dawn', () => {
+	for (const mode of ['lunch', 'night']) for (const slay of [false, true]) {
+		const { r, h } = party(['knight'], mode);
+		r.time = r.finPlan.lord;
+		const lord = r.finaleLord([h], 4);
+		r.fin.phase = 3;
+		r.time = r.runLength - dt;
+		r.after(0, () => {
+			if (slay) r.hurtEnemy(lord, lord.maxHp * 2, h, r.srcOf(h.startWeapon));
+			r.downHero(h, 'boss:bow');
+		});
+		r.tick(dt);
+		assert.equal(r.state, 'over');
+		assert.equal(r.time, r.runLength);
+		assert.equal(r.overMsg.grade, slay ? 2 : 0);
+		assert.equal(r.overMsg.win, slay);
+		assert.equal(r.overMsg.fin.killedAt, slay ? r.runLength : null);
+	}
+});

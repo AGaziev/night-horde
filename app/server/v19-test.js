@@ -164,7 +164,7 @@ console.log('leave rescale: OK');
 	assert.ok(Math.abs(fourTwoDown / four - spawnRateScale(3) / spawnRateScale(4)) < 1e-6, 'four with two down spawn like three');
 	console.log('spawn with downed: OK');
 }
-// --- 2 on the real server: a dropped player lies down, comes back to the same run (protocol 47+, old tab cannot take over) ---
+// --- 2 on the real server: a dropped player lies down, comes back to the same run (old tab cannot take over) ---
 {
 	const port = 3900 + Math.floor(Math.random() * 90);
 	const srv = spawn(process.execPath, ['--import', new URL('../../pm/test-runtime.mjs', import.meta.url).pathname, new URL('./server.js', import.meta.url).pathname], {
@@ -233,12 +233,15 @@ console.log('leave rescale: OK');
 		solo.send({ t: 'start' });
 		assert.equal((await solo.wait(m => m.t === 'start')).smithy, true);
 		const initial = await solo.wait(m => m.t === 'smithy');
+		solo.send({ t: 'pause', v: true });
+		await solo.wait(m => m.t === 'pause' && m.menu);
 		const legacy = await client(s3.sid, PROTO - 1);
 		await legacy.wait(m => m.t === 'err');
 		assert.ok(!legacy.msgs.some(m => ['s', 'start', 'smithy'].includes(m.t)));
 		assert.equal(solo.ws.readyState, WebSocket.OPEN);
 		const current = await client(s3.sid);
-		await current.wait(m => m.t === 'start');
+		assert.equal((await current.wait(m => m.t === 'start')).menu, true);
+		await current.wait(m => m.t === 's' && m.p.length === 1);
 		const restored = await current.wait(m => m.t === 'smithy');
 		assert.equal(restored.stage, initial.stage);
 		assert.equal(restored.reward, null);

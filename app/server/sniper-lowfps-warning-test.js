@@ -229,9 +229,13 @@ console.log(`pause between frames and with frames running, ${cases} cases: lanes
 		assert.equal(emitted, 0, 'the old page does not go on with this welcome');
 		old.dispatch(welcome);
 		assert.equal(reloads, 1, 'a repeated reconnect does not trigger a reload loop');
-		const current = Object.create(Net.prototype); current.emit = () => emitted++; emitted = 0; current.dispatch(welcome);
-		assert.equal(reloads, 1, 'the current page is not reloaded'); assert.equal(emitted, 1);
+		let currentEmitted = 0;
+		const current = Object.create(Net.prototype);
+		current.emit = () => currentEmitted++;
+		current.dispatch(welcome);
+		assert.equal(reloads, 1, 'the current page is not reloaded');
+		assert.equal(currentEmitted, 1);
 		delete globalThis.sessionStorage; delete globalThis.location;
 	}
-	console.log('PROTO 40: old PROTO 24/25/28/29/30/31/32/33/34/35/36/37/38/39 pages reload on welcome, the current one goes on: OK');
+	console.log(`PROTO ${PROTO}: old pages reload on welcome, the current one goes on: OK`);
 }

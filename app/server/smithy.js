@@ -59,7 +59,12 @@ export function smithyAction(room, pid, msg) {
 	const h = room.heroes.get(pid), choice = h?.smithyChoice;
 	if (room.state !== 'play' || !choice || h.offline || msg.id !== choice.id || room.time >= choice.until) return;
 	if (msg.t === 'smithy-open') {
-		if (!room.isSolo() || room.paused || typeof msg.v !== 'boolean') return;
+		if (typeof msg.v !== 'boolean') return;
+		// If another hero joined in flight, release the sender's pending R key without pausing the party.
+		if (!room.isSolo() || room.paused || room.smithyOpen === msg.v) {
+			room.send(pid, room.pauseMsg());
+			return;
+		}
 		room.smithyOpen = msg.v;
 		room.updateFrozen();
 		return;
