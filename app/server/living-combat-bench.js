@@ -2,7 +2,7 @@ import { Hub } from './game.js';
 import { HEROES } from '../public/shared/content.js';
 import assert from 'node:assert/strict';
 
-const frames = [], bytes = [];
+const frames = [], bytes = [], cpu = [];
 const hub = new Hub((pid, message, encoded) => {
 	if (pid === 1 && message.t === 's') bytes.push(Buffer.byteLength(encoded ?? JSON.stringify(message)));
 });
@@ -22,16 +22,20 @@ for (const h of team) {
 	assert.equal(Object.values(h.build).reduce((a, b) => a + b), 70);
 }
 let n = 0, paths = 0, zones = 0;
-const ticks = Number(process.argv[2] || 300);
+const ticks = Number(process.argv[2] || 300), dense = process.argv[3] === 'dense';
 for (let i = 0; i < ticks; i++) {
 	while (room.enemies.length < 350) {
-		const r = 180 + Math.random() * 400, a = Math.random() * Math.PI * 2;
-		room.spawnEnemy('ghoul', team, 1, [r * Math.cos(a), r * Math.sin(a)]);
+		if (dense) {
+			const r = 180 + Math.random() * 400, a = Math.random() * Math.PI * 2;
+			room.spawnEnemy('ghoul', team, 1, [r * Math.cos(a), r * Math.sin(a)]);
+		} else room.spawnEnemy('ghoul', team, 1);
 		n++;
 	}
-	const start = performance.now();
+	const start = performance.now(), before = process.cpuUsage();
 	room.tick(1 / 30);
 	frames.push(performance.now() - start);
+	const spent = process.cpuUsage(before);
+	cpu.push((spent.user + spent.system) / 1000);
 	paths = Math.max(paths, team.reduce((sum, h) => sum + h.livePaths.length, 0));
 	zones = Math.max(zones, team.reduce((sum, h) => sum + (h.liveZones?.length || 0), 0));
 }
@@ -39,4 +43,4 @@ function metrics(data) {
 	data.sort((x, y) => x - y);
 	return { mean: data.reduce((a, b) => a + b, 0) / data.length, p95: data[Math.floor(data.length * 0.95)], peak: data.at(-1) };
 }
-console.log({ ticks, n, paths, zones, tickMs: metrics(frames), bytes: metrics(bytes) });
+console.log({ ticks, dense, n, paths, zones, tickMs: metrics(frames), cpuMs: metrics(cpu), bytes: metrics(bytes) });
