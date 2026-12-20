@@ -5,7 +5,8 @@ export const fmt = n => String(+n.toFixed(2)).replace('.',',');
 const span = (a,b) => fmt(a)+' → '+fmt(b);
 function lines(g,b) {
 	const arcs=b.crescent || 1;
-	return arcs*g.count+' вперёд'+(g.returns?' · '+arcs*g.returns+' назад':'');
+	const unit=g.burst>1?'На нож · ':g.kind==='spark'?'На искру · ':'';
+	return unit+arcs*g.count+' вперёд'+(g.returns?' · '+arcs*g.returns+' назад':'');
 }
 
 export function volleyText(hero,b) {
@@ -72,7 +73,7 @@ export function cardText(c,hero,b,n) {
 		jump:'Прыжков за удар · '+n,
 		thread:seconds(Math.max(next.hold,.55+.4*n))+' · '+12*n+'% каждые '+interval,
 		orbit:'Оборотов · '+n+' по '+seconds(.68/next.clock),
-		homing:['arc','wave','hammer','flask'].includes(g.kind)?'Смещение до '+24*n+' за шаг':'Доворот до '+fmt((.4*n+(hero==='witch' ? .25 : 0))*180/Math.PI)+'°',
+		homing:['arc','thunder','hammer','flask'].includes(g.kind)?'Смещение до '+24*n+' за шаг':'Доворот до '+fmt((.4*n+(hero==='witch' ? .7 : 0))*180/Math.PI)+'°',
 		ricochet:'Отскоков за удар · '+n,
 		mirror:'Перехватов · '+n+' с ответом на '+50*n+'%',
 		furnace:'Огонь · '+6*n+'% удара каждые '+step,
@@ -95,10 +96,10 @@ export function cardText(c,hero,b,n) {
 	let action=c.desc;
 	if(id==='back' && hero==='witch') action='Искры летят обратно к двойнику и снова ранят врагов на пути.';
 	if(id==='barb' && b.back) action='Бьёт по месту перед возвратом. Рывок сразу отзывает оружие.';
-	if(id==='fork' && b.vise) action='Тиски направят два новых удара в ближайшую цель.';
+	if(id==='fork' && b.vise) action='Тиски направят два новых удара в ближайшую цель в секторе.';
 	if(id==='echo' && b.counter) action='Эхо бьёт с другого конца пути за 50% урона.';
 	if(id==='pierce') action=pierces?'Ваше оружие уже бьёт насквозь. Прокол усиливает эти удары.':'После попадания атака летит дальше и может поразить ещё одного врага.';
-	if(id==='vise' && next.count===1) action='Бьёт по ближайшей цели и добавляет удар в 45% силы, пока нет веера.';
+	if(id==='vise' && next.count===1) action='Бьёт по ближайшей цели в секторе и добавляет удар в 45% силы, пока нет веера.';
 	if(id==='rain' && (b.heat || b.furnace)) action='Лужа замедляет на 30%. Огонь в ней обжигает паром всех рядом.';
 	if(id==='rain' && (b.permafrost || b.frost)) action='Лужа замедляет на 30%. Холод в ней останавливает обычных врагов на 0,35 с.';
 	if(id==='vitriol' && b.poison) action='Новая порция яда на 4 с. Ваш Яд уже усиливает её на '+25*b.poison+'%.';
@@ -114,9 +115,9 @@ export function interactions(hero,b) {
 	const arcs=b.crescent || 1;
 	if (b.fork && b.back) {
 		const dest=hero==='witch'?'к двойнику':'к вам';
-		notes.push('Развилка и Веретено. За один залп '+g.count*arcs+' вперёд и '+g.returns*arcs+' обратно '+dest+'.');
+		notes.push('Развилка и Веретено. '+(hero==='witch'?'На искру':hero==='ranger'?'На нож':'За залп')+' '+g.count*arcs+' вперёд и '+g.returns*arcs+' обратно '+dest+'.');
 	}
-	if (b.vise && b.fork) notes.push('Тиски сводят веер в ближайшего врага. Второй удар по боссу сохраняет '+fmt(100*(2+b.vise)/(3+b.vise))+'% силы вместо 66,67%.');
+	if (b.vise && b.fork) notes.push('Тиски сводят веер в ближайшего врага в секторе. Второй удар по боссу сохраняет '+fmt(100*(2+b.vise)/(3+b.vise))+'% силы вместо 66,67%.');
 	if (b.barb && b.back) notes.push('Зазубрина удерживает удар на месте '+fmt(g.hold)+' с. Рывок возвращает его раньше.');
 	if (b.counter && b.echo) notes.push('Встречный огонь переносит Эхо в конец пути. Оттуда следуют удары по 32% силы ('+b.counter+'), затем по 50% ('+b.echo+').');
 	if (b.poison && b.vitriol) notes.push('Купорос накладывает вторую порцию яда. Ваш Яд усиливает её на '+25*b.poison+'%.');

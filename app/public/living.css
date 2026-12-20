@@ -8,6 +8,8 @@ body:not(.live-mode) .live-only,
 .live-mode #lobby-pve-mode > h2:first-child,
 .live-mode #camp-sections :is([aria-controls="camp-circle-dialog"],[aria-controls="camp-book-dialog"]) { display:none !important }
 #live-training { position:absolute; top:64px; left:32%; transform:translateX(-50%); display:flex; align-items:center; gap:12px; width:536px; font-size:14px; color:#f9ecd4; pointer-events:none; text-shadow:0 2px 3px #000 }
+#live-training small { display:block; font-size:13px; color:#a0ecff; margin-top:3px }
+#live-controls { padding:5px 8px; line-height:1.45; color:#b5efff; background:#0c1724df; border-left:2px solid #6dc9e7 }
 #live-training b { display:block; font-size:17px; color:#ffe09b }
 .live-preview { display:block; flex:none; width:208px; height:54px; image-rendering:pixelated; background:linear-gradient(transparent 65%,#06090e66); border-bottom:1px solid #af946652 }
 #live-status { display:flex; flex-direction:column; align-items:flex-start; font-size:13px; margin-top:6px; max-width:284px; gap:5px }

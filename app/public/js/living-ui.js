@@ -1,7 +1,7 @@
 import { visibleAttacks } from './living-visuals.js';
-import { moves, icon } from './living-icons.js';
+import { moves, icon, arsenal } from './living-icons.js';
 import { CARDS, RARITIES, LIVING } from '/shared/living.js';
-import { HEROES, WEAPONS } from '/shared/content.js';
+import { HEROES } from '/shared/content.js';
 import { drawAttack, attackIcon, drawAim } from './living-art.js';
 import { geometry } from '/shared/living-geometry.js';
 import { cardText, volleyText, fmt, interactions } from '/shared/living-text.js';
@@ -67,7 +67,7 @@ function preview(hero,build) {
 export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 	let active=false, hero='knight', previous, lastKey;
 	const book=$('live-book'), pages=$('live-pages'), rewards=$('live-rewards');
-	const weapon=()=>WEAPONS[HEROES[hero].weapon].name;
+	const weapon=()=>arsenal[hero][0];
 	const build=()=>game.living?.build ?? {};
 	const setMode=(on)=>{
 		if (on===active) return;
@@ -89,6 +89,7 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 		box.replaceChildren();
 		const rules=el('div','live-guide');
 		rules.append(el('b','',weapon()+' · '+volleyText(hero,b)),
+			el('p','',arsenal[hero][1]+' '+moves[hero]),
 			el('p','','Первое попадание по каждому врагу наносит полный урон. Повторные удары одного залпа по той же цели слабеют, особенно по боссам.'),
 			el('p','','Урон эффектов указан в долях вызвавшего их удара. Следы одного залпа на одном месте бьют раз в 0,32 с.'));
 		const notes=interactions(hero,b);
@@ -142,6 +143,7 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 	function update(snap) {
 		const m=game.living;
 		if (!m || !snap) return;
+		$('live-controls').hidden=snap.tm>20;
 		const left=Math.max(0,Math.ceil(m.expires-snap.tm));
 		const key=[m.cargo,m.cargo && left,m.trophies,m.mark,snap.op?.cleared,
 			(m.cargo || m.trophies) && Object.values(m.build).join(',')].join('/');
@@ -193,7 +195,8 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 			if(training.dataset.hero===hero && training.childElementCount) return;
 			training.dataset.hero=hero;
 			const text=el('div');
-			text.append(el('b','',weapon()+' · Босс 15%'),el('span','',moves[hero]));
+			text.append(el('b','',weapon()),el('span','',arsenal[hero][1]),
+				el('small','','WASD — бег · Зажмите стрелки для атаки'));
 			training.replaceChildren(preview(hero,{}),text);
 		},
 		begin(msg) {
@@ -202,6 +205,7 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 			hero=msg.hero ?? game.meta(state.me).hero;
 			game.living=null;
 			lastKey=null;
+			$('live-controls').hidden=false;
 			book.close();
 			rewards.replaceChildren();
 			renderStatus();
