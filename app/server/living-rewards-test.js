@@ -84,3 +84,63 @@ r.handle(1,{t:'ban',i:0,offerEpoch:team[0].offerEpoch});
 r.handle(1,{t:'skip',offerEpoch:team[0].offerEpoch});
 r.finish(false);
 assert.deepEqual(r.lastLog.team[0].rarity.took,[0,0,0,0]);
+
+// Same XP tape and pickup times, including choices already in the queue.
+function tape(living) {
+	const room = new Room('TAPE',()=>{});
+	if (living) room.setRuleset('living');
+	else room.setMode('lunch');
+	room.addPlayer(1,'Hero','ranger');
+	room.start();
+	const h = room.heroes.get(1);
+	const trace = [];
+	for (const [time, xp, chest] of [[4,7],[20,103],[27,0,true],[71,260],[90,31,true]]) {
+		room.time = time;
+		room.addXp(h,xp);
+		if (chest) room.grantOffer(h,true,1,false,true);
+		trace.push([time,h.level,h.xp,h.queue,!!h.offer]);
+	}
+	while (h.offer) {
+		const level = h.level, queue = h.queue;
+		room.handle(1,{t:'pick',i:0,offerEpoch:h.offerEpoch});
+		assert(h.queue < queue || !h.offer);
+		trace.push([level,queue]);
+	}
+	return trace;
+}
+assert.deepEqual(tape(true),tape(false));
+
+// One boss roll per complete twin. Winning a roll counts even if its card is declined.
+const duo = new Room('TWIN',()=>{});
+duo.setRuleset('living');
+duo.addPlayer(1,'One','knight');
+duo.addPlayer(2,'Two','ranger');
+duo.start();
+const players = [...duo.heroes.values()];
+duo.livingMisses = 2;
+duo.time = 400;
+duo.splitTwin(duo.spawnBoss('twin',players,3));
+const [left,right] = duo.bosses;
+duo.killEnemy(left,players[0]);
+assert.equal(duo.livingMisses,2);
+assert(players.every(h=>!h.offer));
+duo.killEnemy(right,players[1]);
+assert.equal(duo.bossChests,1);
+assert.equal(duo.livingMisses,0);
+for (const h of players) {
+	assert.equal(h.offer[2].rar,3);
+	const old = h.offerEpoch, first = h.offer[2].id;
+	duo.handle(h.pid,{t:'ban',i:0,offerEpoch:old});
+	assert.equal(h.offer[2].id,first);
+	duo.handle(h.pid,{t:'reroll',offerEpoch:h.offerEpoch});
+	assert.equal(h.offer[2].rar,3);
+	assert.notEqual(h.offer[2].id,first);
+	duo.handle(h.pid,{t:'pick',i:2,offerEpoch:old});
+	assert.equal(h.gold.length,0);
+	duo.resync(h.pid);
+	assert.deepEqual(h.goldOffers,[400]);
+	duo.handle(h.pid,{t:'skip',offerEpoch:h.offerEpoch});
+	assert.equal(h.gold.length,0);
+}
+assert.equal(duo.livingMisses,0);
+console.log('PASS XP and chest tape, twin reward and authoritative gold redraws');
