@@ -56,16 +56,18 @@ function addWire(cache, z, room) {
 	const x0 = Math.floor(z.minX / 128), x1 = Math.floor(z.maxX / 128);
 	const y0 = Math.floor(z.minY / 128), y1 = Math.floor(z.maxY / 128);
 	let group;
+	const cells = [];
 	for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
 		const key = x * 65536 + y;
 		let bin = cache.cells.get(key);
-		if (!bin) cache.cells.set(key, bin = []);
-		for (const other of bin) {
-			if (other === z || group === other.component || !connected(z, other)) continue;
+		if (!bin) cache.cells.set(key, bin = { items: [], uniform: true });
+		cells.push(bin);
+		if (group && (cache.groups.size === 1 || (bin.uniform && bin.items[0]?.component === group))) continue;
+		for (const other of bin.items) {
+			if (group === other.component || !connected(z, other)) continue;
 			group = group ? join(cache, group, other.component) : other.component;
-			if (cache.groups.size === 1) break;
+			if (cache.groups.size === 1 || bin.uniform) break;
 		}
-		bin.push(z);
 	}
 	if (!group) {
 		group = { targets: new Set(), lines: [] };
@@ -73,6 +75,10 @@ function addWire(cache, z, room) {
 	}
 	group.lines.push(z);
 	z.component = group;
+	for (const bin of cells) {
+		if (bin.items.length && bin.items[0].component !== group) bin.uniform = false;
+		bin.items.push(z);
+	}
 	for (const e of near(room, z.mid, z.extent)) if (available(room, e) && !group.targets.has(e) && touches(z, e)) group.targets.add(e);
 }
 
@@ -95,12 +101,13 @@ function network(root, e) {
 	for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
 		const cell = cache.cells.get(x * 65536 + y);
 		if (!cell) continue;
-		for (const z of cell) {
+		for (const z of cell.items) {
 			const group = z.component;
 			if (used.has(group) || !touches(z, e)) continue;
 			used.add(group);
 			for (const o of group.targets) targets.add(o);
 			if (used.size === cache.groups.size) return targets;
+			if (cell.uniform) break;
 		}
 	}
 	if (seeds.length) for (const group of cache.groups) {

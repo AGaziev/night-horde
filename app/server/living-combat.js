@@ -4,7 +4,7 @@ import { charge, dashVerb, radial, tickVerb } from './living-combat-verbs.js';
 import { HERO_VERBS as V } from '../public/shared/content.js';
 import { geometry } from '../public/shared/living-geometry.js';
 import { doublePos, castCdMul } from './hero-verbs.js';
-import { available, near, distance2, nearest, tickEffects, splash } from './living-effects.js';
+import { available, near, distance2, nearest, tickEffects, splash, clearRadius } from './living-effects.js';
 
 function attack(room, h, primary = true) {
 	const b = { ...h.build }, g = geometry(h.hero, b);
@@ -54,6 +54,7 @@ function launch(root, origin, scale, primary, ambush) {
 
 export function livingTick(room, h, dt) {
 	h.livePaths ??= [];
+	clearRadius(room, h);
 	tickEffects(room, h);
 	tickVerb(room, h, dt, attack);
 	if (h.guardUntil <= room.time) h.guard = 0;

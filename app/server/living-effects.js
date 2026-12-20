@@ -3,7 +3,20 @@ import { HEROES } from '../public/shared/content.js';
 export const pos = p => ({ x: p.x, y: p.y });
 export const distance2 = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
 export const available = (room, e) => e && !e.dead && !(e.immuneT > room.time);
-export const near = (room, p, r) => room.grid.query(p.x, p.y, r + room.maxEnemyR, []);
+// The common case in a full room is an empty centre surrounded by an
+// incoming wave. A conservative empty disk avoids thousands of grid scans.
+const empty = Object.freeze([]);
+export function clearRadius(room, h) {
+	if (room.enemies.length < 80 || h.build.pull) { room.liveClear = null; return; }
+	let min = Infinity;
+	for (const e of room.enemies) if (available(room, e)) min = Math.min(min, distance2(h, e));
+	room.liveClear = { x: h.x, y: h.y, r: Math.sqrt(min) - room.maxEnemyR, at: room.time };
+}
+export function near(room, p, r) {
+	const clear = room.liveClear;
+	if (clear?.at === room.time && clear.r > r && distance2(clear, p) < (clear.r - r) ** 2) return empty;
+	return room.grid.query(p.x, p.y, r + room.maxEnemyR, []);
+}
 
 export function nearest(room, p, range, skip) {
 	let best, d = range * range;
