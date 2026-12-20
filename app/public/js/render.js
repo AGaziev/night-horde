@@ -4294,6 +4294,8 @@ export class Renderer {
 	}
 
 	drawPlayers(ctx, game, now, ownLayer = false) {
+		const living = game.ruleset === 'living';
+		const aim = living ? game.liveAim : null;
 		const b = game.view.b;
 		const a = game.view.a;
 		const t = game.view.t;
@@ -4338,9 +4340,12 @@ export class Renderer {
 			if (down) {
 				if (!atFeet || ownLayer) this.drawDowned(ctx, x, y, meta, row[P.rev] || 0, now, sprite, fx, reviveHelpers(b.p, row));
 			} else {
-				if (meta.hero === 'witch') this.drawWitchDouble(ctx, row[P.verb], x, y, sprite, meta, fx || 1, fy || 0, now, me);
-				if (sprite) this.drawHeroSprite(ctx, sprite, x, y, meta.color, fx || 1, fy || 0, now, me, moving, pid, meta);
-				else drawHero(ctx, x, y, meta.hero, meta.color, fx || 1, fy || 0, now, me);
+				if (!living && meta.hero === 'witch') this.drawWitchDouble(ctx, row[P.verb], x, y, sprite, meta, fx || 1, fy || 0, now, me);
+				// Aim the sprite and marker without changing movement or dash direction.
+				const ux = me && aim ? aim.x : (living && fy ? fx : fx || 1);
+				const uy = me && aim ? aim.y : fy || 0;
+				if (sprite) this.drawHeroSprite(ctx, sprite, x, y, meta.color, ux, uy, now, me, moving, pid, meta);
+				else drawHero(ctx, x, y, meta.hero, meta.color, ux, uy, now, me);
 				const wl = visualWeapons(row[P.w]);
 				// #151 wave 2: Бастион as an item (own belt, or another hero's awakening seen as an event).
 				const bastion = wl.some((w) => Array.isArray(w) && w[0] === 'bastion') || (me ? game.relics.includes('bastion') : game.awakened.get(pid) === 'bastion');
@@ -4400,7 +4405,7 @@ export class Renderer {
 				ctx.fillRect(x - 16, y + 22, 32, 4);
 				ctx.fillStyle = hp > 0.35 ? '#66bb6a' : '#ef5350';
 				ctx.fillRect(x - 16, y + 22, 32 * hp, 4);
-				this.drawVerbBar(ctx, pid, meta.hero, row[P.verb], x, y + 29, me, now, b.mob?.find((r) => r[0] === pid), game.view.tm);
+				if (!living) this.drawVerbBar(ctx, pid, meta.hero, row[P.verb], x, y + 29, me, now, b.mob?.find((r) => r[0] === pid), game.view.tm);
 				this.drawHordeHeroStatus(ctx, game, pid, x, y, now);
 			}
 			if (ownLayer && me) ctx.restore();
@@ -4410,8 +4415,9 @@ export class Renderer {
 			if (ownLayer) this.scaleAt(ctx, game.local.x, game.local.y + HERO_FOOT, 0.78);
 			const meta = game.meta(game.me);
 			const sprite = this.sprites.ready ? this.sprites.tinted(meta.hero, meta.color) : null;
-			if (sprite) this.drawHeroSprite(ctx, sprite, game.local.x, game.local.y, meta.color, game.local.fx, game.local.fy, now, true, false, game.me, meta);
-			else drawHero(ctx, game.local.x, game.local.y, meta.hero, meta.color, game.local.fx, game.local.fy, now, true);
+			const fx = aim?.x ?? game.local.fx, fy = aim?.y ?? game.local.fy;
+			if (sprite) this.drawHeroSprite(ctx, sprite, game.local.x, game.local.y, meta.color, fx, fy, now, true, false, game.me, meta);
+			else drawHero(ctx, game.local.x, game.local.y, meta.hero, meta.color, fx, fy, now, true);
 			if (ownLayer) ctx.restore();
 		}
 	}

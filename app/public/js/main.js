@@ -1,7 +1,6 @@
 import { dailyLabel } from '/shared/daily.js';
 import { BANNER, peakWarnBanner } from '/shared/banner-queue.js';
 import { rememberDaily } from './daily-records.js';
-import { moves } from './living-icons.js';
 import { setupLiving } from './living-ui.js';
 import { HEROES, HERO_VERBS, ITEMS, ELITE_AFFIXES, DUOS, EVOS, PEAK_WARN, ALTAR_DEALS, MODES, DEFAULT_MODE, modeOf, livingModeLabel, START_HEROES, mergeAchStats, unlockedHeroes, unlockProgress, OVERCLOCKS, WEAPONS, AFFINITY, RELICS, RELIC_HORN, FINALE } from '/shared/content.js';
 import { MAPS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
@@ -515,9 +514,8 @@ net.on('start', (msg) => {
 	if (invitedElsewhere) ui.toast('Откройте приглашение после текущего забега.', 'info');
 	// #232: one line on the hero's verb at the start of a run (heroes only).
 	const ownHero = game.meta(state.me)?.hero;
-	const verb = !game.isDirector() ? HERO_VERBS[ownHero] : null;
-	if (msg.ruleset === 'living' && moves[ownHero]) ui.toast('★ ' + moves[ownHero], 'info');
-	else if (verb) ui.toast(`★ ${verb.name}: ${verb.line}`, 'info');
+	const verb = msg.ruleset !== 'living' && !game.isDirector() ? HERO_VERBS[ownHero] : null;
+	if (verb) ui.toast(`★ ${verb.name}: ${verb.line}`, 'info');
 });
 
 net.on('pause', (msg) => {

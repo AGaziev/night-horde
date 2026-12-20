@@ -40,3 +40,43 @@ assert.equal(guard.verb.shield, 0);
 classic.finish(true);
 assert.ok(classic.lastLog.team.every(h => h.verb));
 console.log('PASS all Living heroes without classic passive effects, classic shield and traits intact');
+
+// A vertical aim has an explicit zero X component. The player marker must not
+// point diagonally right or keep the direction of movement while firing.
+import { registerHooks } from 'node:module';
+const hooks = registerHooks({
+	resolve(id, context, next) {
+		return next(id.startsWith('/shared/') ? new URL('../public' + id, import.meta.url).href : id, context);
+	},
+});
+const { Game } = await import('../public/js/game.js');
+const { Renderer } = await import('../public/js/render.js');
+hooks.deregister();
+const game = new Game({});
+const row = [1, 0, 0, 80, 100, 1, 0, 0, 0, 0, -1, 0, [], 0, 0, null];
+const snap = { p: [row], pMap: new Map([[1, row]]) };
+Object.assign(game, {
+	ruleset: 'living', me: 1, running: true,
+	view: { a: snap, b: snap, t: 1, et: 1, tm: 12 },
+	local: { x: 0, y: 0, fx: -1, fy: 0 },
+});
+game.players.set(1, { pid: 1, hero: 'witch', name: 'Witch', color: '#fff' });
+const ctx = { strokeText() {}, fillText() {}, fillRect() {} };
+let facing, bars = 0, doubles = 0;
+const renderer = Object.assign(Object.create(Renderer.prototype), {
+	sprites: { ready: true, tinted: () => ({}) }, tmp: {},
+	visible: () => true, heroMoving: () => true,
+	drawHeroSprite: (_, sprite, x, y, color, fx, fy) => { facing = [fx, fy]; },
+	drawVerbBar: () => bars++, drawWitchDouble: () => doubles++,
+	drawWard() {}, drawHordeHeroStatus() {},
+});
+for (const aim of [{ x: 0, y: -1 }, { x: 1, y: 0 }, null]) {
+	game.liveAim = aim;
+	renderer.drawPlayers(ctx, game, 1);
+	assert.deepEqual(facing, aim ? [aim.x, aim.y] : [-1, 0]);
+}
+assert.deepEqual([bars, doubles], [0, 0]);
+game.ruleset = 'pve';
+renderer.drawPlayers(ctx, game, 1);
+assert.deepEqual([bars, doubles], [1, 1]);
+console.log('PASS Living facing and passive-free HUD, classic gauge and witch unchanged');
