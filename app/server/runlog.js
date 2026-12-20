@@ -567,7 +567,7 @@ export class RunLog {
 				kills: h.kills, dmg: Math.round(h.dmg), dmgBy, ...(h.verb ? { verb: verbReport(room, h) } : {}), support: supportStats(h), supportDamage: Math.round(h.supportDamage), taken, takenTotal: Math.round(Object.values(p.taken).reduce((s, v) => s + v, 0)),
 				downs: p.downs, ups: p.ups, minHp: Math.round(Math.max(0, p.minHp)), minHpAt: r1(p.minHpT), maxHp: h.maxHp,
 				duos: p.duos, ...(p.duoGain ? { duoGain: p.duoGain } : {}), evos: p.evos, rarity: p.rar,
-				...(room.isHorde ? {} : { ach: room.runAchievements?.(h, win) }),
+				...(room.isLiving ? { living:h.build, best:h.livingBest, gold:h.gold, goldOffers:h.goldOffers } : room.isHorde ? {} : { ach: room.runAchievements?.(h, win) }),
 				hpByMin: p.hpMin, dpsByMin: p.dps, netByMin: p.netMin ?? [], net: netTotal(p.netMin ?? []), deaths: p.deaths, drops: p.drops ?? [],
 				...(Object.keys(p.dashNo ?? {}).length ? { dashRefused: { ...p.dashNo } } : {}), declinedNewWeapon: p.declinedW, declinedNewWeaponLonely: p.declinedLonely,
 				build: {
@@ -604,7 +604,7 @@ export class RunLog {
 			v: GAME_VERSION, id: this.id, at: new Date(this.startedAt).toISOString(), players: players.length,
 			daily: room.daily ?? null,
 			ruleset: room.ruleset ?? 'pve', directorPid: room.directorPid ?? null,
-			...(room.isHorde ? { ranked: false, directorWin: !win, reason: room.resultReason,
+			...(room.isLiving ? { ranked:false } : room.isHorde ? { ranked: false, directorWin: !win, reason: room.resultReason,
 				director: {
 					name: room.members.get(room.directorPid)?.name ?? room.runDirectorName ?? '', levels: { ...room.horde.levels },
 					build: room.horde.snapshotBuild(), rank: room.horde.rank, choicesPending: room.horde.choicesPending,
@@ -992,7 +992,7 @@ export class RunStore {
 		const row = {
 			id: log.id, at: log.at, v: log.v, mode: log.mode ?? 'night', win: log.win,
 			ruleset: log.ruleset ?? 'pve',
-			...(log.ruleset === 'horde' ? { directorWin: !!log.directorWin, reason: log.reason, ranked: false } : {}),
+			...(log.ruleset === 'living' ? { ranked:false } : log.ruleset === 'horde' ? { directorWin: !!log.directorWin, reason: log.reason, ranked: false } : {}),
 			grade: log.grade ?? (log.win ? 1 : 0), time: log.time,
 			...(log.daily ? { daily: log.daily, kills: log.kills ?? 0 } : {}),
 			players: log.team.map(({ name, hero, level }) => ({ name, hero, level })),
@@ -1044,7 +1044,7 @@ export class RunStore {
 
 	getCard(id) {
 		const record = this.getRecord(id);
-		if (!record || record.log.ruleset === 'horde') return null;
+		if (!record || record.log.ruleset === 'horde' || record.log.ruleset === 'living') return null;
 		const { card, log } = record;
 		if (!card) return resultsCard(log);
 		// Keep archived awards intact, including ties and missing awards. Only refresh the label.

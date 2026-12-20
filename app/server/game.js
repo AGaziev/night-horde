@@ -1,3 +1,7 @@
+import { LIVING, CARDS } from '../public/shared/living.js';
+import * as draft from './living-draft.js';
+import { livingTick, livingDash, livingHurt } from './living-combat.js';
+import { livingHeal } from './living-effects.js';
 import { prepareGuards, trackGuards, guardRow } from './waltz-guards.js';
 import { initSwarm, tagSwarmEnemy, killedSwarmEnemy, resolveSwarm, swarmSnapshot, swarmResultSnapshot } from './daily-swarm.js';
 import { dailyFor, dailyInMode } from '../public/shared/daily.js';
@@ -393,12 +397,21 @@ export class Room {
 		return this.members.size;
 	}
 
+	get isLiving() { return this.ruleset === LIVING; }
 	get isHorde() { return this.ruleset === HORDE_RULESET; }
 	get heroCount() { return [...this.members.values()].filter((m) => m.role !== 'director').length; }
 	get maxMembers() { return this.isHorde ? HORDE_MAX_HEROES + 1 : MAX_PLAYERS; }
 	resultHeroes() { return this.isHorde ? this.runHeroes : this.heroes; }
 
 	setRuleset(id) {
+		// Living rooms are isolated at creation, including the catch-up roster.
+		if (id === LIVING || this.isLiving) {
+			if (this.state !== 'lobby' || this.size || this.isLiving) return 'Для других правил создайте новую комнату';
+			this.ruleset = LIVING;
+			this.setMode('lunch');
+			this.dailySelected = false;
+			return null;
+		}
 		if (this.state !== 'lobby' || (id !== 'pve' && id !== HORDE_RULESET)) return 'Неизвестные правила игры';
 		if (this.startsAt !== null) return 'Остановите отсчёт перед изменением правил игры';
 		if (id === this.ruleset) return null;
@@ -446,6 +459,7 @@ export class Room {
 	}
 
 	setMode(id) {
+		if (this.isLiving && id !== 'lunch') return false;
 		const mode = sanitizeMode(id);
 		if (!mode || this.startsAt !== null) return false;
 		this.mode = mode;
@@ -481,7 +495,7 @@ export class Room {
 		const usedColors = new Set([...this.members.values()].map((m) => m.color));
 		const color = PLAYER_COLORS.find((c) => !usedColors.has(c)) ?? PLAYER_COLORS[0];
 		const want = sanitizeHero(hero) ?? 'knight';
-		const m = { pid, name, hero: null, role: 'hero', ready: false, color, unlocked, uid, cos: sanitizeCosmetic(cos), ...hatFields(hat, hatBase), wear: sanitizeWear(wear) };
+		const m = { pid, name, hero: null, role: 'hero', ready: false, color, unlocked: this.isLiving ? null : unlocked, uid, cos: sanitizeCosmetic(cos), ...hatFields(hat, hatBase), wear: sanitizeWear(wear) };
 		this.autoHero(m, want); // #391: before the member is in, so he does not hold his own wish
 		m.seat = this.freeSeat();
 		this.members.set(pid, m);
@@ -671,7 +685,7 @@ export class Room {
 	lobbyMsg() {
 		return {
 			t: 'lobby', code: this.code, host: this.host, mode: this.mode, map: this.lobbyMap(),
-			dailySelected: this.dailySelected, daily: this.isHorde ? null : this.daily ?? dailyInMode(this.dailyPreview, this.mode),
+			dailySelected: this.dailySelected, daily: this.isHorde || this.isLiving ? null : this.daily ?? dailyInMode(this.dailyPreview, this.mode),
 			ruleset: this.ruleset, directorPid: this.directorPid, open: this.open,
 			ruleset: this.ruleset, directorPid: this.directorPid, lateJoin: this.lateJoin,
 			bossSchedule: this.isHorde ? { type: HORDE_BOSS_TYPE, at: HORDE_BOSS_AT } : null,
@@ -816,7 +830,16 @@ export class Room {
 					this.sendLobby();
 				}
 				break;
+			case 'trophy': {
+				if (!this.isLiving || this.state !== 'play' || this.outposts?.status !== 'active') break;
+				const h = this.heroes.get(pid);
+				if (!h?.trophies || (msg.i !== 0 && msg.i !== 1)) break;
+				h.markedTrophy = msg.i;
+				this.sendLiving(h);
+				break;
+			}
 			case 'circle': {
+				if (this.isLiving) break;
 				// #432 «Круг у костра»: only in the lobby; a refusal is a toast for that member.
 				if (this.state !== 'lobby' || this.isHorde) break;
 				const error = this.circle.handle(pid, msg, m);
@@ -840,6 +863,7 @@ export class Room {
 				}
 				break;
 			case 'heroes':
+				if (this.isLiving) break;
 				// A hero opened during the session (end of a run): the client resends its list.
 				m.unlocked = sanitizeUnlocked(msg.heroes) ?? m.unlocked;
 				// #391: the list may come after the player entered (a portal user's object is read later).
@@ -852,6 +876,7 @@ export class Room {
 				}
 				break;
 			case 'daily':
+				if (this.isLiving) break;
 				if (this.isHorde || this.state !== 'lobby' || this.startsAt !== null) break;
 				if (pid !== this.host) this.send(pid, { t: 'err', msg: 'Испытание выбирает хост' });
 				else if (typeof msg.enabled === 'boolean') {
@@ -975,6 +1000,10 @@ export class Room {
 	}
 
 	resetSim() {
+		if (this.isLiving) {
+			this.livingMisses = 0;
+			this.affinityOff = true;
+		}
 		this.time = 0;
 		this.lateDrafts = new Map();
 		this.departed = new Set();
@@ -1147,6 +1176,7 @@ export class Room {
 		this.needKey = new Set();
 		this.consumedAttacks = new Map();
 		this.broadcast(this.startMsg());
+		if (this.isLiving) for (const h of this.heroes.values()) this.sendLiving(h);
 		this.horde?.sendState();
 		this.horde?.combat.sendStatus();
 		return true;
@@ -1256,7 +1286,35 @@ export class Room {
 
 	// `boost` — extra chance for «Кузня удачи» (small chest); `floor` — lowest rarity of the best card (chests).
 	// `spin` — a boss chest: the client reveals the cards one by one.
+	sendLiving(h) {
+		const caravan = this.caravan, active = this.outposts?.status === 'active';
+		this.send(h.pid, { t:'living', build:{...h.build}, odds:draft.odds(this),
+			cargo: caravan && !['claimed','expired'].includes(caravan.status) ? caravan.cargo : null,
+			expires: caravan?.expires, trophies: active ? h.trophies : null, mark:h.markedTrophy ?? 0,
+			gold:h.gold, best:h.livingBest });
+	}
+
+	livingAward(h, id, source, count = 1) {
+		const before = h.maxHp;
+		draft.collect(h,id,count);
+		this.recalcMods(h);
+		if (!h.st) h.hp += h.maxHp - before;
+		if (CARDS[id].rar === 3) h.gold.push({ id, source, at: Math.round(this.time) });
+		this.sendLiving(h);
+	}
+
+	queueLiving(h, source) {
+		h.livingQueue.push(source);
+		if (h.offer) h.queue++;
+		else h.offer = this.makeChoices(h);
+		this.sendOffer(h);
+	}
+
 	grantOffer(h, boost = false, floor = 0, spin = false, elite = false) {
+		if (this.isLiving) {
+			const source = floor === CHEST_FLOOR.elite ? (boost ? 'opener' : 'elite') : floor ? 'curse' : 'level';
+			return this.queueLiving(h,source);
+		}
 		if (boost) h.boostQueue++;
 		if (spin) h.spinQueue++;
 		if (elite) h.eliteQueue++;
@@ -1276,6 +1334,7 @@ export class Room {
 	}
 
 	sendPassives(h) {
+		if (this.isLiving) return this.sendLiving(h);
 		this.send(h.pid, { t: 'ps', levels: Object.fromEntries(h.passives), values: { ...h.pval } });
 	}
 
@@ -1286,6 +1345,7 @@ export class Room {
 
 	// `rerolled` marks the reply to an accepted reroll, so the client deals it as a new draw.
 	sendOffer(h, rerolled = false) {
+		if (this.isLiving && h.st !== 0 && h.offer) return;
 		const signature = JSON.stringify(h.offer);
 		if (h.offer !== h.sentOffer || signature !== h.offerSignature) {
 			h.offerEpoch = this.offerSequence = (this.offerSequence ?? 0) + 1;
@@ -1298,7 +1358,8 @@ export class Room {
 		this.send(h.pid, {
 			t: 'lvl', choices: closed ? null : h.offer, closed: closed || undefined, offerEpoch: h.offerEpoch, pending: h.queue, rerolls: swap ? 0 : h.rerolls, bans: h.bans, spin: !swap && h.offerSpin ? 1 : undefined, skipXp: swap || draft ? 0 : SKIP_XP,
 			rerolled: rerolled || undefined,
-			slots: [h.weapons.size, MAX_WEAPONS, h.passives.size, MAX_PASSIVES],
+			slots: this.isLiving ? [1,1,0,0] : [h.weapons.size, MAX_WEAPONS, h.passives.size, MAX_PASSIVES],
+			...(this.isLiving ? { source: h.livingDeal?.source } : {}),
 			relicSlots: [h.relics.size, MAX_RELICS, this.activeRelic(h) ? 1 : 0, MAX_ACTIVE_RELICS],
 		});
 	}
@@ -1307,6 +1368,7 @@ export class Room {
 	// replaces their offer. Browser actions always echo the epoch sent with `lvl`.
 	acceptOfferAction(h, msg = {}) {
 		if (!h) return false;
+		if (this.isLiving && h.st !== 0) return false;
 		const epoch = msg.offerEpoch;
 		if (h.offer && ((epoch === undefined && !h.offerEpochRequired)
 			|| (Number.isSafeInteger(epoch) && epoch === h.offerEpoch))) {
@@ -1324,6 +1386,13 @@ export class Room {
 	// A new weapon is offered in at most every other offer; low hp turns slot 3 into healing.
 	// A reroll keeps the chest boost and rarity floor of the offer it replaces.
 	makeChoices(h, reroll = false) {
+		if (this.isLiving) {
+			if (reroll) return draft.redraw(h);
+			const source = h.livingQueue.shift() ?? 'level';
+			const cards = draft.draw(h,source);
+			if (source === 'gold') h.goldOffers.push(Math.round(this.time));
+			return cards;
+		}
 		// The altar swap is built for a fresh offer only: a reroll keeps rerolling the regular cards.
 		if (h.swapPending && !reroll) {
 			const swap = this.swapCards(h);
@@ -1688,6 +1757,11 @@ export class Room {
 	}
 
 	offerAltarSwap(h) {
+		if (this.isLiving) {
+			if (h.swapUsed || Object.keys(h.build).length < 6) return;
+			h.swapUsed = true;
+			return this.queueLiving(h,'altar');
+		}
 		if (h.swapUsed || h.swapPending || !this.swapCards(h).length) return;
 		h.swapPending = true;
 		this.grantOffer(h);
@@ -1914,6 +1988,15 @@ export class Room {
 		const i = num(msg.i);
 		if (!this.acceptOfferAction(h, msg) || h.bans <= 0 || i === null || !Number.isInteger(i) || i < 0 || i >= h.offer.length) return;
 		const c = h.offer[i];
+		if (this.isLiving) {
+			const next = draft.replace(h,i);
+			if (!next) return;
+			this.runLog?.choice(this,h,'ban',c,h.offer);
+			h.bans--;
+			h.offer = next;
+			this.sendOffer(h);
+			return;
+		}
 		if (c.kind !== 'weapon' && c.kind !== 'passive' && c.kind !== 'ovr') return;
 		if (c.kind === 'weapon' && !WEAPONS[c.id]) return;
 		this.runLog?.choice(this, h, 'ban', c, h.offer);
@@ -2004,6 +2087,13 @@ export class Room {
 		const i = num(msg.i);
 		if (!this.acceptOfferAction(h, msg) || i === null || !Number.isInteger(i) || i < 0 || i >= h.offer.length) return;
 		const c = h.offer[i];
+		if (this.isLiving) {
+			this.runLog?.choice(this,h,'pick',c,h.offer);
+			if (c.id === 'heal') livingHeal(this,h,HEAL_AMOUNT);
+			else this.livingAward(h,c.target ?? c.id,h.livingDeal.source === 'gold' ? 'boss' : h.livingDeal.source,c.target ? 2 : 1);
+			this.nextOffer(h);
+			return;
+		}
 		if (c.kind === 'duo') {
 			const current = this.currentDuoCard(h, c);
 			if (!current || current.level !== c.level) {
@@ -2522,6 +2612,7 @@ export class Room {
 			h.offer = this.makeChoices(h);
 			this.sendOffer(h);
 		} else if (this.lateDrafts.get(h.pid) === h) this.admitLate(h);
+		else if (this.isLiving) this.sendOffer(h);
 	}
 
 	heroFor(pid) {
@@ -2575,7 +2666,7 @@ export class Room {
 
 	lateMsg(h) {
 		return {
-			t: 'late', code: this.code, mode: this.mode, len: this.runLength, time: Math.round(this.time), until: Math.floor(this.lateUntil()),
+			t: 'late', ...(this.isLiving ? { ruleset:LIVING } : {}), code: this.code, mode: this.mode, len: this.runLength, time: Math.round(this.time), until: Math.floor(this.lateUntil()),
 			hero: h.hero, loan: !!this.members.get(h.pid)?.loan, level: h.level, picks: h.offer ? h.queue + 1 : 0,
 			players: [...this.heroes.values()].map((o) => ({ pid: o.pid, name: o.name, hero: o.hero, color: o.color, level: o.level })),
 		};
@@ -2602,7 +2693,7 @@ export class Room {
 		const usedColors = new Set([...this.members.values()].map((m) => m.color));
 		const color = PLAYER_COLORS.find((c) => !usedColors.has(c)) ?? PLAYER_COLORS[0];
 		const want = sanitizeHero(hero) ?? 'knight';
-		const m = { pid, name, hero: null, role: 'hero', ready: true, color, unlocked, uid, cos: sanitizeCosmetic(cos), ...hatFields(hat, hatBase), wear: sanitizeWear(wear) };
+		const m = { pid, name, hero: null, role: 'hero', ready: true, color, unlocked: this.isLiving ? null : unlocked, uid, cos: sanitizeCosmetic(cos), ...hatFields(hat, hatBase), wear: sanitizeWear(wear) };
 		this.autoHero(m, want); // #391: only a hero nobody in the run (or in its catch-up draft) holds
 		m.seat = this.freeSeat();
 		this.members.set(pid, m);
@@ -2687,6 +2778,14 @@ export class Room {
 
 	recalcMods(h) {
 		const m = { ...baseMods(), maxHp: 0 };
+		if (this.isLiving) {
+			if (!h.build) Object.assign(h, { build:{}, livingQueue:[], gold:[], goldOffers:[], offerEpochRequired:true });
+			const b = h.build;
+			m.maxHp = (b.vitality ?? 0) * 15;
+			m.regen = (b.regen ?? 0) * .5;
+			m.speedMul += (b.speed ?? 0) * .07;
+			m.magnetMul += (b.magnet ?? 0) * .25;
+		}
 		for (const [id, lvl] of h.passives) {
 			const P = PASSIVES[id];
 			m[P.stat] += !P.values && h.pval?.[id] !== undefined ? h.pval[id] : passiveValue(id, lvl);
@@ -2768,7 +2867,7 @@ export class Room {
 		this.updateBlasts();
 		this.updateOrbs(dt);
 		this.updateTimers();
-		hatTick(this); // #138
+		if (!this.isLiving) hatTick(this); // #138
 		this.updateTraps(dt);
 		this.updatePuddles(dt);
 		for (const e of this.enemies) {
@@ -2944,7 +3043,7 @@ export class Room {
 		const own = !this.isHorde && MODES[this.mode].seconds === this.runLength;
 		const t = this.bossTrack;
 		const prev = t ? { dealt: t.dealt, near: t.near } : null;
-		const want = own ? bossPowerHp(slot, E.hp * bossHpScale(this.nt, 1, slot) * modeHpMul(this.mode, 1), E.hp, prev, n) : null;
+		const want = own && !this.isLiving ? bossPowerHp(slot, E.hp * bossHpScale(this.nt, 1, slot) * modeHpMul(this.mode, 1), E.hp, prev, n) : null;
 		if (want != null) hpMul = want / (E.hp * this.modeHp);
 		const b = this.spawnEnemy(type, alive, hpMul);
 		b.group = b.id;
@@ -3050,6 +3149,11 @@ export class Room {
 		}
 		// #42/#208: a phase threshold reached after the phase's combos (hurtEnemy stops the hp there), the phase's time or
 		// «Светает» — the next phase starts between combos: while he walks, in his window before «Отмашка» is warned, or stunned.
+		if (this.isLiving && this.time >= lord.immuneT && f.phase < 3) {
+			const phase = f.last || lord.hp <= lord.maxHp * FINALE.phases[1] ? 3 :
+				lord.hp <= lord.maxHp * FINALE.phases[0] ? 2 : 1;
+			if (phase > f.phase) this.lordPhase(lord,phase);
+		}
 		if (f.phase < 3 && this.time >= lord.immuneT && this.lordBetween(lord)
 			&& (f.last || (lord.hp <= lord.maxHp * FINALE.phases[f.phase - 1] + 1e-6 && f.shown >= FINALE.minCombo[f.phase - 1])
 				|| this.time >= f.fightAt + this.finPhaseAt(f.phase))) {
@@ -3198,6 +3302,7 @@ export class Room {
 		for (const h of this.heroes.values()) {
 			if (h.st !== 1 || h.offline) continue;
 			h.st = 0;
+			if (this.isLiving && h.offer) this.sendOffer(h);
 			h.downCause = null;
 			h.rev = 0;
 			h.hp = h.maxHp * REVIVE_HP_FRACTION;
@@ -4315,6 +4420,7 @@ export class Room {
 			const a = a0 + (i / n) * Math.PI * 2;
 			const s = { id: this.nextId++, x: e.x, y: e.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life, dmg: dmg * e.dmgMul, from };
 			s.bornAt = this.time;
+			if (this.isLiving) s.shooter = e;
 			this.hostile.push(s);
 			this.fx.push(['eshot', s.id, Math.round(s.x), Math.round(s.y), Math.round(s.vx), Math.round(s.vy), round3(s.life), round3(this.time)]);
 		}
@@ -4374,6 +4480,7 @@ export class Room {
 		boundGuardShot(e, s);
 		boundCaravanShot(e, s);
 		s.bornAt = this.time;
+		if (this.isLiving) s.shooter = e;
 		this.hostile.push(s);
 		this.fx.push(['eshot', s.id, Math.round(s.x), Math.round(s.y), Math.round(s.vx), Math.round(s.vy), round3(s.life), round3(this.time)]);
 	}
@@ -4396,6 +4503,7 @@ export class Room {
 					};
 					boundGuardShot(e, s);
 					s.bornAt = this.time;
+					if (this.isLiving) s.shooter = e;
 					this.hostile.push(s);
 					this.fx.push(['eorb', s.id, Math.round(s.x), Math.round(s.y), Math.round(s.vx), Math.round(s.vy), round3(s.life), round3(this.time), s.r]);
 				}
@@ -4638,11 +4746,12 @@ export class Room {
 		if (e.dead || dmg <= 0) return 0;
 		if (e.ai === 'flee' && !h) return 0; // the golden shade is the players' catch only
 		if (e.immuneT > this.time) return 0; // the finale Lord while he comes out
+		if (src.living) dmg *= h.mods.dmgMul * (h.livingPower ?? 1);
 		src = this.weaponSource(h, src);
 		if (!src.raw && !src.react) dmg *= src.scale ?? 1;
 		const now = this.time;
 		const weaponDamage = dmg;
-		let crit = false;
+		let crit = !!src.living && !!src.crit;
 		if (!src.raw && e.markT > now) dmg *= 1 + e.markMul;
 		if (!src.raw && e.aimT > now) dmg *= 1 + AFFINITY.aim.vuln; // affinity «Наводка», on top of any mark
 		if (e.vulnT > now) dmg *= e.def.vuln ?? 1;
@@ -4707,7 +4816,7 @@ export class Room {
 		if (dmg <= 0) return 0;
 		// #42: a phase threshold stops the finale Lord's hp; updateFinale starts the next phase.
 		// #208: in the rage the last sliver waits for «Последний вальс» to be danced (then his last window).
-		if (e.finLord && this.fin) {
+		if (e.finLord && this.fin && !this.isLiving) {
 			const f = this.fin;
 			// …unless it no longer fits before the dawn: then the last blow is the team's at once (PR #217).
 			const end = f.fightAt + this.finPlan.fight;
@@ -4945,7 +5054,10 @@ export class Room {
 	levelOf(h, id, w) { return attackLevel(id, w.lvl, w.oc, h.mods, w.parts); }
 	srcOf(id) { return SRC[id]; }
 	get maxEnemyR() { return MAX_ENEMY_R; }
-	dashCooldown(h) { return firestepCooldown(this, h) ?? DASH.cooldown; }
+	dashCooldown(h) {
+		if (this.isLiving) return DASH.cooldown / (1 + .12 * (h.build.recovery ?? 0));
+		return firestepCooldown(this,h) ?? DASH.cooldown;
+	}
 	// Damage a duo deals outside castWeapon (arcs, the dash corridor) carries the duo's power like its casts do.
 	withDuo(h, id, fn) {
 		const w = h.weapons.get(id), previous = this.weaponContext;
@@ -4953,6 +5065,7 @@ export class Room {
 		try { return fn(); } finally { this.weaponContext = previous; }
 	}
 	onDashStart(h) {
+		if (this.isLiving) return livingDash(this,h);
 		startFireDash(this, h);
 		verbDash(this, h); // #232 the dash is the hero's button
 	}
@@ -5099,6 +5212,14 @@ export class Room {
 				// Every hero, downed too: team xp keeps a downed ally level with the rest, chests do the same (v18.1).
 				// #151 «Трофей отряда»: in a big party only one hero gets the item cards of this chest.
 				this.bossChests++;
+				if (this.isLiving) {
+					const source = draft.rollBoss(this) ? 'gold' : 'boss';
+					for (const p of this.heroes.values()) {
+						this.queueLiving(p,source);
+						this.sendLiving(p);
+					}
+					return;
+				}
 				const trophy = this.trophyChest() ? this.trophyHero() : null;
 				for (const p of this.heroes.values()) {
 					p.trophyQueue.push(!this.bigParty() || p === trophy);
@@ -5266,7 +5387,8 @@ export class Room {
 		const now = this.time;
 		switch (type) {
 			case 'dew':
-				h.hp = Math.min(h.maxHp, h.hp + ITEMS.dew.heal);
+				if (this.isLiving) livingHeal(this,h,ITEMS.dew.heal);
+				else h.hp = Math.min(h.maxHp, h.hp + ITEMS.dew.heal);
 				break;
 			case 'magnet':
 				for (const g of this.gems) g.pull = h;
@@ -5277,6 +5399,7 @@ export class Room {
 				break;
 			}
 			case 'cracker': {
+				if (this.isLiving) { h.cracker = (h.cracker ?? 0) + 1; break; }
 				const R = ITEMS.cracker.radius;
 				for (const e of this.enemies) {
 					if (e.dead || dist2(e.x, e.y, h.x, h.y) >= R * R) continue;
@@ -5363,7 +5486,10 @@ export class Room {
 		for (const h of alive) {
 			if (h.st !== 0) continue;
 			if (h.contactFrameEnd !== now) h.iframes = Math.max(0, h.iframes - dt);
-			if (h.mods.regen > 0) h.hp = Math.min(h.maxHp, h.hp + h.mods.regen * dt);
+			if (h.mods.regen > 0) {
+				if (this.isLiving) livingHeal(this,h,h.mods.regen * dt);
+				else h.hp = Math.min(h.maxHp, h.hp + h.mods.regen * dt);
+			}
 
 			// A fast crossing enemy can end outside the hero segment's grid cells.
 			// Only real dash travel uses the early body pass; a wholly rejected ray keeps ordinary endpoint contact.
@@ -5389,6 +5515,11 @@ export class Room {
 			}
 			if (h.st !== 0) continue;
 			this.breakAround(h.x, h.y, PLAYER_RADIUS, h);
+			if (this.isLiving) {
+				livingTick(this,h,dt);
+				this.sampleDamage(h);
+				continue;
+			}
 			for (const [id, w] of h.weapons) this.updateWeapon(h, id, w, dt);
 			this.updateRelics(h, dt);
 			this.sampleDamage(h);
@@ -5435,7 +5566,10 @@ export class Room {
 		h.guard = 0;
 		if (h.altarCurseT > this.time) dmg *= ALTAR_DEALS[1].takenMul;
 		dmg *= coverMul(this, h); // #232 «Рубеж»: inside a standing Guard's ring
-		onHeroHurt(this, h);
+		if (this.isLiving) {
+			dmg /= 1 + .12 * (h.build.armor ?? 0);
+			livingHurt(this,h);
+		} else onHeroHurt(this, h);
 		const lost = Math.min(h.hp, Math.max(1, dmg * h.trait.dmgTaken - h.mods.armor - guard));
 		h.hp -= lost;
 		h.taken += lost; // #138 «Перо невредимого»
@@ -7728,7 +7862,7 @@ export class Room {
 					this.collectGem(best, g.xp, g.cool);
 					continue;
 				}
-				const step = Math.min(d, (g.pull ? GEM_PULL_SPEED * 2 : GEM_PULL_SPEED) * dt);
+				const step = Math.min(d, (g.pull ? GEM_PULL_SPEED * 2 : GEM_PULL_SPEED) * dt * (this.isLiving ? best.mods.magnetMul : 1));
 				g.x += ((best.x - g.x) / d) * step;
 				g.y += ((best.y - g.y) / d) * step;
 			} else if (comet) this.crawlGem(g, alive, dt);
@@ -7755,7 +7889,7 @@ export class Room {
 		}
 		if (!best) return;
 		const d = Math.sqrt(bd) || 1;
-		const step = Math.min(d, (GEM_COOL.speed + GEM_COOL.magnetSpeed * (best.passives.get('magnet') ?? 0)) * dt);
+		const step = Math.min(d, (GEM_COOL.speed + GEM_COOL.magnetSpeed * (best.build?.magnet ?? best.passives.get('magnet') ?? 0)) * dt);
 		g.x += ((best.x - g.x) / d) * step;
 		g.y += ((best.y - g.y) / d) * step;
 	}
@@ -7849,6 +7983,7 @@ export class Room {
 
 	manualRevive(h, helpers, hold = null) {
 		h.st = 0;
+		if (this.isLiving && h.offer) this.sendOffer(h);
 		h.downCause = null;
 		h.rev = 0;
 		h.hp = h.maxHp * REVIVE_HP_FRACTION;
@@ -7959,7 +8094,7 @@ export class Room {
 	// grade: 0 — the group fell, 1 — «Ночь пережита» (lived to the end), 2 — «Владыка повержен». `win` is true for both.
 	// #18: base weapons of every portal user in an ordinary run (a duo counts as its parts, an evolution as its source).
 	runBuilds() {
-		if (this.daily || this.isHorde) return null;
+		if (this.daily || this.isHorde || this.isLiving) return null;
 		const builds = {};
 		for (const [pid, h] of this.heroes) {
 			const uid = this.members.get(pid)?.uid;
@@ -7989,25 +8124,27 @@ export class Room {
 		const stats = [...this.resultHeroes().values()].map((h) => ({
 			pid: h.pid, name: h.name, hero: h.hero, color: h.color, cos: h.cos, hat: h.hat ?? null, kills: h.kills, dmg: Math.round(h.dmg), level: h.level,
 			...(this.members.get(h.pid)?.loan ? { loan: true } : {}),
-			...(!this.isHorde ? { ach: this.daily ? null : this.runAchievements(h, win) } : {}),
+			...(this.isLiving ? { build:h.build, gold:h.gold, best:h.livingBest } :
+				!this.isHorde ? { ach: this.daily ? null : this.runAchievements(h, win) } : {}),
 		}));
 		// #139: the results card goes first: its awards pay огарки. Then every hero's огарки (`og`), the wallet hook may
 		// replace them (a daily challenge already paid today) and add the balance.
 		let card = null;
 		try {
-			card = this.isHorde ? null : this.runLog?.card(this, log) ?? null;
+			card = this.isHorde || this.isLiving ? null : this.runLog?.card(this, log) ?? null;
 		} catch (e) {
 			console.error('results card', e);
 		}
 		const runId = log?.id ?? null;
 		for (const s of stats) {
 			s.wear = this.heroes.get(s.pid)?.wear ?? this.members.get(s.pid)?.wear ?? null;
+			if (this.isLiving) continue;
 			s.og = this.isHorde ? hordeOgarki() : this.runOgarki(this.heroes.get(s.pid), win, card);
 			// #432: what the weekday board counts of this run (budniki.js); a guest's browser counts the same facts.
 			if (!this.isHorde) s.bf = this.budFacts(this.heroes.get(s.pid), card, stats.length);
 		}
 		// v22: the server keeps the totals of portal users; `tot` is a player's totals after this run.
-		if (!this.isHorde && this.onRunEnd) {
+		if (!this.isHorde && !this.isLiving && this.onRunEnd) {
 			const duos = new Map([...this.heroes.values()].map((h) => [h.pid, [...h.weapons.keys()].filter((id) => DUOS[id])]));
 			try {
 				const tot = this.onRunEnd({ win, grade, daily: this.daily, mode: this.mode, time: Math.round(this.time), players: stats.length, stats, duos, runId });
@@ -8017,7 +8154,7 @@ export class Room {
 			}
 		}
 		// #138: hats opened by this run — on the results and one line in the room chat.
-		const hatsOpened = this.isHorde || this.daily ? [] : hatsOfRun(this, stats);
+		const hatsOpened = this.isHorde || this.isLiving || this.daily ? [] : hatsOfRun(this, stats);
 		if (hatsOpened.length) {
 			const message = this.chat.system?.(`✦ Открыт знак — ${hatChatLine(hatsOpened)}`);
 			if (message) this.broadcast({ t: 'chat', code: this.code, m: message });
@@ -8325,7 +8462,8 @@ export class Hub {
 				room.onChat = this.onChat;
 				room.circle.bank = this.bundles ?? null;
 				room.onLateClosed = (pid) => this.leaveRoom(pid);
-				room.setMode(msg.mode);
+				if (msg.ruleset === LIVING) room.setRuleset(LIVING);
+				else room.setMode(msg.mode);
 				room.setMap(msg.map);
 				this.rooms.set(room.code, room);
 				room.addPlayer(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid, msg.cos, msg.hat, msg.hatBase, msg.wear);

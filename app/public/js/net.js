@@ -94,7 +94,7 @@ export class Net {
 		const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
 		let ws;
 		try {
-			ws = new WebSocket(`${proto}//${location.host}/ws?sid=${encodeURIComponent(this.sid)}&v=${PROTO}`);
+			ws = new WebSocket(`${proto}//${location.host}/ws?sid=${encodeURIComponent(this.sid)}&v=${PROTO}&living=1`);
 		} catch {
 			this.fallbackToSse(id);
 			return;
@@ -144,7 +144,7 @@ export class Net {
 	}
 
 	connectSse(id) {
-		const es = new EventSource(`/api/events?sid=${encodeURIComponent(this.sid)}&v=${PROTO}`);
+		const es = new EventSource(`/api/events?sid=${encodeURIComponent(this.sid)}&v=${PROTO}&living=1`);
 		this.es = es;
 		let gotMessage = false;
 		es.onmessage = (ev) => {
