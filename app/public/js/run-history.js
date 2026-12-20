@@ -1,6 +1,8 @@
 import { localDailyRecords } from './daily-records.js';
 import { HEROES, modeOf } from '/shared/content.js';
 import { fmtTime } from './ui.js';
+import { CARDS, LIVING } from '/shared/living.js';
+import { icon } from './living-icons.js';
 import { renderResults } from './results.js';
 import { HORDE_RULESET, HORDE_SYNERGIES, hordeCardDef } from '/shared/horde-content.js';
 
@@ -14,6 +16,31 @@ export function historyResult(run, details = false) {
 }
 
 const historyMode = (run) => run.ruleset === 'living' ? 'Орда 2.0 · 10 мин' : run.ruleset === HORDE_RULESET ? 'Орда против героев' : modeOf(run.mode).name;
+
+export function renderLivingHistory(container, log) {
+	if (log?.ruleset !== LIVING || !Array.isArray(log.team)) return false;
+	container.replaceChildren();
+	for (const player of log.team) {
+		const title = document.createElement('h4');
+		title.textContent = [player.name, HEROES[player.hero]?.name, player.level + ' ур.'].join(' · ');
+		container.append(title);
+		const row = document.createElement('div');
+		row.className = 'live-history';
+		for (const [id, copies] of Object.entries(player.living ?? {})) {
+			const c = CARDS[id];
+			if (!c) continue;
+			const badge = document.createElement('span');
+			badge.className = 'live-tier-' + c.rar;
+			badge.append(icon(id), ' ' + c.name + (copies > 1 ? ' ×' + copies : ''));
+			badge.title = c.desc;
+			row.append(badge);
+		}
+		if (!row.childElementCount) row.textContent = 'Без находок';
+		container.append(row);
+	}
+	container.hidden = false;
+	return true;
+}
 
 export function renderHordeHistory(container, log) {
 	if (log?.ruleset !== HORDE_RULESET || !Array.isArray(log.team)) return false;
@@ -129,11 +156,12 @@ export function setupRunHistory() {
 		openLog = new AbortController();
 		const { signal } = openLog;
 		try {
-			const response = await fetch(`${url}${run.ruleset === HORDE_RULESET ? '.json' : '.card'}`, { signal });
+			const response = await fetch(`${url}${run.ruleset === HORDE_RULESET || run.ruleset === LIVING ? '.json' : '.card'}`, { signal });
 			if (!response.ok) throw new Error();
 			const result = await response.json();
 			if (signal.aborted) return;
-			if (!(run.ruleset === HORDE_RULESET ? renderHordeHistory(card, result) : renderResults(card, result))) throw new Error();
+			const render = run.ruleset === LIVING ? renderLivingHistory : run.ruleset === HORDE_RULESET ? renderHordeHistory : renderResults;
+			if (!render(card, result)) throw new Error();
 			logStatus.textContent = '';
 			download.hidden = false;
 		} catch {

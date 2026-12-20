@@ -52,3 +52,5 @@ body:not(.live-mode) .live-only,
 .live-compare { justify-content:center; margin-bottom:4px }
 .live-cargo { color:#ffdb91; margin:4px }
 #live-result summary { cursor:pointer; color:#99e6ff }
+.live-history { display:flex; flex-wrap:wrap; gap:8px 14px; margin:8px 0 16px; text-align:left }
+.live-history > span { display:inline-flex; align-items:center; gap:5px; font-size:14px; color:var(--rim) }
