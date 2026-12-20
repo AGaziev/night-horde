@@ -33,6 +33,7 @@ import {
 	echoes, doublePos, netCharged, isNativeCard, reforgeCard, newVerb, verbRow,
 } from './hero-verbs.js';
 import { RunLog, runStore, enemyKey } from './runlog.js';
+import { castSmithy } from './smithy-combat.js';
 import { smithyClock, initSmithy, sendSmithy, smithyAction, smithyTick, smithyReward, smithyMods } from './smithy.js';
 import { projectControlPoint, projectControlSeparation, controlPointDiffers, controlScale as observedControlScale, lockDelivered } from './control-observation.js';
 import { newSupport, supportStats, activeWardGift, expireWardGift, canReceiveWardGift, deferWardGift, healSupport, controlTick, timedControl, resolveControl } from './support.js';
@@ -5608,6 +5609,7 @@ export class Room {
 	}
 
 	castWeapon(h, id, w, dt, damageScale = 1) {
+		if (h.smithy && castSmithy(this, h, id, w, dt, damageScale, this.weaponSource(h, SRC[id]))) return;
 		const L = attackLevel(id, w.lvl, w.oc, h.mods, w.parts);
 		const oc = overclockId(id, w.oc);
 		const { cdMul, areaMul, amount, durMul } = h.mods;
@@ -7974,7 +7976,7 @@ export class Room {
 			present: Math.max(0, Math.floor(this.time - (h.joinT ?? 0))), mode: this.mode, hero: h.hero, kills: h.kills ?? 0,
 			bosses: Math.max(0, (this.bossKills ?? 0) - (h.boss0 ?? 0)), weapons: h.weapons.size, lvl: h.level ?? 0,
 			duos: [...h.weapons.keys()].filter((id) => DUOS[id]).length,
-			...(h.smithy ? { smithy: h.smithy.stage } : {}),
+			...(h.smithy ? { smithy: h.smithy.stage, smithyKills: h.smithyKills } : {}),
 			awards: Array.isArray(card?.awards) ? card.awards.filter((a) => a.pid === h.pid).length : 0,
 			revives: h.revives ?? 0, knifeKills: h.knifeKills ?? 0, startLvl: this.weaponLineLevel(h, start),
 			daily: !!this.daily, squad: players >= 2,

@@ -46,12 +46,12 @@ export function initSmithy(room, h) {
 	}
 }
 
-export function sendSmithy(room, h, reward = null) {
+export function sendSmithy(room, h, reward = null, heal = 0) {
 	if (reward && reward !== 'pick') h.smithyRewards.push([Math.round(room.time * 10) / 10, reward]);
 	const next = nextStep(room.smithyClock);
 	room.send(h.pid, {
 		t: 'smithy', ...smithyBuild(h.smithy), tm: roundTime(room.time), choice: h.smithyChoice,
-		level: h.level, next: next === null ? null : Math.ceil(next), reward, burstUntil: h.smithyBurst,
+		level: h.level, next: next === null ? null : Math.ceil(next), reward, burstUntil: h.smithyBurst, ...(heal ? { heal } : {}),
 	});
 }
 
@@ -74,6 +74,13 @@ export function smithyAction(room, pid, msg) {
 	}
 }
 
+// Only the extra capacity is granted, once. A downed ally gets the higher ceiling on revival.
+function updateGear(room, h) {
+	const before = h.maxHp;
+	room.recalcMods(h);
+	if (h.st === 0) h.hp += h.maxHp - before;
+}
+
 export function smithyTick(room) {
 	const clock = room.smithyClock;
 	const now = roundTime(room.time);
@@ -93,33 +100,37 @@ export function smithyTick(room) {
 		clock.until = roundTime(Math.min(now, deadline) + SMITHY_WINDOW);
 		for (const h of room.heroes.values()) {
 			advance(h, clock.stage, now < clock.until ? clock.until : 0);
+			if (h.smithy.mastery) updateGear(room, h);
 			sendSmithy(room, h, 'forge');
 		}
 	}
 	while (clock.gear < FINDS.length && now >= SMITHY_GEAR[FINDS[clock.gear]].at * clock.scale) {
 		const id = FINDS[clock.gear++];
 		for (const h of room.heroes.values()) {
-			const previous = h.maxHp;
 			h.smithy.gear.push(id);
-			room.recalcMods(h);
-			if (h.st === 0) h.hp += h.maxHp - previous;
+			updateGear(room, h);
 			sendSmithy(room, h, 'gear');
 		}
 	}
 }
 
 export function smithyReward(room, h, source) {
+	let heal = 0;
 	if (source === 'level') {
 		room.smithyClock.level = Math.max(room.smithyClock.level, h.level);
 		if (h.level % 5 === 0) {
 			h.smithyBurst = roundTime(room.time + 5);
 			source = 'burst';
+			if (h.st === 0 && h.hp < h.maxHp / 2 && h.smithy.gear.includes('guard')) {
+				heal = Math.round(h.maxHp * SMITHY_GEAR.guard.heal);
+				h.hp += heal;
+			}
 		}
 	} else {
 		h.smithyPower += source === 'outposts' || source === 'caravan' ? 0.24 : 0.12;
 	}
 	room.recalcMods(h);
-	sendSmithy(room, h, source);
+	sendSmithy(room, h, source, heal);
 }
 
 // Rebuild from totals each time, including after a banner, instead of compounding past rewards.
@@ -136,9 +147,10 @@ export function smithyMods(h, m) {
 		m.magnetMul *= path.magnet;
 	}
 	if (h.smithy.gear.includes('guard')) {
-		m.maxHp += guard.hp;
-		m.armor += guard.armor;
-		m.regen += guard.regen;
+		const mail = h.smithy.mastery ? guard.mastery : guard;
+		m.maxHp += mail.hp;
+		m.armor += mail.armor;
+		m.regen += mail.regen;
 	}
 	if (h.smithy.gear.includes('strike')) {
 		m.cdMul *= strike.cd;

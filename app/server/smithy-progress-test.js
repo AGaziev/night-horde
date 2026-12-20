@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Hub, Room } from './game.js';
-import { HEROES, MAX_LEVEL, TICK_HZ, xpForNext, ALTAR_DEALS } from '../public/shared/content.js';
+import { HEROES, MAX_LEVEL, TICK_HZ, xpForNext, ALTAR_DEALS, bossTimes, peakSchedule } from '../public/shared/content.js';
 import { claimCaravan } from './caravans.js';
 
 const dt = 1 / TICK_HZ;
@@ -242,3 +242,57 @@ test('#662 disable flag, Horde and daily all keep their former choices', () => {
 		assert.ok(!hero.smithy && hero.offer.length);
 	}
 });
+
+test('#662 guard restores an injured hero on a burst and grows once at mastery, including for a downed ally', () => {
+	const { r, at, h, last } = party(['witch', 'herald']);
+	const ally = r.heroes.get(2);
+	at(165);
+	const before = { hp: h.maxHp, armor: h.mods.armor, regen: h.mods.regen };
+	r.downHero(ally, 'offline');
+	h.hp = 5;
+	while (h.level < 5) r.addXp(h, xpForNext(h.level, 2));
+	assert.ok(last().heal > 0);
+	assert.ok(Math.abs(h.hp - 5 - last().heal) < 1e-8);
+	const hp = h.hp;
+	r.resync(1);
+	assert.equal(h.hp, hp);
+	assert.ok(!last().heal);
+	at(405);
+	assert.ok(h.maxHp > before.hp && h.mods.armor > before.armor && h.mods.regen > before.regen);
+	assert.equal(ally.hp, 0);
+	assert.equal(ally.maxHp, h.maxHp - h.baseHp + ally.baseHp);
+	const applied = [h.hp, h.maxHp, h.mods.armor, h.mods.regen];
+	r.handle(1, { t: 'smithy', id: last().choice.id, i: 1 });
+	r.recalcMods(h);
+	assert.deepEqual([h.hp, h.maxHp, h.mods.armor, h.mods.regen], applied);
+});
+
+for (const [mode, seconds, heroes] of [['lunch', 600, ['knight']], ['night', 900, ['knight', 'witch']]]) {
+	test('#662 ' + mode + ': dawn with a living Lord at exactly ' + seconds * 30 + ' active ticks', () => {
+		const { r } = party(heroes, mode);
+		assert.equal(TICK_HZ, 30);
+		r.bossAt = bossTimes(r.runLength);
+		r.bossIdx = r.bossAt.length - 1;
+		r.peaks = peakSchedule(r.runLength, r.bossAt).filter(p => p.id === 'dawn');
+		// Isolate the clock from random waves. Keep the actual finale, Lord and results.
+		r.spawn = (dt, alive) => { if (r.fin) Room.prototype.spawn.call(r, dt, alive); };
+		r.castWeapon = () => {};
+		for (const h of r.heroes.values()) h.iframes = seconds + 10;
+		r.handle(1, { t: 'pause', v: true });
+		r.tick(dt);
+		assert.equal(r.tickNo, heroes.length === 1 ? 0 : 1);
+		r.handle(1, { t: 'pause', v: false });
+		for (let i = r.tickNo; i < seconds * TICK_HZ - 1; i++) r.tick(dt);
+		assert.equal(r.state, 'play');
+		assert.ok(r.fin?.lord?.hp > 0);
+		assert.equal(r.fin.last, true);
+		r.tick(dt);
+		assert.equal(r.state, 'over');
+		assert.equal(r.tickNo, seconds * TICK_HZ);
+		assert.equal(r.time, seconds);
+		assert.equal(r.overMsg.time, seconds);
+		assert.equal(r.overMsg.grade, 1);
+		assert.equal(r.overMsg.fin.killedAt, null);
+		assert.ok(r.overMsg.fin.hpLeft > 0);
+	});
+}

@@ -6,7 +6,7 @@ import { queueOffer, drainOffers } from '../../pm/sim-runner.mjs';
 
 const root = new URL('../../', import.meta.url);
 function run(checkpoint, seconds = '900') {
-	const env = { ...process.env, APP: fileURLToPath(new URL('app', root)), MODE: 'night', SIM_CHECKPOINT: checkpoint, K0: '0' };
+	const env = { ...process.env, APP: fileURLToPath(new URL('app', root)), MODE: 'night', SIM_CHECKPOINT: checkpoint, HORDE_SMITHY: '0', K0: '0' };
 	for (const key of ['MODE_DMG', 'MODE_HP', 'LATE_DMG', 'LATE_HP', 'FIN_HP', 'FIN_DMG', 'FIN_RATE', 'FIN_REVIVE', 'FLEE', 'H_OVR', 'H_REACT', 'H_SEE', 'NOBAN', 'TICKS']) delete env[key];
 	return spawnSync(process.execPath, [
 		'--import', fileURLToPath(new URL('pm/test-runtime.mjs', root)),

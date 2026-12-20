@@ -167,7 +167,9 @@ console.log('leave rescale: OK');
 // --- 2 on the real server: a dropped player lies down, comes back to the same run (protocol 47+, old tab cannot take over) ---
 {
 	const port = 3900 + Math.floor(Math.random() * 90);
-	const srv = spawn(process.execPath, [new URL('./server.js', import.meta.url).pathname], { env: { ...process.env, PORT: String(port), HORDE_RUNS_DIR: '/tmp/horde-v19-test' }, stdio: 'ignore' });
+	const srv = spawn(process.execPath, ['--import', new URL('../../pm/test-runtime.mjs', import.meta.url).pathname, new URL('./server.js', import.meta.url).pathname], {
+		env: { ...process.env, PORT: String(port), VIBE_APP_KEY: '', HORDE_SMITHY: '1', HORDE_RUNS_DIR: process.env.HORDE_RUNS_DIR || '/tmp/horde-v19-test' }, stdio: 'ignore',
+	});
 	const base = `http://127.0.0.1:${port}`;
 	const session = async () => {
 		for (let i = 0; i < 50; i++) {
@@ -222,17 +224,25 @@ console.log('leave rescale: OK');
 		assert.equal(back.room, lobby.code, 'back into the same room');
 		await b2.wait((m) => m.t === 'start');
 		await b2.wait((m) => m.t === 's' && m.p.some((r) => r[0] === wb.pid));
-		// In solo no pair can be announced, so the v67 tab still resyncs.
+		// #662: a compatible solo session has private build state. An old tab may open a
+		// classic run of its own (daily-legacy-http-test), but must not take over this one.
 		const s3 = await session();
 		const solo = await client(s3.sid);
 		solo.send({ t: 'create', hero: 'knight', mode: 'night' });
 		await solo.wait(m => m.t === 'lobby');
 		solo.send({ t: 'start' });
-		await solo.wait(m => m.t === 'start');
+		assert.equal((await solo.wait(m => m.t === 'start')).smithy, true);
+		const initial = await solo.wait(m => m.t === 'smithy');
 		const legacy = await client(s3.sid, PROTO - 1);
-		await legacy.wait(m => m.t === 'start');
-		await legacy.wait(m => m.t === 's');
-		legacy.ws.close();
+		await legacy.wait(m => m.t === 'err');
+		assert.ok(!legacy.msgs.some(m => ['s', 'start', 'smithy'].includes(m.t)));
+		assert.equal(solo.ws.readyState, WebSocket.OPEN);
+		const current = await client(s3.sid);
+		await current.wait(m => m.t === 'start');
+		const restored = await current.wait(m => m.t === 'smithy');
+		assert.equal(restored.stage, initial.stage);
+		assert.equal(restored.reward, null);
+		current.ws.close();
 		a.ws.close();
 		b2.ws.close();
 		console.log('offline on the server: OK');

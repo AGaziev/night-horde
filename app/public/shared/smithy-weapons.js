@@ -1,4 +1,6 @@
 // #662. The short choice in the HUD describes where this hero's next hit comes from.
+import { SMITHY_PROPERTIES as properties } from './smithy.js';
+
 const motions = {
 	knight: ['Две дуги', 'Обратный взмах', 'Лёд по дуге', 'Взрыв у щита', 'две дуги', 'взмах к щиту'],
 	witch: ['Две искры', 'Возврат искры', 'Ледяная искра', 'Взрыв искры', 'две искры', 'искры назад'],
@@ -9,8 +11,6 @@ const motions = {
 	alchemist: ['Два потока', 'Зелье стекает', 'Лёд в луже', 'Взрыв в луже', 'два потока', 'к центру лужи'],
 	spearmaiden: ['Два острия', 'Копьё летит назад', 'Ледяное копьё', 'Взрыв у острия', 'два острия', 'к рукам'],
 };
-
-const properties = ['prism', 'sickle', 'frost', 'bomb'];
 
 export function smithyEffect(hero, pair) {
 	const [first, second] = pair;

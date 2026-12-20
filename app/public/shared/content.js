@@ -388,12 +388,15 @@ export const heroBit = (heroId) => {
 // Hero ids open for these totals (start heroes first, in HEROES order).
 export const unlockedHeroes = (stats) => Object.keys(HEROES).filter((id) => START_HEROES.includes(id) || (UNLOCKS[id] && (+stats?.[UNLOCKS[id].stat] || 0) >= UNLOCKS[id].need));
 // «Поднимите союзников: 3/10», «Продержитесь 5:00 Стражем: 3:12/5:00».
-export function unlockProgress(id, stats) {
+export function unlockText(id, smithy = false) {
+	return id === 'ranger' && smithy ? 'Убейте врагов оружием с двумя свойствами' : UNLOCKS[id]?.text ?? '';
+}
+export function unlockProgress(id, stats, smithy = false) {
 	const u = UNLOCKS[id];
 	if (!u) return '';
 	const fmt = (v) => (u.time ? `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, '0')}` : String(Math.floor(v)));
 	const v = Math.min(u.need, Math.max(0, +stats?.[u.stat] || 0));
-	return `${u.text}: ${fmt(v)}/${fmt(u.need)}`;
+	return `${unlockText(id, smithy)}: ${fmt(v)}/${fmt(u.need)}`;
 }
 
 // Hero traits (all optional, read by the server from HEROES[id].trait):

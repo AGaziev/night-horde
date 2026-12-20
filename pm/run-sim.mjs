@@ -211,7 +211,7 @@ function runOnce(k) {
 	const pending = [];
 	const r = new Room('SIM', (pid, msg) => {
 		queueOffer(pending, pid, msg);
-	});
+	}, { smithy: process.env.HORDE_SMITHY !== '0' }); // #662: use the automatic build. Set 0 for the classic pickers.
 	r.setMode?.(MODE);
 	if (MAP) r.setMap?.(MAP);
 	for (let pid = 1; pid <= N; pid++) r.addPlayer(pid, 'B' + pid, heroes[(k * N + pid - 1) % heroes.length], null, SIM_UID ? 'sim' + pid : null);
