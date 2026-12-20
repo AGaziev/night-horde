@@ -410,3 +410,58 @@ for (const h of live.heroes.values()) {
 	}
 }
 console.log('PASS 8 × 64 first copy and repeat in combat or real room stats');
+
+{
+	const { room, h, run, e } = battle('alchemist', {}, [[50, 0], [65, 34]]);
+	run(1);
+	const other = battle('ranger', { winding: 1, rain: 1 }).h;
+	other.pid = 2;
+	room.heroes.set(other.pid, other);
+	livingTick(room, other, 1 / 30);
+	const reactions = room.hits.filter(hit => hit.src.cause === 'water');
+	assert.equal(reactions.length, 1, 'overlapping pools conduct once');
+	assert.equal(reactions[0].attacker, other);
+	assert.equal(h.verb.labs[0].element, 'shock');
+	assert.equal(h.liveMarks.get(e).charges.length, 0);
+	assert.equal(other.liveMarks.get(e).charges.length, 1);
+}
+function finite(build, points) {
+	let roll = 0;
+	Math.random = () => ++roll % 20 / 20;
+	const { h, run, room } = oneCast('ranger', build, points);
+	run(360);
+	const totals = room.hits.map(hit => [hit.t, hit.e.id, hit.damage, hit.src.cause]);
+	assert.ok(totals.length > 0);
+	assert.equal(h.livePaths.length, 0);
+	assert.equal(h.liveZones?.length || 0, 0);
+	run(60);
+	assert.equal(room.hits.length, totals.length);
+	Math.random = originalRandom;
+	return totals;
+}
+const rules = Object.values(CARDS).filter(c => c.group === 'rule').map(c => c.id);
+const crowd = [[65, 0], [72, 0], [95, 4], [135, -4]];
+for (const [i, id] of rules.entries()) {
+	for (const other of rules.slice(i + 1)) {
+		const pair = { [id]: 1, [other]: 1, crit: 10, tar: 1, bleed: 1, poison: 1, rain: 1 };
+		const normal = finite(pair, crowd);
+		assert.deepEqual(finite(Object.fromEntries(Object.entries(pair).reverse()), crowd), normal);
+	}
+}
+const examples = [
+	['poison galvanism crit rain conductor', 'thread'],
+	['bleed pull detonator', 'fuse'],
+	['orbit trail cross', 'crescent'],
+	['tar repeat glass', 'homing'],
+	['fork echo counter back', 'vise'],
+];
+for (const [start, next] of examples) {
+	for (const targets of [crowd.slice(0, 1), crowd]) {
+		for (const build of [start, start + ' ' + next]) {
+			const entries = build.split(' ').map(id => [id, 1]);
+			const first = finite(Object.fromEntries(entries), targets);
+			assert.deepEqual(finite(Object.fromEntries(entries.reverse()), targets), first);
+		}
+	}
+}
+console.log('PASS ally pool attribution, 120 rule pairs and five build paths in both orders');
