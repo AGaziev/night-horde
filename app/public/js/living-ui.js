@@ -1,3 +1,4 @@
+import { ROUTES } from '/shared/living-routes.js';
 import { visibleAttacks } from './living-visuals.js';
 import { icon } from './living-icons.js';
 import { CARDS, RARITIES, LIVING, arsenal } from '/shared/living.js';
@@ -168,12 +169,22 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 		if (!m || !snap) return;
 		$('live-controls').hidden=snap.tm>20;
 		const left=Math.max(0,Math.ceil(m.expires-snap.tm));
-		const key=[m.cargo,m.cargo && left,m.trophies,m.mark,snap.op?.cleared,
+		const route=snap.route, def=ROUTES[route?.id];
+		const seconds=route && Math.max(0,Math.ceil(route.end-snap.tm));
+		const key=[route?.id,route?.done,seconds,m.cargo,m.cargo && left,m.trophies,m.mark,snap.op?.cleared,
 			(m.cargo || m.trophies) && Object.values(m.build).join(',')].join('/');
 		if(key===lastKey) return;
 		lastKey=key;
 		const focus=rewards.contains(document.activeElement) ? document.activeElement.dataset.mark : null;
 		rewards.replaceChildren();
+		if (def) {
+			const box=el('div','live-route');
+			box.style.setProperty('--route',def.color);
+			const heading=el('b','',def.name+(def.count>1?' · '+route.done+'/'+def.count:''));
+			heading.append(el('span','',seconds+' с'));
+			box.append(heading,el('span','',def.action),el('small','','Каждому — '+def.reward));
+			rewards.append(box);
+		}
 		if (m.cargo && left) {
 			const text='Караван · '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
 			const row=el('div','live-cargo',text+' · '+CARDS[m.cargo].name);
@@ -251,7 +262,7 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 		},
 		update,
 		subtitle:()=>weapon()+' · '+volleyText(hero,build()),
-		source:s=>({boss:'Сундук босса',gold:'Сундук босса',elite:'Сундук элиты',opener:'Сундук элиты',altar:'Алтарь',curse:'Проклятый сундук'})[s] ?? 'Выберите находку',
+		source:s=>ROUTES[s]?.name ?? ({boss:'Сундук босса',gold:'Сундук босса',elite:'Сундук элиты',opener:'Сундук элиты',altar:'Алтарь',curse:'Проклятый сундук'})[s] ?? 'Выберите находку',
 		card(c,i) {
 			const card=el('button','card live-card live-tier-'+(c.rar ?? 0));
 			card.type='button';

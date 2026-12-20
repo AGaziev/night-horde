@@ -1,6 +1,7 @@
 import { dailyLabel } from '/shared/daily.js';
 import { BANNER, peakWarnBanner } from '/shared/banner-queue.js';
 import { rememberDaily } from './daily-records.js';
+import { routeMessage } from '/shared/living-routes.js';
 import { setupLiving } from './living-ui.js';
 import { HEROES, HERO_VERBS, ITEMS, ELITE_AFFIXES, DUOS, EVOS, PEAK_WARN, ALTAR_DEALS, MODES, DEFAULT_MODE, modeOf, livingModeLabel, START_HEROES, mergeAchStats, unlockedHeroes, unlockProgress, OVERCLOCKS, WEAPONS, AFFINITY, RELICS, RELIC_HORN, FINALE } from '/shared/content.js';
 import { MAPS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
@@ -1071,6 +1072,12 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			break;
 		case 'lorddie':
 			ui.banner('Владыка повержен!', 'banner-gold');
+			break;
+		case 'routeStart':
+			ui.toast(arg.action+' за '+arg.duration+' с. Награда каждому — '+arg.reward,'info');
+			break;
+		case 'routeEnd':
+			ui.toast(routeMessage(arg,arg2),'info');
 			break;
 		case 'evt': {
 			// Wave 4 event: banner with the name, the hint as a toast (the streak goal and the altar deal filled in).

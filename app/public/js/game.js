@@ -3,6 +3,7 @@ import { SHEETS } from '/shared/ogranka.js';
 // Client-side game state: own hero prediction, snapshot buffer with interpolation, effect events.
 import { HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, TICK_HZ, SNAPSHOT_HZ, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, RELICS, RELIC_IDS, RELIC_SMOKE, RELIC_HORN } from '/shared/content.js';
 import { mapSpeedAt } from '/shared/maps.js';
+import { ROUTES } from '/shared/living-routes.js';
 import { HUNTS } from '/shared/living-encounters.js';
 import { LIVING_STATS } from '/shared/living-stats.js';
 import { HORDE_RULESET, HORDE_ARENA, HORDE_COMBAT, HORDE_BOSS_AT, HORDE_BOSS_TYPE, hordeDownText } from '/shared/horde-content.js';
@@ -641,6 +642,7 @@ export class Game {
 			trap: Array.isArray(msg.trap) ? msg.trap : null,
 			dawn: Array.isArray(msg.dawn) ? msg.dawn : null,
 			k: msg.k | 0,
+			route: this.ruleset==='living' && ROUTES[msg.route?.id] && Array.isArray(msg.route.points) ? msg.route : null,
 			op: msg.op && Array.isArray(msg.op.posts) ? msg.op : null,
 			cv: msg.cv && Number.isFinite(msg.cv.x) && Number.isFinite(msg.cv.y) ? msg.cv : null,
 			trophy: Array.isArray(msg.trophy) ? msg.trophy : EMPTY,
@@ -2023,6 +2025,10 @@ export class Game {
 				break;
 			case 'peakw':
 				if (PEAKS[ev[1]]) this.onEvent('peakw', PEAKS[ev[1]]);
+				break;
+			case 'routeStart':
+			case 'routeEnd':
+				if (this.ruleset==='living' && ROUTES[ev[1]]) this.onEvent(ev[0],ROUTES[ev[1]],ev[2]);
 				break;
 			case 'evt':
 				if (this.eventDefs[ev[1]]) {

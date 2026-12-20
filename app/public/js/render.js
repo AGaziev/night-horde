@@ -17,6 +17,8 @@ import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
 import { Overlay, DprController } from './display.js';
 import { LordCamera } from './lord-camera.js';
 import { WANDERER, HUNT_BY_BODY } from '/shared/living-encounters.js';
+import { ROUTES } from '/shared/living-routes.js';
+import { drawRoute } from './living-routes.js';
 import { drawMantle } from './living-encounters.js';
 import { MapArt } from './map-art.js';
 import { mapSpeedAt } from '/shared/maps.js';
@@ -359,6 +361,7 @@ export class Renderer {
 			this.drawSteams(ctx, game, now);
 			this.drawBanners(ctx, game, now);
 			this.drawEventGround(ctx, game, now);
+			if (view.b?.route) drawRoute(ctx, view.b.route, now);
 			if (!this.lordFrame) this.drawMarks(ctx, game, now);
 			this.drawWarns(ctx, game, now);
 			this.drawTraps(ctx, view.b, now, game);
@@ -1029,6 +1032,10 @@ export class Renderer {
 		};
 		ctx.save();
 		ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.strokeStyle = '#15191f';
+		if (b.route) {
+			const d=ROUTES[b.route.id];
+			for (const {x,y} of b.route.points) label(d.target,x,y-86,'bold 14px system-ui',d.color,y);
+		}
 		const op = b.op;
 		for (const [id, x, y, killed, , chest, total] of op?.posts ?? []) {
 			const closed = chest === 3, cleared = killed === total;
@@ -4999,6 +5006,13 @@ export class Renderer {
 			const s = this.toScreen(ev.x, ev.y, this.tmp);
 			if (!this.onScreen(s)) out.push(this.edgeArrow(s, { pulse, color: '#ffd54f', name: ev.def.arrow ?? ev.def.name, icon: '★' }));
 		}
+		if (b.route) for (const p of b.route.points) {
+			const d=ROUTES[b.route.id], s=this.toScreen(p.x,p.y,this.tmp);
+			if (!this.onScreen(s)) {
+				const dist=Math.round(Math.hypot(p.x-game.local.x,p.y-game.local.y));
+				out.push(this.edgeArrow(s,{pulse,color:d.color,name:d.target+' · '+dist+' ед.',icon:'✦',kind:'route'}));
+			}
+		}
 		if (b.cv) {
 			const c = b.cv, s = this.toScreen(c.x, c.y, this.tmp);
 			if (!this.onScreen(s)) {
@@ -5358,6 +5372,17 @@ export class Renderer {
 			if (kind !== 'chest' && kind !== 'star') continue;
 			at(it[i + 2], it[i + 3], p);
 			ctx.fillRect(p.x - 2.5, p.y - 2.5, 5, 5);
+		}
+		if (b.route) for (const point of b.route.points) {
+			at(point.x,point.y,p);
+			ctx.save();
+			ctx.fillStyle=ROUTES[b.route.id].color;
+			ctx.strokeStyle='#15191f';
+			ctx.beginPath();
+			ctx.arc(p.x,p.y,4,0,TAU);
+			ctx.fill();
+			ctx.stroke();
+			ctx.restore();
 		}
 		for (const [id, x, y, killed, spawned, chest, total] of b.op?.posts ?? []) {
 			at(x, y, p);

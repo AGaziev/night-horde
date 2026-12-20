@@ -19,6 +19,10 @@ body:not(.live-mode) .live-only,
 .live-total { color:#91e4f7 }
 #live-odds { color:#ffe29e; text-shadow:1px 2px 2px #000 }
 #live-rewards:not(:empty) { display:grid; padding:8px; gap:4px; text-align:left }
+.live-route { display:grid; gap:4px; padding:2px 6px 2px 10px; border-left:3px solid var(--route); font-size:13px }
+.live-route b { display:flex; justify-content:space-between; color:var(--route); gap:18px }
+.live-route b span { font-variant-numeric:tabular-nums }
+.live-route small { color:#f3d9a1; font-size:12px }
 #live-status .live-trophy { text-align:left; font-weight:600 }
 #live-status .live-trophy[aria-pressed=true] { border-color:#f6cb73; color:#ffe4a3; background:#473218 }
 #live-status .live-trophy[aria-pressed=true]::after { content:'✓'; margin-left:auto }
