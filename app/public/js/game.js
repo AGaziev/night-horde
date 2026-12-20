@@ -3,6 +3,7 @@ import { SHEETS } from '/shared/ogranka.js';
 // Client-side game state: own hero prediction, snapshot buffer with interpolation, effect events.
 import { HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, TICK_HZ, SNAPSHOT_HZ, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, RELICS, RELIC_IDS, RELIC_SMOKE, RELIC_HORN } from '/shared/content.js';
 import { mapSpeedAt } from '/shared/maps.js';
+import { LIVING_STATS } from '/shared/living-stats.js';
 import { HORDE_RULESET, HORDE_ARENA, HORDE_COMBAT, HORDE_BOSS_AT, HORDE_BOSS_TYPE, hordeDownText } from '/shared/horde-content.js';
 import { MARKS } from '/shared/marks.js';
 
@@ -1113,7 +1114,8 @@ export class Game {
 					d.left -= t;
 					if (d.left < 1e-8) this.dashTravel = null;
 				} else if (!unacknowledged && !this.dashWaiting && this.dashConfirmedEpoch === this.moveEpoch && (v.x || v.y)) {
-					const hero = HEROES[this.meta(this.me).hero] || HEROES.knight;
+					const heroes = living ? LIVING_STATS : HEROES;
+					const hero = heroes[this.meta(this.me).hero] || heroes.knight;
 					const sp = hero.speed * this.moveMulAt(this.local.x, this.local.y);
 					this.local.x += v.x * sp * dt;
 					this.local.y += v.y * sp * dt;

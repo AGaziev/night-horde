@@ -1,4 +1,5 @@
 import { LIVING, CARDS } from '../public/shared/living.js';
+import { LIVING_STATS } from '../public/shared/living-stats.js';
 import * as draft from './living-draft.js';
 import { livingTick, livingDash } from './living-combat.js';
 import { livingHeal } from './living-effects.js';
@@ -337,11 +338,12 @@ function combatLook(h) {
 
 function makeHero(member, x, y, isLiving) {
 	const h = HEROES[member.hero];
+	const { hp, speed } = isLiving ? LIVING_STATS[member.hero] : h;
 	return {
 		pid: member.pid, name: member.name, hero: member.hero, color: member.color, cos: sanitizeCosmetic(member.cos), hat: member.hat ?? null, taken: 0,
 		wear: member.wear, skinAttack: shopItem(member.wear?.weapon)?.attack,
 		x, y, fx: 1, fy: 0, lastPosT: 0, mvx: 1, mvy: 0, movedT: -1, trapRing: 0, rageT: 0,
-		hp: h.hp, baseHp: h.hp, maxHp: h.hp, speed: h.speed,
+		hp, baseHp: hp, maxHp: hp, speed,
 		level: 1, xp: 0, st: 0, rev: 0, iframes: 0,
 		weapons: new Map([[h.weapon, { lvl: 1, t: 0.3 }]]),
 		trait: isLiving ? NO_TRAIT : heroTrait(member.hero),
