@@ -3,6 +3,7 @@ import { LIVING_STATS } from '../public/shared/living-stats.js';
 import * as draft from './living-draft.js';
 import { livingTick, livingDash } from './living-combat.js';
 import { livingHeal } from './living-effects.js';
+import { livingCombo, livingStrike, livingStrikeTime } from './living-lord.js';
 import { prepareGuards, trackGuards, guardRow } from './waltz-guards.js';
 import { initSwarm, tagSwarmEnemy, killedSwarmEnemy, resolveSwarm, swarmSnapshot, swarmResultSnapshot } from './daily-swarm.js';
 import { dailyFor, dailyInMode } from '../public/shared/daily.js';
@@ -3243,6 +3244,7 @@ export class Room {
 	lordPhase(lord, to) {
 		const f = this.fin;
 		this.cancelGuards('phase');
+		if (this.isLiving) f.hits = f.hits.filter(hit => !livingStrikeTime(hit.kind));
 		f.phase = to;
 		f.shown = 0;
 		lord.ep = (lord.ep ?? 0) + 1; // delayed parts of the old phase (a slap, a stun's end) are void
@@ -3791,13 +3793,14 @@ export class Room {
 		// «Вальс на всех»: a group's every other combo opens with a chain or a spread mark (from the second phase).
 		const grp = FINALE.waltz.group[f.phase - 1];
 		if (grp?.length && this.waltzAlive().length >= 2 && e.atkI % 2 === (f.phase === 3 ? 0 : 1) && next[0][0] !== 'midnight') next = [...grp, ...next];
-		if (this.lastWaltzDue(e, next)) return this.startCombo(e, FINALE.waltz.last.beats, true);
-		if (f.phase === 3 && !f.midnight) return this.startCombo(e, next); // the rage opens with Midnight
 		if (f.phase === 2 && e.atkI === 0 && !this.daily && !this.isHorde && this.heroes.size >= 2
 			&& this.heroes.size <= 8 && MODES[this.mode]?.seconds === this.runLength) {
 			f.guards = prepareGuards(this, e, this.waltzAlive());
 			if (f.guards) next = [['guards'], next[1]];
 		}
+		if (this.isLiving) next = livingCombo(f, next);
+		if (this.lastWaltzDue(e, next)) return this.startCombo(e, FINALE.waltz.last.beats, true);
+		if (f.phase === 3 && !f.midnight) return this.startCombo(e, next); // the rage opens with Midnight
 		e.atkI++;
 		return this.startCombo(e, next);
 	}
@@ -3848,6 +3851,7 @@ export class Room {
 	launchStrike(e, kind) {
 		const A = FINALE.atk[kind], now = this.time, f = this.fin, alive = this.waltzAlive(), ep = e.ep;
 		this.runLog?.finAttack(kind);
+		if (this.isLiving && !A) return livingStrike(this, e, kind, alive);
 		const at = now + A.warn, x = e.x, y = e.y;
 		this.fx.push(['lcue', kind, Math.round(x), Math.round(y)]); // its own sound at the windup (the client's audio)
 		switch (kind) {
@@ -4235,7 +4239,7 @@ export class Room {
 	beatTime(kinds) {
 		const A = FINALE.atk;
 		return Math.max(...kinds.map((k) => k === 'fan' ? A.fan.warn + A.fan.again : k === 'whirl' ? A.whirl.warn + A.whirl.dur
-			: k === 'steps' ? A.steps.n * (A.steps.warn + A.steps.len / A.steps.speed) : A[k].warn));
+			: k === 'steps' ? A.steps.n * (A.steps.warn + A.steps.len / A.steps.speed) : A[k]?.warn ?? livingStrikeTime(k)));
 	}
 
 	comboTime(beats) {
