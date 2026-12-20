@@ -1,5 +1,6 @@
 import { geometry } from './living-geometry.js';
-import { DASH, HEROES } from './content.js';
+import { DASH } from './content.js';
+import { LIVING_STATS } from './living-stats.js';
 
 export const fmt = n => String(+n.toFixed(2)).replace('.',',');
 const span = (a,b) => fmt(a)+' → '+fmt(b);
@@ -38,7 +39,7 @@ export function cardText(c,hero,b,n) {
 		close:'Вблизи +'+20*n+'%',
 		aim:'По сильнейшему +'+15*n+'%',
 		finish:'При 50% здоровья цели +'+15*n+'%',
-		vitality:'Здоровье '+stat(HEROES[hero].hp,15),
+		vitality:'Здоровье '+stat(LIVING_STATS[hero].hp,15),
 		armor:'Снижение на '+value(100-100/(1+.12*before),100-100/(1+.12*n))+'%',
 		regen:stat(0,.5)+' здоровья в секунду',
 		speed:'Скорость +'+7*n+'%',

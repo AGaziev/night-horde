@@ -15,8 +15,11 @@ assert.equal(CARDS.galvanism.rar, 3);
 console.log('64 living cards OK');
 
 const { cardText, volleyText, interactions } = await import('../public/shared/living-text.js');
+import { LIVING_STATS } from '../public/shared/living-stats.js';
 for (const hero of ['witch','ranger','knight','smith','alchemist','spearmaiden','stormcaller','herald']) {
 	const b = Object.fromEntries(cards.map(c=>[c.id,2]));
+	const base=LIVING_STATS[hero].hp;
+	assert.equal(cardText(CARDS.vitality,hero,{},1).value,'Здоровье '+base+' → '+(base+15));
 	for (const c of cards) {
 		const first = cardText(c,hero,{},1);
 		const repeat = cardText(c,hero,b,3);
