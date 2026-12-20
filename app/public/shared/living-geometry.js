@@ -16,10 +16,10 @@ const weapons = {
 // crescent duplicates every outgoing path, the first only bends it.
 // Values are added to the divisor in hundredths, first copy then repeats.
 const costs = {
-	fork:[80,36], back:[25,12], barb:[8,4], vise:[20,7], crescent:[4,32],
-	echo:[14,8], jump:[12,5], thread:[7,4], orbit:[16,7], homing:[4,2],
-	ricochet:[10,5], mirror:[9,5], rear:[6,2], wings:[7,2], phalanx:[8,2],
-	scissors:[13,4], windmill:[9,3], cascade:[10,3], counter:[12,6],
+	fork:[80,36], back:[19,9], barb:[4,2], vise:[14,5], crescent:[2,30],
+	echo:[11,6], jump:[7,3], thread:[4,2], orbit:[9,4], homing:[2,1],
+	ricochet:[6,3], mirror:[5,2], rear:[4,1], wings:[5,1], phalanx:[5,1],
+	scissors:[8,3], windmill:[6,2], cascade:[6,2], counter:[8,4],
 };
 export function strikeScale(build) {
 	let total = 100;
