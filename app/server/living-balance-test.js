@@ -10,8 +10,8 @@ function setup(size, living = true) {
 	return [room, room.heroes.get(1)];
 }
 
-// A large volley still benefits from every set of six, but cannot mint
-// a full health bar in shields just by crossing the same crowd repeatedly.
+// Duplicated beams, ground contacts and other simultaneous volleys all
+// share the player's drain cooldown. Other heal sources remain independent.
 const [room, h] = setup(1);
 h.build.leech = 1;
 const target = { x: 1, y: 1, hp: 10000, maxHp: 10000 };
@@ -22,12 +22,28 @@ const six = p => { for (let i=0; i<6; i++) contact(p, target); };
 six(path);
 assert.equal(h.guard, 1.5);
 for (let i=0; i<9; i++) six(path);
-assert.ok(h.guard > 1.5 && h.guard < 6, 'diminishing returns within one attack');
-const last = h.guard;
+assert.equal(h.guard, 1.5);
 h.build.leech++;
 six(volley());
-assert.ok(Math.abs(h.guard - last - 3) < 1e-8);
-assert.equal(h.guardUntil, 9);
+assert.equal(h.guard, 1.5, 'a new launch cannot reset the leech cooldown');
+mock.time = 6;
+six(volley());
+assert.equal(h.guard, 4.5);
+assert.equal(h.guardUntil, 11);
+for(let i=0;i<30;i++) {
+	mock.time += 2;
+	six(volley());
+}
+assert.equal(h.guard, 8);
+h.hp -= 5;
+mock.time += 2;
+six(volley());
+assert.equal(h.guard, 8);
+assert.equal(h.hp, h.maxHp - 2);
+h.build.bloodshield = 1;
+room.healLiving(h, 50);
+assert.equal(h.hp,h.maxHp);
+assert.equal(h.guard,12);
 console.log('PASS leech across crowds, repeats and volleys');
 
 for (const size of [1,2,3,4,8]) {

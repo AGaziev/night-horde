@@ -51,7 +51,9 @@ export function livingHeal(room, h, amount, leech = false) {
 	const actual = Math.min(amount, h.maxHp - h.hp);
 	h.hp += actual;
 	if (amount > actual && (leech || h.build.bloodshield)) {
-		h.guard += amount - actual;
+		if (h.guardUntil <= room.time) h.guard = 0;
+		const maxGuard = 8 + 4 * (h.build.bloodshield || 0);
+		h.guard = Math.min(maxGuard, h.guard + (amount - actual));
 		h.guardUntil = room.time + 5;
 	}
 	return actual;
@@ -337,10 +339,13 @@ export function contact(path, e) {
 			livingHeal(room, h, 1.5 * b.bloodshield);
 		}
 	}
-	if (b.leech && (h.liveLeech = (h.liveLeech || 0) + 1) % 6 === 0) {
-		const previous = root.leechCount ?? 0;
-		root.leechCount = previous + 1;
-		livingHeal(room, h, 1.5 * b.leech / (1 + 1.4 * previous), true);
+	if (b.leech && room.time >= (h.leechReady ?? 0)) {
+		h.liveLeech = (h.liveLeech || 0) + 1;
+		if (h.liveLeech >= 6) {
+			h.liveLeech = 0;
+			h.leechReady = room.time + 2;
+			livingHeal(room, h, 1.5 * b.leech, true);
+		}
 	}
 	if (b.vein) {
 		const other = h.liveVein, damage = p * 0.20 * b.vein;
