@@ -16,6 +16,8 @@ import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_L
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
 import { Overlay, DprController } from './display.js';
 import { LordCamera } from './lord-camera.js';
+import { WANDERER } from '/shared/living-encounters.js';
+import { drawMantle } from './living-encounters.js';
 import { MapArt } from './map-art.js';
 import { mapSpeedAt } from '/shared/maps.js';
 import { HORDE_LIMITS, HORDE_PACKS } from '/shared/horde-content.js';
@@ -1190,6 +1192,7 @@ export class Renderer {
 				this.drawShieldUnit(ctx, s, x, y, foot, scale, f, still, ids[k], now);
 				continue;
 			}
+			if (f & WANDERER) drawMantle(ctx, ENEMY_TYPES[ty], x, y, still ? 0 : now, f & ST.windup);
 			if (ty === SNIPER_T || ty === GOLD_T) this.drawSpecialGlow(ctx, ty, x, y, r, f, now, ids[k]);
 			const frame = still ? 0 : ty === SNIPER_T && (f & ST.windup) ? attackFrame(s, now) : walkFrame(s, now, ids[k]);
 			// #360: in the windup the Sniper faces its volley (server bit), otherwise the side it moves to.

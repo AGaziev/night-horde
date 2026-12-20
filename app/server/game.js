@@ -32,6 +32,8 @@ import {
 import { OUTPOST, updateOutposts, guardKilled, openOutpostChest, closeOutposts, confineGuard as confineOutpostGuard, outpostSnapshot, boundGuardShot } from './outposts.js';
 import { CARAVAN, updateCaravan, caravanGuardKilled, confineCaravanGuard, caravanSnapshot, boundCaravanShot } from './caravans.js';
 import { Events, STREAK_MUL, FOG_DEF } from './events.js';
+import { LivingEncounters, wandererCast } from './living-encounters.js';
+import { WANDERERS, WANDERER } from '../public/shared/living-encounters.js';
 import { castConfluence } from './confluences.js';
 import {
 	blockHeroHit, heroShieldReady, onVerbHit, heroVerbTick, verbDash, onHeroHurt, coverMul, castCdMul, stanceBack, trailSpot,
@@ -1108,7 +1110,7 @@ export class Room {
 		this.overMsg = null;
 		this.SRC_STAR = SRC_STAR;
 		this.specialT = Object.fromEntries(SPECIAL_IDS.map((id) => [id, 0]));
-		this.events = new Events(this);
+		this.events = this.isLiving ? new LivingEncounters(this) : new Events(this);
 		this.horde = this.isHorde ? new HordeMode(this) : null;
 		this.resultReason = null;
 	}
@@ -2976,14 +2978,14 @@ export class Room {
 	}
 
 	spawnEnemy(type, alive, hpMul, position = null) {
-		const E = ENEMIES[type];
+		const E = (this.isLiving ? WANDERERS[type] : null) ?? ENEMIES[type];
 		const [x, y] = position ?? this.randomRingPos(alive);
 		// #206: CROWD multipliers press the ordinary horde only, never a boss (regular ones or the Lord).
 		const crowdHp = E.boss ? 1 : this.crowdHp, dmgMul = enemyDmgScale(this.nt, this.heroes.size) * this.modeDmg * this.finDmg * (E.boss ? 1 : this.crowdDmg);
 		const hp = E.hp * hpMul * this.modeHp * crowdHp * (this.daily?.mods.enemyHp ?? 1)
 			* (this.isLiving ? livingHealth(this, E.boss) : 1);
 		const e = {
-			id: this.nextId++, type: TYPE_INDEX[type], def: E, x, y, hp, maxHp: hp,
+			id: this.nextId++, type: TYPE_INDEX[E.body ?? type], def: E, x, y, hp, maxHp: hp,
 			speed: E.speed * (0.9 + Math.random() * 0.2), dmg: E.dmg * dmgMul, dmgMul, r: E.r, xp: E.xp * (this.peak?.xpMul ?? 1),
 			dead: false, zig: type === 'wisp', phase: Math.random() * Math.PI * 2, oh: null,
 			boss: E.boss === true, ai: E.ai ?? null, bk: E.bk ?? null, bs: 0, bt: 0, bcd: 2, dcd: 1, vulnT: 0, group: 0, tx: 0, ty: 0, bvx: 0, bvy: 0, split: false,
@@ -3036,7 +3038,8 @@ export class Room {
 				this.spawnAcc = 0;
 				break;
 			}
-			const enemy = this.spawnEnemy(this.waveType(wave), alive, hpMul);
+			const unit = this.isLiving ? this.events.waveUnit() : null;
+			const enemy = this.spawnEnemy(unit ?? this.waveType(wave), alive, hpMul);
 			tagSwarmEnemy(this, enemy);
 			count++;
 		}
@@ -3492,6 +3495,7 @@ export class Room {
 				if (mire) speed *= mapSpeedAt(mire, e.x, e.y); // «Гиблая топь»: pools slow enemies as much as heroes
 				let maxStep = Math.max(0, d - e.r - PLAYER_RADIUS + 2);
 				if (e.bk && this.bossTick(e, best, d, dx, dy, speed, dt)) continue;
+				if (e.def.body && wandererCast(this, e, best, d, dt, alive)) continue;
 				if (e.ai === 'sniper') {
 					if (this.sniperTick(e, best, d, dt)) continue;
 					const [kmin, kmax] = e.outpost ? OUTPOST.sniperKeep : e.def.keep;
@@ -5251,7 +5255,7 @@ export class Room {
 			else this.dropGem(e.x + 12, e.y, e.xp * GOLD_GEM_MUL, true);
 		}
 		if (h && h.st === 0 && !e.boss && Math.random() < DEW_DROP.chance * (h.hp < h.maxHp * DEW_DROP.lowHp ? DEW_DROP.lowMul : 1)) this.dropItem('dew', e.x, e.y);
-		if (e.type === TYPE_INDEX.brute && this.time >= this.nextMagnetT) {
+		if (e.def === ENEMIES.brute && this.time >= this.nextMagnetT) {
 			this.nextMagnetT = this.time + MAGNET_ITEM_EVERY;
 			this.dropItem('magnet', e.x, e.y + 10);
 		}
@@ -8282,6 +8286,7 @@ export class Room {
 		if (en.statueUntil > t) st |= ST.statue;
 		if (en.hookedT > t) st |= ST.hooked;
 		if (en.elite) st |= ST.elite;
+		if (en.def?.body) st |= WANDERER;
 		if (en.windT > 0 || en.fuseT > 0) st |= ST.windup;
 		// #360: the Sniper's sprite faces the side its fan flies to, not the side it last walked to.
 		if (en.ai === 'sniper' && en.windT > 0 && en.bvx < 0) st |= ST.aimLeft;
