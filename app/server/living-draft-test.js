@@ -29,7 +29,7 @@ for (let i=2; i<=5; i++) {
 	assert(!draft.draw(early, 'level', () => 0).some(c => c.group === 'form'));
 }
 for (const id of Object.keys(CARDS)) for (let k=0;k<11;k++) draft.collect(h,id);
-assert.equal(Object.values(h.build).reduce((a,b)=>a+b),704);
+assert.equal(Object.values(h.build).reduce((a,b)=>a+b),11 * Object.keys(CARDS).length);
 h.build.luck = 1e6;
 for (let i=0;i<1200;i++) for (const source of ['level','altar','elite','opener','curse','boss']) {
 	const cards = draw(source);
@@ -80,7 +80,7 @@ assert(!forge.some(c=>c.id==='forge'));
 hero.build.power=1;
 assert.equal(draft.draw(hero,'opener',()=>0)[2].target,'power');
 assert(draft.replace(hero,2,rng).every(c=>c.target!=='power' && c.id!=='power'));
-console.log('Living offers, bans, guarantees, 704 cards and boss pity OK');
+console.log('Living offers, bans, guarantees, 11 copies of every card and boss pity OK');
 
 // Equal RNG and inventory, even when every hero can use every card.
 // Keep the forge eligible but compare named cards, not the special slot.
@@ -111,8 +111,7 @@ for (const id of ['level','boss','gold','curse','elite','opener','altar']) {
 }
 console.log('PASS hero-independent offers and luck by source');
 
-// 6470af5 offered a form in 7.57% of level triples, 54.06% of curses and every boss chest.
-// Measure full 60-level runs so the guaranteed first form counts once per run.
+// Track actual offers over full runs, including drought protection.
 function formRate(source) {
 	seed = 137;
 	const runs = 512, levels = 60;
@@ -126,7 +125,7 @@ function formRate(source) {
 	}
 	return offers / (runs * levels);
 }
-for (const [source, baseline] of [['level', .0757], ['curse', .5406], ['boss', 1]]) {
+for (const [source, baseline] of [['curse', .5406], ['boss', 1]]) {
 	const ratio = formRate(source) / baseline;
 	assert(ratio > .45 && ratio < .55, source + ' form offer ratio ' + ratio);
 }
@@ -159,7 +158,31 @@ for (const cards of [fallback, draft.redraw(depleted, rng), draft.draw(depleted,
 	assert.equal(cards[2].rar, 2);
 	assert(cards.every(c => !depleted.banned.has(c.id)));
 }
-console.log('PASS reduced form rates, protected redraws and depleted boss effects');
+const rate = formRate('level');
+assert(rate > .1 && rate < .14, rate);
+console.log('PASS form rate', rate, 'protected redraws and depleted boss effects');
+
+const dry = fresh(), hand = [];
+for (let i=1;i<=95;i++) {
+	const offer = draft.draw(dry, 'level', () => 0);
+	const form = offer.find(c => c.group === 'form');
+	assert.equal(!!form, i % 10 === 5, i);
+	assert.equal(offer.some(c => c.group === 'rule'), i % 6 === 0);
+	if (form) {
+		assert(!hand.slice(-6).includes(form.id));
+		hand.push(form.id);
+	}
+}
+const rotation = fresh();
+const seen = [];
+for (let i=0;i<15;i++) {
+	const id = (i%2 ? draft.redraw(rotation,()=>0) : draft.draw(rotation,'gold',()=>0))[1].id;
+	assert(!seen.slice(-6).includes(id));
+	seen.push(id);
+}
+for (const c of Object.values(CARDS)) if (c.group==='form' && c.id!=='fork') rotation.banned.add(c.id);
+for (let i=0;i<3;i++) assert.equal(draft.draw(rotation,'gold')[1].id,'fork');
+console.log('PASS first form by five, ten-level limit and rotation including rerolls and only one legal form');
 
 for (const id of ['missing', 'constructor', '__proto__', ['risk']]) {
 	const actor = fresh();

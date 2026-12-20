@@ -49,7 +49,7 @@ function layout(h, source, rng) {
 	if (source === 'curse') return [stat, slot(rng() < .25 ? 'form' : 'rule',2), null];
 	if (source === 'elite' || source === 'opener') return [stat, slot('effect',1), null];
 	if (source === 'level') {
-		const form = !h.formSeen && h.levelDeals === 4;
+		const form = h.formSeen ? h.noForm >= 9 : h.levelDeals === 4;
 		const rule = h.noRule >= 5;
 		if (form || rule) return [stat, form && rule ? slot('form') : effect, slot(rule ? 'rule' : 'form')];
 	}
@@ -60,8 +60,7 @@ function fill(h, s, used, avoid, rng) {
 	const valid = c => !h.banned.has(c.id) && !used.has(c.id);
 	if (!s) {
 		const r = rng();
-		// 2.5% in the free slot, plus the guaranteed form by the fifth level draw.
-		const formChance = ['level','curse'].includes(h.livingDeal.source) ? .025 : .07;
+		const formChance = { level: .045, curse: .025 }[h.livingDeal.source] ?? .07;
 		s = slot(r < .53 ? 'stat' : r < .88 - formChance ? 'effect' : r < .88 ? 'form' : 'rule');
 		if (!cards.some(c => fits(s,c) && valid(c))) s = slot('stat');
 	}
@@ -72,8 +71,20 @@ function fill(h, s, used, avoid, rng) {
 		if (epic.length) pool = epic;
 	}
 	const fresh = pool.filter(c => !avoid.has(c.id));
-	const c = sample(fresh.length ? fresh : pool, h, rng);
+	if (fresh.length) pool = fresh;
+	// Rotate across chests, levels, bans and rerolls. Relax the oldest
+	// exclusion first if only a few legal forms remain in this rarity.
+	if (s.group === 'form') for (const id of h.recentForms ?? []) {
+		if (pool.length <= 1) break;
+		pool = pool.filter(c => c.id !== id);
+	}
+	const c = sample(pool, h, rng);
 	if (!c) return null;
+	if (c.group === 'form') {
+		const recent = h.recentForms ??= [];
+		recent.unshift(c.id);
+		if (recent.length > 6) recent.pop();
+	}
 	return { ...c, level: (h.build[c.id] ?? 0) + 1, ban: allowed(h,c.id) };
 }
 
@@ -110,7 +121,9 @@ export function draw(h, source = 'level', rng = Math.random) {
 	const offer = deal(h,rng);
 	if (source === 'level') {
 		h.levelDeals = (h.levelDeals ?? 0) + 1;
-		h.formSeen ||= offer.some(c => c.group === 'form');
+		const form = offer.some(c => c.group === 'form');
+		h.formSeen ||= form;
+		h.noForm = form ? 0 : (h.noForm ?? 0) + 1;
 		h.noRule = offer.some(c => c.group === 'rule') ? 0 : (h.noRule ?? 0) + 1;
 	}
 	return offer;
