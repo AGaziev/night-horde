@@ -151,6 +151,8 @@ export class SmithyUI {
 		this.headKey = '';
 		this.gainUntil = 0;
 		this.burst = 0;
+		this.heal = 0;
+		$('smithy-burst').hidden = true;
 		this.panel.hidden = $('hud-smithy').hidden = $('smithy-gain').hidden = true;
 		$('smithy-head').replaceChildren();
 		$('smithy-options').replaceChildren();
@@ -202,16 +204,20 @@ export class SmithyUI {
 		if (!text) return;
 		this.sound.smithy(kind);
 		const gain = $('smithy-gain');
-		if (kind === 'level' && this.gainUntil > msg.tm && gain.dataset.kind !== 'level') return;
+		// The active multiplier belongs next to the level, independent of the
+		// find. Keep one current notice and discard interruptions, never queue them.
+		if (kind === 'burst') {
+			this.burst = -1;
+			this.heal = msg.heal || 0;
+			if (gain.dataset.kind === 'level') gain.hidden = true;
+			$('smithy-live').textContent = text;
+			return;
+		}
+		if (this.gainUntil > msg.tm && gain.dataset.kind !== kind && (gain.dataset.kind === 'gear' || kind === 'level')) return;
 		gain.hidden = false;
 		gain.dataset.kind = kind;
 		gain.textContent = text;
 		this.gainUntil = msg.tm + (kind === 'level' ? 1.8 : kind === 'gear' ? 5 : 3.2);
-		if (kind === 'burst') {
-			this.burst = 0;
-			this.burstText = text;
-			this.gainUntil = msg.burstUntil;
-		}
 		if (kind !== 'level') $('smithy-live').textContent = text;
 	}
 
@@ -230,17 +236,13 @@ export class SmithyUI {
 			this.gainUntil = 0;
 		}
 		// A reconnect restores a running burst without replaying its reward.
-		const burst = Math.ceil((build.burstUntil || 0) - now);
-		if (burst > 0 && (burst !== this.burst || !this.gainUntil)) {
+		const burst = Math.max(0, Math.ceil((build.burstUntil || 0) - now));
+		if (burst !== this.burst) {
 			this.burst = burst;
-			const gain = $('smithy-gain');
-			if (gain.hidden) {
-				this.gainUntil = build.burstUntil;
-				gain.hidden = false;
-				gain.dataset.kind = 'burst';
-				this.burstText = BONUSES.burst;
-			}
-			if (gain.dataset.kind === 'burst') gain.textContent = this.burstText + ' · ' + burst + ' с';
+			const meter = $('smithy-burst');
+			meter.hidden = !burst;
+			if (burst) meter.textContent = BONUSES.burst + ' · ' + burst + ' с' + (this.heal ? ' · Кольчуга +' + this.heal + ' ОЗ' : '');
+			else this.heal = 0;
 		}
 		if (!c || now >= c.until) {
 			if (!this.panel.hidden) {

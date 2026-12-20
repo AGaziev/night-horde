@@ -683,11 +683,9 @@ body:has(#hud:not([hidden]) #hud-smithy:not([hidden])) .snd-panel {
 	bottom: 46px;
 	max-height: calc(100dvh - 60px);
 }
-#smithy-gain {
+#smithy-gain, #smithy-burst {
 	position: absolute;
 	top: 0;
-	left: 50%;
-	transform: translateX(-50%);
 	background: #10232aed;
 	color: #b4efff;
 	padding: 0 12px;
@@ -697,11 +695,13 @@ body:has(#hud:not([hidden]) #hud-smithy:not([hidden])) .snd-panel {
 	line-height: 17px;
 	white-space: nowrap;
 }
+#smithy-gain { left: 50%; transform: translateX(-50%); }
+#smithy-burst { right: 60px; color: #ffe2aa; background: #482619f5; font-variant-numeric: tabular-nums; }
 #smithy-gain:not([data-kind="level"]) { color: #ffdd96; background: #302214f5; }
 @media (prefers-reduced-motion: no-preference) {
 	#smithy-choices { animation: smithy-arrive .18s ease-out; }
 	#smithy-fill { transition: transform .24s linear; }
-	#smithy-gain { animation: smithy-stamp .24s ease-out; }
+	#smithy-gain, #smithy-burst { animation: smithy-stamp .24s ease-out; }
 	@keyframes smithy-arrive { from { opacity: 0; transform: translateY(-4px); } }
 	@keyframes smithy-stamp { from { background: #e4faff; color: #12282e; } }
 }

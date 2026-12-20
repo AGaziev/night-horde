@@ -164,13 +164,69 @@ test('#662: finds, a late damage burst and the next step are visible without a c
 	assert.match(get('smithy-head').textContent, /Призма.*→.*Серп/);
 	assert.match(get('smithy-gain').textContent, /Удар/);
 	hud.receive({ ...build, reward: 'burst', burstUntil: 409, heal: 21, level: 45, tm: 404 });
-	assert.match(get('smithy-gain').textContent, /×1,5/);
-	assert.match(get('smithy-gain').textContent, /\+21/);
+	assert.match(get('smithy-gain').textContent, /Точило/);
+	assert.match(get('smithy-burst').textContent, /×1,5/);
+	assert.match(get('smithy-burst').textContent, /\+21/);
 	assert.equal(get('smithy-choices').hidden, true);
 	game.stop();
 	hud.stop();
 	assert.equal(get('hud-smithy').hidden, true);
 	assert.equal(get('smithy-gain').hidden, true);
+	assert.equal(get('smithy-burst').hidden, true);
+});
+
+test('#662: boots remain readable for five active seconds across a burst, in either order, solo or together', t => {
+	for (const coop of [false, true]) for (const gearFirst of [true, false]) {
+		const { game, get, hud, start } = fixture(t);
+		if (coop) {
+			game.begin({ ...start, players: [...start.players, { pid: 2, hero: 'herald' }] });
+			hud.start();
+		}
+		const burstAt = gearFirst ? 40.4 : 39.6;
+		const msg = (tm, reward) => ({
+			...createSmithy(), stage: 1, pair: ['prism'], choice: null, tm, reward,
+			gear: tm >= 40 ? ['path'] : [], burstUntil: tm >= burstAt ? burstAt + 5 : 0,
+			level: tm < burstAt ? 4 : reward === 'level' ? 6 : 5, next: tm < burstAt ? 77 : 74,
+		});
+		const advance = tm => { game.latest = () => ({ tm }); hud.sync(); };
+		const note = get('smithy-gain'), timer = get('smithy-burst');
+		const boots = () => get('smithy-head').children[0].children.find(n => n.className === 'smithy-gear').children[0];
+		const rewards = [msg(40, 'gear'), msg(burstAt, 'burst')];
+		if (!gearFirst) rewards.reverse();
+		for (const m of rewards) hud.receive(m);
+		for (const reward of [null, 'level', 'chest', 'caravan']) {
+			if (reward) hud.receive(msg(40.7, reward));
+			assert.equal(note.hidden, false);
+			assert.match(note.textContent, /Сапоги.*10%/);
+			assert.match(boots().title, /Сапоги/);
+			assert.equal(timer.hidden, false);
+			assert.match(timer.textContent, /×1,5.*[45] с/);
+		}
+		advance(44.3);
+		assert.equal(note.hidden, false);
+		assert.match(timer.textContent, gearFirst ? /2 с/ : /1 с/);
+		advance(44.8);
+		assert.equal(note.hidden, false);
+		assert.equal(timer.hidden, !gearFirst);
+		advance(45);
+		assert.equal(note.hidden, true);
+		assert.equal(timer.hidden, !gearFirst);
+		advance(45.5);
+		assert.equal(timer.hidden, true);
+		assert.equal(note.hidden, true, 'no late reward replay');
+		assert.match(boots().title, /Сапоги/);
+	}
+});
+
+test('#662: reconnect recovers the remaining multiplier, with no second heal, sound or gear message', t => {
+	const { game, get, hud, sounds } = fixture(t);
+	hud.receive({ ...createSmithy(), tm: 43.1, reward: null, level: 5, burstUntil: 45, gear: ['path'] });
+	assert.equal(get('smithy-gain').hidden, true);
+	assert.equal(get('smithy-burst').textContent, 'Урон ×1,5 · 2 с');
+	assert.deepEqual(sounds, []);
+	game.latest = () => ({ tm: 45 });
+	hud.sync();
+	assert.equal(get('smithy-burst').hidden, true);
 });
 
 test('#662: a partner joining during the pause request leaves the number keys available', t => {
