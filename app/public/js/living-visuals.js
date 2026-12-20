@@ -27,7 +27,9 @@ export function visibleAttacks(queue,tm,me) {
 		const count=totals.get(type)||0;
 		if(count>=(limits[kind]??14)) continue;
 		const cell=kind==='pool'?44:layer===2?12:26;
-		const key=type+':'+Math.round(u/cell)+','+Math.round(v/cell)+','+Math.round(x/cell)+','+Math.round(y/cell);
+		// Consecutive knives share a path, but must remain visible as a burst.
+		const phase=kind==='knife'?Math.floor(4*p):0;
+		const key=type+':'+phase+','+Math.round(u/cell)+','+Math.round(v/cell)+','+Math.round(x/cell)+','+Math.round(y/cell);
 		if(seen.has(key)) continue;
 		seen.add(key);
 		totals.set(type,count+1);

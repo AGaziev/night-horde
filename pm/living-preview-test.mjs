@@ -7,6 +7,9 @@ import { visibleAttacks } from '../app/public/js/living-visuals.js';
 
 {
 	const effect = (owner,kind,x,start=1) => ({ev:['living',owner,kind,x,10,x+12,20,45,1000],start});
+	const burst = [0,.09,.18].map(t=>effect(1,'knife',40,t));
+	for (const {ev} of burst) ev[8]=260;
+	assert.equal(visibleAttacks(burst,.20,1).length,3);
 	const crowd = Array.from({length:250},(_,i)=>effect(2,'blast',i*40));
 	const mine = effect(1,'spark',10);
 	const queue = [mine,effect(1,'pool',11),effect(1,'pool',14),effect(1,'barb',12),
@@ -20,9 +23,19 @@ import { visibleAttacks } from '../app/public/js/living-visuals.js';
 	assert.equal(queue.length,255,'expire old visuals but retain future items');
 }
 
+const signatures = {knight:['arc','thrust'], witch:['spark','spark'], ranger:['knife','knife','knife'],
+	herald:['beam'], smith:['hammer','aftershock'], stormcaller:['thunder'], alchemist:['flask','impact','pool'], spearmaiden:['line']};
+for(const [hero,kinds] of Object.entries(signatures)) {
+	const {events}=previewAttack(hero,{});
+	assert.deepEqual(events.map(x=>x.ev[2]),kinds,hero);
+	if(hero==='alchemist') assert.equal(events[0].life,events[1].at);
+	if(hero==='ranger') assert.deepEqual(events.map(x=>x.at),[0,.09,.18]);
+}
 // Sequence matters: two jumps before pinning, then a single reverse traversal.
 const route = previewAttack('ranger',{jump:2,thread:1,barb:1,back:1});
-assert.deepEqual(route.events.map(x=>x.ev[2]),['line','line','line','thread','barb','return','return','return']);
+assert.equal(route.events.length,24);
+route.events=route.events.slice(0,8);
+assert.deepEqual(route.events.map(x=>x.ev[2]),['knife','line','line','thread','barb','return','return','return']);
 const point = p => [p.x,p.y];
 const destinations = route.events.map(x=>x.ev.slice(5,7));
 const [a,b,c] = route.targets.map(point);
@@ -35,9 +48,10 @@ for(const x of returning) assert.deepEqual(x.ev.slice(5,7),point(witch.twin));
 const build = {time:2, rate:1, orbit:1, echo:1};
 const times = geometry('ranger',build);
 const delayed = previewAttack('ranger',build);
-assert.deepEqual(delayed.events.map(x=>x.at),[0,.68/times.clock,times.delay,times.delay+.68/times.clock]);
+assert.equal(delayed.events.length,12);
+assert.deepEqual(delayed.events.filter((_,i)=>i%6<2).map(x=>x.at),[0,.68/times.clock,times.delay,times.delay+.68/times.clock]);
 const condensed = previewAttack('ranger',{fork:1,vise:1});
-assert.equal(condensed.events.length,1);
+assert.equal(condensed.events.length,3);
 assert.equal(condensed.events[0].copies,3);
 
 const { chromium } = await import(process.env.PLAYWRIGHT_PATH ?? 'playwright');
@@ -58,7 +72,9 @@ try {
 		const { setupLiving } = await import('/js/living-ui.js');
 		const { sprites } = await import('/js/sprites.js');
 		const { CARDS } = await import('/shared/living.js');
-		window.loaded = () => sprites.get('ranger') && sprites.get('skel') && sprites.get('knife');
+		const atlas=new Image();
+		atlas.src='/sprites/living-attacks.png';
+		window.loaded = () => atlas.naturalWidth===1024 && atlas.naturalHeight===64 && sprites.get('ranger') && sprites.get('skel') && sprites.get('knife');
 		let next = 0;
 		const pending = new Map();
 		window.requestAnimationFrame = cb => { pending.set(++next,cb); return next; };

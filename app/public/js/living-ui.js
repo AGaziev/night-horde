@@ -2,7 +2,7 @@ import { visibleAttacks } from './living-visuals.js';
 import { moves, icon } from './living-icons.js';
 import { CARDS, RARITIES, LIVING } from '/shared/living.js';
 import { HEROES, WEAPONS } from '/shared/content.js';
-import { ICON_ATLAS_FILE, iconCell } from '/shared/icon-atlas.js';
+import { drawAttack, attackIcon, drawAim } from './living-art.js';
 import { geometry } from '/shared/living-geometry.js';
 import { cardText, volleyText, fmt, interactions } from '/shared/living-text.js';
 import { previewAttack } from './living-preview.js';
@@ -16,155 +16,6 @@ function el(tag, cls, text) {
 	return n;
 }
 const groups = {stat:'Характеристики', effect:'Эффекты', form:'Форма атаки', rule:'Правила'};
-const atlas = new Image();
-atlas.src = ICON_ATLAS_FILE;
-function tile(ctx,hero,x,y,d) {
-	const cell = iconCell('weapon',HEROES[hero].weapon);
-	if (cell >= 0 && atlas.naturalWidth) ctx.drawImage(atlas,32*cell,0,32,32,x-d/2,y-d/2,d,d);
-}
-function segment(ctx,x,y,x2,y2,width,color) {
-	ctx.strokeStyle=color;
-	ctx.lineWidth=width;
-	ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x2,y2); ctx.stroke();
-}
-function ring(ctx,x,y,r,width,color) {
-	ctx.strokeStyle=color; ctx.lineWidth=width;
-	ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.stroke();
-}
-function pulse(ctx,x,y,r,color) {
-	if (r<=0) return;
-	const light=ctx.createRadialGradient(x,y,0,x,y,r);
-	light.addColorStop(0,color+'c0');
-	light.addColorStop(.38,color+'45');
-	light.addColorStop(1,color+'00');
-	ctx.fillStyle=light;
-	ctx.fillRect(x-r,y-r,2*r,2*r);
-}
-function pool(ctx,x,y,r,p) {
-	const water=ctx.createRadialGradient(x,y,0,x,y,r);
-	water.addColorStop(0,'#2cbfad10');
-	water.addColorStop(.70,'#19b4ac28');
-	water.addColorStop(.92,'#66f8d84d');
-	water.addColorStop(1,'#297b9800');
-	ctx.fillStyle=water;
-	ctx.fillRect(x-r,y-r,2*r,2*r);
-	ctx.lineWidth=1.5;
-	for(let i=0;i<5;i++) {
-		const angle=x*.03+y*.01+1.257*i+p*.5;
-		ctx.strokeStyle=i%2?'#7af3e293':'#49bdca8a';
-		ctx.beginPath(); ctx.arc(x,y,r*.92,angle,angle+.87); ctx.stroke();
-		const cycle=(p*3+i*.37)%1;
-		const dist=r*(.28+.12*i);
-		ring(ctx,x+dist*Math.cos(angle),y+dist*Math.sin(angle)-cycle*7,1.3+cycle,1,'#a5fff2aa');
-	}
-}
-function drawAttack(ctx, hero, ev, p, color) {
-	const [,,kind,x,y,u,v,r]=ev, dx=u-x, dy=v-y, length=Math.hypot(dx,dy);
-	const a=x+dx*p, b=y+dy*p, angle=Math.atan2(dy,dx);
-	const sprite=(name,x,y,scale,rot=0)=>{
-		const s=sprites.get(name);
-		if (!s) return;
-		ctx.save();ctx.translate(x,y);ctx.rotate(rot);
-		blit(ctx,s,Math.min(s.frames-1,Math.floor(p*s.frames)),0,0,scale,false);
-		ctx.restore();
-	};
-	if(kind==='pool') {
-		pool(ctx,x,y,r,p);
-	} else if (kind==='collapse' || kind==='wave') {
-		const back=kind==='collapse', radius=length*(back?1-p:p);
-		const cx=back?u:x, cy=back?v:y, light=back?'#ffd18d':color;
-		ring(ctx,cx,cy,radius,2,light);
-		if(hero==='smith') {
-			const phase=angle+Math.PI-p*2*Math.PI;
-			tile(ctx,hero,cx+radius*Math.cos(phase),cy+radius*Math.sin(phase),32);
-		} else {
-			ctx.globalAlpha*=.26;
-			ring(ctx,cx,cy,radius,9,light);
-		}
-	} else if (kind==='blast' || kind==='cross') {
-		const radius=r*Math.sqrt(p);
-		ctx.globalAlpha*=1-p;
-		pulse(ctx,x,y,radius,'#ffc177');
-		for(let i=0;i<7;i++) {
-			const theta=i*.898+x*.027;
-			const vx=radius*Math.cos(theta), vy=radius*Math.sin(theta);
-			segment(ctx,x+.7*vx,y+.7*vy,x+vx,y+vy,2,'#ffe1a0');
-		}
-	} else if (kind==='trail' || kind==='thread') {
-		const thread=kind==='thread';
-		ctx.globalAlpha*=thread ? .75 : .62*(1-p);
-		segment(ctx,x,y,u,v,thread?4:Math.min(r,10),thread?'#be79ef52':'#f078302b');
-		if(!thread) ctx.setLineDash([3,5,1,7]);
-		segment(ctx,x,y,u,v,thread?1:2,thread?'#efc1ff':'#ffb25d');
-		if(thread) pulse(ctx,a,b,9,'#edafff');
-	} else if (kind==='orbit' || kind==='hammer') {
-		const theta=angle+p*2*Math.PI;
-		tile(ctx,hero,x+length*Math.cos(theta),y+length*Math.sin(theta),32);
-	} else if (kind==='arc') {
-		sprite('blade_steel',u,v,Math.max(.32,length/150),angle);
-	} else if (kind==='barb') {
-		pulse(ctx,u,v,Math.min(24,r+9),'#bc82ff');
-		const tilt=Math.sin(p*15)*.15;
-		sprite(hero==='witch'?'bolt':'knife',u,v,1.2,2+tilt);
-		segment(ctx,u-6,v+5,u+6,v+5,1.5,'#efd2ff');
-	} else if (kind==='storm') {
-		pulse(ctx,u,v,16,'#a8ecff');
-		if(length<5) return;
-		ctx.beginPath();ctx.moveTo(x,y);
-		const steps=Math.ceil(length/19);
-		for(let i=1;i<steps;i++) {
-			const zig=Math.sin(81*i+x+Math.floor(p*4))*6;
-			ctx.lineTo(x+dx*i/steps-dy/length*zig,y+dy*i/steps+dx/length*zig);
-		}
-		ctx.lineTo(u,v);
-		ctx.strokeStyle='#7ed6fa55';ctx.lineWidth=4;ctx.stroke();
-		ctx.strokeStyle='#d5faff';ctx.lineWidth=1;ctx.stroke();
-	} else {
-		const back=kind==='return', shard=kind==='shard';
-		const tint=back?'#ffd47d':shard?'#c5edff':hero==='witch'?'#d3a1ff':'#85e8ff';
-		const tail=Math.min(p,(shard?22:57)/Math.max(1,length));
-		const tx=a-dx*tail, ty=b-dy*tail;
-		const glow=ctx.createLinearGradient(tx,ty,a,b);
-		glow.addColorStop(0,tint+'00');glow.addColorStop(1,tint+'d8');
-		segment(ctx,tx,ty,a,b,shard?2:4,glow);
-		pulse(ctx,a,b,shard?8:17,tint);
-		if(shard || hero==='ranger') sprite('knife',a,b,shard ? .72 : 1.04,angle);
-		else if(hero==='spearmaiden') sprite('spear',a,b,1.45,angle);
-		else if(hero==='witch' || hero==='stormcaller') sprite('bolt',a,b,1.4,angle);
-		else tile(ctx,hero,a,b,24);
-	}
-}
-// Keep the full halo and hammer sweep inside the shallow preview, including
-// the collapsing final leg. A ricochet or a jump still retraces its own line.
-function previewPart(ctx,hero,ev,p,origin) {
-	const [,,kind,x,y,u,v,r]=ev;
-	const back=kind==='return' && u===origin.x && v===origin.y;
-	const color=back?'#ffcd72':'#76e3f6';
-	const wave=kind==='wave' || (back && hero==='herald');
-	const hammer=kind==='hammer' || (back && hero==='smith');
-	if (wave || hammer) {
-		const cx=back?u:x, cy=back?v:y;
-		const angle=back?Math.atan2(y-v,x-u):Math.atan2(v-y,u-x);
-		const len=Math.hypot(u-x,v-y);
-		const radius=wave?len*(back?1-p:p):len;
-		const sweep=angle+(back?-1:1)*p*2*Math.PI;
-		ctx.beginPath();
-		ctx.ellipse(cx,cy,radius,Math.min(17,radius*.3),0,wave?0:sweep-.7,wave?Math.PI*2:sweep+.7);
-		ctx.lineWidth=Math.max(2,r*.46);
-		ctx.strokeStyle=color;
-		ctx.stroke();
-		if(hammer) tile(ctx,hero,cx+radius*Math.cos(sweep),cy+17*Math.sin(sweep),19);
-		else tile(ctx,hero,cx+radius*Math.cos(angle),cy+17*Math.sin(angle),13);
-		return;
-	}
-	if (kind==='arc') {
-		const s=sprites.get('blade_steel');
-		if (s) blit(ctx,s,Math.floor(p*s.frames),u,v,.28,false);
-		return;
-	}
-	drawAttack(ctx,hero,ev,p,color);
-}
-
 function preview(hero,build) {
 	const canvas=el('canvas','live-preview');
 	canvas.width=208;canvas.height=54;
@@ -194,7 +45,7 @@ function preview(hero,build) {
 			const p=(t-at)/life;
 			if (p<0 || p>=1) continue;
 			ctx.save();
-			previewPart(ctx,hero,ev,p,origin);
+			drawAttack(ctx,hero,ev,p,true);
 			if (copies>1) {
 				ctx.fillStyle='#ffe29e';
 				ctx.font='bold 11px system-ui';
@@ -278,7 +129,7 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 	function renderStatus() {
 		const b=build(), g=geometry(hero,b);
 		const button=$('live-build');
-		button.replaceChildren(icon(HEROES[hero].weapon,true),el('b','',weapon()+' · '+fmt(g.damage)+' урона'));
+		button.replaceChildren(attackIcon(hero),el('b','',weapon()+' · '+fmt(g.damage)+' урона'));
 		button.title=volleyText(hero,b)+' · '+fmt(g.rate)+' атак/с. Открыть книгу находок';
 		button.append(el('span','live-total','Книга · '+Object.values(b).reduce((a,v)=>a+v,0)));
 		$('live-odds').textContent='Следующий босс · '+(game.living?.odds ?? 15)+'% на легендарную';
@@ -326,9 +177,10 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 			const m=game.meta(ev[1]);
 			ctx.save();
 			ctx.globalAlpha*=alpha;
-			drawAttack(ctx,m.hero,ev,p,m.color);
+			drawAttack(ctx,m.hero,ev,p);
 			ctx.restore();
 		}
+		drawAim(ctx,game);
 	};
 	return {
 		reset:()=>setMode(false),

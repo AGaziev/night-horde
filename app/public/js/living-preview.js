@@ -51,7 +51,7 @@ export function previewAttack(hero, build) {
 			}
 		}
 	}
-	function cast(source, delay) {
+	function cast(source, delay, attack=g.kind) {
 		const group = {};
 		// At miniature size merge dense fans into representative paths.
 		const parts = build.vise ? 1 : Math.min(g.count,9);
@@ -68,12 +68,12 @@ export function previewAttack(hero, build) {
 			if (a !== source) points.push(a);
 			const guided = build.homing || build.vise || g.kind === 'spark';
 			const target = targets[Math.min(build.pierce || 0,2)];
-			const aimed = build.vise || g.kind === 'storm' || g.kind === 'flask';
+			const aimed = build.vise || ['thunder','storm','flask','hammer','arc'].includes(attack);
 			const direct = stop && (guided || !angle) && !(build.pierce >= targets.length);
 			const x = aimed ? targets[0].x : direct ? target.x : origin.x + reach;
 			const y = direct && !aimed ? target.y : 27+Math.sin(angle)*70;
 			let end = {x,y:clampY(y)};
-			let kind = g.kind;
+			let kind = attack==='storm'?'thunder':attack;
 			if (build.crescent || (build.homing && !build.vise)) {
 				// For guidance the first dummy changes lanes during flight.
 				const curve = build.crescent ? (k%2?-1:1)*(1+.1*k) : -1;
@@ -84,7 +84,14 @@ export function previewAttack(hero, build) {
 				a = bend;
 				kind = 'line';
 			}
-			at = leg(kind,a,end,at,.26,bundled);
+			if(kind==='flask') {
+				at=leg(kind,a,end,at,.33/g.clock,bundled);
+				add('impact',end,end,at,.22,14);
+			} else if(kind==='hammer') {
+				add('hammer',a,end,at,.21,16,bundled);
+				at+=.23/g.clock;
+				add('aftershock',end,end,at,.2,16);
+			} else at = leg(kind,a,end,at,.26,bundled);
 			points.push(end);
 			if (build.mirror && !mirrored) {
 				// The dummies do not fire, so show the opposing strike on first contact.
@@ -114,9 +121,11 @@ export function previewAttack(hero, build) {
 		}
 	}
 	for (const source of hero==='witch' ? [origin,twin] : [origin]) {
-		cast(source,0);
-		if (build.vise && g.count===1) cast(source,.08);
-		if (!build.counter) for(let i=1;i<=Math.min(build.echo || 0,4);i++) cast(source,i*g.delay);
+		for(let shot=0;shot<g.burst;shot++) cast(source,shot*.09/g.clock);
+		if(hero==='knight') cast(source,1/g.rate,'thrust');
+		if (build.vise && g.count===1) for(let j=0;j<g.burst;j++) cast(source,.08+j*.09/g.clock);
+		if (!build.counter) for(let i=1;i<=Math.min(build.echo || 0,4);i++)
+			for(let j=0;j<g.burst;j++) cast(source,i*g.delay+j*.09/g.clock);
 	}
 	return {origin, twin:hero==='witch' ? twin : null, targets, events, duration};
 }
