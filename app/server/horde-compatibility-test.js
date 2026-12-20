@@ -109,10 +109,10 @@ Server.prototype.listen = function (...args) {
 
 test('older Living tabs cannot enter a full night or replace a current tab', { timeout: 15_000 }, async (t) => {
 	const { connect, action, origin } = await transportServer(t);
-	const current = await connect(null, PROTO, null, '3');
+	const current = await connect(null, PROTO, null, '4');
 	const lobby = await action(current, { t:'create', ruleset:'living' });
 	assert.equal(lobby.ruleset, 'living');
-	for (const version of ['1','2']) {
+	for (const version of ['1','2','3']) {
 		const old = await connect(null, PROTO, null, version);
 		assert.equal((await action(old, { t:'create', ruleset:'living' })).t, 'err');
 		assert.equal((await action(old, { t:'join', code:lobby.code })).t, 'err');
