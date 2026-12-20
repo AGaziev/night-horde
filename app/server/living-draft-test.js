@@ -160,3 +160,15 @@ for (const cards of [fallback, draft.redraw(depleted, rng), draft.draw(depleted,
 	assert(cards.every(c => !depleted.banned.has(c.id)));
 }
 console.log('PASS reduced form rates, protected redraws and depleted boss effects');
+
+for (const id of ['missing', 'constructor', '__proto__', ['risk']]) {
+	const actor = fresh();
+	assert.throws(() => draft.collect(actor, id), /Unknown living card/);
+	assert.deepEqual(actor.build, {});
+	const cards = draft.draw(actor, 'boss', rng);
+	cards[1].id = id;
+	const before = structuredClone(actor);
+	for (const index of [-1, 3, 1]) assert.equal(draft.replace(actor, index, rng), null);
+	assert.deepEqual(actor, before);
+}
+console.log('PASS invalid card IDs and ban indices leave offers and inventory intact');

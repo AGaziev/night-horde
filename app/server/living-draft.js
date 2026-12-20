@@ -1,6 +1,7 @@
 import { CARDS } from '../public/shared/living.js';
 
 const cards = Object.values(CARDS);
+const isCardId = id => typeof id === 'string' && Object.hasOwn(CARDS, id);
 const gold = cards.filter(c => c.rar === 3).map(c => c.id);
 const choose = (list, rng) => list[Math.floor(rng() * list.length)];
 export const cargo = (rng = Math.random) => choose(gold, rng);
@@ -19,7 +20,7 @@ export function trophies(h, rng = Math.random) {
 }
 
 export function collect(h, id, n = 1) {
-	if (!Object.hasOwn(CARDS, id)) throw new Error('Unknown living card');
+	if (!isCardId(id)) throw new Error('Unknown living card');
 	h.build[id] = (h.build[id] ?? 0) + n;
 }
 export function weight(rar, luck = 0) {
@@ -37,7 +38,7 @@ const slot = (group, min = 0, max = 2) => ({ group, min, max });
 const pools = [slot('stat'),slot('effect'),slot('form',2),slot('rule',2),slot('effect',1)];
 const fits = (s,c) => c.group === s.group && c.rar >= s.min && c.rar <= s.max;
 function allowed(h, id) {
-	if (!id || CARDS[id]?.rar === 3) return false;
+	if (!isCardId(id) || CARDS[id].rar === 3) return false;
 	const left = cards.filter(c => c.id !== id && !h.banned.has(c.id));
 	return pools.every((s,i) => left.filter(c => fits(s,c)).length >= (i === 0 ? 3 : i === 1 ? 2 : 1));
 }
