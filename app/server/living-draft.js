@@ -43,10 +43,8 @@ function allowed(h, id) {
 }
 function layout(h, source, rng) {
 	const stat = slot('stat'), effect = slot('effect');
-	if (source === 'boss' || source === 'gold') {
-		const rar = source === 'gold' ? 3 : 2;
-		return [stat, slot('form',2), slot('rule',rar,rar)];
-	}
+	if (source === 'gold') return [stat, slot('form',2), slot('rule',3,3)];
+	if (source === 'boss') return [stat, rng() < .5 ? slot('form',2) : slot('effect',1), slot('rule',2)];
 	if (source === 'curse') return [stat, slot(rng() < .25 ? 'form' : 'rule',2), null];
 	if (source === 'elite' || source === 'opener') return [stat, slot('effect',1), null];
 	if (source === 'level') {
@@ -66,7 +64,12 @@ function fill(h, s, used, avoid, rng) {
 		s = slot(r < .53 ? 'stat' : r < .88 - formChance ? 'effect' : r < .88 ? 'form' : 'rule');
 		if (!cards.some(c => fits(s,c) && valid(c))) s = slot('stat');
 	}
-	const pool = cards.filter(c => fits(s,c) && valid(c));
+	let pool = cards.filter(c => fits(s,c) && valid(c));
+	if (h.livingDeal.source === 'boss' && s.group === 'effect') {
+		// Prefer epics, but banning both leaves the guaranteed rare-or-better slot playable.
+		const epic = pool.filter(c => c.rar === 2);
+		if (epic.length) pool = epic;
+	}
 	const fresh = pool.filter(c => !avoid.has(c.id));
 	const c = sample(fresh.length ? fresh : pool, h, rng);
 	if (!c) return null;

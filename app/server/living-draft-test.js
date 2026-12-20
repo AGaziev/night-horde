@@ -38,9 +38,17 @@ for (let i=0;i<1200;i++) for (const source of ['level','altar','elite','opener',
 	assert(cards.every(c => c.rar !== 3 && (!c.target || CARDS[c.target].rar < 2)));
 	if (source === 'opener' || source === 'elite') assert(cards[1].rar >= 1);
 	if (source === 'curse') assert.equal(cards[1].rar,2);
-	if (source === 'boss') assert.deepEqual(cards.map(c=>c.group), ['stat','form','rule']);
+	if (source === 'boss') {
+		assert.equal(cards[0].group, 'stat');
+		assert(['form','effect'].includes(cards[1].group));
+		assert.equal(cards[1].rar, 2);
+		assert.equal(cards[2].group, 'rule');
+		assert.equal(cards[2].rar, 2);
+	}
 }
 const gold = draw('gold');
+assert.deepEqual(gold.map(c => c.group), ['stat','form','rule']);
+assert.equal(gold[1].rar,2);
 assert.equal(gold[2].rar,3);
 assert.equal(draft.replace(h, 2, rng),null);
 const changed = draft.replace(h, 0, rng);
@@ -103,7 +111,7 @@ for (const id of ['level','boss','gold','curse','elite','opener','altar']) {
 }
 console.log('PASS hero-independent offers and luck by source');
 
-// 6470af5 offered a form in 7.57% of level triples and 54.06% of curses.
+// 6470af5 offered a form in 7.57% of level triples, 54.06% of curses and every boss chest.
 // Measure full 60-level runs so the guaranteed first form counts once per run.
 function formRate(source) {
 	seed = 137;
@@ -118,7 +126,37 @@ function formRate(source) {
 	}
 	return offers / (runs * levels);
 }
-for (const [source, baseline] of [['level', .0757], ['curse', .5406]]) {
+for (const [source, baseline] of [['level', .0757], ['curse', .5406], ['boss', 1]]) {
 	const ratio = formRate(source) / baseline;
 	assert(ratio > .45 && ratio < .55, source + ' form offer ratio ' + ratio);
 }
+
+for (const [source, roll, group] of [['boss', .1, 'form'], ['boss', .9, 'effect'], ['curse', .1, 'form'], ['curse', .9, 'rule']]) {
+	const actor = fresh();
+	const initial = draft.draw(actor, source, () => roll);
+	const again = draft.redraw(actor, () => 1 - roll);
+	assert.equal(actor.livingDeal.source, source);
+	for (const cards of [initial, again]) {
+		assert.equal(cards[1].group, group);
+		assert.equal(cards[1].rar, 2);
+	}
+	assert(!again.some(c => initial.some(p => p.id === c.id)));
+	const next = draft.replace(actor, 1, rng);
+	assert.equal(next[1].group, group);
+	assert.equal(next[1].rar, 2);
+	assert.notEqual(next[1].id, again[1].id);
+	assert.equal(next[2].id, again[2].id);
+}
+const depleted = fresh();
+depleted.banned.add('vein');
+const last = draft.draw(depleted, 'boss', () => .9);
+assert.equal(last[1].id, 'risk');
+const fallback = draft.replace(depleted, 1, rng);
+assert.equal(fallback[2].id, last[2].id);
+for (const cards of [fallback, draft.redraw(depleted, rng), draft.draw(depleted, 'boss', () => .9)]) {
+	assert.equal(cards[1].group, 'effect');
+	assert.equal(cards[1].rar, 1);
+	assert.equal(cards[2].rar, 2);
+	assert(cards.every(c => !depleted.banned.has(c.id)));
+}
+console.log('PASS reduced form rates, protected redraws and depleted boss effects');
