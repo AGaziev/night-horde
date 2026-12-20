@@ -6,8 +6,8 @@ const weapons = {
 	ranger: ['knife', 'phys', 8.5, 1.8, 20, 410],
 	herald: ['beam', 'magic', 16, 1.7, 46, 420],
 	smith: ['hammer', 'phys', 17, 1.2, 160, 90],
-	stormcaller: ['storm', 'shock', 24, 1.05, 32, 390],
-	alchemist: ['flask', 'poison', 14, 1, 110, 340],
+	stormcaller: ['thunder', 'shock', 36, 1.05, 70, 390],
+	alchemist: ['flask', 'poison', 21, 1, 110, 340],
 	spearmaiden: ['line', 'phys', 39, 0.88, 34, 340],
 };
 

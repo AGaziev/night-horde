@@ -8,6 +8,7 @@ const along = (a, angle, r) => ({ x: a.x + Math.cos(angle) * r, y: a.y + Math.si
 const anchor = ({ h, room }) => h.hero === 'witch' ? doublePos(room, h) : h;
 const turning = (from, to, speed) => from + Math.max(-speed, Math.min(speed, Math.atan2(Math.sin(to - from), Math.cos(to - from))));
 
+const groundStrike = kind => kind === 'thunder' || kind === 'hammer' || kind === 'flask';
 const sectorCos = Math.cos(40 * Math.PI / 180);
 function inSector(aim, start, e) {
 	const dx = e.x - start.x, dy = e.y - start.y;
@@ -15,15 +16,20 @@ function inSector(aim, start, e) {
 }
 
 // Pick only at launch, from the origin that is actually firing (including a held double).
-export function aimedTarget({ room, aim, g }, start) {
-	let best, d = g.range ** 2;
+export function aimedTarget({ room, aim, g, b }, start) {
+	const far = g.kind === 'flask' && !b.vise;
+	const candidates = g.kind === 'thunder' && !b.vise ? [] : null;
+	let best, d = far ? 0 : g.range ** 2;
 	for (const e of near(room, start, g.range)) {
 		const l = distance2(start, e);
-		if (l > d || !available(room, e) || !inSector(aim, start, e)) continue;
-		best = e;
-		d = l;
+		if (l > g.range ** 2 || !available(room, e) || !inSector(aim, start, e)) continue;
+		if (candidates) candidates.push(e);
+		else if (far ? l >= d : l <= d) {
+			best = e;
+			d = l;
+		}
 	}
-	return best;
+	return candidates?.length ? candidates[Math.floor(Math.random() * candidates.length)] : best;
 }
 
 export function segmentDistance(a, b, p) {
@@ -98,7 +104,7 @@ function sweep(p, a, b, shape, r) {
 	const { root } = p, { room, h } = root;
 	const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy), ux = dx / (len || 1), uy = dy / (len || 1);
 	const radial = shape === 'collapse' || shape === 'arc';
-	const point = shape === 'hammer' || shape === 'flask' || shape === 'aftershock';
+	const point = groundStrike(shape) || shape === 'aftershock';
 	const middle = radial ? a : point ? b : { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 };
 	const hits = [];
 	for (const e of near(room, middle, (radial ? len : point ? 0 : len / 2) + r)) {
@@ -154,10 +160,10 @@ function forward(root, start, angle, power, primary, delay, group, extras = {}) 
 
 export function cast(root, a, scale = 1, primary = true, delay = 0, original = false) {
 	const { h, g, b, aim } = root, start = pos(a);
-	const guided = b.homing || g.kind === 'spark' || g.kind === 'storm' || g.kind === 'flask';
+	const guided = b.homing || g.kind === 'spark' || g.kind === 'thunder' || g.kind === 'flask';
 	const target = b.vise && root.focus && inSector(aim, start, root.focus) ? root.focus :
 		guided ? aimedTarget(root, start) : null;
-	const dir = target && (b.vise || g.kind === 'storm' || g.kind === 'flask') ?
+	const dir = target && (b.vise || g.kind === 'thunder' || g.kind === 'flask') ?
 		toward(start, target) : Math.atan2(aim.y, aim.x);
 	const curves = Math.max(1, b.crescent || 0), group = { size: g.count * curves };
 	const side = Math.sign(h.mvx * Math.sin(dir) - h.mvy * Math.cos(dir)) || 1;
@@ -299,7 +305,7 @@ function travel(p, dt) {
 		(p.target.x - start.x) * root.aim.x + (p.target.y - start.y) * root.aim.y < 0)) p.target = null;
 	// A moving area locks on for a short wind-up. Its centre may follow the
 	// target's displacement, without moving the origin of the next return.
-	if (b.homing && !p.shard && !p.to && p.route.length === 1 && ['arc', 'hammer', 'flask'].includes(g.kind)) {
+	if (b.homing && !p.shard && !p.to && p.route.length === 1 && (g.kind === 'arc' || groundStrike(g.kind))) {
 		if (!p.aiming) {
 			p.aiming = p.target ? pos(p.target) : pos(start);
 			p.at = room.time + dt;
@@ -318,13 +324,13 @@ function travel(p, dt) {
 	}
 	const target = p.to ?? p.target;
 	let length = p.shard ? 100 : g.range;
-	const exit = guided && p.reflected;
+	const exit = guided && p.reflected && !groundStrike(p.kind);
 	if (exit) length = Math.min(24, length);
 	else if (p.afterExit) length -= 24;
 	if (p.to) {
 		p.angle = toward(start, target);
 		length = Math.sqrt(distance2(start, target));
-	} else if (target && (g.kind === 'flask' || g.kind === 'storm' || b.vise)) {
+	} else if (target && (g.kind === 'flask' || g.kind === 'thunder' || b.vise)) {
 		length = Math.min(length, Math.sqrt(distance2(start, target)));
 	}
 	if (guided && !p.to && !exit) {
@@ -346,15 +352,28 @@ function travel(p, dt) {
 	// Steer travelling blades on successive server ticks. A leg gets a finite
 	// distance budget, so a moving target cannot prolong a volley forever.
 	let remaining = 0;
-	if (b.homing && !p.to && !exit && !p.curve && !['arc', 'hammer', 'flask'].includes(p.kind)) {
+	if (b.homing && !p.to && !exit && !p.curve && p.kind !== 'arc' && !groundStrike(p.kind)) {
 		const budget = p.budget ?? length * (1 + 0.06 * b.homing);
 		length = Math.min(budget, 2340 * Math.max(dt, 1 / 120));
 		remaining = budget - length;
 	}
-	const shape = p.route.length > 1 && p.kind !== 'hammer' ? 'line' : p.kind;
+	const point = groundStrike(p.kind);
+	const shape = p.route.length > 1 && !point ? 'line' : p.kind;
+	// A curved ground strike shifts its destination sideways. Its flight has no hitbox.
+	if (point && p.curve && !p.curved) {
+		p.angle += 0.32 * p.curve;
+		p.curved = true;
+	}
 	const edge = boundary(room, start, p.angle, length);
 	const end = along(start, p.angle, edge.length);
 	p.final = !remaining && !exit && !p.ricochet && !p.jump;
+	if (p.kind === 'flask') {
+		const flight = 0.33 / g.clock;
+		fx(root, 'flask', start, end, g.width / 2, flight);
+		p.at = room.time + flight;
+		p.flight = { start, end, edge };
+		return;
+	}
 	let a = start;
 	if (p.curve && !p.curved) {
 		p.curved = true;
@@ -389,6 +408,23 @@ function travel(p, dt) {
 		p.afterExit = true;
 		return;
 	}
+	completeLeg(p, hit, edge);
+}
+
+function land(p) {
+	const { start, end, edge } = p.flight;
+	const { root } = p, r = root.g.width / 2;
+	p.flight = null;
+	const hit = sweep(p, start, end, 'flask', r);
+	p.route.push(hit.end);
+	fx(root, 'impact', hit.end, hit.end, r);
+	root.trace?.(p, start, hit.end);
+	p.at = root.room.time + 0.075;
+	completeLeg(p, hit, edge);
+}
+
+function completeLeg(p, hit, edge) {
+	const { room } = p.root;
 	p.afterExit = false;
 	p.reflected = false;
 	p.seen.clear();
@@ -428,6 +464,7 @@ export function advance(room, h, dt) {
 				sweep(p, p.start, p.start, p.kind, r);
 				p.done = true;
 			} else if (p.hold) { if (p.hold <= room.time) release(p); }
+			else if (p.flight) land(p);
 			else if (p.returning) reverse(p);
 			else if (p.orbit) circle(p, dt);
 			else travel(p, dt);

@@ -330,6 +330,33 @@ for (const range of [0, 4]) {
 	assert.equal(h.livePaths.length, 0);
 }
 
+for (const [roll, expected] of [[.99, 2], [0, 1]]) {
+	Math.random = () => roll;
+	const { room, h } = oneCast('stormcaller', {}, [[85, 0], [300, 0], [-60, 0], [100, 140], [405, 0]]);
+	Math.random = originalRandom;
+	assert.deepEqual(room.hits.map(hit => hit.e.id), [expected], 'only the randomly chosen strike point takes damage');
+	assert.deepEqual(frames(room, 'thunder')[0].slice(5, 7), [expected === 1 ? 85 : 300, 0]);
+	assert.ok(h.verb.net.has(room.enemies[expected - 1]));
+}
+{
+	const { room, h, run } = oneCast('alchemist', {}, [[66, 0], [280, 0], [-115, 0]]);
+	assert.equal(room.hits.length, 0, 'throwing a flask does not hit enemies along the way');
+	assert.equal(h.verb.labs.length, 0);
+	const flight = frames(room, 'flask')[0];
+	assert.deepEqual(flight.slice(5, 7), [280, 0]);
+	h.x = 150;
+	room.enemies[1].y = 120;
+	room.enemies[2].x = 260;
+	run(8);
+	assert.equal(room.hits.length, 0, 'nothing is applied until landing');
+	run(3);
+	assert.equal(h.verb.labs.length, 1);
+	assert.deepEqual(frames(room, 'impact')[0].slice(3, 5), [280, 0]);
+	assert.ok(room.hits.some(hit => hit.src.cause === 'flask'));
+	assert.ok(room.hits.every(hit => hit.e.id === 3 && hit.t >= 1 / 30 + flight[8] / 1000));
+}
+console.log('PASS eight aimed weapons, staggered burst, moving targets and point impacts');
+
 for (const order of permutations(['barb', 'fork', 'back'])) {
 	for (const dash of [false, true]) {
 		const { room, h, run } = oneCast('ranger', Object.fromEntries(order.map(id => [id, 1])), []);
@@ -573,7 +600,7 @@ console.log('PASS 8 × 64 first copy and repeat in combat or real room stats');
 
 {
 	const { room, h, run, e } = battle('alchemist', {}, [[50, 0], [65, 34]]);
-	run(1);
+	run(12);
 	const other = battle('ranger', { winding: 1, rain: 1 }).h;
 	other.pid = 2;
 	room.heroes.set(other.pid, other);
