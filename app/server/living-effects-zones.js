@@ -153,6 +153,14 @@ function addZone(path, kind, a, b, r, life, factor) {
 		power: factor * path.power, until: room.time + life, hit: new Set(), mult: path.mult || 1 };
 	if ((kind === 'thread' || kind === 'barb') && root.g.hold && path.back) z.pin = path;
 	(h.liveZones ??= []).push(z);
+	if (root.b.cross && (kind === 'barb' || kind === 'thread')) {
+		if (path.finalLeg) {
+			path.finalLeg.anchor = z;
+			if (!root.b.trail && !root.b.rift) path.finalLeg.until = room.time;
+		}
+		if (kind === 'thread' && (!path.finalLeg || distance2(path.finalLeg.a, a) > 1))
+			indexSegment(path, a, b, 0, z);
+	}
 	if (kind === 'pool') {
 		(h.liveWater ??= []).push(z);
 		z.lab = h.hero === 'alchemist';
@@ -199,7 +207,7 @@ function flash(path, p) {
 function trace(path, a, b, orbitRadius = 0) {
 	if (path.shard || !distance2(a, b)) return;
 	const { root } = path, { room, h } = root;
-	const { trail = 0, rift = 0, cross } = root.b;
+	const { trail = 0, rift = 0 } = root.b;
 	const life = (trail || rift) ? 0.48 + 0.3 * (trail + rift) : 0.20;
 	if (trail || rift) {
 		const r = areaScale(root) * (8 + rift * 3);
@@ -217,9 +225,19 @@ function trace(path, a, b, orbitRadius = 0) {
 			fx(root, 'trail', a, b, r, life);
 		}
 	}
+	const leg = indexSegment(path, a, b, life);
+	if (path.final && !path.returning) path.finalLeg = leg;
+}
+
+function visibleLeg(room, leg) {
+	return leg.until > room.time || (leg.anchor && active(room, leg.anchor));
+}
+
+function indexSegment(path, a, b, life, anchor = null) {
+	const { root } = path, { room, h } = root, { cross } = root.b;
 	const lines = h.liveLines ??= new Map();
 	path.lineId ||= h.liveLineId = (h.liveLineId || 0) + 1;
-	const leg = { path, a, b, until: room.time + life,
+	const leg = { path, a, b, anchor, until: room.time + life,
 		minX: Math.min(a.x, b.x), maxX: Math.max(a.x, b.x), minY: Math.min(a.y, b.y), maxY: Math.max(a.y, b.y) };
 	const x0 = Math.floor(leg.minX / 72), x1 = Math.floor(leg.maxX / 72);
 	const y0 = Math.floor(leg.minY / 72), y1 = Math.floor(leg.maxY / 72);
@@ -232,7 +250,7 @@ function trace(path, a, b, orbitRadius = 0) {
 		let bin = lines.get(key);
 		if (!bin) lines.set(key, bin = []);
 		if (cross) for (const prev of bin) {
-			if (prev.visit === visit || prev.until <= room.time) continue;
+			if (prev.visit === visit || !visibleLeg(room, prev)) continue;
 			prev.visit = visit;
 			if (prev.maxX < leg.minX || prev.minX > leg.maxX || prev.maxY < leg.minY || prev.minY > leg.maxY) continue;
 			if (prev.path === path || seen.has(prev.path.lineId)) continue;
@@ -253,6 +271,7 @@ function trace(path, a, b, orbitRadius = 0) {
 			flash(path, p);
 		}
 	}
+	return leg;
 }
 
 export function tickZones(room, h) {
@@ -271,7 +290,7 @@ export function tickZones(room, h) {
 		h.linesExpiry = room.time + 0.25;
 		for (const [key, bin] of h.liveLines) {
 			let n = 0;
-			for (const leg of bin) if (leg.until > room.time) bin[n++] = leg;
+			for (const leg of bin) if (visibleLeg(room, leg)) bin[n++] = leg;
 			if (!n) h.liveLines.delete(key);
 			else bin.length = n;
 		}

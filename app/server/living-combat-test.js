@@ -573,3 +573,20 @@ import { bindZones } from './living-effects-zones.js';
 	run(8);
 	assert.ok(room.hits.some(hit => hit.e.id === 3), 'jump replaces a dead preferred target');
 }
+for (const build of [{ thread: 1 }, { barb: 1, back: 1 }]) {
+	const { room, h, run } = oneCast('ranger', { ...build, cross: 1 }, []);
+	run(12);
+	room.enemies.push({ id: 1, x: 200, y: 0, hp: 10000, maxHp: 10000, r: 12 });
+	const probe = () => {
+		const root = { room, h, b: { cross: 1 }, g: geometry('ranger'), at: room.time, targets: new Set(), damage: 0 };
+		bindZones(root);
+		root.trace({ root, power: 10, group: { size: 2 } }, { x: 200, y: -90 }, { x: 200, y: 90 });
+	};
+	probe();
+	assert.equal(room.hits.filter(hit => hit.src.cause === 'cross').length, 1, 'live pin or thread keeps the crossing');
+	if (build.back) livingDash(room, h);
+	run(30);
+	const n = room.hits.filter(hit => hit.src.cause === 'cross').length;
+	probe();
+	assert.equal(room.hits.filter(hit => hit.src.cause === 'cross').length, n, 'recall or expiry removes the crossing');
+}
