@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { CARDS } from '../public/shared/living.js';
 const cards = Object.values(CARDS);
-assert.equal(cards.length, 64);
-assert.equal(new Set(cards.map(c => c.name)).size, 64);
-assert.deepEqual([0,1,2,3].map(r => cards.filter(c => c.rar === r).length), [22,20,14,8]);
-assert.deepEqual(['stat','effect','form','rule'].map(g => cards.filter(c => c.group === g).length), [16,20,12,16]);
+assert.equal(cards.length, 70);
+assert.equal(new Set(cards.map(c => c.name)).size, 70);
+assert.deepEqual([0,1,2,3].map(r => cards.filter(c => c.rar === r).length), [22,23,17,8]);
+assert.deepEqual(['stat','effect','form','rule'].map(g => cards.filter(c => c.group === g).length), [16,20,18,16]);
 for (const c of cards) {
 	assert.equal(CARDS[c.id], c);
 	assert(c.desc && c.name && c.kind === 'living');
@@ -12,7 +12,7 @@ for (const c of cards) {
 }
 assert.equal(CARDS.back.name, 'Веретено');
 assert.equal(CARDS.galvanism.rar, 3);
-console.log('64 living cards OK');
+console.log('70 living cards OK');
 
 const { cardText, volleyText, interactions } = await import('../public/shared/living-text.js');
 import { LIVING_STATS } from '../public/shared/living-stats.js';
@@ -46,3 +46,8 @@ assert.match(interactions('ranger',{frost:2,rain:1}).join(' '),/0,35/);
 assert.match(cardText(CARDS.bleed,'witch',{repeat:1},1).value,/12%/);
 assert.match(cardText(CARDS.fork,'witch',{back:1,crescent:2},1).value,/На искру .*6 вперёд.*12 назад/);
 console.log('PASS concrete first and repeat descriptions for every living weapon');
+
+assert.match(cardText(CARDS.rear,'witch',{},1).value,/65%/);
+assert.match(cardText(CARDS.rear,'witch',{rear:1},3).value,/105%/);
+assert.match(volleyText('ranger',{wings: 1, windmill: 1}),/\+6/);
+assert.match(interactions('herald',{scissors:1,cross:1}).join(' '),/Ножницы/);

@@ -1,3 +1,4 @@
+import { patterns, patternPower } from './living-patterns.js';
 import { geometry } from './living-geometry.js';
 import { DASH } from './content.js';
 import { LIVING_STATS } from './living-stats.js';
@@ -11,7 +12,9 @@ function lines(g,b) {
 }
 
 export function volleyText(hero,b) {
-	return [lines(geometry(hero,b),b), b.echo && 'эхо ×'+b.echo,
+	let strikes=0;
+	for (const id in patterns) if (b[id]) strikes+=patterns[id].strokes.length;
+	return [lines(geometry(hero,b),b), strikes && '+'+strikes+' за залп', b.echo && 'эхо ×'+b.echo,
 		b.counter && 'встречные ×'+b.counter].filter(Boolean).join(' · ');
 }
 
@@ -94,6 +97,11 @@ export function cardText(c,hero,b,n) {
 		bloodshield:'Лечение +'+fmt(1.5*n)+' · щит до '+(8+4*n),
 		time:'Атаки +'+8*n+'% · эффекты ×'+fmt(next.clock),
 	};
+	if (patterns[id]) {
+		const pattern=patterns[id], power=patternPower(id,n);
+		const delay=pattern.strokes[1]?.delay;
+		stats[id]=(pattern.strokes.length>1?'По ':'')+power+'% базового залпа'+(delay?' · шаг '+seconds(delay/next.clock):'');
+	}
 	let action=c.desc;
 	if(id==='crescent' && ['hammer','thunder','flask'].includes(g.kind)) action='Каждая дуга расширяет удар вбок. Центр остаётся на цели.';
 	if(id==='barb' && b.back) action='Бьёт по месту перед возвратом. Рывок сразу отзывает оружие.';
@@ -117,6 +125,8 @@ export function interactions(hero,b) {
 	if (b.fork && b.back) {
 		notes.push('Развилка и Веретено. '+(hero==='witch'?'На искру':hero==='ranger'?'На нож':'За залп')+' '+g.count*arcs+' вперёд и '+g.returns*arcs+' обратно к вам.');
 	}
+	if (b.scissors && b.cross) notes.push('Ножницы пересекаются перед вами на 40% дальности оружия. Перекрёсток бьёт в этой точке.');
+	if (b.phalanx && b.thread) notes.push('Нить соединяет концы двух боковых ударов Фаланги и режет врагов поперёк строя.');
 	if (b.vise && b.fork) notes.push('Тиски сводят веер в ближайшего врага в секторе. Второй удар по боссу сохраняет '+fmt(100*(2+b.vise)/(3+b.vise))+'% силы вместо 66,67%.');
 	if (b.barb && b.back) notes.push('Зазубрина удерживает удар на месте '+fmt(g.hold)+' с. Рывок возвращает его раньше.');
 	if (b.counter && b.echo) notes.push('Встречный огонь переносит Эхо в конец пути. Оттуда следуют удары по 32% силы ('+b.counter+'), затем по 50% ('+b.echo+').');

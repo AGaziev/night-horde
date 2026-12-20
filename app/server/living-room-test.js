@@ -130,7 +130,7 @@ const holder = deep.heroes.get(1);
 for (let i=0; i<11; ++i) {
 	for (const id of Object.keys(CARDS)) deep.livingAward(holder,id,'test');
 }
-assert.equal(Object.values(holder.build).reduce((a,b)=>a+b),704);
+assert.equal(Object.values(holder.build).reduce((a,b)=>a+b),770);
 assert.equal(geometry(holder.hero,holder.build).returns,3036);
 const old = geometry(holder.hero,holder.build).damage;
 restored = null;
@@ -140,19 +140,22 @@ assert.equal(holder.weapons.size,1);
 const possible = new Set();
 let seed = 121;
 const random = () => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 2**32;
-for (let i=0; i<4000 && possible.size<64; i++) {
-	const source = ['gold','boss','level'][i%3];
+// Gold and boss chests only offer epic forms. Include all the ordinary
+// reward sources when checking that every rare form can be drawn again.
+const sources = ['gold','boss','level','elite','altar','curse'];
+for (let i=0; i<4000 && possible.size<70; i++) {
+	const source = sources[i % sources.length];
 	for (const card of draw(holder,source,random)) if (CARDS[card.id]) {
 		assert.equal(card.level,12);
 		possible.add(card.id);
 	}
 }
-assert.equal(possible.size,64);
+assert.deepEqual(possible,new Set(Object.keys(CARDS)));
 deep.livingAward(holder,'power','level');
 deep.resync(1);
 assert.equal(restored.build.power,12);
 assert(geometry(holder.hero,restored.build).damage>old);
-console.log('PASS 704 cards, reconnect and every next copy remains available');
+console.log('PASS 770 cards, reconnect and every next copy remains available');
 
 {
 	const r = new Room('BELL', () => {});

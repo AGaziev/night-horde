@@ -121,7 +121,7 @@ try {
 	await page.route('**/*', route => {
 		const {pathname} = new URL(route.request().url());
 		if (pathname === '/') return route.fulfill({ contentType:'text/html', body:
-			'<style>.card {display:block;float:left;width:260px;height:165px} canvas {display:block}</style>' +
+			'<style>.card {display:block;float:left;width:240px;height:160px} canvas {display:block}</style>' +
 			'<div id="live-training"></div><div id="live-rewards"></div><div id="live-close"></div><div id="cards"></div>' });
 		return route.fulfill({ path: 'app/public' + pathname });
 	});
@@ -149,7 +149,7 @@ try {
 		const forms = Object.values(CARDS).filter(c => c.group === 'form');
 		for (const c of forms) document.getElementById('cards').append(ui.card({...c,level:1},0));
 	});
-	await page.waitForFunction(() => !!window.loaded() && window.scheduled()===13,null,{polling:25});
+	await page.waitForFunction(() => !!window.loaded() && window.scheduled()===19,null,{polling:25});
 	// Verify real animation frames without letting position, rotation or
 	// size alone pass for animation. A split must keep its owner's artwork.
 	const frames=await page.evaluate(async () => {
@@ -186,7 +186,7 @@ try {
 		return changes;
 	});
 	console.log('Frames differing from the initial attack',diff);
-	assert.equal(Object.keys(diff).length,12);
+	assert.equal(Object.keys(diff).length,18);
 	assert.deepEqual(Object.keys(diff).filter(k=>!diff[k]),[]);
 	await page.evaluate(() => {
 		document.getElementById('cards').hidden = true;

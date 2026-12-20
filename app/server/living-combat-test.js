@@ -580,6 +580,12 @@ console.log('PASS wet reactions and finite pools, traces, cross, delayed glass')
 import { CARDS } from '../public/shared/living.js';
 import { weight } from './living-draft.js';
 import { Hub } from './game.js';
+// These targets stand at the tip of a new strike. A warrior must use the
+// native weapon there, including its impact effects, even after key release.
+const formationTips = {
+	rear: [-1, 0], wings: [0, -1], phalanx: [.95, .36],
+	scissors: [.8, -.36], windmill: [-.64, .64], cascade: [1.2, 0],
+};
 const hub = new Hub(() => {});
 let live;
 for (const [i, hero] of Object.keys(HEROES).entries()) {
@@ -613,7 +619,7 @@ for (const h of live.heroes.values()) {
 		}
 	}
 	const combat = Object.keys(CARDS).filter(id => !Object.hasOwn(read, id));
-	assert.equal(combat.length, 57);
+	assert.equal(combat.length, 63);
 	for (const id of combat) {
 		const results = [];
 		for (let n = 0; n <= 2; n++) {
@@ -622,7 +628,8 @@ for (const h of live.heroes.values()) {
 				ferocity: { crit: 10 }, galvanism: { crit: 10, poison: 1 }, detonator: { crit: 10 }, time: { poison: 1, rate: 3 },
 				contagion: { poison: 1 }, jump: {}, crit: {},
 			};
-			const points = id === 'homing' ? [[geometry(h.hero).range * 0.8, 0]] : id === 'static' ? [[65, 0]] : id === 'range' ? [[geometry(h.hero).range * 1.05, 0]] : [[65, 0], [75, 4], [85, -4], [105, 10]];
+			const points = formationTips[id] ? [formationTips[id].map(c => c * geometry(h.hero).range)] :
+				id === 'homing' ? [[geometry(h.hero).range * 0.8, 0]] : id === 'static' ? [[65, 0]] : id === 'range' ? [[geometry(h.hero).range * 1.05, 0]] : [[65, 0], [75, 4], [85, -4], [105, 10]];
 			const { room, h: actor, run, e } = battle(h.hero, { ...context[id], ...build }, points);
 			actor.hp = 50;
 			actor.movedT = -5;
@@ -645,7 +652,7 @@ for (const h of live.heroes.values()) {
 		assert.equal(new Set(results).size, 3, h.hero + ' ' + id);
 	}
 }
-console.log('PASS 8 × 64 first copy and repeat in combat or real room stats');
+console.log('PASS 8 × 70 first copy and repeat in combat or real room stats');
 
 {
 	const { room, h, run, e } = battle('alchemist', {}, [[50, 0], [65, 34]]);
@@ -887,12 +894,6 @@ for (const build of [{ thread: 1 }, { barb: 1, back: 1 }]) {
 	assert.ok(exit && exit[6] < -19, 'native spark keeps its original reflected turn');
 }
 
-// These targets stand at the tip of a new strike. A warrior must use the
-// native weapon there, including its impact effects, even after key release.
-const formationTips = {
-	rear: [-1, 0], wings: [0, -1], phalanx: [.95, .36],
-	scissors: [.8, -.36], windmill: [-.64, .64], cascade: [1.2, 0],
-};
 try {
 	Math.random = () => .99;
 	for (const hero in HEROES) {

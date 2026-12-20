@@ -77,7 +77,7 @@ try {
 	await a.locator('#lobby-heroes .hero-card').nth(2).click();
 	await a.waitForFunction(()=>window.__nh.state.hero==='ranger');
 	await a.locator('.camp-tools [data-living-book]').click();
-	assert.equal(await a.locator('#live-pages .live-row').count(),64);
+	assert.equal(await a.locator('#live-pages .live-row').count(),70);
 	await shot(a,'living-book');
 	await a.click('#live-close');
 	await z.fill('#menu-code',code);
@@ -157,7 +157,7 @@ try {
 		return issues;
 	});
 	assert.deepEqual(overflows,[]);
-	console.log('All 64 first offers and repeats fit at 720p');
+	console.log('All 70 first offers and repeats fit at 720p');
 	await solo.close();
 
 	const legacy=await player('Ветер');
