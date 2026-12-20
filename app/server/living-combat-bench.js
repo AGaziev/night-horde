@@ -16,9 +16,16 @@ for (let i = 1; i <= 8; i++) {
 assert.equal(room.size, 8);
 assert(room.start());
 const team = [...room.heroes.values()];
+// Keep the original load for comparisons. At equal investment, trade
+// either six extra attacks or six stat cards for all new formations.
+const profile = process.argv[4] ?? 'base';
+assert(['base','forms','stacked'].includes(profile));
+const patterns = { rear: 1, wings: 1, phalanx: 1, scissors: 1, windmill: 1, cascade: 1 };
 for (const h of team) {
 	h.build = { fork: 2, back: 2, echo: 2, jump: 2, orbit: 1, barb: 1, thread: 1, trail: 1, cross: 1,
 		poison: 1, static: 1, conductor: 1, galvanism: 1, shards: 1, power: 13, rate: 13, width: 13, crit: 13 };
+	if (profile === 'forms') Object.assign(h.build, patterns, { fork: 0, back: 1, echo: 1, jump: 1, orbit: 0 });
+	if (profile === 'stacked') Object.assign(h.build, patterns, { power: 10, rate: 10 });
 	assert.equal(Object.values(h.build).reduce((a, b) => a + b), 70);
 }
 let n = 0, paths = 0, zones = 0;
@@ -49,4 +56,4 @@ function metrics(data) {
 	data.sort((x, y) => x - y);
 	return { mean: data.reduce((a, b) => a + b, 0) / data.length, p95: data[Math.floor(data.length * 0.95)], peak: data.at(-1) };
 }
-console.log({ ticks, dense, n, paths, zones, tickMs: metrics(frames), cpuMs: metrics(cpu), bytes: metrics(bytes) });
+console.log({ ticks, dense, profile, n, paths, zones, tickMs: metrics(frames), cpuMs: metrics(cpu), bytes: metrics(bytes) });
