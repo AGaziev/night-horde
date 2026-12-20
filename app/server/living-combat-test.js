@@ -31,7 +31,7 @@ import { livingTick, livingDash, livingHurt } from './living-combat.js';
 import { livingHeal } from './living-effects.js';
 
 function battle(hero, build = {}, points = [[70, 0]]) {
-	const h = { hero, build, x: 0, y: 0, mvx: 1, mvy: 0, movedT: 0, st: 0, pid: 1,
+	const h = { hero, build, x: 0, y: 0, mvx: 1, mvy: 0, movedT: 0, liveAim: { x: 1, y: 0 }, st: 0, pid: 1,
 		hp: 100, maxHp: 100, guard: 0, level: 1, verb: newVerb(hero), mods: { dmgMul: 1 } };
 	const enemies = points.map(([x, y], i) => ({ id: i + 1, x, y, hp: 1e6, maxHp: 1e6, r: 12 }));
 	const room = {
@@ -237,6 +237,36 @@ function permutations(keys) {
 }
 const frames = (room, kind) => room.fx.filter(f => f[0] === 'living' && f[2] === kind);
 const countFx = (room, kind) => frames(room, kind).reduce((sum, f) => sum + f[9], 0);
+for (const hero in HEROES) {
+	const { h, run, room } = battle(hero, { pulse: 1 }, [[-65, 0], [65, 0]]);
+	h.liveAim = null;
+	h.verb.gauge = 100;
+	run(180);
+	assert.equal(room.hits.length, 0, hero + ' cannot attack from movement or a full gauge');
+	assert.ok(!room.fx.some(f => f[0] === 'living'), hero + ' cannot cast without arrows');
+	h.liveAim = { x: -1, y: 0 };
+	run(1);
+	assert.equal(h.livePulse, 1, hero + ' cannot bank casts while idle');
+}
+for (const build of [{}, { vise: 1 }, { homing: 1 }]) {
+	const { h, run, room } = battle('spearmaiden', { ...build, echo: 1 }, [[30, 0], [-170, -170]]);
+	h.liveAim = { x: -Math.SQRT1_2, y: -Math.SQRT1_2 };
+	run(1);
+	h.liveAim = null;
+	run(80);
+	assert.ok(room.hits.length >= 2, 'delayed shots finish after key release');
+	assert.ok(room.hits.every(hit => hit.e.id === 2), 'movement and nearby enemies cannot override diagonal aim');
+}
+for (const hero of ['witch', 'stormcaller', 'ranger', 'alchemist']) {
+	const { h, run, room } = battle(hero, { vise: 1, homing: 2, echo: 1 }, [[-150, 0]]);
+	run(1);
+	h.liveAim = { x: -1, y: 0 };
+	h.livingCd = Infinity;
+	run(28);
+	assert.equal(room.hits.length, 0, hero + ' cannot lock behind the original aim');
+}
+console.log('PASS idle gating, diagonal aim, assisted targeting and pending echoes');
+
 for (const order of permutations(['barb', 'fork', 'back'])) {
 	for (const dash of [false, true]) {
 		const { room, h, run } = oneCast('ranger', Object.fromEntries(order.map(id => [id, 1])), []);
@@ -336,14 +366,15 @@ console.log('PASS six pick orders, early release, witch anchor, jump chain and m
 	assert.ok(room.hits.length < 50, 'shards cannot re-seed the same fan');
 }
 {
-	const { room, h, run } = battle('ranger', { risk: 1, rush: 1, pulse: 1, echo: 1 }, [[-70, 0]]);
+	const { room, h, run } = battle('ranger', { risk: 1, rush: 1, pulse: 1, echo: 1 }, [[70, 0], [-70, 0]]);
 	h.verb.gauge = 100;
 	h.dash = { x: 1, y: 0 };
 	livingDash(room, h);
 	run(3);
 	assert.ok(frames(room, 'line').some(f => f[7] > 10));
 	assert.equal(h.livePulse, 1);
-	assert.ok(room.hits.some(hit => hit.src.cause === 'chase'));
+	assert.ok(room.hits.some(hit => hit.src.cause === 'chase' && hit.e.id === 1));
+	assert.ok(!room.hits.some(hit => hit.e.id === 2), 'the chase fan also follows the arrows');
 }
 console.log('PASS native verbs and bounded copies, shards, glass, counter shots');
 

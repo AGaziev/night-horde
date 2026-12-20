@@ -1,10 +1,10 @@
 import { bindZones, tickZones } from './living-effects-zones.js';
-import { cast, advance, recall, fan, segmentDistance } from './living-combat-paths.js';
+import { cast, advance, recall, fan, segmentDistance, aimedTarget } from './living-combat-paths.js';
 import { charge, dashVerb, radial, tickVerb } from './living-combat-verbs.js';
 import { HERO_VERBS as V } from '../public/shared/content.js';
 import { geometry } from '../public/shared/living-geometry.js';
 import { doublePos, castCdMul } from './hero-verbs.js';
-import { available, near, distance2, nearest, tickEffects, splash, clearRadius } from './living-effects.js';
+import { available, near, distance2, pos, tickEffects, splash, clearRadius } from './living-effects.js';
 
 function attack(room, h, primary = true) {
 	const b = { ...h.build }, g = geometry(h.hero, b);
@@ -12,7 +12,10 @@ function attack(room, h, primary = true) {
 	g.width *= h.mods.areaMul || 1;
 	bindZones(root);
 	root.intercepts = b.mirror || 0;
-	if (b.vise) root.focus = nearest(room, h, g.range);
+	if (primary) {
+		root.aim = pos(h.liveAim);
+		if (b.vise) root.focus = aimedTarget(root, h);
+	}
 	if (primary && b.pulse) root.pulse = (h.livePulse = (h.livePulse || 0) + 1) % 4 === 0;
 	if (primary && b.rush) {
 		g.width *= 1 + b.rush * (h.liveRush || 0) * 0.40;
@@ -60,7 +63,8 @@ export function livingTick(room, h, dt) {
 	if (h.guardUntil <= room.time) h.guard = 0;
 	if (h.build.rush && room.time - h.movedT <= dt) h.liveRush = Math.min(1, (h.liveRush || 0) + dt);
 	h.livingCd = (h.livingCd ?? 0) - dt;
-	while (h.livingCd <= 0) {
+	if (!h.liveAim) h.livingCd = Math.max(0, h.livingCd);
+	while (h.liveAim && h.livingCd <= 0) {
 		const root = attack(room, h);
 		const ambush = h.build.ambush && room.time - h.movedT >= 0.4 && h.liveAmbush !== h.movedT;
 		if (ambush) h.liveAmbush = h.movedT;

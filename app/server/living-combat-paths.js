@@ -8,6 +8,24 @@ const along = (a, angle, r) => ({ x: a.x + Math.cos(angle) * r, y: a.y + Math.si
 const anchor = ({ h, room }) => h.hero === 'witch' ? doublePos(room, h) : h;
 const turning = (from, to, speed) => from + Math.max(-speed, Math.min(speed, Math.atan2(Math.sin(to - from), Math.cos(to - from))));
 
+const sectorCos = Math.cos(40 * Math.PI / 180);
+function inSector(aim, start, e) {
+	const dx = e.x - start.x, dy = e.y - start.y;
+	return dx * aim.x + dy * aim.y >= sectorCos * Math.hypot(dx, dy);
+}
+
+// Pick only at launch, from the origin that is actually firing (including a held double).
+export function aimedTarget({ room, aim, g }, start) {
+	let best, d = g.range ** 2;
+	for (const e of near(room, start, g.range)) {
+		const l = distance2(start, e);
+		if (l > d || !available(room, e) || !inSector(aim, start, e)) continue;
+		best = e;
+		d = l;
+	}
+	return best;
+}
+
 export function segmentDistance(a, b, p) {
 	const dx = b.x - a.x, dy = b.y - a.y;
 	const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
@@ -135,9 +153,12 @@ function forward(root, start, angle, power, primary, delay, group, extras = {}) 
 }
 
 export function cast(root, a, scale = 1, primary = true, delay = 0, original = false) {
-	const { room, h, g, b } = root, start = pos(a);
-	const target = b.vise ? root.focus : nearest(room, a, g.range);
-	const dir = target ? toward(a, target) : Math.atan2(h.mvy, h.mvx);
+	const { h, g, b, aim } = root, start = pos(a);
+	const guided = b.homing || g.kind === 'spark' || g.kind === 'storm' || g.kind === 'flask';
+	const target = b.vise && root.focus && inSector(aim, start, root.focus) ? root.focus :
+		guided ? aimedTarget(root, start) : null;
+	const dir = target && (b.vise || g.kind === 'storm' || g.kind === 'flask') ?
+		toward(start, target) : Math.atan2(aim.y, aim.x);
 	const curves = Math.max(1, b.crescent || 0), group = { size: g.count * curves };
 	const side = Math.sign(h.mvx * Math.sin(dir) - h.mvy * Math.cos(dir)) || 1;
 	for (let i = 0; i < g.count; i++) {
@@ -270,6 +291,9 @@ function circle(p, dt) {
 function travel(p, dt) {
 	const { root } = p, { room, g, b } = root;
 	let start = p.route.at(-1);
+	const outbound = !p.shard && !p.to && !p.reflected && !p.afterExit && !p.tangent && !p.bounced;
+	if (outbound && p.target && (!available(room, p.target) ||
+		(p.target.x - start.x) * root.aim.x + (p.target.y - start.y) * root.aim.y < 0)) p.target = null;
 	// A moving area locks on for a short wind-up. Its centre may follow the
 	// target's displacement, without moving the origin of the next return.
 	if (b.homing && !p.shard && !p.to && p.route.length === 1 && ['arc', 'wave', 'hammer', 'flask'].includes(g.kind)) {
@@ -278,19 +302,12 @@ function travel(p, dt) {
 			p.at = room.time + dt;
 			return;
 		}
-		if (!available(room, p.target)) p.target = nearest(room, start, g.range);
 		if (p.target && g.kind !== 'flask') {
 			const drift = Math.min(24 * b.homing, Math.sqrt(distance2(p.aiming, p.target)));
 			start = along(start, toward(p.aiming, p.target), drift);
 		}
 	}
-	if (b.vise && !p.shard && !p.to && !p.reflected && !p.tangent) {
-		if (!available(room, root.focus)) root.focus = nearest(room, root.h, g.range);
-		if (root.focus) {
-			p.target = root.focus;
-			p.angle = toward(start, p.target);
-		}
-	}
+	if (outbound && b.vise && p.target) p.angle = toward(start, p.target);
 	const guided = b.homing || g.kind === 'spark';
 	if (guided && p.to && !p.counter && !available(room, p.to)) {
 		p.to = nearest(room, start, 230, p.visited) || nearest(room, start, 230);
@@ -309,7 +326,9 @@ function travel(p, dt) {
 	}
 	if (guided && !p.to && !exit) {
 		let follow;
-		if (b.homing) {
+		if (outbound) {
+			if (target && !p.seen.has(target)) follow = target;
+		} else if (b.homing) {
 			const skip = p.afterExit ? new Set([...p.seen, p.last]) : p.seen;
 			follow = available(room, target) && !skip.has(target) ? target : nearest(room, start, length, skip);
 			p.target = follow;
@@ -377,6 +396,7 @@ function travel(p, dt) {
 		p.pierce = 0;
 		p.target = null;
 		p.reflected = true;
+		p.bounced = true;
 	} else if (p.jump) {
 		p.jump--;
 		(p.visited ??= new Set()).add(p.last);

@@ -52,10 +52,10 @@ export function tickVerb(room, h, dt, attack) {
 	if (h.hero === 'ranger') {
 		const R = V.ranger;
 		v.gauge = Math.max(0, Math.min(R.full, v.gauge + (room.time - h.movedT < R.still ? R.gain : -R.decay) * dt));
-		if (v.gauge >= R.full && room.time >= v.knifeAt) {
+		if (h.liveAim && v.gauge >= R.full && room.time >= v.knifeAt) {
 			v.knifeAt = room.time + R.knifeCd;
 			const root = attack(room, h, false);
-			const a = v.rear || h, angle = Math.atan2(-h.mvy, -h.mvx);
+			const a = v.rear || h, angle = Math.atan2(h.liveAim.y, h.liveAim.x);
 			for (let i = -1; i <= 1; i++) ray(root, a, angle + i * 0.19, root.g.range, root.g.width / (2 * areaScale(root)), 0.42, 'chase');
 			v.rear = null;
 		}
