@@ -8,6 +8,7 @@ import { setTimeout } from 'node:timers/promises';
 import { test } from 'node:test';
 import WebSocket from 'ws';
 import { Hub } from './game.js';
+import { LIVING_PROTOCOL } from '../public/js/snapshot-codec.js';
 import * as codec from './snapshot-codec.js';
 
 const { PROTO, clientProto } = codec;
@@ -109,10 +110,10 @@ Server.prototype.listen = function (...args) {
 
 test('older Living tabs cannot enter a full night or replace a current tab', { timeout: 15_000 }, async (t) => {
 	const { connect, action, origin } = await transportServer(t);
-	const current = await connect(null, PROTO, null, '4');
+	const current = await connect(null, PROTO, null, LIVING_PROTOCOL);
 	const lobby = await action(current, { t:'create', ruleset:'living' });
 	assert.equal(lobby.ruleset, 'living');
-	for (const version of ['1','2','3']) {
+	for (const version of ['1','2','3','4']) {
 		const old = await connect(null, PROTO, null, version);
 		assert.equal((await action(old, { t:'create', ruleset:'living' })).t, 'err');
 		assert.equal((await action(old, { t:'join', code:lobby.code })).t, 'err');
