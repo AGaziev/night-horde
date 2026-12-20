@@ -4568,6 +4568,8 @@ export class Room {
 			e.shotT = E.shotCd;
 			e.aimX = e.x;
 			e.aimY = e.y;
+			// Living keeps the local teal glow, attack animation and aim direction only.
+			if (this.isLiving) return true;
 			// v19: one lane per orb of the fan, so the safe gaps are where the picture shows them.
 			const a0 = Math.atan2(e.bvy, e.bvx);
 			for (let i = 0; i < E.fan; i++) {
