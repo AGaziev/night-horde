@@ -1,3 +1,4 @@
+import { castArt, paintFlags, MOTION } from '../public/shared/living-enchants.js';
 import { mastery, burnHit, burnSplash, fracture, freeze, lightning, staticCharge, venom, instantTicks } from '../public/shared/living-schools.js';
 import { HEROES } from '../public/shared/content.js';
 
@@ -29,19 +30,20 @@ export function nearest(room, p, range, skip) {
 	return best;
 }
 
-export function fx(root, kind, a, b, r, life = 0.18, count = 1, start = root.room.time, flags = 0) {
+export function fx(root, kind, a, b, r, life = 0.18, count = 1, start = root.room.time, flags = 0, stroke = '') {
 	const { room, h } = root;
+	const art = paintFlags(root.art ??= castArt(root.b), kind, stroke);
 	// Snapshot budget is visual only. Keep at least one sample per kind and
 	// accumulate identical fan/return events in the representative geometry.
 	if (h.liveFx?.batch !== room.fx) h.liveFx = { batch: room.fx, count: 0, last: Object.create(null) };
 	const cache = h.liveFx, prev = cache.last[kind], ms = Math.round(start * 1000);
-	if (prev && (cache.count >= 16 || (!flags && prev[10] === ms && prev[3] === Math.round(a.x) && prev[4] === Math.round(a.y)
+	if (prev && (cache.count >= 16 || (!flags && (prev[11] & ~MOTION) === art && prev[10] === ms && prev[3] === Math.round(a.x) && prev[4] === Math.round(a.y)
 		&& prev[5] === Math.round(b.x) && prev[6] === Math.round(b.y) && prev[7] === Math.round(r)))) {
 		prev[9] += count;
 		return;
 	}
 	const row = ['living', h.pid, kind, Math.round(a.x), Math.round(a.y), Math.round(b.x),
-		Math.round(b.y), Math.round(r), Math.round(life * 1000), count, ms, flags];
+		Math.round(b.y), Math.round(r), Math.round(life * 1000), count, ms, flags | art];
 	cache.last[kind] = row;
 	cache.count++;
 	room.fx.push(row);

@@ -173,7 +173,7 @@ export function cast(root, side, scale, delay = 0, original = false) {
 			for (let k = 0; k < curves; k++) {
 				const curve = b.crescent ? (k % 2 ? -1 : 1) * (1 + 0.1 * k) : 0;
 				forward(root, null, 0, g.damage * scale, original, delay + shot * 0.1 / g.clock,
-					group, { launch, offset, curve, original });
+					group, { launch, offset, curve, original, motif: !original && b.echo && !b.counter && delay>=g.delay ? 'echo' : '' });
 			}
 		}
 	}
@@ -194,7 +194,7 @@ export function castPatterns(root) {
 			const start = along(h, heading, shift.length);
 			const angle = origin + Math.atan2(y - fromY, x - fromX);
 			const patternRange = Math.hypot(x - fromX, y - fromY) * g.range;
-			forward(root, start, angle, power, false, delay / g.clock, group, {patternRange, orbit: 0});
+			forward(root, start, angle, power, false, delay / g.clock, group, {patternRange, motif: id, orbit: 0});
 		}
 	}
 }
@@ -278,7 +278,7 @@ function finish(p) {
 		const count = b.counter + (b.echo || 0);
 		for (let i = 0; i < count; i++) {
 			forward(root, end, toward(end, p.start), p.power * (i < b.counter ? 0.32 : 0.50),
-				false, g.delay * (i + 1), { size: group.size }, { counter: true, to: anchor(root) });
+				false, g.delay * (i + 1), { size: group.size }, { counter: true, to: anchor(root), motif:i < b.counter ? 'rear' : 'echo' });
 		}
 	}
 	if (b.thread && !p.shard) {
@@ -370,7 +370,7 @@ function flightSegment(p, start, end, dt, last) {
 		const flags = p.tip || p.born != null ? 1 : !p.patternRange && !p.counter && !p.bounced && !p.to ? 4 : 0;
 		p.born ??= Math.round((room.time - dt) * 1000);
 		p.batch = room.fx;
-		p.segment = row = fx(root, p.kind, start, end, g.width / 2, dt, 1, room.time - dt, flags | 8);
+		p.segment = row = fx(root, p.kind, start, end, g.width / 2, dt, 1, room.time - dt, flags | 8, p.motif);
 		if (row) {
 			row.push(p.born);
 			if (flags === 4) row.push(Math.round(root.h.x), Math.round(root.h.y));
@@ -494,7 +494,7 @@ function travel(p, dt) {
 	p.final = (!remaining || edge.length < length) && !exit && !p.ricochet && !p.jump;
 	if (p.kind === 'flask') {
 		const flight = 0.33 / g.clock;
-		fx(root, 'flask', start, end, g.width / 2, flight, 1, room.time, fixed ? FIXED_ORIGIN : 0);
+		fx(root, 'flask', start, end, g.width / 2, flight, 1, room.time, fixed ? FIXED_ORIGIN : 0, p.motif);
 		p.at = room.time + flight;
 		p.flight = { start, end, edge };
 		return;
@@ -545,7 +545,7 @@ function travel(p, dt) {
 		root.h.livePaths.push({ root, kind: 'aftershock', start: hit.end, at: room.time + 0.23 / g.clock,
 			power: p.power * 0.55, angle: p.angle, limited: true, through: true, hit: true, seen: new Set(), mult: 1, index: 0 });
 	}
-	if (!flying) fx(root, p.kind, a, hit.end, g.width / 2, 0.26, 1, room.time, fixed ? FIXED_ORIGIN : 0);
+	if (!flying) fx(root, p.kind, a, hit.end, g.width / 2, 0.26, 1, room.time, fixed ? FIXED_ORIGIN : 0, p.motif);
 	root.trace?.(p, a, hit.end);
 	if (remaining > 0 && !hit.stop && edge.length === length) {
 		p.budget = remaining;
@@ -589,6 +589,7 @@ function completeLeg(p, hit, edge) {
 			ny = impact.y - hit.stop.y;
 		}
 		const out = bounce(Math.cos(p.angle), Math.sin(p.angle), nx, ny);
+		p.motif = 'ricochet';
 		p.angle = Math.atan2(out.y, out.x);
 		p.exclude = hit.stop;
 		p.pierce = 0;
@@ -596,6 +597,7 @@ function completeLeg(p, hit, edge) {
 		p.reflected = true;
 		p.bounced = true;
 	} else if (p.jump) {
+		p.motif = 'jump';
 		p.jump--;
 		(p.visited ??= new Set()).add(p.last);
 		const next = nearest(room, hit.end, 230, p.visited) || nearest(room, hit.end, 230);

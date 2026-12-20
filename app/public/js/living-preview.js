@@ -1,3 +1,4 @@
+import { castArt, paintFlags } from '../shared/living-enchants.js';
 import { patterns, FIXED_ORIGIN } from '../shared/living-patterns.js';
 import { geometry, fanAngle, bounce } from '../shared/living-geometry.js';
 
@@ -8,6 +9,8 @@ export function previewAttack(hero, build) {
 	const origin = {x:build.rear || build.windmill ? 72 : 26,y:27};
 	const targets = [{x:111,y:27}, {x:146,y:16}, {x:178,y:34}];
 	const events = [];
+	const style = castArt(build);
+	let motif = '';
 	const radius = Math.min(15, 5 * g.width / g.baseWidth);
 	const bundled = build.vise ? g.count : 1;
 	const reach = Math.min(200-origin.x, 151 * g.range / geometry(hero).range);
@@ -15,7 +18,7 @@ export function previewAttack(hero, build) {
 	const anchor = origin;
 	let duration = 1.05, mirrored = false, glass = false;
 	function add(kind, a, b, at, life, r = radius, copies = 1, flags = 0) {
-		events.push({ev:['living',0,kind,a.x,a.y,b.x,b.y,r,life*1000,copies,0,flags],at,life,copies});
+		events.push({ev:['living',0,kind,a.x,a.y,b.x,b.y,r,life*1000,copies,0,flags | paintFlags(style,kind,kind===g.kind || kind==='thrust' ? motif : '')],at,life,copies});
 		duration = Math.max(duration, at + life + .18);
 	}
 	const along = (a, angle, d) => ({x:a.x + d*Math.cos(angle), y:a.y + d*Math.sin(angle)});
@@ -52,7 +55,8 @@ export function previewAttack(hero, build) {
 			}
 		}
 	}
-	function cast(source, delay, attack=g.kind) {
+	function cast(source, delay, attack=g.kind, echo=false) {
+		motif=echo?'echo':'';
 		const group = {};
 		// At miniature size merge dense fans into representative paths.
 		const parts = build.vise ? 1 : Math.min(g.count,9);
@@ -147,7 +151,7 @@ export function previewAttack(hero, build) {
 		if(hero==='knight') cast(source,1/g.rate,'thrust');
 		if (build.vise && g.count===1) for(let j=0;j<g.burst;j++) cast(source,.08+j*.1/g.clock);
 		if (!build.counter) for(let i=1;i<=Math.min(build.echo || 0,4);i++)
-			for(let j=0;j<g.burst;j++) cast(source,i*g.delay+j*.1/g.clock);
+			for(let j=0;j<g.burst;j++) cast(source,i*g.delay+j*.1/g.clock,g.kind,true);
 	}
 	// Keep the full silhouette in the miniature, including the space behind
 	// the hero. All strokes in a formation share a thread but not a fan.
@@ -157,6 +161,7 @@ export function previewAttack(hero, build) {
 	});
 	for (const id in patterns) {
 		if (!build[id]) continue;
+		motif=id;
 		for (const kind of hero === 'knight' ? ['arc','thrust'] : [g.kind]) {
 			const group = {pattern:true};
 			for (const {x,y,fromX,fromY,delay} of patterns[id].strokes) {

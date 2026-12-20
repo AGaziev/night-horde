@@ -1,5 +1,6 @@
 // The combat simulation keeps every path. Sample only friendly artwork here,
 // never enemy attacks, pickups or danger indicators.
+import { MOTION } from '../shared/living-enchants.js';
 const limits = {ember:3,ice:4,toxin:4,contact:4,pool:8,trail:10,thread:6,barb:9,blast:5,cross:4,storm:7,shard:8};
 const ground = new Set(['pool','trail','thread','barb']);
 const accents = new Set(['ember','ice','toxin','blast','cross','shard','storm','contact']);
@@ -37,7 +38,7 @@ export function visibleAttacks(queue,tm,me,game) {
 		if(!mine) allies++;
 		const brightness=mine ? [0.62+.26*load,.5+.36*load,.97][layer] : .12+.42*load;
 		let dx=0,dy=0;
-		const flags=ev[11] || 0;
+		const flags=ev[11] & MOTION;
 		if (game && kind==='orbit') {
 			const actor=game.playerPos(owner,{});
 			if(actor) { dx=actor.x-x; dy=actor.y-y; }
