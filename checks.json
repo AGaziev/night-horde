@@ -1,10 +1,10 @@
 {
   "ci": {
-    "url": "https://github.com/AGaziev/night-horde/actions/runs/50686825544",
+    "url": "https://github.com/AGaziev/night-horde/actions/runs/50689318624",
     "sha": [
-      "Checkout: 2e72a0b34a3ffe7c022266a720ed80af137d714d",
+      "Checkout: 692b82041f321d774e7e35dd0135b48f1add6d5d",
       "Node: v24.22.3",
-      "PR head: 1acd168734a74b8bac15c60a891356dc8a32f125",
+      "PR head: f2702370c35d5405ac6fc39832e4f62935003c42",
       "PR base: 640655a484859a7e81bdeab54e90578e2ef94f2e"
     ],
     "passed": 278
@@ -785,6 +785,625 @@
         {
           "name": "over",
           "wall": 604.093,
+          "screen": "over",
+          "tm": 600,
+          "clk": "10:00",
+          "frozen": false,
+          "over": [],
+          "boss": false
+        }
+      ]
+    },
+    "desk3": {
+      "wall": 599.987,
+      "played": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "proof": true,
+      "time": 600,
+      "grade": 1,
+      "win": true,
+      "states": [
+        {
+          "name": "start",
+          "wall": 0.114,
+          "screen": "game",
+          "tm": 0.1,
+          "clk": "00:00",
+          "stage": 0,
+          "gear": [],
+          "level": 1,
+          "pair": [],
+          "mastery": null,
+          "frozen": false,
+          "over": [],
+          "boss": false
+        },
+        {
+          "name": "choice1",
+          "wall": 14.212,
+          "screen": "game",
+          "tm": 14.2,
+          "clk": "00:14",
+          "stage": 1,
+          "gear": [],
+          "level": 2,
+          "pair": [
+            "sickle"
+          ],
+          "mastery": null,
+          "frozen": false,
+          "options": [
+            "prism",
+            "sickle",
+            "frost",
+            "bomb"
+          ],
+          "over": [],
+          "boss": false
+        },
+        {
+          "name": "kept1",
+          "wall": 15.027,
+          "screen": "game",
+          "tm": 15,
+          "clk": "00:14",
+          "stage": 1,
+          "gear": [],
+          "level": 2,
+          "pair": [
+            "prism"
+          ],
+          "mastery": null,
+          "frozen": false,
+          "over": [],
+          "boss": false
+        },
+        {
+          "name": "burst",
+          "wall": 36.438,
+          "screen": "game",
+          "tm": 36.4,
+          "clk": "00:36",
+          "stage": 1,
+          "gear": [],
+          "level": 5,
+          "pair": [
+            "prism"
+          ],
+          "mastery": null,
+          "frozen": false,
+          "over": [],
+          "boss": false
+        },
+        {
+          "name": "gear1",
+          "wall": 40.305,
+          "screen": "game",
+          "tm": 40.3,
+          "clk": "00:40",
+          "stage": 1,
+          "gear": [
+            "path"
+          ],
+          "level": 5,
+          "pair": [
+            "prism"
+          ],
+          "mastery": null,
+          "frozen": false,
+          "over": [],
+          "boss": false
+        },
+        {
+          "name": "wave60",
+          "wall": 60.195,
+          "screen": "game",
+          "tm": 60.2,
+          "clk": "01:00",
+          "stage": 1,
+          "gear": [
+            "path"
+          ],
+          "level": 7,
+          "pair": [
+            "prism"
+          ],
+          "mastery": null,
+          "frozen": false,
+          "over": [],
+          "boss": false
+        },
+        {
+          "name": "choice2",
+          "wall": 68.313,
+          "screen": "game",
+          "tm": 68.3,
+          "clk": "01:08",
+          "stage": 2,
+          "gear": [
+            "path"
+          ],
+          "level": 8,
+          "pair": [
+            "prism",
+            "sickle"
+          ],
+          "mastery": null,
+          "frozen": false,
+          "options": [
+            "sickle",
+            "frost",
+            "bomb"
+          ],
+          "over": [],
+          "boss": false
+        },
+        {
+          "name": "kept2",
+          "wall": 69.022,
+          "screen": "game",
+          "tm": 69,
+          "clk": "01:08",
+          "stage": 2,
+          "gear": [
+            "path"
+          ],
+          "level": 8,
+          "pair": [
+            "prism",
+            "sickle"
+          ],
+          "mastery": null,
+          "frozen": false,
+          "over": [],
+          "boss": false
+        },
+        {
+          "name": "pair",
+          "wall": 100.235,
+          "screen": "game",
+          "tm": 100.2,
+          "clk": "01:40",
+          "stage": 2,
+          "gear": [
+            "path"
+          ],
+          "level": 10,
+          "pair": [
+            "prism",
+            "sickle"
+          ],
+          "mastery": null,
+          "frozen": false,
+          "over": [],
+          "boss": false
+        },
+        {
+          "name": "wave120",
+          "wall": 120.093,
+          "screen": "game",
+          "tm": 120.1,
+          "clk": "01:59",
+          "stage": 2,
+          "gear": [
+            "path"
+          ],
+          "level": 13,
+          "pair": [
+            "prism",
+            "sickle"
+          ],
+          "mastery": null,
+          "frozen": false,
+          "over": [],
+          "boss": true
+        },
+        {
+          "name": "choice3",
+          "wall": 126.875,
+          "screen": "game",
+          "tm": 126.9,
+          "clk": "02:06",
+          "stage": 3,
+          "gear": [
+            "path"
+          ],
+          "level": 13,
+          "pair": [
+            "prism",
+            "sickle"
+          ],
+          "mastery": null,
+          "frozen": false,
+          "options": [
+            "hunt",
+            "guard"
+          ],
+          "over": [],
+          "boss": true
+        },
+        {
+          "name": "kept3",
+          "wall": 127.606,
+          "screen": "game",
+          "tm": 127.6,
+          "clk": "02:07",
+          "stage": 3,
+          "gear": [
+            "path"
+          ],
+          "level": 14,
+          "pair": [
+            "prism",
+            "sickle"
+          ],
+          "mastery": null,
+          "frozen": false,
+          "over": [],
+          "boss": true
+        },
+        {
+          "name": "gear2",
+          "wall": 165.368,
+          "screen": "game",
+          "tm": 165.3,
+          "clk": "02:45",
+          "stage": 3,
+          "gear": [
+            "path",
+            "guard"
+          ],
+          "level": 19,
+          "pair": [
+            "prism",
+            "sickle"
+          ],
+          "mastery": null,
+          "frozen": false,
+          "over": [],
+          "boss": false
+        },
+        {
+          "name": "wave180",
+          "wall": 180.172,
+          "screen": "game",
+          "tm": 180.1,
+          "clk": "03:00",
+          "stage": 3,
+          "gear": [
+            "path",
+            "guard"
+          ],
+          "level": 20,
+          "pair": [
+            "prism",
+            "sickle"
+          ],
+          "mastery": null,
+          "frozen": false,
+          "over": [],
+          "boss": false
+        },
+        {
+          "name": "wave240",
+          "wall": 240.106,
+          "screen": "game",
+          "tm": 240.1,
+          "clk": "04:00",
+          "stage": 3,
+          "gear": [
+            "path",
+            "guard"
+          ],
+          "level": 27,
+          "pair": [
+            "prism",
+            "sickle"
+          ],
+          "mastery": null,
+          "frozen": false,
+          "over": [],
+          "boss": true
+        },
+        {
+          "name": "choice4",
+          "wall": 255.504,
+          "screen": "game",
+          "tm": 255.5,
+          "clk": "04:15",
+          "stage": 4,
+          "gear": [
+            "path",
+            "guard"
+          ],
+          "level": 28,
+          "pair": [
+            "prism",
+            "sickle"
+          ],
+          "mastery": null,
+          "frozen": false,
+          "options": [
+            "prism",
+            "sickle"
+          ],
+          "over": [],
+          "boss": true
+        },
+        {
+          "name": "kept4",
+          "wall": 256.25,
+          "screen": "game",
+          "tm": 256.2,
+          "clk": "04:16",
+          "stage": 4,
+          "gear": [
+            "path",
+            "guard"
+          ],
+          "level": 28,
+          "pair": [
+            "prism",
+            "sickle"
+          ],
+          "mastery": null,
+          "frozen": false,
+          "over": [],
+          "boss": true
+        },
+        {
+          "name": "wave300",
+          "wall": 300.12,
+          "screen": "game",
+          "tm": 300.1,
+          "clk": "05:00",
+          "stage": 4,
+          "gear": [
+            "path",
+            "guard"
+          ],
+          "level": 33,
+          "pair": [
+            "prism",
+            "sickle"
+          ],
+          "mastery": null,
+          "frozen": false,
+          "over": [],
+          "boss": false
+        },
+        {
+          "name": "gear3",
+          "wall": 310.263,
+          "screen": "game",
+          "tm": 310.2,
+          "clk": "05:10",
+          "stage": 4,
+          "gear": [
+            "path",
+            "guard",
+            "strike"
+          ],
+          "level": 34,
+          "pair": [
+            "prism",
+            "sickle"
+          ],
+          "mastery": null,
+          "frozen": false,
+          "over": [],
+          "boss": false
+        },
+        {
+          "name": "wave360",
+          "wall": 360.142,
+          "screen": "game",
+          "tm": 360.1,
+          "clk": "06:00",
+          "stage": 4,
+          "gear": [
+            "path",
+            "guard",
+            "strike"
+          ],
+          "level": 39,
+          "pair": [
+            "prism",
+            "sickle"
+          ],
+          "mastery": null,
+          "frozen": false,
+          "over": [],
+          "boss": true
+        },
+        {
+          "name": "choice5",
+          "wall": 385.569,
+          "screen": "game",
+          "tm": 385.6,
+          "clk": "06:25",
+          "stage": 5,
+          "gear": [
+            "path",
+            "guard",
+            "strike"
+          ],
+          "level": 42,
+          "pair": [
+            "prism",
+            "sickle"
+          ],
+          "mastery": "double",
+          "frozen": false,
+          "options": [
+            "double",
+            "reverse"
+          ],
+          "over": [],
+          "boss": true
+        },
+        {
+          "name": "kept5",
+          "wall": 386.289,
+          "screen": "game",
+          "tm": 386.3,
+          "clk": "06:26",
+          "stage": 5,
+          "gear": [
+            "path",
+            "guard",
+            "strike"
+          ],
+          "level": 42,
+          "pair": [
+            "prism",
+            "sickle"
+          ],
+          "mastery": "reverse",
+          "frozen": false,
+          "over": [],
+          "boss": true
+        },
+        {
+          "name": "wave420",
+          "wall": 420.223,
+          "screen": "game",
+          "tm": 420.2,
+          "clk": "07:00",
+          "stage": 5,
+          "gear": [
+            "path",
+            "guard",
+            "strike"
+          ],
+          "level": 47,
+          "pair": [
+            "prism",
+            "sickle"
+          ],
+          "mastery": "reverse",
+          "frozen": false,
+          "over": [],
+          "boss": true
+        },
+        {
+          "name": "wave480",
+          "wall": 480.144,
+          "screen": "game",
+          "tm": 480.1,
+          "clk": "08:00",
+          "stage": 5,
+          "gear": [
+            "path",
+            "guard",
+            "strike"
+          ],
+          "level": 54,
+          "pair": [
+            "prism",
+            "sickle"
+          ],
+          "mastery": "reverse",
+          "frozen": false,
+          "over": [],
+          "boss": true
+        },
+        {
+          "name": "wave540",
+          "wall": 540.122,
+          "screen": "game",
+          "tm": 540.1,
+          "clk": "09:00",
+          "stage": 5,
+          "gear": [
+            "path",
+            "guard",
+            "strike"
+          ],
+          "level": 60,
+          "pair": [
+            "prism",
+            "sickle"
+          ],
+          "mastery": "reverse",
+          "frozen": false,
+          "over": [],
+          "boss": true
+        },
+        {
+          "name": "lord",
+          "wall": 545.238,
+          "screen": "game",
+          "tm": 545.2,
+          "clk": "09:05",
+          "stage": 5,
+          "gear": [
+            "path",
+            "guard",
+            "strike"
+          ],
+          "level": 60,
+          "pair": [
+            "prism",
+            "sickle"
+          ],
+          "mastery": "reverse",
+          "frozen": false,
+          "over": [],
+          "boss": true
+        },
+        {
+          "name": "duel",
+          "wall": 551.201,
+          "screen": "game",
+          "tm": 551.2,
+          "clk": "09:11",
+          "stage": 5,
+          "gear": [
+            "path",
+            "guard",
+            "strike"
+          ],
+          "level": 60,
+          "pair": [
+            "prism",
+            "sickle"
+          ],
+          "mastery": "reverse",
+          "frozen": false,
+          "over": [],
+          "boss": true
+        },
+        {
+          "name": "last",
+          "wall": 578.187,
+          "screen": "game",
+          "tm": 578.2,
+          "clk": "09:38",
+          "stage": 5,
+          "gear": [
+            "path",
+            "guard",
+            "strike"
+          ],
+          "level": 60,
+          "pair": [
+            "prism",
+            "sickle"
+          ],
+          "mastery": "reverse",
+          "frozen": false,
+          "over": [],
+          "boss": true
+        },
+        {
+          "name": "over",
+          "wall": 604.101,
           "screen": "over",
           "tm": 600,
           "clk": "10:00",
