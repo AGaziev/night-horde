@@ -26,7 +26,7 @@ body:not(.live-mode) .live-only,
 #live-status .live-trophy { text-align:left; font-weight:600 }
 #live-status .live-trophy[aria-pressed=true] { border-color:#f6cb73; color:#ffe4a3; background:#473218 }
 #live-status .live-trophy[aria-pressed=true]::after { content:'✓'; margin-left:auto }
-.live-mode #levelup { width:min(886px,92vw); max-height:calc(50dvh - 26px); bottom:16px }
+.live-mode #levelup { width:min(886px,92vw); max-height:calc(50dvh - 8px); bottom:16px }
 .live-mode #levelup .levelup-title { margin-bottom:4px; color:#ffe4ac; font-size:17px }
 .live-mode #levelup .levelup-slots { margin:0 0 6px; color:#ebebed }
 .live-tier-0 { --rim:#c4cbd0 }
@@ -42,6 +42,9 @@ body:not(.live-mode) .live-only,
 .live-name { display:flex; gap:8px; align-items:center; justify-content:center; font-size:17px; line-height:1.1; margin:4px 0 }
 .live-desc { font-size:13px; line-height:1.28; text-wrap:pretty; font-weight:450 }
 .live-card .live-preview { height:39px; width:158px }
+.live-card:has(.live-bonus) .live-preview { height:26px; width:100px }
+.live-card:has(.live-bonus) .live-name { margin-block:2px }
+.live-card:has(.live-bonus) .live-desc { line-height:1.16 }
 .live-card .live-value { color:var(--rim); font-size:13px; font-weight:700; line-height:1.2; text-wrap:balance; margin-top:auto; padding-top:5px }
 .live-card .live-cost, .live-row .live-cost { color:#ffb194; font-size:12px; line-height:1.2; font-weight:700; margin-top:3px; opacity:1 }
 .live-bonus { display:flex; flex-direction:column; gap:1px; align-self:stretch; font-size:12px; line-height:1.16; padding:3px 4px; background:#0b111caa; border-left:2px solid var(--school); color:#ebedf5; border-radius:3px }

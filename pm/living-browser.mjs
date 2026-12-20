@@ -173,6 +173,22 @@ try {
 	assert.match(await solo.locator('.live-bonus.unlocked').last().innerText(),/Холод 1 → 3/);
 	assert(await solo.locator('#levelup').evaluate(n=>n.scrollHeight<=n.clientHeight+1));
 	await shot(solo,'living-schools');
+	// Prices for the actual inventory, including a two-copy forge.
+	await solo.evaluate(async () => {
+		const {ui,game}=window.__nh;
+		const {CARDS} = await import('/shared/living.js');
+		game.living.build = {crescent:1};
+		const choices = [{...CARDS.back,level:1,ban:true},{...CARDS.echo,level:1,ban:true},
+			{id:'forge',kind:'living',target:'crescent',name:'Кузница удачи',desc:'Полумесяц · ещё две копии',level:3,ban:true}];
+		ui.showOffer({t:'lvl',choices,offerEpoch:501,slots:[1,1,0,0],bans:2,rerolls:2});
+	});
+	await solo.waitForTimeout(170);
+	assert.equal(await solo.locator('.live-card .live-cost').count(),3);
+	assert.equal(await solo.locator('.live-card canvas').count(),3);
+	assert.match(await solo.locator('.live-card .live-cost').last().innerText(),/→.*−37,04%/);
+	assert(await solo.locator('#levelup').evaluate(n=>n.scrollHeight<=n.clientHeight+1));
+	assert(await solo.locator('.live-card .live-icon').evaluateAll(nodes=>nodes.every(n=>n.style.backgroundImage.includes('living-enchants'))));
+	await shot(solo,'living-forms');
 	await solo.close();
 
 	const legacy=await player('Ветер');

@@ -275,8 +275,9 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 			card.append(el('span','card-key',i+1),el('span','live-rarity',rarity),
 				el('b','live-name',c.name+copy));
 			card.querySelector('b').prepend(icon(c.target ?? c.id));
-			if (c.group==='form') card.append(preview(hero,{...build(),[c.id]:c.level}));
 			const item=CARDS[c.target ?? c.id];
+			if (item?.group==='form' || item?.id==='counter' || item?.rar===3)
+				card.append(preview(hero,{...build(),[item.id]:c.level}));
 			if (item) {
 				const {action,value,cost}=cardText(item,hero,build(),c.level);
 				const text=c.target ? c.desc+'. '+action : action;
