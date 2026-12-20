@@ -35,14 +35,14 @@ function attack({build, hero='ranger', level=53}, real = false) {
 	h.liveAim = {x:1,y:0};
 	h.build = build;
 	room.recalcMods(h);
-	room.time = 540;
+	room.time = room.finPlan.lord;
 	const boss = room.finaleLord([h],4);
 	boss.x = h.x + 95;
 	boss.y = h.y;
 	room.rebuildGrid();
 	if (!real) boss.maxHp = boss.hp = 1e10;
 	const hp = boss.hp;
-	const ticks = real ? Math.floor((600-boss.immuneT)*30) : 300;
+	const ticks = real ? Math.floor((room.runLength-boss.immuneT)*30) : 300;
 	for (let i=0; i<ticks; ++i) {
 		room.time = boss.immuneT + i/30;
 		room.fx.length = 0;

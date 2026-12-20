@@ -241,7 +241,7 @@ function runOnce(k) {
 		queueOffer(pending, pid, msg);
 	});
 	if (process.env.RULESET === 'living') {
-		if (MODE !== 'lunch' || r.setRuleset('living')) throw new Error('Living weapons require MODE=lunch');
+		if (r.setRuleset('living') || MODE !== r.mode) throw new Error(`Living weapons require MODE=${r.mode}`);
 	} else r.setMode?.(MODE);
 	if (MAP) r.setMap?.(MAP);
 	for (let pid = 1; pid <= N; pid++) r.addPlayer(pid, 'B' + pid, heroes[(k * N + pid - 1) % heroes.length], null, SIM_UID ? 'sim' + pid : null);
