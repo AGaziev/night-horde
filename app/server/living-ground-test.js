@@ -4,6 +4,7 @@ import { MAX_GEMS, ITEM_TYPES } from '../public/shared/content.js';
 function setup(living) {
 	const r = new Room('GROUND',()=>{});
 	if (living) r.setRuleset('living');
+	else r.setMode('lunch');
 	for (let i=1;i<=2;i++) r.addPlayer(i,'Player'+i,'knight');
 	r.start();
 	const alive=[...r.heroes.values()];
@@ -54,3 +55,26 @@ function setup(living) {
 	assert.equal(ITEM_TYPES[r.dropItem('magnet',0,0).type],'magnet');
 }
 console.log('PASS stationary living gems, pickup radius, shared XP, bounded storage and classic magnet');
+
+{
+	function health(living,time) {
+		const {r,alive}=setup(living);
+		r.time=time;
+		const mob = r.spawnEnemy('ghoul',alive,1,[60,0]);
+		const boss = r.spawnEnemy('boss',alive,1,[60,0]);
+		const lord = r.finaleLord(alive,4);
+		return [mob.maxHp,boss.maxHp,lord.maxHp];
+	}
+	const early=health(false,300), opening=health(true,300);
+	assert.equal(opening[0],early[0]);
+	assert.equal(opening[1],early[1]);
+	const ratios=[360,480,540].map(t=> {
+		const classic=health(false,t);
+		return health(true,t).map((hp,i)=>hp/classic[i]);
+	});
+	assert.ok(ratios[0][0]>1 && ratios[0][0]<ratios[1][0]);
+	assert.ok(ratios[1][0]>=1.5 && ratios[1][0]<=ratios[2][0]);
+	assert.ok(ratios[1][1]>=2);
+	assert.ok(ratios[2][2]>=2 && ratios[2][2]<=3);
+	console.log('PASS late living HP curve and finale',ratios);
+}

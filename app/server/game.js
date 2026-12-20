@@ -65,6 +65,12 @@ const SNAP_STRIDE = { e: 6, g: 4, z: 4, tr: 6, it: 4 };
 // rolled cards, recent damage, boss phases or the success of a run.
 const LIVING_POWER = [1, 1, 1, 1, .96, .93, .90, .87];
 const LIVING_PRESSURE = [.73, .80, .83, .91, .94, .97, 1.01, 1.04];
+// Scale newly spawned enemies only. Build strength and previous kills
+// cannot inflate the requirement or change an existing health bar.
+function livingHealth(time, boss) {
+	const late = clamp((time - 300) / 240, 0, 1);
+	return 1 + (boss ? 1.5 : .85) * late;
+}
 const CELL = 64;
 const MAX_ENEMY_R = Math.max(...Object.values(ENEMIES).map((e) => e.r));
 const VIEW_DIST2 = 1000 * 1000;
@@ -2966,7 +2972,8 @@ export class Room {
 		const [x, y] = position ?? this.randomRingPos(alive);
 		// #206: CROWD multipliers press the ordinary horde only, never a boss (regular ones or the Lord).
 		const crowdHp = E.boss ? 1 : this.crowdHp, dmgMul = enemyDmgScale(this.nt, this.heroes.size) * this.modeDmg * this.finDmg * (E.boss ? 1 : this.crowdDmg);
-		const hp = E.hp * hpMul * this.modeHp * crowdHp * (this.daily?.mods.enemyHp ?? 1);
+		const hp = E.hp * hpMul * this.modeHp * crowdHp * (this.daily?.mods.enemyHp ?? 1)
+			* (this.isLiving ? livingHealth(this.time, E.boss) : 1);
 		const e = {
 			id: this.nextId++, type: TYPE_INDEX[type], def: E, x, y, hp, maxHp: hp,
 			speed: E.speed * (0.9 + Math.random() * 0.2), dmg: E.dmg * dmgMul, dmgMul, r: E.r, xp: E.xp * (this.peak?.xpMul ?? 1),
