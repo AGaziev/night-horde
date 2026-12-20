@@ -42,7 +42,7 @@ export function cardText(c,hero,b,n) {
 		regen:stat(0,.5)+' здоровья в секунду',
 		speed:'Скорость +'+7*n+'%',
 		recovery:'Рывок раз в '+value(DASH.cooldown/(1+.12*before),DASH.cooldown/(1+.12*n))+' с',
-		magnet:'Радиус сбора +'+25*n+'%',
+		magnet:'Радиус сбора '+stat(36,9),
 		luck:'Вес редких +'+fmt(50*n/(n+5))+'% · эпических +'+fmt(150*n/(n+5))+'%',
 		frost:fmt((45+15*(b.permafrost||0))*n)+'% удара · радиус '+fmt(70*area),
 		heat:10*n+'% удара каждые '+step,

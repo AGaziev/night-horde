@@ -195,7 +195,7 @@ export class Events {
 				if (ev.a >= ev.b) {
 					const B = STREAK.bonus;
 					for (const h of alive) h.streakT = t + B.dur;
-					for (const g of room.gems) {
+					if (!room.isLiving) for (const g of room.gems) {
 						let best = null, bd = Infinity;
 						for (const h of alive) {
 							const d = dist2(g.x, g.y, h.x, h.y);

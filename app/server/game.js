@@ -5346,7 +5346,18 @@ export class Room {
 				}
 			}
 			const far = this.gems[wi];
-			xp += far.xp; // the gold look is not inherited: tier follows the merged xp
+			if (this.isLiving) {
+				// Consolidate an outlying pair in place. Never transfer an old
+				// cache to a fresh kill near a player, even under heavy load.
+				let other, nearest = Infinity;
+				for (const g of this.gems) if (g !== far) {
+					const d = dist2(far.x,far.y,g.x,g.y);
+					if (d < nearest) { nearest = d; other = g; }
+				}
+				other.xp += far.xp;
+				other.base += far.base;
+				other.gold ||= far.gold;
+			} else xp += far.xp; // the gold look is not inherited: tier follows the merged xp
 			// #156: folding into a cooled gem keeps it cooled; the fresh part skips its discount (rare: only at the cap).
 			if (far.cool) cool = true;
 			this.gems[wi] = this.gems[this.gems.length - 1];
@@ -5357,6 +5368,7 @@ export class Room {
 
 	// G1: gems farther than FAR from all players are merged next to the nearest one, at the edge of the view.
 	sweepFarGems(alive) {
+		if (this.isLiving) return;
 		const groups = new Map();
 		let j = 0;
 		for (const g of this.gems) {
@@ -5390,6 +5402,8 @@ export class Room {
 	}
 
 	dropItem(type, x, y) {
+		// In living mode the speed pickup helps the player reach drops.
+		if (this.isLiving && type === 'magnet') type = 'feather';
 		if (this.items.length >= MAX_ITEMS) {
 			const i = this.items.findIndex((it) => it.type !== ITEM_INDEX.chest);
 			if (i < 0) return null;
@@ -7876,6 +7890,22 @@ export class Room {
 
 	updateGems(dt, alive) {
 		if (!alive.length) return;
+		if (this.isLiving) {
+			let kept = 0;
+			for (const g of this.gems) {
+				let closest = null, best = Infinity;
+				for (const h of alive) {
+					if (h.st !== 0 || h.offline) continue;
+					const radius = 36 * h.mods.magnetMul;
+					const d = dist2(h.x,h.y,g.x,g.y);
+					if (d <= radius*radius && d < best) { closest = h; best = d; }
+				}
+				if (closest) this.collectGem(closest,g.xp);
+				else this.gems[kept++] = g;
+			}
+			this.gems.length = kept;
+			return;
+		}
 		// #156 «Хвост кометы»: no cooling and no crawl from the finale prelude on and in «Орда».
 		const comet = !this.fin && !this.isHorde;
 		let j = 0;
@@ -7902,7 +7932,7 @@ export class Room {
 					this.collectGem(best, g.xp, g.cool);
 					continue;
 				}
-				const step = Math.min(d, (g.pull ? GEM_PULL_SPEED * 2 : GEM_PULL_SPEED) * dt * (this.isLiving ? best.mods.magnetMul : 1));
+				const step = Math.min(d, (g.pull ? GEM_PULL_SPEED * 2 : GEM_PULL_SPEED) * dt);
 				g.x += ((best.x - g.x) / d) * step;
 				g.y += ((best.y - g.y) / d) * step;
 			} else if (comet) this.crawlGem(g, alive, dt);
