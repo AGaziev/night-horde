@@ -106,6 +106,7 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 		const rules=el('div','live-guide');
 		rules.append(el('b','',weapon()+' · '+volleyText(hero,b)),
 			el('p','',arsenal[hero][1]),
+			el('p','','Формы и Встречный огонь снижают урон всех ударов, включая дополнительные. В книге процент показывает потерю от всех копий одной карты, при выборе — от новой находки.'),
 			el('p','','Первое попадание по каждому врагу наносит полный урон. Повторные удары одного залпа по той же цели слабеют, особенно по боссам.'),
 			el('p','','Урон эффектов указан в долях вызвавшего их удара. Следы одного залпа на одном месте бьют раз в 0,32 с.'));
 		const grid=schoolBook(b,all);
@@ -132,9 +133,10 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 				title.prepend(icon(c.id));
 				const school=schools[schoolOf[c.id]];
 				title.append(el('small','',RARITIES[c.rar]+(school?' · '+school.name:'')));
-				const {action,value}=cardText(c,hero,b,b[c.id]||1);
+				const {action,value,cost}=cardText(c,hero,b,b[c.id]||1);
 				const text=el('span','',action);
 				text.append(el('small','live-value',value));
+				if(cost) text.append(el('small','live-cost',cost));
 				if(c.id==='risk') text.append(el('small','','С полным здоровьем пройдите рывком сквозь врага или выстрел. Бонус действует 1,2 с.'));
 				if(c.id==='leech') text.append(el('small','','Максимум щита · '+(8+4*(b.bloodshield||0))));
 				if(c.id==='galvanism') text.append(el('small','','Сила заряда зависит от урона, который вызвал крит.'));
@@ -160,9 +162,9 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 	}
 	function tooltip(c) {
 		const b=build();
-		const {action,value}=cardText(c,hero,b,(b[c.id]||0)+1);
+		const {action,value,cost}=cardText(c,hero,b,(b[c.id]||0)+1);
 		const hint=schoolHint(c.id,b,(b[c.id]||0)+1);
-		return action+' '+value+(hint?' · '+hint.label+' · '+hint.bonus:'');
+		return action+' '+value+(cost?' · '+cost:'')+(hint?' · '+hint.label+' · '+hint.bonus:'');
 	}
 	function update(snap) {
 		const m=game.living;
@@ -275,10 +277,11 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 			if (c.group==='form') card.append(preview(hero,{...build(),[c.id]:c.level}));
 			const item=CARDS[c.target ?? c.id];
 			if (item) {
-				const {action,value}=cardText(item,hero,build(),c.level);
+				const {action,value,cost}=cardText(item,hero,build(),c.level);
 				const text=c.target ? c.desc+'. '+action : action;
 				card.append(el('span','live-desc',text),el('span','live-value',value));
-				card.title=text+' '+value;
+				if(cost) card.append(el('span','live-cost',cost));
+				card.title=text+' '+value+(cost?' · '+cost:'');
 				const hint=schoolHint(item.id,build(),c.level);
 				if(hint) {
 					const tag=el('span','live-bonus'+(hint.unlock?' unlocked':''));

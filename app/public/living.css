@@ -43,6 +43,7 @@ body:not(.live-mode) .live-only,
 .live-desc { font-size:13px; line-height:1.28; text-wrap:pretty; font-weight:450 }
 .live-card .live-preview { height:39px; width:158px }
 .live-card .live-value { color:var(--rim); font-size:13px; font-weight:700; line-height:1.2; text-wrap:balance; margin-top:auto; padding-top:5px }
+.live-card .live-cost, .live-row .live-cost { color:#ffb194; font-size:12px; line-height:1.2; font-weight:700; margin-top:3px; opacity:1 }
 .live-bonus { display:flex; flex-direction:column; gap:1px; align-self:stretch; font-size:12px; line-height:1.16; padding:3px 4px; background:#0b111caa; border-left:2px solid var(--school); color:#ebedf5; border-radius:3px }
 .live-bonus b, .live-school b, .live-school strong { color:var(--school) }
 .live-bonus.unlocked { background:color-mix(in srgb,var(--school) 16%,#0b111c) }

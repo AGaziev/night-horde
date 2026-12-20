@@ -1,5 +1,5 @@
 import { patterns, patternPower } from './living-patterns.js';
-import { geometry } from './living-geometry.js';
+import { geometry, strikeScale } from './living-geometry.js';
 import { LIVING_STATS, livingDashCooldown } from './living-stats.js';
 import { schools, schoolOf, points, tier, burnHit, burnSplash, fracture, freeze,
 	lightning, staticCharge, venom, instantTicks } from './living-schools.js';
@@ -137,7 +137,15 @@ export function cardText(c,hero,b,n) {
 	if(id==='winding' && b.static) action='Со Статикой каждый удар даёт два заряда. Три за 3 с бьют молнией.';
 	if(id==='leech' && b.bloodshield) action='Лечит после 6 попаданий. Излишек питает взрывы Кровавого щита.';
 	if(id==='galvanism' && b.poison) action='Крит яда или удара даёт заряд. Три заряда за 3 с бьют молнией по группе.';
-	return {action,value:stats[id]};
+	// Price the actual next offer, including both copies from the forge.
+	let cost = '';
+	if (c.group==='form' || id==='counter') {
+		const unit=hero==='witch'?'искры':hero==='ranger'?'ножа':'удара';
+		const base=before===n?{...b,[id]:0}:b;
+		const loss=100*(1-strikeScale(after)/strikeScale(base));
+		cost='Урон '+unit+' '+value(g.damage*g.shotScale,next.damage*next.shotScale)+' (−'+fmt(loss)+'%)';
+	}
+	return {action,value:stats[id],cost};
 }
 
 // Explain concrete interactions in the player's inventory, in attack order.
