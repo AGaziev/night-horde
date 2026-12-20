@@ -4,6 +4,9 @@ import { CONFLUENCES } from './confluences.js';
 
 // The one place for the game version: run logs, summaries and /api/runs read it. Bump on every release.
 export const GAME_VERSION = 'v91.1';
+// #662: this default ships in the versioned app archive. Switch it off for a classic-rules release.
+export const SMITHY_DEFAULT = true;
+export const smithyEnabled = setting => setting === '0' ? false : setting === '1' ? true : SMITHY_DEFAULT;
 export const TICK_HZ = 30;
 export const SNAPSHOT_HZ = 10;
 export const POS_HZ = 15;

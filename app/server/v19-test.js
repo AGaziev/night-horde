@@ -11,7 +11,7 @@ import { PROTO, SnapshotDecoder } from '../public/js/snapshot-codec.js';
 import { Room, Hub } from './game.js';
 import {
 	TICK_HZ, ENEMIES, WARN_MIN, EVENTS, EVENT_INDEX, enemyHpScale, bossHpScale, enemyDmgScale, modeDmgMul, modeHpMul,
-	spawnRateScale, REVIVE_SECONDS, crowdMul,
+	spawnRateScale, REVIVE_SECONDS, crowdMul, SMITHY_DEFAULT,
 } from '../public/shared/content.js';
 
 const dt = 1 / TICK_HZ;
@@ -173,8 +173,8 @@ for (const smithy of [true, false]) {
 	const dir = mkdtempSync(join(tmpdir(), 'horde-v19-'));
 	const port = 3900 + Math.floor(Math.random() * 90);
 	const env = { ...process.env, PORT: String(port), VIBE_APP_KEY: '', HORDE_RUNS_DIR: dir };
-	if (smithy) delete env.HORDE_SMITHY; // server default
-	else env.HORDE_SMITHY = '0';
+	if (smithy === SMITHY_DEFAULT) delete env.HORDE_SMITHY;
+	else env.HORDE_SMITHY = smithy ? '1' : '0';
 	const srv = spawn(process.execPath, ['--import', new URL('../../pm/test-runtime.mjs', import.meta.url).pathname, new URL('./server.js', import.meta.url).pathname], {
 		env, stdio: 'ignore',
 	});

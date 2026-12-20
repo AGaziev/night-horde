@@ -12,9 +12,9 @@
 import { queueOffer, drainOffers, runToTerminal } from './sim-runner.mjs';
 const APP = process.env.APP ?? new URL('../app/', import.meta.url).pathname;
 const { Room } = await import(APP + '/server/game.js');
-const { TICK_HZ, MODES, EVOS, EVO_BY_WEAPON, FINALE, HERO_VERBS } = await import(APP + '/public/shared/content.js');
+const { TICK_HZ, MODES, EVOS, EVO_BY_WEAPON, FINALE, HERO_VERBS, smithyEnabled } = await import(APP + '/public/shared/content.js');
 const MODE = process.env.MODE ?? 'night';
-const SMITHY = process.env.HORDE_SMITHY !== '0'; // #662: use the automatic build. Set 0 for the classic pickers.
+const SMITHY = smithyEnabled?.(process.env.HORDE_SMITHY) ?? false; // #662: older APPs always use classic pickers.
 const MAP = process.env.MAP ?? null;
 const mapSpeedAt = await import(APP + '/public/shared/maps.js').then((m) => m.mapSpeedAt, () => () => 1);
 const DASH_DISTANCE = await import(APP + '/public/shared/mobility.js').then((m) => m.DASH.distance, () => 180);
