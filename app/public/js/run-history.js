@@ -13,7 +13,7 @@ export function historyResult(run, details = false) {
 	return run.win ? (details ? 'Ночь пережита' : 'Победа') : (details ? 'Орда победила' : 'Поражение');
 }
 
-const historyMode = (run) => run.ruleset === HORDE_RULESET ? 'Орда против героев' : modeOf(run.mode).name;
+const historyMode = (run) => run.ruleset === 'living' ? 'Орда 2.0 · 10 мин' : run.ruleset === HORDE_RULESET ? 'Орда против героев' : modeOf(run.mode).name;
 
 export function renderHordeHistory(container, log) {
 	if (log?.ruleset !== HORDE_RULESET || !Array.isArray(log.team)) return false;

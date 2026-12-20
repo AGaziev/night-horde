@@ -89,6 +89,7 @@ export const DAILY_REWARD_RULE = 'В испытании повторы без о
 // #143: one line with the room conditions, the same for the host (panel summary) and the guests.
 export const RULESET_NAMES = Object.freeze({ pve: 'Вместе против ночи', [HORDE_RULESET]: 'Орда против героев' });
 export function lobbyConditions(lobby) {
+	if (lobby.ruleset === 'living') return withAccess('Орда 2.0 · 10 мин',lobby);
 	if (lobby.ruleset === HORDE_RULESET) return withAccess(`${RULESET_NAMES[HORDE_RULESET]} · ${Math.round(HORDE_SECONDS / 60)} мин`, lobby);
 	const daily = lobby.dailySelected === true;
 	const parts = [RULESET_NAMES.pve, modeLabel(modeOf(lobby.mode).id), mapOf(daily ? DEFAULT_MAP : lobby.map).name];
@@ -444,7 +445,7 @@ export class UI {
 				li.appendChild(el('span', 'tag', `Герои ${r.heroCount ?? 0}/${HORDE_MAX_HEROES}`));
 				li.appendChild(el('span', 'tag', r.directorPresent ? 'Орда занята' : 'Орда свободна'));
 			} else {
-				li.appendChild(el('span', 'tag tag-mode', modeOf(r.mode).short));
+				li.appendChild(el('span', 'tag tag-mode', r.ruleset === 'living' ? 'Орда 2.0 · 10 мин' : modeOf(r.mode).short));
 				if (MAPS[r.map] && r.map !== DEFAULT_MAP) li.appendChild(el('span', 'tag tag-mode', mapOf(r.map).short));
 				li.appendChild(el('span', 'tag', `${r.players ?? '?'}/${MAX_PLAYERS}`));
 			}
@@ -1045,11 +1046,12 @@ export class UI {
 			return false;
 		}
 		const choices = offer.choices;
+		const living = choices[0]?.kind === 'living';
 		// The Altar swap list levels are part of the key: a reforge under an open swap must redraw the list.
 		const key = choices.map((c) => `${c.kind}:${c.id}:${c.level}:${c.rar ?? ''}:${c.donor ?? ''}:${c.draft ?? ''}:${c.native ?? ''}`
 			+ (Array.isArray(c.replace) ? `:${c.replace.map((r) => `${r.id}:${r.level}`).join(',')}` : '')
 			+ (Array.isArray(c.swap) ? `:swap:${c.swap.map((x) => x.id).join(',')}` : '')).join('|') // #151 wave 2: the belt changed
-			+ JSON.stringify(offer.slots) + JSON.stringify(offer.relicSlots);
+			+ JSON.stringify(offer.slots) + JSON.stringify(offer.relicSlots) + (living ? offer.offerEpoch : '');
 		const sl = Array.isArray(offer.slots) ? offer.slots : null;
 		const pending = offer.pending | 0;
 		$('levelup-pending').textContent = pending > 0 ? `(+${pending} в очереди)` : '';
@@ -1063,6 +1065,7 @@ export class UI {
 		const relicLine = rUsed > 0 || choices.some((c) => c.kind === 'relic') ? ` · Предметы ${rUsed}/${rMax}` : '';
 		$('levelup-slots').textContent = `Оружие ${wUsed}/${wMax} · Артефакты ${pUsed}/${pMax}${relicLine}`;
 		// v20 «Изгнать»: charges on every card button, also when the same cards are sent again (a feather was picked up).
+		if (living) $('levelup-slots').textContent = this.liveUI?.subtitle() ?? 'Одно оружие · выберите находку';
 		const bans = offer.bans | 0;
 		this.bans = bans;
 		for (const b of document.querySelectorAll('#levelup-cards .card-ban')) this.banLabel(b, false);
@@ -1126,7 +1129,14 @@ export class UI {
 			}
 			box.appendChild(wrap);
 		};
+		if (living) $('levelup-title-text').textContent = this.liveUI.source(offer.source);
 		choices.forEach((c, i) => {
+			if (living) {
+				const card = this.liveUI.card(c,i);
+				card.addEventListener('click', () => this.onPick?.(i));
+				add(card,c,i);
+				return;
+			}
 			if (c.kind === 'swap') {
 				const card = el('div', 'card card-evo');
 				// #247: the artifact offered at the Altar shows its pixel icon like the pick card and the HUD slot.
@@ -1650,6 +1660,7 @@ export class UI {
 			const reason = { boss: 'Герои повергли босса', time: 'Герои продержались 15 минут', wipe: 'Все герои пали', 'director-left': 'Игрок за орду покинул матч', 'heroes-left': 'Все герои покинули матч' }[msg.reason];
 			sub = `Орда против героев · ${director ? 'Вы играли за орду' : 'Вы играли за героя'} · ${runClock(msg.time, msg.len)}${reason ? ` · ${reason}` : ''}`;
 		}
+		if (msg.ruleset === 'living') sub = sub.replace(modeOf(msg.mode).name, 'Орда 2.0 · 10 мин');
 		$('over-sub').textContent = (msg.daily ? dailyLabel(msg.daily) + ' · ' : '') + sub;
 		const share = new Map((fin?.by ?? []).map((b) => [b.pid, b.share]));
 		$('over-lord-th').hidden = !fin;
@@ -1826,7 +1837,7 @@ export class UI {
 			this.set('hud-caravan', 'hidden', false);
 			if (!this.caravanObserver && typeof ResizeObserver === 'function') this.watchCaravan();
 		}
-		if (cv) this.set('hud-caravan-status', 'text', `◆ Караван · ${cv.status === 'open' ? 'заберите груз' : `охрана ${cv.killed}/${cv.total}`} · ${Math.max(0, Math.ceil(cv.expires - snap.tm))} с · перековка каждому · необязательно`);
+		if (cv) this.set('hud-caravan-status', 'text', `◆ Караван · ${cv.status === 'open' ? 'заберите груз' : `охрана ${cv.killed}/${cv.total}`} · ${Math.max(0, Math.ceil(cv.expires - snap.tm))} с · ${game.ruleset === 'living' ? 'легендарная карта' : 'перековка каждому'} · необязательно`);
 		const result = snap.swarmResult && snap.tm >= snap.swarmResult.end && snap.tm < snap.swarmResult.end + 6 ? snap.swarmResult : null;
 		this.set('hud-swarm', 'hidden', !snap.swarm && !result);
 		if (snap.swarm) this.set('hud-swarm', 'text', `Рой: ${snap.swarm.killed}/${snap.swarm.spawned} · 70% к концу натиска`);

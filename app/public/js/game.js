@@ -7,7 +7,7 @@ import { HORDE_RULESET, HORDE_ARENA, HORDE_COMBAT, HORDE_BOSS_AT, HORDE_BOSS_TYP
 import { MARKS } from '/shared/marks.js';
 
 // Cards that «Изгнать» accepts: plain weapons, artifacts and overclock variants (the server checks the same).
-export const canBan = (c) => (c?.kind === 'weapon' && !!WEAPONS[c.id]) || c?.kind === 'passive' || c?.kind === 'ovr';
+export const canBan = (c) => (c?.kind === 'living' && c.ban === true) || (c?.kind === 'weapon' && !!WEAPONS[c.id]) || c?.kind === 'passive' || c?.kind === 'ovr';
 
 // Render clock. Snapshots arrive unevenly (tunnel bursts, server tick stalls), so the delay adapts:
 // render time = now - p90(arrival - tm) over the last CLOCK_WINDOW snapshots - p90(snapshot gap) - margin.
@@ -304,7 +304,9 @@ export class Game {
 		this.daily = msg.ruleset === HORDE_RULESET ? null : msg.daily ?? null;
 		this.map = msg.ruleset === HORDE_RULESET ? null : msg.map ?? null; // Issue #34: ground and pools of the run
 		this.players.clear();
-		this.ruleset = msg.ruleset === HORDE_RULESET ? HORDE_RULESET : 'pve';
+		this.ruleset = msg.ruleset === 'living' ? 'living' : msg.ruleset === HORDE_RULESET ? HORDE_RULESET : 'pve';
+		this.livingFx = [];
+		this.living = null;
 		this.roundId = this.ruleset === HORDE_RULESET && typeof msg.roundId === 'string' ? msg.roundId : null;
 		this.bossSchedule = this.ruleset === HORDE_RULESET ? {
 			type: msg.bossSchedule?.type || HORDE_BOSS_TYPE,
@@ -433,6 +435,7 @@ export class Game {
 	// Accumulated artifact value: card rarity makes it differ from perLevel × level (server recalcMods does the same).
 	passiveVal(id) { return this.pvals[id] ?? PASSIVES[id].perLevel * this.passiveLevel(id); }
 	speedMul() {
+		if (this.ruleset === 'living') return 1 + .07 * (this.living?.build?.speed ?? 0);
 		const speed = 1 + this.passiveVal('swift') + (this.inBanner() ? EVOS.banner.levels[0].speedBuff : 0);
 		return this.ruleset === HORDE_RULESET ? speed * (1 - (this.hordeStatus(this.me)?.slow || 0)) : speed * (this.daily?.mods.speed ?? 1);
 	}
@@ -1648,6 +1651,9 @@ export class Game {
 		this.sound?.fx(ev, this);
 		this.lordPoseEvent(ev, snap);
 		switch (ev[0]) {
+			case 'living':
+				if (this.ruleset === 'living') this.livingFx.push({ ev, start: this.fxTm ?? snap.tm });
+				break;
 			case 'hit': {
 				const crit = ev[4] === 1, fire = ev[4] === 2; // 2: fire over time (burn, «Уголёк» heat), drawn orange
 				const shown = this.visual.numbers === 'all' || (this.visual.numbers === 'crits' && crit);

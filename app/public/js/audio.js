@@ -510,6 +510,16 @@ export class Sound {
 	playFx(ev, game) {
 		let v;
 		switch (ev[0]) {
+			case 'living': {
+				if (game.ruleset !== 'living' || ev[1] !== game.me) return;
+				const kind = ev[2];
+				if (!['line','arc','spark','storm','flask','wave','hammer','return','blast'].includes(kind)) return;
+				if (!(v = this.at('living', game, ev[3], ev[4], .095, 0, .13))) return;
+				const start = {wave:580, storm:960, spark:830, flask:380, hammer:165, blast:110, arc:280, line:690, return:425}[kind];
+				this.tone(v.out,v.t,'triangle',start,kind === 'return' ? 940 : start * .46,.115,.72);
+				if (kind === 'arc' || kind === 'blast') this.hiss(v.out,v.t,'highpass',2100,1400,.65,.08,.28);
+				return;
+			}
 			case 'hit': {
 				const crit = ev[4] === 1;
 				if (crit) {

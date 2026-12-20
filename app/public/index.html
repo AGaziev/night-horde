@@ -12,6 +12,7 @@
 	<link rel="stylesheet" href="/bundles.css">
 	<link rel="stylesheet" href="/camp.css">
 	<link rel="stylesheet" href="/camp-replies.css">
+	<link rel="stylesheet" href="/living.css">
 </head>
 <body>
 	<canvas id="game" aria-label="Игровое поле"></canvas>
@@ -27,7 +28,10 @@
 			</label>
 			<p id="menu-crown" class="menu-crown" hidden></p>
 			<div class="menu-actions">
-				<button id="menu-create" class="btn btn-primary">Создать комнату</button>
+				<div class="create-modes">
+					<button id="menu-create" class="btn btn-primary">Создать комнату</button>
+					<button id="menu-living" class="btn" type="button" title="Одно оружие, 64 находки, до восьми героев">Орда 2.0</button>
+				</div>
 				<button class="btn btn-ghost shop-open" data-open-shop type="button"><span class="shop-open-coin" aria-hidden="true"></span><span data-shop-balance>0</span> <span class="shop-open-cases"><span class="shop-open-bundle" aria-hidden="true"></span><span data-shop-cases>0</span></span> · Лавка</button>
 				<button class="btn btn-ghost" data-open-run-history>История забегов</button>
 				<button class="btn btn-ghost" data-open-combinations>Комбинации оружия</button>
@@ -66,6 +70,7 @@
 						</div>
 					</div>
 					<div id="camp-conds" class="camp-conds"></div>
+					<button type="button" data-living-book class="live-only">Книга находок</button>
 				</div>
 				<div class="camp-tools camp-tools-end">
 					<div class="camp-dropdown">
@@ -131,6 +136,7 @@
 				</div>
 				<section id="camp-closeup" class="camp-closeup" aria-live="polite" hidden></section>
 			</div>
+			<section class="live-only" id="live-training"></section>
 			<div class="camp-bottom">
 				<div id="lobby-hero-box">
 					<div id="lobby-hero-choices">
@@ -339,6 +345,11 @@
 			<div class="hud-left">
 				<div class="hud-hp"><div id="hud-hp-fill"></div><span id="hud-hp-text"></span></div>
 				<div id="hud-horde-status" class="hud-horde-status" role="status" hidden></div>
+				<div class="live-only" id="live-status">
+					<button id="live-build" data-living-book type="button"></button>
+					<div id="live-odds"></div>
+					<div id="live-rewards"></div>
+				</div>
 				<div id="hud-weapons" class="hud-icons"></div>
 				<div id="hud-passives" class="hud-icons hud-icons-small"></div>
 				<div id="hud-relics" class="hud-icons hud-icons-small" hidden></div>
@@ -496,6 +507,7 @@
 		<div class="panel over-panel">
 			<h1 id="over-title" class="over-title">Победа</h1>
 			<p id="over-sub" class="muted center"></p>
+			<div id="live-result" class="live-only"></div>
 			<div id="over-unlock" class="over-unlock" hidden></div>
 			<div id="over-hats" class="over-hats" hidden></div>
 			<section id="over-og" class="over-og" aria-label="Огарки за забег" hidden></section>
@@ -588,6 +600,10 @@
 	<div id="connecting" class="connecting">Подключение…</div>
 
 	<!-- camp-assets -->
+	<dialog id="live-book" class="panel game-dialog">
+		<header><h2>Книга находок</h2><button class="btn btn-small" type="button" id="live-close">Закрыть</button></header>
+		<div id="live-pages"></div>
+	</dialog>
 	<script type="module" src="/js/main.js"></script>
 </body>
 </html>

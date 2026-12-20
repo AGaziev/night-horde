@@ -136,7 +136,7 @@ export function conditionChips(lobby) {
 	if (lobby?.ruleset === HORDE) chips.push({ icon: 'horde', text: '', title: 'Орда против героев' });
 	else {
 		const mode = MODES[lobby?.mode] ?? MODES.night;
-		chips.push({ icon: 'clock', text: String(Math.round(mode.seconds / 60)), title: `${mode.name} · ${Math.round(mode.seconds / 60)} мин` });
+		chips.push({ icon: 'clock', text: String(Math.round(mode.seconds / 60)), title: lobby?.ruleset === 'living' ? 'Орда 2.0 · 10 мин' : `${mode.name} · ${Math.round(mode.seconds / 60)} мин` });
 		const map = MAPS[lobby?.map] ?? MAPS[DEFAULT_MAP];
 		if (map) chips.push({ icon: 'map', text: '', title: map.name });
 		if (lobby?.dailySelected) chips.push({ icon: 'daily', text: '', title: lobby.daily?.name ? `Испытание дня: ${lobby.daily.name}` : 'Испытание дня' });
@@ -433,7 +433,7 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 
 	function socket(slot, item, p, mine) {
 		const li = mk(doc, 'li', 'camp-socket-cell');
-		const caption = SOCKET_CAPTIONS[slot];
+		const caption = last?.ruleset === 'living' && slot === 'weapon' ? 'Облик' : SOCKET_CAPTIONS[slot];
 		const name = mine && slot === 'hat' ? 'Выбрать знак достижения' : SHELF_NAMES[slot];
 		const label = [caption, name !== caption && name, item.id ? item.name || 'надета' : 'пусто', item.facet && facetName(item.facet)].filter(Boolean).join(' · ');
 		const action = mine && (slot === 'hat' || slot === 'sign' || slot === 'plate' || slot === 'weapon');

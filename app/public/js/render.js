@@ -362,7 +362,8 @@ export class Renderer {
 			this.drawTraps(ctx, view.b, now, game);
 			this.drawItems(ctx, view.b, now);
 			this.drawGems(ctx, view, now);
-			this.drawAuras(ctx, game, now);
+			if (game.ruleset === 'living') game.drawLiving?.(ctx, game.view.tm);
+			else this.drawAuras(ctx, game, now);
 			this.entranceBoss = null;
 			this.drawEnemies(ctx, view, now);
 			this.drawWires(ctx, view.b, now, game); // Растяжка (#148): threads over the crowd, so the cut is visible
@@ -371,7 +372,7 @@ export class Renderer {
 			if (!this.lordFrame) this.drawWarnEdges(ctx, game, now);
 			this.drawPlayers(ctx, game, now);
 			this.drawWaltzHeroes(ctx, game, now);
-			this.drawOrbits(ctx, game, tm);
+			if (game.ruleset !== 'living') this.drawOrbits(ctx, game, tm);
 			this.drawProjectiles(ctx, game, now);
 			this.drawDuoFx(ctx, game, now); // #231: hooks and chains, ice shards, fire cuts
 			this.drawOrbs(ctx, game, now);
