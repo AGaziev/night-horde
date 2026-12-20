@@ -158,3 +158,77 @@ Math.random = () => 0.99;
 }
 Math.random = originalRandom;
 console.log('PASS parallel doses, depletion, transfer, charge ownership, movement, shields');
+
+function oneCast(hero, build, points) {
+	const state = battle(hero, build, points);
+	state.run(1);
+	state.h.livingCd = Infinity;
+	return state;
+}
+function permutations(keys) {
+	return keys.length ? keys.flatMap(k => permutations(keys.filter(i => i !== k)).map(rest => [k, ...rest])) : [[]];
+}
+const frames = (room, kind) => room.fx.filter(f => f[0] === 'living' && f[2] === kind);
+const countFx = (room, kind) => frames(room, kind).reduce((sum, f) => sum + f[9], 0);
+for (const order of permutations(['barb', 'fork', 'back'])) {
+	for (const dash of [false, true]) {
+		const { room, h, run } = oneCast('ranger', Object.fromEntries(order.map(id => [id, 1])), []);
+		run(18);
+		assert.equal(countFx(room, 'barb'), 3);
+		assert.equal(countFx(room, 'return'), 0);
+		if (dash) {
+			h.dash = { x: 1, y: 0 };
+			livingDash(room, h);
+		}
+		run(dash ? 20 : 80);
+		assert.equal(countFx(room, 'return'), 6);
+		assert.equal(h.livePaths.length, 0);
+	}
+}
+{
+	const { room, h, run } = oneCast('witch', { back: 1, barb: 1 });
+	h.dash = { x: 1, y: 0 };
+	h.x = 15;
+	livingDash(room, h);
+	h.x = 200;
+	run(80);
+	assert.equal(countFx(room, 'return'), 2);
+	assert.ok(frames(room, 'return').every(f => f[5] === 15), 'both bursts return to the held double');
+}
+{
+	const { room, h, run } = oneCast('ranger', { jump: 2, thread: 1, barb: 1, back: 1 },
+		[[40, 0], [100, 0], [150, 0]]);
+	livingDash(room, h);
+	assert.equal(countFx(room, 'thread'), 0);
+	run(12);
+	assert.equal(countFx(room, 'thread'), 1);
+	assert.equal(countFx(room, 'barb'), 1);
+	assert.equal(countFx(room, 'return'), 0);
+	livingDash(room, h);
+	run(45);
+	assert.equal(h.livePaths.length, 0);
+	assert.deepEqual(room.hits.filter(hit => hit.src.cause === 'return').map(hit => hit.e.id), [3, 2, 1]);
+}
+{
+	const { room, h, run } = oneCast('ranger', { mirror: 1, orbit: 2, homing: 1 });
+	run(3);
+	livingDash(room, h);
+	run(24);
+	assert.ok(countFx(room, 'line') > 0, 'dash ends orbit early');
+	assert.equal(h.livePaths.length, 0);
+}
+{
+	const { room, h, run, e } = battle('ranger', { mirror: 2, fork: 2 });
+	const shot = { x: 25, y: 0, vx: -1, vy: 0, life: 3, shooter: e };
+	room.hostile.push({ ...shot }, { ...shot }, { ...shot }, { ...shot, from: 'boss:shot' });
+	run(3);
+	assert.equal(room.hostile.filter(s => !s.life).length, 2);
+	assert.equal(room.hostile[3].life, 3);
+}
+{
+	const { room, run } = oneCast('ranger', { pierce: 1, ricochet: 1 }, [[40, 0], [120, 0]]);
+	run(10);
+	const first = room.hits.slice(0, 3).map(hit => hit.e.id);
+	assert.deepEqual(first, [1, 2, 1], 'spend pierce, bounce, come back through the first enemy');
+}
+console.log('PASS six pick orders, early release, witch anchor, jump chain and mirror budget');

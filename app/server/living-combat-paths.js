@@ -1,0 +1,302 @@
+import { bounce, fanAngle } from '../public/shared/living-geometry.js';
+import { doublePos } from './hero-verbs.js';
+import { fx, nearest, available, pos, near, distance2, contact, splash, areaScale } from './living-effects.js';
+
+const TAU = Math.PI * 2;
+const toward = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
+const along = (a, angle, r) => ({ x: a.x + Math.cos(angle) * r, y: a.y + Math.sin(angle) * r });
+const anchor = ({ h, room }) => h.hero === 'witch' ? doublePos(room, h) : h;
+const turning = (from, to, speed) => from + Math.max(-speed, Math.min(speed, Math.atan2(Math.sin(to - from), Math.cos(to - from))));
+
+export function segmentDistance(a, b, p) {
+	const dx = b.x - a.x, dy = b.y - a.y;
+	const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+	return (a.x + t * dx - p.x) ** 2 + (a.y + t * dy - p.y) ** 2;
+}
+
+// Clip to the actual edge before reflecting. The open field has only the world limits.
+export function boundary(room, a, angle, length) {
+	const ux = Math.cos(angle), uy = Math.sin(angle), f = room.fin;
+	if (f?.r > 0) {
+		const x = a.x - f.cx, y = a.y - f.cy, dot = x * ux + y * uy;
+		const disc = dot * dot + f.r ** 2 - x * x - y * y;
+		if (disc >= 0) {
+			const d = Math.sqrt(disc) - dot;
+			if (d >= 0 && d <= length) return { length: d, nx: x + d * ux, ny: y + d * uy };
+		}
+	}
+	const tx = (Math.sign(ux) * 100000 - a.x) / ux, ty = (Math.sign(uy) * 100000 - a.y) / uy;
+	if (tx >= 0 && tx <= length && !(ty < tx)) return { length: tx, nx: 1, ny: 0 };
+	if (ty >= 0 && ty <= length) return { length: ty, nx: 0, ny: 1 };
+	return { length, nx: ux, ny: uy };
+}
+
+function intercept(p, a, b, r) {
+	const { root } = p;
+	if (!root.intercepts || p.shard) return;
+	for (const s of root.room.hostile) {
+		if (s.life <= 0 || s.shooter?.boss || s.pct || s.from?.startsWith('boss') || s.fanShot) continue;
+		if (s.vx * (b.x - a.x) + s.vy * (b.y - a.y) >= 0 || segmentDistance(a, b, s) > (r + (s.r || 6)) ** 2) continue;
+		s.life = 0;
+		root.intercepted = true;
+		const target = s.shooter ?? nearest(root.room, s, root.g.range);
+		if (available(root.room, target)) {
+			fx(root, 'return', s, target, r);
+			contact({ root, limited: true, kind: 'mirror', power: p.power * root.b.mirror * 0.5 }, target);
+		}
+		if (--root.intercepts === 0) break;
+	}
+}
+
+function strike(p, e) {
+	const { root } = p, { b, h, room } = root;
+	if (!available(room, e)) return;
+	const first = !p.hit;
+	p.hit = true;
+	const initial = p.power;
+	if (p.through && b.pierce) p.power *= 1 + b.pierce * 0.13;
+	if (b.vise && root.focus === e) p.power *= 1 + 0.22 * b.vise;
+	if (h.hero === 'spearmaiden') p.power *= 1 + 0.12 * p.index;
+	for (let i = 0; i < p.mult && !e.dead; i++) {
+		contact(p, e);
+		if (p.primary) root.charge?.(p, e);
+	}
+	if (b.mirror && !p.shard && !root.intercepted && !root.mirrored) {
+		root.mirrored = true;
+		fx(root, 'return', along(e, p.angle, 60), e, 10);
+		contact({ root, limited: true, kind: 'mirror', power: p.power * b.mirror * 0.25 }, e);
+	}
+	if (first && !p.shard) root.first?.(p, e);
+	p.index++;
+	p.power = initial;
+}
+
+// Sweep one segment. Each frontal passage owns a set of already touched enemies.
+function sweep(p, a, b, shape, r) {
+	const { root } = p, { room, h } = root;
+	const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy), ux = dx / (len || 1), uy = dy / (len || 1);
+	const radial = shape === 'wave' || shape === 'hammer' || shape === 'arc';
+	const middle = radial ? a : { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 };
+	const hits = [];
+	for (const e of near(room, middle, (radial ? len : len / 2) + r)) {
+		if (!available(room, e) || p.seen.has(e) || e === p.exclude) continue;
+		const x = e.x - a.x, y = e.y - a.y, dot = x * ux + y * uy, rr = r + e.r;
+		if (radial) {
+			const d = Math.sqrt(x * x + y * y);
+			if (d > len + rr) continue;
+			if (shape === 'arc' && dot < d * 0.34 - rr && !(h.verb.stance && d <= 105 + rr)) continue;
+			if (shape === 'hammer' && d < Math.max(0, len * 0.6 - rr)) continue;
+		} else if (shape === 'flask') {
+			if (distance2(b, e) > rr * rr) continue;
+		} else if (segmentDistance(a, b, e) > rr * rr) continue;
+		hits.push({ e, dot });
+	}
+	hits.sort((x, y) => x.dot - y.dot);
+	let stop;
+	if (!p.through && hits.length > p.pierce) {
+		stop = hits[p.pierce];
+		hits.length = p.pierce + 1;
+		const d = Math.max(0, Math.min(len, stop.dot));
+		b = { x: a.x + ux * d, y: a.y + uy * d };
+	}
+	if (p.root.intercepts) intercept(p, a, b, r);
+	if (p.final || (stop && !p.ricochet && !p.jump)) root.pool?.(p, b);
+	for (const { e } of hits) {
+		p.seen.add(e);
+		p.last = e;
+		strike(p, e);
+	}
+	if (!p.through) p.pierce = Math.max(0, p.pierce - hits.length);
+	p.exclude = null;
+	return { end: b, stop: stop?.e };
+}
+
+function forward(root, start, angle, power, primary, delay, group, extras = {}) {
+	const { room, g, b, h } = root;
+	const p = {
+		root, primary, power, angle, group, kind: g.kind, mult: 1, index: 0,
+		start, at: room.time + delay, route: [start], seen: new Set(), pass: { stored: 0, done: false },
+		through: h.hero !== 'ranger' && h.hero !== 'witch', pierce: b.pierce || 0,
+		ricochet: b.ricochet || 0, jump: b.jump || 0, orbit: b.orbit || 0, back: b.back || 0,
+		...extras,
+	};
+	h.livePaths.push(p);
+	return p;
+}
+
+export function cast(root, a, scale = 1, primary = true, delay = 0) {
+	const { room, h, g, b } = root, start = pos(a);
+	const target = b.vise ? root.focus : nearest(room, a, g.range);
+	const dir = target ? toward(a, target) : Math.atan2(h.mvy, h.mvx);
+	const group = { size: g.count };
+	for (let i = 0; i < g.count; i++) {
+		const angle = dir + (b.vise ? 0 : fanAngle(i, g.count));
+		forward(root, start, angle, g.damage * scale, primary, delay, group, { target });
+	}
+}
+
+function release(p) {
+	const { root } = p, { room, b, h } = root;
+	for (let i = 0; i < p.back; i++) {
+		const mult = 1 + (b.fork || 0);
+		const start = p.route.at(-1);
+		h.livePaths.push({ ...p, kind: 'return', returning: true, back: 0, mult,
+			at: room.time + i * 0.10, cursor: p.route.length - 2, seen: new Set(), index: 0, through: true,
+			hold: 0, start, pass: { stored: 0, done: false } });
+	}
+	p.hold = 0;
+	p.done = true;
+}
+
+function endPass(p, end) {
+	const { root } = p, { b } = root;
+	p.pass.done = true;
+	if (root.pulse && !p.shard) p.pass.stored += p.power * 0.60 * b.pulse * p.mult;
+	if (p.pass.stored) splash(p.pass.limited ? { ...p, limited: true } : p, end, 76, p.pass.stored, b.fuse ? 'fuse' : 'pulse');
+	if (b.pull) {
+		const r = (90 + b.pull * 15) * areaScale(root);
+		for (const e of near(root.room, end, r)) {
+			if (e.boss || e.dead || distance2(e, end) > (r + e.r) ** 2) continue;
+			e.x += (end.x - e.x) * 0.4;
+			e.y += (end.y - e.y) * 0.4;
+		}
+		splash(p, end, 90 + b.pull * 15, p.power * 0.18 * b.pull * p.mult, 'pull');
+	}
+}
+
+function finish(p) {
+	const { root, group } = p, { room, g, b } = root;
+	const end = p.route.at(-1);
+	endPass(p, end);
+	if (b.thread && !p.shard) {
+		const from = group.previous && distance2(group.previous, end) > 1 ? group.previous : p.start;
+		const life = Math.max(g.hold, 0.55 + b.thread * 0.4);
+		fx(root, 'thread', from, end, 7 * areaScale(root), life);
+		root.zone?.(p, 'thread', from, end, 7 * areaScale(root), life, 0.12 * b.thread);
+		group.previous = end;
+	}
+	if (g.hold && !p.shard) {
+		p.hold = room.time + g.hold;
+		fx(root, 'barb', end, end, g.width / 2, g.hold);
+		root.zone?.(p, 'barb', end, end, g.width / 2, g.hold, 0.16 * b.barb);
+	} else release(p);
+}
+
+function reverse(p) {
+	const { root, start } = p;
+	const end = p.cursor > 0 ? p.route[p.cursor] : p.counter ? p.route[0] : pos(anchor(root));
+	p.angle = toward(start, end);
+	p.final = p.cursor <= 0;
+	fx(root, 'return', start, end, root.g.width / 2, 0.22, p.mult);
+	sweep(p, start, end, 'return', root.g.width / 2);
+	root.trace?.(p, start, end);
+	p.start = end;
+	p.at = root.room.time + 0.07;
+	if (--p.cursor < 0) {
+		endPass(p, end);
+		p.done = true;
+	}
+}
+
+function circle(p, dt) {
+	const { root } = p, { room, h, g } = root;
+	const r = g.kind === 'hammer' ? 126 : 78;
+	if (!p.spin) {
+		p.spin = TAU;
+		p.seen.clear();
+		p.at = room.time;
+		fx(root, 'orbit', h, along(h, p.angle, r), g.width / 2, 0.68 / g.clock);
+	}
+	const step = Math.min(p.spin, dt * TAU * g.clock / 0.68);
+	const start = along(h, p.angle, r);
+	p.angle += step;
+	p.spin -= step;
+	const end = along(h, p.angle, r);
+	const through = p.through;
+	p.through = true;
+	sweep(p, start, end, 'orbit', g.width / 2);
+	p.through = through;
+	root.trace?.(p, start, end);
+	p.exit = end;
+	if (p.spin <= 1e-8) {
+		p.spin = 0;
+		p.orbit--;
+		p.seen.clear();
+		if (!p.orbit) p.route.push(end);
+	}
+}
+
+function travel(p) {
+	const { root } = p, { room, g, b } = root;
+	const start = p.route.at(-1);
+	const target = p.to ?? p.target;
+	let length = p.shard ? 100 : g.range;
+	if (p.to) {
+		p.angle = toward(start, target);
+		length = Math.sqrt(distance2(start, target));
+	} else if (target && (g.kind === 'flask' || g.kind === 'storm' || b.vise)) {
+		length = Math.min(length, Math.sqrt(distance2(start, target)));
+	}
+	if (b.homing || g.kind === 'spark') {
+		const follow = available(room, target) ? target : nearest(room, start, length);
+		if (follow) p.angle = turning(p.angle, toward(start, follow), 0.40 * (b.homing || 0) + (g.kind === 'spark' ? 0.25 : 0));
+	}
+	const shape = p.route.length > 1 ? 'line' : p.kind;
+	const edge = boundary(room, start, p.angle, length);
+	const end = along(start, p.angle, edge.length);
+	p.final = !p.ricochet && !p.jump;
+	const hit = sweep(p, start, end, shape, g.width / 2);
+	p.route.push(hit.end);
+	fx(root, p.kind, start, hit.end, g.width / 2, 0.26);
+	root.trace?.(p, start, hit.end);
+	p.at = room.time + 0.075;
+	p.seen.clear();
+	if (p.ricochet) {
+		p.ricochet--;
+		let { nx, ny } = edge;
+		if (hit.stop) {
+			const impact = along(hit.end, p.angle, -hit.stop.r);
+			nx = impact.x - hit.stop.x;
+			ny = impact.y - hit.stop.y;
+		}
+		const out = bounce(Math.cos(p.angle), Math.sin(p.angle), nx, ny);
+		p.angle = Math.atan2(out.y, out.x);
+		p.exclude = hit.stop;
+		p.pierce = 0;
+		p.target = null;
+	} else if (p.jump) {
+		p.jump--;
+		(p.visited ??= new Set()).add(p.last);
+		const next = nearest(room, hit.end, 230, p.visited) || nearest(room, hit.end, 230);
+		p.to = next || p.route.at(-2);
+		p.exclude = p.last !== next ? p.last : null;
+	} else finish(p);
+}
+
+export function advance(room, h, dt) {
+	const list = h.livePaths;
+	let kept = 0;
+	for (let i = 0; i < list.length; i++) {
+		const p = list[i];
+		if (!p.done && p.at <= room.time) {
+			if (p.hold) { if (p.hold <= room.time) release(p); }
+			else if (p.returning) reverse(p);
+			else if (p.orbit) circle(p, dt);
+			else travel(p);
+		}
+		if (!p.done) list[kept++] = p;
+	}
+	list.length = kept;
+}
+
+export function recall(h) {
+	for (const p of h.livePaths || []) {
+		if (p.hold && p.back) release(p);
+		else if (p.orbit && p.exit) {
+			p.orbit = 0;
+			p.angle += Math.PI / 2;
+			p.route.push(p.exit);
+			p.seen.clear();
+		}
+	}
+}
