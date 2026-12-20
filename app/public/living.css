@@ -39,6 +39,17 @@ body:not(.live-mode) .live-only,
 .live-desc { font-size:13px; line-height:1.28; text-wrap:pretty; font-weight:450 }
 .live-card .live-preview { height:39px; width:158px }
 .live-card .live-value { color:var(--rim); font-size:13px; font-weight:700; line-height:1.2; text-wrap:balance; margin-top:auto; padding-top:5px }
+.live-bonus { display:flex; flex-direction:column; gap:1px; align-self:stretch; font-size:12px; line-height:1.16; padding:3px 4px; background:#0b111caa; border-left:2px solid var(--school); color:#ebedf5; border-radius:3px }
+.live-bonus b, .live-school b, .live-school strong { color:var(--school) }
+.live-bonus.unlocked { background:color-mix(in srgb,var(--school) 16%,#0b111c) }
+.live-bonus.unlocked b::before { content:'◆  ' }
+.live-schools { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-block:10px }
+.live-school { padding:8px; border-top:2px solid var(--school); background:#171f2d; font-size:13px }
+.live-guide .live-school b { color:var(--school); display:flex; align-items:center; gap:6px; font-size:15px }
+.live-school small { display:block; font-size:12px; color:#b9bfd2; margin:4px 0 }
+.live-school div { display:flex; gap:6px; padding:2px 3px; align-items:baseline }
+.live-school div.active { background:color-mix(in srgb,var(--school) 15%,transparent); font-weight:700 }
+.live-school strong { flex:none; width:12px; text-align:center }
 .live-row .live-value { color:#aff0dd; font-size:13px; margin-top:4px; opacity:1 }
 .live-guide { text-align:left; font-size:14px; line-height:1.4; padding:12px 14px; margin:14px 0; background:#0b111c; border-left:3px solid #70dbc5 }
 .live-guide b { color:#aff0dd }
@@ -50,7 +61,7 @@ body:not(.live-mode) .live-only,
 .live-icon { display:inline-block; width:16px; height:16px; image-rendering:pixelated; vertical-align:middle; flex:none }
 .live-name .live-icon { width:32px; height:32px }
 .live-mode #levelup .card-ban { min-height:22px; padding:3px }
-#live-book { width:min(790px,90vw); color:#ece8dd; max-height:82vh; overflow:auto; background:#131925; padding:0 26px 18px }
+#live-book { width:min(890px,90vw); max-width:90vw; color:#ece8dd; max-height:82vh; overflow:auto; background:#131925; padding:0 26px 18px }
 #live-book header,.live-compare { display:flex; align-items:center; justify-content:space-between; gap:12px }
 #live-book header { position:sticky; top:0; padding:18px 0; background:#131925; z-index:1; border-bottom:1px solid #696564 }
 #live-book h2 { margin:0; color:#ffe2a4 }

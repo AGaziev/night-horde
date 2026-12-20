@@ -51,3 +51,20 @@ assert.match(cardText(CARDS.rear,'witch',{},1).value,/65%/);
 assert.match(cardText(CARDS.rear,'witch',{rear:1},3).value,/105%/);
 assert.match(volleyText('ranger',{wings: 1, windmill: 1}),/\+6/);
 assert.match(interactions('herald',{scissors:1,cross:1}).join(' '),/Ножницы/);
+
+import { schoolHint, perkText } from '../public/shared/living-text.js';
+import { schools } from '../public/shared/living-schools.js';
+assert.equal(schoolHint('power', {}, 1),null);
+assert.equal(schoolHint('heat', {}, 1).label,'Огонь 0 → 1');
+assert.match(schoolHint('heat', {}, 1).bonus,/2 .*40%/);
+assert.match(schoolHint('heat', {furnace:1}, 1).bonus,/40%/);
+assert.equal(schoolHint('heat', {furnace:1,heat:1}, 3).label,'Огонь 2 → 4');
+assert.equal(schoolHint('heat', {furnace:1,heat:1}, 3).bonus,perkText('fire',2));
+assert.equal(schoolHint('poison', {poison:6}, 7).unlock,false);
+assert.match(cardText(CARDS.poison,'witch',{poison:3},4).value,/20,8%/);
+for (const key of Object.keys(schools)) for (let rank=1;rank<=3;rank++) {
+	const note=perkText(key,rank);
+	assert(!/NaN|undefined/.test(note));
+	assert(note.length<=68, note);
+}
+console.log('PASS school offers show current and next bonus, including forge jumps');

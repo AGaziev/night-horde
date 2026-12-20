@@ -1,8 +1,30 @@
 import { patterns, patternPower } from './living-patterns.js';
 import { geometry } from './living-geometry.js';
 import { LIVING_STATS, livingDashCooldown } from './living-stats.js';
+import { schools, schoolOf, points, tier, burnHit, burnSplash, fracture, freeze,
+	lightning, staticCharge, venom, instantTicks } from './living-schools.js';
 
 export const fmt = n => String(+n.toFixed(2)).replace('.',',');
+export function perkText(key, rank) {
+	switch (key) {
+		case 'fire': return 'По горящим +'+burnHit[rank]+'% удара'+(burnSplash[rank]?' · соседям '+burnSplash[rank]+'%':'');
+		case 'cold': return 'Каждый 2-й удар +'+fracture[rank]+'%'+(freeze[rank]?' · заморозка '+fmt(freeze[rank])+' с':'');
+		case 'shock': return 'Урон разряда +'+lightning[rank]+'%'+(rank>=2?' · радиус 165 → 245':'');
+		case 'poison': return 'Яд +'+venom[rank]+'%'+(instantTicks[rank]?' · ещё '+instantTicks[rank]+' тика сразу':'');
+	}
+}
+
+export function schoolHint(id,b,n) {
+	const key = schoolOf[id];
+	if (!key) return null;
+	const before = points(b,key), after = before + n - (b[id] || 0);
+	const rank = tier(after), unlock = rank > tier(before);
+	const next = !unlock && rank < 3;
+	const label = schools[key].name+' '+before+' → '+after;
+	const bonus = next ? 'За '+(2*rank+2)+' · '+perkText(key,rank+1) : perkText(key,rank);
+	return {key,label,bonus,unlock};
+}
+
 const span = (a,b) => fmt(a)+' → '+fmt(b);
 function lines(g,b) {
 	const arcs=b.crescent || 1;
@@ -30,6 +52,7 @@ export function cardText(c,hero,b,n) {
 	const trail=n+(b[id==='rift'?'trail':'rift']||0);
 	const interval=seconds(.32);
 	const area=next.width/next.baseWidth;
+	const toxin = 1 + venom[tier(points(after,'poison'))] / 100;
 	const pierces=hero!=='witch' && hero!=='ranger';
 	const stats={
 		power:(hero==='witch'?'За искру ':'Базовый урон ')+value(g.damage*g.shotScale,next.damage*next.shotScale),
@@ -64,9 +87,9 @@ export function cardText(c,hero,b,n) {
 		pulse:60*n+'% удара · радиус '+fmt(76*area),
 		ripple:'Волн · '+n+' по 30% удара',
 		risk:'До +'+45*n+'% · рывок сквозь врага при полном здоровье +'+60*n+'%',
-		poison:4*n+'% удара каждые '+step,
+		poison:fmt(4*n*toxin)+'% удара каждые '+step,
 		bleed:(8*n+(b.repeat?4:0))+'% каждые '+step+' в течение '+seconds(3+.5*(b.repeat||0)),
-		static:'Цель и до '+(1+n)+' соседей',
+		static:'Заряд '+staticCharge(n)+'% · цель и до '+(1+n)+' соседей',
 		rain:'Лужа на '+seconds((hero==='alchemist'?2.4:1.5)+.5*n)+' · радиус '+fmt((hero==='alchemist'?55:42)*area+10*n),
 		fork:lines(next,after), back:lines(next,after),
 		barb:seconds(next.hold)+' · '+16*n+'% удара каждые '+interval,
@@ -82,7 +105,7 @@ export function cardText(c,hero,b,n) {
 		furnace:'Огонь · '+6*n+'% удара каждые '+step,
 		permafrost:'Замедление на '+seconds(.6+.25*n),
 		winding:'Заряд · '+12*n+'% удара'+(b.static?' · со Статикой сразу два':''),
-		vitriol:fmt(2.7*n*(1+.25*(b.poison||0)))+'% удара каждые '+step,
+		vitriol:fmt(2.7*n*(1+.25*(b.poison||0))*toxin)+'% удара каждые '+step,
 		detonator:18*n+'% удара и '+fmt(100*n/(4+n))+'% остатка',
 		contagion:'Новых целей до '+n+' · радиус 200',
 		conductor:'Урон разрядов +'+20*n+'%',

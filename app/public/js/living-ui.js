@@ -4,7 +4,8 @@ import { CARDS, RARITIES, LIVING, arsenal } from '/shared/living.js';
 import { HEROES } from '/shared/content.js';
 import { drawAttack, attackIcon, drawAim } from './living-art.js';
 import { geometry } from '/shared/living-geometry.js';
-import { cardText, volleyText, fmt, interactions } from '/shared/living-text.js';
+import { schools, schoolOf, points, tier } from '/shared/living-schools.js';
+import { cardText, volleyText, fmt, interactions, schoolHint, perkText } from '/shared/living-text.js';
 import { previewAttack } from './living-preview.js';
 import { sprites, blit } from './sprites.js';
 
@@ -16,6 +17,25 @@ function el(tag, cls, text) {
 	return n;
 }
 const groups = {stat:'Характеристики', effect:'Эффекты', form:'Форма атаки', rule:'Правила'};
+function schoolBook(b,all) {
+	const grid = el('div','live-schools');
+	for (const [key,s] of Object.entries(schools)) {
+		const n = points(b,key);
+		if (!all && !n) continue;
+		const section = el('section','live-school');
+		section.style.setProperty('--school',s.color);
+		const heading = el('b','',s.name+' · '+n);
+		heading.prepend(icon(s.ids[0]));
+		section.append(heading,el('small','',s.ids.map(id=>CARDS[id].name).join(' · ')));
+		for (const rank of [1,2,3]) {
+			const row = el('div',rank===tier(n)?'active':'');
+			row.append(el('strong','',rank*2),el('span','',perkText(key,rank)));
+			section.append(row);
+		}
+		grid.append(section);
+	}
+	return grid;
+}
 function preview(hero,build) {
 	const canvas=el('canvas','live-preview');
 	canvas.width=208;canvas.height=54;
@@ -87,6 +107,12 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 			el('p','',arsenal[hero][1]),
 			el('p','','Первое попадание по каждому врагу наносит полный урон. Повторные удары одного залпа по той же цели слабеют, особенно по боссам.'),
 			el('p','','Урон эффектов указан в долях вызвавшего их удара. Следы одного залпа на одном месте бьют раз в 0,32 с.'));
+		const grid=schoolBook(b,all);
+		if (grid.childElementCount) {
+			rules.append(el('p','','Каждая копия даёт очко своей стихии. На 2, 4 и 6 очках действует новый бонус вместо предыдущего. Можно развивать несколько стихий.'),grid,
+				el('p','','Если одна стихия лидирует и ещё не набрала 6 очков, после трёх уровней без неё ищите продолжение в ближайшей свободной ячейке.'),
+				el('p','','Огонь вспыхивает при повторном попадании. Заморозка удерживает на месте только рядовых врагов. Ширина увеличивает радиус молнии. Яд сразу наносит дополнительный урон за 2 или 4 тика и продолжает действовать ещё 4 с.'));
+		}
 		const notes=interactions(hero,b);
 		if (notes.length) {
 			const list=el('ul','live-links');
@@ -103,7 +129,8 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 				const count=b[c.id]?' ×'+b[c.id]:'';
 				const title=el('b','',c.name+count);
 				title.prepend(icon(c.id));
-				title.append(el('small','',RARITIES[c.rar]));
+				const school=schools[schoolOf[c.id]];
+				title.append(el('small','',RARITIES[c.rar]+(school?' · '+school.name:'')));
 				const {action,value}=cardText(c,hero,b,b[c.id]||1);
 				const text=el('span','',action);
 				text.append(el('small','live-value',value));
@@ -133,7 +160,8 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 	function tooltip(c) {
 		const b=build();
 		const {action,value}=cardText(c,hero,b,(b[c.id]||0)+1);
-		return action+' '+value;
+		const hint=schoolHint(c.id,b,(b[c.id]||0)+1);
+		return action+' '+value+(hint?' · '+hint.label+' · '+hint.bonus:'');
 	}
 	function update(snap) {
 		const m=game.living;
@@ -240,6 +268,14 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 				const text=c.target ? c.desc+'. '+action : action;
 				card.append(el('span','live-desc',text),el('span','live-value',value));
 				card.title=text+' '+value;
+				const hint=schoolHint(item.id,build(),c.level);
+				if(hint) {
+					const tag=el('span','live-bonus'+(hint.unlock?' unlocked':''));
+					tag.style.setProperty('--school',schools[hint.key].color);
+					tag.append(el('b','',hint.label),el('span','',hint.bonus));
+					card.append(tag);
+					card.title+=' · '+hint.label+' · '+hint.bonus;
+				}
 			} else card.append(el('span','live-desc',c.desc));
 			return card;
 		},

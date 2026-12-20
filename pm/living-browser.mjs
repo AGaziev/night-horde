@@ -78,6 +78,7 @@ try {
 	await a.waitForFunction(()=>window.__nh.state.hero==='ranger');
 	await a.locator('.camp-tools [data-living-book]').click();
 	assert.equal(await a.locator('#live-pages .live-row').count(),70);
+	assert.equal(await a.locator('#live-pages .live-school').count(),4);
 	await shot(a,'living-book');
 	await a.click('#live-close');
 	await z.fill('#menu-code',code);
@@ -158,6 +159,20 @@ try {
 	});
 	assert.deepEqual(overflows,[]);
 	console.log('All 70 first offers and repeats fit at 720p');
+	// Crossing a school threshold, including both copies granted by the forge.
+	await solo.evaluate(async () => {
+		const {ui,game}=window.__nh;
+		const {CARDS} = await import('/shared/living.js');
+		game.living.build = {heat:2,furnace:1,frost:1};
+		const choices = [{...CARDS.heat,level:3},{...CARDS.windmill,level:1},
+			{id:'forge',kind:'living',target:'frost',name:'Кузница удачи',desc:'Иней · ещё две копии',level:3}];
+		ui.showOffer({t:'lvl',choices,offerEpoch:500,slots:[1,1,0,0],bans:2,rerolls:2});
+	});
+	await solo.waitForTimeout(300);
+	assert.match(await solo.locator('.live-bonus.unlocked').first().innerText(),/Огонь 3 → 4/);
+	assert.match(await solo.locator('.live-bonus.unlocked').last().innerText(),/Холод 1 → 3/);
+	assert(await solo.locator('#levelup').evaluate(n=>n.scrollHeight<=n.clientHeight+1));
+	await shot(solo,'living-schools');
 	await solo.close();
 
 	const legacy=await player('Ветер');
