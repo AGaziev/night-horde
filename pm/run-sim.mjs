@@ -234,6 +234,8 @@ function runOnce(k) {
 	// Human: reacts every REACT s to what it saw then, sees a smaller circle, half of the shots, gems pull harder.
 	const REACT = human ? Math.round(+(process.env.H_REACT ?? 0.25) * TICK_HZ) : 1;
 	const SEE = human ? +(process.env.H_SEE ?? 190) : 260, SHOT_SEE = human ? 90 : 120, GREED = human ? 1.2 : 0.6;
+	// Optional event route for Living Weapons. Only changes the bot's steering.
+	const route = r.isLiving && process.env.LIVING_ROUTE;
 	const plan = new Map();
 	const danceState = new Map(); // per run: the dancer's clock is the room's
 	return runToTerminal(r, { k, seconds: SECS, tickHz: TICK_HZ }, (i) => {
@@ -307,6 +309,21 @@ function runOnce(k) {
 				const dx = o.x - h.x, dy = o.y - h.y, d = Math.hypot(dx, dy) || 1;
 				if (o.st === 1) { vx += dx / d * 2.5; vy += dy / d * 2.5; }
 				else if (d > 250) { vx += dx / d * 0.5; vy += dy / d * 0.5; }
+			}
+			if (route && !r.fin) {
+				const c = r.caravan;
+				let objective;
+				if (route !== 'outposts' && c && c.status !== 'claimed' && c.status !== 'expired') objective = c;
+				else if (route !== 'caravan' && r.outposts?.status === 'active') {
+					const dist = p => (h.x - p.x) ** 2 + (h.y - p.y) ** 2;
+					objective = r.outposts.posts.filter(p => p.killed < p.total).sort((a,b) => dist(a) - dist(b))[0];
+				}
+				if (objective) {
+					const dx = objective.x - h.x, dy = objective.y - h.y, d = Math.hypot(dx, dy) || 1;
+					const pull = objective.status === 'open' || d > 240 ? 4 : d > 90 ? 1.65 : .35;
+					vx += dx / d * pull;
+					vy += dy / d * pull;
+				}
 			}
 			// v21: the arena wall. A player sees it: next to it the bot does not push outwards, and if that leaves it
 			// standing (pinned by what it runs from), it slides along the wall away from the nearest threat.
