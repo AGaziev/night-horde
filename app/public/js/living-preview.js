@@ -1,15 +1,16 @@
+import { patterns } from '../shared/living-patterns.js';
 import { geometry, fanAngle, bounce } from '../shared/living-geometry.js';
 
 // Project one attack onto three training targets. Keep the combat clock for echoes,
 // orbits and holds, separating successive contacts so the path reads at 158×41.
 export function previewAttack(hero, build) {
 	const g = geometry(hero, build);
-	const origin = {x:26,y:27};
+	const origin = {x:build.rear || build.windmill ? 72 : 26,y:27};
 	const targets = [{x:111,y:27}, {x:146,y:16}, {x:178,y:34}];
 	const events = [];
 	const radius = Math.min(15, 5 * g.width / g.baseWidth);
 	const bundled = build.vise ? g.count : 1;
-	const reach = Math.min(174, 151 * g.range / geometry(hero).range);
+	const reach = Math.min(200-origin.x, 151 * g.range / geometry(hero).range);
 	const stop = hero === 'ranger' || hero === 'witch';
 	const anchor = origin;
 	let duration = 1.05, mirrored = false, glass = false;
@@ -25,7 +26,7 @@ export function previewAttack(hero, build) {
 		if (trail) add('trail',a,b,at + life,.48 + .3*trail);
 		return at + life;
 	}
-	function finish(points, group, at, counter = false) {
+	function finish(points, group, at, counter = false, copies = bundled) {
 		const end = points.at(-1), start = points[0];
 		if (hero === 'alchemist' || build.rain) {
 			add('pool',end,end,at,(hero === 'alchemist' ? 2.4 : 1.5) + .5*(build.rain || 0),radius*2.5);
@@ -41,10 +42,10 @@ export function previewAttack(hero, build) {
 			let t = at + g.hold + i*.1;
 			for (let j=points.length-1;j>0;j--) {
 				const to = j===1 && !counter ? anchor : points[j-1];
-				t = leg('return',points[j],to,t,.22,bundled*(1+(build.fork || 0)));
+				t = leg('return',points[j],to,t,.22,copies*(1+(build.fork || 0)));
 			}
 		}
-		if (build.counter && !counter) {
+		if (build.counter && !counter && !group.pattern) {
 			for (let i=1;i<=Math.min(build.counter+(build.echo||0),4);i++) {
 				const t = leg('return',end,anchor,at+i*g.delay,.26);
 				finish([end,anchor],{},t,true);
@@ -85,56 +86,60 @@ export function previewAttack(hero, build) {
 				points.push(bend);
 				a = bend;
 			}
-			if (point && build.crescent) {
-				const r=kind==='hammer'?16:kind==='flask'?14:radius;
-				const side={x:end.x,y:clampY(end.y+(k%2?-1:1)*.8*r)};
-				add('flank',end,side,at+(kind==='flask'?.33/g.clock:0),.18,r);
-			}
-			if(kind==='flask') {
-				at=leg(kind,a,end,at,.33/g.clock,bundled);
-				add('impact',end,end,at,.22,14);
-			} else if(kind==='hammer') {
-				add('hammer',a,end,at,.21,16,bundled);
-				at+=.23/g.clock;
-				add('aftershock',end,end,at,.2,16);
-			} else at = leg(kind,a,end,at,.26,bundled);
-			points.push(end);
-			if (build.shards || (build.glass && !glass)) {
-				const hit=targets[0], pieces=(build.shards ? build.shards+1 : 0)+(glass?0:build.glass||0);
-				glass=true;
-				const n=Math.min(7,pieces);
-				for (let j=0;j<n;j++) {
-					const angle=(j-(n-1)/2)*Math.min(.54,1.8/n);
-					const tip=along(hit,angle,42);
-					add('shard',hit,{x:tip.x,y:clampY(tip.y)},at,.19,4);
-				}
-			}
-			if (build.mirror && !mirrored) {
-				// The dummies do not fire, so show the opposing strike on first contact.
-				mirrored = true;
-				const hit = targets[0];
-				add('return',{x:hit.x+44,y:hit.y},hit,at,.18);
-			}
-			for (let j=0;j<Math.min(build.ricochet || 0,4);j++) {
-				const prev = points.at(-2);
-				const dx = end.x-prev.x, dy = end.y-prev.y;
-				const normal = direct && !j ? {x:-1,y:.09} : {x:dx,y:dy};
-				const reflected = bounce(dx,dy,normal.x,normal.y);
-				end = {x:Math.min(197,Math.max(10,end.x + reflected.x)), y:clampY(end.y+reflected.y)};
-				at = leg('line',points.at(-1),end,at,.21);
-				points.push(end);
-			}
-			const visited = new Set(targets.filter(p => Math.hypot(end.x-p.x,end.y-p.y)<9));
-			for (let j=0;j<Math.min(build.jump || 0,5);j++) {
-				const dist = p => Math.hypot(end.x-p.x,end.y-p.y);
-				const next = targets.filter(p=>!visited.has(p)).sort((a,b)=>dist(a)-dist(b))[0] || points.at(-2);
-				visited.add(next);
-				at = leg('line',end,next,at,.2);
-				end = next;
-				points.push(next);
-			}
-			finish(points,group,at);
+			impact(kind, points, group, end, at, direct, point && build.crescent ? (k%2?-1:1) : 0);
 		}
+	}
+	function impact(kind, points, group, end, at, direct = false, flank = 0) {
+		const a = points.at(-1), copies = group.pattern ? 1 : bundled;
+		if (flank) {
+			const r=kind==='hammer'?16:kind==='flask'?14:radius;
+			const side={x:end.x,y:clampY(end.y+flank*.8*r)};
+			add('flank',end,side,at+(kind==='flask'?.33/g.clock:0),.18,r);
+		}
+		if(kind==='flask') {
+			at=leg(kind,a,end,at,.33/g.clock,copies);
+			add('impact',end,end,at,.22,14);
+		} else if(kind==='hammer') {
+			add('hammer',a,end,at,.21,16,copies);
+			at+=.23/g.clock;
+			add('aftershock',end,end,at,.2,16);
+		} else at = leg(kind,a,end,at,.26,copies);
+		points.push(end);
+		if (build.shards || (build.glass && !glass)) {
+			const hit=group.pattern ? end : targets[0], pieces=(build.shards ? build.shards+1 : 0)+(glass?0:build.glass||0);
+			glass=true;
+			const n=Math.min(7,pieces);
+			for (let j=0;j<n;j++) {
+				const angle=(j-(n-1)/2)*Math.min(.54,1.8/n);
+				const tip=along(hit,angle+Math.atan2(end.y-a.y,end.x-a.x),42);
+				add('shard',hit,{x:Math.min(197,Math.max(10,tip.x)),y:clampY(tip.y)},at,.19,4);
+			}
+		}
+		if (build.mirror && !mirrored) {
+			// The dummies do not fire, so show the opposing strike on first contact.
+			mirrored = true;
+			const hit = targets[0];
+			add('return',{x:hit.x+44,y:hit.y},hit,at,.18);
+		}
+		for (let j=0;j<Math.min(build.ricochet || 0,4);j++) {
+			const prev = points.at(-2);
+			const dx = end.x-prev.x, dy = end.y-prev.y;
+			const normal = direct && !j ? {x:-1,y:.09} : {x:dx,y:dy};
+			const reflected = bounce(dx,dy,normal.x,normal.y);
+			end = {x:Math.min(197,Math.max(10,end.x + reflected.x)), y:clampY(end.y+reflected.y)};
+			at = leg('line',points.at(-1),end,at,.21);
+			points.push(end);
+		}
+		const visited = new Set(targets.filter(p => Math.hypot(end.x-p.x,end.y-p.y)<9));
+		for (let j=0;j<Math.min(build.jump || 0,5);j++) {
+			const dist = p => Math.hypot(end.x-p.x,end.y-p.y);
+			const next = targets.filter(p=>!visited.has(p)).sort((a,b)=>dist(a)-dist(b))[0] || points.at(-2);
+			visited.add(next);
+			at = leg('line',end,next,at,.2);
+			end = next;
+			points.push(next);
+		}
+		finish(points,group,at,false,copies);
 	}
 	for (const source of hero==='witch' ? [{x:origin.x,y:origin.y-5},{x:origin.x,y:origin.y+5}] : [origin]) {
 		for(let shot=0;shot<g.burst;shot++) cast(source,shot*.1/g.clock);
@@ -142,6 +147,22 @@ export function previewAttack(hero, build) {
 		if (build.vise && g.count===1) for(let j=0;j<g.burst;j++) cast(source,.08+j*.1/g.clock);
 		if (!build.counter) for(let i=1;i<=Math.min(build.echo || 0,4);i++)
 			for(let j=0;j<g.burst;j++) cast(source,i*g.delay+j*.1/g.clock);
+	}
+	// Keep the full silhouette in the miniature, including the space behind
+	// the hero. All strokes in a formation share a thread but not a fan.
+	const project = (x,y) => ({
+		x: origin.x + x * (x < 0 ? 59 : reach / (build.cascade ? 1.2 : 1)),
+		y: clampY(origin.y + y * 44),
+	});
+	for (const id in patterns) {
+		if (!build[id]) continue;
+		for (const kind of hero === 'knight' ? ['arc','thrust'] : [g.kind]) {
+			const group = {pattern:true};
+			for (const {x,y,fromX,fromY,delay} of patterns[id].strokes) {
+				const a = project(fromX,fromY), end = project(x,y);
+				impact(kind,[a],group,end,delay/g.clock + (kind==='thrust'?1/g.rate:0));
+			}
+		}
 	}
 	return {origin, targets, events, duration};
 }

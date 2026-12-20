@@ -62,6 +62,29 @@ for(const hero of ['stormcaller','alchemist','smith']) {
 		for(const kind of signatures[hero]) assert(events.some(e=>e.ev[2]===kind),hero+' '+kind);
 	}
 }
+const strokes = { rear: 1, wings: 2, phalanx: 2, scissors: 2, windmill: 4, cascade: 3 };
+for (const [hero, [kind]] of Object.entries(signatures)) {
+	const base = previewAttack(hero, {}).events.filter(x => x.ev[2] === kind).length;
+	const unique = new Set();
+	for (const [id, count] of Object.entries(strokes)) {
+		const {events, origin} = previewAttack(hero, {[id]: 1});
+		const shots = events.filter(x => x.ev[2] === kind);
+		assert.equal(shots.length, base + count, hero + ' ' + id + ' native strokes');
+		const extra = shots.slice(base);
+		for (const {ev} of extra) {
+			for (const k of [3,5]) assert.ok(ev[k] >= 5 && ev[k] <= 199 && ev[k+1] >= 5 && ev[k+1] <= 49);
+		}
+		if (id === 'rear') assert.ok(extra[0].ev[5] < origin.x-30);
+		if (id === 'scissors') assert.ok(extra.every(({ev})=>(ev[4]-origin.y)*(ev[6]-origin.y)<0));
+		if (id === 'windmill' || id === 'cascade') assert.equal(new Set(extra.map(e=>e.at)).size,count);
+		if (hero === 'knight') assert.equal(events.filter(x=>x.ev[2]==='thrust').length,1+count);
+		unique.add(JSON.stringify(extra.map(({ev,at})=>[ev.slice(3,7),at])));
+	}
+	assert.equal(unique.size,6,hero + ' distinct previews');
+}
+const layered = previewAttack('herald',{phalanx:1,back:1,fork:1,echo:1});
+assert.equal(layered.events.filter(x=>x.ev[2]==='beam').length,8);
+assert.equal(layered.events.filter(x=>x.ev[2]==='return').reduce((n,x)=>n+x.copies,0),16);
 // Sequence matters: two jumps before pinning, then a single reverse traversal.
 const route = previewAttack('ranger',{jump:2,thread:1,barb:1,back:1});
 assert.equal(route.events.length,24);
