@@ -1,0 +1,63 @@
+// Width is the full thickness in world pixels. Rate counts original casts per second.
+const weapons = {
+	knight: ['arc', 'phys', 20, 1.15, 54, 150],
+	witch: ['spark', 'magic', 16, 1.5, 28, 430],
+	ranger: ['line', 'phys', 14, 1.8, 20, 410],
+	herald: ['wave', 'magic', 10, 1.7, 42, 110],
+	smith: ['hammer', 'phys', 16, 1.2, 60, 120],
+	stormcaller: ['storm', 'shock', 24, 1.05, 32, 390],
+	alchemist: ['flask', 'poison', 14, 1, 110, 340],
+	spearmaiden: ['line', 'phys', 26, 0.88, 34, 340],
+};
+
+export const returnCount = (fork = 0, back = 0) => (1 + 2 * fork) * (1 + fork) * back;
+export const fanAngle = (i, count) => (i - (count - 1) / 2) * Math.min(0.19, 2.8 / count);
+
+export function geometry(hero, build = {}) {
+	const [kind, element, power, speed, width, reach] = weapons[hero];
+	const { fork = 0, back = 0, barb = 0, time = 0 } = build;
+	const haste = 0.10 * (build.rate || 0) + 0.08 * time;
+	const clock = 1 + haste * time * 0.6;
+	return {
+		kind, element, clock,
+		damage: power * (1 + 0.10 * (build.power || 0)), rate: speed * (1 + haste),
+		width: width * (1 + 0.10 * (build.width || 0)), range: reach * (1 + 0.10 * (build.range || 0)),
+		count: 1 + 2 * fork, returns: returnCount(fork, back),
+		hold: barb ? 1 + 0.5 * barb : 0, delay: 0.27 / clock,
+	};
+}
+
+export function elements(type, build, damage) {
+	const { furnace = 0, permafrost = 0, winding = 0, vitriol = 0 } = build;
+	const part = damage / (2 + furnace + permafrost + winding + vitriol);
+	const out = { [type]: 2 * part };
+	if (furnace) out.fire = furnace * part;
+	if (permafrost) out.cold = permafrost * part;
+	if (winding) out.shock = (out.shock || 0) + winding * part;
+	if (vitriol) out.poison = (out.poison || 0) + vitriol * part;
+	return out;
+}
+
+export function bounce(dx, dy, nx, ny) {
+	const k = 2 * (dx * nx + dy * ny) / (nx * nx + ny * ny || 1);
+	return { x: dx - k * nx, y: dy - k * ny };
+}
+
+// Return the first shared point along a→b, including overlaps on the same line.
+export function crossing(a, b, c, d) {
+	const dx = b.x - a.x, dy = b.y - a.y, ux = d.x - c.x, uy = d.y - c.y;
+	const den = dx * uy - dy * ux, x = c.x - a.x, y = c.y - a.y;
+	let t;
+	if (Math.abs(den) < 1e-8) {
+		const l = dx * dx + dy * dy;
+		if (!l || Math.abs(x * dy - y * dx) > 1e-8) return null;
+		const t1 = (x * dx + y * dy) / l, t2 = t1 + (ux * dx + uy * dy) / l;
+		t = Math.max(0, Math.min(t1, t2));
+		if (t > Math.min(1, Math.max(t1, t2))) return null;
+	} else {
+		const u = (x * dy - y * dx) / den;
+		t = (x * uy - y * ux) / den;
+		if (t < 0 || t > 1 || u < 0 || u > 1) return null;
+	}
+	return { x: a.x + t * dx, y: a.y + t * dy };
+}
