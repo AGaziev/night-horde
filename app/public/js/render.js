@@ -19,7 +19,7 @@ import { LordCamera } from './lord-camera.js';
 import { WANDERER, HUNT_BY_BODY } from '/shared/living-encounters.js';
 import { ROUTES } from '/shared/living-routes.js';
 import { drawRoute } from './living-routes.js';
-import { drawMantle } from './living-encounters.js';
+import { drawWanderer } from './living-encounters.js';
 import { drawMeadow } from './living-meadow.js';
 import { MapArt } from './map-art.js';
 import { mapSpeedAt } from '/shared/maps.js';
@@ -1201,7 +1201,8 @@ export class Renderer {
 				this.drawShieldUnit(ctx, s, x, y, foot, scale, f, still, ids[k], now);
 				continue;
 			}
-			if (f & WANDERER) drawMantle(ctx, ENEMY_TYPES[ty], x, y, still ? 0 : now, f & ST.windup);
+			if ((f & WANDERER) && drawWanderer(ctx, ENEMY_TYPES[ty], x, y, now, ids[k],
+				dx[k] < -.3, still, f & ST.windup, f & ST.elite)) continue;
 			if (ty === SNIPER_T || ty === GOLD_T) this.drawSpecialGlow(ctx, ty, x, y, r, f, now, ids[k]);
 			const frame = still ? 0 : ty === SNIPER_T && (f & ST.windup) ? attackFrame(s, now) : walkFrame(s, now, ids[k]);
 			// #360: in the windup the Sniper faces its volley (server bit), otherwise the side it moves to.
@@ -1297,6 +1298,7 @@ export class Renderer {
 	// Elites: the regular figure scaled up, golden halo and the affix name.
 	drawElite(ctx, el, now) {
 		const r = ENEMIES[ENEMY_TYPES[el.type]].r * ELITE_R_MUL;
+		const hunt = (el.st & WANDERER) && HUNT_BY_BODY[ENEMY_TYPES[el.type]];
 		const pulse = 1 + Math.sin(now * 4 + el.id) * 0.08;
 		ctx.fillStyle = 'rgba(255,213,79,0.16)';
 		ctx.beginPath();
@@ -1317,7 +1319,10 @@ export class Renderer {
 		ctx.strokeStyle = '#ffd54f';
 		ctx.lineWidth = 2.5;
 		ctx.beginPath();
-		ctx.arc(el.x, el.y, r * 1.12, 0, TAU);
+		if (hunt) {
+			// The gold rim must not cover the crown, casting tell or wings.
+			ctx.arc(el.x, el.y, r * 1.45, .16*Math.PI, .84*Math.PI);
+		} else ctx.arc(el.x, el.y, r * 1.12, 0, TAU);
 		ctx.stroke();
 		this.drawStateOne(ctx, el.x, el.y, r, el.st, now);
 		// Health bar and affix.
@@ -1325,7 +1330,6 @@ export class Renderer {
 		ctx.fillRect(el.x - r, el.y - r - 10, r * 2, 4);
 		ctx.fillStyle = '#ffca28';
 		ctx.fillRect(el.x - r, el.y - r - 10, r * 2 * Math.max(0, el.h) / 100, 4);
-		const hunt = (el.st & WANDERER) && HUNT_BY_BODY[ENEMY_TYPES[el.type]];
 		const affix = this.game?.eliteAffix.get(el.id);
 		const name = hunt ? hunt.name : ELITE_AFFIXES[affix]?.name ?? 'Элита';
 		ctx.font = '700 11px system-ui, sans-serif';

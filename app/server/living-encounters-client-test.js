@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { Room } from './game.js';
-import { ENEMY_TYPES } from '../public/shared/content.js';
+import { ENEMY_TYPES, ST } from '../public/shared/content.js';
 import { WANDERERS } from '../public/shared/living-encounters.js';
 
 const hooks = registerHooks({
@@ -41,4 +41,33 @@ for (const def of Object.values(WANDERERS)) {
 	assert(calls.some(([op]) => op === 'arc'), 'visible cast warning');
 }
 assert.equal(shapes.size, 3, 'specialists must differ by silhouette, not only colour');
-console.log('PASS three sprite silhouettes and cast markers');
+globalThis.Image = class {
+	set src(path) {
+		assert.equal(path,'/sprites/living-wanderers.png');
+		this.naturalWidth=24*96;
+		this.naturalHeight=96;
+	}
+};
+for (const [family,def] of Object.values(WANDERERS).entries()) {
+	const e=r.spawnEnemy(def.id,team,1,[80,60]);
+	const draw=(state,tm)=>{
+		calls.length=0;
+		renderer.est=buf(state);
+		renderer.drawEnemySprites(ctx,e.type,1,tm);
+		const rows=calls.filter(([op])=>op==='drawImage');
+		assert.equal(rows.length,1);
+		return rows[0][2]/96;
+	};
+	const state=r.enemyState(e);
+	for (const elite of [0,ST.elite]) {
+		const first=8*family+(elite?4:0);
+		const poses=new Set(Array.from({length:20},(_,i)=>draw(state|elite,i/20)));
+		assert.deepEqual(poses,new Set([first,first+1,first+2]));
+		assert.equal(draw(state|elite|ST.frozen,.5),first);
+		assert.equal(draw(state|elite|ST.windup,.5),first+3);
+		assert(calls.some(([op])=>op==='arc'));
+	}
+	assert.equal(draw(0,1),0);
+	assert(calls.some(([op,img])=>op==='drawImage' && img===def.body),'ordinary body unchanged');
+}
+console.log('PASS six animated wanderer strips, cast markers and fallback silhouettes');

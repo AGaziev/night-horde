@@ -1,8 +1,49 @@
 import { BY_BODY } from '/shared/living-encounters.js';
 
+// Each family has one four-cel strip for the wanderer and another for
+// the hunt. The elite renderer already applies the actual size multiplier.
+const poses = {
+	cinder: {first:0, size:54, feet:83, fps:6},
+	spinner: {first:8, size:39, feet:82, fps:8},
+	hatcher: {first:16, size:45, feet:76, fps:10},
+};
+let sheet;
+export function drawWanderer(ctx, body, x, y, now, id, flip, still, wind, hunt) {
+	const def = BY_BODY[body];
+	if (!def) return false;
+	if (!sheet && typeof Image === 'function') {
+		sheet = new Image();
+		sheet.src = '/sprites/living-wanderers.png';
+	}
+	if (sheet?.naturalWidth !== 24*96 || sheet.naturalHeight !== 96) {
+		drawMantle(ctx, body, x, y, still ? 0 : now, wind);
+		return false;
+	}
+	const {first,size,feet,fps} = poses[def.id];
+	const step = Math.floor(now*fps + id*2.47) & 3;
+	const pose = wind ? 3 : still ? 0 : step===3 ? 1 : step;
+	const index = first + (hunt ? 4 : 0) + pose;
+	ctx.save();
+	ctx.translate(x,y);
+	if (flip) ctx.scale(-1,1);
+	if (wind) {
+		ctx.beginPath();
+		ctx.arc(0,0,def.r+10+(still ? 0 : 2*Math.sin(now*18)),0,Math.PI*2);
+		ctx.strokeStyle='#21142d';
+		ctx.lineWidth=3;
+		ctx.stroke();
+		ctx.strokeStyle='#fff6cc';
+		ctx.lineWidth=1.5;
+		ctx.stroke();
+	}
+	ctx.drawImage(sheet,index*96,0,96,96,-size/2,def.r*.85-feet*size/96,size,size);
+	ctx.restore();
+	return true;
+}
+
 // Keep the centre clear for the atlas body. Ground warnings are drawn over
 // this whole layer. Each silhouette also works without relying on colour.
-export function drawMantle(ctx, body, x, y, now, wind) {
+function drawMantle(ctx, body, x, y, now, wind) {
 	const def = BY_BODY[body];
 	if (!def) return;
 	ctx.save();
