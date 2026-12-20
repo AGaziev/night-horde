@@ -2,13 +2,13 @@
 const weapons = {
 	knight: ['arc', 'phys', 30, 1.15, 54, 150],
 	thrust: ['thrust', 'phys', 30, 1.15, 38, 240],
-	witch: ['spark', 'magic', 24, 1.5, 28, 430],
-	ranger: ['knife', 'phys', 8.5, 1.8, 20, 410],
+	witch: ['spark', 'magic', 27, 1.5, 28, 430],
+	ranger: ['knife', 'phys', 10.5, 1.8, 26, 410],
 	herald: ['beam', 'magic', 16, 1.7, 46, 420],
 	smith: ['hammer', 'phys', 17, 1.2, 160, 90],
 	stormcaller: ['thunder', 'shock', 36, 1.05, 70, 390],
 	alchemist: ['flask', 'poison', 21, 1, 110, 340],
-	spearmaiden: ['line', 'phys', 39, 0.88, 34, 340],
+	spearmaiden: ['line', 'phys', 31, 0.88, 34, 340],
 };
 
 export const returnCount = (fork = 0, back = 0) => (1 + 2 * fork) * (1 + fork) * back;

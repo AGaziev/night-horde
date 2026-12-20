@@ -667,7 +667,7 @@ import { bindZones, tickZones } from './living-effects-zones.js';
 }
 
 {
-	const { room, h, run } = oneCast('ranger', { fork: 2, back: 2, tar: 1, vein: 1 }, [[65, 0]]);
+	const { room, h, run } = oneCast('ranger', { fork: 2, back: 2, tar: 1, vein: 1 }, [[80, 0]]);
 	run(14);
 	// Each of three fans has three central hits. Each of the two returns splits into three.
 	assert.equal(room.hits.filter(hit => hit.src.cause === 'return').length, 54);
@@ -804,7 +804,7 @@ for (const build of [{ thread: 1 }, { barb: 1, back: 1 }]) {
 	Math.random = () => 0.99;
 	for (const homing of [0, 1, 2]) {
 		const { h, run, e, room } = oneCast('ranger', { homing }, [[220, 0]]);
-		assert.equal(e.hp, homing ? e.maxHp : e.maxHp - 8.5);
+		assert.equal(e.hp, homing ? e.maxHp : e.maxHp - geometry('ranger').damage);
 		assert.equal(h.livePaths.length, homing ? 3 : 2);
 		e.y = 95;
 		run(1);

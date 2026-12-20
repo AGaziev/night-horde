@@ -80,7 +80,7 @@ function strike(p, e) {
 	const initial = p.power;
 	if (p.through && b.pierce) p.power *= 1 + b.pierce * 0.13;
 	if (b.vise && root.focus === e) p.power *= 1 + 0.22 * b.vise;
-	if (h.hero === 'spearmaiden') p.power *= 1 + 0.12 * p.index;
+	if (h.hero === 'spearmaiden') p.power *= 1 + 0.08 * p.index;
 	for (let i = 0; i < p.mult && !e.dead; i++) {
 		contact(p, e);
 		if (p.primary) root.charge?.(p, e);
@@ -325,7 +325,12 @@ function travel(p, dt) {
 	const target = p.to ?? p.target;
 	let length = p.shard ? 100 : g.range;
 	const exit = guided && p.reflected && !groundStrike(p.kind);
-	if (exit) length = Math.min(24, length);
+	if (exit) {
+		// The straight exit and the guided continuation are one reflected leg.
+		// Wide knives may still overlap the previous victim after 24 pixels.
+		if (p.exclude) p.seen.add(p.exclude);
+		length = Math.min(24, length);
+	}
 	else if (p.afterExit) length -= 24;
 	if (p.to) {
 		p.angle = toward(start, target);

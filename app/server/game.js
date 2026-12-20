@@ -64,7 +64,7 @@ const SNAP_STRIDE = { e: 6, g: 4, z: 4, tr: 6, it: 4 };
 // Living volleys overlap in co-op. Scale by party size only, never by
 // rolled cards, recent damage, boss phases or the success of a run.
 const LIVING_POWER = [1, 1, 1, 1, .96, .93, .90, .87];
-const LIVING_PRESSURE = [.73, .80, .83, .91, .94, .97, 1.01, 1.04];
+const LIVING_PRESSURE = [.69, .76, .80, .89, .94, .97, 1.01, 1.04];
 // Scale newly spawned enemies only. Build strength and previous kills
 // cannot inflate the requirement or change an existing health bar.
 function livingHealth(time, boss) {
