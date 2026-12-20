@@ -174,6 +174,36 @@ try {
 	assert.equal(frames.unique,8);
 	assert.ok(frames.result.every(([,n])=>n>=6), JSON.stringify(frames));
 	console.log('Animated weapon families',frames);
+	// Use a single pose so changes in shape, enemies or position cannot
+	// masquerade as an enchanted weapon. Exercise the real pixel strip.
+	const sigils=await page.evaluate(async () => {
+		const { drawAttack, nativeArt }=await import('/js/living-art.js');
+		const { castArt, motifs, jewels, motifIndex }=await import('/shared/living-enchants.js');
+		const atlas=new Image();
+		atlas.src='/sprites/living-enchants.png';
+		await atlas.decode();
+		const c=document.createElement('canvas'), ctx=c.getContext('2d');
+		c.width=256; c.height=208;
+		const pose=(hero,kind,flags)=>{
+			ctx.clearRect(0,0,c.width,c.height);
+			ctx.save();
+			drawAttack(ctx,hero,['living',1,kind,86,127,164,127,24,260,1,0,flags],.39);
+			ctx.restore();
+			return c.toDataURL();
+		};
+		const forms=motifs.map(id=>pose('ranger','knife',motifIndex[id]<<5));
+		const gold=jewels.map(id=>pose('ranger','knife',castArt({[id]:1})));
+		const weapons=Object.keys(nativeArt);
+		const different=weapons.every((hero,i)=>{
+			const kind=['arc','spark','knife','beam','hammer','thunder','flask','line'][i];
+			const variants=[{}, {fork:1}, {heat:1}, {heat:2}, {heat:4}, {heat:6},
+				{poison:1}, {static:1}, {frost:1}, {frost:1,glass:1}];
+			return new Set(variants.map(b=>pose(hero,kind,castArt(b)))).size===variants.length;
+		});
+		return [atlas.width,atlas.height,new Set(forms).size,new Set(gold).size,different];
+	});
+	assert.deepEqual(sigils,[1536,64,19,9,true]);
+	console.log('Unique forms, elements, mastery and gold accents across weapon families OK');
 	// School feedback stays animated even if the hero stands still.
 	const effects = await page.evaluate(async () => {
 		const { drawAttack }=await import('/js/living-art.js');

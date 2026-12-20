@@ -1,4 +1,5 @@
 import { FIXED_ORIGIN } from '../shared/living-patterns.js';
+import { attackColors, adorn, inlay } from './living-enchants.js';
 import { nativeArt, palette, weapon } from './living-cels.js';
 export { nativeArt };
 
@@ -122,17 +123,18 @@ function wake(c,x,y,a,len,w,light,deep) {
 	c.restore();
 }
 
-function projectile(c,id,x,y,angle,s,frame,trail=1) {
-	const [light,deep]=palette(id);
+function projectile(c,id,x,y,angle,s,frame,flags,trail=1) {
+	const [light,deep]=attackColors(flags,palette(id));
 	const size=({lance:69,hammer:49,flask:37,arc:41,knife:43})[id] || 38;
 	const d=size*s;
 	const twist=id==='flask'?frame*.42:id==='hammer'?-.62:0;
 	if(trail) wake(c,x,y,angle,d*1.6*trail,.15*d,light,deep);
 	halo(c,x,y,d*.73,deep,.53);
+	adorn(c,flags,x,y,angle,Math.min(47*s,d),frame);
 	weapon(c,id,x,y,d,angle+twist,frame);
 }
 
-function slash(c,x,y,a,len,p,light,deep) {
+function slash(c,x,y,a,len,p,light,deep,flags,s) {
 	const t=1-(1-p)**3;
 	const end=a-1.18+2.42*t;
 	const start=Math.max(a-1.24,end-1.82);
@@ -153,7 +155,8 @@ function slash(c,x,y,a,len,p,light,deep) {
 	stroke(c,white,3);
 	const u=x+r*Math.cos(end), v=y+r*Math.sin(end);
 	halo(c,u,v,len*.34,deep);
-	weapon(c,'arc',u,v,len*.64,end,p*8);
+	adorn(c,flags,u,v,end+Math.PI/2,Math.min(len*.64,68*s),p*8);
+	weapon(c,'arc',u,v,Math.min(len*.64,94*s),end,p*8);
 	flare(c,u,v,len*.14,white);
 }
 
@@ -182,7 +185,7 @@ function pool(c,x,y,r,p) {
 	}
 }
 
-function ray(c,x,y,a,len,r,p,light,deep) {
+function ray(c,x,y,a,len,r,p,light,deep,flags,s) {
 	c.save();
 	c.translate(x,y);
 	c.rotate(a);
@@ -206,13 +209,15 @@ function ray(c,x,y,a,len,r,p,light,deep) {
 		flare(c,t*len,(i%2?-1:1)*w*.77,Math.min(w*.44,6),light);
 	}
 	const size=Math.min(54,2.1*r);
+	inlay(c,flags,len,Math.min(54*s,w*2.7),p);
+	adorn(c,flags,len,0,0,50*s,p*8);
 	weapon(c,'beam',Math.min(size*.56,len*.3),0,size,0,p*8);
 	halo(c,len,0,w*2.2,deep);
 	flare(c,len,0,w*1.65,white);
 	c.restore();
 }
 
-function thread(c,x,y,u,v,r,p,light,deep,thin) {
+function thread(c,x,y,u,v,r,p,light,deep,thin,flags,s) {
 	const a=Math.atan2(v-y,u-x),len=Math.hypot(u-x,v-y);
 	c.save();
 	c.translate(x,y);
@@ -222,6 +227,7 @@ function thread(c,x,y,u,v,r,p,light,deep,thin) {
 	c.lineTo(len,0);
 	stroke(c,deep,Math.min(14,r*1.55),thin ? .44:.25);
 	stroke(c,light,thin?1.7:2.5,thin ? .95:.53);
+	inlay(c,flags,len,25*s,p);
 	const n=Math.min(14,Math.max(1,Math.ceil(len/36)));
 	for(let i=0;i<n;i++) {
 		const t=(i+2*p)%n/n,d=thin?Math.sin(4*p+i)*3:Math.sin(7*p+i)*r*.7;
@@ -235,7 +241,7 @@ function thread(c,x,y,u,v,r,p,light,deep,thin) {
 export function drawAttack(c,hero,ev,p,mini=false) {
 	const [,,kind,x,y,u,v,r,life=260,,start=0,flags=0,born=start]=ev;
 	const dx=u-x, dy=v-y, len=Math.hypot(dx,dy), a=Math.atan2(dy,dx);
-	const s=mini ? .52:1, id=nativeArt[hero] || 'knife', [light,deep]=palette(id);
+	const s=mini ? .52:1, id=nativeArt[hero] || 'knife', [light,deep]=attackColors(flags,palette(id));
 	const age=(start-born+p*life)/1000, frame=flags&8?age*28:p*8;
 	const ax=x+dx*p, ay=y+dy*p;
 	c.imageSmoothingEnabled=false;
@@ -250,24 +256,25 @@ export function drawAttack(c,hero,ev,p,mini=false) {
 			break;
 		case 'trail':
 		case 'thread':
-			thread(c,x,y,u,v,r,p,light,deep,kind==='thread');
+			thread(c,x,y,u,v,r,p,light,deep,kind==='thread',flags,s);
 			break;
 		case 'arc':
-			slash(c,x,y,a,len,p,light,deep);
+			slash(c,x,y,a,len,p,light,deep,flags,s);
 			break;
 		case 'flank':
-			slash(c,x,y,a,r,p,light,deep);
+			slash(c,x,y,a,r,p,light,deep,flags,s);
 			break;
 		case 'hammer': {
 			const t=Math.min(1,p*5);
 			const y0=v-(1-t)*36*s-10*s;
 			const angle=(dx<0?-1:1)*(.82*t-.66);
 			if(t===1) burst(c,u,v,r,(p-.2)*1.25,light,deep);
+			adorn(c,flags,u,y0,Math.PI/2,69*s,frame);
 			weapon(c,id,u,y0,66*s,angle,frame);
 			break;
 		}
 		case 'beam':
-			ray(c,x,y,a,len,r,p,light,deep);
+			ray(c,x,y,a,len,r,p,light,deep,flags,s);
 			break;
 		case 'line':
 		case 'thrust': {
@@ -276,13 +283,14 @@ export function drawAttack(c,hero,ev,p,mini=false) {
 			wake(c,tx,ty,a,d,Math.min(r,14*s),light,deep);
 			if(t===1) flare(c,u,v,18*s*(1-p),white);
 			const head=kind==='thrust'?'lance':id;
-			projectile(c,head,tx,ty,a,s,frame,0);
+			projectile(c,head,tx,ty,a,s,frame,flags,0);
 			break;
 		}
 		case 'thunder':
 		case 'storm': {
 			const sky=kind==='thunder';
 			const top=mini?34:148;
+			if(sky) adorn(c,flags,u+6*s,v-top*(.63-.48*p),Math.PI/2,59*s,frame);
 			bolt(c,sky?u+15*s:x,sky?v-top:y,u,v,Math.floor(frame*.66),light,deep,sky?s:s*.6);
 			burst(c,u,v,sky?r:17*s,p,light,deep,sky?10:4);
 			break;
@@ -300,12 +308,13 @@ export function drawAttack(c,hero,ev,p,mini=false) {
 				c.fillStyle=j%2?light:deep;
 				c.fillRect(x+dx*t,y+dy*t-4*t*(1-t)*b,5-j,5-j);
 			}
-			projectile(c,id,ax,ay-z,a,s*1.17,frame,0);
+			projectile(c,id,ax,ay-z,a,s*1.17,frame,flags,0);
 			break;
 		}
 		case 'barb':
 			ring(c,x,y,Math.min(17*s,r),light,1.3,.76);
 			halo(c,x,y,23*s,deep);
+			adorn(c,flags,x,y-9*s,Math.PI*.6,34*s,frame*4);
 			weapon(c,id,x,y-9*s,29*s,Math.PI*.6,frame*4);
 			break;
 		case 'wave':
@@ -313,7 +322,7 @@ export function drawAttack(c,hero,ev,p,mini=false) {
 			const back=kind==='collapse', rad=back?len*(1-p):len*p;
 			ring(c,back?u:x,back?v:y,rad,deep,8*s,.5);
 			ring(c,back?u:x,back?v:y,rad,light,2*s);
-			if(back) projectile(c,id,ax,ay,a,s,frame);
+			if(back) projectile(c,id,ax,ay,a,s,frame,flags);
 			break;
 		}
 		case 'orbit': {
@@ -324,7 +333,7 @@ export function drawAttack(c,hero,ev,p,mini=false) {
 			stroke(c,light,1.5*s,.9);
 			const heading=phase+Math.PI*.5*Math.min(1,(1-p)*6);
 			const radius=len*Math.min(1,.24+p*10);
-			projectile(c,id,x+radius*Math.cos(phase),y+radius*Math.sin(phase),heading,s,frame*2,0);
+			projectile(c,id,x+radius*Math.cos(phase),y+radius*Math.sin(phase),heading,s,frame*2,flags,0);
 			break;
 		}
 		case 'ember': {
@@ -373,12 +382,14 @@ export function drawAttack(c,hero,ev,p,mini=false) {
 			break;
 		}
 		case 'contact':
+			adorn(c,flags,u,v,a,44*s,frame,true);
 			burst(c,u,v,r,p,light,deep,5);
 			break;
 		case 'blast':
 		case 'cross':
 		case 'aftershock':
 		case 'impact':
+			adorn(c,flags,u,v,a,Math.min(r,65*s),frame,true);
 			burst(c,u,v,r,p,light,deep);
 			if(kind==='impact') {
 				for(let i=0;i<6;i++) {
@@ -396,7 +407,7 @@ export function drawAttack(c,hero,ev,p,mini=false) {
 			const k=flags&8?Math.min(1,age*16):1;
 			if(back) ring(c,ax,ay,12*s,light,1.3,.86);
 			if(flags&2 && p>.68) c.globalAlpha*=1-.56*(p-.68)/.32;
-			projectile(c,id,ax,ay,a,s*t*(.75+.25*k),frame,k*t);
+			projectile(c,id,ax,ay,a,s*t*(.75+.25*k),frame,flags,k*t);
 			break;
 		}
 	}
