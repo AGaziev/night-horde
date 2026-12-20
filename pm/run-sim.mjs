@@ -341,9 +341,17 @@ function runOnce(k) {
 					const dist = p => (h.x - p.x) ** 2 + (h.y - p.y) ** 2;
 					objective = r.outposts.posts.filter(p => p.killed < p.total).sort((a,b) => dist(a) - dist(b))[0];
 				}
+				// Follow only the currently visible waypoint. On the two
+				// seals the party splits, then converges on the last one.
+				const task=r.routes?.active;
+				const travel = !objective && task && route==='both' && process.env.LIVING_TASKS!=='0';
+				if (travel) {
+					const split = task.id==='seals' && task.path.length===2;
+					objective=task.path[split ? (h.pid-1)%2 : 0];
+				}
 				if (objective) {
 					const dx = objective.x - h.x, dy = objective.y - h.y, d = Math.hypot(dx, dy) || 1;
-					const pull = objective.status === 'open' || d > 240 ? 4 : d > 90 ? 1.65 : .35;
+					const pull = travel || objective.status === 'open' || d > 240 ? 4 : d > 90 ? 1.65 : .35;
 					vx += dx / d * pull;
 					vy += dy / d * pull;
 				}
