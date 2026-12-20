@@ -44,6 +44,8 @@ function allowed(h, id) {
 }
 function layout(h, source, rng) {
 	const stat = slot('stat'), effect = slot('effect');
+	if (source === 'beacons') return [stat, slot('effect',1), slot('form')];
+	if (source === 'wisp') return [stat, slot('effect',1), slot('rule')];
 	if (source === 'gold') return [stat, slot('form',2), slot('rule',3,3)];
 	if (source === 'boss') return [stat, rng() < .5 ? slot('form',2) : slot('effect',1), slot('rule',2)];
 	if (source === 'curse') return [stat, slot(rng() < .25 ? 'form' : 'rule',2), null];

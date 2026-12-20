@@ -33,6 +33,7 @@ import {
 import { OUTPOST, updateOutposts, guardKilled, openOutpostChest, closeOutposts, confineGuard as confineOutpostGuard, outpostSnapshot, boundGuardShot } from './outposts.js';
 import { CARAVAN, updateCaravan, caravanGuardKilled, confineCaravanGuard, caravanSnapshot, boundCaravanShot } from './caravans.js';
 import { Events, STREAK_MUL, FOG_DEF } from './events.js';
+import { newRoutes, tickRoute, routeSnapshot } from './living-routes.js';
 import { LivingEncounters, wandererCast } from './living-encounters.js';
 import { WANDERERS, WANDERER } from '../public/shared/living-encounters.js';
 import { castConfluence } from './confluences.js';
@@ -1111,6 +1112,7 @@ export class Room {
 		this.overMsg = null;
 		this.SRC_STAR = SRC_STAR;
 		this.specialT = Object.fromEntries(SPECIAL_IDS.map((id) => [id, 0]));
+		this.routes = newRoutes(this);
 		this.events = this.isLiving ? new LivingEncounters(this) : new Events(this);
 		this.horde = this.isHorde ? new HordeMode(this) : null;
 		this.resultReason = null;
@@ -2890,6 +2892,7 @@ export class Room {
 			this.updateFinale(dt, alive);
 			updateCaravan(this, alive, dt);
 			this.events.tick(alive);
+			if (this.routes) tickRoute(this,alive);
 			if (alive.length) this.spawn(dt, alive);
 		}
 		if (alive.length) {
@@ -8413,6 +8416,7 @@ export class Room {
 		}
 		const ev = this.events?.snap();
 		if (ev) msg.ev = ev;
+		if (this.routes?.active) msg.route = routeSnapshot(this);
 		// #22 team marks: [pid, kind, x, y, until, ready] while the mark or its cooldown lasts; room members only.
 		const mk = [];
 		if (this.marksOn()) for (const h of ps) {
