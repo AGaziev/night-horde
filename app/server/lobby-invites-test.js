@@ -88,6 +88,9 @@ test('сотрудники берутся только из действующе
 	assert.equal(results.sent, 1); assert.equal(results.failed, 1); assert.equal(results.unknown, 0);
 	assert.deepEqual(calls.map(({ userId }) => userId), [101, 102]);
 	assert.ok(calls.every(({ message }) => message.includes('https://game.example/?room=TEST') && message.includes('5 мин')));
+	assert(!calls[0].message.includes('Орда 2.0'));
+	await portal.send(['101'], 'Bearer vibe_session_test', { code:'LIVE', startsAt:10_000, minutes:5, host:'Хост', ruleset:'living' });
+	assert(calls.at(-1).message.includes('Орда 2.0 · 10 мин'));
 	policy = 'OWNER_ONLY';
 	await assert.rejects(portal.list(true));
 });

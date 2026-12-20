@@ -735,7 +735,7 @@ async function handleLobbyInvites(req, res, url) {
 			const membersNow = new Set([...room.members.values()].map((member) => member.uid));
 			const recipients = (retry ? ids : delivery.ids).filter((id) => !membersNow.has(id));
 			const result = await lobbyInvites.send(recipients, authorization, {
-				code, startsAt, batchId: delivery.id, minutes: delivery.minutes, host: session.portalName || 'Хост',
+				code, startsAt, ruleset: room.ruleset, batchId: delivery.id, minutes: delivery.minutes, host: session.portalName || 'Хост',
 			}, delivery.result?.recipients);
 			const outcomes = new Map((delivery.result?.recipients ?? []).map((r) => [r.id, r]));
 			for (const recipient of result.recipients) outcomes.set(recipient.id, recipient);

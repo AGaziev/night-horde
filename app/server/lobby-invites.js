@@ -75,12 +75,12 @@ export function createLobbyInvites({ key, serverId, origin, fetcher = fetch }) {
 			loading ??= load().finally(() => { loading = null; });
 			return loading;
 		},
-		async send(ids, authorization, { code, startsAt, batchId, minutes, host }, previous = []) {
+		async send(ids, authorization, { code, startsAt, batchId, minutes, host, ruleset }, previous = []) {
 			const url = new URL('/', app);
 			url.searchParams.set('room', code);
 			const name = host.replace(/[\[\]]/g, '');
 			const when = startTime.format(startsAt) + ' мск';
-			const message = `${name} зовёт в «Ночную орду». Старт через ${minutes} мин, в ${when}. [URL=${url.href}]Войти в лобби[/URL]. Код комнаты: ${code}.`;
+			const message = `${name} зовёт в «${ruleset === 'living' ? 'Орда 2.0 · 10 мин' : 'Ночную орду'}». Старт через ${minutes} мин, в ${when}. [URL=${url.href}]Войти в лобби[/URL]. Код комнаты: ${code}.`;
 			const known = new Map(previous.map((r) => [r.id, r]));
 			const recipients = await Promise.all([...new Set(ids)].map(async (id) => {
 				const before = known.get(id);
