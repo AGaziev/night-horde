@@ -74,6 +74,22 @@ test('WASD controls movement and dash during a team offer even when firing backw
 	assert.deepEqual([dash.t, dash.x, dash.y], ['dash', 1, 0]);
 });
 
+test('a dash keeps sending aim without any client movement or prediction', () => {
+	const { game, sent, down, up, tick } = setup();
+	down('KeyD');
+	down('ArrowLeft');
+	tick();
+	down('Space');
+	const dash=sent.at(-1);
+	up('ArrowLeft');
+	const release=tick();
+	assert.deepEqual(release,{t:'pos',epoch:0,dashRequest:dash.request,ax:0,ay:0});
+	game.acceptDash({...dash,ok:true,epoch:1,dx:1,dy:0,readyAt:4});
+	down('ArrowUp');
+	const turn=tick();
+	assert.deepEqual(turn,{t:'pos',epoch:1,dashRequest:0,ax:0,ay:-1});
+});
+
 test('opposing keys cancel, fields keep arrows and focus loss clears both channels', () => {
 	const { game, input, down, up, blur, tick } = setup();
 	down('KeyW');

@@ -1243,7 +1243,11 @@ export class Room {
 		if (this.state !== 'play' || this.frozen) return;
 		const h = this.heroes.get(pid);
 		if (!h || h.st !== 0) return;
-		if (h.dash || (msg.epoch ?? 0) !== (h.moveEpoch ?? 0)) return;
+		// While the dash acknowledgement is in flight, accept aim only for the
+		// exact accepted request. Never accept coordinates from the old epoch.
+		const pending = this.isLiving && msg.dashRequest > 0 && msg.dashRequest === h.dashAcceptedRequest
+			&& msg.epoch + 1 === h.moveEpoch;
+		if (!pending && (msg.epoch ?? 0) !== (h.moveEpoch ?? 0)) return;
 		if (this.isLiving && !h.offline) {
 			const {ax, ay} = msg;
 			const valid = Number.isInteger(ax) && Number.isInteger(ay) && Math.abs(ax) <= 1 && Math.abs(ay) <= 1;
@@ -1252,7 +1256,7 @@ export class Room {
 			h.liveAimUntil = this.time + .4;
 			if (h.trap && Number.isSafeInteger(msg.seq) && msg.seq > 0) h.posAck = msg.seq;
 		}
-		if (h.trap) return; // #208: caught heroes can aim, never move
+		if (h.dash || h.trap || pending || (this.isLiving && msg.dashRequest !== undefined)) return;
 		const x = num(msg.x), y = num(msg.y);
 		if (x !== null && y !== null) {
 			const pos = this.isHorde ? clampHordePosition(x, y, PLAYER_RADIUS) : { x: clamp(x, -WORLD_LIMIT, WORLD_LIMIT), y: clamp(y, -WORLD_LIMIT, WORLD_LIMIT) };

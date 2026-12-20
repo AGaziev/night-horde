@@ -1133,24 +1133,31 @@ export class Game {
 			// A caught living hero can still change aim or stop firing from the locked position.
 			if (alive && (!caught || living)) {
 				this.posTimer -= dt;
-				if (this.posTimer <= 0 && this.me !== null && !this.dashWaiting && !this.dashTravel && this.dashConfirmedEpoch === this.moveEpoch) {
+				const inDash = this.dashWaiting || this.dashTravel || this.dashConfirmedEpoch !== this.moveEpoch;
+				if (this.posTimer <= 0 && this.me !== null && (living || !inDash)) {
 					this.posTimer += 1 / POS_HZ;
 					if (this.posTimer < 0) this.posTimer = 0;
-					const seq = ++this.posSeq;
-					this.pendingPositions.set(seq, { x: this.local.x, y: this.local.y, epoch: this.moveEpoch ?? 0, at: now });
-					if (this.pendingPositions.size > MAX_PENDING_POSITIONS) this.pendingPositions.delete(this.pendingPositions.keys().next().value);
-					const pos = {
-						t: 'pos', seq, epoch: this.moveEpoch ?? 0,
-						x: Math.round(this.local.x * 10) / 10,
-						y: Math.round(this.local.y * 10) / 10,
-						fx: Math.round(this.local.fx * 1000) / 1000,
-						fy: Math.round(this.local.fy * 1000) / 1000,
-					};
-					if (living) {
-						pos.ax = Math.sign(this.liveAim?.x ?? 0);
-						pos.ay = Math.sign(this.liveAim?.y ?? 0);
+					if (inDash) {
+						// No movement prediction until the server confirms the end of the dash.
+						this.net.send({ t:'pos', epoch:this.moveEpoch ?? 0, dashRequest:this.pendingDash,
+							ax:Math.sign(this.liveAim?.x ?? 0), ay:Math.sign(this.liveAim?.y ?? 0) });
+					} else {
+						const seq = ++this.posSeq;
+						this.pendingPositions.set(seq, { x: this.local.x, y: this.local.y, epoch: this.moveEpoch ?? 0, at: now });
+						if (this.pendingPositions.size > MAX_PENDING_POSITIONS) this.pendingPositions.delete(this.pendingPositions.keys().next().value);
+						const pos = {
+							t: 'pos', seq, epoch: this.moveEpoch ?? 0,
+							x: Math.round(this.local.x * 10) / 10,
+							y: Math.round(this.local.y * 10) / 10,
+							fx: Math.round(this.local.fx * 1000) / 1000,
+							fy: Math.round(this.local.fy * 1000) / 1000,
+						};
+						if (living) {
+							pos.ax = Math.sign(this.liveAim?.x ?? 0);
+							pos.ay = Math.sign(this.liveAim?.y ?? 0);
+						}
+						this.net.send(pos);
 					}
-					this.net.send(pos);
 				}
 			}
 		}

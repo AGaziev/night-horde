@@ -52,6 +52,22 @@ function setup(living) {
 	assert.equal(p.liveAim,null);
 }
 {
+	const {r,p,aim}=setup(true);
+	aim(1,0);
+	r.handle(1,{t:'dash',x:0,y:1,run:r.runLog.id,request:1,expiresAt:Date.now()+1000});
+	assert.ok(p.dash);
+	const position=[p.x,p.y];
+	aim(0,0,{epoch:0,dashRequest:2});
+	assert.equal(p.liveAim.x,1,'stale pending dash cannot change aim');
+	aim(0,0,{epoch:0,dashRequest:1});
+	assert.equal(p.liveAim,null,'release before dash acknowledgement');
+	aim(-1,0,{x:999,y:999});
+	assert.deepEqual(p.liveAim,{x:-1,y:0});
+	assert.deepEqual([p.x,p.y],position);
+	aim(0,0);
+	assert.equal(p.liveAim,null,'release during dash');
+}
+{
 	const {p,aim}=setup(false);
 	aim(1,0);
 	assert.equal(p.liveAim,undefined);
