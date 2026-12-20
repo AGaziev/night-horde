@@ -1,5 +1,5 @@
 import { bindZones, tickZones } from './living-effects-zones.js';
-import { cast, advance, recall, fan, segmentDistance, aimedTarget } from './living-combat-paths.js';
+import { cast, advance, recall, fan, segmentDistance } from './living-combat-paths.js';
 import { geometry } from '../public/shared/living-geometry.js';
 import { available, near, distance2, pos, tickEffects, splash, clearRadius, areaScale, contact, fx } from './living-effects.js';
 
@@ -21,7 +21,6 @@ function attack(room, h) {
 	root.intercepts = b.mirror || 0;
 	root.aim = pos(h.liveAim);
 	if (h.hero === 'knight') h.liveThrust = !h.liveThrust;
-	if (b.vise) root.focus = aimedTarget(root, h);
 	if (b.pulse) root.pulse = (h.livePulse = (h.livePulse || 0) + 1) % 4 === 0;
 	if (b.rush) {
 		g.width *= 1 + b.rush * (h.liveRush || 0) * 0.40;
@@ -53,12 +52,12 @@ function attack(room, h) {
 	return root;
 }
 
-function launch(root, origin, scale, primary, ambush) {
+function launch(root, side, scale, ambush) {
 	const { b, g } = root;
-	cast(root, origin, scale, primary, 0, true);
-	if (ambush) cast(root, origin, scale * 0.35 * b.ambush, false);
-	if (b.vise && g.count === 1) cast(root, origin, scale * 0.45, false, 0.08);
-	if (!b.counter) for (let i = 1; i <= b.echo; i++) cast(root, origin, scale * 0.50, false, i * g.delay);
+	cast(root, side, scale, 0, true);
+	if (ambush) cast(root, side, scale * 0.35 * b.ambush);
+	if (b.vise && g.count === 1) cast(root, side, scale * 0.45, 0.08);
+	if (!b.counter) for (let i = 1; i <= b.echo; i++) cast(root, side, scale * 0.50, i * g.delay);
 }
 
 export function livingTick(room, h, dt) {
@@ -74,10 +73,9 @@ export function livingTick(room, h, dt) {
 		const ambush = h.build.ambush && room.time - h.movedT >= 0.4 && h.liveAmbush !== h.movedT;
 		if (ambush) h.liveAmbush = h.movedT;
 		if (h.hero === 'witch') {
-			const { x, y } = root.aim;
-			launch(root, { x: h.x + y * 12, y: h.y - x * 12 }, 0.6, true, ambush);
-			launch(root, { x: h.x - y * 12, y: h.y + x * 12 }, 0.6, true, ambush);
-		} else launch(root, h, 1, true, ambush);
+			launch(root, -12, 0.6, ambush);
+			launch(root, 12, 0.6, ambush);
+		} else launch(root, 0, 1, ambush);
 		h.livingCd += 1 / root.g.rate;
 	}
 	advance(room, h, dt);

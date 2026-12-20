@@ -320,7 +320,7 @@ export function contact(path, e) {
 	const previous = hits.get(e) || 0;
 	hits.set(e, previous + 1);
 	if (previous) {
-		const focus = root.focus === e ? b.vise || 0 : 0;
+		const focus = path.focus === e ? b.vise || 0 : 0;
 		path = { ...path, power: path.power / (1 + previous / ((e.boss ? 2 : 5) + focus)) };
 	}
 	const p = path.power;

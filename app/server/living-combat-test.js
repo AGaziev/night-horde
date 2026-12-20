@@ -115,7 +115,7 @@ const originalRandom = Math.random;
 	assert.equal(room.hits.at(-1).damage,2);
 	const focus = direct({vise:2});
 	focus.e.boss = true;
-	focus.root.focus = focus.e;
+	focus.path.focus = focus.e;
 	contact(focus.path,focus.e);
 	contact(focus.path,focus.e);
 	assert.equal(focus.room.hits[1].damage,16,'two Vise copies halve the overlap penalty on their target');
@@ -264,7 +264,8 @@ for (const hero of ['witch', 'stormcaller', 'ranger', 'alchemist']) {
 	h.liveAim = { x: -1, y: 0 };
 	h.livingCd = Infinity;
 	run(28);
-	assert.equal(room.hits.length, 0, hero + ' cannot lock behind the original aim');
+	assert.ok(room.hits.length > 0, hero + ' redirects queued echoes');
+	assert.ok(room.hits.every(hit => hit.t > .08), 'the first attack never turns back');
 }
 console.log('PASS idle gating, diagonal aim, assisted targeting and pending echoes');
 
@@ -302,16 +303,17 @@ console.log('PASS idle gating, diagonal aim, assisted targeting and pending echo
 {
 	const { room, h, run } = battle('ranger', { pulse: 1 }, [[155, 0], [-155, 0]]);
 	run(1);
-	assert.equal(room.hits.length, 1);
+	h.x = 24;
 	h.liveAim = { x: -1, y: 0 };
 	run(3);
-	assert.equal(room.hits.length, 2, 'the second knife keeps the aim captured by the first');
+	h.x = 40;
 	h.liveAim = null;
 	run(60);
-	assert.deepEqual(room.hits.map(hit => hit.e.id), [1, 1, 1]);
+	assert.deepEqual(room.hits.map(hit => hit.e.id), [1, 2, 2]);
+	assert.deepEqual(frames(room, 'knife').map(f => f[3]), [0, 24, 40], 'each knife starts at the current hand');
 	assert.equal(countFx(room, 'knife'), 3);
 	assert.equal(h.livePulse, 1);
-	assert.ok(room.hits[1].t < room.hits[2].t && room.hits[2].t - room.hits[0].t <= .24);
+	assert.ok(room.hits[1].t < room.hits[2].t && room.hits[2].t - room.hits[0].t <= .28);
 }
 
 for (const range of [0, 4]) {

@@ -127,11 +127,11 @@ export function previewAttack(hero, build) {
 		}
 	}
 	for (const source of hero==='witch' ? [{x:origin.x,y:origin.y-5},{x:origin.x,y:origin.y+5}] : [origin]) {
-		for(let shot=0;shot<g.burst;shot++) cast(source,shot*.09/g.clock);
+		for(let shot=0;shot<g.burst;shot++) cast(source,shot*.1/g.clock);
 		if(hero==='knight') cast(source,1/g.rate,'thrust');
-		if (build.vise && g.count===1) for(let j=0;j<g.burst;j++) cast(source,.08+j*.09/g.clock);
+		if (build.vise && g.count===1) for(let j=0;j<g.burst;j++) cast(source,.08+j*.1/g.clock);
 		if (!build.counter) for(let i=1;i<=Math.min(build.echo || 0,4);i++)
-			for(let j=0;j<g.burst;j++) cast(source,i*g.delay+j*.09/g.clock);
+			for(let j=0;j<g.burst;j++) cast(source,i*g.delay+j*.1/g.clock);
 	}
 	return {origin, targets, events, duration};
 }

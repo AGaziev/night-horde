@@ -14,7 +14,7 @@ function inSector(aim, start, e) {
 	return dx * aim.x + dy * aim.y >= sectorCos * Math.hypot(dx, dy);
 }
 
-// Pick only at launch, from the origin that is actually firing (including a held double).
+// Pick only at launch, from the origin that is actually firing.
 export function aimedTarget({ room, aim, g, b }, start) {
 	const far = g.kind === 'flask' && !b.vise;
 	const candidates = g.kind === 'thunder' && !b.vise ? [] : null;
@@ -78,7 +78,7 @@ function strike(p, e) {
 	p.hit = true;
 	const initial = p.power;
 	if (p.through && b.pierce) p.power *= 1 + b.pierce * 0.13;
-	if (b.vise && root.focus === e) p.power *= 1 + 0.22 * b.vise;
+	if (b.vise && p.focus === e) p.power *= 1 + 0.22 * b.vise;
 	if (h.hero === 'spearmaiden') p.power *= 1 + 0.08 * p.index;
 	for (let i = 0; i < p.mult && !e.dead; i++) {
 		contact(p, e);
@@ -156,25 +156,49 @@ function forward(root, start, angle, power, primary, delay, group, extras = {}) 
 	return p;
 }
 
-export function cast(root, a, scale = 1, primary = true, delay = 0, original = false) {
-	const { h, g, b, aim } = root, start = pos(a);
-	const guided = b.homing || g.kind === 'spark' || g.kind === 'thunder' || g.kind === 'flask';
-	const target = b.vise && root.focus && inSector(aim, start, root.focus) ? root.focus :
-		guided ? aimedTarget(root, start) : null;
-	const dir = target && (b.vise || g.kind === 'thunder' || g.kind === 'flask') ?
-		toward(start, target) : Math.atan2(aim.y, aim.x);
+// Schedule geometry only. Sample the hand and direction once per actual
+// launch so a burst follows the player but a projectile cannot turn in flight.
+export function cast(root, side, scale, delay = 0, original = false) {
+	const { g, b } = root;
 	const curves = Math.max(1, b.crescent || 0), group = { size: g.count * curves };
-	const side = Math.sign(h.mvx * Math.sin(dir) - h.mvy * Math.cos(dir)) || 1;
-	for (let i = 0; i < g.count; i++) {
-		const angle = dir + (b.vise ? 0 : fanAngle(i, g.count));
-		for (let k = 0; k < curves; k++) {
-			const curve = b.crescent ? side * (k % 2 ? -1 : 1) * (1 + 0.1 * k) : 0;
-			for (let shot = 0; shot < g.burst; shot++) {
-				forward(root, start, angle, g.damage * scale, primary, delay + shot * 0.09 / g.clock,
-					group, { target, curve, original });
+	for (let shot = 0; shot < g.burst; shot++) {
+		const launch = { side };
+		for (let i = 0; i < g.count; i++) {
+			const offset = b.vise ? 0 : fanAngle(i, g.count);
+			for (let k = 0; k < curves; k++) {
+				const curve = b.crescent ? (k % 2 ? -1 : 1) * (1 + 0.1 * k) : 0;
+				forward(root, null, 0, g.damage * scale, original, delay + shot * 0.1 / g.clock,
+					group, { launch, offset, curve, original });
 			}
 		}
 	}
+}
+
+function aimPath(p, start, target) {
+	const { root, offset } = p;
+	p.aim = root.aim;
+	p.target = target;
+	if (root.b.vise) p.focus = target;
+	p.angle = offset + (target && (root.b.vise || p.kind === 'thunder' || p.kind === 'flask') ?
+		toward(start, target) : Math.atan2(p.aim.y, p.aim.x));
+}
+
+function targetAt(root, start) {
+	const { g, b } = root;
+	if (b.vise || b.homing || g.kind === 'spark' || g.kind === 'thunder' || g.kind === 'flask')
+		return aimedTarget(root, start);
+}
+
+function launchPath(p) {
+	const { launch, root } = p, { h, aim } = root;
+	if (!launch.start) {
+		launch.start = { x: h.x - aim.y * launch.side, y: h.y + aim.x * launch.side };
+		launch.target = targetAt(root, launch.start);
+	}
+	p.start = p.route[0] = launch.start;
+	aimPath(p, p.start, launch.target);
+	p.curve *= Math.sign(h.mvx * Math.sin(p.angle) - h.mvy * Math.cos(p.angle)) || 1;
+	p.launch = null;
 }
 
 export function fan(path, e, n, skipOrigin = false) {
@@ -291,7 +315,10 @@ function circle(p, dt) {
 		p.ring = null;
 		p.orbit--;
 		p.seen.clear();
-		if (!p.orbit) p.route.push(end);
+		if (!p.orbit) {
+			p.route.push(end);
+			aimPath(p, end, targetAt(root, end));
+		}
 	}
 }
 
@@ -314,7 +341,7 @@ function travel(p, dt) {
 	let start = p.route.at(-1);
 	const outbound = !p.shard && !p.to && !p.reflected && !p.afterExit && !p.tangent && !p.bounced;
 	if (outbound && p.target && (!available(room, p.target) ||
-		(p.target.x - start.x) * root.aim.x + (p.target.y - start.y) * root.aim.y < 0)) p.target = null;
+		(p.target.x - start.x) * p.aim.x + (p.target.y - start.y) * p.aim.y < 0)) p.target = null;
 	// A moving area locks on for a short wind-up. Its centre may follow the
 	// target's displacement, without moving the origin of the next return.
 	if (b.homing && !p.shard && !p.to && p.route.length === 1 && (g.kind === 'arc' || groundStrike(g.kind))) {
@@ -471,7 +498,9 @@ export function advance(room, h, dt) {
 	let kept = 0;
 	for (let i = 0; i < list.length; i++) {
 		const p = list[i];
-		if (!p.done && p.at <= room.time) {
+		if ((p.launch || p.orbit) && h.liveAim) p.root.aim = h.liveAim;
+		if (!p.done && p.at <= room.time + 1e-8) {
+			if (p.launch) launchPath(p);
 			if (p.kind === 'aftershock') {
 				const r = p.root.g.width / 2;
 				fx(p.root, p.kind, p.start, p.start, r);

@@ -7,7 +7,7 @@ import { visibleAttacks } from '../app/public/js/living-visuals.js';
 
 {
 	const effect = (owner,kind,x,start=1) => ({ev:['living',owner,kind,x,10,x+12,20,45,1000],start});
-	const burst = [0,.09,.18].map(t=>effect(1,'knife',40,t));
+	const burst = [0,.1,.2].map(t=>effect(1,'knife',40,t));
 	for (const {ev} of burst) ev[8]=260;
 	assert.equal(visibleAttacks(burst,.20,1).length,3);
 	const crowd = Array.from({length:250},(_,i)=>effect(2,'blast',i*40));
@@ -29,7 +29,7 @@ for(const [hero,kinds] of Object.entries(signatures)) {
 	const {events}=previewAttack(hero,{});
 	assert.deepEqual(events.map(x=>x.ev[2]),kinds,hero);
 	if(hero==='alchemist') assert.equal(events[0].life,events[1].at);
-	if(hero==='ranger') assert.deepEqual(events.map(x=>x.at),[0,.09,.18]);
+	if(hero==='ranger') assert.deepEqual(events.map(x=>x.at),[0,.1,.2]);
 }
 for(const hero of ['stormcaller','alchemist','smith']) {
 	for (const build of [{crescent:1},{homing:1},{vise:1,crescent:1}]) {
