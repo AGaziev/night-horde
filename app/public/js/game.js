@@ -1657,6 +1657,16 @@ export class Game {
 			case 'hit': {
 				const crit = ev[4] === 1, fire = ev[4] === 2; // 2: fire over time (burn, «Уголёк» heat), drawn orange
 				const shown = this.visual.numbers === 'all' || (this.visual.numbers === 'crits' && crit);
+				// Living damage is already totalled on the server. Keep one
+				// readable sample per patch of screen, including critical hits.
+				if (this.ruleset === 'living' && shown) {
+					const nearby = this.numbers.findIndex(n => n.t < .52 && Math.abs(n.x-ev[1]) < 58 && Math.abs(n.y+10-ev[2]) < 32);
+					if (nearby !== -1) {
+						const old = this.numbers[nearby];
+						if (old.v >= ev[3] && (old.crit || !crit)) break;
+						this.numbers.splice(nearby,1);
+					} else if (this.numbers.length >= 12) break;
+				}
 				// Fire ticks yield first when the screen is full of numbers, so weapon hits stay readable.
 				if (shown && (this.numbers.length < (fire ? MAX_NUMBERS * 0.75 : MAX_NUMBERS) || crit)) {
 					this.numbers.push({ x: +ev[1] + (Math.random() - 0.5) * 10, y: +ev[2] - 10, v: Math.round(+ev[3] || 0), t: 0, crit, fire, mine: crit && ev[5] === this.me });
