@@ -54,8 +54,8 @@ for (const size of [1,2,3,4,8]) {
 		return before - p.hp;
 	};
 	const plain = damage();
-	if (size === 1) assert.equal(plain, 14 * p.trait.dmgTaken);
-	else assert(plain > 14 * p.trait.dmgTaken, 'cooperative pressure');
+	const pressure = [.78,.84,.88,.91,.94,.97,1.01,1.04][size-1];
+	assert.ok(Math.abs(plain - 14 * p.trait.dmgTaken * pressure) < 1e-8);
 	p.build.armor = 2;
 	assert.ok(Math.abs(damage() * 1.24 - plain) < 1e-8);
 	const [classic,other] = setup(size, false);

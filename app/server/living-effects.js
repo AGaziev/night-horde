@@ -321,7 +321,7 @@ export function contact(path, e) {
 	hits.set(e, previous + 1);
 	if (previous) {
 		const focus = root.focus === e ? b.vise || 0 : 0;
-		path = { ...path, power: path.power / (1 + previous / (2 + focus)) };
+		path = { ...path, power: path.power / (1 + previous / ((e.boss ? 2 : 5) + focus)) };
 	}
 	const p = path.power;
 	const critical = deal(root, e, p, path.kind);
