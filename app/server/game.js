@@ -63,8 +63,8 @@ const HORDE_POS_JITTER_SECONDS = 0.2;
 const SNAP_STRIDE = { e: 6, g: 4, z: 4, tr: 6, it: 4 };
 // Living volleys overlap in co-op. Scale by party size only, never by
 // rolled cards, recent damage, boss phases or the success of a run.
-const LIVING_POWER = [1, .80, .80, .77, .74, .71, .68, .65];
-const LIVING_PRESSURE = [1, 1.20, 1.20, 1.23, 1.26, 1.29, 1.32, 1.35];
+const LIVING_POWER = [1, .85, .80, .77, .74, .71, .68, .65];
+const LIVING_PRESSURE = [1, 1.15, 1.20, 1.23, 1.26, 1.29, 1.32, 1.35];
 const CELL = 64;
 const MAX_ENEMY_R = Math.max(...Object.values(ENEMIES).map((e) => e.r));
 const VIEW_DIST2 = 1000 * 1000;
