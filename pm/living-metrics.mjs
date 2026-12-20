@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { CARDS } from '../app/public/shared/living.js';
+import { ROUTES } from '../app/public/shared/living-routes.js';
 const [dir,classic] = process.argv.slice(2);
 const read = file => JSON.parse(readFileSync(file, 'utf8'));
 const median = values => {
@@ -16,14 +17,16 @@ function checked(root, cell, file) {
 	assert.equal(result.logs.length,1);
 	const [log]=result.logs, [c]=result.completion;
 	assert(c.terminal && c.state==='over' && c.finishCalls===1 && c.logId===log.id);
-	return {seed,k0,log};
+	return {seed,k0,log,dodges:c.dodges};
 }
 const {cells,runs} = read(join(dir,'manifest.json'));
 for (const cell of cells) {
 	const files = readdirSync(join(dir,cell)).filter(f=>f.endsWith('.json'));
 	assert.equal(files.length,runs,cell);
+	const counts = [];
 	const logs = files.map(file => {
-		const {seed,k0,log} = checked(dir,cell,file);
+		const {seed,k0,log,dodges} = checked(dir,cell,file);
+		if (dodges) counts.push(dodges);
 		assert.equal(log.ruleset,'living');
 		for (const h of log.team) assert.equal(h.build.weapons.length,1);
 		if (classic) {
@@ -33,6 +36,17 @@ for (const cell of cells) {
 		}
 		return log;
 	});
+	assert(!counts.length || counts.length===runs,'dash telemetry missing in part of the sample');
+	const dodges = counts.length ? Object.fromEntries(Object.keys(counts[0]).map(k=>
+		[k,counts.reduce((sum,c)=>sum+c[k],0)])) : undefined;
+	const tasks = {};
+	for (const {id,count} of Object.values(ROUTES)) {
+		const outcomes = logs.flatMap(l=>(l.events??[]).filter(e=>e.id===id));
+		const won = outcomes.filter(e=>e.res===1);
+		assert(won.every(e=>e.done===count));
+		tasks[id] = { completed:won.length, expired:outcomes.length-won.length,
+			seconds:won.length ? median(won.map(e=>Math.round((e.end-e.at)*10)))/10 : null };
+	}
 	const heroes = logs.flatMap(l=>l.team);
 	const choices = heroes.map(h=>h.picks.filter(x=>x[2]==='pick'));
 	const offers = choices.flat().filter(x=>x.length===8 && !x[7].includes('…'));
@@ -67,5 +81,7 @@ for (const cell of cells) {
 		causes:Object.entries(causes).sort((a,b)=>b[1]-a[1]).slice(0,3),
 		offered:opportunities.length,offerTime:median(opportunities),boss:source('boss'),
 		caravan:source('caravan'),outposts:source('outposts'),events,
+		dodges,tasks,killedLord:logs.filter(l=>l.grade===2).length,
+		survived:logs.filter(l=>l.grade===1).length,
 		noGold:noGold.length,wonWithoutGold:noGold.filter(l=>l.win).length}));
 }
