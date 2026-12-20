@@ -6,7 +6,7 @@ import os from 'node:os';
 import { Room } from './game.js';
 import { RunStore } from './runlog.js';
 import { emptyRecord, recordJson, parseRecord, unlockedOf } from './storage.js';
-import { START_HEROES, TICK_HZ, mergeAchStats, unlockedHeroes, unlockProgress } from '../public/shared/content.js';
+import { START_HEROES, TICK_HZ, EVENT_INDEX, mergeAchStats, unlockedHeroes, unlockProgress } from '../public/shared/content.js';
 import { applyRun, budText, ensureBoard, emptyBud, sanitizeBudState } from '../public/shared/budniki.js';
 
 function run(hero, smithy = true, mode = 'lunch') {
@@ -122,4 +122,21 @@ test('#662 old and new results survive a storage restart with and without cached
 	assert.equal(previous.smithy, undefined);
 	assert.equal(previous.fused.length, 2);
 	assert.equal(restored.history('1').mine.length, 3);
+});
+
+test('#662 the cursed chest announces the actual reward in each saved ruleset', () => {
+	for (const smithy of [true, false]) {
+		const { r, h } = run('knight', smithy);
+		r.events.begin(EVENT_INDEX.cursed, [h]);
+		r.events.openCursed(r.events.active, h, [h]);
+		r.time = r.events.active.end;
+		r.events.step([h]);
+		if (smithy) assert.ok(h.smithyPower > 0 && !h.offer);
+		else assert.ok(h.offer);
+		r.finish(false);
+		const { log, card } = r.overMsg;
+		const expected = smithy ? /оружие.*сильнее/ : /эпическая награда/;
+		assert.match(log.summary.join(' '), expected);
+		assert.match(card.events[0][2], expected);
+	}
 });

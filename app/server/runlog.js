@@ -1,4 +1,4 @@
-import { smithyBuild, SMITHY_NAMES, SMITHY_GEAR } from '../public/shared/smithy.js';
+import { smithyBuild, SMITHY_NAMES, SMITHY_GEAR, SMITHY_CURSED_WIN } from '../public/shared/smithy.js';
 import { supportStats } from './support.js';
 import { verbReport } from './hero-verbs.js';
 import { compareDaily, dailyKey, dailyLabel } from '../public/shared/daily.js';
@@ -683,6 +683,11 @@ function netTotal(rows) {
 	return { rttMed: med.length ? med[(med.length - 1) >> 1] : null, rttMax: max.length ? Math.max(...max) : null, late, pauses, gapMax };
 }
 
+function eventOutcome(log, event, def) {
+	if (log.team[0]?.build?.smithy && event.id === 'cursed' && event.res === 1) return SMITHY_CURSED_WIN;
+	return def?.done?.[event.res];
+}
+
 // v23 results card (`over.card`): what the results screen and the shared card show, names resolved, small.
 function resultsCard(log, heroes, telemetry) {
 	const lordBy = log.finale?.by ?? {};
@@ -735,7 +740,7 @@ function resultsCard(log, heroes, telemetry) {
 		xp: log.xp ? [log.xp.hot, log.xp.cool, log.xp.left] : null,
 		events: (log.events ?? []).map((e) => {
 			const D = EVENTS[EVENT_INDEX[e.id]];
-			return [D?.name ?? e.id, e.at, D?.done?.[e.res] ?? '', (D?.done?.length ?? 0) < 2 ? null : e.res === 1];
+			return [D?.name ?? e.id, e.at, eventOutcome(log, e, D) ?? '', (D?.done?.length ?? 0) < 2 ? null : e.res === 1];
 		}),
 	};
 }
@@ -813,7 +818,7 @@ export function summarize(log) {
 				e.id === 'cursed' && e.opened !== undefined ? `открыл ${e.by} на ${mmss(e.opened)}, волна ${e.wave}` : '',
 				e.id === 'streak' ? `${e.kills}/${e.goal}` : '',
 			].filter(Boolean);
-			return `${D?.name ?? e.id} (${mmss(e.at)}) — ${D?.done[e.res] ?? e.res}${det.length ? ' (' + det.join('; ') + ')' : ''}`;
+			return `${D?.name ?? e.id} (${mmss(e.at)}) — ${eventOutcome(log, e, D) ?? e.res}${det.length ? ' (' + det.join('; ') + ')' : ''}`;
 		}).join('; '));
 	}
 	const F = log.finale;

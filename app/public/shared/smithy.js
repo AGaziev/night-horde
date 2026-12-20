@@ -22,6 +22,7 @@ export const SMITHY_GEAR = {
 	},
 	strike: { at: 310, name: 'Точило', role: 'Удар', icon: 'crit', cd: 0.88, crit: 0.12, desc: 'Перезарядка на 12% короче, +12% к шансу крита' },
 };
+export const SMITHY_CURSED_WIN = 'Волна пережита — оружие выстоявших стало сильнее';
 export const SMITHY_SMITH_DESC = 'Удары по врагам рядом и полученный урон раскаляют горн. Полный жар даёт удар наковальни с оглушением и усиливает следующий оборот молотов.';
 
 export function createSmithy() {
