@@ -82,6 +82,22 @@ for (const [hero, [kind]] of Object.entries(signatures)) {
 	}
 	assert.equal(unique.size,6,hero + ' distinct previews');
 }
+{
+	const {events,origin}=previewAttack('smith',{rift:1,back:1});
+	assert.deepEqual(events.map(x=>x.ev[2]),['hammer','trail','aftershock','collapse']);
+	const [hit,trail,echo,wave]=events;
+	assert.equal(echo.at,.23);
+	assert.deepEqual(wave.ev.slice(3,7),[...hit.ev.slice(5,7),origin.x,origin.y]);
+	const queue=events.map(({ev,at})=>({ev,start:at}));
+	const reverse=trail.ev.slice();
+	reverse.splice(3,4,...wave.ev.slice(3,7));
+	queue.push({ev:reverse,start:0},{ev:[...reverse.slice(0,1),2,...reverse.slice(2)],start:0});
+	const frame=visibleAttacks(queue,.29,0);
+	assert.equal(frame.filter(x=>x.ev[2]==='trail').length,2,'merge exact repeats only within a player');
+	assert(frame.some(x=>x.ev===wave.ev),'return follows impact');
+	assert(!visibleAttacks(queue,.5,0).some(x=>x.ev===wave.ev));
+	assert(previewAttack('smith',{jump:1,back:1}).events.some(x=>x.ev[2]==='return'));
+}
 const layered = previewAttack('herald',{phalanx:1,back:1,fork:1,echo:1});
 assert.equal(layered.events.filter(x=>x.ev[2]==='beam').length,8);
 assert.equal(layered.events.filter(x=>x.ev[2]==='return').reduce((n,x)=>n+x.copies,0),16);
@@ -204,6 +220,26 @@ try {
 	});
 	assert.deepEqual(sigils,[1536,64,19,9,true]);
 	console.log('Unique forms, elements, mastery and gold accents across weapon families OK');
+	const smith=await page.evaluate(async () => {
+		const {drawAttack}=await import('/js/living-art.js');
+		const img=new Image();
+		img.src='/sprites/living-smith.png';
+		await img.decode();
+		const canvas=document.createElement('canvas'), ctx=canvas.getContext('2d');
+		canvas.width=360;canvas.height=360;
+		const blank=canvas.toDataURL();
+		return ['hammer','aftershock','trail','collapse','return'].map(kind=>{
+			const seen=new Set([blank]);
+			for(const t of [.22,.49,.79]) {
+				ctx.clearRect(0,0,360,360);
+				drawAttack(ctx,kind==='return'?'ranger':'smith',
+					['living',1,kind,270,180,180,180,kind==='trail'?11:80,220,1,0,64],t);
+				seen.add(canvas.toDataURL());
+			}
+			return seen.size;
+		});
+	});
+	assert.deepEqual(smith,[4,4,4,4,4],'readable motion across the slam, ground and return');
 	// School feedback stays animated even if the hero stands still.
 	const effects = await page.evaluate(async () => {
 		const { drawAttack }=await import('/js/living-art.js');

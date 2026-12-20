@@ -125,6 +125,8 @@ export function cardText(c,hero,b,n) {
 		stats[id]=(pattern.strokes.length>1?'По ':'')+power+'% базового залпа'+(delay?' · шаг '+seconds(delay/next.clock):'');
 	}
 	let action=c.desc;
+	if(id==='back' && hero==='smith') action='От места удара молот летит к вам. Бирюзовая волна бьёт всех вокруг вас.';
+	if((id==='rift' || id==='trail') && hero==='smith') action='На пути молота земля трескается. Раскалённые трещины ранят врагов.';
 	if(id==='crescent' && ['hammer','thunder','flask'].includes(g.kind)) action='Каждая дуга расширяет удар вбок. Центр остаётся на цели.';
 	if(id==='barb' && b.back) action='Бьёт по месту перед возвратом. Рывок сразу отзывает оружие.';
 	if(id==='fork' && b.vise) action='Тиски направят два новых удара в ближайшую цель в секторе.';

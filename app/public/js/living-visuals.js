@@ -7,11 +7,16 @@ const accents = new Set(['ember','ice','toxin','blast','cross','shard','storm','
 const overhead = new Set(['ember','ice','toxin','contact','shard','storm','thunder','knife','spark','return','orbit','flask','line','thrust','arc','hammer']);
 const fromHand = new Set(['beam','line','thrust','arc','flask']);
 
+// The server resolves a slam and its recall together. Show the head landing
+// before the return, preserving the server timestamp for combat and replays.
+export const collapseLife = .34;
+
 export function visibleAttacks(queue,tm,me,game) {
 	let kept=0;
 	for(const item of queue) {
 		const {ev,start}=item;
-		const p=(tm*1000-start*1000)/ev[8];
+		const life=ev[2]==='collapse'?collapseLife*1000:ev[8];
+		const p=(tm*1000-start*1000)/life;
 		if(p>=1-1e-8 || tm>=item.until) continue;
 		item.p=p;
 		queue[kept++]=item;
@@ -31,7 +36,12 @@ export function visibleAttacks(queue,tm,me,game) {
 		const cell=kind==='pool'?44:layer===2?12:26;
 		// Consecutive knives share a path, but must remain visible as a burst.
 		const phase=kind==='knife' || kind==='orbit' || kind==='spark' ? item.start : 0;
-		const key=type+':'+phase+','+Math.round(u/cell)+','+Math.round(v/cell)+','+Math.round(x/cell)+','+Math.round(y/cell);
+		// The return may trace exactly the same fissure in reverse. Keep its
+		// most recent lifetime. Parallel lanes and allies stay independent.
+		const trail=kind==='trail';
+		const key=trail
+			? [kind,owner,ev[7],...(x<u || x===u&&y<v?[x,y,u,v]:[u,v,x,y])].join(',')
+			: type+':'+phase+','+Math.round(u/cell)+','+Math.round(v/cell)+','+Math.round(x/cell)+','+Math.round(y/cell);
 		if(seen.has(key)) continue;
 		seen.add(key);
 		totals.set(type,count+1);

@@ -1,3 +1,4 @@
+import { collapseLife } from './living-visuals.js';
 import { castArt, paintFlags } from '../shared/living-enchants.js';
 import { patterns, FIXED_ORIGIN } from '../shared/living-patterns.js';
 import { geometry, fanAngle, bounce } from '../shared/living-geometry.js';
@@ -6,7 +7,7 @@ import { geometry, fanAngle, bounce } from '../shared/living-geometry.js';
 // orbits and holds, separating successive contacts so the path reads at 158×41.
 export function previewAttack(hero, build) {
 	const g = geometry(hero, build);
-	const origin = {x:build.rear || build.windmill ? 72 : 26,y:27};
+	const origin = {x:build.rear || build.windmill || (hero==='smith' && build.back) ? 72 : 26,y:27};
 	const targets = [{x:111,y:27}, {x:146,y:16}, {x:178,y:34}];
 	const events = [];
 	const style = castArt(build);
@@ -46,7 +47,10 @@ export function previewAttack(hero, build) {
 			let t = at + g.hold + i*.1;
 			for (let j=points.length-1;j>0;j--) {
 				const to = j===1 && !counter ? anchor : points[j-1];
-				t = leg('return',points[j],to,t,.22,copies*(1+(build.fork || 0)));
+				const mult=copies*(1+(build.fork || 0));
+				if(j===1 && hero==='smith') {
+					add('collapse',points[j],to,t,collapseLife,16,mult);
+				} else t = leg('return',points[j],to,t,.22,mult);
 			}
 		}
 		if (build.counter && !counter && !group.pattern) {
@@ -106,9 +110,9 @@ export function previewAttack(hero, build) {
 			at=leg(kind,a,end,at,.33/g.clock,copies,flags);
 			add('impact',end,end,at,.22,14);
 		} else if(kind==='hammer') {
-			add('hammer',a,end,at,.21,16,copies,flags);
-			at+=.23/g.clock;
-			add('aftershock',end,end,at,.2,16);
+			add('hammer',a,end,at,.26,16,copies,flags);
+			if(trail) add('trail',a,end,at,.48 + .3*trail,5);
+			add('aftershock',end,end,at+.23/g.clock,.18,16);
 		} else at = leg(kind,a,end,at,.26,copies,flags);
 		points.push(end);
 		if (build.shards || (build.glass && !glass)) {

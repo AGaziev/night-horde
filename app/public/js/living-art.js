@@ -1,4 +1,6 @@
+import { motifIndex } from '../shared/living-enchants.js';
 import { FIXED_ORIGIN } from '../shared/living-patterns.js';
+import { hammer, aftershock, fissure, recall } from './living-smith.js';
 import { attackColors, adorn, inlay } from './living-enchants.js';
 import { nativeArt, palette, weapon } from './living-cels.js';
 export { nativeArt };
@@ -255,8 +257,11 @@ export function drawAttack(c,hero,ev,p,mini=false) {
 			pool(c,x,y,r,p);
 			break;
 		case 'trail':
+			if(hero==='smith') fissure(c,x,y,u,v,r,p);
+			else thread(c,x,y,u,v,r,p,light,deep,false,flags,s);
+			break;
 		case 'thread':
-			thread(c,x,y,u,v,r,p,light,deep,kind==='thread',flags,s);
+			thread(c,x,y,u,v,r,p,light,deep,true,flags,s);
 			break;
 		case 'arc':
 			slash(c,x,y,a,len,p,light,deep,flags,s);
@@ -265,14 +270,14 @@ export function drawAttack(c,hero,ev,p,mini=false) {
 			slash(c,x,y,a,r,p,light,deep,flags,s);
 			break;
 		case 'hammer': {
-			const t=Math.min(1,p*5);
-			const y0=v-(1-t)*36*s-10*s;
-			const angle=(dx<0?-1:1)*(.82*t-.66);
-			if(t===1) burst(c,u,v,r,(p-.2)*1.25,light,deep);
-			adorn(c,flags,u,y0,Math.PI/2,69*s,frame);
-			weapon(c,id,u,y0,66*s,angle,frame);
+			// Secondary pattern heads leave the full footprint but keep the main swing visible.
+			const size=flags & FIXED_ORIGIN ? s*.72:s;
+			hammer(c,x,y,u,v,r,p,size,(hx,hy,angle)=>adorn(c,flags,hx,hy,angle,69*size,frame));
 			break;
 		}
+		case 'aftershock':
+			aftershock(c,u,v,r,p);
+			break;
 		case 'beam':
 			ray(c,x,y,a,len,r,p,light,deep,flags,s);
 			break;
@@ -318,13 +323,12 @@ export function drawAttack(c,hero,ev,p,mini=false) {
 			weapon(c,id,x,y-9*s,29*s,Math.PI*.6,frame*4);
 			break;
 		case 'wave':
-		case 'collapse': {
-			const back=kind==='collapse', rad=back?len*(1-p):len*p;
-			ring(c,back?u:x,back?v:y,rad,deep,8*s,.5);
-			ring(c,back?u:x,back?v:y,rad,light,2*s);
-			if(back) projectile(c,id,ax,ay,a,s,frame,flags);
+			ring(c,x,y,len*p,deep,8*s,.5);
+			ring(c,x,y,len*p,light,2*s);
 			break;
-		}
+		case 'collapse':
+			recall(c,x,y,u,v,p,s,r);
+			break;
 		case 'orbit': {
 			const phase=a+TAU*p;
 			c.beginPath();
@@ -387,7 +391,6 @@ export function drawAttack(c,hero,ev,p,mini=false) {
 			break;
 		case 'blast':
 		case 'cross':
-		case 'aftershock':
 		case 'impact':
 			adorn(c,flags,u,v,a,Math.min(r,65*s),frame,true);
 			burst(c,u,v,r,p,light,deep);
@@ -405,7 +408,7 @@ export function drawAttack(c,hero,ev,p,mini=false) {
 			const shard=kind==='shard', back=kind==='return';
 			const t=shard ? .68:back ? .9:1;
 			const k=flags&8?Math.min(1,age*16):1;
-			if(back) ring(c,ax,ay,12*s,light,1.3,.86);
+			if(back && ((flags>>5)&31)===motifIndex.back) recall(c,x,y,u,v,p,s);
 			if(flags&2 && p>.68) c.globalAlpha*=1-.56*(p-.68)/.32;
 			projectile(c,id,ax,ay,a,s*t*(.75+.25*k),frame,flags,k*t);
 			break;
