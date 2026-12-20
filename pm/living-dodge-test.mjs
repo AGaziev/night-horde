@@ -63,4 +63,14 @@ for (const state of ['classic','down','trap','offline','pause']) {
 	assert.equal(act(),null);
 	assert(!h.dash);
 }
+{
+	const {r,h,act}=setup();
+	// A hero entering the full island would extinguish it for everyone.
+	for (const pid of [2,3]) r.heroes.set(pid,{pid,x:180,y:0,st:0});
+	r.startFinale([...r.heroes.values()]);
+	r.fin.tele=[{at:0,life:.45,ev:['light',180,0,75,.45,2]},{at:0,life:.45,ev:['light',0,180,75,.45,2]}];
+	r.fin.hits.push({test:p=>Math.hypot(p.x-180,p.y)>75 && Math.hypot(p.x,p.y-180)>75,t:.45,kind:'midnight'});
+	assert.equal(act(),'lord');
+	assert(h.dash.y>.99,'prefer a free island over a full one straight ahead');
+}
 console.log('PASS real dash, clock, crowd, missile, blast, Lord, no safe exit and control restrictions');

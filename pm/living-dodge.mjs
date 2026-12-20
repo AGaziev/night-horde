@@ -16,6 +16,21 @@ function nearShot(h, p, shot) {
 		segmentDistance2(p.x,p.y,x,y,shot.x+shot.vx*q,shot.y+shot.vy*q)<rr;
 }
 
+// Count the landing hero once. A standing hero already contributes to the
+// server's occupancy check, while a future position does not.
+function islandFull(room,h,p) {
+	for (const {at,life,ev} of room.fin.tele) {
+		const [kind,x,y,r,,cap]=ev;
+		if (kind!=='light' || at+life<=room.time || (p.x-x)**2+(p.y-y)**2>r*r) continue;
+		let others=0;
+		for (const o of room.heroes.values()) {
+			if (o!==h && !o.st && !o.offline && (o.x-x)**2+(o.y-y)**2<=r*r) others++;
+		}
+		return others>=cap;
+	}
+	return false;
+}
+
 export function tryLivingDash(room,h,walk,human) {
 	if (!room.isLiving || h.st || h.dash || h.trap || h.offline || room.frozen || room.paused ||
 		room.time < (h.dashReadyAt ?? 0)) return null;
@@ -26,7 +41,9 @@ export function tryLivingDash(room,h,walk,human) {
 	// Pairs and marks involve other players and are not static geometry.
 	const hits = f?.hits.filter(p=>!p.pair && !p.marked && p.t>now && p.t<=now+.48) ?? [];
 	const blasts = room.blasts.filter(b=>b.pdmg>0 && b.kind!==0 && b.t>now && b.t<=now+.48);
+	const midnight=room.heroes.size>FINALE.atk.midnight.cap && hits.some(p=>p.kind==='midnight');
 	const danger = p => {
+		if (midnight && islandFull(room,h,p)) return 'lord';
 		if (hits.some(hit=>hit.test(p)) || f?.pools.some(z=>z.until>now && dist2(p,z)<(FINALE.atk.pincer.r+PLAYER_RADIUS)**2)) return 'lord';
 		if (blasts.some(b=>dist2(p,b)<(b.r+PLAYER_RADIUS)**2)) return 'blast';
 		if (shots.some(s=>nearShot(h,p,s))) return 'shot';
