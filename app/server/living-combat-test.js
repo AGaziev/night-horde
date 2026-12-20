@@ -529,6 +529,19 @@ import { bindZones } from './living-effects-zones.js';
 	root.trace({ ...second, lineId: 0, crossed: null }, { x: 0, y: 0 }, { x: 120, y: 0 });
 	assert.equal(room.hits.length, 1, 'expired traces cannot intersect');
 }
+{
+	// Cross cells on both sides of zero. Short, disjoint lines sharing
+	// those cells must not mask or duplicate the real intersections.
+	const { room, root, path } = direct({ cross: 1 }, [[0, 0]]);
+	bindZones(root);
+	path.group = { size: 2 };
+	const trace = (a, b) => root.trace({ ...path }, a, b);
+	for (let i = 1; i <= 40; ++i) trace({ x: i, y: 51 }, { x: i, y: 60 });
+	trace({ x: -216, y: -216 }, { x: 216, y: 216 });
+	trace({ x: 216, y: -216 }, { x: -216, y: 216 });
+	trace({ x: 0, y: -216 }, { x: 0, y: 216 });
+	assert.equal(room.hits.length, 3, 'one hit per pair of long paths in overlapping grid cells');
+}
 
 {
 	const { room, h, run } = battle('ranger', { counter: 1, ambush: 1, echo: 1 });

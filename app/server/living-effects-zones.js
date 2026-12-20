@@ -237,7 +237,7 @@ function indexSegment(path, a, b, life, anchor = null) {
 	const { root } = path, { room, h } = root, { cross } = root.b;
 	const lines = h.liveLines ??= new Map();
 	path.lineId ||= h.liveLineId = (h.liveLineId || 0) + 1;
-	const leg = { path, a, b, anchor, until: room.time + life,
+	const leg = { visit: 0, path, a, b, anchor, until: room.time + life,
 		minX: Math.min(a.x, b.x), maxX: Math.max(a.x, b.x), minY: Math.min(a.y, b.y), maxY: Math.max(a.y, b.y) };
 	const x0 = Math.floor(leg.minX / 72), x1 = Math.floor(leg.maxX / 72);
 	const y0 = Math.floor(leg.minY / 72), y1 = Math.floor(leg.maxY / 72);
@@ -250,9 +250,11 @@ function indexSegment(path, a, b, life, anchor = null) {
 		let bin = lines.get(key);
 		if (!bin) lines.set(key, bin = []);
 		if (cross) for (const prev of bin) {
+			// Most orbit segments share a bin without touching. Reject them
+			// before inspecting their lifetime or writing a visit marker.
+			if (prev.maxX < leg.minX || prev.minX > leg.maxX || prev.maxY < leg.minY || prev.minY > leg.maxY) continue;
 			if (prev.visit === visit || !visibleLeg(room, prev)) continue;
 			prev.visit = visit;
-			if (prev.maxX < leg.minX || prev.minX > leg.maxX || prev.maxY < leg.minY || prev.minY > leg.maxY) continue;
 			if (prev.path === path || seen.has(prev.path.lineId)) continue;
 			if (prev.path.root === root && a.x === prev.a.x && a.y === prev.a.y) continue;
 			const p = crossing(a, b, prev.a, prev.b);
