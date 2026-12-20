@@ -153,3 +153,28 @@ console.log('PASS 704 cards, reconnect and every next copy remains available');
 	assert.equal(b.guard, 7);
 	assert.equal(a.support.healing, 1);
 }
+
+import { logText } from './runlog.js';
+{
+	const r = new Room('TEXT', () => {});
+	r.setRuleset('living');
+	r.addPlayer(1, 'Hero', 'ranger');
+	assert.ok(r.start());
+	r.livingAward(r.heroes.get(1), 'power', 'level', 2);
+	r.finish(true);
+	const classic = new Room('CLASSIC', () => {});
+	classic.addPlayer(1, 'Hero', 'ranger');
+	classic.setMode('lunch');
+	assert.ok(classic.start());
+	classic.finish(true);
+	const normal = logText(classic.lastLog);
+	assert.match(normal, /режим «Обед»/);
+	assert.match(normal, /слоты 6 \+ 4/);
+	assert.match(r.lastLog.summary[0], /Орда 2\.0/);
+	for (const log of [r.lastLog, { ...r.lastLog, summary: classic.lastLog.summary }]) {
+		const text = logText(log);
+		assert.match(text.split('\n')[0], /Орда 2\.0.*10:00/);
+		assert.match(text, /Сила ×2/);
+		assert.doesNotMatch(text, /режим «Обед»|слоты 6 \+ 4|разгоны: предложено|Эволюций и связок/);
+	}
+}

@@ -1,3 +1,4 @@
+import { CARDS } from '../public/shared/living.js';
 import { supportStats } from './support.js';
 import { verbReport } from './hero-verbs.js';
 import { compareDaily, dailyKey, dailyLabel } from '../public/shared/daily.js';
@@ -738,7 +739,7 @@ function resultsCard(log, heroes, telemetry) {
 
 // Short human summary in Russian on top of the log.
 export function summarize(log) {
-	const out = [];
+	const out = [], living = log.ruleset === 'living';
 	const outcome = log.grade === 2 ? `победа, Владыка повержен на ${mmss(log.time)}` : log.win ? `победа на ${mmss(log.time)}` : `группа пала на ${mmss(log.time)}`;
 	const len = log.runLength ?? modeOf(log.mode).seconds;
 	if (log.ruleset === 'horde') {
@@ -752,7 +753,7 @@ export function summarize(log) {
 			}
 			out.push(`Сборка полководца: ${build.join(', ')}. Выборов сделано: ${log.director.picks?.length ?? 0}; накоплено: ${log.director.choicesPending ?? 0}.`);
 		}
-	} else out.push(`Ночная орда ${log.v} · лог #${log.id} · режим «${modeOf(log.mode).name}» (${mmss(len)}) · игроков: ${log.players} · ${outcome} · убито ${log.kills}`);
+	} else out.push(`Ночная орда ${log.v} · лог #${log.id} · режим «${living ? 'Орда 2.0' : modeOf(log.mode).name}» (${mmss(len)}) · игроков: ${log.players} · ${outcome} · убито ${log.kills}`);
 	if (log.daily) out.push(`${dailyLabel(log.daily)} · ${log.daily.description} Обычный прогресс не начисляется.`);
 	const all = {};
 	let tot = 0;
@@ -760,7 +761,7 @@ export function summarize(log) {
 	const top = Object.entries(all).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id, v]) => `${srcName(id)} ${Math.round((v / (tot || 1)) * 100)}%`);
 	if (top.length) out.push(`Топ-3 оружия по доле урона: ${top.join(', ')}`);
 	const builds = log.team.map((p) => (p.evos?.length ?? 0) + (p.duos?.length ?? 0));
-	if (builds.length) out.push(`Эволюций и связок за забег: ${builds.join(', ')} (в среднем ${r1(builds.reduce((a, b) => a + b, 0) / builds.length)})`);
+	if (!living && builds.length) out.push(`Эволюций и связок за забег: ${builds.join(', ')} (в среднем ${r1(builds.reduce((a, b) => a + b, 0) / builds.length)})`);
 	const rx = Object.entries(log.reactions ?? {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
 	if (rx.length) out.push('Реакции: ' + rx.map(([k, n]) => `${REACTIONS[k]?.name ?? k} ×${n}`).join(', '));
 	const hard = [], easy = [];
@@ -856,7 +857,7 @@ export function summarize(log) {
 		const fav = p.dmgBy.slice(0, 2).map((d) => `${d.name} ${Math.round(d.pct)}%`).join(', ');
 		const hit = Object.keys(p.taken)[0];
 		out.push(`${p.name} — ${p.heroName}, ур. ${p.level}, урон ${p.dmg}${fav ? ` (${fav})` : ''}, падений ${p.downs.length}, мин. здоровье ${p.minHp}/${p.maxHp}${hit ? `, больше всего бьёт: ${enemyName(hit)}` : ''}`);
-		out.push(...playerLines(p));
+		out.push(...playerLines(p, living));
 	}
 	return out;
 }
@@ -936,7 +937,7 @@ function longestRun(ms) {
 }
 
 // Why the player fell and what the build did: downs with the last 10 s, dps per weapon by minute, hp curve, declined weapons.
-function playerLines(p) {
+function playerLines(p, living) {
 	const out = [];
 	const pre = `  ${p.name}:`;
 	for (const d of p.deaths ?? []) {
@@ -958,7 +959,11 @@ function playerLines(p) {
 	}
 	if (p.hpByMin?.length) out.push(`${pre} здоровье по минутам (мин. за минуту): ${p.hpByMin.map((x) => x[1]).join(' ')} из ${p.maxHp}`);
 	const ovrName = (s) => { const [id, v] = s.split('~'); return v ? `${WEAPONS[id]?.name ?? id} — «${OVERCLOCKS[id]?.[v - 1]?.name ?? v}»` : PASSIVE_OR_WEAPON(id); };
-	if (p.ovr) {
+	if (living) {
+		const weapon = HEROES[p.hero]?.weapon;
+		const cards = Object.entries(p.living ?? {}).map(([id, n]) => `${CARDS[id]?.name ?? id} ×${n}`);
+		out.push([`${pre} ${WEAPONS[weapon]?.name ?? weapon ?? p.heroName}`, ...cards].join(' · '));
+	} else if (p.ovr) {
 		out.push(`${pre} разгоны: предложено ${p.ovr.seen}, взято ${p.ovr.took.length}${p.ovr.took.length ? ` (${p.ovr.took.map(([t, s]) => `${ovrName(s)} на ${mmss(t)}`).join(', ')})` : ''}; изгнано ${p.bans.length}${p.bans.length ? ` (${p.bans.map(([t, s]) => `${ovrName(s)} на ${mmss(t)}`).join(', ')})` : ''}`);
 		out.push(`${pre} слоты 6 + 4 заполнены: ${p.slotsFullAt === null ? 'нет' : mmss(p.slotsFullAt)}; угли в последней трети забега: ${p.late.emberShare === null ? 'выборов не было' : `${p.late.embers} из ${p.late.picks} выборов (${p.late.emberShare}%)`}`);
 	}
@@ -971,7 +976,15 @@ function playerLines(p) {
 	return out;
 }
 
-export const logText = (log) => `${log.summary.join('\n')}\n\n${JSON.stringify(log)}`;
+export function logText(log) {
+	// Older living records persisted the lunch summary. Update the downloaded
+	// copy (including its JSON trailer) without mutating the archive.
+	if (log.ruleset === 'living' && !log.summary[0]?.includes('Орда 2.0')) {
+		log = { ...log, minutes: (log.minutes ?? []).map(m => ({ ...m })) };
+		log.summary = summarize(log);
+	}
+	return `${log.summary.join('\n')}\n\n${JSON.stringify(log)}`;
+}
 
 // Keep only recent full logs in memory. Participant IDs are archive metadata, separate from the public log.
 export class RunStore {
