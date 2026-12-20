@@ -655,6 +655,7 @@ export class Room {
 		const h = this.heroes.get(pid);
 		if (!h || this.state !== 'play' || h.offline === off) return;
 		h.offline = off;
+		if (this.isLiving) h.liveAim = null;
 		if (off && this.fin?.hold?.pid === pid) this.fin.hold = null;
 		this.runLog?.offline(this, h, off);
 		const online = [...this.heroes.values()].some((o) => !o.offline);
@@ -667,6 +668,7 @@ export class Room {
 		h.taken += Math.max(0, h.hp); // #138: an instant down takes the rest of the health
 		h.hp = 0;
 		h.st = 1;
+		if (this.isLiving) h.liveAim = null;
 		h.rev = 0;
 		h.downT = this.time;
 		h.downCause = null;
@@ -1211,6 +1213,7 @@ export class Room {
 		const frozen = this.state === 'play' && (this.paused || offer || away);
 		if (frozen === this.frozen) return;
 		this.frozen = frozen;
+		if (frozen && this.isLiving) for (const h of this.heroes.values()) h.liveAim = null;
 		// The last tick's state goes out first so the client freezes on it.
 		if (frozen && this.tickNo % SNAPSHOT_EVERY !== 0) this.snapshot();
 		this.broadcast({ t: 'pause', on: frozen, menu: this.paused });
@@ -1234,7 +1237,16 @@ export class Room {
 		if (this.state !== 'play' || this.frozen) return;
 		const h = this.heroes.get(pid);
 		if (!h || h.st !== 0) return;
-		if (h.dash || h.trap || (msg.epoch ?? 0) !== (h.moveEpoch ?? 0)) return; // #208: a caught hero stands
+		if (h.dash || (msg.epoch ?? 0) !== (h.moveEpoch ?? 0)) return;
+		if (this.isLiving && !h.offline) {
+			const {ax, ay} = msg;
+			const valid = Number.isInteger(ax) && Number.isInteger(ay) && Math.abs(ax) <= 1 && Math.abs(ay) <= 1;
+			const len = valid ? Math.hypot(ax,ay) : 0;
+			h.liveAim = len ? {x:ax/len, y:ay/len} : null;
+			h.liveAimUntil = this.time + .4;
+			if (h.trap && Number.isSafeInteger(msg.seq) && msg.seq > 0) h.posAck = msg.seq;
+		}
+		if (h.trap) return; // #208: caught heroes can aim, never move
 		const x = num(msg.x), y = num(msg.y);
 		if (x !== null && y !== null) {
 			const pos = this.isHorde ? clampHordePosition(x, y, PLAYER_RADIUS) : { x: clamp(x, -WORLD_LIMIT, WORLD_LIMIT), y: clamp(y, -WORLD_LIMIT, WORLD_LIMIT) };
@@ -5542,6 +5554,7 @@ export class Room {
 			if (h.st !== 0) continue;
 			this.breakAround(h.x, h.y, PLAYER_RADIUS, h);
 			if (this.isLiving) {
+				if (this.time > h.liveAimUntil || h.offline) h.liveAim = null;
 				livingTick(this,h,dt);
 				this.sampleDamage(h);
 				continue;
@@ -5606,6 +5619,7 @@ export class Room {
 		if (h.hp <= 0) {
 			h.hp = 0;
 			h.st = 1;
+			if (this.isLiving) h.liveAim = null;
 			h.rev = 0;
 			h.downT = this.time;
 			this.countDown(h, from);
