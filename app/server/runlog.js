@@ -781,7 +781,8 @@ export function summarize(log) {
 	}
 	if (log.rarity) {
 		const line = (arr) => RARITIES.map((R, i) => `${R.name.toLowerCase()} ${arr[i]}`).join(', ');
-		out.push(`Редкость карточек: выпало ${line(log.rarity.seen)}; взято ${line(log.rarity.took)}.`);
+		if (living) out.push(`Выбор из троек · предложено ${line(log.rarity.seen)} · взято ${line(log.rarity.took)}`);
+		else out.push(`Редкость карточек: выпало ${line(log.rarity.seen)}; взято ${line(log.rarity.took)}.`);
 	}
 	if (log.peaks?.length) {
 		out.push('Пики: ' + log.peaks.map((p) => {
@@ -961,6 +962,11 @@ function playerLines(p, living) {
 	const ovrName = (s) => { const [id, v] = s.split('~'); return v ? `${WEAPONS[id]?.name ?? id} — «${OVERCLOCKS[id]?.[v - 1]?.name ?? v}»` : PASSIVE_OR_WEAPON(id); };
 	if (living) {
 		const weapon = HEROES[p.hero]?.weapon;
+		if (p.gold?.length) {
+			const source = { boss: 'босс', caravan: 'караван', outposts: 'аванпосты' };
+			const awards = p.gold.map(g => `${CARDS[g.id]?.name ?? g.id} (${source[g.source] ?? g.source}, ${mmss(g.at)})`);
+			out.push(`${pre} Легендарные находки ×${awards.length} · ${awards.join(' · ')}`);
+		}
 		const cards = Object.entries(p.living ?? {}).map(([id, n]) => `${CARDS[id]?.name ?? id} ×${n}`);
 		out.push([`${pre} ${WEAPONS[weapon]?.name ?? weapon ?? p.heroName}`, ...cards].join(' · '));
 	} else if (p.ovr) {
@@ -977,9 +983,8 @@ function playerLines(p, living) {
 }
 
 export function logText(log) {
-	// Older living records persisted the lunch summary. Update the downloaded
-	// copy (including its JSON trailer) without mutating the archive.
-	if (log.ruleset === 'living' && !log.summary[0]?.includes('Орда 2.0')) {
+	// Refresh old living summaries (including direct awards) only on the download copy.
+	if (log.ruleset === 'living') {
 		log = { ...log, minutes: (log.minutes ?? []).map(m => ({ ...m })) };
 		log.summary = summarize(log);
 	}

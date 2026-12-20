@@ -161,6 +161,10 @@ import { logText } from './runlog.js';
 	r.addPlayer(1, 'Hero', 'ranger');
 	assert.ok(r.start());
 	r.livingAward(r.heroes.get(1), 'power', 'level', 2);
+	r.time = 514;
+	r.livingAward(r.heroes.get(1), 'galvanism', 'outposts');
+	r.livingAward(r.heroes.get(1), 'fuse', 'level');
+	r.livingAward(r.heroes.get(1), 'bloodshield', 'boss');
 	r.finish(true);
 	const classic = new Room('CLASSIC', () => {});
 	classic.addPlayer(1, 'Hero', 'ranger');
@@ -171,10 +175,13 @@ import { logText } from './runlog.js';
 	assert.match(normal, /режим «Обед»/);
 	assert.match(normal, /слоты 6 \+ 4/);
 	assert.match(r.lastLog.summary[0], /Орда 2\.0/);
-	for (const log of [r.lastLog, { ...r.lastLog, summary: classic.lastLog.summary }]) {
+	for (const log of [r.lastLog, { ...r.lastLog, summary: classic.lastLog.summary }, { ...r.lastLog, summary: [r.lastLog.summary[0]] }]) {
 		const text = logText(log);
 		assert.match(text.split('\n')[0], /Орда 2\.0.*10:00/);
 		assert.match(text, /Сила ×2/);
+		assert.match(text, /Легендарные находки.*Гальванизм.*аванпосты.*8:34.*Кровавый щит.*босс/);
+		assert.match(text, /Выбор из троек/);
+		assert.doesNotMatch(text.split('\n\n')[0], /Легендарные находки.*Запал/);
 		assert.doesNotMatch(text, /режим «Обед»|слоты 6 \+ 4|разгоны: предложено|Эволюций и связок/);
 	}
 }
