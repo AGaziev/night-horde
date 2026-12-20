@@ -1,0 +1,18 @@
+new.log
+PASS rejoin {"pre":{"tm":12.3,"frozen":false,"stage":1,"pair":["sickle"],"active":true,"buttons":4,"clock":"00:12"},"post":{"tm":13.4,"frozen":false,"stage":1,"pair":["sickle"],"active":true,"buttons":4,"clock":"00:13"},"end":{"tm":13.9,"frozen":false,"stage":1,"pair":["frost"],"active":false,"buttons":4,"clock":"00:13"}}
+PASS read {"pre":{"tm":17.47,"frozen":true,"stage":1,"pair":["prism"],"active":true,"buttons":4,"clock":"00:17"},"post":{"tm":17.47,"frozen":true,"stage":1,"pair":["prism"],"active":true,"buttons":4,"clock":"00:17"},"end":{"tm":17.9,"frozen":false,"stage":1,"pair":["frost"],"active":false,"buttons":4,"clock":"00:17"}}
+
+sse3.log
+PASS SSE + HTTP POST, duo, simulated 503 and retry, keyboard while moving, second choice after reload, stale response rejected, no second grant
+
+bossgreen.log
+20 [[[10,44,318,314],[10,44,318,314]],[[1270,21,1271,22],[1270,21,1798,39]],null]
+85 [[[10,44,318,328],[10,44,318,328]],[[1270,21,1271,22],[1270,21,1826,39]],null]
+145 [[[10,44,318,319],[10,44,318,319]],[[1270,21,1271,22],[1270,21,1732,39]],[[400,92,880,123],[400,92,880,123]]]
+275 [[[10,44,318,319],[10,44,318,319]],[[1270,21,1271,22],[1270,21,1728,39]],[[400,119,880,150],[400,119,880,150]]]
+405 [[[10,44,318,284],[10,44,318,284]],[[1270,21,1271,22],[1270,21,1773,39]],[[400,101,880,132],[400,101,880,132]]]
+PASS
+
+PASS main 3 UI, API, save/reload; next run smithy? true
+PASS rollback 3 UI, API, save/reload; next run smithy? false
+PASS return 3 UI, API, save/reload; next run smithy? true

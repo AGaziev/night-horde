@@ -1,0 +1,897 @@
+{
+  "classic": {
+    "1-human-lunch": {
+      "n": 60,
+      "toLord": 31,
+      "win": 9,
+      "loss": 22,
+      "one": 11,
+      "ph": [
+        0,
+        5,
+        17
+      ],
+      "causes": {
+        "pincer": 3,
+        "flood": 5,
+        "dark": 2,
+        "ebb": 4,
+        "trap": 1,
+        "night": 6,
+        "slap": 1
+      },
+      "most": [
+        [
+          "night",
+          6
+        ],
+        [
+          "flood",
+          5
+        ],
+        [
+          "ebb",
+          4
+        ]
+      ],
+      "absorbed": 1,
+      "duration": 44.3,
+      "dawn": 0
+    },
+    "1-human-night": {
+      "n": 60,
+      "toLord": 38,
+      "win": 14,
+      "loss": 24,
+      "one": 7,
+      "ph": [
+        1,
+        11,
+        12
+      ],
+      "causes": {
+        "flood": 7,
+        "dark": 1,
+        "night": 5,
+        "slap": 2,
+        "ebb": 5,
+        "pincer": 3,
+        "bow": 1
+      },
+      "most": [
+        [
+          "flood",
+          7
+        ],
+        [
+          "night",
+          5
+        ],
+        [
+          "ebb",
+          5
+        ]
+      ],
+      "absorbed": 4,
+      "duration": 47.1,
+      "dawn": 0
+    },
+    "1-smart-lunch": {
+      "n": 60,
+      "toLord": 59,
+      "win": 15,
+      "loss": 44,
+      "one": 10,
+      "ph": [
+        5,
+        15,
+        24
+      ],
+      "causes": {
+        "dark": 6,
+        "flood": 2,
+        "slap": 5,
+        "shot": 5,
+        "ebb": 10,
+        "night": 10,
+        "pincer": 2,
+        "bow": 2,
+        "trap": 2
+      },
+      "most": [
+        [
+          "ebb",
+          10
+        ],
+        [
+          "night",
+          10
+        ],
+        [
+          "dark",
+          6
+        ]
+      ],
+      "absorbed": 4,
+      "duration": 37.2,
+      "dawn": 2
+    },
+    "1-smart-night": {
+      "n": 60,
+      "toLord": 59,
+      "win": 19,
+      "loss": 40,
+      "one": 9,
+      "ph": [
+        7,
+        18,
+        15
+      ],
+      "causes": {
+        "pincer": 9,
+        "bow": 5,
+        "flood": 2,
+        "night": 10,
+        "ebb": 5,
+        "slap": 4,
+        "trap": 3,
+        "dark": 2
+      },
+      "most": [
+        [
+          "night",
+          10
+        ],
+        [
+          "pincer",
+          9
+        ],
+        [
+          "bow",
+          5
+        ]
+      ],
+      "absorbed": 12,
+      "duration": 37.3,
+      "dawn": 4
+    },
+    "2-human-lunch": {
+      "n": 60,
+      "toLord": 55,
+      "win": 22,
+      "loss": 33,
+      "one": 11,
+      "ph": [
+        15,
+        33,
+        57
+      ],
+      "causes": {
+        "flood": 17,
+        "pincer": 13,
+        "trap": 3,
+        "night": 41,
+        "mark": 1,
+        "shot": 3,
+        "ebb": 7,
+        "slap": 12,
+        "guards": 2,
+        "bow": 4,
+        "dark": 2
+      },
+      "most": [
+        [
+          "night",
+          41
+        ],
+        [
+          "flood",
+          17
+        ],
+        [
+          "pincer",
+          13
+        ]
+      ],
+      "absorbed": 7,
+      "duration": 49.5,
+      "dawn": 3
+    },
+    "2-human-night": {
+      "n": 60,
+      "toLord": 44,
+      "win": 23,
+      "loss": 21,
+      "one": 7,
+      "ph": [
+        13,
+        26,
+        32
+      ],
+      "causes": {
+        "shot": 3,
+        "ebb": 6,
+        "night": 21,
+        "guards": 3,
+        "flood": 7,
+        "bow": 7,
+        "dark": 8,
+        "slap": 2,
+        "pincer": 13,
+        "contact": 1
+      },
+      "most": [
+        [
+          "night",
+          21
+        ],
+        [
+          "pincer",
+          13
+        ],
+        [
+          "dark",
+          8
+        ]
+      ],
+      "absorbed": 23,
+      "duration": 52.9,
+      "dawn": 3
+    },
+    "3-human-lunch": {
+      "n": 60,
+      "toLord": 42,
+      "win": 22,
+      "loss": 20,
+      "one": 9,
+      "ph": [
+        13,
+        41,
+        74
+      ],
+      "causes": {
+        "guards": 2,
+        "ebb": 7,
+        "night": 51,
+        "mark": 2,
+        "flood": 9,
+        "bow": 5,
+        "pincer": 17,
+        "trap": 3,
+        "dark": 12,
+        "slap": 9,
+        "dash": 3,
+        "contact": 5,
+        "shot": 3
+      },
+      "most": [
+        [
+          "night",
+          51
+        ],
+        [
+          "pincer",
+          17
+        ],
+        [
+          "dark",
+          12
+        ]
+      ],
+      "absorbed": 20,
+      "duration": 50.6,
+      "dawn": 5
+    },
+    "3-human-night": {
+      "n": 60,
+      "toLord": 35,
+      "win": 21,
+      "loss": 14,
+      "one": 6,
+      "ph": [
+        8,
+        24,
+        46
+      ],
+      "causes": {
+        "ebb": 9,
+        "pincer": 6,
+        "slap": 7,
+        "night": 27,
+        "contact": 4,
+        "dash": 1,
+        "bow": 3,
+        "dark": 5,
+        "flood": 10,
+        "trap": 1,
+        "shot": 1,
+        "guards": 2,
+        "mark": 2
+      },
+      "most": [
+        [
+          "night",
+          27
+        ],
+        [
+          "flood",
+          10
+        ],
+        [
+          "ebb",
+          9
+        ]
+      ],
+      "absorbed": 66,
+      "duration": 53.2,
+      "dawn": 0
+    },
+    "4-human-lunch": {
+      "n": 60,
+      "toLord": 34,
+      "win": 32,
+      "loss": 2,
+      "one": 1,
+      "ph": [
+        1,
+        5,
+        10
+      ],
+      "causes": {
+        "ebb": 4,
+        "flood": 2,
+        "night": 6,
+        "mark": 1,
+        "pincer": 1,
+        "dark": 1,
+        "trap": 1
+      },
+      "most": [
+        [
+          "night",
+          6
+        ],
+        [
+          "ebb",
+          4
+        ],
+        [
+          "flood",
+          2
+        ]
+      ],
+      "absorbed": 52,
+      "duration": 53,
+      "dawn": 3
+    },
+    "4-human-night": {
+      "n": 60,
+      "toLord": 30,
+      "win": 23,
+      "loss": 7,
+      "one": 3,
+      "ph": [
+        9,
+        17,
+        23
+      ],
+      "causes": {
+        "dash": 2,
+        "dark": 3,
+        "contact": 5,
+        "guards": 1,
+        "slap": 7,
+        "pincer": 4,
+        "night": 18,
+        "trap": 2,
+        "flood": 5,
+        "ebb": 2
+      },
+      "most": [
+        [
+          "night",
+          18
+        ],
+        [
+          "slap",
+          7
+        ],
+        [
+          "contact",
+          5
+        ]
+      ],
+      "absorbed": 95.5,
+      "duration": 53.9,
+      "dawn": 2
+    },
+    "total": {
+      "n": 480,
+      "toLord": 309,
+      "win": 166,
+      "loss": 143,
+      "one": 55,
+      "ph": [
+        60,
+        162,
+        271
+      ],
+      "causes": {
+        "pincer": 60,
+        "flood": 62,
+        "dark": 34,
+        "ebb": 44,
+        "trap": 11,
+        "night": 175,
+        "slap": 40,
+        "bow": 20,
+        "mark": 6,
+        "shot": 10,
+        "guards": 10,
+        "contact": 15,
+        "dash": 6
+      },
+      "most": [
+        [
+          "night",
+          175
+        ],
+        [
+          "flood",
+          62
+        ],
+        [
+          "pincer",
+          60
+        ]
+      ],
+      "absorbed": 19,
+      "duration": 51.2,
+      "dawn": 16
+    }
+  },
+  "smithy": {
+    "1-human-lunch": {
+      "n": 60,
+      "toLord": 40,
+      "win": 15,
+      "loss": 25,
+      "one": 18,
+      "ph": [
+        1,
+        1,
+        23
+      ],
+      "causes": {
+        "ebb": 9,
+        "dark": 1,
+        "flood": 5,
+        "night": 8,
+        "pincer": 1,
+        "slap": 1
+      },
+      "most": [
+        [
+          "ebb",
+          9
+        ],
+        [
+          "night",
+          8
+        ],
+        [
+          "flood",
+          5
+        ]
+      ],
+      "absorbed": 2,
+      "duration": 47,
+      "dawn": 0
+    },
+    "1-human-night": {
+      "n": 60,
+      "toLord": 52,
+      "win": 25,
+      "loss": 27,
+      "one": 27,
+      "ph": [
+        0,
+        0,
+        27
+      ],
+      "causes": {
+        "night": 13,
+        "slap": 2,
+        "pincer": 1,
+        "ebb": 6,
+        "dash": 1,
+        "flood": 3,
+        "shot": 1
+      },
+      "most": [
+        [
+          "night",
+          13
+        ],
+        [
+          "ebb",
+          6
+        ],
+        [
+          "flood",
+          3
+        ]
+      ],
+      "absorbed": 3,
+      "duration": 47.1,
+      "dawn": 0
+    },
+    "1-smart-lunch": {
+      "n": 60,
+      "toLord": 60,
+      "win": 35,
+      "loss": 25,
+      "one": 20,
+      "ph": [
+        0,
+        0,
+        25
+      ],
+      "causes": {
+        "ebb": 3,
+        "night": 11,
+        "flood": 9,
+        "slap": 2
+      },
+      "most": [
+        [
+          "night",
+          11
+        ],
+        [
+          "flood",
+          9
+        ],
+        [
+          "ebb",
+          3
+        ]
+      ],
+      "absorbed": 4.5,
+      "duration": 47.1,
+      "dawn": 7
+    },
+    "1-smart-night": {
+      "n": 60,
+      "toLord": 60,
+      "win": 38,
+      "loss": 22,
+      "one": 15,
+      "ph": [
+        0,
+        1,
+        21
+      ],
+      "causes": {
+        "night": 9,
+        "flood": 7,
+        "slap": 4,
+        "ebb": 2
+      },
+      "most": [
+        [
+          "night",
+          9
+        ],
+        [
+          "flood",
+          7
+        ],
+        [
+          "slap",
+          4
+        ]
+      ],
+      "absorbed": 5,
+      "duration": 47.2,
+      "dawn": 4
+    },
+    "2-human-lunch": {
+      "n": 60,
+      "toLord": 60,
+      "win": 23,
+      "loss": 37,
+      "one": 32,
+      "ph": [
+        3,
+        9,
+        100
+      ],
+      "causes": {
+        "flood": 11,
+        "night": 60,
+        "ebb": 19,
+        "mark": 3,
+        "bow": 2,
+        "trap": 4,
+        "shot": 2,
+        "slap": 4,
+        "pincer": 6,
+        "dark": 1
+      },
+      "most": [
+        [
+          "night",
+          60
+        ],
+        [
+          "ebb",
+          19
+        ],
+        [
+          "flood",
+          11
+        ]
+      ],
+      "absorbed": 2,
+      "duration": 51,
+      "dawn": 0
+    },
+    "2-human-night": {
+      "n": 60,
+      "toLord": 60,
+      "win": 17,
+      "loss": 43,
+      "one": 28,
+      "ph": [
+        5,
+        19,
+        102
+      ],
+      "causes": {
+        "ebb": 18,
+        "slap": 12,
+        "night": 65,
+        "shot": 1,
+        "pincer": 8,
+        "flood": 15,
+        "mark": 4,
+        "bow": 2,
+        "chain": 1
+      },
+      "most": [
+        [
+          "night",
+          65
+        ],
+        [
+          "ebb",
+          18
+        ],
+        [
+          "flood",
+          15
+        ]
+      ],
+      "absorbed": 13,
+      "duration": 49.7,
+      "dawn": 0
+    },
+    "3-human-lunch": {
+      "n": 60,
+      "toLord": 50,
+      "win": 24,
+      "loss": 26,
+      "one": 20,
+      "ph": [
+        10,
+        31,
+        121
+      ],
+      "causes": {
+        "ebb": 32,
+        "flood": 17,
+        "trap": 3,
+        "pincer": 19,
+        "night": 68,
+        "dark": 2,
+        "mark": 7,
+        "guards": 4,
+        "shot": 2,
+        "slap": 4,
+        "bow": 4
+      },
+      "most": [
+        [
+          "night",
+          68
+        ],
+        [
+          "ebb",
+          32
+        ],
+        [
+          "pincer",
+          19
+        ]
+      ],
+      "absorbed": 14,
+      "duration": 50.9,
+      "dawn": 0
+    },
+    "3-human-night": {
+      "n": 60,
+      "toLord": 50,
+      "win": 19,
+      "loss": 31,
+      "one": 24,
+      "ph": [
+        25,
+        43,
+        145
+      ],
+      "causes": {
+        "flood": 17,
+        "night": 64,
+        "shot": 3,
+        "ebb": 46,
+        "trap": 7,
+        "slap": 13,
+        "mark": 18,
+        "bow": 8,
+        "contact": 5,
+        "guards": 1,
+        "pincer": 27,
+        "dark": 4
+      },
+      "most": [
+        [
+          "night",
+          64
+        ],
+        [
+          "ebb",
+          46
+        ],
+        [
+          "pincer",
+          27
+        ]
+      ],
+      "absorbed": 36,
+      "duration": 52.9,
+      "dawn": 0
+    },
+    "4-human-lunch": {
+      "n": 60,
+      "toLord": 41,
+      "win": 21,
+      "loss": 20,
+      "one": 19,
+      "ph": [
+        15,
+        22,
+        146
+      ],
+      "causes": {
+        "guards": 3,
+        "flood": 16,
+        "bow": 8,
+        "night": 82,
+        "ebb": 42,
+        "slap": 5,
+        "trap": 3,
+        "shot": 5,
+        "pincer": 7,
+        "mark": 9,
+        "dark": 2,
+        "contact": 1
+      },
+      "most": [
+        [
+          "night",
+          82
+        ],
+        [
+          "ebb",
+          42
+        ],
+        [
+          "flood",
+          16
+        ]
+      ],
+      "absorbed": 11,
+      "duration": 52.8,
+      "dawn": 0
+    },
+    "4-human-night": {
+      "n": 60,
+      "toLord": 50,
+      "win": 25,
+      "loss": 25,
+      "one": 23,
+      "ph": [
+        17,
+        46,
+        169
+      ],
+      "causes": {
+        "guards": 2,
+        "ebb": 39,
+        "flood": 25,
+        "bow": 8,
+        "pincer": 22,
+        "night": 98,
+        "mark": 11,
+        "dark": 4,
+        "trap": 8,
+        "shot": 2,
+        "slap": 11,
+        "contact": 2
+      },
+      "most": [
+        [
+          "night",
+          98
+        ],
+        [
+          "ebb",
+          39
+        ],
+        [
+          "flood",
+          25
+        ]
+      ],
+      "absorbed": 38,
+      "duration": 53.4,
+      "dawn": 0
+    },
+    "total": {
+      "n": 480,
+      "toLord": 403,
+      "win": 169,
+      "loss": 234,
+      "one": 191,
+      "ph": [
+        76,
+        171,
+        833
+      ],
+      "causes": {
+        "ebb": 211,
+        "dark": 14,
+        "flood": 109,
+        "night": 458,
+        "pincer": 91,
+        "slap": 52,
+        "dash": 1,
+        "shot": 16,
+        "mark": 52,
+        "bow": 32,
+        "trap": 25,
+        "chain": 1,
+        "guards": 10,
+        "contact": 8
+      },
+      "most": [
+        [
+          "night",
+          458
+        ],
+        [
+          "ebb",
+          211
+        ],
+        [
+          "flood",
+          109
+        ]
+      ],
+      "absorbed": 11,
+      "duration": 51,
+      "dawn": 0
+    }
+  }
+}
