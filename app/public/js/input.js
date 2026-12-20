@@ -6,6 +6,7 @@ const JOY_RADIUS = 50;
 export class Input {
 	constructor(surface, joyEl) {
 		this.held = {};
+		this.pressOrder = 0;
 		this.joy = { active: false, id: -1, ox: 0, oy: 0, dx: 0, dy: 0 };
 		this.joyEl = joyEl;
 		this.knob = joyEl.firstElementChild;
@@ -43,7 +44,7 @@ export class Input {
 				return;
 			}
 			if (KEYS.has(e.code)) {
-				if (!e.repeat) this.held[e.code] = true; // don't resurrect a key cleared by blur
+				if (!e.repeat) this.held[e.code] = ++this.pressOrder; // don't resurrect a key cleared by blur
 				if (this.enabled) e.preventDefault();
 				return;
 			}
@@ -65,7 +66,7 @@ export class Input {
 			}
 		});
 		addEventListener('keyup', (e) => {
-			if (KEYS.has(e.code)) this.held[e.code] = false;
+			if (KEYS.has(e.code)) this.held[e.code] = 0;
 		});
 		addEventListener('blur', () => this.reset());
 		// #16: an app switch or a locked phone can drop the finger without a pointerup; never come back holding a direction.
@@ -112,7 +113,8 @@ export class Input {
 	}
 
 	reset() {
-		for (const k in this.held) this.held[k] = false;
+		for (const k in this.held) this.held[k] = 0;
+		this.pressOrder = 0;
 		this.joy.active = false;
 		this.joy.dx = this.joy.dy = 0;
 		this.joyEl.hidden = true;
@@ -121,8 +123,9 @@ export class Input {
 	aim() {
 		if (!this.enabled) return null;
 		const k = this.held;
-		const x = (k.ArrowRight ? 1 : 0) - (k.ArrowLeft ? 1 : 0);
-		const y = (k.ArrowDown ? 1 : 0) - (k.ArrowUp ? 1 : 0);
+		// During a reversal the new key wins, even before the old one is released.
+		const x = Math.sign((k.ArrowRight || 0) - (k.ArrowLeft || 0));
+		const y = Math.sign((k.ArrowDown || 0) - (k.ArrowUp || 0));
 		const len = Math.hypot(x, y);
 		return len ? { x: x / len, y: y / len } : null;
 	}

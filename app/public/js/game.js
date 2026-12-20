@@ -209,6 +209,7 @@ export class Game {
 
 	reset() {
 		this.liveAim = null;
+		this.sentAim = null;
 		this.lastHold = this.lastSave = this.rescueSuccess = null;
 		this.looks.clear();
 		this.authors.clear();
@@ -1133,8 +1134,13 @@ export class Game {
 			// A caught living hero can still change aim or stop firing from the locked position.
 			if (alive && (!caught || living)) {
 				this.posTimer -= dt;
+				// Send turns and releases on this frame. Restart the regular interval after an early packet.
+				if (living && (this.liveAim?.x !== this.sentAim?.x || this.liveAim?.y !== this.sentAim?.y)) {
+					this.posTimer = Math.min(0, this.posTimer);
+				}
 				const inDash = this.dashWaiting || this.dashTravel || this.dashConfirmedEpoch !== this.moveEpoch;
 				if (this.posTimer <= 0 && this.me !== null && (living || !inDash)) {
+					if (living) this.sentAim = this.liveAim;
 					this.posTimer += 1 / POS_HZ;
 					if (this.posTimer < 0) this.posTimer = 0;
 					if (inDash) {

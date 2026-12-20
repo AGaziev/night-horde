@@ -90,18 +90,49 @@ test('a dash keeps sending aim without any client movement or prediction', () =>
 	assert.deepEqual(turn,{t:'pos',epoch:1,dashRequest:0,ax:0,ay:-1});
 });
 
-test('opposing keys cancel, fields keep arrows and focus loss clears both channels', () => {
+test('the most recent arrow on each axis wins until released, ignoring key repeats', () => {
+	const { input, down, up, tick } = setup();
+	down('ArrowDown');
+	down('ArrowLeft');
+	down('ArrowUp');
+	down('ArrowRight');
+	down('ArrowDown', null, true);
+	down('ArrowLeft', null, true);
+	const pos = tick();
+	assert.deepEqual([pos.ax, pos.ay], [1, -1]);
+	assert.deepEqual(input.vector(), { x: 0, y: 0 }, 'classic movement still cancels opposite keys');
+	up('ArrowRight');
+	assert.equal(tick().ax, -1);
+	up('ArrowUp');
+	assert.equal(tick().ay, 1);
+});
+
+test('press, turn and release bypass the position timer without streaming unchanged aim', () => {
+	const { down, up, tick } = setup();
+	const frame = () => tick(1 / 120);
+	assert.equal(frame().ax, 0);
+	down('ArrowLeft');
+	assert.equal(frame()?.ax, -1);
+	assert.equal(frame(), null);
+	down('ArrowRight');
+	assert.equal(frame()?.ax, 1);
+	up('ArrowLeft');
+	assert.equal(frame(), null);
+	up('ArrowRight');
+	assert.equal(frame()?.ax, 0);
+	for (let i = 0; i < 6; i++) assert.equal(frame(), null);
+	assert.equal(tick()?.ax, 0, 'periodic position updates resume');
+});
+
+test('fields keep arrows and focus loss clears both channels', () => {
 	const { game, input, down, up, blur, tick } = setup();
 	down('KeyW');
-	down('ArrowDown');
 	down('ArrowUp');
-	assert.equal(tick().ay, 0);
-	up('ArrowDown');
 	assert.equal(tick().ay, -1);
 	blur();
 	down('ArrowUp', null, true); // an auto-repeat from before the focus change
 	down('ArrowRight', { tagName: 'INPUT' });
-	const pos = tick();
+	const pos = tick(1 / 120);
 	assert.deepEqual([pos.ax, pos.ay, game.liveAim], [0, 0, null]);
 	assert.equal(tick().y, pos.y);
 	down('ArrowLeft');
