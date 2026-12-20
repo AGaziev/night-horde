@@ -1,4 +1,4 @@
-import { CARDS } from '../public/shared/living.js';
+import { CARDS, arsenal } from '../public/shared/living.js';
 import { supportStats } from './support.js';
 import { verbReport } from './hero-verbs.js';
 import { compareDaily, dailyKey, dailyLabel } from '../public/shared/daily.js';
@@ -57,6 +57,8 @@ const SRC_NAMES = {
 const SPECIAL_IDS = Object.keys(SPECIALS);
 const PASSIVE_OR_WEAPON = (id) => weaponDef(id)?.name ?? PASSIVES[id]?.name ?? id;
 export const srcName = (id) => SRC_NAMES[id] ?? (id.startsWith('r_') && REACTIONS[id.slice(2)] ? `Реакция «${REACTIONS[id.slice(2)].name}»` : null) ?? weaponDef(id)?.name ?? id;
+const livingSources = new Map(Object.entries(arsenal).map(([hero, [name]]) => [HEROES[hero].weapon, name]));
+const sourceTitle = (id, living) => living && livingSources.has(id) ? livingSources.get(id) : srcName(id);
 export const enemyName = (key) => {
 	const [type, how] = key.split(':');
 	if (type === 'horde') return hordeHitName(how); // #155: the director's weapon, not a bare «horde»
@@ -561,7 +563,7 @@ export class RunLog {
 			const lateEmb = late.filter((e) => e[4] === 'ember').length;
 			const total = Object.values(h.dmgBy).reduce((s, v) => s + v, 0) || 1;
 			const dmgBy = Object.entries(h.dmgBy).filter(([, v]) => v >= 1).sort((a, b) => b[1] - a[1])
-				.map(([id, v]) => ({ id, name: srcName(id), dmg: Math.round(v), pct: r1((v / total) * 100) }));
+				.map(([id, v]) => ({ id, name: sourceTitle(id, room.isLiving), dmg: Math.round(v), pct: r1((v / total) * 100) }));
 			const taken = Object.fromEntries(Object.entries(p.taken).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, Math.round(v)]));
 			return {
 				pid: h.pid, name: h.name, hero: h.hero, heroName: HEROES[h.hero]?.name ?? h.hero, level: h.level,
@@ -710,7 +712,7 @@ function resultsCard(log, heroes, telemetry) {
 			downs: downsAt.length, downsAt,
 			lifted: liftedAt.length, liftedAt, drops: t.drops?.length ?? 0,
 			state: h ? (h.offline ? 'offline' : h.st === 0 ? 'alive' : 'down') : null, minHp: t.minHp,
-			bestHit: hit[0] > 0 ? [Math.round(hit[0]), srcName(hit[1] ?? 'other'), r1(hit[2])] : null,
+			bestHit: hit[0] > 0 ? [Math.round(hit[0]), sourceTitle(hit[1] ?? 'other', log.ruleset === 'living'), r1(hit[2])] : null,
 			streak: h && h.bestStreak[0] > 0 ? [h.bestStreak[0], r1(h.bestStreak[1])] : null,
 			fused: [...(t.evos ?? []).map(([at, id]) => [at, weaponDef(id)?.name ?? id, 'evo']), ...(t.duos ?? []).map(([at, id]) => [at, weaponDef(id)?.name ?? id, 'duo'])].sort((a, b) => a[0] - b[0]),
 			ovr: (t.ovr?.took ?? []).map(([at, s]) => { const [id, v] = s.split('~'); return [at, `${WEAPONS[id]?.name ?? id} — «${OVERCLOCKS[id]?.[v - 1]?.name ?? v}»`]; }),
@@ -758,7 +760,7 @@ export function summarize(log) {
 	const all = {};
 	let tot = 0;
 	for (const p of log.team) for (const d of p.dmgBy) { all[d.id] = (all[d.id] ?? 0) + d.dmg; tot += d.dmg; }
-	const top = Object.entries(all).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id, v]) => `${srcName(id)} ${Math.round((v / (tot || 1)) * 100)}%`);
+	const top = Object.entries(all).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id, v]) => `${sourceTitle(id, living)} ${Math.round((v / (tot || 1)) * 100)}%`);
 	if (top.length) out.push(`Топ-3 оружия по доле урона: ${top.join(', ')}`);
 	const builds = log.team.map((p) => (p.evos?.length ?? 0) + (p.duos?.length ?? 0));
 	if (!living && builds.length) out.push(`Эволюций и связок за забег: ${builds.join(', ')} (в среднем ${r1(builds.reduce((a, b) => a + b, 0) / builds.length)})`);
@@ -952,7 +954,7 @@ function playerLines(p, living) {
 		const ids = [...new Set(rows.flatMap((r) => Object.keys(r)))].filter((id) => !id.startsWith('r_') && id !== 'other');
 		const total = rows.map((r) => Object.values(r).reduce((a, b) => a + b, 0));
 		out.push(`${pre} урон в секунду по минутам: всего ${total.join(' ')}`);
-		const per = ids.map((id) => `${srcName(id)} ${rows.map((r) => r[id] ?? 0).join(' ')}`);
+		const per = ids.map((id) => `${sourceTitle(id, living)} ${rows.map((r) => r[id] ?? 0).join(' ')}`);
 		if (per.length) out.push(`${pre} по оружию: ${per.join('; ')}`);
 		const dips = [];
 		for (let i = 1; i < total.length; i++) if (total[i] < total[i - 1] * 0.75) dips.push(i + 1);
@@ -968,7 +970,7 @@ function playerLines(p, living) {
 			out.push(`${pre} Легендарные находки ×${awards.length} · ${awards.join(' · ')}`);
 		}
 		const cards = Object.entries(p.living ?? {}).map(([id, n]) => `${CARDS[id]?.name ?? id} ×${n}`);
-		out.push([`${pre} ${WEAPONS[weapon]?.name ?? weapon ?? p.heroName}`, ...cards].join(' · '));
+		out.push([`${pre} ${arsenal[p.hero]?.[0] ?? weapon ?? p.heroName}`, ...cards].join(' · '));
 	} else if (p.ovr) {
 		out.push(`${pre} разгоны: предложено ${p.ovr.seen}, взято ${p.ovr.took.length}${p.ovr.took.length ? ` (${p.ovr.took.map(([t, s]) => `${ovrName(s)} на ${mmss(t)}`).join(', ')})` : ''}; изгнано ${p.bans.length}${p.bans.length ? ` (${p.bans.map(([t, s]) => `${ovrName(s)} на ${mmss(t)}`).join(', ')})` : ''}`);
 		out.push(`${pre} слоты 6 + 4 заполнены: ${p.slotsFullAt === null ? 'нет' : mmss(p.slotsFullAt)}; угли в последней трети забега: ${p.late.emberShare === null ? 'выборов не было' : `${p.late.embers} из ${p.late.picks} выборов (${p.late.emberShare}%)`}`);

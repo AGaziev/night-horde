@@ -160,6 +160,7 @@ import { logText } from './runlog.js';
 	r.setRuleset('living');
 	r.addPlayer(1, 'Hero', 'ranger');
 	assert.ok(r.start());
+	r.heroes.get(1).dmgBy.knives = 100;
 	r.livingAward(r.heroes.get(1), 'power', 'level', 2);
 	r.time = 514;
 	r.livingAward(r.heroes.get(1), 'galvanism', 'outposts');
@@ -178,7 +179,9 @@ import { logText } from './runlog.js';
 	for (const log of [r.lastLog, { ...r.lastLog, summary: classic.lastLog.summary }, { ...r.lastLog, summary: [r.lastLog.summary[0]] }]) {
 		const text = logText(log);
 		assert.match(text.split('\n')[0], /Орда 2\.0.*10:00/);
-		assert.match(text, /Сила ×2/);
+		assert.match(text, /Три ножа · Сила ×2/);
+		assert.match(text, /Три ножа 100%/);
+		assert.doesNotMatch(text, /Ножи 100%/);
 		assert.match(text, /Легендарные находки.*Гальванизм.*аванпосты.*8:34.*Кровавый щит.*босс/);
 		assert.match(text, /Выбор из троек/);
 		assert.doesNotMatch(text.split('\n\n')[0], /Легендарные находки.*Запал/);

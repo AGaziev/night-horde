@@ -1,6 +1,6 @@
 import { visibleAttacks } from './living-visuals.js';
-import { moves, icon, arsenal } from './living-icons.js';
-import { CARDS, RARITIES, LIVING } from '/shared/living.js';
+import { moves, icon } from './living-icons.js';
+import { CARDS, RARITIES, LIVING, arsenal } from '/shared/living.js';
 import { HEROES } from '/shared/content.js';
 import { drawAttack, attackIcon, drawAim } from './living-art.js';
 import { geometry } from '/shared/living-geometry.js';
