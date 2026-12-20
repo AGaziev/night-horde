@@ -125,7 +125,7 @@ export function setupLiving({net,game,ui,sound,state,unlocked,ach}) {
 	function renderStatus() {
 		const b=build(), g=geometry(hero,b);
 		const button=$('live-build');
-		button.replaceChildren(attackIcon(hero),el('b','',weapon()+' · '+fmt(g.damage)+' урона'));
+		button.replaceChildren(attackIcon(hero),el('b','',weapon()+' · '+(hero==='witch'?'2 × ':'')+fmt(g.damage*g.shotScale)+' урона'));
 		button.title=volleyText(hero,b)+' · '+fmt(g.rate)+' атак/с. Открыть книгу находок';
 		button.append(el('span','live-total','Книга · '+Object.values(b).reduce((a,v)=>a+v,0)));
 		$('live-odds').textContent='Следующий босс · '+(game.living?.odds ?? 15)+'% на легендарную';

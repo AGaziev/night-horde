@@ -24,6 +24,7 @@ export function geometry(hero, build = {}, thrust = false) {
 	const diameter = kind === 'hammer' ? width + 2 * (range - reach) : width;
 	return {
 		kind, element, clock, baseWidth: diameter, burst: kind === 'knife' ? 3 : 1,
+		shotScale: kind === 'spark' ? 0.6 : 1,
 		damage: power * (1 + 0.10 * (build.power || 0)), rate: speed * (1 + haste),
 		width: diameter * (1 + 0.10 * (build.width || 0)), range,
 		count: 1 + 2 * fork, returns: returnCount(fork, back),

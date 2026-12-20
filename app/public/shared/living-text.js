@@ -30,7 +30,7 @@ export function cardText(c,hero,b,n) {
 	const area=next.width/next.baseWidth;
 	const pierces=hero!=='witch' && hero!=='ranger';
 	const stats={
-		power:'Базовый урон '+value(g.damage,next.damage),
+		power:(hero==='witch'?'За искру ':'Базовый урон ')+value(g.damage*g.shotScale,next.damage*next.shotScale),
 		rate:value(g.rate,next.rate)+' атак/с',
 		width:'Ширина '+value(g.width,next.width),
 		range:'Дальность '+value(g.range,next.range),

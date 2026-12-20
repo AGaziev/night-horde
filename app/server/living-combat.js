@@ -73,8 +73,8 @@ export function livingTick(room, h, dt) {
 		const ambush = h.build.ambush && room.time - h.movedT >= 0.4 && h.liveAmbush !== h.movedT;
 		if (ambush) h.liveAmbush = h.movedT;
 		if (h.hero === 'witch') {
-			launch(root, -12, 0.6, ambush);
-			launch(root, 12, 0.6, ambush);
+			launch(root, -12, root.g.shotScale, ambush);
+			launch(root, 12, root.g.shotScale, ambush);
 		} else launch(root, 0, 1, ambush);
 		h.livingCd += 1 / root.g.rate;
 	}

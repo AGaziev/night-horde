@@ -30,6 +30,7 @@ for (const hero of ['witch','ranger','knight','smith','alchemist','spearmaiden',
 		assert.notEqual(first.value,repeat.value,c.id);
 	}
 }
+assert.equal(cardText(CARDS.power,'witch',{},1).value,'За искру 16,2 → 17,82');
 assert.match(cardText(CARDS.back,'witch',{fork:1},1).value,/6 назад/);
 assert.match(cardText(CARDS.barb,'witch',{back:1},1).action,/рывок/i);
 assert.match(cardText(CARDS.galvanism,'witch',{poison:1},1).action,/яд/i);
