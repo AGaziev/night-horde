@@ -12,7 +12,7 @@ export function previewAttack(hero, build) {
 	const reach = Math.min(174, 151 * g.range / geometry(hero).range);
 	const stop = hero === 'ranger' || hero === 'witch';
 	const anchor = origin;
-	let duration = 1.05, mirrored = false;
+	let duration = 1.05, mirrored = false, glass = false;
 	function add(kind, a, b, at, life, r = radius, copies = 1) {
 		events.push({ev:['living',0,kind,a.x,a.y,b.x,b.y,r],at,life,copies});
 		duration = Math.max(duration, at + life + .18);
@@ -99,6 +99,16 @@ export function previewAttack(hero, build) {
 				add('aftershock',end,end,at,.2,16);
 			} else at = leg(kind,a,end,at,.26,bundled);
 			points.push(end);
+			if (build.shards || (build.glass && !glass)) {
+				const hit=targets[0], pieces=(build.shards ? build.shards+1 : 0)+(glass?0:build.glass||0);
+				glass=true;
+				const n=Math.min(7,pieces);
+				for (let j=0;j<n;j++) {
+					const angle=(j-(n-1)/2)*Math.min(.54,1.8/n);
+					const tip=along(hit,angle,42);
+					add('shard',hit,{x:tip.x,y:clampY(tip.y)},at,.19,4);
+				}
+			}
 			if (build.mirror && !mirrored) {
 				// The dummies do not fire, so show the opposing strike on first contact.
 				mirrored = true;

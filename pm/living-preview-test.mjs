@@ -69,6 +69,10 @@ const witch = previewAttack('witch',{fork:2,back:1});
 const returning = witch.events.filter(x=>x.ev[2]==='return');
 assert.equal(returning.reduce((n,x)=>n+x.copies,0),30);
 for(const x of returning) assert.deepEqual(x.ev.slice(5,7),point(witch.origin));
+for (const hero in signatures) {
+	const split=previewAttack(hero,{shards:1}).events.filter(x=>x.ev[2]==='shard');
+	assert.ok(split.length>=2,hero+' shows the first split in the preview');
+}
 const build = {time:2, rate:1, orbit:1, echo:1};
 const times = geometry('ranger',build);
 const delayed = previewAttack('ranger',build);
@@ -116,6 +120,30 @@ try {
 		for (const c of forms) document.getElementById('cards').append(ui.card({...c,level:1},0));
 	});
 	await page.waitForFunction(() => !!window.loaded() && window.scheduled()===13,null,{polling:25});
+	// Verify real animation frames without letting position, rotation or
+	// size alone pass for animation. A split must keep its owner's artwork.
+	const frames=await page.evaluate(async () => {
+		const { drawAttack, nativeArt }=await import('/js/living-art.js');
+		const canvas=document.createElement('canvas');
+		canvas.width=canvas.height=120;
+		const ctx=canvas.getContext('2d');
+		const result=[], shards=new Set();
+		for(const hero in nativeArt) {
+			const seen=new Set();
+			for(let i=0;i<8;i++) {
+				ctx.clearRect(0,0,120,120);
+				drawAttack(ctx,hero,['living',1,'shard',60,60,60,60,16,260],i/8);
+				const png=canvas.toDataURL();
+				seen.add(png);
+				if(!i) shards.add(png);
+			}
+			result.push([hero,seen.size]);
+		}
+		return {result,unique:shards.size};
+	});
+	assert.equal(frames.unique,8);
+	assert.ok(frames.result.every(([,n])=>n>=6), JSON.stringify(frames));
+	console.log('Animated weapon families',frames);
 	const diff = await page.evaluate(() => {
 		const base = document.querySelector('#live-training canvas');
 		const cards = [...document.querySelectorAll('.card')];
