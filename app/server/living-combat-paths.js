@@ -490,13 +490,23 @@ function travel(p, dt) {
 	if (flying) {
 		const last = !remaining || hit.stop || edge.length < length;
 		flightSegment(p, a, hit.end, dt, last);
+		// Record a bend once the live head moves off the last straight line.
+		// All pieces retain one path id and the same zone hit cooldown.
+		if (root.trace && guided && p.tip && segmentDistance(p.traceFrom || p.route.at(-1), hit.end, a) > 4) {
+			const final = p.final;
+			p.final = false;
+			root.trace(p, p.traceFrom || p.route.at(-1), a);
+			p.final = final;
+			p.traceFrom = a;
+		}
 		if (!last) {
 			p.tip = hit.end;
 			p.budget = remaining;
 			return;
 		}
 		p.tip = p.segment = p.batch = p.born = null;
-		a = p.route.at(-1);
+		a = p.traceFrom || p.route.at(-1);
+		p.traceFrom = null;
 	}
 	if (point) sweepFlank(p,hit.end);
 	p.route.push(hit.end);

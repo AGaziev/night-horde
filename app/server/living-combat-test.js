@@ -345,6 +345,15 @@ for (const hero of ['ranger','witch']) {
 	assert.ok(room.hits.some(hit => hit.t > .25), hero+' completes the arc');
 	assert.ok(!h.livePaths.length);
 }
+{
+	const { room, run, e } = oneCast('witch',{trail:1},[[395,0]]);
+	for (let i=0;i<7;i++) { e.y += 165/30; run(1); }
+	const o={id:2,x:215,y:7,r:8,hp:500,maxHp:500};
+	room.enemies.push(o);
+	for (let i=0;i<9;i++) { e.y += 165/30; run(1); }
+	assert.ok(room.hits.some(hit=>hit.e===o && hit.src.cause==='trail'),
+		'the damaging trail follows the turn of a guided spark');
+}
 for (const range of [0, 4]) {
 	const { room, h, run } = oneCast('smith', { range, tar: 1 }, [[24, 0], [115, 0], [-65, 0], [0, 100]]);
 	assert.deepEqual(room.hits.map(hit => hit.e.id), [1, 2], 'the slam covers close enemies in front');
