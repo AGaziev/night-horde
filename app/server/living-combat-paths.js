@@ -297,6 +297,20 @@ function circle(p, dt) {
 	}
 }
 
+// A curved area strike sweeps the flank on impact. The original centre,
+// pool and return point stay locked. Both halves share the same hit set.
+function sweepFlank(p, end) {
+	if (!p.curve || p.curved) return;
+	p.curved = true;
+	const r = p.root.g.width / 2;
+	const side = along(end, p.angle + Math.sign(p.curve) * Math.PI / 2, .8 * r);
+	fx(p.root, 'flank', end, side, r);
+	const final = p.final;
+	p.final = false;
+	sweep(p, end, side, p.kind, r);
+	p.final = final;
+}
+
 function travel(p, dt) {
 	const { root } = p, { room, g, b } = root;
 	let start = p.route.at(-1);
@@ -364,11 +378,6 @@ function travel(p, dt) {
 	}
 	const point = groundStrike(p.kind);
 	const shape = p.route.length > 1 && !point ? 'line' : p.kind;
-	// A curved ground strike shifts its destination sideways. Its flight has no hitbox.
-	if (point && p.curve && !p.curved) {
-		p.angle += 0.32 * p.curve;
-		p.curved = true;
-	}
 	const edge = boundary(room, start, p.angle, length);
 	const end = along(start, p.angle, edge.length);
 	p.final = !remaining && !exit && !p.ricochet && !p.jump;
@@ -380,7 +389,7 @@ function travel(p, dt) {
 		return;
 	}
 	let a = start;
-	if (p.curve && !p.curved) {
+	if (!point && p.curve && !p.curved) {
 		p.curved = true;
 		a = along(along(start, p.angle, edge.length * 0.5), p.angle + Math.PI / 2, 0.32 * edge.length * p.curve);
 		const through = p.through, final = p.final;
@@ -394,6 +403,7 @@ function travel(p, dt) {
 		root.trace?.(p, start, a);
 	}
 	const hit = sweep(p, a, end, shape, g.width / 2);
+	if (point) sweepFlank(p,hit.end);
 	p.route.push(hit.end);
 	if (shape === 'hammer' && !p.bounced && !p.to) {
 		root.h.livePaths.push({ root, kind: 'aftershock', start: hit.end, at: room.time + 0.23 / g.clock,
@@ -421,6 +431,7 @@ function land(p) {
 	const { root } = p, r = root.g.width / 2;
 	p.flight = null;
 	const hit = sweep(p, start, end, 'flask', r);
+	sweepFlank(p, hit.end);
 	p.route.push(hit.end);
 	fx(root, 'impact', hit.end, hit.end, r);
 	root.trace?.(p, start, hit.end);

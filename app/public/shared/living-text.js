@@ -95,6 +95,7 @@ export function cardText(c,hero,b,n) {
 	};
 	let action=c.desc;
 	if(id==='back' && hero==='witch') action='Искры летят обратно к двойнику и снова ранят врагов на пути.';
+	if(id==='crescent' && ['hammer','thunder','flask'].includes(g.kind)) action='Каждая дуга расширяет удар вбок. Центр остаётся на цели.';
 	if(id==='barb' && b.back) action='Бьёт по месту перед возвратом. Рывок сразу отзывает оружие.';
 	if(id==='fork' && b.vise) action='Тиски направят два новых удара в ближайшую цель в секторе.';
 	if(id==='echo' && b.counter) action='Эхо бьёт с другого конца пути за 50% урона.';

@@ -355,6 +355,20 @@ for (const [roll, expected] of [[.99, 2], [0, 1]]) {
 	assert.ok(room.hits.some(hit => hit.src.cause === 'flask'));
 	assert.ok(room.hits.every(hit => hit.e.id === 3 && hit.t >= 1 / 30 + flight[8] / 1000));
 }
+for (const [hero,distance,flank] of [['stormcaller',300,60], ['alchemist',300,88], ['smith',90,125]]) {
+	for (const vise of [0,1]) {
+		Math.random = () => 0;
+		const {room,run}=oneCast(hero,{crescent:1,vise},[[distance,0],[hero==='alchemist'&&!vise?distance-16:distance,flank]]);
+		Math.random = originalRandom;
+		if (hero==='alchemist') assert.equal(room.hits.length,0);
+		run(18);
+		const kind=geometry(hero).kind;
+		const hits=room.hits.filter(hit=>hit.src.cause===kind);
+		assert(hits.some(hit=>hit.e.id===1),hero+' keeps the central impact');
+		assert(hits.some(hit=>hit.e.id===2),hero+' crescent reaches the flank');
+		assert.deepEqual(frames(room,kind)[0].slice(5,7),[distance,0]);
+	}
+}
 console.log('PASS eight aimed weapons, staggered burst, moving targets and point impacts');
 
 for (const order of permutations(['barb', 'fork', 'back'])) {

@@ -51,6 +51,8 @@ export function drawAttack(ctx,hero,ev,p,mini=false) {
 		ctx.globalAlpha*=.85*(1-p);
 		const d=2*r*(.4+.6*Math.sqrt(p));
 		flash(kind==='impact'?'pool':kind==='blast'?'blast':'cross',u,v,d);
+	} else if(kind==='flank') {
+		stamp(ctx,'arc',u,v,r*1.35,r*2,angle);
 	} else if(kind==='barb') {
 		stamp(ctx,'barb',u,v-6*size,30*size,32*size);
 	} else if(kind==='wave' || kind==='collapse') {

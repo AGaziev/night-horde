@@ -31,6 +31,12 @@ for(const [hero,kinds] of Object.entries(signatures)) {
 	if(hero==='alchemist') assert.equal(events[0].life,events[1].at);
 	if(hero==='ranger') assert.deepEqual(events.map(x=>x.at),[0,.09,.18]);
 }
+for(const hero of ['stormcaller','alchemist','smith']) {
+	for (const build of [{crescent:1},{homing:1},{vise:1,crescent:1}]) {
+		const {events}=previewAttack(hero,build);
+		for(const kind of signatures[hero]) assert(events.some(e=>e.ev[2]===kind),hero+' '+kind);
+	}
+}
 // Sequence matters: two jumps before pinning, then a single reverse traversal.
 const route = previewAttack('ranger',{jump:2,thread:1,barb:1,back:1});
 assert.equal(route.events.length,24);

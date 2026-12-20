@@ -73,16 +73,22 @@ export function previewAttack(hero, build) {
 			const x = aimed ? targets[0].x : direct ? target.x : origin.x + reach;
 			const y = direct && !aimed ? target.y : 27+Math.sin(angle)*70;
 			let end = {x,y:clampY(y)};
-			let kind = attack==='storm'?'thunder':attack;
-			if (build.crescent || (build.homing && !build.vise)) {
+			const kind = attack==='storm'?'thunder':attack;
+			const point = ['flask','thunder','hammer'].includes(kind);
+			if (point && build.homing && !build.vise) end.y = 39;
+			if (!point && (build.crescent || (build.homing && !build.vise))) {
 				// For guidance the first dummy changes lanes during flight.
 				const curve = build.crescent ? (k%2?-1:1)*(1+.1*k) : -1;
 				if (build.homing && !build.vise) end.y = 39;
 				const bend = {x:(a.x+x)/2, y:clampY((a.y+y)/2+curve*19)};
-				at = leg('line',a,bend,at,.18);
+				at = leg(kind,a,bend,at,.18);
 				points.push(bend);
 				a = bend;
-				kind = 'line';
+			}
+			if (point && build.crescent) {
+				const r=kind==='hammer'?16:kind==='flask'?14:radius;
+				const side={x:end.x,y:clampY(end.y+(k%2?-1:1)*.8*r)};
+				add('flank',end,side,at+(kind==='flask'?.33/g.clock:0),.18,r);
 			}
 			if(kind==='flask') {
 				at=leg(kind,a,end,at,.33/g.clock,bundled);
