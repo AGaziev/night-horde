@@ -1,5 +1,5 @@
-import { BREAK_TILE, breakableAt } from '../shared/content.js';
-import { mapSpeedAt } from '../shared/maps.js';
+import { BREAK_TILE, breakableAt } from '/shared/content.js';
+import { mapSpeedAt } from '/shared/maps.js';
 
 // Flat scenery, below objects and danger markers. Adjacent patches share a
 // theme across the world, so revisiting a clearing or reconnecting is stable.
