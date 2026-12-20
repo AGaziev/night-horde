@@ -886,3 +886,59 @@ for (const build of [{ thread: 1 }, { barb: 1, back: 1 }]) {
 	const exit = shown.find(f => f[3] === 146 && f[4] === -10);
 	assert.ok(exit && exit[6] < -19, 'native spark keeps its original reflected turn');
 }
+
+// These targets stand at the tip of a new strike. A warrior must use the
+// native weapon there, including its impact effects, even after key release.
+const formationTips = {
+	rear: [-1, 0], wings: [0, -1], phalanx: [.95, .36],
+	scissors: [.8, -.36], windmill: [-.64, .64], cascade: [1.2, 0],
+};
+try {
+	Math.random = () => .99;
+	for (const hero in HEROES) {
+		const { range, kind } = geometry(hero);
+		for (const [id, [x, y]] of Object.entries(formationTips)) {
+			const results = [];
+			for (const n of [1, 2]) {
+				const { room, run, e, h } = oneCast(hero, { [id]: n, heat: 1 }, [[x * range, y * range]]);
+				run(40);
+				const strikes = room.hits.filter(hit => hit.src.cause === kind);
+				assert.ok(strikes.length, hero + ' ' + id + ' native damage');
+				assert.ok(room.hits.some(hit => hit.src.cause === 'burn' || hit.src.cause === 'ignite'), hero + ' ' + id + ' on-hit');
+				// Travelling blades may stop at first contact with the target's edge.
+				const tolerance = kind === 'knife' || kind === 'spark' ? 27 : 2;
+				assert.ok(frames(room, kind).some(f => Math.hypot(f[5]-e.x, f[6]-e.y) < tolerance), hero + ' ' + id + ' tip');
+				if (hero === 'smith') assert.ok(frames(room,'aftershock').length > 1);
+				if (hero === 'alchemist') assert.ok(h.liveWater.some(z => Math.hypot(z.a.x-e.x,z.a.y-e.y)<2));
+				results.push(strikes.reduce((sum, hit) => sum + hit.damage, 0));
+			}
+			assert.ok(results[1] > results[0], hero + ' ' + id + ' repeat');
+		}
+	}
+} finally { Math.random = originalRandom; }
+{
+	const { room, run } = oneCast('herald', { scissors: 1, cross: 1, thread: 1, back: 1 }, [[168,0]]);
+	run(25);
+	assert.ok(room.hits.some(hit => hit.src.cause === 'cross'), 'scissors cross over a target');
+	assert.ok(frames(room,'thread').some(f => f[4] > 0 && f[6] < 0));
+	assert.equal(countFx(room,'return'), 3);
+}
+{
+	const { room, run } = oneCast('herald', { fork: 1, echo: 1, wings: 11, rear: 1 }, []);
+	run(25);
+	assert.equal(countFx(room,'beam'), 9, 'two 3-way fans plus three independent strikes');
+}
+{
+	const { h, room, run } = battle('herald',{windmill: 1, cascade: 1},[]);
+	h.liveAim = {x:0,y:-1};
+	run(1);
+	h.liveAim = null;
+	h.x = 80;
+	run(25);
+	const rows = frames(room,'beam');
+	assert.equal(rows.length, 8);
+	assert.equal(new Set(rows.filter(f=>f[5]!==0).map(f=>f[10])).size,4,'sequential diagonal sweep');
+	assert.deepEqual(rows.filter(f=>f[5]===0 && f[6]!==-420).map(f=>f.slice(3,7)),
+		[[0,0,0,-168],[0,-168,0,-336],[0,-336,0,-504]], 'the cascade keeps its launch position and aim');
+}
+console.log('PASS six formations, eight native weapons, repeat strength, status effects and interactions');

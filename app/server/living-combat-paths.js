@@ -1,7 +1,9 @@
+import { patterns, patternPower } from '../public/shared/living-patterns.js';
 import { bounce, fanAngle } from '../public/shared/living-geometry.js';
 import { fx, nearest, available, pos, near, distance2, contact, splash, areaScale } from './living-effects.js';
 
 const TAU = Math.PI * 2;
+const FIXED_ORIGIN = 16; // Do not snap an offset or delayed stroke to the player's current hand.
 const toward = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 const along = (a, angle, r) => ({ x: a.x + Math.cos(angle) * r, y: a.y + Math.sin(angle) * r });
 const anchor = ({ h }) => h;
@@ -178,6 +180,26 @@ export function cast(root, side, scale, delay = 0, original = false) {
 	}
 }
 
+// A formation is drawn in the frame of the initial cast. In particular,
+// turning or releasing the keys cannot tear apart a delayed sequence.
+export function castPatterns(root) {
+	const { h, b, g, aim, room } = root;
+	for (const id in patterns) {
+		if (!b[id]) continue;
+		const { strokes } = patterns[id], group = { size: strokes.length };
+		const origin = Math.atan2(aim.y, aim.x);
+		const power = g.damage * g.shotScale * g.burst * (h.hero === 'witch' ? 2 : 1) * patternPower(id, b[id]) / 100;
+		for (const {x, y, delay, fromX, fromY} of strokes) {
+			const heading = origin + Math.atan2(fromY, fromX);
+			const shift = boundary(room, h, heading, Math.hypot(fromX, fromY) * g.range);
+			const start = along(h, heading, shift.length);
+			const angle = origin + Math.atan2(y - fromY, x - fromX);
+			const patternRange = Math.hypot(x - fromX, y - fromY) * g.range;
+			forward(root, start, angle, power, false, delay / g.clock, group, {patternRange, orbit: 0});
+		}
+	}
+}
+
 function aimPath(p, start, target) {
 	const { root, offset } = p;
 	p.aim = root.aim;
@@ -346,7 +368,7 @@ function flightSegment(p, start, end, dt, last) {
 	const { root } = p, { room, g } = root;
 	let row = p.segment;
 	if (p.batch !== room.fx) {
-		const flags = p.tip || p.born != null ? 1 : !p.counter && !p.bounced && !p.to ? 4 : 0;
+		const flags = p.tip || p.born != null ? 1 : !p.patternRange && !p.counter && !p.bounced && !p.to ? 4 : 0;
 		p.born ??= Math.round((room.time - dt) * 1000);
 		p.batch = room.fx;
 		p.segment = row = fx(root, p.kind, start, end, g.width / 2, dt, 1, room.time - dt, flags | 8);
@@ -399,9 +421,13 @@ function travel(p, dt) {
 	const outbound = !p.shard && !p.to && !p.reflected && !p.afterExit && !p.tangent && !p.bounced;
 	if (outbound && p.target && (!available(room, p.target) ||
 		(p.target.x - start.x) * p.aim.x + (p.target.y - start.y) * p.aim.y < 0)) p.target = null;
+	// A pattern keeps its silhouette on the first leg. Later ricochets
+	// and jumps use ordinary targeting, just like the owner's main shot.
+	const fixed = outbound && p.patternRange;
+	const homing = !fixed && b.homing;
 	// A moving area locks on for a short wind-up. Its centre may follow the
 	// target's displacement, without moving the origin of the next return.
-	if (b.homing && !p.shard && !p.to && p.route.length === 1 && (g.kind === 'arc' || groundStrike(g.kind))) {
+	if (homing && !p.shard && !p.to && p.route.length === 1 && (g.kind === 'arc' || groundStrike(g.kind))) {
 		if (!p.aiming) {
 			p.aiming = p.target ? pos(p.target) : pos(start);
 			p.at = room.time + dt;
@@ -413,13 +439,13 @@ function travel(p, dt) {
 		}
 	}
 	if (outbound && b.vise && p.target) p.angle = toward(start, p.target);
-	const guided = b.homing || g.kind === 'spark';
+	const guided = !fixed && (b.homing || g.kind === 'spark');
 	if (guided && p.to && !p.counter && !available(room, p.to)) {
 		p.to = nearest(room, start, 230, p.visited) || nearest(room, start, 230);
 		if (p.to === p.exclude) p.exclude = null;
 	}
 	const target = p.to ?? p.target;
-	let length = p.shard ? 100 : g.range;
+	let length = p.shard ? 100 : fixed || g.range;
 	const exit = guided && p.reflected && !groundStrike(p.kind);
 	if (exit) {
 		// The straight exit and the guided continuation are one reflected leg.
@@ -455,8 +481,8 @@ function travel(p, dt) {
 	let remaining = 0;
 	const missile = p.kind === 'knife' || p.kind === 'spark';
 	const flying = missile && (!p.curve || p.curved) && !p.to && !exit;
-	if (flying || (b.homing && !p.to && !exit && !p.curve && p.kind !== 'arc' && !groundStrike(p.kind))) {
-		const budget = p.budget ?? length * (1 + 0.06 * (b.homing || 0));
+	if (flying || (homing && !p.to && !exit && !p.curve && p.kind !== 'arc' && !groundStrike(p.kind))) {
+		const budget = p.budget ?? length * (1 + 0.06 * (homing || 0));
 		length = Math.min(budget, (flying ? 1080 : 2340) * Math.max(dt, 1 / 120));
 		remaining = budget - length;
 	}
@@ -467,7 +493,7 @@ function travel(p, dt) {
 	p.final = (!remaining || edge.length < length) && !exit && !p.ricochet && !p.jump;
 	if (p.kind === 'flask') {
 		const flight = 0.33 / g.clock;
-		fx(root, 'flask', start, end, g.width / 2, flight);
+		fx(root, 'flask', start, end, g.width / 2, flight, 1, room.time, fixed ? FIXED_ORIGIN : 0);
 		p.at = room.time + flight;
 		p.flight = { start, end, edge };
 		return;
@@ -518,7 +544,7 @@ function travel(p, dt) {
 		root.h.livePaths.push({ root, kind: 'aftershock', start: hit.end, at: room.time + 0.23 / g.clock,
 			power: p.power * 0.55, angle: p.angle, limited: true, through: true, hit: true, seen: new Set(), mult: 1, index: 0 });
 	}
-	if (!flying) fx(root, p.kind, a, hit.end, g.width / 2, 0.26);
+	if (!flying) fx(root, p.kind, a, hit.end, g.width / 2, 0.26, 1, room.time, fixed ? FIXED_ORIGIN : 0);
 	root.trace?.(p, a, hit.end);
 	if (remaining > 0 && !hit.stop && edge.length === length) {
 		p.budget = remaining;

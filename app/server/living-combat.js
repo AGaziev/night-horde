@@ -1,5 +1,5 @@
 import { bindZones, tickZones } from './living-effects-zones.js';
-import { cast, advance, recall, fan, segmentDistance } from './living-combat-paths.js';
+import { cast, castPatterns, advance, recall, fan, segmentDistance } from './living-combat-paths.js';
 import { geometry } from '../public/shared/living-geometry.js';
 import { available, near, distance2, pos, tickEffects, splash, clearRadius, areaScale, contact, fx } from './living-effects.js';
 
@@ -76,6 +76,7 @@ export function livingTick(room, h, dt) {
 			launch(root, -12, root.g.shotScale, ambush);
 			launch(root, 12, root.g.shotScale, ambush);
 		} else launch(root, 0, 1, ambush);
+		castPatterns(root);
 		h.livingCd += 1 / root.g.rate;
 	}
 	advance(room, h, dt);
