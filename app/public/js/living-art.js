@@ -112,8 +112,11 @@ function wake(c,x,y,a,len,w,light,deep) {
 	c.rotate(a);
 	c.beginPath();
 	c.moveTo(-len,0);
-	c.lineTo(0,-w);
-	c.lineTo(0,w);
+	// Close the wake inside the blade instead of cutting it off at full width.
+	const taper=Math.min(len*.36,w*3.2);
+	c.lineTo(-taper,-w);
+	c.lineTo(0,0);
+	c.lineTo(-taper,w);
 	c.closePath();
 	c.fillStyle=deep+'60';
 	c.fill();
@@ -282,8 +285,13 @@ export function drawAttack(c,hero,ev,p,mini=false) {
 			break;
 		case 'hammer': {
 			// Secondary pattern heads leave the full footprint but keep the main swing visible.
-			const size=flags & FIXED_ORIGIN ? s*.72:s;
-			hammer(c,x,y,u,v,r,p,size,(hx,hy,angle)=>adorn(c,flags,hx,hy,angle,69*size,frame));
+			const extra=flags & FIXED_ORIGIN;
+			const size=extra ? s*.66:s;
+			if(extra) c.globalAlpha*=.78;
+			// Offset secondary swings by a fraction of the animation only.
+			// Keep the full footprint and original event lifetime.
+			const swing=extra ? p*(.74+.26*p) : p;
+			hammer(c,x,y,u,v,r,swing,size,(hx,hy,angle)=>adorn(c,flags,hx,hy,angle,62*size,frame));
 			break;
 		}
 		case 'aftershock':
@@ -433,7 +441,7 @@ export function drawAttack(c,hero,ev,p,mini=false) {
 		case 'knife':
 		case 'spark': {
 			const shard=kind==='shard', back=kind==='return';
-			const t=shard ? .68:back ? .9:1;
+			const t=shard ? (id==='hammer' ? .5 : .68) : back ? .9:1;
 			const k=flags&8?Math.min(1,age*16):1;
 			if(back && ((flags>>5)&31)===motifIndex.back) recall(c,x,y,u,v,p,s);
 			if(flags&2 && p>.68) c.globalAlpha*=1-.56*(p-.68)/.32;
