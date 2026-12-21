@@ -720,6 +720,42 @@ console.log('PASS ally pool attribution, 120 rule pairs and five build paths in 
 
 import { bindZones, tickZones } from './living-effects-zones.js';
 {
+	const { root, path, room } = direct({ rain: 1 }, [[0, 0], [45, 0], [100, 0]]);
+	bindZones(root);
+	const [a, b, c] = room.enemies;
+	let queries = 0;
+	room.grid.query = () => { queries++; return room.enemies; };
+	root.pool(path, { x: 0, y: 0 });
+	assert.deepEqual([...root.network(b)], [a, b]);
+	assert.deepEqual([...root.network(a)], [a, b]);
+	assert.equal(queries, 1, 'overlapping discharges share one search per pool per step');
+	root.pool(path, { x: 95, y: 0 });
+	assert.deepEqual([...root.network(b)], [a, b, c], 'a new pool joins in this step');
+	assert.equal(queries, 2);
+	room.time += 1 / 30;
+	c.x = 300;
+	assert.deepEqual([...root.network(b)], [a, b]);
+	room.time += 3;
+	assert.equal(root.network(b).size, 0, 'expired pools have no targets');
+}
+
+{
+	const { root, path, room, h } = direct({ rain: 1 }, [[420, 0], [420, 90]]);
+	const [a, b] = room.enemies;
+	bindZones(root);
+	root.pool(path, { x: 420, y: 0 });
+	assert.deepEqual([...root.network(a)], [a]);
+	assert.equal(root.network(b).size, 0);
+	// A beam pulls the second target into the existing pool in this same tick.
+	h.hero = 'herald';
+	h.build = { pull: 1 };
+	livingTick(room, h, 1 / 30);
+	assert.ok(b.y < 60);
+	assert.deepEqual([...root.network(a)], [a, b]);
+	assert.deepEqual([...root.network(b)], [a, b]);
+}
+
+{
 	const { root, path, room } = direct({ conductor: 1 }, [[0, 0], [200, 0], [400, 0]]);
 	bindZones(root);
 	const add = (a, b) => root.zone(path, 'trail', { x: a, y: 0 }, { x: b, y: 0 }, 5, 1, 0.1);

@@ -10,13 +10,21 @@ function touches(z, p) {
 	return false;
 }
 const active = (room, z) => z.until > room.time && !(z.pin && z.pin.done);
-const wetAt = (room, e) => {
+// Pool geometry is stable during a tick until a pull moves enemies. Cache
+// the ordered intersections, not damage or hit eligibility.
+function wetAt(room, e) {
+	let water = room.liveWaterCache;
+	if (water?.at !== room.time)
+		water = room.liveWaterCache = { at: room.time, enemies: new Map(), pools: new Map() };
+	const cached = water.enemies.get(e);
+	if (cached) return cached;
 	const wet = [];
 	for (const ally of room.heroes.values()) {
 		for (const z of ally.liveWater || []) if (active(room, z) && touches(z, e)) wet.push(z);
 	}
+	water.enemies.set(e, wet);
 	return wet;
-};
+}
 
 function connected(x, y) {
 	if (distance2(x.mid, y.mid) > (x.extent + y.extent) ** 2) return false;
@@ -32,10 +40,18 @@ function connected(x, y) {
 }
 
 function collect(room, zones) {
+	if (zones.targets) return zones.targets;
+	const { pools } = room.liveWaterCache;
 	const targets = new Set();
 	for (const z of zones) {
-		for (const e of near(room, z.mid, z.extent)) if (available(room, e) && touches(z, e)) targets.add(e);
+		let hits = pools.get(z);
+		if (!hits) {
+			hits = near(room, z.mid, z.extent).filter(e => available(room, e) && touches(z, e));
+			pools.set(z, hits);
+		}
+		for (const e of hits) targets.add(e);
 	}
+	zones.targets = targets;
 	return targets;
 }
 
@@ -94,7 +110,7 @@ function network(root, e) {
 		const z = lines[cache.length];
 		if (active(room, z)) addWire(cache, z, room);
 	}
-	const targets = collect(room, seeds);
+	const targets = new Set(collect(room, seeds));
 	const x0 = Math.floor((e.x - e.r) / 128), x1 = Math.floor((e.x + e.r) / 128);
 	const y0 = Math.floor((e.y - e.r) / 128), y1 = Math.floor((e.y + e.r) / 128);
 	const used = new Set();
@@ -136,7 +152,7 @@ function react(path, e, critical) {
 		if (e.boss) deal(root, e, (shares.cold || 0) * 0.30 + path.power * 0.07 * (b.frost || 0), 'chill');
 		else e.rootT = Math.max(e.rootT || 0, room.time + 0.35);
 	}
-	if (shares.shock) for (const o of collect(room, pools)) {
+	if (shares.shock && room.enemies.length > 1) for (const o of collect(room, pools)) {
 		if (o !== e) deal(root, o, shares.shock * 0.50, 'water');
 	}
 }
@@ -160,6 +176,7 @@ function addZone(path, kind, a, b, r, life, factor) {
 			indexSegment(path, a, b, 0, z);
 	}
 	if (kind === 'pool') {
+		room.liveWaterCache?.enemies.clear();
 		(h.liveWater ??= []).push(z);
 		z.lab = h.hero === 'alchemist';
 	}

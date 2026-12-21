@@ -231,7 +231,10 @@ export function discharge(path, e, power) {
 	const branches = 1 + (b.static || 0), reach = (rank >= 2 ? 245 : 165) * areaScale(root);
 	const others = near(room, e, reach).filter(o => o !== e && available(room, o) && distance2(e, o) <= reach ** 2)
 		.sort((a, c) => distance2(e, a) - distance2(e, c));
-	const network = new Set(root.network?.(e));
+	// A lone target already receives its entire discharge below. No other
+	// enemy can be reached through the potentially large network of pools.
+	const alone = room.enemies.length === 1 && room.enemies[0] === e;
+	const network = new Set(alone ? undefined : root.network?.(e));
 	network.add(e);
 	for (let i = 0; i < Math.min(branches, others.length); i++) network.add(others[i]);
 	power *= (1 + (b.conductor || 0) * 0.20) * (1 + lightning[rank] / 100);

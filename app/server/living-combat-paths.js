@@ -265,6 +265,7 @@ function endPass(p, end) {
 		const r = (90 + b.pull * 15) * areaScale(root);
 		for (const e of near(root.room, end, r)) {
 			if (e.boss || e.dead || distance2(e, end) > (r + e.r) ** 2) continue;
+			root.room.liveWaterCache = null;
 			e.x += (end.x - e.x) * 0.4;
 			e.y += (end.y - e.y) * 0.4;
 		}
