@@ -34,7 +34,7 @@
 				</div>
 				<button class="btn btn-ghost shop-open" data-open-shop type="button"><span class="shop-open-coin" aria-hidden="true"></span><span data-shop-balance>0</span> <span class="shop-open-cases"><span class="shop-open-bundle" aria-hidden="true"></span><span data-shop-cases>0</span></span> · Лавка</button>
 				<button class="btn btn-ghost" data-open-run-history>История забегов</button>
-				<button class="btn btn-ghost" data-open-combinations>Комбинации оружия</button>
+				<button id="menu-combinations" class="btn btn-ghost" data-open-combinations>Комбинации оружия</button>
 				<div class="join-row">
 					<input id="menu-code" type="text" maxlength="8" placeholder="Код комнаты" autocomplete="off" spellcheck="false">
 					<button id="menu-join" class="btn">Войти</button>
@@ -79,7 +79,7 @@
 							<div class="camp-pages">
 								<button type="button" aria-haspopup="dialog" aria-controls="camp-circle-dialog">Круг у костра</button>
 								<button type="button" aria-haspopup="dialog" aria-controls="camp-role-dialog">Ваша сторона</button>
-								<button type="button" aria-haspopup="dialog" aria-controls="camp-book-dialog">Книга связок</button>
+								<button id="camp-open-book" type="button" aria-haspopup="dialog" aria-controls="camp-book-dialog">Книга связок</button>
 							</div>
 							<button type="button" data-open-run-history aria-haspopup="dialog">История забегов</button>
 							<button class="shop-open camp-wallet" data-open-shop type="button" aria-haspopup="dialog" title="Лавка Свечника"><span>Лавка</span><span class="shop-open-coin" aria-hidden="true"></span><span data-shop-balance>0</span> <span class="shop-open-cases"><span class="shop-open-bundle" aria-hidden="true"></span><span data-shop-cases>0</span></span></button>
@@ -209,8 +209,9 @@
 				<dialog id="camp-book-dialog" class="panel game-dialog camp-page" aria-labelledby="duo-book-title">
 					<form method="dialog"><button class="btn btn-ghost btn-small" autofocus>Закрыть</button></form>
 					<section id="duo-book" class="duo-book">
-						<h2 id="duo-book-title"><span>Книга связок</span> <span id="duo-book-count" class="muted"></span></h2>
-						<div class="camp-book-body">
+						<h2 id="duo-book-title"><span id="camp-book-title">Книга связок</span> <span id="duo-book-count" class="muted"></span></h2>
+						<div id="smithy-book" class="camp-book-body" hidden></div>
+						<div id="classic-book" class="camp-book-body">
 							<button class="btn btn-ghost btn-small" data-open-combinations>Открыть матрицу комбинаций</button>
 							<p class="muted small">Связка — слияние двух оружий 3-го уровня в новое. Открытые вами показаны с именем.</p>
 							<div id="duo-book-grid" class="duo-book-grid"></div>
@@ -340,7 +341,12 @@
 
 	<!-- HUD -->
 	<div id="hud" hidden>
-		<div class="hud-xp"><div id="hud-xp-fill"></div><span id="hud-level">Ур. 1</span></div>
+		<div class="hud-xp">
+			<div id="hud-xp-fill"></div>
+			<span id="smithy-gain" hidden></span>
+			<span id="smithy-burst" hidden></span>
+			<span id="hud-level">Ур. 1</span>
+		</div>
 		<div class="hud-top">
 			<div class="hud-left">
 				<div class="hud-hp"><div id="hud-hp-fill"></div><span id="hud-hp-text"></span></div>
@@ -351,6 +357,18 @@
 					<div id="live-controls">WASD — бег · Зажмите стрелки для атаки<br>Подбирайте кристаллы опыта на земле</div>
 					<div id="live-rewards"></div>
 				</div>
+				<section id="hud-smithy" aria-label="Кузня" hidden>
+					<div id="smithy-head"></div>
+					<div id="smithy-choices" role="group" aria-labelledby="smithy-phase" aria-describedby="smithy-hint" hidden>
+						<div class="smithy-title"><b id="smithy-phase"></b><span id="smithy-timer" role="timer"></span></div>
+						<div class="smithy-time"><div id="smithy-fill"></div></div>
+						<div id="smithy-options"></div>
+						<div class="smithy-footer">
+							<span id="smithy-hint"></span>
+							<button type="button" class="smithy-action" id="smithy-read" aria-keyshortcuts="R" aria-controls="smithy-options" hidden>R · На паузу</button>
+						</div>
+					</div>
+				</section>
 				<div id="hud-weapons" class="hud-icons"></div>
 				<div id="hud-passives" class="hud-icons hud-icons-small"></div>
 				<div id="hud-relics" class="hud-icons hud-icons-small" hidden></div>
@@ -376,6 +394,7 @@
 				<div id="hud-rescue-live" class="hud-marks-live" aria-live="polite" aria-atomic="true"></div>
 				<div id="hud-lord-live" class="hud-marks-live" role="status" aria-atomic="true"></div>
 				<div id="hud-marks-live" class="hud-marks-live" aria-live="polite" aria-atomic="true"></div>
+				<div id="smithy-live" class="hud-marks-live" role="status" aria-atomic="true"></div>
 				<div id="horde-exit" class="horde-exit" hidden>
 					<button id="horde-leave" class="btn btn-small" type="button">Покинуть матч</button>
 					<span id="horde-exit-hint"></span>
@@ -495,6 +514,7 @@
 		<div class="panel pause-panel" role="dialog" aria-modal="true" aria-labelledby="pause-title">
 			<h1 id="pause-title" class="pause-title">Пауза</h1>
 			<p id="pause-sub" class="muted center small"></p>
+			<div id="pause-smithy"></div>
 			<div class="pause-actions">
 				<button id="pause-resume" class="btn btn-primary" type="button">Продолжить</button>
 				<button id="pause-quit" class="btn" type="button">Выйти в лобби</button>

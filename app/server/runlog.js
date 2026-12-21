@@ -1,6 +1,7 @@
 import { CARDS, arsenal } from '../public/shared/living.js';
 import { ROUTES } from '../public/shared/living-routes.js';
 import { WANDERERS, HUNTS } from '../public/shared/living-encounters.js';
+import { smithyBuild, SMITHY_NAMES, SMITHY_GEAR, SMITHY_CURSED_WIN } from '../public/shared/smithy.js';
 import { supportStats } from './support.js';
 import { verbReport } from './hero-verbs.js';
 import { compareDaily, dailyKey, dailyLabel } from '../public/shared/daily.js';
@@ -585,7 +586,9 @@ export class RunLog {
 				...(room.isLiving ? { living:h.build, best:h.livingBest, gold:h.gold, goldOffers:h.goldOffers } : room.isHorde ? {} : { ach: room.runAchievements?.(h, win) }),
 				hpByMin: p.hpMin, dpsByMin: p.dps, netByMin: p.netMin ?? [], net: netTotal(p.netMin ?? []), deaths: p.deaths, drops: p.drops ?? [],
 				...(Object.keys(p.dashNo ?? {}).length ? { dashRefused: { ...p.dashNo } } : {}), declinedNewWeapon: p.declinedW, declinedNewWeaponLonely: p.declinedLonely,
+				...(h.smithy ? { smithyRewards: h.smithyRewards, smithyKills: h.smithyKills } : {}),
 				build: {
+					...(h.smithy ? { smithy: smithyBuild(h.smithy) } : {}),
 					weapons: [...h.weapons].map(([id, w]) => `${id}${w.lvl}`),
 					passives: [...h.passives].map(([id, l]) => `${id}${l}`),
 					embers: { ...h.embers },
@@ -695,6 +698,11 @@ function netTotal(rows) {
 	return { rttMed: med.length ? med[(med.length - 1) >> 1] : null, rttMax: max.length ? Math.max(...max) : null, late, pauses, gapMax };
 }
 
+function eventOutcome(log, event, def) {
+	if (log.team[0]?.build?.smithy && event.id === 'cursed' && event.res === 1) return SMITHY_CURSED_WIN;
+	return def?.done?.[event.res];
+}
+
 // v23 results card (`over.card`): what the results screen and the shared card show, names resolved, small.
 function resultsCard(log, heroes, telemetry) {
 	const lordBy = log.finale?.by ?? {};
@@ -714,6 +722,7 @@ function resultsCard(log, heroes, telemetry) {
 		return {
 			pid: t.pid ?? i + 1, name: t.name, hero: t.hero, heroName: t.heroName ?? HEROES[t.hero]?.name ?? t.hero,
 			level: t.level, kills: t.kills, dmg: t.dmg, maxHp: t.maxHp, verb: t.verb?.line ?? null, // #232
+			...(t.build?.smithy ? { smithy: t.build.smithy } : {}),
 			weapons: (t.dmgBy ?? []).slice(0, 8).map((d) => [d.name, d.dmg, d.pct]),
 			// #151: items carried at the end (taken ones, a spent totem too) with the active item's uses: [icon, name, uses].
 			items: (t.build?.relics ?? []).map((id) => [RELICS[id]?.icon ?? '', RELICS[id]?.name ?? id, t.uses?.[id] ?? 0]),
@@ -746,7 +755,7 @@ function resultsCard(log, heroes, telemetry) {
 		xp: log.xp ? [log.xp.hot, log.xp.cool, log.xp.left] : null,
 		events: (log.events ?? []).map((e) => {
 			const D = EVENTS[EVENT_INDEX[e.id]] ?? hunts[e.id] ?? routes[e.id];
-			return [D?.name ?? e.id, e.at, D?.done?.[e.res] ?? '', (D?.done?.length ?? 0) < 2 ? null : e.res === 1];
+			return [D?.name ?? e.id, e.at, eventOutcome(log, e, D) ?? '', (D?.done?.length ?? 0) < 2 ? null : e.res === 1];
 		}),
 	};
 }
@@ -774,7 +783,7 @@ export function summarize(log) {
 	for (const p of log.team) for (const d of p.dmgBy) { all[d.id] = (all[d.id] ?? 0) + d.dmg; tot += d.dmg; }
 	const top = Object.entries(all).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id, v]) => `${sourceTitle(id, living)} ${Math.round((v / (tot || 1)) * 100)}%`);
 	if (top.length) out.push(`Топ-3 оружия по доле урона: ${top.join(', ')}`);
-	const builds = log.team.map((p) => (p.evos?.length ?? 0) + (p.duos?.length ?? 0));
+	const builds = log.team.filter(p => !p.build?.smithy).map((p) => (p.evos?.length ?? 0) + (p.duos?.length ?? 0));
 	if (!living && builds.length) out.push(`Эволюций и связок за забег: ${builds.join(', ')} (в среднем ${r1(builds.reduce((a, b) => a + b, 0) / builds.length)})`);
 	const rx = Object.entries(log.reactions ?? {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
 	if (rx.length) out.push('Реакции: ' + rx.map(([k, n]) => `${REACTIONS[k]?.name ?? k} ×${n}`).join(', '));
@@ -793,7 +802,7 @@ export function summarize(log) {
 			return `${b.name} (${mmss(b.at)}) — ${res}${near}${dn ? `, падений ${dn}` : ''}`;
 		}).join('; '));
 	}
-	if (log.rarity) {
+	if (log.rarity && !log.team[0]?.build?.smithy) {
 		const line = (arr) => RARITIES.map((R, i) => `${R.name.toLowerCase()} ${arr[i]}`).join(', ');
 		if (living) out.push(`Выбор из троек · предложено ${line(log.rarity.seen)} · взято ${line(log.rarity.took)}`);
 		else out.push(`Редкость карточек: выпало ${line(log.rarity.seen)}; взято ${line(log.rarity.took)}.`);
@@ -825,7 +834,7 @@ export function summarize(log) {
 				e.id === 'cursed' && e.opened !== undefined ? `открыл ${e.by} на ${mmss(e.opened)}, волна ${e.wave}` : '',
 				e.id === 'streak' ? `${e.kills}/${e.goal}` : '',
 			].filter(Boolean);
-			return `${D?.name ?? e.id} (${mmss(e.at)}) — ${D?.done[e.res] ?? e.res}${det.length ? ' (' + det.join('; ') + ')' : ''}`;
+			return `${D?.name ?? e.id} (${mmss(e.at)}) — ${eventOutcome(log, e, D) ?? e.res}${det.length ? ' (' + det.join('; ') + ')' : ''}`;
 		}).join('; '));
 	}
 	const F = log.finale;
@@ -974,6 +983,7 @@ function playerLines(p, living) {
 	}
 	if (p.hpByMin?.length) out.push(`${pre} здоровье по минутам (мин. за минуту): ${p.hpByMin.map((x) => x[1]).join(' ')} из ${p.maxHp}`);
 	const ovrName = (s) => { const [id, v] = s.split('~'); return v ? `${WEAPONS[id]?.name ?? id} — «${OVERCLOCKS[id]?.[v - 1]?.name ?? v}»` : PASSIVE_OR_WEAPON(id); };
+	const smithy = p.build?.smithy;
 	if (living) {
 		const weapon = HEROES[p.hero]?.weapon;
 		if (p.gold?.length) {
@@ -983,6 +993,11 @@ function playerLines(p, living) {
 		}
 		const cards = Object.entries(p.living ?? {}).map(([id, n]) => `${CARDS[id]?.name ?? id} ×${n}`);
 		out.push([`${pre} ${arsenal[p.hero]?.[0] ?? weapon ?? p.heroName}`, ...cards].join(' · '));
+	} else if (smithy) {
+		const pair = smithy.pair.map(id => SMITHY_NAMES[id]).join(' → ');
+		const changes = [pair, SMITHY_NAMES[smithy.technique], smithy.temper && 'закалка ' + SMITHY_NAMES[smithy.temper], SMITHY_NAMES[smithy.mastery]];
+		const gear = smithy.gear.map(id => SMITHY_GEAR[id]?.name);
+		out.push(`${pre} кузня ${smithy.stage}/5 · ${[...changes, ...gear].filter(Boolean).join(' · ') || 'начало'}`);
 	} else if (p.ovr) {
 		out.push(`${pre} разгоны: предложено ${p.ovr.seen}, взято ${p.ovr.took.length}${p.ovr.took.length ? ` (${p.ovr.took.map(([t, s]) => `${ovrName(s)} на ${mmss(t)}`).join(', ')})` : ''}; изгнано ${p.bans.length}${p.bans.length ? ` (${p.bans.map(([t, s]) => `${ovrName(s)} на ${mmss(t)}`).join(', ')})` : ''}`);
 		out.push(`${pre} слоты 6 + 4 заполнены: ${p.slotsFullAt === null ? 'нет' : mmss(p.slotsFullAt)}; угли в последней трети забега: ${p.late.emberShare === null ? 'выборов не было' : `${p.late.embers} из ${p.late.picks} выборов (${p.late.emberShare}%)`}`);

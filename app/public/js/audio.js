@@ -705,6 +705,7 @@ export class Sound {
 				break;
 			}
 			case 'lvl': {
+				if (game.smithy) return; // shared XP, one short cue from the local reward
 				if (ev[1] !== game.me) {
 					if (!(v = this.atPlayer('lvl', game, ev[1], 0.1, 0.5, 1))) return;
 					this.bell(v.out, v.t, 81, 0.5, 0.5);
@@ -889,6 +890,22 @@ export class Sound {
 				this.send(v, 0.5);
 				break;
 		}
+	}
+
+	// #662: a quick pair of bells for shared XP. Only a major change gets
+	// the strike and the open chord, so a streak cannot drown out warnings.
+	smithy(kind) {
+		if (kind === 'pick') return this.card('pick');
+		const forge = kind === 'forge', level = kind === 'level';
+		const v = this.voice(forge ? 'legend' : 'lvl', forge ? 0.21 : 0.14, 0, 0, forge ? 0.84 : 0.45);
+		if (!v) return;
+		if (forge) {
+			this.thump(v.out, v.t, 225, 85, 0.11, 0.6);
+			this.hiss(v.out, v.t, 'bandpass', 2400, 1200, 2, 0.095, 0.28);
+		}
+		const notes = forge ? [62, 69, 74, 81] : level ? [74, 81] : [69, 74, 81];
+		notes.forEach((note, i) => this.bell(v.out, v.t + i * (forge ? 0.074 : 0.048), note, forge ? 0.56 : 0.27, 0.46));
+		this.send(v, forge ? 0.45 : 0.2);
 	}
 
 	// Level-up card picked / rerolled / skipped.

@@ -3,7 +3,10 @@ export { DASH, clipDash, dashBounds } from './mobility.js';
 import { CONFLUENCES } from './confluences.js';
 
 // The one place for the game version: run logs, summaries and /api/runs read it. Bump on every release.
-export const GAME_VERSION = 'v91.1';
+export const GAME_VERSION = 'v92';
+// #662: this default ships in the versioned app archive. Switch it off for a classic-rules release.
+export const SMITHY_DEFAULT = true;
+export const smithyEnabled = setting => setting === '0' ? false : setting === '1' ? true : SMITHY_DEFAULT;
 export const TICK_HZ = 30;
 export const SNAPSHOT_HZ = 10;
 export const POS_HZ = 15;
@@ -332,6 +335,8 @@ export const FINALE = {
 	// …× this by mode, so his wave stays ≤ 49 for every group (two waves do not down a 100-hp hero): three at lunch have the
 	// mode's ×0.8 and get part of it back, four at lunch have the mode's ×1.4 and lose a bit.
 	dmgMode: { lunch: [0.9, 1, 1.12, 0.9] }, // #151 wave 2: solo lunch 1 → 0.9
+	// #662: final values for the single-weapon builds, including the mode adjustment.
+	smithyDmg: { night: [0.51, 0.79, 0.94, 1], lunch: [0.49, 0.73, 0.90, 0.90] },
 	rageRevive: true,                   // groups: every downed hero who is online rises once, at the rage (third phase)
 	// v23, 3+ players (#9FKPYY): the ray comes at the rage or at this share of the fight, whichever is first — and waits
 	// until somebody is down, so a healthy group does not waste it. Pairs get it at the rage.
@@ -347,7 +352,9 @@ export const finaleFight = (runLength = RUN_SECONDS) => {
 };
 export const finaleRingR = (players) => FINALE.ring.r + FINALE.ring.perPlayer * (Math.max(1, players) - 1);
 export const finaleHpMul = (mode, players) => byPlayers(FINALE.hpMul[mode] ?? FINALE.hpMul.night, players);
-export const finaleDmgMul = (players, mode) => byPlayers(FINALE.dmgMul, players) * (FINALE.dmgMode[mode] ? byPlayers(FINALE.dmgMode[mode], players) : 1);
+export const finaleDmgMul = (players, mode, smithy = false) => smithy
+	? byPlayers(FINALE.smithyDmg[mode] ?? FINALE.smithyDmg.night, players)
+	: byPlayers(FINALE.dmgMul, players) * (FINALE.dmgMode[mode] ? byPlayers(FINALE.dmgMode[mode], players) : 1);
 // Projects a point into the ring; shared by the server (heroes, the Lord) and the client's own-hero prediction.
 export function clampToRing(x, y, cx, cy, r) {
 	const dx = x - cx, dy = y - cy;
@@ -392,12 +399,15 @@ export const heroBit = (heroId) => {
 // Hero ids open for these totals (start heroes first, in HEROES order).
 export const unlockedHeroes = (stats) => Object.keys(HEROES).filter((id) => START_HEROES.includes(id) || (UNLOCKS[id] && (+stats?.[UNLOCKS[id].stat] || 0) >= UNLOCKS[id].need));
 // «Поднимите союзников: 3/10», «Продержитесь 5:00 Стражем: 3:12/5:00».
-export function unlockProgress(id, stats) {
+export function unlockText(id, smithy = false) {
+	return id === 'ranger' && smithy ? 'Убейте врагов оружием с двумя свойствами' : UNLOCKS[id]?.text ?? '';
+}
+export function unlockProgress(id, stats, smithy = false) {
 	const u = UNLOCKS[id];
 	if (!u) return '';
 	const fmt = (v) => (u.time ? `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, '0')}` : String(Math.floor(v)));
 	const v = Math.min(u.need, Math.max(0, +stats?.[u.stat] || 0));
-	return `${u.text}: ${fmt(v)}/${fmt(u.need)}`;
+	return `${unlockText(id, smithy)}: ${fmt(v)}/${fmt(u.need)}`;
 }
 
 // Hero traits (all optional, read by the server from HEROES[id].trait):

@@ -12,7 +12,7 @@ import { readFeedback, saveFeedback } from './feedback.js';
 import { createLobbyInvites, inviteCapacity, inviteDelivery } from './lobby-invites.js';
 import { LIVING_PROTOCOL } from '../public/js/snapshot-codec.js';
 import { PROTO, clientProto } from './snapshot-codec.js';
-import { TICK_HZ, GAME_VERSION, MAX_PLAYERS } from '../public/shared/content.js';
+import { TICK_HZ, GAME_VERSION, MAX_PLAYERS, smithyEnabled } from '../public/shared/content.js';
 import { ProgressStore, vibeBackend, bitrixUid, progressMsg, unlockedOf, isoWeek, hatMsg } from './storage.js';
 import { shopError, utcDay, OG_DAY_CAP } from '../public/shared/shop.js';
 import { campFiles } from './camp-assets.js';
@@ -96,7 +96,7 @@ const hub = new Hub((pid, msg, json) => {
 		if (msg.t === 'welcome') msg = { ...msg, voiceKey: s.conn.voiceKey };
 		s.conn.send(json ?? JSON.stringify(msg), msg.t === 's');
 	}
-});
+}, { smithy: smithyEnabled(process.env.HORDE_SMITHY) });
 const voices = startVoices(hub, byPid);
 hub.isConnected = (pid) => !!byPid.get(pid)?.conn;
 
@@ -277,7 +277,7 @@ function protoOf(url) {
 function attach(s, conn, proto, living) {
 	const p = hub.players.get(s.pid);
 	conn.living = living && proto === PROTO;
-	if ((p?.room?.isLiving && !conn.living) || (proto !== PROTO && (p?.room?.isHorde || p?.room?.requiresGuardProtocol()))) {
+	if ((p?.room?.isLiving && !conn.living) || (proto !== PROTO && (p?.room?.isHorde || p?.room?.smithyClock || p?.room?.requiresGuardProtocol()))) {
 		// An incompatible reconnect must not take over a compatible session or receive unsupported battle state.
 		conn.send(JSON.stringify({ t: 'welcome', v: PROTO, pid: s.pid, name: p.name, room: p.room.code }), false);
 		conn.send(JSON.stringify({ t: 'err', msg: 'Игра обновилась — обновите страницу (F5), чтобы играть дальше' }), false);

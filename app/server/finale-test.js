@@ -78,8 +78,8 @@ function force(r, lord, beats) {
 	r.startCombo(lord, beats);
 }
 
-assert.equal(GAME_VERSION, 'v91.1');
-assert.equal(PROTO, 47); // #42 guard telegraph
+assert.equal(GAME_VERSION, 'v92');
+assert.equal(PROTO, 48); // #662 private smithy choices
 
 // --- 1. schedule ---
 {

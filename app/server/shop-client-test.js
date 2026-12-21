@@ -97,6 +97,25 @@ function assertLocked(byId, id) {
 	assert.equal(buttonOf(byId, id), undefined, id + ' cannot be worn');
 }
 
+test('#662: an open counter follows the room rules without replacing the weekday progress', async () => {
+	const { setupShop } = await load();
+	const { doc, byId, menuButton } = setupDom();
+	const net = { smithy: true, send() {} };
+	const shop = setupShop({ net, store: memStore(), now: () => MON, doc, win, timers: fakeTimers() });
+	const board = shop.bag().bud;
+	board.slots[0] = { k: 'arsenal', thr: { lunch: 4, night: 5 }, prog: 2 };
+	menuButton.click();
+	const panel = byId('shop-panel');
+	assert.match(panel.textContent, /IV ступени ковки/);
+	shop.setSmithy(false);
+	assert.match(panel.textContent, /Собери 4 оружия/);
+	assert.doesNotMatch(panel.textContent, /ступени ковки/);
+	shop.setSmithy(true);
+	assert.match(panel.textContent, /IV ступени ковки/);
+	assert.equal(shop.bag().bud, board);
+	assert.equal(board.slots[0].prog, 2);
+});
+
 test('гость: прилавок, будники дают свёрток, покупка за огарки в два нажатия, вскрытие, полка и журнал', async () => {
 	const { setupShop } = await load();
 	const { doc, byId, menuButton, balance, cases } = setupDom();

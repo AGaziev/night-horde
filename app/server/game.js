@@ -42,6 +42,8 @@ import {
 	echoes, doublePos, netCharged, isNativeCard, reforgeCard, newVerb, verbRow,
 } from './hero-verbs.js';
 import { RunLog, runStore, enemyKey } from './runlog.js';
+import { castSmithy } from './smithy-combat.js';
+import { smithyClock, initSmithy, sendSmithy, smithyAction, smithyTick, smithyReward, smithyMods } from './smithy.js';
 import { projectControlPoint, projectControlSeparation, controlPointDiffers, controlScale as observedControlScale, lockDelivered } from './control-observation.js';
 import { newSupport, supportStats, activeWardGift, expireWardGift, canReceiveWardGift, deferWardGift, healSupport, controlTick, timedControl, resolveControl } from './support.js';
 import { SnapshotEncoder, PROTO, isLegacy, needsLegacyRows, isCompatible } from './snapshot-codec.js';
@@ -378,7 +380,10 @@ const ROOM_CLOSED = 'Комната закрыта хостом'; // #133
 const LATE_JOIN_OFF = 'Хост закрыл вход в идущий забег'; // #134
 
 export class Room {
-	constructor(code, send) {
+	constructor(code, send, { smithy = false } = {}) {
+		this.smithyEnabled = smithy;
+		this.smithyClock = null;
+		this.smithyOpen = false;
 		this.code = code;
 		this.send = send;
 		this.circle = new Circle(this); // #432 «Круг у костра»; the Hub hands it the bank of bundles
@@ -417,6 +422,11 @@ export class Room {
 
 	get isLiving() { return this.ruleset === LIVING; }
 	get isHorde() { return this.ruleset === HORDE_RULESET; }
+	get smithy() {
+		if (this.state !== 'lobby') return !!this.smithyClock;
+		// Old standalone clients can still start a classic solo run while their page updates.
+		return this.smithyEnabled && this.ruleset === 'pve' && !this.dailySelected && [...this.members.keys()].every(isCompatible);
+	}
 	get heroCount() { return [...this.members.values()].filter((m) => m.role !== 'director').length; }
 	get maxMembers() { return this.isHorde ? HORDE_MAX_HEROES + 1 : MAX_PLAYERS; }
 	resultHeroes() { return this.isHorde ? this.runHeroes : this.heroes; }
@@ -629,7 +639,7 @@ export class Room {
 		const caravanNt = this.caravan?.creationNt ?? nt;
 		const caravanHpK = (enemyHpScale(caravanNt, to) / enemyHpScale(caravanNt, from)) * (hpNew / hpOld);
 		const caravanDmgK = (enemyDmgScale(caravanNt, to) / enemyDmgScale(caravanNt, from)) * (dmgNew / dmgOld);
-		if (this.fin?.lord) this.finDmg = finaleDmgMul(to, this.mode);
+		if (this.fin?.lord) this.finDmg = finaleDmgMul(to, this.mode, this.smithy);
 		for (const e of this.enemies) {
 			if (e.dead) continue;
 			if (this.isHorde) {
@@ -705,9 +715,9 @@ export class Room {
 	lobbyMsg() {
 		return {
 			t: 'lobby', code: this.code, host: this.host, mode: this.mode, map: this.lobbyMap(),
+			...(this.smithy ? { smithy: true } : {}),
 			dailySelected: this.dailySelected, daily: this.isHorde || this.isLiving ? null : this.daily ?? dailyInMode(this.dailyPreview, this.mode),
-			ruleset: this.ruleset, directorPid: this.directorPid, open: this.open,
-			ruleset: this.ruleset, directorPid: this.directorPid, lateJoin: this.lateJoin,
+			ruleset: this.ruleset, directorPid: this.directorPid, open: this.open, lateJoin: this.lateJoin,
 			bossSchedule: this.isHorde ? { type: HORDE_BOSS_TYPE, at: HORDE_BOSS_AT } : null,
 			startsAt: this.startsAt, serverNow: Date.now(),
 			inviteBatchId: this.inviteBatch?.id ?? null, inviteRevision: this.inviteRevision,
@@ -723,6 +733,7 @@ export class Room {
 		return {
 			t: 'start', mode: this.mode, map: this.runMap, len: this.runLength, daily: this.daily, paused: this.frozen, menu: this.paused,
 			mobilityRun: this.runLog?.id, serverNow: Date.now(),
+			...(this.smithy ? { smithy: true, smithyOpen: this.smithyOpen } : {}),
 			ruleset: this.ruleset, directorPid: this.directorPid, arena: this.isHorde ? HORDE_ARENA : null,
 			roundId: this.horde?.roundId ?? null,
 			bossSchedule: this.isHorde ? { type: HORDE_BOSS_TYPE, at: HORDE_BOSS_AT } : null,
@@ -767,6 +778,7 @@ export class Room {
 				if (this.isHorde && h.st === 1 && down && down.downT === h.downT && down.roundId === this.horde.roundId) {
 					this.send(pid, { t: 'down-report', pid, restored: true, roundId: down.roundId, cause: down.cause });
 				}
+				if (h.smithy) sendSmithy(this, h);
 				this.sendEmbers(h);
 				this.sendPassives(h);
 				this.sendRelics(h);
@@ -776,6 +788,8 @@ export class Room {
 					? { ...h.lastReforge, forge: h.lastForge } : h.lastReforge);
 			}
 			if (h?.offer) this.sendOffer(h);
+			// A paused solo game has no next tick to deliver the key requested above.
+			if (h?.smithy && this.frozen && this.isSolo()) this.snapshot();
 			// #208: the finale's telegraphs under way (a Midnight with its islands too), with the time they have left.
 			const tele = this.fin?.lord && !this.fin.lord.dead ? this.finTeleNow() : [];
 			if (tele.length) this.send(pid, { t: 'tele', tm: round3(this.time), fx: tele });
@@ -928,6 +942,10 @@ export class Room {
 				if (pid !== this.host) this.send(pid, { t: 'err', msg: 'Карту выбирает хост' });
 				else if (this.setMap(msg.map)) this.sendLobby();
 				break;
+			case 'smithy':
+			case 'smithy-open':
+				smithyAction(this, pid, msg);
+				break;
 			case 'pause':
 				// A drafting latecomer has no hero on the field and must not hold someone else's solo run.
 				if (this.lateDrafts.has(pid)) break;
@@ -1024,6 +1042,8 @@ export class Room {
 			this.livingMisses = 0;
 			this.affinityOff = true;
 		}
+		this.smithyClock = null;
+		this.smithyOpen = false;
 		this.time = 0;
 		this.lateDrafts = new Map();
 		this.departed = new Set();
@@ -1173,6 +1193,7 @@ export class Room {
 		}
 		this.runMap = this.lobbyMap();
 		this.resetSim();
+		if (this.smithy) this.smithyClock = smithyClock(this.mode);
 		this.circle?.reset(); // #432: unopened bundles go back to their owners
 		this.state = 'play';
 		this.heroes.clear();
@@ -1186,7 +1207,8 @@ export class Room {
 			const r = list.length > 1 ? 50 : 0;
 			const h = makeHero(m, Math.cos(a) * r, Math.sin(a) * r, this.isLiving);
 			h.author = this.nextAuthor++;
-			h.recent = this.recentWeapons(m);
+			if (this.smithyClock) initSmithy(this, h);
+			else h.recent = this.recentWeapons(m);
 			this.recalcMods(h);
 			h.hp = h.maxHp;
 			this.heroes.set(m.pid, h);
@@ -1198,6 +1220,7 @@ export class Room {
 		this.consumedAttacks = new Map();
 		this.broadcast(this.startMsg());
 		if (this.isLiving) for (const h of this.heroes.values()) this.sendLiving(h);
+		if (this.smithyClock) for (const h of this.heroes.values()) sendSmithy(this, h);
 		this.horde?.sendState();
 		this.horde?.combat.sendStatus();
 		return true;
@@ -1215,6 +1238,10 @@ export class Room {
 		this.updateFrozen();
 	}
 
+	pauseMsg() {
+		return { t: 'pause', on: this.frozen, menu: this.paused, ...(this.smithyClock ? { smithy: this.smithyOpen } : {}) };
+	}
+
 	updateFrozen() {
 		if (this.isHorde) {
 			this.paused = false;
@@ -1222,16 +1249,16 @@ export class Room {
 			return;
 		}
 		const solo = this.isSolo();
-		if (!solo) this.paused = false;
+		if (!solo) this.paused = this.smithyOpen = false;
 		const offer = solo && [...this.heroes.values()].some((h) => h.offer);
 		const away = this.heroes.size > 0 && [...this.heroes.values()].every((h) => h.offline);
-		const frozen = this.state === 'play' && (this.paused || offer || away);
+		const frozen = this.state === 'play' && (this.paused || this.smithyOpen || offer || away);
 		if (frozen === this.frozen) return;
 		this.frozen = frozen;
 		if (frozen && this.isLiving) for (const h of this.heroes.values()) h.liveAim = null;
 		// The last tick's state goes out first so the client freezes on it.
 		if (frozen && this.tickNo % SNAPSHOT_EVERY !== 0) this.snapshot();
-		this.broadcast({ t: 'pause', on: frozen, menu: this.paused });
+		this.broadcast(this.pauseMsg());
 	}
 
 	// #22 team mark: the server takes the hero position (never the client's) and keeps one mark per cooldown.
@@ -1360,6 +1387,7 @@ export class Room {
 			const source = floor === CHEST_FLOOR.elite ? (boost ? 'opener' : 'elite') : floor ? 'curse' : 'level';
 			return this.queueLiving(h,source);
 		}
+		if (h.smithy) return smithyReward(this, h, 'chest');
 		if (boost) h.boostQueue++;
 		if (spin) h.spinQueue++;
 		if (elite) h.eliteQueue++;
@@ -1412,7 +1440,7 @@ export class Room {
 	// Untokened internal/legacy callers remain compatible until an asynchronous reward
 	// replaces their offer. Browser actions always echo the epoch sent with `lvl`.
 	acceptOfferAction(h, msg = {}) {
-		if (!h) return false;
+		if (!h || h.smithy) return false;
 		if (this.isLiving && h.st !== 0) return false;
 		const epoch = msg.offerEpoch;
 		if (h.offer && ((epoch === undefined && !h.offerEpochRequired)
@@ -1666,6 +1694,7 @@ export class Room {
 	}
 
 	legendaryReforge(h, source = 'forge') {
+		if (h.smithy) return smithyReward(this, h, source === 'outposts' ? source : 'caravan');
 		const pool = this.reforgePool(h);
 		const item = pool[Math.floor(Math.random() * pool.length)];
 		if (!item) {
@@ -1807,6 +1836,7 @@ export class Room {
 			h.swapUsed = true;
 			return this.queueLiving(h,'altar');
 		}
+		if (h.smithy) return smithyReward(this, h, 'altar');
 		if (h.swapUsed || h.swapPending || !this.swapCards(h).length) return;
 		h.swapPending = true;
 		this.grantOffer(h);
@@ -2348,6 +2378,7 @@ export class Room {
 	}
 
 	takeRelic(h, id, drop = null) {
+		if (h.smithy) return false;
 		if (!this.relicFits(h, id)) {
 			if (!drop || !this.relicSwapTargets(h, id).includes(drop)) return false;
 			this.removeRelic(h, drop, true);
@@ -2749,10 +2780,12 @@ export class Room {
 		const avg = levels.length ? levels.reduce((a, b) => a + b, 0) / levels.length : 1;
 		h.level = Math.max(1, Math.floor(avg) - LATE_JOIN_LEVEL_GAP);
 		h.lateJoin = true;
+		if (this.smithyClock) initSmithy(this, h);
 		this.recalcMods(h);
 		h.hp = h.maxHp;
 		this.lateDrafts.set(pid, h);
 		this.runLog?.addHero(h);
+		if (h.smithy) { this.admitLate(h); this.sendChat(pid); return null; }
 		for (const o of this.heroes.keys()) this.send(o, { t: 'late-joined', pid, name, level: h.level });
 		const picks = h.level - 1;
 		if (picks <= 0) { this.admitLate(h); this.sendChat(pid); return null; }
@@ -2792,6 +2825,7 @@ export class Room {
 		this.updateFrozen();
 		this.needKey?.add(h.pid);
 		this.send(h.pid, this.startMsg());
+		if (h.smithy) sendSmithy(this, h);
 		this.sendEmbers(h);
 		this.sendPassives(h);
 		this.broadcast({ t: 'late-joined', pid: h.pid, name: h.name, level: h.level, arena: true, ...combatLook(h), hero: h.hero, color: h.color, cos: h.cos, hat: h.hat ?? null });
@@ -2839,6 +2873,7 @@ export class Room {
 			for (const [k, v] of Object.entries(P.bonus ?? {})) m[k] += v * lvl;
 		}
 		for (const [id, n] of Object.entries(h.embers ?? {})) m[EMBERS[id].stat] += EMBERS[id].value * n;
+		if (h.smithy) smithyMods(h, m);
 		m.cdMul = Math.max(0.3, m.cdMul);
 		const daily = this.daily?.mods;
 		h.maxHp = (h.baseHp + m.maxHp) * (daily?.hp ?? 1);
@@ -2876,6 +2911,11 @@ export class Room {
 			if (this.frozen) return;
 		}
 		this.time += dt;
+		if (this.smithyClock) {
+			// At 30 Hz, 27,000 additions of dt fall just short of 900 s. Snap only the final step.
+			if (this.time >= this.runLength - 1e-6) this.time = this.runLength;
+			smithyTick(this);
+		}
 		this.controlCredited.clear();
 		resolveSwarm(this);
 		this.contactFrames = new Map([...this.heroes.values()].map(h => [h, contactFrame(h, this.time, dt)]));
@@ -3323,7 +3363,7 @@ export class Room {
 		this.blasts = this.blasts.filter((b) => b.kind === 0);
 		this.fx.push(['absorb', n, f.cx, f.cy]);
 		const players = this.heroes.size;
-		this.finDmg = finaleDmgMul(players, this.mode);
+		this.finDmg = finaleDmgMul(players, this.mode, this.smithy);
 		let x = f.cx, y = f.cy;
 		if (alive.some((h) => dist2(h.x, h.y, x, y) < 150 * 150)) {
 			// Somebody stands in the middle: the spot inside half the arena that is farthest from the alive heroes.
@@ -4822,6 +4862,7 @@ export class Room {
 		}
 		src = this.weaponSource(h, src);
 		if (!src.raw && !src.react) dmg *= src.scale ?? 1;
+		if (e.boss && src.smithy) dmg *= e.finLord ? src.smithy.lord : src.smithy.boss;
 		const now = this.time;
 		const weaponDamage = dmg;
 		let crit = !!src.living && !!src.crit;
@@ -5235,6 +5276,7 @@ export class Room {
 		if (h) {
 			h.kills++;
 			if (KNIFE_SRC.has(src.weapon)) h.knifeKills++;
+			else if (h.smithy?.stage >= 2 && src.weapon === h.startWeapon) h.smithyKills++;
 			this.countStreak(h);
 		}
 		if (this.dieFx < MAX_DIE_FX) {
@@ -5300,9 +5342,9 @@ export class Room {
 					}
 					return;
 				}
-				const trophy = this.trophyChest() ? this.trophyHero() : null;
+				const trophy = !this.smithyClock && this.trophyChest() ? this.trophyHero() : null;
 				for (const p of this.heroes.values()) {
-					p.trophyQueue.push(!this.bigParty() || p === trophy);
+					if (!p.smithy) p.trophyQueue.push(!this.bigParty() || p === trophy);
 					this.grantOffer(p, false, CHEST_FLOOR.boss, true);
 				}
 				if (trophy && this.bigParty()) this.fx.push(['trophy', trophy.pid]);
@@ -5446,6 +5488,7 @@ export class Room {
 	dropItem(type, x, y) {
 		// In living mode the speed pickup helps the player reach drops.
 		if (this.isLiving && type === 'magnet') type = 'feather';
+		if (this.smithyClock && type === 'feather') return this.dropGem(x, y, 10, true);
 		if (this.items.length >= MAX_ITEMS) {
 			const i = this.items.findIndex((it) => it.type !== ITEM_INDEX.chest);
 			if (i < 0) return null;
@@ -5806,6 +5849,7 @@ export class Room {
 	}
 
 	castWeapon(h, id, w, dt, damageScale = 1) {
+		if (h.smithy && castSmithy(this, h, id, w, dt, damageScale, this.weaponSource(h, SRC[id]))) return;
 		const L = attackLevel(id, w.lvl, w.oc, h.mods, w.parts);
 		const oc = overclockId(id, w.oc);
 		const { cdMul, areaMul, amount, durMul } = h.mods;
@@ -7618,6 +7662,7 @@ export class Room {
 			if (h.skinAttack === kind && h.author) ev.push(h.author);
 		}
 		this.fx.push(ev);
+		return p;
 	}
 
 	// Swarm: a spark that hits breaks into smaller sparks seeking other enemies.
@@ -7763,6 +7808,7 @@ export class Room {
 				const followUp = p.hit.length > 1 || (p.outT <= 0 && p.outHits?.has(e.id));
 				const lens = followUp ? Math.min(0.65, p.owner.mods.piercePower) : 0;
 				this.hurtEnemy(e, p.dmg * (1 + ram * (p.hit.length - 1)) * (1 + lens), p.owner, p.src);
+				if (p.onHit) p.onHit(p, e);
 				if (this.lastCrit && p.src === SRC.knives && !p.critPierced) { // Ножи + Острота
 					p.critPierced = true;
 					p.pierce++;
@@ -8023,7 +8069,8 @@ export class Room {
 			h.xp -= need;
 			h.level++;
 			this.fx.push(['lvl', h.pid]);
-			this.grantOffer(h);
+			if (h.smithy) smithyReward(this, h, 'level');
+			else this.grantOffer(h);
 			need = xpForNext(h.level, this.heroes.size);
 		}
 	}
@@ -8147,7 +8194,8 @@ export class Room {
 			// v19: a Knight lying at the end counts up to his last down; lifted ones go on counting.
 			knightBest: h.hero === 'knight' ? Math.floor(h.st === 0 ? this.time : h.downT) : 0,
 			revives: h.revives,
-			knifeKills: h.knifeKills,
+			// Keep one unlock counter across rollout and rollback. Weekday facts keep the two sources separate.
+			knifeKills: h.knifeKills + (h.smithyKills ?? 0),
 			bosses: this.bossKills ?? 0,
 			lords: this.grade === 2 ? 1 : 0,
 			...hatRunStats(this, h, win),
@@ -8185,6 +8233,7 @@ export class Room {
 			present: Math.max(0, Math.floor(this.time - (h.joinT ?? 0))), mode: this.mode, hero: h.hero, kills: h.kills ?? 0,
 			bosses: Math.max(0, (this.bossKills ?? 0) - (h.boss0 ?? 0)), weapons: h.weapons.size, lvl: h.level ?? 0,
 			duos: [...h.weapons.keys()].filter((id) => DUOS[id]).length,
+			...(h.smithy ? { smithy: h.smithy.stage, smithyKills: h.smithyKills } : {}),
 			awards: Array.isArray(card?.awards) ? card.awards.filter((a) => a.pid === h.pid).length : 0,
 			revives: h.revives ?? 0, knifeKills: h.knifeKills ?? 0, startLvl: this.weaponLineLevel(h, start),
 			daily: !!this.daily, squad: players >= 2,
@@ -8224,10 +8273,12 @@ export class Room {
 		this.resultReason = this.isHorde ? reason ?? (win ? 'time' : 'wipe') : null;
 		this.snapshot();
 		this.state = 'over';
+		this.smithyOpen = false;
 		this.controlCredited.clear();
 		this.paused = false;
 		this.frozen = false;
 		for (const h of this.heroes.values()) {
+			if (h.smithy) h.smithyChoice = null;
 			h.offer = null;
 			h.queue = 0;
 		}
@@ -8346,6 +8397,7 @@ export class Room {
 			// Orbit gets a 3rd field with extra blades (Echo) so clients draw what the server hits with.
 			// v20: an overclocked weapon gets a 4th field with the variant (1 or 2).
 			[...h.weapons].map(([id, w]) => (DUOS[id] ? [id, w.lvl, h.mods.amount, id === 'orrery' ? this.orreryMask(h, w) : 0, 0, (w.parts ?? DUOS[id].parts.map((part) => ({ id: part, lvl: duoPartLevel(w.lvl) }))).map((part) => [part.id, part.lvl])]
+				: h.smithy && (id === 'orbit' || id === 'aura') ? [id, w.lvl, 0, 0, 0, w.smithyOrbit ?? 0, Math.round(h.mods.areaMul * 1000)]
 				: w.imprint ? [id, w.lvl, h.mods.amount, w.oc ?? 0, w.imprint]
 				: w.oc ? [id, w.lvl, h.mods.amount, w.oc]
 				: (id === 'orbit' || id === 'windmill' || id === 'firewheel') && h.mods.amount > 0 ? [id, w.lvl, h.mods.amount] : [id, w.lvl])),
@@ -8472,7 +8524,8 @@ function withoutMarks(o) {
 
 // Lobby/rooms router. Knows nothing about transports: everything goes through send(pid, msg, json?).
 export class Hub {
-	constructor(send) {
+	constructor(send, { smithy = false } = {}) {
+		this.smithy = smithy;
 		this.send = send;
 		this.players = new Map(); // pid -> {pid, name, room}
 		this.rooms = new Map();
@@ -8519,7 +8572,7 @@ export class Hub {
 	welcome(pid) {
 		const p = this.players.get(pid);
 		if (!p) return;
-		this.send(pid, { t: 'welcome', v: PROTO, pid, name: p.name, room: p.room?.code ?? null });
+		this.send(pid, { t: 'welcome', v: PROTO, pid, name: p.name, room: p.room?.code ?? null, ...(this.smithy ? { smithy: true } : {}) });
 		if (p.room) p.room.resync(pid);
 	}
 
@@ -8596,7 +8649,7 @@ export class Hub {
 			case 'create': {
 				if (msg.ruleset === HORDE_RULESET && !isCompatible(pid)) return err('Игра обновилась — обновите страницу (F5), чтобы играть за орду');
 				this.leaveRoom(pid);
-				const room = new Room(this.newCode(), this.send);
+				const room = new Room(this.newCode(), this.send, { smithy: this.smithy });
 				room.onRunEnd = this.onRunEnd;
 				room.onChat = this.onChat;
 				room.circle.bank = this.bundles ?? null;

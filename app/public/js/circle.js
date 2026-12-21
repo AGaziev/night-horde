@@ -90,7 +90,7 @@ export function setupCircle({ net, shop, sound = null, me = () => null, getName 
 		if (root.hidden) return;
 		const bag = shop.bag();
 		const board = $('circle-board');
-		if (board) renderBoard(board, bag, { day: shop.day(), compact: true, doc });
+		if (board) renderBoard(board, bag, { day: shop.day(), compact: true, smithy: !!lobby.smithy, doc });
 		const fire = $('circle-fire');
 		if (fire) fire.style.backgroundImage = `url(${CAMPFIRE_FILE})`;
 		const laid = $('circle-laid');

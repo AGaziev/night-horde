@@ -8,6 +8,7 @@ import { HUNTS } from '/shared/living-encounters.js';
 import { LIVING_STATS } from '/shared/living-stats.js';
 import { HORDE_RULESET, HORDE_ARENA, HORDE_COMBAT, HORDE_BOSS_AT, HORDE_BOSS_TYPE, hordeDownText } from '/shared/horde-content.js';
 import { MARKS } from '/shared/marks.js';
+import { createSmithy, SMITHY_GEAR } from '/shared/smithy.js';
 
 // Cards that «Изгнать» accepts: plain weapons, artifacts and overclock variants (the server checks the same).
 export const canBan = (c) => (c?.kind === 'living' && c.ban === true) || (c?.kind === 'weapon' && !!WEAPONS[c.id]) || c?.kind === 'passive' || c?.kind === 'ovr';
@@ -246,6 +247,8 @@ export class Game {
 		this.relicReady = {}; // #151: active item id -> server time it is ready again
 		this.embers = {}; // v20: embers taken so far (message `emb`), shown in the HUD
 		this.offer = null;
+		this.smithy = null;
+		this.smithyOpen = false;
 		this.shots.clear();
 		this.numbers.length = 0;
 		this.particles.length = 0;
@@ -324,6 +327,11 @@ export class Game {
 		this.running = true;
 		this.frozen = this.ruleset !== HORDE_RULESET && msg.paused === true;
 		this.menuPause = this.frozen && msg.menu === true;
+		if (msg.smithy && !this.daily && this.ruleset === 'pve') {
+			// The first private update follows start, including on reconnect.
+			this.smithy = createSmithy();
+			this.smithyOpen = this.frozen && msg.smithyOpen === true;
+		}
 		this.count = Array.isArray(msg.players) ? msg.players.length : 1;
 		const br = Array.isArray(msg.broken) ? msg.broken : EMPTY;
 		for (let i = 0; i + 1 < br.length; i += 2) this.broken.add((br[i] | 0) * 100003 + (br[i + 1] | 0));
@@ -378,6 +386,8 @@ export class Game {
 		this.offer = null;
 		this.frozen = false;
 		this.menuPause = false;
+		this.smithy = null;
+		this.smithyOpen = false;
 	}
 
 	// One hero in the run: Esc / ⏸ pause and level-up offers stop the server.
@@ -390,11 +400,12 @@ export class Game {
 	isDirector() { return this.ruleset === HORDE_RULESET && this.directorPid === this.me; }
 
 	// Server pause state. After a pause the snapshot clock restarts, so the world does not jump.
-	setPause(on, menu) {
+	setPause(on, menu, smithy = false) {
 		if (this.ruleset === HORDE_RULESET) return;
 		const was = this.frozen;
 		this.frozen = !!on;
 		this.menuPause = !!on && !!menu;
+		this.smithyOpen = !!on && !!smithy && !!this.smithy;
 		if (on && !was) this.discardPrediction();
 		if (was && !on) {
 			// Keep drawing the frozen frame until the first new snapshot re-anchors the clock.
@@ -444,6 +455,7 @@ export class Game {
 	passiveVal(id) { return this.pvals[id] ?? PASSIVES[id].perLevel * this.passiveLevel(id); }
 	speedMul() {
 		if (this.ruleset === 'living') return 1 + .07 * (this.living?.build?.speed ?? 0);
+		if (this.smithy) return this.smithy.gear.includes('path') ? SMITHY_GEAR.path.speed : 1;
 		const speed = 1 + this.passiveVal('swift') + (this.inBanner() ? EVOS.banner.levels[0].speedBuff : 0);
 		return this.ruleset === HORDE_RULESET ? speed * (1 - (this.hordeStatus(this.me)?.slow || 0)) : speed * (this.daily?.mods.speed ?? 1);
 	}
@@ -1740,7 +1752,8 @@ export class Game {
 				break;
 			case 'buildring': {
 				const r = +ev[3] || 60, color = ['#d1a6ff', '#ffd47e', '#9ee8ff', '#ff9d55', '#a5f0c6'][ev[4]] || '#d1a6ff';
-				this.rings.push({ x: +ev[1], y: +ev[2], t: 0, life: 0.33, r0: r * 0.25, r1: r, color, fill: true });
+				const returning = ev[5] === 1;
+				this.rings.push({ x: +ev[1], y: +ev[2], t: 0, life: 0.33, r0: returning ? r : r * 0.25, r1: returning ? r * 0.12 : r, color, fill: true });
 				break;
 			}
 			case 'zap':

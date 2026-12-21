@@ -209,12 +209,12 @@ console.log(`pause between frames and with frames running, ${cases} cases: lanes
 
 // 4. A page opened before this fix (PROTO 24 ages lanes by its capped frame dt) reloads on the server's welcome.
 {
-	assert.equal(PROTO, 47); // #42 guard telegraph
+	assert.equal(PROTO, 48); // #662 private smithy choices
 	const netFile = new URL('../public/js/net.js', import.meta.url);
 	const codecUrl = new URL('../public/js/snapshot-codec.js', import.meta.url).href;
 	const netSource = fs.readFileSync(netFile, 'utf8').replace("'./snapshot-codec.js'", JSON.stringify(codecUrl));
 	const { Net } = await import('data:text/javascript;base64,' + Buffer.from(netSource).toString('base64'));
-	for (const legacy of [24, 25, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41]) {
+	for (const legacy of [24, 25, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 47]) {
 		const oldSource = `const PROTO = ${legacy};\n` + netSource.replace('import { PROTO, ', 'import { ');
 		const { Net: OldNet } = await import('data:text/javascript;base64,' + Buffer.from(oldSource).toString('base64'));
 		let welcome;
@@ -227,9 +227,15 @@ console.log(`pause between frames and with frames running, ${cases} cases: lanes
 		const old = Object.create(OldNet.prototype); old.emit = () => emitted++; old.dispatch(welcome);
 		assert.equal(reloads, 1, `a PROTO ${legacy} page reloads to the current warning/combat contracts`);
 		assert.equal(emitted, 0, 'the old page does not go on with this welcome');
-		const current = Object.create(Net.prototype); current.emit = () => emitted++; current.dispatch(welcome);
-		assert.equal(reloads, 1, 'the current page is not reloaded'); assert.equal(emitted, 1);
+		old.dispatch(welcome);
+		assert.equal(reloads, 1, 'a repeated reconnect does not trigger a reload loop');
+		let currentEmitted = 0;
+		const current = Object.create(Net.prototype);
+		current.emit = () => currentEmitted++;
+		current.dispatch(welcome);
+		assert.equal(reloads, 1, 'the current page is not reloaded');
+		assert.equal(currentEmitted, 1);
 		delete globalThis.sessionStorage; delete globalThis.location;
 	}
-	console.log('PROTO 40: old PROTO 24/25/28/29/30/31/32/33/34/35/36/37/38/39 pages reload on welcome, the current one goes on: OK');
+	console.log(`PROTO ${PROTO}: old pages reload on welcome, the current one goes on: OK`);
 }

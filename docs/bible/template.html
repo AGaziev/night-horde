@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- Ночная орда · Библия игры -->
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">
+<title>Библия игры · Ночная орда</title>
+<style>/*STYLES*/</style>
+<!--LICENSE-->
+</head>
+<body>
+<header id="top"></header>
+<div id="layout">
+  <nav id="chapters" aria-label="Оглавление"></nav>
+  <main id="main" tabindex="-1"></main>
+</div>
+<dialog id="finder" aria-label="Поиск по библии">
+  <div class="line"><input type="search" id="query" placeholder="Герой, рецепт, кадр или пометка…" aria-label="Что найти"><button data-do="close">Esc</button></div>
+  <div id="found"></div>
+</dialog>
+<dialog id="edit" aria-labelledby="editTitle"></dialog>
+<dialog id="viewer" aria-label="Кадр целиком"></dialog>
+<dialog id="ask" aria-label="Подтверждение"></dialog>
+<input hidden id="upload" type="file" accept=".json,application/json">
+<div id="toast" role="status" hidden></div>
+<button id="quote" data-do="quote" hidden>Пометить выделенное</button>
+<noscript>Для поиска и пометок откройте файл в браузере с включённым JavaScript.</noscript>
+<script>/*SCRIPT*/</script>
+</body></html>

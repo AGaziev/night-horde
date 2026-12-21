@@ -3,10 +3,13 @@ import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { queueOffer, drainOffers } from '../../pm/sim-runner.mjs';
+import { SMITHY_DEFAULT, smithyEnabled } from '../public/shared/content.js';
 
 const root = new URL('../../', import.meta.url);
-function run(checkpoint, seconds = '900') {
+function run(checkpoint, seconds = '900', smithy = false) {
 	const env = { ...process.env, APP: fileURLToPath(new URL('app', root)), MODE: 'night', SIM_CHECKPOINT: checkpoint, K0: '0' };
+	if (smithy === SMITHY_DEFAULT) delete env.HORDE_SMITHY;
+	else env.HORDE_SMITHY = smithy ? '1' : '0';
 	for (const key of ['MODE_DMG', 'MODE_HP', 'LATE_DMG', 'LATE_HP', 'FIN_HP', 'FIN_DMG', 'FIN_RATE', 'FIN_REVIVE', 'FLEE', 'H_OVR', 'H_REACT', 'H_SEE', 'NOBAN', 'TICKS']) delete env[key];
 	return spawnSync(process.execPath, [
 		'--import', fileURLToPath(new URL('pm/test-runtime.mjs', root)),
@@ -45,7 +48,21 @@ test('sim runner: offer actions carry the current epoch, including epoch 24', ()
 	terminal(run('epoch'));
 });
 test('sim runner: finite paused iterations do not truncate a run into a loss', () => {
-	terminal(run('pause', '0.1'));
+	const old = terminal(run('pause', '0.1'));
+	assert.equal(old.team[0].build.smithy, undefined);
+});
+test('#662 packaged rules work without deployment environment changes and accept explicit overrides', () => {
+	assert.equal(smithyEnabled(), SMITHY_DEFAULT);
+	assert.equal(smithyEnabled('0'), false);
+	assert.equal(smithyEnabled('1'), true);
+	assert.equal(smithyEnabled(''), SMITHY_DEFAULT);
+});
+test('#662 the sim runner finishes a smithy run with one native weapon', () => {
+	const log = terminal(run('pause', '0.1', true));
+	assert.equal(log.time, 900);
+	assert.equal(log.team[0].build.smithy.stage, 5);
+	assert.equal(log.team[0].build.weapons.length, 1);
+	assert.equal(log.team[0].picks.length, 0);
 });
 test('sim runner: an unfinished room fails with diagnostics and produces no loss record', () => {
 	const result = run('stuck', '0.1');

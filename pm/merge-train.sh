@@ -41,7 +41,7 @@ done
 train_tree=$(git -C "$wt" rev-parse 'HEAD^{tree}')
 git -C "$wt" push -q origin "$train"
 
-echo "жду Server CI на $train…"
+echo "жду Server CI на ${train}…"
 run=""
 for _ in $(seq 1 30); do
   run=$(gh run list -R "$repo" --branch "$train" --workflow server-ci.yml --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
