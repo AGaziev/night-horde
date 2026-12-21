@@ -43,8 +43,8 @@ import {
 } from './hero-verbs.js';
 import { RunLog, runStore, enemyKey } from './runlog.js';
 import { castSmithy } from './smithy-combat.js';
-import { castForgeWeapon, forgeHaste } from './forge-weapons.js';
-import { onForgeHit, onForgeDeath, tickForgeEffects } from './forge-effects.js';
+import { castForgeWeapon, forgeHaste, forgeArea } from './forge-weapons.js';
+import { allowFieldTick, onForgeHit, onForgeDeath, tickForgeEffects } from './forge-effects.js';
 import { smithyClock, initSmithy, sendSmithy, smithyAction, smithyTick, smithyReward, smithyMods } from './smithy.js';
 import { projectControlPoint, projectControlSeparation, controlPointDiffers, controlScale as observedControlScale, lockDelivered } from './control-observation.js';
 import { newSupport, supportStats, activeWardGift, expireWardGift, canReceiveWardGift, deferWardGift, healSupport, controlTick, timedControl, resolveControl } from './support.js';
@@ -7248,8 +7248,7 @@ export class Room {
 	}
 
 	knock(e, fromX, fromY, dist) {
-		if (e.knockT > this.time) return;
-		e.knockT = this.time + KNOCK_EVERY;
+		if (e.knockT > this.time || (e.shackleReady > this.time && e.rootT > this.time)) return;
 		if (e.elite) dist *= 0.5;
 		const oldX = e.x, oldY = e.y;
 		const dx = e.x - fromX, dy = e.y - fromY;
@@ -7257,6 +7256,19 @@ export class Room {
 		e.x += (dx / d) * dist;
 		e.y += (dy / d) * dist;
 		this.confineGuard(e);
+		// In the forge a sideways dash or a radial wave can otherwise push a mob through
+		// an ally. Check the actual, possibly confined segment, not just its endpoint.
+		if (this.smithyClock?.forgeItems) {
+			for (const h of this.heroes.values()) {
+				if (h.st !== 0 || h.offline) continue;
+				if ((oldX - h.x) * (e.x - oldX) + (oldY - h.y) * (e.y - oldY) < -1e-8) {
+					e.x = oldX;
+					e.y = oldY;
+					return;
+				}
+			}
+		}
+		e.knockT = this.time + KNOCK_EVERY;
 		if (e.x !== oldX || e.y !== oldY) this.dashContactChanged?.add(e);
 	}
 
@@ -7955,6 +7967,7 @@ export class Room {
 					for (const e of near) {
 						const rr = z.r + e.r * 0.5;
 						if (e.dead || dist2(e.x, e.y, z.x, z.y) >= rr * rr) continue;
+						if ((z.tag === 'imprint' || z.tag === 'mixture') && !allowFieldTick(this, e, z)) continue;
 						let entry = false;
 						if (z.baseTrail) {
 							const key = z.owner.pid + ':' + z.src.weapon;
@@ -8428,7 +8441,7 @@ export class Room {
 			// Orbit gets a 3rd field with extra blades (Echo) so clients draw what the server hits with.
 			// v20: an overclocked weapon gets a 4th field with the variant (1 or 2).
 			[...h.weapons].map(([id, w]) => (DUOS[id] ? [id, w.lvl, h.mods.amount, id === 'orrery' ? this.orreryMask(h, w) : 0, 0, (w.parts ?? DUOS[id].parts.map((part) => ({ id: part, lvl: duoPartLevel(w.lvl) }))).map((part) => [part.id, part.lvl])]
-				: h.smithy && (id === 'orbit' || id === 'aura') ? [id, w.lvl, 0, 0, 0, w.smithyOrbit ?? 0, Math.round(h.mods.areaMul * 1000)]
+				: h.smithy && (id === 'orbit' || id === 'aura') ? [id, w.lvl, 0, 0, 0, w.smithyOrbit ?? 0, Math.round(forgeArea(h) * 1000)]
 				: w.imprint ? [id, w.lvl, h.mods.amount, w.oc ?? 0, w.imprint]
 				: w.oc ? [id, w.lvl, h.mods.amount, w.oc]
 				: (id === 'orbit' || id === 'windmill' || id === 'firewheel') && h.mods.amount > 0 ? [id, w.lvl, h.mods.amount] : [id, w.lvl])),

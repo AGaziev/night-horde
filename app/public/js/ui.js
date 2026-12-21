@@ -2237,6 +2237,7 @@ export class UI {
 		if (!this.railObserver && typeof ResizeObserver === 'function') {
 			this.railObserver = new ResizeObserver(() => { this.railDirty = true; });
 			for (const n of document.querySelectorAll('.hud-top, #hud-boss')) this.railObserver.observe(n);
+			for (const n of document.querySelectorAll('.hud-center, .hud-right')) this.railObserver.observe(n);
 			addEventListener('resize', () => { this.railDirty = true; });
 		}
 		const now = performance.now();
@@ -2245,7 +2246,12 @@ export class UI {
 		const bottom = (n) => (n && !n.closest('[hidden]') && n.getClientRects().length ? n.getBoundingClientRect().bottom : 0);
 		// The second notice (heart after the dawn bonus) can reach the zooming banner.
 		const warning = this.hasProtectedBanner() ? bottom($('banner')) : 0;
-		const top = Math.round(Math.max(bottom(document.querySelector('.hud-top')), bottom($('hud-boss')), Math.ceil(warning)));
+		// #670. The hand occupies the left column only. Its height can push
+		// right-hand notices down onto the team commands and dash.
+		const hand = this.smithy?.game?.forgeItems && !this.smithy.panel.hidden;
+		const hud = hand ? Math.max(bottom(document.querySelector('.hud-center')), bottom(document.querySelector('.hud-right')))
+			: bottom(document.querySelector('.hud-top'));
+		const top = Math.round(Math.max(hud, bottom($('hud-boss')), Math.ceil(warning)));
 		if (top !== this.railTop) { this.railTop = top; root.style.setProperty('--hud-rail-top', `${top}px`); }
 	}
 

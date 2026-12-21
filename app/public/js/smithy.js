@@ -258,7 +258,8 @@ export class SmithyUI {
 
 	receive(msg) {
 		const prev = this.game.smithy;
-		if (!prev || !Number.isFinite(msg.tm) || msg.tm < prev.tm || msg.stage < prev.stage) return;
+		if (!prev || Array.isArray(msg.items) !== !!this.game.forgeItems) return;
+		if (!Number.isFinite(msg.tm) || msg.tm < prev.tm || msg.stage < prev.stage) return;
 		// Item stages advance on settlement, legacy stages advance on offer.
 		// The initial item hand and the previous idle status both have stage zero.
 		if (!msg.items && msg.stage === prev.stage && !prev.choice && msg.choice) return;
@@ -297,7 +298,11 @@ export class SmithyUI {
 		}
 		if (msg.items && kind === 'skip') text = 'Пропуск · Базовый урон +12%';
 		if (msg.items && (kind === 'pick' || kind === 'auto')) {
-			const id = msg.items.at(-1), hint = itemHint(id, msg.items, this.hero);
+			const id = msg.items.at(-1), before = msg.items.slice(0, -1);
+			const activated = before.filter(key => itemNeed(key, before) && !itemNeed(key, msg.items));
+			const hint = activated.length
+				? 'Теперь в деле · ' + activated.map(key => ITEM_DEFS[key].name).join(', ')
+				: itemHint(id, msg.items, this.hero);
 			text = [kind === 'auto' ? 'Авто' : 'Получено', ITEM_DEFS[id].name, hint].filter(Boolean).join(' · ');
 		} else if (!msg.items && (kind === 'forge' || kind === 'pick')) {
 			const id = currentStep(msg);
@@ -377,7 +382,8 @@ export class SmithyUI {
 		if (this.shown === state) return;
 		this.shown = state;
 		this.read.hidden = menu || !solo;
-		this.read.textContent = open ? 'R · Продолжить' : 'R · Пауза';
+		this.read.textContent = build.items ? (open ? 'R В бой' : 'R Пауза') : (open ? 'R · Продолжить' : 'R · Пауза');
+		this.read.title = open ? 'Продолжить бой (R)' : 'Поставить бой на паузу (R)';
 		this.read.setAttribute('aria-expanded', String(open));
 		this.panel.classList.toggle('reading', open || menu);
 		this.panel.setAttribute('aria-busy', String(!!this.pending));

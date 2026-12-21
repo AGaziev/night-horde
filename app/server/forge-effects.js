@@ -67,8 +67,12 @@ function applyMarks(room, h, e, volley, stream) {
 		s.activated = now;
 		queue(room, h, 'spark', e, volley);
 	}
-	if (b.lock && !e.dead && !(e.frozenT > now) && stack(s.lock ??= [], now, 1.5)) {
-		if (room.freeze(e, 1.6, h, 1.6)) s.bound = now + 1.6;
+	if (b.lock && !e.dead && !e.boss && !(e.rootT > now) && !(e.shackleReady > now) && stack(s.lock ??= [], now, 1.5)) {
+		// Freeze shatters on the very next physical strike, often in this same volley.
+		// A root lasts its full duration, followed by a shared break in control for the party.
+		room.root(e, 1.6, h);
+		s.bound = e.rootT;
+		e.shackleReady = s.bound + 1.5;
 	}
 	if (b.venom) {
 		s.poisonUntil = now + 3;
@@ -123,7 +127,7 @@ function seed(room, h, e, volley) {
 		const tick = .5 / tempo;
 		// This runs after the puddle pass, never while it compacts the same array.
 		const field = room.addPatch(h, e.x, e.y, 48 * area, 2.6, power * .2, tick, src, 0,
-			'imprint', MAX_FIELDS, { zk: mods.frost ? 2 : 3 });
+			'imprint', MAX_FIELDS, { zk: mods.frost ? 2 : 3, lab: false });
 		field.t = tick;
 	}
 	if (mods.cord) {
@@ -201,8 +205,25 @@ function blast(room, h, e, volley, depth) {
 	room.fx.push(['buildring', round(e.x), round(e.y), round(r), depth ? 1 : 3]);
 	for (const target of room.grid.query(e.x, e.y, r + room.maxEnemyR, [])) {
 		if (target.dead || (target.x - e.x) ** 2 + (target.y - e.y) ** 2 > (r + target.r * .5) ** 2) continue;
+		// Expanding a chain should reach more bodies. Nine deaths on one tile are not nine
+		// simultaneous hits on the same boss. Preserve the marked target's own tar burst.
+		if (target !== e) {
+			const seen = target.forgeSplash ??= new Map();
+			if (seen.get(h.pid) === room.tickNo) continue;
+			seen.set(h.pid, room.tickNo);
+		}
 		room.hurtEnemy(target, dmg, h, src);
 	}
+}
+
+// More patches extend coverage. A victim on three overlapping fields takes one tick per owner
+// and kind. The initial flask impacts still deal their own direct damage.
+export function allowFieldTick(room, e, z) {
+	const periods = z.tag === 'imprint' ? (e.imprintTicks ??= new Map()) : (e.mixtureTicks ??= new Map());
+	const pid = z.owner.pid;
+	if (periods.get(pid) > room.time + 1e-8) return false;
+	periods.set(pid, room.time + z.tick);
+	return true;
 }
 
 export function tickForgeEffects(room) {

@@ -13,6 +13,8 @@ const duel = { whip: 1.3, bolt: .87, knives: .84, aura: 1.4, orbit: 1.45, lightn
 const effects = { whip: .7, bolt: .85, knives: .75, aura: .62, orbit: .6, lightning: .65, flask: 2, spear: .55 };
 const volleyPower = [1, 1, 1, 1.05, 1.12, 1.2, 1.27, 1.4, 1.55];
 
+export const forgeArea = h => h.mods.areaMul * (h.smithy.items?.includes('width') ? 1.35 : 1);
+
 export function forgeHaste(h, t) {
 	const idle = h.dash ? 0 : t - h.movedT, items = h.smithy.items;
 	return 1 + (items.includes('wheel') ? .75 : 0)
@@ -91,9 +93,11 @@ function flask(c, a, side) {
 		// Native wet pools feed the laboratory. Only the impact can cast a new field.
 		const src = forgePath(c.src, pass, path);
 		hitCircle(c, p, r, c.dmg * 3, src);
-		const wet = { ...c.src, perk: true, forgeHit: { pass: { volley: c.volley } } };
+		// Standing in a single pool is one contact. Its ticks keep doing damage.
+		// An enemy entering after impact can still pick up its first dose or mark.
+		const wet = { ...c.src, perk: true, forgeHit: { pass } };
 		room.puddles.push({ id, owner: h, ...p, r, dmg: c.dmg * .75, life: L.duration * h.mods.durMul,
-			tick: L.tick, t: L.tick, wet: true, src: wet });
+			tick: L.tick, t: L.tick, wet: true, src: wet, tag: 'mixture' });
 		if (back) {
 			const returnSrc = forgePath(c.src, back, path);
 			const shot = room.addProjectile(h, 'bolt', angle(p, h), 515, c.dmg * 3, Infinity, 2, null, .001,
@@ -165,7 +169,7 @@ export function castForgeWeapon(room, h, id, w, dt, damageScale, source, twins) 
 	if (w.t > 0) return true;
 	const L = room.levelOf(h, id, w);
 	const items = h.smithy.items;
-	const area = h.mods.areaMul * (items.includes('width') ? 1.35 : 1);
+	const area = forgeArea(h);
 	const target = aim({ room, h, id, L, area });
 	if (!target && !['orbit', 'aura', 'whip'].includes(id)) { w.t = .1; return true; }
 	const n = room.heroes.size - 1;
@@ -175,7 +179,7 @@ export function castForgeWeapon(room, h, id, w, dt, damageScale, source, twins) 
 	const src = { ...source, smithy };
 	const origin = position(h), a = target ? angle(origin, target) : Math.atan2(h.fy, h.fx);
 	const tempo = items.includes('clock') ? Math.max(1, forgeHaste(h, room.time)) : 1;
-	let power = L.dmg * h.mods.dmgMul * damageScale * volleyPower[items.length] * strength[id] * crowd;
+	let power = L.dmg * h.mods.dmgMul * damageScale * volleyPower[h.smithy.stage] * strength[id] * crowd;
 	// Keep the clock in seconds so the existing hero-verb cooldown adjustment remains in force.
 	w.t = (L.cd ?? L.tick ?? L.hitCd) * h.mods.cdMul * (id === 'spear' ? .82 : 1);
 	if (id === 'orbit') {

@@ -155,6 +155,30 @@ test('#670: prediction reads the current run flag, the old boots and daily rules
 	assert.equal(game.smithy, null);
 });
 
+test('#670: changing rooms discards the old hand, including a late message using the previous rules', t => {
+	const { hud, game, get, sent } = fixture(t);
+	hud.receive(offer);
+	const oldButton = get('smithy-options').children[0];
+	game.begin({ ...start, forgeItems: false });
+	hud.start();
+	hud.receive(offer);
+	assert.equal(get('smithy-choices').hidden, true);
+	assert.equal(get('smithy-options').children.length, 0);
+	const oldHand = { ...createSmithy(), stage: 1, pair: ['prism'], tm: 10,
+		choice: { id: 'legacy', options: ['prism', 'sickle', 'bomb', 'frost'], index: 0, until: 22 } };
+	hud.receive(oldHand);
+	assert.equal(get('smithy-options').children.length, 4);
+	assert.equal(get('smithy-skip').hidden, true);
+	game.begin(start);
+	hud.start();
+	hud.receive(oldHand);
+	assert.equal(get('smithy-choices').hidden, true);
+	hud.receive({ ...offer, choice: { ...offer.choice, id: 'fresh' } });
+	oldButton.click();
+	assert.deepEqual(sent, []);
+	assert.equal(get('smithy-options').children.length, 3);
+});
+
 test('#670: item book and unlock hints follow the lobby on a rollback with the same hero', t => {
 	const { hud, get } = fixture(t);
 	hud.lobby(true, 'spearmaiden', true);
@@ -214,6 +238,26 @@ test('#670: a burst heal is a passive bonus, not a v92 chain mail pickup', t => 
 	}
 });
 
+test('#670: a tall hand on the left does not push notifications over team commands on the right', t => {
+	const { get, hud } = fixture(t);
+	hud.receive(offer);
+	const media = globalThis.matchMedia;
+	globalThis.matchMedia = () => ({ matches: true });
+	t.after(() => { globalThis.matchMedia = media; });
+	document.documentElement = { style: { setProperty() {} } };
+	document.querySelector = get;
+	const ui = Object.assign(Object.create(UI.prototype), { smithy: hud, railObserver: {} });
+	for (const [selector, bottom] of [['.hud-top', 458], ['.hud-right', 172], ['.hud-center', 91], ['hud-boss', 133]]) {
+		Object.assign(get(selector), { closest: () => null, getClientRects: () => [{}], getBoundingClientRect: () => ({ bottom }) });
+	}
+	ui.placeRail();
+	assert.equal(ui.railTop, 172);
+	get('hud-boss').getBoundingClientRect = () => ({ bottom: 181 });
+	ui.railDirty = true;
+	ui.placeRail();
+	assert.equal(ui.railTop, 181);
+});
+
 test('#670: the last choice removes a pending dependency, keeps both movement cues and closes the progress track', t => {
 	const { get, hud } = fixture(t);
 	const items = ['boots', 'stand', 'clock', 'back', 'tar', 'spark', 'width'];
@@ -226,6 +270,7 @@ test('#670: the last choice removes a pending dependency, keeps both movement cu
 	assert.match(head.textContent, /\?/);
 	assert.match(head.textContent, /Шпоры.*Сошки/);
 	hud.receive({ ...initial, tm: 410, choice: null, stage: 8, items: [...items, 'echo'], reward: 'pick' });
+	assert.match(get('smithy-live').textContent, /Эхо.*Сжатие времени/);
 	assert.doesNotMatch(head.textContent, /\?|9\s*\/\s*8|00:00/);
 	assert.match(head.textContent, /8\s*\/\s*8/);
 });

@@ -15,7 +15,7 @@ export const ITEM_DEFS = {
 	boots: item('Шпоры', 'stat', 'swift', 'В движении частота атак +90%. На месте частота падает на 25%.'),
 	chain: item('Детонация', 'rule', 'bomb', 'При гибели враг под действием эффекта или Оков взрывается.'),
 	field: item('Слепок', 'rule', 'trail', 'Первый удар оставляет поле на 2,6 с. Оно бьёт и передаёт эффекты.'),
-	lock: item('Оковы', 'rule', 'traps', 'Три попадания за 1,5 с останавливают врага на 1,6 с.'),
+	lock: item('Оковы', 'rule', 'traps', 'Три попадания за 1,5 с останавливают врага на 1,6 с. Боссы невосприимчивы.'),
 	clock: item('Сжатие времени', 'rule', 'hourglass', 'Ускорение атак разгоняет ещё и Яд, Эхо и Слепок.'),
 };
 export const ITEM_IDS = Object.keys(ITEM_DEFS);
@@ -59,7 +59,8 @@ export function itemHint(id, items, hero) {
 	if (pair('back', 'tar')) return 'Возврат взорвёт метки на врагах';
 	if (pair('stand', 'boots')) return 'На ходу Шпоры, на месте Сошки';
 	if (next.includes('clock') && !missing('clock', next) && (id === 'clock' || haste.includes(id) || targets.includes(id))) {
-		return 'Ускорятся ' + targets.filter(t => next.includes(t)).map(t => ITEM_DEFS[t].name).join(', ');
+		const faster = targets.filter(t => next.includes(t)).map(t => ITEM_DEFS[t].name);
+		return (faster.length > 1 ? 'Ускорятся ' : 'Ускорится ') + faster.join(', ');
 	}
 	if (id === 'back') {
 		if (hero === 'stormcaller') return 'Молния вернётся по той же цепи';
@@ -73,6 +74,8 @@ export function itemHint(id, items, hero) {
 	if (id === 'tar' && items.includes('echo')) return 'Эхо может взорвать метку';
 	if (id === 'width' && has(items, ['tar', 'chain', 'field'])) return 'Больше площадь действия';
 	if (id === 'fan' && hero === 'stormcaller') return 'Цепи ищут разных врагов';
+	if (hero === 'alchemist' && statuses.includes(id)) return 'Лужа даёт эффект каждому один раз';
+	if (id === 'field') return 'Урон полей не складывается';
 	if (id === 'stand' && has(items, ['spark', 'lock', 'tar'])) return 'Остановись для серии попаданий';
 	if (id === 'wheel' && has(items, statuses)) return 'Чаще срабатывают эффекты';
 	return '';

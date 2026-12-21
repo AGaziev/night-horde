@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Room, Hub } from './game.js';
+import { RunStore } from './runlog.js';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { TICK_HZ, HEROES, WEAPONS, PASSIVES, forgeItemsEnabled } from '../public/shared/content.js';
 import { smithyReward, initSmithy, sendSmithy, smithyTick } from './smithy.js';
 import { ITEM_DEFS, ITEM_IDS, ITEM_STEPS, itemNeed, itemHint, itemOptions } from '../public/shared/forge-items.js';
@@ -157,4 +161,76 @@ test('#670 time jumps and late entry grant each completed pick and defence exact
 	assert.equal(h.smithy.items.length, 8);
 	assert.equal(h.maxHp, h.baseHp + 40);
 	assert.equal(h.smithyChoice, null);
+});
+
+test('#670 rejoining preserves the current offer and cannot claim a different player’s hand', () => {
+	const { r, at, last, h } = party();
+	at(5);
+	const hand = last().choice;
+	r.handle(1, { t: 'smithy-open', v: true, id: hand.id });
+	r.setOffline(1, true);
+	r.setOffline(1, false);
+	r.resync(1);
+	assert.equal(r.frozen, true);
+	assert.deepEqual(last().choice, hand);
+	assert.equal(r.beginLateJoin(2, 'Игрок', 'witch', null, '2'), null);
+	assert.equal(r.frozen, false);
+	const other = last(2).choice;
+	assert.equal(other.until, hand.until);
+	assert.notEqual(hand.id, other.id);
+	r.handle(2, { t: 'smithy', id: hand.id, i: -1 });
+	assert.equal(last(2).stage, 0);
+	r.handle(1, { t: 'smithy', id: hand.id, i: 0 });
+	r.setOffline(1, true);
+	at(hand.until);
+	r.setOffline(1, false);
+	r.resync(1);
+	assert.deepEqual(h.smithy.items, [hand.options[0]]);
+	assert.deepEqual(last(2).items, [other.options[other.index]]);
+	assert.equal(last().choice, null);
+	assert.equal(last(2).choice, null);
+	assert.equal(r.runAchievements(r.heroes.get(2), true), null);
+});
+
+test('#670 saved item ids and skips survive a storage restart alongside classic and v92 results', t => {
+	const dir = mkdtempSync(join(tmpdir(), 'horde-items-'));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const store = new RunStore();
+	store.persist(dir);
+	const { r, at, last, h } = party();
+	const tokens = [];
+	for (const [i, step] of ITEM_STEPS.entries()) {
+		at(step.by);
+		const { id } = last().choice;
+		tokens.push(id);
+		r.handle(1, { t: 'smithy', id, i: i % 3 ? 0 : -1 });
+	}
+	r.finish(false);
+	const { log, card } = r.overMsg;
+	assert.equal(h.smithy.items.length, 5);
+	assert.equal(h.smithy.stage, 8);
+	assert.equal(log.team[0].smithyRewards.filter(([, type]) => type === 'skip').length, 3);
+	assert.equal(log.team[0].smithyRewards.filter(([, type]) => type === 'pick').length, 5);
+	assert.ok(!tokens.some(id => JSON.stringify(r.overMsg).includes(id)));
+	assert.deepEqual(card.players[0].smithy, h.smithy);
+	assert.deepEqual(log.team[0].build.smithy, h.smithy);
+	assert.match(log.summary.join(' '), /кузня 8\/8/);
+	store.add(log, ['1'], card);
+	store.add({ ...log, id: 'TEST01' }, ['1']);
+	const old = [];
+	for (const smithy of [false, true]) {
+		const room = new Room('PAST', () => {}, { smithy });
+		room.addPlayer(1, 'Hero', 'witch');
+		room.start();
+		room.finish(false);
+		store.add(room.overMsg.log, ['1']);
+		old.push(room.overMsg.log.id);
+	}
+	const restored = new RunStore();
+	restored.persist(dir);
+	assert.equal(restored.history('1').mine.length, 4);
+	for (const key of [log.id, 'TEST01']) assert.deepEqual(restored.getCard(key).players[0].smithy, h.smithy);
+	assert.equal(restored.getCard(old[0]).players[0].smithy, undefined);
+	assert.deepEqual(restored.getCard(old[1]).players[0].smithy.pair, []);
+	assert.equal(restored.getCard(old[1]).players[0].smithy.items, undefined);
 });
