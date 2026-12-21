@@ -1,6 +1,6 @@
 // #672. A cast snapshots its gear and source. Only a native attack can leave an
 // anchor, start a return or copy itself. Secondary strikes can still light powder.
-import { BLADE_MEND, HEROES, PLAYER_IFRAMES, TICK_HZ } from '../public/shared/content.js';
+import { BLADE_MEND, ENEMIES, HEROES, PLAYER_IFRAMES, TICK_HZ } from '../public/shared/content.js';
 import { GUARD, specs } from '../public/shared/arsenal.js';
 import { castCdMul, stanceBack } from './hero-verbs.js';
 import { angle, position, point, round, distance, shotKind, ring, hitCircle, spearKick, zap } from './smithy-native.js';
@@ -10,6 +10,24 @@ const TAU = Math.PI * 2;
 const lane = [1, 1.14, 1.45, 1.78, 2.1, 2.36, 2.63, 2.9];
 const boss = [1, 1, 1.09, 1.2, 1.26, 1.3, 1.35, 1.4];
 const lord = [2.13, 2.05, 2.6, 3.2, 3.4, 3.45, 3.4, 3.35];
+
+// Fixed protection against wave contacts and shots. Boss patterns, elite
+// hazards and map events keep their own damage. Never scales with level.
+// Solo and group waves have different damage curves. Use the current
+// party size, never the number of survivors or which allies they picked.
+const packTaken = {
+	stormcaller: [0.6, 0.54],
+	witch: [0.67, 0.6],
+	ranger: [0.67, 0.6],
+	alchemist: [0.67, 0.6],
+	spearmaiden: [0.85, 0.77],
+};
+export function arsenalIncoming(hero, from, players) {
+	const taken = packTaken[hero]?.[players > 1 ? 1 : 0];
+	if (!taken || typeof from !== 'string') return 1;
+	const enemy = ENEMIES[from.split(':', 1)[0]];
+	return enemy && !enemy.boss ? taken : 1;
+}
 
 // Wave HP previously assumed all of the automatic v94 attack bonuses. Keep
 // the opening wave intact, and scale later spawns without changing hero stats.
@@ -45,7 +63,14 @@ function build(room, h, source, scale = 1) {
 	const k = s.k,
 		n = room.heroes.size - 1;
 	const factor = h.mods.dmgMul * scale * lane[n];
-	const src = { ...source, smithy: { boss: boss[n] / lane[n], lord: lord[n] / lane[n] } };
+	const src = {
+		...source,
+		smithy: {
+			pack: id === 'lightning' ? 1.35 : 1,
+			boss: boss[n] / lane[n],
+			lord: (lord[n] / lane[n]) * (n === 0 && id === 'aura' ? 1.25 : 1),
+		},
+	};
 	const area = k.area * h.mods.areaMul,
 		power = k.harm * factor;
 	if (!src.echo) {

@@ -43,7 +43,7 @@ import {
 } from './hero-verbs.js';
 import { RunLog, runStore, enemyKey } from './runlog.js';
 import { castSmithy } from './smithy-combat.js';
-import { arsenalPackHp, arsenalRow, arsenalRadius, arsenalReady, castArsenal, tickArsenal, arsenalDash, arsenalGem, blockWithLine, sweepGems } from './arsenal-combat.js';
+import { arsenalIncoming, arsenalPackHp, arsenalRow, arsenalRadius, arsenalReady, castArsenal, tickArsenal, arsenalDash, arsenalGem, blockWithLine, sweepGems } from './arsenal-combat.js';
 import { arsenalContact, leaveEmbers, strikeDamage } from './arsenal-effects.js';
 import { castForgeWeapon, forgeHaste, forgeArea } from './forge-weapons.js';
 import { allowFieldTick, onForgeHit, onForgeDeath, tickForgeEffects } from './forge-effects.js';
@@ -653,7 +653,7 @@ export class Room {
 		const caravanNt = this.caravan?.creationNt ?? nt;
 		const caravanHpK = (enemyHpScale(caravanNt, to) / enemyHpScale(caravanNt, from)) * (hpNew / hpOld);
 		const caravanDmgK = (enemyDmgScale(caravanNt, to) / enemyDmgScale(caravanNt, from)) * (dmgNew / dmgOld);
-		if (this.fin?.lord) this.finDmg = finaleDmgMul(to, this.mode, this.smithy);
+		if (this.fin?.lord) this.finDmg = finaleDmgMul(to, this.mode, this.smithy, this.forgeLevels);
 		for (const e of this.enemies) {
 			if (e.dead) continue;
 			if (this.isHorde) {
@@ -3385,7 +3385,7 @@ export class Room {
 		this.blasts = this.blasts.filter((b) => b.kind === 0);
 		this.fx.push(['absorb', n, f.cx, f.cy]);
 		const players = this.heroes.size;
-		this.finDmg = finaleDmgMul(players, this.mode, this.smithy);
+		this.finDmg = finaleDmgMul(players, this.mode, this.smithy, this.forgeLevels);
 		let x = f.cx, y = f.cy;
 		if (alive.some((h) => dist2(h.x, h.y, x, y) < 150 * 150)) {
 			// Somebody stands in the middle: the spot inside half the arena that is farthest from the alive heroes.
@@ -4885,7 +4885,7 @@ export class Room {
 		src = this.weaponSource(h, src);
 		if (!src.raw && !src.react) dmg *= src.scale ?? 1;
 		if (src.arsenalHit) dmg = strikeDamage(this, h, e, dmg, src.arsenalHit);
-		if (e.boss && src.smithy) dmg *= e.finLord ? src.smithy.lord : src.smithy.boss;
+		if (src.smithy) dmg *= e.boss ? (e.finLord ? src.smithy.lord : src.smithy.boss) : (src.smithy.pack ?? 1);
 		const now = this.time;
 		const weaponDamage = dmg;
 		let crit = !!src.living && !!src.crit;
@@ -5722,6 +5722,7 @@ export class Room {
 	hurtPlayer(h, dmg, from = 'other', contactAt = this.time) {
 		// Swept contacts use their entry time; ordinary/early AI hazards use this.time.
 		// Only gift eligibility uses contactAt: do not rewind the room or other perks.
+		if (h.arsenal) dmg *= arsenalIncoming(h.hero, from, this.heroes.size);
 		const gift = expireWardGift(h, contactAt);
 		const prevented = Math.min(h.hp, Math.max(1, dmg * (h.altarCurseT > this.time ? ALTAR_DEALS[1].takenMul : 1) * h.trait.dmgTaken - h.mods.armor - h.guard));
 		if (h.ward > 0 || gift) {

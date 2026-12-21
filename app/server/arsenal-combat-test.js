@@ -258,3 +258,81 @@ test('#672 powder belongs to the player who applied it and dead players cannot f
 	assert.ok(!h.arsenalStats.scythe && !ally.arsenalStats.blast && !h.arsenalStats.blast);
 	assert.equal(h.arsenalState, null);
 });
+
+test('#672 wave protection applies before armour and only to a wave source', () => {
+	const wave = { stormcaller: 0.6, witch: 0.67, ranger: 0.67, alchemist: 0.67, spearmaiden: 0.85 };
+	for (const hero in HEROES) {
+		for (const from of [
+			'ghoul',
+			'sniper:shot',
+			'bloater:blast',
+			'boss:dash',
+			'twinhalf',
+			'elite:blast',
+			'outpost',
+			'other',
+		]) {
+			const { room, h } = arena(hero);
+			const multiplier = ['ghoul', 'sniper:shot', 'bloater:blast'].includes(from) ? (wave[hero] ?? 1) : 1;
+			const lost = 20 * multiplier * h.trait.dmgTaken - h.mods.armor - h.guard;
+			const before = h.hp;
+			room.hurtPlayer(h, 20, from);
+			assert.ok(Math.abs(before - h.hp - lost) < 1e-8, hero + ' ' + from + ' ' + (before - h.hp) + ' vs ' + lost);
+		}
+	}
+	const duo = arena('stormcaller', [], true);
+	duo.room.heroes.get(2).st = 1;
+	const hp = duo.h.hp;
+	duo.room.hurtPlayer(duo.h, 20, 'ghoul');
+	assert.ok(Math.abs(hp - duo.h.hp - (20 * 0.54 * duo.h.trait.dmgTaken - duo.h.mods.armor)) < 1e-8);
+	const { room, h } = arena('stormcaller');
+	h.ward = 1;
+	const prevented = 12 * h.trait.dmgTaken - h.mods.armor - h.guard;
+	room.hurtPlayer(h, 20, 'spitter:shot');
+	assert.equal(h.support.blocked, prevented);
+	assert.equal(h.hp, h.maxHp);
+});
+
+test('#672 only packs take the increased bolt and only the solo Lord takes the stronger bell', () => {
+	const shot = (hero, party, boss, finLord) => {
+		const { h, foe, cast } = arena(hero, [], party);
+		h.mods.critChance = 0;
+		const e = foe(55);
+		e.boss = boss;
+		e.finLord = finLord;
+		if (finLord) e.by = new Map();
+		cast();
+		assert.ok(e.hp < e.maxHp, hero);
+		return e.maxHp - e.hp;
+	};
+	for (const duo of [false, true]) {
+		const expected = duo ? 2.05 : 2.13;
+		for (const hero of ['stormcaller', 'herald']) {
+			const base = shot(hero, duo, true, false);
+			const pack = shot(hero, duo, false, false) / base;
+			const lord = shot(hero, duo, true, true) / base;
+			assert.ok(Math.abs(pack - (duo ? 1.14 : 1) * (hero === 'stormcaller' ? 1.35 : 1)) < 1e-8, hero + ' pack ' + pack);
+			assert.ok(Math.abs(lord - expected * (!duo && hero === 'herald' ? 1.25 : 1)) < 1e-8, hero + ' lord ' + lord);
+		}
+	}
+});
+
+test('#672 Lord pressure is solo only and updates if a player leaves the duel', () => {
+	for (const mode of ['lunch', 'night'])
+		for (const duo of [true, false]) {
+			const r = new Room('DUEL', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
+			r.setMode(mode);
+			r.addPlayer(1, 'Hero', 'ranger');
+			if (duo) r.addPlayer(2, 'Ally', 'knight');
+			assert.ok(r.start());
+			r.time = r.finPlan.lord;
+			r.finaleLord([...r.heroes.values()], 4);
+			if (duo) {
+				assert.equal(r.finDmg, mode === 'lunch' ? 0.73 : 0.79);
+				r.removePlayer(2);
+			}
+			assert.equal(r.finDmg, 0.45);
+			const h = r.heroes.get(1);
+			assert.equal(r.waltzDmg(h, 0.25), 0.25 * h.maxHp * 0.45);
+		}
+});
