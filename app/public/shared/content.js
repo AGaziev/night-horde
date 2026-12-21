@@ -8,6 +8,7 @@ export const GAME_VERSION = 'v94';
 export const SMITHY_DEFAULT = true;
 export const smithyEnabled = setting => setting === '0' ? false : setting === '1' ? true : SMITHY_DEFAULT;
 export const forgeItemsEnabled = setting => setting !== '0';
+export const forgeLevelsEnabled = setting => setting !== '0';
 export const TICK_HZ = 30;
 export const SNAPSHOT_HZ = 10;
 export const POS_HZ = 15;
@@ -341,6 +342,7 @@ export const FINALE = {
 	dmgMode: { lunch: [0.9, 1, 1.12, 0.9] }, // #151 wave 2: solo lunch 1 → 0.9
 	// #662: final values for the single-weapon builds, including the mode adjustment.
 	smithyDmg: { night: [0.51, 0.79, 0.94, 1], lunch: [0.49, 0.73, 0.90, 0.90] },
+	arsenalSoloDmg: { night: 0.45, lunch: 0.45 }, // #672: no automatic health or armour on level-up.
 	rageRevive: true,                   // groups: every downed hero who is online rises once, at the rage (third phase)
 	// v23, 3+ players (#9FKPYY): the ray comes at the rage or at this share of the fight, whichever is first — and waits
 	// until somebody is down, so a healthy group does not waste it. Pairs get it at the rage.
@@ -356,9 +358,11 @@ export const finaleFight = (runLength = RUN_SECONDS) => {
 };
 export const finaleRingR = (players) => FINALE.ring.r + FINALE.ring.perPlayer * (Math.max(1, players) - 1);
 export const finaleHpMul = (mode, players) => byPlayers(FINALE.hpMul[mode] ?? FINALE.hpMul.night, players);
-export const finaleDmgMul = (players, mode, smithy = false) => smithy
-	? byPlayers(FINALE.smithyDmg[mode] ?? FINALE.smithyDmg.night, players)
-	: byPlayers(FINALE.dmgMul, players) * (FINALE.dmgMode[mode] ? byPlayers(FINALE.dmgMode[mode], players) : 1);
+export function finaleDmgMul(players, mode, smithy = false, forgeLevels = false) {
+	if (smithy && forgeLevels && players === 1) return FINALE.arsenalSoloDmg[mode] ?? FINALE.arsenalSoloDmg.night;
+	if (smithy) return byPlayers(FINALE.smithyDmg[mode] ?? FINALE.smithyDmg.night, players);
+	return byPlayers(FINALE.dmgMul, players) * (FINALE.dmgMode[mode] ? byPlayers(FINALE.dmgMode[mode], players) : 1);
+}
 // Projects a point into the ring; shared by the server (heroes, the Lord) and the client's own-hero prediction.
 export function clampToRing(x, y, cx, cy, r) {
 	const dx = x - cx, dy = y - cy;

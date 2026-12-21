@@ -7,6 +7,7 @@ import { modeOf, PLAYER_COLORS, EVENTS, EVENT_INDEX, RELICS, HEROES, WEAPONS } f
 import { SMITHY_NAMES, SMITHY_GEAR } from '/shared/smithy.js';
 import { ITEM_DEFS, ITEM_STEPS, itemNeed } from '/shared/forge-items.js';
 import { smithyEffect } from '/shared/smithy-weapons.js';
+import { common, gearOf, cardInfo } from '/shared/arsenal.js';
 import { iconCell, iconCellStyle } from '/shared/icon-atlas.js';
 import { sanitizeWear, shopItem } from '/shared/shop.js';
 import { PALETTES, SHEETS } from '/shared/ogranka.js';
@@ -261,9 +262,22 @@ function itemLine(items) {
 
 // Read the rules from this player's archived build. The current lobby and
 // today's server switch do not describe an earlier run.
+function arsenalItems(p) {
+	const ranks = gearOf(p.smithy.items);
+	return Object.entries(ranks).map(([id, n]) => {
+		if (!HEROES[p.hero] || !Object.hasOwn(common, id)) return { name: id };
+		const { title, body, icon } = cardInfo(p.hero, { ...ranks, [id]: n - 1 }, id);
+		return { name: n > 1 ? title + ' ×' + n : title, desc: body, icon };
+	});
+}
+
 function smithyLines(p) {
 	const b = p.smithy;
 	const weapon = WEAPONS[HEROES[p.hero]?.weapon]?.name ?? 'Кузня';
+	if (b.levels) {
+		const names = arsenalItems(p).map(item => item.name);
+		return [weapon + ' · Выборов ' + b.items.length, names.join(' · ') || 'Без предметов'];
+	}
 	if (b.items) {
 		const names = b.items.map(id => ITEM_DEFS[id]?.name).filter(Boolean);
 		return [weapon + ' · Выборы ' + b.stage + '/' + ITEM_STEPS.length, names.join(' · ') || 'Без предметов'];
@@ -284,16 +298,18 @@ function smithyBlock(p) {
 	const items = p.smithy.items;
 	if (items) {
 		const row = el('div', 'res-finds');
-		for (const id of items) {
-			const item = ITEM_DEFS[id];
+		const entries = p.smithy.levels ? arsenalItems(p) : items.map(id => ITEM_DEFS[id] && { ...ITEM_DEFS[id], need: itemNeed(id, items) });
+		for (const item of entries) {
 			if (!item) continue;
 			const label = el('span', 'px-inline');
-			const pic = el('span', 'px-atlas');
-			pic.setAttribute('aria-hidden', 'true');
-			Object.assign(pic.style, iconCellStyle(iconCell(WEAPONS[item.icon] ? 'weapon' : 'passive', item.icon)));
-			const need = itemNeed(id, items);
-			label.title = [item.desc, need].filter(Boolean).join(' ');
-			label.append(pic, item.name + (need ? ' · ' + need : ''));
+			if (item.icon) {
+				const pic = el('span', 'px-atlas');
+				pic.setAttribute('aria-hidden', 'true');
+				Object.assign(pic.style, iconCellStyle(iconCell(WEAPONS[item.icon] ? 'weapon' : 'passive', item.icon)));
+				label.append(pic);
+			}
+			label.title = [item.desc, item.need].filter(Boolean).join(' ');
+			label.append(item.name + (item.need ? ' · ' + item.need : ''));
 			row.appendChild(label);
 		}
 		box.appendChild(row.children.length ? row : el('span', '', features));
@@ -557,19 +573,38 @@ export function resultsCanvas(c, colorOf) {
 	const W = 1080, pad = 56;
 	const awards = (c.awards ?? []).slice(0, 8);
 	const rows = pngRows.get(c);
-	const rowHeight = p => (rows?.get(p.pid)?.title ? 104 : 90) + (p.smithy ? 48 : 0);
+	const cv = document.createElement('canvas');
+	const g = cv.getContext('2d');
+	const font = (px, w = 600) => `${w} ${px}px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif`;
+	// A full build can have dozens of distinct names. Wrap at item boundaries
+	// before sizing the canvas instead of squeezing them into a single line.
+	const builds = new Map(), buildWidth = W - pad * 2 - 80;
+	g.font = font(19, 500);
+	for (const p of c.players) {
+		if (!p.smithy) continue;
+		const [title, features, finds] = smithyLines(p);
+		const lines = [];
+		let line = '';
+		for (const item of [features, finds].filter(Boolean).join('  ·  ').split(' · ')) {
+			const next = line ? line + ' · ' + item : item;
+			if (p.smithy.levels && line && g.measureText(next)?.width > buildWidth) {
+				lines.push(line);
+				line = item;
+			} else line = next;
+		}
+		lines.push(line);
+		builds.set(p, { title, lines, height: 48 + (lines.length - 1) * 23 });
+	}
+	const rowHeight = p => (rows?.get(p.pid)?.title ? 104 : 90) + (builds.get(p)?.height ?? 0);
 	const playersHeight = c.players.reduce((sum, p) => sum + rowHeight(p) + 14, 0);
 	const H = 360 + (c.fin ? 90 : 0) + Math.ceil(awards.length / 2) * 92 + playersHeight + 90;
-	const cv = document.createElement('canvas');
 	cv.width = W;
 	cv.height = H;
-	const g = cv.getContext('2d');
 	const bg = g.createLinearGradient(0, 0, 0, H);
 	bg.addColorStop(0, '#151827');
 	bg.addColorStop(1, '#0b0d14');
 	g.fillStyle = bg;
 	g.fillRect(0, 0, W, H);
-	const font = (px, w = 600) => `${w} ${px}px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif`;
 	const text = (s, x, y, px, color = '#e8e9f3', w = 600, align = 'left', maxW) => {
 		g.font = font(px, w);
 		g.fillStyle = color;
@@ -634,7 +669,7 @@ export function resultsCanvas(c, colorOf) {
 	});
 	y += Math.ceil(awards.length / 2) * 92 + (awards.length ? 10 : 0);
 	for (const p of c.players) {
-		const row = rows?.get(p.pid), h = rowHeight(p), mid = y + h / 2 - (p.smithy ? 24 : 0);
+		const row = rows?.get(p.pid), h = rowHeight(p), build = builds.get(p), mid = y + (h - (build?.height ?? 0)) / 2;
 		g.fillStyle = 'rgba(255,255,255,0.04)';
 		roundRect(g, pad, y, W - pad * 2, h, 14);
 		g.fill();
@@ -669,10 +704,10 @@ export function resultsCanvas(c, colorOf) {
 			text(v, cx, mid - 1, 28, i === 2 && p.downs ? '#ef9a9a' : '#e8e9f3', 800, 'center', 92);
 			text(l, cx, mid + 25, 17, '#8d92ad', 500, 'center', 92);
 		});
-		if (p.smithy) {
-			const [title, features, finds] = smithyLines(p);
-			text(title, pad + 66, y + h - 42, 21, '#ffda8b', 700, 'left', W - pad * 2 - 80);
-			text([features, finds].filter(Boolean).join('  ·  '), pad + 66, y + h - 15, 19, '#dfd6c6', 500, 'left', W - pad * 2 - 80);
+		if (build) {
+			const top = y + h - build.height;
+			text(build.title, pad + 66, top + 6, 21, '#ffda8b', 700, 'left', buildWidth);
+			build.lines.forEach((line, i) => text(line, pad + 66, top + 33 + i * 23, 19, '#dfd6c6', 500, 'left', buildWidth));
 		}
 		y += h + 14;
 	}

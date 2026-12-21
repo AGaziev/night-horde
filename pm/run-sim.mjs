@@ -1,5 +1,6 @@
 // Bot runs that produce the same run logs players get.
-// node pm/run-sim.mjs <players> <runs> [pick=rand|smart|human] [seconds=900] [heroes csv] > out.json
+// node pm/run-sim.mjs <players> <runs> [pick=rand|smart|human|auto] [seconds=900] [heroes csv] > out.json
+// #672: auto leaves every level decision unanswered. HORDE_FORGE_LEVELS=0 restores v94 and its auto recommendation.
 // human: picks by rarity, loves artifacts, reacts 0.25 s late to a smaller circle and misses a quarter of the shots (the lower bound;
 // smart is the upper one). v18: both bots react to Wave 4 events (see the loop).
 // v20: both bots take overclocks and banish cards (chooseBan).
@@ -14,24 +15,28 @@ const livingDodge = process.env.RULESET === 'living' && process.env.LIVING_DASH 
 	? await import('./living-dodge.mjs') : null;
 const APP = process.env.APP ?? new URL('../app/', import.meta.url).pathname;
 const { Room } = await import(APP + '/server/game.js');
-const { TICK_HZ, MODES, EVOS, EVO_BY_WEAPON, FINALE, HERO_VERBS, smithyEnabled, forgeItemsEnabled } = await import(APP + '/public/shared/content.js');
+const { TICK_HZ, MODES, EVOS, EVO_BY_WEAPON, FINALE, HERO_VERBS, smithyEnabled, forgeItemsEnabled, forgeLevelsEnabled } = await import(APP + '/public/shared/content.js');
 const MODE = process.env.MODE ?? 'night';
 const SMITHY = process.env.RULESET !== 'living' && (smithyEnabled?.(process.env.HORDE_SMITHY) ?? false); // #662: older APPs always use classic pickers.
 const FORGE_ITEMS = SMITHY && !!forgeItemsEnabled?.(process.env.HORDE_FORGE_ITEMS);
-const { itemNeed } = FORGE_ITEMS ? await import(APP + '/public/shared/forge-items.js') : {};
+const FORGE_LEVELS = FORGE_ITEMS && !!forgeLevelsEnabled?.(process.env.HORDE_FORGE_LEVELS);
+const { itemNeed } = FORGE_ITEMS && !FORGE_LEVELS ? await import(APP + '/public/shared/forge-items.js') : {};
+const { common } = FORGE_LEVELS ? await import(APP + '/public/shared/arsenal.js') : {};
 const MAP = process.env.MAP ?? null;
 const mapSpeedAt = await import(APP + '/public/shared/maps.js').then((m) => m.mapSpeedAt, () => () => 1);
 const DASH_DISTANCE = await import(APP + '/public/shared/mobility.js').then((m) => m.DASH.distance, () => 180);
 // v21 finale knobs for calibration (the shared FINALE object is patched in this process only):
 // FIN_HP="1.4,0.6,0.6,0.6" (this MODE's hpMul), FIN_DMG="1,1,1,1", FIN_RATE=0.4 (adds.rate), FIN_REVIVE=0.
-// FIN_DMG replaces the final smithyDmg[MODE] values in the smithy. Classic rules and older APPs use dmgMul before dmgMode.
+// FIN_DMG replaces the final damage in the smithy, including solo level builds. Classic rules and older APPs use dmgMul before dmgMode.
 // FLEE=1: the «беглец» manner — in the fight with the Lord the bot only runs from him and from the nearest enemy.
 if (FINALE) {
 	if (process.env.FIN_HP) FINALE.hpMul[MODE] = process.env.FIN_HP.split(',').map(Number);
 	if (process.env.FIN_DMG) {
 		const dmg = process.env.FIN_DMG.split(',').map(Number);
-		if (SMITHY && FINALE.smithyDmg) FINALE.smithyDmg[MODE] = dmg;
-		else FINALE.dmgMul = dmg;
+		if (SMITHY && FINALE.smithyDmg) {
+			FINALE.smithyDmg[MODE] = dmg;
+			if (FORGE_LEVELS && FINALE.arsenalSoloDmg) FINALE.arsenalSoloDmg[MODE] = dmg[0];
+		} else FINALE.dmgMul = dmg;
 	}
 	if (process.env.FIN_RATE) FINALE.adds.rate = +process.env.FIN_RATE;
 	if (process.env.FIN_REVIVE === '0') FINALE.rageRevive = false;
@@ -101,6 +106,29 @@ const WANT = new Set(process.env.SIM_WANT?.split(',').filter(Boolean) ?? []);
 const WANT_SEATS = new Set((process.env.SIM_WANT_SEATS ?? '1').split(',').map(Number));
 // A seeded item decision must not consume the next enemy, critical or drop roll.
 const forgeSeed = Number(process.execArgv.find(a => a.startsWith('--random-seed='))?.split('=')[1] ?? 0);
+
+// Keep the same steering on both revisions. The Guard already stops for his stance,
+// other heroes kite. Prefer a working combination, then improve its weaker parts.
+function chooseLevel(h, hand) {
+	const b = h.arsenal, stands = h.hero === 'knight';
+	const dash = !stands && !NO_VERB_DASH;
+	const priority = {
+		flag: stands || b.buckle ? 9 : 2, cord: stands ? 4 : 9, spring: b.stop ? 8 : 3,
+		blast: 9, ice: b.pin ? 4 : 8, pin: b.ice ? 4 : 7,
+		spindle: 12, stop: 12, two: 12, teeth: 10, special: 10,
+		shutter: b.blast ? 10 : 8, fly: b.blast || b.shutter ? 9 : 5,
+		flint: b.spool || b.reach ? 9 : 6, reach: b.flint ? 8 : 5,
+		boots: stands ? 4 : 7, dash: dash ? 5 : 0, spur: dash ? 7 : 0, buckle: dash ? 9 : 0,
+		edge: 7, ratchet: 7, hold: 6,
+	};
+	const scores = hand.options.map(id => {
+		// The server only offers a linked card after all its prerequisites are present.
+		const value = priority[id] ?? (common[id][6] ? 9 : 6);
+		return value / (1 + .2 * (b[id] ?? 0));
+	});
+	return scores.indexOf(Math.max(...scores));
+}
+
 function chooseItem(h, hand, k) {
 	const items = h.smithy.items;
 	const wanted = WANT_SEATS.has(h.pid) ? hand.options.findIndex(id => WANT.has(id)) : -1;
@@ -111,6 +139,7 @@ function chooseItem(h, hand, k) {
 		n ^= n << 13; n ^= n >>> 17; n ^= n << 5;
 		return (n >>> 0) % hand.options.length;
 	}
+	if (FORGE_LEVELS) return chooseLevel(h, hand);
 	const scores = hand.options.map(id => {
 		if (itemNeed(id, items)) return -3;
 		const next = [...items, id];
@@ -275,7 +304,7 @@ function runOnce(k) {
 	const pending = [];
 	const r = new Room('SIM', (pid, msg) => {
 		queueOffer(pending, pid, msg);
-	}, { smithy: SMITHY, forgeItems: FORGE_ITEMS });
+	}, { smithy: SMITHY, forgeItems: FORGE_ITEMS, forgeLevels: FORGE_LEVELS });
 	if (process.env.RULESET === 'living') {
 		if (r.setRuleset('living') || MODE !== r.mode) throw new Error(`Living weapons require MODE=${r.mode}`);
 	} else r.setMode?.(MODE);
@@ -495,8 +524,11 @@ function runOnce(k) {
 		if (FORGE_ITEMS) for (const h of r.heroes.values()) {
 			const hand = h.smithyChoice;
 			if (!hand || h.offline) continue;
+			// One explicit answer per live tick. Without input the same hand must stay open.
+			if (FORGE_LEVELS && (pick === 'auto' || h.st !== 0 || r.paused)) continue;
 			const i = chooseItem(h, hand, k);
 			r.handle(h.pid, { t: 'smithy', id: hand.id, i });
+			if (FORGE_LEVELS && h.smithyChoice?.id === hand.id) throw new Error(`SIMULATION_OFFER_REJECTED pid=${h.pid} stage=${h.smithy.stage}`);
 		}
 	});
 	if (r.isLiving) result.completion.dodges = dodges;

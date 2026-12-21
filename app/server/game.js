@@ -43,6 +43,8 @@ import {
 } from './hero-verbs.js';
 import { RunLog, runStore, enemyKey } from './runlog.js';
 import { castSmithy } from './smithy-combat.js';
+import { arsenalIncoming, arsenalPackHp, arsenalRow, arsenalRadius, arsenalReady, castArsenal, tickArsenal, arsenalDash, arsenalGem, blockWithLine, sweepGems } from './arsenal-combat.js';
+import { arsenalContact, leaveEmbers, strikeDamage } from './arsenal-effects.js';
 import { castForgeWeapon, forgeHaste, forgeArea } from './forge-weapons.js';
 import { allowFieldTick, onForgeHit, onForgeDeath, tickForgeEffects } from './forge-effects.js';
 import { smithyClock, initSmithy, sendSmithy, smithyAction, smithyTick, smithyReward, smithyMods } from './smithy.js';
@@ -384,8 +386,9 @@ const ROOM_CLOSED = 'Комната закрыта хостом'; // #133
 const LATE_JOIN_OFF = 'Хост закрыл вход в идущий забег'; // #134
 
 export class Room {
-	constructor(code, send, { smithy = false, forgeItems = false } = {}) {
+	constructor(code, send, { smithy = false, forgeItems = false, forgeLevels = false } = {}) {
 		this.forgeItemsEnabled = forgeItems;
+		this.forgeLevelsEnabled = forgeLevels;
 		this.smithyEnabled = smithy;
 		this.smithyClock = null;
 		this.smithyOpen = false;
@@ -427,6 +430,7 @@ export class Room {
 
 	get isLiving() { return this.ruleset === LIVING; }
 	get isHorde() { return this.ruleset === HORDE_RULESET; }
+	get forgeLevels() { return this.forgeLevelsEnabled && this.forgeItems; }
 	get forgeItems() {
 		return this.forgeItemsEnabled && this.smithy;
 	}
@@ -649,7 +653,7 @@ export class Room {
 		const caravanNt = this.caravan?.creationNt ?? nt;
 		const caravanHpK = (enemyHpScale(caravanNt, to) / enemyHpScale(caravanNt, from)) * (hpNew / hpOld);
 		const caravanDmgK = (enemyDmgScale(caravanNt, to) / enemyDmgScale(caravanNt, from)) * (dmgNew / dmgOld);
-		if (this.fin?.lord) this.finDmg = finaleDmgMul(to, this.mode, this.smithy);
+		if (this.fin?.lord) this.finDmg = finaleDmgMul(to, this.mode, this.smithy, this.forgeLevels);
 		for (const e of this.enemies) {
 			if (e.dead) continue;
 			if (this.isHorde) {
@@ -666,10 +670,19 @@ export class Room {
 			// The finale Lord also follows his own per-group multiplier; the arena keeps its size.
 			const k = e.outpost ? guardHpK : e.caravan ? caravanHpK : e.finLord ? bossK * (finaleHpMul(this.mode, to) / finaleHpMul(this.mode, from))
 				: e.powerSized ? ((to + 1) / (from + 1)) : e.boss ? bossK : hpK;
-			const ck = e.boss ? 1 : crowdHpK, cdk = e.boss ? 1 : crowdDmgK;
+			const born = (e.born ?? this.time) * this.tscale;
+			const pack = this.forgeLevels && !e.boss ? arsenalPackHp(born, to) / arsenalPackHp(born, from) : 1;
+			const ck = e.boss ? 1 : crowdHpK * pack, cdk = e.boss ? 1 : crowdDmgK;
 			e.hp *= k * ck;
 			e.maxHp *= k * ck;
 			if (e.barMax) e.barMax *= k * ck;
+			if (this.forgeLevels && e.finLord) {
+				// Contact was priced at spawn. Rebuild that value for the new party,
+				// just like the Lord's percent attacks, even if FIN_DMG used to be zero.
+				e.dmgMul = enemyDmgScale(born, to) * dmgNew * this.finDmg;
+				e.dmg = e.def.dmg * e.dmgMul;
+				continue;
+			}
 			e.dmg *= (e.outpost ? guardDmgK : e.caravan ? caravanDmgK : dmgK) * cdk;
 			e.dmgMul *= (e.outpost ? guardDmgK : e.caravan ? caravanDmgK : dmgK) * cdk;
 		}
@@ -727,6 +740,7 @@ export class Room {
 			t: 'lobby', code: this.code, host: this.host, mode: this.mode, map: this.lobbyMap(),
 			...(this.smithy ? { smithy: true } : {}),
 			...(this.forgeItems ? { forgeItems: true } : {}),
+			...(this.forgeLevels ? { forgeLevels: true } : {}),
 			dailySelected: this.dailySelected, daily: this.isHorde || this.isLiving ? null : this.daily ?? dailyInMode(this.dailyPreview, this.mode),
 			ruleset: this.ruleset, directorPid: this.directorPid, open: this.open, lateJoin: this.lateJoin,
 			bossSchedule: this.isHorde ? { type: HORDE_BOSS_TYPE, at: HORDE_BOSS_AT } : null,
@@ -746,6 +760,7 @@ export class Room {
 			mobilityRun: this.runLog?.id, serverNow: Date.now(),
 			...(this.smithy ? { smithy: true, smithyOpen: this.smithyOpen } : {}),
 			...(this.forgeItems ? { forgeItems: true } : {}),
+			...(this.forgeLevels ? { forgeLevels: true } : {}),
 			ruleset: this.ruleset, directorPid: this.directorPid, arena: this.isHorde ? HORDE_ARENA : null,
 			roundId: this.horde?.roundId ?? null,
 			bossSchedule: this.isHorde ? { type: HORDE_BOSS_TYPE, at: HORDE_BOSS_AT } : null,
@@ -1205,7 +1220,7 @@ export class Room {
 		}
 		this.runMap = this.lobbyMap();
 		this.resetSim();
-		if (this.smithy) this.smithyClock = smithyClock(this.mode, this.forgeItems);
+		if (this.smithy) this.smithyClock = smithyClock(this.mode, this.forgeItems, this.forgeLevels);
 		this.forgeQueue = null;
 		this.circle?.reset(); // #432: unopened bundles go back to their owners
 		this.state = 'play';
@@ -2968,7 +2983,8 @@ export class Room {
 		if (!this.isLiving) hatTick(this); // #138
 		this.updateTraps(dt);
 		this.updatePuddles(dt);
-		if (this.smithyClock?.forgeItems) tickForgeEffects(this);
+		if (this.smithyClock?.forgeLevels) tickArsenal(this, dt);
+		else if (this.smithyClock?.forgeItems) tickForgeEffects(this);
 		for (const e of this.enemies) {
 			if (e.outpost || e.caravan) this.confineGuard(e);
 			this.horde?.confine(e);
@@ -3039,7 +3055,8 @@ export class Room {
 		// #206: CROWD multipliers press the ordinary horde only, never a boss (regular ones or the Lord).
 		const crowdHp = E.boss ? 1 : this.crowdHp, dmgMul = enemyDmgScale(this.nt, this.heroes.size) * this.modeDmg * this.finDmg * (E.boss ? 1 : this.crowdDmg);
 		const hp = E.hp * hpMul * this.modeHp * crowdHp * (this.daily?.mods.enemyHp ?? 1)
-			* (this.isLiving ? livingHealth(this, E.boss) : 1);
+			* (this.isLiving ? livingHealth(this, E.boss) : 1)
+			* (this.forgeLevels && !E.boss ? arsenalPackHp(this.nt, this.heroes.size) : 1);
 		const e = {
 			id: this.nextId++, type: TYPE_INDEX[E.body ?? type], def: E, x, y, hp, maxHp: hp,
 			speed: E.speed * (0.9 + Math.random() * 0.2), dmg: E.dmg * dmgMul, dmgMul, r: E.r, xp: E.xp * (this.peak?.xpMul ?? 1),
@@ -3375,7 +3392,7 @@ export class Room {
 		this.blasts = this.blasts.filter((b) => b.kind === 0);
 		this.fx.push(['absorb', n, f.cx, f.cy]);
 		const players = this.heroes.size;
-		this.finDmg = finaleDmgMul(players, this.mode, this.smithy);
+		this.finDmg = finaleDmgMul(players, this.mode, this.smithy, this.forgeLevels);
 		let x = f.cx, y = f.cy;
 		if (alive.some((h) => dist2(h.x, h.y, x, y) < 150 * 150)) {
 			// Somebody stands in the middle: the spot inside half the arena that is farthest from the alive heroes.
@@ -4874,7 +4891,8 @@ export class Room {
 		}
 		src = this.weaponSource(h, src);
 		if (!src.raw && !src.react) dmg *= src.scale ?? 1;
-		if (e.boss && src.smithy) dmg *= e.finLord ? src.smithy.lord : src.smithy.boss;
+		if (src.arsenalHit) dmg = strikeDamage(this, h, e, dmg, src.arsenalHit);
+		if (src.smithy) dmg *= e.boss ? (e.finLord ? src.smithy.lord : src.smithy.boss) : (src.smithy.pack ?? 1);
 		const now = this.time;
 		const weaponDamage = dmg;
 		let crit = !!src.living && !!src.crit;
@@ -5023,6 +5041,7 @@ export class Room {
 			this.addHeat(e, h, weaponDamage * h.mods.emberHeat * (src !== SRC_BURN && src.tags.includes('fire') ? EMBER.fireMul : 1));
 		}
 		if (!e.dead && canSeedAsh) this.seedAsh(e, h, weaponDamage);
+		if (src.arsenalHit && dealt > 0 && !src.react && !src.raw) arsenalContact(this, h, e, src);
 		const contact = !src.forgeHit || (dealt > 0 && !src.react && !src.raw && onForgeHit(this, h, e, src.forgeHit));
 		if (e.dead && e.forgeMarks) onForgeDeath(this, e, src);
 		if (contact && h?.verb && h.st === 0 && !h.offline && dealt > 0 && !src.raw && !src.react && !src.perk
@@ -5191,6 +5210,7 @@ export class Room {
 	get maxEnemyR() { return MAX_ENEMY_R; }
 	dashCooldown(h) {
 		if (this.isLiving) return livingDashCooldown(h.build.recovery);
+		if (h.arsenal) return DASH.cooldown - .24 * (h.arsenal.dash || 0);
 		return firestepCooldown(this,h) ?? DASH.cooldown;
 	}
 	// Damage a duo deals outside castWeapon (arcs, the dash corridor) carries the duo's power like its casts do.
@@ -5201,6 +5221,7 @@ export class Room {
 	}
 	onDashStart(h) {
 		if (this.isLiving) return livingDash(this,h);
+		if (h.arsenal) arsenalDash(this, h);
 		startFireDash(this, h);
 		verbDash(this, h); // #232 the dash is the hero's button
 	}
@@ -5282,6 +5303,7 @@ export class Room {
 		breakStatue(this, e);
 		if (e.dead) return;
 		e.dead = true;
+		if (h?.arsenal?.ash) leaveEmbers(this, h, e, src);
 		killedSwarmEnemy(this, e);
 		this.horde?.combat.onKilled(e, h, src);
 		if (e.outpost) this.guardKilled(e);
@@ -5461,7 +5483,8 @@ export class Room {
 			this.gems[wi] = this.gems[this.gems.length - 1];
 			this.gems.pop();
 		}
-		this.gems.push({ id: this.nextId++, x, y, xp, gold, pull: null, born: this.time, cool, base: xp });
+		this.gems.push({ id: this.nextId++, x, y, xp, gold, pull: null, born: this.time, cool, base: xp,
+			...(this.smithyClock?.forgeLevels ? { from: { x, y } } : {}) });
 	}
 
 	// G1: gems farther than FAR from all players are merged next to the nearest one, at the edge of the view.
@@ -5706,6 +5729,7 @@ export class Room {
 	hurtPlayer(h, dmg, from = 'other', contactAt = this.time) {
 		// Swept contacts use their entry time; ordinary/early AI hazards use this.time.
 		// Only gift eligibility uses contactAt: do not rewind the room or other perks.
+		if (h.arsenal) dmg *= arsenalIncoming(h.hero, from, this.heroes.size);
 		const gift = expireWardGift(h, contactAt);
 		const prevented = Math.min(h.hp, Math.max(1, dmg * (h.altarCurseT > this.time ? ALTAR_DEALS[1].takenMul : 1) * h.trait.dmgTaken - h.mods.armor - h.guard));
 		if (h.ward > 0 || gift) {
@@ -5713,7 +5737,7 @@ export class Room {
 			this.wardAbsorb(h, contactAt);
 			return;
 		}
-		if ((h.verb && blockHeroHit(this, h)) || this.cloakBlock(h, from)) { h.support.blocked += prevented; return; }
+		if ((h.verb && blockHeroHit(this, h)) || this.cloakBlock(h, from) || (h.arsenal && blockWithLine(this, h))) { h.support.blocked += prevented; return; }
 		const guard = h.guard;
 		h.guard = 0;
 		if (h.altarCurseT > this.time) dmg *= ALTAR_DEALS[1].takenMul;
@@ -5838,13 +5862,14 @@ export class Room {
 
 	// #232: a cast that starts this tick gets the verb's cooldown factor; Ведьма's double re-casts her own weapons.
 	castVerbWeapon(h, id, w, dt) {
-		if (h.smithy?.items) dt *= forgeHaste(h, this.time);
+		if (h.smithy?.items && !h.arsenal) dt *= forgeHaste(h, this.time);
 		const before = w.t;
-		const echo = w.t <= dt && echoes(h, id) ? { ...w } : null;
+		const ready = h.arsenal ? arsenalReady(w.t, dt) : w.t <= dt;
+		const echo = ready && echoes(h, id) ? { ...w } : null;
 		const twins = echo && h.smithy?.items ? {} : null;
 		const beforeId = this.nextId, beforeDamage = h.dmg, beforeTimers = this.timers.length;
 		this.castWeapon(h, id, w, dt, 1, twins);
-		if (w.t > before) w.t *= castCdMul(this, h, id);
+		if (!h.arsenal && w.t > before) w.t *= castCdMul(this, h, id);
 		if (!echo || (this.nextId === beforeId && h.dmg === beforeDamage && this.timers.length === beforeTimers)) return;
 		const d = doublePos(this, h), saved = SRC[id], x = h.x, y = h.y, dmgMul = h.mods.dmgMul;
 		SRC[id] = { ...saved, echo: true };
@@ -5866,7 +5891,7 @@ export class Room {
 
 	castWeapon(h, id, w, dt, damageScale = 1, twins = null) {
 		if (h.smithy) {
-			const cast = h.smithy.items ? castForgeWeapon : castSmithy;
+			const cast = h.arsenal ? castArsenal : h.smithy.items ? castForgeWeapon : castSmithy;
 			if (cast(this, h, id, w, dt, damageScale, this.weaponSource(h, SRC[id]), twins)) return;
 		}
 		const L = attackLevel(id, w.lvl, w.oc, h.mods, w.parts);
@@ -7832,8 +7857,10 @@ export class Room {
 					p.vy = (p.vy / v) * p.speed;
 				}
 			}
+			const sweep = p.spool ? { x: p.x, y: p.y } : null;
 			p.x += p.vx * dt;
 			p.y += p.vy * dt;
+			if (sweep) sweepGems(this, p, sweep);
 			this.breakAround(p.x, p.y, p.r, p.owner);
 			this.grid.query(p.x, p.y, p.r + MAX_ENEMY_R, near);
 			for (const e of near) {
@@ -7957,7 +7984,7 @@ export class Room {
 		let j = 0;
 		for (const z of this.puddles) {
 			z.life -= dt;
-			if (z.life <= 0) continue;
+			if (z.life <= 0) { z.onEmpty?.(); continue; }
 			if (z.slow > 0) this.slowInPuddle(z);
 			z.t -= dt;
 			if (z.t <= 0) {
@@ -7967,7 +7994,7 @@ export class Room {
 					for (const e of near) {
 						const rr = z.r + e.r * 0.5;
 						if (e.dead || dist2(e.x, e.y, z.x, z.y) >= rr * rr) continue;
-						if ((z.tag === 'imprint' || z.tag === 'mixture') && !allowFieldTick(this, e, z)) continue;
+						if ((z.tag === 'imprint' || z.tag === 'mixture' || z.tag === 'embers') && !allowFieldTick(this, e, z)) continue;
 						let entry = false;
 						if (z.baseTrail) {
 							const key = z.owner.pid + ':' + z.src.weapon;
@@ -7985,7 +8012,12 @@ export class Room {
 							this.fx.push(['zap', Math.round(e.x), Math.round(e.y - 180), Math.round(e.x), Math.round(e.y)]);
 							this.hurtEnemy(e, z.dmg * 2.4, z.owner, SRC_CHARGED); // wakes no perks (DESIGN: perks only from weapon hits)
 						}
-						this.hurtEnemy(e, z.dmg * (entry ? 2.5 : 1), z.owner, z.src ?? (z.heal ? SRC.censer : SRC.flask));
+						let src = z.src ?? (z.heal ? SRC.censer : SRC.flask);
+						if (z.firstTick && !z.firstTick.seen.has(e.id)) {
+							z.firstTick.seen.add(e.id);
+							src = z.firstTick.src;
+						}
+						this.hurtEnemy(e, z.dmg * (entry ? 2.5 : 1), z.owner, src);
 						if (z.burn && !e.dead) this.burn(e, z.owner, z.burn, z.burnDur ?? 2);
 						if (z.resonance && !e.dead) { e.resonanceT = this.time + 1; e.resonancePower = z.resonance; e.resonanceWeapon = z.src.weapon; }
 						if (z.drag && !e.dead && !e.boss) {
@@ -8041,6 +8073,10 @@ export class Room {
 		let j = 0;
 		for (const g of this.gems) {
 			let best = null, bd = Infinity;
+			if (g.caught && g.caught.st === 0 && !g.caught.offline && this.heroes.get(g.caught.pid) === g.caught) {
+				this.collectGem(g.caught, g.xp, g.cool, g);
+				continue;
+			}
 			if (g.pull && g.pull.st === 0 && this.heroes.has(g.pull.pid)) {
 				best = g.pull;
 				bd = dist2(g.x, g.y, best.x, best.y);
@@ -8059,7 +8095,7 @@ export class Room {
 			if (best) {
 				const d = Math.sqrt(bd);
 				if (d < PLAYER_RADIUS + 6) {
-					this.collectGem(best, g.xp, g.cool);
+					this.collectGem(best, g.xp, g.cool, g);
 					continue;
 				}
 				const step = Math.min(d, (g.pull ? GEM_PULL_SPEED * 2 : GEM_PULL_SPEED) * dt);
@@ -8094,7 +8130,8 @@ export class Room {
 		g.y += ((best.y - g.y) / d) * step;
 	}
 
-	collectGem(h, xp, cool = false) {
+	collectGem(h, xp, cool = false, gem = null) {
+		if (gem && h.arsenal?.flint) arsenalGem(this, h, gem);
 		xp *= this.xpMul;
 		if (cool) this.xpCool += xp;
 		else this.xpHot += xp;
@@ -8441,11 +8478,13 @@ export class Room {
 			// Orbit gets a 3rd field with extra blades (Echo) so clients draw what the server hits with.
 			// v20: an overclocked weapon gets a 4th field with the variant (1 or 2).
 			[...h.weapons].map(([id, w]) => (DUOS[id] ? [id, w.lvl, h.mods.amount, id === 'orrery' ? this.orreryMask(h, w) : 0, 0, (w.parts ?? DUOS[id].parts.map((part) => ({ id: part, lvl: duoPartLevel(w.lvl) }))).map((part) => [part.id, part.lvl])]
-				: h.smithy && (id === 'orbit' || id === 'aura') ? [id, w.lvl, 0, 0, 0, w.smithyOrbit ?? 0, Math.round(forgeArea(h) * 1000)]
+				: h.smithy && (id === 'orbit' || id === 'aura') ? [id, w.lvl, 0, 0, 0, w.smithyOrbit ?? 0, Math.round((h.arsenal ? arsenalRadius(h, id) : forgeArea(h)) * 1000),
+					...(h.arsenal && id === 'orbit' ? [h.arsenal.teeth ? 2 : 1] : [])]
 				: w.imprint ? [id, w.lvl, h.mods.amount, w.oc ?? 0, w.imprint]
 				: w.oc ? [id, w.lvl, h.mods.amount, w.oc]
 				: (id === 'orbit' || id === 'windmill' || id === 'firewheel') && h.mods.amount > 0 ? [id, w.lvl, h.mods.amount] : [id, w.lvl])),
 			h.ward, h.verb && heroShieldReady(h) ? 1 : 0, h.verb ? verbRow(this, h) : null, // #232 the verb state (HUD)
+			...(h.arsenal ? [arsenalRow(h)] : []),
 		]);
 		const e = [];
 		for (const en of this.enemies) {
@@ -8568,8 +8607,9 @@ function withoutMarks(o) {
 
 // Lobby/rooms router. Knows nothing about transports: everything goes through send(pid, msg, json?).
 export class Hub {
-	constructor(send, { smithy = false, forgeItems = false } = {}) {
+	constructor(send, { smithy = false, forgeItems = false, forgeLevels = false } = {}) {
 		this.forgeItems = smithy && forgeItems;
+		this.forgeLevels = this.forgeItems && forgeLevels;
 		this.smithy = smithy;
 		this.send = send;
 		this.players = new Map(); // pid -> {pid, name, room}
@@ -8617,7 +8657,7 @@ export class Hub {
 	welcome(pid) {
 		const p = this.players.get(pid);
 		if (!p) return;
-		this.send(pid, { t: 'welcome', v: PROTO, pid, name: p.name, room: p.room?.code ?? null, ...(this.smithy ? { smithy: true } : {}), ...(this.forgeItems ? { forgeItems: true } : {}) });
+		this.send(pid, { t: 'welcome', v: PROTO, pid, name: p.name, room: p.room?.code ?? null, ...(this.smithy ? { smithy: true } : {}), ...(this.forgeItems ? { forgeItems: true } : {}), ...(this.forgeLevels ? { forgeLevels: true } : {}) });
 		if (p.room) p.room.resync(pid);
 	}
 
@@ -8694,7 +8734,7 @@ export class Hub {
 			case 'create': {
 				if (msg.ruleset === HORDE_RULESET && !isCompatible(pid)) return err('Игра обновилась — обновите страницу (F5), чтобы играть за орду');
 				this.leaveRoom(pid);
-				const room = new Room(this.newCode(), this.send, { smithy: this.smithy, forgeItems: this.forgeItems });
+				const room = new Room(this.newCode(), this.send, { smithy: this.smithy, forgeItems: this.forgeItems, forgeLevels: this.forgeLevels });
 				room.onRunEnd = this.onRunEnd;
 				room.onChat = this.onChat;
 				room.circle.bank = this.bundles ?? null;

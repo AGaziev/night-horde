@@ -77,7 +77,7 @@ const put = (r, type, x, y) => {
 };
 
 test('protocol 42: trap rows are 6 wide on both sides', () => {
-	assert.equal(PROTO, 49); // #670 item choices
+	assert.equal(PROTO, 50); // #672 level choices
 	assert.equal(TR_STRIDE, 6);
 });
 

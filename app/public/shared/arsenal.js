@@ -1,0 +1,518 @@
+// #672. A hero always attacks with the same weapon. Level and time deliberately
+// never enter this calculation. A hand stays valid while further levels accumulate.
+import { BASE_MAGNET, DASH, HEROES, WEAPONS } from './content.js';
+const pretty = n => String(+n.toFixed(2)).replace('.', ',');
+function generator(seed) {
+	let x = seed >>> 0;
+	return () => {
+		x = (Math.imul(1664525, x) + 1013904223) >>> 0;
+		return x / 4294967296;
+	};
+}
+// Per-weapon tuning: damage, recovery in seconds, reach in world units.
+const native = {
+	spearmaiden: [40, 0.91, 402],
+	ranger: [22, 0.72, 325],
+	knight: [44, 0.72, 149],
+	smith: [52, 1.08, 146],
+	herald: [36, 0.74, 152],
+	witch: [36, 0.57, 398],
+	alchemist: [27, 1.18, 315],
+	stormcaller: [28, 1.09, 336],
+};
+const icons = {
+	cord: 'bond',
+	spring: 'haste',
+	flag: 'counterweight',
+	teeth: 'prism',
+	special: 'echo',
+	blast: 'bomb',
+	ice: 'frost',
+	pin: 'traps',
+	ash: 'ember',
+	gem: 'trail',
+	spur: 'swift',
+	shutter: 'hourglass',
+	scythe: 'sickle',
+	hammer: 'counterweight',
+	edge: 'lightning',
+	gear: 'haste',
+	width: 'area',
+	spear: 'bond',
+};
+const signatures = {
+	spearmaiden: [
+		['Двузубец', 'Два копья идут рядом. Каждый зуб наносит 68% урона.', 'Держи толпу узкой колонной.'],
+		['Поперечина', 'Через первого врага бьёт ещё одно копьё поперёк строя.', 'Бей по передней шеренге.'],
+	],
+	ranger: [
+		['Игольница', 'Пять ножей веером вместо трёх. Каждый слабее на 22%.', 'Задевай оба края толпы.'],
+		[
+			'Ножны',
+			'Нож застревает в земле. После шага вбок он летит в ближайшего врага.',
+			'Сместись на 46 шагов от места броска.',
+		],
+	],
+	knight: [
+		['Волчок', 'Взмах задевает и врагов за спиной. Передний удар слабее на 12%.', 'Проходи между двумя группами.'],
+		['Зубило', 'Из взмаха выходит узкая волна клинка. Она проходит ещё 155 шагов.', 'Подводи вторую линию к первой.'],
+	],
+	smith: [
+		['Коромысло', 'Второй молот идёт напротив первого. Каждый на 29% слабее.', 'Заводи врагов сразу с двух сторон.'],
+		['Клепало', 'После оборота молот падает на ближайшего врага и бьёт по площади.', 'Заканчивай круг у новой группы.'],
+	],
+	herald: [
+		[
+			'Дальний звон',
+			'За краем Ореола вспыхивает внешнее кольцо. Внутри оно не бьёт.',
+			'Держи преследователей на расстоянии.',
+		],
+		['Камертон', 'Первый задетый враг сам испускает малое кольцо через 0,38 с.', 'Пометь переднего в плотной группе.'],
+	],
+	witch: [
+		['Близнецы', 'Вторая искра огибает цель с другой стороны. Обе на 33% слабее.', 'Накладывай метки сразу двумя искрами.'],
+		['Скачок', 'При попадании искра прыгает на две новые цели с половиной урона.', 'Веди искру в плотную стаю.'],
+	],
+	alchemist: [
+		['Брызги', 'Две малые лужи по бокам основной. Боковые лужи вполсилы.', 'Перекрывай тропу поперёк.'],
+		['Кипение', 'Исчезая, лужа взрывается в своём центре с силой удара.', 'Води врагов обратно в лужу.'],
+	],
+	stormcaller: [
+		['Громоотвод', 'После последнего врага разряд возвращается в первого с силой 70%.', 'Оставляй громилу во главе строя.'],
+		['Раскат', 'В конце цепи через 0,4 с бьёт гром по площади.', 'Веди погоню к концу цепи.'],
+	],
+};
+const GUARD = 8;
+const common = {
+	// max, category, name, action for the NEXT copy, advice or cost, shape of icon
+	cord: [
+		3,
+		0,
+		'Шнур',
+		n =>
+			n === 1
+				? 'В точке удара зацепится шнур. Шагни вбок, чтобы срезать погоню.'
+				: 'Можно натянуть до ' + n + ' шнуров сразу. Каждый режет врага один раз.',
+		'На месте шнур не режет.',
+		'cord',
+	],
+	spring: [
+		4,
+		0,
+		'Пружина',
+		n =>
+			n === 1
+				? 'Бег заряжает два удара. Замри на 0,2 с для залпа.'
+				: 'В пружине помещается ещё один удар. Запас до ' + (n + 1) + '.',
+		n => (n === 1 ? 'Обычный удар слабее на 20%.' : 'Для полной серии нужно пробежать дальше.'),
+		'spring',
+	],
+	flag: [
+		3,
+		0,
+		'Знамя',
+		n =>
+			n === 1
+				? 'Постой 0,6 с и отойди. Знамя повторит твой удар с силой 45%.'
+				: 'Удары со знамени дают ' + (45 + (n - 1) * 18) + '% урона вместо ' + (45 + (n - 2) * 18) + '%.',
+		'Новая остановка переносит знамя.',
+		'flag',
+	],
+	teeth: [1, 1, '', '', '', 'teeth'],
+	special: [1, 1, '', '', '', 'special'],
+	blast: [
+		4,
+		2,
+		'Петарда',
+		n =>
+			n === 1
+				? 'Первый удар ставит метку. Второй за 3 с взрывает её на самом враге.'
+				: 'Взрыв метки наносит ' + (65 + 25 * (n - 1)) + '% урона оружия.',
+		'Повторный удар может прийти с другой стороны.',
+		'blast',
+	],
+	ice: [
+		3,
+		2,
+		'Иней',
+		n => 'Задетые враги идут на ' + (27 + n * 13) + '% медленнее в течение 1,8 с.',
+		'На боссов действует слабее.',
+		'ice',
+	],
+	pin: [
+		3,
+		2,
+		'Репей',
+		n => 'Враг 3 с получает урон за каждые 25 шагов. Сила укола ' + (12 + 8 * n) + '% от удара.',
+		'Дай раненым погнаться за тобой.',
+		'pin',
+	],
+	ash: [
+		3,
+		2,
+		'Угли',
+		n => 'Подбитый враг оставляет в момент гибели жар на ' + pretty(1 + n * 0.7) + ' с.',
+		'Проведи через него остальных.',
+		'ash',
+	],
+	flint: [
+		3,
+		2,
+		'Кремень',
+		n => 'Подбери ' + (5 - n) + ' кристалла. Оружие сработает с места, где выпал последний.',
+		'Подбирай добычу сбоку от толпы.',
+		'gem',
+	],
+	spur: [
+		3,
+		2,
+		'Острога',
+		n => 'В начале рывка остаётся удар оружия на ' + (65 + 25 * n) + '% силы.',
+		'Рывок пробивает брешь.',
+		'spur',
+	],
+	shutter: [
+		3,
+		2,
+		'Затвор',
+		n => 'Каждый ' + [0, 'пятый', 'четвёртый', 'третий'][n] + ' обычный удар повторяется через 0,2 с оттуда же.',
+		'Повтор тоже накладывает метки.',
+		'shutter',
+	],
+	scythe: [
+		2,
+		1,
+		'Серп',
+		n =>
+			n === 1
+				? 'От первого задетого врага к тебе идёт обратный срез с половиной силы удара.'
+				: 'Обратный срез стал шире и бьёт на 75% силы вместо 50%.',
+		n => (n === 1 ? 'Прямой удар слабее на 15%.' : 'Меняй угол на обратном пути.'),
+		'scythe',
+	],
+	hammer: [
+		2,
+		1,
+		'Литая рукоять',
+		n => 'Удар тяжелее на ' + n * 34 + '%. Враг с полным здоровьем получит ещё 25%.',
+		n => 'Частота ниже на ' + n * 16 + '%.',
+		'hammer',
+	],
+	fly: [
+		2,
+		1,
+		'Маховик',
+		n => 'Частота выше на ' + n * 42 + '%. Метки срабатывают раньше.',
+		n => 'Базовый удар слабее на ' + n * 20 + '%.',
+		'spring',
+	],
+	blastCord: [
+		1,
+		3,
+		'Запал',
+		'После взрыва Петарды у выживших соседей остаётся новая метка.',
+		'Следующий удар по ним вызовет взрыв.',
+		'blast',
+		['blast'],
+	],
+	rime: [
+		2,
+		3,
+		'Ледоруб',
+		n => 'Повторный удар по замёрзшей цели бьёт ещё ' + (n + 1) + ' соседей осколками.',
+		'Взрыв и осколки не порождают цепь.',
+		'ice',
+		['ice'],
+	],
+	spindle: [
+		1,
+		3,
+		'Вертлюг',
+		'После среза колышек рывком выпускает оружие от себя.',
+		'Один выстрел от каждого колышка.',
+		'cord',
+		['cord'],
+	],
+	stop: [1, 3, 'Спуск', 'Разворот на бегу тоже выпускает запас Пружины.', 'Набери заряд и развернись.', 'spur', ['spring']],
+	two: [
+		1,
+		3,
+		'Растяжка',
+		'Струна между тобой и знаменем режет врагов. За ' + GUARD + ' попаданий даёт щит.',
+		'Щит погасит один удар. В запасе только один.',
+		'flag',
+		['flag'],
+	],
+	fires: [
+		1,
+		3,
+		'Горн',
+		'Каждое попадание по врагу на углях наносит ещё половину урона оружия.',
+		'Держи погоню внутри жара.',
+		'ash',
+		['ash'],
+	],
+	comb: [
+		1,
+		3,
+		'Колючки',
+		'Враг с Репеем делится им с теми, кого коснётся. Передаётся один раз.',
+		'Сведи преследователей в кучу.',
+		'pin',
+		['pin'],
+	],
+	spool: [
+		1,
+		3,
+		'Намотка',
+		'Обратный срез подбирает кристаллы по пути к тебе.',
+		'В бою кристаллы дают опыт.',
+		'gem',
+		['scythe'],
+	],
+	buckle: [
+		1,
+		3,
+		'Скоба',
+		'Рывок передвигает знамя в точку старта и сразу даёт с него удар.',
+		'Можно менять фланг без остановки.',
+		'flag',
+		['flag'],
+	],
+	double: [
+		1,
+		3,
+		'Двойной спуск',
+		'Полная пружина выпускает ещё один залп с места начала разгона.',
+		'Дождись последнего деления.',
+		'spring',
+		['spring'],
+	],
+	edge: [Infinity, 4, 'Заточка', n => 'Урон основного удара +12% от исходного.', 'Остальные свойства сохранятся.', 'edge'],
+	ratchet: [Infinity, 4, 'Шестерня', 'Частота атак +9% от исходной.', 'Форма удара сохраняется.', 'gear'],
+	width: [8, 4, 'Обод', 'Зона попадания шире ещё на 12% от исходной.', 'Дальность остаётся прежней.', 'width'],
+	grip: [6, 4, 'Балансир', 'Дальность оружия +8% от исходной.', 'Доставай следующий ряд.', 'spear'],
+	cordWeight: [
+		5,
+		3,
+		'Грузик',
+		n => 'Шнуры держатся ещё 0,5 с. Срез сильнее на ' + n * 22 + '% от силы оружия.',
+		'Больше времени на шаг вбок.',
+		'cord',
+		['cord'],
+	],
+	pawl: [
+		4,
+		3,
+		'Собачка',
+		n => 'Для заряда Пружины нужно ' + (64 - n * 8) + ' шагов вместо ' + (72 - n * 8) + '.',
+		'Пружина быстрее набирает запас.',
+		'spring',
+		['spring'],
+	],
+	silk: [
+		4,
+		3,
+		'Шёлк',
+		n => 'Знамя достаёт на ' + n * 23 + ' шага дальше. Дистанция включения сокращена до ' + (72 - n * 9) + '.',
+		'Фланг можно держать ближе.',
+		'flag',
+		['flag'],
+	],
+	stake: [
+		4,
+		3,
+		'Картечь',
+		n => 'Петарда бьёт на ' + n * 13 + ' шагов дальше.',
+		'Больше соседей в зоне взрыва.',
+		'blast',
+		['blast'],
+	],
+	sink: [
+		4,
+		3,
+		'Холодное железо',
+		n => 'Иней держится ' + pretty(1.8 + n * 0.45) + ' с. Удар по замедленной цели сильнее на ' + n * 9 + '%.',
+		'Повторное попадание обновляет Иней.',
+		'ice',
+		['ice'],
+	],
+	burr: [
+		4,
+		3,
+		'Крючки',
+		n => 'Репей ранит через каждые ' + (25 - n * 4) + ' шагов врага.',
+		'Быстрые враги пострадают первыми.',
+		'pin',
+		['pin'],
+	],
+	reach: [5, 4, 'Магнит', 'Дальность подбора кристаллов вырастет ещё на 22.', 'Собирай опыт за спинами врагов.', 'gem'],
+	boots: [5, 4, 'Подковы', 'Скорость движения +8% от исходной.', 'Влияет только на движение.', 'spur'],
+	dash: [5, 4, 'Шпора', 'Перезарядка рывка короче на 0,24 с.', 'Проскакивай сквозь узкие места.', 'spur'],
+	hold: [
+		Infinity,
+		4,
+		'Пристрелка',
+		'Удар по тому же врагу в течение 1,5 с сильнее ещё на 19% от базового.',
+		'Выбирай против живучих целей.',
+		'pin',
+	],
+};
+const origins = ['cord', 'spring', 'flag'];
+const caption = ['Приём', 'Оружие', 'Находка', 'Связка', 'Доработка'];
+const getName = (id, hero) => (id === 'teeth' || id === 'special' ? signatures[hero][id === 'teeth' ? 0 : 1][0] : common[id][2]);
+const gearOf = ids => {
+	const b = {};
+	for (const id of ids) b[id] = (b[id] || 0) + 1;
+	return b;
+};
+function specs(hero, b) {
+	const [power, cd, range] = native[hero];
+	const harm =
+		power *
+		(1 + 0.12 * (b.edge || 0)) *
+		(1 + 0.34 * (b.hammer || 0)) *
+		(1 - 0.2 * (b.fly || 0)) *
+		(b.spring ? 0.8 : 1) *
+		(b.scythe ? 0.85 : 1);
+	const rate = ((1 + 0.09 * (b.ratchet || 0)) * (1 + 0.42 * (b.fly || 0)) * (1 - 0.16 * (b.hammer || 0))) / cd;
+	const area = 1 + 0.12 * (b.width || 0),
+		far = 1 + 0.08 * (b.grip || 0);
+	return {
+		weapon: WEAPONS[HEROES[hero].weapon].name,
+		power,
+		harm,
+		rate,
+		area,
+		range: range * far,
+		reach: BASE_MAGNET + (b.reach || 0) * 22,
+		speed: HEROES[hero].speed * (1 + 0.08 * (b.boots || 0)),
+		dash: DASH.cooldown - 0.24 * (b.dash || 0),
+		cap: b.spring ? b.spring + 1 : 0,
+		wind: 64 - 8 * (b.pawl || 0),
+		link: 72 - 9 * (b.silk || 0),
+		coil: 3 + 0.5 * (b.cordWeight || 0),
+	};
+}
+function allowed(b, id) {
+	const def = common[id];
+	if ((b[id] || 0) >= def[0] || def[6]?.some(k => !b[k])) return false;
+	if (origins.includes(id) && !b[id] && origins.filter(k => b[k]).length >= 2) return false;
+	if (['pin', 'blast', 'ice'].includes(id) && !b[id] && ['pin', 'blast', 'ice'].filter(k => b[k]).length >= 2) return false;
+	if ((id === 'hammer' && b.fly) || (id === 'fly' && b.hammer)) return false;
+	return true;
+}
+function options(hero, ids, seed, rejects = 0) {
+	const b = gearOf(ids),
+		n = ids.length;
+	if (!n && !rejects) return origins.slice();
+	const pool = Object.keys(common).filter(id => allowed(b, id));
+	const previous = rejects ? options(hero, ids, seed, rejects - 1) : [];
+	const out = [],
+		rnd = generator((seed + Math.imul(n + 1, 0x9e3779b1) + rejects * 971953) >>> 0);
+	const choose = fits => {
+		const free = pool.filter(id => !out.includes(id));
+		const fresh = free.filter(id => !previous.includes(id));
+		const available = fresh.length ? fresh : free;
+		const shortlist = available.filter(fits);
+		const candidates = shortlist.length ? shortlist : available;
+		if (!candidates.length) throw Error('Empty draw');
+		const score = id => (b[id] ? 1 : 2) * (ids.slice(-2).includes(id) ? 0.18 : 1);
+		let s = rnd() * candidates.reduce((sum, id) => sum + score(id), 0);
+		const picked = candidates.find(id => (s -= score(id)) <= 0) || candidates.at(-1);
+		out.push(picked);
+	};
+	if (n === 1 && !rejects && ['blast', 'ice', 'pin'].every(id => pool.includes(id))) return ['blast', 'ice', 'pin'];
+	const pivot = ['teeth', 'special', b.cord ? 'spindle' : b.spring ? 'stop' : b.flag ? 'two' : 'scythe'];
+	if (n === 2 && !rejects && pivot.every(id => pool.includes(id))) return pivot;
+	const kind = id => common[id][1],
+		familiar = id => b[id] || kind(id) === 3;
+	const earlier = ids.slice(-2);
+	const match = pred => pool.some(id => !out.includes(id) && pred(id));
+	const aug = id => kind(id) === 3 && !b[id] && common[id][6]?.some(k => earlier.includes(k));
+	const newPart = id => !b[id] && kind(id) < 3;
+	const upgrade = id => kind(id) !== 4 && familiar(id);
+	const base = id => kind(id) === 4;
+	if (n === 3 && match(aug)) choose(aug);
+	else if ((n % 4 === 1 || rnd() < 0.21) && match(newPart)) choose(newPart);
+	else if (match(upgrade)) choose(upgrade);
+	else choose(newPart);
+	const repeat = id => b[id] && kind(id) !== 4;
+	if (match(repeat) && rnd() < 0.54) choose(repeat);
+	else if (match(upgrade)) choose(upgrade);
+	else choose(base);
+	choose(base);
+	// After the introductory hands, no fixed key always means "more damage".
+	for (let i = 2; i > 0; i--) {
+		const j = Math.floor(rnd() * (i + 1));
+		[out[i], out[j]] = [out[j], out[i]];
+	}
+	return out;
+}
+function cardInfo(hero, b, id) {
+	const [, group, name, effect, hint, icon] = common[id],
+		n = (b[id] || 0) + 1;
+	const text = s => (typeof s === 'function' ? s(n) : s);
+	const stats = specs(hero, b),
+		next = specs(hero, { ...b, [id]: n });
+	const delta = (field, label) => label + ' ' + pretty(stats[field]) + ' → ' + pretty(next[field]);
+	const bonus = {
+		edge: delta('harm', 'Удар'),
+		ratchet: delta('rate', 'Атак/с'),
+		width: delta('area', 'Ширина ×'),
+		grip: delta('range', 'Дальность'),
+		reach: delta('reach', 'Подбор'),
+		boots: delta('speed', 'Скорость'),
+		dash: delta('dash', 'Рывок, с'),
+		hold: 'По той же цели +' + 19 * n + '%',
+	};
+	let note = bonus[id] || text(hint),
+		title = name,
+		body = text(effect);
+	if (id === 'teeth' || id === 'special') [title, body, note] = signatures[hero][id === 'teeth' ? 0 : 1];
+	if (id === 'blast' && hero === 'alchemist') note = 'Первый ожог лужи тоже взрывает метку.';
+	else if (id === 'blast' && b.cord) note = 'Срез шнуром тоже взрывает метку.';
+	else if (id === 'blast' && b.spring) note = 'Серия на остановке может сразу взорвать метку.';
+	else if (id === 'blast' && b.flag) note = 'Знамя может добить метку с другого угла.';
+	else if (id === 'ice' && b.pin) note = 'Замедление отсрочит урон Репея.';
+	else if (id === 'pin' && b.ice) note = 'Под Инеем враг реже проходит 25 шагов.';
+	if (id === 'scythe' && b.blast) note = 'Возврат взрывает метку на враге. ' + (n === 1 ? 'Удар −15%.' : '');
+	if (id === 'flint' && b.spool) note = 'Серп тоже заряжает Кремень.';
+	if (id === 'cord' && b.flag) note = 'Веди шнур через линию огня знамени.';
+	if (id === 'flag' && b.spring) note = 'Знамя ставится на 0,4 с позже выпуска Пружины.';
+	if (id === 'spring' && b.spring) note = 'Ещё ' + stats.wind + ' шагов до полной серии.';
+	if (id === 'stop') note = 'Набери заряд за ' + stats.wind + ' шагов и развернись.';
+	if (id === 'pin' && b.burr) body = body.replace('25 шагов', 25 - b.burr * 4 + ' шагов');
+	if (id === 'ice' && b.sink) body = body.replace('1,8 с', pretty(1.8 + 0.45 * b.sink) + ' с');
+	if (id === 'ice' && b.pin) note = 'Репей будет срабатывать реже.';
+	const family = origins.includes(id) ? origins : ['pin', 'blast', 'ice'].includes(id) ? ['pin', 'blast', 'ice'] : null;
+	let excludes = '';
+	if (family && !b[id] && family.filter(k => b[k]).length === 1)
+		excludes = getName(
+			family.find(k => !b[k] && k !== id),
+			hero
+		);
+	if (!b[id] && (id === 'hammer' || id === 'fly')) excludes = getName(id === 'hammer' ? 'fly' : 'hammer', hero);
+	if (excludes) note += ' Закроет «' + excludes + '».';
+	return { id, title, body, note, icon: icons[icon], group, n };
+}
+function tactical(hero, b) {
+	const out = [];
+	if (b.two)
+		out.push('Заведи врагов под струну. За ' + GUARD + ' попаданий получишь щит на один удар, даже из красного круга.');
+	if (b.cord && b.blast) out.push('Удар ставит метку. Уйди вбок, чтобы Шнур взорвал её на враге.');
+	if (b.spring && b.flag) out.push('Задержись на 0,2 с для серии или на 0,6 с, чтобы перенести знамя.');
+	if (b.flag && b.blast) out.push('Подведи врагов под перекрёстный огонь. Петарда взорвётся от второго удара.');
+	if (b.spring && b.blast) out.push('Первый удар серии ставит метку, следующий её взрывает.');
+	if (b.scythe && b.blast) out.push('Пройди вбок. Обратный срез может поджечь Петарду прямо на враге.');
+	if (b.spool && b.flint) out.push('Серп собирает кристаллы на пути назад. Кремень запускает дополнительный удар.');
+	if (b.pin && b.ice) out.push('Иней задерживает погоню, поэтому Репей ранит реже.');
+	if (b.cord) out.push('После попадания смещайся поперёк броска. Натянутый шнур режет строй.');
+	if (b.spring) out.push('Набери заряд на бегу. Замри на 0,2 с, чтобы выпустить запас.');
+	if (b.flag) out.push('Стой 0,6 с для установки. Отойди на ' + (72 - 9 * (b.silk || 0)) + ' шагов, и знамя начнёт стрелять.');
+	if (b.teeth) out.push(signatures[hero][0][2]);
+	if (b.special) out.push(signatures[hero][1][2]);
+	return out;
+}
+
+export { common, signatures, origins, caption, GUARD, gearOf, getName, allowed, options, cardInfo, tactical, specs };

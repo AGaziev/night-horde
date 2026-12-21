@@ -17,7 +17,7 @@ const SMITHY_PERKS = {
 
 // Issue #43: lobby lore window opened by the «История героя» button next to each hero card.
 // The story is atmosphere only; the «В игре» block is built from the same data the game uses.
-export function heroFacts(id, smithy = false, living = false, forgeItems = false) {
+export function heroFacts(id, smithy = false, living = false, forgeItems = false, forgeLevels = false) {
 	const h = HEROES[id];
 	if (!h) return [];
 	if (living) {
@@ -32,14 +32,15 @@ export function heroFacts(id, smithy = false, living = false, forgeItems = false
 	if (perk) facts.push(`★ ${perk.name}. ${smithy && SMITHY_PERKS[id] || perk.desc}`);
 	// #232: own weapons charge the verb, their cards weigh ×2.
 	const kin = (HERO_VERBS[id]?.family ?? []).map((wid) => WEAPONS[wid]?.name).filter(Boolean);
-	if (smithy && forgeItems) facts.push('Одно оружие на весь забег. Восемь раз выберите один из трёх предметов или пропустите выбор ради прибавки к урону.');
+	if (smithy && forgeLevels) facts.push('Одно оружие на весь забег. На каждом уровне выберите одно из трёх улучшений. Если заняты в бою, выбор подождёт.');
+	else if (smithy && forgeItems) facts.push('Одно оружие на весь забег. Восемь раз выберите один из трёх предметов или пропустите выбор ради прибавки к урону.');
 	else if (smithy) facts.push('Кузня сама улучшает оружие весь забег. Менять улучшения цифрами можно по желанию.');
 	else if (kin.length) facts.push(`Родное оружие: ${kin.join(', ')}`);
 	if (h.traitDesc) facts.push(`★ ${h.traitDesc}`);
 	return facts;
 }
 
-export function setupHeroStories(doc = document, usesSmithy = () => false, usesItems = () => false) {
+export function setupHeroStories(doc = document, usesSmithy = () => false, usesItems = () => false, usesLevels = () => false) {
 	const $ = (id) => doc.getElementById(id);
 	const dialog = $('hero-story');
 	const title = $('hero-story-title');
@@ -57,7 +58,7 @@ export function setupHeroStories(doc = document, usesSmithy = () => false, usesI
 			return p;
 		}));
 		const living = doc.body?.classList?.contains?.('live-mode');
-		facts.replaceChildren(...heroFacts(id, usesSmithy(), living, usesItems()).map((line) => {
+		facts.replaceChildren(...heroFacts(id, usesSmithy(), living, usesItems(), usesLevels()).map((line) => {
 			const li = doc.createElement('li');
 			li.textContent = line;
 			return li;

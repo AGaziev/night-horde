@@ -30,8 +30,11 @@ export function createSmithy() {
 }
 
 // Only the result belongs in public cards and archives. The choice lives on the server.
-export function smithyBuild({ stage, pair, technique, temper, mastery, gear, items }) {
-	return { stage, pair: [...pair], technique, temper, mastery, gear: [...gear], ...(items ? { items: [...items] } : {}) };
+export function smithyBuild({ stage, pair, technique, temper, mastery, gear, items, levels }) {
+	return {
+		stage, pair: [...pair], technique, temper, mastery, gear: [...gear],
+		...(items ? { items: [...items] } : {}), ...(levels ? { levels: true } : {}),
+	};
 }
 
 export function smithyOptions(build, stage) {

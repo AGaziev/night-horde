@@ -61,7 +61,9 @@ export function newVerb(hero) {
 
 const stat = (h, key, add = 1) => { h.verb.stats[key] = (h.verb.stats[key] ?? 0) + add; };
 const ring = (room, x, y, r, color) => room.fx.push(['buildring', Math.round(x), Math.round(y), Math.round(r), color]);
-const levelPower = (h, base, perLevel) => (base + perLevel * (h.level - 1)) * h.mods.dmgMul;
+// In level-choice games the level counts decisions only. Native verbs keep their initial power.
+const verbRanks = h => h.arsenal ? 0 : h.level - 1;
+const levelPower = (h, base, perLevel) => (base + perLevel * verbRanks(h)) * h.mods.dmgMul;
 // `off` switches the verb off (tests that isolate other mechanics).
 const alive = (h) => h.st === 0 && !h.offline && !h.verb?.off;
 
@@ -301,7 +303,7 @@ function stormTick(room, h) {
 function stormDash(room, h) {
 	const N = V.stormcaller, net = liveNet(room, h);
 	if (net.length < 2) return;
-	const dmg = (N.burst + N.burstPer * net.length + N.burstPerLevel * (h.level - 1)) * h.mods.dmgMul;
+	const dmg = (N.burst + N.burstPer * net.length + N.burstPerLevel * verbRanks(h)) * h.mods.dmgMul;
 	for (const e of net) {
 		room.fx.push(['zap', Math.round(h.x), Math.round(h.y), Math.round(e.x), Math.round(e.y)]);
 		e.netUntil = 0;
@@ -327,7 +329,7 @@ function toll(room, h, power) {
 	const B = V.herald, v = h.verb;
 	v.bell = 0;
 	ring(room, h.x, h.y, B.allyR, 4);
-	const heal = (B.heal + B.healPerLevel * (h.level - 1)) * power;
+	const heal = (B.heal + B.healPerLevel * verbRanks(h)) * power;
 	for (const o of room.heroes.values()) {
 		if (!alive(o) || dist2(o.x, o.y, h.x, h.y) > B.allyR ** 2) continue;
 		const before = o.hp;

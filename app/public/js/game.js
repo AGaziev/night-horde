@@ -9,6 +9,7 @@ import { LIVING_STATS } from '/shared/living-stats.js';
 import { HORDE_RULESET, HORDE_ARENA, HORDE_COMBAT, HORDE_BOSS_AT, HORDE_BOSS_TYPE, hordeDownText } from '/shared/horde-content.js';
 import { MARKS } from '/shared/marks.js';
 import { createSmithy, SMITHY_GEAR } from '/shared/smithy.js';
+import { gearOf, specs } from '/shared/arsenal.js';
 
 // Cards that «Изгнать» accepts: plain weapons, artifacts and overclock variants (the server checks the same).
 export const canBan = (c) => (c?.kind === 'living' && c.ban === true) || (c?.kind === 'weapon' && !!WEAPONS[c.id]) || c?.kind === 'passive' || c?.kind === 'ovr';
@@ -54,7 +55,8 @@ export const TR_STRIDE = 6;
 const TRAP_SNAP_LIFE = 0.3;
 
 // Player row indexes in snapshot `p`.
-export const P = { pid: 0, x: 1, y: 2, hp: 3, maxHp: 4, level: 5, xp: 6, xpNext: 7, st: 8, rev: 9, fx: 10, fy: 11, w: 12, ward: 13, heroShield: 14, verb: 15 }; // #232 verb: [a, b], see server/hero-verbs.js verbRow
+// verb: [a, b] (server/hero-verbs.js), arsenal: [stored, guard, flag state, flag x, flag y, optional lodged knives].
+export const P = { pid: 0, x: 1, y: 2, hp: 3, maxHp: 4, level: 5, xp: 6, xpNext: 7, st: 8, rev: 9, fx: 10, fy: 11, w: 12, ward: 13, heroShield: 14, verb: 15, arsenal: 16 };
 
 // Own charges drive weapon behavior; a temporary Bastion gift is display-only support.
 export const wardCharges = (row, snap, tm) => (row[P.ward] | 0) + (snap?.wardGift?.get(row[P.pid]) > tm ? 1 : 0);
@@ -249,6 +251,8 @@ export class Game {
 		this.offer = null;
 		this.smithy = null;
 		this.forgeItems = false;
+		this.forgeLevels = false;
+		this.arsenal = null;
 		this.smithyOpen = false;
 		this.shots.clear();
 		this.numbers.length = 0;
@@ -332,6 +336,7 @@ export class Game {
 			// The first private update follows start, including on reconnect.
 			this.smithy = createSmithy();
 			this.forgeItems = msg.forgeItems === true;
+			this.forgeLevels = this.forgeItems && msg.forgeLevels === true;
 			this.smithyOpen = this.frozen && msg.smithyOpen === true;
 		}
 		this.count = Array.isArray(msg.players) ? msg.players.length : 1;
@@ -390,6 +395,8 @@ export class Game {
 		this.menuPause = false;
 		this.smithy = null;
 		this.forgeItems = false;
+		this.forgeLevels = false;
+		this.arsenal = null;
 		this.smithyOpen = false;
 	}
 
@@ -456,8 +463,23 @@ export class Game {
 	passiveLevel(id) { return this.passives[id] || 0; }
 	// Accumulated artifact value: card rarity makes it differ from perLevel × level (server recalcMods does the same).
 	passiveVal(id) { return this.pvals[id] ?? PASSIVES[id].perLevel * this.passiveLevel(id); }
+	// Each private update carries a fresh item list. Movement prediction runs every frame.
+	arsenalBuild() {
+		const items = this.smithy?.items ?? EMPTY;
+		if (this.arsenal?.items !== items) {
+			const hero = this.meta(this.me).hero, ranks = gearOf(items);
+			this.arsenal = { items, ranks, stats: specs(hero, ranks) };
+		}
+		return this.arsenal;
+	}
+
+	dashCooldown() {
+		return this.forgeLevels ? this.arsenalBuild().stats.dash : DASH.cooldown;
+	}
+
 	speedMul() {
 		if (this.ruleset === 'living') return 1 + .07 * (this.living?.build?.speed ?? 0);
+		if (this.forgeLevels) return this.arsenalBuild().stats.speed / HEROES[this.meta(this.me).hero].speed;
 		if (this.smithy) {
 			const fast = this.forgeItems ? this.smithy.speedBonus : this.smithy.gear.includes('path');
 			return fast ? SMITHY_GEAR.path.speed : 1;
@@ -751,7 +773,7 @@ export class Game {
 		const staleDash = mobility && mobility[1] < (this.moveEpoch ?? 0);
 		if (mobility && !staleDash) {
 			this.dashReadyAt = mobility[2];
-			const cooldown = mobility[4] ?? DASH.cooldown; // #231: «Огненный рывок» shortens the cooldown
+			const cooldown = mobility[4] ?? this.dashCooldown(); // #231: «Огненный рывок» shortens the cooldown
 			const end = mobility[2] - cooldown + DASH.duration;
 			const completed = mobility[1] > this.dashConfirmedEpoch && (mobility[3] === 0 || mobility[3] === undefined && tm >= end);
 			if (mine && (completed || mobility[1] > (this.moveEpoch ?? 0) || this.dashTravel && mobility[1] === this.moveEpoch)) {
@@ -1083,7 +1105,7 @@ export class Game {
 		this.local.fx = msg.dx; this.local.fy = msg.dy;
 		this.dashTravel = elapsed < DASH.duration ? { x: msg.dx, y: msg.dy, left: DASH.duration - elapsed } : null;
 		this.dashReadyAt = msg.readyAt;
-		this.dashSyncAt = msg.readyAt - (Number.isFinite(msg.cooldown) ? msg.cooldown : DASH.cooldown) + DASH.duration;
+		this.dashSyncAt = msg.readyAt - (Number.isFinite(msg.cooldown) ? msg.cooldown : this.dashCooldown()) + DASH.duration;
 		this.clampLocal();
 	}
 
