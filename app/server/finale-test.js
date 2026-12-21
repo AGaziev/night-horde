@@ -78,7 +78,7 @@ function force(r, lord, beats) {
 	r.startCombo(lord, beats);
 }
 
-assert.equal(GAME_VERSION, 'v92');
+assert.equal(GAME_VERSION, 'v93');
 assert.equal(PROTO, 48); // #662 private smithy choices
 
 // --- 1. schedule ---

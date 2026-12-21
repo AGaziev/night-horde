@@ -52,7 +52,7 @@ function makeStore(backend, t0 = Date.UTC(2026, 10, 10, 12)) {
 	return { st, clock };
 }
 
-assert.equal(GAME_VERSION, 'v92');
+assert.equal(GAME_VERSION, 'v93');
 assert.equal(PROTO, 48); // #662 private smithy choices
 
 // --- ids: only plain numbers are portal users ---
