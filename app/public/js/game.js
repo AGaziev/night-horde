@@ -3,12 +3,15 @@ import { SHEETS } from '/shared/ogranka.js';
 // Client-side game state: own hero prediction, snapshot buffer with interpolation, effect events.
 import { HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, TICK_HZ, SNAPSHOT_HZ, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, RELICS, RELIC_IDS, RELIC_SMOKE, RELIC_HORN } from '/shared/content.js';
 import { mapSpeedAt } from '/shared/maps.js';
+import { ROUTES } from '/shared/living-routes.js';
+import { HUNTS } from '/shared/living-encounters.js';
+import { LIVING_STATS } from '/shared/living-stats.js';
 import { HORDE_RULESET, HORDE_ARENA, HORDE_COMBAT, HORDE_BOSS_AT, HORDE_BOSS_TYPE, hordeDownText } from '/shared/horde-content.js';
 import { MARKS } from '/shared/marks.js';
 import { createSmithy, SMITHY_GEAR } from '/shared/smithy.js';
 
 // Cards that «Изгнать» accepts: plain weapons, artifacts and overclock variants (the server checks the same).
-export const canBan = (c) => (c?.kind === 'weapon' && !!WEAPONS[c.id]) || c?.kind === 'passive' || c?.kind === 'ovr';
+export const canBan = (c) => (c?.kind === 'living' && c.ban === true) || (c?.kind === 'weapon' && !!WEAPONS[c.id]) || c?.kind === 'passive' || c?.kind === 'ovr';
 
 // Render clock. Snapshots arrive unevenly (tunnel bursts, server tick stalls), so the delay adapts:
 // render time = now - p90(arrival - tm) over the last CLOCK_WINDOW snapshots - p90(snapshot gap) - margin.
@@ -57,6 +60,7 @@ export const P = { pid: 0, x: 1, y: 2, hp: 3, maxHp: 4, level: 5, xp: 6, xpNext:
 export const wardCharges = (row, snap, tm) => (row[P.ward] | 0) + (snap?.wardGift?.get(row[P.pid]) > tm ? 1 : 0);
 
 const EMPTY = [];
+const LIVING_EVENTS = [...EVENTS, ...HUNTS];
 
 function atLord(snap, x, y) {
 	if (!snap?.fin) return false;
@@ -97,6 +101,7 @@ export class Game {
 		this.me = null;
 		this.running = false;
 		this.ruleset = 'pve';
+		this.liveAim = null;
 		this.roundId = null;
 		this.bossSchedule = null;
 		this.directorPid = null;
@@ -208,6 +213,8 @@ export class Game {
 	}
 
 	reset() {
+		this.liveAim = null;
+		this.sentAim = null;
 		this.lastHold = this.lastSave = this.rescueSuccess = null;
 		this.looks.clear();
 		this.authors.clear();
@@ -307,7 +314,9 @@ export class Game {
 		this.daily = msg.ruleset === HORDE_RULESET ? null : msg.daily ?? null;
 		this.map = msg.ruleset === HORDE_RULESET ? null : msg.map ?? null; // Issue #34: ground and pools of the run
 		this.players.clear();
-		this.ruleset = msg.ruleset === HORDE_RULESET ? HORDE_RULESET : 'pve';
+		this.ruleset = msg.ruleset === 'living' ? 'living' : msg.ruleset === HORDE_RULESET ? HORDE_RULESET : 'pve';
+		this.livingFx = [];
+		this.living = null;
 		this.roundId = this.ruleset === HORDE_RULESET && typeof msg.roundId === 'string' ? msg.roundId : null;
 		this.bossSchedule = this.ruleset === HORDE_RULESET ? {
 			type: msg.bossSchedule?.type || HORDE_BOSS_TYPE,
@@ -318,7 +327,7 @@ export class Game {
 		this.running = true;
 		this.frozen = this.ruleset !== HORDE_RULESET && msg.paused === true;
 		this.menuPause = this.frozen && msg.menu === true;
-		if (msg.smithy && !this.daily && this.ruleset !== HORDE_RULESET) {
+		if (msg.smithy && !this.daily && this.ruleset === 'pve') {
 			// The first private update follows start, including on reconnect.
 			this.smithy = createSmithy();
 			this.smithyOpen = this.frozen && msg.smithyOpen === true;
@@ -368,6 +377,7 @@ export class Game {
 		this.cancelDash();
 		this.clearHordeCombat();
 		this.running = false;
+		this.liveAim = null;
 		this.spectate = null;
 		this.spectateTargets = EMPTY;
 		this.beingRevived = false;
@@ -444,6 +454,7 @@ export class Game {
 	// Accumulated artifact value: card rarity makes it differ from perLevel × level (server recalcMods does the same).
 	passiveVal(id) { return this.pvals[id] ?? PASSIVES[id].perLevel * this.passiveLevel(id); }
 	speedMul() {
+		if (this.ruleset === 'living') return 1 + .07 * (this.living?.build?.speed ?? 0);
 		if (this.smithy) return this.smithy.gear.includes('path') ? SMITHY_GEAR.path.speed : 1;
 		const speed = 1 + this.passiveVal('swift') + (this.inBanner() ? EVOS.banner.levels[0].speedBuff : 0);
 		return this.ruleset === HORDE_RULESET ? speed * (1 - (this.hordeStatus(this.me)?.slow || 0)) : speed * (this.daily?.mods.speed ?? 1);
@@ -618,6 +629,7 @@ export class Game {
 		if (last && tm < last.tm - 1) {
 			// Server time went backwards: a new run.
 			this.snaps.length = 0;
+			this.livingFx.length = 0;
 			this.resetClock();
 			this.shots.clear();
 			this.hostile.clear();
@@ -642,6 +654,7 @@ export class Game {
 			trap: Array.isArray(msg.trap) ? msg.trap : null,
 			dawn: Array.isArray(msg.dawn) ? msg.dawn : null,
 			k: msg.k | 0,
+			route: this.ruleset==='living' && ROUTES[msg.route?.id] && Array.isArray(msg.route.points) ? msg.route : null,
 			op: msg.op && Array.isArray(msg.op.posts) ? msg.op : null,
 			cv: msg.cv && Number.isFinite(msg.cv.x) && Number.isFinite(msg.cv.y) ? msg.cv : null,
 			trophy: Array.isArray(msg.trophy) ? msg.trophy : EMPTY,
@@ -660,7 +673,7 @@ export class Game {
 			swarm: msg.swarm ?? null,
 			swarmResult: msg.swarmResult ?? null,
 			pk: Array.isArray(msg.pk) && PEAKS[msg.pk[0]] ? msg.pk : null,
-			ev: Array.isArray(msg.ev) && EVENTS[msg.ev[0]] ? msg.ev : null,
+			ev: Array.isArray(msg.ev) && this.eventDefs[msg.ev[0]] ? msg.ev : null,
 			mk: Array.isArray(msg.mk) ? msg.mk : EMPTY,
 			pol: Array.isArray(msg.pol) ? msg.pol : EMPTY, // #231 «Громовые вешки»: [id, pid, x, y, until]
 			pla: Array.isArray(msg.pla) ? msg.pla : EMPTY, // their arcs [ownerPid, a, b]: a/b > 0 a rod id, < 0 minus a hero pid
@@ -668,12 +681,22 @@ export class Game {
 		};
 		// Wave 4: a phase step of the event (the cursed chest opened) gets its own banner.
 		const pe = this.snaps.length ? this.snaps[this.snaps.length - 1].ev : null;
-		if (snap.ev && pe && pe[0] === snap.ev[0] && pe[2] !== snap.ev[2]) this.onEvent('evphase', EVENTS[snap.ev[0]], snap.ev[2]);
+		if (snap.ev && pe && pe[0] === snap.ev[0] && pe[2] !== snap.ev[2]) this.onEvent('evphase', this.eventDefs[snap.ev[0]], snap.ev[2]);
 		for (const row of snap.p) if (Array.isArray(row)) snap.pMap.set(row[P.pid], row);
 		this.setGuards(msg.gd);
 		snap.rs = rescueRow(msg.rs, snap.pMap);
 		for (const ev of snap.fx) if (Array.isArray(ev)) {
 			this.shotEvent(ev);
+			// The first segment can finish before the snapshot itself. Queue on
+			// receipt, then interpolate on the same display clock as the enemies.
+			if (ev[0] === 'living' && this.ruleset === 'living' && Number.isFinite(ev[10])) {
+				const start = ev[10] / 1000;
+				if (ev[2] === 'recall') {
+					for (const item of this.livingFx) {
+						if (item.ev[1] === ev[1] && item.ev[2] === 'orbit' && item.start < start) item.until = start;
+					}
+				} else this.livingFx.push({ ev, start });
+			}
 			if (ev[0] === 'dawn') this.dawnSeen = true;
 		}
 		// Keys replay the run-scoped fusion retirement ledger after a missed cancel delta.
@@ -862,11 +885,13 @@ export class Game {
 		return s && s.pk ? { def: PEAKS[s.pk[0]], left: +s.pk[1] || 0, dur: +s.pk[2] || PEAKS[s.pk[0]].dur || 1 } : null;
 	}
 
+	get eventDefs() { return this.ruleset === 'living' ? LIVING_EVENTS : EVENTS; }
+
 	// Active Wave 4 event at the render clock: {def, left, phase, x, y, r, a, b} or null (snapshot `ev`).
 	event() {
 		const s = this.view.b || this.latest();
 		const v = s && s.ev;
-		return v ? { def: EVENTS[v[0]], left: +v[1] || 0, phase: v[2] | 0, x: +v[3], y: +v[4], r: +v[5] || 0, a: +v[6] || 0, b: +v[7] || 0 } : null;
+		return v ? { def: this.eventDefs[v[0]], left: +v[1] || 0, phase: v[2] | 0, x: +v[3], y: +v[4], r: +v[5] || 0, a: +v[6] || 0, b: +v[7] || 0 } : null;
 	}
 
 	// v21 finale at this moment: {phase, left, cx, cy, r, r1} or null. The ring is run forward from the newest snapshot
@@ -1022,7 +1047,7 @@ export class Game {
 		if (this.myTrap()) return false; // #208: no dash out of «Капкан»
 		// #398: an open offer does not block the dash — in solo it pauses the run (frozen), in a group the run goes on.
 		if (!this.running || !this.mobilityRun || this.frozen || !this.isAlive() || this.dashWaiting || this.dashTravel || this.dashRemaining() > 0) return false;
-		const v = input.vector(), len = Math.hypot(v.x, v.y);
+		const v = input.vector(this.ruleset === 'living'), len = Math.hypot(v.x, v.y);
 		const x = len ? v.x / len : this.local.fx, y = len ? v.y / len : this.local.fy;
 		this.dashWaiting = performance.now() + 1500;
 		this.pendingDash = ++this.dashRequest;
@@ -1064,6 +1089,7 @@ export class Game {
 	}
 
 	update(dt, input) {
+		this.liveAim = null;
 		const now = performance.now() / 1000;
 		if (this.dashWaiting && now * 1000 >= this.dashWaiting) this.cancelDash();
 		// Freeze frame on the Lord's last hit: the field stands still, then the dawn burn starts.
@@ -1098,15 +1124,16 @@ export class Game {
 			const row = this.myRow();
 			const alive = !row || row[P.st] !== 1;
 			const caught = alive && this.myTrap();
+			const living = this.ruleset === 'living';
+			if (living && alive && !unacknowledged) this.liveAim = input.aim();
+			const v = alive && input.vector(living);
 			if (caught) {
 				// «Капкан»: the hero stands where the teeth shut; the left/right of the keys or the stick tugs at the chain.
 				this.local.x = caught.x;
 				this.local.y = caught.y;
 				this.dashTravel = null;
-				const v = input.vector();
 				if (Math.abs(v.x) > 0.55) this.tug(Math.sign(v.x));
 			} else if (alive) {
-				const v = input.vector();
 				if (this.dashTravel) {
 					const d = this.dashTravel, t = Math.min(dt, d.left);
 					const fin = this.finale();
@@ -1116,7 +1143,8 @@ export class Game {
 					d.left -= t;
 					if (d.left < 1e-8) this.dashTravel = null;
 				} else if (!unacknowledged && !this.dashWaiting && this.dashConfirmedEpoch === this.moveEpoch && (v.x || v.y)) {
-					const hero = HEROES[this.meta(this.me).hero] || HEROES.knight;
+					const heroes = living ? LIVING_STATS : HEROES;
+					const hero = heroes[this.meta(this.me).hero] || heroes.knight;
 					const sp = hero.speed * this.moveMulAt(this.local.x, this.local.y);
 					this.local.x += v.x * sp * dt;
 					this.local.y += v.y * sp * dt;
@@ -1130,24 +1158,44 @@ export class Game {
 				this.local.x = Math.max(-100000, Math.min(100000, this.local.x));
 				this.local.y = Math.max(-100000, Math.min(100000, this.local.y));
 				this.clampLocal();
-				this.posTimer -= dt;
-				if (this.posTimer <= 0 && this.me !== null && !this.dashWaiting && !this.dashTravel && this.dashConfirmedEpoch === this.moveEpoch) {
-					this.posTimer += 1 / POS_HZ;
-					if (this.posTimer < 0) this.posTimer = 0;
-					const seq = ++this.posSeq;
-					this.pendingPositions.set(seq, { x: this.local.x, y: this.local.y, epoch: this.moveEpoch ?? 0, at: now });
-					if (this.pendingPositions.size > MAX_PENDING_POSITIONS) this.pendingPositions.delete(this.pendingPositions.keys().next().value);
-					this.net.send({
-						t: 'pos', seq, epoch: this.moveEpoch ?? 0,
-						x: Math.round(this.local.x * 10) / 10,
-						y: Math.round(this.local.y * 10) / 10,
-						fx: Math.round(this.local.fx * 1000) / 1000,
-						fy: Math.round(this.local.fy * 1000) / 1000,
-					});
-				}
 			} else if (row) {
 				this.local.x = +row[P.x];
 				this.local.y = +row[P.y];
+			}
+			// A caught living hero can still change aim or stop firing from the locked position.
+			if (alive && (!caught || living)) {
+				this.posTimer -= dt;
+				// Send turns and releases on this frame. Restart the regular interval after an early packet.
+				if (living && (this.liveAim?.x !== this.sentAim?.x || this.liveAim?.y !== this.sentAim?.y)) {
+					this.posTimer = Math.min(0, this.posTimer);
+				}
+				const inDash = this.dashWaiting || this.dashTravel || this.dashConfirmedEpoch !== this.moveEpoch;
+				if (this.posTimer <= 0 && this.me !== null && (living || !inDash)) {
+					if (living) this.sentAim = this.liveAim;
+					this.posTimer += 1 / POS_HZ;
+					if (this.posTimer < 0) this.posTimer = 0;
+					if (inDash) {
+						// No movement prediction until the server confirms the end of the dash.
+						this.net.send({ t:'pos', epoch:this.moveEpoch ?? 0, dashRequest:this.pendingDash,
+							ax:Math.sign(this.liveAim?.x ?? 0), ay:Math.sign(this.liveAim?.y ?? 0) });
+					} else {
+						const seq = ++this.posSeq;
+						this.pendingPositions.set(seq, { x: this.local.x, y: this.local.y, epoch: this.moveEpoch ?? 0, at: now });
+						if (this.pendingPositions.size > MAX_PENDING_POSITIONS) this.pendingPositions.delete(this.pendingPositions.keys().next().value);
+						const pos = {
+							t: 'pos', seq, epoch: this.moveEpoch ?? 0,
+							x: Math.round(this.local.x * 10) / 10,
+							y: Math.round(this.local.y * 10) / 10,
+							fx: Math.round(this.local.fx * 1000) / 1000,
+							fy: Math.round(this.local.fy * 1000) / 1000,
+						};
+						if (living) {
+							pos.ax = Math.sign(this.liveAim?.x ?? 0);
+							pos.ay = Math.sign(this.liveAim?.y ?? 0);
+						}
+						this.net.send(pos);
+					}
+				}
 			}
 		}
 
@@ -1608,6 +1656,13 @@ export class Game {
 				break;
 			case 'finph':
 			case 'lorddie':
+				if (ev[0] === 'finph' && ev[6] && this.ruleset === 'living') {
+					// These four shape lists belong to the interrupted beat.
+					// Ground hazards and shots from older beats remain live.
+					const shapes = [this.blines, this.warns, this.lordBands, this.lordCones];
+					for (const list of shapes) list.length = 0;
+					compact(this.teleWait, ([list]) => !shapes.includes(list));
+				}
 				this.clearLordPoses();
 				break;
 		}
@@ -1660,9 +1715,22 @@ export class Game {
 		this.sound?.fx(ev, this);
 		this.lordPoseEvent(ev, snap);
 		switch (ev[0]) {
+			case 'living':
+				if (this.ruleset === 'living' && !Number.isFinite(ev[10])) this.livingFx.push({ ev, start: this.fxTm ?? snap.tm });
+				break;
 			case 'hit': {
 				const crit = ev[4] === 1, fire = ev[4] === 2; // 2: fire over time (burn, «Уголёк» heat), drawn orange
 				const shown = this.visual.numbers === 'all' || (this.visual.numbers === 'crits' && crit);
+				// Living damage is already totalled on the server. Keep one
+				// readable sample per patch of screen, including critical hits.
+				if (this.ruleset === 'living' && shown) {
+					const nearby = this.numbers.findIndex(n => n.t < .52 && Math.abs(n.x-ev[1]) < 58 && Math.abs(n.y+10-ev[2]) < 32);
+					if (nearby !== -1) {
+						const old = this.numbers[nearby];
+						if (old.v >= ev[3] && (old.crit || !crit)) break;
+						this.numbers.splice(nearby,1);
+					} else if (this.numbers.length >= 12) break;
+				}
 				// Fire ticks yield first when the screen is full of numbers, so weapon hits stay readable.
 				if (shown && (this.numbers.length < (fire ? MAX_NUMBERS * 0.75 : MAX_NUMBERS) || crit)) {
 					this.numbers.push({ x: +ev[1] + (Math.random() - 0.5) * 10, y: +ev[2] - 10, v: Math.round(+ev[3] || 0), t: 0, crit, fire, mine: crit && ev[5] === this.me });
@@ -1971,14 +2039,18 @@ export class Game {
 			case 'peakw':
 				if (PEAKS[ev[1]]) this.onEvent('peakw', PEAKS[ev[1]]);
 				break;
+			case 'routeStart':
+			case 'routeEnd':
+				if (this.ruleset==='living' && ROUTES[ev[1]]) this.onEvent(ev[0],ROUTES[ev[1]],ev[2]);
+				break;
 			case 'evt':
-				if (EVENTS[ev[1]]) {
+				if (this.eventDefs[ev[1]]) {
 					this.shake = Math.max(this.shake, 4);
-					this.onEvent('evt', EVENTS[ev[1]], ev[2] | 0);
+					this.onEvent('evt', this.eventDefs[ev[1]], ev[2] | 0);
 				}
 				break;
 			case 'evte':
-				if (EVENTS[ev[1]]) this.onEvent('evte', EVENTS[ev[1]], ev[2] | 0);
+				if (this.eventDefs[ev[1]]) this.onEvent('evte', this.eventDefs[ev[1]], ev[2] | 0);
 				break;
 			case 'altar':
 				this.onEvent('altar', ev[1], ev[2] | 0);

@@ -8,6 +8,7 @@ import { setTimeout } from 'node:timers/promises';
 import { test } from 'node:test';
 import WebSocket from 'ws';
 import { Hub } from './game.js';
+import { LIVING_PROTOCOL } from '../public/js/snapshot-codec.js';
 import * as codec from './snapshot-codec.js';
 
 const { PROTO, clientProto } = codec;
@@ -79,9 +80,9 @@ Server.prototype.listen = function (...args) {
 		await setTimeout(50);
 	}
 	assert.ok(healthy, output);
-	async function connect(sid = null, version = PROTO, onOpen = null) {
+	async function connect(sid = null, version = PROTO, onOpen = null, living = '') {
 		if (!sid) sid = (await (await fetch(origin + '/api/session')).json()).sid;
-		const socket = new WebSocket(`ws://127.0.0.1:${port}/ws?sid=${encodeURIComponent(sid)}&v=${version}`);
+		const socket = new WebSocket(`ws://127.0.0.1:${port}/ws?sid=${encodeURIComponent(sid)}&v=${version}&living=${living}`);
 		const frames = [], client = { sid, socket, frames, send: (msg) => socket.send(JSON.stringify(msg)) };
 		clients.push(client);
 		if (onOpen) socket.on('open', () => onOpen(client));
@@ -106,6 +107,22 @@ Server.prototype.listen = function (...args) {
 	}
 	return { connect, action, origin, output: () => output };
 }
+
+test('older Living tabs cannot enter a full night or replace a current tab', { timeout: 15_000 }, async (t) => {
+	const { connect, action, origin } = await transportServer(t);
+	const current = await connect(null, PROTO, null, LIVING_PROTOCOL);
+	const lobby = await action(current, { t:'create', ruleset:'living' });
+	assert.equal(lobby.ruleset, 'living');
+	for (const version of ['1','2','3','4']) {
+		const old = await connect(null, PROTO, null, version);
+		assert.equal((await action(old, { t:'create', ruleset:'living' })).t, 'err');
+		assert.equal((await action(old, { t:'join', code:lobby.code })).t, 'err');
+		assert.equal((await action(old, { t:'create' })).ruleset, 'pve');
+		const reply = await fetch(origin+'/api/events?sid='+current.sid+'&v='+PROTO+'&living='+version, {signal:AbortSignal.timeout(3000)});
+		assert.match(await reply.text(), /обновите страницу/i);
+	}
+	assert.equal((await action(current, { t:'start' })).ruleset, 'living');
+});
 
 test('real WS refuses old or future Horde entry and keeps plain PvE playable', { timeout: 15_000 }, async (t) => {
 	const { connect, action, output } = await transportServer(t);

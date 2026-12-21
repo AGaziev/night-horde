@@ -1,8 +1,9 @@
 import { dailyLabel } from '/shared/daily.js';
+import { LIVING_STATS } from '/shared/living-stats.js';
 import { BannerQueue, midnightBanner } from '/shared/banner-queue.js';
 import { runClock, runEarly } from '/shared/run-clock.js';
 // DOM screens, HUD, level-up panel, toasts.
-import { ENEMIES, ENEMY_TYPES, HEROES, HERO_VERBS, WEAPONS, PASSIVES, MAX_PLAYERS, MAX_WEAPONS, MAX_PASSIVES, DUOS, DUO_BY_PAIR, duoKey, weaponDef, ROMAN, EVOS, EVO_BY_WEAPON, RARITIES, MODES, MODE_IDS, modeOf, modeLabel, UNLOCKS, unlockProgress, unlockText, ALTAR_DEALS, OVERCLOCKS, EMBERS, forgeRecipe, ROLES, AFFINITY, AFFINITY_IDS, affinityOf, RELICS, MAX_RELICS, partDef, FINALE } from '/shared/content.js';
+import { ENEMIES, ENEMY_TYPES, HEROES, HERO_VERBS, WEAPONS, PASSIVES, MAX_PLAYERS, LIVING_MAX_PLAYERS, MAX_WEAPONS, MAX_PASSIVES, DUOS, DUO_BY_PAIR, duoKey, weaponDef, ROMAN, EVOS, EVO_BY_WEAPON, RARITIES, MODES, MODE_IDS, modeOf, modeLabel, livingModeLabel, UNLOCKS, unlockProgress, unlockText, ALTAR_DEALS, OVERCLOCKS, EMBERS, forgeRecipe, ROLES, AFFINITY, AFFINITY_IDS, affinityOf, RELICS, MAX_RELICS, partDef, FINALE } from '/shared/content.js';
 import { MAPS, MAP_IDS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
 import { ICON_ATLAS_FILE, ICON_ORDER, iconCell, iconCellStyle } from '/shared/icon-atlas.js';
 import { HORDE_RULESET, HORDE_MAX_HEROES, HORDE_BOSS_AT, HORDE_BOSS_TYPE, HORDE_SECONDS } from '/shared/horde-content.js';
@@ -96,6 +97,7 @@ export const DAILY_REWARD_RULE = 'В испытании повторы без о
 // #143: one line with the room conditions, the same for the host (panel summary) and the guests.
 export const RULESET_NAMES = Object.freeze({ pve: 'Вместе против ночи', [HORDE_RULESET]: 'Орда против героев' });
 export function lobbyConditions(lobby) {
+	if (lobby.ruleset === 'living') return withAccess(livingModeLabel(lobby), lobby);
 	if (lobby.ruleset === HORDE_RULESET) return withAccess(`${RULESET_NAMES[HORDE_RULESET]} · ${Math.round(HORDE_SECONDS / 60)} мин`, lobby);
 	const daily = lobby.dailySelected === true;
 	const parts = [RULESET_NAMES.pve, modeLabel(modeOf(lobby.mode).id), mapOf(daily ? DEFAULT_MAP : lobby.map).name];
@@ -451,9 +453,9 @@ export class UI {
 				li.appendChild(el('span', 'tag', `Герои ${r.heroCount ?? 0}/${HORDE_MAX_HEROES}`));
 				li.appendChild(el('span', 'tag', r.directorPresent ? 'Орда занята' : 'Орда свободна'));
 			} else {
-				li.appendChild(el('span', 'tag tag-mode', modeOf(r.mode).short));
+				li.appendChild(el('span', 'tag tag-mode', r.ruleset === 'living' ? livingModeLabel(r) : modeOf(r.mode).short));
 				if (MAPS[r.map] && r.map !== DEFAULT_MAP) li.appendChild(el('span', 'tag tag-mode', mapOf(r.map).short));
-				li.appendChild(el('span', 'tag', `${r.players ?? '?'}/${MAX_PLAYERS}`));
+				li.appendChild(el('span', 'tag', `${r.players ?? '?'}/${r.ruleset === 'living' ? LIVING_MAX_PLAYERS : MAX_PLAYERS}`));
 			}
 			const closed = r.open === false;
 			if (closed) li.appendChild(el('span', 'tag', ROOM_CLOSED));
@@ -499,7 +501,7 @@ export class UI {
 				wLine.appendChild(el('span', '', ` ${w.name}`));
 			}
 			card.appendChild(wLine);
-			card.appendChild(el('div', 'hero-stats', `❤ ${h.hp} · ➜ ${h.speed}`));
+			const stats = card.appendChild(el('div', 'hero-stats', `❤ ${h.hp} · ➜ ${h.speed}`));
 			// #232: the hero's verb in one line and the three own weapons (their cards weigh ×2 and carry the hero's badge).
 			const verb = HERO_VERBS[id];
 			let ability, kin;
@@ -537,7 +539,7 @@ export class UI {
 			const slot = el('div', 'hero-slot');
 			slot.append(card, story);
 			grid.appendChild(slot);
-			this.heroCards.set(id, { card, cv, img, lock, cond, taken, holder, loan, ability, kin });
+			this.heroCards.set(id, { card, cv, img, lock, cond, taken, holder, loan, stats, ability, kin });
 		}
 		this.selectHero(selected, '#90a4ae');
 	}
@@ -625,7 +627,8 @@ export class UI {
 		const ownFree = [...open].filter((id) => !this.takenBy.has(id));
 		this.loanOpen = !ownFree.length;
 		let canSwitch = false;
-		for (const [id, { card, taken, holder, loan, lock }] of this.heroCards ?? []) {
+		const living = this.lastLobby?.[0].ruleset === 'living';
+		for (const [id, { card, taken, holder, loan, lock, stats }] of this.heroCards ?? []) {
 			const p = this.takenBy.get(id);
 			const own = mine?.hero === id;
 			const loanable = !p && !open.has(id) && (this.loanOpen || (own && !!mine.loan));
@@ -645,8 +648,12 @@ export class UI {
 			const name = HEROES[id].name;
 			const status = p ? 'Занят: ' + p.name : own ? 'Вы' : '';
 			const rule = loanable ? 'На одну ночь' : locked && UNLOCKS[id] ? 'Закрыт: ' + unlockText(id, this.lastLobby?.[0].smithy).toLowerCase() : '';
-			card.title = [name, status, rule].filter(Boolean).join(' · ');
-			if (p || loanable) card.setAttribute('aria-label', card.title);
+			const { hp, speed } = living ? LIVING_STATS[id] : HEROES[id];
+			const statLine = living ? `❤${hp}  ➜${speed}` : `❤ ${hp} · ➜ ${speed}`;
+			if (stats.textContent !== statLine) stats.textContent = statLine;
+			const details = living ? `Здоровье ${hp} · Скорость ${speed}` : '';
+			card.title = [name, status, rule, details].filter(Boolean).join(' · ');
+			if (p || loanable || living) card.setAttribute('aria-label', card.title);
 			else card.removeAttribute('aria-label');
 		}
 		const heading = $('lobby-hero-title');
@@ -811,7 +818,7 @@ export class UI {
 		const heroes = players.filter((p) => p.role !== 'director');
 		const director = players.find((p) => p.role === 'director');
 		const mine = players.find((p) => p.pid === me);
-		$('lobby-count').textContent = horde ? `${heroes.length}/${HORDE_MAX_HEROES} героев · ${director ? 1 : 0}/1 за орду` : `${players.length}/${MAX_PLAYERS}`;
+		$('lobby-count').textContent = horde ? `${heroes.length}/${HORDE_MAX_HEROES} героев · ${director ? 1 : 0}/1 за орду` : `${players.length}/${lobby.ruleset === 'living' ? LIVING_MAX_PLAYERS : MAX_PLAYERS}`;
 		const list = $('lobby-players');
 		list.textContent = '';
 		let myReady = false;
@@ -1058,11 +1065,12 @@ export class UI {
 			return false;
 		}
 		const choices = offer.choices;
+		const living = choices[0]?.kind === 'living';
 		// The Altar swap list levels are part of the key: a reforge under an open swap must redraw the list.
 		const key = choices.map((c) => `${c.kind}:${c.id}:${c.level}:${c.rar ?? ''}:${c.donor ?? ''}:${c.draft ?? ''}:${c.native ?? ''}`
 			+ (Array.isArray(c.replace) ? `:${c.replace.map((r) => `${r.id}:${r.level}`).join(',')}` : '')
 			+ (Array.isArray(c.swap) ? `:swap:${c.swap.map((x) => x.id).join(',')}` : '')).join('|') // #151 wave 2: the belt changed
-			+ JSON.stringify(offer.slots) + JSON.stringify(offer.relicSlots);
+			+ JSON.stringify(offer.slots) + JSON.stringify(offer.relicSlots) + (living ? offer.offerEpoch : '');
 		const sl = Array.isArray(offer.slots) ? offer.slots : null;
 		const pending = offer.pending | 0;
 		$('levelup-pending').textContent = pending > 0 ? `(+${pending} в очереди)` : '';
@@ -1076,6 +1084,7 @@ export class UI {
 		const relicLine = rUsed > 0 || choices.some((c) => c.kind === 'relic') ? ` · Предметы ${rUsed}/${rMax}` : '';
 		$('levelup-slots').textContent = `Оружие ${wUsed}/${wMax} · Артефакты ${pUsed}/${pMax}${relicLine}`;
 		// v20 «Изгнать»: charges on every card button, also when the same cards are sent again (a feather was picked up).
+		if (living) $('levelup-slots').textContent = this.liveUI?.subtitle() ?? 'Одно оружие · выберите находку';
 		const bans = offer.bans | 0;
 		this.bans = bans;
 		for (const b of document.querySelectorAll('#levelup-cards .card-ban')) this.banLabel(b, false);
@@ -1139,7 +1148,14 @@ export class UI {
 			}
 			box.appendChild(wrap);
 		};
+		if (living) $('levelup-title-text').textContent = this.liveUI.source(offer.source);
 		choices.forEach((c, i) => {
+			if (living) {
+				const card = this.liveUI.card(c,i);
+				card.addEventListener('click', () => this.onPick?.(i));
+				add(card,c,i);
+				return;
+			}
 			if (c.kind === 'swap') {
 				const card = el('div', 'card card-evo');
 				// #247: the artifact offered at the Altar shows its pixel icon like the pick card and the HUD slot.
@@ -1653,9 +1669,10 @@ export class UI {
 		title.className = 'over-title ' + (grade === 2 ? 'gold' : msg.win ? 'win' : 'lose');
 		const len = msg.len || modeOf(msg.mode).seconds;
 		const left = fin && fin.hpLeft > 0 ? Math.max(1, Math.round(fin.hpLeft * 100)) : 0;
-		let sub = `${modeOf(msg.mode).name} · ${msg.win ? 'Вы продержались' : 'Продержались'} ${runClock(msg.time, len)} из ${runClock(len)}`;
-		if (grade === 2 && fin) sub = `${modeOf(msg.mode).name} · ${dawnEarly(msg.time, len)} · бой ${Math.round(fin.sec)} с${fin.lastHit ? ` · последний удар: ${fin.lastHit}` : ''}`;
-		else if (grade === 1 && fin) sub = `${modeOf(msg.mode).name} · Владыка ушёл в тень — у него оставалось ${left}% здоровья`;
+		const modeName = msg.ruleset === 'living' ? livingModeLabel(msg) : modeOf(msg.mode).name;
+		let sub = `${modeName} · ${msg.win ? 'Вы продержались' : 'Продержались'} ${runClock(msg.time, len)} из ${runClock(len)}`;
+		if (grade === 2 && fin) sub = `${modeName} · ${dawnEarly(msg.time, len)} · бой ${Math.round(fin.sec)} с${fin.lastHit ? ` · последний удар: ${fin.lastHit}` : ''}`;
+		else if (grade === 1 && fin) sub = `${modeName} · Владыка ушёл в тень — у него оставалось ${left}% здоровья`;
 		else if (fin) sub += ` · Владыке оставалось ${left}%`;
 		if (horde) {
 			title.textContent = ownWin ? (director ? 'Орда победила — вы выиграли' : 'Герои победили — вы выиграли') : (director ? 'Герои победили' : 'Орда победила');
@@ -1740,6 +1757,7 @@ export class UI {
 		else if (prop === 'width') n.style.width = value;
 		else if (prop === 'hidden') n.hidden = value;
 		else if (prop === 'class') n.className = value;
+		else if (prop === 'title') n.title = value;
 	}
 
 	// #400: bind the private report to the snapshot, even if several arrive between frames.
@@ -1837,9 +1855,13 @@ export class UI {
 		if (!cv) this.resetCaravan();
 		else {
 			this.set('hud-caravan', 'hidden', false);
+			this.set('hud-caravan-reward', 'text', game.ruleset === 'living'
+				? 'Каждый герой получит легендарную карту из груза и 25% опыта до следующего уровня. Живые герои восстановят 20% максимального здоровья.'
+				: game.smithy ? 'Оружие всего отряда станет сильнее. Каждый получит 25% опыта до уровня, а живые герои восстановят 20% здоровья.'
+				: 'Награда каждому — легендарная перековка случайного своего предмета (оружию +2 уровня и переброс, артефакту легендарная прибавка) и 25% порога следующего уровня. Если все подходящие предметы максимальны — один переброс. Живым дополнительно лечение на 20% максимального здоровья, павшие не воскреснут. Можно пройти мимо.');
 			if (!this.caravanObserver && typeof ResizeObserver === 'function') this.watchCaravan();
 		}
-		if (cv) this.set('hud-caravan-status', 'text', `◆ Караван · ${cv.status === 'open' ? 'заберите груз' : `охрана ${cv.killed}/${cv.total}`} · ${Math.max(0, Math.ceil(cv.expires - snap.tm))} с · ${game.smithy ? 'усиление оружия' : 'перековка каждому'} · необязательно`);
+		if (cv) this.set('hud-caravan-status', 'text', `◆ Караван · ${cv.status === 'open' ? 'заберите груз' : `охрана ${cv.killed}/${cv.total}`} · ${Math.max(0, Math.ceil(cv.expires - snap.tm))} с · ${game.ruleset === 'living' ? 'легендарная карта' : game.smithy ? 'усиление оружия' : 'перековка каждому'} · необязательно`);
 		const result = snap.swarmResult && snap.tm >= snap.swarmResult.end && snap.tm < snap.swarmResult.end + 6 ? snap.swarmResult : null;
 		this.set('hud-swarm', 'hidden', !snap.swarm && !result);
 		if (snap.swarm) this.set('hud-swarm', 'text', `Рой: ${snap.swarm.killed}/${snap.swarm.spawned} · 70% к концу натиска`);
@@ -1847,6 +1869,10 @@ export class UI {
 		const op = snap.op;
 		this.set('hud-outposts', 'hidden', !op);
 		if (op) {
+			this.set('hud-outposts', 'title', game.ruleset === 'living'
+				? 'За зачистку всех аванпостов каждый герой получит Знамя победителя и выбранный трофей. Каждый сундук даёт команде опыт и лечение.'
+				: game.smithy ? 'Зачистите все аванпосты, чтобы усилить оружие отряда и получить Знамя победителя. В сундуках опыт и лечение.'
+				: 'Зачистите все аванпосты: Знамя победителя и легендарная перековка каждому. Каждый сундук даёт команде опыт и лечение.');
 			const killed = op.posts.reduce((sum, post) => sum + post[3], 0);
 			this.set('hud-outposts', 'text', op.status === 'closed' ? '⚑ Аванпосты закрыты · награда упущена'
 				: op.status === 'won' ? `⚑ Аванпосты: ${op.cleared}/${op.total} · победа`

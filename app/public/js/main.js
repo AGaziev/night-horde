@@ -1,7 +1,9 @@
 import { dailyLabel } from '/shared/daily.js';
 import { BANNER, peakWarnBanner } from '/shared/banner-queue.js';
 import { rememberDaily } from './daily-records.js';
-import { HEROES, HERO_VERBS, ITEMS, ELITE_AFFIXES, DUOS, EVOS, PEAK_WARN, ALTAR_DEALS, MODES, DEFAULT_MODE, modeOf, START_HEROES, mergeAchStats, unlockedHeroes, unlockProgress, OVERCLOCKS, WEAPONS, AFFINITY, RELICS, RELIC_HORN, FINALE } from '/shared/content.js';
+import { routeMessage } from '/shared/living-routes.js';
+import { setupLiving } from './living-ui.js';
+import { HEROES, HERO_VERBS, ITEMS, ELITE_AFFIXES, DUOS, EVOS, PEAK_WARN, ALTAR_DEALS, MODES, DEFAULT_MODE, modeOf, livingModeLabel, START_HEROES, mergeAchStats, unlockedHeroes, unlockProgress, OVERCLOCKS, WEAPONS, AFFINITY, RELICS, RELIC_HORN, FINALE } from '/shared/content.js';
 import { MAPS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
 import { Net } from './net.js';
 import { Input, isVisualRadio, secondFingerTaps } from './input.js';
@@ -154,6 +156,10 @@ const state = {
 	migSent: false,
 };
 
+const live = setupLiving({ net, game, ui, sound, state, unlocked, ach });
+ui.liveUI = live;
+net.on('living', live.accept);
+
 // #139 «Лавка Свечника»: the wallet (server for a portal user, this browser for a guest), the shop and the worn items.
 const shop = setupShop({ net, store, sound, toast: (text, kind) => ui.toast(text, kind), getName: () => state.name, inRun: () => ui.screen === 'game' || ui.screen === 'late', inCircle: () => circle?.inCircle() ?? false });
 // #432 «Круг у костра»: the board and the circle of bundles in the lobby.
@@ -272,6 +278,7 @@ function stopGame() {
 }
 
 function goMenu() {
+	live.reset();
 	syncCampPages(true);
 	camp.reset();
 	lobbyInvites.update(null);
@@ -412,7 +419,7 @@ net.on('prog', (msg) => {
 	ach.stats = mergeAchStats({}, msg.ach);
 	store.set('nh.ach', JSON.stringify(ach.stats));
 	rememberDuos(msg.duos);
-	ui.setUnlocks(unlocked(), ach.stats);
+	ui.setUnlocks(state.lobby?.ruleset === 'living' ? new Set(Object.keys(HEROES)) : unlocked(), ach.stats);
 	ui.setLords(ach.stats.lords);
 
 	// #138: the same hand-over for the hat.
@@ -457,17 +464,18 @@ net.on('lobby', (msg) => {
 		$('combination-matrix').close();
 	}
 	state.lobby = msg;
+	live.lobby(msg);
 	shop.setSmithy(msg.smithy);
 	state.host = msg.host;
 	chat.join(msg.code);
 	chatBubbles.setRoom(msg.code);
 	ui.showPause(false);
-	if (MODES[msg.mode] && msg.host === state.me) {
+	if (msg.ruleset !== 'living' && MODES[msg.mode] && msg.host === state.me) {
 		state.mode = msg.mode;
 		store.set('nh.mode', msg.mode);
 	}
 	// The Daily shows its fixed field: the host's own map choice is remembered only outside it.
-	if (MAPS[msg.map] && msg.host === state.me && !msg.dailySelected) {
+	if (msg.ruleset !== 'living' && MAPS[msg.map] && msg.host === state.me && !msg.dailySelected) {
 		state.map = msg.map;
 		store.set('nh.map', msg.map);
 	}
@@ -483,7 +491,7 @@ net.on('lobby', (msg) => {
 	ui.smithy.lobby(!!msg.smithy, mine?.hero);
 	if (mine && HEROES[mine.hero]) {
 		state.hero = mine.hero;
-		if (!mine.loan) store.set('nh.hero', mine.hero); // #391: a hero for one night is not remembered as the own pick
+		if (msg.ruleset !== 'living' && !mine.loan) store.set('nh.hero', mine.hero); // #391: a hero for one night is not remembered as the own pick
 	}
 	if (mine && 'hat' in mine) setHat(sanitizeHat(mine.hat));
 	drawHats();
@@ -502,6 +510,7 @@ net.on('start', (msg) => {
 	if (ui.screen !== 'game') chat.close(); // the run starts with the field free; history stays
 	game.forgePause = null;
 	game.begin(msg);
+	live.begin(msg);
 	ui.clearLordHint();
 	ui.clearMidnight();
 	ui.clearHordeDown();
@@ -511,6 +520,7 @@ net.on('start', (msg) => {
 	const len = +msg.len || (horde ? HORDE_SECONDS : modeOf(msg.mode).seconds);
 	const mapName = !horde && MAPS[msg.map] && msg.map !== DEFAULT_MAP ? ` · ${mapOf(msg.map).short}` : '';
 	ui.modeText = `${horde ? `Орда · ${game.isDirector() ? 'вы за орду' : 'вы герой'}` : modeOf(msg.mode).name}${mapName} · до ${fmtTime(len)}`;
+	if (msg.ruleset === 'living') ui.modeText = livingModeLabel(msg) + mapName;
 	$('hud-daily').hidden = !msg.daily;
 	$('hud-daily').textContent = msg.daily ? dailyLabel(msg.daily) : '';
 	$('hud-daily').title = msg.daily?.description ?? '';
@@ -519,11 +529,6 @@ net.on('start', (msg) => {
 	ui.smithy.start();
 	input.onSmithy = game.smithy ? action => !chat.isOpen() && $('snd-panel').hidden && ui.smithy.act(action) : null;
 	$('hud-weapons').hidden = $('hud-passives').hidden = !!game.smithy;
-	$('caravan-classic').hidden = !!game.smithy;
-	$('caravan-smithy').hidden = !game.smithy;
-	$('hud-outposts').title = game.smithy
-		? 'Зачистите все аванпосты, чтобы усилить оружие отряда и получить Знамя победителя. В сундуках опыт и лечение.'
-		: 'Зачистите все аванпосты: Знамя победителя и легендарная перековка каждому. Каждый сундук даёт команде опыт и лечение.';
 	ui.hud.classList.toggle('horde', horde);
 	ui.hud.classList.toggle('director', game.isDirector());
 	$('horde-exit').hidden = !horde;
@@ -532,7 +537,7 @@ net.on('start', (msg) => {
 	if (invitedElsewhere) ui.toast('Откройте приглашение после текущего забега.', 'info');
 	// #232: one line on the hero's verb at the start of a run (heroes only).
 	const hero = game.meta(state.me)?.hero;
-	const verb = !game.isDirector() ? HERO_VERBS[hero] : null;
+	const verb = msg.ruleset !== 'living' && !game.isDirector() ? HERO_VERBS[hero] : null;
 	if (verb) ui.toast(heroVerbLine(hero, game.smithy), 'info');
 });
 
@@ -676,6 +681,12 @@ net.on('late', (msg) => {
 	state.lobby = null;
 	state.urlRoom = '';
 	game.offer = null;
+	// Catch-up choices arrive before Game.begin can clear the previous role.
+	if (msg.ruleset === 'living') {
+		game.ruleset = 'living';
+		game.directorPid = null;
+	}
+	live.begin(msg);
 	ui.show('late');
 	ui.renderLate(msg);
 	sound.setMode('lobby');
@@ -762,7 +773,7 @@ net.on('over', (msg) => {
 
 // Adds this run's stats to the browser's totals and returns heroes opened by it.
 function takeAchievements(msg) {
-	if (msg.daily || msg.ruleset === HORDE_RULESET) return [];
+	if (msg.daily || msg.ruleset === HORDE_RULESET || msg.ruleset === 'living') return [];
 	const mine = (Array.isArray(msg.stats) ? msg.stats : []).find((s) => s.pid === state.me);
 	// The server resends `over` on reconnect: a run counts once.
 	if (!mine?.ach || (msg.runId && store.get('nh.achRun') === msg.runId)) return [];
@@ -814,11 +825,12 @@ function showOver(msg) {
 	$('hud-spectate').hidden = true;
 	ui.showPause(false);
 	msg.unlockedNow ??= takeAchievements(msg);
-	msg.ogView ??= shop.over(msg, state.me);
+	if (msg.ruleset !== 'living') msg.ogView ??= shop.over(msg, state.me);
 	if (msg.unlockedNow.length) sound.legendary();
 	if (msg.host !== undefined) state.host = msg.host;
 	const stats = (Array.isArray(msg.stats) ? msg.stats : []).map((s) => ({ ...s, hat: s.hat ?? game.meta(s.pid).hat, color: s.color || game.meta(s.pid).color }));
 	ui.renderOver({ ...msg, stats }, state.me, state.host === state.me);
+	live.result(msg);
 	showHats(msg);
 	feedback.forRun(net.portal ? msg.runId : null);
 	ui.show('over');
@@ -892,7 +904,8 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 		case 'outposts':
 			if (arg === 'arrive') {
 				ui.banner('⚑ Аванпосты противника');
-				ui.toast(game.smithy ? `Аванпостов на карте: ${arg2}. Победите все гарнизоны, чтобы получить Знамя и усилить оружие отряда`
+				ui.toast(game.ruleset === 'living' ? 'Зачистите все аванпосты, чтобы получить выбранный трофей и знамя'
+					: game.smithy ? `Аванпостов на карте: ${arg2}. Победите все гарнизоны, чтобы получить Знамя и усилить оружие отряда`
 					: `Аванпостов на карте: ${arg2}. Все гарнизоны повержены — команда получит Знамя победителя и по легендарной перековке`, 'info');
 			} else if (arg === 'clear') ui.toast(`Аванпост ${arg2} зачищен. Сундук даст команде опыт и лечение`, 'info');
 			else if (arg === 'chest') ui.toast('Сундук аванпоста: +20% опыта до уровня и +20% здоровья живым союзникам', 'info');
@@ -1099,10 +1112,17 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 		case 'lorddie':
 			ui.banner('Владыка повержен!', 'banner-gold');
 			break;
+		case 'routeStart':
+			ui.toast(arg.action+' за '+arg.duration+' с. Награда каждому — '+arg.reward,'info');
+			break;
+		case 'routeEnd':
+			ui.toast(routeMessage(arg,arg2),'info');
+			break;
 		case 'evt': {
 			// Wave 4 event: banner with the name, the hint as a toast (the streak goal and the altar deal filled in).
 			ui.banner(arg.banner ?? arg.name, arg.id === 'gold' ? 'banner-gold' : '');
 			let hint = arg.hint.replace('{n}', String(arg2)).replace('{t}', String(arg.dur ?? ''));
+			if (game.ruleset === 'living' && arg.id === 'streak') hint = 'Убейте '+arg2+' врагов за '+arg.dur+' с, чтобы временно усилить урон отряда';
 			if (game.smithy && arg.id === 'cursed') hint = `Сундук вызовет волну. Выдержите ${arg.hold} с без падений, чтобы усилить своё оружие.`;
 			const ev = game.event();
 			if (arg.id === 'altar' && ev && ALTAR_DEALS[ev.a]) {
@@ -1192,7 +1212,7 @@ function heroRule(id, lines) {
 	ruleNote(ui.heroCards?.get(id)?.card, lines);
 }
 ui.onHero = (id) => {
-	if (!unlocked().has(id) && !ui.heroLoanable(id)) {
+	if (state.lobby?.ruleset !== 'living' && !unlocked().has(id) && !ui.heroLoanable(id)) {
 		heroRule(id, [`${HEROES[id].name} пока закрыт.`, unlockProgress(id, ach.stats, state.lobby?.smithy)]);
 		return;
 	}
@@ -1252,6 +1272,8 @@ $('menu-name').addEventListener('change', (e) => {
 	store.set('nh.name', name);
 	net.send({ t: 'name', name });
 });
+$('menu-living').addEventListener('click', () => net.send({ t:'create', ruleset:'living', hero:state.hero, map:state.map,
+	cos:state.cos, hat:state.hat, ach:ach.stats, wear:shop.wear() }));
 $('menu-create').addEventListener('click', () => net.send({ t: 'create', hero: state.hero, mode: state.mode, map: state.map, heroes: [...unlocked()], cos: state.cos, hat: state.hat, ach: ach.stats, wear: shop.wear() }));
 $('menu-join').addEventListener('click', () => joinRoom($('menu-code').value));
 $('menu-code').addEventListener('keydown', (e) => {
@@ -1523,6 +1545,7 @@ function frame(now) {
 		if (ui.screen === 'game') {
 			ui.trapHint = renderer.trapHint; // #324: the phone toasts keep below the tug hint
 			ui.updateHud(game);
+			if (game.ruleset === 'living') live.update(game.latest());
 			announceRescue();
 			teamMarks.update();
 			const left = Math.ceil(game.dashRemaining()), dash = $('hud-dash');

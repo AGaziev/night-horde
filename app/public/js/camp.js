@@ -3,7 +3,7 @@
 // at their authors. No explanation on screen (DESIGN.md «Интерфейс без пояснений»): words live in title and
 // aria-label. Heroes, hats and signs are the atlas sprites; plates, the closeup and «В ночь» are Codex's 9-slices
 // (camp-art.js); sitting poses of #452 come by key and replace the standing ones without code.
-import { HEROES, MODES } from '/shared/content.js';
+import { HEROES, MODES, LIVING_SEATS, livingModeLabel } from '/shared/content.js';
 import { MAPS, DEFAULT_MAP } from '/shared/maps.js';
 
 import { shopItem } from '/shared/shop.js';
@@ -136,7 +136,7 @@ export function conditionChips(lobby) {
 	if (lobby?.ruleset === HORDE) chips.push({ icon: 'horde', text: '', title: 'Орда против героев' });
 	else {
 		const mode = MODES[lobby?.mode] ?? MODES.night;
-		chips.push({ icon: 'clock', text: String(Math.round(mode.seconds / 60)), title: `${mode.name} · ${Math.round(mode.seconds / 60)} мин` });
+		chips.push({ icon: 'clock', text: String(Math.round(mode.seconds / 60)), title: lobby?.ruleset === 'living' ? livingModeLabel(lobby) : `${mode.name} · ${Math.round(mode.seconds / 60)} мин` });
 		const map = MAPS[lobby?.map] ?? MAPS[DEFAULT_MAP];
 		if (map) chips.push({ icon: 'map', text: '', title: map.name });
 		if (lobby?.dailySelected) chips.push({ icon: 'daily', text: '', title: lobby.daily?.name ? `Испытание дня: ${lobby.daily.name}` : 'Испытание дня' });
@@ -433,7 +433,7 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 
 	function socket(slot, item, p, mine) {
 		const li = mk(doc, 'li', 'camp-socket-cell');
-		const caption = SOCKET_CAPTIONS[slot];
+		const caption = last?.ruleset === 'living' && slot === 'weapon' ? 'Облик' : SOCKET_CAPTIONS[slot];
 		const name = mine && slot === 'hat' ? 'Выбрать знак достижения' : SHELF_NAMES[slot];
 		const label = [caption, name !== caption && name, item.id ? item.name || 'надета' : 'пусто', item.facet && facetName(item.facet)].filter(Boolean).join(' · ');
 		const action = mine && (slot === 'hat' || slot === 'sign' || slot === 'plate' || slot === 'weapon');
@@ -596,7 +596,10 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 			selected = null;
 			setFocus(false);
 		}
-		table.forEach((p, i) => drawSeat(seatNodes[i], p, p && fresh.has(p.pid)));
+		table.forEach((p, i) => {
+			seatNodes[i].hidden = !p && last.ruleset === 'living' && !LIVING_SEATS.includes(i);
+			drawSeat(seatNodes[i], p, p && fresh.has(p.pid));
+		});
 		replies.sync(last.code);
 		const pick = selected ?? me;
 		drawCloseup(table.find((p) => p?.pid === pick) ?? table.find((p) => p?.pid === me) ?? null);

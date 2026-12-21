@@ -2,6 +2,7 @@
 // fx packed into a token string. Shared by the client decoder and server/snapshot-codec.js.
 // Format reference: DESIGN.md, «Снимок s».
 
+export const LIVING_PROTOCOL = '5'; // Field objectives, their markers and rewards.
 export const PROTO = 48; // #662: one-weapon rules, private smithy choices and solo reading pause.
 // 47 — #42: gd carries the complete guard telegraph in keys and deltas.
 // 45 — #427: facets, circle acknowledgements and shot author. 44 — #156: a cooled gem rides `g` as tier + 4 (43 — #151 wave 2: dropped items in `it`, item fx).

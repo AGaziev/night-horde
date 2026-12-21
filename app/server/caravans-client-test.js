@@ -3,11 +3,18 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { Room } from './game.js';
+import { updateCaravan } from './caravans.js';
 
 // Exercise the production snapshot consumer, HUD, cargo drawing and direction arrow.
 const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
-const card = { open: false, contains: () => false };
-Object.defineProperty(globalThis, 'document', { configurable: true, value: { getElementById: () => card } });
+const nodes = new Map();
+const createElement = () => ({ style: {}, appendChild() {}, contains: () => false, querySelectorAll: () => [] });
+const getElementById = id => {
+	if (!nodes.has(id)) nodes.set(id, createElement());
+	return nodes.get(id);
+};
+Object.defineProperty(globalThis, 'document', { configurable: true, value: { getElementById, createElement } });
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'caravan-client-'));
 try {
 	fs.writeFileSync(path.join(tmp, 'package.json'), '{"type":"module"}');
@@ -26,11 +33,10 @@ try {
 	game.onSnapshot({ tm: 210, p: [], e: [], fx: [], cv });
 	assert.deepEqual(game.latest().cv, cv);
 	game.view.b = game.latest();
-	const written = new Map(), ui = Object.create(UI.prototype);
+	const ui = Object.create(UI.prototype);
 	ui.cache = { passives: '{}', embers: '{}', allies: '' };
-	ui.set = (id, prop, value) => written.set(`${id}.${prop}`, value);
 	ui.updateHud(game);
-	assert.equal(written.get('hud-caravan-status.text'), '◆ Караван · охрана 0/14 · 120 с · перековка каждому · необязательно');
+	assert.equal(getElementById('hud-caravan-status').textContent, '◆ Караван · охрана 0/14 · 120 с · перековка каждому · необязательно');
 	const reforge = { name: 'Клинок', from: 3, to: 5, add: 2, rerolls: 1, bonus: '+2 уровня · +1 переброс' }; // #142
 	assert.match(reforgeMessage({ source: 'caravan', result: reforge }), /Караван.*Легендарная перековка.*Клинок 3 → 5.*\+2 уровня.*\+1 переброс.*25%.*20%/);
 	assert.match(reforgeMessage({ source: 'caravan', result: null, fallback: { kind: 'reroll', amount: 1 } }), /Караван.*максимальны.*\+1 переброс/);
@@ -50,10 +56,49 @@ try {
 	assert.equal(renderer.arrowList(game, 0).find(arrow => arrow.kind === 'caravan').dist, 1200, 'numeric distance feeds the compact label');
 	game.onSnapshot({ tm: 220, p: [], e: [], fx: [], cv: { ...cv, status: 'open', killed: 14 } });
 	game.view.b = game.latest(); ui.updateHud(game);
-	assert.match(written.get('hud-caravan-status.text'), /заберите груз/);
+	assert.match(getElementById('hud-caravan-status').textContent, /заберите груз/);
 	game.onSnapshot({ tm: 330, p: [], e: [], fx: [], cv: null });
 	game.view.b = game.latest(); ui.updateHud(game);
-	assert.equal(written.get('hud-caravan.hidden'), true);
+	assert.equal(getElementById('hud-caravan').hidden, true);
 	assert.equal(renderer.arrowList(game, 0).filter(arrow => arrow.kind === 'caravan').length, 0);
+
+	// Switch between all three reward paths without recreating the HUD.
+	for (const mode of ['smithy', 'living', 'classic']) {
+		const living = mode === 'living', smithy = mode === 'smithy';
+		const room = new Room('HUD', () => {}, { smithy: mode !== 'classic' });
+		if (living) room.setRuleset('living');
+		else room.setMode('night');
+		room.addPlayer(1, 'Hero', 'knight');
+		room.start();
+		const team = [...room.heroes.values()];
+		game.begin(room.startMsg());
+		assert.equal(!!game.smithy, smithy);
+		const show = () => {
+			game.onSnapshot(room.snapshot());
+			game.view.b = game.latest();
+			ui.updateHud(game);
+			return renderer.arrowList(game, 0);
+		};
+		room.time = 315;
+		updateCaravan(room, team, 1/30);
+		assert.ok(show().some(a => a.kind === 'caravan'));
+		assert.equal(getElementById('hud-caravan').hidden, false);
+		const caption = getElementById('hud-caravan-status').textContent;
+		const reward = getElementById('hud-caravan-reward').textContent;
+		assert.match(caption, living ? /180 с · легендарная карта/ : smithy ? /усиление оружия/ : /перековка каждому/);
+		assert.match(reward, living ? /легендарн.*карт.*25%.*20%/i : smithy ? /оружие.*сильнее.*25%.*20%/i : /легендарная перековка/);
+		if (living) assert.doesNotMatch(reward, /перековк/);
+
+		room.time = 600;
+		updateCaravan(room, team, 1/30);
+		room.updateOutposts(team);
+		assert.equal(show().filter(a => a.kind === 'outpost').length, 2);
+		assert.equal(getElementById('hud-caravan').hidden, true);
+		const posts = getElementById('hud-outposts');
+		assert.equal(posts.hidden, false);
+		assert.match(posts.textContent, /Аванпосты: 0\/2 · охрана 0\/80/);
+		assert.match(posts.title, living ? /выбранн.*трофей/i : smithy ? /усилить оружие отряда/i : /легендарная перековка/);
+		if (living) assert.doesNotMatch(posts.title, /перековк/);
+	}
 	console.log('Caravan client: real snapshot, HUD guarded/open/closed, cargo drawing and offscreen direction: OK');
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); if (originalDocument) Object.defineProperty(globalThis, 'document', originalDocument); else delete globalThis.document; }

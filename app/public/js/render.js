@@ -17,6 +17,10 @@ import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_L
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
 import { Overlay, DprController } from './display.js';
 import { LordCamera } from './lord-camera.js';
+import { WANDERER, HUNT_BY_BODY } from '/shared/living-encounters.js';
+import { ROUTES } from '/shared/living-routes.js';
+import { drawRoute } from './living-routes.js';
+import { drawWanderer } from './living-encounters.js';
 import { MapArt } from './map-art.js';
 import { mapSpeedAt } from '/shared/maps.js';
 import { HORDE_LIMITS, HORDE_PACKS } from '/shared/horde-content.js';
@@ -358,21 +362,24 @@ export class Renderer {
 			this.drawSteams(ctx, game, now);
 			this.drawBanners(ctx, game, now);
 			this.drawEventGround(ctx, game, now);
+			if (view.b?.route) drawRoute(ctx, view.b.route, now);
 			if (!this.lordFrame) this.drawMarks(ctx, game, now);
 			this.drawWarns(ctx, game, now);
 			this.drawTraps(ctx, view.b, now, game);
 			this.drawItems(ctx, view.b, now);
 			this.drawGems(ctx, view, now);
-			this.drawAuras(ctx, game, now);
+			if (game.ruleset === 'living') game.drawLiving?.(ctx, game.view.tm);
+			else this.drawAuras(ctx, game, now);
 			this.entranceBoss = null;
 			this.drawEnemies(ctx, view, now);
+			if (game.ruleset === 'living') game.drawLiving?.(ctx, game.view.tm, true);
 			this.drawWires(ctx, view.b, now, game); // Растяжка (#148): threads over the crowd, so the cut is visible
 			this.drawPoles(ctx, game, now); // #231 «Громовые вешки»: rods and arcs over the crowd
 			if (this.guard) this.drawGuards(ctx, this.guard);
 			if (!this.lordFrame) this.drawWarnEdges(ctx, game, now);
 			this.drawPlayers(ctx, game, now);
 			this.drawWaltzHeroes(ctx, game, now);
-			this.drawOrbits(ctx, game, tm);
+			if (game.ruleset !== 'living') this.drawOrbits(ctx, game, tm);
 			this.drawProjectiles(ctx, game, now);
 			this.drawDuoFx(ctx, game, now); // #231: hooks and chains, ice shards, fire cuts
 			this.drawOrbs(ctx, game, now);
@@ -598,7 +605,7 @@ export class Renderer {
 		}
 		ctx.setTransform(k, 0, 0, k, this.ox, this.oy);
 		this.drawMapGround(ctx, x0, y0, x1, y1);
-		this.drawDecor(ctx, x0, y0, x1, y1);
+		if (!this.game?.running || this.game.ruleset !== 'living') this.drawDecor(ctx, x0, y0, x1, y1);
 	}
 
 	// Issue #34: the ground of the run map, under decor, props and everything else.
@@ -640,6 +647,7 @@ export class Renderer {
 			}
 			ctx.fill();
 		}
+		if (this.game?.running && this.game.ruleset === 'living') return;
 		// Grass tufts.
 		ctx.strokeStyle = 'rgba(80,120,70,0.35)';
 		ctx.lineWidth = 1.5;
@@ -1026,6 +1034,10 @@ export class Renderer {
 		};
 		ctx.save();
 		ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.strokeStyle = '#15191f';
+		if (b.route) {
+			const d=ROUTES[b.route.id];
+			for (const {x,y} of b.route.points) label(d.target,x,y-86,'bold 14px system-ui',d.color,y);
+		}
 		const op = b.op;
 		for (const [id, x, y, killed, , chest, total] of op?.posts ?? []) {
 			const closed = chest === 3, cleared = killed === total;
@@ -1189,6 +1201,8 @@ export class Renderer {
 				this.drawShieldUnit(ctx, s, x, y, foot, scale, f, still, ids[k], now);
 				continue;
 			}
+			if ((f & WANDERER) && drawWanderer(ctx, ENEMY_TYPES[ty], x, y, now, ids[k],
+				dx[k] < -.3, still, f & ST.windup, f & ST.elite)) continue;
 			if (ty === SNIPER_T || ty === GOLD_T) this.drawSpecialGlow(ctx, ty, x, y, r, f, now, ids[k]);
 			const frame = still ? 0 : ty === SNIPER_T && (f & ST.windup) ? attackFrame(s, now) : walkFrame(s, now, ids[k]);
 			// #360: in the windup the Sniper faces its volley (server bit), otherwise the side it moves to.
@@ -1284,6 +1298,7 @@ export class Renderer {
 	// Elites: the regular figure scaled up, golden halo and the affix name.
 	drawElite(ctx, el, now) {
 		const r = ENEMIES[ENEMY_TYPES[el.type]].r * ELITE_R_MUL;
+		const hunt = (el.st & WANDERER) && HUNT_BY_BODY[ENEMY_TYPES[el.type]];
 		const pulse = 1 + Math.sin(now * 4 + el.id) * 0.08;
 		ctx.fillStyle = 'rgba(255,213,79,0.16)';
 		ctx.beginPath();
@@ -1304,7 +1319,10 @@ export class Renderer {
 		ctx.strokeStyle = '#ffd54f';
 		ctx.lineWidth = 2.5;
 		ctx.beginPath();
-		ctx.arc(el.x, el.y, r * 1.12, 0, TAU);
+		if (hunt) {
+			// The gold rim must not cover the crown, casting tell or wings.
+			ctx.arc(el.x, el.y, r * 1.45, .16*Math.PI, .84*Math.PI);
+		} else ctx.arc(el.x, el.y, r * 1.12, 0, TAU);
 		ctx.stroke();
 		this.drawStateOne(ctx, el.x, el.y, r, el.st, now);
 		// Health bar and affix.
@@ -1313,7 +1331,7 @@ export class Renderer {
 		ctx.fillStyle = '#ffca28';
 		ctx.fillRect(el.x - r, el.y - r - 10, r * 2 * Math.max(0, el.h) / 100, 4);
 		const affix = this.game?.eliteAffix.get(el.id);
-		const name = affix !== undefined ? ELITE_AFFIXES[affix]?.name : 'Элита';
+		const name = hunt ? hunt.name : ELITE_AFFIXES[affix]?.name ?? 'Элита';
 		ctx.font = '700 11px system-ui, sans-serif';
 		ctx.textAlign = 'center';
 		ctx.textBaseline = 'middle';
@@ -4298,6 +4316,8 @@ export class Renderer {
 	}
 
 	drawPlayers(ctx, game, now, ownLayer = false) {
+		const living = game.ruleset === 'living';
+		const aim = living ? game.liveAim : null;
 		const b = game.view.b;
 		const a = game.view.a;
 		const t = game.view.t;
@@ -4342,9 +4362,12 @@ export class Renderer {
 			if (down) {
 				if (!atFeet || ownLayer) this.drawDowned(ctx, x, y, meta, row[P.rev] || 0, now, sprite, fx, reviveHelpers(b.p, row));
 			} else {
-				if (meta.hero === 'witch') this.drawWitchDouble(ctx, row[P.verb], x, y, sprite, meta, fx || 1, fy || 0, now, me);
-				if (sprite) this.drawHeroSprite(ctx, sprite, x, y, meta.color, fx || 1, fy || 0, now, me, moving, pid, meta);
-				else drawHero(ctx, x, y, meta.hero, meta.color, fx || 1, fy || 0, now, me);
+				if (!living && meta.hero === 'witch') this.drawWitchDouble(ctx, row[P.verb], x, y, sprite, meta, fx || 1, fy || 0, now, me);
+				// Aim the sprite and marker without changing movement or dash direction.
+				const ux = me && aim ? aim.x : (living && fy ? fx : fx || 1);
+				const uy = me && aim ? aim.y : fy || 0;
+				if (sprite) this.drawHeroSprite(ctx, sprite, x, y, meta.color, ux, uy, now, me, moving, pid, meta, !living);
+				else drawHero(ctx, x, y, meta.hero, meta.color, ux, uy, now, me);
 				const wl = visualWeapons(row[P.w]);
 				// #151 wave 2: Бастион as an item (own belt, or another hero's awakening seen as an event).
 				const bastion = wl.some((w) => Array.isArray(w) && w[0] === 'bastion') || (me ? game.relics.includes('bastion') : game.awakened.get(pid) === 'bastion');
@@ -4404,7 +4427,7 @@ export class Renderer {
 				ctx.fillRect(x - 16, y + 22, 32, 4);
 				ctx.fillStyle = hp > 0.35 ? '#66bb6a' : '#ef5350';
 				ctx.fillRect(x - 16, y + 22, 32 * hp, 4);
-				this.drawVerbBar(ctx, pid, meta.hero, row[P.verb], x, y + 29, me, now, b.mob?.find((r) => r[0] === pid), game.view.tm);
+				if (!living) this.drawVerbBar(ctx, pid, meta.hero, row[P.verb], x, y + 29, me, now, b.mob?.find((r) => r[0] === pid), game.view.tm);
 				this.drawHordeHeroStatus(ctx, game, pid, x, y, now);
 			}
 			if (ownLayer && me) ctx.restore();
@@ -4414,8 +4437,9 @@ export class Renderer {
 			if (ownLayer) this.scaleAt(ctx, game.local.x, game.local.y + HERO_FOOT, 0.78);
 			const meta = game.meta(game.me);
 			const sprite = this.sprites.ready ? this.sprites.tinted(meta.hero, meta.color) : null;
-			if (sprite) this.drawHeroSprite(ctx, sprite, game.local.x, game.local.y, meta.color, game.local.fx, game.local.fy, now, true, false, game.me, meta);
-			else drawHero(ctx, game.local.x, game.local.y, meta.hero, meta.color, game.local.fx, game.local.fy, now, true);
+			const fx = aim?.x ?? game.local.fx, fy = aim?.y ?? game.local.fy;
+			if (sprite) this.drawHeroSprite(ctx, sprite, game.local.x, game.local.y, meta.color, fx, fy, now, true, false, game.me, meta, !living);
+			else drawHero(ctx, game.local.x, game.local.y, meta.hero, meta.color, fx, fy, now, true);
 			if (ownLayer) ctx.restore();
 		}
 	}
@@ -4495,7 +4519,7 @@ export class Renderer {
 		return m.v > 25;
 	}
 
-	drawHeroSprite(ctx, s, x, y, color, fx, fy, now, me, moving, pid, meta = null) {
+	drawHeroSprite(ctx, s, x, y, color, fx, fy, now, me, moving, pid, meta = null, marker = true) {
 		const r = 14;
 		ctx.fillStyle = 'rgba(0,0,0,0.38)';
 		ctx.beginPath();
@@ -4510,15 +4534,17 @@ export class Renderer {
 		}
 		const len = Math.hypot(fx, fy) || 1;
 		const ux = fx / len, uy = fy / len;
-		ctx.fillStyle = color;
-		ctx.globalAlpha = 0.85;
-		ctx.beginPath();
-		ctx.moveTo(x + ux * (r + 10), y + uy * (r + 10));
-		ctx.lineTo(x + ux * (r + 2) - uy * 6, y + uy * (r + 2) + ux * 6);
-		ctx.lineTo(x + ux * (r + 2) + uy * 6, y + uy * (r + 2) - ux * 6);
-		ctx.closePath();
-		ctx.fill();
-		ctx.globalAlpha = 1;
+		if (marker) {
+			ctx.fillStyle = color;
+			ctx.globalAlpha = 0.85;
+			ctx.beginPath();
+			ctx.moveTo(x + ux * (r + 10), y + uy * (r + 10));
+			ctx.lineTo(x + ux * (r + 2) - uy * 6, y + uy * (r + 2) + ux * 6);
+			ctx.lineTo(x + ux * (r + 2) + uy * 6, y + uy * (r + 2) - ux * 6);
+			ctx.closePath();
+			ctx.fill();
+			ctx.globalAlpha = 1;
+		}
 		const k = moving ? walkFrame(s, now, pid) : 0, scale = ART * r / (s.body || r);
 		if (meta?.hat) this.drawHat(ctx, s, k, x, y + HERO_FOOT, scale, ux < -0.2, meta, now, pid);
 		blit(ctx, s, k, x, y + HERO_FOOT, scale, ux < -0.2);
@@ -4990,6 +5016,13 @@ export class Renderer {
 			const s = this.toScreen(ev.x, ev.y, this.tmp);
 			if (!this.onScreen(s)) out.push(this.edgeArrow(s, { pulse, color: '#ffd54f', name: ev.def.arrow ?? ev.def.name, icon: '★' }));
 		}
+		if (b.route) for (const p of b.route.points) {
+			const d=ROUTES[b.route.id], s=this.toScreen(p.x,p.y,this.tmp);
+			if (!this.onScreen(s)) {
+				const dist=Math.round(Math.hypot(p.x-game.local.x,p.y-game.local.y));
+				out.push(this.edgeArrow(s,{pulse,color:d.color,name:d.target+' · '+dist+' ед.',icon:'✦',kind:'route'}));
+			}
+		}
 		if (b.cv) {
 			const c = b.cv, s = this.toScreen(c.x, c.y, this.tmp);
 			if (!this.onScreen(s)) {
@@ -5349,6 +5382,17 @@ export class Renderer {
 			if (kind !== 'chest' && kind !== 'star') continue;
 			at(it[i + 2], it[i + 3], p);
 			ctx.fillRect(p.x - 2.5, p.y - 2.5, 5, 5);
+		}
+		if (b.route) for (const point of b.route.points) {
+			at(point.x,point.y,p);
+			ctx.save();
+			ctx.fillStyle=ROUTES[b.route.id].color;
+			ctx.strokeStyle='#15191f';
+			ctx.beginPath();
+			ctx.arc(p.x,p.y,4,0,TAU);
+			ctx.fill();
+			ctx.stroke();
+			ctx.restore();
 		}
 		for (const [id, x, y, killed, spawned, chest, total] of b.op?.posts ?? []) {
 			at(x, y, p);

@@ -215,7 +215,7 @@ console.log(`pause between frames and with frames running, ${cases} cases: lanes
 	const netSource = fs.readFileSync(netFile, 'utf8').replace("'./snapshot-codec.js'", JSON.stringify(codecUrl));
 	const { Net } = await import('data:text/javascript;base64,' + Buffer.from(netSource).toString('base64'));
 	for (const legacy of [24, 25, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 47]) {
-		const oldSource = `const PROTO = ${legacy};\n` + netSource.replace('import { PROTO, SnapshotDecoder }', 'import { SnapshotDecoder }');
+		const oldSource = `const PROTO = ${legacy};\n` + netSource.replace('import { PROTO, ', 'import { ');
 		const { Net: OldNet } = await import('data:text/javascript;base64,' + Buffer.from(oldSource).toString('base64'));
 		let welcome;
 		const hub = new Hub((pid, msg) => { if (msg.t === 'welcome') welcome = msg; });

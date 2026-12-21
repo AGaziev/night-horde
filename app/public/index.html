@@ -12,6 +12,7 @@
 	<link rel="stylesheet" href="/bundles.css">
 	<link rel="stylesheet" href="/camp.css">
 	<link rel="stylesheet" href="/camp-replies.css">
+	<link rel="stylesheet" href="/living.css">
 </head>
 <body>
 	<canvas id="game" aria-label="Игровое поле"></canvas>
@@ -20,14 +21,17 @@
 	<section id="screen-menu" class="screen" hidden>
 		<div class="panel menu-panel">
 			<h1 class="logo">Ночная <span>орда</span></h1>
-			<p class="tagline">Продержитесь до рассвета вместе: 10 минут на обеде или 15 — полную ночь. Оружие бьёт само — вы только двигаетесь.</p>
+			<p class="tagline">Орда 2.0 · 15 минут. WASD — бег, стрелки — атака.<br>Классика · 10 или 15 минут. Оружие бьёт само.</p>
 			<label class="field">
 				<span>Ваше имя</span>
 				<input id="menu-name" type="text" maxlength="20" autocomplete="off" spellcheck="false">
 			</label>
 			<p id="menu-crown" class="menu-crown" hidden></p>
 			<div class="menu-actions">
-				<button id="menu-create" class="btn btn-primary">Создать комнату</button>
+				<div class="create-modes">
+					<button id="menu-create" class="btn btn-primary">Создать комнату</button>
+					<button id="menu-living" class="btn" type="button" title="Одно оружие, 70 находок, до четырёх игроков">Орда 2.0</button>
+				</div>
 				<button class="btn btn-ghost shop-open" data-open-shop type="button"><span class="shop-open-coin" aria-hidden="true"></span><span data-shop-balance>0</span> <span class="shop-open-cases"><span class="shop-open-bundle" aria-hidden="true"></span><span data-shop-cases>0</span></span> · Лавка</button>
 				<button class="btn btn-ghost" data-open-run-history>История забегов</button>
 				<button id="menu-combinations" class="btn btn-ghost" data-open-combinations>Комбинации оружия</button>
@@ -66,6 +70,7 @@
 						</div>
 					</div>
 					<div id="camp-conds" class="camp-conds"></div>
+					<button type="button" data-living-book class="live-only">Книга находок</button>
 				</div>
 				<div class="camp-tools camp-tools-end">
 					<div class="camp-dropdown">
@@ -131,6 +136,7 @@
 				</div>
 				<section id="camp-closeup" class="camp-closeup" aria-live="polite" hidden></section>
 			</div>
+			<section class="live-only" id="live-training"></section>
 			<div class="camp-bottom">
 				<div id="lobby-hero-box">
 					<div id="lobby-hero-choices">
@@ -345,6 +351,12 @@
 			<div class="hud-left">
 				<div class="hud-hp"><div id="hud-hp-fill"></div><span id="hud-hp-text"></span></div>
 				<div id="hud-horde-status" class="hud-horde-status" role="status" hidden></div>
+				<div class="live-only" id="live-status">
+					<button id="live-build" data-living-book type="button"></button>
+					<div id="live-odds"></div>
+					<div id="live-controls">WASD — бег · Зажмите стрелки для атаки<br>Подбирайте кристаллы опыта на земле</div>
+					<div id="live-rewards"></div>
+				</div>
 				<section id="hud-smithy" aria-label="Кузня" hidden>
 					<div id="smithy-head"></div>
 					<div id="smithy-choices" role="group" aria-labelledby="smithy-phase" aria-describedby="smithy-hint" hidden>
@@ -371,7 +383,7 @@
 				<div id="hud-horde-boss" class="hud-mode hud-horde-boss" hidden></div>
 				<div id="hud-peak" class="hud-peak" hidden></div>
 				<div id="hud-event" class="hud-peak hud-event" hidden></div>
-				<div id="hud-outposts" class="hud-outposts" hidden aria-live="polite" title="Зачистите все аванпосты: Знамя победителя и легендарная перековка каждому. Каждый сундук даёт команде опыт и лечение."></div>
+				<div id="hud-outposts" class="hud-outposts" hidden aria-live="polite"></div>
 				<div class="hud-kills">☠ <span id="hud-kills">0</span></div>
 			</div>
 			<div class="hud-right">
@@ -398,8 +410,7 @@
 		<details id="hud-caravan" class="hud-caravan" hidden>
 			<summary id="hud-caravan-status"></summary>
 			<p>Необязательная цель: охрана сильнее обычных врагов. Уничтожьте всю охрану и коснитесь груза до конца отсчёта.</p>
-			<p id="caravan-classic">Награда каждому — легендарная перековка случайного своего предмета (оружию +2 уровня и переброс, артефакту легендарная прибавка) и 25% порога следующего уровня. Если все подходящие предметы максимальны — один переброс. Живым дополнительно лечение на 20% максимального здоровья, павшие не воскреснут. Можно пройти мимо.</p>
-			<p id="caravan-smithy" hidden>Оружие всего отряда станет сильнее. Каждый получит 25% опыта до уровня, а живые герои восстановят 20% здоровья.</p>
+			<p id="hud-caravan-reward"></p>
 		</details>
 		<div id="hud-boss" class="hud-boss" hidden>
 			<div class="hud-boss-name" id="hud-boss-name"><span id="hud-boss-title" class="hud-boss-title">Владыка ночи</span><span id="hud-boss-phase" class="hud-boss-phase" hidden></span></div>
@@ -517,6 +528,7 @@
 		<div class="panel over-panel">
 			<h1 id="over-title" class="over-title">Победа</h1>
 			<p id="over-sub" class="muted center"></p>
+			<div id="live-result" class="live-only"></div>
 			<div id="over-unlock" class="over-unlock" hidden></div>
 			<div id="over-hats" class="over-hats" hidden></div>
 			<section id="over-og" class="over-og" aria-label="Огарки за забег" hidden></section>
@@ -609,6 +621,10 @@
 	<div id="connecting" class="connecting">Подключение…</div>
 
 	<!-- camp-assets -->
+	<dialog id="live-book" class="panel game-dialog">
+		<header><h2>Книга находок</h2><button class="btn btn-small" type="button" id="live-close">Закрыть</button></header>
+		<div id="live-pages"></div>
+	</dialog>
 	<script type="module" src="/js/main.js"></script>
 </body>
 </html>

@@ -87,7 +87,7 @@ try {
  const netFile=new URL('../public/js/net.js',import.meta.url);
  const codecUrl=new URL('../public/js/snapshot-codec.js',import.meta.url).href;
  const netSource=fs.readFileSync(netFile,'utf8').replace("'./snapshot-codec.js'",JSON.stringify(codecUrl));
- const oldSource="const PROTO = 23;\n"+netSource.replace('import { PROTO, SnapshotDecoder }','import { SnapshotDecoder }');
+ const oldSource="const PROTO = 23;\n"+netSource.replace('import { PROTO, ','import { ');
  const {Net:OldNet}=await import('data:text/javascript;base64,'+Buffer.from(oldSource).toString('base64'));
  const {Net:PreviousNet}=await import('data:text/javascript;base64,'+Buffer.from(oldSource.replace('const PROTO = 23;', 'const PROTO = 24;')).toString('base64'));
  const {Net:ReleasedNet}=await import('data:text/javascript;base64,'+Buffer.from(oldSource.replace('const PROTO = 23;', 'const PROTO = 25;')).toString('base64'));

@@ -205,6 +205,10 @@ export const crowdMul = (mode, key, players = 1) => {
 };
 export const MODE_IDS = Object.keys(MODES);
 export const DEFAULT_MODE = 'night';
+export const LIVING_MODE = 'night';
+// Keep large volleys within the shared server tick budget until larger parties are ready.
+export const LIVING_SEATS = Object.freeze([0, 3, 5, 6]);
+export const LIVING_MAX_PLAYERS = LIVING_SEATS.length;
 export const modeOf = (id) => MODES[id] ?? MODES[DEFAULT_MODE];
 export const modeHpMul = (id, players = 1) => {
 	const m = modeOf(id).hpMul ?? 1;
@@ -216,6 +220,9 @@ export const modeDmgMul = (id, players = 1) => {
 	return Array.isArray(m) ? m[Math.min(Math.max(1, players), m.length) - 1] : m;
 };
 export const modeLabel = (id) => `${modeOf(id).name} · ${Math.round(modeOf(id).seconds / 60)} мин`;
+// History rows carry their original mode, including ten-minute Living runs.
+export const livingModeLabel = ({ mode = LIVING_MODE, len, runLength } = {}) =>
+	`Орда 2.0 · ${Math.round((len ?? runLength ?? modeOf(mode).seconds) / 60)} мин`;
 // Real seconds -> night seconds factor for a run length.
 export const timeScale = (runLength = RUN_SECONDS) => RUN_SECONDS / runLength;
 // Boss times for a run length: regular ones scale, the final boss keeps its distance from the end.
