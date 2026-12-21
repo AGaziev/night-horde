@@ -53,7 +53,7 @@ function makeStore(backend, t0 = Date.UTC(2026, 10, 10, 12)) {
 }
 
 assert.equal(GAME_VERSION, 'v93');
-assert.equal(PROTO, 48); // #662 private smithy choices
+assert.equal(PROTO, 49); // #670 item choices
 
 // --- ids: only plain numbers are portal users ---
 assert.equal(bitrixUid('42'), '42');

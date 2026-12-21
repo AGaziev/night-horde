@@ -248,6 +248,7 @@ export class Game {
 		this.embers = {}; // v20: embers taken so far (message `emb`), shown in the HUD
 		this.offer = null;
 		this.smithy = null;
+		this.forgeItems = false;
 		this.smithyOpen = false;
 		this.shots.clear();
 		this.numbers.length = 0;
@@ -330,6 +331,7 @@ export class Game {
 		if (msg.smithy && !this.daily && this.ruleset === 'pve') {
 			// The first private update follows start, including on reconnect.
 			this.smithy = createSmithy();
+			this.forgeItems = msg.forgeItems === true;
 			this.smithyOpen = this.frozen && msg.smithyOpen === true;
 		}
 		this.count = Array.isArray(msg.players) ? msg.players.length : 1;
@@ -387,6 +389,7 @@ export class Game {
 		this.frozen = false;
 		this.menuPause = false;
 		this.smithy = null;
+		this.forgeItems = false;
 		this.smithyOpen = false;
 	}
 
@@ -455,7 +458,10 @@ export class Game {
 	passiveVal(id) { return this.pvals[id] ?? PASSIVES[id].perLevel * this.passiveLevel(id); }
 	speedMul() {
 		if (this.ruleset === 'living') return 1 + .07 * (this.living?.build?.speed ?? 0);
-		if (this.smithy) return this.smithy.gear.includes('path') ? SMITHY_GEAR.path.speed : 1;
+		if (this.smithy) {
+			const fast = this.forgeItems ? this.smithy.speedBonus : this.smithy.gear.includes('path');
+			return fast ? SMITHY_GEAR.path.speed : 1;
+		}
 		const speed = 1 + this.passiveVal('swift') + (this.inBanner() ? EVOS.banner.levels[0].speedBuff : 0);
 		return this.ruleset === HORDE_RULESET ? speed * (1 - (this.hordeStatus(this.me)?.slow || 0)) : speed * (this.daily?.mods.speed ?? 1);
 	}

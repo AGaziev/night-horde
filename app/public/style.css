@@ -558,6 +558,19 @@ input[type="text"]:focus { border-color: var(--accent); }
 .smithy-book-examples b { color: var(--wax); }
 .smithy-book-finds, .smithy-book-finds > span { display: flex; align-items: center; gap: 6px; }
 .smithy-book-finds { flex-wrap: wrap; gap: 8px 26px; font-size: 15px; color: var(--wax); }
+.smithy-book-items { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px 24px; }
+.smithy-book-item {
+	display: grid;
+	align-content: start;
+	align-items: center;
+	grid-template-columns: 16px 1fr;
+	gap: 2px 8px;
+	padding: 6px 0;
+	border-top: 1px solid var(--wood-edge);
+	font-size: 16px;
+}
+.smithy-book-item b { color: var(--wax); }
+.smithy-book-item > span:not(.smithy-icon) { grid-column: 2; }
 
 /* #662. A permanent weapon and the occasional choice share the left edge.
    The rows keep their position while the XP bar responds to smaller gains. */
@@ -668,6 +681,52 @@ input[type="text"]:focus { border-color: var(--accent); }
 #smithy-choices.reading .smithy-detail { display: block; }
 #smithy-choices.reading .smithy-option { padding: 6px; }
 #smithy-choices.reading .smithy-option b { font-size: 15px; }
+/* #670. The item hand stays by the weapon even in a running party. The timer
+   marks an upcoming pick, never an equipped item or keyboard focus. */
+#hud-smithy.forge-items #smithy-head,
+#smithy-choices.forge-items {
+	font-size: 16px;
+	border-radius: 0;
+	border-block: 2px solid #b28a51;
+	box-shadow: 0 0 0 2px #0e0b0a, inset 0 0 0 2px #372b20;
+}
+.forge-items .smithy-weapon { padding: 6px 9px; }
+.forge-items .smithy-name { line-height: 23px; }
+.forge-items .smithy-weapon > .smithy-icon { border-radius: 0; }
+.smithy-level { color: #b6e8f8; font-variant-numeric: tabular-nums; }
+.smithy-belt { grid-column: 2 / -1; display: flex; align-items: center; gap: 7px; color: #dbcdb8; min-height: 20px; }
+.smithy-belt .waiting { position: relative; }
+.smithy-belt .waiting .smithy-icon { opacity: .58; }
+.smithy-belt .waiting b {
+	position: absolute;
+	right: -5px;
+	bottom: -3px;
+	color: var(--forge-gold);
+	text-shadow: 1px 1px #000, -1px -1px #000, -1px 1px #000, 1px -1px #000;
+}
+.smithy-stance { padding: 0 8px 5px; color: #ffda8b; }
+#smithy-choices.forge-items { width: 360px; padding: 7px 5px; line-height: 1.16; }
+.forge-items #smithy-phase { font-size: 19px; line-height: 24px; }
+.forge-items #smithy-options { gap: 0; }
+.forge-items .smithy-option {
+	grid-template-columns: 22px 16px 1fr auto;
+	padding: 6px 5px;
+	background: #211d18;
+	border-radius: 0;
+	border-top-color: #5e4930;
+}
+.forge-items .smithy-option:hover, #smithy-skip:hover { border-color: var(--forge-gold); background: #47351e; }
+.forge-items .smithy-option kbd { grid-row: 1; font-size: 16px; border-radius: 0; }
+#smithy-choices.forge-items .smithy-option b { font-size: 16px; }
+.smithy-auto { color: var(--forge-gold); font-weight: 700; }
+.smithy-need, .smithy-link { grid-column: 2 / -1; }
+.smithy-need { color: #ffd18a; }
+.smithy-link { color: #b7e5d7; }
+.forge-items .smithy-footer { padding: 0; gap: 2px; flex-wrap: wrap; }
+.forge-items #smithy-hint { width: 100%; color: #f7efdf; }
+.forge-items #smithy-hint:empty { display: none; }
+.forge-items #smithy-read, #smithy-skip { font-size: 16px; padding: 4px 3px; border-color: #796144; border-radius: 0; }
+#smithy-skip { color: #f7efdf; }
 .pause-panel:has(#smithy-choices:not([hidden])) { max-width: 432px; }
 #pause-smithy #smithy-choices { width: 100%; }
 body:has(#hud:not([hidden]) #hud-smithy:not([hidden])) .snd {

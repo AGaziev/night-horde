@@ -214,7 +214,7 @@ export function sanitizeFacts(f) {
 		present: n(f.present, 3600), mode: MODES.includes(f.mode) ? f.mode : 'night', hero: isHero(f.hero) ? f.hero : null,
 		kills: n(f.kills, 1e6), bosses: n(f.bosses, 50), weapons: n(f.weapons, 20), lvl: n(f.lvl, 200), duos: n(f.duos, 20),
 		awards: n(f.awards, 20), revives: n(f.revives, 500), knifeKills: n(f.knifeKills, 1e6), startLvl: n(f.startLvl, 20),
-		...(!f.daily && Number.isInteger(f.smithy) ? { smithy: n(f.smithy, 5), smithyKills: n(f.smithyKills, 1e6) } : {}),
+		...(!f.daily && Number.isInteger(f.smithy) ? { smithy: n(f.smithy, 8), smithyKills: n(f.smithyKills, 1e6) } : {}),
 		daily: f.daily === true, squad: f.squad === true, horde: f.horde === true,
 	};
 }
@@ -267,11 +267,14 @@ function closeTasks(w, done, day) {
 }
 
 // The text of a task as the player sees it (the threshold of the player's main mode, or of a run's mode).
-export function budText(s, mode = 'lunch', smithy = false) {
+export function budText(s, mode = 'lunch', smithy = false, forgeItems = false) {
 	const t = budTemplate(s?.k);
 	if (!t) return '';
 	const need = t.kind === 'day' ? s.need ?? s.thr[mode] : s.thr[mode];
 	// Keep the same slot ids, thresholds and completed seals when switching rule sets.
+	if (smithy && forgeItems && s.k === 'arsenal') return `Собери ${need} ${need === 4 ? 'предмета' : 'предметов'} за забег`;
+	if (smithy && forgeItems && s.k === 'duo') return 'Собери два предмета за забег';
+	if (smithy && forgeItems && s.k === 'h_knives') return `${need} убийств за день Ножами или оружием с двумя предметами`;
 	if (smithy && s.k === 'arsenal') return `Дойди до ${need === 4 ? 'IV' : 'V'} ступени ковки за забег`;
 	if (smithy && s.k === 'duo') return 'Соедини два свойства оружия';
 	if (smithy && s.k === 'h_knives') return `${need} убийств за день Ножами или оружием с двумя свойствами`;

@@ -1,6 +1,7 @@
 // #662. All heroes, including downed ones, share the clock. Each owns a single replaceable step.
 import { randomUUID } from 'node:crypto';
 import { MAX_LEVEL } from '../public/shared/content.js';
+import { ITEM_STEPS, ITEM_WINDOW, itemOptions } from '../public/shared/forge-items.js';
 import {
 	SMITHY_STEPS, SMITHY_WINDOW, SMITHY_GEAR, createSmithy, smithyBuild, smithyOptions, applySmithy,
 } from '../public/shared/smithy.js';
@@ -12,18 +13,42 @@ const RECOMMENDED = {
 const FINDS = Object.keys(SMITHY_GEAR);
 const roundTime = t => Math.round(t * 1000) / 1000;
 
-export function smithyClock(mode) {
-	return { scale: mode === 'night' ? 1.5 : 1, stage: 0, gear: 0, level: 1, until: 0 };
+export function smithyClock(mode, forgeItems = false) {
+	return { scale: mode === 'night' ? 1.5 : 1, stage: 0, gear: 0, level: 1, until: 0, forgeItems };
 }
 
-function nextStep({ stage, scale, level }) {
+function nextStep({ stage, scale, level, forgeItems }) {
+	if (forgeItems) {
+		const step = ITEM_STEPS[stage];
+		if (!step) return null;
+		if (!stage) return step.by;
+		const fromLevel = ITEM_STEPS[stage - 1].level;
+		const fraction = Math.max(0, Math.min(1, (level - fromLevel) / (step.level - fromLevel)));
+		return (step.by - (step.by - step.from) * fraction) * scale;
+	}
 	const step = SMITHY_STEPS[stage];
 	if (!step) return null;
 	const fraction = Math.min(1, (level - 1) / (step.level - 1));
 	return (step.by - (step.by - step.from) * fraction) * scale;
 }
 
+// Unlike v92 the preview does not equip anything. Only a valid answer or the deadline commits it.
+function takeItem(h, index) {
+	if (index === -1) h.smithyPower += .12;
+	else h.smithy.items.push(h.smithyChoice.options[index]);
+	h.smithy.stage++;
+	h.smithyChoice = null;
+}
+
+function offerItems(h, until) {
+	const { options, index } = itemOptions(h.smithy.items, h.forgeHands);
+	h.forgeHands.push(options);
+	h.smithyChoice = { id: randomUUID(), options, index, until };
+	if (!until) takeItem(h, index);
+}
+
 function advance(h, stage, until) {
+	if (h.smithy.items) return offerItems(h, until);
 	const options = smithyOptions(h.smithy, stage);
 	const preferred = RECOMMENDED[h.hero][stage - 1];
 	const index = Math.max(0, options.indexOf(preferred));
@@ -35,7 +60,11 @@ function advance(h, stage, until) {
 export function initSmithy(room, h) {
 	const clock = room.smithyClock;
 	h.smithy = createSmithy();
-	h.smithy.gear = FINDS.slice(0, clock.gear);
+	if (clock.forgeItems) {
+		h.smithy.items = [];
+		h.forgeHands = [];
+		h.forgeGrowth = clock.gear;
+	} else h.smithy.gear = FINDS.slice(0, clock.gear);
 	h.smithyRewards = [];
 	h.smithyPower = 0;
 	h.smithyBurst = 0;
@@ -47,10 +76,11 @@ export function initSmithy(room, h) {
 }
 
 export function sendSmithy(room, h, reward = null, heal = 0) {
-	if (reward && reward !== 'pick') h.smithyRewards.push([Math.round(room.time * 10) / 10, reward]);
+	if (reward && (h.smithy.items || reward !== 'pick')) h.smithyRewards.push([Math.round(room.time * 10) / 10, reward]);
 	const next = nextStep(room.smithyClock);
 	room.send(h.pid, {
 		t: 'smithy', ...smithyBuild(h.smithy), tm: roundTime(room.time), choice: h.smithyChoice,
+		...(h.smithy.items ? { nextLevel: ITEM_STEPS[room.smithyClock.stage]?.level ?? null, speedBonus: h.forgeGrowth >= 1 } : {}),
 		level: h.level, next: next === null ? null : Math.ceil(next), reward, burstUntil: h.smithyBurst, ...(heal ? { heal } : {}),
 	});
 }
@@ -69,10 +99,13 @@ export function smithyAction(room, pid, msg) {
 		room.updateFrozen();
 		return;
 	}
-	if (!Number.isInteger(msg.i) || msg.i < 0 || msg.i >= choice.options.length) return;
-	applySmithy(h.smithy, h.smithy.stage, choice.options[msg.i]);
+	if (!Number.isInteger(msg.i) || msg.i < (h.smithy.items ? -1 : 0) || msg.i >= choice.options.length) return;
+	if (h.smithy.items) {
+		takeItem(h, msg.i);
+		if (msg.i < 0) room.recalcMods(h);
+	} else applySmithy(h.smithy, h.smithy.stage, choice.options[msg.i]);
 	h.smithyChoice = null;
-	sendSmithy(room, h, 'pick');
+	sendSmithy(room, h, msg.i < 0 ? 'skip' : 'pick');
 	if (room.smithyOpen) {
 		room.smithyOpen = false;
 		room.updateFrozen();
@@ -91,23 +124,38 @@ export function smithyTick(room) {
 	const now = roundTime(room.time);
 	for (const h of room.heroes.values()) {
 		if (h.smithyChoice && now >= h.smithyChoice.until) {
-			h.smithyChoice = null;
-			sendSmithy(room, h);
+			if (clock.forgeItems) takeItem(h, h.smithyChoice.index);
+			else h.smithyChoice = null;
+			sendSmithy(room, h, clock.forgeItems ? 'auto' : null);
 		}
 		if (h.smithyBurst && now >= h.smithyBurst) {
 			h.smithyBurst = 0;
 			room.recalcMods(h);
 		}
 	}
-	while (clock.stage < SMITHY_STEPS.length && now >= nextStep(clock)) {
-		const deadline = SMITHY_STEPS[clock.stage].by * clock.scale;
+	const steps = clock.forgeItems ? ITEM_STEPS : SMITHY_STEPS;
+	while (clock.stage < steps.length && now >= nextStep(clock)) {
+		const deadline = steps[clock.stage].by * (clock.forgeItems && !clock.stage ? 1 : clock.scale);
 		clock.stage++;
-		clock.until = roundTime(Math.min(now, deadline) + SMITHY_WINDOW);
+		clock.until = roundTime(Math.min(now, deadline) + (clock.forgeItems ? ITEM_WINDOW : SMITHY_WINDOW));
 		for (const h of room.heroes.values()) {
 			advance(h, clock.stage, now < clock.until ? clock.until : 0);
 			if (h.smithy.mastery) updateGear(room, h);
-			sendSmithy(room, h, 'forge');
+			sendSmithy(room, h, clock.forgeItems && !h.smithyChoice ? 'auto' : 'forge');
 		}
+	}
+	if (clock.forgeItems) {
+		// Keep survival and movement milestones without granting three extra items or occupying the HUD.
+		const growth = now >= 395 * clock.scale ? 4 : FINDS.filter(k => now >= SMITHY_GEAR[k].at * clock.scale).length;
+		if (growth !== clock.gear) {
+			clock.gear = growth;
+			for (const h of room.heroes.values()) {
+				h.forgeGrowth = growth;
+				updateGear(room, h);
+				sendSmithy(room, h);
+			}
+		}
+		return;
 	}
 	while (clock.gear < FINDS.length && now >= SMITHY_GEAR[FINDS[clock.gear]].at * clock.scale) {
 		const id = FINDS[clock.gear++];
@@ -126,7 +174,7 @@ export function smithyReward(room, h, source) {
 		if (h.level % 5 === 0) {
 			h.smithyBurst = roundTime(room.time + 5);
 			source = 'burst';
-			if (h.st === 0 && h.hp < h.maxHp / 2 && h.smithy.gear.includes('guard')) {
+			if (h.st === 0 && h.hp < h.maxHp / 2 && (h.forgeGrowth >= 2 || h.smithy.gear.includes('guard'))) {
 				heal = Math.round(h.maxHp * SMITHY_GEAR.guard.heal);
 				h.hp += heal;
 			}
@@ -147,19 +195,20 @@ export function smithyMods(h, m) {
 	m.cdMul -= Math.min(0.22, levels * 0.005);
 	m.areaMul += Math.min(0.22, levels * 0.0045);
 	const { path, guard, strike } = SMITHY_GEAR;
-	if (h.smithy.gear.includes('path')) {
+	if (h.forgeGrowth >= 1 || h.smithy.gear.includes('path')) {
 		m.speedMul *= path.speed;
 		m.magnetMul *= path.magnet;
 	}
-	if (h.smithy.gear.includes('guard')) {
-		const mail = h.smithy.mastery ? guard.mastery : guard;
+	if (h.forgeGrowth >= 2 || h.smithy.gear.includes('guard')) {
+		const mastery = h.forgeGrowth >= 4 || h.smithy.mastery;
+		const mail = mastery ? guard.mastery : guard;
 		m.maxHp += mail.hp;
 		m.armor += mail.armor;
 		// The Lord strikes for a share of maximum health. Mail at V recovers
 		// the same share for each hero, including the slow, high-HP smith.
-		m.regen += h.smithy.mastery ? (h.baseHp + m.maxHp) * mail.regenFraction : mail.regen;
+		m.regen += mastery ? (h.baseHp + m.maxHp) * mail.regenFraction : mail.regen;
 	}
-	if (h.smithy.gear.includes('strike')) {
+	if (h.forgeGrowth >= 3 || h.smithy.gear.includes('strike')) {
 		m.cdMul *= strike.cd;
 		m.critChance += strike.crit;
 	}

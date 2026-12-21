@@ -5,6 +5,7 @@ import { parseGameVersion } from '/shared/game-version.js';
 // plus the shareable text and PNG card. Data: `over.card` from the server (server/runlog.js, card()).
 import { modeOf, PLAYER_COLORS, EVENTS, EVENT_INDEX, RELICS, HEROES, WEAPONS } from '/shared/content.js';
 import { SMITHY_NAMES, SMITHY_GEAR } from '/shared/smithy.js';
+import { ITEM_DEFS, ITEM_STEPS, itemNeed } from '/shared/forge-items.js';
 import { smithyEffect } from '/shared/smithy-weapons.js';
 import { iconCell, iconCellStyle } from '/shared/icon-atlas.js';
 import { sanitizeWear, shopItem } from '/shared/shop.js';
@@ -263,6 +264,10 @@ function itemLine(items) {
 function smithyLines(p) {
 	const b = p.smithy;
 	const weapon = WEAPONS[HEROES[p.hero]?.weapon]?.name ?? 'Кузня';
+	if (b.items) {
+		const names = b.items.map(id => ITEM_DEFS[id]?.name).filter(Boolean);
+		return [weapon + ' · Выборы ' + b.stage + '/' + ITEM_STEPS.length, names.join(' · ') || 'Без предметов'];
+	}
 	const pair = b.pair.map(id => SMITHY_NAMES[id]).join(' → ');
 	const features = [SMITHY_NAMES[b.technique], b.temper && 'Закалка — ' + SMITHY_NAMES[b.temper], SMITHY_NAMES[b.mastery]];
 	return [
@@ -276,6 +281,24 @@ function smithyBlock(p) {
 	const [title, features] = smithyLines(p);
 	const box = el('div', 'res-smithy');
 	box.appendChild(el('b', '', title));
+	const items = p.smithy.items;
+	if (items) {
+		const row = el('div', 'res-finds');
+		for (const id of items) {
+			const item = ITEM_DEFS[id];
+			if (!item) continue;
+			const label = el('span', 'px-inline');
+			const pic = el('span', 'px-atlas');
+			pic.setAttribute('aria-hidden', 'true');
+			Object.assign(pic.style, iconCellStyle(iconCell(WEAPONS[item.icon] ? 'weapon' : 'passive', item.icon)));
+			const need = itemNeed(id, items);
+			label.title = [item.desc, need].filter(Boolean).join(' ');
+			label.append(pic, item.name + (need ? ' · ' + need : ''));
+			row.appendChild(label);
+		}
+		box.appendChild(row.children.length ? row : el('span', '', features));
+		return box;
+	}
 	const { pair, temper, mastery } = p.smithy;
 	const hotPrism = temper === 'prism' || mastery === 'double';
 	const orders = mastery === 'reverse' ? [pair, [...pair].reverse()] : [pair];
