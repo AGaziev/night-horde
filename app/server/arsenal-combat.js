@@ -69,7 +69,9 @@ function build(room, h, source, scale = 1) {
 	const src = {
 		...source,
 		smithy: {
-			pack: id === 'lightning' ? 1.35 : 1,
+			// Four-player waves can bury ranged attacks under the mob count.
+			// Keep the extra clear off both boss budgets.
+			pack: (id === 'lightning' ? 1.35 : 1) * (n === 3 && packTaken[h.hero] ? 1.35 : 1),
 			boss: boss[n] / lane[n],
 			lord: (lord[n] / lane[n]) * (n === 0 && id === 'aura' ? 1.25 : 1),
 		},

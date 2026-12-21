@@ -10,7 +10,8 @@ const dt = 1 / TICK_HZ;
 function arena(hero, ids = [], party = false) {
 	const room = new Room('GRIP', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
 	room.addPlayer(1, 'Hero', hero);
-	if (party) room.addPlayer(2, 'Ally', 'knight');
+	const size = typeof party === 'number' ? party : party ? 2 : 1;
+	for (let id = 2; id <= size; id++) room.addPlayer(id, 'Ally' + id, 'knight');
 	assert.ok(room.start());
 	room.time = 10;
 	room.enemies.length = room.fx.length = 0;
@@ -328,14 +329,24 @@ test('#672 only packs take the increased bolt and only the solo Lord takes the s
 		assert.ok(e.hp < e.maxHp, hero);
 		return e.maxHp - e.hp;
 	};
-	for (const duo of [false, true]) {
-		const expected = duo ? 2.05 : 2.13;
+	for (const [size, lane, boss, lord] of [
+		[1, 1, 1, 2.13],
+		[2, 1.14, 1, 2.05],
+		[3, 1.45, 1.09, 2.6],
+		[4, 1.78, 1.2, 3.2],
+		[5, 2.1, 1.26, 3.4],
+		[8, 2.9, 1.4, 3.35],
+	]) {
 		for (const hero of ['stormcaller', 'herald']) {
-			const base = shot(hero, duo, true, false);
-			const pack = shot(hero, duo, false, false) / base;
-			const lord = shot(hero, duo, true, true) / base;
-			assert.ok(Math.abs(pack - (duo ? 1.14 : 1) * (hero === 'stormcaller' ? 1.35 : 1)) < 1e-8, hero + ' pack ' + pack);
-			assert.ok(Math.abs(lord - expected * (!duo && hero === 'herald' ? 1.25 : 1)) < 1e-8, hero + ' lord ' + lord);
+			const base = shot(hero, size, true, false);
+			const ratio = shot(hero, size, false, false) / base;
+			const final = shot(hero, size, true, true) / base;
+			const pack = hero === 'stormcaller' ? 1.35 * (size === 4 ? 1.35 : 1) : 1;
+			assert.ok(Math.abs(ratio - (lane / boss) * pack) < 1e-8, hero + ' pack ' + size);
+			assert.ok(
+				Math.abs(final - (lord / boss) * (size === 1 && hero === 'herald' ? 1.25 : 1)) < 1e-8,
+				hero + ' lord ' + size
+			);
 		}
 	}
 });
