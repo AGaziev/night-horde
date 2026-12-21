@@ -7,6 +7,7 @@ export const GAME_VERSION = 'v93';
 // #662: this default ships in the versioned app archive. Switch it off for a classic-rules release.
 export const SMITHY_DEFAULT = true;
 export const smithyEnabled = setting => setting === '0' ? false : setting === '1' ? true : SMITHY_DEFAULT;
+export const forgeItemsEnabled = setting => setting !== '0';
 export const TICK_HZ = 30;
 export const SNAPSHOT_HZ = 10;
 export const POS_HZ = 15;
@@ -402,15 +403,16 @@ export const heroBit = (heroId) => {
 // Hero ids open for these totals (start heroes first, in HEROES order).
 export const unlockedHeroes = (stats) => Object.keys(HEROES).filter((id) => START_HEROES.includes(id) || (UNLOCKS[id] && (+stats?.[UNLOCKS[id].stat] || 0) >= UNLOCKS[id].need));
 // «Поднимите союзников: 3/10», «Продержитесь 5:00 Стражем: 3:12/5:00».
-export function unlockText(id, smithy = false) {
+export function unlockText(id, smithy = false, forgeItems = false) {
+	if (id === 'ranger' && smithy && forgeItems) return 'Убейте врагов оружием с двумя предметами';
 	return id === 'ranger' && smithy ? 'Убейте врагов оружием с двумя свойствами' : UNLOCKS[id]?.text ?? '';
 }
-export function unlockProgress(id, stats, smithy = false) {
+export function unlockProgress(id, stats, smithy = false, forgeItems = false) {
 	const u = UNLOCKS[id];
 	if (!u) return '';
 	const fmt = (v) => (u.time ? `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, '0')}` : String(Math.floor(v)));
 	const v = Math.min(u.need, Math.max(0, +stats?.[u.stat] || 0));
-	return `${unlockText(id, smithy)}: ${fmt(v)}/${fmt(u.need)}`;
+	return `${unlockText(id, smithy, forgeItems)}: ${fmt(v)}/${fmt(u.need)}`;
 }
 
 // Hero traits (all optional, read by the server from HEROES[id].trait):

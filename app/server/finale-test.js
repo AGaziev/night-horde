@@ -79,7 +79,7 @@ function force(r, lord, beats) {
 }
 
 assert.equal(GAME_VERSION, 'v93');
-assert.equal(PROTO, 48); // #662 private smithy choices
+assert.equal(PROTO, 49); // #670 item choices
 
 // --- 1. schedule ---
 {

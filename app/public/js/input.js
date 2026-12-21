@@ -58,11 +58,11 @@ export class Input {
 			// #144: X answers a teammate's mark during the run; with nothing to answer it stays «skip» of an offer.
 			if (e.code === 'KeyX' && this.enabled && this.onReply && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && this.onReply()) return;
 			const m = /^(?:Digit|Numpad)([1-4])$/.exec(e.code);
-			if (this.onSmithy && (m || e.code === 'KeyR')) {
+			if (this.onSmithy && (m || e.code === 'KeyR' || e.code === 'KeyT')) {
 				// Manual pause stops movement, but keeps this single choice available.
 				if (e.defaultPrevented || e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey
 					|| e.target?.tagName === 'SELECT' || e.target?.tagName === 'INPUT') return;
-				if (this.onSmithy(m ? Number(m[1]) - 1 : 'read')) e.preventDefault();
+				if (this.onSmithy(m ? Number(m[1]) - 1 : e.code === 'KeyT' ? -1 : 'read')) e.preventDefault();
 				return;
 			}
 			if (m && Number(m[1]) <= 3 && this.onDigit) this.onDigit(Number(m[1]) - 1);
