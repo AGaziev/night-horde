@@ -43,6 +43,8 @@ import {
 } from './hero-verbs.js';
 import { RunLog, runStore, enemyKey } from './runlog.js';
 import { castSmithy } from './smithy-combat.js';
+import { castForgeWeapon, forgeHaste } from './forge-weapons.js';
+import { onForgeHit, onForgeDeath, tickForgeEffects } from './forge-effects.js';
 import { smithyClock, initSmithy, sendSmithy, smithyAction, smithyTick, smithyReward, smithyMods } from './smithy.js';
 import { projectControlPoint, projectControlSeparation, controlPointDiffers, controlScale as observedControlScale, lockDelivered } from './control-observation.js';
 import { newSupport, supportStats, activeWardGift, expireWardGift, canReceiveWardGift, deferWardGift, healSupport, controlTick, timedControl, resolveControl } from './support.js';
@@ -382,7 +384,8 @@ const ROOM_CLOSED = 'Комната закрыта хостом'; // #133
 const LATE_JOIN_OFF = 'Хост закрыл вход в идущий забег'; // #134
 
 export class Room {
-	constructor(code, send, { smithy = false } = {}) {
+	constructor(code, send, { smithy = false, forgeItems = false } = {}) {
+		this.forgeItemsEnabled = forgeItems;
 		this.smithyEnabled = smithy;
 		this.smithyClock = null;
 		this.smithyOpen = false;
@@ -424,6 +427,10 @@ export class Room {
 
 	get isLiving() { return this.ruleset === LIVING; }
 	get isHorde() { return this.ruleset === HORDE_RULESET; }
+	get forgeItems() {
+		return this.forgeItemsEnabled && this.smithy;
+	}
+
 	get smithy() {
 		if (this.state !== 'lobby') return !!this.smithyClock;
 		// Old standalone clients can still start a classic solo run while their page updates.
@@ -719,6 +726,7 @@ export class Room {
 		return {
 			t: 'lobby', code: this.code, host: this.host, mode: this.mode, map: this.lobbyMap(),
 			...(this.smithy ? { smithy: true } : {}),
+			...(this.forgeItems ? { forgeItems: true } : {}),
 			dailySelected: this.dailySelected, daily: this.isHorde || this.isLiving ? null : this.daily ?? dailyInMode(this.dailyPreview, this.mode),
 			ruleset: this.ruleset, directorPid: this.directorPid, open: this.open, lateJoin: this.lateJoin,
 			bossSchedule: this.isHorde ? { type: HORDE_BOSS_TYPE, at: HORDE_BOSS_AT } : null,
@@ -737,6 +745,7 @@ export class Room {
 			t: 'start', mode: this.mode, map: this.runMap, len: this.runLength, daily: this.daily, paused: this.frozen, menu: this.paused,
 			mobilityRun: this.runLog?.id, serverNow: Date.now(),
 			...(this.smithy ? { smithy: true, smithyOpen: this.smithyOpen } : {}),
+			...(this.forgeItems ? { forgeItems: true } : {}),
 			ruleset: this.ruleset, directorPid: this.directorPid, arena: this.isHorde ? HORDE_ARENA : null,
 			roundId: this.horde?.roundId ?? null,
 			bossSchedule: this.isHorde ? { type: HORDE_BOSS_TYPE, at: HORDE_BOSS_AT } : null,
@@ -1196,7 +1205,8 @@ export class Room {
 		}
 		this.runMap = this.lobbyMap();
 		this.resetSim();
-		if (this.smithy) this.smithyClock = smithyClock(this.mode);
+		if (this.smithy) this.smithyClock = smithyClock(this.mode, this.forgeItems);
+		this.forgeQueue = null;
 		this.circle?.reset(); // #432: unopened bundles go back to their owners
 		this.state = 'play';
 		this.heroes.clear();
@@ -2958,6 +2968,7 @@ export class Room {
 		if (!this.isLiving) hatTick(this); // #138
 		this.updateTraps(dt);
 		this.updatePuddles(dt);
+		if (this.smithyClock?.forgeItems) tickForgeEffects(this);
 		for (const e of this.enemies) {
 			if (e.outpost || e.caravan) this.confineGuard(e);
 			this.horde?.confine(e);
@@ -5012,7 +5023,9 @@ export class Room {
 			this.addHeat(e, h, weaponDamage * h.mods.emberHeat * (src !== SRC_BURN && src.tags.includes('fire') ? EMBER.fireMul : 1));
 		}
 		if (!e.dead && canSeedAsh) this.seedAsh(e, h, weaponDamage);
-		if (h?.verb && h.st === 0 && !h.offline && dealt > 0 && !src.raw && !src.react && !src.perk
+		const contact = !src.forgeHit || (dealt > 0 && !src.react && !src.raw && onForgeHit(this, h, e, src.forgeHit));
+		if (e.dead && e.forgeMarks) onForgeDeath(this, e, src);
+		if (contact && h?.verb && h.st === 0 && !h.offline && dealt > 0 && !src.raw && !src.react && !src.perk
 			&& src.coilJumps === undefined && !src.echo && Object.hasOwn(SRC, src.weapon)) onVerbHit(this, h, e, weaponDamage, src);
 		this.lastCrit = crit;
 		return dmg;
@@ -5277,7 +5290,7 @@ export class Room {
 		if (h) {
 			h.kills++;
 			if (KNIFE_SRC.has(src.weapon)) h.knifeKills++;
-			else if (h.smithy?.stage >= 2 && src.weapon === h.startWeapon) h.smithyKills++;
+			else if ((h.smithy?.items?.length ?? h.smithy?.stage) >= 2 && src.weapon === h.startWeapon) h.smithyKills++;
 			this.countStreak(h);
 		}
 		if (this.dieFx < MAX_DIE_FX) {
@@ -5825,10 +5838,12 @@ export class Room {
 
 	// #232: a cast that starts this tick gets the verb's cooldown factor; Ведьма's double re-casts her own weapons.
 	castVerbWeapon(h, id, w, dt) {
+		if (h.smithy?.items) dt *= forgeHaste(h, this.time);
 		const before = w.t;
 		const echo = w.t <= dt && echoes(h, id) ? { ...w } : null;
+		const twins = echo && h.smithy?.items ? {} : null;
 		const beforeId = this.nextId, beforeDamage = h.dmg, beforeTimers = this.timers.length;
-		this.castWeapon(h, id, w, dt);
+		this.castWeapon(h, id, w, dt, 1, twins);
 		if (w.t > before) w.t *= castCdMul(this, h, id);
 		if (!echo || (this.nextId === beforeId && h.dmg === beforeDamage && this.timers.length === beforeTimers)) return;
 		const d = doublePos(this, h), saved = SRC[id], x = h.x, y = h.y, dmgMul = h.mods.dmgMul;
@@ -5839,7 +5854,7 @@ export class Room {
 		// compute their damage from h.mods and ignore castWeapon's damageScale.
 		h.mods.dmgMul = dmgMul * HERO_VERBS.witch.damage;
 		try {
-			this.castWeapon(h, id, echo, dt);
+			this.castWeapon(h, id, echo, dt, 1, twins);
 		} finally {
 			SRC[id] = saved;
 			h.mods.dmgMul = dmgMul;
@@ -5849,8 +5864,11 @@ export class Room {
 		this.fx.push(['buildring', Math.round(d.x), Math.round(d.y), 24, 0]);
 	}
 
-	castWeapon(h, id, w, dt, damageScale = 1) {
-		if (h.smithy && castSmithy(this, h, id, w, dt, damageScale, this.weaponSource(h, SRC[id]))) return;
+	castWeapon(h, id, w, dt, damageScale = 1, twins = null) {
+		if (h.smithy) {
+			const cast = h.smithy.items ? castForgeWeapon : castSmithy;
+			if (cast(this, h, id, w, dt, damageScale, this.weaponSource(h, SRC[id]), twins)) return;
+		}
 		const L = attackLevel(id, w.lvl, w.oc, h.mods, w.parts);
 		const oc = overclockId(id, w.oc);
 		const { cdMul, areaMul, amount, durMul } = h.mods;
@@ -7284,19 +7302,19 @@ export class Room {
 
 	// One blade arc: `arc` degrees wide toward `ang`. The 'arc' event draws exactly this sector at the swing's origin.
 	// kind: 0 steel, 1 thunder, 2 thunder (3rd swing). `hit` gets the enemies still alive after it; `mul(e)` scales per enemy.
-	bladeArc(h, ang, arc, range, dmg, src, kind = 0, hit = null, mul = null) {
+	bladeArc(h, ang, arc, range, dmg, src, kind = 0, hit = null, mul = null, origin = h) {
 		if (!(arc > 0)) return 0;
 		const half = (arc * Math.PI) / 360;
-		this.fx.push(['arc', h.pid, Math.round(ang * 100), Math.round(arc), Math.round(range), round3(h.x), round3(h.y), kind]);
+		this.fx.push(['arc', h.pid, Math.round(ang * 100), Math.round(arc), Math.round(range), round3(origin.x), round3(origin.y), kind]);
 		let n = 0;
-		for (const e of this.grid.query(h.x, h.y, range + MAX_ENEMY_R, this.q2)) {
-			if (e.dead || !circleOverlapsArc(e.x, e.y, e.r, h.x, h.y, ang, half, range)) continue;
+		for (const e of this.grid.query(origin.x, origin.y, range + MAX_ENEMY_R, this.q2)) {
+			if (e.dead || !circleOverlapsArc(e.x, e.y, e.r, origin.x, origin.y, ang, half, range)) continue;
 			n++;
 			this.hurtEnemy(e, mul ? dmg * mul(e) : dmg, h, src);
 			if (hit && !e.dead) hit.push(e);
 		}
 		const mid = arc >= 360 ? 0 : range / 2;
-		this.breakAround(h.x + Math.cos(ang) * mid, h.y + Math.sin(ang) * mid, arc >= 180 ? range : range / 2, h);
+		this.breakAround(origin.x + Math.cos(ang) * mid, origin.y + Math.sin(ang) * mid, arc >= 180 ? range : range / 2, h);
 		return n;
 	}
 
@@ -7765,7 +7783,16 @@ export class Room {
 			if (p.bond && !p.bonded) this.spearBond(p);
 			if (p.outT > 0) {
 				p.outT -= dt;
-				if (p.outT <= 0) p.hit.length = 0; // a new pass on the way back
+				if (p.outT <= 0) {
+					p.hit.length = 0; // a new pass on the way back
+					if (p.backSrc) {
+						p.src = p.backSrc;
+						if (p.target) {
+							p.target = null;
+							this.fx.push(['ptgt', p.id, -1, round3(this.time)]);
+						}
+					}
+				}
 			} else if (p.returns) {
 				// Returning: fly straight at the owner and vanish on touch.
 				const dx = p.owner.x - p.x, dy = p.owner.y - p.y;
@@ -8234,7 +8261,7 @@ export class Room {
 			present: Math.max(0, Math.floor(this.time - (h.joinT ?? 0))), mode: this.mode, hero: h.hero, kills: h.kills ?? 0,
 			bosses: Math.max(0, (this.bossKills ?? 0) - (h.boss0 ?? 0)), weapons: h.weapons.size, lvl: h.level ?? 0,
 			duos: [...h.weapons.keys()].filter((id) => DUOS[id]).length,
-			...(h.smithy ? { smithy: h.smithy.stage, smithyKills: h.smithyKills } : {}),
+			...(h.smithy ? { smithy: h.smithy.items?.length ?? h.smithy.stage, smithyKills: h.smithyKills } : {}),
 			awards: Array.isArray(card?.awards) ? card.awards.filter((a) => a.pid === h.pid).length : 0,
 			revives: h.revives ?? 0, knifeKills: h.knifeKills ?? 0, startLvl: this.weaponLineLevel(h, start),
 			daily: !!this.daily, squad: players >= 2,
@@ -8345,6 +8372,9 @@ export class Room {
 		if (en.frozenT > t) st |= ST.frozen;
 		if (en.wetT > t) st |= ST.wet;
 		if (en.markT > t) st |= ST.mark;
+		if (en.forgeMarks) for (const s of en.forgeMarks.values()) {
+			if (s.tar > t) { st |= ST.mark; break; }
+		}
 		if (en.rootT > t) st |= ST.root;
 		if (en.stunT > t) st |= ST.stun;
 		if (en.statueUntil > t) st |= ST.statue;
@@ -8525,7 +8555,8 @@ function withoutMarks(o) {
 
 // Lobby/rooms router. Knows nothing about transports: everything goes through send(pid, msg, json?).
 export class Hub {
-	constructor(send, { smithy = false } = {}) {
+	constructor(send, { smithy = false, forgeItems = false } = {}) {
+		this.forgeItems = smithy && forgeItems;
 		this.smithy = smithy;
 		this.send = send;
 		this.players = new Map(); // pid -> {pid, name, room}
@@ -8573,7 +8604,7 @@ export class Hub {
 	welcome(pid) {
 		const p = this.players.get(pid);
 		if (!p) return;
-		this.send(pid, { t: 'welcome', v: PROTO, pid, name: p.name, room: p.room?.code ?? null, ...(this.smithy ? { smithy: true } : {}) });
+		this.send(pid, { t: 'welcome', v: PROTO, pid, name: p.name, room: p.room?.code ?? null, ...(this.smithy ? { smithy: true } : {}), ...(this.forgeItems ? { forgeItems: true } : {}) });
 		if (p.room) p.room.resync(pid);
 	}
 
@@ -8650,7 +8681,7 @@ export class Hub {
 			case 'create': {
 				if (msg.ruleset === HORDE_RULESET && !isCompatible(pid)) return err('Игра обновилась — обновите страницу (F5), чтобы играть за орду');
 				this.leaveRoom(pid);
-				const room = new Room(this.newCode(), this.send, { smithy: this.smithy });
+				const room = new Room(this.newCode(), this.send, { smithy: this.smithy, forgeItems: this.forgeItems });
 				room.onRunEnd = this.onRunEnd;
 				room.onChat = this.onChat;
 				room.circle.bank = this.bundles ?? null;

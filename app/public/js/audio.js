@@ -895,7 +895,7 @@ export class Sound {
 	// #662: a quick pair of bells for shared XP. Only a major change gets
 	// the strike and the open chord, so a streak cannot drown out warnings.
 	smithy(kind) {
-		if (kind === 'pick') return this.card('pick');
+		if (kind === 'pick' || kind === 'auto' || kind === 'skip') return this.card(kind === 'skip' ? 'skip' : 'pick');
 		const forge = kind === 'forge', level = kind === 'level';
 		const v = this.voice(forge ? 'legend' : 'lvl', forge ? 0.21 : 0.14, 0, 0, forge ? 0.84 : 0.45);
 		if (!v) return;

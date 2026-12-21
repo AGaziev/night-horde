@@ -607,7 +607,7 @@ export class UI {
 			cond.hidden = open;
 			if (open || !UNLOCKS[id]) continue;
 			const u = UNLOCKS[id];
-			cond.textContent = unlockProgress(id, stats, smithy);
+			cond.textContent = unlockProgress(id, stats, smithy, this.lastLobby?.[0].forgeItems);
 			const bar = el('span', 'hero-cond-bar');
 			const fill = el('i');
 			fill.style.width = `${Math.min(100, ((+stats?.[u.stat] || 0) / u.need) * 100).toFixed(0)}%`;
@@ -647,7 +647,7 @@ export class UI {
 
 			const name = HEROES[id].name;
 			const status = p ? 'Занят: ' + p.name : own ? 'Вы' : '';
-			const rule = loanable ? 'На одну ночь' : locked && UNLOCKS[id] ? 'Закрыт: ' + unlockText(id, this.lastLobby?.[0].smithy).toLowerCase() : '';
+			const rule = loanable ? 'На одну ночь' : locked && UNLOCKS[id] ? 'Закрыт: ' + unlockText(id, this.lastLobby?.[0].smithy, this.lastLobby?.[0].forgeItems).toLowerCase() : '';
 			const { hp, speed } = living ? LIVING_STATS[id] : HEROES[id];
 			const statLine = living ? `❤${hp}  ➜${speed}` : `❤ ${hp} · ➜ ${speed}`;
 			if (stats.textContent !== statLine) stats.textContent = statLine;
@@ -810,7 +810,7 @@ export class UI {
 	}
 
 	renderLobby(lobby, me) {
-		const changedRules = !!this.lastLobby?.[0].smithy !== !!lobby.smithy;
+		const changedRules = !!this.lastLobby?.[0].smithy !== !!lobby.smithy || !!this.lastLobby?.[0].forgeItems !== !!lobby.forgeItems;
 		this.lastLobby = [lobby, me];
 		$('lobby-code').textContent = lobby.code || '—';
 		const players = Array.isArray(lobby.players) ? lobby.players : [];
@@ -1702,8 +1702,9 @@ export class UI {
 		const mineStat = !horde && Array.isArray(msg.stats) ? msg.stats.find((s) => s.pid === me && s.loan && HEROES[s.hero]) : null;
 		if (mineStat) {
 			const id = mineStat.hero, H = HEROES[id];
+			const forge = msg.card?.players?.find(p => p.pid === me)?.smithy;
 			const line = fresh.includes(id) ? `${H.name} теперь с вами навсегда`
-				: `${H.name} — на одну ночь. Откроется навсегда: ${unlockProgress(id, this.achStats, !!msg.card?.players?.find(p => p.pid === me)?.smithy)}`;
+				: `${H.name} — на одну ночь. Откроется навсегда: ${unlockProgress(id, this.achStats, !!forge, !!forge?.items)}`;
 			box.appendChild(el('div', 'over-loan', line));
 			box.hidden = false;
 		}

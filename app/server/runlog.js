@@ -2,6 +2,7 @@ import { CARDS, arsenal } from '../public/shared/living.js';
 import { ROUTES } from '../public/shared/living-routes.js';
 import { WANDERERS, HUNTS } from '../public/shared/living-encounters.js';
 import { smithyBuild, SMITHY_NAMES, SMITHY_GEAR, SMITHY_CURSED_WIN } from '../public/shared/smithy.js';
+import { ITEM_DEFS, ITEM_STEPS } from '../public/shared/forge-items.js';
 import { supportStats } from './support.js';
 import { verbReport } from './hero-verbs.js';
 import { compareDaily, dailyKey, dailyLabel } from '../public/shared/daily.js';
@@ -993,6 +994,11 @@ function playerLines(p, living) {
 		}
 		const cards = Object.entries(p.living ?? {}).map(([id, n]) => `${CARDS[id]?.name ?? id} ×${n}`);
 		out.push([`${pre} ${arsenal[p.hero]?.[0] ?? weapon ?? p.heroName}`, ...cards].join(' · '));
+	} else if (smithy?.items) {
+		const picks = smithy.items.map(id => ITEM_DEFS[id]?.name).filter(Boolean);
+		const skipped = smithy.stage - smithy.items.length;
+		if (skipped > 0) picks.push('пропусков ' + skipped);
+		out.push(`${pre} кузня ${smithy.stage}/${ITEM_STEPS.length} · ${picks.join(' · ') || 'начало'}`);
 	} else if (smithy) {
 		const pair = smithy.pair.map(id => SMITHY_NAMES[id]).join(' → ');
 		const changes = [pair, SMITHY_NAMES[smithy.technique], smithy.temper && 'закалка ' + SMITHY_NAMES[smithy.temper], SMITHY_NAMES[smithy.mastery]];

@@ -14,9 +14,11 @@ const livingDodge = process.env.RULESET === 'living' && process.env.LIVING_DASH 
 	? await import('./living-dodge.mjs') : null;
 const APP = process.env.APP ?? new URL('../app/', import.meta.url).pathname;
 const { Room } = await import(APP + '/server/game.js');
-const { TICK_HZ, MODES, EVOS, EVO_BY_WEAPON, FINALE, HERO_VERBS, smithyEnabled } = await import(APP + '/public/shared/content.js');
+const { TICK_HZ, MODES, EVOS, EVO_BY_WEAPON, FINALE, HERO_VERBS, smithyEnabled, forgeItemsEnabled } = await import(APP + '/public/shared/content.js');
 const MODE = process.env.MODE ?? 'night';
 const SMITHY = process.env.RULESET !== 'living' && (smithyEnabled?.(process.env.HORDE_SMITHY) ?? false); // #662: older APPs always use classic pickers.
+const FORGE_ITEMS = SMITHY && !!forgeItemsEnabled?.(process.env.HORDE_FORGE_ITEMS);
+const { itemNeed } = FORGE_ITEMS ? await import(APP + '/public/shared/forge-items.js') : {};
 const MAP = process.env.MAP ?? null;
 const mapSpeedAt = await import(APP + '/public/shared/maps.js').then((m) => m.mapSpeedAt, () => () => 1);
 const DASH_DISTANCE = await import(APP + '/public/shared/mobility.js').then((m) => m.DASH.distance, () => 180);
@@ -97,6 +99,32 @@ function chooseHuman(h, choices) {
 // card with one of these ids first — an addressed measurement of one build; the other seats pick as usual.
 const WANT = new Set(process.env.SIM_WANT?.split(',').filter(Boolean) ?? []);
 const WANT_SEATS = new Set((process.env.SIM_WANT_SEATS ?? '1').split(',').map(Number));
+// A seeded item decision must not consume the next enemy, critical or drop roll.
+const forgeSeed = Number(process.execArgv.find(a => a.startsWith('--random-seed='))?.split('=')[1] ?? 0);
+function chooseItem(h, hand, k) {
+	const items = h.smithy.items;
+	const wanted = WANT_SEATS.has(h.pid) ? hand.options.findIndex(id => WANT.has(id)) : -1;
+	if (wanted >= 0) return wanted;
+	if (pick === 'auto') return hand.index;
+	if (pick !== 'smart') {
+		let n = forgeSeed ^ Math.imul(k + 1, 0x9e3779b9) ^ Math.imul(h.pid, 0x85ebca6b) ^ Math.imul(h.smithy.stage + 1, 0xc2b2ae35);
+		n ^= n << 13; n ^= n >>> 17; n ^= n << 5;
+		return (n >>> 0) % hand.options.length;
+	}
+	const scores = hand.options.map(id => {
+		if (itemNeed(id, items)) return -3;
+		const next = [...items, id];
+		const unlock = items.some(k => itemNeed(k, items) && !itemNeed(k, next));
+		const pairs = [['tar', 'back'], ['tar', 'echo'], ['spark', 'echo'], ['field', 'frost'],
+			['cord', 'venom'], ['wheel', 'spark'], ['venom', 'clock'], ['field', 'lock']];
+		const synergy = pairs.some(pair => pair.includes(id) && pair.every(k => next.includes(k)));
+		const still = h.hero === 'knight';
+		const stance = id === (still ? 'stand' : 'boots') ? 3 : id === (still ? 'boots' : 'stand') ? -2 : 0;
+		return (unlock ? 5 : 0) + (synergy ? 3 : 0) + stance + (id === hand.options[hand.index] ? 1 : 0);
+	});
+	return scores.indexOf(Math.max(...scores));
+}
+
 function choose(h, choices) {
 	if (WANT.size && WANT_SEATS.has(h.pid)) {
 		const i = choices.findIndex((c) => WANT.has(c.id) && c.kind !== 'heal');
@@ -247,7 +275,7 @@ function runOnce(k) {
 	const pending = [];
 	const r = new Room('SIM', (pid, msg) => {
 		queueOffer(pending, pid, msg);
-	}, { smithy: SMITHY });
+	}, { smithy: SMITHY, forgeItems: FORGE_ITEMS });
 	if (process.env.RULESET === 'living') {
 		if (r.setRuleset('living') || MODE !== r.mode) throw new Error(`Living weapons require MODE=${r.mode}`);
 	} else r.setMode?.(MODE);
@@ -464,6 +492,12 @@ function runOnce(k) {
 			if (r.time > SECS * 0.6) TICKS.push(performance.now() - t0);
 		} else r.tick(dt);
 		drainOffers(r, pending, choose, chooseBan);
+		if (FORGE_ITEMS) for (const h of r.heroes.values()) {
+			const hand = h.smithyChoice;
+			if (!hand || h.offline) continue;
+			const i = chooseItem(h, hand, k);
+			r.handle(h.pid, { t: 'smithy', id: hand.id, i });
+		}
 	});
 	if (r.isLiving) result.completion.dodges = dodges;
 	return result;

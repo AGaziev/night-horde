@@ -57,7 +57,7 @@ const ui = new UI();
 const runHistory = setupRunHistory();
 const feedback = setupFeedback(() => net.sid);
 setupCombinations();
-const heroStories = setupHeroStories(document, () => !!state.lobby?.smithy);
+const heroStories = setupHeroStories(document, () => !!state.lobby?.smithy, () => !!state.lobby?.forgeItems);
 const lobbyInvites = setupLobbyInvites(net, (msg) => ui.toast(msg, 'info'));
 // Room chat: keys go to its field only while it has focus (input.js isTyping), so the hero keeps its controls.
 const chat = setupChat({ net, onLive: m => speech.receive(m), onRoom: code => speech.join(code), decorate: (name, wear) => decorateName(name, wear) });
@@ -246,7 +246,8 @@ ui.ogBlock = (root, msg) => {
 	if (root.dataset.run === key && !root.hidden) return;
 	root.dataset.run = key;
 	renderOgBlock(root, view?.og, { balance: view?.balance ?? null, bud: view?.bud ?? null, day: shop.day(),
-		smithy: !!msg.card?.players?.some(p => p.smithy), onShop: () => shop.open('counter'), sound });
+		smithy: !!msg.card?.players?.some(p => p.smithy), forgeItems: !!msg.card?.players?.some(p => p.smithy?.items),
+		onShop: () => shop.open('counter'), sound });
 };
 
 const campStory = document.querySelector('.camp-cu-story');
@@ -290,7 +291,7 @@ function goMenu() {
 	hordeUI.stop();
 	input.setEnabled(false);
 	state.lobby = null;
-	shop.setSmithy(net.smithy);
+	shop.setSmithy(net.smithy, net.forgeItems);
 	ui.show('menu');
 	$('horde-exit').hidden = true;
 	sound.setMode('menu');
@@ -363,7 +364,8 @@ net.on('ping', (ping) => ui.setNet(net.transport, ping, net.connected));
 
 net.on('welcome', (msg) => {
 	net.smithy = msg.smithy === true;
-	if (!msg.room) shop.setSmithy(net.smithy);
+	net.forgeItems = msg.forgeItems === true;
+	if (!msg.room) shop.setSmithy(net.smithy, net.forgeItems);
 	$('menu-combinations').textContent = net.smithy ? 'Связки для «Орды» и испытания дня' : 'Комбинации оружия';
 	$('combination-title').textContent = net.smithy ? 'Связки · «Орда» и испытание дня' : 'Комбинации оружия';
 	speech.connect(msg.voiceKey, net.transport === 'SSE');
@@ -459,13 +461,13 @@ net.on('lobby', (msg) => {
 	hordeUI.stop();
 	$('horde-exit').hidden = true;
 	input.setEnabled(false);
-	if (state.lobby && !!state.lobby.smithy !== !!msg.smithy) {
+	if (state.lobby && (!!state.lobby.smithy !== !!msg.smithy || !!state.lobby.forgeItems !== !!msg.forgeItems)) {
 		heroStories.close();
 		$('combination-matrix').close();
 	}
 	state.lobby = msg;
 	live.lobby(msg);
-	shop.setSmithy(msg.smithy);
+	shop.setSmithy(msg.smithy, msg.forgeItems);
 	state.host = msg.host;
 	chat.join(msg.code);
 	chatBubbles.setRoom(msg.code);
@@ -488,7 +490,7 @@ net.on('lobby', (msg) => {
 	circle.lobby(msg);
 	syncCampPages();
 	const mine = (msg.players || []).find((p) => p.pid === state.me);
-	ui.smithy.lobby(!!msg.smithy, mine?.hero);
+	ui.smithy.lobby(!!msg.smithy, mine?.hero, !!msg.forgeItems);
 	if (mine && HEROES[mine.hero]) {
 		state.hero = mine.hero;
 		if (msg.ruleset !== 'living' && !mine.loan) store.set('nh.hero', mine.hero); // #391: a hero for one night is not remembered as the own pick
@@ -525,7 +527,7 @@ net.on('start', (msg) => {
 	$('hud-daily').textContent = msg.daily ? dailyLabel(msg.daily) : '';
 	$('hud-daily').title = msg.daily?.description ?? '';
 	goGame();
-	shop.setSmithy(!!game.smithy);
+	shop.setSmithy(!!game.smithy, game.forgeItems);
 	ui.smithy.start();
 	input.onSmithy = game.smithy ? action => !chat.isOpen() && $('snd-panel').hidden && ui.smithy.act(action) : null;
 	$('hud-weapons').hidden = $('hud-passives').hidden = !!game.smithy;
@@ -1029,7 +1031,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			const n = +(store.get('nh.coolHint') || 0);
 			if (n < 5) {
 				store.set('nh.coolHint', String(n + 1));
-				ui.toast(game.smithy
+				ui.toast(game.forgeItems ? 'Кристаллы приближают выбор предмета. Через 8 с они сами тянутся к вам' : game.smithy
 					? 'Кристаллы ускоряют ковку. Через 8 секунд они сами тянутся к вам'
 					: 'Оставленные кристаллы через 8 с ползут к вам. Кружите — и они догонят', 'info');
 			}
@@ -1213,7 +1215,7 @@ function heroRule(id, lines) {
 }
 ui.onHero = (id) => {
 	if (state.lobby?.ruleset !== 'living' && !unlocked().has(id) && !ui.heroLoanable(id)) {
-		heroRule(id, [`${HEROES[id].name} пока закрыт.`, unlockProgress(id, ach.stats, state.lobby?.smithy)]);
+		heroRule(id, [`${HEROES[id].name} пока закрыт.`, unlockProgress(id, ach.stats, state.lobby?.smithy, state.lobby?.forgeItems)]);
 		return;
 	}
 	// #391: one hero — one player; the server refuses too (two players pressing at once).

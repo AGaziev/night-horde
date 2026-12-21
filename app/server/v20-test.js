@@ -47,7 +47,7 @@ function setBuild(r, h, weapons, passives = ['crit', 'might', 'haste', 'regen', 
 const NO_PAIRS = ['orbit', 'flask', 'sickle', 'traps', 'prism', 'bomb']; // no duo pairs, no evolutions with the artifacts above
 
 assert.equal(GAME_VERSION, 'v93');
-assert.equal(PROTO, 48); // #662 private smithy choices
+assert.equal(PROTO, 49); // #670 item choices
 
 // --- table: two variants for each plain weapon, one-line descriptions, stats patched only at level 5 ---
 {

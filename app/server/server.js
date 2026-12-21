@@ -12,7 +12,7 @@ import { readFeedback, saveFeedback } from './feedback.js';
 import { createLobbyInvites, inviteCapacity, inviteDelivery } from './lobby-invites.js';
 import { LIVING_PROTOCOL } from '../public/js/snapshot-codec.js';
 import { PROTO, clientProto } from './snapshot-codec.js';
-import { TICK_HZ, GAME_VERSION, MAX_PLAYERS, smithyEnabled } from '../public/shared/content.js';
+import { TICK_HZ, GAME_VERSION, MAX_PLAYERS, smithyEnabled, forgeItemsEnabled } from '../public/shared/content.js';
 import { ProgressStore, vibeBackend, bitrixUid, progressMsg, unlockedOf, isoWeek, hatMsg } from './storage.js';
 import { shopError, utcDay, OG_DAY_CAP } from '../public/shared/shop.js';
 import { campFiles } from './camp-assets.js';
@@ -96,7 +96,7 @@ const hub = new Hub((pid, msg, json) => {
 		if (msg.t === 'welcome') msg = { ...msg, voiceKey: s.conn.voiceKey };
 		s.conn.send(json ?? JSON.stringify(msg), msg.t === 's');
 	}
-}, { smithy: smithyEnabled(process.env.HORDE_SMITHY) });
+}, { smithy: smithyEnabled(process.env.HORDE_SMITHY), forgeItems: forgeItemsEnabled(process.env.HORDE_FORGE_ITEMS) });
 const voices = startVoices(hub, byPid);
 hub.isConnected = (pid) => !!byPid.get(pid)?.conn;
 

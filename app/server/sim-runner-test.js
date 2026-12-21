@@ -6,10 +6,12 @@ import { queueOffer, drainOffers } from '../../pm/sim-runner.mjs';
 import { SMITHY_DEFAULT, smithyEnabled } from '../public/shared/content.js';
 
 const root = new URL('../../', import.meta.url);
-function run(checkpoint, seconds = '900', smithy = false) {
+function run(checkpoint, seconds = '900', smithy = false, forgeItems = true) {
 	const env = { ...process.env, APP: fileURLToPath(new URL('app', root)), MODE: 'night', SIM_CHECKPOINT: checkpoint, K0: '0' };
 	if (smithy === SMITHY_DEFAULT) delete env.HORDE_SMITHY;
 	else env.HORDE_SMITHY = smithy ? '1' : '0';
+	if (forgeItems) delete env.HORDE_FORGE_ITEMS;
+	else env.HORDE_FORGE_ITEMS = '0';
 	for (const key of ['MODE_DMG', 'MODE_HP', 'LATE_DMG', 'LATE_HP', 'FIN_HP', 'FIN_DMG', 'FIN_RATE', 'FIN_REVIVE', 'FLEE', 'H_OVR', 'H_REACT', 'H_SEE', 'NOBAN', 'TICKS']) delete env[key];
 	return spawnSync(process.execPath, [
 		'--import', fileURLToPath(new URL('pm/test-runtime.mjs', root)),
@@ -58,11 +60,17 @@ test('#662 packaged rules work without deployment environment changes and accept
 	assert.equal(smithyEnabled(''), SMITHY_DEFAULT);
 });
 test('#662 the sim runner finishes a smithy run with one native weapon', () => {
-	const log = terminal(run('pause', '0.1', true));
+	const log = terminal(run('pause', '0.1', true, false));
 	assert.equal(log.time, 900);
 	assert.equal(log.team[0].build.smithy.stage, 5);
 	assert.equal(log.team[0].build.weapons.length, 1);
 	assert.equal(log.team[0].picks.length, 0);
+});
+test('#670 the default simulator records eight different items on one weapon', () => {
+	const log = terminal(run('pause', '0.1', true));
+	assert.equal(log.team[0].build.smithy.stage, 8);
+	assert.equal(new Set(log.team[0].build.smithy.items).size, 8);
+	assert.equal(log.team[0].build.weapons.length, 1);
 });
 test('sim runner: an unfinished room fails with diagnostics and produces no loss record', () => {
 	const result = run('stuck', '0.1');
