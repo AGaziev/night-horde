@@ -8,6 +8,7 @@ export const GAME_VERSION = 'v94';
 export const SMITHY_DEFAULT = true;
 export const smithyEnabled = setting => setting === '0' ? false : setting === '1' ? true : SMITHY_DEFAULT;
 export const forgeItemsEnabled = setting => setting !== '0';
+export const forgeLevelsEnabled = setting => setting !== '0';
 export const TICK_HZ = 30;
 export const SNAPSHOT_HZ = 10;
 export const POS_HZ = 15;

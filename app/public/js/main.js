@@ -57,7 +57,7 @@ const ui = new UI();
 const runHistory = setupRunHistory();
 const feedback = setupFeedback(() => net.sid);
 setupCombinations();
-const heroStories = setupHeroStories(document, () => !!state.lobby?.smithy, () => !!state.lobby?.forgeItems);
+const heroStories = setupHeroStories(document, () => !!state.lobby?.smithy, () => !!state.lobby?.forgeItems, () => !!state.lobby?.forgeLevels);
 const lobbyInvites = setupLobbyInvites(net, (msg) => ui.toast(msg, 'info'));
 // Room chat: keys go to its field only while it has focus (input.js isTyping), so the hero keeps its controls.
 const chat = setupChat({ net, onLive: m => speech.receive(m), onRoom: code => speech.join(code), decorate: (name, wear) => decorateName(name, wear) });
@@ -365,6 +365,7 @@ net.on('ping', (ping) => ui.setNet(net.transport, ping, net.connected));
 net.on('welcome', (msg) => {
 	net.smithy = msg.smithy === true;
 	net.forgeItems = msg.forgeItems === true;
+	net.forgeLevels = msg.forgeLevels === true;
 	if (!msg.room) shop.setSmithy(net.smithy, net.forgeItems);
 	$('menu-combinations').textContent = net.smithy ? 'Связки для «Орды» и испытания дня' : 'Комбинации оружия';
 	$('combination-title').textContent = net.smithy ? 'Связки · «Орда» и испытание дня' : 'Комбинации оружия';
@@ -461,7 +462,8 @@ net.on('lobby', (msg) => {
 	hordeUI.stop();
 	$('horde-exit').hidden = true;
 	input.setEnabled(false);
-	if (state.lobby && (!!state.lobby.smithy !== !!msg.smithy || !!state.lobby.forgeItems !== !!msg.forgeItems)) {
+	if (state.lobby && (!!state.lobby.smithy !== !!msg.smithy || !!state.lobby.forgeItems !== !!msg.forgeItems
+		|| !!state.lobby.forgeLevels !== !!msg.forgeLevels)) {
 		heroStories.close();
 		$('combination-matrix').close();
 	}
@@ -490,7 +492,7 @@ net.on('lobby', (msg) => {
 	circle.lobby(msg);
 	syncCampPages();
 	const mine = (msg.players || []).find((p) => p.pid === state.me);
-	ui.smithy.lobby(!!msg.smithy, mine?.hero, !!msg.forgeItems);
+	ui.smithy.lobby(!!msg.smithy, mine?.hero, !!msg.forgeItems, !!msg.forgeLevels);
 	if (mine && HEROES[mine.hero]) {
 		state.hero = mine.hero;
 		if (msg.ruleset !== 'living' && !mine.loan) store.set('nh.hero', mine.hero); // #391: a hero for one night is not remembered as the own pick
@@ -1031,7 +1033,8 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			const n = +(store.get('nh.coolHint') || 0);
 			if (n < 5) {
 				store.set('nh.coolHint', String(n + 1));
-				ui.toast(game.forgeItems ? 'Кристаллы приближают выбор предмета. Через 8 с они сами тянутся к вам' : game.smithy
+				ui.toast(game.forgeLevels ? 'Кристаллы дают опыт всему отряду. На каждом уровне выберите улучшение клавишами 1–3' :
+					game.forgeItems ? 'Кристаллы приближают выбор предмета. Через 8 с они сами тянутся к вам' : game.smithy
 					? 'Кристаллы ускоряют ковку. Через 8 секунд они сами тянутся к вам'
 					: 'Оставленные кристаллы через 8 с ползут к вам. Кружите — и они догонят', 'info');
 			}

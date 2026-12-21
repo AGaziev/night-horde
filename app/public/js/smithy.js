@@ -4,6 +4,8 @@ import { HEROES, PASSIVES, WEAPONS } from '/shared/content.js';
 import { ITEM_DEFS, ITEM_IDS, ITEM_STEPS, ITEM_WINDOW, itemHint, itemNeed } from '/shared/forge-items.js';
 import { SMITHY_GEAR, SMITHY_NAMES, SMITHY_PROPERTIES, SMITHY_WINDOW } from '/shared/smithy.js';
 import { smithyEffect } from '/shared/smithy-weapons.js';
+import { common, GUARD, cardInfo, getName, origins, tactical } from '/shared/arsenal.js';
+import { P } from './game.js';
 import { atlasIcon, fmtTime } from './ui.js';
 
 const $ = id => document.getElementById(id);
@@ -164,6 +166,73 @@ function itemBook(hero) {
 	return lines;
 }
 
+// #672. Rank, cost, exclusions and the hero's two personal modifications come
+// from the same catalogue as combat. A future choice never appears as equipped.
+const ranked = (name, n) => n > 1 ? name + ' ×' + n : name;
+
+function levelBook(hero) {
+	const h = HEROES[hero], header = el('div', 'smithy-book-hero');
+	header.append(icon(h.weapon), el('b', '', h.name + ' · ' + WEAPONS[h.weapon].name),
+		el('span', '', 'Одно оружие на весь забег. Каждый новый уровень даёт личный выбор.'));
+	const lines = [header,
+		el('p', '', 'Собирайте кристаллы для всего отряда. Выбирайте клавишами 1–3. Можно подождать, следующие уровни встанут в очередь. Трижды за забег клавиша T меняет тройку без потери уровня.'),
+		el('p', '', 'В одиночку R ставит бой на паузу для чтения. В отряде бой продолжается. Нажмите на оружие под здоровьем, чтобы посмотреть сборку.'),
+		el('p', '', 'Можно взять два приёма из трёх и две находки из тройки «Петарда, Иней, Репей». Повтор улучшает уже взятый предмет.'),
+	];
+	const headings = ['Приёмы', 'Изменения оружия', 'Находки', 'Связки', 'Доработки'];
+	for (const [group, heading] of headings.entries()) {
+		const list = el('div', 'smithy-book-items');
+		for (const [id, def] of Object.entries(common)) {
+			if (def[1] !== group) continue;
+			const { title, body, note, icon: pic } = cardInfo(hero, {}, id);
+			const row = el('div', 'smithy-book-item');
+			const needs = def[6]?.map(k => getName(k, hero));
+			const label = id === 'teeth' || id === 'special' ? 'Только у героя' : needs?.length ? 'Нужно · ' + needs.join(', ') : '';
+			row.append(icon(pic), el('b', '', title), el('span', '', body + ' ' + note));
+			if (label) row.append(el('span', 'smithy-need', label));
+			list.append(row);
+		}
+		lines.push(el('h3', '', heading), list);
+	}
+	return lines;
+}
+
+function levelHead(hero, { items, ranks }) {
+	const weapon = HEROES[hero].weapon;
+	const row = el('div', 'smithy-weapon');
+	row.append(icon(weapon), el('strong', 'smithy-name', WEAPONS[weapon].name));
+	if (!items.length) return row;
+	const list = el('details', 'arsenal-list');
+	const summary = el('summary', 'arsenal-summary', 'Сборка · ' + items.length);
+	summary.title = 'Взятые улучшения';
+	const itemsBox = el('div', 'arsenal-bag');
+	for (const [id, n] of Object.entries(ranks)) {
+		const found = el('span', 'arsenal-found');
+		const card = cardInfo(hero, { ...ranks, [id]: n - 1 }, id);
+		found.title = card.body;
+		found.append(icon(card.icon), ranked(card.title, n));
+		itemsBox.append(found);
+	}
+	list.append(summary, itemsBox);
+	const moves = origins.filter(id => ranks[id]).map(id => ranked(getName(id, hero), ranks[id]));
+	const line = el('span', 'arsenal-moves', moves.join(' · '));
+	line.title = tactical(hero, ranks).join(' ');
+	row.append(list, line);
+	return row;
+}
+
+function levelOption(hero, ranks, id, index, pick) {
+	const { title, n, body, note, icon: pic } = cardInfo(hero, ranks, id);
+	const button = el('button', 'smithy-action smithy-option');
+	button.type = 'button';
+	button.setAttribute('aria-keyshortcuts', String(index + 1));
+	button.append(el('kbd', '', index + 1), icon(pic), el('b', '', ranked(title, n)),
+		el('span', 'smithy-effect', body), el('span', 'smithy-need', note));
+	button.title = [ranked(title, n), body, note].join(' · ');
+	button.addEventListener('click', pick);
+	return button;
+}
+
 // Optional camp reference. A change of hero updates the examples without
 // changing the selection, readiness, or focus in the lobby.
 function smithyBook(hero) {
@@ -203,30 +272,40 @@ export class SmithyUI {
 		this.panel = $('smithy-choices');
 		this.read = $('smithy-read');
 		this.skip = $('smithy-skip');
+		this.skipLabel = this.skip.textContent;
+		this.skipTitle = this.skip.title;
+		this.dashTitle = $('hud-dash').title;
 		this.skip.addEventListener('click', () => this.act(-1));
 		this.read.addEventListener('click', () => this.act('read'));
 		this.panel.addEventListener('keydown', e => {
-			if (e.key === 'Enter' && e.repeat) e.preventDefault();
+			if ((e.key === 'Enter' || e.key === ' ') && e.repeat) e.preventDefault();
 		});
 	}
 
-	lobby(smithy, hero, forgeItems = false) {
+	lobby(smithy, hero, forgeItems = false, forgeLevels = false) {
 		const book = $('smithy-book');
 		$('classic-book').hidden = $('duo-book-count').hidden = smithy;
 		book.hidden = !smithy;
 		$('camp-open-book').textContent = $('camp-book-title').textContent = smithy ? 'Кузня' : 'Книга связок';
-		if (!smithy || !HEROES[hero] || (this.bookHero === hero && this.bookItems === forgeItems)) return;
+		if (!smithy || !HEROES[hero] || (this.bookHero === hero && this.bookItems === forgeItems && this.bookLevels === forgeLevels)) return;
 		this.bookHero = hero;
 		this.bookItems = forgeItems;
-		book.replaceChildren(...(forgeItems ? itemBook(hero) : smithyBook(hero)));
+		this.bookLevels = forgeLevels;
+		book.replaceChildren(...(forgeLevels ? levelBook(hero) : forgeItems ? itemBook(hero) : smithyBook(hero)));
 	}
 
 	start() {
 		this.stop();
 		if (this.game.smithy) {
+			const levels = this.game.forgeLevels;
 			$('hud-smithy').hidden = false;
 			$('hud-smithy').classList.toggle('forge-items', this.game.forgeItems);
 			this.panel.classList.toggle('forge-items', this.game.forgeItems);
+			this.panel.classList.toggle('forge-levels', levels);
+			$('smithy-timer').hidden = levels;
+			this.skip.disabled = false;
+			this.skip.textContent = levels ? 'T Сменить тройку' : this.skipLabel;
+			this.skip.title = levels ? 'Заменить все три улучшения без потери уровня (T)' : this.skipTitle;
 			this.skip.hidden = !this.game.forgeItems;
 			this.hero = this.game.meta(this.game.me).hero;
 		}
@@ -237,6 +316,8 @@ export class SmithyUI {
 		this.updatePauseButton(false);
 		this.shown = null;
 		this.headKey = '';
+		this.meters = null;
+		$('hud-dash').title = this.dashTitle;
 		this.gainUntil = 0;
 		this.burst = 0;
 		this.heal = 0;
@@ -259,27 +340,38 @@ export class SmithyUI {
 	receive(msg) {
 		const prev = this.game.smithy;
 		if (!prev || Array.isArray(msg.items) !== !!this.game.forgeItems) return;
+		if (!!msg.levels !== !!this.game.forgeLevels) return;
 		if (!Number.isFinite(msg.tm) || msg.tm < prev.tm || msg.stage < prev.stage) return;
+		// During a reading pause several hands can have identical timestamps.
+		if (msg.levels && (msg.level < prev.level || msg.rerolls > prev.rerolls)) return;
 		// Item stages advance on settlement, legacy stages advance on offer.
 		// The initial item hand and the previous idle status both have stage zero.
 		if (!msg.items && msg.stage === prev.stage && !prev.choice && msg.choice) return;
 		if (msg.items && msg.stage === prev.stage && prev.choice && !msg.choice) return;
 		this.game.smithy = msg;
 		if (this.pending?.id !== msg.choice?.id) this.pending = null;
-		const headKey = msg.items
+		const headKey = msg.levels ? String(msg.stage) : msg.items
 			? [msg.stage, ...msg.items, msg.level, msg.next, msg.nextLevel, !!msg.choice].join('/')
 			: [msg.stage, ...msg.pair, msg.technique, msg.temper, msg.mastery, ...msg.gear, Math.ceil(msg.next)].join('/');
 		if (headKey !== this.headKey) {
 			this.headKey = headKey;
 			const head = $('smithy-head');
-			if (msg.items) head.replaceChildren(...itemHead(this.hero, msg));
+			if (msg.levels) {
+				this.meters = el('div', 'arsenal-meters');
+				head.replaceChildren(levelHead(this.hero, this.game.arsenalBuild()), this.meters);
+				const seconds = String(+this.game.dashCooldown().toFixed(2)).replace('.', ',');
+				$('hud-dash').title = '180 ед. за 0,15 с. Перезарядка ' + seconds + ' с. Во время рывка можно получить урон.';
+			} else if (msg.items) head.replaceChildren(...itemHead(this.hero, msg));
 			else {
 				head.replaceChildren(weaponHead(this.hero, msg));
 				if (msg.technique && !msg.mastery) head.append(el('div', 'smithy-technique', SMITHY_NAMES[msg.technique] + ' · ' + DETAILS[msg.technique]));
 				head.append(nextStep(msg));
 			}
 		}
-		if (msg.reward) this.reward(msg);
+		if (msg.levels && msg.reward === 'level') {
+			if (msg.level !== prev.level) this.sound.smithy('level');
+		} else if (msg.reward && !(msg.levels && msg.reward === 'pick' && msg.stage === prev.stage)) this.reward(msg);
+		else if (msg.levels && msg.rerolls < prev.rerolls) this.sound.card?.('reroll');
 		this.sync();
 	}
 
@@ -297,7 +389,10 @@ export class SmithyUI {
 			return;
 		}
 		if (msg.items && kind === 'skip') text = 'Пропуск · Базовый урон +12%';
-		if (msg.items && (kind === 'pick' || kind === 'auto')) {
+		if (msg.levels && kind === 'pick') {
+			const id = msg.items.at(-1);
+			text = 'Взято · ' + ranked(getName(id, this.hero), this.game.arsenalBuild().ranks[id]);
+		} else if (msg.items && (kind === 'pick' || kind === 'auto')) {
 			const id = msg.items.at(-1), before = msg.items.slice(0, -1);
 			const activated = before.filter(key => itemNeed(key, before) && !itemNeed(key, msg.items));
 			const hint = activated.length
@@ -332,6 +427,19 @@ export class SmithyUI {
 		return Math.max(this.game.latest()?.tm ?? 0, this.game.smithy.tm ?? 0);
 	}
 
+	updateMeters() {
+		const state = this.game.myRow()?.[P.arsenal];
+		if (!state || !this.meters) return;
+		const [stored, guard, flag] = state;
+		const { ranks, stats } = this.game.arsenalBuild();
+		const rows = [];
+		if (ranks.spring) rows.push('Заряд ' + stored + '/' + stats.cap);
+		if (ranks.two) rows.push(guard >= GUARD ? 'Щит готов' : 'Щит ' + guard + '/' + GUARD);
+		if (ranks.flag) rows.push(['Поставь знамя', 'Отойди от знамени', 'Знамя стреляет'][flag]);
+		const text = rows.join(' · ');
+		if (this.meters.textContent !== text) this.meters.textContent = text;
+	}
+
 	// Use the last authoritative clock, including while frozen or reconnecting.
 	sync() {
 		const build = this.game.smithy;
@@ -342,6 +450,15 @@ export class SmithyUI {
 			$('smithy-gain').hidden = true;
 			this.gainUntil = 0;
 		}
+		if (build.levels) {
+			this.updateMeters();
+			if (c && !this.game.isAlive()) {
+				if (this.panel.contains(document.activeElement)) $('game').focus({ preventScroll: true });
+				this.panel.hidden = true;
+				this.shown = null;
+				return;
+			}
+		}
 		// A reconnect restores a running burst without replaying its reward.
 		const burst = Math.max(0, Math.ceil((build.burstUntil || 0) - now));
 		if (burst !== this.burst) {
@@ -351,7 +468,7 @@ export class SmithyUI {
 			if (burst) meter.textContent = BONUSES.burst + ' · ' + burst + ' с' + (this.heal ? healing(build, this.heal) : '');
 			else this.heal = 0;
 		}
-		if (!c || now >= c.until) {
+		if (!c || (!build.levels && now >= c.until)) {
 			if (!this.panel.hidden) {
 				if (build.items && c) $('smithy-live').textContent = 'Время истекло. Ждём ответ…';
 				else if (!build.items && build.reward !== 'pick') {
@@ -363,22 +480,24 @@ export class SmithyUI {
 			}
 			return;
 		}
-		const slot = $(this.game.menuPause ? 'pause-smithy' : 'hud-smithy');
+		const slot = $(this.game.menuPause ? 'pause-smithy' : build.levels ? 'smithy-dock' : 'hud-smithy');
 		if (this.panel.parentNode !== slot) slot.append(this.panel);
 		this.panel.hidden = false;
 		if (this.optionId !== c.id) {
 			this.optionId = c.id;
-			this.panel.dataset.stage = build.items ? 'items' : String(build.stage);
-			$('smithy-phase').textContent = build.items ? 'Выбор ' + (build.stage + 1) + '/' + ITEM_STEPS.length : STEPS[build.stage];
+			this.panel.dataset.stage = build.levels ? 'levels' : build.items ? 'items' : String(build.stage);
 			$('smithy-options').replaceChildren(...c.options.map((id, i) => this.option(build, id, i)));
-			$('smithy-live').textContent = build.items
-				? $('smithy-phase').textContent + '. Выберите предмет цифрой от 1 до 3 или пропустите клавишей T. Автоматически получите ' + ITEM_DEFS[c.options[c.index]].name + '.'
-				: STEPS[build.stage] + '. Уже действует ' + SMITHY_NAMES[c.options[c.index]] + '. Заменить цифрой от 1 до ' + c.options.length + '.';
+			if (!build.levels) {
+				$('smithy-phase').textContent = build.items ? 'Выбор ' + (build.stage + 1) + '/' + ITEM_STEPS.length : STEPS[build.stage];
+				$('smithy-live').textContent = build.items
+					? $('smithy-phase').textContent + '. Выберите предмет цифрой от 1 до 3 или пропустите клавишей T. Автоматически получите ' + ITEM_DEFS[c.options[c.index]].name + '.'
+					: STEPS[build.stage] + '. Уже действует ' + SMITHY_NAMES[c.options[c.index]] + '. Заменить цифрой от 1 до ' + c.options.length + '.';
+			}
 		}
 		const open = this.game.smithyOpen, menu = this.game.menuPause;
-		const solo = this.game.solo(), left = Math.ceil(c.until - now);
+		const solo = this.game.solo(), left = build.levels ? null : Math.ceil(c.until - now);
 		if (!solo && this.pending?.t === 'smithy-open') this.pending = null;
-		const state = [c.id, !!open, !!menu, solo, left, !!this.pending, this.net.connected].join('/');
+		const state = [c.id, !!open, !!menu, solo, left, build.pending, build.rerolls, !!this.pending, this.net.connected].join('/');
 		if (this.shown === state) return;
 		this.shown = state;
 		this.read.hidden = menu || !solo;
@@ -387,13 +506,27 @@ export class SmithyUI {
 		this.read.setAttribute('aria-expanded', String(open));
 		this.panel.classList.toggle('reading', open || menu);
 		this.panel.setAttribute('aria-busy', String(!!this.pending));
+		$('smithy-hint').textContent = !this.net.connected ? 'Нет связи' : this.pending ? 'Ждём ответ…' : build.items ? '' : '✓ Уже действует · Сменить 1–' + c.options.length;
+		if (build.levels) {
+			// pending includes the visible hand. A new level updates only this line,
+			// without replacing the button under the pointer or keyboard focus.
+			const waiting = build.pending - 1;
+			const phase = 'Уровень ' + (build.level - waiting) + (waiting ? ' · Ещё ' + waiting + ' в очереди' : '');
+			$('smithy-phase').textContent = phase;
+			this.skip.disabled = build.rerolls <= 0;
+			this.skip.textContent = 'T Сменить тройку · ' + build.rerolls;
+			const labels = c.options.map((id, i) => (i + 1) + ' ' + getName(id, this.hero)).join(', ');
+			const picked = build.reward === 'pick' ? $('smithy-gain').textContent + '. ' : '';
+			$('smithy-live').textContent = picked + phase + '. ' + labels;
+			return;
+		}
 		$('smithy-timer').textContent = (open || menu ? 'Пауза · ' : '') + left + ' с';
 		$('smithy-fill').style.transform = 'scaleX(' + Math.min(1, left / (build.items ? ITEM_WINDOW : SMITHY_WINDOW)) + ')';
-		$('smithy-hint').textContent = !this.net.connected ? 'Нет связи' : this.pending ? 'Ждём ответ…' : build.items ? '' : '✓ Уже действует · Сменить 1–' + c.options.length;
 	}
 
 	option(build, id, i) {
 		const c = build.choice, active = i === c.index;
+		if (build.levels) return levelOption(this.hero, this.game.arsenalBuild().ranks, id, i, () => this.act(i, c.id));
 		if (build.items) return itemOption(this.hero, build, id, i, () => this.act(i, c.id));
 		const button = el('button', 'smithy-action smithy-option');
 		button.type = 'button';
@@ -413,8 +546,9 @@ export class SmithyUI {
 	}
 
 	act(action, id = this.optionId) {
-		const c = this.game.smithy?.choice;
-		if (!this.net.connected || !c || id !== c.id || this.pending || this.panel.hidden || this.now() >= c.until) return false;
+		const build = this.game.smithy, c = build?.choice;
+		if (!this.net.connected || !c || id !== c.id || this.pending || this.panel.hidden) return false;
+		if (build.levels ? !this.game.isAlive() || (action === -1 && build.rerolls <= 0) : this.now() >= c.until) return false;
 		if (action === 'read') {
 			if (!this.game.solo() || this.game.menuPause) return false;
 			this.pending = { t: 'smithy-open', id, v: !this.game.smithyOpen };

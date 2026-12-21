@@ -219,7 +219,8 @@ function blast(room, h, e, volley, depth) {
 // More patches extend coverage. A victim on three overlapping fields takes one tick per owner
 // and kind. The initial flask impacts still deal their own direct damage.
 export function allowFieldTick(room, e, z) {
-	const periods = z.tag === 'imprint' ? (e.imprintTicks ??= new Map()) : (e.mixtureTicks ??= new Map());
+	const periods = z.tag === 'embers' ? (e.emberTicks ??= new Map())
+		: z.tag === 'imprint' ? (e.imprintTicks ??= new Map()) : (e.mixtureTicks ??= new Map());
 	const pid = z.owner.pid;
 	if (periods.get(pid) > room.time + 1e-8) return false;
 	periods.set(pid, room.time + z.tick);

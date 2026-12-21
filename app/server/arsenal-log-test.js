@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { xpForNext } from '../public/shared/content.js';
+import { Room } from './game.js';
+import { RunStore, logText } from './runlog.js';
+import { smithyTick } from './smithy.js';
+
+function start(options) {
+	const r = new Room('LOG', () => {}, options);
+	r.setMode('lunch');
+	r.addPlayer(1, 'Первая', 'spearmaiden');
+	r.addPlayer(2, 'Второй', 'ranger');
+	assert.ok(r.start());
+	return r;
+}
+
+test('#672 personal cards and repeat ranks survive results, storage and rebuilding an uncached card', t => {
+	const dir = mkdtempSync(join(tmpdir(), 'horde-levels-'));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const store = new RunStore();
+	store.persist(dir);
+	const r = start({ smithy: true, forgeItems: true, forgeLevels: true });
+	const tokens = [];
+	for (const h of r.heroes.values()) {
+		for (let n = 0; n < 58; n++) r.addXp(h, xpForNext(h.level, 2));
+		for (let n = 0; n < 57; n++) {
+			const { id } = h.smithyChoice;
+			tokens.push(id);
+			r.handle(h.pid, { t: 'smithy', id, i: n === 2 ? h.pid - 1 : 0 });
+		}
+		tokens.push(h.smithyChoice.id);
+	}
+	r.finish(false);
+	const { log, card } = r.overMsg;
+	assert.ok(!tokens.some(id => JSON.stringify(r.overMsg).includes(id)));
+	for (const [i, h] of [...r.heroes.values()].entries()) {
+		const p = log.team[i];
+		assert.equal(p.smithyRewards.filter(([, type]) => type === 'level').length, 58);
+		assert.equal(p.smithyRewards.filter(([, type]) => type === 'pick').length, 57);
+		assert.equal(p.build.smithy.stage, 57);
+		assert.equal(p.build.smithy.levels, true);
+		assert.deepEqual(p.build.smithy, h.smithy);
+		assert.deepEqual(card.players[i].smithy, h.smithy);
+		const line = log.summary.find(s => s.includes(p.name) && s.includes('кузня'));
+		assert.match(line, i === 0 ? /Двузубец/ : /Ножны/);
+		assert.match(line, /×[2-9]|×[1-9]\d/);
+		assert.doesNotMatch(line, /57\/8|undefined|пропуск/);
+	}
+	assert.match(logText(log), /Двузубец/);
+	store.add(log, ['1'], card);
+	store.add({ ...log, id: 'TEST01' }, ['1']);
+	const previous = [];
+	for (const options of [{}, { smithy: true }, { smithy: true, forgeItems: true }]) {
+		const old = start(options);
+		if (old.smithyClock) {
+			old.time = 550;
+			smithyTick(old);
+		}
+		old.finish(false);
+		store.add(old.overMsg.log, ['1']);
+		previous.push(old.overMsg.log.id);
+	}
+	const restored = new RunStore();
+	restored.persist(dir);
+	assert.equal(restored.history('1').mine.length, 5);
+	for (const key of [log.id, 'TEST01']) {
+		const saved = restored.getCard(key);
+		for (const [i, p] of card.players.entries()) assert.deepEqual(saved.players[i].smithy, p.smithy);
+	}
+	assert.equal(restored.getCard(previous[0]).players[0].smithy, undefined);
+	assert.equal(restored.getCard(previous[1]).players[0].smithy.items, undefined);
+	const old = restored.getCard(previous[2]).players[0].smithy;
+	assert.equal(old.levels, undefined);
+	assert.equal(old.items.length, 8);
+	assert.match(logText(restored.get(previous[2])), /кузня 8\/8/);
+});

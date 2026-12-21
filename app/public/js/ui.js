@@ -810,7 +810,8 @@ export class UI {
 	}
 
 	renderLobby(lobby, me) {
-		const changedRules = !!this.lastLobby?.[0].smithy !== !!lobby.smithy || !!this.lastLobby?.[0].forgeItems !== !!lobby.forgeItems;
+		const changedRules = !!this.lastLobby?.[0].smithy !== !!lobby.smithy || !!this.lastLobby?.[0].forgeItems !== !!lobby.forgeItems
+			|| !!this.lastLobby?.[0].forgeLevels !== !!lobby.forgeLevels;
 		this.lastLobby = [lobby, me];
 		$('lobby-code').textContent = lobby.code || '—';
 		const players = Array.isArray(lobby.players) ? lobby.players : [];
@@ -2248,7 +2249,7 @@ export class UI {
 		const warning = this.hasProtectedBanner() ? bottom($('banner')) : 0;
 		// #670. The hand occupies the left column only. Its height can push
 		// right-hand notices down onto the team commands and dash.
-		const hand = this.smithy?.game?.forgeItems && !this.smithy.panel.hidden;
+		const hand = this.smithy?.game?.forgeItems && !this.smithy.game.forgeLevels && !this.smithy.panel.hidden;
 		const hud = hand ? Math.max(bottom(document.querySelector('.hud-center')), bottom(document.querySelector('.hud-right')))
 			: bottom(document.querySelector('.hud-top'));
 		const top = Math.round(Math.max(hud, bottom($('hud-boss')), Math.ceil(warning)));
@@ -2470,7 +2471,10 @@ export class UI {
 	syncOfferDowned(down, pending) {
 		this.downed = !!down;
 		if (!this.levelup) return;
-		const defer = this.downed && (!this.levelup.hidden || this.forgeBusy());
+		const levels = this.smithy?.game?.smithy;
+		const queued = levels?.levels && levels.choice;
+		const defer = this.downed && (Boolean(queued) || !this.levelup.hidden || this.forgeBusy());
+		if (queued) pending = levels.pending - 1;
 		const line = $('hud-down-offer');
 		if (line) {
 			const text = pending > 0 ? `Выбор улучшения ждёт подъёма · ещё ${pending} в очереди` : 'Выбор улучшения ждёт подъёма';

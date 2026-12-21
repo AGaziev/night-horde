@@ -8,6 +8,7 @@ import { ICON_ATLAS_FILE, iconCell } from '/shared/icon-atlas.js';
 import { MARK_INDEX, MARK_STRIP_FILE } from '/shared/marks.js';
 import { verbFrac } from '/shared/verb-gauge.js';
 import { smithyOrbitRadius } from '/shared/smithy-weapons.js';
+import { GUARD } from '/shared/arsenal.js';
 
 // #151 wave 2: a dropped item is drawn with its atlas icon (the same picture as in the HUD).
 const iconAtlas = typeof Image === 'function' ? Object.assign(new Image(), { src: ICON_ATLAS_FILE }) : null;
@@ -361,6 +362,7 @@ export class Renderer {
 			this.drawItemZones(ctx, game, now);
 			this.drawSteams(ctx, game, now);
 			this.drawBanners(ctx, game, now);
+			if (game.forgeLevels) this.drawPlacedWeapons(ctx, game, now);
 			this.drawEventGround(ctx, game, now);
 			if (view.b?.route) drawRoute(ctx, view.b.route, now);
 			if (!this.lordFrame) this.drawMarks(ctx, game, now);
@@ -2089,6 +2091,7 @@ export class Renderer {
 				const px = pos.x, py = pos.y;
 				const r = def.radius * (wl[6] ? wl[6] / 1000 : game.areaMul(row[P.pid]));
 				def.smithyOrbit = wl[5];
+				if (row[P.arsenal] && wl[0] === 'orbit') { def.count = wl[7] || 1; def.rps = 1 / .58; }
 				if (this.drawMugs(ctx, game.looks?.get(row[P.pid]), px, py, def, def.count, r, tm)) continue;
 				if (HEROES[game.meta(row[P.pid]).hero]?.orbitSkin === 'hammer') {
 					this.drawHammers(ctx, px, py, r, def, tm);
@@ -3962,6 +3965,28 @@ export class Renderer {
 		}
 	}
 
+	// Use the game's flag and knife sprites, including after a reconnect.
+	drawPlacedWeapons(ctx, game, now) {
+		if (!this.sprites?.ready) return;
+		const flag = this.sprites.get('outpost_flag'), knife = this.sprites.get('knife');
+		for (const row of game.view.b?.p || []) {
+			const state = row[P.arsenal];
+			if (row[P.st] || !state) continue;
+			const [, , active, x, y, lodged] = state;
+			if (active && flag && this.visible(x, y)) {
+				const wave = flag.fps ? Math.floor(now * flag.fps) % 3 : 0;
+				ctx.globalAlpha = active === 2 ? 1 : .6;
+				blit(ctx, flag, wave + (row[P.pid] === game.me ? 3 : 0), x, y, ART * .9, false);
+				ctx.globalAlpha = 1;
+			}
+			if (!lodged || !knife) continue;
+			for (const [kx, ky, a] of lodged) {
+				if (this.visible(kx, ky)) this.rotBlit(ctx, knife, 0, kx, ky, a / 100, PROJ_ART.knife);
+			}
+			this.endRot(ctx);
+		}
+	}
+
 	// Знамя: a pole with a red flag and the buff radius.
 	drawBanners(ctx, game, now) {
 		for (const b of game.banners) {
@@ -4371,7 +4396,8 @@ export class Renderer {
 				const wl = visualWeapons(row[P.w]);
 				// #151 wave 2: Бастион as an item (own belt, or another hero's awakening seen as an event).
 				const bastion = wl.some((w) => Array.isArray(w) && w[0] === 'bastion') || (me ? game.relics.includes('bastion') : game.awakened.get(pid) === 'bastion');
-				this.drawWard(ctx, x, y, wardCharges(row, game.view.b, game.view.tm), bastion, now);
+				const lineShield = row[P.arsenal]?.[1] === GUARD ? 1 : 0;
+				this.drawWard(ctx, x, y, wardCharges(row, game.view.b, game.view.tm) + lineShield, bastion, now);
 				const light = game.lights.get(pid);
 				if (light?.beacon && light.end > game.view.tm) this.drawBeacon(ctx, x, y, EVOS.beacon.levels[0], game.areaMul(pid), game.view.tm, pid);
 				if (row[P.heroShield]) {

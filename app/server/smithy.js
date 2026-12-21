@@ -1,6 +1,7 @@
-// #662. All heroes, including downed ones, share the clock. Each owns a single replaceable step.
+// #672. XP grants personal decisions. The shared clock still drives the v92/v94 fallback.
 import { randomUUID } from 'node:crypto';
-import { MAX_LEVEL } from '../public/shared/content.js';
+import { BASE_MAGNET, MAX_LEVEL } from '../public/shared/content.js';
+import { allowed, gearOf, options, specs } from '../public/shared/arsenal.js';
 import { ITEM_STEPS, ITEM_WINDOW, itemOptions } from '../public/shared/forge-items.js';
 import {
 	SMITHY_STEPS, SMITHY_WINDOW, SMITHY_GEAR, createSmithy, smithyBuild, smithyOptions, applySmithy,
@@ -13,11 +14,12 @@ const RECOMMENDED = {
 const FINDS = Object.keys(SMITHY_GEAR);
 const roundTime = t => Math.round(t * 1000) / 1000;
 
-export function smithyClock(mode, forgeItems = false) {
-	return { scale: mode === 'night' ? 1.5 : 1, stage: 0, gear: 0, level: 1, until: 0, forgeItems };
+export function smithyClock(mode, forgeItems = false, forgeLevels = false) {
+	return { scale: mode === 'night' ? 1.5 : 1, stage: 0, gear: 0, level: 1, until: 0, forgeItems, forgeLevels: forgeItems && forgeLevels };
 }
 
-function nextStep({ stage, scale, level, forgeItems }) {
+function nextStep({ stage, scale, level, forgeItems, forgeLevels }) {
+	if (forgeLevels) return null;
 	if (forgeItems) {
 		const step = ITEM_STEPS[stage];
 		if (!step) return null;
@@ -56,20 +58,39 @@ function advance(h, stage, until) {
 	h.smithyChoice = until ? { id: randomUUID(), options, index, until } : null;
 }
 
-// Catch-up uses the team's actual deadlines. It gives no retrospective loot or past choices.
+// Level one starts empty. Only draw the front of the queue, so the next hand
+// always reflects the player's last pick, even after gaining many levels at once.
+const pending = h => h.level - 1 - h.smithy.stage;
+
+function offerLevel(h) {
+	h.smithyChoice = pending(h) > 0
+		? { id: randomUUID(), options: options(h.hero, h.smithy.items, h.forgeSeed, h.forgeRejects) }
+		: null;
+}
+
 export function initSmithy(room, h) {
 	const clock = room.smithyClock;
 	h.smithy = createSmithy();
-	if (clock.forgeItems) {
-		h.smithy.items = [];
-		h.forgeHands = [];
-		h.forgeGrowth = clock.gear;
-	} else h.smithy.gear = FINDS.slice(0, clock.gear);
 	h.smithyRewards = [];
 	h.smithyPower = 0;
 	h.smithyBurst = 0;
 	h.smithyKills = 0;
 	h.smithyChoice = null;
+	if (clock.forgeLevels) {
+		h.smithy.levels = true;
+		h.smithy.items = [];
+		h.arsenal = gearOf(h.smithy.items);
+		h.forgeSeed = Math.floor(Math.random() * 2 ** 32);
+		h.forgeRejects = 0;
+		h.rerolls = 3;
+		return offerLevel(h); // Late arrivals already have their own catch-up level.
+	}
+	if (clock.forgeItems) {
+		h.smithy.items = [];
+		h.forgeHands = [];
+		h.forgeGrowth = clock.gear;
+	} else h.smithy.gear = FINDS.slice(0, clock.gear);
+	// Legacy catch-up follows the team's actual deadlines.
 	for (let stage = 1; stage <= clock.stage; stage++) {
 		advance(h, stage, stage === clock.stage && clock.until > room.time ? clock.until : 0);
 	}
@@ -80,14 +101,15 @@ export function sendSmithy(room, h, reward = null, heal = 0) {
 	const next = nextStep(room.smithyClock);
 	room.send(h.pid, {
 		t: 'smithy', ...smithyBuild(h.smithy), tm: roundTime(room.time), choice: h.smithyChoice,
-		...(h.smithy.items ? { nextLevel: ITEM_STEPS[room.smithyClock.stage]?.level ?? null, speedBonus: h.forgeGrowth >= 1 } : {}),
+		...(h.smithy.levels ? { pending: pending(h), rerolls: h.rerolls }
+			: h.smithy.items ? { nextLevel: ITEM_STEPS[room.smithyClock.stage]?.level ?? null, speedBonus: h.forgeGrowth >= 1 } : {}),
 		level: h.level, next: next === null ? null : Math.ceil(next), reward, burstUntil: h.smithyBurst, ...(heal ? { heal } : {}),
 	});
 }
 
 export function smithyAction(room, pid, msg) {
 	const h = room.heroes.get(pid), choice = h?.smithyChoice;
-	if (room.state !== 'play' || !choice || h.offline || msg.id !== choice.id || room.time >= choice.until) return;
+	if (room.state !== 'play' || !choice || h.offline || msg.id !== choice.id || (choice.until != null && room.time >= choice.until)) return;
 	if (msg.t === 'smithy-open') {
 		if (typeof msg.v !== 'boolean') return;
 		// If another hero joined in flight, release the sender's pending R key without pausing the party.
@@ -100,11 +122,30 @@ export function smithyAction(room, pid, msg) {
 		return;
 	}
 	if (!Number.isInteger(msg.i) || msg.i < (h.smithy.items ? -1 : 0) || msg.i >= choice.options.length) return;
-	if (h.smithy.items) {
+	if (h.smithy.levels) {
+		if (msg.i === -1) {
+			if (h.rerolls <= 0) return;
+			h.rerolls--;
+			h.forgeRejects++;
+			h.smithyRewards.push([Math.round(room.time * 10) / 10, 'reroll']);
+			offerLevel(h);
+			return sendSmithy(room, h);
+		}
+		const id = choice.options[msg.i];
+		if (!allowed(h.arsenal, id)) return;
+		h.smithy.items.push(id);
+		h.smithy.stage = h.smithy.items.length;
+		h.arsenal = gearOf(h.smithy.items);
+		h.forgeRejects = 0;
+		room.recalcMods(h);
+		offerLevel(h);
+	} else if (h.smithy.items) {
 		takeItem(h, msg.i);
 		if (msg.i < 0) room.recalcMods(h);
-	} else applySmithy(h.smithy, h.smithy.stage, choice.options[msg.i]);
-	h.smithyChoice = null;
+	} else {
+		applySmithy(h.smithy, h.smithy.stage, choice.options[msg.i]);
+		h.smithyChoice = null;
+	}
 	sendSmithy(room, h, msg.i < 0 ? 'skip' : 'pick');
 	if (room.smithyOpen) {
 		room.smithyOpen = false;
@@ -121,6 +162,7 @@ function updateGear(room, h) {
 
 export function smithyTick(room) {
 	const clock = room.smithyClock;
+	if (clock.forgeLevels) return;
 	const now = roundTime(room.time);
 	for (const h of room.heroes.values()) {
 		if (h.smithyChoice && now >= h.smithyChoice.until) {
@@ -170,6 +212,10 @@ export function smithyTick(room) {
 export function smithyReward(room, h, source) {
 	let heal = 0;
 	if (source === 'level') {
+		if (h.smithy.levels) {
+			if (!h.smithyChoice) offerLevel(h);
+			return sendSmithy(room, h, source);
+		}
 		room.smithyClock.level = Math.max(room.smithyClock.level, h.level);
 		if (h.level % 5 === 0) {
 			h.smithyBurst = roundTime(room.time + 5);
@@ -188,6 +234,16 @@ export function smithyReward(room, h, source) {
 
 // Rebuild from totals each time, including after a banner, instead of compounding past rewards.
 export function smithyMods(h, m) {
+	if (h.smithy.levels) {
+		// A fixed starting defence replaces the old timed mail and fifth-level heal.
+		m.armor += 2.5;
+		m.regen += h.baseHp * .0065;
+		const { speed, reach } = specs(h.hero, h.arsenal);
+		m.speedMul *= speed / h.speed;
+		m.magnetMul *= reach / BASE_MAGNET;
+		m.dmgMul += h.smithyPower; // Explicit chest, altar, caravan or outpost rewards only.
+		return;
+	}
 	const levels = h.level - 1;
 	h.weapons.get(h.startWeapon).lvl = Math.min(MAX_LEVEL, 1 + Math.floor(h.level / 3));
 	m.dmgMul += levels * 0.075 + h.smithyPower;
