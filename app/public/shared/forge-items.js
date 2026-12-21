@@ -6,7 +6,7 @@ export const ITEM_DEFS = {
 	echo: item('Эхо', 'form', 'echo', 'Повтор с прежнего места через 0,48 с с половиной урона.'),
 	cord: item('Струна', 'form', 'bond', 'От места удара к тебе тянется нить на 2,6 с. Режет каждого один раз.'),
 	tar: item('Смола', 'effect', 'ember', 'Удар метит врага. Попади по нему ещё раз за 2,8 с для взрыва.'),
-	frost: item('Иней', 'effect', 'frost', 'Замедляет задетых врагов на 65% на 1,7 с.'),
+	frost: item('Иней', 'effect', 'frost', 'На 1,7 с замедляет обычных врагов на 65%, боссов на 40%.'),
 	spark: item('Заряд', 'effect', 'lightning', 'Три попадания за 3 с бьют молнией по цели и двум соседям.'),
 	venom: item('Яд', 'effect', 'flask', 'Доза бьёт раз в 0,6 с в течение 3 с. До трёх доз на врага.'),
 	width: item('Размах', 'stat', 'area', 'Удары шире на 35%. Растут и радиусы взрывов и полей.'),
@@ -56,7 +56,7 @@ export function itemHint(id, items, hero) {
 	const ready = items.find(k => missing(k, items) && !missing(k, next));
 	if (ready) return 'Заработает «' + ITEM_DEFS[ready].name + '»';
 	const pair = (a, b) => (a === id && items.includes(b)) || (b === id && items.includes(a));
-	if (pair('back', 'tar')) return 'Возврат взорвёт метки на врагах';
+	if (pair('back', 'tar')) return 'Удар на возврате взорвёт метку';
 	if (pair('stand', 'boots')) return 'На ходу Шпоры, на месте Сошки';
 	if (next.includes('clock') && !missing('clock', next) && (id === 'clock' || haste.includes(id) || targets.includes(id))) {
 		const faster = targets.filter(t => next.includes(t)).map(t => ITEM_DEFS[t].name);
