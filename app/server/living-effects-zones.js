@@ -104,13 +104,20 @@ function network(root, e) {
 	if (!root.b.conductor) return collect(room, seeds);
 	const lines = h.liveZones || [];
 	if (h.wires?.at !== room.time || h.wires.length > lines.length)
-		h.wires = { cells: new Map(), groups: new Set(), at: room.time, length: 0 };
+		h.wires = { cells: new Map(), groups: new Set(), at: room.time, length: 0, revision: 0 };
 	const cache = h.wires;
+	if (cache.length < lines.length) cache.revision++;
 	for (; cache.length < lines.length; cache.length++) {
 		const z = lines[cache.length];
 		if (active(room, z)) addWire(cache, z, room);
 	}
+	// Repeated discharges share this target's wet zones until the next
+	// pull, new pool or tick. Adding a wire can bridge two groups.
+	if (seeds.wires === cache && seeds.revision === cache.revision) return seeds.network;
 	const targets = new Set(collect(room, seeds));
+	seeds.wires = cache;
+	seeds.revision = cache.revision;
+	seeds.network = targets;
 	const x0 = Math.floor((e.x - e.r) / 128), x1 = Math.floor((e.x + e.r) / 128);
 	const y0 = Math.floor((e.y - e.r) / 128), y1 = Math.floor((e.y + e.r) / 128);
 	const used = new Set();
@@ -128,6 +135,10 @@ function network(root, e) {
 	}
 	if (seeds.length) for (const group of cache.groups) {
 		if (used.has(group)) continue;
+		// An intersection only matters if it would extend the target set.
+		let missing = false;
+		for (const o of group.targets) if (!targets.has(o)) { missing = true; break; }
+		if (!missing) continue;
 		if (seeds.some(s => group.lines.some(o => connected(o, s))))
 			for (const o of group.targets) targets.add(o);
 	}
@@ -230,6 +241,8 @@ function trace(path, a, b, orbitRadius = 0) {
 			const z = path.ring ??= addZone(path, 'trail', a, b, r, life, 0.085 * (trail + rift));
 			if (!z.arc) { z.arc = []; z.mid = pos(h); z.extent = orbitRadius + r; }
 			const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+			// A ring grows in place, without changing liveZones.length.
+			if (h.wires?.at === room.time) h.wires.revision++;
 			z.arc.push({ a, b, r, mid, extent: 0.5 * Math.sqrt(distance2(a, b)) + r });
 			z.extent = Math.max(z.extent, Math.sqrt(distance2(z.mid, b)) + r);
 			z.minX = z.mid.x - z.extent; z.maxX = z.mid.x + z.extent;

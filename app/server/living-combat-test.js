@@ -756,6 +756,18 @@ import { bindZones, tickZones } from './living-effects-zones.js';
 }
 
 {
+	const { root, path, room } = direct({ conductor: 1, trail: 1 }, [[0, 0], [90, 0]]);
+	bindZones(root);
+	const [a, b] = room.enemies;
+	root.trace(path, { x: 90, y: 0 }, { x: 95, y: 0 }, 100);
+	const first = root.network(a);
+	assert.equal(first.size, 0);
+	assert.equal(root.network(a), first, 'reuse an unchanged network for the same target');
+	root.trace(path, { x: 95, y: 0 }, { x: 0, y: 0 }, 100);
+	assert.deepEqual([...root.network(a)], [b], 'extending a ring changes reach without adding a wire');
+}
+
+{
 	const { root, path, room } = direct({ conductor: 1 }, [[0, 0], [200, 0], [400, 0]]);
 	bindZones(root);
 	const add = (a, b) => root.zone(path, 'trail', { x: a, y: 0 }, { x: b, y: 0 }, 5, 1, 0.1);
