@@ -676,6 +676,13 @@ export class Room {
 			e.hp *= k * ck;
 			e.maxHp *= k * ck;
 			if (e.barMax) e.barMax *= k * ck;
+			if (this.forgeLevels && e.finLord) {
+				// Contact was priced at spawn. Rebuild that value for the new party,
+				// just like the Lord's percent attacks, even if FIN_DMG used to be zero.
+				e.dmgMul = enemyDmgScale(born, to) * dmgNew * this.finDmg;
+				e.dmg = e.def.dmg * e.dmgMul;
+				continue;
+			}
 			e.dmg *= (e.outpost ? guardDmgK : e.caravan ? caravanDmgK : dmgK) * cdk;
 			e.dmgMul *= (e.outpost ? guardDmgK : e.caravan ? caravanDmgK : dmgK) * cdk;
 		}

@@ -336,3 +336,35 @@ test('#672 Lord pressure is solo only and updates if a player leaves the duel', 
 			assert.equal(r.waltzDmg(h, 0.25), 0.25 * h.maxHp * 0.45);
 		}
 });
+
+test('#672 the Lord’s contact matches a native party after each departure, even across a pressure step', () => {
+	const spawn = (mode, count) => {
+		const room = new Room('LORD', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
+		room.setMode(mode);
+		const heroes = ['ranger', ...Object.keys(HEROES).filter(id => id !== 'ranger')];
+		for (let i = 0; i < count; i++) room.addPlayer(i + 1, heroes[i], heroes[i]);
+		assert.ok(room.start());
+		room.time = room.finPlan.lord;
+		const lord = room.finaleLord([...room.heroes.values()], 4);
+		room.time = room.runLength - 0.1;
+		return { room, lord };
+	};
+	const contact = ({ room, lord }) => {
+		const h = room.heroes.get(1);
+		h.iframes = 0;
+		h.hp = h.maxHp;
+		room.bodyContact(h, lord);
+		return h.maxHp - h.hp;
+	};
+	for (const mode of ['lunch', 'night']) {
+		const party = spawn(mode, 8);
+		for (let n = 7; n >= 1; n--) {
+			party.room.removePlayer(n + 1);
+			const native = spawn(mode, n);
+			assert.equal(party.room.heroes.size, n);
+			assert.equal(party.room.finDmg, native.room.finDmg);
+			assert.ok(Math.abs(contact(party) - contact(native)) < 1e-8, mode + ' ' + n + ' players');
+			for (const field of ['dmg', 'dmgMul']) assert.ok(Math.abs(party.lord[field] - native.lord[field]) < 1e-8, field);
+		}
+	}
+});
