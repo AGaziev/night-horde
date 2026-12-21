@@ -11,11 +11,12 @@ function setup(n=1,living=true) {
 	for(let i=1;i<=n;i++) room.addPlayer(i,'P'+i,'ranger');
 	assert(room.start());
 	const team=[...room.heroes.values()];
+	assert.equal(team.length,n);
 	const tick=t=>{room.time=t;tickRoute(room,team);return room.snapshot().route;};
 	return {room,team,tick};
 }
 
-for (const n of [1,2,8]) {
+for (const n of [1,2,3,4]) {
 	const {room,team,tick}=setup(n);
 	assert(!tick(0));
 	const seen=[];

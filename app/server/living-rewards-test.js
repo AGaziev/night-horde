@@ -3,13 +3,14 @@ import { Room } from './game.js';
 import { CARDS } from '../public/shared/living.js';
 import { updateCaravan, claimCaravan } from './caravans.js';
 
-for (const n of [1,2,8]) {
+for (const n of [1,2,3,4]) {
 	const sent=[];
 	const r = new Room('GOLD',(pid,m)=>sent.push([pid,m]));
 	r.setRuleset('living');
 	for (let i=1;i<=n;i++) r.addPlayer(i,'P'+i,'knight');
 	r.start();
 	const team=[...r.heroes.values()];
+	assert.equal(team.length,n);
 	r.time=314.99;
 	updateCaravan(r,team,1/30);
 	assert.equal(r.snapshot().cv,null);

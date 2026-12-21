@@ -593,15 +593,20 @@ const formationTips = {
 	rear: [-1, 0], wings: [0, -1], phalanx: [.95, .36],
 	scissors: [.8, -.36], windmill: [-.64, .64], cascade: [1.2, 0],
 };
-const hub = new Hub(() => {});
-let live;
-for (const [i, hero] of Object.keys(HEROES).entries()) {
-	hub.addPlayer(i + 1, 'Hero' + i);
-	hub.handle(i + 1, { t: i ? 'join' : 'create', code: live?.code, ruleset: 'living', hero });
-	live = hub.players.get(i + 1).room;
+function livingTeam(ids) {
+	const hub = new Hub(() => {});
+	let live;
+	for (const [i, hero] of ids.entries()) {
+		hub.addPlayer(i + 1, 'Hero' + i);
+		hub.handle(i + 1, { t: i ? 'join' : 'create', code: live?.code, ruleset: 'living', hero });
+		live = hub.players.get(i + 1).room;
+	}
+	assert.ok(live.start());
+	assert.equal(live.heroes.size, ids.length);
+	return live;
 }
-assert.ok(live.start());
-for (const h of live.heroes.values()) {
+const ids = Object.keys(HEROES);
+for (const live of [livingTeam(ids.slice(0, 4)), livingTeam(ids.slice(4))]) for (const h of live.heroes.values()) {
 	const read = {
 		vitality: () => h.maxHp,
 		regen: () => h.mods.regen,

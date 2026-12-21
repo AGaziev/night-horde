@@ -251,6 +251,7 @@ function runOnce(k) {
 	if (process.env.RULESET === 'living') {
 		if (r.setRuleset('living') || MODE !== r.mode) throw new Error(`Living weapons require MODE=${r.mode}`);
 	} else r.setMode?.(MODE);
+	if (N > r.maxMembers) throw new Error(`Requested ${N} players, ${r.ruleset} supports up to ${r.maxMembers}`);
 	if (MAP) r.setMap?.(MAP);
 	for (let pid = 1; pid <= N; pid++) r.addPlayer(pid, 'B' + pid, heroes[(k * N + pid - 1) % heroes.length], null, SIM_UID ? 'sim' + pid : null);
 	r.start();

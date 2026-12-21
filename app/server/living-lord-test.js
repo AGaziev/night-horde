@@ -12,6 +12,7 @@ function duel(size = 1, living = true) {
 	room.time = room.finPlan.lord;
 	room.bossIdx = room.bossAt.length;
 	const heroes = [...room.heroes.values()];
+	assert.equal(heroes.length, size);
 	const lord = room.finaleLord(heroes, 4);
 	room.time = lord.immuneT;
 	lord.x = room.fin.cx = lord.y = room.fin.cy = 0;
@@ -61,7 +62,7 @@ const patterns = {
 
 // Advance a real fight with no outgoing damage. Keep the heroes invulnerable
 // here so all phases play out, then resolve each attack with damage below.
-for (const size of [1, 5, 6, 7, 8]) {
+for (const size of [1, 2, 3, 4]) {
 	const { room, heroes } = duel(size);
 	for (const h of heroes) h.iframes = 90;
 	const seen = [];
@@ -74,10 +75,10 @@ for (const size of [1, 5, 6, 7, 8]) {
 	assert.ok(room.fin.midnight && room.fin.lastWaltz, 'Midnight and the Last Waltz still fit');
 	assert.deepEqual(new Set(seen.slice(0, 10)), new Set(Object.keys(patterns)), `${size}: ${seen}`);
 }
-console.log('PASS ten distinct Living strikes in the real solo and 5–8 player rotation, dawn victory');
+console.log('PASS ten distinct Living strikes in the real 1–4 player rotation, dawn victory');
 
 for (const [kind, [shapeNames, x, y]] of Object.entries(patterns)) {
-	const { room, lord, heroes } = duel(8);
+	const { room, lord, heroes } = duel(4);
 	const [still, dodge] = heroes;
 	room.startCombo(lord, [[kind]]);
 	const signals = room.finTeleNow();
@@ -105,7 +106,7 @@ for (const [kind, [shapeNames, x, y]] of Object.entries(patterns)) {
 	room.updateWaltz(dt);
 	assert.equal(still.hp, after, 'no stacking on overlapping shapes');
 	assert.equal(dodge.hp, dodge.maxHp, kind);
-	assert.equal(room.runLog.fin.hit[kind],7,kind);
+	assert.equal(room.runLog.fin.hit[kind],heroes.length - 1,kind);
 	assert(room.runLog.fin.taken[kind]>0);
 	assert.equal(room.runLog.fin.taken.zone,0);
 	assert.equal(dodge.dawnN, 1, 'one mark for a clean dodge');

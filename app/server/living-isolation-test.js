@@ -3,33 +3,35 @@ import { HEROES, NO_TRAIT } from '../public/shared/content.js';
 import { Room } from './game.js';
 
 const heroes = Object.keys(HEROES);
-const room = new Room('NONE', () => {}, { smithy: true });
-assert.equal(room.lobbyMsg().smithy, true);
-room.setRuleset('living');
-heroes.forEach((hero, i) => room.addPlayer(i + 1, hero, hero));
-assert.equal(room.smithy, false);
-assert.equal(room.lobbyMsg().smithy, undefined);
-assert(room.start());
-assert.equal(room.smithyClock, null);
-assert.equal(room.startMsg().smithy, undefined);
-assert.equal(room.heroes.size, heroes.length);
-for (const h of room.heroes.values()) {
-	assert.ok(!h.smithy, h.hero);
-	assert.equal(h.verb, null, h.hero);
-	assert.deepEqual(h.trait, NO_TRAIT);
-	assert.equal(h.weapons.size, 1);
-	room.hurtPlayer(h, 10);
-	assert.ok(Math.abs(h.maxHp - h.hp - 10.4) < 1e-8, h.hero);
-	h.dash = { x: 1, y: 0 };
-	room.onDashStart(h);
-	h.dash = null;
+for (const team of [heroes.slice(0, 4), heroes.slice(4)]) {
+	const room = new Room('NONE', () => {}, { smithy: true });
+	assert.equal(room.lobbyMsg().smithy, true);
+	room.setRuleset('living');
+	team.forEach((hero, i) => room.addPlayer(i + 1, hero, hero));
+	assert.equal(room.smithy, false);
+	assert.equal(room.lobbyMsg().smithy, undefined);
+	assert(room.start());
+	assert.equal(room.smithyClock, null);
+	assert.equal(room.startMsg().smithy, undefined);
+	assert.equal(room.heroes.size, 4);
+	for (const h of room.heroes.values()) {
+		assert.ok(!h.smithy, h.hero);
+		assert.equal(h.verb, null, h.hero);
+		assert.deepEqual(h.trait, NO_TRAIT);
+		assert.equal(h.weapons.size, 1);
+		room.hurtPlayer(h, 10);
+		assert.ok(Math.abs(h.maxHp - h.hp - 8.9) < 1e-8, h.hero);
+		h.dash = { x: 1, y: 0 };
+		room.onDashStart(h);
+		h.dash = null;
+	}
+	room.tick(1 / 30);
+	assert.equal(room.puddles.length, 0);
+	for (const row of room.snapshot().p) assert.deepEqual(row.slice(14, 16), [0, null]);
+	room.finish(true);
+	assert.ok(room.lastLog.team.every(h => !('verb' in h)));
+	assert.ok(room.overMsg.stats.every(h => !h.verb));
 }
-room.tick(1 / 30);
-assert.equal(room.puddles.length, 0);
-for (const row of room.snapshot().p) assert.deepEqual(row.slice(14, 16), [0, null]);
-room.finish(true);
-assert.ok(room.lastLog.team.every(h => !('verb' in h)));
-assert.ok(room.overMsg.stats.every(h => !h.verb));
 
 const classic = new Room('GUARD', () => {});
 classic.addPlayer(1, 'Guard', 'knight');

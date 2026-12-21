@@ -12,8 +12,11 @@ for (let i = 1; i <= 8; i++) {
 	hub.addPlayer(i, 'Hero' + i);
 	hub.handle(i, { t: i === 1 ? 'create' : 'join', ruleset: 'living', hero: heroes[i - 1], code: room?.code });
 	room = hub.players.get(i).room;
+	// Keep the original eight-player stress scenario reproducible in this benchmark only.
+	if (i === 1) Object.defineProperty(room, 'campSeats', { value: [0, 1, 2, 3, 4, 5, 6, 7] });
 }
 assert.equal(room.size, 8);
+assert.equal(new Set([...room.members.values()].map(m => m.seat)).size, 8);
 assert(room.start());
 const team = [...room.heroes.values()];
 // Keep the original load for comparisons. At equal investment, trade

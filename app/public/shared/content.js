@@ -206,6 +206,9 @@ export const crowdMul = (mode, key, players = 1) => {
 export const MODE_IDS = Object.keys(MODES);
 export const DEFAULT_MODE = 'night';
 export const LIVING_MODE = 'night';
+// Keep large volleys within the shared server tick budget until larger parties are ready.
+export const LIVING_SEATS = Object.freeze([0, 3, 5, 6]);
+export const LIVING_MAX_PLAYERS = LIVING_SEATS.length;
 export const modeOf = (id) => MODES[id] ?? MODES[DEFAULT_MODE];
 export const modeHpMul = (id, players = 1) => {
 	const m = modeOf(id).hpMul ?? 1;

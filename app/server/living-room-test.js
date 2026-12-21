@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { TICK_HZ } from '../public/shared/content.js';
+import { inviteCapacity } from './lobby-invites.js';
+import { LIVING_SEATS, MAX_PLAYERS, TICK_HZ } from '../public/shared/content.js';
 import { Hub, Room } from './game.js';
 const sent=[];
 const hub = new Hub((pid,m)=>sent.push([pid,m]));
@@ -251,3 +252,51 @@ for (const size of [1, 2]) {
 	r.tick(dt);
 	assert.equal(r.tickNo, 27000);
 }
+
+for (const [ruleset, capacity] of [['living', 4], ['pve', 8], ['horde', 5]]) {
+	const replies = [];
+	const hub = new Hub((pid, msg) => replies.push({ pid, msg }));
+	for (let pid = 1; pid <= capacity + 2; pid++) hub.addPlayer(pid, 'Hero ' + pid);
+	hub.handle(1, { t: 'create', ruleset });
+	const room = hub.players.get(1).room;
+	assert.equal(room.ruleset, ruleset);
+	assert.equal(room.maxMembers, capacity);
+	const join = pid => hub.handle(pid, { t: 'join', code: room.code });
+	for (let pid = 2; pid <= capacity; pid++) {
+		assert.equal(inviteCapacity(room, MAX_PLAYERS), capacity - pid + 1);
+		join(pid);
+	}
+	const extra = capacity + 1;
+	hub.handle(extra, { t: 'create' });
+	const reject = pid => {
+		const original = hub.players.get(pid).room;
+		replies.length = 0;
+		join(pid);
+		assert.equal(room.size, capacity);
+		assert.equal(inviteCapacity(room, MAX_PLAYERS), 0);
+		assert.equal(hub.players.get(pid).room, original);
+		assert.ok(replies.some(({ pid: recipient, msg }) => recipient === pid && msg.t === 'err' && /заполнена/.test(msg.msg)));
+	};
+	reject(extra);
+	if (ruleset !== 'living') continue;
+	assert.deepEqual([...room.members.values()].map(m => m.seat).sort(), [...LIVING_SEATS]);
+	assert.equal(new Set(LIVING_SEATS).size, capacity);
+	hub.setOffline(4, true);
+	reject(extra);
+	hub.setOffline(4, false);
+	join(4);
+	assert.equal(room.size, 4);
+	assert.ok(room.start());
+	room.lateJoin = true;
+	reject(extra);
+	hub.leaveRoom(4);
+	for (const h of room.heroes.values()) h.level = 12;
+	join(extra);
+	assert.ok(room.lateDrafts.has(extra));
+	reject(extra + 1);
+	hub.leaveRoom(extra);
+	join(extra + 1);
+	assert.equal(hub.players.get(extra + 1).room, room);
+	assert.ok(room.lateDrafts.has(extra + 1));
+}
+console.log('PASS room capacity by ruleset, invites, reconnect and late draft reservations');

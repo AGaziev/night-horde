@@ -3,7 +3,7 @@
 // at their authors. No explanation on screen (DESIGN.md «Интерфейс без пояснений»): words live in title and
 // aria-label. Heroes, hats and signs are the atlas sprites; plates, the closeup and «В ночь» are Codex's 9-slices
 // (camp-art.js); sitting poses of #452 come by key and replace the standing ones without code.
-import { HEROES, MODES, livingModeLabel } from '/shared/content.js';
+import { HEROES, MODES, LIVING_SEATS, livingModeLabel } from '/shared/content.js';
 import { MAPS, DEFAULT_MAP } from '/shared/maps.js';
 
 import { shopItem } from '/shared/shop.js';
@@ -596,7 +596,10 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 			selected = null;
 			setFocus(false);
 		}
-		table.forEach((p, i) => drawSeat(seatNodes[i], p, p && fresh.has(p.pid)));
+		table.forEach((p, i) => {
+			seatNodes[i].hidden = !p && last.ruleset === 'living' && !LIVING_SEATS.includes(i);
+			drawSeat(seatNodes[i], p, p && fresh.has(p.pid));
+		});
 		replies.sync(last.code);
 		const pick = selected ?? me;
 		drawCloseup(table.find((p) => p?.pid === pick) ?? table.find((p) => p?.pid === me) ?? null);

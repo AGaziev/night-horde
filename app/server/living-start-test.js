@@ -22,8 +22,8 @@ function start(ids, living = true) {
 
 test('Living starts trade health for mobility across all eight weapons', () => {
 	const ids = Object.keys(HEROES);
-	const room = start(ids);
-	const heroes = [...room.heroes.values()].sort((a,b) => a.speed - b.speed);
+	const heroes = [ids.slice(0, 4), ids.slice(4)].flatMap(team => [...start(team).heroes.values()])
+		.sort((a,b) => a.speed - b.speed);
 	assert.equal(heroes.length, 8);
 	assert.equal(new Set(heroes.map(h => h.speed)).size, 8);
 	assert.equal(new Set(heroes.map(h => h.maxHp)).size, 8);
@@ -43,13 +43,12 @@ test('Living starts trade health for mobility across all eight weapons', () => {
 
 test('server health and browser movement agree at spawn, after upgrades and on late entry', () => {
 	const input = { vector: () => ({x:1,y:0}), aim: () => null };
-	const room = start(['smith']);
-	room.lateJoin = true;
 	const game = new Game({ send() {} });
-	for (const [i,hero] of Object.keys(HEROES).filter(id => id !== 'smith').entries()) {
-		assert.equal(room.beginLateJoin(i+2, hero, hero), null);
-	}
-	for (const h of room.heroes.values()) {
+	for (const hero of Object.keys(HEROES)) {
+		const room = start([hero === 'smith' ? 'knight' : 'smith']);
+		room.lateJoin = true;
+		assert.equal(room.beginLateJoin(2, hero, hero), null);
+		const h = room.heroes.get(2);
 		const initial = start([h.hero]).heroes.get(1);
 		assert.equal(h.speed, initial.speed);
 		assert.equal(h.hp, initial.hp);

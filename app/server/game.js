@@ -22,7 +22,7 @@ import {
 	BOSS_SCHEDULE, BOSS_POOL, FINAL_BOSS, bossHpScale, BOSS_POWER, bossPowerHp, REACT, REACTION_IDS, REACTIONS, reactionHint, SYNERGIES,
 	beaconAngle, PEAK_WARN, peakSchedule, EMBER, DEW_DROP, RARITIES, CHEST_FLOOR, rollRarity, passiveStep, passiveDesc,
 	FINALE, finaleFight, finaleRingR, finaleHpMul, finaleDmgMul, clampToRing,
-	MODES, DEFAULT_MODE, LIVING_MODE, timeScale, bossTimes, modeHpMul, modeDmgMul, crowdMul, SPECIALS, specialCap, SHIELD_DIRS, SHIELD_SHIFT, ALTAR_DEALS,
+	MODES, DEFAULT_MODE, LIVING_MODE, LIVING_SEATS, timeScale, bossTimes, modeHpMul, modeDmgMul, crowdMul, SPECIALS, specialCap, SHIELD_DIRS, SHIELD_SHIFT, ALTAR_DEALS,
 	OVERCLOCKS, weaponLevel, attackLevel, overclockId, BANS_START, FORGE_MIN_LEVEL, forgeRecipe,
 	AFFINITY, AFFINITY_IDS, AFFINITY_WINDOW, AFFINITY_EVERY, affinityOf,
 	DUO_SIGNATURE_POWER, duoPartLevel, duoLineagePower,
@@ -68,6 +68,8 @@ const SNAPSHOT_EVERY = Math.max(1, Math.round(TICK_HZ / SNAPSHOT_HZ));
 const HORDE_POS_JITTER_SECONDS = 0.2;
 // Row widths of the flat snapshot arrays; must match the pushes in Room.snapshot() (the codec relies on them).
 const SNAP_STRIDE = { e: 6, g: 4, z: 4, tr: 6, it: 4 };
+const CAMP_SEATS = Object.freeze(Array.from({ length: MAX_PLAYERS }, (_, i) => i));
+
 // Living volleys overlap in co-op. Scale by party size only, never by
 // rolled cards, recent damage, boss phases or the success of a run.
 const LIVING_POWER = [1, 1, 1, 1, .96, .93, .90, .87];
@@ -428,7 +430,8 @@ export class Room {
 		return this.smithyEnabled && this.ruleset === 'pve' && !this.dailySelected && [...this.members.keys()].every(isCompatible);
 	}
 	get heroCount() { return [...this.members.values()].filter((m) => m.role !== 'director').length; }
-	get maxMembers() { return this.isHorde ? HORDE_MAX_HEROES + 1 : MAX_PLAYERS; }
+	get campSeats() { return this.isLiving ? LIVING_SEATS : CAMP_SEATS; }
+	get maxMembers() { return this.isHorde ? HORDE_MAX_HEROES + 1 : this.campSeats.length; }
 	resultHeroes() { return this.isHorde ? this.runHeroes : this.heroes; }
 
 	setRuleset(id) {
@@ -539,7 +542,7 @@ export class Room {
 	// others do not jump when someone comes or goes.
 	freeSeat(rnd = Math.random) {
 		const used = new Set([...this.members.values()].map((m) => m.seat));
-		const free = Array.from({ length: MAX_PLAYERS }, (_, i) => i).filter((i) => !used.has(i));
+		const free = this.campSeats.filter((i) => !used.has(i));
 		return free.length ? free[Math.floor(rnd() * free.length)] : 0;
 	}
 
