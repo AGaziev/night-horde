@@ -78,7 +78,7 @@ function force(r, lord, beats) {
 	r.startCombo(lord, beats);
 }
 
-assert.equal(GAME_VERSION, 'v94');
+assert.equal(GAME_VERSION, 'v95');
 assert.equal(PROTO, 50); // #672 level choices
 
 // --- 1. schedule ---
