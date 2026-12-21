@@ -3,12 +3,18 @@ import { HEROES, NO_TRAIT } from '../public/shared/content.js';
 import { Room } from './game.js';
 
 const heroes = Object.keys(HEROES);
-const room = new Room('NONE', () => {});
+const room = new Room('NONE', () => {}, { smithy: true });
+assert.equal(room.lobbyMsg().smithy, true);
 room.setRuleset('living');
 heroes.forEach((hero, i) => room.addPlayer(i + 1, hero, hero));
+assert.equal(room.smithy, false);
+assert.equal(room.lobbyMsg().smithy, undefined);
 assert(room.start());
+assert.equal(room.smithyClock, null);
+assert.equal(room.startMsg().smithy, undefined);
 assert.equal(room.heroes.size, heroes.length);
 for (const h of room.heroes.values()) {
+	assert.ok(!h.smithy, h.hero);
 	assert.equal(h.verb, null, h.hero);
 	assert.deepEqual(h.trait, NO_TRAIT);
 	assert.equal(h.weapons.size, 1);

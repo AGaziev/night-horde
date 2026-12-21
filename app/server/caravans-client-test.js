@@ -62,15 +62,17 @@ try {
 	assert.equal(getElementById('hud-caravan').hidden, true);
 	assert.equal(renderer.arrowList(game, 0).filter(arrow => arrow.kind === 'caravan').length, 0);
 
-	// Use the same HUD for the full Living night and a later classic run.
-	for (const living of [true, false]) {
-		const room = new Room('HUD', () => {});
+	// Switch between all three reward paths without recreating the HUD.
+	for (const mode of ['smithy', 'living', 'classic']) {
+		const living = mode === 'living', smithy = mode === 'smithy';
+		const room = new Room('HUD', () => {}, { smithy: mode !== 'classic' });
 		if (living) room.setRuleset('living');
 		else room.setMode('night');
 		room.addPlayer(1, 'Hero', 'knight');
 		room.start();
 		const team = [...room.heroes.values()];
 		game.begin(room.startMsg());
+		assert.equal(!!game.smithy, smithy);
 		const show = () => {
 			game.onSnapshot(room.snapshot());
 			game.view.b = game.latest();
@@ -83,8 +85,8 @@ try {
 		assert.equal(getElementById('hud-caravan').hidden, false);
 		const caption = getElementById('hud-caravan-status').textContent;
 		const reward = getElementById('hud-caravan-reward').textContent;
-		assert.match(caption, living ? /180 с · легендарная карта/ : /перековка каждому/);
-		assert.match(reward, living ? /легендарн.*карт.*25%.*20%/i : /легендарная перековка/);
+		assert.match(caption, living ? /180 с · легендарная карта/ : smithy ? /усиление оружия/ : /перековка каждому/);
+		assert.match(reward, living ? /легендарн.*карт.*25%.*20%/i : smithy ? /оружие.*сильнее.*25%.*20%/i : /легендарная перековка/);
 		if (living) assert.doesNotMatch(reward, /перековк/);
 
 		room.time = 600;
@@ -95,7 +97,7 @@ try {
 		const posts = getElementById('hud-outposts');
 		assert.equal(posts.hidden, false);
 		assert.match(posts.textContent, /Аванпосты: 0\/2 · охрана 0\/80/);
-		assert.match(posts.title, living ? /выбранн.*трофей/i : /легендарная перековка/);
+		assert.match(posts.title, living ? /выбранн.*трофей/i : smithy ? /усилить оружие отряда/i : /легендарная перековка/);
 		if (living) assert.doesNotMatch(posts.title, /перековк/);
 	}
 	console.log('Caravan client: real snapshot, HUD guarded/open/closed, cargo drawing and offscreen direction: OK');

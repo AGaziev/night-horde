@@ -89,6 +89,10 @@ try {
 	await shot(a,'living-coop-camp');
 	await a.click('#lobby-start');
 	for (const p of [a,z]) await p.waitForFunction(()=>window.__nh.game.ruleset==='living' && window.__nh.game.latest()?.tm>0);
+	for (const p of [a,z]) {
+		assert(await p.evaluate(()=>!window.__nh.game.smithy && !window.__nh.state.lobby?.smithy));
+		assert(await p.locator('#hud-smithy').isHidden());
+	}
 	assert.match(await a.innerText('#live-controls'),/стрелки/);
 	await a.waitForTimeout(450);
 	assert(!await a.evaluate(()=>window.__nh.game.livingFx.length),'idle heroes cannot shoot');
@@ -198,6 +202,10 @@ try {
 	await legacy.click('#lobby-start');
 	await legacy.waitForFunction(()=>window.__nh.game.latest()?.tm>0 && window.__nh.game.ruleset==='pve');
 	assert(await legacy.locator('#live-status').isHidden());
+	const smithy = await legacy.evaluate(()=>!!window.__nh.net.smithy);
+	assert.equal(await legacy.evaluate(()=>!!window.__nh.game.smithy),smithy);
+	assert.equal(await legacy.locator('#hud-smithy').isVisible(),smithy);
+	console.log('PvE Smithy active:',smithy);
 	const orig=await legacy.evaluate(()=>window.__nh.game.local.x);
 	await legacy.keyboard.down('ArrowRight');
 	await legacy.waitForFunction(x=>window.__nh.game.local.x>x+15,orig);
