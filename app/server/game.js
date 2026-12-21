@@ -2911,11 +2911,9 @@ export class Room {
 			if (this.frozen) return;
 		}
 		this.time += dt;
-		if (this.smithyClock) {
-			// At 30 Hz, 27,000 additions of dt fall just short of 900 s. Snap only the final step.
-			if (this.time >= this.runLength - 1e-6) this.time = this.runLength;
-			smithyTick(this);
-		}
+		// At 30 Hz, 27,000 additions of dt fall just short of 900 s. Snap only the final step.
+		if ((this.smithyClock || this.isLiving) && this.time >= this.runLength - 1e-6) this.time = this.runLength;
+		if (this.smithyClock) smithyTick(this);
 		this.controlCredited.clear();
 		resolveSwarm(this);
 		this.contactFrames = new Map([...this.heroes.values()].map(h => [h, contactFrame(h, this.time, dt)]));

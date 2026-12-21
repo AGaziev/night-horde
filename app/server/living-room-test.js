@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { TICK_HZ } from '../public/shared/content.js';
 import { Hub, Room } from './game.js';
 const sent=[];
 const hub = new Hub((pid,m)=>sent.push([pid,m]));
@@ -216,4 +217,37 @@ import { logText } from './runlog.js';
 		assert.doesNotMatch(text.split('\n\n')[0], /Легендарные находки.*Запал/);
 		assert.doesNotMatch(text, /режим «Обед»|слоты 6 \+ 4|разгоны: предложено|Эволюций и связок/);
 	}
+}
+
+// Let the server accumulate all 27,000 steps. Setting time to 900 - dt
+// before the last tick hides rounding errors that allow a post-dawn hit.
+for (const size of [1, 2]) {
+	const r = new Room('DAWN', () => {}, { smithy: true });
+	r.setRuleset('living');
+	for (let pid = 1; pid <= size; pid++) r.addPlayer(pid, 'Hero' + pid, pid === 1 ? 'knight' : 'smith');
+	assert.ok(r.start());
+	const dt = 1 / TICK_HZ;
+	// Keep the real Lord and deadline, without random XP offers freezing solo play.
+	r.events.tick = () => {};
+	r.nextEliteT = r.nextInvasionT = Infinity;
+	r.peaks = r.peaks.filter(p => p.id === 'dawn');
+	r.bossIdx = r.bossAt.length - 1;
+	r.spawn = (step, alive) => { if (r.fin) Room.prototype.spawn.call(r, step, alive); };
+	for (const h of r.heroes.values()) h.iframes = 910;
+	r.handle(1, { t: 'pause', v: true });
+	r.tick(dt);
+	assert.equal(r.tickNo, size === 1 ? 0 : 1);
+	r.handle(1, { t: 'pause', v: false });
+	for (let i = r.tickNo; i < 26999; i++) r.tick(dt);
+	assert.equal(r.tickNo, 26999);
+	assert.equal(r.state, 'play');
+	assert.ok(r.fin?.lord?.hp > 0);
+	r.tick(dt);
+	assert.equal(r.state, 'over');
+	assert.equal(r.tickNo, 27000);
+	assert.equal(r.time, 900);
+	assert.equal(r.overMsg.grade, 1);
+	assert.ok(r.overMsg.fin.hpLeft > 0);
+	r.tick(dt);
+	assert.equal(r.tickNo, 27000);
 }
