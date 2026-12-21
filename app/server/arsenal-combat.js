@@ -11,8 +11,8 @@ const lane = [1, 1.14, 1.45, 1.78, 2.1, 2.36, 2.63, 2.9];
 const boss = [1, 1, 1.09, 1.2, 1.26, 1.3, 1.35, 1.4];
 const lord = [2.13, 2.05, 2.6, 3.2, 3.4, 3.45, 3.4, 3.35];
 
-// Fixed protection against wave contacts and shots. Boss patterns, elite
-// hazards and map events keep their own damage. Never scales with level.
+// Fixed protection against wave contacts and shots. The Lord, elite hazards
+// and map events keep their own damage. Never scales with level.
 // Solo and group waves have different damage curves. Use the current
 // party size, never the number of survivors or which allies they picked.
 const packTaken = {
@@ -26,6 +26,9 @@ export function arsenalIncoming(hero, from, players) {
 	const taken = packTaken[hero]?.[players > 1 ? 1 : 0];
 	if (!taken || typeof from !== 'string') return 1;
 	const enemy = ENEMIES[from.split(':', 1)[0]];
+	// Small parties lose ranged heroes to intermediate bosses. This replaces
+	// the wave modifier for these hits, so protection never stacks.
+	if (players >= 2 && players <= 4 && enemy?.boss && enemy.bk !== 'lord') return 0.85;
 	return enemy && !enemy.boss ? taken : 1;
 }
 

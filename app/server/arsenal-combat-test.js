@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Room } from './game.js';
 import { HEROES, TICK_HZ } from '../public/shared/content.js';
 import { GUARD, gearOf, specs, options } from '../public/shared/arsenal.js';
-import { arsenalRow, tickArsenal } from './arsenal-combat.js';
+import { arsenalIncoming, arsenalRow, tickArsenal } from './arsenal-combat.js';
 import { heroVerbTick } from './hero-verbs.js';
 
 const dt = 1 / TICK_HZ;
@@ -291,6 +291,29 @@ test('#672 wave protection applies before armour and only to a wave source', () 
 	room.hurtPlayer(h, 20, 'spitter:shot');
 	assert.equal(h.support.blocked, prevented);
 	assert.equal(h.hp, h.maxHp);
+});
+
+test('#672 intermediate bosses in small groups only, independent of surviving players', () => {
+	const soft = ['stormcaller', 'witch', 'ranger', 'alchemist', 'spearmaiden'];
+	const sources = ['brood', 'ram:dash', 'twin', 'twinhalf', 'gunner:shot', 'boss', 'boss:dash', 'elite:blast', 'outpost'];
+	for (const hero in HEROES) {
+		for (const size of [1, 2, 3, 4, 5, 6, 7, 8]) {
+			for (const from of sources) {
+				const affected =
+					soft.includes(hero) &&
+					size >= 2 &&
+					size <= 4 &&
+					['brood', 'ram:dash', 'twin', 'twinhalf', 'gunner:shot'].includes(from);
+				assert.equal(arsenalIncoming(hero, from, size), affected ? 0.85 : 1, [hero, size, from].join(' '));
+			}
+		}
+	}
+	const { room, h } = arena('spearmaiden', [], true);
+	room.heroes.get(2).st = 1;
+	const hp = h.hp;
+	room.hurtPlayer(h, 20, 'twinhalf');
+	const damage = 20 * 0.85 * h.trait.dmgTaken - h.mods.armor - h.guard;
+	assert.ok(Math.abs(hp - h.hp - damage) < 1e-8);
 });
 
 test('#672 only packs take the increased bolt and only the solo Lord takes the stronger bell', () => {
