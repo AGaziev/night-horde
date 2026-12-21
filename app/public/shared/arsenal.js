@@ -13,9 +13,9 @@ function generator(seed) {
 const native = {
 	spearmaiden: [40, 0.91, 402],
 	ranger: [22, 0.72, 325],
-	knight: [44, 0.72, 113],
-	smith: [52, 1.08, 104],
-	herald: [36, 0.57, 97],
+	knight: [44, 0.72, 149],
+	smith: [52, 1.08, 146],
+	herald: [36, 0.74, 152],
 	witch: [36, 0.57, 398],
 	alchemist: [27, 1.18, 315],
 	stormcaller: [28, 1.09, 336],

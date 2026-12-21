@@ -43,7 +43,7 @@ import {
 } from './hero-verbs.js';
 import { RunLog, runStore, enemyKey } from './runlog.js';
 import { castSmithy } from './smithy-combat.js';
-import { arsenalPackHp, arsenalRow, arsenalRadius, castArsenal, tickArsenal, arsenalDash, arsenalGem, blockWithLine, sweepGems } from './arsenal-combat.js';
+import { arsenalPackHp, arsenalRow, arsenalRadius, arsenalReady, castArsenal, tickArsenal, arsenalDash, arsenalGem, blockWithLine, sweepGems } from './arsenal-combat.js';
 import { arsenalContact, leaveEmbers, strikeDamage } from './arsenal-effects.js';
 import { castForgeWeapon, forgeHaste, forgeArea } from './forge-weapons.js';
 import { allowFieldTick, onForgeHit, onForgeDeath, tickForgeEffects } from './forge-effects.js';
@@ -670,7 +670,7 @@ export class Room {
 			// The finale Lord also follows his own per-group multiplier; the arena keeps its size.
 			const k = e.outpost ? guardHpK : e.caravan ? caravanHpK : e.finLord ? bossK * (finaleHpMul(this.mode, to) / finaleHpMul(this.mode, from))
 				: e.powerSized ? ((to + 1) / (from + 1)) : e.boss ? bossK : hpK;
-			const born = e.born * this.tscale;
+			const born = (e.born ?? this.time) * this.tscale;
 			const pack = this.forgeLevels && !e.boss ? arsenalPackHp(born, to) / arsenalPackHp(born, from) : 1;
 			const ck = e.boss ? 1 : crowdHpK * pack, cdk = e.boss ? 1 : crowdDmgK;
 			e.hp *= k * ck;
@@ -5856,11 +5856,12 @@ export class Room {
 	castVerbWeapon(h, id, w, dt) {
 		if (h.smithy?.items && !h.arsenal) dt *= forgeHaste(h, this.time);
 		const before = w.t;
-		const echo = w.t <= dt && echoes(h, id) ? { ...w } : null;
+		const ready = h.arsenal ? arsenalReady(w.t, dt) : w.t <= dt;
+		const echo = ready && echoes(h, id) ? { ...w } : null;
 		const twins = echo && h.smithy?.items ? {} : null;
 		const beforeId = this.nextId, beforeDamage = h.dmg, beforeTimers = this.timers.length;
 		this.castWeapon(h, id, w, dt, 1, twins);
-		if (w.t > before) w.t *= castCdMul(this, h, id);
+		if (!h.arsenal && w.t > before) w.t *= castCdMul(this, h, id);
 		if (!echo || (this.nextId === beforeId && h.dmg === beforeDamage && this.timers.length === beforeTimers)) return;
 		const d = doublePos(this, h), saved = SRC[id], x = h.x, y = h.y, dmgMul = h.mods.dmgMul;
 		SRC[id] = { ...saved, echo: true };

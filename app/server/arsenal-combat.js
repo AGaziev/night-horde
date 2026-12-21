@@ -2,20 +2,20 @@
 // anchor, start a return or copy itself. Secondary strikes can still light powder.
 import { BLADE_MEND, HEROES, PLAYER_IFRAMES, TICK_HZ } from '../public/shared/content.js';
 import { GUARD, specs } from '../public/shared/arsenal.js';
-import { stanceBack } from './hero-verbs.js';
+import { castCdMul, stanceBack } from './hero-verbs.js';
 import { angle, position, point, round, distance, shotKind, ring, hitCircle, spearKick, zap } from './smithy-native.js';
 import { count, effectSource, later, tickBarbs, usable } from './arsenal-effects.js';
 
 const TAU = Math.PI * 2;
 const lane = [1, 1.14, 1.45, 1.78, 2.1, 2.36, 2.63, 2.9];
 const boss = [1, 1, 1.09, 1.2, 1.26, 1.3, 1.35, 1.4];
-const lord = [1.9, 2.05, 2.6, 3.2, 3.4, 3.45, 3.4, 3.35];
+const lord = [2.13, 2.05, 2.6, 3.2, 3.4, 3.45, 3.4, 3.35];
 
 // Wave HP previously assumed all of the automatic v94 attack bonuses. Keep
 // the opening wave intact, and scale later spawns without changing hero stats.
 export function arsenalPackHp(nt, players) {
 	const late = Math.min(1, Math.max(0, (nt - 140) / 540));
-	return 1 - late * [0.42, 0.48, 0.48, 0.4, 0.31, 0.24, 0.19, 0.14][players - 1];
+	return 1 - late * [0.46, 0.48, 0.48, 0.4, 0.31, 0.24, 0.19, 0.14][players - 1];
 }
 // Each group gets a fixed coefficient, with separate budgets for packs and bosses.
 // No multiplier depends on time, earned levels or the number of items.
@@ -63,7 +63,10 @@ function edge(a, p, e) {
 	return Math.hypot(e.x - a.x - u * (p.x - a.x), e.y - a.y - u * (p.y - a.y));
 }
 function nearLine(room, a, p, pad) {
-	return room.grid.query((a.x + p.x) / 2, (a.y + p.y) / 2, distance(a, p) / 2 + room.maxEnemyR + pad, []);
+	// Avoid a quadratic scan of empty grid cells when a player leaves a flag far behind.
+	const len = distance(a, p);
+	if (len > 960) return room.enemies.slice();
+	return room.grid.query((a.x + p.x) / 2, (a.y + p.y) / 2, len / 2 + room.maxEnemyR + pad, []);
 }
 function wire(room, p, q, cut) {
 	room.fx.push(['wire', round(p.x), round(p.y), round(q.x), round(q.y), Number(cut)]);
@@ -282,7 +285,27 @@ function hitHammers(c) {
 	s.hammers.length = n;
 }
 
+// Aim using the same edge as the actual swing, bell or hammer. Large targets
+// (especially the Lord) can be hit well before their centre enters the circle.
 function targetFor(c, p, range) {
+	if (['whip', 'aura', 'orbit'].includes(c.id)) {
+		const { id, room, b, area } = c;
+		let reach = range;
+		if (id === 'whip') reach += b.special ? 155 + 17 * area : 7 * (area - 1);
+		if (id === 'aura') reach += b.teeth ? 76 * area : 9 * (area - 1);
+		if (id === 'orbit') reach = Math.max(range, range * 0.78 + 22 * area);
+		let nearest = null,
+			best = Infinity;
+		for (const e of room.grid.query(p.x, p.y, reach + room.maxEnemyR, [])) {
+			if (e.dead) continue;
+			const d = distance(p, e);
+			if (d < best && d <= reach + (id === 'aura' ? e.r * 0.5 : e.r)) {
+				nearest = e;
+				best = d;
+			}
+		}
+		return nearest;
+	}
 	if (c.id === 'flask') return c.room.densestPoints(p, 1, range)[0];
 	if (c.id === 'spear' || c.id === 'lightning') {
 		const best = c.room.toughest(p, range);
@@ -295,7 +318,7 @@ function fire(model, from, kind, mul = 1) {
 	const { room, h, id, k, b, area, power, s } = model;
 	const p = position(from),
 		range = k.range + (kind === 'flag' ? 23 * (b.silk || 0) : 0);
-	const target = targetFor(model, p, range + (id === 'aura' && b.teeth ? 76 * area : 0));
+	const target = targetFor(model, p, range);
 	if (!target) return false;
 	const a = angle(p, target);
 	const c = { ...model, p, a, kind, mul, range, target };
@@ -368,10 +391,18 @@ function activeFlag(c) {
 	return c.b.flag && c.s.flag && distance(c.h, c.s.flag) >= c.k.link;
 }
 
+// Compare once with the same tolerance for the weapon and the witch's double.
+export function arsenalReady(t, dt) {
+	return t - dt <= 1e-9;
+}
+
 export function castArsenal(room, h, id, w, dt, scale, source) {
 	if (id !== HEROES[h.hero].weapon) return false;
-	w.t -= dt;
-	if (w.t > 0) return true;
+	if (!arsenalReady(w.t, dt)) {
+		w.t -= dt;
+		return true;
+	}
+	const carry = w.t > 0 ? Math.max(0, dt - w.t) : 0;
 	const c = build(room, h, source, scale);
 	if (id === 'orbit') {
 		if (h.verb.reforge) {
@@ -383,7 +414,9 @@ export function castArsenal(room, h, id, w, dt, scale, source) {
 	}
 	let cast = fire(c, h, source.echo ? 'echo' : 'main');
 	if (!cast && !source.echo && activeFlag(c)) cast = fire(c, c.s.flag, 'flag', 0.45 + (c.b.flag - 1) * 0.18);
-	w.t = cast ? h.mods.cdMul / c.k.rate : 0.08;
+	// Preserve the fractional tick across consecutive shots. An empty field
+	// polls for targets, never banks attacks while waiting for one.
+	w.t = cast ? (h.mods.cdMul * castCdMul(room, h, id)) / c.k.rate - carry : 0.08;
 	return true;
 }
 
@@ -399,7 +432,14 @@ function cut(c, line, flag) {
 		const dmg = power * (flag ? 0.72 : 0.94 + 0.22 * (b.cordWeight || 0));
 		for (const e of nearLine(room, line, h, width + Math.min(190, distance(before, h)))) {
 			if (e.dead || line.hit.has(e.id)) continue;
-			const crossed = side(line, before, e) * side(line, h, e) <= 0 && along(line, h, e) > 0 && along(line, h, e) < 1;
+			// A swept segment covers only the triangle between its two positions.
+			// A zero-length previous segment cannot cut across the whole screen.
+			const turn = side(line, before, h);
+			const crossed =
+				Math.abs(turn) > 1e-6 &&
+				side(line, before, e) * turn >= 0 &&
+				side(before, h, e) * turn >= 0 &&
+				side(h, line, e) * turn >= 0;
 			if (!crossed && edge(line, h, e) > e.r + width && (!armedNow || flag || edge(line, line.from, e) > e.r + width))
 				continue;
 			if (!(room.hurtEnemy(e, dmg, h, src) > 0)) continue;
@@ -429,7 +469,7 @@ function release(c) {
 	s.spent = 0;
 	s.stored = 0;
 	s.loadedAt = null;
-	ring(c, h, 44, 3);
+	ring(c, h, 44, 1);
 	count(h, 'release');
 	for (let i = 0; i < qty; i++) later(c, 0.115 * i, () => fire(c, at, 'spring', 0.77));
 	if (b.double && qty === k.cap && from) later(c, 0.14, () => fire(c, from, 'double', 0.95));

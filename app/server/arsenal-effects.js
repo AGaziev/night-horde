@@ -175,8 +175,10 @@ export function leaveEmbers(room, h, e, src) {
 	const r = 41 * (src.arsenalHit?.area ?? h.arsenalArea ?? 1);
 	// addPatch compacts the shared list. Defer until the current puddle scan is over.
 	later({ room, h }, 0, () => {
-		room.addPatch(h, at.x, at.y, r, duration, power * 0.24, 0.43, effectSource(src, 'ash'), 0, 'embers', 12, { zk: 1 }).t =
-			0.08;
+		room.addPatch(h, at.x, at.y, r, duration, power * 0.24, 0.43, effectSource(src, 'ash'), 0, 'embers', 12, {
+			zk: 1,
+			lab: false,
+		}).t = 0.08;
 		count(h, 'ash');
 	});
 }
