@@ -6,6 +6,7 @@ import { BOSS_TAKEN, LINES, PARTY_LINES, VITALS, WAVE_TAKEN, bandageHp } from '.
 import { arsenalIncoming } from './arsenal-combat.js';
 import { heroVerbTick, verbDash } from './hero-verbs.js';
 import { Room } from './game.js';
+import { PROTO, clientProto } from './snapshot-codec.js';
 
 const dt = 1 / TICK_HZ;
 const isVital = id => common[id][1] === 5;
@@ -141,13 +142,13 @@ test('#677 the heart fills only its own increase once and leaves percent strikes
 	h.hp = 84;
 	hold('heart');
 	take('heart');
-	assert.deepEqual([h.hp, h.maxHp], [95, 101]);
+	assert.deepEqual([h.hp, h.maxHp], [89, 95]);
 	r.recalcMods(h);
 	r.recalcMods(h);
-	assert.deepEqual([h.hp, h.maxHp], [95, 101]);
+	assert.deepEqual([h.hp, h.maxHp], [89, 95]);
 	hold('heart');
 	take('heart');
-	assert.deepEqual([h.hp, h.maxHp], [106, 112]);
+	assert.deepEqual([h.hp, h.maxHp], [95, 101]);
 	assert.equal(h.baseHp, base);
 	assert.equal(r.waltzDmg(h, 0.3), strike);
 	const lost = o => {
@@ -161,9 +162,9 @@ test('#677 the heart fills only its own increase once and leaves percent strikes
 	down.r.downHero(down.h, 'other');
 	down.hold('heart');
 	down.take('heart');
-	assert.deepEqual([down.h.hp, down.h.maxHp, down.h.st], [0, 101, 1]);
+	assert.deepEqual([down.h.hp, down.h.maxHp, down.h.st], [0, 95, 1]);
 	down.r.manualRevive(down.h, [down.r.heroes.get(2)]);
-	near(down.h.hp, 101 * REVIVE_HP_FRACTION);
+	near(down.h.hp, 95 * REVIVE_HP_FRACTION);
 });
 
 test('#677 the starting defence stays, sap counts from the starting health and mail cuts after armour', () => {
@@ -172,10 +173,10 @@ test('#677 the starting defence stays, sap counts from the starting health and m
 	assert.equal(h.mods.armor, 2.5);
 	near(h.mods.regen, base * 0.0065);
 	equip(['heart', 'heart', 'sap']);
-	near(h.mods.regen, base * 0.008);
+	near(h.mods.regen, base * 0.007);
 	equip(['heart', 'heart', 'sap', 'sap']);
-	near(h.mods.regen, base * 0.0095);
-	for (const [ids, cut] of [[[], 0], [['mail'], 0.06], [['mail', 'mail'], 0.12]]) {
+	near(h.mods.regen, base * 0.0075);
+	for (const [ids, cut] of [[[], 0], [['mail'], 0.03], [['mail', 'mail'], 0.06]]) {
 		equip(ids);
 		h.hp = h.maxHp;
 		r.hurtPlayer(h, 20, 'other');
@@ -449,4 +450,23 @@ test('#677 the book quotes the protection that combat applies', () => {
 	assert.match(cardInfo('stormcaller', { spring: 1 }, 'spring').note, /64 шага /);
 	assert.match(cardInfo('stormcaller', { spring: 1 }, 'stop').note, /64 шага /);
 	assert.match(cardInfo('stormcaller', { spring: 1, pawl: 3 }, 'pawl').body, /32 шага /);
+});
+
+test('#677 a v95 page must refresh before it can receive an unknown card', t => {
+	const v95 = 50;
+	const old = 501, current = 502;
+	const msgs = [];
+	const r = new Room('LIFE', (_, m) => msgs.push(m), { smithy: true, forgeItems: true, forgeLevels: true });
+	clientProto.set(old, v95);
+	clientProto.set(current, PROTO);
+	t.after(() => { clientProto.delete(old); clientProto.delete(current); });
+	r.addPlayer(old, 'one', 'stormcaller', null, String(old));
+	assert.equal(r.forgeLevels, false);
+	r.addPlayer(current, 'two', 'knight', null, String(current));
+	assert.equal(r.start(), false);
+	assert.ok(msgs.some(m => m.t === 'err' && m.msg.includes('обновить страницу')));
+	assert.equal(msgs.some(m => m.t === 'smithy'), false);
+	clientProto.set(old, PROTO);
+	assert.equal(r.forgeLevels, true);
+	assert.equal(r.start(), true);
 });

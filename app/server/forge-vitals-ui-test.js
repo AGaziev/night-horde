@@ -68,36 +68,36 @@ test('#677 a survival card stands apart, shows real numbers and follows the heal
 	const [weapon, , heart] = cards();
 	assert.match(heart.className, /arsenal-vital/);
 	assert.doesNotMatch(weapon.className, /arsenal-vital/);
-	assert.match(heart.textContent, /Крепкое сердце.*Стойкость 1\/2.*90 → 101.*84\/90 → 95\/101.*Оружие сейчас не усилится/);
+	assert.match(heart.textContent, /Крепкое сердце.*Стойкость 1\/2.*90 → 95.*84\/90 → 89\/95.*Оружие сейчас не усилится/);
 	heart.focus();
 	health(60, 90);
 	hud.sync();
 	assert.equal(cards()[2], heart);
 	assert.equal(document.activeElement, heart);
-	assert.match(heart.textContent, /60\/90 → 71\/101/);
-	assert.match(heart.title, /60\/90 → 71\/101/);
+	assert.match(heart.textContent, /60\/90 → 65\/95/);
+	assert.match(heart.title, /60\/90 → 65\/95/);
 
-	health(38, 101);
+	health(38, 95);
 	hud.receive(hand(['spring', 'blast', 'teeth', 'edge', 'heart'], ['blast', 'bandage', 'double'], { tm: 70 }));
 	const bandage = cards()[1];
-	assert.match(bandage.textContent, /Перевязка.*Вернёт 23 здоровья.*35%.*38 → 61 из 101/);
-	health(78, 101);
+	assert.match(bandage.textContent, /Перевязка.*Вернёт 23 здоровья.*35%.*38 → 61 из 95/);
+	health(72, 95);
 	hud.sync();
-	assert.match(bandage.textContent, /78 → 101 из 101/);
-	health(79, 101);
+	assert.match(bandage.textContent, /72 → 95 из 95/);
+	health(73, 95);
 	hud.sync();
 	assert.match(bandage.textContent, /уйдёт в запас/);
-	assert.doesNotMatch(bandage.textContent, /79 →/);
+	assert.doesNotMatch(bandage.textContent, /73 →/);
 });
 
 test('#677 the second line names what it closes, alone it never mentions party cards', t => {
 	const alone = scene(t);
-	alone.health(70, 101);
+	alone.health(70, 95);
 	alone.hud.receive(hand(['cord', 'blast', 'teeth', 'heart'], ['mail', 'edge', 'spindle']));
 	assert.match(alone.cards()[0].textContent, /Закроет «Живицу» до конца забега/);
 	assert.doesNotMatch(alone.cards()[0].textContent, /Плечо|чашу/);
 	const pair = scene(t, ['stormcaller', 'witch']);
-	pair.health(70, 101);
+	pair.health(70, 95);
 	pair.hud.receive(hand(['cord', 'blast', 'teeth', 'heart'], ['edge', 'shoulder', 'spindle']));
 	assert.match(pair.cards()[1].textContent, /2,5 с вместо 3.*60% здоровья вместо 50%.*Закроет «Живицу», «Кольчугу» и «Общую чашу»/);
 	pair.hud.receive(hand(['cord', 'blast', 'teeth', 'heart', 'shoulder'], ['shoulder', 'edge', 'width'], { tm: 90 }));

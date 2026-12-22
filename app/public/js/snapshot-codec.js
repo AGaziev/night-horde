@@ -3,7 +3,8 @@
 // Format reference: DESIGN.md, «Снимок s».
 
 export const LIVING_PROTOCOL = '5'; // Field objectives, their markers and rewards.
-export const PROTO = 50; // #672: persistent hands, rerolls and per-player weapon state in p[16].
+export const PROTO = 51; // #677: a v95 page cannot render the new survival cards.
+// 50 — #672: persistent hands, rerolls and per-player weapon state in p[16].
 // 47 — #42: gd carries the complete guard telegraph in keys and deltas.
 // 45 — #427: facets, circle acknowledgements and shot author. 44 — #156: a cooled gem rides `g` as tier + 4 (43 — #151 wave 2: dropped items in `it`, item fx).
 // 42: #120: trap rows carry the trigger radius (`tr` 6 wide) and kind 5, a sprung snare re-arming.
