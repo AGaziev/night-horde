@@ -2,7 +2,21 @@
 // the warnings. Only a server lcontact produces a hit on a character.
 import { FINALE } from '/shared/content.js';
 import { TIDES, WAKE, tideRadius } from '/shared/lord-tide.js';
+import { cel, sword } from './living-weapon-art.js';
+import { fissure, aftershock } from './living-smith.js';
 import { blit } from './sprites.js';
+
+const attacks = typeof Image === 'function' ? new Image() : null;
+if (attacks) attacks.src = '/sprites/living-attacks.png';
+
+function tile(ctx, index, x, y, size, angle = 0) {
+	if (!attacks?.naturalWidth || size < 1) return;
+	ctx.save();
+	ctx.translate(x, y);
+	ctx.rotate(angle);
+	ctx.drawImage(attacks, index * 64, 0, 64, 64, -size / 2, -size / 2, size, size);
+	ctx.restore();
+}
 
 const TAU = Math.PI * 2;
 const unit = n => Math.min(1, Math.max(0, n));
@@ -17,7 +31,18 @@ const poses = {
 
 export function castPose(casts) {
 	const c = casts?.find(c => poses[c.kind] && c.t < c.duration);
-	return c && { kind: poses[c.kind], t: c.t, offset: 0 };
+	if (!c) return;
+	const pose = { kind: poses[c.kind], t: c.t, offset: 0 };
+	const [type, x, y, a] = c.ev;
+	if (type === 'lcone' || type === 'bline' || (type === 'warn' && !TIDES[c.kind])) {
+		// Anticipate, hold, then extend the arm on release. The turn is
+		// chosen from the locked aim, independent of the last walk frame.
+		pose.flip = type === 'lcone' ? Math.cos(a) < 0 : (type === 'bline' ? (x + a) / 2 : x) < c.x;
+		const release = type === 'bline' ? .56 : .22;
+		pose.frame = Math.min(2, Math.floor(c.t * 4));
+		if (c.t >= c.duration - release) pose.frame = 3;
+	}
+	return pose;
 }
 
 function sprite(ctx, sheet, frame, x, y, scale, angle = 0) {
@@ -128,92 +153,200 @@ function tide(ctx, sp, c) {
 	} else crest(ctx, sp, x, y, r, inward, t);
 }
 
-// The whole projected footprint hits at once. Form it above the floor,
-// then drop it into its warning, including both flat ends of a lane.
-function cut(ctx, sp, c, k) {
-	const [type, x, y, a, b, width] = c.ev;
-	const lane = type === 'bline', angle = lane ? Math.atan2(b - y, a - x) : a;
-	const len = lane ? Math.hypot(a - x, b - y) : width;
-	const fall = unit((k - .7) / .3) ** 2, reach = unit((k - .14) / .6);
-	const lift = 65 * (1 - fall);
-	const strip = sp.get('duo_dashcut');
-	if (c.kind === 'double') sprite(ctx, sp.get('lord_court2'), Math.min(3, Math.floor(c.t * 6)), x, y + 34, .5);
-	ctx.translate(x, y - lift);
-	ctx.rotate(angle);
-	if (lane) {
-		const origin = Math.max(0, Math.min(len, (c.x - x) * Math.cos(angle) + (c.y - y) * Math.sin(angle)));
-		// The side lanes and transverse cuts start away from the caster.
-		const arrive = unit(k / .36);
-		const across = (c.y - y) * Math.cos(angle) - (c.x - x) * Math.sin(angle);
-		ctx.translate(0, across * (1 - arrive));
-		const left = origin * (1 - reach), right = mix(origin, len, reach);
-		sprite(ctx, sp.get('ember_flame_hot'), Math.floor(c.t * 7), origin, 12, .65 * (1 - reach));
-		ctx.translate(left, 0);
-		const length = right - left;
-		ctx.fillStyle = 'rgba(51,19,37,.55)';
-		ctx.fillRect(0, -width / 2, length, width);
-		if (strip && length > 0) {
-			const n = Math.ceil(length / 75);
-			for (let i = 0; i < n; i++) ctx.drawImage(strip.img, Math.floor(c.t * 7) % strip.frames * strip.cw, 0, strip.cw, strip.ch,
-				i * length / n, -width / 2, length / n, width);
-		}
-	} else {
-		const half = b * Math.PI / 360, r = reach * len;
+// The clock has three server deadlines but just one hand. Work backwards
+// from the next sector so joining midway needs no history of earlier hits.
+export function bladeMotion(c) {
+	const { kind, t, duration, ev } = c;
+	const left = duration - t;
+	const spin = kind === 'slap', clock = kind === 'clock';
+	const half = spin ? Math.PI : ev[4] * Math.PI / 360;
+	const aim = spin ? 0 : ev[3];
+	const swing = unit(1 - left / (spin ? .36 : clock ? .09 : .23));
+	const angle = clock ? aim - Math.PI / 5 * unit(left / .3)
+		: aim - half + 2 * half * swing ** 2;
+	const reach = spin ? ev[3] : ev[5];
+	const draw = clock ? unit((t - .4) / .7) : unit(t / .6) * unit(1 - (left - .15) / .32);
+	return { angle, half, aim, reach, length: mix(70, reach, draw), swing };
+}
+
+function slash(ctx, sp, c, hand) {
+	const [, x, y] = c.ev;
+	const { angle, half, aim, reach, length, swing } = bladeMotion(c);
+	const left = c.duration - c.t;
+	ctx.translate(x, y);
+	if (c.kind === 'double') {
+		const ghost = sp.get('lord_court2');
+		ctx.globalAlpha *= .7;
+		if (ghost) blit(ctx, ghost, Math.min(3, Math.floor(Math.max(0, .8 - left) * 5)), 0, 34, .5, Math.cos(aim) < 0);
+	}
+	// The afterimage occupies exactly the sector struck, not a second hit.
+	if (swing > 0) {
+		const end = c.kind === 'clock' ? aim + half * swing : angle;
 		ctx.beginPath();
 		ctx.moveTo(0, 0);
-		ctx.arc(0, 0, r, -half, half);
+		ctx.arc(0, 0, reach, aim - half, end);
 		ctx.closePath();
-		ctx.fillStyle = 'rgba(58,37,90,.52)';
+		ctx.fillStyle = 'rgba(152,175,255,.32)';
 		ctx.fill();
-		ctx.strokeStyle = '#d4c6ff';
-		ctx.lineWidth = 3;
+		ctx.beginPath();
+		ctx.arc(0, 0, reach - 5, aim - half, end);
+		ctx.strokeStyle = '#d8dfff';
+		ctx.lineWidth = 7;
 		ctx.stroke();
-		const n = Math.ceil(half * len / 22);
-		for (let i = 0; i <= n; i++) {
-			const dir = half * (2 * i / n - 1);
-			sprite(ctx, sp.get('sickle'), 0, r * Math.cos(dir), r * Math.sin(dir), 1.4 * reach, dir);
+	}
+	if (!hand) return;
+	ctx.rotate(angle);
+	// The clock passes through safe gaps. Only its three marked stops flare.
+	if (c.kind === 'clock') {
+		const last = c.duration > 1.2 ? Math.abs(left - .3) : Infinity;
+		ctx.globalAlpha *= .52 + .48 * unit(1 - Math.min(Math.abs(left), last) / .12);
+	}
+	ctx.scale(1, Math.min(1, 150 / length));
+	sword(ctx, 12, 0, 0, (length - 12) / .87, c.kind === 'clock' || left <= .12 ? .3 : 0);
+}
+
+// Rotate into the actual lane. A hairline crack is the fuse. The whole
+// marked width opens on the server beat, including both flat ends.
+function fracture(ctx, sp, c) {
+	const [, x, y, u, v, w] = c.ev;
+	const angle = Math.atan2(v - y, u - x), len = Math.hypot(u - x, v - y);
+	const origin = unit(((c.x - x) * Math.cos(angle) + (c.y - y) * Math.sin(angle)) / (len || 1)) * len;
+	const across = (c.y - y) * Math.cos(angle) - (c.x - x) * Math.sin(angle);
+	const left = c.duration - c.t, hammer = c.kind === 'hammer';
+	const progress = unit(1 - left / (hammer ? .44 : .57));
+	const heat = unit(1 - left / .09);
+	ctx.translate(x, y);
+	ctx.rotate(angle);
+	if (hammer) {
+		const side = Math.cos(angle) < 0 ? -1 : 1;
+		const wind = unit(c.t / .52) - unit((c.t - .52) / .24) ** 2;
+		ctx.save();
+		ctx.rotate(-side * wind * 1.95);
+		tile(ctx, 4, 48, 0, 108);
+		ctx.restore();
+	} else if (Math.abs(across) > 2) {
+		const lead = unit(1 - (left - .57) / .38);
+		if (lead > 0 && lead < 1) cel(ctx, 8, origin, across * (1 - lead), 58, -Math.sign(across) * Math.PI / 2);
+	}
+	if (!progress) return;
+	const jaws = c.kind === 'guillotine';
+	const a = jaws ? origin * progress : origin * (1 - progress);
+	const b = jaws ? mix(len, origin, progress) : mix(origin, len, progress);
+	if (jaws) {
+		fissure(ctx, 0, 0, a, 0, 15, .55);
+		fissure(ctx, len, 0, b, 0, 15, .55);
+		tile(ctx, 0, a, 0, w * 1.4);
+		tile(ctx, 0, b, 0, w * 1.4, Math.PI);
+	} else {
+		fissure(ctx, a, 0, b, 0, 15, .45);
+		if (origin > 2) tile(ctx, 14, a, 0, 52, Math.PI);
+		tile(ctx, 14, b, 0, 52);
+	}
+	if (!heat) return;
+	const strip = sp.get('duo_dashcut');
+	if (!strip) return;
+	ctx.globalAlpha *= heat;
+	const n = Math.ceil(len / 76);
+	for (let i = 0; i < n; i++) ctx.drawImage(strip.img, 0, 0, strip.cw, strip.ch,
+		len * i / n, -w / 2, len / n, w);
+}
+
+function seed(ctx, c, x, y, progress) {
+	if (progress >= 1) return;
+	const a = Math.atan2(y - c.y, x - c.x);
+	cel(ctx, 8, mix(c.x, x, progress), mix(c.y, y, progress), 58, a);
+}
+
+function darkness(ctx, sp, c) {
+	const [type, x, y, a, b] = c.ev;
+	const ring = type === 'lring', inner = ring ? a : 0, outer = ring ? b : a;
+	const left = c.duration - c.t;
+	const rise = unit(1 - left / .55);
+	const pool = sp.get('lord_dark'), frame = Math.floor(c.t * 6);
+	if (!ring) seed(ctx, c, x, y, unit(c.t / (c.duration - .55)));
+	if (!rise && c.kind === 'undertow') {
+		// Send individual blades out from the caster before the lock turns.
+		const k = unit(1 - (left - .55) / .75);
+		if (!k) return;
+		for (let i = 0; i < 6; i++) {
+			const a = i * TAU / 6 + k;
+			sprite(ctx, sp.get('sickle'), 0, x + Math.cos(a) * k * outer, y + Math.sin(a) * k * outer,
+				Math.sin(Math.PI * k) * 1.55, a + k * TAU);
 		}
 	}
-}
-
-// These rings strike the entire footprint at a single deadline. Bring
-// them down vertically so their motion cannot be mistaken for a tide.
-function drop(ctx, sp, c, k) {
-	const disc = c.kind === 'slap';
-	const [, x, y, a, b] = c.ev;
-	const outer = disc ? a : b, inner = disc ? 0 : a;
-	const spread = unit((k - .16) / .58);
-	const lift = 78 * (1 - unit((k - .7) / .3) ** 2);
-	const cx = mix(c.x, x, spread), cy = mix(c.y, y, spread) - lift;
-	const r = (outer + inner) * spread / 2;
-	if (!r) return;
-	rim(ctx, cx, cy, r, 'rgba(58,37,90,.5)', (outer - inner) * spread);
-	for (let i = 0; i < 24; i++) {
-		const dir = i * TAU / 24;
-		sprite(ctx, sp.get('sickle'), 0, cx + Math.cos(dir) * r, cy + Math.sin(dir) * r,
-			spread * 1.4, dir + k * Math.PI);
+	if (!rise) return;
+	ctx.translate(x, y);
+	ctx.beginPath();
+	ctx.arc(0, 0, outer, 0, TAU);
+	if (inner) {
+		ctx.moveTo(inner, 0);
+		ctx.arc(0, 0, inner, 0, TAU, true);
 	}
-	rim(ctx, cx, cy, outer * spread, '#c6a9ec', 2);
-	if (inner) rim(ctx, cx, cy, inner * spread, '#c6a9ec', 2);
+	ctx.clip('evenodd');
+	if (c.kind === 'pincer') {
+		// Opposed fronts close across the target and become the lasting pool.
+		for (const side of [-1, 1]) {
+			ctx.save();
+			const gap = outer * (1 - rise);
+			ctx.beginPath();
+			ctx.rect(side * gap, -outer, side * outer, 2 * outer);
+			ctx.clip();
+			sprite(ctx, pool, frame, side * gap, 0, outer / 200);
+			ctx.restore();
+			tile(ctx, 0, side * (gap + outer * .27), 0, 1.45 * outer, side > 0 ? Math.PI : 0);
+		}
+	} else if (c.kind === 'crown') {
+		sprite(ctx, pool, frame, 0, 0, rise * outer / 200);
+		for (let i = -1; i <= 1; i++) {
+			const h = outer * (i ? 1.25 : 2) * rise ** 2;
+			tile(ctx, 9, i * outer * .48, .42 * outer - h * .22, h, i * .38);
+		}
+	} else if (c.kind === 'undertow') {
+		// Two separate locks. Draw only inside each band, leaving the
+		// alley between the two safe even as the blades twist inward.
+		const r = mix(outer, (inner + outer) / 2, rise);
+		rim(ctx, 0, 0, r, '#302049', (outer - inner) * rise);
+		const n = Math.ceil(TAU * (inner + outer) / 90);
+		for (let i = 0; i < n; i++) {
+			const turn = TAU * i / n - .55 * rise;
+			sprite(ctx, sp.get('sickle'), 0, r * Math.cos(turn), r * Math.sin(turn), 1.9 * rise, turn - rise);
+		}
+	} else {
+		ctx.globalAlpha *= .35 + .65 * rise;
+		sprite(ctx, pool, frame, 0, 0, outer / 200, c.t * .35);
+		cel(ctx, 7, 0, 0, outer * 2.24, -rise, rise);
+	}
 }
 
-function lob(ctx, sp, c, k, x, y, radius) {
+function lob(ctx, sp, c, k) {
+	const [, x, y, radius] = c.ev;
 	const u = unit((k - .18) / .82);
 	const px = mix(c.x, x, u), py = mix(c.y - 32, y, u) - Math.sin(Math.PI * u) * 108;
-	const frame = Math.floor(c.t * 8);
 	if (c.kind === 'trap') {
 		sprite(ctx, sp.get('lord_trap'), Math.min(3, Math.floor(u ** 3 * 3.5)), px, py, (.18 + .82 * u) * radius / 70, TAU * u);
-	} else if (c.kind === 'pincer' || c.kind === 'eclipse' || c.kind === 'mark') {
-		sprite(ctx, sp.get('lord_dark'), frame, px, py, (10 + 12 * u + (radius - 22) * u ** 10) / 200);
-		sprite(ctx, sp.get('sickle'), frame, px, py, 1.15);
 	} else {
-		sprite(ctx, sp.get('ember_flame_hot'), frame, px, py + 12, .48 + .5 * u);
+		sprite(ctx, sp.get('ember_flame_hot'), Math.floor(c.t * 8), px, py + 12, .48 + .5 * u);
 		if (k > .83) rim(ctx, px, py, radius * u ** 7, '#ffbd71', 4);
 	}
 }
 
+// A remote eclipse can surround the Lord himself. Keep floor effects
+// below him and below the warning outlines, including in overlapping combos.
+export function drawLordGround(ctx, sp, game) {
+	for (const c of game.lordCasts) {
+		if (!['crown', 'eclipse', 'pincer', 'undertow'].includes(c.kind)) continue;
+		ctx.save();
+		ctx.globalAlpha *= unit((c.life - c.t) / .2);
+		darkness(ctx, sp, c);
+		ctx.restore();
+	}
+}
+
 export function drawLordCasts(ctx, sp, game) {
-	for (const c of game.lordCasts ?? []) {
+	const casts = game.lordCasts ?? [];
+	const hand = casts.find(c => c.kind === 'clock' && c.t < c.duration)
+		?? casts.find(c => c.kind === 'clock');
+	for (const c of casts) {
 		ctx.save();
 		const { kind, x, y, t, ev, duration } = c;
 		const k = unit(t / duration);
@@ -225,12 +358,17 @@ export function drawLordCasts(ctx, sp, game) {
 		else if (TIDES[kind]) tide(ctx, sp, c);
 		else if (kind === 'mark') {
 			const p = game.playerPos(ev[1], {});
-			if (p) lob(ctx, sp, c, k, p.x, p.y, ev[2]);
-		} else if (kind === 'slap' || ev[0] === 'lring') {
-			drop(ctx, sp, c, k);
-		} else if (ev[0] === 'warn' || ev[0] === 'ltrap') lob(ctx, sp, c, k, ev[1], ev[2], ev[3]);
-		else if (ev[0] === 'lcone' || (ev[0] === 'bline' && kind !== 'steps')) cut(ctx, sp, c, k);
-		else if (ev[0] === 'mid') {
+			if (p) {
+				seed(ctx, c, p.x, p.y, unit(t / .5));
+				cel(ctx, 7, p.x, p.y, 60 + (ev[2] * 2.2 - 60) * k ** 12, -t, unit(t * 2));
+			}
+		} else if (kind === 'slap' || ev[0] === 'lcone') slash(ctx, sp, c, kind !== 'clock' || c === hand);
+		else if (ev[0] === 'bline' && kind !== 'steps') fracture(ctx, sp, c);
+		else if (kind === 'trap' || kind === 'comet') lob(ctx, sp, c, k);
+		else if (kind === 'hammer') {
+			const p = unit(1 - (duration - t) / .4);
+			if (p) aftershock(ctx, ev[1], ev[2], ev[3] * p, p);
+		} else if (ev[0] === 'mid') {
 			for (let i = 0; i < 8; i++) {
 				const a = i * TAU / 8 + k;
 				sprite(ctx, sp.get('sickle'), Math.floor(t * 6), x + Math.cos(a) * k * 65, y - 45 + Math.sin(a) * k * 24, k * 1.3);

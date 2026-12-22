@@ -14,6 +14,7 @@ const hooks = registerHooks({
 });
 const { Game } = await import('../public/js/game.js');
 const { Renderer } = await import('../public/js/render.js');
+const { bladeMotion } = await import('../public/js/living-lord.js');
 hooks.deregister();
 const root = new URL('../public/sprites/', import.meta.url);
 const atlas = JSON.parse(readFileSync(new URL('manifest.json', root)));
@@ -358,4 +359,36 @@ test('Living: moving chain remembers the server endpoints on release and clears 
 	assert.deepEqual(game.lordCasts[0].ends, [{ x: 10, y: 20 }, { x: 30, y: 40 }]);
 	game.stop();
 	assert.equal(game.lordCasts.length, 0);
+});
+
+test('Living: the hand turns continuously across clock beats and resumes mid-turn', () => {
+	const hand = (i, t) => bladeMotion({ kind: 'clock', t, duration: 1.2 + i * .3,
+		ev: ['lcone', -9, 40, .1 + i * Math.PI / 5, 22, 425] });
+	for (let i = 0; i < 3; i++) {
+		const at = 1.2 + i * .3, hit = hand(i, at);
+		assert.equal(hit.length, 425);
+		assert.equal(hit.angle, hit.aim);
+		if (i === 2) break;
+		assert(Math.abs(hand(i + 1, at).angle - hit.angle) < 1e-6);
+		assert.equal(hand(i + 1, at).length, hit.length);
+		assert(Math.abs(hand(i + 1, at + .15).angle - hit.angle - Math.PI / 10) < 1e-6);
+	}
+});
+
+test('Living: aimed bow turns against walk direction, shadow swings from its own centre later', () => {
+	const { game, draw } = scene();
+	game.ruleset = 'living';
+	const shape = (kind, x, a, duration) => ['lcone', x, 20, a, 120, 260, duration,
+		{ kind, x: 10, y: 20, born: 10, duration }];
+	game.onSnapshot({ tm: 10, fx: [shape('bow', 10, Math.PI, 1.2), shape('double', -100, 0, 1.8)] });
+	frame(game, 11.1);
+	assert.deepEqual(draw(1).slice(0, 2), ['lord_court2-left', 576]);
+	assert.deepEqual(game.lordCones.map(c => [c.cast, c.x]), [['bow', 10], ['double', -100]]);
+	const [first, echo] = game.lordCasts.map(bladeMotion);
+	assert(first.swing > 0 && first.swing < 1 && first.length === 260);
+	assert.equal(echo.swing, 0);
+	frame(game, 11.8);
+	const end = bladeMotion(game.lordCasts.at(-1));
+	assert.equal(end.length, 260);
+	assert(Math.abs(end.angle - Math.PI / 3) < 1e-6);
 });

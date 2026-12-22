@@ -18,7 +18,7 @@ import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_L
 import { signals, drawHeroSigns, drawFlagLink } from './arsenal-signs.js';
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
 import { Overlay, DprController } from './display.js';
-import { drawLordCasts, castPose } from './living-lord.js';
+import { drawLordCasts, drawLordGround, castPose } from './living-lord.js';
 import { LordCamera } from './lord-camera.js';
 import { WANDERER, HUNT_BY_BODY } from '/shared/living-encounters.js';
 import { ROUTES } from '/shared/living-routes.js';
@@ -370,6 +370,7 @@ export class Renderer {
 			if (view.b?.route) drawRoute(ctx, view.b.route, now);
 			if (!this.lordFrame) this.drawMarks(ctx, game, now);
 			this.drawWarns(ctx, game, now);
+			if (game.lordCasts?.length) drawLordGround(ctx, this.sprites, game);
 			this.drawTraps(ctx, view.b, now, game);
 			this.drawItems(ctx, view.b, now);
 			this.drawGems(ctx, view, now);
@@ -1705,8 +1706,8 @@ export class Renderer {
 			const sheet = this.sprites.get('lord_' + signal.kind);
 			if (sheet) {
 				const age = signal.t + signal.offset;
-				const frame = Math.min(sheet.frames - 1, Math.floor(age * sheet.fps));
-				return blit(ctx, sheet, frame, x, y + r * 0.85, ART * r / sheet.body, dx < -0.3);
+				const frame = signal.frame ?? Math.min(sheet.frames - 1, Math.floor(age * sheet.fps));
+				return blit(ctx, sheet, frame, x, y + r * 0.85, ART * r / sheet.body, signal.flip ?? (dx < -0.3));
 			}
 		}
 		const night = ty === BOSS_T && this.game?.lordNight?.[0];
@@ -2551,7 +2552,7 @@ export class Renderer {
 			ctx.fillStyle = `rgba(239,83,80,${0.12 + 0.2 * k})`;
 			ctx.fillRect(0, -l.w / 2, len, l.w);
 			ctx.fillStyle = 'rgba(255,82,82,0.35)';
-			ctx.fillRect(0, -l.w / 2, len * k, l.w);
+			if (!l.cast || l.cast === 'steps') ctx.fillRect(0, -l.w / 2, len * k, l.w);
 			ctx.strokeStyle = 'rgba(255,82,82,0.9)';
 			ctx.lineWidth = 2;
 			ctx.setLineDash([10, 6]);
@@ -2572,6 +2573,7 @@ export class Renderer {
 			ctx.lineDashOffset = -now * 40;
 			ctx.stroke();
 			ctx.setLineDash([]);
+			if (w.cast) continue;
 			ctx.beginPath();
 			ctx.arc(w.x, w.y, w.r * k, 0, TAU);
 			ctx.stroke();
@@ -2596,6 +2598,7 @@ export class Renderer {
 		ctx.setLineDash([]);
 		ctx.beginPath();
 		for (const w of game.warns) {
+			if (w.cast) continue;
 			const r = w.r * Math.min(1, w.t / w.life);
 			ctx.moveTo(w.x + r, w.y);
 			ctx.arc(w.x, w.y, r, 0, TAU);
@@ -2715,6 +2718,7 @@ export class Renderer {
 		for (const b of bands) {
 			const k = Math.min(1, b.t / b.life);
 			edge(() => { ctx.beginPath(); ctx.arc(b.x, b.y, b.r1, 0, TAU); ctx.moveTo(b.x + b.r0, b.y); ctx.arc(b.x, b.y, b.r0, 0, TAU); }, k);
+			if (b.cast) continue;
 			// The wave runs in from the outer edge to the safe middle; the safe middle's rim is bright from inside.
 			ctx.beginPath();
 			ctx.arc(b.x, b.y, b.r1 - (b.r1 - b.r0) * k, 0, TAU);
@@ -2730,6 +2734,7 @@ export class Renderer {
 		for (const c of cones) {
 			const k = Math.min(1, c.t / c.life);
 			edge(() => { ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.arc(c.x, c.y, c.r, c.a - c.half, c.a + c.half); ctx.closePath(); }, k);
+			if (c.cast) continue;
 			ctx.beginPath();
 			ctx.arc(c.x, c.y, Math.max(1, c.r * k), c.a - c.half, c.a + c.half);
 			ctx.lineWidth = 3;

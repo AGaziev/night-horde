@@ -1591,7 +1591,10 @@ export class Game {
 			if (kind === 'chain' || kind === 'ebb' || kind === 'flood') return;
 		}
 		const add = (list, item) => {
-			if (cast) item.life = cast.duration;
+			if (cast) {
+				item.life = cast.duration;
+				item.cast = cast.kind;
+			}
 			this.addTelegraph(list, item, cast ? cast.born : this.fxTm);
 		};
 		if (ev[0] === 'bline') add(this.blines, { x1: +ev[1], y1: +ev[2], x2: +ev[3], y2: +ev[4], w: +ev[5] || 60, t: 0, life: Math.max(0.1, +ev[6] || 0.8) });
