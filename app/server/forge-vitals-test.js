@@ -55,7 +55,7 @@ function party(heroes = ['stormcaller'], { mode = 'lunch', seed = 7 } = {}) {
 
 const filler = n => ['cord', 'blast', 'teeth', ...Array(Math.max(0, n - 3)).fill('edge')].slice(0, n);
 
-test('#677 only each fifth hand trades its last upgrade for one line, at a random key, with the weapon draw intact', () => {
+test('#677 a fifth hand keeps a weapon and a basic upgrade on their original keys alongside one line', () => {
 	for (const mode of ['lunch', 'night']) for (const heroes of [['stormcaller'], ['stormcaller', 'knight']]) {
 		const places = new Set(), lines = new Set();
 		// Adjacent seeds can have the same first draw. Cover the full 32-bit range used in a real room.
@@ -72,7 +72,8 @@ test('#677 only each fifth hand trades its last upgrade for one line, at a rando
 				if (!vital) assert.deepEqual(now, plain);
 				else {
 					const at = now.indexOf(vital);
-					assert.equal(common[plain[at]][1], 4, 'the upgrade gives way');
+					assert.ok(now.some(id => common[id][1] === 4), 'a basic upgrade remains available');
+					assert.ok(now.some(id => common[id][1] < 4), 'a weapon card remains available');
 					assert.deepEqual(now.toSpliced(at, 1), plain.toSpliced(at, 1));
 					assert.notEqual(vital, passed, 'a refused line skips the next show');
 					if (hand < 10) assert.notEqual(vital, 'sap');
@@ -85,6 +86,21 @@ test('#677 only each fifth hand trades its last upgrade for one line, at a rando
 		}
 		assert.deepEqual([...places].sort(), [0, 1, 2]);
 		assert.deepEqual([...lines].sort(), LINES.filter(id => heroes.length > 1 || !PARTY_LINES.includes(id)).sort());
+	}
+});
+
+test('#677 declining a line or an emergency bandage never costs the only basic upgrade, including after T', () => {
+	const ids = ['spring', 'ice', 'stop', 'edge'];
+	for (let seed = 0; seed < 100; seed++) for (const reroll of [0, 1, 2]) {
+		const plain = options('stormcaller', ids, seed, reroll);
+		for (const id of ['heart', 'bandage']) {
+			const hand = options('stormcaller', ids, seed, reroll, id);
+			const key = hand.indexOf(id);
+			assert.ok(key >= 0);
+			assert.deepEqual(hand.toSpliced(key, 1), plain.toSpliced(key, 1));
+			assert.ok(hand.some(k => common[k][1] === 4));
+			assert.ok(hand.some(k => common[k][1] < 4));
+		}
 	}
 });
 

@@ -10,7 +10,7 @@ export const pretty = n => String(+n.toFixed(2)).replace('.', ',');
 // always refer to the hero's starting health, so the lines never feed each other.
 export const VITALS = {
 	armor: 2.5, regen: 0.0065, // every hero has these from the start
-	every: 5, // each fifth hand trades its «Доработка» for one line
+	every: 5, // at most one line alongside a weapon choice and a basic upgrade
 	lines: 2,
 	heart: { hp: [0, 0.06, 0.12] },
 	sap: { from: 10, regen: [0, 0.0005, 0.001] },

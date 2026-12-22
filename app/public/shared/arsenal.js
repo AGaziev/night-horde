@@ -406,8 +406,8 @@ function allowed(b, id) {
 	if ((id === 'hammer' && b.fly) || (id === 'fly' && b.hammer)) return false;
 	return lineOpen(b, id);
 }
-// `vital` is a survival card chosen by the server. It takes the place of the last «Доработка» before
-// the shuffle, so the draws, the two weapon cards and the key order stay as they were without it.
+// The server may add a survival choice. Draw all three cards first so the two retained keys
+// and the random stream stay intact, including on rerolls.
 function options(hero, ids, seed, rejects = 0, vital = null) {
 	const b = gearOf(ids),
 		n = ids.length;
@@ -448,7 +448,8 @@ function options(hero, ids, seed, rejects = 0, vital = null) {
 	else if (match(upgrade)) choose(upgrade);
 	else choose(base);
 	choose(base);
-	if (vital) out[2] = vital;
+	// Keep the first weapon choice and one «Доработка» even for heroes who always skip survival.
+	if (vital) out[base(out[1]) ? 2 : 1] = vital;
 	// After the introductory hands, no fixed key always means "more damage".
 	for (let i = 2; i > 0; i--) {
 		const j = Math.floor(rnd() * (i + 1));
