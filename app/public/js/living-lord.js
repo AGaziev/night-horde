@@ -4,6 +4,7 @@ import { FINALE } from '/shared/content.js';
 import { TIDES, WAKE, tideRadius } from '/shared/lord-tide.js';
 import { cel, sword } from './living-weapon-art.js';
 import { fissure, aftershock } from './living-smith.js';
+import { SHOCK_TRAVEL, BURST_DELAY, FACE_RADIUS } from './lord-hammer.js';
 import { blit } from './sprites.js';
 
 const attacks = typeof Image === 'function' ? new Image() : null;
@@ -213,17 +214,19 @@ function fracture(ctx, sp, c) {
 	const origin = unit(((c.x - x) * Math.cos(angle) + (c.y - y) * Math.sin(angle)) / (len || 1)) * len;
 	const across = (c.y - y) * Math.cos(angle) - (c.x - x) * Math.sin(angle);
 	const left = c.duration - c.t, hammer = c.kind === 'hammer';
-	const progress = unit(1 - left / (hammer ? .44 : .57));
+	const progress = unit(1 - left / (hammer ? SHOCK_TRAVEL : .57));
 	const heat = unit(1 - left / .09);
 	ctx.translate(x, y);
 	ctx.rotate(angle);
 	if (hammer) {
-		const side = Math.cos(angle) < 0 ? -1 : 1;
-		const wind = unit(c.t / .52) - unit((c.t - .52) / .24) ** 2;
-		ctx.save();
-		ctx.rotate(-side * wind * 1.95);
-		tile(ctx, 4, 48, 0, 108);
-		ctx.restore();
+		const age = SHOCK_TRAVEL - left;
+		if (age < 0) return;
+		const strike = Math.min(FACE_RADIUS, len);
+		if (age < .31) aftershock(ctx, strike, 0, Math.min(w * .5, len / 2), age / .31);
+		// Split the stone in both directions from the hammer face.
+		const tip = mix(strike, len, progress);
+		fissure(ctx, strike * (1 - unit(age / .09)), 0, tip, 0, 15, .45);
+		tile(ctx, 14, tip, 0, 48);
 	} else if (Math.abs(across) > 2) {
 		const lead = unit(1 - (left - .57) / .38);
 		if (lead > 0 && lead < 1) cel(ctx, 8, origin, across * (1 - lead), 58, -Math.sign(across) * Math.PI / 2);
@@ -237,7 +240,7 @@ function fracture(ctx, sp, c) {
 		fissure(ctx, len, 0, b, 0, 15, .55);
 		tile(ctx, 0, a, 0, w * 1.4);
 		tile(ctx, 0, b, 0, w * 1.4, Math.PI);
-	} else {
+	} else if (!hammer) {
 		fissure(ctx, a, 0, b, 0, 15, .45);
 		if (origin > 2) tile(ctx, 14, a, 0, 52, Math.PI);
 		tile(ctx, 14, b, 0, 52);
@@ -334,10 +337,12 @@ function lob(ctx, sp, c, k) {
 // below him and below the warning outlines, including in overlapping combos.
 export function drawLordGround(ctx, sp, game) {
 	for (const c of game.lordCasts) {
-		if (!['crown', 'eclipse', 'pincer', 'undertow'].includes(c.kind)) continue;
+		const hammer = c.kind === 'hammer' && c.ev[0] === 'bline';
+		if (!hammer && !['crown', 'eclipse', 'pincer', 'undertow'].includes(c.kind)) continue;
 		ctx.save();
 		ctx.globalAlpha *= unit((c.life - c.t) / .2);
-		darkness(ctx, sp, c);
+		if (hammer) fracture(ctx, sp, c);
+		else darkness(ctx, sp, c);
 		ctx.restore();
 	}
 }
@@ -363,10 +368,10 @@ export function drawLordCasts(ctx, sp, game) {
 				cel(ctx, 7, p.x, p.y, 60 + (ev[2] * 2.2 - 60) * k ** 12, -t, unit(t * 2));
 			}
 		} else if (kind === 'slap' || ev[0] === 'lcone') slash(ctx, sp, c, kind !== 'clock' || c === hand);
-		else if (ev[0] === 'bline' && kind !== 'steps') fracture(ctx, sp, c);
+		else if (ev[0] === 'bline' && kind !== 'steps' && kind !== 'hammer') fracture(ctx, sp, c);
 		else if (kind === 'trap' || kind === 'comet') lob(ctx, sp, c, k);
-		else if (kind === 'hammer') {
-			const p = unit(1 - (duration - t) / .4);
+		else if (kind === 'hammer' && ev[0] === 'warn') {
+			const p = unit(1 - (duration - t) / BURST_DELAY);
 			if (p) aftershock(ctx, ev[1], ev[2], ev[3] * p, p);
 		} else if (ev[0] === 'mid') {
 			for (let i = 0; i < 8; i++) {

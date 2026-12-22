@@ -392,3 +392,42 @@ test('Living: aimed bow turns against walk direction, shadow swings from its own
 	assert.equal(end.length, 260);
 	assert(Math.abs(end.angle - Math.PI / 3) < 1e-6);
 });
+
+test('Living: both hands stay on the rigid hammer and its face starts the ground split in every direction', async () => {
+	const { hammerPose, SHOCK_TRAVEL, FACE_RADIUS } = await import('../public/js/lord-hammer.js');
+	const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+	for (let deg = 0; deg < 360; deg += 5) {
+		const x = Math.round(220 * Math.cos(deg * Math.PI / 180));
+		const y = Math.round(220 * Math.sin(deg * Math.PI / 180));
+		const cast = { x: 87, y: -59, duration: 1.6, ev: ['warn', 87 + x, y - 59, 80, 1.6] };
+		for (let frame = 0; frame < 96; frame++) {
+			const p = hammerPose({ ...cast, t: frame / 60 });
+			assert(distance(p.front, p.grip) <= 31 && distance(p.back, p.fore) <= 31, 'wrist in reach');
+			assert(Math.abs(distance(p.grip, p.fore) - 13) < 1e-6);
+		}
+		const { angle, grip, flip } = hammerPose({ ...cast, t: 1.2 - SHOCK_TRAVEL });
+		const face = {
+			x: (flip ? -1 : 1) * (grip.x + 42 * Math.cos(angle) - 15 * Math.sin(angle)),
+			y: grip.y + 42 * Math.sin(angle) + 15 * Math.cos(angle),
+		};
+		const k = FACE_RADIUS / Math.hypot(x, y);
+		assert(distance(face, { x: x * k, y: y * k }) < 1e-6);
+	}
+});
+
+test('Living: rejoin during hammer recovery resumes from the remaining disc alone', async () => {
+	const { hammerPose } = await import('../public/js/lord-hammer.js');
+	const { game } = scene();
+	game.ruleset = 'living';
+	const cast = { kind: 'hammer', x: 10, y: 20, born: 10, duration: 1.6 };
+	const row = ['warn', -180, -47, 80, .3, cast];
+	game.onTele({ tm: 11.3, fx: [row] });
+	game.onSnapshot({ tm: 11.3 });
+	frame(game, 11.3);
+	assert.equal(game.blines.length, 0);
+	assert.equal(game.lordCasts.length, 1);
+	const resumed = hammerPose(game.lordCasts[0]);
+	assert(resumed.flip);
+	assert(Math.abs(resumed.t - .54) < 1e-6);
+	assert.equal(game.warns[0].life, 1.6);
+});

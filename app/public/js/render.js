@@ -19,6 +19,7 @@ import { signals, drawHeroSigns, drawFlagLink } from './arsenal-signs.js';
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
 import { Overlay, DprController } from './display.js';
 import { drawLordCasts, drawLordGround, castPose } from './living-lord.js';
+import { drawLordHammer } from './lord-hammer.js';
 import { LordCamera } from './lord-camera.js';
 import { WANDERER, HUNT_BY_BODY } from '/shared/living-encounters.js';
 import { ROUTES } from '/shared/living-routes.js';
@@ -1701,6 +1702,7 @@ export class Renderer {
 			ctx.lineWidth = 3;
 			ctx.stroke();
 		}
+		if (ty === BOSS_T && drawLordHammer(ctx, this.game?.lordCasts, x, y)) return;
 		const signal = ty === BOSS_T && (castPose(this.game?.lordCasts) ?? this.game?.lordPoses?.at(-1));
 		if (signal) {
 			const sheet = this.sprites.get('lord_' + signal.kind);
@@ -3049,11 +3051,15 @@ export class Renderer {
 		for (const l of game.blines) {
 			const dx = l.x2 - l.x1, dy = l.y2 - l.y1, len = Math.hypot(dx, dy) || 1;
 			const nx = -dy / len * l.w / 2, ny = dx / len * l.w / 2;
-			ctx.moveTo(l.x1 + nx, l.y1 + ny);
+			// The full outline is on the floor. Start its foreground copy
+			// beyond the Lord's hands so it doesn't cross the hood or grip.
+			const inset = l.cast === 'hammer' ? Math.min(1, ENEMIES.boss.r / len) : 0;
+			const x = l.x1 + dx * inset, y = l.y1 + dy * inset;
+			ctx.moveTo(x + nx, y + ny);
 			ctx.lineTo(l.x2 + nx, l.y2 + ny);
 			ctx.lineTo(l.x2 - nx, l.y2 - ny);
-			ctx.lineTo(l.x1 - nx, l.y1 - ny);
-			ctx.closePath();
+			ctx.lineTo(x - nx, y - ny);
+			if (!inset) ctx.closePath();
 		}
 		for (const w of game.warns) {
 			ctx.moveTo(w.x + w.r, w.y);
@@ -4878,6 +4884,9 @@ export class Renderer {
 			ctx.strokeStyle = 'rgba(255,224,130,0.9)';
 			ctx.stroke();
 		}
+		// During the hammer windup the lane and tip are the only hazards.
+		// Keep the generic windup circle off the moving hammerhead.
+		if (this.game?.lordCasts?.some(c => c.kind === 'hammer' && c.t < c.duration)) return;
 		const p = 0.5 + 0.5 * Math.sin(now * 18);
 		const wr = R * (1.6 + 0.12 * p);
 		ctx.beginPath();
