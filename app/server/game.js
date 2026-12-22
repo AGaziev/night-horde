@@ -8484,7 +8484,7 @@ export class Room {
 				: w.oc ? [id, w.lvl, h.mods.amount, w.oc]
 				: (id === 'orbit' || id === 'windmill' || id === 'firewheel') && h.mods.amount > 0 ? [id, w.lvl, h.mods.amount] : [id, w.lvl])),
 			h.ward, h.verb && heroShieldReady(h) ? 1 : 0, h.verb ? verbRow(this, h) : null, // #232 the verb state (HUD)
-			...(h.arsenal ? [arsenalRow(h)] : []),
+			...(h.arsenal ? [arsenalRow(h, this)] : []),
 		]);
 		const e = [];
 		for (const en of this.enemies) {

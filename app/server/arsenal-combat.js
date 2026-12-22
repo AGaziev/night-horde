@@ -2,7 +2,7 @@
 // anchor, start a return or copy itself. Secondary strikes can still light powder.
 import { BLADE_MEND, ENEMIES, HEROES, PLAYER_IFRAMES, TICK_HZ } from '../public/shared/content.js';
 import { GUARD, specs } from '../public/shared/arsenal.js';
-import { castCdMul, stanceBack } from './hero-verbs.js';
+import { castCdMul, fullChase, stanceBack } from './hero-verbs.js';
 import { angle, position, point, round, distance, shotKind, ring, hitCircle, spearKick, zap } from './smithy-native.js';
 import { count, effectSource, later, tickBarbs, usable } from './arsenal-effects.js';
 
@@ -315,15 +315,34 @@ function hitHammers(c) {
 	s.hammers.length = n;
 }
 
+// Reach of the weapons that count the body of a target. 0 for those aiming at its centre.
+function bodyReach({ id, b, area }, range) {
+	if (id === 'whip') return range + (b.special ? 155 + 17 * area : 7 * (area - 1));
+	if (id === 'aura') return range + (b.teeth ? 76 * area : 9 * (area - 1));
+	if (id === 'orbit') return Math.max(range, range * 0.78 + 22 * area);
+	return 0;
+}
+
+// #676. The answer for the HUD: would targetFor find anyone from here? It has the same limits, but
+// chooses nobody and touches neither the shared scratch arrays nor the RNG, so asking changes nothing.
+function hasTarget(c, p, range) {
+	const { id, room } = c,
+		reach = bodyReach(c, range),
+		heavy = id === 'spear' || id === 'lightning';
+	return room.grid.query(p.x, p.y, (reach || range) + room.maxEnemyR, []).some(e => {
+		if (e.dead) return false;
+		if (reach) return distance(p, e) <= reach + (id === 'aura' ? e.r * 0.5 : e.r);
+		const d = (e.x - p.x) ** 2 + (e.y - p.y) ** 2;
+		return d < range * range || (heavy && d === range * range && !!(e.boss || e.elite));
+	});
+}
+
 // Aim using the same edge as the actual swing, bell or hammer. Large targets
 // (especially the Lord) can be hit well before their centre enters the circle.
 function targetFor(c, p, range) {
-	if (['whip', 'aura', 'orbit'].includes(c.id)) {
-		const { id, room, b, area } = c;
-		let reach = range;
-		if (id === 'whip') reach += b.special ? 155 + 17 * area : 7 * (area - 1);
-		if (id === 'aura') reach += b.teeth ? 76 * area : 9 * (area - 1);
-		if (id === 'orbit') reach = Math.max(range, range * 0.78 + 22 * area);
+	const reach = bodyReach(c, range);
+	if (reach) {
+		const { id, room } = c;
 		let nearest = null,
 			best = Infinity;
 		for (const e of room.grid.query(p.x, p.y, reach + room.maxEnemyR, [])) {
@@ -476,9 +495,9 @@ function cut(c, line, flag) {
 			line.hit.add(e.id);
 			cut = true;
 			count(h, flag ? 'two' : 'cord');
-			if (flag && s.guard < GUARD) {
-				if (++s.guard === GUARD) ring(c, h, 44, 0);
-			} else if (!flag && b.spindle && line.hit.size === 1) {
+			// The hexagon around the hero shows a ready shield. A ring of this size belongs to the volley.
+			if (flag && s.guard < GUARD) s.guard++;
+			else if (!flag && b.spindle && line.hit.size === 1) {
 				later(c, 0.1, () => fire(c, line, 'spindle', 0.58));
 			}
 		}
@@ -624,16 +643,36 @@ export function blockWithLine(room, h) {
 	s.guard = 0;
 	h.iframes = Math.max(h.iframes, PLAYER_IFRAMES);
 	count(h, 'blocks');
-	ring({ room }, h, 45, 0);
+	// Closes inward, so losing the shield never looks like an expanding volley.
+	ring({ room }, h, 45, 0, true);
 	return true;
 }
 
-export function arsenalRow(h) {
+// #676. Bits: 1, a stop now would release the spring; 2, the chase is exactly full (its gauge is rounded).
+function readyBits(room, h, s) {
+	let bits = h.verb && fullChase(h) ? 2 : 0;
+	if (s?.gear.spring && s.stored) {
+		const c = { room, id: h.startWeapon, b: s.gear, area: s.k.area * h.mods.areaMul };
+		if (hasTarget(c, h, s.k.range)) bits |= 1;
+	}
+	return bits;
+}
+
+// [stored, guard, flag state, flag x, flag y] and an optional tail: lodged knives or 0, ready bits,
+// server time of the next planting. The time stays the same for the whole stop, so the row is not resent
+// each snapshot. Gaps between two position packets are shorter than 0.1 s and must not announce a stop.
+export function arsenalRow(h, room = null) {
 	const s = h.arsenalState,
 		f = s?.flag;
 	const row = [s?.stored || 0, s?.guard || 0, f ? (distance(h, f) >= s.k.link ? 2 : 1) : 0, round(f?.x ?? 0), round(f?.y ?? 0)];
+	const live = room && usable(room, h);
+	const bits = live ? readyBits(room, h, s) : 0;
+	const plantAt = live && s?.gear.flag && !s.placed && s.still + 1e-8 >= 0.1 ? round((room.time + 0.6 - s.still) * 100) / 100 : 0;
 	// Only the ranger has lodged knives. Send compact stable positions, not projectile objects.
 	if (s?.needles.length) row.push(s.needles.map(q => [round(q.x), round(q.y), round(q.a * 100)]));
+	else if (bits || plantAt) row.push(0);
+	if (bits || plantAt) row.push(bits);
+	if (plantAt) row.push(plantAt);
 	return row;
 }
 

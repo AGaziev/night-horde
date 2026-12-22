@@ -6,6 +6,7 @@ import { SMITHY_GEAR, SMITHY_NAMES, SMITHY_PROPERTIES, SMITHY_WINDOW } from '/sh
 import { smithyEffect } from '/shared/smithy-weapons.js';
 import { common, GUARD, cardInfo, getName, origins, tactical } from '/shared/arsenal.js';
 import { P } from './game.js';
+import { canFire, dashHint } from './arsenal-signs.js';
 import { atlasIcon, fmtTime } from './ui.js';
 
 const $ = id => document.getElementById(id);
@@ -360,7 +361,7 @@ export class SmithyUI {
 				this.meters = el('div', 'arsenal-meters');
 				head.replaceChildren(levelHead(this.hero, this.game.arsenalBuild()), this.meters);
 				const seconds = String(+this.game.dashCooldown().toFixed(2)).replace('.', ',');
-				$('hud-dash').title = '180 ед. за 0,15 с. Перезарядка ' + seconds + ' с. Во время рывка можно получить урон.';
+				$('hud-dash').title = '180 ед. за 0,15 с. Перезарядка ' + seconds + ' с. Во время рывка можно получить урон.' + dashHint(this.hero);
 			} else if (msg.items) head.replaceChildren(...itemHead(this.hero, msg));
 			else {
 				head.replaceChildren(weaponHead(this.hero, msg));
@@ -432,12 +433,23 @@ export class SmithyUI {
 		if (!state || !this.meters) return;
 		const [stored, guard, flag] = state;
 		const { ranks, stats } = this.game.arsenalBuild();
-		const rows = [];
-		if (ranks.spring) rows.push('Заряд ' + stored + '/' + stats.cap);
-		if (ranks.two) rows.push(guard >= GUARD ? 'Щит готов' : 'Щит ' + guard + '/' + GUARD);
-		if (ranks.flag) rows.push(['Поставь знамя', 'Отойди от знамени', 'Знамя стреляет'][flag]);
-		const text = rows.join(' · ');
+		const rows = [], signs = [];
+		if (ranks.spring) {
+			rows.push('Заряд ' + stored + '/' + stats.cap + (!stored ? '' : canFire(state) ? ', цель есть' : ', цели нет'));
+			signs.push('Деления под героем показывают запас Пружины. Скобки по краям означают, что враг в дальности. Замри на 0,2 с, и запас уйдёт в залп. Без цели он сохранится.');
+		}
+		if (ranks.two) {
+			rows.push(guard >= GUARD ? 'Щит готов' : 'Щит ' + guard + '/' + GUARD);
+			signs.push('Шестиугольник вокруг героя означает готовый щит. Он погасит один удар.');
+		}
+		if (ranks.flag) {
+			// The distance alone never promises a hit, the flag still needs an enemy in its own range.
+			rows.push(['Поставь знамя', 'Отойди от знамени', 'Знамя бьёт врагов рядом'][flag]);
+			signs.push('За пунктиром знамя повторяет удары по врагам рядом с ним. Дуги по бокам героя означают, что знамя сейчас переедет к тебе. Шаг отменит перенос.');
+		}
+		const text = rows.join(' · '), title = signs.join(' ');
 		if (this.meters.textContent !== text) this.meters.textContent = text;
+		if (this.meters.title !== title) this.meters.title = title;
 	}
 
 	// Use the last authoritative clock, including while frozen or reconnecting.

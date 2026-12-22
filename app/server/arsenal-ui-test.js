@@ -185,7 +185,7 @@ test('#672: per-rank movement, cooldown, spring, shield and banner follow the lo
 	row[P.arsenal] = [0, GUARD, 2, 21, 33];
 	hud.sync();
 	assert.match(head.textContent, /Щит готов/);
-	assert.match(head.textContent, /Знамя стреляет/);
+	assert.match(head.textContent, /Знамя бьёт врагов рядом/);
 	game.begin({ ...start, forgeLevels: false });
 	hud.start();
 	hud.receive(first);
