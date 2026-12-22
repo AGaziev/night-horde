@@ -18,6 +18,7 @@ import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_L
 import { signals, drawHeroSigns, drawFlagLink } from './arsenal-signs.js';
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
 import { Overlay, DprController } from './display.js';
+import { drawLordCasts, castPose } from './living-lord.js';
 import { LordCamera } from './lord-camera.js';
 import { WANDERER, HUNT_BY_BODY } from '/shared/living-encounters.js';
 import { ROUTES } from '/shared/living-routes.js';
@@ -382,6 +383,7 @@ export class Renderer {
 			this.drawSigns(ctx, game); // #676: over the crowd, under every warning and enemy shot
 			if (this.guard) this.drawGuards(ctx, this.guard);
 			if (!this.lordFrame) this.drawWarnEdges(ctx, game, now);
+			if (game.lordCasts?.length) drawLordCasts(ctx, this.sprites, game);
 			this.drawPlayers(ctx, game, now);
 			this.drawWaltzHeroes(ctx, game, now);
 			if (game.ruleset !== 'living') this.drawOrbits(ctx, game, tm);
@@ -1698,7 +1700,7 @@ export class Renderer {
 			ctx.lineWidth = 3;
 			ctx.stroke();
 		}
-		const signal = ty === BOSS_T && this.game?.lordPoses?.at(-1);
+		const signal = ty === BOSS_T && (castPose(this.game?.lordCasts) ?? this.game?.lordPoses?.at(-1));
 		if (signal) {
 			const sheet = this.sprites.get('lord_' + signal.kind);
 			if (sheet) {
@@ -2663,7 +2665,7 @@ export class Renderer {
 			const pool = darks.length && this.sprites?.ready ? this.sprites.get('lord_dark') : null;
 			for (const z of darks) {
 				const left = z.life - z.t;
-				if (left < 0.8 && Math.floor(left * 8) % 2) continue;
+				if (game.ruleset !== 'living' && left < 0.8 && Math.floor(left * 8) % 2) continue;
 				if (pool) {
 					blit(ctx, pool, Math.floor(now * pool.fps + z.x * 0.013) % pool.frames, z.x, z.y, z.r / (pool.body || z.r), false); // its rim (body art px) on r
 					continue;
@@ -4773,7 +4775,7 @@ export class Renderer {
 		// Damage numbers; over the finale Lord's body they are dimmed so his figure stays readable (Issue #42).
 		if (game.numbers.length) {
 			// Keep stacked hits above the moving hands. Only the tides and stun use the stronger fade.
-			const signal = game.lordPoses?.at(-1);
+			const signal = castPose(game.lordCasts) ?? game.lordPoses?.at(-1);
 			const pose = signal && this.sprites.get('lord_' + signal.kind);
 			const fade = pose && (signal.kind === 'ebb' || signal.kind === 'flood' || signal.kind === 'crash');
 			const lordAlpha = fade ? 0.04 : LORD_FX_ALPHA;

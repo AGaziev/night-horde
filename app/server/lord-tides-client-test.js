@@ -326,3 +326,36 @@ test('phase, death and leaving the run discard pending gestures', () => {
 	frame(game, 10);
 	assert.equal(draw()[0], 'boss');
 });
+
+test('Living: rejoin resumes the same travelling crest, no second warning or replay', () => {
+	const { game, draw } = scene();
+	game.ruleset = 'living';
+	const cast = { kind: 'flood', x: 10.25, y: 20.25, born: 10, duration: 2.2 };
+	const row = left => ['lring', cast.x, cast.y, 190, 480, left, cast];
+	game.onTele({ tm: 11.6, fx: [row(.6)] });
+	game.onSnapshot({ tm: 11.6, fx: [row(2.2)] });
+	frame(game, 11.6);
+	assert.equal(game.lordCasts.length, 1);
+	assert.equal(game.lordBands.length, 0);
+	assert(Math.abs(game.lordCasts[0].t - 1.6) < 1e-6);
+	assert.equal(draw()[0], 'lord_flood');
+	game.effect(['finph', 3, 1.4, 10, 20, 1, 1]);
+	assert.equal(game.lordCasts.length, 0);
+	assert.equal(draw()[0], 'boss');
+});
+
+test('Living: moving chain remembers the server endpoints on release and clears on exit', () => {
+	const { game } = scene();
+	game.ruleset = 'living';
+	const cast = { kind: 'chain', x: -40, y: 1, born: 10, duration: 2.2 };
+	game.onTele({ tm: 11, fx: [['lchain', 1, 2, 1.2, 300, cast]] });
+	game.onSnapshot({ tm: 11 });
+	frame(game, 11);
+	assert.equal(game.lordChains.length, 0);
+	assert.equal(game.lordCasts[0].t, 1);
+	game.onSnapshot({ tm: 12.2, fx: [['lchainend', 10, 20, 30, 40]] });
+	frame(game, 12.2);
+	assert.deepEqual(game.lordCasts[0].ends, [{ x: 10, y: 20 }, { x: 30, y: 40 }]);
+	game.stop();
+	assert.equal(game.lordCasts.length, 0);
+});

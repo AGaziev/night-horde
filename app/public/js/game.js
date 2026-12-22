@@ -182,6 +182,7 @@ export class Game {
 		this.lordLights = [];
 		this.lordNight = [];
 		this.lordPoses = [];
+		this.lordCasts = [];
 		// #208 wave 2: «Капкан» teeth {x, y, r}, «Цепь» {a, b (pids), max}, «Метка» {pid, r}, «Двойник» puffs — on the
 		// telegraph clock too; tugSide — the last side sent while caught.
 		this.lordTraps = [];
@@ -381,6 +382,7 @@ export class Game {
 	}
 
 	stop() {
+		if (this.ruleset === 'living') this.clearTelegraphs();
 		this.clearLordPoses();
 		this.cancelDash();
 		this.clearHordeCombat();
@@ -1576,21 +1578,37 @@ export class Game {
 	}
 
 	telegraphEvent(ev) {
-		if (ev[0] === 'bline') this.addTelegraph(this.blines, { x1: +ev[1], y1: +ev[2], x2: +ev[3], y2: +ev[4], w: +ev[5] || 60, t: 0, life: Math.max(0.1, +ev[6] || 0.8) });
-		else if (ev[0] === 'warn') this.addTelegraph(this.warns, { x: +ev[1], y: +ev[2], r: +ev[3] || 60, t: 0, life: Math.max(0.1, +ev[4] || 0.5) });
-		else if (ev[0] === 'lspk') this.fanWarning(ev);
+		const cast = this.ruleset === 'living' && ev.at(-1)?.kind ? ev.at(-1) : null;
+		if (cast) {
+			const { kind, born, duration } = cast;
+			// A rejoin may receive both tele and the first snapshot of a cast.
+			const key = JSON.stringify([cast, ev.slice(0, -2)]);
+			if (this.lordCasts.some(c => c.key === key)
+				|| this.teleWait.some(([list, c]) => list === this.lordCasts && c.key === key)) return;
+			this.addTelegraph(this.lordCasts, { ...cast, key, ev, t: 0, life: duration + .2 }, born);
+			// These own their complete warning and release. A generic progress
+			// circle or straight link would show a second, false contact.
+			if (kind === 'chain' || kind === 'ebb' || kind === 'flood') return;
+		}
+		const add = (list, item) => {
+			if (cast) item.life = cast.duration;
+			this.addTelegraph(list, item, cast ? cast.born : this.fxTm);
+		};
+		if (ev[0] === 'bline') add(this.blines, { x1: +ev[1], y1: +ev[2], x2: +ev[3], y2: +ev[4], w: +ev[5] || 60, t: 0, life: Math.max(0.1, +ev[6] || 0.8) });
+		else if (ev[0] === 'warn') add(this.warns, { x: +ev[1], y: +ev[2], r: +ev[3] || 60, t: 0, life: Math.max(0.1, +ev[4] || 0.5) });
+		else if (ev[0] === 'lspk') this.fanWarning(ev, cast?.duration);
 		// #208 the waltz: ['lring', x, y, r0, r1, warn], ['lcone', x, y, angle, arc°, r, warn],
 		// ['lwhirl', x, y, a0, arms, spin rad/s, dur, speed, warn], ['ldark', x, y, r, life], ['light', x, y, r, warn, cap], ['mid', warn, n].
-		else if (ev[0] === 'lring') this.addTelegraph(this.lordBands, { x: +ev[1], y: +ev[2], r0: +ev[3] || 0, r1: +ev[4] || 0, t: 0, life: Math.max(0.1, +ev[5] || 1.2) });
-		else if (ev[0] === 'lcone') this.addTelegraph(this.lordCones, { x: +ev[1], y: +ev[2], a: +ev[3] || 0, half: ((+ev[4] || 90) * Math.PI) / 360, r: +ev[5] || 300, t: 0, life: Math.max(0.1, +ev[6] || 1.2) });
-		else if (ev[0] === 'lwhirl') this.addTelegraph(this.lordWhirls, { x: +ev[1], y: +ev[2], a0: +ev[3] || 0, arms: Math.min(8, ev[4] | 0), spin: +ev[5] || 0, dur: +ev[6] || 2, speed: +ev[7] || 200, t: 0, life: Math.max(0.1, +ev[8] || 1.2) });
-		else if (ev[0] === 'ldark') this.addTelegraph(this.lordDarks, { x: +ev[1], y: +ev[2], r: +ev[3] || 90, t: 0, life: Math.max(0.1, +ev[4] || 5) });
-		else if (ev[0] === 'light') this.addTelegraph(this.lordLights, { x: +ev[1], y: +ev[2], r: +ev[3] || 75, cap: ev[5] | 0, t: 0, life: Math.max(0.1, +ev[4] || 2.4) });
-		else if (ev[0] === 'mid') this.addTelegraph(this.lordNight, { n: ev[2] | 0, t: 0, life: Math.max(0.1, +ev[1] || 2.4) });
+		else if (ev[0] === 'lring') add(this.lordBands, { x: +ev[1], y: +ev[2], r0: +ev[3] || 0, r1: +ev[4] || 0, t: 0, life: Math.max(0.1, +ev[5] || 1.2) });
+		else if (ev[0] === 'lcone') add(this.lordCones, { x: +ev[1], y: +ev[2], a: +ev[3] || 0, half: ((+ev[4] || 90) * Math.PI) / 360, r: +ev[5] || 300, t: 0, life: Math.max(0.1, +ev[6] || 1.2) });
+		else if (ev[0] === 'lwhirl') add(this.lordWhirls, { x: +ev[1], y: +ev[2], a0: +ev[3] || 0, arms: Math.min(8, ev[4] | 0), spin: +ev[5] || 0, dur: +ev[6] || 2, speed: +ev[7] || 200, t: 0, life: Math.max(0.1, +ev[8] || 1.2) });
+		else if (ev[0] === 'ldark') add(this.lordDarks, { x: +ev[1], y: +ev[2], r: +ev[3] || 90, t: 0, life: Math.max(0.1, +ev[4] || 5) });
+		else if (ev[0] === 'light') add(this.lordLights, { x: +ev[1], y: +ev[2], r: +ev[3] || 75, cap: ev[5] | 0, t: 0, life: Math.max(0.1, +ev[4] || 2.4) });
+		else if (ev[0] === 'mid') add(this.lordNight, { n: ev[2] | 0, t: 0, life: Math.max(0.1, +ev[1] || 2.4) });
 		// #208 wave 2: ['ltrap', x, y, r, warn], ['lchain', pidA, pidB, warn, max], ['lmark', pid, r, warn].
-		else if (ev[0] === 'ltrap') this.addTelegraph(this.lordTraps, { x: +ev[1], y: +ev[2], r: +ev[3] || 70, t: 0, life: Math.max(0.1, +ev[4] || 1.4) });
-		else if (ev[0] === 'lchain') this.addTelegraph(this.lordChains, { a: ev[1] | 0, b: ev[2] | 0, max: +ev[4] || 300, t: 0, life: Math.max(0.1, +ev[3] || 2.2) });
-		else if (ev[0] === 'lmark') this.addTelegraph(this.lordMarks, { pid: ev[1] | 0, r: +ev[2] || 140, t: 0, life: Math.max(0.1, +ev[3] || 3) });
+		else if (ev[0] === 'ltrap') add(this.lordTraps, { x: +ev[1], y: +ev[2], r: +ev[3] || 70, t: 0, life: Math.max(0.1, +ev[4] || 1.4) });
+		else if (ev[0] === 'lchain') add(this.lordChains, { a: ev[1] | 0, b: ev[2] | 0, max: +ev[4] || 300, t: 0, life: Math.max(0.1, +ev[3] || 2.2) });
+		else if (ev[0] === 'lmark') add(this.lordMarks, { pid: ev[1] | 0, r: +ev[2] || 140, t: 0, life: Math.max(0.1, +ev[3] || 3) });
 	}
 
 	// #208 wave 2: «Капкан» of a hero from the newest snapshot: {x, y, done, need, rust} or null.
@@ -1633,17 +1651,17 @@ export class Game {
 		const lastFan = msg.fx.findLast(ev => ev?.[0] === 'lspk');
 		for (const ev of msg.fx) {
 			if (!Array.isArray(ev)) continue;
-			if (ev[0] === 'lspk') {
+			if (ev[0] === 'lspk' && !ev.at(-1)?.kind) {
 				const fan = FINALE.atk.fan;
 				this.fanWarning(ev, fan.warn + (ev === lastFan ? fan.again : 0));
 				continue;
 			}
 			this.telegraphEvent(ev);
 			// Rejoin sends only the remaining shapes, without lcue. Only the ebb disc has this radius.
-			if (ev[0] === 'warn' && +ev[3] === FINALE.atk.ebb.r) {
+			if (!ev.at(-1)?.kind && ev[0] === 'warn' && +ev[3] === FINALE.atk.ebb.r) {
 				this.lordPose('ebb', ev[4], FINALE.atk.ebb.warn);
 			}
-			if (ev[0] === 'lring') this.lordPose('flood', ev[5], FINALE.atk.flood.warn);
+			if (!ev.at(-1)?.kind && ev[0] === 'lring') this.lordPose('flood', ev[5], FINALE.atk.flood.warn);
 			if (ev[0] === 'mid') this.onEvent('mid', ev[2] | 0, +ev[1] || 0);
 		}
 		this.fxTm = null;
@@ -1685,10 +1703,11 @@ export class Game {
 				break;
 			case 'finph':
 			case 'lorddie':
-				if (ev[0] === 'finph' && ev[6] && this.ruleset === 'living') {
-					// These four shape lists belong to the interrupted beat.
+				if ((ev[0] === 'lorddie' || ev[6]) && this.ruleset === 'living') {
+					// These shape lists belong to the interrupted beat.
 					// Ground hazards and shots from older beats remain live.
-					const shapes = [this.blines, this.warns, this.lordBands, this.lordCones];
+					const shapes = [this.blines, this.warns, this.lordBands, this.lordCones, this.lordCasts,
+						this.lordWhirls, this.lordNight, this.lordLights, this.lordTraps, this.lordMarks, this.spokes];
 					for (const list of shapes) list.length = 0;
 					compact(this.teleWait, ([list]) => !shapes.includes(list));
 				}
@@ -1736,7 +1755,7 @@ export class Game {
 		this.warns.length = 0;
 		this.blines.length = 0;
 		this.spokes.length = 0;
-		for (const l of [this.lordBands, this.lordCones, this.lordWhirls, this.lordDarks, this.lordLights, this.lordNight, this.lordPoses, this.lordTraps, this.lordChains, this.lordMarks]) l.length = 0;
+		for (const l of [this.lordCasts, this.lordBands, this.lordCones, this.lordWhirls, this.lordDarks, this.lordLights, this.lordNight, this.lordPoses, this.lordTraps, this.lordChains, this.lordMarks]) l.length = 0;
 		this.teleWait.length = 0;
 	}
 
@@ -1793,6 +1812,14 @@ export class Game {
 				break;
 			case 'arc': // [pid, angle×100, width°, range, x, y, kind]: exactly the sector the server cut, at the swing's origin
 				this.arcs.push({ pid: ev[1], a: (+ev[2] || 0) / 100, half: ((+ev[3] || 0) * Math.PI) / 360, range: +ev[4] || 110, x: +ev[5], y: +ev[6], kind: ev[7] | 0, life: ev[7] > 0 ? 0.32 : 0.22, t: 0 });
+				break;
+			case 'lchainend': {
+				const chain = this.lordCasts.find(c => c.kind === 'chain');
+				if (chain) chain.ends = [{ x: ev[1], y: ev[2] }, { x: ev[3], y: ev[4] }];
+				break;
+			}
+			case 'lcontact':
+				this.addTelegraph(this.lordCasts, { kind: 'contact', x: ev[1], y: ev[2], t: 0, life: .24 }, ev[3]);
 				break;
 			case 'hurt':
 				if (ev[1] === this.me) {
@@ -2225,7 +2252,7 @@ export class Game {
 			if (s.life === FINALE.atk.fan.warn && this.view.tm >= s.firstShot) return false;
 			return age(s) && s.life - s.t > 1e-9;
 		});
-		for (const l of [this.lordBands, this.lordCones, this.lordWhirls, this.lordDarks, this.lordLights, this.lordNight, this.lordTraps, this.lordChains, this.lordMarks]) compact(l, age);
+		for (const l of [this.lordCasts, this.lordBands, this.lordCones, this.lordWhirls, this.lordDarks, this.lordLights, this.lordNight, this.lordTraps, this.lordChains, this.lordMarks]) compact(l, age);
 		// A new gesture takes over immediately, even at a rounded snapshot boundary.
 		if (this.lordPoses.length) compact(this.lordPoses, (p) => age(p) && p.life - p.t > 1e-9);
 		compact(this.iceTrail, (p) => (p.t += dt) < ICE_TRAIL_LIFE);

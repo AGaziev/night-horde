@@ -3,6 +3,8 @@ import { LIVING_STATS, livingDashCooldown } from '../public/shared/living-stats.
 import * as draft from './living-draft.js';
 import { livingTick, livingDash } from './living-combat.js';
 import { livingHeal } from './living-effects.js';
+import { TIDES } from '../public/shared/lord-tide.js';
+import { launchTide, waveContact } from './lord-tide.js';
 import { livingCombo, livingStrike, livingStrikeTime } from './living-lord.js';
 import { prepareGuards, trackGuards, guardRow } from './waltz-guards.js';
 import { initSwarm, tagSwarmEnemy, killedSwarmEnemy, resolveSwarm, swarmSnapshot, swarmResultSnapshot } from './daily-swarm.js';
@@ -3318,9 +3320,10 @@ export class Room {
 	lordPhase(lord, to) {
 		const f = this.fin;
 		this.cancelGuards('phase');
-		const interrupted = this.isLiving && f.hits.some(hit => livingStrikeTime(hit.kind));
+		const interrupted = this.isLiving && (f.wave || f.hits.length || lord.combo);
 		if (interrupted) {
-			f.hits = f.hits.filter(hit => !livingStrikeTime(hit.kind));
+			f.wave = null;
+			f.hits.length = 0;
 			f.tele = f.tele.filter(t => !t.livingStrike);
 		}
 		f.phase = to;
@@ -3818,9 +3821,13 @@ export class Room {
 
 	// #208: a telegraph of the waltz goes out as fx and is remembered with its life, so a hero who reconnects in the
 	// middle of a windup gets the shapes he still has to answer (resync → `tele`), with the time they have left.
-	finFx(ev, livingStrike = false) {
-		this.fx.push(ev);
+	finFx(ev, kind = null) {
 		const f = this.fin, i = FIN_TELE_LIFE[ev[0]];
+		const livingStrike = this.isLiving && !!kind && !!f?.lord;
+		// Append the cast origin and absolute clock to the actual shape. On
+		// reconnect only the legacy countdown changes, never the trajectory.
+		if (livingStrike) ev.push({ kind, x: f.lord.x, y: f.lord.y, born: round3(this.time), duration: ev[i] });
+		this.fx.push(ev);
 		if (!f || i === undefined) return;
 		const now = this.time;
 		f.tele = f.tele.filter((t) => t.at + t.life > now);
@@ -3932,6 +3939,10 @@ export class Room {
 		if (this.isLiving && !A) return livingStrike(this, e, kind, alive);
 		const at = now + A.warn, x = e.x, y = e.y;
 		this.fx.push(['lcue', kind, Math.round(x), Math.round(y)]); // its own sound at the windup (the client's audio)
+		if (this.isLiving && TIDES[kind]) {
+			if (kind === 'flood') f.guards = null;
+			return launchTide(this, e, kind, alive);
+		}
 		switch (kind) {
 			case 'guards': {
 				const g = f.guards;
@@ -3960,7 +3971,7 @@ export class Room {
 			case 'bow': {
 				const near = alive.reduce((b, h) => (!b || dist2(h.x, h.y, x, y) < dist2(b.x, b.y, x, y) ? h : b), null);
 				const a = near ? Math.atan2(near.y - y, near.x - x) : 0, half = (A.arc / 2) * Math.PI / 180;
-				this.finFx(['lcone', Math.round(x), Math.round(y), round3(a), A.arc, A.r, round3(A.warn)]);
+				this.finFx(['lcone', Math.round(x), Math.round(y), round3(a), A.arc, A.r, round3(A.warn)], 'bow');
 				const dbl = this.lordDouble(e, kind, at, alive);
 				this.waltzHit(at, kind, 'boss:bow', A.pct, alive, (h) => inCone(h, x, y, a, half, A.r), dbl ? null : () => this.waltzBeat(e, kind));
 				return dbl || at;
@@ -3968,8 +3979,8 @@ export class Room {
 			case 'fan': {
 				// Two salvos: the second half a step aside, drawn now too (fainter, its own countdown).
 				const a0 = Math.round(Math.random() * Math.PI * 1000) / 1000, a1 = round3(a0 + Math.PI / A.shots), len = Math.round(A.speed * A.life);
-				this.finFx(['lspk', Math.round(x), Math.round(y), a0, A.shots, len, round3(A.warn)]);
-				this.finFx(['lspk', Math.round(x), Math.round(y), a1, A.shots, len, round3(A.warn + A.again)]);
+				this.finFx(['lspk', Math.round(x), Math.round(y), a0, A.shots, len, round3(A.warn)], 'fan');
+				this.finFx(['lspk', Math.round(x), Math.round(y), a1, A.shots, len, round3(A.warn + A.again)], 'fan');
 				this.waltzStrike(kind, alive);
 				const salvo = (b) => { for (let i = 0; i < A.shots; i++) this.lordShot(e, x, y, b + (i / A.shots) * Math.PI * 2, A.speed, A.life, A.pct, 'boss:shot'); };
 				this.after(A.warn, () => this.lordLive(e, ep) && salvo(a0));
@@ -3983,7 +3994,7 @@ export class Room {
 			case 'whirl': {
 				// Arms of needles fired over dur s while the spout turns at spin °/s: run around the circle with the gap.
 				const a0 = Math.round(Math.random() * Math.PI * 1000) / 1000, spin = A.spin * Math.PI / 180;
-				this.finFx(['lwhirl', Math.round(x), Math.round(y), a0, A.arms, round3(spin), A.dur, A.speed, round3(A.warn)]);
+				this.finFx(['lwhirl', Math.round(x), Math.round(y), a0, A.arms, round3(spin), A.dur, A.speed, round3(A.warn)], 'whirl');
 				this.waltzStrike(kind, alive);
 				for (let i = 0; i < A.per; i++) {
 					const tau = (i / Math.max(1, A.per - 1)) * A.dur;
@@ -4129,7 +4140,7 @@ export class Room {
 			}
 		}
 		const warn = at - this.time;
-		for (const [x, y] of spots) this.finFx(['warn', Math.round(x), Math.round(y), Z.r, round3(warn)]);
+		for (const [x, y] of spots) this.finFx(['warn', Math.round(x), Math.round(y), Z.r, round3(warn)], 'pincer');
 		this.waltzHit(at, 'pincer', 'boss:pincer', Z.pct, targets.filter((h) => h.st === 0),
 			(h) => spots.some(([x, y]) => dist2(h.x, h.y, x, y) < (Z.r + PLAYER_RADIUS) ** 2), () => {
 				for (const [x, y] of spots) {
@@ -4163,7 +4174,7 @@ export class Room {
 		e.bs = 'aim';
 		e.bt = e.windT = S.warn;
 		this.runLog?.finExposed('steps', far ? 1 : 0);
-		this.finFx(['bline', Math.round(e.x), Math.round(e.y), Math.round(e.x + e.bvx * len), Math.round(e.y + e.bvy * len), Math.round(e.r * 2), round3(S.warn)]);
+		this.finFx(['bline', Math.round(e.x), Math.round(e.y), Math.round(e.x + e.bvx * len), Math.round(e.y + e.bvy * len), Math.round(e.r * 2), round3(S.warn)], 'steps');
 		return true;
 	}
 
@@ -4204,8 +4215,8 @@ export class Room {
 		const n = alive.length <= 1 ? 2 : Math.ceil(alive.length / 2) + 1;
 		const isl = this.lightIslands(alive, n);
 		const warn = at - this.time;
-		this.finFx(['mid', round3(warn), isl.length]);
-		for (const [x, y] of isl) this.finFx(['light', Math.round(x), Math.round(y), M.r, round3(warn), M.cap]);
+		this.finFx(['mid', round3(warn), isl.length], 'midnight');
+		for (const [x, y] of isl) this.finFx(['light', Math.round(x), Math.round(y), M.r, round3(warn), M.cap], 'midnight');
 		f.midnight++;
 		this.runLog?.finMidnight();
 		const safe = (h) => {
@@ -4277,7 +4288,7 @@ export class Room {
 			this.after(O.t - S.warn, () => {
 				if (!this.lordLive(e, ep) || e.bs !== 'open') return;
 				const x = e.x, y = e.y;
-				this.finFx(['warn', Math.round(x), Math.round(y), S.r, round3(S.warn)]);
+				this.finFx(['warn', Math.round(x), Math.round(y), S.r, round3(S.warn)], 'slap');
 				this.fx.push(['lcue', 'slap', Math.round(x), Math.round(y)]); // #262: its own heavy windup, not the common click
 				this.runLog?.finAttack('slap');
 				this.waltzHit(this.time + S.warn, 'slap', 'boss:slap', S.pct, this.waltzAlive(), (h) => dist2(h.x, h.y, x, y) < (S.r + PLAYER_RADIUS) ** 2);
@@ -4317,7 +4328,8 @@ export class Room {
 	beatTime(kinds) {
 		const A = FINALE.atk;
 		return Math.max(...kinds.map((k) => k === 'fan' ? A.fan.warn + A.fan.again : k === 'whirl' ? A.whirl.warn + A.whirl.dur
-			: k === 'steps' ? A.steps.n * (A.steps.warn + A.steps.len / A.steps.speed) : A[k]?.warn ?? livingStrikeTime(k)));
+			: k === 'steps' ? A.steps.n * (A.steps.warn + A.steps.len / A.steps.speed) : this.isLiving && TIDES[k] ? A[k].warn + TIDES[k].travel
+			: A[k]?.warn ?? livingStrikeTime(k)));
 	}
 
 	comboTime(beats) {
@@ -4361,7 +4373,7 @@ export class Room {
 			test = (o) => dist2(o.x, o.y, mx, my) < (A.r + PLAYER_RADIUS) ** 2;
 		} else {
 			const a = Math.atan2(h.y - my, h.x - mx), half = (A.arc / 2) * Math.PI / 180;
-			this.finFx(['lcone', Math.round(mx), Math.round(my), round3(a), A.arc, A.r, round3(warn)]);
+			this.finFx(['lcone', Math.round(mx), Math.round(my), round3(a), A.arc, A.r, round3(warn)], 'double');
 			test = (o) => inCone(o, mx, my, a, half, A.r);
 		}
 		this.fx.push(['ldouble', Math.round(mx), Math.round(my), round3(warn)]);
@@ -4376,7 +4388,7 @@ export class Room {
 		const n = Math.min(T.targets[f.phase - 1], alive.length, Math.max(1, this.waltzAlive().length - 1));
 		const targets = alive.sort(() => Math.random() - 0.5).slice(0, n), spots = targets.map((h) => [h.x, h.y]);
 		const warn = at - this.time;
-		for (const [x, y] of spots) this.finFx(['ltrap', Math.round(x), Math.round(y), T.r, round3(warn)]);
+		for (const [x, y] of spots) this.finFx(['ltrap', Math.round(x), Math.round(y), T.r, round3(warn)], 'trap');
 		this.waltzHit(at, 'trap', 'boss:trap', T.pct, targets, (h) => !h.trap && spots.some(([x, y]) => dist2(h.x, h.y, x, y) < (T.r + PLAYER_RADIUS) ** 2),
 			() => this.waltzBeat(e, 'trap'), { onHit: (h) => this.trapRoom() > 0 && this.trapHero(h) });
 		return at;
@@ -4445,9 +4457,12 @@ export class Room {
 		const C = FINALE.atk.chain, alive = this.waltzAlive();
 		if (alive.length < 2) return this.time;
 		const [a, b] = alive.sort(() => Math.random() - 0.5);
-		this.finFx(['lchain', a.pid, b.pid, round3(at - this.time), C.max]);
+		this.finFx(['lchain', a.pid, b.pid, round3(at - this.time), C.max], 'chain');
 		const far = () => dist2(a.x, a.y, b.x, b.y) > C.max * C.max;
-		this.waltzHit(at, 'chain', 'boss:chain', C.pct, [a, b], (h) => (h === a || h === b) && far(), () => this.waltzBeat(e, 'chain'), { pair: [a, b], max: C.max });
+		this.waltzHit(at, 'chain', 'boss:chain', C.pct, [a, b], (h) => (h === a || h === b) && far(), () => {
+			if (this.isLiving) this.fx.push(['lchainend', a.x, a.y, b.x, b.y]);
+			this.waltzBeat(e, 'chain');
+		}, { pair: [a, b], max: C.max });
 		return at;
 	}
 
@@ -4456,7 +4471,7 @@ export class Room {
 		const M = FINALE.atk.mark, f = this.fin, alive = this.waltzAlive();
 		if (alive.length < 2) return this.time;
 		const marked = alive.slice().sort(() => Math.random() - 0.5).slice(0, Math.min(M.targets[f.phase - 1], alive.length - 1));
-		for (const m of marked) this.finFx(['lmark', m.pid, M.r, round3(at - this.time)]);
+		for (const m of marked) this.finFx(['lmark', m.pid, M.r, round3(at - this.time)], 'mark');
 		const near = (h, m) => dist2(h.x, h.y, m.x, m.y) < (M.r + PLAYER_RADIUS) ** 2;
 		this.waltzHit(at, 'mark', 'boss:mark', M.pct, alive, (h) => marked.some((m) => h === m || near(h, m)), () => {
 			for (const m of marked) this.fx.push(['boom', Math.round(m.x), Math.round(m.y), M.r, 9]);
@@ -4488,7 +4503,7 @@ export class Room {
 		this.hostile.push(s);
 		const shot = ['eshot', s.id, Math.round(x), Math.round(y), Math.round(s.vx), Math.round(s.vy), round3(life), round3(this.time)];
 		this.fx.push(shot);
-		if (from === 'boss:shot') {
+		if (from === 'boss:shot' || (this.isLiving && from === 'boss:whirl:shot')) {
 			s.fanShot = shot; // retain the original rounded trajectory until impact or expiry
 			(this.pendingFan ??= []).push(s.id);
 		}
@@ -4745,14 +4760,26 @@ export class Room {
 				if (at !== null) events.push({s,h,at,id:s.id,kind:1});
 			}
 		}
+		const wave = this.fin?.wave;
+		if (wave && now + 1e-9 >= wave.born + FINALE.atk[wave.kind].warn) {
+			for (const h of this.heroes.values()) {
+				if (h.st !== 0 || wave.spent.has(h)) continue;
+				const contact = waveContact(wave, h, now, dt);
+				if (contact) events.push({ ...contact, h, wave, id: -1, kind: 2 });
+			}
+		}
 		events.sort(order);
 		const impacts = new Map();
 		this.dashContactChanged = new Set();
 		try {
 		while (events.length) {
-			const {s,h,e,at} = events.shift();
+			const { s, h, e, at, wave: crest, x, y } = events.shift();
 			if (h.st !== 0 || e?.dead || s && impacts.has(s)) continue;
-			if (s) {
+			if (crest) {
+				crest.spent.add(h); // A shield or invulnerability also consumes the crossing.
+				applyContact(h, frames.get(h), at, () => this.hurtPlayer(h,
+					this.waltzDmg(h, FINALE.atk[crest.kind].pct), 'boss:' + crest.kind, at, { x, y }));
+			} else if (s) {
 				impacts.set(s,at); // A protected entry still consumes its projectile, exactly as on main.
 				applyContact(h,frames.get(h),at,()=>this.hurtPlayer(h,s.pct?this.waltzDmg(h,s.pct):s.dmg,s.from,at));
 			} else if (e.ai === 'exploder') {
@@ -4789,6 +4816,13 @@ export class Room {
 			} else this.hostile[j++] = s;
 		}
 		this.hostile.length = j;
+		if (wave && now + 1e-9 >= wave.end) {
+			this.fin.wave = null;
+			for (const h of wave.exposed) {
+				if (!wave.spent.has(h) && !h.offline && h.st === 0) this.dawnMark(h);
+			}
+			this.waltzBeat(this.fin.lord, wave.kind);
+		}
 		for (const [h,frame] of frames) {
 			finishContactFrame(h,frame);h.contactFrameEnd=this.time;h.hostilePos={x:h.x,y:h.y};
 		}
@@ -5362,6 +5396,7 @@ export class Room {
 				this.runLog?.bossKilled(this, e);
 				this.bossKills++;
 				this.cancelGuards('death');
+				if (this.isLiving) this.fin.wave = null;
 				this.fin.killed = { pid: h?.pid ?? null, name: h?.name ?? null, t: this.time };
 				this.fx.push(['lorddie', h?.pid ?? 0, Math.round(e.x), Math.round(e.y)]);
 			} else if (!this.bosses.some((o) => o.group === e.group)) {
@@ -5728,7 +5763,7 @@ export class Room {
 	healSupport(owner, target, amount, field = false) { return healSupport(this, owner, target, amount, field); }
 
 
-	hurtPlayer(h, dmg, from = 'other', contactAt = this.time) {
+	hurtPlayer(h, dmg, from = 'other', contactAt = this.time, contact = h) {
 		// Swept contacts use their entry time; ordinary/early AI hazards use this.time.
 		// Only gift eligibility uses contactAt: do not rewind the room or other perks.
 		if (h.arsenal) dmg *= arsenalIncoming(h.hero, from, this.heroes.size);
@@ -5757,6 +5792,9 @@ export class Room {
 		this.runLog?.hurt(this, h, lost, from);
 		h.iframes = saved ? Math.max(PLAYER_IFRAMES, RELIC_TOTEM.iframes) : PLAYER_IFRAMES;
 		this.fx.push(['hurt', h.pid]);
+		if (this.isLiving && this.fin?.lord && from.startsWith('boss:')) {
+			this.fx.push(['lcontact', contact.x, contact.y, round3(contactAt)]);
+		}
 		if (h.hp <= 0) {
 			h.hp = 0;
 			h.st = 1;

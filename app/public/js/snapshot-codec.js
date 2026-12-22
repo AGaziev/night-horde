@@ -2,7 +2,7 @@
 // fx packed into a token string. Shared by the client decoder and server/snapshot-codec.js.
 // Format reference: DESIGN.md, «Снимок s».
 
-export const LIVING_PROTOCOL = '5'; // Field objectives, their markers and rewards.
+export const LIVING_PROTOCOL = '6'; // #683: moving Lord fronts and cast timestamps.
 export const PROTO = 51; // #677: a v95 page cannot render the new survival cards.
 // 50 — #672: persistent hands, rerolls and per-player weapon state in p[16].
 // 47 — #42: gd carries the complete guard telegraph in keys and deltas.
