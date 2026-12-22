@@ -47,7 +47,8 @@ import { arsenalIncoming, arsenalPackHp, arsenalRow, arsenalRadius, arsenalReady
 import { arsenalContact, leaveEmbers, strikeDamage } from './arsenal-effects.js';
 import { castForgeWeapon, forgeHaste, forgeArea } from './forge-weapons.js';
 import { allowFieldTick, onForgeHit, onForgeDeath, tickForgeEffects } from './forge-effects.js';
-import { smithyClock, initSmithy, sendSmithy, smithyAction, smithyTick, smithyReward, smithyMods } from './smithy.js';
+import { smithyClock, initSmithy, sendSmithy, smithyAction, smithyTick, smithyReward, smithyMods, spendBandage } from './smithy.js';
+import { mailMul, strikeHp, liftSpeed, liftHp, shareCup } from './forge-vitals.js';
 import { projectControlPoint, projectControlSeparation, controlPointDiffers, controlScale as observedControlScale, lockDelivered } from './control-observation.js';
 import { newSupport, supportStats, activeWardGift, expireWardGift, canReceiveWardGift, deferWardGift, healSupport, controlTick, timedControl, resolveControl } from './support.js';
 import { SnapshotEncoder, PROTO, isLegacy, needsLegacyRows, isCompatible } from './snapshot-codec.js';
@@ -4041,7 +4042,7 @@ export class Room {
 	}
 
 	waltzDmg(h, pct) {
-		return pct * h.maxHp * this.finDmg;
+		return pct * strikeHp(h) * this.finDmg;
 	}
 
 	cancelGuards(reason) {
@@ -5563,6 +5564,7 @@ export class Room {
 			case 'dew':
 				if (this.isLiving) livingHeal(this,h,ITEMS.dew.heal);
 				else h.hp = Math.min(h.maxHp, h.hp + ITEMS.dew.heal);
+				shareCup(this, h);
 				break;
 			case 'magnet':
 				for (const g of this.gems) g.pull = h;
@@ -5731,7 +5733,8 @@ export class Room {
 		// Only gift eligibility uses contactAt: do not rewind the room or other perks.
 		if (h.arsenal) dmg *= arsenalIncoming(h.hero, from, this.heroes.size);
 		const gift = expireWardGift(h, contactAt);
-		const prevented = Math.min(h.hp, Math.max(1, dmg * (h.altarCurseT > this.time ? ALTAR_DEALS[1].takenMul : 1) * h.trait.dmgTaken - h.mods.armor - h.guard));
+		const mail = mailMul(h); // #677 «Кольчуга» cuts what is left after armour
+		const prevented = Math.min(h.hp, Math.max(1, (dmg * (h.altarCurseT > this.time ? ALTAR_DEALS[1].takenMul : 1) * h.trait.dmgTaken - h.mods.armor - h.guard) * mail));
 		if (h.ward > 0 || gift) {
 			(gift?.owner ?? h).support.blocked += prevented;
 			this.wardAbsorb(h, contactAt);
@@ -5747,7 +5750,7 @@ export class Room {
 			dmg *= coverMul(this, h); // #232 «Рубеж»: inside a standing Guard's ring
 			onHeroHurt(this, h);
 		}
-		const lost = Math.min(h.hp, Math.max(1, dmg * h.trait.dmgTaken - h.mods.armor - guard));
+		const lost = Math.min(h.hp, Math.max(1, (dmg * h.trait.dmgTaken - h.mods.armor - guard) * mail));
 		h.hp -= lost;
 		h.taken += lost; // #138 «Перо невредимого»
 		const saved = h.hp <= 0 && this.tryTotem(h, from);
@@ -5765,7 +5768,7 @@ export class Room {
 			this.fx.push(['down', h.pid]);
 			this.events.onDown(h);
 			this.reportDown(h, from);
-		}
+		} else if (h.arsenal) spendBandage(this, h);
 	}
 
 	// #155: in the Horde the downed hero alone learns what finished them (a direct message, not the snapshot).
@@ -8224,7 +8227,7 @@ export class Room {
 		if (this.isLiving && h.offer) this.sendOffer(h);
 		h.downCause = null;
 		h.rev = 0;
-		h.hp = h.maxHp * REVIVE_HP_FRACTION;
+		h.hp = h.maxHp * liftHp(helpers);
 		h.iframes = REVIVE_IFRAMES;
 		h.lastPosT = this.time;
 		for (const o of helpers) o.revives++;
@@ -8242,7 +8245,7 @@ export class Room {
 				if (o.st === 0 && dist2(o.x, o.y, h.x, h.y) < REVIVE_RADIUS * REVIVE_RADIUS) helpers.push(o);
 			}
 			const helped = helpers.length > 0;
-			h.rev = helped ? h.rev + rate * reviveSpeedMul(helpers.length) * this.campMul(h) : Math.max(0, h.rev - rate * 0.5);
+			h.rev = helped ? h.rev + rate * reviveSpeedMul(helpers.length) * liftSpeed(helpers) * this.campMul(h) : Math.max(0, h.rev - rate * 0.5);
 			if (h.rev >= 100) this.manualRevive(h, helpers);
 		}
 		if (!hands) return;

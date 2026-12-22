@@ -79,7 +79,7 @@ function force(r, lord, beats) {
 }
 
 assert.equal(GAME_VERSION, 'v95');
-assert.equal(PROTO, 50); // #672 level choices
+assert.equal(PROTO, 51); // #677 survival cards
 
 // --- 1. schedule ---
 {

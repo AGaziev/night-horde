@@ -771,6 +771,11 @@ body:has(#snd-panel:not([hidden])) #smithy-dock { display: none; }
 .forge-levels .smithy-option .smithy-icon { align-self: center; }
 .forge-levels .smithy-effect, .forge-levels .smithy-need { grid-column: 1 / -1; }
 .forge-levels .smithy-effect { color: #f7efdf; }
+/* #677. A survival card shares the hand with weapons, a calm green field sets it apart. */
+.forge-levels .smithy-option.arsenal-vital { grid-template-columns: 22px 16px minmax(0, 1fr) auto; background: #15241a; }
+.forge-levels .smithy-option.arsenal-vital:hover { background: #1d3325; }
+.arsenal-tag { color: #a5d6a7; font-size: 12px; line-height: 19px; white-space: nowrap; }
+.arsenal-vitals { grid-column: 2 / -1; color: #a5d6a7; }
 .pause-panel:has(#smithy-choices.forge-levels:not([hidden])) { max-width: 1024px; }
 .pause-panel:has(#smithy-choices.forge-levels:not([hidden])) .pause-actions { max-width: 300px; margin-inline: auto; }
 .arsenal-summary { color: #b6e8f8; cursor: pointer; }

@@ -5,6 +5,7 @@ import { ITEM_DEFS, ITEM_IDS, ITEM_STEPS, ITEM_WINDOW, itemHint, itemNeed } from
 import { SMITHY_GEAR, SMITHY_NAMES, SMITHY_PROPERTIES, SMITHY_WINDOW } from '/shared/smithy.js';
 import { smithyEffect } from '/shared/smithy-weapons.js';
 import { common, GUARD, cardInfo, getName, origins, tactical } from '/shared/arsenal.js';
+import { LINES, PARTY_LINES, VITALS, healingLine, innateLines, vitalSummary, vitalTag } from '/shared/forge-vitals.js';
 import { P } from './game.js';
 import { canFire, dashHint } from './arsenal-signs.js';
 import { atlasIcon, fmtTime } from './ui.js';
@@ -171,6 +172,31 @@ function itemBook(hero) {
 // from the same catalogue as combat. A future choice never appears as equipped.
 const ranked = (name, n) => n > 1 ? name + ' ×' + n : name;
 
+// #677. Survival cards spend the same level as a weapon upgrade, so the book names the price first.
+function vitalRules() {
+	const B = VITALS.bandage;
+	return [
+		el('p', '', 'В каждой пятой тройке одна карта «Стойкости» занимает место «Доработки». Возьмёте её, и оружие на этом уровне не усилится.'),
+		el('p', '', 'За забег можно развить ' + VITALS.lines + ' линии по два ранга. Вторая линия закроет остальные. Если отказаться от карты или сменить тройку, эта линия пропустит следующий показ.'),
+		el('p', '', '«Перевязка» не занимает линию. Она может прийти с ' + B.from + '-й тройки, если здоровья меньше половины и в запасе пусто. Клавиша T её не вызывает. После показа она пропустит ' + B.pause + ' троек.'),
+	];
+}
+
+function vitalList(hero) {
+	const list = el('div', 'smithy-book-items');
+	for (const id of [...LINES, 'bandage']) {
+		const { title, body, note, icon: pic } = cardInfo(hero, {}, id);
+		const row = el('div', 'smithy-book-item');
+		const label = PARTY_LINES.includes(id) ? 'Только в отряде' : id === 'bandage' ? 'Не больше ' + VITALS.bandage.max + ' за забег'
+			: VITALS[id].from ? 'С ' + VITALS[id].from + '-й тройки' : '';
+		row.append(icon(pic), el('b', '', title), el('span', '', body + ' ' + note));
+		if (LINES.includes(id)) row.append(el('span', '', 'Ранг 2. ' + cardInfo(hero, { [id]: 1 }, id).body));
+		if (label) row.append(el('span', 'smithy-need', label));
+		list.append(row);
+	}
+	return list;
+}
+
 function levelBook(hero) {
 	const h = HEROES[hero], header = el('div', 'smithy-book-hero');
 	header.append(icon(h.weapon), el('b', '', h.name + ' · ' + WEAPONS[h.weapon].name),
@@ -179,9 +205,16 @@ function levelBook(hero) {
 		el('p', '', 'Собирайте кристаллы для всего отряда. Выбирайте клавишами 1–3. Можно подождать, следующие уровни встанут в очередь. Трижды за забег клавиша T меняет тройку без потери уровня.'),
 		el('p', '', 'В одиночку R ставит бой на паузу для чтения. В отряде бой продолжается. Нажмите «Сборка» под здоровьем, чтобы посмотреть предметы.'),
 		el('p', '', 'Можно взять два приёма из трёх и две находки из тройки «Петарда, Иней, Репей». Повтор улучшает уже взятый предмет.'),
+		el('h3', '', 'Защита и лечение со старта'),
+		...innateLines(hero).map(line => el('p', '', line)),
+		el('p', '', healingLine),
 	];
-	const headings = ['Приёмы', 'Изменения оружия', 'Находки', 'Связки', 'Доработки'];
+	const headings = ['Приёмы', 'Изменения оружия', 'Находки', 'Связки', 'Доработки', 'Стойкость'];
 	for (const [group, heading] of headings.entries()) {
+		if (group === 5) {
+			lines.push(el('h3', '', heading), ...vitalRules(), vitalList(hero));
+			continue;
+		}
 		const list = el('div', 'smithy-book-items');
 		for (const [id, def] of Object.entries(common)) {
 			if (def[1] !== group) continue;
@@ -198,7 +231,7 @@ function levelBook(hero) {
 	return lines;
 }
 
-function levelHead(hero, { items, ranks }) {
+function levelHead(hero, { items, ranks }, aid) {
 	const weapon = HEROES[hero].weapon;
 	const row = el('div', 'smithy-weapon');
 	row.append(icon(weapon), el('strong', 'smithy-name', WEAPONS[weapon].name));
@@ -219,17 +252,21 @@ function levelHead(hero, { items, ranks }) {
 	const line = el('span', 'arsenal-moves', moves.join(' · '));
 	line.title = tactical(hero, ranks).join(' ');
 	row.append(list, line);
+	const vitals = vitalSummary(ranks, aid);
+	if (vitals) row.append(el('span', 'arsenal-vitals', vitals));
 	return row;
 }
 
-function levelOption(hero, ranks, id, index, pick) {
-	const { title, n, body, note, icon: pic } = cardInfo(hero, ranks, id);
-	const button = el('button', 'smithy-action smithy-option');
+function levelOption(hero, ranks, id, index, pick, live) {
+	const { title, n, body, note, icon: pic, group } = cardInfo(hero, ranks, id, live);
+	const vital = group === 5, tag = vital ? vitalTag(id, n) : '', name = vital ? title : ranked(title, n);
+	const button = el('button', 'smithy-action smithy-option' + (vital ? ' arsenal-vital' : ''));
 	button.type = 'button';
 	button.setAttribute('aria-keyshortcuts', String(index + 1));
-	button.append(el('kbd', '', index + 1), icon(pic), el('b', '', ranked(title, n)),
-		el('span', 'smithy-effect', body), el('span', 'smithy-need', note));
-	button.title = [ranked(title, n), body, note].join(' · ');
+	button.append(el('kbd', '', index + 1), icon(pic), el('b', '', name));
+	if (vital) button.append(el('span', 'arsenal-tag', tag));
+	button.append(el('span', 'smithy-effect', body), el('span', 'smithy-need', note));
+	button.title = [name, tag, body, note].filter(Boolean).join(' · ');
 	button.addEventListener('click', pick);
 	return button;
 }
@@ -313,7 +350,7 @@ export class SmithyUI {
 	}
 
 	stop() {
-		this.pending = this.optionId = null;
+		this.pending = this.optionId = this.vital = null;
 		this.updatePauseButton(false);
 		this.shown = null;
 		this.headKey = '';
@@ -344,14 +381,14 @@ export class SmithyUI {
 		if (!!msg.levels !== !!this.game.forgeLevels) return;
 		if (!Number.isFinite(msg.tm) || msg.tm < prev.tm || msg.stage < prev.stage) return;
 		// During a reading pause several hands can have identical timestamps.
-		if (msg.levels && (msg.level < prev.level || msg.rerolls > prev.rerolls)) return;
+		if (msg.levels && (msg.level < prev.level || msg.rerolls > prev.rerolls || (msg.aidSpent ?? 0) < (prev.aidSpent ?? 0))) return;
 		// Item stages advance on settlement, legacy stages advance on offer.
 		// The initial item hand and the previous idle status both have stage zero.
 		if (!msg.items && msg.stage === prev.stage && !prev.choice && msg.choice) return;
 		if (msg.items && msg.stage === prev.stage && prev.choice && !msg.choice) return;
 		this.game.smithy = msg;
 		if (this.pending?.id !== msg.choice?.id) this.pending = null;
-		const headKey = msg.levels ? String(msg.stage) : msg.items
+		const headKey = msg.levels ? msg.stage + '/' + (msg.aid ?? 0) : msg.items
 			? [msg.stage, ...msg.items, msg.level, msg.next, msg.nextLevel, !!msg.choice].join('/')
 			: [msg.stage, ...msg.pair, msg.technique, msg.temper, msg.mastery, ...msg.gear, Math.ceil(msg.next)].join('/');
 		if (headKey !== this.headKey) {
@@ -359,7 +396,7 @@ export class SmithyUI {
 			const head = $('smithy-head');
 			if (msg.levels) {
 				this.meters = el('div', 'arsenal-meters');
-				head.replaceChildren(levelHead(this.hero, this.game.arsenalBuild()), this.meters);
+				head.replaceChildren(levelHead(this.hero, this.game.arsenalBuild(), msg.aid), this.meters);
 				const seconds = String(+this.game.dashCooldown().toFixed(2)).replace('.', ',');
 				$('hud-dash').title = '180 ед. за 0,15 с. Перезарядка ' + seconds + ' с. Во время рывка можно получить урон.' + dashHint(this.hero);
 			} else if (msg.items) head.replaceChildren(...itemHead(this.hero, msg));
@@ -393,6 +430,9 @@ export class SmithyUI {
 		if (msg.levels && kind === 'pick') {
 			const id = msg.items.at(-1);
 			text = 'Взято · ' + ranked(getName(id, this.hero), this.game.arsenalBuild().ranks[id]);
+			if (id === 'bandage') text += msg.heal ? ' · +' + msg.heal + ' здоровья' : ' · В запасе';
+		} else if (msg.levels && kind === 'aid') {
+			text = 'Перевязка сработала · +' + msg.heal + ' здоровья';
 		} else if (msg.items && (kind === 'pick' || kind === 'auto')) {
 			const id = msg.items.at(-1), before = msg.items.slice(0, -1);
 			const activated = before.filter(key => itemNeed(key, before) && !itemNeed(key, msg.items));
@@ -452,6 +492,22 @@ export class SmithyUI {
 		if (this.meters.title !== title) this.meters.title = title;
 	}
 
+	// #677. What the survival card would do right now. The server decides by the same health on the answer.
+	vitalState() {
+		const row = this.game.myRow();
+		return { party: !this.game.solo(), hp: row?.[P.hp], maxHp: row?.[P.maxHp] };
+	}
+
+	// An open hand can wait for minutes. Rewrite only the note, never the button under the pointer or focus.
+	updateVital() {
+		const v = this.vital;
+		if (!v || v.choice !== this.optionId) return;
+		const { title, n, body, note } = cardInfo(this.hero, this.game.arsenalBuild().ranks, v.id, this.vitalState());
+		if (v.note.textContent === note) return;
+		v.note.textContent = note;
+		v.button.title = [title, vitalTag(v.id, n), body, note].join(' · ');
+	}
+
 	// Use the last authoritative clock, including while frozen or reconnecting.
 	sync() {
 		const build = this.game.smithy;
@@ -506,6 +562,7 @@ export class SmithyUI {
 					: STEPS[build.stage] + '. Уже действует ' + SMITHY_NAMES[c.options[c.index]] + '. Заменить цифрой от 1 до ' + c.options.length + '.';
 			}
 		}
+		if (build.levels) this.updateVital();
 		const open = this.game.smithyOpen, menu = this.game.menuPause;
 		const solo = this.game.solo(), left = build.levels ? null : Math.ceil(c.until - now);
 		if (!solo && this.pending?.t === 'smithy-open') this.pending = null;
@@ -538,7 +595,11 @@ export class SmithyUI {
 
 	option(build, id, i) {
 		const c = build.choice, active = i === c.index;
-		if (build.levels) return levelOption(this.hero, this.game.arsenalBuild().ranks, id, i, () => this.act(i, c.id));
+		if (build.levels) {
+			const button = levelOption(this.hero, this.game.arsenalBuild().ranks, id, i, () => this.act(i, c.id), this.vitalState());
+			if (common[id]?.[1] === 5) this.vital = { choice: c.id, id, button, note: button.children[button.children.length - 1] };
+			return button;
+		}
 		if (build.items) return itemOption(this.hero, build, id, i, () => this.act(i, c.id));
 		const button = el('button', 'smithy-action smithy-option');
 		button.type = 'button';

@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { HEROES } from '../public/shared/content.js';
+import { iconCell } from '../public/shared/icon-atlas.js';
 import { ITEM_DEFS } from '../public/shared/forge-items.js';
 import { allowed, common, signatures, gearOf, cardInfo, getName, options, specs } from '../public/shared/arsenal.js';
 
 test('#672 the first three decisions can be replayed on every native weapon', () => {
-	const icons = new Set(Object.values(ITEM_DEFS).map(item => item.icon));
+	// #677: survival cards also use the artifact pictures. Every icon must have a cell in the atlas.
+	const icons = new Set([...Object.values(ITEM_DEFS).map(item => item.icon), 'vigor', 'clover', 'mail', 'regen']);
+	for (const id of icons) assert(iconCell('weapon', id) >= 0 || iconCell('passive', id) >= 0, id);
 	assert.deepEqual(Object.keys(signatures).sort(), Object.keys(HEROES).sort());
 	for (const hero of Object.keys(HEROES)) {
 		assert.deepEqual(options(hero, [], 7), ['cord', 'spring', 'flag']);
@@ -48,7 +51,8 @@ test('#672 drafts stay live after 58 choices and even when only repeatable upgra
 		assert(!(b.cord && b.flag && b.spring));
 		assert(!(b.ice && b.pin && b.blast));
 	}
-	assert.equal(seen.size, Object.keys(common).length);
+	// #677: the weapon pool still reaches every weapon card and never draws a survival card by itself.
+	assert.deepEqual([...seen].sort(), Object.keys(common).filter(id => common[id][1] !== 5).sort());
 });
 
 test('#672 tradeoffs and closed branches are shown, individual changes have no global growth', () => {

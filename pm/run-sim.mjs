@@ -107,6 +107,12 @@ const WANT_SEATS = new Set((process.env.SIM_WANT_SEATS ?? '1').split(',').map(Nu
 // A seeded item decision must not consume the next enemy, critical or drop roll.
 const forgeSeed = Number(process.execArgv.find(a => a.startsWith('--random-seed='))?.split('=')[1] ?? 0);
 
+// #677: paired trials may force or decline resilience without changing movement or the combat RNG.
+// 'random' retains the v95 seeded choice even at low HP. Default 'human' reacts to low HP.
+const resilience = process.env.SIM_RESILIENCE ?? 'normal';
+if (!['normal', 'always', 'never', 'random'].includes(resilience)) throw new Error('Invalid SIM_RESILIENCE');
+const survivalCard = id => common[id]?.[1] === 5;
+
 // Keep the same steering on both revisions. The Guard already stops for his stance,
 // other heroes kite. Prefer a working combination, then improve its weaker parts.
 function chooseLevel(h, hand) {
@@ -120,8 +126,12 @@ function chooseLevel(h, hand) {
 		flint: b.spool || b.reach ? 9 : 6, reach: b.flint ? 8 : 5,
 		boots: stands ? 4 : 7, dash: dash ? 5 : 0, spur: dash ? 7 : 0, buckle: dash ? 9 : 0,
 		edge: 7, ratchet: 7, hold: 6,
+		heart: h.hp < h.maxHp * .6 ? 11 : 7, sap: h.hp < h.maxHp * .5 ? 9 : 6,
+		mail: stands ? 9 : 8, shoulder: 6, cup: h.hero === 'herald' ? 10 : 6,
+		bandage: h.hp < h.maxHp * .35 ? 16 : 9,
 	};
 	const scores = hand.options.map(id => {
+		if (resilience === 'never' && survivalCard(id)) return -Infinity;
 		// The server only offers a linked card after all its prerequisites are present.
 		const value = priority[id] ?? (common[id][6] ? 9 : 6);
 		return value / (1 + .2 * (b[id] ?? 0));
@@ -134,10 +144,18 @@ function chooseItem(h, hand, k) {
 	const wanted = WANT_SEATS.has(h.pid) ? hand.options.findIndex(id => WANT.has(id)) : -1;
 	if (wanted >= 0) return wanted;
 	if (pick === 'auto') return hand.index;
+	const life = FORGE_LEVELS ? hand.options.findIndex(survivalCard) : -1;
+	if (life >= 0 && resilience === 'always') return life;
 	if (pick !== 'smart') {
 		let n = forgeSeed ^ Math.imul(k + 1, 0x9e3779b9) ^ Math.imul(h.pid, 0x85ebca6b) ^ Math.imul(h.smithy.stage + 1, 0xc2b2ae35);
 		n ^= n << 13; n ^= n >>> 17; n ^= n << 5;
-		return (n >>> 0) % hand.options.length;
+		const index = (n >>> 0) % hand.options.length;
+		if (life < 0) return index;
+		if (resilience === 'never') return index === life ? (index + 1 + (n >>> 31)) % hand.options.length : index;
+		if (pick === 'human' && resilience === 'normal' && h.hp < h.maxHp / 2) {
+			if ((hand.options[life] === 'bandage' && h.hp < h.maxHp * .35) || (n >>> 31)) return life;
+		}
+		return index;
 	}
 	if (FORGE_LEVELS) return chooseLevel(h, hand);
 	const scores = hand.options.map(id => {
