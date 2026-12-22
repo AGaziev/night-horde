@@ -39,11 +39,12 @@ export function passVital(h, picked = null) {
 }
 
 function restore(room, h) {
-	const before = h.hp;
-	h.hp = Math.min(h.maxHp, h.hp + bandageHp(h.baseHp));
-	h.vitals.healed += h.hp - before;
+	// Both callers leave more room than one bandage, so the printed number is the healed number.
+	const heal = bandageHp(h.baseHp);
+	h.hp = Math.min(h.maxHp, h.hp + heal);
+	h.vitals.healed += heal;
 	room.fx.push(['buildring', Math.round(h.x), Math.round(h.y), 44, 4]);
-	return h.hp - before;
+	return heal;
 }
 
 // The health at the moment of the answer decides, never the health the hand was drawn with.
