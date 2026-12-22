@@ -140,7 +140,7 @@ export function smithyAction(room, pid, msg) {
 			return sendSmithy(room, h);
 		}
 		const id = choice.options[msg.i];
-		if (!allowed(h.arsenal, id)) return;
+		if (!allowed(h.arsenal, id, h.hero)) return;
 		passVital(h, id);
 		h.smithy.items.push(id);
 		h.smithy.stage = h.smithy.items.length;

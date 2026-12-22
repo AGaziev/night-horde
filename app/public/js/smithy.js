@@ -4,7 +4,7 @@ import { HEROES, PASSIVES, WEAPONS } from '/shared/content.js';
 import { ITEM_DEFS, ITEM_IDS, ITEM_STEPS, ITEM_WINDOW, itemHint, itemNeed } from '/shared/forge-items.js';
 import { SMITHY_GEAR, SMITHY_NAMES, SMITHY_PROPERTIES, SMITHY_WINDOW } from '/shared/smithy.js';
 import { smithyEffect } from '/shared/smithy-weapons.js';
-import { common, GUARD, cardInfo, getName, origins, tactical } from '/shared/arsenal.js';
+import { common, GUARD, caption, cardInfo, getName, origins, tactical } from '/shared/arsenal.js';
 import { LINES, PARTY_LINES, VITALS, healingLine, innateLines, vitalSummary, vitalTag } from '/shared/forge-vitals.js';
 import { P } from './game.js';
 import { canFire, dashHint } from './arsenal-signs.js';
@@ -44,6 +44,15 @@ function icon(id) {
 	const pic = el('span', 'smithy-icon', weapon?.icon ?? PASSIVES[id]?.icon ?? '✦');
 	pic.setAttribute('aria-hidden', 'true');
 	return atlasIcon(pic, weapon ? 'weapon' : 'passive', id);
+}
+
+function weaponIcon(id, fallback) {
+	const frame = common[id]?.[8];
+	if (frame == null) return icon(fallback);
+	const pic = el('span', 'smithy-icon arsenal-evolution-icon');
+	pic.style.backgroundPositionX = -16 * frame + 'px';
+	pic.setAttribute('aria-hidden', 'true');
+	return pic;
 }
 
 function effect(hero, build, key) {
@@ -243,8 +252,8 @@ function levelHead(hero, { items, ranks }, aid) {
 	for (const [id, n] of Object.entries(ranks)) {
 		const found = el('span', 'arsenal-found');
 		const card = cardInfo(hero, { ...ranks, [id]: n - 1 }, id);
-		found.title = card.body;
-		found.append(icon(card.icon), ranked(card.title, n));
+		found.title = card.group >= 6 ? card.body + ' ' + card.note : card.body;
+		found.append(weaponIcon(id, card.icon), ranked(card.title, n));
 		itemsBox.append(found);
 	}
 	list.append(summary, itemsBox);
@@ -259,12 +268,14 @@ function levelHead(hero, { items, ranks }, aid) {
 
 function levelOption(hero, ranks, id, index, pick, live) {
 	const { title, n, body, note, icon: pic, group } = cardInfo(hero, ranks, id, live);
-	const vital = group === 5, tag = vital ? vitalTag(id, n) : '', name = vital ? title : ranked(title, n);
-	const button = el('button', 'smithy-action smithy-option' + (vital ? ' arsenal-vital' : ''));
+	const vital = group === 5, evolution = group >= 6;
+	const tag = vital ? vitalTag(id, n) : evolution ? caption[group] : '';
+	const name = vital ? title : ranked(title, n);
+	const button = el('button', 'smithy-action smithy-option' + (vital ? ' arsenal-vital' : evolution ? ' arsenal-evolution' : ''));
 	button.type = 'button';
 	button.setAttribute('aria-keyshortcuts', String(index + 1));
-	button.append(el('kbd', '', index + 1), icon(pic), el('b', '', name));
-	if (vital) button.append(el('span', 'arsenal-tag', tag));
+	button.append(el('kbd', '', index + 1), weaponIcon(id, pic), el('b', '', name));
+	if (tag) button.append(el('span', 'arsenal-tag', tag));
 	button.append(el('span', 'smithy-effect', body), el('span', 'smithy-need', note));
 	button.title = [name, tag, body, note].filter(Boolean).join(' · ');
 	button.addEventListener('click', pick);
@@ -429,7 +440,8 @@ export class SmithyUI {
 		if (msg.items && kind === 'skip') text = 'Пропуск · Базовый урон +12%';
 		if (msg.levels && kind === 'pick') {
 			const id = msg.items.at(-1);
-			text = 'Взято · ' + ranked(getName(id, this.hero), this.game.arsenalBuild().ranks[id]);
+			const group = common[id][1];
+			text = (group >= 6 ? caption[group] : 'Взято') + ' · ' + ranked(getName(id, this.hero), this.game.arsenalBuild().ranks[id]);
 			if (id === 'bandage') text += msg.heal ? ' · +' + msg.heal + ' здоровья' : ' · В запасе';
 		} else if (msg.levels && kind === 'aid') {
 			text = 'Перевязка сработала · +' + msg.heal + ' здоровья';
@@ -584,7 +596,10 @@ export class SmithyUI {
 			$('smithy-phase').textContent = phase;
 			this.skip.disabled = build.rerolls <= 0;
 			this.skip.textContent = 'T Сменить тройку · ' + build.rerolls;
-			const labels = c.options.map((id, i) => (i + 1) + ' ' + getName(id, this.hero)).join(', ');
+			const labels = c.options.map((id, i) => {
+				const group = common[id][1];
+				return (i + 1) + ' ' + (group >= 6 ? caption[group] + ' ' : '') + getName(id, this.hero);
+			}).join(', ');
 			const picked = build.reward === 'pick' ? $('smithy-gain').textContent + '. ' : '';
 			$('smithy-live').textContent = picked + phase + '. ' + labels;
 			return;

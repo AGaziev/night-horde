@@ -2,6 +2,7 @@
 // never enter this calculation. A hand stays valid while further levels accumulate.
 import { BASE_MAGNET, DASH, HEROES, WEAPONS } from './content.js';
 import { lineOpen, pretty, vitalCards, vitalInfo } from './forge-vitals.js';
+import { EVOLUTION, evolutionCards, evolutionFor } from './evolutions.js';
 // 1 шаг, 2 шага, 5 шагов.
 const steps = n =>
 	n + (n % 10 === 1 && n % 100 !== 11 ? ' шаг' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? ' шага' : ' шагов');
@@ -360,10 +361,11 @@ const common = {
 		'Выбирай против живучих целей.',
 		'pin',
 	],
+	...evolutionCards,
 	...vitalCards, // #677 category 5: never drawn by the weapon pool, see `vital` in options()
 };
 const origins = ['cord', 'spring', 'flag'];
-const caption = ['Приём', 'Оружие', 'Находка', 'Связка', 'Доработка', 'Стойкость'];
+const caption = ['Приём', 'Оружие', 'Находка', 'Связка', 'Доработка', 'Стойкость', 'Эволюция', 'Развитие'];
 const getName = (id, hero) => (id === 'teeth' || id === 'special' ? signatures[hero][id === 'teeth' ? 0 : 1][0] : common[id][2]);
 const gearOf = ids => {
 	const b = {};
@@ -398,8 +400,9 @@ function specs(hero, b) {
 		coil: 3 + 0.5 * (b.cordWeight || 0),
 	};
 }
-function allowed(b, id) {
+function allowed(b, id, hero = null) {
 	const def = common[id];
+	if (!Array.isArray(def) || (hero && def[1] >= EVOLUTION && hero !== def[7])) return false;
 	if ((b[id] || 0) >= def[0] || def[6]?.some(k => !b[k])) return false;
 	if (origins.includes(id) && !b[id] && origins.filter(k => b[k]).length >= 2) return false;
 	if (['pin', 'blast', 'ice'].includes(id) && !b[id] && ['pin', 'blast', 'ice'].filter(k => b[k]).length >= 2) return false;
@@ -412,7 +415,7 @@ function options(hero, ids, seed, rejects = 0, vital = null) {
 	const b = gearOf(ids),
 		n = ids.length;
 	if (!n && !rejects) return origins.slice();
-	const pool = Object.keys(common).filter(id => common[id][1] !== 5 && allowed(b, id));
+	const pool = Object.keys(common).filter(id => common[id][1] < 5 && allowed(b, id));
 	const previous = rejects ? options(hero, ids, seed, rejects - 1) : [];
 	const out = [],
 		rnd = generator((seed + Math.imul(n + 1, 0x9e3779b1) + rejects * 971953) >>> 0);
@@ -450,6 +453,10 @@ function options(hero, ids, seed, rejects = 0, vital = null) {
 	choose(base);
 	// Keep the first weapon choice and one «Доработка» even for heroes who always skip survival.
 	if (vital) out[base(out[1]) ? 2 : 1] = vital;
+	else {
+		const evo = evolutionFor(hero, ids, b, seed, rejects);
+		if (evo && allowed(b, evo, hero)) out[1] = evo;
+	}
 	// After the introductory hands, no fixed key always means "more damage".
 	for (let i = 2; i > 0; i--) {
 		const j = Math.floor(rnd() * (i + 1));
@@ -479,6 +486,8 @@ function cardInfo(hero, b, id, live = null) {
 		title = name,
 		body = text(effect);
 	if (id === 'teeth' || id === 'special') [title, body, note] = signatures[hero][id === 'teeth' ? 0 : 1];
+	if (id === 'fuel' && b.quicksilver) note = 'Капля ртути тоже поджигает след.';
+	if (id === 'quicksilver' && b.fuel) note = 'Подожги каплей след или поймай её ради волны.';
 	if (id === 'blast' && hero === 'alchemist') note = 'Первый ожог лужи тоже взрывает метку.';
 	else if (id === 'blast' && b.cord) note = 'Срез шнуром тоже взрывает метку.';
 	else if (id === 'blast' && b.spring) note = 'Серия на остановке может сразу взорвать метку.';
@@ -507,6 +516,9 @@ function cardInfo(hero, b, id, live = null) {
 }
 function tactical(hero, b) {
 	const out = [];
+	for (const id of Object.keys(b)) {
+		if (b[id] && evolutionCards[id]) out.push(getName(id, hero) + '. ' + evolutionCards[id][3]);
+	}
 	if (b.two)
 		out.push('Заведи врагов под струну. За ' + GUARD + ' попаданий получишь щит на один удар, даже из красного круга.');
 	if (b.cord && b.blast) out.push('Удар ставит метку. Уйди вбок, чтобы Шнур взорвал её на враге.');
