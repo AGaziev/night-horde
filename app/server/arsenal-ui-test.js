@@ -341,3 +341,34 @@ test('#685 A fresh client recovers existing flask colours on a key without repla
 	game.onSnapshot(decoded);
 	assert.deepEqual(ids.map(id => game.zk.get(id)), [5, 6, 7]);
 });
+
+test('#685 The small ready indicators follow only equipped moves and the local snapshot', t => {
+	const { game, get, hud } = scene(t);
+	const row = [];
+	game.myRow = () => row;
+	const scenes = [
+		['ranger', ['focus'], [1, 21, 0], 'в цель'],
+		['witch', ['sabbath', 'cackle'], [0, 0, 100, 1, 1, [1, 0], [1, 0]], 'копий 2/3'],
+		['alchemist', ['fuel', 'quicksilver', 'gild', 'firewall'], [0, 2, [], [], [[100, 0, 165, 12, 14]]], 'золото'],
+		['knight', ['outpost'], [1], 'шагни'],
+		['smith', ['whirl'], [[0, 0, 0, 0, 0, 24, 100, -1]], 'дуга'],
+		['stormcaller', ['orb'], [0, 100, 30, 42], 'на поле'],
+		['spearmaiden', ['ranks'], [0, 100, 0, 32, 0, 64, 0], '2/2'],
+		['herald', ['chime'], [[1, 2, 0, 2], []], '2/3'],
+	];
+	for (const [hero, items, state, expected] of scenes) {
+		game.begin({ ...start, players: [{ pid: 1, hero }] });
+		hud.start();
+		row[P.arsenal] = [0, 0, 0, 0, 0, 0, 0, 0, state];
+		hud.receive({ ...idle, items, stage: items.length, level: items.length + 1 });
+		hud.sync();
+		assert.equal(hud.badges.length, hero === 'alchemist' ? 2 : 1);
+		assert(hud.badges.some(b => b.value.textContent === expected), hero);
+		if (hero === 'alchemist') assert(get('smithy-head').textContent.includes('стена'));
+		row[P.arsenal] = [0, 0, 0, 0, 0];
+		hud.sync();
+		assert(hud.badges.every(b => b.value.textContent === ''));
+	}
+	hud.start();
+	assert.deepEqual(hud.badges, []);
+});
