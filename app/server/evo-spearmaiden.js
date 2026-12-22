@@ -65,7 +65,11 @@ export function step(c, dt, old) {
 	const { room, h, s } = c;
 	if (!c.b.ranks || !room.forgeLevels || h.hero !== 'spearmaiden' || c.id !== 'spear') return;
 	const len = distance(h, old);
-	if (len > 120 || h.dash || h.dashPath || s.still >= .16 || (s.evo && (s.evo.epoch !== h.moveEpoch || s.evo.finale !== !!room.fin))) {
+	// A fresh stationary sample is a stop. A delayed packet is not evidence
+	// that the player released a key, but never retain the stance indefinitely.
+	const waiting = h.lastPosT > 0 && h.lastPosT === s.evo?.posAt;
+	const changed = s.evo && (s.evo.epoch !== h.moveEpoch || s.evo.finale !== !!room.fin);
+	if (len > 120 || h.dash || h.dashPath || changed || s.still >= (waiting ? .38 : .16)) {
 		s.evo = null;
 		return;
 	}
@@ -77,6 +81,7 @@ export function step(c, dt, old) {
 	if (x * v.x + y * v.y < .86) v.run = 0;
 	v.x = x;
 	v.y = y;
+	v.posAt = h.lastPosT;
 	v.run = Math.min(RUN, v.run + len);
 	if (v.run < RUN) return;
 	part(c, v);
