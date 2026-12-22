@@ -99,9 +99,9 @@ test('#677 the second line names what it closes, alone it never mentions party c
 	const pair = scene(t, ['stormcaller', 'witch']);
 	pair.health(70, 95);
 	pair.hud.receive(hand(['cord', 'blast', 'teeth', 'heart'], ['edge', 'shoulder', 'spindle']));
-	assert.match(pair.cards()[1].textContent, /2,5 с вместо 3.*55% здоровья вместо 50%.*Закроет «Живицу», «Кольчугу» и «Общую чашу»/);
+	assert.match(pair.cards()[1].textContent, /2,7 с вместо 3.*53% здоровья вместо 50%.*Закроет «Живицу», «Кольчугу» и «Общую чашу»/);
 	pair.hud.receive(hand(['cord', 'blast', 'teeth', 'heart', 'shoulder'], ['shoulder', 'edge', 'width'], { tm: 90 }));
-	assert.match(pair.cards()[0].textContent, /Стойкость 2\/2.*2,1 с вместо 2,5/);
+	assert.match(pair.cards()[0].textContent, /Стойкость 2\/2.*2,5 с вместо 2,7.*55% здоровья вместо 53%/);
 	assert.doesNotMatch(pair.cards()[0].textContent, /Закроет/);
 	assert.match(pair.get('smithy-head').textContent, /Сердце 1\/2 · Плечо 1\/2/);
 	// The ally left, the open card stays and says it is idle.

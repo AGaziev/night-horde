@@ -208,8 +208,8 @@ test('#677 the shoulder speeds up a lift and only the best rank among the helper
 		return [ticks * dt, h.hp / h.maxHp];
 	};
 	for (const [ranks, seconds, hp] of [
-		[[0], 3, 0.5], [[1], 2.5, 0.55], [[2], 3 / 1.4, 0.6],
-		[[0, 0], 2, 0.5], [[1, 0], 2 / 1.2, 0.55], [[1, 2], 2 / 1.4, 0.6], [[2, 2], 2 / 1.4, 0.6],
+		[[0], 3, 0.5], [[1], 3 / 1.1, 0.53], [[2], 3 / 1.2, 0.55],
+		[[0, 0], 2, 0.5], [[1, 0], 2 / 1.1, 0.53], [[1, 2], 2 / 1.2, 0.55], [[2, 2], 2 / 1.2, 0.55],
 	]) {
 		const [t, share] = lift(...ranks);
 		assert.ok(Math.abs(t - seconds) <= 2 * dt, ranks + ' took ' + t);
@@ -237,18 +237,18 @@ test('#677 the shared cup heals the living nearby once in five seconds, whoever 
 	h.hp = 40;
 	drink(h);
 	assert.equal(h.hp, 40 + ITEMS.dew.heal);
-	assert.deepEqual([a.hp, far.hp, full.hp], [60, 50, full.maxHp]);
-	assert.equal(h.support.healing, 10);
+	assert.deepEqual([a.hp, far.hp, full.hp], [56, 50, full.maxHp]);
+	assert.equal(h.support.healing, 6);
 	drink(h);
 	drink(full);
-	assert.equal(a.hp, 60, 'a second owner shares the same pause');
+	assert.equal(a.hp, 56, 'a second owner shares the same pause');
 	full.hp = 100;
 	h.hp = h.maxHp;
 	drink(h);
-	assert.equal(full.hp, 110, 'full health did not spend the pause');
+	assert.equal(full.hp, 106, 'full health did not spend the pause');
 	r.time += VITALS.cup.again;
 	drink(full);
-	assert.equal(a.hp, 75);
+	assert.equal(a.hp, 66);
 	r.time += VITALS.cup.again;
 	r.downHero(a, 'other');
 	drink(h);
@@ -256,7 +256,7 @@ test('#677 the shared cup heals the living nearby once in five seconds, whoever 
 });
 
 test('#677 the bell adds the cup before its half-strength toll', () => {
-	for (const [rank, full, half] of [[0, 4, 2], [1, 6, 3], [2, 8, 4]]) {
+	for (const [rank, full, half] of [[0, 4, 2], [1, 5, 2.5], [2, 6, 3]]) {
 		const { r, h, equip } = party(['herald', 'knight']);
 		const ally = r.heroes.get(2);
 		r.rebuildGrid();
