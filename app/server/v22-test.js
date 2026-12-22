@@ -52,7 +52,7 @@ function makeStore(backend, t0 = Date.UTC(2026, 10, 10, 12)) {
 	return { st, clock };
 }
 
-assert.equal(GAME_VERSION, 'v95');
+assert.equal(GAME_VERSION, 'v96');
 assert.equal(PROTO, 51); // #677 survival cards
 
 // --- ids: only plain numbers are portal users ---

@@ -78,7 +78,7 @@ function force(r, lord, beats) {
 	r.startCombo(lord, beats);
 }
 
-assert.equal(GAME_VERSION, 'v95');
+assert.equal(GAME_VERSION, 'v96');
 assert.equal(PROTO, 51); // #677 survival cards
 
 // --- 1. schedule ---
