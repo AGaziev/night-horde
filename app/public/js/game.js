@@ -56,7 +56,7 @@ const TRAP_SNAP_LIFE = 0.3;
 
 // Player row indexes in snapshot `p`.
 // verb: [a, b] (server/hero-verbs.js), arsenal: [stored, guard, flag state, flag x, flag y] and an optional tail:
-// lodged knives or 0, ready bits, server time of the next planting (server/arsenal-combat.js arsenalRow).
+// lodged knives or 0, ready bits, server time of the next planting, weapon geometry (server/arsenal-combat.js arsenalRow).
 export const P = { pid: 0, x: 1, y: 2, hp: 3, maxHp: 4, level: 5, xp: 6, xpNext: 7, st: 8, rev: 9, fx: 10, fy: 11, w: 12, ward: 13, heroShield: 14, verb: 15, arsenal: 16 };
 
 // Own charges drive weapon behavior; a temporary Bastion gift is display-only support.
@@ -118,6 +118,7 @@ export class Game {
 		this.hordeStatusAt = 0;
 		this.hordeResyncTime = -Infinity; this.hordeResyncAt = 0; this.hordeQueuedFx = null;
 		this.hordeFx = [];
+		this.forgeFx = new Map();
 		this.looks = new Map();
 		this.authors = new Map();
 		this.players = new Map(); // pid -> {pid, name, hero, color}
@@ -253,6 +254,7 @@ export class Game {
 		this.smithy = null;
 		this.forgeItems = false;
 		this.forgeLevels = false;
+		this.forgeFx.clear();
 		this.arsenal = null;
 		this.smithyOpen = false;
 		this.shots.clear();
@@ -397,6 +399,7 @@ export class Game {
 		this.smithy = null;
 		this.forgeItems = false;
 		this.forgeLevels = false;
+		this.forgeFx.clear();
 		this.arsenal = null;
 		this.smithyOpen = false;
 	}
@@ -659,6 +662,7 @@ export class Game {
 			// Server time went backwards: a new run.
 			this.snaps.length = 0;
 			this.livingFx.length = 0;
+			this.forgeFx.clear();
 			this.resetClock();
 			this.shots.clear();
 			this.hostile.clear();
@@ -1744,6 +1748,15 @@ export class Game {
 		this.sound?.fx(ev, this);
 		this.lordPoseEvent(ev, snap);
 		switch (ev[0]) {
+			case 'forgefx': {
+				if (!this.forgeLevels || !Number.isInteger(ev[2])) break;
+				const pid = ev[1];
+				if (!this.forgeFx.has(pid)) this.forgeFx.set(pid, []);
+				const list = this.forgeFx.get(pid);
+				if (list.length >= 48) list.shift();
+				list.push({ data: ev.slice(2), start: this.fxTm ?? snap.tm, age: 0 });
+				break;
+			}
 			case 'living':
 				if (this.ruleset === 'living' && !Number.isFinite(ev[10])) this.livingFx.push({ ev, start: this.fxTm ?? snap.tm });
 				break;
@@ -2188,6 +2201,10 @@ export class Game {
 
 	updateEffects(dt) {
 		compact(this.hordeFx, (fx) => (fx.t += dt) < fx.life);
+		for (const [pid, events] of this.forgeFx) {
+			compact(events, fx => (fx.age = Math.max(0, this.view.tm - fx.start)) < 1);
+			if (!events.length) this.forgeFx.delete(pid);
+		}
 		this.shake = Math.max(0, this.shake - dt * 40);
 		this.hurtFlash = Math.max(0, this.hurtFlash - dt * 3);
 		if (this.dawn) this.dawn.t += dt;

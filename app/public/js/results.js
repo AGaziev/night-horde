@@ -267,7 +267,7 @@ function arsenalItems(p) {
 	return Object.entries(ranks).map(([id, n]) => {
 		if (!HEROES[p.hero] || !Object.hasOwn(common, id)) return { name: id };
 		const { title, body, icon } = cardInfo(p.hero, { ...ranks, [id]: n - 1 }, id);
-		return { name: n > 1 ? title + ' ×' + n : title, desc: body, icon };
+		return { name: n > 1 ? title + ' ×' + n : title, desc: body, icon, evo: common[id][8] };
 	});
 }
 
@@ -302,7 +302,12 @@ function smithyBlock(p) {
 		for (const item of entries) {
 			if (!item) continue;
 			const label = el('span', 'px-inline');
-			if (item.icon) {
+			if (item.evo != null) {
+				const pic = el('span', 'smithy-icon arsenal-evolution-icon');
+				pic.setAttribute('aria-hidden', 'true');
+				pic.style.backgroundPositionX = -16 * item.evo + 'px';
+				label.append(pic);
+			} else if (item.icon) {
 				const pic = el('span', 'px-atlas');
 				pic.setAttribute('aria-hidden', 'true');
 				Object.assign(pic.style, iconCellStyle(iconCell(WEAPONS[item.icon] ? 'weapon' : 'passive', item.icon)));

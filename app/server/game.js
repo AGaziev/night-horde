@@ -43,7 +43,9 @@ import {
 } from './hero-verbs.js';
 import { RunLog, runStore, enemyKey } from './runlog.js';
 import { castSmithy } from './smithy-combat.js';
-import { arsenalIncoming, arsenalPackHp, arsenalRow, arsenalRadius, arsenalReady, castArsenal, tickArsenal, arsenalDash, arsenalGem, blockWithLine, sweepGems } from './arsenal-combat.js';
+import { arsenalIncoming, arsenalPackHp, arsenalRow, arsenalRadius, arsenalReady, castArsenal, tickArsenal, arsenalDash, afterVerbDash, arsenalGem, blockWithLine, sweepGems } from './arsenal-combat.js';
+import { wallImpact } from './evo-fuel.js';
+import { readyLures, steer as steerToDouble } from './evo-witch.js';
 import { arsenalContact, leaveEmbers, strikeDamage } from './arsenal-effects.js';
 import { castForgeWeapon, forgeHaste, forgeArea } from './forge-weapons.js';
 import { allowFieldTick, onForgeHit, onForgeDeath, tickForgeEffects } from './forge-effects.js';
@@ -3487,6 +3489,7 @@ export class Room {
 	}
 
 	moveEnemies(dt, alive) {
+		const lures = this.forgeLevels && readyLures(this, alive);
 		// Capture the whole cohort before any AI side effects; read endpoints after finally/confineGuard.
 		if (alive.some(hasActualDash)) {
 			for (const e of this.enemies) if (!e.dead) e.dashMotion = { x: e.x, y: e.y, tick: this.tickNo, warped: false };
@@ -3573,6 +3576,7 @@ export class Room {
 				if (e.dragT > now) speed *= 1 - e.drag; // affinity «Вязкость»: a slow that is not cold
 				if (fog && this.events.inFog(e)) speed *= FOG_DEF.speedMul;
 				if (mire) speed *= mapSpeedAt(mire, e.x, e.y); // «Гиблая топь»: pools slow enemies as much as heroes
+				if (lures && lures.has(best) && steerToDouble(this, alive, best, e, lures.get(best), speed, dt)) speed = 0;
 				let maxStep = Math.max(0, d - e.r - PLAYER_RADIUS + 2);
 				if (e.bk && this.bossTick(e, best, d, dx, dy, speed, dt)) continue;
 				if (e.def.body && wandererCast(this, e, best, d, dt, alive)) continue;
@@ -4726,6 +4730,10 @@ export class Room {
 			motions.set(s, {start, step, ox, oy});
 			// Positive-life newborns may overlap at their birth endpoint, but never traverse pre-birth history.
 			if (step <= 0 && !(elapsed === 0 && s.life > 0 && start <= this.time)) continue;
+			if (this.forgeLevels) {
+				const wall = wallImpact(this, s, s.r ?? HOSTILE_R, start, step, ox, oy);
+				if (wall) events.push(wall);
+			}
 			const from = dt > 0 ? (start - (this.time - dt)) / dt : 1, to = Math.min(1, from + step / dt);
 			for (const h of this.heroes.values()) {
 				if (h.st !== 0) continue;
@@ -4750,8 +4758,16 @@ export class Room {
 		this.dashContactChanged = new Set();
 		try {
 		while (events.length) {
-			const {s,h,e,at} = events.shift();
-			if (h.st !== 0 || e?.dead || s && impacts.has(s)) continue;
+			const {s,h,e,at,kind} = events.shift();
+			if (h.st !== 0 || e?.dead || s && impacts.has(s) || e?.goldFrom <= at && e.goldUntil > at) continue;
+			if (kind === -1) {
+				impacts.set(s, at);
+				const { start, ox, oy } = motions.get(s);
+				this.fx.push(['forgefx', h.pid, 2, Math.round(ox + s.vx * (at - start)), Math.round(oy + s.vy * (at - start))]);
+				h.arsenalStats ??= {};
+				h.arsenalStats.firewall = (h.arsenalStats.firewall || 0) + 1;
+				continue;
+			}
 			if (s) {
 				impacts.set(s,at); // A protected entry still consumes its projectile, exactly as on main.
 				applyContact(h,frames.get(h),at,()=>this.hurtPlayer(h,s.pct?this.waltzDmg(h,s.pct):s.dmg,s.from,at));
@@ -5225,6 +5241,7 @@ export class Room {
 		if (h.arsenal) arsenalDash(this, h);
 		startFireDash(this, h);
 		verbDash(this, h); // #232 the dash is the hero's button
+		if (h.arsenal) afterVerbDash(this, h);
 	}
 
 	// «Громовые вешки» (#231): a short stun from an arc — no reactions (unlike root), bosses are immune.
@@ -5685,7 +5702,7 @@ export class Room {
 				// Observe the body event that freeze suppresses only after early shots
 				// have established this hero's actual endpoint protection.
 				if (e.frozenT > now && h.iframes <= 0 && e.dmg > 0 && !(e.immuneT > now)) controlTick(e, now, dt, 'lock', this.controlCredited);
-				if (h.iframes > 0 || e.dmg <= 0 || e.frozenT > now || e.immuneT > now) continue;
+				if (h.iframes > 0 || e.dmg <= 0 || e.frozenT > now || e.immuneT > now || e.goldUntil > now) continue;
 				this.bodyContact(h, e);
 				if (h.st !== 0) break;
 			}
@@ -8431,6 +8448,7 @@ export class Room {
 		if (en.rootT > t) st |= ST.root;
 		if (en.stunT > t) st |= ST.stun;
 		if (en.statueUntil > t) st |= ST.statue;
+		if (en.goldUntil > t) st |= ST.gold;
 		if (en.hookedT > t) st |= ST.hooked;
 		if (en.elite || en.champion) st |= ST.elite;
 		if (en.def?.body) st |= WANDERER;

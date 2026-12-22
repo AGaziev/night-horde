@@ -15,6 +15,8 @@ const iconAtlas = typeof Image === 'function' ? Object.assign(new Image(), { src
 // #157: the team mark in the world is its pixel icon (sprites/marks.png), not a caption; `ready` only after the load.
 const markStrip = typeof Image === 'function' ? Object.assign(new Image(), { src: MARK_STRIP_FILE }) : null;
 import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE } from './game.js';
+import { statueSheet, flask as drawFlask, puddle as drawMixture } from './evo-alchemist.js';
+import { drawWeapons } from './evo-weapons.js';
 import { signals, drawHeroSigns, drawFlagLink } from './arsenal-signs.js';
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
 import { Overlay, DprController } from './display.js';
@@ -364,7 +366,10 @@ export class Renderer {
 			this.drawItemZones(ctx, game, now);
 			this.drawSteams(ctx, game, now);
 			this.drawBanners(ctx, game, now);
-			if (game.forgeLevels) this.drawPlacedWeapons(ctx, game, now);
+			if (game.forgeLevels) {
+				this.drawPlacedWeapons(ctx, game, now);
+				drawWeapons(ctx, this, game, now, 'ground');
+			}
 			this.drawEventGround(ctx, game, now);
 			if (view.b?.route) drawRoute(ctx, view.b.route, now);
 			if (!this.lordFrame) this.drawMarks(ctx, game, now);
@@ -379,6 +384,7 @@ export class Renderer {
 			if (game.ruleset === 'living') game.drawLiving?.(ctx, game.view.tm, true);
 			this.drawWires(ctx, view.b, now, game); // Растяжка (#148): threads over the crowd, so the cut is visible
 			this.drawPoles(ctx, game, now); // #231 «Громовые вешки»: rods and arcs over the crowd
+			if (game.forgeLevels) drawWeapons(ctx, this, game, now, 'front');
 			this.drawSigns(ctx, game); // #676: over the crowd, under every warning and enemy shot
 			if (this.guard) this.drawGuards(ctx, this.guard);
 			if (!this.lordFrame) this.drawWarnEdges(ctx, game, now);
@@ -742,7 +748,9 @@ export class Renderer {
 			const k = look(i);
 			if (!k) continue;
 			const x = z[i + 1], y = z[i + 2], r = z[i + 3];
-			if (k === ZK_FIRE) {
+			if (k >= 5 && k <= 7) {
+				drawMixture(ctx, this.sprites, k, z[i], x, y, r);
+			} else if (k === ZK_FIRE) {
 				const g = ctx.createRadialGradient(x, y, r * 0.1, x, y, r);
 				g.addColorStop(0, 'rgba(255,214,0,0.45)');
 				g.addColorStop(0.6, 'rgba(255,112,67,0.32)');
@@ -1188,6 +1196,10 @@ export class Renderer {
 		const xs = this.ex[ty], ys = this.ey[ty], ids = this.eid[ty], st = this.est[ty], dx = this.edx[ty];
 		for (let k = 0; k < n; k++) {
 			const x = xs[k], y = ys[k], f = st[k];
+			if (f & ST.gold) {
+				blit(ctx, statueSheet(s), 0, x, y + foot, sc, dx[k] < -.3);
+				continue;
+			}
 			let scale = sc;
 			if (ty === SPITTER_T || ty === BLOATER_T) {
 				const wind = (f & ST.windup) !== 0;
@@ -1389,7 +1401,7 @@ export class Renderer {
 		// «Ночной ловчий»: the hook mark above the target, seen by everyone.
 		const hooked = st & ST.hooked && this.sprites.ready ? this.sprites.get('duo_hooked') : null;
 		if (hooked) blit(ctx, hooked, 0, x, y - r - 14, ART * 2, false);
-		if (st & ST.stun) { // «Громовые вешки»: a stun crackle (UI layer)
+		if (st & ST.stun && !(st & ST.gold)) { // «Громовые вешки»: a stun crackle (UI layer)
 			ctx.strokeStyle = 'rgba(179,229,252,0.9)';
 			ctx.lineWidth = 1.5;
 			ctx.beginPath();
@@ -1971,6 +1983,7 @@ export class Renderer {
 					continue;
 				}
 				if (wl[0] !== 'aura' && wl[0] !== 'tocsin') continue;
+				if (row[P.arsenal] && wl[0] === 'aura') continue;
 				// v20: an overclock (wl[3]) changes the radius the server hits with.
 				const def = wl[0] === 'tocsin' ? EVOS.tocsin.levels[0] : weaponLevel('aura', Math.max(1, Math.min(5, wl[1] | 0)), wl[3] | 0);
 				const pos = game.playerPos(row[P.pid], this.tmp);
@@ -2094,7 +2107,7 @@ export class Renderer {
 				const px = pos.x, py = pos.y;
 				const r = def.radius * (wl[6] ? wl[6] / 1000 : game.areaMul(row[P.pid]));
 				def.smithyOrbit = wl[5];
-				if (row[P.arsenal] && wl[0] === 'orbit') { def.count = wl[7] || 1; def.rps = 1 / .58; }
+				if (row[P.arsenal] && wl[0] === 'orbit') continue;
 				if (this.drawMugs(ctx, game.looks?.get(row[P.pid]), px, py, def, def.count, r, tm)) continue;
 				if (HEROES[game.meta(row[P.pid]).hero]?.orbitSkin === 'hammer') {
 					this.drawHammers(ctx, px, py, r, def, tm);
@@ -3333,6 +3346,7 @@ export class Renderer {
 			const k = (vt - l.st) / l.fuse;
 			if (k < 0 || k > 1.05) continue;
 			const kk = Math.min(1, k);
+			if (l.kind >= 4 && l.kind <= 6 && drawFlask(ctx, this.sprites, l, kk)) continue;
 			// Landing marker.
 			ctx.strokeStyle = `rgba(255,171,64,${0.3 + 0.6 * kk})`;
 			ctx.lineWidth = 2;
@@ -4409,7 +4423,7 @@ export class Renderer {
 			if (down) {
 				if (!atFeet || ownLayer) this.drawDowned(ctx, x, y, meta, row[P.rev] || 0, now, sprite, fx, reviveHelpers(b.p, row));
 			} else {
-				if (!living && meta.hero === 'witch') this.drawWitchDouble(ctx, row[P.verb], x, y, sprite, meta, fx || 1, fy || 0, now, me);
+				if (!living && meta.hero === 'witch' && !row[P.arsenal]?.[8]) this.drawWitchDouble(ctx, row[P.verb], x, y, sprite, meta, fx || 1, fy || 0, now, me);
 				// Aim the sprite and marker without changing movement or dash direction.
 				const ux = me && aim ? aim.x : (living && fy ? fx : fx || 1);
 				const uy = me && aim ? aim.y : fy || 0;
