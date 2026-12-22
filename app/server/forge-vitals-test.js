@@ -208,8 +208,8 @@ test('#677 the shoulder speeds up a lift and only the best rank among the helper
 		return [ticks * dt, h.hp / h.maxHp];
 	};
 	for (const [ranks, seconds, hp] of [
-		[[0], 3, 0.5], [[1], 2.5, 0.6], [[2], 3 / 1.4, 0.7],
-		[[0, 0], 2, 0.5], [[1, 0], 2 / 1.2, 0.6], [[1, 2], 2 / 1.4, 0.7], [[2, 2], 2 / 1.4, 0.7],
+		[[0], 3, 0.5], [[1], 2.5, 0.55], [[2], 3 / 1.4, 0.6],
+		[[0, 0], 2, 0.5], [[1, 0], 2 / 1.2, 0.55], [[1, 2], 2 / 1.4, 0.6], [[2, 2], 2 / 1.4, 0.6],
 	]) {
 		const [t, share] = lift(...ranks);
 		assert.ok(Math.abs(t - seconds) <= 2 * dt, ranks + ' took ' + t);

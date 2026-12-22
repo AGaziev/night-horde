@@ -15,7 +15,7 @@ export const VITALS = {
 	heart: { hp: [0, 0.06, 0.12] },
 	sap: { from: 10, regen: [0, 0.0005, 0.001] },
 	mail: { cut: [0, 0.03, 0.06] },
-	shoulder: { speed: [1, 1.2, 1.4], hp: [REVIVE_HP_FRACTION, 0.6, 0.7] },
+	shoulder: { speed: [1, 1.2, 1.4], hp: [REVIVE_HP_FRACTION, 0.55, 0.6] },
 	cup: { heal: [0, 10, 15], bell: [0, 2, 4], radius: HERO_VERBS.herald.allyR, again: 5 },
 	bandage: { heal: 0.25, from: 4, below: 0.5, at: 0.35, pause: 8, max: 2 },
 };

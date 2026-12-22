@@ -99,7 +99,7 @@ test('#677 the second line names what it closes, alone it never mentions party c
 	const pair = scene(t, ['stormcaller', 'witch']);
 	pair.health(70, 95);
 	pair.hud.receive(hand(['cord', 'blast', 'teeth', 'heart'], ['edge', 'shoulder', 'spindle']));
-	assert.match(pair.cards()[1].textContent, /2,5 с вместо 3.*60% здоровья вместо 50%.*Закроет «Живицу», «Кольчугу» и «Общую чашу»/);
+	assert.match(pair.cards()[1].textContent, /2,5 с вместо 3.*55% здоровья вместо 50%.*Закроет «Живицу», «Кольчугу» и «Общую чашу»/);
 	pair.hud.receive(hand(['cord', 'blast', 'teeth', 'heart', 'shoulder'], ['shoulder', 'edge', 'width'], { tm: 90 }));
 	assert.match(pair.cards()[0].textContent, /Стойкость 2\/2.*2,1 с вместо 2,5/);
 	assert.doesNotMatch(pair.cards()[0].textContent, /Закроет/);
