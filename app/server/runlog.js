@@ -589,6 +589,7 @@ export class RunLog {
 				hpByMin: p.hpMin, dpsByMin: p.dps, netByMin: p.netMin ?? [], net: netTotal(p.netMin ?? []), deaths: p.deaths, drops: p.drops ?? [],
 				...(Object.keys(p.dashNo ?? {}).length ? { dashRefused: { ...p.dashNo } } : {}), declinedNewWeapon: p.declinedW, declinedNewWeaponLonely: p.declinedLonely,
 				...(h.smithy ? { smithyRewards: h.smithyRewards, smithyKills: h.smithyKills } : {}),
+				...(h.vitals ? { vitals: { shown: { ...h.vitals.shown }, bandage: r1(h.vitals.healed) } } : {}), // #677 offered against taken
 				build: {
 					...(h.smithy ? { smithy: smithyBuild(h.smithy) } : {}),
 					weapons: [...h.weapons].map(([id, w]) => `${id}${w.lvl}`),

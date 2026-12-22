@@ -1,7 +1,10 @@
 // #672. A hero always attacks with the same weapon. Level and time deliberately
 // never enter this calculation. A hand stays valid while further levels accumulate.
 import { BASE_MAGNET, DASH, HEROES, WEAPONS } from './content.js';
-const pretty = n => String(+n.toFixed(2)).replace('.', ',');
+import { lineOpen, pretty, vitalCards, vitalInfo } from './forge-vitals.js';
+// 1 шаг, 2 шага, 5 шагов.
+const steps = n =>
+	n + (n % 10 === 1 && n % 100 !== 11 ? ' шаг' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? ' шага' : ' шагов');
 function generator(seed) {
 	let x = seed >>> 0;
 	return () => {
@@ -283,8 +286,8 @@ const common = {
 		1,
 		3,
 		'Двойной спуск',
-		'Полная пружина выпускает ещё один залп с места начала разгона.',
-		'Дождись последнего деления.',
+		'Полный запас Пружины добавит один удар в 95% силы с точки, где начался разгон.',
+		'Дождись последнего деления. Рядом с той точкой нужна цель.',
 		'spring',
 		['spring'],
 	],
@@ -305,7 +308,7 @@ const common = {
 		4,
 		3,
 		'Собачка',
-		n => 'Для заряда Пружины нужно ' + (64 - n * 8) + ' шагов вместо ' + (72 - n * 8) + '.',
+		n => 'Для заряда Пружины нужно ' + steps(64 - n * 8) + ' вместо ' + (72 - n * 8) + '.',
 		'Пружина быстрее набирает запас.',
 		'spring',
 		['spring'],
@@ -357,9 +360,10 @@ const common = {
 		'Выбирай против живучих целей.',
 		'pin',
 	],
+	...vitalCards, // #677 category 5: never drawn by the weapon pool, see `vital` in options()
 };
 const origins = ['cord', 'spring', 'flag'];
-const caption = ['Приём', 'Оружие', 'Находка', 'Связка', 'Доработка'];
+const caption = ['Приём', 'Оружие', 'Находка', 'Связка', 'Доработка', 'Стойкость'];
 const getName = (id, hero) => (id === 'teeth' || id === 'special' ? signatures[hero][id === 'teeth' ? 0 : 1][0] : common[id][2]);
 const gearOf = ids => {
 	const b = {};
@@ -400,13 +404,15 @@ function allowed(b, id) {
 	if (origins.includes(id) && !b[id] && origins.filter(k => b[k]).length >= 2) return false;
 	if (['pin', 'blast', 'ice'].includes(id) && !b[id] && ['pin', 'blast', 'ice'].filter(k => b[k]).length >= 2) return false;
 	if ((id === 'hammer' && b.fly) || (id === 'fly' && b.hammer)) return false;
-	return true;
+	return lineOpen(b, id);
 }
-function options(hero, ids, seed, rejects = 0) {
+// `vital` is a survival card chosen by the server. It takes the place of the last «Доработка» before
+// the shuffle, so the draws, the two weapon cards and the key order stay as they were without it.
+function options(hero, ids, seed, rejects = 0, vital = null) {
 	const b = gearOf(ids),
 		n = ids.length;
 	if (!n && !rejects) return origins.slice();
-	const pool = Object.keys(common).filter(id => allowed(b, id));
+	const pool = Object.keys(common).filter(id => common[id][1] !== 5 && allowed(b, id));
 	const previous = rejects ? options(hero, ids, seed, rejects - 1) : [];
 	const out = [],
 		rnd = generator((seed + Math.imul(n + 1, 0x9e3779b1) + rejects * 971953) >>> 0);
@@ -442,6 +448,7 @@ function options(hero, ids, seed, rejects = 0) {
 	else if (match(upgrade)) choose(upgrade);
 	else choose(base);
 	choose(base);
+	if (vital) out[2] = vital;
 	// After the introductory hands, no fixed key always means "more damage".
 	for (let i = 2; i > 0; i--) {
 		const j = Math.floor(rnd() * (i + 1));
@@ -449,7 +456,8 @@ function options(hero, ids, seed, rejects = 0) {
 	}
 	return out;
 }
-function cardInfo(hero, b, id) {
+function cardInfo(hero, b, id, live = null) {
+	if (common[id][1] === 5) return vitalInfo(hero, b, id, live);
 	const [, group, name, effect, hint, icon] = common[id],
 		n = (b[id] || 0) + 1;
 	const text = s => (typeof s === 'function' ? s(n) : s);
@@ -480,8 +488,8 @@ function cardInfo(hero, b, id) {
 	if (id === 'flint' && b.spool) note = 'Серп тоже заряжает Кремень.';
 	if (id === 'cord' && b.flag) note = 'Веди шнур через линию огня знамени.';
 	if (id === 'flag' && b.spring) note = 'Знамя ставится на 0,4 с позже выпуска Пружины.';
-	if (id === 'spring' && b.spring) note = 'Ещё ' + stats.wind + ' шагов до полной серии.';
-	if (id === 'stop') note = 'Набери заряд за ' + stats.wind + ' шагов и развернись.';
+	if (id === 'spring' && b.spring) note = 'Ещё ' + steps(stats.wind) + ' до полной серии.';
+	if (id === 'stop') note = 'Набери заряд за ' + steps(stats.wind) + ' и развернись.';
 	if (id === 'pin' && b.burr) body = body.replace('25 шагов', 25 - b.burr * 4 + ' шагов');
 	if (id === 'ice' && b.sink) body = body.replace('1,8 с', pretty(1.8 + 0.45 * b.sink) + ' с');
 	if (id === 'ice' && b.pin) note = 'Репей будет срабатывать реже.';
@@ -509,10 +517,12 @@ function tactical(hero, b) {
 	if (b.pin && b.ice) out.push('Иней задерживает погоню, поэтому Репей ранит реже.');
 	if (b.cord) out.push('После попадания смещайся поперёк броска. Натянутый шнур режет строй.');
 	if (b.spring) out.push('Набери заряд на бегу. Замри на 0,2 с, чтобы выпустить запас.');
-	if (b.flag) out.push('Стой 0,6 с для установки. Отойди на ' + (72 - 9 * (b.silk || 0)) + ' шагов, и знамя начнёт стрелять.');
+	if (b.flag) out.push('Стой 0,6 с для установки. Отойди на ' + steps(72 - 9 * (b.silk || 0)) + ', и знамя начнёт стрелять.');
 	if (b.teeth) out.push(signatures[hero][0][2]);
 	if (b.special) out.push(signatures[hero][1][2]);
+	if (b.shoulder) out.push('Встань рядом с павшим. С «Плечом» он поднимется быстрее и крепче.');
+	if (b.cup) out.push('Подбирай чашу росы рядом с ранеными союзниками.');
 	return out;
 }
 
-export { common, signatures, origins, caption, GUARD, gearOf, getName, allowed, options, cardInfo, tactical, specs };
+export { generator, common, signatures, origins, caption, GUARD, gearOf, getName, allowed, options, cardInfo, tactical, specs };

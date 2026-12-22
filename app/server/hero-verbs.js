@@ -1,6 +1,7 @@
 // #232 hero verbs: one mechanic per hero that changes where to stand and how to move (content.js HERO_VERBS).
 // A verb charges only from hits of the hero's own weapons; its own hits carry `perk: true` and charge nothing.
 import { HERO_VERBS, WEAPONS, DUOS, EVOS, PLAYER_IFRAMES } from '../public/shared/content.js';
+import { bellBonus } from './forge-vitals.js';
 
 const V = HERO_VERBS;
 const TAU = Math.PI * 2;
@@ -329,7 +330,7 @@ function toll(room, h, power) {
 	const B = V.herald, v = h.verb;
 	v.bell = 0;
 	ring(room, h.x, h.y, B.allyR, 4);
-	const heal = (B.heal + B.healPerLevel * verbRanks(h)) * power;
+	const heal = (B.heal + B.healPerLevel * verbRanks(h) + bellBonus(h)) * power;
 	for (const o of room.heroes.values()) {
 		if (!alive(o) || dist2(o.x, o.y, h.x, h.y) > B.allyR ** 2) continue;
 		const before = o.hp;

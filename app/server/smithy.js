@@ -2,6 +2,8 @@
 import { randomUUID } from 'node:crypto';
 import { BASE_MAGNET, MAX_LEVEL } from '../public/shared/content.js';
 import { allowed, gearOf, options, specs } from '../public/shared/arsenal.js';
+import { VITALS, heartHp } from '../public/shared/forge-vitals.js';
+import { drawVital, newVitals, noteVital, passVital, triggerBandage, useBandage } from './forge-vitals.js';
 import { ITEM_STEPS, ITEM_WINDOW, itemOptions } from '../public/shared/forge-items.js';
 import {
 	SMITHY_STEPS, SMITHY_WINDOW, SMITHY_GEAR, createSmithy, smithyBuild, smithyOptions, applySmithy,
@@ -62,10 +64,12 @@ function advance(h, stage, until) {
 // always reflects the player's last pick, even after gaining many levels at once.
 const pending = h => h.level - 1 - h.smithy.stage;
 
-function offerLevel(h) {
-	h.smithyChoice = pending(h) > 0
-		? { id: randomUUID(), options: options(h.hero, h.smithy.items, h.forgeSeed, h.forgeRejects) }
-		: null;
+function offerLevel(room, h) {
+	h.smithyChoice = null;
+	if (pending(h) <= 0) return;
+	const vital = drawVital(room, h);
+	if (vital) noteVital(h, vital);
+	h.smithyChoice = { id: randomUUID(), options: options(h.hero, h.smithy.items, h.forgeSeed, h.forgeRejects, vital) };
 }
 
 export function initSmithy(room, h) {
@@ -83,7 +87,8 @@ export function initSmithy(room, h) {
 		h.forgeSeed = Math.floor(Math.random() * 2 ** 32);
 		h.forgeRejects = 0;
 		h.rerolls = 3;
-		return offerLevel(h); // Late arrivals already have their own catch-up level.
+		h.vitals = newVitals();
+		return offerLevel(room, h); // Late arrivals already have their own catch-up level.
 	}
 	if (clock.forgeItems) {
 		h.smithy.items = [];
@@ -101,7 +106,8 @@ export function sendSmithy(room, h, reward = null, heal = 0) {
 	const next = nextStep(room.smithyClock);
 	room.send(h.pid, {
 		t: 'smithy', ...smithyBuild(h.smithy), tm: roundTime(room.time), choice: h.smithyChoice,
-		...(h.smithy.levels ? { pending: pending(h), rerolls: h.rerolls }
+		// `aidSpent` only grows, so a late packet can't put a used bandage back into the HUD.
+		...(h.smithy.levels ? { pending: pending(h), rerolls: h.rerolls, aid: h.vitals.aid, aidSpent: h.vitals.spent }
 			: h.smithy.items ? { nextLevel: ITEM_STEPS[room.smithyClock.stage]?.level ?? null, speedBonus: h.forgeGrowth >= 1 } : {}),
 		level: h.level, next: next === null ? null : Math.ceil(next), reward, burstUntil: h.smithyBurst, ...(heal ? { heal } : {}),
 	});
@@ -122,23 +128,27 @@ export function smithyAction(room, pid, msg) {
 		return;
 	}
 	if (!Number.isInteger(msg.i) || msg.i < (h.smithy.items ? -1 : 0) || msg.i >= choice.options.length) return;
+	let heal = 0;
 	if (h.smithy.levels) {
 		if (msg.i === -1) {
 			if (h.rerolls <= 0) return;
+			passVital(h);
 			h.rerolls--;
 			h.forgeRejects++;
 			h.smithyRewards.push([Math.round(room.time * 10) / 10, 'reroll']);
-			offerLevel(h);
+			offerLevel(room, h);
 			return sendSmithy(room, h);
 		}
 		const id = choice.options[msg.i];
 		if (!allowed(h.arsenal, id)) return;
+		passVital(h, id);
 		h.smithy.items.push(id);
 		h.smithy.stage = h.smithy.items.length;
 		h.arsenal = gearOf(h.smithy.items);
 		h.forgeRejects = 0;
-		room.recalcMods(h);
-		offerLevel(h);
+		updateGear(room, h); // «Крепкое сердце» fills its own increase, once
+		if (id === 'bandage') heal = useBandage(room, h);
+		offerLevel(room, h); // the next hand looks at the health after this pick
 	} else if (h.smithy.items) {
 		takeItem(h, msg.i);
 		if (msg.i < 0) room.recalcMods(h);
@@ -146,11 +156,17 @@ export function smithyAction(room, pid, msg) {
 		applySmithy(h.smithy, h.smithy.stage, choice.options[msg.i]);
 		h.smithyChoice = null;
 	}
-	sendSmithy(room, h, msg.i < 0 ? 'skip' : 'pick');
+	sendSmithy(room, h, msg.i < 0 ? 'skip' : 'pick', heal);
 	if (room.smithyOpen) {
 		room.smithyOpen = false;
 		room.updateFrozen();
 	}
+}
+
+// Room.hurtPlayer calls this after a hit the hero survived.
+export function spendBandage(room, h) {
+	const heal = triggerBandage(room, h);
+	if (heal > 0) sendSmithy(room, h, 'aid', heal);
 }
 
 // Only the extra capacity is granted, once. A downed ally gets the higher ceiling on revival.
@@ -213,7 +229,7 @@ export function smithyReward(room, h, source) {
 	let heal = 0;
 	if (source === 'level') {
 		if (h.smithy.levels) {
-			if (!h.smithyChoice) offerLevel(h);
+			if (!h.smithyChoice) offerLevel(room, h);
 			return sendSmithy(room, h, source);
 		}
 		room.smithyClock.level = Math.max(room.smithyClock.level, h.level);
@@ -236,8 +252,9 @@ export function smithyReward(room, h, source) {
 export function smithyMods(h, m) {
 	if (h.smithy.levels) {
 		// A fixed starting defence replaces the old timed mail and fifth-level heal.
-		m.armor += 2.5;
-		m.regen += h.baseHp * .0065;
+		m.armor += VITALS.armor;
+		m.regen += h.baseHp * (VITALS.regen + VITALS.sap.regen[h.arsenal.sap ?? 0]);
+		m.maxHp += heartHp(h.baseHp, h.arsenal.heart ?? 0);
 		const { speed, reach } = specs(h.hero, h.arsenal);
 		m.speedMul *= speed / h.speed;
 		m.magnetMul *= reach / BASE_MAGNET;
