@@ -135,3 +135,40 @@ test('#685 The pull cannot hand a chase to a stationary ally beside the double, 
 		assert.equal(pulled, gap === 350);
 	}
 });
+
+test('#685 A visitor on its own path can call a copy beside an ally without any forced movement', () => {
+	for (const size of [2, 8]) {
+		const room = new Room('PACK', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
+		const roster = ['witch', 'ranger', 'alchemist', 'knight', 'smith', 'herald', 'spearmaiden', 'stormcaller'];
+		for (let i = 0; i < size; i++) room.addPlayer(i + 1, 'Герой ' + i, roster[i]);
+		assert(room.start());
+		room.spawn = () => {};
+		room.enemies.length = 0;
+		const h = room.heroes.get(1);
+		h.arsenal = gearOf(['sabbath']);
+		for (const p of room.heroes.values()) {
+			p.x = p.y = 0;
+			for (const w of p.weapons.values()) w.t = 10;
+		}
+		const e = room.spawnEnemy('skel', [h], 1, [-104, 0]);
+		e.hp = e.maxHp = 1e5;
+		e.speed = 75;
+		const special = room.spawnEnemy('spitter', [h], 1, [0, 40]);
+		special.speed = 0;
+		room.handle(1, { t: 'dash', x: 1, y: 0, run: room.runLog.id, request: 1, expiresAt: Date.now() + 1400 });
+		for (let i = 0; i < 29; i++) {
+			const x = e.x;
+			room.tick(1 / TICK_HZ);
+			const q = h.arsenalState.evo;
+			assert.equal(q.pulling.size, 0);
+			assert(e.x - x <= 75 / TICK_HZ + 1e-6);
+			if (i < 9) assert.equal(q.copies.length, 0);
+			assert(!q.joined.has(special.id));
+		}
+		const q = h.arsenalState.evo;
+		assert.deepEqual([...q.joined], [e.id]);
+		assert.equal(q.copies.length, 1);
+		assert(q.copies[0].castAt > 0);
+		assert.equal(h.arsenalStats.summon, 1);
+	}
+});

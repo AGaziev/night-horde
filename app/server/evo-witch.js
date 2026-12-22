@@ -36,12 +36,24 @@ export function readyLures(room, alive) {
 	return ready;
 }
 
+function visitor(e) {
+	return !e.dead && !e.boss && !e.bk && !e.elite && !e.champion && !e.ai && !e.chain && !e.def.body
+		&& !e.def.special && !e.outpost && !e.caravan && !e.bs && !(e.windT > 0);
+}
+
+function summon(h, q, e, now) {
+	if (q.copies.length >= 3 || q.joined.has(e.id)) return;
+	q.joined.add(e.id);
+	const slot = q.copies.length;
+	q.copies.push({ slot, born: now, fireAt: now + .235 + .06 * slot, castAt: 0 });
+	count(h, 'summon');
+}
+
 // Called after the normal target selection, before a normal chase step.
 // A blocked invitation is ignored. Never pull a taunted or special enemy
 // away from its own attack, or push a visitor through the row in front.
 export function steer(room, alive, h, e, q, speed, dt) {
-	if (e.boss || e.bk || e.elite || e.ai || e.chain || e.def.body || e.outpost || e.caravan ||
-		e.knockT > room.time || e.windT > 0 || e.bs || e.statueUntil > room.time || e.dead) return false;
+	if (!visitor(e) || e.knockT > room.time || e.statueUntil > room.time || e.goldUntil > room.time) return false;
 	const d = distance(e, q);
 	if (d > RADIUS || d + 12 >= distance(e, h) || speed <= 0) return false;
 	const lip = e.r + 15 + (e.id % 3) * 7;
@@ -72,12 +84,7 @@ export function steer(room, alive, h, e, q, speed, dt) {
 		e.y += vy * move;
 	}
 	q.pulling.add(e.id);
-	if (d - move <= lip + 2 && q.copies.length < 3 && !q.joined.has(e.id)) {
-		q.joined.add(e.id);
-		const slot = q.copies.length;
-		q.copies.push({ slot, born: room.time, fireAt: room.time + .235 + .06 * slot, castAt: 0 });
-		count(h, 'summon');
-	}
+	if (d - move <= lip + 2) summon(h, q, e, room.time);
 	return true;
 }
 
@@ -101,6 +108,16 @@ export function step(c, dt, old, api) {
 			count(h, 'cackle');
 		}
 		return;
+	}
+	// A nearby teammate can veto all forced movement, but cannot veto an
+	// ordinary enemy already reaching the double on its own. This check is
+	// read-only for enemies: never change their position, speed or target.
+	if (!h.dash && !h.dashPath && q.copies.length < 3) {
+		for (const e of room.grid.query(q.x, q.y, 52 + room.maxEnemyR, [])) {
+			if (!visitor(e) || e.statueUntil > now || e.goldUntil > now || distance(e, q) > 52 + e.r) continue;
+			summon(h, q, e, now);
+			if (q.copies.length === 3) break;
+		}
 	}
 	for (const copy of q.copies) {
 		if (now + EPS < copy.fireAt) continue;
