@@ -1,3 +1,4 @@
+import { poseLife } from '/shared/lord-motion.js';
 import { shopItem } from '/shared/shop.js';
 import { SHEETS } from '/shared/ogranka.js';
 // Client-side game state: own hero prediction, snapshot buffer with interpolation, effect events.
@@ -1651,6 +1652,7 @@ export class Game {
 		this.fxTm = Number.isFinite(msg.tm) ? msg.tm : null;
 		// On reconnect tele precedes the first snapshot with the Lord's position.
 		if (!this.snaps.length) this.lordTele = msg;
+		if (this.ruleset === 'living' && msg.pose) this.lordRecovery = msg.pose;
 		// In launch order. Between volleys only the last set remains.
 		const lastFan = msg.fx.findLast(ev => ev?.[0] === 'lspk');
 		for (const ev of msg.fx) {
@@ -2263,13 +2265,11 @@ export class Game {
 		if (this.lordRecovery && !age(this.lordRecovery)) this.lordRecovery = null;
 		if (this.lordCasts.length) compact(this.lordCasts, c => {
 			const keep = age(c);
-			const rest = c.t - c.duration;
-			const hold = FINALE.waltz.step + .2;
-			if (rest >= 0 && rest < hold && c.kind !== 'double' && c.kind !== 'steps' && c.kind !== 'slap'
-				&& (c.kind !== 'hammer' || c.ev[0] === 'warn')) {
+			if (c.t >= c.duration) {
+				const life = poseLife(c, c.ev);
 				const prev = this.lordRecovery;
-				if (!prev || c.born + c.duration > prev.born + prev.duration) {
-					this.lordRecovery = { ...c, life: c.duration + hold };
+				if (c.t < life && (!prev || c.born + life > prev.born + prev.life)) {
+					this.lordRecovery = { ...c, life };
 				}
 			}
 			return keep;

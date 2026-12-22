@@ -488,3 +488,59 @@ test('Living: different beats pass the pose directly to the new gesture, never p
 	game.effect(['finph', 3, 1.4, 10, 20, 1, 1]);
 	assert(!lordGesture(game));
 });
+
+test('Living: all gestures use fixed shoulders and reachable wrists', async () => {
+	const { figurePose } = await import('../public/js/lord-motion.js');
+	const kinds = ['clock', 'bow', 'double', 'shears', 'slap', 'crosscut', 'guillotine', 'trident', 'crown',
+		'comet', 'eclipse', 'trap', 'chain', 'mark', 'undertow', 'ebb', 'flood', 'steps', 'guards', 'fan',
+		'whirl', 'pincer', 'midnight', 'open2', 'crash', 'idle'];
+	for (const kind of kinds) {
+		const ev = kind === 'steps' ? ['bline', 0, 0, 400, 0, 60] : ['lcone', 0, 0, 1, 120, 260, 2.4];
+		const duration = kind === 'whirl' ? 1.2 : 1.8;
+		const motion = new Set();
+		for (let i = 0; i < 220; i++) {
+			const p = figurePose({ kind, t: i / 60, duration, ev }, true);
+			for (const [a, b] of [[p.front, p.grip], [p.back, p.fore]]) {
+				assert(Math.hypot(a.x - b.x, a.y - b.y) <= 31, kind);
+			}
+			assert(Math.abs(Math.hypot(p.front.x - p.back.x, p.front.y - p.back.y) - 16) < 1e-6);
+			motion.add(Math.round(100 * p.grip.y));
+		}
+		assert(motion.size >= 12, kind);
+	}
+});
+
+test('Living: reconnect restores a moving spiral without a new warning or shot', () => {
+	const { game } = scene();
+	game.ruleset = 'living';
+	const pose = { born: 10, t: 1.7, life: 4.1, duration: 1.2, kind: 'whirl', x: 10, y: 20,
+		ev: ['lwhirl', 10, 20, .8, 3, .873, 2.4, 200, 1.2] };
+	game.onTele({ tm: 11.7, fx: [], pose });
+	game.onSnapshot({ tm: 11.7 });
+	frame(game, 12.5);
+	assert.equal(lordGesture(game).cast.t, 2.5);
+	assert.equal(game.lordWhirls.length + game.lordCasts.length + game.hostile.size, 0);
+	frame(game, 14.2);
+	assert(!lordGesture(game));
+});
+
+test('Living: simultaneous trap and fan use both hands and the later volley survives the throw', () => {
+	const { game } = scene();
+	game.ruleset = 'living';
+	const cue = (kind, duration) => ({ kind, x: 10, y: 20, born: 10, duration });
+	game.onSnapshot({ tm: 10, fx: [
+		['ltrap', -90, 45, 70, 1.4, { ...cue('trap', 1.4), paired: true }],
+		['lspk', 10, 20, .2, 16, 572, 1.2, cue('fan', 1.2)],
+		['lspk', 10, 20, .4, 16, 572, 1.65, cue('fan', 1.65)],
+	] });
+	frame(game, 10.42);
+	assert(lordGesture(game).flip);
+	assert.equal(lordGesture(game).secondary.duration, 1.65);
+	frame(game, 11.51);
+	assert.equal(lordGesture(game).secondary.kind, 'fan');
+	assert(lordGesture(game).flip);
+	assert.equal(game.lordTraps.length, 0);
+	frame(game, 11.84);
+	assert.equal(lordGesture(game).secondary.kind, 'fan');
+	assert(lordGesture(game).flip);
+});

@@ -1,11 +1,13 @@
 // Living casts use the same arena coordinates, sheet anchors and clock as
 // the warnings. Only a server lcontact produces a hit on a character.
-import { FINALE } from '/shared/content.js';
+import { FINALE, TICK_HZ } from '/shared/content.js';
 import { TIDES, WAKE, tideRadius } from '/shared/lord-tide.js';
-import { cel, sword } from './living-weapon-art.js';
+import { cel } from './living-weapon-art.js';
 import { fissure, aftershock } from './living-smith.js';
 import { SHOCK_TRAVEL, BURST_DELAY, FACE_RADIUS } from './lord-hammer.js';
 import { blit } from './sprites.js';
+import { castFacing, figurePose, bladeMotion, drawMotion } from './lord-motion.js';
+export { bladeMotion };
 
 const attacks = typeof Image === 'function' ? new Image() : null;
 if (attacks) attacks.src = '/sprites/living-attacks.png';
@@ -23,7 +25,7 @@ const TAU = Math.PI * 2;
 const unit = n => Math.min(1, Math.max(0, n));
 const mix = (a, b, t) => a + (b - a) * t;
 const poses = {
-	chain: 'court2', mark: 'flood', trap: 'court2', pincer: 'flood',
+	steps: 'steps4', midnight: 'midnight', chain: 'court2', mark: 'flood', trap: 'court2', pincer: 'flood',
 	crosscut: 'slap', trident: 'court2', guillotine: 'slap', hammer: 'court2',
 	comet: 'flood', crown: 'ebb', eclipse: 'flood', clock: 'court2',
 	shears: 'slap', undertow: 'flood', fan: 'ebb', whirl: 'flood',
@@ -33,18 +35,21 @@ const poses = {
 function castPose(casts) {
 	const c = casts?.find(c => poses[c.kind] && c.t < c.duration
 		&& (c.kind !== 'hammer' || c.ev[0] === 'warn'));
-	return bodyPose(c);
+	const pose = bodyPose(c);
+	if (!pose) return;
+	if (c.kind === 'trap') pose.secondary = casts.findLast(v => v.kind === 'fan' && v.born === c.born);
+	if (c.kind === 'whirl') pose.secondary = casts.find(v => v.kind === 'pincer' && v.born === c.born);
+	return pose;
 }
 
 function bodyPose(c) {
 	if (!c || !poses[c.kind]) return;
-	const pose = { kind: poses[c.kind], t: c.t, offset: 0 };
+	const pose = { kind: poses[c.kind], t: c.t, offset: 0, cast: c, flip: castFacing(c) };
 	if (c.kind === 'hammer') pose.hammer = c;
-	const [type, x, y, a] = c.ev;
+	const [type] = c.ev;
 	if (type === 'lcone' || type === 'bline' || (type === 'warn' && !TIDES[c.kind])) {
 		// Anticipate, hold, then extend the arm on release. The turn is
 		// chosen from the locked aim, independent of the last walk frame.
-		pose.flip = type === 'lcone' ? Math.cos(a) < 0 : (type === 'bline' ? (x + a) / 2 : x) < c.x;
 		const release = type === 'bline' ? .56 : .22;
 		pose.frame = Math.min(2, Math.floor(c.t * 4));
 		if (c.t >= c.duration - release) pose.frame = 3;
@@ -56,12 +61,34 @@ function bodyPose(c) {
 // hands and the hammer in place through a repeat, even after its FX expire.
 export const GESTURE_BLEND = .16;
 export function lordGesture(game) {
-	const next = castPose(game?.lordCasts) ?? game?.lordPoses?.at(-1);
-	const prev = bodyPose(game?.lordRecovery);
+	let next = castPose(game?.lordCasts);
+	const held = game?.lordRecovery;
+	if (next && held && held.born === next.cast.born &&
+		((held.kind === 'whirl' && next.cast.kind === 'pincer') || (held.kind === 'trap' && next.cast.kind === 'fan'))) {
+		next = { ...bodyPose(held), secondary: next.cast };
+	}
+	if (!next && held?.kind === 'whirl') {
+		const closing = game.lordCasts.find(c => c.kind === 'pincer' && c.born === held.born);
+		if (closing) next = { ...bodyPose(held), secondary: closing };
+	}
+	if (game?.ruleset === 'living' && !next && game.guard) {
+		const { tick, ax, bx } = game.guard;
+		const cast = { kind: 'guards', t: tick / TICK_HZ, duration: FINALE.atk.guards.warn };
+		next = { kind: 'court2', t: cast.t, offset: 0, flip: bx < ax, cast };
+	}
+	next ??= game?.lordPoses?.at(-1);
+	if (game?.ruleset === 'living' && next && !next.cast) {
+		const cast = { kind: next.kind, t: next.t + next.offset, duration: next.life + next.offset };
+		next = { ...next, cast };
+	}
+	const prev = bodyPose(held);
+	if (prev && held.paired) {
+		prev.secondary = { kind: 'fan', t: held.t, duration: FINALE.atk.fan.warn + FINALE.atk.fan.again };
+	}
 	if (!prev) return next;
-	if (!next) return game.lordCasts.some(c => c.t < c.duration && c.kind !== 'double') ? null : prev;
+	if (!next) return prev;
 	if (next.hammer && prev.hammer) next.carry = true;
-	if (next.t < GESTURE_BLEND && (prev.kind !== next.kind || prev.flip !== next.flip || !!prev.hammer !== !!next.hammer)) {
+	if (next.t < GESTURE_BLEND && (prev.cast.kind !== next.cast?.kind || prev.flip !== next.flip)) {
 		return { ...next, prev };
 	}
 	return next;
@@ -84,7 +111,18 @@ function rim(ctx, x, y, r, color, width, fraction = 1) {
 	ctx.stroke();
 }
 
-function chain(ctx, sp, game, { x, y, t, duration, ev, ends }) {
+// Sample the wrist at release. A projectile already in flight must not
+// follow the arm as the Lord recovers.
+function wrist(c, release, off = false) {
+	const flip = castFacing(c);
+	const pose = figurePose({ ...c, t: Math.min(c.t, release) }, flip);
+	const p = off ? pose.fore : pose.grip;
+	return { x: c.x + (flip ? -p.x : p.x), y: c.y + p.y };
+}
+
+function chain(ctx, sp, game, c) {
+	const { t, duration, ev, ends } = c;
+	const { x, y } = wrist(c, .98);
 	const [a, b] = ends ?? [game.playerPos(ev[1], {}), game.playerPos(ev[2], {})];
 	if (!a || !b) return;
 	const far = Math.hypot(a.x - b.x, a.y - b.y) > ev[4];
@@ -96,12 +134,12 @@ function chain(ctx, sp, game, { x, y, t, duration, ev, ends }) {
 	// Two loose ends share one moving bend. After the hooks catch, pull
 	// that bend off the Lord's hand into the line between the live heroes.
 	const cx = mix(x, (a.x + b.x) / 2, pull);
-	const cy = mix(y - 28, (a.y + b.y) / 2 + (far ? 0 : 13), pull);
+	const cy = mix(y, (a.y + b.y) / 2 + (far ? 0 : 13), pull);
 	for (const [p, side] of [[a, -1], [b, 1]]) {
 		rim(ctx, p.x, p.y, 24, '#231424', 5);
 		rim(ctx, p.x, p.y, 24, accent, 3, unit(t / duration));
 		const dx = mix(x + side * Math.cos(spin) * 46 * wind, p.x, flight) - cx;
-		const dy = mix(y - 28 + side * Math.sin(spin) * 46 * wind, p.y, flight) - cy;
+		const dy = mix(y + side * Math.sin(spin) * 46 * wind, p.y, flight) - cy;
 		const angle = Math.atan2(dy, dx), d = Math.hypot(dx, dy);
 		const curl = 34 * wind * (1 - flight) + 22 * flight * (1 - pull);
 		const n = Math.max(5, Math.ceil((d + curl * 3) / 16));
@@ -175,22 +213,6 @@ function tide(ctx, sp, c) {
 	} else crest(ctx, sp, x, y, r, inward, t);
 }
 
-// The clock has three server deadlines but just one hand. Work backwards
-// from the next sector so joining midway needs no history of earlier hits.
-export function bladeMotion(c) {
-	const { kind, t, duration, ev } = c;
-	const left = duration - t;
-	const spin = kind === 'slap', clock = kind === 'clock';
-	const half = spin ? Math.PI : ev[4] * Math.PI / 360;
-	const aim = spin ? 0 : ev[3];
-	const swing = unit(1 - left / (spin ? .36 : clock ? .09 : .23));
-	const angle = clock ? aim - Math.PI / 5 * unit(left / .3)
-		: aim - half + 2 * half * swing ** 2;
-	const reach = spin ? ev[3] : ev[5];
-	const draw = clock ? unit((t - .4) / .7) : unit(t / .6) * unit(1 - (left - .15) / .32);
-	return { angle, half, aim, reach, length: mix(70, reach, draw), swing };
-}
-
 function slash(ctx, sp, c, hand) {
 	const [, x, y] = c.ev;
 	const { angle, half, aim, reach, length, swing } = bladeMotion(c);
@@ -199,7 +221,7 @@ function slash(ctx, sp, c, hand) {
 	if (c.kind === 'double') {
 		const ghost = sp.get('lord_court2');
 		ctx.globalAlpha *= .7;
-		if (ghost) blit(ctx, ghost, Math.min(3, Math.floor(Math.max(0, .8 - left) * 5)), 0, 34, .5, Math.cos(aim) < 0);
+		if (!drawMotion(ctx, { cast: c, flip: castFacing(c) }, 0, 0) && ghost) blit(ctx, ghost, Math.min(3, Math.floor(Math.max(0, .8 - left) * 5)), 0, 34, .5, Math.cos(aim) < 0);
 	}
 	// The afterimage occupies exactly the sector struck, not a second hit.
 	if (swing > 0) {
@@ -223,13 +245,17 @@ function slash(ctx, sp, c, hand) {
 		const last = c.duration > 1.2 ? Math.abs(left - .3) : Infinity;
 		ctx.globalAlpha *= .52 + .48 * unit(1 - Math.min(Math.abs(left), last) / .12);
 	}
-	ctx.scale(1, Math.min(1, 150 / length));
-	sword(ctx, 12, 0, 0, (length - 12) / .87, c.kind === 'clock' || left <= .12 ? .3 : 0);
+	// A rigid sword stays in hand. Individual frost shards carry its
+	// cutting edge out to the full sector without elongating the weapon.
+	for (let d = 88; d < length; d += 28) {
+		cel(ctx, 3, d, 0, 54, 0, .76 * unit((length - d) / 18));
+	}
+	if (length > 86) tile(ctx, 8, length - 18, 0, 48);
 }
 
 // Rotate into the actual lane. A hairline crack is the fuse. The whole
 // marked width opens on the server beat, including both flat ends.
-function fracture(ctx, sp, c) {
+function fracture(ctx, sp, c, source) {
 	const [, x, y, u, v, w] = c.ev;
 	const angle = Math.atan2(v - y, u - x), len = Math.hypot(u - x, v - y);
 	const origin = unit(((c.x - x) * Math.cos(angle) + (c.y - y) * Math.sin(angle)) / (len || 1)) * len;
@@ -248,9 +274,17 @@ function fracture(ctx, sp, c) {
 		const tip = mix(strike, len, progress);
 		fissure(ctx, strike * (1 - unit(age / .09)), 0, tip, 0, 15, .45);
 		tile(ctx, 14, tip, 0, 48);
-	} else if (Math.abs(across) > 2) {
-		const lead = unit(1 - (left - .57) / .38);
-		if (lead > 0 && lead < 1) cel(ctx, 8, origin, across * (1 - lead), 58, -Math.sign(across) * Math.PI / 2);
+	} else {
+		const lead = unit(1 - (left - .57) / .23);
+		const p = wrist(source, c.duration - .80);
+		const along = (p.x - c.x) * Math.cos(angle) + (p.y - c.y) * Math.sin(angle);
+		const offset = across + (p.y - c.y) * Math.cos(angle) - (p.x - c.x) * Math.sin(angle);
+		if (lead > 0 && lead < 1) {
+			for (const target of c.kind === 'guillotine' ? [0, len] : [origin]) {
+				cel(ctx, 8, mix(origin + along, target, lead), offset * (1 - lead), 56,
+					Math.atan2(-offset, target - origin - along));
+			}
+		}
 	}
 	if (!progress) return;
 	const jaws = c.kind === 'guillotine';
@@ -270,24 +304,28 @@ function fracture(ctx, sp, c) {
 	const strip = sp.get('duo_dashcut');
 	if (!strip) return;
 	ctx.globalAlpha *= heat;
-	const n = Math.ceil(len / 76);
-	for (let i = 0; i < n; i++) ctx.drawImage(strip.img, 0, 0, strip.cw, strip.ch,
-		len * i / n, -w / 2, len / n, w);
+	const size = strip.cw * w / strip.ch;
+	for (let i = 0; i < len; i += size) {
+		const extent = Math.min(size, len - i);
+		ctx.drawImage(strip.img, 0, 0, strip.cw * extent / size, strip.ch, i, -w / 2, extent, w);
+	}
 }
 
-function seed(ctx, c, x, y, progress) {
-	if (progress >= 1) return;
-	const a = Math.atan2(y - c.y, x - c.x);
-	cel(ctx, 8, mix(c.x, x, progress), mix(c.y, y, progress), 58, a);
+function seed(ctx, c, x, y, arrival, source = c) {
+	if (c.t >= arrival) return;
+	const release = c.kind === 'mark' ? .31 : .42;
+	const u = unit((c.t - release) / (arrival - release));
+	const p = wrist(source, release);
+	cel(ctx, 8, mix(p.x, x, u), mix(p.y, y, u), 58, Math.atan2(y - p.y, x - p.x));
 }
 
-function darkness(ctx, sp, c) {
+function darkness(ctx, sp, c, source) {
 	const [type, x, y, a, b] = c.ev;
 	const ring = type === 'lring', inner = ring ? a : 0, outer = ring ? b : a;
 	const left = c.duration - c.t;
 	const rise = unit(1 - left / .55);
 	const pool = sp.get('lord_dark'), frame = Math.floor(c.t * 6);
-	if (!ring) seed(ctx, c, x, y, unit(c.t / (c.duration - .55)));
+	if (!ring) seed(ctx, c, x, y, c.duration - .55, source);
 	if (!rise && c.kind === 'undertow') {
 		// Send individual blades out from the caster before the lock turns.
 		const k = unit(1 - (left - .55) / .75);
@@ -342,10 +380,12 @@ function darkness(ctx, sp, c) {
 	}
 }
 
-function lob(ctx, sp, c, k) {
+function lob(ctx, sp, c, k, source) {
 	const [, x, y, radius] = c.ev;
-	const u = unit((k - .18) / .82);
-	const px = mix(c.x, x, u), py = mix(c.y - 32, y, u) - Math.sin(Math.PI * u) * 108;
+	const release = c.kind === 'trap' ? .4 : .32;
+	const p = wrist(source, release);
+	const u = unit((c.t - release) / (c.duration - release));
+	const px = mix(p.x, x, u), py = mix(p.y, y, u) - Math.sin(Math.PI * u) * (c.kind === 'trap' ? 100 : 46);
 	if (c.kind === 'trap') {
 		sprite(ctx, sp.get('lord_trap'), Math.min(3, Math.floor(u ** 3 * 3.5)), px, py, (.18 + .82 * u) * radius / 70, TAU * u);
 	} else {
@@ -363,7 +403,10 @@ export function drawLordGround(ctx, sp, game) {
 		ctx.save();
 		ctx.globalAlpha *= unit((c.life - c.t) / .2);
 		if (hammer) fracture(ctx, sp, c);
-		else darkness(ctx, sp, c);
+		else {
+			const source = game.lordCasts.find(v => v.born === c.born && (v.kind === c.kind || v.kind === 'whirl'));
+			darkness(ctx, sp, c, source);
+		}
 		ctx.restore();
 	}
 }
@@ -385,8 +428,8 @@ export function drawLordCasts(ctx, sp, game) {
 		else if (kind === 'mark') {
 			const p = game.playerPos(ev[1], {});
 			if (p) {
-				seed(ctx, c, p.x, p.y, unit(t / .5));
-				cel(ctx, 7, p.x, p.y, 60 + (ev[2] * 2.2 - 60) * k ** 12, -t, unit(t * 2));
+				seed(ctx, c, p.x, p.y, .62);
+				if (t >= .62) cel(ctx, 7, p.x, p.y, 60 + (ev[2] * 2.2 - 60) * k ** 12, -t, unit(t * 2));
 			}
 		} else if (kind === 'slap' || ev[0] === 'lcone') {
 			// Give the previous weapon time to leave the hands before drawing steel.
@@ -394,9 +437,11 @@ export function drawLordCasts(ctx, sp, game) {
 				ctx.globalAlpha *= unit((t - GESTURE_BLEND) / .04);
 			}
 			slash(ctx, sp, c, kind !== 'clock' || c === hand);
-		} else if (ev[0] === 'bline' && kind !== 'steps' && kind !== 'hammer') fracture(ctx, sp, c);
-		else if (kind === 'trap' || kind === 'comet') lob(ctx, sp, c, k);
-		else if (kind === 'hammer' && ev[0] === 'warn') {
+		} else if (ev[0] === 'bline' && kind !== 'steps' && kind !== 'hammer') {
+			fracture(ctx, sp, c, casts.find(v => v.kind === kind && v.born === c.born));
+		} else if (kind === 'trap' || kind === 'comet') {
+			lob(ctx, sp, c, k, casts.find(v => v.kind === kind && v.born === c.born));
+		} else if (kind === 'hammer' && ev[0] === 'warn') {
 			const p = unit(1 - (duration - t) / BURST_DELAY);
 			if (p) aftershock(ctx, ev[1], ev[2], ev[3] * p, p);
 		} else if (ev[0] === 'mid') {

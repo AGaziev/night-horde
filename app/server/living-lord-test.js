@@ -175,3 +175,23 @@ for (const kind of Object.keys(patterns)) {
 		&& room.fin.hits.every(hit => !hit.test(p))), `no walking exit at wall: ${kind}`);
 }
 console.log('PASS legacy attack availability and wall exits for the slowest hero');
+
+for (const kind of ['whirl', 'steps', 'hammer']) {
+	const { room, lord } = duel();
+	room.startCombo(lord, [[kind], ['ebb']]);
+	const start = room.time;
+	assert.equal(room.resumeLordPose(), undefined);
+	room.time = start + (kind === 'hammer' ? 1.7 : 1.5);
+	assert.deepEqual(room.finTeleNow(), []);
+	const pose = room.resumeLordPose();
+	assert.equal(pose.kind, kind);
+	assert.equal(pose.born, start);
+	assert(pose.t > pose.duration && pose.t < pose.life);
+	assert.equal(pose.ev.at(-1), pose.duration);
+	room.time = start + pose.life + .01;
+	assert.equal(room.resumeLordPose(), undefined);
+	room.time = start + pose.t;
+	room.lordPhase(lord, 2);
+	assert.equal(room.resumeLordPose(), undefined);
+}
+console.log('PASS reconnect keeps only the Living stance through the dash, spiral and hammer rest');

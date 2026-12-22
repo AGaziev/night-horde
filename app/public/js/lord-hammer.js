@@ -7,7 +7,7 @@ if (parts) parts.src = '/sprites/lord-hammer.png';
 const clamp = t => Math.max(0, Math.min(1, t));
 const blend = (a, b, u) => a + (b - a) * u;
 const smooth = t => clamp(t) ** 2 * (3 - 2 * clamp(t));
-const shift = (p, angle, dx, dy = 0) => ({
+export const shift = (p, angle, dx, dy = 0) => ({
 	x: p.x + dx * Math.cos(angle) - dy * Math.sin(angle),
 	y: p.y + dx * Math.sin(angle) + dy * Math.cos(angle),
 });
@@ -94,6 +94,17 @@ function arm(ctx, shoulder, wrist, bend) {
 export function drawLordHammer(ctx, c, x, y, carry) {
 	if (!parts?.naturalWidth) return false;
 	const p = hammerPose(c);
+	return drawFigure(ctx, p, x, y, () => {
+		ctx.save();
+		if (!carry) ctx.globalAlpha *= smooth(c.t / .12);
+		part(ctx, 4, p.grip, p.angle, -19);
+		ctx.restore();
+	});
+}
+
+// All living actions share the same scale, sockets and painter's order.
+export function drawFigure(ctx, p, x, y, weapon) {
+	if (!parts?.naturalWidth) return false;
 	const { hip, lean, neck, grip, fore, angle, back, front } = p;
 	ctx.save();
 	ctx.translate(x, y);
@@ -105,11 +116,8 @@ export function drawLordHammer(ctx, c, x, y, carry) {
 	part(ctx, 0, neck, p.nod);
 	arm(ctx, front, grip, -1);
 	part(ctx, 8, front, lean * .55);
-	ctx.save();
-	if (!carry) ctx.globalAlpha *= smooth(c.t / .12);
-	part(ctx, 4, grip, angle, -19);
-	ctx.restore();
-	part(ctx, 7, fore, angle);
+	weapon?.();
+	part(ctx, 7, fore, p.offAngle ?? angle);
 	part(ctx, 7, grip, angle);
 	ctx.restore();
 	return true;

@@ -19,6 +19,7 @@ import { signals, drawHeroSigns, drawFlagLink } from './arsenal-signs.js';
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
 import { Overlay, DprController } from './display.js';
 import { drawLordCasts, drawLordGround, lordGesture, GESTURE_BLEND } from './living-lord.js';
+import { drawMotion } from './lord-motion.js';
 import { drawLordHammer } from './lord-hammer.js';
 import { LordCamera } from './lord-camera.js';
 import { WANDERER, HUNT_BY_BODY } from '/shared/living-encounters.js';
@@ -1687,7 +1688,9 @@ export class Renderer {
 	}
 
 	drawLordPose(ctx, pose, x, y, r, dx) {
-		if (pose.hammer && drawLordHammer(ctx, pose.hammer, x, y, pose.carry)) return true;
+		if (pose.hammer) {
+			if (drawLordHammer(ctx, pose.hammer, x, y, pose.carry)) return true;
+		} else if (pose.cast && drawMotion(ctx, pose, x, y)) return true;
 		const sheet = this.sprites.get('lord_' + pose.kind);
 		if (!sheet) return false;
 		const age = pose.t + pose.offset;
@@ -1733,7 +1736,13 @@ export class Renderer {
 			ctx.lineWidth = 3;
 			ctx.stroke();
 		}
-		const signal = ty === BOSS_T && lordGesture(this.game);
+		let signal = ty === BOSS_T && lordGesture(this.game);
+		if (ty === BOSS_T && this.game?.ruleset === 'living' && this.game.latest()?.fin) {
+			if (signal?.flip != null) this.lordLeft = signal.flip;
+			else if (Math.abs(dx) > .3) this.lordLeft = dx < 0;
+			signal ??= { kind: 'idle', cast: { kind: 'idle', t: this.game.teleTm ?? now, duration: Infinity } };
+			signal.flip ??= !!this.lordLeft;
+		}
 		if (signal && this.drawLordGesture(ctx, signal, x, y, r, dx)) return;
 		const night = ty === BOSS_T && this.game?.lordNight?.[0];
 		const pose = night && this.sprites.get('lord_midnight');
@@ -4907,9 +4916,8 @@ export class Renderer {
 			ctx.strokeStyle = 'rgba(255,224,130,0.9)';
 			ctx.stroke();
 		}
-		// During the hammer windup the lane and tip are the only hazards.
-		// Keep the generic windup circle off the moving hammerhead.
-		if (lordGesture(this.game)?.hammer) return;
+		// Living attacks already carry their own warning and timing.
+		if (this.game?.ruleset === 'living' && (this.guard || lordGesture(this.game)?.cast)) return;
 		const p = 0.5 + 0.5 * Math.sin(now * 18);
 		const wr = R * (1.6 + 0.12 * p);
 		ctx.beginPath();

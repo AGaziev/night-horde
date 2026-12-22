@@ -3,6 +3,7 @@ import { LIVING_STATS, livingDashCooldown } from '../public/shared/living-stats.
 import * as draft from './living-draft.js';
 import { livingTick, livingDash } from './living-combat.js';
 import { livingHeal } from './living-effects.js';
+import { poseLife } from '../public/shared/lord-motion.js';
 import { TIDES } from '../public/shared/lord-tide.js';
 import { launchTide, waveContact } from './lord-tide.js';
 import { livingCombo, livingStrike, livingStrikeTime } from './living-lord.js';
@@ -822,7 +823,8 @@ export class Room {
 			if (h?.smithy && this.frozen && this.isSolo()) this.snapshot();
 			// #208: the finale's telegraphs under way (a Midnight with its islands too), with the time they have left.
 			const tele = this.fin?.lord && !this.fin.lord.dead ? this.finTeleNow() : [];
-			if (tele.length) this.send(pid, { t: 'tele', tm: round3(this.time), fx: tele });
+			const pose = this.resumeLordPose();
+			if (tele.length || pose) this.send(pid, { t: 'tele', tm: round3(this.time), fx: tele, pose });
 			if (pid === this.directorPid) this.horde?.sendState();
 			this.horde?.combat.sendStatus(pid);
 			this.horde?.sendResync?.(pid);
@@ -3320,6 +3322,7 @@ export class Room {
 	lordPhase(lord, to) {
 		const f = this.fin;
 		this.cancelGuards('phase');
+		f.pose = null;
 		const interrupted = this.isLiving && (f.wave || f.hits.length || lord.combo);
 		if (interrupted) {
 			f.wave = null;
@@ -3826,12 +3829,29 @@ export class Room {
 		const livingStrike = this.isLiving && !!kind && !!f?.lord;
 		// Append the cast origin and absolute clock to the actual shape. On
 		// reconnect only the legacy countdown changes, never the trajectory.
-		if (livingStrike) ev.push({ kind, x: f.lord.x, y: f.lord.y, born: round3(this.time), duration: ev[i] });
+		if (livingStrike) {
+			const cast = { kind, x: f.lord.x, y: f.lord.y, born: round3(this.time), duration: ev[i] };
+			if (kind === 'trap' && f.lord.combo?.[f.lord.beat]?.includes('fan')) cast.paired = true;
+			const life = poseLife(cast, ev);
+			if (life && (!f.pose || cast.born + life > f.pose.born + f.pose.life)) {
+				f.pose = { ...cast, life, ev: ev.slice() };
+			}
+			ev.push(cast);
+		}
 		this.fx.push(ev);
 		if (!f || i === undefined) return;
 		const now = this.time;
 		f.tele = f.tele.filter((t) => t.at + t.life > now);
 		f.tele.push({ ev, i, at: now, life: +ev[i], livingStrike });
+	}
+
+	// A reconnect during a charge, a gap or the spiral needs only the
+	// current body motion. Never resend its expired collision shape as FX.
+	resumeLordPose() {
+		const p = this.fin?.pose;
+		if (!p || this.fin.lord?.dead) return;
+		const t = round3(this.time - p.born);
+		if (t >= p.duration && t < p.life) return { ...p, t };
 	}
 
 	// The telegraphs still under way, their life cut to what is left (a finished one is not sent again).
