@@ -1,5 +1,7 @@
 // The nine cutouts have fixed pivots and a single 2:1 art scale. The
 // shoulders follow the chest, both wrists ride the same rigid handle.
+import { FINALE } from '/shared/content.js';
+
 const parts = typeof Image === 'function' ? new Image() : null;
 if (parts) parts.src = '/sprites/lord-hammer.png';
 const clamp = t => Math.max(0, Math.min(1, t));
@@ -52,7 +54,10 @@ export function hammerPose(c) {
 	const hip = { x: x * (1 - up), y: y * (1 - up) };
 	const lean = spine * (1 - up), nod = head * (1 - up);
 	const neck = shift(hip, lean, 1, -21);
-	const dip = smooth((t + .76) / .13) * (1 - lift);
+	// The ends of this small settling motion match the start of the
+	// next windup exactly, including its zero angular velocity.
+	const rest = Math.sin(Math.PI * clamp((c.t - c.duration) / FINALE.waltz.step)) ** 2;
+	const dip = smooth((t + .76) / .13) * (1 - lift) + .13 * rest;
 	// The centre of the bottom striking face is (42,15) from the rear
 	// grip. Align that point with the lane even for a vertical swing.
 	const ready = -.66 + dip * .7;
@@ -64,7 +69,7 @@ export function hammerPose(c) {
 	};
 	const fore = shift(grip, angle, 13);
 	const back = shift(hip, lean, 9, -15), front = shift(hip, lean, -7, -15);
-	return { t, flip: dx < 0, hip, lean, nod, cape, hem, neck, grip, fore, angle, back, front };
+	return { t, flip: dx < 0, hip, lean, nod, cape: cape - .06 * rest, hem, neck, grip, fore, angle, back, front };
 }
 
 function part(ctx, index, p, a, ox = 0, oy = 0) {
@@ -86,9 +91,8 @@ function arm(ctx, shoulder, wrist, bend) {
 	part(ctx, 6, elbow, 2 * theta - upper);
 }
 
-export function drawLordHammer(ctx, casts, x, y) {
-	const c = casts?.find(c => c.kind === 'hammer' && c.ev[0] === 'warn' && c.t < c.duration);
-	if (!c || !parts?.naturalWidth) return false;
+export function drawLordHammer(ctx, c, x, y, carry) {
+	if (!parts?.naturalWidth) return false;
 	const p = hammerPose(c);
 	const { hip, lean, neck, grip, fore, angle, back, front } = p;
 	ctx.save();
@@ -102,7 +106,7 @@ export function drawLordHammer(ctx, casts, x, y) {
 	arm(ctx, front, grip, -1);
 	part(ctx, 8, front, lean * .55);
 	ctx.save();
-	ctx.globalAlpha *= smooth(Math.min(c.t, c.duration - c.t) / .12);
+	if (!carry) ctx.globalAlpha *= smooth(c.t / .12);
 	part(ctx, 4, grip, angle, -19);
 	ctx.restore();
 	part(ctx, 7, fore, angle);

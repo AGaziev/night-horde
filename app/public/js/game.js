@@ -183,6 +183,7 @@ export class Game {
 		this.lordNight = [];
 		this.lordPoses = [];
 		this.lordCasts = [];
+		this.lordRecovery = null;
 		// #208 wave 2: «Капкан» teeth {x, y, r}, «Цепь» {a, b (pids), max}, «Метка» {pid, r}, «Двойник» puffs — on the
 		// telegraph clock too; tugSide — the last side sent while caught.
 		this.lordTraps = [];
@@ -1746,12 +1747,14 @@ export class Game {
 	}
 
 	clearLordPoses() {
+		this.lordRecovery = null;
 		this.lordTele = null;
 		this.lordPoses.length = 0;
 		compact(this.teleWait, ([list]) => list !== this.lordPoses);
 	}
 
 	clearTelegraphs() {
+		this.lordRecovery = null;
 		this.lordTele = null;
 		this.guard = null;
 		this.itemFx.length = 0;
@@ -2255,7 +2258,23 @@ export class Game {
 			if (s.life === FINALE.atk.fan.warn && this.view.tm >= s.firstShot) return false;
 			return age(s) && s.life - s.t > 1e-9;
 		});
-		for (const l of [this.lordCasts, this.lordBands, this.lordCones, this.lordWhirls, this.lordDarks, this.lordLights, this.lordNight, this.lordTraps, this.lordChains, this.lordMarks]) compact(l, age);
+		// Retain only the actor's pose through the rest between beats. Never
+		// extend a warning, afterimage, moving hazard or contact effect.
+		if (this.lordRecovery && !age(this.lordRecovery)) this.lordRecovery = null;
+		if (this.lordCasts.length) compact(this.lordCasts, c => {
+			const keep = age(c);
+			const rest = c.t - c.duration;
+			const hold = FINALE.waltz.step + .2;
+			if (rest >= 0 && rest < hold && c.kind !== 'double' && c.kind !== 'steps' && c.kind !== 'slap'
+				&& (c.kind !== 'hammer' || c.ev[0] === 'warn')) {
+				const prev = this.lordRecovery;
+				if (!prev || c.born + c.duration > prev.born + prev.duration) {
+					this.lordRecovery = { ...c, life: c.duration + hold };
+				}
+			}
+			return keep;
+		});
+		for (const l of [this.lordBands, this.lordCones, this.lordWhirls, this.lordDarks, this.lordLights, this.lordNight, this.lordTraps, this.lordChains, this.lordMarks]) compact(l, age);
 		// A new gesture takes over immediately, even at a rounded snapshot boundary.
 		if (this.lordPoses.length) compact(this.lordPoses, (p) => age(p) && p.life - p.t > 1e-9);
 		compact(this.iceTrail, (p) => (p.t += dt) < ICE_TRAIL_LIFE);

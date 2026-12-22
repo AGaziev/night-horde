@@ -30,10 +30,16 @@ const poses = {
 	ebb: 'ebb', flood: 'flood', slap: 'slap', bow: 'court2',
 };
 
-export function castPose(casts) {
-	const c = casts?.find(c => poses[c.kind] && c.t < c.duration);
-	if (!c) return;
+function castPose(casts) {
+	const c = casts?.find(c => poses[c.kind] && c.t < c.duration
+		&& (c.kind !== 'hammer' || c.ev[0] === 'warn'));
+	return bodyPose(c);
+}
+
+function bodyPose(c) {
+	if (!c || !poses[c.kind]) return;
 	const pose = { kind: poses[c.kind], t: c.t, offset: 0 };
+	if (c.kind === 'hammer') pose.hammer = c;
 	const [type, x, y, a] = c.ev;
 	if (type === 'lcone' || type === 'bline' || (type === 'warn' && !TIDES[c.kind])) {
 		// Anticipate, hold, then extend the arm on release. The turn is
@@ -44,6 +50,21 @@ export function castPose(casts) {
 		if (c.t >= c.duration - release) pose.frame = 3;
 	}
 	return pose;
+}
+
+// A combo's short rest belongs to the preceding gesture. Keep the two
+// hands and the hammer in place through a repeat, even after its FX expire.
+export const GESTURE_BLEND = .16;
+export function lordGesture(game) {
+	const next = castPose(game?.lordCasts) ?? game?.lordPoses?.at(-1);
+	const prev = bodyPose(game?.lordRecovery);
+	if (!prev) return next;
+	if (!next) return game.lordCasts.some(c => c.t < c.duration && c.kind !== 'double') ? null : prev;
+	if (next.hammer && prev.hammer) next.carry = true;
+	if (next.t < GESTURE_BLEND && (prev.kind !== next.kind || prev.flip !== next.flip || !!prev.hammer !== !!next.hammer)) {
+		return { ...next, prev };
+	}
+	return next;
 }
 
 function sprite(ctx, sheet, frame, x, y, scale, angle = 0) {
@@ -367,8 +388,13 @@ export function drawLordCasts(ctx, sp, game) {
 				seed(ctx, c, p.x, p.y, unit(t / .5));
 				cel(ctx, 7, p.x, p.y, 60 + (ev[2] * 2.2 - 60) * k ** 12, -t, unit(t * 2));
 			}
-		} else if (kind === 'slap' || ev[0] === 'lcone') slash(ctx, sp, c, kind !== 'clock' || c === hand);
-		else if (ev[0] === 'bline' && kind !== 'steps' && kind !== 'hammer') fracture(ctx, sp, c);
+		} else if (kind === 'slap' || ev[0] === 'lcone') {
+			// Give the previous weapon time to leave the hands before drawing steel.
+			if (game.lordRecovery?.kind === 'hammer') {
+				ctx.globalAlpha *= unit((t - GESTURE_BLEND) / .04);
+			}
+			slash(ctx, sp, c, kind !== 'clock' || c === hand);
+		} else if (ev[0] === 'bline' && kind !== 'steps' && kind !== 'hammer') fracture(ctx, sp, c);
 		else if (kind === 'trap' || kind === 'comet') lob(ctx, sp, c, k);
 		else if (kind === 'hammer' && ev[0] === 'warn') {
 			const p = unit(1 - (duration - t) / BURST_DELAY);

@@ -14,7 +14,7 @@ const hooks = registerHooks({
 });
 const { Game } = await import('../public/js/game.js');
 const { Renderer } = await import('../public/js/render.js');
-const { bladeMotion } = await import('../public/js/living-lord.js');
+const { bladeMotion, lordGesture } = await import('../public/js/living-lord.js');
 hooks.deregister();
 const root = new URL('../public/sprites/', import.meta.url);
 const atlas = JSON.parse(readFileSync(new URL('manifest.json', root)));
@@ -430,4 +430,61 @@ test('Living: rejoin during hammer recovery resumes from the remaining disc alon
 	assert(resumed.flip);
 	assert(Math.abs(resumed.t - .54) < 1e-6);
 	assert.equal(game.warns[0].life, 1.6);
+});
+
+test('Living: a repeated hammer keeps the same hands and facing through the rest, without a second hazard', async () => {
+	const { hammerPose } = await import('../public/js/lord-hammer.js');
+	const { game } = scene();
+	game.ruleset = 'living';
+	const blow = born => [
+		['bline', 10, 20, -190, 20, 64, 1.2, { kind: 'hammer', born, x: 10, y: 20, duration: 1.2 }],
+		['warn', -190, 20, 80, 1.6, { kind: 'hammer', born, x: 10, y: 20, duration: 1.6 }],
+	];
+	game.onSnapshot({ tm: 10, fx: blow(10) });
+	frame(game, 11.59);
+	assert.equal(lordGesture(game).hammer.born, 10);
+	for (const time of [11.61, 11.75, 11.82, 11.899]) {
+		frame(game, time);
+		const pose = lordGesture(game);
+		assert.equal(pose.hammer.born, 10);
+		assert(pose.flip);
+		assert.equal(game.warns.length + game.blines.length, 0);
+	}
+	assert.equal(game.lordCasts.length, 0);
+	const end = hammerPose({ ...lordGesture(game).hammer, t: 1.9 });
+	game.onSnapshot({ tm: 11.9, fx: blow(11.9) });
+	frame(game, 11.91);
+	const next = lordGesture(game);
+	assert(next.carry && next.flip && !next.prev);
+	assert.equal(next.hammer.born, 11.9);
+	const start = hammerPose({ ...next.hammer, t: 0 });
+	for (const point of ['grip', 'fore', 'hip', 'neck']) {
+		assert(Math.hypot(start[point].x - end[point].x, start[point].y - end[point].y) < 1e-6);
+	}
+	assert(Math.abs(start.angle - end.angle) < 1e-6);
+	assert.equal(game.warns.length, 1);
+	frame(game, 13.79);
+	assert.equal(lordGesture(game).hammer.born, 11.9);
+	game.clearTelegraphs();
+	assert(!lordGesture(game));
+});
+
+test('Living: different beats pass the pose directly to the new gesture, never past a phase change', () => {
+	const { game } = scene();
+	game.ruleset = 'living';
+	game.onSnapshot({ tm: 10, fx: [['warn', 190, 20, 80, 1.6, { kind: 'hammer', born: 10, x: 10, y: 20, duration: 1.6 }]] });
+	frame(game, 10.1);
+	frame(game, 11.82);
+	assert(lordGesture(game).hammer);
+	game.onSnapshot({ tm: 11.9, fx: [['lcone', 10, 20, Math.PI, 32, 305, 1.2,
+		{ kind: 'shears', born: 11.9, x: 10, y: 20, duration: 1.2 }]] });
+	frame(game, 11.93);
+	assert(lordGesture(game).prev.hammer);
+	assert.equal(lordGesture(game).kind, 'slap');
+	frame(game, 12.08);
+	assert(!lordGesture(game).prev);
+	frame(game, 13.35);
+	assert.equal(lordGesture(game).kind, 'slap');
+	game.effect(['finph', 3, 1.4, 10, 20, 1, 1]);
+	assert(!lordGesture(game));
 });

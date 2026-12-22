@@ -18,7 +18,7 @@ import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_L
 import { signals, drawHeroSigns, drawFlagLink } from './arsenal-signs.js';
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
 import { Overlay, DprController } from './display.js';
-import { drawLordCasts, drawLordGround, castPose } from './living-lord.js';
+import { drawLordCasts, drawLordGround, lordGesture, GESTURE_BLEND } from './living-lord.js';
 import { drawLordHammer } from './lord-hammer.js';
 import { LordCamera } from './lord-camera.js';
 import { WANDERER, HUNT_BY_BODY } from '/shared/living-encounters.js';
@@ -1686,6 +1686,37 @@ export class Renderer {
 		ctx.fill();
 	}
 
+	drawLordPose(ctx, pose, x, y, r, dx) {
+		if (pose.hammer && drawLordHammer(ctx, pose.hammer, x, y, pose.carry)) return true;
+		const sheet = this.sprites.get('lord_' + pose.kind);
+		if (!sheet) return false;
+		const age = pose.t + pose.offset;
+		const frame = pose.frame ?? Math.min(sheet.frames - 1, Math.floor(age * sheet.fps));
+		blit(ctx, sheet, frame, x, y + r * .85, ART * r / sheet.body, pose.flip ?? (dx < -.3));
+		return true;
+	}
+
+	drawLordGesture(ctx, pose, x, y, r, dx) {
+		if (!pose.prev || typeof OffscreenCanvas === 'undefined') return this.drawLordPose(ctx, pose, x, y, r, dx);
+		// Blend complete silhouettes at art resolution. Applying alpha to
+		// individual joints would show the arms through the body and cloak.
+		const layer = this.lordLayer ??= new OffscreenCanvas(384, 384).getContext('2d');
+		const mix = this.lordMix ??= new OffscreenCanvas(384, 384).getContext('2d');
+		const k = pose.t / GESTURE_BLEND, weight = k * k * (3 - 2 * k);
+		mix.clearRect(0, 0, 384, 384);
+		for (const p of [pose.prev, pose]) {
+			layer.setTransform(2, 0, 0, 2, 192, 192);
+			layer.imageSmoothingEnabled = false;
+			layer.clearRect(-96, -96, 192, 192);
+			if (!this.drawLordPose(layer, p, 0, 0, r, dx)) return this.drawLordPose(ctx, pose, x, y, r, dx);
+			mix.globalCompositeOperation = 'lighter';
+			mix.globalAlpha = p === pose ? weight : 1 - weight;
+			mix.drawImage(layer.canvas, 0, 0);
+		}
+		ctx.drawImage(mix.canvas, x - 96, y - 96, 192, 192);
+		return true;
+	}
+
 	// Bosses: windup glow (an attack is coming) under a per-kind figure. Not for the Lord (#42 visual review): in the
 	// duel he winds up almost all the time, so the yellow disc read as a permanent golden aura; his windup cue is the thin
 	// telegraph-coloured ring of drawBossMarks.
@@ -1702,16 +1733,8 @@ export class Renderer {
 			ctx.lineWidth = 3;
 			ctx.stroke();
 		}
-		if (ty === BOSS_T && drawLordHammer(ctx, this.game?.lordCasts, x, y)) return;
-		const signal = ty === BOSS_T && (castPose(this.game?.lordCasts) ?? this.game?.lordPoses?.at(-1));
-		if (signal) {
-			const sheet = this.sprites.get('lord_' + signal.kind);
-			if (sheet) {
-				const age = signal.t + signal.offset;
-				const frame = signal.frame ?? Math.min(sheet.frames - 1, Math.floor(age * sheet.fps));
-				return blit(ctx, sheet, frame, x, y + r * 0.85, ART * r / sheet.body, signal.flip ?? (dx < -0.3));
-			}
-		}
+		const signal = ty === BOSS_T && lordGesture(this.game);
+		if (signal && this.drawLordGesture(ctx, signal, x, y, r, dx)) return;
 		const night = ty === BOSS_T && this.game?.lordNight?.[0];
 		const pose = night && this.sprites.get('lord_midnight');
 		if (pose) {
@@ -4786,7 +4809,7 @@ export class Renderer {
 		// Damage numbers; over the finale Lord's body they are dimmed so his figure stays readable (Issue #42).
 		if (game.numbers.length) {
 			// Keep stacked hits above the moving hands. Only the tides and stun use the stronger fade.
-			const signal = castPose(game.lordCasts) ?? game.lordPoses?.at(-1);
+			const signal = lordGesture(game);
 			const pose = signal && this.sprites.get('lord_' + signal.kind);
 			const fade = pose && (signal.kind === 'ebb' || signal.kind === 'flood' || signal.kind === 'crash');
 			const lordAlpha = fade ? 0.04 : LORD_FX_ALPHA;
@@ -4886,7 +4909,7 @@ export class Renderer {
 		}
 		// During the hammer windup the lane and tip are the only hazards.
 		// Keep the generic windup circle off the moving hammerhead.
-		if (this.game?.lordCasts?.some(c => c.kind === 'hammer' && c.t < c.duration)) return;
+		if (lordGesture(this.game)?.hammer) return;
 		const p = 0.5 + 0.5 * Math.sin(now * 18);
 		const wr = R * (1.6 + 0.12 * p);
 		ctx.beginPath();
