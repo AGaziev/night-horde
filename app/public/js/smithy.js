@@ -249,7 +249,7 @@ function moveState(id, s, ranks) {
 		case 'sabbath': return s ? 'копий ' + (s.length - 5) + '/3' : '';
 		case 'quicksilver': return s?.[1] === 2 ? 'золото' : s?.[1] ? 'заряд' : s?.[0] ? 'капля' : '';
 		case 'fuel': return s?.[4]?.length ? (ranks.firewall ? 'стена' : 'огонь') : '';
-		case 'ranks': return s ? (s.length - 3) / 2 + '/2' : '';
+		case 'ranks': return s ? (s[2] === 100 ? 'клин' : 'разбег') : '';
 		case 'orb': return s ? (s[0] ? 'в руке' : 'на поле') : '';
 		case 'outpost': return s?.[0] & 1 ? 'шагни' : s?.length > 7 ? 'возврат' : s?.[5] ? 'щит в бою' : '';
 		case 'whirl': return s?.some(q => q[7]) ? 'дуга' : '';

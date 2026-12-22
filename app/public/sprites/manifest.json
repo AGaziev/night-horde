@@ -2532,5 +2532,19 @@
       32
     ],
     "bodyRadius": 0
+  },
+  "evo_spearmaiden_wake": {
+    "file": "evo_spearmaiden_wake.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      48,
+      48
+    ],
+    "bodyRadius": 0
   }
 }

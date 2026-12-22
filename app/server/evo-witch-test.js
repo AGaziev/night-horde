@@ -13,7 +13,7 @@ function setup(cards, ally = false) {
 	}, { smithy: true, forgeItems: true, forgeLevels: true });
 	room.setMode('lunch');
 	room.addPlayer(1, 'Ведьма', 'witch');
-	if (ally) room.addPlayer(2, 'Друг', 'ranger');
+	if (ally) room.addPlayer(2, 'Друг', ally === true ? 'ranger' : ally);
 	assert(room.start());
 	const h = room.heroes.get(1), other = room.heroes.get(2);
 	h.x = h.y = 0;
@@ -170,5 +170,27 @@ test('#685 A visitor on its own path can call a copy beside an ally without any 
 		assert.equal(q.copies.length, 1);
 		assert(q.copies[0].castAt > 0);
 		assert.equal(h.arsenalStats.summon, 1);
+	}
+});
+
+
+test('#685 A double cannot steer a pursuer into an ally’s taunt radius even when the witch remains nearer', () => {
+	for (const gap of [205, 350]) {
+		const { h, other, dash, mob, tick } = setup(['sabbath'], 'smith');
+		other.x = 0;
+		other.y = gap;
+		const target = mob(50, -125, 'brute');
+		target.speed = 50;
+		const distance = () => Math.hypot(target.x - other.x, target.y - other.y);
+		assert(distance() > other.trait.taunt);
+		dash();
+		let pulled = false;
+		for (let i = 0; i < 69; i++) {
+			tick(1);
+			pulled ||= !!h.arsenalState?.evo?.pulling.has(target.id);
+			assert(distance() >= other.trait.taunt);
+		}
+		assert.equal(pulled, gap === 350);
+		assert.equal(other.hp, other.maxHp);
 	}
 });

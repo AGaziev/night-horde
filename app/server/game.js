@@ -4811,6 +4811,9 @@ export class Room {
 	}
 
 	bodyContact(h, e, contactAt = this.time) {
+		// In a packed party knock() can veto both exits for a staggered walker.
+		// The body that was struck is harmless until it recovers. No player iframes.
+		if (e.pikeUntil > contactAt) return;
 		const fog = this.events.active?.id === 'fog';
 		const cd = (e.steamT > this.time && this.inSteam(e) ? e.dmg * REACT.steamContact : e.dmg) * (fog && this.events.inFog(e) ? FOG_DEF.dmgMul : 1);
 		const braced = this.time - h.movedT >= 0.45 ? Math.min(0.55, h.mods.brace) : 0;

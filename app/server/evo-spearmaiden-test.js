@@ -55,103 +55,143 @@ function arena(cards = [], { party = false, mode = 'lunch', levels = true } = {}
 	return { h, room, foe, cast, advance, line, events };
 }
 
-test('#685 ranks needs the evolution, ordinary forge levels and accepted travel', () => {
+
+
+test('#685 A throw never spawns companion spears. Only a straight approach lowers the point', () => {
 	for (const [cards, levels] of [[[], true], [['hook'], true], [['ranks', 'hook'], false]]) {
-		const { h, room, foe, cast, advance, line, events } = arena(cards, { levels });
-		line();
-		const a = foe(140, 0), b = foe(180, -52);
-		cast();
-		advance(24);
-		assert.ok(a.hp < a.maxHp);
-		assert.equal(b.hp, b.maxHp);
+		const { h, room, foe, advance, line } = arena(cards, { levels });
+		const e = foe(70, 0);
+		line(false);
+		advance(3, -5);
+		assert.equal(e.hp, e.maxHp);
 		assert.equal(arsenalRow(h, room)[8], undefined);
-		assert.equal(events(1).length, 0);
 	}
 	const { h, room, foe, cast, advance, events } = arena(['ranks']);
 	foe(220, 0);
 	advance(30);
 	cast();
+	assert.equal(room.projectiles.length, 1);
 	assert.equal(events(1).length, 0);
-	advance(11, 0, 5);
-	assert.deepEqual(arsenalRow(h, room)[8].slice(3), [0, 3]);
-	advance(11, 5);
-	assert.deepEqual(arsenalRow(h, room)[8].slice(3), [3, 55, 0, 6]);
+	assert.equal(arsenalRow(h, room)[8], undefined);
+	advance(10, 0, 5);
+	assert(arsenalRow(h, room)[8][2] < 100);
+	advance(1, 0, 5);
+	assert.deepEqual(arsenalRow(h, room)[8], [0, 1571, 100]);
+	advance(1, -5);
+	assert(arsenalRow(h, room)[8][2] < 100);
+	advance(11, -5);
+	assert.equal(arsenalRow(h, room)[8][2], 100);
+	advance(6);
+	assert.equal(arsenalRow(h, room)[8], undefined);
 });
 
-test('#685 sideways covers the flank, retreat stacks both shots without requiring contact', () => {
-	for (const mode of ['lunch', 'night']) {
-		const loss = [];
-		for (const side of [true, false]) {
-			const { room, h, foe, cast, advance, line, events } = arena(['ranks'], { mode });
-			line(side);
-			const a = foe(225, 0), b = foe(250, -52), c = foe(250, -104);
-			cast();
-			assert.equal(events(1).length, 1);
-			assert.equal(h.arsenalStats.ranks, 2);
-			assert.equal(room.projectiles.length, 1);
-			advance(4);
-			assert.equal(events(2).length, 0);
-			assert.equal(a.hp, a.maxHp);
-			advance(24);
-			assert.equal(b.hp < b.maxHp, side);
-			assert.equal(c.hp < c.maxHp, side);
+test('#685 The player directs a wedge through a wall even with a closer target behind them', () => {
+	for (const mode of ['lunch', 'night']) for (const turn of [false, true]) {
+		const { h, room, foe, advance, events } = arena(['ranks'], { mode });
+		const back = foe(-28, 0), north = foe(0, -112);
+		const wall = [foe(104, -9), foe(110, 0), foe(120, 11)];
+		advance(1);
+		advance(10, 5);
+		assert.ok(wall.every(e => e.hp === e.maxHp));
+		if (turn) advance(12, 0, -5);
+		else advance(12, 5);
+		assert.equal(back.hp, back.maxHp);
+		assert.equal(wall.every(e => e.hp === e.maxHp), turn);
+		assert.equal(events(1).length, 0);
+		assert.equal(room.projectiles.length, 0);
+		if (!turn) {
+			assert.ok(wall.every(e => Math.abs(e.y) > e.r + 40));
+			assert.equal(h.arsenalStats.ranks, 3);
 			assert.equal(events(2).length, 2);
-			assert.equal(h.arsenalState.evo.shots.length, 0);
-			loss.push(a.maxHp - a.hp);
+			assert.equal(h.iframes, 0);
 		}
-		assert.ok(loss[1] > loss[0] * 1.4 && loss[1] <= loss[0] * 1.61);
+		assert.equal(north.hp, north.maxHp);
 	}
 });
 
-test('#685 hook takes only the first free gem per spear and survives a teammate killing the aimed foe', () => {
+test('#685 A pinned enemy cannot be shoved into an ally. Only that body is staggered, no ward against other hits', () => {
+	const { h, room, foe, advance } = arena(['ranks'], { party: true });
+	const ally = room.heroes.get(2);
+	ally.x = 110; ally.y = 63;
+	const target = foe(110, 11), back = foe(-10, 0);
+	advance(1);
+	advance(12, 5);
+	assert.equal(target.y, 11);
+	assert(target.stunT > room.time);
+	assert.equal(h.arsenalStats.ranks, 1);
+	h.iframes = 0;
+	room.bodyContact(h, target);
+	assert.equal(h.hp, h.maxHp);
+	assert.equal(h.iframes, 0);
+	room.bodyContact(h, back);
+	assert(h.hp < h.maxHp);
+	advance(32);
+	h.iframes = 0;
+	const hp = h.hp;
+	room.bodyContact(h, target);
+	assert(h.hp < hp);
+	assert.equal(ally.hp, ally.maxHp);
+});
+
+test('#685 Specials and attacks from outside the wedge stay dangerous', () => {
+	for (const flags of [{ boss: true }, { elite: 'leech' }, { ai: 'exploder' }, { champion: true }, { caravan: true }, { outpost: true }]) {
+		const { h, room, foe, advance } = arena(['ranks']);
+		const p = Object.assign(foe(123, 0), flags);
+		advance(1);
+		advance(14, 5);
+		assert.equal(p.hp, p.maxHp);
+		assert.equal(p.y, 0);
+		assert.equal(p.pikeUntil, undefined);
+		assert.equal(h.arsenalStats?.ranks, undefined);
+		h.iframes = 0;
+		room.hurtPlayer(h, 16, 'spitter');
+		assert(h.hp < h.maxHp);
+	}
+});
+
+test('#685 The upgraded point picks one free crystal per flank through the shared XP path', () => {
 	for (const hook of [false, true]) {
-		const { h, room, foe, cast, advance, line, events } = arena(hook ? ['ranks', 'hook'] : ['ranks'], { party: true });
-		const ally = room.heroes.get(2);
-		ally.x = 280;
-		ally.y = -52;
-		line();
-		const a = foe(140, 0), b = foe(210, -52);
-		const gem = (x, y, pull = null) => ({ x, y, xp: 1, pull });
-		const gems = [gem(110, -52), gem(105, -52), gem(65, -52, ally), gem(98, -104), gem(70, -78), gem(470, -104)];
+		const { h, room, advance, events } = arena(hook ? ['ranks', 'hook'] : ['ranks'], { party: true });
+		const other = room.heroes.get(2);
+		other.x = 500; other.y = 0;
+		const gems = [[-20, 0], [84, -77], [90, 62], [87, 77], [97, 78], [105, 179]].map(
+			([x, y]) => ({ x, y, xp: 1, born: room.time }));
+		gems[2].pull = other;
 		room.gems.push(...gems);
-		cast();
-		room.hurtEnemy(a, 1e7, ally, room.srcOf('whip'));
-		assert.ok(a.dead);
-		advance(3);
-		assert.equal(events(3).length, 0);
-		advance(30);
+		advance(1);
+		advance(11, 5);
 		assert.deepEqual(gems.map(g => g.caught === h), [false, hook, false, hook, false, false]);
 		assert.equal(events(3).length, hook ? 2 : 0);
-		assert.equal(gems[2].pull, ally);
-		assert.ok(b.hp < b.maxHp);
-		assert.equal(b.x, 210);
-		assert.equal(b.y, -52);
-		assert.equal(ally.hp, ally.maxHp);
+		assert.equal(gems[2].pull, other);
+		const xp = [h.xp, other.xp];
+		room.updateGems(dt, [h, other]);
+		room.updateGems(dt, [h, other]);
+		assert.equal(h.xp > xp[0], hook);
+		assert.equal(other.xp > xp[1], hook);
 	}
 });
 
-test('#685 teeth, cross, powder, flint and shutter cannot create another formation', () => {
-	const { h, room, foe, cast, advance, line, events } = arena(['ranks', 'hook', 'teeth', 'special', 'blast', 'flint', 'flint', 'flint', 'shutter', 'shutter', 'shutter', 'fly', 'fly']);
-	line();
-	for (const y of [0, -52, -104]) foe(230, y).outpost = true; // Stationary targets keep both teeth in range.
-	room.gems.push(...[-52, -104].map(y => ({ x: 150, y, xp: 1, born: room.time })));
+test('#685 Teeth and secondary effects keep their normal casts, no duplication from the wedge', () => {
+	const cards = ['ranks', 'hook', 'teeth', 'special', 'blast', 'flint', 'flint', 'flint', 'shutter', 'shutter', 'shutter', 'fly', 'fly'];
+	const { h, room, foe, cast, advance, events } = arena(cards);
+	advance(1);
+	for (const y of [0, -52, -104]) foe(230, y).outpost = true;
+	room.gems.push(...[-77, 77].map(y => ({ x: 85, y, xp: 1, born: room.time })));
+	advance(11, 5);
 	h.arsenalState.casts = 2;
 	cast();
 	assert.equal(room.projectiles.length, 2);
-	advance(8);
 	room.updateGems(dt, [h]);
-	advance(90);
+	advance(105);
 	assert.equal(h.arsenalStats.main, 1);
 	assert.equal(h.arsenalStats.flint, 1);
 	assert.equal(h.arsenalStats.shutter, 1);
 	assert.equal(h.arsenalStats.special, 6);
 	assert.ok(h.arsenalStats.blast > 0);
-	assert.equal(events(1).length, 1);
+	assert.equal(events(1).length, 0);
 	assert.equal(events(3).length, 2);
 	assert.equal(room.projectiles.length, 0);
-	assert.equal(h.arsenalState.evo.shots.length, 0);
 });
-
 test('#685 dead, offline, relocated and dashing owners cannot hit or collect from the old path', () => {
 	for (const reason of ['down', 'offline', 'teleport', 'dash', 'epoch']) {
 		const { h, room, foe, cast, advance, line, events } = arena(['ranks', 'hook']);
@@ -173,23 +213,4 @@ test('#685 dead, offline, relocated and dashing owners cannot hit or collect fro
 		assert.equal(target.hp, target.maxHp, reason);
 		assert.equal(events(3).length, 0, reason);
 	}
-});
-
-test('#685 a packed line cannot compound secondary ram damage on a boss', () => {
-	const { h, room, foe, cast, advance, line } = arena(['ranks']);
-	line(false);
-	const boss = foe(310, 0);
-	boss.boss = true;
-	room.bosses.push(boss);
-	for (let i = 0; i < 10; i++) foe(140 + 12 * i, 0);
-	const losses = [];
-	const hurt = room.hurtEnemy.bind(room);
-	room.hurtEnemy = (e, value, hero, src) => {
-		if (e === boss && !src.arsenalHit?.onFirst) losses.push(value);
-		return hurt(e, value, hero, src);
-	};
-	cast();
-	advance(26);
-	assert.equal(losses.length, 2);
-	for (const value of losses) assert.ok(value > 0 && value <= h.arsenalPower * .41);
 });

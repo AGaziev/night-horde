@@ -65,6 +65,9 @@ export function steer(room, alive, h, e, q, speed, dt) {
 	const toOwner = distance(stop, h);
 	for (const p of alive) {
 		if (p !== h && distance(stop, p) <= toOwner + 1) return false;
+		// Taunt overrides nearest-target selection anywhere on the approach.
+		const taunt = p.trait.taunt;
+		if (p !== h && taunt && segmentDistance2(p.x, p.y, e.x, e.y, stop.x, stop.y) <= taunt ** 2) return false;
 		if (distance(p, q) < 90 || segmentDistance2(p.x, p.y, e.x, e.y, q.x, q.y) < (PLAYER_RADIUS + e.r + 36) ** 2) return false;
 	}
 	let move = Math.max(0, Math.min(d - lip, speed * 3.1 * dt, 12));

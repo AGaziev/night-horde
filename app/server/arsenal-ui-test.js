@@ -353,7 +353,8 @@ test('#685 The small ready indicators follow only equipped moves and the local s
 		['knight', ['outpost'], [1], 'шагни'],
 		['smith', ['whirl'], [[0, 0, 0, 0, 0, 24, 100, -1]], 'дуга'],
 		['stormcaller', ['orb'], [0, 100, 30, 42], 'на поле'],
-		['spearmaiden', ['ranks'], [0, 100, 0, 32, 0, 64, 0], '2/2'],
+		['spearmaiden', ['ranks'], [0, 100, 45], 'разбег'],
+		['spearmaiden', ['ranks', 'hook'], [1, 100, 100], 'клин'],
 		['herald', ['chime'], [[1, 2, 0, 2], []], '2/3'],
 	];
 	for (const [hero, items, state, expected] of scenes) {
