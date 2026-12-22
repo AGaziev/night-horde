@@ -7,7 +7,7 @@ import { modeOf, PLAYER_COLORS, EVENTS, EVENT_INDEX, RELICS, HEROES, WEAPONS } f
 import { SMITHY_NAMES, SMITHY_GEAR } from '/shared/smithy.js';
 import { ITEM_DEFS, ITEM_STEPS, itemNeed } from '/shared/forge-items.js';
 import { smithyEffect } from '/shared/smithy-weapons.js';
-import { common, gearOf, cardInfo } from '/shared/arsenal.js';
+import { common, gearOf, cardInfo, weaponName } from '/shared/arsenal.js';
 import { iconCell, iconCellStyle } from '/shared/icon-atlas.js';
 import { sanitizeWear, shopItem } from '/shared/shop.js';
 import { PALETTES, SHEETS } from '/shared/ogranka.js';
@@ -276,7 +276,7 @@ function smithyLines(p) {
 	const weapon = WEAPONS[HEROES[p.hero]?.weapon]?.name ?? 'Кузня';
 	if (b.levels) {
 		const names = arsenalItems(p).map(item => item.name);
-		return [weapon + ' · Выборов ' + b.items.length, names.join(' · ') || 'Без предметов'];
+		return [weaponName(p.hero) + ' · Выборов ' + b.items.length, names.join(' · ') || 'Без предметов'];
 	}
 	if (b.items) {
 		const names = b.items.map(id => ITEM_DEFS[id]?.name).filter(Boolean);

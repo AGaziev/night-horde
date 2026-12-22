@@ -732,6 +732,10 @@ export class Game {
 			}
 			if (ev[0] === 'dawn') this.dawnSeen = true;
 		}
+		// Restore still active flasks without replaying impacts or sounds.
+		if (msg.zLooks) {
+			for (let i = 0; i + 1 < msg.zLooks.length; i += 2) this.zk.set(msg.zLooks[i], msg.zLooks[i + 1]);
+		}
 		// Keys replay the run-scoped fusion retirement ledger after a missed cancel delta.
 		for (const [kind, id] of msg.consumedAttacks ?? []) this.shotEvent(['cancel', kind, id]);
 		snap.eIdx = indexFlat(snap.e, E_STRIDE);

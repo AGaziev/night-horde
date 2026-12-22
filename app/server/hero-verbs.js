@@ -543,7 +543,7 @@ export function verbReport(room, h) {
 		spearmaiden: () => [`${s.dashes ?? 0} рывков`, `пронзено ${s.pierced ?? 0}`, `рекорд ${s.best ?? 0} за раз`],
 		stormcaller: () => [`замыканий ${s.closes ?? 0}`, `лучшее — ${s.bestNet ?? 0} зарядов`, `${share}% урона`],
 		herald: () => [`сполохов ${(s.tolls ?? 0) + (s.autoTolls ?? 0)}`, `вылечено ${Math.round(s.healed ?? 0)}`],
-		smith: () => [`наковален ${s.anvils ?? 0}`, `${h.smithy ? 'усиленных оборотов' : 'перековок'} ${s.reforged ?? 0}`, `${share}% урона`],
+		smith: () => [`наковален ${s.anvils ?? 0}`, `${h.arsenal ? 'усиленных бросков' : h.smithy ? 'усиленных оборотов' : 'перековок'} ${s.reforged ?? 0}`, `${share}% урона`],
 		alchemist: () => [`окрашено луж ${s.coloured ?? 0}`, `разливов ${s.spills ?? 0}`, `${share}% урона`],
 	}[h.hero]?.() ?? [];
 	return { name, line: `${name}: ${parts.join(', ')}`, share };

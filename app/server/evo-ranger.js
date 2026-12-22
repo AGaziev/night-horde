@@ -23,7 +23,9 @@ export function fire(c, src, api) {
 	if (!focused(c, c.kind)) return false;
 	const { b, h, p, area, room, target } = c;
 	const sides = b.teeth ? 2 : 1;
-	const step = Math.min(.026, (target.r + 4 * area) / (sides * Math.max(1, distance(p, target))));
+	// Knives advance 20 units per tick. Aim through the centre half of the
+	// target so a step between collision samples cannot skip its outer edge.
+	const step = Math.min(.026, .5 * (target.r + 5 * area) / (sides * Math.max(1, distance(p, target))));
 	const mul = c.mul * (b.teeth ? .78 : 1);
 	for (let j = -sides; j <= sides; j++) {
 		const shot = api.missile(c, p, c.a + step * j, mul, j === 0);

@@ -3,7 +3,7 @@
 import { angle, distance, hitCircle, point, position, round } from './smithy-native.js';
 import { count, effectSource, usable } from './arsenal-effects.js';
 
-const reachBonus = 105;
+import { HAMMER_REACH as reachBonus } from '../public/shared/arsenal.js';
 const sideStep = 29;
 const arc = 2 * Math.PI / 3;
 const active = (room, h) => room.forgeLevels && h.hero === 'smith' && h.arsenal && usable(room, h);

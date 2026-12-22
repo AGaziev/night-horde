@@ -4,7 +4,7 @@ import { HEROES, PASSIVES, WEAPONS } from '/shared/content.js';
 import { ITEM_DEFS, ITEM_IDS, ITEM_STEPS, ITEM_WINDOW, itemHint, itemNeed } from '/shared/forge-items.js';
 import { SMITHY_GEAR, SMITHY_NAMES, SMITHY_PROPERTIES, SMITHY_WINDOW } from '/shared/smithy.js';
 import { smithyEffect } from '/shared/smithy-weapons.js';
-import { common, GUARD, caption, cardInfo, getName, origins, tactical } from '/shared/arsenal.js';
+import { common, GUARD, caption, cardInfo, getName, origins, tactical, styles, weaponName } from '/shared/arsenal.js';
 import { LINES, PARTY_LINES, VITALS, healingLine, innateLines, vitalSummary, vitalTag } from '/shared/forge-vitals.js';
 import { P } from './game.js';
 import { canFire, dashHint } from './arsenal-signs.js';
@@ -208,9 +208,10 @@ function vitalList(hero) {
 
 function levelBook(hero) {
 	const h = HEROES[hero], header = el('div', 'smithy-book-hero');
-	header.append(icon(h.weapon), el('b', '', h.name + ' · ' + WEAPONS[h.weapon].name),
+	header.append(icon(h.weapon), el('b', '', h.name + ' · ' + weaponName(hero)),
 		el('span', '', 'Одно оружие на весь забег. Каждый новый уровень даёт личный выбор.'));
 	const lines = [header,
+		...(styles[hero] ? [el('p', '', styles[hero].attack)] : []),
 		el('p', '', 'Собирайте кристаллы для всего отряда. Выбирайте клавишами 1–3. Можно подождать, следующие уровни встанут в очередь. Трижды за забег клавиша T меняет тройку без потери уровня.'),
 		el('p', '', 'В одиночку R ставит бой на паузу для чтения. В отряде бой продолжается. Нажмите «Сборка» под здоровьем, чтобы посмотреть предметы.'),
 		el('p', '', 'Можно взять два приёма из трёх и две находки из тройки «Петарда, Иней, Репей». Повтор улучшает уже взятый предмет.'),
@@ -243,7 +244,7 @@ function levelBook(hero) {
 function levelHead(hero, { items, ranks }, aid) {
 	const weapon = HEROES[hero].weapon;
 	const row = el('div', 'smithy-weapon');
-	row.append(icon(weapon), el('strong', 'smithy-name', WEAPONS[weapon].name));
+	row.append(icon(weapon), el('strong', 'smithy-name', weaponName(hero)));
 	if (!items.length) return row;
 	const list = el('details', 'arsenal-list');
 	const summary = el('summary', 'arsenal-summary', 'Сборка · ' + items.length);

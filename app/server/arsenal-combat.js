@@ -1,7 +1,7 @@
 // #672. A cast snapshots its gear and source. Only a native attack can leave an
 // anchor, start a return or copy itself. Secondary strikes can still light powder.
 import { ENEMIES, HEROES, PLAYER_IFRAMES, TICK_HZ } from '../public/shared/content.js';
-import { GUARD, specs } from '../public/shared/arsenal.js';
+import { GUARD, specs, HAMMER_REACH } from '../public/shared/arsenal.js';
 import { castCdMul, fullChase } from './hero-verbs.js';
 import { angle, position, point, round, distance, shotKind, ring, hitCircle, spearKick, zap } from './smithy-native.js';
 import { count, effectSource, later, tickBarbs, usable } from './arsenal-effects.js';
@@ -279,7 +279,7 @@ function flask(c, spot, small) {
 function bodyReach({ id, b, area }, range) {
 	if (id === 'whip') return range + (b.special ? 155 + 17 * area : 7 * (area - 1));
 	if (id === 'aura') return range + 24 * (area - 1) + (b.teeth ? 76 * area : 0);
-	if (id === 'orbit') return range + 105;
+	if (id === 'orbit') return range + HAMMER_REACH;
 	return 0;
 }
 
@@ -407,8 +407,7 @@ export function castArsenal(room, h, id, w, dt, scale, source) {
 	if (!cast && !source.echo && activeFlag(c)) cast = fire(c, c.s.flag, 'flag', 0.45 + (c.b.flag - 1) * 0.18);
 	// Preserve the fractional tick across consecutive shots. An empty field
 	// polls for targets, never banks attacks while waiting for one.
-	const tempo = id === 'whip' ? 0.79 : 1;
-	w.t = cast ? (tempo * h.mods.cdMul * castCdMul(room, h, id)) / c.k.rate - carry : 0.08;
+	w.t = cast ? (c.k.tempo * h.mods.cdMul * castCdMul(room, h, id)) / c.k.rate - carry : 0.08;
 	return true;
 }
 

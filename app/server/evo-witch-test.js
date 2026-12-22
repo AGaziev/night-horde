@@ -116,3 +116,22 @@ test('#685 An enemy targeting someone else never changes course toward the witch
 	assert(!q.pulling.has(target.id) && !q.pulling.has(side.id));
 	assert.equal(q.copies.length, 0);
 });
+
+test('#685 The pull cannot hand a chase to a stationary ally beside the double, on either side', () => {
+	for (const side of [-1, 1]) for (const gap of [94, 350]) {
+		const { h, other, dash, mob, tick } = setup(['sabbath'], true);
+		other.x = 0;
+		other.y = gap * side;
+		const target = mob(53, -63 * side, 'skel');
+		target.speed = 75;
+		dash();
+		let pulled = false;
+		for (let i = 0; i < 73; i++) {
+			tick(1);
+			pulled ||= !!h.arsenalState?.evo?.pulling.has(target.id);
+			assert(Math.hypot(target.x - h.x, target.y - h.y) <= Math.hypot(target.x - other.x, target.y - other.y));
+		}
+		assert.equal(other.hp, other.maxHp);
+		assert.equal(pulled, gap === 350);
+	}
+});

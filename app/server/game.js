@@ -8520,7 +8520,11 @@ export class Room {
 			g.push(gm.id, Math.round(gm.x), Math.round(gm.y), gemTier(gm.base ?? gm.xp, gm.gold) + (gm.cool ? 4 : 0));
 		}
 		const z = [];
-		for (const pz of this.puddles) if (!pz.hidden && visible(pz.x, pz.y)) z.push(pz.id, Math.round(pz.x), Math.round(pz.y), Math.round(pz.r));
+		let zLooks;
+		for (const pz of this.puddles) if (!pz.hidden && visible(pz.x, pz.y)) {
+			z.push(pz.id, Math.round(pz.x), Math.round(pz.y), Math.round(pz.r));
+			if (pz.zk >= 5 && pz.zk <= 7) (zLooks ??= []).push(pz.id, pz.zk);
+		}
 		const tr = [];
 		for (const t of this.traps) {
 			if (!visible(t.x, t.y)) continue;
@@ -8547,6 +8551,7 @@ export class Room {
 			fx: this.fx, boss: bossBar, op: outpostSnapshot(this), trophy: ps.filter(h => h.victoryBanner).map(h => h.pid),
 			wardGift: ps.flatMap(h => { const gift=activeWardGift(h,this.time);return gift?[[h.pid,gift.until]]:[]; }),
 		};
+		if (zLooks) msg.zLooks = zLooks;
 		// Active peak: [index into PEAKS, seconds left, duration]; drives the client's eclipse mask, dawn tint and HUD.
 		if (this.peak) msg.pk = [this.peak.i, Math.round((this.peak.at + this.peak.dur - this.time) * 10) / 10, this.peak.dur];
 		// v21 finale: [phase 1..4, seconds left (prelude: to the Lord, then to the end), ring centre x, y, radius now, final radius].

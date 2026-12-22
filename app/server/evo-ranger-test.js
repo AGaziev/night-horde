@@ -93,3 +93,19 @@ test('#685 Target sign and cast select the same priority target. A dash cancels 
 	h.dash = {};
 	assert.equal(arsenalRow(h, room)[8], undefined);
 });
+
+test('#685 All five focused knives connect across a full 20-unit simulation step at long range', () => {
+	for (let x = 330; x <= 350; x++) {
+		const { room, foe, tick, cast } = arena('cord', 'ice', 'teeth', 'focus', 'grip');
+		const target = foe(x);
+		tick(8);
+		const shots = cast();
+		assert.equal(shots.length, 5);
+		for (let j = 0; j < 18; j++) {
+			target.x -= 60 * dt;
+			room.rebuildGrid();
+			tick(1);
+		}
+		assert(shots.every(q => q.hit.includes(target.id)), 'range ' + x);
+	}
+});

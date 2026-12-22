@@ -44,10 +44,17 @@ export function steer(room, alive, h, e, q, speed, dt) {
 		e.knockT > room.time || e.windT > 0 || e.bs || e.statueUntil > room.time || e.dead) return false;
 	const d = distance(e, q);
 	if (d > RADIUS || d + 12 >= distance(e, h) || speed <= 0) return false;
+	const lip = e.r + 15 + (e.id % 3) * 7;
+	// At the starting point this witch is already closest. Squared distance
+	// differences are linear along a segment. Keeping her closest at the
+	// stopping point prevents a stationary teammate inheriting the chase.
+	const k = d > lip ? lip / d : 1;
+	const stop = { x: q.x + (e.x - q.x) * k, y: q.y + (e.y - q.y) * k };
+	const toOwner = distance(stop, h);
 	for (const p of alive) {
+		if (p !== h && distance(stop, p) <= toOwner + 1) return false;
 		if (distance(p, q) < 90 || segmentDistance2(p.x, p.y, e.x, e.y, q.x, q.y) < (PLAYER_RADIUS + e.r + 36) ** 2) return false;
 	}
-	const lip = e.r + 15 + (e.id % 3) * 7;
 	let move = Math.max(0, Math.min(d - lip, speed * 3.1 * dt, 12));
 	if (move > 0) {
 		const vx = (q.x - e.x) / d, vy = (q.y - e.y) / d;

@@ -4,13 +4,14 @@ import { test } from 'node:test';
 import { Room } from './game.js';
 import { Input } from '../public/js/input.js';
 import { HEROES, xpForNext } from '../public/shared/content.js';
-import { GUARD, gearOf, getName, specs } from '../public/shared/arsenal.js';
+import { GUARD, gearOf, getName, specs, cardInfo } from '../public/shared/arsenal.js';
 
 const hooks = registerHooks({
 	resolve(id, context, next) {
 		return next(id.startsWith('/shared/') ? new URL('../public' + id, import.meta.url).href : id, context);
 	},
 });
+const { SnapshotDecoder } = await import('../public/js/snapshot-codec.js');
 const { Game, P } = await import('../public/js/game.js');
 const { SmithyUI } = await import('../public/js/smithy.js');
 const { UI } = await import('../public/js/ui.js');
@@ -301,4 +302,42 @@ test('#672: real co-op messages and keyboard drain 58 queued upgrades, preservin
 	assert.equal(other.smithyChoice.id, untouched);
 	assert.equal(other.smithy.stage, 0);
 	assert.equal(room.frozen, false);
+});
+
+test('#685 Weapon names, passives, attack cadence and targeting reach match this ruleset alone', () => {
+	const facts = id => heroFacts(id, true, false, true, true).join(' ');
+	assert.match(facts('smith'), /Молот на цепи.*вся цепь до руки/);
+	assert.match(facts('knight'), /Первый шаг толкнёт/);
+	assert.match(facts('herald'), /край каждой волны/);
+	assert.doesNotMatch(facts('smith') + facts('herald'), /Хоровод|Ореол|кружат/);
+	assert.match(heroFacts('smith', true, false, true, false).join(' '), /Хоровод/);
+	assert.match(cardInfo('knight', {}, 'ratchet').note, /1,76 → 1,92/);
+	assert.match(cardInfo('smith', {}, 'grip').note, /251 → 262,68/);
+	assert.match(cardInfo('herald', { teeth: 1 }, 'grip').note, /228 → 240,16/);
+});
+
+test('#685 A fresh client recovers existing flask colours on a key without replaying splash effects', t => {
+	const { game } = scene(t, { ...start, players: [{ pid: 1, hero: 'alchemist' }] });
+	const decoder = new SnapshotDecoder();
+	let msg;
+	const room = new Room('DROP', (_pid, data, raw) => {
+		if (data.t === 's') msg = JSON.parse(raw);
+	}, { smithy: true, forgeItems: true, forgeLevels: true });
+	room.addPlayer(1, 'Алхимик', 'alchemist');
+	assert(room.start());
+	const h = room.heroes.get(1);
+	const ids = [5, 6, 7].map(zk => room.addPatch(h, h.x, h.y, 52, 1.65, 20, .43, room.srcOf('flask'), 0, 'mixture', 15, { zk }).id);
+	room.snapshot();
+	room.time = 1;
+	room.snapshot();
+	assert(!msg.zLooks);
+	room.needKey.add(1);
+	room.time = 1.1;
+	room.snapshot();
+	assert(msg.K);
+	const decoded = decoder.decode(msg);
+	assert(!decoded.fx.some(f => f[0] === 'zk'));
+	assert.equal(game.zk.size, 0);
+	game.onSnapshot(decoded);
+	assert.deepEqual(ids.map(id => game.zk.get(id)), [5, 6, 7]);
 });
