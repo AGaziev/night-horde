@@ -88,6 +88,23 @@ test('#676: brackets and the volley agree on both sides of the range for all eig
 	}
 });
 
+test('#676: an invasion after the grid update is already in reach of the flask', () => {
+	const { room, h, wind, advance } = arena('alchemist', ['spring']);
+	wind();
+	advance(8);
+	assert.equal(arsenalRow(h, room)[6] ?? 0, 0);
+	// A real invasion appends to enemies between the grid update and the player snapshot.
+	const target = room.spawnEnemy('ghoul', [h], 1, [186, 0]);
+	assert.ok(!room.grid.query(0, 0, 315, []).includes(target));
+	assert.equal(arsenalRow(h, room)[6], 1);
+	target.dead = true;
+	assert.equal(arsenalRow(h, room)[6] ?? 0, 0);
+	target.dead = false;
+	advance(1);
+	assert.equal(h.arsenalStats.release, 1);
+	assert.equal(arsenalRow(h, room)[0], 0);
+});
+
 test('#676: asking for the row spends no charge, effect or random number', t => {
 	const { room, h, foe, wind } = arena('alchemist', ['spring', 'flag']);
 	wind();

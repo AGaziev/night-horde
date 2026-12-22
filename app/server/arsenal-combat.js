@@ -329,6 +329,8 @@ function hasTarget(c, p, range) {
 	const { id, room } = c,
 		reach = bodyReach(c, range),
 		heavy = id === 'spear' || id === 'lightning';
+	// densestPoints takes the nearest enemies from the live list. An invasion can arrive after rebuildGrid.
+	if (id === 'flask') return room.nearestEnemies(p.x, p.y, 1, range).length > 0;
 	return room.grid.query(p.x, p.y, (reach || range) + room.maxEnemyR, []).some(e => {
 		if (e.dead) return false;
 		if (reach) return distance(p, e) <= reach + (id === 'aura' ? e.r * 0.5 : e.r);
