@@ -15,6 +15,7 @@ const iconAtlas = typeof Image === 'function' ? Object.assign(new Image(), { src
 // #157: the team mark in the world is its pixel icon (sprites/marks.png), not a caption; `ready` only after the load.
 const markStrip = typeof Image === 'function' ? Object.assign(new Image(), { src: MARK_STRIP_FILE }) : null;
 import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE } from './game.js';
+import { signals, drawHeroSigns, drawFlagLink } from './arsenal-signs.js';
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
 import { Overlay, DprController } from './display.js';
 import { LordCamera } from './lord-camera.js';
@@ -299,6 +300,7 @@ export class Renderer {
 		const inGame = game.running && view.b;
 		if (this.guard && (!game.guard || !inGame)) this.guardButtons?.forEach(b => b.classList.remove('over-guard'));
 		this.guard = inGame ? game.guard : null;
+		this.signs = inGame && game.forgeLevels ? signals(game, now) : null; // #676: the own hero only
 		this.game = game;
 		// Simplified effects (Issue #11): no shake, flashes, glow blur, trails or lightning halos, fewer particles.
 		// Warnings, enemy shots and everything else needed to dodge stay as they are.
@@ -377,6 +379,7 @@ export class Renderer {
 			if (game.ruleset === 'living') game.drawLiving?.(ctx, game.view.tm, true);
 			this.drawWires(ctx, view.b, now, game); // Растяжка (#148): threads over the crowd, so the cut is visible
 			this.drawPoles(ctx, game, now); // #231 «Громовые вешки»: rods and arcs over the crowd
+			this.drawSigns(ctx, game); // #676: over the crowd, under every warning and enemy shot
 			if (this.guard) this.drawGuards(ctx, this.guard);
 			if (!this.lordFrame) this.drawWarnEdges(ctx, game, now);
 			this.drawPlayers(ctx, game, now);
@@ -3965,16 +3968,35 @@ export class Renderer {
 		}
 	}
 
-	// Use the game's flag and knife sprites, including after a reconnect.
+	calm() {
+		return this.reducedMotion ??= !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+	}
+
+	// #676: spring cells, brackets, dash arrows and planting arcs of the own hero. The Lord's entrance enlarges
+	// the hero around his feet (drawPlayers), so the signs follow the same scale.
+	drawSigns(ctx, game) {
+		const pos = this.signs && game.playerPos(game.me, this.tmp);
+		if (!pos) return;
+		const { x, y } = pos;
+		if (this.lordFrame) this.scaleAt(ctx, x, y + HERO_FOOT, 0.78);
+		drawHeroSigns(ctx, this.signs, x, y, this.calm());
+		if (this.lordFrame) ctx.restore();
+	}
+
+	// Use the game's flag and knife sprites, including after a reconnect. The own flag comes from the latest
+	// snapshot like the signs, so it stands up at the moment the planting arcs end.
 	drawPlacedWeapons(ctx, game, now) {
+		const own = this.signs?.flag;
+		if (own) drawFlagLink(ctx, own);
 		if (!this.sprites?.ready) return;
 		const flag = this.sprites.get('outpost_flag'), knife = this.sprites.get('knife');
 		for (const row of game.view.b?.p || []) {
 			const state = row[P.arsenal];
 			if (row[P.st] || !state) continue;
-			const [, , active, x, y, lodged] = state;
+			const lodged = state[5];
+			const { active, x, y } = row[P.pid] !== game.me ? { active: state[2], x: state[3], y: state[4] } : own ?? { active: 0 };
 			if (active && flag && this.visible(x, y)) {
-				const wave = flag.fps ? Math.floor(now * flag.fps) % 3 : 0;
+				const wave = flag.fps && !this.calm() ? Math.floor(now * flag.fps) % 3 : 0;
 				ctx.globalAlpha = active === 2 ? 1 : .6;
 				blit(ctx, flag, wave + (row[P.pid] === game.me ? 3 : 0), x, y, ART * .9, false);
 				ctx.globalAlpha = 1;
@@ -4397,7 +4419,7 @@ export class Renderer {
 				// #151 wave 2: Бастион as an item (own belt, or another hero's awakening seen as an event).
 				const bastion = wl.some((w) => Array.isArray(w) && w[0] === 'bastion') || (me ? game.relics.includes('bastion') : game.awakened.get(pid) === 'bastion');
 				const lineShield = row[P.arsenal]?.[1] === GUARD ? 1 : 0;
-				this.drawWard(ctx, x, y, wardCharges(row, game.view.b, game.view.tm) + lineShield, bastion, now);
+				this.drawWard(ctx, x, y, wardCharges(row, game.view.b, game.view.tm) + lineShield, bastion, lineShield && this.calm() ? 0 : now);
 				const light = game.lights.get(pid);
 				if (light?.beacon && light.end > game.view.tm) this.drawBeacon(ctx, x, y, EVOS.beacon.levels[0], game.areaMul(pid), game.view.tm, pid);
 				if (row[P.heroShield]) {
@@ -4453,7 +4475,7 @@ export class Renderer {
 				ctx.fillRect(x - 16, y + 22, 32, 4);
 				ctx.fillStyle = hp > 0.35 ? '#66bb6a' : '#ef5350';
 				ctx.fillRect(x - 16, y + 22, 32 * hp, 4);
-				if (!living) this.drawVerbBar(ctx, pid, meta.hero, row[P.verb], x, y + 29, me, now, b.mob?.find((r) => r[0] === pid), game.view.tm);
+				if (!living) this.drawVerbBar(ctx, pid, meta.hero, row[P.verb], x, y + 29, me, now, b.mob?.find((r) => r[0] === pid), game.view.tm, !!game.forgeLevels);
 				this.drawHordeHeroStatus(ctx, game, pid, x, y, now);
 			}
 			if (ownLayer && me) ctx.restore();
@@ -4475,7 +4497,9 @@ export class Renderer {
 	// с возвратами). Pixel style (pm/sprite-audit.md §3): whole world pixels, a 1 px near-black outline, opaque fills,
 	// no blur — charging is the hero's colour dimmed, full is bright with a highlight and a stepped blink, firing is a
 	// short stepped white frame. Allies are drawn darker, not translucent.
-	drawVerbBar(ctx, pid, hero, verb, x, y, me, now, mob = null, tm = 0) {
+	// `steady` (#676): the arrows beside the gauge mark a ready dash, so a full gauge does not blink. For the alchemist
+	// it is only the cap of puddles, for the bell it can wait for the dash.
+	drawVerbBar(ctx, pid, hero, verb, x, y, me, now, mob = null, tm = 0, steady = false) {
 		const frac = verbFrac(hero, verb, mob, tm);
 		if (frac === null) return;
 		const st = (this.verbBars ??= new Map()).get(pid) ?? { frac: 0, mode: 0, flashAt: -Infinity };
@@ -4499,7 +4523,7 @@ export class Renderer {
 			ctx.fillStyle = shade(base, (full ? 1.45 : 0.9) * dim);
 			ctx.fillRect(x0, y0, fw, 1); // top highlight row
 		}
-		if (full && Math.floor(now * 4) % 2 === 0) {
+		if (full && !steady && Math.floor(now * 4) % 2 === 0) {
 			// Full: the outline blinks in the hero's bright colour (two steps, no glow).
 			ctx.fillStyle = shade(base, 1.3 * dim);
 			ctx.fillRect(x0 - 1, y0 - 2, w + 2, 1);
@@ -4508,7 +4532,7 @@ export class Renderer {
 			ctx.fillRect(x0 + w + 1, y0 - 1, 1, h + 2);
 		}
 		const flash = (now - st.flashAt) / 0.45;
-		if (flash >= 0 && flash < 1) {
+		if (flash >= 0 && flash < 1 && !(steady && (this.lite || this.calm()))) {
 			// Fired: a white 1 px frame that steps outward three times.
 			const g = 2 + 2 * Math.floor(flash * 3);
 			ctx.fillStyle = '#ffffff';
@@ -5077,6 +5101,13 @@ export class Renderer {
 			out.push(this.edgeArrow(s, { pulse, color: meta.color, name: `${m.def.short} · ${shortName(meta.name)}`, icon: m.def.icon, kind: 'mark' }));
 		}
 
+		// #676: the way back to the own flag.
+		const flag = this.signs?.flag;
+		if (flag) {
+			const s = this.toScreen(flag.x, flag.y, this.tmp);
+			if (!this.onScreen(s)) out.push(this.edgeArrow(s, { pulse: 0.8, color: '#a5f0c6', name: 'Знамя', icon: '⚑', kind: 'flag' }));
+		}
+
 		// Downed allies last: drawn on top of everything else.
 		out.sort((p, q) => (p.kind === 'down') - (q.kind === 'down'));
 		return out;
@@ -5259,6 +5290,9 @@ export class Renderer {
 		B.r = this.w - m;
 		B.b = this.h - m;
 		B.t = Math.max(m, Math.min(this.h * 0.32, hudBottom + 18));
+		// #676: an open hand of upgrades covers the bottom edge, pointers stay above it.
+		const dock = this.game?.forgeLevels ? document.getElementById('smithy-dock')?.getBoundingClientRect() : null;
+		if (dock?.height) B.b = Math.min(B.b, dock.top - 16);
 		const r = this.overlay.mm.getBoundingClientRect();
 		B.mmX = r.width ? r.left - 16 : Infinity;
 		B.mmY = r.width ? r.top - 16 : Infinity;

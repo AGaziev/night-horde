@@ -55,7 +55,8 @@ export const TR_STRIDE = 6;
 const TRAP_SNAP_LIFE = 0.3;
 
 // Player row indexes in snapshot `p`.
-// verb: [a, b] (server/hero-verbs.js), arsenal: [stored, guard, flag state, flag x, flag y, optional lodged knives].
+// verb: [a, b] (server/hero-verbs.js), arsenal: [stored, guard, flag state, flag x, flag y] and an optional tail:
+// lodged knives or 0, ready bits, server time of the next planting (server/arsenal-combat.js arsenalRow).
 export const P = { pid: 0, x: 1, y: 2, hp: 3, maxHp: 4, level: 5, xp: 6, xpNext: 7, st: 8, rev: 9, fx: 10, fy: 11, w: 12, ward: 13, heroShield: 14, verb: 15, arsenal: 16 };
 
 // Own charges drive weapon behavior; a temporary Bastion gift is display-only support.
