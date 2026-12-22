@@ -78,7 +78,7 @@ function force(r, lord, beats) {
 	r.startCombo(lord, beats);
 }
 
-assert.equal(GAME_VERSION, 'v96');
+assert.equal(GAME_VERSION, 'v97');
 assert.equal(PROTO, 52); // #685 hero evolutions
 
 // --- 1. schedule ---
