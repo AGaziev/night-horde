@@ -94,3 +94,33 @@ test('#685 Either flask line can start. Skips, T, missing signatures and low HP 
 	}
 	assert.deepEqual([...starts].sort(), ['fuel', 'quicksilver']);
 });
+
+test('#685 T replaces the actual hand even when an emergency bandage displaced an evolution', () => {
+	for (const mode of ['lunch', 'night']) {
+		const r = new Room('AID', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
+		r.setMode(mode);
+		r.addPlayer(1, 'Следопыт', 'ranger');
+		assert(r.start());
+		const h = r.heroes.get(1);
+		h.forgeSeed = 1;
+		const pick = i => r.handle(1, { t: 'smithy', id: h.smithyChoice.id, i });
+		const ids = ['flag', 'pin', 'teeth', 'comb', 'burr', 'pin', 'silk', 'buckle', 'two', 'dash', 'pin',
+			'burr', 'flag', 'silk', 'burr', 'burr', 'silk', 'ratchet', 'silk', 'flag', 'width', 'grip'];
+		for (const id of ids) {
+			r.addXp(h, xpForNext(h.level, 1));
+			const i = h.smithyChoice.options.indexOf(id);
+			assert(i >= 0);
+			pick(i);
+		}
+		h.hp = .42 * h.maxHp;
+		r.addXp(h, xpForNext(h.level, 1));
+		assert(h.smithyChoice.options.includes('bandage'));
+		for (let i = 1; i <= 3; i++) {
+			const shown = h.smithyChoice.options;
+			pick(-1);
+			assert(!h.smithyChoice.options.some(id => shown.includes(id)));
+			assert.equal(h.rerolls, 3 - i);
+			assert.equal(h.smithy.stage, ids.length);
+		}
+	}
+});

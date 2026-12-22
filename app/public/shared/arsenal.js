@@ -438,12 +438,14 @@ function allowed(b, id, hero = null) {
 }
 // The server may add a survival choice. Draw all three cards first so the two retained keys
 // and the random stream stay intact, including on rerolls.
-function options(hero, ids, seed, rejects = 0, vital = null) {
+function options(hero, ids, seed, rejects = 0, vital = null, displayed = null) {
 	const b = gearOf(ids),
 		n = ids.length;
 	if (!n && !rejects) return origins.slice();
 	const pool = Object.keys(common).filter(id => common[id][1] < 5 && allowed(b, id));
-	const previous = rejects ? options(hero, ids, seed, rejects - 1) : [];
+	// Low health can replace an evolution with a bandage. A reroll must avoid
+	// the actual cards shown, which cannot be inferred from the seed alone.
+	const previous = displayed ?? (rejects ? options(hero, ids, seed, rejects - 1) : []);
 	const out = [],
 		rnd = generator((seed + Math.imul(n + 1, 0x9e3779b1) + rejects * 971953) >>> 0);
 	const choose = fits => {
