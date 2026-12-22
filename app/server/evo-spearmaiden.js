@@ -67,7 +67,7 @@ export function step(c, dt, old) {
 	const len = distance(h, old);
 	// A fresh stationary sample is a stop. A delayed packet is not evidence
 	// that the player released a key, but never retain the stance indefinitely.
-	const waiting = h.lastPosT > 0 && h.lastPosT === s.evo?.posAt;
+	const waiting = h.lastPosT > 0 && !h.lastPosStill && h.lastPosT === s.evo?.posAt;
 	const changed = s.evo && (s.evo.epoch !== h.moveEpoch || s.evo.finale !== !!room.fin);
 	if (len > 120 || h.dash || h.dashPath || changed || s.still >= (waiting ? .38 : .16)) {
 		s.evo = null;

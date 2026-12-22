@@ -217,15 +217,19 @@ test('#685 dead, offline, relocated and dashing owners cannot hit or collect fro
 
 
 test('#685 A brief gap between movement packets preserves the run, never contacts or pickups while waiting', () => {
-	for (const stop of ['silence', 'release', 'timeout']) {
+	for (const stop of ['silence', 'release', 'timeout', 'batch-end', 'batch-run']) {
 		const { h, room, foe, advance, events } = arena(['ranks', 'hook']);
-		const stride = x => room.handle(1, { t: 'pos', epoch: h.moveEpoch ?? 0, x: h.x + x, y: h.y, fx: 1, fy: 0 });
+		let seq = 0;
+		const stride = x => room.handle(1, { t: 'pos', seq: ++seq, epoch: h.moveEpoch ?? 0, x: h.x + x, y: h.y, fx: 1, fy: 0 });
 		advance(1);
 		for (let i = 0; i < 7; i++) {
 			stride(10);
+			if (i === 6 && stop === 'batch-end') stride(0);
+			if (i === 6 && stop === 'batch-run') { stride(0); stride(5); }
 			advance(2);
 		}
 		assert.equal(arsenalRow(h, room)[8][2], 100);
+		const keep = stop === 'silence' || stop === 'batch-run';
 		const e = foe(h.x + 96, 0);
 		const gem = { x: h.x + 78, y: 40, xp: 1 };
 		room.gems.push(gem);
@@ -234,11 +238,11 @@ test('#685 A brief gap between movement packets preserves the run, never contact
 		assert.equal(e.hp, e.maxHp);
 		assert.equal(gem.caught, undefined);
 		assert.equal(events(2).length, 0);
-		assert.equal(arsenalRow(h, room)[8]?.[2], stop === 'silence' ? 100 : undefined, stop);
+		assert.equal(arsenalRow(h, room)[8]?.[2], keep ? 100 : undefined, stop);
 		stride(5);
 		advance(1);
-		assert.equal(arsenalRow(h, room)[8][2] === 100, stop === 'silence');
-		assert.equal(e.hp < e.maxHp, stop === 'silence');
-		assert.equal(gem.caught === h, stop === 'silence');
+		assert.equal(arsenalRow(h, room)[8][2] === 100, keep, stop);
+		assert.equal(e.hp < e.maxHp, keep, stop);
+		assert.equal(gem.caught === h, keep, stop);
 	}
 });

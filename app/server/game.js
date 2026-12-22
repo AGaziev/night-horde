@@ -1362,6 +1362,8 @@ export class Room {
 			}
 			if (this.fin) [h.x, h.y] = clampToRing(h.x, h.y, this.fin.cx, this.fin.cy, this.fin.r - PLAYER_RADIUS);
 			this.horde?.confine(h, PLAYER_RADIUS);
+			// Several positions can share one server tick. Keep the last sample’s intent.
+			h.lastPosStill = d <= 0.01;
 			h.lastPosT = this.time;
 			if (Number.isSafeInteger(msg.seq) && msg.seq > 0) h.posAck = msg.seq;
 		}
