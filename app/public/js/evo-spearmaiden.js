@@ -1,5 +1,5 @@
 import { stamp } from './evo-sprites.js';
-import { PIKE } from '../shared/evolutions.js';
+import { PIKE } from '/shared/evolutions.js';
 
 // The pennant drops with the run-up. The wake appears only when the server
 // confirms the point can drive enemies apart. Warnings stay above the wake.
