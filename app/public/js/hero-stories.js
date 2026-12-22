@@ -1,6 +1,7 @@
 import { LIVING_STATS } from '/shared/living-stats.js';
 import { arsenal } from '/shared/living.js';
 import { HEROES, HERO_PERKS, HERO_VERBS, HERO_STORIES, WEAPONS } from '/shared/content.js';
+import { styles } from '/shared/arsenal.js';
 import { SMITHY_SMITH_DESC } from '/shared/smithy.js';
 
 const SMITHY_ATTACKS = {
@@ -26,10 +27,10 @@ export function heroFacts(id, smithy = false, living = false, forgeItems = false
 		return [`❤ ${hp} · ➜ ${speed}`, `${name}. ${desc}`];
 	}
 	const facts = [`❤ ${h.hp} · ➜ ${h.speed}`];
-	const w = WEAPONS[h.weapon];
-	if (w) facts.push(`${w.icon} ${w.name}. ${smithy && SMITHY_ATTACKS[id] || w.desc}`);
+	const w = WEAPONS[h.weapon], style = smithy && forgeLevels ? styles[id] : null;
+	if (w) facts.push(`${w.icon} ${style?.name ?? w.name}. ${style?.attack || smithy && SMITHY_ATTACKS[id] || w.desc}`);
 	const perk = HERO_PERKS[id];
-	if (perk) facts.push(`★ ${perk.name}. ${smithy && SMITHY_PERKS[id] || perk.desc}`);
+	if (perk) facts.push(`★ ${perk.name}. ${style?.perk || smithy && SMITHY_PERKS[id] || perk.desc}`);
 	// #232: own weapons charge the verb, their cards weigh ×2.
 	const kin = (HERO_VERBS[id]?.family ?? []).map((wid) => WEAPONS[wid]?.name).filter(Boolean);
 	if (smithy && forgeLevels) facts.push('Одно оружие на весь забег. На каждом уровне выберите одно из трёх улучшений. Если заняты в бою, выбор подождёт.');
@@ -52,12 +53,13 @@ export function setupHeroStories(doc = document, usesSmithy = () => false, usesI
 		const story = HERO_STORIES[id];
 		if (!h || !story) return false;
 		title.textContent = h.name;
-		text.replaceChildren(...story.map((line) => {
+		const living = doc.body?.classList?.contains?.('live-mode');
+		const ending = !living && usesSmithy() && usesLevels() && styles[id]?.story;
+		text.replaceChildren(...story.map((line, i) => {
 			const p = doc.createElement('p');
-			p.textContent = line;
+			p.textContent = ending && i === story.length - 1 ? ending : line;
 			return p;
 		}));
-		const living = doc.body?.classList?.contains?.('live-mode');
 		facts.replaceChildren(...heroFacts(id, usesSmithy(), living, usesItems(), usesLevels()).map((line) => {
 			const li = doc.createElement('li');
 			li.textContent = line;

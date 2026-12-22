@@ -1,12 +1,25 @@
 // #672. A cast snapshots its gear and source. Only a native attack can leave an
 // anchor, start a return or copy itself. Secondary strikes can still light powder.
-import { BLADE_MEND, ENEMIES, HEROES, PLAYER_IFRAMES, TICK_HZ } from '../public/shared/content.js';
-import { GUARD, specs } from '../public/shared/arsenal.js';
-import { castCdMul, fullChase, stanceBack } from './hero-verbs.js';
+import { ENEMIES, HEROES, PLAYER_IFRAMES, TICK_HZ } from '../public/shared/content.js';
+import { GUARD, specs, HAMMER_REACH } from '../public/shared/arsenal.js';
+import { castCdMul, fullChase } from './hero-verbs.js';
 import { angle, position, point, round, distance, shotKind, ring, hitCircle, spearKick, zap } from './smithy-native.js';
 import { count, effectSource, later, tickBarbs, usable } from './arsenal-effects.js';
 
-const TAU = Math.PI * 2;
+import * as ranger from './evo-ranger.js';
+import * as witch from './evo-witch.js';
+import * as spearmaiden from './evo-spearmaiden.js';
+import * as stormcaller from './evo-stormcaller.js';
+import * as alchemist from './evo-alchemist.js';
+import * as knight from './evo-knight.js';
+import * as smith from './evo-smith.js';
+import * as herald from './evo-herald.js';
+
+// Each native weapon can override its aim/cast and own a short-lived state.
+// Shared strikes retain the launch-time gear, including flag and spring copies.
+const weapons = { knight, alchemist, stormcaller, spearmaiden, witch, ranger, smith, herald };
+const api = { fire, missile, sourceFor, lineStrike, fromImpact, radial, nearLine, edge, targetFor };
+
 const lane = [1, 1.14, 1.45, 1.78, 2.1, 2.36, 2.63, 2.9];
 const boss = [1, 1, 1.09, 1.2, 1.26, 1.3, 1.35, 1.4];
 const lord = [2.13, 2.05, 2.6, 3.2, 3.4, 3.45, 3.4, 3.35];
@@ -52,7 +65,6 @@ function build(room, h, source, scale = 1) {
 		still: 0,
 		lines: [],
 		needles: [],
-		hammers: [],
 		flint: 0,
 	});
 	if (s.gear !== b) {
@@ -129,6 +141,7 @@ function strand(at, h, until = Infinity) {
 function fromImpact(c, e) {
 	const { room, h, b, s, area, kind, p, a, power, mul } = c;
 	const at = position(e);
+	weapons[h.hero]?.impact?.(c, e, api);
 	if (kind === 'main') {
 		if (b.cord && distance(at, h) >= 10) {
 			s.lines.push(strand(at, h, room.time + c.k.coil));
@@ -161,13 +174,6 @@ function fromImpact(c, e) {
 		later(c, 0.115, () =>
 			lineStrike(c, point(at, cross, -95 * area), point(at, cross, 95 * area), 9 * area, power * mul * 0.67)
 		);
-	}
-	if (b.special && c.id === 'aura') {
-		later(c, 0.38, () => {
-			ring(c, at, 68 * area, 1);
-			hitCircle(c, at, 68 * area, power * mul * 0.68, sourceFor(c));
-			count(h, 'special');
-		});
 	}
 	if (c.id === 'bolt') {
 		const r = 44 * area;
@@ -220,6 +226,7 @@ function missile(c, start, dir, mul, primary) {
 		shot.onEnd = lodge;
 		shot.onHit = lodge;
 	}
+	return shot;
 }
 
 function storm(c, src) {
@@ -247,8 +254,9 @@ function flask(c, spot, small) {
 	const { room, h, b, p, area, power, mul } = c;
 	const r = (small ? 37 : 51) * area,
 		dmg = power * mul * (small ? 0.5 : 1);
-	const id = room.nextId++;
-	room.fx.push(['lob', id, round(p.x), round(p.y), round(spot.x), round(spot.y), 0.24, round(room.time * 1000) / 1000, 1]);
+	const id = room.nextId++, dose = alchemist.pour(c, small);
+	const appearance = dose?.charge ? (dose.charge.gold ? 2 : 1) : 0;
+	room.fx.push(['lob', id, round(p.x), round(p.y), round(spot.x), round(spot.y), 0.24, round(room.time * 1000) / 1000, 4 + appearance]);
 	later(c, 0.24, () => {
 		const src = sourceFor(c, small ? null : e => fromImpact(c, e));
 		hitCircle(c, spot, r, dmg, src);
@@ -258,68 +266,20 @@ function flask(c, spot, small) {
 		const z = room.addPatch(h, spot.x, spot.y, r, 1.65, dmg * 0.29, 0.43, effectSource(c.src, 'potion'), 0, 'mixture', 15, {
 			wet: true,
 			slow: 0.18,
-			zk: 3,
+			zk: 5 + appearance,
 			firstTick: { src: wet, seen: new Set() },
 		});
 		z.t = z.tick;
+		alchemist.land(c, dose, z, dmg);
 		if (b.special) z.onEmpty = () => radial(c, spot, r, dmg, 'special', 3);
 	});
-}
-
-function spin(c, src) {
-	const { room, h, p, b, power, mul, range, s, a } = c;
-	const qty = b.teeth ? 2 : 1;
-	const center = c.kind === 'main' || c.kind === 'spring' ? h : p;
-	for (let j = 0; j < qty; j++) {
-		if (s.hammers.length >= 24) s.hammers.shift();
-		s.hammers.push({
-			center,
-			a: a + j * Math.PI,
-			born: room.time,
-			src: j ? sourceFor(c, e => fromImpact({ ...c, kind: 'side' }, e)) : src,
-			dmg: power * mul * (j ? 0.71 : b.teeth ? 0.71 : 1),
-			range,
-			seen: new Set(),
-			drop: !j && b.special,
-			area: c.area,
-		});
-	}
-	// Off-centre hammer strikes need a visible warning like the hero's own orbit.
-	if (center !== h) ring(c, p, range, 3);
-}
-
-function hitHammers(c) {
-	const { room, h, s } = c;
-	let n = 0;
-	for (const q of s.hammers) {
-		const progress = (room.time - q.born) / 0.58,
-			center = q.center;
-		if (progress >= 1) {
-			const target = q.drop && room.nearestFrom(center, [], q.range + 52);
-			if (target) radial(c, target, 56 * q.area, q.dmg * 0.82, 'special', 3);
-			continue;
-		}
-		s.hammers[n++] = q;
-		const dir = q.a + progress * TAU,
-			head = point(center, dir, q.range * 0.78),
-			r = 22 * q.area;
-		for (const e of room.grid.query(center.x, center.y, q.range + r + room.maxEnemyR, [])) {
-			if (e.dead || q.seen.has(e.id)) continue;
-			if (distance(head, e) > r + e.r && (Math.cos(angle(center, e) - dir) <= 0.79 || distance(center, e) > q.range + e.r))
-				continue;
-			q.seen.add(e.id);
-			room.hurtEnemy(e, q.dmg, h, q.src);
-			if (h.mods.armor > 0) h.guard = Math.min(3, h.guard + 1);
-		}
-	}
-	s.hammers.length = n;
 }
 
 // Reach of the weapons that count the body of a target. 0 for those aiming at its centre.
 function bodyReach({ id, b, area }, range) {
 	if (id === 'whip') return range + (b.special ? 155 + 17 * area : 7 * (area - 1));
-	if (id === 'aura') return range + (b.teeth ? 76 * area : 9 * (area - 1));
-	if (id === 'orbit') return Math.max(range, range * 0.78 + 22 * area);
+	if (id === 'aura') return range + 24 * (area - 1) + (b.teeth ? 76 * area : 0);
+	if (id === 'orbit') return range + HAMMER_REACH;
 	return 0;
 }
 
@@ -365,11 +325,17 @@ function targetFor(c, p, range) {
 	return c.room.nearestFrom(p, [], range);
 }
 
+function aim(c, p, kind, range) {
+	const target = weapons[c.h.hero]?.aim?.(c, p, kind, range, api);
+	return target === undefined ? targetFor(c, p, range) : target;
+}
+
 function fire(model, from, kind, mul = 1) {
-	const { room, h, id, k, b, area, power, s } = model;
+	const { room, h, id, k, b, s } = model;
 	const p = position(from),
 		range = k.range + (kind === 'flag' ? 23 * (b.silk || 0) : 0);
-	const target = targetFor(model, p, range);
+	if (s !== h.arsenalState || !usable(room, h)) return false;
+	const target = aim(model, p, kind, range);
 	if (!target) return false;
 	const a = angle(p, target);
 	const c = { ...model, p, a, kind, mul, range, target };
@@ -382,6 +348,7 @@ function fire(model, from, kind, mul = 1) {
 			later(c, 0.09, () => fire(c, at, 'flag', 0.45 + (b.flag - 1) * 0.18));
 		}
 	}
+	if (weapons[h.hero]?.fire?.(c, src, api)) return true;
 	switch (id) {
 		case 'spear':
 			if (b.teeth) {
@@ -398,33 +365,6 @@ function fire(model, from, kind, mul = 1) {
 				for (const j of [-1, 1]) missile(c, point(p, a + Math.PI / 2, j * 19), a + j * 0.25, mul * 0.67, j < 0);
 			} else missile(c, p, a, mul, true);
 			break;
-		case 'whip': {
-			const radius = range + 7 * (area - 1);
-			const dmg = mul * power * (b.teeth ? 0.88 : 1);
-			let hits = room.bladeArc(h, a, b.teeth ? 360 : 164, radius, dmg, src, 0, null, null, p);
-			if (!b.teeth) hits += room.bladeArc(h, a + Math.PI, stanceBack(h, 0), radius, dmg, src, 0, null, null, p);
-			if (kind === 'main' && hits >= BLADE_MEND.hits && room.time >= (h.mendT ?? 0)) {
-				h.mendT = room.time + BLADE_MEND.every;
-				h.hp = Math.min(h.maxHp, h.hp + BLADE_MEND.hp);
-			}
-			if (b.special) later(c, 0.16, () => lineStrike(c, p, point(p, a, range + 155), 17 * area, power * mul * 0.56));
-			break;
-		}
-		case 'orbit':
-			spin(c, src);
-			break;
-		case 'aura': {
-			const radius = range + 9 * (area - 1);
-			ring(c, p, radius, 1);
-			hitCircle(c, p, radius, power * mul, src);
-			if (b.teeth)
-				later(c, 0.23, () => {
-					const r = range + 76 * area;
-					ring(c, p, r, 1, true);
-					hitCircle(c, p, r, e => (distance(p, e) + e.r >= range + 8 ? power * mul * 0.82 : 0), sourceFor(c));
-				});
-			break;
-		}
 		case 'lightning':
 			storm(c, src);
 			break;
@@ -467,7 +407,7 @@ export function castArsenal(room, h, id, w, dt, scale, source) {
 	if (!cast && !source.echo && activeFlag(c)) cast = fire(c, c.s.flag, 'flag', 0.45 + (c.b.flag - 1) * 0.18);
 	// Preserve the fractional tick across consecutive shots. An empty field
 	// polls for targets, never banks attacks while waiting for one.
-	w.t = cast ? (h.mods.cdMul * castCdMul(room, h, id)) / c.k.rate - carry : 0.08;
+	w.t = cast ? (c.k.tempo * h.mods.cdMul * castCdMul(room, h, id)) / c.k.rate - carry : 0.08;
 	return true;
 }
 
@@ -513,7 +453,7 @@ function cut(c, line, flag) {
 
 function release(c) {
 	const { h, s, k, b } = c;
-	if (!s.stored || !targetFor(c, h, k.range)) return;
+	if (!s.stored || !aim(c, h, 'spring', k.range)) return;
 	const qty = s.stored,
 		at = position(h),
 		from = s.loadedAt;
@@ -577,13 +517,15 @@ export function tickArsenal(room, dt) {
 		if (!h.arsenal) continue;
 		if (!usable(room, h)) {
 			h.arsenalState = null;
+			if (h.hero === 'knight' && h.verb) h.verb.riposte = false;
 			h.arsenalBarbs?.clear();
 			continue;
 		}
 		const c = passive(room, h),
 			{ s, b } = c;
+		const old = s.old;
 		movement(c, dt);
-		if (s.hammers.length) hitHammers(c);
+		weapons[h.hero]?.step?.(c, dt, old, api);
 		if (s.needles.length) {
 			s.needles = s.needles.filter(q => {
 				if (q.until <= room.time) return false;
@@ -607,6 +549,10 @@ export function tickArsenal(room, dt) {
 		}
 		tickBarbs(room, h);
 	}
+}
+
+export function afterVerbDash(room, h) {
+	weapons[h.hero]?.dash?.(room, h);
 }
 
 export function arsenalDash(room, h) {
@@ -675,6 +621,11 @@ export function arsenalRow(h, room = null) {
 	else if (bits || plantAt) row.push(0);
 	if (bits || plantAt) row.push(bits);
 	if (plantAt) row.push(plantAt);
+	const weapon = live && weapons[h.hero]?.row?.(h, room);
+	if (weapon) {
+		while (row.length < 8) row.push(0);
+		row.push(weapon);
+	}
 	return row;
 }
 

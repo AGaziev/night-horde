@@ -542,7 +542,7 @@ net.on('start', (msg) => {
 	// #232: one line on the hero's verb at the start of a run (heroes only).
 	const hero = game.meta(state.me)?.hero;
 	const verb = msg.ruleset !== 'living' && !game.isDirector() ? HERO_VERBS[hero] : null;
-	if (verb) ui.toast(heroVerbLine(hero, game.smithy), 'info');
+	if (verb) ui.toast(heroVerbLine(hero, game.smithy, game.forgeLevels), 'info');
 });
 
 net.on('smithy', msg => {

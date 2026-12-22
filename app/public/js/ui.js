@@ -1,3 +1,4 @@
+import { styles } from '/shared/arsenal.js';
 import { dailyLabel } from '/shared/daily.js';
 import { LIVING_STATS } from '/shared/living-stats.js';
 import { BannerQueue, midnightBanner } from '/shared/banner-queue.js';
@@ -8,9 +9,9 @@ import { MAPS, MAP_IDS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
 import { ICON_ATLAS_FILE, ICON_ORDER, iconCell, iconCellStyle } from '/shared/icon-atlas.js';
 import { HORDE_RULESET, HORDE_MAX_HEROES, HORDE_BOSS_AT, HORDE_BOSS_TYPE, HORDE_SECONDS } from '/shared/horde-content.js';
 
-export function heroVerbLine(id, smithy = false) {
+export function heroVerbLine(id, smithy = false, levels = false) {
 	const verb = HERO_VERBS[id];
-	const line = smithy && id === 'smith' ? 'Раскали горн — молоты ударят сильнее'
+	const line = smithy && levels && styles[id] ? styles[id].line : smithy && id === 'smith' ? 'Раскали горн — молоты ударят сильнее'
 		: smithy && id === 'ranger' ? 'На полном гоне рывок оставляет капкан' : verb.line;
 	return `★ ${verb.name}: ${line}`;
 }
@@ -492,13 +493,14 @@ export class UI {
 				card.appendChild(el('span', 'hero-sr', h.name));
 			}
 			card.appendChild(name);
-			card.appendChild(el('div', 'hero-desc', h.desc));
+			const desc = card.appendChild(el('div', 'hero-desc', h.desc));
 			const w = WEAPONS[h.weapon];
 			// #121: the weapon's atlas icon before its name.
 			const wLine = el('div', 'hero-weapon');
+			let weaponLabel;
 			if (w) {
 				wLine.appendChild(atlasIcon(el('span', 'px-inline', w.icon), 'weapon', h.weapon));
-				wLine.appendChild(el('span', '', ` ${w.name}`));
+				weaponLabel = wLine.appendChild(el('span', '', ` ${w.name}`));
 			}
 			card.appendChild(wLine);
 			const stats = card.appendChild(el('div', 'hero-stats', `❤ ${h.hp} · ➜ ${h.speed}`));
@@ -539,7 +541,7 @@ export class UI {
 			const slot = el('div', 'hero-slot');
 			slot.append(card, story);
 			grid.appendChild(slot);
-			this.heroCards.set(id, { card, cv, img, lock, cond, taken, holder, loan, stats, ability, kin });
+			this.heroCards.set(id, { card, cv, img, lock, cond, taken, holder, loan, stats, ability, kin, desc, weaponLabel });
 		}
 		this.selectHero(selected, '#90a4ae');
 	}
@@ -597,9 +599,15 @@ export class UI {
 		this.unlocked = unlocked;
 		this.achStats = stats;
 		const smithy = !!this.lastLobby?.[0].smithy;
-		for (const [id, { card, lock, cond, ability, kin }] of this.heroCards) {
+		const levels = smithy && this.lastLobby?.[0].forgeLevels;
+		for (const [id, { card, lock, cond, ability, kin, desc, weaponLabel }] of this.heroCards) {
+			const style = levels && styles[id];
+			if (styles[id]) {
+				if (desc) desc.textContent = style?.desc ?? HEROES[id].desc;
+				if (weaponLabel) weaponLabel.textContent = ' ' + (style?.name ?? WEAPONS[HEROES[id].weapon].name);
+			}
 			if (kin) kin.hidden = smithy;
-			if (ability) ability.textContent = heroVerbLine(id, smithy);
+			if (ability) ability.textContent = heroVerbLine(id, smithy, levels);
 			const open = unlocked.has(id);
 			card.classList.toggle('locked', !open);
 			card.setAttribute('aria-disabled', String(!open));

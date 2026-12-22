@@ -75,7 +75,7 @@ test('#676: brackets and the volley agree on both sides of the range for all eig
 			const e = foe(0);
 			// Three weapons reach the body, the others need its centre.
 			const body = { knight: e.r, smith: e.r, herald: e.r * 0.5 }[hero] ?? 0;
-			e.x = range + body + (inside ? -0.5 : 0.5);
+			e.x = range + (hero === 'smith' ? 105 : 0) + body + (inside ? -0.5 : 0.5);
 			room.rebuildGrid();
 			assert.deepEqual(arsenalRow(h, room), inside ? [1, 0, 0, 0, 0, 0, 1] : [1, 0, 0, 0, 0], hero);
 			e.dead = true;

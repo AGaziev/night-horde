@@ -64,12 +64,12 @@ function advance(h, stage, until) {
 // always reflects the player's last pick, even after gaining many levels at once.
 const pending = h => h.level - 1 - h.smithy.stage;
 
-function offerLevel(room, h) {
+function offerLevel(room, h, displayed = null) {
 	h.smithyChoice = null;
 	if (pending(h) <= 0) return;
 	const vital = drawVital(room, h);
 	if (vital) noteVital(h, vital);
-	h.smithyChoice = { id: randomUUID(), options: options(h.hero, h.smithy.items, h.forgeSeed, h.forgeRejects, vital) };
+	h.smithyChoice = { id: randomUUID(), options: options(h.hero, h.smithy.items, h.forgeSeed, h.forgeRejects, vital, displayed) };
 }
 
 export function initSmithy(room, h) {
@@ -136,11 +136,11 @@ export function smithyAction(room, pid, msg) {
 			h.rerolls--;
 			h.forgeRejects++;
 			h.smithyRewards.push([Math.round(room.time * 10) / 10, 'reroll']);
-			offerLevel(room, h);
+			offerLevel(room, h, choice.options);
 			return sendSmithy(room, h);
 		}
 		const id = choice.options[msg.i];
-		if (!allowed(h.arsenal, id)) return;
+		if (!allowed(h.arsenal, id, h.hero)) return;
 		passVital(h, id);
 		h.smithy.items.push(id);
 		h.smithy.stage = h.smithy.items.length;

@@ -3,7 +3,8 @@
 // Format reference: DESIGN.md, «Снимок s».
 
 export const LIVING_PROTOCOL = '5'; // Field objectives, their markers and rewards.
-export const PROTO = 51; // #677: a v95 page cannot render the new survival cards.
+export const PROTO = 52; // #685: hero evolution cards, attacks and the optional p[16][8] weapon state.
+// 51 — #677: a v95 page cannot render the new survival cards.
 // 50 — #672: persistent hands, rerolls and per-player weapon state in p[16].
 // 47 — #42: gd carries the complete guard telegraph in keys and deltas.
 // 45 — #427: facets, circle acknowledgements and shot author. 44 — #156: a cooled gem rides `g` as tier + 4 (43 — #151 wave 2: dropped items in `it`, item fx).
@@ -37,6 +38,7 @@ export const FX_NAMES = [
 	'up', 'lvl', 'chest', 'slowz', 'duo', 'evo', 'cone', 'item', 'open', 'blink', 'react', 'banner',
 	'eorb', 'evt', 'evte', 'altar', 'apulse', 'ovr', 'finw', 'fin', 'absorb', 'lorddie', 'ray',
 	'buildring', 'buildbeam', // v27 (v25–v26 perks and forge)
+	'forgefx', // v52, short weapon contacts
 ];
 
 // 64 symbols; '.', '*', '!', '~', '^' stay free as markers.
@@ -50,6 +52,9 @@ export const M_SAME = 46, M_RUN = 42, M_GONE = 33, M_FAR = 126; // . * ! ~
 // Value token markers: milli-units absolute / relative to tm, side value (JSON).
 export const T_MILLI = 33, T_REL = 94, T_SIDE = 126; // ! ^ ~
 
+// Only p[16] may carry nested numeric weapon paths. A key is self-contained.
+// In a delta, '.' and '*' reuse unchanged entries at the same indices.
+export const GEAR_FIELD = 16, G_ARRAY = 91, G_NULL = 93; // [ ]
 export const tmMilliOf = (tm) => Math.round((+tm || 0) * 1000);
 
 export class TokenReader {
@@ -76,6 +81,27 @@ export class TokenReader {
 	int() {
 		const z = this.uint();
 		return z % 2 ? -(z + 1) / 2 : z / 2;
+	}
+
+	gear(prev, depth = 0) {
+		const c = this.s.charCodeAt(this.i);
+		if (c === G_NULL) { this.i++; return null; }
+		if (c !== G_ARRAY) return this.val();
+		this.i++;
+		const size = this.uint(), out = [];
+		if (size > 4096 || depth >= 8) throw new Error('bad weapon state');
+		while (out.length < size) {
+			const code = this.s.charCodeAt(this.i);
+			if (code !== M_SAME && code !== M_RUN) {
+				out.push(this.gear(prev?.[out.length], depth + 1));
+				continue;
+			}
+			this.i++;
+			const end = out.length + (code === M_SAME ? 1 : this.uint());
+			if (!Array.isArray(prev) || end <= out.length || end > prev.length || end > size) throw new Error('bad weapon delta');
+			while (out.length < end) out.push(prev[out.length]);
+		}
+		return out;
 	}
 
 	val() {
@@ -122,7 +148,9 @@ export function applyChannel(prev, w, rec, cfg, tmMilli) {
 		if (nextIdx !== k) return;
 		const mask = r.uint();
 		const base = out.length - w;
-		for (let f = 0; f < w; f++) if (mask & (1 << f)) out[base + f] = r.val();
+		for (let f = 0; f < w; f++) if (mask & (1 << f)) {
+			out[base + f] = cfg.n && f === GEAR_FIELD ? r.gear(out[base + f]) : r.val();
+		}
 		nextIdx = r.done ? -1 : r.uint();
 	};
 	while (!mr.done) {
@@ -144,7 +172,7 @@ export function applyChannel(prev, w, rec, cfg, tmMilli) {
 	// Added rows: the rest of the token stream after patches, in the `a` string.
 	const ar = new TokenReader(rec.a, r.side, tmMilli);
 	ar.si = r.si;
-	while (!ar.done) for (let f = 0; f < w; f++) out.push(ar.val());
+	while (!ar.done) for (let f = 0; f < w; f++) out.push(cfg.n && f === GEAR_FIELD ? ar.gear() : ar.val());
 	return out;
 }
 

@@ -7,7 +7,7 @@ import { modeOf, PLAYER_COLORS, EVENTS, EVENT_INDEX, RELICS, HEROES, WEAPONS } f
 import { SMITHY_NAMES, SMITHY_GEAR } from '/shared/smithy.js';
 import { ITEM_DEFS, ITEM_STEPS, itemNeed } from '/shared/forge-items.js';
 import { smithyEffect } from '/shared/smithy-weapons.js';
-import { common, gearOf, cardInfo } from '/shared/arsenal.js';
+import { common, gearOf, cardInfo, weaponName } from '/shared/arsenal.js';
 import { iconCell, iconCellStyle } from '/shared/icon-atlas.js';
 import { sanitizeWear, shopItem } from '/shared/shop.js';
 import { PALETTES, SHEETS } from '/shared/ogranka.js';
@@ -267,7 +267,7 @@ function arsenalItems(p) {
 	return Object.entries(ranks).map(([id, n]) => {
 		if (!HEROES[p.hero] || !Object.hasOwn(common, id)) return { name: id };
 		const { title, body, icon } = cardInfo(p.hero, { ...ranks, [id]: n - 1 }, id);
-		return { name: n > 1 ? title + ' ×' + n : title, desc: body, icon };
+		return { name: n > 1 ? title + ' ×' + n : title, desc: body, icon, evo: common[id][8] };
 	});
 }
 
@@ -276,7 +276,7 @@ function smithyLines(p) {
 	const weapon = WEAPONS[HEROES[p.hero]?.weapon]?.name ?? 'Кузня';
 	if (b.levels) {
 		const names = arsenalItems(p).map(item => item.name);
-		return [weapon + ' · Выборов ' + b.items.length, names.join(' · ') || 'Без предметов'];
+		return [weaponName(p.hero) + ' · Выборов ' + b.items.length, names.join(' · ') || 'Без предметов'];
 	}
 	if (b.items) {
 		const names = b.items.map(id => ITEM_DEFS[id]?.name).filter(Boolean);
@@ -302,7 +302,12 @@ function smithyBlock(p) {
 		for (const item of entries) {
 			if (!item) continue;
 			const label = el('span', 'px-inline');
-			if (item.icon) {
+			if (item.evo != null) {
+				const pic = el('span', 'smithy-icon arsenal-evolution-icon');
+				pic.setAttribute('aria-hidden', 'true');
+				pic.style.backgroundPositionX = -16 * item.evo + 'px';
+				label.append(pic);
+			} else if (item.icon) {
 				const pic = el('span', 'px-atlas');
 				pic.setAttribute('aria-hidden', 'true');
 				Object.assign(pic.style, iconCellStyle(iconCell(WEAPONS[item.icon] ? 'weapon' : 'passive', item.icon)));

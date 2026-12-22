@@ -1,7 +1,7 @@
 // Server side of the snapshot wire format (see public/js/snapshot-codec.js and DESIGN.md «Снимок s»).
 // One encoder per room: every client gets the same delta, keys go out every KEY_EVERY snapshots and on request.
 import {
-	PROTO, CHANNELS, CHANNEL_KEYS, FX_NAMES, ALPHA, MOVE_MIN, MOVE_MAX, T_MILLI, T_REL, T_SIDE, tmMilliOf,
+	PROTO, CHANNELS, CHANNEL_KEYS, FX_NAMES, ALPHA, GEAR_FIELD, G_ARRAY, G_NULL, MOVE_MIN, MOVE_MAX, T_MILLI, T_REL, T_SIDE, tmMilliOf,
 } from '../public/js/snapshot-codec.js';
 
 export { PROTO };
@@ -38,6 +38,28 @@ class TokenWriter {
 
 	int(v) {
 		this.uint(v >= 0 ? v * 2 : -v * 2 - 1);
+	}
+
+	// Keep the clock and repeated geometry in one field without resending
+	// a whole JSON path when just the hand or a single droplet moved.
+	gear(v, prev, depth = 0) {
+		if (v === null) { this.s += String.fromCharCode(G_NULL); return; }
+		if (!Array.isArray(v) || depth >= 8 || v.length > 4096) return this.val(v);
+		this.s += String.fromCharCode(G_ARRAY);
+		this.uint(v.length);
+		const old = Array.isArray(prev) ? prev : null;
+		for (let i = 0; i < v.length;) {
+			const start = i;
+			while (old && i < old.length && i < v.length && same(v[i], old[i])) i++;
+			if (i === start) {
+				this.gear(v[i], old?.[i], depth + 1);
+				i++;
+			} else if (i - start < 3) this.s += '.'.repeat(i - start);
+			else {
+				this.s += '*';
+				this.uint(i - start);
+			}
+		}
 	}
 
 	val(v) {
@@ -100,12 +122,12 @@ function flatten(value, nested, stride) {
 }
 
 // Delta of one channel against `prev` (flat, width w). Returns {rec, next}; rec is null when nothing changed.
-export function encodeChannel(prev, cur, w, { x, y }, tmMilli) {
+export function encodeChannel(prev, cur, w, { x, y, n }, tmMilli) {
 	// #546: keep differently shaped channel configs out of the function V8 optimizes for the row loops.
-	return encodeRows(prev, cur, w, x, y, tmMilli);
+	return encodeRows(prev, cur, w, x, y, tmMilli, !!n);
 }
 
-function encodeRows(prev, cur, w, x, y, tmMilli) {
+function encodeRows(prev, cur, w, x, y, tmMilli, players) {
 	const curAt = new Map();
 	for (let o = 0; o < cur.length; o += w) curAt.set(cur[o], o);
 	const kept = new Set();
@@ -150,7 +172,10 @@ function encodeRows(prev, cur, w, x, y, tmMilli) {
 		if (mask) {
 			cw.uint(i);
 			cw.uint(mask);
-			for (let f = 1; f < w; f++) if (mask & (1 << f)) cw.val(cur[co + f]);
+			for (let f = 1; f < w; f++) if (mask & (1 << f)) {
+				if (players && f === GEAR_FIELD) cw.gear(cur[co + f], prev[po + f]);
+				else cw.val(cur[co + f]);
+			}
 		}
 	}
 	// Trailing unchanged rows are implied.
@@ -160,7 +185,8 @@ function encodeRows(prev, cur, w, x, y, tmMilli) {
 		kept.add(cur[o]);
 		for (let f = 0; f < w; f++) {
 			next.push(cur[o + f]);
-			aw.val(cur[o + f]);
+			if (players && f === GEAR_FIELD) aw.gear(cur[o + f]);
+			else aw.val(cur[o + f]);
 		}
 	}
 	// A pending run is never flushed, so an empty `m` means no kept row changed.
@@ -187,7 +213,7 @@ export class SnapshotEncoder {
 		const sq = ++this.sq;
 		const tmMilli = tmMilliOf(msg.tm);
 		const base = { t: 's', sq };
-		for (const k in msg) if (k !== 't' && k !== 'fx' && !(k in CHANNELS)) base[k] = msg[k];
+		for (const k in msg) if (k !== 't' && k !== 'fx' && k !== 'zLooks' && !(k in CHANNELS)) base[k] = msg[k];
 		Object.assign(base, packFx(msg.fx ?? [], tmMilli));
 		const delta = { ...base };
 		const next = {};
@@ -215,6 +241,8 @@ export class SnapshotEncoder {
 		const makeKey = () => {
 			if (key) return key;
 			key = { ...base, K: 1 };
+			// A reconnect may have missed the original flask landing ('zk').
+			if (msg.zLooks) key.zLooks = msg.zLooks;
 			for (const k of CHANNEL_KEYS) {
 				const st = next[k];
 				const n = CHANNELS[k].n;

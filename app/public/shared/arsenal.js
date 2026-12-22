@@ -2,6 +2,7 @@
 // never enter this calculation. A hand stays valid while further levels accumulate.
 import { BASE_MAGNET, DASH, HEROES, WEAPONS } from './content.js';
 import { lineOpen, pretty, vitalCards, vitalInfo } from './forge-vitals.js';
+import { EVOLUTION, evolutionCards, evolutionFor } from './evolutions.js';
 // 1 шаг, 2 шага, 5 шагов.
 const steps = n =>
 	n + (n % 10 === 1 && n % 100 !== 11 ? ' шаг' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? ' шага' : ' шагов');
@@ -57,20 +58,20 @@ const signatures = {
 		],
 	],
 	knight: [
-		['Волчок', 'Взмах задевает и врагов за спиной. Передний удар слабее на 12%.', 'Проходи между двумя группами.'],
-		['Зубило', 'Из взмаха выходит узкая волна клинка. Она проходит ещё 155 шагов.', 'Подводи вторую линию к первой.'],
+		['Волчок', 'После взмаха рубишь за спиной. Передний удар слабее на 12%.', 'Проходи между двумя группами.'],
+		['Зубило', 'Взмах пускает узкую волну ещё на 155 шагов.', 'Подводи вторую линию к первой.'],
 	],
 	smith: [
-		['Коромысло', 'Второй молот идёт напротив первого. Каждый на 29% слабее.', 'Заводи врагов сразу с двух сторон.'],
-		['Клепало', 'После оборота молот падает на ближайшего врага и бьёт по площади.', 'Заканчивай круг у новой группы.'],
+		['Коромысло', 'Второй молот летит в обратную сторону. Каждый на 29% слабее.', 'Заводи врагов сразу с двух сторон.'],
+		['Клепало', 'Падая за целью, молот бьёт по площади.', 'Держи плотную группу за первой целью.'],
 	],
 	herald: [
 		[
 			'Дальний звон',
-			'За краем Ореола вспыхивает внешнее кольцо. Внутри оно не бьёт.',
+			'Волны идут дальше, но бьют на 8% слабее.',
 			'Держи преследователей на расстоянии.',
 		],
-		['Камертон', 'Первый задетый враг сам испускает малое кольцо через 0,38 с.', 'Пометь переднего в плотной группе.'],
+		['Камертон', 'Через 0,38 с от первого попадания основной волны расходится малая.', 'Пометь переднего в плотной группе.'],
 	],
 	witch: [
 		['Близнецы', 'Вторая искра огибает цель с другой стороны. Обе на 33% слабее.', 'Накладывай метки сразу двумя искрами.'],
@@ -85,6 +86,32 @@ const signatures = {
 		['Раскат', 'В конце цепи через 0,4 с бьёт гром по площади.', 'Веди погоню к концу цепи.'],
 	],
 };
+// Descriptions used only by the level-choice rules. Older game types keep
+// their original weapons, stories and passives from content.js.
+export const styles = {
+	knight: {
+		line: 'Замри на полсекунды и шагни для удара щитом',
+		attack: 'Меч рубит в сторону врагов. Задень троих одним взмахом, чтобы вернуть 1 здоровья. Срабатывает раз в 2 с.',
+		perk: 'Постой полсекунды. Первый шаг толкнёт врагов щитом. В стойке союзники рядом получают на 10% меньше урона. После 12 попаданий следующий взмах сильнее и достаёт дальше.',
+	},
+	smith: {
+		name: 'Молот на цепи',
+		desc: 'Танк с цепным молотом',
+		line: 'Раскали горн, чтобы усилить броски',
+		attack: 'Молот летит за врага. На обратном пути бьют и молот, и вся цепь до руки.',
+		perk: 'Удары по врагам вблизи и полученный урон раскаляют горн. Полный жар оглушает врагов ударом наковальни и усиливает броски на 1,5 с.',
+		story: 'Цепь натягивается со звоном. Первый ряд встречает молот, второй попадает под звенья на обратном пути. Кузнец только крепче берётся за рукоять.',
+	},
+	herald: {
+		name: 'Колокол',
+		desc: 'Поддержка звуковыми волнами',
+		line: 'Оставь колокол на три удара',
+		attack: 'Колокол остаётся на месте на три удара. Врагов задевает край каждой волны.',
+		story: 'Теперь колокол он носит с собой. Первый удар слышно за стенами, после второго отступают твари. На третьем друзья уже знают, куда бежать.',
+	},
+};
+export const weaponName = hero => styles[hero]?.name ?? WEAPONS[HEROES[hero]?.weapon]?.name ?? 'Кузня';
+export const HAMMER_REACH = 105;
 const GUARD = 8;
 const common = {
 	// max, category, name, action for the NEXT copy, advice or cost, shape of icon
@@ -360,10 +387,11 @@ const common = {
 		'Выбирай против живучих целей.',
 		'pin',
 	],
+	...evolutionCards,
 	...vitalCards, // #677 category 5: never drawn by the weapon pool, see `vital` in options()
 };
 const origins = ['cord', 'spring', 'flag'];
-const caption = ['Приём', 'Оружие', 'Находка', 'Связка', 'Доработка', 'Стойкость'];
+const caption = ['Приём', 'Оружие', 'Находка', 'Связка', 'Доработка', 'Стойкость', 'Эволюция', 'Развитие'];
 const getName = (id, hero) => (id === 'teeth' || id === 'special' ? signatures[hero][id === 'teeth' ? 0 : 1][0] : common[id][2]);
 const gearOf = ids => {
 	const b = {};
@@ -383,10 +411,11 @@ function specs(hero, b) {
 	const area = 1 + 0.12 * (b.width || 0),
 		far = 1 + 0.08 * (b.grip || 0);
 	return {
-		weapon: WEAPONS[HEROES[hero].weapon].name,
+		weapon: weaponName(hero),
 		power,
 		harm,
 		rate,
+		tempo: hero === 'knight' ? .79 : 1,
 		area,
 		range: range * far,
 		reach: BASE_MAGNET + (b.reach || 0) * 22,
@@ -398,8 +427,9 @@ function specs(hero, b) {
 		coil: 3 + 0.5 * (b.cordWeight || 0),
 	};
 }
-function allowed(b, id) {
+function allowed(b, id, hero = null) {
 	const def = common[id];
+	if (!Array.isArray(def) || (hero && def[1] >= EVOLUTION && hero !== def[7])) return false;
 	if ((b[id] || 0) >= def[0] || def[6]?.some(k => !b[k])) return false;
 	if (origins.includes(id) && !b[id] && origins.filter(k => b[k]).length >= 2) return false;
 	if (['pin', 'blast', 'ice'].includes(id) && !b[id] && ['pin', 'blast', 'ice'].filter(k => b[k]).length >= 2) return false;
@@ -408,12 +438,14 @@ function allowed(b, id) {
 }
 // The server may add a survival choice. Draw all three cards first so the two retained keys
 // and the random stream stay intact, including on rerolls.
-function options(hero, ids, seed, rejects = 0, vital = null) {
+function options(hero, ids, seed, rejects = 0, vital = null, displayed = null) {
 	const b = gearOf(ids),
 		n = ids.length;
 	if (!n && !rejects) return origins.slice();
-	const pool = Object.keys(common).filter(id => common[id][1] !== 5 && allowed(b, id));
-	const previous = rejects ? options(hero, ids, seed, rejects - 1) : [];
+	const pool = Object.keys(common).filter(id => common[id][1] < 5 && allowed(b, id));
+	// Low health can replace an evolution with a bandage. A reroll must avoid
+	// the actual cards shown, which cannot be inferred from the seed alone.
+	const previous = displayed ?? (rejects ? options(hero, ids, seed, rejects - 1) : []);
 	const out = [],
 		rnd = generator((seed + Math.imul(n + 1, 0x9e3779b1) + rejects * 971953) >>> 0);
 	const choose = fits => {
@@ -450,6 +482,10 @@ function options(hero, ids, seed, rejects = 0, vital = null) {
 	choose(base);
 	// Keep the first weapon choice and one «Доработка» even for heroes who always skip survival.
 	if (vital) out[base(out[1]) ? 2 : 1] = vital;
+	else {
+		const evo = evolutionFor(hero, ids, b, seed, rejects);
+		if (evo && allowed(b, evo, hero)) out[1] = evo;
+	}
 	// After the introductory hands, no fixed key always means "more damage".
 	for (let i = 2; i > 0; i--) {
 		const j = Math.floor(rnd() * (i + 1));
@@ -464,7 +500,18 @@ function cardInfo(hero, b, id, live = null) {
 	const text = s => (typeof s === 'function' ? s(n) : s);
 	const stats = specs(hero, b),
 		next = specs(hero, { ...b, [id]: n });
-	const delta = (field, label) => label + ' ' + pretty(stats[field]) + ' → ' + pretty(next[field]);
+	const delta = (field, label) => {
+		const value = s => {
+			if (field === 'rate') return s.rate / s.tempo;
+			if (field === 'range') {
+				if (hero === 'smith') return s.range + HAMMER_REACH;
+				if (hero === 'herald') return s.range + 24 * (s.area - 1) + (b.teeth ? 76 * s.area : 0);
+				if (hero === 'knight') return s.range + (b.special ? 155 + 17 * s.area : 7 * (s.area - 1));
+			}
+			return s[field];
+		};
+		return label + ' ' + pretty(value(stats)) + ' → ' + pretty(value(next));
+	};
 	const bonus = {
 		edge: delta('harm', 'Удар'),
 		ratchet: delta('rate', 'Атак/с'),
@@ -479,6 +526,8 @@ function cardInfo(hero, b, id, live = null) {
 		title = name,
 		body = text(effect);
 	if (id === 'teeth' || id === 'special') [title, body, note] = signatures[hero][id === 'teeth' ? 0 : 1];
+	if (id === 'fuel' && b.quicksilver) note = 'Капля ртути тоже поджигает след.';
+	if (id === 'quicksilver' && b.fuel) note = 'Подожги каплей след или поймай её ради волны.';
 	if (id === 'blast' && hero === 'alchemist') note = 'Первый ожог лужи тоже взрывает метку.';
 	else if (id === 'blast' && b.cord) note = 'Срез шнуром тоже взрывает метку.';
 	else if (id === 'blast' && b.spring) note = 'Серия на остановке может сразу взорвать метку.';
@@ -507,6 +556,9 @@ function cardInfo(hero, b, id, live = null) {
 }
 function tactical(hero, b) {
 	const out = [];
+	for (const id of Object.keys(b)) {
+		if (b[id] && evolutionCards[id]) out.push(getName(id, hero) + '. ' + evolutionCards[id][3]);
+	}
 	if (b.two)
 		out.push('Заведи врагов под струну. За ' + GUARD + ' попаданий получишь щит на один удар, даже из красного круга.');
 	if (b.cord && b.blast) out.push('Удар ставит метку. Уйди вбок, чтобы Шнур взорвал её на враге.');

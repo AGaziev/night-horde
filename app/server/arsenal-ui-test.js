@@ -4,13 +4,14 @@ import { test } from 'node:test';
 import { Room } from './game.js';
 import { Input } from '../public/js/input.js';
 import { HEROES, xpForNext } from '../public/shared/content.js';
-import { GUARD, gearOf, getName, specs } from '../public/shared/arsenal.js';
+import { GUARD, gearOf, getName, specs, cardInfo } from '../public/shared/arsenal.js';
 
 const hooks = registerHooks({
 	resolve(id, context, next) {
 		return next(id.startsWith('/shared/') ? new URL('../public' + id, import.meta.url).href : id, context);
 	},
 });
+const { SnapshotDecoder } = await import('../public/js/snapshot-codec.js');
 const { Game, P } = await import('../public/js/game.js');
 const { SmithyUI } = await import('../public/js/smithy.js');
 const { UI } = await import('../public/js/ui.js');
@@ -301,4 +302,74 @@ test('#672: real co-op messages and keyboard drain 58 queued upgrades, preservin
 	assert.equal(other.smithyChoice.id, untouched);
 	assert.equal(other.smithy.stage, 0);
 	assert.equal(room.frozen, false);
+});
+
+test('#685 Weapon names, passives, attack cadence and targeting reach match this ruleset alone', () => {
+	const facts = id => heroFacts(id, true, false, true, true).join(' ');
+	assert.match(facts('smith'), /Молот на цепи.*вся цепь до руки/);
+	assert.match(facts('knight'), /Первый шаг толкнёт/);
+	assert.match(facts('herald'), /край каждой волны/);
+	assert.doesNotMatch(facts('smith') + facts('herald'), /Хоровод|Ореол|кружат/);
+	assert.match(heroFacts('smith', true, false, true, false).join(' '), /Хоровод/);
+	assert.match(cardInfo('knight', {}, 'ratchet').note, /1,76 → 1,92/);
+	assert.match(cardInfo('smith', {}, 'grip').note, /251 → 262,68/);
+	assert.match(cardInfo('herald', { teeth: 1 }, 'grip').note, /228 → 240,16/);
+});
+
+test('#685 A fresh client recovers existing flask colours on a key without replaying splash effects', t => {
+	const { game } = scene(t, { ...start, players: [{ pid: 1, hero: 'alchemist' }] });
+	const decoder = new SnapshotDecoder();
+	let msg;
+	const room = new Room('DROP', (_pid, data, raw) => {
+		if (data.t === 's') msg = JSON.parse(raw);
+	}, { smithy: true, forgeItems: true, forgeLevels: true });
+	room.addPlayer(1, 'Алхимик', 'alchemist');
+	assert(room.start());
+	const h = room.heroes.get(1);
+	const ids = [5, 6, 7].map(zk => room.addPatch(h, h.x, h.y, 52, 1.65, 20, .43, room.srcOf('flask'), 0, 'mixture', 15, { zk }).id);
+	room.snapshot();
+	room.time = 1;
+	room.snapshot();
+	assert(!msg.zLooks);
+	room.needKey.add(1);
+	room.time = 1.1;
+	room.snapshot();
+	assert(msg.K);
+	const decoded = decoder.decode(msg);
+	assert(!decoded.fx.some(f => f[0] === 'zk'));
+	assert.equal(game.zk.size, 0);
+	game.onSnapshot(decoded);
+	assert.deepEqual(ids.map(id => game.zk.get(id)), [5, 6, 7]);
+});
+
+test('#685 The small ready indicators follow only equipped moves and the local snapshot', t => {
+	const { game, get, hud } = scene(t);
+	const row = [];
+	game.myRow = () => row;
+	const scenes = [
+		['ranger', ['focus'], [1, 21, 0], 'в цель'],
+		['witch', ['sabbath', 'cackle'], [0, 0, 100, 1, 1, [1, 0], [1, 0]], 'копий 2/3'],
+		['alchemist', ['fuel', 'quicksilver', 'gild', 'firewall'], [0, 2, [], [], [[100, 0, 165, 12, 14]]], 'золото'],
+		['knight', ['outpost'], [1], 'шагни'],
+		['smith', ['whirl'], [[0, 0, 0, 0, 0, 24, 100, -1]], 'дуга'],
+		['stormcaller', ['orb'], [0, 100, 30, 42], 'на поле'],
+		['spearmaiden', ['ranks'], [0, 100, 45], 'разбег'],
+		['spearmaiden', ['ranks', 'hook'], [1, 100, 100], 'клин'],
+		['herald', ['chime'], [[1, 2, 0, 2], []], '2/3'],
+	];
+	for (const [hero, items, state, expected] of scenes) {
+		game.begin({ ...start, players: [{ pid: 1, hero }] });
+		hud.start();
+		row[P.arsenal] = [0, 0, 0, 0, 0, 0, 0, 0, state];
+		hud.receive({ ...idle, items, stage: items.length, level: items.length + 1 });
+		hud.sync();
+		assert.equal(hud.badges.length, hero === 'alchemist' ? 2 : 1);
+		assert(hud.badges.some(b => b.value.textContent === expected), hero);
+		if (hero === 'alchemist') assert(get('smithy-head').textContent.includes('стена'));
+		row[P.arsenal] = [0, 0, 0, 0, 0];
+		hud.sync();
+		assert(hud.badges.every(b => b.value.textContent === ''));
+	}
+	hud.start();
+	assert.deepEqual(hud.badges, []);
 });

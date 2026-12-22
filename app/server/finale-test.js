@@ -79,7 +79,7 @@ function force(r, lord, beats) {
 }
 
 assert.equal(GAME_VERSION, 'v96');
-assert.equal(PROTO, 51); // #677 survival cards
+assert.equal(PROTO, 52); // #685 hero evolutions
 
 // --- 1. schedule ---
 {

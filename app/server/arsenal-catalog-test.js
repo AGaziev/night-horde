@@ -52,7 +52,7 @@ test('#672 drafts stay live after 58 choices and even when only repeatable upgra
 		assert(!(b.ice && b.pin && b.blast));
 	}
 	// #677: the weapon pool still reaches every weapon card and never draws a survival card by itself.
-	assert.deepEqual([...seen].sort(), Object.keys(common).filter(id => common[id][1] !== 5).sort());
+	assert.deepEqual([...seen].sort(), Object.keys(common).filter(id => common[id][1] !== 5 && (!common[id][7] || common[id][7] === hero)).sort());
 });
 
 test('#672 tradeoffs and closed branches are shown, individual changes have no global growth', () => {

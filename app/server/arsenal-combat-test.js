@@ -95,7 +95,7 @@ test('#672 both personal alterations change the attack of each of the eight hero
 test('#672 close-range weapons aim at the part of a large target inside their reach', () => {
 	for (const hero of ['knight', 'herald', 'smith']) {
 		const { foe, cast, advance, h } = arena(hero);
-		const r = specs(hero, h.arsenal).range,
+		const r = specs(hero, h.arsenal).range + (hero === 'smith' ? 105 : 0),
 			target = foe(r + 42);
 		target.r = 40;
 		cast();
@@ -105,7 +105,9 @@ test('#672 close-range weapons aim at the part of a large target inside their re
 		target.x = r + 18;
 		advance(1);
 		cast();
-		advance(3);
+		assert.equal(h.arsenalStats.main, 1, hero);
+		// Real travel time of the thrown hammer and the moving bell front.
+		advance(18);
 		assert.ok(target.hp < target.maxHp, hero);
 	}
 	const { h, foe, cast, advance } = arena('knight', ['special']);
@@ -319,13 +321,17 @@ test('#672 intermediate bosses in small groups only, independent of surviving pl
 
 test('#672 only packs take the increased bolt and only the solo Lord takes the stronger bell', () => {
 	const shot = (hero, party, boss, finLord) => {
-		const { h, foe, cast } = arena(hero, [], party);
+		const { h, foe, cast, advance } = arena(hero, [], party);
 		h.mods.critChance = 0;
 		const e = foe(55);
 		e.boss = boss;
 		e.finLord = finLord;
 		if (finLord) e.by = new Map();
 		cast();
+		if (hero === 'herald') {
+			assert.equal(e.hp, e.maxHp, 'the bell now travels to the target');
+			advance(10);
+		}
 		assert.ok(e.hp < e.maxHp, hero);
 		return e.maxHp - e.hp;
 	};
