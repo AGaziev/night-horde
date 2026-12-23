@@ -34,6 +34,8 @@ export const CHANNELS = {
 export const CHANNEL_KEYS = Object.keys(CHANNELS);
 
 // Frequent fx names get 1-char ids; unknown names travel in the message (`fn`).
+// #710: closed. A new event goes by name (`fn`) and must not be added here, not even at the end: the numbers of all
+// events outside the table start after its last one, and a page of another version may still play a classic solo run.
 export const FX_NAMES = [
 	'hit', 'shot', 'pend', 'zap', 'ptgt', 'eshot', 'epend', 'shard', 'boom', 'zk', 'lob', 'die', 'tslash', 'hurt', 'snap',
 	'orb', 'tfan', 'crescent', 'bell', 'frost', 'ward', 'warn', 'bline', 'brk', 'inv', 'elite', 'boss', 'slash', 'down',
@@ -41,7 +43,6 @@ export const FX_NAMES = [
 	'eorb', 'evt', 'evte', 'altar', 'apulse', 'ovr', 'finw', 'fin', 'absorb', 'lorddie', 'ray',
 	'buildring', 'buildbeam', // v27 (v25–v26 perks and forge)
 	'forgefx', // v52, short weapon contacts
-	'thread', // v56, sounds of a standing thread
 ];
 
 // 64 symbols; '.', '*', '!', '~', '^' stay free as markers.
