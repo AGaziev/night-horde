@@ -893,14 +893,17 @@ net.on('aff', (msg) => {
 
 // A short phone may defer a toast until the current banner is gone. Check a delayed
 // call for help against the latest snapshot before the browser paints it.
-const helpSuffix = ' на земле — помогите встать!'; // no gender: the name says nothing about it
+// No gender: the name says nothing about it. #731: only a hero on their feet is asked to help.
+const helpSuffix = ' на земле — помогите встать!', downSuffix = ' на земле';
 new MutationObserver(records => {
 	for (const record of records) for (const node of record.addedNodes) {
 		const text = node.textContent;
-		if (!text?.endsWith(helpSuffix)) continue;
-		const name = text.slice(0, -helpSuffix.length);
+		const suffix = [helpSuffix, downSuffix].find(s => text?.endsWith(s));
+		if (!suffix) continue;
+		const name = text.slice(0, -suffix.length);
 		const players = game.latest()?.p;
 		if (players && !players.some(row => row[P.st] === 1 && game.meta(row[P.pid]).name === name)) node.remove();
+		else node.textContent = name + (game.canLift() ? helpSuffix : downSuffix);
 	}
 }).observe($('toasts'), { childList: true });
 
@@ -931,6 +934,9 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 
 		case 'down':
 			if (arg === state.me) {
+				if (!game.canLift()) for (const toast of $('toasts').children) {
+					if (toast.textContent.endsWith(helpSuffix)) toast.textContent = toast.textContent.slice(0, -helpSuffix.length) + downSuffix;
+				}
 				const down = ui.hordeDown;
 				// Skip a duplicate or an effect still in the render buffer after recovery.
 				if (down?.banner) break;
@@ -939,7 +945,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 				const report = down ? down.report : game.takeDownReport();
 				ui.banner(report?.banner ?? 'Вы пали!', '', { key: 'down' });
 				if (report?.detail) ui.toast(report.detail, { down });
-			} else ui.toast(`${game.meta(arg).name} на земле${game.isDirector() ? '' : ' — помогите встать!'}`, 'info');
+			} else ui.toast(game.meta(arg).name + (game.canLift() ? helpSuffix : downSuffix), 'info');
 			break;
 		case 'up':
 			if (arg === state.me) {
@@ -947,9 +953,9 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 				ui.revival = {};
 				ui.toast('Вас подняли!', { revival: ui.revival });
 			} else if (!game.isDirector()) {
-				const call = game.meta(arg).name + helpSuffix;
+				const name = game.meta(arg).name;
 				for (const toast of Array.from($('toasts').children)) {
-					if (toast.textContent === call) { toast.remove(); break; }
+					if ([name + helpSuffix, name + downSuffix].includes(toast.textContent)) { toast.remove(); break; }
 				}
 			}
 			break;
