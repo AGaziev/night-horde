@@ -419,6 +419,62 @@
     ],
     "bodyRadius": 0
   },
+  "evo_stormcaller_soul": {
+    "file": "evo_stormcaller_soul.png",
+    "cell": [
+      40,
+      48
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      20,
+      24
+    ],
+    "bodyRadius": 0
+  },
+  "evo_stormcaller_spit": {
+    "file": "evo_stormcaller_spit.png",
+    "cell": [
+      144,
+      128
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      72,
+      64
+    ],
+    "bodyRadius": 0
+  },
+  "evo_stormcaller_leg": {
+    "file": "evo_stormcaller_leg.png",
+    "cell": [
+      32,
+      96
+    ],
+    "frames": 6,
+    "fps": 0,
+    "anchor": [
+      16,
+      48
+    ],
+    "bodyRadius": 0
+  },
+  "evo_stormcaller_foot": {
+    "file": "evo_stormcaller_foot.png",
+    "cell": [
+      64,
+      48
+    ],
+    "frames": 2,
+    "fps": 0,
+    "anchor": [
+      32,
+      46
+    ],
+    "bodyRadius": 0
+  },
   "evo_stormcaller_spark": {
     "file": "evo_stormcaller_spark.png",
     "cell": [
