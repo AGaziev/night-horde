@@ -25,6 +25,10 @@ const LIMITS = {
 // Sounds that must play even when the voice pool is full.
 const PRIORITY = new Set(['hurt', 'down', 'up', 'lvl', 'pick', 'boss', 'chest', 'duo', 'inv', 'item', 'open', 'elite', 'ui', 'sting', 'bigdie', 'peakw', 'peak', 'dawn', 'legend', 'evt', 'evte', 'altar', 'finw', 'absorb', 'finph', 'lorddie', 'lcue', 'lcrash', 'ltrapped']);
 
+// #715: speech steps back to HUSH_LEVEL for this many seconds under a cue the player must not miss.
+const HUSH = { down: 1.1, lcue: 0.9, ltrapped: 0.5, boss: 1.4, finw: 1.4, peakw: 1.4, evt: 0.9 };
+const HUSH_LEVEL = 0.5;
+
 const PENTA = [0, 3, 5, 7, 10]; // minor pentatonic steps
 const MAX_PARTIAL = 20000; // Hz: the top of hearing, below Nyquist at 44.1 and 48 kHz
 const GOLD_EVENT = EVENT_INDEX.gold;
@@ -230,12 +234,16 @@ export class Sound {
 		const c = this.ctx;
 		const sources = new Set(), gain = c.createGain(), pan = c.createStereoPanner();
 		// Position updates and the warning envelope must never overwrite one another.
-		const duck = c.createGain();
-		gain.connect(duck).connect(pan).connect(this.master);
+		const duck = c.createGain(), hush = c.createGain();
+		gain.connect(duck).connect(hush).connect(pan).connect(this.master);
 		gain.gain.value = pos.vol * .65;
 		pan.pan.value = pos.pan;
 		const start = c.currentTime + delay;
-		const speech = this.speech = { start, until: start, level: gain.gain, duck: duck.gain };
+		const speech = this.speech = { start, until: start, level: gain.gain, duck: duck.gain, hush: hush.gain };
+		if (this.hushUntil > start) {
+			hush.gain.value = HUSH_LEVEL;
+			hush.gain.setTargetAtTime(1, this.hushUntil, .08);
+		}
 		const release = () => {
 			if (this.speech === speech) this.speech = null;
 			if (speech.cue && c.currentTime < speech.cue.until) {
@@ -281,6 +289,16 @@ export class Sound {
 				pan.disconnect();
 			},
 		};
+	}
+
+	// Apart from the warning envelope: both may run at once. Overlapping cues hold speech down until the last one ends.
+	hushSpeech(t, dur) {
+		this.hushUntil = Math.max(this.hushUntil || 0, t + dur);
+		const hush = this.speech?.hush;
+		if (!hush) return;
+		hush.cancelScheduledValues(t);
+		hush.setTargetAtTime(HUSH_LEVEL, t, .02);
+		hush.setTargetAtTime(1, this.hushUntil, .08);
 	}
 
 	// Called only after spatial attenuation, mute, SFX and voice limits accepted this warn.
@@ -342,6 +360,7 @@ export class Sound {
 		r.n++;
 		const t = now + 0.005 + (delay > 0 ? delay : 0);
 		this.voiceEnds.push(t + dur);
+		if (HUSH[key]) this.hushSpeech(t, HUSH[key]);
 		this.stats.sfx++;
 		const g = c.createGain();
 		g.gain.value = vol;
@@ -355,11 +374,11 @@ export class Sound {
 		return { t, out: g };
 	}
 
-	// Volume and pan of a world position relative to the own hero.
-	spatial(game, x, y) {
+	// Volume and pan of a world position relative to the own hero. `max` — where the sound fades out.
+	spatial(game, x, y, max = HEAR_MAX) {
 		const lx = game?.local?.x ?? x, ly = game?.local?.y ?? y;
 		const dx = x - lx, d = Math.hypot(dx, y - ly);
-		const k = d <= HEAR_FULL ? 1 : d >= HEAR_MAX ? 0 : 1 - (d - HEAR_FULL) / (HEAR_MAX - HEAR_FULL);
+		const k = d <= HEAR_FULL ? 1 : d >= max ? 0 : 1 - (d - HEAR_FULL) / (max - HEAR_FULL);
 		this.sp = this.sp || { vol: 0, pan: 0 };
 		this.sp.vol = k * k;
 		this.sp.pan = clamp(dx / PAN_SPAN, -0.8, 0.8);

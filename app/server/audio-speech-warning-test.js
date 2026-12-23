@@ -9,9 +9,9 @@ const { Sound } = await import('data:text/javascript;base64,' + Buffer.from(sour
 
 function param() {
 	return {
-		value: 1, ramps: [],
-		cancelScheduledValues() { this.ramps = []; },
-		setValueAtTime() {}, setTargetAtTime() {},
+		value: 1, ramps: [], targets: [],
+		cancelScheduledValues() { this.ramps = []; this.targets = []; },
+		setValueAtTime() {}, setTargetAtTime(value, t) { this.targets.push({ value, t }); },
 		linearRampToValueAtTime(value, t) { this.ramps.push({ value, t }); },
 	};
 }
@@ -108,6 +108,53 @@ for (const mode of ['mute', 'effects off', 'out of range', 'too quiet', 'stopped
 	assert.deepEqual(s.speechRamps(), [], mode);
 }
 console.log('#618 warning under speech: local gain envelopes and existing limits OK');
+
+// #715: only speech carries farther. Combat sounds keep their range.
+for (const [d, vol] of [[380, 1], [381, (1 - 1 / 670) ** 2], [715, .25], [1049, (1 - 669 / 670) ** 2], [1050, 0], [2000, 0]]) {
+	assert.equal(scene().sound.spatial(game, d, 0).vol, vol, 'effect at ' + d);
+}
+
+// #715: louder far voices step back under the cues a player must not miss.
+const quiet = { ...game, me: 1, playerPos: (_, out) => Object.assign(out, { x: 200, y: 0 }) };
+function hushed(ev, { speak = true, at = 1 } = {}) {
+	const s = scene();
+	Object.assign(s.sound, { tmp: {}, thump() {}, bell() {}, send() {} });
+	if (speak) s.play();
+	s.sound.ctx.currentTime = .5;
+	if (Array.isArray(ev[0])) for (const one of ev) s.sound.playFx(one, quiet);
+	else s.sound.playFx(ev, quiet);
+	if (!speak) {
+		s.sound.ctx.currentTime = at;
+		s.play();
+	}
+	return s;
+}
+const cues = [['down', 2], ['lcue', 'bow', 0, 0], ['ltrapped', 2], ['boss'], ['finw'], ['peakw'], ['evt', 0]];
+for (const ev of cues) {
+	const { hush } = hushed(ev).sound.speech;
+	assert.equal(hush.targets[0].value, .5, ev[0] + ' hushes speech');
+	assert.ok(hush.targets[0].t <= .52, ev[0] + ' at once');
+	assert.equal(hush.targets.at(-1).value, 1, ev[0] + ' lets speech return');
+	assert.ok(hush.targets.at(-1).t >= .9 && hush.targets.at(-1).t <= 2, ev[0] + ' is short');
+}
+for (const ev of [['hit', 0, 0], ['die', 0, 0, 10], ['lcue', 'bow', 1050, 0]]) {
+	assert.deepEqual(hushed(ev).sound.speech.hush.targets, [], ev + ' leaves speech alone');
+}
+const late = hushed(['down', 2], { speak: false });
+assert.equal(late.sound.speech.hush.value, .5, 'a line that starts under a cue starts quieter');
+assert.deepEqual(late.sound.speech.hush.targets.map(e => e.value), [1]);
+const after = hushed(['down', 2], { speak: false, at: 3 });
+assert.equal(after.sound.speech.hush.value, 1, 'a later line is not hushed');
+assert.deepEqual(after.sound.speech.hush.targets, []);
+// A short cue does not cut the hush of a longer one.
+const both = hushed([['down', 2], ['ltrapped', 2]]).sound.speech.hush.targets;
+assert.equal(both.at(-1).t, hushed(['down', 2]).sound.speech.hush.targets.at(-1).t);
+// The warning keeps its own envelope on a separate node.
+const mixed = hushed([['down', 2], ['warn', 0, 0]]);
+assert.notEqual(mixed.sound.speech.hush, mixed.sound.speech.duck);
+assert.ok(mixed.speechRamps().some(r => r.value < .6), 'the warning still ducks speech');
+assert.equal(mixed.sound.speech.hush.targets[0].value, .5);
+console.log('#715 speech range apart from effects, hush under important cues OK');
 
 // Streaming must schedule across frames and clauses without waiting for onended.
 const stream = scene(), { sources } = stream;
