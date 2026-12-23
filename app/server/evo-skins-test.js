@@ -19,8 +19,8 @@ test('#687 The looks of the last run do not survive into a mode without the forg
 
 test('#687 A picture waits for its own moment, not for the snapshot that brings it', async () => {
 	const [ranger, witch, herald] = await Promise.all(['evo-ranger', 'evo-witch-pranks', 'evo-herald'].map(n => import(`../public/js/${n}.js`)));
-	const seen = (module, extra, prevExtra, tm) => {
-		const ids = new Map(), game = { me: 1, meta: () => ({}), enemyPos: () => null, view: { b: { eIdx: new Map(), e: [] } } };
+	const seen = (module, extra, prevExtra, tm, due = Infinity) => {
+		const ids = new Map(), game = { me: 1, meta: () => ({}), enemyPos: () => null, view: { b: { tm: due, eIdx: new Map(), e: [] } } };
 		module.skins({ game, renderer: { sprites: { get: () => null, tinted: () => null } }, row: [1], state: [], extra, prevExtra, tm, t: .5, events: [], own: true, x: 0, y: 0 }, (id, skin) => ids.set(id, skin), () => {});
 		return ids;
 	};
@@ -40,6 +40,9 @@ test('#687 A picture waits for its own moment, not for the snapshot that brings 
 	// The swallowed ones appear together with the burp.
 	const full = [0, 0, [0, 0, 400, 5, 900, 7, 1000], [7, 900, 910, 2]];
 	assert.equal(seen(witch, [0, 0, 0, 0], full, 9.95).get(7).hide, true);
+	// When the next packet is late the clock runs on, and the new picture does not wait for it.
+	assert.deepEqual(ids(ranger, sheaf, [], 10.12, 10.1), [7, 8]);
+	assert.deepEqual(ids(witch, home, brawl, 10.92, 10.9), []);
 	// The bell falls on a head that is still in sight.
 	const bell = [[2, 0, 0, 1000, 7, 0, 0]];
 	assert.equal(seen(herald, bell, [], 10.05).has(7), false);

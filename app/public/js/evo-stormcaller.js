@@ -177,9 +177,10 @@ function bolt(view, x, y, tx, ty, age, seed) {
 // ---- the gate, the sledge and the queue
 
 function sledge(view, now, before) {
-	const { layer, tm, t, game } = view, [gate, next, stop] = now, was = before?.[1];
-	// The gate flashes and the sledge tips over when the clock reaches the snapshot. Until then it is on its way.
-	const ride = was && (next || was);
+	const { layer, tm, t, game } = view, [, next, stop] = now, was = before?.[1];
+	// The gate flashes and the sledge tips over when the clock reaches the snapshot. Until then all is as it was.
+	const early = before && !(tm >= game.view.b.tm), ride = early ? was && (next || was) : next;
+	const gate = early && next && !was ? before[0] : now[0];
 	if (stop) {
 		const [x, y, born, until, n] = stop, age = tm - born / 100, left = until / 100 - tm;
 		if (layer === 'front') {

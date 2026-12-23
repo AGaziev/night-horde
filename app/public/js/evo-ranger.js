@@ -54,7 +54,7 @@ const typeOf = (game, id) => { const b = game.view.b, i = b.eIdx.get(id); return
 const live = (now, was, at, tm) => (was && tm * 100 < now[at] ? was : now);
 
 // The rope is pulled tight when the clock reaches the snapshot of the new bundle. Until then all is as it was.
-const present = ({ extra, prevExtra }) => (extra?.[SHEAF] && prevExtra?.[SHEAF]?.[0] !== extra[SHEAF][0] ? prevExtra : extra);
+const present = ({ extra, prevExtra, tm, game }) => (extra?.[SHEAF] && !(tm >= game.view.b.tm) && prevExtra?.[SHEAF]?.[0] !== extra[SHEAF][0] ? prevExtra : extra);
 
 function sheafNow(view) {
 	const { prevExtra, tm, t } = view;

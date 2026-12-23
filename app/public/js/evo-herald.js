@@ -420,9 +420,12 @@ export function draw(view) {
 			}
 		}
 	}
+	// The bell rolls on until the clock reaches the snapshot where it hops off.
+	const gone = !extra?.[0] && prevExtra?.[0]?.[0] === ROLL && !(tm >= game.view.b.tm) && [...prevExtra[0]];
+	if (gone) gone[4] = 0; // the wearer is already on his own
+	if (extra?.[0] || gone) part(() => hat(view, extra?.[0] || gone));
 	if (extra) {
 		if (extra[1]) brood(view, extra[1]);
-		if (extra[0]) part(() => hat(view, extra[0]));
 		if (extra[5] && !ground) for (let i = 0; i < extra[5].length; i += 2) {
 			const j = prevExtra?.[5]?.length > i + 1 ? prevExtra[5] : extra[5];
 			frame(ctx, sprites.get('evo_herald_jingle'), 0, mix(j[i], extra[5][i], view.t), mix(j[i + 1], extra[5][i + 1], view.t) - 8 * Math.abs(Math.sin(view.now * 9 - i)), 30, 30, own ? 1 : .45);

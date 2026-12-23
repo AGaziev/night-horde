@@ -32,8 +32,8 @@ const at = (game, id) => (id ? game.enemyPos(id, {}) : null);
 
 // A flash is played when the clock reaches its snapshot, but the rows of that snapshot are here a moment earlier.
 // Until then the hat, the toad and everybody they hold stay as they were, or they would blink out before the flash.
-function present({ extra, prevExtra }) {
-	if (!extra || !prevExtra) return extra;
+function present({ extra, prevExtra, tm, game }) {
+	if (!extra || !prevExtra || tm >= game.view.b.tm) return extra; // a late packet must not hold the past
 	const [broom, hat, toad, bodies] = extra, [, wasHat, wasToad, wasBodies] = prevExtra;
 	const turn = wasHat?.[0] >= 2 && hat?.[0] !== wasHat[0] && hat?.[0] >= 3, out = wasToad && toad?.[2] !== wasToad[2];
 	return turn || out ? [broom, turn ? wasHat : hat, wasToad, wasBodies] : extra;
