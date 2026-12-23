@@ -67,9 +67,13 @@ test('duplicate identities are rejected both on join and when switching an exist
 	const room = new Room('UIDS', () => {});
 	room.addPlayer(1, 'One', 'ranger', null, 10);
 	room.addPlayer(2, 'Two', 'ranger', null, '10');
+	assert.deepEqual([...room.members.keys()], [2], '#719: in a PvE lobby the second tab takes the place over');
+	// Joining cannot make a double any more; the guard of the switch stays and is checked on one put in directly.
+	room.addPlayer(4, 'Four', 'witch', null, 11);
+	room.members.get(4).uid = 10;
 	assert.ok(room.setRuleset('horde'));
 	assert.equal(room.ruleset, 'pve');
-	room.removePlayer(2);
+	room.removePlayer(4);
 	assert.equal(room.setRuleset('horde'), null);
 	assert.ok(room.addPlayer(3, 'Duplicate', 'ranger', null, '10'));
 	assert.equal(room.size, 1, 'identity rejection must precede membership mutation');
