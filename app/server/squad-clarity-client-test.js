@@ -325,7 +325,7 @@ test('frost climbs from the feet of a slowed enemy, a frozen one is ice from top
 	assert.ok(blue(ice, 0) > 60 && blue(ice, 9) > 60);
 	const near = grey();
 	recolour(near, 'chill', 8, true);
-	assert.ok(blue(near, 5) < 20 && blue(near, 9) > 60, '#705: next to the hero only the feet are blue, it still bites');
+	assert.ok(blue(near, 6) < 20 && blue(near, 9) > 60, '#705: next to the hero only the feet are blue, it still bites');
 	assert.ok(blue(slow, 6) > 60);
 });
 

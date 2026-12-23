@@ -24,7 +24,7 @@ const TONES = {
 
 const mix = (a, b, k) => a + (b - a) * k;
 
-// `boots`: a slowed one next to the hero still bites, so the frost stays below its knees (#705).
+// `boots`: a slowed one next to the hero still bites, so only its feet are blue (#705).
 export function recolour(p, tone, w = p.length / 4, boots = false) {
 	const { from, to, mid, feet } = TONES[tone];
 	let top = 0, bottom = 0;
@@ -39,7 +39,7 @@ export function recolour(p, tone, w = p.length / 4, boots = false) {
 		if (feet && bottom > top) {
 			const x = i / 4 % w, level = (Math.floor(i / 4 / w) - top) / (bottom - top);
 			// A ragged edge in blocks of the drawing instead of a smooth gradient.
-			if (level < (boots ? .72 : .5) + ((x >> 2) * 7 % 5) * .035) keep = .85;
+			if (level < (boots ? .84 : .5) + ((x >> 2) * 7 % 5) * .035) keep = .85;
 		}
 		const l = (p[i] * .32 + p[i + 1] * .54 + p[i + 2] * .14) / 255;
 		for (let c = 0; c < 3; c++) {
