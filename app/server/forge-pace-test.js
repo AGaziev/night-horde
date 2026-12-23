@@ -11,11 +11,11 @@ const isEvolution = id => Object.hasOwn(evolutionCards, id);
 const isLine = id => common[id][1] === 5 && id !== 'bandage';
 
 // The only cards that may give one thing by the rules of #693: the first one, a new evolution, the last of several
-// ranks, the bandage and a link with one rank whose base is full.
+// ranks and a link with one rank whose base is full.
 const single = (b, id) => {
 	const [max, group, , , , , needs] = common[id];
 	if (max === 1 && group === 3) return b[needs[0]] === common[needs[0]][0];
-	return !Object.keys(b).length || group === EVOLUTION || id === 'bandage' || (max > 1 && b[id] === max - 1);
+	return !Object.keys(b).length || group === EVOLUTION || (max > 1 && b[id] === max - 1);
 };
 
 function party(heroes = ['knight'], { flags = { smithy: true, forgeItems: true, forgeLevels: true }, seed = 7 } = {}) {
@@ -58,6 +58,13 @@ test('#693 a card brings a property the hero does not have, then two ranks of it
 	assert.deepEqual(take('flint'), ['flint', 'flint'], 'a find without links');
 	assert.deepEqual(take('reach'), ['reach', 'reach']);
 	assert.deepEqual(dealt({ cord: 1, spindle: 1, cordWeight: 1, flag: 2, two: 1, buckle: 1, silk: 1 }, 'flag'), ['flag'], 'one rank left');
+	assert.deepEqual(dealt(b, 'bandage'), ['bandage', 'bandage']);
+	// A link with one rank brings a rank of its base, also the last one. A full base gives nothing more.
+	for (const [id, base] of [['spindle', 'cord'], ['stop', 'spring'], ['double', 'spring'], ['two', 'flag'], ['buckle', 'flag'], ['fires', 'ash'], ['spool', 'scythe']]) {
+		const max = common[base][0];
+		for (let n = 1; n < max; n++) assert.deepEqual(dealt({ [base]: n }, id), [id, base], id + ' at ' + n);
+		assert.deepEqual(dealt({ [base]: max }, id), [id], id + ' with a full base');
+	}
 });
 
 test('#693 no card of any hero passes a limit or closes another card on its own', () => {
@@ -82,9 +89,9 @@ test('#693 no card of any hero passes a limit or closes another card on its own'
 });
 
 test('#718 every decision gives all the card promises and thirty of them a full build, whatever the hero and the draw', () => {
-	for (const hero of Object.keys(HEROES)) {
+	for (const [i, hero] of Object.keys(HEROES).entries()) {
 		const sizes = [];
-		for (let seed = 1; seed <= 40; seed++) {
+		for (let seed = 40 * i + 1; seed <= 40 * i + 40; seed++) { // every hero has draws of his own
 			const { h, level, pick } = party([hero], { seed: Math.imul(seed, 0x9e3779b1) >>> 0 });
 			level(29);
 			for (let n = 0; n < 29; n++) {
@@ -95,7 +102,7 @@ test('#718 every decision gives all the card promises and thirty of them a full 
 			}
 			sizes.push(h.smithy.items.length);
 		}
-		// One build has 47 to 55 things: evolutions and last ranks come alone. The average over these fixed seeds is 52.
+		// One build has about 46 to 56 things: evolutions and last ranks come alone. The averages over these fixed seeds are near 52.
 		const mean = sizes.reduce((a, b) => a + b) / sizes.length;
 		assert.ok(mean >= 51, hero + ': ' + mean);
 	}
