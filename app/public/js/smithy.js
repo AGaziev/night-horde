@@ -4,7 +4,7 @@ import { HEROES, PASSIVES, WEAPONS } from '/shared/content.js';
 import { ITEM_DEFS, ITEM_IDS, ITEM_STEPS, ITEM_WINDOW, itemHint, itemNeed } from '/shared/forge-items.js';
 import { SMITHY_GEAR, SMITHY_NAMES, SMITHY_PROPERTIES, SMITHY_WINDOW } from '/shared/smithy.js';
 import { smithyEffect } from '/shared/smithy-weapons.js';
-import { common, GUARD, caption, cardInfo, getName, origins, tactical, styles, weaponName } from '/shared/arsenal.js';
+import { common, GUARD, caption, cardInfo, getName, origins, ownedInfo, tactical, styles, weaponName } from '/shared/arsenal.js';
 import { MOVES, cardBrief, cardParent, evolutionBriefs } from '/shared/card-brief.js';
 import { LINES, PARTY_LINES, VITALS, healingLine, innateLines, vitalSummary, vitalTag } from '/shared/forge-vitals.js';
 import { P } from './game.js';
@@ -228,7 +228,7 @@ function levelBook(hero) {
 		el('p', '', 'Собирайте кристаллы для всего отряда. Выбирайте клавишами 1–3, даже лёжа. Тройка с эволюцией открывается через секунду, чтобы её не взяли случайно. Можно подождать, следующие уровни встанут в очередь. Трижды за забег клавиша T меняет тройку без потери уровня.'),
 		el('p', '', 'В одиночку R ставит бой на паузу для чтения. В отряде бой продолжается. Нажмите «Сборка» под здоровьем, чтобы посмотреть предметы.'),
 		el('p', '', 'Можно взять два приёма из трёх и две находки из тройки «Петарда, Иней, Репей». Повтор улучшает уже взятый предмет.'),
-		el('p', '', 'Почти каждая карта даёт сразу два ранга. Если у карты один ранг, вместе с ней приходит «Заточка» или ранг её основы, это написано на карте. Первая карта и эволюции приходят сами по себе.'),
+		el('p', '', 'Почти каждая карта даёт сразу два ранга, ниже описаны оба. Если у карты один ранг, вместе с ней приходит «Заточка», «Шестерня» или ранг её основы, это написано на карте. Самая первая карта даёт один ранг.'),
 		el('h3', '', 'Защита и лечение со старта'),
 		...innateLines(hero).map(line => el('p', '', line)),
 		el('p', '', healingLine),
@@ -242,7 +242,7 @@ function levelBook(hero) {
 		const list = el('div', 'smithy-book-items');
 		for (const [id, def] of Object.entries(common)) {
 			if (def[1] !== group) continue;
-			const { title, body, note, icon: pic } = cardInfo(hero, {}, id);
+			const { title, body, note, icon: pic } = cardInfo(hero, {}, id, null, Math.min(2, def[0]));
 			const row = el('div', 'smithy-book-item');
 			const needs = def[6]?.map(k => getName(k, hero));
 			const label = id === 'teeth' || id === 'special' ? 'Только у героя' : needs?.length ? 'Нужно · ' + needs.join(', ') : '';
@@ -297,9 +297,9 @@ function levelHead(hero, { ranks }, picked, aid, badges) {
 	const itemsBox = el('div', 'arsenal-bag');
 	for (const [id, n] of Object.entries(ranks)) {
 		const found = el('span', 'arsenal-found');
-		const card = cardInfo(hero, { ...ranks, [id]: n - 1 }, id);
+		const card = ownedInfo(hero, ranks, id, true);
 		found.title = card.group >= 6 ? card.body + ' ' + card.note : card.body;
-		found.append(weaponIcon(id, card.icon), ranked(card.title, n));
+		found.append(weaponIcon(id, card.icon), id === 'bandage' ? card.title : ranked(card.title, n));
 		itemsBox.append(found);
 	}
 	list.append(summary, itemsBox);

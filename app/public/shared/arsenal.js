@@ -396,10 +396,12 @@ const gearOf = ids => {
 	return b;
 };
 // #693. One level is one card, and the card gives two ranks. Cards with a single rank bring a rank of
-// «Заточка» or of their own base instead. The first card of a run and a new evolution come alone.
+// «Заточка» or of their own base instead, a new evolution brings «Шестерня». Only the first card comes alone.
+// A new evolution alone left the heroes weaker than with a card per rank in paired bot runs.
 const dealt = (b, id) => {
 	const [max, group, , , , , needs] = common[id];
-	if (!Object.keys(b).length || group === EVOLUTION) return [id];
+	if (!Object.keys(b).length) return [id];
+	if (group === EVOLUTION) return [id, 'ratchet'];
 	if (group === FOLLOWUP || (group === 1 && max === 1)) return [id, 'edge'];
 	if (group === 3 && max === 1) return (b[needs[0]] || 0) < common[needs[0]][0] ? [id, needs[0]] : [id];
 	return Array(Math.min(2, max - (b[id] || 0))).fill(id);
@@ -567,6 +569,8 @@ function cardInfo(hero, b, id, live = null, n = (b[id] || 0) + 1) {
 	if (excludes) note += ' Закроет «' + excludes + '».';
 	return { id, title, body, note, icon: icons[icon], group, n, closes: excludes ? [excludes] : [] };
 }
+// An owned card in the build and in the results: the step its last card gave. Runs before #693 had one rank per card.
+const ownedInfo = (hero, b, id, paired) => cardInfo(hero, { ...b, [id]: Math.max(0, b[id] - (paired ? 2 : 1)) }, id, null, b[id]);
 function tactical(hero, b) {
 	const out = [];
 	for (const id of Object.keys(b)) {
@@ -591,4 +595,4 @@ function tactical(hero, b) {
 	return out;
 }
 
-export { generator, common, signatures, origins, caption, GUARD, gearOf, bagOf, dealt, getName, allowed, options, cardInfo, tactical, specs };
+export { generator, common, signatures, origins, caption, GUARD, gearOf, bagOf, dealt, getName, allowed, options, cardInfo, ownedInfo, tactical, specs };

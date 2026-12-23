@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { HEROES, STAR_SHARD, forgeXpForNext, xpForNext } from '../public/shared/content.js';
-import { allowed, bagOf, common, dealt, gearOf, specs } from '../public/shared/arsenal.js';
+import { allowed, bagOf, common, dealt, gearOf, ownedInfo, specs } from '../public/shared/arsenal.js';
 import { EVOLUTION, EVOLUTION_HANDS, FOLLOWUP, evolutionCards } from '../public/shared/evolutions.js';
 import { smithyBuild } from '../public/shared/smithy.js';
 import { Room } from './game.js';
@@ -36,7 +36,7 @@ test('#693 a level costs two old ones from the second on, so sixty decisions bec
 	}
 });
 
-test('#693 every card gives two ranks or says what comes along, evolutions and the first card come alone', () => {
+test('#693 every card gives two ranks or says what comes along, only the first card comes alone', () => {
 	assert.deepEqual(dealt({}, 'edge'), ['edge']);
 	for (const hero of Object.keys(HEROES)) for (const [id, def] of Object.entries(common)) {
 		if (def[1] > 7) continue;
@@ -44,7 +44,8 @@ test('#693 every card gives two ranks or says what comes along, evolutions and t
 		if (!allowed(b, id, hero)) continue;
 		const gain = dealt(b, id);
 		assert.equal(gain[0], id);
-		assert.equal(gain.length, def[1] === EVOLUTION ? 1 : 2, id);
+		assert.equal(gain.length, 2, id);
+		if (def[1] === EVOLUTION) assert.deepEqual(gain, [id, 'ratchet']);
 		if (def[1] === FOLLOWUP) assert.deepEqual(gain, [id, 'edge']);
 		for (const k of gain) assert.ok((b[k] || 0) + gain.filter(x => x === k).length <= common[k][0], id + ' stays within the limit of ' + k);
 	}
@@ -114,7 +115,7 @@ test('#693 T stays inside the same turn, a reconnect does not spend it', () => {
 	assert.equal(seen.size, 3, 'T reaches the third move and keeps it');
 	assert.equal(h.evoTurns, 1);
 	pick(h.smithyChoice.options.findIndex(isEvolution));
-	assert.equal(h.smithy.items.length, 1 + 1, 'an evolution comes alone');
+	assert.deepEqual(h.smithy.items.slice(-1), ['ratchet'], 'an evolution brings a rank of the rate');
 });
 
 test('#693 an evolution on a fifth hand moves «Стойкость» to the next one and never drops it', () => {
@@ -126,11 +127,60 @@ test('#693 an evolution on a fifth hand moves «Стойкость» to the next
 	plain(); // the hand of the fourth level, the sixth is earned too and lands on the fifth hand
 	assert.ok(evolves() && !line());
 	plain();
-	assert.ok(!evolves() || !line());
-	while (evolves()) plain();
-	assert.ok(line(), 'the line comes right after');
+	assert.ok(evolves() && !line(), 'the ninth level is earned too, its turn goes on ahead of the line');
+	plain();
+	assert.ok(!evolves() && line(), 'the line comes right after');
 	plain();
 	assert.ok(!line());
+});
+
+test('#693 a refused line skips the next show even when an evolution moved that show', () => {
+	let moved = 0;
+	for (let seed = 1; seed <= 40; seed++) {
+		const { h, level, plain, evolves } = party(['knight'], { seed: Math.imul(seed, 0x9e3779b1) >>> 0 });
+		const line = () => h.smithyChoice.options.find(isLine);
+		for (let n = 1; n <= 4; n++) { level(); plain(); }
+		level();
+		const refused = line();
+		assert.ok(refused);
+		plain();
+		for (let n = 6; n <= 8; n++) { level(); plain(); }
+		h.hp = h.maxHp * 0.3; // the bandage takes the ninth hand, the evolution the tenth, the line the eleventh
+		level();
+		assert.ok(h.smithyChoice.options.includes('bandage'));
+		plain();
+		level();
+		assert.ok(evolves() && !line());
+		plain();
+		level();
+		if (line()) moved++;
+		assert.notEqual(line(), refused, 'seed ' + seed);
+	}
+	assert.equal(moved, 40);
+});
+
+test('#693 a late ally gets a move of the body first, then every earned evolution', () => {
+	const { r, h, level } = party();
+	r.time = 25;
+	level(14);
+	assert.equal(r.beginLateJoin(2, 'Игрок', 'witch', null, '2'), null);
+	const ally = r.heroes.get(2);
+	assert.equal(ally.level, h.level - 1);
+	const kinds = [];
+	for (let n = 0; n < 6; n++) {
+		const { id, options } = ally.smithyChoice;
+		kinds.push(options.some(isEvolution) ? 'evolution' : options.some(isLine) ? 'line' : 'plain');
+		r.handle(2, { t: 'smithy', id, i: Math.max(0, options.findIndex(isEvolution)) });
+	}
+	assert.deepEqual(kinds, ['plain', 'evolution', 'evolution', 'evolution', 'evolution', 'line']);
+});
+
+test('#693 the build describes the whole step of a card, an old run keeps the single one', () => {
+	const ranks = { cord: 1, mail: 2, edge: 2 };
+	assert.match(ownedInfo('knight', ranks, 'mail', true).body, /6%/);
+	assert.doesNotMatch(ownedInfo('knight', ranks, 'mail', true).body, /вместо 3%/);
+	assert.match(ownedInfo('knight', ranks, 'mail', false).body, /6% вместо 3%/);
+	assert.match(ownedInfo('knight', ranks, 'edge', true).body, /\+24%/);
 });
 
 test('#693 the bandage of a wounded hero goes first and keeps the turn of the evolution', () => {

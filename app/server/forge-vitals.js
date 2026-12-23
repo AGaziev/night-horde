@@ -4,7 +4,7 @@ import { REVIVE_HP_FRACTION } from '../public/shared/content.js';
 import { allowed, generator } from '../public/shared/arsenal.js';
 import { LINES, PARTY_LINES, VITALS, bandageHp } from '../public/shared/forge-vitals.js';
 
-// passed: line -> last hand that must not show it. aidHand: the last hand with «Перевязка».
+// passed: line -> last show that must skip it. aidHand: the last hand with «Перевязка».
 // moved: the hand that takes a line over from an evolution. aid: bandages in store.
 export const newVitals = () => ({ passed: {}, aidHand: -Infinity, moved: 0, aid: 0, spent: 0, shown: {}, healed: 0 });
 
@@ -19,6 +19,8 @@ export function drawBandage(h) {
 		&& allowed(h.arsenal, 'bandage') ? 'bandage' : null;
 }
 
+// The number of the show, the same for a line that an evolution moved a few hands on.
+const showNo = h => Math.floor(handNo(h) / VITALS.every);
 const lineDue = h => !(handNo(h) % VITALS.every) || h.vitals.moved === handNo(h);
 // A queue can bring an evolution to a fifth hand. It comes first and the line takes the next hand.
 export function moveLine(h) {
@@ -30,7 +32,7 @@ export function drawLine(room, h) {
 	// After T on a bandage the line still waits for its next fifth hand.
 	if (!lineDue(h) || hand === aidHand) return null;
 	const party = room.heroes.size > 1; // fallen and disconnected allies still belong to the party
-	const open = LINES.filter(id => hand >= (VITALS[id].from ?? 0) && hand > (passed[id] ?? 0)
+	const open = LINES.filter(id => hand >= (VITALS[id].from ?? 0) && showNo(h) > (passed[id] ?? 0)
 		&& (party || !PARTY_LINES.includes(id)) && allowed(h.arsenal, id));
 	if (!open.length) return null;
 	const roll = generator((h.forgeSeed ^ 0x5bd1e995) + Math.imul(hand, 0x9e3779b1) + h.forgeRejects * 971953)();
@@ -45,7 +47,7 @@ export function noteVital(h, id) {
 // Call before the pick is counted. A refused line skips the next fifth hand, T is a refusal too.
 export function passVital(h, picked = null) {
 	for (const id of h.smithyChoice.options) {
-		if (id !== picked && LINES.includes(id)) h.vitals.passed[id] = handNo(h) + VITALS.every;
+		if (id !== picked && LINES.includes(id)) h.vitals.passed[id] = showNo(h) + 1;
 	}
 }
 
