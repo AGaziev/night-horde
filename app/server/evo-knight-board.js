@@ -35,7 +35,7 @@ function lay(c, v) {
 }
 
 function call(c, v, p, e, close = false) {
-	take(c, e, 'run', 1.6, [RUN], { ghost: false, debt: false, calm: true, data: { close }, move(b) {
+	take(c, e, 'run', 1.6, [RUN, 1], { ghost: false, debt: false, calm: true, data: { close }, move(b) {
 		if (v.board !== p || p.back) return release(b);
 		// The hero has come closer than the shield: back to the usual pursuit.
 		if (!b.hold.data.close && distance(b, c.h) < distance(b, p) * .8) return release(b);
