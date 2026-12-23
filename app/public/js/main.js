@@ -962,7 +962,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 		case 'rdrop': { // #151 wave 2: a swapped-out item lies for an ally
 			const R = RELICS[arg2];
 			if (!R) break;
-			if (arg === state.me) ui.toast(`«${R.name}» лежит на земле: союзник может подобрать`, 'info');
+			if (arg === state.me) ui.toast(`«${R.name}» лежит на земле${game.solo() ? '' : ': союзник может подобрать'}`, 'info');
 			else ui.toast(`${game.meta(arg).name}: «${R.name}» на земле — подберите, если есть место`, 'info');
 			break;
 		}
@@ -1034,7 +1034,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			break;
 		case 'peakw':
 			ui.banner(...peakWarnBanner(arg.name, PEAK_WARN, performance.now())); // #263: queued, the countdown stays true
-			ui.toast(arg.hint, 'info');
+			ui.toast(game.solo() && arg.soloHint || arg.hint, 'info');
 			break;
 		case 'peak':
 			ui.banner(`${arg.name}!`, '', BANNER.peak);
@@ -1057,7 +1057,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			break;
 		// v21 finale «Последний рубеж».
 		case 'finw':
-			ui.banner('Владыка ночи идёт — соберитесь вместе');
+			ui.banner(game.solo() ? 'Владыка ночи идёт' : 'Владыка ночи идёт — соберитесь вместе');
 			ui.toast('Тьма сомкнётся кольцом. Убьёте Владыку — рассвет наступит сразу', 'info');
 			break;
 		case 'fin':
@@ -1069,14 +1069,15 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			if (arg === 2) {
 				ui.banner('Владыка звереет! Фаза 2');
 				ui.toast('Теперь он бросается рывком — уходите с линии', 'info');
-			} else if (arg === 3 && arg2) ui.toast('Тьма смыкается — арена тесная, держите строй', 'info');
+			} else if (arg === 3 && arg2) ui.toast(game.solo() ? 'Тьма смыкается — арена тесная' : 'Тьма смыкается — арена тесная, держите строй', 'info');
 			break;
 		// #208 «Полночный вальс».
 		// #208 wave 2 «Вальс на всех».
 		case 'ltrapped':
 			if (arg === state.me) {
 				ui.banner(matchMedia('(hover: none)').matches ? 'Капкан! Тапайте влево-вправо' : 'Капкан! Жмите A ⇄ D', '', { prio: 1, key: 'trap', deadline: performance.now() + FINALE.atk.trap.rust * 1000 }); // #263: over an ordinary banner, while it holds
-				ui.toast(`Вырвитесь: ${arg2} рывков в разные стороны — или союзник разобьёт цепь`, 'info');
+				// Not «рывок»: that is the dash, on its own key (#732).
+				ui.toast(`Нажмите ${arg2} раз попеременно, влево и вправо${game.solo() ? '' : ' — или союзник разобьёт цепь'}`, 'info');
 			} else ui.toast(`${game.meta(arg)?.name ?? 'Союзник'} в капкане — встаньте рядом, чтобы разбить цепь`, 'info');
 			break;
 		case 'ltrapx':
