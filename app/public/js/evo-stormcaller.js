@@ -66,17 +66,18 @@ function leapfrog(view, q) {
 	for (let i = 4; i < q.length; i += 5) path.push({ id: q[i], x: q[i + 1], y: q[i + 2], t: q[i + 3] / 100, kind: q[i + 4], hero: i === 4 && !q[i] });
 	if (path[0]?.hero) Object.assign(path[0], { x, y: y - 8 });
 	// As she turns the bolt runs round her feet the same way; when it has closed the ring, it leaps.
-	if (Math.abs(q[2]) >= 3) {
-		const w = Math.abs(q[2]) / 9, side = Math.sign(q[2]), n = Math.ceil(16 * w), at = i => {
+	const shut = path[0]?.hero ? clamp((path[0].t + .3 - tm) / .3) : 0;
+	if (shut || Math.abs(q[2]) >= 3) {
+		const w = shut ? 1 : Math.abs(q[2]) / 9, side = Math.sign(q[2]) || 1, n = Math.ceil(16 * w), at = i => {
 			const a = Math.PI / 2 + side * Math.min(w, i / 16) * Math.PI * 2;
 			return [x + Math.cos(a) * 58, y + 6 + Math.sin(a) * 30, a];
 		};
 		for (let i = 1; i <= n; i++) {
 			const a = at(i - 1), b = at(i), l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-			art(view, 'wire', 1 + (i + Math.floor(tm * 16)) % 2, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, .5, { mid: true, alpha: .55 + .45 * i / n, rot: Math.atan2(b[1] - a[1], b[0] - a[0]), sx: Math.max(6, l * 1.15) / 32, sy: 1.4 + 1.4 * w });
+			art(view, 'wire', 1 + (i + Math.floor(tm * 16)) % 2, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, .5, { mid: true, alpha: shut || .55 + .45 * i / n, rot: Math.atan2(b[1] - a[1], b[0] - a[0]), sx: Math.max(6, l * 1.15) / 32, sy: 1.4 + 1.4 * w + shut * 1.6 });
 		}
 		const tip = at(n);
-		art(view, 'spark', Math.floor(tm * 16) % 2, tip[0], tip[1], .8 + .5 * w, { mid: true, rot: tip[2] + side * Math.PI / 2 });
+		if (!shut) art(view, 'spark', Math.floor(tm * 16) % 2, tip[0], tip[1], .8 + .5 * w, { mid: true, rot: tip[2] + side * Math.PI / 2 });
 	}
 	// Whom the runner brings the bolt to: a thread to him and a star over his head.
 	const from = q[3] ? view.game.enemyPos(q[0], {}) : null, to = from && view.game.enemyPos(q[3], {});
