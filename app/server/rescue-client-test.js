@@ -129,9 +129,9 @@ for (const up of [['up', 2], ['up', 2, 'rescue', 1, 54]]) {
 	}
 }
 {
-	const pending = ['Отмашка', 'Мия пал — поднимите его!', 'Ян пал — поднимите его!'];
+	const pending = ['Отмашка', 'Мия на земле — помогите встать!', 'Ян на земле — помогите встать!'];
 	const children = pending.map(textContent => ({ textContent, remove: () => pending.splice(pending.indexOf(textContent), 1) }));
 	const ally = { isDirector: () => false, meta: () => ({ name: 'Мия' }) };
 	notify('up', 2, { me: 1 }, {}, ally, () => ({ children }));
-	assert.deepEqual(pending, ['Отмашка', 'Ян пал — поднимите его!']);
+	assert.deepEqual(pending, ['Отмашка', 'Ян на земле — помогите встать!']);
 }

@@ -19,7 +19,7 @@ const bind = new Function('game', 'state', 'ui', 'net', 'HORDE_RULESET', '$',
 	main.match(/const helpSuffix = .*?;/)[0] + '\n' +
 	main.slice(main.indexOf('game.onEvent ='), main.indexOf('\nfunction pick(')));
 const report = hordeDownText({ cause: 'Разряд Медного проводника' });
-const call = 'Даша пал — поднимите его!';
+const call = 'Даша на земле — помогите встать!';
 
 function scene(t) {
 	t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
