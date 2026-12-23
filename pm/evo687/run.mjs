@@ -3,6 +3,7 @@
 // PLAYWRIGHT=/path/to/playwright/index.mjs when the package is not installed next to the script.
 // SLOW=3 runs the clocks of the server, the page and the player three times slower: a busy machine then still draws
 // every frame. The recording is sped up back to the normal speed and saved as play.mp4.
+// KEYS=1 shows the held keys in the corner.
 // Result: play.webm, a PNG per shot('name'), proof.json with the server counters and page errors.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -55,6 +56,16 @@ try {
 				window.requestAnimationFrame = f => raf(t => f(t / k));
 				for (const name of ['setTimeout', 'setInterval']) { const own = window[name].bind(window); window[name] = (f, ms = 0, ...a) => own(f, ms * k, ...a); }
 			}, slow);
+			// KEYS=1 shows the held keys: a player knows what they press, a viewer of a recording does not.
+			if (process.env.KEYS) await p.addInitScript(() => addEventListener('DOMContentLoaded', () => {
+				const box = document.createElement('div'), held = new Set(), names = { KeyW: '\u2191', KeyA: '\u2190', KeyS: '\u2193', KeyD: '\u2192', Space: 'рывок' };
+				box.style.cssText = 'position:fixed;left:230px;top:566px;z-index:99999;font:700 40px/56px Arial;color:#ffe14d;background:#000c;padding:0 14px;border-radius:8px;pointer-events:none';
+				const show = () => { box.textContent = 'клавиши: ' + (['KeyA', 'KeyD', 'KeyW', 'KeyS', 'Space'].filter(k => held.has(k)).map(k => names[k]).join(' ') || '—'); };
+				addEventListener('keydown', e => { held.add(e.code); show(); }, true);
+				addEventListener('keyup', e => { setTimeout(() => { held.delete(e.code); show(); }, e.code === 'Space' ? 250 : 0); }, true);
+				show();
+				document.body.append(box);
+			}));
 			await p.goto(base + '/');
 			await p.waitForFunction(() => window.__nh?.net.connected && __nh.renderer.sprites.ready);
 			await p.locator('#menu-create').click();

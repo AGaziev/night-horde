@@ -123,11 +123,14 @@ test('#694 Чехарда: a turn sends the bolt over the heads at once, for as 
 	const { foes, keep } = chase(a);
 	a.go(1, [1, 0], keep);
 	a.h.weapons.get('lightning').t = 1e9;
-	a.go(.45, [0, 1], keep);
-	assert(a.stat('stormcallerLeap') >= 1, 'answers within half a second');
+	a.go(.5, circle, keep);
+	assert.equal(a.stat('stormcallerLeap'), 0);
+	assert(a.extra()?.[0]?.[2] >= 4, 'half a loop is seen winding up');
+	a.go(.6, t => circle(t + .5), keep);
+	assert(a.stat('stormcallerLeap') >= 1, 'a loop lets it go');
 	assert(a.poses().includes(POSE.step));
 	const hp = a.h.hp;
-	a.go(1.6, circle, keep);
+	a.go(1.6, t => circle(t + 1.1), keep);
 	assert(a.stat('stormcallerLeap') >= 8, 'goes on: ' + a.stat('stormcallerLeap'));
 	assert.equal(a.stat('stormcallerSlam'), 0, 'no slam while she turns');
 	assert(foes.filter(e => e.hold).length >= 5, 'the pursuit sits');
@@ -166,12 +169,56 @@ test('#694 Чехарда: the longer the turn, the wider the slam, and she can 
 		assert(a.extra()?.[0], 'the next turn plays again');
 		return q[5];
 	};
-	assert(wide(1.8) > wide(.6));
+	assert(wide(2.6) > wide(1));
 });
 
-test('#694 Чехарда: two stragglers get the ordinary bolt', () => {
+test('#694 Чехарда: an about-turn is enough, the slam comes within .8 s after she straightens up however long she turned', () => {
+	for (const s of [.1, 1.2, 2.4]) {
+		const a = arena(['stormcallerLeap']);
+		const { keep } = chase(a, 12);
+		a.go(1, [1, 0], keep);
+		a.go(s, s < .2 ? [-1, .1] : circle, keep);
+		const way = s < .2 ? [-1, .1] : circle(s), from = a.room.time;
+		let at = null;
+		a.go(1.2, way, () => { keep(); if (at === null && a.stat('stormcallerSlam')) at = a.room.time - from; });
+		assert(at !== null && at <= .8, 'turned for ' + s + ', slam after ' + at);
+	}
+});
+
+test('#694 Чехарда: dodging and single corners do not set it off, only a loop does', () => {
+	const ways = [t => [Math.cos(.8 * Math.sin(t * 3)), Math.sin(.8 * Math.sin(t * 3))], t => (t % 2 < 1 ? [1, 0] : [0, 1])];
+	for (const way of ways) {
+		const a = arena(['stormcallerLeap']);
+		const { keep } = chase(a, 12);
+		a.go(6, way, keep);
+		assert.equal(a.stat('stormcallerLeap'), 0);
+		assert(a.stat('main') >= 5);
+		a.go(1.1, circle, keep);
+		assert(a.stat('stormcallerLeap') >= 1);
+	}
+});
+
+test('#694 Чехарда: the bolt goes round her the way she turns', () => {
+	for (const side of [1, -1]) {
+		const a = arena(['stormcallerLeap']);
+		const at = Array.from({ length: 16 }, (_, i) => [Math.cos(i / 16 * Math.PI * 2) * 150, Math.sin(i / 16 * Math.PI * 2) * 150]), foes = at.map(p => a.foe(...p));
+		const keep = () => foes.forEach((e, i) => { if (!e.hold && !e.dead) { e.x = a.h.x + at[i][0]; e.y = a.h.y + at[i][1]; } });
+		a.go(.6, [1, 0], keep);
+		let sum = 0, old = null;
+		a.go(2.6, t => [Math.cos(t * 2.2), side * Math.sin(t * 2.2)], () => {
+			keep();
+			const q = a.h.arsenalState.stormcallerLeap;
+			if (!q || q.last === old) return;
+			if (old) { const d = Math.atan2(q.last.y - a.h.y, q.last.x - a.h.x) - Math.atan2(old.y - a.h.y, old.x - a.h.x); sum += Math.atan2(Math.sin(d), Math.cos(d)); }
+			old = q.last;
+		});
+		assert(sum * side > 1.5, 'side ' + side + ' went ' + sum.toFixed(2));
+	}
+});
+
+test('#694 Чехарда: a single straggler gets the ordinary bolt', () => {
 	const a = arena(['stormcallerLeap']);
-	const { keep } = chase(a, 2);
+	const { keep } = chase(a, 1);
 	a.go(5, circle, keep);
 	assert.equal(a.stat('stormcallerLeap'), 0);
 	assert(a.stat('main') >= 4);
@@ -197,10 +244,13 @@ test('#694 Эстафета: the last one runs off with the bolt, hands it over 
 	assert(a.stat('stormcallerRelay') >= 2, 'passes ' + a.stat('stormcallerRelay'));
 	const s = a.h.arsenalState;
 	if (!s.stormRelay) return assert(a.stat('stormcallerRelay') >= 5, 'it was carried to the end');
-	const runner = s.stormRelay.e;
-	a.go(.5, [-way[1], way[0]], stay);
-	assert(!s.stormRelay || s.stormRelay.e !== runner, 'the bolt came to the baton');
-	assert.equal(s.stormcallerLeap?.path[1]?.id, runner.id);
+	let called = null;
+	a.go(1.2, t => circle(1.2 + t), () => {
+		stay();
+		if (!called && s.stormcallerLeap && !s.stormcallerLeap.over) called = { to: s.stormcallerLeap.path[1].id, flag: s.stormcallerLeap.called, now: s.stormRelay?.e?.id };
+	});
+	assert(called, 'the loop starts a new game');
+	assert(called.flag && called.to === called.now, 'the bolt goes straight to the baton');
 });
 
 test('#694 Эстафета: there is one baton even when the runner is too far to be called', () => {
@@ -221,6 +271,17 @@ test('#694 Эстафета: there is one baton even when the runner is too far 
 	assert(a.stat('stormcallerSlam') > slams, 'a new slam came');
 	assert.equal(batons, 1);
 	assert(foes.length);
+});
+
+test('#694 Эстафета: a boss who got the slam is shown with the bolt', () => {
+	const a = arena(PAIRS[0]), b = a.room.spawnEnemy('ram', [a.h], .5, [a.h.x - 150, a.h.y + 20]);
+	b.hp = b.maxHp = 1e7;
+	let shown = false;
+	const keep = () => { b.x = a.h.x - 120; b.y = a.h.y + 20; };
+	a.go(1, [1, 0], keep);
+	a.go(1, circle, keep);
+	a.go(1.5, circle(1), () => { keep(); const q = a.extra()?.[0]; shown ||= !!q && q[0] === b.id && q[1] === 1; });
+	assert(shown);
 });
 
 test('#694 A lone boss is hopped on again and again, no weaker than by the usual bolt, and never led', () => {
@@ -563,6 +624,47 @@ test('#687 Every set of up to four cards survives twenty seconds of a thick figh
 			assert(heaviest < 1200, 'row ' + heaviest);
 		});
 	} finally { Math.random = random; }
+});
+
+test('#694 Attack cards count on a lone boss while she turns: the leaps carry the ordinary volleys', () => {
+	const random = Math.random, many = (id, n) => Array(n).fill(id);
+	try {
+		for (const cards of [['fly', ...many('ratchet', 3)], ['blast', 'ice', 'hold'], ['blast', 'ice', 'hold', 'fly', ...many('ratchet', 3), ...many('edge', 3)]]) {
+			const dealt = more => [1, 2].reduce((sum, seed) => {
+				Math.random = generator(seed);
+				const a = arena([...cards, ...more]), b = a.room.spawnEnemy('ram', [a.h], .5, [a.h.x - 150, a.h.y + 20]);
+				b.hp = b.maxHp = 1e7;
+				a.room.rebuildGrid();
+				a.go(24, t => (t % 6 < 3 ? [Math.cos(.9 * Math.sin(t * 1.6)), Math.sin(.9 * Math.sin(t * 1.6))] : circle(t)));
+				return sum + b.maxHp - b.hp;
+			}, 0);
+			const usual = dealt([]);
+			for (const more of [['stormcallerLeap'], PAIRS[0]]) {
+				const k = dealt(more) / usual;
+				assert(k >= .9 && k <= 1.8, [...cards, ...more].join() + ': ' + k.toFixed(2));
+			}
+		}
+	} finally {
+		Math.random = random;
+	}
+});
+
+test('#694 Losing the card in the middle of a leap and a far jump free everybody at once, the ordinary bolt is back', () => {
+	for (const how of ['card', 'jump']) {
+		const a = arena(PAIRS[0]);
+		const { foes, keep } = chase(a, 10);
+		a.go(1, [1, 0], keep);
+		a.go(1.2, circle, keep);
+		assert(a.h.arsenalState.stormcallerLeap && foes.some(e => e.hold), 'in the middle of it');
+		if (how === 'card') a.h.arsenal = gearOf(['teeth', 'special']);
+		else a.h.x += 400;
+		a.go(dt * 2, [1, 0]);
+		assert(foes.every(e => !e.hold), how);
+		assert(!a.h.arsenalState.stormcallerLeap, how + ': no leap out of a jump');
+		const main = a.stat('main');
+		a.go(3, [1, 0], keep);
+		assert(a.stat('main') > main, how);
+	}
 });
 
 test('#687 Losing the card on the way drops the thing and frees the bodies', () => {

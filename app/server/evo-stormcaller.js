@@ -23,12 +23,14 @@ export function aim(c, p, kind, range) {
 	return best ?? undefined;
 }
 
-export function fire(c) {
+export function fire(c, src) {
 	if (c.kind !== 'main' || !live(c.room, c.h)) return;
 	cloud.hang(c);
 	troika.wake(c);
 	// The bolt is out skipping over the heads, this is the very same one.
-	return leap.busy(c.s);
+	if (!leap.busy(c.s)) return;
+	leap.load(c, src);
+	return true;
 }
 
 export function step(c, dt, old, api) {
@@ -53,6 +55,7 @@ export function step(c, dt, old, api) {
 		run.y /= l;
 	}
 	if (b.stormcallerLeap) leap.step(c, distance(h, old), api);
+	else if (s.stormcallerLeap || s.stormRelay) leap.drop(c);
 	cloud.step(c, dt, run);
 	troika.step(c, dt, run);
 }

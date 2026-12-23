@@ -31,7 +31,7 @@ const away = () => { let a = null; return v => {
 }; };
 // #694. Runs from the pursuit, then turns around it for a while, then runs straight again. Knows nothing of the cards,
 // so the same person can play the old move and the new one.
-const loop = (straight = 1.3, round = 1.5) => { let side = 1, till = 0, bend = false, a = 0; return v => {
+const loop = (straight = 2.4, round = 1.9) => { let side = 1, till = 0, bend = false, a = 0; return v => {
 	const m = mass(v, 320), near = v.foes.filter(f => D(f) < 60);
 	if (!m) return { x: Math.cos(v.t * .8), y: Math.sin(v.t * .8) };
 	const u = unit(m);

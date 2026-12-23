@@ -41,7 +41,7 @@ export function draw(view) {
 
 // ---- leapfrog
 
-const HEAD = 22, FADE = .38;
+const HEAD = 22, FADE = .28;
 // One hop of the bolt: an arc from head to head, drawn as far as it has got.
 function arc(view, a, b, seg) {
 	const { tm } = view, u = clamp((tm - a.t) / Math.max(.03, b.t - a.t)), left = 1 - Math.max(0, tm - b.t) / FADE;
@@ -63,11 +63,34 @@ function arc(view, a, b, seg) {
 function leapfrog(view, q) {
 	const { layer, tm, x, y } = view, path = [];
 	if (layer !== 'front') return;
-	for (let i = 2; i < q.length; i += 5) path.push({ id: q[i], x: q[i + 1], y: q[i + 2], t: q[i + 3] / 100, kind: q[i + 4], hero: i === 2 && !q[i] });
+	for (let i = 3; i < q.length; i += 5) path.push({ id: q[i], x: q[i + 1], y: q[i + 2], t: q[i + 3] / 100, kind: q[i + 4], hero: i === 3 && !q[i] });
 	if (path[0]?.hero) Object.assign(path[0], { x, y: y - 8 });
+	// The loop winds the bolt up round her staff: the further round, the bigger and the faster.
+	if (q[2] >= 3) {
+		const w = q[2] / 9, sx = x, sy = y - 34;
+		for (const k of [0, 1 / 3, 2 / 3]) {
+			const a = (tm * (1 + w * 1.6) + k) * Math.PI * 2, r = 14 + 22 * w;
+			art(view, 'spark', Math.floor(tm * 16) % 2, sx + Math.cos(a) * r, sy + Math.sin(a) * r * .5, .3 + .65 * w, { mid: true, alpha: .35 + .65 * w, rot: a + Math.PI / 2 });
+		}
+		art(view, 'star', 0, sx, sy, .25 + .75 * w, { mid: true, alpha: .3 + .6 * w, rot: tm * 4 });
+	}
+	// A boss does not run with the bolt, it crackles over his head.
+	const boss = q[1] ? view.game.enemyPos(q[0], {}) : null;
+	if (boss) for (const k of [0, .5]) art(view, 'spark', Math.floor(tm * 14) % 2, boss.x + Math.cos((tm + k) * 7) * 34, boss.y - 62 + Math.sin((tm + k) * 7) * 12, 1.1, { mid: true, rot: tm * 5 + k * 6 });
 	let tip = null;
 	for (let i = 1; i < path.length; i++) tip = arc(view, path[i - 1], path[i], i) ?? tip;
 	for (const p of path) if (!p.hero && !p.kind && tm >= p.t && tm < p.t + .16) art(view, 'star', 0, p.x, p.y - HEAD, .5 + (tm - p.t) * 3, { mid: true, alpha: clamp((.16 - tm + p.t) * 9), rot: p.x });
+	// While she turns she holds the bolt on a live thread; the thread is gone the moment it slams.
+	const last = path.at(-1);
+	if (last && !last.kind && tm < last.t + .2) {
+		const from = [x, y - 30], to = tip ?? [last.x, last.y - HEAD], len = Math.hypot(to[0] - from[0], to[1] - from[1]), n = Math.max(2, Math.round(len / 26));
+		const at = k => [mix(from[0], to[0], k) + wave(tm, 5, k * 2) * 5 * Math.sin(k * Math.PI), mix(from[1], to[1], k) + wave(tm, 6, k * 3) * 5 * Math.sin(k * Math.PI)];
+		for (let i = 1; i <= n; i++) {
+			const a = at((i - 1) / n), b = at(i / n), l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+			art(view, 'wire', 1 + (i + Math.floor(tm * 20)) % 2, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, .5, { mid: true, alpha: .8, rot: Math.atan2(b[1] - a[1], b[0] - a[0]), sx: Math.max(6, l * 1.1) / 32, sy: 1.1 });
+		}
+		art(view, 'star', 0, from[0], from[1], path[0].hero ? .5 + clamp((path[0].t + .25 - tm) * 4) * .9 : .5, { mid: true, alpha: .9, rot: tm * 6 });
+	}
 	if (tip) art(view, 'spark', Math.floor(tm * 18) % 2, tip[0], tip[1], 1.05, { mid: true, rot: tip[2] });
 }
 
@@ -324,7 +347,7 @@ function look(view, type, m, age, v, id) {
 }
 
 export function status(id, { extra }) {
-	if (id === 'stormcallerRelay' && extra?.[0]?.[0]) return 'бежит';
+	if (id === 'stormcallerRelay' && extra?.[0]?.[0]) return extra[0][1] ? 'на боссе' : 'бежит';
 	if (id === 'stormcallerCloud' && extra?.[1]?.[2] >= 8) return 'сыта';
 	if (id === 'stormcallerRain' && extra?.[1]?.[3]) return 'улов ' + extra[1][3];
 	if (id === 'stormcallerTroika' && extra?.[2]?.[0]) return 'ворота';
