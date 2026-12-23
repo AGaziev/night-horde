@@ -299,22 +299,37 @@ function guardStands(r, h, human) {
 	return crowdAt(r, h.x, h.y, human ? 110 : 90) < 3 && !r.hostile.some((s) => (s.x - h.x) ** 2 + (s.y - h.y) ** 2 < 140 * 140);
 }
 
-// #694 SIM_TURN=1: a storm caller makes a deliberate loop every TURN_EVERY seconds while at least two enemies are near, by
-// the eight directions of a keyboard: one step of 45 degrees per reaction. The rule reads only the crowd, never the cards,
-// so both code variants of a comparison get the same input. Default 0: nobody loops on purpose.
-const TURN = process.env.SIM_TURN === '1', TURN_EVERY = 4, TURN_STEPS = 6;
+// #694 SIM_TURN=1: a storm caller makes a deliberate loop every SIM_TURN_EVERY seconds while at least two enemies or a boss
+// are near, by the eight directions of a keyboard: one step of 45 degrees per reaction. The rule reads only the field, never
+// the cards, so both code variants of a comparison get the same input. Default 0: nobody loops on purpose.
+const TURN = process.env.SIM_TURN === '1', TURN_EVERY = +(process.env.SIM_TURN_EVERY ?? 4), TURN_STEPS = 6, TURN_ANSWER = 2;
+const turnCard = (h) => ['stormcallerLeap', 'stormcallerBow'].find((id) => h.arsenal?.[id]);
+const turnTarget = (r, h) => crowdAt(r, h.x, h.y, 260) >= 2 || r.enemies.some((e) => e.boss && !e.dead && Math.hypot(e.x - h.x, e.y - h.y) <= 260 + e.r);
 function loop(r, h, state, vx, vy) {
-	const s = state.get(h.pid) ?? { next: 0, left: 0, a: 0, side: 1, loops: 0 };
-	state.set(h.pid, s);
+	const s = state.get(h.pid);
 	if (!s.left) {
-		if (r.time < s.next || Math.hypot(vx, vy) < .01 || h.hp < h.maxHp * .35 || crowdAt(r, h.x, h.y, 260) < 2) return [vx, vy];
+		if (r.time < s.next || Math.hypot(vx, vy) < .01 || h.hp < h.maxHp * .35 || !turnTarget(r, h)) return [vx, vy];
 		s.left = TURN_STEPS;
 		s.a = Math.round(Math.atan2(vy, vx) / (Math.PI / 4)) * Math.PI / 4;
 		s.side = s.loops++ % 2 ? -1 : 1;
+		const id = turnCard(h);
+		if (id) { s.withCard++; s.wait.push({ id, until: r.time + TURN_ANSWER, was: h.arsenalStats?.[id] ?? 0 }); }
 	}
 	s.a += s.side * Math.PI / 4;
 	if (!--s.left) s.next = r.time + TURN_EVERY;
 	return [Math.cos(s.a), Math.sin(s.a)];
+}
+// Did the move answer the loop within two seconds, and what was counted when the Lord came. Reads only, once per tick.
+function watchLoops(r, state) {
+	for (const [pid, s] of state) {
+		const h = r.heroes.get(pid);
+		if (!h) continue;
+		s.wait = s.wait.filter((w) => {
+			if ((h.arsenalStats?.[w.id] ?? 0) > w.was) { s.answered++; return false; }
+			return r.time < w.until;
+		});
+		if (!s.lord && r.fin?.lord) s.lord = { at: r.time, loops: s.loops, stats: { ...h.arsenalStats } };
+	}
 }
 
 // TICKS=1: wall time of Room.tick over the last 40% of the run (ms), printed as {tick: {avg, p99, max}}.
@@ -356,7 +371,7 @@ function runOnce(k) {
 	const route = r.isLiving && process.env.LIVING_ROUTE;
 	const directions=new Map();
 	const plan = new Map();
-	const loops = new Map();
+	const loops = new Map(TURN ? [...r.heroes.values()].filter((h) => h.hero === 'stormcaller').map((h) => [h.pid, { next: 0, left: 0, a: 0, side: 1, loops: 0, withCard: 0, answered: 0, wait: [], lord: null }]) : []);
 	const danceState = new Map(); // per run: the dancer's clock is the room's
 	const dodges = { crowd:0, blast:0, shot:0, lord:0 };
 	const result = runToTerminal(r, { k, seconds: SECS, tickHz: TICK_HZ }, (i) => {
@@ -558,6 +573,7 @@ function runOnce(k) {
 			r.tick(dt);
 			if (r.time > SECS * 0.6) TICKS.push(performance.now() - t0);
 		} else r.tick(dt);
+		if (TURN) watchLoops(r, loops);
 		drainOffers(r, pending, choose, chooseBan);
 		if (FORGE_ITEMS) for (const h of r.heroes.values()) {
 			const hand = h.smithyChoice;
@@ -571,7 +587,10 @@ function runOnce(k) {
 	});
 	if (r.isLiving) result.completion.dodges = dodges;
 	// How often every move really worked, with the cards in the order they were taken.
-	if (FORGE_LEVELS) result.completion.moves = [...r.heroes.values()].map((h) => ({ pid: h.pid, hero: h.hero, items: h.smithy?.items, stats: { ...h.arsenalStats }, loops: loops.get(h.pid)?.loops ?? 0 }));
+	if (FORGE_LEVELS) result.completion.moves = [...r.heroes.values()].map((h) => {
+		const { loops: count = 0, withCard = 0, answered = 0, lord = null } = loops.get(h.pid) ?? {};
+		return { pid: h.pid, hero: h.hero, items: h.smithy?.items, stats: { ...h.arsenalStats }, loops: count, withCard, answered, lord };
+	});
 	return result;
 }
 
