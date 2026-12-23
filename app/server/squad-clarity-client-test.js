@@ -141,8 +141,11 @@ test('#705 everybody the knight leads looks exactly as dangerous as he is: runni
 		const b = { e: r.enemies.flatMap(e => [e.id, ENEMY_TYPES.indexOf(e.type)]), eIdx: new Map(r.enemies.map((e, n) => [e.id, n * 2])) };
 		skins({ game: { view: { b }, enemyPos: () => null }, row: row(1), extra, tm: r.time, events: [], own: true, x: h.x, y: h.y }, (id, skin) => looks.set(id, skin), () => {});
 		// The start is rounded to a hundredth: in its first tick a pose may still be ahead of the clock.
+		const others = new Map();
+		skins({ game: { view: { b }, enemyPos: () => null }, row: row(1), extra, tm: r.time, events: [], own: false, x: h.x, y: h.y }, (id, skin) => others.set(id, skin), () => {});
 		for (const e of r.enemies) if (e.hold?.key in seen && r.time > e.hold.from + .01) {
 			seen[e.hold.key]++;
+			if (e.hold.key === 'rush') assert.equal(others.get(e.id).alpha, 1, 'whoever bites is not paler for a companion');
 			assert.equal(harmless(0, looks.get(e.id)), safe(e), e.hold.key);
 		}
 	}
@@ -155,7 +158,11 @@ test('#705 every sheet of a led body is painted ahead', () => {
 	for (const id of ahead) assert.ok(real.includes(id), id + ' is no sprite');
 	// The bodies of the stormcaller are being redrawn in #694 and join the list after it.
 	for (const name of fs.readdirSync(dir).filter(n => /^evo-\w.*\.js$/.test(n) && n !== 'evo-stormcaller.js'))
-		for (const [, id] of read(name).matchAll(/sheet: [^,;]*?'(evo_\w+?)'/g)) if (real.includes(id)) assert.ok(ahead.has(id), `${id} of ${name}`);
+		for (const [, look] of read(name).matchAll(/sheet: ([^,;]*)/g)) for (const [id] of look.matchAll(/evo_\w+/g)) if (real.includes(id)) assert.ok(ahead.has(id), `${id} of ${name}`);
+	// The knight builds his names out of a table of poses.
+	const poses = [...read('evo-knight.js').match(/^const poses = {([^}]*)}/m)[1].matchAll(/\['(\w+)', \d+\]/g)].map(m => 'evo_knight_' + m[1]);
+	assert.ok(poses.length > 8);
+	for (const id of poses) assert.ok(ahead.has(id), id);
 	assert.ok(ahead.has('evo_ranger_brute') && ahead.has('evo_ranger_bodies'));
 });
 
@@ -288,6 +295,7 @@ test('a solo run keeps the full strength of effects and has no rims', () => {
 	squad.update(game());
 	assert.equal(squad.rim(10, 10), true);
 	assert.equal(squad.rim(RIM_RANGE + 1, 0), false);
+	assert.deepEqual([squad.rim(130, 0), squad.rim(180, 0)], [true, false], '#705: only those about to bite');
 	squad.update(game({}, [row(1, 1), row(2)]));
 	assert.equal(squad.rim(10, 10), false, 'nobody hunts the fallen');
 });
@@ -327,6 +335,11 @@ test('frost climbs from the feet of a slowed enemy, a frozen one is ice from top
 	recolour(near, 'chill', 8, true);
 	assert.ok(blue(near, 6) < 20 && blue(near, 9) > 60, '#705: next to the hero only the feet are blue, it still bites');
 	assert.ok(blue(slow, 6) > 60);
+	// Two cells, the body of the first one ends higher: it has feet of its own.
+	const bat = grey();
+	for (let y = 5; y < 10; y++) for (let x = 0; x < 4; x++) bat[(y * 8 + x) * 4 + 3] = 0;
+	const img = { width: 8, height: 10, pixels: bat }, cold = dress({ img, flip: img, cw: 4 }, 'chill', true).img.data();
+	assert.ok(blue(cold, 4) > 60 && blue(cold, 2) < 20);
 	const sheet = strip(), knees = rim => dress(sheet, 'chill', rim).img.data(), at = 5 * 32;
 	assert.ok(knees(false)[at + 2] - knees(false)[at] > 60 && knees(true)[at + 2] - knees(true)[at] < 20, 'the copy with a rim is the one with blue feet');
 });

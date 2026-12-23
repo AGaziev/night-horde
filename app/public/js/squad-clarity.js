@@ -25,19 +25,22 @@ const TONES = {
 const mix = (a, b, k) => a + (b - a) * k;
 
 // `boots`: a slowed one next to the hero still bites, so only its feet are blue (#705).
-export function recolour(p, tone, w = p.length / 4, boots = false) {
+// The feet are found in every cell of `cw` on its own: a bat flaps up and down its sheet.
+export function recolour(p, tone, w = p.length / 4, boots = false, cw = w) {
 	const { from, to, mid, feet } = TONES[tone];
-	let top = 0, bottom = 0;
-	if (feet) {
-		const rows = p.length / 4 / w, solid = y => { for (let x = 0; x < w; x++) if (p[(y * w + x) * 4 + 3] > 100) return true; return false; };
-		while (top < rows - 1 && !solid(top)) top++;
-		for (bottom = rows - 1; bottom > top && !solid(bottom);) bottom--;
+	const tops = [], bottoms = [];
+	if (feet) for (let i = 0; i < p.length / 4; i++) {
+		if (p[i * 4 + 3] <= 100) continue;
+		const y = Math.floor(i / w), cell = Math.floor(i % w / cw);
+		tops[cell] ??= y;
+		bottoms[cell] = y;
 	}
 	for (let i = 0; i < p.length; i += 4) {
 		if (!p[i + 3]) continue;
 		let keep = TONES[tone].keep;
-		if (feet && bottom > top) {
-			const x = i / 4 % w, level = (Math.floor(i / 4 / w) - top) / (bottom - top);
+		const x = i / 4 % w, cell = Math.floor(x / cw), top = tops[cell], bottom = bottoms[cell];
+		if (bottom > top) {
+			const level = (Math.floor(i / 4 / w) - top) / (bottom - top);
 			// A ragged edge in blocks of the drawing instead of a smooth gradient.
 			if (level < (boots ? .84 : .5) + ((x >> 2) * 7 % 5) * .035) keep = .85;
 		}
@@ -69,7 +72,7 @@ function paint(img, cw, tone, rim) {
 	const x = c.getContext('2d', { willReadFrequently: true });
 	x.drawImage(img, 0, 0);
 	const data = x.getImageData(0, 0, c.width, c.height);
-	if (tone) recolour(data.data, tone, c.width, rim);
+	if (tone) recolour(data.data, tone, c.width, rim, cw);
 	if (rim) outline(data.data, c.width, c.height, cw);
 	x.putImageData(data, 0, 0);
 	return c;
