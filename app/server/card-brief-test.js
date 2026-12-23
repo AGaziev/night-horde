@@ -72,13 +72,16 @@ test('#693: a card names the whole gain: both ranks or what comes along', () => 
 	assert.match(cardBrief('witch', { cord: 1, ash: 1 }, 'edge').line, /36 → 44,64/);
 	const first = cardBrief('witch', { cord: 1 }, 'edge');
 	assert.match(first.line, /36 → 40,32/);
-	assert.equal(first.extra, '+ Угли: жар с убитых');
+	assert.equal([first.extra, first.hint].join(': '), '+ Угли: жар с убитых');
 	assert.match(first.body, /Вместе с ней «Угли»: убитый оставит жар на 1,7 с\.$/);
-	assert.equal(cardBrief('witch', { cord: 1 }, 'cord').extra, '+ Вертлюг: колышек стреляет');
-	assert.equal(cardBrief('witch', { cord: 1 }, 'blast').extra, '+ Запал', 'a long line leaves no row for the words');
+	assert.equal(cardBrief('witch', { cord: 1 }, 'cord').extra, '+ Вертлюг');
+	assert.equal(cardBrief('witch', { cord: 1 }, 'cord').hint, 'колышек стреляет');
+	assert.equal(cardBrief('witch', { cord: 1 }, 'blast').extra, '+ Запал');
+	assert.equal(cardBrief('witch', { cord: 1 }, 'blast').hint, undefined, 'a long line leaves no row for the words');
 	// A pal that changes a number of its card changes it in the text of the card too.
 	assert.match(cardBrief('witch', { cord: 1, ice: 1, rime: 1 }, 'ice').body, /в течение 2,25 с\. Вместе с ней «Холодное железо»/);
 	assert.match(cardBrief('witch', { cord: 1, pin: 1, comb: 1 }, 'pin').line, /28% удара каждый 21 шаг врага/);
+	assert.match(cardBrief('witch', { cord: 1, pin: 1, comb: 1 }, 'pin').body, /урон за каждый 21 шаг\. .*раз в 25 → 21 шаг\.$/);
 	assert.match(cardBrief('witch', { cord: 1 }, 'cord').line, /2 шнуров/);
 	const linked = cardBrief('witch', { cord: 1 }, 'spindle');
 	assert.equal(linked.extra, '+ Шнур ×2');

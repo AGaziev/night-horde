@@ -564,7 +564,7 @@ function cardInfo(hero, b, id, live = null, n = (b[id] || 0) + 1) {
 	if (id === 'flag' && b.spring) note = 'Знамя ставится на 0,4 с позже выпуска Пружины.';
 	if (id === 'spring' && b.spring) note = 'Ещё ' + steps(stats.wind) + ' до полной серии.';
 	if (id === 'stop') note = 'Набери заряд за ' + steps(stats.wind) + ' и развернись.';
-	if (id === 'pin' && b.burr) body = body.replace('25 шагов', 25 - b.burr * 4 + ' шагов');
+	if (id === 'pin' && b.burr) body = body.replace('каждые 25 шагов', b.burr === 1 ? 'каждый 21 шаг' : 'каждые ' + (25 - b.burr * 4) + ' шагов');
 	if (id === 'ice' && b.sink) body = body.replace('1,8 с', pretty(1.8 + 0.45 * b.sink) + ' с');
 	if (id === 'ice' && b.pin) note = 'Репей будет срабатывать реже.';
 	const family = origins.includes(id) ? origins : ['pin', 'blast', 'ice'].includes(id) ? ['pin', 'blast', 'ice'] : null;

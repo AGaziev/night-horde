@@ -317,7 +317,7 @@ function levelHead(hero, { ranks }, picked, aid, badges, picks) {
 // #692. In the fight a card shows one line, and an evolution also the movement that sets it off.
 // The full text sits next to it and replaces the line while the fight is paused.
 function levelOption(hero, ranks, id, index, pick, live) {
-	const { title, n, max, body, note, icon: pic, group, move, line, extra, closes, own } = cardBrief(hero, ranks, id, live);
+	const { title, n, max, body, note, icon: pic, group, move, line, extra, hint, closes, own } = cardBrief(hero, ranks, id, live);
 	const vital = group === 5, evolution = group >= 6, parent = group === 7 && cardParent(id);
 	const tag = vital ? vitalTag(id, n) : evolution ? caption[group] + (parent ? ' · ' + getName(parent, hero) : '') : closes ? '' : n === max && ranks[id] ? 'Последний ранг' : own ? 'Основная атака' : '';
 	const name = vital ? title : ranked(title, n);
@@ -337,7 +337,11 @@ function levelOption(hero, ranks, id, index, pick, live) {
 	const [gain, cost] = vital ? [line] : line.split(/(?= · [^·]*(?:−|боссы))/);
 	const brief = el('span', 'card-brief', gain);
 	if (cost) brief.append(el('span', 'card-cost', cost));
-	if (extra) brief.append(' ', el('span', 'card-extra', (evolution || extra[0] === '+' ? '' : '· ') + extra));
+	if (extra) {
+		const more = el('span', 'card-extra', (evolution || extra[0] === '+' ? '' : '· ') + extra);
+		if (hint) more.append(el('span', 'card-hint', ': ' + hint));
+		brief.append(' ', more);
+	}
 	button.append(brief);
 	const need = el('span', 'smithy-need', note);
 	button.append(el('span', 'smithy-effect', body), need);

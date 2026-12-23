@@ -105,7 +105,7 @@ const lines = {
 	width: (n, h, hero, b, next, now) => fromTo('Ширина удара', pretty(now.area), pretty(next.area)),
 	reach: (n, h, hero, b, next, now) => fromTo('Дальность подбора', now.reach, next.reach),
 	dash: (n, h, hero, b, next, now) => fromTo('Рывок раз в', pretty(now.dash), pretty(next.dash)) + ' с',
-	burr: (n, h) => fromTo('Репей колет каждые', 25 - 4 * h, 25 - 4 * n) + ' шагов',
+	burr: (n, h) => fromTo('Репей колет раз в', 25 - 4 * h, 25 - 4 * n) + (n === 1 ? ' шаг' : ' шагов'),
 };
 
 // Cards that strengthen the hero's own weapon say so: a small percent is hard to notice in the crowd.
@@ -118,7 +118,7 @@ const pals = {
 	spindle: 'колышек стреляет', cordWeight: 'срез сильнее', stop: 'залп на развороте', double: 'ещё один удар',
 	pawl: 'заряд быстрее', two: 'струна режет', buckle: 'рывок несёт знамя', silk: 'бьёт дальше',
 	blastCord: 'метит соседей', stake: 'взрыв шире', rime: 'осколки по соседям', sink: 'держится дольше',
-	comb: 'цепляет соседей', burr: 'колет чаще', fires: 'жар сильнее',
+	comb: 'цепляет соседей', burr: 'колет чаще', fires: 'больнее на углях',
 };
 // The rank of another card that comes along, see dealt(): short for the fight, full for the pause.
 function companion(hero, b, id, gain) {
@@ -138,7 +138,7 @@ export function cardBrief(hero, before, id, live = null) {
 	const h = before[id] || 0, gain = dealt(before, id), to = h + gain.filter(k => k === id).length;
 	const { extra, hint, more = '' } = companion(hero, before, id, gain);
 	// These two change a number of the card they come with.
-	const b = gain[1] === 'sink' || gain[1] === 'burr' ? { ...before, [gain[1]]: 1 } : before;
+	const b = gain[1] !== id && ['sink', 'burr'].includes(gain[1]) ? { ...before, [gain[1]]: 1 } : before;
 	const info = cardInfo(hero, b, id, live, to), { group, n, note, closes = [] } = info, body = info.body + more;
 	Object.assign(info, { body, extra, max: common[id][0] });
 	if (group === 5) return { ...info, line: vitalBrief(hero, b, id, live, to), closes: closes.length ? 'остальные линии' : '' };
@@ -148,7 +148,7 @@ export function cardBrief(hero, before, id, live = null) {
 		return { ...info, move, line, closes: '' };
 	}
 	const line = lines[id]?.(n, h, hero, b, specs(hero, { ...b, [id]: n }), specs(hero, b)) ?? note.replace('Атак/с', 'Атак в секунду');
-	if (hint && !closes.length && line.length <= ROW) info.extra += ': ' + hint;
+	if (!closes.length && line.length <= ROW) info.hint = hint;
 	return { ...info, line, closes: closes.join(', '), own: own(id) };
 }
 

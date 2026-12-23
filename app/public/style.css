@@ -775,6 +775,8 @@ body:has(#snd-panel:not([hidden])) #smithy-dock { display: none; }
 .card-cost { color: #ffc861; }
 .card-extra { display: inline-block; color: #a5d6a7; }
 .arsenal-evolution .card-extra { display: block; }
+/* Beside an evolution the ordinary card is narrow: the name of the pal alone. */
+#smithy-options:has(.arsenal-evolution) .card-hint { display: none; }
 .card-closes { color: #ffb38a; font-size: 14px; }
 .arsenal-vital .card-closes { grid-column: 1 / -1; }
 .reading .card-brief, .reading .card-closes,
