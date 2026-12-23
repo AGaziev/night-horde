@@ -1,12 +1,12 @@
 // #709. Films the staged scenes in the real client, frame by frame.
 //   PLAYWRIGHT=/path/to/playwright/index.mjs node pm/reels/film.mjs [scene,scene|all] [out dir]
 // The server and the page share a clock that moves only between two frames, so a loaded machine changes nothing
-// and the same scene always gives the same reel. The camera is fixed; names, bars and the HUD stay out of the frame.
-// Result per scene: frames/*.png, reel.json with what the server counted.
+// and the same scene always gives the same reel. Names, bars and the HUD stay out of the frame.
+// Result: <scene>.mp4 (needs ffmpeg) and per scene frames/*.png, reel.json with what the server counted.
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -18,6 +18,14 @@ const [wanted = 'all', out = path.join(here, '../../../horde-709/reels')] = proc
 const moves = Object.keys(MOVES);
 const names = wanted === 'all' ? Object.keys(scenes) : wanted.split(',');
 const size = { width: 960, height: 540 }, TICK = 1000 / 30, SIGN = 1.3, BRIGHT = 'brightness(1.45) saturate(1.1)';
+
+// Where the camera stands at t: an easy glide between the keys [t, x, y, width].
+function camera(keys, t) {
+	const i = keys.findLastIndex(k => k[0] <= t), a = keys[Math.max(0, i)], b = keys[i + 1];
+	if (i < 0 || !b) return a.slice(1);
+	const u = (t - a[0]) / (b[0] - a[0]), k = u * u * (3 - 2 * u);
+	return [1, 2, 3].map(j => a[j] + (b[j] - a[j]) * k);
+}
 
 // Runs in the page before the game: a clock that can be stopped and a counter of messages.
 function stopwatch() {
@@ -38,12 +46,11 @@ function stopwatch() {
 	};
 }
 // Runs in the page once the scene stands: a still camera, no name, no bars.
-function direct({ width, origin, from, hide }) {
+function direct({ origin, from, hide }) {
 	const { game, renderer } = __nh;
 	Object.assign(game.local, { x: origin.x + from[0], y: origin.y + from[1] });
 	renderer.dprCtl.lock(1);
-	renderer.baseZoom = innerWidth / width;
-	game.cameraAnchor = () => origin;
+	window.__aim = ([x, y, w]) => { renderer.baseZoom = innerWidth / w; game.cameraAnchor = () => ({ x: origin.x + x, y: origin.y + y }); };
 	game.visual = { ...game.visual, numbers: 'off' };
 	game.meta(game.me).name = '';
 	renderer.drawVerbBar = () => {};
@@ -119,7 +126,7 @@ try {
 			await p.evaluate(() => __film.freeze());
 			await sleep(100); // the last messages of the running clock land first
 			const { origin } = await ask({ freeze: true });
-			await p.evaluate(direct, { width: scene.width ?? 480, origin, from: scene.from, hide: scene.hide ?? [] });
+			await p.evaluate(direct, { origin, from: scene.from, hide: scene.hide ?? [] });
 			const settle = async () => {
 				for (let n = 0; ; n++) {
 					const [mine, theirs] = [await p.evaluate(() => [__film.sent, __film.got]), await ask({})];
@@ -149,7 +156,7 @@ try {
 				// In slow motion the same tick is drawn several times on the way.
 				const slow = i < 0 ? 1 : scene.slow?.find(s => t >= s[0] && t < s[1])?.[2] ?? 1;
 				for (let j = 0; j < slow; j++) {
-					await p.evaluate(ms => { __film.step(ms / 2); __film.step(ms / 2); }, TICK / slow);
+					await p.evaluate(([ms, view]) => { __aim(view); __film.step(ms / 2); __film.step(ms / 2); }, [TICK / slow, camera(scene.camera, t + j / slow / 30)]);
 					if (i < 0) continue;
 					scene.steps.forEach((s, x) => { if (t >= s[0] - 1e-6) cues[x] ??= +(n / 30).toFixed(3); });
 					const x = scene.steps.findLastIndex((s, x) => s[2] && cues[x] !== null), age = x < 0 ? 9 : n / 30 - cues[x];
@@ -161,6 +168,9 @@ try {
 				await settle();
 			}
 			fs.writeFileSync(dir + '/reel.json', JSON.stringify({ name, ...scene, seconds: n / 30, cues, errors, log }, null, 1));
+			const end = n / 30 - .16;
+			execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', '30', '-i', dir + '/frames/%04d.png', '-vf', `scale=864:486:flags=area,fade=t=in:d=0.12,fade=t=out:st=${end.toFixed(3)}:d=0.16`,
+				'-c:v', 'libx264', '-preset', 'slow', '-tune', 'animation', '-crf', '30', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', path.join(out, name + '.mp4')]);
 			console.log(errors.length ? 'ОШИБКИ' : 'ок', name, JSON.stringify(last.state), errors.slice(0, 2).join('\n'));
 			if (errors.length) process.exitCode = 1;
 		} finally {
