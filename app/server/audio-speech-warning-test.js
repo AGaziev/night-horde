@@ -129,7 +129,7 @@ function hushed(ev, { speak = true, at = 1 } = {}) {
 	}
 	return s;
 }
-const cues = [['down', 2], ['lcue', 'bow', 0, 0], ['ltrapped', 2], ['boss'], ['finw'], ['peakw'], ['evt', 0]];
+const cues = [['down', 2], ['lcue', 'bow', 0, 0], ['ltrapped', 2, 8, 200, 0], ['boss'], ['finw'], ['peakw'], ['evt', 0]];
 for (const ev of cues) {
 	const { hush } = hushed(ev).sound.speech;
 	assert.equal(hush.targets[0].value, .5, ev[0] + ' hushes speech');
@@ -140,6 +140,11 @@ for (const ev of cues) {
 for (const ev of [['hit', 0, 0], ['die', 0, 0, 10], ['lcue', 'bow', 1050, 0]]) {
 	assert.deepEqual(hushed(ev).sound.speech.hush.targets, [], ev + ' leaves speech alone');
 }
+// Weapons borrow these sounds: the spearmaiden's palisade and the herald's bell must not hush anyone.
+assert.deepEqual(hushed(['ltrapped', 1]).sound.speech.hush.targets, [], 'own palisade leaves speech alone');
+const bell = hushed([]);
+assert.ok(bell.sound.at('down', quiet, 0, 0, .5, 0, 1.5), 'the bell sounds');
+assert.deepEqual(bell.sound.speech.hush.targets, [], 'the bell leaves speech alone');
 const late = hushed(['down', 2], { speak: false });
 assert.equal(late.sound.speech.hush.value, .5, 'a line that starts under a cue starts quieter');
 assert.deepEqual(late.sound.speech.hush.targets.map(e => e.value), [1]);
@@ -147,7 +152,7 @@ const after = hushed(['down', 2], { speak: false, at: 3 });
 assert.equal(after.sound.speech.hush.value, 1, 'a later line is not hushed');
 assert.deepEqual(after.sound.speech.hush.targets, []);
 // A short cue does not cut the hush of a longer one.
-const both = hushed([['down', 2], ['ltrapped', 2]]).sound.speech.hush.targets;
+const both = hushed([['down', 2], ['ltrapped', 2, 8, 200, 0]]).sound.speech.hush.targets;
 assert.equal(both.at(-1).t, hushed(['down', 2]).sound.speech.hush.targets.at(-1).t);
 // The warning keeps its own envelope on a separate node.
 const mixed = hushed([['down', 2], ['warn', 0, 0]]);
