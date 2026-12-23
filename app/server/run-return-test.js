@@ -9,6 +9,8 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { setTimeout as wait } from 'node:timers/promises';
 import WebSocket from 'ws';
+import { Hub } from './game.js';
+import { PROTO, clientProto } from './snapshot-codec.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'run-return-'));
 const preload = path.join(dir, 'listen.mjs');
@@ -24,6 +26,7 @@ const server = spawn(process.execPath, ['--import', new URL('../../pm/test-runti
 let output = '';
 server.stdout.on('data', (data) => { output += data; });
 for (let i = 0; i < 100 && !/TEST_LISTENING:\d+/.test(output); i++) await wait(100);
+if (!/TEST_LISTENING:\d+/.test(output)) { server.kill(); throw new Error('the server did not start: ' + output); }
 const host = `127.0.0.1:${output.match(/TEST_LISTENING:(\d+)/)?.[1]}`;
 
 // The browser around net.js. Net reads the tab's storage and transport when it is created or connects.
@@ -33,6 +36,9 @@ globalThis.WebSocket = WebSocket;
 globalThis.sessionStorage = { getItem: (k) => tab.store.get(k) ?? null, setItem: (k, v) => tab.store.set(k, v), removeItem: (k) => tab.store.delete(k) };
 globalThis.location = { protocol: 'http:', host, search: '' };
 globalThis.fetch = (url, init) => request(new URL(url, `http://${host}`), { ...init, headers: tab.uid ? { 'x-vibe-user-id': tab.uid } : {} });
+// Net never stops its heartbeat. The timers must not hold the process: a forced exit would hide failed checks.
+const every = globalThis.setInterval;
+globalThis.setInterval = (...args) => every(...args).unref();
 const { Net } = await import('../public/js/net.js');
 
 const tabs = [];
@@ -73,9 +79,8 @@ test('#724 return to the run from a new tab', { timeout: 60_000 }, async (t) => 
 	t.after(async () => {
 		for (const x of tabs) await closeTab(x);
 		server.kill();
-		await once(server, 'exit');
+		if (server.exitCode === null && server.signalCode === null) await once(server, 'exit');
 		fs.rmSync(dir, { recursive: true, force: true });
-		setImmediate(() => process.exit());
 	});
 
 	await t.test('the same hero, no second member; also when nobody new may enter', async () => {
@@ -131,4 +136,35 @@ test('#724 return to the run from a new tab', { timeout: 60_000 }, async (t) => 
 		back.net.send({ t: 'join', code: r.code });
 		assert.equal((await back.until('err')).msg, 'В этот забег вернуться нельзя');
 	});
+});
+
+test('#724 the kept place: in the run and on its results, not in the lobby and not in the Horde', () => {
+	const setup = (ruleset) => {
+		const back = [], errs = [];
+		const hub = new Hub((pid, msg) => { if (msg.t === 'err') errs.push(msg.msg); });
+		hub.onRunEnd = () => new Map();
+		hub.isConnected = (pid) => pid !== 2;
+		hub.onReturn = (pid, seat) => back.push([pid, seat]);
+		for (const [pid, uid] of [[1, 'a'], [2, 'b'], [3, 'c'], [12, 'b']]) { hub.addPlayer(pid, 'P' + pid, uid); clientProto.set(pid, PROTO); }
+		hub.handle(1, { t: 'create', mode: 'night', hero: 'knight', ruleset });
+		const room = hub.players.get(1).room;
+		for (const pid of [2, 3]) hub.handle(pid, { t: 'join', code: room.code, hero: 'witch' });
+		return { hub, room, back, errs, join: () => hub.handle(12, { t: 'join', code: room.code, hero: 'witch' }) };
+	};
+	const pve = setup('pve');
+	pve.join();
+	assert.deepEqual(pve.back, [], 'the lobby has its own rule');
+	pve.hub.handle(12, { t: 'leave' });
+	pve.room.start();
+	pve.join();
+	assert.deepEqual(pve.back, [[12, 2]]);
+	pve.room.finish(true, 2);
+	pve.join();
+	assert.deepEqual(pve.back, [[12, 2], [12, 2]], 'the results are his too');
+	const horde = setup('horde');
+	horde.hub.handle(1, { t: 'start' });
+	assert.equal(horde.room.state, 'play');
+	horde.join();
+	assert.deepEqual(horde.back, []);
+	assert.equal(horde.errs.at(-1), 'В Орду нельзя войти после начала матча');
 });

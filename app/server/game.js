@@ -2743,13 +2743,13 @@ export class Room {
 		return this.state === 'play' && !this.daily && !!this.finPlan && (this.members.size >= 2 || !!this.fin?.guards);
 	}
 
-	// Why `pid` (with portal user `uid`) cannot join this running room now, or null.
 	// #724: the pid that holds this portal user's place in the running or just finished game. The Horde has its own rule.
 	seatInRun(uid) {
 		if (this.state === 'lobby' || this.isHorde || uid === null || uid === undefined) return null;
 		return [...this.members.values()].find((m) => m.uid !== null && m.uid !== undefined && String(m.uid) === String(uid))?.pid ?? null;
 	}
 
+	// Why `pid` (with portal user `uid`) cannot join this running room now, or null.
 	lateJoinError(pid, uid) {
 		if (this.state === 'over') return 'Забег уже закончился — дождитесь новой игры в лобби';
 		if (this.state !== 'play') return 'Игра в этой комнате уже идёт';
