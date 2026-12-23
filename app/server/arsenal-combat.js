@@ -19,7 +19,7 @@ import * as herald from './evo-herald.js';
 // Each native weapon can override its aim/cast and own a short-lived state.
 // Shared strikes retain the launch-time gear, including flag and spring copies.
 const weapons = { knight, alchemist, stormcaller, spearmaiden, witch, ranger, smith, herald };
-const api = { fire, missile, sourceFor, lineStrike, fromImpact, radial, nearLine, edge, targetFor };
+const api = { fire, missile, sourceFor, lineStrike, fromImpact, radial, nearLine, edge, targetFor, afterStorm };
 
 const lane = [1, 1.14, 1.45, 1.78, 2.1, 2.36, 2.63, 2.9];
 const boss = [1, 1, 1.09, 1.2, 1.26, 1.3, 1.35, 1.4];
@@ -237,7 +237,7 @@ function missile(c, start, dir, mul, primary) {
 }
 
 function storm(c, src) {
-	const { room, h, target, p, b, power, mul, area } = c;
+	const { room, target, p, power, mul, area } = c;
 	const visited = [];
 	let next = target,
 		prev = p;
@@ -247,7 +247,12 @@ function storm(c, src) {
 		prev = position(next);
 		next = room.nearestFrom(prev, visited, 116 * area);
 	}
-	const end = prev;
+	afterStorm(c, prev);
+}
+
+// What the attack cards add where the lightning went out.
+function afterStorm(c, end) {
+	const { h, target, b, power, mul, area } = c;
 	if (b.teeth)
 		later(c, 0.2, () => {
 			if (target.dead) return;

@@ -89,6 +89,8 @@ export const scenes = {
 	leap: scene([B], night(200, 26), loop), leapAway: scene([B], night(200, 26), away), leapEarly: scene([B], night(95, 14), kite), leapShots: scene([B], spit, loop),
 	relay: scene([B, S], night(230, 30), loop), relayAway: scene([B, S], night(230, 30), away),
 	cloud: scene([K], night(200, 26), shade), cloudAway: scene([K], night(200, 26), away), cloudEarly: scene([K], night(95, 14), kite),
+	// #699. Feeds it to the full and lingers, so the shots of every fatness get on the record.
+	cloudWalk: scene([K], night(230, 34), () => shade(13)), cloudBoss: scene([K], boss, () => shade(13)),
 	rain: scene([K, R], night(230, 30), shade), rainAway: scene([K, R], night(230, 30), away),
 	troika: scene([T], night(200, 26), gates), troikaAway: scene([T], night(200, 26), away), troikaEarly: scene([T], night(95, 14), gates),
 	queue: scene([T, Q], night(230, 30), gates), queueAway: scene([T, Q], night(230, 30), away),

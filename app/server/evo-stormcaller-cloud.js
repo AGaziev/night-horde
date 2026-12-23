@@ -1,6 +1,6 @@
 // #687 «Сытая туча» and «Упыриный дождь». A cloud on a leash grows fat on the pursuit.
 // It is always the step out of its shade that lets it go: first the thunder, then the catch.
-import { distance, round } from './smithy-native.js';
+import { distance, round, zap } from './smithy-native.js';
 import { count } from './arsenal-effects.js';
 import { clearOfHeroes, release } from './evo-puppet.js';
 import { big, crowd, free, hurt, KEY, lead, mine, noise, pose, POSE, tell, toss, trip } from './evo-stormcaller-kit.js';
@@ -9,12 +9,60 @@ export const SHADE = 125;
 const BEHIND = 85, FULL = 14, FAST = 250, REST = 1.5;
 const XRAY = .55, STARE = 1.05, CATCH = 6, GULP = .42, KEEP = 8, PATIENCE = 4, FALL = .5, SLAM = 54;
 const LEAP = .25, FAR = 260, GROUP = 3;
+// #699. The cloud walks on lightning: legs by how fat it is, and how many bodies one shot may touch.
+const FAT = 8, PLUMP = 4, TREAD = 160, APART = 40, HUSH = .35, JUMP = 116, LIMIT = [0, 3, 4, 6], SUM = [0, 1, 2, 3, 3, 3.1, 3.2];
 
 export function hang(c) {
 	const { h, s, room } = c;
 	if (s.stormcallerCloud || !c.b.stormcallerCloud) return;
-	s.stormcallerCloud = { x: h.x, y: h.y, n: 0, fedAt: 0, seen: new Set(), under: true, at: 0, hollow: 0, rest: 0, load: null, rain: 0, leap: null };
+	s.stormcallerCloud = { x: h.x, y: h.y, n: 0, fedAt: 0, seen: new Set(), under: true, at: 0, hollow: 0, rest: 0, load: null, rain: 0, leap: null, held: [] };
 	tell(c, 20, h.x, h.y, 0);
+}
+
+// The thunder is the main event: a shot next to it is held back and comes out thin.
+export const waits = (k, now) => !!(k.at || k.leap || k.boom && now < k.boom + HUSH);
+
+const legsOf = k => (k.load || k.n >= FAT ? 3 : k.n >= PLUMP ? 2 : 1);
+
+// First everybody is chosen, then struck. The first leg goes for her own target, the others tread near the shade.
+export function treads(c, k) {
+	const { room, h, area } = c, n = legsOf(k), ok = e => !e.dead && !(e.immuneT > room.time) && !e.outpost && !e.caravan;
+	const target = c.target.dead ? c.aim() : c.target;
+	if (!target) return null;
+	const paths = [[target]], seen = [target];
+	for (const e of crowd(room, k, TREAD).filter(e => ok(e) && distance(e, k) <= TREAD).sort((a, b) => distance(a, k) - distance(b, k))) {
+		if (paths.length >= n) break;
+		if (seen.includes(e) || paths.some(p => distance(p[0], e) < APART)) continue;
+		paths.push([e]);
+		seen.push(e);
+	}
+	for (let i = 0, idle = 0; seen.length < LIMIT[n] && idle < paths.length; i++) {
+		const path = paths[i % paths.length], next = room.nearestFrom(path.at(-1), seen, JUMP * area);
+		if (!next) idle++;
+		else {
+			idle = 0;
+			path.push(next);
+			seen.push(next);
+		}
+	}
+	const rest = seen.length > 1 ? (SUM[seen.length] - 1) / (seen.length - 1) : 0;
+	return { n, target, paths, share: e => (e === target ? 1 : rest) };
+}
+
+export function legs(c, src, api) {
+	const { room, h, s, power, mul } = c, k = s.stormcallerCloud;
+	const t = treads({ ...c, aim: () => api.targetFor(c, h, c.range) }, k);
+	if (!t) return;
+	// A leg without a body of its own still stands on a lone boss, but only as a picture.
+	const feet = [...t.paths.map(p => p[0]), ...(t.target.boss ? Array(t.n - t.paths.length).fill(t.target) : [])];
+	tell(c, 26, k.x, k.y, t.n, ...feet.flatMap(e => [e.x, e.y]));
+	const spots = t.paths.map(p => p.map(e => ({ x: e.x, y: e.y })));
+	t.paths.forEach((path, i) => path.forEach((e, j) => {
+		const dmg = power * mul * t.share(e);
+		if (j) zap({ ...c, src }, spots[i][j - 1], e, dmg);
+		else if (!e.dead) room.hurtEnemy(e, dmg, h, src);
+	}));
+	api.afterStorm({ ...c, target: t.target }, spots[0].at(-1));
 }
 
 function follow(c, k, dt, run) {

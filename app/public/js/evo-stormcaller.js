@@ -131,7 +131,9 @@ function weather(view, q, p, led) {
 	const size = load ? 1.12 : .62 + .045 * n;
 	const growl = n >= 8 ? wave(tm, 11) * 1.6 : 0;
 	const frame = n >= 8 ? 3 : n >= 4 ? 2 : n ? 1 : 0;
-	const cy = p.y - CLOUD + wave(tm, .6) * 4 - (mood === 2 ? 16 : 0);
+	// It hops and squats at every shot of its own.
+	const spit = clamp(1 - (view.events.findLast(fx => fx.data[0] === 26)?.age ?? 1) / .2);
+	const cy = p.y - CLOUD + wave(tm, .6) * 4 - (mood === 2 ? 16 : 0) - 9 * spit;
 	for (let i = 0; i < led.length; i += 4) {
 		if (led[i + 1] !== POSE.soot) continue;
 		const age = tm - led[i + 2] / 100, e = view.game.enemyPos(led[i], {});
@@ -150,7 +152,25 @@ function weather(view, q, p, led) {
 		return;
 	}
 	art(view, 'cloud', frame, p.x + growl, cy, size * (1 + .14 * gulp) * shut, { mid: true,
-		alpha: Math.hypot(x - p.x, y - 20 - cy) < 60 ? .62 : .9, sy: 1 - .1 * gulp + .03 * wave(tm, 1.4), flip: x < p.x - 6 });
+		alpha: Math.hypot(x - p.x, y - 20 - cy) < 60 ? .62 : .9, sy: 1 - .1 * gulp - .2 * spit + .03 * wave(tm, 1.4), sx: 1 + .14 * spit, flip: x < p.x - 6 });
+}
+
+// #699. The cloud treads on lightning: thicker and with more legs when it is fat.
+function legs(view, [, x, y, n, ...feet], age) {
+	const { tm } = view, left = 1 - age / .3, thick = [0, .3, .5, .72][n];
+	if (left <= 0) return;
+	// Her staff gives the order: a spark there, never a line.
+	art(view, 'spark', Math.floor(tm * 16) % 2, view.x, view.y - 44, .5 * left + .2, { mid: true, alpha: left });
+	for (let i = 0; i * 2 < feet.length; i++) {
+		const hip = (i - (feet.length / 2 - 1) / 2) * 26, x1 = x + hip, y1 = y - 92, x2 = feet[i * 2] + (feet[0] === feet[2] ? hip * .7 : 0), y2 = feet[i * 2 + 1];
+		// Short bolts end to end: one stretched over the whole way would turn to mush.
+		const len = Math.hypot(x2 - x1, y2 - y1) || 1, parts = Math.max(1, Math.round(len / 90)), k = len / parts / 128, rot = Math.atan2(y2 - y1, x2 - x1) - Math.PI / 2;
+		for (let j = 0; j < parts; j++) {
+			const u = (j + .5) / parts;
+			art(view, 'bolt', 0, mix(x1, x2, u), mix(y1, y2, u), k * 1.12, { mid: true, rot, sx: thick * (.55 + .45 * left) / k, flip: (i + j + Math.floor(tm * 12)) % 2 === 1, alpha: Math.min(1, left * 2.2) });
+		}
+		art(view, n > 1 ? 'crown' : 'star', 0, x2, y2 + 6, (.3 + .12 * n) * (.7 + .3 * left), { mid: n < 2, alpha: Math.min(1, left * 1.6) });
+	}
 }
 
 function bolt(view, x, y, tx, ty, age, seed) {
@@ -222,6 +242,7 @@ function spark(view, d, age, layer) {
 		if (kind === 32 || kind === 33) puff(x, y + 8, 1.25, .5);
 		return;
 	}
+	if (kind === 26) return legs(view, d, age);
 	const e = kind === 10 || kind === 12 || kind === 22 || kind === 34 ? view.game.enemyPos(kind === 34 ? a : a, {}) : null;
 	if (kind === 10) star(e?.x ?? x, (e?.y ?? y) - 10, .8, .26);
 	else if (kind === 12) star(e?.x ?? x, (e?.y ?? y) - 50, .5, .16);
