@@ -151,10 +151,11 @@ test('#724 the kept place: in the run and on its results, not in the lobby and n
 		for (const pid of [2, 3]) hub.handle(pid, { t: 'join', code: room.code, hero: 'witch' });
 		return { hub, room, back, errs, join: () => hub.handle(12, { t: 'join', code: room.code, hero: 'witch' }) };
 	};
+	// A room of its own: in the lobby the second tab takes the place over (#719), so the kept one is gone.
+	const lobby = setup('pve');
+	lobby.join();
+	assert.deepEqual(lobby.back, [], 'the lobby has its own rule');
 	const pve = setup('pve');
-	pve.join();
-	assert.deepEqual(pve.back, [], 'the lobby has its own rule');
-	pve.hub.handle(12, { t: 'leave' });
 	pve.room.start();
 	pve.join();
 	assert.deepEqual(pve.back, [[12, 2]]);
