@@ -19,6 +19,7 @@ import { statueSheet, flask as drawFlask, puddle as drawMixture } from './evo-al
 import { Squad, dress, harmless, toneOf, warm } from './squad-clarity.js';
 import { collectSkins, drawWeapons } from './evo-weapons.js';
 import { signals, drawHeroSigns, drawFlagLink } from './arsenal-signs.js';
+import { Threads } from './threads.js';
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
 import { Overlay, DprController } from './display.js';
 import { turnedPointer, PointerGlide } from './edge-pointers.js';
@@ -233,6 +234,7 @@ export class Renderer {
 		this.skins = new Map(); // #687: enemy id -> look given by a weapon move
 		this.heroSkins = new Map();
 		this.squad = new Squad(); // #701: whose move it is and who is dangerous
+		this.threads = new Threads(); // #710: cords and flag strings that hang all their life
 		this.one = { x: new Float32Array(1), y: new Float32Array(1), h: new Float32Array(1), id: new Int32Array(1), dx: new Float32Array(1), st: new Int32Array(1) };
 		for (let i = 0; i < TYPE_COUNT; i++) {
 			this.ex.push(new Float32Array(CAP));
@@ -406,6 +408,7 @@ export class Renderer {
 			this.drawEnemies(ctx, view, now);
 			if (game.ruleset === 'living') game.drawLiving?.(ctx, game.view.tm, true);
 			this.drawWires(ctx, view.b, now, game); // Растяжка (#148): threads over the crowd, so the cut is visible
+			this.threads?.draw(ctx, this, game);
 			this.drawPoles(ctx, game, now); // #231 «Громовые вешки»: rods and arcs over the crowd
 			if (game.forgeLevels) drawWeapons(ctx, this, game, now, 'front');
 			this.drawSigns(ctx, game); // #676: over the crowd, under every warning and enemy shot
@@ -3254,7 +3257,7 @@ export class Renderer {
 		return out;
 	}
 
-	// A thread just strung across a pack (wide warm flash) or cutting someone (thin white flash).
+	// Short strikes along a line. A thread that hangs is drawn by threads.js or below, never by these.
 	drawWireFlashes(ctx, game) {
 		if (!game?.wireFx.length) return;
 		for (const w of game.wireFx) {

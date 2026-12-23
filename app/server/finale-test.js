@@ -79,7 +79,7 @@ function force(r, lord, beats) {
 }
 
 assert.equal(GAME_VERSION, 'v98');
-assert.equal(PROTO, 54); // #693 one card per level, two ranks per card
+assert.equal(PROTO, 56); // #710 standing threads in p[16][11]
 
 // --- 1. schedule ---
 {
