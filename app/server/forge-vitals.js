@@ -5,19 +5,30 @@ import { allowed, generator } from '../public/shared/arsenal.js';
 import { LINES, PARTY_LINES, VITALS, bandageHp } from '../public/shared/forge-vitals.js';
 
 // passed: line -> last hand that must not show it. aidHand: the last hand with «Перевязка».
-export const newVitals = () => ({ passed: {}, aidHand: -Infinity, aid: 0, spent: 0, shown: {}, healed: 0 });
+// moved: the hand that takes a line over from an evolution. aid: bandages in store.
+export const newVitals = () => ({ passed: {}, aidHand: -Infinity, moved: 0, aid: 0, spent: 0, shown: {}, healed: 0 });
 
-const handNo = h => h.smithy.items.length + 1;
+const handNo = h => h.smithy.picks.length + 1;
 const rank = (h, id) => h.arsenal?.[id] ?? 0;
 
 // At most one card, and never from Math.random: the choice must not move the next enemy or drop roll.
-export function drawVital(room, h) {
-	const { aidHand, aid, passed } = h.vitals, B = VITALS.bandage, hand = handNo(h);
+export function drawBandage(h) {
+	const { aidHand, aid } = h.vitals, B = VITALS.bandage, hand = handNo(h);
 	const fresh = !h.forgeRejects; // T may change the line but can never fish for a bandage
-	if (fresh && hand >= B.from && hand > aidHand + B.pause && !aid && h.st === 0 && h.hp < h.maxHp * B.below
-		&& allowed(h.arsenal, 'bandage')) return 'bandage';
+	return fresh && hand >= B.from && hand > aidHand + B.pause && !aid && h.st === 0 && h.hp < h.maxHp * B.below
+		&& allowed(h.arsenal, 'bandage') ? 'bandage' : null;
+}
+
+const lineDue = h => !(handNo(h) % VITALS.every) || h.vitals.moved === handNo(h);
+// A queue can bring an evolution to a fifth hand. It comes first and the line takes the next hand.
+export function moveLine(h) {
+	if (lineDue(h)) h.vitals.moved = handNo(h) + 1;
+}
+
+export function drawLine(room, h) {
+	const { aidHand, passed } = h.vitals, hand = handNo(h);
 	// After T on a bandage the line still waits for its next fifth hand.
-	if (hand % VITALS.every || hand === aidHand) return null;
+	if (!lineDue(h) || hand === aidHand) return null;
 	const party = room.heroes.size > 1; // fallen and disconnected allies still belong to the party
 	const open = LINES.filter(id => hand >= (VITALS[id].from ?? 0) && hand > (passed[id] ?? 0)
 		&& (party || !PARTY_LINES.includes(id)) && allowed(h.arsenal, id));
@@ -49,14 +60,14 @@ function restore(room, h) {
 
 // The health at the moment of the answer decides, never the health the hand was drawn with.
 export function useBandage(room, h) {
-	if (h.st === 0 && h.maxHp - h.hp >= bandageHp(h.baseHp)) return restore(room, h);
-	h.vitals.aid = 1;
-	return 0;
+	const now = h.st === 0 && h.maxHp - h.hp >= bandageHp(h.baseHp);
+	h.vitals.aid += VITALS.bandage.max - now;
+	return now ? restore(room, h) : 0;
 }
 
 export function triggerBandage(room, h) {
 	if (!h.vitals?.aid || h.st !== 0 || h.hp <= 0 || h.hp >= h.maxHp * VITALS.bandage.at) return 0;
-	h.vitals.aid = 0;
+	h.vitals.aid--;
 	h.vitals.spent++;
 	return restore(room, h);
 }

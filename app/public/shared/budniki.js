@@ -32,7 +32,7 @@ export const TEMPLATES = Object.freeze([
 		() => 'Собери любую связку', (f) => (f.smithy >= 2 ? 1 : f.duos)),
 	T('awards', 'day', { lunch: 3, night: 3 }, 0.88, ['portal', 'personal'], 'awards',
 		(n) => `Получи ${n} награды на итогах за день`, (f) => f.awards),
-	T('level', 'run', { lunch: 30, night: 30 }, 0.91, ['personal'], 'level',
+	T('level', 'run', { lunch: 16, night: 16 }, 0.91, ['personal'], 'level',
 		(n) => `Дорасти героем до ${n} уровня`, (f) => f.lvl),
 	T('revives', 'day', { lunch: 2, night: 3 }, 0.85, ['personal'], 'revives',
 		(n) => `Подними союзников ${n} раза за день`, (f) => f.revives),

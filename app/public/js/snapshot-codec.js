@@ -3,7 +3,7 @@
 // Format reference: DESIGN.md, «Снимок s».
 
 export const LIVING_PROTOCOL = '5'; // Field objectives, their markers and rewards.
-export const PROTO = 53; // #687: three independent paths per weapon, optional p[16][9] and the ride in p[16][10].
+export const PROTO = 54; // #693: one card per level gives two ranks, `picks` in the smithy message.
 // 52 — #685: hero evolution cards, attacks and the optional p[16][8] weapon state.
 // 51 — #677: a v95 page cannot render the new survival cards.
 // 50 — #672: persistent hands, rerolls and per-player weapon state in p[16].

@@ -278,7 +278,7 @@ function smithyLines(p) {
 	const weapon = WEAPONS[HEROES[p.hero]?.weapon]?.name ?? 'Кузня';
 	if (b.levels) {
 		const names = arsenalItems(p).map(item => item.name);
-		return [weaponName(p.hero) + ' · Выборов ' + b.items.length, names.join(' · ') || 'Без предметов'];
+		return [weaponName(p.hero) + ' · Выборов ' + (b.picks ?? b.items).length, names.join(' · ') || 'Без предметов'];
 	}
 	if (b.items) {
 		const names = b.items.map(id => ITEM_DEFS[id]?.name).filter(Boolean);

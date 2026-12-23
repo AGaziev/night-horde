@@ -200,21 +200,19 @@ const ranked = (name, n) => n > 1 ? name + ' ×' + n : name;
 function vitalRules() {
 	const B = VITALS.bandage;
 	return [
-		el('p', '', 'В каждой пятой тройке одна карта «Стойкости» занимает место «Доработки». Возьмёте её, и оружие на этом уровне не усилится.'),
-		el('p', '', 'За забег можно развить ' + VITALS.lines + ' линии по два ранга. Вторая линия закроет остальные. Если отказаться от карты или сменить тройку, эта линия пропустит следующий показ.'),
-		el('p', '', '«Перевязка» не занимает линию. Она может прийти с ' + B.from + '-й тройки, если здоровья меньше половины и в запасе пусто. Клавиша T её не вызывает. После показа она пропустит ' + B.pause + ' троек.'),
+		el('p', '', 'В каждой пятой тройке одна карта «Стойкости» занимает место «Доработки». Если там эволюция, «Стойкость» придёт следом. Возьмёте её, и оружие на этом уровне не усилится.'),
+		el('p', '', 'Карта открывает линию целиком, оба ранга сразу. За забег можно взять ' + VITALS.lines + ' линии, вторая закроет остальные. Если отказаться от карты или сменить тройку, эта линия пропустит следующий показ.'),
+		el('p', '', '«Перевязка» не занимает линию. Она может прийти с ' + B.from + '-й тройки, если здоровья меньше половины. Лечит дважды, взять её можно один раз. Клавиша T её не вызывает. Если отказаться, она пропустит ' + B.pause + ' тройки.'),
 	];
 }
 
 function vitalList(hero) {
 	const list = el('div', 'smithy-book-items');
 	for (const id of [...LINES, 'bandage']) {
-		const { title, body, note, icon: pic } = cardInfo(hero, {}, id);
+		const { title, body, note, icon: pic } = cardInfo(hero, {}, id, null, 2);
 		const row = el('div', 'smithy-book-item');
-		const label = PARTY_LINES.includes(id) ? 'Только в отряде' : id === 'bandage' ? 'Не больше ' + VITALS.bandage.max + ' за забег'
-			: VITALS[id].from ? 'С ' + VITALS[id].from + '-й тройки' : '';
+		const label = PARTY_LINES.includes(id) ? 'Только в отряде' : id === 'bandage' ? 'Один раз за забег' : '';
 		row.append(icon(pic), el('b', '', title), el('span', '', body + ' ' + note));
-		if (LINES.includes(id)) row.append(el('span', '', 'Ранг 2. ' + cardInfo(hero, { [id]: 1 }, id).body));
 		if (label) row.append(el('span', 'smithy-need', label));
 		list.append(row);
 	}
@@ -230,6 +228,7 @@ function levelBook(hero) {
 		el('p', '', 'Собирайте кристаллы для всего отряда. Выбирайте клавишами 1–3, даже лёжа. Тройка с эволюцией открывается через секунду, чтобы её не взяли случайно. Можно подождать, следующие уровни встанут в очередь. Трижды за забег клавиша T меняет тройку без потери уровня.'),
 		el('p', '', 'В одиночку R ставит бой на паузу для чтения. В отряде бой продолжается. Нажмите «Сборка» под здоровьем, чтобы посмотреть предметы.'),
 		el('p', '', 'Можно взять два приёма из трёх и две находки из тройки «Петарда, Иней, Репей». Повтор улучшает уже взятый предмет.'),
+		el('p', '', 'Почти каждая карта даёт сразу два ранга. Если у карты один ранг, вместе с ней приходит «Заточка» или ранг её основы, это написано на карте. Первая карта и эволюции приходят сами по себе.'),
 		el('h3', '', 'Защита и лечение со старта'),
 		...innateLines(hero).map(line => el('p', '', line)),
 		el('p', '', healingLine),
@@ -287,13 +286,13 @@ function moveBadges(hero, ranks, badges) {
 	return line;
 }
 
-function levelHead(hero, { items, ranks }, aid, badges) {
+function levelHead(hero, { ranks }, picked, aid, badges) {
 	const weapon = HEROES[hero].weapon;
 	const row = el('div', 'smithy-weapon');
 	row.append(icon(weapon), el('strong', 'smithy-name', weaponName(hero)));
-	if (!items.length) return row;
+	if (!picked) return row;
 	const list = el('details', 'arsenal-list');
-	const summary = el('summary', 'arsenal-summary', 'Сборка · ' + items.length);
+	const summary = el('summary', 'arsenal-summary', 'Сборка · ' + picked);
 	summary.title = 'Взятые улучшения';
 	const itemsBox = el('div', 'arsenal-bag');
 	for (const [id, n] of Object.entries(ranks)) {
@@ -318,9 +317,9 @@ function levelHead(hero, { items, ranks }, aid, badges) {
 // #692. In the fight a card shows one line, and an evolution also the movement that sets it off.
 // The full text sits next to it and replaces the line while the fight is paused.
 function levelOption(hero, ranks, id, index, pick, live) {
-	const { title, n, body, note, icon: pic, group, move, line, closes, own } = cardBrief(hero, ranks, id, live);
+	const { title, n, max, body, note, icon: pic, group, move, line, extra, closes, own } = cardBrief(hero, ranks, id, live);
 	const vital = group === 5, evolution = group >= 6, parent = group === 7 && cardParent(id);
-	const tag = vital ? vitalTag(id, n) : evolution ? caption[group] + (parent ? ' · ' + getName(parent, hero) : '') : own && !closes ? 'Основная атака' : '';
+	const tag = vital ? vitalTag(id, n) : evolution ? caption[group] + (parent ? ' · ' + getName(parent, hero) : '') : closes ? '' : n === max && ranks[id] ? 'Последний ранг' : own ? 'Основная атака' : '';
 	const name = vital ? title : ranked(title, n);
 	const button = el('button', 'smithy-action smithy-option' + (vital ? ' arsenal-vital' : evolution ? ' arsenal-evolution' : ''));
 	button.type = 'button';
@@ -338,6 +337,7 @@ function levelOption(hero, ranks, id, index, pick, live) {
 	const [gain, cost] = vital ? [line] : line.split(/(?= · [^·]*(?:−|боссы))/);
 	const brief = el('span', 'card-brief', gain);
 	if (cost) brief.append(el('span', 'card-cost', cost));
+	if (extra) brief.append(el('span', 'card-extra', (evolution ? '' : ' · ') + extra));
 	button.append(brief);
 	const need = el('span', 'smithy-need', note);
 	button.append(el('span', 'smithy-effect', body), need);
@@ -478,7 +478,7 @@ export class SmithyUI {
 			if (msg.levels) {
 				this.meters = el('div', 'arsenal-meters');
 				this.badges = [];
-				head.replaceChildren(levelHead(this.hero, this.game.arsenalBuild(), msg.aid, this.badges), this.meters);
+				head.replaceChildren(levelHead(this.hero, this.game.arsenalBuild(), msg.stage, msg.aid, this.badges), this.meters);
 				const seconds = String(+this.game.dashCooldown().toFixed(2)).replace('.', ',');
 				$('hud-dash').title = '180 ед. за 0,15 с. Перезарядка ' + seconds + ' с. Во время рывка можно получить урон.' + dashHint(this.hero);
 			} else if (msg.items) head.replaceChildren(...itemHead(this.hero, msg));
@@ -510,7 +510,7 @@ export class SmithyUI {
 		}
 		if (msg.items && kind === 'skip') text = 'Пропуск · Базовый урон +12%';
 		if (msg.levels && kind === 'pick') {
-			const id = msg.items.at(-1);
+			const id = msg.picks.at(-1);
 			const group = common[id][1];
 			text = (group >= 6 ? caption[group] : 'Взято') + ' · ' + ranked(getName(id, this.hero), this.game.arsenalBuild().ranks[id]);
 			this.teach(id, msg.tm);
