@@ -704,6 +704,12 @@ net.on('hero-swap', (msg) => {
 	if (!HEROES[msg.want] || !HEROES[msg.hero]) return;
 	ui.toast(`${HEROES[msg.want].name} занят — вы ${HEROES[msg.hero].name}${msg.loan ? ' · на одну ночь' : ''}`, 'info');
 });
+// #719: the same player opened this lobby in another tab, which took his place over.
+net.on('moved', (msg) => {
+	goMenu();
+	ui.focusScreen();
+	ui.toast(msg.msg, 'info');
+});
 net.on('late-joined', (msg) => {
 	if (msg.pid === state.me) return;
 	if (msg.arena) game.forgePause = null; // a brief visit can fall between snapshots
