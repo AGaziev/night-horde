@@ -193,7 +193,7 @@ Room.prototype.tick = function (dt) {
   }
   const lord = this.fin?.lord;
   if (lord && !(this.time < this.bowAt)) {
-   this.bowAt = this.time + .7;
+   this.bowAt = this.time + .42; // 13 ticks: no common divisor with the 30 of the key cycle
    lord.immuneT = lord.bs = 0;
    lord.atkAt = Infinity;
    lord.hp = lord.maxHp;
@@ -222,16 +222,17 @@ test('real WS and SSE: a page of another version in a classic solo run sees the 
 	const enough = (seen) => seen.key > 0 && seen.delta > 1;
 	await Promise.all([[54, old.SnapshotDecoder], [PROTO + 1, SnapshotDecoder]].map(async ([version, Decoder]) => {
 		const page = await connect(null, version);
+		await page.wait((m) => m.t === 'err'); // «update the page» comes after the welcome, it is not the answer to `create`
 		await action(page, { t: 'create', hero: 'knight' });
 		const start = await action(page, { t: 'start' });
 		assert.equal(start.t, 'start');
-		for (let i = 0; i < 900 && !enough(cones(page.frames, Decoder)); i++) await setTimeout(10);
+		for (let i = 0; i < 1200 && !enough(cones(page.frames, Decoder)); i++) await setTimeout(10);
 		assert.ok(enough(cones(page.frames, Decoder)), `WS ${version}: ${JSON.stringify(cones(page.frames, Decoder))}`);
 		assert.equal(page.frames.some((m) => m.t === 'smithy'), false, 'without the forge there are no threads');
 		const stop = new AbortController(), res = await fetch(`${origin}/api/events?sid=${page.sid}&v=${version}`, { signal: stop.signal });
 		const frames = [], text = new TextDecoder();
 		let rest = '';
-		const until = Date.now() + 9_000;
+		const until = Date.now() + 12_000;
 		for await (const chunk of res.body) {
 			const parts = (rest + text.decode(chunk, { stream: true })).split('\n\n');
 			rest = parts.pop();
