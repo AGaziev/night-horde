@@ -1,0 +1,328 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { after, test } from 'node:test';
+import { ENEMY_TYPES, PROJECTILE_KINDS, ST, TICK_HZ } from '../public/shared/content.js';
+import { gearOf } from '../public/shared/arsenal.js';
+import { Room } from './game.js';
+import { extraRow } from './evo-knight.js';
+import { harmless as safe } from './evo-puppet.js';
+
+// Issue #701: who is dangerous, who is out of the fight and whose move this is.
+const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+// A canvas with pixels: enough for the recoloured copies of a sheet.
+function canvas() {
+	let data = null;
+	return { width: 0, height: 0, data: () => data, getContext() {
+		return { drawImage: img => { data = new Uint8ClampedArray(img.pixels ?? img.data()); },
+			getImageData: () => ({ data }), putImageData: d => { data = d.data; } };
+	} };
+}
+Object.defineProperty(globalThis, 'document', { configurable: true, value: { getElementById: () => null, createElement: canvas } });
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'squad-clarity-'));
+fs.writeFileSync(path.join(tmp, 'package.json'), '{"type":"module"}');
+const dir = new URL('../public/js/', import.meta.url);
+for (const name of fs.readdirSync(dir).filter(n => n.endsWith('.js'))) {
+	fs.writeFileSync(path.join(tmp, name), fs.readFileSync(new URL(name, dir), 'utf8').replace(/'(?:\.\.)?\/shared\/([^']+)'/g,
+		(_, shared) => JSON.stringify(new URL('../public/shared/' + shared, import.meta.url).href)));
+}
+const { Squad, dress, harmless, toneOf, outline, recolour, ALLY, UNKNOWN, RIM_RANGE, warm } = await import(pathToFileURL(path.join(tmp, 'squad-clarity.js')));
+const { Renderer } = await import(pathToFileURL(path.join(tmp, 'render.js')));
+const { P } = await import(pathToFileURL(path.join(tmp, 'game.js')));
+const { skins } = await import(pathToFileURL(path.join(tmp, 'evo-knight.js')));
+const { drawWeapons } = await import(pathToFileURL(path.join(tmp, 'evo-weapons.js')));
+after(() => {
+	fs.rmSync(tmp, { recursive: true, force: true });
+	if (originalDocument) Object.defineProperty(globalThis, 'document', originalDocument); else delete globalThis.document;
+});
+
+const row = (pid, st = 0) => { const r = []; r[P.pid] = pid; r[P.st] = st; return r; };
+const at = { 1: { x: 0, y: 0 }, 2: { x: 400, y: 0 } };
+const game = (more = {}, rows = [row(1), row(2)]) => ({ me: 1, view: { tm: 10, b: { p: rows, z: [] } }, playerPos: (pid, out) => Object.assign(out, at[pid]),
+	shots: new Map(), lobs: new Map(), rings: [], zaps: [], ...more });
+
+// A canvas context that writes down the look of everything it paints.
+function recorder() {
+	const out = [], stack = [], own = { globalAlpha: 1 };
+	const ctx = new Proxy(own, { get(o, k) {
+		if (k in o) return o[k];
+		return (...a) => {
+			if (k === 'save') stack.push({ ...o });
+			if (k === 'restore') Object.assign(o, stack.pop());
+			if (['fill', 'stroke', 'fillText', 'drawImage', 'fillRect'].includes(k)) out.push({ k, a, alpha: o.globalAlpha, ink: k === 'stroke' ? o.strokeStyle : o.fillStyle, font: o.font });
+			if (k.endsWith?.('Gradient')) return { addColorStop() {} };
+			if (k === 'measureText') return { width: 9, actualBoundingBoxLeft: 4, actualBoundingBoxRight: 4, actualBoundingBoxAscent: 4, actualBoundingBoxDescent: 4 };
+		};
+	} });
+	return { ctx, out, top: () => Math.max(...out.map(q => q.alpha)) };
+}
+const strip = () => { const img = { width: 8, height: 8, pixels: new Uint8ClampedArray(256).fill(200) }; return { img, flip: img, cw: 8, ch: 8, frames: 1, walk: 1, fps: 0, ax: 4, ay: 4, body: 8 }; };
+const nothing = { rings: [], arcs: [], cones: [], crescents: [], zaps: [], numbers: [], coals: [], particles: [], ghosts: [], coldWaves: [], shots: new Map(), hostile: new Map() };
+function renderer(more = {}) {
+	return Object.assign(Object.create(Renderer.prototype), { w: 1280, h: 720, dpr: 1, camX: 0, camY: 0, zoom: 1, vx0: -900, vx1: 900, vy0: -900, vy1: 900, tmp: {}, squad: new Squad(),
+		sprites: { ready: false, get: () => null }, ecount: {}, ex: {}, ey: {}, fallenTargets: [], ...more });
+}
+
+test('a big one lured by the cape bites in the room and does not look harmless on the screen', () => {
+	const dt = 1 / TICK_HZ, r = new Room('PLAY', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
+	r.setMode('lunch');
+	r.addPlayer(1, 'Guard', 'knight');
+	r.addPlayer(2, 'Friend', 'alchemist');
+	assert.ok(r.start());
+	r.spawn = () => {};
+	r.bossAt = [];
+	r.enemies.length = 0;
+	const h = r.heroes.get(1), friend = r.heroes.get(2);
+	h.x = h.y = 0;
+	friend.x = friend.y = 1500;
+	h.arsenal = gearOf(['knightOle']);
+	r.recalcMods(h);
+	for (const q of [h, friend]) q.maxHp = q.hp = 1e6;
+	for (const q of [h, friend]) for (const w of q.weapons.values()) w.t = 1e9;
+	const spawn = (type, x, y) => { const e = r.spawnEnemy(type, [h], 1, [x, y]); e.hp = e.maxHp = 1e6; return e; };
+	for (let i = 0; i < 10; i++) spawn('ghoul', 230 + i % 4 * 34, (i % 5 - 2) * 30);
+	const brutes = [spawn('brute', 250, 60), spawn('brute', 250, -60)];
+	r.rebuildGrid();
+	let lured = 0, led = 0, own = 0, other = 0;
+	for (let i = 0; i < TICK_HZ * 1.6; i++) {
+		const x = i < TICK_HZ * .45 ? 1 : 0, step = h.speed * h.mods.speedMul * dt;
+		if (!h.dash && i < TICK_HZ * .65) r.onPos(1, { x: h.x + x * step, y: h.y - (1 - x) * step, fx: x, fy: x - 1, epoch: h.moveEpoch ?? 0 });
+		r.tick(dt);
+		const extra = extraRow(h, r);
+		if (!extra) continue;
+		const row1 = row(1), tm = r.time, b = { p: [row1], e: r.enemies.flatMap(e => [e.id, ENEMY_TYPES.indexOf(e.type)]), eIdx: new Map(r.enemies.map((e, n) => [e.id, n * 2])) };
+		row1[P.arsenal] = [];
+		row1[P.arsenal][9] = extra;
+		const g = me => ({ me, view: { a: null, b, t: 1, tm }, meta: () => ({ hero: 'knight' }), playerPos: (pid, out) => Object.assign(out, { x: h.x, y: h.y }), forgeFx: new Map() });
+		const looks = new Map();
+		skins({ game: g(1), row: row1, extra, tm, events: [], own: true, x: h.x, y: h.y }, (id, skin) => looks.set(id, skin), () => {});
+		for (const e of r.enemies) if (e.hold) {
+			if (!safe(e, r.time)) assert.equal(harmless(0, looks.get(e.id)), false, `${e.type} ${e.hold.key} still bites`);
+			else led += harmless(0, looks.get(e.id));
+			if (e.hold.key === 'lure') lured++;
+		}
+		for (const me of [1, 2]) {
+			const c = recorder(), art = strip();
+			drawWeapons(c.ctx, { sprites: { ready: true, get: () => art }, tmp: {} }, g(me), tm, 'front');
+			if (me === 1) own = Math.max(own, c.top()); else other = Math.max(other, c.top());
+		}
+	}
+	assert.ok(lured > 0 && brutes.length === 2, 'the big ones were lured');
+	assert.ok(led > 0, 'the caught ghouls do look harmless');
+	assert.ok(other > 0 && other < own * .4, `the move of a companion is quieter: ${other} against ${own}`);
+});
+
+test('every effect of a companion is drawn quieter than the own one, alone nothing changes', () => {
+	const kinds = {
+		zaps: pid => ({ zaps: [{ by: pid, t: 0, pts: [0, 0, 50, 50] }] }),
+		rings: pid => ({ rings: [{ pid, x: 0, y: 0, r0: 5, r1: 40, t: 0, life: 1, color: '#fff' }] }),
+		arcs: pid => ({ arcs: [{ pid, x: 0, y: 0, a: 0, half: 1, range: 60, t: 0, life: 1, kind: 0 }] }),
+		cones: pid => ({ cones: [{ pid, a: 0, half: 1, range: 60, t: 0 }] }),
+		crescents: pid => ({ crescents: [{ pid, r: 60, t: 0 }] }),
+		shots: pid => ({ shots: new Map([[1, { authorPid: pid, owner: null, kind: 0, x: 200, y: 200, vx: 1, vy: 0, st: 0, show: true, look: null }]]) }),
+	};
+	const loudness = (make, pid, rows) => {
+		const g = { ...game({}, rows), ...nothing, ...make(pid), hasWeapon: () => false, isDirector: () => false }, art = strip();
+		const r = renderer({ hasWeapon: () => false, sprites: { ready: true, get: () => art } }), c = recorder();
+		r.squad.update(g);
+		if (g.cones.length) r.drawCones(c.ctx, g);
+		else if (g.crescents.length) r.drawCrescents(c.ctx, g);
+		else if (g.shots.size) r.drawShotSprites(c.ctx, [...g.shots.values()], 1);
+		else if (g.arcs.length) r.drawArcs(c.ctx, g);
+		else if (g.rings.length) r.drawRings(c.ctx, g, g.rings);
+		else r.drawEffects(c.ctx, g);
+		assert.ok(c.out.length);
+		return Math.max(...c.out.filter(q => !g.shots.size || q.k === 'drawImage').map(q => q.alpha));
+	};
+	for (const [name, make] of Object.entries(kinds)) {
+		const own = loudness(make, 1), other = loudness(make, 2);
+		assert.ok(own > 0 && Math.abs(other / own - ALLY) < .01, `${name}: ${other} against ${own}`);
+		assert.equal(loudness(make, 1, [row(1)]), own, name);
+	}
+});
+
+test('plain numbers are smaller in a squad, the size of a solo run stays', () => {
+	const font = rows => {
+		const g = { ...game({}, rows), ...nothing, numbers: [{ x: 0, y: 0, v: 7, t: 0 }] }, r = renderer(), c = recorder();
+		r.squad.update(g);
+		r.drawEffects(c.ctx, g);
+		return c.out.find(q => q.k === 'fillText').font;
+	};
+	assert.match(font([row(1)]), /14px/);
+	assert.match(font(), /12px/);
+});
+
+test('enemy shots wear the colour of danger, with a sheet and without it', () => {
+	const shot = more => ({ show: true, x: 0, y: 0, vx: 1, vy: 0, st: 0, ...more }), sheet = strip();
+	for (const sprites of [{ ready: true, get: () => sheet }, { ready: false, get: () => null }]) {
+		const c = recorder();
+		renderer({ sprites }).drawHostile(c.ctx, { hostile: new Map([[1, shot()], [2, shot({ r: 9 })]]) }, 1);
+		for (const q of c.out) {
+			if (q.k === 'drawImage') { assert.equal(q.a[0], dress(sheet, 'danger').img); continue; }
+			if (typeof q.ink !== 'string') continue;
+			const [red, green, blue] = q.ink[0] === '#' ? [1, 3, 5].map(i => parseInt(q.ink.slice(i, i + 2), 16)) : q.ink.match(/[\d.]+/g).map(Number);
+			assert.ok(red >= green && red >= blue, q.ink);
+		}
+		assert.equal(c.out.some(q => q.k === 'drawImage'), sprites.ready);
+	}
+});
+
+test('an effect keeps the author it had at its start, another run starts clean', () => {
+	const squad = new Squad(), far = { x: 0, y: 600, owner: null }, ring = { x: 0, y: 600 };
+	const g = game({ shots: new Map([[1, far]]), rings: [ring], lobs: new Map([[1, { x0: 0, y0: 0, x1: 150, y1: 150, st: 10, fuse: .3 }]]) });
+	squad.update(g);
+	far.y = ring.y = 0;
+	squad.update(g);
+	assert.deepEqual([squad.loud(far.by), squad.loud(ring.by)], [UNKNOWN, UNKNOWN]);
+	assert.equal(squad.landed.length, 1);
+	g.lobs.clear();
+	g.view.tm = 1;
+	squad.update(g);
+	assert.equal(squad.landed.length, 0);
+});
+
+test('only a led, frozen or golden enemy looks harmless: a stunned and a trapped one still bite', () => {
+	assert.equal(harmless(0, { calm: true }), true);
+	assert.equal(harmless(ST.frozen), true);
+	assert.equal(harmless(ST.gold), true);
+	for (const st of [0, ST.stun, ST.root, ST.chill, ST.burn]) assert.equal(harmless(st, null), false);
+	assert.equal(harmless(0, { lift: 4 }), false, 'a led body that still hurts keeps its colours');
+	assert.equal(toneOf(ST.chill, null), 'chill');
+	assert.equal(toneOf(ST.frozen | ST.chill, null), 'frozen');
+	assert.equal(toneOf(ST.chill, { calm: true }), 'muted');
+	assert.equal(toneOf(0, null), null);
+});
+
+test('the author is known by pid, by the place of the start or by the chain, else the effect is of middle strength', () => {
+	const shots = new Map([[1, { x: 20, y: 0, owner: null }], [2, { x: 390, y: 0, owner: null }], [3, { x: 200, y: 300, owner: null }], [4, { x: 0, y: 0, owner: 2 }], [5, { x: 5, y: 0, owner: null, authorPid: 2 }]]);
+	const zaps = [{ pts: [10, 0, 200, 200] }, { pts: [201, 199, 300, 300] }, { pts: [900, 900, 950, 950] }];
+	const rings = [{ x: 0, y: 0, pid: 2 }, { x: 395, y: 5 }, { x: 0, y: 600 }];
+	const g = game({ shots, zaps, rings }), squad = new Squad();
+	squad.update(g);
+	assert.deepEqual([...shots.values()].map(s => squad.loud(s.by)), [1, ALLY, UNKNOWN, ALLY, ALLY]);
+	assert.deepEqual(zaps.map(z => squad.loud(z.by)), [1, 1, UNKNOWN]);
+	assert.deepEqual(rings.map(r => squad.loud(r.by)), [ALLY, ALLY, UNKNOWN]);
+	assert.ok(ALLY < UNKNOWN && UNKNOWN < 1);
+});
+
+test('a pool belongs to the one who threw the flask', () => {
+	const lobs = new Map([[1, { x0: 0, y0: 0, x1: 150, y1: 150, st: 9.8, fuse: .3 }], [2, { x0: 400, y0: 0, x1: 600, y1: 100, st: 9.8, fuse: .3 }]]);
+	const g = game({ lobs }), squad = new Squad();
+	squad.update(g);
+	lobs.clear();
+	g.view.b.z = [71, 152, 149, 40, 72, 600, 100, 40, 73, -500, -500, 40];
+	g.view.tm = 10.3;
+	squad.update(g);
+	assert.deepEqual([71, 72, 73].map(id => squad.loud(squad.zones.get(id))), [1, ALLY, UNKNOWN]);
+	g.view.b.z = [];
+	squad.update(g);
+	assert.equal(squad.zones.size, 0);
+});
+
+test('a pile of plain numbers is thinned once, the own crit always stays', () => {
+	const squad = new Squad(), n = (x, y, mine = false) => ({ x, y, t: 0, v: 9, mine });
+	const list = [n(0, 0), n(5, 4), n(60, 0), n(3, 2, true)];
+	squad.thin(list);
+	assert.ok(list.every(q => q.quiet === undefined), 'nothing changes in a solo run');
+	squad.update(game());
+	squad.thin(list);
+	assert.deepEqual(list.map(q => q.quiet), [false, true, false, false]);
+	list.shift();
+	squad.thin(list);
+	assert.equal(list[0].quiet, true, 'a hidden number does not pop up later');
+});
+
+test('a solo run keeps the full strength of effects and has no rims', () => {
+	const squad = new Squad();
+	squad.update(game({}, [row(1)]));
+	assert.equal(squad.loud(null), 1);
+	assert.equal(squad.loud(2), 1);
+	assert.equal(squad.rim(10, 10), false);
+	squad.update(game());
+	assert.equal(squad.rim(10, 10), true);
+	assert.equal(squad.rim(RIM_RANGE + 1, 0), false);
+	squad.update(game({}, [row(1, 1), row(2)]));
+	assert.equal(squad.rim(10, 10), false, 'nobody hunts the fallen');
+});
+
+test('the rim stays inside its own frame and never touches the figure', () => {
+	const w = 12, h = 5, p = new Uint8ClampedArray(w * h * 4), px = (x, y) => [...p.slice((y * w + x) * 4, (y * w + x) * 4 + 4)];
+	p.set([10, 20, 30, 255], (2 * w + 5) * 4); // the last column of the first of two frames
+	outline(p, w, h, 6);
+	assert.deepEqual(px(5, 2), [10, 20, 30, 255]);
+	assert.deepEqual(px(4, 2), [255, 104, 52, 255]);
+	assert.deepEqual(px(2, 2), [255, 104, 52, 255]);
+	assert.equal(px(6, 2)[3], 0, 'nothing in the neighbour frame');
+	assert.equal(px(1, 2)[3], 0);
+});
+
+test('a recoloured body keeps its transparency and its light and shade', () => {
+	for (const tone of ['muted', 'chill', 'frozen', 'danger']) {
+		const p = new Uint8ClampedArray([20, 20, 20, 255, 230, 230, 230, 255, 9, 9, 9, 0]);
+		recolour(p, tone);
+		const sum = i => p[i] + p[i + 1] + p[i + 2];
+		assert.ok(sum(4) > sum(0) + 150, tone);
+		assert.deepEqual([...p.slice(8)], [9, 9, 9, 0]);
+	}
+});
+
+test('frost climbs from the feet of a slowed enemy, a frozen one is ice from top to toe', () => {
+	const grey = () => new Uint8ClampedArray(Array.from({ length: 8 * 10 }, () => [120, 110, 100, 255]).flat()), blue = (p, y) => p[y * 32 + 2] - p[y * 32];
+	const slow = grey(), ice = grey();
+	recolour(slow, 'chill', 8);
+	recolour(ice, 'frozen', 8);
+	assert.ok(blue(slow, 0) < 20 && blue(slow, 9) > 60);
+	assert.ok(blue(ice, 0) > 60 && blue(ice, 9) > 60);
+});
+
+test('the harmless are painted before the living, each body once, the near living one with a rim', () => {
+	const T = ENEMY_TYPES.indexOf('skel'), pixels = new Uint8ClampedArray(8 * 8 * 4).fill(200);
+	const img = { width: 8, height: 8, pixels }, strip = { img, flip: img, cw: 8, ch: 8, frames: 1, walk: 1, fps: 0, ax: 4, ay: 8, body: 13 };
+	const drawn = [], ctx = new Proxy({}, { get: (_, k) => (...a) => { if (k === 'drawImage') drawn.push(a[0]); }, set: () => true });
+	const r = Object.create(Renderer.prototype), buf = list => ENEMY_TYPES.map((_, i) => i === T ? list : []);
+	r.sprites = { get: id => id === 'skel' ? strip : null };
+	r.squad = new Squad();
+	r.squad.update(game());
+	r.skins = new Map([[12, { calm: true }]]);
+	Object.assign(r, { ex: buf([50, 1000, 60, 70]), ey: buf([0, 0, 0, 0]), eid: buf([10, 11, 12, 13]), edx: buf([0, 0, 0, 0]), est: buf([0, 0, 0, ST.frozen]) });
+	for (r.pass = 1; r.pass < 3; r.pass++) r.drawEnemySprites(ctx, T, 4, 1);
+	assert.deepEqual(drawn, [dress(strip, 'muted').img, dress(strip, 'frozen').img, dress(strip, null, true).img, strip.img]);
+	drawn.length = 0;
+	r.pass = 0; // an elite is drawn alone
+	r.drawEnemySprites(ctx, T, 4, 1);
+	assert.equal(drawn.length, 4);
+});
+
+test('the copies are painted ahead one at a time', () => {
+	const img = { width: 8, height: 8, pixels: new Uint8ClampedArray(256).fill(200) }, sheet = { img, flip: img, cw: 8 }, calls = [];
+	warm([sheet, null], [], cb => calls.push(cb));
+	let n = 0;
+	while (calls.length) { assert.equal(calls.length, 1); calls.shift()(); n++; }
+	assert.equal(n, 6);
+	assert.equal(dress(sheet, 'muted'), dress(sheet, 'muted'));
+});
+
+test('cold is not a bubble over the body, a boss and a missing sheet keep the circle', () => {
+	const arcs = painted => {
+		let n = 0;
+		const ctx = new Proxy({}, { get: (_, k) => () => { if (k === 'arc') n++; }, set: () => true }), r = Object.create(Renderer.prototype);
+		r.sprites = { ready: true, get: () => null };
+		for (const st of [ST.chill, ST.frozen]) r.drawStateOne(ctx, 0, 0, 14, st, 1, painted);
+		return n;
+	};
+	assert.equal(arcs(true), 0);
+	assert.equal(arcs(false), 2);
+	const T = ENEMY_TYPES.indexOf('skel'), one = v => ENEMY_TYPES.map((_, i) => i === T ? [v] : []), c = recorder(), art = strip();
+	const r = renderer({ sprites: { ready: true, get: () => art }, ex: one(0), ey: one(0), eid: one(5), est: one(ST.chill) });
+	r.drawStates(c.ctx, ENEMY_TYPES.map((_, i) => +(i === T)), 1);
+	assert.equal(c.out.length, 0, 'nothing over a slowed one in the horde');
+});
+
+test('enemy shots are painted after every friendly effect and number', () => {
+	const src = fs.readFileSync(new URL('render.js', dir), 'utf8'), draw = src.slice(src.indexOf('\tdraw(game, dt'), src.indexOf('\tscaleAt('));
+	const last = Math.max(...['drawProjectiles', 'drawEffects', 'drawHordeCombatFx', 'drawReactions'].map(n => draw.indexOf(`this.${n}(`)));
+	assert.ok(draw.indexOf('this.drawHostile(') > last);
+	assert.equal(draw.split('this.drawHostile(').length, 2);
+});
