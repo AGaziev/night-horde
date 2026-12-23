@@ -6,6 +6,7 @@ import { heavy } from './evo-common.js';
 import { release } from './evo-puppet.js';
 import { POSE, fling, free, heap, held, lay, pose, small, splash } from './evo-smith-folk.js';
 
+const WHOLE = 2.8; // too big to be nailed: takes the whole blow, a stop must not cost damage
 const STOP = .12, LIFT = .2, NEAR = 178, R = 84, WIDE = 76, LIVES = 4.5, GAP = 36, EACH = 6, ALL = 12;
 const LOOSE = [POSE.back, POSE.face, POSE.sit, POSE.pull, POSE.flat, POSE.band, POSE.dance];
 const WALK = [POSE.dance, POSE.band];
@@ -65,7 +66,7 @@ function blow(c, api) {
 			continue;
 		}
 		if (e.hold) { room.hurtEnemy(e, power * .5, h, src); continue; }
-		const dealt = room.hurtEnemy(e, power * (e.boss ? 2 : heavy(e) ? 1.6 : 1), h, src);
+		const dealt = room.hurtEnemy(e, power * (e.boss || heavy(e) ? WHOLE : 1), h, src);
 		if (dealt > 0 && !e.dead && !e.boss && heavy(e)) room.slowEnemy(e, .55, 2, h);
 	}
 	// The tremor takes the neighbours too, so a thin crowd still leaves a bed of heads.

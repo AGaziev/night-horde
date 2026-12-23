@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from './game.js';
 import { TICK_HZ } from '../public/shared/content.js';
-import { gearOf, generator, specs } from '../public/shared/arsenal.js';
+import { allowed, common, gearOf, generator, specs } from '../public/shared/arsenal.js';
 import { tickArsenal } from './arsenal-combat.js';
 import { aim, fire, row, extraRow } from './evo-smith.js';
 import { requestDash } from './mobility.js';
@@ -316,6 +316,38 @@ test('#687 «По уши»: whoever made him stop from further off gets the blow
 		f.go(.6);
 		assert.equal(f.stat('smithSlam'), 1, x);
 		assert.ok(loss(big) > 0, 'missed at ' + x);
+	}
+});
+
+test('#687 «По уши»: with grown decks a stop by a lone boss or a brute does not cost damage', () => {
+	const ids = Object.keys(common).filter(id => Array.isArray(common[id]) && common[id][1] < 5), real = Math.random;
+	const deck = seed => {
+		const random = generator(seed), out = [], taken = {};
+		while (out.length < 25) {
+			const open = ids.filter(id => allowed(taken, id, 'smith')), id = open[Math.floor(random() * open.length)];
+			taken[id] = (taken[id] || 0) + 1;
+			out.push(id);
+		}
+		return out;
+	};
+	const dealt = (cards, seed, boss) => {
+		Math.random = generator(seed);
+		try {
+			const f = fight(cards), big = f.foe(110, 0, 1e7, 'brute');
+			big.speed = big.spd = 0;
+			big.boss = boss;
+			f.go(12);
+			return loss(big);
+		} finally { Math.random = real; }
+	};
+	for (const boss of [true, false]) {
+		let plain = 0, card = 0;
+		for (let seed = 1; seed <= 12; seed++) {
+			const cards = deck(seed * 7919);
+			plain += dealt(cards, seed, boss);
+			card += dealt([...cards, 'smithNails'], seed, boss);
+		}
+		assert.ok(plain > 0 && card >= plain * .85, `${boss ? 'boss' : 'brute'}: ${(card / plain).toFixed(2)} of the plain damage`);
 	}
 });
 
