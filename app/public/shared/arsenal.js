@@ -2,7 +2,7 @@
 // never enter this calculation. A hand stays valid while further levels accumulate.
 import { BASE_MAGNET, DASH, HEROES, WEAPONS } from './content.js';
 import { lineOpen, pretty, vitalCards, vitalInfo } from './forge-vitals.js';
-import { EVOLUTION, evolutionCards, evolutionFor } from './evolutions.js';
+import { EVOLUTION, RETIRED, evolutionCards, evolutionChoices, retiredCards } from './evolutions.js';
 // 1 шаг, 2 шага, 5 шагов.
 const steps = n =>
 	n + (n % 10 === 1 && n % 100 !== 11 ? ' шаг' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? ' шага' : ' шагов');
@@ -388,6 +388,7 @@ const common = {
 		'pin',
 	],
 	...evolutionCards,
+	...retiredCards,
 	...vitalCards, // #677 category 5: never drawn by the weapon pool, see `vital` in options()
 };
 const origins = ['cord', 'spring', 'flag'];
@@ -429,7 +430,7 @@ function specs(hero, b) {
 }
 function allowed(b, id, hero = null) {
 	const def = common[id];
-	if (!Array.isArray(def) || (hero && def[1] >= EVOLUTION && hero !== def[7])) return false;
+	if (!Array.isArray(def) || def[1] === RETIRED || (hero && def[1] >= EVOLUTION && hero !== def[7])) return false;
 	if ((b[id] || 0) >= def[0] || def[6]?.some(k => !b[k])) return false;
 	if (origins.includes(id) && !b[id] && origins.filter(k => b[k]).length >= 2) return false;
 	if (['pin', 'blast', 'ice'].includes(id) && !b[id] && ['pin', 'blast', 'ice'].filter(k => b[k]).length >= 2) return false;
@@ -438,7 +439,7 @@ function allowed(b, id, hero = null) {
 }
 // The server may add a survival choice. Draw all three cards first so the two retained keys
 // and the random stream stay intact, including on rerolls.
-function options(hero, ids, seed, rejects = 0, vital = null, displayed = null) {
+function options(hero, ids, seed, rejects = 0, vital = null, displayed = null, aidHand = 0, shown = []) {
 	const b = gearOf(ids),
 		n = ids.length;
 	if (!n && !rejects) return origins.slice();
@@ -451,7 +452,8 @@ function options(hero, ids, seed, rejects = 0, vital = null, displayed = null) {
 	const choose = fits => {
 		const free = pool.filter(id => !out.includes(id));
 		const fresh = free.filter(id => !previous.includes(id));
-		const available = fresh.length ? fresh : free;
+		const unseen = fresh.filter(id => !shown.includes(id));
+		const available = unseen.length ? unseen : fresh.length ? fresh : free;
 		const shortlist = available.filter(fits);
 		const candidates = shortlist.length ? shortlist : available;
 		if (!candidates.length) throw Error('Empty draw');
@@ -483,8 +485,10 @@ function options(hero, ids, seed, rejects = 0, vital = null, displayed = null) {
 	// Keep the first weapon choice and one «Доработка» even for heroes who always skip survival.
 	if (vital) out[base(out[1]) ? 2 : 1] = vital;
 	else {
-		const evo = evolutionFor(hero, ids, b, seed, rejects);
-		if (evo && allowed(b, evo, hero)) out[1] = evo;
+		const special = evolutionChoices(hero, ids, b, seed, rejects, aidHand);
+		for (const [i, id] of special.entries()) {
+			if (!previous.includes(id) && !shown.includes(id) && allowed(b, id, hero)) out[i + 1] = id;
+		}
 	}
 	// After the introductory hands, no fixed key always means "more damage".
 	for (let i = 2; i > 0; i--) {
@@ -526,8 +530,6 @@ function cardInfo(hero, b, id, live = null) {
 		title = name,
 		body = text(effect);
 	if (id === 'teeth' || id === 'special') [title, body, note] = signatures[hero][id === 'teeth' ? 0 : 1];
-	if (id === 'fuel' && b.quicksilver) note = 'Капля ртути тоже поджигает след.';
-	if (id === 'quicksilver' && b.fuel) note = 'Подожги каплей след или поймай её ради волны.';
 	if (id === 'blast' && hero === 'alchemist') note = 'Первый ожог лужи тоже взрывает метку.';
 	else if (id === 'blast' && b.cord) note = 'Срез шнуром тоже взрывает метку.';
 	else if (id === 'blast' && b.spring) note = 'Серия на остановке может сразу взорвать метку.';

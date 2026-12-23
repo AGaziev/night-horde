@@ -77,7 +77,7 @@ const put = (r, type, x, y) => {
 };
 
 test('protocol 42: trap rows are 6 wide on both sides', () => {
-	assert.equal(PROTO, 52); // #685 hero evolutions
+	assert.equal(PROTO, 53); // #687 three independent evolutions per hero
 	assert.equal(TR_STRIDE, 6);
 });
 

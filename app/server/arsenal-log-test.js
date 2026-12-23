@@ -1,3 +1,4 @@
+import { MOVES } from '../public/shared/smithy.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -42,8 +43,8 @@ test('#672 personal cards and repeat ranks survive results, storage and rebuildi
 		assert.equal(p.smithyRewards.filter(([, type]) => type === 'pick').length, 57);
 		assert.equal(p.build.smithy.stage, 57);
 		assert.equal(p.build.smithy.levels, true);
-		assert.deepEqual(p.build.smithy, h.smithy);
-		assert.deepEqual(card.players[i].smithy, h.smithy);
+		assert.deepEqual(p.build.smithy, { ...h.smithy, moves: MOVES });
+		assert.deepEqual(card.players[i].smithy, p.build.smithy);
 		const line = log.summary.find(s => s.includes(p.name) && s.includes('кузня'));
 		assert.match(line, i === 0 ? /Двузубец/ : /Ножны/);
 		assert.match(line, /×[2-9]|×[1-9]\d/);

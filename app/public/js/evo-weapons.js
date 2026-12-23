@@ -1,33 +1,63 @@
 import { P } from './game.js';
-import { draw as ranger } from './evo-ranger.js';
-import { draw as witch } from './evo-witch.js';
-import { draw as spearmaiden } from './evo-spearmaiden.js';
-import { draw as stormcaller } from './evo-stormcaller.js';
-import { draw as alchemist } from './evo-alchemist.js';
-import { draw as knight } from './evo-knight.js';
-import { draw as smith } from './evo-smith.js';
-import { draw as herald } from './evo-herald.js';
+import * as ranger from './evo-ranger.js';
+import * as witch from './evo-witch.js';
+import * as spearmaiden from './evo-spearmaiden.js';
+import * as stormcaller from './evo-stormcaller.js';
+import * as alchemist from './evo-alchemist.js';
+import * as knight from './evo-knight.js';
+import * as smith from './evo-smith.js';
+import * as herald from './evo-herald.js';
 
 const weapons = { knight, alchemist, stormcaller, spearmaiden, witch, ranger, smith, herald };
 
-// Both layers use the same presentation clock as the enemies. The ground layer
-// is below all warnings. The front layer never paints over the players or shots.
-export function drawWeapons(ctx, renderer, game, now, layer) {
+// One or two words beside the badge of an equipped move. Each hero reads the
+// rows it draws, so a status can never describe something the field does not show.
+export function weaponStatus(hero, id, view) {
+	return weapons[hero]?.status?.(id, view) ?? '';
+}
+
+// #687. A move may change how a led enemy or its own hero looks. Every module exports
+//   skins(view, enemy(id, skin), hero(pid, skin))   with the same view as draw()
+// skin: { lift, scale, sx, sy, rot, flipY, alpha, hide, calm, sheet, frame, under(ctx,x,y,info), over(ctx,x,y,info) }
+//   lift   pixels above the ground     sx, sy  squash     sheet  another strip instead of the usual one
+//   calm   no health bar, no stars     info    { w, h, foot, flip } of the drawn body
+//   at     {x,y} instead of the place in the snapshot     name    how far a hero's name goes up
+//   sign   false: the move draws the player's own sign itself
+export function collectSkins(renderer, game) {
+	const { skins, heroSkins } = renderer;
+	if (!skins) return;
+	skins.clear();
+	heroSkins.clear();
+	// The looks of the last run must not survive into a mode without the forge.
+	if (!game.forgeLevels) return;
+	each(renderer, game, (module, view) => module.skins?.(view, (id, skin) => skins.set(id, skin), (pid, skin) => heroSkins.set(pid, skin)));
+}
+
+function each(renderer, game, visit) {
 	const { a, b, t, tm } = game.view;
 	if (!renderer.sprites?.ready || !b?.p) return;
 	for (const row of b.p) {
 		const pid = row[P.pid], gear = row[P.arsenal];
 		if (!gear || row[P.st]) continue;
-		const draw = weapons[game.meta(pid).hero];
-		if (!draw) continue;
-		const state = gear[8] || null;
+		const module = weapons[game.meta(pid).hero];
+		if (!module) continue;
+		const state = gear[8] || null, extra = gear[9] || null;
 		const events = game.forgeFx?.get(pid) || [];
-		if (!(state || events.length)) continue;
+		if (!(state || extra || events.length)) continue;
 		const pos = game.playerPos(pid, renderer.tmp);
 		if (!pos) continue;
-		const prev = a?.pMap?.get(pid)?.[P.arsenal]?.[8] ?? null;
-		ctx.save();
-		draw({ ctx, renderer, game, row, state, prev, t, tm, now, layer, events, own: pid === game.me, x: pos.x, y: pos.y });
-		ctx.restore();
+		const before = a?.pMap?.get(pid)?.[P.arsenal];
+		const prev = before?.[8] || null, prevExtra = before?.[9] || null;
+		visit(module, { renderer, game, row, state, prev, extra, prevExtra, t, tm, events, own: pid === game.me, x: pos.x, y: pos.y });
 	}
+}
+
+// Both layers use the same presentation clock as the enemies. The ground layer
+// is below all warnings. The front layer never paints over the players or shots.
+export function drawWeapons(ctx, renderer, game, now, layer) {
+	each(renderer, game, (module, view) => {
+		ctx.save();
+		module.draw({ ctx, now, layer, ...view });
+		ctx.restore();
+	});
 }

@@ -1,5 +1,8 @@
 import { copyPosition } from '/shared/sabbath.js';
 import { stamp } from './evo-sprites.js';
+import { pranks } from './evo-witch-pranks.js';
+
+export { skins, status } from './evo-witch-pranks.js';
 
 // The four paintings have slightly different outlines. Keep their waists
 // aligned as the double enters the casting and detonation poses.
@@ -15,7 +18,14 @@ function ghost(ctx, art, pose, x, y, scale, flip, alpha) {
 	ctx.restore();
 }
 
-export function draw({ ctx, renderer, state, events, own, layer, tm }) {
+export function draw(view) {
+	view.ctx.save();
+	pranks(view);
+	view.ctx.restore();
+	sabbath(view);
+}
+
+function sabbath({ ctx, renderer, state, events, own, layer, tm }) {
 	const art = renderer.sprites.get('evo_sabbath'), flare = renderer.sprites.get('evo_cackle');
 	const alpha = own ? .95 : .58;
 	if (layer === 'ground') {

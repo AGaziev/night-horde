@@ -16,7 +16,7 @@ const iconAtlas = typeof Image === 'function' ? Object.assign(new Image(), { src
 const markStrip = typeof Image === 'function' ? Object.assign(new Image(), { src: MARK_STRIP_FILE }) : null;
 import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE } from './game.js';
 import { statueSheet, flask as drawFlask, puddle as drawMixture } from './evo-alchemist.js';
-import { drawWeapons } from './evo-weapons.js';
+import { collectSkins, drawWeapons } from './evo-weapons.js';
 import { signals, drawHeroSigns, drawFlagLink } from './arsenal-signs.js';
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
 import { Overlay, DprController } from './display.js';
@@ -218,6 +218,8 @@ export class Renderer {
 		this.est = [];
 		this.ecount = new Int32Array(TYPE_COUNT);
 		this.elites = [];
+		this.skins = new Map(); // #687: enemy id -> look given by a weapon move
+		this.heroSkins = new Map();
 		this.one = { x: new Float32Array(1), y: new Float32Array(1), h: new Float32Array(1), id: new Int32Array(1), dx: new Float32Array(1), st: new Int32Array(1) };
 		for (let i = 0; i < TYPE_COUNT; i++) {
 			this.ex.push(new Float32Array(CAP));
@@ -366,6 +368,7 @@ export class Renderer {
 			this.drawItemZones(ctx, game, now);
 			this.drawSteams(ctx, game, now);
 			this.drawBanners(ctx, game, now);
+			collectSkins(this, game);
 			if (game.forgeLevels) {
 				this.drawPlacedWeapons(ctx, game, now);
 				drawWeapons(ctx, this, game, now, 'ground');
@@ -1105,6 +1108,7 @@ export class Renderer {
 			const r = ENEMIES[ENEMY_TYPES[ty]].r;
 			const xs = this.ex[ty], ys = this.ey[ty];
 			for (let k = 0; k < cnt[ty]; k++) {
+				if (this.skins?.get(this.eid[ty][k])?.hide) continue;
 				const y = ys[k] + r * 0.85;
 				ctx.moveTo(xs[k] + r, y);
 				ctx.ellipse(xs[k], y, r, r * 0.35, 0, 0, TAU);
@@ -1156,7 +1160,7 @@ export class Renderer {
 		for (const ty of BAR_TYPES) {
 			const r = ENEMIES[ENEMY_TYPES[ty]].r;
 			for (let k = 0; k < cnt[ty]; k++) {
-				if (this.eh[ty][k] >= 100) continue;
+				if (this.eh[ty][k] >= 100 || this.skins?.get(this.eid[ty][k])?.calm) continue;
 				ctx.rect(this.ex[ty][k] - r, this.ey[ty][k] - r - 8, r * 2, 3);
 			}
 		}
@@ -1167,7 +1171,7 @@ export class Renderer {
 			const r = ENEMIES[ENEMY_TYPES[ty]].r;
 			for (let k = 0; k < cnt[ty]; k++) {
 				const hp = this.eh[ty][k];
-				if (hp >= 100) continue;
+				if (hp >= 100 || this.skins?.get(this.eid[ty][k])?.calm) continue;
 				ctx.rect(this.ex[ty][k] - r, this.ey[ty][k] - r - 8, r * 2 * Math.max(0, hp) / 100, 3);
 			}
 		}
@@ -1196,6 +1200,11 @@ export class Renderer {
 		const xs = this.ex[ty], ys = this.ey[ty], ids = this.eid[ty], st = this.est[ty], dx = this.edx[ty];
 		for (let k = 0; k < n; k++) {
 			const x = xs[k], y = ys[k], f = st[k];
+			const skin = this.skins?.size ? this.skins.get(ids[k]) : null;
+			if (skin) {
+				this.drawSkin(ctx, s, skin, x, y, foot, sc, f & ST.gold ? 0 : walkFrame(s, now, ids[k]), dx[k] < -.3);
+				continue;
+			}
 			if (f & ST.gold) {
 				blit(ctx, statueSheet(s), 0, x, y + foot, sc, dx[k] < -.3);
 				continue;
@@ -1233,6 +1242,32 @@ export class Renderer {
 			}
 		}
 		return true;
+	}
+
+	// A body led by a weapon move. The anchor stays at the feet, so a lift or a squash does not slide it.
+	drawSkin(ctx, base, skin, x, y, foot, sc, frame, flip) {
+		if (skin.at) ({ x, y } = skin.at); // a body on the hero's own spear follows the hero, not the snapshot
+		const s = skin.sheet ? this.sprites.get(skin.sheet) || base : base;
+		const scale = (s === base ? sc : ART) * (skin.scale ?? 1), side = skin.flip ?? flip;
+		const info = { w: s.cw * scale, h: s.ch * scale, foot, flip: side };
+		const top = y - (skin.lift ?? 0);
+		skin.under?.(ctx, x, top, info);
+		if (!skin.hide) {
+			const mid = info.h * .42;
+			ctx.save();
+			ctx.globalAlpha *= skin.alpha ?? 1;
+			ctx.translate(x, top + foot * (skin.scale ?? 1));
+			if (skin.rot || skin.flipY) {
+				ctx.translate(0, -mid);
+				if (skin.rot) ctx.rotate(skin.rot);
+				if (skin.flipY) ctx.scale(1, -1);
+				ctx.translate(0, mid);
+			}
+			ctx.scale(skin.sx ?? 1, skin.sy ?? 1);
+			blit(ctx, s, (skin.frame ?? frame) % s.frames, 0, 0, scale, side);
+			ctx.restore();
+		}
+		skin.over?.(ctx, x, top, info);
 	}
 
 	// Shieldbearer: the figure faces its shield; a steel arc marks the guarded front (×0,2 damage), the rest is open.
@@ -1390,7 +1425,7 @@ export class Renderer {
 			if (!n) continue;
 			const r = ENEMIES[ENEMY_TYPES[ty]].r;
 			const st = this.est[ty];
-			for (let k = 0; k < n; k++) if (st[k] & (ST.chill | ST.frozen | ST.root | ST.burn | ST.mark | ST.wet | ST.resonance | ST.stormMarked | ST.stun | ST.statue | ST.hooked)) this.drawStateOne(ctx, this.ex[ty][k], this.ey[ty][k], r, st[k], now);
+			for (let k = 0; k < n; k++) if (!(this.skins?.size && this.skins.get(this.eid[ty][k])?.calm) && st[k] & (ST.chill | ST.frozen | ST.root | ST.burn | ST.mark | ST.wet | ST.resonance | ST.stormMarked | ST.stun | ST.statue | ST.hooked)) this.drawStateOne(ctx, this.ex[ty][k], this.ey[ty][k], r, st[k], now);
 		}
 	}
 
@@ -3346,7 +3381,7 @@ export class Renderer {
 			const k = (vt - l.st) / l.fuse;
 			if (k < 0 || k > 1.05) continue;
 			const kk = Math.min(1, k);
-			if (l.kind >= 4 && l.kind <= 6 && drawFlask(ctx, this.sprites, l, kk)) continue;
+			if (l.kind >= 4 && l.kind <= 7 && drawFlask(ctx, this.sprites, l, kk)) continue;
 			// Landing marker.
 			ctx.strokeStyle = `rgba(255,171,64,${0.3 + 0.6 * kk})`;
 			ctx.lineWidth = 2;
@@ -4427,7 +4462,22 @@ export class Renderer {
 				// Aim the sprite and marker without changing movement or dash direction.
 				const ux = me && aim ? aim.x : (living && fy ? fx : fx || 1);
 				const uy = me && aim ? aim.y : fy || 0;
-				if (sprite) this.drawHeroSprite(ctx, sprite, x, y, meta.color, ux, uy, now, me, moving, pid, meta, !living);
+				const look = this.heroSkins?.size ? this.heroSkins.get(pid) : null;
+				if (look && sprite) {
+					const top = y - (look.lift ?? 0), k = look.scale ?? 1;
+					look.under?.(ctx, x, top, { fx: ux, fy: uy, moving });
+					if (!look.hide) {
+						ctx.save();
+						ctx.globalAlpha *= look.alpha ?? 1;
+						ctx.translate(x, top + HERO_FOOT);
+						if (look.rot) ctx.rotate(look.rot);
+						ctx.scale(k * (look.sx ?? 1), k * (look.sy ?? 1));
+						this.drawHeroSprite(ctx, sprite, 0, -HERO_FOOT, meta.color, ux, uy, now, me, look.moving ?? moving, pid,
+							look.sign === false ? { ...meta, hat: null } : meta, !living);
+						ctx.restore();
+					}
+					look.over?.(ctx, x, top, { fx: ux, fy: uy, moving });
+				} else if (sprite) this.drawHeroSprite(ctx, sprite, x, y, meta.color, ux, uy, now, me, moving, pid, meta, !living);
 				else drawHero(ctx, x, y, meta.hero, meta.color, ux, uy, now, me);
 				const wl = visualWeapons(row[P.w]);
 				// #151 wave 2: Бастион as an item (own belt, or another hero's awakening seen as an event).
@@ -4449,7 +4499,8 @@ export class Renderer {
 			ctx.lineWidth = 3;
 			ctx.strokeStyle = 'rgba(0,0,0,0.85)';
 			// Keep the normal height. Leave the halo point clear, with the name beside it.
-			let ny = sprite && !down ? y - 40 : y - 34;
+			const look = down ? null : this.heroSkins?.get(pid); // #687 above a grown or flying hero
+			let ny = sprite && !down ? y - 40 - (look?.name ?? 53 * Math.max(0, (look?.scale ?? 1) - 1)) : y - 34;
 			if (!down && fallen.length) {
 				for (const other of fallen) {
 					const p = game.playerPos(other[P.pid], this.tmp);
@@ -4599,15 +4650,16 @@ export class Renderer {
 		const len = Math.hypot(fx, fy) || 1;
 		const ux = fx / len, uy = fy / len;
 		if (marker) {
+			const alpha = ctx.globalAlpha;
 			ctx.fillStyle = color;
-			ctx.globalAlpha = 0.85;
+			ctx.globalAlpha = 0.85 * alpha;
 			ctx.beginPath();
 			ctx.moveTo(x + ux * (r + 10), y + uy * (r + 10));
 			ctx.lineTo(x + ux * (r + 2) - uy * 6, y + uy * (r + 2) + ux * 6);
 			ctx.lineTo(x + ux * (r + 2) + uy * 6, y + uy * (r + 2) - ux * 6);
 			ctx.closePath();
 			ctx.fill();
-			ctx.globalAlpha = 1;
+			ctx.globalAlpha = alpha;
 		}
 		const k = moving ? walkFrame(s, now, pid) : 0, scale = ART * r / (s.body || r);
 		if (meta?.hat) this.drawHat(ctx, s, k, x, y + HERO_FOOT, scale, ux < -0.2, meta, now, pid);

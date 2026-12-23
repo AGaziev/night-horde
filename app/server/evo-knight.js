@@ -3,8 +3,13 @@
 import { BLADE_MEND } from '../public/shared/content.js';
 import { angle, distance, point, position, round } from './smithy-native.js';
 import { count, usable } from './arsenal-effects.js';
+import { releaseAll } from './evo-puppet.js';
+import { bodyRow } from './evo-knight-body.js';
+import { gateRow, gateShot, gateStep, kickAhead } from './evo-knight-gate.js';
+import { capeRow, capeStep } from './evo-knight-cape.js';
+import { boardRow, boardStep, layAt } from './evo-knight-board.js';
 
-const BASH = .28, TRAVEL = 188, HOLD = 2, SWING = .2;
+const BASH = .28, TRAVEL = 188, SWING = .2;
 function state({ s, h }) {
 	if (!s.evo) {
 		// Death and reconnect replace the arsenal but keep the hero verb.
@@ -102,10 +107,7 @@ function swing(c, q, api) {
 			const delta = q.sign * Math.atan2(Math.sin(da), Math.cos(da));
 			const pad = Math.asin(Math.min(1, (e.r + 6) / Math.max(1, d)));
 			if (delta < from - pad || delta > to + pad || !contact(c, q, e)) continue;
-			if (q.main && ++q.hits === BLADE_MEND.hits && room.time >= (h.mendT ?? 0)) {
-				h.mendT = room.time + BLADE_MEND.every;
-				h.hp = Math.min(h.maxHp, h.hp + BLADE_MEND.hp);
-			}
+			if (q.main) mend(h, room, ++q.hits);
 		}
 		if (q.progress < .5 && f >= .5) {
 			const mid = point(p, q.a, q.reach / 2);
@@ -128,50 +130,21 @@ function swing(c, q, api) {
 }
 
 function bash(c, old, api) {
-	const { room, s, h, b, area, power } = c;
-	const a = angle(old, h), origin = position(h), end = point(h, a, TRAVEL);
-	const span = b.outpost ? 95 * Math.min(1.3, Math.sqrt(area)) : 0;
-	s.evo.shield = {
-		at: room.time, a, origin, end, last: origin, span, returnHit: !!b.rebound,
-		src: api.sourceFor(c), power, damage: power * 1.03, seen: new Set(),
-	};
+	const { room, s, h, power } = c;
+	const a = angle(old, h), origin = position(h);
+	s.evo.shield = { at: room.time, a, origin, last: origin, src: api.sourceFor(c), damage: power * 1.03, seen: new Set() };
 	count(h, 'bash');
 }
 
-function shieldStep(c, q, dt, api) {
-	const { room, h } = c, age = room.time - q.at;
-	if (!q.set) {
-		const r = TRAVEL * Math.min(1, age / BASH), tip = point(q.origin, q.a, r);
-		segment(c, q, q.last, tip, 35 + r * .205, api, e => {
-			room.knock(e, q.origin.x, q.origin.y, 76);
-			room.stun(e, .46);
-		});
-		q.last = tip;
-		if (age < BASH) return true;
-		if (!q.span) return false;
-		q.set = true;
-		q.left = point(q.end, q.a + Math.PI / 2, q.span);
-		q.right = point(q.end, q.a - Math.PI / 2, q.span);
-		q.seen.clear();
-		q.damage = q.power * .78;
-		count(h, 'outpost');
-	}
-	if (age < BASH + HOLD) {
-		segment(c, q, q.left, q.right, 14, api, e => room.stun(e, .85));
-		return true;
-	}
-	if (!q.returnHit || age >= BASH + HOLD + .8) return false;
-	if (!q.flying) {
-		q.flying = true;
-		q.seen.clear();
-		q.damage = q.power * .85;
-		count(h, 'rebound');
-	}
-	const d = distance(q.last, h), length = 720 * dt;
-	const next = point(q.last, angle(q.last, h), Math.min(d, length));
-	segment(c, q, q.last, next, 23, api);
-	q.last = next;
-	return d > length;
+function shieldStep(c, q, api) {
+	const { room } = c, age = room.time - q.at;
+	const r = TRAVEL * Math.min(1, age / BASH), tip = point(q.origin, q.a, r);
+	segment(c, q, q.last, tip, 35 + r * .205, api, e => {
+		room.knock(e, q.origin.x, q.origin.y, 76);
+		room.stun(e, .46);
+	});
+	q.last = tip;
+	return age < BASH;
 }
 
 export function step(c, dt, old, api) {
@@ -179,28 +152,51 @@ export function step(c, dt, old, api) {
 	const { h, room, s } = c, v = state(c);
 	const len = distance(old, h);
 	if (!usable(room, h) || len > 120 || (v.finale != null && v.finale !== !!room.fin)) {
+		releaseAll(h);
 		s.evo = null;
 		h.verb.riposte = false;
 		return;
 	}
 	v.finale = !!room.fin;
-	if (len > .01 && v.ready && !h.dash && !h.dashPath) bash(c, old, api);
+	// The first step into the own gate is a kick, not a shield bash.
+	if (len > .01 && v.ready && !h.dash && !h.dashPath && !kickAhead(c, v, old)) bash(c, old, api);
 	v.ready = !h.dash && !h.dashPath && s.still >= .5 - 1e-8;
-	if (v.shield && !shieldStep(c, v.shield, dt, api)) v.shield = null;
+	if (v.shield && !shieldStep(c, v.shield, api)) v.shield = null;
+	gateStep(c, v, old, len);
+	capeStep(c, v, old, len);
+	boardStep(c, v, dt);
 	if (v.swings.length) v.swings = v.swings.filter(q => swing(c, q, api));
 }
 
 export function dash(room, h) {
-	if (h.arsenalState?.evo) h.arsenalState.evo.ready = false;
+	const v = h.arsenalState?.evo;
+	if (!v) return;
+	v.ready = false;
+	v.dashAt = room.time;
+	if (h.arsenal.knightSpringboard) v.lay = layAt(h);
 }
 
-// Stable while deployed. Only a moving return needs a new world position.
+export const shot = (room, h, q, radius, start, step, ox, oy) => gateShot(room, h, q, radius, start, step, ox, oy);
+
+// [flags, start, x, y, angle]: the native bash, stable while it flies.
 export function row(h, room) {
 	const v = h.arsenalState?.evo;
 	if (!v || !room?.forgeLevels || !usable(room, h)) return null;
-	const flags = +v.ready | (+!!h.verb.riposte << 1), q = v.shield;
+	const flags = +!!v.ready | (+!!h.verb.riposte << 1), q = v.shield;
 	if (!q) return flags ? [flags] : null;
-	const out = [flags, round(q.at * 100), round(q.origin.x), round(q.origin.y), round(q.a * 100), round(q.span), +q.returnHit];
-	if (q.flying) out.push(round(q.last.x), round(q.last.y));
-	return out;
+	return [flags, round(q.at * 100), round(q.origin.x), round(q.origin.y), round(q.a * 100)];
+}
+
+// [gate, cape, board, bodies]. Zero instead of a thing that is not on the field.
+export function extraRow(h, room) {
+	const v = h.arsenalState?.evo;
+	if (!v || !room?.forgeLevels || !usable(room, h)) return null;
+	const gate = gateRow(v), cape = capeRow(v, h), board = boardRow(v), bodies = bodyRow(h);
+	return gate || cape || board || bodies.length ? [gate, cape, board, bodies] : null;
+}
+
+function mend(h, room, hits) {
+	if (hits !== BLADE_MEND.hits || room.time < (h.mendT ?? 0)) return;
+	h.mendT = room.time + BLADE_MEND.every;
+	h.hp = Math.min(h.maxHp, h.hp + BLADE_MEND.hp);
 }

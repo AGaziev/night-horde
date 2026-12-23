@@ -43,8 +43,9 @@ import {
 } from './hero-verbs.js';
 import { RunLog, runStore, enemyKey } from './runlog.js';
 import { castSmithy } from './smithy-combat.js';
-import { arsenalIncoming, arsenalPackHp, arsenalRow, arsenalRadius, arsenalReady, castArsenal, tickArsenal, arsenalDash, afterVerbDash, arsenalGem, blockWithLine, sweepGems } from './arsenal-combat.js';
-import { wallImpact } from './evo-fuel.js';
+import { arsenalIncoming, arsenalPackHp, arsenalRow, arsenalRadius, arsenalReady, castArsenal, tickArsenal, arsenalDash, afterVerbDash, arsenalGem, blockWithLine, sweepGems, shotImpacts } from './arsenal-combat.js';
+import { overhead } from './evo-common.js';
+import { deferred, drive, harmless, mountSpeed, owe } from './evo-puppet.js';
 import { readyLures, steer as steerToDouble } from './evo-witch.js';
 import { arsenalContact, leaveEmbers, strikeDamage } from './arsenal-effects.js';
 import { castForgeWeapon, forgeHaste, forgeArea } from './forge-weapons.js';
@@ -1329,7 +1330,7 @@ export class Room {
 			const pos = this.isHorde ? clampHordePosition(x, y, PLAYER_RADIUS) : { x: clamp(x, -WORLD_LIMIT, WORLD_LIMIT), y: clamp(y, -WORLD_LIMIT, WORLD_LIMIT) };
 			const tx = pos.x, ty = pos.y;
 			const elapsed = clamp(this.time - h.lastPosT, 0, 1);
-			let maxStep = h.speed * h.mods.speedMul * elapsed * 1.5 + 30;
+			let maxStep = h.speed * h.mods.speedMul * mountSpeed(h, this.time) * elapsed * 1.5 + 30;
 			if (this.isHorde) {
 				const slow = this.horde.heroSpeedMul(h);
 				const speed = h.speed * h.mods.speedMul * slow;
@@ -3512,6 +3513,11 @@ export class Room {
 				if (e.burnT > now) this.burnTick(e, dt);
 				if (e.heat > 0 && !e.dead) this.heatTick(e, dt);
 				if (e.dead) continue;
+				let led = null; // #687 a weapon move leads this body
+				if (e.hold) {
+					led = drive(this, e, dt);
+					if (led === true) continue;
+				}
 				if (e.chain) { // «Ночной ловчий» (#231): the hooked enemy is dragged along the chain, no AI meanwhile
 					const c = e.chain, k = Math.min(1, (now - c.t0) / Math.max(0.01, c.t1 - c.t0));
 					e.x = c.x0 + (c.x1 - c.x0) * k;
@@ -3580,9 +3586,23 @@ export class Room {
 				if (mire) speed *= mapSpeedAt(mire, e.x, e.y); // «Гиблая топь»: pools slow enemies as much as heroes
 				if (lures && lures.has(best) && steerToDouble(this, alive, best, e, lures.get(best), speed, dt)) speed = 0;
 				let maxStep = Math.max(0, d - e.r - PLAYER_RADIUS + 2);
+				if (e.panicUntil > now) { // #687 a pack without its leader
+					dx = -dx;
+					dy = -dy;
+					speed *= 1.2;
+					maxStep = Infinity;
+				}
+				if (led) {
+					dx = led.x;
+					dy = led.y;
+					speed = led.speed;
+					maxStep = Infinity;
+				}
 				if (e.bk && this.bossTick(e, best, d, dx, dy, speed, dt)) continue;
 				if (e.def.body && wandererCast(this, e, best, d, dt, alive)) continue;
-				if (e.ai === 'sniper') {
+				if (led) {
+					// No attack and no keeping of a distance while led.
+				} else if (e.ai === 'sniper') {
 					if (this.sniperTick(e, best, d, dt)) continue;
 					const [kmin, kmax] = e.outpost ? OUTPOST.sniperKeep : e.def.keep;
 					if (d < kmin) {
@@ -3631,7 +3651,7 @@ export class Room {
 					if (e.fuseT <= 0) this.killEnemy(e, e.fuseBy, SRC_BLAST);
 					continue;
 				}
-				if (e.zig) {
+				if (e.zig && !led) {
 					const s = Math.sin(now * 5 + e.phase) * 0.9;
 					const zx = dx - dy * s, zy = dy + dx * s;
 					const l = Math.hypot(zx, zy) || 1;
@@ -3651,7 +3671,7 @@ export class Room {
 				let checked = 0;
 				for (let i = 0; i < near.length && checked < SEPARATION_NEIGHBORS; i++) {
 					const o = near[i];
-					if (o === e) continue;
+					if (o === e || o.hold?.ghost) continue;
 					const ox = e.x - o.x, oy = e.y - o.y;
 					const min = e.r + o.r;
 					const dd = ox * ox + oy * oy;
@@ -4733,8 +4753,10 @@ export class Room {
 			// Positive-life newborns may overlap at their birth endpoint, but never traverse pre-birth history.
 			if (step <= 0 && !(elapsed === 0 && s.life > 0 && start <= this.time)) continue;
 			if (this.forgeLevels) {
-				const wall = wallImpact(this, s, s.r ?? HOSTILE_R, start, step, ox, oy);
-				if (wall) events.push(wall);
+				// Collect candidates first. A shot cannot spend a later defence
+				// if it already hit a player or another weapon earlier in this tick.
+				const radius = s.r ?? HOSTILE_R;
+				if (!s.pct && !s.outpost && !s.caravan) shotImpacts(this, s, radius, start, step, ox, oy, events);
 			}
 			const from = dt > 0 ? (start - (this.time - dt)) / dt : 1, to = Math.min(1, from + step / dt);
 			for (const h of this.heroes.values()) {
@@ -4760,14 +4782,11 @@ export class Room {
 		this.dashContactChanged = new Set();
 		try {
 		while (events.length) {
-			const {s,h,e,at,kind} = events.shift();
+			const {s,h,e,at,kind,resolve} = events.shift();
 			if (h.st !== 0 || e?.dead || s && impacts.has(s) || e?.goldFrom <= at && e.goldUntil > at) continue;
-			if (kind === -1) {
-				impacts.set(s, at);
-				const { start, ox, oy } = motions.get(s);
-				this.fx.push(['forgefx', h.pid, 2, Math.round(ox + s.vx * (at - start)), Math.round(oy + s.vy * (at - start))]);
-				h.arsenalStats ??= {};
-				h.arsenalStats.firewall = (h.arsenalStats.firewall || 0) + 1;
+			if (e && !s && (harmless(e) || overhead(h, e, at))) continue;
+			if (kind < 0) {
+				if (resolve()) impacts.set(s, at);
 				continue;
 			}
 			if (s) {
@@ -4856,7 +4875,7 @@ export class Room {
 	makeElite(alive) {
 		const cand = [];
 		for (const e of this.enemies) {
-			if (e.dead || e.outpost || e.caravan || e.boss || e.elite || e.ai === 'exploder' || e.def.special) continue;
+			if (e.dead || e.hold || e.outpost || e.caravan || e.boss || e.elite || e.ai === 'exploder' || e.def.special) continue;
 			for (const h of alive) {
 				if (dist2(e.x, e.y, h.x, h.y) < ELITE_PICK_DIST2) {
 					cand.push(e);
@@ -4906,6 +4925,7 @@ export class Room {
 		if (e.dead || dmg <= 0) return 0;
 		if (e.ai === 'flee' && !h) return 0; // the golden shade is the players' catch only
 		if (e.immuneT > this.time) return 0; // the finale Lord while he comes out
+		if (e.hold && deferred(e, h, src)) return owe(e, dmg, h, src);
 		if (src.living) {
 			// Keep crowds and early bosses manageable without speeding up the final duel.
 			const scale = e.finLord ? 1 : e.boss ? 1.65 : 1 + .014 * Math.min(h.level - 1, 40);
@@ -5697,6 +5717,7 @@ export class Room {
 				const min = e.r + PLAYER_RADIUS;
 				const distance = dist2(e.x, e.y, h.x, h.y);
 				if (distance >= min * min) continue;
+				if (harmless(e) || overhead(h, e, now)) continue;
 				if (e.ai === 'exploder') {
 					if (e.fuseT <= 0) {
 						e.fuseT = e.def.fuse;

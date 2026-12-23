@@ -69,7 +69,11 @@ function offerLevel(room, h, displayed = null) {
 	if (pending(h) <= 0) return;
 	const vital = drawVital(room, h);
 	if (vital) noteVital(h, vital);
-	h.smithyChoice = { id: randomUUID(), options: options(h.hero, h.smithy.items, h.forgeSeed, h.forgeRejects, vital, displayed) };
+	// Only accepted choices advance the personal draw. Keep earlier rerolls
+	// private, including a displaced bandage. Resuming resends the same hand.
+	h.forgeShown = displayed ? [...(h.forgeShown ?? []), ...displayed] : [];
+	const cards = options(h.hero, h.smithy.items, h.forgeSeed, h.forgeRejects, vital, displayed, h.vitals.aidHand, h.forgeShown);
+	h.smithyChoice = { id: randomUUID(), options: cards };
 }
 
 export function initSmithy(room, h) {

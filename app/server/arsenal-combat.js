@@ -6,6 +6,7 @@ import { castCdMul, fullChase } from './hero-verbs.js';
 import { angle, position, point, round, distance, shotKind, ring, hitCircle, spearKick, zap } from './smithy-native.js';
 import { count, effectSource, later, tickBarbs, usable } from './arsenal-effects.js';
 
+import { mountRow } from './evo-puppet.js';
 import * as ranger from './evo-ranger.js';
 import * as witch from './evo-witch.js';
 import * as spearmaiden from './evo-spearmaiden.js';
@@ -255,7 +256,7 @@ function flask(c, spot, small) {
 	const r = (small ? 37 : 51) * area,
 		dmg = power * mul * (small ? 0.5 : 1);
 	const id = room.nextId++, dose = alchemist.pour(c, small);
-	const appearance = dose?.charge ? (dose.charge.gold ? 2 : 1) : 0;
+	const appearance = dose?.charge ? (dose.charge.gold ? 2 : 1) : dose?.pink ? 3 : 0;
 	room.fx.push(['lob', id, round(p.x), round(p.y), round(spot.x), round(spot.y), 0.24, round(room.time * 1000) / 1000, 4 + appearance]);
 	later(c, 0.24, () => {
 		const src = sourceFor(c, small ? null : e => fromImpact(c, e));
@@ -266,7 +267,7 @@ function flask(c, spot, small) {
 		const z = room.addPatch(h, spot.x, spot.y, r, 1.65, dmg * 0.29, 0.43, effectSource(c.src, 'potion'), 0, 'mixture', 15, {
 			wet: true,
 			slow: 0.18,
-			zk: 5 + appearance,
+			zk: 5 + appearance % 3,
 			firstTick: { src: wet, seen: new Set() },
 		});
 		z.t = z.tick;
@@ -309,8 +310,8 @@ function targetFor(c, p, range) {
 			best = Infinity;
 		for (const e of room.grid.query(p.x, p.y, reach + room.maxEnemyR, [])) {
 			if (e.dead) continue;
-			const d = distance(p, e);
-			if (d < best && d <= reach + (id === 'aura' ? e.r * 0.5 : e.r)) {
+			const d = distance(p, e) + (e.hold?.debt ? 1000 : 0); // a body on a lace is the last target
+			if (d < best && d <= reach + (e.hold?.debt ? 1000 : 0) + (id === 'aura' ? e.r * 0.5 : e.r)) {
 				nearest = e;
 				best = d;
 			}
@@ -551,6 +552,19 @@ export function tickArsenal(room, dt) {
 	}
 }
 
+// #687. A move that eats enemy shots says where and when, on the shot's own clock:
+// shot(room, h, shot, radius, start, step, ox, oy) => { at, resolve() } or null. The shot
+// flies from (ox, oy) for `step` seconds from `start`. resolve() runs only if nothing
+// stopped it earlier, returns whether it is really gone.
+export function shotImpacts(room, shot, radius, start, step, ox, oy, events) {
+	for (const h of room.heroes.values()) {
+		const cut = weapons[h.hero]?.shot;
+		if (!cut || !usable(room, h)) continue;
+		const hit = cut(room, h, shot, radius, start, step, ox, oy);
+		if (hit) events.push({ resolve: () => true, ...hit, s: shot, h, id: shot.id, kind: -2 });
+	}
+}
+
 export function afterVerbDash(room, h) {
 	weapons[h.hero]?.dash?.(room, h);
 }
@@ -621,10 +635,17 @@ export function arsenalRow(h, room = null) {
 	else if (bits || plantAt) row.push(0);
 	if (bits || plantAt) row.push(bits);
 	if (plantAt) row.push(plantAt);
-	const weapon = live && weapons[h.hero]?.row?.(h, room);
-	if (weapon) {
+	// Keep the original move at 8. Its HUD, the witch's double and the
+	// renderer can still read it when only a different move is active.
+	const module = live ? weapons[h.hero] : null;
+	const weapon = module?.row?.(h, room);
+	const extra = module?.extraRow?.(h, room);
+	const ride = live ? mountRow(h, room.time) : null;
+	if (weapon || extra || ride) {
 		while (row.length < 8) row.push(0);
-		row.push(weapon);
+		row.push(weapon || 0);
+		if (extra || ride) row.push(extra || 0);
+		if (ride) row.push(ride);
 	}
 	return row;
 }

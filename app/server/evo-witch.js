@@ -5,6 +5,11 @@ import { segmentDistance2 } from '../public/shared/mobility.js';
 import { copyPosition } from '../public/shared/sabbath.js';
 import { distance, hitCircle, round } from './smithy-native.js';
 import { count, usable, effectSource } from './arsenal-effects.js';
+import { held, releaseAll } from './evo-puppet.js';
+import { bodies } from './evo-witch-tumble.js';
+import { broom, broomRow } from './evo-witch-broom.js';
+import { hat, hatRow } from './evo-witch-hat.js';
+import { toad, toadRow } from './evo-witch-toad.js';
 
 const EPS = 1e-8, RADIUS = 288;
 
@@ -53,7 +58,7 @@ function summon(h, q, e, now) {
 // A blocked invitation is ignored. Never pull a taunted or special enemy
 // away from its own attack, or push a visitor through the row in front.
 export function steer(room, alive, h, e, q, speed, dt) {
-	if (!visitor(e) || e.knockT > room.time || e.statueUntil > room.time || e.goldUntil > room.time) return false;
+	if (!visitor(e) || e.hold || e.knockT > room.time || e.statueUntil > room.time || e.goldUntil > room.time) return false;
 	const d = distance(e, q);
 	if (d > RADIUS || d + 12 >= distance(e, h) || speed <= 0) return false;
 	const lip = e.r + 15 + (e.id % 3) * 7;
@@ -91,12 +96,17 @@ export function steer(room, alive, h, e, q, speed, dt) {
 	return true;
 }
 
-export function aim(c, p, kind) {
+export function aim(c, p, kind, range) {
 	if (kind === 'sabbath') return c.sabbathAim;
+	// Whoever plays along is the last target. Without a choice the usual rule decides.
+	if (!c.b.witchBroom && !c.b.witchHat) return;
+	const led = held(c.h);
+	if (led.length) return c.room.nearestFrom(p, led, range) ?? undefined;
 }
 
 export function step(c, dt, old, api) {
 	const { h, s, room } = c, q = s.evo, now = room.time;
+	if (c.b.witchBroom || c.b.witchHat) play(c, dt, old, api);
 	if (!q) return;
 	if (q.finale !== room.fin || h.verb.hold?.until !== q.until || distance(old, h) > 120) {
 		s.evo = null;
@@ -145,4 +155,28 @@ export function row(h, room) {
 	if (!q || room.time >= q.until) return null;
 	return [round(q.x), round(q.y), round(q.until * 100), Number(q.blast), Number(!!q.pulling.size),
 		...q.copies.map(copy => [round(copy.born * 100), round(copy.castAt * 100)])];
+}
+
+// #687. The broom and the hat live beside the double and never wait for it.
+function play(c, dt, old, api) {
+	const { room, h, s, b } = c;
+	if (distance(old, h) > 120 || s.witchFin !== !!room.fin) {
+		const fresh = s.witchFin === undefined;
+		s.witchFin = !!room.fin;
+		if (!fresh) {
+			releaseAll(h);
+			if (h.mount) h.mount.until = Math.min(h.mount.until, room.time);
+			s.witchBroom = s.witchHat = s.witchToad = null;
+			return;
+		}
+	}
+	if (b.witchBroom) broom(c, dt, old, api);
+	if (b.witchHat) hat(c, dt, old, api);
+	if (s.witchToad) toad(c, dt);
+}
+
+export function extraRow(h, room) {
+	const s = h.arsenalState, b = h.arsenal;
+	if (!s || !usable(room, h) || !(b.witchBroom || b.witchHat)) return null;
+	return [broomRow(s, room), hatRow(s, h), toadRow(s), bodies(h)];
 }
