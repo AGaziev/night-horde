@@ -1,0 +1,86 @@
+// #709. Loaded by film.mjs into the real server. Puts one hero and a handful of enemies on an empty meadow,
+// then hands the clock over: the game moves only when film.mjs asks for the next tick.
+import http from 'node:http';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+const app = process.cwd();
+const src = p => pathToFileURL(path.join(app, p)).href;
+
+// One clock for the simulation. Real until "freeze", then only by hand.
+const realNow = performance.now.bind(performance), realDate = Date.now, every = globalThis.setInterval;
+let frozen = null, dateBase = 0, loop = null;
+performance.now = () => frozen ?? realNow();
+Date.now = () => (frozen === null ? realDate() : Math.round(dateBase + frozen));
+globalThis.setInterval = (fn, ms, ...rest) => {
+	if (loop || Math.abs(ms - 1000 / 30) > .01) return every(fn, ms, ...rest);
+	loop = fn;
+	return every(() => { if (frozen === null) fn(); }, ms);
+};
+
+// Both sides count messages, so a frame is drawn only after everything sent for it has arrived.
+let sent = 0, got = 0;
+const { WebSocket } = createRequire(path.join(app, 'package.json'))('ws');
+const send = WebSocket.prototype.send, emit = WebSocket.prototype.emit;
+WebSocket.prototype.send = function (...a) { sent++; return send.apply(this, a); };
+WebSocket.prototype.emit = function (type, ...a) { const r = emit.call(this, type, ...a); if (type === 'message') got++; return r; };
+
+const { Room } = await import(src('server/game.js'));
+const { gearOf, generator } = await import(src('public/shared/arsenal.js'));
+const { sendSmithy } = await import(src('server/smithy.js'));
+const { scenes } = await import(new URL('./scenes.mjs', import.meta.url).href);
+const scene = scenes[process.env.SCENE];
+const listen = http.Server.prototype.listen;
+http.Server.prototype.listen = function (port, cb) {
+	return listen.call(this, 0, '127.0.0.1', () => { process.send({ ready: this.address().port }); cb?.(); });
+};
+const start = Room.prototype.start;
+let room, origin; // origin: the centre of the frame
+Room.prototype.start = function (...args) {
+	Math.random = generator(scene.seed ?? 709);
+	const ok = start.apply(this, args);
+	if (!ok) return ok;
+	room = this;
+	const h = this.heroes.get(1);
+	[h.x, h.y] = [scene.place[0] + scene.from[0], scene.place[1] + scene.from[1]];
+	this.enemies.length = 0;
+	this.spawn = () => {};
+	this.events.next = this.nextEliteT = this.nextInvasionT = Infinity;
+	this.peaks = [];
+	this.bossAt = [];
+	return ok;
+};
+
+// The meadow itself. Everything after this line is the ordinary game.
+function stage() {
+	const h = room.heroes.get(1), cards = scene.cards;
+	Math.random = generator(scene.seed ?? 709);
+	origin = { x: scene.place[0], y: scene.place[1] };
+	[h.x, h.y] = [origin.x + scene.from[0], origin.y + scene.from[1]];
+	h.smithy.items = cards.slice();
+	h.smithy.stage = cards.length;
+	h.arsenal = gearOf(cards);
+	room.recalcMods(h);
+	h.mods.critChance = 0;
+	h.dashReadyAt = 0;
+	room.enemies.length = room.gems.length = 0;
+	for (const [x, y, type = 'ghoul', hp = 1] of scene.foes) room.spawnEnemy(type, [h], hp, [origin.x + x, origin.y + y]);
+	scene.setup?.({ room, h });
+	room.rebuildGrid();
+	sendSmithy(room, h);
+}
+const state = () => {
+	const h = room?.heroes.get(1);
+	return h && { x: Math.round(h.x - origin.x), y: Math.round(h.y - origin.y), hp: Math.round(h.hp), kills: room.kills,
+		alive: room.enemies.filter(e => !e.dead).length, stats: { ...h.arsenalStats } };
+};
+process.on('message', m => {
+	if (m.freeze) { frozen = realNow(); dateBase = realDate() - frozen; stage(); }
+	if (m.tick) {
+		frozen += m.tick;
+		// One move at a time: the everyday attack waits unless the scene needs it.
+		if (!scene.attack) for (const w of room.heroes.get(1).weapons.values()) w.t = 1;
+		loop();
+	}
+	process.send({ id: m.id, sent, got, state: m.freeze || m.tick ? state() : null, origin });
+});
