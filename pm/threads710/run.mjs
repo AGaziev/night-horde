@@ -43,13 +43,29 @@ try {
 	// What the player sees of the own threads: brightness and how far the near end is from the hero.
 	await p.evaluate(() => {
 		const { renderer, game } = __nh, draw = renderer.draw, log = window.__log = [];
+		// The ropes as painted: every strip filled inside Threads.draw, its brightness and its near end in the world.
+		let ropes = null;
+		if (renderer.threads) {
+			const paint = renderer.threads.draw;
+			renderer.threads.draw = function (ctx, ...rest) {
+				const world = ctx.getTransform().inverse(), fill = ctx.fillRect, base = ctx.globalAlpha;
+				ropes = [];
+				ctx.fillRect = function (x, y, w, h) {
+					if (this.fillStyle instanceof CanvasPattern) {
+						const end = world.multiply(this.getTransform()).transformPoint(new DOMPoint(x + w, y + h / 2));
+						ropes.push([this.globalAlpha / base, end.x, end.y]);
+					}
+					return fill.call(this, x, y, w, h);
+				};
+				try { return paint.call(this, ctx, ...rest); } finally { delete ctx.fillRect; }
+			};
+		}
 		let last = performance.now();
 		renderer.draw = function (...a) {
 			const from = performance.now();
 			const out = draw.apply(this, a);
 			const end = performance.now(), me = game.playerPos(game.me, {}) ?? { x: 0, y: 0 };
-			const own = this.threads?.heroes.get(game.me);
-			const lines = own ? [...own.cords, ...(own.string ? [own.string] : [])].map(() => [1, 0])
+			const lines = ropes ? ropes.filter(r => r[0] !== .5 || !(game.latest().p.length > 1)).map(([k, x, y]) => [+k.toFixed(2), Math.round(Math.hypot(x - me.x, y - me.y))])
 				: game.wireFx.map(w => [+((1 - w.t / w.life) * (w.cut ? .85 : .7)).toFixed(2), Math.round(Math.hypot(w.x2 - me.x, w.y2 - me.y))]);
 			log.push({ t: +game.view.tm.toFixed(3), gap: +(from - last).toFixed(1), ms: +(end - from).toFixed(2), lines });
 			last = from;
@@ -82,5 +98,7 @@ try {
 	process.exitCode = errors.length ? 1 : 0;
 } finally {
 	child.kill('SIGTERM');
-	await browser?.close();
+	// On a loaded machine Chrome may not answer the close.
+	await Promise.race([browser?.close(), sleep(5000)]);
+	process.exit();
 }
