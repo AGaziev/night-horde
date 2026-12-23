@@ -56,6 +56,6 @@ assert.deepEqual(stackEdgeLabels([R(1100, 420, 120, 17)], wide), [{ left: 1100, 
 // Chat, mark, ally and downed captions are placed in pixels; the caravan keeps its own path, the rest their formula.
 assert.deepEqual([...STACKED].sort(), ['ally', 'chat', 'down', 'mark']);
 const display = fs.readFileSync(new URL('../public/js/display.js', import.meta.url), 'utf8');
-assert.match(display, /if \(a\.kind === 'caravan'\) \{ this\.avoidCaravanDisclosure\(p, a\); continue; \}/);
+assert.match(display, /if \(a\.kind === 'caravan' && !a\.placed\) \{ this\.avoidCaravanDisclosure\(p, a\); continue; \}/);
 assert.match(display, /if \(STACKED\.has\(a\.kind\)\) \{\s*if \(!p\.chatSize\)/);
 console.log('Edge captions (chat, mark, ally, downed): stacked apart, clamped, order kept, idempotent: OK');
