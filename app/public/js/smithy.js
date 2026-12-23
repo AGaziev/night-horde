@@ -228,7 +228,7 @@ function levelBook(hero) {
 		el('p', '', 'Собирайте кристаллы для всего отряда. Выбирайте клавишами 1–3, даже лёжа. Тройка с эволюцией открывается через секунду, чтобы её не взяли случайно. Можно подождать, следующие уровни встанут в очередь. Трижды за забег клавиша T меняет тройку без потери уровня.'),
 		el('p', '', 'В одиночку R ставит бой на паузу для чтения. В отряде бой продолжается. Нажмите «Сборка» под здоровьем, чтобы посмотреть предметы.'),
 		el('p', '', 'Можно взять два приёма из трёх и две находки из тройки «Петарда, Иней, Репей». Повтор улучшает уже взятый предмет.'),
-		el('p', '', 'Почти каждая карта даёт сразу два ранга, ниже описаны оба. Если у карты один ранг, вместе с ней приходит «Заточка», «Шестерня» или ранг её основы, это написано на карте. Самая первая карта даёт один ранг.'),
+		el('p', '', 'Почти каждая карта приносит напарника: ещё одно свойство, которого у вас нет. Оно написано на карте после плюса. Если напарник уже есть, карта даёт сразу два своих ранга, ниже описаны оба. Самая первая карта и эволюции приходят одни.'),
 		el('h3', '', 'Защита и лечение со старта'),
 		...innateLines(hero).map(line => el('p', '', line)),
 		el('p', '', healingLine),
@@ -286,7 +286,7 @@ function moveBadges(hero, ranks, badges) {
 	return line;
 }
 
-function levelHead(hero, { ranks }, picked, aid, badges) {
+function levelHead(hero, { ranks }, picked, aid, badges, picks) {
 	const weapon = HEROES[hero].weapon;
 	const row = el('div', 'smithy-weapon');
 	row.append(icon(weapon), el('strong', 'smithy-name', weaponName(hero)));
@@ -297,7 +297,7 @@ function levelHead(hero, { ranks }, picked, aid, badges) {
 	const itemsBox = el('div', 'arsenal-bag');
 	for (const [id, n] of Object.entries(ranks)) {
 		const found = el('span', 'arsenal-found');
-		const card = ownedInfo(hero, ranks, id, true);
+		const card = ownedInfo(hero, ranks, id, picks);
 		found.title = card.group >= 6 ? card.body + ' ' + card.note : card.body;
 		found.append(weaponIcon(id, card.icon), id === 'bandage' ? card.title : ranked(card.title, n));
 		itemsBox.append(found);
@@ -478,7 +478,7 @@ export class SmithyUI {
 			if (msg.levels) {
 				this.meters = el('div', 'arsenal-meters');
 				this.badges = [];
-				head.replaceChildren(levelHead(this.hero, this.game.arsenalBuild(), msg.stage, msg.aid, this.badges), this.meters);
+				head.replaceChildren(levelHead(this.hero, this.game.arsenalBuild(), msg.stage, msg.aid, this.badges, msg.picks), this.meters);
 				const seconds = String(+this.game.dashCooldown().toFixed(2)).replace('.', ',');
 				$('hud-dash').title = '180 ед. за 0,15 с. Перезарядка ' + seconds + ' с. Во время рывка можно получить урон.' + dashHint(this.hero);
 			} else if (msg.items) head.replaceChildren(...itemHead(this.hero, msg));
@@ -514,6 +514,8 @@ export class SmithyUI {
 			const group = common[id][1];
 			text = (group >= 6 ? caption[group] : 'Взято') + ' · '
 				+ (id === 'bandage' ? getName(id, this.hero) : ranked(getName(id, this.hero), this.game.arsenalBuild().ranks[id]));
+			const pal = msg.items.at(-1); // #693: what came along
+			if (msg.picks && pal !== id && common[pal][1] !== 5) text += ' + ' + getName(pal, this.hero);
 			this.teach(id, msg.tm);
 			if (id === 'bandage') text += msg.heal ? ' · +' + msg.heal + ' здоровья' + (msg.aid ? ' · ещё одна в запасе' : '') : ' · В запасе ×' + msg.aid;
 		} else if (msg.levels && kind === 'aid') {

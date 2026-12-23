@@ -125,8 +125,8 @@ test('#672 time never grants a hand, 106 XP grant three personal hands with one 
 	pick(0);
 	assert.deepEqual(last().choice.options, ['teeth', 'special', 'stop']);
 	pick(2);
-	assert.deepEqual(last().items, ['spring', 'blast', 'blast', 'stop', 'spring']);
-	assert.deepEqual(h.arsenal, { spring: 2, blast: 2, stop: 1 });
+	assert.deepEqual(last().items, ['spring', 'blast', 'blastCord', 'stop', 'spring']);
+	assert.deepEqual(h.arsenal, { spring: 2, blast: 1, blastCord: 1, stop: 1 });
 	assert.equal(last().choice, null);
 	assert.equal(last().pending, 0);
 	assert.deepEqual(power(h), initial);

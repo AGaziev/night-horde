@@ -223,7 +223,7 @@ test('#672: all hero-specific names, exclusions and repeated ranks work in the b
 	}
 	hud.receive({ ...first, items: ['cord', 'blast'], level: 4, stage: 2, rerolls: 2, choice: { id: 'd', options: ['spring', 'edge', 'blast'] } });
 	assert.match(get('smithy-options').children[0].textContent, /20%.*Закроет.*Знамя/);
-	assert.match(get('smithy-options').children[2].textContent, /Петарда ×3/);
+	assert.match(get('smithy-options').children[2].textContent, /Петарда ×2.*\+ Запал/);
 	hud.lobby(true, hud.hero, true, false);
 	assert.match(get('smithy-book').textContent, /Восемь раз/);
 });
@@ -504,9 +504,9 @@ test('#692: an evolution shows its movement and one line, after the pick the lin
 	assert.match(find(run, 'card-move').textContent, /Бег/);
 	assert.match(find(stop, 'card-move').textContent, /Стоп/);
 	assert.equal(find(run, 'card-brief').textContent, evolutionBriefs.ranks[1]);
-	// The full text is in the same card for the pause and in the tooltip, #693: with the rank that comes along.
+	// The full text is in the same card for the pause and in the tooltip.
 	const { body, note } = cardInfo('spearmaiden', {}, 'ranks');
-	assert.equal(find(run, 'smithy-effect').textContent, body + ' Вместе с ней «Шестерня»: атаки чаще на 9%.');
+	assert.equal(find(run, 'smithy-effect').textContent, body);
 	assert.ok(run.title.includes(body) && run.title.includes(note));
 	assert.match(get('smithy-live').textContent, /2 Эволюция Прорыв \(бег\)/);
 	const taken = { ...evolved, tm: 20, items: [...evolved.items, 'ranks'], stage: 8, pending: 0, choice: null, reward: 'pick' };

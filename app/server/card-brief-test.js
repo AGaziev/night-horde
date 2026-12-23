@@ -68,15 +68,20 @@ test('#692: «Иней» does not promise bosses more than the server allows', (
 	for (const n of [1, 2]) assert.match(cardBrief('witch', { ice: n }, 'ice').line, /боссы до 40%/);
 });
 
-test('#693: a card names the whole gain: both ranks or the rank that comes along', () => {
-	assert.match(cardBrief('witch', { cord: 1 }, 'edge').line, /36 → 44,64/);
-	assert.match(cardBrief('witch', { cord: 1 }, 'cord').line, /3 шнуров/);
+test('#693: a card names the whole gain: both ranks or what comes along', () => {
+	assert.match(cardBrief('witch', { cord: 1, ash: 1 }, 'edge').line, /36 → 44,64/);
+	const first = cardBrief('witch', { cord: 1 }, 'edge');
+	assert.match(first.line, /36 → 40,32/);
+	assert.equal(first.extra, '+ Угли: жар с убитых');
+	assert.match(first.body, /Вместе с ней «Угли»: убитый оставит жар на 1,7 с\.$/);
+	assert.equal(cardBrief('witch', { cord: 1 }, 'cord').extra, '+ Вертлюг');
+	assert.match(cardBrief('witch', { cord: 1 }, 'cord').line, /2 шнуров/);
 	const linked = cardBrief('witch', { cord: 1 }, 'spindle');
 	assert.equal(linked.extra, '+ Шнур ×2');
 	assert.match(linked.body, /ещё один ранг «Шнур»/);
 	assert.equal(cardBrief('witch', { cord: 3 }, 'spindle').extra, undefined, 'a full base gets nothing');
 	const [form, next] = Object.keys(evolutionCards).filter(id => evolutionCards[id][7] === 'witch');
 	assert.equal(cardBrief('witch', { cord: 1 }, form).extra, undefined);
-	assert.match(cardBrief('witch', { cord: 1 }, form).body, /«Шестерня»: атаки чаще на 9%\.$/);
+	assert.doesNotMatch(cardBrief('witch', { cord: 1 }, form).body, /Вместе с ней/);
 	assert.equal(cardBrief('witch', { cord: 1, [form]: 1 }, next).extra, 'удар +12%');
 });

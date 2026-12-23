@@ -111,14 +111,18 @@ const lines = {
 // Cards that strengthen the hero's own weapon say so: a small percent is hard to notice in the crowd.
 const own = id => common[id][1] === 1 || ['edge', 'ratchet', 'width', 'grip', 'hold'].includes(id);
 
+const pals = { ash: 'жар с убитых', flint: 'кристаллы бьют', spur: 'рывок бьёт', shutter: 'удар повторится' };
 // The rank of another card that comes along, see dealt(): short for the fight, full for the pause.
 function companion(hero, b, id, gain) {
 	const other = gain.find(k => k !== id);
 	if (!other) return {};
-	// The same rank for every evolution: no help in the choice, so the fight keeps the one line about the move.
-	if (other === 'ratchet') return { more: ' Вместе с ней «Шестерня»: атаки чаще на 9%.' };
 	if (other === 'edge') return { extra: 'удар +12%', more: ' Вместе с ней «Заточка»: удар +12%.' };
 	const n = (b[other] || 0) + 1, name = getName(other, hero);
+	// A pal is a new property. Refinements have short lines and room to say what it does.
+	if (n === 1) {
+		const line = lines[other](1, 0, hero, b, specs(hero, { ...b, [other]: 1 }), specs(hero, b));
+		return { extra: '+ ' + name + (pals[other] ? ': ' + pals[other] : ''), more: ' Вместе с ней «' + name + '»: ' + line[0].toLowerCase() + line.slice(1) + '.' };
+	}
 	return { extra: '+ ' + name + ' ×' + n, more: ' Вместе с ней ещё один ранг «' + name + '».' };
 }
 

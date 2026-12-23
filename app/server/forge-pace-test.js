@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { HEROES, STAR_SHARD, forgeXpForNext, xpForNext } from '../public/shared/content.js';
-import { allowed, bagOf, common, dealt, gearOf, ownedInfo, specs } from '../public/shared/arsenal.js';
+import { allowed, bagOf, common, dealt, gearOf, generator, ownedInfo, specs } from '../public/shared/arsenal.js';
 import { EVOLUTION, EVOLUTION_HANDS, FOLLOWUP, evolutionCards } from '../public/shared/evolutions.js';
 import { smithyBuild } from '../public/shared/smithy.js';
 import { Room } from './game.js';
@@ -36,25 +36,47 @@ test('#693 a level costs two old ones from the second on, so sixty decisions bec
 	}
 });
 
-test('#693 every card gives two ranks or says what comes along, only the first card comes alone', () => {
-	assert.deepEqual(dealt({}, 'edge'), ['edge']);
-	for (const hero of Object.keys(HEROES)) for (const [id, def] of Object.entries(common)) {
-		if (def[1] > 7) continue;
-		const b = { edge: 1, ...Object.fromEntries((def[6] ?? []).map(k => [k, 1])) };
-		if (!allowed(b, id, hero)) continue;
-		const gain = dealt(b, id);
-		assert.equal(gain[0], id);
-		assert.equal(gain.length, 2, id);
-		if (def[1] === EVOLUTION) assert.deepEqual(gain, [id, 'ratchet']);
-		if (def[1] === FOLLOWUP) assert.deepEqual(gain, [id, 'edge']);
-		for (const k of gain) assert.ok((b[k] || 0) + gain.filter(x => x === k).length <= common[k][0], id + ' stays within the limit of ' + k);
+test('#693 a card brings a property the hero does not have, then two ranks of its own', () => {
+	assert.deepEqual(dealt({}, 'edge'), ['edge'], 'the first card comes alone');
+	const b = { cord: 1 };
+	const take = id => { const gain = dealt(b, id); for (const k of gain) b[k] = (b[k] || 0) + 1; return gain; };
+	assert.deepEqual(take('cord'), ['cord', 'spindle']);
+	assert.deepEqual(take('cord'), ['cord', 'cordWeight']);
+	assert.deepEqual(dealt(b, 'cord'), [], 'a full card is never offered');
+	assert.deepEqual(take('edge'), ['edge', 'ash']);
+	assert.deepEqual(take('edge'), ['edge', 'edge']);
+	assert.deepEqual(take('width'), ['width', 'width'], 'another card with the same pal');
+	assert.deepEqual(take('ash'), ['ash', 'fires']);
+	assert.deepEqual(take('flint'), ['flint', 'flint'], 'a find without links');
+	assert.deepEqual(take('reach'), ['reach', 'reach']);
+	assert.deepEqual(dealt({ cord: 1, spindle: 1, cordWeight: 1, flag: 2, two: 1, buckle: 1, silk: 1 }, 'flag'), ['flag'], 'one rank left');
+});
+
+test('#693 no card of any hero passes a limit or closes another card on its own', () => {
+	for (const hero of Object.keys(HEROES)) for (let seed = 1; seed <= 12; seed++) {
+		const random = generator(seed * 7919), b = {};
+		for (let n = 0; n < 45; n++) {
+			const open = Object.keys(common).filter(id => common[id][1] <= FOLLOWUP && allowed(b, id, hero));
+			const id = open[Math.floor(random() * open.length)], gain = dealt(b, id);
+			assert.equal(gain[0], id);
+			assert.ok(gain.length === 2 || !n || common[id][1] === EVOLUTION || b[id] === common[id][0] - 1 || common[id][1] === 3 || id === 'bandage', id);
+			for (const k of gain) {
+				if (k !== id) assert.ok(allowed(b, k, hero) || common[k][6]?.includes(id), id + ' + ' + k);
+				b[k] = (b[k] || 0) + 1;
+				assert.ok(b[k] <= common[k][0], id + ' stays within the limit of ' + k);
+			}
+			if (common[id][1] === EVOLUTION) assert.deepEqual(gain, [id]);
+			if (common[id][1] === FOLLOWUP && n) assert.deepEqual(gain, [id, 'edge']);
+		}
+		for (const family of [['cord', 'spring', 'flag'], ['pin', 'blast', 'ice'], ['hammer', 'fly']])
+			assert.ok(family.filter(k => b[k]).length <= 2 - (family.length === 2), family.join());
 	}
-	// One rank left: the card gives one, there is nothing to round up.
-	assert.deepEqual(dealt({ edge: 1, spring: 3 }, 'spring'), ['spring']);
-	const picks = ['cord', 'edge', 'spindle', 'heart'];
-	const bag = bagOf(picks);
-	assert.deepEqual(gearOf(bag), { cord: 2, edge: 2, spindle: 1, heart: 2 });
-	assert.deepEqual(specs('knight', gearOf(bag)), specs('knight', { cord: 2, edge: 2, spindle: 1, heart: 2 }));
+});
+
+test('#693 the ranks follow from the taken cards alone', () => {
+	const bag = gearOf(bagOf(['cord', 'edge', 'spindle', 'heart', 'edge']));
+	assert.deepEqual(bag, { cord: 2, edge: 3, ash: 1, spindle: 1, heart: 2 });
+	assert.deepEqual(specs('knight', bag), specs('knight', { cord: 2, edge: 3, ash: 1, spindle: 1, heart: 2 }));
 });
 
 test('#693 without a queue evolutions come exactly on their levels', () => {
@@ -115,7 +137,7 @@ test('#693 T stays inside the same turn, a reconnect does not spend it', () => {
 	assert.equal(seen.size, 3, 'T reaches the third move and keeps it');
 	assert.equal(h.evoTurns, 1);
 	pick(h.smithyChoice.options.findIndex(isEvolution));
-	assert.deepEqual(h.smithy.items.slice(-1), ['ratchet'], 'an evolution brings a rank of the rate');
+	assert.ok(isEvolution(h.smithy.items.at(-1)), 'an evolution comes alone');
 });
 
 test('#693 an evolution on a fifth hand moves «Стойкость» to the next one and never drops it', () => {
@@ -176,11 +198,13 @@ test('#693 a late ally gets a move of the body first, then every earned evolutio
 });
 
 test('#693 the build describes the whole step of a card, an old run keeps the single one', () => {
-	const ranks = { cord: 1, mail: 2, edge: 2 };
-	assert.match(ownedInfo('knight', ranks, 'mail', true).body, /6%/);
-	assert.doesNotMatch(ownedInfo('knight', ranks, 'mail', true).body, /вместо 3%/);
-	assert.match(ownedInfo('knight', ranks, 'mail', false).body, /6% вместо 3%/);
-	assert.match(ownedInfo('knight', ranks, 'edge', true).body, /\+24%/);
+	const picks = ['cord', 'mail', 'edge', 'edge'], ranks = gearOf(bagOf(picks));
+	assert.deepEqual(ranks, { cord: 1, mail: 2, edge: 3, ash: 1 });
+	assert.match(ownedInfo('knight', ranks, 'mail', picks).body, /6%/);
+	assert.doesNotMatch(ownedInfo('knight', ranks, 'mail', picks).body, /вместо 3%/);
+	assert.match(ownedInfo('knight', ranks, 'mail').body, /6% вместо 3%/);
+	assert.match(ownedInfo('knight', ranks, 'edge', picks).body, /\+24%/);
+	assert.match(ownedInfo('knight', gearOf(bagOf(picks.slice(0, 3))), 'edge', picks.slice(0, 3)).body, /\+12%/);
 });
 
 test('#693 the bandage of a wounded hero goes first and keeps the turn of the evolution', () => {

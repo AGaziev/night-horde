@@ -267,7 +267,7 @@ function arsenalItems(p) {
 	const ranks = gearOf(p.smithy.items);
 	return Object.entries(ranks).map(([id, n]) => {
 		if (!HEROES[p.hero] || !Object.hasOwn(common, id)) return { name: id };
-		const { title, body, icon } = ownedInfo(p.hero, ranks, id, !!p.smithy.picks);
+		const { title, body, icon } = ownedInfo(p.hero, ranks, id, p.smithy.picks);
 		const past = p.smithy.moves ? null : pastMove(id);
 		return { name: n > 1 && !(id === 'bandage' && p.smithy.picks) ? title + ' ×' + n : title, desc: past?.body ?? body, icon, evo: past?.evo ?? common[id][8] };
 	});

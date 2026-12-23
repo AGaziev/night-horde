@@ -230,7 +230,7 @@ test('#692 a fallen hero picks cards: a bandage goes to the reserve and never li
 	assert.equal(last().aid, 2);
 	hold('heart');
 	take('edge');
-	assert.deepEqual([h.st, h.hp, h.arsenal.edge], [1, 0, 2]);
+	assert.deepEqual([h.st, h.hp, h.arsenal.edge, h.arsenal.ash], [1, 0, 1, 1]);
 });
 
 test('#677 the shoulder speeds up a lift and only the best rank among the helpers counts', () => {
