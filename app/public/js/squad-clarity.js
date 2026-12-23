@@ -1,9 +1,9 @@
 // #701. Who is dangerous, who is out of the fight and whose move this is.
 //   bodies   a harmless enemy keeps its figure in muted night colours and lies under the living ones,
-//            cold is seen on the body itself, a living enemy next to the own hero has a red rim
-//   own      the own hero of a squad is painted over friendly effects and companions, in a light rim
+//            cold is seen on the body itself, in a squad a living enemy next to the own hero has a red rim
+//   own      the own hero, alone or in a squad, is painted over friendly effects and companions, in a light rim
 //   effects  in a squad the moves of the others are quieter than the own ones
-// Nothing is hidden and nothing changes in a solo run except the look of cold and of enemy shots.
+// Nothing is hidden. A solo run has the look of the bodies and of enemy shots and the layer of the own hero, not the rest.
 import { ST } from '/shared/content.js';
 import { P } from './game.js';
 
