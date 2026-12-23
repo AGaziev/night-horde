@@ -157,7 +157,7 @@ try {
 				const slow = i < 0 ? 1 : scene.slow?.find(s => t >= s[0] && t < s[1])?.[2] ?? 1;
 				for (let j = 0; j < slow; j++) {
 					await p.evaluate(([ms, view]) => { __aim(view); __film.step(ms / 2); __film.step(ms / 2); }, [TICK / slow, camera(scene.camera, t + j / slow / 30)]);
-					if (i < 0) continue;
+					if (i < 0 || scene.cut?.some(c => t >= c[0] && t < c[1])) continue;
 					scene.steps.forEach((s, x) => { if (t >= s[0] - 1e-6) cues[x] ??= +(n / 30).toFixed(3); });
 					const x = scene.steps.findLastIndex((s, x) => s[2] && cues[x] !== null), age = x < 0 ? 9 : n / 30 - cues[x];
 					const sign = age < SIGN ? { cell: moves.indexOf(scene.steps[x][2]), word: MOVES[scene.steps[x][2]], k: Math.min(1, age / .1 + .3, (SIGN - age) / .2) } : null;
