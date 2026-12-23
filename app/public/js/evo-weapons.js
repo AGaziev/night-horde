@@ -8,6 +8,8 @@ import * as knight from './evo-knight.js';
 import * as smith from './evo-smith.js';
 import * as herald from './evo-herald.js';
 
+// #701. A companion's move is quieter than the own one. Most modules fade theirs themselves, these do not or do it too little.
+const ALLY_FADE = { knight: .7, spearmaiden: .55, witch: .7, ranger: .8 };
 const weapons = { knight, alchemist, stormcaller, spearmaiden, witch, ranger, smith, herald };
 
 // One or two words beside the badge of an equipped move. Each hero reads the
@@ -57,6 +59,7 @@ function each(renderer, game, visit) {
 export function drawWeapons(ctx, renderer, game, now, layer) {
 	each(renderer, game, (module, view) => {
 		ctx.save();
+		if (!view.own) ctx.globalAlpha *= ALLY_FADE[game.meta(view.row[P.pid]).hero] ?? 1;
 		module.draw({ ctx, now, layer, ...view });
 		ctx.restore();
 	});
