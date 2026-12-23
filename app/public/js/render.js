@@ -20,6 +20,7 @@ import { collectSkins, drawWeapons } from './evo-weapons.js';
 import { signals, drawHeroSigns, drawFlagLink } from './arsenal-signs.js';
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
 import { Overlay, DprController } from './display.js';
+import { placePointer, PointerGlide } from './edge-pointers.js';
 import { LordCamera } from './lord-camera.js';
 import { WANDERER, HUNT_BY_BODY } from '/shared/living-encounters.js';
 import { ROUTES } from '/shared/living-routes.js';
@@ -111,11 +112,17 @@ const TUG_OBSTACLES = '.hud-xp, .hud-left > *, .hud-center > *, .hud-right > *, 
 const ARROW_OBSTACLES = '#snd, .hud-left > *, #hud-support, #chat-toggle, #hud-marks, #hud-item, #hud-dash';
 // Kept clear too while there is room; given up first on a crowded screen (they pass or only hold text).
 const ARROW_SOFT = '#hud-boss, #banner, #toasts > *';
+// #695: the rest of the HUD, for the pointers that keep to the line of their target (edge-pointers.js).
+const ARROW_PANELS = '.hud-center > *, #hud-allies, #hud-pause, #hud-caravan, .hud-challenge > *, #hud-spectate, #smithy-dock';
+const ARROW_SIZE = 15, ARROW_SIZE_DOWN = 20; // px, half of a drawn arrow
+const FALLEN_EDGE = 16; // px: a body nearer to the window edge than this is cut off by it
 const ARROW_STEP = 2; // px between the spots tried along the edges (the gaps in a full HUD are narrow)
 const ARROW_SKEW = 1.35; // rad: a moved pointer stays within this of the target's bearing from the screen centre
 const TUG_SIZES = [44, 34, 26]; // px: the glyph shrinks only when the HUD leaves no room for a bigger one
 const MM_RANGE = 1600; // world units from the hero to the minimap rim
 const HERO_FOOT = 14 * 0.95;
+const SIGN_SCALE = 0.7; // the board over a fallen hero is bigger than life: it is read from across the fight
+const NAME_FALLEN = 68; // the name of a fallen hero stands over the board of his sign
 const REVIVE_RING = 28, RING_WIDTH = 3, PROGRESS_WIDTH = 4;
 const SIGN_DROP = 0.4, SIGN_DROP_H = 12;
 const HORDE_FX_COLORS = {
@@ -425,6 +432,7 @@ export class Renderer {
 			}
 			this.lordOpen = game.finale?.()?.open ?? 0;
 			this.lordOpenR = game.finale?.()?.openR ?? 0;
+			this.drawFallenSigns(ctx, game, now);
 			this.drawBossMarks(ctx, now);
 			this.drawRescue(ctx, game);
 			if (game.isDirector()) this.drawHordeOrders(ctx, game, now);
@@ -4500,12 +4508,12 @@ export class Renderer {
 			ctx.strokeStyle = 'rgba(0,0,0,0.85)';
 			// Keep the normal height. Leave the halo point clear, with the name beside it.
 			const look = down ? null : this.heroSkins?.get(pid); // #687 above a grown or flying hero
-			let ny = sprite && !down ? y - 40 - (look?.name ?? 53 * Math.max(0, (look?.scale ?? 1) - 1)) : y - 34;
+			let ny = sprite && !down ? y - 40 - (look?.name ?? 53 * Math.max(0, (look?.scale ?? 1) - 1)) : y - (down && this.sprites.get('down_sign') ? NAME_FALLEN : 34);
 			if (!down && fallen.length) {
 				for (const other of fallen) {
 					const p = game.playerPos(other[P.pid], this.tmp);
 					if (p && sameCenter(x, y, p)) {
-						ny = y - 54;
+						ny = y - NAME_FALLEN - 14;
 						break;
 					}
 				}
@@ -4686,6 +4694,21 @@ export class Renderer {
 		}
 	}
 
+	// #695: a hand with a red cross board over every fallen hero. It stands above the crowd, the effects and the darkness, so
+	// a teammate is found at a glance. It rises when he falls, the name goes above it.
+	drawFallenSigns(ctx, game, now) {
+		const s = this.sprites.get('down_sign'), b = game.view.b;
+		if (!s || !b) return;
+		for (const row of b.p) {
+			if (row[P.st] !== 1) continue;
+			const pid = row[P.pid], pos = game.playerPos(pid, this.tmp);
+			if (!pos || !this.visible(pos.x, pos.y)) continue;
+			const up = Math.min(1, this.fallenFor(pid, now) / 0.25);
+			const k = this.calm() ? 1 : Math.floor(now * s.fps + pid * 1.7) % s.frames;
+			blit(ctx, s, k, pos.x, pos.y - 4, SIGN_SCALE * (0.4 + 0.6 * up), false);
+		}
+	}
+
 	drawDowned(ctx, x, y, meta, rev, now, sprite, fx, helpers = 0) {
 		ctx.fillStyle = 'rgba(0,0,0,0.35)';
 		ctx.beginPath();
@@ -4709,10 +4732,13 @@ export class Renderer {
 		}
 		// Revive ring.
 		const pulse = 0.5 + Math.sin(now * 5) * 0.2;
-		ctx.strokeStyle = `rgba(255,255,255,${pulse * 0.4})`;
-		ctx.lineWidth = RING_WIDTH;
 		ctx.beginPath();
 		ctx.arc(x, y, REVIVE_RING, 0, TAU);
+		ctx.strokeStyle = 'rgba(8,10,18,0.75)';
+		ctx.lineWidth = RING_WIDTH + 3;
+		ctx.stroke();
+		ctx.strokeStyle = `rgba(255,255,255,${0.55 + pulse * 0.6})`;
+		ctx.lineWidth = RING_WIDTH;
 		ctx.stroke();
 		if (rev > 0) {
 			ctx.strokeStyle = '#81c784';
@@ -5065,8 +5091,24 @@ export class Renderer {
 		const pulse = 1 + Math.sin(now * 6) * 0.15;
 		const allies = this.allyArrows;
 		allies.length = 0;
+		// #695: the fallen take their places first, everybody else goes round them.
 		for (const row of b.p) {
 			const pid = row[P.pid];
+			if (row[P.st] !== 1 || pid === game.me) continue;
+			const pos = game.playerPos(pid, this.tmp);
+			if (!pos) continue;
+			const far = Math.round(Math.hypot(pos.x - this.camX, pos.y - this.camY) / 10) * 10;
+			const s = this.toScreen(pos.x, pos.y, this.tmp);
+			if (this.seesFallen(s, pid)) continue;
+			const pop = 1 + 0.7 * Math.max(0, 1 - this.fallenFor(pid, now) / 1.2);
+			out.push(this.edgeArrow(s, { id: 'h' + pid, pulse: pulse * 1.35 * pop, color: '#ff5252', size: ARROW_SIZE_DOWN,
+				name: `${shortName(game.meta(pid).name)} · ${far} ед.`, icon: '✝', kind: 'down' }));
+		}
+		for (const row of b.p) {
+			const pid = row[P.pid];
+			if (row[P.st] === 1) continue;
+			this.fallenSince?.delete(pid);
+			this.fallenHidden?.delete(pid);
 			if (pid === game.me) continue;
 			const pos = game.playerPos(pid, this.tmp);
 			if (!pos) continue;
@@ -5075,19 +5117,19 @@ export class Renderer {
 			const meta = game.meta(pid);
 			const d = Math.hypot(s.x - this.w / 2, s.y - this.h / 2);
 			const say = this.bubbles?.teaser(pid, meta.name, now);
-			if (row[P.st] === 1) {
-				out.push(this.edgeArrow(s, { pulse: pulse * 1.1, color: '#ff5252', name: shortName(meta.name), icon: '✝', kind: 'down' }));
-			} else if (say) {
+			if (say) {
 				// #144: an off-screen author's phrase rides on their own arrow instead of a new one.
-				out.push(this.edgeArrow(s, { pulse: 0.9, color: meta.color, name: say, icon: '💬', kind: 'chat' }));
+				out.push(this.edgeArrow(s, { id: 'h' + pid, pulse: 0.9, color: meta.color, name: say, icon: '💬', kind: 'chat' }));
 			} else {
-				allies.push({ sx: s.x, sy: s.y, d, ang: Math.atan2(s.y - this.h / 2, s.x - this.w / 2), color: meta.color, name: meta.name, n: 1 });
+				allies.push({ pid, sx: s.x, sy: s.y, d, ang: Math.atan2(s.y - this.h / 2, s.x - this.w / 2), color: meta.color, name: meta.name, n: 1 });
 			}
 		}
-		for (const c of mergeByAngle(allies).sort((p, q) => p.d - q.d).slice(0, ALLY_ARROWS)) {
+		// Each ally has an arrow of their own while there is room for all, in the same order every frame.
+		const near = allies.length > ALLY_ARROWS ? mergeByAngle(allies).sort((p, q) => p.d - q.d).slice(0, ALLY_ARROWS) : allies;
+		for (const c of near.sort((p, q) => p.pid - q.pid)) {
 			this.tmp.x = c.sx;
 			this.tmp.y = c.sy;
-			out.push(this.edgeArrow(this.tmp, { pulse: 0.8, color: c.color, name: shortName(c.name) + (c.n > 1 ? ` +${c.n - 1}` : ''), icon: '●', kind: 'ally' }));
+			out.push(this.edgeArrow(this.tmp, { id: 'h' + c.pid, pulse: 1, color: c.color, name: shortName(c.name) + (c.n > 1 ? ` +${c.n - 1}` : ''), icon: '●', kind: 'ally' }));
 		}
 		// v21 finale: the Lord outside the view gets a red arrow (on a phone the arena is wider than the screen).
 		const fin = game.finale();
@@ -5096,7 +5138,7 @@ export class Renderer {
 			for (let i = 0; i + E_STRIDE <= e.length; i += E_STRIDE) {
 				if (e[i + 1] !== BOSS_T) continue;
 				const s = this.toScreen(+e[i + 2], +e[i + 3], this.tmp);
-				if (!this.onScreen(s)) out.push(this.edgeArrow(s, { pulse, color: '#ff5252', name: 'Владыка', icon: '☠' }));
+				if (!this.onScreen(s)) out.push(this.edgeArrow(s, { id: 'lord', pulse, color: '#ff5252', name: 'Владыка', icon: '☠' }));
 				break;
 			}
 			// #208 «Полночь»: the nearest island of light off the screen gets a gold arrow (a phone sees ~530 px of the arena).
@@ -5108,7 +5150,7 @@ export class Renderer {
 			}
 			if (best) {
 				const s = this.toScreen(best.x, best.y, this.tmp);
-				if (!this.onScreen(s)) out.push(this.edgeArrow(s, { pulse, color: '#ffd54f', name: 'Свет', icon: '☀' }));
+				if (!this.onScreen(s)) out.push(this.edgeArrow(s, { id: 'light', pulse, color: '#ffd54f', name: 'Свет', icon: '☀' }));
 			}
 		}
 		// v19: chests and star shards lying off-screen get an arrow each (the nearest ITEM_ARROWS), as long as they lie.
@@ -5124,26 +5166,26 @@ export class Renderer {
 		items.sort((p, q) => p.d - q.d);
 		for (const o of items.slice(0, ITEM_ARROWS)) {
 			const s = this.toScreen(o.x, o.y, this.tmp);
-			if (!this.onScreen(s)) out.push(this.edgeArrow(s, { pulse, color: '#ffd54f', name: o.kind === 'chest' ? 'Сундук' : 'Осколок', icon: '★' }));
+			if (!this.onScreen(s)) out.push(this.edgeArrow(s, { id: `item${o.x},${o.y}`, pulse, color: '#ffd54f', name: o.kind === 'chest' ? 'Сундук' : 'Осколок', icon: '★' }));
 		}
 		// Off-screen event spot (altar, cursed chest, golden shade) gets a gold arrow; the star shard has its item arrow.
 		const ev = game.event();
 		if (ev && !(ev.def.id === 'fog' || ev.def.id === 'streak' || (ev.def.id === 'cursed' && ev.phase === 1) || (ev.def.id === 'star' && ev.phase === 1))) {
 			const s = this.toScreen(ev.x, ev.y, this.tmp);
-			if (!this.onScreen(s)) out.push(this.edgeArrow(s, { pulse, color: '#ffd54f', name: ev.def.arrow ?? ev.def.name, icon: '★' }));
+			if (!this.onScreen(s)) out.push(this.edgeArrow(s, { id: 'event', pulse, color: '#ffd54f', name: ev.def.arrow ?? ev.def.name, icon: '★' }));
 		}
 		if (b.route) for (const p of b.route.points) {
 			const d=ROUTES[b.route.id], s=this.toScreen(p.x,p.y,this.tmp);
 			if (!this.onScreen(s)) {
 				const dist=Math.round(Math.hypot(p.x-game.local.x,p.y-game.local.y));
-				out.push(this.edgeArrow(s,{pulse,color:d.color,name:d.target+' · '+dist+' ед.',icon:'✦',kind:'route'}));
+				out.push(this.edgeArrow(s,{id:`route${p.x},${p.y}`,pulse,color:d.color,name:d.target+' · '+dist+' ед.',icon:'✦',kind:'route'}));
 			}
 		}
 		if (b.cv) {
 			const c = b.cv, s = this.toScreen(c.x, c.y, this.tmp);
 			if (!this.onScreen(s)) {
 				const dist = Math.round(Math.hypot(c.x - game.local.x, c.y - game.local.y));
-				out.push(this.edgeArrow(s, { pulse: .9, color: '#ffe082', name: `Караван · ${dist} ед.`, dist, icon: '◆', kind: 'caravan' }));
+				out.push(this.edgeArrow(s, { id: 'caravan', pulse: .9, color: '#ffe082', name: `Караван · ${dist} ед.`, dist, icon: '◆', kind: 'caravan' }));
 			}
 		}
 		// Keep the nearest three destinations readable; the radar always includes the whole network.
@@ -5152,7 +5194,7 @@ export class Renderer {
 			const posts = op.posts.filter(p => p[5] < 2).map(p => ({ p, d: Math.hypot(p[1] - game.local.x, p[2] - game.local.y) })).sort((a, b) => a.d - b.d);
 			for (const { p, d } of posts.slice(0, 3)) {
 				const s = this.toScreen(p[1], p[2], this.tmp);
-				if (!this.onScreen(s)) out.push(this.edgeArrow(s, { pulse: 0.9, color: p[5] === 1 ? '#ffe082' : '#ffab70',
+				if (!this.onScreen(s)) out.push(this.edgeArrow(s, { id: 'post' + p[0], pulse: 0.9, color: p[5] === 1 ? '#ffe082' : '#ffab70',
 					name: `${p[5] === 1 ? 'Сундук' : 'Аванпост'} ${p[0]} · ${Math.round(d)} ед.`, icon: '⚑', kind: 'outpost' }));
 			}
 		}
@@ -5164,19 +5206,39 @@ export class Renderer {
 			const s = this.toScreen(m.x, m.y, this.tmp);
 			if (this.onScreen(s)) continue;
 			const meta = game.meta(m.pid);
-			out.push(this.edgeArrow(s, { pulse, color: meta.color, name: `${m.def.short} · ${shortName(meta.name)}`, icon: m.def.icon, kind: 'mark' }));
+			out.push(this.edgeArrow(s, { id: 'mark' + m.pid, pulse, color: meta.color, name: `${m.def.short} · ${shortName(meta.name)}`, icon: m.def.icon, kind: 'mark' }));
 		}
 
 		// #676: the way back to the own flag.
 		const flag = this.signs?.flag;
 		if (flag) {
 			const s = this.toScreen(flag.x, flag.y, this.tmp);
-			if (!this.onScreen(s)) out.push(this.edgeArrow(s, { pulse: 0.8, color: '#a5f0c6', name: 'Знамя', icon: '⚑', kind: 'flag' }));
+			if (!this.onScreen(s)) out.push(this.edgeArrow(s, { id: 'flag', pulse: 0.8, color: '#a5f0c6', name: 'Знамя', icon: '⚑', kind: 'flag' }));
 		}
 
 		// Downed allies last: drawn on top of everything else.
 		out.sort((p, q) => (p.kind === 'down') - (q.kind === 'down'));
+		const glide = this.arrowGlide ??= new PointerGlide();
+		for (const a of out) Object.assign(a, glide.move(a.id, a.x, a.y, now));
+		glide.sweep(now);
 		return out;
+	}
+
+	// #695: is the body in sight? Not when the window edge cuts it off or a panel lies over it. A pointer that is already
+	// shown waits for the body to come out by some px more, so it does not blink on the border.
+	seesFallen(s, pid) {
+		const hidden = this.fallenHidden ??= new Set(), more = hidden.has(pid) ? 10 : 0, m = FALLEN_EDGE + more;
+		const out = s.x < m || s.x > this.w - m || s.y < m || s.y > this.h - m
+			|| (this.arrowBox.panels ?? []).some((o) => s.x > o.l - 6 - more && s.x < o.r + 6 + more && s.y > o.t - 6 - more && s.y < o.b + 6 + more);
+		if (out) hidden.add(pid); else hidden.delete(pid);
+		return !out;
+	}
+
+	// Seconds since this client first saw the ally down.
+	fallenFor(pid, now) {
+		const since = this.fallenSince ??= new Map();
+		if (!since.has(pid)) since.set(pid, now);
+		return now - since.get(pid);
 	}
 
 	// #144 chat bubbles in screen pixels above the author's name, under the DOM HUD and the chat panel. Each bubble is
@@ -5364,12 +5426,24 @@ export class Renderer {
 		B.mmY = r.width ? r.top - 16 : Infinity;
 		B.obs = this.hudRects(ARROW_OBSTACLES);
 		B.soft = this.hudRects(ARROW_SOFT);
+		const ltrb = (o) => ({ l: o.left, t: o.top, r: o.right, b: o.bottom });
+		B.panels = [...B.obs, ...this.hudRects(ARROW_PANELS)].map(ltrb);
+		if (r.width) B.panels.push({ l: B.mmX, t: B.mmY, r: r.right + 16, b: r.bottom + 16 });
+		B.passing = B.soft.map(ltrb);
 	}
 
+	// A place on the line to the target, clear of the panels (#695). In a window too tight for that:
 	// Projects screen point `s` from the screen centre onto the arrow box; a pointer whose icon or caption would lie on the
 	// left HUD moves to the nearest free spot (#311). `ang` stays the bearing of the target.
 	edgeArrow(s, a) {
 		const B = this.arrowBox;
+		a.size ??= ARROW_SIZE;
+		const spot = B.panels && placePointer({ w: this.w, h: this.h, target: s, caption: this.captionSize(a), size: a.size,
+			hard: B.panels, soft: B.passing, taken: this.edgeTaken });
+		if (spot) {
+			this.edgeTaken?.push(...spot.boxes);
+			return Object.assign(a, { x: spot.x, y: spot.y, ang: spot.ang, placed: true });
+		}
 		const cx = this.w / 2, cy = this.h / 2;
 		const dx = s.x - cx, dy = s.y - cy;
 		const kx = dx > 0 ? (B.r - cx) / dx : dx < 0 ? (B.l - cx) / dx : Infinity;
@@ -5397,10 +5471,14 @@ export class Renderer {
 		// fixed box, so the spot does not breathe with it.
 		const c = Math.cos(a.ang), s = Math.sin(a.ang);
 		const hw = 14 * Math.abs(c) + 13 * Math.abs(s), hh = 14 * Math.abs(s) + 13 * Math.abs(c);
-		const text = (a.icon ?? '✝') + ' ' + a.name;
-		const size = this.overlay?.labelSizes?.get(text) ?? { w: Math.min(220, 14 + 8 * text.length), h: 18 };
+		const size = this.captionSize(a);
 		const left = x + (c > 0.35 ? -size.w : c < -0.35 ? 0 : -size.w / 2) - c * 20, top = y - size.h / 2 - s * 22;
 		return [{ l: x - hw, t: y - hh, r: x + hw, b: y + hh }, { l: left, t: top, r: left + size.w, b: top + size.h }];
+	}
+
+	captionSize(a) {
+		const text = (a.icon ?? '✝') + ' ' + a.name;
+		return this.overlay?.labelSizes?.get(text) ?? { w: Math.min(220, 14 + 8 * text.length), h: 18 };
 	}
 
 	// Off the left HUD; with `soft`, also off the soft boxes (the Lord's bar, the banner, toasts); with `taken`, also off
@@ -5644,14 +5722,14 @@ function mergeByAngle(list) {
 		if (last && a.ang - last.ang1 < ALLY_MERGE) {
 			last.ang1 = a.ang;
 			last.n += a.n;
-			if (a.d < last.d) Object.assign(last, { sx: a.sx, sy: a.sy, d: a.d, color: a.color, name: a.name });
+			if (a.d < last.d) Object.assign(last, { pid: a.pid, sx: a.sx, sy: a.sy, d: a.d, color: a.color, name: a.name });
 		} else out.push({ ...a, ang1: a.ang });
 	}
 	if (out.length > 1) {
 		const first = out[0], last = out[out.length - 1];
 		if (first.ang + TAU - last.ang1 < ALLY_MERGE) {
 			first.n += last.n;
-			if (last.d < first.d) Object.assign(first, { sx: last.sx, sy: last.sy, d: last.d, color: last.color, name: last.name });
+			if (last.d < first.d) Object.assign(first, { pid: last.pid, sx: last.sx, sy: last.sy, d: last.d, color: last.color, name: last.name });
 			out.pop();
 		}
 	}

@@ -73,10 +73,10 @@ body {
 	font: 700 11px system-ui, sans-serif; color: #fff;
 	text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 3px #000;
 }
-.fx-arrow-ally span { font-size: 10px; opacity: 0.9; }
+.fx-arrow-ally span { font-size: 12px; }
 .fx-arrow-mark span { font-size: 11px; font-weight: 700; }
 .fx-arrow-chat span { font-size: 11px; font-weight: 700; max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
-.fx-arrow-down span { font-size: 12px; color: #ff8a80; }
+.fx-arrow-down span { font-size: 15px; font-variant-numeric: tabular-nums; color: #ffa39b; }
 /* Compact caravan bearing when the full label does not fit beside open panels; fixed-width digits keep the cached size. */
 .fx-arrow span.fx-arrow-compact { font-size: 10px; font-variant-numeric: tabular-nums; }
 .fx-minimap {
@@ -888,7 +888,8 @@ body:has(#hud:not([hidden]) #hud-smithy:not([hidden])) .snd-panel {
 .hud-allies .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hud-allies .bar { grid-column: 2; height: 4px; background: rgba(255, 255, 255, 0.12); border-radius: 2px; overflow: hidden; margin-top: 2px; }
 .hud-allies .bar i { display: block; height: 100%; background: var(--ok); }
-.hud-allies li.down .nm { color: var(--danger); }
+.hud-allies li.down { background: rgba(110, 18, 30, 0.72); }
+.hud-allies li.down .nm { color: #ffb3ab; }
 .hud-allies li .dot { width: 8px; height: 8px; box-shadow: none; }
 .hud-allies li .portrait-sm { width: 16px; height: 16px; margin: 0 0 0 -4px; grid-row: span 2; }
 .hud-allies li.down .portrait-sm { filter: grayscale(1) brightness(0.7); }

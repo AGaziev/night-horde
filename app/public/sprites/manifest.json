@@ -4276,5 +4276,19 @@
       7
     ],
     "bodyRadius": 0
+  },
+  "down_sign": {
+    "file": "down_sign.png",
+    "cell": [
+      48,
+      80
+    ],
+    "frames": 4,
+    "fps": 5,
+    "anchor": [
+      24,
+      78
+    ],
+    "bodyRadius": 0
   }
 }
