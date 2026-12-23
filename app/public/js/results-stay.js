@@ -42,7 +42,7 @@ export function setupResultsStay({ net, me, enter, notify = () => {}, doc = docu
 		if (!reading) return;
 		results.host = msg.host;
 		again.hidden = msg.host !== me();
-		if (!again.hidden) notify('Хост вышел. Теперь вы хост: «Ещё раз» — под итогами.');
+		if (!again.hidden) notify('Теперь вы хост. Кнопка «Ещё раз» — под итогами.');
 	});
 	net.on('start', reset);
 	net.on('late', (msg) => {
