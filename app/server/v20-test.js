@@ -47,7 +47,7 @@ function setBuild(r, h, weapons, passives = ['crit', 'might', 'haste', 'regen', 
 const NO_PAIRS = ['orbit', 'flask', 'sickle', 'traps', 'prism', 'bomb']; // no duo pairs, no evolutions with the artifacts above
 
 assert.equal(GAME_VERSION, 'v98');
-assert.equal(PROTO, 55); // #694 the leap in p[16][9]
+assert.equal(PROTO, 57); // #694 the leap in p[16][9]
 
 // --- table: two variants for each plain weapon, one-line descriptions, stats patched only at level 5 ---
 {

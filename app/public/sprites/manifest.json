@@ -4332,5 +4332,33 @@
       78
     ],
     "bodyRadius": 0
+  },
+  "thread": {
+    "file": "thread.png",
+    "cell": [
+      64,
+      16
+    ],
+    "frames": 2,
+    "fps": 0,
+    "anchor": [
+      0,
+      8
+    ],
+    "bodyRadius": 0
+  },
+  "thread_peg": {
+    "file": "thread_peg.png",
+    "cell": [
+      32,
+      40
+    ],
+    "frames": 2,
+    "fps": 0,
+    "anchor": [
+      16,
+      36
+    ],
+    "bodyRadius": 0
   }
 }
