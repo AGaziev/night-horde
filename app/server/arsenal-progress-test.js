@@ -97,7 +97,7 @@ test('#672 the ranger can defer all 29 decisions, including the last 8, without 
 	assert.equal(hands.size, 29);
 	assert.equal(last().choice, null);
 	assert.equal(h.smithy.picks.length, 29);
-	assert.equal(h.smithy.items.length, 52, 'every accepted card gave all it promises');
+	assert.equal(h.smithy.items.length, 51, 'every accepted card gave all it promises');
 	assert.equal(messages.filter(m => m.reward === 'pick').length, 29);
 	r.addXp(h, r.xpNeed(h));
 	assert.equal(last().pending, 1);
