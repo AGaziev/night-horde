@@ -53,7 +53,7 @@ function makeStore(backend, t0 = Date.UTC(2026, 10, 10, 12)) {
 }
 
 assert.equal(GAME_VERSION, 'v98');
-assert.equal(PROTO, 54); // #693 one card per level, two ranks per card
+assert.equal(PROTO, 56); // #710 standing threads in p[16][11]
 
 // --- ids: only plain numbers are portal users ---
 assert.equal(bitrixUid('42'), '42');
