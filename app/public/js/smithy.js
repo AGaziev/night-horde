@@ -5,6 +5,7 @@ import { ITEM_DEFS, ITEM_IDS, ITEM_STEPS, ITEM_WINDOW, itemHint, itemNeed } from
 import { SMITHY_GEAR, SMITHY_NAMES, SMITHY_PROPERTIES, SMITHY_WINDOW } from '/shared/smithy.js';
 import { smithyEffect } from '/shared/smithy-weapons.js';
 import { common, GUARD, caption, cardInfo, getName, origins, tactical, styles, weaponName } from '/shared/arsenal.js';
+import { MOVES, cardBrief, cardParent, evolutionBriefs } from '/shared/card-brief.js';
 import { LINES, PARTY_LINES, VITALS, healingLine, innateLines, vitalSummary, vitalTag } from '/shared/forge-vitals.js';
 import { P } from './game.js';
 import { canFire, dashHint } from './arsenal-signs.js';
@@ -27,6 +28,11 @@ const BONUSES = {
 	level: 'Удар стал сильнее', burst: 'Урон ×1,5', chest: 'Сундук усилил ваш удар',
 	altar: 'Алтарь усилил оружие', caravan: 'Караван усилил оружие отряда', outposts: 'Аванпосты пали · оружие стало сильнее',
 };
+// #692. A hand with an evolution opens closed: keys meant for the previous card land on the cover. Milliseconds.
+// A live burst of picks lasts up to 3.2 s with under 0.5 s between the keys, so silence opens the hand, not a limit.
+export const COVER = { open: 900, quiet: 600, step: 50 };
+const LEARN = 6; // seconds the line about a new evolution stays above the hand
+const evolves = choice => choice.options.some(id => common[id]?.[1] >= 6);
 const healing = (build, hp) => (build.items ? ' · +' : ' · Кольчуга +') + hp + ' ОЗ';
 
 function currentStep(build) {
@@ -52,6 +58,14 @@ function weaponIcon(id, fallback) {
 	if (frame == null) return icon(fallback);
 	const pic = el('span', 'smithy-icon arsenal-evolution-icon');
 	pic.style.backgroundPositionX = -16 * frame + 'px';
+	pic.setAttribute('aria-hidden', 'true');
+	return pic;
+}
+
+// #692. Frames of 32 px in evo_moves.png, half size next to a technique.
+function moveIcon(move, size) {
+	const pic = el('span', 'card-move-icon' + (size === 16 ? ' small' : ''));
+	pic.style.backgroundPositionX = -size * Object.keys(MOVES).indexOf(move) + 'px';
 	pic.setAttribute('aria-hidden', 'true');
 	return pic;
 }
@@ -213,7 +227,7 @@ function levelBook(hero) {
 		el('span', '', 'Одно оружие на весь забег. Каждый новый уровень даёт личный выбор.'));
 	const lines = [header,
 		...(styles[hero] ? [el('p', '', styles[hero].attack)] : []),
-		el('p', '', 'Собирайте кристаллы для всего отряда. Выбирайте клавишами 1–3. Можно подождать, следующие уровни встанут в очередь. Трижды за забег клавиша T меняет тройку без потери уровня.'),
+		el('p', '', 'Собирайте кристаллы для всего отряда. Выбирайте клавишами 1–3, даже лёжа. Тройка с эволюцией открывается через секунду, чтобы её не взяли случайно. Можно подождать, следующие уровни встанут в очередь. Трижды за забег клавиша T меняет тройку без потери уровня.'),
 		el('p', '', 'В одиночку R ставит бой на паузу для чтения. В отряде бой продолжается. Нажмите «Сборка» под здоровьем, чтобы посмотреть предметы.'),
 		el('p', '', 'Можно взять два приёма из трёх и две находки из тройки «Петарда, Иней, Репей». Повтор улучшает уже взятый предмет.'),
 		el('h3', '', 'Защита и лечение со старта'),
@@ -265,7 +279,8 @@ function moveBadges(hero, ranks, badges) {
 			const c = cardInfo(hero, ranks, k);
 			return c.title + (/[!?]$/.test(c.title) ? ' ' : '. ') + c.body;
 		}).join(' ');
-		tag.append(weaponIcon(id), label + (next ? ' II' : ''), value);
+		const moves = new Set([id, next].map(k => evolutionBriefs[k]?.[0]).filter(Boolean));
+		tag.append(...[...moves].map(move => moveIcon(move, 16)), weaponIcon(id), label + (next ? ' II' : ''), value);
 		line.append(tag);
 		badges.push({ id, next, value });
 	}
@@ -300,20 +315,35 @@ function levelHead(hero, { items, ranks }, aid, badges) {
 	return row;
 }
 
+// #692. In the fight a card shows one line, and an evolution also the movement that sets it off.
+// The full text sits next to it and replaces the line while the fight is paused.
 function levelOption(hero, ranks, id, index, pick, live) {
-	const { title, n, body, note, icon: pic, group } = cardInfo(hero, ranks, id, live);
-	const vital = group === 5, evolution = group >= 6;
-	const tag = vital ? vitalTag(id, n) : evolution ? caption[group] : '';
+	const { title, n, body, note, icon: pic, group, move, line, closes, own } = cardBrief(hero, ranks, id, live);
+	const vital = group === 5, evolution = group >= 6, parent = group === 7 && cardParent(id);
+	const tag = vital ? vitalTag(id, n) : evolution ? caption[group] + (parent ? ' · ' + getName(parent, hero) : '') : own && !closes ? 'Основная атака' : '';
 	const name = vital ? title : ranked(title, n);
 	const button = el('button', 'smithy-action smithy-option' + (vital ? ' arsenal-vital' : evolution ? ' arsenal-evolution' : ''));
 	button.type = 'button';
 	button.setAttribute('aria-keyshortcuts', String(index + 1));
-	button.append(el('kbd', '', index + 1), weaponIcon(id, pic), el('b', '', name));
+	button.append(el('kbd', '', index + 1));
+	if (move) {
+		const sign = el('span', 'card-move');
+		sign.append(moveIcon(move, 32), el('span', '', MOVES[move]));
+		button.append(sign);
+	}
+	button.append(weaponIcon(id, pic), el('b', '', name));
 	if (tag) button.append(el('span', 'arsenal-tag', tag));
-	button.append(el('span', 'smithy-effect', body), el('span', 'smithy-need', note));
+	if (closes) button.append(el('span', 'card-closes', '✕ ' + closes));
+	// What the card takes away stands last, after the dot.
+	const [gain, cost] = vital ? [line] : line.split(/(?= · [^·]*(?:−|боссы))/);
+	const brief = el('span', 'card-brief', gain);
+	if (cost) brief.append(el('span', 'card-cost', cost));
+	button.append(brief);
+	const need = el('span', 'smithy-need', note);
+	button.append(el('span', 'smithy-effect', body), need);
 	button.title = [name, tag, body, note].filter(Boolean).join(' · ');
 	button.addEventListener('click', pick);
-	return button;
+	return { button, brief, need };
 }
 
 // Optional camp reference. A change of hero updates the examples without
@@ -358,6 +388,9 @@ export class SmithyUI {
 		this.skipLabel = this.skip.textContent;
 		this.skipTitle = this.skip.title;
 		this.dashTitle = $('hud-dash').title;
+		this.learn = el('div', 'arsenal-learn');
+		this.learn.setAttribute('role', 'status');
+		this.learn.hidden = true;
 		this.skip.addEventListener('click', () => this.act(-1));
 		this.read.addEventListener('click', () => this.act('read'));
 		this.panel.addEventListener('keydown', e => {
@@ -396,6 +429,7 @@ export class SmithyUI {
 
 	stop() {
 		this.pending = this.optionId = this.vital = null;
+		this.uncover();
 		this.updatePauseButton(false);
 		this.shown = null;
 		this.headKey = '';
@@ -403,6 +437,7 @@ export class SmithyUI {
 		this.badges = [];
 		$('hud-dash').title = this.dashTitle;
 		this.gainUntil = 0;
+		this.learn.hidden = true;
 		this.burst = 0;
 		this.heal = 0;
 		$('smithy-burst').hidden = true;
@@ -478,6 +513,7 @@ export class SmithyUI {
 			const id = msg.items.at(-1);
 			const group = common[id][1];
 			text = (group >= 6 ? caption[group] : 'Взято') + ' · ' + ranked(getName(id, this.hero), this.game.arsenalBuild().ranks[id]);
+			this.teach(id, msg.tm);
 			if (id === 'bandage') text += msg.heal ? ' · +' + msg.heal + ' здоровья' : ' · В запасе';
 		} else if (msg.levels && kind === 'aid') {
 			text = 'Перевязка сработала · +' + msg.heal + ' здоровья';
@@ -510,6 +546,16 @@ export class SmithyUI {
 		gain.textContent = text;
 		this.gainUntil = msg.tm + (kind === 'level' ? 1.8 : kind === 'gear' ? 5 : 3.2);
 		if (kind !== 'level') $('smithy-live').textContent = text;
+	}
+
+	// Whoever took an evolution in a hurry still learns which movement sets it off.
+	teach(id, tm) {
+		const [move, line] = evolutionBriefs[id] ?? [];
+		if (!move) return;
+		this.learn.replaceChildren(moveIcon(move, 16), el('b', '', MOVES[move]), el('span', '', line));
+		this.learn.hidden = false;
+		this.learnUntil = tm + LEARN;
+		$('smithy-dock').append(this.learn);
 	}
 
 	now() {
@@ -550,16 +596,17 @@ export class SmithyUI {
 	// #677. What the survival card would do right now. The server decides by the same health on the answer.
 	vitalState() {
 		const row = this.game.myRow();
-		return { party: !this.game.solo(), hp: row?.[P.hp], maxHp: row?.[P.maxHp] };
+		return { party: !this.game.solo(), hp: row?.[P.hp], maxHp: row?.[P.maxHp], down: !this.game.isAlive() };
 	}
 
 	// An open hand can wait for minutes. Rewrite only the note, never the button under the pointer or focus.
 	updateVital() {
 		const v = this.vital;
 		if (!v || v.choice !== this.optionId) return;
-		const { title, n, body, note } = cardInfo(this.hero, this.game.arsenalBuild().ranks, v.id, this.vitalState());
-		if (v.note.textContent === note) return;
-		v.note.textContent = note;
+		const { title, n, body, note, line } = cardBrief(this.hero, this.game.arsenalBuild().ranks, v.id, this.vitalState());
+		if (v.brief.textContent !== line) v.brief.textContent = line;
+		if (v.need.textContent === note) return;
+		v.need.textContent = note;
 		v.button.title = [title, vitalTag(v.id, n), body, note].join(' · ');
 	}
 
@@ -573,15 +620,8 @@ export class SmithyUI {
 			$('smithy-gain').hidden = true;
 			this.gainUntil = 0;
 		}
-		if (build.levels) {
-			this.updateMeters();
-			if (c && !this.game.isAlive()) {
-				if (this.panel.contains(document.activeElement)) $('game').focus({ preventScroll: true });
-				this.panel.hidden = true;
-				this.shown = null;
-				return;
-			}
-		}
+		if (build.levels) this.updateMeters();
+		if (!this.learn.hidden && now >= this.learnUntil) this.learn.hidden = true;
 		// A reconnect restores a running burst without replaying its reward.
 		const burst = Math.max(0, Math.ceil((build.burstUntil || 0) - now));
 		if (burst !== this.burst) {
@@ -608,6 +648,8 @@ export class SmithyUI {
 		this.panel.hidden = false;
 		if (this.optionId !== c.id) {
 			this.optionId = c.id;
+			if (build.levels && evolves(c) && this.openedId !== c.id) this.cover(COVER.open);
+			else this.uncover();
 			this.panel.dataset.stage = build.levels ? 'levels' : build.items ? 'items' : String(build.stage);
 			$('smithy-options').replaceChildren(...c.options.map((id, i) => this.option(build, id, i)));
 			if (!build.levels) {
@@ -641,7 +683,8 @@ export class SmithyUI {
 			this.skip.textContent = 'T Сменить тройку · ' + build.rerolls;
 			const labels = c.options.map((id, i) => {
 				const group = common[id][1];
-				return (i + 1) + ' ' + (group >= 6 ? caption[group] + ' ' : '') + getName(id, this.hero);
+				const move = MOVES[evolutionBriefs[id]?.[0]];
+				return (i + 1) + ' ' + (group >= 6 ? caption[group] + ' ' : '') + getName(id, this.hero) + (move ? ' (' + move.toLowerCase() + ')' : '');
 			}).join(', ');
 			const picked = build.reward === 'pick' ? $('smithy-gain').textContent + '. ' : '';
 			$('smithy-live').textContent = picked + phase + '. ' + labels;
@@ -654,9 +697,9 @@ export class SmithyUI {
 	option(build, id, i) {
 		const c = build.choice, active = i === c.index;
 		if (build.levels) {
-			const button = levelOption(this.hero, this.game.arsenalBuild().ranks, id, i, () => this.act(i, c.id), this.vitalState());
-			if (common[id]?.[1] === 5) this.vital = { choice: c.id, id, button, note: button.children[button.children.length - 1] };
-			return button;
+			const view = levelOption(this.hero, this.game.arsenalBuild().ranks, id, i, () => this.act(i, c.id), this.vitalState());
+			if (common[id]?.[1] === 5) this.vital = { choice: c.id, id, ...view };
+			return view.button;
 		}
 		if (build.items) return itemOption(this.hero, build, id, i, () => this.act(i, c.id));
 		const button = el('button', 'smithy-action smithy-option');
@@ -679,17 +722,62 @@ export class SmithyUI {
 	act(action, id = this.optionId) {
 		const build = this.game.smithy, c = build?.choice;
 		if (!this.net.connected || !c || id !== c.id || this.pending || this.panel.hidden) return false;
-		if (build.levels ? !this.game.isAlive() || (action === -1 && build.rerolls <= 0) : this.now() >= c.until) return false;
+		if (build.levels ? action === -1 && build.rerolls <= 0 : this.now() >= c.until) return false;
 		if (action === 'read') {
 			if (!this.game.solo() || this.game.menuPause) return false;
 			this.pending = { t: 'smithy-open', id, v: !this.game.smithyOpen };
 		} else {
 			if (!Number.isInteger(action) || action < (this.game.forgeItems ? -1 : 0) || action >= c.options.length) return false;
+			if (this.covered()) return true;
 			this.pending = { t: 'smithy', id, i: action };
 		}
 		this.net.send(this.pending);
 		this.sync();
 		return true;
+	}
+
+	// Real time, not the clock of the run: a pause must not hold the hand closed. Only moments when the page
+	// is alive count. After a freeze the keys pressed during it arrive first and must still meet a closed hand.
+	cover(ms) {
+		clearTimeout(this.coverTimer);
+		this.coverLeft = ms;
+		this.coverSeen = performance.now();
+		this.panel.classList.toggle('covered', true);
+		$('smithy-options').setAttribute('aria-disabled', 'true');
+		this.coverTick();
+	}
+
+	coverTick() {
+		const now = performance.now();
+		this.coverLeft -= Math.min(now - this.coverSeen, COVER.step * 2);
+		this.coverSeen = now;
+		if (this.coverLeft <= 0) return this.uncover(true);
+		$('smithy-fill').style.transform = 'scaleX(' + (1 - this.coverLeft / COVER.open) + ')';
+		this.coverTimer = setTimeout(() => this.coverTick(), Math.min(COVER.step, this.coverLeft));
+	}
+
+	uncover(opened = false) {
+		clearTimeout(this.coverTimer);
+		this.coverLeft = 0;
+		this.panel.classList.toggle('covered', false);
+		$('smithy-options').setAttribute('aria-disabled', 'false');
+		if (!opened) return;
+		this.openedId = this.optionId; // a reconnect resends the same hand and must not close it again
+		this.sound.card?.('open');
+		this.play('.arsenal-evolution', [{ filter: 'brightness(1.9)' }, { filter: 'none' }], 260);
+	}
+
+	// The first press after a silence always picks. An earlier one only prolongs the silence.
+	covered() {
+		if (!this.coverLeft) return false;
+		if (this.coverLeft < COVER.quiet) this.cover(COVER.quiet);
+		this.play('kbd', [0, -2, 2, 0].map(x => ({ transform: 'translateX(' + x + 'px)' })), 120);
+		return true;
+	}
+
+	play(selector, frames, ms) {
+		if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches !== false) return;
+		for (const node of this.panel.querySelectorAll(selector)) node.animate(frames, ms);
 	}
 
 	pause() {

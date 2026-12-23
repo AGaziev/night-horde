@@ -166,7 +166,7 @@ const common = {
 		2,
 		'Иней',
 		n => 'Задетые враги идут на ' + (27 + n * 13) + '% медленнее в течение 1,8 с.',
-		'На боссов действует слабее.',
+		'Боссов замедляет не больше чем на 40%.',
 		'ice',
 	],
 	pin: [
@@ -554,7 +554,7 @@ function cardInfo(hero, b, id, live = null) {
 		);
 	if (!b[id] && (id === 'hammer' || id === 'fly')) excludes = getName(id === 'hammer' ? 'fly' : 'hammer', hero);
 	if (excludes) note += ' Закроет «' + excludes + '».';
-	return { id, title, body, note, icon: icons[icon], group, n };
+	return { id, title, body, note, icon: icons[icon], group, n, closes: excludes ? [excludes] : [] };
 }
 function tactical(hero, b) {
 	const out = [];
