@@ -337,7 +337,7 @@ function levelOption(hero, ranks, id, index, pick, live) {
 	const [gain, cost] = vital ? [line] : line.split(/(?= · [^·]*(?:−|боссы))/);
 	const brief = el('span', 'card-brief', gain);
 	if (cost) brief.append(el('span', 'card-cost', cost));
-	if (extra) brief.append(' ', el('span', 'card-extra', (evolution ? '' : '· ') + extra));
+	if (extra) brief.append(' ', el('span', 'card-extra', (evolution || extra[0] === '+' ? '' : '· ') + extra));
 	button.append(brief);
 	const need = el('span', 'smithy-need', note);
 	button.append(el('span', 'smithy-effect', body), need);
