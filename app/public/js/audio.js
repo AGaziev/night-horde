@@ -919,6 +919,8 @@ export class Sound {
 		} else if (kind === 'skip') {
 			this.bell(v.out, v.t, 69, 0.35, 0.4);
 			this.bell(v.out, v.t + 0.08, 62, 0.4, 0.35);
+		} else if (kind === 'open') {
+			this.bell(v.out, v.t, 88, 0.3, 0.3); // the closed hand with an evolution takes keys again
 		} else {
 			this.bell(v.out, v.t, 81, 0.4, 0.45);
 			this.bell(v.out, v.t + 0.07, 86, 0.6, 0.5);

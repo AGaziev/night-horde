@@ -752,39 +752,84 @@ body:has(#snd-panel:not([hidden])) #smithy-dock { display: none; }
 	padding: 4px;
 	background: #151413;
 }
-.forge-levels .smithy-time { display: none; }
+.forge-levels .smithy-time { grid-column: 1 / -1; margin: 0; visibility: hidden; }
+.forge-levels.covered .smithy-time { visibility: visible; }
+.forge-levels #smithy-fill { transform: scaleX(0); transition: none; }
 .forge-levels .smithy-footer { grid-area: 1 / 2; gap: 8px; margin: 0; flex-wrap: nowrap; }
 .forge-levels #smithy-hint { width: auto; }
 .forge-levels #smithy-skip, .forge-levels #smithy-read { padding: 2px 6px; }
 .forge-levels #smithy-skip:disabled { color: #b7ad9f; border-color: transparent; background: none; cursor: default; }
-.forge-levels #smithy-options { grid-column: 1 / -1; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.forge-levels #smithy-options { grid-column: 1 / -1; display: flex; }
 .forge-levels .smithy-option {
-	grid-template-columns: 22px 16px minmax(0, 1fr);
-	grid-template-rows: auto 1fr auto;
+	flex: 1 1 0;
+	grid-template-columns: 24px 16px minmax(0, 1fr) auto;
+	align-content: start;
 	gap: 3px 7px;
 	min-width: 0;
-	padding: 5px 9px;
-	align-items: start;
+	padding: 6px 9px;
 	line-height: 1.18;
 }
+.forge-levels .smithy-option kbd { position: relative; font-size: 17px; line-height: 23px; }
+#smithy-choices.forge-levels .smithy-option b { font-size: 17px; }
+.card-brief { grid-column: 1 / -1; font-size: 16px; color: #f7efdf; }
+.card-closes { color: #ffb38a; font-size: 14px; }
+.arsenal-vital .card-closes { grid-column: 1 / -1; }
+.reading .card-brief, .reading .card-closes,
+.forge-levels:not(.reading) .smithy-effect, .forge-levels:not(.reading) .smithy-need { display: none; }
 .forge-levels .smithy-option + .smithy-option { border-left-color: #796144; }
-.forge-levels .smithy-option .smithy-icon { align-self: center; }
 .forge-levels .smithy-effect, .forge-levels .smithy-need { grid-column: 1 / -1; }
 .forge-levels .smithy-effect { color: #f7efdf; }
 /* #677. A survival card shares the hand with weapons, a calm green field sets it apart. */
-.forge-levels .smithy-option.arsenal-vital { grid-template-columns: 22px 16px minmax(0, 1fr) auto; background: #15241a; }
+.forge-levels .smithy-option.arsenal-vital { background: #15241a; }
 .forge-levels .smithy-option.arsenal-vital:hover { background: #1d3325; }
 .arsenal-tag { color: #a5d6a7; font-size: 12px; line-height: 19px; white-space: nowrap; }
 .arsenal-evolution-icon {
 	background: url('/sprites/evo_cards.png') no-repeat 0 0 / 864px 16px;
 	image-rendering: pixelated;
 }
+/* #692. An evolution must read apart from ordinary cards at a glance: the movement first, then the name, then one line. */
 .forge-levels .smithy-option.arsenal-evolution {
-	grid-template-columns: 22px 16px minmax(0, 1fr) auto;
-	background: linear-gradient(110deg, #392919, #251c17);
-	border-color: #dfab59;
-	box-shadow: inset 0 0 0 2px #241810, inset 0 0 0 3px #80521f;
+	flex-grow: 1.45;
+	grid-template-columns: 66px 24px 16px minmax(0, 1fr) auto;
+	background: linear-gradient(110deg, #4a3118, #2a1d14);
+	border: 2px solid #ffc861;
 }
+.card-move {
+	grid-area: 1 / 1 / span 3 / auto;
+	display: grid;
+	justify-items: center;
+	align-content: start;
+	color: #ffe0a2;
+	font: 700 14px/16px var(--forge-font);
+	text-transform: uppercase;
+}
+.card-move-icon { width: 32px; height: 32px; background: url('/sprites/evo_moves.png') no-repeat 0 0 / 128px 32px; image-rendering: pixelated; }
+.card-move-icon.small { display: inline-block; width: 16px; height: 16px; background-size: 64px 16px; }
+.arsenal-evolution .card-brief, .arsenal-evolution .smithy-effect, .arsenal-evolution .smithy-need { grid-column: 2 / -1; }
+#smithy-choices.forge-levels .arsenal-evolution b { font-size: 20px; line-height: 24px; }
+/* The closed hand: a small padlock over every key until the line above runs out. */
+.covered .smithy-option { cursor: default; }
+.covered .smithy-option kbd { color: transparent; }
+.covered .smithy-option kbd::before, .covered .smithy-option kbd::after { content: ''; position: absolute; left: 50%; transform: translateX(-50%); }
+.covered .smithy-option kbd::before { top: 4px; width: 8px; height: 8px; border: 2px solid #f6ddaf; border-bottom: 0; }
+.covered .smithy-option kbd::after { top: 10px; width: 14px; height: 9px; background: #f6ddaf; }
+.arsenal-learn {
+	position: absolute;
+	left: 50%;
+	bottom: calc(100% + 6px);
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 3px 12px;
+	transform: translateX(-50%);
+	border: 1px solid #dfab59;
+	background: #302214f5;
+	color: #f7efdf;
+	font-size: 16px;
+	white-space: nowrap;
+}
+.arsenal-learn[hidden] { display: none; }
+.arsenal-learn b { color: #ffe0a2; }
 .forge-levels .smithy-option.arsenal-evolution:hover { background: #4a321d; border-color: #ffe2aa; }
 .arsenal-evolution .arsenal-tag, .arsenal-evolution b { color: #ffe0a2; }
 .arsenal-evolution .smithy-need { color: #f3ca84; }

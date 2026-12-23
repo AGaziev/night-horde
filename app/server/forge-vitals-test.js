@@ -211,6 +211,18 @@ test('#677 the starting defence stays, sap counts from the starting health and m
 	}
 });
 
+test('#692 a fallen hero picks cards: a bandage goes to the reserve and never lifts, a weapon card counts at once', () => {
+	const { r, h, hold, take, last } = party(['stormcaller', 'knight']);
+	r.downHero(h, 'other');
+	hold('bandage');
+	take('bandage');
+	assert.deepEqual([h.st, h.hp, h.vitals.aid], [1, 0, 1]);
+	assert.equal(last().aid, 1);
+	hold('heart');
+	take('edge');
+	assert.deepEqual([h.st, h.hp, h.arsenal.edge], [1, 0, 1]);
+});
+
 test('#677 the shoulder speeds up a lift and only the best rank among the helpers counts', () => {
 	const lift = (...ranks) => {
 		const { r, h, equip } = party(['stormcaller', 'knight', 'smith'].slice(0, ranks.length + 1));

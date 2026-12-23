@@ -554,7 +554,7 @@ function cardInfo(hero, b, id, live = null) {
 		);
 	if (!b[id] && (id === 'hammer' || id === 'fly')) excludes = getName(id === 'hammer' ? 'fly' : 'hammer', hero);
 	if (excludes) note += ' Закроет «' + excludes + '».';
-	return { id, title, body, note, icon: icons[icon], group, n };
+	return { id, title, body, note, icon: icons[icon], group, n, closes: excludes ? [excludes] : [] };
 }
 function tactical(hero, b) {
 	const out = [];
