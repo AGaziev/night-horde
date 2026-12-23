@@ -406,12 +406,12 @@ const palOf = (b, id) => {
 	const pal = PALS[id] ?? ([0, 2].includes(common[id][1]) ? links[id]?.find(k => !b[k]) : null);
 	return pal && !b[pal] ? pal : null;
 };
-// Cards with a single rank bring «Заточка» or a rank of their own base. The first card and a new evolution come alone.
+// Cards with a single rank bring a rank of their own base, or «Заточка» when there is no base or it is full. The first card and a new evolution come alone.
 const dealt = (b, id) => {
 	const [max, group, , , , , needs] = common[id];
 	if (!Object.keys(b).length || group === EVOLUTION) return [id];
 	if (group === FOLLOWUP || (group === 1 && max === 1)) return [id, 'edge'];
-	if (group === 3 && max === 1) return (b[needs[0]] || 0) < common[needs[0]][0] ? [id, needs[0]] : [id];
+	if (group === 3 && max === 1) return [id, (b[needs[0]] || 0) < common[needs[0]][0] ? needs[0] : 'edge'];
 	const pal = palOf(b, id);
 	return pal ? [id, pal] : Array(Math.min(2, max - (b[id] || 0))).fill(id);
 };

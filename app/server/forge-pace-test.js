@@ -10,6 +10,10 @@ import { Room } from './game.js';
 const isEvolution = id => Object.hasOwn(evolutionCards, id);
 const isLine = id => common[id][1] === 5 && id !== 'bandage';
 
+// The only cards that may give one thing: the first one, a new evolution, the last of several ranks and the bandage.
+const single = (b, id) => !Object.keys(b).length || common[id][1] === EVOLUTION || id === 'bandage'
+	|| (common[id][0] > 1 && b[id] === common[id][0] - 1);
+
 function party(heroes = ['knight'], { flags = { smithy: true, forgeItems: true, forgeLevels: true }, seed = 7 } = {}) {
 	const r = new Room('PACE', () => {}, flags);
 	r.setMode('night');
@@ -49,6 +53,8 @@ test('#693 a card brings a property the hero does not have, then two ranks of it
 	assert.deepEqual(take('ash'), ['ash', 'fires']);
 	assert.deepEqual(take('flint'), ['flint', 'flint'], 'a find without links');
 	assert.deepEqual(take('reach'), ['reach', 'reach']);
+	assert.deepEqual(take('scythe'), ['scythe', 'scythe']);
+	assert.deepEqual(take('spool'), ['spool', 'edge'], '#718: its base is always full by then');
 	assert.deepEqual(dealt({ cord: 1, spindle: 1, cordWeight: 1, flag: 2, two: 1, buckle: 1, silk: 1 }, 'flag'), ['flag'], 'one rank left');
 });
 
@@ -59,7 +65,7 @@ test('#693 no card of any hero passes a limit or closes another card on its own'
 			const open = Object.keys(common).filter(id => common[id][1] <= FOLLOWUP && allowed(b, id, hero));
 			const id = open[Math.floor(random() * open.length)], gain = dealt(b, id);
 			assert.equal(gain[0], id);
-			assert.ok(gain.length === 2 || !n || common[id][1] === EVOLUTION || b[id] === common[id][0] - 1 || common[id][1] === 3 || id === 'bandage', id);
+			assert.ok(gain.length === 2 || single(b, id), id);
 			for (const k of gain) {
 				if (k !== id) assert.ok(allowed(b, k, hero) || common[k][6]?.includes(id), id + ' + ' + k);
 				b[k] = (b[k] || 0) + 1;
@@ -70,6 +76,26 @@ test('#693 no card of any hero passes a limit or closes another card on its own'
 		}
 		for (const family of [['cord', 'spring', 'flag'], ['pin', 'blast', 'ice'], ['hammer', 'fly']])
 			assert.ok(family.filter(k => b[k]).length <= 2 - (family.length === 2), family.join());
+	}
+});
+
+test('#718 thirty decisions give a full build to every hero, whatever the draw', () => {
+	for (const hero of Object.keys(HEROES)) {
+		const sizes = [];
+		for (let seed = 1; seed <= 40; seed++) {
+			const { h, level, pick } = party([hero], { seed: Math.imul(seed, 0x9e3779b1) >>> 0 });
+			level(29);
+			for (let n = 0; n < 29; n++) {
+				const id = h.smithyChoice.options[n % 3], before = h.arsenal, size = h.smithy.items.length;
+				pick(n % 3);
+				const got = h.smithy.items.length - size;
+				assert.ok(got === 2 || (got === 1 && single(before, id)), hero + ', seed ' + seed + ', ' + id + ': ' + got);
+			}
+			sizes.push(h.smithy.items.length);
+		}
+		// One build has 47 to 55 things: evolutions and last ranks come alone. The average over fixed seeds is 52.2.
+		const mean = sizes.reduce((a, b) => a + b) / sizes.length;
+		assert.ok(mean >= 52, hero + ': ' + mean);
 	}
 });
 
