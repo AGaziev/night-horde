@@ -656,10 +656,12 @@ export class Sound {
 				this.tone(v.out, v.t, 'triangle', ev[1] <= 1 ? 1568 : 1046, 0, 0.12, 0.35);
 				this.tone(v.out, v.t + 0.05, 'sine', ev[1] <= 1 ? 2349 : 1568, 0, 0.14, 0.25);
 				break;
+			case 'thread': // #710: a cord or the string of the flag, already at one point
 			case 'wire': {
 				// Растяжка: a taut twang when a pair is strung across a pack, a thin zing when the thread cuts.
-				const x = (+ev[1] + +ev[3]) / 2, y = (+ev[2] + +ev[4]) / 2;
-				if (ev[5] === 1) {
+				const one = ev[0] === 'thread';
+				const x = one ? +ev[1] : (+ev[1] + +ev[3]) / 2, y = one ? +ev[2] : (+ev[2] + +ev[4]) / 2;
+				if (ev[one ? 3 : 5] === 1) {
 					if (!(v = this.at('wirecut', game, x, y, 0.07, 0, 0.08))) return;
 					this.tone(v.out, v.t, 'sawtooth', 3200, 2200, 0.05, 0.25);
 				} else {

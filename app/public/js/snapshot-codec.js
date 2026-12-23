@@ -3,7 +3,8 @@
 // Format reference: DESIGN.md, «Снимок s».
 
 export const LIVING_PROTOCOL = '5'; // Field objectives, their markers and rewards.
-export const PROTO = 54; // #693: one card per level gives two things, `picks` in the smithy message.
+export const PROTO = 56; // #710: p[16][11] lists the threads that hang now, 'thread' only sounds. 55 — #694, in its own branch.
+// 54 — #693: one card per level gives two things, `picks` in the smithy message.
 // 52 — #685: hero evolution cards, attacks and the optional p[16][8] weapon state.
 // 51 — #677: a v95 page cannot render the new survival cards.
 // 50 — #672: persistent hands, rerolls and per-player weapon state in p[16].
@@ -40,6 +41,7 @@ export const FX_NAMES = [
 	'eorb', 'evt', 'evte', 'altar', 'apulse', 'ovr', 'finw', 'fin', 'absorb', 'lorddie', 'ray',
 	'buildring', 'buildbeam', // v27 (v25–v26 perks and forge)
 	'forgefx', // v52, short weapon contacts
+	'thread', // v56, sounds of a standing thread
 ];
 
 // 64 symbols; '.', '*', '!', '~', '^' stay free as markers.

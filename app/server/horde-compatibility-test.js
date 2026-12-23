@@ -143,6 +143,26 @@ test('real WS refuses old or future Horde entry and keeps plain PvE playable', {
 	assert.doesNotMatch(output(), /handle error|TypeError|ReferenceError/);
 });
 
+// #710: the threads are rows of p[16] and no longer flashes. A page of another version would show none of them.
+test('real WS and SSE never send a run with threads to a page of another version', { timeout: 20_000 }, async (t) => {
+	const { connect, action, origin, output } = await transportServer(t);
+	const page = await connect();
+	await action(page, { t: 'create', hero: 'spearmaiden' });
+	assert.equal((await action(page, { t: 'start' })).t, 'start');
+	await page.wait((m) => m.t === 's' && m.K === 1);
+	for (const version of [54, PROTO - 1, PROTO + 1]) {
+		const ws = await connect(page.sid, version);
+		await ws.wait((m) => m.t === 'err' && /обновите/.test(m.msg));
+		assert.deepEqual([ws.frames[0].t, ws.frames[0].v], ['welcome', PROTO], 'the page learns the version first and reloads');
+		assert.equal(ws.frames.some((m) => ['start', 'smithy', 's'].includes(m.t)), false, `WS ${version} got no battle state`);
+		const sse = await fetch(`${origin}/api/events?sid=${page.sid}&v=${version}`, { signal: AbortSignal.timeout(3000) }).then((res) => res.text());
+		assert.match(sse, new RegExp(`"t":"welcome","v":${PROTO}`));
+		assert.doesNotMatch(sse, /"t":"(?:start|smithy|s)"/, `SSE ${version} got no battle state`);
+		assert.equal(page.socket.readyState, WebSocket.OPEN, 'the current page goes on');
+	}
+	assert.doesNotMatch(output(), /handle error|TypeError|ReferenceError/);
+});
+
 test('real WS and SSE reject mismatched Horde reconnect without resync, replacing the live connection or accepting stale WS commands', { timeout: 15_000 }, async (t) => {
 	const { connect, origin, output } = await transportServer(t);
 	const director = await connect(), hero = await connect();
