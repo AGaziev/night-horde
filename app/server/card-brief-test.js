@@ -76,6 +76,7 @@ test('#693: a card names the whole gain: both ranks or the rank that comes along
 	assert.match(linked.body, /ещё один ранг «Шнур»/);
 	assert.equal(cardBrief('witch', { cord: 3 }, 'spindle').extra, undefined, 'a full base gets nothing');
 	const [form, next] = Object.keys(evolutionCards).filter(id => evolutionCards[id][7] === 'witch');
-	assert.equal(cardBrief('witch', { cord: 1 }, form).extra, 'атаки чаще на 9%');
+	assert.equal(cardBrief('witch', { cord: 1 }, form).extra, undefined);
+	assert.match(cardBrief('witch', { cord: 1 }, form).body, /«Шестерня»: атаки чаще на 9%\.$/);
 	assert.equal(cardBrief('witch', { cord: 1, [form]: 1 }, next).extra, 'удар +12%');
 });

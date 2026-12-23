@@ -503,9 +503,8 @@ test('#692: an evolution shows its movement and one line, after the pick the lin
 	assert.equal(find(plain, 'card-move'), undefined);
 	assert.match(find(run, 'card-move').textContent, /Бег/);
 	assert.match(find(stop, 'card-move').textContent, /Стоп/);
-	assert.ok(find(run, 'card-brief').textContent.startsWith(evolutionBriefs.ranks[1]));
-	assert.match(find(run, 'card-brief').textContent, /атаки чаще на 9%$/); // #693: the rank that comes along
-	// The full text is in the same card for the pause and in the tooltip.
+	assert.equal(find(run, 'card-brief').textContent, evolutionBriefs.ranks[1]);
+	// The full text is in the same card for the pause and in the tooltip, #693: with the rank that comes along.
 	const { body, note } = cardInfo('spearmaiden', {}, 'ranks');
 	assert.equal(find(run, 'smithy-effect').textContent, body + ' Вместе с ней «Шестерня»: атаки чаще на 9%.');
 	assert.ok(run.title.includes(body) && run.title.includes(note));

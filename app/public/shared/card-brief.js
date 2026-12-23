@@ -115,7 +115,8 @@ const own = id => common[id][1] === 1 || ['edge', 'ratchet', 'width', 'grip', 'h
 function companion(hero, b, id, gain) {
 	const other = gain.find(k => k !== id);
 	if (!other) return {};
-	if (other === 'ratchet') return { extra: 'атаки чаще на 9%', more: ' Вместе с ней «Шестерня»: атаки чаще на 9%.' };
+	// The same rank for every evolution: no help in the choice, so the fight keeps the one line about the move.
+	if (other === 'ratchet') return { more: ' Вместе с ней «Шестерня»: атаки чаще на 9%.' };
 	if (other === 'edge') return { extra: 'удар +12%', more: ' Вместе с ней «Заточка»: удар +12%.' };
 	const n = (b[other] || 0) + 1, name = getName(other, hero);
 	return { extra: '+ ' + name + ' ×' + n, more: ' Вместе с ней ещё один ранг «' + name + '».' };
