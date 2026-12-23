@@ -106,10 +106,10 @@ test('the rim stays inside its own frame and never touches the figure', () => {
 	p.set([10, 20, 30, 255], (2 * w + 5) * 4); // the last column of the first of two frames
 	outline(p, w, h, 6);
 	assert.deepEqual(px(5, 2), [10, 20, 30, 255]);
-	assert.deepEqual(px(4, 2), [255, 122, 69, 255]);
-	assert.deepEqual(px(3, 2), [255, 122, 69, 255]);
+	assert.deepEqual(px(4, 2), [255, 104, 52, 255]);
+	assert.deepEqual(px(2, 2), [255, 104, 52, 255]);
 	assert.equal(px(6, 2)[3], 0, 'nothing in the neighbour frame');
-	assert.equal(px(2, 2)[3], 0);
+	assert.equal(px(1, 2)[3], 0);
 });
 
 test('a recoloured body keeps its transparency and its light and shade', () => {
@@ -120,6 +120,15 @@ test('a recoloured body keeps its transparency and its light and shade', () => {
 		assert.ok(sum(4) > sum(0) + 150, tone);
 		assert.deepEqual([...p.slice(8)], [9, 9, 9, 0]);
 	}
+});
+
+test('frost climbs from the feet of a slowed enemy, a frozen one is ice from top to toe', () => {
+	const grey = () => new Uint8ClampedArray(Array.from({ length: 8 * 10 }, () => [120, 110, 100, 255]).flat()), blue = (p, y) => p[y * 32 + 2] - p[y * 32];
+	const slow = grey(), ice = grey();
+	recolour(slow, 'chill', 8);
+	recolour(ice, 'frozen', 8);
+	assert.ok(blue(slow, 0) < 20 && blue(slow, 9) > 60);
+	assert.ok(blue(ice, 0) > 60 && blue(ice, 9) > 60);
 });
 
 test('the harmless are painted before the living, each body once, the near living one with a rim', () => {

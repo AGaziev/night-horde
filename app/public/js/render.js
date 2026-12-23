@@ -78,7 +78,7 @@ const DECOR = ['prop_gravestone', 'prop_stump', 'prop_mushrooms'];
 const PROP_ART = { tomb: 'prop_tomb', barrel: 'prop_barrel', lamp: 'prop_lamp' };
 // #125: an enemy body is the atlas sheet or, without it, the embedded pixel silhouette — never blank, never vector
 // next to sprites. The vector draw* code below is only the last resort before the silhouettes decode.
-const TEAM_NUMBER = 0.6; // #701: damage numbers of a squad, the own crits excepted
+const TEAM_NUMBER = 0.85; // #701: damage numbers of a squad, the own crits excepted
 const enemyArt = (sp, id) => (sp.visual ? sp.visual(id) : sp.get(id));
 // Outpost palisade: stake angles on the 165×125 ellipse, with the entrance (0.5…2.3 rad) left open.
 const STAKES = Array.from({ length: 15 }, (_, i) => i / 15 * TAU).filter((a) => a <= .5 || a >= 2.3)
@@ -4774,7 +4774,7 @@ export class Renderer {
 			const rr = r.r0 + (r.r1 - r.r0) * (r.frost || r.fill ? 1 - (1 - k) * (1 - k) : k);
 			if (r.fill) {
 				ctx.fillStyle = r.color;
-				ctx.globalAlpha = (1 - k) * 0.35 * loud * loud;
+				ctx.globalAlpha = (1 - k) * 0.35 * (this.squad?.fill(r.by) ?? 1);
 				ctx.beginPath();
 				ctx.arc(x, y, rr, 0, TAU);
 				ctx.fill();
@@ -4868,7 +4868,7 @@ export class Renderer {
 			// #701: only a crit names its author. In a squad the plain numbers are smaller and paler for everybody.
 			const team = !!this.squad?.on;
 			this.squad?.thin(game.numbers);
-			ctx.font = `800 ${team ? 11 : 14}px system-ui, sans-serif`;
+			ctx.font = `800 ${team ? 12 : 14}px system-ui, sans-serif`;
 			ctx.textAlign = 'center';
 			ctx.textBaseline = 'middle';
 			ctx.lineWidth = team ? 2 : 3;
@@ -4900,7 +4900,7 @@ export class Renderer {
 					* (over ? lordAlpha : 1);
 				ctx.save();
 				ctx.translate(n.x, y);
-				ctx.scale(pop * (team && !n.mine ? 0.65 : 1), pop * (team && !n.mine ? 0.65 : 1));
+				ctx.scale(pop * (team && !n.mine ? 0.75 : 1), pop * (team && !n.mine ? 0.75 : 1));
 				ctx.strokeText(n.v + '!', 0, 0);
 				ctx.fillStyle = n.mine ? '#ffeb3b' : '#fff59d';
 				ctx.fillText(n.v + '!', 0, 0);

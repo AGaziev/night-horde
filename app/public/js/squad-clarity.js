@@ -11,21 +11,34 @@ export const ALLY = .5; // a move known to be a companion's
 export const UNKNOWN = .65; // the snapshot does not name the author
 export const DANGER = '#ff4a3d';
 
-const RIM = [255, 122, 69];
+const RIM = [255, 104, 52];
 // Shadow, middle and light of a recoloured body. The light and shade of the drawing stay.
 const TONES = {
+	// Frost climbs from the feet of a slowed enemy, its head and arms stay alive. A frozen one is ice from top to toe.
 	muted: { from: [20, 22, 34], to: [104, 108, 132], keep: .3 },
-	chill: { from: [8, 36, 104], to: [150, 216, 255], keep: .38 },
+	chill: { from: [8, 36, 104], to: [150, 216, 255], keep: .12, feet: true },
 	frozen: { from: [38, 92, 140], to: [226, 250, 255], keep: 0 },
 	danger: { from: [70, 8, 14], to: [255, 214, 190], keep: 0, mid: [255, 74, 61] },
 };
 
 const mix = (a, b, k) => a + (b - a) * k;
 
-export function recolour(p, tone) {
-	const { from, to, keep, mid } = TONES[tone];
+export function recolour(p, tone, w = p.length / 4) {
+	const { from, to, mid, feet } = TONES[tone];
+	let top = 0, bottom = 0;
+	if (feet) {
+		const rows = p.length / 4 / w, solid = y => { for (let x = 0; x < w; x++) if (p[(y * w + x) * 4 + 3] > 100) return true; return false; };
+		while (top < rows - 1 && !solid(top)) top++;
+		for (bottom = rows - 1; bottom > top && !solid(bottom);) bottom--;
+	}
 	for (let i = 0; i < p.length; i += 4) {
 		if (!p[i + 3]) continue;
+		let keep = TONES[tone].keep;
+		if (feet && bottom > top) {
+			const x = i / 4 % w, level = (Math.floor(i / 4 / w) - top) / (bottom - top);
+			// A ragged edge in blocks of the drawing instead of a smooth gradient.
+			if (level < .5 + ((x >> 2) * 7 % 5) * .035) keep = .85;
+		}
 		const l = (p[i] * .32 + p[i + 1] * .54 + p[i + 2] * .14) / 255;
 		for (let c = 0; c < 3; c++) {
 			const v = !mid ? mix(from[c], to[c], l) : l < .5 ? mix(from[c], mid[c], l * 2) : mix(mid[c], to[c], l * 2 - 1);
@@ -34,11 +47,11 @@ export function recolour(p, tone) {
 	}
 }
 
-// Two art pixels around the figure: the field shows a sheet at about half its size, a single one would break up. Every cell on its own, so a neighbour frame gives no stray pixels.
+// Three art pixels around the figure: the field shows a sheet at about half its size, a single one would break up. Every cell on its own, so a neighbour frame gives no stray pixels.
 export function outline(p, w, h, cw) {
 	const solid = new Uint8Array(w * h);
 	for (let i = 0; i < solid.length; i++) solid[i] = p[i * 4 + 3] > 100 ? 1 : 0;
-	for (let pass = 1; pass < 3; pass++) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+	for (let pass = 1; pass < 4; pass++) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
 		const i = y * w + x, cell = x % cw, has = v => v && v <= pass;
 		if (solid[i] || !(cell > 0 && has(solid[i - 1]) || cell < cw - 1 && has(solid[i + 1]) || y > 0 && has(solid[i - w]) || y < h - 1 && has(solid[i + w]))) continue;
 		solid[i] = pass + 1;
@@ -54,7 +67,7 @@ function paint(img, cw, tone, rim) {
 	const x = c.getContext('2d');
 	x.drawImage(img, 0, 0);
 	const data = x.getImageData(0, 0, c.width, c.height);
-	if (tone) recolour(data.data, tone);
+	if (tone) recolour(data.data, tone, c.width);
 	if (rim) outline(data.data, c.width, c.height, cw);
 	x.putImageData(data, 0, 0);
 	return c;
@@ -149,7 +162,7 @@ export class Squad {
 
 	// Fills and pools of the others: a wide warm patch is taken for danger sooner than a line is.
 	fill(by) {
-		return this.loud(by) ** 2;
+		return this.loud(by) === 1 ? 1 : this.loud(by) * .8;
 	}
 
 	// In a pile of plain numbers the first one stays, the rest would only cover the bodies. Decided once for each number.
