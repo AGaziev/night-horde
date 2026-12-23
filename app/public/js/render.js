@@ -81,6 +81,7 @@ const PROP_ART = { tomb: 'prop_tomb', barrel: 'prop_barrel', lamp: 'prop_lamp' }
 // next to sprites. The vector draw* code below is only the last resort before the silhouettes decode.
 // #701: the sheets of bodies led by a weapon move.
 const LED_SHEETS = ['evo_alchemist_mini', 'evo_knight_folk', 'evo_knight_low', 'evo_knight_air', 'evo_knight_hare', 'evo_ranger_bodies', 'evo_ranger_brute', 'evo_smith_accordion', 'evo_smith_dance', 'evo_smith_nail', 'evo_smith_top'];
+const OVERLAP = 45; // world px between two heroes whose bodies touch
 const TEAM_NUMBER = 0.85; // #701: damage numbers of a squad, the own crits excepted
 const enemyArt = (sp, id) => (sp.visual ? sp.visual(id) : sp.get(id));
 // Outpost palisade: stake angles on the 165×125 ellipse, with the entrance (0.5…2.3 rad) left open.
@@ -411,7 +412,7 @@ export class Renderer {
 			if (this.guard) this.drawGuards(ctx, this.guard);
 			if (!this.lordFrame) this.drawWarnEdges(ctx, game, now);
 			this.drawPlayers(ctx, game, now);
-			this.drawWaltzHeroes(ctx, game, now);
+			if (!this.apart) this.drawWaltzHeroes(ctx, game, now);
 			if (game.ruleset !== 'living') this.drawOrbits(ctx, game, tm);
 			this.drawProjectiles(ctx, game, now);
 			this.drawDuoFx(ctx, game, now); // #231: hooks and chains, ice shards, fire cuts
@@ -426,7 +427,10 @@ export class Renderer {
 			this.drawHordeCombatFx(ctx, game);
 			this.drawReactions(ctx, game);
 			// The own hero of a squad: over every friendly effect, companion and number, under whatever hurts.
-			if (this.apart) this.drawPlayers(ctx, game, now, true);
+			if (this.apart) {
+				this.drawPlayers(ctx, game, now, true);
+				this.drawWaltzHeroes(ctx, game, now); // the snare on his feet stays over him
+			}
 			this.drawHostile(ctx, game, now); // #701: over every friendly effect and damage number
 			this.drawFinale(ctx, game, now, vx0, vy0, vx1, vy1);
 			this.drawMidnight(ctx, game, now, vx0, vy0, vx1, vy1);
@@ -4477,7 +4481,9 @@ export class Renderer {
 			if (!this.visible(x, y)) continue;
 			// At the entrance the local hero has a separate, enlarged pass. A fall
 			// at their feet paints after that hero, still at the original world scale.
-			const atFeet = down && this.lordFrame && sameCenter(x, y, game.local);
+			// The same for a companion he bends over in a squad: the fallen must not vanish under his rescuer.
+			const atFeet = down && (this.lordFrame ? sameCenter(x, y, game.local)
+				: this.apart && !me && this.squad.me && Math.hypot(x - this.squad.me.x, y - this.squad.me.y) < OVERLAP);
 			if (ownLayer && down && !atFeet) continue;
 			const meta = game.meta(pid);
 			if (me) mineDrawn = true;

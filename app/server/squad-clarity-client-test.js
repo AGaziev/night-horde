@@ -396,14 +396,15 @@ test('enemy shots are painted after every friendly effect and number', () => {
 
 test('the own hero of a squad has a pass of his own over friendly effects, under enemy shots', () => {
 	const src = fs.readFileSync(new URL('render.js', dir), 'utf8'), draw = src.slice(src.indexOf('\tdraw(game, dt'), src.indexOf('\tscaleAt('));
-	const own = draw.indexOf('if (this.apart) this.drawPlayers(ctx, game, now, true)');
+	const own = draw.search(/if \(this\.apart\) {\s+this\.drawPlayers\(ctx, game, now, true\);\s+this\.drawWaltzHeroes\(/);
 	for (const n of ['drawOrbits', 'drawProjectiles', 'drawThunder', 'drawLobs', 'drawEffects', 'drawHordeCombatFx', 'drawReactions']) {
 		assert.ok(draw.indexOf(`this.${n}(`) > 0 && draw.indexOf(`this.${n}(`) < own, n);
 	}
-	assert.ok(own < draw.indexOf('this.drawHostile('));
+	assert.ok(own > 0 && own < draw.indexOf('this.drawHostile('));
+	assert.ok(draw.includes('if (!this.apart) this.drawWaltzHeroes('), 'the snares of the Lord are painted once');
 	assert.ok(draw.indexOf('this.apart = !!this.squad?.on && !this.lordFrame;') > draw.indexOf('this.squad?.update(game)'), 'the entrance of the Lord has its own order');
 
-	const paint = (rows, apart, ownLayer) => {
+	const paint = (rows, apart, ownLayer, near = 60) => {
 		const { ctx, out } = recorder(), sheet = strip(), names = { 1: 'own', 2: 'ally', 3: 'fallen' };
 		const r = renderer({ apart, heroMotion: new Map(), dt: .016, sprites: { ready: true, get: () => null, tinted: () => sheet } });
 		for (const n of ['drawWard', 'drawVerbBar', 'drawHordeHeroStatus', 'drawWitchDouble', 'drawDowned']) r[n] = () => {};
@@ -412,13 +413,21 @@ test('the own hero of a squad has a pass of his own over friendly effects, under
 		g.view.a = g.view.b;
 		g.view.t = 1;
 		g.view.b.pMap = g.view.a.pMap = new Map(rows.map(q => [q[P.pid], q]));
-		at[3] = { x: 60, y: 0 };
+		at[3] = { x: near, y: 0 };
+		r.squad.me = rows.some(q => q[P.pid] === 1 && !q[P.st]) ? { x: 0, y: 0 } : null;
 		r.drawPlayers(ctx, g, 1, ownLayer);
 		return { names: out.filter(q => q.k === 'fillText').map(q => q.a[0]), bodies: out.filter(q => q.k === 'drawImage').map(q => q.a[0]), sheet };
 	};
 	const full = (pid, st) => { const q = row(pid, st); q[P.fx] = 1; q[P.fy] = 0; q[P.hp] = q[P.maxHp] = 10; q[P.w] = []; return q; };
 	const squad = [full(1), full(2), full(3, 1)];
-	assert.deepEqual(paint(squad, true, false).names, ['ally', 'fallen']);
+	const others = paint(squad, true, false);
+	assert.deepEqual(others.names, ['ally', 'fallen']);
+	assert.deepEqual(others.bodies, [others.sheet.img], 'a companion has no rim');
+	assert.deepEqual(paint(squad, true, false, 20).names, ['ally']);
+	assert.deepEqual(paint(squad, true, true, 20).names, ['own', 'fallen'], 'the one he lifts lies over him');
+	assert.deepEqual(paint([full(1, 1), full(2), full(3, 1)], true, false, 20).names, ['ally', 'own', 'fallen']);
+	const early = [false, true].map(layer => paint([full(2), full(3, 1)], true, layer).bodies.length);
+	assert.deepEqual(early, [1, 1], 'before his first snapshot he is painted once as well');
 	const mine = paint(squad, true, true);
 	assert.deepEqual(mine.names, ['own'], 'each hero once');
 	assert.equal(mine.bodies[0], dress(mine.sheet, null, 'own').img);
