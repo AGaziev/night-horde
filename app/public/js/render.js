@@ -16,7 +16,7 @@ const iconAtlas = typeof Image === 'function' ? Object.assign(new Image(), { src
 const markStrip = typeof Image === 'function' ? Object.assign(new Image(), { src: MARK_STRIP_FILE }) : null;
 import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE } from './game.js';
 import { statueSheet, flask as drawFlask, puddle as drawMixture } from './evo-alchemist.js';
-import { Squad, dress, harmless, toneOf } from './squad-clarity.js';
+import { Squad, dress, harmless, toneOf, warm } from './squad-clarity.js';
 import { collectSkins, drawWeapons } from './evo-weapons.js';
 import { signals, drawHeroSigns, drawFlagLink } from './arsenal-signs.js';
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
@@ -303,6 +303,11 @@ export class Renderer {
 		const now = performance.now() / 1000;
 		this.dt = dt;
 		this.trapHint = null;
+		if (this.sprites?.ready && !this.warmed) {
+			this.warmed = true;
+			warm([...ENEMY_TYPES.filter((_, i) => !BOSS_SET.has(i)), 'shield_up', 'shield_down'].map(id => enemyArt(this.sprites, id)));
+			dress(this.sprites.get('hostile'), 'danger');
+		}
 		const view = game.view;
 		const inGame = game.running && view.b;
 		if (this.guard && (!game.guard || !inGame)) this.guardButtons?.forEach(b => b.classList.remove('over-guard'));

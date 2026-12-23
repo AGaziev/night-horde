@@ -64,7 +64,7 @@ function paint(img, cw, tone, rim) {
 	const c = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(img.width, img.height) : document.createElement('canvas');
 	c.width = img.width;
 	c.height = img.height;
-	const x = c.getContext('2d');
+	const x = c.getContext('2d', { willReadFrequently: true });
 	x.drawImage(img, 0, 0);
 	const data = x.getImageData(0, 0, c.width, c.height);
 	if (tone) recolour(data.data, tone, c.width);
@@ -86,6 +86,19 @@ export function dress(sheet, tone, rim = false) {
 	// A canvas read back by getImageData is uploaded again on every draw, a bitmap is not.
 	if (typeof createImageBitmap === 'function') for (const side of ['img', 'flip']) createImageBitmap(s[side]).then(b => { s[side] = b; }, () => {});
 	return s;
+}
+
+// The copies are painted ahead, a little at a time while the page is idle: a dozen new enemies must not cost a frame.
+const LOOKS = [[null, true], ['chill', false], ['chill', true], ['frozen', false], ['muted', false]];
+export function warm(sheets, idle = globalThis.requestIdleCallback ?? (cb => setTimeout(cb, 16))) {
+	const queue = sheets.filter(Boolean).flatMap(s => LOOKS.map(look => [s, ...look]));
+	const step = () => {
+		const next = queue.shift();
+		if (!next) return;
+		dress(...next);
+		idle(step);
+	};
+	idle(step);
 }
 
 // Only these cannot hurt by touch (evo-puppet.harmless and the frozen check of the room). A stunned or

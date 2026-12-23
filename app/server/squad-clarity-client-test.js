@@ -24,7 +24,7 @@ for (const name of fs.readdirSync(dir).filter(n => n.endsWith('.js'))) {
 	fs.writeFileSync(path.join(tmp, name), fs.readFileSync(new URL(name, dir), 'utf8').replace(/'(?:\.\.)?\/shared\/([^']+)'/g,
 		(_, shared) => JSON.stringify(new URL('../public/shared/' + shared, import.meta.url).href)));
 }
-const { Squad, dress, harmless, toneOf, outline, recolour, ALLY, UNKNOWN, RIM_RANGE } = await import(pathToFileURL(path.join(tmp, 'squad-clarity.js')));
+const { Squad, dress, harmless, toneOf, outline, recolour, ALLY, UNKNOWN, RIM_RANGE, warm } = await import(pathToFileURL(path.join(tmp, 'squad-clarity.js')));
 const { Renderer } = await import(pathToFileURL(path.join(tmp, 'render.js')));
 const { P } = await import(pathToFileURL(path.join(tmp, 'game.js')));
 after(() => {
@@ -147,6 +147,15 @@ test('the harmless are painted before the living, each body once, the near livin
 	r.pass = 0; // an elite is drawn alone
 	r.drawEnemySprites(ctx, T, 4, 1);
 	assert.equal(drawn.length, 4);
+});
+
+test('the copies are painted ahead one at a time', () => {
+	const img = { width: 8, height: 8, pixels: new Uint8ClampedArray(256).fill(200) }, sheet = { img, flip: img, cw: 8 }, calls = [];
+	warm([sheet, null], cb => calls.push(cb));
+	let n = 0;
+	while (calls.length) { assert.equal(calls.length, 1); calls.shift()(); n++; }
+	assert.equal(n, 6);
+	assert.equal(dress(sheet, 'muted'), dress(sheet, 'muted'));
 });
 
 test('cold is not a bubble over the body, a boss and a missing sheet keep the circle', () => {
