@@ -185,7 +185,8 @@ function spark(view, d, age, layer) {
 		return;
 	}
 	const e = kind === 10 || kind === 12 || kind === 22 || kind === 34 ? view.game.enemyPos(kind === 34 ? a : a, {}) : null;
-	if (kind === 10 || kind === 12) star(e?.x ?? x, (e?.y ?? y) - 10, .8, .26);
+	if (kind === 10) star(e?.x ?? x, (e?.y ?? y) - 10, .8, .26);
+	else if (kind === 12) star(e?.x ?? x, (e?.y ?? y) - 50, .5, .16);
 	else if (kind === 11) {
 		if (age < .34) art(view, 'crown', age < .12 ? 0 : 1, x, y + 14, a / 52 * (.8 + age * .8), { mid: true, alpha: clamp((.34 - age) * 6) });
 		if (age < .22) bolt(view, x, y - 230, x, y + 6, age, 1);
@@ -281,8 +282,8 @@ function look(view, type, m, age, v, id) {
 		case POSE.run: {
 			const s = drawn(type, 'run', Math.floor(tm * 9)), step = Math.abs(wave(tm, 4.5, seed));
 			// Those without a picture of their own carry the spark itself.
-			return { ...s, flip: v === 1, lift: step * 8, rot: wave(tm, 4.5, seed) * .08, scale: 1.2, over: (ctx, x, y) =>
-				art({ ...view, ctx }, 'spark', Math.floor(tm * 14) % 2, x, y - (s.sheet ? type === 'brute' ? 92 : 66 : 40) - step * 8, s.sheet ? .5 : .9, { mid: true, rot: tm * 5 }) };
+			const over = s.sheet ? null : (ctx, x, y) => art({ ...view, ctx }, 'spark', Math.floor(tm * 14) % 2, x, y - 40 - step * 8, .9, { mid: true, rot: tm * 5 });
+			return { ...s, flip: v === 1, lift: step * 8, rot: wave(tm, 4.5, seed) * .08, scale: 1.45 + .35 * clamp(1 - age / .15), over };
 		}
 		case POSE.flat: {
 			const s = drawn(type, 'flat');

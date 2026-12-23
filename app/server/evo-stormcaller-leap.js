@@ -10,7 +10,7 @@ const BEAT = .15, FAST = .09, LEAP = 210, GAP = 62, PACK = 3; // seconds a hop, 
 const SURE = .3, LEAST = 4, LONG = 3.2, BOUNCE = .36; // up and back down on the same boss
 const REST = .55, NEAR = 210; // a head can take the next leap after this long, how far from her the game stays
 const SLAM = .24, SEE = 200, SIT = .85;
-const RUN = 380, LEGS = 9, LIFE = 7, PASS = 340, CALL = 460, WARM = .1;
+const RUN = 330, LEGS = 9, LIFE = 7, PASS = 340, CALL = 460, WARM = .1, CARRY = .42;
 
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const taken = e => e.outpost || e.caravan;
@@ -145,7 +145,7 @@ function slam(c, q) {
 	}
 	room.breakAround(at.x, at.y, r, h);
 	tell(c, 11, at.x, at.y, r, i);
-	noise(c, 'boom', at.x, at.y, 34, 3);
+	noise(c, 'boom', at.x, at.y, 24, 3);
 	count(h, 'stormcallerSlam');
 	// Her ordinary upgrades end this long bolt just as they end the short one: the thunder is in the slam itself.
 	if (b.special) {
@@ -211,7 +211,8 @@ function baton(c, r, e) {
 			b.x += (to.x - b.x) / d * go;
 			b.y += (to.y - b.y) / d * go;
 		}
-		if (d - go > 24) return;
+		// Long enough in one pair of hands to be seen.
+		if (d - go > 24 || t < CARRY) return;
 		const o = to, dx = (b.x - o.x) || 1;
 		to = null;
 		r.legs++;
@@ -220,19 +221,19 @@ function baton(c, r, e) {
 		noise(c, 'wire', o.x, o.y, o.x + 1, o.y, 1);
 		if (r.legs < LEGS && baton(c, r, o)) {
 			lead(c, b, POSE.flat, 1.1, { v: +(dx > 0) });
-			hurt(c, b, .6, 'stormcallerRelay');
+			hurt(c, b, 1.1, 'stormcallerRelay');
 		} else burst(c, r, b);
 	} });
 }
 function fall(c, e, dx) {
 	trip(c, e, 1, dx, 0);
-	hurt(c, e, .6, 'stormcallerRelay');
+	hurt(c, e, 1.1, 'stormcallerRelay');
 }
 function burst(c, r, e) {
 	c.s.stormRelay = null;
-	tell(c, 11, e.x, e.y, 46, 1);
-	noise(c, 'boom', e.x, e.y, 30, 3);
-	for (const o of crowd(c.room, e, 46)) if (o !== e && fresh(c, o) && !big(o) && distance(o, e) < 46) fall(c, o, o.x < e.x ? -26 : 26);
+	tell(c, 11, e.x, e.y, 60, 1);
+	noise(c, 'boom', e.x, e.y, 24, 3);
+	for (const o of crowd(c.room, e, 60)) if (o !== e && fresh(c, o) && !big(o) && distance(o, e) < 60) fall(c, o, o.x < e.x ? -26 : 26);
 	fall(c, e, 0);
 }
 
