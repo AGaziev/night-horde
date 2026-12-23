@@ -53,8 +53,12 @@ const typeOf = (game, id) => { const b = game.view.b, i = b.eIdx.get(id); return
 // The row belongs to the newer snapshot. Until its moment comes the older one is still on the screen.
 const live = (now, was, at, tm) => (was && tm * 100 < now[at] ? was : now);
 
-function sheafNow({ extra, prevExtra, tm, t }) {
-	const q = extra?.[SHEAF] || prevExtra?.[SHEAF]; // the last one stays until the lace breaks
+// The rope is pulled tight when the clock reaches the snapshot of the new bundle. Until then all is as it was.
+const present = ({ extra, prevExtra }) => (extra?.[SHEAF] && prevExtra?.[SHEAF]?.[0] !== extra[SHEAF][0] ? prevExtra : extra);
+
+function sheafNow(view) {
+	const { prevExtra, tm, t } = view;
+	const q = present(view)?.[SHEAF] || prevExtra?.[SHEAF]; // the last one stays until the lace breaks
 	if (!q) return null;
 	const was = prevExtra?.[SHEAF]?.[0] === q[0] ? prevExtra[SHEAF] : null, s = live(q, was, 4, tm);
 	const age = Math.max(0, tm - s[4] / 100), mode = tm * 100 < s[4] ? 1 : s[3], n = q.length - 6;
@@ -70,7 +74,7 @@ function bare(game, id, tm, worn) {
 }
 
 export function skins(view, enemy) {
-	const { game, renderer, tm } = view, extra = view.extra || view.prevExtra;
+	const { game, renderer, tm } = view, extra = present(view) || view.prevExtra;
 	if (!extra) return;
 	const m = recall(view), heads = renderer.sprites.get('evo_ranger_heads'), stars = renderer.sprites.get('evo_ranger_pop');
 	const own = new Map(), done = new Set();
@@ -213,7 +217,7 @@ function cord(ctx, pts, alpha, wide = 1, bright = false) {
 }
 
 function trail(view, m, q) {
-	const { ctx, renderer, extra, tm, x, y, own } = view, rope = extra?.[ROPE];
+	const { ctx, renderer, tm, x, y, own } = view, rope = present(view)?.[ROPE];
 	const last = m.path.at(-1);
 	if (last && (Math.hypot(last.x - x, last.y - y) > 150 || tm < last.at)) m.path.length = 0;
 	if (!last || Math.hypot(last.x - x, last.y - y) >= 9) m.path.push({ x, y: y + 9, at: tm });

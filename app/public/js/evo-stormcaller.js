@@ -177,7 +177,9 @@ function bolt(view, x, y, tx, ty, age, seed) {
 // ---- the gate, the sledge and the queue
 
 function sledge(view, now, before) {
-	const { layer, tm, t } = view, [gate, ride, stop] = now;
+	const { layer, tm, t, game } = view, [gate, next, stop] = now, was = before?.[1];
+	// The gate flashes and the sledge tips over when the clock reaches the snapshot. Until then it is on its way.
+	const ride = was && (next || was);
 	if (stop) {
 		const [x, y, born, until, n] = stop, age = tm - born / 100, left = until / 100 - tm;
 		if (layer === 'front') {
@@ -195,7 +197,8 @@ function sledge(view, now, before) {
 		}
 	}
 	if (ride) {
-		const p = moving(ride, before?.[1], t), dx = ride[2] / 100, dy = ride[3] / 100, age = tm - ride[4] / 100;
+		const dx = ride[2] / 100, dy = ride[3] / 100, age = tm - ride[4] / 100, on = 420 * Math.max(0, tm - (game.view.a?.tm ?? tm));
+		const p = next ? moving(ride, was, t) : { x: was[0] + dx * on, y: was[1] + dy * on };
 		const step = Math.floor(tm * 13), bump = Math.abs(wave(tm, 3.2)) * 5;
 		if (layer === 'ground') {
 			for (let i = 1; i < 7; i++) {
@@ -208,12 +211,12 @@ function sledge(view, now, before) {
 		const grow = clamp(age / .12) * .4 + .6;
 		if (Math.abs(dx) > .5) {
 			const flip = dx < 0, rot = Math.atan2(dy * (flip ? -1 : 1), Math.abs(dx)) * .8;
-			art(view, 'sled', 0, p.x - dx * 62, p.y - dy * 62 - 14 - bump * .4, .98 * grow, { flip, rot, mid: true });
-			art(view, 'horses', step % 4, p.x + dx * 48, p.y + dy * 48 - 20 - bump, 1.05 * grow, { flip, rot, mid: true });
+			art(view, 'sled', 0, p.x - dx * 62 * grow, p.y - dy * 62 * grow - 14 - bump * .4, .98 * grow, { flip, rot, mid: true });
+			art(view, 'horses', step % 4, p.x + dx * 48 * grow, p.y + dy * 48 * grow - 20 - bump, 1.05 * grow, { flip, rot, mid: true });
 		} else {
-			const down = dy > 0, horses = () => art(view, 'horses', (down ? 4 : 6) + step % 2, p.x, p.y + dy * 44 + 34 - bump, 1.05 * grow);
+			const down = dy > 0, horses = () => art(view, 'horses', (down ? 4 : 6) + step % 2, p.x, p.y + dy * 44 * grow + 34 - bump, 1.05 * grow);
 			if (!down) horses();
-			art(view, 'sled', down ? 1 : 2, p.x, p.y - dy * 52 + 34 - bump * .4, .92 * grow);
+			art(view, 'sled', down ? 1 : 2, p.x, p.y - dy * 52 * grow + 34 - bump * .4, .92 * grow);
 			if (down) horses();
 		}
 	}

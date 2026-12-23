@@ -79,7 +79,7 @@ function bell(ctx, sprites, data, tm, own, x, y, ground) {
 
 // --- the bell on foreign legs ---
 
-const HAT = 104;
+const HAT = 104, FALL = .13; // the bell comes down on a head that is still in sight
 function hat({ ctx, renderer, prevExtra, t, tm, now, layer, own, x }, q) {
 	const [mode, X, Y, since, , wings, dir] = q, sprites = renderer.sprites;
 	const age = tm - since / 100;
@@ -95,18 +95,18 @@ function hat({ ctx, renderer, prevExtra, t, tm, now, layer, own, x }, q) {
 		return;
 	}
 	const sheet = sprites.get('evo_herald_legs'), run = Math.floor(now * 14) % 4;
-	const drop = 1 - clamp(age / .13), squash = clamp(1 - (age - .13) / .16) * (age > .13 ? 1 : 0);
+	const drop = 1 - clamp(age / FALL), squash = clamp(1 - (age - FALL) / .16) * (age > FALL ? 1 : 0);
 	const step = X - old[1], face = Math.abs(step) > .6 ? Math.sign(step) : Math.sign(x - px) || 1;
 	ctx.translate(px, py + 18);
-	if (mode === ON) {
+	if (mode === ON && !drop) {
 		const hop = wings ? 12 + 4 * Math.sin(now * 9) : 5 * Math.abs(Math.sin(now * 22));
-		ctx.translate(0, -hop - 150 * drop * drop);
+		ctx.translate(0, -hop);
 		ctx.rotate((wings ? .1 : .13) * Math.sin(now * (wings ? 6 : 22)));
 		ctx.scale(face * (1 + .2 * squash), 1 - .15 * squash);
 		frame(ctx, sheet, squash > .35 ? wings ? 10 : 6 : wings ? 4 + Math.floor(now * 9) % 2 : run, 0, -HAT * .5, HAT, HAT, alpha);
 		return;
 	}
-	if (mode === STAND) {
+	if (mode === STAND || mode === ON && drop > 0) {
 		ctx.translate(0, -150 * drop * drop);
 		ctx.rotate(.07 * Math.sin(now * 7));
 		ctx.scale(1 + .25 * squash, 1 - .28 * squash);
@@ -128,7 +128,8 @@ function brood({ ctx, renderer, prevExtra, t, now, layer, own }, list) {
 	for (let i = 0; i < (prevExtra?.[1]?.length ?? 0); i += 5) old.set(prevExtra[1][i], i);
 	for (let i = 0; i < list.length; i += 5) {
 		const [id, X, Y, mode, dir] = list.slice(i, i + 5), j = old.get(id);
-		const x0 = j == null ? X : prevExtra[1][j + 1], y0 = j == null ? Y : prevExtra[1][j + 2];
+		if (j == null) continue; // not before the bell they follow
+		const x0 = prevExtra[1][j + 1], y0 = prevExtra[1][j + 2];
 		ctx.save();
 		ctx.translate(mix(x0, X, t), mix(y0, Y, t) + 8);
 		if (mode === ROLL) {
@@ -221,7 +222,7 @@ function snooze(ctx, sprites, x, y, now, id, alpha) {
 export function skins(view, enemy, hero) {
 	const { game, renderer, extra, tm, now = performance.now() / 1000, own, row } = view, sprites = renderer.sprites, alpha = own ? 1 : .6;
 	if (!extra) return;
-	if (extra[0]?.[4]) enemy(extra[0][4], { hide: true, calm: true });
+	if (extra[0]?.[4] && tm - extra[0][3] / 100 >= FALL) enemy(extra[0][4], { hide: true, calm: true });
 	for (const [i, id] of (extra[4] || []).entries()) {
 		const beat = now * 9 - i * .9, head = cap(sprites, typeOf(game, id), now, id, alpha);
 		enemy(id, {

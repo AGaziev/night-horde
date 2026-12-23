@@ -30,10 +30,19 @@ function put(ctx, art, frame, x, foot, scale, flip = false, alpha = 1, rot = 0, 
 
 const at = (game, id) => (id ? game.enemyPos(id, {}) : null);
 
+// A flash is played when the clock reaches its snapshot, but the rows of that snapshot are here a moment earlier.
+// Until then the hat, the toad and everybody they hold stay as they were, or they would blink out before the flash.
+function present({ extra, prevExtra }) {
+	if (!extra || !prevExtra) return extra;
+	const [broom, hat, toad, bodies] = extra, [, wasHat, wasToad, wasBodies] = prevExtra;
+	const turn = wasHat?.[0] >= 2 && hat?.[0] !== wasHat[0] && hat?.[0] >= 3, out = wasToad && toad?.[2] !== wasToad[2];
+	return turn || out ? [broom, turn ? wasHat : hat, wasToad, wasBodies] : extra;
+}
+
 // ---------------------------------------------------------------- bodies
 
 export function skins(v, enemy, hero) {
-	const { extra, tm, renderer: { sprites }, own } = v;
+	const { tm, renderer: { sprites }, own } = v, extra = present(v);
 	if (!extra) return;
 	const [broom, hat, , bodies] = extra;
 	const stars = sprites.get('evo_witch_stars'), dim = own ? 1 : .6, few = !bodies || bodies.length <= 24;
@@ -166,7 +175,7 @@ const VOICE = {
 };
 
 export function pranks(v) {
-	const { ctx, row, extra, prevExtra, events, own, game } = v;
+	const { ctx, row, prevExtra, events, own, game } = v;
 	for (const e of events) {
 		const cry = VOICE[e.data[0]];
 		if (!cry || heard.has(e)) continue;
@@ -174,7 +183,7 @@ export function pranks(v) {
 		if (e.age < .3) game.sound?.fx(cry(e.data[1], e.data[2], row[P.pid]), game);
 	}
 	ctx.globalAlpha *= own ? 1 : .55;
-	const [broom, hat, toad] = extra ?? [];
+	const [broom, hat, toad] = present(v) ?? [];
 	if (broom) drawBroom(v, broom, prevExtra?.[0]);
 	if (toad) drawToad(v, toad);
 	if (hat) drawHat(v, hat);
@@ -227,7 +236,8 @@ function drawHat(v, q) {
 	if (layer !== 'front') return;
 	const hat = renderer.sprites.get('evo_witch_hat'), brawl = renderer.sprites.get('evo_witch_brawl');
 	if (q[0] === 2 || q[0] === 5) {
-		const foe = at(game, q[1]), land = q[4] / 100;
+		// A victim that has just died leaves the hat where it takes off from.
+		const last = v.extra?.[1], foe = at(game, q[1]) ?? (last?.[0] === 4 ? { x: last[1], y: last[2] } : null), land = q[4] / 100;
 		if (!foe) return;
 		const big = q[0] === 5, k = clamp(1 - (land - tm) / .16), age = tm - land;
 		const def = big ? 30 : 0;
@@ -248,7 +258,11 @@ function drawHat(v, q) {
 	}
 	if (q[0] === 3) {
 		const left = q[3] / 100 - tm, k = clamp(1 - left / .56), beat = tm * 26;
-		if (left > .6) return;
+		if (left > .6) { // everybody leaps onto the hat, it sinks under the heap
+			const sink = clamp((.8 - left) / .2);
+			put(ctx, hat, 1, q[1], q[2] - 1, .84, false, 1, Math.sin(tm * 40) * .12, 1 + sink * .25, 1 - sink * .3);
+			return;
+		}
 		const s = .9 + .35 * Math.min(1, k * 4) + Math.sin(beat) * .05;
 		shade(ctx, q[1], q[2] + 24, 62, .4);
 		put(ctx, brawl, Math.floor(tm * 11) % 4, q[1] + Math.sin(beat * 1.3) * 4, q[2] + 40 - Math.abs(Math.sin(tm * 12)) * 7, s, Math.floor(tm * 5.5) % 2 > 0, 1, Math.sin(tm * 9) * .09, 1, left < .1 ? 1.2 : 1);
