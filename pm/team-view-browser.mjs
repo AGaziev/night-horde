@@ -31,7 +31,7 @@ async function play(name) {
 		const base = 'http://127.0.0.1:' + ready;
 		ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, locale: 'ru-RU', serviceWorkers: 'block' });
 		const p = await ctx.newPage();
-		p.setDefaultTimeout(20000);
+		p.setDefaultTimeout(60000);
 		p.on('pageerror', (e) => errors.push(e.stack.slice(0, 600)));
 		await p.route('**/*', (r) => (r.request().url().startsWith(base + '/') ? r.continue() : r.abort()));
 		await p.addInitScript(([who, hero]) => { for (const [k, v] of Object.entries({ name: who, mode: 'lunch', hero, unlockall: '1' })) localStorage.setItem('nh.' + k, v); }, CAST[0]);
@@ -41,6 +41,7 @@ async function play(name) {
 		await p.waitForFunction(() => __nh.state.lobby?.code);
 		await p.locator('#lobby-start').click();
 		await p.waitForFunction(() => __nh.game.running && __nh.game.latest()?.p.length === 5);
+		if (scenes[name].chat) await p.locator('#chat-toggle').click();
 		await p.mouse.move(8, 295);
 		await sleep(scenes[name].wait ?? 3500);
 		// Every drawn frame for four seconds: the place of each pointer by its caption.
@@ -56,7 +57,7 @@ async function play(name) {
 		const seen = await p.evaluate(() => {
 			const box = (r) => [r.x, r.y, r.width, r.height].map(Math.round);
 			const hud = [];
-			for (const n of document.querySelectorAll('.hud-left > *, .hud-center > *, #hud-allies, #hud-pause, #hud-boss, #hud-support, #hud-marks, #hud-dash, #hud-item, #snd, #chat-toggle, .fx-minimap, #smithy-dock, #hud-caravan, #banner, #toasts > *')) {
+			for (const n of document.querySelectorAll('.hud-left > *, .hud-center > *, #hud-allies, #hud-pause, #hud-boss, #hud-support, #hud-marks, #hud-dash, #hud-item, #snd, #chat-toggle, .fx-minimap, #smithy-dock, #hud-caravan, #banner, #chat-panel, #toasts > *')) {
 				const r = n.getBoundingClientRect();
 				if (r.width && r.height && getComputedStyle(n).visibility !== 'hidden') hud.push([n.id || n.className, ...box(r)]);
 			}

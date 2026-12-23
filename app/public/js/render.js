@@ -20,7 +20,7 @@ import { collectSkins, drawWeapons } from './evo-weapons.js';
 import { signals, drawHeroSigns, drawFlagLink } from './arsenal-signs.js';
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
 import { Overlay, DprController } from './display.js';
-import { placePointer, PointerGlide } from './edge-pointers.js';
+import { turnedPointer, PointerGlide } from './edge-pointers.js';
 import { LordCamera } from './lord-camera.js';
 import { WANDERER, HUNT_BY_BODY } from '/shared/living-encounters.js';
 import { ROUTES } from '/shared/living-routes.js';
@@ -113,7 +113,7 @@ const ARROW_OBSTACLES = '#snd, .hud-left > *, #hud-support, #chat-toggle, #hud-m
 // Kept clear too while there is room; given up first on a crowded screen (they pass or only hold text).
 const ARROW_SOFT = '#hud-boss, #banner, #toasts > *';
 // #695: the rest of the HUD, for the pointers that keep to the line of their target (edge-pointers.js).
-const ARROW_PANELS = '.hud-center > *, #hud-allies, #hud-pause, #hud-caravan, .hud-challenge > *, #hud-spectate, #smithy-dock';
+const ARROW_PANELS = '.hud-center > *, #hud-allies, #hud-pause, #hud-caravan, .hud-challenge > *, #hud-spectate, #smithy-dock, #chat-panel, #snd-panel';
 const ARROW_SIZE = 15, ARROW_SIZE_DOWN = 20; // px, half of a drawn arrow
 const FALLEN_EDGE = 16; // px: a body nearer to the window edge than this is cut off by it
 const ARROW_STEP = 2; // px between the spots tried along the edges (the gaps in a full HUD are narrow)
@@ -5438,11 +5438,11 @@ export class Renderer {
 	edgeArrow(s, a) {
 		const B = this.arrowBox;
 		a.size ??= ARROW_SIZE;
-		const spot = B.panels && placePointer({ w: this.w, h: this.h, target: s, caption: this.captionSize(a), size: a.size,
+		const spot = B.panels && turnedPointer({ w: this.w, h: this.h, target: s, caption: this.captionSize(a), size: a.size,
 			hard: B.panels, soft: B.passing, taken: this.edgeTaken });
 		if (spot) {
 			this.edgeTaken?.push(...spot.boxes);
-			return Object.assign(a, { x: spot.x, y: spot.y, ang: spot.ang, placed: true });
+			return Object.assign(a, { x: spot.x, y: spot.y, ang: spot.ang, cap: spot.cap, placed: true });
 		}
 		const cx = this.w / 2, cy = this.h / 2;
 		const dx = s.x - cx, dy = s.y - cy;

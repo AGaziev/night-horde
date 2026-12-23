@@ -1,7 +1,7 @@
 // #695: pointers to allies and to a fallen teammate. The place of a pointer tells the true bearing, its caption stays with
 // the arrow, nothing lies on the HUD and nothing jumps; the fallen are never lost from sight.
 import assert from 'node:assert/strict';
-import { captionOffset, pointerBoxes, placePointer, PointerGlide } from '../public/js/edge-pointers.js';
+import { captionOffset, pointerBoxes, placePointer, turnedPointer, PointerGlide } from '../public/js/edge-pointers.js';
 
 let failed = 0;
 const test = (name, fn) => { try { fn(); console.log('ok', name); } catch (e) { failed++; console.error('FAIL', name, e.message); } };
@@ -64,6 +64,18 @@ test('a passing banner is avoided while there is room and given up after that', 
 });
 test('no room on the line: null, the renderer falls back to the old way', () => {
 	assert.equal(put({ x: 2000, y: 360 }, { hard: [{ l: 700, t: 0, r: W, b: H }] }), null);
+});
+test('two fallen friends behind an open hand of cards do not cover each other', () => {
+	const w = 1280, h = 720, hard = [{ l: 330, t: 558, r: 950, b: 720 }], size = 20, caption = { w: 110, h: 18 }, taken = [];
+	const hit = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
+	for (const target of [{ x: 700, y: 1160 }, { x: 760, y: 1060 }]) {
+		const p = turnedPointer({ w, h, target, caption, size, hard, taken });
+		assert(p, 'there is a place beside the line');
+		assert(Math.abs(p.ang - Math.atan2(target.y - 360, target.x - 640)) < 1e-9, 'the arrow turns to the target itself');
+		assert(Math.abs(p.cap - p.ang) <= .8 + 1e-9);
+		for (const b of p.boxes) assert(![...hard, ...taken].some((o) => hit(b, o)));
+		taken.push(...p.boxes);
+	}
 });
 test('a pointer slides to a new place and appears at once after a break', () => {
 	const g = new PointerGlide(), dt = 1 / 60;

@@ -192,7 +192,7 @@ export class Overlay {
 			p.root.style.transform = `translate(${a.x.toFixed(1)}px,${a.y.toFixed(1)}px)`;
 			p.svg.style.transform = `translate(-50%,-50%) rotate(${a.ang.toFixed(3)}rad) scale(${a.pulse.toFixed(3)})`;
 			if (a.placed && p.arrowSize) {
-				const { w, h } = p.arrowSize, at = captionOffset(a.ang, w, h, a.size);
+				const { w, h } = p.arrowSize, at = captionOffset(a.cap ?? a.ang, w, h, a.size);
 				p.label.style.transform = `translate(${(at.x - w / 2).toFixed(1)}px,${(at.y - h / 2).toFixed(1)}px)`;
 				continue;
 			}

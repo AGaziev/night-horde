@@ -18,6 +18,10 @@ export const scenes = {
 	merge: { allies: (t) => [[1100, 0], [1100, 380 + Math.sin(t * 2) * 90], [-1100, 0], [-1100, -380 + Math.sin(t * 3) * 90]] },
 	// The usual minutes of a run: a hand of cards is open, a caravan goes far away, two allies are down below.
 	hand: { hand: 4, at: 212, allies: () => [[-900, 500, 'down'], [200, 800, 'down'], [900, 500], [-1000, -200]] },
+	// Two allies fell side by side behind the hand of cards, and the chat is open over a fallen one.
+	pairBelow: { hand: 4, at: 212, allies: () => [[60, 800, 'down'], [120, 700, 'down'], [-1100, 60], [-1100, -200]] },
+	pairSide: { hand: 4, at: 212, allies: () => [[500, 600, 'down'], [600, 650, 'down'], [-1100, 60], [-1100, -200]] },
+	chatOpen: { chat: true, at: 212, allies: () => [[-460, 240, 'down'], [-1100, 500, 'down'], [1100, 60], [1100, -200]] },
 	handUp: { hand: 4, at: 212, allies: () => [[-300, -700, 'down'], [500, -800], [1000, 350, 'down'], [1100, 200]] },
 	// The whole squad fights a natural wave of the late run, every hero with one evolution; two allies fall next to the own
 	// hero. Bots move everybody: pm/team-view-record.mjs records this fight once, pm/team-view-replay.mjs plays the same

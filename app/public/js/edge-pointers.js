@@ -62,6 +62,19 @@ export function placePointer({ w, h, target, caption, size, hard, soft = [], tak
 	return null;
 }
 
+// No room on the line itself (an open hand of cards below, another fallen friend in the same direction): the nearest
+// free line beside it. The arrow still turns to the target, `cap` is the line its caption lies on.
+const TURNS = [0, .12, -.12, .24, -.24, .36, -.36, .5, -.5, .65, -.65, .8, -.8];
+export function turnedPointer(opts) {
+	const cx = opts.w / 2, cy = opts.h / 2, dx = opts.target.x - cx, dy = opts.target.y - cy, ang = Math.atan2(dy, dx);
+	for (const turn of TURNS) {
+		const c = Math.cos(turn), s = Math.sin(turn);
+		const spot = placePointer({ ...opts, target: turn ? { x: cx + dx * c - dy * s, y: cy + dx * s + dy * c } : opts.target });
+		if (spot) return { ...spot, ang, cap: spot.ang };
+	}
+	return null;
+}
+
 const RATE = 14; // 1/s: how fast a pointer closes the way to its new place
 const FASTEST = 1300; // px/s
 const FORGET = 0.3; // s out of sight: the next time it appears at once
