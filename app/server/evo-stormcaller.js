@@ -1,9 +1,9 @@
-// #687. The storm caller: a live rope, a cloud on a leash and a gate with three horses.
+// #687. The storm caller: a bolt that plays leapfrog, a cloud on a leash and a gate with three horses.
 // Her own lightning stays as it was, it only prefers those who are still on their feet.
 import { distance } from './smithy-native.js';
 import { usable } from './arsenal-effects.js';
 import { bodies } from './evo-stormcaller-kit.js';
-import * as rope from './evo-stormcaller-rope.js';
+import * as leap from './evo-stormcaller-leap.js';
 import * as cloud from './evo-stormcaller-cloud.js';
 import * as troika from './evo-stormcaller-troika.js';
 
@@ -23,11 +23,14 @@ export function aim(c, p, kind, range) {
 	return best ?? undefined;
 }
 
-export function fire(c) {
+export function fire(c, src) {
 	if (c.kind !== 'main' || !live(c.room, c.h)) return;
-	rope.plant(c);
 	cloud.hang(c);
 	troika.wake(c);
+	// The bolt is out skipping over the heads, this is the very same one.
+	if (!leap.busy(c.s)) return;
+	leap.load(c, src);
+	return true;
 }
 
 export function step(c, dt, old, api) {
@@ -36,10 +39,10 @@ export function step(c, dt, old, api) {
 	const fin = !!room.fin;
 	if (distance(h, old) > 120 || (s.stormFin ?? fin) !== fin) {
 		if (s.stormcallerCloud) cloud.spill(c, s.stormcallerCloud);
-		s.stormcallerBow = s.stormcallerCloud = s.stormcallerTroika = null;
+		leap.drop(c);
+		s.stormcallerCloud = s.stormcallerTroika = null;
 	}
 	s.stormFin = fin;
-	if (!b.stormcallerBow) s.stormcallerBow = null;
 	if (!b.stormcallerCloud) s.stormcallerCloud = null;
 	if (!b.stormcallerTroika) s.stormcallerTroika = null;
 	// The run without the jitter of single packets.
@@ -51,8 +54,8 @@ export function step(c, dt, old, api) {
 		run.x /= l;
 		run.y /= l;
 	}
-	c.edge = api.edge;
-	rope.step(c, dt, api);
+	if (b.stormcallerLeap) leap.step(c, distance(h, old), api);
+	else if (s.stormcallerLeap || s.stormRelay || s.stormWound) leap.drop(c);
 	cloud.step(c, dt, run);
 	troika.step(c, dt, run);
 }
@@ -60,11 +63,7 @@ export function step(c, dt, old, api) {
 export function extraRow(h, room) {
 	const s = h.arsenalState;
 	if (!s || !live(room, h)) return null;
-	const { stormcallerBow: q, stormcallerCloud: k, stormcallerTroika: g } = s, led = bodies(h);
+	const { stormcallerCloud: k, stormcallerTroika: g } = s, q = leap.row(s), led = bodies(h);
 	if (!(q || k || g || led)) return null;
-	return [q ? rope.row(q, room.time) : 0, k ? cloud.row(k, room.time) : 0, g ? troika.row(g) : 0, led];
-}
-
-export function shot(room, h, ...rest) {
-	return live(room, h) ? rope.shot(room, h, ...rest) : null;
+	return [q, k ? cloud.row(k, room.time) : 0, g ? troika.row(g) : 0, led];
 }

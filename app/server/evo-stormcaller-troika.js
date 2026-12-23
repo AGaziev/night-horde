@@ -178,7 +178,7 @@ function drive(c, g, dt) {
 			tell(c, 34, e.x, e.y, e.id);
 			continue;
 		}
-		if (!free(e) && (!mine(e, h) || [POSE.seat, POSE.belly, POSE.gulp, POSE.fall, POSE.bird].includes(pose(e, h)))) continue;
+		if (!free(e) && (!mine(e, h) || [POSE.seat, POSE.belly, POSE.gulp, POSE.fall, POSE.run].includes(pose(e, h)))) continue;
 		if (r.seats.length < r.cap && board(c, r, e)) continue;
 		r.hit.add(e.id);
 		if (pose(e, h) === POSE.toss) continue;

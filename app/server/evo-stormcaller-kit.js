@@ -6,7 +6,7 @@ import { clearOfHeroes, heldBy, hold, pass } from './evo-puppet.js';
 
 export const KEY = 'storm';
 // Poses in the row of led bodies, public/js/evo-stormcaller.js draws them.
-export const POSE = { hop: 1, bird: 2, soot: 3, gulp: 4, belly: 5, fall: 6, seat: 7, toss: 8, queue: 9 };
+export const POSE = { hop: 1, step: 2, soot: 3, gulp: 4, belly: 5, fall: 6, seat: 7, toss: 8, queue: 9, run: 10, flat: 11 };
 export const HOP = .42;
 
 export const free = e => !e.dead && !e.hold;

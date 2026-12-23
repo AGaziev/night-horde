@@ -298,3 +298,37 @@ test('real WS and SSE reject mismatched Horde reconnect without resync, replacin
 	assert.equal((await (await fetch(origin + '/api/busy')).json()).playing, 1);
 	assert.doesNotMatch(output(), /handle error|TypeError|ReferenceError/);
 });
+
+// #694: the row of the storm caller changed its meaning, so no page of another version may see a run with it.
+test('real WS and SSE never send a forge run to a page of another version', { timeout: 20_000 }, async (t) => {
+	const { connect, action, origin, output } = await transportServer(t);
+	const battle = (m) => ['start', 'smithy', 's'].includes(m.t), others = [53, 54, 56, PROTO + 1];
+	const page = await connect();
+	await action(page, { t: 'create', hero: 'stormcaller' });
+	const start = await action(page, { t: 'start' });
+	assert.equal(start.t, 'start');
+	await page.wait((m) => m.t === 'smithy');
+	await page.wait((m) => m.t === 's' && m.K === 1);
+	await page.wait((m) => m.t === 's' && m.K !== 1);
+	for (const version of others) {
+		const ws = await connect(page.sid, version);
+		await ws.wait((m) => m.t === 'err' && /обновите/.test(m.msg));
+		for (let i = 0; i < 100 && ws.socket.readyState !== WebSocket.CLOSED; i++) await setTimeout(10);
+		assert.equal(ws.socket.readyState, WebSocket.CLOSED, `WS ${version} is closed`);
+		assert.equal(ws.frames[0].t, 'welcome');
+		assert.equal(ws.frames[0].v, PROTO, 'the page learns the version first and reloads');
+		assert.equal(ws.frames.some(battle), false, `WS ${version} got no battle state`);
+		const sse = await fetch(`${origin}/api/events?sid=${page.sid}&v=${version}`, { signal: AbortSignal.timeout(3000) }).then((res) => res.text());
+		assert.match(sse, new RegExp(`"t":"welcome","v":${PROTO}`));
+		assert.doesNotMatch(sse, /"t":"(?:start|smithy|s)"/, `SSE ${version} got no battle state`);
+		assert.equal(page.socket.readyState, WebSocket.OPEN, 'the current page goes on');
+	}
+	// A tab whose reload failed can still play alone from the lobby, but without the forge and its rows.
+	const old = await connect(null, 53);
+	await action(old, { t: 'create', hero: 'stormcaller' });
+	const plain = await action(old, { t: 'start' });
+	assert.equal(plain.t, 'start');
+	await old.wait((m) => m.t === 's');
+	assert.equal(old.frames.some((m) => m.t === 'smithy'), false);
+	assert.doesNotMatch(output(), /handle error|TypeError|ReferenceError/);
+});

@@ -1,9 +1,9 @@
-// #687. The rope with its hopping post, the cloud and the troika of the storm caller.
+// #687. The bolt that plays leapfrog, the cloud and the troika of the storm caller.
 // Everything lasting is read from the row, events only add dust and sparks.
 import { ENEMY_TYPES } from '/shared/content.js';
 
-const POSE = { hop: 1, bird: 2, soot: 3, gulp: 4, belly: 5, fall: 6, seat: 7, toss: 8, queue: 9 };
-const HOP = .42, XRAY = .55, LASH = .25, BACK = .2, SHADE = 125, CLOUD = 108;
+const POSE = { hop: 1, step: 2, soot: 3, gulp: 4, belly: 5, fall: 6, seat: 7, toss: 8, queue: 9, run: 10, flat: 11 };
+const HOP = .42, STEP = .4, PRESS = .13, XRAY = .55, SHADE = 125, CLOUD = 108;
 const clamp = v => Math.min(1, Math.max(0, v));
 const mix = (a, b, t) => a + (b - a) * t;
 const wave = (t, hz, seed = 0) => Math.sin((t * hz + seed) * Math.PI * 2);
@@ -32,94 +32,81 @@ function moving(now, before, t, far = 160) {
 
 export function draw(view) {
 	const { extra, prevExtra, t, layer } = view;
-	const [rope, cloud, troika, led] = extra || [];
+	const [leap, cloud, troika, led] = extra || [];
 	if (cloud) weather(view, cloud, moving(cloud, prevExtra?.[1], t), led || []);
 	if (troika) sledge(view, troika, prevExtra?.[2]);
-	if (rope) tether(view, rope, moving(rope, prevExtra?.[0], t));
+	if (leap) leapfrog(view, leap);
 	for (const fx of view.events) if (fx.data[0] >= 10) spark(view, fx.data, fx.age, layer);
 }
 
-// ---- the rope
+// ---- leapfrog
 
-// Where the hero was during the last quarter of a second: the rope leaves its own afterimages.
-const trails = new WeakMap();
-function trail({ game, row, tm, x, y }, p) {
-	if (!trails.has(game)) trails.set(game, new Map());
-	const all = trails.get(game), list = all.get(row[0]) ?? [];
-	if (list.at(-1)?.tm !== tm) list.push({ tm, x, y, px: p.x, py: p.y });
-	while (list.length && (list[0].tm < tm - .26 || list[0].tm > tm)) list.shift();
-	all.set(row[0], list);
-	return list;
-}
-
-// How far the belly of the whip is thrown out. The same bow as in server/evo-stormcaller-rope.js on the way there,
-// then it recoils to the other side and settles.
-function whip(tm, from, belly) {
-	const age = tm - from / 100;
-	if (!from || age < 0 || age > LASH + BACK + .15) return 0;
-	if (age < LASH) return belly * age / LASH;
-	return belly * (age < LASH + BACK ? 1 - 1.8 * (age - LASH) / BACK : -.8 * (1 - (age - LASH - BACK) / .15));
-}
-
-function strand(view, a, b, hot, alpha, swing = 0, lash = 0) {
-	const x1 = a.x, y1 = a.y - 30, x2 = b.x, y2 = b.y - 12;
-	const len = Math.hypot(x2 - x1, y2 - y1);
-	if (len < 14) return;
-	const n = Math.max(3, Math.round(len / (lash ? 22 : 34))), nx = -(y2 - y1) / len, ny = (x2 - x1) / len;
-	const drop = 20 * (1 - Math.min(1, Math.abs(lash) / 40));
-	const at = u => {
-		const sag = 4 * u * (1 - u), shake = hot ? wave(view.tm, 9, u * 2.3) * 3 * sag : 0;
-		const out = swing * sag + shake + lash * Math.sin(Math.PI * clamp(u)) ** .6;
-		// The hand and the top of the post are above the ground, the thrown belly lies on it.
-		return [mix(x1, x2, u) + nx * out, mix(y1, y2, u) + sag * drop + ny * out + Math.min(1, Math.abs(lash) / 40) * sag * 20];
-	};
+const HEAD = 22, FADE = .28;
+// One hop of the bolt: an arc from head to head, drawn as far as it has got.
+function arc(view, a, b, seg) {
+	const { tm } = view, u = clamp((tm - a.t) / Math.max(.03, b.t - a.t)), left = 1 - Math.max(0, tm - b.t) / FADE;
+	if (tm < a.t || left <= 0) return null;
+	const x1 = a.x, y1 = a.y - HEAD, x2 = b.x, y2 = b.y - (b.kind ? 0 : HEAD), len = Math.hypot(x2 - x1, y2 - y1);
+	const high = b.kind ? 96 : a.hero ? 16 : a.id && a.id === b.id ? 74 : Math.min(58, 24 + len * .3), n = Math.max(4, Math.round((len + high) / 20));
+	const at = k => [mix(x1, x2, k) + wave(tm, 7, k * 3 + seg) * 3 * Math.sin(k * Math.PI), mix(y1, y2, k) - Math.sin(k * Math.PI) * high];
 	let p = at(0);
-	for (let i = 1; i <= n; i++) {
-		const q = at(i / n), l = Math.hypot(q[0] - p[0], q[1] - p[1]);
-		const frame = hot ? 1 + (i + Math.floor(view.tm * 16)) % 2 : 0;
-		art(view, 'wire', frame, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2, .5,
-			{ mid: true, alpha, rot: Math.atan2(q[1] - p[1], q[0] - p[0]), sx: l * 1.12 / 32, sy: hot ? (lash ? 2.9 : 2.3) : 1.5 });
+	for (let i = 1; i <= Math.ceil(n * u); i++) {
+		const q = at(Math.min(u, i / n)), l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+		art(view, 'wire', 1 + (i + Math.floor(tm * 16)) % 2, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2, .5,
+			{ mid: true, alpha: Math.min(1, left * 1.4), rot: Math.atan2(q[1] - p[1], q[0] - p[0]), sx: Math.max(6, l * 1.15) / 32, sy: 1 + 1.7 * left });
 		p = q;
 	}
-	return at;
+	const ahead = at(Math.min(1, u + .06)), behind = at(Math.max(0, u - .06));
+	return u < 1 ? [...p, Math.atan2(ahead[1] - behind[1], ahead[0] - behind[0])] : null;
 }
 
-function tether(view, q, p) {
-	const { layer, tm, x, y } = view, [, , struck, hop, birds, from, belly, turn] = q;
-	const list = trail(view, p), hopping = hop && tm < hop / 100 + .27;
-	const u = hopping ? clamp((tm - hop / 100) / .26) : 0;
-	const base = { x: p.x, y: p.y - (hopping ? Math.sin(u * Math.PI) * 46 : 0) };
-	const old = list.length > 2 ? list[Math.max(0, list.length - 6)] : null;
-	const lash = whip(tm, from, belly), flying = from && tm >= from / 100 && tm < from / 100 + LASH + BACK;
-	// White means that somebody is hit. A rope that is only dragged along stays blue.
-	const hot = struck || flying ? 1 : 0;
-	let swing = 0;
-	if (old && !lash) {
-		const dx = x - p.x, dy = y - p.y, l = Math.hypot(dx, dy) || 1;
-		swing = -Math.max(-22, Math.min(22, ((x - old.x) * -dy + (y - old.y) * dx) / l * .55));
-	}
-	if (layer === 'ground') {
-		if (flying) for (let i = 1; i < 5; i++) {
-			const was = whip(tm - i * .035, from, belly);
-			if (was) strand(view, base, { x, y }, 1, .42 - i * .08, 0, was);
-		} else if (hot) for (let i = 0; i < list.length - 1; i += Math.max(1, Math.floor(list.length / 5))) {
-			const o = list[i];
-			strand(view, { x: o.px, y: o.py }, o, 1, .34 * clamp(1 - (tm - o.tm) / .26) + .05, swing);
+function leapfrog(view, q) {
+	const { layer, tm, x, y } = view, path = [];
+	if (layer !== 'front') return;
+	for (let i = 4; i < q.length; i += 5) path.push({ id: q[i], x: q[i + 1], y: q[i + 2], t: q[i + 3] / 100, kind: q[i + 4], hero: i === 4 && !q[i] });
+	if (path[0]?.hero) Object.assign(path[0], { x, y: y - 8 });
+	// As she turns the bolt runs round her feet the same way; when it has closed the ring, it leaps.
+	const shut = path[0]?.hero ? clamp((path[0].t + .3 - tm) / .3) : 0;
+	if (shut || Math.abs(q[2]) >= 3) {
+		const w = shut ? 1 : Math.abs(q[2]) / 9, side = Math.sign(q[2]) || 1, n = Math.ceil(16 * w), at = i => {
+			const a = Math.PI / 2 + side * Math.min(w, i / 16) * Math.PI * 2;
+			return [x + Math.cos(a) * 58, y + 6 + Math.sin(a) * 30, a];
+		};
+		for (let i = 1; i <= n; i++) {
+			const a = at(i - 1), b = at(i), l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+			art(view, 'wire', 1 + (i + Math.floor(tm * 16)) % 2, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, .5, { mid: true, alpha: shut || .55 + .45 * i / n, rot: Math.atan2(b[1] - a[1], b[0] - a[0]), sx: Math.max(6, l * 1.15) / 32, sy: 1.4 + 1.4 * w + shut * 1.6 });
 		}
-		return;
+		const tip = at(n);
+		if (!shut) art(view, 'spark', Math.floor(tm * 16) % 2, tip[0], tip[1], .8 + .5 * w, { mid: true, rot: tip[2] + side * Math.PI / 2 });
 	}
-	const at = strand(view, base, { x, y }, hot, hot ? 1 : .72, swing, lash);
-	const land = clamp(1 - (tm - hop / 100 - .27) / .16), sitting = !hopping && hop && land > 0 && tm > hop / 100 + .27;
-	const frame = hopping ? (u < .14 ? 1 : 2) : sitting ? 3 : 0;
-	const lean = lash ? clamp(Math.abs(lash) / 60) * .45 * Math.sign(lash * (y - p.y) || 1) * -1 : wave(tm, .7) * .05;
-	art(view, 'post', frame, base.x, base.y + 7, .62, { flip: x < p.x, rot: hopping ? wave(tm, 3) * .12 : lean });
-	if (!at) return;
-	for (let i = 0; i < birds; i++) {
-		// Nobody to catch after a turn: they flutter up and sit down again.
-		const [bx, by] = at((i + 1) / (birds + 1.4) + .05), stir = tm - turn / 100, up = stir > 0 && stir < .4 ? Math.sin(stir / .4 * Math.PI) * 14 : 0;
-		const flap = hopping || hot || up, look = Math.floor(tm * 1.3 + i * .7) % 3 === 0;
-		art(view, 'bird', flap ? 2 + Math.floor(tm * 12 + i) % 2 : look ? 1 : 0, bx, by + 3 - (flap ? 8 : 0) - up, .58, { flip: i % 2 ? look : !look });
+	// Whom the runner brings the bolt to: a thread to him and a star over his head.
+	const from = q[3] ? view.game.enemyPos(q[0], {}) : null, to = from && view.game.enemyPos(q[3], {});
+	if (to) {
+		const x1 = from.x, y1 = from.y - 46, x2 = to.x, y2 = to.y - 40, n = Math.max(2, Math.round(Math.hypot(x2 - x1, y2 - y1) / 24)), at = k => [mix(x1, x2, k), mix(y1, y2, k) - Math.sin(k * Math.PI) * 22];
+		for (let i = 1; i <= n; i++) {
+			const a = at((i - 1) / n), b = at(i / n), lit = (i / n - tm * 2) % 1 + 1;
+			art(view, 'wire', 1 + i % 2, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, .5, { mid: true, alpha: .35 + .5 * (lit % 1), rot: Math.atan2(b[1] - a[1], b[0] - a[0]), sx: Math.hypot(b[0] - a[0], b[1] - a[1]) / 32, sy: 1.1 });
+		}
+		art(view, 'star', 0, x2, y2 - 6, .55 + wave(tm, 3) * .15, { mid: true, alpha: .9, rot: tm * 5 });
 	}
+	// A boss does not run with the bolt, it crackles over his head.
+	const boss = q[1] ? view.game.enemyPos(q[0], {}) : null;
+	if (boss) for (const k of [0, .5]) art(view, 'spark', Math.floor(tm * 14) % 2, boss.x + Math.cos((tm + k) * 7) * 34, boss.y - 62 + Math.sin((tm + k) * 7) * 12, 1.1, { mid: true, rot: tm * 5 + k * 6 });
+	let tip = null;
+	for (let i = 1; i < path.length; i++) tip = arc(view, path[i - 1], path[i], i) ?? tip;
+	for (const p of path) if (!p.hero && !p.kind && tm >= p.t && tm < p.t + .16) art(view, 'star', 0, p.x, p.y - HEAD, .5 + (tm - p.t) * 3, { mid: true, alpha: clamp((.16 - tm + p.t) * 9), rot: p.x });
+	// While she turns she holds the bolt on a live thread; the thread is gone the moment it slams.
+	const last = path.at(-1);
+	if (last && !last.kind && tm < last.t + .2) {
+		const from = [x, y - 30], to = tip ?? [last.x, last.y - HEAD], len = Math.hypot(to[0] - from[0], to[1] - from[1]), n = Math.max(2, Math.round(len / 26));
+		const at = k => [mix(from[0], to[0], k) + wave(tm, 5, k * 2) * 5 * Math.sin(k * Math.PI), mix(from[1], to[1], k) + wave(tm, 6, k * 3) * 5 * Math.sin(k * Math.PI)];
+		for (let i = 1; i <= n; i++) {
+			const a = at((i - 1) / n), b = at(i / n), l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+			art(view, 'wire', 1 + (i + Math.floor(tm * 20)) % 2, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, .5, { mid: true, alpha: .8, rot: Math.atan2(b[1] - a[1], b[0] - a[0]), sx: Math.max(6, l * 1.1) / 32, sy: 1.1 });
+		}
+		art(view, 'star', 0, from[0], from[1], path[0].hero ? .5 + clamp((path[0].t + .25 - tm) * 4) * .9 : .5, { mid: true, alpha: .9, rot: tm * 6 });
+	}
+	if (tip) art(view, 'spark', Math.floor(tm * 18) % 2, tip[0], tip[1], 1.05, { mid: true, rot: tip[2] });
 }
 
 // ---- the cloud
@@ -230,24 +217,23 @@ function spark(view, d, age, layer) {
 	const puff = (px, py, k, life) => age < life && art(view, 'dust', 0, px, py, k * (.6 + age / life * .7), { mid: true, alpha: clamp((life - age) * 5), rot: px });
 	const star = (px, py, k, life) => age < life && art(view, 'star', 0, px, py, k * (.7 + age / life * .6), { mid: true, alpha: clamp((life - age) * 7), rot: px + age * 3 });
 	if (!front) {
-		if (kind === 11) puff(x, y + 6, .42, .35);
+		if (kind === 11) puff(x, y + 6, 1.1, .45);
 		if (kind === 23 && age < 1) art(view, 'ghoul', 7, x, y + 13, .5, { alpha: clamp((1 - age) * 3) });
 		if (kind === 32 || kind === 33) puff(x, y + 8, 1.25, .5);
 		return;
 	}
-	const e = kind === 10 || kind === 13 || kind === 22 || kind === 34 ? view.game.enemyPos(kind === 34 ? a : a, {}) : null;
-	if (kind === 10 || kind === 13) star(e?.x ?? x, (e?.y ?? y) - 6, .62, .26);
-	else if (kind === 12) {
-		star(x, y - 4, .6, .24);
-		if (age < .4) art(view, 'spray', 0, x, y - 4, .5 + age, { mid: true, alpha: clamp((.4 - age) * 4) });
+	const e = kind === 10 || kind === 12 || kind === 22 || kind === 34 ? view.game.enemyPos(kind === 34 ? a : a, {}) : null;
+	if (kind === 10) star(e?.x ?? x, (e?.y ?? y) - 10, .8, .26);
+	else if (kind === 12) star(e?.x ?? x, (e?.y ?? y) - 50, .5, .16);
+	else if (kind === 11) {
+		if (age < .34) art(view, 'crown', age < .12 ? 0 : 1, x, y + 14, a / 52 * (.8 + age * .8), { mid: true, alpha: clamp((.34 - age) * 6) });
+		if (age < .22) bolt(view, x, y - 230, x, y + 6, age, 1);
+		if (age < .6) art(view, 'stars', Math.floor(age * 10) % 2, x, y - 34 - age * 22, .9, { mid: true, alpha: clamp((.6 - age) * 5) });
 	} else if (kind === 25) {
 		puff(x, y + 6, .8, .4);
 		if (age < .42) art(view, 'bowl', 0, x, y + 8, .45 + age * (a ? 3.1 : 1.6), { mid: true, alpha: clamp((.42 - age) * 6) });
 		star(x, y - 6, a ? 1.05 : .6, .18);
 		if (a && age < .55) art(view, 'stars', Math.floor(age * 10) % 2, x, y - 30 - age * 22, .75, { mid: true, alpha: clamp((.55 - age) * 5) });
-	} else if (kind === 15) {
-		puff(x, y + 6, .7, .42);
-		if (age < .5) art(view, 'stars', Math.floor(age * 10) % 2, x, y - 26 - age * 16, .5, { mid: true, alpha: clamp((.5 - age) * 5) });
 	} else if (kind === 20) star(x, y - CLOUD, .8, .25);
 	else if (kind === 21) {
 		if (a >= 8) star(x, y - 10, 2.6, .24);
@@ -273,13 +259,15 @@ function spark(view, d, age, layer) {
 // ---- the led bodies
 
 const TYPE = Object.fromEntries(ENEMY_TYPES.map((id, i) => [i, id]));
+// Leap strips: 0 trodden on, 1 and 2 run with the bolt overhead, 3 sprawled after handing it over.
+const LEAP = { press: [0], run: [1, 2], flat: [3] };
 // Ghoul strip: 0 knees up, 1 and 2 on the backside, 3 waits in the line, 4 and 5 a skeleton inside, 6 head down, 7 a heap of ash.
 const BODY = { hop: [0], sit: [1, 2], line: [3], bone: [4, 5], fall: [6] };
 const POSES = {
-	ghoul: { ghoul: BODY, soot: { soot: [0, 1] } },
-	skel: { skel: { hop: [0], sit: [1, 2], line: [3] }, ghoul: { bone: [4, 5] }, soot: { soot: [2] } },
-	brute: { brute: { sit: [0], bone: [1], fall: [2] }, sootbig: { soot: [0] } },
-	bat: { bat: { bone: [0] }, soot: { soot: [3] } },
+	ghoul: { ghoul: BODY, soot: { soot: [0, 1] }, leapghoul: LEAP },
+	skel: { skel: { hop: [0], sit: [1, 2], line: [3] }, ghoul: { bone: [4, 5] }, soot: { soot: [2] }, leapskel: LEAP },
+	brute: { brute: { sit: [0], bone: [1], fall: [2] }, sootbig: { soot: [0] }, leapbrute: { press: [0], run: [1] } },
+	bat: { bat: { bone: [0] }, soot: { soot: [3] }, leapbat: { press: [0], run: [1] } },
 	wisp: { bat: { bone: [0] }, soot: { soot: [4] } },
 };
 // Spitters and bloaters keep their own body until the lightning goes through it.
@@ -320,10 +308,25 @@ function look(view, type, m, age, v, id) {
 			const u = clamp(age / HOP), s = drawn(type, 'hop');
 			return { ...s, lift: 70 * Math.sin(u * Math.PI), scale: 1 + .22 * clamp(u * 4), sy: u < .12 ? .7 : 1.12, sx: u < .12 ? 1.25 : .95, rot: wave(u, 1, seed) * .22 };
 		}
-		case POSE.bird: {
-			const u = clamp((age - .1) / .64), up = Math.min(1, u * 6, (1 - u) * 7), hold = clamp(age / .12);
-			return { ...drawn(type, 'hop'), lift: 52 * up, rot: wave(tm, 2.2, seed) * .3, over: (ctx, x, y) =>
-				art({ ...view, ctx }, 'bird', 2 + Math.floor(tm * 13 + v) % 2, x + wave(tm, 2.2, seed) * -5, y - (type === 'wisp' ? 6 : 24) - (1 - hold) * 60, .92, { flip: v % 2 === 1 }) };
+		case POSE.step: {
+			if (age >= STEP) return sit(age - STEP);
+			if (age < PRESS) {
+				const s = drawn(type, 'press');
+				return s.sheet ? { ...s, sx: 1.12, sy: .94 } : { ...s, sx: 1.45, sy: .5 };
+			}
+			const u = clamp((age - PRESS) / (STEP - PRESS));
+			return { ...drawn(type, 'hop'), lift: 46 * Math.sin(u * Math.PI), scale: 1 + .2 * u, rot: wave(u, 1, seed) * .2 };
+		}
+		case POSE.run: {
+			const s = drawn(type, 'run', Math.floor(tm * 9)), step = Math.abs(wave(tm, 4.5, seed));
+			// Those without a picture of their own carry the spark itself.
+			const over = s.sheet ? null : (ctx, x, y) => art({ ...view, ctx }, 'spark', Math.floor(tm * 14) % 2, x, y - 40 - step * 8, .9, { mid: true, rot: tm * 5 });
+			// #701 mutes the harmless ones. This one keeps its colours: the bolt is drawn in its hand and is the thing to watch.
+			return { ...s, gold: true, flip: v === 1, lift: step * 8, rot: wave(tm, 4.5, seed) * .08, scale: 1.45 + .35 * clamp(1 - age / .15), over };
+		}
+		case POSE.flat: {
+			const s = drawn(type, 'flat');
+			return s.sheet ? { ...s, ...dizzy, flip: v === 1, sx: 1 + .25 * clamp(1 - age / .2) } : sit(age);
 		}
 		case POSE.soot: {
 			if (age < 0) return { frame: 0 };
@@ -360,7 +363,7 @@ function look(view, type, m, age, v, id) {
 }
 
 export function status(id, { extra }) {
-	if (id === 'stormcallerSparrows' && extra?.[0]?.[4]) return 'птиц ' + extra[0][4];
+	if (id === 'stormcallerRelay' && extra?.[0]?.[0]) return extra[0][1] ? 'на боссе' : 'бежит';
 	if (id === 'stormcallerCloud' && extra?.[1]?.[2] >= 8) return 'сыта';
 	if (id === 'stormcallerRain' && extra?.[1]?.[3]) return 'улов ' + extra[1][3];
 	if (id === 'stormcallerTroika' && extra?.[2]?.[0]) return 'ворота';

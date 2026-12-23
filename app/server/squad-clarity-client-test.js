@@ -9,6 +9,7 @@ import { gearOf } from '../public/shared/arsenal.js';
 import { Room } from './game.js';
 import { extraRow } from './evo-knight.js';
 import { harmless as safe } from './evo-puppet.js';
+import { POSE } from './evo-stormcaller-kit.js';
 import { requestDash } from './mobility.js';
 
 // Issue #701: who is dangerous, who is out of the fight and whose move this is.
@@ -33,6 +34,7 @@ const { Squad, dress, harmless, toneOf, outline, recolour, ALLY, UNKNOWN, RIM_RA
 const { Renderer } = await import(pathToFileURL(path.join(tmp, 'render.js')));
 const { P } = await import(pathToFileURL(path.join(tmp, 'game.js')));
 const { skins } = await import(pathToFileURL(path.join(tmp, 'evo-knight.js')));
+const { skins: stormSkins } = await import(pathToFileURL(path.join(tmp, 'evo-stormcaller.js')));
 const { drawWeapons } = await import(pathToFileURL(path.join(tmp, 'evo-weapons.js')));
 after(() => {
 	fs.rmSync(tmp, { recursive: true, force: true });
@@ -360,6 +362,23 @@ test('the harmless are painted before the living, each body once, the near livin
 	r.pass = 0; // an elite is drawn alone
 	r.drawEnemySprites(ctx, T, 4, 1);
 	assert.equal(drawn.length, 4);
+});
+
+test('#694 the runner with the bolt keeps its colours among the muted, the bolt is drawn in its hand', () => {
+	for (const type of ['ghoul', 'skel', 'brute', 'bat']) {
+		const looks = new Map(), T = ENEMY_TYPES.indexOf(type), b = { e: [1, T, 2, T], eIdx: new Map([[1, 0], [2, 2]]) };
+		stormSkins({ game: { view: { b } }, tm: 10, extra: [0, 0, 0, [1, POSE.run, 950, 0, 2, POSE.step, 950, 0]] }, (id, skin) => looks.set(id, skin));
+		const art = strip(), r = renderer({ sprites: { ready: true, get: () => art } });
+		const drawn = id => {
+			const c = recorder(), skin = { ...looks.get(id), under: null, over: null };
+			assert.ok(harmless(0, skin), 'nobody led bites');
+			assert.ok(id === 2 || skin.sheet, type + ' has a picture with the bolt');
+			r.drawSkin(c.ctx, dress(art, 'muted'), skin, 0, 0, 0, 1, 0, false);
+			return c.out[0].a[0];
+		};
+		assert.equal(drawn(1), art.img, type);
+		assert.equal(drawn(2), dress(art, 'muted').img, type);
+	}
 });
 
 test('the copies are painted ahead one at a time', () => {

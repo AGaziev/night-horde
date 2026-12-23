@@ -41,34 +41,6 @@
     ],
     "bodyRadius": 0
   },
-  "evo_stormcaller_post": {
-    "file": "evo_stormcaller_post.png",
-    "cell": [
-      64,
-      80
-    ],
-    "frames": 4,
-    "fps": 0,
-    "anchor": [
-      32,
-      77
-    ],
-    "bodyRadius": 0
-  },
-  "evo_stormcaller_bird": {
-    "file": "evo_stormcaller_bird.png",
-    "cell": [
-      48,
-      48
-    ],
-    "frames": 4,
-    "fps": 0,
-    "anchor": [
-      24,
-      24
-    ],
-    "bodyRadius": 0
-  },
   "evo_stormcaller_bolt": {
     "file": "evo_stormcaller_bolt.png",
     "cell": [
@@ -164,20 +136,6 @@
     "anchor": [
       32,
       12
-    ],
-    "bodyRadius": 0
-  },
-  "evo_stormcaller_spray": {
-    "file": "evo_stormcaller_spray.png",
-    "cell": [
-      64,
-      64
-    ],
-    "frames": 1,
-    "fps": 0,
-    "anchor": [
-      32,
-      32
     ],
     "bodyRadius": 0
   },
@@ -402,6 +360,90 @@
     "anchor": [
       128,
       128
+    ],
+    "bodyRadius": 0
+  },
+  "evo_stormcaller_leapghoul": {
+    "file": "evo_stormcaller_leapghoul.png",
+    "cell": [
+      72,
+      80
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      36,
+      77
+    ],
+    "bodyRadius": 0
+  },
+  "evo_stormcaller_leapskel": {
+    "file": "evo_stormcaller_leapskel.png",
+    "cell": [
+      72,
+      80
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      36,
+      77
+    ],
+    "bodyRadius": 0
+  },
+  "evo_stormcaller_leapbrute": {
+    "file": "evo_stormcaller_leapbrute.png",
+    "cell": [
+      96,
+      104
+    ],
+    "frames": 2,
+    "fps": 0,
+    "anchor": [
+      48,
+      101
+    ],
+    "bodyRadius": 0
+  },
+  "evo_stormcaller_leapbat": {
+    "file": "evo_stormcaller_leapbat.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 2,
+    "fps": 0,
+    "anchor": [
+      32,
+      61
+    ],
+    "bodyRadius": 0
+  },
+  "evo_stormcaller_spark": {
+    "file": "evo_stormcaller_spark.png",
+    "cell": [
+      64,
+      48
+    ],
+    "frames": 2,
+    "fps": 0,
+    "anchor": [
+      32,
+      24
+    ],
+    "bodyRadius": 0
+  },
+  "evo_stormcaller_crown": {
+    "file": "evo_stormcaller_crown.png",
+    "cell": [
+      96,
+      64
+    ],
+    "frames": 2,
+    "fps": 0,
+    "anchor": [
+      48,
+      61
     ],
     "bodyRadius": 0
   }
