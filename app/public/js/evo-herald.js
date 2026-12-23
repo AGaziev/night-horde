@@ -122,14 +122,14 @@ function hat({ ctx, renderer, prevExtra, t, tm, now, layer, own, x }, q) {
 	else stamp(ctx, sprites.get('evo_herald_bell'), 0, 0, 84, 84, alpha);
 }
 
-function brood({ ctx, renderer, prevExtra, t, now, layer, own }, list) {
+function brood({ ctx, renderer, prevExtra, t, tm, now, layer, own, game }, list) {
 	if (layer !== 'front') return;
 	const old = new Map(), sheet = renderer.sprites.get('evo_herald_chick');
 	for (let i = 0; i < (prevExtra?.[1]?.length ?? 0); i += 5) old.set(prevExtra[1][i], i);
 	for (let i = 0; i < list.length; i += 5) {
 		const [id, X, Y, mode, dir] = list.slice(i, i + 5), j = old.get(id);
-		if (j == null) continue; // not before the bell they follow
-		const x0 = prevExtra[1][j + 1], y0 = prevExtra[1][j + 2];
+		if (j == null && !(tm >= game.view.b.tm)) continue; // not before the bell they follow
+		const x0 = j == null ? X : prevExtra[1][j + 1], y0 = j == null ? Y : prevExtra[1][j + 2];
 		ctx.save();
 		ctx.translate(mix(x0, X, t), mix(y0, Y, t) + 8);
 		if (mode === ROLL) {
