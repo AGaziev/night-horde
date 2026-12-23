@@ -363,7 +363,8 @@ function body(view, id, kind, at, a, b) {
 		return { sheet: 'evo_knight_hare', frame: air ? 1 + Math.floor(u / .75 * 2) : u < .88 ? 3 : 0, lift: air ? 17 * Math.sin(Math.PI * u / .75) : 0, calm: true, alpha, scale: 1.15,
 			under(ctx, x, y, i) { if (air) shade(ctx, x, y + 17 * Math.sin(Math.PI * u / .75) + i.foot, 10, .25 * alpha); } };
 	}
-	if (kind === 9) return { rot: 0, lift: Math.abs(Math.sin(tm * 17 + id)) * 6, sx: 1.06, alpha };
+	// Hurries to the springboard (a = 1, #705) out of the fight or to the gate and still bites: that one keeps its colours.
+	if (kind === 9) return { rot: 0, lift: Math.abs(Math.sin(tm * 17 + id)) * 6, sx: 1.06, alpha: a ? alpha : 1, calm: !!a };
 	return null;
 }
 
