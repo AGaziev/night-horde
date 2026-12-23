@@ -37,11 +37,11 @@ function bent(v, since, least) {
 	for (let i = v.turns.length - 1; i >= 0 && v.turns[i].t >= since; i--) if (Math.abs(sum += v.turns[i].d) >= least) return Math.sign(sum);
 	return 0;
 }
-// How much of the loop is done, 0-1. It goes on winding only while she keeps turning.
+// How much of the loop is done and which way, -1 to 1. It goes on winding only while she keeps turning.
 function wound(v, now) {
 	let sum = 0, most = 0;
-	for (let i = v.turns.length - 1; i >= 0; i--) most = Math.max(most, Math.abs(sum += v.turns[i].d));
-	return now - lastTurn(v) > .5 ? 0 : Math.min(1, most / START);
+	for (let i = v.turns.length - 1; i >= 0; i--) if (Math.abs(sum += v.turns[i].d) > Math.abs(most)) most = sum;
+	return now - lastTurn(v) > .5 ? 0 : Math.max(-1, Math.min(1, most / START));
 }
 // The moment of the last real change of course: the slam is counted from it, so it comes right after she straightens up.
 const lastTurn = v => v.turns.findLast(o => Math.abs(o.d) > .05)?.t ?? 0;
@@ -373,9 +373,9 @@ export function drop(c) {
 	s.stormWound = 0;
 }
 
-// [the one with the baton, is it a boss, how far the loop is wound (0-9), who gets the baton next, then id, x, y, landing time, kind for every head of the leap]. The last landing is still to come.
+// [the one with the baton, is it a boss, how far the loop is wound and which way (-9 to 9), who gets the baton next, then id, x, y, landing time, kind for every head of the leap]. The last landing is still to come.
 export function row(s) {
-	const q = s.stormcallerLeap, r = s.stormRelay, w = Math.floor((s.stormWound ?? 0) * 9);
-	if (!q && !r && w < 3) return 0;
+	const q = s.stormcallerLeap, r = s.stormRelay, w = Math.trunc((s.stormWound ?? 0) * 9);
+	if (!q && !r && Math.abs(w) < 3) return 0;
 	return [r ? (r.boss ?? r.e)?.id ?? 0 : 0, r?.boss ? 1 : 0, w, r?.to && !r.to.dead ? r.to.id : 0, ...(q?.path ?? []).flatMap(p => [p.id, round(p.x), round(p.y), round(p.t * 100), p.kind])];
 }

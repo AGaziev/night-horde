@@ -125,7 +125,7 @@ test('#694 Чехарда: a turn sends the bolt over the heads at once, for as 
 	a.h.weapons.get('lightning').t = 1e9;
 	a.go(.5, circle, keep);
 	assert.equal(a.stat('stormcallerLeap'), 0);
-	assert(a.extra()?.[0]?.[2] >= 4, 'half a loop is seen winding up');
+	assert(Math.abs(a.extra()?.[0]?.[2]) >= 4, 'half a loop is seen winding up');
 	a.go(.6, t => circle(t + .5), keep);
 	assert(a.stat('stormcallerLeap') >= 1, 'a loop lets it go');
 	assert(a.poses().includes(POSE.step));
@@ -135,6 +135,16 @@ test('#694 Чехарда: a turn sends the bolt over the heads at once, for as 
 	assert.equal(a.stat('stormcallerSlam'), 0, 'no slam while she turns');
 	assert(foes.filter(e => e.hold).length >= 5, 'the pursuit sits');
 	assert.equal(a.h.hp, hp);
+});
+
+test('#694 Чехарда: the ring at her feet closes the way she turns', () => {
+	for (const side of [1, -1]) {
+		const a = arena(['stormcallerLeap']);
+		const { keep } = chase(a);
+		a.go(1, [1, 0], keep);
+		a.go(.5, t => [Math.cos(t * 2.2), side * Math.sin(t * 2.2)], keep);
+		assert.equal(Math.sign(a.extra()?.[0]?.[2] ?? 0), side);
+	}
 });
 
 test('#694 Чехарда: straightening up makes it slam into the thickest heap, everyone is free soon after', () => {

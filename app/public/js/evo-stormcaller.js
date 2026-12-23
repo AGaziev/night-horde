@@ -65,14 +65,18 @@ function leapfrog(view, q) {
 	if (layer !== 'front') return;
 	for (let i = 4; i < q.length; i += 5) path.push({ id: q[i], x: q[i + 1], y: q[i + 2], t: q[i + 3] / 100, kind: q[i + 4], hero: i === 4 && !q[i] });
 	if (path[0]?.hero) Object.assign(path[0], { x, y: y - 8 });
-	// The loop winds the bolt up round her staff: the further round, the bigger and the faster.
-	if (q[2] >= 3) {
-		const w = q[2] / 9, sx = x, sy = y - 34;
-		for (const k of [0, 1 / 3, 2 / 3]) {
-			const a = (tm * (1 + w * 1.6) + k) * Math.PI * 2, r = 14 + 22 * w;
-			art(view, 'spark', Math.floor(tm * 16) % 2, sx + Math.cos(a) * r, sy + Math.sin(a) * r * .5, .3 + .65 * w, { mid: true, alpha: .35 + .65 * w, rot: a + Math.PI / 2 });
+	// As she turns the bolt runs round her feet the same way; when it has closed the ring, it leaps.
+	if (Math.abs(q[2]) >= 3) {
+		const w = Math.abs(q[2]) / 9, side = Math.sign(q[2]), n = Math.ceil(16 * w), at = i => {
+			const a = Math.PI / 2 + side * Math.min(w, i / 16) * Math.PI * 2;
+			return [x + Math.cos(a) * 58, y + 6 + Math.sin(a) * 30, a];
+		};
+		for (let i = 1; i <= n; i++) {
+			const a = at(i - 1), b = at(i), l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+			art(view, 'wire', 1 + (i + Math.floor(tm * 16)) % 2, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, .5, { mid: true, alpha: .55 + .45 * i / n, rot: Math.atan2(b[1] - a[1], b[0] - a[0]), sx: Math.max(6, l * 1.15) / 32, sy: 1.4 + 1.4 * w });
 		}
-		art(view, 'star', 0, sx, sy, .25 + .75 * w, { mid: true, alpha: .3 + .6 * w, rot: tm * 4 });
+		const tip = at(n);
+		art(view, 'spark', Math.floor(tm * 16) % 2, tip[0], tip[1], .8 + .5 * w, { mid: true, rot: tip[2] + side * Math.PI / 2 });
 	}
 	// Whom the runner brings the bolt to: a thread to him and a star over his head.
 	const from = q[3] ? view.game.enemyPos(q[0], {}) : null, to = from && view.game.enemyPos(q[3], {});

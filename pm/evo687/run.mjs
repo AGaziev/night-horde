@@ -127,7 +127,7 @@ try {
 			for (const e of errors.slice(0, 3)) console.log(e);
 			failed += !!errors.length;
 		} finally {
-			child.kill('SIGTERM');
+			child.kill('SIGKILL');
 			await ctx?.close();
 		}
 	}
