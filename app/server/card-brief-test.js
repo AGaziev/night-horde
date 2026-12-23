@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { HEROES } from '../public/shared/content.js';
+import { evolutionCards } from '../public/shared/evolutions.js';
+import { allowed, cardInfo, common } from '../public/shared/arsenal.js';
+import { BRIEF_LENGTH, MOVES, cardBrief, evolutionBriefs } from '../public/shared/card-brief.js';
+
+test('#692: every evolution and development has a movement and a line that fits the card', () => {
+	assert.deepEqual(Object.keys(evolutionBriefs).sort(), Object.keys(evolutionCards).sort());
+	for (const [id, [move, line]] of Object.entries(evolutionBriefs)) {
+		assert.ok(MOVES[move], id);
+		assert.ok(line.length <= BRIEF_LENGTH, id + ': ' + line);
+		assert.equal(cardBrief(evolutionCards[id][7], {}, id).line, line);
+	}
+	assert.equal(new Set(Object.values(evolutionBriefs).map(b => b[1])).size, Object.keys(evolutionBriefs).length);
+});
+
+test('#692: every ordinary card of every hero has a short line at every rank', () => {
+	for (const hero of Object.keys(HEROES)) {
+		for (const [id, def] of Object.entries(common)) {
+			if (def[1] >= 6) continue;
+			const b = Object.fromEntries((def[6] ?? []).map(k => [k, 1]));
+			for (let rank = 0; rank < Math.min(def[0], 9) && allowed(b, id, hero); rank++) {
+				const { line, title } = cardBrief(hero, b, id, { party: true, hp: 60, maxHp: 100 });
+				assert.ok(line && line.length <= 50 && !/undefined|NaN|function/.test(line), hero + ' ' + title + ': ' + line);
+				b[id] = rank + 1;
+			}
+		}
+	}
+});
+
+// The line repeats numbers of the full text, so a tuning change must reach both.
+test('#692: the numbers in a short line come from the full text of the same rank', () => {
+	const numbers = s => s.replaceAll(',', '.').match(/\d+(\.\d+)?/g) ?? [];
+	for (const [id, ranks] of Object.entries({ blast: 4, ice: 3, pin: 3, ash: 3, spur: 3, hammer: 2, fly: 2, rime: 2, cordWeight: 5, pawl: 4, silk: 4, stake: 4, sink: 4, burr: 4, flag: 3, edge: 3, reach: 5, dash: 5, width: 8 })) {
+		const def = common[id], b = Object.fromEntries((def[6] ?? []).map(k => [k, 1]));
+		for (let n = 1; n <= ranks; n++) {
+			const { line } = cardBrief('ranger', b, id), { body, note } = cardInfo('ranger', b, id);
+			const last = numbers(line).at(-1);
+			if (!(id === 'blast' && n === 1)) assert.ok(numbers(body + ' ' + note).includes(last), id + ' ' + n + ': ' + line + ' / ' + body + ' ' + note);
+			b[id] = n;
+		}
+	}
+});
+
+test('#692: the line names what a card closes and what happens to a fallen hero', () => {
+	assert.equal(cardBrief('witch', {}, 'fly').closes, 'Литая рукоять');
+	assert.equal(cardBrief('witch', { cord: 1 }, 'spring').closes, 'Знамя');
+	assert.equal(cardBrief('witch', { fly: 1 }, 'fly').closes, '');
+	assert.equal(cardBrief('witch', { heart: 1 }, 'mail', { party: false }).closes, 'остальные линии');
+	assert.match(cardBrief('witch', {}, 'bandage', { party: true, hp: 10, maxHp: 100 }).line, /^\+\d+ здоровья сейчас$/);
+	assert.match(cardBrief('witch', {}, 'bandage', { party: true, hp: 0, maxHp: 100, down: true }).line, /^В запас/);
+	assert.match(cardBrief('witch', {}, 'cup', { party: false }).line, /Союзников сейчас нет/);
+});
+
+test('#692: the strip of movements holds one 32 px frame per movement', () => {
+	const png = readFileSync(new URL('../public/sprites/evo_moves.png', import.meta.url));
+	assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [32 * Object.keys(MOVES).length, 32]);
+});
+
+test('#692: only the cards of the hero own weapon carry its mark', () => {
+	const marked = Object.keys(common).filter(id => common[id][1] < 6 && cardBrief('witch', {}, id).own);
+	assert.deepEqual(marked.sort(), ['edge', 'fly', 'grip', 'hammer', 'hold', 'ratchet', 'scythe', 'special', 'teeth', 'width']);
+});
+
+test('#692: «Иней» does not promise bosses more than the server allows', () => {
+	for (const n of [1, 2]) assert.match(cardBrief('witch', { ice: n }, 'ice').line, /боссы до 40%/);
+});

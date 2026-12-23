@@ -1665,6 +1665,12 @@ export class UI {
 
 	// Game over
 
+	// #691: the host changed on the open results; a redraw when the sprites arrive must know it too.
+	setOverHost(isHost) {
+		if (this.lastOver) this.lastOver[2] = isHost;
+		$('over-again').hidden = !isHost;
+	}
+
 	renderOver(msg, me, isHost) {
 		this.lastOver = [msg, me, isHost];
 		const title = $('over-title');
@@ -2480,14 +2486,16 @@ export class UI {
 		this.downed = !!down;
 		if (!this.levelup) return;
 		const levels = this.smithy?.game?.smithy;
-		const queued = levels?.levels && levels.choice;
-		const defer = this.downed && (Boolean(queued) || !this.levelup.hidden || this.forgeBusy());
-		if (queued) pending = levels.pending - 1;
+		// #692: a forge hand stays open and takes the same keys while the hero is down.
+		const open = this.downed && Boolean(levels?.levels && levels.choice);
+		const defer = this.downed && (!this.levelup.hidden || this.forgeBusy());
 		const line = $('hud-down-offer');
 		if (line) {
-			const text = pending > 0 ? `Выбор улучшения ждёт подъёма · ещё ${pending} в очереди` : 'Выбор улучшения ждёт подъёма';
-			if (line.hidden !== !defer) line.hidden = !defer;
-			if (defer && line.textContent !== text) line.textContent = text;
+			const text = open ? 'Пока лежишь, выбирай карты · 1–3'
+				: pending > 0 ? `Выбор улучшения ждёт подъёма · ещё ${pending} в очереди` : 'Выбор улучшения ждёт подъёма';
+			const show = open || defer;
+			if (line.hidden !== !show) line.hidden = !show;
+			if (show && line.textContent !== text) line.textContent = text;
 		}
 		if (defer === !!this.offerDefer) return;
 		this.offerDefer = defer;

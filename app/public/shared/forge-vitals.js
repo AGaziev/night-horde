@@ -48,18 +48,21 @@ const pct = share => Math.round(share * 100);
 const lift = rank => String(+(REVIVE_SECONDS / VITALS.shoulder.speed[rank]).toFixed(1)).replace('.', ',');
 const list = names => names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' и ' + names.at(-1);
 
-// `live` describes the moment of an open hand: { party, hp, maxHp }. Without it the text fits the book and the archive.
+// The server spends the bandage at once under the same condition and stores it otherwise.
+const aidNow = (hero, live) => !!live && !live.down && live.maxHp - live.hp >= bandageHp(HEROES[hero].hp);
+
+// `live` describes the moment of an open hand: { party, hp, maxHp, down }. Without it the text fits the book and the archive.
 export function vitalInfo(hero, b, id, live = null) {
 	const [max, group, title, , , icon] = vitalCards[id];
 	const n = Math.min(max, (b[id] || 0) + 1), had = n - 1, { hp } = HEROES[hero];
 	const seen = Number.isFinite(live?.hp) && Number.isFinite(live?.maxHp);
-	let body, note, now = '';
+	let body, note, now = '', closed = [];
 	switch (id) {
 		case 'heart': {
 			const from = hp + heartHp(hp, had), to = hp + heartHp(hp, n), more = to - from;
 			body = 'Запас здоровья ' + from + ' → ' + to + '. Прибавка заполнится сразу.';
 			note = 'Особые удары Владыки от этой прибавки не растут.';
-			if (seen) now = 'Здоровье ' + live.hp + '/' + live.maxHp + ' → ' + (live.hp + more) + '/' + (live.maxHp + more) + '.';
+			if (seen && !live.down) now = 'Здоровье ' + live.hp + '/' + live.maxHp + ' → ' + (live.hp + more) + '/' + (live.maxHp + more) + '.';
 			break;
 		}
 		case 'sap':
@@ -85,20 +88,34 @@ export function vitalInfo(hero, b, id, live = null) {
 			body = 'Вернёт ' + heal + ' здоровья сразу. Если не хватает меньше, сработает сама, когда останется ниже ' + pct(VITALS.bandage.at) + '%.';
 			note = 'От смертельного удара не спасёт.';
 			if (seen) {
-				const missing = live.maxHp - live.hp;
-				now = missing >= heal ? 'Здоровье ' + live.hp + ' → ' + (live.hp + heal) + ' из ' + live.maxHp + '.' : 'Сейчас уйдёт в запас.';
+				now = aidNow(hero, live) ? 'Здоровье ' + live.hp + ' → ' + (live.hp + heal) + ' из ' + live.maxHp + '.' : 'Сейчас уйдёт в запас.';
 			}
 			break;
 		}
 	}
 	if (live) {
-		const closed = lineCloses(b, id, live.party);
+		closed = lineCloses(b, id, live.party);
 		const cost = closed.length ? 'Закроет ' + list(closed.map(k => WHOM[k])) + ' до конца забега.' : 'Оружие сейчас не усилится.';
 		if (PARTY_LINES.includes(id) && !live.party) now = 'Сейчас союзников нет, карта не сработает.';
 		else if (closed.length) now = '';
 		note = [now, cost].filter(Boolean).join(' ');
 	}
-	return { id, title, body, note, icon, group, n };
+	return { id, title, body, note, icon, group, n, closes: closed.map(k => vitalCards[k][2]) };
+}
+
+// #692. The same card in the middle of a fight, one line.
+export function vitalBrief(hero, b, id, live = null) {
+	const { hp } = HEROES[hero], had = b[id] || 0, n = Math.min(vitalCards[id][0], had + 1);
+	if (PARTY_LINES.includes(id) && live && !live.party) return 'Союзников сейчас нет';
+	switch (id) {
+		case 'heart': return 'Здоровье ' + (hp + heartHp(hp, had)) + ' → ' + (hp + heartHp(hp, n));
+		case 'sap': return 'Восстановит за минуту ' + perMinute(hp, had) + ' → ' + perMinute(hp, n);
+		case 'mail': return 'Удары по тебе слабее на ' + pct(VITALS.mail.cut[n]) + '%';
+		case 'shoulder': return 'Поднимешь за ' + lift(had) + ' → ' + lift(n) + ' с, он встанет с ' + pct(VITALS.shoulder.hp[n]) + '%';
+		case 'cup': return 'Роса лечит и друзей рядом, +' + VITALS.cup.heal[n];
+		case 'bandage': return aidNow(hero, live) ? '+' + bandageHp(hp) + ' здоровья сейчас'
+			: 'В запас: +' + bandageHp(hp) + ', когда ниже ' + pct(VITALS.bandage.at) + '%';
+	}
 }
 
 // The rank belongs on the card itself: «×2» alone does not say that the line ends there.
