@@ -14,8 +14,8 @@ function scene(n, enemies, o = {}) {
 }
 const pack = n => Array.from({ length: n }, (_, i) => body(i + 1, -140 + (i % 6) * 50, i < 6 ? -40 : 40));
 
-test('#699 One, two and three legs, never fewer bodies than the plain chain, bounded damage', () => {
-	for (const [n, count, bodies, sum] of [[0, 1, 3, 3], [3, 1, 3, 3], [4, 2, 4, 3], [7, 2, 4, 3], [8, 3, 6, 3.2], [14, 3, 6, 3.2]]) {
+test('#699 One, two and three legs, as many bodies and as much damage as the plain chain', () => {
+	for (const [n, count, bodies, sum] of [[0, 1, 3, 3], [3, 1, 3, 3], [4, 2, 3, 3], [7, 2, 3, 3], [8, 3, 3, 3], [14, 3, 3, 3]]) {
 		const q = scene(n, pack(12));
 		legs(q.c, {}, q.api);
 		assert.equal(q.fx.find(f => f[0] === 'forgefx')[5], count, 'legs at ' + n);

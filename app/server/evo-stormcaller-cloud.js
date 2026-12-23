@@ -10,7 +10,8 @@ const BEHIND = 85, FULL = 14, FAST = 250, REST = 1.5;
 const XRAY = .55, STARE = 1.05, CATCH = 6, GULP = .42, KEEP = 8, PATIENCE = 4, FALL = .5, SLAM = 54;
 const LEAP = .25, FAR = 260, GROUP = 3;
 // #699. The cloud walks on lightning: legs by how fat it is, and how many bodies one shot may touch.
-const FAT = 8, PLUMP = 4, TREAD = 160, APART = 40, HUSH = .35, JUMP = 116, LIMIT = [0, 3, 4, 6], SUM = [0, 1, 2, 3, 3, 3.1, 3.2];
+// More than three thins the crowd out before the thunder gets it.
+const FAT = 8, PLUMP = 4, TREAD = 160, APART = 40, HUSH = .35, JUMP = 116, LIMIT = [0, 3, 3, 3], SUM = [0, 1, 2, 3, 3, 3.1, 3.2];
 
 export function hang(c) {
 	const { h, s, room } = c;
