@@ -112,7 +112,7 @@ try {
 				await up(held);
 			};
 			await scene.play({ p, wait, down, up, press, dash, shot, last, row, look, human });
-			const items = await p.evaluate(() => __nh.game?.smithy.items ?? []);
+			const items = await p.evaluate(() => __nh.game?.smithy?.items ?? []);
 			await ctx.close();
 			ctx = null;
 			await video.saveAs(dir + '/play.webm');
