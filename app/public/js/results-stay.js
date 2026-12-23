@@ -5,7 +5,7 @@ export function setupResultsStay({ net, me, enter, notify = () => {}, doc = docu
 	let reading = false; // from `over`, the dawn before the results screen included
 	let asked = false; // the own «Ещё раз»
 	let lobby = null;
-	let room = null; // whose results are read: a link opened from them leads to another room at once
+	let room = null; // where the player is: results of a room do not hold the lobby of another one
 
 	function paint() {
 		button.hidden = note.hidden = !lobby;
@@ -20,7 +20,15 @@ export function setupResultsStay({ net, me, enter, notify = () => {}, doc = docu
 		paint();
 	}
 
-	net.on('welcome', (msg) => { room = msg.room ?? null; });
+	function at(code) {
+		if (code === room) return;
+		if (room) reset();
+		room = code;
+	}
+
+	net.on('welcome', (msg) => at(msg.room ?? null));
+	// The log comes after every entry. A late hero with nothing to pick gets only it: `start` has no room code.
+	net.on('chat', (msg) => { if (msg.code && Array.isArray(msg.log)) at(msg.code); });
 	// The server repeats `over` on a reconnect: the own «Ещё раз» may still be on its way, so it is not forgotten here.
 	net.on('over', () => {
 		reading = true;
@@ -29,18 +37,18 @@ export function setupResultsStay({ net, me, enter, notify = () => {}, doc = docu
 	});
 	net.on('start', reset);
 	net.on('late', (msg) => {
-		room = msg.code;
+		at(msg.code);
 		reset();
 	});
 	net.on('lobby', (msg) => {
-		if (reading && !asked && msg.code === room) {
+		at(msg.code);
+		if (reading && !asked) {
 			// The button is under long results: say it once where the reader looks.
 			if (!lobby) notify('Отряд уже в лобби. Кнопка «В лобби» — под итогами.');
 			lobby = msg;
 			paint();
 			return;
 		}
-		room = msg.code;
 		reset();
 		enter(msg);
 	});

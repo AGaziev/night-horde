@@ -168,6 +168,22 @@ test('К1: a player who joined the run late keeps the results too', () => {
 	assert.equal(f.button.hidden, false);
 });
 
+test('К1: a late hero with nothing to pick gets no `late`, the results still stay', () => {
+	// From the menu, and by a link from the results of another room.
+	for (const from of [null, 'AAAA']) {
+		const f = fixture();
+		f.get('welcome', { room: from });
+		if (from) f.get('over');
+		f.get('start');
+		f.get('chat', { code: 'CCCC', log: [] });
+		f.get('over');
+		f.get('chat', { code: 'CCCC', m: { text: 'gg' } });
+		f.get('lobby', { code: 'CCCC', host: 1 });
+		assert.deepEqual(f.entered, [], `from ${from}`);
+		assert.equal(f.button.hidden, false);
+	}
+});
+
 test('К6: results repeated after a reconnect do not cancel the own «Ещё раз»', () => {
 	const f = fixture(1);
 	f.get('over');
