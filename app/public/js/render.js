@@ -2,7 +2,7 @@
 import {
 	ENEMIES, ENEMY_TYPES, HEROES, WEAPONS, HOSTILE_R, orbitAngle, MAX_ENEMIES, ST, ELITE_R_MUL, ELITE_AFFIXES, ITEM_TYPES,
 	BREAK_TILE, breakableAt, PROJECTILE_KINDS, DUOS, EVOS, REACTIONS, beaconAngle, SHIELD_DIRS, SHIELD_SHIFT, weaponLevel, FINALE, finaleFight,
-	REVIVE_RADIUS, RELIC_IDS, RELICS,
+	REVIVE_RADIUS, RELIC_IDS, RELICS, PLAYER_RADIUS,
 } from '/shared/content.js';
 import { ICON_ATLAS_FILE, iconCell } from '/shared/icon-atlas.js';
 import { MARK_INDEX, MARK_STRIP_FILE } from '/shared/marks.js';
@@ -17,7 +17,7 @@ const markStrip = typeof Image === 'function' ? Object.assign(new Image(), { src
 import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE } from './game.js';
 import { statueSheet, flask as drawFlask, puddle as drawMixture } from './evo-alchemist.js';
 import { Squad, dress, harmless, toneOf, warm } from './squad-clarity.js';
-import { flash, floor, sign, warm as warmInk, wedges } from './danger-sign.js';
+import { flash, floor, lane, sign, warm as warmInk, wedges } from './danger-sign.js';
 import { collectSkins, drawWeapons } from './evo-weapons.js';
 import { signals, drawHeroSigns, drawFlagLink } from './arsenal-signs.js';
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
@@ -429,6 +429,7 @@ export class Renderer {
 			this.drawReactions(ctx, game);
 			// The own hero of a squad: over every friendly effect, companion and number, under whatever hurts.
 			if (this.apart) {
+				this.drawShotLanes(ctx, game);
 				this.drawWarnEdges(ctx, game, now); // over the blasts of the squad: whose zone it is must not be a guess
 				this.drawPlayers(ctx, game, now, true);
 				this.drawWaltzHeroes(ctx, game, now); // the snare on his feet stays over him
@@ -784,9 +785,9 @@ export class Renderer {
 				drawMixture(ctx, this.sprites, k, z[i], x, y, r);
 			} else if (k === ZK_FIRE) {
 				const g = ctx.createRadialGradient(x, y, r * 0.1, x, y, r);
-				g.addColorStop(0, 'rgba(255,214,0,0.45)');
-				g.addColorStop(0.6, 'rgba(255,112,67,0.32)');
-				g.addColorStop(1, 'rgba(120,200,80,0.12)');
+				g.addColorStop(0, 'rgba(255,214,0,0.4)'); // no red and no rim: it burns the horde, not the squad
+				g.addColorStop(0.6, 'rgba(255,193,7,0.14)');
+				g.addColorStop(1, 'rgba(255,193,7,0)');
 				ctx.fillStyle = g;
 				ctx.beginPath();
 				ctx.ellipse(x, y, r, r * 0.8, 0, 0, TAU);
@@ -3500,6 +3501,25 @@ export class Renderer {
 	}
 
 	// Sniper orbs: big slow teal balls with a dark core and a trail, readable at a glance and easy to sidestep.
+	// #725: the shots that are going to hit the own hero wear the same sign, so the way out is seen: a step off the stripes.
+	drawShotLanes(ctx, game) {
+		const me = this.squad.me;
+		if (!me || !game.hostile.size) return; // nobody to warn while the hero is down
+		const lanes = [];
+		for (const s of game.hostile.values()) {
+			const l = s.show && lane(s, me, (s.r || HOSTILE_R) + PLAYER_RADIUS);
+			if (l) lanes.push(l);
+		}
+		// The nearest three: more of them only make ripples.
+		lanes.sort((a, b) => Math.hypot(a.x2 - a.x1, a.y2 - a.y1) - Math.hypot(b.x2 - b.x1, b.y2 - b.y1));
+		for (const l of lanes.slice(0, 3)) {
+			this.warnEdgePaths(ctx, { blines: [l], warns: [] });
+			ctx.fillStyle = floor(.5);
+			ctx.fill();
+			sign(ctx, { dense: .5, scale: .6 });
+		}
+	}
+
 	drawOrbShots(ctx, game, now) {
 		for (const s of game.hostile.values()) {
 			if (!s.r || !s.show || !this.visible(s.x, s.y)) continue;
@@ -4098,7 +4118,7 @@ export class Renderer {
 			ctx.lineTo(b.x, b.y - 46);
 			ctx.stroke();
 			const wave = Math.sin(now * 6) * 3;
-			ctx.fillStyle = '#e53935';
+			ctx.fillStyle = '#ffd54f';
 			ctx.beginPath();
 			ctx.moveTo(b.x, b.y - 46);
 			ctx.quadraticCurveTo(b.x + 14, b.y - 44 + wave, b.x + 28, b.y - 40);
@@ -4106,7 +4126,7 @@ export class Renderer {
 			ctx.quadraticCurveTo(b.x + 12, b.y - 30 - wave, b.x, b.y - 28);
 			ctx.closePath();
 			ctx.fill();
-			ctx.fillStyle = '#ffd54f';
+			ctx.fillStyle = '#5d4037';
 			ctx.beginPath();
 			ctx.arc(b.x + 13, b.y - 36, 3, 0, TAU);
 			ctx.fill();

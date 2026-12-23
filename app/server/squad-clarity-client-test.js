@@ -396,7 +396,7 @@ test('enemy shots are painted after every friendly effect and number', () => {
 
 test('the own hero of a squad has a pass of his own over friendly effects, under enemy shots', () => {
 	const src = fs.readFileSync(new URL('render.js', dir), 'utf8'), draw = src.slice(src.indexOf('\tdraw(game, dt'), src.indexOf('\tscaleAt('));
-	const own = draw.search(/if \(this\.apart\) {\s+this\.drawWarnEdges\(ctx, game, now\);[^\n]*\s+this\.drawPlayers\(ctx, game, now, true\);\s+this\.drawWaltzHeroes\(/);
+	const own = draw.search(/if \(this\.apart\) {\s+this\.drawShotLanes\(ctx, game\);\s+this\.drawWarnEdges\(ctx, game, now\);[^\n]*\s+this\.drawPlayers\(ctx, game, now, true\);\s+this\.drawWaltzHeroes\(/);
 	for (const n of ['drawOrbits', 'drawProjectiles', 'drawThunder', 'drawLobs', 'drawEffects', 'drawHordeCombatFx', 'drawReactions']) {
 		assert.ok(draw.indexOf(`this.${n}(`) > 0 && draw.indexOf(`this.${n}(`) < own, n);
 	}
@@ -478,4 +478,30 @@ test('#725 only a zone that hurts has a closed frame: no blast of the squad look
 	}
 	const event = fs.readFileSync(new URL('game.js', dir), 'utf8');
 	assert.match(event, /kind === 1 \|\| kind === 2\) && \{ foe: true \}/, 'the bloater and the volatile one hurt the heroes');
+});
+
+test('#725 only a shot that is going to hit the own hero draws its lane, up to him and no further', async () => {
+	const { lane, LANE_REACH } = await import(new URL('danger-sign.js', dir));
+	const me = { x: 0, y: 0 }, reach = 21;
+	const shot = o => ({ x: -200, y: 0, x0: -200, y0: 0, vx: 300, vy: 0, st: 0, end: 3, ...o });
+	assert.deepEqual(lane(shot(), me, reach), { x1: -200, y1: 0, x2: 0, y2: 0, w: 42 });
+	assert.ok(lane(shot({ y: 20, y0: 20 }), me, reach), 'the edge of the hit');
+	assert.equal(lane(shot({ y: 22, y0: 22 }), me, reach), null, 'it flies past');
+	assert.equal(lane(shot({ vx: -300 }), me, reach), null, 'it flies away');
+	assert.equal(lane(shot({ x: 5, x0: -200 }), me, reach), null, 'it has passed');
+	assert.equal(lane(shot({ end: .5 }), me, reach), null, 'it dies on the way');
+	assert.equal(lane(shot({ x: -LANE_REACH - 1 }), me, reach), null, 'too far to matter');
+	assert.equal(lane(shot({ vx: 0 }), me, reach), null);
+	const draw = (rows, shots) => {
+		const c = recorder(), r = renderer(), g = { ...game({}, rows), ...nothing, hostile: new Map(shots.map((s, i) => [i, { show: true, ...s }])) };
+		r.squad.update(g);
+		const at = r.squad.me;
+		for (const s of g.hostile.values()) if (at) { s.x += at.x; s.x0 += at.x; s.y += at.y; s.y0 += at.y; }
+		r.drawShotLanes(c.ctx, g);
+		return c.out.filter(q => q.k === 'stroke').length / 2;
+	};
+	assert.equal(draw(undefined, [shot(), shot({ y: 60, y0: 60 })]), 1);
+	assert.equal(draw(undefined, [1, 2, 3, 4, 5].map(i => shot({ x: -100 - i * 30, x0: -100 - i * 30 }))), 3, 'no more than three');
+	assert.equal(draw(undefined, [shot({ show: false })]), 0);
+	assert.equal(draw([row(1)], [shot()]), 0, 'alone nothing changes');
 });

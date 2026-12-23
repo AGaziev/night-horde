@@ -72,3 +72,15 @@ export function flash(ctx, x, y, r, color, alpha, turn) {
 	ctx.fillStyle = color;
 	wedges(ctx, x, y, r * .86, turn);
 }
+
+// The lane ahead of a shot that is going to hit `me`: it ends at the hero, a step aside leaves it. Null for the others.
+// Half the width is the reach of the hit, so the lane does not lie. A shot that dies on the way is not a threat.
+export const LANE_REACH = 300;
+export function lane(s, me, reach) {
+	const v = Math.hypot(s.vx, s.vy);
+	if (!v) return null;
+	const cx = s.vx / v, cy = s.vy / v, dx = me.x - s.x, dy = me.y - s.y, ahead = dx * cx + dy * cy;
+	if (ahead <= reach || ahead > LANE_REACH || Math.abs(dx * cy - dy * cx) > reach) return null;
+	if (ahead - reach > (s.end - s.st) * v - Math.hypot(s.x - s.x0, s.y - s.y0)) return null;
+	return { x1: s.x, y1: s.y, x2: s.x + cx * ahead, y2: s.y + cy * ahead, w: reach * 2 };
+}
