@@ -447,6 +447,17 @@ test('#692: a burst of keys stops at the hand with an evolution, the first press
 	assert.deepEqual(sent, [{ t: 'smithy', id: 'e', i: 1 }]);
 });
 
+test('#692: a reconnect does not close the same evolution hand again', t => {
+	const { hud, sent, key, clock } = scene(t);
+	hud.receive(evolved);
+	clock.tick(COVER.open + 50);
+	hud.stop();
+	hud.start();
+	hud.receive(evolved);
+	key('Digit2');
+	assert.deepEqual(sent, [{ t: 'smithy', id: 'e', i: 1 }]);
+});
+
 test('#692: keys pressed while the page was frozen do not pick an evolution', t => {
 	const { hud, sent, key, clock } = scene(t);
 	hud.receive(evolved);

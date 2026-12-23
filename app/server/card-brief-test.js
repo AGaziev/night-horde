@@ -63,3 +63,7 @@ test('#692: only the cards of the hero own weapon carry its mark', () => {
 	const marked = Object.keys(common).filter(id => common[id][1] < 6 && cardBrief('witch', {}, id).own);
 	assert.deepEqual(marked.sort(), ['edge', 'fly', 'grip', 'hammer', 'hold', 'ratchet', 'scythe', 'special', 'teeth', 'width']);
 });
+
+test('#692: «Иней» does not promise bosses more than the server allows', () => {
+	for (const n of [1, 2]) assert.match(cardBrief('witch', { ice: n }, 'ice').line, /боссы до 40%/);
+});

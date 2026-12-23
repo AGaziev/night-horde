@@ -334,7 +334,10 @@ function levelOption(hero, ranks, id, index, pick, live) {
 	button.append(weaponIcon(id, pic), el('b', '', name));
 	if (tag) button.append(el('span', 'arsenal-tag', tag));
 	if (closes) button.append(el('span', 'card-closes', '✕ ' + closes));
-	const brief = el('span', 'card-brief', line);
+	// What the card takes away stands last, after the dot.
+	const [gain, cost] = vital ? [line] : line.split(/(?= · [^·]*(?:−|боссы))/);
+	const brief = el('span', 'card-brief', gain);
+	if (cost) brief.append(el('span', 'card-cost', cost));
 	button.append(brief);
 	const need = el('span', 'smithy-need', note);
 	button.append(el('span', 'smithy-effect', body), need);
@@ -386,6 +389,7 @@ export class SmithyUI {
 		this.skipTitle = this.skip.title;
 		this.dashTitle = $('hud-dash').title;
 		this.learn = el('div', 'arsenal-learn');
+		this.learn.setAttribute('role', 'status');
 		this.learn.hidden = true;
 		this.skip.addEventListener('click', () => this.act(-1));
 		this.read.addEventListener('click', () => this.act('read'));
@@ -644,7 +648,7 @@ export class SmithyUI {
 		this.panel.hidden = false;
 		if (this.optionId !== c.id) {
 			this.optionId = c.id;
-			if (build.levels && evolves(c)) this.cover(COVER.open);
+			if (build.levels && evolves(c) && this.openedId !== c.id) this.cover(COVER.open);
 			else this.uncover();
 			this.panel.dataset.stage = build.levels ? 'levels' : build.items ? 'items' : String(build.stage);
 			$('smithy-options').replaceChildren(...c.options.map((id, i) => this.option(build, id, i)));
@@ -739,6 +743,7 @@ export class SmithyUI {
 		this.coverLeft = ms;
 		this.coverSeen = performance.now();
 		this.panel.classList.toggle('covered', true);
+		$('smithy-options').setAttribute('aria-disabled', 'true');
 		this.coverTick();
 	}
 
@@ -755,7 +760,9 @@ export class SmithyUI {
 		clearTimeout(this.coverTimer);
 		this.coverLeft = 0;
 		this.panel.classList.toggle('covered', false);
+		$('smithy-options').setAttribute('aria-disabled', 'false');
 		if (!opened) return;
+		this.openedId = this.optionId; // a reconnect resends the same hand and must not close it again
 		this.sound.card?.('open');
 		this.play('.arsenal-evolution', [{ filter: 'brightness(1.9)' }, { filter: 'none' }], 260);
 	}
