@@ -10,7 +10,7 @@ const BEAT = .15, FAST = .09, LEAP = 210, GAP = 62, PACK = 3; // seconds a hop, 
 const SURE = .3, LEAST = 4, LONG = 3.2, BOUNCE = .36; // up and back down on the same boss
 const REST = .55, NEAR = 210; // a head can take the next leap after this long, how far from her the game stays
 const SLAM = .24, SEE = 200, SIT = .85;
-const RUN = 330, LEGS = 9, LIFE = 7, PASS = 340, CALL = 460, WARM = .1, CARRY = .42;
+const RUN = 330, LEGS = 9, LIFE = 7, PASS = 340, CALL = 400, WARM = .1, CARRY = .42;
 
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const taken = e => e.outpost || e.caravan;
@@ -77,7 +77,8 @@ function start(c) {
 	const { room, h, s } = c, now = room.time;
 	const q = { at: now, n: 0, tip: position(h), way: null, last: null, path: [], hop: null, slam: null, turn: now, idle: 0, first: null };
 	const r = s.stormRelay, runner = r && carrier(c, r);
-	const e = runner && distance(h, runner) < CALL ? runner : next(c, q, h);
+	const seen = runner && distance(h, runner) < CALL && Math.abs(runner.y - h.y) < 300;
+	const e = seen ? runner : next(c, q, h);
 	// Two or three stragglers are no pursuit: the ordinary bolt deals with them.
 	if (!e || (e !== runner && !big(e) && crowd(room, h, 260).filter(o => (fresh(c, o) || again(c, o)) && distance(o, h) < 260).length < PACK)) return;
 	put(q, h, now);
@@ -160,7 +161,9 @@ function slam(c, q) {
 		count(h, 'teeth');
 	});
 	if (!b.stormcallerRelay) return;
-	const boss = list.find(e => e.boss);
+	const boss = list.find(e => e.boss), old = s.stormRelay && carrier(c, s.stormRelay);
+	// Only one baton at a time: the old one, too far to be called, goes off where it is.
+	if (old && !old.boss && old !== runner) burst(c, s.stormRelay, old);
 	s.stormRelay = { until: room.time + LIFE, legs: 0, e: null, boss: null, tick: 0 };
 	if (runner) baton(c, s.stormRelay, runner);
 	else if (boss) Object.assign(s.stormRelay, { boss, until: room.time + 3 });
@@ -274,8 +277,10 @@ export function step(c, len, api) {
 		return;
 	}
 	if (q.hop) {
-		const { e, until } = q.hop;
+		const { until } = q.hop;
 		if (now < until) return;
+		// The baton may have changed hands on the way: the bolt comes to whoever has it now.
+		const e = (q.called && s.stormRelay && carrier(c, s.stormRelay)) || q.hop.e;
 		q.tip = position(e);
 		// The body went on while the spark was in the air.
 		Object.assign(q.path.at(-1), q.tip);

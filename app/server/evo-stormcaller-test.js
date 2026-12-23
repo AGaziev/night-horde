@@ -203,6 +203,26 @@ test('#694 Эстафета: the last one runs off with the bolt, hands it over 
 	assert.equal(s.stormcallerLeap?.path[1]?.id, runner.id);
 });
 
+test('#694 Эстафета: there is one baton even when the runner is too far to be called', () => {
+	const a = arena(PAIRS[0]);
+	const { foes, keep } = chase(a, 10), s = () => a.h.arsenalState;
+	a.go(.5, [1, 0], keep);
+	a.go(1.2, circle, keep);
+	a.go(2, circle(1.2), () => { if (!s().stormRelay?.e) keep(); });
+	const far = s().stormRelay?.e;
+	assert(far, 'somebody runs');
+	let batons = 0, slams = a.stat('stormcallerSlam');
+	a.go(5, t => (t % 2.4 < 1.2 ? circle(t) : circle(1.2)), () => {
+		const r = s().stormRelay?.e;
+		if (r === far) Object.assign(r, { x: a.h.x - 900, y: a.h.y });
+		keep();
+		batons = Math.max(batons, a.poses().filter(p => p === POSE.run).length);
+	});
+	assert(a.stat('stormcallerSlam') > slams, 'a new slam came');
+	assert.equal(batons, 1);
+	assert(foes.length);
+});
+
 test('#694 A lone boss is hopped on again and again, no weaker than by the usual bolt, and never led', () => {
 	const loss = cards => {
 		const a = arena(cards);

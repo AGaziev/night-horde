@@ -3,7 +3,12 @@ import http from 'node:http';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-const app = process.cwd();
+const app = process.cwd(), slow = Number(process.env.SLOW ?? 1);
+if (slow !== 1) {
+	const now = performance.now.bind(performance), date = Date.now.bind(Date), d0 = date();
+	performance.now = () => now() / slow;
+	Date.now = () => Math.round(d0 + (date() - d0) / slow);
+}
 const src = p => pathToFileURL(path.join(app, p)).href;
 const { Room } = await import(src('server/game.js'));
 const { gearOf, generator } = await import(src('public/shared/arsenal.js'));
