@@ -159,8 +159,10 @@ function weather(view, q, p, led) {
 function legs(view, [, x, y, n, ...feet], age) {
 	const { tm } = view, left = 1 - age / .3, thick = [0, .3, .5, .72][n];
 	if (left <= 0) return;
-	// Her staff gives the order: a spark there, never a line.
-	art(view, 'spark', Math.floor(tm * 16) % 2, view.x, view.y - 44, .5 * left + .2, { mid: true, alpha: left });
+	// Her staff gives the order: a flash there and a comet up into the cloud, never a line of its own.
+	const sx = view.x, sy = view.y - 46, up = clamp(age / .16), away = Math.atan2(y - 100 - sy, x - sx);
+	art(view, 'star', 0, sx, sy, .62 * left + .2, { mid: true, alpha: Math.min(1, left * 1.6), rot: tm * 3 });
+	if (up < 1) art(view, 'spark', Math.floor(tm * 16) % 2, mix(sx, x, up), mix(sy, y - 100, up), .9, { mid: true, rot: away });
 	for (let i = 0; i * 2 < feet.length; i++) {
 		const hip = (i - (feet.length / 2 - 1) / 2) * 26, x1 = x + hip, y1 = y - 92, x2 = feet[i * 2] + (feet[0] === feet[2] ? hip * .7 : 0), y2 = feet[i * 2 + 1];
 		// Short bolts end to end: one stretched over the whole way would turn to mush.
@@ -243,6 +245,14 @@ function spark(view, d, age, layer) {
 		return;
 	}
 	if (kind === 26) return legs(view, d, age);
+	if (kind === 27) {
+		// Whoever steps into the shade gives a puff, and the cloud swallows it.
+		const q = view.extra?.[1], u = clamp(age / .42);
+		if (!q || u >= 1) return;
+		const px = mix(x, q[0], u * u), py = mix(y - 18, q[1] - 96, u * u);
+		for (let i = 0; i < 3; i++) art(view, 'smoke', i && u > .3 ? 1 : 0, mix(px, x, i * .16 * (1 - u)), mix(py, y - 18, i * .16 * (1 - u)), (.95 - i * .22) * (1 - u * .4), { mid: true, alpha: .95 - i * .2, rot: u * 4 + i });
+		return;
+	}
 	const e = kind === 10 || kind === 12 || kind === 22 || kind === 34 ? view.game.enemyPos(kind === 34 ? a : a, {}) : null;
 	if (kind === 10) star(e?.x ?? x, (e?.y ?? y) - 10, .8, .26);
 	else if (kind === 12) star(e?.x ?? x, (e?.y ?? y) - 50, .5, .16);

@@ -90,6 +90,7 @@ function feed(c, k) {
 		k.seen.add(e.id);
 		k.n = Math.min(FULL, k.n + (e.boss ? 8 : big(e) ? 3 : 1));
 		k.fedAt = room.time;
+		tell(c, 27, e.x, e.y);
 	}
 }
 
