@@ -78,6 +78,8 @@ const DECOR = ['prop_gravestone', 'prop_stump', 'prop_mushrooms'];
 const PROP_ART = { tomb: 'prop_tomb', barrel: 'prop_barrel', lamp: 'prop_lamp' };
 // #125: an enemy body is the atlas sheet or, without it, the embedded pixel silhouette — never blank, never vector
 // next to sprites. The vector draw* code below is only the last resort before the silhouettes decode.
+// #701: the sheets of bodies led by a weapon move.
+const LED_SHEETS = ['evo_alchemist_mini', 'evo_knight_folk', 'evo_knight_low', 'evo_knight_air', 'evo_knight_hare', 'evo_smith_accordion', 'evo_smith_dance', 'evo_smith_nail', 'evo_smith_top'];
 const TEAM_NUMBER = 0.85; // #701: damage numbers of a squad, the own crits excepted
 const enemyArt = (sp, id) => (sp.visual ? sp.visual(id) : sp.get(id));
 // Outpost palisade: stake angles on the 165×125 ellipse, with the entrance (0.5…2.3 rad) left open.
@@ -305,7 +307,7 @@ export class Renderer {
 		this.trapHint = null;
 		if (this.sprites?.ready && !this.warmed) {
 			this.warmed = true;
-			warm([...ENEMY_TYPES.filter((_, i) => !BOSS_SET.has(i)), 'shield_up', 'shield_down'].map(id => enemyArt(this.sprites, id)));
+			warm([...ENEMY_TYPES.filter((_, i) => !BOSS_SET.has(i)), 'shield_up', 'shield_down'].map(id => enemyArt(this.sprites, id)), LED_SHEETS.map(id => this.sprites.get(id)));
 			dress(this.sprites.get('hostile'), 'danger');
 		}
 		const view = game.view;
@@ -3473,7 +3475,7 @@ export class Renderer {
 			ctx.beginPath();
 			ctx.ellipse(s.x, s.y + 12, 7, 3, 0, 0, TAU);
 			ctx.fill();
-			ctx.strokeStyle = 'rgba(156,204,101,0.45)';
+			ctx.strokeStyle = 'rgba(255,74,61,0.45)';
 			ctx.lineWidth = 8;
 			ctx.lineCap = 'round';
 			ctx.beginPath();
@@ -3481,18 +3483,18 @@ export class Renderer {
 			ctx.lineTo(s.x, s.y);
 			ctx.stroke();
 			ctx.lineCap = 'butt';
-			ctx.fillStyle = 'rgba(178,255,89,0.3)';
+			ctx.fillStyle = 'rgba(255,74,61,0.3)';
 			ctx.beginPath();
 			ctx.arc(s.x, s.y, 12 + Math.sin(now * 20) * 1.5, 0, TAU);
 			ctx.fill();
-			ctx.fillStyle = '#9ccc65';
-			ctx.strokeStyle = '#33691e';
+			ctx.fillStyle = '#ff4a3d';
+			ctx.strokeStyle = '#3d0508';
 			ctx.lineWidth = 2;
 			ctx.beginPath();
 			ctx.arc(s.x, s.y, 7, 0, TAU);
 			ctx.fill();
 			ctx.stroke();
-			ctx.fillStyle = '#f1f8e9';
+			ctx.fillStyle = '#ffe3d6';
 			ctx.beginPath();
 			ctx.arc(s.x - 2, s.y - 2.5, 2, 0, TAU);
 			ctx.fill();

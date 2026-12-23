@@ -91,8 +91,8 @@ export function dress(sheet, tone, rim = false) {
 
 // The copies are painted ahead, a little at a time while the page is idle: a dozen new enemies must not cost a frame.
 const LOOKS = [[null, true], ['chill', false], ['chill', true], ['frozen', false], ['muted', false]];
-export function warm(sheets, idle = globalThis.requestIdleCallback ?? (cb => setTimeout(cb, 16))) {
-	const queue = sheets.filter(Boolean).flatMap(s => LOOKS.map(look => [s, ...look]));
+export function warm(sheets, led = [], idle = globalThis.requestIdleCallback ?? (cb => setTimeout(cb, 16))) {
+	const queue = [...sheets.filter(Boolean).flatMap(s => LOOKS.map(look => [s, ...look])), ...led.filter(Boolean).map(s => [s, 'muted', false])];
 	const step = () => {
 		const next = queue.shift();
 		if (!next) return;
@@ -110,6 +110,7 @@ export const toneOf = (st, skin) => skin?.calm ? 'muted' : st & ST.gold ? null :
 
 const NEAR = 130 * 130;
 const LANDED = 1.5;
+const known = pid => pid !== null && pid !== undefined && pid >= 0;
 
 export class Squad {
 	constructor() {
@@ -134,14 +135,21 @@ export class Squad {
 		}
 		this.heroes = rows.map(r => ({ pid: r[P.pid], at: game.playerPos(r[P.pid], { x: 0, y: 0 }) })).filter(h => h.at);
 		const tm = game.view.tm;
-		for (const s of game.shots?.values() ?? []) s.by ??= s.owner >= 0 && s.owner !== null ? s.owner : this.author(s.x, s.y);
+		// The clock went back: another run, nothing of the last one counts.
+		if (tm < this.tm - 1) {
+			this.landed.length = 0;
+			this.zones.clear();
+		}
+		this.tm = tm;
+		// Decided once: an effect must not change its strength because a hero has walked by.
+		for (const s of game.shots?.values() ?? []) if (s.by === undefined) s.by = known(s.authorPid) ? s.authorPid : known(s.owner) ? s.owner : this.author(s.x, s.y);
 		for (const l of game.lobs?.values() ?? []) {
 			if (l.by !== undefined) continue;
 			l.by = this.author(l.x0, l.y0);
 			this.landed.push({ x: l.x1, y: l.y1, by: l.by, end: l.st + l.fuse + LANDED });
 		}
 		this.landed = this.landed.filter(l => l.end > tm);
-		for (const r of game.rings ?? []) r.by ??= r.pid ?? this.author(r.x, r.y);
+		for (const r of game.rings ?? []) if (r.by === undefined) r.by = r.pid ?? this.author(r.x, r.y);
 		// A chain goes on from the enemy where the last bolt ended.
 		const zaps = game.zaps ?? [];
 		for (const z of zaps) {
