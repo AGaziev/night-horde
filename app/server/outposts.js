@@ -1,4 +1,4 @@
-import { enemyHpScale, enemyDmgScale, xpForNext } from '../public/shared/content.js';
+import { enemyHpScale, enemyDmgScale } from '../public/shared/content.js';
 
 export const OUTPOST = Object.freeze({
 	guards: 40, aliveCap: 288, perPostCap: 40, rangedCap: 4, hp: 1.5, damage: 1.15,
@@ -143,7 +143,7 @@ export function openOutpostChest(room, p) {
 	if (!room.outposts?.posts.includes(p) || p.chest !== 1) return false;
 	p.chest = 2;
 	for (const h of room.heroes.values()) {
-		room.addXp(h, xpForNext(h.level, room.heroes.size) * 0.2);
+		room.addLevelShare(h, 0.2);
 		if (room.isLiving) room.healLiving(h,h.maxHp * .2);
 		else if (h.st === 0) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.2);
 	}

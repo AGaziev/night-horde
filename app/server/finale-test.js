@@ -79,7 +79,7 @@ function force(r, lord, beats) {
 }
 
 assert.equal(GAME_VERSION, 'v98');
-assert.equal(PROTO, 53); // #687 three independent evolutions per hero
+assert.equal(PROTO, 54); // #693 one card per level, two ranks per card
 
 // --- 1. schedule ---
 {

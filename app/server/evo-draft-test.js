@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from './game.js';
-import { HEROES, xpForNext } from '../public/shared/content.js';
+import { HEROES } from '../public/shared/content.js';
 import { allowed, cardInfo, common, gearOf, options, specs } from '../public/shared/arsenal.js';
 import { EVOLUTION, FOLLOWUP, RETIRED, SPECIAL_LIMIT, evolutionCards, iconStrip, retiredCards } from '../public/shared/evolutions.js';
 
@@ -50,7 +50,7 @@ test('#687 A card retired after v97 keeps its name in an old run and is never de
 	}
 });
 
-test('#687 Two modes, eight independent queues, six special hands and always an ordinary alternative', () => {
+test('#687 Two modes, eight independent queues, evolutions ahead of the queue and always an ordinary alternative', () => {
 	for (const mode of ['lunch', 'night']) {
 		const r = new Room('EVOS', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
 		r.setMode(mode);
@@ -59,10 +59,10 @@ test('#687 Two modes, eight independent queues, six special hands and always an 
 		const heroes = [...r.heroes.values()];
 		for (const h of heroes) {
 			h.forgeSeed = 17;
-			for (let k = 0; k < 58; k++) r.addXp(h, xpForNext(h.level, heroes.length));
+			for (let k = 0; k < 29; k++) r.addXp(h, r.xpNeed(h));
 			assert.equal(h.smithy.stage, 0);
 		}
-		for (let k = 0; k < 58; k++) {
+		for (let k = 0; k < 29; k++) {
 			for (const h of heroes) {
 				const { id, options: cards } = h.smithyChoice;
 				assert.equal(h.smithy.stage, k);
@@ -71,19 +71,19 @@ test('#687 Two modes, eight independent queues, six special hands and always an 
 				const special = cards.filter(isEvolution);
 				assert(special.length <= 2);
 				assert(cards.some(id => !isEvolution(id)));
-				if (![8, 13, 18, 23, 33, 48].includes(k + 1)) assert.equal(special.length, 0);
-				if (k === 7) assert.equal(special.length, 2);
+				// All six turns were earned long ago. The first hand still teaches a move of the body.
+				assert.equal(special.length > 0, k > 0 && k <= SPECIAL_LIMIT, h.hero + ' ' + k);
 				for (const key of special) {
 					assert(owned(h.hero).includes(key));
 					for (const need of common[key][6] ?? []) {
 						assert(h.arsenal[need]);
-						assert(k - h.smithy.items.indexOf(need) >= 4);
+						assert(k - h.smithy.picks.indexOf(need) >= 2);
 					}
 				}
-				const i = k === 2 ? 0 : special.length ? cards.indexOf(special[0]) : 0;
+				const i = special.length ? cards.indexOf(special[0]) : 0;
 				r.handle(h.pid, { t: 'smithy', id, i });
 				r.handle(h.pid, { t: 'smithy', id, i });
-				assert.equal(h.smithy.items.length, k + 1);
+				assert.equal(h.smithy.picks.length, k + 1);
 			}
 		}
 		for (const h of heroes) {
@@ -98,7 +98,7 @@ test('#687 Two modes, eight independent queues, six special hands and always an 
 test('#685 Either flask line can start. Skips, T, missing signatures and low HP keep three real choices', () => {
 	const starts = new Set();
 	for (const third of ['teeth', 'special', 'stop']) {
-		const ids = ['spring', 'ice', third, 'edge', 'heart', 'edge', 'dash'];
+		const ids = ['spring', 'ice', third];
 		const initial = options('alchemist', ids, 51);
 		assert.equal(initial.filter(isEvolution).length, 2);
 		for (const id of initial.filter(isEvolution)) starts.add(id);
@@ -124,16 +124,16 @@ test('#685 T replaces the actual hand even when an emergency bandage displaced a
 		h.forgeSeed = 1;
 		const pick = i => r.handle(1, { t: 'smithy', id: h.smithyChoice.id, i });
 		const ids = ['flag', 'pin', 'teeth', 'comb', 'burr', 'pin', 'silk', 'buckle', 'two', 'dash', 'pin',
-			'burr', 'flag', 'silk', 'burr', 'burr', 'silk', 'ratchet', 'silk', 'flag', 'width', 'grip'];
+			'burr', 'flag', 'silk', 'burr', 'burr', 'silk', 'ratchet', 'silk', 'flag', 'width'];
 		for (const id of ids) {
-			r.addXp(h, xpForNext(h.level, 1));
+			r.addXp(h, r.xpNeed(h));
 			const cards = h.smithyChoice.options;
 			const i = cards.includes(id) ? cards.indexOf(id) : cards.findIndex(key => !isEvolution(key));
 			assert(i >= 0);
 			pick(i);
 		}
 		h.hp = .42 * h.maxHp;
-		r.addXp(h, xpForNext(h.level, 1));
+		r.addXp(h, r.xpNeed(h));
 		assert(h.smithyChoice.options.includes('bandage'));
 		for (let i = 1; i <= 3; i++) {
 			const shown = h.smithyChoice.options;
@@ -144,7 +144,7 @@ test('#685 T replaces the actual hand even when an emergency bandage displaced a
 			assert(!h.smithyChoice.options.some(isEvolution));
 		}
 		pick(0);
-		r.addXp(h, xpForNext(h.level, 1));
+		r.addXp(h, r.xpNeed(h));
 		assert(h.smithyChoice.options.some(isEvolution), 'a bandage postponed the opportunity by one hand');
 	}
 });

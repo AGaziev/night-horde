@@ -4,9 +4,10 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 const src = p => pathToFileURL(path.join(process.cwd(), p)).href;
 const { Room } = await import(src('server/game.js'));
-const { gearOf, generator } = await import(src('public/shared/arsenal.js'));
+const { gearOf, generator, bagOf = cards => cards } = await import(src('public/shared/arsenal.js'));
+const { EVOLUTION_HANDS = [] } = await import(src('public/shared/evolutions.js'));
 const { smithyReward } = await import(src('server/smithy.js'));
-const { HERO, CARDS, QUEUE = '0', DOWN, ALLY, SEED = '51' } = process.env;
+const { HERO, CARDS, QUEUE = '0', DOWN, ALLY, SEED = '51', HP, EVO } = process.env;
 const listen = http.Server.prototype.listen;
 http.Server.prototype.listen = function (port, cb) {
 	return listen.call(this, 0, '127.0.0.1', () => { process.send({ ready: this.address().port }); cb?.(); });
@@ -16,11 +17,12 @@ Room.prototype.start = function (...args) {
 	Math.random = generator(4303);
 	if (ALLY) this.addPlayer(2, 'Напарник', ALLY);
 	if (!start.apply(this, args)) return false;
-	const h = this.heroes.get(1), ally = this.heroes.get(2), items = CARDS ? CARDS.split(',') : [];
+	const h = this.heroes.get(1), ally = this.heroes.get(2), picks = CARDS ? CARDS.split(',') : [], items = bagOf(picks);
 	h.forgeSeed = Number(SEED);
 	h.smithy.items = items;
-	h.smithy.stage = items.length;
-	if ('picks' in h.smithy) h.smithy.picks = Number(process.env.PICKS ?? items.length);
+	h.smithy.stage = picks.length;
+	if (h.smithy.picks) h.smithy.picks = picks; // #693: taken cards apart from their ranks
+	h.evoTurns = EVOLUTION_HANDS.filter(hand => hand <= picks.length).length - (EVO ? 1 : 0);
 	h.arsenal = gearOf(items);
 	this.recalcMods(h);
 	h.maxHp = h.hp = 900;
@@ -29,8 +31,8 @@ Room.prototype.start = function (...args) {
 	this.events.next = this.nextEliteT = this.nextInvasionT = Infinity;
 	this.bossAt = [];
 	this.peaks = [];
-	const n = Number(process.env.PICKS ?? items.length);
-	h.level = n + 1;
+	if (HP) h.hp = h.maxHp * Number(HP);
+	h.level = picks.length + 1;
 	for (let i = 0; i <= Number(QUEUE); i++) { h.level++; smithyReward(this, h, 'level'); }
 	for (let i = 0; i < 26; i++) {
 		const a = i * 2.4, d = 210 + (i % 5) * 34;

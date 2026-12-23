@@ -916,7 +916,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 					: game.smithy ? `Аванпостов на карте: ${arg2}. Победите все гарнизоны, чтобы получить Знамя и усилить оружие отряда`
 					: `Аванпостов на карте: ${arg2}. Все гарнизоны повержены — команда получит Знамя победителя и по легендарной перековке`, 'info');
 			} else if (arg === 'clear') ui.toast(`Аванпост ${arg2} зачищен. Сундук даст команде опыт и лечение`, 'info');
-			else if (arg === 'chest') ui.toast('Сундук аванпоста: +20% опыта до уровня и +20% здоровья живым союзникам', 'info');
+			else if (arg === 'chest') ui.toast('Сундук аванпоста: +' + (game.forgeLevels ? 10 : 20) + '% опыта до уровня и +20% здоровья живым союзникам', 'info');
 			else if (arg === 'won') {
 				ui.banner('⚑ Знамя победителя');
 				sound.legendary();
@@ -976,7 +976,9 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			const def = ITEMS[arg2];
 			if (!def) break;
 			if (game.smithy && arg2 === 'chest') break; // The weapon gain is already shown at the XP bar.
-			if (arg === state.me) ui.toast(`${def.name}: ${def.desc}`, 'info');
+			// #693: a level of the forge is worth two, the star keeps its experience.
+			const desc = game.forgeLevels && arg2 === 'star' ? 'Всем: 15% опыта до уровня и +20 здоровья' : def.desc;
+			if (arg === state.me) ui.toast(`${def.name}: ${desc}`, 'info');
 			else if (arg2 === 'rage' || arg2 === 'cracker' || arg2 === 'slowtime') ui.toast(`${game.meta(arg).name}: ${def.name}`, 'info');
 			break;
 		}
@@ -1037,7 +1039,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			const n = +(store.get('nh.coolHint') || 0);
 			if (n < 5) {
 				store.set('nh.coolHint', String(n + 1));
-				ui.toast(game.forgeLevels ? 'Кристаллы дают опыт всему отряду. На каждом уровне выберите улучшение клавишами 1–3' :
+				ui.toast(game.forgeLevels ? 'Кристаллы дают опыт всему отряду. На каждом уровне выберите улучшение клавишами 1–3. Многие карты приносят ещё одно свойство, оно написано после плюса' :
 					game.forgeItems ? 'Кристаллы приближают выбор предмета. Через 8 с они сами тянутся к вам' : game.smithy
 					? 'Кристаллы ускоряют ковку. Через 8 секунд они сами тянутся к вам'
 					: 'Оставленные кристаллы через 8 с ползут к вам. Кружите — и они догонят', 'info');
