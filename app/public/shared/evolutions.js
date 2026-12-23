@@ -41,8 +41,8 @@ const lines = [
 		['spearmaidenMaypole', 'Карусель', 'Остановись. Копьё воткнётся, и ближние закружатся на лентах.', 'Зажали? Замри, а потом уходи.'],
 		['spearmaidenTransfer', 'Пересадка', 'Встань в новом месте. Наездники перелетят к тебе прямо сквозь погоню.', 'Отбеги подальше, чтобы погоня растянулась.']],
 	['stormcaller', 'teeth',
-		['stormcallerBow', 'Скакалка', 'Между тобой и столбиком висит молния. Сверни, и погоня подпрыгнет.', 'Вильни шире, и упадёт больше. Выстрелы молния тоже гасит.'],
-		['stormcallerSparrows', 'Воробьи', 'На молнию садятся воробьи. Сверни, и каждый унесёт по врагу.', 'Сколько сидит, столько и улетит. Хватит и одного.']],
+		['stormcallerLeap', 'Чехарда', 'Сверни, и молния поскачет по головам погони. Выпрямись, и она грохнет.', 'Кружи дольше: больше прыжков и громче удар.'],
+		['stormcallerRelay', 'Эстафета', 'Последний схватит молнию, как палочку, и понесёт её своим.', 'Сверни ещё раз: молния прилетит прямо к палочке.']],
 	['stormcaller', 'special',
 		['stormcallerCloud', 'Сытая туча', 'Туча за тобой толстеет от погони. Выбеги из тени, и грянет гром.', 'Сделай крюк, чтобы набилось побольше. Рывок выносит сразу.'],
 		['stormcallerRain', 'Упыриный дождь', 'Гром засосёт врагов в тучу. Выбеги из тени ещё раз, и они посыплются.', 'Подведи тучу к новой толпе. Враги упадут своим на головы.']],
@@ -103,9 +103,11 @@ const retired = [
 	['stormcaller', 'orb', 'orb', 'Шаровая молния', 'Шар копил сильный удар в одну цель.'],
 	['stormcaller', 'arc', 'orb', 'Пробой', 'Разряд шара бил всех на пути молнии.'],
 	['smith', 'tremor', 'whirl', 'Сотрясение', 'Удар молота на дуге оглушал соседей.'],
+	['stormcaller', 'stormcallerBow', 'stormcallerBow', 'Скакалка', 'За тобой тянулась верёвка из молнии. На повороте погоня прыгала через неё.'],
+	['stormcaller', 'stormcallerSparrows', 'stormcallerSparrows', 'Воробьи', 'На верёвку садились воробьи. На повороте они уносили врагов.'],
 ];
-// Frames of evo_cards.png in order: every card, then the pictures of v97 that live on here.
-const oldArt = ['chime', 'ranks', 'outpost', 'fuel', 'orb', 'whirl'];
+// Frames of evo_cards.png in order: every card, then the pictures of v97 and v98 that live on here.
+const oldArt = ['chime', 'ranks', 'outpost', 'fuel', 'orb', 'whirl', 'stormcallerBow', 'stormcallerSparrows'];
 export const retiredCards = Object.create(null);
 for (const [hero, id, art, title, action] of retired) {
 	retiredCards[id] = [1, RETIRED, title, action, 'Больше не выдаётся.', 'special', null, hero, lines.length * 2 + oldArt.indexOf(art)];

@@ -29,16 +29,18 @@ const away = () => { let a = null; return v => {
 	if (!a || v.t > a.till || c > 2) { const u = m ? unit({ x: -m.x, y: -m.y }) : { x: 1, y: 0 }; a = { ...u, till: v.t + .9 }; }
 	return { x: a.x, y: a.y, dash: c >= 3 };
 }; };
-// Lets the pursuit string out behind, then swerves across it.
-const skip = () => { const run = kite(1.1, 130); let k = 1, till = 0, turn = 0; return v => {
-	const q = v.extra?.[0], m = mass(v, 260);
-	if (!q || !m || m.n < 2) return run(v);
-	const u = unit(m), side = { x: -u.y, y: u.x };
-	const behind = v.foes.filter(f => D(f) < 250 && (f.x * u.x + f.y * u.y) > 25).length;
-	if (v.t > till && behind >= 3 && v.t > turn) { till = v.t + .7; turn = v.t + 1.6; k = -k; }
-	const g = v.t < till ? add({ x: side.x * k, y: side.y * k }, u, -.25) : add({ x: -u.x, y: -u.y }, side, .2 * k);
-	return { ...g, dash: v.foes.filter(f => D(f) < 60).length >= 4 };
+// #694. Runs from the pursuit, then turns around it for a while, then runs straight again. Knows nothing of the cards,
+// so the same person can play the old move and the new one.
+const loop = (straight = 1.3, round = 1.5) => { let side = 1, till = 0, bend = false, a = 0; return v => {
+	const m = mass(v, 320), near = v.foes.filter(f => D(f) < 60);
+	if (!m) return { x: Math.cos(v.t * .8), y: Math.sin(v.t * .8) };
+	const u = unit(m);
+	if (v.t > till) { bend = !bend; till = v.t + (bend ? round : straight); if (bend) side = -side; else a = Math.atan2(-u.y, -u.x) + side * .5; }
+	let g = bend ? add({ x: -u.y * side, y: u.x * side }, u, D(m) > 150 ? .35 : -.45) : { x: Math.cos(a), y: Math.sin(a) };
+	for (const f of near) g = add(g, unit(f), -.8);
+	return { ...g, dash: near.length >= 4 };
 }; };
+const skip = loop;
 // Hugs the near rim while they pour in, leaves when the belly looks good.
 const shade = (want = 5) => { const run = kite(.9, 150); return v => {
 	const q = v.extra?.[1]; if (!q) return run(v);
@@ -70,15 +72,15 @@ const scene = (cards, setup, think, o = {}) => ({ cards: ['teeth', 'special', ..
 	} });
 const boss = x => { night(300, 10)(x); const b = x.room.spawnEnemy('ram', [x.h], .5, [x.h.x + 330, x.h.y]); b.hp = b.maxHp = 9000; };
 const spit = x => { night(240, 14)(x); for (let i = 0; i < 6; i++) x.spawn(300, -200 + i * 80, 'spitter', 3); };
-const B = 'stormcallerBow', S = 'stormcallerSparrows', K = 'stormcallerCloud', R = 'stormcallerRain', T = 'stormcallerTroika', Q = 'stormcallerQueue';
+const B = 'stormcallerLeap', S = 'stormcallerRelay', K = 'stormcallerCloud', R = 'stormcallerRain', T = 'stormcallerTroika', Q = 'stormcallerQueue';
 export const scenes = {
-	rope: scene([B], night(200, 26), skip), ropeAway: scene([B], night(200, 26), away), ropeEarly: scene([B], night(95, 14), kite), ropeShots: scene([B], spit, skip),
-	birds: scene([B, S], night(230, 30), skip), birdsAway: scene([B, S], night(230, 30), away),
+	leap: scene([B], night(200, 26), loop), leapAway: scene([B], night(200, 26), away), leapEarly: scene([B], night(95, 14), kite), leapShots: scene([B], spit, loop),
+	relay: scene([B, S], night(230, 30), loop), relayAway: scene([B, S], night(230, 30), away),
 	cloud: scene([K], night(200, 26), shade), cloudAway: scene([K], night(200, 26), away), cloudEarly: scene([K], night(95, 14), kite),
 	rain: scene([K, R], night(230, 30), shade), rainAway: scene([K, R], night(230, 30), away),
 	troika: scene([T], night(200, 26), gates), troikaAway: scene([T], night(200, 26), away), troikaEarly: scene([T], night(95, 14), gates),
 	queue: scene([T, Q], night(230, 30), gates), queueAway: scene([T, Q], night(230, 30), away),
-	trio: scene([B, K, T, Q], night(290, 46, 1.2), all, { ally: 'witch', ms: 22000 }), trioBirds: scene([B, S, K, T], night(290, 46, 1.2), all, { ally: 'stormcaller', ms: 20000 }),
+	trio: scene([B, K, T, Q], night(290, 46, 1.2), all, { ally: 'witch', ms: 22000 }), trioRelay: scene([B, S, K, T], night(290, 46, 1.2), all, { ally: 'stormcaller', ms: 20000 }),
 	trioRain: scene([B, K, R, T], night(290, 46, 1.2), all, { ally: 'witch', ms: 20000 }),
 	boss: scene([B, K, T, Q], boss, all), none: scene([], night(200, 26), skip),
 };

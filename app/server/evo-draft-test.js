@@ -35,9 +35,9 @@ test('#685 Every evolution has a separate owner-only follow-up, with no free sta
 	assert(!allowed({}, 'noSuchCard', 'ranger'));
 });
 
-test('#687 A card retired after v97 keeps its name in an old run and is never dealt again', () => {
+test('#687 A card retired after v97 or v98 keeps its name in an old run and is never dealt again', () => {
 	const v97 = ['focus', 'pierce', 'sabbath', 'cackle', 'quicksilver', 'gild', 'fuel', 'firewall', 'ranks', 'hook',
-		'orb', 'arc', 'outpost', 'rebound', 'whirl', 'tremor', 'chime', 'reprise'];
+		'orb', 'arc', 'outpost', 'rebound', 'whirl', 'tremor', 'chime', 'reprise', 'stormcallerBow', 'stormcallerSparrows'];
 	for (const id of v97) assert(common[id], id);
 	for (const id of Object.keys(retiredCards)) {
 		const hero = common[id][7];

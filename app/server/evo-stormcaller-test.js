@@ -1,4 +1,4 @@
-// #687: the rope, the cloud and the troika of the storm caller, all through a real room.
+// #687, #694: the leapfrog, the cloud and the troika of the storm caller, all through a real room.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from './game.js';
@@ -8,7 +8,7 @@ import { TICK_HZ } from '../public/shared/content.js';
 import { POSE } from './evo-stormcaller-kit.js';
 
 const dt = 1 / TICK_HZ;
-const PAIRS = [['stormcallerBow', 'stormcallerSparrows'], ['stormcallerCloud', 'stormcallerRain'], ['stormcallerTroika', 'stormcallerQueue']];
+const PAIRS = [['stormcallerLeap', 'stormcallerRelay'], ['stormcallerCloud', 'stormcallerRain'], ['stormcallerTroika', 'stormcallerQueue']];
 
 function arena(cards = [], { ally = null, waves = false, at = 10 } = {}) {
 	const room = new Room('GROZA', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
@@ -99,106 +99,128 @@ test('#687 The cards leave the main lightning as strong as it was', () => {
 	for (const cards of [PAIRS[0], PAIRS[1], PAIRS[2]]) assert.deepEqual(hurt(cards), hurt([]));
 });
 
-test('#687 Скакалка: a straight run only trails the rope, a swerve makes the pack jump and sit down', () => {
-	const a = arena(['stormcallerBow']);
-	quiet(a);
-	const q = a.h.arsenalState.stormcallerBow;
-	assert(q);
-	Object.assign(q, { x: a.h.x - 240, y: a.h.y, hop: null });
-	const foes = [-60, -90, -130].map(x => a.foe(x, 30));
-	const keep = () => foes.forEach((e, i) => { if (!e.hold) { e.x = a.h.x - 60 - i * 35; e.y = 30; } });
-	a.go(.35, [1, 0], keep);
-	assert.equal(a.stat('stormcallerBow'), 0, 'straight: nobody jumps');
-	assert.equal(a.extra()[0][2], 0, 'the rope is dim');
-	const hp = a.h.hp;
-	a.go(.45, [0, 1], () => {});
-	assert(a.stat('stormcallerBow') >= 2, 'the swerve takes them');
-	assert(a.poses().every(p => p === POSE.hop));
-	assert(foes.filter(e => e.hold).length >= 2);
-	assert.equal(a.h.hp, hp);
-	a.go(2.2, [0, 1]);
-	assert(foes.every(e => !e.hold), 'and lets them go');
-	assert(foes.every(e => e.hp < e.maxHp || e.dead));
-});
+// A pursuit that keeps up with her: the bodies nobody leads walk along at the same places around her.
+const chase = (a, n = 8, r = 90) => {
+	const foes = Array.from({ length: n }, (_, i) => a.foe(-r - (i % 4) * 34, (i % 5 - 2) * 34));
+	const at = foes.map(e => [e.x - a.h.x, e.y - a.h.y]);
+	return { foes, keep: () => foes.forEach((e, i) => { if (!e.hold && !e.dead) { e.x = a.h.x + at[i][0]; e.y = a.h.y + at[i][1]; } }) };
+};
+const circle = t => [Math.cos(t * 2.2), Math.sin(t * 2.2)];
 
-test('#687 Скакалка: the whip reaches the pack that runs beside the rope, white only while it hits', () => {
-	for (const side of [70, -70]) {
-		const a = arena(['stormcallerBow']);
-		quiet(a);
-		const q = a.h.arsenalState.stormcallerBow;
-		a.go(.8, [1, 0]);
-		Object.assign(q, { x: a.h.x - 240, y: a.h.y, hop: null, sat: a.room.time });
-		const foes = [-70, -105, -140, -175].map(x => a.foe(x, side));
-		foes.forEach(e => { e.stuckAt = { x: e.x, y: e.y }; });
-		const stay = () => foes.forEach(e => { if (!e.hold) Object.assign(e, e.stuckAt); });
-		a.go(.2, [1, 0], stay);
-		assert.equal(a.stat('stormcallerBow'), 0);
-		assert.equal(a.extra()[0][2], 0);
-		// Away from them for one side, towards them for the other: the same answer.
-		a.go(.6, [0, 1], stay);
-		assert(a.stat('stormcallerBow') >= 3, side + ': ' + a.stat('stormcallerBow'));
-		assert(a.extra()[0][5] > 0 || a.stat('stormcallerBow') === 4);
-		a.go(1, [0, 1]);
-		assert.equal(a.extra()[0][2], 0, 'blue again');
+test('#694 Чехарда: a straight run and standing leave the usual lightning alone', () => {
+	for (const way of [[1, 0], null]) {
+		const a = arena(['stormcallerLeap']);
+		const { keep } = chase(a);
+		a.go(4, way, keep);
+		assert.equal(a.stat('stormcallerLeap'), 0);
+		assert.equal(a.extra() || null, null);
+		assert(a.stat('main') >= 3, 'the usual bolts go on');
 	}
-	// The first tick of the crack has no belly yet: those far on the other side stay on their feet.
-	const f = arena(['stormcallerBow']);
-	quiet(f);
-	f.go(.8, [1, 0]);
-	Object.assign(f.h.arsenalState.stormcallerBow, { x: f.h.x - 240, y: f.h.y, hop: null, sat: f.room.time });
-	const near = [-80, -120, -160].map(x => f.foe(x, 60)), far = [-80, -120, -160].map(x => f.foe(x, -170));
-	const all = [...near, ...far].map(e => [e, e.x, e.y]), fell = new Set();
-	f.go(.6, [0, 1], () => { for (const [e, x, y] of all) if (e.hold) fell.add(e); else Object.assign(e, { x, y }); });
-	assert(near.filter(e => fell.has(e)).length >= 2, 'the near side falls');
-	assert.equal(far.filter(e => fell.has(e)).length, 0, 'the far side stands');
-	const b = arena(['stormcallerBow']);
-	quiet(b);
-	b.go(4, t => (t % 1 < .5 ? [1, 0] : [0, 1]), () => assert.equal(b.extra()[0][2], 0, 'nobody around: never white'));
 });
 
-test('#687 Скакалка: the rope puts out spit as it did before', () => {
-	const a = arena(['stormcallerBow']);
-	quiet(a);
-	const q = a.h.arsenalState.stormcallerBow;
-	Object.assign(q, { x: a.h.x + 200, y: a.h.y, hop: null });
-	a.go(.1);
-	// The spit flies over the post straight at her.
-	const from = a.foe(290, 0, 'spitter', 1e6), at = { x: from.x, y: from.y };
-	a.go(9, null, () => {
-		Object.assign(q, { x: a.h.x + 200, y: a.h.y, hop: null, sat: a.room.time });
-		Object.assign(from, at);
-	});
-	assert(a.stat('stormcallerShield') >= 2, 'put out: ' + a.stat('stormcallerShield'));
-	assert.equal(a.h.hp, 5000);
+test('#694 Чехарда: a turn sends the bolt over the heads at once, for as long as she keeps turning', () => {
+	const a = arena(['stormcallerLeap']);
+	const { foes, keep } = chase(a);
+	a.go(1, [1, 0], keep);
+	a.h.weapons.get('lightning').t = 1e9;
+	a.go(.45, [0, 1], keep);
+	assert(a.stat('stormcallerLeap') >= 1, 'answers within half a second');
+	assert(a.poses().includes(POSE.step));
+	const hp = a.h.hp;
+	a.go(1.6, circle, keep);
+	assert(a.stat('stormcallerLeap') >= 8, 'goes on: ' + a.stat('stormcallerLeap'));
+	assert.equal(a.stat('stormcallerSlam'), 0, 'no slam while she turns');
+	assert(foes.filter(e => e.hold).length >= 5, 'the pursuit sits');
+	assert.equal(a.h.hp, hp);
 });
 
-test('#687 Воробьи: birds gather while she runs straight, one swerve and each leaves with an enemy', () => {
+test('#694 Чехарда: straightening up makes it slam into the thickest heap, everyone is free soon after', () => {
+	const a = arena(['stormcallerLeap']);
+	const { foes, keep } = chase(a);
+	a.go(1, [1, 0], keep);
+	a.go(1.4, circle, keep);
+	const last = circle(1.4);
+	a.h.arsenalStats = {};
+	a.go(1.1, last, keep);
+	assert.equal(a.stat('stormcallerSlam'), 1);
+	assert(a.kinds().includes(11));
+	assert.equal(a.stat('special'), 1, 'the thunder of the usual card is in the slam');
+	a.go(.3, last, keep);
+	assert(a.stat('teeth') >= 1, 'and the return to the first one');
+	a.go(2.6, last);
+	assert(foes.every(e => !e.hold));
+	assert(foes.filter(e => e.hp < e.maxHp || e.dead).length >= 6);
+	assert.equal(a.extra() || null, null);
+});
+
+test('#694 Чехарда: the longer the turn, the wider the slam, and she can start again at once', () => {
+	const wide = s => {
+		const a = arena(['stormcallerLeap']);
+		const { keep } = chase(a, 12);
+		a.go(1, [1, 0], keep);
+		a.go(s, circle, keep);
+		a.go(1.1, circle(s), keep);
+		const q = a.seen.find(f => f[0] === 'forgefx' && f[2] === 11);
+		assert(q, 'slam after ' + s);
+		a.go(1.5, t => circle(s + 1 + t), keep);
+		assert(a.extra()?.[0], 'the next turn plays again');
+		return q[5];
+	};
+	assert(wide(1.8) > wide(.6));
+});
+
+test('#694 Чехарда: two stragglers get the ordinary bolt', () => {
+	const a = arena(['stormcallerLeap']);
+	const { keep } = chase(a, 2);
+	a.go(5, circle, keep);
+	assert.equal(a.stat('stormcallerLeap'), 0);
+	assert(a.stat('main') >= 4);
+});
+
+test('#694 Эстафета: the last one runs off with the bolt, hands it over and falls, the turn calls it back', () => {
 	const a = arena(PAIRS[0]);
-	quiet(a);
-	const q = a.h.arsenalState.stormcallerBow;
-	const far = () => { Object.assign(q, { x: a.h.x - 240, y: a.h.y, hop: null, sat: a.room.time }); };
-	a.go(3, [1, 0], far);
-	assert(a.extra()[0][4] >= 4, 'birds in the row');
-	assert.equal(a.stat('stormcallerSparrows'), 0);
-	const foes = [-60, -90, -120, -150, -180].map(x => a.foe(x, 26));
-	a.go(.3, [0, 1]);
-	assert(a.stat('stormcallerSparrows') >= 3);
-	assert(a.poses().includes(POSE.bird));
-	const before = foes.filter(e => e.hold?.data.m === POSE.bird).map(e => [e, Math.hypot(e.x - a.h.x, e.y - a.h.y)]);
-	a.go(.8, [0, 1]);
-	assert(before.length && before.every(([e, d]) => e.dead || Math.hypot(e.x - a.h.x, e.y - a.h.y) > d + 90), 'carried away from her');
-	assert(a.extra()[0][4] <= 3, 'the rope is almost empty');
-	// The rope itself does not have to touch anybody, and without prey the birds only flutter.
-	const b = arena(PAIRS[0]);
-	quiet(b);
-	b.go(3, [1, 0]);
-	const birds = b.extra()[0][4];
-	b.go(.5, [0, 1]);
-	assert.equal(b.stat('stormcallerSparrows'), 0);
-	assert(b.extra()[0][4] >= birds, 'nobody left');
-	b.foe(150, 120);
-	b.go(.4, [-1, 0]);
-	assert.equal(b.stat('stormcallerSparrows'), 1);
+	const { keep } = chase(a, 10);
+	// The others stand further back, that is where the baton goes.
+	const crew = Array.from({ length: 14 }, (_, i) => a.foe(-240 - (i % 7) * 40, (i % 4 - 1.5) * 50)), spot = crew.map(e => [e.x, e.y]);
+	const stay = () => { keep(); crew.forEach((e, i) => { if (!e.hold) [e.x, e.y] = spot[i]; }); };
+	a.go(.5, [1, 0], stay);
+	a.go(1.2, circle, stay);
+	const way = circle(1.2);
+	let ran = 0;
+	a.go(3, way, () => {
+		stay();
+		const n = a.poses().filter(p => p === POSE.run).length;
+		assert(n <= 1, 'one baton');
+		ran += n;
+	});
+	assert(ran > 10, 'somebody runs');
+	assert(a.stat('stormcallerRelay') >= 2, 'passes ' + a.stat('stormcallerRelay'));
+	const s = a.h.arsenalState;
+	if (!s.stormRelay) return assert(a.stat('stormcallerRelay') >= 5, 'it was carried to the end');
+	const runner = s.stormRelay.e;
+	a.go(.5, [-way[1], way[0]], stay);
+	assert(!s.stormRelay || s.stormRelay.e !== runner, 'the bolt came to the baton');
+	assert.equal(s.stormcallerLeap?.path[1]?.id, runner.id);
+});
+
+test('#694 A lone boss is hopped on again and again, no weaker than by the usual bolt, and never led', () => {
+	const loss = cards => {
+		const a = arena(cards);
+		const boss = a.room.spawnEnemy('ram', [a.h], .5, [a.h.x - 90, a.h.y + 20]);
+		boss.hp = boss.maxHp = 1e6;
+		a.room.rebuildGrid();
+		a.go(9, t => (t % 3 < 2 ? circle(t) : circle(t - t % 3 + 2)), () => {
+			assert(!boss.hold);
+			Object.assign(boss, { x: a.h.x - 90, y: a.h.y + 20 });
+		});
+		return [boss.maxHp - boss.hp, a];
+	};
+	const [plain] = loss([]);
+	for (const cards of [['stormcallerLeap'], PAIRS[0]]) {
+		const [n, a] = loss(cards);
+		assert(n >= plain * .9 && n < plain * 2.2, `${cards}: ${n} against ${plain}`);
+		assert(a.stat('stormcallerLeap') > 5);
+	}
 });
 
 test('#687 Сытая туча: it eats the pursuit, waits while she stays under it and thunders when she leaves', () => {
@@ -391,29 +413,21 @@ test('#687 Тройка: the sledge does not start on top of her, whichever side
 	}
 });
 
-test('#687 A dash moves the post to where she started and never breaks the three moves', () => {
-	const a = arena(['stormcallerBow', 'stormcallerCloud', 'stormcallerTroika']);
+test('#687 A dash never breaks the three moves', () => {
+	const a = arena(['stormcallerLeap', 'stormcallerCloud', 'stormcallerTroika']);
 	quiet(a);
-	const from = { x: a.h.x, y: a.h.y };
+	const { keep } = chase(a);
+	a.go(.6, circle, keep);
+	assert(a.extra()[0], 'the bolt is out');
 	a.dash(1, 0);
 	assert(a.h.dash, 'the dash is accepted');
-	a.go(1);
-	const q = a.h.arsenalState.stormcallerBow;
-	assert(Math.hypot(q.x - from.x, q.y - from.y) < 60, `${q.x} ${q.y}`);
+	a.go(1.5, null, keep);
+	assert(!a.extra()[0], 'it has slammed and is gone');
 	assert(a.extra()[1] && a.extra()[2]);
 });
 
-test('#687 Скакалка: a dash out of a ring of enemies knocks a good part of it down', () => {
-	const a = arena(['stormcallerBow']);
-	quiet(a);
-	Array.from({ length: 24 }, (_, i) => a.foe(Math.cos(i * .262) * (75 + i % 3 * 38), Math.sin(i * .262) * (75 + i % 3 * 38)));
-	a.dash(1, 0);
-	a.go(1);
-	assert(a.stat('stormcallerBow') >= 5, 'down ' + a.stat('stormcallerBow'));
-});
-
 test('#687 A boss is struck by all three, never led, and the queue goes past him', () => {
-	const a = arena(['stormcallerBow', 'stormcallerCloud', ...PAIRS[2]]);
+	const a = arena(['stormcallerLeap', 'stormcallerCloud', ...PAIRS[2]]);
 	quiet(a);
 	const boss = a.room.spawnEnemy('ram', [a.h], .5, [a.h.x - 90, a.h.y + 20]);
 	boss.hp = boss.maxHp = 1e6;
@@ -427,7 +441,7 @@ test('#687 A boss is struck by all three, never led, and the queue goes past him
 		if (Math.hypot(boss.x - a.h.x, boss.y - a.h.y) > 170) Object.assign(boss, { x: a.h.x - 90, y: a.h.y + 20 });
 	});
 	assert(boss.hp < boss.maxHp - 60);
-	for (const id of ['stormcallerBow', 'stormcallerCloud', 'stormcallerTroika']) assert(a.stat(id) > 0, id);
+	for (const id of ['stormcallerLeap', 'stormcallerCloud', 'stormcallerTroika']) assert(a.stat(id) > 0, id);
 });
 
 test('#687 Spitters and bloaters are led too, the elite is only slowed', () => {
@@ -489,9 +503,11 @@ test('#687 Early waves of ordinary enemies already give every move something to 
 			const a = arena(cards, { waves: true, at: 95 });
 			a.go(24, t => {
 				const g = a.h.arsenalState?.stormcallerTroika?.gate;
-				return g ? [g.x - a.h.x, g.y - a.h.y] : [Math.cos(t * 1.1), Math.sin(t * 1.1)];
+				// Round the crowd, then a stretch straight ahead.
+				const u = (t - Math.max(0, t % 4 - 2.6)) * 1.4;
+				return g ? [g.x - a.h.x, g.y - a.h.y] : [Math.cos(u), Math.sin(u)];
 			});
-			// The field is empty for the first eight seconds. A few enemies go to the birds, the rope has nobody left.
+			// The field is empty for the first eight seconds. The rest is up to the crowd.
 			const id = cards.at(-1);
 			assert(a.stat(id) >= (id === 'stormcallerRain' ? 1 : 3), id + ' ' + a.stat(id));
 		}
