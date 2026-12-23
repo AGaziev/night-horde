@@ -4534,7 +4534,7 @@ export class Renderer {
 					name: textBounds(ctx, meta.name, nx, ny),
 				});
 			}
-			if (atFeet && !ownLayer) {
+			if (atFeet && !ownLayer || down && this.fallenHidden?.has(pid)) { // #695: his pointer carries the name
 				ctx.textAlign = 'center';
 				continue;
 			}
@@ -4702,7 +4702,7 @@ export class Renderer {
 		for (const row of b.p) {
 			if (row[P.st] !== 1) continue;
 			const pid = row[P.pid], pos = game.playerPos(pid, this.tmp);
-			if (!pos || !this.visible(pos.x, pos.y)) continue;
+			if (!pos || !this.visible(pos.x, pos.y) || this.fallenHidden?.has(pid)) continue; // a pointer speaks for him
 			const up = Math.min(1, this.fallenFor(pid, now) / 0.25);
 			const k = this.calm() ? 1 : Math.floor(now * s.fps + pid * 1.7) % s.frames;
 			blit(ctx, s, k, pos.x, pos.y - 4, SIGN_SCALE * (0.4 + 0.6 * up), false);

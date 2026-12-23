@@ -6,6 +6,7 @@ const STEP = 3; // px towards the centre while the caption is cut by the window 
 const EDGE = 28; // px from the window edge to the middle of an arrow
 const PAD = 4; // px between a caption and the window edge
 const GAP = 3; // px between two pointers, and between a pointer and a panel
+const BODY = 32; // px from a target inside the window: the ring round a fallen hero stays open
 const DEEPEST = 0.45; // share of the way to the edge: closer to the hero a pointer would be taken for a thing in the field
 const SOFT = 0.62; // the same while keeping off a passing banner or toast
 
@@ -30,7 +31,7 @@ export function placePointer({ w, h, target, caption, size, hard, soft = [], tak
 	if (dist < 1) return null;
 	const c = dx / dist, s = dy / dist, ang = Math.atan2(dy, dx), at = captionOffset(ang, caption.w, caption.h, size);
 	const edge = Math.min((cx - EDGE) / Math.max(1e-6, Math.abs(c)), (cy - EDGE) / Math.max(1e-6, Math.abs(s)));
-	const from = Math.min(edge, dist - size - 10), hw = caption.w / 2, hh = caption.h / 2;
+	const from = Math.min(edge, dist - size - BODY), hw = caption.w / 2, hh = caption.h / 2;
 	// How far towards the centre a pointer at distance d must step to come clear of a box, 0 when it is clear. The arrow and
 	// the caption are boxes sliding along one line, so the way out of a box is known at once.
 	const out = (d, o, gap) => Math.max(leave(d, 0, 0, size, size, o, gap), leave(d, at.x, at.y, hw, hh, o, gap));

@@ -152,6 +152,10 @@ test('a board stands over every fallen hero in sight, the name above it', () => 
 	ctx.drawImage = () => {};
 	r.drawFallenSigns(ctx, game, 5);
 	assert.deepEqual(asked, [0, 'sign 1', 3000]);
+	asked.length = 0;
+	r.fallenHidden = new Set([1]);
+	r.drawFallenSigns(ctx, game, 5);
+	assert.deepEqual(asked, [0, 3000], 'no board while a pointer shows the way');
 });
 
 test('a body cut by the window edge or under a panel is out of sight; the border does not blink', () => {
