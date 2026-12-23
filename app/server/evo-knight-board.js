@@ -11,13 +11,14 @@ const LIFE = 4.5, LIFE_TOWER = 6, BACK = .45, FAST = .12, MOST = 16, PROPER = 4;
 const GRAND = .6, TOSS = .62, FACE = .26; // the return with the last jumper, the return by way of the boss
 const CALL = 240, CROWD = 14, TOUCH = 34, GRIP = 72;
 const FLY = 210, AIR = .62, CLEAR = 120, REST = 3;
-const TALL = 5, TIER = 215, STEP = 38, TEETER = .22, TOPPLE = .36, IDLE = .9, PAUSE = .8;
+const TALL = 5, TIER = 290, STEP = 38, TEETER = .22, TOPPLE = .36, IDLE = .9, PAUSE = .8;
 
 // The screen is much lower than it is wide: a shield left above or below is lost from sight first.
 const upright = d => Math.abs(d.y);
 const seen = (h, p, x = 640, y = 360) => Math.abs(h.x - p.x) < x && Math.abs(h.y - p.y) < y;
-// The tower grows upwards: above the hero it needs room on the screen, below him it does not.
 const shown = (h, p) => Math.abs(h.x - p.x) < 600 && p.y - h.y < 330 && p.y - h.y > -TIER;
+// The tower grows upwards: a shield left above the hero has less screen over it, so its tower is lower.
+const tallest = (h, p) => Math.min(TALL, Math.floor((375 - Math.max(0, h.y - p.y)) / STEP));
 export const layAt = h => (h.dash ? point(h, Math.atan2(h.dash.y, h.dash.x), 90 * upright(h.dash)) : { x: h.x, y: h.y });
 
 const heroes = room => [...room.heroes.values()].filter(h => h.st === 0 && !h.offline);
@@ -148,7 +149,7 @@ function tower(c, v, p) {
 	}
 	const n = p.tower.length;
 	if (!n) return;
-	if (n > 1 && (n >= TALL && now > p.topAt + .3 || now >= p.idle || !shown(c.h, p) && now > p.topAt + .2 || now >= p.until - .1 || c.h.dash)) return topple(c, p);
+	if (n > 1 && (n >= tallest(c.h, p) && now > p.topAt + .3 || now >= p.idle || !shown(c.h, p) && now > p.topAt + .2 || now >= p.until - .1 || c.h.dash)) return topple(c, p);
 	if (n === 1 && now >= p.idle) {
 		const [e] = p.tower;
 		p.tower = [];
@@ -214,7 +215,7 @@ export function boardStep(c, v) {
 		if (first) {
 			p.next = now + FAST;
 			// A tower beyond the edge of the screen is of no use: there they simply jump.
-			if (b.knightAcrobats && now >= p.towerAt && p.tower.length < TALL && shown(h, p)) {
+			if (b.knightAcrobats && now >= p.towerAt && p.tower.length < tallest(h, p) && shown(h, p)) {
 				p.next = now + .16;
 				climb(c, p, first);
 			} else if (!p.tower.length && jump(c, p, first)) return end(c, v, GRAND);

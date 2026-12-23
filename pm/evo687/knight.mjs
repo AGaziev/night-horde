@@ -61,5 +61,6 @@ export const scenes = {
 	still: { cards: ['teeth', 'outpost', 'knightDoor'], hp: 900, setup: pack(30, 6), async play({ wait, press, down, up, shot }) { await wait(700); await shot('1'); await wait(900); await shot('2'); await down('D'); await wait(500); await shot('3'); await wait(180); await shot('4'); await up('D'); await press('A', 900); await wait(1500); } },
 	turn: { cards: ['teeth', 'knightOle', 'knightHares'], hp: 900, setup: pack(30, 6), async play({ wait, press }) { await press('D', 900); await press('W', 1900); await press('A', 700); await press('W', 1800); await wait(900); } },
 	jump: { cards: ['teeth', 'knightSpringboard', 'knightAcrobats'], hp: 900, setup: pack(34, 6), async play({ wait, dash, press }) { await wait(1300); await dash('A', 300); await press('A', 900); await press('W', 2500); await wait(1200); } },
+	jumpDown: { cards: ['teeth', 'knightSpringboard', 'knightAcrobats'], hp: 900, setup: pack(34, 6), async play({ wait, dash, press }) { await wait(1300); await dash('S', 300); await press('S', 900); await wait(2500); await wait(1200); } },
 };
 Object.assign(scenes, (await import('./knight-fix.mjs')).scenes);

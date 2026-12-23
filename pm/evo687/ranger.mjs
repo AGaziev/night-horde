@@ -64,6 +64,7 @@ export const scenes = {
 		async play({ wait, press, shot }) { await press('A', 380); await wait(700); await shot('focus'); await press('A', 700); await shot('fan'); },
 	},
 	// A still pack of every kind: the plainest picture of a move.
+	focusHold: { cards: ['focus', 'pierce'], hp: 900, setup: ring, async play({ wait, press }) { await press('A', 700); await wait(4500); } },
 	headsShow: {
 		cards: ['teeth', 'rangerHeads', 'rangerWhoseHead'], hp: 900, setup: ring,
 		async play({ wait, down, up, p }) { await wait(700); await down('A'); await wait(60); await p.keyboard.press('Space'); await wait(1700); await up('A'); await down('W'); await wait(3500); await up('W'); },
@@ -89,7 +90,7 @@ export const scenes = {
 	sheafFlee: wave(['rangerSheaf', 'rangerTow'], () => flee),
 	tow: wave(['rangerSheaf', 'rangerTow'], () => loop(true)),
 	towLate: wave(['rangerSheaf', 'rangerTow'], () => loop(true), 290),
-	all: wave(['focus', 'rangerHeads', 'rangerSheaf', 'rangerTow'], () => {
+	trio: wave(['focus', 'rangerHeads', 'rangerSheaf', 'rangerTow'], () => {
 		const a = heads(false), b = loop(true);
 		return v => { const w = a(v); return w.dash ? w : v.extra?.[1] ? w : b(v); };
 	}, 280, 30, { ally: 'witch' }),

@@ -356,10 +356,10 @@ function look(view, type, m, age, v, id) {
 }
 
 export function status(id, { extra }) {
-	if (id === 'stormcallerSparrows' && extra?.[0]?.[4]) return 'Птиц: ' + extra[0][4];
-	if (id === 'stormcallerCloud' && extra?.[1]?.[2] >= 8) return 'Сыта';
-	if (id === 'stormcallerRain' && extra?.[1]?.[3]) return 'Улов: ' + extra[1][3];
-	if (id === 'stormcallerTroika' && extra?.[2]?.[0]) return 'Ворота';
-	if (id === 'stormcallerQueue' && extra?.[2]?.[2]?.[4]) return 'Очередь: ' + extra[2][2][4];
+	if (id === 'stormcallerSparrows' && extra?.[0]?.[4]) return 'птиц ' + extra[0][4];
+	if (id === 'stormcallerCloud' && extra?.[1]?.[2] >= 8) return 'сыта';
+	if (id === 'stormcallerRain' && extra?.[1]?.[3]) return 'улов ' + extra[1][3];
+	if (id === 'stormcallerTroika' && extra?.[2]?.[0]) return 'ворота';
+	if (id === 'stormcallerQueue' && extra?.[2]?.[2]?.[4]) return 'очередь ' + extra[2][2][4];
 	return '';
 }

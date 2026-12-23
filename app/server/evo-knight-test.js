@@ -547,6 +547,18 @@ test('#687 Акробаты: running straight away from the shield still builds 
 	assert.ok(tall >= 4, 'tower of ' + tall);
 });
 
+test('#687 Акробаты: a shield left above the knight gets a lower tower that fits the screen', () => {
+	const b = battle(['knightSpringboard', 'knightAcrobats']);
+	b.run(.1); b.dash(0, 1); b.run(.3, 0, 1);
+	const p = b.h.arsenalState.evo.board;
+	assert.ok(p);
+	while (b.h.y - p.y < 245) b.tick(0, 1);
+	for (let i = 0; i < 8; i++) b.spawn('ghoul', p.x + (i % 3 - 1) * 14, p.y - 40 - i * 14);
+	let tall = 0;
+	for (let i = 0; i < 40; i++) { b.tick(0, i % 2 ? -.1 : .1); tall = Math.max(tall, p.tower.length); }
+	assert.ok(tall >= 2 && b.h.y - p.y + tall * 38 <= 375, 'tower of ' + tall);
+});
+
 test('#687 a boss takes the blows and stays, nobody is held by a fallen knight', () => {
 	const b = battle([...base, ...cat]), boss = b.spawn('ghoul', 150, 0);
 	boss.boss = true; boss.spd = boss.speed = 0;

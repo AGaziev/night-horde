@@ -7,7 +7,7 @@ const app = process.cwd();
 const src = p => pathToFileURL(path.join(app, p)).href;
 const { Room } = await import(src('server/game.js'));
 const { gearOf, generator } = await import(src('public/shared/arsenal.js'));
-const { sendSmithy } = await import(src('server/smithy.js'));
+const { sendSmithy, smithyReward } = await import(src('server/smithy.js'));
 const { HERO, SCENE } = process.env;
 assert.equal(process.env.VIBE_APP_KEY, '');
 const { scenes } = await import(pathToFileURL(path.join(app, '../pm/evo687', HERO + '.mjs')).href);
@@ -44,7 +44,7 @@ Room.prototype.start = function (...args) {
 	const spawn = (x, y, type = 'ghoul', hp = 1) => this.spawnEnemy(type, [h], hp, [h.x + x, h.y + y]);
 	const gem = (x, y, xp = 1) => this.gems.push({ id: this.nextId++, x: h.x + x, y: h.y + y, xp, born: 0, cool: false, base: xp });
 	if (scene.at) { this.time = scene.at; this.bossAt = []; }
-	scene.setup?.({ room: this, h, ally, spawn, gem });
+	scene.setup?.({ room: this, h, ally, spawn, gem, smithyReward });
 	this.rebuildGrid();
 	sendSmithy(this, h);
 	this.snapshot();

@@ -38,6 +38,9 @@ try {
 			const base = 'http://127.0.0.1:' + ready;
 			ctx = await browser.newContext({ viewport, screen: viewport, deviceScaleFactor: 1, locale: 'ru-RU', serviceWorkers: 'block', recordVideo: { dir, size: viewport } });
 			const p = await ctx.newPage(), video = p.video();
+			// Headless Chrome keeps room for its own toolbar, which would cut the bottom of the recording.
+			const cdp = await ctx.newCDPSession(p), { windowId } = await cdp.send('Browser.getWindowForTarget');
+			await cdp.send('Browser.setWindowBounds', { windowId, bounds: { width: viewport.width, height: viewport.height + 87 } });
 			p.setDefaultTimeout(15000);
 			p.on('pageerror', e => errors.push(e.stack.slice(0, 600)));
 			await p.route('**/*', r => (r.request().url().startsWith(base + '/') ? r.continue() : r.abort()));

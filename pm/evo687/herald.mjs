@@ -70,11 +70,26 @@ const thick = ({ spawn }) => {
 	for (let i = 0; i < 44; i++) { const a = i / 44 * 12.566, r = 240 + (i % 4) * 55; spawn(r * Math.cos(a), r * Math.sin(a), i % 9 ? (i % 2 ? 'ghoul' : 'skel') : 'brute', 1.6); }
 };
 const boss = ({ room, h, spawn }) => { const b = room.spawnBoss('ram', [h]); b.x = h.x + 240; b.y = h.y - 30; for (let i = 0; i < 6; i++) spawn(-300 - 25 * i, -90 + i * 36, 'ghoul', 1.5); };
+const hand = (cards, wanted) => ({ cards, hp: 500, setup({ room, h, spawn, smithyReward }) {
+	for (let i = 0; i < 14; i++) spawn(220 + 34 * (i % 5), -120 + 60 * Math.floor(i / 5), i % 2 ? 'ghoul' : 'skel', 3);
+	h.level = cards.length + 2;
+	for (let seed = 1; seed < 500; seed++) {
+		h.forgeSeed = seed;
+		h.forgeRejects = 0;
+		h.smithyChoice = null;
+		smithyReward(room, h, 'level');
+		if (h.smithyChoice.options.includes(wanted)) return;
+	}
+	throw Error('no hand with ' + wanted);
+}, async play({ p, wait, shot }) { await wait(900); await p.keyboard.press('KeyR'); await wait(1200); await shot('hand'); } });
 export const scenes = {
 	hat1: scene([H[0]], 'hat', 90), hat: scene(H, 'hat', 165), hatLate: scene(H, 'hat', 300), hatRun: scene(H, 'run', 165),
 	ride1: scene([R[0]], 'ride', 90), ride: scene(R, 'ride', 165), rideLate: scene(R, 'ride', 300), rideRun: scene(R, 'run', 165),
 	tail1: scene([T[0]], 'tail', 90), tail: scene(T, 'tail', 165), tailLate: scene(T, 'tail', 300), tailRun: scene(T, 'run', 165),
-	all: scene([H[0], R[0], ...T], 'all', 240, { ally: 'witch', setup: thick, hp: 1500 }),
+	// The server deals the hand itself: eighth choice for an evolution, thirteenth for its development.
+	offer: hand(['width', 'edge', 'reach', 'grip', 'teeth', 'spring', 'width'], 'heraldHat'),
+	offerNext: hand(['width', 'edge', 'reach', 'grip', 'teeth', 'spring', 'width', 'heraldHat', 'edge', 'reach', 'grip', 'width'], 'heraldBrood'),
+	trio: scene([H[0], R[0], ...T], 'all', 240, { ally: 'witch', setup: thick, hp: 1500 }),
 	boss: scene([H[0], R[0], ...T], 'duel', 175, { setup: boss, waves: false, ms: 20000, hp: 900 }),
 	bare: scene([], 'run', 165), fork: scene(['special'], 'run', 165, { ms: 8000 }),
 };
