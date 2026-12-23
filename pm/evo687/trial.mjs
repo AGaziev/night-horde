@@ -44,7 +44,7 @@ function run(at, seed, extra, policy) {
 		room.addPlayer(1, 'Бот', hero);
 		if (!room.start()) throw Error('не стартует');
 		const h = room.heroes.get(1), items = deck(cardsAt(at), seed, extra);
-		h.smithy.items = items; h.smithy.stage = items.length; h.arsenal = gearOf(items);
+		h.smithy.items = items; if (h.smithy.picks) h.smithy.picks = items.slice(); h.smithy.stage = items.length; h.arsenal = gearOf(items);
 		room.recalcMods(h);
 		h.hp = h.maxHp;
 		room.time = at;

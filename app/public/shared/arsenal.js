@@ -524,7 +524,8 @@ function cardInfo(hero, b, id, live = null, n = (b[id] || 0) + 1) {
 			}
 			return s[field];
 		};
-		return label + ' ' + pretty(value(stats)) + ' → ' + pretty(value(next));
+		const show = s => pretty(field === 'range' ? Math.round(value(s)) : value(s));
+		return label + ' ' + show(stats) + ' → ' + show(next);
 	};
 	const bonus = {
 		edge: delta('harm', 'Удар'),

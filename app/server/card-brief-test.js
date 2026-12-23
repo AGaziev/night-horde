@@ -67,3 +67,15 @@ test('#692: only the cards of the hero own weapon carry its mark', () => {
 test('#692: «Иней» does not promise bosses more than the server allows', () => {
 	for (const n of [1, 2]) assert.match(cardBrief('witch', { ice: n }, 'ice').line, /боссы до 40%/);
 });
+
+test('#693: a card names the whole gain: both ranks or the rank that comes along', () => {
+	assert.match(cardBrief('witch', { cord: 1 }, 'edge').line, /36 → 44,64/);
+	assert.match(cardBrief('witch', { cord: 1 }, 'cord').line, /3 шнуров/);
+	const linked = cardBrief('witch', { cord: 1 }, 'spindle');
+	assert.equal(linked.extra, '+ Шнур ×2');
+	assert.match(linked.body, /ещё один ранг «Шнур»/);
+	assert.equal(cardBrief('witch', { cord: 3 }, 'spindle').extra, undefined, 'a full base gets nothing');
+	const [form, next] = Object.keys(evolutionCards).filter(id => evolutionCards[id][7] === 'witch');
+	assert.equal(cardBrief('witch', { cord: 1 }, form).extra, undefined);
+	assert.equal(cardBrief('witch', { cord: 1, [form]: 1 }, next).extra, 'удар +12%');
+});

@@ -12,16 +12,26 @@ import { setTimeout as sleep } from 'node:timers/promises';
 const { chromium } = await import(process.env.PLAYWRIGHT ?? 'playwright');
 const here = path.dirname(fileURLToPath(import.meta.url)), app = process.env.APP ?? path.join(here, '../../app');
 const [out, wanted] = process.argv.slice(2);
+// Seven taken cards: the next hand holds evolutions before #693. After it `evo` leaves one earned turn unspent.
 const base = ['cord', 'blast', 'teeth', 'edge', 'ratchet', 'blast', 'width'];
 const scenes = {
 	plain: { hero: 'ranger', cards: base.slice(0, 4), queue: 0 },
 	queue: { hero: 'smith', cards: base.slice(0, 5), queue: 6 },
-	evolution: { hero: 'witch', cards: base, queue: 1 },
-	knight: { hero: 'knight', cards: base, queue: 0 },
-	down: { hero: 'smith', cards: base, queue: 2, ally: 'witch', down: true },
+	evolution: { hero: 'witch', cards: base, queue: 1, evo: true },
+	knight: { hero: 'knight', cards: base, queue: 0, evo: true },
+	// #693: ranks and what comes along on the cards, the survival line, the bandage with two charges.
+	pace: { hero: 'knight', cards: base.slice(0, 2), queue: 0 },
+	line: { hero: 'ranger', cards: base.slice(0, 4), queue: 0, ally: 'witch' },
+	bandage: { hero: 'stormcaller', cards: base, queue: 0, hp: 0.4 },
+	jump: { hero: 'smith', cards: base.slice(0, 2), queue: 3, async play({ p, shot, sleep }) {
+		await p.keyboard.press('Digit1');
+		await sleep(1500);
+		await shot('next');
+	} },
+	down: { hero: 'smith', cards: base, queue: 2, evo: true, ally: 'witch', down: true },
 	// Ten quick presses of one key start on an ordinary hand. The next hand holds evolutions.
 	burst: { hero: 'witch', cards: base.slice(0, 6), queue: 3, async play({ p, shot, sleep }) {
-		const taken = () => p.evaluate(() => __nh.game.smithy.items.length);
+		const taken = () => p.evaluate(() => __nh.game.smithy.stage);
 		const from = await taken(), log = [];
 		for (let i = 0; i < 10; i++) {
 			await p.keyboard.press('Digit2');
@@ -35,7 +45,7 @@ const scenes = {
 		await shot('taken');
 		return { afterEachPress: log, afterSilence: await taken() - from, items: await p.evaluate(() => __nh.game.smithy.items.slice(-2)) };
 	} },
-	reading: { hero: 'knight', cards: base, queue: 1, async play({ p, shot, sleep }) {
+	reading: { hero: 'knight', cards: base, queue: 1, evo: true, async play({ p, shot, sleep }) {
 		await p.keyboard.press('KeyR');
 		await sleep(400);
 		await shot('paused');
@@ -47,7 +57,7 @@ const film = keys => async ({ p, sleep }) => {
 	for (const [at, action, key] of keys) {
 		await sleep(Math.max(0, at * 1000 - (Date.now() - start)));
 		await p.keyboard[action](key);
-		if (/Digit/.test(key)) log.push([at, await p.evaluate(() => __nh.game.smithy.items.length)]);
+		if (/Digit/.test(key)) log.push([at, await p.evaluate(() => __nh.game.smithy.stage)]);
 	}
 	return log;
 };
@@ -70,7 +80,7 @@ try {
 		const child = spawn(process.execPath, ['--import', pathToFileURL(path.join(here, 'server-scene.mjs')).href, 'server/server.js'], {
 			cwd: app, stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
 			env: { PATH: process.env.PATH, HOME: home, TMPDIR: home, NODE_ENV: 'test', VIBE_APP_KEY: '', PORT: process.env.PORT ?? '19692', HORDE_RUNS_DIR: home + '/runs',
-				HERO: s.hero, CARDS: s.cards.join(','), QUEUE: String(s.queue ?? 0), ...(s.picks == null ? {} : { PICKS: String(s.picks) }),
+				HERO: s.hero, CARDS: s.cards.join(','), QUEUE: String(s.queue ?? 0), ...(s.hp == null ? {} : { HP: String(s.hp) }), ...(s.evo ? { EVO: '1' } : {}),
 				...(s.ally ? { ALLY: s.ally } : {}), ...(s.down ? { DOWN: '1' } : {}), ...(s.seed ? { SEED: String(s.seed) } : {}) },
 		});
 		const errors = [];

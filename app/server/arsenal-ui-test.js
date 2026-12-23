@@ -340,8 +340,8 @@ test('#685 Weapon names, passives, attack cadence and targeting reach match this
 	assert.doesNotMatch(facts('smith') + facts('herald'), /Хоровод|Ореол|кружат/);
 	assert.match(heroFacts('smith', true, false, true, false).join(' '), /Хоровод/);
 	assert.match(cardInfo('knight', {}, 'ratchet').note, /1,76 → 1,92/);
-	assert.match(cardInfo('smith', {}, 'grip').note, /251 → 262,68/);
-	assert.match(cardInfo('herald', { teeth: 1 }, 'grip').note, /228 → 240,16/);
+	assert.match(cardInfo('smith', {}, 'grip').note, /251 → 263/);
+	assert.match(cardInfo('herald', { teeth: 1 }, 'grip').note, /228 → 240/);
 });
 
 test('#685 A fresh client recovers existing flask colours on a key without replaying splash effects', t => {

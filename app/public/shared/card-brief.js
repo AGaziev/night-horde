@@ -117,7 +117,7 @@ function companion(hero, b, id, gain) {
 	if (!other) return {};
 	if (other === 'edge') return { extra: 'удар +12%', more: ' Вместе с ней «Заточка»: удар +12%.' };
 	const n = (b[other] || 0) + 1, name = getName(other, hero);
-	return { extra: 'и ' + name + ' ×' + n, more: ' Вместе с ней ещё один ранг «' + name + '».' };
+	return { extra: '+ ' + name + ' ×' + n, more: ' Вместе с ней ещё один ранг «' + name + '».' };
 }
 
 export function cardBrief(hero, b, id, live = null) {
