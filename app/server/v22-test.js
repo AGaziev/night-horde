@@ -52,7 +52,7 @@ function makeStore(backend, t0 = Date.UTC(2026, 10, 10, 12)) {
 	return { st, clock };
 }
 
-assert.equal(GAME_VERSION, 'v97');
+assert.equal(GAME_VERSION, 'v98');
 assert.equal(PROTO, 53); // #687 three independent evolutions per hero
 
 // --- ids: only plain numbers are portal users ---
