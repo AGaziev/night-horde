@@ -754,7 +754,7 @@ body:has(#snd-panel:not([hidden])) #smithy-dock { display: none; }
 }
 .forge-levels .smithy-time { grid-column: 1 / -1; margin: 0; visibility: hidden; }
 .forge-levels.covered .smithy-time { visibility: visible; }
-.forge-levels #smithy-fill { transform: scaleX(0); transition: none; }
+.forge-levels #smithy-fill { transition: none; }
 .forge-levels .smithy-footer { grid-area: 1 / 2; gap: 8px; margin: 0; flex-wrap: nowrap; }
 .forge-levels #smithy-hint { width: auto; }
 .forge-levels #smithy-skip, .forge-levels #smithy-read { padding: 2px 6px; }

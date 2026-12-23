@@ -30,7 +30,7 @@ const BONUSES = {
 };
 // #692. A hand with an evolution opens closed: keys meant for the previous card land on the cover. Milliseconds.
 // A live burst of picks lasts up to 3.2 s with under 0.5 s between the keys, so silence opens the hand, not a limit.
-export const COVER = { open: 900, quiet: 600 };
+export const COVER = { open: 900, quiet: 600, step: 50 };
 const LEARN = 6; // seconds the line about a new evolution stays above the hand
 const evolves = choice => choice.options.some(id => common[id]?.[1] >= 6);
 const healing = (build, hp) => (build.items ? ' · +' : ' · Кольчуга +') + hp + ' ОЗ';
@@ -732,19 +732,28 @@ export class SmithyUI {
 		return true;
 	}
 
-	// Real time, not the clock of the run: a pause must not hold the hand closed.
+	// Real time, not the clock of the run: a pause must not hold the hand closed. Only moments when the page
+	// is alive count. After a freeze the keys pressed during it arrive first and must still meet a closed hand.
 	cover(ms) {
 		clearTimeout(this.coverTimer);
-		this.coverUntil = performance.now() + ms;
-		this.coverTimer = setTimeout(() => this.uncover(true), ms);
+		this.coverLeft = ms;
+		this.coverSeen = performance.now();
 		this.panel.classList.toggle('covered', true);
-		this.bar?.cancel();
-		this.bar = $('smithy-fill').animate?.([{ transform: 'scaleX(' + (1 - ms / COVER.open) + ')' }, { transform: 'scaleX(1)' }], ms);
+		this.coverTick();
+	}
+
+	coverTick() {
+		const now = performance.now();
+		this.coverLeft -= Math.min(now - this.coverSeen, COVER.step * 2);
+		this.coverSeen = now;
+		if (this.coverLeft <= 0) return this.uncover(true);
+		$('smithy-fill').style.transform = 'scaleX(' + (1 - this.coverLeft / COVER.open) + ')';
+		this.coverTimer = setTimeout(() => this.coverTick(), Math.min(COVER.step, this.coverLeft));
 	}
 
 	uncover(opened = false) {
 		clearTimeout(this.coverTimer);
-		this.coverUntil = 0;
+		this.coverLeft = 0;
 		this.panel.classList.toggle('covered', false);
 		if (!opened) return;
 		this.sound.card?.('open');
@@ -753,9 +762,8 @@ export class SmithyUI {
 
 	// The first press after a silence always picks. An earlier one only prolongs the silence.
 	covered() {
-		const now = performance.now();
-		if (now >= this.coverUntil) return false;
-		if (now + COVER.quiet > this.coverUntil) this.cover(COVER.quiet);
+		if (!this.coverLeft) return false;
+		if (this.coverLeft < COVER.quiet) this.cover(COVER.quiet);
 		this.play('kbd', [0, -2, 2, 0].map(x => ({ transform: 'translateX(' + x + 'px)' })), 120);
 		return true;
 	}

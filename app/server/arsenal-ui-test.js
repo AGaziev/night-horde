@@ -59,7 +59,9 @@ function scene(t, startMsg = start) {
 	globalThis.addEventListener = listen;
 	const sent = [], sounds = [];
 	// The cover of an evolution hand (#692) runs on real time, so the tests own both clocks.
-	const clock = { now: 1000, tick(ms) { clock.now += ms; t.mock.timers.tick(ms); } };
+	const clock = { now: 1000, tick(ms) {
+		for (; ms > 0; ms -= 10) { clock.now += Math.min(10, ms); t.mock.timers.tick(Math.min(10, ms)); }
+	} };
 	t.mock.timers.enable({ apis: ['setTimeout'] });
 	t.mock.method(performance, 'now', () => clock.now);
 	const net = { connected: true, send: m => sent.push(m) }, game = new Game(net);
@@ -441,6 +443,20 @@ test('#692: a burst of keys stops at the hand with an evolution, the first press
 	key('Digit2', { repeat: true });
 	clock.tick(10);
 	key('Digit2');
+	key('Digit2');
+	assert.deepEqual(sent, [{ t: 'smithy', id: 'e', i: 1 }]);
+});
+
+test('#692: keys pressed while the page was frozen do not pick an evolution', t => {
+	const { hud, sent, key, clock } = scene(t);
+	hud.receive(evolved);
+	// The browser delivers input before overdue timers.
+	clock.now += 1500;
+	for (let i = 0; i < 3; i++) key('Digit2');
+	t.mock.timers.tick(50);
+	key('Digit2');
+	assert.deepEqual(sent, []);
+	clock.tick(COVER.open);
 	key('Digit2');
 	assert.deepEqual(sent, [{ t: 'smithy', id: 'e', i: 1 }]);
 });
