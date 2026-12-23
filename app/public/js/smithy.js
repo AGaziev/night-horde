@@ -510,7 +510,7 @@ export class SmithyUI {
 		}
 		if (msg.items && kind === 'skip') text = 'Пропуск · Базовый урон +12%';
 		if (msg.levels && kind === 'pick') {
-			const id = msg.picks.at(-1);
+			const id = (msg.picks ?? msg.items).at(-1);
 			const group = common[id][1];
 			text = (group >= 6 ? caption[group] : 'Взято') + ' · ' + ranked(getName(id, this.hero), this.game.arsenalBuild().ranks[id]);
 			this.teach(id, msg.tm);

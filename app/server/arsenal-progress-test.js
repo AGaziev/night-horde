@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BASE_MAGNET, HEROES, TICK_HZ, forgeLevelsEnabled, xpForNext } from '../public/shared/content.js';
+import { BASE_MAGNET, HEROES, TICK_HZ, forgeLevelsEnabled, forgeXpForNext } from '../public/shared/content.js';
 import { allowed, gearOf } from '../public/shared/arsenal.js';
 import { Hub, Room } from './game.js';
 import { smithyReward, smithyTick } from './smithy.js';
@@ -49,21 +49,22 @@ test('#672 the room and private hand advertise levels together, with independent
 });
 
 // #672. Level and burst rows of the ranger's live.csv in seconds. Loot and timed v92 steps are not XP.
+// #693. From the second level on, one level costs what two of these did.
 const times = [
 	11.4, 21.9, 34.8, 54.3, 70.5, 89.7, 99.5, 124.8, 139.8, 158.3, 187.2, 205.8, 207.7, 220.1, 232.6,
 	252.6, 272.1, 285.4, 301.2, 315.3, 345.2, 350.3, 353.2, 371.5, 388.7, 395.6, 407.6, 411.1, 418.1,
 	436.6, 453.4, 481.4, 492.8, 504.8, 518.8, 535.2, 551.7, 565.8, 574.2, 586.9, 603.3, 630.1, 633.9,
 	654.2, 670.6, 676.7, 684.5, 690.8, 696.2, 698.7, 709.2, 717, 752.1, 766.1, 767.1, 776.9, 790.3, 808.7,
-];
+].filter((_, i) => i % 2 === 0);
 
-test('#672 the ranger can defer all 58 decisions, including the last 17, without gaining power', () => {
+test('#672 the ranger can defer all 29 decisions, including the last 8, without gaining power', () => {
 	const { r, h, last, pick, messages } = party(['ranger'], 'night');
 	const initial = power(h);
 	let first;
 	for (const [i, t] of times.entries()) {
 		r.time = t;
 		smithyTick(r);
-		r.addXp(h, xpForNext(h.level));
+		r.addXp(h, r.xpNeed(h));
 		first ??= last().choice;
 		assert.deepEqual(last().choice, first);
 		assert.equal(last().pending, i + 1);
@@ -73,13 +74,13 @@ test('#672 the ranger can defer all 58 decisions, including the last 17, without
 		assert.deepEqual(power(h), initial);
 	}
 	assert.deepEqual(Object.keys(first).sort(), ['id', 'options']);
-	assert.equal(messages.filter(m => m.reward === 'level').length, 58);
-	assert.equal(messages.filter(m => m.reward === 'level' && m.tm > 627.5).length, 17);
-	assert.equal(h.level, 59);
+	assert.equal(messages.filter(m => m.reward === 'level').length, 29);
+	assert.equal(messages.filter(m => m.reward === 'level' && m.tm > 627.5).length, 8);
+	assert.equal(h.level, 30);
 	assert.equal(h.smithy.stage, 0);
 	assert.deepEqual(h.arsenal, {});
 	const hands = new Set();
-	for (let n = 0; n < 58; n++) {
+	for (let n = 0; n < 29; n++) {
 		const { id, options } = last().choice;
 		hands.add(id);
 		assert.equal(new Set(options).size, 3);
@@ -87,21 +88,22 @@ test('#672 the ranger can defer all 58 decisions, including the last 17, without
 		pick(n % 3);
 		pick(1, 1, id);
 		assert.equal(last().reward, 'pick');
-		assert.equal(last().pending, 57 - n);
+		assert.equal(last().pending, 28 - n);
 		assert.equal(last().stage, n + 1);
-		assert.equal(last().items.at(-1), options[n % 3]);
+		assert.equal(last().picks.at(-1), options[n % 3]);
 		assert.deepEqual(h.arsenal, gearOf(last().items));
 	}
-	assert.equal(hands.size, 58);
+	assert.equal(hands.size, 29);
 	assert.equal(last().choice, null);
-	assert.equal(h.smithy.items.length, 58);
-	assert.equal(messages.filter(m => m.reward === 'pick').length, 58);
-	r.addXp(h, xpForNext(h.level));
+	assert.equal(h.smithy.picks.length, 29);
+	assert.ok(h.smithy.items.length >= 50, 'the same build as 58 old cards gave: ' + h.smithy.items.length);
+	assert.equal(messages.filter(m => m.reward === 'pick').length, 29);
+	r.addXp(h, r.xpNeed(h));
 	assert.equal(last().pending, 1);
 	assert.ok(!hands.has(last().choice.id));
 });
 
-test('#672 time never grants a hand, 40 XP grants three personal hands with one XP left', () => {
+test('#672 time never grants a hand, 106 XP grant three personal hands with one XP left', () => {
 	const { r, h, last, pick, messages } = party();
 	const initial = power(h);
 	r.time = 550;
@@ -111,7 +113,7 @@ test('#672 time never grants a hand, 40 XP grants three personal hands with one 
 	assert.equal(last().pending, 0);
 	assert.equal(last().choice, null);
 	assert.deepEqual(power(h), initial);
-	r.addXp(h, 40);
+	r.addXp(h, 106);
 	assert.deepEqual([h.level, h.xp, last().pending], [4, 1, 3]);
 	assert.equal(r.frozen, false);
 	assert.deepEqual(last().choice.options, ['cord', 'spring', 'flag']);
@@ -123,8 +125,8 @@ test('#672 time never grants a hand, 40 XP grants three personal hands with one 
 	pick(0);
 	assert.deepEqual(last().choice.options, ['teeth', 'special', 'stop']);
 	pick(2);
-	assert.deepEqual(last().items, ['spring', 'blast', 'stop']);
-	assert.deepEqual(h.arsenal, { spring: 1, blast: 1, stop: 1 });
+	assert.deepEqual(last().items, ['spring', 'blast', 'blast', 'stop', 'spring']);
+	assert.deepEqual(h.arsenal, { spring: 2, blast: 2, stop: 1 });
 	assert.equal(last().choice, null);
 	assert.equal(last().pending, 0);
 	assert.deepEqual(power(h), initial);
@@ -132,7 +134,7 @@ test('#672 time never grants a hand, 40 XP grants three personal hands with one 
 
 test('#672 three rerolls per run keep the level, change the ID and do not claim a reward', () => {
 	const { r, h, last, pick } = party();
-	r.addXp(h, 40);
+	r.addXp(h, 106);
 	const initial = power(h);
 	assert.equal(last().rerolls, 3);
 	r.handle(1, { t: 'smithy-open', id: last().choice.id, v: true });
@@ -167,7 +169,7 @@ test('#672 three rerolls per run keep the level, change the ID and do not claim 
 test('#672 solo R survives resync, a late ally joins with personal decisions and releases the pause', () => {
 	const { r, h, last, pick } = party();
 	r.time = 25;
-	while (h.level < 12) r.addXp(h, xpForNext(h.level));
+	while (h.level < 12) r.addXp(h, r.xpNeed(h));
 	pick(0);
 	const hand = last().choice;
 	const pause = () => r.handle(1, { t: 'smithy-open', v: true, id: hand.id });
@@ -184,8 +186,8 @@ test('#672 solo R survives resync, a late ally joins with personal decisions and
 	assert.equal(last().reward, null);
 	assert.equal(r.beginLateJoin(2, 'Игрок', 'witch', null, '2'), null);
 	const ally = r.heroes.get(2);
-	assert.equal(ally.level, 10);
-	assert.equal(last(2).pending, 9);
+	assert.equal(ally.level, 11);
+	assert.equal(last(2).pending, 10);
 	assert.equal(last(2).stage, 0);
 	assert.equal(last(2).rerolls, 3);
 	assert.notEqual(last(2).choice.id, hand.id);
@@ -195,9 +197,9 @@ test('#672 solo R survives resync, a late ally joins with personal decisions and
 	r.tick(dt);
 	assert.ok(r.time > 25);
 	pick(0, 2, hand.id);
-	assert.equal(last(2).pending, 9);
+	assert.equal(last(2).pending, 10);
 	pick(2, 2);
-	assert.equal(last(2).pending, 8);
+	assert.equal(last(2).pending, 9);
 	assert.equal(last().pending, 10);
 	assert.deepEqual(last().choice, hand);
 });
@@ -207,7 +209,7 @@ test('#672 a burst of 58 shared levels reaches all eight heroes, even offline, i
 	const ally = r.heroes.get(2);
 	r.setOffline(2, true);
 	const levels = Array.from({ length: 58 }, (_, i) => i + 2);
-	r.collectGem(h, levels.reduce((xp, level) => xp + xpForNext(level - 1, 8), 1));
+	r.collectGem(h, levels.reduce((xp, level) => xp + forgeXpForNext(level - 1, 8), 1));
 	const hand = ally.smithyChoice;
 	pick(1, 2, hand.id);
 	assert.equal(ally.smithy.stage, 0);

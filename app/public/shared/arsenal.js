@@ -475,9 +475,10 @@ function options(hero, picks, seed, rejects = 0, vital = null, displayed = null,
 		const picked = candidates.find(id => (s -= score(id)) <= 0) || candidates.at(-1);
 		out.push(picked);
 	};
-	if (n === 1 && !rejects && ['blast', 'ice', 'pin'].every(id => pool.includes(id))) return ['blast', 'ice', 'pin'];
+	const lesson = !rejects && turn < 0; // an evolution from the queue goes before the introductory hands
+	if (n === 1 && lesson && ['blast', 'ice', 'pin'].every(id => pool.includes(id))) return ['blast', 'ice', 'pin'];
 	const pivot = ['teeth', 'special', b.cord ? 'spindle' : b.spring ? 'stop' : b.flag ? 'two' : 'scythe'];
-	if (n === 2 && !rejects && pivot.every(id => pool.includes(id))) return pivot;
+	if (n === 2 && lesson && pivot.every(id => pool.includes(id))) return pivot;
 	const kind = id => common[id][1],
 		familiar = id => b[id] || kind(id) === 3;
 	const earlier = picks.slice(-2);
