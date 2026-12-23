@@ -28,7 +28,8 @@ const place = ({ hero, color, seat, ready }) => ({ hero, color, seat, ready });
 // --- 1. the second tab gets the same place, hero, colour and seat; nobody sees a double ---
 for (const ruleset of ['pve', LIVING]) {
 	const { hub, room, sent } = setup({ ruleset });
-	hub.handle(2, { t: 'ready', ready: true });
+	hub.handle(2, { t: 'ready', v: true });
+	assert.equal(room.members.get(2).ready, true);
 	const was = place(room.members.get(2));
 	hub.handle(12, { t: 'join', code: room.code, hero: 'alchemist' });
 	assert.deepEqual(pids(room), [1, 12, 3], `${ruleset}: the new tab stands where the old one stood`);
