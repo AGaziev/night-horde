@@ -73,6 +73,18 @@ const scene = (cards, setup, think, o = {}) => ({ cards: ['teeth', 'special', ..
 const boss = x => { night(300, 10)(x); const b = x.room.spawnEnemy('ram', [x.h], .5, [x.h.x + 330, x.h.y]); b.hp = b.maxHp = 9000; };
 const spit = x => { night(240, 14)(x); for (let i = 0; i < 6; i++) x.spawn(300, -200 + i * 80, 'spitter', 3); };
 const B = 'stormcallerLeap', S = 'stormcallerRelay', K = 'stormcallerCloud', R = 'stormcallerRain', T = 'stormcallerTroika', Q = 'stormcallerQueue';
+const hand = (cards, wanted) => ({ cards, hp: 500, setup({ room, h, spawn, smithyReward }) {
+	for (let i = 0; i < 14; i++) spawn(220 + 34 * (i % 5), -120 + 60 * Math.floor(i / 5), i % 2 ? 'ghoul' : 'skel', 3);
+	h.level = cards.length + 2;
+	for (let seed = 1; seed < 500; seed++) {
+		h.forgeSeed = seed;
+		h.forgeRejects = 0;
+		h.smithyChoice = null;
+		smithyReward(room, h, 'level');
+		if (h.smithyChoice.options.includes(wanted)) return;
+	}
+	throw Error('no hand with ' + wanted);
+}, async play({ p, wait, shot }) { await wait(900); await p.keyboard.press('KeyR'); await wait(1200); await shot('hand'); } });
 export const scenes = {
 	leap: scene([B], night(200, 26), loop), leapAway: scene([B], night(200, 26), away), leapEarly: scene([B], night(95, 14), kite), leapShots: scene([B], spit, loop),
 	relay: scene([B, S], night(230, 30), loop), relayAway: scene([B, S], night(230, 30), away),
@@ -83,5 +95,9 @@ export const scenes = {
 	trio: scene([B, K, T, Q], night(290, 46, 1.2), all, { ally: 'witch', ms: 22000 }), trioRelay: scene([B, S, K, T], night(290, 46, 1.2), all, { ally: 'stormcaller', ms: 20000 }),
 	trioRain: scene([B, K, R, T], night(290, 46, 1.2), all, { ally: 'witch', ms: 20000 }),
 	boss: scene([B, K, T, Q], boss, all), none: scene([], night(200, 26), skip),
+	// The server deals the hand itself: an evolution, then its development.
+	offer: hand(['teeth', 'special', 'ratchet', 'teeth', 'special', 'ratchet', 'teeth'], B), offerNext: hand(['teeth', 'special', 'ratchet', 'teeth', 'special', 'ratchet', 'teeth', B, 'special', 'ratchet', 'teeth', 'special'], S),
+	// A run saved with the retired pair: its results still name both cards.
+	old: { cards: ['teeth', 'special', 'stormcallerBow', 'stormcallerSparrows'], hp: 500, setup({ room }) { setTimeout(() => room.finish(false), 2500); }, async play({ wait, shot }) { await wait(7000); await shot('results'); } },
 };
 

@@ -6,7 +6,7 @@ import { big, crowd, hurt, lead, mine, noise, pose, POSE, tell, toss, trip } fro
 import { release } from './evo-puppet.js';
 
 // What starts it is a loop or a sharp about-turn, more than any single key makes: dodging must not set it off by itself.
-const START = 100 * Math.PI / 180, WINDOW = 1.4, KEYS = 12 * Math.PI / 180;
+const START = 100 * Math.PI / 180, FULL = 135 * Math.PI / 180, WINDOW = 1.4, KEYS = 12 * Math.PI / 180;
 const BEAT = .15, FAST = .09, LEAP = 210, GAP = 62, PACK = 2; // seconds a hop, how far, the spacing that reads as a leap, how many it takes
 const SURE = .42, LEAST = 2, LONG = 3.2, BOUNCE = .36; // up and back down on the same boss
 const REST = .55, NEAR = 170; // a head can take the next leap after this long, how far from her the game stays
@@ -37,11 +37,12 @@ function bent(v, since, least) {
 	for (let i = v.turns.length - 1; i >= 0 && v.turns[i].t >= since; i--) if (Math.abs(sum += v.turns[i].d) >= least) return Math.sign(sum);
 	return 0;
 }
-// How much of the loop is done and which way, -1 to 1. It goes on winding only while she keeps turning.
+// How much of the loop is done and which way, -1 to 1. Three keys in a row close it, two do not: it must not
+// promise what will not come. It unwinds as soon as she runs straight.
 function wound(v, now) {
 	let sum = 0, most = 0;
 	for (let i = v.turns.length - 1; i >= 0; i--) if (Math.abs(sum += v.turns[i].d) > Math.abs(most)) most = sum;
-	return now - lastTurn(v) > .5 ? 0 : Math.max(-1, Math.min(1, most / START));
+	return Math.max(-1, Math.min(1, most / FULL)) * Math.max(0, Math.min(1, (.55 - now + lastTurn(v)) / .35));
 }
 // The moment of the last real change of course: the slam is counted from it, so it comes right after she straightens up.
 const lastTurn = v => v.turns.findLast(o => Math.abs(o.d) > .05)?.t ?? 0;

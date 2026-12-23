@@ -125,7 +125,7 @@ test('#694 Чехарда: a turn sends the bolt over the heads at once, for as 
 	a.h.weapons.get('lightning').t = 1e9;
 	a.go(.5, circle, keep);
 	assert.equal(a.stat('stormcallerLeap'), 0);
-	assert(Math.abs(a.extra()?.[0]?.[2]) >= 4, 'half a loop is seen winding up');
+	assert(Math.abs(a.extra()?.[0]?.[2]) >= 3, 'half a loop is seen winding up');
 	a.go(.6, t => circle(t + .5), keep);
 	assert(a.stat('stormcallerLeap') >= 1, 'a loop lets it go');
 	assert(a.poses().includes(POSE.step));

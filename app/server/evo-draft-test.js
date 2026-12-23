@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from './game.js';
@@ -48,6 +49,13 @@ test('#687 A card retired after v97 or v98 keeps its name in an old run and is n
 		const c = cardInfo(hero, { [id]: 1 }, id);
 		assert(c.title && c.body && c.note);
 	}
+});
+
+test('#694 The page scales the icon strip to the number of pictures in it', () => {
+	const css = fs.readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');
+	const strip = fs.readFileSync(new URL('../public/sprites/evo_cards.png', import.meta.url));
+	assert.equal(strip.readUInt32BE(16), iconStrip.length * 32);
+	assert.equal(Number(css.match(/evo_cards\.png'\) no-repeat 0 0 \/ (\d+)px/)[1]), iconStrip.length * 16);
 });
 
 test('#687 Two modes, eight independent queues, six special hands and always an ordinary alternative', () => {
