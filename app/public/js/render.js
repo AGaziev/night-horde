@@ -380,7 +380,7 @@ export class Renderer {
 		if (inGame) {
 			const tm = view.tm;
 			this.squad?.update(game);
-			this.apart = !!this.squad?.on && !this.lordFrame;
+			this.apart = !!this.squad && !this.lordFrame && !game.isDirector?.();
 			this.trackSlowPuddles(game);
 			this.drawProps(ctx, game, now);
 			this.drawOutposts(ctx, game, now);
@@ -429,7 +429,7 @@ export class Renderer {
 			this.drawEffects(ctx, game);
 			this.drawHordeCombatFx(ctx, game);
 			this.drawReactions(ctx, game);
-			// The own hero of a squad: over every friendly effect, companion and number, under whatever hurts.
+			// The own hero, alone or in a squad: over every friendly effect, companion and number, under whatever hurts.
 			if (this.apart) {
 				this.drawPlayers(ctx, game, now, true);
 				this.drawWaltzHeroes(ctx, game, now); // the snare on his feet stays over him

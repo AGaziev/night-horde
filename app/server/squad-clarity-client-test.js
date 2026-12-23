@@ -413,7 +413,7 @@ test('enemy shots are painted after every friendly effect and number', () => {
 	assert.equal(draw.split('this.drawHostile(').length, 2);
 });
 
-test('the own hero of a squad has a pass of his own over friendly effects, under enemy shots', () => {
+test('the own hero has a pass of his own over friendly effects, under enemy shots', () => {
 	const src = fs.readFileSync(new URL('render.js', dir), 'utf8'), draw = src.slice(src.indexOf('\tdraw(game, dt'), src.indexOf('\tscaleAt('));
 	const own = draw.search(/if \(this\.apart\) {\s+this\.drawPlayers\(ctx, game, now, true\);\s+this\.drawWaltzHeroes\(/);
 	for (const n of ['drawOrbits', 'drawProjectiles', 'drawThunder', 'drawLobs', 'drawEffects', 'drawHordeCombatFx', 'drawReactions']) {
@@ -421,7 +421,7 @@ test('the own hero of a squad has a pass of his own over friendly effects, under
 	}
 	assert.ok(own > 0 && own < draw.indexOf('this.drawHostile('));
 	assert.ok(draw.includes('if (!this.apart) this.drawWaltzHeroes('), 'the snares of the Lord are painted once');
-	assert.ok(draw.indexOf('this.apart = !!this.squad?.on && !this.lordFrame;') > draw.indexOf('this.squad?.update(game)'), 'the entrance of the Lord has its own order');
+	assert.ok(draw.indexOf('this.apart = !!this.squad && !this.lordFrame && !game.isDirector?.();') > draw.indexOf('this.squad?.update(game)'), 'the entrance of the Lord has its own order');
 
 	const paint = (rows, apart, ownLayer, near = 60) => {
 		const { ctx, out } = recorder(), sheet = strip(), names = { 1: 'own', 2: 'ally', 3: 'fallen' };
@@ -452,9 +452,14 @@ test('the own hero of a squad has a pass of his own over friendly effects, under
 	assert.equal(mine.bodies[0], dress(mine.sheet, null, 'own').img);
 	assert.deepEqual(paint([full(1, 1), full(2)], true, false).names, ['ally', 'own'], 'the fallen own hero stays with the fallen');
 	assert.deepEqual(paint([full(1, 1), full(2)], true, true).names, []);
-	const solo = paint([full(1)], false, false);
+	// #737: alone he drowns under his own blasts just the same.
+	assert.deepEqual(paint([full(1)], true, false).names, []);
+	const solo = paint([full(1)], true, true);
 	assert.deepEqual(solo.names, ['own']);
-	assert.equal(solo.bodies[0], solo.sheet.img, 'alone the hero looks as before');
+	assert.equal(solo.bodies[0], dress(solo.sheet, null, 'own').img);
+	assert.deepEqual([false, true].map(layer => paint([full(1, 1)], true, layer).names), [['own'], []], 'fallen alone: once, with the fallen');
+	const entrance = paint([full(1)], false, false);
+	assert.equal(entrance.bodies[0], entrance.sheet.img, 'without a pass of his own he looks as before');
 });
 
 test('the rim of the own hero is light, not the red of those who bite', () => {

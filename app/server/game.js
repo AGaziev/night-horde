@@ -2768,6 +2768,12 @@ export class Room {
 		return this.state === 'play' && !this.daily && !!this.finPlan && (this.members.size >= 2 || !!this.fin?.guards);
 	}
 
+	// #724: the pid that holds this portal user's place in the running or just finished game. The Horde has its own rule.
+	seatInRun(uid) {
+		if (this.state === 'lobby' || this.isHorde || uid === null || uid === undefined) return null;
+		return [...this.members.values()].find((m) => m.uid !== null && m.uid !== undefined && String(m.uid) === String(uid))?.pid ?? null;
+	}
+
 	// Why `pid` (with portal user `uid`) cannot join this running room now, or null.
 	lateJoinError(pid, uid) {
 		if (this.state === 'over') return 'Забег уже закончился — дождитесь новой игры в лобби';
@@ -8707,6 +8713,7 @@ export class Hub {
 		this.players = new Map(); // pid -> {pid, name, room}
 		this.rooms = new Map();
 		this.isConnected = () => true;
+		this.onReturn = null; // #724: (pid, seat) — the tab `pid` of a player whose place `seat` in a run waits for him
 		this.onRunEnd = null; // v22: (info) => Map pid -> totals, given to every room
 	}
 
@@ -8846,6 +8853,13 @@ export class Hub {
 				const room = this.rooms.get(code);
 				if (!room) return err('Комната не найдена');
 				if (room.isHorde && !isCompatible(pid)) return err('Игра обновилась — обновите страницу (F5), чтобы играть за орду');
+				// #724: his tab was closed during the run and this one is new: he goes back to the kept place, as on a reconnect.
+				const seat = p.room === room ? null : room.seatInRun(p.uid);
+				if (seat !== null && this.onReturn && !this.isConnected(seat)) {
+					this.leaveRoom(pid);
+					this.onReturn(pid, seat);
+					return;
+				}
 				if (p.room === room) {
 					room.resync(pid);
 					return;
