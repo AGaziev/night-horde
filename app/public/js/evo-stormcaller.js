@@ -321,7 +321,8 @@ function look(view, type, m, age, v, id) {
 			const s = drawn(type, 'run', Math.floor(tm * 9)), step = Math.abs(wave(tm, 4.5, seed));
 			// Those without a picture of their own carry the spark itself.
 			const over = s.sheet ? null : (ctx, x, y) => art({ ...view, ctx }, 'spark', Math.floor(tm * 14) % 2, x, y - 40 - step * 8, .9, { mid: true, rot: tm * 5 });
-			return { ...s, flip: v === 1, lift: step * 8, rot: wave(tm, 4.5, seed) * .08, scale: 1.45 + .35 * clamp(1 - age / .15), over };
+			// #701 mutes the harmless ones. This one keeps its colours: the bolt is drawn in its hand and is the thing to watch.
+			return { ...s, gold: true, flip: v === 1, lift: step * 8, rot: wave(tm, 4.5, seed) * .08, scale: 1.45 + .35 * clamp(1 - age / .15), over };
 		}
 		case POSE.flat: {
 			const s = drawn(type, 'flat');
