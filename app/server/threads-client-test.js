@@ -1,9 +1,11 @@
 // #710. A thread hangs in every frame of its life, from the anchor to the hero, and never blinks.
 // Real room, real snapshots through the codec, the real client clock and the real drawing code.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { Room } from './game.js';
+import { tickArsenal } from './arsenal-combat.js';
 import { SnapshotEncoder } from './snapshot-codec.js';
 import { TICK_HZ } from '../public/shared/content.js';
 import { gearOf } from '../public/shared/arsenal.js';
@@ -17,6 +19,7 @@ const { Game, P } = await import('../public/js/game.js');
 const { Threads, THREADS } = await import('../public/js/threads.js');
 const { Squad, ALLY } = await import('../public/js/squad-clarity.js');
 const { SnapshotDecoder } = await import('../public/js/snapshot-codec.js');
+const { Sound } = await import('../public/js/audio.js');
 hooks.deregister();
 
 const RULES = { smithy: true, forgeItems: true, forgeLevels: true };
@@ -273,6 +276,63 @@ test('#710 rules of the cut: once per victim and thread, the same width and forc
 	steps(3, 0, 0);
 	assert.deepEqual(dealt.map(([id, k]) => [id, +k.toFixed(6)]), [[near.id, .72]]);
 	assert.equal(state.guard, 1);
+});
+
+test('#710 the cut is 4 wide to the edge of the body', () => {
+	const s = stage(['flag', 'two']), { room, h } = s;
+	h.weapons.get(h.startWeapon).t = Infinity;
+	room.tick(1 / TICK_HZ);
+	const foes = [-.5, .5].map((gap, i) => { const e = s.foe(80 + i * 60, 0); e.y = (i ? 1 : -1) * (e.r + 4 + gap); return e; });
+	room.grid.clear?.();
+	room.grid.query = () => foes;
+	Object.assign(h.arsenalState, { flag: { x: 220, y: 0, from: { x: 0, y: 0 }, old: { x: 0, y: 0 }, until: Infinity, hit: new Set(), armed: false } });
+	tickArsenal(room, 1 / TICK_HZ);
+	assert.deepEqual(foes.map(e => e.hp < e.maxHp), [true, false]);
+});
+
+test('#710 only the card strings the flag, a flag alone has no thread', () => {
+	const s = stage(['flag'], { path: t => ({ x: t < 1 ? 0 : (t - 1) * 150, y: 0 }) });
+	s.run(2.5);
+	assert.ok(s.h.arsenalState.flag);
+	assert.ok(s.frames.every(f => !f.ropes.length));
+});
+
+test('#710 two cords hooked at one point are one rope, a new round and a long break start clean', () => {
+	const s = stage(['cord', 'cord'], { path: t => ({ x: 0, y: t * 30 }) });
+	s.foe(200, 0);
+	s.run(1.2);
+	const show = (view, round) => {
+		const { ctx, ropes } = painter();
+		s.game.view = view;
+		s.game.roundId = round;
+		s.threads.draw(ctx, { squad: s.squad }, s.game);
+		return ropes;
+	};
+	const view = (tm, list) => {
+		const p = structuredClone(s.game.latest().p);
+		p.find(r => r[P.pid] === 1)[P.arsenal] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ...(list ? [list] : [])];
+		return { ...s.game.view, tm, b: { ...s.game.latest(), tm, p } };
+	};
+	const tm = s.game.view.tm;
+	assert.equal(show(view(tm + .1, [0, 90, 0, 90, 0]), 1).length, 1);
+	assert.equal(show(view(tm + .2, null), 2).length, 0, 'the last rope of the old round is not pulled in');
+	assert.equal(show(view(tm + .3, [0, 90, 0]), 2).length, 1);
+	assert.deepEqual(show(view(tm + 5, [0, 10, 10]), 2)[0].from, [10, 10], 'after a break a rope does not fly in from an old point');
+});
+
+test('#710 a thread sounds by the old voices and limits, the renderer draws it over the crowd', () => {
+	const sound = Object.create(Sound.prototype), asked = [], played = [];
+	sound.at = (name, game, ...rest) => { asked.push([name, ...rest]); return { out: null, t: 0 }; };
+	sound.tone = (...a) => played.push(a.slice(2));
+	sound.hiss = (...a) => played.push(a.slice(2));
+	const listen = ev => { asked.length = played.length = 0; sound.playFx(ev, {}); return structuredClone([asked, played]); };
+	for (const cut of [0, 1]) {
+		const heard = listen(['thread', 50, 10, cut]);
+		assert.equal(heard[0].length, 1);
+		assert.deepEqual(heard, listen(['wire', 0, 0, 100, 20, cut]));
+	}
+	const code = fs.readFileSync(new URL('../public/js/render.js', import.meta.url), 'utf8');
+	assert.match(code, /this\.drawWires\(ctx, view\.b[^\n]*\n\s*this\.threads\?\.draw\(ctx, this, game\);\n\s*this\.drawPoles\(/);
 });
 
 test('#710 a snapshot of an old server without the list draws nothing and breaks nothing', () => {
