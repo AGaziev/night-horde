@@ -19,8 +19,9 @@ function fixture(me = 2) {
 	};
 	const stay = setupResultsStay({ net, me: () => me, enter: (msg) => { entered.push(msg); visibleOnEnter.push(!nodes['over-lobby'].hidden); }, notify: (text) => notes.push(text), doc: { getElementById: (id) => nodes[id] } });
 	const get = (type, msg = {}) => { for (const fn of handlers[type] ?? []) fn({ t: type, ...(type === 'lobby' ? { code: 'AAAA' } : {}), ...msg }); };
+	const getSame = (type, msg) => { for (const fn of handlers[type] ?? []) fn(msg); };
 	get('welcome', { room: 'AAAA' });
-	return { nodes, entered, sent, notes, visibleOnEnter, stay, get, button: nodes['over-lobby'], note: nodes['over-lobby-note'] };
+	return { nodes, entered, sent, notes, visibleOnEnter, stay, get, getSame, button: nodes['over-lobby'], note: nodes['over-lobby-note'] };
 }
 
 test('К1: a guest keeps the results when the host returns the room to the lobby', () => {
@@ -191,6 +192,42 @@ test('К6: results repeated after a reconnect do not cancel the own «Ещё р�
 	f.get('welcome', { room: 'AAAA' });
 	f.get('over');
 	f.get('lobby', { host: 1, n: 1 });
+	assert.deepEqual(f.entered.map((m) => m.n), [1]);
+});
+
+// #691: the host left the results before «Ещё раз».
+test('#691 К1: the new host gets «Ещё раз» on the open results and is told once', () => {
+	const f = fixture(2);
+	f.get('over', { host: 1 });
+	f.get('host', { host: 2 });
+	assert.equal(f.nodes['over-again'].hidden, false);
+	assert.equal(f.notes.length, 1);
+	assert.match(f.notes[0], /Теперь вы хост.*«Ещё раз»/);
+});
+
+test('#691 К1: the other readers keep only «В меню»', () => {
+	const f = fixture(3);
+	f.get('over', { host: 1 });
+	f.get('host', { host: 2 });
+	assert.equal(f.nodes['over-again'].hidden, true);
+	assert.deepEqual(f.notes, []);
+});
+
+test('#691 К1: the host changed during the dawn, the results drawn after it know the new one', () => {
+	const f = fixture(2);
+	const over = { host: 1 };
+	f.getSame('over', over);
+	f.get('host', { host: 2 });
+	assert.equal(over.host, 2, 'main.js draws this very message when the dawn ends');
+});
+
+test('#691 К2: «Ещё раз» of the new host leads to the lobby at once', () => {
+	const f = fixture(2);
+	f.get('over', { host: 1 });
+	f.get('host', { host: 2 });
+	f.nodes['over-again'].click();
+	assert.deepEqual(f.sent, [{ t: 'again' }]);
+	f.get('lobby', { host: 2, n: 1 });
 	assert.deepEqual(f.entered.map((m) => m.n), [1]);
 });
 

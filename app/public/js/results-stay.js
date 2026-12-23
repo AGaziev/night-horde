@@ -1,10 +1,11 @@
 // #689: «Ещё раз» of the host returns the whole room to the lobby. Everyone else keeps the results until they leave
 // them: the latest lobby waits behind the «В лобби» button. A new run takes the reader along, as it does from the lobby.
 export function setupResultsStay({ net, me, enter, notify = () => {}, doc = document }) {
-	const button = doc.getElementById('over-lobby'), note = doc.getElementById('over-lobby-note');
+	const button = doc.getElementById('over-lobby'), note = doc.getElementById('over-lobby-note'), again = doc.getElementById('over-again');
 	let reading = false; // from `over`, the dawn before the results screen included
 	let asked = false; // the own «Ещё раз»
 	let lobby = null;
+	let results = null; // the last `over`: main.js draws this very message, after the dawn if there is one
 	let room = null; // where the player is: results of a room do not hold the lobby of another one
 
 	function paint() {
@@ -30,10 +31,18 @@ export function setupResultsStay({ net, me, enter, notify = () => {}, doc = docu
 	// The log comes after every entry. A late hero with nothing to pick gets only it: `start` has no room code.
 	net.on('chat', (msg) => { if (msg.code && Array.isArray(msg.log)) at(msg.code); });
 	// The server repeats `over` on a reconnect: the own «Ещё раз» may still be on its way, so it is not forgotten here.
-	net.on('over', () => {
+	net.on('over', (msg) => {
 		reading = true;
+		results = msg;
 		lobby = null;
 		paint();
+	});
+	// #691: the host left the results before «Ещё раз»: the next one can press it.
+	net.on('host', (msg) => {
+		if (!reading) return;
+		results.host = msg.host;
+		again.hidden = msg.host !== me();
+		if (!again.hidden) notify('Хост вышел. Теперь вы хост: «Ещё раз» — под итогами.');
 	});
 	net.on('start', reset);
 	net.on('late', (msg) => {
@@ -52,7 +61,7 @@ export function setupResultsStay({ net, me, enter, notify = () => {}, doc = docu
 		reset();
 		enter(msg);
 	});
-	doc.getElementById('over-again').addEventListener('click', () => {
+	again.addEventListener('click', () => {
 		asked = true;
 		net.send({ t: 'again' });
 	});
