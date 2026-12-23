@@ -63,7 +63,7 @@ function arc(view, a, b, seg) {
 function leapfrog(view, q) {
 	const { layer, tm, x, y } = view, path = [];
 	if (layer !== 'front') return;
-	for (let i = 3; i < q.length; i += 5) path.push({ id: q[i], x: q[i + 1], y: q[i + 2], t: q[i + 3] / 100, kind: q[i + 4], hero: i === 3 && !q[i] });
+	for (let i = 4; i < q.length; i += 5) path.push({ id: q[i], x: q[i + 1], y: q[i + 2], t: q[i + 3] / 100, kind: q[i + 4], hero: i === 4 && !q[i] });
 	if (path[0]?.hero) Object.assign(path[0], { x, y: y - 8 });
 	// The loop winds the bolt up round her staff: the further round, the bigger and the faster.
 	if (q[2] >= 3) {
@@ -73,6 +73,16 @@ function leapfrog(view, q) {
 			art(view, 'spark', Math.floor(tm * 16) % 2, sx + Math.cos(a) * r, sy + Math.sin(a) * r * .5, .3 + .65 * w, { mid: true, alpha: .35 + .65 * w, rot: a + Math.PI / 2 });
 		}
 		art(view, 'star', 0, sx, sy, .25 + .75 * w, { mid: true, alpha: .3 + .6 * w, rot: tm * 4 });
+	}
+	// Whom the runner brings the bolt to: a thread to him and a star over his head.
+	const from = q[3] ? view.game.enemyPos(q[0], {}) : null, to = from && view.game.enemyPos(q[3], {});
+	if (to) {
+		const x1 = from.x, y1 = from.y - 46, x2 = to.x, y2 = to.y - 40, n = Math.max(2, Math.round(Math.hypot(x2 - x1, y2 - y1) / 24)), at = k => [mix(x1, x2, k), mix(y1, y2, k) - Math.sin(k * Math.PI) * 22];
+		for (let i = 1; i <= n; i++) {
+			const a = at((i - 1) / n), b = at(i / n), lit = (i / n - tm * 2) % 1 + 1;
+			art(view, 'wire', 1 + i % 2, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, .5, { mid: true, alpha: .35 + .5 * (lit % 1), rot: Math.atan2(b[1] - a[1], b[0] - a[0]), sx: Math.hypot(b[0] - a[0], b[1] - a[1]) / 32, sy: 1.1 });
+		}
+		art(view, 'star', 0, x2, y2 - 6, .55 + wave(tm, 3) * .15, { mid: true, alpha: .9, rot: tm * 5 });
 	}
 	// A boss does not run with the bolt, it crackles over his head.
 	const boss = q[1] ? view.game.enemyPos(q[0], {}) : null;

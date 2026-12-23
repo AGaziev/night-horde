@@ -9,10 +9,12 @@ import { release } from './evo-puppet.js';
 const START = 100 * Math.PI / 180, WINDOW = 1.4, KEYS = 12 * Math.PI / 180;
 const BEAT = .15, FAST = .09, LEAP = 210, GAP = 62, PACK = 2; // seconds a hop, how far, the spacing that reads as a leap, how many it takes
 const SURE = .42, LEAST = 2, LONG = 3.2, BOUNCE = .36; // up and back down on the same boss
-const REST = .55, NEAR = 210; // a head can take the next leap after this long, how far from her the game stays
+const REST = .55, NEAR = 170; // a head can take the next leap after this long, how far from her the game stays
 const SLAM = .17, SEE = 200, SIT = .85;
 const RUN = 330, LEGS = 9, LIFE = 7, PASS = 340, CALL = 400, WARM = .1, CARRY = .42;
 
+// She runs on while the bolt is in the air: what starts well inside the screen also ends on it.
+const near = (e, h, slack = 0) => Math.abs(e.x - h.x) < 430 + slack && Math.abs(e.y - h.y) < 190 + slack;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const taken = e => e.outpost || e.caravan;
 
@@ -56,7 +58,7 @@ function next(c, q, from) {
 		const d = distance(from, e);
 		const old = !fresh(c, e);
 		if ((e === q.last && !big(e)) || d > reach + e.r || (old && !again(c, e))) continue;
-		if (Math.abs(e.x - h.x) > 480 || Math.abs(e.y - h.y) > 250) continue;
+		if (!near(e, h)) continue;
 		let v = q.n ? Math.abs(d - GAP) : d;
 		if (q.n && q.way !== null) v += 16 * (1 - Math.cos(angle(from, e) - q.way));
 		if (q.n) v += 42 * (1 - Math.cos(angle(from, e) - angle(h, from) - q.side * Math.PI / 2));
@@ -135,7 +137,7 @@ function stamp(c, q, e) {
 
 // The thickest heap near the spark. Those already down count too, the slam throws them up again.
 function heap(c, from) {
-	const { room, h } = c, all = crowd(room, from, SEE).filter(e => !e.dead && !taken(e) && Math.abs(e.x - h.x) < 480 && Math.abs(e.y - h.y) < 250);
+	const { room, h } = c, all = crowd(room, from, SEE).filter(e => !e.dead && !taken(e) && near(e, h));
 	let best = null, most = 0;
 	for (const e of all.slice(0, 40)) {
 		if (distance(e, from) > SEE) continue;
@@ -224,7 +226,7 @@ function mate(c, r, e) {
 	for (const o of crowd(room, e, PASS)) {
 		const d = distance(o, e);
 		if (o === e || big(o) || !(fresh(c, o) || sits(c, o)) || d > PASS || (o.stormBaton ?? -9) > room.time - 4) continue;
-		if (Math.abs(o.x - h.x) > 560 || Math.abs(o.y - h.y) > 300) continue;
+		if (!near(o, h, 50)) continue;
 		// Back through the crowd, away from her, yet not out of sight.
 		const far = distance(o, h), v = Math.abs(d - 80) - .35 * Math.min(far, 230) + .6 * Math.max(0, far - 260);
 		if (v < top) {
@@ -247,6 +249,7 @@ function baton(c, r, e) {
 			if (room.time < look) return;
 			look = room.time + .1;
 			to = mate(c, r, b);
+			r.to = to;
 			if (!to) return;
 		}
 		const d = distance(b, to), go = Math.min(d, RUN * dt);
@@ -258,7 +261,7 @@ function baton(c, r, e) {
 		// Long enough in one pair of hands to be seen.
 		if (d - go > 24 || t < CARRY) return;
 		const o = to, dx = (b.x - o.x) || 1;
-		to = null;
+		to = r.to = null;
 		r.legs++;
 		count(h, 'stormcallerRelay');
 		tell(c, 12, o.x, o.y, o.id);
@@ -371,9 +374,9 @@ export function drop(c) {
 	s.stormWound = 0;
 }
 
-// [the one with the baton, is it a boss, how far the loop is wound (0-9), then id, x, y, landing time, kind for every head of the leap]. The last landing is still to come.
+// [the one with the baton, is it a boss, how far the loop is wound (0-9), who gets the baton next, then id, x, y, landing time, kind for every head of the leap]. The last landing is still to come.
 export function row(s) {
 	const q = s.stormcallerLeap, r = s.stormRelay, w = Math.floor((s.stormWound ?? 0) * 9);
 	if (!q && !r && w < 3) return 0;
-	return [r ? (r.boss ?? r.e)?.id ?? 0 : 0, r?.boss ? 1 : 0, w, ...(q?.path ?? []).flatMap(p => [p.id, round(p.x), round(p.y), round(p.t * 100), p.kind])];
+	return [r ? (r.boss ?? r.e)?.id ?? 0 : 0, r?.boss ? 1 : 0, w, r?.to && !r.to.dead ? r.to.id : 0, ...(q?.path ?? []).flatMap(p => [p.id, round(p.x), round(p.y), round(p.t * 100), p.kind])];
 }
