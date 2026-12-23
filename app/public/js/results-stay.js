@@ -5,6 +5,7 @@ export function setupResultsStay({ net, me, enter, notify = () => {}, doc = docu
 	let reading = false; // from `over`, the dawn before the results screen included
 	let asked = false; // the own «Ещё раз»
 	let lobby = null;
+	let room = null; // whose results are read: a link opened from them leads to another room at once
 
 	function paint() {
 		button.hidden = note.hidden = !lobby;
@@ -19,20 +20,27 @@ export function setupResultsStay({ net, me, enter, notify = () => {}, doc = docu
 		paint();
 	}
 
+	net.on('welcome', (msg) => { room = msg.room ?? null; });
+	// The server repeats `over` on a reconnect: the own «Ещё раз» may still be on its way, so it is not forgotten here.
 	net.on('over', () => {
-		reset();
 		reading = true;
+		lobby = null;
+		paint();
 	});
 	net.on('start', reset);
-	net.on('late', reset);
+	net.on('late', (msg) => {
+		room = msg.code;
+		reset();
+	});
 	net.on('lobby', (msg) => {
-		if (reading && !asked) {
+		if (reading && !asked && msg.code === room) {
 			// The button is under long results: say it once where the reader looks.
 			if (!lobby) notify('Отряд уже в лобби. Кнопка «В лобби» — под итогами.');
 			lobby = msg;
 			paint();
 			return;
 		}
+		room = msg.code;
 		reset();
 		enter(msg);
 	});
@@ -42,9 +50,9 @@ export function setupResultsStay({ net, me, enter, notify = () => {}, doc = docu
 	});
 	button.addEventListener('click', () => {
 		if (!lobby) return;
-		const latest = lobby;
+		// Enter first: the focus moves on from a button that is still visible.
+		enter(lobby);
 		reset();
-		enter(latest);
 	});
 	return { reset };
 }

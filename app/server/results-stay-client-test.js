@@ -1,6 +1,7 @@
 // #689: the results stay with each player until that player leaves them.
 // Runs the production results-stay.js with a small DOM and net. node server/results-stay-client-test.js
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { test } from 'node:test';
 
 const { setupResultsStay } = await import('../public/js/results-stay.js');
@@ -11,14 +12,15 @@ function fixture(me = 2) {
 		const events = {};
 		nodes[id] = { hidden: true, textContent: '', addEventListener: (name, fn) => { events[name] = fn; }, click: () => events.click() };
 	}
-	const handlers = {}, entered = [], sent = [], notes = [];
+	const handlers = {}, entered = [], sent = [], notes = [], visibleOnEnter = [];
 	const net = {
 		on: (type, fn) => (handlers[type] ??= []).push(fn),
 		send: (msg) => sent.push(msg),
 	};
-	const stay = setupResultsStay({ net, me: () => me, enter: (msg) => entered.push(msg), notify: (text) => notes.push(text), doc: { getElementById: (id) => nodes[id] } });
-	const get = (type, msg = {}) => { for (const fn of handlers[type] ?? []) fn({ t: type, ...msg }); };
-	return { nodes, entered, sent, notes, stay, get, button: nodes['over-lobby'], note: nodes['over-lobby-note'] };
+	const stay = setupResultsStay({ net, me: () => me, enter: (msg) => { entered.push(msg); visibleOnEnter.push(!nodes['over-lobby'].hidden); }, notify: (text) => notes.push(text), doc: { getElementById: (id) => nodes[id] } });
+	const get = (type, msg = {}) => { for (const fn of handlers[type] ?? []) fn({ t: type, ...(type === 'lobby' ? { code: 'AAAA' } : {}), ...msg }); };
+	get('welcome', { room: 'AAAA' });
+	return { nodes, entered, sent, notes, visibleOnEnter, stay, get, button: nodes['over-lobby'], note: nodes['over-lobby-note'] };
 }
 
 test('К1: a guest keeps the results when the host returns the room to the lobby', () => {
@@ -109,7 +111,7 @@ test('К6: leaving to the menu forgets the lobby', () => {
 	f.stay.reset();
 	assert.equal(f.button.hidden, true);
 	f.get('lobby', { host: 5, n: 1 });
-	assert.deepEqual(f.entered.map((m) => m.n), [1], 'another room opens at once');
+	assert.deepEqual(f.entered.map((m) => m.n), [1], 'the same room joined again opens at once');
 });
 
 test('К6: a lobby without results opens at once (first entry, solo quit)', () => {
@@ -129,4 +131,55 @@ test('К6: the server repeats the results after a reconnect', () => {
 	assert.deepEqual(f.entered, []);
 	f.button.click();
 	assert.deepEqual(f.entered.map((m) => m.n), [2]);
+});
+
+test('К3: the focused button is still visible while the lobby opens', () => {
+	const f = fixture();
+	f.get('over');
+	f.get('lobby', { host: 1 });
+	f.button.click();
+	assert.deepEqual(f.visibleOnEnter, [true], 'ui.show moves the focus only from a node inside the closed screen');
+	assert.equal(f.button.hidden, true);
+});
+
+test('К6: a link to another room opens its lobby from the results, a held one included', () => {
+	for (const held of [false, true]) {
+		const f = fixture();
+		f.get('over');
+		if (held) f.get('lobby', { host: 1 });
+		f.get('lobby', { code: 'BBBB', host: 7, n: 1 });
+		assert.deepEqual(f.entered.map((m) => m.n), [1]);
+		assert.equal(f.button.hidden, true);
+		f.get('over');
+		f.get('lobby', { code: 'BBBB', host: 7, n: 2 });
+		assert.equal(f.entered.length, 1, 'the new room keeps its own results');
+	}
+});
+
+test('К1: a player who joined the run late keeps the results too', () => {
+	const f = fixture();
+	f.get('over');
+	f.get('lobby', { host: 1 });
+	f.get('late', { code: 'CCCC' });
+	assert.equal(f.button.hidden, true, 'the lobby of the previous room is gone');
+	f.get('over');
+	f.get('lobby', { code: 'CCCC', host: 1 });
+	assert.deepEqual(f.entered, []);
+	assert.equal(f.button.hidden, false);
+});
+
+test('К6: results repeated after a reconnect do not cancel the own «Ещё раз»', () => {
+	const f = fixture(1);
+	f.get('over');
+	f.nodes['over-again'].click();
+	f.get('welcome', { room: 'AAAA' });
+	f.get('over');
+	f.get('lobby', { host: 1, n: 1 });
+	assert.deepEqual(f.entered.map((m) => m.n), [1]);
+});
+
+test('К6: main.js forgets the held lobby on the way to the menu', () => {
+	const main = fs.readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
+	const goMenu = main.slice(main.indexOf('function goMenu() {'), main.indexOf('function goGame() {'));
+	assert.match(goMenu, /resultsStay\.reset\(\);/);
 });
