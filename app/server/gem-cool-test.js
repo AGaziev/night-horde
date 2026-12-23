@@ -26,7 +26,7 @@ function run(r, sec) {
 	}
 }
 
-assert.equal(PROTO, 54); // #693 one card per level, two ranks per card
+assert.equal(PROTO, 55); // #694 the leap in p[16][9]
 
 // --- 1. a gem out of reach waits GEM_COOL.after s hot, then cools once and crawls at GEM_COOL.speed ---
 {

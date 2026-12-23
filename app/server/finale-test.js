@@ -79,7 +79,7 @@ function force(r, lord, beats) {
 }
 
 assert.equal(GAME_VERSION, 'v98');
-assert.equal(PROTO, 54); // #693 one card per level, two ranks per card
+assert.equal(PROTO, 55); // #694 the leap in p[16][9]
 
 // --- 1. schedule ---
 {
