@@ -76,7 +76,8 @@ function paint(img, cw, tone, rim) {
 const dressed = new WeakMap();
 // The same sheet in other colours, made once and kept with it.
 export function dress(sheet, tone, rim = false) {
-	if (!sheet || !tone && !rim) return sheet;
+	if (!sheet?.img || !tone && !rim) return sheet;
+	if (typeof OffscreenCanvas !== 'function' && !globalThis.document?.createElement) return sheet;
 	let looks = dressed.get(sheet);
 	if (!looks) dressed.set(sheet, looks = {});
 	const key = (tone || '') + (rim ? '+' : '');
