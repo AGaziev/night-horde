@@ -212,11 +212,13 @@ test('#677 the starting defence stays, sap counts from the starting health and m
 });
 
 test('#692 a fallen hero picks cards: a bandage goes to the reserve and never lifts, a weapon card counts at once', () => {
-	const { r, h, hold, take, last } = party(['stormcaller', 'knight']);
+	const { r, h, hold, pick, take, last } = party(['stormcaller', 'knight']);
 	r.downHero(h, 'other');
 	hold('bandage');
+	const { id } = h.smithyChoice;
 	take('bandage');
-	assert.deepEqual([h.st, h.hp, h.vitals.aid], [1, 0, 1]);
+	pick(1, h, id);
+	assert.deepEqual([h.st, h.hp, h.vitals.aid, h.smithy.items], [1, 0, 1, ['bandage']]);
 	assert.equal(last().aid, 1);
 	hold('heart');
 	take('edge');
