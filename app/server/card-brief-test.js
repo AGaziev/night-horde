@@ -58,3 +58,8 @@ test('#692: the strip of movements holds one 32 px frame per movement', () => {
 	const png = readFileSync(new URL('../public/sprites/evo_moves.png', import.meta.url));
 	assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [32 * Object.keys(MOVES).length, 32]);
 });
+
+test('#692: only the cards of the hero own weapon carry its mark', () => {
+	const marked = Object.keys(common).filter(id => common[id][1] < 6 && cardBrief('witch', {}, id).own);
+	assert.deepEqual(marked.sort(), ['edge', 'fly', 'grip', 'hammer', 'hold', 'ratchet', 'scythe', 'special', 'teeth', 'width']);
+});

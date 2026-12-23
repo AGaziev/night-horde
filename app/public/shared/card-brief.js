@@ -108,6 +108,9 @@ const lines = {
 	burr: (n, h) => fromTo('Репей колет каждые', 25 - 4 * h, 25 - 4 * n) + ' шагов',
 };
 
+// Cards that strengthen the hero's own weapon say so: a small percent is hard to notice in the crowd.
+const own = id => common[id][1] === 1 || ['edge', 'ratchet', 'width', 'grip', 'hold'].includes(id);
+
 export function cardBrief(hero, b, id, live = null) {
 	const info = cardInfo(hero, b, id, live), { group, n, body, note, closes = [] } = info;
 	if (group === 5) return { ...info, line: vitalBrief(hero, b, id, live), closes: closes.length ? 'остальные линии' : '' };
@@ -117,7 +120,7 @@ export function cardBrief(hero, b, id, live = null) {
 		return { ...info, move, line, closes: '' };
 	}
 	const line = lines[id]?.(n, n - 1, hero, b, specs(hero, { ...b, [id]: n }), specs(hero, b)) ?? note.replace('Атак/с', 'Атак в секунду');
-	return { ...info, line, closes: closes.join(', ') };
+	return { ...info, line, closes: closes.join(', '), own: own(id) };
 }
 
 export const cardParent = id => common[id]?.[6]?.[0];

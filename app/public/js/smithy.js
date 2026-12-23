@@ -318,9 +318,9 @@ function levelHead(hero, { items, ranks }, aid, badges) {
 // #692. In the fight a card shows one line, and an evolution also the movement that sets it off.
 // The full text sits next to it and replaces the line while the fight is paused.
 function levelOption(hero, ranks, id, index, pick, live) {
-	const { title, n, body, note, icon: pic, group, move, line, closes } = cardBrief(hero, ranks, id, live);
+	const { title, n, body, note, icon: pic, group, move, line, closes, own } = cardBrief(hero, ranks, id, live);
 	const vital = group === 5, evolution = group >= 6, parent = group === 7 && cardParent(id);
-	const tag = vital ? vitalTag(id, n) : evolution ? caption[group] + (parent ? ' · ' + getName(parent, hero) : '') : '';
+	const tag = vital ? vitalTag(id, n) : evolution ? caption[group] + (parent ? ' · ' + getName(parent, hero) : '') : own && !closes ? 'Основная атака' : '';
 	const name = vital ? title : ranked(title, n);
 	const button = el('button', 'smithy-action smithy-option' + (vital ? ' arsenal-vital' : evolution ? ' arsenal-evolution' : ''));
 	button.type = 'button';
