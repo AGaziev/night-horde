@@ -55,7 +55,7 @@ export function step(c, dt, old, api) {
 		run.y /= l;
 	}
 	if (b.stormcallerLeap) leap.step(c, distance(h, old), api);
-	else if (s.stormcallerLeap || s.stormRelay) leap.drop(c);
+	else if (s.stormcallerLeap || s.stormRelay || s.stormWound) leap.drop(c);
 	cloud.step(c, dt, run);
 	troika.step(c, dt, run);
 }

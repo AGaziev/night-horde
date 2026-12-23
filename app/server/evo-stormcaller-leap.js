@@ -92,7 +92,7 @@ function start(c, side) {
 	const r = s.stormRelay, runner = r && carrier(c, r);
 	const seen = runner && !early(c, r) && distance(h, runner) < CALL && Math.abs(runner.y - h.y) < 300;
 	const e = seen ? runner : next(c, q, h);
-	// Two or three stragglers are no pursuit: the ordinary bolt deals with them.
+	// A single straggler is no pursuit: the ordinary bolt deals with them.
 	if (!e || (e !== runner && !big(e) && crowd(room, h, 260).filter(o => (fresh(c, o) || again(c, o)) && distance(o, h) < 260).length < PACK)) return;
 	put(q, h, now);
 	aimed(c, q, e, h);
@@ -112,7 +112,7 @@ export function load(c, src) {
 // Squashed under the spark, springs up with the knees at the chin and sits down.
 function stamp(c, q, e) {
 	const { room, h } = c, now = room.time;
-	const rare = e.hold ? .25 : e === q.last ? .15 : .45;
+	const rare = e.hold ? .25 : big(e) ? .15 : .45;
 	const full = q.volleys.find(v => !v.seen.has(e));
 	q.last = e;
 	const src = full ? full.src ?? c.leapSrc(e) : effectSource(c.src, 'stormcallerLeap'), dmg = full ? full.power : c.power * rare;
@@ -154,6 +154,8 @@ function heap(c, from) {
 function slam(c, q) {
 	const { room, h, b, s } = c, at = q.slam, r = (44 + 5 * Math.min(12, q.n)) * c.area;
 	const list = crowd(room, at, r).filter(e => !e.dead && !taken(e) && distance(e, at) < r + e.r * .5).sort((x, y) => distance(x, at) - distance(y, at));
+	// A runner who has not handed it over yet keeps the baton, nobody new is picked.
+	const old = s.stormRelay && carrier(c, s.stormRelay), kept = !!old && early(c, s.stormRelay);
 	let i = 0, runner = null;
 	for (const e of list) {
 		if (big(e)) {
@@ -163,7 +165,7 @@ function slam(c, q) {
 			continue;
 		}
 		if (e.hold && ![POSE.step, POSE.hop, POSE.flat].includes(pose(e, h))) continue;
-		if (b.stormcallerRelay && !runner && distance(e, at) < 60) {
+		if (b.stormcallerRelay && !runner && !kept && distance(e, at) < 60) {
 			runner = e;
 			continue;
 		}
@@ -198,13 +200,10 @@ function slam(c, q) {
 		room.hurtEnemy(first, back, h, src);
 		count(h, 'teeth');
 	});
-	if (!b.stormcallerRelay) return;
-	const boss = list.find(e => e.boss), old = s.stormRelay && carrier(c, s.stormRelay);
+	if (!b.stormcallerRelay || kept) return;
+	const boss = list.find(e => e.boss);
 	// Only one baton at a time: the old one, too far to be called, goes off where it is.
-	if (old && !old.boss && old !== runner) {
-		if (early(c, s.stormRelay)) return;
-		burst(c, s.stormRelay, old);
-	}
+	if (old && !old.boss && old !== runner) burst(c, s.stormRelay, old);
 	s.stormRelay = { at: room.time, until: room.time + LIFE, legs: 0, e: null, boss: null, tick: 0 };
 	if (runner) baton(c, s.stormRelay, runner);
 	else if (boss) Object.assign(s.stormRelay, { boss, until: room.time + 3 });
