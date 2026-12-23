@@ -137,7 +137,7 @@ try {
 			};
 			let held = '', last;
 			await p.evaluate(async () => {
-				await document.fonts.load('700 44px "Alegreya SC"', 'Рывок');
+				await document.fonts.load('700 44px "Alegreya SC"', 'Рывок · пробел');
 				window.__moves = Object.assign(new Image(), { src: '/sprites/evo_moves.png' });
 				await window.__moves.decode();
 			});
@@ -160,7 +160,7 @@ try {
 					if (i < 0 || scene.cut?.some(c => t >= c[0] && t < c[1])) continue;
 					scene.steps.forEach((s, x) => { if (t >= s[0] - 1e-6) cues[x] ??= +(n / 30).toFixed(3); });
 					const x = scene.steps.findLastIndex((s, x) => s[2] && cues[x] !== null), age = x < 0 ? 9 : n / 30 - cues[x];
-					const sign = age < SIGN ? { cell: moves.indexOf(scene.steps[x][2]), word: MOVES[scene.steps[x][2]], k: Math.min(1, age / .1 + .3, (SIGN - age) / .2) } : null;
+					const sign = age < SIGN ? { cell: moves.indexOf(scene.steps[x][2]), word: MOVES[scene.steps[x][2]] + (scene.steps[x][2] === 'dash' ? ' · пробел' : ''), k: Math.min(1, age / .1 + .3, (SIGN - age) / .2) } : null;
 					const { png, hero } = await p.evaluate(shoot, { sign, bright: BRIGHT });
 					fs.writeFileSync(path.join(dir, 'frames', String(n++).padStart(4, '0') + '.png'), Buffer.from(png.split(',')[1], 'base64'));
 					log.push({ t: +t.toFixed(3), hero, ...last.state });
