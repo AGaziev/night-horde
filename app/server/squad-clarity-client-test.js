@@ -9,6 +9,7 @@ import { gearOf } from '../public/shared/arsenal.js';
 import { Room } from './game.js';
 import { extraRow } from './evo-knight.js';
 import { harmless as safe } from './evo-puppet.js';
+import { requestDash } from './mobility.js';
 
 // Issue #701: who is dangerous, who is out of the fight and whose move this is.
 const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
@@ -112,6 +113,57 @@ test('a big one lured by the cape bites in the room and does not look harmless o
 	assert.ok(lured > 0 && brutes.length === 2, 'the big ones were lured');
 	assert.ok(led > 0, 'the caught ghouls do look harmless');
 	assert.ok(other > 0 && other < own * .4, `the move of a companion is quieter: ${other} against ${own}`);
+});
+
+test('#705 everybody the knight leads looks exactly as dangerous as he is: running to the springboard and running to the gate', () => {
+	const dt = 1 / TICK_HZ, r = new Room('PLAY', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
+	r.setMode('lunch');
+	r.addPlayer(1, 'Guard', 'knight');
+	assert.ok(r.start());
+	r.spawn = () => {};
+	r.bossAt = [];
+	r.enemies.length = 0;
+	const h = r.heroes.get(1), seen = { run: 0, rush: 0 };
+	h.x = h.y = 0;
+	h.arsenal = gearOf(['outpost', 'knightSpringboard']);
+	r.recalcMods(h);
+	h.maxHp = h.hp = 1e6;
+	for (const w of h.weapons.values()) w.t = 1e9;
+	for (let i = 0; i < 24; i++) { const e = r.spawnEnemy('ghoul', [h], 1, [170 + i % 4 * 34, (i % 6 - 2.5) * 30]); e.hp = e.maxHp = 1e6; }
+	r.rebuildGrid();
+	for (let i = 0; i < TICK_HZ * 9; i++) {
+		// Stands for the gate, dashes for the springboard, stands again.
+		if (i === TICK_HZ * 3) requestDash(r, 1, { run: r.runLog?.id, request: 1, expiresAt: Date.now() + 1000, x: -1, y: 0 });
+		if (!h.dash) r.onPos(1, { x: h.x, y: h.y, fx: 1, fy: 0, epoch: h.moveEpoch ?? 0 });
+		r.tick(dt);
+		const extra = extraRow(h, r), looks = new Map();
+		if (!extra) continue;
+		const b = { e: r.enemies.flatMap(e => [e.id, ENEMY_TYPES.indexOf(e.type)]), eIdx: new Map(r.enemies.map((e, n) => [e.id, n * 2])) };
+		skins({ game: { view: { b }, enemyPos: () => null }, row: row(1), extra, tm: r.time, events: [], own: true, x: h.x, y: h.y }, (id, skin) => looks.set(id, skin), () => {});
+		// The start is rounded to a hundredth: in its first tick a pose may still be ahead of the clock.
+		const others = new Map();
+		skins({ game: { view: { b }, enemyPos: () => null }, row: row(1), extra, tm: r.time, events: [], own: false, x: h.x, y: h.y }, (id, skin) => others.set(id, skin), () => {});
+		for (const e of r.enemies) if (e.hold?.key in seen && r.time > e.hold.from + .01) {
+			seen[e.hold.key]++;
+			if (e.hold.key === 'rush') assert.equal(others.get(e.id).alpha, 1, 'whoever bites is not paler for a companion');
+			assert.equal(harmless(0, looks.get(e.id)), safe(e), e.hold.key);
+		}
+	}
+	assert.ok(seen.run > 20 && seen.rush > 20, JSON.stringify(seen));
+});
+
+test('#705 every sheet of a led body is painted ahead', () => {
+	const read = name => fs.readFileSync(new URL(name, dir), 'utf8'), ahead = new Set(read('render.js').match(/^const LED_SHEETS = (.*);$/m)[1].match(/evo_\w+/g));
+	const real = Object.keys(JSON.parse(fs.readFileSync(new URL('../public/sprites/manifest.json', import.meta.url), 'utf8')));
+	for (const id of ahead) assert.ok(real.includes(id), id + ' is no sprite');
+	// The bodies of the stormcaller are being redrawn in #694 and join the list after it.
+	for (const name of fs.readdirSync(dir).filter(n => /^evo-\w.*\.js$/.test(n) && n !== 'evo-stormcaller.js'))
+		for (const [, look] of read(name).matchAll(/sheet: ([^,;]*)/g)) for (const [id] of look.matchAll(/evo_\w+/g)) if (real.includes(id)) assert.ok(ahead.has(id), `${id} of ${name}`);
+	// The knight builds his names out of a table of poses.
+	const poses = [...read('evo-knight.js').match(/^const poses = {([^}]*)}/m)[1].matchAll(/\['(\w+)', \d+\]/g)].map(m => 'evo_knight_' + m[1]);
+	assert.ok(poses.length > 8);
+	for (const id of poses) assert.ok(ahead.has(id), id);
+	assert.ok(ahead.has('evo_ranger_brute') && ahead.has('evo_ranger_bodies'));
 });
 
 test('every effect of a companion is drawn quieter than the own one, alone nothing changes', () => {
@@ -243,19 +295,23 @@ test('a solo run keeps the full strength of effects and has no rims', () => {
 	squad.update(game());
 	assert.equal(squad.rim(10, 10), true);
 	assert.equal(squad.rim(RIM_RANGE + 1, 0), false);
+	assert.deepEqual([squad.rim(130, 0), squad.rim(180, 0)], [true, false], '#705: only those about to bite');
 	squad.update(game({}, [row(1, 1), row(2)]));
 	assert.equal(squad.rim(10, 10), false, 'nobody hunts the fallen');
 });
 
 test('the rim stays inside its own frame and never touches the figure', () => {
-	const w = 12, h = 5, p = new Uint8ClampedArray(w * h * 4), px = (x, y) => [...p.slice((y * w + x) * 4, (y * w + x) * 4 + 4)];
-	p.set([10, 20, 30, 255], (2 * w + 5) * 4); // the last column of the first of two frames
-	outline(p, w, h, 6);
-	assert.deepEqual(px(5, 2), [10, 20, 30, 255]);
-	assert.deepEqual(px(4, 2), [255, 104, 52, 255]);
-	assert.deepEqual(px(2, 2), [255, 104, 52, 255]);
-	assert.equal(px(6, 2)[3], 0, 'nothing in the neighbour frame');
-	assert.equal(px(1, 2)[3], 0);
+	const w = 24, h = 5, p = new Uint8ClampedArray(w * h * 4), px = (x, y) => [...p.slice((y * w + x) * 4, (y * w + x) * 4 + 4)];
+	p.set([10, 20, 30, 255], (2 * w + 11) * 4); // the last column of the first of two frames
+	outline(p, w, h, 12);
+	assert.deepEqual(px(11, 2), [10, 20, 30, 255]);
+	for (const x of [10, 7]) {
+		const [red, green, blue, alpha] = px(x, 2);
+		assert.ok(red > 240 && green < 80 && blue < 80 && alpha === 255, '#705: red as an enemy shot, not orange as the own fire');
+	}
+	assert.ok(Math.max(...px(6, 2).slice(0, 3)) < 40 && px(6, 2)[3] === 255, 'a dark edge parts it from bright effects');
+	assert.equal(px(12, 2)[3], 0, 'nothing in the neighbour frame');
+	assert.equal(px(5, 2)[3], 0);
 });
 
 test('a recoloured body keeps its transparency and its light and shade', () => {
@@ -275,6 +331,17 @@ test('frost climbs from the feet of a slowed enemy, a frozen one is ice from top
 	recolour(ice, 'frozen', 8);
 	assert.ok(blue(slow, 0) < 20 && blue(slow, 9) > 60);
 	assert.ok(blue(ice, 0) > 60 && blue(ice, 9) > 60);
+	const near = grey();
+	recolour(near, 'chill', 8, true);
+	assert.ok(blue(near, 6) < 20 && blue(near, 9) > 60, '#705: next to the hero only the feet are blue, it still bites');
+	assert.ok(blue(slow, 6) > 60);
+	// Two cells, the body of the first one ends higher: it has feet of its own.
+	const bat = grey();
+	for (let y = 5; y < 10; y++) for (let x = 0; x < 4; x++) bat[(y * 8 + x) * 4 + 3] = 0;
+	const img = { width: 8, height: 10, pixels: bat }, cold = dress({ img, flip: img, cw: 4 }, 'chill', true).img.data();
+	assert.ok(blue(cold, 4) > 60 && blue(cold, 2) < 20);
+	const sheet = strip(), knees = rim => dress(sheet, 'chill', rim).img.data(), at = 5 * 32;
+	assert.ok(knees(false)[at + 2] - knees(false)[at] > 60 && knees(true)[at + 2] - knees(true)[at] < 20, 'the copy with a rim is the one with blue feet');
 });
 
 test('the harmless are painted before the living, each body once, the near living one with a rim', () => {

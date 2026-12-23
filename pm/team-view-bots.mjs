@@ -51,7 +51,7 @@ export function squadBots(room, scene, t, dt) {
 		if (l < 0.05) { wx = Math.cos(t + h.pid); wy = Math.sin(t + h.pid); }
 		if (beat % 5 === h.pid % 5 && (t / 1.3 + h.pid * 0.37) % 1 < 0.55) { wx = 0; wy = 0; } // a stop
 		const w = Math.hypot(wx, wy);
-		if (close >= 2 && w && room.time >= (h.dashReadyAt ?? 0) && !h.dash)
+		if ((close >= 2 || scene.dasher === h.pid && l > 0.2) && w && room.time >= (h.dashReadyAt ?? 0) && !h.dash)
 			requestDash(room, h.pid, { run: room.runLog?.id, request: ++request, expiresAt: Date.now() + 1000, x: wx, y: wy });
 		if (h.dash) continue;
 		const v = w ? h.speed * h.mods.speedMul * dt / w : 0;

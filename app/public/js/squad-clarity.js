@@ -1,17 +1,18 @@
 // #701. Who is dangerous, who is out of the fight and whose move this is.
 //   bodies   a harmless enemy keeps its figure in muted night colours and lies under the living ones,
-//            cold is seen on the body itself, a living enemy next to the own hero has a warm rim
+//            cold is seen on the body itself, a living enemy next to the own hero has a red rim
 //   effects  in a squad the moves of the others are quieter than the own ones
 // Nothing is hidden and nothing changes in a solo run except the look of cold and of enemy shots.
 import { ST } from '/shared/content.js';
 import { P } from './game.js';
 
-export const RIM_RANGE = 210; // world px around the own hero
+export const RIM_RANGE = 150; // world px around the own hero: those about to bite, not everybody on the way (#705)
 export const ALLY = .5; // a move known to be a companion's
 export const UNKNOWN = .65; // the snapshot does not name the author
 export const DANGER = '#ff4a3d';
 
-const RIM = [255, 104, 52];
+// The red of enemy shots. An orange one was lost among the own hammers, rings and fire (#705). The dark edge parts it from them.
+const RIM = [255, 58, 48], EDGE = [24, 6, 10], RIM_WIDTH = 4;
 // Shadow, middle and light of a recoloured body. The light and shade of the drawing stay.
 const TONES = {
 	// Frost climbs from the feet of a slowed enemy, its head and arms stay alive. A frozen one is ice from top to toe.
@@ -23,21 +24,25 @@ const TONES = {
 
 const mix = (a, b, k) => a + (b - a) * k;
 
-export function recolour(p, tone, w = p.length / 4) {
+// `boots`: a slowed one next to the hero still bites, so only its feet are blue (#705).
+// The feet are found in every cell of `cw` on its own: a bat flaps up and down its sheet.
+export function recolour(p, tone, w = p.length / 4, boots = false, cw = w) {
 	const { from, to, mid, feet } = TONES[tone];
-	let top = 0, bottom = 0;
-	if (feet) {
-		const rows = p.length / 4 / w, solid = y => { for (let x = 0; x < w; x++) if (p[(y * w + x) * 4 + 3] > 100) return true; return false; };
-		while (top < rows - 1 && !solid(top)) top++;
-		for (bottom = rows - 1; bottom > top && !solid(bottom);) bottom--;
+	const tops = [], bottoms = [];
+	if (feet) for (let i = 0; i < p.length / 4; i++) {
+		if (p[i * 4 + 3] <= 100) continue;
+		const y = Math.floor(i / w), cell = Math.floor(i % w / cw);
+		tops[cell] ??= y;
+		bottoms[cell] = y;
 	}
 	for (let i = 0; i < p.length; i += 4) {
 		if (!p[i + 3]) continue;
 		let keep = TONES[tone].keep;
-		if (feet && bottom > top) {
-			const x = i / 4 % w, level = (Math.floor(i / 4 / w) - top) / (bottom - top);
+		const x = i / 4 % w, cell = Math.floor(x / cw), top = tops[cell], bottom = bottoms[cell];
+		if (bottom > top) {
+			const level = (Math.floor(i / 4 / w) - top) / (bottom - top);
 			// A ragged edge in blocks of the drawing instead of a smooth gradient.
-			if (level < .5 + ((x >> 2) * 7 % 5) * .035) keep = .85;
+			if (level < (boots ? .84 : .5) + ((x >> 2) * 7 % 5) * .035) keep = .85;
 		}
 		const l = (p[i] * .32 + p[i + 1] * .54 + p[i + 2] * .14) / 255;
 		for (let c = 0; c < 3; c++) {
@@ -47,15 +52,15 @@ export function recolour(p, tone, w = p.length / 4) {
 	}
 }
 
-// Three art pixels around the figure: the field shows a sheet at about half its size, a single one would break up. Every cell on its own, so a neighbour frame gives no stray pixels.
+// Four art pixels around the figure and a dark one: the field shows a sheet at about half its size, a single one would break up. Every cell on its own, so a neighbour frame gives no stray pixels.
 export function outline(p, w, h, cw) {
 	const solid = new Uint8Array(w * h);
 	for (let i = 0; i < solid.length; i++) solid[i] = p[i * 4 + 3] > 100 ? 1 : 0;
-	for (let pass = 1; pass < 4; pass++) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+	for (let pass = 1; pass <= RIM_WIDTH + 1; pass++) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
 		const i = y * w + x, cell = x % cw, has = v => v && v <= pass;
 		if (solid[i] || !(cell > 0 && has(solid[i - 1]) || cell < cw - 1 && has(solid[i + 1]) || y > 0 && has(solid[i - w]) || y < h - 1 && has(solid[i + w]))) continue;
 		solid[i] = pass + 1;
-		p.set(RIM, i * 4);
+		p.set(pass > RIM_WIDTH ? EDGE : RIM, i * 4);
 		p[i * 4 + 3] = 255;
 	}
 }
@@ -67,7 +72,7 @@ function paint(img, cw, tone, rim) {
 	const x = c.getContext('2d', { willReadFrequently: true });
 	x.drawImage(img, 0, 0);
 	const data = x.getImageData(0, 0, c.width, c.height);
-	if (tone) recolour(data.data, tone, c.width);
+	if (tone) recolour(data.data, tone, c.width, rim, cw);
 	if (rim) outline(data.data, c.width, c.height, cw);
 	x.putImageData(data, 0, 0);
 	return c;
