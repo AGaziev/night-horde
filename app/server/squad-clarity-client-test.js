@@ -327,6 +327,8 @@ test('frost climbs from the feet of a slowed enemy, a frozen one is ice from top
 	recolour(near, 'chill', 8, true);
 	assert.ok(blue(near, 6) < 20 && blue(near, 9) > 60, '#705: next to the hero only the feet are blue, it still bites');
 	assert.ok(blue(slow, 6) > 60);
+	const sheet = strip(), knees = rim => dress(sheet, 'chill', rim).img.data(), at = 5 * 32;
+	assert.ok(knees(false)[at + 2] - knees(false)[at] > 60 && knees(true)[at + 2] - knees(true)[at] < 20, 'the copy with a rim is the one with blue feet');
 });
 
 test('the harmless are painted before the living, each body once, the near living one with a rim', () => {
