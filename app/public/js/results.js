@@ -8,6 +8,7 @@ import { SMITHY_NAMES, SMITHY_GEAR } from '/shared/smithy.js';
 import { ITEM_DEFS, ITEM_STEPS, itemNeed } from '/shared/forge-items.js';
 import { smithyEffect } from '/shared/smithy-weapons.js';
 import { common, gearOf, cardInfo, weaponName } from '/shared/arsenal.js';
+import { pastMove } from '/shared/evolutions.js';
 import { iconCell, iconCellStyle } from '/shared/icon-atlas.js';
 import { sanitizeWear, shopItem } from '/shared/shop.js';
 import { PALETTES, SHEETS } from '/shared/ogranka.js';
@@ -267,7 +268,8 @@ function arsenalItems(p) {
 	return Object.entries(ranks).map(([id, n]) => {
 		if (!HEROES[p.hero] || !Object.hasOwn(common, id)) return { name: id };
 		const { title, body, icon } = cardInfo(p.hero, { ...ranks, [id]: n - 1 }, id);
-		return { name: n > 1 ? title + ' ×' + n : title, desc: body, icon, evo: common[id][8] };
+		const past = p.smithy.moves ? null : pastMove(id);
+		return { name: n > 1 ? title + ' ×' + n : title, desc: past?.body ?? body, icon, evo: past?.evo ?? common[id][8] };
 	});
 }
 

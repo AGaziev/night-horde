@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { Room } from './game.js';
 import { Input } from '../public/js/input.js';
 import { HEROES, xpForNext } from '../public/shared/content.js';
+import { EVOLUTION, evolutionCards } from '../public/shared/evolutions.js';
 import { GUARD, gearOf, getName, specs, cardInfo } from '../public/shared/arsenal.js';
 
 const hooks = registerHooks({
@@ -245,6 +246,16 @@ test('#672: history and sharing collapse repeated items without mistaking v94 co
 			if (build.levels) assert.doesNotMatch(text, /58\/8|Струна|Шпоры/);
 		}
 	}
+	// The four reworked cards of a run saved before #687 keep the words they had.
+	const said = node => [node.title, ...[...(node.children ?? [])].map(said)].join(' ');
+	for (const [moves, wanted] of [[undefined, /шаг вбок возвращал молот/], [2, /молот крутится/]]) {
+		p.hero = 'smith';
+		p.smithy = { levels: true, items: ['whirl'], stage: 1, moves };
+		renderResults(root, card, 1);
+		assert.match(said(root), wanted);
+	}
+	p.hero = 'ranger';
+	p.smithy = { levels: true, items: ['cord'], stage: 1 };
 	const small = resultsCanvas(card, () => '#fed');
 	const items = ['cord', 'blast', 'spindle', 'edge', 'teeth', 'special', 'width', 'reach', 'dash', 'boots', 'ice', 'ash', 'hold'];
 	p.smithy = { levels: true, items, stage: items.length };
@@ -342,30 +353,48 @@ test('#685 A fresh client recovers existing flask colours on a key without repla
 	assert.deepEqual(ids.map(id => game.zk.get(id)), [5, 6, 7]);
 });
 
+test('#687 The states of a weapon come and go in any order, every hero keeps rendering', t => {
+	const { game, hud } = scene(t);
+	const row = [];
+	row[P.st] = 0;
+	game.myRow = () => row;
+	for (const hero of ['smith', ...Object.keys(HEROES).filter(id => id !== 'smith')]) {
+		const items = Object.keys(evolutionCards).filter(id => evolutionCards[id][1] === EVOLUTION && evolutionCards[id][7] === hero);
+		game.begin({ ...start, players: [{ pid: 1, hero }] });
+		hud.start();
+		const idleRow = [0, 0, 0, 0, 0];
+		row[P.arsenal] = idleRow;
+		hud.receive({ ...idle, items, stage: items.length, level: items.length + 1 });
+		const extraOnly = [...idleRow, 0, 0, 0, 0, 0];
+		for (const state of [extraOnly, idleRow, [...idleRow, 0, 0, 0, 0], extraOnly]) {
+			row[P.arsenal] = state;
+			hud.sync();
+			assert.equal(hud.badges.length, 3);
+			assert(hud.badges.every(b => !b.value.textContent.match(/undefined|NaN/)));
+		}
+	}
+});
+
 test('#685 The small ready indicators follow only equipped moves and the local snapshot', t => {
-	const { game, get, hud } = scene(t);
+	const { game, hud } = scene(t);
 	const row = [];
 	game.myRow = () => row;
 	const scenes = [
 		['ranger', ['focus'], [1, 21, 0], 'в цель'],
 		['witch', ['sabbath', 'cackle'], [0, 0, 100, 1, 1, [1, 0], [1, 0]], 'копий 2/3'],
-		['alchemist', ['fuel', 'quicksilver', 'gild', 'firewall'], [0, 2, [], [], [[100, 0, 165, 12, 14]]], 'золото'],
-		['knight', ['outpost'], [1], 'шагни'],
-		['smith', ['whirl'], [[0, 0, 0, 0, 0, 24, 100, -1]], 'дуга'],
-		['stormcaller', ['orb'], [0, 100, 30, 42], 'на поле'],
-		['spearmaiden', ['ranks'], [0, 100, 45], 'разбег'],
-		['spearmaiden', ['ranks', 'hook'], [1, 100, 100], 'клин'],
-		['herald', ['chime'], [[1, 2, 0, 2], []], '2/3'],
+		['spearmaiden', ['ranks', 'spearmaidenSkewer'], [0, 100, [7]], 'сверни'],
+		['spearmaiden', ['ranks', 'spearmaidenSkewer'], [0, 100, []], 'клин'],
+		['alchemist', ['quicksilver', 'gild'], [0, 2, [], [], []], 'золото'],
 	];
 	for (const [hero, items, state, expected] of scenes) {
 		game.begin({ ...start, players: [{ pid: 1, hero }] });
 		hud.start();
+		row[P.x] = row[P.y] = 0;
 		row[P.arsenal] = [0, 0, 0, 0, 0, 0, 0, 0, state];
 		hud.receive({ ...idle, items, stage: items.length, level: items.length + 1 });
 		hud.sync();
-		assert.equal(hud.badges.length, hero === 'alchemist' ? 2 : 1);
+		assert.equal(hud.badges.length, 1);
 		assert(hud.badges.some(b => b.value.textContent === expected), hero);
-		if (hero === 'alchemist') assert(get('smithy-head').textContent.includes('стена'));
 		row[P.arsenal] = [0, 0, 0, 0, 0];
 		hud.sync();
 		assert(hud.badges.every(b => b.value.textContent === ''));

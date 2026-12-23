@@ -1,7 +1,10 @@
 // The same knives, released from the same origin. A step taken before the
 // movement sampler runs must already cancel the focus on this very cast.
 import { distance, round } from './smithy-native.js';
-import { count } from './arsenal-effects.js';
+import { count, usable } from './arsenal-effects.js';
+import { held, releaseAll } from './evo-puppet.js';
+import * as heads from './evo-ranger-heads.js';
+import * as rope from './evo-ranger-rope.js';
 
 function focused(c, kind) {
 	const { b, h, s } = c;
@@ -9,14 +12,21 @@ function focused(c, kind) {
 		&& s.still >= .18 && distance(h, s.old) <= .01;
 }
 
-function preferred(room, p, range) {
+function preferred(room, p, range, idle = []) {
 	const target = room.toughest(p, range);
 	if (target?.boss || target?.elite) return target;
-	return room.nearestFrom(p, [], range);
+	return room.nearestFrom(p, idle, range) ?? (idle.length ? room.nearestFrom(p, [], range) : null);
+}
+
+// Those already led by a move are the last targets. A hopping sheaf stays a target: one knife shakes everybody.
+function led(h) {
+	return held(h).filter(e => e.hold.key !== rope.SHEAF || h.arsenalState.rangerSheaf?.tow);
 }
 
 export function aim(c, p, kind, range) {
-	if (focused(c, kind)) return preferred(c.room, p, range);
+	const idle = led(c.h);
+	if (focused(c, kind)) return preferred(c.room, p, range, idle);
+	if (idle.length) return c.room.nearestFrom(p, idle, range) ?? undefined;
 }
 
 export function fire(c, src, api) {
@@ -50,7 +60,48 @@ export function fire(c, src, api) {
 export function row(h, room) {
 	const s = h.arsenalState;
 	if (!s || !focused({ b: h.arsenal, h, s }, 'main')) return null;
-	const target = preferred(room, h, s.k.range);
+	const target = preferred(room, h, s.k.range, led(h));
 	if (!target) return null;
 	return [target.id, round(target.r), Number(!!h.arsenal.pierce)];
+}
+
+export function dash(room, h) {
+	if (h.arsenal.rangerHeads && usable(room, h)) heads.launch(room, h, h.arsenalState);
+}
+
+export function step(c, dt, old, api) {
+	const { h, s, b, room } = c;
+	if (!b.rangerHeads && !b.rangerSheaf) return;
+	if (distance(h, old) > 120 || s.rangerFinale !== undefined && s.rangerFinale !== room.fin) {
+		releaseAll(h);
+		heads.reset(s);
+		rope.reset(s);
+		s.rangerFinale = room.fin;
+		return;
+	}
+	s.rangerFinale = room.fin;
+	c.api = api;
+	if (b.rangerHeads) heads.tick(c, dt);
+	if (b.rangerSheaf) rope.tick(c, dt, old);
+}
+
+export function shot(...args) {
+	const a = heads.shot(...args), b = rope.shot(...args);
+	return a && b ? (a.at <= b.at ? a : b) : a ?? b;
+}
+
+// [id, how] pairs of the bodies on the ground: 1 if thrown there.
+function fallen(h) {
+	const out = [];
+	for (const e of held(h, heads.FALL)) out.push(e.id, +!!e.hold.data?.flung);
+	return out.length ? out : 0;
+}
+
+// [free, knives, bodies, fallen, pile, rope, sheaf, wrapped boss]
+export function extraRow(h, room) {
+	const s = h.arsenalState;
+	if (!s) return null;
+	const out = [0, heads.row(s), heads.bodies(s), fallen(h), heads.pileRow(s), rope.ropeRow(s), rope.sheafRow(s), rope.wrapRow(s)];
+	while (out.length && !out.at(-1)) out.pop();
+	return out.length ? out : null;
 }

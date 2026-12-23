@@ -78,53 +78,6 @@ test('#685 herald: no instant disc, three swept fronts leave from the same bell,
 	assert.equal(h.verb.bell, 3);
 });
 
-function route(items, x, y, mode) {
-	const s = scene(items, 1, mode);
-	const { enemy, h, cast, ticks } = s;
-	const close = enemy(80), opposite = enemy(-80);
-	cast();
-	ticks(22);
-	cast();
-	ticks(22);
-	const before = loss(close);
-	const right = enemy(250), down = enemy(0, 250);
-	right.boss = true;
-	h.x = x;
-	h.y = y;
-	cast();
-	ticks(18);
-	const out = loss(right);
-	h.x = 0;
-	h.y = 0;
-	ticks(22);
-	return { ...s, right, down, out, close: loss(close) - before, opposite: loss(opposite) - before };
-}
-
-test('#685 herald: turn toward the boss or a side lane, only the third beat extends', () => {
-	for (const mode of ['lunch', 'night']) {
-		const a = route(['chime'], 75, 0, mode), b = route(['chime'], 0, 75, mode);
-		assert.ok(a.out > 0 && a.close > a.opposite && a.opposite > 0);
-		assert.equal(a.out, loss(a.right));
-		assert.equal(loss(a.down), 0);
-		assert.ok(loss(b.down) > 0);
-		assert.equal(loss(b.right), 0);
-	}
-	for (const items of [[], ['reprise']]) assert.equal(route(items, 75, 0).out, 0);
-	assert.equal(route(['chime', 'reprise'], 0, 0).out, 0);
-});
-
-test('#685 herald: return hits once on the same lane, never starts a second chain', () => {
-	const { right, down, out, h, room, ticks } = route(['chime', 'reprise', 'special', 'cord'], 90, 0);
-	assert.ok(out > 0 && loss(right) > out);
-	assert.equal(loss(down), 0);
-	ticks(120);
-	assert.equal(row(h, room), null);
-	assert.equal(h.arsenalStats.special, 3);
-	assert.equal(h.arsenalStats.main, 3);
-	assert.equal(h.arsenalState.lines.length <= 1, true);
-	assert.ok(Math.abs(loss(right) / out - (1 + 0.7 / 1.5)) < 1e-6);
-});
-
 test('#685 herald: tuning fork starts 0.38 s after first contact even if its owner kills the target', () => {
 	const { room, h, enemy, cast, ticks } = scene(['special']);
 	const e = enemy(80);
@@ -144,7 +97,7 @@ test('#685 herald: tuning fork starts 0.38 s after first contact even if its own
 });
 
 test('#685 herald: дальний звон reaches a distant body, secondary copies never move the bell', () => {
-	const { room, h, w, cast, enemy, ticks } = scene(['teeth', 'spring', 'chime', 'reprise']);
+	const { room, h, w, cast, enemy, ticks } = scene(['teeth', 'spring']);
 	const e = enemy(212);
 	cast();
 	ticks(20);
@@ -248,7 +201,7 @@ test('#685 herald: solo Lord and party keep the original boss budgets after trav
 });
 
 test('#685 herald: the second and third beats continue after an ally kills the only target', () => {
-	const { h, room, cast, enemy, ticks } = scene(['chime', 'reprise'], 2);
+	const { h, room, cast, enemy, ticks } = scene([], 2);
 	const e = enemy(80);
 	cast();
 	e.hp = 1;
@@ -259,13 +212,9 @@ test('#685 herald: the second and third beats continue after an ally kills the o
 	cast();
 	ticks(22);
 	cast();
-	const arrival = enemy(260);
+	const arrival = enemy(130);
 	ticks(19);
 	assert.ok(loss(arrival) > 0);
-	const outgoing = loss(arrival);
-	cast();
-	ticks(12);
-	assert.ok(loss(arrival) > outgoing);
 	assert.equal(h.arsenalStats.main, 3);
 });
 

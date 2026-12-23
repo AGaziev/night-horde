@@ -1,22 +1,29 @@
-// #685. One chain per throw. A hit on the outgoing leg and a hit on the
-// return are separate weapon contacts. Head and links share the latter.
-import { angle, distance, hitCircle, point, position, round } from './smithy-native.js';
+// #685, #687. The native hammer: one chain per throw, a hit on the outgoing leg and a hit on the
+// return are separate contacts. The moves live beside it: evo-smith-whirl, -nails and -anvil.
+import { distance, hitCircle, point, position, round } from './smithy-native.js';
 import { count, effectSource, usable } from './arsenal-effects.js';
-
+import { releaseAll } from './evo-puppet.js';
 import { HAMMER_REACH as reachBonus } from '../public/shared/arsenal.js';
-const sideStep = 29;
-const arc = 2 * Math.PI / 3;
-const active = (room, h) => room.forgeLevels && h.hero === 'smith' && h.arsenal && usable(room, h);
+import { folkRow } from './evo-smith-folk.js';
+import * as whirl from './evo-smith-whirl.js';
+import * as nails from './evo-smith-nails.js';
+import * as anvil from './evo-smith-anvil.js';
 
-export function aim({ room, h, id }, p, kind, range) {
+const active = (room, h) => room.forgeLevels && h.hero === 'smith' && h.arsenal && usable(room, h);
+const rest = .23;
+
+export function aim(c, p, kind, range) {
+	const { room, h, id, s } = c;
 	if (id !== 'orbit' || !active(room, h)) return undefined;
+	// The one hammer is busy: it circles, flies into the heap or hangs over the heads.
+	if (kind === 'main' && (s.smithWhirl || nails.busy(c))) return null;
 	const reach = range + reachBonus;
 	let target = null, best = Infinity;
 	for (const e of room.grid.query(p.x, p.y, reach + room.maxEnemyR, [])) {
 		if (e.dead) continue;
 		const d = distance(p, e);
 		if (d > reach + e.r) continue;
-		const score = d - (e.boss ? 30 : 0);
+		const score = d - (e.boss ? 30 : 0) + (e.hold ? 1000 : 0);
 		if (score < best) {
 			target = e;
 			best = score;
@@ -36,7 +43,6 @@ export function fire(c, src, api) {
 	const hand = main || kind === 'spring';
 	const hot = h.weapons.get('orbit')?.anvilT > room.time;
 	const send = (dir, length, side) => {
-		const whirl = main && !side && !!b.whirl;
 		const end = point(p, dir, length);
 		// Cap only pathological overlapping bursts. Prefer keeping the main hammer.
 		if (throws.length >= 24) {
@@ -45,11 +51,11 @@ export function fire(c, src, api) {
 			throws.splice(Math.max(i, 0), 1);
 		}
 		throws.push({
-			at: room.time, finale: room.fin, start: position(p), end, head: position(p), hand, main, dir, area,
+			at: room.time, finale: room.fin, start: position(p), end, head: position(p), hand, main, area,
 			out: Math.max(.22, length / 811), damage: power * mul * (b.teeth ? .71 : 1),
 			src: side ? api.sourceFor(c) : src, special: !side && !!b.special,
-			passed: new Map(), caught: new Set(), whirl, tremor: whirl && !!b.tremor,
-			flags: Number(hand) | (side ? 2 : 0) | (whirl ? 4 : 0) | (hot ? 8 : 0) | (main ? 16 : 0),
+			passed: new Map(), caught: new Set(),
+			flags: Number(hand) | (side ? 2 : 0) | (hot ? 8 : 0) | (main ? 16 : 0),
 		});
 	};
 	send(a, len, false);
@@ -59,8 +65,7 @@ export function fire(c, src, api) {
 
 // The hand and outer end can both move between simulation ticks. Test the
 // swept chain too, without turning an entire sector into an instant hit.
-function crosses(q, hand, before, head, e) {
-	const limit = e.r + 6;
+function crosses(q, hand, before, head, e, limit = e.r + 6) {
 	const n = Math.ceil(Math.max(distance(before, head), distance(q.lastHand, hand)) / 9);
 	for (let i = 0; i < n; i++) {
 		const t = i / n;
@@ -74,54 +79,25 @@ function crosses(q, hand, before, head, e) {
 	return false;
 }
 
-function shake({ room, h }, q, first) {
-	q.tremor = false;
-	const r = 73 * q.area;
-	const src = effectSource(q.src, 'tremor');
-	count(h, 'tremor');
-	room.fx.push(['forgefx', h.pid, 2, round(first.x), round(first.y), round(r)]);
-	for (const e of room.grid.query(first.x, first.y, r + room.maxEnemyR, [])) {
-		if (e === first || e.dead || distance(first, e) > r + e.r * .5) continue;
-		if (room.hurtEnemy(e, q.damage * .55, h, src) > 0 && !e.dead && !e.boss && !e.outpost && !e.caravan)
-			room.stun(e, .35);
-	}
-}
-
 function advance(c, q, api) {
 	const { room, h } = c;
 	const age = room.time - q.at;
 	const hand = q.hand ? h : q.start;
 	const before = q.head;
-	const past = age - q.out - .23;
+	const past = age - q.out - rest;
 	const pulling = past >= 0;
 	const land = age >= q.out && !q.landed;
 	if (land) {
 		q.landed = true;
 		if (q.main && !q.special) room.fx.push(['forgefx', h.pid, 4, round(q.end.x), round(q.end.y), round(57 * q.area)]);
 	}
-	if (pulling && !q.lastHand) {
-		q.lastHand = position(hand);
-		const side = Math.cos(q.dir) * (hand.y - q.start.y) - Math.sin(q.dir) * (hand.x - q.start.x);
-		if (q.whirl && Math.abs(side) >= sideStep) {
-			q.spin = Math.sign(side);
-			q.pivot = position(hand);
-			q.radius = distance(hand, q.end);
-			q.from = angle(hand, q.end);
-			count(h, 'whirl');
-		}
-	}
-	const back = Math.min(1, Math.max(0, past / (q.spin ? .54 : .34)));
-	if (q.spin) {
-		const dir = q.from + q.spin * arc * Math.min(1, past / .36);
-		q.head = point(hand, dir, q.radius * Math.max(0, Math.min(1, (.54 - past) / .18)));
-	} else {
-		const u = Math.min(1, age / q.out), t = back * (.58 + .42 * back);
-		q.head = {
-			x: q.start.x + (q.end.x - q.start.x) * u + (hand.x - q.end.x) * t,
-			y: q.start.y + (q.end.y - q.start.y) * u + (hand.y - q.end.y) * t,
-		};
-	}
-	const head = q.head;
+	if (pulling && !q.lastHand) q.lastHand = position(hand);
+	const back = Math.min(1, Math.max(0, past / .34));
+	const u = Math.min(1, age / q.out), t = back * (.58 + .42 * back);
+	const head = q.head = {
+		x: q.start.x + (q.end.x - q.start.x) * u + (hand.x - q.end.x) * t,
+		y: q.start.y + (q.end.y - q.start.y) * u + (hand.y - q.end.y) * t,
+	};
 	const seen = pulling ? q.caught : q.passed;
 	const pad = (land ? 57 : 24) * q.area;
 	const travel = Math.max(distance(before, head), q.lastHand ? distance(q.lastHand, hand) : 0);
@@ -132,15 +108,13 @@ function advance(c, q, api) {
 		if (!direct && !slam && !(pulling && (api.edge(hand, head, e) <= e.r + 6 || crosses(q, hand, before, head, e)))) continue;
 		// For close targets the outgoing 79% leaves only 21% on the return.
 		const repeat = q.passed.get(e.id);
-		const ratio = pulling ? (repeat ?? .76) : .79;
-		const force = q.spin ? ratio * .8 : ratio;
+		const force = pulling ? (repeat ?? .76) : .79;
 		if (!(room.hurtEnemy(e, q.damage * force, h, q.src) > 0)) continue;
 		if (pulling) q.caught.add(e.id);
 		else q.passed.set(e.id, distance(q.start, e) <= e.r + 90 ? .21 : .38);
 		if (h.mods.armor > 0 && !repeat) h.guard = Math.min(3, h.guard + 1);
 		if (slam && !e.dead && !e.boss && !e.caravan && !e.outpost) room.stun(e, .3);
 		if (q.main && seen.size <= 2) room.fx.push(['forgefx', h.pid, 1, round(e.x), round(e.y)]);
-		if (q.spin && q.tremor) shake(c, q, e);
 	}
 	if (land && q.special) {
 		const r = 60 * q.area;
@@ -153,26 +127,43 @@ function advance(c, q, api) {
 }
 
 export function step(c, dt, old, api) {
-	const { h, s, room } = c;
+	const { h, s, room, b } = c;
+	const len = distance(old, h);
+	if (!active(room, h) || len > 120 && !h.dash && !h.dashPath) return clear(h, s);
+	if (s.smithFin !== undefined && s.smithFin !== !!room.fin) clear(h, s);
+	s.smithFin = !!room.fin;
+	if (b.whirl) whirl.step(c, len, api);
+	else if (b.smithNails || b.smithAccordion) whirl.course(c, len);
+	if (b.smithNails) nails.step(c, api);
+	if (b.smithAccordion) anvil.step(c);
 	const throws = s.evo;
 	if (!throws?.length) return;
-	if (!active(room, h) || distance(old, h) > 120) {
-		s.evo = null;
-		return;
-	}
 	for (let i = throws.length - 1; i >= 0; i--) {
 		if (throws[i].finale !== room.fin || !advance(c, throws[i], api)) throws.splice(i, 1);
 	}
 }
 
-// Send fixed geometry once and append the pivot only when the swing locks.
-// No enemy ids, per-tick positions or mutable collision records cross the wire.
+function clear(h, s) {
+	s.evo = s.smithRun = s.smithWhirl = s.smithSlam = s.smithAnvil = s.smithTop = s.smithSpark = s.smithRows = s.smithBand = s.smithTrail = null;
+	releaseAll(h);
+}
+
+export function dash(room, h) {
+	if (active(room, h)) anvil.dash(room, h);
+}
+
+// Fixed geometry of every throw, sent once. No enemy ids or per-tick positions.
 export function row(h, room) {
 	const throws = h.arsenalState?.evo;
 	if (!throws?.length || !room || !active(room, h)) return null;
-	return throws.map(q => {
-		const out = [round(q.at * 100), round(q.start.x), round(q.start.y), round(q.end.x), round(q.end.y), q.flags, round(q.area * 100)];
-		if (q.spin) out.push(q.spin, round(q.pivot.x), round(q.pivot.y));
-		return out;
-	});
+	return throws.map(q => [round(q.at * 100), round(q.start.x), round(q.start.y), round(q.end.x), round(q.end.y), q.flags, round(q.area * 100)]);
+}
+
+// [whirl, slam, anvil, sparks on a boss, led bodies]
+export function extraRow(h, room) {
+	if (!room || !active(room, h)) return null;
+	const s = h.arsenalState;
+	if (!s?.gear || !(s.gear.whirl || s.gear.smithNails || s.gear.smithAccordion)) return null;
+	const out = [whirl.row(s, s.k.area * h.mods.areaMul), nails.row(s), anvil.row(s), whirl.sparkRow(s), folkRow(h)];
+	return out.some(Boolean) ? out : null;
 }

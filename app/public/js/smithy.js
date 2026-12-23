@@ -9,6 +9,7 @@ import { LINES, PARTY_LINES, VITALS, healingLine, innateLines, vitalSummary, vit
 import { P } from './game.js';
 import { canFire, dashHint } from './arsenal-signs.js';
 import { atlasIcon, fmtTime } from './ui.js';
+import { weaponStatus } from './evo-weapons.js';
 
 const $ = id => document.getElementById(id);
 const STEPS = ['', 'I · Первое свойство', 'II · Второе свойство', 'III · Приём', 'IV · Закалка', 'V · Мастерство'];
@@ -243,18 +244,12 @@ function levelBook(hero) {
 
 // Tiny status badges for equipped moves. Read only the local server row.
 // No forecasts, recipes or extra clocks in the browser.
-function moveState(id, s, ranks) {
+function moveState(hero, id, s, ranks, row, extra, tm) {
 	switch (id) {
 		case 'focus': return s ? 'в цель' : '';
 		case 'sabbath': return s ? 'копий ' + (s.length - 5) + '/3' : '';
 		case 'quicksilver': return s?.[1] === 2 ? 'золото' : s?.[1] ? 'заряд' : s?.[0] ? 'капля' : '';
-		case 'fuel': return s?.[4]?.length ? (ranks.firewall ? 'стена' : 'огонь') : '';
-		case 'ranks': return s ? (s[2] === 100 ? 'клин' : 'разбег') : '';
-		case 'orb': return s ? (s[0] ? 'в руке' : 'на поле') : '';
-		case 'outpost': return s?.[0] & 1 ? 'шагни' : s?.length > 7 ? 'возврат' : s?.[5] ? 'щит в бою' : '';
-		case 'whirl': return s?.some(q => q[7]) ? 'дуга' : '';
-		case 'chime': return s?.[0] ? s[0][3] + '/3' : '';
-		default: return '';
+		default: return weaponStatus(hero, id, { state: s, extra, ranks, row, tm });
 	}
 }
 
@@ -264,15 +259,15 @@ function moveBadges(hero, ranks, badges) {
 	const line = el('div', 'arsenal-techniques');
 	for (const id of entries) {
 		const next = Object.keys(ranks).find(k => common[k]?.[1] === 7 && common[k][6][0] === id);
-		const label = hero === 'alchemist' ? (id === 'fuel' ? 'След' : 'Ртуть') : getName(id, hero);
+		const label = id === 'fuel' ? 'След' : id === 'quicksilver' ? 'Ртуть' : getName(id, hero);
 		const tag = el('span', 'arsenal-move'), value = el('span', 'arsenal-action');
 		tag.title = [id, next].filter(Boolean).map(k => {
 			const c = cardInfo(hero, ranks, k);
-			return c.title + '. ' + c.body;
+			return c.title + (/[!?]$/.test(c.title) ? ' ' : '. ') + c.body;
 		}).join(' ');
 		tag.append(weaponIcon(id), label + (next ? ' II' : ''), value);
 		line.append(tag);
-		badges.push({ id, value });
+		badges.push({ id, next, value });
 	}
 	return line;
 }
@@ -522,12 +517,15 @@ export class SmithyUI {
 	}
 
 	updateMeters() {
-		const state = this.game.myRow()?.[P.arsenal];
+		const row = this.game.myRow(), state = row?.[P.arsenal];
 		if (!state || !this.meters) return;
 		const [stored, guard, flag] = state;
 		const { ranks, stats } = this.game.arsenalBuild();
-		for (const { id, value } of this.badges) {
-			const status = moveState(id, state[8], ranks);
+		const hero = this.game.meta(this.game.me).hero;
+		const say = id => id ? moveState(hero, id, state[8] || null, ranks, row, state[9] || null, this.now()) : '';
+		for (const { id, next, value } of this.badges) {
+			// What the development is doing right now matters more than its first card.
+			const status = row[P.st] ? '' : say(next) || say(id);
 			if (value.textContent !== status) value.textContent = status;
 		}
 		const rows = [], signs = [];

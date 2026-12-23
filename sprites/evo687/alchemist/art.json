@@ -1,0 +1,268 @@
+{
+  "evo_alchemist_oil": {
+    "file": "evo_alchemist_oil.png",
+    "cell": [
+      56,
+      28
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      28,
+      14
+    ],
+    "bodyRadius": 0
+  },
+  "evo_alchemist_glint": {
+    "file": "evo_alchemist_glint.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      16,
+      16
+    ],
+    "bodyRadius": 0
+  },
+  "evo_alchemist_blot": {
+    "file": "evo_alchemist_blot.png",
+    "cell": [
+      40,
+      32
+    ],
+    "frames": 1,
+    "fps": 0,
+    "anchor": [
+      20,
+      16
+    ],
+    "bodyRadius": 0
+  },
+  "evo_alchemist_flame": {
+    "file": "evo_alchemist_flame.png",
+    "cell": [
+      48,
+      64
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      24,
+      32
+    ],
+    "bodyRadius": 0
+  },
+  "evo_alchemist_char": {
+    "file": "evo_alchemist_char.png",
+    "cell": [
+      56,
+      28
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      28,
+      14
+    ],
+    "bodyRadius": 0
+  },
+  "evo_alchemist_strike": {
+    "file": "evo_alchemist_strike.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 1,
+    "fps": 0,
+    "anchor": [
+      48,
+      48
+    ],
+    "bodyRadius": 0
+  },
+  "evo_alchemist_lizard": {
+    "file": "evo_alchemist_lizard.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 8,
+    "fps": 0,
+    "anchor": [
+      32,
+      32
+    ],
+    "bodyRadius": 0
+  },
+  "evo_alchemist_dive": {
+    "file": "evo_alchemist_dive.png",
+    "cell": [
+      72,
+      72
+    ],
+    "frames": 1,
+    "fps": 0,
+    "anchor": [
+      36,
+      36
+    ],
+    "bodyRadius": 0
+  },
+  "evo_alchemist_ash": {
+    "file": "evo_alchemist_ash.png",
+    "cell": [
+      48,
+      40
+    ],
+    "frames": 2,
+    "fps": 0,
+    "anchor": [
+      24,
+      20
+    ],
+    "bodyRadius": 0
+  },
+  "evo_alchemist_torch": {
+    "file": "evo_alchemist_torch.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      32,
+      32
+    ],
+    "bodyRadius": 0
+  },
+  "evo_alchemist_mini": {
+    "file": "evo_alchemist_mini.png",
+    "cell": [
+      56,
+      56
+    ],
+    "frames": 28,
+    "fps": 0,
+    "anchor": [
+      28,
+      28
+    ],
+    "bodyRadius": 0
+  },
+  "evo_alchemist_flask": {
+    "file": "evo_alchemist_flask.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 1,
+    "fps": 0,
+    "anchor": [
+      32,
+      32
+    ],
+    "bodyRadius": 0
+  },
+  "evo_alchemist_pop": {
+    "file": "evo_alchemist_pop.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      48,
+      48
+    ],
+    "bodyRadius": 0
+  },
+  "evo_alchemist_crunch": {
+    "file": "evo_alchemist_crunch.png",
+    "cell": [
+      72,
+      72
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      36,
+      36
+    ],
+    "bodyRadius": 0
+  },
+  "evo_alchemist_stomp": {
+    "file": "evo_alchemist_stomp.png",
+    "cell": [
+      112,
+      80
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      56,
+      40
+    ],
+    "bodyRadius": 0
+  },
+  "evo_alchemist_puff": {
+    "file": "evo_alchemist_puff.png",
+    "cell": [
+      96,
+      56
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      48,
+      28
+    ],
+    "bodyRadius": 0
+  },
+  "evo_alchemist_low": {
+    "file": "evo_alchemist_low.png",
+    "cell": [
+      56,
+      32
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      28,
+      16
+    ],
+    "bodyRadius": 0
+  },
+  "evo_alchemist_coal": {
+    "file": "evo_alchemist_coal.png",
+    "cell": [
+      48,
+      20
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      24,
+      10
+    ],
+    "bodyRadius": 0
+  },
+  "evo_alchemist_cloud": {
+    "file": "evo_alchemist_cloud.png",
+    "cell": [
+      48,
+      48
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      24,
+      24
+    ],
+    "bodyRadius": 0
+  }
+}

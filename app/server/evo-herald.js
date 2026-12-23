@@ -1,24 +1,41 @@
 // #685. Three native casts share one stationary bell. A wave keeps its own
 // origin, gear and clock, even after the next bell has landed.
-import { angle, distance, position, round } from './smithy-native.js';
-import { count, effectSource, usable } from './arsenal-effects.js';
+// #687. The three moves live beside: evo-herald-hat, -ride and -tail. This file only
+// tells them where the next wave starts and whom it touches.
+import { distance, position, angle, round } from './smithy-native.js';
+import { count, usable } from './arsenal-effects.js';
+import { bodies } from './evo-herald-body.js';
+import { broodRow, crown, dropHat, hatRow, stepHat } from './evo-herald-hat.js';
+import { dropRide, iceRow, rideRow, startRide, stepRide } from './evo-herald-ride.js';
+import { doze, dropTail, heapRow, jingleRow, stepTail, tailRow } from './evo-herald-tail.js';
 
-const DROP = 0.13;
-const EXTRA = 165;
-const TURN = 0.09;
-const MAIN = 1, CHIME = 2, REPRISE = 3, FORK = 4;
+const DROP = 0.13, SPEED = 465, FORK_SPEED = 370;
+const MAIN = 1, FORK = 4;
 const reach = (c, range) => range + 24 * (c.area - 1) + (c.b.teeth ? 76 * c.area : 0);
 
+// Farther than this in one tick is a teleport. A rider covers more than a walker while a packet is late,
+// and the last packets of the ride still come after its end.
+const leap = (v, now) => (v.ride || now - v.rode < .5 ? 320 : 120);
+
 function state({ room, s, h }) {
-	if (s.evo && (s.evo.finale !== !!room.fin || distance(s.evo.last, h) > 120)) s.evo = null;
-	return (s.evo ??= { finale: !!room.fin, last: position(h), bell: null, waves: [] });
+	if (s.evo && (s.evo.finale !== !!room.fin || distance(s.evo.last, h) > leap(s.evo, room.time))) {
+		dropHat(s.evo);
+		dropRide(h, s.evo);
+		dropTail(h, s.evo);
+		s.evo = null;
+	}
+	return (s.evo ??= { finale: !!room.fin, last: position(h), bell: null, waves: [], course: angle({ x: 0, y: 0 }, { x: h.fx || 1, y: h.fy || 0 }), moved: -1 });
 }
+
+// Where the big bell is when it is not on the grass.
+const away = (h, v) => (v.ride ? h : v.hat);
 
 export function aim(c, p, kind, range) {
 	// A delayed copy may outlive the arsenal that queued it.
 	if (c.s !== c.h.arsenalState || !usable(c.room, c.h)) return null;
 	if (kind !== 'main') return undefined;
-	const { bell } = state(c);
+	const v = state(c), { bell } = v;
+	if (v.hat && !v.ride) return v.hat;
 	if (bell && bell.beat < 3) return bell;
 	const r = reach(c, range);
 	let best = null, min = Infinity;
@@ -33,14 +50,12 @@ export function aim(c, p, kind, range) {
 	return best;
 }
 
-function pulse(v, from, start, radius, kind, damage, src, dir = null) {
-	const speed = kind === FORK ? 370 : dir === null ? 465 : 550;
-	const end = radius + (dir === null ? 0 : EXTRA);
-	const turn = start + end / speed;
+function pulse(v, from, start, radius, kind, damage, src) {
+	const speed = kind === FORK ? FORK_SPEED : SPEED;
 	v.waves.push({
-		...position(from), start, radius, kind, damage, src, dir, speed, end, turn,
-		until: kind === REPRISE ? turn + TURN + end / speed : turn,
-		r: 0, back: false, seen: new Set(), last: new Map(),
+		...position(from), start, radius, kind, damage, src, speed,
+		until: start + radius / speed,
+		r: 0, seen: new Set(), last: new Map(),
 	});
 }
 
@@ -53,6 +68,12 @@ export function fire(c, src) {
 		pulse(v, p, room.time, radius, 0, damage, src);
 		return true;
 	}
+	if (b.heraldHat || v.ride) {
+		v.bell = null;
+		const on = away(h, v);
+		pulse(v, on ?? crown(c, v), room.time + (on ? 0 : DROP), radius, MAIN, damage, src);
+		return true;
+	}
 	if (!v.bell || v.bell.beat === 3) {
 		v.bell = { ...position(p), born: room.time, beat: 0 };
 	}
@@ -60,10 +81,7 @@ export function fire(c, src) {
 	bell.beat++;
 	bell.strike = room.time + (bell.beat === 1 ? DROP : 0);
 	bell.radius = radius;
-	bell.chime = !!b.chime;
-	const dir = b.chime && bell.beat === 3 && distance(bell, h) > 24 ? angle(bell, h) : null;
-	const type = dir === null ? MAIN : b.reprise ? REPRISE : CHIME;
-	pulse(v, bell, bell.strike, radius, type, damage, src, dir);
+	pulse(v, bell, bell.strike, radius, MAIN, damage, src);
 	return true;
 }
 
@@ -77,61 +95,83 @@ export function impact(c, e, api) {
 	count(c.h, 'special');
 }
 
-function advance(c, q) {
+function advance(c, v, q) {
 	const { room, h } = c;
 	const now = room.time;
 	if (now < q.start || q.done) return;
-	if (q.kind === REPRISE && q.r === q.end && !q.back) {
-		if (now < q.turn + TURN) return;
-		q.back = true;
-		q.seen.clear();
-		q.last.clear();
-		q.damage *= 0.7;
-		q.src = effectSource(q.src, 'reprise');
-	}
 	const old = q.r;
-	q.r = q.back ? Math.max(0, (q.until - now) * q.speed) : Math.min(q.end, (now - q.start) * q.speed);
+	q.r = Math.min(q.radius, (now - q.start) * q.speed);
 	// Signed distances on both ticks catch a target crossing a moving front.
 	// Keep the grid query independent of reactions fired by hurtEnemy.
-	for (const e of room.grid.query(q.x, q.y, q.end + room.maxEnemyR + 48, [])) {
+	for (const e of room.grid.query(q.x, q.y, q.radius + room.maxEnemyR + 48, [])) {
 		if (e.dead || q.seen.has(e.id)) continue;
 		const d = distance(q, e);
 		const before = (q.last.get(e.id) ?? d) - old, after = d - q.r;
 		q.last.set(e.id, d);
 		if (Math.min(before, after) > e.r || Math.max(before, after) < -e.r) continue;
-		const focused = q.dir !== null && Math.cos(angle(q, e) - q.dir) >= Math.SQRT1_2;
-		if (!focused && (q.back || old >= q.radius || d - e.r > q.radius)) continue;
+		if (old >= q.radius || d - e.r > q.radius) continue;
 		q.seen.add(e.id);
-		const dealt = room.hurtEnemy(e, q.damage * (focused && !q.back ? 1.5 : 1), h, q.src);
+		if (q.kind === MAIN) doze(c, v, q, e);
+		const dealt = room.hurtEnemy(e, q.damage, h, q.src);
 		if (dealt > 0 && q.kind && q.seen.size <= 2) {
 			(q.hits ??= []).push([round(e.x), round(e.y), round(now * 100)]);
 		}
 	}
-	q.done = q.back ? q.r === 0 : q.r === q.end && q.kind !== REPRISE;
+	q.done = q.r === q.radius;
 }
 
-export function step(c) {
-	if (!c.s.evo) return;
-	const v = state(c), now = c.room.time;
-	v.last = position(c.h);
+export function dash(room, h) {
+	const s = h.arsenalState;
+	if (h.arsenal?.heraldRide && s && usable(room, h)) startRide(room, h, state({ room, h, s }));
+}
+
+export function step(c, dt, old, api) {
+	const { h, s, b } = c, now = c.room.time;
+	if (!s.evo && !(b.heraldTail || b.heraldRide || b.heraldHat)) return;
+	const v = state(c), moved = distance(old, h);
+	v.last = position(h);
+	if (moved > .5 && moved <= leap(v, now)) {
+		v.moved = now;
+		// The course follows the feet with a little weight, a wiggle does not shake the line.
+		v.dir = angle(old, h);
+		const a = v.dir - v.course;
+		v.course += Math.atan2(Math.sin(a), Math.cos(a)) * Math.min(1, dt * 9);
+	}
+	if (b.heraldHat || v.hat || v.brood) stepHat(c, v, dt, old, api);
+	if (b.heraldRide) stepRide(c, v, old, api);
+	if (b.heraldTail) stepTail(c, v, dt);
 	// A contact can enqueue a fork. Always finish the original pass first.
 	for (let i = v.waves.length - 1; i >= 0; i--) {
 		const q = v.waves[i];
-		advance(c, q);
+		advance(c, v, q);
 		if (now > q.until + 0.19) v.waves.splice(i, 1);
 	}
 	if (v.bell?.beat === 3 && now > v.bell.strike + 0.65) v.bell = null;
 }
 
-// Wire format: [bell, waves]. Static timestamps in centiseconds, no radius
-// animation or moving preview angle transmitted at snapshot frequency.
-export function row(h, room) {
+const live = (h, room) => {
 	const v = h.arsenalState?.evo;
-	if (!v || (!v.bell && !v.waves.length) || !room || !usable(room, h) || v.finale !== !!room.fin) return null;
+	return v && room && usable(room, h) && v.finale === !!room.fin ? v : null;
+};
+
+// Wire format: [bell, waves]. Static timestamps in centiseconds, no radius
+// animation transmitted at snapshot frequency.
+export function row(h, room) {
+	const v = live(h, room);
+	if (!v || (!v.bell && !v.waves.length)) return null;
 	const b = v.bell;
 	return [
-		b ? [round(b.x), round(b.y), round(b.born * 100), b.beat, round(b.strike * 100), round(b.radius), +b.chime] : null,
-		v.waves.map(q => [round(q.x), round(q.y), round(q.start * 100), round(q.radius), q.kind,
-			q.dir === null ? null : round(q.dir * 1000), q.hits?.slice() ?? null]),
+		b ? [round(b.x), round(b.y), round(b.born * 100), b.beat, round(b.strike * 100), round(b.radius), +!!(h.arsenal.heraldRide || h.arsenal.heraldTail)] : null,
+		v.waves.map(q => [round(q.x), round(q.y), round(q.start * 100), round(q.radius), q.kind, q.hits?.slice() ?? null]),
 	];
+}
+
+// [hat, brood, ride, ice, sleepers, sleigh bells, thrown bodies, heaps], 0 for an idle part.
+export function extraRow(h, room) {
+	const v = live(h, room);
+	if (!v) return null;
+	const data = [hatRow(v), broodRow(v), rideRow(v), iceRow(v), tailRow(v), jingleRow(v), bodies(h), heapRow(v)];
+	if (!data[6].length) data[6] = 0;
+	while (data.length && !data.at(-1)) data.pop();
+	return data.length ? data : null;
 }
