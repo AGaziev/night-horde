@@ -1897,7 +1897,7 @@ export class Game {
 				if (kind === 8) for (const c of ['#ff8a80', '#ffff8d', '#80d8ff', '#b9f6ca']) this.burst(x, y, c, 8, r * 0.4);
 				this.burst(x, y, color, 18, r * 0.3);
 				this.burst(x, y, '#fff3e0', 8, r * 0.15);
-				this.rings.push({ x, y, t: 0, life: 0.35, r0: r * 0.3, r1: r, color, fill: true });
+				this.rings.push({ x, y, t: 0, life: 0.35, r0: r * 0.3, r1: r, color, fill: true, ...(kind === 1 || kind === 2) && { foe: true } });
 				if (Math.hypot(x - this.local.x, y - this.local.y) < 260) this.shake = Math.min(12, this.shake + (kind === 0 ? 3 : 6));
 				break;
 			}
@@ -2178,7 +2178,7 @@ export class Game {
 			}
 			case 'inv': {
 				const pt = this.playerPos(ev[1], { x: 0, y: 0 });
-				if (pt) this.rings.push({ x: pt.x, y: pt.y, t: 0, life: 1.2, r0: +ev[2] || 430, r1: 120, color: '#ff5252', pid: ev[1] });
+				if (pt) this.rings.push({ x: pt.x, y: pt.y, t: 0, life: 1.2, r0: +ev[2] || 430, r1: 120, color: '#ffe082', pid: ev[1] });
 				if (ev[1] === this.me) this.onEvent('inv');
 				break;
 			}

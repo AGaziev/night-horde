@@ -56,7 +56,7 @@ test('main.js: own Horde down shows the cause and the sources; PvE and allies ke
 	run('down', 2, { me: 2 }, ui, game(null));
 	assert.deepEqual(shown.splice(0), [['banner', 'Вы пали!']]);
 	run('down', 3, { me: 2 }, ui, game(report));
-	assert.deepEqual(shown.splice(0), [['toast', 'Артём пал — поднимите его!']]);
+	assert.deepEqual(shown.splice(0), [['toast', 'Артём на земле — помогите встать!']]);
 	const late = main.match(/net\.on\('down-report'[\s\S]*?\n\}\);/)?.[0];
 	assert.ok(late, 'the down-report handler');
 	assert.match(late, /onDownReport/);

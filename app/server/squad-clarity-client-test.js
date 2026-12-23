@@ -396,12 +396,13 @@ test('enemy shots are painted after every friendly effect and number', () => {
 
 test('the own hero of a squad has a pass of his own over friendly effects, under enemy shots', () => {
 	const src = fs.readFileSync(new URL('render.js', dir), 'utf8'), draw = src.slice(src.indexOf('\tdraw(game, dt'), src.indexOf('\tscaleAt('));
-	const own = draw.search(/if \(this\.apart\) {\s+this\.drawPlayers\(ctx, game, now, true\);\s+this\.drawWaltzHeroes\(/);
+	const own = draw.search(/if \(this\.apart\) {\s+this\.drawWarnEdges\(ctx, game, now\);[^\n]*\s+this\.drawPlayers\(ctx, game, now, true\);\s+this\.drawWaltzHeroes\(/);
 	for (const n of ['drawOrbits', 'drawProjectiles', 'drawThunder', 'drawLobs', 'drawEffects', 'drawHordeCombatFx', 'drawReactions']) {
 		assert.ok(draw.indexOf(`this.${n}(`) > 0 && draw.indexOf(`this.${n}(`) < own, n);
 	}
 	assert.ok(own > 0 && own < draw.indexOf('this.drawHostile('));
 	assert.ok(draw.includes('if (!this.apart) this.drawWaltzHeroes('), 'the snares of the Lord are painted once');
+	assert.ok(draw.includes('if (!this.lordFrame && !this.apart) this.drawWarnEdges('), 'the zones are painted once, over the blasts of a squad');
 	assert.ok(draw.indexOf('this.apart = !!this.squad?.on && !this.lordFrame;') > draw.indexOf('this.squad?.update(game)'), 'the entrance of the Lord has its own order');
 
 	const paint = (rows, apart, ownLayer, near = 60) => {
@@ -445,4 +446,36 @@ test('the rim of the own hero is light, not the red of those who bite', () => {
 	const near = look => [...dress(sheet, null, look).img.data().slice((10 * 20 + 11) * 4, (10 * 20 + 11) * 4 + 4)];
 	assert.deepEqual(near('own'), [255, 244, 214, 255]);
 	assert.deepEqual(near(true), [255, 58, 48, 255]);
+});
+
+test('#725 only a zone that hurts has a closed frame: no blast of the squad looks like it', () => {
+	const paint = (ring, pid = 1) => {
+		const { ctx, out } = recorder(), dashes = [], r = renderer();
+		ctx.setLineDash = d => dashes.push(...d);
+		const g = { ...game(), ...nothing, rings: [{ x: 300, y: 300, r0: 10, r1: 60, t: .1, life: .4, by: pid, ...ring }] };
+		r.squad.update(g);
+		r.drawRings(ctx, g, g.rings);
+		assert.deepEqual(dashes, []);
+		return { frames: out.filter(q => q.k === 'stroke'), fills: out.filter(q => q.k === 'fill') };
+	};
+	for (const color of ['#ffb74d', '#ff9d55', '#ff7043', '#ffd47e']) for (const fill of [true, false]) {
+		const own = paint({ color, fill });
+		assert.equal(own.frames.length, 0, `${color} ${fill}`);
+		assert.ok(own.fills.some(q => q.ink === color), 'and still wears its own colour');
+	}
+	assert.equal(paint({ color: '#9ee8ff', fill: true }).frames.length, 0);
+	assert.equal(paint({ color: '#80deea' }).frames.length, 1, 'a cold circle stays as it was');
+	const foe = paint({ color: '#ef9a9a', fill: true, foe: true }, 2);
+	assert.equal(foe.frames.length, 2, 'a blast that hurts wears the frame');
+	assert.ok(Math.abs(foe.frames[0].alpha - .75) < .01, 'at full strength whoever stands there');
+	const zone = recorder(), r = renderer();
+	r.drawWarnEdges(zone.ctx, { ...nothing, warns: [{ x: 0, y: 0, r: 50, t: 0, life: 1 }], blines: [{ x1: 0, y1: 0, x2: 90, y2: 0, w: 20, t: 0, life: 1 }] }, 0);
+	assert.equal(zone.out.filter(q => q.k === 'stroke' && q.ink === foe.frames[1].ink).length, 3, 'the same frame, and the time left');
+	const src = fs.readFileSync(new URL('render.js', dir), 'utf8');
+	for (const n of ['drawBanners', 'drawWarns', 'drawWarnEdges', 'drawWindupWarnings', 'drawRings']) {
+		const body = src.slice(src.indexOf(`\t${n}(ctx`), src.indexOf('\n\t}\n', src.indexOf(`\t${n}(ctx`)));
+		assert.ok(body.length > 100 && !body.includes('setLineDash'), n);
+	}
+	const event = fs.readFileSync(new URL('game.js', dir), 'utf8');
+	assert.match(event, /kind === 1 \|\| kind === 2\) && \{ foe: true \}/, 'the bloater and the volatile one hurt the heroes');
 });

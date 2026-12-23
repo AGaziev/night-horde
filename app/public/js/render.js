@@ -17,6 +17,7 @@ const markStrip = typeof Image === 'function' ? Object.assign(new Image(), { src
 import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE } from './game.js';
 import { statueSheet, flask as drawFlask, puddle as drawMixture } from './evo-alchemist.js';
 import { Squad, dress, harmless, toneOf, warm } from './squad-clarity.js';
+import { flash, floor, sign, warm as warmInk, wedges } from './danger-sign.js';
 import { collectSkins, drawWeapons } from './evo-weapons.js';
 import { signals, drawHeroSigns, drawFlagLink } from './arsenal-signs.js';
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
@@ -410,7 +411,7 @@ export class Renderer {
 			if (game.forgeLevels) drawWeapons(ctx, this, game, now, 'front');
 			this.drawSigns(ctx, game); // #676: over the crowd, under every warning and enemy shot
 			if (this.guard) this.drawGuards(ctx, this.guard);
-			if (!this.lordFrame) this.drawWarnEdges(ctx, game, now);
+			if (!this.lordFrame && !this.apart) this.drawWarnEdges(ctx, game, now);
 			this.drawPlayers(ctx, game, now);
 			if (!this.apart) this.drawWaltzHeroes(ctx, game, now);
 			if (game.ruleset !== 'living') this.drawOrbits(ctx, game, tm);
@@ -428,6 +429,7 @@ export class Renderer {
 			this.drawReactions(ctx, game);
 			// The own hero of a squad: over every friendly effect, companion and number, under whatever hurts.
 			if (this.apart) {
+				this.drawWarnEdges(ctx, game, now); // over the blasts of the squad: whose zone it is must not be a guess
 				this.drawPlayers(ctx, game, now, true);
 				this.drawWaltzHeroes(ctx, game, now); // the snare on his feet stays over him
 			}
@@ -1195,7 +1197,7 @@ export class Renderer {
 			}
 		}
 		ctx.fill();
-		ctx.fillStyle = '#ef5350';
+		ctx.fillStyle = '#a8a294'; // bone: dozens of red bars drowned the red that matters
 		ctx.beginPath();
 		for (const ty of BAR_TYPES) {
 			const r = ENEMIES[ENEMY_TYPES[ty]].r;
@@ -1442,13 +1444,9 @@ export class Renderer {
 			any = true;
 		}
 		if (!any) return;
-		ctx.fillStyle = `rgba(239,83,80,${0.12 + 0.1 * Math.sin(now * 30)})`;
+		ctx.fillStyle = floor(.5 + .5 * Math.sin(now * 30));
 		ctx.fill();
-		ctx.strokeStyle = 'rgba(255,82,82,0.85)';
-		ctx.lineWidth = 2;
-		ctx.setLineDash([7, 5]);
-		ctx.stroke();
-		ctx.setLineDash([]);
+		sign(ctx);
 	}
 
 	// Visual states from the snapshot bit mask: chill, frozen, roots.
@@ -2630,33 +2628,17 @@ export class Renderer {
 			ctx.save();
 			ctx.translate(l.x1, l.y1);
 			ctx.rotate(Math.atan2(dy, dx));
-			ctx.fillStyle = `rgba(239,83,80,${0.12 + 0.2 * k})`;
+			ctx.fillStyle = floor(k);
 			ctx.fillRect(0, -l.w / 2, len, l.w);
-			ctx.fillStyle = 'rgba(255,82,82,0.35)';
 			ctx.fillRect(0, -l.w / 2, len * k, l.w);
-			ctx.strokeStyle = 'rgba(255,82,82,0.9)';
-			ctx.lineWidth = 2;
-			ctx.setLineDash([10, 6]);
-			ctx.lineDashOffset = -now * 60;
-			ctx.strokeRect(0, -l.w / 2, len, l.w);
-			ctx.setLineDash([]);
 			ctx.restore();
 		}
 		for (const w of game.warns) {
 			const k = Math.min(1, w.t / w.life);
-			ctx.fillStyle = `rgba(239,83,80,${0.1 + 0.25 * k})`;
-			ctx.strokeStyle = 'rgba(255,82,82,0.9)';
-			ctx.lineWidth = 2;
+			ctx.fillStyle = floor(k);
 			ctx.beginPath();
 			ctx.arc(w.x, w.y, w.r, 0, TAU);
 			ctx.fill();
-			ctx.setLineDash([7, 5]);
-			ctx.lineDashOffset = -now * 40;
-			ctx.stroke();
-			ctx.setLineDash([]);
-			ctx.beginPath();
-			ctx.arc(w.x, w.y, w.r * k, 0, TAU);
-			ctx.stroke();
 		}
 	}
 
@@ -2666,22 +2648,31 @@ export class Renderer {
 		this.drawSpokes(ctx, game, now, true);
 		this.drawWaltz(ctx, game, now, true);
 		if (!game.blines.length && !game.warns.length) return;
-		ctx.lineWidth = this.lordFrame ? Math.max(3, 2.6 / this.zoom) : 3;
-		ctx.strokeStyle = 'rgba(20,0,0,0.55)';
-		this.warnEdgePaths(ctx, game);
-		ctx.stroke();
-		ctx.lineWidth = this.lordFrame ? Math.max(2, 1.55 / this.zoom) : 2;
-		ctx.strokeStyle = 'rgba(255,138,128,0.95)';
-		ctx.setLineDash([10, 6]);
-		ctx.lineDashOffset = -now * 50;
-		ctx.stroke();
-		ctx.setLineDash([]);
+		const scale = this.lordFrame ? Math.max(1, .6 / this.zoom) : 1;
+		// A lane is thin and often lies along an own weapon, so its stripes are denser.
+		if (game.blines.length) {
+			this.warnEdgePaths(ctx, { blines: game.blines, warns: [] });
+			sign(ctx, { dense: .5, scale });
+		}
+		for (const w of game.warns) {
+			ctx.beginPath();
+			ctx.arc(w.x, w.y, w.r, 0, TAU);
+			sign(ctx, { scale });
+		}
+		// The time left: a ring that reaches the frame, a bar that reaches the end of the lane.
 		ctx.beginPath();
 		for (const w of game.warns) {
 			const r = w.r * Math.min(1, w.t / w.life);
 			ctx.moveTo(w.x + r, w.y);
 			ctx.arc(w.x, w.y, r, 0, TAU);
 		}
+		for (const l of game.blines) {
+			const k = Math.min(1, l.t / l.life), dx = l.x2 - l.x1, dy = l.y2 - l.y1, len = Math.hypot(dx, dy) || 1;
+			const x = l.x1 + dx * k, y = l.y1 + dy * k, nx = -dy / len * l.w / 2, ny = dx / len * l.w / 2;
+			ctx.moveTo(x + nx, y + ny);
+			ctx.lineTo(x - nx, y - ny);
+		}
+		ctx.lineWidth = 2 * scale;
 		ctx.stroke();
 	}
 
@@ -2784,15 +2775,7 @@ export class Renderer {
 		}
 		const edge = (path, k) => {
 			path();
-			ctx.lineWidth = 4;
-			ctx.strokeStyle = 'rgba(20,0,0,0.55)';
-			ctx.stroke();
-			ctx.lineWidth = 2;
-			ctx.strokeStyle = 'rgba(255,138,128,0.95)';
-			ctx.setLineDash([10, 6]);
-			ctx.lineDashOffset = -now * 50;
-			ctx.stroke();
-			ctx.setLineDash([]);
+			sign(ctx, { dense: k === null ? 0 : .38, rule: 'evenodd' });
 		};
 		for (const b of bands) {
 			const k = Math.min(1, b.t / b.life);
@@ -2819,7 +2802,7 @@ export class Renderer {
 			ctx.stroke();
 		}
 		for (const w of whirls) {
-			edge(() => this.whirlPath(ctx, w), 0);
+			edge(() => this.whirlPath(ctx, w), null); // a line, there is nothing to stripe
 			ctx.lineWidth = 2;
 			ctx.strokeStyle = 'rgba(206,147,216,0.95)';
 			ctx.stroke();
@@ -4102,16 +4085,12 @@ export class Renderer {
 		for (const b of game.banners) {
 			const k = b.t / b.life;
 			ctx.globalAlpha = k > 0.85 ? (1 - k) / 0.15 : 1;
-			ctx.strokeStyle = 'rgba(239,83,80,0.35)';
-			ctx.lineWidth = 2;
-			ctx.setLineDash([10, 8]);
-			ctx.lineDashOffset = -now * 20;
+			ctx.fillStyle = 'rgba(255,213,79,0.05)';
 			ctx.beginPath();
 			ctx.arc(b.x, b.y, b.r, 0, TAU);
-			ctx.stroke();
-			ctx.setLineDash([]);
-			ctx.fillStyle = 'rgba(239,83,80,0.06)';
 			ctx.fill();
+			ctx.fillStyle = 'rgba(255,213,79,0.6)';
+			wedges(ctx, b.x, b.y, b.r, now * .1);
 			ctx.strokeStyle = '#5d4037';
 			ctx.lineWidth = 3;
 			ctx.beginPath();
@@ -4821,13 +4800,23 @@ export class Renderer {
 			const loud = this.squad?.loud(r.by) ?? 1;
 			ctx.globalAlpha = (1 - k) * loud;
 			const rr = r.r0 + (r.r1 - r.r0) * (r.frost || r.fill ? 1 - (1 - k) * (1 - k) : k);
-			if (r.fill) {
-				ctx.fillStyle = r.color;
-				ctx.globalAlpha = (1 - k) * 0.35 * (this.squad?.fill(r.by) ?? 1);
+			if (r.foe) { // it has just hurt: the sign of danger to the end, at full strength
+				ctx.globalAlpha = 1 - k;
+				ctx.fillStyle = floor(1);
 				ctx.beginPath();
-				ctx.arc(x, y, rr, 0, TAU);
+				ctx.arc(x, y, r.r1, 0, TAU);
 				ctx.fill();
-				ctx.globalAlpha = (1 - k) * loud;
+				sign(ctx);
+				continue;
+			}
+			if (r.fill && !r.frost) {
+				flash(ctx, x, y, rr, r.color, (1 - k) * (this.squad?.fill(r.by) ?? 1), r.r1 * .1);
+				continue;
+			}
+			if (!r.frost && warmInk(r.color)) {
+				ctx.fillStyle = r.color;
+				wedges(ctx, x, y, rr, r.r1 * .1);
+				continue;
 			}
 			ctx.strokeStyle = r.color;
 			ctx.lineWidth = r.frost ? 5 : 3;
