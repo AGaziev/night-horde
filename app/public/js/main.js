@@ -963,7 +963,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 		case 'rdrop': { // #151 wave 2: a swapped-out item lies for an ally
 			const R = RELICS[arg2];
 			if (!R) break;
-			if (arg === state.me) ui.toast(`«${R.name}» лежит на земле: союзник может подобрать`, 'info');
+			if (arg === state.me) ui.toast(`«${R.name}» лежит на земле${game.solo() ? '' : ': союзник может подобрать'}`, 'info');
 			else ui.toast(`${game.meta(arg).name}: «${R.name}» на земле — подберите, если есть место`, 'info');
 			break;
 		}
@@ -1035,7 +1035,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			break;
 		case 'peakw':
 			ui.banner(...peakWarnBanner(arg.name, PEAK_WARN, performance.now())); // #263: queued, the countdown stays true
-			ui.toast(arg.hint, 'info');
+			ui.toast(game.solo() && arg.soloHint || arg.hint, 'info');
 			break;
 		case 'peak':
 			ui.banner(`${arg.name}!`, '', BANNER.peak);
