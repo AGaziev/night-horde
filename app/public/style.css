@@ -773,6 +773,10 @@ body:has(#snd-panel:not([hidden])) #smithy-dock { display: none; }
 #smithy-choices.forge-levels .smithy-option b { font-size: 17px; }
 .card-brief { grid-column: 1 / -1; font-size: 16px; color: #f7efdf; }
 .card-cost { color: #ffc861; }
+.card-extra { display: inline-block; color: #a5d6a7; }
+.arsenal-evolution .card-extra { display: block; }
+/* Beside an evolution the ordinary card is narrow: the name of the pal alone. */
+#smithy-options:has(.arsenal-evolution) .pal-hint { display: none; }
 .card-closes { color: #ffb38a; font-size: 14px; }
 .arsenal-vital .card-closes { grid-column: 1 / -1; }
 .reading .card-brief, .reading .card-closes,

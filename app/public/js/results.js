@@ -7,7 +7,7 @@ import { modeOf, PLAYER_COLORS, EVENTS, EVENT_INDEX, RELICS, HEROES, WEAPONS } f
 import { SMITHY_NAMES, SMITHY_GEAR } from '/shared/smithy.js';
 import { ITEM_DEFS, ITEM_STEPS, itemNeed } from '/shared/forge-items.js';
 import { smithyEffect } from '/shared/smithy-weapons.js';
-import { common, gearOf, cardInfo, weaponName } from '/shared/arsenal.js';
+import { common, gearOf, ownedInfo, weaponName } from '/shared/arsenal.js';
 import { pastMove } from '/shared/evolutions.js';
 import { iconCell, iconCellStyle } from '/shared/icon-atlas.js';
 import { sanitizeWear, shopItem } from '/shared/shop.js';
@@ -267,9 +267,9 @@ function arsenalItems(p) {
 	const ranks = gearOf(p.smithy.items);
 	return Object.entries(ranks).map(([id, n]) => {
 		if (!HEROES[p.hero] || !Object.hasOwn(common, id)) return { name: id };
-		const { title, body, icon } = cardInfo(p.hero, { ...ranks, [id]: n - 1 }, id);
+		const { title, body, icon } = ownedInfo(p.hero, ranks, id, p.smithy.picks);
 		const past = p.smithy.moves ? null : pastMove(id);
-		return { name: n > 1 ? title + ' ×' + n : title, desc: past?.body ?? body, icon, evo: past?.evo ?? common[id][8] };
+		return { name: n > 1 && !(id === 'bandage' && p.smithy.picks) ? title + ' ×' + n : title, desc: past?.body ?? body, icon, evo: past?.evo ?? common[id][8] };
 	});
 }
 
@@ -278,7 +278,7 @@ function smithyLines(p) {
 	const weapon = WEAPONS[HEROES[p.hero]?.weapon]?.name ?? 'Кузня';
 	if (b.levels) {
 		const names = arsenalItems(p).map(item => item.name);
-		return [weaponName(p.hero) + ' · Выборов ' + b.items.length, names.join(' · ') || 'Без предметов'];
+		return [weaponName(p.hero) + ' · Выборов ' + (b.picks ?? b.items).length, names.join(' · ') || 'Без предметов'];
 	}
 	if (b.items) {
 		const names = b.items.map(id => ITEM_DEFS[id]?.name).filter(Boolean);

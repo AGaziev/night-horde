@@ -13,11 +13,11 @@ export const VITALS = {
 	every: 5, // at most one line alongside a weapon choice and a basic upgrade
 	lines: 2,
 	heart: { hp: [0, 0.06, 0.12] },
-	sap: { from: 10, regen: [0, 0.0005, 0.001] },
+	sap: { regen: [0, 0.0005, 0.001] },
 	mail: { cut: [0, 0.03, 0.06] },
 	shoulder: { speed: [1, 1.1, 1.2], hp: [REVIVE_HP_FRACTION, 0.53, 0.55] },
 	cup: { heal: [0, 6, 10], bell: [0, 1, 2], radius: HERO_VERBS.herald.allyR, again: 5 },
-	bandage: { heal: 0.25, from: 4, below: 0.5, at: 0.35, pause: 8, max: 2 },
+	bandage: { heal: 0.25, from: 4, below: 0.5, at: 0.35, pause: 4, max: 2 }, // one card with two charges
 };
 export const LINES = ['heart', 'sap', 'mail', 'shoulder', 'cup'];
 export const PARTY_LINES = ['shoulder', 'cup'];
@@ -52,9 +52,9 @@ const list = names => names.length < 2 ? names.join('') : names.slice(0, -1).joi
 const aidNow = (hero, live) => !!live && !live.down && live.maxHp - live.hp >= bandageHp(HEROES[hero].hp);
 
 // `live` describes the moment of an open hand: { party, hp, maxHp, down }. Without it the text fits the book and the archive.
-export function vitalInfo(hero, b, id, live = null) {
+export function vitalInfo(hero, b, id, live = null, to = (b[id] || 0) + 1) {
 	const [max, group, title, , , icon] = vitalCards[id];
-	const n = Math.min(max, (b[id] || 0) + 1), had = n - 1, { hp } = HEROES[hero];
+	const n = Math.min(max, to), had = Math.min(b[id] || 0, n - 1), { hp } = HEROES[hero];
 	const seen = Number.isFinite(live?.hp) && Number.isFinite(live?.maxHp);
 	let body, note, now = '', closed = [];
 	switch (id) {
@@ -85,10 +85,10 @@ export function vitalInfo(hero, b, id, live = null) {
 			break;
 		case 'bandage': {
 			const heal = bandageHp(hp);
-			body = 'Вернёт ' + heal + ' здоровья сразу. Если не хватает меньше, сработает сама, когда останется ниже ' + pct(VITALS.bandage.at) + '%.';
+			body = 'Вернёт ' + heal + ' здоровья сразу и ещё раз, когда останется ниже ' + pct(VITALS.bandage.at) + '%. Если сейчас не хватает меньше, оба раза останутся в запасе.';
 			note = 'От смертельного удара не спасёт.';
 			if (seen) {
-				now = aidNow(hero, live) ? 'Здоровье ' + live.hp + ' → ' + (live.hp + heal) + ' из ' + live.maxHp + '.' : 'Сейчас уйдёт в запас.';
+				now = aidNow(hero, live) ? 'Здоровье ' + live.hp + ' → ' + (live.hp + heal) + ' из ' + live.maxHp + '.' : 'Сейчас оба раза уйдут в запас.';
 			}
 			break;
 		}
@@ -104,8 +104,8 @@ export function vitalInfo(hero, b, id, live = null) {
 }
 
 // #692. The same card in the middle of a fight, one line.
-export function vitalBrief(hero, b, id, live = null) {
-	const { hp } = HEROES[hero], had = b[id] || 0, n = Math.min(vitalCards[id][0], had + 1);
+export function vitalBrief(hero, b, id, live = null, to = (b[id] || 0) + 1) {
+	const { hp } = HEROES[hero], had = b[id] || 0, n = Math.min(vitalCards[id][0], to);
 	if (PARTY_LINES.includes(id) && live && !live.party) return 'Союзников сейчас нет';
 	switch (id) {
 		case 'heart': return 'Здоровье ' + (hp + heartHp(hp, had)) + ' → ' + (hp + heartHp(hp, n));
@@ -113,8 +113,8 @@ export function vitalBrief(hero, b, id, live = null) {
 		case 'mail': return 'Удары по тебе слабее на ' + pct(VITALS.mail.cut[n]) + '%';
 		case 'shoulder': return 'Поднимешь за ' + lift(had) + ' → ' + lift(n) + ' с, он встанет с ' + pct(VITALS.shoulder.hp[n]) + '%';
 		case 'cup': return 'Роса лечит и друзей рядом, +' + VITALS.cup.heal[n];
-		case 'bandage': return aidNow(hero, live) ? '+' + bandageHp(hp) + ' здоровья сейчас'
-			: 'В запас: +' + bandageHp(hp) + ', когда ниже ' + pct(VITALS.bandage.at) + '%';
+		case 'bandage': return aidNow(hero, live) ? '+' + bandageHp(hp) + ' сейчас и ещё раз ниже ' + pct(VITALS.bandage.at) + '%'
+			: 'В запас: дважды +' + bandageHp(hp) + ', когда ниже ' + pct(VITALS.bandage.at) + '%';
 	}
 }
 
@@ -122,7 +122,7 @@ export function vitalBrief(hero, b, id, live = null) {
 export const vitalTag = (id, n) => 'Стойкость' + (LINES.includes(id) ? ' ' + n + '/' + vitalCards[id][0] : '');
 
 export function vitalSummary(b, aid) {
-	return [...taken(b).map(id => SHORT[id] + ' ' + b[id] + '/' + vitalCards[id][0]), aid ? 'Перевязка в запасе' : ''].filter(Boolean).join(' · ');
+	return [...taken(b).map(id => SHORT[id] + ' ' + b[id] + '/' + vitalCards[id][0]), aid ? 'Перевязка в запасе' + (aid > 1 ? ' ×' + aid : '') : ''].filter(Boolean).join(' · ');
 }
 
 // Shares of ordinary enemies' damage taken [alone, in a party] and of regular bosses' damage in a party of 2–4.

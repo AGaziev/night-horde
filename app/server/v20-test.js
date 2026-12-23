@@ -47,7 +47,7 @@ function setBuild(r, h, weapons, passives = ['crit', 'might', 'haste', 'regen', 
 const NO_PAIRS = ['orbit', 'flask', 'sickle', 'traps', 'prism', 'bomb']; // no duo pairs, no evolutions with the artifacts above
 
 assert.equal(GAME_VERSION, 'v98');
-assert.equal(PROTO, 53); // #687 three independent evolutions per hero
+assert.equal(PROTO, 54); // #693 one card per level, two ranks per card
 
 // --- table: two variants for each plain weapon, one-line descriptions, stats patched only at level 5 ---
 {

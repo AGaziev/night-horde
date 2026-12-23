@@ -128,15 +128,14 @@ export const iconStrip = [...lines.flatMap(([, , a, b]) => [a[0], b[0]]), ...old
 // trio develops one of them and a pair can develop both.
 export const SPECIAL_LIMIT = 4;
 
-// Personal choices, independent of the team's XP clock. These hands and
-// their one-step bandage deferrals never collide with the fifth-hand vitals.
-const hands = [8, 13, 18, 23, 33, 48];
+// #693. An evolution is due when the level with its number is EARNED, not when the player gets to it.
+// The server counts the turns, so a queue of plain cards never stands between a hero and a new move.
+export const EVOLUTION_HANDS = [4, 6, 9, 12, 16, 22];
+// A development waits until the hero has played with the first card for this many hands.
+const LEARNED = 2;
 
-export function evolutionChoices(hero, ids, b, seed, rejects = 0, aidHand = 0) {
-	const hand = ids.length + 1;
-	if (hand === aidHand || rejects > 1) return [];
-	let turn = hands.indexOf(hand);
-	if (turn < 0 && hand === aidHand + 1) turn = hands.indexOf(aidHand);
+// `picks` are the taken cards in order, `b` the ranks they gave, `turn` the index in EVOLUTION_HANDS.
+export function evolutionChoices(hero, picks, b, seed, turn, rejects = 0) {
 	const paths = byHero[hero];
 	if (turn < 0 || !paths) return [];
 	if (paths.flat().filter(id => b[id]).length >= SPECIAL_LIMIT) return [];
@@ -146,13 +145,13 @@ export function evolutionChoices(hero, ids, b, seed, rejects = 0, aidHand = 0) {
 	const n = paths.length, start = (seed >>> 0) % n, step = seed < 0x80000000 ? 1 : -1;
 	const moves = [], upgrades = [];
 	for (let i = 0; i < n; i++) {
-		const [first, next] = paths[(start + step * (i - turn) + n * hands.length) % n];
+		const [first, next] = paths[(start + step * (i - turn) + n * EVOLUTION_HANDS.length) % n];
 		if (!b[first]) moves.push(first);
-		else if (!b[next] && ids.length - ids.indexOf(first) >= 4) upgrades.push(next);
+		else if (!b[next] && picks.length - picks.indexOf(first) >= LEARNED) upgrades.push(next);
 	}
 	// Prefer a new move beside a development. Keep the third slot ordinary.
-	// Only the unseen remainder can appear on a reroll of this same hand.
 	if (moves.length && upgrades.length) moves.splice(1, 0, upgrades.shift());
 	const cards = moves.concat(upgrades);
-	return rejects ? cards.slice(2, 3) : cards.slice(0, 2);
+	// T shows the card that did not fit. Without one it must not take the best of the hand away.
+	return rejects && cards.length > 2 ? cards.slice(2, 3) : cards.slice(0, 2);
 }

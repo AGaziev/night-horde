@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Room } from './game.js';
-import { HEROES, xpForNext } from '../public/shared/content.js';
-import { allowed, common, gearOf, options } from '../public/shared/arsenal.js';
-import { EVOLUTION, FOLLOWUP, SPECIAL_LIMIT, evolutionCards } from '../public/shared/evolutions.js';
+import { HEROES } from '../public/shared/content.js';
+import { allowed, bagOf, common, gearOf, options } from '../public/shared/arsenal.js';
+import { EVOLUTION, EVOLUTION_HANDS, FOLLOWUP, SPECIAL_LIMIT, evolutionCards } from '../public/shared/evolutions.js';
 
 const isMove = id => Object.hasOwn(evolutionCards, id);
-const windows = [8, 13, 18, 23, 33, 48];
-const initial = ['spring', 'ice', 'stop', 'edge', 'heart', 'edge', 'dash'];
+const initial = ['spring', 'ice', 'stop'];
 const pathIds = hero => Object.keys(evolutionCards).filter(id => common[id][7] === hero && common[id][1] === EVOLUTION);
 
 function roomFor(mode) {
@@ -20,7 +19,7 @@ function roomFor(mode) {
 	assert(r.start());
 	const h = r.heroes.get(1);
 	h.forgeSeed = 17;
-	const level = () => r.addXp(h, xpForNext(h.level, r.heroes.size));
+	const level = () => r.addXp(h, r.xpNeed(h));
 	const choose = (i, player = h, id = player.smithyChoice.id) => r.handle(player.pid, { t: 'smithy', id, i });
 	const last = player => sent.findLast(m => m.pid === player.pid);
 	return { r, h, sent, level, choose, last };
@@ -41,7 +40,7 @@ test('#687 A single T reaches the third style, the second special hand offers it
 			assert(!first.includes(third));
 			assert.deepEqual(new Set([...first, ...next].filter(isMove)), new Set(moves));
 			for (const pick of first) {
-				const ids = [...initial, pick, 'dash', 'width', 'grip', 'reach'];
+				const ids = [...initial, pick, 'edge'];
 				const later = options(hero, ids, seed);
 				assert(later.includes(third));
 				if (isMove(pick)) {
@@ -49,14 +48,15 @@ test('#687 A single T reaches the third style, the second special hand offers it
 					assert(!later.includes(pick));
 				}
 			}
-			for (const reroll of [2, 3]) assert(!options(hero, initial, seed, reroll).some(isMove));
+			// Later T keep it, they never take the evolution away.
+			for (const reroll of [2, 3]) assert.deepEqual(options(hero, initial, seed, reroll).filter(isMove), [third]);
 		}
 		assert.deepEqual(hidden, new Set(moves));
 	}
 });
 
 test('#687 Postponement solely belongs to the injured player. Every emergency window survives T, a gap and duplicate input', () => {
-	for (const mode of ['lunch', 'night']) for (const target of windows) {
+	for (const mode of ['lunch', 'night']) for (const target of EVOLUTION_HANDS) {
 		const { r, h, level, choose, last } = roomFor(mode);
 		for (let i = 1; i < target; i++) {
 			level();
@@ -97,7 +97,7 @@ test('#687 Postponement solely belongs to the injured player. Every emergency wi
 		assert.equal(h.smithy.items.filter(isMove).length, 1);
 		assert.equal(h.arsenal[rerolled.options[i]], 1);
 		level();
-		assert(!h.smithyChoice.options.some(isMove));
+		assert.equal(h.smithyChoice.options.some(isMove), EVOLUTION_HANDS.includes(target + 2));
 	}
 });
 
@@ -110,8 +110,8 @@ test('#687 A late ally cannot use someone else’s draft, a fallen one keeps his
 		const host = h.smithyChoice;
 		assert.equal(r.beginLateJoin(2, 'Лучник', 'ranger', null, '2'), null);
 		const ally = r.heroes.get(2);
-		assert(ally.level >= 9);
-		for (let i = 0; i < 7; i++) choose(0, ally);
+		assert.equal(ally.level, 15);
+		choose(0, ally);
 		const offered = ally.smithyChoice;
 		assert(offered.options.some(isMove));
 		assert.notEqual(offered.id, host.id);
@@ -123,7 +123,7 @@ test('#687 A late ally cannot use someone else’s draft, a fallen one keeps his
 		assert.deepEqual(last(ally).choice, offered);
 		choose(pick, ally);
 		ally.st = 0;
-		assert.equal(ally.smithy.stage, 8);
+		assert.equal(ally.smithy.stage, 2);
 		assert.deepEqual(h.smithyChoice, host);
 		r.finish(false);
 		choose(-1, h, host.id);
@@ -142,21 +142,21 @@ test('#687 The three paths are independent in all 27 states and obey every legal
 			const selected = paths.flatMap((pair, i) => pair.slice(0, ranks[i]));
 			seen.add(selected.join('/'));
 			for (const order of [selected, [...selected].reverse()]) {
-				const ids = [...order, ...Array(47 - order.length).fill('edge')];
-				const b = gearOf(ids);
+				const ids = [...order, ...Array(21 - order.length).fill('edge')];
+				const b = gearOf(bagOf(ids));
 				const full = selected.length >= SPECIAL_LIMIT;
 				const remaining = full ? [] : paths.flatMap((pair, i) => pair.slice(ranks[i], ranks[i] + 1));
-				const offered = [];
+				const offered = new Set();
 				for (let t = 0; t < 4; t++) {
 					const hand = options(hero, ids, 51, t);
 					assert.equal(new Set(hand).size, 3);
 					assert(hand.some(id => !isMove(id)));
 					for (const id of hand) {
 						assert(allowed(b,id,hero));
-						if (isMove(id)) offered.push(id);
+						if (isMove(id)) offered.add(id);
 					}
 				}
-				assert.deepEqual(offered.sort(), remaining.sort());
+				assert.deepEqual([...offered].sort(), remaining.sort());
 			}
 		}
 		assert.equal(seen.size, 27);

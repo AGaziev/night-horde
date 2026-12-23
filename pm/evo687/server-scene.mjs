@@ -41,6 +41,7 @@ Room.prototype.start = function (...args) {
 		this.bossAt = [];
 	}
 	h.smithy.items = scene.cards.slice();
+	if (h.smithy.picks) h.smithy.picks = scene.cards.slice();
 	h.smithy.stage = scene.cards.length;
 	h.arsenal = gearOf(scene.cards);
 	this.recalcMods(h);

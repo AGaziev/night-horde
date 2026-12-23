@@ -4,7 +4,7 @@
 
 export const LIVING_PROTOCOL = '5'; // Field objectives, their markers and rewards.
 export const PROTO = 55; // #694: the first row of the storm caller in p[16][9] is the leap, a page of v98 would draw a rope from it.
-// 54 — #693 (its own branch): one card per level gives two things.
+// 54 — #693: one card per level gives two things, `picks` in the smithy message.
 // 53 — #687: three independent paths per weapon, optional p[16][9] and the ride in p[16][10].
 // 52 — #685: hero evolution cards, attacks and the optional p[16][8] weapon state.
 // 51 — #677: a v95 page cannot render the new survival cards.

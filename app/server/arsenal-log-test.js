@@ -4,7 +4,6 @@ import { test } from 'node:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { xpForNext } from '../public/shared/content.js';
 import { Room } from './game.js';
 import { RunStore, logText } from './runlog.js';
 import { smithyTick } from './smithy.js';
@@ -26,11 +25,11 @@ test('#672 personal cards and repeat ranks survive results, storage and rebuildi
 	const r = start({ smithy: true, forgeItems: true, forgeLevels: true });
 	const tokens = [];
 	for (const h of r.heroes.values()) {
-		for (let n = 0; n < 58; n++) r.addXp(h, xpForNext(h.level, 2));
+		for (let n = 0; n < 58; n++) r.addXp(h, r.xpNeed(h));
 		for (let n = 0; n < 57; n++) {
 			const { id } = h.smithyChoice;
 			tokens.push(id);
-			r.handle(h.pid, { t: 'smithy', id, i: n === 2 ? h.pid - 1 : 0 });
+			r.handle(h.pid, { t: 'smithy', id, i: Math.max(0, h.smithyChoice.options.indexOf(h.pid === 1 ? 'teeth' : 'special')) });
 		}
 		tokens.push(h.smithyChoice.id);
 	}
