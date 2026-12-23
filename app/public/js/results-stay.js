@@ -1,7 +1,7 @@
 // #689: «Ещё раз» of the host returns the whole room to the lobby. Everyone else keeps the results until they leave
 // them: the latest lobby waits behind the «В лобби» button. A new run takes the reader along, as it does from the lobby.
-export function setupResultsStay({ net, me, enter, notify = () => {}, doc = document }) {
-	const button = doc.getElementById('over-lobby'), note = doc.getElementById('over-lobby-note'), again = doc.getElementById('over-again');
+export function setupResultsStay({ net, me, enter, setHost, notify = () => {}, doc = document }) {
+	const button = doc.getElementById('over-lobby'), note = doc.getElementById('over-lobby-note');
 	let reading = false; // from `over`, the dawn before the results screen included
 	let asked = false; // the own «Ещё раз»
 	let lobby = null;
@@ -41,8 +41,9 @@ export function setupResultsStay({ net, me, enter, notify = () => {}, doc = docu
 	net.on('host', (msg) => {
 		if (!reading) return;
 		results.host = msg.host;
-		again.hidden = msg.host !== me();
-		if (!again.hidden) notify('Теперь вы хост. Кнопка «Ещё раз» — под итогами.');
+		const own = msg.host === me();
+		setHost(own);
+		if (own) notify('Теперь вы хост. Кнопка «Ещё раз» — под итогами.');
 	});
 	net.on('start', reset);
 	net.on('late', (msg) => {
@@ -61,7 +62,7 @@ export function setupResultsStay({ net, me, enter, notify = () => {}, doc = docu
 		reset();
 		enter(msg);
 	});
-	again.addEventListener('click', () => {
+	doc.getElementById('over-again').addEventListener('click', () => {
 		asked = true;
 		net.send({ t: 'again' });
 	});
