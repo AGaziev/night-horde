@@ -762,27 +762,28 @@ body:has(#snd-panel:not([hidden])) #smithy-dock { display: none; }
 .forge-levels #smithy-options { grid-column: 1 / -1; display: flex; }
 .forge-levels .smithy-option {
 	flex: 1 1 0;
-	grid-template-columns: 24px 16px minmax(0, 1fr) auto;
+	/* #711. The tag stands beside the name while both fit, else it takes the next row and never covers the name. */
+	display: flex;
+	flex-wrap: wrap;
 	align-content: start;
 	gap: 3px 7px;
 	min-width: 0;
 	padding: 6px 9px;
 	line-height: 1.18;
 }
-.forge-levels .smithy-option kbd { position: relative; font-size: 17px; line-height: 23px; }
+.forge-levels .smithy-option kbd { position: relative; width: 24px; font-size: 17px; line-height: 23px; }
 #smithy-choices.forge-levels .smithy-option b { font-size: 17px; }
-.card-brief { grid-column: 1 / -1; font-size: 16px; color: #f7efdf; }
+.forge-levels .arsenal-tag, .card-closes { margin-left: auto; }
+.card-brief, .arsenal-vital .card-closes, .forge-levels .smithy-effect, .forge-levels .smithy-need { flex: 0 0 100%; }
+.card-brief { font-size: 16px; color: #f7efdf; }
 .card-cost { color: #ffc861; }
 .card-extra { display: inline-block; color: #a5d6a7; }
-.arsenal-evolution .card-extra { display: block; }
 /* Beside an evolution the ordinary card is narrow: the name of the pal alone. */
 #smithy-options:has(.arsenal-evolution) .pal-hint { display: none; }
 .card-closes { color: #ffb38a; font-size: 14px; }
-.arsenal-vital .card-closes { grid-column: 1 / -1; }
 .reading .card-brief, .reading .card-closes,
 .forge-levels:not(.reading) .smithy-effect, .forge-levels:not(.reading) .smithy-need { display: none; }
 .forge-levels .smithy-option + .smithy-option { border-left-color: #796144; }
-.forge-levels .smithy-effect, .forge-levels .smithy-need { grid-column: 1 / -1; }
 .forge-levels .smithy-effect { color: #f7efdf; }
 /* #677. A survival card shares the hand with weapons, a calm green field sets it apart. */
 .forge-levels .smithy-option:not([class*='arsenal-']) .arsenal-tag { color: #cbbd9f; }
@@ -793,15 +794,19 @@ body:has(#snd-panel:not([hidden])) #smithy-dock { display: none; }
 	background: url('/sprites/evo_cards.png') no-repeat 0 0 / 864px 16px;
 	image-rendering: pixelated;
 }
+#smithy-choices.forge-levels .arsenal-evolution { padding-left: 82px; }
 /* #692. An evolution must read apart from ordinary cards at a glance: the movement first, then the name, then one line. */
 .forge-levels .smithy-option.arsenal-evolution {
-	flex-grow: 1.45;
-	grid-template-columns: 66px 24px 16px minmax(0, 1fr) auto;
+	position: relative;
+	flex-grow: 1.12; /* on top of the room for the sign */
 	background: linear-gradient(110deg, #4a3118, #2a1d14);
 	border: 2px solid #ffc861;
 }
 .card-move {
-	grid-area: 1 / 1 / span 3 / auto;
+	position: absolute;
+	left: 9px;
+	top: 6px;
+	width: 66px;
 	display: grid;
 	justify-items: center;
 	align-content: start;
@@ -811,8 +816,8 @@ body:has(#snd-panel:not([hidden])) #smithy-dock { display: none; }
 }
 .card-move-icon { width: 32px; height: 32px; background: url('/sprites/evo_moves.png') no-repeat 0 0 / 128px 32px; image-rendering: pixelated; }
 .card-move-icon.small { display: inline-block; width: 16px; height: 16px; background-size: 64px 16px; }
-.arsenal-evolution .card-brief, .arsenal-evolution .smithy-effect, .arsenal-evolution .smithy-need { grid-column: 2 / -1; }
 #smithy-choices.forge-levels .arsenal-evolution b { font-size: 20px; line-height: 24px; }
+.arsenal-evolution .arsenal-tag { line-height: 14px; margin-block: 5px 0; }
 /* The closed hand: a small padlock over every key until the line above runs out. */
 .covered .smithy-option { cursor: default; }
 .covered .smithy-option kbd { color: transparent; }
