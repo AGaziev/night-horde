@@ -772,7 +772,7 @@ body:has(#snd-panel:not([hidden])) #smithy-dock { display: none; }
 	line-height: 1.18;
 }
 .forge-levels .smithy-option kbd { position: relative; width: 24px; font-size: 17px; line-height: 23px; }
-#smithy-choices.forge-levels .smithy-option b { font-size: 17px; }
+#smithy-choices.forge-levels .smithy-option b { max-width: calc(100% - 54px); font-size: 17px; } /* stays beside the key and the icon */
 .forge-levels .arsenal-tag, .card-closes { margin-left: auto; }
 .card-brief, .arsenal-vital .card-closes, .forge-levels .smithy-effect, .forge-levels .smithy-need { flex: 0 0 100%; }
 .card-brief { font-size: 16px; color: #f7efdf; }

@@ -15,18 +15,18 @@ const { common } = await import(pathToFileURL(path.join(app, 'public/shared/arse
 const viewport = { width: 1280, height: 720 }, proof = {};
 let shots = 0; // the first ten failures and the wanted hands
 // Two evolutions and an ordinary card is the tightest hand the server deals. Ordinary cards that do not
-// depend on the hero are measured once, both new and as a second rank.
+// depend on the hero are measured once, new, as the second rank and as the last one.
 const hands = (hero, first) => {
 	const own = Object.keys(common).filter(id => [6, 7].includes(common[id][1]) && common[id][7] === hero);
 	const rest = Object.keys(common).filter(id => common[id][1] < 6 && (first || ['teeth', 'special'].includes(id)));
-	return rest.flatMap(id => [[own[0], own[1], id], ...(common[id][0] > 1 ? [[own[0], own[1], id, 'ranked']] : [])]).concat(own.flatMap((a, i) => own.slice(i + 1).map(b => [a, b, 'edge'])), own.map(a => ['edge', a, 'width']));
+	return rest.flatMap(id => [[own[0], own[1], id], ...[...new Set([1, common[id][0] - 1])].filter(n => n > 0 && n < common[id][0]).map(n => [own[0], own[1], id, n])]).concat(own.flatMap((a, i) => own.slice(i + 1).map(b => [a, b, 'edge'])), own.map(a => ['edge', a, 'width']));
 };
 // Runs in the page until the hand is on the screen: a message about the pause brings the dealt hand back.
 // The hand is replaced on the client only, the server knows its own.
 const lay = hand => {
 	const { game } = __nh, c = game.smithy.choice, id = 'names-' + hand?.join(), options = hand?.slice(0, 3);
 	const build = window.dealtBuild ??= game.arsenalBuild.bind(game);
-	game.arsenalBuild = () => { const b = build(); return hand?.[3] ? { ...b, ranks: { ...b.ranks, [hand[2]]: 1 } } : b; };
+	game.arsenalBuild = () => { const b = build(); return hand?.[3] ? { ...b, ranks: { ...b.ranks, [hand[2]]: hand[3] } } : b; };
 	if (!String(c.id).startsWith('names-')) window.dealtHand = { id: c.id, options: c.options };
 	if (options) Object.assign(c, { id, options });
 	else if (String(c.id).startsWith('names-')) Object.assign(c, window.dealtHand);
@@ -41,6 +41,8 @@ const measure = () => {
 	for (const card of document.querySelectorAll('.smithy-option')) {
 		const c = card.getBoundingClientRect();
 		const parts = [...card.children].filter(n => n.getClientRects().length).map(n => ({ n: n.className || n.tagName, t: n.textContent, r: n.textContent ? boxes(n) : [n.getBoundingClientRect()] }));
+		const key = card.querySelector('kbd').getBoundingClientRect(), title = card.querySelector('b');
+		if (boxes(title)[0].top > key.bottom - 4) bad.push('название ушло под цифру: ' + title.textContent);
 		parts.forEach((p, i) => {
 			if (p.r.some(b => b.left < c.left - 0.5 || b.right > c.right + 0.5 || b.top < c.top - 0.5 || b.bottom > c.bottom + 0.5)) bad.push('вышло за карту: ' + p.t);
 			for (const q of parts.slice(i + 1)) if (meet(p.r, q.r)) bad.push(p.t + ' × ' + q.t);
