@@ -393,3 +393,47 @@ test('enemy shots are painted after every friendly effect and number', () => {
 	assert.ok(draw.indexOf('this.drawHostile(') > last);
 	assert.equal(draw.split('this.drawHostile(').length, 2);
 });
+
+test('the own hero of a squad has a pass of his own over friendly effects, under enemy shots', () => {
+	const src = fs.readFileSync(new URL('render.js', dir), 'utf8'), draw = src.slice(src.indexOf('\tdraw(game, dt'), src.indexOf('\tscaleAt('));
+	const own = draw.indexOf('if (this.apart) this.drawPlayers(ctx, game, now, true)');
+	for (const n of ['drawOrbits', 'drawProjectiles', 'drawThunder', 'drawLobs', 'drawEffects', 'drawHordeCombatFx', 'drawReactions']) {
+		assert.ok(draw.indexOf(`this.${n}(`) > 0 && draw.indexOf(`this.${n}(`) < own, n);
+	}
+	assert.ok(own < draw.indexOf('this.drawHostile('));
+	assert.ok(draw.indexOf('this.apart = !!this.squad?.on && !this.lordFrame;') > draw.indexOf('this.squad?.update(game)'), 'the entrance of the Lord has its own order');
+
+	const paint = (rows, apart, ownLayer) => {
+		const { ctx, out } = recorder(), sheet = strip(), names = { 1: 'own', 2: 'ally', 3: 'fallen' };
+		const r = renderer({ apart, heroMotion: new Map(), dt: .016, sprites: { ready: true, get: () => null, tinted: () => sheet } });
+		for (const n of ['drawWard', 'drawVerbBar', 'drawHordeHeroStatus', 'drawWitchDouble', 'drawDowned']) r[n] = () => {};
+		r.scaleAt = () => assert.fail('only the entrance of the Lord enlarges the hero');
+		const g = { ...game({}, rows), meta: pid => ({ hero: 'hunter', color: '#0f0', name: names[pid] }), local: { x: 0, y: 0, fx: 1, fy: 0 }, relics: [], awakened: new Map(), lights: new Map(), numbers: [], running: true, isDirector: () => false };
+		g.view.a = g.view.b;
+		g.view.t = 1;
+		g.view.b.pMap = g.view.a.pMap = new Map(rows.map(q => [q[P.pid], q]));
+		at[3] = { x: 60, y: 0 };
+		r.drawPlayers(ctx, g, 1, ownLayer);
+		return { names: out.filter(q => q.k === 'fillText').map(q => q.a[0]), bodies: out.filter(q => q.k === 'drawImage').map(q => q.a[0]), sheet };
+	};
+	const full = (pid, st) => { const q = row(pid, st); q[P.fx] = 1; q[P.fy] = 0; q[P.hp] = q[P.maxHp] = 10; q[P.w] = []; return q; };
+	const squad = [full(1), full(2), full(3, 1)];
+	assert.deepEqual(paint(squad, true, false).names, ['ally', 'fallen']);
+	const mine = paint(squad, true, true);
+	assert.deepEqual(mine.names, ['own'], 'each hero once');
+	assert.equal(mine.bodies[0], dress(mine.sheet, null, 'own').img);
+	assert.deepEqual(paint([full(1, 1), full(2)], true, false).names, ['ally', 'own'], 'the fallen own hero stays with the fallen');
+	assert.deepEqual(paint([full(1, 1), full(2)], true, true).names, []);
+	const solo = paint([full(1)], false, false);
+	assert.deepEqual(solo.names, ['own']);
+	assert.equal(solo.bodies[0], solo.sheet.img, 'alone the hero looks as before');
+});
+
+test('the rim of the own hero is light, not the red of those who bite', () => {
+	const pixels = new Uint8ClampedArray(20 * 20 * 4);
+	pixels.set([90, 90, 90, 255], (10 * 20 + 10) * 4);
+	const img = { width: 20, height: 20, pixels }, sheet = { img, flip: img, cw: 20 };
+	const near = look => [...dress(sheet, null, look).img.data().slice((10 * 20 + 11) * 4, (10 * 20 + 11) * 4 + 4)];
+	assert.deepEqual(near('own'), [255, 244, 214, 255]);
+	assert.deepEqual(near(true), [255, 58, 48, 255]);
+});

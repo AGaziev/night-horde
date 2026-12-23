@@ -1,6 +1,7 @@
 // #701. Who is dangerous, who is out of the fight and whose move this is.
 //   bodies   a harmless enemy keeps its figure in muted night colours and lies under the living ones,
 //            cold is seen on the body itself, a living enemy next to the own hero has a red rim
+//   own      the own hero of a squad is painted over friendly effects and companions, in a light rim
 //   effects  in a squad the moves of the others are quieter than the own ones
 // Nothing is hidden and nothing changes in a solo run except the look of cold and of enemy shots.
 import { ST } from '/shared/content.js';
@@ -12,7 +13,7 @@ export const UNKNOWN = .65; // the snapshot does not name the author
 export const DANGER = '#ff4a3d';
 
 // The red of enemy shots. An orange one was lost among the own hammers, rings and fire (#705). The dark edge parts it from them.
-const RIM = [255, 58, 48], EDGE = [24, 6, 10], RIM_WIDTH = 4;
+const RIM = [255, 58, 48], OWN = [255, 244, 214], EDGE = [24, 6, 10], RIM_WIDTH = 4;
 // Shadow, middle and light of a recoloured body. The light and shade of the drawing stay.
 const TONES = {
 	// Frost climbs from the feet of a slowed enemy, its head and arms stay alive. A frozen one is ice from top to toe.
@@ -53,14 +54,14 @@ export function recolour(p, tone, w = p.length / 4, boots = false, cw = w) {
 }
 
 // Four art pixels around the figure and a dark one: the field shows a sheet at about half its size, a single one would break up. Every cell on its own, so a neighbour frame gives no stray pixels.
-export function outline(p, w, h, cw) {
+export function outline(p, w, h, cw, ink = RIM) {
 	const solid = new Uint8Array(w * h);
 	for (let i = 0; i < solid.length; i++) solid[i] = p[i * 4 + 3] > 100 ? 1 : 0;
 	for (let pass = 1; pass <= RIM_WIDTH + 1; pass++) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
 		const i = y * w + x, cell = x % cw, has = v => v && v <= pass;
 		if (solid[i] || !(cell > 0 && has(solid[i - 1]) || cell < cw - 1 && has(solid[i + 1]) || y > 0 && has(solid[i - w]) || y < h - 1 && has(solid[i + w]))) continue;
 		solid[i] = pass + 1;
-		p.set(pass > RIM_WIDTH ? EDGE : RIM, i * 4);
+		p.set(pass > RIM_WIDTH ? EDGE : ink, i * 4);
 		p[i * 4 + 3] = 255;
 	}
 }
@@ -73,19 +74,19 @@ function paint(img, cw, tone, rim) {
 	x.drawImage(img, 0, 0);
 	const data = x.getImageData(0, 0, c.width, c.height);
 	if (tone) recolour(data.data, tone, c.width, rim, cw);
-	if (rim) outline(data.data, c.width, c.height, cw);
+	if (rim) outline(data.data, c.width, c.height, cw, rim === 'own' ? OWN : RIM);
 	x.putImageData(data, 0, 0);
 	return c;
 }
 
 const dressed = new WeakMap();
-// The same sheet in other colours, made once and kept with it.
+// The same sheet in other colours, made once and kept with it. `rim`: true for whoever bites, 'own' for the own hero.
 export function dress(sheet, tone, rim = false) {
 	if (!sheet?.img || !tone && !rim) return sheet;
 	if (typeof OffscreenCanvas !== 'function' && !globalThis.document?.createElement) return sheet;
 	let looks = dressed.get(sheet);
 	if (!looks) dressed.set(sheet, looks = {});
-	const key = (tone || '') + (rim ? '+' : '');
+	const key = (tone || '') + (rim === 'own' ? '=' : rim ? '+' : '');
 	if (looks[key]) return looks[key];
 	const s = looks[key] = { ...sheet, img: paint(sheet.img, sheet.cw, tone, rim), flip: null };
 	s.flip = sheet.flip === sheet.img ? s.img : paint(sheet.flip, sheet.cw, tone, rim);
