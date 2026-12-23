@@ -46,16 +46,17 @@ test('the client keeps one fresh report for its own down and says when the down 
 test('main.js: own Horde down shows the cause and the sources; PvE and allies keep their lines', () => {
 	const down = main.match(/\t\tcase 'down':[\s\S]*?\n\t\t\tbreak;/)?.[0];
 	assert.ok(down, 'the actual main.js down case found');
-	const run = new Function('kind', 'arg', 'state', 'ui', 'game', `switch (kind) {\n${down}\n}`);
+	const run = new Function('kind', 'arg', 'state', 'ui', 'game', '$', `${main.match(/const fallText = .*?;/)[0]}\nswitch (kind) {\n${down}\n}`);
 	const shown = [];
 	const ui = { banner: (t) => shown.push(['banner', t]), toast: (t) => shown.push(['toast', t]) };
 	const report = { banner: 'Вы пали! Добил: Яд Чумного жезла', cause: 'Яд Чумного жезла', detail: 'За 5 с: Яд Чумного жезла 14' };
-	const game = (r) => ({ takeDownReport: () => r, isDirector: () => false, meta: () => ({ name: 'Артём' }) });
-	run('down', 2, { me: 2 }, ui, game(report));
+	const game = (r) => ({ takeDownReport: () => r, isDirector: () => false, canLift: () => true, meta: () => ({ name: 'Артём' }) });
+	const page = () => ({ children: [] });
+	run('down', 2, { me: 2 }, ui, game(report), page);
 	assert.deepEqual(shown.splice(0), [['banner', report.banner], ['toast', report.detail]]);
-	run('down', 2, { me: 2 }, ui, game(null));
+	run('down', 2, { me: 2 }, ui, game(null), page);
 	assert.deepEqual(shown.splice(0), [['banner', 'Вы пали!']]);
-	run('down', 3, { me: 2 }, ui, game(report));
+	run('down', 3, { me: 2 }, ui, game(report), page);
 	assert.deepEqual(shown.splice(0), [['toast', 'Артём на земле — помогите встать!']]);
 	const late = main.match(/net\.on\('down-report'[\s\S]*?\n\}\);/)?.[0];
 	assert.ok(late, 'the down-report handler');

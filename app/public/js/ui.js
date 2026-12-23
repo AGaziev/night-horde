@@ -282,7 +282,8 @@ export class UI {
 			return;
 		}
 		const box = $('toasts');
-		const n = el('div', 'toast' + (kind === 'info' || revival || down ? ' info' : ''), msg);
+		const n = el('div', 'toast' + (kind === 'info' || revival || down || kind?.fallen != null ? ' info' : ''), msg);
+		if (kind?.fallen != null) n.fallen = kind.fallen; // #731: who lies, for the news of the fall
 		if (revival) revival.toast = n;
 		if (down) {
 			n.setAttribute('aria-live', 'off');
