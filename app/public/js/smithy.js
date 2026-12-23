@@ -339,7 +339,7 @@ function levelOption(hero, ranks, id, index, pick, live) {
 	if (cost) brief.append(el('span', 'card-cost', cost));
 	if (extra) {
 		const more = el('span', 'card-extra', (evolution || extra[0] === '+' ? '' : '· ') + extra);
-		if (hint) more.append(el('span', 'card-hint', ': ' + hint));
+		if (hint) more.append(el('span', 'pal-hint', ': ' + hint));
 		brief.append(' ', more);
 	}
 	button.append(brief);
