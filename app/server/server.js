@@ -100,6 +100,11 @@ const hub = new Hub((pid, msg, json) => {
 	forgeLevels: forgeLevelsEnabled(process.env.HORDE_FORGE_LEVELS) });
 const voices = startVoices(hub, byPid);
 hub.isConnected = (pid) => !!byPid.get(pid)?.conn;
+// #724: the closed tab took its sid along. The same portal user gets it back and reconnects as after a drop.
+hub.onReturn = (pid, seat) => {
+	const s = byPid.get(pid), kept = byPid.get(seat);
+	if (s?.uid && kept && s.uid === kept.uid) s.conn?.send(JSON.stringify({ t: 'resume', sid: kept.sid }), false);
+};
 
 function headerName(req) {
 	const raw = req.headers['x-vibe-user-name-encoded'];
