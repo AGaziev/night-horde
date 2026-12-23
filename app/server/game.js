@@ -534,6 +534,11 @@ export class Room {
 
 	addPlayer(pid, name, hero, unlocked = null, uid = null, cos = null, hat = null, hatBase = null, wear = null) {
 		if (this.state !== 'lobby') return 'Игра уже идёт';
+		const twin = this.twin(pid, uid);
+		if (twin) {
+			this.takePlace(twin, { pid, name, unlocked: this.isLiving ? null : unlocked, uid, cos: sanitizeCosmetic(cos), ...hatFields(hat, hatBase), wear: sanitizeWear(wear) });
+			return null;
+		}
 		if (!this.admits(uid)) return ROOM_CLOSED;
 		if (this.isHorde && !isCompatible(pid)) return 'Игра обновилась — обновите страницу (F5), чтобы играть за орду';
 		if (this.members.size >= this.maxMembers) return 'Комната заполнена';
@@ -551,6 +556,26 @@ export class Room {
 		this.sendChat(pid);
 		if (this.circle?.laid.size || this.circle?.open) this.send(pid, this.circle.msg()); // #432: bundles at the fire
 		return null;
+	}
+
+	// #719: the same portal user already in this lobby through another tab (or one closed a moment ago). The Horde and
+	// a running game refuse him instead, guests have no profile to compare.
+	twin(pid, uid) {
+		if (this.state !== 'lobby' || this.isHorde || uid === null || uid === undefined) return null;
+		return [...this.members.values()].find((m) => m.pid !== pid && m.uid !== null && m.uid !== undefined && String(m.uid) === String(uid)) ?? null;
+	}
+
+	// The new tab gets the place of the old one: order, hero, colour, seat and the host's role; ready is asked again.
+	takePlace(twin, fields) {
+		const { pid } = fields;
+		const m = { ...fields, hero: null, role: 'hero', ready: false, color: twin.color, seat: twin.seat };
+		this.setHero(m, twin.hero);
+		this.members = new Map([...this.members].map(([id, o]) => (id === twin.pid ? [pid, m] : [id, o])));
+		if (this.host === twin.pid) this.host = pid;
+		this.circle?.leave(twin.pid);
+		this.sendLobby();
+		this.sendChat(pid);
+		if (this.circle?.laid.size || this.circle?.open) this.send(pid, this.circle.msg());
 	}
 
 	// #453: a random free place of the MAX_PLAYERS at the camp fire. It stays the player's while he is in the room, so the
@@ -8839,7 +8864,8 @@ export class Hub {
 					room.resync(pid);
 					return;
 				}
-				if (!room.admits(p.uid)) return err(ROOM_CLOSED);
+				const twin = room.twin(pid, p.uid); // #719: he needs no new place
+				if (!twin && !room.admits(p.uid)) return err(ROOM_CLOSED);
 				if (room.state !== 'lobby') {
 					const late = room.lateJoinError(pid, p.uid);
 					if (late) return err(late);
@@ -8850,11 +8876,16 @@ export class Hub {
 					this.pushRooms();
 					return;
 				}
-				if (room.size >= room.maxMembers) return err('Комната заполнена');
+				if (!twin && room.size >= room.maxMembers) return err('Комната заполнена');
 				if (room.isHorde && p.uid !== null && p.uid !== undefined && [...room.members.values()].some((m) => m.uid !== null && m.uid !== undefined && String(m.uid) === String(p.uid))) return err('В Орде один пользователь может занимать только одно место');
 				this.leaveRoom(pid);
 				const e = room.addPlayer(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid, msg.cos, msg.hat, msg.hatBase, msg.wear);
 				if (e) return err(e);
+				if (twin) {
+					const old = this.players.get(twin.pid);
+					if (old) old.room = null;
+					this.send(twin.pid, { t: 'moved', msg: 'Комната открыта в другой вкладке' });
+				}
 				p.room = room;
 				this.pushRooms();
 				return;

@@ -19,6 +19,7 @@ import { statueSheet, flask as drawFlask, puddle as drawMixture } from './evo-al
 import { Squad, dress, harmless, toneOf, warm } from './squad-clarity.js';
 import { collectSkins, drawWeapons } from './evo-weapons.js';
 import { signals, drawHeroSigns, drawFlagLink } from './arsenal-signs.js';
+import { Threads } from './threads.js';
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
 import { Overlay, DprController } from './display.js';
 import { turnedPointer, PointerGlide } from './edge-pointers.js';
@@ -81,6 +82,7 @@ const PROP_ART = { tomb: 'prop_tomb', barrel: 'prop_barrel', lamp: 'prop_lamp' }
 // next to sprites. The vector draw* code below is only the last resort before the silhouettes decode.
 // #701: the sheets of bodies led by a weapon move.
 const LED_SHEETS = ['evo_alchemist_mini', 'evo_knight_folk', 'evo_knight_low', 'evo_knight_air', 'evo_knight_hare', 'evo_ranger_bodies', 'evo_ranger_brute', 'evo_smith_accordion', 'evo_smith_dance', 'evo_smith_nail', 'evo_smith_top'];
+const OVERLAP = 45; // world px between two heroes whose bodies touch
 const TEAM_NUMBER = 0.85; // #701: damage numbers of a squad, the own crits excepted
 const enemyArt = (sp, id) => (sp.visual ? sp.visual(id) : sp.get(id));
 // Outpost palisade: stake angles on the 165×125 ellipse, with the entrance (0.5…2.3 rad) left open.
@@ -232,6 +234,7 @@ export class Renderer {
 		this.skins = new Map(); // #687: enemy id -> look given by a weapon move
 		this.heroSkins = new Map();
 		this.squad = new Squad(); // #701: whose move it is and who is dangerous
+		this.threads = new Threads(); // #710: cords and flag strings that hang all their life
 		this.one = { x: new Float32Array(1), y: new Float32Array(1), h: new Float32Array(1), id: new Int32Array(1), dx: new Float32Array(1), st: new Int32Array(1) };
 		for (let i = 0; i < TYPE_COUNT; i++) {
 			this.ex.push(new Float32Array(CAP));
@@ -377,6 +380,7 @@ export class Renderer {
 		if (inGame) {
 			const tm = view.tm;
 			this.squad?.update(game);
+			this.apart = !!this.squad?.on && !this.lordFrame;
 			this.trackSlowPuddles(game);
 			this.drawProps(ctx, game, now);
 			this.drawOutposts(ctx, game, now);
@@ -404,13 +408,14 @@ export class Renderer {
 			this.drawEnemies(ctx, view, now);
 			if (game.ruleset === 'living') game.drawLiving?.(ctx, game.view.tm, true);
 			this.drawWires(ctx, view.b, now, game); // Растяжка (#148): threads over the crowd, so the cut is visible
+			this.threads?.draw(ctx, this, game);
 			this.drawPoles(ctx, game, now); // #231 «Громовые вешки»: rods and arcs over the crowd
 			if (game.forgeLevels) drawWeapons(ctx, this, game, now, 'front');
 			this.drawSigns(ctx, game); // #676: over the crowd, under every warning and enemy shot
 			if (this.guard) this.drawGuards(ctx, this.guard);
 			if (!this.lordFrame) this.drawWarnEdges(ctx, game, now);
 			this.drawPlayers(ctx, game, now);
-			this.drawWaltzHeroes(ctx, game, now);
+			if (!this.apart) this.drawWaltzHeroes(ctx, game, now);
 			if (game.ruleset !== 'living') this.drawOrbits(ctx, game, tm);
 			this.drawProjectiles(ctx, game, now);
 			this.drawDuoFx(ctx, game, now); // #231: hooks and chains, ice shards, fire cuts
@@ -424,6 +429,11 @@ export class Renderer {
 			this.drawEffects(ctx, game);
 			this.drawHordeCombatFx(ctx, game);
 			this.drawReactions(ctx, game);
+			// The own hero of a squad: over every friendly effect, companion and number, under whatever hurts.
+			if (this.apart) {
+				this.drawPlayers(ctx, game, now, true);
+				this.drawWaltzHeroes(ctx, game, now); // the snare on his feet stays over him
+			}
 			this.drawHostile(ctx, game, now); // #701: over every friendly effect and damage number
 			this.drawFinale(ctx, game, now, vx0, vy0, vx1, vy1);
 			this.drawMidnight(ctx, game, now, vx0, vy0, vx1, vy1);
@@ -3247,7 +3257,7 @@ export class Renderer {
 		return out;
 	}
 
-	// A thread just strung across a pack (wide warm flash) or cutting someone (thin white flash).
+	// Short strikes along a line. A thread that hangs is drawn by threads.js or below, never by these.
 	drawWireFlashes(ctx, game) {
 		if (!game?.wireFx.length) return;
 		for (const w of game.wireFx) {
@@ -4448,6 +4458,7 @@ export class Renderer {
 	drawPlayers(ctx, game, now, ownLayer = false) {
 		const living = game.ruleset === 'living';
 		const aim = living ? game.liveAim : null;
+		const split = this.lordFrame || this.apart; // the own hero has a pass of his own
 		const b = game.view.b;
 		const a = game.view.a;
 		const t = game.view.t;
@@ -4466,18 +4477,20 @@ export class Renderer {
 			const pid = row[P.pid];
 			const me = pid === game.me;
 			const down = row[P.st] === 1;
-			if (this.lordFrame && !down && me !== ownLayer) continue;
+			if (split && !down && me !== ownLayer) continue;
 			const pos = game.playerPos(pid, this.tmp);
 			if (!pos) continue;
 			const x = pos.x, y = pos.y;
 			if (!this.visible(x, y)) continue;
 			// At the entrance the local hero has a separate, enlarged pass. A fall
 			// at their feet paints after that hero, still at the original world scale.
-			const atFeet = down && this.lordFrame && sameCenter(x, y, game.local);
+			// The same for a companion he bends over in a squad: the fallen must not vanish under his rescuer.
+			const atFeet = down && (this.lordFrame ? sameCenter(x, y, game.local)
+				: this.apart && !me && this.squad.me && Math.hypot(x - this.squad.me.x, y - this.squad.me.y) < OVERLAP);
 			if (ownLayer && down && !atFeet) continue;
 			const meta = game.meta(pid);
 			if (me) mineDrawn = true;
-			if (ownLayer && me) this.scaleAt(ctx, x, y + HERO_FOOT, 0.78);
+			if (ownLayer && me && this.lordFrame) this.scaleAt(ctx, x, y + HERO_FOOT, 0.78);
 			let fx, fy;
 			if (me) {
 				fx = game.local.fx;
@@ -4577,17 +4590,17 @@ export class Renderer {
 				if (!living) this.drawVerbBar(ctx, pid, meta.hero, row[P.verb], x, y + 29, me, now, b.mob?.find((r) => r[0] === pid), game.view.tm, !!game.forgeLevels);
 				this.drawHordeHeroStatus(ctx, game, pid, x, y, now);
 			}
-			if (ownLayer && me) ctx.restore();
+			if (ownLayer && me && this.lordFrame) ctx.restore();
 		}
 		// The own hero is drawn even before the first snapshot that contains it.
-		if ((!this.lordFrame || ownLayer) && !mineDrawn && game.me !== null && game.running && !game.isDirector() && !b.pMap.has(game.me)) {
-			if (ownLayer) this.scaleAt(ctx, game.local.x, game.local.y + HERO_FOOT, 0.78);
+		if ((!split || ownLayer) && !mineDrawn && game.me !== null && game.running && !game.isDirector() && !b.pMap.has(game.me)) {
+			if (this.lordFrame) this.scaleAt(ctx, game.local.x, game.local.y + HERO_FOOT, 0.78);
 			const meta = game.meta(game.me);
 			const sprite = this.sprites.ready ? this.sprites.tinted(meta.hero, meta.color) : null;
 			const fx = aim?.x ?? game.local.fx, fy = aim?.y ?? game.local.fy;
 			if (sprite) this.drawHeroSprite(ctx, sprite, game.local.x, game.local.y, meta.color, fx, fy, now, true, false, game.me, meta, !living);
 			else drawHero(ctx, game.local.x, game.local.y, meta.hero, meta.color, fx, fy, now, true);
-			if (ownLayer) ctx.restore();
+			if (this.lordFrame) ctx.restore();
 		}
 	}
 
@@ -4674,11 +4687,17 @@ export class Renderer {
 		ctx.beginPath();
 		ctx.ellipse(x, y + r * 0.95, r * 1.05, r * 0.38, 0, 0, TAU);
 		ctx.fill();
+		const apart = me && this.apart;
 		if (me) {
-			ctx.strokeStyle = 'rgba(255,255,255,0.25)';
-			ctx.lineWidth = 2;
 			ctx.beginPath();
 			ctx.ellipse(x, y + r * 0.95, r * 1.5, r * 0.55, 0, 0, TAU);
+			if (apart) {
+				ctx.strokeStyle = 'rgba(24,6,10,0.5)';
+				ctx.lineWidth = 4;
+				ctx.stroke();
+			}
+			ctx.strokeStyle = apart ? 'rgba(255,244,214,0.7)' : 'rgba(255,255,255,0.25)';
+			ctx.lineWidth = 2;
 			ctx.stroke();
 		}
 		const len = Math.hypot(fx, fy) || 1;
@@ -4697,7 +4716,7 @@ export class Renderer {
 		}
 		const k = moving ? walkFrame(s, now, pid) : 0, scale = ART * r / (s.body || r);
 		if (meta?.hat) this.drawHat(ctx, s, k, x, y + HERO_FOOT, scale, ux < -0.2, meta, now, pid);
-		blit(ctx, s, k, x, y + HERO_FOOT, scale, ux < -0.2);
+		blit(ctx, apart ? dress(s, null, 'own') : s, k, x, y + HERO_FOOT, scale, ux < -0.2);
 	}
 
 	// #502: all signs float behind the hero. The glint lights only the strip's own pixels.

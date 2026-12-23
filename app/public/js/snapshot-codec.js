@@ -3,7 +3,10 @@
 // Format reference: DESIGN.md, «Снимок s».
 
 export const LIVING_PROTOCOL = '5'; // Field objectives, their markers and rewards.
-export const PROTO = 54; // #693: one card per level gives two things, `picks` in the smithy message.
+export const PROTO = 57; // #694: the first row of the storm caller in p[16][9] is the leap, an older page would draw a rope from it.
+// 56 — #710: p[16][11] lists the threads that hang now, 'thread' only sounds. 55 was never released.
+// 54 — #693: one card per level gives two things, `picks` in the smithy message.
+// 53 — #687: three independent paths per weapon, optional p[16][9] and the ride in p[16][10].
 // 52 — #685: hero evolution cards, attacks and the optional p[16][8] weapon state.
 // 51 — #677: a v95 page cannot render the new survival cards.
 // 50 — #672: persistent hands, rerolls and per-player weapon state in p[16].
@@ -33,6 +36,8 @@ export const CHANNELS = {
 export const CHANNEL_KEYS = Object.keys(CHANNELS);
 
 // Frequent fx names get 1-char ids; unknown names travel in the message (`fn`).
+// #710: closed. A new event goes by name (`fn`) and must not be added here, not even at the end: the numbers of all
+// events outside the table start after its last one, and a page of another version may still play a classic solo run.
 export const FX_NAMES = [
 	'hit', 'shot', 'pend', 'zap', 'ptgt', 'eshot', 'epend', 'shard', 'boom', 'zk', 'lob', 'die', 'tslash', 'hurt', 'snap',
 	'orb', 'tfan', 'crescent', 'bell', 'frost', 'ward', 'warn', 'bline', 'brk', 'inv', 'elite', 'boss', 'slash', 'down',

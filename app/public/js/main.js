@@ -704,6 +704,12 @@ net.on('hero-swap', (msg) => {
 	if (!HEROES[msg.want] || !HEROES[msg.hero]) return;
 	ui.toast(`${HEROES[msg.want].name} занят — вы ${HEROES[msg.hero].name}${msg.loan ? ' · на одну ночь' : ''}`, 'info');
 });
+// #719: the same player opened this lobby in another tab, which took his place over.
+net.on('moved', (msg) => {
+	goMenu();
+	ui.focusScreen();
+	ui.toast(msg.msg, 'info');
+});
 net.on('late-joined', (msg) => {
 	if (msg.pid === state.me) return;
 	if (msg.arena) game.forgePause = null; // a brief visit can fall between snapshots
@@ -887,7 +893,7 @@ net.on('aff', (msg) => {
 
 // A short phone may defer a toast until the current banner is gone. Check a delayed
 // call for help against the latest snapshot before the browser paints it.
-const helpSuffix = ' пал — поднимите его!';
+const helpSuffix = ' на земле — помогите встать!'; // no gender: the name says nothing about it
 new MutationObserver(records => {
 	for (const record of records) for (const node of record.addedNodes) {
 		const text = node.textContent;
@@ -933,7 +939,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 				const report = down ? down.report : game.takeDownReport();
 				ui.banner(report?.banner ?? 'Вы пали!', '', { key: 'down' });
 				if (report?.detail) ui.toast(report.detail, { down });
-			} else ui.toast(`${game.meta(arg).name} пал${game.isDirector() ? '' : ' — поднимите его!'}`, 'info');
+			} else ui.toast(`${game.meta(arg).name} на земле${game.isDirector() ? '' : ' — помогите встать!'}`, 'info');
 			break;
 		case 'up':
 			if (arg === state.me) {

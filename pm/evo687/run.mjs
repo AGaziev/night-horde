@@ -1,11 +1,14 @@
 // Plays a prepared fight in the real client, 1280x720, normal speed.
 //   node pm/evo687/run.mjs <hero> <scene|all> [out dir]
 // PLAYWRIGHT=/path/to/playwright/index.mjs when the package is not installed next to the script.
+// SLOW=3 runs the clocks of the server, the page and the player three times slower: a busy machine then still draws
+// every frame. The recording is sped up back to the normal speed and saved as play.mp4.
+// KEYS=1 shows the held keys in the corner.
 // Result: play.webm, a PNG per shot('name'), proof.json with the server counters and page errors.
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -14,6 +17,7 @@ const here = path.dirname(fileURLToPath(import.meta.url)), app = path.join(here,
 const [hero, wanted = 'all', out = path.join(here, '../../../horde-687/shots')] = process.argv.slice(2);
 const { scenes } = await import(pathToFileURL(path.join(here, hero + '.mjs')).href);
 const names = wanted === 'all' ? Object.keys(scenes) : wanted.split(',');
+const slow = Number(process.env.SLOW ?? 1);
 const viewport = { width: 1280, height: 720 };
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--disable-background-networking', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'] });
 let failed = 0;
@@ -26,7 +30,7 @@ try {
 		fs.mkdirSync(dir, { recursive: true });
 		const child = spawn(process.execPath, ['--import', pathToFileURL(path.join(here, 'server-scene.mjs')).href, 'server/server.js'], {
 			cwd: app, stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-			env: { PATH: process.env.PATH, HOME: dir, TMPDIR: dir, NODE_ENV: 'test', VIBE_APP_KEY: '', PORT: '19687', HORDE_RUNS_DIR: dir + '/runs', HERO: hero, SCENE: name },
+			env: { PATH: process.env.PATH, HOME: dir, TMPDIR: dir, NODE_ENV: 'test', VIBE_APP_KEY: '', SLOW: String(slow), PORT: '19687', HORDE_RUNS_DIR: dir + '/runs', HERO: hero, SCENE: name },
 		});
 		const frames = [], errors = [];
 		child.on('message', m => { if (m.f) frames.push(m.f); });
@@ -41,10 +45,27 @@ try {
 			// Headless Chrome keeps room for its own toolbar, which would cut the bottom of the recording.
 			const cdp = await ctx.newCDPSession(p), { windowId } = await cdp.send('Browser.getWindowForTarget');
 			await cdp.send('Browser.setWindowBounds', { windowId, bounds: { width: viewport.width, height: viewport.height + 87 } });
-			p.setDefaultTimeout(15000);
+			p.setDefaultTimeout(slow === 1 ? 15000 : 60000);
 			p.on('pageerror', e => errors.push(e.stack.slice(0, 600)));
 			await p.route('**/*', r => (r.request().url().startsWith(base + '/') ? r.continue() : r.abort()));
 			await p.addInitScript(id => { for (const [k, v] of Object.entries({ name: 'Проверка', mode: 'lunch', hero: id, unlockall: '1' })) localStorage.setItem('nh.' + k, v); }, hero);
+			if (slow !== 1) await p.addInitScript(k => {
+				const now = performance.now.bind(performance), date = Date.now.bind(Date), d0 = date(), raf = window.requestAnimationFrame.bind(window);
+				performance.now = () => now() / k;
+				Date.now = () => Math.round(d0 + (date() - d0) / k);
+				window.requestAnimationFrame = f => raf(t => f(t / k));
+				for (const name of ['setTimeout', 'setInterval']) { const own = window[name].bind(window); window[name] = (f, ms = 0, ...a) => own(f, ms * k, ...a); }
+			}, slow);
+			// KEYS=1 shows the held keys: a player knows what they press, a viewer of a recording does not.
+			if (process.env.KEYS) await p.addInitScript(() => addEventListener('DOMContentLoaded', () => {
+				const box = document.createElement('div'), held = new Set(), names = { KeyW: '\u2191', KeyA: '\u2190', KeyS: '\u2193', KeyD: '\u2192', Space: 'рывок' };
+				box.style.cssText = 'position:fixed;left:230px;top:566px;z-index:99999;font:700 40px/56px Arial;color:#ffe14d;background:#000c;padding:0 14px;border-radius:8px;pointer-events:none';
+				const show = () => { box.textContent = 'клавиши: ' + (['KeyA', 'KeyD', 'KeyW', 'KeyS', 'Space'].filter(k => held.has(k)).map(k => names[k]).join(' ') || '—'); };
+				addEventListener('keydown', e => { held.add(e.code); show(); }, true);
+				addEventListener('keyup', e => { setTimeout(() => { held.delete(e.code); show(); }, e.code === 'Space' ? 250 : 0); }, true);
+				show();
+				document.body.append(box);
+			}));
 			await p.goto(base + '/');
 			await p.waitForFunction(() => window.__nh?.net.connected && __nh.renderer.sprites.ready);
 			await p.locator('#menu-create').click();
@@ -52,7 +73,7 @@ try {
 			await p.locator('#lobby-start').click();
 			await p.waitForFunction(() => __nh.game.running && __nh.game.latest()?.p.length && __nh.game.smithy?.levels);
 			await p.mouse.move(8, 295);
-			const wait = ms => sleep(ms);
+			const wait = ms => sleep(ms * slow);
 			// keys: 'W', 'A', 'S', 'D' or a pair such as 'WD'
 			const down = async k => { for (const c of k) await p.keyboard.down('Key' + c); };
 			const up = async k => { for (const c of k) await p.keyboard.up('Key' + c); };
@@ -71,7 +92,7 @@ try {
 			});
 			const human = async (ms, think) => {
 				let held = '';
-				const until = Date.now() + ms;
+				const until = Date.now() + ms * slow;
 				while (Date.now() < until) {
 					const v = await look();
 					v.walk = () => {
@@ -91,17 +112,22 @@ try {
 				await up(held);
 			};
 			await scene.play({ p, wait, down, up, press, dash, shot, last, row, look, human });
-			const items = await p.evaluate(() => __nh.game.smithy.items);
+			const items = await p.evaluate(() => __nh.game?.smithy?.items ?? []);
 			await ctx.close();
 			ctx = null;
 			await video.saveAs(dir + '/play.webm');
 			await video.delete();
+			if (slow !== 1) {
+				fs.renameSync(dir + '/play.webm', dir + '/slow.webm');
+				execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', dir + '/slow.webm', '-vf', `setpts=PTS/${slow},fps=30`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22', '-pix_fmt', 'yuv420p', dir + '/play.mp4']);
+				fs.rmSync(dir + '/slow.webm');
+			}
 			fs.writeFileSync(dir + '/proof.json', JSON.stringify({ hero, name, items, errors, frames }, null, 1));
 			console.log(errors.length ? 'ОШИБКИ' : 'ок', hero, name, JSON.stringify(frames.at(-1)));
 			for (const e of errors.slice(0, 3)) console.log(e);
 			failed += !!errors.length;
 		} finally {
-			child.kill('SIGTERM');
+			child.kill('SIGKILL');
 			await ctx?.close();
 		}
 	}

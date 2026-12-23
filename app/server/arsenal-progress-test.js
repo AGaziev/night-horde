@@ -59,6 +59,7 @@ const times = [
 
 test('#672 the ranger can defer all 29 decisions, including the last 8, without gaining power', () => {
 	const { r, h, last, pick, messages } = party(['ranger'], 'night');
+	h.forgeSeed = 718; // the size of a build depends on the draw, forge-pace-test.js checks it over many seeds
 	const initial = power(h);
 	let first;
 	for (const [i, t] of times.entries()) {
@@ -96,7 +97,7 @@ test('#672 the ranger can defer all 29 decisions, including the last 8, without 
 	assert.equal(hands.size, 29);
 	assert.equal(last().choice, null);
 	assert.equal(h.smithy.picks.length, 29);
-	assert.ok(h.smithy.items.length >= 50, 'the same build as 58 old cards gave: ' + h.smithy.items.length);
+	assert.equal(h.smithy.items.length, 51, 'every accepted card gave all it promises');
 	assert.equal(messages.filter(m => m.reward === 'pick').length, 29);
 	r.addXp(h, r.xpNeed(h));
 	assert.equal(last().pending, 1);
