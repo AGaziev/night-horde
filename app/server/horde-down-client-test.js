@@ -46,7 +46,7 @@ test('the client keeps one fresh report for its own down and says when the down 
 test('main.js: own Horde down shows the cause and the sources; PvE and allies keep their lines', () => {
 	const down = main.match(/\t\tcase 'down':[\s\S]*?\n\t\t\tbreak;/)?.[0];
 	assert.ok(down, 'the actual main.js down case found');
-	const run = new Function('kind', 'arg', 'state', 'ui', 'game', '$', `${main.match(/const helpSuffix = .*?;/)[0]}\nswitch (kind) {\n${down}\n}`);
+	const run = new Function('kind', 'arg', 'state', 'ui', 'game', '$', `${main.match(/const fallText = .*?;/)[0]}\nswitch (kind) {\n${down}\n}`);
 	const shown = [];
 	const ui = { banner: (t) => shown.push(['banner', t]), toast: (t) => shown.push(['toast', t]) };
 	const report = { banner: 'Вы пали! Добил: Яд Чумного жезла', cause: 'Яд Чумного жезла', detail: 'За 5 с: Яд Чумного жезла 14' };

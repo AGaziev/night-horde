@@ -16,7 +16,7 @@ hooks.deregister();
 const main = readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
 const bind = new Function('game', 'state', 'ui', 'net', 'HORDE_RULESET', '$', 'P',
 	main.match(/net\.on\('down-report'[\s\S]*?\n\}\);/)[0] + '\n' +
-	main.slice(main.indexOf('const helpSuffix ='), main.indexOf('\nfunction pick(')));
+	main.slice(main.indexOf('const fallText ='), main.indexOf('\nfunction pick(')));
 const report = hordeDownText({ cause: 'Разряд Медного проводника' });
 const call = 'Даша на земле — помогите встать!', news = 'Даша на земле';
 
@@ -107,6 +107,22 @@ test('a notice held back while I lie becomes a call once I am up', t => {
 	f.fall(); f.ally(); f.rows.get(1)[P.st] = 0;
 	f.tick(3000);
 	assert.deepEqual(f.notices(), [call]);
+});
+
+test('getting up turns the news on screen into a call', t => {
+	const f = scene(t);
+	f.fall(); f.tick(4000); f.ally();
+	assert.deepEqual(f.notices(), [news]);
+	f.lift(1);
+	assert.ok(f.notices().includes(call));
+	assert.ok(!f.notices().includes(news));
+});
+
+test('a name that reads like the news does not touch other toasts', t => {
+	const f = scene(t);
+	f.ui.toast('Трофей отряда достался: Вася на земле', 'info');
+	f.fall(); f.lift(1);
+	assert.ok(f.notices().includes('Трофей отряда достался: Вася на земле'));
 });
 
 test('an ally lifted while I lie takes the notice away', t => {

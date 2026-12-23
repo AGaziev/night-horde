@@ -891,19 +891,16 @@ net.on('aff', (msg) => {
 	if (A && WEAPONS[msg.a] && WEAPONS[msg.b]) ui.toast(`≈ Сродство «${A.name}»: ${WEAPONS[msg.a].name} + ${WEAPONS[msg.b].name} — ${A.desc}`, 'info');
 });
 
-// A short phone may defer a toast until the current banner is gone. Check a delayed
-// call for help against the latest snapshot before the browser paints it.
 // No gender: the name says nothing about it. #731: only a hero on their feet is asked to help.
-const helpSuffix = ' на земле — помогите встать!', downSuffix = ' на земле';
+const fallText = pid => game.meta(pid).name + (game.canLift() ? ' на земле — помогите встать!' : ' на земле');
+// A short phone may defer a toast until the current banner is gone. Check delayed
+// news of a fall against the latest snapshot before the browser paints it.
 new MutationObserver(records => {
 	for (const record of records) for (const node of record.addedNodes) {
-		const text = node.textContent;
-		const suffix = [helpSuffix, downSuffix].find(s => text?.endsWith(s));
-		if (!suffix) continue;
-		const name = text.slice(0, -suffix.length);
+		if (node.fallen == null) continue;
 		const players = game.latest()?.p;
-		if (players && !players.some(row => row[P.st] === 1 && game.meta(row[P.pid]).name === name)) node.remove();
-		else node.textContent = name + (game.canLift() ? helpSuffix : downSuffix);
+		if (players && !players.some(row => row[P.st] === 1 && row[P.pid] === node.fallen)) node.remove();
+		else node.textContent = fallText(node.fallen);
 	}
 }).observe($('toasts'), { childList: true });
 
@@ -934,9 +931,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 
 		case 'down':
 			if (arg === state.me) {
-				if (!game.canLift()) for (const toast of $('toasts').children) {
-					if (toast.textContent.endsWith(helpSuffix)) toast.textContent = toast.textContent.slice(0, -helpSuffix.length) + downSuffix;
-				}
+				for (const toast of $('toasts').children) if (toast.fallen != null) toast.textContent = fallText(toast.fallen);
 				const down = ui.hordeDown;
 				// Skip a duplicate or an effect still in the render buffer after recovery.
 				if (down?.banner) break;
@@ -945,18 +940,16 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 				const report = down ? down.report : game.takeDownReport();
 				ui.banner(report?.banner ?? 'Вы пали!', '', { key: 'down' });
 				if (report?.detail) ui.toast(report.detail, { down });
-			} else ui.toast(game.meta(arg).name + (game.canLift() ? helpSuffix : downSuffix), 'info');
+			} else ui.toast(fallText(arg), { fallen: arg });
 			break;
 		case 'up':
 			if (arg === state.me) {
+				for (const toast of $('toasts').children) if (toast.fallen != null) toast.textContent = fallText(toast.fallen);
 				ui.dropBanner('down');
 				ui.revival = {};
 				ui.toast('Вас подняли!', { revival: ui.revival });
 			} else if (!game.isDirector()) {
-				const name = game.meta(arg).name;
-				for (const toast of Array.from($('toasts').children)) {
-					if ([name + helpSuffix, name + downSuffix].includes(toast.textContent)) { toast.remove(); break; }
-				}
+				for (const toast of Array.from($('toasts').children)) if (toast.fallen === arg) toast.remove();
 			}
 			break;
 		case 'relic': {
