@@ -92,3 +92,12 @@ test('#693: a card names the whole gain: both ranks or what comes along', () => 
 	assert.doesNotMatch(cardBrief('witch', { cord: 1 }, form).body, /Вместе с ней/);
 	assert.equal(cardBrief('witch', { cord: 1, [form]: 1 }, next).extra, 'удар +12%');
 });
+
+// #711. Layout itself is measured in Chrome by pm/card-pick/names.mjs. This pins the rule that makes it work.
+test('#711: a tag that does not fit goes to its own row instead of the name', () => {
+	const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');
+	const rule = name => css.split(name + ' {')[1].split('}')[0];
+	assert.match(rule('\n.forge-levels .smithy-option'), /display: flex;\s+flex-wrap: wrap;/);
+	assert.doesNotMatch(rule('\n.forge-levels .smithy-option.arsenal-evolution'), /display|grid|flex-wrap/);
+	assert.match(css, /\n\.card-brief, [^{]*\.smithy-effect, [^{]*\.smithy-need \{ flex: 0 0 100%; \}/, 'the text starts a new row');
+});

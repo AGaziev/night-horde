@@ -97,13 +97,19 @@ deliver({ id, stream: true, buffered: true, audio: 'QgA=', end: true, last: true
 assert.equal(played.at(-1).pcm, 'AB');
 played.at(-1).end();
 screen = 'game';
-for (x of [379, 380, 381, 1049]) {
+// #715: a line reaches as far as the squad really spreads; the effects keep their own shorter range.
+let nearer = 2;
+for (x of [379, 380, 381, 1050, 1554, 1997, 2999]) {
 	say('раз');
 	answer();
-	assert.equal(played.at(-1).vol, x <= 380 ? 1 : (1 - (x - 380) / 670) ** 2);
+	const { vol } = played.at(-1);
+	assert.equal(vol, x <= 380 ? 1 : (1 - (x - 380) / 2620) ** 2);
+	assert.ok(x <= 380 || vol < nearer, 'the farther voice is quieter');
+	if (x <= 1997) assert.ok(vol > .14, 'heard at the widest spread of a squad');
+	nearer = vol;
 	played.at(-1).end();
 }
-for (x of [1050, 1051, null]) say('вне');
+for (x of [3000, 3001, null]) say('вне');
 assert.equal(jobs.length, 0);
 say('своё', 1);
 answer();
@@ -112,10 +118,10 @@ played.at(-1).end();
 x = 0;
 say('секунда');
 answer();
-x = 715;
+x = 1690;
 speech.update();
 assert.equal(played.at(-1).vol, .25);
-x = 1050;
+x = 3000;
 speech.update();
 assert.equal(stopped, 1);
 x = 0;
