@@ -246,6 +246,12 @@
 - Проверки: `app/server/marks-strip-test.js` (лента), `marks-client-test.js`, `edge-labels-test.js`; кадры до/после —
   `pm/visual-debt-157-browser.mjs` (1280×800, 320×568, лобби 390), `qa-evidence/157/`.
 
+### Табличка над упавшим (#695)
+
+Лента `app/public/sprites/down_sign.png` — 4 клетки 48×80 (192×80), рука с табличкой и красным крестом, 9 цветов, альфа
+0/255, поле ≥ 2 px, опора (24, 78). Нарисовал Codex по брифу `sprites/BRIEF-down-sign.md`, сборка
+`sprites/build_down_sign.py`. Рисуется над толпой и эффектами (`render.js` `drawFallenSigns`), имя стоит выше таблички.
+
 ### Предметы на карте и гемы, группа D (#123)
 
 Ленты нарисовал Codex по брифу `sprites/BRIEF-items123.md` (сборка `sprites/build_items123.py`, отчёт

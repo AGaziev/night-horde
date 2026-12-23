@@ -329,6 +329,7 @@ function foe(game, id) {
 function body(view, id, kind, at, a, b) {
 	const { game, tm, own } = view, now = tm - at / 100, who = foe(game, id), alpha = own ? 1 : .75;
 	const odd = id & 1 ? 1 : -1;
+	if (!kind) return null; // a big one lured by the cape walks to it and still bites (#701): nothing about it looks led
 	if (kind <= 3) {
 		const air = a / 100, lie = b / 100, u = clamp(now / Math.max(air, .01)), high = kind > 1, sky = kind === 3;
 		if (now < air) {

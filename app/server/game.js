@@ -617,7 +617,8 @@ export class Room {
 		this.heroes.delete(pid);
 		if (this.fin?.hold && (this.fin.hold.pid === pid || this.heroes.size < 2)) this.fin.hold = null;
 		this.circle?.leave(pid);
-		if (this.host === pid) this.host = this.members.keys().next().value ?? null;
+		const wasHost = this.host === pid;
+		if (wasHost) this.host = this.members.keys().next().value ?? null;
 		if (this.members.size === 0) return;
 		if (this.state === 'lobby') {
 			if (this.directorPid === pid) this.directorPid = null;
@@ -631,6 +632,11 @@ export class Room {
 			if (this.heroes.size && this.heroes.size < had) this.rescaleGroup(had, this.heroes.size);
 			this.checkAllDown();
 			this.updateFrozen();
+		}
+		else if (this.state === 'over' && wasHost) {
+			// #691: only the host can press «Ещё раз». The stored results are repeated on a reconnect, so they name him too.
+			this.overMsg.host = this.host;
+			this.broadcast({ t: 'host', host: this.host });
 		}
 	}
 

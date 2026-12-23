@@ -2,9 +2,15 @@
 // Runs the production results-stay.js with a small DOM and net. node server/results-stay-client-test.js
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 
 const { setupResultsStay } = await import('../public/js/results-stay.js');
+const hooks = registerHooks({
+	resolve: (id, context, next) => next(id.startsWith('/shared/') ? new URL('../public' + id, import.meta.url).href : id, context),
+});
+const { UI } = await import('../public/js/ui.js');
+hooks.deregister();
 
 function fixture(me = 2) {
 	const nodes = {};
@@ -17,10 +23,12 @@ function fixture(me = 2) {
 		on: (type, fn) => (handlers[type] ??= []).push(fn),
 		send: (msg) => sent.push(msg),
 	};
-	const stay = setupResultsStay({ net, me: () => me, enter: (msg) => { entered.push(msg); visibleOnEnter.push(!nodes['over-lobby'].hidden); }, notify: (text) => notes.push(text), doc: { getElementById: (id) => nodes[id] } });
+	const stay = setupResultsStay({ net, me: () => me, enter: (msg) => { entered.push(msg); visibleOnEnter.push(!nodes['over-lobby'].hidden); }, notify: (text) => notes.push(text),
+		setHost: (own) => { nodes['over-again'].hidden = !own; }, doc: { getElementById: (id) => nodes[id] } });
 	const get = (type, msg = {}) => { for (const fn of handlers[type] ?? []) fn({ t: type, ...(type === 'lobby' ? { code: 'AAAA' } : {}), ...msg }); };
+	const getSame = (type, msg) => { for (const fn of handlers[type] ?? []) fn(msg); };
 	get('welcome', { room: 'AAAA' });
-	return { nodes, entered, sent, notes, visibleOnEnter, stay, get, button: nodes['over-lobby'], note: nodes['over-lobby-note'] };
+	return { nodes, entered, sent, notes, visibleOnEnter, stay, get, getSame, button: nodes['over-lobby'], note: nodes['over-lobby-note'] };
 }
 
 test('К1: a guest keeps the results when the host returns the room to the lobby', () => {
@@ -192,6 +200,71 @@ test('К6: results repeated after a reconnect do not cancel the own «Ещё р�
 	f.get('over');
 	f.get('lobby', { host: 1, n: 1 });
 	assert.deepEqual(f.entered.map((m) => m.n), [1]);
+});
+
+// #691: the host left the results before «Ещё раз».
+test('#691 К1: the new host gets «Ещё раз» on the open results and is told once', () => {
+	const f = fixture(2);
+	f.get('over', { host: 1 });
+	f.get('host', { host: 2 });
+	assert.equal(f.nodes['over-again'].hidden, false);
+	assert.equal(f.notes.length, 1);
+	assert.match(f.notes[0], /Теперь вы хост.*«Ещё раз»/);
+});
+
+test('#691 К1: the other readers keep only «В меню»', () => {
+	const f = fixture(3);
+	f.get('over', { host: 1 });
+	f.get('host', { host: 2 });
+	assert.equal(f.nodes['over-again'].hidden, true);
+	assert.deepEqual(f.notes, []);
+});
+
+test('#691 К1: the host changed during the dawn, the results drawn after it know the new one', () => {
+	const f = fixture(2);
+	const over = { host: 1 };
+	f.getSame('over', over);
+	f.get('host', { host: 2 });
+	assert.equal(over.host, 2, 'main.js draws this very message when the dawn ends');
+});
+
+test('#691 К2: «Ещё раз» of the new host leads to the lobby at once', () => {
+	const f = fixture(2);
+	f.get('over', { host: 1 });
+	f.get('host', { host: 2 });
+	f.nodes['over-again'].click();
+	assert.deepEqual(f.sent, [{ t: 'again' }]);
+	f.get('lobby', { host: 2, n: 1 });
+	assert.deepEqual(f.entered.map((m) => m.n), [1]);
+});
+
+test('#691 К1: a host message that comes after leaving to the menu is ignored', () => {
+	const f = fixture(2);
+	f.get('over', { host: 1 });
+	f.stay.reset();
+	f.get('host', { host: 2 });
+	assert.equal(f.nodes['over-again'].hidden, true);
+	assert.deepEqual(f.notes, []);
+});
+
+test('#691 К1: the results redrawn when the sprites arrive keep «Ещё раз» of the new host', (t) => {
+	const node = () => ({ hidden: false, textContent: '', style: {}, dataset: {}, classList: { toggle() {}, add() {}, remove() {} }, append() {}, appendChild() {}, replaceChildren() {}, setAttribute() {}, removeAttribute() {}, addEventListener() {} });
+	const nodes = new Map(), doc = globalThis.document;
+	const get = (id) => { if (!nodes.has(id)) nodes.set(id, node()); return nodes.get(id); };
+	globalThis.document = { getElementById: get, createElement: node, createTextNode: String };
+	t.after(() => { globalThis.document = doc; });
+	const ui = Object.create(UI.prototype);
+	ui.renderOver({ win: false, grade: 0, time: 1, len: 900, mode: 'night', stats: [], card: null }, 2, false);
+	assert.equal(get('over-again').hidden, true);
+	ui.setOverHost(true);
+	assert.equal(get('over-again').hidden, false);
+	ui.renderOver(...ui.lastOver); // what sprites.whenReady does
+	assert.equal(get('over-again').hidden, false);
+});
+
+test('#691 К1: main.js gives the host change to the results screen', () => {
+	const main = fs.readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
+	assert.match(main, /setupResultsStay\(\{[^\n]*setHost: \(own\) => ui\.setOverHost\(own\)/);
 });
 
 test('К6: main.js forgets the held lobby on the way to the menu', () => {

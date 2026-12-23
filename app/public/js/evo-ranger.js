@@ -156,10 +156,11 @@ function knives(view) {
 			const age = tm - at / 100 - Math.abs(i - 2) * .025, u = clamp(age / .3), off = (i - 2) * 44;
 			const gx = mx + nx * off, gy = my + ny * off, px = mix(x0, gx, u), py = mix(y0, gy, u);
 			if (u < 1) {
-				ctx.globalAlpha = .3 * alpha;
+				const full = ctx.globalAlpha;
+				ctx.globalAlpha = full * .3 * alpha;
 				ctx.fillStyle = '#151320';
 				ctx.fillRect(px - 12, py - 2, 24, 5);
-				ctx.globalAlpha = 1;
+				ctx.globalAlpha = full;
 				stamp(ctx, sheet, 0, px, py - 8 - 95 * Math.sin(Math.PI * u), 58, 58, alpha, Math.atan2(gy - y0, gx - x0) + (gx < x0 ? -1 : 1) * u * (Math.PI * 4));
 				continue;
 			}
@@ -205,15 +206,16 @@ function cord(ctx, pts, alpha, wide = 1, bright = false) {
 	for (let i = 1; i < pts.length - 1; i++) ctx.quadraticCurveTo(pts[i].x, pts[i].y, (pts[i].x + pts[i + 1].x) / 2, (pts[i].y + pts[i + 1].y) / 2);
 	ctx.lineTo(pts.at(-1).x, pts.at(-1).y);
 	ctx.lineCap = ctx.lineJoin = 'round';
+	const full = ctx.globalAlpha;
 	for (const [color, w, dash] of [['#151320', 6, []], [bright ? '#f5d68a' : '#c99643', 3.6, []], [bright ? '#f6f2e7' : '#f5d68a', 1.8, [4, 5]]]) {
-		ctx.globalAlpha = alpha;
+		ctx.globalAlpha = full * alpha;
 		ctx.strokeStyle = color;
 		ctx.lineWidth = w * wide;
 		ctx.setLineDash(dash);
 		ctx.stroke();
 	}
 	ctx.setLineDash([]);
-	ctx.globalAlpha = 1;
+	ctx.globalAlpha = full;
 }
 
 function trail(view, m, q) {

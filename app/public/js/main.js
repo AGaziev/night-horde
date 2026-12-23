@@ -459,7 +459,7 @@ net.on('rooms', (msg) => {
 	ui.renderRooms(msg.rooms, joinRoom);
 });
 
-const resultsStay = setupResultsStay({ net, me: () => state.me, enter: enterLobby, notify: (text) => ui.toast(text, 'info') });
+const resultsStay = setupResultsStay({ net, me: () => state.me, enter: enterLobby, setHost: (own) => ui.setOverHost(own), notify: (text) => ui.toast(text, 'info') });
 
 function enterLobby(msg) {
 	stopGame();

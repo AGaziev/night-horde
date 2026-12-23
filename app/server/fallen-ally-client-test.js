@@ -135,3 +135,62 @@ test('entrance restores the canvas even before the local row arrives', () => {
 	r.drawPlayers(ctx, game, 1, true);
 	assert.equal(depth, 0);
 });
+
+// #695: a fallen teammate is found at a glance.
+test('a board stands over every fallen hero in sight, the name above it', () => {
+	const down = hero(1, 0, 0), up = hero(2, 200, 0, false), far = hero(3, 3000, 0);
+	const { draw, r, game, ctx, names } = scene([down, up, far]);
+	const sign = { frames: 4, fps: 5, cw: 48, ch: 80, ax: 24, ay: 78, img: {} };
+	r.sprites.set('down_sign', sign);
+	draw([]);
+	const at = Object.fromEntries(names.map(([name, , y]) => [name, y]));
+	assert.ok(at.P1 < -4 - 78 * 0.7 && at.P2 > at.P1, `the name clears the board: ${at.P1}`);
+	const asked = [];
+	r.visible = (x, y) => { asked.push(x); return Math.abs(x) < 700; };
+	r.fallenFor = (pid) => { asked.push('sign ' + pid); return 1; };
+	r.calm = () => true;
+	ctx.drawImage = () => {};
+	r.drawFallenSigns(ctx, game, 5);
+	assert.deepEqual(asked, [0, 'sign 1', 3000]);
+	asked.length = 0;
+	r.fallenHidden = new Set([1]);
+	r.drawFallenSigns(ctx, game, 5);
+	assert.deepEqual(asked, [0, 3000], 'no board while a pointer shows the way');
+});
+
+test('a body cut by the window edge or under a panel is out of sight; the border does not blink', () => {
+	const { r } = scene([hero(1, 0, 0)]);
+	r.arrowBox = { panels: [{ l: 10, t: 22, r: 270, b: 98 }] };
+	const sees = (x, y, pid = 1) => r.seesFallen({ x, y }, pid);
+	assert.equal(sees(640, 360), true);
+	assert.equal(sees(140, 60), false, 'under the panel');
+	assert.equal(sees(640, 712, 2), false, 'cut by the edge');
+	assert.equal(sees(640, 698, 2), false, 'still pointed at on the border');
+	assert.equal(sees(640, 698, 3), true, 'the same place when he comes from the field');
+	assert.equal(sees(640, 690, 2), true);
+});
+
+test('pointers: the fallen take their places first, every ally has an own one in a steady order', () => {
+	const rows = [hero(1, 0, 0, false), hero(2, 1500, 40, false), hero(3, 1500, 0), hero(4, 1500, 90, false), hero(5, -1500, 0, false)];
+	const { r, game } = scene(rows);
+	game.me = 1;
+	Object.assign(game, { finale: () => null, event: () => null, liveMarks: () => [] });
+	game.view.b.it = [];
+	r.allyArrows = [];
+	r.arrowBuf = [];
+	r.itemArrows = [];
+	const order = [];
+	const edge = r.edgeArrow;
+	r.arrowBox = { l: 28, r: 1252, t: 100, b: 692, mmX: Infinity, mmY: Infinity, panels: [], passing: [], obs: [], soft: [] };
+	r.updateArrowBox = () => {};
+	r.edgeArrow = function (s, a) { order.push(a.id); return edge.call(this, s, a); };
+	const list = r.arrowList(game, 1);
+	assert.deepEqual(order, ['h3', 'h2', 'h4', 'h5']);
+	assert.equal(list.at(-1).id, 'h3', 'the fallen is drawn on top');
+	assert.match(list.at(-1).name, /^P3 · 1500 ед\.$/);
+	assert.deepEqual(list.filter((a) => a.kind === 'ally').map((a) => a.name), ['P2', 'P4', 'P5']);
+	rows.reverse();
+	order.length = 0;
+	r.arrowList(game, 1.02);
+	assert.deepEqual(order, ['h3', 'h2', 'h4', 'h5'], 'the order of the snapshot changes nothing');
+});

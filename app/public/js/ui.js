@@ -1665,6 +1665,12 @@ export class UI {
 
 	// Game over
 
+	// #691: the host changed on the open results; a redraw when the sprites arrive must know it too.
+	setOverHost(isHost) {
+		if (this.lastOver) this.lastOver[2] = isHost;
+		$('over-again').hidden = !isHost;
+	}
+
 	renderOver(msg, me, isHost) {
 		this.lastOver = [msg, me, isHost];
 		const title = $('over-title');
