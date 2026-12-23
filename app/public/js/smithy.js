@@ -512,9 +512,10 @@ export class SmithyUI {
 		if (msg.levels && kind === 'pick') {
 			const id = (msg.picks ?? msg.items).at(-1);
 			const group = common[id][1];
-			text = (group >= 6 ? caption[group] : 'Взято') + ' · ' + ranked(getName(id, this.hero), this.game.arsenalBuild().ranks[id]);
+			text = (group >= 6 ? caption[group] : 'Взято') + ' · '
+				+ (id === 'bandage' ? getName(id, this.hero) : ranked(getName(id, this.hero), this.game.arsenalBuild().ranks[id]));
 			this.teach(id, msg.tm);
-			if (id === 'bandage') text += msg.heal ? ' · +' + msg.heal + ' здоровья' : ' · В запасе';
+			if (id === 'bandage') text += msg.heal ? ' · +' + msg.heal + ' здоровья' + (msg.aid ? ' · ещё одна в запасе' : '') : ' · В запасе ×' + msg.aid;
 		} else if (msg.levels && kind === 'aid') {
 			text = 'Перевязка сработала · +' + msg.heal + ' здоровья';
 		} else if (msg.items && (kind === 'pick' || kind === 'auto')) {

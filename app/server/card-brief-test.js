@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { HEROES } from '../public/shared/content.js';
 import { evolutionCards } from '../public/shared/evolutions.js';
-import { allowed, cardInfo, common } from '../public/shared/arsenal.js';
+import { allowed, common, dealt } from '../public/shared/arsenal.js';
 import { BRIEF_LENGTH, MOVES, cardBrief, evolutionBriefs } from '../public/shared/card-brief.js';
 
 test('#692: every evolution and development has a movement and a line that fits the card', () => {
@@ -21,25 +21,25 @@ test('#692: every ordinary card of every hero has a short line at every rank', (
 		for (const [id, def] of Object.entries(common)) {
 			if (def[1] >= 6) continue;
 			const b = Object.fromEntries((def[6] ?? []).map(k => [k, 1]));
-			for (let rank = 0; rank < Math.min(def[0], 9) && allowed(b, id, hero); rank++) {
+			for (let turn = 0; turn < 5 && allowed(b, id, hero); turn++) {
 				const { line, title } = cardBrief(hero, b, id, { party: true, hp: 60, maxHp: 100 });
 				assert.ok(line && line.length <= 50 && !/undefined|NaN|function/.test(line), hero + ' ' + title + ': ' + line);
-				b[id] = rank + 1;
+				for (const k of dealt(b, id)) b[k] = (b[k] || 0) + 1;
 			}
 		}
 	}
 });
 
 // The line repeats numbers of the full text, so a tuning change must reach both.
-test('#692: the numbers in a short line come from the full text of the same rank', () => {
+test('#692: the numbers in a short line come from the full text of the same step', () => {
 	const numbers = s => s.replaceAll(',', '.').match(/\d+(\.\d+)?/g) ?? [];
 	for (const [id, ranks] of Object.entries({ blast: 4, ice: 3, pin: 3, ash: 3, spur: 3, hammer: 2, fly: 2, rime: 2, cordWeight: 5, pawl: 4, silk: 4, stake: 4, sink: 4, burr: 4, flag: 3, edge: 3, reach: 5, dash: 5, width: 8 })) {
 		const def = common[id], b = Object.fromEntries((def[6] ?? []).map(k => [k, 1]));
-		for (let n = 1; n <= ranks; n++) {
-			const { line } = cardBrief('ranger', b, id), { body, note } = cardInfo('ranger', b, id);
+		for (let n = 0; n < ranks; n = b[id]) {
+			const { line, body, note } = cardBrief('ranger', b, id);
 			const last = numbers(line).at(-1);
-			if (!(id === 'blast' && n === 1)) assert.ok(numbers(body + ' ' + note).includes(last), id + ' ' + n + ': ' + line + ' / ' + body + ' ' + note);
-			b[id] = n;
+			assert.ok(numbers(body + ' ' + note).includes(last), id + ' ' + n + ': ' + line + ' / ' + body + ' ' + note);
+			for (const k of dealt(b, id)) b[k] = (b[k] || 0) + 1;
 		}
 	}
 });
@@ -49,7 +49,7 @@ test('#692: the line names what a card closes and what happens to a fallen hero'
 	assert.equal(cardBrief('witch', { cord: 1 }, 'spring').closes, 'Знамя');
 	assert.equal(cardBrief('witch', { fly: 1 }, 'fly').closes, '');
 	assert.equal(cardBrief('witch', { heart: 1 }, 'mail', { party: false }).closes, 'остальные линии');
-	assert.match(cardBrief('witch', {}, 'bandage', { party: true, hp: 10, maxHp: 100 }).line, /^\+\d+ здоровья сейчас$/);
+	assert.match(cardBrief('witch', {}, 'bandage', { party: true, hp: 10, maxHp: 100 }).line, /^\+\d+ сейчас и ещё раз ниже 35%$/);
 	assert.match(cardBrief('witch', {}, 'bandage', { party: true, hp: 0, maxHp: 100, down: true }).line, /^В запас/);
 	assert.match(cardBrief('witch', {}, 'cup', { party: false }).line, /Союзников сейчас нет/);
 });

@@ -3,7 +3,7 @@ import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { Room } from './game.js';
 import { Input } from '../public/js/input.js';
-import { HEROES, xpForNext } from '../public/shared/content.js';
+import { HEROES } from '../public/shared/content.js';
 import { EVOLUTION, evolutionCards } from '../public/shared/evolutions.js';
 import { evolutionBriefs } from '../public/shared/card-brief.js';
 import { GUARD, gearOf, getName, specs, cardInfo } from '../public/shared/arsenal.js';
@@ -76,7 +76,7 @@ function scene(t, startMsg = start) {
 	return { hud, game, get, sent, sounds, input, key, clock };
 }
 
-test('#672: the same bottom hand survives 58 earned levels and elapsed time, preserving focus and input', t => {
+test('#672: the same bottom hand survives 57 queued levels and elapsed time, preserving focus and input', t => {
 	const { hud, game, get, sent, key, input } = scene(t);
 	hud.receive(idle);
 	assert.equal(game.forgeLevels, true);
@@ -223,7 +223,7 @@ test('#672: all hero-specific names, exclusions and repeated ranks work in the b
 	}
 	hud.receive({ ...first, items: ['cord', 'blast'], level: 4, stage: 2, rerolls: 2, choice: { id: 'd', options: ['spring', 'edge', 'blast'] } });
 	assert.match(get('smithy-options').children[0].textContent, /20%.*Закроет.*Знамя/);
-	assert.match(get('smithy-options').children[2].textContent, /Петарда ×2/);
+	assert.match(get('smithy-options').children[2].textContent, /Петарда ×3/);
 	hud.lobby(true, hud.hero, true, false);
 	assert.match(get('smithy-book').textContent, /Восемь раз/);
 });
@@ -274,7 +274,7 @@ test('#672: history and sharing collapse repeated items without mistaking v94 co
 	assert.match(drawn.join(' '), /Шнур.*Пристрелка/);
 });
 
-test('#672: real co-op messages and keyboard drain 58 queued upgrades, preserving the other hand', t => {
+test('#672: real co-op messages and keyboard drain 29 queued upgrades, preserving the other hand', t => {
 	const { hud, game, key, get, sounds, clock } = scene(t);
 	let closed = 0;
 	const room = new Room('RACK', (pid, msg) => {
@@ -290,31 +290,31 @@ test('#672: real co-op messages and keyboard drain 58 queued upgrades, preservin
 	assert.ok(room.start());
 	hud.net.send = msg => room.handle(1, msg);
 	const h = room.heroes.get(1), other = room.heroes.get(2);
-	for (let i = 0; i < 58; i++) {
-		room.addXp(h, xpForNext(h.level, 2));
-		room.addXp(other, xpForNext(other.level, 2));
+	for (let i = 0; i < 29; i++) {
+		room.addXp(h, room.xpNeed(h));
+		room.addXp(other, room.xpNeed(other));
 	}
 	const pending = game.smithy.choice.id, untouched = other.smithyChoice.id;
-	assert.equal(game.smithy.pending, 58);
-	assert.equal(sounds.length, 58);
+	assert.equal(game.smithy.pending, 29);
+	assert.equal(sounds.length, 29);
 	room.resync(1);
-	assert.equal(sounds.length, 58);
+	assert.equal(sounds.length, 29);
 	assert.equal(game.smithy.choice.id, pending);
-	assert.match(get('smithy-phase').textContent, /57/);
-	for (let i = 0; i < 58; i++) {
+	assert.match(get('smithy-phase').textContent, /28/);
+	for (let i = 0; i < 29; i++) {
 		const index = i === 0 ? 1 : i % 3;
 		const selected = game.smithy.choice.options[index];
 		assert.ok(get('smithy-options').children[index].textContent.includes(getName(selected, h.hero)));
 		if (game.smithy.choice.options.some(id => evolutionCards[id])) {
 			closed++;
 			key('Digit' + (index + 1));
-			assert.equal(game.smithy.pending, 58 - i);
+			assert.equal(game.smithy.pending, 29 - i);
 			clock.tick(COVER.open);
 		}
 		key('Digit' + (index + 1));
 		key('Digit' + (index + 1), { repeat: true });
-		assert.equal(game.smithy.pending, 57 - i);
-		assert.equal(game.smithy.items.at(-1), selected);
+		assert.equal(game.smithy.pending, 28 - i);
+		assert.equal(game.smithy.picks.at(-1), selected);
 		assert.equal(game.smithy.stage, i + 1);
 		if (i === 0) {
 			game.onSnapshot(room.snapshot());
