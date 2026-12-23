@@ -583,6 +583,7 @@ const ownedInfo = (hero, b, id, picks) => {
 	let from = b[id] - 1;
 	const bag = {};
 	for (const taken of picks ?? []) {
+		if (!common[taken]) continue; // an old run may hold a card that left the catalogue
 		const had = bag[id] || 0;
 		for (const k of dealt(bag, taken)) bag[k] = (bag[k] || 0) + 1;
 		if ((bag[id] || 0) > had) from = had;

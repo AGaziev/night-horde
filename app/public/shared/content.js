@@ -62,7 +62,7 @@ export const bossPowerHp = (slot, soloHp, defHp, prev, players = 1) => {
 };
 
 export const xpForNext = (level, players = 1) => Math.round((5 + (level - 1) * 8) * teamXpMul(players));
-// #693. The forge of levels: from level 2 on, one level costs exactly two of the levels above and its card gives two ranks.
+// #693. The forge of levels: from level 2 on, one level costs exactly two of the levels above and its card gives two things, see dealt() in arsenal.js.
 export const forgeXpForNext = (level, players = 1) => Math.round((level < 2 ? 5 : 32 * level - 30) * teamXpMul(players));
 
 // Player colors by join order.

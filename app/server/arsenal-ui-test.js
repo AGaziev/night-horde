@@ -223,7 +223,7 @@ test('#672: all hero-specific names, exclusions and repeated ranks work in the b
 	}
 	hud.receive({ ...first, items: ['cord', 'blast'], level: 4, stage: 2, rerolls: 2, choice: { id: 'd', options: ['spring', 'edge', 'blast'] } });
 	assert.match(get('smithy-options').children[0].textContent, /20%.*Закроет.*Знамя/);
-	assert.match(get('smithy-options').children[2].textContent, /Петарда ×2.*\+ Запал/);
+	assert.match(get('smithy-options').children[2].textContent, /Петарда ×2.*\+ Запал: метит соседей/);
 	hud.lobby(true, hud.hero, true, false);
 	assert.match(get('smithy-book').textContent, /Восемь раз/);
 });

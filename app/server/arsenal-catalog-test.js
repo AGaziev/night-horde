@@ -37,7 +37,7 @@ test('#672 drafts stay live after 58 choices and even when only repeatable upgra
 				const c = cardInfo(hero, b, id);
 				assert.equal(c.n, (b[id] ?? 0) + 1);
 				assert(!JSON.stringify(c).match(/undefined|NaN|Infinity/));
-				// #693: «Запал» and «Колючки» only come along with their finds.
+				// #693: «Запал» and «Колючки» mostly come along with their finds.
 				for (const k of dealt(b, id)) seen.add(k);
 			}
 			if (i === 6) {

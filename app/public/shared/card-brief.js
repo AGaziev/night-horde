@@ -79,7 +79,7 @@ const lines = {
 	special: (n, h, hero) => native[hero][1],
 	blast: (n, h) => (h ? fromTo('Взрыв', 40 + 25 * h, 40 + 25 * n, '%') : 'Второй удар за 3 с взорвёт метку, ' + (40 + 25 * n) + '%'),
 	ice: (n, h) => (h ? fromTo('Медленнее на', 27 + 13 * h, 27 + 13 * n, '%') : 'Враги медленнее на ' + (27 + 13 * n) + '%') + (n > 1 ? ' · боссы до 40%' : ''),
-	pin: (n, h, hero, b) => 12 + 8 * n + '% удара каждые ' + (25 - 4 * (b.burr || 0)) + ' шагов врага',
+	pin: (n, h, hero, b) => 12 + 8 * n + '% удара ' + (b.burr === 1 ? 'каждый 21 шаг' : 'каждые ' + (25 - 4 * (b.burr || 0)) + ' шагов') + ' врага',
 	ash: n => 'Убитый оставит жар на ' + pretty(1 + n * 0.7) + ' с',
 	flint: n => 'Каждые ' + (5 - n) + ' кристалла дают удар',
 	spur: n => 'Рывок бьёт с места старта, ' + (65 + 25 * n) + '%',
@@ -111,7 +111,15 @@ const lines = {
 // Cards that strengthen the hero's own weapon say so: a small percent is hard to notice in the crowd.
 const own = id => common[id][1] === 1 || ['edge', 'ratchet', 'width', 'grip', 'hold'].includes(id);
 
-const pals = { ash: 'жар с убитых', flint: 'кристаллы бьют', spur: 'рывок бьёт', shutter: 'удар повторится' };
+// What a pal does, in two or three words. It is shown when the line of the card leaves a row for it.
+const ROW = 34;
+const pals = {
+	ash: 'жар с убитых', flint: 'кристаллы бьют', spur: 'рывок бьёт', shutter: 'удар повторится',
+	spindle: 'колышек стреляет', cordWeight: 'срез сильнее', stop: 'залп на развороте', double: 'ещё один удар',
+	pawl: 'заряд быстрее', two: 'струна режет', buckle: 'рывок несёт знамя', silk: 'бьёт дальше',
+	blastCord: 'метит соседей', stake: 'взрыв шире', rime: 'осколки по соседям', sink: 'держится дольше',
+	comb: 'цепляет соседей', burr: 'колет чаще', fires: 'жар сильнее',
+};
 // The rank of another card that comes along, see dealt(): short for the fight, full for the pause.
 function companion(hero, b, id, gain) {
 	const other = gain.find(k => k !== id);
@@ -121,14 +129,16 @@ function companion(hero, b, id, gain) {
 	// A pal is a new property. Refinements have short lines and room to say what it does.
 	if (n === 1) {
 		const line = lines[other](1, 0, hero, b, specs(hero, { ...b, [other]: 1 }), specs(hero, b));
-		return { extra: '+ ' + name + (pals[other] ? ': ' + pals[other] : ''), more: ' Вместе с ней «' + name + '»: ' + line[0].toLowerCase() + line.slice(1) + '.' };
+		return { extra: '+ ' + name, hint: pals[other], more: ' Вместе с ней «' + name + '»: ' + line[0].toLowerCase() + line.slice(1) + '.' };
 	}
 	return { extra: '+ ' + name + ' ×' + n, more: ' Вместе с ней ещё один ранг «' + name + '».' };
 }
 
-export function cardBrief(hero, b, id, live = null) {
-	const h = b[id] || 0, gain = dealt(b, id), to = h + gain.filter(k => k === id).length;
-	const { extra, more = '' } = companion(hero, b, id, gain);
+export function cardBrief(hero, before, id, live = null) {
+	const h = before[id] || 0, gain = dealt(before, id), to = h + gain.filter(k => k === id).length;
+	const { extra, hint, more = '' } = companion(hero, before, id, gain);
+	// These two change a number of the card they come with.
+	const b = gain[1] === 'sink' || gain[1] === 'burr' ? { ...before, [gain[1]]: 1 } : before;
 	const info = cardInfo(hero, b, id, live, to), { group, n, note, closes = [] } = info, body = info.body + more;
 	Object.assign(info, { body, extra, max: common[id][0] });
 	if (group === 5) return { ...info, line: vitalBrief(hero, b, id, live, to), closes: closes.length ? 'остальные линии' : '' };
@@ -138,6 +148,7 @@ export function cardBrief(hero, b, id, live = null) {
 		return { ...info, move, line, closes: '' };
 	}
 	const line = lines[id]?.(n, h, hero, b, specs(hero, { ...b, [id]: n }), specs(hero, b)) ?? note.replace('Атак/с', 'Атак в секунду');
+	if (hint && !closes.length && line.length <= ROW) info.extra += ': ' + hint;
 	return { ...info, line, closes: closes.join(', '), own: own(id) };
 }
 

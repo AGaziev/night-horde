@@ -1,4 +1,4 @@
-// #693. One level is one card with two ranks, evolutions follow the earned level and pass the queue.
+// #693. One level is one card that gives two things, evolutions follow the earned level and pass the queue.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { HEROES, STAR_SHARD, forgeXpForNext, xpForNext } from '../public/shared/content.js';
@@ -203,6 +203,7 @@ test('#693 the build describes the whole step of a card, an old run keeps the si
 	assert.match(ownedInfo('knight', ranks, 'mail', picks).body, /6%/);
 	assert.doesNotMatch(ownedInfo('knight', ranks, 'mail', picks).body, /вместо 3%/);
 	assert.match(ownedInfo('knight', ranks, 'mail').body, /6% вместо 3%/);
+	assert.match(ownedInfo('knight', ranks, 'mail', ['gone', ...picks]).body, /6%/, 'a card that left the catalogue');
 	assert.match(ownedInfo('knight', ranks, 'edge', picks).body, /\+24%/);
 	assert.match(ownedInfo('knight', gearOf(bagOf(picks.slice(0, 3))), 'edge', picks.slice(0, 3)).body, /\+12%/);
 });
