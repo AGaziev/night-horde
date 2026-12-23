@@ -120,7 +120,8 @@ export function setupCircle({ net, shop, sound = null, me = () => null, getName 
 	// out the things when the opening is over and the scene stays until «Готово».
 	function showOpen() {
 		const c = st.c;
-		if (!scene || c.phase !== 'open' || st.sceneId === c.id) return;
+		// #689: out of the lobby the player still reads the results; the scene waits for circle.lobby().
+		if (!scene || !st.lobby || c.phase !== 'open' || st.sceneId === c.id) return;
 		st.sceneId = c.id;
 		const pid = me();
 		renderScene(scene, {
@@ -214,6 +215,7 @@ export function setupCircle({ net, shop, sound = null, me = () => null, getName 
 			if (msg?.ruleset === 'horde') refused();
 			st.lobby = msg;
 			render();
+			showOpen();
 		},
 		leave,
 		inCircle: () => laidMine() || st.c.phase === 'open' && st.c.bundles.some(b => b.pid === me()),

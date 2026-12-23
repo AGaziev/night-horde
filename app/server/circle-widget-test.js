@@ -157,3 +157,31 @@ test('portal waits for its own wallet, ignores the guest cache and retries a ref
 	f.laid(me);
 	assert.ok(f.action('Забрать'));
 });
+
+// #689: the group is back in the lobby and opens the circle while this player still reads the results.
+test('an opening does not cover the results of a player who is not in the lobby yet', () => {
+	const make = () => ({
+		children: [], style: { setProperty() {} }, dataset: {}, classList: { add() {}, remove() {}, toggle() {} }, hidden: false, open: false,
+		append(...nodes) { this.children.push(...nodes); }, appendChild(node) { this.children.push(node); return node; },
+		replaceChildren(...nodes) { this.children = nodes; }, setAttribute() {}, addEventListener() {}, focus() {},
+		querySelector: () => null, querySelectorAll: () => [],
+		showModal() { this.open = true; }, close() { this.open = false; },
+	});
+	const scene = make(), nodes = { 'bundle-scene': scene };
+	for (const id of ['lobby-circle', 'circle-laid', 'circle-put', 'circle-open', 'circle-hint']) nodes[id] = make();
+	const doc = { querySelectorAll: () => [], createElement: make, createTextNode: make, getElementById: id => nodes[id], querySelector: make };
+	const net = new EventEmitter();
+	net.send = () => {};
+	const shop = { canReserve: () => false, bag: () => ({ cases: 0 }), onWear() {}, release() {} };
+	const circle = setupCircle({ doc, win: { matchMedia: () => ({ matches: true }) }, shop, net, me: () => me.pid });
+	const opening = { phase: 'open', id: 7, left: 2200, laid: [other], bundles: [{ ...other, content: { r: 'soot', og: 3 } }] };
+	circle.lobby(room);
+	net.emit('start', {});
+	net.emit('circle', opening);
+	assert.equal(scene.open, false, 'the results stay uncovered');
+	circle.lobby(room);
+	assert.equal(scene.open, true, 'the opening under way shows after the player enters the lobby');
+	scene.close();
+	circle.lobby(room);
+	assert.equal(scene.open, false, 'a lobby update does not repeat the scene');
+});

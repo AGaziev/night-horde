@@ -14,6 +14,7 @@ import { Speech, speechEnabled, speechRevision } from './speech.js';
 import { Sound } from './audio.js';
 import { cardText, cardImage } from './results.js';
 import { setupRunHistory } from './run-history.js';
+import { setupResultsStay } from './results-stay.js';
 import { setupFeedback } from './feedback.js';
 import { setupCombinations } from './combinations.js';
 import { setupLobbyInvites } from './lobby-invites.js';
@@ -279,6 +280,7 @@ function stopGame() {
 }
 
 function goMenu() {
+	resultsStay.reset();
 	live.reset();
 	syncCampPages(true);
 	camp.reset();
@@ -457,7 +459,9 @@ net.on('rooms', (msg) => {
 	ui.renderRooms(msg.rooms, joinRoom);
 });
 
-net.on('lobby', (msg) => {
+const resultsStay = setupResultsStay({ net, me: () => state.me, enter: enterLobby, notify: (text) => ui.toast(text, 'info') });
+
+function enterLobby(msg) {
 	stopGame();
 	hordeUI.stop();
 	$('horde-exit').hidden = true;
@@ -500,7 +504,7 @@ net.on('lobby', (msg) => {
 	if (mine && 'hat' in mine) setHat(sanitizeHat(mine.hat));
 	drawHats();
 	joinInvitedRoom(msg.code);
-});
+}
 
 // A win at dawn holds the field for the burn and the sunrise before the results screen.
 const DAWN_HOLD_MS = 3200;
@@ -1300,7 +1304,6 @@ $('horde-leave').addEventListener('click', () => {
 });
 $('lobby-copy').addEventListener('click', () => copyLink());
 
-$('over-again').addEventListener('click', () => net.send({ t: 'again' }));
 // v23: share the results — text to the clipboard, or a PNG (the system share sheet on a phone, a download elsewhere).
 $('over-share-text').addEventListener('click', async () => {
 	if (!ui.card) return;
