@@ -299,6 +299,24 @@ function guardStands(r, h, human) {
 	return crowdAt(r, h.x, h.y, human ? 110 : 90) < 3 && !r.hostile.some((s) => (s.x - h.x) ** 2 + (s.y - h.y) ** 2 < 140 * 140);
 }
 
+// #694 SIM_TURN=1: a storm caller makes a deliberate loop every TURN_EVERY seconds while at least two enemies are near, by
+// the eight directions of a keyboard: one step of 45 degrees per reaction. The rule reads only the crowd, never the cards,
+// so both code variants of a comparison get the same input. Default 0: nobody loops on purpose.
+const TURN = process.env.SIM_TURN === '1', TURN_EVERY = 4, TURN_STEPS = 6;
+function loop(r, h, state, vx, vy) {
+	const s = state.get(h.pid) ?? { next: 0, left: 0, a: 0, side: 1, loops: 0 };
+	state.set(h.pid, s);
+	if (!s.left) {
+		if (r.time < s.next || Math.hypot(vx, vy) < .01 || h.hp < h.maxHp * .35 || crowdAt(r, h.x, h.y, 260) < 2) return [vx, vy];
+		s.left = TURN_STEPS;
+		s.a = Math.round(Math.atan2(vy, vx) / (Math.PI / 4)) * Math.PI / 4;
+		s.side = s.loops++ % 2 ? -1 : 1;
+	}
+	s.a += s.side * Math.PI / 4;
+	if (!--s.left) s.next = r.time + TURN_EVERY;
+	return [Math.cos(s.a), Math.sin(s.a)];
+}
+
 // TICKS=1: wall time of Room.tick over the last 40% of the run (ms), printed as {tick: {avg, p99, max}}.
 const TICKS = process.env.TICKS ? [] : null;
 
@@ -338,6 +356,7 @@ function runOnce(k) {
 	const route = r.isLiving && process.env.LIVING_ROUTE;
 	const directions=new Map();
 	const plan = new Map();
+	const loops = new Map();
 	const danceState = new Map(); // per run: the dancer's clock is the room's
 	const dodges = { crowd:0, blast:0, shot:0, lord:0 };
 	const result = runToTerminal(r, { k, seconds: SECS, tickHz: TICK_HZ }, (i) => {
@@ -456,6 +475,7 @@ function runOnce(k) {
 			}
 			const l = Math.hypot(vx, vy);
 			if (l > 0.01) { vx /= l; vy /= l; }
+			if (TURN && h.hero === 'stormcaller') [vx, vy] = loop(r, h, loops, vx, vy);
 			plan.set(h.pid, [vx, vy]);
 			const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
 			r.handle(h.pid, { t: 'pos', ...fire, epoch: h.moveEpoch ?? 0, x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
@@ -550,6 +570,8 @@ function runOnce(k) {
 		}
 	});
 	if (r.isLiving) result.completion.dodges = dodges;
+	// How often every move really worked, with the cards in the order they were taken.
+	if (FORGE_LEVELS) result.completion.moves = [...r.heroes.values()].map((h) => ({ pid: h.pid, hero: h.hero, items: h.smithy?.items, stats: { ...h.arsenalStats }, loops: loops.get(h.pid)?.loops ?? 0 }));
 	return result;
 }
 
