@@ -1,5 +1,5 @@
-// #685, #687. The native sword and bash, then the knight's things: a gate of shields, a red cape
-// and a springboard. Bodies thrown about by them are posed in skins().
+// #685, #687. The native sword and bash, then the knight's things: a gate of shields, the answer of
+// the blade and the ram. Bodies thrown about by them are posed in skins().
 import { ENEMY_TYPES } from '/shared/content.js';
 
 function paint(ctx, sheet, x, y, angle, scale, alpha, frame = 0) {
@@ -20,7 +20,10 @@ function cut(view, data, alpha) {
 	const f = (tm - start / 100) / .2;
 	if (f < 0 || f > 1.24) return;
 	const hand = bits & 2, px = hand ? x : ox, py = hand ? y : oy;
-	const blade = renderer.sprites.get('evo_knight_sword');
+	// One sword at a time: neither beside the ram nor beside a heavy blow.
+	if (hand && (view.extra?.[2] || view.events?.some(({ data: d }) => d[0] > 40 && tm > d[1] / 100 - (d[0] === 42 ? .2 : 0) && tm < d[1] / 100 + .28))) return;
+	const glow = hand ? view.extra?.[1]?.[0] ?? 0 : 0;
+	const blade = renderer.sprites.get(glow ? 'evo_knight_blade' : 'evo_knight_sword');
 	const half = bits & 1 ? 1.04 : 1.38;
 	const dir = u => axis / 100 + sign * half * (2 * u * u * (3 - 2 * u) - 1);
 	const angle = dir(Math.min(1, f));
@@ -28,7 +31,7 @@ function cut(view, data, alpha) {
 	// The afterimages follow the path already swept, never the uncut arc.
 	for (const offset of [.16, .08, 0]) {
 		if (f < offset) continue;
-		paint(ctx, blade, px, py, dir(Math.min(1, f - offset)), reach / 266, opacity * (offset ? .2 : 1));
+		paint(ctx, blade, px, py, dir(Math.min(1, f - offset)), reach / 266 * (1 + .09 * glow), opacity * (offset ? .2 + .12 * glow : 1), glow ? glow - 1 : 0);
 	}
 	if (bits & 4) {
 		paint(ctx, renderer.sprites.get('evo_knight_spark'), px + Math.cos(angle) * reach,
@@ -97,15 +100,17 @@ function steady(view) {
 	let k = kept.get(pid);
 	if (!k || tm < k.tm - .5) kept.set(pid, k = { things: [] });
 	k.tm = tm;
-	const out = [0, 0, 0, extra?.[3] ?? []];
-	for (let i = 0; i < 3; i++) {
+	const out = [0, extra?.[1] ?? 0, 0, extra?.[3] ?? []];
+	for (const i of [0, 2]) {
 		const q = extra?.[i], old = k.things[i];
-		if (q && tm >= q[i === 1 ? 1 : 0] / 100) {
+		// The heap is already falling: the shield behind it is over.
+		const gone = i ? events?.some(({ data }) => data[0] === 42 && data[1] / 100 - .16 <= tm && old && data[1] > old.q[0]) : events?.some(fx => fx.data[0] === 10);
+		if (q && tm >= q[0] / 100) {
 			// A new gate goes up while the word about the fall of the last one is still on the way.
 			if (!i && old && old.q[0] !== q[0] && tm - old.at < .3) k.last = old;
 			k.things[i] = { q, at: tm };
 			out[i] = q;
-		} else if (old && tm - old.at < .3 && !(i === 0 && events?.some(fx => fx.data[0] === 10))) out[i] = old.q;
+		} else if (old && tm - old.at < .3 && !gone) out[i] = old.q;
 	}
 	if (k.last && tm - k.last.at < .25 && !events?.some(fx => fx.data[0] === 10)) out[4] = k.last.q;
 	else k.last = null;
@@ -220,95 +225,76 @@ function star(view, x, y, age, size, alpha) {
 	if (age >= 0 && age < .2) put(view, art(view, 'bonk'), age < .07 ? 0 : 1, x, y - 12, size * (.55 + age), alpha * (age > .13 ? (.2 - age) / .07 : 1), { rot: (x * 7 + y) % 1 });
 }
 
-// ---- the cape
+// ---- the shield in the hand, the answer of the blade (#761)
 
-function drawCape(view, alpha) {
-	const { extra, tm, layer, x, y, ctx } = view, q = extra[1], age = tm - q[1] / 100;
-	if (layer === 'ground' || age < 0) return;
-	const cape = art(view, 'cape'), wave = Math.sin(tm * 9);
-	if (q[0] === 2 && q[7]) {
-		// Over the boss's face: he shakes his head and drags it along.
-		const at = view.game.enemyPos(q[7], {}) ?? { x: q[2], y: q[3] }, u = clamp(age / .16), land = clamp((age - .16) / .12);
-		put(view, cape, u < 1 ? 4 : 5, x + (at.x - x) * u, y + (at.y - 26 - y) * u - 40 * Math.sin(Math.PI * u), .5 + .4 * u, alpha,
-			{ rot: u < 1 ? age * 22 : Math.sin(tm * 31) * .16, sx: 1.25 - .25 * land + wave * .05, sy: .7 + .3 * spring(land) - wave * .04 });
-	} else if (q[0] === 2) {
-		const flap = tm - q[4] / 100, hit = q[5] && flap >= 0 && flap < .17, grow = spring(clamp(age / .13)), size = q[6] ? 1 : .62;
-		shade(ctx, q[2], q[3] + 16, 40 * size, .3 * alpha);
-		put(view, cape, hit ? q[5] : wave > .55 ? 3 : 0, q[2], q[3] - 14 * size - (1 - grow) * 14, .92 * size, alpha,
-			{ sx: grow * (hit ? 1.12 : 1 + wave * .03), sy: grow * (hit ? .93 : 1 - wave * .03), rot: wave * .05 });
-	} else if (q[0] === 3) {
-		const u = clamp(age / .3), size = q[6] ? 1 : .7;
-		if (u < 1) {
-			put(view, cape, u < .45 ? 4 : 5, q[4] + (q[2] - q[4]) * u, q[5] + (q[3] - q[5]) * u - 46 * Math.sin(Math.PI * u ** .7), (1 + u * .25) * size, alpha, { rot: u < .45 ? age * 14 : 0 });
-			return;
-		}
-		const land = clamp((age - .3) / .14), beat = Math.floor(tm * 7) % 4;
-		put(view, art(view, 'tent'), [0, 1, 2, 1][beat], q[2], q[3] + 26 * size, size, alpha, { sx: 1.18 - .18 * land + Math.sin(tm * 17) * .012, sy: .55 + .45 * spring(land) + Math.sin(tm * 21) * .03 });
-	} else if (q[0] === 4) {
-		if (age > .3) return;
-		const u = clamp(age / .3), e = u * u;
-		put(view, cape, 4, q[2] + (x - q[2]) * e, q[3] + (y - q[3]) * e - 50 * Math.sin(Math.PI * u), 1 - u * .45, alpha, { rot: age * 24 });
-	} else if (q[0] === 5 && age < .6) {
-		put(view, cape, 5, q[2] + Math.sin(age * 11) * 7, q[3] - 14 + age * 40, .92, alpha * clamp((.6 - age) / .2), { sy: 1 - age, sx: 1 + age * .3 });
-	}
+const facing = ({ row }) => Math.atan2(row[11] || 0, row[10] || 1);
+
+function drawGuard(view, alpha) {
+	const { extra, tm, layer, x, y } = view, q = extra[1];
+	if (!q || extra[2]) return;
+	const a = facing(view), dy = Math.sin(a), dx = Math.cos(a), hit = q[1] ? tm - q[1] / 100 : 9;
+	if ((layer === 'ground') !== (dy < -.3)) return;
+	const kick = hit >= 0 && hit < .18 ? 1 - hit / .18 : 0, flat = Math.abs(dx) > .8;
+	put(view, art(view, 'guard'), kick ? 1 : flat ? 2 : 0, x + dx * (30 - 9 * kick), y + dy * 24 - 4, .62 + .12 * kick, alpha, { flip: dx < 0 });
 }
 
-// ---- the springboard and the tower
-
-function boardFrame(tm, boing) {
-	const u = tm - boing / 100;
-	return !boing || u < 0 || u > .34 ? 0 : u < .06 ? 1 : u < .2 ? 2 : 3;
+// The picture of a sweep begins straight up and goes clockwise.
+function arc(ctx, sheet, frame, x, y, from, sign, scale, alpha) {
+	if (!sheet || alpha <= 0) return;
+	ctx.save();
+	ctx.imageSmoothingEnabled = false;
+	ctx.globalAlpha *= clamp(alpha);
+	ctx.translate(x, y);
+	ctx.rotate(from + sign * Math.PI / 2);
+	ctx.scale(scale, scale * sign);
+	ctx.drawImage(sheet.img, frame * sheet.cw, 0, sheet.cw, sheet.ch, -sheet.ax, -sheet.ay, sheet.cw, sheet.ch);
+	ctx.restore();
 }
 
-const LIFT = 36, HEAD = 28;
+function answerBlow(view, [, start, axis, reach, sign, half, stage], alpha) {
+	const { ctx, tm, x, y } = view, t = tm - start / 100, f = clamp(t / .26);
+	if (t < 0 || t > .44) return;
+	const ease = f * f * (3 - 2 * f), h = half / 100, from = axis / 100 - sign * h;
+	const frame = t < .09 ? 0 : t < .16 ? 1 : t < .3 ? 2 : t < .37 ? 3 : 4, fade = alpha * [.6, .8, 1][stage - 1];
+	arc(ctx, art(view, 'sweep'), frame, x, y, from, sign, reach / 148, fade);
+	// A full turn closes with a second crescent.
+	if (h > 3 && t > .14) arc(ctx, art(view, 'sweep'), frame, x, y, from + sign * 2.1, sign, reach / 148, fade);
+	if (t < .3) paint(ctx, art(view, 'blade'), x, y, from + sign * 2 * h * ease, reach / 266, alpha, stage - 1);
+}
 
-function drawBoard(view, alpha) {
-	const { extra, tm, layer, x, y, ctx } = view, q = extra[2], age = tm - q[0] / 100;
-	if (age < 0) return;
-	const sheet = art(view, 'board'), back = q[8] ? (tm - q[8] / 100) / ((q[9] || 45) / 100) : -1;
-	if (back >= 0) {
-		if (layer === 'front' && back < 1) {
-			let e = back * back, fx = q[1], fy = q[2], lift = 70;
-			if (q[11] !== undefined) {
-				// Into the boss's forehead first, then to the hand.
-				const near = back < .42;
-				e = near ? back / .42 : (back - .42) / .58;
-				if (near) { put(view, art(view, 'fly'), 0, fx + (q[10] - fx) * e, fy + (q[11] - fy) * e - 40 * Math.sin(Math.PI * e), .95, alpha, { rot: back * 16 }); return; }
-				[fx, fy] = [q[10], q[11]];
-			} else if (q[9] > 50) lift = 200; // up together with the last jumper
-			put(view, art(view, 'fly'), 0, fx + (x - fx) * e, fy + (y - fy) * e - lift * Math.sin(Math.PI * (lift > 100 ? back ** .75 : back)), .9 - back * .5, alpha, { rot: back * 11 });
-		}
-		return;
-	}
+function cleave(view, [, start, axis, reach, sign], alpha) {
+	const { ctx, tm, x, y } = view, t = tm - start / 100, a = axis / 100, h = 1.35;
+	if (t < -.16 || t > .5) return;
+	const f = clamp(t / .22), ease = f * f * (3 - 2 * f);
+	// The sword goes far behind the shoulder first.
+	if (t < .26) paint(ctx, art(view, 'sword'), x, y - 4, t < 0 ? a - sign * (h + .35 * (1 + t / .16)) : a + sign * h * (2 * ease - 1), reach / 266, alpha);
+	if (t < .05) return;
+	const sheet = art(view, 'cleave'), frame = t < .1 ? 0 : t < .26 ? 1 : t < .36 ? 2 : 3;
+	if (sheet) arc(ctx, sheet, frame, x, y, a - sign * Math.PI / 2, sign, reach / 120, .72 * alpha * clamp((.5 - t) / .1));
+}
+
+// ---- the big shield that pushes the heap
+
+const FRONT = 58; // the first row of the heap
+
+function drawRam(view, alpha) {
+	const { extra, tm, layer, x, y, ctx } = view, q = extra[2];
+	if (!q) return;
+	const a = q[2] / 100, nx = Math.cos(a), ny = Math.sin(a), age = tm - q[0] / 100;
 	if (layer === 'ground') {
-		const drop = clamp(age / .1), left = q[3] / 100 - tm;
-		const f = boardFrame(tm, q[4]);
-		shade(ctx, q[1], q[2] + 12, 50, .35 * alpha);
-		put(view, sheet, f === 3 ? 0 : f, q[1], q[2] + 6 - (1 - drop) * 30, .86, alpha, { sy: f === 1 ? .88 : f === 2 ? 1.1 : 1, sx: f === 1 ? 1.07 : 1, rot: left < .5 && !q[5] ? Math.sin(tm * 60) * .05 : 0 });
-		return;
+		const sheet = art(view, 'plow'), flip = nx < 0;
+		ctx.save();
+		ctx.imageSmoothingEnabled = false;
+		ctx.globalAlpha *= alpha;
+		ctx.translate(x + nx * (FRONT + 46), y + ny * (FRONT + 40) + 8);
+		ctx.rotate(a);
+		ctx.scale(1.15, flip ? -1.9 : 1.9);
+		if (sheet) ctx.drawImage(sheet.img, Math.floor(tm * 14) % 4 * sheet.cw, 0, sheet.cw, sheet.ch, -sheet.ax, -sheet.ay, sheet.cw, sheet.ch);
+		ctx.restore();
 	}
-	puff(view, q[1], q[2] + 6, age - .08, 1.7, alpha);
-	if (q[5]) drawTower(view, q, alpha);
-}
-
-// Five grown ghouls one on another's shoulders. The higher, the wider it sways and the further it leans to the knight.
-function drawTower(view, q, alpha) {
-	const { extra, game, tm, x, renderer } = view, bodies = extra[3], tower = [];
-	for (let i = 0; i < bodies.length; i += 5) if (bodies[i + 1] === 6) tower.push([bodies[i + 3], bodies[i], bodies[i + 2] / 100]);
-	tower.sort((a, b) => a[0] - b[0]);
-	const fall = q[6] ? tm - q[6] / 100 : -1, a = q[7] / 100;
-	const lean = fall < 0 ? 0 : fall < .22 ? -.1 * Math.sin(fall / .22 * Math.PI) : clamp((fall - .22) / .36) ** 2 * Math.PI / 2;
-	const side = fall >= 0 ? Math.sign(Math.cos(a)) || 1 : Math.sign(x - q[1]) || 1;
-	const wave = Math.sin(tm * 5.5) * (fall < 0 ? 1 : .3);
-	for (const [i, id, at] of tower) {
-		const [sheet, frame] = (poses[foe(game, id)] ?? poses.ghoul)[1];
-		const u = clamp((tm - at) / .16), h = (LIFT + i * HEAD) * Math.cos(Math.max(0, lean));
-		const live = game.enemyPos(id, {}) ?? { x: q[1], y: q[2] };
-		const sway = fall < .22 ? (wave * .2 + side * .09) * i * (i + 2) + (fall >= 0 ? -side * fall * 22 * i / 4 : 0) : 0;
-		const px = (u < 1 || fall >= 0 ? live.x : q[1]) + sway, py = fall >= .2 ? live.y : u < 1 ? live.y : q[2];
-		put(view, art(view, sheet), frame, px, py - h * u - (u < 1 ? 26 * Math.sin(Math.PI * u) : 0) + 10, .5 * 1.12, alpha,
-			{ flip: side < 0, rot: lean > 0 ? side * lean * Math.abs(Math.cos(a)) + (Math.abs(Math.cos(a)) < .4 && lean > .8 ? lean * .5 : 0) : wave * .05 * i, sy: u < 1 ? 1.1 : 1 + Math.sin(tm * 11 + i) * .03 });
-	}
+	if ((layer === 'ground') !== (ny < -.3)) return;
+	const grow = spring(clamp(age / .1)), side = Math.abs(nx) > .5;
+	put(view, art(view, 'wall'), side ? 1 : ny < 0 ? 2 : 0, x + nx * 34, y + ny * 26 + 30, (side ? .82 : .9) * grow, alpha, { flip: nx < 0, rot: nx * .16 + Math.sin(tm * 40) * .02 });
 }
 
 // ---- bodies
@@ -334,11 +320,11 @@ function body(view, id, kind, at, a, b) {
 		const air = a / 100, lie = b / 100, u = clamp(now / Math.max(air, .01)), high = kind > 1, sky = kind === 3;
 		if (now < air) {
 			const lift = 4 * u * (1 - u) * (sky ? 210 : high ? 92 : 26);
-			return { ...pose(who, high ? 1 : 0), lift, rot: odd * u * Math.PI * (sky ? 6 : high ? 2 : 1.4), calm: true, alpha, scale: high ? 1 + (sky ? .8 : .25) * Math.sin(Math.PI * u) : 1,
+			return { ...pose(who, high ? 1 : 0), lift, rot: odd * u * Math.PI * (sky ? 6 : high ? 2 : 1.4), calm: true, vivid: true, alpha, scale: high ? 1 + (sky ? .8 : .25) * Math.sin(Math.PI * u) : 1,
 				under(ctx, x, top, i) { shade(ctx, x, top + lift + i.foot, Math.max(5, 13 - lift * .05), .32 * alpha); } };
 		}
 		const t = now - air, rise = clamp((t - lie + .2) / .2);
-		return { ...pose(who, 0), rot: (poses[who] ? 0 : odd * 1.45) + Math.sin(tm * 38 + id) * .09 * rise, calm: true, alpha,
+		return { ...pose(who, 0), rot: (poses[who] ? 0 : odd * 1.45) + Math.sin(tm * 38 + id) * .09 * rise, calm: true, vivid: true, alpha,
 			lift: t < .16 ? (high ? 9 : 5) * Math.sin(t / .16 * Math.PI) : 0, sy: t < .09 ? .7 : 1, sx: t < .09 ? 1.2 : 1,
 			over: lie > .9 && id % 3 === 0 && t > .16 ? (ctx, x, y) => put({ ctx }, art(view, 'bonk'), 2 + Math.floor(tm * 6) % 2, x, y - 10, .4, alpha * .95) : undefined };
 	}
@@ -353,18 +339,15 @@ function body(view, id, kind, at, a, b) {
 		return { ...pose(who, 2 + Math.floor(tm * 13 + id) % 2), sy: run ? 1 : .72, sx: run ? 1.14 : 1.12, calm: true, alpha, scale: 1.08,
 			lift: run ? Math.abs(Math.sin(tm * 26 + id)) * 4 : 0, under: run ? (ctx, x, y, i) => put({ ctx }, art(view, 'dust'), 1 + (Math.floor(tm * 12 + id) & 1), x + (i.flip ? 17 : -17), y + 13, .26, alpha * .75) : undefined };
 	}
-	if (kind === 6) return { hide: true, calm: true };
-	if (kind === 7) return now > .28 ? { hide: true, calm: true } : { ...pose(who, 0), calm: true, alpha };
-	if (kind === 8) {
-		const u = ((now + 9) % .3) / .3, air = u < .75;
-		if (now < 0) return { hide: true, calm: true };
-		// Sits up for a moment and is a ghoul again.
-		if (now > a / 100 - .32) return { sheet: 'evo_knight_hare', frame: 4, calm: true, alpha, scale: 1.15 };
-		return { sheet: 'evo_knight_hare', frame: air ? 1 + Math.floor(u / .75 * 2) : u < .88 ? 3 : 0, lift: air ? 17 * Math.sin(Math.PI * u / .75) : 0, calm: true, alpha, scale: 1.15,
-			under(ctx, x, y, i) { if (air) shade(ctx, x, y + 17 * Math.sin(Math.PI * u / .75) + i.foot, 10, .25 * alpha); } };
+	if (kind === 10) {
+		const q = view.extra[2] || view.lastRam;
+		if (!q) return { calm: true, alpha };
+		// The own knight runs ahead of the snapshots, the heap must not lag behind his shield.
+		const n = q[2] / 100, line = Math.floor(a / 7), u = (a % 7 - 3) * 18 + (line & 1 ? 9 : 0), d = FRONT + line * 18 - Math.abs(u) * .12;
+		const to = { x: view.x + Math.cos(n) * d - Math.sin(n) * u, y: view.y + Math.sin(n) * d + Math.cos(n) * u }, k = clamp(now / .1), e = k < 1 && game.enemyPos(id, {});
+		if (e) { to.x = e.x + (to.x - e.x) * k; to.y = e.y + (to.y - e.y) * k; }
+		return { at: to, rot: -Math.cos(n) * .3 + Math.sin(tm * 21 + id) * .1, lift: Math.abs(Math.sin(tm * 19 + id)) * 3, flip: Math.cos(n) > 0, calm: true, vivid: true, scale: 1.1, alpha };
 	}
-	// Hurries to the springboard (a = 1, #705) out of the fight or to the gate and still bites: that one keeps its colours.
-	if (kind === 9) return { rot: 0, lift: Math.abs(Math.sin(tm * 17 + id)) * 6, sx: 1.06, alpha: a ? alpha : 1, calm: !!a };
 	return null;
 }
 
@@ -383,19 +366,13 @@ export function skins(view, enemy, hero) {
 		const skin = body(view, q[k], q[k + 1], q[k + 2], q[k + 3], q[k + 4]);
 		if (skin) enemy(bodies[i], skin);
 	}
-	// Heels in the ground as the gate slams, a shoulder into the leaves, a cape on the back.
-	const gate = extra[0], cape = extra[1], brace = gate ? tm - gate[0] / 100 : 9, kick = gate?.[5] ? tm - gate[5] / 100 : 9;
+	// Heels in the ground as the gate slams, a shoulder into the leaves.
+	const gate = extra[0], ram = extra[2], brace = gate ? tm - gate[0] / 100 : 9, kick = gate?.[5] ? tm - gate[5] / 100 : 9;
 	const look = {};
 	if (brace >= 0 && brace < .18) { look.sy = .84 + brace * .9; look.sx = 1.14 - brace * .8; }
 	if (kick >= 0 && kick < .16) { look.rot = .32 * Math.sin(kick / .16 * Math.PI) * (row[10] < 0 ? -1 : 1); look.sx = 1.12; }
-	const ready = cape && cape[0] === 1 && tm - cape[1] / 100;
-	if (ready !== 0 && ready !== false && ready >= 0) {
-		const grow = spring(clamp(ready / .3));
-		look.under = (ctx, x, y, { fx, moving }) => {
-			const f = fx < 0 ? -1 : 1, frame = moving ? Math.floor(tm * 11) % 3 : 3;
-			put({ ctx }, art(view, 'back'), frame, x - f * (moving ? 1 : 8), y - 9, .74 * grow, view.own ? 1 : .6, { flip: f < 0, rot: moving ? f * Math.sin(tm * 13) * .05 : 0 });
-		};
-	}
+	// Bent behind the shield.
+	if (ram) { look.rot = .24 * (Math.cos(ram[2] / 100) < 0 ? -1 : 1) * Math.abs(Math.cos(ram[2] / 100)); look.sy = .9; }
 	if (Object.keys(look).length) hero(row[0], look);
 }
 
@@ -411,18 +388,14 @@ const noises = {
 	10: s => ['fold', .26, .6, v => { s.tone(v.out, v.t, 'triangle', 330, 150, .2, .3); s.thump(v.out, v.t + .24, 160, 50, .2, 1); s.hiss(v.out, v.t + .24, 'lowpass', 1400, 220, .8, .25, .6); }],
 	14: s => ['kick', .34, .6, v => { s.thump(v.out, v.t, 190, 60, .2, 1); s.hiss(v.out, v.t, 'bandpass', 900, 2600, 1.2, .16, .6); s.thump(v.out, v.t + .4, 230, 80, .13, .8); }],
 	12: s => ['thud', .11, .2, v => s.thump(v.out, v.t, 170, 70, .1, .8)],
-	32: s => ['thud', .13, .2, v => s.thump(v.out, v.t, 170, 70, .1, .8)],
 	13: s => ['clink', .1, .1, v => s.tone(v.out, v.t, 'triangle', 1900, 1200, .07, .6)],
-	20: s => ['bonk', .2, .2, v => { s.tone(v.out, v.t, 'triangle', 640, 300, .09, .9); s.tone(v.out, v.t, 'square', 1250, 900, .03, .2); }],
-	21: s => ['whisk', .2, .5, v => { s.hiss(v.out, v.t, 'bandpass', 600, 3400, 1.4, .22, .8); [76, 81, 88].forEach((n, i) => s.bell(v.out, v.t + .1 + i * .05, n, .4, .3)); }],
-	22: s => ['pop', .09, .14, v => s.tone(v.out, v.t, 'sine', 500, 1100, .08, .7)],
-	31: s => ['timber', .32, .6, v => { s.thump(v.out, v.t, 140, 45, .3, 1); s.hiss(v.out, v.t, 'lowpass', 1300, 200, .8, .3, .6); }],
-	34: s => ['smash', .3, .5, v => { s.thump(v.out, v.t, 150, 45, .26, 1); s.hiss(v.out, v.t, 'lowpass', 1300, 220, .8, .25, .6); }],
-	33: s => ['clang', .16, .3, v => s.tone(v.out, v.t, 'triangle', 900, 700, .2, .6)],
+	40: (s, data) => ['clang' + data[3], .3, .4, v => { s.tone(v.out, v.t, 'triangle', 700 + 260 * data[3], 520 + 230 * data[3], .22, .9); s.tone(v.out, v.t, 'square', 1500 + 300 * data[3], 1200, .05, .22); }],
+	41: (s, data) => ['answer', .4, .6, v => { s.hiss(v.out, v.t, 'bandpass', 700, 3200, 1.1, .24, .9); s.thump(v.out, v.t + .08, 150 + 20 * data[6], 50, .2, 1); }],
+	42: s => ['cleave', .42, .7, v => { s.hiss(v.out, v.t + .1, 'bandpass', 500, 2200, 1.1, .2, .8); s.thump(v.out, v.t + .26, 130, 42, .26, 1.1); }],
 };
 
-function noise(view, kind, x, y) {
-	const make = view.game.sound && noises[kind]?.(view.game.sound);
+function noise(view, kind, x, y, data) {
+	const make = view.game.sound && noises[kind]?.(view.game.sound, data);
 	if (make) voice(view, make[0], x, y, make[1] * (view.own ? 1 : .5), make[2], (s, v) => make[3](v));
 }
 
@@ -430,16 +403,15 @@ function noise(view, kind, x, y) {
 const marks = new Map();
 function beats(view) {
 	const { extra, game, own, row, tm } = view, pid = row[0];
-	const [gate, cape, board] = extra ?? [];
-	const now = { gate: gate ? gate[0] : 0, kick: gate ? gate[5] : 0, cape: cape && cape[0] === 2 ? cape[1] : 0, boing: board ? board[4] : 0 };
+	const [gate, , ram] = extra ?? [];
+	const now = { gate: gate ? gate[0] : 0, kick: gate ? gate[5] : 0, ram: ram ? ram[0] : 0 };
 	const was = marks.get(pid) ?? now;
 	marks.set(pid, now);
 	const fresh = k => now[k] && now[k] !== was[k] && Math.abs(tm - now[k] / 100) < .4;
 	const shake = n => { if (own) game.shake = Math.max(game.shake ?? 0, n); };
 	if (fresh('gate')) { noise(view, 9, gate[1], gate[2]); shake(5); }
 	if (fresh('kick')) { noise(view, 14, gate[1], gate[2]); shake(7); }
-	if (fresh('cape')) voice(view, 'cape', cape[2], cape[3], .2, .3, (s, v) => s.hiss(v.out, v.t, 'bandpass', 500, 1900, 1.2, .2, .8));
-	if (fresh('boing')) voice(view, 'boing', board[1], board[2], .2, .3, (s, v) => { s.tone(v.out, v.t, 'triangle', 190, 560, .16, .8); s.tone(v.out, v.t + .03, 'sine', 380, 900, .14, .3); });
+	if (fresh('ram')) { noise(view, 14, view.x, view.y); shake(6); }
 }
 
 function happening(view, data, age, alpha) {
@@ -450,23 +422,9 @@ function happening(view, data, age, alpha) {
 		case 11: star(view, x, y, age, 1.3, alpha); break;
 		case 12: puff(view, x, y, age, .8, alpha); break;
 		case 13: star(view, x, y + 12, age, .45, alpha); break;
-		case 20: star(view, x, y, age, .95, alpha); break;
-		case 21: if (age < .42) put(view, art(view, 'poof'), age / .14, x, y - 10, 1.25 + age * .5, alpha); break;
-		case 22: if (age < .3) put(view, art(view, 'poof'), age / .1, x, y - 6, .42, alpha); break;
-		case 23: for (let i = 0; i < 3 && age < .8; i++) {
-			const u = clamp((age - i * .08) / .4), out = u >= 1 ? age - .4 - i * .08 : 0, d = view.renderer.sprites.get('evo_knight_hare');
-			const tx = data[3] + (i - 1) * 26, ty = data[4];
-			put(view, d, u < 1 ? 1 + Math.floor(u * 2) : 2, x + (tx - x) * u + (i - 1) * out * 150, y + (ty - y) * u - 40 * Math.sin(Math.PI * u) + out * 60, .62, alpha * clamp((.8 - age) / .15), { flip: tx < x });
-		} break;
-		case 31: {
-			const a = data[3] / 100;
-			for (let i = 1; i <= data[4] + 1; i++) puff(view, x + Math.cos(a) * i * 38, y + Math.sin(a) * i * 38, age - i * .015, 1.4, alpha);
-			star(view, x + Math.cos(a) * data[4] * 38, y + Math.sin(a) * data[4] * 38, age, 1.35, alpha);
-			break;
-		}
-		case 32: puff(view, x, y, age, 1.15, alpha); break;
-		case 33: star(view, x, y, age, .95, alpha); break;
-		case 34: for (let i = 0; i < 6; i++) puff(view, x + Math.cos(i * 1.05) * 46, y + Math.sin(i * 1.05) * 30, age - .02, 1.5, alpha); star(view, x, y, age, 1.4, alpha); break;
+		case 40: if (age < .24) paint(ctx, art(view, 'clang'), x, y - 4, facing(view) + .6, .95 + data[3] * .25, alpha, Math.floor(age / .08)); break;
+		case 41: answerBlow(view, data, alpha); break;
+		case 42: cleave(view, data, alpha); break;
 	}
 }
 
@@ -476,8 +434,8 @@ export function draw(view) {
 	const { layer, events, own, state, game } = view, alpha = own ? 1 : .5;
 	if (extra[4]) drawGate({ ...view, extra: [extra[4], 0, 0, []] }, alpha);
 	if (extra[0]) drawGate(view, alpha);
-	if (extra[2]) drawBoard(view, alpha);
-	if (extra[1]) drawCape(view, alpha);
+	drawRam(view, alpha);
+	drawGuard(view, alpha);
 	if (layer !== 'front') {
 		for (const { data, age } of events ?? []) if (data[0] === 10) foldGate(view, data, age, alpha);
 		return;
@@ -494,8 +452,8 @@ export function draw(view) {
 			happening(view, data, age, alpha);
 			if (age >= 0 && !heard.has(fx)) {
 				heard.add(fx);
-				noise(view, data[0], data[1], data[2]);
-				const jolt = { 10: 4, 31: 7, 34: 6 }[data[0]];
+				noise(view, data[0], data[0] > 40 ? view.x : data[1], data[0] > 40 ? view.y : data[2], data);
+				const jolt = { 10: 4, 41: 3 + data[6], 42: 7 }[data[0]];
 				if (own && jolt) game.shake = Math.max(game.shake ?? 0, jolt);
 			}
 		}
@@ -503,9 +461,9 @@ export function draw(view) {
 }
 
 export function status(id, { extra }) {
-	const [gate, cape, board] = extra ?? [];
+	const [gate, answer, ram] = extra ?? [];
 	if (id === 'outpost') return gate ? 'держат' : '';
-	if (id === 'knightOle') return cape?.[0] === 1 ? 'на плечах' : cape ? 'в деле' : '';
-	if (id === 'knightSpringboard') return board && !board[8] ? board[5] ? 'башня' : 'на земле' : '';
+	if (id === 'knightAnswer') return answer?.[0] ? ['', 'тёплый', 'светлый', 'белый'][answer[0]] : '';
+	if (id === 'knightRam') return ram ? 'толкает' : '';
 	return '';
 }

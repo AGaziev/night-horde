@@ -3591,6 +3591,118 @@
     ],
     "bodyRadius": 0
   },
+  "evo_knight_wall": {
+    "file": "evo_knight_wall.png",
+    "cell": [
+      112,
+      128
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      56,
+      120
+    ],
+    "bodyRadius": 0
+  },
+  "evo_knight_guard": {
+    "file": "evo_knight_guard.png",
+    "cell": [
+      80,
+      96
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      40,
+      48
+    ],
+    "bodyRadius": 0
+  },
+  "evo_knight_blade": {
+    "file": "evo_knight_blade.png",
+    "cell": [
+      307,
+      64
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      28,
+      32
+    ],
+    "bodyRadius": 0
+  },
+  "evo_knight_sweep": {
+    "file": "evo_knight_sweep.png",
+    "cell": [
+      320,
+      320
+    ],
+    "frames": 5,
+    "fps": 0,
+    "anchor": [
+      160,
+      160
+    ],
+    "bodyRadius": 0
+  },
+  "evo_knight_cleave": {
+    "file": "evo_knight_cleave.png",
+    "cell": [
+      256,
+      256
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      128,
+      128
+    ],
+    "bodyRadius": 0
+  },
+  "evo_knight_plow": {
+    "file": "evo_knight_plow.png",
+    "cell": [
+      160,
+      96
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      128,
+      48
+    ],
+    "bodyRadius": 0
+  },
+  "evo_knight_rut": {
+    "file": "evo_knight_rut.png",
+    "cell": [
+      64,
+      96
+    ],
+    "frames": 2,
+    "fps": 0,
+    "anchor": [
+      32,
+      48
+    ],
+    "bodyRadius": 0
+  },
+  "evo_knight_clang": {
+    "file": "evo_knight_clang.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      12,
+      50
+    ],
+    "bodyRadius": 0
+  },
   "evo_knight_hang": {
     "file": "evo_knight_hang.png",
     "cell": [

@@ -14,6 +14,7 @@ export const STACK = 6; // [place, 0]   in the living tower
 export const TENT = 7; // [0, 0]        under the cape, not drawn
 export const HARE = 8; // [seconds, 0]
 export const RUN = 9; // [calm, 0]      hurries to the springboard and does not bite (1) or to the gate and still does (0)
+export const PILE = 10; // [slot, 0]    in the heap before the shield
 
 export const light = (e, now) => ordinary(e, now) && !brute(e);
 export const free = (e, now) => !e.hold && light(e, now);

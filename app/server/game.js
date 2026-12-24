@@ -46,7 +46,7 @@ import {
 } from './hero-verbs.js';
 import { RunLog, runStore, enemyKey } from './runlog.js';
 import { castSmithy } from './smithy-combat.js';
-import { arsenalIncoming, arsenalPackHp, arsenalRow, arsenalRadius, arsenalReady, castArsenal, tickArsenal, arsenalDash, afterVerbDash, arsenalGem, blockWithLine, sweepGems, shotImpacts } from './arsenal-combat.js';
+import { arsenalIncoming, arsenalPackHp, arsenalRow, arsenalRadius, arsenalReady, castArsenal, tickArsenal, arsenalDash, afterVerbDash, arsenalGem, blockWithLine, sweepGems, shotImpacts, arsenalGuard } from './arsenal-combat.js';
 import { overhead } from './evo-common.js';
 import { deferred, drive, harmless, mountSpeed, owe } from './evo-puppet.js';
 import { readyLures, steer as steerToDouble } from './evo-witch.js';
@@ -5866,7 +5866,7 @@ export class Room {
 	hurtPlayer(h, dmg, from = 'other', contactAt = this.time, contact = h) {
 		// Swept contacts use their entry time; ordinary/early AI hazards use this.time.
 		// Only gift eligibility uses contactAt: do not rewind the room or other perks.
-		if (h.arsenal) dmg *= arsenalIncoming(h.hero, from, this.heroes.size);
+		if (h.arsenal) dmg *= arsenalIncoming(h.hero, from, this.heroes.size) * arsenalGuard(this, h, this.contactEnemy);
 		const gift = expireWardGift(h, contactAt);
 		const mail = mailMul(h); // #677 «Кольчуга» cuts what is left after armour
 		const prevented = Math.min(h.hp, Math.max(1, (dmg * (h.altarCurseT > this.time ? ALTAR_DEALS[1].takenMul : 1) * h.trait.dmgTaken - h.mods.armor - h.guard) * mail));

@@ -112,7 +112,7 @@ export function warm(sheets, led = [], idle = globalThis.requestIdleCallback ?? 
 // trapped enemy stands still and still bites, so it must not look safe.
 export const harmless = (st, skin) => !!(skin?.calm || st & (ST.frozen | ST.statue | ST.gold));
 
-export const toneOf = (st, skin) => skin?.calm ? 'muted' : st & ST.gold ? null : st & (ST.frozen | ST.statue) ? 'frozen' : st & ST.chill ? 'chill' : null;
+export const toneOf = (st, skin) => skin?.calm && !skin.vivid ? 'muted' : st & ST.gold ? null : st & (ST.frozen | ST.statue) ? 'frozen' : st & ST.chill ? 'chill' : null;
 
 const NEAR = 130 * 130;
 const LANDED = 1.5;
