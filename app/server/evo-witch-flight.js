@@ -7,8 +7,8 @@ import { brute, ordinary } from './evo-common.js';
 import { clearOfHeroes, hold, mount } from './evo-puppet.js';
 
 export const FLIGHT = {
-	ride: .5, speed: 3.1, turn: 560, reach: 46, blow: 1.1, again: .5,
-	far: 78, air: .26, down: .6, lure: 340, more: .08, most: 1.5,
+	ride: .3, speed: 2.3, turn: 520, reach: 46, blow: 1.1, again: .5,
+	far: 78, air: .26, down: .6, lure: 340, more: .06, most: .85,
 };
 const cs = t => round(100 * t);
 

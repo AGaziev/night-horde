@@ -247,10 +247,10 @@ test('#752 The dash goes on as a flight a little longer than a dash, and the fir
 	const x = h.x;
 	rush();
 	assert.deepEqual(messages[0].ride.slice(2), [1, FLIGHT.turn]);
-	assert(messages[0].ride[1] / 100 > room.time + .6);
+	assert(messages[0].ride[1] / 100 > room.time + .4);
 	go(1.2, [1, 0], () => !row()[0] && h.x > x + 200);
 	const flown = h.x - x;
-	assert(flown > 360 && flown < 520, `flown ${flown}`);
+	assert(flown > 255 && flown < 330, `flown ${flown}`);
 	assert.equal(stats(h).witchFlight, 1);
 	assert(!h.mount || h.mount.until <= room.time, 'the ride ends with the flight');
 	const plain = walker(['witchCircle']), sent = [];
@@ -260,25 +260,29 @@ test('#752 The dash goes on as a flight a little longer than a dash, and the fir
 	assert(!('ride' in sent[0]), 'an ordinary dash is as before');
 });
 
-test('#752 She turns back within one flight, lands when the keys are let go, but a silent line is not a stop', () => {
+test('#752 She turns back within one flight, lands when the keys are let go in a long one, but a silent line is not a stop', () => {
 	const turn = walker(['witchFlight']);
 	turn.go(.2, null);
 	turn.rush();
 	turn.go(.16, [1, 0]);
-	const far = turn.h.x;
-	turn.go(.45, [-1, .01]);
-	assert(turn.h.x < far - 20, `turned from ${far} to ${turn.h.x}`);
+	const from = { x: turn.h.x, y: turn.h.y };
+	turn.go(.2, [-1, .01]);
+	const last = turn.h.x;
+	turn.go(1 / TICK_HZ, [-1, .01]);
+	assert(turn.row()[0] && turn.h.x < last - 5, `already flies back: ${last} to ${turn.h.x}`);
+	assert(turn.h.y - from.y > 40, `an arc, not a spin on the spot: ${turn.h.y - from.y}`);
 	const stop = walker(['witchFlight', 'witchVirage']);
 	stop.go(.2, null);
+	for (let i = 0; i < 20; i++) stop.still(stop.h.x + 40 + i * 9, stop.h.y + (i % 2 ? 12 : -12));
 	stop.rush();
 	stop.go(.32, [1, 0]);
-	assert(stop.row()[0]);
+	assert(stop.row()[0][1] / 100 > stop.room.time + .4, 'the crowd has prolonged it');
 	assert(stop.go(.28, null, () => !stop.row()[0]), 'let go');
 	const silent = walker(['witchFlight']);
 	silent.go(.2, null);
 	silent.rush();
-	silent.go(.3, [1, 0]);
-	for (let i = 0; i < 7; i++) silent.room.tick(1 / TICK_HZ);
+	silent.go(.2, [1, 0]);
+	for (let i = 0; i < 6; i++) silent.room.tick(1 / TICK_HZ);
 	assert(silent.row()[0], 'still in the air');
 });
 
