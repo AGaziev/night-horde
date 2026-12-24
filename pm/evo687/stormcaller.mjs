@@ -40,34 +40,25 @@ const loop = (straight = 2.4, round = 1.9) => { let side = 1, till = 0, bend = f
 	for (const f of near) g = add(g, unit(f), -.8);
 	return { ...g, dash: near.length >= 4 };
 }; };
-const skip = loop;
-// Hugs the near rim while they pour in, leaves when the belly looks good.
-const shade = (want = 5) => { const run = kite(.9, 150); return v => {
-	const q = v.extra?.[1]; if (!q) return run(v);
-	const p = rel(v, q[0], q[1]), m = mass(v, 330), n = q[2], load = q[3];
-	const out = m ? unit(add(unit(p), unit(m))) : unit(p);
-	if ((load && m && m.n >= 2 && D(m) < 170) || n >= want) return { x: -out.x, y: -out.y };
-	const rim = add(p, out, -78), g = D(rim) < 18 ? { x: 0, y: 0 } : unit(rim);
-	const near = v.foes.filter(f => D(f) < 55);
-	let w = g; for (const f of near) w = add(w, unit(f), -.8);
-	return { ...w, dash: near.length >= 3 };
+// #751. Keeps the pursuit close behind, sees how full the cloud is and dashes when a crowd is near.
+const master = (o = {}) => { const run = kite(.9, 150); let last = -99, stood = -99; return v => {
+	const [k, q, g] = v.extra ?? [], m = mass(v, 300), near = v.foes.filter(f => D(f) < 62).length, u = m ? unit(m) : null;
+	let w = run(v), dash = near >= 4 && v.t - last > 3;
+	if (o.cloud && k && !k[3] && k[2] >= 95 && m?.n >= 6) { dash = true; w = { x: -u.x, y: -u.y }; }
+	if (o.stand && m?.n >= 4 && !near && (q || v.t - stood > 1.6)) { if (!q || q.length < (o.stand === true ? 9 : o.stand)) return { x: 0, y: 0 }; }
+	if (q) stood = v.t;
+	const s = o.stone && g && Array.from({ length: g.length / 6 }, (_, i) => g.slice(i * 6, i * 6 + 6)).find(a => !a[4]);
+	if (s) { w = unit(rel(v, s[0], s[1])); for (const f of v.foes) if (D(f) < 50) w = add(w, unit(f), -.7); }
+	if (dash) last = v.t;
+	return { ...w, dash };
 }; };
-// Turns into every gate that stands clear.
-const gates = () => { const run = kite(1, 150); return v => {
-	const g = v.extra?.[2]?.[0]; if (!g || g[3]) return run(v);
-	const p = rel(v, g[0], g[1]); let w = unit(p);
-	for (const f of v.foes) if (D(f) < 60) w = add(w, unit(f), -.7);
-	return w;
-}; };
-// All three: whatever is on offer first, a gate before the shade.
-const all = () => { const s = shade(4), g = gates(), r = skip(); return v => (v.extra?.[2]?.[0] && !v.extra[2][0][3] ? g(v) : v.extra?.[1] && v.extra[1][2] >= 2 ? s(v) : r(v)); };
 const scene = (cards, setup, think, o = {}) => ({ cards: ['teeth', 'special', ...cards], waves: true, hp: 900, setup, ...o,
 	// The game loop swallows a drawing error and only writes it to the console: here it fails the scene.
 	async play({ p, human, wait }) {
 		const bad = [];
 		p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) bad.push(m.text()); });
 		await wait(500);
-		await human(o.ms ?? 16000, think());
+		await human(Number(process.env.MS) || (o.ms ?? 16000), think());
 		if (bad.length) throw new Error(bad.length + ' x ' + bad[0]);
 	} });
 const boss = x => { night(300, 10)(x); const b = x.room.spawnEnemy('ram', [x.h], .5, [x.h.x + 330, x.h.y]); b.hp = b.maxHp = 9000; };
@@ -87,7 +78,7 @@ export const guest = x => {
 };
 const duel = () => v => { const m = mass(v, 900); if (!m) return { x: 0, y: 0 }; const u = unit(m); return add({ x: -u.y, y: u.x }, u, D(m) > 190 ? 1.2 : -.9); };
 const spit = x => { night(240, 14)(x); for (let i = 0; i < 6; i++) x.spawn(300, -200 + i * 80, 'spitter', 3); };
-const B = 'stormcallerLeap', S = 'stormcallerRelay', K = 'stormcallerCloud', R = 'stormcallerRain', T = 'stormcallerTroika', Q = 'stormcallerQueue';
+const K = 'stormcallerPet', F = 'stormcallerFarewell', L = 'stormcallerHold', S = 'stormcallerSnap', G = 'stormcallerArrow', T = 'stormcallerThird';
 const hand = (cards, wanted) => ({ cards, hp: 500, setup({ room, h, spawn, smithyReward }) {
 	for (let i = 0; i < 14; i++) spawn(220 + 34 * (i % 5), -120 + 60 * Math.floor(i / 5), i % 2 ? 'ghoul' : 'skel', 3);
 	h.level = cards.length + 2;
@@ -100,22 +91,18 @@ const hand = (cards, wanted) => ({ cards, hp: 500, setup({ room, h, spawn, smith
 	}
 	throw Error('no hand with ' + wanted);
 }, async play({ p, wait, shot }) { await wait(900); await p.keyboard.press('KeyR'); await wait(1200); await shot('hand'); } });
+const of = o => () => master(o), whole = of({ cloud: true, stand: 6, stone: true });
 export const scenes = {
-	leap: scene([B], night(200, 26), loop), leapAway: scene([B], night(200, 26), away), leapEarly: scene([B], night(95, 14), kite), leapShots: scene([B], spit, loop),
-	relay: scene([B, S], night(230, 30), loop), relayAway: scene([B, S], night(230, 30), away),
-	cloud: scene([K], night(200, 26), shade), cloudAway: scene([K], night(200, 26), away), cloudEarly: scene([K], night(95, 14), kite),
-	// #699. Feeds it to the full and lingers, so the shots of every fatness get on the record.
-	cloudWalk: scene([K], night(230, 34), () => shade(13)), cloudBoss: scene([K], boss, () => shade(13)),
-	cloudAlone: scene([K], alone, duel, { waves: false, ms: 9000 }),
-	rain: scene([K, R], night(230, 30), shade), rainAway: scene([K, R], night(230, 30), away),
-	troika: scene([T], night(200, 26), gates), troikaAway: scene([T], night(200, 26), away), troikaEarly: scene([T], night(95, 14), gates),
-	queue: scene([T, Q], night(230, 30), gates), queueAway: scene([T, Q], night(230, 30), away),
-	trio: scene([B, K, T, Q], night(290, 46, 1.2), all, { ally: 'witch', ms: 22000 }), trioRelay: scene([B, S, K, T], night(290, 46, 1.2), all, { ally: 'stormcaller', ms: 20000 }),
-	trioRain: scene([B, K, R, T], night(290, 46, 1.2), all, { ally: 'witch', ms: 20000 }),
-	boss: scene([B, K, T, Q], boss, all), none: scene([], night(200, 26), skip),
+	cloud: scene([K], night(230, 34), of({ cloud: true })), cloudLast: scene([K, F], night(230, 34), of({ cloud: true })), cloudCrowd: scene([K, F], night(290, 90, 1.4), of({ cloud: true })), cloudAway: scene([K, F], night(200, 26), away),
+	cloudBoss: scene([K, F], boss, of({ cloud: true })), cloudAlone: scene([K], alone, duel, { waves: false, ms: 9000 }),
+	hold: scene([L], night(200, 26), of({ stand: true })), snap: scene([L, S], night(230, 30), of({ stand: true })), snapAway: scene([L, S], night(200, 26), away),
+	arrow: scene([G], night(200, 26), of({ stone: true })), third: scene([G, T], night(230, 34), of({ stone: true })), thirdAway: scene([G, T], night(200, 26), away),
+	trio: scene([K, L, G, F], night(290, 46, 1.2), whole, { ally: 'witch', ms: 22000 }), trioSnap: scene([K, L, G, S], night(290, 46, 1.2), whole, { ally: 'stormcaller', ms: 20000 }),
+	trioThird: scene([K, L, G, T], night(290, 46, 1.2), whole, { ally: 'witch', ms: 20000 }),
+	boss: scene([K, L, G, F], boss, whole), shots: scene([K, L, G, F], spit, whole), none: scene([], night(200, 26), loop),
 	// The server deals the hand itself: an evolution, then its development.
-	offer: hand(['teeth', 'special', 'ratchet', 'teeth', 'special', 'ratchet', 'teeth'], B), offerNext: hand(['teeth', 'special', 'ratchet', 'teeth', 'special', 'ratchet', 'teeth', B, 'special', 'ratchet', 'teeth', 'special'], S),
-	// A run saved with the retired pair: its results still name both cards.
-	old: { cards: ['teeth', 'special', 'stormcallerBow', 'stormcallerSparrows'], hp: 500, setup({ room }) { setTimeout(() => room.finish(false), 2500); }, async play({ wait, shot }) { await wait(7000); await shot('results'); } },
+	offer: hand(['teeth', 'special', 'ratchet', 'teeth', 'special', 'ratchet', 'teeth'], L), offerNext: hand(['teeth', 'special', 'ratchet', 'teeth', 'special', 'ratchet', 'teeth', L, 'special', 'ratchet', 'teeth', 'special'], S),
+	// A run saved with retired cards: its results still name them.
+	old: { cards: ['teeth', 'special', 'stormcallerLeap', 'stormcallerRain', 'stormcallerTroika'], hp: 500, setup({ room }) { setTimeout(() => room.finish(false), 2500); }, async play({ wait, shot }) { await wait(7000); await shot('results'); } },
 };
 
