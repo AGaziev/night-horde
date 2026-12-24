@@ -48,7 +48,7 @@ function each(renderer, game, visit) {
 		if (!module) continue;
 		const state = gear[8] || null, extra = gear[9] || null;
 		const events = game.forgeFx?.get(pid) || [];
-		if (!(state || extra || events.length || gear[10] || renderer.gallops?.has(pid))) continue;
+		if (!(state || extra || events.length || gear[10] || gear[12] || renderer.gallops?.has(pid))) continue;
 		const pos = game.playerPos(pid, renderer.tmp);
 		if (!pos) continue;
 		const before = a?.pMap?.get(pid)?.[P.arsenal];

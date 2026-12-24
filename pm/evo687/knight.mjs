@@ -59,6 +59,25 @@ const herd = ({ room, h }) => {
 		room.rebuildGrid();
 	});
 };
+// #730: a squad of other heroes rides beside the player, again and again, so every hero is seen in the saddle.
+const squad = heroes => ({ room, h }) => {
+	heroes.forEach((hero, i) => room.addPlayer(2 + i, hero, hero));
+	const pals = [...room.heroes.values()].filter(o => o !== h);
+	let request = 0;
+	pals.forEach((o, i) => { o.x = h.x - 40; o.y = h.y + [-150, 150, 260][i]; o.maxHp = o.hp = 5000; });
+	room.spawn = () => {
+		pals.forEach((o, i) => {
+			o.arsenal = Object.assign(o.arsenal ?? {}, { dash: 5 });
+			if (o.mount?.gallop) { o.x = h.x + [-70, 60, -30][i]; o.y = h.y + [-150, 150, 260][i]; }
+			o.fx = h.fx; o.fy = h.fy; o.mvx = h.mvx; o.mvy = h.mvy;
+			if (h.dash && !o.dash && !(o.mount?.until > room.time)) { o.dashReadyAt = 0; room.handle(o.pid, { t: 'dash', x: h.fx, y: h.fy, run: room.runLog.id, request: ++request, expiresAt: Date.now() + 1400 }); }
+		});
+		if (room.enemies.length < 70) for (let i = 0; i < 6; i++) room.spawnEnemy(['ghoul', 'skel', 'bat'][i % 3], [h], 5, [h.x + 420 * (h.fx || 1) + i * 30, h.y - 250 + i * 95]);
+	};
+};
+const parade = { cards: ['teeth', ...Array(5).fill('dash')], hp: 5000, async play({ dash, wait, shot, down, up }) {
+	await wait(1200); await dash('D', 260); await down('D'); await wait(700); await shot('1'); await wait(500); await shot('2'); await up('D'); await down('A'); await wait(500); await shot('3'); await up('A'); await down('S'); await wait(350); await shot('4'); await up('S'); await wait(900);
+} };
 const base = ['teeth', 'spring', 'width', 'edge'];
 const film = (cards, mk, ms = 24000, more = {}) => ({ cards: [...base, ...cards], waves: true, hp: 500, at: 165, ...more, async play({ human }) { await human(ms, mk()); } });
 // A dense evening ring for the scenes that ask whether anything can still be read.
@@ -66,6 +85,18 @@ const pack = (n = 46, hp = 2) => ({ spawn }) => { let q = 77; const r = () => ((
 const boss = ({ spawn, room }) => { spawn(230, 0, 'ram', 60); for (let i = 0; i < 10; i++) spawn(200 + i % 3 * 40, -160 + i * 36, i % 2 ? 'ghoul' : 'skel', 2); };
 export const scenes = {
 	spur: film(['spur', 'dash'], spur, 23000, { waves: false, setup: herd }), spurTop: film(['spur', ...Array(5).fill('dash')], spur, 23000, { waves: false, setup: herd }),
+	riders: { ...parade, setup: squad(['witch', 'ranger', 'alchemist']) }, riders2: { ...parade, setup: squad(['smith', 'stormcaller', 'spearmaiden']) }, riders3: { ...parade, setup: squad(['herald']) },
+	// The edge of the map, then a fall in the middle of a ride and a lift at once.
+	spurWall: { cards: ['teeth', 'spur', ...Array(5).fill('dash')], hp: 5000, setup({ room, h, spawn }) { h.x = 160; for (let i = 0; i < 24; i++) spawn(-60 + i % 6 * 40, -160 + Math.floor(i / 6) * 90, i % 2 ? 'ghoul' : 'skel', 4); }, async play({ dash, wait, shot, down, up }) { await wait(900); await dash('A', 260); await down('A'); await wait(500); await shot('1'); await wait(700); await shot('2'); await up('A'); await wait(1500); } },
+	spurFall: { cards: ['teeth', 'spur', ...Array(5).fill('dash')], hp: 300, ally: 'witch', allyAt: [60, 60], setup({ room, h, ally, spawn }) {
+		for (let i = 0; i < 20; i++) spawn(200 + i % 5 * 50, -120 + Math.floor(i / 5) * 80, 'ghoul', 4);
+		ally.maxHp = ally.hp = 5000;
+		let fell = 0;
+		room.spawn = () => {
+			ally.x = h.x + 50; ally.y = h.y + 30;
+			if (!fell && h.mount?.gallop && h.mount.until - room.time < 1.6) { fell = room.time; h.hp = 1; room.hurtPlayer(h, 999, 'test', room.time, h); }
+		};
+	}, async play({ dash, wait, shot, down, up }) { await wait(900); await dash('D', 260); await down('D'); await wait(450); await shot('1'); await wait(500); await shot('2'); await up('D'); await wait(600); await shot('3'); await wait(6500); await shot('4'); } },
 	gate: film(['outpost'], () => gate(false)), gateRun: film(['outpost'], run),
 	door: film(['outpost', 'knightDoor'], () => gate(true)), doorRun: film(['outpost', 'knightDoor'], run),
 	ole: film(['knightOle'], ole), oleRun: film(['knightOle'], run),

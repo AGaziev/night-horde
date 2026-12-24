@@ -5,8 +5,8 @@ import { Room } from './game.js';
 import { GALLOP, gearOf, specs, cardInfo } from '../public/shared/arsenal.js';
 import { cardBrief } from '../public/shared/card-brief.js';
 import { DASH, HEROES, TICK_HZ } from '../public/shared/content.js';
-import { mount, mounted, mountRow } from './evo-puppet.js';
-import { overhead } from './evo-common.js';
+import { harmless, mount, mounted, mountRow } from './evo-puppet.js';
+import { SnapshotDecoder } from '../public/js/snapshot-codec.js';
 import { arsenalRow } from './arsenal-combat.js';
 import { registerHooks } from 'node:module';
 import { MIRE_SLOW, mapSpeedAt } from '../public/shared/maps.js';
@@ -14,10 +14,11 @@ import { MIRE_SLOW, mapSpeedAt } from '../public/shared/maps.js';
 registerHooks({ resolve: (id, context, next) => next(id.startsWith('/shared/') ? new URL('../public' + id, import.meta.url).href : id, context) });
 const { collectSkins, drawWeapons } = await import('../public/js/evo-weapons.js');
 const { Game } = await import('../public/js/game.js');
+const { Sound } = await import('../public/js/audio.js');
 
 const dt = 1 / TICK_HZ;
-function fight(items = ['dash'], hero = 'knight', ally = false) {
-	const room = new Room('GALLOP', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
+function fight(items = ['dash'], hero = 'knight', ally = false, send = () => {}) {
+	const room = new Room('GALLOP', send, { smithy: true, forgeItems: true, forgeLevels: true });
 	room.addPlayer(1, 'A', hero);
 	if (ally) room.addPlayer(2, 'B', 'witch');
 	assert(room.start());
@@ -26,7 +27,7 @@ function fight(items = ['dash'], hero = 'knight', ally = false) {
 	room.peaks = [];
 	room.bossAt = [];
 	room.enemies.length = 0;
-	const h = room.heroes.get(1), seen = [];
+	const h = room.heroes.get(1), seen = [], falls = new Map();
 	h.maxHp = h.hp = 500;
 	h.arsenal = gearOf(items);
 	for (const o of room.heroes.values()) o.weapons.clear(); // only the gallop touches the crowd here
@@ -39,6 +40,8 @@ function fight(items = ['dash'], hero = 'knight', ally = false) {
 			room.handle(1, { t: 'pos', epoch: h.moveEpoch ?? 0, x: h.x + vx * step, y: h.y + vy * step, fx: vx, fy: vy });
 		}
 		room.tick(dt);
+		const down = arsenalRow(h, room)[12] || [];
+		for (let i = 0; i < down.length; i += 4) falls.set(down[i] + ':' + down[i + 1], down[i]); // one entry a throw
 		seen.push(...room.fx.filter(q => q[0] === 'forgefx' && !seen.includes(q))); // a list lives for two ticks
 	};
 	const foe = (x, y, type = 'ghoul') => {
@@ -50,7 +53,8 @@ function fight(items = ['dash'], hero = 'knight', ally = false) {
 	const dash = (x = 1, y = 0) => room.handle(1, { t: 'dash', x, y, run: room.runLog.id, request: ++request, expiresAt: Date.now() + 1400 });
 	const land = () => { dash(); for (let i = 0; i < 30 && (h.dash || !h.mount); i++) tick(); };
 	tick();
-	return { room, h, tick, foe, dash, land, seen };
+	const pushed = () => [...falls.values()];
+	return { room, h, tick, foe, dash, land, seen, pushed };
 }
 
 test('#730 the gallop starts after the dash, lasts by the rank, the old shorter recharge stays', () => {
@@ -63,7 +67,7 @@ test('#730 the gallop starts after the dash, lasts by the rank, the old shorter 
 		while (!h.mount) tick();
 		const from = room.time;
 		assert.equal(h.mount.speed, 1.5);
-		assert.deepEqual(mountRow(h, room.time).slice(2), [0, 480, 1]);
+		assert.deepEqual(mountRow(h, room.time).slice(2), [0, 480, 1, Math.round(from * 100)]);
 		assert.deepEqual(arsenalRow(h, room)[10], mountRow(h, room.time));
 		while (mounted(h, room.time)) tick();
 		assert(Math.abs(room.time - from - seconds) < .07, rank + ': ' + (room.time - from));
@@ -84,7 +88,7 @@ test('#730 a galloping hero covers half as much ground again, the server accepts
 });
 
 test('#730 the horse throws the crowd ahead aside once, without damage; bosses, elites, guards and led bodies stay', () => {
-	const { room, h, foe, land, tick, seen } = fight(Array(3).fill('dash'));
+	const { room, h, foe, land, tick, pushed } = fight(Array(3).fill('dash'));
 	land();
 	h.arsenalState.gallop.next = Infinity; // only the horse
 	const left = foe(40, -20), right = foe(40, 20), brute = foe(70, 24, 'brute'), behind = foe(-60, 0), wide = foe(40, 150);
@@ -103,13 +107,12 @@ test('#730 the horse throws the crowd ahead aside once, without damage; bosses, 
 	assert(shift(behind) < 6 && shift(wide) < 6);
 	for (const e of firm) assert(shift(e) < 12, 'stays');
 	for (const e of was.keys()) assert.equal(e.hp, was.get(e).hp);
-	const pushed = () => seen.filter(q => q[2] === 61).flatMap(q => q.slice(3).filter((_, i) => i % 4 === 0));
 	assert.deepEqual(pushed().sort((a, b) => a - b), [left, right, brute].map(e => e.id).sort((a, b) => a - b));
 	assert.equal(h.hp, hp);
-	assert(overhead(h, left, room.time), 'the thrown one does not bite the rider');
+	assert(harmless(left, room.time) && !left.hold, 'the thrown one bites nobody');
 	assert.equal(h.evoHeld?.size ?? 0, 0, 'and takes no place of a move');
 	for (let i = 0; i < 22; i++) tick();
-	assert(!overhead(h, left, room.time), 'but only for a moment');
+	assert(!harmless(left, room.time), 'but only for a moment');
 	left.x = h.x + 40; left.y = h.y;
 	for (let i = 0; i < 4; i++) tick(1, 0, 0);
 	assert(h.mount.gallop, 'the same ride');
@@ -179,7 +182,7 @@ test('#730 a boss takes half a blow and not from every swing', () => {
 test('#730 a ride through a dense crowd leaves every place to the moves of the hero', async () => {
 	const { splash } = await import('./evo-alchemist-tiny.js');
 	const scene = items => {
-		const { room, h, foe, dash, tick, seen } = fight(['alchemistTiny', ...items], 'alchemist');
+		const { room, h, foe, dash, tick, pushed } = fight(['alchemistTiny', ...items], 'alchemist');
 		h.hp = h.maxHp = 1e5;
 		dash();
 		for (let i = 0; i < 8; i++) tick();
@@ -191,7 +194,7 @@ test('#730 a ride through a dense crowd leaves every place to the moves of the h
 		go(4);
 		splash({ room, h, s: h.arsenalState, area: 1 }, h.arsenalState.evo.tiny, apart[0]);
 		go(10); // it lands in a quarter of a second
-		const ids = seen.filter(q => q[2] === 61).flatMap(q => q.slice(3).filter((_, i) => i % 4 === 0));
+		const ids = pushed();
 		return { tiny: apart.filter(e => e.hold?.key === 'tiny').length, held: [...h.evoHeld ?? []].filter(e => e.hold).every(e => e.hold.key === 'tiny'), ids };
 	};
 	const plain = scene([]), ride = scene(['dash']);
@@ -229,6 +232,114 @@ test('#730 a second dash gives a whole new gallop, a fall ends it', () => {
 	assert.equal(h.arsenalState, null);
 	h.st = 0; // lifted at once: the saddle is gone too
 	assert.equal(mounted(h, room.time), null);
+});
+
+test('#730 a dash into the edge of the map still ends in the saddle, and the horse stays inside', () => {
+	const { room, h, foe, dash, tick } = fight();
+	for (let i = 0; i < 200 && !h.dash; i++) { h.x -= 40; tick(); if (h.x < 80) break; } // to the edge
+	const from = h.x;
+	dash(-1, 0);
+	for (let i = 0; i < 30 && !h.mount; i++) tick();
+	assert(h.mount?.gallop, 'the horse is here');
+	const e = foe(30, 40);
+	e.hp = e.maxHp = 1e5;
+	for (let i = 0; i < 40; i++) tick(-1, 0);
+	assert(Number.isFinite(h.x) && h.x <= from + 1);
+	assert(e.hp < 1e5, 'the sword works at the wall');
+});
+
+test('#730 a turn on the spot takes the sword to the crowd again', () => {
+	const { h, foe, land, tick } = fight(Array(5).fill('dash'));
+	land();
+	h.arsenalState.gallop.next = Infinity;
+	for (let i = 0; i < 6; i++) foe(i * 8 - 20, -130);
+	for (let i = 0; i < 14; i++) tick();
+	assert.equal(h.mount.gallop, -1, 'facing right, the crowd above is on the left hand');
+	h.fx = -1; h.fy = 0;
+	for (let i = 0; i < 14; i++) tick();
+	assert.equal(h.mount.gallop, 1, 'facing left, the same crowd is on the right hand');
+});
+
+test('#730 whoever looks thrown bites nobody, on the screen of a mate, without the event and after a reconnect', () => {
+	const sent = [];
+	const { room, h, foe, land, tick } = fight(['dash'], 'knight', true, (pid, msg, json) => { if (pid === 2 && msg.t === 's') sent.push(json ? JSON.parse(json) : msg); });
+	const ally = room.heroes.get(2);
+	ally.x = h.x + 400; ally.y = h.y + 300;
+	land();
+	h.arsenalState.gallop.next = Infinity;
+	const e = foe(47, 10);
+	for (let i = 0; i < 8 && !e.toss; i++) tick(1, 0);
+	assert(e.toss, 'thrown');
+	const { until } = e.toss, live = new SnapshotDecoder();
+	room.resync(2);
+	// The mate stands right on him all the time: the bite must come in the first moment he looks up.
+	let hp = ally.hp, bitten = 0, seen = 0, back = null;
+	const poses = [];
+	const look = (snap, tm = snap.tm) => {
+		const renderer = { skins: new Map(), heroSkins: new Map(), sprites: { ready: true, get: () => null }, tmp: {} };
+		const game = { forgeLevels: true, me: 2, local: ally, view: { a: null, b: snap, t: 0, tm }, forgeFx: new Map(), playerPos: () => ({ x: 0, y: 0 }), meta: id => ({ hero: room.heroes.get(id).hero }) };
+		collectSkins(renderer, game, 1);
+		return { calm: !!renderer.skins.get(e.id)?.calm, up: Math.abs(renderer.skins.get(e.id)?.rot ?? 0), rider: renderer.heroSkins.has(1), side: renderer.gallops?.get(1)?.side };
+	};
+	while (!bitten && room.time < until + 1) {
+		ally.x = e.x; ally.y = e.y; ally.iframes = 0;
+		sent.length = 0;
+		tick();
+		if (ally.hp < hp) bitten = room.time;
+		for (const wire of sent) {
+			const snap = live.decode(wire);
+			if (!snap) continue;
+			delete snap.fx;
+			const now = look(snap);
+			assert.equal(now.calm, harmless(e, snap.tm), 'the screen and the server agree at ' + (snap.tm - until).toFixed(3));
+			assert(now.rider && now.side === h.mount.gallop, 'the mate sees the horse');
+			poses.push(now);
+			seen++;
+		}
+		if (!back && until - room.time < .3) {
+			// F5 in the middle: only the key, a new decoder and no events.
+			sent.length = 0;
+			room.resync(2);
+			room.snapshot();
+			const key = sent.at(-1);
+			assert.equal(key.K, 1);
+			back = new SnapshotDecoder().decode(key);
+			delete back.fx;
+			const now = look(back);
+			assert(now.calm && harmless(e, room.time), 'still down after a reconnect');
+			assert(now.rider && now.side === h.mount.gallop, 'the horse and the hand after a reconnect');
+			assert(look(back, until - .02).up < .1, 'on his feet by the end');
+			assert(!look(back, until + .001).calm, 'the pose is over even without a new snapshot');
+			live.decode(key);
+		}
+	}
+	assert(seen >= 5 && back && poses.some(q => q.up > 1), 'he was seen lying');
+	assert(bitten >= until - 1e-9 && bitten < until + .1, 'and bites at once: ' + (bitten - until));
+});
+
+test('#730 a thrown body is free for other moves; frost and a fall of the rider end the throw', () => {
+	const { room, h, foe, land, tick } = fight();
+	land();
+	h.arsenalState.gallop.next = Infinity;
+	const all = [foe(47, 10), foe(47, -10), foe(60, 14)];
+	for (let i = 0; i < 6; i++) tick(1, 0);
+	assert(all.every(e => harmless(e, room.time)));
+	all[0].hold = { h, until: Infinity, calm: false, state: h.arsenalState, fin: false };
+	all[1].frozenT = room.time + 1;
+	assert(!harmless(all[0], room.time) && !harmless(all[1], room.time) && harmless(all[2], room.time));
+	tick();
+	assert.deepEqual(arsenalRow(h, room)[12]?.filter((_, i) => i % 4 === 0), [all[2].id]);
+	h.st = 1;
+	assert(!harmless(all[2], room.time) && !arsenalRow(h, room)[12]);
+});
+
+test('#730 every hero rides with the same sounds, no sound of his own takes them', () => {
+	for (const hero of Object.keys(HEROES)) {
+		const played = [], sound = Object.assign(Object.create(Sound.prototype), {
+			at: name => (played.push(name), null), atPlayer: name => (played.push(name), null) });
+		for (const kind of [60, 61, 62, 63]) sound.playFx(['forgefx', 1, kind, 10, 20], { meta: () => ({ hero }) });
+		assert.deepEqual(played, ['gallop', 'shove', 'slash', 'shove'], hero);
+	}
 });
 
 test('#730 the ice of an ally does not make the gallop longer', () => {
@@ -274,12 +385,12 @@ test('#730 every hero rides the horse with the sword on his side; both go when t
 	for (const hero of Object.keys(HEROES)) for (const own of [true, false]) {
 		const pid = 1, row = [pid, 100, 100]; row[7] = 0; row[10] = 1; row[11] = 0;
 		const ride = [150, 1200, 0, 480, 1];
-		row[16] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ride];
+		row[16] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ride, 0, [7, 990, 1050, 1]];
 		let drawn = [];
 		const sheet = name => ({ name, img: name, cw: 10, ch: 10 });
 		const renderer = { skins: new Map(), heroSkins: new Map(), tmp: {}, sprites: { ready: true, get: sheet } };
 		const turns = [], ctx = new Proxy({ drawImage: name => drawn.push(name), rotate: a => turns.push(a) }, { get: (o, k) => o[k] ?? (() => {}), set: () => true });
-		const events = [{ data: [61, 7, 130, 110, 1], age: .1, start: 9.9 }];
+		const events = [];
 		const at = { x: 100, y: 100, fx: 1, fy: 0 };
 		const game = { forgeLevels: true, me: own ? pid : 2, local: at, visual: {}, meta: () => ({ hero }), view: { a: null, b: { p: [row], e: [] }, t: 0, tm: 10 },
 			forgeFx: new Map([[1, events]]), playerPos: () => at, enemyPos: () => null, shots: new Map(), relics: [], awakened: new Map() };

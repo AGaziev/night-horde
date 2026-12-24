@@ -7,7 +7,7 @@ import { angle, position, point, round, distance, shotKind, ring, hitCircle, spe
 import { count, effectSource, later, tickBarbs, usable } from './arsenal-effects.js';
 
 import { mountRow } from './evo-puppet.js';
-import { gallop, saddle } from './gallop.js';
+import { gallop, saddle, thrownRow } from './gallop.js';
 import * as ranger from './evo-ranger.js';
 import * as witch from './evo-witch.js';
 import * as spearmaiden from './evo-spearmaiden.js';
@@ -529,7 +529,6 @@ export function tickArsenal(room, dt) {
 		if (!usable(room, h)) {
 			h.arsenalState = null;
 			if (h.mount?.gallop) h.mount = null;
-			h.trampled = null;
 			if (h.hero === 'knight' && h.verb) h.verb.riposte = false;
 			h.arsenalBarbs?.clear();
 			continue;
@@ -539,7 +538,7 @@ export function tickArsenal(room, dt) {
 		const old = s.old;
 		movement(c, dt);
 		weapons[h.hero]?.step?.(c, dt, old, api);
-		gallop(c, dt, api);
+		gallop(c, api);
 		if (s.needles.length) {
 			s.needles = s.needles.filter(q => {
 				if (q.until <= room.time) return false;
@@ -663,7 +662,7 @@ export function arsenalRow(h, room = null) {
 	const extra = module?.extraRow?.(h, room);
 	const ride = live ? mountRow(h, room.time) : null;
 	const threads = live && s ? threadRow(s) : null;
-	const tail = [weapon, extra, ride, threads];
+	const tail = [weapon, extra, ride, threads, live ? thrownRow(s, room.time) : null];
 	while (tail.length && !tail.at(-1)) tail.pop();
 	if (tail.length) {
 		while (row.length < 8) row.push(0);

@@ -113,8 +113,35 @@ export function drive(room, e, dt) {
 	return true;
 }
 
+// #730. A body thrown by a rider: e.toss = { e, h, state, from, until, vx, vy, done, air, side }, a flight and a rise.
+// It is not a hold and takes no place of one. Until the end it neither walks, bites nor shoots, for everyone, and the
+// same two times go to every screen in the row of the rider. Another move, frost or a fall of the rider ends it at once.
+export const thrown = (e, t) => {
+	const q = e.toss;
+	return q && q.until > t && !e.dead && !e.hold && !(e.frozenT > t) && q.h.st === 0 && q.h.arsenalState === q.state ? q : null;
+};
+
+// Room.moveEnemies. true: he is still in the air or on the ground.
+export function tossed(room, e) {
+	const now = room.time, q = thrown(e, now);
+	if (!q) {
+		e.toss = null;
+		return false;
+	}
+	const k = Math.min(1, (now - q.from) / q.air), done = k * (2 - k);
+	const x = e.x + q.vx * (done - q.done), y = e.y + q.vy * (done - q.done);
+	// Never through a player: he falls short instead.
+	for (const o of room.heroes.values()) if (o.st === 0 && !o.offline && Math.hypot(x - o.x, y - o.y) < Math.min(40, Math.hypot(e.x - o.x, e.y - o.y))) q.vx = q.vy = 0;
+	if (q.vx || q.vy) {
+		e.x = x;
+		e.y = y;
+	}
+	q.done = done;
+	return true;
+}
+
 // Both body contact checks. The early one runs along a dash with its own clock.
-export const harmless = e => !!e.hold?.calm;
+export const harmless = (e, t = 0) => !!e.hold?.calm || !!thrown(e, t);
 
 // A flight for move(): from here to there in `seconds`, ending in release or in `then`.
 export function flight(e, to, seconds, then) {
@@ -145,8 +172,8 @@ export function clearOfHeroes(room, p, gap = 60) {
 // The hero rides something. `speed` multiplies walking on both sides, `glide` keeps going without keys
 // and limits the turn to `turn` degrees a second. Vaulting is separate: h.vaultUntil.
 // #730 `gallop`: on a horse, 1 or -1 is the hand with the sword. The ground slows it as usual and any move may still seat him.
-export function mount(room, h, seconds, { speed = 1, glide = false, turn = 480, gallop = false } = {}) {
-	return h.mount = { speed, until: room.time + seconds, glide, turn, gallop };
+export function mount(room, h, seconds, { speed = 1, glide = false, turn = 480, gallop = false, from = 0 } = {}) {
+	return h.mount = { speed, until: room.time + seconds, glide, turn, gallop, from };
 }
 export const mounted = (h, t) => (h.mount && h.mount.until > t && h.st === 0 ? h.mount : null);
 export const carried = (h, t) => { const m = mounted(h, t); return m?.gallop ? null : m; };
@@ -154,5 +181,5 @@ export const carried = (h, t) => { const m = mounted(h, t); return m?.gallop ? n
 export const mountSpeed = (h, t) => (h.mount && h.mount.until + .3 > t ? h.mount.speed : 1);
 export const mountRow = (h, t) => {
 	const m = mounted(h, t);
-	return m ? [Math.round(m.speed * 100), Math.round(m.until * 100), +m.glide, m.turn, ...(m.gallop ? [m.gallop < 0 ? -1 : 1] : [])] : null;
+	return m ? [Math.round(m.speed * 100), Math.round(m.until * 100), +m.glide, m.turn, ...(m.gallop ? [m.gallop < 0 ? -1 : 1, Math.round(m.from * 100)] : [])] : null;
 };

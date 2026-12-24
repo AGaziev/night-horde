@@ -6,12 +6,12 @@ import { GALLOP } from '../public/shared/arsenal.js';
 import { round } from './smithy-native.js';
 import { count, effectSource } from './arsenal-effects.js';
 import { brute } from './evo-common.js';
-import { loose, mount, mounted } from './evo-puppet.js';
+import { loose, mount, mounted, thrown } from './evo-puppet.js';
 
 // The chest of the horse: how far ahead and half the width.
 const AHEAD = 54, HALF = 26;
-// A throw: its length, seconds in the air, and until he may bite the rider again.
-const FAR = 74, AIR = .24, TAME = .7;
+// A throw: its length, seconds in the air and until he is on his feet and may bite again.
+const FAR = 74, AIR = .24, DOWN = .6;
 // The sword cuts from straight ahead to well behind the shoulder, in radians from the heading.
 const FROM = -.15, TO = 2.5;
 // The other side must be this much thicker, and the sword stays where it is for a while.
@@ -27,9 +27,9 @@ export function saddle(h) {
 		side: 1, sideAt: -9, next: 0, blow: null, boss: 0 };
 }
 
-export function gallop(c, dt, api) {
+export function gallop(c, api) {
 	const { room, h, s } = c, now = room.time;
-	fly(room, s, dt);
+	if (s.flung?.length) s.flung = s.flung.filter(q => thrown(q.e, now) === q);
 	const q = s.gallop;
 	if (!q || h.dash || h.dashPath) return;
 	if (!q.mount || q.mount !== h.mount) {
@@ -45,10 +45,11 @@ export function gallop(c, dt, api) {
 			s.gallop = null;
 			return;
 		}
-		q.mount = mount(room, h, q.left, { speed: GALLOP.speed, gallop: q.side });
+		q.mount = mount(room, h, q.left, { speed: GALLOP.speed, gallop: q.side, from: q.from });
 		if (!q.told) {
 			q.told = true;
-			h.trampled = new Map();
+			q.from = now;
+			q.mount.from = now;
 			choose(room, h, q, now, true);
 			count(h, 'gallop');
 			room.fx.push(['forgefx', h.pid, 60, round(h.x), round(h.y)]);
@@ -114,7 +115,7 @@ function swing(c, q, api) {
 		return;
 	}
 	if (now < q.blow.at) return;
-	const u = heading(h), a = Math.atan2(u.y, u.x), side = q.blow.side, cut = [], thrown = [];
+	const u = heading(h), a = Math.atan2(u.y, u.x), side = q.blow.side, cut = [], flung = [];
 	const src = effectSource(c.src, 'ride'), dmg = power * GALLOP.blow(h.arsenal.dash);
 	q.blow = null;
 	for (const e of near()) {
@@ -126,58 +127,49 @@ function swing(c, q, api) {
 		if (e.dead) continue;
 		// Away from the rider and along the swing, backwards.
 		const d = Math.hypot(e.x - h.x, e.y - h.y) || 1;
-		toss(room, h, s, q, e, (e.x - h.x) / d - u.x * .35, (e.y - h.y) / d - u.y * .35, thrown);
+		toss(room, h, s, q, e, (e.x - h.x) / d - u.x * .35, (e.y - h.y) / d - u.y * .35, flung);
 	}
 	if (cut.length) {
 		room.fx.push(['forgefx', h.pid, 63, ...cut.slice(0, 32)]);
 		room.breakAround(h.x, h.y, GALLOP.reach, h);
 	}
-	tell(room, h, thrown);
+	tell(room, h, flung);
 }
 
 function breast(room, h, s, q) {
 	const l = Math.hypot(h.mvx ?? 0, h.mvy ?? 0);
 	if (!l) return;
-	const ux = h.mvx / l, uy = h.mvy / l, thrown = [];
+	const ux = h.mvx / l, uy = h.mvy / l, flung = [];
 	for (const e of room.grid.query(h.x, h.y, AHEAD + room.maxEnemyR, [])) {
 		if (e.dead || q.thrown.has(e.id)) continue;
 		const dx = e.x - h.x, dy = e.y - h.y, along = dx * ux + dy * uy, across = ux * dy - uy * dx;
 		if (along < -6 || along > AHEAD + e.r || Math.abs(across) > HALF + e.r) continue;
 		// Someone dead ahead goes left or right by his number, so a column splits evenly.
 		const side = Math.abs(across) > 4 ? Math.sign(across) : e.id % 2 ? 1 : -1;
-		toss(room, h, s, q, e, -uy * side * .87 + ux * .5, ux * side * .87 + uy * .5, thrown);
+		toss(room, h, s, q, e, -uy * side * .87 + ux * .5, ux * side * .87 + uy * .5, flung);
 	}
-	tell(room, h, thrown);
+	tell(room, h, flung);
 }
 
 // Bosses, elites, guards and bodies led by another move stand where they are.
-function toss(room, h, s, q, e, vx, vy, thrown) {
+function toss(room, h, s, q, e, vx, vy, flung) {
 	const now = room.time;
-	if (q.thrown.has(e.id) || e.hold || !loose(e, now)) return;
+	if (q.thrown.has(e.id) || e.hold || e.frozenT > now || !loose(e, now)) return;
 	const l = Math.hypot(vx, vy) || 1, far = FAR * (brute(e) ? .5 : 1) / l;
 	q.thrown.add(e.id);
-	(h.trampled ??= new Map()).set(e.id, now + TAME);
-	(s.flung ??= []).push({ e, vx: vx * far, vy: vy * far, done: 0, from: now });
+	e.toss = { e, h, state: s, from: now, until: now + DOWN, air: AIR, vx: vx * far, vy: vy * far, done: 0, side: vx < 0 ? -1 : 1 };
+	(s.flung ??= []).push(e.toss);
 	count(h, 'shoved');
-	thrown.push(e.id, round(e.x + vx * far), round(e.y + vy * far), vx < 0 ? -1 : 1);
+	flung.push(round(e.x), round(e.y));
 }
 
-const tell = (room, h, thrown) => { if (thrown.length) room.fx.push(['forgefx', h.pid, 61, ...thrown]); };
+const tell = (room, h, flung) => { if (flung.length) room.fx.push(['forgefx', h.pid, 61, ...flung.slice(0, 32)]); };
 
-// The throw is added to his own steps, so it needs no hold. A move that takes the body ends it.
-function fly(room, s) {
-	if (!s.flung?.length) return;
-	const now = room.time;
-	s.flung = s.flung.filter(q => {
-		const { e } = q;
-		if (e.dead || e.hold || e.frozenT > now) return false;
-		const k = Math.min(1, (now - q.from) / AIR), done = k * (2 - k);
-		const x = e.x + q.vx * (done - q.done), y = e.y + q.vy * (done - q.done);
-		// Never through a player: he stops short instead.
-		for (const o of room.heroes.values()) if (o.st === 0 && !o.offline && Math.hypot(x - o.x, y - o.y) < Math.min(40, Math.hypot(e.x - o.x, e.y - o.y))) return false;
-		e.x = x;
-		e.y = y;
-		q.done = done;
-		return k < 1;
-	});
+// p[16][12], four numbers a body: id, start and end of the harmless time in hundredths, the side he falls to.
+// A screen that missed the push, or has just come back, still sees who is down and until when.
+export function thrownRow(s, now) {
+	if (!s?.flung?.length) return null;
+	const out = [];
+	for (const q of s.flung) if (thrown(q.e, now) === q) out.push(q.e.id, Math.round(q.from * 100), Math.floor(q.until * 100 + 1e-6), q.side);
+	return out.length ? out : null;
 }

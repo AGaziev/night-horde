@@ -1,18 +1,20 @@
 // #730. «Шпора»: after a dash the hero rides a war horse and mows the crowd with a great sword.
-// p[16][10] = [.., until, .., .., 1 or -1]: the last is the hand with the sword, right or left of the heading.
+// p[16][10] = [.., until, .., .., 1 or -1, from]: the hand with the sword, right or left of the heading, and the start.
+// p[16][12] = id, from, until, side for every thrown body: while it looks harmless the server keeps it harmless.
+// Both are states, a screen that has just come back draws the same.
 // forgefx 60 is the start, 61 the thrown bodies, 62 a swing, 63 the places of the cuts.
 import { stamp } from './evo-sprites.js';
 import { GALLOP } from '../shared/arsenal.js';
 
 // World pixels: the art is twice as dense. SEAT lifts the hero, so the horse hides his legs.
 const HORSE = [88, 68], BLADE = [108, 24], GRIP = 13, SEAT = 27, CHEST = 13;
-const RISE = .2, LEAVE = .34, TOSS = .17, HOP = .24, UP = .5, PUFF = .55;
+const RISE = .2, LEAVE = .34, TOSS = .17, HOP = .24, GET = .24, PUFF = .55;
 // The sword in radians from the heading: carried, before a cut and after it. The same arc as on the server.
 const CARRY = 1.2, FROM = -.3, TO = 2.5, CUT = GALLOP.wind + .13;
 const clamp = v => Math.max(0, Math.min(1, v)), ease = k => k * k * (3 - 2 * k), mix = (a, b, k) => a + (b - a) * k;
 const near = a => Math.atan2(Math.sin(a), Math.cos(a));
 
-const riding = (row, tm) => { const q = row[16]?.[10]; return q?.[4] && tm < q[1] / 100 ? q : null; };
+const riding = (row, tm) => { const q = row[16]?.[10]; return q?.[4] && tm < q[1] / 100 && tm >= (q[5] ?? 0) / 100 ? q : null; };
 
 // One rider's horse: when it came and went, where it looks, the hand with the sword.
 function horse({ renderer, game, row, tm, x, y, own }) {
@@ -23,7 +25,7 @@ function horse({ renderer, game, row, tm, x, y, own }) {
 		q = null;
 	}
 	const fx = own ? game.local.fx : row[10], fy = own ? game.local.fy : row[11], aim = Math.atan2(fy || 0, fx || 0);
-	if (ride && (!q || q.gone)) all.set(pid, q = { born: tm, tm, a: aim, flip: fx < 0, side: Math.sign(ride[4]), was: 0, turned: -9, x, y, run: 0, puffs: [], n: 0 });
+	if (ride && (!q || q.gone)) all.set(pid, q = { born: ride[5] / 100 || tm, tm, a: aim, flip: fx < 0, side: Math.sign(ride[4]), was: 0, turned: -9, x, y, run: 0, puffs: [], n: 0 });
 	if (!q) return null;
 	const dt = tm - q.tm, moved = Math.hypot(x - q.x, y - q.y);
 	q.tm = tm;
@@ -106,11 +108,13 @@ export function gallopSkins(view, now, skins, heroSkins) {
 			},
 		});
 	}
-	for (const { data, age } of events) {
-		if (data[0] !== 61 || age >= UP) continue;
-		// Thrown over the shoulder, falls and gets up at once.
-		const air = clamp(age / HOP), up = ease(clamp((age - HOP) / (UP - HOP))), lift = 34 * Math.sin(Math.PI * air);
-		for (let i = 1; i < data.length; i += 4) if (!skins.has(data[i])) skins.set(data[i], { lift, rot: data[i + 3] * 1.5 * (air < 1 ? air : 1 - up) });
+	const down = row[16]?.[12];
+	for (let i = 0; i + 3 < (down?.length ?? 0); i += 4) {
+		const [id, from, until, side] = down.slice(i, i + 4), age = tm - from / 100, left = until / 100 - tm;
+		if (age < 0 || left <= 0 || skins.has(id)) continue;
+		// Thrown over the shoulder, falls and is on his feet by the very end.
+		const air = clamp(age / HOP), up = ease(clamp(1 - left / GET)), lift = 34 * Math.sin(Math.PI * air);
+		skins.set(id, { lift, rot: side * 1.5 * (air < 1 ? air : 1 - up), calm: true });
 	}
 }
 

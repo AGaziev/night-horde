@@ -526,6 +526,30 @@ export class Sound {
 		}
 	}
 
+	// #730 «Шпора»: the hooves, the thrown bodies, a swing of the great sword and its cuts.
+	ride(ev, game) {
+		let v;
+		if (ev[2] === 60) { // #730 «Шпора»: three canters, each hoof lower than the last
+			if (!(v = this.atPlayer('gallop', game, ev[1], 0.3, 0.9))) return;
+			for (let i = 0; i < 9; i++) {
+				const at = v.t + Math.floor(i / 3) * 0.27 + (i % 3) * 0.075, soft = 1 - i * 0.07;
+				this.thump(v.out, at, 190 - (i % 3) * 28, 62, 0.085, 0.95 * soft);
+				this.hiss(v.out, at, 'bandpass', 900, 380, 1.2, 0.05, 0.4 * soft);
+			}
+		} else if (ev[2] === 62) { // the great sword goes round
+			if (!(v = this.atPlayer('slash', game, ev[1], 0.34, 0.5, 0.7))) return;
+			this.hiss(v.out, v.t, 'bandpass', 1300, 240, 1.1, 0.26, 1, 0.03);
+		} else if (ev[2] === 63) { // and finds flesh and armour
+			if (!(v = this.at('shove', game, ev[3], ev[4], 0.2, 0, 0.3))) return;
+			this.thump(v.out, v.t, 150, 46, 0.13, 1);
+			this.tone(v.out, v.t, 'triangle', 610, 230, 0.1, 0.16);
+		} else if (ev[2] === 61) { // the horse brushes the crowd aside
+			if (!(v = this.at('shove', game, ev[3], ev[4], 0.13, 0, 0.16))) return;
+			this.hiss(v.out, v.t, 'bandpass', 700, 260, 0.9, 0.14, 0.9);
+			this.thump(v.out, v.t, 120, 60, 0.09, 0.6);
+		}
+	}
+
 	playFx(ev, game) {
 		let v;
 		switch (ev[0]) {
@@ -573,26 +597,8 @@ export class Sound {
 				break;
 			}
 			case 'forgefx': // #699: the storm cloud strikes instead of the staff, the sound is the same
-				if (ev[2] === 26 && game.meta(ev[1])?.hero === 'stormcaller') this.playFx(['zap', ev[3], ev[4], ev[6], ev[7]], game);
-				else if (ev[2] === 60) { // #730 «Шпора»: three canters, each hoof lower than the last
-					if (!(v = this.atPlayer('gallop', game, ev[1], 0.3, 0.9))) return;
-					for (let i = 0; i < 9; i++) {
-						const at = v.t + Math.floor(i / 3) * 0.27 + (i % 3) * 0.075, soft = 1 - i * 0.07;
-						this.thump(v.out, at, 190 - (i % 3) * 28, 62, 0.085, 0.95 * soft);
-						this.hiss(v.out, at, 'bandpass', 900, 380, 1.2, 0.05, 0.4 * soft);
-					}
-				} else if (ev[2] === 62) { // the great sword goes round
-					if (!(v = this.atPlayer('slash', game, ev[1], 0.34, 0.5, 0.7))) return;
-					this.hiss(v.out, v.t, 'bandpass', 1300, 240, 1.1, 0.26, 1, 0.03);
-				} else if (ev[2] === 63) { // and finds flesh and armour
-					if (!(v = this.at('shove', game, ev[3], ev[4], 0.2, 0, 0.3))) return;
-					this.thump(v.out, v.t, 150, 46, 0.13, 1);
-					this.tone(v.out, v.t, 'triangle', 610, 230, 0.1, 0.16);
-				} else if (ev[2] === 61) { // the horse brushes the crowd aside
-					if (!(v = this.at('shove', game, ev[4], ev[5], 0.13, 0, 0.16))) return;
-					this.hiss(v.out, v.t, 'bandpass', 700, 260, 0.9, 0.14, 0.9);
-					this.thump(v.out, v.t, 120, 60, 0.09, 0.6);
-				}
+				if (ev[2] >= 60 && ev[2] <= 63) this.ride(ev, game); // #730: every hero rides, so before any sound of a hero
+				else if (ev[2] === 26 && game.meta(ev[1])?.hero === 'stormcaller') this.playFx(['zap', ev[3], ev[4], ev[6], ev[7]], game);
 				break;
 			case 'zap':
 				if (!(v = this.at('zap', game, +ev[3], +ev[4], 0.15, 0, 0.14))) return;

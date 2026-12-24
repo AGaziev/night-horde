@@ -114,7 +114,7 @@ export const weaponName = hero => styles[hero]?.name ?? WEAPONS[HEROES[hero]?.we
 export const HAMMER_REACH = 105;
 // #730 «Шпора»: what the hero does after a dash. The old shorter recharge stays beside it, in the note of the card.
 // The blade reaches `reach` from the rider, one swing takes `swing` seconds and lands `wind` after its start.
-export const GALLOP = { speed: 1.5, seconds: rank => (rank ? 1.25 + rank / 4 : 0), blow: rank => .8 + rank / 10, reach: 112, swing: .42, wind: .1 };
+export const GALLOP = { speed: 1.5, seconds: rank => (rank ? 1.25 + rank / 4 : 0), blow: rank => 1.6 + rank * .4, reach: 112, swing: .42, wind: .1 };
 const GUARD = 8;
 const common = {
 	// max, category, name, action for the NEXT copy, advice or cost, shape of icon
