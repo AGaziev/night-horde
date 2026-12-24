@@ -15,7 +15,7 @@ import { MOVES } from '../../app/public/shared/card-brief.js';
 import { scenes } from './scenes.mjs';
 const { chromium } = await import(process.env.PLAYWRIGHT ?? 'playwright');
 const here = path.dirname(fileURLToPath(import.meta.url)), app = path.join(here, '../../app');
-const [wanted = 'all', out = path.join(here, '../../../horde-709/reels')] = process.argv.slice(2);
+const [wanted = 'all', out = path.join(here, '../../../night-horde-media/в работе/horde-709/reels')] = process.argv.slice(2);
 const moves = Object.keys(MOVES);
 const names = wanted === 'all' ? Object.keys(scenes) : wanted.split(',');
 const size = { width: 960, height: 540 }, TICK = 1000 / 30, SIGN = 1.3, BRIGHT = 'brightness(1.45) saturate(1.1)';

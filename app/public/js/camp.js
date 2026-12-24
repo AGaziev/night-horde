@@ -152,7 +152,6 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 	const seatsBox = $('camp-seats');
 	const closeup = $('camp-closeup');
 	const conds = $('camp-conds');
-	const evolutions = $('evolutions-open'); // #709: evolution-reels.js opens its window
 	if (!root || !scene || !seatsBox || !closeup) return { render() {}, chat() {}, clearChat() {}, reset() {} };
 	const phone = win.matchMedia?.('(max-width: 560px), (max-height: 500px)');
 	const reduced = win.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -215,6 +214,11 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 	const cuHero = figureImg(doc, null, 'camp-cu-hero');
 	stage.append(cuHero);
 	const cuPlate = mk(doc, 'div', 'camp-cu-platebox');
+	// #709: evolution-reels.js opens its window from here.
+	const evolutions = mk(doc, 'button', 'camp-cu-evolutions', 'Посмотреть эволюции');
+	evolutions.id = 'evolutions-open';
+	evolutions.type = 'button';
+	evolutions.setAttribute('aria-haspopup', 'dialog');
 	const shelf = mk(doc, 'ol', 'camp-shelf');
 	shelf.setAttribute('aria-label', 'Вещи');
 	const shopBtn = root.querySelector('.camp-cu-shop');

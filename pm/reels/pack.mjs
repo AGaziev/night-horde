@@ -1,12 +1,12 @@
 // #709. Puts the filmed reels into the game.
-//   node pm/reels/pack.mjs [dir of film.mjs]
+//   node pm/reels/pack.mjs <dir of film.mjs>
 // Copies <scene>.mp4 to app/public/reels and writes app/public/shared/reels.js: what the lobby says under a reel and when.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { scenes } from './scenes.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url)), pub = path.join(here, '../../app/public');
-const from = process.argv[2] ?? path.join(here, '../../../horde-709/reels'), to = path.join(pub, 'reels');
+const from = process.argv[2], to = path.join(pub, 'reels');
 fs.rmSync(to, { recursive: true, force: true });
 fs.mkdirSync(to, { recursive: true });
 let total = 0;
