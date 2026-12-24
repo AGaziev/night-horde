@@ -587,71 +587,6 @@
 #screen-lobby.camp .camp-look { font: 24px/1 system-ui, sans-serif; }
 #screen-lobby.camp .camp-facet { position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; transform: rotate(45deg); background: var(--ash); }
 #screen-lobby.camp .camp-cu-close, #screen-lobby.camp .camp-cu-step { display: none; }
-/* #709. The reel of an evolution takes the place of the big figure: the same hero stands by the fire. */
-#screen-lobby.camp .has-reels .camp-cu-stage, #screen-lobby.camp .has-reels .camp-cu-platebox { display: none; }
-#screen-lobby.camp .has-reels .camp-shelf { top: 436px; }
-#screen-lobby.camp .has-reels .camp-hint { top: 392px; }
-#screen-lobby.camp .camp-reels { position: absolute; inset: 0 0 auto; color: var(--ash); font: 500 18px/1.2 var(--camp-font); }
-#screen-lobby.camp .camp-reels[hidden], #screen-lobby.camp .camp-reels [hidden] { display: none; }
-#screen-lobby.camp .camp-reel {
-	position: relative;
-	display: block;
-	width: 440px;
-	height: 248px;
-	padding: 0;
-	border: 2px solid #6b4e35;
-	background: #0c0f0d;
-	cursor: pointer;
-}
-#screen-lobby.camp .camp-reel:focus-visible, #screen-lobby.camp .camp-reel-tab:focus-visible { outline: 3px solid var(--ash); outline-offset: -3px; }
-#screen-lobby.camp .camp-reel video { display: block; width: 100%; height: 100%; object-fit: cover; }
-#screen-lobby.camp .camp-reel.paused::after {
-	content: '▶';
-	position: absolute;
-	right: 8px;
-	top: 8px;
-	padding: 6px 8px 6px 11px;
-	background: #12100e;
-	color: #ffe3ae;
-	font: 22px/1 system-ui;
-}
-#screen-lobby.camp .camp-reel-steps {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
-	align-content: center;
-	gap: 2px 0;
-	height: 58px;
-	margin: 0;
-	padding: 0;
-	list-style: none;
-	color: #bdb39e;
-}
-#screen-lobby.camp .camp-reel-steps li > span { display: inline-block; padding-bottom: 1px; border-bottom: 2px solid transparent; }
-#screen-lobby.camp .camp-reel-steps li + li::before { content: '→'; margin: 0 6px; color: #8d8370; }
-#screen-lobby.camp .camp-reel-steps li.on > span { color: #ffe0a8; border-color: #ff9a3c; }
-#screen-lobby.camp .camp-reel-steps .card-move-icon { margin-right: 3px; vertical-align: -2px; }
-#screen-lobby.camp .camp-reel-words { display: grid; align-content: center; gap: 14px; height: 306px; margin: 0; padding: 0 18px; box-sizing: border-box; font-size: 20px; }
-#screen-lobby.camp .camp-reel-tabs { display: flex; gap: 6px; }
-#screen-lobby.camp .camp-reel-tab {
-	flex: 1 1 0;
-	min-width: 0;
-	height: 118px;
-	padding: 6px 3px;
-	border: 0;
-	background: rgba(40, 38, 28, .32);
-	box-shadow: inset 0 -2px 0 #544739;
-	color: #ded4bd;
-	font: 500 16px/1.1 var(--camp-font);
-	cursor: pointer;
-}
-#screen-lobby.camp .camp-reel-tab:hover { background: #231f17; }
-#screen-lobby.camp .camp-reel-tab[aria-pressed="true"] { background: #2a2419; box-shadow: inset 0 -3px 0 #ff9a3c; color: #ffe0a8; }
-#screen-lobby.camp .camp-reel-tab b, #screen-lobby.camp .camp-reel-tab span { display: block; }
-#screen-lobby.camp .camp-reel-tab b { font-size: 18px; }
-#screen-lobby.camp .camp-reel-tab .camp-reel-pics { display: flex; justify-content: center; gap: 4px; height: 50px; }
-#screen-lobby.camp .camp-reel-pics .smithy-icon { zoom: 3; }
-
 /* The hat and look pickers: a sheet over the closeup, the explanation of each choice in it. */
 #screen-lobby.camp .camp-pick {
 	position: fixed;
@@ -915,6 +850,70 @@
 	font: 16px/1.4 system-ui, sans-serif;
 }
 #screen-lobby.camp .camp-page > form { float: right; }
+/* #709. The window with the reels of the evolutions and the button that opens it. */
+#screen-lobby.camp .lobby-actions { position: relative; }
+#screen-lobby.camp #evolutions-open {
+	position: absolute;
+	left: 0;
+	bottom: calc(100% + 14px);
+	width: 172px;
+	height: 48px;
+	padding: 0;
+	border: var(--ui-nameplate-bw, 0) solid transparent;
+	border-image: var(--ui-nameplate-1-bi, none);
+	background: none;
+	color: var(--wax);
+	font: 700 21px/1 var(--camp-font);
+	cursor: pointer;
+}
+#screen-lobby.camp #evolutions-open[hidden] { display: none; }
+#screen-lobby.camp #evolutions-open:hover { filter: brightness(1.2); }
+#screen-lobby.camp #evolutions-open:focus-visible { outline: 2px solid var(--ash); outline-offset: 2px; }
+#screen-lobby.camp .camp-evolutions { width: 972px; max-width: calc(100% - 32px); padding: 14px 24px 18px; font: 500 18px/1.2 var(--camp-font); }
+#screen-lobby.camp .camp-evolutions h2, #screen-lobby.camp .camp-evolutions form { margin: 0; }
+#screen-lobby.camp .camp-evolutions [hidden] { display: none; }
+#screen-lobby.camp .reel-heroes { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin-bottom: 14px; }
+#screen-lobby.camp .reel-hero, #screen-lobby.camp .reel-tab {
+	min-width: 0;
+	padding: 4px;
+	border: 0;
+	background: rgba(40, 38, 28, .5);
+	box-shadow: inset 0 -2px 0 #544739;
+	color: #ded4bd;
+	font: 500 16px/1.2 var(--camp-font);
+	cursor: pointer;
+}
+#screen-lobby.camp .reel-hero:hover, #screen-lobby.camp .reel-tab:hover { background: #2b261c; }
+#screen-lobby.camp .reel-hero[aria-pressed="true"], #screen-lobby.camp .reel-tab[aria-pressed="true"] { background: #3a2f1e; box-shadow: inset 0 -3px 0 #ff9a3c; color: #ffe0a8; }
+#screen-lobby.camp .reel-hero:focus-visible, #screen-lobby.camp .reel-tab:focus-visible, #screen-lobby.camp .reel-screen:focus-visible { outline: 3px solid var(--ash); outline-offset: -3px; }
+#screen-lobby.camp .reel-hero img { display: block; width: 64px; height: 64px; margin: 0 auto 2px; image-rendering: pixelated; }
+#screen-lobby.camp .reel-body { display: grid; grid-template-columns: 640px 1fr; gap: 10px 14px; }
+#screen-lobby.camp .reel-stage { height: 360px; background: #0c0f0d; }
+#screen-lobby.camp .reel-screen { position: relative; display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
+#screen-lobby.camp .reel-screen video { display: block; width: 100%; height: 100%; }
+#screen-lobby.camp .reel-screen.paused::after {
+	content: '▶';
+	position: absolute;
+	right: 10px;
+	top: 10px;
+	padding: 8px 10px 8px 13px;
+	background: #12100e;
+	color: #ffe3ae;
+	font: 24px/1 system-ui;
+}
+#screen-lobby.camp .reel-words { display: grid; align-content: center; gap: 18px; height: 100%; margin: 0; padding: 0 60px; box-sizing: border-box; font-size: 22px; }
+#screen-lobby.camp .reel-tabs { display: grid; grid-template-rows: repeat(3, 1fr); gap: 6px; }
+#screen-lobby.camp .reel-tab { display: grid; grid-template-columns: 112px 1fr; align-content: center; align-items: center; padding: 0 8px 0 4px; text-align: left; }
+#screen-lobby.camp .reel-tab b { align-self: end; font-size: 20px; }
+#screen-lobby.camp .reel-tab > span:last-child { grid-column: 2; align-self: start; }
+#screen-lobby.camp .reel-pics { grid-row: 1 / 3; display: flex; justify-content: center; gap: 4px; }
+#screen-lobby.camp .reel-pics .smithy-icon { zoom: 3; }
+#screen-lobby.camp .reel-steps { grid-column: 1 / 3; display: flex; flex-wrap: wrap; align-items: center; min-height: 30px; margin: 0; padding: 0; list-style: none; color: #bdb39e; font-size: 20px; }
+#screen-lobby.camp .reel-steps li > span { display: inline-block; padding-bottom: 1px; border-bottom: 2px solid transparent; }
+#screen-lobby.camp .reel-steps li + li::before { content: '→'; margin: 0 8px; color: #8d8370; }
+#screen-lobby.camp .reel-steps li.on > span { color: #ffe0a8; border-color: #ff9a3c; }
+#screen-lobby.camp .reel-steps .card-move-icon { margin-right: 4px; vertical-align: -2px; }
+
 #screen-lobby.camp .camp-book-body {
 	clear: both;
 	max-height: calc(100dvh - 172px);

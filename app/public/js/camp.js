@@ -17,7 +17,6 @@ import { sprites, blit, campAssets } from './sprites.js';
 import { artwork, gem, plateArt, accent } from './ogranka.js';
 import { facetName } from '/shared/ogranka.js';
 import { campReplies } from './camp-replies.js';
-import { campReels } from './camp-reels.js';
 
 const HORDE = 'horde';
 const ARRIVE_MS = 900;
@@ -217,11 +216,10 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 	const cuPlate = mk(doc, 'div', 'camp-cu-platebox');
 	const shelf = mk(doc, 'ol', 'camp-shelf');
 	shelf.setAttribute('aria-label', 'Вещи');
-	const reels = campReels({ doc, win, root });
 	const shopBtn = root.querySelector('.camp-cu-shop');
 	const story = root.querySelector('.camp-cu-story');
 	shopBtn.addEventListener('click', () => onShop());
-	closeup.append(cuClose, cuPrev, cuNext, stage, cuPlate, reels.node, shelf, hint);
+	closeup.append(cuClose, cuPrev, cuNext, stage, cuPlate, shelf, hint);
 
 	const settings = $('lobby-settings');
 	function closeSettings(back) {
@@ -488,9 +486,6 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 
 	function drawCloseup(p) {
 		closeup.hidden = !p;
-		// Another ruleset has no evolutions, the director has no hero: the big figure stays there.
-		const filmed = reels.show(p && p.role !== 'director' && last.ruleset !== 'living' ? p.hero : null);
-		closeup.classList.toggle('has-reels', filmed);
 		if (!p) return;
 		const mine = p.pid === me;
 		closeup.classList.toggle('mine', mine);
@@ -631,7 +626,6 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 		},
 		clearChat: replies.clear,
 		reset() {
-			reels.show(null);
 			last = null;
 			known = null;
 			selected = null;

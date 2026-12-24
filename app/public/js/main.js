@@ -30,6 +30,7 @@ import { setupShop, decorateName, renderOgBlock } from './shop.js';
 import { setupCircle } from './circle.js';
 import { ChatBubbles } from './chat-bubbles.js';
 import { setupHeroStories } from './hero-stories.js';
+import { setupEvolutionReels } from './evolution-reels.js';
 import { HORDE_RULESET, HORDE_SECONDS } from '/shared/horde-content.js';
 import { HordeUI } from './horde-ui.js';
 import { SmithyUI } from './smithy.js';
@@ -261,7 +262,10 @@ const campPages = [...document.querySelectorAll('.camp-pages button')].map(butto
 	return { button, dialog, section: dialog.querySelector('section') };
 });
 
+const evolutionReels = setupEvolutionReels({ ownHero: () => state.hero });
+
 function syncCampPages(leaving = false) {
+	evolutionReels.sync(!leaving && state.lobby?.ruleset !== 'living');
 	for (const { button, dialog, section } of campPages) {
 		button.hidden = section.hidden;
 		if (dialog.open && (leaving || button.hidden)) {

@@ -160,6 +160,7 @@
 					</div>
 				</div>
 				<div class="lobby-actions">
+					<button id="evolutions-open" type="button" aria-haspopup="dialog" aria-controls="evolutions">Эволюции</button>
 					<button id="lobby-ready" class="btn camp-ready" aria-pressed="false">Я готов</button>
 					<button id="lobby-start" class="btn btn-primary camp-night" hidden>В ночь <span id="lobby-ready-count" class="camp-night-n"></span></button>
 				</div>
@@ -206,6 +207,18 @@
 					</section>
 				</dialog>
 				<p id="lobby-hint" class="muted small center"></p>
+				<dialog id="evolutions" class="panel game-dialog camp-page camp-evolutions" aria-labelledby="evolutions-title">
+					<header class="game-dialog-head"><h2 id="evolutions-title">Эволюции</h2><form method="dialog"><button class="btn btn-ghost btn-small" autofocus>Закрыть</button></form></header>
+					<div id="evolutions-heroes" class="reel-heroes" role="group" aria-label="Герой"></div>
+					<div class="reel-body">
+						<div class="reel-stage">
+							<button id="evolutions-reel" class="reel-screen" type="button"><video muted loop playsinline tabindex="-1" aria-hidden="true"></video></button>
+							<p id="evolutions-words" class="reel-words" hidden></p>
+						</div>
+						<div id="evolutions-list" class="reel-tabs" role="group" aria-label="Эволюция"></div>
+						<ol id="evolutions-steps" class="reel-steps"></ol>
+					</div>
+				</dialog>
 				<dialog id="camp-book-dialog" class="panel game-dialog camp-page" aria-labelledby="duo-book-title">
 					<form method="dialog"><button class="btn btn-ghost btn-small" autofocus>Закрыть</button></form>
 					<section id="duo-book" class="duo-book">

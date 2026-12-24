@@ -7,7 +7,10 @@ import { pathToFileURL } from 'node:url';
 const app = process.cwd();
 const src = p => pathToFileURL(path.join(app, p)).href;
 
-// One clock for the simulation. Real until "freeze", then only by hand.
+// One clock for the simulation. Real until the run starts, then whole ticks, after "freeze" only by hand.
+// Any part of a tick left over would change the reel.
+const TICK = 1000 / 30;
+let held = false;
 const realNow = performance.now.bind(performance), realDate = Date.now, every = globalThis.setInterval;
 let frozen = null, dateBase = 0, loop = null;
 performance.now = () => frozen ?? realNow();
@@ -15,7 +18,15 @@ Date.now = () => (frozen === null ? realDate() : Math.round(dateBase + frozen));
 globalThis.setInterval = (fn, ms, ...rest) => {
 	if (loop || Math.abs(ms - 1000 / 30) > .01) return every(fn, ms, ...rest);
 	loop = fn;
-	return every(() => { if (frozen === null) fn(); }, ms);
+	return every(() => {
+		if (frozen === null) return fn();
+		if (held) return;
+		if (!room.time) {
+			// The server sums up its own time: step finely up to the edge of a tick, then stay a little past it.
+			for (let i = 0; !room.time && i < 200; i++) { frozen += .5; fn(); }
+			frozen += 5;
+		} else { frozen += TICK; fn(); }
+	}, ms);
 };
 
 // Both sides count messages, so a frame is drawn only after everything sent for it has arrived.
@@ -42,6 +53,8 @@ Room.prototype.start = function (...args) {
 	const ok = start.apply(this, args);
 	if (!ok) return ok;
 	room = this;
+	frozen = realNow();
+	dateBase = realDate() - frozen;
 	const h = this.heroes.get(1);
 	[h.x, h.y] = [scene.place[0] + scene.from[0], scene.place[1] + scene.from[1]];
 	this.enemies.length = 0;
@@ -84,7 +97,7 @@ const state = () => {
 		foes: room.enemies.filter(e => !e.dead).map(e => [Math.round(e.x - origin.x), Math.round(e.y - origin.y)]) };
 };
 process.on('message', m => {
-	if (m.freeze) { frozen = realNow(); dateBase = realDate() - frozen; stage(); }
+	if (m.freeze) { held = true; stage(); }
 	if (m.tick) {
 		frozen += m.tick;
 		if (++ticks === 4) deal();

@@ -6,7 +6,7 @@ import { MOVES } from '../public/shared/card-brief.js';
 import { HEROES } from '../public/shared/content.js';
 import { REELS } from '../public/shared/reels.js';
 
-// #709. The reels of the lobby: written by pm/reels, shown by camp-reels.js.
+// #709. The reels of the lobby: written by pm/reels, shown by evolution-reels.js.
 const dir = new URL('../public/reels/', import.meta.url);
 
 test('every hero offers three pairs of evolutions, the second grows from the first', () => {

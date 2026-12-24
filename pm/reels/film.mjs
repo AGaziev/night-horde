@@ -1,8 +1,9 @@
 // #709. Films the staged scenes in the real client, frame by frame.
 //   PLAYWRIGHT=/path/to/playwright/index.mjs node pm/reels/film.mjs [scene,scene|all] [out dir]
 // The server and the page share a clock that moves only between two frames, so a loaded machine changes nothing
-// and the same scene always gives the same reel. Names, bars and the HUD stay out of the frame.
+// and a scene plays the same way in every take. Only the phase of an animation may differ. Names, bars and the HUD stay out of the frame.
 // Result: <scene>.mp4 (needs ffmpeg) and per scene frames/*.png, reel.json with what the server counted.
+// `all` also puts the reels and their words into app/public, see pack.mjs.
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -48,6 +49,8 @@ function stopwatch() {
 // Runs in the page once the scene stands: a still camera, no name, no bars.
 function direct({ origin, from, hide }) {
 	const { game, renderer } = __nh;
+	__film.step(1000 / 60);
+	game.posTimer = .005; // the hero's place goes out on the same frames in every take
 	Object.assign(game.local, { x: origin.x + from[0], y: origin.y + from[1] });
 	renderer.dprCtl.lock(1);
 	window.__aim = ([x, y, w]) => { renderer.baseZoom = innerWidth / w; game.cameraAnchor = () => ({ x: origin.x + x, y: origin.y + y }); };
@@ -105,8 +108,14 @@ try {
 		const errors = [], waiting = new Map();
 		let id = 0, ctx;
 		child.stderr.on('data', d => errors.push('server: ' + d));
-		child.on('message', m => { waiting.get(m.id)?.(m); waiting.delete(m.id); });
-		const ask = m => new Promise(done => { waiting.set(++id, done); child.send({ ...m, id }); });
+		child.on('message', m => { waiting.get(m.id)?.done(m); waiting.delete(m.id); });
+		let gone = null;
+		child.on('exit', code => { gone = Error('сервер остановился, код ' + code + ': ' + errors.join('').slice(0, 2000)); for (const { fail } of waiting.values()) fail(gone); });
+		const ask = m => new Promise((done, fail) => {
+			if (gone) return fail(gone);
+			waiting.set(++id, { done, fail });
+			child.send({ ...m, id });
+		});
 		try {
 			const [{ ready }] = await Promise.race([once(child, 'message'), once(child, 'exit').then(() => [{}])]);
 			assert(ready, 'сервер не поднялся: ' + errors.join(''));
@@ -181,3 +190,5 @@ try {
 		}
 	}
 } finally { await browser.close(); }
+// The full set goes straight into the game.
+if (wanted === 'all' && !process.exitCode) execFileSync(process.execPath, [path.join(here, 'pack.mjs'), out], { stdio: 'inherit' });
