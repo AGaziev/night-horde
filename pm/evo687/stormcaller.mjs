@@ -101,7 +101,7 @@ export const scenes = {
 	trioThird: scene([K, L, G, T], night(290, 46, 1.2), whole, { ally: 'witch', ms: 20000 }),
 	boss: scene([K, L, G, F], boss, whole), shots: scene([K, L, G, F], spit, whole), none: scene([], night(200, 26), loop),
 	// The server deals the hand itself: an evolution, then its development.
-	offer: hand(['teeth', 'special', 'ratchet', 'teeth', 'special', 'ratchet', 'teeth'], L), offerNext: hand(['teeth', 'special', 'ratchet', 'teeth', 'special', 'ratchet', 'teeth', L, 'special', 'ratchet', 'teeth', 'special'], S),
+	offer: hand(['teeth', 'special', 'ratchet', 'teeth', 'special', 'ratchet', 'teeth'], K), offerNext: hand(['teeth', 'special', 'ratchet', 'teeth', 'special', 'ratchet', 'teeth', L, 'special', 'ratchet', 'teeth', 'special'], S),
 	// A run saved with retired cards: its results still name them.
 	old: { cards: ['teeth', 'special', 'stormcallerLeap', 'stormcallerRain', 'stormcallerTroika'], hp: 500, setup({ room }) { setTimeout(() => room.finish(false), 2500); }, async play({ wait, shot }) { await wait(7000); await shot('results'); } },
 };
