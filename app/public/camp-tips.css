@@ -15,7 +15,9 @@
    beside it even with every place taken and a sign over the hero. */
 @media (min-width: 1280px) and (min-height: 720px) {
 	#screen-lobby:not([hidden]) ~ #snd { top: calc(min(100dvh - 774px, 50dvh - 400px) + 114px); }
+	#screen-lobby:not([hidden]) ~ #snd .snd-panel { top: 0; max-height: min(75vh, 100dvh - min(100dvh - 774px, 50dvh - 400px) - 122px); }
 	#screen-lobby:not([hidden]) ~ #chat { top: calc(min(100dvh - 774px, 50dvh - 400px) + 210px); bottom: auto; }
+	#screen-lobby.camp .lobby-settings { left: 56px; } /* the open settings stand beside the column */
 }
 #screen-lobby:not([hidden]) ~ #snd .snd-btn::before,
 #screen-lobby:not([hidden]) ~ #chat :is(.chat-toggle, .chat-close, .chat-send)::before {

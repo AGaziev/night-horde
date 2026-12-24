@@ -49,7 +49,7 @@ const readTip = (p, k) => p.evaluate((i) => {
 	const covers = !open ? [] : [...document.querySelectorAll('button, input, a, .camp-seat[data-pid] *')].filter((x) => !x.contains(e) && !e.contains(x)
 		&& !x.matches('.camp-seat, .camp-body') && x.checkVisibility({ visibilityProperty: true }) && cross(x.getBoundingClientRect()));
 	return {
-		icon: e.dataset.uiIcon ?? e.dataset.slot ?? (e.id || e.className), text: open ? tip.textContent : '',
+		node: [...document.querySelectorAll('*')].indexOf(e), icon: e.dataset.uiIcon ?? e.dataset.slot ?? (e.id || e.className), text: open ? tip.textContent : '',
 		name: e.getAttribute('aria-label') ?? e.closest('button')?.getAttribute('aria-label') ?? '', control: e.matches('button:not(.hero-card)'), // a card is named by its visible words
 		title: e.closest('[title]')?.title ?? '', covers: covers.map((x) => x.id || x.getAttribute('aria-label') || `${x.closest('.camp-seat')?.dataset.name ?? ''} ${x.className}`),
 		inside: open && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, own: open && cross(o),
@@ -98,10 +98,10 @@ async function checkCaptions(p, state, icons = ICONS) {
 async function checkKeyboard(p) {
 	const rows = [];
 	await p.evaluate(() => document.activeElement.blur());
-	for (let i = 0; i < 40; i++) {
+	for (let i = 0; i < 60; i++) {
 		await p.keyboard.press('Tab');
 		const r = await readTip(p, null);
-		if (rows.length && r.icon === rows[0].icon) break;
+		if (rows.length && r.node === rows[0].node) break;
 		rows.push(r);
 	}
 	captions.keyboard = rows;
@@ -117,6 +117,25 @@ async function checkKeyboard(p) {
 	assert.ok(!await p.evaluate(() => document.querySelector('#camp-tip').matches(':popover-open')));
 	await p.click('#lobby-hero-change'); // #608: the same Esc folds the row of heroes
 	await p.evaluate(() => document.activeElement.blur());
+}
+
+// The column on the left: beside the open settings of the room, and its own sound panel opens inside the window.
+async function checkColumn(p) {
+	const box = (sel) => p.locator(sel).boundingBox();
+	const room = await box('#lobby-settings');
+	for (const sel of ['#snd-toggle', '#snd-more', '#chat-toggle']) { const b = await box(sel); assert.ok(b.x + b.width <= room.x, `${sel} lies on the settings of the room`); }
+	await p.click('#snd-more');
+	for (const [width, height] of [[1280, 720], [1440, 900], [1920, 1080]]) {
+		await p.setViewportSize({ width, height });
+		await wait(100);
+		const b = await box('#snd-panel');
+		assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.width <= width && b.y + b.height <= height, `the sound panel at ${width}×${height}: ${JSON.stringify(b)}`);
+	}
+	await p.setViewportSize({ width: 1280, height: 720 });
+	await shot(p, '02-host-sound');
+	await p.click('#snd-more');
+	if (!await p.locator('#lobby-settings').isVisible()) await p.click('.camp-conds-row'); // a press outside has closed them
+	console.log('column ok');
 }
 
 // Every place at the fire is taken, everyone wears a sign and a two-line plate: the least free ground there can be.
@@ -169,6 +188,7 @@ try {
 	await host.locator('#lobby-daily').check();
 	await host.locator('#lobby-open').uncheck();
 	await shot(host, '02-host-settings');
+	await checkColumn(host);
 	await host.keyboard.press('Escape');
 	await shot(host, '03-host-conditions');
 	await checkCaptions(host, 'host-conditions');
@@ -212,6 +232,7 @@ try {
 	await fullCamp(host);
 	await shot(host, '11-host-full');
 	await checkCaptions(host, 'host-full', ICONS + ', .camp-conds-row, .hero-card, .camp-seat[data-pid]');
+	assert.equal(captions['host-full'].length, 27, 'the settings and 2 icons, 8 players, 5 sockets, 8 heroes, 3 buttons');
 	if (!shotsOnly) {
 		await checkChoice(host);
 		await checkKeyboard(host);
