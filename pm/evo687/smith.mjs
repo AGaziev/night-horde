@@ -1,4 +1,4 @@
-// Fights of the smith for #687. The player sees only the screen and decides every 180 ms.
+// Fights of the smith for #687 and #750. The player sees only the screen and decides every 180 ms.
 // "Play" follows the card, "flee" has not read it and just runs. Real waves unless said otherwise.
 import { guest, kite } from './stormcaller.mjs';
 const near = (v, r) => v.foes.filter(f => Math.hypot(f.x, f.y) < r);
@@ -19,7 +19,7 @@ const round = () => {
 		return turn(way, side * .9 * 2.6);
 	};
 };
-// "Остановись. Вбей первый ряд и беги."
+// "Подпусти погоню, встань на миг и сразу беги дальше."
 const stopper = () => {
 	let run = 0, stand = 0;
 	return v => {
@@ -28,26 +28,34 @@ const stopper = () => {
 		return v.walk();
 	};
 };
-// "Рвись прямо из толпы. Веди погоню за собой": a dash out, then a wide circle in front of the chase.
-const dasher = (every = 12.2) => {
-	let next = 0, until = 0, way = null;
+// "Рванул и сразу свернул. Держись рядом и бей ещё": a dash out of the crowd, then circles around the anvil.
+// `far` is the distance he keeps, `stop` makes him stand beside the iron for a blow from above.
+const forger = ({ every = 12.2, far = 150, stop = 0 } = {}) => {
+	let next = 0, until = 0, way = null, side = 1, stand = 0, again = 0;
 	return v => {
-		const l = near(v, 170), crowd = near(v, 320);
-		if (v.t > next && l.length >= 4) { next = v.t + every; until = v.t + .5; way = turn(unit(mass(l)), Math.PI); return { ...way, dash: true }; }
+		const l = near(v, 170);
+		if (v.t > next && l.length >= 4) { next = v.t + every; until = v.t + .3; way = turn(unit(mass(l)), Math.PI); side = -side; return { ...way, dash: true }; }
 		if (v.t < until) return way;
-		if (v.t < next - 4 && crowd.length) return unit(turn(mass(crowd), Math.PI * .62));
-		const w = v.walk();
-		return { x: w.x, y: w.y };
+		const q = v.extra?.[2];
+		if (!q) return v.walk();
+		const to = { x: q[1] - v.me.x, y: q[2] - v.me.y }, d = Math.hypot(to.x, to.y);
+		if (d > 420) return v.walk();
+		if (stop && v.t < stand) return { x: 0, y: 0 };
+		if (stop && v.t > again && d < 110) { stand = v.t + .36; again = v.t + stop; return { x: 0, y: 0 }; }
+		const want = stop && v.t > again ? 60 : far, round = turn(unit(to), side * Math.PI / 2), pull = (d - want) / 70, u = unit(to);
+		// Somebody right in front: step aside instead of running into him.
+		const w = v.walk(), push = near(v, 60).length ? .9 : 0;
+		return { x: round.x + u.x * pull + w.x * push, y: round.y + u.y * pull + w.y * push };
 	};
 };
 const all = () => {
-	const a = stopper(), b = dasher(12.2), c = round();
+	const a = stopper(), b = forger(), c = round();
 	let k = 0;
 	return v => {
 		const d = b(v);
 		if (d.dash) return d;
-		k = Math.floor(v.t / 4) % 2;
-		return k ? a(v) : c(v);
+		k = Math.floor(v.t / 4) % 3;
+		return k === 0 ? d : k === 1 ? a(v) : c(v);
 	};
 };
 const crowd = (n = 34, hp = 1.2) => ({ spawn, h }) => {
@@ -58,31 +66,32 @@ const wall = ({ spawn }) => { for (let i = 0; i < 6; i++) for (let j = -3; j <= 
 const live = (cards, think, at = 150, extra = {}) => ({ cards, hp: 900, waves: true, at, setup: crowd(), ...extra, play: ({ human }) => human((extra.seconds ?? 16) * 1000, think()) });
 const boss = (cards, think) => ({ cards, hp: 1500, at: 200, setup: ({ spawn }) => { spawn(240, -40, 'ram', 40); }, play: ({ human }) => human(14000, think()) });
 
-const W = ['whirl'], T = ['whirl', 'smithTop'], N = ['smithNails'], P = ['smithNails', 'smithTurnip'], A = ['smithAccordion'], D = ['smithAccordion', 'smithDance'];
+const W = ['whirl'], T = ['whirl', 'smithTwin'], B = ['smithBlow'], C = ['smithBlow', 'smithCrack'], A = ['smithAnvil'], H = ['smithAnvil', 'smithHeat'];
 const plain = ['edge', 'width'];
 // #699. Somebody else's fed cloud next to a plain smith.
 export const scenes = {
 	cloudAlly: { cards: ['whirl'], hp: 3000, waves: true, ally: 'stormcaller', setup: guest, async play({ human, wait }) { await wait(500); await human(12000, kite(.5, 120)); } },
 	// Short shots with fixed keys, to look at one move closely.
 	whirl1: { cards: W, hp: 900, at: 150, setup: wall, async play({ press, wait }) { await press('W', 420); await press('WD', 330); await press('D', 280); await press('SD', 300); await press('S', 900); await press('WA', 500); await press('A', 900); await wait(300); } },
-	top1: { cards: T, hp: 900, at: 150, setup: wall, async play({ press, wait }) { await press('W', 420); await press('WD', 330); await press('W', 900); await press('A', 700); await press('WA', 900); await press('W', 900); await press('A', 900); await wait(400); } },
-	nails1: { cards: N, hp: 900, at: 150, setup: wall, async play({ press, wait }) { await press('D', 480); await wait(380); await press('A', 1900); await wait(420); await press('A', 1600); await wait(2500); } },
-	turnip1: { cards: P, hp: 900, at: 150, setup: wall, async play({ press, wait }) { await press('D', 480); await wait(360); await press('A', 2300); await wait(420); await press('WA', 2500); } },
-	anvil1: { cards: A, hp: 900, at: 150, setup: wall, async play({ press, dash }) { await press('D', 650); await dash('A', 300); await press('A', 2600); await press('WA', 2500); } },
-	// The chase is below, so the anvil jumps over the smith.
-	anvilUp: { cards: A, hp: 900, at: 150, setup: wall, async play({ press, dash }) { await press('D', 650); await press('SD', 300); await dash('WA', 300); await press('W', 4200); } },
-	dance1: { cards: D, hp: 900, at: 150, setup: wall, async play({ press, dash }) { await press('D', 650); await dash('A', 300); await press('A', 1300); await press('W', 1000); await press('D', 1500); await press('S', 1500); } },
+	twin1: { cards: T, hp: 900, at: 150, setup: wall, async play({ press, wait }) { await press('W', 420); await press('WD', 330); await press('D', 280); await press('SD', 300); await press('S', 900); await press('WA', 500); await press('A', 900); await wait(300); } },
+	blow1: { cards: B, hp: 900, at: 150, setup: wall, async play({ press, wait }) { await press('D', 480); await wait(420); await press('A', 1500); await wait(420); await press('A', 1200); await wait(900); } },
+	crack1: { cards: C, hp: 900, at: 150, setup: wall, async play({ press, wait }) { await press('D', 480); await press('A', 900); await wait(420); await press('A', 1700); await wait(420); await press('WA', 1500); } },
+	// Rushed out, turned at once, came back for one more.
+	anvil1: { cards: ['whirl', ...A], hp: 900, at: 150, setup: wall, async play({ press, dash }) { await press('D', 650); await dash('A', 200); await press('W', 500); await press('WD', 400); await press('D', 400); await press('SD', 400); await press('S', 700); await press('SA', 400); await press('A', 700); } },
+	heat1: { cards: ['smithBlow', ...H], hp: 1500, at: 150, setup: wall, async play({ press, dash, wait }) { await press('D', 650); await dash('A', 200); await press('D', 420); await wait(6000); } },
 	whirlPlay: live([...plain, ...W], round), whirlFlee: live([...plain, ...W], () => flee, 90),
 	rivetPlay: live(['width', 'special', ...W], round), rivetFlee: live(['width', 'special', ...W], () => flee, 140),
-	topPlay: live([...plain, ...T], round), topFlee: live([...plain, ...T], () => flee, 260),
-	nailsPlay: live([...plain, ...N], stopper), nailsFlee: live([...plain, ...N], () => flee, 90),
-	turnipPlay: live([...plain, ...P], stopper), turnipFlee: live([...plain, ...P], () => flee, 260),
-	anvilPlay: live([...plain, ...A], dasher), anvilFlee: live([...plain, ...A], () => flee, 90),
-	dancePlay: live([...plain, ...D], dasher), danceFlee: live([...plain, ...D], () => flee, 260),
+	twinPlay: live([...plain, ...T], round), twinFlee: live([...plain, ...T], () => flee, 260),
+	blowPlay: live([...plain, ...B], stopper), blowFlee: live([...plain, ...B], () => flee, 90),
+	crackPlay: live([...plain, ...C], stopper), crackFlee: live([...plain, ...C], () => flee, 260),
+	anvilPlay: live([...plain, 'whirl', ...A], forger), anvilFlee: live([...plain, ...A], () => flee, 90),
+	heatPlay: live([...plain, 'whirl', ...H], forger), heatFlee: live([...plain, ...H], () => flee, 260),
+	// The three moves together, the way the owner described them.
+	forge: live([...plain, ...T, ...H], forger, 280, { setup: crowd(60, 1), seconds: 16, hp: 2500 }),
+	forgeStop: live([...plain, ...C, ...H], () => forger({ stop: 1.6 }), 280, { setup: crowd(60, 1), seconds: 16, hp: 2500 }),
 	none: live(plain, round),
-	party: live(['whirl', 'smithNails', 'smithAccordion', 'smithDance', 'width'], all, 280, { ally: 'herald', allyAt: [-120, 60], setup: crowd(70, 1), seconds: 20 }),
+	party: live(['whirl', 'smithBlow', 'smithAnvil', 'smithHeat', 'width'], all, 280, { ally: 'herald', allyAt: [-120, 60], setup: crowd(70, 1), seconds: 20 }),
 	partyNone: live(plain, all, 280, { ally: 'herald', allyAt: [-120, 60], setup: crowd(70, 1), seconds: 20 }),
-	party2: live(['whirl', 'smithTop', 'smithNails', 'smithTurnip'], all, 200, { ally: 'smith', allyAt: [-90, 90], setup: crowd(50, 1), seconds: 16 }),
-	bossAll: boss(['whirl', 'smithTop', 'smithNails', 'smithAccordion'], all),
-	bossDance: { cards: D, hp: 1500, at: 200, setup: ({ spawn }) => { spawn(200, 0, 'ram', 40); for (let i = 0; i < 9; i++) spawn(120 + i % 3 * 26, -40 + Math.floor(i / 3) * 34, 'ghoul', 5); }, async play({ press, dash, human }) { await press('D', 200); await dash('A', 300); await human(9000, flee); } },
+	party2: live(['whirl', 'smithTwin', 'smithBlow', 'smithCrack'], all, 200, { ally: 'smith', allyAt: [-90, 90], setup: crowd(50, 1), seconds: 16 }),
+	bossAll: boss(['whirl', 'smithTwin', 'smithBlow', 'smithAnvil'], all),
 };

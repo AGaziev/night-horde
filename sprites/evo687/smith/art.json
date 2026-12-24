@@ -208,5 +208,75 @@
       36
     ],
     "bodyRadius": 0
+  },
+  "evo_smith_down": {
+    "file": "evo_smith_down.png",
+    "cell": [
+      70,
+      70
+    ],
+    "frames": 2,
+    "fps": 0,
+    "anchor": [
+      35,
+      66
+    ],
+    "bodyRadius": 0
+  },
+  "evo_smith_ring": {
+    "file": "evo_smith_ring.png",
+    "cell": [
+      96,
+      60
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      48,
+      30
+    ],
+    "bodyRadius": 0
+  },
+  "evo_smith_rocks": {
+    "file": "evo_smith_rocks.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      48,
+      48
+    ],
+    "bodyRadius": 0
+  },
+  "evo_smith_sparks": {
+    "file": "evo_smith_sparks.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 1,
+    "fps": 0,
+    "anchor": [
+      32,
+      32
+    ],
+    "bodyRadius": 0
+  },
+  "evo_smith_crack": {
+    "file": "evo_smith_crack.png",
+    "cell": [
+      64,
+      40
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      32,
+      20
+    ],
+    "bodyRadius": 0
   }
 }

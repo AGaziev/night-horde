@@ -1,12 +1,12 @@
-// #685, #687. The native hammer: one chain per throw, a hit on the outgoing leg and a hit on the
-// return are separate contacts. The moves live beside it: evo-smith-whirl, -nails and -anvil.
+// #685, #687, #750. The native hammer: one chain per throw, a hit on the outgoing leg and a hit on the
+// return are separate contacts. The moves live beside it: evo-smith-whirl, -blow and -anvil.
 import { distance, hitCircle, point, position, round } from './smithy-native.js';
 import { count, effectSource, usable } from './arsenal-effects.js';
 import { releaseAll } from './evo-puppet.js';
 import { HAMMER_REACH as reachBonus } from '../public/shared/arsenal.js';
 import { folkRow } from './evo-smith-folk.js';
 import * as whirl from './evo-smith-whirl.js';
-import * as nails from './evo-smith-nails.js';
+import * as blow from './evo-smith-blow.js';
 import * as anvil from './evo-smith-anvil.js';
 
 const active = (room, h) => room.forgeLevels && h.hero === 'smith' && h.arsenal && usable(room, h);
@@ -16,7 +16,7 @@ export function aim(c, p, kind, range) {
 	const { room, h, id, s } = c;
 	if (id !== 'orbit' || !active(room, h)) return undefined;
 	// The one hammer is busy: it circles, flies into the heap or hangs over the heads.
-	if (kind === 'main' && (s.smithWhirl || nails.busy(c))) return null;
+	if (kind === 'main' && (s.smithWhirl || blow.busy(c))) return null;
 	const reach = range + reachBonus;
 	let target = null, best = Infinity;
 	for (const e of room.grid.query(p.x, p.y, reach + room.maxEnemyR, [])) {
@@ -116,6 +116,7 @@ function advance(c, q, api) {
 		if (slam && !e.dead && !e.boss && !e.caravan && !e.outpost) room.stun(e, .3);
 		if (q.main && seen.size <= 2) room.fx.push(['forgefx', h.pid, 1, round(e.x), round(e.y)]);
 	}
+	anvil.struck(c, before, head, q, q.damage, (land ? 40 : 24) * q.area);
 	if (land && q.special) {
 		const r = 60 * q.area;
 		room.fx.push(['forgefx', h.pid, 3, round(head.x), round(head.y), round(r)]);
@@ -133,18 +134,17 @@ export function step(c, dt, old, api) {
 	if (s.smithFin !== undefined && s.smithFin !== !!room.fin) clear(h, s);
 	s.smithFin = !!room.fin;
 	if (b.whirl) whirl.step(c, len, api);
-	else if (b.smithNails || b.smithAccordion) whirl.course(c, len);
-	if (b.smithNails) nails.step(c, api);
-	if (b.smithAccordion) anvil.step(c);
-	const throws = s.evo;
-	if (!throws?.length) return;
+	else if (b.smithBlow) whirl.course(c, len);
+	blow.step(c, api);
+	const throws = s.evo ?? [];
 	for (let i = throws.length - 1; i >= 0; i--) {
 		if (throws[i].finale !== room.fin || !advance(c, throws[i], api)) throws.splice(i, 1);
 	}
+	anvil.step(c);
 }
 
 function clear(h, s) {
-	s.evo = s.smithRun = s.smithWhirl = s.smithSlam = s.smithAnvil = s.smithTop = s.smithSpark = s.smithRows = s.smithBand = s.smithTrail = null;
+	s.evo = s.smithRun = s.smithWhirl = s.smithSlam = s.smithCrack = s.smithAnvil = null;
 	releaseAll(h);
 }
 
@@ -159,11 +159,11 @@ export function row(h, room) {
 	return throws.map(q => [round(q.at * 100), round(q.start.x), round(q.start.y), round(q.end.x), round(q.end.y), q.flags, round(q.area * 100)]);
 }
 
-// [whirl, slam, anvil, sparks on a boss, led bodies]
+// [whirl, blow, anvil, bodies in the air]
 export function extraRow(h, room) {
 	if (!room || !active(room, h)) return null;
 	const s = h.arsenalState;
-	if (!s?.gear || !(s.gear.whirl || s.gear.smithNails || s.gear.smithAccordion)) return null;
-	const out = [whirl.row(s, s.k.area * h.mods.areaMul), nails.row(s), anvil.row(s), whirl.sparkRow(s), folkRow(h)];
+	if (!s?.gear || !(s.gear.whirl || s.gear.smithBlow || s.gear.smithAnvil)) return null;
+	const out = [whirl.row(s, s.k.area * h.mods.areaMul), blow.row(s), anvil.row(s), folkRow(h)];
 	return out.some(Boolean) ? out : null;
 }
