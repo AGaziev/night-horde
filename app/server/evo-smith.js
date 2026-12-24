@@ -144,7 +144,7 @@ export function step(c, dt, old, api) {
 }
 
 function clear(h, s) {
-	s.evo = s.smithRun = s.smithWhirl = s.smithSlam = s.smithCrack = s.smithAnvil = null;
+	s.evo = s.smithRun = s.smithWhirl = s.smithSlam = s.smithCrack = s.smithAnvil = s.smithWaves = null;
 	releaseAll(h);
 }
 

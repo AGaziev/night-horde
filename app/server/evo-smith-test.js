@@ -150,8 +150,8 @@ test('#685 smith cannot sweep across a teleport, a new finale or a lost life', (
 });
 
 // --- #687: whole fights through room.tick with movement as the client sends it ---
-function fight(cards, { ally = null, at = 100, hp = 1e6 } = {}) {
-	const room = new Room('SMITH', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
+function fight(cards, { ally = null, at = 100, hp = 1e6, send = () => {} } = {}) {
+	const room = new Room('SMITH', send, { smithy: true, forgeItems: true, forgeLevels: true });
 	room.setMode('lunch');
 	room.addPlayer(1, 'A', 'smith');
 	if (ally) room.addPlayer(2, 'B', ally);
@@ -485,7 +485,7 @@ test('#750 «Наковальня»: a boss takes most of an aimed ring, a hamme
 		boss.boss = true;
 		boss.speed = 0;
 		f.room.hurtEnemy = function (e, power, h, src, ...rest) {
-			if (e === boss && src?.arsenalEffect === 'smithAnvil') took.push(power / q.waves[0].power);
+			if (e === boss && src?.arsenalEffect === 'smithAnvil') took.push(power / f.h.arsenalState.smithWaves[0].power);
 			return hurt.call(this, e, power, h, src, ...rest);
 		};
 		play(f);
@@ -495,6 +495,64 @@ test('#750 «Наковальня»: a boss takes most of an aimed ring, a hamme
 	const aimed = share(['smithBlow', 'smithAnvil'], f => { f.go(.35, 1, 0); f.go(.6); });
 	const grazed = share(['whirl', 'smithAnvil'], f => { f.go(.5, 0, -1); f.go(.8, 1, -1); });
 	assert.ok(aimed >= .7 && grazed <= aimed / 3, `${aimed} and ${grazed}`);
+});
+
+test('#750 «Наковальня»: a ring on its way runs out where it began, even if the smith rushes off again', () => {
+	// The hammer rings the hot iron, `again` puts a new anvil two ticks later.
+	const run = (cards, play, again) => {
+		const seen = new Map([[1, []], [2, []]]);
+		const f = fight([...cards, 'smithHeat'], { ally: 'knight', send: (pid, m) => {
+			if (m.t === 's') for (const e of m.fx ?? []) if (e[0] === 'forgefx' && e[2] === 30) seen.get(pid)?.push(e.slice(2));
+		} });
+		f.room.heroes.get(2).x = f.h.x + 260; // sees the anvil from aside
+		f.quiet();
+		assert.ok(f.dash(-1, 0));
+		f.go(.2, -1, 0);
+		const q = f.h.arsenalState.smithAnvil, spot = [q.x, q.y], hits = [], hurt = f.room.hurtEnemy;
+		const put = (name, x, y) => Object.assign(f.foe(q.x - f.h.x + x, q.y - f.h.y + y, 1e7), { name, speed: 0 });
+		put('near', 30, 0);
+		put('far', 0, 150);
+		put('boss', 0, -150).boss = true;
+		q.heat = 2;
+		q.rang = f.room.time - 1;
+		const before = q.rang;
+		f.room.hurtEnemy = function (e, power, h, src, ...rest) {
+			if (src?.arsenalEffect === 'smithAnvil') hits.push([e.name, Math.round(power * 100) / 100]);
+			return hurt.call(this, e, power, h, src, ...rest);
+		};
+		let rang = null, fresh = null;
+		// Until the first ring is over, before the hammer can ring once more.
+		for (let i = 0; i < 90 && !(rang !== null && f.room.time - rang > .3); i++) {
+			f.go(dt, ...play(i * dt));
+			if (q.rang === before) continue;
+			rang ??= f.room.time;
+			if (again && !fresh && f.room.time - rang > .05) {
+				f.h.dashReadyAt = 0;
+				assert.ok(f.dash(-1, 0));
+				fresh = f.h.arsenalState.smithAnvil;
+				assert.notEqual(fresh, q);
+				assert.deepEqual([fresh.heat, fresh.rang < 0], [0, true], 'the new anvil is cold and silent');
+				assert.ok(hits.every(([name]) => name === 'near'), 'the ring has not reached the far ones yet');
+			}
+		}
+		assert.ok(rang !== null && (!again || fresh), cards.join());
+		return { spot, seen, first: new Map([...hits].reverse()), n: name => hits.filter(h => h[0] === name).length };
+	};
+	const blow = t => t < .35 ? [1, 0] : [0, 0], turn = t => t < .5 ? [0, -1] : [1, -1];
+	for (const [cards, play, part] of [[['smithBlow', 'smithAnvil'], blow, .8], [['whirl', 'smithAnvil'], turn, .2]]) {
+		const plain = run(cards, play, false), rushed = run(cards, play, true);
+		for (const r of [plain, rushed]) {
+			for (const name of ['near', 'far', 'boss']) assert.equal(r.n(name), 1, `${cards}: ${name} is hit once`);
+			assert.ok(Math.abs(r.first.get('boss') / r.first.get('far') - part) < .01, 'the share of the boss');
+			for (const pid of [1, 2]) {
+				assert.equal(r.seen.get(pid).length, 1, 'both see one ring');
+				const [, x, y, radius, n] = r.seen.get(pid)[0];
+				assert.deepEqual([x, y, n], [...r.spot.map(Math.round), 2]);
+				assert.ok(radius > 165);
+			}
+		}
+		assert.deepEqual([...rushed.first], [...plain.first]);
+	}
 });
 
 test('#750 «Пока горячо»: every blow in a row rings wider and harder, a rest cools it', () => {
@@ -507,7 +565,7 @@ test('#750 «Пока горячо»: every blow in a row rings wider and harder
 		const q = f.h.arsenalState.smithAnvil, e = f.foe(q.x - f.h.x + 60, 0, 1e7);
 		e.speed = 0;
 		let seen = 0;
-		f.go(8, 0, 0, () => { e.x = q.x + 60; e.y = q.y; if (q.rang !== seen && q.waves.length) { seen = q.rang; out.push([q.waves.at(-1).r, q.waves.at(-1).power, q.heat]); } });
+		f.go(8, 0, 0, () => { e.x = q.x + 60; e.y = q.y; const w = f.h.arsenalState.smithWaves?.at(-1); if (q.rang !== seen && w) { seen = q.rang; out.push([w.r, w.power, q.heat]); } });
 		return { f, q, out };
 	};
 	const plain = rings(['smithBlow', 'smithAnvil']).out;
