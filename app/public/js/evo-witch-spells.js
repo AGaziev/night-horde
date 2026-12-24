@@ -7,7 +7,7 @@ const TAU = Math.PI * 2, FOOT = 13, STEP = 24;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const arc = k => 4 * k * (1 - k); // 0 → 1 → 0
 const mix = (a, b, k) => a + (b - a) * k;
-const FLIGHT = 0, CIRCLE = 1, TOAD = 2;
+const FLIGHT = 0, CIRCLE = 1, TOAD = 2, SWEPT = 3;
 const SIZE = [1, 1.4, 1.9, 2.3]; // the toad against the smallest one
 const TOADS = ['s', 'm', 'l', 'xl'].map(x => 'evo_witch_toad_' + x);
 const SIT = 0, THROAT = 1, CROUCH = 2, UP = 3, FALL = 4, SPLAT = 5;
@@ -35,7 +35,7 @@ function put(ctx, art, frame, x, foot, flip = false, alpha = 1, rot = 0, scale =
 // not a snapshot later. A partner's waits for its own moment.
 function flying({ game, extra, own, tm }) {
 	const ride = own && game.flight?.epoch === game.moveEpoch && game.flight?.ride;
-	const q = extra?.[FLIGHT] || (ride ? [ride[1] - 65, ride[1], 0] : null), now = own && game.teleNow ? game.teleNow() : tm;
+	const q = extra?.[FLIGHT] || (ride ? [ride[1] - 45, ride[1], 0] : null), now = own && game.teleNow ? game.teleNow() : tm;
 	return q && now < q[1] / 100 && (own || now >= q[0] / 100) ? { age: Math.max(0, now - q[0] / 100), left: q[1] / 100 - now, n: q[2] } : null;
 }
 
@@ -60,13 +60,24 @@ function recall(v) {
 
 // ---------------------------------------------------------------- bodies
 
-export function skins(v, enemy, hero) {
-	const { renderer, game, row, tm, events, own } = v, q = flying(v);
-	for (const { data, age } of events) {
-		if (data[0] !== 52 || !data[4] || age > .28) continue;
-		const k = age / .28, side = Math.cos(data[3] / 100) < 0 ? -1 : 1;
-		enemy(data[4], { calm: true, lift: arc(k) * 15, rot: side * arc(k) * .45 });
+// Who is off his feet: only the server's word, never the flash of a blow. The next snapshot already lacks
+// a body that gets up before it, so the previous one tells the rest, unless it was let go early.
+function swept({ extra, prevExtra, game, tm }, visit) {
+	const now = extra?.[SWEPT] || [], before = prevExtra?.[SWEPT] || [], seen = new Set(), next = game.view?.b?.tm ?? tm;
+	for (const [list, last] of [[now, false], [before, true]]) for (let i = 0; i < list.length; i += 4) {
+		const [id, from, until, side] = [list[i], list[i + 1] / 100, list[i + 2] / 100, list[i + 3]];
+		if (seen.has(id) || last && until > next + .01) continue;
+		seen.add(id);
+		if (tm >= from - .005 && tm < until) visit(id, tm - from, side);
 	}
+}
+
+export function skins(v, enemy, hero) {
+	const { renderer, game, row, tm, own } = v, q = flying(v);
+	swept(v, (id, age, side) => {
+		const u = arc(clamp(age / .28));
+		enemy(id, { calm: true, lift: u * 15, rot: side * u * .45 });
+	});
 	if (!q) return;
 	const pid = row[P.pid], meta = game.meta(pid), art = renderer.sprites.tinted('evo_witch_fly', meta.color), m = recall(v);
 	if (!art) return;

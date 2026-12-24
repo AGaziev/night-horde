@@ -1,15 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
 import { Room } from './game.js';
 import { HERO_VERBS, PLAYER_RADIUS, TICK_HZ } from '../public/shared/content.js';
 import { gearOf } from '../public/shared/arsenal.js';
 import { doublePos } from './hero-verbs.js';
 import { arsenalRow } from './arsenal-combat.js';
-import { held } from './evo-puppet.js';
+import { harmless as calmOnServer, held } from './evo-puppet.js';
 import { evolutionCards } from '../public/shared/evolutions.js';
 import { rideHeading } from '../public/shared/evo-mount.js';
 import { FLIGHT } from './evo-witch-flight.js';
 import { CIRCLE, TOAD } from './evo-witch-circle.js';
+
+registerHooks({ resolve: (name, context, next) => next(name.startsWith('/shared/') ? new URL('../public' + name, import.meta.url).href : name, context) });
+const { P } = await import('../public/js/game.js');
+const { collectSkins, weaponStatus } = await import('../public/js/evo-weapons.js');
+const { harmless: calmOnClient } = await import('../public/js/squad-clarity.js');
 
 function setup(cards, ally = false) {
 	const events = [];
@@ -238,6 +244,7 @@ function walker(cards, ally = false) {
 	return { ...c, row, go, rush, round, weak, still };
 }
 const stats = h => h.arsenalStats ?? {};
+const DASH_TIME = .55; // the dash with the plain flight
 
 test('#752 The dash goes on as a flight a little longer than a dash, and the first answer already tells the client', () => {
 	const messages = [], { h, room, go, rush, row } = walker(['witchFlight']);
@@ -324,6 +331,111 @@ test('#752 «Вираж»: every swept enemy prolongs the flight, never past the
 	assert(many > few && many < FLIGHT.most + .1, `${many}`);
 });
 
+test('#752 440 is the limit of the whole way with any boots, and the plain flight does not grow with them either', () => {
+	const way = (cards, n) => {
+		const { h, go, rush, row, still, room } = walker(cards);
+		room.recalcMods(h);
+		go(.2, null);
+		for (let i = 0; i < n; i++) still(h.x + 40 + i * 14, h.y + (i % 2 ? 12 : -12));
+		rush();
+		const from = room.time;
+		let x = h.x, y = h.y, sum = 0;
+		assert(go(4, [1, 0], () => { sum += Math.hypot(h.x - x, h.y - y); x = h.x; y = h.y; return !row()[0] && room.time > from + .2; }));
+		return [sum, h.mods.speedMul];
+	};
+	for (const boots of [0, 1, 2, 5]) {
+		const own = Array(boots).fill('boots'), [plain, mul] = way(['witchFlight', ...own], 0), [long] = way(['witchFlight', 'witchVirage', ...own], 60);
+		assert(boots ? mul > 1 : mul === 1);
+		assert(plain > 255 && plain < 330, `${boots}: ${plain}`);
+		assert(long > 400 && long <= FLIGHT.range, `${boots}: ${long}`);
+	}
+	// The boots put on in the middle of the flight do not carry her further either.
+	const { h, go, rush, row, still, room } = walker(['witchFlight', 'witchVirage']);
+	go(.2, null);
+	for (let i = 0; i < 60; i++) still(h.x + 40 + i * 14, h.y + (i % 2 ? 12 : -12));
+	const x = h.x;
+	rush();
+	go(.2, [1, 0]);
+	h.mods.speedMul = 1.6;
+	assert(go(2, [1, 0], () => !row()[0]));
+	assert(h.x - x > 400 && h.x - x <= FLIGHT.range, `${h.x - x}`);
+});
+
+test('#752 «Вираж» is prolonged and counted only by the really swept: an elite and a boss are struck and give nothing', () => {
+	const fly = put => {
+		const w = walker(['witchFlight', 'witchVirage']);
+		w.go(.2, null);
+		const foes = [100, 150, 200, 250].map((d, i) => put(w, w.h.x + d, w.h.y + (i % 2 ? 14 : -14)));
+		w.rush();
+		const from = w.room.time;
+		let n = 0, said = '';
+		assert(w.go(4, [1, 0], () => {
+			const q = w.row()[0];
+			if (q) { n = q[2]; said = weaponStatus('witch', 'witchVirage', { extra: w.row() }); }
+			return !q && w.room.time > from + .2;
+		}));
+		return { n, said, time: w.room.time - from, stat: stats(w.h).witchSwept ?? 0, struck: foes.filter(e => e.hp < e.maxHp).length };
+	};
+	const elite = fly((w, x, y) => { const e = w.still(x, y); w.room.setElite(e, 'armored'); return e; });
+	const boss = fly((w, x, y) => { const e = w.room.spawnEnemy('ram', [w.h], 5, [x, y]); e.hp = e.maxHp = 1e6; e.speed = 0; return e; });
+	const dead = fly((w, x, y) => { const e = w.still(x, y); e.hp = 1; return e; });
+	const crowd = fly((w, x, y) => w.still(x, y));
+	for (const big of [elite, boss]) {
+		assert(big.struck > 0);
+		assert.deepEqual([big.n, big.stat, big.said], [0, 0, '']);
+		assert(big.time < DASH_TIME, `${big.time}`);
+	}
+	for (const light of [dead, crowd]) {
+		assert(light.n >= 3 && light.stat === light.n, JSON.stringify(light));
+		assert.equal(light.said, `сбито ${light.n}`);
+		assert(light.time > elite.time + .15);
+	}
+});
+
+test('#752 Only who is harmless on the server looks thrown and harmless, for both players and after a reconnect', () => {
+	for (const type of ['ordinary', 'elite', 'boss']) {
+		const w = walker(['witchFlight'], true), { room, h, other } = w;
+		w.go(.2, null);
+		const foe = type === 'boss' ? room.spawnEnemy('ram', [h], 150, [h.x + 110, h.y + 35]) : w.still(h.x + 110, h.y + 35);
+		foe.hp = foe.maxHp = 1e6;
+		foe.speed = 0;
+		if (type === 'elite') room.setElite(foe, 'armored');
+		other.x = h.x + 600;
+		let before = null, calm = 0, raised = 0;
+		// `history`: the previous snapshot and the flashes. A player who has just come back has neither.
+		const look = (me, history) => {
+			const gear = arsenalRow(h, room), row = [], prev = [];
+			row[P.pid] = prev[P.pid] = 1;
+			row[P.st] = prev[P.st] = 0;
+			row[P.arsenal] = gear;
+			prev[P.arsenal] = before;
+			const art = { cw: 96, ch: 80 }, renderer = { skins: new Map(), heroSkins: new Map(), sprites: { ready: true, get: () => art, tinted: () => art } };
+			const fx = w.events.filter(e => e[0] === 'forgefx' && e[2] === 52).map(e => ({ data: e.slice(2), age: .05 }));
+			collectSkins(renderer, { forgeLevels: true, me, meta: () => ({ hero: 'witch' }), playerPos: () => ({ x: h.x, y: h.y }), teleNow: () => room.time,
+				forgeFx: history ? new Map([[1, fx]]) : new Map(),
+				view: { a: history && before ? { pMap: new Map([[1, prev]]) } : null, b: { p: [row], tm: room.time }, t: 1, tm: room.time } });
+			return renderer.skins.get(foe.id);
+		};
+		w.rush();
+		w.go(1.6, [1, 0], () => {
+			const real = calmOnServer(foe);
+			for (const me of [1, 2]) for (const history of [true, false]) {
+				const skin = look(me, history);
+				assert.equal(calmOnClient(room.enemyState(foe), skin), real, `${type} ${me} ${history} ${room.time}`);
+				if (!real) assert(!skin?.lift);
+				raised = Math.max(raised, skin?.lift ?? 0);
+			}
+			calm += real;
+			before = arsenalRow(h, room);
+			return false;
+		});
+		assert(foe.hp < foe.maxHp, `${type} is struck`);
+		assert(w.events.some(e => e[0] === 'forgefx' && e[2] === 52), `${type}: the flash of the blow is for everybody`);
+		if (type === 'ordinary') assert(calm > 20 && raised > 10, `${calm} ${raised}`);
+		else assert.equal(calm + raised, 0, type);
+	}
+});
+
 test('#752 While the double stands, the swept fly to it and the sabbath gathers more guests', () => {
 	const run = cards => {
 		const { h, go, rush, still } = walker(cards);
@@ -384,18 +496,39 @@ test('#752 «Царь-жаба»: a new circle calls the toad to its middle and 
 	const { h, go, round, row, still } = walker(['witchCircle', 'witchTsar']);
 	go(.2, null);
 	const near = () => { for (let i = 0; i < 4; i++) still(h.x + i * 8, h.y + 80 + i * 8); };
+	let shown = null;
+	const look = () => { if (row()[1]?.length > 1) shown = row()[1].slice(1, 4); };
 	near();
-	assert(round(80, 1.2, () => !!row()[2]));
-	const sizes = [row()[2][0]];
+	assert(round(80, 1.2, () => { look(); return !!row()[2]; }));
+	const sizes = [row()[2][0]], promised = [shown[2]];
 	for (let k = 0; k < 4; k++) {
 		near();
 		const n = stats(h).witchTsar ?? 0;
-		assert(round(80, 1.4, () => (stats(h).witchTsar ?? 0) > n), `call ${k}`);
+		shown = null;
+		assert(round(80, 1.4, () => { look(); return (stats(h).witchTsar ?? 0) > n; }), `call ${k}`);
 		sizes.push(row()[2][0]);
+		promised.push(shown[2]);
 		assert.equal(row()[2][7], TOAD.hops[sizes.at(-1)] + TOAD.stay);
 	}
 	assert.deepEqual(sizes, [0, 1, 2, 3, 3]);
+	assert.deepEqual(promised, sizes, 'the toad shown in advance is the one that comes');
 	assert.equal(stats(h).witchCircle, 1, 'it is the same toad');
+	assert(go(12, [1, 0], () => !row()[2]), 'she leaves at last');
+	near();
+	shown = null;
+	assert(round(80, 1.4, () => { look(); return !!row()[2]; }));
+	assert.deepEqual([shown[2], row()[2][0]], [0, 0], 'and the next one is small again');
+});
+
+test('#752 With a partner in the middle the toad is shown where she really comes down', () => {
+	const { h, other, go, round, row, still } = walker(['witchCircle'], true);
+	go(.2, null);
+	other.x = h.x + 5;
+	other.y = h.y + 100;
+	still(h.x + 3, h.y + 180);
+	let shown;
+	assert(round(100, 1.2, () => { if (row()[1]?.length > 1) shown = row()[1]; return !!row()[2]; }));
+	assert(Math.hypot(row()[2][3] - shown[1], row()[2][4] - shown[2]) < 25, `${shown} ${row()[2]}`);
 });
 
 test('#752 The trail in the air counts: a flight closes the circle that was begun on foot', () => {

@@ -67,10 +67,14 @@ function middle(pts, from) {
 	return { x: o.x + x / (3 * area), y: o.y + y / (3 * area) };
 }
 
+// Which toad a circle gives now and where. Both the toad shown in advance and the real one come from here.
+function outcome(room, old, ring) {
+	return { size: old ? Math.min(TOAD.crush.length - 1, Math.max(old.size, ring.size) + 1) : ring.size, to: clearOfHeroes(room, ring, 50) };
+}
+
 function close(c, ring) {
-	const { room, h, s, b } = c, now = room.time, old = s.witchToad;
-	const size = old ? Math.min(TOAD.crush.length - 1, Math.max(old.size, ring.size) + 1) : ring.size;
-	const to = clearOfHeroes(room, ring, 50), from = old ? position(where(old, now)) : to;
+	const { room, h, s, b } = c, now = room.time, old = s.witchToad, { size, to } = outcome(room, old, ring);
+	const from = old ? position(where(old, now)) : to;
 	s.witchToad = { from, to, start: now, land: now + TOAD.rise, size,
 		// With the development she stays long enough for one more circle.
 		left: TOAD.hops[size] + (b.witchTsar ? TOAD.stay : 0), down: false, next: 0 };
@@ -148,11 +152,13 @@ function crush(c, q) {
 }
 
 // [oldest point] and, while the circle is nearly closed, [.., middle x, y, size, the point to reach x, y]
-export function circleRow(s) {
+export function circleRow(s, room) {
 	const q = s.witchCircle;
 	if (!q || q.pts.length < 2) return 0;
 	const g = q.ring;
-	return [cs(q.pts[0].at), ...(g ? [round(g.x), round(g.y), g.size, round(g.at.x), round(g.at.y)] : [])];
+	if (!g) return [cs(q.pts[0].at)];
+	const { size, to } = outcome(room, s.witchToad, g);
+	return [cs(q.pts[0].at), round(to.x), round(to.y), size, round(g.at.x), round(g.at.y)];
 }
 // [size, from x, y, to x, y, start, landing, hops left]
 export function toadRow(s) {

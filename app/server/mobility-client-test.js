@@ -67,8 +67,8 @@ for(const delay of [0,100,200,220,320])for(const edge of ['ring','world'])test(`
 });
 for (const delay of [0, 100, 250]) test(`#752 the flight goes straight on after the dash and is never pulled back, ${delay} ms of delay`, () => {
  const { g, sent } = setup(); g.forgeLevels = true;
- const ride = [310, 65, 1, 560], row = (tm, x, left) => {
-  const s = snapshot(tm, x); s.p[0][16] = []; s.p[0][16][10] = tm < .65 ? ride : null;
+ const ride = [230, 45, 1, 520], row = (tm, x, left) => {
+  const s = snapshot(tm, x); s.p[0][16] = []; s.p[0][16][10] = tm < .45 ? ride : null;
   s.mob = [[1, 1, 12, left]]; s.pa = []; return s;
  };
  let now = 0; g.teleNow = () => now;
@@ -81,6 +81,6 @@ for (const delay of [0, 100, 250]) test(`#752 the flight goes straight on after 
  }
  assert.ok(confirmed);
  assert.ok(xs.every((x, i) => !i || x >= xs[i - 1] - 1e-6), `never back: ${xs.map(Math.round)}`);
- assert.ok(xs.at(-1) > 180 + 150, `flew on: ${xs.at(-1)}`);
+ assert.ok(xs.at(-1) > 180 + 75, `flew on: ${xs.at(-1)}`);
  assert.ok(sent.some(m => m.t === 'pos' && m.x > 185), 'the server hears of the way in the air');
 });

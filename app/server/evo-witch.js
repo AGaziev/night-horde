@@ -6,7 +6,7 @@ import { copyPosition } from '../public/shared/sabbath.js';
 import { distance, hitCircle, round } from './smithy-native.js';
 import { count, usable, effectSource } from './arsenal-effects.js';
 import { releaseAll } from './evo-puppet.js';
-import { flight, flightRow, land, takeOff } from './evo-witch-flight.js';
+import { flight, flightRow, land, sweptRow, takeOff } from './evo-witch-flight.js';
 import { circle, circleRow, reset, toadRow } from './evo-witch-circle.js';
 
 const EPS = 1e-8, RADIUS = 288;
@@ -169,6 +169,6 @@ function play(c, old, api) {
 export function extraRow(h, room) {
 	const s = h.arsenalState, b = h.arsenal;
 	if (!s || !usable(room, h) || !(b.witchFlight || b.witchCircle)) return null;
-	const row = [flightRow(s), circleRow(s), toadRow(s)];
+	const row = [flightRow(s), circleRow(s, room), toadRow(s), sweptRow(h)];
 	return b.witchFlight || row.some(Boolean) ? row : null; // with the flight always: the client shows the take-off before the snapshot
 }
