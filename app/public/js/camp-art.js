@@ -2,7 +2,7 @@
 // `frames` cells; a sheet with `slice` becomes a 9-slice frame for CSS border-image (one custom property per frame),
 // a sheet without it is a picture (one property per frame). New or redrawn sheets of #452 come in without code:
 //  - ui_<name> with slice → --ui-<name>-<k>-bi (the whole border-image value) and --ui-<name>-bw (border widths);
-//  - icon_<name> → --ui-icon-<name> (the first frame, a background image);
+//  - icon_<name> → --ui-icon-<name> (the first frame, a background image); a strip with `keys` (#486) gives one per key;
 //  - sit_<hero> → the sitting pose of a hero at the fire ({file, cell, frames, fps, anchor, mask, hat, pose}); camp.js
 //    takes it instead of the standing sheet as soon as it is listed. The form Codex builds in #452 (the `sit` record of
 //    sprites/ui.json, <hero>_sit.png, hat-anchors-sit.json) is read as well, see sitFromAtlas.
@@ -27,6 +27,10 @@ export function sheetVars(name, entry, frameUrls) {
 	const short = name.replace(/^ui_/, '');
 	if (/^icon_/.test(name)) {
 		out[`--ui-${name.replace(/_/g, '-')}`] = `url("${frameUrls[0]}")`;
+		return out;
+	}
+	if (Array.isArray(entry.keys)) {
+		entry.keys.forEach((id, k) => { out[`--ui-icon-${id.replace(/_/g, '-')}`] = `url("${frameUrls[k]}")`; });
 		return out;
 	}
 	if (!Array.isArray(entry.slice) || entry.slice.length !== 4) {

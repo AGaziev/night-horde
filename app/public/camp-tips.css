@@ -1,0 +1,61 @@
+/* #486. The buttons of the sound and the chat belong to the whole page; at the camp they wear the camp's icons. */
+#screen-lobby:not([hidden]) ~ #snd .snd-btn,
+#screen-lobby:not([hidden]) ~ #chat :is(.chat-toggle, .chat-close, .chat-send) {
+	display: grid;
+	place-items: center;
+	width: 44px;
+	height: 44px;
+	border: 0;
+	border-radius: 0;
+	background: none;
+	font-size: 0;
+}
+#screen-lobby:not([hidden]) ~ #snd .snd-panel { left: 50px; }
+/* One column over the places at the fire (the frame of .camp-stage), so the caption of each button has free ground
+   beside it even with every place taken and a sign over the hero. */
+@media (min-width: 1280px) and (min-height: 720px) {
+	#screen-lobby:not([hidden]) ~ #snd { top: calc(min(100dvh - 774px, 50dvh - 400px) + 114px); }
+	#screen-lobby:not([hidden]) ~ #snd .snd-panel { top: 0; max-height: min(75vh, 100dvh - min(100dvh - 774px, 50dvh - 400px) - 122px); }
+	#screen-lobby:not([hidden]) ~ #chat { top: calc(min(100dvh - 774px, 50dvh - 400px) + 210px); bottom: auto; }
+	#screen-lobby.camp .lobby-settings { left: 56px; } /* the open settings stand beside the column */
+}
+#screen-lobby:not([hidden]) ~ #snd .snd-btn::before,
+#screen-lobby:not([hidden]) ~ #chat :is(.chat-toggle, .chat-close, .chat-send)::before {
+	content: '';
+	width: 32px;
+	height: 32px;
+	background: var(--icon) center / 32px 32px no-repeat;
+	image-rendering: pixelated;
+}
+#snd-toggle { --icon: var(--ui-icon-sound-on, none); }
+#snd-toggle.off { --icon: var(--ui-icon-sound-off, none); }
+#snd-more { --icon: var(--ui-icon-settings, none); }
+.chat-toggle { --icon: var(--ui-icon-chat, none); }
+.chat-close { --icon: var(--ui-icon-close, none); }
+.chat-send { --icon: var(--ui-icon-send, none); }
+#screen-lobby:not([hidden]) ~ #snd .snd-btn:hover::before,
+#screen-lobby:not([hidden]) ~ #chat :is(.chat-toggle, .chat-close, .chat-send):hover::before { filter: brightness(1.35); }
+
+/* #486. The caption of an icon: Codex's note, above everything, never in the way of the pointer (js/camp-tips.js). */
+.camp-tip {
+	position: fixed;
+	inset: auto;
+	width: max-content;
+	margin: 0;
+	padding: 0 4px;
+	box-sizing: border-box;
+	overflow: visible;
+	border: 0 solid transparent;
+	border-width: 4px var(--ui-note-bw, 6px); /* one line stands between the plates at the fire and the hero cards */
+	border-image: var(--ui-note-0-bi, none);
+	border-image-width: var(--ui-note-bw, 6px);
+	background: none;
+	color: #16120f;
+	font: 700 17px/1.15 'Alegreya SC', Georgia, serif;
+	font-variant-numeric: lining-nums tabular-nums;
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+	image-rendering: pixelated;
+	pointer-events: none;
+}
+html:not(.has-ui-note) .camp-tip { background: #f1e6cf; }
