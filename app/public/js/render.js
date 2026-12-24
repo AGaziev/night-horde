@@ -1466,7 +1466,7 @@ export class Renderer {
 			if (!n) continue;
 			const r = ENEMIES[ENEMY_TYPES[ty]].r;
 			const st = this.est[ty], painted = !BOSS_SET.has(ty) && !!enemyArt(this.sprites, ENEMY_TYPES[ty]);
-			for (let k = 0; k < n; k++) if (!(this.skins?.size && this.skins.get(this.eid[ty][k])?.calm) && st[k] & (ST.chill | ST.frozen | ST.root | ST.burn | ST.mark | ST.wet | ST.resonance | ST.stormMarked | ST.stun | ST.statue | ST.hooked)) this.drawStateOne(ctx, this.ex[ty][k], this.ey[ty][k], r, st[k], now, painted && !(st[k] & WANDERER));
+			for (let k = 0; k < n; k++) if (!(this.skins?.size && this.skins.get(this.eid[ty][k])?.calm) && st[k] & (ST.chill | ST.frozen | ST.root | ST.burn | ST.mark | ST.acid | ST.wet | ST.resonance | ST.stormMarked | ST.stun | ST.statue | ST.hooked)) this.drawStateOne(ctx, this.ex[ty][k], this.ey[ty][k], r, st[k], now, painted && !(st[k] & WANDERER));
 		}
 	}
 
@@ -1529,6 +1529,9 @@ export class Renderer {
 			}
 			ctx.stroke();
 		}
+		// #758: whoever carries the acid of the alchemist wears its stains, inside the vapour and after it.
+		const stain = st & ST.acid ? this.sprites.get('evo_alchemist_stain') : null;
+		if (stain) blit(ctx, stain, Math.round(r) % stain.frames, x, y - r * .3, Math.min(2.2, Math.max(.8, r / 14)), false);
 		if (st & ST.mark) {
 			// Lantern mark: a golden diamond over the head.
 			const my = y - r - 9 + Math.sin(now * 5 + x) * 1.5;

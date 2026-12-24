@@ -64,6 +64,13 @@ export const scenes = {
 	// A cooled bed of pools and a chase behind: one dash along it, then a look back. `far` is a dash where nothing is spilled.
 	brewDash: { cards: [...base, 'alchemistReaction'], hp: 900, setup: chase('ghoul', 12), play: pourOut },
 	chainDash: { cards: [...base, 'alchemistReaction', 'alchemistChain'], hp: 900, setup: chase('ghoul', 16), play: pourOut },
+	// F5 in the middle of the vapour: the clouds and the stains come back with the snapshot. A lone fight waits for the page on a pause.
+	brewReload: { cards: [...base, 'alchemistReaction', 'alchemistChain'], hp: 900, setup: ({ spawn }) => { for (let i = 0; i < 12; i++) spawn(-150 - (i % 4) * 34, (i - 6) * 20, 'brute', 9); }, async play({ p, press, dash, wait, shot }) {
+		await press('D', 900); await press('A', 500); await press('D', 900); await press('A', 300); await dash('A', 200); await wait(300); await shot('before');
+		await p.reload();
+		await p.waitForFunction(() => window.__nh?.game?.running && __nh.renderer.sprites.ready && __nh.game.latest()?.p.length, null, { timeout: 40000 }).catch(() => {});
+		await p.getByText('Продолжить', { exact: true }).click(); await wait(120); await shot('reloaded'); await wait(700); await shot('later');
+	} },
 	brewFar: { cards: ['alchemistReaction'], hp: 900, setup: () => {}, async play({ press, dash, wait }) { await wait(600); await dash('D', 500); await press('D', 900); await wait(2500); } },
 	// The same small loop three times: every one must light.
 	fuelThrice: { cards: [...base, 'teeth', 'fuel'], hp: 900, setup: ({ spawn }) => { for (let i = 0; i < 26; i++) spawn(-190 - (i % 6) * 34, (i - 13) * 18, i % 3 ? 'ghoul' : 'skel', 2); }, async play({ press }) { for (let i = 0; i < 3; i++) { await press('D', 1500); await press('W', 260); await press('A', 420); await press('S', 420); } await press('D', 1200); } },

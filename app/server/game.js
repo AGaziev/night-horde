@@ -8656,7 +8656,8 @@ export class Room {
 		if (en.slowT > t) st |= ST.chill;
 		if (en.frozenT > t) st |= ST.frozen;
 		if (en.wetT > t) st |= ST.wet;
-		if (en.markT > t && !(en.acidT > t)) st |= ST.mark; // #758: the acid is seen as stains, not as the lantern's sign
+		if (en.acidT > t) st |= ST.acid; // #758: the acid is a mark too, seen as stains and not as the lantern's sign
+		else if (en.markT > t) st |= ST.mark;
 		if (en.forgeMarks) for (const s of en.forgeMarks.values()) {
 			if (s.tar > t) { st |= ST.mark; break; }
 		}

@@ -2,11 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Room } from './game.js';
-import { TICK_HZ } from '../public/shared/content.js';
+import { ST, TICK_HZ } from '../public/shared/content.js';
 import { gearOf } from '../public/shared/arsenal.js';
 import { tickArsenal, arsenalRow } from './arsenal-combat.js';
 import { land, pour } from './evo-alchemist.js';
 import { requestDash } from './mobility.js';
+import { draw } from '../public/js/evo-alchemist.js';
 import { evolutionCards } from '../public/shared/evolutions.js';
 
 const dt = 1 / TICK_HZ;
@@ -540,7 +541,41 @@ test('#758 The fire of the trace bursts the vapour once and leaves it standing',
 	assert.equal(f.rows().extra[4].length, 5);
 });
 
-test('#758 The stains are drawn as long as the acid works', () => {
-	const read = (file, name) => +fs.readFileSync(new URL(file, import.meta.url), 'utf8').match(new RegExp(name + ' = ([\\d.]+)'))[1];
-	assert.equal(read('../public/js/evo-alchemist.js', 'SOAK'), read('./evo-alchemist-brew.js', 'SOAK'));
+
+test('#758 The weakened are marked by the server: outside the vapour, for a page that has just come, for a boss; nobody is held', () => {
+	const f = fight(['alchemistReaction'], { flask: false });
+	spread(f, [[90, 0]]);
+	const e = f.foe(100, 20, 1e4), boss = f.foe(80, -20, 1e3, 'ram'), far = f.foe(90, 500, 1e4);
+	for (const o of [e, boss, far]) { o.speed = 0; o.dcd = o.bcd = 1e9; }
+	const seen = o => f.room.enemyState(o) & (ST.acid | ST.mark);
+	assert.equal(seen(e), 0);
+	f.dash(1, 0);
+	f.run(.4);
+	assert.deepEqual([e, boss, far].map(seen), [ST.acid, ST.acid, 0]);
+	assert(!e.hold && !boss.hold, 'the vapour takes no place of those who are held');
+	e.x += 600;
+	f.room.rebuildGrid();
+	f.run(1);
+	assert.equal(seen(e), ST.acid, 'he has left the cloud and is still weak');
+	assert(e.markT > f.room.time);
+	f.run(.8);
+	assert.equal(seen(e), 0);
+	assert(!(e.markT > f.room.time));
+	assert.equal(seen(boss), ST.acid, 'the cloud is still there');
+});
+
+test('#758 The pools and the vapour are drawn on every side of the map', () => {
+	const seen = [], ctx = new Proxy({ globalAlpha: 1 }, {
+		get: (o, k) => k in o ? o[k] : (...q) => { if (k === 'drawImage') seen.push(q[1]); },
+		set: (o, k, v) => { o[k] = v; return true; },
+	});
+	const sprites = { ready: true, get: () => ({ img: {}, cw: 32, ch: 32, frames: 8, ax: 16, ay: 16 }) };
+	for (let x = -400; x <= 400; x += 37) for (const tm of [3, 3.2, 3.4]) for (const layer of ['ground', 'front']) {
+		draw({
+			ctx, renderer: { sprites }, game: { me: 1, dashRemaining: () => 0, enemyPos: () => null }, row: [1], state: null, prev: null,
+			extra: [0, [], [], [x, -x, 51, 900], [x, x, 69, 200, 900], [x, 0, x + 170, 0, 280, 900, 0]], t: 0, tm, layer, events: [], own: true, x, y: 0,
+		});
+	}
+	assert(seen.length > 100);
+	assert(seen.every(q => q >= 0 && Number.isInteger(q)), 'a frame outside the sheet is not drawn at all');
 });

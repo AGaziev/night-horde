@@ -198,22 +198,8 @@ function lizard(ctx, art, [startCs, endCs, loop, jx, jy, jump, ...path], tm, alp
 
 // --- The boiling pools
 const each = (list, n, visit) => { for (let i = 0; i + n <= list.length; i += n) visit(...list.slice(i, i + n)); };
-const SOAK = 1.5, POUR = .15; // as in server/evo-alchemist-brew.js and shared/mobility.js
+const POUR = .15; // as in shared/mobility.js
 
-// Whoever stands in a cloud, and for a while after it, wears the stains. The server reads the same circles.
-const soaked = new WeakMap();
-function stained(game, pid, clouds, tm) {
-	if (!soaked.has(game)) soaked.set(game, new Map());
-	const heroes = soaked.get(game), p = {};
-	if (!heroes.has(pid)) heroes.set(pid, new Map());
-	const list = heroes.get(pid);
-	if (clouds.length) for (const id of game.view.b?.eIdx?.keys() ?? []) {
-		if (!game.enemyPos(id, p)) continue;
-		each(clouds, 5, (x, y, r, from, until) => { if (tm * 100 >= from && tm * 100 < until && Math.hypot(p.x - x, p.y - y) <= r + 6) list.set(id, tm + SOAK); });
-	}
-	for (const [id, until] of list) if (until <= tm || until > tm + SOAK + .1) list.delete(id);
-	return list;
-}
 export function skins({ renderer, extra, tm, own }, enemy) {
 	const torch = renderer.sprites.get('evo_alchemist_torch'), alpha = own ? 1 : .7;
 	if (extra) each(extra[1], 3, (id, end, kind) => {
@@ -240,7 +226,7 @@ function vapour(ctx, art, [x, y, r, from, until], tm, alpha, front, thin = 1) {
 	if (age < 0 || left <= 0) return;
 	const grow = clamp((age - .1) / .35), out = clamp(left / .8);
 	if (!front) {
-		stamp(ctx, art.get('evo_alchemist_froth'), Math.floor(tm * 6 + x) % 3, x, y + 4, 1.75 * r, 1.45 * r, alpha * clamp(age / .12) * (.35 + .5 * out));
+		stamp(ctx, art.get('evo_alchemist_froth'), Math.floor(tm * 6 + Math.abs(x)) % 3, x, y + 4, 1.75 * r, 1.45 * r, alpha * clamp(age / .12) * (.35 + .5 * out));
 		return;
 	}
 	const sheet = art.get('evo_alchemist_vapor');
@@ -303,11 +289,6 @@ function ground(ctx, art, view, alpha) {
 
 function front(ctx, art, view, alpha) {
 	const { game, extra, tm, x, y } = view;
-	const spots = art.get('evo_alchemist_stain'), at = {};
-	for (const [id, until] of stained(game, view.row[0], extra?.[4] ?? [], tm)) {
-		if (!game.enemyPos(id, at)) continue;
-		stamp(ctx, spots, id % 3, at.x, at.y - 4, 28, 28, alpha * .95 * clamp((until - tm) / .3));
-	}
 	if (!extra) return;
 	// Clouds that lie on each other share the vapour, or the crowd inside would drown in it.
 	each(extra[4], 5, (...q) => {
