@@ -526,6 +526,36 @@ export class Sound {
 		}
 	}
 
+	// #751. What the storm caller's cloud, long lightning and thunder stone sound like. The big blows come as `boom`.
+	storm(ev, game) {
+		const [, pid, kind, x, y, power = 0] = ev;
+		let v;
+		if (kind === 26 || kind === 41) return this.playFx(['zap', x, y, ev[6], ev[7]], game);
+		if (kind === 40) { // the cloud is off: a growl that goes up
+			if (!(v = this.atPlayer('cloud', game, pid, .3, .5))) return;
+			this.hiss(v.out, v.t, 'lowpass', 300, 1500, .8, .42, .9, .05);
+			this.tone(v.out, v.t, 'sawtooth', 70, 190, .38, .3, .04);
+		} else if (kind === 48) { // the current goes on humming
+			if (!(v = this.atPlayer('hum', game, pid, .16, .5))) return;
+			this.tone(v.out, v.t, 'sawtooth', 100, 125, .45, .35, .03);
+			this.hiss(v.out, v.t, 'highpass', 2600, 4200, .8, .4, .45, .02);
+		} else if (kind === 44) { // and tears, the louder the longer it was held
+			if (!(v = this.atPlayer('snap', game, pid, .2 + .1 * Math.min(1.6, power / 100), .45))) return;
+			this.hiss(v.out, v.t, 'highpass', 1800, 5200, .7, .22, 1);
+			this.thump(v.out, v.t, 170, 50, .26, .8);
+			this.tone(v.out, v.t, 'square', 900, 110, .12, .2);
+		} else if (kind === 45) { // the stone is in the ground
+			if (!(v = this.at('stone', game, x, y, .16, 0, .3))) return;
+			this.thump(v.out, v.t, 190, 70, .16, .7);
+			this.tone(v.out, v.t + .03, 'sine', 1500, 1180, .24, .3);
+		} else if (kind === 46) { // touched: it rings upwards, higher with every next one
+			if (!(v = this.at('touch', game, x, y, .2, 0, .7))) return;
+			const f = 520 * (1 + .25 * (power - 1));
+			this.tone(v.out, v.t, 'triangle', f, f * 2.1, .5, .6, .02);
+			this.hiss(v.out, v.t + .1, 'highpass', 2500, 6000, .8, .55, .35, .3);
+		}
+	}
+
 	playFx(ev, game) {
 		let v;
 		switch (ev[0]) {
@@ -573,7 +603,7 @@ export class Sound {
 				break;
 			}
 			case 'forgefx': // #699: the storm cloud strikes instead of the staff, the sound is the same
-				if (ev[2] === 26 && game.meta(ev[1])?.hero === 'stormcaller') this.playFx(['zap', ev[3], ev[4], ev[6], ev[7]], game);
+				if (game.meta(ev[1])?.hero === 'stormcaller') this.storm(ev, game);
 				break;
 			case 'zap':
 				if (!(v = this.at('zap', game, +ev[3], +ev[4], 0.15, 0, 0.14))) return;

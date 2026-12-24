@@ -25,7 +25,8 @@ function art(view, name, frame, x, y, k = 1, o = {}) {
 export function draw(view) {
 	const { extra, prevExtra, t, layer } = view, [cloud, hold, arrows] = extra || [];
 	if (arrows) stones(view, arrows);
-	if (cloud) weather(view, cloud, moving(cloud, prevExtra?.[0], t));
+	view.cloud = cloud && moving(cloud, prevExtra?.[0], t);
+	if (cloud) weather(view, cloud, view.cloud);
 	if (hold && layer === 'front') burning(view, hold);
 	for (const fx of view.events) flash(view, fx.data, fx.age, layer);
 }
@@ -49,9 +50,8 @@ function streak(view, x1, y1, x2, y2, n, { alpha = 1, wide = 1, seed = 0 } = {})
 
 // ---- the cloud
 
-// Low at her shoulder, high over the crowd.
-const height = (view, p) => 62 + 42 * clamp(Math.hypot(p.x - view.x, p.y - view.y) / 190);
-const under = (view, p) => p.y - height(view, p);
+// Low at her shoulder, high over the crowd. A big one keeps clear of her head.
+const height = (view, p, n) => Math.max(60 + 3.2 * n, 104 * clamp(Math.hypot(p.x - view.x, p.y - view.y) / 190));
 
 function weather(view, q, p) {
 	const { layer, tm, x, y } = view, [, , tenths, mode] = q, n = tenths / 10;
@@ -60,7 +60,7 @@ function weather(view, q, p) {
 	const frame = n >= FAT ? 3 : n >= PLUMP ? 2 : n >= 1 ? 1 : 0, size = .5 + .052 * n;
 	// Full, it cannot sit still: that is the moment for a dash.
 	const ripe = mode === MODE.home && n >= FULL - .5, shake = ripe ? wave(tm, 9) * 1.8 : 0;
-	const cy = under(view, p) + wave(tm, .6) * 4 - 8 * spit, near = Math.hypot(x - p.x, y - 24 - cy) < 44;
+	const cy = p.y - height(view, p, n) + wave(tm, .6) * 4 - 8 * spit, near = Math.hypot(x - p.x, y - 24 - cy) < 44;
 	art(view, spit ? 'spit' : 'cloud', frame, p.x + shake, cy, size * (ripe ? 1 + .05 * wave(tm, 1.6) : 1), { mid: true, alpha: near ? .7 : mode === MODE.back ? .75 : .95,
 		sx: mode === MODE.back ? 1.2 : 1 + .12 * spit, sy: (mode === MODE.back ? .82 : 1) - .16 * spit + .03 * wave(tm, 1.4), flip: x < p.x - 6 });
 	// Little discharges run over a strong one.
@@ -75,7 +75,7 @@ function legs(view, [, x, y, n, ...feet], age) {
 	const { tm } = view, left = 1 - age / .3;
 	if (left <= 0) return;
 	// Her staff gives the order: a flash there and a comet up into the cloud, never a line of its own.
-	const sx = view.x, sy = view.y - 46, top = y - height(view, { x, y }), up = clamp(age / .16);
+	const sx = view.x, sy = view.y - 46, top = y - height(view, { x, y }, n === 3 ? 10 : n * 3), up = clamp(age / .16);
 	art(view, 'star', 0, sx, sy, .34 * left + .16, { mid: true, alpha: Math.min(1, left * 1.3), rot: tm * 3 });
 	if (up < 1) art(view, 'spark', Math.floor(tm * 16) % 2, mix(sx, x, up), mix(sy, top, up), .6, { mid: true, rot: Math.atan2(top - sy, x - sx) });
 	bolts(view, x, top, n, feet, age, left);
@@ -149,7 +149,8 @@ function flash(view, d, age, layer) {
 		return;
 	}
 	if (kind === 26) return legs(view, d, age);
-	if (kind === 41 && age < .3) return bolts(view, x, y - 104, a >= FAT ? 3 : a >= PLUMP ? 2 : 1, d.slice(4), age, 1 - age / .3);
+	// It flies on while it strikes, the bolts stay with it.
+	if (kind === 41) return age < .3 && bolts(view, view.cloud?.x ?? x, (view.cloud?.y ?? y) - 100, a >= FAT ? 3 : a >= PLUMP ? 2 : 1, d.slice(4), age, 1 - age / .3);
 	if (kind === 40) star(x, y - 62, 1.5, .28);
 	else if (kind === 42) {
 		star(x, y - 96, 1.9, .26);

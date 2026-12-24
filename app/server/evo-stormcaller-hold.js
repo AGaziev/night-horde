@@ -12,7 +12,7 @@ export const held = s => (s.stormcallerHold?.chain.length ? s.stormcallerHold : 
 
 const still = c => c.s.still >= HOLD.stop - 1e-8 && c.h.lastPosStill !== false && !c.h.dash && !c.h.dashPath;
 
-// Whoever died or walked away takes the rest of the chain only if the next one is too far from the previous.
+// The dead drop out. Where two neighbours are too far apart, the rest of the chain is lost.
 function mend(c, q) {
 	const { room, h, k, area } = c, out = [];
 	let prev = h, reach = k.range + 40;
@@ -71,6 +71,7 @@ export function pulse(c, src, api) {
 	const list = q.chain.slice(0, HOLD.main);
 	if (!list.length) return false;
 	const spots = list.map(e => ({ x: e.x, y: e.y }));
+	tell(c, FX.hold, h.x, h.y);
 	for (const e of list) room.hurtEnemy(e, power * mul, h, src);
 	feed(c, FEED.hit * list.length);
 	api.afterStorm({ ...c, target: list[0] }, spots.at(-1));

@@ -43,7 +43,7 @@ const loop = (straight = 2.4, round = 1.9) => { let side = 1, till = 0, bend = f
 // #751. Keeps the pursuit close behind, sees how full the cloud is and dashes when a crowd is near.
 const master = (o = {}) => { const run = kite(.9, 150); let last = -99, stood = -99; return v => {
 	const [k, q, g] = v.extra ?? [], m = mass(v, 300), near = v.foes.filter(f => D(f) < 62).length, u = m ? unit(m) : null;
-	let w = run(v), dash = near >= 4 && v.t - last > 3;
+	let w = run(v), dash = near >= 4 && v.t - last > 3 && !(o.cloud && k && k[2] < 95);
 	if (o.cloud && k && !k[3] && k[2] >= 95 && m?.n >= 6) { dash = true; w = { x: -u.x, y: -u.y }; }
 	if (o.stand && m?.n >= 4 && !near && (q || v.t - stood > 1.6)) { if (!q || q.length < (o.stand === true ? 9 : o.stand)) return { x: 0, y: 0 }; }
 	if (q) stood = v.t;
