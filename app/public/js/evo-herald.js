@@ -1,5 +1,5 @@
 import { stamp as frame } from './evo-sprites.js';
-import { ENEMIES, ENEMY_TYPES, ST } from '../shared/content.js';
+import { ENEMIES, ENEMY_TYPES, ST } from '/shared/content.js';
 
 // #685. Artwork is sampled on the moving collision front. Stable angles
 // prevent individual scales from jumping sideways as the wave expands.
