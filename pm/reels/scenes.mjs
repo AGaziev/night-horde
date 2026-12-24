@@ -7,7 +7,7 @@
 //   hand   [from, to, keys] keys held in this span; [at, 'dash'] one press of the dash
 //   lift   pixels the mark is raised by when something sits on the hero's head
 //   attack true when the everyday attack belongs to the move, [from, to] or a number of seconds from the start when only its first blows do; otherwise it waits, one move at a time
-//   each   runs after every tick of the server; here it only takes away the ring of the everyday blow, which hides the move
+//   each   runs after every tick of the server; here it only takes away the wave of the everyday blow, its ring and its damage: the ring hides the move
 //   hide   methods of the renderer that draw something unrelated to the move
 //   slow   [from, to, times] slow motion
 //   cut    [from, to] left out of the reel: an effect may be drawn a few frames after its hit
@@ -191,7 +191,7 @@ export const scenes = {
 	stormcallerLeap: {
 		hero: 'stormcaller', cards: ['stormcallerLeap', 'stormcallerRelay'], length: 4, warm: .3,
 		place: [4920, -1770], from: [10, 55],
-		camera: [[0, -60, -28, 500], [3.3, -60, -28, 500], [3.7, -90, -28, 510]],
+		camera: [[0, -60, -36, 530], [3.3, -60, -36, 530], [3.7, -90, -36, 530]],
 		foes: at('ghoul', 8, [-160, -70], [-180, -10], [-160, 45], [-222, -40], [-222, 20]).concat(at('ghoul', 8, [-490, -20], [-506, 10], [-520, -40], [-532, -8])),
 		hand: [[-1, .1, 'D'], [.1, .32, 'WD'], [.32, .54, 'W'], [.54, .76, 'WA'], [.76, .98, 'A'], [.98, 1.2, 'SA'], [1.2, 1.42, 'S'], [1.42, 1.64, 'SD'], [1.64, 1.86, 'D'], [1.86, 2.08, 'WD'], [2.08, 3.15, 'W']],
 		slow: [[2.85, 4, 2]],
