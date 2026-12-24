@@ -238,8 +238,23 @@ export function skins(view, enemy, hero) {
 	}
 }
 
+// The two bells are told apart by ear as well: the big one is low, the one in his hand is high.
+const VOICE = { 40: ['down', 41, 1.4, .34], 41: ['snap', 65, .5, .2], 42: ['boom', 53, 1.2, .3], 43: ['blink', 60, .5, .16], 44: ['down', 48, .9, .3], 45: ['snap', 55, .6, .22] };
+function sound({ game, own }, e) {
+	e.heard = true;
+	const s = game.sound, [kind, x, y, n = 0] = e.data, tune = VOICE[kind];
+	if (!tune || !s?.ready?.()) return;
+	try {
+		const [key, midi, dur, vol] = tune, v = s.at(key, game, x, y, vol * (own ? 1 : .45), 0, dur);
+		if (!v) return;
+		// The heavier the stroke, the lower it goes; the arc and the street climb with every ring.
+		s.bell(v.out, v.t, kind === 42 ? midi - 5 * n : kind === 44 ? midi : midi + 2 * n, dur, .8);
+		if (kind === 42 || kind === 44) s.thump(v.out, v.t, 150, 45, .2, .9);
+	} catch { /* a voice never breaks the frame */ }
+}
+
 export function draw(view) {
-	const { ctx, renderer, state, prev, extra, tm, layer, own, x, y } = view;
+	const { ctx, renderer, state, prev, extra, tm, layer, own, x, y, events } = view;
 	const sprites = renderer.sprites, ground = layer === 'ground';
 	const part = fn => { ctx.save(); fn(); ctx.restore(); };
 	if (state) {
@@ -263,6 +278,7 @@ export function draw(view) {
 		const f = front(view);
 		if (f) part(() => arc(view, f));
 	}
+	for (const e of events ?? []) if (!e.heard && VOICE[e.data[0]]) sound(view, e);
 }
 
 export function status(id, { extra, state }) {
