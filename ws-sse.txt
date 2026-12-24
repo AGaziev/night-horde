@@ -1,0 +1,2 @@
+{"proto":59,"smith":"WS","watcher":"SSE","ring":2,"blows":0,"anvils":2,"sameRows":158,"undecoded":[0,0],"afterReload":"как у напарника"}
+{"proto":59,"smith":"SSE","watcher":"WS","ring":3,"blows":0,"anvils":2,"sameRows":156,"undecoded":[0,0],"afterReload":"как у напарника"}
