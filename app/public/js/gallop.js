@@ -94,7 +94,7 @@ function steed(ctx, renderer, q, x, y, tm) {
 }
 
 export function gallopSkins(view, now, skins, heroSkins) {
-	const { renderer, row, events, tm } = view, pid = row[0], q = horse(view);
+	const { renderer, game, row, events, tm } = view, pid = row[0], q = horse(view);
 	if (q && !heroSkins.has(pid)) {
 		const come = ease(clamp((tm - q.born) / MOUNT)), left = q.gone ? 1 - ease(clamp((tm - q.gone) / OFF)) : 1;
 		const beat = SADDLE[tm - q.born < RISE || q.gone ? 1 : frameOf(q)], seat = (SEAT + beat) * come * left;
@@ -110,13 +110,18 @@ export function gallopSkins(view, now, skins, heroSkins) {
 			},
 		});
 	}
-	const down = row[16]?.[12];
+	// The health on the screen comes from the newest snapshot, the scene is drawn a little behind it. So the newest one
+	// decides who is still safe, and he gets up ahead of the scene: with the first damage he is already on his feet.
+	const last = game.latest?.() ?? game.view.b, down = last.pMap?.get(pid)?.[16]?.[12] ?? (last === game.view.b ? row[16]?.[12] : null);
+	const seen = renderer.lead, dt = seen ? tm - seen.tm : 0;
+	const lead = Math.min(.3, Math.max(0, last.tm - tm, dt >= 0 && dt < .4 ? (seen?.by ?? 0) - .2 * dt : 0));
+	renderer.lead = { tm, by: lead };
 	for (let i = 0; i + 3 < (down?.length ?? 0); i += 4) {
-		const [id, from, until, side] = down.slice(i, i + 4), age = tm - from / 100, left = until / 100 - tm;
-		if (age < 0 || left <= 0 || skins.has(id)) continue;
+		const [id, from, until, side] = down.slice(i, i + 4), age = tm - from / 100, left = until / 100 - tm - lead;
+		if (age < 0 || left + lead <= 0 || skins.has(id)) continue;
 		// Thrown over the shoulder, falls and is on his feet by the very end.
 		const air = clamp(age / HOP), up = ease(clamp(1 - left / GET)), lift = 34 * Math.sin(Math.PI * air);
-		skins.set(id, { lift, rot: side * 1.5 * (air < 1 ? air : 1 - up), calm: true });
+		skins.set(id, { lift, rot: side * 1.5 * Math.min(air, 1 - up), calm: true });
 	}
 }
 

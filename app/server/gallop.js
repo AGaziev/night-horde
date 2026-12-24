@@ -71,21 +71,29 @@ function heading(h) {
 	return l > .01 ? { x: h.fx / l, y: h.fy / l } : { x: 1, y: 0 };
 }
 
-// Right hand is +1. Near ones weigh more, so a far crowd does not pull the sword away from a fight.
+// Whom the sword may cut now: never a guard, an ordinary one once a ride, a boss after a pause.
+const wanted = (q, e, now) => !e.dead && !e.outpost && !e.caravan && !(e.immuneT > now) && (e.boss ? now >= q.boss : !q.struck.has(e.id));
+
+// Right hand is +1. Only those it may cut are counted. Whoever is in reach goes first: the sword never waits
+// for a far crowd on one side while there is work under it on the other.
 function choose(room, h, q, now, first = false) {
 	if (!first && (now - q.sideAt < KEEP || q.blow)) return;
-	const u = heading(h);
-	let left = 0, right = 0;
+	const u = heading(h), a = Math.atan2(u.y, u.x);
+	let left = 0, right = 0, nearLeft = 0, nearRight = 0;
 	for (const e of room.grid.query(h.x, h.y, WATCH, [])) {
-		if (e.dead || e.immuneT > now) continue;
+		if (!wanted(q, e, now)) continue;
 		const dx = e.x - h.x, dy = e.y - h.y, d = Math.hypot(dx, dy), across = u.x * dy - u.y * dx;
-		if (d > WATCH || Math.abs(across) < 8) continue;
-		// Whoever has had his blow still counts, but by half: the sword goes where there is work left.
-		const w = (d < GALLOP.reach ? 2 : 1) * (q.struck.has(e.id) ? .5 : 1);
+		if (d > WATCH) continue;
+		if (within(h, a, 1, e)) nearRight++;
+		if (within(h, a, -1, e)) nearLeft++;
+		if (Math.abs(across) < 8) continue;
+		const w = d < GALLOP.reach ? 2 : 1;
 		if (across > 0) right += w; else left += w;
 	}
 	const mine = q.side > 0 ? right : left, other = q.side > 0 ? left : right;
-	if (first ? other > mine : other > mine * THICKER && other >= mine + 2) {
+	const here = q.side > 0 ? nearRight : nearLeft, there = q.side > 0 ? nearLeft : nearRight;
+	const over = !here !== !there ? !here : first ? other > mine : other > mine * THICKER && other >= mine + 2;
+	if (over) {
 		q.side = -q.side;
 		q.sideAt = now;
 	}
@@ -105,11 +113,10 @@ function within(h, a, side, e) {
 function swing(c, q, api) {
 	const { room, h, s, power } = c, now = room.time;
 	const near = () => room.grid.query(h.x, h.y, GALLOP.reach + room.maxEnemyR, []);
-	const wanted = e => !e.dead && !e.outpost && !e.caravan && !(e.immuneT > now) && (e.boss ? now >= q.boss : !q.struck.has(e.id));
 	if (!q.blow) {
 		if (now < q.next) return;
 		const u = heading(h), a = Math.atan2(u.y, u.x);
-		if (!near().some(e => wanted(e) && within(h, a, q.side, e))) return;
+		if (!near().some(e => wanted(q, e, now) && within(h, a, q.side, e))) return;
 		q.blow = { at: now + GALLOP.wind, side: q.side };
 		q.next = now + GALLOP.swing;
 		room.fx.push(['forgefx', h.pid, 62, q.side]);
@@ -120,7 +127,7 @@ function swing(c, q, api) {
 	const src = effectSource(c.src, 'ride'), dmg = power * GALLOP.blow(h.arsenal.dash);
 	q.blow = null;
 	for (const e of near()) {
-		if (!wanted(e) || !within(h, a, side, e)) continue;
+		if (!wanted(q, e, now) || !within(h, a, side, e)) continue;
 		if (e.boss) q.boss = now + AGAIN; else q.struck.add(e.id);
 		cut.push(round(e.x), round(e.y));
 		room.hurtEnemy(e, dmg * (e.boss ? BOSS : 1), h, src);

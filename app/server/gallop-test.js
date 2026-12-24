@@ -13,7 +13,7 @@ import { MIRE_SLOW, mapSpeedAt } from '../public/shared/maps.js';
 
 registerHooks({ resolve: (id, context, next) => next(id.startsWith('/shared/') ? new URL('../public' + id, import.meta.url).href : id, context) });
 const { collectSkins, drawWeapons } = await import('../public/js/evo-weapons.js');
-const { Game } = await import('../public/js/game.js');
+const { Game, displayHealth } = await import('../public/js/game.js');
 const { Sound } = await import('../public/js/audio.js');
 
 const dt = 1 / TICK_HZ;
@@ -168,6 +168,60 @@ test('#730 the sword changes hands with a delay and never trembles between equal
 	assert(up.length);
 });
 
+test('#730 the sword counts only those it may cut: guards never keep it from the crowd', () => {
+	for (const kind of ['outpost', 'caravan', 'immune']) {
+		const { room, h, land, tick, foe, seen } = fight(Array(5).fill('dash'), 'knight', true);
+		const crowd = [foe(201, 90), foe(244, 80)];
+		const guards = Array.from({ length: 6 }, (_, i) => {
+			const e = foe(196 + i * 12, -80 - (i % 2) * 18);
+			if (kind === 'immune') e.immuneT = Infinity;
+			else e[kind] = { x: h.x + 185, y: h.y - 90 };
+			e.guardReadyAt = room.time;
+			return e;
+		});
+		const hp = guards.map(e => e.hp), was = crowd.map(e => e.hp);
+		land();
+		assert.equal(h.mount.gallop, 1, kind + ': the first look');
+		while (mounted(h, room.time)) tick();
+		assert(seen.some(q => q[2] === 62 && q[3] === 1), kind + ': a swing');
+		assert(crowd.every((e, i) => e.hp < was[i]), kind + ': the crowd is cut');
+		assert.deepEqual(guards.map(e => e.hp), hp, kind + ': the guards are safe');
+	}
+});
+
+test('#730 a boss between two blows, or a far crowd, does not keep the sword from those in reach', () => {
+	{
+		const { room, h, foe, land, tick } = fight(Array(5).fill('dash'));
+		land();
+		const boss = foe(40, -60);
+		boss.boss = true; boss.hp = boss.maxHp = 1e6;
+		for (let i = 0; i < 30 && boss.hp === 1e6; i++) { tick(); boss.x = h.x + 40; boss.y = h.y - 60; }
+		assert(boss.hp < 1e6 && h.mount.gallop === -1, 'the boss is struck first');
+		const at = room.time, other = foe(20, 80);
+		other.hp = other.maxHp = 1e5;
+		const hands = [h.mount.gallop];
+		for (let i = 0; i < 24; i++) {
+			tick();
+			boss.x = h.x + 40; boss.y = h.y - 60;
+			if (other.hp === 1e5) { other.x = h.x + 20; other.y = h.y + 80; }
+			if (h.mount.gallop !== hands.at(-1)) hands.push(h.mount.gallop);
+			if (other.hp < 1e5) break;
+		}
+		assert(other.hp < 1e5 && room.time - at < .8, 'the one on the other side is struck while the boss waits');
+		assert.deepEqual(hands, [-1, 1]);
+	}
+	{
+		const { h, foe, land, tick } = fight(Array(5).fill('dash'));
+		for (let i = 0; i < 8; i++) foe(180 + i * 4, -165);
+		const close = foe(200, 70);
+		close.hp = close.maxHp = 1e5;
+		land();
+		assert.equal(h.mount.gallop, 1, 'whoever is in reach goes first');
+		for (let i = 0; i < 12; i++) tick();
+		assert(close.hp < 1e5);
+	}
+});
+
 test('#730 a boss takes half a blow and not from every swing', () => {
 	const { room, h, foe, land, tick } = fight(Array(5).fill('dash'));
 	land();
@@ -317,6 +371,67 @@ test('#730 whoever looks thrown bites nobody, on the screen of a mate, without t
 	}
 	assert(seen >= 5 && back && poses.some(q => q.up > 1), 'he was seen lying');
 	assert(bitten >= until - 1e-9 && bitten < until + .1, 'and bites at once: ' + (bitten - until));
+});
+
+test('#730 on the screen of a mate the safe pose is over by the first frame with the damage', () => {
+	const perf = globalThis.performance;
+	try {
+		for (const early of [false, true]) for (const fps of [30, 60, 144]) for (const cut of [false, true]) {
+			const sent = [];
+			const { room, h, foe, land, tick } = fight(['dash'], 'knight', true, (pid, msg, json) => { if (pid === 2 && msg.t === 's') sent.push(json ? JSON.parse(json) : structuredClone(msg)); });
+			let clock = room.time;
+			globalThis.performance = { now: () => clock * 1000 };
+			const ally = room.heroes.get(2);
+			ally.x = h.x + 400; ally.y = h.y + 300;
+			const game = new Game({ send() {} });
+			game.me = 2;
+			game.begin(room.startMsg());
+			const renderer = { skins: new Map(), heroSkins: new Map(), sprites: { ready: true, get: () => null }, tmp: {} };
+			let decoder = new SnapshotDecoder(), e = null;
+			const frames = [];
+			// The usual frame: packets, the clock of the scene, the looks of the bodies, the health in the HUD.
+			const show = () => {
+				clock = room.time;
+				for (const wire of sent.splice(0)) { const snap = decoder.decode(wire); if (snap) { snap.fx = []; game.onSnapshot(snap); } }
+				for (let f = Math.ceil(fps / TICK_HZ), i = 0; i < f; i++) {
+					clock = room.time + i * dt / f;
+					game.updateView(clock);
+					game.teleTm = game.teleClock();
+					collectSkins(renderer, game, 1);
+					const snap = game.latest(), row = snap?.pMap.get(2), skin = renderer.skins.get(e?.id);
+					if (row) frames.push({ hp: displayHealth(game, snap, row), safe: !!skin?.calm, rot: Math.abs(skin?.rot ?? 0), at: clock });
+				}
+			};
+			land();
+			show();
+			h.arsenalState.gallop.next = Infinity;
+			e = foe(47, 10);
+			for (let n = 0; n < 8 && !e.toss; n++) { tick(1, 0); show(); }
+			assert(e.toss, 'thrown');
+			const { from, until } = e.toss, hp = ally.hp, name = `fall ${early}, ${fps} fps, key ${cut}`;
+			frames.length = 0;
+			while (room.time < until + .3) {
+				if (early && h.st === 0 && room.time > from + .3) room.hurtPlayer(h, h.hp + 1e4, 'ghoul');
+				if (cut && decoder && room.time > from + .15 && !decoder.again) { // back by the key alone
+					decoder = new SnapshotDecoder();
+					decoder.again = true;
+					sent.length = 0;
+					room.resync(2);
+				}
+				ally.x = e.x; ally.y = e.y; ally.iframes = 0;
+				tick();
+				show();
+			}
+			const hurt = frames.findIndex(q => q.hp < hp);
+			assert(hurt > 0, name + ': he bites');
+			assert(frames.slice(0, hurt).some(q => q.safe && q.rot > .8), name + ': was lying');
+			assert(frames.slice(hurt).every(q => !q.safe && !q.rot), name + ': safe after the damage at ' + (frames[hurt].at - until).toFixed(3));
+			if (early) continue;
+			assert(frames[hurt - 1].rot < .15, name + ': already on his feet, not cut in the middle: ' + frames[hurt - 1].rot);
+			const turns = frames.slice(0, hurt + 1).map(q => q.rot);
+			assert(turns.every((v, i) => !i || Math.abs(v - turns[i - 1]) < .75), name + ': no jump');
+		}
+	} finally { globalThis.performance = perf; }
 });
 
 test('#730 a thrown body is free for other moves; frost and a fall of the rider end the throw', () => {
