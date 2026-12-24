@@ -11,11 +11,11 @@
 	font-size: 0;
 }
 #screen-lobby:not([hidden]) ~ #snd .snd-panel { left: 50px; }
-/* One column over the leftmost place at the fire (the frame of .camp-stage): it covers no place, no hero card, and the
-   caption of each button has free ground beside it. */
+/* One column over the places at the fire (the frame of .camp-stage), so the caption of each button has free ground
+   beside it even with every place taken and a sign over the hero. */
 @media (min-width: 1280px) and (min-height: 720px) {
-	#screen-lobby:not([hidden]) ~ #snd { top: calc(min(100dvh - 774px, 50dvh - 400px) + 248px); }
-	#screen-lobby:not([hidden]) ~ #chat { top: calc(min(100dvh - 774px, 50dvh - 400px) + 344px); bottom: auto; }
+	#screen-lobby:not([hidden]) ~ #snd { top: calc(min(100dvh - 774px, 50dvh - 400px) + 114px); }
+	#screen-lobby:not([hidden]) ~ #chat { top: calc(min(100dvh - 774px, 50dvh - 400px) + 210px); bottom: auto; }
 }
 #screen-lobby:not([hidden]) ~ #snd .snd-btn::before,
 #screen-lobby:not([hidden]) ~ #chat :is(.chat-toggle, .chat-close, .chat-send)::before {
@@ -39,14 +39,14 @@
 	position: fixed;
 	inset: auto;
 	width: max-content;
-	max-width: 320px;
 	margin: 0;
 	padding: 0 4px;
 	box-sizing: border-box;
 	overflow: visible;
 	border: 0 solid transparent;
-	border-width: var(--ui-note-bw, 6px);
+	border-width: 4px var(--ui-note-bw, 6px); /* one line stands between the plates at the fire and the hero cards */
 	border-image: var(--ui-note-0-bi, none);
+	border-image-width: var(--ui-note-bw, 6px);
 	background: none;
 	color: #16120f;
 	font: 700 17px/1.15 'Alegreya SC', Georgia, serif;

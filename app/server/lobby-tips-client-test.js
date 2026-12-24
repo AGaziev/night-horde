@@ -33,13 +33,28 @@ test('a button that is only an icon is named by its caption', () => {
 });
 
 test('the caption stays in the window and off the neighbours', () => {
-	const at = (o, w, h, blocks) => placeTip(o, w, h, 1280, 720, blocks);
+	const at = (o, w, h, blocks, host) => { const { left, top } = placeTip(o, w, h, 1280, 720, blocks, host); return { left, top }; };
 	assert.deepEqual(at(box(600, 400, 40, 40), 100, 30), { left: 570, top: 362 }, 'above');
 	assert.deepEqual(at(box(600, 10, 40, 40), 100, 30), { left: 570, top: 58 }, 'below at the top edge');
 	assert.deepEqual(at(box(600, 400, 40, 40), 100, 30, [box(560, 350, 120, 40)]), { left: 570, top: 448 }, 'below a neighbour');
 	assert.deepEqual(at(box(6, 300, 40, 40), 100, 30, [box(6, 256, 40, 40), box(6, 344, 40, 40)]), { left: 54, top: 305 }, 'beside a column');
 	assert.equal(at(box(1240, 400, 40, 40), 200, 30).left, 1072, 'not past the right edge');
 	assert.deepEqual(at(box(750, 610, 90, 98), 320, 50, [box(652, 610, 90, 98), box(850, 200, 380, 510)]), { left: 520, top: 552 }, 'away from an open panel');
+});
+
+test('the caption makes way for the players at the fire (1280×720)', () => {
+	const settings = box(264, 4, 278, 52), above = box(455, 66, 110, 163), left = box(248, 54, 128, 193);
+	const put = (blocks, o = settings, w = 280, h = 104) => placeTip(o, w, h, 1280, 720, blocks, settings);
+	assert.deepEqual(put([]), { left: 263, top: 64, far: 0 }, 'an empty camp: under the button');
+	const { left: x, top: y } = put([above, left]);
+	assert.ok(x >= 565 && x <= 580 && y === 8, `beside the button and past the player of the upper place: ${x} ${y}`);
+	const lock = put([above, left], box(502, 14, 32, 32), 161, 26);
+	assert.ok(lock.left >= settings.right, 'an icon inside a button leaves the whole button seen');
+	const plate = box(214, 528, 172, 53), card = box(263, 610, 92, 98);
+	assert.equal(placeTip(card, 471, 28, 1280, 720, [plate, box(165, 610, 92, 98), box(361, 610, 92, 98)]).top, 581, 'one line stands between a plate and the hero cards');
+	assert.equal(placeTip(box(600, 300, 40, 40), 100, 30, 1280, 720, [box(0, 0, 1280, 720)]).far, Infinity, 'no free ground is told');
+	const source = read('js/camp-tips.js');
+	assert.match(source, /\.camp-seat:not\(\.camp-seat-empty\) :is\(\.camp-body > \*, \.camp-ring, \.camp-plate, \.camp-note\)/);
 });
 
 // A lobby of three nested elements: just enough DOM for the events of the captions.

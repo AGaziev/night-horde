@@ -4,21 +4,37 @@
 const DELAY = 400; // hover; the next icon answers at once while the player is reading captions
 const WARM = 300;
 const GAP = 8, EDGE = 8;
+const WIDTHS = [480, 300, 200, 640]; // tried in turn until the caption stands next to its element
 const SCOPE = '#screen-lobby, #snd, #chat';
 
-// Where the caption stands: above, below, right or left of the element, else along its edge — inside the window and off
-// the other buttons.
-// Pure: rectangles are { left, top, right, bottom }.
-export function placeTip(o, w, h, vw, vh, blocks = []) {
+// The places at the fire overlap as blocks and are mostly empty: what the player sees and presses is these parts.
+const SEAT_PARTS = '.camp-seat:not(.camp-seat-empty) :is(.camp-body > *, .camp-ring, .camp-plate, .camp-note)';
+
+// Where the caption stands: above, below, right or left of the element, else along its edge, else the nearest free
+// ground — inside the window and off the other buttons and the players at the fire.
+// Pure: rectangles are { left, top, right, bottom }; `host` — the button the icon belongs to, not covered either.
+// `far` — how much farther than usual it stands, Infinity when something is covered.
+export function placeTip(o, w, h, vw, vh, blocks = [], host = o) {
 	const inside = left => Math.max(EDGE, Math.min(vw - w - EDGE, left));
-	const x = inside((o.left + o.right - w) / 2), above = o.top - GAP - h, below = o.bottom + GAP;
-	const y = Math.max(EDGE, Math.min(vh - h - EDGE, (o.top + o.bottom - h) / 2));
-	const covered = (left, top) => blocks.some(b => b.left < left + w && b.right > left && b.top < top + h && b.bottom > top);
-	const fits = (left, top) => left >= EDGE && top >= EDGE && left + w <= vw - EDGE && top + h <= vh - EDGE;
-	const spots = [[x, above], [x, below], [o.right + GAP, y], [o.left - GAP - w, y],
-		...[o.right - w, o.left].flatMap(left => [[inside(left), above], [inside(left), below]])].filter(s => fits(...s));
-	const [left, top] = spots.find(s => !covered(...s)) ?? spots[0] ?? [x, y];
-	return { left, top };
+	const x = inside((o.left + o.right - w) / 2), above = host.top - GAP - h, below = host.bottom + GAP;
+	const y = Math.max(EDGE, Math.min(vh - h - EDGE, (host.top + host.bottom - h) / 2));
+	const right = host.right + GAP, left = host.left - GAP - w;
+	const covered = ([l, t]) => [host, ...blocks].some(b => b.left < l + w && b.right > l && b.top < t + h && b.bottom > t);
+	const fits = ([l, t]) => l >= EDGE && t >= EDGE && l + w <= vw - EDGE && t + h <= vh - EDGE;
+	const spots = [[x, above], [x, below], [right, y], [left, y],
+		...[o.right - w, o.left].flatMap(l => [[inside(l), above], [inside(l), below]])].filter(fits);
+	let best = spots.find(s => !covered(s)), least = best ? 0 : Infinity;
+	if (!best) {
+		const xs = [x, right, left, ...blocks.flatMap(b => [Math.ceil(b.right), Math.floor(b.left - w)])];
+		const ys = [y, above, below, ...blocks.flatMap(b => [Math.ceil(b.bottom), Math.floor(b.top - h)])];
+		for (const l of new Set(xs)) for (const t of new Set(ys)) {
+			const away = Math.hypot(Math.max(host.left - l - w, l - host.right, 0), Math.max(host.top - t - h, t - host.bottom, 0));
+			const cost = Math.abs(away - GAP) + 0.05 * Math.hypot(l - x, t - y);
+			if (cost < least && fits([l, t]) && !covered([l, t])) { best = [l, t]; least = cost; }
+		}
+	}
+	const [l, t] = best ?? spots[0] ?? [x, y];
+	return { left: l, top: t, far: least };
 }
 
 export function setupTips({ doc = document, win = window } = {}) {
@@ -31,7 +47,7 @@ export function setupTips({ doc = document, win = window } = {}) {
 	tip.setAttribute('popover', 'manual'); // above the open dialogs, never cut by a scrolled box
 	root.append(tip);
 
-	let owner = null, byFocus = false, timer = 0, watch = 0, shownAt = -Infinity;
+	let owner = null, byFocus = false, timer = 0, watch = 0, shownAt = -Infinity, placed = '';
 	const borrowed = new Map();
 	const isOpen = () => tip.matches(':popover-open');
 
@@ -63,16 +79,29 @@ export function setupTips({ doc = document, win = window } = {}) {
 		owner = null;
 	}
 	function write() {
-		tip.textContent = borrowed.get(owner);
-		const others = [...doc.querySelectorAll('button, input, a[href]')].filter(b => !b.contains(owner) && !owner.contains(b)
-			&& !b.classList.contains('camp-seat') && b.checkVisibility({ visibilityProperty: true }));
-		const { left, top } = placeTip(owner.getBoundingClientRect(), tip.offsetWidth, tip.offsetHeight, win.innerWidth, win.innerHeight,
-			others.map(b => b.getBoundingClientRect()));
-		tip.style.left = Math.round(left) + 'px';
-		tip.style.top = Math.round(top) + 'px';
+		if (tip.textContent !== borrowed.get(owner)) tip.textContent = borrowed.get(owner);
+		const seen = b => !b.contains(owner) && !owner.contains(b) && b.checkVisibility({ visibilityProperty: true });
+		const others = [...doc.querySelectorAll('button:not(.camp-seat), input, a[href], ' + SEAT_PARTS)].filter(seen);
+		const rect = n => n.getBoundingClientRect();
+		const blocks = others.map(rect), icon = rect(owner), host = rect(owner.closest('button') ?? owner);
+		const now = [tip.textContent, win.innerWidth, win.innerHeight, ...[icon, host, ...blocks].map(b => [b.left, b.top, b.right, b.bottom])].join();
+		if (now === placed) return;
+		placed = now;
+		let best = null;
+		for (const max of WIDTHS) {
+			tip.style.maxWidth = max + 'px';
+			const { width, height } = rect(tip);
+			const at = placeTip(icon, Math.ceil(width), Math.ceil(height), win.innerWidth, win.innerHeight, blocks, host);
+			if (!best || at.far < best.at.far - 24) best = { max, at }; // another width only for a place clearly nearer
+			if (at.far <= GAP) break;
+		}
+		tip.style.maxWidth = best.max + 'px';
+		tip.style.left = Math.round(best.at.left) + 'px';
+		tip.style.top = Math.round(best.at.top) + 'px';
 	}
 	function show() {
 		tip.showPopover();
+		placed = '';
 		write();
 	}
 	function point(target, focus) {
@@ -88,11 +117,12 @@ export function setupTips({ doc = document, win = window } = {}) {
 		borrow();
 		if (focus || warm) show();
 		else timer = win.setTimeout(show, DELAY);
-		// The lobby is redrawn by the server under a still pointer: follow the new words, let go of a gone element.
+		// The lobby is redrawn by the server under a still pointer: follow the new words, make way for a player who came,
+		// let go of a gone element.
 		watch = win.setInterval(() => {
 			if (!owner.isConnected || !owner.checkVisibility()) return leave();
 			borrow();
-			if (isOpen() && tip.textContent !== borrowed.get(owner)) write();
+			if (isOpen()) write();
 		}, 200);
 	}
 

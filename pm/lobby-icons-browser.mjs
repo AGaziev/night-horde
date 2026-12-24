@@ -45,26 +45,30 @@ const readTip = (p, k) => p.evaluate((i) => {
 	const tip = document.getElementById('camp-tip'), open = !!tip?.matches(':popover-open');
 	const r = tip?.getBoundingClientRect(), o = e.getBoundingClientRect();
 	const cross = (q) => q.width && q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top;
-	const covers = !open ? [] : [...document.querySelectorAll('button, input, a')].filter((x) => !x.contains(e) && !e.contains(x)
-		&& !x.classList.contains('camp-seat') && x.checkVisibility({ visibilityProperty: true }) && cross(x.getBoundingClientRect()));
+	// A place at the fire is a button too: its block is mostly empty, the player sees and presses the figure, ring and plate.
+	const covers = !open ? [] : [...document.querySelectorAll('button, input, a, .camp-seat[data-pid] *')].filter((x) => !x.contains(e) && !e.contains(x)
+		&& !x.matches('.camp-seat, .camp-body') && x.checkVisibility({ visibilityProperty: true }) && cross(x.getBoundingClientRect()));
 	return {
 		icon: e.dataset.uiIcon ?? e.dataset.slot ?? (e.id || e.className), text: open ? tip.textContent : '',
-		name: e.getAttribute('aria-label') ?? e.closest('button')?.getAttribute('aria-label') ?? '', control: e.matches('button'),
-		title: e.closest('[title]')?.title ?? '', covers: covers.map((x) => x.id || x.getAttribute('aria-label') || x.className),
+		name: e.getAttribute('aria-label') ?? e.closest('button')?.getAttribute('aria-label') ?? '', control: e.matches('button:not(.hero-card)'), // a card is named by its visible words
+		title: e.closest('[title]')?.title ?? '', covers: covers.map((x) => x.id || x.getAttribute('aria-label') || `${x.closest('.camp-seat')?.dataset.name ?? ''} ${x.className}`),
 		inside: open && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, own: open && cross(o),
+		at: open ? [r.left, r.top, r.right, r.bottom].map(Math.round) : null, away: open ? Math.round(Math.hypot(Math.max(o.left - r.right, r.left - o.right, 0), Math.max(o.top - r.bottom, r.top - o.bottom, 0))) : 0,
 		cut: open && tip.scrollWidth > tip.clientWidth,
 	};
 }, k);
 function checkRow(where, r) {
 	assert.ok(r.text, `${where}: no caption`);
 	assert.equal(r.title, '', `${where}: the browser's own caption stays`);
-	if (r.control) assert.equal(r.name, r.text, `${where}: the accessible name is the caption`);
+	const words = (t) => t.replace(/[·:\s]+/g, ' '); // the settings are a list on the note and one line for the screen reader
+	if (r.control) assert.equal(words(r.name), words(r.text), `${where}: the accessible name is the caption`);
 	assert.ok(r.inside && !r.cut, `${where}: cut`);
 	assert.ok(!r.own, `${where}: the icon is under its own caption`);
 	assert.deepEqual(r.covers, [], `${where}: covers a neighbour`);
+	assert.ok(r.away <= 64, `${where}: ${r.away} px away`);
 }
 
-async function checkCaptions(p, state) {
+async function checkCaptions(p, state, icons = ICONS) {
 	const n = await p.evaluate((sel) => {
 		document.querySelectorAll('[data-check]').forEach((e) => e.removeAttribute('data-check'));
 		const seen = [...document.querySelectorAll(sel)].filter((e) => {
@@ -75,7 +79,7 @@ async function checkCaptions(p, state) {
 		});
 		seen.forEach((e, i) => { e.dataset.check = i; });
 		return seen.length;
-	}, ICONS);
+	}, icons);
 	const rows = [];
 	for (let i = 0; i < n; i++) {
 		const b = await p.locator(`[data-check="${i}"]`).boundingBox();
@@ -113,6 +117,36 @@ async function checkKeyboard(p) {
 	assert.ok(!await p.evaluate(() => document.querySelector('#camp-tip').matches(':popover-open')));
 	await p.click('#lobby-hero-change'); // #608: the same Esc folds the row of heroes
 	await p.evaluate(() => document.activeElement.blur());
+}
+
+// Every place at the fire is taken, everyone wears a sign and a two-line plate: the least free ground there can be.
+async function fullCamp(p) {
+	await p.evaluate(async () => {
+		const { PLAYER_COLORS } = await import('/shared/content.js');
+		const lobby = structuredClone(__nh.state.lobby), me = __nh.state.me;
+		const heroes = ['knight', 'witch', 'ranger', 'herald', 'smith', 'stormcaller', 'alchemist', 'spearmaiden'];
+		const pids = [me, ...Array.from({ length: 8 }, (_, i) => 101 + i)].slice(0, 8);
+		lobby.players = pids.map((pid, seat) => ({ ...lobby.players[0], pid, seat, hero: heroes[seat], name: 'Игрок ' + (seat + 1), color: PLAYER_COLORS[seat],
+			ready: !!(seat % 2), hat: 'crown', wear: { title: 't_dawnfive', sign: 's_inkwell' } }));
+		__nh.net.emit('lobby', { ...lobby, t: 'lobby' });
+	});
+	await wait(900);
+	assert.equal(await p.locator('.camp-seat[data-pid]').count(), 8);
+}
+// The settings hold the keyboard focus and speak; every other player is still seen and chosen with one press.
+async function checkChoice(p) {
+	const pids = await p.locator('.camp-seat[data-pid]').evaluateAll((all) => all.map((n) => n.dataset.pid));
+	for (const pid of pids) {
+		await p.locator('#camp-menu').focus();
+		await p.keyboard.press('Shift+Tab');
+		for (let i = 0; i < 12 && !await p.evaluate(() => document.activeElement.matches('.camp-conds-row')); i++) await p.keyboard.press('Shift+Tab');
+		const r = await readTip(p, null);
+		checkRow(`choice ${pid}`, { ...r, control: false });
+		assert.match(r.text, /^Настройки комнаты\n/);
+		await p.locator(`.camp-seat[data-pid="${pid}"] .camp-plate`).click();
+		assert.equal(await p.locator(`.camp-seat[data-pid="${pid}"]`).getAttribute('aria-pressed'), 'true', `choice ${pid}`);
+	}
+	console.log('choice', pids.length, 'players');
 }
 
 try {
@@ -173,6 +207,15 @@ try {
 	});
 	await shot(host, '10-host-countdown');
 	await checkCaptions(host, 'host-countdown');
+	await host.evaluate(() => { document.getElementById('lobby-countdown').hidden = document.getElementById('lobby-cancel-start').hidden = true; });
+
+	await fullCamp(host);
+	await shot(host, '11-host-full');
+	await checkCaptions(host, 'host-full', ICONS + ', .camp-conds-row, .hero-card, .camp-seat[data-pid]');
+	if (!shotsOnly) {
+		await checkChoice(host);
+		await checkKeyboard(host);
+	}
 	assert.deepEqual(errors, []);
 } finally {
 	fs.writeFileSync(path.join(out, 'captions.json'), JSON.stringify({ root, errors, captions }, null, '\t'));
