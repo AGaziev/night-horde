@@ -1,5 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { pathToFileURL } from 'node:url';
+import path from 'node:path';
 import { Room } from './game.js';
 import { TICK_HZ } from '../public/shared/content.js';
 import { allowed, common, gearOf, generator, specs } from '../public/shared/arsenal.js';
@@ -9,6 +12,10 @@ import { requestDash } from './mobility.js';
 import { owedTo } from './evo-puppet.js';
 import { heat } from './evo-smith-anvil.js';
 
+registerHooks({
+	resolve: (name, context, next) => next(name.startsWith('/shared/')
+		? pathToFileURL(path.join(import.meta.dirname, '../public', name)).href : name, context),
+});
 const dt = 1 / TICK_HZ;
 const loss = e => e.maxHp - e.hp + owedTo(e); // a led body remembers its blows
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < .001, actual + ' vs ' + expected);
@@ -599,6 +606,39 @@ test('#687 smith never holds bosses, elites or guards, alone or with all the mov
 			f.go(.3, i % 4 ? Math.cos(i) : 0, i % 4 ? Math.sin(i) : 0, () => assert.ok(big.every(e => !e.hold)));
 		}
 		assert.ok(loss(big[0]) > 0, set.join());
+	}
+});
+
+test('#750 on the screen only those fly and lose their warning whom the server has really knocked down', async () => {
+	const { skins } = await import('../public/js/evo-smith.js');
+	for (const set of [['whirl', 'smithTwin', 'smithAnvil', 'smithHeat'], ['smithBlow', 'smithCrack', 'smithAnvil', 'smithHeat']]) {
+		const f = fight(set), firm = [f.foe(120, 0, 1e7), f.foe(90, 50, 1e7), f.foe(90, -50, 1e7), f.foe(70, 70, 1e7, 'brute')];
+		firm[0].boss = true;
+		firm[1].elite = 'swift';
+		firm[2].champion = true;
+		const crowd = pack(f, 60, -20, 9, 1e6);
+		let prev = null, flown = 0;
+		const look = (extra, before, t) => {
+			const shown = new Set(), list = f.room.enemies, b = { eIdx: new Map(list.map((e, i) => [e.id, i * 2])), e: list.flatMap(() => [0, 0]) };
+			skins({ game: { view: { b } }, row: [1], own: true, x: f.h.x, y: f.h.y, tm: f.room.time, t, state: [], extra, prevExtra: before, events: [] },
+				id => shown.add(id), () => {});
+			return shown;
+		};
+		for (let i = 0; i < 40; i++) {
+			if (i === 3 || i === 9) { f.h.dashReadyAt = 0; f.dash(i === 3 ? -1 : 1, 0); }
+			f.go(.3, i % 4 ? Math.cos(i) : 0, i % 4 ? Math.sin(i) : 0, () => {
+				const extra = extraRow(f.h, f.room), held = new Set(f.room.enemies.filter(e => e.hold).map(e => e.id));
+				// In the middle of the run, and right after F5, when there is no packet before this one.
+				const running = look(extra, prev, 1), fresh = look(extra, null, 1);
+				assert.deepEqual([...fresh].sort(), [...held].sort(), 'after F5');
+				assert.deepEqual([...running].sort(), [...fresh].sort());
+				for (const e of firm) assert.ok(!look(extra, prev, .5).has(e.id) && !e.hold, set.join());
+				assert.ok(f.room.enemies.every(e => !e.hold || !(e.windT > 0)), 'a led body has no warning to lose');
+				flown += held.size;
+				prev = extra;
+			});
+		}
+		assert.ok(flown > 0 && crowd.length && firm.every(e => loss(e) > 0), set.join());
 	}
 });
 
