@@ -364,7 +364,7 @@ test('комната: надетое в лобби, чате и итогах; о
 	assert.equal(a.og.n, sum(a.og));
 	assert.ok(a.og.n >= 15 && a.og.n <= 20, `8:00, 2 bosses, 1 revive: ${a.og.n}`);
 	assert.deepEqual(a.wear, { title: 't_lunch', sign: 's_owl', plate: 'p_iron', weapon: null });
-	assert.equal(PROTO, 58); // #699 the lightning out of the cloud
+	assert.equal(PROTO, 60); // #752 the flight, the circle and the toad
 });
 
 test('опоздавший получает огарки за своё время и боссов после входа; Орда — ноль; сервер видит runId', () => {

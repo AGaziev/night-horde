@@ -367,11 +367,11 @@ test('#752 No toad for a hairpin, a tiny loop, a straight run or a circle with n
 		const w = walker(['witchCircle', 'witchTsar']);
 		for (let i = 0; i < 6; i++) w.weak(w.h.x + 150 + i * 20, 120);
 		run(w);
-		assert(!stats(w.h).witchToad, name);
+		assert(!stats(w.h).witchCircle, name);
 	}
 	const empty = walker(['witchCircle']);
 	empty.round(110, 1.3);
-	assert(!stats(empty.h).witchToad, 'the circle is not wasted');
+	assert(!stats(empty.h).witchCircle, 'the circle is not wasted');
 	empty.still(empty.h.x, empty.h.y + 60);
 	assert(empty.round(110, 1.1, () => !!empty.row()[2]), 'and works as soon as somebody comes');
 });
@@ -391,7 +391,7 @@ test('#752 «Царь-жаба»: a new circle calls the toad to its middle and 
 		assert.equal(row()[2][7], TOAD.hops[sizes.at(-1)] + TOAD.stay);
 	}
 	assert.deepEqual(sizes, [0, 1, 2, 3, 3]);
-	assert.equal(stats(h).witchToad, 1, 'it is the same toad');
+	assert.equal(stats(h).witchCircle, 1, 'it is the same toad');
 });
 
 test('#752 The trail in the air counts: a flight closes the circle that was begun on foot', () => {
@@ -469,5 +469,5 @@ test('#752 Every set of up to four special cards survives a dense fight with das
 		}
 		for (const [k, n] of Object.entries(stats(h))) used[k] = (used[k] ?? 0) + n;
 	}
-	for (const k of ['witchFlight', 'witchSwept', 'witchToad', 'toadCrush', 'sabbath', 'summon']) assert(used[k] > 0, k);
+	for (const k of ['witchFlight', 'witchSwept', 'witchCircle', 'toadCrush', 'sabbath', 'summon']) assert(used[k] > 0, k);
 });

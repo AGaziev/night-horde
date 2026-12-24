@@ -47,7 +47,7 @@ function setBuild(r, h, weapons, passives = ['crit', 'might', 'haste', 'regen', 
 const NO_PAIRS = ['orbit', 'flask', 'sickle', 'traps', 'prism', 'bomb']; // no duo pairs, no evolutions with the artifacts above
 
 assert.equal(GAME_VERSION, 'v100');
-assert.equal(PROTO, 58); // #699 the lightning out of the cloud
+assert.equal(PROTO, 60); // #752 the flight, the circle and the toad
 
 // --- table: two variants for each plain weapon, one-line descriptions, stats patched only at level 5 ---
 {

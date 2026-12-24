@@ -75,7 +75,7 @@ function close(c, ring) {
 		// With the development she stays long enough for one more circle.
 		left: TOAD.hops[size] + (b.witchTsar ? TOAD.stay : 0), down: false, next: 0 };
 	room.fx.push(['forgefx', h.pid, 53, round(to.x), round(to.y), size, cs(ring.at.at)]);
-	count(h, old ? 'witchTsar' : 'witchToad');
+	count(h, old ? 'witchTsar' : 'witchCircle');
 	count(h, 'toadSize' + size);
 	s.witchCircle = null;
 }
@@ -133,7 +133,7 @@ const home = (p, h) => {
 };
 
 function crush(c, q) {
-	const { room, h, power } = c, r = TOAD.crush[q.size], src = effectSource(c.src, 'witchToad'), at = q.to;
+	const { room, h, power } = c, r = TOAD.crush[q.size], src = effectSource(c.src, 'witchCircle'), at = q.to;
 	let n = 0;
 	for (const e of room.grid.query(at.x, at.y, r + room.maxEnemyR, [])) {
 		if (e.dead || e.outpost || e.caravan || distance(e, at) > r + e.r * .5) continue;

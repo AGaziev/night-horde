@@ -79,7 +79,7 @@ function force(r, lord, beats) {
 }
 
 assert.equal(GAME_VERSION, 'v100');
-assert.equal(PROTO, 58); // #699 the lightning out of the cloud
+assert.equal(PROTO, 60); // #752 the flight, the circle and the toad
 
 // --- 1. schedule ---
 {

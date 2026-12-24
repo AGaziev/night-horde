@@ -27,14 +27,14 @@ export const scenes = {
 	// hero. Bots move everybody: pm/team-view-record.mjs records this fight once, pm/team-view-replay.mjs plays the same
 	// recording in any version of the client.
 	fight: { fight: true, at: 300, falls: [[9, 3], [13, 5]],
-		cards: [['smithNails', 'smithTurnip'], ['knightOle', 'knightHares'], ['witchBroom', 'witchThief'], ['heraldTail', 'heraldPile'], ['alchemistTiny', 'alchemistGiant']] },
+		cards: [['smithNails', 'smithTurnip'], ['knightOle', 'knightHares'], ['witchFlight', 'witchVirage'], ['heraldTail', 'heraldPile'], ['alchemistTiny', 'alchemistGiant']] },
 	fight2: { fight: true, at: 300, seed: 77, falls: [[9, 2], [13, 4]],
-		cards: [['smithAccordion', 'smithDance'], ['knightSpringboard', 'knightAcrobats'], ['witchHat', 'witchToad'], ['heraldHat', 'heraldBrood'], ['quicksilver', 'gild']] },
+		cards: [['smithAccordion', 'smithDance'], ['knightSpringboard', 'knightAcrobats'], ['witchCircle', 'witchTsar'], ['heraldHat', 'heraldBrood'], ['quicksilver', 'gild']] },
 	// The knight's springboard and gate among the living crowd: he stays on his feet and dashes as soon as he can (#705).
 	spring: { fight: true, at: 300, seed: 41, dasher: 2, falls: [[12, 5]],
-		cards: [['smithAccordion', 'smithDance'], ['knightSpringboard', 'knightAcrobats', 'outpost'], ['witchHat', 'witchToad'], ['heraldTail', 'heraldPile'], ['quicksilver', 'gild']] },
+		cards: [['smithAccordion', 'smithDance'], ['knightSpringboard', 'knightAcrobats', 'outpost'], ['witchCircle', 'witchTsar'], ['heraldTail', 'heraldPile'], ['quicksilver', 'gild']] },
 	spring2: { fight: true, at: 300, seed: 512, dasher: 2, falls: [[12, 3]],
-		cards: [['smithNails', 'smithTurnip'], ['knightSpringboard', 'outpost', 'knightDoor'], ['witchBroom', 'witchThief'], ['heraldHat', 'heraldBrood'], ['alchemistTiny', 'alchemistGiant']] },
+		cards: [['smithNails', 'smithTurnip'], ['knightSpringboard', 'outpost', 'knightDoor'], ['witchFlight', 'witchVirage'], ['heraldHat', 'heraldBrood'], ['alchemistTiny', 'alchemistGiant']] },
 	// Alone, under the blasts of one's own weapon.
 	soloSpear: { fight: true, at: 300, seed: 824, cast: [['Анна', 'spearmaiden']], falls: [], cards: [['ranks', 'spearmaidenMaypole', 'spearmaidenTransfer']] },
 	soloSmith: { fight: true, at: 300, seed: 77, cast: [['Анна', 'smith']], falls: [], cards: [['smithAccordion', 'smithDance']] },

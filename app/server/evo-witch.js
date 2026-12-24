@@ -169,5 +169,5 @@ export function extraRow(h, room) {
 	const s = h.arsenalState, b = h.arsenal;
 	if (!s || !usable(room, h) || !(b.witchFlight || b.witchCircle)) return null;
 	const row = [flightRow(s), circleRow(s), toadRow(s)];
-	return row.some(Boolean) ? row : null;
+	return b.witchFlight || row.some(Boolean) ? row : null; // with the flight always: the client shows the take-off before the snapshot
 }
