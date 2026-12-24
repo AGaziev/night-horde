@@ -12,6 +12,7 @@
 	<link rel="stylesheet" href="/bundles.css">
 	<link rel="stylesheet" href="/camp.css">
 	<link rel="stylesheet" href="/camp-replies.css">
+	<link rel="stylesheet" href="/camp-tips.css">
 	<link rel="stylesheet" href="/living.css">
 </head>
 <body>
@@ -164,7 +165,7 @@
 					<button id="lobby-start" class="btn btn-primary camp-night" hidden>В ночь <span id="lobby-ready-count" class="camp-night-n"></span></button>
 				</div>
 				<div id="lobby-countdown" class="lobby-countdown" hidden>
-					<span title="До старта"><span class="camp-sr">До старта </span><span class="camp-ico" data-ui-icon="clock" aria-hidden="true"></span><strong id="lobby-countdown-time" role="timer"></strong></span>
+					<span title="До старта"><span class="camp-sr">До старта </span><span class="camp-ico" data-ui-icon="time" aria-hidden="true"></span><strong id="lobby-countdown-time" role="timer"></strong></span>
 					<button id="lobby-cancel-start" class="btn btn-small btn-ghost camp-icon camp-text-icon" data-ui-icon="close" title="Остановить отсчёт" aria-label="Остановить отсчёт" hidden>Остановить отсчёт</button>
 				</div>
 			</div>
@@ -582,7 +583,7 @@
 	<div id="joystick" class="joystick" hidden><div class="joystick-knob"></div></div>
 	<!-- Sound -->
 	<div id="snd" class="snd">
-		<button id="snd-toggle" class="snd-btn" type="button" aria-label="Выключить звук" title="Звук (M)">🔊</button>
+		<button id="snd-toggle" class="snd-btn" type="button" aria-label="Выключить звук (M)" title="Выключить звук (M)">🔊</button>
 		<button id="snd-more" class="snd-btn snd-more" type="button" aria-label="Звук и графика" aria-expanded="false" aria-controls="snd-panel" title="Звук и графика">⋯</button>
 		<div id="snd-panel" class="snd-panel" hidden>
 			<label class="snd-row"><span>Музыка</span><input id="snd-music" type="range" min="0" max="100" step="1"></label>
@@ -621,13 +622,13 @@
 	</div>
 	<!-- Team chat of the room (#13): lobby and run -->
 	<div id="chat" class="chat" hidden>
-		<button id="chat-toggle" class="chat-toggle" type="button" aria-label="Чат команды" aria-expanded="false" aria-controls="chat-panel" title="Чат команды (Enter)">💬<span id="chat-unread" class="chat-unread" hidden></span></button>
+		<button id="chat-toggle" class="chat-toggle" type="button" aria-label="Чат команды (Enter)" aria-expanded="false" aria-controls="chat-panel" title="Чат команды (Enter)">💬<span id="chat-unread" class="chat-unread" hidden></span></button>
 		<section id="chat-panel" class="chat-panel" aria-label="Чат команды" hidden>
-			<header class="chat-head"><span>Чат команды</span><button id="chat-close" class="chat-close" type="button" aria-label="Закрыть чат" title="Закрыть (Esc)">✕</button></header>
+			<header class="chat-head"><span>Чат команды</span><button id="chat-close" class="chat-close" type="button" aria-label="Закрыть чат (Esc)" title="Закрыть чат (Esc)">✕</button></header>
 			<ol id="chat-log" class="chat-log" role="log" aria-live="polite"></ol>
 			<form id="chat-form" class="chat-form">
 				<input id="chat-input" type="text" maxlength="200" autocomplete="off" enterkeyhint="send" aria-label="Сообщение команде" placeholder="Сообщение команде">
-				<button type="submit" class="chat-send" aria-label="Отправить" title="Отправить (Enter)">➤</button>
+				<button type="submit" class="chat-send" aria-label="Отправить (Enter)" title="Отправить (Enter)">➤</button>
 			</form>
 		</section>
 	</div>

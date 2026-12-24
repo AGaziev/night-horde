@@ -38,7 +38,7 @@
 		font: 700 17px/18px var(--camp-font);
 	}
 
-	/* A separate floating panel keeps the toggle at the bottom left and the entire hero row clickable.
+	/* A separate floating panel keeps the toggle on the left (camp-tips.css) and the entire hero row clickable.
 	   It occupies just the large portrait, between the toolbar and the equipment shelf. */
 	#screen-lobby:not([hidden]) ~ #chat .chat-panel {
 		position: fixed;
