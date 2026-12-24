@@ -268,7 +268,7 @@ function lineDir(r, h, reach, width) {
 	return [best, dir];
 }
 function verbDashDir(r, h, human) {
-	const pressed = crowdAt(r, h.x, h.y, 200) >= (human ? 12 : 9) || h.hp < h.maxHp * 0.35;
+	const pressed = hands.has(h.pid) ? hand.pressed(r, h) : crowdAt(r, h.x, h.y, 200) >= (human ? 12 : 9) || h.hp < h.maxHp * 0.35;
 	switch (h.hero) {
 		case 'spearmaiden': {
 			// Into the line where enemies stand in single file; out to the calmest spot when pressed and no line.
@@ -290,7 +290,7 @@ function verbDashDir(r, h, human) {
 			return null; // the Guard stands: no verb on his dash
 		default:
 			// Witch (the double stays in the crowd), ranger (a trap on the start), alchemist (a puddle line): when pressed.
-			return pressed ? calmDir(r, h) : null;
+			return pressed ? (hands.has(h.pid) && hand.dashThrough(r, h)) || calmDir(r, h) : null;
 	}
 }
 // #232 «Рубеж»: a Guard with a verb stops when nothing presses him, so his stance comes up (human: a bit more nervous).
@@ -330,6 +330,19 @@ function watchLoops(r, state) {
 		});
 		if (!s.lord && r.fin?.lord) s.lord = { at: r.time, loops: s.loops, stats: { ...h.arsenalStats } };
 	}
+}
+
+// #752 SIM_WITCH=1: the witch plays her own cards on purpose and rides as the browser does (pm/witch-hand.mjs). Default: as before.
+const hand = process.env.SIM_WITCH === '1' ? await import('./witch-hand.mjs') : null;
+const arsenalRow = hand && (await import(APP + '/server/arsenal-combat.js')).arsenalRow;
+const rideHeading = hand && (await import(APP + '/public/shared/evo-mount.js')).rideHeading;
+const hands = new Map(); // of the current run
+// One step of the browser: astride the speed and the turn are those of the ride.
+function stride(r, h, vx, vy) {
+	const ride = hand && h.hero === 'witch' ? hand.flying(r, h) : null;
+	if (!ride) return [vx, vy, h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt];
+	const f = rideHeading({ x: h.fx || 1, y: h.fy || 0 }, { x: vx, y: vy }, ride.turn, dt), l = Math.hypot(f.x, f.y) || 1;
+	return [f.x / l, f.y / l, h.speed * h.mods.speedMul * ride.speed * dt];
 }
 
 // TICKS=1: wall time of Room.tick over the last 40% of the run (ms), printed as {tick: {avg, p99, max}}.
@@ -372,6 +385,8 @@ function runOnce(k) {
 	const directions=new Map();
 	const plan = new Map();
 	const loops = new Map(TURN ? [...r.heroes.values()].filter((h) => h.hero === 'stormcaller').map((h) => [h.pid, { next: 0, left: 0, a: 0, side: 1, loops: 0, withCard: 0, answered: 0, wait: [], lord: null }]) : []);
+	hands.clear();
+	if (hand) for (const h of r.heroes.values()) if (h.hero === 'witch') hands.set(h.pid, hand.start());
 	const danceState = new Map(); // per run: the dancer's clock is the room's
 	const dodges = { crowd:0, blast:0, shot:0, lord:0 };
 	const result = runToTerminal(r, { k, seconds: SECS, tickHz: TICK_HZ }, (i) => {
@@ -381,8 +396,7 @@ function runOnce(k) {
 			if (r.isLiving && reacting) directions.set(h.pid, arrows(r,h));
 			const fire=directions.get(h.pid);
 			if (!reacting) {
-				const [vx, vy] = plan.get(h.pid);
-				const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
+				const [vx, vy, sp] = stride(r, h, ...plan.get(h.pid));
 				r.handle(h.pid, { t: 'pos', ...fire, epoch: h.moveEpoch ?? 0, x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
 				continue;
 			}
@@ -491,8 +505,10 @@ function runOnce(k) {
 			const l = Math.hypot(vx, vy);
 			if (l > 0.01) { vx /= l; vy /= l; }
 			if (TURN && h.hero === 'stormcaller') [vx, vy] = loop(r, h, loops, vx, vy);
+			if (hands.has(h.pid)) [vx, vy] = hand.steer(r, h, hands.get(h.pid), arsenalRow(h, r)?.[9] || [], vx, vy);
 			plan.set(h.pid, [vx, vy]);
-			const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
+			let sp;
+			[vx, vy, sp] = stride(r, h, vx, vy);
 			r.handle(h.pid, { t: 'pos', ...fire, epoch: h.moveEpoch ?? 0, x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
 		}
 		// Read hazards with the same reaction delay as steering. Keep sending
@@ -574,6 +590,7 @@ function runOnce(k) {
 			if (r.time > SECS * 0.6) TICKS.push(performance.now() - t0);
 		} else r.tick(dt);
 		if (TURN) watchLoops(r, loops);
+		for (const [pid, s] of hands) if (r.heroes.has(pid)) hand.watch(r, r.heroes.get(pid), s);
 		drainOffers(r, pending, choose, chooseBan);
 		if (FORGE_ITEMS) for (const h of r.heroes.values()) {
 			const hand = h.smithyChoice;
@@ -589,7 +606,8 @@ function runOnce(k) {
 	// How often every move really worked, with the cards in the order they were taken.
 	if (FORGE_LEVELS) result.completion.moves = [...r.heroes.values()].map((h) => {
 		const { loops: count = 0, withCard = 0, answered = 0, lord = null } = loops.get(h.pid) ?? {};
-		return { pid: h.pid, hero: h.hero, items: h.smithy?.items, stats: { ...h.arsenalStats }, loops: count, withCard, answered, lord };
+		return { pid: h.pid, hero: h.hero, items: h.smithy?.items, stats: { ...h.arsenalStats }, loops: count, withCard, answered, lord,
+			...(hands.has(h.pid) ? { hand: { ...hands.get(h.pid), act: undefined } } : {}), dashes: h.simDash ?? 0 };
 	});
 	return result;
 }
