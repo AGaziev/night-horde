@@ -12,8 +12,9 @@ const hooks = registerHooks({
 		return next(id.startsWith('/shared/') ? new URL('../public' + id, import.meta.url).href : id, context);
 	},
 });
-const { Game } = await import('../public/js/game.js');
+const { Game, displayHealth } = await import('../public/js/game.js');
 const { Renderer } = await import('../public/js/render.js');
+const { bladeMotion, lordGesture } = await import('../public/js/living-lord.js');
 hooks.deregister();
 const root = new URL('../public/sprites/', import.meta.url);
 const atlas = JSON.parse(readFileSync(new URL('manifest.json', root)));
@@ -325,4 +326,371 @@ test('phase, death and leaving the run discard pending gestures', () => {
 	game.stop();
 	frame(game, 10);
 	assert.equal(draw()[0], 'boss');
+});
+
+test('Living: rejoin resumes the same travelling crest, no second warning or replay', () => {
+	const { game, draw } = scene();
+	game.ruleset = 'living';
+	const cast = { kind: 'flood', x: 10.25, y: 20.25, born: 10, duration: 2.2 };
+	const row = left => ['lring', cast.x, cast.y, 190, 480, left, cast];
+	game.onTele({ tm: 11.6, fx: [row(.6)] });
+	game.onSnapshot({ tm: 11.6, fx: [row(2.2)] });
+	frame(game, 11.6);
+	assert.equal(game.lordCasts.length, 1);
+	assert.equal(game.lordBands.length, 0);
+	assert(Math.abs(game.lordCasts[0].t - 1.6) < 1e-6);
+	assert.equal(draw()[0], 'lord_flood');
+	game.effect(['finph', 3, 1.4, 10, 20, 1, 1]);
+	assert.equal(game.lordCasts.length, 0);
+	assert.equal(draw()[0], 'boss');
+});
+
+test('Living: moving chain remembers the server endpoints on release and clears on exit', () => {
+	const { game } = scene();
+	game.ruleset = 'living';
+	const cast = { kind: 'chain', x: -40, y: 1, born: 10, duration: 2.2 };
+	game.onTele({ tm: 11, fx: [['lchain', 1, 2, 1.2, 300, cast]] });
+	game.onSnapshot({ tm: 11 });
+	frame(game, 11);
+	assert.equal(game.lordChains.length, 0);
+	assert.equal(game.lordCasts[0].t, 1);
+	game.onSnapshot({ tm: 12.2, fx: [['lchainend', 10, 20, 30, 40]] });
+	frame(game, 12.2);
+	assert.deepEqual(game.lordCasts[0].ends, [{ x: 10, y: 20 }, { x: 30, y: 40 }]);
+	game.stop();
+	assert.equal(game.lordCasts.length, 0);
+});
+
+test('Living: the hand turns continuously across clock beats and resumes mid-turn', () => {
+	const hand = (i, t) => bladeMotion({ kind: 'clock', t, duration: 1.2 + i * .3,
+		ev: ['lcone', -9, 40, .1 + i * Math.PI / 5, 22, 425] });
+	for (let i = 0; i < 3; i++) {
+		const at = 1.2 + i * .3, hit = hand(i, at);
+		assert.equal(hit.length, 425);
+		assert.equal(hit.angle, hit.aim);
+		if (i === 2) break;
+		assert(Math.abs(hand(i + 1, at).angle - hit.angle) < 1e-6);
+		assert.equal(hand(i + 1, at).length, hit.length);
+		assert(Math.abs(hand(i + 1, at + .15).angle - hit.angle - Math.PI / 10) < 1e-6);
+	}
+});
+
+test('Living: aimed bow turns against walk direction, shadow swings from its own centre later', () => {
+	const { game, draw } = scene();
+	game.ruleset = 'living';
+	const shape = (kind, x, a, duration) => ['lcone', x, 20, a, 120, 260, duration,
+		{ kind, x: 10, y: 20, born: 10, duration }];
+	game.onSnapshot({ tm: 10, fx: [shape('bow', 10, Math.PI, 1.2), shape('double', -100, 0, 1.8)] });
+	frame(game, 11.1);
+	assert.deepEqual(draw(1).slice(0, 2), ['lord_court2-left', 576]);
+	assert.deepEqual(game.lordCones.map(c => [c.cast, c.x]), [['bow', 10], ['double', -100]]);
+	const [first, echo] = game.lordCasts.map(bladeMotion);
+	assert(first.swing > 0 && first.swing < 1 && first.length === 260);
+	assert.equal(echo.swing, 0);
+	frame(game, 11.8);
+	const end = bladeMotion(game.lordCasts.at(-1));
+	assert.equal(end.length, 260);
+	assert(Math.abs(end.angle - Math.PI / 3) < 1e-6);
+});
+
+test('Living: both hands stay on the rigid hammer and its face starts the ground split in every direction', async () => {
+	const { hammerPose, SHOCK_TRAVEL, FACE_RADIUS } = await import('../public/js/lord-hammer.js');
+	const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+	for (let deg = 0; deg < 360; deg += 5) {
+		const x = Math.round(220 * Math.cos(deg * Math.PI / 180));
+		const y = Math.round(220 * Math.sin(deg * Math.PI / 180));
+		const cast = { x: 87, y: -59, duration: 1.6, ev: ['warn', 87 + x, y - 59, 80, 1.6] };
+		for (let frame = 0; frame < 96; frame++) {
+			const p = hammerPose({ ...cast, t: frame / 60 });
+			assert(distance(p.front, p.grip) <= 31 && distance(p.back, p.fore) <= 31, 'wrist in reach');
+			assert(Math.abs(distance(p.grip, p.fore) - 13) < 1e-6);
+		}
+		const { angle, grip, flip } = hammerPose({ ...cast, t: 1.2 - SHOCK_TRAVEL });
+		const face = {
+			x: (flip ? -1 : 1) * (grip.x + 42 * Math.cos(angle) - 15 * Math.sin(angle)),
+			y: grip.y + 42 * Math.sin(angle) + 15 * Math.cos(angle),
+		};
+		const k = FACE_RADIUS / Math.hypot(x, y);
+		assert(distance(face, { x: x * k, y: y * k }) < 1e-6);
+	}
+});
+
+test('Living: rejoin during hammer recovery resumes from the remaining disc alone', async () => {
+	const { hammerPose } = await import('../public/js/lord-hammer.js');
+	const { game } = scene();
+	game.ruleset = 'living';
+	const cast = { kind: 'hammer', x: 10, y: 20, born: 10, duration: 1.6 };
+	const row = ['warn', -180, -47, 80, .3, cast];
+	game.onTele({ tm: 11.3, fx: [row] });
+	game.onSnapshot({ tm: 11.3 });
+	frame(game, 11.3);
+	assert.equal(game.blines.length, 0);
+	assert.equal(game.lordCasts.length, 1);
+	const resumed = hammerPose(game.lordCasts[0]);
+	assert(resumed.flip);
+	assert(Math.abs(resumed.t - .54) < 1e-6);
+	assert.equal(game.warns[0].life, 1.6);
+});
+
+test('Living: a repeated hammer keeps the same hands and facing through the rest, without a second hazard', async () => {
+	const { hammerPose } = await import('../public/js/lord-hammer.js');
+	const { game } = scene();
+	game.ruleset = 'living';
+	const blow = born => [
+		['bline', 10, 20, -190, 20, 64, 1.2, { kind: 'hammer', born, x: 10, y: 20, duration: 1.2 }],
+		['warn', -190, 20, 80, 1.6, { kind: 'hammer', born, x: 10, y: 20, duration: 1.6 }],
+	];
+	game.onSnapshot({ tm: 10, fx: blow(10) });
+	frame(game, 11.59);
+	assert.equal(lordGesture(game).hammer.born, 10);
+	for (const time of [11.61, 11.75, 11.82, 11.899]) {
+		frame(game, time);
+		const pose = lordGesture(game);
+		assert.equal(pose.hammer.born, 10);
+		assert(pose.flip);
+		assert.equal(game.warns.length + game.blines.length, 0);
+	}
+	assert.equal(game.lordCasts.length, 0);
+	const end = hammerPose({ ...lordGesture(game).hammer, t: 1.9 });
+	game.onSnapshot({ tm: 11.9, fx: blow(11.9) });
+	frame(game, 11.91);
+	const next = lordGesture(game);
+	assert(next.carry && next.flip && !next.prev);
+	assert.equal(next.hammer.born, 11.9);
+	const start = hammerPose({ ...next.hammer, t: 0 });
+	for (const point of ['grip', 'fore', 'hip', 'neck']) {
+		assert(Math.hypot(start[point].x - end[point].x, start[point].y - end[point].y) < 1e-6);
+	}
+	assert(Math.abs(start.angle - end.angle) < 1e-6);
+	assert.equal(game.warns.length, 1);
+	frame(game, 13.79);
+	assert.equal(lordGesture(game).hammer.born, 11.9);
+	game.clearTelegraphs();
+	assert(!lordGesture(game));
+});
+
+test('Living: different beats pass the pose directly to the new gesture, never past a phase change', () => {
+	const { game } = scene();
+	game.ruleset = 'living';
+	game.onSnapshot({ tm: 10, fx: [['warn', 190, 20, 80, 1.6, { kind: 'hammer', born: 10, x: 10, y: 20, duration: 1.6 }]] });
+	frame(game, 10.1);
+	frame(game, 11.82);
+	assert(lordGesture(game).hammer);
+	game.onSnapshot({ tm: 11.9, fx: [['lcone', 10, 20, Math.PI, 32, 305, 1.2,
+		{ kind: 'shears', born: 11.9, x: 10, y: 20, duration: 1.2 }]] });
+	frame(game, 11.93);
+	assert(lordGesture(game).prev.hammer);
+	assert.equal(lordGesture(game).kind, 'slap');
+	frame(game, 12.08);
+	assert(!lordGesture(game).prev);
+	frame(game, 13.35);
+	assert.equal(lordGesture(game).kind, 'slap');
+	game.effect(['finph', 3, 1.4, 10, 20, 1, 1]);
+	assert(!lordGesture(game));
+});
+
+test('Living: a late snapshot cue cannot replace the actual slap on the first recovery frame', async () => {
+	const { figurePose } = await import('../public/js/lord-motion.js');
+	const cast = { kind: 'slap', x: 10, y: 20, born: 833.433, duration: 1.2 };
+	for (const rejoin of [false, true]) {
+		const { game } = scene();
+		game.ruleset = 'living';
+		if (rejoin) game.onTele({ tm: 833.5, fx: [['warn', 10, 20, 170, 1.133, cast]] });
+		snapshot(game, 833.5, [[...slap, cast], ['lcue', 'slap', 10, 20]]);
+		frame(game, 834.62);
+		assert.equal(game.warns.length, 1);
+		for (const tm of [834.64, 834.69, 834.71, 834.85]) {
+			frame(game, tm);
+			const pose = lordGesture(game);
+			assert(Number.isFinite(figurePose(pose.cast).angle));
+			assert.equal(pose.cast.born, cast.born);
+			assert.equal(game.warns.length, 0);
+		}
+	}
+});
+
+test('Living: only vulnerability and stun use untargeted poses, even with late attack cues', () => {
+	for (const [kind, event] of [['open2', ['lopen', 10, 20, 2.4, 260, 1.2]], ['crash', ['lcrash', 10, 20, 2.2]]]) {
+		const { game } = scene();
+		game.ruleset = 'living';
+		snapshot(game, 10, [event, ...['bow', 'ebb', 'flood', 'slap'].map(cue => ['lcue', cue, 10, 20])]);
+		assert.equal(lordGesture(game).cast.kind, kind);
+		assert.equal(game.lordPoses.length, 1);
+	}
+});
+
+test('Living: all gestures use fixed shoulders and reachable wrists', async () => {
+	const { figurePose } = await import('../public/js/lord-motion.js');
+	const kinds = ['clock', 'bow', 'double', 'shears', 'slap', 'crosscut', 'guillotine', 'trident', 'crown',
+		'comet', 'eclipse', 'trap', 'chain', 'mark', 'undertow', 'ebb', 'flood', 'steps', 'guards', 'fan',
+		'whirl', 'pincer', 'midnight', 'open2', 'crash', 'idle'];
+	for (const kind of kinds) {
+		const ev = kind === 'steps' ? ['bline', 0, 0, 400, 0, 60] : ['lcone', 0, 0, 1, 120, 260, 2.4];
+		const duration = kind === 'whirl' ? 1.2 : 1.8;
+		const motion = new Set();
+		for (let i = 0; i < 220; i++) {
+			const p = figurePose({ kind, t: i / 60, duration, ev }, true);
+			for (const [a, b] of [[p.front, p.grip], [p.back, p.fore]]) {
+				assert(Math.hypot(a.x - b.x, a.y - b.y) <= 31, kind);
+			}
+			assert(Math.abs(Math.hypot(p.front.x - p.back.x, p.front.y - p.back.y) - 16) < 1e-6);
+			motion.add(Math.round(100 * p.grip.y));
+		}
+		assert(motion.size >= 12, kind);
+	}
+});
+
+test('Living: reconnect restores a moving spiral without a new warning or shot', () => {
+	const { game } = scene();
+	game.ruleset = 'living';
+	const pose = { born: 10, t: 1.7, life: 4.1, duration: 1.2, kind: 'whirl', x: 10, y: 20,
+		ev: ['lwhirl', 10, 20, .8, 3, .873, 2.4, 200, 1.2] };
+	game.onTele({ tm: 11.7, fx: [], pose });
+	game.onSnapshot({ tm: 11.7 });
+	frame(game, 12.5);
+	assert.equal(lordGesture(game).cast.t, 2.5);
+	assert.equal(game.lordWhirls.length + game.lordCasts.length + game.hostile.size, 0);
+	frame(game, 14.2);
+	assert(!lordGesture(game));
+});
+
+test('Living: simultaneous trap and fan use both hands and the later volley survives the throw', () => {
+	const { game } = scene();
+	game.ruleset = 'living';
+	const cue = (kind, duration) => ({ kind, x: 10, y: 20, born: 10, duration });
+	game.onSnapshot({ tm: 10, fx: [
+		['ltrap', -90, 45, 70, 1.4, { ...cue('trap', 1.4), paired: true }],
+		['lspk', 10, 20, .2, 16, 572, 1.2, cue('fan', 1.2)],
+		['lspk', 10, 20, .4, 16, 572, 1.65, cue('fan', 1.65)],
+	] });
+	frame(game, 10.42);
+	assert(lordGesture(game).flip);
+	assert.equal(lordGesture(game).secondary.duration, 1.65);
+	frame(game, 11.51);
+	assert.equal(lordGesture(game).secondary.kind, 'fan');
+	assert(lordGesture(game).flip);
+	assert.equal(game.lordTraps.length, 0);
+	frame(game, 11.84);
+	assert.equal(lordGesture(game).secondary.kind, 'fan');
+	assert(lordGesture(game).flip);
+});
+
+function contactScene({ ruleset = 'living', before = 80, after = 48, at = 10.035,
+	tm = 10.1, events = [['hurt', 1], ['lcontact', 30, 42, at]], first = false, frozen = false } = {}) {
+	const { game } = scene();
+	game.me = 1;
+	game.ruleset = ruleset;
+	const packet = (time, hp, fx) => ({ tm: time, fin: [2, 30, 0, 0, 440, 440, 2, 0, 0],
+		p: [[1, 30, 42, hp, 100, 1, 0, 100, hp <= 0 ? 1 : 0], [2, 50, 20, hp, 100, 1, 0, 100, 0]], fx });
+	if (!first) {
+		game.onSnapshot(packet(10, before, []));
+		frame(game, 10);
+	}
+	game.frozen = frozen;
+	game.onSnapshot(packet(tm, after, events));
+	const snap = game.latest();
+	return { game, snap, hp: id => displayHealth(game, snap, snap.pMap.get(id)) };
+}
+
+test('Living: HP, flash and contact meet on the same display frame without delaying server state', () => {
+	const { game, snap, hp } = contactScene();
+	assert.equal(snap.pMap.get(1)[3], 48);
+	frame(game, 10.034);
+	assert.equal(hp(1), 80);
+	assert.equal(hp(2), 48); // no Lord impact for this hero
+	assert.equal(game.hurtFlash, 0);
+	assert.equal(game.lordCasts.length, 0);
+	frame(game, 10.035);
+	assert.equal(hp(1), 48);
+	assert.equal(game.hurtFlash, 1);
+	assert.deepEqual(game.lordCasts.map(c => [c.kind, c.x, c.y, c.born]), [['contact', 30, 42, 10.035]]);
+	game.hurtFlash = 0;
+	frame(game, 10.1);
+	assert.equal(game.hurtFlash, 0);
+	assert.equal(game.lordCasts.length, 1);
+	frame(game, 10.3);
+	assert.equal(game.lordCasts.length, 0);
+});
+
+test('Living: simultaneous player rows use their own times, and other events keep their snapshot', () => {
+	const events = [['hurt', 2], ['lcontact', 50, 20, 10.01], ['hurt', 1], ['lcontact', 30, 42, 10.06], ['warn', 1, 2, 18, .8]];
+	const { game, hp } = contactScene({ events });
+	frame(game, 10.04);
+	assert.deepEqual([hp(1), hp(2), game.hurtFlash, game.warns.length], [80, 48, 0, 0]);
+	frame(game, 10.07);
+	assert.deepEqual([hp(1), hp(2), game.hurtFlash, game.warns.length], [48, 48, 1, 0]);
+	frame(game, 10.11);
+	assert.deepEqual([game.lordCasts.length, game.warns.length, events.length], [2, 1, 5]);
+});
+
+test('Living: no old HP on death, first snapshot, pause, recovery, stale or unrelated damage', () => {
+	for (const options of [{ after: 0 }, { first: true }, { frozen: true }, { ruleset: 'classic' },
+		{ tm: 10.5 }, { at: 9.2 }, { at: 10.7 }, { events: [['hurt', 1]] }, { events: [['lcontact', 30, 42, 10.035]] },
+		{ events: [['hurt', 1], ['lcontact', 30, 42, 10.035], ['hurt', 1]] }, { after: 85 }]) {
+		const { game, hp } = contactScene(options);
+		frame(game, 10.02);
+		assert.equal(hp(1), options.after ?? 48, JSON.stringify(options));
+	}
+	const { game, snap, hp } = contactScene();
+	frame(game, 10.01);
+	game.awaitingSnapshot = true;
+	assert.equal(hp(1), 48);
+	game.awaitingSnapshot = false;
+	snap.at -= .2;
+	assert.equal(hp(1), 48);
+});
+
+test('Living: a late frame consumes the hit once, including a contact rounded past the packet time', () => {
+	const { game, snap, hp } = contactScene({ at: 10.103 });
+	frame(game, 10.05);
+	assert.equal(hp(1), 80);
+	frame(game, 10.1);
+	assert.equal(hp(1), 48);
+	assert.equal(game.lordCasts.length, 1);
+	game.onSnapshot({ tm: 10.1, p: snap.p, fx: [['hurt', 1], ['lcontact', 30, 42, 10.103]] });
+	frame(game, 10.15);
+	assert.equal(game.lordCasts.length, 1);
+	frame(game, 11);
+	assert.equal(game.lordCasts.length, 0);
+});
+
+test('Living: a following snapshot cannot move HUD health ahead of the same visible impact', () => {
+	const { game, snap } = contactScene({ at: 10.095 });
+	frame(game, 10.068);
+	game.onSnapshot({ tm: 10.2, p: snap.p, fin: snap.fin });
+	const read = s => displayHealth(game, s, s.pMap.get(1));
+	frame(game, 10.08557);
+	assert.equal(game.latest().pMap.get(1)[3], 48);
+	assert.deepEqual([read(game.latest()), read(snap), game.hurtFlash, game.lordCasts.length], [80, 80, 0, 0]);
+	frame(game, 10.10261);
+	assert.deepEqual([read(game.latest()), read(snap), game.hurtFlash, game.lordCasts.length], [48, 48, 1, 1]);
+	game.hurtFlash = 0;
+	frame(game, 10.2);
+	assert.deepEqual([game.hurtFlash, game.lordCasts.length], [0, 1]);
+});
+
+test('Living: a newer packet cannot restart the hold or mask a heal, hit, max HP change, fall or pause', () => {
+	for (const [health, max, st] of [[61, 100, 0], [20, 100, 0], [48, 110, 0], [0, 100, 1], [48, 100, 1]]) {
+		const { game, snap } = contactScene({ at: 10.095 });
+		game.onSnapshot({ tm: 10.2, fin: snap.fin, p: [[1, 30, 42, health, max, 1, 0, 100, st]] });
+		frame(game, 10.08557);
+		assert.equal(displayHealth(game, game.latest(), game.latest().pMap.get(1)), health);
+		assert.equal(displayHealth(game, snap, snap.pMap.get(1)), 48);
+	}
+	for (const pause of [false, true]) {
+		const { game, snap } = contactScene({ at: 10.095 });
+		game.onSnapshot({ tm: 10.2, p: snap.p, fin: snap.fin });
+		frame(game, 10.08557);
+		if (pause) game.setPause(true, true);
+		else snap.at -= .2;
+		assert.equal(displayHealth(game, game.latest(), game.latest().pMap.get(1)), 48);
+	}
+});
+
+test('Living: a sub-millisecond render lead does not advance the HP and flash before the crest', () => {
+	const { game, hp } = contactScene({ at: 10.1 });
+	frame(game, 10.0996);
+	assert.deepEqual([hp(1), game.hurtFlash, game.lordCasts.length], [80, 0, 0]);
+	frame(game, 10.1);
+	assert.deepEqual([hp(1), game.hurtFlash, game.lordCasts.length], [48, 1, 1]);
 });

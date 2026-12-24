@@ -61,7 +61,7 @@ const SOUND_PORTRAIT = '(max-width: 560px) and (min-height: 501px)';
 const lvlText = (id, lvl) => (EVOS[id] ? '★' : DUOS[id] ? ROMAN[lvl - 1] || String(lvl) : String(lvl));
 import { drawHeroPreview } from './render.js';
 import { sprites } from './sprites.js';
-import { P, canBan } from './game.js';
+import { P, displayHealth, canBan } from './game.js';
 import { renderResults } from './results.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1909,7 +1909,7 @@ export class UI {
 			const xpNext = row[P.xpNext] || 1;
 			this.set('hud-xp-fill', 'width', `${Math.min(100, (row[P.xp] / xpNext) * 100).toFixed(1)}%`);
 			this.set('hud-level', 'text', `Ур. ${row[P.level]}`);
-			const hp = Math.max(0, row[P.hp]);
+			const hp = Math.max(0, displayHealth(game, snap, row));
 			const maxHp = row[P.maxHp] || 1;
 			this.set('hud-hp-fill', 'width', `${Math.min(100, (hp / maxHp) * 100).toFixed(1)}%`);
 			this.set('hud-hp-text', 'text', `${Math.ceil(hp)} / ${maxHp}`);
@@ -2006,7 +2006,7 @@ export class UI {
 		for (const r of snap.p) {
 			if (r[P.pid] === game.me) continue;
 			const m = game.meta(r[P.pid]);
-			allies.push(`${r[P.pid]}:${m.name}:${r[P.st]}:${Math.round((r[P.hp] / (r[P.maxHp] || 1)) * 20)}`);
+			allies.push(`${r[P.pid]}:${m.name}:${r[P.st]}:${Math.round((displayHealth(game, snap, r) / (r[P.maxHp] || 1)) * 20)}`);
 		}
 		const aKey = allies.join('|');
 		if (this.cache.allies !== aKey) {
@@ -2028,7 +2028,7 @@ export class UI {
 				li.appendChild(name);
 				const bar = el('div', 'bar');
 				const fill = el('i');
-				fill.style.width = `${down ? 0 : Math.max(0, Math.min(100, (r[P.hp] / (r[P.maxHp] || 1)) * 100))}%`;
+				fill.style.width = `${down ? 0 : Math.max(0, Math.min(100, (displayHealth(game, snap, r) / (r[P.maxHp] || 1)) * 100))}%`;
 				bar.appendChild(fill);
 				li.appendChild(bar);
 				ul.appendChild(li);

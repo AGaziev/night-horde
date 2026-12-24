@@ -127,7 +127,7 @@ export function livingStrike(room, lord, kind, alive) {
 	room.fx.push(['lcue', attack.cue, round(lord.x), round(lord.y)]);
 	for (const [i, warn] of attack.times.entries()) {
 		const rows = attack.shapes(aim, i);
-		for (const row of rows) room.finFx([...row, warn], true);
+		for (const row of rows) room.finFx([...row, warn], kind);
 		const inside = h => rows.some(row => overlaps(h, row));
 		const last = i === attack.times.length - 1;
 		// At most one hit and one dodge opportunity per player across the whole pattern.
