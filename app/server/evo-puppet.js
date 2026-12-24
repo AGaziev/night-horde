@@ -14,25 +14,18 @@ const LIMIT = 40; // bodies one hero can lead at once, the client draws each of 
 //                      A function (hero, src) => bool delays only the blows it names
 //   ghost = false      neighbours walk through it (a body in the air, a passenger)
 //   any = false        true lets a spitter or a bloater in; bosses, elites and guards never are
-//   spare = false      gives its place to any other move when the hero has none left (#730, the gallop)
 //   end(e, reason)     'time', 'free' (released by the move), 'lost' (the owner is gone)
 //   data               anything the move wants to keep beside the body
 export function hold(room, h, e, key, seconds, opts = {}) {
 	const now = room.time;
 	if (e.dead || e.hold || !h?.arsenalState || h.st !== 0 || h.offline) return null;
 	if (!(opts.any ? loose(e, now) : ordinary(e, now))) return null;
-	let n = 0, spare = null; // the oldest comes first: he has been lying longest
-	for (const o of h.evoHeld ??= new Set()) if (o.dead || o.hold?.h !== h) h.evoHeld.delete(o); else {
-		n++;
-		if (o.hold.spare) spare ??= o;
-	}
-	if (n >= LIMIT) {
-		if (!spare || opts.spare) return null;
-		release(spare);
-	}
+	let n = 0;
+	for (const o of h.evoHeld ??= new Set()) if (o.dead || o.hold?.h !== h) h.evoHeld.delete(o); else n++;
+	if (n >= LIMIT) return null;
 	h.evoHeld.add(e);
 	const q = { room, h, key, state: h.arsenalState, fin: !!room.fin, from: now, until: now + seconds,
-		calm: opts.calm !== false, debt: opts.debt ?? true, ghost: !!opts.ghost, spare: !!opts.spare, move: opts.move ?? null,
+		calm: opts.calm !== false, debt: opts.debt ?? true, ghost: !!opts.ghost, move: opts.move ?? null,
 		end: opts.end ?? null, data: opts.data ?? null, owed: null };
 	e.windT = 0;
 	if (e.fuseT > 0) e.fuseT = 0;
@@ -151,7 +144,7 @@ export function clearOfHeroes(room, p, gap = 60) {
 
 // The hero rides something. `speed` multiplies walking on both sides, `glide` keeps going without keys
 // and limits the turn to `turn` degrees a second. Vaulting is separate: h.vaultUntil.
-// #730 `gallop`: on his own feet, so the ground slows him as usual and any move may still seat him.
+// #730 `gallop`: on a horse, 1 or -1 is the hand with the sword. The ground slows it as usual and any move may still seat him.
 export function mount(room, h, seconds, { speed = 1, glide = false, turn = 480, gallop = false } = {}) {
 	return h.mount = { speed, until: room.time + seconds, glide, turn, gallop };
 }
@@ -161,5 +154,5 @@ export const carried = (h, t) => { const m = mounted(h, t); return m?.gallop ? n
 export const mountSpeed = (h, t) => (h.mount && h.mount.until + .3 > t ? h.mount.speed : 1);
 export const mountRow = (h, t) => {
 	const m = mounted(h, t);
-	return m ? [Math.round(m.speed * 100), Math.round(m.until * 100), +m.glide, m.turn, ...(m.gallop ? [1] : [])] : null;
+	return m ? [Math.round(m.speed * 100), Math.round(m.until * 100), +m.glide, m.turn, ...(m.gallop ? [m.gallop < 0 ? -1 : 1] : [])] : null;
 };

@@ -42,4 +42,5 @@ export function frighten(room, e, seconds) {
 // Read by both body contact checks: a vaulting hero is above the crowd. Shots,
 // bosses, elites and marked attacks still reach her.
 // h.bumpId / h.bumpUntil: the one big body she has just bounced off.
-export const overhead = (h, e, t) => h.bumpUntil > t && h.bumpId === e.id || h.vaultUntil > t && !e.boss && !e.bk && !e.elite && !e.champion;
+// #730: whoever was struck or thrown by a rider does not bite him for a moment.
+export const overhead = (h, e, t) => h.trampled?.get(e.id) > t || h.bumpUntil > t && h.bumpId === e.id || h.vaultUntil > t && !e.boss && !e.bk && !e.elite && !e.champion;

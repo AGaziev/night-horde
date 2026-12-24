@@ -548,7 +548,7 @@ export class Game {
 
 	// Prediction speed at a point: run modifiers times the map ground («Гиблая топь» pools), as the server simulates enemies.
 	moveMulAt(x, y) {
-		const ride = this.ride(); // off the ground pools do not slow it, a gallop (#730) is on foot
+		const ride = this.ride(); // off the ground pools do not slow it, a horse (#730) runs on the ground
 		return this.speedMul() * (ride?.speed ?? 1) * (ride && !ride.gallop ? 1 : mapSpeedAt(this.map, x, y));
 	}
 

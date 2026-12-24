@@ -187,7 +187,7 @@ test('#672: per-rank movement, cooldown, spring, shield and banner follow the lo
 	hud.receive({ ...idle, items, stage: items.length, level: items.length + 1 });
 	assert.equal(game.speedMul(), 1.16);
 	assert.equal(game.dashCooldown(), specs('spearmaiden', gearOf(items)).dash);
-	assert.match(get('hud-dash').title, /Перезарядка 11,52 с\. Потом 1,75 с галопа/);
+	assert.match(get('hud-dash').title, /Перезарядка 11,52 с\. Потом 1,75 с верхом/);
 	const head = get('smithy-head');
 	assert.match(head.textContent, /Пружина ×2/);
 	assert.match(head.textContent, /2\/3/);

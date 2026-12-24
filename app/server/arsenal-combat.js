@@ -529,6 +529,7 @@ export function tickArsenal(room, dt) {
 		if (!usable(room, h)) {
 			h.arsenalState = null;
 			if (h.mount?.gallop) h.mount = null;
+			h.trampled = null;
 			if (h.hero === 'knight' && h.verb) h.verb.riposte = false;
 			h.arsenalBarbs?.clear();
 			continue;
@@ -538,7 +539,7 @@ export function tickArsenal(room, dt) {
 		const old = s.old;
 		movement(c, dt);
 		weapons[h.hero]?.step?.(c, dt, old, api);
-		gallop(room, h);
+		gallop(c, dt, api);
 		if (s.needles.length) {
 			s.needles = s.needles.filter(q => {
 				if (q.until <= room.time) return false;

@@ -113,7 +113,8 @@ export const styles = {
 export const weaponName = hero => styles[hero]?.name ?? WEAPONS[HEROES[hero]?.weapon]?.name ?? 'Кузня';
 export const HAMMER_REACH = 105;
 // #730 «Шпора»: what the hero does after a dash. The old shorter recharge stays beside it, in the note of the card.
-export const GALLOP = { speed: 1.5, seconds: rank => (rank ? 1.25 + rank / 4 : 0) };
+// The blade reaches `reach` from the rider, one swing takes `swing` seconds and lands `wind` after its start.
+export const GALLOP = { speed: 1.5, seconds: rank => (rank ? 1.25 + rank / 4 : 0), blow: rank => .8 + rank / 10, reach: 112, swing: .42, wind: .1 };
 const GUARD = 8;
 const common = {
 	// max, category, name, action for the NEXT copy, advice or cost, shape of icon
@@ -382,9 +383,9 @@ const common = {
 		'Шпора',
 		(n, had) =>
 			had
-				? 'После рывка скачешь ' + pretty(GALLOP.seconds(n)) + ' с вместо ' + pretty(GALLOP.seconds(had)) + ' с. Враги разлетаются с пути.'
-				: 'После рывка ' + pretty(GALLOP.seconds(n)) + ' с скачешь в полтора раза быстрее, и враги разлетаются с пути.',
-		'Боссы и элита не отступят.',
+				? 'После рывка скачешь верхом ' + pretty(GALLOP.seconds(n)) + ' с вместо ' + pretty(GALLOP.seconds(had)) + ' с. Меч бьёт сильнее.'
+				: 'После рывка ' + pretty(GALLOP.seconds(n)) + ' с скачешь верхом. Большой меч рубит с той стороны, где врагов больше.',
+		'Боссы и элита не отлетят.',
 		'spur',
 	],
 	hold: [
@@ -619,7 +620,7 @@ function tactical(hero, b) {
 	if (b.cord) out.push('После попадания смещайся поперёк броска. Натянутый шнур режет строй.');
 	if (b.spring) out.push('Набери заряд на бегу. Замри на 0,2 с, чтобы выпустить запас.');
 	if (b.flag) out.push('Стой 0,6 с для установки. Отойди на ' + steps(72 - 9 * (b.silk || 0)) + ', и знамя начнёт стрелять.');
-	if (b.dash) out.push('После рывка не останавливайся: ' + pretty(GALLOP.seconds(b.dash)) + ' с ты скачешь, и толпа расступается.');
+	if (b.dash) out.push('После рывка веди коня вдоль толпы: ' + pretty(GALLOP.seconds(b.dash)) + ' с большой меч рубит всех сбоку.');
 	if (b.teeth) out.push(signatures[hero][0][2]);
 	if (b.special) out.push(signatures[hero][1][2]);
 	if (b.shoulder) out.push('Встань рядом с павшим. С «Плечом» он поднимется быстрее и крепче.');

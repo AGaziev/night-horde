@@ -61,7 +61,7 @@ function each(renderer, game, visit) {
 // is below all warnings. The front layer never paints over the players or shots.
 export function drawWeapons(ctx, renderer, game, now, layer) {
 	each(renderer, game, (module, view) => {
-		if (layer === 'ground') drawGallop({ ctx, ...view });
+		drawGallop({ ctx, layer, ...view });
 		ctx.save();
 		if (!view.own) ctx.globalAlpha *= ALLY_FADE[game.meta(view.row[P.pid]).hero] ?? 1;
 		module.draw({ ctx, now, layer, ...view });

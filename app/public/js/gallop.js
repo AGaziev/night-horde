@@ -1,69 +1,154 @@
-// #730. «Шпора»: the hero leans into the run, dust follows his feet and the crowd he throws aside lies there for a moment.
-// p[16][10][4] marks the gallop of any hero, forgefx 60 is its start, 61 the bodies that have just been shoved.
+// #730. «Шпора»: after a dash the hero rides a war horse and mows the crowd with a great sword.
+// p[16][10] = [.., until, .., .., 1 or -1]: the last is the hand with the sword, right or left of the heading.
+// forgefx 60 is the start, 61 the thrown bodies, 62 a swing, 63 the places of the cuts.
 import { stamp } from './evo-sprites.js';
+import { GALLOP } from '../shared/arsenal.js';
 
-const STEP = 26, PUFF = .5, CLOD = .42, HOP = .26, LIE = .72, UP = .95; // the last three as on the server
-const LAID = 14; // farther than this from where he fell: he is on his feet, a move of the hero took his place
-const clamp = v => Math.max(0, Math.min(1, v)), spot = {};
+// World pixels: the art is twice as dense. SEAT lifts the hero, so the horse hides his legs.
+const HORSE = [88, 68], BLADE = [108, 24], GRIP = 13, SEAT = 27, CHEST = 13;
+const RISE = .2, LEAVE = .34, TOSS = .17, HOP = .24, UP = .5, PUFF = .55;
+// The sword in radians from the heading: carried, before a cut and after it. The same arc as on the server.
+const CARRY = 1.2, FROM = -.3, TO = 2.5, CUT = GALLOP.wind + .13;
+const clamp = v => Math.max(0, Math.min(1, v)), ease = k => k * k * (3 - 2 * k), mix = (a, b, k) => a + (b - a) * k;
+const near = a => Math.atan2(Math.sin(a), Math.cos(a));
 
-export function gallopSkins({ renderer, game, row, events, tm }, now, skins, heroSkins) {
-	const pid = row[0], ride = row[16]?.[10];
-	if (ride?.[4] && tm < ride[1] / 100 && !heroSkins.has(pid)) {
-		const own = pid === game.me, side = (own ? game.local.fx : row[10]) < 0 ? -1 : 1;
-		// A canter: up and down with every beat, always leaning where he runs.
-		const beat = Math.abs(Math.sin(now * 13));
-		heroSkins.set(pid, { rot: side * (.17 + .07 * Math.sin(now * 13)), lift: 7 * beat, sy: 1 + .05 * beat, sx: 1 - .03 * beat });
+const riding = (row, tm) => { const q = row[16]?.[10]; return q?.[4] && tm < q[1] / 100 ? q : null; };
+
+// One rider's horse: when it came and went, where it looks, the hand with the sword.
+function horse({ renderer, game, row, tm, x, y, own }) {
+	const all = renderer.gallops ??= new Map(), pid = row[0], ride = riding(row, tm);
+	let q = all.get(pid);
+	if (q && !(tm >= q.tm && tm - q.tm < .4)) { // a new run starts its own clock; after a fall the horse is gone
+		all.delete(pid);
+		q = null;
 	}
-	const dizzy = renderer.sprites.get('evo_spearmaiden_dizzy');
+	const fx = own ? game.local.fx : row[10], fy = own ? game.local.fy : row[11], aim = Math.atan2(fy || 0, fx || 0);
+	if (ride && (!q || q.gone)) all.set(pid, q = { born: tm, tm, a: aim, flip: fx < 0, side: Math.sign(ride[4]), was: 0, turned: -9, x, y, run: 0, puffs: [], n: 0 });
+	if (!q) return null;
+	const dt = tm - q.tm, moved = Math.hypot(x - q.x, y - q.y);
+	q.tm = tm;
+	if (ride) {
+		q.a += near(aim - q.a) * (1 - Math.exp(-16 * dt));
+		if (Math.abs(fx) > .15) q.flip = fx < 0;
+		if (Math.sign(ride[4]) !== q.side) {
+			q.side = Math.sign(ride[4]);
+			q.turned = tm;
+		}
+		if (dt > 0 && moved < 90) {
+			q.pace = mix(q.pace ?? 200, moved / dt, 1 - Math.exp(-14 * dt));
+			q.run += moved;
+		}
+		q.x = x;
+		q.y = y;
+	} else if (!q.gone) q.gone = tm;
+	if (q.gone && tm - q.gone > LEAVE && !q.puffs.length) {
+		all.delete(pid);
+		return null;
+	}
+	return q;
+}
+
+// How the sword points now, from the heading towards its side. 0 is straight ahead.
+function pose(q, events, tm) {
+	const k = clamp((tm - q.turned) / TOSS);
+	if (k < 1) return { rel: mix(-CARRY, CARRY, ease(k)) * q.side, up: 16 * Math.sin(Math.PI * k), cut: -1 };
+	let age = 9;
+	for (const { data, age: a } of events) if (data[0] === 62 && a < age) age = a;
+	let rel = CARRY;
+	if (age < GALLOP.wind * .7) rel = mix(CARRY, FROM, ease(age / (GALLOP.wind * .7)));
+	else if (age < CUT) rel = mix(FROM, TO, ease((age - GALLOP.wind * .7) / (CUT - GALLOP.wind * .7)));
+	else if (age < GALLOP.swing) rel = mix(TO, CARRY, ease((age - CUT) / (GALLOP.swing - CUT)));
+	return { rel: rel * q.side, up: 0, cut: age };
+}
+
+function sword(ctx, sheet, x, y, a, alpha) {
+	if (!sheet) return;
+	ctx.save();
+	ctx.globalAlpha *= alpha;
+	ctx.imageSmoothingEnabled = false;
+	ctx.translate(x, y);
+	ctx.rotate(a);
+	if (Math.cos(a) < 0) ctx.scale(1, -1); // the light stays above
+	ctx.drawImage(sheet.img, 0, 0, sheet.cw, sheet.ch, -GRIP, -BLADE[1] / 2, ...BLADE);
+	ctx.restore();
+}
+
+function steed(ctx, renderer, q, x, y, tm) {
+	const come = clamp((tm - q.born) / RISE), away = q.gone ? clamp((tm - q.gone) / LEAVE) : 0;
+	const smoke = come < 1 || q.gone, sheet = renderer.sprites.get(smoke ? 'evo_common_horse_rise' : 'evo_common_horse');
+	if (!sheet || away >= 1) return;
+	const frame = smoke ? Math.max(0, Math.min(3, Math.floor(4 * (q.gone ? 1 - away : come))))
+		: (q.pace ?? 200) < 40 ? 3 : Math.floor(q.run / 26) % 6;
+	ctx.save();
+	ctx.imageSmoothingEnabled = false;
+	ctx.globalAlpha *= 1 - away * away;
+	ctx.translate(x, y);
+	ctx.rotate(Math.sin(q.a) * .13 * (q.flip ? -1 : 1)); // uphill and downhill
+	if (q.flip) ctx.scale(-1, 1);
+	ctx.drawImage(sheet.img, frame * sheet.cw, 0, sheet.cw, sheet.ch, -HORSE[0] / 2, -HORSE[1] + 1, ...HORSE);
+	ctx.restore();
+}
+
+export function gallopSkins(view, now, skins, heroSkins) {
+	const { renderer, row, events, tm } = view, pid = row[0], q = horse(view);
+	if (q && !heroSkins.has(pid)) {
+		const come = ease(clamp((tm - q.born) / RISE)), left = q.gone ? 1 - ease(clamp((tm - q.gone) / .2)) : 1;
+		const beat = (q.pace ?? 200) < 40 ? 0 : Math.sin(q.run / 26 / 6 * Math.PI * 2), seat = SEAT * come * left + 2.5 * beat * left;
+		const blade = renderer.sprites.get('evo_common_blade'), p = pose(q, events, tm), a = q.a + p.rel, far = Math.sin(a) < -.25;
+		const arm = (ctx, x, top) => { if (left > .02) sword(ctx, blade, x + Math.cos(a) * 8, top - CHEST + 12 - p.up + Math.sin(a) * 6, a, come * left); };
+		const stay = q.gone ? { x: q.x + Math.cos(q.a) * 190 * (tm - q.gone), y: q.y + Math.sin(q.a) * 190 * (tm - q.gone) } : null;
+		if (left > 0 || !q.gone) heroSkins.set(pid, {
+			lift: seat, name: seat, moving: q.gone ? undefined : false, rot: q.gone ? 0 : (q.flip ? -1 : 1) * (.05 + .035 * beat),
+			under(ctx, x, top) { if (far) arm(ctx, x, top); },
+			over(ctx, x, top) {
+				steed(ctx, renderer, q, stay?.x ?? x, stay ? stay.y + 19 : top + seat + 19, tm);
+				if (!far) arm(ctx, x, top);
+			},
+		});
+	}
 	for (const { data, age } of events) {
 		if (data[0] !== 61 || age >= UP) continue;
-		// Thrown over the shoulder, lies on the side, gets up.
-		const air = clamp(age / HOP), up = clamp((age - LIE) / (UP - LIE)), lift = 30 * Math.sin(Math.PI * air);
-		for (let i = 1; i < data.length; i += 4) {
-			const id = data[i], turn = data[i + 3];
-			if (skins.has(id)) continue;
-			const at = age > HOP + .1 ? game.enemyPos(id, spot) : null;
-			if (at && Math.hypot(at.x - data[i + 1], at.y - data[i + 2]) > LAID) continue;
-			// The lying ones are dim, as everyone who does not bite. Stars tell them from the grass.
-			const over = air < 1 || up > .5 ? null : (ctx, x, y) => stamp(ctx, dizzy, Math.floor(tm * 7 + id) % 3, x, y - 13, 30, 20);
-			skins.set(id, { over, lift, calm: true, rot: turn * (air < 1 ? 1.5 * air : 1.5 * (1 - up)), sy: air < 1 ? 1.08 : 1 });
-		}
+		// Thrown over the shoulder, falls and gets up at once.
+		const air = clamp(age / HOP), up = ease(clamp((age - HOP) / (UP - HOP))), lift = 34 * Math.sin(Math.PI * air);
+		for (let i = 1; i < data.length; i += 4) if (!skins.has(data[i])) skins.set(data[i], { lift, rot: data[i + 3] * 1.5 * (air < 1 ? air : 1 - up) });
 	}
 }
 
-export function drawGallop({ ctx, renderer, game, row, events, tm, x, y }) {
-	const pid = row[0], ride = row[16]?.[10], own = pid === game.me, trails = renderer.gallops ??= new Map();
-	let trail = trails.get(pid);
-	if (trail && !(tm >= trail.tm)) { // a new run starts its own clock
-		trails.delete(pid);
-		trail = null;
-	}
-	if (ride?.[4] && tm < ride[1] / 100) {
-		if (!trail) trails.set(pid, trail = { puffs: [], x, y, n: 0 });
-		const d = Math.hypot(x - trail.x, y - trail.y), step = game.visual?.effects === 'lite' ? STEP * 2 : STEP;
-		if (d > step) {
-			// Hooves fall to the left and to the right of the way.
-			const side = trail.n++ % 2 ? 7 : -7, ux = (x - trail.x) / d, uy = (y - trail.y) / d;
-			if (d < 90) trail.puffs.push({ x: x - ux * 10 - uy * side, y: y + 13 - uy * 6 + ux * side * .5, at: tm, big: .85 + .3 * ((trail.n * .618) % 1) });
-			trail.x = x;
-			trail.y = y;
+export function drawGallop({ ctx, renderer, game, row, events, tm, x, y, own, layer }) {
+	const q = renderer.gallops?.get(row[0]), sp = renderer.sprites, side = own ? 1 : .55;
+	if (layer !== 'ground') {
+		const slash = sp.get('evo_common_slash'), cut = sp.get('evo_common_cut');
+		for (const { data, age } of events) {
+			if (data[0] === 62 && q && slash) {
+				const t = (age - GALLOP.wind * .7) / .26;
+				if (t < 0 || t >= 1) continue;
+				ctx.save();
+				ctx.imageSmoothingEnabled = false;
+				ctx.globalAlpha *= side * (t < .5 ? .95 : 1.9 * (1 - t));
+				ctx.translate(x, y - 8);
+				ctx.rotate(q.a + data[1] * 1.15);
+				if (data[1] < 0) ctx.scale(1, -1);
+				const r = GALLOP.reach * 1.12;
+				ctx.drawImage(slash.img, Math.min(3, Math.floor(t * 4)) * slash.cw, 0, slash.cw, slash.ch, -r, -r, 2 * r, 2 * r);
+				ctx.restore();
+			} else if (data[0] === 63 && age < .24) {
+				for (let i = 1; i < data.length; i += 2) stamp(ctx, cut, Math.min(2, Math.floor(age / .08)), data[i], data[i + 1] - 10, 40, 40, side, (data[i] % 3) * .5);
+			}
 		}
+		return;
 	}
-	if (trail) {
-		trail.tm = tm;
-		trail.puffs = trail.puffs.filter(p => tm - p.at < PUFF);
-		const sheet = renderer.sprites.get('evo_ranger_dust');
-		for (const p of trail.puffs) {
-			const k = (tm - p.at) / PUFF, size = p.big * (.8 + .35 * k);
-			stamp(ctx, sheet, Math.min(2, Math.floor(k * 3)), p.x, p.y - 12 * k, 72 * size, 49 * size, (own ? .85 : .5) * (1 - k * k));
-		}
-		if (!trail.puffs.length && !ride?.[4]) trails.delete(pid);
+	if (!q) return;
+	const dust = sp.get('evo_ranger_dust'), sod = sp.get('evo_knight_sod'), step = game.visual?.effects === 'lite' ? 60 : 30;
+	if (!q.gone && q.run - (q.dug ?? -step) > step) {
+		// Hooves throw clods and dust behind.
+		q.dug = q.run;
+		const hoof = q.n++ % 2 ? 9 : -9;
+		q.puffs.push({ x: x - Math.cos(q.a) * 26 - Math.sin(q.a) * hoof, y: y + 16 - Math.sin(q.a) * 14 + Math.cos(q.a) * hoof * .4, at: tm, big: .9 + .35 * ((q.n * .618) % 1) });
 	}
-	const sod = renderer.sprites.get('evo_knight_sod');
-	for (const { data, age } of events) {
-		if (data[0] !== 61 || age >= CLOD) continue;
-		const k = age / CLOD;
-		for (let i = 1; i < data.length; i += 4)
-			stamp(ctx, sod, Math.min(2, Math.floor(k * 3)), data[i + 1] - data[i + 3] * 30, data[i + 2] - 4 - 14 * clamp(k * 2), 62, 46, (own ? .95 : .5) * (1 - k * k));
+	q.puffs = q.puffs.filter(p => tm - p.at < PUFF);
+	for (const p of q.puffs) {
+		const k = (tm - p.at) / PUFF, size = p.big * (.8 + .35 * k);
+		stamp(ctx, dust, Math.min(2, Math.floor(k * 3)), p.x, p.y - 12 * k, 72 * size, 49 * size, .8 * side * (1 - k * k));
+		if (k < .7) stamp(ctx, sod, Math.min(2, Math.floor(k * 4)), p.x, p.y - 8 - 12 * k, 56, 42, side * (1 - k));
 	}
 }
