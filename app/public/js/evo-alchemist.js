@@ -235,7 +235,7 @@ export function skins({ renderer, extra, tm, own }, enemy) {
 
 // A low hoop of vapour: the middle stays thin, the bodies inside are seen to the knees.
 const PUFFS = Array.from({ length: 9 }, (_, i) => ({ a: i * 2.4, d: i < 2 ? .28 : .5 + (i % 3) * .19, w: 1 - (i % 4) * .13 }));
-function vapour(ctx, art, [x, y, r, from, until], tm, alpha, front) {
+function vapour(ctx, art, [x, y, r, from, until], tm, alpha, front, thin = 1) {
 	const age = tm - from / 100, left = until / 100 - tm;
 	if (age < 0 || left <= 0) return;
 	const grow = clamp((age - .1) / .35), out = clamp(left / .8);
@@ -246,7 +246,7 @@ function vapour(ctx, art, [x, y, r, from, until], tm, alpha, front) {
 	const sheet = art.get('evo_alchemist_vapor');
 	for (const [i, q] of PUFFS.entries()) {
 		const a = q.a + tm * (i % 2 ? .22 : -.18), d = r * q.d * (.5 + .5 * grow), w = r * .82 * q.w * (.55 + .45 * grow), lift = Math.sin(tm * 1.7 + i * 1.9) * 3;
-		stamp(ctx, sheet, i % 4, x + Math.cos(a) * d, y + Math.sin(a) * d * .78 - lift, w, w * .56, alpha * grow * out * (i < 2 ? .34 : .58));
+		stamp(ctx, sheet, i % 4, x + Math.cos(a) * d, y + Math.sin(a) * d * .78 - lift, w, w * .56, alpha * grow * out * thin * (i < 2 ? .34 : .58));
 	}
 }
 
@@ -260,6 +260,11 @@ function lane(ctx, art, [x0, y0, x1, y1, from, until, used], tm, x, y, alpha) {
 	for (let i = 0; i < n; i++) {
 		const u = (i + .5) / n;
 		stamp(ctx, sheet, (i * 3 + (used ? 0 : Math.floor(tm * 3 + i * .7))) % 4, x0 + (tx - x0) * u, y0 + (ty - y0) * u + 10, l / n + 10, 27, alpha * fade, a);
+	}
+	// Unspent, it steams: this strip waits for a pool, the oily trace does not.
+	if (!used && !pouring) for (let i = 0; i < n; i++) {
+		const u = (i + .5) / n;
+		stamp(ctx, art.get('evo_alchemist_vapor'), (Math.floor(tm * 4) + i) % 4, x0 + (tx - x0) * u, y0 + (ty - y0) * u - 2 - Math.sin(tm * 3 + i) * 3, 40, 25, alpha * fade * .7);
 	}
 }
 
@@ -280,8 +285,10 @@ function ground(ctx, art, view, alpha) {
 		}
 	}
 	if (extra) {
+		// The waiting pools stay quiet and light up when the dash is ready: now they are worth a run.
+		const lees = .4 + .32 * (view.own ? clamp(1 - 2 * (game.dashRemaining?.() ?? 1)) : 0);
 		each(extra[3], 4, (px, py, r, until) => {
-			stamp(ctx, art.get('evo_alchemist_lees'), Math.abs(px + py) % 3, px, py, 2.1 * r, 1.75 * r, alpha * .8 * clamp((until / 100 - tm) / 1.5));
+			stamp(ctx, art.get('evo_alchemist_lees'), Math.abs(px + py) % 3, px, py, 2.1 * r, 1.75 * r, alpha * lees * clamp((until / 100 - tm) / 1.5));
 		});
 		if (extra[5]) lane(ctx, art, extra[5], tm, x, y, alpha);
 		each(extra[4], 5, (...q) => vapour(ctx, art, q, tm, alpha, false));
@@ -302,7 +309,12 @@ function front(ctx, art, view, alpha) {
 		stamp(ctx, spots, id % 3, at.x, at.y - 4, 28, 28, alpha * .95 * clamp((until - tm) / .3));
 	}
 	if (!extra) return;
-	each(extra[4], 5, (...q) => vapour(ctx, art, q, tm, alpha, true));
+	// Clouds that lie on each other share the vapour, or the crowd inside would drown in it.
+	each(extra[4], 5, (...q) => {
+		let near = 0;
+		each(extra[4], 5, (cx, cy, r) => { near += Math.hypot(cx - q[0], cy - q[1]) < .6 * (r + q[2]); });
+		vapour(ctx, art, q, tm, alpha, true, 1 / Math.sqrt(near));
+	});
 	const pour = extra[5], age = pour ? tm - pour[4] / 100 : 9;
 	if (age >= 0 && age < POUR + .12) {
 		const a = Math.atan2(y - pour[1], x - pour[0]), side = Math.cos(a) < 0 ? -1 : 1;
