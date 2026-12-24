@@ -53,7 +53,7 @@ function makeStore(backend, t0 = Date.UTC(2026, 10, 10, 12)) {
 }
 
 assert.equal(GAME_VERSION, 'v100');
-assert.equal(PROTO, 58); // #699 the lightning out of the cloud
+assert.equal(PROTO, 59); // #750 the hammers and the anvil of the smith
 
 // --- ids: only plain numbers are portal users ---
 assert.equal(bitrixUid('42'), '42');
