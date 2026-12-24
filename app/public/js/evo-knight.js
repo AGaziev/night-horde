@@ -141,7 +141,7 @@ function drawWall(view, [at, x, y, angle, until, flyAt, flyAngle], alpha) {
 	const b = flyAngle / 100, dx = Math.cos(b), dy = Math.sin(b), u = clamp(out / FLY), far = FAR * u, lift = 26 * Math.sin(Math.PI * Math.min(1, u * .9 + .1));
 	if (layer === 'ground') {
 		for (const k of [-1, 0, 1]) for (let i = 0; i * 44 < far; i++)
-			put(view, art(view, 'rut'), i & 1, x - dy * k * SPACE + dx * (22 + i * 44), y + dx * k * SPACE + dy * (22 + i * 44), .7, alpha * .55 * clamp((LANDED - out) / .3), { rot: b });
+			put(view, art(view, 'rut'), i & 1, x - dy * k * SPACE + dx * (22 + i * 44), y + dx * k * SPACE + dy * (22 + i * 44), .5, alpha * .4 * clamp((LANDED - out) / .3), { rot: b });
 	}
 	if ((layer === 'ground') !== (u >= 1)) return;
 	for (const k of [-1, 0, 1]) {
@@ -182,17 +182,17 @@ function drawGuard(view, alpha) {
 }
 
 // Where the raised sword begins and how far its point is.
-const SWORD = .62, GRIP = 12, TIP = 128;
+const SWORD = .94, GRIP = 12, TIP = 128;
 function raised(view) {
-	const { extra, x, y } = view, stage = extra[1]?.[0] ?? 0, side = Math.cos(facing(view)) < 0 ? 1 : -1, size = SWORD * [.86, 1, 1.16][Math.max(0, stage - 1)];
-	const a = -Math.PI / 2 + side * .42, px = x + side * 15, py = y - 2;
+	const { extra, x, y } = view, stage = extra[1]?.[0] ?? 0, side = Math.cos(facing(view)) < 0 ? 1 : -1, size = SWORD * [.8, 1, 1.18][Math.max(0, stage - 1)];
+	const a = -Math.PI / 2 + side * .85, px = x + side * 14, py = y + 2;
 	return { stage, size, a, x: px, y: py, tip: { x: px + Math.cos(a) * (TIP - GRIP) * size, y: py + Math.sin(a) * (TIP - GRIP) * size } };
 }
 
 const FULL_AT = 3;
 const busy = ({ events, tm, extra }) => extra[2] || events?.some(({ data: d }) => {
 	const t = tm - d[1] / 100;
-	return d[0] === 1 && d[7] & 2 && t > 0 && t < .24 || d[0] === 41 && t > 0 && t < .34 || d[0] === 42 && t > -.18 && t < .3;
+	return d[0] === 1 && d[5] & 2 && t > 0 && t < .24 || d[0] === 41 && t > 0 && t < .34 || d[0] === 42 && t > -.18 && t < .3;
 });
 
 // Between two cuts the hot blade stays in sight: this is what tells him when to turn.

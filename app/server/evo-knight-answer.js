@@ -95,7 +95,7 @@ function strike(c, v, q, turn, api) {
 	room.fx.push(['forgefx', h.pid, 41, round(now * 100), round(a * 100), round(range), sign, round(half * 100), n]);
 	count(h, 'knightAnswerBlow');
 	count(h, 'knightAnswerHeat' + n);
-	if (q.shots.length) throwBack(c, v, q);
+	if (q.shots.length) throwBack(c, v, q, range);
 	q.blows = 0;
 }
 
@@ -123,14 +123,17 @@ export function answerShot(room, h, shot, radius, start, step, ox, oy) {
 	} };
 }
 
-// Each caught shot returns to the one who has sent it, or to the most distant enemy in sight if he is dead.
-function throwBack(c, v, q) {
-	const { room, h } = c, now = room.time;
-	const far = room.grid.query(h.x, h.y, SIGHT, []).filter(e => !e.dead && !e.outpost && !e.caravan && distance(h, e) <= SIGHT);
-	far.sort((a, b) => +(b.ai === 'ranged' || !!b.def.special) - +(a.ai === 'ranged' || !!a.def.special) || distance(h, b) - distance(h, a));
+// Each caught shot returns to the one who has sent it. If he is dead, to somebody the blade does not reach.
+function throwBack(c, v, q, reach) {
+	const { room, h } = c, now = room.time, far = [];
+	for (const e of room.grid.query(h.x, h.y, SIGHT, [])) {
+		const d = distance(h, e);
+		if (!e.dead && !e.outpost && !e.caravan && d > reach + e.r && d <= SIGHT) far.push([e, d]);
+	}
+	far.sort((a, b) => a[1] - b[1]);
 	const src = effectSource(c.src, 'knightRepay');
 	q.shots.forEach((e, i) => {
-		const to = e && !e.dead && distance(h, e) <= SIGHT ? e : far[i % Math.max(1, far.length)];
+		const to = e && !e.dead && distance(h, e) <= SIGHT ? e : far[i % Math.max(1, far.length)]?.[0];
 		if (!to) return;
 		const at = now + .08 + i * .04;
 		(v.back ??= []).push({ at, x: h.x, y: h.y, tx: to.x, ty: to.y, end: at + distance(h, to) / FLIGHT, e: to, src });
@@ -142,9 +145,12 @@ function backStep(c, v) {
 	const { room, h, power } = c, now = room.time;
 	v.back = v.back.filter(q => {
 		if (now < q.end) return true;
-		if (!q.e.dead && distance(q.e, { x: q.tx, y: q.ty }) < 90 && room.hurtEnemy(q.e, power * RETURN, h, q.src) > 0) {
+		// He has stepped aside or is dead already: whoever stands at the end of the way takes it.
+		const end = { x: q.tx, y: q.ty }, near = e => !e.dead && !e.outpost && !e.caravan && distance(e, end) < e.r + 34;
+		const e = near(q.e) ? q.e : room.grid.query(end.x, end.y, 34 + room.maxEnemyR, []).find(near);
+		if (e && room.hurtEnemy(e, power * RETURN, h, q.src) > 0) {
 			count(h, 'knightRepayHit');
-			spark(c, 11, q.e);
+			spark(c, 11, end);
 		}
 		return false;
 	});

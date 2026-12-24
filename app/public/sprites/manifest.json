@@ -3399,13 +3399,13 @@
     "file": "evo_knight_sod.png",
     "cell": [
       112,
-      84
+      64
     ],
     "frames": 3,
     "fps": 0,
     "anchor": [
       56,
-      76
+      58
     ],
     "bodyRadius": 0
   },
@@ -4372,6 +4372,90 @@
     "anchor": [
       16,
       36
+    ],
+    "bodyRadius": 0
+  },
+  "evo_knight_flying": {
+    "file": "evo_knight_flying.png",
+    "cell": [
+      112,
+      112
+    ],
+    "frames": 2,
+    "fps": 0,
+    "anchor": [
+      56,
+      56
+    ],
+    "bodyRadius": 0
+  },
+  "evo_knight_ram": {
+    "file": "evo_knight_ram.png",
+    "cell": [
+      128,
+      144
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      64,
+      136
+    ],
+    "bodyRadius": 0
+  },
+  "evo_knight_held": {
+    "file": "evo_knight_held.png",
+    "cell": [
+      144,
+      48
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      12,
+      24
+    ],
+    "bodyRadius": 0
+  },
+  "evo_knight_glint": {
+    "file": "evo_knight_glint.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 5,
+    "fps": 0,
+    "anchor": [
+      48,
+      48
+    ],
+    "bodyRadius": 0
+  },
+  "evo_knight_ember": {
+    "file": "evo_knight_ember.png",
+    "cell": [
+      48,
+      24
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      24,
+      12
+    ],
+    "bodyRadius": 0
+  },
+  "evo_knight_back": {
+    "file": "evo_knight_back.png",
+    "cell": [
+      64,
+      32
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      32,
+      16
     ],
     "bodyRadius": 0
   }

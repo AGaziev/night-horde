@@ -88,10 +88,11 @@ function block(c, v, g) {
 	}
 }
 
-// The shields fly along `dir`: their own axis when they are hit from behind, the way of the blow when it comes from the side.
+// The shields fly along their own axis when they are hit across it, or the way of the blow when it comes from the side.
+// A wall torn off by another one goes outwards, at the horde it was put up against, unless the blow comes from there.
 function launch(c, v, g, dir) {
 	const { room, h, b } = c, now = room.time, k = dir.x * g.nx + dir.y * g.ny;
-	const a = Math.abs(k) >= .5 ? Math.atan2(g.ny * Math.sign(k), g.nx * Math.sign(k)) : Math.atan2(dir.y, dir.x);
+	const a = k >= (g.pull ? -.3 : .5) ? g.a : k <= -.5 ? g.a + Math.PI : Math.atan2(dir.y, dir.x);
 	g.fly = { at: now, a, x: g.x, y: g.y, nx: Math.cos(a), ny: Math.sin(a), last: 0, seen: new Set() };
 	count(h, 'outpostFly');
 	const w = h.weapons.get(c.id);
@@ -99,16 +100,16 @@ function launch(c, v, g, dir) {
 	if (!b.knightAvalanche) return;
 	const next = follower(v, g.fly);
 	if (!next) return;
-	next.g.pull = { at: now + Math.min(FLY, next.s / FAR * FLY), x: g.fly.nx, y: g.fly.ny };
+	next.g.pull = { at: now + Math.min(FLY, next.d / FAR * FLY), x: g.fly.nx, y: g.fly.ny };
 	count(h, 'knightAvalanche');
 }
 
-// The nearest wall in the way of the flying one.
+// The nearest wall ahead of the flying one. The horde moves round him, so his walls seldom stand in one line.
 function follower(v, f) {
 	let best = null;
 	for (const g of standing(v)) {
-		const s = across(f, g);
-		if (!g.pull && s > 1 && s <= LINK && Math.abs(along(f, g)) <= HALF + 40 && !(best?.s < s)) best = { g, s };
+		const d = distance(f, g);
+		if (!g.pull && across(f, g) > d * .25 && d <= LINK && !(best?.d < d)) best = { g, d };
 	}
 	return best;
 }
