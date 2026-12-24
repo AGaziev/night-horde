@@ -11,6 +11,12 @@
 	font-size: 0;
 }
 #screen-lobby:not([hidden]) ~ #snd .snd-panel { left: 50px; }
+/* One column over the leftmost place at the fire (the frame of .camp-stage): it covers no place, no hero card, and the
+   caption of each button has free ground beside it. */
+@media (min-width: 1280px) and (min-height: 720px) {
+	#screen-lobby:not([hidden]) ~ #snd { top: calc(min(100dvh - 774px, 50dvh - 400px) + 248px); }
+	#screen-lobby:not([hidden]) ~ #chat { top: calc(min(100dvh - 774px, 50dvh - 400px) + 344px); bottom: auto; }
+}
 #screen-lobby:not([hidden]) ~ #snd .snd-btn::before,
 #screen-lobby:not([hidden]) ~ #chat :is(.chat-toggle, .chat-close, .chat-send)::before {
 	content: '';
@@ -45,6 +51,7 @@
 	color: #16120f;
 	font: 700 17px/1.15 'Alegreya SC', Georgia, serif;
 	font-variant-numeric: lining-nums tabular-nums;
+	white-space: pre-line;
 	overflow-wrap: anywhere;
 	image-rendering: pixelated;
 	pointer-events: none;

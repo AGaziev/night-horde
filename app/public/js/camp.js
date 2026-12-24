@@ -562,9 +562,9 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 			ico.title = chip.title;
 			box.append(ico);
 		}
-		const title = (isHost ? 'Настройки комнаты: ' : 'Условия комнаты: ') + words.join(' · ');
-		box.title = title;
-		box.setAttribute('aria-label', title);
+		const title = isHost ? 'Настройки комнаты' : 'Условия комнаты';
+		box.title = [title, ...words].join('\n');
+		box.setAttribute('aria-label', title + ': ' + words.join(' · '));
 		conds.append(box);
 		if (hadFocus) box.focus({ preventScroll: true });
 	}
