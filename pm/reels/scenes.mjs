@@ -68,12 +68,13 @@ export const scenes = {
 		steps: [[0, 'Обеги кругом', 'turn'], [1.3, 'сноп на верёвке'], [2, 'сбивает погоню']],
 	},
 	alchemistReaction: {
-		hero: 'alchemist', cards: ['alchemistReaction', 'alchemistChain'], length: 5, warm: 2.6, attack: true,
-		place: [4140, -5250], from: [-150, 20],
-		camera: [[0, -20, 0, 380], [1.4, -10, 0, 380], [2.2, 40, 0, 400], [5, 60, 0, 400]],
-		foes: at('ghoul', 14, [60, -30], [72, 24], [96, 0], [118, -34], [130, 26], [150, 4], [170, -20], [186, 30], [40, 4], [205, -4]),
-		hand: [[1.4, 1.9, 'D'], [1.4, 'dash']],
-		steps: [[0, 'Лужи остаются на земле'], [1.4, 'Рывок сквозь них', 'dash'], [1.9, 'вскипели и соседние'], [3, 'враги в пару слабеют']],
+		hero: 'alchemist', cards: ['alchemistReaction', 'alchemistChain'], length: 5, warm: 4.2, attack: true,
+		place: [4140, -5250], from: [-190, 60],
+		camera: [[0, -20, 22, 430], [1.2, -20, 22, 430], [2.2, 30, 16, 440], [5, 40, 16, 430]],
+		foes: at('ghoul', 14, [40, 40], [56, 74], [80, 52], [104, 36], [130, 66], [100, -84], [120, -110], [146, -90], [164, -118], [184, -84], [70, -112]),
+		hand: [[1.2, 1.7, 'D'], [1.2, 'dash']],
+		each: ({ room }) => { for (const z of room.puddles) if (z.tag !== 'mixture') z.life = 0; }, // the inborn acid of the dash looks like one more pool
+		steps: [[0, 'Лужи остаются на земле'], [1.2, 'Рывок сквозь них', 'dash'], [1.7, 'вскипают и соседние'], [2.9, 'враги в пару слабеют']],
 	},
 	fuel: {
 		hero: 'alchemist', cards: ['fuel', 'alchemistSalamander'], length: 5.2, warm: .6,
