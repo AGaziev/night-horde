@@ -1,10 +1,9 @@
-// #709. The window «Эволюции» of the lobby: pick a hero, pick an evolution, see the reel and what to press.
+// #709. The evolutions of the own hero, opened from the portrait in the lobby: pick one, see the reel and what to press.
 // Nothing is loaded before the window opens, only the open reel is loaded after, closing lets everything go.
 import { HEROES } from '/shared/content.js';
 import { evolutionCards, evolutionPairs } from '/shared/evolutions.js';
 import { REELS } from '/shared/reels.js';
 import { moveIcon, weaponIcon } from './smithy.js';
-import { sprites } from './sprites.js';
 
 export function setupEvolutionReels({ doc = document, win = window, ownHero }) {
 	const $ = id => doc.getElementById(id);
@@ -14,23 +13,11 @@ export function setupEvolutionReels({ doc = document, win = window, ownHero }) {
 		if (text) n.textContent = text;
 		return n;
 	};
-	const opener = $('evolutions-open'), dialog = $('evolutions'), heroes = $('evolutions-heroes'), tabs = $('evolutions-list');
+	const opener = $('evolutions-open'), dialog = $('evolutions'), title = $('evolutions-title'), tabs = $('evolutions-list');
 	const screen = $('evolutions-reel'), video = screen.querySelector('video'), steps = $('evolutions-steps'), words = $('evolutions-words');
 	const calm = win.matchMedia('(prefers-reduced-motion: reduce)');
 	const urls = new Map();
-	let hero = null, open = null, loading = null;
-
-	for (const [id, { name }] of Object.entries(HEROES)) {
-		const button = el('button', 'reel-hero'), pic = doc.createElement('img');
-		pic.alt = '';
-		button.type = 'button';
-		button.dataset.hero = id;
-		// The full name of the stormcaller is too long for a card, the hero row shortens it the same way.
-		if (id === 'stormcaller') button.setAttribute('aria-label', button.title = name);
-		button.append(pic, el('span', '', id === 'stormcaller' ? 'Буря' : name));
-		button.addEventListener('click', () => pick(id));
-		heroes.append(button);
-	}
+	let open = null, loading = null;
 
 	function label() {
 		const text = (video.paused ? 'Показать' : 'Остановить') + ' ролик';
@@ -102,11 +89,9 @@ export function setupEvolutionReels({ doc = document, win = window, ownHero }) {
 		}
 	}
 
-	function pick(id) {
-		if (hero === id) return;
-		hero = id;
-		for (const button of heroes.children) button.setAttribute('aria-pressed', String(button.dataset.hero === id));
-		const pairs = evolutionPairs(id);
+	opener.addEventListener('click', () => {
+		const pairs = evolutionPairs(ownHero());
+		title.textContent = 'Эволюции · ' + HEROES[ownHero()].name;
 		tabs.replaceChildren(...pairs.map(([first, then]) => {
 			const tab = el('button', 'reel-tab'), pics = el('span', 'reel-pics');
 			tab.type = 'button';
@@ -116,17 +101,8 @@ export function setupEvolutionReels({ doc = document, win = window, ownHero }) {
 			tab.addEventListener('click', () => choose(first, then));
 			return tab;
 		}));
-		choose(...pairs[0]);
-	}
-
-	opener.addEventListener('click', () => {
-		for (const button of heroes.children) {
-			const portrait = sprites.portrait(button.dataset.hero, HEROES[button.dataset.hero].color);
-			button.firstChild.hidden = !portrait;
-			if (portrait) button.firstChild.src = portrait;
-		}
 		dialog.showModal();
-		pick(HEROES[ownHero()] ? ownHero() : Object.keys(HEROES)[0]);
+		choose(...pairs[0]);
 	});
 	// A click on the dark around the window closes it, a click on its own padding does not.
 	dialog.addEventListener('click', e => {
@@ -138,13 +114,7 @@ export function setupEvolutionReels({ doc = document, win = window, ownHero }) {
 		drop();
 		for (const url of urls.values()) URL.revokeObjectURL(url);
 		urls.clear();
-		hero = open = null;
+		open = null;
 	});
-	return {
-		// Another ruleset has no evolutions: nothing to show there.
-		sync(here) {
-			opener.hidden = !here;
-			if (!here && dialog.open) dialog.close();
-		},
-	};
+	return { close: () => dialog.close() };
 }

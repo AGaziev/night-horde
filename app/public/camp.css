@@ -528,7 +528,7 @@
 	position: absolute;
 	left: 0;
 	right: 0;
-	top: 318px;
+	top: 303px;
 	text-align: center;
 	font: 700 27px/1.1 var(--camp-font);
 	color: #f1e5c7;
@@ -537,7 +537,7 @@
 	position: absolute;
 	left: 0;
 	right: 0;
-	top: 375px;
+	top: 380px;
 	display: flex;
 	justify-content: center;
 	gap: 4px;
@@ -572,7 +572,7 @@
 #screen-lobby.camp .camp-socket .hat-pic, #screen-lobby.camp .camp-socket .shop-ico { image-rendering: pixelated; }
 #screen-lobby.camp .camp-hint {
 	position: absolute;
-	top: 444px;
+	top: 446px;
 	left: 2px;
 	right: 2px;
 	text-align: center;
@@ -850,14 +850,13 @@
 	font: 16px/1.4 system-ui, sans-serif;
 }
 #screen-lobby.camp .camp-page > form { float: right; }
-/* #709. The window with the reels of the evolutions and the button that opens it. */
-#screen-lobby.camp .lobby-actions { position: relative; }
+/* #709. The button in the own portrait and the window with the reels of the evolutions. */
 #screen-lobby.camp #evolutions-open {
 	position: absolute;
-	left: 0;
-	bottom: calc(100% + 14px);
-	width: 172px;
-	height: 48px;
+	left: 84px;
+	top: 335px;
+	width: 272px;
+	height: 40px;
 	padding: 0;
 	border: var(--ui-nameplate-bw, 0) solid transparent;
 	border-image: var(--ui-nameplate-1-bi, none);
@@ -869,11 +868,10 @@
 #screen-lobby.camp #evolutions-open[hidden] { display: none; }
 #screen-lobby.camp #evolutions-open:hover { filter: brightness(1.2); }
 #screen-lobby.camp #evolutions-open:focus-visible { outline: 2px solid var(--ash); outline-offset: 2px; }
-#screen-lobby.camp .camp-evolutions { width: 972px; max-width: calc(100% - 32px); padding: 14px 24px 18px; font: 500 18px/1.2 var(--camp-font); }
+#screen-lobby.camp .camp-evolutions { width: 1196px; max-width: calc(100% - 32px); padding: 14px 24px 18px; font: 500 18px/1.2 var(--camp-font); }
 #screen-lobby.camp .camp-evolutions h2, #screen-lobby.camp .camp-evolutions form { margin: 0; }
 #screen-lobby.camp .camp-evolutions [hidden] { display: none; }
-#screen-lobby.camp .reel-heroes { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin-bottom: 14px; }
-#screen-lobby.camp .reel-hero, #screen-lobby.camp .reel-tab {
+#screen-lobby.camp .reel-tab {
 	min-width: 0;
 	padding: 4px;
 	border: 0;
@@ -883,12 +881,11 @@
 	font: 500 16px/1.2 var(--camp-font);
 	cursor: pointer;
 }
-#screen-lobby.camp .reel-hero:hover, #screen-lobby.camp .reel-tab:hover { background: #2b261c; }
-#screen-lobby.camp .reel-hero[aria-pressed="true"], #screen-lobby.camp .reel-tab[aria-pressed="true"] { background: #3a2f1e; box-shadow: inset 0 -3px 0 #ff9a3c; color: #ffe0a8; }
-#screen-lobby.camp .reel-hero:focus-visible, #screen-lobby.camp .reel-tab:focus-visible, #screen-lobby.camp .reel-screen:focus-visible { outline: 3px solid var(--ash); outline-offset: -3px; }
-#screen-lobby.camp .reel-hero img { display: block; width: 64px; height: 64px; margin: 0 auto 2px; image-rendering: pixelated; }
-#screen-lobby.camp .reel-body { display: grid; grid-template-columns: 640px 1fr; gap: 10px 14px; }
-#screen-lobby.camp .reel-stage { height: 360px; background: #0c0f0d; }
+#screen-lobby.camp .reel-tab:hover { background: #2b261c; }
+#screen-lobby.camp .reel-tab[aria-pressed="true"] { background: #3a2f1e; box-shadow: inset 0 -3px 0 #ff9a3c; color: #ffe0a8; }
+#screen-lobby.camp .reel-tab:focus-visible, #screen-lobby.camp .reel-screen:focus-visible { outline: 3px solid var(--ash); outline-offset: -3px; }
+#screen-lobby.camp .reel-body { display: grid; grid-template-columns: 864px 1fr; gap: 10px 14px; }
+#screen-lobby.camp .reel-stage { height: 486px; background: #0c0f0d; }
 #screen-lobby.camp .reel-screen { position: relative; display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
 #screen-lobby.camp .reel-screen video { display: block; width: 100%; height: 100%; }
 #screen-lobby.camp .reel-screen.paused::after {

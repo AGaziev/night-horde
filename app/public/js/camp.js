@@ -152,6 +152,7 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 	const seatsBox = $('camp-seats');
 	const closeup = $('camp-closeup');
 	const conds = $('camp-conds');
+	const evolutions = $('evolutions-open'); // #709: evolution-reels.js opens its window
 	if (!root || !scene || !seatsBox || !closeup) return { render() {}, chat() {}, clearChat() {}, reset() {} };
 	const phone = win.matchMedia?.('(max-width: 560px), (max-height: 500px)');
 	const reduced = win.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -219,7 +220,7 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 	const shopBtn = root.querySelector('.camp-cu-shop');
 	const story = root.querySelector('.camp-cu-story');
 	shopBtn.addEventListener('click', () => onShop());
-	closeup.append(cuClose, cuPrev, cuNext, stage, cuPlate, shelf, hint);
+	closeup.append(cuClose, cuPrev, cuNext, stage, cuPlate, evolutions, shelf, hint);
 
 	const settings = $('lobby-settings');
 	function closeSettings(back) {
@@ -523,6 +524,7 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 		}
 		shopBtn.hidden = !mine;
 		story.hidden = !mine || director || !HEROES[p.hero];
+		evolutions.hidden = story.hidden || last.ruleset === 'living'; // no evolutions there
 		if (mine && !director && HEROES[p.hero]) {
 			story.dataset.heroStory = p.hero;
 			story.title = `История героя: ${HEROES[p.hero].name}`;

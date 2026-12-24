@@ -265,7 +265,7 @@ const campPages = [...document.querySelectorAll('.camp-pages button')].map(butto
 const evolutionReels = setupEvolutionReels({ ownHero: () => state.hero });
 
 function syncCampPages(leaving = false) {
-	evolutionReels.sync(!leaving && state.lobby?.ruleset !== 'living');
+	if (leaving) evolutionReels.close();
 	for (const { button, dialog, section } of campPages) {
 		button.hidden = section.hidden;
 		if (dialog.open && (leaving || button.hidden)) {
