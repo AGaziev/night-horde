@@ -1,16 +1,16 @@
 // #685. One travelling drop, one stored charge. Secondary cauldrons, spring
 // shots and echoes still leave their ordinary pools without copying the dose.
-// #687, #758. The oil lives in evo-fuel.js, the boiling pools in evo-alchemist-brew.js.
+// #687, #758. The oil lives in evo-fuel.js, the glass in evo-alchemist-glass.js.
 import { distance, position, round } from './smithy-native.js';
 import { count, effectSource, usable } from './arsenal-effects.js';
 import { dropFuel, flint, fuelExtra, fuelRow, fuelState, stepFuel } from './evo-fuel.js';
-import { brewBusy, brewRow, brewState, settle, spill, stepBrew } from './evo-alchemist-brew.js';
+import { glassBusy, glassRow, glassState, stepGlass } from './evo-alchemist-glass.js';
 
 const RISE = .46, LIFE = 4.1, SPEED = 131, PICKUP = 42, TRAVEL = 190;
 const CREST = .35, GOLD = 1.5;
 
 function state(c) {
-	return c.s.evo ??= { finale: c.room.fin, drop: null, charge: null, waves: [], ...fuelState(), brew: brewState() };
+	return c.s.evo ??= { finale: c.room.fin, drop: null, charge: null, waves: [], ...fuelState(), flask: glassState() };
 }
 
 export function pour(c, small) {
@@ -23,7 +23,6 @@ export function pour(c, small) {
 
 export function land(c, dose, pool, damage) {
 	const { h, room, s, b, src, area } = c;
-	if (b.alchemistReaction && s === h.arsenalState && usable(room, h) && (!s.evo || s.evo.finale === room.fin)) settle(c, state(c).brew, pool);
 	if (!dose || s !== h.arsenalState || s.evo !== dose.brew || dose.brew.finale !== room.fin || !usable(room, h)) return;
 	const { brew: m, charge } = dose, now = room.time;
 	if (charge) {
@@ -105,7 +104,7 @@ function ripple(c, m, w) {
 
 export function step(c, dt, old) {
 	const { room, h, s, b } = c;
-	if (!b.quicksilver && !b.fuel && !b.alchemistReaction) return;
+	if (!b.quicksilver && !b.fuel && !b.alchemistGlass) return;
 	const m = state(c);
 	if (m.finale !== room.fin || distance(old, h) > 120) {
 		dropFuel(h);
@@ -115,7 +114,7 @@ export function step(c, dt, old) {
 	if (m.drop) roll(c, m, m.drop, dt);
 	for (const w of m.waves) if (w.r < w.max) ripple(c, m, w);
 	if (m.waves.length) m.waves = m.waves.filter(w => room.time - w.start < CREST + .19);
-	if (b.alchemistReaction) stepBrew(c, m.brew);
+	if (b.alchemistGlass) stepGlass(c, m.flask);
 	if (b.fuel) stepFuel(c, m, old);
 }
 
@@ -123,7 +122,6 @@ export function dash(room, h) {
 	const b = h.arsenal, m = h.arsenalState?.evo;
 	if (!m) return;
 	if (b.fuel) flint(m, h);
-	if (b.alchemistReaction) spill({ room, h }, m.brew);
 }
 
 // Potions fly at the free crowd. A body led by a move is the last target, the flask is never silent.
@@ -151,9 +149,9 @@ export function row(h) {
 	];
 }
 
-// [lizard, burning bodies, oily paws, lees, clouds, poured dash, streams to the pools]
+// [lizard, burning bodies, oily paws, the flask in the hand, its flight]
 export function extraRow(h, room) {
 	const m = h.arsenalState?.evo, now = room.time;
-	if (!m || !(m.lizard || m.hot.length || m.oily.size || brewBusy(m.brew, now))) return null;
-	return [...fuelExtra(m, now), ...brewRow(m.brew)];
+	if (!m || !(m.lizard || m.hot.length || m.oily.size || glassBusy(m.flask))) return null;
+	return [...fuelExtra(m, now), ...glassRow(m.flask)];
 }

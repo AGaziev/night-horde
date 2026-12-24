@@ -58,7 +58,7 @@ function summon(h, q, e, now) {
 // A blocked invitation is ignored. Never pull a taunted or special enemy
 // away from its own attack, or push a visitor through the row in front.
 export function steer(room, alive, h, e, q, speed, dt) {
-	if (!visitor(e) || e.hold || e.knockT > room.time || e.statueUntil > room.time || e.goldUntil > room.time) return false;
+	if (!visitor(e) || e.hold || e.knockT > room.time || e.statueUntil > room.time || e.goldUntil > room.time || e.glassUntil > room.time) return false;
 	const d = distance(e, q);
 	if (d > RADIUS || d + 12 >= distance(e, h) || speed <= 0) return false;
 	const lip = e.r + 15 + (e.id % 3) * 7;
@@ -127,7 +127,7 @@ export function step(c, dt, old, api) {
 	// read-only for enemies: never change their position, speed or target.
 	if (!h.dash && !h.dashPath && q.copies.length < 3) {
 		for (const e of room.grid.query(q.x, q.y, 52 + room.maxEnemyR, [])) {
-			if (!visitor(e) || e.statueUntil > now || e.goldUntil > now || distance(e, q) > 52 + e.r) continue;
+			if (!visitor(e) || e.statueUntil > now || e.goldUntil > now || e.glassUntil > now || distance(e, q) > 52 + e.r) continue;
 			summon(h, q, e, now);
 			if (q.copies.length === 3) break;
 		}

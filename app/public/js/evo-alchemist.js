@@ -7,7 +7,11 @@ const GOLD = [[42, 24, 23], [105, 54, 18], [151, 83, 15], [203, 121, 21],
 
 // Preserve the exact silhouette, feet, highlights and shadows of the original
 // enemy. This palette is computed once per loaded sheet, not on every frame.
-function gild(img) {
+const glassSheets = new WeakMap();
+const GLASS = [[4, 40, 34], [8, 78, 60], [16, 116, 84], [30, 156, 108],
+	[62, 196, 138], [124, 228, 176], [198, 250, 218], [250, 255, 252]];
+
+function gild(img, palette = GOLD) {
 	const canvas = document.createElement('canvas');
 	canvas.width = img.width;
 	canvas.height = img.height;
@@ -18,7 +22,7 @@ function gild(img) {
 		if (!p[i + 3]) continue;
 		const l = p[i] * .32 + p[i + 1] * .54 + p[i + 2] * .14;
 		const shade = l < 26 ? 0 : l < 46 ? 1 : l < 69 ? 2 : l < 93 ? 3 : l < 116 ? 4 : l < 145 ? 5 : l < 181 ? 6 : 7;
-		p.set(GOLD[shade], i);
+		p.set(palette[shade], i);
 	}
 	ctx.putImageData(pixels, 0, 0);
 	return canvas;
@@ -27,6 +31,12 @@ function gild(img) {
 export function statueSheet(sheet) {
 	if (!goldSheets.has(sheet)) goldSheets.set(sheet, { ...sheet, img: gild(sheet.img), flip: gild(sheet.flip) });
 	return goldSheets.get(sheet);
+}
+
+// #758. The same figure in cloudy bottle glass: dark, with sharp light, so it is never taken for the pale ice.
+export function glassSheet(sheet) {
+	if (!glassSheets.has(sheet)) glassSheets.set(sheet, { ...sheet, img: gild(sheet.img, GLASS), flip: gild(sheet.flip, GLASS) });
+	return glassSheets.get(sheet);
 }
 
 // Fields 4–6 in 'lob' and 5–7 in 'zk' distinguish ordinary flasks, mercury and gold.
@@ -59,35 +69,41 @@ function say(game, kind, x, y, n = 0) {
 	if (!s?.at || !s.ready?.()) return;
 	try {
 		if (kind === 'strike') return s.fx(['dashcut', game.me], game);
-		const v = s.at('snap', game, x, y, kind === 'boil' ? .26 : .22, 0, .3);
+		const v = s.at('snap', game, x, y, kind === 'ring' ? .2 : .24, 0, kind === 'ring' ? .05 : .3);
 		if (!v) return;
-		if (kind === 'boil') {
-			const f = 210 * 1.12 ** n;
-			s.hiss(v.out, v.t, 'bandpass', 900, 3800, 1.1, .7, .8);
-			s.tone(v.out, v.t, 'sine', f, f * 2.3, .16, .5);
-			s.tone(v.out, v.t + .07, 'sine', f * 1.3, f * 2.8, .12, .35);
+		if (kind === 'ripe') {
+			for (const [f, at] of [[1568, 0], [2093, .07]]) s.tone(v.out, v.t + at, 'sine', f, f, .22, .4);
+		} else if (kind === 'pour') {
+			s.hiss(v.out, v.t, 'highpass', 5200, 2600, .9, .14, .7);
+			s.tone(v.out, v.t, 'triangle', 2400, 900, .16, .3);
+		} else if (kind === 'ring') {
+			// The ringing climbs a scale while it runs over the crowd.
+			const f = 1318 * [1, 1.122, 1.26, 1.498, 1.682, 2, 2.245, 2.52][n % 8];
+			s.tone(v.out, v.t, 'sine', f, f * .99, .3, .34);
+			s.tone(v.out, v.t, 'sine', f * 2.76, f * 2.7, .12, .16);
+			s.hiss(v.out, v.t, 'highpass', 6500, 4200, .8, .07, .4);
 		} else if (kind === 'burst') { s.thump(v.out, v.t, 95, 45, .18, .8); s.hiss(v.out, v.t, 'bandpass', 2400, 500, 1.2, .3, .8); }
 	} catch { /* A lost sound never breaks a frame. */ }
 }
 
-const boils = new WeakMap();
+const rings = new WeakMap();
 // An event is heard and laid on the ground once, whichever layer meets it first.
 function meet(game, fx, own) {
 	if (fx.met) return;
 	fx.met = true;
-	const [type, x, y, , b] = fx.data, list = decals(game), at = fx.start;
+	const [type, x, y] = fx.data, list = decals(game), at = fx.start;
 	if (list.length > 60) list.splice(0, 20);
 	if (type === 10) { say(game, 'strike', x, y); if (own) game.shake = Math.max(game.shake || 0, 3); }
 	if (type === 13) list.push({ x, y, at, own });
-	if (type === 40) {
-		const row = boils.get(game) || { n: 0, at: -9 };
-		row.n = at - row.at < .6 ? row.n + 1 : 0;
+	if (type === 40) { say(game, 'pour', x, y); if (own) game.shake = Math.max(game.shake || 0, 2.5); }
+	if (type === 41) {
+		const row = rings.get(game) || { n: 0, at: -9 };
+		row.n = at - row.at < .5 ? row.n + 1 : 0;
 		row.at = at;
-		boils.set(game, row);
-		say(game, 'boil', x, y, Math.min(row.n, 9));
-		if (own) game.shake = Math.max(game.shake || 0, b ? 1.5 : 3);
+		rings.set(game, row);
+		say(game, 'ring', x, y, row.n);
+		if (own) game.shake = Math.max(game.shake || 0, 1.5);
 	}
-	if (type === 42) say(game, 'burst', x, y);
 }
 
 // --- Oil, fire and the salamander
@@ -196,9 +212,10 @@ function lizard(ctx, art, [startCs, endCs, loop, jx, jy, jump, ...path], tm, alp
 	if (loop && out < 1) { const p = spot(run); stamp(ctx, dive, 0, p.x, p.y - 6, 74 - 24 * out, 74 - 24 * out, alpha * (1 - Math.abs(out - .4))); }
 }
 
-// --- The boiling pools
+// --- The flask in the hand and the glass
 const each = (list, n, visit) => { for (let i = 0; i + n <= list.length; i += n) visit(...list.slice(i, i + n)); };
-const POUR = .15; // as in shared/mobility.js
+const STAGES = [.5, 1.1, 1.8]; // as in server/evo-alchemist-glass.js
+const HUE = ['#6fae8f', '#58d68d', '#3ff0c0', '#eafff2'];
 
 export function skins({ renderer, extra, tm, own }, enemy) {
 	const torch = renderer.sprites.get('evo_alchemist_torch'), alpha = own ? 1 : .7;
@@ -219,33 +236,90 @@ export function skins({ renderer, extra, tm, own }, enemy) {
 	});
 }
 
-// A low hoop of vapour: the middle stays thin, the bodies inside are seen to the knees.
-const PUFFS = Array.from({ length: 9 }, (_, i) => ({ a: i * 2.4, d: i < 2 ? .28 : .5 + (i % 3) * .19, w: 1 - (i % 4) * .13 }));
-function vapour(ctx, art, [x, y, r, from, until], tm, alpha, front, thin = 1) {
-	const age = tm - from / 100, left = until / 100 - tm;
-	if (age < 0 || left <= 0) return;
-	const grow = clamp((age - .1) / .35), out = clamp(left / .8);
-	if (!front) {
-		// A big picture that changes several times a second looks like a fit: the froth flows from one drawing into the next.
-		const phase = tm * 1.1 + Math.abs(x), n = Math.floor(phase), mix = clamp((phase - n - .4) / .6), a = alpha * clamp(age / .12) * (.35 + .5 * out);
-		for (const [k, part] of [[n, 1], [n + 1, mix]]) if (part > .01) stamp(ctx, art.get('evo_alchemist_froth'), k % 3, x, y + 4, 1.75 * r, 1.45 * r, a * part);
-		return;
-	}
-	const sheet = art.get('evo_alchemist_vapor');
-	for (const [i, q] of PUFFS.entries()) {
-		const a = q.a + tm * (i % 2 ? .22 : -.18), d = r * q.d * (.5 + .5 * grow), w = r * .82 * q.w * (.55 + .45 * grow), lift = Math.sin(tm * 1.7 + i * 1.9) * 3;
-		stamp(ctx, sheet, i % 4, x + Math.cos(a) * d, y + Math.sin(a) * d * .78 - lift, w, w * .56, alpha * grow * out * thin * (i < 2 ? .34 : .58));
+// It grows and brightens in three steps; at the last one it blinks once.
+const ripe = new WeakMap();
+function hand(ctx, art, game, [since, level, until], tm, x, y, alpha, own) {
+	const age = level ? 9 : tm - since / 100, n = level || STAGES.filter(q => age >= q).length;
+	if (age < .1) return;
+	const boil = level ? 1 : clamp(age / STAGES[2]), pop = level ? 0 : Math.max(0, ...STAGES.map(q => (age >= q ? 1 - (age - q) / .22 : 0)));
+	const size = 24 + 7 * n + 8 * pop, px = x + 19 + Math.sin(tm * 31) * .8 * boil, py = y - 34 - n * 2;
+	const glow = ctx.createRadialGradient(px, py, 2, px, py, size * .95);
+	ctx.save();
+	glow.addColorStop(0, HUE[n]);
+	glow.addColorStop(1, 'rgba(60,220,160,0)');
+	ctx.globalAlpha *= alpha * (.16 + .16 * n + .3 * pop);
+	ctx.fillStyle = glow;
+	ctx.fillRect(px - size, py - size, 2 * size, 2 * size);
+	ctx.restore();
+	bottle(ctx, px, py, size, n, tm, alpha, Math.sin(tm * 9) * .1 * boil);
+	ctx.save();
+	ctx.globalAlpha *= alpha;
+	ctx.fillStyle = HUE[n];
+	for (let i = 0; i < 1 + 2 * n; i++) { const u = (tm * 1.6 + i * .37) % 1; ctx.fillRect(Math.round(px + Math.sin(i * 2.4 + tm * 5) * 6), Math.round(py - size * .4 - u * 18), 2 + (i % 2), 2 + (i % 2)); }
+	ctx.restore();
+	if (n === 3 && !level) {
+		if (own && ripe.get(game) !== since) { ripe.set(game, since); say(game, 'ripe', x, y); }
+		star(ctx, px + 5, py - 6, 26 * clamp(1 - (age - STAGES[2]) / .35), alpha);
 	}
 }
 
-// The reagent on the ground.
-function trickle(ctx, art, x0, y0, x1, y1, tm, alpha) {
-	const l = Math.hypot(x1 - x0, y1 - y0), a = Math.atan2(y1 - y0, x1 - x0), sheet = art.get('evo_alchemist_reagent'), n = Math.max(1, Math.round(l / 44));
-	if (l < 8 || l > 460 || alpha <= 0) return;
-	for (let i = 0; i < n; i++) {
-		const u = (i + .5) / n;
-		stamp(ctx, sheet, (i * 3 + Math.floor(tm * 3 + i * .7)) % 4, x0 + (x1 - x0) * u, y0 + (y1 - y0) * u + 10, l / n + 10, 27, alpha, a);
+function bottle(ctx, x, y, size, n, tm, alpha, rot) {
+	const r = size * .34;
+	ctx.save();
+	ctx.globalAlpha *= alpha;
+	ctx.translate(x, y);
+	ctx.rotate(rot);
+	ctx.lineWidth = 2;
+	ctx.strokeStyle = '#06281f';
+	ctx.fillStyle = '#0f5a44';
+	ctx.beginPath();
+	ctx.rect(-r * .34, -r * 1.75, r * .68, r);
+	ctx.fill();
+	ctx.stroke();
+	ctx.fillStyle = '#b98a4e';
+	ctx.fillRect(-r * .42, -r * 2.05, r * .84, r * .42);
+	ctx.fillStyle = '#11644b';
+	ctx.beginPath();
+	ctx.arc(0, 0, r, 0, 7);
+	ctx.fill();
+	ctx.stroke();
+	ctx.fillStyle = HUE[n];
+	ctx.beginPath();
+	ctx.arc(0, 0, r * .82, .25 - n * .22, Math.PI - .25 + n * .22);
+	ctx.fill();
+	ctx.fillStyle = '#fff';
+	ctx.fillRect(-r * .5, -r * .55, r * .28, r * .5);
+	ctx.restore();
+}
+
+function star(ctx, x, y, r, alpha) {
+	if (r < 1) return;
+	ctx.save();
+	ctx.globalAlpha *= alpha;
+	ctx.fillStyle = '#fff';
+	ctx.beginPath();
+	for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, d = i % 2 ? r * .14 : r; ctx.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d); }
+	ctx.fill();
+	ctx.restore();
+}
+
+const BITS = ['#f2fff8', '#a8debe', '#58b48c', '#1e7a58'];
+function shards(ctx, x, y, r, age, count, wide, alpha, seed) {
+	const u = age / .5;
+	if (u >= 1) return;
+	ctx.save();
+	ctx.globalAlpha *= alpha * clamp((1 - u) * 2.2);
+	for (let i = 0; i < count; i++) {
+		const a = i * 2.4 + seed, far = r * .4 + wide * (.45 + .55 * ((i * 7 + seed) % 5) / 4) * (1 - (1 - u) ** 2), size = 4 + (i * 3 + seed) % 5;
+		const px = x + Math.cos(a) * far, py = y + Math.sin(a) * far * .7 - Math.sin(u * Math.PI) * (16 + (i % 3) * 9), t = a + u * 9 * (i % 2 ? 1 : -1);
+		ctx.fillStyle = BITS[i % 4];
+		ctx.beginPath();
+		ctx.moveTo(px + Math.cos(t) * size, py + Math.sin(t) * size);
+		ctx.lineTo(px + Math.cos(t + 2) * size * .7, py + Math.sin(t + 2) * size * .7);
+		ctx.lineTo(px + Math.cos(t + 3.7) * size * .8, py + Math.sin(t + 3.7) * size * .8);
+		ctx.fill();
 	}
+	ctx.restore();
 }
 
 function ground(ctx, art, view, alpha) {
@@ -264,24 +338,6 @@ function ground(ctx, art, view, alpha) {
 			stamp(ctx, blot, 0, p.x, p.y + 10, 30, 22, alpha);
 		}
 	}
-	if (extra) {
-		// The waiting pools stay quiet and light up when the dash is ready: now they are worth a run.
-		const lees = .4 + .32 * (view.own ? clamp(1 - 2 * (game.dashRemaining?.() ?? 1)) : 0);
-		each(extra[3], 4, (px, py, r, until) => {
-			stamp(ctx, art.get('evo_alchemist_lees'), Math.abs(px + py) % 3, px, py, 2.1 * r, 1.75 * r, alpha * lees * clamp((until / 100 - tm) / 1.5));
-		});
-		if (extra[5]) {
-			const [x0, y0, x1, y1, from, until] = extra[5], pouring = tm - from / 100 < POUR + .1;
-			trickle(ctx, art, x0, y0, pouring ? x : x1, pouring ? y : y1, tm, alpha * clamp((until / 100 - tm) / .4));
-		}
-		// It leaves the place of the jump and runs back to the pools.
-		each(extra[6] ?? [], 7, (x0, y0, x1, y1, from, at, until) => {
-			const u = clamp((tm - from / 100) / Math.max(.05, (at - from) / 100)), hx = x0 + (x1 - x0) * u, hy = y0 + (y1 - y0) * u, a = alpha * clamp((until / 100 - tm) / .4);
-			trickle(ctx, art, x0, y0, hx, hy, tm, a);
-			if (u < 1) for (let i = 0; i < 3; i++) stamp(ctx, art.get('evo_alchemist_drops'), i, hx - (x1 - x0) * .03 * i, hy + 4 - (y1 - y0) * .03 * i, 34 - 7 * i, 34 - 7 * i, a, tm * 9 + i);
-		});
-		each(extra[4], 5, (...q) => vapour(ctx, art, q, tm, alpha, false));
-	}
 	const list = decals(game), ash = art.get('evo_alchemist_ash');
 	for (const q of list) {
 		const age = tm - q.at;
@@ -293,21 +349,13 @@ function ground(ctx, art, view, alpha) {
 function front(ctx, art, view, alpha) {
 	const { game, extra, tm, x, y } = view;
 	if (!extra) return;
-	// Clouds that lie on each other share the vapour, or the crowd inside would drown in it.
-	each(extra[4], 5, (...q) => {
-		let near = 0;
-		each(extra[4], 5, (cx, cy, r) => { near += Math.hypot(cx - q[0], cy - q[1]) < .6 * (r + q[2]); });
-		vapour(ctx, art, q, tm, alpha, true, 1 / Math.sqrt(near));
-	});
-	const pour = extra[5], age = pour ? tm - pour[4] / 100 : 9;
-	if (age >= 0 && age < POUR + .12) {
-		const a = Math.atan2(y - pour[1], x - pour[0]), side = Math.cos(a) < 0 ? -1 : 1;
-		for (let i = 0; i < 4; i++) stamp(ctx, art.get('evo_alchemist_drops'), i % 3, x - Math.cos(a) * (16 + i * 17), y - 14 - Math.sin(a) * (16 + i * 17) + i * 5, 26 - i * 3, 26 - i * 3, alpha, i);
-		ctx.save();
-		ctx.translate(x - side * 15, y - 22);
-		ctx.scale(side, 1);
-		stamp(ctx, art.get('evo_alchemist_vial'), 0, 0, 0, 34, 34, alpha);
-		ctx.restore();
+	if (extra[3]) hand(ctx, art, game, extra[3], tm, x, y, alpha, view.own);
+	if (extra[4]) {
+		const [x0, y0, x1, y1, from, at, n] = extra[4], u = clamp((tm - from / 100) / ((at - from) / 100)), size = 26 + 8 * n;
+		if (tm * 100 < at + 3) for (let i = 3; i >= 0; i--) {
+			const v = Math.max(0, u - i * .07);
+			bottle(ctx, x0 + (x1 - x0) * v, y0 - 26 + (y1 - y0 + 26) * v - Math.sin(v * Math.PI) * 70, size, n, tm, alpha * (i ? .28 - i * .06 : 1), v * 11);
+		}
 	}
 	if (extra[0]) lizard(ctx, art, extra[0], tm, alpha, true);
 	const flame = art.get('evo_alchemist_flame'), p = {};
@@ -369,18 +417,37 @@ function flash(ctx, art, type, age, x, y, a, b, tm, alpha) {
 		const u = age / .2;
 		stamp(ctx, art.get('evo_alchemist_glint'), 1, x + (a - x) * u, y + (b - y) * u - Math.sin(u * Math.PI) * 30, 30, 30, alpha, u * 6);
 	} else if (type === 40 && age < .5) {
-		const size = 2.5 * a; // the oval of the pool is three quarters of the cell, its middle lies low
-		stamp(ctx, art.get('evo_alchemist_boil'), Math.min(4, Math.floor(age * 10)), x, y - size * .196, size, size, alpha * clamp((.5 - age) / .12));
-	} else if (type === 41 && age < .16) {
-		const u = age / .16;
-		for (const k of [0, .22]) if (u > k) stamp(ctx, art.get('evo_alchemist_drops'), k ? 1 : 0, x + (a - x) * (u - k), y + (b - y) * (u - k) - Math.sin((u - k) * Math.PI) * 26, 30, 30, alpha, u * 5);
-	} else if (type === 42 && age < .36) {
-		stamp(ctx, art.get('evo_alchemist_flash'), Math.min(2, Math.floor(age / .12)), x, y - a * .3, 2.1 * a, 1.4 * a, alpha);
+		const u = clamp(age / .16);
+		ctx.save();
+		ctx.globalAlpha *= alpha * clamp((.42 - age) / .3);
+		ctx.fillStyle = 'rgba(96,214,160,.16)';
+		ctx.strokeStyle = '#d9ffec';
+		ctx.lineWidth = 4;
+		ctx.beginPath();
+		ctx.ellipse(x, y, a * u, a * u * .8, 0, 0, 7);
+		ctx.fill();
+		ctx.stroke();
+		ctx.restore();
+		shards(ctx, x, y, 8, age, 14, a * .8, alpha, 3);
+	} else if (type === 41) {
+		star(ctx, x, y - a * .4, a * 2.4 * clamp(1 - age / .14), alpha);
+		shards(ctx, x, y - a * .3, a, age, 13, 58, alpha, Math.abs(x + y) % 7);
+	} else if (type === 42 && age < .7) {
+		// A crack on somebody too big for glass.
+		ctx.save();
+		ctx.globalAlpha *= alpha * clamp((.7 - age) / .3);
+		ctx.strokeStyle = '#d9ffec';
+		ctx.lineWidth = 2.5;
+		ctx.beginPath();
+		for (let i = 0; i < 5; i++) { const t = i * 1.26 + .4; ctx.moveTo(x, y - a * .3); ctx.lineTo(x + Math.cos(t) * a * .5, y - a * .3 + Math.sin(t) * a * .5); ctx.lineTo(x + Math.cos(t + .35) * a, y - a * .3 + Math.sin(t + .35) * a); }
+		ctx.stroke();
+		ctx.restore();
+		shards(ctx, x, y - a * .3, a * .5, age, 8, 40, alpha, 2);
 	}
 }
 
 export function status(id, { state, extra }) {
 	if (id === 'fuel') return extra?.[0] ? 'ящерица' : state?.[4]?.length ? 'огонь' : (state?.[3]?.length || 0) > 16 ? 'наступи' : '';
-	if (id === 'alchemistReaction') return extra?.[4]?.length ? 'пар' : (extra?.[3]?.length || 0) >= 4 ? 'рвись' : '';
+	if (id === 'alchemistGlass') return extra?.[3] ? extra[3][1] ? 'бросит' : 'зреет' : '';
 	return '';
 }

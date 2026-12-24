@@ -5,7 +5,6 @@ import { distance, position, round } from './smithy-native.js';
 import { effectSource, count } from './arsenal-effects.js';
 import { heavy, ordinary } from './evo-common.js';
 import { hold, heldBy, releaseAll } from './evo-puppet.js';
-import { kindle } from './evo-alchemist-brew.js';
 
 const SPACING = 28, LIFE = 6.5, LIMIT = 36, RADIUS = 20;
 const READY = 220, REACH = 24; // walked back along the trace before it lights, and how close a step must be
@@ -189,7 +188,6 @@ function burn(c) {
 		};
 		flare(c, q, fresh, touch);
 		if (!lit.length) continue;
-		if (c.b.alchemistReaction) kindle(c, m.brew, lit, FLAME, touch);
 		const bodies = around(room, lit, LEAP);
 		for (const e of bodies) {
 			if (e.dead || q.seen.has(e.id)) continue;

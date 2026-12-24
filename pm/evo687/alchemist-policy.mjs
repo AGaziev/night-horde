@@ -1,4 +1,4 @@
-// Policies for pm/evo687/trial.mjs: a player who runs from the crowd and jumps away from it, never into it.
+// Policies for pm/evo687/trial.mjs: a player who runs from the crowd, stops for a moment when there is room and runs again.
 const seen = new WeakMap();
 export const escape = ({ h, room, near }) => {
 	const m = seen.get(h) ?? { x: 1, y: 0 }, now = room.time;
@@ -22,4 +22,15 @@ export const escape = ({ h, room, near }) => {
 	const out = Math.hypot(free.x, free.y);
 	return close >= 3 && out > .05 && now >= (h.dashReadyAt ?? 0) ? { x: free.x / out, y: free.y / out, dash: true } : { x: m.x, y: m.y };
 };
-export const policies = { alchemistReaction: escape };
+// Stops when the nearest one is a second and a half away and there is somebody to throw at, leaves when it gets tight or the flask is ripe.
+export const brew = v => {
+	const { h, room, near } = v, m = seen.get(h) ?? { x: 1, y: 0 }, go = escape(v), q = seen.get(h) ?? m;
+	const gap = Math.min(...near.map(e => Math.hypot(e.x - h.x, e.y - h.y) - e.r), 999);
+	if (q.since !== undefined) {
+		if (gap < 75 || room.time - q.since > 1.85) { q.since = undefined; q.rest = room.time + 1.5; return go; }
+		return { x: 0, y: 0 };
+	}
+	if (gap > 150 && near.length >= 4 && room.time > (q.rest ?? 0) && !go.dash) { q.since = room.time; return { x: 0, y: 0 }; }
+	return go;
+};
+export const policies = { alchemistGlass: brew };

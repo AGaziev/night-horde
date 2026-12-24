@@ -15,7 +15,7 @@ const iconAtlas = typeof Image === 'function' ? Object.assign(new Image(), { src
 // #157: the team mark in the world is its pixel icon (sprites/marks.png), not a caption; `ready` only after the load.
 const markStrip = typeof Image === 'function' ? Object.assign(new Image(), { src: MARK_STRIP_FILE }) : null;
 import { P, displayHealth, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE } from './game.js';
-import { statueSheet, flask as drawFlask, puddle as drawMixture } from './evo-alchemist.js';
+import { statueSheet, glassSheet, flask as drawFlask, puddle as drawMixture } from './evo-alchemist.js';
 import { Squad, dress, harmless, toneOf, warm } from './squad-clarity.js';
 import { collectSkins, drawWeapons } from './evo-weapons.js';
 import { signals, drawHeroSigns, drawFlagLink } from './arsenal-signs.js';
@@ -1250,6 +1250,18 @@ export class Renderer {
 				blit(ctx, statueSheet(s), 0, x, y + foot, sc, dx[k] < -.3);
 				continue;
 			}
+			if (f & ST.glass) {
+				// Caught in the very step it was making.
+				const poses = this.poses ??= new Map();
+				if (poses.size > 400) poses.clear();
+				if (!poses.has(ids[k])) poses.set(ids[k], [walkFrame(s, now, ids[k]), dx[k] < -.3]);
+				blit(ctx, glassSheet(s), poses.get(ids[k])[0], x, y + foot, sc, poses.get(ids[k])[1]);
+				// The light runs over the glass, each body in its turn.
+				const shine = (now * .9 + ids[k] * .37) % 1;
+				if (shine < .3) { ctx.fillStyle = `rgba(255,255,255,${.75 * Math.sin(shine / .3 * Math.PI)})`; ctx.fillRect(Math.round(x - r * .35), Math.round(y - r * .9), 3, 3); ctx.fillRect(Math.round(x - r * .35) + 3, Math.round(y - r * .9) + 3, 2, 6); }
+				continue;
+			}
+			this.poses?.delete(ids[k]);
 			let scale = sc;
 			if (ty === SPITTER_T || ty === BLOATER_T) {
 				const wind = (f & ST.windup) !== 0;
@@ -1271,7 +1283,7 @@ export class Renderer {
 			if ((f & WANDERER) && drawWanderer(ctx, ENEMY_TYPES[ty], x, y, now, ids[k],
 				dx[k] < -.3, still, f & ST.windup, f & ST.elite)) continue;
 			if (ty === SNIPER_T || ty === GOLD_T) this.drawSpecialGlow(ctx, ty, x, y, r, f, now, ids[k]);
-			const frame = still ? 0 : ty === SNIPER_T && (f & ST.windup) ? attackFrame(s, now) : walkFrame(s, f & ST.acid ? now * .5 : now, ids[k]); // #758: who wades steps slowly
+			const frame = still ? 0 : ty === SNIPER_T && (f & ST.windup) ? attackFrame(s, now) : walkFrame(s, now, ids[k]);
 			// #360: in the windup the Sniper faces its volley (server bit), otherwise the side it moves to.
 			const flip = ty === SNIPER_T && (f & ST.windup) ? (f & ST.aimLeft) !== 0 : dx[k] < -0.3;
 			blit(ctx, body, frame, x, y + foot, scale, flip);
@@ -1466,7 +1478,7 @@ export class Renderer {
 			if (!n) continue;
 			const r = ENEMIES[ENEMY_TYPES[ty]].r;
 			const st = this.est[ty], painted = !BOSS_SET.has(ty) && !!enemyArt(this.sprites, ENEMY_TYPES[ty]);
-			for (let k = 0; k < n; k++) if (!(this.skins?.size && this.skins.get(this.eid[ty][k])?.calm) && st[k] & (ST.chill | ST.frozen | ST.root | ST.burn | ST.mark | ST.acid | ST.wet | ST.resonance | ST.stormMarked | ST.stun | ST.statue | ST.hooked)) this.drawStateOne(ctx, this.ex[ty][k], this.ey[ty][k], r, st[k], now, painted && !(st[k] & WANDERER));
+			for (let k = 0; k < n; k++) if (!(this.skins?.size && this.skins.get(this.eid[ty][k])?.calm) && !(st[k] & ST.glass) && st[k] & (ST.chill | ST.frozen | ST.root | ST.burn | ST.mark | ST.wet | ST.resonance | ST.stormMarked | ST.stun | ST.statue | ST.hooked)) this.drawStateOne(ctx, this.ex[ty][k], this.ey[ty][k], r, st[k], now, painted && !(st[k] & WANDERER));
 		}
 	}
 
@@ -1529,9 +1541,6 @@ export class Renderer {
 			}
 			ctx.stroke();
 		}
-		// #758: whoever carries the acid of the alchemist wears its stains, inside the vapour and after it.
-		const stain = st & ST.acid ? this.sprites.get('evo_alchemist_stain') : null;
-		if (stain) blit(ctx, stain, Math.round(r) % stain.frames, x, y - r * .3, Math.min(2.2, Math.max(.8, r / 14)), false);
 		if (st & ST.mark) {
 			// Lantern mark: a golden diamond over the head.
 			const my = y - r - 9 + Math.sin(now * 5 + x) * 1.5;

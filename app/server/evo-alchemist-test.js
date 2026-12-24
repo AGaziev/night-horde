@@ -7,7 +7,6 @@ import { gearOf } from '../public/shared/arsenal.js';
 import { tickArsenal, arsenalRow } from './arsenal-combat.js';
 import { land, pour } from './evo-alchemist.js';
 import { requestDash } from './mobility.js';
-import { draw } from '../public/js/evo-alchemist.js';
 import { evolutionCards } from '../public/shared/evolutions.js';
 
 const dt = 1 / TICK_HZ;
@@ -340,13 +339,13 @@ test('#687 The client sparkles exactly where the server lights, four pools at mo
 
 test('#687 A fall, a disconnect, the finale and a jump clear the field and let every body go', () => {
 	for (const reason of ['down', 'offline', 'finale', 'jump']) {
-		const { h, foe, go, curl, run, throwAt, rows } = fight(['fuel', 'alchemistReaction', 'alchemistSalamander'], { ally: true });
+		const { h, foe, go, curl, run, throwAt, rows } = fight(['fuel', 'alchemistSalamander'], { ally: true });
 		const pack = Array.from({ length: 8 }, (_, i) => foe(-60 - i * 9, (i - 4) * 14, 30));
 		throwAt();
 		h.weapons.get('flask').t = 1e9;
 		go(0, 1);
 		curl(50);
-		assert(pack.some(e => e.hold) && rows().extra[3].length, reason);
+		assert(pack.some(e => e.hold), reason);
 		if (reason === 'down') h.st = 1;
 		if (reason === 'offline') h.offline = true;
 		if (reason === 'jump') { h.x += 400; h.y += 40; }
@@ -364,7 +363,7 @@ test('#687 A fall, a disconnect, the finale and a jump clear the field and let e
 });
 
 test('#687 Every set of special cards survives twenty seconds of a crowd with dashes', () => {
-	const pairs = [['quicksilver', 'gild'], ['fuel', 'alchemistSalamander'], ['alchemistReaction', 'alchemistChain']];
+	const pairs = [['quicksilver', 'gild'], ['fuel', 'alchemistSalamander'], ['alchemistGlass', 'alchemistShatter']];
 	assert.deepEqual(Object.keys(evolutionCards).filter(id => evolutionCards[id][7] === 'alchemist').sort(), pairs.flat().sort());
 	const sets = [], fired = {};
 	for (let n = 0; n < 64; n++) {
@@ -373,12 +372,13 @@ test('#687 Every set of special cards survives twenty seconds of a crowd with da
 	}
 	assert(sets.length > 15);
 	for (const [n, ids] of sets.entries()) {
-		const { room, h, foe, go, dash } = fight(['teeth', 'special', ...ids], { ally: n % 2 === 0 });
+		const { room, h, foe, go, run, dash } = fight(['teeth', 'special', ...ids], { ally: n % 2 === 0 });
 		h.maxHp = h.hp = 1e5;
 		for (let t = 0; t < 40; t++) {
 			for (let i = 0; i < 3; i++) foe(h.x + Math.cos(t * 2 + i) * 240, h.y + Math.sin(t * 2 + i) * 240, 1 + t / 9, ['ghoul', 'skel', 'bat', 'brute', 'spitter', 'bloater'][(t + i) % 6]);
 			if (t === 20) foe(h.x + 260, h.y, 1, 'ram');
 			if (t % 6 === 5) { h.dashReadyAt = 0; dash(Math.cos(t), Math.sin(t)); }
+			if (t % 8 === 3) run(1.2);
 			go(t * 65, .5);
 			const r = arsenalRow(h, room);
 			const sent = JSON.stringify([r[8] || 0, r[9] || 0]);
@@ -392,7 +392,7 @@ test('#687 Every set of special cards survives twenty seconds of a crowd with da
 	for (const id of pairs.flat()) assert(fired[id] > 0, id);
 });
 
-// --- #758. The drop, the crossing and the reaction
+// --- #758. The drop, the crossing and the glass
 test('#758 The drop hurts everybody it rolls over, from edge to edge of its picture', () => {
 	const { h, mob, hit, tick } = arena(['quicksilver']);
 	const bodies = [];
@@ -424,179 +424,99 @@ test('#758 Any crossing of the own trace lights it: a tiny curl, a sharp corner,
 	assert.equal(f.stat('fuel'), 0, 'dodging');
 });
 
-// Pools of the given places without waiting for the flasks.
-const spread = (f, spots, r = 51) => {
-	for (const [x, y] of spots) {
-		const z = f.room.addPatch(f.h, x, y, r, .01, 1, 1, f.room.srcOf('flask'), 0, 'mixture', 99, { wet: true, slow: .18, zk: 5 });
-		land({ room: f.room, h: f.h, kind: 'main', s: f.h.arsenalState, b: f.h.arsenal, src: f.room.srcOf('flask'), area: 1, power: 20 }, null, z, 20);
-	}
-	f.run(2 * dt);
-};
+const glassy = f => f.room.enemies.filter(e => !e.dead && e.glassUntil > f.room.time);
+const bitOf = (f, e) => f.room.enemyState(e) & (ST.glass | ST.stun);
+// Stands for so long, then makes a step: the flask flies.
+const throwAfter = (f, seconds, more = .5) => { f.run(seconds); f.go(Math.PI / 2, .1); f.run(more); };
 
-test('#758 The flasks leave lees by themselves, they wait for the next dash and hurt nobody', () => {
-	const f = fight(['alchemistReaction']), e = f.foe(170, 0, 1e4);
-	e.speed = 0;
-	f.run(6);
-	assert(f.rows().extra[3].length >= 4);
-	f.w.t = 1e9;
-	f.run(2);
-	const hp = e.hp;
-	f.run(4);
-	assert(f.rows().extra[3].length >= 4, 'still there');
-	assert.equal(e.hp, hp);
-	assert(!(e.dragT > f.room.time) && !(e.markT > f.room.time));
-	f.run(7);
-	assert.equal(f.rows().extra, null);
-	const plain = fight([]);
-	plain.foe(170, 0, 1e4).speed = 0;
-	plain.run(4);
-	assert.equal(plain.rows().extra, null);
-});
-
-test('#758 A dash through the pools boils them: a splash, a slow and more damage from everybody, then it wears off', () => {
-	const f = fight(['alchemistReaction'], { ally: true, flask: false });
-	spread(f, [[90, 0], [90, 400]]);
-	const e = f.foe(100, 20, 1e4), boss = f.foe(80, -20, 1e3, 'ram'), far = f.foe(90, 400, 1e4);
-	for (const o of [e, boss, far]) { o.speed = 0; o.dcd = o.bcd = 1e9; }
-	const loss = (o, h) => { const hp = o.hp; f.room.hurtEnemy(o, 10, h, { weapon: 'x', tags: [] }); return hp - o.hp; };
-	const before = loss(e, f.b), was = e.hp;
-	f.dash(1, 0);
+test('#758 A flask ripens while the hero stands; the first step throws it into the thickest place, a short stop throws nothing', () => {
+	const f = fight(['alchemistGlass'], { flask: false });
+	const lone = f.foe(-150, 0, 1e4), pack = [[200, 0], [220, 20], [215, -25], [240, 5]].map(q => f.foe(...q, 1e4));
+	for (const e of [lone, ...pack]) e.speed = 0;
+	throwAfter(f, .3);
+	assert.equal(f.stat('alchemistGlass'), 0);
+	f.run(.7);
+	assert(f.rows().extra[3][0] > 0, 'it ripens in the hand');
+	f.go(Math.PI / 2, .1);
+	assert.equal(f.rows().extra[4].length, 7, 'it flies');
 	f.run(.4);
-	assert.equal(f.stat('alchemistReaction'), 1);
-	assert(e.hp < was, 'the splash');
-	assert.equal(f.rows().extra[4].length, 5);
-	assert.equal(f.rows().extra[3].length, 4, 'the far pool stays, the boiled one is spent');
-	assert(e.dragT > f.room.time && !(boss.dragT > f.room.time));
-	for (const o of [e, boss]) assert(Math.abs(loss(o, f.b) / before - 1.25) < 1e-6);
-	assert(Math.abs(loss(far, f.b) - before) < 1e-6);
-	f.run(4.4);
-	assert(Math.abs(loss(e, f.b) / before - 1.25) < 1e-6);
-	f.run(2.2);
-	assert(Math.abs(loss(e, f.b) - before) < 1e-6);
-	assert(!(e.dragT > f.room.time));
-	assert(f.b.support !== undefined && f.h.supportDamage > 0, 'the help is credited');
+	assert.equal(f.stat('alchemistGlass'), 1);
+	assert.deepEqual(new Set(glassy(f)), new Set(pack));
+	for (const e of pack) assert.equal(bitOf(f, e), ST.glass, 'a state of the snapshot, a page after F5 sees it too');
+	assert.equal(f.h.evoHeld?.size ?? 0, 0, 'glass takes no place of the led ones');
 });
 
-test('#758 One splash for a dash, several clouds do not add up', () => {
-	const hurt = spots => {
-		const f = fight(['alchemistReaction'], { flask: false });
-		spread(f, spots);
-		const e = f.foe(100, 0, 1e4);
-		e.speed = 0;
-		const hp = e.hp;
-		f.dash(1, 0);
-		f.run(.5);
-		return [hp - e.hp, e.markMul];
+test('#758 The longer he stands, the more bodies turn into glass, never more than the limit', () => {
+	const caught = seconds => {
+		const f = fight(['alchemistGlass'], { flask: false });
+		for (let i = 0; i < 63; i++) f.foe(60 + (i % 9) * 36, (Math.floor(i / 9) - 3) * 40, 1e4).speed = 0;
+		throwAfter(f, seconds, .42);
+		return f.stat('glazed');
 	};
-	assert.deepEqual(hurt([[100, 0]]), hurt([[70, 0], [115, 20], [100, -45]]));
+	const [a, b, c] = [.6, 1.2, 1.9].map(caught);
+	assert(a > 0 && a < b && b <= c, `${a} ${b} ${c}`);
+	assert.equal(c, 24);
 });
 
-test('#758 An escape is enough: the reagent runs back to the pools under the chase, nobody has to be jumped through', () => {
-	const f = fight(['alchemistReaction'], { flask: false });
-	spread(f, [[-60, 90], [-190, 0], [-150, -120], [-700, 0]]);
-	const chase = [f.foe(-190, 10, 1e4), f.foe(-150, -110, 1e4)];
-	for (const e of chase) e.speed = 0;
-	const hp = chase.map(e => e.hp);
-	f.dash(1, 0);
-	const { extra } = f.rows();
-	assert.equal(extra[6].length, 14, 'two streams');
-	assert.deepEqual(new Set([extra[6][2], extra[6][9]]), new Set([-190, -150]), 'those with the chase in them, not the nearest empty one');
-	f.run(.15);
-	assert.equal(f.stat('alchemistReaction'), 0, 'it is still on its way');
-	f.run(.5);
-	assert.equal(f.stat('alchemistReaction'), 2);
-	assert(f.h.x > 150);
-	chase.forEach((e, i) => assert(e.hp < hp[i] && e.dragT > f.room.time));
-	assert.equal(f.rows().extra[3].length, 8, 'the others wait for the next dash');
+test('#758 Any blow, an ally\'s too, breaks one; the shards ring through the glass and hurt the neighbours', () => {
+	const f = fight(['alchemistGlass'], { ally: true, flask: false });
+	const pack = [[200, 0], [230, 0], [260, 0], [300, 0]].map(q => f.foe(...q, 1e4)), beside = f.foe(185, -74, 1e4), far = f.foe(200, 260, 1e4);
+	for (const e of [...pack, beside, far]) e.speed = 0;
+	throwAfter(f, .7, .45);
+	assert.equal(glassy(f).length, 4);
+	const hp = [...pack, beside, far].map(e => e.hp);
+	f.room.hurtEnemy(pack[0], 5, f.b, { weapon: 'x', tags: [] });
+	assert.equal(pack[0].hp, hp[0], 'fresh glass is firm, the blow is remembered');
+	assert.equal(glassy(f).length, 4);
+	f.run(1.2);
+	assert.equal(glassy(f).length, 0);
+	assert.equal(f.stat('rung'), 4);
+	pack.forEach((e, i) => assert(e.hp < hp[i]));
+	assert(beside.hp < hp[4] && far.hp === hp[5]);
+	assert.equal(f.stat('alchemistShatter'), 0);
 });
 
-test('#758 Empty pools behind boil as well, with none near the dash is only a dash', () => {
-	const f = fight(['alchemistReaction'], { flask: false });
-	spread(f, [[-200, 60]]);
-	f.dash(1, 0);
-	f.run(.7);
-	assert.equal(f.stat('alchemistReaction'), 1);
-	const g = fight(['alchemistReaction'], { flask: false });
-	spread(g, [[-600, 0], [260, 200]]);
-	g.dash(1, 0);
-	assert.equal(g.rows().extra[5], 0);
-	assert.deepEqual(g.rows().extra[6], []);
-	g.run(1);
-	assert.equal(g.stat('alchemistReaction'), 0);
-	assert.equal(g.stat('reactionDash'), 0);
-});
-
-test('#758 A flask that lands on the pool while the stream is on its way does not rob it', () => {
-	const f = fight(['alchemistReaction'], { flask: false });
-	spread(f, [[-200, 0]]);
-	f.dash(1, 0);
-	spread(f, [[-190, 12]]);
-	f.run(.7);
-	assert.equal(f.stat('alchemistReaction'), 1);
-	assert.equal(f.rows().extra[3].length, 0);
-});
-
-test('#758 With the development one touched pool sets off the whole row, a gap stops it, new flasks are not caught', () => {
-	const spots = [[90, 0], [90, 180], [90, 360], [90, 700]];
-	const one = fight(['alchemistReaction'], { flask: false }), all = fight(['alchemistReaction', 'alchemistChain'], { flask: false });
-	for (const f of [one, all]) { spread(f, spots); f.dash(1, 0); f.run(1); }
-	assert.equal(one.rows().extra[4].length / 5, 1);
-	assert.equal(all.rows().extra[4].length / 5, 3);
-	assert.equal(all.stat('alchemistChain'), 2);
-	assert.equal(all.rows().extra[3].length / 4, 1);
-	spread(all, [[200, 360]]);
-	all.run(1);
-	assert.equal(all.rows().extra[4].length / 5, 3);
-});
-
-test('#758 The fire of the trace bursts the vapour once and leaves it standing', () => {
-	const f = fight(['fuel', 'alchemistReaction'], { flask: false });
-	f.go(0, 1.4);
-	spread(f, [[f.h.x - 30, 40]]);
-	const e = f.foe(f.h.x - 40, 80, 1e4);
-	e.speed = 0;
-	f.dash(1, 0);
-	f.run(.8);
-	assert.equal(f.stat('fuel'), 1);
-	assert.equal(f.stat('vapourFire'), 1);
-	assert.equal(f.rows().extra[4].length, 5);
-});
-
-
-test('#758 The weakened are marked by the server: outside the vapour, for a page that has just come, for a boss; nobody is held', () => {
-	const f = fight(['alchemistReaction'], { flask: false });
-	spread(f, [[90, 0]]);
-	const e = f.foe(100, 20, 1e4), boss = f.foe(80, -20, 1e3, 'ram'), far = f.foe(90, 500, 1e4);
-	for (const o of [e, boss, far]) { o.speed = 0; o.dcd = o.bcd = 1e9; }
-	const seen = o => f.room.enemyState(o) & (ST.acid | ST.mark);
-	assert.equal(seen(e), 0);
-	f.dash(1, 0);
-	f.run(.4);
-	assert.deepEqual([e, boss, far].map(seen), [ST.acid, ST.acid, 0]);
-	assert(!e.hold && !boss.hold, 'the vapour takes no place of those who are held');
-	e.x += 600;
-	f.room.rebuildGrid();
+test('#758 Untouched glass lets go; frozen bodies do not bite and do not walk', () => {
+	const f = fight(['alchemistGlass'], { flask: false });
+	const e = f.foe(150, 0, 1e4);
+	throwAfter(f, .7, .45);
+	assert.equal(glassy(f).length, 1);
+	const at = [e.x, e.y], hp = f.h.hp;
+	f.h.x = e.x; f.h.y = e.y; f.h.iframes = 0;
 	f.run(1);
-	assert.equal(seen(e), ST.acid, 'he has left the cloud and is still weak');
-	assert(e.markT > f.room.time);
-	f.run(.8);
-	assert.equal(seen(e), 0);
-	assert(!(e.markT > f.room.time));
-	assert.equal(seen(boss), ST.acid, 'the cloud is still there');
+	assert.deepEqual([e.x, e.y], at);
+	assert.equal(f.h.hp, hp);
+	f.run(3.2);
+	assert.equal(glassy(f).length, 0);
+	assert.equal(f.stat('rung'), 0);
+	assert(!(e.stunT > f.room.time));
 });
 
-test('#758 The pools and the vapour are drawn on every side of the map', () => {
-	const seen = [], ctx = new Proxy({ globalAlpha: 1 }, {
-		get: (o, k) => k in o ? o[k] : (...q) => { if (k === 'drawImage') seen.push(q[1]); },
-		set: (o, k, v) => { o[k] = v; return true; },
-	});
-	const sprites = { ready: true, get: () => ({ img: {}, cw: 32, ch: 32, frames: 8, ax: 16, ay: 16 }) };
-	for (let x = -400; x <= 400; x += 37) for (const tm of [3, 3.2, 3.4]) for (const layer of ['ground', 'front']) {
-		draw({
-			ctx, renderer: { sprites }, game: { me: 1, dashRemaining: () => 0, enemyPos: () => null }, row: [1], state: null, prev: null,
-			extra: [0, [], [], [x, -x, 51, 900], [x, x, 69, 200, 900], [x, 0, x + 170, 0, 280, 900], [x, 0, x - 200, 90, 280, 310, 900]], t: 0, tm, layer, events: [], own: true, x, y: 0,
-		});
-	}
-	assert(seen.length > 100);
-	assert(seen.every(q => q >= 0 && Number.isInteger(q)), 'a frame outside the sheet is not drawn at all');
+test('#758 Bosses and elites crack and are hurt, they neither stop nor look stopped', () => {
+	const f = fight(['alchemistGlass'], { flask: false });
+	const boss = f.foe(200, 0, 1e4, 'ram'), elite = f.foe(230, 30, 1e4);
+	elite.elite = true;
+	const hp = [boss.hp, elite.hp];
+	throwAfter(f, 1.2, .5);
+	[boss, elite].forEach((e, i) => { assert(e.hp < hp[i]); assert.equal(bitOf(f, e), 0); assert(!(e.stunT > f.room.time)); });
+});
+
+test('#758 With the development the shards make new glass, three steps deep and sixteen bodies at most', () => {
+	const f = fight(['alchemistGlass', 'alchemistShatter'], { flask: false });
+	const row = Array.from({ length: 40 }, (_, i) => f.foe(150 + i * 45, 0, 1e5));
+	for (const e of row) e.speed = 0;
+	throwAfter(f, .7, .45);
+	const first = f.stat('glazed');
+	f.room.hurtEnemy(glassy(f)[0], 5, f.h, { weapon: 'x', tags: [] });
+	f.run(5);
+	const more = f.stat('alchemistShatter');
+	assert(more > 0 && more <= 16, String(more));
+	assert.equal(f.stat('rung'), first + more);
+	assert.equal(glassy(f).length, 0, 'it ends by itself');
+	const g = fight(['alchemistGlass', 'alchemistShatter'], { flask: false });
+	for (let i = 0; i < 90; i++) g.foe(120 + (i % 15) * 26, (Math.floor(i / 15) - 3) * 26, 1e5).speed = 0;
+	throwAfter(g, 1.9, .45);
+	g.room.hurtEnemy(glassy(g)[0], 5, g.h, { weapon: 'x', tags: [] });
+	g.run(5);
+	assert.equal(g.stat('alchemistShatter'), 16);
 });

@@ -67,14 +67,22 @@ export const scenes = {
 		hand: [[-.9, -.6, 'W'], [-.6, -.26, 'WD'], [-.26, .08, 'D'], [.08, .42, 'SD'], [.42, .76, 'S'], [.76, 1.1, 'SA'], [1.1, 1.44, 'A'], [1.44, 2.9, 'A']],
 		steps: [[0, 'Обеги кругом', 'turn'], [1.3, 'сноп на верёвке'], [2, 'сбивает погоню']],
 	},
-	alchemistReaction: {
-		hero: 'alchemist', cards: ['alchemistReaction', 'alchemistChain'], length: 5, warm: 4.2, attack: true,
-		place: [4140, -5250], from: [-190, 60],
-		camera: [[0, -20, 22, 430], [1.2, -20, 22, 430], [2.2, 30, 16, 440], [5, 40, 16, 430]],
-		foes: at('ghoul', 14, [40, 40], [56, 74], [80, 52], [104, 36], [130, 66], [100, -84], [120, -110], [146, -90], [164, -118], [184, -84], [70, -112]),
-		hand: [[1.2, 1.7, 'D'], [1.2, 'dash']],
-		each: ({ room }) => { for (const z of room.puddles) if (z.tag !== 'mixture') z.life = 0; }, // the inborn acid of the dash looks like one more pool
-		steps: [[0, 'Лужи остаются на земле'], [1.2, 'Рывок сквозь них', 'dash'], [1.7, 'вскипают и соседние'], [2.9, 'враги в пару слабеют']],
+	glassWide: {
+		hero: 'alchemist', cards: ['alchemistGlass', 'alchemistShatter'], warm: 1, attack: [3.3, 9],
+		place: [4140, -5250], from: [-190, 10],
+		foes: Array.from({ length: 34 }, (_, i) => [-310 - (i % 9) * 25 - (i * 7) % 11, (Math.floor(i / 9) - 1.5) * 38 + (i * 13) % 17 - 4, i % 5 ? 'ghoul' : 'skel', 8]),
+		hand: [[-1, .6, 'D'], [2.6, 3.3, 'D'], [3.3, 3.8, 'WD'], [3.8, 4.2, 'W'], [4.2, 4.7, 'WA'], [4.7, 5.3, 'A']],
+		length: 7, camera: [[0, -90, 0, 600], [7, -70, -10, 620]],
+		steps: [[.7, 'Стоп', 'stop'], [2.6, 'Бег', 'run']],
+	},
+	glassClose: {
+		hero: 'alchemist', cards: ['alchemistGlass', 'alchemistShatter'], warm: 1, attack: [3.3, 9],
+		place: [4140, -5250], from: [-190, 10],
+		foes: Array.from({ length: 34 }, (_, i) => [-310 - (i % 9) * 25 - (i * 7) % 11, (Math.floor(i / 9) - 1.5) * 38 + (i * 13) % 17 - 4, i % 5 ? 'ghoul' : 'skel', 8]),
+		hand: [[-1, .6, 'D'], [2.6, 3.3, 'D'], [3.3, 3.8, 'WD'], [3.8, 4.2, 'W'], [4.2, 4.7, 'WA'], [4.7, 5.3, 'A']],
+		length: 5.2, camera: [[0, -20, 0, 440], [2.75, -10, 0, 440], [3.05, -150, 0, 380], [5.2, -150, 0, 380]],
+		slow: [[2.4, 5.2, 2]], cut: [[0, 2.4]],
+		steps: [[2.4, 'Стекло']],
 	},
 	fuel: {
 		hero: 'alchemist', cards: ['fuel', 'alchemistSalamander'], length: 5.2, warm: .6,
