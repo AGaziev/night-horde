@@ -1825,7 +1825,7 @@ export class Game {
 				break;
 			}
 			case 'zap':
-				this.zaps.push({ pts: jagged(+ev[1], +ev[2], +ev[3], +ev[4]), t: 0 });
+				this.zaps.push({ pts: jagged(+ev[1], +ev[2], +ev[3], +ev[4]), t: 0, by: ev[5] });
 				break;
 			case 'coal':
 				if (this.coals.length < 40) this.coals.push({ x1: +ev[1], y1: +ev[2], x2: +ev[3], y2: +ev[4], t: 0 });

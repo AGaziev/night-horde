@@ -60,10 +60,10 @@ export function legs(c, src, api) {
 	const spots = t.paths.map(p => p.map(e => ({ x: e.x, y: e.y })));
 	t.paths.forEach((path, i) => path.forEach((e, j) => {
 		const dmg = power * mul * t.share(e);
-		if (j) zap({ ...c, src }, spots[i][j - 1], e, dmg);
+		if (j) zap({ ...c, src, own: true }, spots[i][j - 1], e, dmg);
 		else if (!e.dead) room.hurtEnemy(e, dmg, h, src);
 	}));
-	api.afterStorm({ ...c, target: t.target }, spots[0].at(-1));
+	api.afterStorm({ ...c, own: true, target: t.target }, spots[0].at(-1));
 }
 
 function follow(c, k, dt, run) {

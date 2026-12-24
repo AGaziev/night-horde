@@ -2,6 +2,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { treads, waits, legs } from './evo-stormcaller-cloud.js';
+import { registerHooks } from 'node:module';
+
+// The browser serves /shared from public.
+registerHooks({ resolve: (name, ctx, next) => next(name.startsWith('/shared/') ? new URL('../public' + name, import.meta.url).href : name, ctx) });
+const { Squad } = await import('../public/js/squad-clarity.js');
+const { Sound } = await import('../public/js/audio.js');
 
 const body = (id, x, y, o = {}) => ({ id, x, y, r: 12, dead: false, def: {}, ...o });
 function scene(n, enemies, o = {}) {
@@ -42,4 +48,29 @@ test('#699 A shot next to the thunder waits, a target lost meanwhile is replaced
 	assert.ok(!waits({ ...q.k, at: 0, boom: 9.6 }, 10));
 	q.c.target.dead = true;
 	assert.notEqual(treads({ ...q.c, aim: q.api.targetFor }, q.k).target, q.c.target);
+});
+
+test('#699 The jumps far from her carry her number, so the allies see whose lightning it is', () => {
+	const q = scene(0, pack(12)), near = { pid: 2, x: -140, y: -40 };
+	legs(q.c, {}, q.api);
+	const zaps = q.fx.filter(f => f[0] === 'zap');
+	assert.equal(zaps.length, 2);
+	assert.ok(zaps.every(f => f[5] === 1));
+	const row = pid => Object.assign([], { 0: pid, 8: 0 }), at = { 1: q.c.h, 2: near };
+	const squad = new Squad(), game = { me: 2, meta: () => ({}), view: { tm: 1, b: { p: [row(1), row(2)] } }, playerPos: pid => at[pid],
+		zaps: zaps.map(f => ({ pts: f.slice(1, 5), t: 0, by: f[5] })) };
+	squad.update(game);
+	assert.ok(game.zaps.every(z => z.by === 1), 'not the ally who stands next to the enemy');
+	assert.ok(squad.loud(game.zaps[0].by) < 1);
+});
+
+test('#699 A shot from the cloud sounds like her lightning even when it does not jump', () => {
+	const heard = [], at = { at: (key, game, x, y) => (heard.push([key, x, y]), null), playFx: Sound.prototype.playFx };
+	const q = scene(0, [body(1, 20, 0, { boss: true })]), game = hero => ({ meta: () => ({ hero }) });
+	legs(q.c, {}, q.api);
+	const shot = q.fx.find(f => f[0] === 'forgefx');
+	at.playFx(shot, game('stormcaller'));
+	assert.deepEqual(heard, [['zap', 20, 0]]);
+	at.playFx(shot, game('smith'));
+	assert.equal(heard.length, 1);
 });

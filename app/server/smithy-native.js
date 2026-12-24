@@ -54,6 +54,9 @@ export function spearKick(c, p, e) {
 }
 
 export function zap(c, from, to, dmg) {
-	c.room.fx.push(['zap', round(from.x), round(from.y), round(to.x), round(to.y)]);
+	const fx = ['zap', round(from.x), round(from.y), round(to.x), round(to.y)];
+	// Far from the hero nobody could tell whose it is.
+	if (c.own) fx.push(c.h.pid);
+	c.room.fx.push(fx);
 	if (to.id && !to.dead) c.room.hurtEnemy(to, dmg, c.h, c.src);
 }

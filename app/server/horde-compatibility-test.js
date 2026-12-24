@@ -302,7 +302,7 @@ test('real WS and SSE reject mismatched Horde reconnect without resync, replacin
 // #694: the row of the storm caller changed its meaning, so no page of another version may see a run with it.
 test('real WS and SSE never send a forge run to a page of another version', { timeout: 20_000 }, async (t) => {
 	const { connect, action, origin, output } = await transportServer(t);
-	const battle = (m) => ['start', 'smithy', 's'].includes(m.t), others = [53, 54, 56, PROTO + 1];
+	const battle = (m) => ['start', 'smithy', 's'].includes(m.t), others = [53, 54, 56, 57, PROTO + 1];
 	const page = await connect();
 	await action(page, { t: 'create', hero: 'stormcaller' });
 	const start = await action(page, { t: 'start' });
