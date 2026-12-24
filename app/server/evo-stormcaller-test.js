@@ -6,6 +6,7 @@ import { arsenalRow } from './arsenal-combat.js';
 import { gearOf, generator } from '../public/shared/arsenal.js';
 import { TICK_HZ } from '../public/shared/content.js';
 import { POSE } from './evo-stormcaller-kit.js';
+import { busy } from './evo-stormcaller-leap.js';
 
 const dt = 1 / TICK_HZ;
 const PAIRS = [['stormcallerLeap', 'stormcallerRelay'], ['stormcallerCloud', 'stormcallerRain'], ['stormcallerTroika', 'stormcallerQueue']];
@@ -686,4 +687,26 @@ test('#687 Losing the card on the way drops the thing and frees the bodies', () 
 	a.go(10);
 	assert(foes.every(e => !e.hold));
 	assert.equal(a.extra() || null, null);
+});
+
+test('#699 The cloud keeps silent while the leap is out, afterwards the lightning is its own again', () => {
+	const a = arena(['stormcallerLeap', 'stormcallerCloud', 'shutter', 'shutter', 'shutter']);
+	const { keep } = chase(a, 10);
+	const shots = { leaping: 0, usual: 0 };
+	let before = 0, was = false, leaping = 0;
+	a.go(20, t => (t % 5 < 2.4 ? [1, 0] : circle(t)), i => {
+		const n = a.seen.filter(f => f[0] === 'forgefx' && f[2] === 26).length, now = busy(a.h.arsenalState);
+		// The very tick in which the leap begins or ends belongs to neither side.
+		if (was && now) {
+			shots.leaping += n - before;
+			leaping++;
+		} else if (!was && !now) shots.usual += n - before;
+		before = n;
+		was = now;
+		keep(i);
+	});
+	assert(leaping > 60, 'she did leap: ' + leaping);
+	assert.equal(shots.leaping, 0, 'never two main lightnings at once');
+	assert(shots.usual >= 4, 'and the cloud did strike: ' + shots.usual);
+	assert(a.stat('stormcallerCloud') > 0, 'the thunder is there too');
 });
