@@ -24,7 +24,12 @@ function led(h) {
 }
 
 export function aim(c, p, kind, range) {
-	const idle = led(c.h);
+	const idle = led(c.h), q = c.s.rangerSheaf;
+	// While they are tied, one knife wounds all of them: no better target around.
+	if (q?.mode === 2) {
+		const near = rope.tied(q).filter(e => !e.dead && distance(p, e) < range).sort((a, b) => distance(p, a) - distance(p, b))[0];
+		if (near) return near;
+	}
 	if (focused(c, kind)) return preferred(c.room, p, range, idle);
 	if (idle.length) return c.room.nearestFrom(p, idle, range) ?? undefined;
 }

@@ -76,8 +76,10 @@ export function drawRope(view) {
 			}
 		} else if (q.mode === LINE) {
 			// The rope comes off the side of the heap, as a line does from a post.
-			const r = heap(q), side = Math.sign(q.turn) || 1, ta = a + Math.PI, ex = q.x + Math.cos(ta - side * 1.2) * r * +(q.n > 0), ey = q.y + (q.n ? 4 + Math.sin(ta - side * 1.2) * r * .64 : -10);
-			if (q.n) coils(ctx, q, Math.sign(q.turn) * Math.min(2, Math.abs(q.turn) / (2 * Math.PI)), ta - side * 1.2, front, alpha);
+			// Straight to the knife at first: the bend grows with the heap and with the way round it.
+			const bend = Math.min(1, Math.abs(q.turn) / 2.2, q.n / 5), wide = .55 + .45 * Math.min(1, q.n / 10), r = heap(q) * wide * bend, side = Math.sign(q.turn) || 1;
+			const from = a + Math.PI - side * 1.2 * bend, ex = q.x + Math.cos(from) * r, ey = q.y + mix(-14, 4, bend) + Math.sin(from) * r * .64;
+			if (bend >= .5) coils(ctx, q, side * Math.min(2, Math.abs(q.turn) / (2 * Math.PI)), from, front, alpha, wide * bend);
 			if (front) {
 				const shake = Math.sin(tm * 60) * 1.2;
 				cord(ctx, [{ x: hx, y: hy }, { x: mix(hx, ex, .5) + shake * Math.sin(a), y: mix(hy, ey, .5) - shake * Math.cos(a) }, { x: ex, y: ey }], alpha);

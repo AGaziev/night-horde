@@ -50,7 +50,14 @@ const boss = ({ room, h, spawn }) => {
 	for (let i = 0; i < 9; i++) spawn(260 + (i % 3) * 40, -60 + 40 * Math.floor(i / 3), i % 2 ? 'ghoul' : 'skel', 1.4);
 };
 const ring = ({ spawn }) => { for (let i = 0; i < 26; i++) spawn(150 + 45 * (i % 5) + 9 * (i % 3), -130 + 48 * Math.floor(i / 5), ['ghoul', 'skel', 'bat', 'ghoul', 'wisp', 'bloater', 'spitter', 'brute'][i % 8], 1.4); };
+// A thick crowd from every side on top of the usual wave.
+const crowd = ({ spawn }) => {
+	const kinds = ['ghoul', 'skel', 'ghoul', 'bat', 'skel', 'wisp', 'ghoul', 'brute', 'skel', 'bloater'];
+	for (let i = 0; i < 150; i++) { const a = i * 2.4, r = 170 + 38 * Math.sqrt(i); spawn(Math.cos(a) * r, Math.sin(a) * r, kinds[i % 10], 1.3); }
+};
 export const scenes = {
+	sheafCrowd: wave(['rangerSheaf'], () => loop(), 290, 16, { setup: crowd, hp: 1500 }),
+	nooseCrowd: wave(['rangerSheaf', 'rangerTow'], () => loop(), 290, 16, { setup: crowd, hp: 1500 }),
 	focus: {
 		cards: ['teeth', 'focus', 'pierce'], hp: 400, setup: ring,
 		async play({ wait, press, shot }) { await press('A', 380); await wait(700); await shot('focus'); await press('A', 700); await shot('fan'); },
@@ -77,12 +84,12 @@ export const scenes = {
 	headsFlee: wave(['rangerHeads', 'rangerWhoseHead'], () => flee),
 	whose: wave(['rangerHeads', 'rangerWhoseHead'], () => heads(true)),
 	whoseEarly: wave(['rangerHeads', 'rangerWhoseHead'], () => heads(true), 95),
-	sheaf: wave(['rangerSheaf'], () => loop(), 165, 18),
-	sheafLate: wave(['rangerSheaf'], () => loop(), 290, 18),
+	sheaf: wave(['rangerSheaf'], () => loop(), 165, 14),
+	sheafLate: wave(['rangerSheaf'], () => loop(), 290, 14),
 	sheafEarly: wave(['rangerSheaf'], () => loop(), 90),
 	sheafFlee: wave(['rangerSheaf', 'rangerTow'], () => flee),
 	tow: wave(['rangerSheaf', 'rangerTow'], () => loop()),
-	nooseLate: wave(['rangerSheaf', 'rangerTow'], () => loop(), 290, 18),
+	nooseLate: wave(['rangerSheaf', 'rangerTow'], () => loop(), 290, 14),
 	trio: wave(['focus', 'rangerHeads', 'rangerSheaf', 'rangerTow'], () => {
 		const a = heads(false), b = loop();
 		return v => { const w = a(v); return w.dash ? w : v.extra?.[1] ? w : b(v); };

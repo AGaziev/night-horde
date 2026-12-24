@@ -7,7 +7,7 @@ import { brute } from './evo-common.js';
 import { hold, heldBy, loose, pass, release } from './evo-puppet.js';
 
 export const SHEAF = 'rangerSheaf';
-const THROW = 240, SPEED = 620, REST = 6, MISS = 2;
+const THROW = 240, SPEED = 620, REST = 6, MISS = 2, PACK = 3, PATIENCE = 2.5;
 const TAUT = 5.5, LEAVE = 70, LONG = 340, MOST = 24, PRESS = .42, STEP = 11.5;
 const TIED = 3, SHARE = .5, KNOT = .5;
 const NOTCH = 36, NOTCHES = 5, CUT = .9;
@@ -40,6 +40,11 @@ export function launch(c) {
 	if (s.rangerSheaf || now < (s.rangerRopeAt ?? 0)) return;
 	const e = anchor(room, h);
 	if (!e) return;
+	// The knife waits a little for a pack: there is nobody to tie to a lonely body.
+	const pack = room.grid.query(e.x, e.y, 130, []).filter(o => o !== e && !o.hold && loose(o, now) && distance(o, e) < 130).length;
+	s.rangerSeen ??= now;
+	if (pack < PACK && now - s.rangerSeen < PATIENCE) return;
+	s.rangerSeen = null;
 	s.rangerSheaf = { mode: FLY, at: now, since: now, until: now + distance(e, h) / SPEED, e, x: e.x, y: e.y, turn: 0, notch: 0, jolt: 0, bodies: [], hit: new Map(), hp: new Map() };
 	count(h, 'rangerRope');
 }
@@ -114,12 +119,19 @@ function tie(c, q) {
 	wound(c, q, KNOT, src);
 }
 
-const tied = q => (q.e.dead ? q.bodies : [q.e, ...q.bodies]);
+export const tied = q => (q.e.dead ? q.bodies : [q.e, ...q.bodies]);
 
-function wound(c, q, k, src) {
-	for (const e of tied(q)) if (!e.dead) c.room.hurtEnemy(e, power(c) * k, c.h, src);
+// One blow for everybody is one number over the sheaf: two dozen of them would hide it.
+function strike(c, q, blows, src) {
+	const { room, h } = c, from = room.fx.length;
+	let sum = 0;
+	for (const [e, dmg] of blows) if (!e.dead) room.hurtEnemy(e, dmg, h, src);
+	for (const f of room.fx.splice(from)) f[0] === 'hit' ? sum += f[3] : room.fx.push(f);
+	if (sum) room.fx.push(['hit', round(q.x), round(q.y - 34), round(sum)]);
 	remember(q);
 }
+
+const wound = (c, q, k, src) => strike(c, q, tied(q).map(e => [e, power(c) * k]), src);
 
 function remember(q) {
 	q.hp.clear();
@@ -138,10 +150,8 @@ function share(c, q) {
 	}
 	most *= SHARE;
 	if (most < .01) return;
-	const src = effectSource(c.src, SHEAF);
-	for (const [e, v] of lost) if (!e.dead && v < most) c.room.hurtEnemy(e, most - v, c.h, src);
+	strike(c, q, [...lost].filter(([, v]) => v < most).map(([e, v]) => [e, most - v]), effectSource(c.src, SHEAF));
 	if (c.room.time - q.jolt > .2) q.jolt = c.room.time;
-	remember(q);
 }
 
 // «Удавка»: every few steps away is one more notch, and the noose cuts all of them at once.
