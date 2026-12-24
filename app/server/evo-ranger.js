@@ -3,7 +3,7 @@
 import { distance, round } from './smithy-native.js';
 import { count, usable } from './arsenal-effects.js';
 import { held, releaseAll } from './evo-puppet.js';
-import * as heads from './evo-ranger-heads.js';
+import * as recall from './evo-ranger-recall.js';
 import * as rope from './evo-ranger-rope.js';
 
 function focused(c, kind) {
@@ -72,41 +72,33 @@ export function row(h, room) {
 }
 
 export function dash(room, h) {
-	if (h.arsenal.rangerHeads && usable(room, h)) heads.launch(room, h, h.arsenalState);
+	if (h.arsenal.rangerRecall && h.arsenalState && usable(room, h)) recall.call(room, h);
 }
 
 export function step(c, dt, old, api) {
 	const { h, s, b, room } = c;
-	if (!b.rangerHeads && !b.rangerSheaf) return;
+	if (!b.rangerRecall && !b.rangerSheaf) return;
 	if (distance(h, old) > 120 || s.rangerFinale !== undefined && s.rangerFinale !== room.fin) {
 		releaseAll(h);
-		heads.reset(s);
+		recall.reset(s);
 		rope.reset(s);
 		s.rangerFinale = room.fin;
 		return;
 	}
 	s.rangerFinale = room.fin;
 	c.api = api;
-	if (b.rangerHeads) heads.tick(c, dt);
 	if (b.rangerSheaf) rope.tick(c, dt, old);
+	if (b.rangerRecall) recall.tick(c, dt);
 }
 
-export function shot(...args) {
-	return heads.shot(...args);
-}
+export const thrown = recall.thrown;
+export const land = recall.land;
 
-// [id, how] pairs of the bodies on the ground: 1 if thrown there.
-function fallen(h) {
-	const out = [];
-	for (const e of held(h, heads.FALL)) out.push(e.id, +!!e.hold.data?.flung);
-	return out.length ? out : 0;
-}
-
-// [free, knives, bodies, fallen, pile, free, sheaf]
+// [sheaf, knives in the ground, knives on their way home]
 export function extraRow(h, room) {
 	const s = h.arsenalState;
 	if (!s) return null;
-	const out = [0, heads.row(s), heads.bodies(s), fallen(h), heads.pileRow(s), 0, rope.sheafRow(s)];
+	const out = [rope.sheafRow(s), recall.groundRow(s), recall.flightRow(s)];
 	while (out.length && !out.at(-1)) out.pop();
 	return out.length ? out : null;
 }

@@ -4,7 +4,7 @@ import { Room } from './game.js';
 import { TICK_HZ } from '../public/shared/content.js';
 import { gearOf } from '../public/shared/arsenal.js';
 import { tickArsenal, arsenalRow } from './arsenal-combat.js';
-import { held, heldBy } from './evo-puppet.js';
+import { held, heldBy, hold } from './evo-puppet.js';
 import { requestDash } from './mobility.js';
 
 const dt = 1 / TICK_HZ;
@@ -169,90 +169,101 @@ function seeded(t, seed) {
 }
 const pack = f => PACK.concat(PACK).map((type, i) => f.foe(110 + 40 * (i % 4), -70 + 40 * Math.floor(i / 4), type));
 
-test('#687 «Головы долой»: nothing without the card, five knives bring the heads of the pursuit home', () => {
-	for (const on of [false, true]) {
-		const f = fight(on ? ['teeth', 'rangerHeads'] : ['teeth']);
-		f.quiet();
-		const foes = pack(f), hp = f.h.hp;
-		f.run(.1, -1);
-		assert(f.dash(-1, 0));
-		f.run(.5, -1);
-		assert.equal(!!f.rows.at(-1)?.[1], on);
-		f.run(1.9, -1);
-		if (!on) { assert.equal(f.stats()?.rangerHeads, undefined); assert(foes.every(e => !e.hold)); continue; }
-		assert.equal(f.stats().rangerHeads, 1);
-		assert(f.stats().rangerBare >= 7, 'heads ' + f.stats().rangerBare);
-		assert(f.seen(10) && f.seen(12));
-		assert.equal(f.h.hp, hp, 'a body without a head does not bite');
-		assert(foes.some(e => heldBy(e, f.h, 'rangerHeads')));
-		const one = foes.find(e => heldBy(e, f.h, 'rangerHeads')), turns = [];
-		for (let i = 0; i < 36; i++) { const x = one.x; f.run(1 / TICK_HZ); turns.push(Math.sign(one.x - x)); }
-		assert(turns.includes(1) && turns.includes(-1), 'it runs in circles');
-		f.run(4);
-		assert(foes.every(e => !heldBy(e, f.h, 'rangerHeads')), 'the head grows back');
-		assert.equal(f.stats().rangerWhoseHead, undefined);
-	}
-});
-
-test('#687 The knives take the heads of those nearest to the hero, the bodies stagger after him within the screen', t => {
-	seeded(t, 17);
-	for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-		const f = fight(['teeth', 'rangerHeads']);
-		f.quiet();
-		const foes = Array.from({ length: 35 }, (_, i) => {
-			const a = 60 + 25 * Math.floor(i / 5), b = 40 * (i % 5) - 80;
-			const e = f.foe(-dx * a - dy * b, -dy * a + dx * b);
-			e.hp = e.maxHp = 1e5;
-			return e;
-		});
-		f.dash(dx, dy);
-		let away = null;
-		for (let i = 0; i < 80 && !f.seen(12); i++) {
-			f.run(1 / TICK_HZ, dx, dy);
-			if (!away && f.h.arsenalState.rangerHeads.cast?.home) away = new Map(foes.map(e => [e, Math.hypot(e.x - f.h.x, e.y - f.h.y)]));
-		}
-		const taken = foes.filter(e => heldBy(e, f.h, 'rangerHeads')), left = foes.filter(e => !taken.includes(e));
-		const mean = list => list.reduce((a, e) => a + away.get(e), 0) / list.length;
-		assert(taken.length >= 8, dx + ' ' + dy + ' taken ' + taken.length);
-		assert(mean(taken) < mean(left) - 20, 'near ones first ' + mean(taken) + ' ' + mean(left));
-		f.run(1, dx, dy);
-		const seen = taken.filter(e => Math.abs(e.x - f.h.x) < 620 && Math.abs(e.y - f.h.y) < 340);
-		assert(seen.length * 2 >= taken.length, dx + ' ' + dy + ' on the screen ' + seen.length + ' of ' + taken.length);
-		assert(taken.every(e => Math.hypot(e.x - f.h.x, e.y - f.h.y) > 60), 'not over the hero');
-	}
-});
-
-test('#687 The knives wait for the hero to leave, but not forever', () => {
-	const f = fight(['rangerHeads']);
+// Knives thrown while the pack stands, then a dash. `side` 1: away from the knives, -1: over them.
+function field(ids, { side = 1, ally = false, foes = 6, throws = 3 } = {}) {
+	const f = fight(['teeth', 'rangerRecall', ...ids], { ally });
+	const pack = Array.from({ length: foes }, (_, i) => { const e = f.foe(170 + 12 * i, -50 + 20 * i); e.rootT = 99; return e; });
+	for (let i = 0; i < throws; i++) { f.h.weapons.get('knives').t = 0; f.run(.6); }
 	f.quiet();
-	pack(f);
-	f.dash(-1, 0);
+	f.run(.8);
+	const ground = () => (f.rows.at(-1)?.[1] || []).length / 4, flying = () => (f.rows.at(-1)?.[2] || []).length / 3;
+	const go = () => f.dash(-side, 0);
+	return { ...f, pack, ground, flying, go };
+}
+
+test('#762 «Все ко мне»: every knife stays where its flight ended, two dozen at most, nothing without the card', () => {
+	const plain = fight(['teeth']);
+	plain.foe(170);
+	plain.run(3);
+	assert.equal(plain.rows.at(-1), null);
+	const f = field([]);
+	assert.equal(f.ground(), 15);
+	assert.equal(field([], { throws: 8 }).ground(), 24);
+	// The knives lodged for the second card of the hero land when it lets them go.
+	const both = field(['special'], { throws: 1 });
+	const lodged = both.h.arsenalState.needles.length;
+	assert(lodged > 0 && both.ground() + lodged === 5, both.ground() + ' ' + lodged);
+	both.run(4);
+	assert.equal(both.h.arsenalState.needles.length, 0);
+	assert.equal(both.ground(), 5);
+});
+
+test('#762 A dash brings the knives home through those between, one enemy is hit three times at most', () => {
+	const f = field([]), before = f.pack.map(e => e.hp), power = f.h.arsenalPower * .78 * .6;
+	assert(f.go());
+	f.run(.2);
+	assert.equal(f.ground(), 0);
+	assert.equal(f.flying(), 15);
+	f.run(1.3);
+	assert.equal(f.flying(), 0);
+	const lost = f.pack.map((e, i) => before[i] - e.hp);
+	assert(lost.filter(v => v > 0).length >= 4, String(lost));
+	assert(lost.every(v => v <= 3 * power + 1.5), lost + ' of ' + power);
+	assert.equal(f.stats().rangerRecall, 1);
+	assert.equal(f.stats().rangerVolley, undefined);
+	assert(f.seen(30) && f.seen(31));
+});
+
+test('#762 An empty dash is an ordinary one: no knives, or all of them ahead, and nothing is spent', () => {
+	const none = field([], { throws: 0 });
+	assert(none.go());
+	none.run(1);
+	assert.equal(none.stats()?.rangerRecall, undefined);
+	const f = field([], { side: -1 });
+	// Stand far enough: the end of the dash is still short of the knives.
+	for (const k of f.h.arsenalState.rangerKnives.ground) k.x += 200;
+	assert(f.go());
 	f.run(1);
-	assert.equal(f.rows.at(-1)[1][0], 1, 'he stands, they stand');
-	f.run(2.5);
-	assert(f.seen(12), 'they come home anyway');
+	assert.equal(f.ground(), 15);
+	assert.equal(f.stats().rangerRecall, undefined);
 });
 
-test('#687 «Чья голова?»: the bodies follow the pile, leave the hero alone and put on foreign heads', () => {
-	const f = fight(['teeth', 'rangerHeads', 'rangerWhoseHead']);
-	f.quiet();
-	const foes = pack(f);
-	f.dash(-1, 0);
-	for (let i = 0; i < 60 && !f.rows.at(-1)?.[4]; i++) f.run(.05, -1);
-	const from = f.rows.at(-1)[4];
-	assert(from, 'a pile');
-	f.run(.55, 0, 1);
-	const p = f.rows.at(-1)[4];
-	assert(p[1] < from[1] - 120, 'it rolls on where he was running');
-	assert(Math.hypot(p[1] - f.h.x, p[2] - f.h.y) > 80, 'a turn leaves it aside');
-	const hp = f.h.hp;
-	f.run(1.4, 0, 1);
-	assert.equal(f.h.hp, hp);
-	f.run(2.6, 0, 1);
-	assert(f.stats().rangerWorn >= 3, 'worn ' + f.stats().rangerWorn);
-	const worn = f.rows.flatMap(r => r?.[2] || []).filter((v, i) => i % 2);
-	assert(worn.some(v => v >= 10) && worn.every(v => v < 18));
-	assert(foes.every(e => Number.isFinite(e.x + e.y)));
+test('#762 «Второй бросок»: the caught knives fly where he dashed and land there for the next dash', () => {
+	const f = field(['rangerVolley']), far = [];
+	for (let i = 0; i < 5; i++) { const e = f.foe(-430, -60 + 30 * i); e.rootT = 99; far.push(e); }
+	assert(f.go());
+	f.run(2.5);
+	assert.equal(f.stats().rangerVolley, 1);
+	assert(far.filter(e => e.hp < e.maxHp).length >= 4);
+	assert.equal(f.ground(), 15, 'no knife is lost');
+	assert(f.h.arsenalState.rangerKnives.ground.every(k => k.x < f.h.x), 'all lie ahead');
+});
+
+test('#762 A blow that has begun is not lost to the next dash: both bunches come home and fly again', () => {
+	const f = field(['rangerVolley']);
+	assert(f.go());
+	f.run(.25);
+	const first = f.flying();
+	assert(first > 0);
+	// Three more knives land meanwhile, the second dash comes at once.
+	for (let i = 0; i < 3; i++) f.h.arsenalState.rangerKnives.ground.push({ id: 900 + i, x: f.h.x + 90, y: 10 * i, a: 0 });
+	f.h.dashReadyAt = 0;
+	assert(f.go());
+	f.run(.2);
+	assert.equal(f.stats().rangerRecall, 2);
+	assert(f.flying() > 3, 'the first bunch still flies: ' + f.flying());
+	f.run(2.5);
+	assert.equal(f.stats().rangerVolley, 2);
+	assert.equal(f.ground(), first + 3);
+});
+
+test('#762 The knives catch up with a hero in «Подковы» too', () => {
+	const f = field([]);
+	f.h.mods.speedMul = 1.9;
+	assert(f.go());
+	f.run(1.3, -1);
+	assert.equal(f.flying(), 0);
+	assert.equal(f.stats().rangerRecall, 1);
 });
 
 // Stands a pack around the first body and lets the usual throw stick the knife into it.
@@ -261,7 +272,7 @@ function sheaf(ids, { type = 'brute', at = 10, dist = 130, ally = false } = {}) 
 	const f = fight(['rangerSheaf', ...ids], { at, ally });
 	const foes = SPOTS.map(([x, y], i) => { const e = f.foe(dist + x, y, i ? 'ghoul' : type); e.rootT = 99; return e; });
 	f.h.weapons.get('knives').t = 0;
-	const row = () => f.rows.at(-1)?.[6];
+	const row = () => f.rows.at(-1)?.[0];
 	for (let i = 0; i < 40 && row()?.[0] !== 1; i++) f.run(1 / TICK_HZ);
 	f.quiet();
 	// Runs round the first body: `part` of the full circle at the same distance.
@@ -345,24 +356,78 @@ test('#762 «Удавка»: every few steps away cut all the tied at once, a da
 	const plain = loss([]);
 	plain.f.away(.5);
 	assert.equal(plain.f.stats().rangerNoose, undefined);
-	const run = loss(['rangerTow']);
+	const run = loss(['rangerNoose']);
 	run.f.away(.5);
 	const cuts = run.f.stats().rangerNoose;
 	assert(cuts >= 2 && cuts < 5, 'cuts ' + cuts);
 	const least = Math.min(...run.lost());
 	assert(least > 0 && least > 2 * Math.min(...plain.lost()), String([plain.lost(), run.lost()]));
-	const dash = loss(['rangerTow']), { h } = dash.f;
+	const dash = loss(['rangerNoose']), { h } = dash.f;
 	assert(dash.f.dash(h.x - dash.q.x, h.y - dash.q.y));
 	dash.f.run(.3);
 	assert.equal(dash.f.stats().rangerNoose, 5);
 });
 
-test('#762 A boss is not held, the sheaf follows him, a fall frees everyone', () => {
-	const f = sheaf([], { type: 'ram', at: 180, ally: true });
-	// The first body of the pack is a boss here: he is chosen before the others and goes on.
-	const boss = f.foes[0];
-	assert.equal(f.row()?.[3], boss.id);
-	assert.equal(boss.hold ?? null, null);
+test('#762 The last jerk of «Удавка» is the strongest one', () => {
+	const f = sheaf(['rangerNoose']);
+	f.round(1);
+	f.away(.45);
+	const q = f.h.arsenalState.rangerSheaf, e = q.bodies[0], cuts = [];
+	for (let i = 0; i < 90 && f.h.arsenalState.rangerSheaf === q; i++) {
+		const n = q.notch, hp = e.hp;
+		f.away(1 / TICK_HZ);
+		if (q.notch > n) cuts.push(hp - e.hp);
+	}
+	assert(cuts.length >= 3, String(cuts));
+	assert(cuts.at(-1) > 2 * cuts[0], String(cuts));
+});
+
+test('#762 The end is on the screen of 1280×720: running straight away in any direction, with a dash and in «Подковы»', () => {
+	for (const ids of [[], ['rangerNoose']]) for (const [dx, dy] of [[1, 0], [0, 1], [0, -1], [-1, 1]]) for (const how of ['run', 'dash', 'fast']) {
+		const f = sheaf(ids), name = ids + ' ' + dx + ' ' + dy + ' ' + how;
+		f.round(1);
+		if (how === 'fast') f.h.mods.speedMul = 1.6;
+		const q = f.h.arsenalState.rangerSheaf;
+		let tied = false, last = null;
+		for (let i = 0; i < 150 && f.h.arsenalState.rangerSheaf === q; i++) {
+			if (how === 'dash' && q.mode === 2 && !tied) assert(f.dash(dx, dy));
+			tied ||= q.mode === 2;
+			last = [Math.abs(f.h.x - q.x), Math.abs(f.h.y - q.y)];
+			f.run(1 / TICK_HZ, dx, dy);
+		}
+		assert(tied && f.seen(23), name);
+		assert(last[0] < 600 && last[1] < 335, name + ' ended at ' + last.map(Math.round));
+	}
+});
+
+test('#762 The rope slips off an elite and a boss: they are hit, never held and never named in the row', () => {
+	for (const mark of ['elite', 'boss']) {
+		const f = sheaf([]), one = f.foe(f.foes[0].x - f.h.x + 10, 55);
+		one[mark] = true;
+		f.round(1);
+		assert(one.hp < one.maxHp);
+		assert.equal(one.hold ?? null, null);
+		assert(!f.row().slice(9).includes(one.id) && f.row()[3] !== one.id, mark);
+		assert(f.seen(24));
+	}
+	const alone = fight(['rangerSheaf']), e = alone.foe(130, 0, 'brute');
+	e.elite = true;
+	alone.run(4);
+	assert.equal(alone.stats()?.rangerRope, undefined, 'the knife does not stick into an elite');
+});
+
+test('#762 A dense crowd does not take all the places of the led: another move finds one', t => {
+	seeded(t, 5);
+	const f = sheaf([]);
+	for (let i = 0; i < 90; i++) f.foe(130 + 60 * Math.cos(i * 2.4) * (i % 9) / 5, 60 * Math.sin(i * 2.4) * (i % 9) / 5).rootT = 99;
+	f.round(1);
+	const e = f.foe(400, 300);
+	assert(held(f.h).length >= 20 && held(f.h).length <= 25, 'held ' + held(f.h).length);
+	assert(hold(f.room, f.h, e, 'another', 1));
+});
+
+test('#762 A fall frees everyone', () => {
+	const f = sheaf([], { ally: true });
 	f.round(.5);
 	assert(held(f.h, 'rangerSheaf').length >= 2);
 	f.h.hp = 0;
@@ -371,29 +436,29 @@ test('#762 A boss is not held, the sheaf follows him, a fall frees everyone', ()
 	assert.equal(f.room.enemies.filter(e => e.hold).length, 0);
 });
 
-test('#687 Everything vanishes on a fall and a jump, and works again after the revival', () => {
+test('#762 Everything vanishes on a fall and a jump, and works again after the revival', () => {
 	for (const end of ['fall', 'jump']) {
-		const f = fight(['rangerHeads', 'rangerWhoseHead', 'rangerSheaf', 'rangerTow'], { ally: true });
-		f.quiet();
+		const f = fight(['rangerRecall', 'rangerVolley', 'rangerSheaf', 'rangerNoose'], { ally: true });
 		pack(f);
-		f.dash(-1, 0);
-		f.run(1.7, -1);
-		assert(held(f.h).length);
+		f.run(1.5);
+		assert(held(f.h).length, 'the rope holds');
+		assert(f.rows.at(-1)[1].length, 'the knives lie');
 		if (end === 'fall') { f.h.hp = 0; f.h.st = 1; } else f.h.x += 900;
-		f.run(.1);
+		f.run(1 / TICK_HZ);
 		assert.equal(f.room.enemies.filter(e => e.hold).length, 0, end);
-		if (end === 'fall') { assert(!f.rows.at(-1)?.[1]); f.h.st = 0; f.h.hp = 500; }
-		f.run(12.5);
+		assert(!f.rows.at(-1), end + ' ' + JSON.stringify(f.rows.at(-1)));
+		if (end === 'fall') { f.h.st = 0; f.h.hp = 5e4; }
 		pack(f);
-		assert(f.dash(-1, 0), 'the dash is ready again');
-		f.run(1.6, -1);
-		assert(held(f.h).length, 'the move works again');
+		f.run(3);
+		assert(f.dash(-1, 0), 'the dash is ready');
+		f.run(1);
+		assert(f.stats().rangerRecall >= 1 && f.stats().rangerRope >= 2, JSON.stringify(f.stats()));
 	}
 });
 
 test('#687 Any set of up to four moves survives twenty seconds of a live wave, an ally does not lead the ranger’s cards', t => {
-	const moves = ['focus', 'pierce', 'rangerHeads', 'rangerWhoseHead', 'rangerSheaf', 'rangerTow'];
-	const needs = { pierce: 'focus', rangerWhoseHead: 'rangerHeads', rangerTow: 'rangerSheaf' };
+	const moves = ['focus', 'pierce', 'rangerRecall', 'rangerVolley', 'rangerSheaf', 'rangerNoose'];
+	const needs = { pierce: 'focus', rangerVolley: 'rangerRecall', rangerNoose: 'rangerSheaf' };
 	const total = {};
 	seeded(t, 687);
 	for (let mask = 0; mask < 64; mask++) {
@@ -411,12 +476,12 @@ test('#687 Any set of up to four moves survives twenty seconds of a live wave, a
 		for (const e of f.room.enemies) assert(Number.isFinite(e.x + e.y + e.hp), String(ids));
 		assert(f.room.enemies.filter(e => e.hold).length <= 40);
 	}
-	for (const k of ['rangerBare', 'rangerSheaf', 'rangerNoose', 'rangerWhoseHead', 'focus']) assert(total[k] > 0, k + ' ' + JSON.stringify(total));
+	for (const k of ['rangerRecall', 'rangerThrough', 'rangerVolley', 'rangerSheaf', 'rangerNoose', 'focus']) assert(total[k] > 0, k + ' ' + JSON.stringify(total));
 });
 
 test('#687 An early wave of ordinary enemies is enough for both moves', t => {
 	seeded(t, 90);
-	const f = fight(['rangerHeads', 'rangerSheaf'], { waves: true, at: 90 });
+	const f = fight(['rangerRecall', 'rangerSheaf'], { waves: true, at: 90 });
 	for (let k = 0; k < 450; k++) {
 		const a = k * .084, q = f.h.arsenalState?.rangerSheaf;
 		if (k % 130 === 100) f.dash(Math.cos(a), Math.sin(a));
@@ -426,6 +491,6 @@ test('#687 An early wave of ordinary enemies is enough for both moves', t => {
 		else if (q?.mode === 1) f.run(.1, dx / d, dy / d);
 		else f.run(.1, Math.cos(a), Math.sin(a));
 	}
-	assert(f.stats().rangerBare >= 3, JSON.stringify(f.stats()));
+	assert(f.stats().rangerThrough >= 3, JSON.stringify(f.stats()));
 	assert(f.stats().rangerSheaf >= 1, JSON.stringify(f.stats()));
 });

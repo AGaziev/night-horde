@@ -165,7 +165,6 @@ test('#705 every sheet of a led body is painted ahead', () => {
 	const poses = [...read('evo-knight.js').match(/^const poses = {([^}]*)}/m)[1].matchAll(/\['(\w+)', \d+\]/g)].map(m => 'evo_knight_' + m[1]);
 	assert.ok(poses.length > 8);
 	for (const id of poses) assert.ok(ahead.has(id), id);
-	assert.ok(ahead.has('evo_ranger_brute') && ahead.has('evo_ranger_bodies'));
 });
 
 test('every effect of a companion is drawn quieter than the own one, alone nothing changes', () => {

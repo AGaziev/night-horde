@@ -3,7 +3,8 @@
 // Format reference: DESIGN.md, «Снимок s».
 
 export const LIVING_PROTOCOL = '6'; // #683: moving Lord fronts and cast timestamps.
-export const PROTO = 58; // #699: the main lightning comes out of the cloud as forgefx 26, an older page would not draw it at all.
+export const PROTO = 67; // #762: p[16][9] of the ranger is the sheaf, the knives in the ground and those on their way home. 59 to 66 belong to #750 to #761.
+// 58 — #699: the main lightning comes out of the cloud as forgefx 26, an older page would not draw it at all.
 // 57 — #694: the first row of the storm caller in p[16][9] is the leap, an older page would draw a rope from it.
 // 56 — #710: p[16][11] lists the threads that hang now, 'thread' only sounds. 55 was never released.
 // 54 — #693: one card per level gives two things, `picks` in the smithy message.

@@ -8,12 +8,14 @@ import { hold, heldBy, loose, pass, release } from './evo-puppet.js';
 
 export const SHEAF = 'rangerSheaf';
 const THROW = 240, SPEED = 620, REST = 6, MISS = 2, PACK = 3, PATIENCE = 2.5;
-const TAUT = 5.5, LEAVE = 70, LONG = 340, MOST = 24, PRESS = .42, STEP = 11.5;
-const TIED = 3, SHARE = .5, KNOT = .5;
+const TAUT = 5.5, LEAVE = 55, LONG = 340, MOST = 24, PRESS = .42, STEP = 11.5;
+const TIED = 3, SHARE = .5, KNOT = .5, SNAP = .5, LEAST = .25;
 // The noose bites harder with every notch: the last jerk is the one that ends it.
-const NOTCH = 36, CUTS = [.4, .5, .6, .8, 2.2], NOTCHES = CUTS.length;
+const NOTCH = 30, CUTS = [.4, .5, .6, .8, 2.2], NOTCHES = CUTS.length;
 const FLY = 0, LINE = 1, BOUND = 2;
 const cs = t => round(100 * t);
+// The end must be seen: distances to the sheaf are measured along the frame of 1280×720 and never get to its edge.
+const EDGE = 470, sight = (q, h) => Math.hypot(h.x - q.x, (h.y - q.y) * 16 / 9);
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const big = e => !!(e.boss || e.elite || e.champion);
 const power = c => c.power * (c.b.teeth ? .78 : 1);
@@ -22,13 +24,12 @@ export function reset(s) {
 	s.rangerSheaf = null;
 }
 
-// The sturdiest body in reach, among equals the one with the thickest crowd around.
+// The sturdiest body in reach, among equals the one with the thickest crowd around. Nobody ties an elite or a boss.
 function anchor(room, h) {
-	const all = room.grid.query(h.x, h.y, THROW, []).filter(e => !e.dead && !e.outpost && !e.caravan && !e.hold &&
-		(big(e) || loose(e, room.time)) && distance(e, h) < THROW);
+	const all = room.grid.query(h.x, h.y, THROW, []).filter(e => !e.hold && loose(e, room.time) && distance(e, h) < THROW);
 	let best = null, top = -Infinity;
 	for (const e of all) {
-		let v = big(e) ? 200 : brute(e) ? 100 : 0;
+		let v = brute(e) ? 100 : 0;
 		for (const o of all) if (distance(e, o) < 90) v++;
 		if (distance(e, h) < 70) v -= 4;
 		if (v > top) { top = v; best = e; }
@@ -58,7 +59,7 @@ function next(q, mode, now, until) {
 
 function stick(c, q) {
 	const { room, h } = c, { e } = q, now = room.time;
-	if (e.dead || !big(e) && !hold(room, h, e, SHEAF, TAUT + TIED + 1, { any: true, ghost: true })) return drop(c, q, .6);
+	if (e.dead || !hold(room, h, e, SHEAF, TAUT + TIED + 1, { any: true, ghost: true })) return drop(c, q, .6);
 	room.hurtEnemy(e, power(c), h, effectSource(c.src, SHEAF));
 	next(q, LINE, now, now + TAUT);
 	q.a = angle(q, h);
@@ -102,7 +103,8 @@ function sweep(c, q, old) {
 		} else if (big(e) && !(q.hit.get(e) > now)) {
 			q.hit.set(e, now + .8);
 			room.hurtEnemy(e, power(c), h, effectSource(c.src, SHEAF));
-			room.fx.push(['forgefx', h.pid, 24, round(e.x), round(e.y)]);
+			// The rope slides off over the head of the big one.
+			room.fx.push(['forgefx', h.pid, 24, round(e.x), round(e.y), round(100 * a), side]);
 		}
 	}
 }
@@ -111,7 +113,7 @@ function tie(c, q) {
 	const { room, h, s } = c, now = room.time, src = effectSource(c.src, SHEAF);
 	next(q, BOUND, now, now + TIED);
 	s.rangerRopeAt = now + REST;
-	q.near = distance(q, h);
+	q.near = sight(q, h);
 	q.jolt = now;
 	count(h, SHEAF);
 	room.fx.push(['forgefx', h.pid, 21, round(q.x), round(q.y), q.bodies.length]);
@@ -157,9 +159,9 @@ function share(c, q) {
 
 // «Удавка»: every few steps away is one more notch, and the noose cuts all of them at once.
 function tighten(c, q) {
-	const { room, h } = c, d = distance(q, h);
+	const { room, h } = c, d = sight(q, h);
 	q.near = Math.min(q.near, d);
-	if (d < q.near + NOTCH) return;
+	if (d < q.near + NOTCH && d < EDGE) return;
 	q.near += NOTCH;
 	q.notch++;
 	q.jolt = room.time;
@@ -181,16 +183,19 @@ export function tick(c, dt, old) {
 	q.bodies = q.bodies.filter(e => !e.dead && heldBy(e, h, SHEAF));
 	if (q.mode === LINE) {
 		sweep(c, q, old);
-		const d = distance(q, h), lost = q.e.dead || !big(q.e) && !heldBy(q.e, h, SHEAF);
+		const d = distance(q, h), lost = q.e.dead || !heldBy(q.e, h, SHEAF);
 		q.near = Math.min(q.near, d);
-		if (lost || now >= q.until || d > LONG || q.bodies.length >= MOST || q.bodies.length && d > q.near + LEAVE)
+		if (lost || now >= q.until || d > LONG || sight(q, h) > EDGE || q.bodies.length >= MOST || q.bodies.length && d > q.near + LEAVE)
 			q.bodies.length ? tie(c, q) : drop(c, q, MISS);
 		return;
 	}
 	share(c, q);
 	q.bodies = q.bodies.filter(e => !e.dead);
-	if (b.rangerTow && q.notch < NOTCHES) tighten(c, q);
-	if (now < q.until && tied(q).some(e => !e.dead)) return;
+	if (b.rangerNoose && q.notch < NOTCHES) tighten(c, q);
+	const alive = tied(q).some(e => !e.dead), far = !b.rangerNoose && now >= q.since + LEAST && sight(q, h) > EDGE;
+	if (alive && now < q.until && !far) return;
+	// The last jerk of «Удавка» has already ended it.
+	if (alive && q.notch < NOTCHES) wound(c, q, SNAP, effectSource(c.src, SHEAF));
 	room.fx.push(['forgefx', h.pid, 23, round(q.x), round(q.y), q.bodies.length]);
 	drop(c, q, 0);
 	s.rangerRopeAt = Math.max(now, q.since + REST);
@@ -199,5 +204,5 @@ export function tick(c, dt, old) {
 // mode: 0 the knife flies, 1 the rope is taut, 2 tied. Notches: -1 without «Удавка». The line itself is drawn whole by the client.
 export const sheafRow = s => {
 	const q = s.rangerSheaf;
-	return q ? [q.mode, cs(q.since), cs(q.until), q.e.dead ? 0 : q.e.id, round(q.x), round(q.y), cs(q.turn), s.gear?.rangerTow ? q.notch : -1, cs(q.jolt), ...q.bodies.map(e => e.id)] : 0;
+	return q ? [q.mode, cs(q.since), cs(q.until), q.e.dead ? 0 : q.e.id, round(q.x), round(q.y), cs(q.turn), s.gear?.rangerNoose ? q.notch : -1, cs(q.jolt), ...q.bodies.map(e => e.id)] : 0;
 };

@@ -225,16 +225,19 @@ function missile(c, start, dir, mul, primary) {
 		shot.onHit = (q, e) => {
 			if (!e.dead) spearKick({ ...c, L: { kb: 40 } }, q, e);
 		};
-	if (id === 'knives' && b.special && c.kind === 'main') {
+	const lodged = id === 'knives' && b.special && c.kind === 'main';
+	if (lodged) {
 		const lodge = q => {
-			if (s.needles.length >= 24) s.needles.shift();
+			if (s.needles.length >= 24) drop(s, s.needles.shift());
 			s.needles.push({ ...position(q), from: start, a: dir, until: room.time + 3 });
 		};
 		shot.onEnd = lodge;
 		shot.onHit = lodge;
 	}
+	if (id === 'knives') ranger.thrown(c, shot, dir, lodged);
 	return shot;
 }
+const drop = (s, q) => ranger.land(s, q, q.a);
 
 function storm(c, src) {
 	const { room, target, p, power, mul, area } = c;
@@ -538,7 +541,10 @@ export function tickArsenal(room, dt) {
 		weapons[h.hero]?.step?.(c, dt, old, api);
 		if (s.needles.length) {
 			s.needles = s.needles.filter(q => {
-				if (q.until <= room.time) return false;
+				if (q.until <= room.time) {
+					drop(s, q);
+					return false;
+				}
 				const lateral = Math.abs((h.x - q.from.x) * Math.sin(q.a) - (h.y - q.from.y) * Math.cos(q.a));
 				if (lateral < 46) return true;
 				const target = room.nearestFrom(q, [], c.k.range);

@@ -8,11 +8,11 @@ const lines = [
 		['focus', 'Прицел', 'Остановись на миг, чтобы свести ножи в одну цель.', 'Снова беги для броска веером.'],
 		['pierce', 'Навылет', 'Прицельные ножи пробивают первого врага.', 'Собери врагов в ряд и остановись.']],
 	['ranger', 'special',
-		['rangerHeads', 'Головы долой', 'После рывка ножи встают за погоней. Отбеги — вернутся с головами.', 'Безголовые бегают кругами и сбивают соседей с ног.'],
-		['rangerWhoseHead', 'Чья голова?', 'Головы катятся вперёд. Сверни, и тела пробегут за ними мимо тебя.', 'Потом они наденут чужие головы и снова погонятся.']],
+		['rangerRecall', 'Все ко мне', 'Брошенные ножи торчат в земле. Рванёшь, и они вернутся сквозь погоню.', 'Рвись прочь от ножей, чтобы толпа оказалась между вами.'],
+		['rangerVolley', 'Второй бросок', 'Поймал ножи и сразу метнул веером туда, куда рванул.', 'Ножи лягут в землю и там: следующий рывок вернёт и их.']],
 	['ranger', 'flag',
-		['rangerSheaf', 'Сноп', 'Обеги врагов кругом. Верёвка стянет их в один прыгающий сноп.', 'Годится любая петля: пересеки свой след.'],
-		['rangerTow', 'Волоком', 'Сноп тащится за тобой на верёвке и сбивает погоню с ног.', 'Вильни, чтобы сноп хлестнул вбок.']],
+		['rangerSheaf', 'Сноп', 'Нож на верёвке держит врага. Обеги его, и верёвка привяжет к нему других.', 'Связал — бей: удар по одному ранит всех. Элиту верёвка не берёт.'],
+		['rangerNoose', 'Удавка', 'Верёвка остаётся в руке. Беги прочь, и петля режет всех связанных.', 'Последний рывок петли самый сильный. Не стой, тяни до конца.']],
 	['witch', 'special',
 		['sabbath', 'Шабаш', 'После рывка двойник отвлекает погоню.', 'До трёх врагов у двойника вызывают по копии.'],
 		['cackle', 'Последний смех', 'Исчезая, двойник взрывается.', 'Оставь его на пути большой группы.']],
@@ -110,9 +110,13 @@ const retired = [
 	['smith', 'tremor', 'whirl', 'Сотрясение', 'Удар молота на дуге оглушал соседей.'],
 	['stormcaller', 'stormcallerBow', 'stormcallerBow', 'Скакалка', 'За тобой тянулась верёвка из молнии. На повороте погоня прыгала через неё.'],
 	['stormcaller', 'stormcallerSparrows', 'stormcallerSparrows', 'Воробьи', 'На верёвку садились воробьи. На повороте они уносили врагов.'],
+	['ranger', 'rangerHeads', 'rangerHeads', 'Головы долой', 'После рывка ножи возвращались с головами погони.'],
+	['ranger', 'rangerWhoseHead', 'rangerWhoseHead', 'Чья голова?', 'Головы катились вперёд, тела бежали за ними.'],
+	['ranger', 'rangerTow', 'rangerTow', 'Волоком', 'Связанный сноп тащился следом и сбивал погоню.'],
 ];
-// Frames of evo_cards.png in order: every card, then the pictures of v97 and v98 that live on here.
-const oldArt = ['chime', 'ranks', 'outpost', 'fuel', 'orb', 'whirl', 'stormcallerBow', 'stormcallerSparrows'];
+// Frames of evo_cards.png in order: every card, then the pictures of retired moves that live on here.
+const oldArt = ['chime', 'ranks', 'outpost', 'fuel', 'orb', 'whirl', 'stormcallerBow', 'stormcallerSparrows',
+	'rangerHeads', 'rangerWhoseHead', 'rangerTow'];
 export const retiredCards = Object.create(null);
 for (const [hero, id, art, title, action] of retired) {
 	retiredCards[id] = [1, RETIRED, title, action, 'Больше не выдаётся.', 'special', null, hero, lines.length * 2 + oldArt.indexOf(art)];

@@ -26,10 +26,12 @@ test('#687 A picture waits for its own moment, not for the snapshot that brings 
 	};
 	const ids = (...a) => [...seen(...a).keys()];
 	// Nobody is tied before the rope is pulled tight, and those lying there do not jump up.
-	const sheaf = [, , , , , , [1000, 0, 0, 0, 1000, 0, 7, 8]];
-	assert.deepEqual(ids(ranger, sheaf, [], 9.95), []);
-	assert.deepEqual(ids(ranger, sheaf, [, , , [7, 0]], 9.95), [7]);
-	assert.deepEqual(ids(ranger, sheaf, sheaf, 10.05), [7, 8]);
+	const sheaf = [[2, 1000, 1300, 7, 0, 0, 600, -1, 1000, 8, 9]], line = [[1, 900, 1450, 7, 0, 0, 300, -1, 900, 8]];
+	assert.deepEqual(ids(ranger, [[0, 1000, 1010, 7, 0, 0, 0, -1, 0]], [], 10.05), [], 'the knife still flies');
+	assert.deepEqual(ids(ranger, sheaf, line, 9.95), [7, 8]);
+	assert.deepEqual(ids(ranger, sheaf, sheaf, 10.05), [7, 8, 9]);
+	// Harmless, but in their own colours: grey bodies melted into one spot.
+	for (const skin of seen(ranger, sheaf, sheaf, 10.05).values()) assert(skin.calm && skin.vivid);
 	// The hat stays on its victim until the pack leaps, the heap stays hidden until it bursts.
 	const worn = [0, [2, 7, 0, 0, 900, 8]], brawl = [0, [3, 0, 0, 1080], 0, [7, 900, 910, 1]], home = [0, [4, 0, 0, 1130]];
 	assert.deepEqual(ids(witch, brawl, worn, 9.95), [7, 8]);
@@ -41,7 +43,7 @@ test('#687 A picture waits for its own moment, not for the snapshot that brings 
 	const full = [0, 0, [0, 0, 400, 5, 900, 7, 1000], [7, 900, 910, 2]];
 	assert.equal(seen(witch, [0, 0, 0, 0], full, 9.95).get(7).hide, true);
 	// When the next packet is late the clock runs on, and the new picture does not wait for it.
-	assert.deepEqual(ids(ranger, sheaf, [], 10.12, 10.1), [7, 8]);
+	assert.deepEqual(ids(ranger, sheaf, [], 10.12, 10.1), [7, 8, 9]);
 	assert.deepEqual(ids(witch, home, brawl, 10.92, 10.9), []);
 	// The bell falls on a head that is still in sight.
 	const bell = [[2, 0, 0, 1000, 7, 0, 0]];
