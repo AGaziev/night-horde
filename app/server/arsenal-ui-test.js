@@ -6,7 +6,7 @@ import { Input } from '../public/js/input.js';
 import { HEROES } from '../public/shared/content.js';
 import { EVOLUTION, evolutionCards } from '../public/shared/evolutions.js';
 import { evolutionBriefs } from '../public/shared/card-brief.js';
-import { GUARD, gearOf, getName, specs, cardInfo } from '../public/shared/arsenal.js';
+import { GUARD, gearOf, getName, cardInfo } from '../public/shared/arsenal.js';
 
 const hooks = registerHooks({
 	resolve(id, context, next) {
@@ -186,8 +186,8 @@ test('#672: per-rank movement, cooldown, spring, shield and banner follow the lo
 	game.myRow = () => row;
 	hud.receive({ ...idle, items, stage: items.length, level: items.length + 1 });
 	assert.equal(game.speedMul(), 1.16);
-	assert.equal(game.dashCooldown(), specs('spearmaiden', gearOf(items)).dash);
-	assert.match(get('hud-dash').title, /11,52/);
+	assert.equal(game.dashCooldown(), 12, '#730: «Шпора» gives a gallop, not a shorter recharge');
+	assert.match(get('hud-dash').title, /Перезарядка 12 с\. Потом 2 с галопа/);
 	const head = get('smithy-head');
 	assert.match(head.textContent, /Пружина ×2/);
 	assert.match(head.textContent, /2\/3/);

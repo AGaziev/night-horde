@@ -24,6 +24,8 @@ const { itemNeed } = FORGE_ITEMS && !FORGE_LEVELS ? await import(APP + '/public/
 const { common } = FORGE_LEVELS ? await import(APP + '/public/shared/arsenal.js') : {};
 const MAP = process.env.MAP ?? null;
 const mapSpeedAt = await import(APP + '/public/shared/maps.js').then((m) => m.mapSpeedAt, () => () => 1);
+// #730: a real player runs faster in a gallop, so a bot does too. Builds without it have no such mount.
+const gait = (r, h) => h.mount?.gallop && h.mount.until > r.time ? h.mount.speed : 1;
 const DASH_DISTANCE = await import(APP + '/public/shared/mobility.js').then((m) => m.DASH.distance, () => 180);
 // v21 finale knobs for calibration (the shared FINALE object is patched in this process only):
 // FIN_HP="1.4,0.6,0.6,0.6" (this MODE's hpMul), FIN_DMG="1,1,1,1", FIN_RATE=0.4 (adds.rate), FIN_REVIVE=0.
@@ -382,7 +384,7 @@ function runOnce(k) {
 			const fire=directions.get(h.pid);
 			if (!reacting) {
 				const [vx, vy] = plan.get(h.pid);
-				const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
+				const sp = h.speed * h.mods.speedMul * gait(r, h) * mapSpeedAt(r.runMap, h.x, h.y) * dt;
 				r.handle(h.pid, { t: 'pos', ...fire, epoch: h.moveEpoch ?? 0, x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
 				continue;
 			}
@@ -390,7 +392,7 @@ function runOnce(k) {
 			if (dancer && r.fin?.lord && !r.fin.lord.dead) {
 				const v = dancer.dance(r, h, DANCE_SKILL, danceState, FINALE, (x, y) => mapSpeedAt(r.runMap, x, y)) ?? [0, 0];
 				plan.set(h.pid, v);
-				const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
+				const sp = h.speed * h.mods.speedMul * gait(r, h) * mapSpeedAt(r.runMap, h.x, h.y) * dt;
 				r.handle(h.pid, { t: 'pos', ...fire, epoch: h.moveEpoch ?? 0, x: h.x + v[0] * sp, y: h.y + v[1] * sp, fx: v[0] || 1, fy: v[1] });
 				continue;
 			}
@@ -412,7 +414,7 @@ function runOnce(k) {
 				const l = Math.hypot(vx, vy) || 1;
 				vx /= l; vy /= l;
 				plan.set(h.pid, [vx, vy]);
-				const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
+				const sp = h.speed * h.mods.speedMul * gait(r, h) * mapSpeedAt(r.runMap, h.x, h.y) * dt;
 				r.handle(h.pid, { t: 'pos', ...fire, epoch: h.moveEpoch ?? 0, x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
 				continue;
 			}
@@ -492,7 +494,7 @@ function runOnce(k) {
 			if (l > 0.01) { vx /= l; vy /= l; }
 			if (TURN && h.hero === 'stormcaller') [vx, vy] = loop(r, h, loops, vx, vy);
 			plan.set(h.pid, [vx, vy]);
-			const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
+			const sp = h.speed * h.mods.speedMul * gait(r, h) * mapSpeedAt(r.runMap, h.x, h.y) * dt;
 			r.handle(h.pid, { t: 'pos', ...fire, epoch: h.moveEpoch ?? 0, x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
 		}
 		// Read hazards with the same reaction delay as steering. Keep sending

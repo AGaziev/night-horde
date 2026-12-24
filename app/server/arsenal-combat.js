@@ -7,6 +7,7 @@ import { angle, position, point, round, distance, shotKind, ring, hitCircle, spe
 import { count, effectSource, later, tickBarbs, usable } from './arsenal-effects.js';
 
 import { mountRow } from './evo-puppet.js';
+import { gallop, saddle } from './gallop.js';
 import * as ranger from './evo-ranger.js';
 import * as witch from './evo-witch.js';
 import * as spearmaiden from './evo-spearmaiden.js';
@@ -536,6 +537,7 @@ export function tickArsenal(room, dt) {
 		const old = s.old;
 		movement(c, dt);
 		weapons[h.hero]?.step?.(c, dt, old, api);
+		gallop(room, h);
 		if (s.needles.length) {
 			s.needles = s.needles.filter(q => {
 				if (q.until <= room.time) return false;
@@ -582,6 +584,7 @@ export function arsenalDash(room, h) {
 	const c = passive(room, h),
 		b = c.b;
 	if (b.spur) fire(c, h, 'spur', 0.65 + 0.25 * b.spur);
+	if (b.dash) saddle(h);
 	if (b.buckle) {
 		plant(c);
 		fire(c, h, 'buckle', 0.69);

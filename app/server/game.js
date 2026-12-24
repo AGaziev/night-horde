@@ -5343,7 +5343,7 @@ export class Room {
 	get maxEnemyR() { return MAX_ENEMY_R; }
 	dashCooldown(h) {
 		if (this.isLiving) return livingDashCooldown(h.build.recovery);
-		if (h.arsenal) return DASH.cooldown - .24 * (h.arsenal.dash || 0);
+		if (h.arsenal) return DASH.cooldown;
 		return firestepCooldown(this,h) ?? DASH.cooldown;
 	}
 	// Damage a duo deals outside castWeapon (arcs, the dash corridor) carries the duo's power like its casts do.

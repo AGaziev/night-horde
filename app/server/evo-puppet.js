@@ -144,13 +144,15 @@ export function clearOfHeroes(room, p, gap = 60) {
 
 // The hero rides something. `speed` multiplies walking on both sides, `glide` keeps going without keys
 // and limits the turn to `turn` degrees a second. Vaulting is separate: h.vaultUntil.
-export function mount(room, h, seconds, { speed = 1, glide = false, turn = 480 } = {}) {
-	return h.mount = { speed, until: room.time + seconds, glide, turn };
+// #730 `gallop`: on his own feet, so the ground slows him as usual and any move may still seat him.
+export function mount(room, h, seconds, { speed = 1, glide = false, turn = 480, gallop = false } = {}) {
+	return h.mount = { speed, until: room.time + seconds, glide, turn, gallop };
 }
 export const mounted = (h, t) => (h.mount && h.mount.until > t && h.st === 0 ? h.mount : null);
+export const carried = (h, t) => { const m = mounted(h, t); return m?.gallop ? null : m; };
 // Packets of the last steps still arrive after the end, the allowance outlives the ride.
 export const mountSpeed = (h, t) => (h.mount && h.mount.until + .3 > t ? h.mount.speed : 1);
 export const mountRow = (h, t) => {
 	const m = mounted(h, t);
-	return m ? [Math.round(m.speed * 100), Math.round(m.until * 100), +m.glide, m.turn] : null;
+	return m ? [Math.round(m.speed * 100), Math.round(m.until * 100), +m.glide, m.turn, ...(m.gallop ? [1] : [])] : null;
 };

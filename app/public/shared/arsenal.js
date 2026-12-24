@@ -112,6 +112,8 @@ export const styles = {
 };
 export const weaponName = hero => styles[hero]?.name ?? WEAPONS[HEROES[hero]?.weapon]?.name ?? 'Кузня';
 export const HAMMER_REACH = 105;
+// #730 «Шпора»: what the hero does after a dash. The recharge of the dash itself never depends on cards.
+export const GALLOP = { speed: 1.5, seconds: rank => (rank ? 1 + rank / 2 : 0) };
 const GUARD = 8;
 const common = {
 	// max, category, name, action for the NEXT copy, advice or cost, shape of icon
@@ -374,7 +376,17 @@ const common = {
 	],
 	reach: [5, 4, 'Магнит', (n, had) => 'Дальность подбора кристаллов вырастет ещё на ' + 22 * (n - had) + '.', 'Собирай опыт за спинами врагов.', 'gem'],
 	boots: [5, 4, 'Подковы', (n, had) => 'Скорость движения +' + 8 * (n - had) + '% от исходной.', 'Влияет только на движение.', 'spur'],
-	dash: [5, 4, 'Шпора', (n, had) => 'Перезарядка рывка короче на ' + pretty(0.24 * (n - had)) + ' с.', 'Проскакивай сквозь узкие места.', 'spur'],
+	dash: [
+		5,
+		4,
+		'Шпора',
+		(n, had) =>
+			had
+				? 'После рывка скачешь ' + pretty(GALLOP.seconds(n)) + ' с вместо ' + pretty(GALLOP.seconds(had)) + ' с. Враги разлетаются с пути.'
+				: 'После рывка ' + pretty(GALLOP.seconds(n)) + ' с скачешь в полтора раза быстрее, и враги разлетаются с пути.',
+		'Прорывайся сквозь толпу. Боссы и элита не отступят.',
+		'spur',
+	],
 	hold: [
 		Infinity,
 		4,
@@ -443,7 +455,7 @@ function specs(hero, b) {
 		range: range * far,
 		reach: BASE_MAGNET + (b.reach || 0) * 22,
 		speed: HEROES[hero].speed * (1 + 0.08 * (b.boots || 0)),
-		dash: DASH.cooldown - 0.24 * (b.dash || 0),
+		gallop: GALLOP.seconds(b.dash || 0),
 		cap: b.spring ? b.spring + 1 : 0,
 		wind: 64 - 8 * (b.pawl || 0),
 		link: 72 - 9 * (b.silk || 0),
@@ -545,7 +557,6 @@ function cardInfo(hero, b, id, live = null, n = (b[id] || 0) + 1) {
 		grip: delta('range', 'Дальность'),
 		reach: delta('reach', 'Подбор'),
 		boots: delta('speed', 'Скорость'),
-		dash: delta('dash', 'Рывок, с'),
 		hold: 'По той же цели +' + 19 * n + '%',
 	};
 	let note = bonus[id] || text(hint),
@@ -607,6 +618,7 @@ function tactical(hero, b) {
 	if (b.cord) out.push('После попадания смещайся поперёк броска. Натянутый шнур режет строй.');
 	if (b.spring) out.push('Набери заряд на бегу. Замри на 0,2 с, чтобы выпустить запас.');
 	if (b.flag) out.push('Стой 0,6 с для установки. Отойди на ' + steps(72 - 9 * (b.silk || 0)) + ', и знамя начнёт стрелять.');
+	if (b.dash) out.push('После рывка не останавливайся: ' + pretty(GALLOP.seconds(b.dash)) + ' с ты скачешь, и толпа расступается.');
 	if (b.teeth) out.push(signatures[hero][0][2]);
 	if (b.special) out.push(signatures[hero][1][2]);
 	if (b.shoulder) out.push('Встань рядом с павшим. С «Плечом» он поднимется быстрее и крепче.');
