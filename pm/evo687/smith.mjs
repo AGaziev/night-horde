@@ -87,7 +87,7 @@ export const scenes = {
 	anvilPlay: live([...plain, 'whirl', ...A], forger), anvilFlee: live([...plain, ...A], () => flee, 90),
 	heatPlay: live([...plain, 'whirl', ...H], forger), heatFlee: live([...plain, ...H], () => flee, 260),
 	// The three moves together, the way the owner described them.
-	forge: live([...plain, ...T, ...H], forger, 280, { setup: crowd(60, 1), seconds: 16, hp: 2500 }),
+	forge: live([...plain, ...T, ...H], forger, 280, { setup: crowd(60, 1), seconds: 22, hp: 2500 }),
 	forgeStop: live([...plain, ...C, ...H], () => forger({ stop: 1.6 }), 280, { setup: crowd(60, 1), seconds: 16, hp: 2500 }),
 	none: live(plain, round),
 	party: live(['whirl', 'smithBlow', 'smithAnvil', 'smithHeat', 'width'], all, 280, { ally: 'herald', allyAt: [-120, 60], setup: crowd(70, 1), seconds: 20 }),
