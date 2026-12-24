@@ -314,7 +314,7 @@ test('#81: leaving the offer (run over) drops the card without showing the queue
 });
 
 // The actual main.js pause wiring: togglePause, ⏸, Esc/Enter, visibilitychange and the `pause` handler, sent to the Room.
-function wirePause(env, w) {
+function wirePause(env, w, sandbox = { active: false }) {
 	const { ui } = env, { game, r, deliver, net } = w, pid = 1;
 	const pauseHandler = mainSource.match(/net\.on\('pause', \(msg\) => \{[\s\S]*?\n\}\);/)?.[0];
 	const controls = mainSource.slice(mainSource.indexOf('function togglePause('), mainSource.indexOf("\nnet.on('s', "));
@@ -326,12 +326,24 @@ function wirePause(env, w) {
 	ui.showPause = (on) => { ui.pauseShown = on; };
 	const input = { setEnabled() {} };
 	const chat = { isOpen: () => false, close() {} }; // #13: the room chat is closed in these scenarios
-	new Function('net', 'game', 'ui', 'input', 'HORDE_RULESET', '$', 'addEventListener', 'document', 'toggleSoundPanel', 'chat', pauseHandler + '\n' + controls)(
-		net, game, ui, input, 'horde', $, (k, fn) => { listeners['win:' + k] = fn; }, doc, () => {}, chat);
+	new Function('net', 'game', 'ui', 'input', 'HORDE_RULESET', '$', 'addEventListener', 'document', 'toggleSoundPanel', 'chat', 'sandbox', pauseHandler + '\n' + controls)(
+		net, game, ui, input, 'horde', $, (k, fn) => { listeners['win:' + k] = fn; }, doc, () => {}, chat, sandbox);
 	const key = (code) => listeners['win:keydown']({ code, repeat: false, preventDefault() {} });
 	return { pauseButton: () => nodes['hud-pause'].click({ currentTarget: { blur() {} } }), key, doc,
 		visibility: (hidden) => { doc.hidden = hidden; listeners.visibilitychange(); }, sentPause };
 }
+
+test('#708: the sandbox has no pause, Esc leads back to the lobby', async () => {
+	const env = await picked({ solo: true, queue: 0 });
+	try {
+		let left = 0;
+		const p = wirePause(env, env, { active: true, leave: () => left++ });
+		p.key('Escape');
+		p.visibility(true);
+		p.pauseButton();
+		assert.deepEqual([left, p.sentPause.length], [1, 0]);
+	} finally { env.restore(); }
+});
 const backShown = (box) => box.children.length === 1 && box.children[0].children[0].classes.has('card-back');
 
 test('#81: ⏸ pauses a solo run at once while only the result is open; the back and its time are kept', async () => {

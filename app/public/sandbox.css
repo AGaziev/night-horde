@@ -1,7 +1,7 @@
 /* #708. The sandbox: one move to repeat above the field, the evolutions under it. PC only, from 1280×720. */
 .in-sandbox .hud-xp, .in-sandbox .hud-center, .in-sandbox .hud-allies, .in-sandbox #hud-smithy, .in-sandbox .hud-pause,
 .in-sandbox .hud-marks, .in-sandbox .hud-challenge, .in-sandbox .hud-syn { display: none; }
-.sandbox { font: 500 18px/1.2 var(--camp-font); color: #efe3cc; }
+.sandbox { --camp-font: 'Alegreya SC', Georgia, serif; font: 500 18px/1.2 var(--camp-font); color: #efe3cc; }
 .sandbox kbd {
 	padding: 2px 7px;
 	border: 1px solid #8d8370;
