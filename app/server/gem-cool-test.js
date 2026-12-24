@@ -26,7 +26,7 @@ function run(r, sec) {
 	}
 }
 
-assert.equal(PROTO, 60); // #752 the flight, the circle and the toad
+assert.equal(PROTO, 59); // #752 the flight, the circle and the toad
 
 // --- 1. a gem out of reach waits GEM_COOL.after s hot, then cools once and crawls at GEM_COOL.speed ---
 {
