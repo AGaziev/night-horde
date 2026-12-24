@@ -5,6 +5,9 @@
 //   since #752   runs one circle round the place where the pack is now
 // In the air both turn towards the thickest side. The dash is pressed when six or more are close, by both:
 // into the calm as every bot does, and with «Полёт» through the crowd, as its card asks.
+// How she plays, for the search of a cause: SIM_WITCH_FLY=crowd|through|calm (into the crowd and round in it · the same dash,
+// then straight out on the far side · into the calm and away), SIM_WITCH_CIRCLE=0 never circles on purpose.
+const FLY = process.env.SIM_WITCH_FLY ?? 'crowd', CIRCLES = process.env.SIM_WITCH_CIRCLE !== '0';
 const EVERY = +(process.env.SIM_WITCH_EVERY ?? 4), LONGEST = 5.5, WIDE = 115;
 export const CARDS = ['witchBroom', 'witchThief', 'witchHat', 'witchToad', 'witchFlight', 'witchVirage', 'witchCircle', 'witchTsar'];
 const ANSWERS = { broom: ['witchBroom'], hat: ['witchHat'], circle: ['witchCircle', 'witchTsar'] };
@@ -14,10 +17,10 @@ const sum = (h, ids) => ids.reduce((a, id) => a + (h.arsenalStats?.[id] ?? 0), 0
 export const pressed = (r, h) => h.hp < h.maxHp * .35 || r.enemies.filter(e => !e.dead && (e.x - h.x) ** 2 + (e.y - h.y) ** 2 < 200 * 200).length >= 6;
 // Through the crowd, but with health to spare. null: into the calm.
 export function dashThrough(r, h) {
-	const g = h.arsenal?.witchFlight && h.hp > h.maxHp * .5 ? heap(r, h, 280) : null;
+	const g = FLY !== 'calm' && h.arsenal?.witchFlight && h.hp > h.maxHp * .5 ? heap(r, h, 280) : null;
 	return g && Math.hypot(g.x, g.y) > 24 ? unit(g.x, g.y) : null;
 }
-export const start = () => ({ next: 0, act: null, tries: {}, answered: {}, got: {}, flights: 0, up: false, lord: null });
+export const start = () => ({ next: 0, act: null, tries: {}, answered: {}, got: {}, flights: 0, up: false, lord: null, landed: -9, phases: {}, falls: [] });
 export const flying = (r, h) => (h.mount?.until > r.time && h.mount.glide ? h.mount : null);
 
 function heap(r, h, reach) {
@@ -38,7 +41,7 @@ function offer(r, h, extra) {
 	const b = h.arsenal ?? {};
 	if (b.witchBroom && extra[0]?.[0] === 1 && Math.hypot(extra[0][1] - h.x, extra[0][2] - h.y) < 320 && first(r, h, 260)) return 'broom';
 	if (b.witchHat && extra[1]?.[0] === 0 && first(r, h, 230)) return 'hat';
-	if (b.witchCircle && (b.witchTsar || !extra[2])) { const g = heap(r, h, 260); if (g && (g.n >= 2 || r.fin)) return 'circle'; }
+	if (CIRCLES && b.witchCircle && (b.witchTsar || !extra[2])) { const g = heap(r, h, 260); if (g && (g.n >= 2 || r.fin)) return 'circle'; }
 	return null;
 }
 const lead = {
@@ -59,6 +62,7 @@ const lead = {
 };
 
 export function steer(r, h, s, extra, vx, vy) {
+	if (flying(r, h) && h.arsenal?.witchFlight && FLY !== 'crowd') return FLY === 'calm' ? [vx, vy] : unit(h.fx || 1, h.fy || 0);
 	if (flying(r, h)) { const g = heap(r, h, 280); return g && Math.hypot(g.x, g.y) > 24 ? unit(g.x, g.y) : [vx, vy]; }
 	const danger = h.hp < h.maxHp * .35 || r.hostile.some(q => (q.x - h.x) ** 2 + (q.y - h.y) ** 2 < 90 * 90);
 	if (!s.act) {
@@ -81,4 +85,24 @@ export function watch(r, h, s) {
 	if (up && !s.up) s.flights++;
 	s.up = up;
 	if (!s.lord && r.fin?.lord) s.lord = { at: r.time, stats: { ...h.arsenalStats } };
+}
+
+// What she was doing when it hurt: in the air, two seconds after a landing, playing a card on foot, or simply walking.
+const phase = (r, h, s) => (h.mount?.until > r.time ? 'air' : r.time - s.landed < 2 ? 'land' : s.act?.kind ?? 'walk');
+const row = (s, k) => (s.phases[k] ??= { sec: 0, near: 0, held: 0, shot: 0, touch: 0 });
+export function ledger(r, h, s, dt) {
+	if (h.st !== 0) return;
+	if (h.mount?.until > r.time) s.landed = r.time;
+	const q = row(s, phase(r, h, s));
+	q.sec += dt;
+	for (const e of r.enemies) if (!e.dead && (e.x - h.x) ** 2 + (e.y - h.y) ** 2 < 130 * 130) { q.near += dt; if (e.hold) q.held += dt; }
+}
+export function wounds(r, hands) {
+	const own = r.hurtPlayer;
+	r.hurtPlayer = function (h, dmg, from, ...rest) {
+		const s = hands.get(h.pid), was = h.taken, st = h.st, k = s && phase(r, h, s), out = own.call(this, h, dmg, from, ...rest);
+		if (s && h.taken > was) row(s, k)[/:(shot|blast|aoe)$/.test(from) ? 'shot' : 'touch'] += h.taken - was;
+		if (s && st === 0 && h.st !== 0) s.falls.push([Math.round(r.time), k, from]);
+		return out;
+	};
 }

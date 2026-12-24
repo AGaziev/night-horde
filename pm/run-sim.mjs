@@ -103,6 +103,8 @@ function chooseHuman(h, choices) {
 // SIM_WANT="sickle,traps,nighthunter" (#436): heroes in seats SIM_WANT_SEATS (csv of pids, default "1") take any offered
 // card with one of these ids first — an addressed measurement of one build; the other seats pick as usual.
 const WANT = new Set(process.env.SIM_WANT?.split(',').filter(Boolean) ?? []);
+// SIM_SKIP: the same seats never take these ids while there is anything else (#752).
+const SKIP = new Set(process.env.SIM_SKIP?.split(',').filter(Boolean) ?? []);
 const WANT_SEATS = new Set((process.env.SIM_WANT_SEATS ?? '1').split(',').map(Number));
 // A seeded item decision must not consume the next enemy, critical or drop roll.
 const forgeSeed = Number(process.execArgv.find(a => a.startsWith('--random-seed='))?.split('=')[1] ?? 0);
@@ -140,6 +142,12 @@ function chooseLevel(h, hand) {
 }
 
 function chooseItem(h, hand, k) {
+	const i = chooseFree(h, hand, k);
+	if (!SKIP.size || !WANT_SEATS.has(h.pid) || !SKIP.has(hand.options[i])) return i;
+	const other = hand.options.findIndex((_, n) => !SKIP.has(hand.options[(i + n) % hand.options.length]));
+	return other < 0 ? i : (i + other) % hand.options.length;
+}
+function chooseFree(h, hand, k) {
 	const items = h.smithy.items;
 	const wanted = WANT_SEATS.has(h.pid) ? hand.options.findIndex(id => WANT.has(id)) : -1;
 	if (wanted >= 0) return wanted;
@@ -387,6 +395,7 @@ function runOnce(k) {
 	const loops = new Map(TURN ? [...r.heroes.values()].filter((h) => h.hero === 'stormcaller').map((h) => [h.pid, { next: 0, left: 0, a: 0, side: 1, loops: 0, withCard: 0, answered: 0, wait: [], lord: null }]) : []);
 	hands.clear();
 	if (hand) for (const h of r.heroes.values()) if (h.hero === 'witch') hands.set(h.pid, hand.start());
+	if (hand) hand.wounds(r, hands);
 	const danceState = new Map(); // per run: the dancer's clock is the room's
 	const dodges = { crowd:0, blast:0, shot:0, lord:0 };
 	const result = runToTerminal(r, { k, seconds: SECS, tickHz: TICK_HZ }, (i) => {
@@ -590,7 +599,7 @@ function runOnce(k) {
 			if (r.time > SECS * 0.6) TICKS.push(performance.now() - t0);
 		} else r.tick(dt);
 		if (TURN) watchLoops(r, loops);
-		for (const [pid, s] of hands) if (r.heroes.has(pid)) hand.watch(r, r.heroes.get(pid), s);
+		for (const [pid, s] of hands) if (r.heroes.has(pid)) { hand.watch(r, r.heroes.get(pid), s); hand.ledger(r, r.heroes.get(pid), s, dt); }
 		drainOffers(r, pending, choose, chooseBan);
 		if (FORGE_ITEMS) for (const h of r.heroes.values()) {
 			const hand = h.smithyChoice;
