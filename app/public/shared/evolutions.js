@@ -26,11 +26,11 @@ const lines = [
 		['quicksilver', 'Живая ртуть', 'Из лужи за тобой катится капля. Веди её сквозь врагов.', 'Поймай каплю для волны из следующей колбы.'],
 		['gild', 'Золото', 'Волна ртути превращает рядовых врагов в статуи на 1,5 с.', 'Сквозь статуи может пройти весь отряд.']],
 	['alchemist', 'teeth',
-		['fuel', 'Горючий след', 'За тобой тянется масло. Наступи на свой след, и по нему побежит огонь.', 'Сделай петлю и наступи, где искрит. Рывок поджигает сам.'],
+		['fuel', 'Горючий след', 'За тобой тянется масло. Наступи на свой след, и по нему побежит огонь.', 'Годится любая петля: пересеки свой след. Рывок поджигает сам.'],
 		['alchemistSalamander', 'Саламандра', 'По твоей горящей петле носится саламандра. Враги прыгают прочь.', 'Оставь петлю между собой и погоней.']],
 	['alchemist', 'flag',
-		['alchemistTiny', 'Мелюзга', 'Розовая колба делает врагов крошечными. Беги прямо по ним и дави!', 'От босса и крупных отскакивает малыш. Дави и его.'],
-		['alchemistGiant', 'Великан', 'Раздавил малыша и сам стал великаном. Топчи и обычных врагов!', 'Сворачивай на толпу, пока большой. Выстрелы всё ещё ранят.']],
+		['alchemistReaction', 'Реакция', 'Рвись через свои лужи. Они вскипят, и в пару враги слабеют.', 'В пару враг медленнее, а любой удар по нему сильнее на 25 %.'],
+		['alchemistChain', 'Цепная реакция', 'Вскипевшая лужа заводит соседние, даже если рывок их не задел.', 'Веди погоню по лужам и рвись вдоль них.']],
 	['spearmaiden', 'teeth',
 		['ranks', 'Прорыв', 'Беги на толпу. Копьё раздвинет рядовых и повернёт вслед за тобой.', 'Крупных обходи. Берегись выстрелов.'],
 		['spearmaidenSkewer', 'Вертел', 'Встречные виснут на копье. Сверни круто, и связка улетит в толпу.', 'Беги на толпу и отверни в последний миг.']],
@@ -110,9 +110,12 @@ const retired = [
 	['smith', 'tremor', 'whirl', 'Сотрясение', 'Удар молота на дуге оглушал соседей.'],
 	['stormcaller', 'stormcallerBow', 'stormcallerBow', 'Скакалка', 'За тобой тянулась верёвка из молнии. На повороте погоня прыгала через неё.'],
 	['stormcaller', 'stormcallerSparrows', 'stormcallerSparrows', 'Воробьи', 'На верёвку садились воробьи. На повороте они уносили врагов.'],
+	['alchemist', 'alchemistTiny', 'alchemistTiny', 'Мелюзга', 'Розовая колба уменьшала врагов, и их давили ногами.'],
+	['alchemist', 'alchemistGiant', 'alchemistGiant', 'Великан', 'Раздавив малыша, Алхимик сам становился великаном.'],
 ];
-// Frames of evo_cards.png in order: every card, then the pictures of v97 and v98 that live on here.
-const oldArt = ['chime', 'ranks', 'outpost', 'fuel', 'orb', 'whirl', 'stormcallerBow', 'stormcallerSparrows'];
+// Frames of evo_cards.png in order: every card, then the pictures of v97, v98 and v100 that live on here.
+const oldArt = ['chime', 'ranks', 'outpost', 'fuel', 'orb', 'whirl', 'stormcallerBow', 'stormcallerSparrows',
+	'alchemistTiny', 'alchemistGiant'];
 export const retiredCards = Object.create(null);
 for (const [hero, id, art, title, action] of retired) {
 	retiredCards[id] = [1, RETIRED, title, action, 'Больше не выдаётся.', 'special', null, hero, lines.length * 2 + oldArt.indexOf(art)];

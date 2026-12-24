@@ -26,7 +26,7 @@ function run(r, sec) {
 	}
 }
 
-assert.equal(PROTO, 58); // #699 the lightning out of the cloud
+assert.equal(PROTO, 63); // #758 the lees, the clouds and the poured lane
 
 // --- 1. a gem out of reach waits GEM_COOL.after s hot, then cools once and crawls at GEM_COOL.speed ---
 {

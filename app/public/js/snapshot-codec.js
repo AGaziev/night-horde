@@ -3,7 +3,8 @@
 // Format reference: DESIGN.md, «Снимок s».
 
 export const LIVING_PROTOCOL = '6'; // #683: moving Lord fronts and cast timestamps.
-export const PROTO = 58; // #699: the main lightning comes out of the cloud as forgefx 26, an older page would not draw it at all.
+export const PROTO = 63; // #758: p[16][9] of the alchemist lists the lees, the clouds and the poured lane, forgefx 40 to 42. 59 to 62 belong to #751, #752, #750 and #730.
+// 58 — #699: the main lightning comes out of the cloud as forgefx 26, an older page would not draw it at all.
 // 57 — #694: the first row of the storm caller in p[16][9] is the leap, an older page would draw a rope from it.
 // 56 — #710: p[16][11] lists the threads that hang now, 'thread' only sounds. 55 was never released.
 // 54 — #693: one card per level gives two things, `picks` in the smithy message.

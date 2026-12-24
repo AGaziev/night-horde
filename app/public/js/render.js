@@ -3465,7 +3465,7 @@ export class Renderer {
 			const k = (vt - l.st) / l.fuse;
 			if (k < 0 || k > 1.05) continue;
 			const kk = Math.min(1, k);
-			if (l.kind >= 4 && l.kind <= 7 && drawFlask(ctx, this.sprites, l, kk)) continue;
+			if (l.kind >= 4 && l.kind <= 6 && drawFlask(ctx, this.sprites, l, kk)) continue;
 			// Landing marker.
 			ctx.strokeStyle = `rgba(255,171,64,${0.3 + 0.6 * kk})`;
 			ctx.lineWidth = 2;

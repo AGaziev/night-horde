@@ -267,7 +267,7 @@ function flask(c, spot, small) {
 	const r = (small ? 37 : 51) * area,
 		dmg = power * mul * (small ? 0.5 : 1);
 	const id = room.nextId++, dose = alchemist.pour(c, small);
-	const appearance = dose?.charge ? (dose.charge.gold ? 2 : 1) : dose?.pink ? 3 : 0;
+	const appearance = dose?.charge ? (dose.charge.gold ? 2 : 1) : 0;
 	room.fx.push(['lob', id, round(p.x), round(p.y), round(spot.x), round(spot.y), 0.24, round(room.time * 1000) / 1000, 4 + appearance]);
 	later(c, 0.24, () => {
 		const src = sourceFor(c, small ? null : e => fromImpact(c, e));
@@ -278,7 +278,7 @@ function flask(c, spot, small) {
 		const z = room.addPatch(h, spot.x, spot.y, r, 1.65, dmg * 0.29, 0.43, effectSource(c.src, 'potion'), 0, 'mixture', 15, {
 			wet: true,
 			slow: 0.18,
-			zk: 5 + appearance % 3,
+			zk: 5 + appearance,
 			firstTick: { src: wet, seen: new Set() },
 		});
 		z.t = z.tick;

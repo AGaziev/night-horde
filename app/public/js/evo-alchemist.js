@@ -1,16 +1,13 @@
 import { stamp } from './evo-sprites.js';
-import { blit } from './sprites.js';
 
 const clamp = v => Math.max(0, Math.min(1, v));
-const goldSheets = new WeakMap(), pinkSheets = new WeakMap();
+const goldSheets = new WeakMap();
 const GOLD = [[42, 24, 23], [105, 54, 18], [151, 83, 15], [203, 121, 21],
 	[248, 172, 37], [255, 213, 79], [255, 241, 150], [255, 251, 224]];
-const PINK = [[21, 19, 32], [87, 28, 35], [135, 48, 85], [135, 48, 85],
-	[240, 98, 146], [240, 98, 146], [255, 182, 204], [246, 242, 231]];
 
 // Preserve the exact silhouette, feet, highlights and shadows of the original
 // enemy. This palette is computed once per loaded sheet, not on every frame.
-function gild(img, palette = GOLD) {
+function gild(img) {
 	const canvas = document.createElement('canvas');
 	canvas.width = img.width;
 	canvas.height = img.height;
@@ -21,7 +18,7 @@ function gild(img, palette = GOLD) {
 		if (!p[i + 3]) continue;
 		const l = p[i] * .32 + p[i + 1] * .54 + p[i + 2] * .14;
 		const shade = l < 26 ? 0 : l < 46 ? 1 : l < 69 ? 2 : l < 93 ? 3 : l < 116 ? 4 : l < 145 ? 5 : l < 181 ? 6 : 7;
-		p.set(palette[shade], i);
+		p.set(GOLD[shade], i);
 	}
 	ctx.putImageData(pixels, 0, 0);
 	return canvas;
@@ -32,19 +29,14 @@ export function statueSheet(sheet) {
 	return goldSheets.get(sheet);
 }
 
-function pinkSheet(sheet) {
-	if (sheet && !pinkSheets.has(sheet)) pinkSheets.set(sheet, { ...sheet, img: gild(sheet.img, PINK), flip: gild(sheet.flip, PINK) });
-	return pinkSheets.get(sheet);
-}
-
-// Fields 4–7 in 'lob' and 5–7 in 'zk' distinguish ordinary flasks, mercury, gold and the pink one.
+// Fields 4–6 in 'lob' and 5–7 in 'zk' distinguish ordinary flasks, mercury and gold.
 export function flask(ctx, sprites, l, u) {
-	const pink = l.kind === 7, sheet = sprites.get(pink ? 'evo_alchemist_flask' : 'evo_quick');
+	const sheet = sprites.get('evo_quick');
 	if (!sheet) return false;
 	const x = l.x0 + (l.x1 - l.x0) * u;
 	const y = l.y0 + (l.y1 - l.y0) * u - 53 * Math.sin(u * Math.PI);
-	const size = l.kind === 4 ? 36 : pink ? 46 : 49;
-	stamp(ctx, sheet, pink ? 0 : l.kind - 1, x, y, size, size, 1, (u - .5) * (pink ? 7 : 3));
+	const size = l.kind === 4 ? 36 : 49;
+	stamp(ctx, sheet, l.kind - 1, x, y, size, size, 1, (u - .5) * 3);
 	return true;
 }
 
@@ -53,51 +45,49 @@ export function puddle(ctx, sprites, kind, id, x, y, r) {
 	stamp(ctx, sprites.get('evo_tide'), kind - 2, x, y, size, size, .42, (id % 5) * 1.26);
 }
 
-// --- What stays on the ground after an event: pancakes, ash, footprints. Drawing only, one short list per game.
+// --- Ash that stays on the ground after a burnt body. Drawing only, one short list per game.
 const grounds = new WeakMap();
-const LASTS = { cake: 1.7, ash: 1.5, step: .5, big: 1.9 };
+const ASH = 1.5;
 function decals(game) {
 	if (!grounds.has(game)) grounds.set(game, []);
 	return grounds.get(game);
 }
 
-// Ready voices of the sound engine, only the pitch follows the streak.
+// Ready voices of the sound engine. A row of boiling pools climbs in pitch.
 function say(game, kind, x, y, n = 0) {
 	const s = game.sound;
 	if (!s?.at || !s.ready?.()) return;
 	try {
 		if (kind === 'strike') return s.fx(['dashcut', game.me], game);
-		const v = s.at(kind === 'coin' ? 'gem' : 'snap', game, x, y, kind === 'boom' ? .3 : .2, 0, .3);
+		const v = s.at('snap', game, x, y, kind === 'boil' ? .26 : .22, 0, .3);
 		if (!v) return;
-		if (kind === 'crunch') {
-			const f = 620 * 1.09 ** n;
-			s.hiss(v.out, v.t, 'bandpass', 1500, 700, 2, .07, .9);
-			s.tone(v.out, v.t + .02, 'triangle', f, f * 1.7, .13, .5);
-		} else if (kind === 'coin') s.bell(v.out, v.t, 82 + n, .5, .5);
-		else if (kind === 'pop') s.tone(v.out, v.t, 'sine', 420, 1500, .16, .6);
-		else if (kind === 'boom') { s.thump(v.out, v.t, 90, 42, .2, .9); s.tone(v.out, v.t, 'triangle', 160, 480, .28, .4); }
-		else if (kind === 'step') s.thump(v.out, v.t, 110, 55, .12, .5);
-		else if (kind === 'puff') { s.hiss(v.out, v.t, 'bandpass', 2600, 500, 1.4, .28, .8); s.tone(v.out, v.t, 'sine', 700, 170, .28, .3); }
+		if (kind === 'boil') {
+			const f = 210 * 1.12 ** n;
+			s.hiss(v.out, v.t, 'bandpass', 900, 3800, 1.1, .7, .8);
+			s.tone(v.out, v.t, 'sine', f, f * 2.3, .16, .5);
+			s.tone(v.out, v.t + .07, 'sine', f * 1.3, f * 2.8, .12, .35);
+		} else if (kind === 'burst') { s.thump(v.out, v.t, 95, 45, .18, .8); s.hiss(v.out, v.t, 'bandpass', 2400, 500, 1.2, .3, .8); }
 	} catch { /* A lost sound never breaks a frame. */ }
 }
 
+const boils = new WeakMap();
 // An event is heard and laid on the ground once, whichever layer meets it first.
 function meet(game, fx, own) {
 	if (fx.met) return;
 	fx.met = true;
-	const [type, x, y, a, b, c] = fx.data, list = decals(game), at = fx.start;
+	const [type, x, y, , b] = fx.data, list = decals(game), at = fx.start;
 	if (list.length > 60) list.splice(0, 20);
 	if (type === 10) { say(game, 'strike', x, y); if (own) game.shake = Math.max(game.shake || 0, 3); }
-	if (type === 13) list.push({ k: 'ash', x, y, at, own });
-	if (type === 20) say(game, 'pop', x, y);
-	if (type === 21 || type === 24) {
-		list.push({ k: type === 24 ? 'big' : 'cake', x, y, at, type: a, own });
-		say(game, c ? 'coin' : 'crunch', x, y, b);
-		if (own) game.shake = Math.max(game.shake || 0, 2);
+	if (type === 13) list.push({ x, y, at, own });
+	if (type === 40) {
+		const row = boils.get(game) || { n: 0, at: -9 };
+		row.n = at - row.at < .6 ? row.n + 1 : 0;
+		row.at = at;
+		boils.set(game, row);
+		say(game, 'boil', x, y, Math.min(row.n, 9));
+		if (own) game.shake = Math.max(game.shake || 0, b ? 1.5 : 3);
 	}
-	if (type === 30) { say(game, 'boom', x, y); if (own) game.shake = Math.max(game.shake || 0, 6); }
-	if (type === 31) say(game, 'puff', x, y);
-	if (type === 32) { list.push({ k: 'step', x, y, at, own }); say(game, 'step', x, y); if (own) game.shake = Math.max(game.shake || 0, 2.5); }
+	if (type === 42) say(game, 'burst', x, y);
 }
 
 // --- Oil, fire and the salamander
@@ -206,68 +196,33 @@ function lizard(ctx, art, [startCs, endCs, loop, jx, jy, jump, ...path], tm, alp
 	if (loop && out < 1) { const p = spot(run); stamp(ctx, dive, 0, p.x, p.y - 6, 74 - 24 * out, 74 - 24 * out, alpha * (1 - Math.abs(out - .4))); }
 }
 
-// --- The small ones and the giant
-// Sheets of the big ones whose small copy may run around, by enemy type.
-const BIG = ['bat', 'ghoul', 'wisp', 'skel', 'brute', 'boss', 'spitter', 'bloater', 'brood', 'ram', 'gunner', 'twin', 'twinhalf', 'sniper', 'shield', 'goldshade'];
-const MINI = { 0: 2, 1: 0, 2: 4, 3: 1, 4: 3, 6: 5, 7: 6, 14: 1 }; // enemy type -> row of the strip
-const mini = (type, mood, tm, seed) => 4 * (MINI[type] ?? 0) + (mood === 1 ? 2 : mood === 2 ? 3 : mood === 4 ? 0 : Math.floor(tm * (mood === 3 ? 5 : 13) + seed * .6) % 2);
-const pop = u => (u < 1 ? 1 + Math.sin(u * Math.PI * 2.5) * .35 * (1 - u) : 1);
+// --- The boiling pools
 const each = (list, n, visit) => { for (let i = 0; i + n <= list.length; i += n) visit(...list.slice(i, i + n)); };
+const SOAK = 1.5, POUR = .15; // as in server/evo-alchemist-brew.js and shared/mobility.js
 
-// The small ones are drawn above the ordinary crowd: in a thick pack they must not drown under grey bodies.
-const raised = new WeakMap();
-function raise(game, skin) {
-	const list = raised.get(game) || [];
-	raised.set(game, list);
-	return { ...skin, hide: true, over(ctx, x, y, { foot, flip }) { if (list.length < 60) list.push({ ...skin, x, y: y + foot * skin.scale, flip }); } };
-}
-function minis(ctx, art, game) {
-	const sheet = art.get('evo_alchemist_mini');
-	for (const q of raised.get(game)?.splice(0) || []) {
-		const s = q.gold ? statueSheet(sheet) : sheet, k = .5 * q.scale, mid = s.ch * k * .42;
-		ctx.save();
-		ctx.imageSmoothingEnabled = false;
-		ctx.globalAlpha *= q.alpha;
-		ctx.translate(q.x, q.y - mid);
-		if (q.rot) ctx.rotate(q.rot);
-		ctx.translate(0, mid);
-		ctx.scale(q.sx, q.sy);
-		blit(ctx, s, q.frame, 0, 0, k, q.flip);
-		ctx.restore();
+// Whoever stands in a cloud, and for a while after it, wears the stains. The server reads the same circles.
+const soaked = new WeakMap();
+function stained(game, pid, clouds, tm) {
+	if (!soaked.has(game)) soaked.set(game, new Map());
+	const heroes = soaked.get(game), p = {};
+	if (!heroes.has(pid)) heroes.set(pid, new Map());
+	const list = heroes.get(pid);
+	if (clouds.length) for (const id of game.view.b?.eIdx?.keys() ?? []) {
+		if (!game.enemyPos(id, p)) continue;
+		each(clouds, 5, (x, y, r, from, until) => { if (tm * 100 >= from && tm * 100 < until && Math.hypot(p.x - x, p.y - y) <= r + 6) list.set(id, tm + SOAK); });
 	}
+	for (const [id, until] of list) if (until <= tm || until > tm + SOAK + .1) list.delete(id);
+	return list;
 }
-
-function smallSkin(born, mood, type, id, tm, alpha) {
-	const age = tm - born / 100;
-	if (age < .16) { // the old body collapses in jelly wobbles
-		const u = clamp(age / .16);
-		return { calm: true, scale: 1 - .45 * u, sx: 1 + .35 * Math.sin(u * 9), sy: 1 - .3 * Math.sin(u * 9), alpha };
-	}
-	const k = pop((age - .16) / .45), hop = mood === 0 ? Math.abs(Math.sin(tm * 13 + id)) * 4 : mood === 1 ? Math.abs(Math.sin(tm * 22 + id)) * 7 : 0;
-	return {
-		calm: true, gold: mood === 4, sheet: 'evo_alchemist_mini', frame: mini(type, mood, tm, id), alpha, lift: hop,
-		scale: 1.3, sx: k * (mood === 3 ? 1 + .08 * Math.sin(tm * 11) : 1), sy: (2 - k) * (mood === 3 ? 1 - .08 * Math.sin(tm * 11) : 1),
-		rot: mood === 1 ? Math.sin(tm * 24 + id) * .16 : 0,
-	};
-}
-
-export function skins({ renderer, game, row, extra, tm, own }, enemy, hero) {
-	if (!extra) return;
-	const art = renderer.sprites, alpha = own ? 1 : .7;
-	const [, hot, , small, , giant, flats] = extra;
-	if (art.get('evo_alchemist_mini')) each(small, 4, (id, born, mood, type) => {
-		const skin = smallSkin(born, mood, type, id, tm, alpha);
-		enemy(id, skin.sheet ? raise(game, skin) : skin);
-	});
-	const torch = art.get('evo_alchemist_torch');
-	each(hot, 3, (id, end, kind) => {
+export function skins({ renderer, extra, tm, own }, enemy) {
+	const torch = renderer.sprites.get('evo_alchemist_torch'), alpha = own ? 1 : .7;
+	if (extra) each(extra[1], 3, (id, end, kind) => {
 		if (kind < 1) return;
-		const age = 1 - (end / 100 - tm), tiny = kind > 1, leap = age < .26 ? Math.sin(clamp(age / .26) * Math.PI) * (tiny ? 16 : 26) : Math.abs(Math.sin(tm * 15 + id)) * 8;
+		const age = 1 - (end / 100 - tm), leap = age < .26 ? Math.sin(clamp(age / .26) * Math.PI) * 26 : Math.abs(Math.sin(tm * 15 + id)) * 8;
 		enemy(id, {
 			calm: true, lift: leap, rot: Math.sin(tm * 19 + id) * .17, sx: age < .1 ? .8 : 1, sy: age < .1 ? 1.25 : 1,
-			...(tiny ? { sheet: 'evo_alchemist_mini', frame: mini(kind - 2, 1), scale: 1.3 } : {}),
 			over: (c, x, y, { flip, foot, h }) => {
-				const f = (Math.floor(tm * 14) + id) % 4, size = tiny ? 26 : Math.max(44, h * 1.25);
+				const f = (Math.floor(tm * 14) + id) % 4, size = Math.max(44, h * 1.25);
 				c.save();
 				c.translate(x + (flip ? 1 : -1) * size * .16, y + foot - size * .42);
 				if (flip) c.scale(-1, 1);
@@ -276,21 +231,36 @@ export function skins({ renderer, game, row, extra, tm, own }, enemy, hero) {
 			},
 		});
 	});
-	each(flats, 3, (id, end, kind) => {
-		const left = end / 100 - tm;
-		if (kind) { const u = 1 - left / .8, k = pop(clamp(u * 1.6)); enemy(id, { calm: true, sx: 1.12 * k, sy: .82 * (2 - k), alpha }); }
-		else { const up = clamp(1 - left / .18); enemy(id, { calm: true, sx: 1.5 - .5 * up, sy: .28 + .72 * up, alpha }); }
-	});
-	if (!giant) return;
-	const [from, until] = giant, left = until / 100 - tm;
-	let k;
-	if (from && left > 0) {
-		const u = (tm - from / 100) / .32;
-		k = u < 1 ? 1 + 1.05 * clamp(u) + Math.sin(clamp(u) * Math.PI * 2) * .3 : 2.05;
-		if (left < .5) k = Math.floor(left * 14) % 2 ? 1.75 : 2.05;
-	} else k = 1 + 1.05 * clamp(1 + left / .3) * (1 + .15 * Math.sin(left * 40)); // pf-f-f
-	const beat = left > 0 ? Math.sin(tm * 17) * .035 : 0;
-	hero(row[0], { scale: k, sx: 1 + beat, sy: 1 - beat, alpha: own ? 1 : .55 });
+}
+
+// A low hoop of vapour: the middle stays thin, the bodies inside are seen to the knees.
+const PUFFS = Array.from({ length: 9 }, (_, i) => ({ a: i * 2.4, d: i < 2 ? .28 : .5 + (i % 3) * .19, w: 1 - (i % 4) * .13 }));
+function vapour(ctx, art, [x, y, r, from, until], tm, alpha, front) {
+	const age = tm - from / 100, left = until / 100 - tm;
+	if (age < 0 || left <= 0) return;
+	const grow = clamp((age - .1) / .35), out = clamp(left / .8);
+	if (!front) {
+		stamp(ctx, art.get('evo_alchemist_froth'), Math.floor(tm * 6 + x) % 3, x, y + 4, 1.75 * r, 1.45 * r, alpha * clamp(age / .12) * (.35 + .5 * out));
+		return;
+	}
+	const sheet = art.get('evo_alchemist_vapor');
+	for (const [i, q] of PUFFS.entries()) {
+		const a = q.a + tm * (i % 2 ? .22 : -.18), d = r * q.d * (.5 + .5 * grow), w = r * .82 * q.w * (.55 + .45 * grow), lift = Math.sin(tm * 1.7 + i * 1.9) * 3;
+		stamp(ctx, sheet, i % 4, x + Math.cos(a) * d, y + Math.sin(a) * d * .78 - lift, w, w * .56, alpha * grow * out * (i < 2 ? .34 : .58));
+	}
+}
+
+// The reagent on the ground: under the hero while he pours, then it is spent or waits for a flask.
+function lane(ctx, art, [x0, y0, x1, y1, from, until, used], tm, x, y, alpha) {
+	const age = tm - from / 100, pouring = age < POUR + .1;
+	const tx = pouring ? x : x1, ty = pouring ? y : y1, l = Math.hypot(tx - x0, ty - y0), a = Math.atan2(ty - y0, tx - x0);
+	const fade = used ? clamp((until / 100 - tm) / .4) : clamp((until / 100 - tm) / .8) * (age > .6 ? .8 : 1);
+	if (l < 8 || l > 260 || fade <= 0) return;
+	const sheet = art.get('evo_alchemist_reagent'), n = Math.max(1, Math.round(l / 44));
+	for (let i = 0; i < n; i++) {
+		const u = (i + .5) / n;
+		stamp(ctx, sheet, (i * 3 + (used ? 0 : Math.floor(tm * 3 + i * .7))) % 4, x0 + (tx - x0) * u, y0 + (ty - y0) * u + 10, l / n + 10, 27, alpha * fade, a);
+	}
 }
 
 function ground(ctx, art, view, alpha) {
@@ -309,22 +279,40 @@ function ground(ctx, art, view, alpha) {
 			stamp(ctx, blot, 0, p.x, p.y + 10, 30, 22, alpha);
 		}
 	}
-	const list = decals(game), cakes = art.get('evo_alchemist_mini'), ash = art.get('evo_alchemist_ash'), dust = art.get('evo_alchemist_stomp');
+	if (extra) {
+		each(extra[3], 4, (px, py, r, until) => {
+			stamp(ctx, art.get('evo_alchemist_lees'), Math.abs(px + py) % 3, px, py, 2.1 * r, 1.75 * r, alpha * .8 * clamp((until / 100 - tm) / 1.5));
+		});
+		if (extra[5]) lane(ctx, art, extra[5], tm, x, y, alpha);
+		each(extra[4], 5, (...q) => vapour(ctx, art, q, tm, alpha, false));
+	}
+	const list = decals(game), ash = art.get('evo_alchemist_ash');
 	for (const q of list) {
-		const age = tm - q.at, life = LASTS[q.k];
-		if (age < 0 || age >= life) continue;
-		const a = (q.own ? 1 : .5) * clamp((life - age) / .35);
-		if (q.k === 'ash') stamp(ctx, ash, age % .5 < .12 ? 1 : 0, q.x, q.y + 6, 30, 30, a);
-		else if (q.k === 'step') stamp(ctx, dust, Math.min(3, Math.floor(age * 8)), q.x, q.y + 12, 128, 96, a);
-		else { const u = clamp(age / .16), s = (q.k === 'big' ? 62 : 36) * (1.3 - .3 * u); stamp(ctx, cakes, 4 * (MINI[q.type] ?? 0) + 3, q.x, q.y + 8, s * (1.25 - .25 * u), s * (.6 + .4 * u), a); }
+		const age = tm - q.at;
+		if (age >= 0 && age < ASH) stamp(ctx, ash, age % .5 < .12 ? 1 : 0, q.x, q.y + 6, 30, 30, (q.own ? 1 : .5) * clamp((ASH - age) / .35));
 	}
 	if (list.length && tm - list[0].at > 3) list.shift();
 }
 
 function front(ctx, art, view, alpha) {
-	const { game, extra, prevExtra, t, tm } = view;
+	const { game, extra, tm, x, y } = view;
+	const spots = art.get('evo_alchemist_stain'), at = {};
+	for (const [id, until] of stained(game, view.row[0], extra?.[4] ?? [], tm)) {
+		if (!game.enemyPos(id, at)) continue;
+		stamp(ctx, spots, id % 3, at.x, at.y - 4, 28, 28, alpha * .95 * clamp((until - tm) / .3));
+	}
 	if (!extra) return;
-	minis(ctx, art, game);
+	each(extra[4], 5, (...q) => vapour(ctx, art, q, tm, alpha, true));
+	const pour = extra[5], age = pour ? tm - pour[4] / 100 : 9;
+	if (age >= 0 && age < POUR + .12) {
+		const a = Math.atan2(y - pour[1], x - pour[0]), side = Math.cos(a) < 0 ? -1 : 1;
+		for (let i = 0; i < 4; i++) stamp(ctx, art.get('evo_alchemist_drops'), i % 3, x - Math.cos(a) * (16 + i * 17), y - 14 - Math.sin(a) * (16 + i * 17) + i * 5, 26 - i * 3, 26 - i * 3, alpha, i);
+		ctx.save();
+		ctx.translate(x - side * 15, y - 22);
+		ctx.scale(side, 1);
+		stamp(ctx, art.get('evo_alchemist_vial'), 0, 0, 0, 34, 34, alpha);
+		ctx.restore();
+	}
 	if (extra[0]) lizard(ctx, art, extra[0], tm, alpha, true);
 	const flame = art.get('evo_alchemist_flame'), p = {};
 	each(extra[1], 3, (id, end, kind) => {
@@ -333,13 +321,6 @@ function front(ctx, art, view, alpha) {
 		if (kind) { stamp(ctx, flame, (Math.floor(tm * 12) + id) % 4, p.x, p.y - 8, 22, 30, a); return; }
 		for (const j of [-1, 0, 1]) stamp(ctx, flame, (Math.floor(tm * 12) + j + 4) % 4, p.x + j * 13, p.y - 8 - (j ? 0 : 9), 30, 42, a);
 	});
-	for (const [id, kx, ky, type, mood, born] of extra[4]) {
-		const old = prevExtra?.[4]?.find?.(q => q[0] === id), qx = old ? old[1] + (kx - old[1]) * t : kx, qy = old ? old[2] + (ky - old[2]) * t : ky;
-		const sheet = pinkSheet(art.visual ? art.visual(BIG[type]) : art.get(BIG[type]));
-		if (!sheet) continue;
-		const age = tm - born / 100, size = 40 * pop(age / .5), hop = Math.abs(Math.sin(tm * (mood === 1 ? 22 : 13))) * 6 + Math.max(0, Math.sin(clamp(age / .4) * Math.PI)) * 40;
-		stamp(ctx, sheet, Math.floor(tm * 10) % Math.min(4, sheet.walk || 1), qx, qy - 8 - hop, size, size * sheet.ch / sheet.cw, alpha, mood === 1 ? Math.sin(tm * 24) * .16 : 0);
-	}
 }
 
 export function draw(view) {
@@ -374,7 +355,7 @@ export function draw(view) {
 	}
 	for (const { data, age } of events) {
 		const [type, ex, ey, a, b] = data;
-		if (type >= 10) { flash(ctx, art, type, age, ex, ey, a, b, tm, pale, x, y); continue; }
+		if (type >= 10) { flash(ctx, art, type, age, ex, ey, a, b, tm, pale); continue; }
 		if (age >= .22) continue;
 		const u = age / .22;
 		if (type === 1) {
@@ -384,38 +365,26 @@ export function draw(view) {
 	}
 }
 
-// A hoop of pink puffs. The middle is empty from the first frame, a boss and his marked blow stay in sight.
-function clap(ctx, art, age, x, y, r, alpha) {
-	if (age >= .4) return;
-	const sheet = art.get('evo_alchemist_cloud'), u = 1 - (1 - age / .4) ** 3, out = clamp((.4 - age) / .16);
-	for (let i = 0; i < 14; i++) {
-		const a = i * Math.PI / 7 + .2, d = r * (.78 + .36 * u) + (i % 3) * 6, size = (76 - (i % 3) * 13) * (.45 + .55 * out) * clamp(.6 + age * 6);
-		stamp(ctx, sheet, i % 4, x + Math.cos(a) * d, y + Math.sin(a) * d * .82, size, size, alpha);
-	}
-}
-
-function flash(ctx, art, type, age, x, y, a, b, tm, alpha, hx, hy) {
-	const strip = (key, life, w, h, dy = 0) => { if (age < life) stamp(ctx, art.get(key), Math.min(3, Math.floor(age / life * 4)), x, y + dy, w, h, alpha); };
+function flash(ctx, art, type, age, x, y, a, b, tm, alpha) {
 	if (type === 10 && age < .3) {
 		const u = age / .3, s = 70 + 70 * u;
 		stamp(ctx, art.get('evo_alchemist_strike'), 0, x, y + 14 - s * .42, s, s, alpha * clamp((1 - u) * 2));
 	} else if (type === 11 && age < .2) {
 		const u = age / .2;
 		stamp(ctx, art.get('evo_alchemist_glint'), 1, x + (a - x) * u, y + (b - y) * u - Math.sin(u * Math.PI) * 30, 30, 30, alpha, u * 6);
-	} else if (type === 20) clap(ctx, art, age, x, y, a, alpha);
-	else if (type === 22) strip('evo_alchemist_pop', .26, 60, 60, -8);
-	else if (type === 21) strip('evo_alchemist_crunch', .24, 58, 58, -4);
-	else if (type === 24) strip('evo_alchemist_crunch', .28, 96, 96, -6);
-	else if (type === 23) strip('evo_alchemist_crunch', .34, 130, 130, -a * .5);
-	else if (type === 30) strip('evo_alchemist_pop', .34, 160, 160, -20);
-	else if (type === 31 && age < .45) {
-		const u = age / .45;
-		stamp(ctx, art.get('evo_alchemist_puff'), Math.min(3, Math.floor(u * 4)), hx - 26 - 34 * u, hy - 26, 96, 64, alpha, Math.PI + Math.sin(age * 40) * .2);
+	} else if (type === 40 && age < .5) {
+		const size = 2.5 * a; // the oval of the pool is three quarters of the cell, its middle lies low
+		stamp(ctx, art.get('evo_alchemist_boil'), Math.min(4, Math.floor(age * 10)), x, y - size * .196, size, size, alpha * clamp((.5 - age) / .12));
+	} else if (type === 41 && age < .16) {
+		const u = age / .16;
+		for (const k of [0, .22]) if (u > k) stamp(ctx, art.get('evo_alchemist_drops'), k ? 1 : 0, x + (a - x) * (u - k), y + (b - y) * (u - k) - Math.sin((u - k) * Math.PI) * 26, 30, 30, alpha, u * 5);
+	} else if (type === 42 && age < .36) {
+		stamp(ctx, art.get('evo_alchemist_flash'), Math.min(2, Math.floor(age / .12)), x, y - a * .3, 2.1 * a, 1.4 * a, alpha);
 	}
 }
 
 export function status(id, { state, extra }) {
 	if (id === 'fuel') return extra?.[0] ? 'ящерица' : state?.[4]?.length ? 'огонь' : (state?.[3]?.length || 0) > 16 ? 'наступи' : '';
-	if (id === 'alchemistTiny') return extra?.[5]?.[0] ? 'великан' : extra?.[3]?.length || extra?.[4]?.length ? 'дави' : '';
+	if (id === 'alchemistReaction') return extra?.[4]?.length ? 'пар' : (extra?.[3]?.length || 0) >= 12 ? 'рвись' : '';
 	return '';
 }
