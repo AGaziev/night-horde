@@ -663,7 +663,7 @@ export class UI {
 			if (stats.textContent !== statLine) stats.textContent = statLine;
 			const details = living ? `Здоровье ${hp} · Скорость ${speed}` : '';
 			card.title = [name, status, rule, details].filter(Boolean).join(' · ');
-			if (p || loanable || living) card.setAttribute('aria-label', card.title);
+			if (p || loanable || locked || living) card.setAttribute('aria-label', card.title);
 			else card.removeAttribute('aria-label');
 		}
 		const heading = $('lobby-hero-title');

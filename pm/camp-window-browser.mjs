@@ -208,7 +208,7 @@ try {
 	const hero = id => page.locator('[data-rule-key="hero-' + id + '"]');
 	const storm = hero('stormcaller');
 	assert.equal(await storm.locator('.hero-name').innerText(), 'Буря');
-	assert.equal(await page.getByRole('button', { name: /Заклинательница бурь.*закрыт/ }).count(), 1);
+	assert.equal(await page.getByRole('button', { name: /Заклинательница бурь.*закрыт/i }).count(), 1);
 	assert.match(await storm.getAttribute('title'), /Заклинательница бурь.*победите любым героем/i);
 	await hero('witch').click();
 	await page.waitForFunction(() => window.__nh.state.hero === 'witch');

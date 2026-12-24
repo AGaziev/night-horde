@@ -136,7 +136,7 @@ export function conditionChips(lobby) {
 	if (lobby?.ruleset === HORDE) chips.push({ icon: 'horde', text: '', title: 'Орда против героев' });
 	else {
 		const mode = MODES[lobby?.mode] ?? MODES.night;
-		chips.push({ icon: 'clock', text: String(Math.round(mode.seconds / 60)), title: lobby?.ruleset === 'living' ? livingModeLabel(lobby) : `${mode.name} · ${Math.round(mode.seconds / 60)} мин` });
+		chips.push({ icon: 'time', text: String(Math.round(mode.seconds / 60)), title: lobby?.ruleset === 'living' ? livingModeLabel(lobby) : `${mode.name} · ${Math.round(mode.seconds / 60)} мин` });
 		const map = MAPS[lobby?.map] ?? MAPS[DEFAULT_MAP];
 		if (map) chips.push({ icon: 'map', text: '', title: map.name });
 		if (lobby?.dailySelected) chips.push({ icon: 'daily', text: '', title: lobby.daily?.name ? `Испытание дня: ${lobby.daily.name}` : 'Испытание дня' });
@@ -197,20 +197,17 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 	cuClose.addEventListener('click', () => setFocus(false));
 	const cuPrev = mk(doc, 'button', 'camp-icon camp-cu-step');
 	cuPrev.type = 'button';
-	cuPrev.dataset.uiIcon = 'prev';
+	cuPrev.dataset.uiIcon = 'back';
 	cuPrev.title = 'Предыдущий игрок';
 	cuPrev.setAttribute('aria-label', 'Предыдущий игрок');
 	cuPrev.addEventListener('click', () => step(-1));
 	const cuNext = mk(doc, 'button', 'camp-icon camp-cu-step camp-cu-next');
 	cuNext.type = 'button';
-	cuNext.dataset.uiIcon = 'next';
+	cuNext.dataset.uiIcon = 'back'; // turned by CSS
 	cuNext.title = 'Следующий игрок';
 	cuNext.setAttribute('aria-label', 'Следующий игрок');
 	cuNext.addEventListener('click', () => step(1));
 	const stage = mk(doc, 'div', 'camp-cu-stage');
-	const hint = mk(doc, 'div', 'camp-hint');
-	hint.hidden = true;
-	hint.setAttribute('aria-hidden', 'true');
 	const cuHero = figureImg(doc, null, 'camp-cu-hero');
 	stage.append(cuHero);
 	const cuPlate = mk(doc, 'div', 'camp-cu-platebox');
@@ -224,7 +221,7 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 	const shopBtn = root.querySelector('.camp-cu-shop');
 	const story = root.querySelector('.camp-cu-story');
 	shopBtn.addEventListener('click', () => onShop());
-	closeup.append(cuClose, cuPrev, cuNext, stage, cuPlate, evolutions, shelf, hint);
+	closeup.append(cuClose, cuPrev, cuNext, stage, cuPlate, evolutions, shelf);
 
 	const settings = $('lobby-settings');
 	function closeSettings(back) {
@@ -462,14 +459,6 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 		}
 		s.setAttribute('aria-label', label);
 		s.setAttribute('aria-description', socketRule(slot, item).join(' '));
-		const describe = () => {
-			hint.textContent = label;
-			hint.hidden = false;
-		};
-		s.addEventListener('focus', describe);
-		s.addEventListener('mouseenter', describe);
-		s.addEventListener('mouseleave', () => { if (doc.activeElement !== s) hint.hidden = true; });
-		s.addEventListener('blur', () => { hint.hidden = true; });
 		s.classList.toggle('empty', !item.id);
 		if (slot === 'hat' && item.id) s.append(hatPic(item.id));
 		else if ((slot === 'sign' || slot === 'weapon') && shopItem(item.id)) s.append(artwork(doc, shopItem(item.id), item.facet, 32, campAssets?.images));
@@ -486,6 +475,9 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 			s.append(f);
 		}
 		for (const n of s.querySelectorAll('.shop-ico, .hat-pic')) n.setAttribute('aria-hidden', 'true');
+		// #486: the socket speaks for its whole content.
+		for (const n of s.querySelectorAll('[title]')) n.removeAttribute('title');
+		s.title = label;
 		li.append(s);
 		return li;
 	}
@@ -510,7 +502,6 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 			setScales(cuHero, fig);
 		}
 		cuPlate.textContent = p.role === 'director' ? 'За орду' : HEROES[p.hero]?.name ?? p.name;
-		hint.hidden = true;
 		const active = doc.activeElement;
 		const picking = $('camp-pick');
 		const director = p.role === 'director';
@@ -566,15 +557,15 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 		const words = chips.map(c => c.title);
 		box.textContent = last.ruleset === HORDE ? 'Орда против героев · 15 мин' : words[0];
 		for (const chip of chips) {
-			if (chip.icon === 'clock' || chip.icon === 'horde' || (chip.icon === 'map' && (last.map ?? DEFAULT_MAP) === DEFAULT_MAP)) continue;
+			if (chip.icon === 'time' || chip.icon === 'horde' || (chip.icon === 'map' && (last.map ?? DEFAULT_MAP) === DEFAULT_MAP)) continue;
 			const ico = mk(doc, 'span', 'camp-ico');
 			ico.dataset.uiIcon = chip.icon;
 			ico.title = chip.title;
 			box.append(ico);
 		}
-		const title = (isHost ? 'Настройки комнаты: ' : 'Условия комнаты: ') + words.join(' · ');
-		box.title = title;
-		box.setAttribute('aria-label', title);
+		const title = isHost ? 'Настройки комнаты' : 'Условия комнаты';
+		box.title = [title, ...words].join('\n');
+		box.setAttribute('aria-label', title + ': ' + words.join(' · '));
 		conds.append(box);
 		if (hadFocus) box.focus({ preventScroll: true });
 	}

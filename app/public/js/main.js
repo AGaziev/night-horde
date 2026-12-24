@@ -22,6 +22,7 @@ import { cosmeticOwned, sanitizeCosmetic } from '/shared/cosmetics.js';
 import { renderHats, hatTag, renderHatCard, signMark } from './hats.js';
 import { setupCamp } from './camp.js';
 import { loadCampArt } from './camp-art.js';
+import { setupTips } from './camp-tips.js';
 import { sprites, campAssets, campHeroes } from './sprites.js';
 import { SHEETS } from '/shared/ogranka.js';
 import { HATS, hatOwned, sanitizeHat, signNotice, allHatsStats } from '/shared/hats.js';
@@ -171,6 +172,7 @@ net.on('opened', (msg) => shop.opened(msg));
 // #453 «Ночной лагерь»: the lobby scene. Codex's interface art and the sitting poses come by key from ui_key.json.
 const campArt = loadCampArt({ sprites, assets: campAssets }).catch(() => null);
 const camp = setupCamp({ onShop: id => shop.open(id ? 'shelf' : 'counter', id), onPickToggle: togglePick, onPickClose: closePick, art: campArt });
+setupTips();
 
 // #645. Decode only the embedded lobby before first contact (including automatic rejoin).
 // No pending room snapshot, screen switch or combat atlas in this promise.
@@ -1452,7 +1454,8 @@ function renderSound(st) {
 	speech.update();
 	btn.textContent = off ? '🔇' : '🔊';
 	btn.classList.toggle('off', off);
-	btn.setAttribute('aria-label', off ? 'Включить звук' : 'Выключить звук');
+	btn.title = (off ? 'Включить' : 'Выключить') + ' звук (M)';
+	btn.setAttribute('aria-label', btn.title);
 	btn.setAttribute('aria-pressed', String(off));
 	$('snd-music').value = Math.round(st.music * 100);
 	$('snd-sfx').value = Math.round(st.sfx * 100);
