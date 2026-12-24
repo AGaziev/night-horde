@@ -91,6 +91,11 @@ for (const [row, [hero, icon, first, next]] of lines.entries()) {
 	}
 }
 
+// #709. The pairs of a hero for a page that shows them all: [first, the one that grows from it].
+export function evolutionPairs(hero) {
+	return byHero[hero] ?? [];
+}
+
 // Moves replaced after v97. They are never offered, but a saved run still
 // names what the player really had. Their own pictures close the icon strip.
 export const RETIRED = 8;

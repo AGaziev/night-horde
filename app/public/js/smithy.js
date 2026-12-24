@@ -53,7 +53,7 @@ function icon(id) {
 	return atlasIcon(pic, weapon ? 'weapon' : 'passive', id);
 }
 
-function weaponIcon(id, fallback) {
+export function weaponIcon(id, fallback) {
 	const frame = common[id]?.[8];
 	if (frame == null) return icon(fallback);
 	const pic = el('span', 'smithy-icon arsenal-evolution-icon');
@@ -63,7 +63,7 @@ function weaponIcon(id, fallback) {
 }
 
 // #692. Frames of 32 px in evo_moves.png, half size next to a technique.
-function moveIcon(move, size) {
+export function moveIcon(move, size) {
 	const pic = el('span', 'card-move-icon' + (size === 16 ? ' small' : ''));
 	pic.style.backgroundPositionX = -size * Object.keys(MOVES).indexOf(move) + 'px';
 	pic.setAttribute('aria-hidden', 'true');

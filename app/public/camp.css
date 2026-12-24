@@ -528,7 +528,7 @@
 	position: absolute;
 	left: 0;
 	right: 0;
-	top: 318px;
+	top: 303px;
 	text-align: center;
 	font: 700 27px/1.1 var(--camp-font);
 	color: #f1e5c7;
@@ -537,7 +537,7 @@
 	position: absolute;
 	left: 0;
 	right: 0;
-	top: 375px;
+	top: 380px;
 	display: flex;
 	justify-content: center;
 	gap: 4px;
@@ -572,7 +572,7 @@
 #screen-lobby.camp .camp-socket .hat-pic, #screen-lobby.camp .camp-socket .shop-ico { image-rendering: pixelated; }
 #screen-lobby.camp .camp-hint {
 	position: absolute;
-	top: 444px;
+	top: 446px;
 	left: 2px;
 	right: 2px;
 	text-align: center;
@@ -850,6 +850,68 @@
 	font: 16px/1.4 system-ui, sans-serif;
 }
 #screen-lobby.camp .camp-page > form { float: right; }
+/* #709. The button in the own portrait and the window with the reels of the evolutions. */
+#screen-lobby.camp #evolutions-open {
+	position: absolute;
+	left: 84px;
+	top: 335px;
+	width: 272px;
+	height: 40px;
+	padding: 0;
+	border: var(--ui-nameplate-bw, 0) solid transparent;
+	border-image: var(--ui-nameplate-1-bi, none);
+	background: none;
+	color: var(--wax);
+	font: 700 21px/1 var(--camp-font);
+	cursor: pointer;
+}
+#screen-lobby.camp #evolutions-open[hidden] { display: none; }
+#screen-lobby.camp #evolutions-open:hover { filter: brightness(1.2); }
+#screen-lobby.camp #evolutions-open:focus-visible { outline: 2px solid var(--ash); outline-offset: 2px; }
+#screen-lobby.camp .camp-evolutions { width: 1196px; max-width: calc(100% - 32px); padding: 14px 24px 18px; font: 500 18px/1.2 var(--camp-font); }
+#screen-lobby.camp .camp-evolutions h2, #screen-lobby.camp .camp-evolutions form { margin: 0; }
+#screen-lobby.camp .camp-evolutions [hidden] { display: none; }
+#screen-lobby.camp .reel-tab {
+	min-width: 0;
+	padding: 4px;
+	border: 0;
+	background: rgba(40, 38, 28, .5);
+	box-shadow: inset 0 -2px 0 #544739;
+	color: #ded4bd;
+	font: 500 16px/1.2 var(--camp-font);
+	cursor: pointer;
+}
+#screen-lobby.camp .reel-tab:hover { background: #2b261c; }
+#screen-lobby.camp .reel-tab[aria-pressed="true"] { background: #3a2f1e; box-shadow: inset 0 -3px 0 #ff9a3c; color: #ffe0a8; }
+#screen-lobby.camp .reel-tab:focus-visible, #screen-lobby.camp .reel-screen:focus-visible { outline: 3px solid var(--ash); outline-offset: -3px; }
+#screen-lobby.camp .reel-body { display: grid; grid-template-columns: 864px 1fr; gap: 10px 14px; }
+#screen-lobby.camp .reel-stage { height: 486px; background: #0c0f0d; }
+#screen-lobby.camp .reel-screen { position: relative; display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
+#screen-lobby.camp .reel-screen video { display: block; width: 100%; height: 100%; }
+#screen-lobby.camp .reel-screen.paused::after {
+	content: '▶';
+	position: absolute;
+	right: 10px;
+	top: 10px;
+	padding: 8px 10px 8px 13px;
+	background: #12100e;
+	color: #ffe3ae;
+	font: 24px/1 system-ui;
+}
+#screen-lobby.camp .reel-words { display: grid; align-content: center; gap: 18px; height: 100%; margin: 0; padding: 0 60px; box-sizing: border-box; font-size: 22px; }
+#screen-lobby.camp .reel-tabs { display: grid; grid-template-rows: repeat(3, 1fr); gap: 6px; }
+#screen-lobby.camp .reel-tab { display: grid; grid-template-columns: 112px 1fr; align-content: center; align-items: center; padding: 0 8px 0 4px; text-align: left; }
+#screen-lobby.camp .reel-tab b { align-self: end; font-size: 20px; }
+#screen-lobby.camp .reel-tab > span:last-child { grid-column: 2; align-self: start; }
+#screen-lobby.camp .reel-pics { grid-row: 1 / 3; display: flex; justify-content: center; gap: 4px; }
+#screen-lobby.camp .reel-pics .smithy-icon { zoom: 3; }
+#screen-lobby.camp .reel-steps { grid-column: 1 / 3; display: flex; flex-wrap: wrap; align-items: center; min-height: 30px; margin: 0; padding: 0; list-style: none; color: #bdb39e; font-size: 20px; }
+#screen-lobby.camp .reel-steps li > span { display: inline-block; padding-bottom: 1px; border-bottom: 2px solid transparent; }
+#screen-lobby.camp .reel-steps:empty { visibility: hidden; }
+#screen-lobby.camp .reel-steps li + li::before { content: '→'; content: '→' / ''; margin: 0 8px; color: #8d8370; }
+#screen-lobby.camp .reel-steps li.on > span { color: #ffe0a8; border-color: #ff9a3c; }
+#screen-lobby.camp .reel-steps .card-move-icon { margin-right: 4px; vertical-align: -2px; }
+
 #screen-lobby.camp .camp-book-body {
 	clear: both;
 	max-height: calc(100dvh - 172px);

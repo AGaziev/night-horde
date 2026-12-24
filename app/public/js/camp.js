@@ -214,12 +214,17 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 	const cuHero = figureImg(doc, null, 'camp-cu-hero');
 	stage.append(cuHero);
 	const cuPlate = mk(doc, 'div', 'camp-cu-platebox');
+	// #709: evolution-reels.js opens its window from here.
+	const evolutions = mk(doc, 'button', 'camp-cu-evolutions', 'Посмотреть эволюции');
+	evolutions.id = 'evolutions-open';
+	evolutions.type = 'button';
+	evolutions.setAttribute('aria-haspopup', 'dialog');
 	const shelf = mk(doc, 'ol', 'camp-shelf');
 	shelf.setAttribute('aria-label', 'Вещи');
 	const shopBtn = root.querySelector('.camp-cu-shop');
 	const story = root.querySelector('.camp-cu-story');
 	shopBtn.addEventListener('click', () => onShop());
-	closeup.append(cuClose, cuPrev, cuNext, stage, cuPlate, shelf, hint);
+	closeup.append(cuClose, cuPrev, cuNext, stage, cuPlate, evolutions, shelf, hint);
 
 	const settings = $('lobby-settings');
 	function closeSettings(back) {
@@ -523,6 +528,7 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 		}
 		shopBtn.hidden = !mine;
 		story.hidden = !mine || director || !HEROES[p.hero];
+		evolutions.hidden = story.hidden || last.ruleset === 'living'; // no evolutions there
 		if (mine && !director && HEROES[p.hero]) {
 			story.dataset.heroStory = p.hero;
 			story.title = `История героя: ${HEROES[p.hero].name}`;
