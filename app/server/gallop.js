@@ -15,7 +15,7 @@ const FAR = 74, AIR = .24, DOWN = .6;
 // The sword cuts from straight ahead to well behind the shoulder, in radians from the heading.
 const FROM = -.15, TO = 2.5;
 // The other side must be this much thicker, and the sword stays where it is for a while.
-const THICKER = 1.35, KEEP = .35, WATCH = 190;
+const THICKER = 1.35, KEEP = .6, WATCH = 190;
 // A boss takes a share of a blow and not from every swing.
 const BOSS = .5, AGAIN = .8;
 
@@ -79,8 +79,9 @@ function choose(room, h, q, now, first = false) {
 	for (const e of room.grid.query(h.x, h.y, WATCH, [])) {
 		if (e.dead || e.immuneT > now) continue;
 		const dx = e.x - h.x, dy = e.y - h.y, d = Math.hypot(dx, dy), across = u.x * dy - u.y * dx;
-		if (d > WATCH || Math.abs(across) < 8 || q.struck.has(e.id)) continue;
-		const w = d < GALLOP.reach ? 2 : 1;
+		if (d > WATCH || Math.abs(across) < 8) continue;
+		// Whoever has had his blow still counts, but by half: the sword goes where there is work left.
+		const w = (d < GALLOP.reach ? 2 : 1) * (q.struck.has(e.id) ? .5 : 1);
 		if (across > 0) right += w; else left += w;
 	}
 	const mine = q.side > 0 ? right : left, other = q.side > 0 ? left : right;

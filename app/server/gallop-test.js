@@ -234,17 +234,19 @@ test('#730 a second dash gives a whole new gallop, a fall ends it', () => {
 	assert.equal(mounted(h, room.time), null);
 });
 
-test('#730 a dash into the edge of the map still ends in the saddle, and the horse stays inside', () => {
+test('#730 a dash into the wall of the final ring ends in the saddle, the horse stays inside and the sword works', () => {
 	const { room, h, foe, dash, tick } = fight();
-	for (let i = 0; i < 200 && !h.dash; i++) { h.x -= 40; tick(); if (h.x < 80) break; } // to the edge
-	const from = h.x;
-	dash(-1, 0);
+	room.startFinale([h]);
+	const f = room.fin, out = () => Math.hypot(h.x - f.cx, h.y - f.cy);
+	room.enemies.length = 0;
+	h.x = f.cx + f.r - 60; h.y = f.cy;
+	tick();
+	dash(1, 0);
 	for (let i = 0; i < 30 && !h.mount; i++) tick();
 	assert(h.mount?.gallop, 'the horse is here');
-	const e = foe(30, 40);
+	const e = foe(-30, 40);
 	e.hp = e.maxHp = 1e5;
-	for (let i = 0; i < 40; i++) tick(-1, 0);
-	assert(Number.isFinite(h.x) && h.x <= from + 1);
+	for (let i = 0; i < 30; i++) { tick(1, 0, 1.5); assert(out() <= f.r, 'inside'); }
 	assert(e.hp < 1e5, 'the sword works at the wall');
 });
 

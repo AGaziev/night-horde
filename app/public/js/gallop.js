@@ -4,16 +4,18 @@
 // Both are states, a screen that has just come back draws the same.
 // forgefx 60 is the start, 61 the thrown bodies, 62 a swing, 63 the places of the cuts.
 import { stamp } from './evo-sprites.js';
-import { GALLOP } from '../shared/arsenal.js';
+import { GALLOP } from '/shared/arsenal.js';
 
-// World pixels: the art is twice as dense. SEAT lifts the hero, so the horse hides his legs.
-const HORSE = [88, 68], BLADE = [108, 24], GRIP = 13, SEAT = 27, CHEST = 13;
-const RISE = .2, LEAVE = .34, TOSS = .17, HOP = .24, GET = .24, PUFF = .55;
+// World pixels. SEAT lifts the hero, so the horse hides his legs. SADDLE: how much higher the saddle is in each frame.
+const HORSE = [120, 93], BLADE = [130, 29], GRIP = 16, SEAT = 43, CHEST = 13, SADDLE = [1, 4, -1, -1, 1, 0];
+// He is in the saddle at once, under the smoke. At the end the horse bolts from under him.
+const RISE = .2, MOUNT = .07, LEAVE = .36, BOLT = 460, OFF = .24, TOSS = .17, HOP = .24, GET = .24, PUFF = .55;
 // The sword in radians from the heading: carried, before a cut and after it. The same arc as on the server.
 const CARRY = 1.2, FROM = -.3, TO = 2.5, CUT = GALLOP.wind + .13;
 const clamp = v => Math.max(0, Math.min(1, v)), ease = k => k * k * (3 - 2 * k), mix = (a, b, k) => a + (b - a) * k;
 const near = a => Math.atan2(Math.sin(a), Math.cos(a));
 
+const frameOf = q => (q.pace ?? 200) < 40 ? 3 : Math.floor(q.run / 26) % 6;
 const riding = (row, tm) => { const q = row[16]?.[10]; return q?.[4] && tm < q[1] / 100 && tm >= (q[5] ?? 0) / 100 ? q : null; };
 
 // One rider's horse: when it came and went, where it looks, the hand with the sword.
@@ -80,27 +82,27 @@ function steed(ctx, renderer, q, x, y, tm) {
 	const smoke = come < 1 || q.gone, sheet = renderer.sprites.get(smoke ? 'evo_common_horse_rise' : 'evo_common_horse');
 	if (!sheet || away >= 1) return;
 	const frame = smoke ? Math.max(0, Math.min(3, Math.floor(4 * (q.gone ? 1 - away : come))))
-		: (q.pace ?? 200) < 40 ? 3 : Math.floor(q.run / 26) % 6;
+		: frameOf(q);
 	ctx.save();
 	ctx.imageSmoothingEnabled = false;
 	ctx.globalAlpha *= 1 - away * away;
 	ctx.translate(x, y);
 	ctx.rotate(Math.sin(q.a) * .13 * (q.flip ? -1 : 1)); // uphill and downhill
 	if (q.flip) ctx.scale(-1, 1);
-	ctx.drawImage(sheet.img, frame * sheet.cw, 0, sheet.cw, sheet.ch, -HORSE[0] / 2, -HORSE[1] + 1, ...HORSE);
+	ctx.drawImage(sheet.img, frame * sheet.cw, 0, sheet.cw, sheet.ch, -HORSE[0] / 2, -HORSE[1] + 3, ...HORSE);
 	ctx.restore();
 }
 
 export function gallopSkins(view, now, skins, heroSkins) {
 	const { renderer, row, events, tm } = view, pid = row[0], q = horse(view);
 	if (q && !heroSkins.has(pid)) {
-		const come = ease(clamp((tm - q.born) / RISE)), left = q.gone ? 1 - ease(clamp((tm - q.gone) / .2)) : 1;
-		const beat = (q.pace ?? 200) < 40 ? 0 : Math.sin(q.run / 26 / 6 * Math.PI * 2), seat = SEAT * come * left + 2.5 * beat * left;
+		const come = ease(clamp((tm - q.born) / MOUNT)), left = q.gone ? 1 - ease(clamp((tm - q.gone) / OFF)) : 1;
+		const beat = SADDLE[tm - q.born < RISE || q.gone ? 1 : frameOf(q)], seat = (SEAT + beat) * come * left;
 		const blade = renderer.sprites.get('evo_common_blade'), p = pose(q, events, tm), a = q.a + p.rel, far = Math.sin(a) < -.25;
 		const arm = (ctx, x, top) => { if (left > .02) sword(ctx, blade, x + Math.cos(a) * 8, top - CHEST + 12 - p.up + Math.sin(a) * 6, a, come * left); };
-		const stay = q.gone ? { x: q.x + Math.cos(q.a) * 190 * (tm - q.gone), y: q.y + Math.sin(q.a) * 190 * (tm - q.gone) } : null;
+		const stay = q.gone ? { x: q.x + Math.cos(q.a) * BOLT * (tm - q.gone), y: q.y + Math.sin(q.a) * BOLT * (tm - q.gone) } : null;
 		if (left > 0 || !q.gone) heroSkins.set(pid, {
-			lift: seat, name: seat, moving: q.gone ? undefined : false, rot: q.gone ? 0 : (q.flip ? -1 : 1) * (.05 + .035 * beat),
+			lift: seat, name: seat, moving: q.gone ? undefined : false, rot: q.gone ? 0 : (q.flip ? -1 : 1) * (.05 + .015 * beat),
 			under(ctx, x, top) { if (far) arm(ctx, x, top); },
 			over(ctx, x, top) {
 				steed(ctx, renderer, q, stay?.x ?? x, stay ? stay.y + 19 : top + seat + 19, tm);

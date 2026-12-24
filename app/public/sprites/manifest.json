@@ -4416,5 +4416,75 @@
       36
     ],
     "bodyRadius": 0
+  },
+  "evo_common_horse": {
+    "file": "evo_common_horse.png",
+    "cell": [
+      176,
+      136
+    ],
+    "frames": 6,
+    "fps": 0,
+    "anchor": [
+      88,
+      135
+    ],
+    "bodyRadius": 0
+  },
+  "evo_common_horse_rise": {
+    "file": "evo_common_horse_rise.png",
+    "cell": [
+      176,
+      136
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      88,
+      135
+    ],
+    "bodyRadius": 0
+  },
+  "evo_common_blade": {
+    "file": "evo_common_blade.png",
+    "cell": [
+      216,
+      48
+    ],
+    "frames": 1,
+    "fps": 0,
+    "anchor": [
+      26,
+      24
+    ],
+    "bodyRadius": 0
+  },
+  "evo_common_slash": {
+    "file": "evo_common_slash.png",
+    "cell": [
+      224,
+      224
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      112,
+      112
+    ],
+    "bodyRadius": 0
+  },
+  "evo_common_cut": {
+    "file": "evo_common_cut.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      32,
+      32
+    ],
+    "bodyRadius": 0
   }
 }

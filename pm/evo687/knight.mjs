@@ -60,8 +60,7 @@ const herd = ({ room, h }) => {
 	});
 };
 // #730: a squad of other heroes rides beside the player, again and again, so every hero is seen in the saddle.
-const squad = heroes => ({ room, h }) => {
-	heroes.forEach((hero, i) => room.addPlayer(2 + i, hero, hero));
+const riders = ({ room, h }) => {
 	const pals = [...room.heroes.values()].filter(o => o !== h);
 	let request = 0;
 	pals.forEach((o, i) => { o.x = h.x - 40; o.y = h.y + [-150, 150, 260][i]; o.maxHp = o.hp = 5000; });
@@ -85,9 +84,13 @@ const pack = (n = 46, hp = 2) => ({ spawn }) => { let q = 77; const r = () => ((
 const boss = ({ spawn, room }) => { spawn(230, 0, 'ram', 60); for (let i = 0; i < 10; i++) spawn(200 + i % 3 * 40, -160 + i * 36, i % 2 ? 'ghoul' : 'skel', 2); };
 export const scenes = {
 	spur: film(['spur', 'dash'], spur, 23000, { waves: false, setup: herd }), spurTop: film(['spur', ...Array(5).fill('dash')], spur, 23000, { waves: false, setup: herd }),
-	riders: { ...parade, setup: squad(['witch', 'ranger', 'alchemist']) }, riders2: { ...parade, setup: squad(['smith', 'stormcaller', 'spearmaiden']) }, riders3: { ...parade, setup: squad(['herald']) },
-	// The edge of the map, then a fall in the middle of a ride and a lift at once.
-	spurWall: { cards: ['teeth', 'spur', ...Array(5).fill('dash')], hp: 5000, setup({ room, h, spawn }) { h.x = 160; for (let i = 0; i < 24; i++) spawn(-60 + i % 6 * 40, -160 + Math.floor(i / 6) * 90, i % 2 ? 'ghoul' : 'skel', 4); }, async play({ dash, wait, shot, down, up }) { await wait(900); await dash('A', 260); await down('A'); await wait(500); await shot('1'); await wait(700); await shot('2'); await up('A'); await wait(1500); } },
+	riders: { ...parade, squad: ['witch', 'ranger', 'alchemist'], setup: riders }, riders2: { ...parade, squad: ['smith', 'stormcaller', 'spearmaiden'], setup: riders }, riders3: { ...parade, squad: ['herald'], setup: riders },
+	// The only wall there is, the ring of the final fight, then a fall in the middle of a ride and a lift at once.
+	spurWall: { cards: ['teeth', 'spur', ...Array(5).fill('dash')], hp: 5000, setup({ room, h, spawn }) {
+		room.startFinale([h]);
+		h.x = room.fin.cx - room.fin.r + 260; h.y = room.fin.cy;
+		for (let i = 0; i < 24; i++) spawn(-150 + i % 6 * 40, -120 + Math.floor(i / 6) * 80, i % 2 ? 'ghoul' : 'skel', 4);
+	}, async play({ dash, wait, shot, down, up }) { await wait(900); await dash('A', 260); await down('A'); await wait(500); await shot('1'); await wait(700); await shot('2'); await up('A'); await down('W'); await wait(500); await shot('3'); await up('W'); await wait(1200); } },
 	spurFall: { cards: ['teeth', 'spur', ...Array(5).fill('dash')], hp: 300, ally: 'witch', allyAt: [60, 60], setup({ room, h, ally, spawn }) {
 		for (let i = 0; i < 20; i++) spawn(200 + i % 5 * 50, -120 + Math.floor(i / 5) * 80, 'ghoul', 4);
 		ally.maxHp = ally.hp = 5000;

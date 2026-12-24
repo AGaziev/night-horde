@@ -26,6 +26,7 @@ let active, origin;
 Room.prototype.start = function (...args) {
 	Math.random = generator(scene.seed ?? 4303);
 	if (scene.ally) this.addPlayer(2, 'Напарник', scene.ally);
+	(scene.squad ?? []).forEach((hero, i) => this.addPlayer(2 + i, 'Напарник ' + (i + 1), hero));
 	const ok = start.apply(this, args);
 	if (!ok) return ok;
 	const h = this.heroes.get(1), ally = this.heroes.get(2);
