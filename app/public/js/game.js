@@ -532,7 +532,7 @@ export class Game {
 	}
 
 	dashCooldown() {
-		return DASH.cooldown;
+		return this.forgeLevels ? this.arsenalBuild().stats.dash : DASH.cooldown;
 	}
 
 	speedMul() {

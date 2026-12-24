@@ -52,7 +52,7 @@ function fight(items = ['dash'], hero = 'knight', ally = false) {
 	return { room, h, tick, foe, dash, land, seen };
 }
 
-test('#730 the gallop starts after the dash, lasts by the rank and never touches the recharge', () => {
+test('#730 the gallop starts after the dash, lasts by the rank, the old shorter recharge stays', () => {
 	for (const [rank, seconds] of [[1, 1.5], [3, 2.5], [5, 3.5]]) {
 		const { room, h, dash, tick } = fight(Array(rank).fill('dash'));
 		assert.equal(specs('knight', h.arsenal).gallop, seconds);
@@ -66,7 +66,7 @@ test('#730 the gallop starts after the dash, lasts by the rank and never touches
 		assert.deepEqual(arsenalRow(h, room)[10], mountRow(h, room.time));
 		while (mounted(h, room.time)) tick();
 		assert(Math.abs(room.time - from - seconds) < .07, rank + ': ' + (room.time - from));
-		assert.equal(room.dashCooldown(h), DASH.cooldown);
+		assert.equal(room.dashCooldown(h), DASH.cooldown - .24 * rank);
 	}
 	const { h, land, room } = fight([]);
 	land();
@@ -162,7 +162,8 @@ test('#730 the card tells about the gallop, not about percent of a recharge', ()
 	const first = cardInfo('knight', {}, 'dash'), next = cardInfo('knight', { dash: 1, spur: 1 }, 'dash', null, 3);
 	assert.match(first.body, /После рывка 1,5 с скачешь/);
 	assert.match(next.body, /2,5 с вместо 1,5 с/);
-	assert.doesNotMatch(first.body + next.body, /ерезарядк/);
+	assert.doesNotMatch(first.body + next.body, /готов/, 'the recharge is a footnote');
+	assert.match(first.note, /готов на 0,24 с раньше/);
 	assert.equal(cardBrief('knight', {}, 'dash').line, 'Рывок перейдёт в галоп на 1,5 с');
 	assert.equal(cardBrief('knight', { dash: 1, spur: 1 }, 'dash').line, 'Галоп после рывка 1,5 → 2,5 с');
 });

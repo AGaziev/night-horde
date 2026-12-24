@@ -112,7 +112,7 @@ export const styles = {
 };
 export const weaponName = hero => styles[hero]?.name ?? WEAPONS[HEROES[hero]?.weapon]?.name ?? 'Кузня';
 export const HAMMER_REACH = 105;
-// #730 «Шпора»: what the hero does after a dash. The recharge of the dash itself never depends on cards.
+// #730 «Шпора»: what the hero does after a dash. The old shorter recharge stays beside it, in the note of the card.
 export const GALLOP = { speed: 1.5, seconds: rank => (rank ? 1 + rank / 2 : 0) };
 const GUARD = 8;
 const common = {
@@ -384,7 +384,7 @@ const common = {
 			had
 				? 'После рывка скачешь ' + pretty(GALLOP.seconds(n)) + ' с вместо ' + pretty(GALLOP.seconds(had)) + ' с. Враги разлетаются с пути.'
 				: 'После рывка ' + pretty(GALLOP.seconds(n)) + ' с скачешь в полтора раза быстрее, и враги разлетаются с пути.',
-		'Прорывайся сквозь толпу. Боссы и элита не отступят.',
+		'Боссы и элита не отступят.',
 		'spur',
 	],
 	hold: [
@@ -455,6 +455,7 @@ function specs(hero, b) {
 		range: range * far,
 		reach: BASE_MAGNET + (b.reach || 0) * 22,
 		speed: HEROES[hero].speed * (1 + 0.08 * (b.boots || 0)),
+		dash: DASH.cooldown - 0.24 * (b.dash || 0),
 		gallop: GALLOP.seconds(b.dash || 0),
 		cap: b.spring ? b.spring + 1 : 0,
 		wind: 64 - 8 * (b.pawl || 0),
@@ -559,7 +560,7 @@ function cardInfo(hero, b, id, live = null, n = (b[id] || 0) + 1) {
 		boots: delta('speed', 'Скорость'),
 		hold: 'По той же цели +' + 19 * n + '%',
 	};
-	let note = bonus[id] || text(hint),
+	let note = bonus[id] || text(hint) + (id === 'dash' ? ' Рывок готов на ' + pretty(0.24 * (n - had)) + ' с раньше.' : ''),
 		title = name,
 		body = text(effect);
 	if (id === 'teeth' || id === 'special') [title, body, note] = signatures[hero][id === 'teeth' ? 0 : 1];
