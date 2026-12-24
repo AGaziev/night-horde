@@ -8,7 +8,7 @@
 //   lift   pixels the mark is raised by when something sits on the hero's head
 //   attack true when the everyday attack belongs to the move, [from, to] or a number of seconds from the start when only its first blows do; otherwise it waits, one move at a time
 //   each   runs after every tick of the server and only takes away what hides the move: in heraldHat the wave of the everyday blow, its ring and
-//          its damage, in stormcallerCloud the inborn net of the hero, which draws lightning between everybody she has hit
+//          its damage, in stormcallerCloud the inborn net of the hero with its damage: it draws lightning between everybody she has hit
 //   hide   methods of the renderer that draw something unrelated to the move
 //   slow   [from, to, times] slow motion
 //   cut    [from, to] left out of the reel: an effect may be drawn a few frames after its hit
@@ -208,7 +208,7 @@ export const scenes = {
 			.concat(at('ghoul', 12, [-440, 20], [-452, -14], [-456, 52], [-470, 6], [-476, 36], [-484, -24], [-490, 62], [-500, 18])),
 		hand: [[1.5, 2.47, 'D'], [3.5, 3.6, 'D'], [3.55, 'dash']],
 		slow: [[1.25, 1.5, 2], [2.55, 3, 2], [3.95, 4.4, 2]],
-		steps: [[.1, 'Стой: корми тучу', 'stop', 1.3, 'Стой: тень кормит тучу'], [1.2, 'бьёт втрое'], [1.5, 'беги: гром', 'run', .95, 'Беги из тени'],
+		steps: [[.1, 'Стой: корми тучу', 'stop', 1.3, 'Стой: тень кормит тучу'], [1.2, 'три молнии'], [1.5, 'беги: гром', 'run', .95, 'Беги из тени'],
 			[2.5, 'улов', null, 1, 'Гром втянул упырей в тучу'], [3.1, 'рывок', 'dash', 1, 'Снова из тени · пробел'], [3.93, 'упыриный дождь', null, 1.25, 'Упыриный дождь на новую толпу']],
 	},
 	stormcallerTroika: {
