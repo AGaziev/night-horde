@@ -1,0 +1,183 @@
+// #486: every icon of the lobby at 1280×720 — frames of the states (host, guest, chat, portrait, menus, countdown)
+// and the caption of each icon on hover and on keyboard focus. Real server and clients, Chromium headless, --mute-audio.
+// The same script runs on a revision without captions (SHOTS_ONLY=1): frames only, no assertions.
+// PLAYWRIGHT_MODULE=<…/index.mjs> REVIEW_OUTPUT=<dir> [ROOT=<checkout>] [CHROME=<binary>] [SHOTS_ONLY=1] node pm/lobby-icons-browser.mjs
+import assert from 'node:assert/strict';
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+import { spawn } from 'node:child_process'; import { once } from 'node:events'; import { setTimeout as wait } from 'node:timers/promises';
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const root = path.resolve(process.env.ROOT || new URL('../', import.meta.url).pathname) + '/';
+assert.ok(process.env.REVIEW_OUTPUT, 'Set REVIEW_OUTPUT');
+const out = path.resolve(process.env.REVIEW_OUTPUT);
+fs.mkdirSync(out, { recursive: true });
+const shotsOnly = !!process.env.SHOTS_ONLY;
+const port = +(process.env.PORT || 34486), url = 'http://127.0.0.1:' + port;
+const runs = fs.mkdtempSync(path.join(os.tmpdir(), 'lobby-icons-'));
+const log = fs.openSync(path.join(out, 'server.log'), 'w');
+const child = spawn(process.execPath, [path.join(root, 'app/server/server.js')], {
+	cwd: root + 'app', env: { ...process.env, PORT: String(port), VIBE_APP_KEY: '', HORDE_RUNS_DIR: runs }, stdio: ['ignore', log, log],
+});
+const exit = once(child, 'exit');
+const errors = [], captions = {};
+let browser;
+
+async function open(name, query = '') {
+	const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+	const p = await ctx.newPage();
+	p.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
+	await p.goto(url + '/' + query);
+	await p.waitForFunction(() => window.__nh?.net.connected);
+	await p.locator('#menu-name').fill(name);
+	return p;
+}
+async function shot(p, name) {
+	await wait(250);
+	await p.screenshot({ path: path.join(out, name + '.png') });
+	console.log('shot', name);
+}
+
+// Everything the player sees as a picture without its own words. A new icon of the lobby must be found by this list.
+const ICONS = '[data-ui-icon], .snd-btn, .chat-toggle, .chat-close, .chat-send, .camp-socket';
+
+// What the caption says and covers now. `k` — the icon, or null for the focused element.
+const readTip = (p, k) => p.evaluate((i) => {
+	const e = i === null ? document.activeElement : document.querySelector(`[data-check="${i}"]`);
+	const tip = document.getElementById('camp-tip'), open = !!tip?.matches(':popover-open');
+	const r = tip?.getBoundingClientRect(), o = e.getBoundingClientRect();
+	const cross = (q) => q.width && q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top;
+	const covers = !open ? [] : [...document.querySelectorAll('button, input, a')].filter((x) => !x.contains(e) && !e.contains(x)
+		&& !x.classList.contains('camp-seat') && x.checkVisibility({ visibilityProperty: true }) && cross(x.getBoundingClientRect()));
+	return {
+		icon: e.dataset.uiIcon ?? e.dataset.slot ?? (e.id || e.className), text: open ? tip.textContent : '',
+		name: e.getAttribute('aria-label') ?? e.closest('button')?.getAttribute('aria-label') ?? '', control: e.matches('button'),
+		title: e.closest('[title]')?.title ?? '', covers: covers.map((x) => x.id || x.getAttribute('aria-label') || x.className),
+		inside: open && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, own: open && cross(o),
+		cut: open && tip.scrollWidth > tip.clientWidth,
+	};
+}, k);
+function checkRow(where, r) {
+	assert.ok(r.text, `${where}: no caption`);
+	assert.equal(r.title, '', `${where}: the browser's own caption stays`);
+	if (r.control) assert.equal(r.name, r.text, `${where}: the accessible name is the caption`);
+	assert.ok(r.inside && !r.cut, `${where}: cut`);
+	assert.ok(!r.own, `${where}: the icon is under its own caption`);
+	assert.deepEqual(r.covers, [], `${where}: covers a neighbour`);
+}
+
+async function checkCaptions(p, state) {
+	const n = await p.evaluate((sel) => {
+		document.querySelectorAll('[data-check]').forEach((e) => e.removeAttribute('data-check'));
+		const seen = [...document.querySelectorAll(sel)].filter((e) => {
+			const r = e.getBoundingClientRect();
+			if (r.width < 8 || !e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
+			const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+			return at && (at === e || e.contains(at) || at.contains(e));
+		});
+		seen.forEach((e, i) => { e.dataset.check = i; });
+		return seen.length;
+	}, ICONS);
+	const rows = [];
+	for (let i = 0; i < n; i++) {
+		const b = await p.locator(`[data-check="${i}"]`).boundingBox();
+		await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+		await wait(i ? 60 : 480);
+		rows.push(await readTip(p, i));
+		if (process.env.TIP_SHOTS) await p.screenshot({ path: path.join(out, `tip-${state}-${i}.png`) });
+	}
+	await p.mouse.move(640, 60);
+	captions[state] = rows;
+	console.log(state, rows.map((r) => `${r.icon}: ${r.text || '—'}`).join(' | '));
+	if (!shotsOnly) for (const r of rows) checkRow(`${state} ${r.icon}`, r);
+}
+
+// Tab through the whole lobby: every stop that has a caption shows it at once; Esc puts it away.
+async function checkKeyboard(p) {
+	const rows = [];
+	await p.evaluate(() => document.activeElement.blur());
+	for (let i = 0; i < 40; i++) {
+		await p.keyboard.press('Tab');
+		const r = await readTip(p, null);
+		if (rows.length && r.icon === rows[0].icon) break;
+		rows.push(r);
+	}
+	captions.keyboard = rows;
+	const said = rows.filter((r) => r.text);
+	console.log('keyboard', rows.length, 'stops,', said.length, 'captions');
+	for (const r of rows) {
+		assert.equal(r.title, '', `keyboard ${r.icon}: a title without a caption`);
+		if (r.text) checkRow(`keyboard ${r.icon}`, { ...r, control: false });
+	}
+	for (const id of ['snd-toggle', 'snd-more', 'chat-toggle', 'hat', 'plate']) assert.ok(said.some((r) => r.icon === id), `keyboard: ${id}`);
+	await p.locator('#chat-toggle').focus();
+	await p.keyboard.press('Escape');
+	assert.ok(!await p.evaluate(() => document.querySelector('#camp-tip').matches(':popover-open')));
+	await p.click('#lobby-hero-change'); // #608: the same Esc folds the row of heroes
+	await p.evaluate(() => document.activeElement.blur());
+}
+
+try {
+	for (let i = 0; i < 300; i++) { if (await fetch(url + '/health').then((r) => r.ok, () => false)) break; await wait(50); }
+	browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME || undefined, args: ['--mute-audio'] });
+	const host = await open('Анна');
+	await host.click('#menu-create');
+	await host.waitForFunction(() => __nh.state.lobby?.code);
+	const code = await host.evaluate(() => __nh.state.lobby.code);
+	await shot(host, '01-host');
+	await checkCaptions(host, 'host');
+
+	const guest = await open('Боб');
+	await guest.fill('#menu-code', code);
+	await guest.click('#menu-join');
+	await guest.waitForFunction(() => __nh.state.lobby?.players?.length === 2);
+	// Every condition that has an icon: another map, the daily, the closed room.
+	await host.click('.camp-conds-row');
+	await host.locator('#lobby-map button').nth(1).click();
+	await host.locator('#lobby-daily').check();
+	await host.locator('#lobby-open').uncheck();
+	await shot(host, '02-host-settings');
+	await host.keyboard.press('Escape');
+	await shot(host, '03-host-conditions');
+	await checkCaptions(host, 'host-conditions');
+	await shot(guest, '04-guest');
+	await checkCaptions(guest, 'guest');
+	if (!shotsOnly) await checkKeyboard(guest);
+
+	await guest.click('.camp-conds-row');
+	await shot(guest, '05-guest-note');
+	await checkCaptions(guest, 'guest-note');
+	await guest.keyboard.press('Escape');
+
+	await host.click('#camp-menu');
+	await shot(host, '06-host-menu');
+	await host.keyboard.press('Escape');
+
+	await host.click('.camp-socket[data-slot="hat"]');
+	await shot(host, '07-host-signs');
+	await checkCaptions(host, 'host-signs');
+	await host.keyboard.press('Escape');
+
+	await host.click('#chat-toggle');
+	await shot(host, '08-host-chat');
+	await checkCaptions(host, 'host-chat');
+	await host.click('#chat-close');
+
+	await host.click('#evolutions-open');
+	await shot(host, '09-host-evolutions');
+	await checkCaptions(host, 'host-evolutions');
+	await host.keyboard.press('Escape');
+
+	// The countdown belongs to a night planned from the chat; here only its look and its captions are needed.
+	await host.evaluate(() => {
+		document.getElementById('lobby-countdown').hidden = document.getElementById('lobby-cancel-start').hidden = false;
+		document.getElementById('lobby-countdown-time').textContent = '4:59';
+	});
+	await shot(host, '10-host-countdown');
+	await checkCaptions(host, 'host-countdown');
+	assert.deepEqual(errors, []);
+} finally {
+	fs.writeFileSync(path.join(out, 'captions.json'), JSON.stringify({ root, errors, captions }, null, '\t'));
+	await browser?.close();
+	child.kill();
+	await exit;
+	fs.rmSync(runs, { recursive: true, force: true });
+}

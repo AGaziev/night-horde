@@ -38,8 +38,10 @@
 		font: 700 17px/18px var(--camp-font);
 	}
 
-	/* A separate floating panel keeps the toggle at the bottom left and the entire hero row clickable.
+	/* A separate floating panel keeps the toggle on the left and the entire hero row clickable.
 	   It occupies just the large portrait, between the toolbar and the equipment shelf. */
+	/* #486: above the row of heroes and its captions, so the caption of the button stands right beside it. */
+	#screen-lobby:not([hidden]) ~ #chat { bottom: 184px; }
 	#screen-lobby:not([hidden]) ~ #chat .chat-panel {
 		position: fixed;
 		left: calc(50% + 212px);

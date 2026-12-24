@@ -1,0 +1,52 @@
+/* #486. The buttons of the sound and the chat belong to the whole page; at the camp they wear the camp's icons. */
+#screen-lobby:not([hidden]) ~ #snd .snd-btn,
+#screen-lobby:not([hidden]) ~ #chat :is(.chat-toggle, .chat-close, .chat-send) {
+	display: grid;
+	place-items: center;
+	width: 44px;
+	height: 44px;
+	border: 0;
+	border-radius: 0;
+	background: none;
+	font-size: 0;
+}
+#screen-lobby:not([hidden]) ~ #snd .snd-panel { left: 50px; }
+#screen-lobby:not([hidden]) ~ #snd .snd-btn::before,
+#screen-lobby:not([hidden]) ~ #chat :is(.chat-toggle, .chat-close, .chat-send)::before {
+	content: '';
+	width: 32px;
+	height: 32px;
+	background: var(--icon) center / 32px 32px no-repeat;
+	image-rendering: pixelated;
+}
+#snd-toggle { --icon: var(--ui-icon-sound-on, none); }
+#snd-toggle.off { --icon: var(--ui-icon-sound-off, none); }
+#snd-more { --icon: var(--ui-icon-settings, none); }
+.chat-toggle { --icon: var(--ui-icon-chat, none); }
+.chat-close { --icon: var(--ui-icon-close, none); }
+.chat-send { --icon: var(--ui-icon-send, none); }
+#screen-lobby:not([hidden]) ~ #snd .snd-btn:hover::before,
+#screen-lobby:not([hidden]) ~ #chat :is(.chat-toggle, .chat-close, .chat-send):hover::before { filter: brightness(1.35); }
+
+/* #486. The caption of an icon: Codex's note, above everything, never in the way of the pointer (js/camp-tips.js). */
+.camp-tip {
+	position: fixed;
+	inset: auto;
+	width: max-content;
+	max-width: 320px;
+	margin: 0;
+	padding: 0 4px;
+	box-sizing: border-box;
+	overflow: visible;
+	border: 0 solid transparent;
+	border-width: var(--ui-note-bw, 6px);
+	border-image: var(--ui-note-0-bi, none);
+	background: none;
+	color: #16120f;
+	font: 700 17px/1.15 'Alegreya SC', Georgia, serif;
+	font-variant-numeric: lining-nums tabular-nums;
+	overflow-wrap: anywhere;
+	image-rendering: pixelated;
+	pointer-events: none;
+}
+html:not(.has-ui-note) .camp-tip { background: #f1e6cf; }
