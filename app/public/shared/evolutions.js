@@ -17,11 +17,11 @@ const lines = [
 		['sabbath', 'Шабаш', 'После рывка двойник отвлекает погоню.', 'До трёх врагов у двойника вызывают по копии.'],
 		['cackle', 'Последний смех', 'Исчезая, двойник взрывается.', 'Оставь его на пути большой группы.']],
 	['witch', 'teeth',
-		['witchBroom', 'Метла', 'Рядом ляжет метла. Набеги на неё и лети верхом над головами.', 'Отпусти ходьбу, чтобы спрыгнуть раньше. Выстрелы ранят.'],
-		['witchThief', 'Угонщик', 'Спрыгнешь, и враг угонит метлу. Помчит твоим путём сквозь своих.', 'Пролети над самой гущей: он промчится там же.']],
+		['witchFlight', 'Полёт', 'Рывок становится полётом на метле. Поворачивай и сбивай врагов.', 'Веди дугой сквозь толпу. Выстрелы в полёте ранят.'],
+		['witchVirage', 'Вираж', 'Каждый сбитый враг продлевает полёт.', 'Поворачивай туда, где враги стоят гуще.']],
 	['witch', 'flag',
-		['witchHat', 'Шляпа', 'Промчись вплотную к врагу. Шляпа сядет на него, и свои его побьют.', 'Подрежь переднего, и за ним уйдёт вся стая.'],
-		['witchToad', 'Жаба', 'Из-под шляпы вылезет жаба и станет глотать рядовых языком.', 'Пробеги мимо жабы, чтобы погоня прошла у неё под носом.']],
+		['witchCircle', 'Ведьмин круг', 'Замкни на бегу круг, и из его центра выпрыгнет жаба. Она давит врагов.', 'Чем шире круг, тем крупнее жаба, до предела.'],
+		['witchTsar', 'Царь-жаба', 'Замкни новый круг: жаба прыгнет в его центр и вырастет.', 'Черти круг там, где жаба нужнее.']],
 	['alchemist', 'special',
 		['quicksilver', 'Живая ртуть', 'Из лужи за тобой катится капля. Веди её сквозь врагов.', 'Поймай каплю для волны из следующей колбы.'],
 		['gild', 'Золото', 'Волна ртути превращает рядовых врагов в статуи на 1,5 с.', 'Сквозь статуи может пройти весь отряд.']],
@@ -110,9 +110,14 @@ const retired = [
 	['smith', 'tremor', 'whirl', 'Сотрясение', 'Удар молота на дуге оглушал соседей.'],
 	['stormcaller', 'stormcallerBow', 'stormcallerBow', 'Скакалка', 'За тобой тянулась верёвка из молнии. На повороте погоня прыгала через неё.'],
 	['stormcaller', 'stormcallerSparrows', 'stormcallerSparrows', 'Воробьи', 'На верёвку садились воробьи. На повороте они уносили врагов.'],
+	['witch', 'witchBroom', 'witchBroom', 'Метла', 'Рядом ложилась метла. На ней летали верхом над головами.'],
+	['witch', 'witchThief', 'witchThief', 'Угонщик', 'Враг угонял брошенную метлу и сбивал своих.'],
+	['witch', 'witchHat', 'witchHat', 'Шляпа', 'Шляпа садилась на врага, и свои его били.'],
+	['witch', 'witchToad', 'witchToad', 'Жаба', 'Из-под шляпы вылезала жаба и глотала рядовых.'],
 ];
-// Frames of evo_cards.png in order: every card, then the pictures of v97 and v98 that live on here.
-const oldArt = ['chime', 'ranks', 'outpost', 'fuel', 'orb', 'whirl', 'stormcallerBow', 'stormcallerSparrows'];
+// Frames of evo_cards.png in order: every card, then the pictures of v97, v98 and v100 that live on here.
+const oldArt = ['chime', 'ranks', 'outpost', 'fuel', 'orb', 'whirl', 'stormcallerBow', 'stormcallerSparrows',
+	'witchBroom', 'witchThief', 'witchHat', 'witchToad'];
 export const retiredCards = Object.create(null);
 for (const [hero, id, art, title, action] of retired) {
 	retiredCards[id] = [1, RETIRED, title, action, 'Больше не выдаётся.', 'special', null, hero, lines.length * 2 + oldArt.indexOf(art)];
