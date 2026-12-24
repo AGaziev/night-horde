@@ -54,7 +54,8 @@ export function setupChat({ net, onLive = () => {}, onRoom = () => {}, decorate 
 		if (atBottom) list.scrollTop = list.scrollHeight;
 		badge.textContent = unread > 9 ? '9+' : String(unread);
 		badge.hidden = unread === 0;
-		toggle.setAttribute('aria-label', unread ? `Чат команды, новых сообщений: ${unread}` : 'Чат команды');
+		toggle.title = `Чат команды${unread ? `, новых сообщений: ${unread}` : ''} (Enter)`;
+		toggle.setAttribute('aria-label', toggle.title);
 	}
 
 	function settle(cid) {
