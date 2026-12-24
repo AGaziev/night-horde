@@ -1770,6 +1770,10 @@ export class Game {
 	}
 
 	lordPose(kind, life, duration = life) {
+		// Living attacks already carry their own shape and exact start time.
+		// A legacy pose timed from the next snapshot can outlast the cast
+		// and replace its recovery with a gesture that has no geometry.
+		if (this.ruleset === 'living' && kind !== 'open2' && kind !== 'crash') return;
 		if (!(life > 0 && life <= duration)) return;
 		// A reconnect between the strike and the next snapshot can send both tele and the original fx.
 		if (this.fxTm !== null) {

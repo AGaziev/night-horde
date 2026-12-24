@@ -489,6 +489,36 @@ test('Living: different beats pass the pose directly to the new gesture, never p
 	assert(!lordGesture(game));
 });
 
+test('Living: a late snapshot cue cannot replace the actual slap on the first recovery frame', async () => {
+	const { figurePose } = await import('../public/js/lord-motion.js');
+	const cast = { kind: 'slap', x: 10, y: 20, born: 833.433, duration: 1.2 };
+	for (const rejoin of [false, true]) {
+		const { game } = scene();
+		game.ruleset = 'living';
+		if (rejoin) game.onTele({ tm: 833.5, fx: [['warn', 10, 20, 170, 1.133, cast]] });
+		snapshot(game, 833.5, [[...slap, cast], ['lcue', 'slap', 10, 20]]);
+		frame(game, 834.62);
+		assert.equal(game.warns.length, 1);
+		for (const tm of [834.64, 834.69, 834.71, 834.85]) {
+			frame(game, tm);
+			const pose = lordGesture(game);
+			assert(Number.isFinite(figurePose(pose.cast).angle));
+			assert.equal(pose.cast.born, cast.born);
+			assert.equal(game.warns.length, 0);
+		}
+	}
+});
+
+test('Living: only vulnerability and stun use untargeted poses, even with late attack cues', () => {
+	for (const [kind, event] of [['open2', ['lopen', 10, 20, 2.4, 260, 1.2]], ['crash', ['lcrash', 10, 20, 2.2]]]) {
+		const { game } = scene();
+		game.ruleset = 'living';
+		snapshot(game, 10, [event, ...['bow', 'ebb', 'flood', 'slap'].map(cue => ['lcue', cue, 10, 20])]);
+		assert.equal(lordGesture(game).cast.kind, kind);
+		assert.equal(game.lordPoses.length, 1);
+	}
+});
+
 test('Living: all gestures use fixed shoulders and reachable wrists', async () => {
 	const { figurePose } = await import('../public/js/lord-motion.js');
 	const kinds = ['clock', 'bow', 'double', 'shears', 'slap', 'crosscut', 'guillotine', 'trident', 'crown',
