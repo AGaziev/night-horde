@@ -30,8 +30,8 @@ const stopper = () => {
 };
 // "Рванул и сразу свернул. Держись рядом и бей ещё": a dash out of the crowd, then circles around the anvil.
 // `far` is the distance he keeps, `stop` makes him stand beside the iron for a blow from above.
-const forger = ({ every = 12.2, far = 150, stop = 0 } = {}) => {
-	let next = 0, until = 0, way = null, side = 1, stand = 0, again = 0;
+const forger = ({ every = 12.2, far = 150, stop = 0, first = 0 } = {}) => {
+	let next = first, until = 0, way = null, side = 1, stand = 0, again = 0;
 	return v => {
 		const l = near(v, 170);
 		if (v.t > next && l.length >= 4) { next = v.t + every; until = v.t + .3; way = turn(unit(mass(l)), Math.PI); side = -side; return { ...way, dash: true }; }
@@ -93,5 +93,21 @@ export const scenes = {
 	party: live(['whirl', 'smithBlow', 'smithAnvil', 'smithHeat', 'width'], all, 280, { ally: 'herald', allyAt: [-120, 60], setup: crowd(70, 1), seconds: 20 }),
 	partyNone: live(plain, all, 280, { ally: 'herald', allyAt: [-120, 60], setup: crowd(70, 1), seconds: 20 }),
 	party2: live(['whirl', 'smithTwin', 'smithBlow', 'smithCrack'], all, 200, { ally: 'smith', allyAt: [-90, 90], setup: crowd(50, 1), seconds: 16 }),
+	// The iron rings and he rushes off at once: the ring still reaches everybody around the old spot.
+	ringDash: { cards: ['edge', 'width', 'smithBlow', 'smithAnvil', 'smithHeat'], hp: 4000, waves: true, at: 200, ally: 'knight', allyAt: [-110, 80],
+		setup: s => { crowd(44, 2)(s); s.spawn(260, -30, 'ram', 60); s.ally.maxHp = s.ally.hp = 4000; },
+		async play({ human, press, dash, wait, look }) {
+			await press('D', 500);
+			await dash('A', 200);
+			await human(12200, forger({ stop: 1.6, first: 1e9 }));
+			for (let i = 0; i < 25; i++) {
+				const v = await look(), q = v.extra?.[2];
+				if (q && Math.hypot(q[1] - v.me.x, q[2] - v.me.y) < 70) break;
+				await human(180, forger({ far: 40, first: 1e9 }));
+			}
+			await wait(400); // stands, the hammer falls on the iron
+			await dash('A', 260);
+			await human(2500, v => v.walk());
+		} },
 	bossAll: boss(['whirl', 'smithTwin', 'smithBlow', 'smithAnvil'], all),
 };
