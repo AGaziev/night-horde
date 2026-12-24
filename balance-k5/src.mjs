@@ -1,0 +1,8 @@
+import fs from 'node:fs';
+const PH=['hold','after','rest'],load=d=>fs.readdirSync(d).filter(f=>/^\d+\.json$/.test(f)).sort().map(f=>{const c=JSON.parse(fs.readFileSync(d+'/'+f)).completion[0],b=c.stance.find(x=>x.pid===1),s={};for(const[k,v]of Object.entries(b.from)){const[p,...q]=k.split(':');if(PH.includes(p))s[q.join(':')]=(s[q.join(':')]??0)+v}
+return{win:c.win,min:PH.reduce((a,p)=>a+(b.time[p]??0),0)/60,lost:PH.reduce((a,p)=>a+(b.lost[p]??0),0),fin:b.lost.fin??0,s,it:c.moves[0].items.filter(x=>x.startsWith('stormcaller')).map(x=>x.slice(11))}});
+for(const c of ['hn1','sn1']){const D=Object.fromEntries(['v100','base','moves'].map(a=>[a,load(`mx/${c}/${a}`)]));const rate=(L,k)=>L.reduce((a,x)=>a+(k?x.s[k]??0:x.lost),0)/L.reduce((a,x)=>a+x.min,0);
+const ks=[...new Set(Object.values(D).flat().flatMap(x=>Object.keys(x.s)))].sort((a,b)=>Math.abs(rate(D.moves,b)-rate(D.v100,b))-Math.abs(rate(D.moves,a)-rate(D.v100,a))).slice(0,10);
+console.log('==',c,'урон/мин по источникам: v100 | base | moves');for(const k of ks)console.log(k.padEnd(16),['v100','base','moves'].map(a=>rate(D[a],k).toFixed(2)).join(' | '));
+console.log('всего за забег до финала',['v100','base','moves'].map(a=>(D[a].reduce((s,x)=>s+x.lost,0)/60).toFixed(0)).join(' | '),'в финале',['v100','base','moves'].map(a=>(D[a].reduce((s,x)=>s+x.fin,0)/60).toFixed(0)).join(' | '));
+for(const a of ['base','moves'])for(const card of ['Hold','Pet','Arrow']){const r=f=>{const i=D[a].map((x,i)=>i).filter(i=>D[a][i].it.includes(card)===f);return `${i.length} заб., ×${(rate(i.map(q=>D[a][q]))/rate(i.map(q=>D.v100[q]))).toFixed(2)}`};console.log(a,card,'взят:',r(true),'; нет:',r(false))}}
