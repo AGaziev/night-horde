@@ -88,8 +88,9 @@ process.on('message', m => {
 	if (m.tick) {
 		frozen += m.tick;
 		if (++ticks === 4) deal();
-		// One move at a time: the everyday attack waits unless the scene needs it.
-		if (!scene.attack) for (const w of room.heroes.get(1).weapons.values()) w.t = 1;
+		// One move at a time: the everyday attack waits unless the scene needs it, for good or for the first seconds.
+		if (!(scene.attack === true || ticks < scene.attack * 30)) for (const w of room.heroes.get(1).weapons.values()) w.t = 1;
+		room.gems.length = 0; // crystals and the level they give are another story
 		loop();
 	}
 	process.send({ id: m.id, sent, got, state: m.freeze || m.tick ? state() : null, origin });
