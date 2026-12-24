@@ -106,7 +106,7 @@ function burning(view, [since, ...ids]) {
 	// Knots go over the lines, so every body on it is marked.
 	ids.forEach((id, i) => {
 		const e = game.enemyPos(id, {});
-		if (e) art(view, 'star', 0, e.x, e.y - 12, .42 + .1 * wave(tm, 6, i * .37), { mid: true, rot: tm * 4 + i });
+		if (e) art(view, 'star', 0, e.x, e.y - 12, .3 + .07 * wave(tm, 6, i * .37), { mid: true, rot: tm * 4 + i });
 	});
 	art(view, 'star', 0, top.x, top.y, .5 + .16 * Math.min(3, age) + .08 * wave(tm, 8), { mid: true, rot: tm * 5 });
 }
@@ -167,8 +167,8 @@ function flash(view, d, age, layer) {
 			const t = age - j * .03, ex = d[i], ey = d[i + 1] - 12;
 			if (t >= 0 && t < .3) {
 				streak(view, px, py, ex, ey, 3, { alpha: clamp((.3 - t) * 6), wide: 1.5 - 3 * t, seed: j });
-				art(view, 'foot', t < .1 ? 0 : 1, ex, ey + 26, .7 + a / 260, { alpha: clamp((.3 - t) * 6) });
-				art(view, 'star', 0, ex, ey, (.7 + a / 220) * (.8 + t * 2), { mid: true, alpha: clamp((.3 - t) * 6), rot: ex });
+				art(view, 'foot', t < .1 ? 0 : 1, ex, ey + 26, .5 + a / 420, { alpha: clamp((.3 - t) * 6) });
+				art(view, 'star', 0, ex, ey, (.42 + a / 420) * (.8 + t * 2), { mid: true, alpha: clamp((.3 - t) * 6), rot: ex });
 			}
 			px = ex;
 			py = ey;

@@ -2,10 +2,10 @@
 // every moment and never gets shorter: where one falls, it grabs the next. The first step lets it go, and with the development everybody on it gets the snap.
 import { distance, round } from './smithy-native.js';
 import { count } from './arsenal-effects.js';
-import { FX, hurt, open, tell } from './evo-stormcaller-kit.js';
+import { crowd, FX, hurt, open, tell } from './evo-stormcaller-kit.js';
 import { feed, FEED } from './evo-stormcaller-cloud.js';
 
-export const HOLD = { stop: .2, grow: .25, most: 8, link: 150, wait: .6, stretch: 200, tick: .25, power: .17, slow: .35, main: 3, rest: .4 };
+export const HOLD = { stop: .2, grow: .25, most: 8, link: 150, step: 44, wait: .6, stretch: 200, tick: .25, power: .17, slow: .35, main: 3, rest: .4 };
 export const SNAP = { base: .45, per: .4, most: 3 };
 
 export const held = s => (s.stormcallerHold?.chain.length ? s.stormcallerHold : null);
@@ -26,13 +26,28 @@ function mend(c, q) {
 	q.chain = out;
 }
 
+// The nearest one a step away: in a dense crowd it reaches deeper instead of coiling up in one spot.
+function next(c, q) {
+	const last = q.chain.at(-1), far = HOLD.link * c.area;
+	let best = null, least = Infinity;
+	for (const e of crowd(c.room, last, far)) {
+		if (e === last || !open(c.room, e) || q.chain.includes(e)) continue;
+		const d = distance(e, last), way = d < HOLD.step ? far + d : d;
+		if (d <= far && way < least) {
+			least = way;
+			best = e;
+		}
+	}
+	return best;
+}
+
 // It takes bodies up to the length it has reached.
 function fill(c, q, api) {
-	const { room, h, area, k } = c;
+	const { room, h, k } = c;
 	while (q.chain.length < q.size) {
-		const next = q.chain.length ? room.nearestFrom(q.chain.at(-1), q.chain, HOLD.link * area) : api.targetFor(c, h, k.range);
-		if (!next || !open(room, next)) return;
-		q.chain.push(next);
+		const e = q.chain.length ? next(c, q) : api.targetFor(c, h, k.range);
+		if (!e || !open(room, e)) return;
+		q.chain.push(e);
 	}
 }
 
