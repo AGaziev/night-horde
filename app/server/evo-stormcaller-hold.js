@@ -1,11 +1,11 @@
 // #751 «Долгая молния» and «Обрыв». While she stands the lightning does not go out: it takes one body more
-// every moment. The first step lets it go, and with the development everybody on it gets the snap.
+// every moment and never gets shorter: where one falls, it grabs the next. The first step lets it go, and with the development everybody on it gets the snap.
 import { distance, round } from './smithy-native.js';
 import { count } from './arsenal-effects.js';
 import { FX, hurt, open, tell } from './evo-stormcaller-kit.js';
 import { feed, FEED } from './evo-stormcaller-cloud.js';
 
-export const HOLD = { stop: .2, grow: .3, most: 8, link: 135, stretch: 200, tick: .25, power: .17, slow: .35, main: 3, rest: .4 };
+export const HOLD = { stop: .2, grow: .25, most: 8, link: 150, wait: .6, stretch: 200, tick: .25, power: .17, slow: .35, main: 3, rest: .4 };
 export const SNAP = { base: .45, per: .4, most: 3 };
 
 export const held = s => (s.stormcallerHold?.chain.length ? s.stormcallerHold : null);
@@ -26,10 +26,14 @@ function mend(c, q) {
 	q.chain = out;
 }
 
-function grow(c, q, api) {
+// It takes bodies up to the length it has reached.
+function fill(c, q, api) {
 	const { room, h, area, k } = c;
-	const next = q.chain.length ? room.nearestFrom(q.chain.at(-1), q.chain, HOLD.link * area) : api.targetFor(c, h, k.range);
-	if (next && open(room, next)) q.chain.push(next);
+	while (q.chain.length < q.size) {
+		const next = q.chain.length ? room.nearestFrom(q.chain.at(-1), q.chain, HOLD.link * area) : api.targetFor(c, h, k.range);
+		if (!next || !open(room, next)) return;
+		q.chain.push(next);
+	}
 }
 
 export function step(c, api) {
@@ -42,19 +46,22 @@ export function step(c, api) {
 	}
 	if (!q) {
 		if (now < (s.stormHoldAt ?? 0)) return;
-		const fresh = { since: now, chain: [], next: now + HOLD.grow, tick: now + HOLD.tick };
-		grow(c, fresh, api);
+		const fresh = { since: now, seen: now, size: 1, chain: [], next: now + HOLD.grow, tick: now + HOLD.tick };
+		fill(c, fresh, api);
 		if (!fresh.chain.length) return;
 		s.stormcallerHold = fresh;
 		count(h, 'stormcallerHold');
 		return tell(c, FX.hold, h.x, h.y);
 	}
 	mend(c, q);
-	if (now >= q.next || !q.chain.length) {
+	// It learns to be longer only on the bodies it already holds.
+	if (now >= q.next && q.chain.length === q.size) {
 		q.next = now + HOLD.grow;
-		if (q.chain.length < HOLD.most) grow(c, q, api);
+		q.size = Math.min(HOLD.most, q.size + 1);
 	}
-	if (!q.chain.length) return void (s.stormcallerHold = null);
+	fill(c, q, api);
+	if (q.chain.length) q.seen = now;
+	else if (now - q.seen > HOLD.wait) s.stormcallerHold = null;
 	if (now < q.tick) return;
 	q.tick = now + HOLD.tick;
 	for (const e of q.chain) {

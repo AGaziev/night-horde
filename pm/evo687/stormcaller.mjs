@@ -95,7 +95,7 @@ const of = o => () => master(o), whole = of({ cloud: true, stand: 6, stone: true
 export const scenes = {
 	cloud: scene([K], night(230, 34), of({ cloud: true })), cloudLast: scene([K, F], night(230, 34), of({ cloud: true })), cloudCrowd: scene([K, F], night(290, 90, 1.4), of({ cloud: true })), cloudAway: scene([K, F], night(200, 26), away),
 	cloudBoss: scene([K, F], boss, of({ cloud: true })), cloudAlone: scene([K], alone, duel, { waves: false, ms: 9000 }),
-	hold: scene([L], night(200, 26), of({ stand: true })), snap: scene([L, S], night(230, 30), of({ stand: true })), snapAway: scene([L, S], night(200, 26), away),
+	hold: scene([L], night(260, 46, 1.2), of({ stand: true })), snap: scene([L, S], night(260, 46, 1.2), of({ stand: true })), snapAway: scene([L, S], night(200, 26), away),
 	arrow: scene([G], night(200, 26), of({ stone: true })), third: scene([G, T], night(230, 34), of({ stone: true })), thirdAway: scene([G, T], night(200, 26), away),
 	trio: scene([K, L, G, F], night(290, 46, 1.2), whole, { ally: 'witch', ms: 22000 }), trioSnap: scene([K, L, G, S], night(290, 46, 1.2), whole, { ally: 'stormcaller', ms: 20000 }),
 	trioThird: scene([K, L, G, T], night(290, 46, 1.2), whole, { ally: 'witch', ms: 20000 }),

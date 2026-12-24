@@ -8,7 +8,7 @@
 //   lift   pixels the mark is raised by when something sits on the hero's head
 //   attack true when the everyday attack belongs to the move, [from, to] or a number of seconds from the start when only its first blows do; otherwise it waits, one move at a time
 //   each   runs after every tick of the server and only takes away what hides the move: in heraldHat the wave of the everyday blow, its ring and
-//          its damage, in stormcallerCloud the inborn net of the hero with its damage: it draws lightning between everybody she has hit
+//          its damage, in stormcallerPet it fills the cloud once
 //   hide   methods of the renderer that draw something unrelated to the move
 //   slow   [from, to, times] slow motion
 //   cut    [from, to] left out of the reel: an effect may be drawn a few frames after its hit
@@ -190,33 +190,31 @@ export const scenes = {
 		hand: [[-1, 2.1, 'D']],
 		steps: [[0, 'Звон усыпляет'], [.6, 'беги, веди за собой', 'run', .9], [2.1, 'встань', 'stop', .9], [2.6, 'повалились кучей']],
 	},
-	stormcallerLeap: {
-		hero: 'stormcaller', cards: ['stormcallerLeap', 'stormcallerRelay'], length: 4, warm: .3,
-		place: [4920, -1770], from: [10, 55],
-		camera: [[0, -60, -36, 530], [3.3, -60, -36, 530], [3.7, -90, -36, 530]],
-		foes: at('ghoul', 8, [-160, -70], [-180, -10], [-160, 45], [-222, -40], [-222, 20]).concat(at('ghoul', 8, [-490, -20], [-506, 10], [-520, -40], [-532, -8])),
-		hand: [[-1, .1, 'D'], [.1, .32, 'WD'], [.32, .54, 'W'], [.54, .76, 'WA'], [.76, .98, 'A'], [.98, 1.2, 'SA'], [1.2, 1.42, 'S'], [1.42, 1.64, 'SD'], [1.64, 1.86, 'D'], [1.86, 2.08, 'WD'], [2.08, 3.15, 'W']],
-		slow: [[2.85, 4, 2]],
-		steps: [[.1, 'Беги кругом', 'turn', 1.9, 'Беги кругом'], [.9, 'молния скачет, пока кружишь'], [2.08, 'беги прямо до удара', 'run', 1.7, 'Беги прямо до удара'], [3.3, 'с «Эстафетой» последний унесёт её своим']],
+	stormcallerHold: {
+		hero: 'stormcaller', cards: ['stormcallerHold', 'stormcallerSnap'], length: 4.6, warm: .5, attack: .1,
+		place: [8910, -6660], from: [-190, 20],
+		camera: [[0, -90, 0, 400], [1.2, -20, 0, 470], [3.2, 0, 0, 500], [4.6, 0, 0, 500]],
+		foes: at('ghoul', 7, [-60, -10], [-20, 40], [30, -30], [70, 20], [110, -50], [140, 30], [180, -10], [220, 40], [90, 80], [200, -70]),
+		hand: [[-1, .2, 'D'], [3, 3.6, 'A']],
+		slow: [[3, 3.4, 2]],
+		steps: [[.2, 'Встань', 'stop', .9], [.7, 'молния горит и растёт'], [3, 'беги', 'run', .9], [3.12, 'разряд по всей цепи']],
 	},
-	stormcallerCloud: {
-		hero: 'stormcaller', cards: ['stormcallerCloud', 'stormcallerRain'], length: 5.1, warm: 1, attack: [-1, 2],
-		each: ({ h }) => { for (const e of h.verb.net?.keys() ?? []) e.netUntil = 0; h.verb.net?.clear(); },
-		place: [8910, -6660], from: [-60, 30],
-		camera: [[0, -45, -35, 520], [1.5, -45, -35, 520], [2.4, 0, -35, 540], [3.6, 25, -35, 590]],
-		foes: at('ghoul', 12, [-246, 20], [-256, -40], [-250, 84], [-264, 50], [-268, -10], [-205, -120], [-205, 178], [-272, 100])
-			.concat(at('ghoul', 12, [-440, 20], [-452, -14], [-456, 52], [-470, 6], [-476, 36], [-484, -24], [-490, 62], [-500, 18])),
-		hand: [[1.5, 2.47, 'D'], [3.5, 3.6, 'D'], [3.55, 'dash']],
-		slow: [[1.25, 1.5, 2], [2.55, 3, 2], [3.95, 4.4, 2]],
-		steps: [[.1, 'Стой: корми тучу', 'stop', 1.3, 'Стой: тень кормит тучу'], [1.2, 'три молнии'], [1.5, 'беги: гром', 'run', .95, 'Беги из тени'],
-			[2.5, 'улов', null, 1, 'Гром втянул упырей в тучу'], [3.1, 'рывок', 'dash', 1, 'Снова из тени · пробел'], [3.93, 'упыриный дождь', null, 1.25, 'Упыриный дождь на новую толпу']],
+	stormcallerPet: {
+		hero: 'stormcaller', cards: ['stormcallerPet', 'stormcallerFarewell'], length: 5.6, warm: .5, attack: true,
+		// It has been gathering strength for a while before the reel begins.
+		each: ({ h }) => { const k = h.arsenalState?.stormcallerPet; if (k && !k.fed) { k.fed = true; k.n = 7.5; } },
+		place: [4920, -1770], from: [-60, 40],
+		camera: [[0, -10, -10, 420], [1, -10, -10, 440], [2, 30, -20, 540], [5.6, 30, -20, 540]],
+		foes: at('ghoul', 6, [70, 0], [84, 34], [100, -20], [116, 16], [96, 60], [130, 46]).concat(at('ghoul', 6, [190, -100], [206, -70], [222, -110], [236, -84], [250, -60], [216, -40])),
+		hand: [[1.1, 1.4, 'A'], [1.1, 'dash']],
+		steps: [[.1, 'Туча копит силу'], [1.1, 'рывок', 'dash', 1], [1.4, 'летит и бьёт врагов'], [3.4, 'гром напоследок'], [4.4, 'вернулась за силой']],
 	},
-	stormcallerTroika: {
-		hero: 'stormcaller', cards: ['special', 'stormcallerTroika', 'stormcallerQueue'], length: 6.2, warm: 1.2, attack: 2,
-		place: [5400, -7770], from: [-243, 123],
-		camera: [[0, -70, 10, 440], [1.2, -60, 10, 470], [1.9, -110, 10, 520], [2.8, -10, -50, 620], [3.4, 10, -80, 660], [6.2, 40, -80, 660]],
-		foes: at('ghoul', 8, [-350, 60], [-366, 96], [-380, 74], [-396, 110], [-402, 46], [-420, 86], [-436, 64], [-450, 90]).concat(at('ghoul', 8, [0, 440], [20, 456], [40, 436], [60, 460], [24, 480], [46, 490])),
-		hand: [[-1, .15, 'WD'], [.15, 1.7, 'D'], [3.4, 4.8, 'WA']],
-		steps: [[.2, 'Беги в ворота', 'run', .9], [1.3, 'тройка везёт врагов'], [2.4, 'очередь ждёт сани'], [3.4, 'снова беги в ворота', 'run', .9], [4.8, 'увезла очередь']],
+	stormcallerArrow: {
+		hero: 'stormcaller', cards: ['stormcallerArrow', 'stormcallerThird'], length: 6, warm: .9,
+		place: [5400, -7770], from: [-330, 60],
+		camera: [[0, -170, 20, 480], [2, -20, -20, 520], [6, 160, -20, 540]],
+		foes: at('ghoul', 7, [-400, 60], [-412, 90], [-424, 40], [-436, 74], [-450, 54], [-462, 96], [-474, 30], [-486, 70]),
+		hand: [[-1, 0, 'D'], [0, 1.4, 'WD'], [1.4, 6, 'D']],
+		steps: [[0, 'Беги к стреле', 'run', 1], [1.2, 'задень её'], [2, 'погоню накрыл гром'], [2.8, 'за ней вторая и третья']],
 	},
 };

@@ -206,6 +206,25 @@ test('#751 Долгая молния: a dead body lets go, the rest is held; one
 	assert(a.extra()[1].slice(1).every(id => id !== foes[1].id && id !== foes[2].id));
 });
 
+test('#751 Долгая молния: never gets shorter while there is somebody to grab, and outlives a short pause', () => {
+	const a = arena(['stormcallerHold']), foes = Array.from({ length: 12 }, (_, i) => a.foe(70 + (i % 6) * 40, i < 6 ? 0 : 45));
+	calm(a);
+	a.go(1.6);
+	const q = a.h.arsenalState.stormcallerHold, long = q.chain.length;
+	assert(long >= 4, String(long));
+	for (const e of q.chain.slice(1, 4)) e.dead = true;
+	a.go(dt * 2);
+	assert(q.chain.length >= long, 'the next ones take the places of the fallen');
+	assert(q.chain.every(e => !e.dead));
+	for (const e of foes) e.dead = true;
+	a.go(.3);
+	assert.equal(a.h.arsenalState.stormcallerHold, q);
+	assert.equal(a.extra() || null, null, 'nothing to draw meanwhile');
+	a.foe(90, 0);
+	a.go(dt);
+	assert.equal(q.chain.length, 1);
+});
+
 test('#751 Обрыв: the first step or a dash strikes everybody on it, the longer the harder', () => {
 	assert(snapPower(3) > snapPower(1) * 1.7);
 	assert.equal(snapPower(9), snapPower(3));
