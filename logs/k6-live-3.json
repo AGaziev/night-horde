@@ -1,0 +1,131 @@
+{
+  "node": "v24.18.0",
+  "cpus": 10,
+  "loadavg": [
+    18.15,
+    19.99
+  ],
+  "runs": 2,
+  "players": 16,
+  "stretchSeconds": 12,
+  "budgetMs": 33.33,
+  "snapshotEveryMs": 100,
+  "snapshotsNotDelivered": 0,
+  "snapshotsSkippedByServer": 0,
+  "without": {
+    "wallSeconds": 48.01,
+    "droppedSeconds": 0,
+    "mostBehindSeconds": 0.04,
+    "ticks": 1438,
+    "ticksDue": 1440,
+    "ticksOverBudget": 3,
+    "tickMs": {
+      "mean": 7.028,
+      "p50": 6.642,
+      "p95": 9.587,
+      "p99": 13.5
+    },
+    "cpuMs": {
+      "mean": 6.611,
+      "p50": 6.485,
+      "p95": 8.841,
+      "p99": 9.47,
+      "max": 11.03
+    },
+    "cpuOverBudget": 0,
+    "snapshots": 7664,
+    "snapshotsDue": 7682,
+    "gapMs": {
+      "mean": 100.009,
+      "p50": 103.622,
+      "p95": 110.899,
+      "p99": 116.548,
+      "max": 154.22
+    },
+    "gapsOver1_5": 8,
+    "gapsOver2": 0,
+    "deliveryMs": {
+      "mean": 0.723,
+      "p50": 0.142,
+      "p95": 3.618,
+      "p99": 6,
+      "max": 10.62
+    },
+    "sandboxes": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "playing": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "fewestEnemies": [
+      694,
+      696,
+      695,
+      704
+    ]
+  },
+  "with": {
+    "wallSeconds": 48.03,
+    "droppedSeconds": 0,
+    "mostBehindSeconds": 0,
+    "ticks": 1443,
+    "ticksDue": 1441,
+    "ticksOverBudget": 0,
+    "tickMs": {
+      "mean": 8.544,
+      "p50": 8.152,
+      "p95": 11.9,
+      "p99": 15.391
+    },
+    "cpuMs": {
+      "mean": 8.142,
+      "p50": 7.895,
+      "p95": 10.71,
+      "p99": 11.587,
+      "max": 15.52
+    },
+    "cpuOverBudget": 0,
+    "snapshots": 7712,
+    "snapshotsDue": 7685,
+    "gapMs": {
+      "mean": 99.978,
+      "p50": 103.586,
+      "p95": 112.351,
+      "p99": 120.157,
+      "max": 128.56
+    },
+    "gapsOver1_5": 0,
+    "gapsOver2": 0,
+    "deliveryMs": {
+      "mean": 0.758,
+      "p50": 0.13,
+      "p95": 3.929,
+      "p99": 6.939,
+      "max": 8.94
+    },
+    "sandboxes": [
+      8,
+      8,
+      8,
+      8
+    ],
+    "playing": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "fewestEnemies": [
+      675,
+      690,
+      689,
+      699
+    ]
+  }
+}

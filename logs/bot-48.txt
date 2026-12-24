@@ -1,0 +1,52 @@
+Голова cf609a8a3b0b93bb75a83e43da1e240fa814048c. Бот играет на поляне 80 игровых секунд в каждом из 48 вариантов.
+Колонки: герой, эволюция или развитие, движение, когда подошёл первый враг (с), убитые, больше всего врагов сразу, наименьшая доля здоровья, срабатывания «id×число@секунда первого», уровень, кристаллы.
+Развитие засчитано отдельно от первой эволюции. Повтор: H=knight,witch node sandbox-bot.mjs <каталог репозитория>
+
+knight       outpost              stop  near 3.4 kills 98 maxE 14 minhp 1.00 outpost×13@3 lvl 1 0
+knight       knightDoor           stop  near 3.3 kills 91 maxE 14 minhp 1.00 outpost×14@3 knightDoor×2@6 lvl 1 0
+knight       knightOle            turn  near 3.5 kills 92 maxE 14 minhp 0.93 knightOle×9@6 lvl 1 0
+knight       knightHares          turn  near 3.4 kills 70 maxE 14 minhp 0.97 knightOle×8@7 knightHares×7@11 lvl 1 0
+knight       knightSpringboard    dash  near 13.5 kills 14 maxE 15 minhp 1.00 knightSpringboard×7@7 lvl 1 0
+knight       knightAcrobats       dash  near 13.2 kills 15 maxE 14 minhp 1.00 knightSpringboard×7@7 knightAcrobats×6@9 lvl 1 0
+witch        sabbath              dash  near undefined kills 42 maxE 8 minhp 1.00 sabbath×12@6 lvl 1 0
+witch        cackle               dash  near undefined kills 48 maxE 7 minhp 1.00 sabbath×11@7 cackle×6@9 lvl 1 0
+witch        witchBroom           run   near 1.4 kills 59 maxE 15 minhp 0.93 witchBroom×12@0 lvl 1 0
+witch        witchThief           run   near 1.4 kills 66 maxE 14 minhp 0.96 witchBroom×10@0 witchThief×10@2 lvl 1 0
+witch        witchHat             run   near 2.3 kills 45 maxE 14 minhp 0.98 witchHat×16@3 lvl 1 0
+witch        witchToad            run   near 2.3 kills 56 maxE 15 minhp 0.98 witchHat×15@3 witchToad×14@5 lvl 1 0
+ranger       focus                stop  near 3.3 kills 31 maxE 14 minhp 0.78 focus×44@2 lvl 1 0
+ranger       pierce               stop  near 3.3 kills 58 maxE 14 minhp 0.90 focus×44@2 pierce×33@2 lvl 1 0
+ranger       rangerHeads          dash  near 13.5 kills 22 maxE 15 minhp 1.00 rangerHeads×6@9 lvl 1 0
+ranger       rangerWhoseHead      dash  near 25.3 kills 23 maxE 15 minhp 1.00 rangerHeads×6@9 rangerWhoseHead×6@9 lvl 1 0
+ranger       rangerSheaf          turn  near 3.1 kills 57 maxE 14 minhp 0.97 rangerSheaf×15@4 lvl 1 0
+ranger       rangerTow            turn  near 3.0 kills 43 maxE 14 minhp 0.97 rangerSheaf×9@4 rangerTow×13@4 lvl 1 0
+smith        whirl                turn  near 6.4 kills 70 maxE 14 minhp 0.98 whirl×24@2 lvl 1 0
+smith        smithTop             turn  near 6.7 kills 84 maxE 15 minhp 0.97 whirl×21@2 smithTop×24@3 lvl 1 0
+smith        smithNails           stop  near 5.3 kills 70 maxE 15 minhp 0.99 smithNails×20@3 lvl 1 0
+smith        smithTurnip          stop  near 18.9 kills 98 maxE 14 minhp 0.99 smithNails×17@3 smithTurnip×12@4 lvl 1 0
+smith        smithAccordion       dash  near undefined kills 42 maxE 8 minhp 1.00 smithAccordion×4@7 lvl 1 0
+smith        smithDance           dash  near 9.3 kills 42 maxE 8 minhp 1.00 smithAccordion×7@7 smithDance×2@20 lvl 1 0
+alchemist    quicksilver          run   near 2.3 kills 84 maxE 14 minhp 0.93 quicksilver×16@3 lvl 1 0
+alchemist    gild                 run   near 2.4 kills 98 maxE 14 minhp 0.96 quicksilver×14@3 gild×13@4 lvl 1 0
+alchemist    fuel                 turn  near 3.2 kills 56 maxE 15 minhp 0.97 fuel×22@3 lvl 1 0
+alchemist    alchemistSalamander  turn  near 3.1 kills 59 maxE 15 minhp 0.96 fuel×19@3 alchemistSalamander×19@3 lvl 1 0
+alchemist    alchemistTiny        run   near 2.2 kills 104 maxE 14 minhp 0.96 alchemistTiny×24@3 lvl 1 0
+alchemist    alchemistGiant       run   near 2.2 kills 84 maxE 15 minhp 0.95 alchemistTiny×10@3 alchemistGiant×8@3 lvl 1 0
+spearmaiden  ranks                run   near 2.5 kills 57 maxE 14 minhp 0.94 ranks×25@3 lvl 1 0
+spearmaiden  spearmaidenSkewer    run   near 2.5 kills 58 maxE 14 minhp 0.95 spearmaidenSkewer×18@3 ranks×15@3 lvl 1 0
+spearmaiden  spearmaidenFence     dash  near undefined kills 35 maxE 13 minhp 1.00 spearmaidenFence×10@7 lvl 1 0
+spearmaiden  spearmaidenHarness   dash  near 10.7 kills 41 maxE 8 minhp 1.00 spearmaidenFence×4@8 spearmaidenHarness×3@9 lvl 1 0
+spearmaiden  spearmaidenMaypole   stop  near 4.4 kills 40 maxE 15 minhp 0.97 spearmaidenMaypole×40@1 lvl 1 0
+spearmaiden  spearmaidenTransfer  stop  near 4.1 kills 34 maxE 14 minhp 1.00 spearmaidenMaypole×31@1 spearmaidenTransfer×13@7 lvl 1 0
+herald       heraldHat            turn  near 3.3 kills 98 maxE 14 minhp 0.94 heraldHat×12@6 lvl 1 0
+herald       heraldBrood          turn  near 3.2 kills 84 maxE 14 minhp 0.98 heraldHat×22@6 heraldBrood×22@6 lvl 1 0
+herald       heraldRide           dash  near 13.2 kills 18 maxE 15 minhp 1.00 heraldRide×7@7 lvl 1 0
+herald       heraldRink           dash  near 13.3 kills 25 maxE 15 minhp 1.00 heraldRide×7@7 heraldRink×8@9 lvl 1 0
+herald       heraldTail           stop  near 2.5 kills 59 maxE 15 minhp 0.92 heraldTail×11@3 lvl 1 0
+herald       heraldPile           stop  near 2.5 kills 70 maxE 15 minhp 0.92 heraldTail×10@3 heraldPile×15@4 lvl 1 0
+stormcaller  stormcallerLeap      turn  near 3.3 kills 57 maxE 14 minhp 0.93 stormcallerLeap×47@3 lvl 1 0
+stormcaller  stormcallerRelay     turn  near 3.3 kills 68 maxE 15 minhp 0.96 stormcallerLeap×32@3 stormcallerRelay×24@7 lvl 1 0
+stormcaller  stormcallerCloud     run   near 2.3 kills 53 maxE 14 minhp 0.86 stormcallerCloud×16@4 lvl 1 0
+stormcaller  stormcallerRain      run   near 2.3 kills 39 maxE 14 minhp 0.91 stormcallerCloud×10@3 stormcallerRain×7@6 lvl 1 0
+stormcaller  stormcallerTroika    run   near 2.6 kills 70 maxE 14 minhp 0.92 stormcallerTroika×17@3 lvl 1 0
+stormcaller  stormcallerQueue     run   near 2.6 kills 61 maxE 14 minhp 0.97 stormcallerTroika×20@3 stormcallerQueue×10@9 lvl 1 0

@@ -1,0 +1,44 @@
+{
+ "transport": "WS",
+ "voiced": [
+  {
+   "where": "lobby",
+   "vol": 1,
+   "pan": 0,
+   "screen": "lobby"
+  },
+  {
+   "where": "meadow",
+   "vol": 1,
+   "pan": 0,
+   "screen": "lobby"
+  },
+  {
+   "where": "meadow after a reload",
+   "vol": 1,
+   "pan": 0,
+   "screen": "lobby"
+  },
+  {
+   "where": "lobby again",
+   "vol": 1,
+   "pan": 0,
+   "screen": "lobby"
+  },
+  {
+   "where": "run",
+   "vol": 1,
+   "pan": -0.1138238461538462,
+   "screen": "game"
+  }
+ ],
+ "worked": 3,
+ "said": [
+  "Застава. Получилось!",
+  "С ноги. Получилось!"
+ ],
+ "tree": [
+  "С ноги. Получилось!"
+ ]
+}
+PASS sandbox-browser
