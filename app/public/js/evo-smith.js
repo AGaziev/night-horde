@@ -169,7 +169,7 @@ function anvil(view, q, now) {
 	if (layer === 'ground') {
 		ctx.fillStyle = 'rgba(16,18,40,.5)';
 		ctx.beginPath();
-		ctx.ellipse(x, y + 12, 40, 14, 0, 0, TAU);
+		ctx.ellipse(x, y + 13, 38, 12, 0, 0, TAU);
 		ctx.fill();
 	} else {
 		ctx.imageSmoothingEnabled = false;
@@ -239,15 +239,15 @@ function sound({ game, row, own }, e) {
 }
 
 // The split runs from the blow as fast as on the server, stands open for a moment and closes.
-const RUN = 1100, TILE = 60;
+const RUN = 1100, TILE = 70;
 function splitting({ ctx, layer }, art, x, y, x2, y2, age, life) {
 	const dx = x2 - x, dy = y2 - y, len = hypot(dx, dy) || 1, dir = atan2(dy, dx), n = max(2, round(len / TILE)), step = len / n;
 	for (let i = 0; i < n; i++) {
 		const d = (i + .5) * step, t = age - d / RUN;
 		if (t < 0) break;
 		const px = x + dx * d / len, py = y + dy * d / len;
-		if (layer === 'ground') stamp(ctx, art.get('evo_smith_crack'), i === 0 ? 0 : i === n - 1 ? 3 : 1 + i % 2, px, py, step + 6, 40, clamp((life - age) / .4), dir);
-		else if (t < .4) stamp(ctx, art.get('evo_smith_rocks'), min(2, floor(t / .4 * 3)), px, py - 16, 62, 62, 1);
+		if (layer === 'ground') stamp(ctx, art.get('evo_smith_crack'), i === 0 ? 0 : i === n - 1 ? 3 : 1 + i % 2, px, py, step + 4, 34, clamp((life - age) / .4), dir);
+		else if (t < .4) stamp(ctx, art.get('evo_smith_rocks'), min(2, floor(t / .4 * 3)), px, py - 14, 70, 50, 1);
 	}
 }
 
@@ -291,9 +291,21 @@ function event(view, e) {
 			}
 			break;
 		case 30: { // the ring runs out as fast as the wave of the server hurts
-			const k = min(1, age / .22), w = radius * 2 * (.25 + .75 * k);
-			if (!front) stamp(ctx, art.get('evo_smith_ring'), min(2, floor(u * 3)), x, y + 6, w, w * .62);
-			else if (age < .2) stamp(ctx, art.get('evo_smith_sparks'), 0, x, y - 34, 76 + 14 * y2, 76 + 14 * y2);
+			const r = radius * (.25 + .75 * min(1, age / .22)), sheet = art.get('evo_smith_ring');
+			if (!front && sheet) {
+				// One link of the drawn ring laid along the true circle, so the pixels stay small at any radius.
+				const n = round(r / 9);
+				ctx.imageSmoothingEnabled = false;
+				for (let i = 0; i < n; i++) {
+					const a = i * TAU / n;
+					ctx.save();
+					ctx.translate(x + cos(a) * r, y + sin(a) * r);
+					ctx.rotate(a + PI / 2);
+					ctx.drawImage(sheet.img, sheet.cw + 36, 7, 24, 12, -18, -9, 36, 18);
+					ctx.restore();
+				}
+			}
+			if (front && age < .2) stamp(ctx, art.get('evo_smith_sparks'), 0, x, y - 58, 76 + 14 * y2, 52 + 9 * y2);
 			break;
 		}
 		case 31: splitting(view, art, x, y, radius, y2, age, life); break;
