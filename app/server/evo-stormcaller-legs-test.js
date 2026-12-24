@@ -50,6 +50,18 @@ test('#699 A shot next to the thunder waits, a target lost meanwhile is replaced
 	assert.notEqual(treads({ ...q.c, aim: q.api.targetFor }, q.k).target, q.c.target);
 });
 
+test('#699 The extra legs step over whoever cannot be hurt and over the catch in the belly', () => {
+	const foes = [body(1, -100, 0), body(2, 5, 0), body(3, 40, 40, { immuneT: 99 }), body(4, -40, 40, { outpost: true }), body(5, 60, -40), body(6, -50, -50)];
+	const q = scene(0, foes, { load: [foes[1]] });
+	legs(q.c, {}, q.api);
+	assert.equal(q.fx[0][5], 3, 'a catch gives three legs');
+	assert.deepEqual(q.hits.map(x => x[0]).sort(), [1, 5, 6]);
+	const own = scene(0, foes, { load: [foes[1]] });
+	own.c.target = foes[1];
+	legs(own.c, {}, own.api);
+	assert.ok(own.hits.length && own.hits.every(x => x[0] !== 2), 'not even when it was her own target');
+});
+
 test('#699 The jumps far from her carry her number, so the allies see whose lightning it is', () => {
 	const q = scene(0, pack(12)), near = { pid: 2, x: -140, y: -40 };
 	legs(q.c, {}, q.api);

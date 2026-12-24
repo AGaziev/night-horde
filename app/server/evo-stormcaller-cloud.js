@@ -11,7 +11,7 @@ const XRAY = .55, STARE = 1.05, CATCH = 6, GULP = .42, KEEP = 8, PATIENCE = 4, F
 const LEAP = .25, FAR = 260, GROUP = 3;
 // #699. The cloud walks on lightning: legs by how fat it is, and how many bodies one shot may touch.
 // More than three thins the crowd out before the thunder gets it.
-const FAT = 8, PLUMP = 4, TREAD = 160, APART = 40, HUSH = .35, JUMP = 116, LIMIT = [0, 3, 3, 3], SUM = [0, 1, 2, 3, 3, 3.1, 3.2];
+const FAT = 8, PLUMP = 4, TREAD = 160, APART = 40, HUSH = .35, JUMP = 116, LIMIT = 3;
 
 export function hang(c) {
 	const { h, s, room } = c;
@@ -28,17 +28,20 @@ const legsOf = k => (k.load || k.n >= FAT ? 3 : k.n >= PLUMP ? 2 : 1);
 // First everybody is chosen, then struck. The first leg goes for her own target, the others tread near the shade.
 export function treads(c, k) {
 	const { room, h, area } = c, n = legsOf(k), ok = e => !e.dead && !(e.immuneT > room.time) && !e.outpost && !e.caravan;
-	const target = c.target.dead ? c.aim() : c.target;
+	// Whoever is already in the belly is not to be seen: a bolt into them would strike the bare ground.
+	const food = k.load ?? [];
+	let target = c.target.dead ? c.aim() : c.target;
+	if (food.includes(target)) target = room.nearestFrom(h, food, c.range);
 	if (!target) return null;
 	const paths = [[target]], seen = [target];
 	for (const e of crowd(room, k, TREAD).filter(e => ok(e) && distance(e, k) <= TREAD).sort((a, b) => distance(a, k) - distance(b, k))) {
 		if (paths.length >= n) break;
-		if (seen.includes(e) || paths.some(p => distance(p[0], e) < APART)) continue;
+		if (seen.includes(e) || food.includes(e) || paths.some(p => distance(p[0], e) < APART)) continue;
 		paths.push([e]);
 		seen.push(e);
 	}
-	for (let i = 0, idle = 0; seen.length < LIMIT[n] && idle < paths.length; i++) {
-		const path = paths[i % paths.length], next = room.nearestFrom(path.at(-1), seen, JUMP * area);
+	for (let i = 0, idle = 0; seen.length < LIMIT && idle < paths.length; i++) {
+		const path = paths[i % paths.length], next = room.nearestFrom(path.at(-1), [...seen, ...food], JUMP * area);
 		if (!next) idle++;
 		else {
 			idle = 0;
@@ -46,8 +49,7 @@ export function treads(c, k) {
 			seen.push(next);
 		}
 	}
-	const rest = seen.length > 1 ? (SUM[seen.length] - 1) / (seen.length - 1) : 0;
-	return { n, target, paths, share: e => (e === target ? 1 : rest) };
+	return { n, target, paths };
 }
 
 export function legs(c, src, api) {
@@ -58,8 +60,8 @@ export function legs(c, src, api) {
 	const feet = [...t.paths.map(p => p[0]), ...(t.target.boss ? Array(t.n - t.paths.length).fill(t.target) : [])];
 	tell(c, 26, k.x, k.y, t.n, ...feet.flatMap(e => [e.x, e.y]));
 	const spots = t.paths.map(p => p.map(e => ({ x: e.x, y: e.y })));
+	const dmg = power * mul;
 	t.paths.forEach((path, i) => path.forEach((e, j) => {
-		const dmg = power * mul * t.share(e);
 		if (j) zap({ ...c, src, own: true }, spots[i][j - 1], e, dmg);
 		else if (!e.dead) room.hurtEnemy(e, dmg, h, src);
 	}));

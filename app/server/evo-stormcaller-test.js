@@ -710,3 +710,45 @@ test('#699 The cloud keeps silent while the leap is out, afterwards the lightnin
 	assert(shots.usual >= 4, 'and the cloud did strike: ' + shots.usual);
 	assert(a.stat('stormcallerCloud') > 0, 'the thunder is there too');
 });
+
+test('#699 With a catch on board every leg finds somebody the player can see', () => {
+	const a = arena(PAIRS[1]), { keep } = chase(a, 12, 60);
+	let shots = 0;
+	const hurt = a.room.hurtEnemy, hit = [];
+	a.room.hurtEnemy = function (e, ...rest) { hit.push(e); return hurt.call(this, e, ...rest); };
+	a.go(24, t => (t % 4 < 2 ? [1, 0] : circle(t)), i => {
+		const k = a.h.arsenalState.stormcallerCloud, now = a.seen.splice(0).filter(f => f[0] === 'forgefx');
+		if (now.some(f => f[2] === 27)) a.fed = true;
+		for (const f of now) if (f[2] === 26 && k?.load) {
+			shots++;
+			assert.equal(f[5], 3);
+			for (let j = 6; j < f.length; j += 2) assert(Math.hypot(f[j] - f[3], f[j + 1] - f[4]) > 1, 'a bolt into the ground under the cloud');
+		}
+		keep(i);
+	});
+	assert(a.fed, 'the souls fly to the cloud');
+	assert(shots >= 5, 'shots with a catch: ' + shots);
+});
+
+test('#699 «Затвор» repeats the shot out of the cloud, and a shot held back by the thunder does come out', () => {
+	const a = arena(['stormcallerCloud', 'shutter', 'shutter', 'shutter']);
+	a.foe(150, 0);
+	a.foe(190, 30);
+	const count = () => a.seen.filter(f => f[0] === 'forgefx' && f[2] === 26).length;
+	for (let i = 0; i < 9; i++) {
+		a.cast();
+		a.h.weapons.get('lightning').t = 1e9;
+		a.go(.5);
+	}
+	assert.equal(a.stat('shutter'), 3);
+	assert.equal(count(), a.stat('main') + 3, 'the repeats come out of the cloud too');
+	const k = a.h.arsenalState.stormcallerCloud, n = count();
+	k.boom = a.room.time;
+	a.cast();
+	a.h.weapons.get('lightning').t = 1e9;
+	a.go(.1);
+	assert.equal(count(), n, 'silent right after the thunder');
+	a.go(.5);
+	assert(count() > n, 'then it strikes');
+	assert.equal(k.held.length, 0);
+});

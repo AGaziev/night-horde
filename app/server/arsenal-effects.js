@@ -151,7 +151,7 @@ export function arsenalContact(room, h, e, src) {
 				const other = room.nearestFrom(e, excluded, 103);
 				if (!other) break;
 				excluded.push(other);
-				room.fx.push(['zap', Math.round(e.x), Math.round(e.y), Math.round(other.x), Math.round(other.y)]);
+				room.fx.push(['zap', Math.round(e.x), Math.round(e.y), Math.round(other.x), Math.round(other.y), h.pid]);
 				room.hurtEnemy(other, hit.power * 0.38, h, effectSource(src, 'rime'));
 				count(h, 'rime');
 			}
