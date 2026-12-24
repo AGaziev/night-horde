@@ -150,6 +150,16 @@ function street(view, q) {
 		}
 		return;
 	}
+	// The ring of the dash rushes ahead of the ringer and leaves the walls behind it: they are his.
+	if (age < .5) for (let k = 2; k >= 0; k--) {
+		const u = 70 + age * 820 - 46 * k, size = 190 - 24 * k;
+		if (u < 46) continue;
+		ctx.save();
+		ctx.translate(...at(u, 0));
+		ctx.rotate(a / 1000);
+		frame(ctx, renderer.sprites.get('evo_herald_arc'), 1, 0, 0, size * .44, size, alpha * [1, .6, .35][k] * clamp((.5 - age) / .12));
+		ctx.restore();
+	}
 	// Three curtains of trembling air, cut into narrow strips: a ripple runs along the upper edge, and whoever stands behind stays in sight.
 	const sheet = renderer.sprites.get('evo_herald_wall');
 	if (!sheet) return;

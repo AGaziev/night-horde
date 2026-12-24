@@ -32,7 +32,7 @@ const minds = {
 	street(v, m) {
 		const q = v.extra?.[2], close = v.foes.filter(f => len(f) < 160).length;
 		if (q && v.t < q[4] / 100) return v.t - q[3] / 100 < .5 ? null : { x: 0, y: 0 };
-		if (close > 7 && v.t - (m.dash ?? -9) > 12.2) { m.dash = v.t; const c = crowd(v, 200); return { x: c.x, y: c.y, dash: true }; }
+		if (close > 4 && v.t - (m.dash ?? -9) > 12.2) { m.dash = v.t; const c = crowd(v, 200); return { x: c.x, y: c.y, dash: true }; }
 		return away(v, .6);
 	},
 	all(v, m) {
