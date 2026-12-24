@@ -18,11 +18,9 @@ test('every hero offers three pairs of evolutions, the second grows from the fir
 	}
 });
 
-test('every reel belongs to a pair and its file is there, no file is left over', () => {
+test('every pair has its reel and its file, no file is left over', () => {
 	const firsts = Object.keys(HEROES).flatMap(hero => evolutionPairs(hero).map(([id]) => id));
-	// «Сытая туча» waits for its new mechanics (#699), its tab tells the cards in words.
-	assert.deepEqual(firsts.filter(id => !REELS[id]), ['stormcallerCloud']);
-	assert.deepEqual(Object.keys(REELS).filter(id => !firsts.includes(id)), []);
+	assert.deepEqual(Object.keys(REELS).sort(), firsts.sort());
 	assert.deepEqual(fs.readdirSync(dir).sort(), Object.keys(REELS).map(id => id + '.mp4').sort());
 });
 

@@ -77,17 +77,17 @@ function shoot({ sign, bright }) {
 		const { cell, word, k } = sign, icons = window.__moves, h = 60;
 		c.save();
 		c.font = '700 44px "Alegreya SC"';
-		const w = c.measureText(word).width + 88, x = (f.width - w) / 2, y = f.height - 72 - 14 * k;
+		const text = cell < 0 ? 18 : 72, w = c.measureText(word).width + text + 16, x = (f.width - w) / 2, y = f.height - 72 - 14 * k;
 		c.globalAlpha = k;
 		c.fillStyle = '#12100e';
 		c.fillRect(x, y, w, h);
 		c.fillStyle = '#d9903a';
 		c.fillRect(x, y + h, w, 5);
 		c.imageSmoothingEnabled = false;
-		c.drawImage(icons, cell * 32, 0, 32, 32, x + 12, y + 4, 52, 52);
+		if (cell >= 0) c.drawImage(icons, cell * 32, 0, 32, 32, x + 12, y + 4, 52, 52);
 		c.fillStyle = '#ffe3ae';
 		c.textBaseline = 'middle';
-		c.fillText(word, x + 72, y + h / 2 + 1);
+		c.fillText(word, x + text, y + h / 2 + 1);
 		c.restore();
 	}
 	return { png: f.toDataURL('image/png'), hero: [Math.round(at.x), Math.round(at.y)] };
@@ -168,7 +168,7 @@ try {
 					await p.evaluate(([ms, view]) => { __aim(view); __film.step(ms / 2); __film.step(ms / 2); }, [TICK / slow, camera(scene.camera, t + j / slow / 30)]);
 					if (i < 0 || scene.cut?.some(c => t >= c[0] && t < c[1])) continue;
 					scene.steps.forEach((s, x) => { if (t >= s[0] - 1e-6) cues[x] ??= +(n / 30).toFixed(3); });
-					const x = scene.steps.findLastIndex((s, x) => s[2] && cues[x] !== null), age = x < 0 ? 9 : n / 30 - cues[x];
+					const x = scene.steps.findLastIndex((s, x) => (s[2] || s[4]) && cues[x] !== null), age = x < 0 ? 9 : n / 30 - cues[x];
 					const long = scene.steps[x]?.[3] ?? SIGN;
 					const sign = age < long ? { cell: moves.indexOf(scene.steps[x][2]), word: scene.steps[x][4] ?? MOVES[scene.steps[x][2]] + (scene.steps[x][2] === 'dash' ? ' · пробел' : ''), k: Math.min(1, age / .1 + .3, (long - age) / .2) } : null;
 					const { png, hero } = await p.evaluate(shoot, { sign, bright: BRIGHT });
