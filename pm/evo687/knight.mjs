@@ -60,13 +60,15 @@ const herd = ({ room, h }) => {
 	});
 };
 // #730: a squad of other heroes rides beside the player, again and again, so every hero is seen in the saddle.
-const riders = ({ room, h }) => {
+const riders = ({ room, h }, own = []) => {
 	const pals = [...room.heroes.values()].filter(o => o !== h);
 	let request = 0;
 	pals.forEach((o, i) => { o.x = h.x - 40; o.y = h.y + [-150, 150, 260][i]; o.maxHp = o.hp = 5000; });
 	room.spawn = () => {
 		pals.forEach((o, i) => {
-			o.arsenal = Object.assign(o.arsenal ?? {}, { dash: 5 });
+			o.arsenal = Object.assign(o.arsenal ?? {}, { dash: 5 }, Object.fromEntries((own[i] ?? []).map(id => [id, 1])));
+			const tiny = own[i]?.includes('alchemistGiant') && h.mount?.gallop && o.arsenalState?.evo?.tiny;
+			if (tiny && !tiny.giant) tiny.giant = { from: room.time, until: room.time + 2, hits: new Map(), fear: new Map() };
 			if (o.mount?.gallop) { o.x = h.x + [-70, 60, -30][i]; o.y = h.y + [-150, 150, 260][i]; }
 			o.fx = h.fx; o.fy = h.fy; o.mvx = h.mvx; o.mvy = h.mvy;
 			if (h.dash && !o.dash && !(o.mount?.until > room.time)) { o.dashReadyAt = 0; room.handle(o.pid, { t: 'dash', x: h.fx, y: h.fy, run: room.runLog.id, request: ++request, expiresAt: Date.now() + 1400 }); }
@@ -84,6 +86,8 @@ const pack = (n = 46, hp = 2) => ({ spawn }) => { let q = 77; const r = () => ((
 const boss = ({ spawn, room }) => { spawn(230, 0, 'ram', 60); for (let i = 0; i < 10; i++) spawn(200 + i % 3 * 40, -160 + i * 36, i % 2 ? 'ghoul' : 'skel', 2); };
 export const scenes = {
 	spur: film(['spur', 'dash'], spur, 23000, { waves: false, setup: herd }), spurTop: film(['spur', ...Array(5).fill('dash')], spur, 23000, { waves: false, setup: herd }),
+	// The same with the looks of their own moves: a cape, the big hat, a giant, the hammers in full swing.
+	ridersOwn: { ...parade, cards: ['teeth', 'knightOle', ...Array(5).fill('dash')], squad: ['witch', 'alchemist', 'smith'], setup: s => riders(s, [['witchHat'], ['alchemistTiny', 'alchemistGiant'], ['whirl', 'smithTwin']]) },
 	riders: { ...parade, squad: ['witch', 'ranger', 'alchemist'], setup: riders }, riders2: { ...parade, squad: ['smith', 'stormcaller', 'spearmaiden'], setup: riders }, riders3: { ...parade, squad: ['herald'], setup: riders },
 	// The only wall there is, the ring of the final fight, then a fall in the middle of a ride and a lift at once.
 	spurWall: { cards: ['teeth', 'spur', ...Array(5).fill('dash')], hp: 5000, setup({ room, h, spawn }) {
