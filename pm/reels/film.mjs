@@ -189,6 +189,7 @@ try {
 			fs.rmSync(dir + '/runs', { recursive: true, force: true });
 		}
 	}
-} finally { await browser.close(); }
+} finally { await Promise.race([browser.close(), sleep(5000)]); } // Chrome may leave a pipe open and never report its end
 // The full set goes straight into the game.
 if (wanted === 'all' && !process.exitCode) execFileSync(process.execPath, [path.join(here, 'pack.mjs'), out], { stdio: 'inherit' });
+process.exit();

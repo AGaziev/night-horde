@@ -21,10 +21,10 @@ export function setupEvolutionReels({ doc = document, win = window, ownHero }) {
 
 	function label() {
 		const text = (video.paused ? 'Показать' : 'Остановить') + ' ролик';
+		screen.classList.toggle('paused', video.paused && video.hasAttribute('src')); // no sign while it loads
 		if (screen.title === text) return;
 		screen.title = text;
 		screen.setAttribute('aria-label', text);
-		screen.classList.toggle('paused', video.paused);
 	}
 	function mark() {
 		const now = (REELS[open] ?? []).findLastIndex(s => s[0] <= video.currentTime + .02);
@@ -44,7 +44,8 @@ export function setupEvolutionReels({ doc = document, win = window, ownHero }) {
 
 	// Without a reel the cards speak for themselves.
 	function tell() {
-		screen.hidden = steps.hidden = true;
+		screen.hidden = true;
+		steps.replaceChildren(); // the empty line stays: the window keeps its height
 		words.hidden = false;
 	}
 	function drop() {
@@ -63,7 +64,7 @@ export function setupEvolutionReels({ doc = document, win = window, ownHero }) {
 		words.replaceChildren(...[id, next].map(card => el('span', '', evolutionCards[card][2] + '. ' + evolutionCards[card][3])));
 		if (!REELS[id]) return tell();
 		words.hidden = true;
-		screen.hidden = steps.hidden = false;
+		screen.hidden = false;
 		steps.replaceChildren(...REELS[id].map(([, text, move]) => {
 			const li = el('li', ''), said = el('span', '', text);
 			if (move) said.prepend(moveIcon(move, 16));
@@ -82,8 +83,10 @@ export function setupEvolutionReels({ doc = document, win = window, ownHero }) {
 			}
 			video.src = urls.get(id);
 			// A still reel shows the moment when the evolution is at work.
-			if (calm.matches) video.currentTime = (REELS[id][1] ?? REELS[id][0])[0] + .3;
-			else play();
+			if (calm.matches) {
+				video.currentTime = (REELS[id][1] ?? REELS[id][0])[0] + .3;
+				label();
+			} else play();
 		} catch {
 			if (!mine.signal.aborted) tell();
 		}
