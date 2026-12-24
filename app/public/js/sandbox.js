@@ -37,7 +37,7 @@ export function setupSandbox({ net, sound, me, hud, notify, doc = document, win 
 
 	function row(id) {
 		const [move, line] = evolutionBriefs[id], n = el('li', 'sandbox-move', moveIcon(move, 32),
-			el('b', '', MOVES[move]), el('kbd', '', KEYS[move]), el('span', 'sandbox-line', line), el('span', 'sandbox-praise', PRAISE));
+			el('b', '', MOVES[move]), el('kbd', '', KEYS[move]), el('span', 'sandbox-text', el('em', '', evolutionCards[id][2]), line), el('span', 'sandbox-praise', PRAISE));
 		n.dataset.card = id;
 		return n;
 	}

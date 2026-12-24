@@ -72,6 +72,9 @@ try {
 	assert.deepEqual(visible, [], 'no clock, experience or kills');
 	const frame = await guest.evaluate(() => [...document.querySelectorAll('#sandbox button, .sandbox-move')].map(n => n.getBoundingClientRect()).every(r => r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight));
 	assert.ok(frame, 'the panel is inside the frame');
+	const clash = await guest.evaluate(() => { const hp = document.querySelector('.hud-hp').getBoundingClientRect(); return [...document.querySelectorAll('.sandbox-move')].some(n => n.getBoundingClientRect().left < hp.right); });
+	assert.ok(!clash, 'the hint does not cover the health');
+	assert.notEqual(await guest.evaluate(() => getComputedStyle(document.querySelector('#game')).filter), 'none');
 
 	// A reload is a reconnect: back on the meadow.
 	await guest.reload();
@@ -95,6 +98,7 @@ try {
 	await shot(guest, '4-run');
 	const both = await Promise.all([host, guest].map(p => p.evaluate(() => { const g = __nh.game, me = g.latest().p.find(r => r[0] === g.me); return { x: me[1], n: g.latest().p.length, clock: document.querySelector('#hud-time').checkVisibility() }; })));
 	assert.ok(both.every(b => b.n === 2 && b.clock));
+	assert.equal(await guest.evaluate(() => getComputedStyle(document.querySelector('#game')).filter), 'none', 'the run is as dark as ever');
 	assert.ok(both[1].x > 60 && both[1].x < 400, 'he runs from the start point of the run: ' + both[1].x);
 	assert.deepEqual(errors, []);
 	console.log('PASS sandbox-browser', out);

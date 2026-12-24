@@ -1,4 +1,6 @@
 /* #708. The sandbox: one move to repeat above the field, the evolutions under it. PC only, from 1280×720. */
+/* A place to look at the move: lighter than the night of a run, like the reels of the lobby. */
+body:has(.in-sandbox) #game { filter: brightness(1.45) saturate(1.1); }
 .in-sandbox .hud-xp, .in-sandbox .hud-center, .in-sandbox .hud-allies, .in-sandbox #hud-smithy, .in-sandbox .hud-pause,
 .in-sandbox .hud-marks, .in-sandbox .hud-challenge, .in-sandbox .hud-syn { display: none; }
 .sandbox { --camp-font: 'Alegreya SC', Georgia, serif; font: 500 18px/1.2 var(--camp-font); color: #efe3cc; }
@@ -33,7 +35,8 @@
 	background: rgba(24, 19, 14, .92);
 }
 .sandbox-move b { color: #ffe0a2; font-size: 32px; line-height: 1; text-transform: uppercase; }
-.sandbox-line { font-size: 21px; }
+.sandbox-text { font-size: 21px; }
+.sandbox-text em { display: block; color: #ff9a3c; font: 700 16px/1 var(--camp-font); }
 .sandbox-praise {
 	position: absolute;
 	left: calc(100% + 10px);

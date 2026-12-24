@@ -49,7 +49,7 @@ test('the panel names the movement and switches by keys and clicks', () => {
 	assert.ok(box.active && !nodes.sandbox.hidden && hud.classList.contains('in-sandbox'));
 	const { children: rows } = nodes['sandbox-moves'];
 	assert.equal(rows.length, 1);
-	assert.ok(rows[0].textContent.includes(MOVES[evolutionBriefs[first][0]]) && rows[0].textContent.includes(evolutionBriefs[first][1]));
+	assert.ok(rows[0].textContent.includes(MOVES[evolutionBriefs[first][0]]) && rows[0].textContent.includes(evolutionBriefs[first][1]) && rows[0].textContent.includes(evolutionCards[first][2]));
 	const tabs = nodes['sandbox-tabs'].children;
 	assert.deepEqual(tabs.map(t => t.attrs['aria-pressed']), ['true', 'false', 'false']);
 
