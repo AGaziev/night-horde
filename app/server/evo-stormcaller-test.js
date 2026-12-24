@@ -6,6 +6,12 @@ import { arsenalRow } from './arsenal-combat.js';
 import { gearOf, generator } from '../public/shared/arsenal.js';
 import { TICK_HZ } from '../public/shared/content.js';
 import { POSE } from './evo-stormcaller-kit.js';
+import { busy } from './evo-stormcaller-leap.js';
+import { registerHooks } from 'node:module';
+
+// The browser serves /shared from public.
+registerHooks({ resolve: (name, ctx, next) => next(name.startsWith('/shared/') ? new URL('../public' + name, import.meta.url).href : name, ctx) });
+const { Squad } = await import('../public/js/squad-clarity.js');
 
 const dt = 1 / TICK_HZ;
 const PAIRS = [['stormcallerLeap', 'stormcallerRelay'], ['stormcallerCloud', 'stormcallerRain'], ['stormcallerTroika', 'stormcallerQueue']];
@@ -686,4 +692,129 @@ test('#687 Losing the card on the way drops the thing and frees the bodies', () 
 	a.go(10);
 	assert(foes.every(e => !e.hold));
 	assert.equal(a.extra() || null, null);
+});
+
+test('#699 The cloud keeps silent while the leap is out, afterwards the lightning is its own again', () => {
+	const a = arena(['stormcallerLeap', 'stormcallerCloud', 'shutter', 'shutter', 'shutter']);
+	const { keep } = chase(a, 10);
+	const shots = { leaping: 0, usual: 0 };
+	let before = 0, was = false, leaping = 0;
+	a.go(20, t => (t % 5 < 2.4 ? [1, 0] : circle(t)), i => {
+		const n = a.seen.filter(f => f[0] === 'forgefx' && f[2] === 26).length, now = busy(a.h.arsenalState);
+		// The very tick in which the leap begins or ends belongs to neither side.
+		if (was && now) {
+			shots.leaping += n - before;
+			leaping++;
+		} else if (!was && !now) shots.usual += n - before;
+		before = n;
+		was = now;
+		keep(i);
+	});
+	assert(leaping > 60, 'she did leap: ' + leaping);
+	assert.equal(shots.leaping, 0, 'never two main lightnings at once');
+	assert(shots.usual >= 4, 'and the cloud did strike: ' + shots.usual);
+	assert(a.stat('stormcallerCloud') > 0, 'the thunder is there too');
+});
+
+test('#699 With a catch on board every leg finds somebody the player can see', () => {
+	const a = arena(PAIRS[1]), { keep } = chase(a, 12, 60);
+	let shots = 0;
+	const hurt = a.room.hurtEnemy, hit = [];
+	a.room.hurtEnemy = function (e, ...rest) { hit.push(e); return hurt.call(this, e, ...rest); };
+	a.go(24, t => (t % 4 < 2 ? [1, 0] : circle(t)), i => {
+		const k = a.h.arsenalState.stormcallerCloud, now = a.seen.splice(0).filter(f => f[0] === 'forgefx');
+		if (now.some(f => f[2] === 27)) a.fed = true;
+		for (const f of now) if (f[2] === 26 && k?.load) {
+			shots++;
+			assert(f.length <= 6 + 2 * 2, 'two legs at most');
+			for (let j = 6; j < f.length; j += 2) assert(Math.hypot(f[j] - f[3], f[j + 1] - f[4]) > 1, 'a bolt into the ground under the cloud');
+		}
+		keep(i);
+	});
+	assert(a.fed, 'the souls fly to the cloud');
+	assert(shots >= 5, 'shots with a catch: ' + shots);
+});
+
+test('#699 «Затвор» repeats the shot out of the cloud, and a shot held back by the thunder does come out', () => {
+	const a = arena(['stormcallerCloud', 'shutter', 'shutter', 'shutter']);
+	a.foe(150, 0);
+	a.foe(190, 30);
+	const count = () => a.seen.filter(f => f[0] === 'forgefx' && f[2] === 26).length;
+	for (let i = 0; i < 9; i++) {
+		a.cast();
+		a.h.weapons.get('lightning').t = 1e9;
+		a.go(.5);
+	}
+	assert.equal(a.stat('shutter'), 3);
+	assert.equal(count(), a.stat('main') + 3, 'the repeats come out of the cloud too');
+	const k = a.h.arsenalState.stormcallerCloud, n = count();
+	k.boom = a.room.time;
+	a.cast();
+	a.h.weapons.get('lightning').t = 1e9;
+	a.go(.1);
+	assert.equal(count(), n, 'silent right after the thunder');
+	a.go(.5);
+	assert(count() > n, 'then it strikes');
+	assert.equal(k.held.length, 0);
+});
+
+// What the two players see of the same bolts: 1 is one's own, .5 an ally's, .65 nobody can tell.
+const loudness = (a, zaps) => {
+	const row = pid => Object.assign([], { 0: pid, 8: 0 }), at = { 1: a.h, 2: a.mate };
+	return [1, 2].map(me => {
+		const squad = new Squad(), game = { me, meta: () => ({}), view: { tm: 1, b: { p: [row(1), row(2)] } }, playerPos: pid => at[pid],
+			zaps: zaps.map(f => ({ pts: f.slice(1, 5), t: 0, by: f[5] })) };
+		squad.update(game);
+		return [...new Set(game.zaps.map(z => squad.loud(z.by)))];
+	});
+};
+const frost = (cards = []) => {
+	const a = arena(['ice', 'rime', ...cards], { ally: 'smith' });
+	a.mate.arsenal = gearOf(['ice', 'rime']);
+	a.mate.y = a.h.y + 900;
+	for (const [x, y] of [[230, 0], [270, 30], [300, -20], [250, 60]]) a.foe(x, y).def = { ...a.room.enemies.at(-1).def, speed: 0 };
+	// Her own current runs between the wet ones too: only the bolts of the frost are taken.
+	const hurt = a.room.hurtEnemy, bolts = [];
+	a.room.hurtEnemy = function (e, dmg, h, src) {
+		if (src?.arsenalEffect === 'rime') bolts.push(this.fx.at(-1));
+		return hurt.apply(this, arguments);
+	};
+	a.frost = () => bolts.splice(0);
+	return a;
+};
+
+test('#699 «Иней» answering a bolt from the cloud is hers for both players', () => {
+	const a = frost(['stormcallerCloud']);
+	for (let i = 0; i < 3; i++) {
+		a.cast();
+		a.go(.5);
+	}
+	assert(a.h.arsenalState.stormcallerCloud, 'the cloud is there');
+	const zaps = a.frost();
+	assert(zaps.length > 0 && zaps.length === a.stat('rime'), 'the frost did answer');
+	assert(zaps.every(f => f.length === 6 && f[5] === 1), 'every bolt names her');
+	assert.deepEqual(loudness(a, zaps), [[1], [.5]]);
+});
+
+test('#699 The usual «Иней» stays as it was: another hero next to the cloud, and she without the cloud', () => {
+	const a = frost(['stormcallerCloud']);
+	a.cast();
+	a.go(.5);
+	a.frost();
+	const far = a.room.enemies[0], src = { weapon: a.mate.startWeapon, tags: [], arsenalHit: { b: a.mate.arsenal, area: 1, base: 10, power: 10 } };
+	for (let i = 0; i < 2; i++) a.room.hurtEnemy(far, 10, a.mate, src);
+	assert(a.mate.arsenalStats.rime > 0);
+	const his = a.frost();
+	assert.equal(his.length, a.mate.arsenalStats.rime);
+	assert(his.every(f => f.length === 5), 'no name on the frost of the smith');
+	assert.deepEqual(loudness(a, his), [[.65], [.65]]);
+
+	const plain = frost();
+	for (let i = 0; i < 3; i++) {
+		plain.cast();
+		plain.go(.5);
+	}
+	const hers = plain.frost();
+	assert(hers.length > 0);
+	assert(hers.every(f => f.length === 5), 'nor on hers out of the staff');
 });

@@ -572,6 +572,9 @@ export class Sound {
 				this.hiss(v.out, v.t, 'bandpass', f * 2.5, f, 1.2, 0.1, 0.4);
 				break;
 			}
+			case 'forgefx': // #699: the storm cloud strikes instead of the staff, the sound is the same
+				if (ev[2] === 26 && game.meta(ev[1])?.hero === 'stormcaller') this.playFx(['zap', ev[3], ev[4], ev[6], ev[7]], game);
+				break;
 			case 'zap':
 				if (!(v = this.at('zap', game, +ev[3], +ev[4], 0.15, 0, 0.14))) return;
 				this.hiss(v.out, v.t, 'highpass', 2200, 3500, 0.8, 0.08, 0.8);

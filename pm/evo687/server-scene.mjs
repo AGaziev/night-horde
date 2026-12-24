@@ -50,7 +50,7 @@ Room.prototype.start = function (...args) {
 	const spawn = (x, y, type = 'ghoul', hp = 1) => this.spawnEnemy(type, [h], hp, [h.x + x, h.y + y]);
 	const gem = (x, y, xp = 1) => this.gems.push({ id: this.nextId++, x: h.x + x, y: h.y + y, xp, born: 0, cool: false, base: xp });
 	if (scene.at) { this.time = scene.at; this.bossAt = []; }
-	scene.setup?.({ room: this, h, ally, spawn, gem, smithyReward });
+	scene.setup?.({ room: this, h, ally, spawn, gem, smithyReward, gearOf });
 	this.rebuildGrid();
 	sendSmithy(this, h);
 	this.snapshot();

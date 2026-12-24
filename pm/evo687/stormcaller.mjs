@@ -14,7 +14,7 @@ const night = (at, n, hp = 1, extra) => x => {
 	extra?.(x);
 };
 // Keeps the crowd behind and circles it, the way people run in this game.
-const kite = (k = .8, near = 190) => { let side = 1, till = 0; return v => {
+export const kite = (k = .8, near = 190) => { let side = 1, till = 0; return v => {
 	const m = mass(v, 420);
 	if (!m) return { x: Math.cos(v.t), y: Math.sin(v.t) };
 	if (v.t > till) { till = v.t + 2.2; side = -side; }
@@ -71,6 +71,21 @@ const scene = (cards, setup, think, o = {}) => ({ cards: ['teeth', 'special', ..
 		if (bad.length) throw new Error(bad.length + ' x ' + bad[0]);
 	} });
 const boss = x => { night(300, 10)(x); const b = x.room.spawnEnemy('ram', [x.h], .5, [x.h.x + 330, x.h.y]); b.hp = b.maxHp = 9000; };
+// #699. Nobody but the boss: the whole shot goes into it.
+const alone = x => { x.room.time = 300; const b = x.room.spawnEnemy('ram', [x.h], .5, [x.h.x + 330, x.h.y]); b.hp = b.maxHp = 9000; };
+// #699. The cloud belongs to the companion, who walks round her own place: how much of it the other one has to see.
+export const guest = x => {
+	const { room, ally } = x, tick = room.tick, at = { x: x.h.x + 170, y: x.h.y - 40 };
+	night(230, 34)(x);
+	ally.arsenal = x.gearOf(['teeth', 'special', K]);
+	ally.maxHp = ally.hp = 5000;
+	room.tick = function (dt) {
+		const a = room.time * 1.1;
+		ally.x = at.x + Math.cos(a) * 145; ally.y = at.y + Math.sin(a) * 145; ally.movedT = room.time;
+		return tick.call(this, dt);
+	};
+};
+const duel = () => v => { const m = mass(v, 900); if (!m) return { x: 0, y: 0 }; const u = unit(m); return add({ x: -u.y, y: u.x }, u, D(m) > 190 ? 1.2 : -.9); };
 const spit = x => { night(240, 14)(x); for (let i = 0; i < 6; i++) x.spawn(300, -200 + i * 80, 'spitter', 3); };
 const B = 'stormcallerLeap', S = 'stormcallerRelay', K = 'stormcallerCloud', R = 'stormcallerRain', T = 'stormcallerTroika', Q = 'stormcallerQueue';
 const hand = (cards, wanted) => ({ cards, hp: 500, setup({ room, h, spawn, smithyReward }) {
@@ -89,6 +104,9 @@ export const scenes = {
 	leap: scene([B], night(200, 26), loop), leapAway: scene([B], night(200, 26), away), leapEarly: scene([B], night(95, 14), kite), leapShots: scene([B], spit, loop),
 	relay: scene([B, S], night(230, 30), loop), relayAway: scene([B, S], night(230, 30), away),
 	cloud: scene([K], night(200, 26), shade), cloudAway: scene([K], night(200, 26), away), cloudEarly: scene([K], night(95, 14), kite),
+	// #699. Feeds it to the full and lingers, so the shots of every fatness get on the record.
+	cloudWalk: scene([K], night(230, 34), () => shade(13)), cloudBoss: scene([K], boss, () => shade(13)),
+	cloudAlone: scene([K], alone, duel, { waves: false, ms: 9000 }),
 	rain: scene([K, R], night(230, 30), shade), rainAway: scene([K, R], night(230, 30), away),
 	troika: scene([T], night(200, 26), gates), troikaAway: scene([T], night(200, 26), away), troikaEarly: scene([T], night(95, 14), gates),
 	queue: scene([T, Q], night(230, 30), gates), queueAway: scene([T, Q], night(230, 30), away),

@@ -23,14 +23,31 @@ export function aim(c, p, kind, range) {
 	return best ?? undefined;
 }
 
-export function fire(c, src) {
-	if (c.kind !== 'main' || !live(c.room, c.h)) return;
-	cloud.hang(c);
-	troika.wake(c);
+export function fire(c, src, api) {
+	const main = c.kind === 'main';
+	if (!main && c.kind !== 'shutter' || !live(c.room, c.h)) return;
+	if (main) {
+		cloud.hang(c);
+		troika.wake(c);
+	}
+	const k = c.s.stormcallerCloud;
+	if (!main && !k) return;
 	// The bolt is out skipping over the heads, this is the very same one.
-	if (!leap.busy(c.s)) return;
-	leap.load(c, src);
+	if (leap.busy(c.s)) leap.load(c, src);
+	else if (!k) return;
+	else if (cloud.waits(k, c.room.time)) k.held.push({ c, src });
+	else cloud.legs(c, src, api);
 	return true;
+}
+
+// The shots that waited for the thunder. Meanwhile the leapfrog may have begun, then they are its own.
+function late(c, api) {
+	const k = c.s.stormcallerCloud;
+	if (!k?.held.length || cloud.waits(k, c.room.time)) return;
+	for (const shot of k.held.splice(0)) {
+		if (leap.busy(c.s)) leap.load(shot.c, shot.src);
+		else cloud.legs(shot.c, shot.src, api);
+	}
 }
 
 export function step(c, dt, old, api) {
@@ -57,6 +74,7 @@ export function step(c, dt, old, api) {
 	if (b.stormcallerLeap) leap.step(c, distance(h, old), api);
 	else if (s.stormcallerLeap || s.stormRelay || s.stormWound) leap.drop(c);
 	cloud.step(c, dt, run);
+	late(c, api);
 	troika.step(c, dt, run);
 }
 

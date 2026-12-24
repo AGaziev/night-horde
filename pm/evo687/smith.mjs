@@ -1,5 +1,6 @@
 // Fights of the smith for #687. The player sees only the screen and decides every 180 ms.
 // "Play" follows the card, "flee" has not read it and just runs. Real waves unless said otherwise.
+import { guest, kite } from './stormcaller.mjs';
 const near = (v, r) => v.foes.filter(f => Math.hypot(f.x, f.y) < r);
 const mass = l => l.reduce((a, f) => ({ x: a.x + f.x / l.length, y: a.y + f.y / l.length }), { x: 0, y: 0 });
 const unit = p => { const l = Math.hypot(p.x, p.y) || 1; return { x: p.x / l, y: p.y / l }; };
@@ -59,7 +60,9 @@ const boss = (cards, think) => ({ cards, hp: 1500, at: 200, setup: ({ spawn }) =
 
 const W = ['whirl'], T = ['whirl', 'smithTop'], N = ['smithNails'], P = ['smithNails', 'smithTurnip'], A = ['smithAccordion'], D = ['smithAccordion', 'smithDance'];
 const plain = ['edge', 'width'];
+// #699. Somebody else's fed cloud next to a plain smith.
 export const scenes = {
+	cloudAlly: { cards: ['whirl'], hp: 3000, waves: true, ally: 'stormcaller', setup: guest, async play({ human, wait }) { await wait(500); await human(12000, kite(.5, 120)); } },
 	// Short shots with fixed keys, to look at one move closely.
 	whirl1: { cards: W, hp: 900, at: 150, setup: wall, async play({ press, wait }) { await press('W', 420); await press('WD', 330); await press('D', 280); await press('SD', 300); await press('S', 900); await press('WA', 500); await press('A', 900); await wait(300); } },
 	top1: { cards: T, hp: 900, at: 150, setup: wall, async play({ press, wait }) { await press('W', 420); await press('WD', 330); await press('W', 900); await press('A', 700); await press('WA', 900); await press('W', 900); await press('A', 900); await wait(400); } },
