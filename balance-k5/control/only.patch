@@ -1,0 +1,2 @@
+134a135
+> 		if (process.env.SIM_ONLY === '1' && id.startsWith('stormcaller') && !WANT.has(id)) return -Infinity; // only the named evolutions
