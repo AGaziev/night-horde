@@ -38,7 +38,7 @@ function feed(c, k) {
 	const { room } = c;
 	if (k.n >= FULL || room.time < k.rest) return;
 	for (const e of crowd(room, k, SHADE)) {
-		if (e.dead || e.hold && pose(e, c.h) !== POSE.hop || e.outpost || e.caravan || k.seen.has(e.id) || distance(e, k) > SHADE) continue;
+		if (e.dead || e.hold && ![POSE.hop, POSE.step].includes(pose(e, c.h)) || e.outpost || e.caravan || k.seen.has(e.id) || distance(e, k) > SHADE) continue;
 		k.seen.add(e.id);
 		k.n = Math.min(FULL, k.n + (e.boss ? 8 : big(e) ? 3 : 1));
 		k.fedAt = room.time;
@@ -78,9 +78,6 @@ function thunder(c, k, full = false) {
 		const d = distance(e, k);
 		trip(c, e, .6, (e.x - k.x) / d * 24, (e.y - k.y) / d * 24);
 	}
-	// The post under the cloud, or the rope through its shade: the rope takes the current too.
-	const q = s.stormcallerBow;
-	if (q && Math.min(distance(q, k), c.edge(q, h, k)) < SHADE) q.force = now + .2;
 	tell(c, 21, k.x, k.y, n, load.length);
 	noise(c, 'boom', k.x, k.y, fat ? SHADE : 80, 3);
 	k.n = k.at = k.hollow = 0;

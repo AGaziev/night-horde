@@ -58,7 +58,7 @@ Room.prototype.updateGems = function (dt, alive) {
 		const h0 = [...this.heroes.values()][0];
 		if (m.lvl0 === null) m.lvl0 = h0.level;
 		m.lvl1 = h0.level;
-		m.need = xpForNext(h0.level, this.heroes.size);
+		m.need = this.xpNeed?.(h0) ?? xpForNext(h0.level, this.heroes.size);
 		m.secs++;
 		m.alive += live.length;
 		const en = this.enemies.filter((e) => !e.dead);

@@ -3,6 +3,7 @@
 // VIDEO=<dir> also writes a recording of the page.
 //   PLAYWRIGHT=… [APP=/other/checkout/app] node pm/team-view-replay.mjs <file.rec.json> <out prefix> [second,second…]
 // Result: <prefix>-<second>.png and the cost of renderer.draw.
+// COVER=1 prints what lies over the own hero at these seconds instead of taking pictures.
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
@@ -13,6 +14,40 @@ const here = path.dirname(fileURLToPath(import.meta.url)), pub = path.resolve(pr
 const [file, prefix, at = '11,15,18'] = process.argv.slice(2);
 const rows = JSON.parse(fs.readFileSync(file, 'utf8')), shots = at.split(',').map(Number), errors = [], bench = [];
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2' };
+// COVER=1: instead of pictures, what lies over the body of the own hero. The body is drawn alone and compared with the frame;
+// then every layer is switched off in turn. `lost` is the share of the body one cannot recognise, a layer has the share it takes.
+function coverOfOwnHero() {
+	const { game, renderer: r } = __nh, c = r.canvas, ctx = c.getContext('2d'), b = game.view.b, t = performance.now(), now = performance.now, rnd = Math.random;
+	const mine = b.p.filter((q) => q[0] === game.me), at = r.toScreen(game.local.x, game.local.y, {}), k = r.dpr * r.zoom;
+	const box = [Math.round(at.x * r.dpr - 26 * k), Math.round(at.y * r.dpr - 32 * k), Math.round(52 * k), Math.round(51 * k)], px = () => ctx.getImageData(...box).data;
+	const gait = new Map([...r.heroMotion].map(([pid, m]) => [pid, m.v > 25])), shake = game.shake;
+	performance.now = () => t; Math.random = () => .5; r.heroMoving = (pid) => gait.get(pid) ?? false; game.shake = 0;
+	if (r.squad) r.squad.update = () => {}; // without the companions it would take the run for a solo one
+	const all = b.p, frame = () => { r.draw(game, 0); return px(); };
+	frame();
+	// On a clear canvas of its own: the one of the game is opaque, its background would count as the body.
+	const alone = new OffscreenCanvas(c.width, c.height).getContext('2d'); alone.setTransform(r.k, 0, 0, r.k, r.ox, r.oy); alone.imageSmoothingEnabled = false;
+	b.p = mine; r.drawPlayers(alone, game, t / 1000); if (r.apart) r.drawPlayers(alone, game, t / 1000, true); b.p = all;
+	const body = alone.getImageData(...box).data, solid = []; for (let i = 0; i < body.length; i += 4) if (body[i + 3] > 230) solid.push(i);
+	const lost = (d) => solid.filter((i) => Math.abs(d[i] - body[i]) + Math.abs(d[i + 1] - body[i + 1]) + Math.abs(d[i + 2] - body[i + 2]) > 90).length / solid.length;
+	const base = lost(frame()), out = {}, note = (name, undo) => { const g = base - lost(frame()); undo(); if (g > .03) out[name] = +g.toFixed(2); };
+	b.p = mine; note('напарники', () => { b.p = all; });
+	const names = []; for (let o = Object.getPrototypeOf(r); o && o !== Object.prototype; o = Object.getPrototypeOf(o)) names.push(...Object.getOwnPropertyNames(o).filter((n) => /^draw./.test(n) && !/Players|Hero|Label|Ground|Enem|Type|Effects/.test(n)));
+	for (const n of names) { const own = Object.hasOwn(r, n), was = r[n]; r[n] = () => {}; try { note(n, () => { if (own) r[n] = was; else delete r[n]; }); } catch { delete r[n]; } }
+	for (const key of ['numbers', 'particles', 'rings', 'arcs', 'cones', 'crescents', 'zaps', 'ghosts', 'coals', 'coldWaves']) {
+		const list = game[key]; if (!Array.isArray(list) || !list.length) continue;
+		for (const own of [true, false]) {
+			const who = (q) => key === 'numbers' ? !!q.mine : (q.by ?? q.pid) === game.me;
+			game[key] = list.filter((q) => who(q) !== own); if (game[key].length !== list.length) note(key + (own ? ' свои' : ' чужие'), () => { game[key] = list; }); game[key] = list;
+		}
+	}
+	// Everything off at once: what is still lost is the error of the meter, not a layer.
+	const off = names.map((n) => [n, Object.hasOwn(r, n) ? r[n] : null]); for (const [n] of off) r[n] = () => {};
+	const fx = r.drawEffects, en = r.drawEnemies; r.drawEffects = r.drawEnemies = () => {}; b.p = mine; const zero = lost(frame()); b.p = all;
+	r.drawEffects = fx; r.drawEnemies = en; for (const [n, was] of off) if (was) r[n] = was; else delete r[n]; delete r.drawEffects; delete r.drawEnemies;
+	performance.now = now; Math.random = rnd; delete r.heroMoving; delete r.squad?.update; game.shake = shake;
+	return { lost: +base.toFixed(2), zero: +zero.toFixed(2), px: solid.length, near: all.filter((q) => q[0] !== game.me && Math.hypot(q[1] - game.local.x, q[2] - game.local.y) < 60).length, out };
+}
 const server = http.createServer((req, res) => {
 	const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
 	if (p === '/api/session') { res.setHeader('Content-Type', 'application/json'); return res.end('{"sid":"replay","name":""}'); }
@@ -81,6 +116,7 @@ try {
 	for (const s of process.env.VIDEO ? [] : shots) {
 		await p.waitForFunction((s) => !__hold.at.includes(s), s, { timeout: 60000, polling: 20 });
 		await sleep(80);
+		if (process.env.COVER) { console.log(JSON.stringify({ s, ...await p.evaluate(coverOfOwnHero) })); await p.evaluate(() => __hold.go()); continue; }
 		await p.screenshot({ path: `${prefix}-${s}.png` });
 		// The same second drawn again and again: a busy machine hardly shakes the lower half of the times.
 		bench.push(await p.evaluate(() => {

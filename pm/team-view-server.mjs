@@ -18,7 +18,7 @@ let active = null, t0 = 0;
 const allies = (room) => [2, 3, 4, 5].map((pid) => room.heroes.get(pid)).filter(Boolean);
 Room.prototype.start = function (...args) {
 	Math.random = generator(scene.seed ?? 4303);
-	CAST.slice(1).forEach(([name, hero], i) => this.addPlayer(i + 2, name, hero));
+	(scene.cast ?? CAST).slice(1).forEach(([name, hero], i) => this.addPlayer(i + 2, name, hero));
 	const ok = start.apply(this, args);
 	if (!ok) return ok;
 	active = this;

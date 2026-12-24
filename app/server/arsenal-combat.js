@@ -115,6 +115,11 @@ function wire(room, p, q, cut) {
 	room.fx.push(['wire', round(p.x), round(p.y), round(q.x), round(q.y), Number(cut)]);
 }
 
+// #710. A standing thread is state, see threadRow(). Events only sound: 0, just strung, 1, it cut someone.
+function twang(room, x, y, cut) {
+	room.fx.push(['thread', round(x), round(y), cut]);
+}
+
 function sourceFor(c, first) {
 	const { b, area, base, power, src } = c;
 	return { ...src, arsenalHit: { b, area, base, power, onFirst: first } };
@@ -136,7 +141,7 @@ function lineStrike(c, from, to, r, dmg) {
 }
 
 function strand(at, h, until = Infinity) {
-	return { ...position(at), from: position(h), old: position(h), until, hit: new Set(), show: 0, armed: false };
+	return { ...position(at), from: position(h), old: position(h), until, hit: new Set(), armed: false };
 }
 
 function fromImpact(c, e) {
@@ -147,6 +152,7 @@ function fromImpact(c, e) {
 		if (b.cord && distance(at, h) >= 10) {
 			s.lines.push(strand(at, h, room.time + c.k.coil));
 			if (s.lines.length > b.cord) s.lines.shift();
+			twang(room, at.x, at.y, 0);
 		}
 		if (b.scythe)
 			later(c, 0.31, () => {
@@ -445,10 +451,7 @@ function cut(c, line, flag) {
 			}
 		}
 	}
-	if (cut || room.time >= line.show) {
-		wire(room, line, h, cut);
-		line.show = room.time + (cut ? 0.16 : 0.26);
-	}
+	if (cut) twang(room, (line.x + h.x) / 2, (line.y + h.y) / 2, 1);
 	line.old = position(h);
 }
 
@@ -471,6 +474,7 @@ function plant(c) {
 	c.s.flag = strand(c.h, c.h);
 	c.s.placed = true;
 	ring(c, c.h, 32, 1);
+	if (c.b.two) twang(c.room, c.h.x, c.h.y, 0);
 	count(c.h, 'plant');
 }
 
@@ -620,6 +624,13 @@ function readyBits(room, h, s) {
 	return bits;
 }
 
+// #710. Every thread that hangs right now: [1 when a string runs to the flag, then x, y of each cord].
+// The other end is the hero, so the row changes only when a thread appears or goes.
+function threadRow(s) {
+	const string = s.gear.two && s.flag ? 1 : 0;
+	return string || s.lines.length ? [string, ...s.lines.flatMap(q => [round(q.x), round(q.y)])] : null;
+}
+
 // [stored, guard, flag state, flag x, flag y] and an optional tail: lodged knives or 0, ready bits,
 // server time of the next planting. The time stays the same for the whole stop, so the row is not resent
 // each snapshot. Gaps between two position packets are shorter than 0.1 s and must not announce a stop.
@@ -641,11 +652,12 @@ export function arsenalRow(h, room = null) {
 	const weapon = module?.row?.(h, room);
 	const extra = module?.extraRow?.(h, room);
 	const ride = live ? mountRow(h, room.time) : null;
-	if (weapon || extra || ride) {
+	const threads = live && s ? threadRow(s) : null;
+	const tail = [weapon, extra, ride, threads];
+	while (tail.length && !tail.at(-1)) tail.pop();
+	if (tail.length) {
 		while (row.length < 8) row.push(0);
-		row.push(weapon || 0);
-		if (extra || ride) row.push(extra || 0);
-		if (ride) row.push(ride);
+		row.push(...tail.map(q => q || 0));
 	}
 	return row;
 }

@@ -10,7 +10,7 @@ import { dailyFor, dailyInMode } from '../public/shared/daily.js';
 import {
 	TICK_HZ, SNAPSHOT_HZ, MAX_PLAYERS, BLADE_MEND, RUN_SECONDS, MAX_ENEMIES, MAX_GEMS, PLAYER_RADIUS,
 	REVIVE_RADIUS, REVIVE_SECONDS, REVIVE_HP_FRACTION, reviveSpeedMul, PLAYER_IFRAMES, MAX_LEVEL,
-	MAX_WEAPONS, MAX_PASSIVES, BOSS_TIMES, xpForNext, PLAYER_COLORS, HEROES, START_HEROES, HERO_VERBS, WEAPONS, PASSIVES,
+	MAX_WEAPONS, MAX_PASSIVES, BOSS_TIMES, xpForNext, forgeXpForNext, PLAYER_COLORS, HEROES, START_HEROES, HERO_VERBS, WEAPONS, PASSIVES,
 	BASE_MAGNET, GEM_PULL_SPEED, GEM_COOL, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, WEAPON_IDS, PASSIVE_IDS,
 	WAVES, enemyHpScale, spawnRateScale, SPAWN_DISTANCE, orbitAngle, NO_TRAIT, heroTrait, enemyDmgScale, INVASION, invasionCount, ELITE_EVERY_LATE,
 	passiveValue, baseMods, REROLLS_START, SKIP_XP, RARE_CHANCE, CHEST_RARE_CHANCE, CLOVER_FLOOR_LEVEL, HEAL_OFFER_HP, ST,
@@ -113,7 +113,7 @@ const RELIC_PICK_R = 40; // #151 wave 2: a hero picks up a dropped item within t
 // #9: a latecomer may join a running co-op run during the first two thirds (10:00 of the night) and
 // before the finale; the catch-up hero is two levels below the group average and drafts those levels first.
 const LATE_JOIN_WINDOW = 2 / 3;
-const LATE_JOIN_LEVEL_GAP = 2;
+const LATE_JOIN_LEVEL_GAP = 2, LATE_JOIN_FORGE_GAP = 1; // #693: a level of the forge is worth two
 const LATE_JOIN_SPAWN_R = 60;
 const STREAK_WINDOW = 10; // v23: seconds of the kill streak on the results card
 const SLOW_HOLD = 0.1; // seconds a puddle slow lingers after the last check
@@ -534,6 +534,11 @@ export class Room {
 
 	addPlayer(pid, name, hero, unlocked = null, uid = null, cos = null, hat = null, hatBase = null, wear = null) {
 		if (this.state !== 'lobby') return 'Игра уже идёт';
+		const twin = this.twin(pid, uid);
+		if (twin) {
+			this.takePlace(twin, { pid, name, unlocked: this.isLiving ? null : unlocked, uid, cos: sanitizeCosmetic(cos), ...hatFields(hat, hatBase), wear: sanitizeWear(wear) });
+			return null;
+		}
 		if (!this.admits(uid)) return ROOM_CLOSED;
 		if (this.isHorde && !isCompatible(pid)) return 'Игра обновилась — обновите страницу (F5), чтобы играть за орду';
 		if (this.members.size >= this.maxMembers) return 'Комната заполнена';
@@ -551,6 +556,26 @@ export class Room {
 		this.sendChat(pid);
 		if (this.circle?.laid.size || this.circle?.open) this.send(pid, this.circle.msg()); // #432: bundles at the fire
 		return null;
+	}
+
+	// #719: the same portal user already in this lobby through another tab (or one closed a moment ago). The Horde and
+	// a running game refuse him instead, guests have no profile to compare.
+	twin(pid, uid) {
+		if (this.state !== 'lobby' || this.isHorde || uid === null || uid === undefined) return null;
+		return [...this.members.values()].find((m) => m.pid !== pid && m.uid !== null && m.uid !== undefined && String(m.uid) === String(uid)) ?? null;
+	}
+
+	// The new tab gets the place of the old one: order, hero, colour, seat and the host's role; ready is asked again.
+	takePlace(twin, fields) {
+		const { pid } = fields;
+		const m = { ...fields, hero: null, role: 'hero', ready: false, color: twin.color, seat: twin.seat };
+		this.setHero(m, twin.hero);
+		this.members = new Map([...this.members].map(([id, o]) => (id === twin.pid ? [pid, m] : [id, o])));
+		if (this.host === twin.pid) this.host = pid;
+		this.circle?.leave(twin.pid);
+		this.sendLobby();
+		this.sendChat(pid);
+		if (this.circle?.laid.size || this.circle?.open) this.send(pid, this.circle.msg());
 	}
 
 	// #453: a random free place of the MAX_PLAYERS at the camp fire. It stays the player's while he is in the room, so the
@@ -2743,6 +2768,12 @@ export class Room {
 		return this.state === 'play' && !this.daily && !!this.finPlan && (this.members.size >= 2 || !!this.fin?.guards);
 	}
 
+	// #724: the pid that holds this portal user's place in the running or just finished game. The Horde has its own rule.
+	seatInRun(uid) {
+		if (this.state === 'lobby' || this.isHorde || uid === null || uid === undefined) return null;
+		return [...this.members.values()].find((m) => m.uid !== null && m.uid !== undefined && String(m.uid) === String(uid))?.pid ?? null;
+	}
+
 	// Why `pid` (with portal user `uid`) cannot join this running room now, or null.
 	lateJoinError(pid, uid) {
 		if (this.state === 'over') return 'Забег уже закончился — дождитесь новой игры в лобби';
@@ -2818,7 +2849,7 @@ export class Room {
 		const h = makeHero(m, 0, 0, this.isLiving);
 		const levels = [...this.heroes.values()].map((o) => o.level);
 		const avg = levels.length ? levels.reduce((a, b) => a + b, 0) / levels.length : 1;
-		h.level = Math.max(1, Math.floor(avg) - LATE_JOIN_LEVEL_GAP);
+		h.level = Math.max(1, Math.floor(avg) - (this.forgeLevels ? LATE_JOIN_FORGE_GAP : LATE_JOIN_LEVEL_GAP));
 		h.lateJoin = true;
 		if (this.smithyClock) initSmithy(this, h);
 		this.recalcMods(h);
@@ -5361,7 +5392,7 @@ export class Room {
 		if (h) {
 			h.kills++;
 			if (KNIFE_SRC.has(src.weapon)) h.knifeKills++;
-			else if ((h.smithy?.items?.length ?? h.smithy?.stage) >= 2 && src.weapon === h.startWeapon) h.smithyKills++;
+			else if (((h.smithy?.picks ?? h.smithy?.items)?.length ?? h.smithy?.stage) >= 2 && src.weapon === h.startWeapon) h.smithyKills++;
 			this.countStreak(h);
 		}
 		if (this.dieFx < MAX_DIE_FX) {
@@ -8192,16 +8223,25 @@ export class Room {
 		for (const o of this.heroes.values()) if (o !== h) this.addXp(o, xp * o.mods.xpMul * greed(o));
 	}
 
+	xpNeed(h) {
+		return (this.forgeLevels ? forgeXpForNext : xpForNext)(h.level, this.heroes.size);
+	}
+
+	// #693. A share of the level from a chest, a caravan or a star. A forge level costs two old ones, the xp stays the same.
+	addLevelShare(h, share) {
+		this.addXp(h, this.xpNeed(h) * (this.forgeLevels && h.level > 1 ? share / 2 : share));
+	}
+
 	addXp(h, xp) {
 		h.xp += xp * (this.daily?.mods.xp ?? 1);
-		let need = xpForNext(h.level, this.heroes.size);
+		let need = this.xpNeed(h);
 		while (h.xp >= need) {
 			h.xp -= need;
 			h.level++;
 			this.fx.push(['lvl', h.pid]);
 			if (h.smithy) smithyReward(this, h, 'level');
 			else this.grantOffer(h);
-			need = xpForNext(h.level, this.heroes.size);
+			need = this.xpNeed(h);
 		}
 	}
 
@@ -8363,7 +8403,7 @@ export class Room {
 			present: Math.max(0, Math.floor(this.time - (h.joinT ?? 0))), mode: this.mode, hero: h.hero, kills: h.kills ?? 0,
 			bosses: Math.max(0, (this.bossKills ?? 0) - (h.boss0 ?? 0)), weapons: h.weapons.size, lvl: h.level ?? 0,
 			duos: [...h.weapons.keys()].filter((id) => DUOS[id]).length,
-			...(h.smithy ? { smithy: h.smithy.items?.length ?? h.smithy.stage, smithyKills: h.smithyKills } : {}),
+			...(h.smithy ? { smithy: (h.smithy.picks ?? h.smithy.items)?.length ?? h.smithy.stage, smithyKills: h.smithyKills } : {}),
 			awards: Array.isArray(card?.awards) ? card.awards.filter((a) => a.pid === h.pid).length : 0,
 			revives: h.revives ?? 0, knifeKills: h.knifeKills ?? 0, startLvl: this.weaponLineLevel(h, start),
 			daily: !!this.daily, squad: players >= 2,
@@ -8527,7 +8567,7 @@ export class Room {
 		};
 		const p = ps.map((h) => [
 			h.pid, Math.round(h.x), Math.round(h.y), Math.ceil(h.hp), Math.round(h.maxHp), h.level,
-			Math.floor(h.xp), xpForNext(h.level, this.heroes.size), h.st, Math.round(h.rev), r2(h.fx), r2(h.fy),
+			Math.floor(h.xp), this.xpNeed(h), h.st, Math.round(h.rev), r2(h.fx), r2(h.fy),
 			// Orbit gets a 3rd field with extra blades (Echo) so clients draw what the server hits with.
 			// v20: an overclocked weapon gets a 4th field with the variant (1 or 2).
 			[...h.weapons].map(([id, w]) => (DUOS[id] ? [id, w.lvl, h.mods.amount, id === 'orrery' ? this.orreryMask(h, w) : 0, 0, (w.parts ?? DUOS[id].parts.map((part) => ({ id: part, lvl: duoPartLevel(w.lvl) }))).map((part) => [part.id, part.lvl])]
@@ -8673,6 +8713,7 @@ export class Hub {
 		this.players = new Map(); // pid -> {pid, name, room}
 		this.rooms = new Map();
 		this.isConnected = () => true;
+		this.onReturn = null; // #724: (pid, seat) — the tab `pid` of a player whose place `seat` in a run waits for him
 		this.onRunEnd = null; // v22: (info) => Map pid -> totals, given to every room
 	}
 
@@ -8812,11 +8853,19 @@ export class Hub {
 				const room = this.rooms.get(code);
 				if (!room) return err('Комната не найдена');
 				if (room.isHorde && !isCompatible(pid)) return err('Игра обновилась — обновите страницу (F5), чтобы играть за орду');
+				// #724: his tab was closed during the run and this one is new: he goes back to the kept place, as on a reconnect.
+				const seat = p.room === room ? null : room.seatInRun(p.uid);
+				if (seat !== null && this.onReturn && !this.isConnected(seat)) {
+					this.leaveRoom(pid);
+					this.onReturn(pid, seat);
+					return;
+				}
 				if (p.room === room) {
 					room.resync(pid);
 					return;
 				}
-				if (!room.admits(p.uid)) return err(ROOM_CLOSED);
+				const twin = room.twin(pid, p.uid); // #719: he needs no new place
+				if (!twin && !room.admits(p.uid)) return err(ROOM_CLOSED);
 				if (room.state !== 'lobby') {
 					const late = room.lateJoinError(pid, p.uid);
 					if (late) return err(late);
@@ -8827,11 +8876,16 @@ export class Hub {
 					this.pushRooms();
 					return;
 				}
-				if (room.size >= room.maxMembers) return err('Комната заполнена');
+				if (!twin && room.size >= room.maxMembers) return err('Комната заполнена');
 				if (room.isHorde && p.uid !== null && p.uid !== undefined && [...room.members.values()].some((m) => m.uid !== null && m.uid !== undefined && String(m.uid) === String(p.uid))) return err('В Орде один пользователь может занимать только одно место');
 				this.leaveRoom(pid);
 				const e = room.addPlayer(pid, p.name, msg.hero, sanitizeUnlocked(msg.heroes), p.uid, msg.cos, msg.hat, msg.hatBase, msg.wear);
 				if (e) return err(e);
+				if (twin) {
+					const old = this.players.get(twin.pid);
+					if (old) old.room = null;
+					this.send(twin.pid, { t: 'moved', msg: 'Комната открыта в другой вкладке' });
+				}
 				p.room = room;
 				this.pushRooms();
 				return;

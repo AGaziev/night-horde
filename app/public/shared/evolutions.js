@@ -41,8 +41,8 @@ const lines = [
 		['spearmaidenMaypole', 'Карусель', 'Остановись. Копьё воткнётся, и ближние закружатся на лентах.', 'Зажали? Замри, а потом уходи.'],
 		['spearmaidenTransfer', 'Пересадка', 'Встань в новом месте. Наездники перелетят к тебе прямо сквозь погоню.', 'Отбеги подальше, чтобы погоня растянулась.']],
 	['stormcaller', 'teeth',
-		['stormcallerBow', 'Скакалка', 'Между тобой и столбиком висит молния. Сверни, и погоня подпрыгнет.', 'Вильни шире, и упадёт больше. Выстрелы молния тоже гасит.'],
-		['stormcallerSparrows', 'Воробьи', 'На молнию садятся воробьи. Сверни, и каждый унесёт по врагу.', 'Сколько сидит, столько и улетит. Хватит и одного.']],
+		['stormcallerLeap', 'Чехарда', 'Закружи, и молния поскачет по головам погони. Выпрямись, и она грохнет.', 'Кружи дольше: больше прыжков и громче удар.'],
+		['stormcallerRelay', 'Эстафета', 'Последний схватит молнию, как палочку, и понесёт её своим.', 'Закружи ещё раз: молния прилетит прямо к палочке.']],
 	['stormcaller', 'special',
 		['stormcallerCloud', 'Сытая туча', 'Туча за тобой толстеет от погони. Выбеги из тени, и грянет гром.', 'Сделай крюк, чтобы набилось побольше. Рывок выносит сразу.'],
 		['stormcallerRain', 'Упыриный дождь', 'Гром засосёт врагов в тучу. Выбеги из тени ещё раз, и они посыплются.', 'Подведи тучу к новой толпе. Враги упадут своим на головы.']],
@@ -103,9 +103,11 @@ const retired = [
 	['stormcaller', 'orb', 'orb', 'Шаровая молния', 'Шар копил сильный удар в одну цель.'],
 	['stormcaller', 'arc', 'orb', 'Пробой', 'Разряд шара бил всех на пути молнии.'],
 	['smith', 'tremor', 'whirl', 'Сотрясение', 'Удар молота на дуге оглушал соседей.'],
+	['stormcaller', 'stormcallerBow', 'stormcallerBow', 'Скакалка', 'За тобой тянулась верёвка из молнии. На повороте погоня прыгала через неё.'],
+	['stormcaller', 'stormcallerSparrows', 'stormcallerSparrows', 'Воробьи', 'На верёвку садились воробьи. На повороте они уносили врагов.'],
 ];
-// Frames of evo_cards.png in order: every card, then the pictures of v97 that live on here.
-const oldArt = ['chime', 'ranks', 'outpost', 'fuel', 'orb', 'whirl'];
+// Frames of evo_cards.png in order: every card, then the pictures of v97 and v98 that live on here.
+const oldArt = ['chime', 'ranks', 'outpost', 'fuel', 'orb', 'whirl', 'stormcallerBow', 'stormcallerSparrows'];
 export const retiredCards = Object.create(null);
 for (const [hero, id, art, title, action] of retired) {
 	retiredCards[id] = [1, RETIRED, title, action, 'Больше не выдаётся.', 'special', null, hero, lines.length * 2 + oldArt.indexOf(art)];
@@ -126,15 +128,14 @@ export const iconStrip = [...lines.flatMap(([, , a, b]) => [a[0], b[0]]), ...old
 // trio develops one of them and a pair can develop both.
 export const SPECIAL_LIMIT = 4;
 
-// Personal choices, independent of the team's XP clock. These hands and
-// their one-step bandage deferrals never collide with the fifth-hand vitals.
-const hands = [8, 13, 18, 23, 33, 48];
+// #693. An evolution is due when the level with its number is EARNED, not when the player gets to it.
+// The server counts the turns, so a queue of plain cards never stands between a hero and a new move.
+export const EVOLUTION_HANDS = [4, 6, 9, 12, 16, 22];
+// A development waits until the hero has played with the first card for this many hands.
+const LEARNED = 2;
 
-export function evolutionChoices(hero, ids, b, seed, rejects = 0, aidHand = 0) {
-	const hand = ids.length + 1;
-	if (hand === aidHand || rejects > 1) return [];
-	let turn = hands.indexOf(hand);
-	if (turn < 0 && hand === aidHand + 1) turn = hands.indexOf(aidHand);
+// `picks` are the taken cards in order, `b` the ranks they gave, `turn` the index in EVOLUTION_HANDS.
+export function evolutionChoices(hero, picks, b, seed, turn, rejects = 0) {
 	const paths = byHero[hero];
 	if (turn < 0 || !paths) return [];
 	if (paths.flat().filter(id => b[id]).length >= SPECIAL_LIMIT) return [];
@@ -144,13 +145,13 @@ export function evolutionChoices(hero, ids, b, seed, rejects = 0, aidHand = 0) {
 	const n = paths.length, start = (seed >>> 0) % n, step = seed < 0x80000000 ? 1 : -1;
 	const moves = [], upgrades = [];
 	for (let i = 0; i < n; i++) {
-		const [first, next] = paths[(start + step * (i - turn) + n * hands.length) % n];
+		const [first, next] = paths[(start + step * (i - turn) + n * EVOLUTION_HANDS.length) % n];
 		if (!b[first]) moves.push(first);
-		else if (!b[next] && ids.length - ids.indexOf(first) >= 4) upgrades.push(next);
+		else if (!b[next] && picks.length - picks.indexOf(first) >= LEARNED) upgrades.push(next);
 	}
 	// Prefer a new move beside a development. Keep the third slot ordinary.
-	// Only the unseen remainder can appear on a reroll of this same hand.
 	if (moves.length && upgrades.length) moves.splice(1, 0, upgrades.shift());
 	const cards = moves.concat(upgrades);
-	return rejects ? cards.slice(2, 3) : cards.slice(0, 2);
+	// T shows the card that did not fit. Without one it must not take the best of the hand away.
+	return rejects && cards.length > 2 ? cards.slice(2, 3) : cards.slice(0, 2);
 }

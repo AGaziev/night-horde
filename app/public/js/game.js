@@ -1016,6 +1016,11 @@ export class Game {
 		return !r || r[P.st] !== 1;
 	}
 
+	// #731: whoever lies, directs or has no hero yet cannot lift anybody.
+	canLift() {
+		return !this.isDirector() && this.myRow()?.[P.st] === 0;
+	}
+
 	// Living allies by pid; a lost target passes to the next living one, getting up returns the camera home.
 	// #182: a lift takes the camera to the body. #226: if it breaks off, the camera glides back to the ally watched
 	// before it, when that ally is still there (otherwise it stays on the body); getting up forgets that ally.

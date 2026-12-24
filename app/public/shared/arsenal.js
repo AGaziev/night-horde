@@ -2,7 +2,7 @@
 // never enter this calculation. A hand stays valid while further levels accumulate.
 import { BASE_MAGNET, DASH, HEROES, WEAPONS } from './content.js';
 import { lineOpen, pretty, vitalCards, vitalInfo } from './forge-vitals.js';
-import { EVOLUTION, RETIRED, evolutionCards, evolutionChoices, retiredCards } from './evolutions.js';
+import { EVOLUTION, EVOLUTION_HANDS, FOLLOWUP, RETIRED, evolutionCards, evolutionChoices, retiredCards } from './evolutions.js';
 // 1 шаг, 2 шага, 5 шагов.
 const steps = n =>
 	n + (n % 10 === 1 && n % 100 !== 11 ? ' шаг' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? ' шага' : ' шагов');
@@ -119,10 +119,10 @@ const common = {
 		3,
 		0,
 		'Шнур',
-		n =>
-			n === 1
-				? 'В точке удара зацепится шнур. Шагни вбок, чтобы срезать погоню.'
-				: 'Можно натянуть до ' + n + ' шнуров сразу. Каждый режет врага один раз.',
+		(n, had) =>
+			had
+				? 'Можно натянуть до ' + n + ' шнуров сразу. Каждый режет врага один раз.'
+				: 'В точке удара зацепится шнур. Шагни вбок, чтобы срезать погоню.' + (n > 1 ? ' До ' + n + ' шнуров сразу.' : ''),
 		'На месте шнур не режет.',
 		'cord',
 	],
@@ -130,21 +130,19 @@ const common = {
 		4,
 		0,
 		'Пружина',
-		n =>
-			n === 1
-				? 'Бег заряжает два удара. Замри на 0,2 с для залпа.'
-				: 'В пружине помещается ещё один удар. Запас до ' + (n + 1) + '.',
-		n => (n === 1 ? 'Обычный удар слабее на 20%.' : 'Для полной серии нужно пробежать дальше.'),
+		(n, had) =>
+			had ? 'В пружине помещается больше ударов. Запас до ' + (n + 1) + '.' : 'Бег заряжает до ' + (n + 1) + ' ударов. Замри на 0,2 с для залпа.',
+		(n, had) => (had ? 'Для полной серии нужно пробежать дальше.' : 'Обычный удар слабее на 20%.'),
 		'spring',
 	],
 	flag: [
 		3,
 		0,
 		'Знамя',
-		n =>
-			n === 1
-				? 'Постой 0,6 с и отойди. Знамя повторит твой удар с силой 45%.'
-				: 'Удары со знамени дают ' + (45 + (n - 1) * 18) + '% урона вместо ' + (45 + (n - 2) * 18) + '%.',
+		(n, had) =>
+			had
+				? 'Удары со знамени дают ' + (27 + n * 18) + '% урона вместо ' + (27 + had * 18) + '%.'
+				: 'Постой 0,6 с и отойди. Знамя повторит твой удар с силой ' + (27 + n * 18) + '%.',
 		'Новая остановка переносит знамя.',
 		'flag',
 	],
@@ -154,10 +152,8 @@ const common = {
 		4,
 		2,
 		'Петарда',
-		n =>
-			n === 1
-				? 'Первый удар ставит метку. Второй за 3 с взрывает её на самом враге.'
-				: 'Взрыв метки наносит ' + (65 + 25 * (n - 1)) + '% урона оружия.',
+		(n, had) =>
+			(had ? '' : 'Первый удар ставит метку. Второй за 3 с взрывает её на самом враге. ') + 'Взрыв наносит ' + (40 + 25 * n) + '% урона оружия.',
 		'Повторный удар может прийти с другой стороны.',
 		'blast',
 	],
@@ -213,11 +209,11 @@ const common = {
 		2,
 		1,
 		'Серп',
-		n =>
-			n === 1
-				? 'От первого задетого врага к тебе идёт обратный срез с половиной силы удара.'
-				: 'Обратный срез стал шире и бьёт на 75% силы вместо 50%.',
-		n => (n === 1 ? 'Прямой удар слабее на 15%.' : 'Меняй угол на обратном пути.'),
+		(n, had) =>
+			had
+				? 'Обратный срез стал шире и бьёт на 75% силы вместо 50%.'
+				: 'От первого задетого врага к тебе идёт ' + (n > 1 ? 'широкий ' : '') + 'обратный срез с силой ' + (n > 1 ? 75 : 50) + '% удара.',
+		(n, had) => (had ? 'Меняй угол на обратном пути.' : 'Прямой удар слабее на 15%.'),
 		'scythe',
 	],
 	hammer: [
@@ -318,15 +314,15 @@ const common = {
 		'spring',
 		['spring'],
 	],
-	edge: [Infinity, 4, 'Заточка', n => 'Урон основного удара +12% от исходного.', 'Остальные свойства сохранятся.', 'edge'],
-	ratchet: [Infinity, 4, 'Шестерня', 'Частота атак +9% от исходной.', 'Форма удара сохраняется.', 'gear'],
-	width: [8, 4, 'Обод', 'Зона попадания шире ещё на 12% от исходной.', 'Дальность остаётся прежней.', 'width'],
-	grip: [6, 4, 'Балансир', 'Дальность оружия +8% от исходной.', 'Доставай следующий ряд.', 'spear'],
+	edge: [Infinity, 4, 'Заточка', (n, had) => 'Урон основного удара +' + 12 * (n - had) + '% от исходного.', 'Остальные свойства сохранятся.', 'edge'],
+	ratchet: [Infinity, 4, 'Шестерня', (n, had) => 'Частота атак +' + 9 * (n - had) + '% от исходной.', 'Форма удара сохраняется.', 'gear'],
+	width: [8, 4, 'Обод', (n, had) => 'Зона попадания шире ещё на ' + 12 * (n - had) + '% от исходной.', 'Дальность остаётся прежней.', 'width'],
+	grip: [6, 4, 'Балансир', (n, had) => 'Дальность оружия +' + 8 * (n - had) + '% от исходной.', 'Доставай следующий ряд.', 'spear'],
 	cordWeight: [
 		5,
 		3,
 		'Грузик',
-		n => 'Шнуры держатся ещё 0,5 с. Срез сильнее на ' + n * 22 + '% от силы оружия.',
+		(n, had) => 'Шнуры держатся дольше на ' + pretty(0.5 * (n - had)) + ' с. Срез сильнее на ' + n * 22 + '% от силы оружия.',
 		'Больше времени на шаг вбок.',
 		'cord',
 		['cord'],
@@ -335,7 +331,7 @@ const common = {
 		4,
 		3,
 		'Собачка',
-		n => 'Для заряда Пружины нужно ' + steps(64 - n * 8) + ' вместо ' + (72 - n * 8) + '.',
+		(n, had) => 'Для заряда Пружины нужно ' + steps(64 - n * 8) + ' вместо ' + (64 - had * 8) + '.',
 		'Пружина быстрее набирает запас.',
 		'spring',
 		['spring'],
@@ -376,14 +372,14 @@ const common = {
 		'pin',
 		['pin'],
 	],
-	reach: [5, 4, 'Магнит', 'Дальность подбора кристаллов вырастет ещё на 22.', 'Собирай опыт за спинами врагов.', 'gem'],
-	boots: [5, 4, 'Подковы', 'Скорость движения +8% от исходной.', 'Влияет только на движение.', 'spur'],
-	dash: [5, 4, 'Шпора', 'Перезарядка рывка короче на 0,24 с.', 'Проскакивай сквозь узкие места.', 'spur'],
+	reach: [5, 4, 'Магнит', (n, had) => 'Дальность подбора кристаллов вырастет ещё на ' + 22 * (n - had) + '.', 'Собирай опыт за спинами врагов.', 'gem'],
+	boots: [5, 4, 'Подковы', (n, had) => 'Скорость движения +' + 8 * (n - had) + '% от исходной.', 'Влияет только на движение.', 'spur'],
+	dash: [5, 4, 'Шпора', (n, had) => 'Перезарядка рывка короче на ' + pretty(0.24 * (n - had)) + ' с.', 'Проскакивай сквозь узкие места.', 'spur'],
 	hold: [
 		Infinity,
 		4,
 		'Пристрелка',
-		'Удар по тому же врагу в течение 1,5 с сильнее ещё на 19% от базового.',
+		(n, had) => 'Удар по тому же врагу в течение 1,5 с сильнее ещё на ' + 19 * (n - had) + '% от базового.',
 		'Выбирай против живучих целей.',
 		'pin',
 	],
@@ -398,6 +394,32 @@ const gearOf = ids => {
 	const b = {};
 	for (const id of ids) b[id] = (b[id] || 0) + 1;
 	return b;
+};
+// #693. One level is one card, and the card gives two things. The second one is a property the hero does not have
+// yet: the pal below, or the first missing link of a move or a find. When the pal is owned the card gives two of its
+// own ranks. Two ranks from the start left the heroes with a stronger hit and a third fewer properties, and in paired
+// bot runs the crowd hurt them more. Pals never close other cards and are free of exclusions.
+const PALS = { reach: 'flint', boots: 'flint', dash: 'spur', grip: 'spur', ratchet: 'shutter', hold: 'shutter', edge: 'ash', width: 'ash' };
+const links = {};
+for (const [id, def] of Object.entries(common)) if (def[1] === 3) (links[def[6][0]] ??= []).push(id);
+const palOf = (b, id) => {
+	const pal = PALS[id] ?? ([0, 2].includes(common[id][1]) ? links[id]?.find(k => !b[k]) : null);
+	return pal && !b[pal] ? pal : null;
+};
+// Cards with a single rank bring «Заточка» or a rank of their own base. The first card and a new evolution come alone.
+const dealt = (b, id) => {
+	const [max, group, , , , , needs] = common[id];
+	if (!Object.keys(b).length || group === EVOLUTION) return [id];
+	if (group === FOLLOWUP || (group === 1 && max === 1)) return [id, 'edge'];
+	if (group === 3 && max === 1) return (b[needs[0]] || 0) < common[needs[0]][0] ? [id, needs[0]] : [id];
+	const pal = palOf(b, id);
+	return pal ? [id, pal] : Array(Math.min(2, max - (b[id] || 0))).fill(id);
+};
+// Every rank in the order it was gained. Taken cards in, the list for gearOf() out.
+const bagOf = picks => {
+	const bag = [];
+	for (const id of picks) bag.push(...dealt(gearOf(bag), id));
+	return bag;
 };
 function specs(hero, b) {
 	const [power, cd, range] = native[hero];
@@ -438,15 +460,17 @@ function allowed(b, id, hero = null) {
 	return lineOpen(b, id);
 }
 // The server may add a survival choice. Draw all three cards first so the two retained keys
-// and the random stream stay intact, including on rerolls.
-function options(hero, ids, seed, rejects = 0, vital = null, displayed = null, aidHand = 0, shown = []) {
-	const b = gearOf(ids),
-		n = ids.length;
+// and the random stream stay intact, including on rerolls. `picks` are the taken cards, not the ranks.
+// `turn` is the evolution due in this hand. By default nobody is waiting in the queue.
+function options(hero, picks, seed, rejects = 0, vital = null, displayed = null,
+	turn = vital ? -1 : EVOLUTION_HANDS.indexOf(picks.length + 1), shown = []) {
+	const b = gearOf(bagOf(picks)),
+		n = picks.length;
 	if (!n && !rejects) return origins.slice();
 	const pool = Object.keys(common).filter(id => common[id][1] < 5 && allowed(b, id));
 	// Low health can replace an evolution with a bandage. A reroll must avoid
 	// the actual cards shown, which cannot be inferred from the seed alone.
-	const previous = displayed ?? (rejects ? options(hero, ids, seed, rejects - 1) : []);
+	const previous = displayed ?? (rejects ? options(hero, picks, seed, rejects - 1) : []);
 	const out = [],
 		rnd = generator((seed + Math.imul(n + 1, 0x9e3779b1) + rejects * 971953) >>> 0);
 	const choose = fits => {
@@ -457,17 +481,18 @@ function options(hero, ids, seed, rejects = 0, vital = null, displayed = null, a
 		const shortlist = available.filter(fits);
 		const candidates = shortlist.length ? shortlist : available;
 		if (!candidates.length) throw Error('Empty draw');
-		const score = id => (b[id] ? 1 : 2) * (ids.slice(-2).includes(id) ? 0.18 : 1);
+		const score = id => (b[id] ? 1 : 2) * (picks.slice(-2).includes(id) ? 0.18 : 1);
 		let s = rnd() * candidates.reduce((sum, id) => sum + score(id), 0);
 		const picked = candidates.find(id => (s -= score(id)) <= 0) || candidates.at(-1);
 		out.push(picked);
 	};
-	if (n === 1 && !rejects && ['blast', 'ice', 'pin'].every(id => pool.includes(id))) return ['blast', 'ice', 'pin'];
+	const lesson = !rejects && turn < 0; // an evolution from the queue goes before the introductory hands
+	if (n === 1 && lesson && ['blast', 'ice', 'pin'].every(id => pool.includes(id))) return ['blast', 'ice', 'pin'];
 	const pivot = ['teeth', 'special', b.cord ? 'spindle' : b.spring ? 'stop' : b.flag ? 'two' : 'scythe'];
-	if (n === 2 && !rejects && pivot.every(id => pool.includes(id))) return pivot;
+	if (n === 2 && lesson && pivot.every(id => pool.includes(id))) return pivot;
 	const kind = id => common[id][1],
 		familiar = id => b[id] || kind(id) === 3;
-	const earlier = ids.slice(-2);
+	const earlier = picks.slice(-2);
 	const match = pred => pool.some(id => !out.includes(id) && pred(id));
 	const aug = id => kind(id) === 3 && !b[id] && common[id][6]?.some(k => earlier.includes(k));
 	const newPart = id => !b[id] && kind(id) < 3;
@@ -484,12 +509,7 @@ function options(hero, ids, seed, rejects = 0, vital = null, displayed = null, a
 	choose(base);
 	// Keep the first weapon choice and one «Доработка» even for heroes who always skip survival.
 	if (vital) out[base(out[1]) ? 2 : 1] = vital;
-	else {
-		const special = evolutionChoices(hero, ids, b, seed, rejects, aidHand);
-		for (const [i, id] of special.entries()) {
-			if (!previous.includes(id) && !shown.includes(id) && allowed(b, id, hero)) out[i + 1] = id;
-		}
-	}
+	else for (const [i, id] of evolutionChoices(hero, picks, b, seed, turn, rejects).entries()) out[i + 1] = id;
 	// After the introductory hands, no fixed key always means "more damage".
 	for (let i = 2; i > 0; i--) {
 		const j = Math.floor(rnd() * (i + 1));
@@ -497,11 +517,12 @@ function options(hero, ids, seed, rejects = 0, vital = null, displayed = null, a
 	}
 	return out;
 }
-function cardInfo(hero, b, id, live = null) {
-	if (common[id][1] === 5) return vitalInfo(hero, b, id, live);
+// Describes the step from the rank in `b` to rank `n`. An owned card is described one rank at a time.
+function cardInfo(hero, b, id, live = null, n = (b[id] || 0) + 1) {
+	if (common[id][1] === 5) return vitalInfo(hero, b, id, live, n);
 	const [, group, name, effect, hint, icon] = common[id],
-		n = (b[id] || 0) + 1;
-	const text = s => (typeof s === 'function' ? s(n) : s);
+		had = b[id] || 0;
+	const text = s => (typeof s === 'function' ? s(n, had) : s);
 	const stats = specs(hero, b),
 		next = specs(hero, { ...b, [id]: n });
 	const delta = (field, label) => {
@@ -514,7 +535,8 @@ function cardInfo(hero, b, id, live = null) {
 			}
 			return s[field];
 		};
-		return label + ' ' + pretty(value(stats)) + ' → ' + pretty(value(next));
+		const show = s => pretty(field === 'range' ? Math.round(value(s)) : value(s));
+		return label + ' ' + show(stats) + ' → ' + show(next);
 	};
 	const bonus = {
 		edge: delta('harm', 'Удар'),
@@ -536,13 +558,13 @@ function cardInfo(hero, b, id, live = null) {
 	else if (id === 'blast' && b.flag) note = 'Знамя может добить метку с другого угла.';
 	else if (id === 'ice' && b.pin) note = 'Замедление отсрочит урон Репея.';
 	else if (id === 'pin' && b.ice) note = 'Под Инеем враг реже проходит 25 шагов.';
-	if (id === 'scythe' && b.blast) note = 'Возврат взрывает метку на враге. ' + (n === 1 ? 'Удар −15%.' : '');
+	if (id === 'scythe' && b.blast) note = 'Возврат взрывает метку на враге. ' + (had ? '' : 'Удар −15%.');
 	if (id === 'flint' && b.spool) note = 'Серп тоже заряжает Кремень.';
 	if (id === 'cord' && b.flag) note = 'Веди шнур через линию огня знамени.';
 	if (id === 'flag' && b.spring) note = 'Знамя ставится на 0,4 с позже выпуска Пружины.';
 	if (id === 'spring' && b.spring) note = 'Ещё ' + steps(stats.wind) + ' до полной серии.';
 	if (id === 'stop') note = 'Набери заряд за ' + steps(stats.wind) + ' и развернись.';
-	if (id === 'pin' && b.burr) body = body.replace('25 шагов', 25 - b.burr * 4 + ' шагов');
+	if (id === 'pin' && b.burr) body = body.replace('каждые 25 шагов', b.burr === 1 ? 'каждый 21 шаг' : 'каждые ' + (25 - b.burr * 4) + ' шагов');
 	if (id === 'ice' && b.sink) body = body.replace('1,8 с', pretty(1.8 + 0.45 * b.sink) + ' с');
 	if (id === 'ice' && b.pin) note = 'Репей будет срабатывать реже.';
 	const family = origins.includes(id) ? origins : ['pin', 'blast', 'ice'].includes(id) ? ['pin', 'blast', 'ice'] : null;
@@ -556,6 +578,18 @@ function cardInfo(hero, b, id, live = null) {
 	if (excludes) note += ' Закроет «' + excludes + '».';
 	return { id, title, body, note, icon: icons[icon], group, n, closes: excludes ? [excludes] : [] };
 }
+// An owned card in the build and in the results: the step its last card gave. Runs before #693 had one rank per card.
+const ownedInfo = (hero, b, id, picks) => {
+	let from = b[id] - 1;
+	const bag = {};
+	for (const taken of picks ?? []) {
+		if (!common[taken]) continue; // an old run may hold a card that left the catalogue
+		const had = bag[id] || 0;
+		for (const k of dealt(bag, taken)) bag[k] = (bag[k] || 0) + 1;
+		if ((bag[id] || 0) > had) from = had;
+	}
+	return cardInfo(hero, { ...b, [id]: from }, id, null, b[id]);
+};
 function tactical(hero, b) {
 	const out = [];
 	for (const id of Object.keys(b)) {
@@ -580,4 +614,4 @@ function tactical(hero, b) {
 	return out;
 }
 
-export { generator, common, signatures, origins, caption, GUARD, gearOf, getName, allowed, options, cardInfo, tactical, specs };
+export { generator, common, signatures, origins, caption, GUARD, gearOf, bagOf, dealt, getName, allowed, options, cardInfo, ownedInfo, tactical, specs };

@@ -79,7 +79,7 @@ function force(r, lord, beats) {
 }
 
 assert.equal(GAME_VERSION, 'v98');
-assert.equal(PROTO, 53); // #687 three independent evolutions per hero
+assert.equal(PROTO, 57); // #694 the leap in p[16][9]
 
 // --- 1. schedule ---
 {

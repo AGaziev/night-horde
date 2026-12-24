@@ -7,12 +7,13 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
-const { CAST } = await import('./team-view-scenes.mjs');
+const { CAST, scenes } = await import('./team-view-scenes.mjs');
 const here = path.dirname(fileURLToPath(import.meta.url)), app = process.env.APP ?? path.join(here, '../app');
 const { PROTO, LIVING_PROTOCOL } = await import(pathToFileURL(path.join(app, 'public/js/snapshot-codec.js')).href);
 const [names, out, seconds = '20'] = process.argv.slice(2);
 fs.mkdirSync(out, { recursive: true });
 for (const name of names.split(',')) {
+	const cast = scenes[name].cast ?? CAST;
 	const dir = fs.mkdtempSync(path.join(process.env.TMPDIR ?? '/tmp', 'team-rec-'));
 	const child = spawn(process.execPath, ['--import', pathToFileURL(path.join(here, 'team-view-server.mjs')).href, 'server/server.js'], {
 		cwd: app, stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
@@ -31,8 +32,8 @@ for (const name of names.split(',')) {
 		rows.push([t, data]);
 		if (!asked && list.some((m) => m.t === 'welcome')) {
 			asked = 1;
-			send({ t: 'name', name: CAST[0][0] });
-			send({ t: 'create', hero: CAST[0][1], mode: 'lunch', heroes: CAST.map((c) => c[1]) });
+			send({ t: 'name', name: cast[0][0] });
+			send({ t: 'create', hero: cast[0][1], mode: 'lunch', heroes: cast.map((c) => c[1]) });
 		} else if (asked === 1 && list.some((m) => m.t === 'lobby')) { asked = 2; send({ t: 'start' }); }
 	};
 	await once(ws, 'open');

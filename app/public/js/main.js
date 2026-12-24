@@ -704,6 +704,12 @@ net.on('hero-swap', (msg) => {
 	if (!HEROES[msg.want] || !HEROES[msg.hero]) return;
 	ui.toast(`${HEROES[msg.want].name} занят — вы ${HEROES[msg.hero].name}${msg.loan ? ' · на одну ночь' : ''}`, 'info');
 });
+// #719: the same player opened this lobby in another tab, which took his place over.
+net.on('moved', (msg) => {
+	goMenu();
+	ui.focusScreen();
+	ui.toast(msg.msg, 'info');
+});
 net.on('late-joined', (msg) => {
 	if (msg.pid === state.me) return;
 	if (msg.arena) game.forgePause = null; // a brief visit can fall between snapshots
@@ -885,16 +891,16 @@ net.on('aff', (msg) => {
 	if (A && WEAPONS[msg.a] && WEAPONS[msg.b]) ui.toast(`≈ Сродство «${A.name}»: ${WEAPONS[msg.a].name} + ${WEAPONS[msg.b].name} — ${A.desc}`, 'info');
 });
 
-// A short phone may defer a toast until the current banner is gone. Check a delayed
-// call for help against the latest snapshot before the browser paints it.
-const helpSuffix = ' пал — поднимите его!';
+// No gender: the name says nothing about it. #731: only a hero on their feet is asked to help.
+const fallText = pid => game.meta(pid).name + (game.canLift() ? ' на земле — помогите встать!' : ' на земле');
+// A short phone may defer a toast until the current banner is gone. Check delayed
+// news of a fall against the latest snapshot before the browser paints it.
 new MutationObserver(records => {
 	for (const record of records) for (const node of record.addedNodes) {
-		const text = node.textContent;
-		if (!text?.endsWith(helpSuffix)) continue;
-		const name = text.slice(0, -helpSuffix.length);
+		if (node.fallen == null) continue;
 		const players = game.latest()?.p;
-		if (players && !players.some(row => row[P.st] === 1 && game.meta(row[P.pid]).name === name)) node.remove();
+		if (players && !players.some(row => row[P.st] === 1 && row[P.pid] === node.fallen)) node.remove();
+		else node.textContent = fallText(node.fallen);
 	}
 }).observe($('toasts'), { childList: true });
 
@@ -916,7 +922,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 					: game.smithy ? `Аванпостов на карте: ${arg2}. Победите все гарнизоны, чтобы получить Знамя и усилить оружие отряда`
 					: `Аванпостов на карте: ${arg2}. Все гарнизоны повержены — команда получит Знамя победителя и по легендарной перековке`, 'info');
 			} else if (arg === 'clear') ui.toast(`Аванпост ${arg2} зачищен. Сундук даст команде опыт и лечение`, 'info');
-			else if (arg === 'chest') ui.toast('Сундук аванпоста: +20% опыта до уровня и +20% здоровья живым союзникам', 'info');
+			else if (arg === 'chest') ui.toast('Сундук аванпоста: +' + (game.forgeLevels ? 10 : 20) + '% опыта до уровня и +20% здоровья живым союзникам', 'info');
 			else if (arg === 'won') {
 				ui.banner('⚑ Знамя победителя');
 				sound.legendary();
@@ -925,6 +931,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 
 		case 'down':
 			if (arg === state.me) {
+				for (const toast of $('toasts').children) if (toast.fallen != null) toast.textContent = fallText(toast.fallen);
 				const down = ui.hordeDown;
 				// Skip a duplicate or an effect still in the render buffer after recovery.
 				if (down?.banner) break;
@@ -933,18 +940,16 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 				const report = down ? down.report : game.takeDownReport();
 				ui.banner(report?.banner ?? 'Вы пали!', '', { key: 'down' });
 				if (report?.detail) ui.toast(report.detail, { down });
-			} else ui.toast(`${game.meta(arg).name} пал${game.isDirector() ? '' : ' — поднимите его!'}`, 'info');
+			} else ui.toast(fallText(arg), { fallen: arg });
 			break;
 		case 'up':
 			if (arg === state.me) {
+				for (const toast of $('toasts').children) if (toast.fallen != null) toast.textContent = fallText(toast.fallen);
 				ui.dropBanner('down');
 				ui.revival = {};
 				ui.toast('Вас подняли!', { revival: ui.revival });
 			} else if (!game.isDirector()) {
-				const call = game.meta(arg).name + helpSuffix;
-				for (const toast of Array.from($('toasts').children)) {
-					if (toast.textContent === call) { toast.remove(); break; }
-				}
+				for (const toast of Array.from($('toasts').children)) if (toast.fallen === arg) toast.remove();
 			}
 			break;
 		case 'relic': {
@@ -957,7 +962,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 		case 'rdrop': { // #151 wave 2: a swapped-out item lies for an ally
 			const R = RELICS[arg2];
 			if (!R) break;
-			if (arg === state.me) ui.toast(`«${R.name}» лежит на земле: союзник может подобрать`, 'info');
+			if (arg === state.me) ui.toast(`«${R.name}» лежит на земле${game.solo() ? '' : ': союзник может подобрать'}`, 'info');
 			else ui.toast(`${game.meta(arg).name}: «${R.name}» на земле — подберите, если есть место`, 'info');
 			break;
 		}
@@ -976,7 +981,9 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			const def = ITEMS[arg2];
 			if (!def) break;
 			if (game.smithy && arg2 === 'chest') break; // The weapon gain is already shown at the XP bar.
-			if (arg === state.me) ui.toast(`${def.name}: ${def.desc}`, 'info');
+			// #693: a level of the forge is worth two, the star keeps its experience.
+			const desc = game.forgeLevels && arg2 === 'star' ? 'Всем: 15% опыта до уровня и +20 здоровья' : def.desc;
+			if (arg === state.me) ui.toast(`${def.name}: ${desc}`, 'info');
 			else if (arg2 === 'rage' || arg2 === 'cracker' || arg2 === 'slowtime') ui.toast(`${game.meta(arg).name}: ${def.name}`, 'info');
 			break;
 		}
@@ -1027,7 +1034,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			break;
 		case 'peakw':
 			ui.banner(...peakWarnBanner(arg.name, PEAK_WARN, performance.now())); // #263: queued, the countdown stays true
-			ui.toast(arg.hint, 'info');
+			ui.toast(game.solo() && arg.soloHint || arg.hint, 'info');
 			break;
 		case 'peak':
 			ui.banner(`${arg.name}!`, '', BANNER.peak);
@@ -1037,7 +1044,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			const n = +(store.get('nh.coolHint') || 0);
 			if (n < 5) {
 				store.set('nh.coolHint', String(n + 1));
-				ui.toast(game.forgeLevels ? 'Кристаллы дают опыт всему отряду. На каждом уровне выберите улучшение клавишами 1–3' :
+				ui.toast(game.forgeLevels ? 'Кристаллы дают опыт всему отряду. На каждом уровне выберите улучшение клавишами 1–3. Многие карты приносят ещё одно свойство, оно написано после плюса' :
 					game.forgeItems ? 'Кристаллы приближают выбор предмета. Через 8 с они сами тянутся к вам' : game.smithy
 					? 'Кристаллы ускоряют ковку. Через 8 секунд они сами тянутся к вам'
 					: 'Оставленные кристаллы через 8 с ползут к вам. Кружите — и они догонят', 'info');
@@ -1050,7 +1057,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			break;
 		// v21 finale «Последний рубеж».
 		case 'finw':
-			ui.banner('Владыка ночи идёт — соберитесь вместе');
+			ui.banner(game.solo() ? 'Владыка ночи идёт' : 'Владыка ночи идёт — соберитесь вместе');
 			ui.toast('Тьма сомкнётся кольцом. Убьёте Владыку — рассвет наступит сразу', 'info');
 			break;
 		case 'fin':
@@ -1062,14 +1069,15 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			if (arg === 2) {
 				ui.banner('Владыка звереет! Фаза 2');
 				ui.toast('Теперь он бросается рывком — уходите с линии', 'info');
-			} else if (arg === 3 && arg2) ui.toast('Тьма смыкается — арена тесная, держите строй', 'info');
+			} else if (arg === 3 && arg2) ui.toast(game.solo() ? 'Тьма смыкается — арена тесная' : 'Тьма смыкается — арена тесная, держите строй', 'info');
 			break;
 		// #208 «Полночный вальс».
 		// #208 wave 2 «Вальс на всех».
 		case 'ltrapped':
 			if (arg === state.me) {
 				ui.banner(matchMedia('(hover: none)').matches ? 'Капкан! Тапайте влево-вправо' : 'Капкан! Жмите A ⇄ D', '', { prio: 1, key: 'trap', deadline: performance.now() + FINALE.atk.trap.rust * 1000 }); // #263: over an ordinary banner, while it holds
-				ui.toast(`Вырвитесь: ${arg2} рывков в разные стороны — или союзник разобьёт цепь`, 'info');
+				// Not «рывок»: that is the dash, on its own key (#732).
+				ui.toast(`Нажмите ${arg2} раз попеременно, влево и вправо${game.solo() ? '' : ' — или союзник разобьёт цепь'}`, 'info');
 			} else ui.toast(`${game.meta(arg)?.name ?? 'Союзник'} в капкане — встаньте рядом, чтобы разбить цепь`, 'info');
 			break;
 		case 'ltrapx':

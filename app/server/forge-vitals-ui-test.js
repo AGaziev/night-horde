@@ -3,7 +3,7 @@ import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { HEROES } from '../public/shared/content.js';
 import { LINES } from '../public/shared/forge-vitals.js';
-import { getName } from '../public/shared/arsenal.js';
+import { bagOf, getName } from '../public/shared/arsenal.js';
 
 const hooks = registerHooks({
 	resolve(id, context, next) {
@@ -38,9 +38,9 @@ class Element {
 }
 
 const begin = heroes => ({ smithy: true, forgeItems: true, forgeLevels: true, players: heroes.map((hero, i) => ({ pid: i + 1, hero })) });
-const hand = (items, options, more = {}) => ({
-	levels: true, items, stage: items.length, tm: 60, level: items.length + 2, pending: 1, rerolls: 3, next: null, burstUntil: 0,
-	aid: 0, aidSpent: 0, reward: 'level', choice: { id: 'a' + items.length, options }, ...more,
+const hand = (picks, options, more = {}) => ({
+	levels: true, picks, items: bagOf(picks), stage: picks.length, tm: 60, level: picks.length + 2, pending: 1, rerolls: 3, next: null, burstUntil: 0,
+	aid: 0, aidSpent: 0, reward: 'level', choice: { id: 'a' + picks.length, options }, ...more,
 });
 
 function scene(t, heroes = ['stormcaller']) {
@@ -68,26 +68,26 @@ test('#677 a survival card stands apart, shows real numbers and follows the heal
 	const [weapon, , heart] = cards();
 	assert.match(heart.className, /arsenal-vital/);
 	assert.doesNotMatch(weapon.className, /arsenal-vital/);
-	assert.match(heart.textContent, /Крепкое сердце.*Стойкость 1\/2.*90 → 95.*84\/90 → 89\/95.*Оружие сейчас не усилится/);
+	assert.match(heart.textContent, /Крепкое сердце.*Стойкость 2\/2.*90 → 101.*84\/90 → 95\/101.*Оружие сейчас не усилится/);
 	heart.focus();
 	health(60, 90);
 	hud.sync();
 	assert.equal(cards()[2], heart);
 	assert.equal(document.activeElement, heart);
-	assert.match(heart.textContent, /60\/90 → 65\/95/);
-	assert.match(heart.title, /60\/90 → 65\/95/);
+	assert.match(heart.textContent, /60\/90 → 71\/101/);
+	assert.match(heart.title, /60\/90 → 71\/101/);
 
-	health(38, 95);
+	health(38, 101);
 	hud.receive(hand(['spring', 'blast', 'teeth', 'edge', 'heart'], ['blast', 'bandage', 'double'], { tm: 70 }));
 	const bandage = cards()[1];
-	assert.match(bandage.textContent, /Перевязка.*Вернёт 23 здоровья.*35%.*38 → 61 из 95/);
-	health(72, 95);
+	assert.match(bandage.textContent, /Перевязка.*Вернёт 23 здоровья.*35%.*38 → 61 из 101/);
+	health(78, 101);
 	hud.sync();
-	assert.match(bandage.textContent, /72 → 95 из 95/);
-	health(73, 95);
+	assert.match(bandage.textContent, /78 → 101 из 101/);
+	health(79, 101);
 	hud.sync();
-	assert.match(bandage.textContent, /уйдёт в запас/);
-	assert.doesNotMatch(bandage.textContent, /73 →/);
+	assert.match(bandage.textContent, /уйдут в запас/);
+	assert.doesNotMatch(bandage.textContent, /79 →/);
 });
 
 test('#677 the second line names what it closes, alone it never mentions party cards', t => {
@@ -99,11 +99,9 @@ test('#677 the second line names what it closes, alone it never mentions party c
 	const pair = scene(t, ['stormcaller', 'witch']);
 	pair.health(70, 95);
 	pair.hud.receive(hand(['cord', 'blast', 'teeth', 'heart'], ['edge', 'shoulder', 'spindle']));
-	assert.match(pair.cards()[1].textContent, /2,7 с вместо 3.*53% здоровья вместо 50%.*Закроет «Живицу», «Кольчугу» и «Общую чашу»/);
-	pair.hud.receive(hand(['cord', 'blast', 'teeth', 'heart', 'shoulder'], ['shoulder', 'edge', 'width'], { tm: 90 }));
-	assert.match(pair.cards()[0].textContent, /Стойкость 2\/2.*2,5 с вместо 2,7.*55% здоровья вместо 53%/);
-	assert.doesNotMatch(pair.cards()[0].textContent, /Закроет/);
-	assert.match(pair.get('smithy-head').textContent, /Сердце 1\/2 · Плечо 1\/2/);
+	assert.match(pair.cards()[1].textContent, /2,5 с вместо 3.*55% здоровья вместо 50%.*Закроет «Живицу», «Кольчугу» и «Общую чашу»/);
+	pair.hud.receive(hand(['cord', 'blast', 'teeth', 'heart', 'shoulder'], ['ice', 'edge', 'width'], { tm: 90 }));
+	assert.match(pair.get('smithy-head').textContent, /Сердце 2\/2 · Плечо 2\/2/);
 	// The ally left, the open card stays and says it is idle.
 	const left = scene(t);
 	left.hud.receive(hand(['cord', 'blast', 'teeth', 'edge'], ['cup', 'edge', 'width']));
@@ -115,23 +113,26 @@ test('#677 the reserve is visible until it fires, a late packet cannot return it
 	health(90, 90);
 	const items = ['cord', 'blast', 'teeth', 'bandage'];
 	const idle = { choice: null, pending: 0 };
-	hud.receive(hand(items, [], { ...idle, reward: 'pick', aid: 1 }));
-	assert.match(get('smithy-gain').textContent, /Перевязка · В запасе/);
-	assert.match(get('smithy-head').textContent, /Перевязка в запасе/);
-	const stored = hand(items, [], { ...idle, reward: null, aid: 1, tm: 75 });
-	const fired = hand(items, [], { ...idle, reward: 'aid', heal: 23, aidSpent: 1, tm: 75 });
+	hud.receive(hand(items, [], { ...idle, reward: 'pick', aid: 2 }));
+	assert.match(get('smithy-gain').textContent, /Перевязка · В запасе ×2/);
+	assert.match(get('smithy-head').textContent, /Перевязка в запасе ×2/);
+	const stored = hand(items, [], { ...idle, reward: null, aid: 2, tm: 75 });
+	const fired = hand(items, [], { ...idle, reward: 'aid', heal: 23, aid: 1, aidSpent: 1, tm: 75 });
 	hud.receive(fired);
 	assert.match(get('smithy-gain').textContent, /сработала · \+23/);
-	assert.doesNotMatch(get('smithy-head').textContent, /в запасе/);
+	assert.match(get('smithy-head').textContent, /Перевязка в запасе(?! ×)/);
 	assert.equal(sounds.at(-1), 'aid');
 	hud.receive(stored);
-	assert.equal(game.smithy.aid, 0);
-	hud.receive(hand([...items, 'edge', 'bandage'], [], { ...idle, reward: 'pick', heal: 23, aidSpent: 1, tm: 80 }));
-	assert.match(get('smithy-gain').textContent, /Перевязка ×2 · \+23/);
+	assert.equal(game.smithy.aid, 1);
+	hud.receive(hand(items, [], { ...idle, reward: 'aid', heal: 23, aidSpent: 2, tm: 78 }));
+	assert.doesNotMatch(get('smithy-head').textContent, /в запасе/);
+	const treated = ['cord', 'blast', 'teeth', 'edge', 'bandage'];
+	hud.receive(hand(treated, [], { ...idle, reward: 'pick', heal: 23, aid: 1, aidSpent: 2, tm: 80 }));
+	assert.match(get('smithy-gain').textContent, /Перевязка · \+23 здоровья · ещё одна в запасе/);
 	assert.doesNotMatch(get('smithy-gain').textContent, /undefined/);
 });
 
-test('#677 the book opens the starting defence, sources of healing and both ranks of every line', t => {
+test('#677 the book opens the starting defence, sources of healing and every line at its full strength', t => {
 	const { hud, get } = scene(t);
 	for (const [hero, { hp }] of Object.entries(HEROES)) {
 		hud.lobby(true, hero, true, true);
@@ -139,7 +140,7 @@ test('#677 the book opens the starting defence, sources of healing and both rank
 		assert.match(text, new RegExp('Запас здоровья ' + hp + '\\. Броня снимает 2,5'), hero);
 		assert.match(text, /Чаша росы возвращает 25/);
 		for (const id of [...LINES, 'bandage']) assert.ok(text.includes(getName(id, hero)), hero + ' ' + id);
-		assert.equal(text.match(/Ранг 2\./g).length, LINES.length);
+		assert.match(text, /оба ранга сразу/);
 		assert.doesNotMatch(text, /undefined|NaN|Infinity/);
 	}
 	hud.lobby(true, 'stormcaller', true, true);

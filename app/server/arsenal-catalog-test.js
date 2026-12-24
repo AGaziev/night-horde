@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { HEROES } from '../public/shared/content.js';
 import { iconCell } from '../public/shared/icon-atlas.js';
 import { ITEM_DEFS } from '../public/shared/forge-items.js';
-import { allowed, common, signatures, gearOf, cardInfo, getName, options, specs } from '../public/shared/arsenal.js';
+import { allowed, bagOf, common, dealt, signatures, gearOf, cardInfo, getName, options, specs } from '../public/shared/arsenal.js';
 
 test('#672 the first three decisions can be replayed on every native weapon', () => {
 	// #677: survival cards also use the artifact pictures. Every icon must have a cell in the atlas.
@@ -30,14 +30,15 @@ test('#672 drafts stay live after 58 choices and even when only repeatable upgra
 	for (let seed = 0; seed < 32; seed++) {
 		const ids = [];
 		for (let i = 0; i < 128; i++) {
-			const b = gearOf(ids), hand = options(hero, ids, seed);
+			const b = gearOf(bagOf(ids)), hand = options(hero, ids, seed);
 			assert.equal(new Set(hand).size, 3);
 			for (const id of hand) {
 				assert(allowed(b, id), id);
 				const c = cardInfo(hero, b, id);
 				assert.equal(c.n, (b[id] ?? 0) + 1);
 				assert(!JSON.stringify(c).match(/undefined|NaN|Infinity/));
-				seen.add(id);
+				// #693: «Запал» and «Колючки» mostly come along with their finds.
+				for (const k of dealt(b, id)) seen.add(k);
 			}
 			if (i === 6) {
 				const swap = options(hero, ids, seed, 1);
@@ -46,7 +47,7 @@ test('#672 drafts stay live after 58 choices and even when only repeatable upgra
 			}
 			ids.push(hand[(i + seed) % 3]);
 		}
-		const b = gearOf(ids);
+		const b = gearOf(bagOf(ids));
 		assert(!(b.fly && b.hammer));
 		assert(!(b.cord && b.flag && b.spring));
 		assert(!(b.ice && b.pin && b.blast));
