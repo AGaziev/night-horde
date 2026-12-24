@@ -791,7 +791,7 @@ body:has(#snd-panel:not([hidden])) #smithy-dock { display: none; }
 .forge-levels .smithy-option.arsenal-vital:hover { background: #1d3325; }
 .arsenal-tag { color: #a5d6a7; font-size: 12px; line-height: 19px; white-space: nowrap; }
 .arsenal-evolution-icon {
-	background: url('/sprites/evo_cards.png') no-repeat 0 0 / 896px 16px;
+	background: url('/sprites/evo_cards.png') no-repeat 0 0 / 960px 16px;
 	image-rendering: pixelated;
 }
 #smithy-choices.forge-levels .arsenal-evolution { padding-left: 82px; }

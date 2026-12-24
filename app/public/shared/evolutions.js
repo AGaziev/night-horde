@@ -1,7 +1,7 @@
 // #685. Only the server draws a card. The same descriptions are used for a hand,
 // the player's bag and a past run. The ordinary weapon book never lists future forms.
 export const EVOLUTION = 6, FOLLOWUP = 7;
-export const PIKE = { reach: 104, half: 45 };
+export const PIKE = { reach: 104, long: 208, half: 45 };
 
 const lines = [
 	['ranger', 'teeth',
@@ -32,14 +32,14 @@ const lines = [
 		['alchemistTiny', 'Мелюзга', 'Розовая колба делает врагов крошечными. Беги прямо по ним и дави!', 'От босса и крупных отскакивает малыш. Дави и его.'],
 		['alchemistGiant', 'Великан', 'Раздавил малыша и сам стал великаном. Топчи и обычных врагов!', 'Сворачивай на толпу, пока большой. Выстрелы всё ещё ранят.']],
 	['spearmaiden', 'teeth',
-		['ranks', 'Прорыв', 'Беги на толпу. Копьё раздвинет рядовых и повернёт вслед за тобой.', 'Крупных обходи. Берегись выстрелов.'],
-		['spearmaidenSkewer', 'Вертел', 'Встречные виснут на копье. Сверни круто, и связка улетит в толпу.', 'Беги на толпу и отверни в последний миг.']],
+		['ranks', 'Прорыв', 'Беги на толпу: передние насадятся на копьё и поедут с тобой, теряя здоровье.', 'На древке пять мест. Умер один — место занял следующий.'],
+		['spearmaidenFull', 'Полное копьё', 'Копьё вдвое длиннее, мест десять. Остановись, и вырвешь его: все упадут разом.', 'Чем полнее копьё, тем сильнее удар. Набери и встань.']],
 	['spearmaiden', 'special',
-		['spearmaidenFence', 'Частокол', 'Рванёшь, и за спиной встанет частокол. Погоня повиснет на нём гроздью.', 'Рвись прочь от погони. Крупные перешагнут.'],
-		['spearmaidenHarness', 'Упряжка', 'Повисшие помчатся за тобой с забором. Сверни, и они пронесутся мимо.', 'Отверни перед толпой: её сметёт твоя же погоня.']],
+		['spearmaidenFence', 'Частокол', 'Рванёшь, и за спиной встанет ряд копий. Погоня упрётся в него и наколется.', 'Рвись прочь от погони. Крупные проломят дыру.'],
+		['spearmaidenHedge', 'Ограда', 'После рывка ряд копий ещё 3 с растёт за тобой. Куда побежишь, туда и повернёт.', 'Обеги толпу дугой и запри её.']],
 	['spearmaiden', 'flag',
-		['spearmaidenMaypole', 'Карусель', 'Остановись. Копьё воткнётся, и ближние закружатся на лентах.', 'Зажали? Замри, а потом уходи.'],
-		['spearmaidenTransfer', 'Пересадка', 'Встань в новом месте. Наездники перелетят к тебе прямо сквозь погоню.', 'Отбеги подальше, чтобы погоня растянулась.']],
+		['spearmaidenSweep', 'Обратный удар', 'Убегай, и копьё накопит искры. Резко развернись: оно сметёт погоню полукругом.', 'Чем дольше бежишь, тем длиннее взмах. Подпусти их и повернись.'],
+		['spearmaidenSecond', 'Второй взмах', 'После взмаха ещё 2 с каждый резкий поворот бьёт снова.', 'Влево, вправо: коси тех, кто остался.']],
 	['stormcaller', 'teeth',
 		['stormcallerLeap', 'Чехарда', 'Закружи, и молния поскачет по головам погони. Выпрямись, и она грохнет.', 'Кружи дольше: больше прыжков и громче удар.'],
 		['stormcallerRelay', 'Эстафета', 'Последний схватит молнию, как палочку, и понесёт её своим.', 'Закружи ещё раз: молния прилетит прямо к палочке.']],
@@ -110,9 +110,14 @@ const retired = [
 	['smith', 'tremor', 'whirl', 'Сотрясение', 'Удар молота на дуге оглушал соседей.'],
 	['stormcaller', 'stormcallerBow', 'stormcallerBow', 'Скакалка', 'За тобой тянулась верёвка из молнии. На повороте погоня прыгала через неё.'],
 	['stormcaller', 'stormcallerSparrows', 'stormcallerSparrows', 'Воробьи', 'На верёвку садились воробьи. На повороте они уносили врагов.'],
+	['spearmaiden', 'spearmaidenSkewer', 'spearmaidenSkewer', 'Вертел', 'Враги висли на копье, на повороте связка улетала в толпу.'],
+	['spearmaiden', 'spearmaidenHarness', 'spearmaidenHarness', 'Упряжка', 'Враги на частоколе мчались за тобой вместе с ним.'],
+	['spearmaiden', 'spearmaidenMaypole', 'spearmaidenMaypole', 'Карусель', 'На остановке ближние кружились вокруг копья на лентах.'],
+	['spearmaiden', 'spearmaidenTransfer', 'spearmaidenTransfer', 'Пересадка', 'На новой остановке карусель перелетала к тебе.'],
 ];
-// Frames of evo_cards.png in order: every card, then the pictures of v97 and v98 that live on here.
-const oldArt = ['chime', 'ranks', 'outpost', 'fuel', 'orb', 'whirl', 'stormcallerBow', 'stormcallerSparrows'];
+// Frames of evo_cards.png in order: every card, then the pictures of retired moves that live on here.
+const oldArt = ['chime', 'ranks', 'outpost', 'fuel', 'orb', 'whirl', 'stormcallerBow', 'stormcallerSparrows',
+	'spearmaidenSkewer', 'spearmaidenHarness', 'spearmaidenMaypole', 'spearmaidenTransfer'];
 export const retiredCards = Object.create(null);
 for (const [hero, id, art, title, action] of retired) {
 	retiredCards[id] = [1, RETIRED, title, action, 'Больше не выдаётся.', 'special', null, hero, lines.length * 2 + oldArt.indexOf(art)];

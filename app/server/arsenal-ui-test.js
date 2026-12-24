@@ -399,8 +399,8 @@ test('#685 The small ready indicators follow only equipped moves and the local s
 	const scenes = [
 		['ranger', ['focus'], [1, 21, 0], 'в цель'],
 		['witch', ['sabbath', 'cackle'], [0, 0, 100, 1, 1, [1, 0], [1, 0]], 'копий 2/3'],
-		['spearmaiden', ['ranks', 'spearmaidenSkewer'], [0, 100, [7]], 'сверни'],
-		['spearmaiden', ['ranks', 'spearmaidenSkewer'], [0, 100, []], 'клин'],
+		['spearmaiden', ['ranks', 'spearmaidenFull'], [0, 100, [7, 0, 8], [], 0, 1], 'встань'],
+		['spearmaiden', ['spearmaidenSweep', 'spearmaidenSecond'], [0, 0, [], [], 100, 0], 'развернись!'],
 		['alchemist', ['quicksilver', 'gild'], [0, 2, [], [], []], 'золото'],
 	];
 	for (const [hero, items, state, expected] of scenes) {
@@ -420,7 +420,7 @@ test('#685 The small ready indicators follow only equipped moves and the local s
 	assert.deepEqual(hud.badges, []);
 });
 
-const evolved = { ...first, items: Array(7).fill('edge'), stage: 7, level: 12, pending: 4, reward: null, choice: { id: 'e', options: ['edge', 'ranks', 'spearmaidenMaypole'] } };
+const evolved = { ...first, items: Array(7).fill('edge'), stage: 7, level: 12, pending: 4, reward: null, choice: { id: 'e', options: ['edge', 'ranks', 'spearmaidenSweep'] } };
 
 test('#692: a burst of keys stops at the hand with an evolution, the first press after a silence picks it', t => {
 	const { hud, sent, key, clock } = scene(t);
@@ -498,11 +498,11 @@ test('#692: a hand without evolutions takes a key at once', t => {
 test('#692: an evolution shows its movement and one line, after the pick the line stays for six seconds', t => {
 	const { hud, get } = scene(t);
 	hud.receive(evolved);
-	const [plain, run, stop] = get('smithy-options').children;
+	const [plain, run, turn] = get('smithy-options').children;
 	const find = (node, cls) => node.children.find(n => n.className === cls);
 	assert.equal(find(plain, 'card-move'), undefined);
 	assert.match(find(run, 'card-move').textContent, /Бег/);
-	assert.match(find(stop, 'card-move').textContent, /Стоп/);
+	assert.match(find(turn, 'card-move').textContent, /Поворот/);
 	assert.equal(find(run, 'card-brief').textContent, evolutionBriefs.ranks[1]);
 	// The full text is in the same card for the pause and in the tooltip.
 	const { body, note } = cardInfo('spearmaiden', {}, 'ranks');
