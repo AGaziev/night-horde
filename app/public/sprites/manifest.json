@@ -2175,7 +2175,7 @@
       32,
       32
     ],
-    "frames": 56,
+    "frames": 61,
     "fps": 0,
     "anchor": [
       16,
@@ -3759,73 +3759,17 @@
     ],
     "bodyRadius": 0
   },
-  "evo_smith_accordion": {
-    "file": "evo_smith_accordion.png",
-    "cell": [
-      72,
-      76
-    ],
-    "frames": 16,
-    "fps": 8,
-    "anchor": [
-      36,
-      71
-    ],
-    "bodyRadius": 0
-  },
-  "evo_smith_nail": {
-    "file": "evo_smith_nail.png",
-    "cell": [
-      68,
-      54
-    ],
-    "frames": 8,
-    "fps": 8,
-    "anchor": [
-      34,
-      45
-    ],
-    "bodyRadius": 0
-  },
-  "evo_smith_dance": {
-    "file": "evo_smith_dance.png",
-    "cell": [
-      64,
-      64
-    ],
-    "frames": 8,
-    "fps": 8,
-    "anchor": [
-      32,
-      60
-    ],
-    "bodyRadius": 0
-  },
-  "evo_smith_top": {
-    "file": "evo_smith_top.png",
-    "cell": [
-      70,
-      70
-    ],
-    "frames": 16,
-    "fps": 16,
-    "anchor": [
-      35,
-      66
-    ],
-    "bodyRadius": 0
-  },
   "evo_smith_anvil": {
     "file": "evo_smith_anvil.png",
     "cell": [
-      120,
-      96
+      88,
+      64
     ],
-    "frames": 2,
+    "frames": 5,
     "fps": 0,
     "anchor": [
-      60,
-      88
+      38,
+      62
     ],
     "bodyRadius": 0
   },
@@ -3857,20 +3801,6 @@
     ],
     "bodyRadius": 0
   },
-  "evo_smith_wind": {
-    "file": "evo_smith_wind.png",
-    "cell": [
-      96,
-      60
-    ],
-    "frames": 3,
-    "fps": 15,
-    "anchor": [
-      48,
-      30
-    ],
-    "bodyRadius": 0
-  },
   "evo_smith_flame": {
     "file": "evo_smith_flame.png",
     "cell": [
@@ -3882,34 +3812,6 @@
     "anchor": [
       36,
       16
-    ],
-    "bodyRadius": 0
-  },
-  "evo_smith_note": {
-    "file": "evo_smith_note.png",
-    "cell": [
-      40,
-      40
-    ],
-    "frames": 3,
-    "fps": 0,
-    "anchor": [
-      20,
-      20
-    ],
-    "bodyRadius": 0
-  },
-  "evo_smith_spark": {
-    "file": "evo_smith_spark.png",
-    "cell": [
-      72,
-      72
-    ],
-    "frames": 1,
-    "fps": 0,
-    "anchor": [
-      36,
-      36
     ],
     "bodyRadius": 0
   },
@@ -4414,6 +4316,76 @@
     "anchor": [
       16,
       36
+    ],
+    "bodyRadius": 0
+  },
+  "evo_smith_down": {
+    "file": "evo_smith_down.png",
+    "cell": [
+      70,
+      70
+    ],
+    "frames": 2,
+    "fps": 0,
+    "anchor": [
+      35,
+      66
+    ],
+    "bodyRadius": 0
+  },
+  "evo_smith_ring": {
+    "file": "evo_smith_ring.png",
+    "cell": [
+      96,
+      64
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      48,
+      32
+    ],
+    "bodyRadius": 0
+  },
+  "evo_smith_rocks": {
+    "file": "evo_smith_rocks.png",
+    "cell": [
+      56,
+      40
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      28,
+      20
+    ],
+    "bodyRadius": 0
+  },
+  "evo_smith_sparks": {
+    "file": "evo_smith_sparks.png",
+    "cell": [
+      56,
+      38
+    ],
+    "frames": 1,
+    "fps": 0,
+    "anchor": [
+      28,
+      19
+    ],
+    "bodyRadius": 0
+  },
+  "evo_smith_crack": {
+    "file": "evo_smith_crack.png",
+    "cell": [
+      84,
+      34
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      42,
+      17
     ],
     "bodyRadius": 0
   }
