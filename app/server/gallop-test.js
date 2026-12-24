@@ -5,7 +5,7 @@ import { Room } from './game.js';
 import { gearOf, specs, cardInfo } from '../public/shared/arsenal.js';
 import { cardBrief } from '../public/shared/card-brief.js';
 import { DASH, HEROES, TICK_HZ } from '../public/shared/content.js';
-import { mount, mounted, mountRow } from './evo-puppet.js';
+import { harmless, mount, mounted, mountRow } from './evo-puppet.js';
 import { arsenalRow } from './arsenal-combat.js';
 import { registerHooks } from 'node:module';
 import { MIRE_SLOW, mapSpeedAt } from '../public/shared/maps.js';
@@ -83,7 +83,7 @@ test('#730 a galloping hero covers half as much ground again, the server accepts
 });
 
 test('#730 the crowd ahead goes to both sides once, without damage; bosses, elites, guards and led bodies stay', () => {
-	const { h, foe, land, tick, seen } = fight();
+	const { room, h, foe, land, tick, seen } = fight(Array(3).fill('dash'));
 	land();
 	const left = foe(40, -12), right = foe(40, 12), brute = foe(44, 20, 'brute'), behind = foe(-60, 0), wide = foe(40, 150);
 	const firm = ['boss', 'elite', 'outpost', 'caravan', 'hold'].map((key, i) => {
@@ -94,17 +94,22 @@ test('#730 the crowd ahead goes to both sides once, without damage; bosses, elit
 	const was = new Map([left, right, brute, behind, wide, ...firm].map(e => [e, { x: e.x, y: e.y, hp: e.hp }]));
 	const shift = e => Math.hypot(e.x - was.get(e).x, e.y - was.get(e).y);
 	for (const e of firm) e.r = 0; // no crowding from the test bodies themselves
-	tick(1, 0); tick(1, 0);
+	const hp = h.hp;
+	for (let i = 0; i < 9; i++) tick(1, 0, 0);
 	assert(left.y < was.get(left).y - 40 && right.y > was.get(right).y + 40, 'the lane is open');
 	assert(brute.y > was.get(brute).y + 15 && shift(brute) < shift(right) * .7, 'a brute gives way by half');
 	assert(shift(behind) < 6 && shift(wide) < 6);
 	for (const e of firm) assert(shift(e) < 12, 'stays');
 	for (const e of was.keys()) assert.equal(e.hp, was.get(e).hp);
-	const pushed = seen.filter(q => q[2] === 31).flatMap(q => q.slice(3).filter((_, i) => i % 3 === 0));
+	const pushed = seen.filter(q => q[2] === 61).flatMap(q => q.slice(3).filter((_, i) => i % 4 === 0));
 	assert.deepEqual([...pushed].sort((a, b) => a - b), [left, right, brute].map(e => e.id).sort((a, b) => a - b));
+	assert.equal(h.hp, hp, 'those on the ground do not bite');
+	assert(mountRow(h, room.time) && left.hold && harmless(left));
+	for (let i = 0; i < 22; i++) tick();
+	assert.equal(left.hold, null, 'and get up');
 	left.x = h.x + 40; left.y = h.y;
 	for (let i = 0; i < 4; i++) tick(1, 0);
-	assert.equal(seen.filter(q => q[2] === 31).length > 0 && pushed.filter(id => id === left.id).length, 1, 'once a gallop');
+	assert.equal(seen.filter(q => q[2] === 61).length > 0 && pushed.filter(id => id === left.id).length, 1, 'once a gallop');
 	assert.equal(h.arsenalStats.gallop, 1);
 });
 
@@ -114,7 +119,7 @@ test('#730 nobody is pushed by a standing hero', () => {
 	for (let i = 0; i < 6; i++) tick();
 	foe(40, 0);
 	for (let i = 0; i < 6; i++) tick();
-	assert.equal(seen.filter(q => q[2] === 31).length, 0);
+	assert.equal(seen.filter(q => q[2] === 61).length, 0);
 });
 
 test('#730 the gallop waits for his own ride and then goes on in full', () => {
@@ -179,7 +184,7 @@ test('#730 every hero gets the look, dust and clods; the look ends with the gall
 		const drawn = [], sheet = name => ({ name, img: name, cw: 10, ch: 10 });
 		const renderer = { skins: new Map(), heroSkins: new Map(), tmp: {}, sprites: { ready: true, get: sheet } };
 		const ctx = new Proxy({ drawImage: name => drawn.push(name) }, { get: (o, k) => o[k] ?? (() => {}), set: () => true });
-		const events = [{ data: [31, 7, 130, 110], age: .1, start: 9.9 }];
+		const events = [{ data: [61, 7, 130, 110, 1], age: .1, start: 9.9 }];
 		const game = { forgeLevels: true, me: 1, local: { x: 100, y: 100, fx: 1, fy: 0 }, visual: {}, meta: () => ({ hero }), view: { a: null, b: { p: [row], e: [] }, t: 0, tm: 10 },
 			forgeFx: new Map([[1, events]]), playerPos: () => game.local, enemyPos: () => null, shots: new Map(), relics: [], awakened: new Map() };
 		collectSkins(renderer, game, 1);

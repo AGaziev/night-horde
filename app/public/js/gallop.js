@@ -1,8 +1,8 @@
 // #730. «Шпора»: the hero leans into the run, dust follows his feet and the crowd he shoves hops aside.
-// p[16][10][4] marks the gallop of any hero, forgefx 30 is its start, 31 the bodies that have just been shoved.
+// p[16][10][4] marks the gallop of any hero, forgefx 60 is its start, 61 the bodies that have just been shoved.
 import { stamp } from './evo-sprites.js';
 
-const STEP = 26, PUFF = .5, HOP = .3, CLOD = .36;
+const STEP = 26, PUFF = .5, CLOD = .42, HOP = .26, LIE = .72, UP = .95; // the last three as on the server
 const clamp = v => Math.max(0, Math.min(1, v));
 
 export function gallopSkins({ game, row, events, tm }, now, skins, heroSkins) {
@@ -14,11 +14,12 @@ export function gallopSkins({ game, row, events, tm }, now, skins, heroSkins) {
 		heroSkins.set(pid, { rot: side * (.17 + .07 * Math.sin(now * 13)), lift: 7 * beat, sy: 1 + .05 * beat, sx: 1 - .03 * beat });
 	}
 	for (const { data, age } of events) {
-		if (data[0] !== 31 || age >= HOP) continue;
-		const k = age / HOP;
-		for (let i = 1; i < data.length; i += 3) {
-			const id = data[i];
-			if (!skins.has(id)) skins.set(id, { lift: 17 * Math.sin(Math.PI * k), rot: (id % 2 ? 1 : -1) * .5 * (1 - k) });
+		if (data[0] !== 61 || age >= UP) continue;
+		// Thrown over the shoulder, lies on the side, gets up.
+		const air = clamp(age / HOP), up = clamp((age - LIE) / (UP - LIE)), lift = 30 * Math.sin(Math.PI * air);
+		for (let i = 1; i < data.length; i += 4) {
+			const id = data[i], turn = data[i + 3];
+			if (!skins.has(id)) skins.set(id, { lift, calm: true, rot: turn * (air < 1 ? 1.5 * air : 1.5 * (1 - up)), sy: air < 1 ? 1.08 : 1 });
 		}
 	}
 }
@@ -50,9 +51,9 @@ export function drawGallop({ ctx, renderer, game, row, events, tm, x, y }) {
 	}
 	const sod = renderer.sprites.get('evo_knight_sod');
 	for (const { data, age } of events) {
-		if (data[0] !== 31 || age >= CLOD) continue;
+		if (data[0] !== 61 || age >= CLOD) continue;
 		const k = age / CLOD;
-		for (let i = 1; i < data.length; i += 3)
-			stamp(ctx, sod, Math.min(2, Math.floor(k * 3)), data[i + 1], data[i + 2] - 4 - 14 * clamp(k * 2), 62, 46, (own ? .95 : .5) * (1 - k * k));
+		for (let i = 1; i < data.length; i += 4)
+			stamp(ctx, sod, Math.min(2, Math.floor(k * 3)), data[i + 1] - data[i + 3] * 30, data[i + 2] - 4 - 14 * clamp(k * 2), 62, 46, (own ? .95 : .5) * (1 - k * k));
 	}
 }

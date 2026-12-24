@@ -1,12 +1,14 @@
 // #730. «Шпора»: the dash ends in a gallop. The hero keeps his usual steering, runs faster,
-// and the ordinary crowd ahead parts to both sides. A shove deals no damage: that is the work of «Острога».
+// and the ordinary crowd ahead is thrown to both sides, where it lies for a moment and does not bite.
+// A shove deals no damage: that is the work of «Острога».
 import { GALLOP } from '../public/shared/arsenal.js';
 import { round } from './smithy-native.js';
 import { count } from './arsenal-effects.js';
 import { brute } from './evo-common.js';
-import { loose, mount, mounted } from './evo-puppet.js';
+import { hold, mount, mounted } from './evo-puppet.js';
 
-const AHEAD = 62, HALF = 34, SIDE = 60; // how far ahead, half the width of the lane, length of a shove
+// How far ahead, half the width of the lane, length of a throw, seconds in the air and until he is up again.
+const AHEAD = 66, HALF = 38, SIDE = 78, AIR = .26, DOWN = .95;
 
 // A new dash starts the count again, and everyone may be pushed once more.
 export function saddle(h) {
@@ -26,7 +28,7 @@ export function gallop(room, h) {
 		if (!q.told) {
 			q.told = true;
 			count(h, 'gallop');
-			room.fx.push(['forgefx', h.pid, 30, round(h.x), round(h.y)]);
+			room.fx.push(['forgefx', h.pid, 60, round(h.x), round(h.y)]);
 		}
 	}
 	q.left = q.mount.until - now;
@@ -42,19 +44,22 @@ function part(room, h, q, now) {
 	if (!l) return;
 	const ux = h.mvx / l, uy = h.mvy / l, moved = [];
 	for (const e of room.grid.query(h.x, h.y, AHEAD + room.maxEnemyR, [])) {
-		if (q.hit.has(e.id) || e.hold || !loose(e, now)) continue;
+		if (q.hit.has(e.id)) continue;
 		const dx = e.x - h.x, dy = e.y - h.y, along = dx * ux + dy * uy, across = dy * ux - dx * uy;
-		if (along < 0 || along > AHEAD + e.r || Math.abs(across) > HALF + e.r) continue;
+		if (along < -6 || along > AHEAD + e.r || Math.abs(across) > HALF + e.r) continue;
 		// Someone dead ahead goes left or right by his number, so a column splits evenly.
-		const side = Math.abs(across) > 4 ? Math.sign(across) : e.id % 2 ? 1 : -1;
-		const vx = -uy * side * .87 + ux * .5, vy = ux * side * .87 + uy * .5, x = e.x, y = e.y;
-		e.knockT = 0; // once a gallop already limits it
-		room.knock(e, x - vx, y - vy, SIDE * (brute(e) ? .5 : 1));
-		if (e.x === x && e.y === y) continue; // an ally stands there
+		const side = Math.abs(across) > 4 ? Math.sign(across) : e.id % 2 ? 1 : -1, far = SIDE * (brute(e) ? .5 : 1);
+		const vx = (-uy * side * .87 + ux * .5) * far, vy = (ux * side * .87 + uy * .5) * far, x = e.x, y = e.y;
+		// The puppet rules decide who may be thrown: bosses, elites, guards and bodies led by a move stand.
+		if (!hold(room, h, e, 'gallop', DOWN, { any: true, debt: false, move(b, dt, hold) {
+			const k = Math.min(1, (room.time - hold.from) / AIR), done = k * (2 - k);
+			b.x = x + vx * done;
+			b.y = y + vy * done;
+		} })) continue;
 		q.hit.add(e.id);
-		moved.push(e.id, round(x), round(y));
+		moved.push(e.id, round(x + vx), round(y + vy), vx < 0 ? -1 : 1);
 	}
 	if (!moved.length) return;
-	count(h, 'shoved', moved.length / 3);
-	room.fx.push(['forgefx', h.pid, 31, ...moved]);
+	count(h, 'shoved', moved.length / 4);
+	room.fx.push(['forgefx', h.pid, 61, ...moved]);
 }

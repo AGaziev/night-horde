@@ -3,7 +3,7 @@
 // Format reference: DESIGN.md, «Снимок s».
 
 export const LIVING_PROTOCOL = '6'; // #683: moving Lord fronts and cast timestamps.
-export const PROTO = 59; // #730: the gallop in p[16][10][4] and forgefx 30, 31. An older page would show the old card and draw ice under an ally.
+export const PROTO = 59; // #730: the gallop in p[16][10][4] and forgefx 60, 61. An older page would show the old card and draw ice under an ally.
 // 58 — #699: the main lightning comes out of the cloud as forgefx 26, an older page would not draw it at all.
 // 57 — #694: the first row of the storm caller in p[16][9] is the leap, an older page would draw a rope from it.
 // 56 — #710: p[16][11] lists the threads that hang now, 'thread' only sounds. 55 was never released.

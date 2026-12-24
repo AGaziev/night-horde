@@ -574,14 +574,14 @@ export class Sound {
 			}
 			case 'forgefx': // #699: the storm cloud strikes instead of the staff, the sound is the same
 				if (ev[2] === 26 && game.meta(ev[1])?.hero === 'stormcaller') this.playFx(['zap', ev[3], ev[4], ev[6], ev[7]], game);
-				else if (ev[2] === 30) { // #730 «Шпора»: three canters, each hoof lower than the last
+				else if (ev[2] === 60) { // #730 «Шпора»: three canters, each hoof lower than the last
 					if (!(v = this.atPlayer('gallop', game, ev[1], 0.3, 0.9))) return;
 					for (let i = 0; i < 9; i++) {
 						const at = v.t + Math.floor(i / 3) * 0.27 + (i % 3) * 0.075, soft = 1 - i * 0.07;
 						this.thump(v.out, at, 190 - (i % 3) * 28, 62, 0.085, 0.95 * soft);
 						this.hiss(v.out, at, 'bandpass', 900, 380, 1.2, 0.05, 0.4 * soft);
 					}
-				} else if (ev[2] === 31) { // the crowd is brushed aside
+				} else if (ev[2] === 61) { // the crowd is brushed aside
 					if (!(v = this.at('shove', game, ev[4], ev[5], 0.13, 0, 0.16))) return;
 					this.hiss(v.out, v.t, 'bandpass', 700, 260, 0.9, 0.14, 0.9);
 					this.thump(v.out, v.t, 120, 60, 0.09, 0.6);

@@ -39,12 +39,33 @@ export const board = () => { let ph = 'lead', t = 0, dir; return v => {
 	return d > 250 ? { x: x / d, y: y / d } : { x: 0, y: 0 };
 }; };
 export const all = () => { const list = [gate(true), ole(), board()]; let i = 0, t = 0; return v => { if (v.t - t > 5) { i = (i + 1) % 3; t = v.t; } return list[i](v); }; };
+// #730 «Шпора»: a deep crowd comes from one side, dash into it and keep running the same way. Twice, there and back.
+const legs = [[1.8, 1], [14.6, -1]];
+export const spur = () => { let t0 = 0, sent = 0; return v => {
+	t0 ||= v.t;
+	const s = v.t - t0, i = legs.findLastIndex(q => s >= q[0]);
+	if (i < 0) return { x: 0, y: 0 };
+	const [at, x] = legs[i];
+	if (sent === i) { sent++; return { x, y: 0, dash: true }; }
+	if (s < at + 4.2) return { x, y: 0 };
+	return { x: 0, y: Math.floor(s * 1.2) % 2 ? .1 : 0 };
+}; };
+const herd = ({ room, h }) => {
+	const from = room.time, done = new Set();
+	room.spawn = () => legs.forEach(([at, side], n) => {
+		if (done.has(n) || room.time < from + at - 1.7) return;
+		done.add(n);
+		for (let i = 0; i < 84; i++) room.spawnEnemy(['ghoul', 'skel', 'ghoul', 'bat'][i % 4], [h], 14, [h.x + side * (240 + Math.floor(i / 7) * 62), h.y + (i % 7 - 3) * 46 + (i * 37 % 23) - 11]);
+		room.rebuildGrid();
+	});
+};
 const base = ['teeth', 'spring', 'width', 'edge'];
 const film = (cards, mk, ms = 24000, more = {}) => ({ cards: [...base, ...cards], waves: true, hp: 500, at: 165, ...more, async play({ human }) { await human(ms, mk()); } });
 // A dense evening ring for the scenes that ask whether anything can still be read.
 const pack = (n = 46, hp = 2) => ({ spawn }) => { let q = 77; const r = () => ((q = q * 16807 % 2147483647) / 2147483647); for (let i = 0; i < n; i++) { const a = (r() - .5) * 2.6, d = 190 + 320 * r(); spawn(Math.cos(a) * d, Math.sin(a) * d, ['ghoul', 'skel', 'bat', 'ghoul', 'wisp'][i % 5], hp); } };
 const boss = ({ spawn, room }) => { spawn(230, 0, 'ram', 60); for (let i = 0; i < 10; i++) spawn(200 + i % 3 * 40, -160 + i * 36, i % 2 ? 'ghoul' : 'skel', 2); };
 export const scenes = {
+	spur: film(['spur', 'dash'], spur, 23000, { waves: false, setup: herd }), spurTop: film(['spur', ...Array(5).fill('dash')], spur, 23000, { waves: false, setup: herd }),
 	gate: film(['outpost'], () => gate(false)), gateRun: film(['outpost'], run),
 	door: film(['outpost', 'knightDoor'], () => gate(true)), doorRun: film(['outpost', 'knightDoor'], run),
 	ole: film(['knightOle'], ole), oleRun: film(['knightOle'], run),

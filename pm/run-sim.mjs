@@ -269,7 +269,16 @@ function lineDir(r, h, reach, width) {
 	}
 	return [best, dir];
 }
+// #730 SIM_DASH: a player who builds around the dash presses it as soon as it is ready and somebody is close.
+// `out` leaves for the calmest place, `through` breaks through the thickest line. The usual bot presses it 3-5 times a night,
+// too rarely to measure a card of the dash. Give both compared builds the same value.
+const DASHER = process.env.SIM_DASH ?? '';
+if (!['', 'out', 'through'].includes(DASHER)) throw new Error('Invalid SIM_DASH');
 function verbDashDir(r, h, human) {
+	if (DASHER) {
+		if (crowdAt(r, h.x, h.y, 170) < 3) return null;
+		return DASHER === 'out' ? calmDir(r, h) : lineDir(r, h, 300, 40)[1];
+	}
 	const pressed = crowdAt(r, h.x, h.y, 200) >= (human ? 12 : 9) || h.hp < h.maxHp * 0.35;
 	switch (h.hero) {
 		case 'spearmaiden': {
