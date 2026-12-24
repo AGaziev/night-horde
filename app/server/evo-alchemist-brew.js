@@ -1,5 +1,5 @@
-// #758. The dash pours a reagent through the potions that are still on the ground: they boil,
-// and for a while everybody inside the low vapour wades and takes more from the whole party.
+// #758. The dash is an escape. It spills a reagent that runs back over the ground to the potions behind
+// the hero: they boil, and for a while the chase in the low vapour wades and takes more from the whole party.
 // An ordinary pool is gone long before the next dash, so with this card it leaves harmless lees.
 import { DASH } from '../public/shared/mobility.js';
 import { distance, position, round } from './smithy-native.js';
@@ -7,13 +7,14 @@ import { count, effectSource } from './arsenal-effects.js';
 import { timedControl } from './support.js';
 
 const LEES = 12, MOST = 12, SAME = .7; // seconds on the ground, how many, how close a new one replaces the old one
-const REACH = 60, WIDER = 1.2, SPLASH = .9;
+const FAR = Number(process.env.BREW_FAR ?? 320), STREAMS = 2, PACE = 700; // how far back it runs, to how many pools, px/s
+const BESIDE = 40, WIDER = 1.2, SPLASH = .9;
 const VAPOUR = 5, SOAK = 1.5, SLOW = .35, HURT = .25, LOOK = .1;
-const WAITS = 6, SPENT = .5, LATE = .12;
+const DRIES = .6;
 const LINK = 110, HOP = .15;
 
-export const brewState = () => ({ lees: [], clouds: [], jobs: [], pour: null, lane: null, look: 0, wet: 0 });
-export const brewBusy = (m, now) => !!(m.lees.length || m.clouds.length || m.lane || m.wet > now);
+export const brewState = () => ({ lees: [], clouds: [], jobs: [], pour: null, streams: [], look: 0, wet: 0 });
+export const brewBusy = (m, now) => !!(m.lees.length || m.clouds.length || m.streams.length || m.wet > now);
 
 const off = (p, a, b) => {
 	const dx = b.x - a.x, dy = b.y - a.y, u = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
@@ -26,18 +27,29 @@ export function settle(c, m, z) {
 	m.lees = m.lees.filter(o => distance(o, q) > SAME * Math.max(o.r, q.r) || o.r > q.r * 1.2);
 	m.lees.push(q);
 	if (m.lees.length > MOST) m.lees.shift();
-	const l = m.lane;
-	if (!l || l.used || m.pour || off(q, l.from, l.to) > REACH + q.r) return;
-	l.used = true;
-	l.end = now + SPENT;
-	count(c.h, 'reactionLate');
-	m.jobs.push({ q, at: now + LATE, cast: l.cast });
 }
 
-export function spill(m, h, now) {
-	const from = position(h), cast = { seen: new Set() };
-	m.pour = { from, until: now + DASH.duration + .1, cast };
-	m.lane = { from, to: from, start: now, end: now + WAITS, used: false, cast };
+// Nothing has to be hit: any dash counts. Pools with somebody inside go first, then the nearest ones.
+// Behind means behind the start of the dash; a pool the hero jumps through is good too.
+export function spill(c, m) {
+	const { room, h } = c, now = room.time, from = position(h), d = h.dash;
+	const to = { x: from.x + d.x * DASH.distance, y: from.y + d.y * DASH.distance }, found = [];
+	for (const q of m.lees) {
+		const far = distance(q, from);
+		if (far - q.r > FAR || (q.x - from.x) * d.x + (q.y - from.y) * d.y > q.r && off(q, from, to) > q.r + BESIDE) continue;
+		const r = q.r * WIDER;
+		const full = room.grid.query(q.x, q.y, r + room.maxEnemyR, []).some(e => !e.dead && distance(q, e) <= r + .5 * e.r);
+		found.push({ q, far, rank: far + (full ? 0 : 1e4) });
+	}
+	if (!found.length) return;
+	count(h, 'reactionDash');
+	const cast = { seen: new Set() };
+	for (const { q, far } of found.sort((a, b) => a.rank - b.rank).slice(0, STREAMS)) {
+		const at = now + .06 + far / PACE;
+		m.jobs.push({ q, at, cast });
+		m.streams.push({ from, to: position(q), start: now, at, end: at + DRIES });
+	}
+	m.pour = { from, to: from, start: now, end: now + DASH.duration + DRIES };
 }
 
 function boil(c, m, q, cast, chained) {
@@ -74,28 +86,19 @@ function soak(room, h, e) {
 	if (!e.boss) timedControl(e, 'drag', SLOW, LOOK + .1, h, now);
 }
 
-export function stepBrew(c, m, old) {
-	const { room, h } = c, now = room.time, p = m.pour;
+export function stepBrew(c, m) {
+	const { room, h } = c, now = room.time;
 	if (m.lees.length && m.lees[0].end <= now) m.lees = m.lees.filter(q => q.end > now);
-	if (p) {
-		m.lane.to = position(h);
-		for (const q of m.lees.slice()) if (off(q, old, h) <= REACH + q.r) {
-			if (!m.lane.used) count(h, 'reactionDash');
-			m.lane.used = true;
-			boil(c, m, q, p.cast, false);
-		}
-		if (!h.dash || now >= p.until) {
-			m.pour = null;
-			if (m.lane.used) m.lane.end = now + SPENT;
-			if (distance(p.from, h) < 8) m.lane = null; // pressed against a wall
-		}
+	if (m.streams.length) m.streams = m.streams.filter(q => q.end > now);
+	if (m.pour) {
+		if (now <= m.pour.start + DASH.duration + .05) m.pour.to = position(h);
+		if (now >= m.pour.end) m.pour = null;
 	}
 	if (m.jobs.length) {
 		const due = m.jobs.filter(j => j.at <= now);
 		m.jobs = m.jobs.filter(j => j.at > now);
 		for (const j of due) boil(c, m, j.q, j.cast, !!j.from);
 	}
-	if (m.lane && !m.pour && m.lane.end <= now) m.lane = null;
 	if (!m.clouds.length) return;
 	m.clouds = m.clouds.filter(q => q.end > now);
 	if (now < m.look) return;
@@ -117,9 +120,11 @@ export function kindle(c, m, spots, reach, touch) {
 	}
 }
 
-// [lees: x, y, r, end; clouds: x, y, r, start, end; the poured lane: from, to, start, end, spent]
+const line = q => [q.from.x, q.from.y, q.to.x, q.to.y].map(round);
+// [lees: x, y, r, end; clouds: x, y, r, start, end; the poured dash: from, to, start, end; streams: from, to, start, arrival, end]
 export const brewRow = m => [
 	m.lees.flatMap(q => [round(q.x), round(q.y), round(q.r), round(q.end * 100)]),
 	m.clouds.flatMap(q => [round(q.x), round(q.y), round(q.r), round(q.start * 100), round(q.end * 100)]),
-	m.lane ? [round(m.lane.from.x), round(m.lane.from.y), round(m.lane.to.x), round(m.lane.to.y), round(m.lane.start * 100), round(m.lane.end * 100), Number(m.lane.used)] : 0,
+	m.pour ? [...line(m.pour), round(m.pour.start * 100), round(m.pour.end * 100)] : 0,
+	m.streams.flatMap(q => [...line(q), round(q.start * 100), round(q.at * 100), round(q.end * 100)]),
 ];

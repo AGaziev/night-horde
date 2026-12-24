@@ -491,28 +491,39 @@ test('#758 One splash for a dash, several clouds do not add up', () => {
 	assert.deepEqual(hurt([[100, 0]]), hurt([[70, 0], [115, 20], [100, -45]]));
 });
 
-test('#758 A dash past the pools leaves the reagent on the ground, the first flask that lands on it boils', () => {
+test('#758 An escape is enough: the reagent runs back to the pools under the chase, nobody has to be jumped through', () => {
 	const f = fight(['alchemistReaction'], { flask: false });
-	spread(f, [[0, 300]]);
+	spread(f, [[-60, 90], [-190, 0], [-150, -120], [-700, 0]]);
+	const chase = [f.foe(-190, 10, 1e4), f.foe(-150, -110, 1e4)];
+	for (const e of chase) e.speed = 0;
+	const hp = chase.map(e => e.hp);
 	f.dash(1, 0);
-	f.run(1);
-	assert.equal(f.stat('alchemistReaction'), 0);
-	const lane = f.rows().extra[5];
-	assert(lane[6] === 0 && lane[2] - lane[0] > 150);
-	spread(f, [[600, 0]]);
-	f.run(.3);
-	assert.equal(f.stat('alchemistReaction'), 0, 'not on the lane');
-	spread(f, [[100, 30]]);
-	f.run(.3);
+	const { extra } = f.rows();
+	assert.equal(extra[6].length, 14, 'two streams');
+	assert.deepEqual(new Set([extra[6][2], extra[6][9]]), new Set([-190, -150]), 'those with the chase in them, not the nearest empty one');
+	f.run(.15);
+	assert.equal(f.stat('alchemistReaction'), 0, 'it is still on its way');
+	f.run(.5);
+	assert.equal(f.stat('alchemistReaction'), 2);
+	assert(f.h.x > 150);
+	chase.forEach((e, i) => assert(e.hp < hp[i] && e.dragT > f.room.time));
+	assert.equal(f.rows().extra[3].length, 8, 'the others wait for the next dash');
+});
+
+test('#758 Empty pools behind boil as well, with none near the dash is only a dash', () => {
+	const f = fight(['alchemistReaction'], { flask: false });
+	spread(f, [[-200, 60]]);
+	f.dash(1, 0);
+	f.run(.7);
 	assert.equal(f.stat('alchemistReaction'), 1);
-	assert.equal(f.rows().extra[5][6], 1);
-	spread(f, [[60, -80]]);
-	f.run(.4);
-	assert.equal(f.stat('alchemistReaction'), 1, 'the lane is spent');
 	const g = fight(['alchemistReaction'], { flask: false });
+	spread(g, [[-600, 0], [260, 200]]);
 	g.dash(1, 0);
-	g.run(6.5);
-	assert.equal(g.rows().extra, null, 'an empty lane dries up');
+	assert.equal(g.rows().extra[5], 0);
+	assert.deepEqual(g.rows().extra[6], []);
+	g.run(1);
+	assert.equal(g.stat('alchemistReaction'), 0);
+	assert.equal(g.stat('reactionDash'), 0);
 });
 
 test('#758 With the development one touched pool sets off the whole row, a gap stops it, new flasks are not caught', () => {
@@ -573,7 +584,7 @@ test('#758 The pools and the vapour are drawn on every side of the map', () => {
 	for (let x = -400; x <= 400; x += 37) for (const tm of [3, 3.2, 3.4]) for (const layer of ['ground', 'front']) {
 		draw({
 			ctx, renderer: { sprites }, game: { me: 1, dashRemaining: () => 0, enemyPos: () => null }, row: [1], state: null, prev: null,
-			extra: [0, [], [], [x, -x, 51, 900], [x, x, 69, 200, 900], [x, 0, x + 170, 0, 280, 900, 0]], t: 0, tm, layer, events: [], own: true, x, y: 0,
+			extra: [0, [], [], [x, -x, 51, 900], [x, x, 69, 200, 900], [x, 0, x + 170, 0, 280, 900], [x, 0, x - 200, 90, 280, 310, 900]], t: 0, tm, layer, events: [], own: true, x, y: 0,
 		});
 	}
 	assert(seen.length > 100);

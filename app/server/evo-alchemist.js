@@ -115,7 +115,7 @@ export function step(c, dt, old) {
 	if (m.drop) roll(c, m, m.drop, dt);
 	for (const w of m.waves) if (w.r < w.max) ripple(c, m, w);
 	if (m.waves.length) m.waves = m.waves.filter(w => room.time - w.start < CREST + .19);
-	if (b.alchemistReaction) stepBrew(c, m.brew, old);
+	if (b.alchemistReaction) stepBrew(c, m.brew);
 	if (b.fuel) stepFuel(c, m, old);
 }
 
@@ -123,7 +123,7 @@ export function dash(room, h) {
 	const b = h.arsenal, m = h.arsenalState?.evo;
 	if (!m) return;
 	if (b.fuel) flint(m, h);
-	if (b.alchemistReaction) spill(m.brew, h, room.time);
+	if (b.alchemistReaction) spill({ room, h }, m.brew);
 }
 
 // Potions fly at the free crowd. A body led by a move is the last target, the flask is never silent.
@@ -151,7 +151,7 @@ export function row(h) {
 	];
 }
 
-// [lizard, burning bodies, oily paws, lees, clouds, poured lane]
+// [lizard, burning bodies, oily paws, lees, clouds, poured dash, streams to the pools]
 export function extraRow(h, room) {
 	const m = h.arsenalState?.evo, now = room.time;
 	if (!m || !(m.lizard || m.hot.length || m.oily.size || brewBusy(m.brew, now))) return null;

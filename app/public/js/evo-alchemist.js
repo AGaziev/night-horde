@@ -226,7 +226,9 @@ function vapour(ctx, art, [x, y, r, from, until], tm, alpha, front, thin = 1) {
 	if (age < 0 || left <= 0) return;
 	const grow = clamp((age - .1) / .35), out = clamp(left / .8);
 	if (!front) {
-		stamp(ctx, art.get('evo_alchemist_froth'), Math.floor(tm * 6 + Math.abs(x)) % 3, x, y + 4, 1.75 * r, 1.45 * r, alpha * clamp(age / .12) * (.35 + .5 * out));
+		// A big picture that changes several times a second looks like a fit: the froth flows from one drawing into the next.
+		const phase = tm * 1.1 + Math.abs(x), n = Math.floor(phase), mix = clamp((phase - n - .4) / .6), a = alpha * clamp(age / .12) * (.35 + .5 * out);
+		for (const [k, part] of [[n, 1], [n + 1, mix]]) if (part > .01) stamp(ctx, art.get('evo_alchemist_froth'), k % 3, x, y + 4, 1.75 * r, 1.45 * r, a * part);
 		return;
 	}
 	const sheet = art.get('evo_alchemist_vapor');
@@ -236,21 +238,13 @@ function vapour(ctx, art, [x, y, r, from, until], tm, alpha, front, thin = 1) {
 	}
 }
 
-// The reagent on the ground: under the hero while he pours, then it is spent or waits for a flask.
-function lane(ctx, art, [x0, y0, x1, y1, from, until, used], tm, x, y, alpha) {
-	const age = tm - from / 100, pouring = age < POUR + .1;
-	const tx = pouring ? x : x1, ty = pouring ? y : y1, l = Math.hypot(tx - x0, ty - y0), a = Math.atan2(ty - y0, tx - x0);
-	const fade = used ? clamp((until / 100 - tm) / .4) : clamp((until / 100 - tm) / .8) * (age > .6 ? .8 : 1);
-	if (l < 8 || l > 260 || fade <= 0) return;
-	const sheet = art.get('evo_alchemist_reagent'), n = Math.max(1, Math.round(l / 44));
+// The reagent on the ground.
+function trickle(ctx, art, x0, y0, x1, y1, tm, alpha) {
+	const l = Math.hypot(x1 - x0, y1 - y0), a = Math.atan2(y1 - y0, x1 - x0), sheet = art.get('evo_alchemist_reagent'), n = Math.max(1, Math.round(l / 44));
+	if (l < 8 || l > 460 || alpha <= 0) return;
 	for (let i = 0; i < n; i++) {
 		const u = (i + .5) / n;
-		stamp(ctx, sheet, (i * 3 + (used ? 0 : Math.floor(tm * 3 + i * .7))) % 4, x0 + (tx - x0) * u, y0 + (ty - y0) * u + 10, l / n + 10, 27, alpha * fade, a);
-	}
-	// Unspent, it steams: this strip waits for a pool, the oily trace does not.
-	if (!used && !pouring) for (let i = 0; i < n; i++) {
-		const u = (i + .5) / n;
-		stamp(ctx, art.get('evo_alchemist_vapor'), (Math.floor(tm * 4) + i) % 4, x0 + (tx - x0) * u, y0 + (ty - y0) * u - 2 - Math.sin(tm * 3 + i) * 3, 40, 25, alpha * fade * .7);
+		stamp(ctx, sheet, (i * 3 + Math.floor(tm * 3 + i * .7)) % 4, x0 + (x1 - x0) * u, y0 + (y1 - y0) * u + 10, l / n + 10, 27, alpha, a);
 	}
 }
 
@@ -276,7 +270,16 @@ function ground(ctx, art, view, alpha) {
 		each(extra[3], 4, (px, py, r, until) => {
 			stamp(ctx, art.get('evo_alchemist_lees'), Math.abs(px + py) % 3, px, py, 2.1 * r, 1.75 * r, alpha * lees * clamp((until / 100 - tm) / 1.5));
 		});
-		if (extra[5]) lane(ctx, art, extra[5], tm, x, y, alpha);
+		if (extra[5]) {
+			const [x0, y0, x1, y1, from, until] = extra[5], pouring = tm - from / 100 < POUR + .1;
+			trickle(ctx, art, x0, y0, pouring ? x : x1, pouring ? y : y1, tm, alpha * clamp((until / 100 - tm) / .4));
+		}
+		// It leaves the place of the jump and runs back to the pools.
+		each(extra[6] ?? [], 7, (x0, y0, x1, y1, from, at, until) => {
+			const u = clamp((tm - from / 100) / Math.max(.05, (at - from) / 100)), hx = x0 + (x1 - x0) * u, hy = y0 + (y1 - y0) * u, a = alpha * clamp((until / 100 - tm) / .4);
+			trickle(ctx, art, x0, y0, hx, hy, tm, a);
+			if (u < 1) for (let i = 0; i < 3; i++) stamp(ctx, art.get('evo_alchemist_drops'), i, hx - (x1 - x0) * .03 * i, hy + 4 - (y1 - y0) * .03 * i, 34 - 7 * i, 34 - 7 * i, a, tm * 9 + i);
+		});
 		each(extra[4], 5, (...q) => vapour(ctx, art, q, tm, alpha, false));
 	}
 	const list = decals(game), ash = art.get('evo_alchemist_ash');
@@ -378,6 +381,6 @@ function flash(ctx, art, type, age, x, y, a, b, tm, alpha) {
 
 export function status(id, { state, extra }) {
 	if (id === 'fuel') return extra?.[0] ? 'ящерица' : state?.[4]?.length ? 'огонь' : (state?.[3]?.length || 0) > 16 ? 'наступи' : '';
-	if (id === 'alchemistReaction') return extra?.[4]?.length ? 'пар' : (extra?.[3]?.length || 0) >= 12 ? 'рвись' : '';
+	if (id === 'alchemistReaction') return extra?.[4]?.length ? 'пар' : (extra?.[3]?.length || 0) >= 4 ? 'рвись' : '';
 	return '';
 }

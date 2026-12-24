@@ -1117,7 +1117,7 @@ export class Renderer {
 			if (!this.visible(p.x, p.y) && !BOSS_SET.has(type)) continue;
 			const st = e[i + 5] | 0;
 			if (st & ST.elite) {
-				elites.push({ type, x: p.x, y: p.y, h: e[i + 4], id: e[i], dx: p.dx, st });
+				elites.push({ type, x: p.x, y: p.y, h: e[i + 4], id: e[i], dx: this.facing(e[i], p.dx, view.b.tm), st });
 				continue;
 			}
 			const n = cnt[type];
@@ -1132,7 +1132,7 @@ export class Renderer {
 			this.ey[type][n] = p.y;
 			this.eh[type][n] = e[i + 4];
 			this.eid[type][n] = e[i];
-			this.edx[type][n] = p.dx;
+			this.edx[type][n] = this.facing(e[i], p.dx, view.b.tm);
 			this.est[type][n] = st;
 			cnt[type] = n + 1;
 		}
@@ -1271,7 +1271,7 @@ export class Renderer {
 			if ((f & WANDERER) && drawWanderer(ctx, ENEMY_TYPES[ty], x, y, now, ids[k],
 				dx[k] < -.3, still, f & ST.windup, f & ST.elite)) continue;
 			if (ty === SNIPER_T || ty === GOLD_T) this.drawSpecialGlow(ctx, ty, x, y, r, f, now, ids[k]);
-			const frame = still ? 0 : ty === SNIPER_T && (f & ST.windup) ? attackFrame(s, now) : walkFrame(s, now, ids[k]);
+			const frame = still ? 0 : ty === SNIPER_T && (f & ST.windup) ? attackFrame(s, now) : walkFrame(s, f & ST.acid ? now * .5 : now, ids[k]); // #758: who wades steps slowly
 			// #360: in the windup the Sniper faces its volley (server bit), otherwise the side it moves to.
 			const flip = ty === SNIPER_T && (f & ST.windup) ? (f & ST.aimLeft) !== 0 : dx[k] < -0.3;
 			blit(ctx, body, frame, x, y + foot, scale, flip);
@@ -1585,6 +1585,19 @@ export class Renderer {
 			}
 			ctx.fill();
 		}
+	}
+
+	// #758. In a crowd bodies push each other a pixel to and fro. The side a body looks to follows its way, not a push.
+	facing(id, dx, tm) {
+		const sides = this.sides ??= new Map(), q = sides.get(id);
+		if (!q || Math.abs(tm - q.tm) > 2) { sides.set(id, { tm, way: dx * 3, left: dx < -.3 }); return dx; }
+		if (q.tm !== tm) {
+			q.tm = tm;
+			q.way = q.way * .7 + dx;
+			if (q.left ? q.way > 2 : q.way < -2) q.left = !q.left;
+			if (sides.size > 2000) for (const [k, s] of sides) if (Math.abs(tm - s.tm) > 2) sides.delete(k);
+		}
+		return q.left ? Math.min(dx, -.31) : Math.max(dx, 0);
 	}
 
 	eyes(ctx, ty, n, r, dy, spread, size) {
