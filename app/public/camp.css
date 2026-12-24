@@ -588,7 +588,7 @@
 #screen-lobby.camp .camp-facet { position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; transform: rotate(45deg); background: var(--ash); }
 #screen-lobby.camp .camp-cu-close, #screen-lobby.camp .camp-cu-step { display: none; }
 /* #709. The reel of an evolution takes the place of the big figure: the same hero stands by the fire. */
-#screen-lobby.camp .has-reels :is(.camp-cu-stage, .camp-cu-platebox) { display: none; }
+#screen-lobby.camp .has-reels .camp-cu-stage, #screen-lobby.camp .has-reels .camp-cu-platebox { display: none; }
 #screen-lobby.camp .has-reels .camp-shelf { top: 436px; }
 #screen-lobby.camp .has-reels .camp-hint { top: 392px; }
 #screen-lobby.camp .camp-reels { position: absolute; inset: 0 0 auto; color: var(--ash); font: 500 18px/1.2 var(--camp-font); }
@@ -647,7 +647,7 @@
 }
 #screen-lobby.camp .camp-reel-tab:hover { background: #231f17; }
 #screen-lobby.camp .camp-reel-tab[aria-pressed="true"] { background: #2a2419; box-shadow: inset 0 -3px 0 #ff9a3c; color: #ffe0a8; }
-#screen-lobby.camp .camp-reel-tab :is(b, span) { display: block; }
+#screen-lobby.camp .camp-reel-tab b, #screen-lobby.camp .camp-reel-tab span { display: block; }
 #screen-lobby.camp .camp-reel-tab b { font-size: 18px; }
 #screen-lobby.camp .camp-reel-tab .camp-reel-pics { display: flex; justify-content: center; gap: 4px; height: 50px; }
 #screen-lobby.camp .camp-reel-pics .smithy-icon { zoom: 3; }
