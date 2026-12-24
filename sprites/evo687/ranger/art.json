@@ -1,0 +1,156 @@
+{
+  "evo_ranger_knife": {
+    "file": "evo_ranger_knife.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 2,
+    "fps": 0,
+    "anchor": [
+      32,
+      32
+    ],
+    "bodyRadius": 0
+  },
+  "evo_ranger_heads": {
+    "file": "evo_ranger_heads.png",
+    "cell": [
+      48,
+      48
+    ],
+    "frames": 14,
+    "fps": 0,
+    "anchor": [
+      24,
+      24
+    ],
+    "bodyRadius": 0
+  },
+  "evo_ranger_bodies": {
+    "file": "evo_ranger_bodies.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 12,
+    "fps": 0,
+    "anchor": [
+      32,
+      60
+    ],
+    "bodyRadius": 0
+  },
+  "evo_ranger_brute": {
+    "file": "evo_ranger_brute.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 2,
+    "fps": 0,
+    "anchor": [
+      48,
+      90
+    ],
+    "bodyRadius": 0
+  },
+  "evo_ranger_pop": {
+    "file": "evo_ranger_pop.png",
+    "cell": [
+      48,
+      48
+    ],
+    "frames": 2,
+    "fps": 0,
+    "anchor": [
+      24,
+      24
+    ],
+    "bodyRadius": 0
+  },
+  "evo_ranger_band": {
+    "file": "evo_ranger_band.png",
+    "cell": [
+      128,
+      96
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      64,
+      48
+    ],
+    "bodyRadius": 0
+  },
+  "evo_ranger_dust": {
+    "file": "evo_ranger_dust.png",
+    "cell": [
+      80,
+      54
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      40,
+      27
+    ],
+    "bodyRadius": 0
+  },
+  "evo_ranger_snap": {
+    "file": "evo_ranger_snap.png",
+    "cell": [
+      112,
+      56
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      56,
+      28
+    ],
+    "bodyRadius": 0
+  },
+  "evo_ranger_peg": {
+    "file": "evo_ranger_peg.png",
+    "cell": [
+      48,
+      48
+    ],
+    "frames": 2,
+    "fps": 0,
+    "anchor": [
+      24,
+      24
+    ],
+    "bodyRadius": 0
+  },
+  "evo_ranger_pile": {
+    "file": "evo_ranger_pile.png",
+    "cell": [
+      96,
+      72
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      48,
+      36
+    ],
+    "bodyRadius": 0
+  },
+  "evo_ranger_wrap": {
+    "file": "evo_ranger_wrap.png",
+    "cell": [
+      96,
+      56
+    ],
+    "frames": 1,
+    "fps": 0,
+    "anchor": [
+      48,
+      28
+    ],
+    "bodyRadius": 0
+  }
+}

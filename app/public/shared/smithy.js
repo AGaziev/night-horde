@@ -30,10 +30,14 @@ export function createSmithy() {
 }
 
 // Only the result belongs in public cards and archives. The choice lives on the server.
-export function smithyBuild({ stage, pair, technique, temper, mastery, gear, items, levels }) {
+// Marks the cards as they work since #687. Runs without it show the four reworked cards as they were in v97.
+export const MOVES = 2;
+
+// #693. `picks` are the taken cards, `items` the ranks they gave. A run without `picks` had one rank per card.
+export function smithyBuild({ stage, pair, technique, temper, mastery, gear, items, levels, picks }) {
 	return {
 		stage, pair: [...pair], technique, temper, mastery, gear: [...gear],
-		...(items ? { items: [...items] } : {}), ...(levels ? { levels: true } : {}),
+		...(items ? { items: [...items] } : {}), ...(levels ? { levels: true, moves: MOVES } : {}), ...(picks ? { picks: [...picks] } : {}),
 	};
 }
 

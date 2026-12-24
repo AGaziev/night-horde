@@ -3,7 +3,7 @@ export { DASH, clipDash, dashBounds } from './mobility.js';
 import { CONFLUENCES } from './confluences.js';
 
 // The one place for the game version: run logs, summaries and /api/runs read it. Bump on every release.
-export const GAME_VERSION = 'v96';
+export const GAME_VERSION = 'v98';
 // #662: this default ships in the versioned app archive. Switch it off for a classic-rules release.
 export const SMITHY_DEFAULT = true;
 export const smithyEnabled = setting => setting === '0' ? false : setting === '1' ? true : SMITHY_DEFAULT;
@@ -62,6 +62,8 @@ export const bossPowerHp = (slot, soloHp, defHp, prev, players = 1) => {
 };
 
 export const xpForNext = (level, players = 1) => Math.round((5 + (level - 1) * 8) * teamXpMul(players));
+// #693. The forge of levels: from level 2 on, one level costs exactly two of the levels above and its card gives two things, see dealt() in arsenal.js.
+export const forgeXpForNext = (level, players = 1) => Math.round((level < 2 ? 5 : 32 * level - 30) * teamXpMul(players));
 
 // Player colors by join order.
 export const PLAYER_COLORS = ['#4fc3f7', '#ff8a65', '#aed581', '#ba68c8', '#ffd54f', '#4db6ac', '#f06292', '#90a4ae'];
@@ -948,7 +950,7 @@ export const invasionCount = (seconds, players = 1) =>
 export const PEAK_WARN = 4;
 export const PEAK_BOSS_GAP = 8;
 export const PEAKS = [
-	{ id: 'ring', name: 'Кольцо', hint: 'Тени смыкаются вокруг вас — держитесь вместе', frac: 1 / 6, dur: 8, ring: { type: 'bat', count: 60, r: 420, cluster: 320 }, speedMul: 1.25, xpMul: 0.3 },
+	{ id: 'ring', name: 'Кольцо', hint: 'Тени смыкаются вокруг вас — держитесь вместе', soloHint: 'Тени смыкаются вокруг вас', frac: 1 / 6, dur: 8, ring: { type: 'bat', count: 60, r: 420, cluster: 320 }, speedMul: 1.25, xpMul: 0.3 },
 	{ id: 'tide', name: 'Прилив', hint: 'Орда вдвое гуще 20 секунд', frac: 1 / 2, dur: 20, spawnMul: 2, ramp: 6, capAdd: 60, xpMul: 0.2 },
 	{ id: 'eclipse', name: 'Затмение', hint: 'Тьма сужает обзор на 30 секунд, враги выходят из неё совсем близко', frac: 5 / 6, dur: 30, sight: 0.7, spawnMul: 1.3, spawnDist: 0.65, capAdd: 40, xpMul: 0.5 },
 	// v21: the last seconds of the fight with the Lord — no extra horde, everything is faster. #201: not «Светает» — next to
@@ -1658,7 +1660,7 @@ export const HEAL_OFFER_HP = 0.5; // below this hp fraction the 3rd card is alwa
 // Enemy state bits in snapshot `e` (6th field).
 // hot (Issue #150): additive bit — older clients ignore it.
 // aimLeft (Issue #360): a Sniper («Трубач») in its windup faces its volley, to the left; additive like hot.
-export const ST = { burn: 1, chill: 2, frozen: 4, wet: 8, mark: 16, root: 32, elite: 64, shield: 128, windup: 256, resonance: 8192, stormMarked: 16384, guard: 32768, hot: 65536, stun: 131072, statue: 262144, hooked: 524288, aimLeft: 1048576 };
+export const ST = { burn: 1, chill: 2, frozen: 4, wet: 8, mark: 16, root: 32, elite: 64, shield: 128, windup: 256, resonance: 8192, stormMarked: 16384, guard: 32768, hot: 65536, stun: 131072, statue: 262144, hooked: 524288, aimLeft: 1048576, gold: 1 << 22 };
 
 // Elites: from ELITE_START every ELITE_EVERY seconds one regular enemy becomes an elite.
 export const ELITE_START = 240;

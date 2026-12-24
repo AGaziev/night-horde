@@ -227,6 +227,18 @@ export class Net {
 		this.connect();
 	}
 
+	// #724: the server kept this player's place in a run under the sid of a closed tab: go on with that sid.
+	resume(sid) {
+		const { ws, es } = this;
+		this.ws = this.es = null;
+		this.connected = false;
+		this.sid = sid;
+		writeSid(sid);
+		this.connect(); // a new attempt: late events of the old connection are ignored
+		try { ws?.close(); } catch { /* ignore */ }
+		es?.close();
+	}
+
 	receive(raw) {
 		this.unansweredSince = null;
 		let msg;
@@ -245,6 +257,7 @@ export class Net {
 			this.onSnapshot(msg);
 			return;
 		}
+		if (msg.t === 'resume') return this.resume(msg.sid);
 		if (msg.t === 'start') this.resetSnapshots();
 		if (msg.t === 'welcome') {
 			this.incompatible = msg.v !== PROTO;

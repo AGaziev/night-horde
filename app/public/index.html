@@ -362,7 +362,7 @@
 					<div id="smithy-choices" role="group" aria-labelledby="smithy-phase" aria-describedby="smithy-hint" hidden>
 						<div class="smithy-title"><b id="smithy-phase"></b><span id="smithy-timer" role="timer"></span></div>
 						<div class="smithy-time"><div id="smithy-fill"></div></div>
-						<div id="smithy-options"></div>
+						<div id="smithy-options" role="group"></div>
 						<div class="smithy-footer">
 							<span id="smithy-hint"></span>
 							<button type="button" class="smithy-action" id="smithy-skip" aria-keyshortcuts="T" title="Пропустить предмет и получить +12% к базовому урону" hidden>T Пропустить · Базовый урон +12%</button>
@@ -559,7 +559,9 @@
 				<button id="over-download" class="btn btn-small" type="button">Скачать .json</button>
 				<p class="muted over-log-hint">Перешлите лог с отзывом — или просто назовите номер.</p>
 			</div>
+			<p id="over-lobby-note" class="muted center" role="status" hidden></p>
 			<div class="lobby-actions">
+				<button id="over-lobby" class="btn btn-primary" hidden>В лобби</button>
 				<button id="over-again" class="btn btn-primary" hidden>Ещё раз</button>
 				<button id="over-menu" class="btn">В меню</button>
 			</div>

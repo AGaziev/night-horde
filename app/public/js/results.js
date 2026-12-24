@@ -7,7 +7,8 @@ import { modeOf, PLAYER_COLORS, EVENTS, EVENT_INDEX, RELICS, HEROES, WEAPONS } f
 import { SMITHY_NAMES, SMITHY_GEAR } from '/shared/smithy.js';
 import { ITEM_DEFS, ITEM_STEPS, itemNeed } from '/shared/forge-items.js';
 import { smithyEffect } from '/shared/smithy-weapons.js';
-import { common, gearOf, cardInfo } from '/shared/arsenal.js';
+import { common, gearOf, ownedInfo, weaponName } from '/shared/arsenal.js';
+import { pastMove } from '/shared/evolutions.js';
 import { iconCell, iconCellStyle } from '/shared/icon-atlas.js';
 import { sanitizeWear, shopItem } from '/shared/shop.js';
 import { PALETTES, SHEETS } from '/shared/ogranka.js';
@@ -27,6 +28,9 @@ const plural = (n, one, few, many) => {
 	return a > 10 && a < 20 ? many : b === 1 ? one : b >= 2 && b <= 4 ? few : many;
 };
 const times = (n) => `${n} ${plural(n, 'раз', 'раза', 'раз')}`;
+// #734: `revives` credits every helper of one lift, so the squad counts the falls that ended in a lift.
+// `downs` leaves dropped connections out while `lifted` does not: the smaller of the two, hero by hero.
+const teamLifts = (c) => c.players.reduce((n, p) => n + Math.min(p.lifted ?? 0, p.downs ?? 0), 0);
 const STATE = { alive: 'на ногах', down: 'лежит', offline: 'вне сети' };
 const TITLE = (c) => (c.grade === 2 ? 'Владыка повержен' : c.win ? 'Ночь пережита' : 'Орда победила');
 const card = (c) => (c && typeof c === 'object' && Array.isArray(c.players) ? c : null);
@@ -135,11 +139,12 @@ function bigTile(box, v, label, cls = '') {
 }
 
 function groupBlock(c) {
-	const g = c.group ?? { downs: 0, lifted: 0, revives: 0 };
+	const g = c.group ?? { downs: 0 };
 	const box = el('div', 'res-group');
 	bigTile(box, fmtNum(c.kills), 'убито врагов');
 	bigTile(box, g.downs, c.players.length > 1 ? 'падений группы' : plural(g.downs, 'падение', 'падения', 'падений'), g.downs ? 'bad' : 'good');
-	if (c.players.length > 1) bigTile(box, g.revives, 'раз поднимали друг друга', g.revives ? 'good' : '');
+	const lifts = teamLifts(c);
+	if (c.players.length > 1) bigTile(box, lifts, `${plural(lifts, 'раз', 'раза', 'раз')} подняли упавших`, lifts ? 'good' : '');
 	// #229: the same clock as the results header (rounded down, capped by the run length).
 	const len = c.len || modeOf(c.mode).seconds;
 	bigTile(box, runClock(c.time || 0, len), `из ${runClock(len)}`);
@@ -266,8 +271,9 @@ function arsenalItems(p) {
 	const ranks = gearOf(p.smithy.items);
 	return Object.entries(ranks).map(([id, n]) => {
 		if (!HEROES[p.hero] || !Object.hasOwn(common, id)) return { name: id };
-		const { title, body, icon } = cardInfo(p.hero, { ...ranks, [id]: n - 1 }, id);
-		return { name: n > 1 ? title + ' ×' + n : title, desc: body, icon };
+		const { title, body, icon } = ownedInfo(p.hero, ranks, id, p.smithy.picks);
+		const past = p.smithy.moves ? null : pastMove(id);
+		return { name: n > 1 && !(id === 'bandage' && p.smithy.picks) ? title + ' ×' + n : title, desc: past?.body ?? body, icon, evo: past?.evo ?? common[id][8] };
 	});
 }
 
@@ -276,7 +282,7 @@ function smithyLines(p) {
 	const weapon = WEAPONS[HEROES[p.hero]?.weapon]?.name ?? 'Кузня';
 	if (b.levels) {
 		const names = arsenalItems(p).map(item => item.name);
-		return [weapon + ' · Выборов ' + b.items.length, names.join(' · ') || 'Без предметов'];
+		return [weaponName(p.hero) + ' · Выборов ' + (b.picks ?? b.items).length, names.join(' · ') || 'Без предметов'];
 	}
 	if (b.items) {
 		const names = b.items.map(id => ITEM_DEFS[id]?.name).filter(Boolean);
@@ -302,7 +308,12 @@ function smithyBlock(p) {
 		for (const item of entries) {
 			if (!item) continue;
 			const label = el('span', 'px-inline');
-			if (item.icon) {
+			if (item.evo != null) {
+				const pic = el('span', 'smithy-icon arsenal-evolution-icon');
+				pic.setAttribute('aria-hidden', 'true');
+				pic.style.backgroundPositionX = -16 * item.evo + 'px';
+				label.append(pic);
+			} else if (item.icon) {
 				const pic = el('span', 'px-atlas');
 				pic.setAttribute('aria-hidden', 'true');
 				Object.assign(pic.style, iconCellStyle(iconCell(WEAPONS[item.icon] ? 'weapon' : 'passive', item.icon)));
@@ -350,7 +361,7 @@ function renderPlayer(box, p, color, opts = {}) {
 	const big = el('div', 'pl-big');
 	bigTile(big, p.downs, `${plural(p.downs, 'раз падал', 'раза падал', 'раз падал')}`, p.downs ? 'bad' : 'good');
 	bigTile(big, p.lifted, `${plural(p.lifted, 'раз', 'раза', 'раз')} подняли`, p.lifted ? 'warn' : '');
-	bigTile(big, p.revives, `${plural(p.revives, 'раз', 'раза', 'раз')} поднял сам`, p.revives ? 'good' : '');
+	bigTile(big, p.revives, `${plural(p.revives, 'раз', 'раза', 'раз')} помог поднять`, p.revives ? 'good' : '');
 	box.appendChild(big);
 	const nums = el('div', 'pl-nums');
 	const num = (v, label) => {
@@ -510,7 +521,7 @@ export function resultsText(c) {
 	if (c.daily) out.push(`${dailyLabel(c.daily)} · ${c.daily.description} Обычный прогресс не начисляется.`);
 	out.push(`🌙 Ночная орда — ${TITLE(c)} (${modeOf(c.mode).name}, ${runClock(c.time || 0, len)} из ${runClock(len)})`);
 	const g = c.group ?? {};
-	out.push(`Убито ${fmtNum(c.kills)} · падений ${g.downs ?? 0}${c.players.length > 1 ? ` · подняли друг друга ${times(g.revives ?? 0)}` : ''}`);
+	out.push(`Убито ${fmtNum(c.kills)} · падений ${g.downs ?? 0}${c.players.length > 1 ? ` · упавших подняли ${times(teamLifts(c))}` : ''}`);
 	const f = c.fin;
 	if (f) {
 		const taken = Math.round((1 - (f.hpLeft ?? 0)) * 100);
@@ -520,7 +531,7 @@ export function resultsText(c) {
 	out.push('');
 	for (const p of c.players) {
 		const top = !p.smithy && p.weapons[0] ? `, лучшее — ${p.weapons[0][0]} ${Math.round(p.weapons[0][2])}%` : '';
-		out.push(`${p.name} (${p.heroName}, ур. ${p.level}): убийств ${fmtNum(p.kills)}, урон ${fmtNum(p.dmg)}${top}; падал ${p.downs}, поднимали ${p.lifted}, поднял ${p.revives}`);
+		out.push(`${p.name} (${p.heroName}, ур. ${p.level}): убийств ${fmtNum(p.kills)}, урон ${fmtNum(p.dmg)}${top}; падал ${p.downs}, поднимали ${p.lifted}, помог поднять ${p.revives}`);
 		if (p.smithy) out.push('  ' + smithyLines(p).filter(Boolean).join(' · '));
 		if (p.verb) out.push(`  ${p.verb}`);
 	}
@@ -623,7 +634,7 @@ export function resultsCanvas(c, colorOf) {
 	const len = c.len || modeOf(c.mode).seconds;
 	text(`${modeOf(c.mode).name} · ${runClock(c.time || 0, len)} из ${runClock(len)} · игроков: ${c.players.length}`, W / 2, 186, 26, '#8d92ad', 500, 'center');
 	const g2 = c.group ?? {};
-	const tiles = [[fmtNum(c.kills), 'убито'], [String(g2.downs ?? 0), 'падений'], [String(g2.revives ?? 0), 'подъёмов']];
+	const tiles = [[fmtNum(c.kills), 'убито'], [String(g2.downs ?? 0), 'падений'], [String(teamLifts(c)), 'подъёмов']];
 	const tw = (W - pad * 2 - 40) / 3;
 	tiles.forEach(([v, l], i) => {
 		const x = pad + i * (tw + 20);
@@ -698,7 +709,7 @@ export function resultsCanvas(c, colorOf) {
 			text(name, x + offset, y + 66, 20, row.title.legend ? '#e8dcc0' : '#c9bfa8', 600, 'left', width - offset);
 		}
 		text(`${p.heroName} · ур. ${p.level}${p.weapons[0] ? ` · ${p.weapons[0][0]} ${Math.round(p.weapons[0][2])}%` : ''}`, x, row?.title ? y + 88 : y + 70, row?.title ? 17 : 20, '#8d92ad', 500, 'left', width);
-		const cols = [[fmtNum(p.kills), 'убийств'], [fmtShort(p.dmg), 'урон'], [String(p.downs), 'падал'], [String(p.lifted), 'подняли'], [String(p.revives), 'поднял']];
+		const cols = [[fmtNum(p.kills), 'убийств'], [fmtShort(p.dmg), 'урон'], [String(p.downs), 'падал'], [String(p.lifted), 'подняли'], [String(p.revives), 'помог']];
 		cols.forEach(([v, l], i) => {
 			const cx = 560 + i * 94;
 			text(v, cx, mid - 1, 28, i === 2 && p.downs ? '#ef9a9a' : '#e8e9f3', 800, 'center', 92);

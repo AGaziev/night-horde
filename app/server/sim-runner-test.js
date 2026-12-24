@@ -12,7 +12,7 @@ const levelCheckpoint = xp => 'data:text/javascript,' + encodeURIComponent(`
 	const start = Room.prototype.start;
 	Room.prototype.start = function (...args) {
 		const result = start.apply(this, args);
-		this.time = this.runLength - ${xp > 40 ? 0.6 : 0.2};
+		this.time = this.runLength - ${xp > 106 ? 0.6 : 0.2};
 		this.addXp(this.heroes.get(1), ${xp});
 		return result;
 	};
@@ -30,7 +30,7 @@ function run(checkpoint, seconds = '900', smithy = false, forgeItems = true, { l
 		'--random-seed=' + seed,
 		'--import', fileURLToPath(new URL('pm/test-runtime.mjs', root)),
 		'--import', fileURLToPath(new URL('pm/fixtures/sim-runner-checkpoint.mjs', root)),
-		...(xp ? ['--import', levelCheckpoint(xp === true ? 40 : xp)] : []),
+		...(xp ? ['--import', levelCheckpoint(xp === true ? 106 : xp)] : []),
 		fileURLToPath(new URL('pm/run-sim.mjs', root)), '1', '1', pick, seconds,
 	], { env, encoding: 'utf8', timeout: 20000, maxBuffer: 4 * 1024 * 1024 });
 }
@@ -102,7 +102,7 @@ test('#672 human picks use the seed, smart builds a combo and auto leaves the qu
 		assert.equal(p.build.smithy.levels, true);
 		assert.equal(p.smithyRewards.filter(([, type]) => type === 'level').length, 3);
 		assert.equal(p.smithyRewards.filter(([, type]) => type === 'pick').length, pick === 'auto' ? 0 : 3);
-		return p.build.smithy.items;
+		return p.build.smithy.picks;
 	};
 	assert.deepEqual(play('human', 672), ['spring', 'pin', 'special']);
 	assert.deepEqual(play('human', 673), ['cord', 'pin', 'teeth']);
@@ -111,8 +111,8 @@ test('#672 human picks use the seed, smart builds a combo and auto leaves the qu
 });
 test('#677 forced and declined protection share the same first four decisions', () => {
 	const play = (pick, resilience) => {
-		const log = terminal(run('pause', '0.6', true, true, { xp: 175, pick, resilience }));
-		return log.team[0].build.smithy.items;
+		const log = terminal(run('pause', '0.6', true, true, { xp: 340, pick, resilience }));
+		return log.team[0].build.smithy.picks;
 	};
 	const life = id => ['heart', 'sap', 'mail', 'bandage', 'cup', 'shoulder'].includes(id);
 	for (const pick of ['human', 'smart']) {
@@ -120,7 +120,7 @@ test('#677 forced and declined protection share the same first four decisions', 
 		assert.ok(yes.length >= 5);
 		assert.equal(yes.length, no.length);
 		assert.deepEqual(yes.slice(0, 4), no.slice(0, 4));
-		assert.ok(['heart', 'mail'].includes(yes[4]));
+		assert.ok(['heart', 'mail', 'sap'].includes(yes[4]));
 		assert.equal(no.some(life), false);
 	}
 });

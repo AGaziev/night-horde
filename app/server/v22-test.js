@@ -52,8 +52,8 @@ function makeStore(backend, t0 = Date.UTC(2026, 10, 10, 12)) {
 	return { st, clock };
 }
 
-assert.equal(GAME_VERSION, 'v96');
-assert.equal(PROTO, 51); // #677 survival cards
+assert.equal(GAME_VERSION, 'v98');
+assert.equal(PROTO, 57); // #694 the leap in p[16][9]
 
 // --- ids: only plain numbers are portal users ---
 assert.equal(bitrixUid('42'), '42');

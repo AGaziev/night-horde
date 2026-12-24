@@ -108,6 +108,7 @@ function knightTick(room, h, dt) {
 	v.shield = Math.min(1, v.shield + dt / (v.stance ? K.shieldStance : K.shield));
 	if (!v.stance) return;
 	stat(h, 'stance', dt);
+	if (h.arsenal) return; // #685 The first step after a stance now directs the shield.
 	for (const e of room.grid.query(h.x, h.y, K.radius, [])) {
 		if (e.dead || e.boss || (e.ringAt ?? -Infinity) > room.time - K.knockCd) continue;
 		if (dist2(e.x, e.y, h.x, h.y) > K.radius ** 2) continue;
@@ -121,6 +122,10 @@ function knightHit(room, h) {
 	if (!v.stance || ++v.firm < K.firm) return;
 	v.firm = 0;
 	stat(h, 'gates');
+	if (h.arsenal) {
+		v.riposte = true;
+		return;
+	}
 	ring(room, h.x, h.y, K.wave.r, 2);
 	const dmg = levelPower(h, K.wave.dmg, K.wave.perLevel);
 	for (const e of room.grid.query(h.x, h.y, K.wave.r + room.maxEnemyR, [])) {
@@ -538,7 +543,7 @@ export function verbReport(room, h) {
 		spearmaiden: () => [`${s.dashes ?? 0} рывков`, `пронзено ${s.pierced ?? 0}`, `рекорд ${s.best ?? 0} за раз`],
 		stormcaller: () => [`замыканий ${s.closes ?? 0}`, `лучшее — ${s.bestNet ?? 0} зарядов`, `${share}% урона`],
 		herald: () => [`сполохов ${(s.tolls ?? 0) + (s.autoTolls ?? 0)}`, `вылечено ${Math.round(s.healed ?? 0)}`],
-		smith: () => [`наковален ${s.anvils ?? 0}`, `${h.smithy ? 'усиленных оборотов' : 'перековок'} ${s.reforged ?? 0}`, `${share}% урона`],
+		smith: () => [`наковален ${s.anvils ?? 0}`, `${h.arsenal ? 'усиленных бросков' : h.smithy ? 'усиленных оборотов' : 'перековок'} ${s.reforged ?? 0}`, `${share}% урона`],
 		alchemist: () => [`окрашено луж ${s.coloured ?? 0}`, `разливов ${s.spills ?? 0}`, `${share}% урона`],
 	}[h.hero]?.() ?? [];
 	return { name, line: `${name}: ${parts.join(', ')}`, share };

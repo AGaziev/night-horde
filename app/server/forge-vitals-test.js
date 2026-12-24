@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HEROES, ITEMS, ITEM_TYPES, REVIVE_HP_FRACTION, TICK_HZ, xpForNext } from '../public/shared/content.js';
-import { cardInfo, common, gearOf, options } from '../public/shared/arsenal.js';
+import { HEROES, ITEMS, ITEM_TYPES, REVIVE_HP_FRACTION, TICK_HZ } from '../public/shared/content.js';
+import { bagOf, cardInfo, common, gearOf, options } from '../public/shared/arsenal.js';
+import { EVOLUTION_HANDS } from '../public/shared/evolutions.js';
 import { BOSS_TAKEN, LINES, PARTY_LINES, VITALS, WAVE_TAKEN, bandageHp } from '../public/shared/forge-vitals.js';
 import { arsenalIncoming } from './arsenal-combat.js';
 import { heroVerbTick, verbDash } from './hero-verbs.js';
@@ -27,7 +28,7 @@ function party(heroes = ['stormcaller'], { mode = 'lunch', seed = 7 } = {}) {
 	}
 	const h = r.heroes.get(1);
 	const last = (pid = 1) => messages.findLast(m => m.pid === pid);
-	const level = (o = h) => r.addXp(o, xpForNext(o.level, r.heroes.size));
+	const level = (o = h) => r.addXp(o, r.xpNeed(o));
 	const pick = (i, o = h, id = o.smithyChoice.id) => r.handle(o.pid, { t: 'smithy', id, i });
 	const take = (id, o = h) => {
 		const i = o.smithyChoice.options.indexOf(id);
@@ -35,9 +36,10 @@ function party(heroes = ['stormcaller'], { mode = 'lunch', seed = 7 } = {}) {
 		pick(i, o);
 	};
 	const refuse = (o = h) => pick(o.smithyChoice.options.findIndex(id => !isVital(id)), o);
-	// Put the hero right before the hand after `ids`. Nothing is open or queued.
+	// Exact ranks for the rules of combat.
 	const equip = (ids, o = h) => {
 		o.smithy.items = [...ids];
+		o.smithy.picks = [...ids];
 		o.smithy.stage = ids.length;
 		o.arsenal = gearOf(ids);
 		o.level = ids.length + 1;
@@ -45,12 +47,20 @@ function party(heroes = ['stormcaller'], { mode = 'lunch', seed = 7 } = {}) {
 		o.smithyChoice = null;
 		r.recalcMods(o);
 	};
+	// Put the hero right before the hand after these taken cards. Nothing is open or queued.
+	const deck = (cards, o = h) => {
+		equip(bagOf(cards), o);
+		o.smithy.picks = [...cards];
+		o.smithy.stage = cards.length;
+		o.level = cards.length + 1;
+		o.evoTurns = EVOLUTION_HANDS.filter(hand => hand <= cards.length).length;
+	};
 	// An already open hand with a known survival card.
 	const hold = (id, o = h) => {
-		o.level = o.smithy.items.length + 2;
-		o.smithyChoice = { id: 'hold-' + id + o.smithy.items.length, options: ['edge', id, 'ratchet'] };
+		o.level = o.smithy.picks.length + 2;
+		o.smithyChoice = { id: 'hold-' + id + o.smithy.picks.length, options: ['edge', id, 'ratchet'] };
 	};
-	return { r, h, messages, last, level, pick, take, refuse, equip, hold };
+	return { r, h, messages, last, level, pick, take, refuse, equip, deck, hold };
 }
 
 const filler = n => ['cord', 'blast', 'teeth', ...Array(Math.max(0, n - 3)).fill('edge')].slice(0, n);
@@ -65,7 +75,7 @@ test('#677 a fifth hand keeps a weapon and a basic upgrade on their original key
 			let passed = null;
 			for (let hand = 1; hand <= 25; hand++) {
 				level();
-				const { options: now } = h.smithyChoice, plain = options(h.hero, h.smithy.items, seed);
+				const { options: now } = h.smithyChoice, plain = options(h.hero, h.smithy.picks, seed);
 				assert.equal(new Set(now).size, 3);
 				const vital = vitalOf(h.smithyChoice);
 				assert.equal(!!vital, hand % 5 === 0, 'hand ' + hand);
@@ -76,7 +86,6 @@ test('#677 a fifth hand keeps a weapon and a basic upgrade on their original key
 					assert.ok(now.some(id => common[id][1] < 4), 'a weapon card remains available');
 					assert.deepEqual(now.toSpliced(at, 1), plain.toSpliced(at, 1));
 					assert.notEqual(vital, passed, 'a refused line skips the next show');
-					if (hand < 10) assert.notEqual(vital, 'sap');
 					places.add(at);
 					lines.add(vital);
 					passed = vital;
@@ -105,42 +114,41 @@ test('#677 declining a line or an emergency bandage never costs the only basic u
 });
 
 test('#677 T is a refusal: it may swap the line, never repeats it and the refused line returns two shows later', () => {
-	const { h, level, pick, refuse, equip } = party();
-	equip(filler(4));
+	const { h, level, pick, refuse, deck } = party();
+	deck(filler(4));
 	level();
 	const first = vitalOf(h.smithyChoice);
 	pick(-1);
 	const second = vitalOf(h.smithyChoice);
-	assert.deepEqual([first, second].sort(), ['heart', 'mail']);
 	assert.equal(new Set(h.smithyChoice.options).size, 3);
+	pick(-1);
+	assert.deepEqual([first, second, vitalOf(h.smithyChoice)].sort(), ['heart', 'mail', 'sap']);
 	pick(-1);
 	assert.equal(vitalOf(h.smithyChoice), null, 'no line is left, the upgrade is back');
 	refuse();
 	for (let hand = 6; hand <= 15; hand++) {
 		level();
-		if (hand === 10) assert.equal(vitalOf(h.smithyChoice), 'sap');
-		if (hand === 15) assert.ok(['heart', 'mail'].includes(vitalOf(h.smithyChoice)));
+		if (hand === 10) assert.equal(vitalOf(h.smithyChoice), null);
+		if (hand === 15) assert.ok(vitalOf(h.smithyChoice));
 		refuse();
 	}
 });
 
-test('#677 two lines of two ranks: the second closes the rest, a full pair returns the upgrade', () => {
+test('#677 one card fills a line, the second line closes the rest, a full pair returns the upgrade', () => {
 	for (let seed = 1; seed <= 16; seed++) {
-		const { h, level, equip, pick } = party(['stormcaller', 'knight'], { seed });
-		equip([...filler(7), 'heart', 'shoulder']);
+		const { h, level, deck, pick } = party(['stormcaller', 'knight'], { seed });
+		deck([...filler(8), 'heart']);
+		assert.equal(h.arsenal.heart, 2);
 		level();
-		assert.ok(['heart', 'shoulder'].includes(vitalOf(h.smithyChoice)));
-		equip([...filler(6), 'heart', 'heart', 'mail']);
-		level();
-		assert.equal(vitalOf(h.smithyChoice), 'mail');
-		equip([...filler(5), 'heart', 'heart', 'mail', 'mail']);
+		assert.ok(['sap', 'mail', 'shoulder', 'cup'].includes(vitalOf(h.smithyChoice)));
+		deck([...filler(7), 'heart', 'mail']);
 		level();
 		assert.equal(vitalOf(h.smithyChoice), null);
 		// Even a forged hand cannot open a third line or a third rank.
 		for (const id of ['sap', 'heart']) {
 			h.smithyChoice = { id: 'forged', options: ['edge', id, 'ratchet'] };
 			pick(1);
-			assert.equal(h.smithy.items.length, 9);
+			assert.equal(h.smithy.picks.length, 9);
 		}
 	}
 	const closes = (b, id, live) => cardInfo('stormcaller', b, id, live).note;
@@ -209,6 +217,20 @@ test('#677 the starting defence stays, sap counts from the starting health and m
 		near(h.support.blocked - blocked, (20 - 2.5) * (1 - cut));
 		h.ward = 0;
 	}
+});
+
+test('#692 a fallen hero picks cards: a bandage goes to the reserve and never lifts, a weapon card counts at once', () => {
+	const { r, h, hold, pick, take, last } = party(['stormcaller', 'knight']);
+	r.downHero(h, 'other');
+	hold('bandage');
+	const { id } = h.smithyChoice;
+	take('bandage');
+	pick(1, h, id);
+	assert.deepEqual([h.st, h.hp, h.vitals.aid, h.smithy.items], [1, 0, 2, ['bandage']]);
+	assert.equal(last().aid, 2);
+	hold('heart');
+	take('edge');
+	assert.deepEqual([h.st, h.hp, h.arsenal.edge, h.arsenal.ash], [1, 0, 1, 1]);
 });
 
 test('#677 the shoulder speeds up a lift and only the best rank among the helpers counts', () => {
@@ -290,7 +312,7 @@ test('#677 the bell adds the cup before its half-strength toll', () => {
 	}
 });
 
-test('#677 the bandage needs low health and an empty reserve, rests for eight hands and comes twice at most', () => {
+test('#677 the bandage needs low health, rests for four hands after a refusal and is taken once', () => {
 	const shown = takes => {
 		const { h, level, take, refuse } = party();
 		const hands = [];
@@ -309,11 +331,11 @@ test('#677 the bandage needs low health and an empty reserve, rests for eight ha
 		}
 		return hands;
 	};
-	assert.deepEqual(shown(false), [4, 13, 22, 31, 40]);
-	assert.deepEqual(shown(true), [4, 13]);
+	assert.deepEqual(shown(false), [4, 9, 14, 19, 24, 29, 34, 39]);
+	assert.deepEqual(shown(true), [4]);
 
-	const { r, h, level, equip, pick, refuse, take } = party();
-	equip(filler(3));
+	const { r, h, level, deck, pick, refuse, take } = party();
+	deck(filler(3));
 	h.hp = h.maxHp / 2;
 	level();
 	assert.ok(!h.smithyChoice.options.includes('bandage'), 'exactly half is not low');
@@ -331,19 +353,19 @@ test('#677 the bandage needs low health and an empty reserve, rests for eight ha
 	assert.equal(vitalOf(h.smithyChoice), null);
 	refuse();
 	// Full lines do not block it, a filled reserve does.
-	equip([...filler(16), 'heart', 'heart', 'mail', 'mail']);
+	deck([...filler(18), 'heart', 'mail']);
 	h.hp = 20;
 	level();
 	take('bandage');
-	assert.equal(h.vitals.aid, 0);
-	equip([...filler(30)]);
+	assert.equal(h.vitals.aid, 1);
+	deck([...filler(30)]);
 	h.hp = 20;
 	h.vitals.aid = 1;
 	level();
 	assert.ok(!h.smithyChoice.options.includes('bandage'));
 	// A hand that opens while the hero lies has no wound to treat.
 	const down = party(['stormcaller', 'knight']);
-	down.equip(filler(5));
+	down.deck(filler(5));
 	down.r.downHero(down.h, 'other');
 	down.level();
 	assert.equal(vitalOf(down.h.smithyChoice), null);
@@ -360,32 +382,35 @@ test('#677 the answer heals or stores by the health of that moment, the reserve 
 	wound.take('bandage');
 	wound.pick(1, wound.h, id);
 	wound.pick(1, wound.h, id);
-	assert.deepEqual([wound.h.hp, wound.h.vitals.aid, wound.h.arsenal.bandage], [61, 0, 1]);
-	assert.deepEqual([wound.last().reward, wound.last().heal, wound.last().aid], ['pick', heal, 0]);
+	assert.deepEqual([wound.h.hp, wound.h.vitals.aid, wound.h.arsenal.bandage], [61, 1, 1]);
+	assert.deepEqual([wound.last().reward, wound.last().heal, wound.last().aid], ['pick', heal, 1]);
 
 	// The hand opened at low health, the hero recovered before answering.
-	const { r, h, level, equip, take, last, messages } = party();
-	equip(filler(3));
+	const { r, h, level, deck, take, last, messages } = party();
+	deck(filler(3));
 	h.hp = 30;
 	level();
 	h.hp = h.maxHp - heal + 0.5;
 	const before = h.hp;
 	take('bandage');
 	assert.equal(h.hp, before);
-	assert.deepEqual([last().aid, last().aidSpent, last().heal], [1, 0, undefined]);
+	assert.deepEqual([last().aid, last().aidSpent, last().heal], [2, 0, undefined]);
 	const hit = to => r.hurtPlayer(h, h.hp - to + 2.5, 'other');
 	const above = h.maxHp * 0.35 + 0.01;
 	hit(above);
 	near(h.hp, above, 'a wound above the threshold does not spend it');
-	assert.equal(h.vitals.aid, 1);
+	assert.equal(h.vitals.aid, 2);
 	r.resync(1);
-	assert.deepEqual([last().aid, last().reward], [1, null]);
+	assert.deepEqual([last().aid, last().reward], [2, null]);
 	hit(10);
 	near(h.hp, 10 + heal);
-	assert.deepEqual([last().aid, last().aidSpent, last().reward, last().heal], [0, 1, 'aid', heal]);
+	assert.deepEqual([last().aid, last().aidSpent, last().reward, last().heal], [1, 1, 'aid', heal]);
+	hit(5);
+	near(h.hp, 5 + heal, 'the second charge');
+	assert.deepEqual([last().aid, last().aidSpent], [0, 2]);
 	hit(5);
 	near(h.hp, 5);
-	assert.equal(messages.filter(m => m.reward === 'aid').length, 1);
+	assert.equal(messages.filter(m => m.reward === 'aid').length, 2);
 
 	const fatal = party(['stormcaller', 'knight']);
 	fatal.h.vitals.aid = 1;
@@ -394,14 +419,14 @@ test('#677 the answer heals or stores by the health of that moment, the reserve 
 	fatal.hold('bandage');
 	fatal.h.vitals.aid = 0;
 	fatal.take('bandage');
-	assert.deepEqual([fatal.h.hp, fatal.h.vitals.aid], [0, 1], 'a fallen hero keeps it for later');
+	assert.deepEqual([fatal.h.hp, fatal.h.vitals.aid], [0, 2], 'a fallen hero keeps it for later');
 });
 
 test('#677 an open hand survives a queue, a reconnect and a leaving ally, a late ally earns lines of his own', () => {
 	let seed = 1, game;
 	do {
 		game = party(['stormcaller', 'knight'], { seed: seed++ });
-		game.equip(filler(4));
+		game.deck(filler(4));
 		game.level();
 	} while (!PARTY_LINES.includes(vitalOf(game.h.smithyChoice)));
 	const { r, h, level, take, last } = game;
@@ -415,11 +440,11 @@ test('#677 an open hand survives a queue, a reconnect and a leaving ally, a late
 	r.removePlayer(2);
 	assert.deepEqual(h.smithyChoice, hand);
 	take(id);
-	assert.equal(h.arsenal[id], 1);
-	assert.equal(h.smithy.items.length, 5);
-	// Alone the second rank of a party line does not come.
+	assert.equal(h.arsenal[id], 2);
+	assert.equal(h.smithy.picks.length, 5);
+	// Alone a party line does not come.
 	for (let s = 1; s <= 12; s++) {
-		game.equip([...filler(8), id]);
+		game.deck([...filler(8), id]);
 		h.forgeSeed = s;
 		level();
 		assert.ok(!PARTY_LINES.includes(vitalOf(h.smithyChoice)));
@@ -435,7 +460,7 @@ test('#677 an open hand survives a queue, a reconnect and a leaving ally, a late
 		assert.equal(!!vitalOf(ally.smithyChoice), n === 5);
 		solo.refuse(ally);
 	}
-	assert.equal(solo.h.smithy.items.length, 0);
+	assert.equal(solo.h.smithy.picks.length, 0);
 	assert.deepEqual(solo.h.vitals.shown, {});
 });
 

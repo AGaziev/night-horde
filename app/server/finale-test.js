@@ -78,8 +78,8 @@ function force(r, lord, beats) {
 	r.startCombo(lord, beats);
 }
 
-assert.equal(GAME_VERSION, 'v96');
-assert.equal(PROTO, 51); // #677 survival cards
+assert.equal(GAME_VERSION, 'v98');
+assert.equal(PROTO, 57); // #694 the leap in p[16][9]
 
 // --- 1. schedule ---
 {

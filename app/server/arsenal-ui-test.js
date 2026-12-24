@@ -3,16 +3,19 @@ import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { Room } from './game.js';
 import { Input } from '../public/js/input.js';
-import { HEROES, xpForNext } from '../public/shared/content.js';
-import { GUARD, gearOf, getName, specs } from '../public/shared/arsenal.js';
+import { HEROES } from '../public/shared/content.js';
+import { EVOLUTION, evolutionCards } from '../public/shared/evolutions.js';
+import { evolutionBriefs } from '../public/shared/card-brief.js';
+import { GUARD, gearOf, getName, specs, cardInfo } from '../public/shared/arsenal.js';
 
 const hooks = registerHooks({
 	resolve(id, context, next) {
 		return next(id.startsWith('/shared/') ? new URL('../public' + id, import.meta.url).href : id, context);
 	},
 });
+const { SnapshotDecoder } = await import('../public/js/snapshot-codec.js');
 const { Game, P } = await import('../public/js/game.js');
-const { SmithyUI } = await import('../public/js/smithy.js');
+const { SmithyUI, COVER } = await import('../public/js/smithy.js');
 const { UI } = await import('../public/js/ui.js');
 const { heroFacts } = await import('../public/js/hero-stories.js');
 const { renderResults, resultsText, resultsCanvas } = await import('../public/js/results.js');
@@ -55,6 +58,12 @@ function scene(t, startMsg = start) {
 	const input = new Input(new Element(), {});
 	globalThis.addEventListener = listen;
 	const sent = [], sounds = [];
+	// The cover of an evolution hand (#692) runs on real time, so the tests own both clocks.
+	const clock = { now: 1000, tick(ms) {
+		for (; ms > 0; ms -= 10) { clock.now += Math.min(10, ms); t.mock.timers.tick(Math.min(10, ms)); }
+	} };
+	t.mock.timers.enable({ apis: ['setTimeout'] });
+	t.mock.method(performance, 'now', () => clock.now);
 	const net = { connected: true, send: m => sent.push(m) }, game = new Game(net);
 	game.me = 1;
 	game.begin(startMsg);
@@ -64,10 +73,10 @@ function scene(t, startMsg = start) {
 	input.onSmithy = action => hud.act(action);
 	input.onDash = () => sent.push('dash');
 	const key = (code, flags = {}) => events.keydown({ code, preventDefault() {}, ...flags });
-	return { hud, game, get, sent, sounds, input, key };
+	return { hud, game, get, sent, sounds, input, key, clock };
 }
 
-test('#672: the same bottom hand survives 58 earned levels and elapsed time, preserving focus and input', t => {
+test('#672: the same bottom hand survives 57 queued levels and elapsed time, preserving focus and input', t => {
 	const { hud, game, get, sent, key, input } = scene(t);
 	hud.receive(idle);
 	assert.equal(game.forgeLevels, true);
@@ -136,7 +145,7 @@ test('#672: T changes the current offer, R reads it only in solo, the previous I
 	assert.equal(sent.length, 2);
 });
 
-test('#672: a co-op reconnect restores the queue silently, falls defer controls and a revive restores the exact hand', t => {
+test('#672: a co-op reconnect restores the queue silently, a fallen hero keeps the same hand and keys (#692)', t => {
 	const { hud, game, get, sounds, key, sent } = scene(t, { ...start, players: [...start.players, { pid: 2, hero: 'knight' }] });
 	const hand = { ...pile, reward: null };
 	hud.receive(hand);
@@ -150,16 +159,18 @@ test('#672: a co-op reconnect restores the queue silently, falls defer controls 
 	const ui = Object.assign(Object.create(UI.prototype), { smithy: hud, levelup: get('levelup') });
 	ui.levelup.hidden = true;
 	ui.syncOfferDowned(true, 0);
-	assert.match(get('hud-down-offer').textContent, /57/);
-	assert.equal(hud.panel.hidden, true);
-	key('Digit3');
-	assert.deepEqual(sent, []);
+	assert.equal(get('hud-down-offer').hidden, false);
+	assert.match(get('hud-down-offer').textContent, /выбирай карты · 1–3/);
+	assert.equal(hud.panel.hidden, false);
+	assert.match(get('smithy-phase').textContent, /57/);
+	const buttons = get('smithy-options').children;
 	row[P.st] = 0;
 	hud.sync();
 	ui.syncOfferDowned(false, 0);
 	assert.equal(get('hud-down-offer').hidden, true);
-	assert.equal(hud.panel.hidden, false);
-	assert.match(get('smithy-phase').textContent, /57/);
+	assert.equal(get('smithy-options').children, buttons, 'подъём не пересобирает тройку');
+	row[P.st] = 1;
+	hud.sync();
 	key('Digit3');
 	assert.deepEqual(sent, [{ t: 'smithy', id: 'a', i: 2 }]);
 	hud.receive({ ...first, levels: false, tm: 820 });
@@ -212,7 +223,7 @@ test('#672: all hero-specific names, exclusions and repeated ranks work in the b
 	}
 	hud.receive({ ...first, items: ['cord', 'blast'], level: 4, stage: 2, rerolls: 2, choice: { id: 'd', options: ['spring', 'edge', 'blast'] } });
 	assert.match(get('smithy-options').children[0].textContent, /20%.*Закроет.*Знамя/);
-	assert.match(get('smithy-options').children[2].textContent, /Петарда ×2/);
+	assert.match(get('smithy-options').children[2].textContent, /Петарда ×2.*\+ Запал ?: метит соседей/);
 	hud.lobby(true, hud.hero, true, false);
 	assert.match(get('smithy-book').textContent, /Восемь раз/);
 });
@@ -244,6 +255,16 @@ test('#672: history and sharing collapse repeated items without mistaking v94 co
 			if (build.levels) assert.doesNotMatch(text, /58\/8|Струна|Шпоры/);
 		}
 	}
+	// The four reworked cards of a run saved before #687 keep the words they had.
+	const said = node => [node.title, ...[...(node.children ?? [])].map(said)].join(' ');
+	for (const [moves, wanted] of [[undefined, /шаг вбок возвращал молот/], [2, /молот крутится/]]) {
+		p.hero = 'smith';
+		p.smithy = { levels: true, items: ['whirl'], stage: 1, moves };
+		renderResults(root, card, 1);
+		assert.match(said(root), wanted);
+	}
+	p.hero = 'ranger';
+	p.smithy = { levels: true, items: ['cord'], stage: 1 };
 	const small = resultsCanvas(card, () => '#fed');
 	const items = ['cord', 'blast', 'spindle', 'edge', 'teeth', 'special', 'width', 'reach', 'dash', 'boots', 'ice', 'ash', 'hold'];
 	p.smithy = { levels: true, items, stage: items.length };
@@ -253,8 +274,9 @@ test('#672: history and sharing collapse repeated items without mistaking v94 co
 	assert.match(drawn.join(' '), /Шнур.*Пристрелка/);
 });
 
-test('#672: real co-op messages and keyboard drain 58 queued upgrades, preserving the other hand', t => {
-	const { hud, game, key, get, sounds } = scene(t);
+test('#672: real co-op messages and keyboard drain 29 queued upgrades, preserving the other hand', t => {
+	const { hud, game, key, get, sounds, clock } = scene(t);
+	let closed = 0;
 	const room = new Room('RACK', (pid, msg) => {
 		if (pid !== game.me || !msg) return;
 		if (msg.t === 'start') {
@@ -268,25 +290,31 @@ test('#672: real co-op messages and keyboard drain 58 queued upgrades, preservin
 	assert.ok(room.start());
 	hud.net.send = msg => room.handle(1, msg);
 	const h = room.heroes.get(1), other = room.heroes.get(2);
-	for (let i = 0; i < 58; i++) {
-		room.addXp(h, xpForNext(h.level, 2));
-		room.addXp(other, xpForNext(other.level, 2));
+	for (let i = 0; i < 29; i++) {
+		room.addXp(h, room.xpNeed(h));
+		room.addXp(other, room.xpNeed(other));
 	}
 	const pending = game.smithy.choice.id, untouched = other.smithyChoice.id;
-	assert.equal(game.smithy.pending, 58);
-	assert.equal(sounds.length, 58);
+	assert.equal(game.smithy.pending, 29);
+	assert.equal(sounds.length, 29);
 	room.resync(1);
-	assert.equal(sounds.length, 58);
+	assert.equal(sounds.length, 29);
 	assert.equal(game.smithy.choice.id, pending);
-	assert.match(get('smithy-phase').textContent, /57/);
-	for (let i = 0; i < 58; i++) {
+	assert.match(get('smithy-phase').textContent, /28/);
+	for (let i = 0; i < 29; i++) {
 		const index = i === 0 ? 1 : i % 3;
 		const selected = game.smithy.choice.options[index];
 		assert.ok(get('smithy-options').children[index].textContent.includes(getName(selected, h.hero)));
+		if (game.smithy.choice.options.some(id => evolutionCards[id])) {
+			closed++;
+			key('Digit' + (index + 1));
+			assert.equal(game.smithy.pending, 29 - i);
+			clock.tick(COVER.open);
+		}
 		key('Digit' + (index + 1));
 		key('Digit' + (index + 1), { repeat: true });
-		assert.equal(game.smithy.pending, 57 - i);
-		assert.equal(game.smithy.items.at(-1), selected);
+		assert.equal(game.smithy.pending, 28 - i);
+		assert.equal(game.smithy.picks.at(-1), selected);
 		assert.equal(game.smithy.stage, i + 1);
 		if (i === 0) {
 			game.onSnapshot(room.snapshot());
@@ -295,10 +323,196 @@ test('#672: real co-op messages and keyboard drain 58 queued upgrades, preservin
 			assert.match(get('smithy-head').textContent, /Заряд 0\/2/);
 		}
 	}
+	assert.ok(closed >= 4);
 	assert.equal(hud.panel.hidden, true);
 	assert.equal(game.smithy.choice, null);
 	assert.deepEqual(game.smithy.items, h.smithy.items);
 	assert.equal(other.smithyChoice.id, untouched);
 	assert.equal(other.smithy.stage, 0);
 	assert.equal(room.frozen, false);
+});
+
+test('#685 Weapon names, passives, attack cadence and targeting reach match this ruleset alone', () => {
+	const facts = id => heroFacts(id, true, false, true, true).join(' ');
+	assert.match(facts('smith'), /Молот на цепи.*вся цепь до руки/);
+	assert.match(facts('knight'), /Первый шаг толкнёт/);
+	assert.match(facts('herald'), /край каждой волны/);
+	assert.doesNotMatch(facts('smith') + facts('herald'), /Хоровод|Ореол|кружат/);
+	assert.match(heroFacts('smith', true, false, true, false).join(' '), /Хоровод/);
+	assert.match(cardInfo('knight', {}, 'ratchet').note, /1,76 → 1,92/);
+	assert.match(cardInfo('smith', {}, 'grip').note, /251 → 263/);
+	assert.match(cardInfo('herald', { teeth: 1 }, 'grip').note, /228 → 240/);
+});
+
+test('#685 A fresh client recovers existing flask colours on a key without replaying splash effects', t => {
+	const { game } = scene(t, { ...start, players: [{ pid: 1, hero: 'alchemist' }] });
+	const decoder = new SnapshotDecoder();
+	let msg;
+	const room = new Room('DROP', (_pid, data, raw) => {
+		if (data.t === 's') msg = JSON.parse(raw);
+	}, { smithy: true, forgeItems: true, forgeLevels: true });
+	room.addPlayer(1, 'Алхимик', 'alchemist');
+	assert(room.start());
+	const h = room.heroes.get(1);
+	const ids = [5, 6, 7].map(zk => room.addPatch(h, h.x, h.y, 52, 1.65, 20, .43, room.srcOf('flask'), 0, 'mixture', 15, { zk }).id);
+	room.snapshot();
+	room.time = 1;
+	room.snapshot();
+	assert(!msg.zLooks);
+	room.needKey.add(1);
+	room.time = 1.1;
+	room.snapshot();
+	assert(msg.K);
+	const decoded = decoder.decode(msg);
+	assert(!decoded.fx.some(f => f[0] === 'zk'));
+	assert.equal(game.zk.size, 0);
+	game.onSnapshot(decoded);
+	assert.deepEqual(ids.map(id => game.zk.get(id)), [5, 6, 7]);
+});
+
+test('#687 The states of a weapon come and go in any order, every hero keeps rendering', t => {
+	const { game, hud } = scene(t);
+	const row = [];
+	row[P.st] = 0;
+	game.myRow = () => row;
+	for (const hero of ['smith', ...Object.keys(HEROES).filter(id => id !== 'smith')]) {
+		const items = Object.keys(evolutionCards).filter(id => evolutionCards[id][1] === EVOLUTION && evolutionCards[id][7] === hero);
+		game.begin({ ...start, players: [{ pid: 1, hero }] });
+		hud.start();
+		const idleRow = [0, 0, 0, 0, 0];
+		row[P.arsenal] = idleRow;
+		hud.receive({ ...idle, items, stage: items.length, level: items.length + 1 });
+		const extraOnly = [...idleRow, 0, 0, 0, 0, 0];
+		for (const state of [extraOnly, idleRow, [...idleRow, 0, 0, 0, 0], extraOnly]) {
+			row[P.arsenal] = state;
+			hud.sync();
+			assert.equal(hud.badges.length, 3);
+			assert(hud.badges.every(b => !b.value.textContent.match(/undefined|NaN/)));
+		}
+	}
+});
+
+test('#685 The small ready indicators follow only equipped moves and the local snapshot', t => {
+	const { game, hud } = scene(t);
+	const row = [];
+	game.myRow = () => row;
+	const scenes = [
+		['ranger', ['focus'], [1, 21, 0], 'в цель'],
+		['witch', ['sabbath', 'cackle'], [0, 0, 100, 1, 1, [1, 0], [1, 0]], 'копий 2/3'],
+		['spearmaiden', ['ranks', 'spearmaidenSkewer'], [0, 100, [7]], 'сверни'],
+		['spearmaiden', ['ranks', 'spearmaidenSkewer'], [0, 100, []], 'клин'],
+		['alchemist', ['quicksilver', 'gild'], [0, 2, [], [], []], 'золото'],
+	];
+	for (const [hero, items, state, expected] of scenes) {
+		game.begin({ ...start, players: [{ pid: 1, hero }] });
+		hud.start();
+		row[P.x] = row[P.y] = 0;
+		row[P.arsenal] = [0, 0, 0, 0, 0, 0, 0, 0, state];
+		hud.receive({ ...idle, items, stage: items.length, level: items.length + 1 });
+		hud.sync();
+		assert.equal(hud.badges.length, 1);
+		assert(hud.badges.some(b => b.value.textContent === expected), hero);
+		row[P.arsenal] = [0, 0, 0, 0, 0];
+		hud.sync();
+		assert(hud.badges.every(b => b.value.textContent === ''));
+	}
+	hud.start();
+	assert.deepEqual(hud.badges, []);
+});
+
+const evolved = { ...first, items: Array(7).fill('edge'), stage: 7, level: 12, pending: 4, reward: null, choice: { id: 'e', options: ['edge', 'ranks', 'spearmaidenMaypole'] } };
+
+test('#692: a burst of keys stops at the hand with an evolution, the first press after a silence picks it', t => {
+	const { hud, sent, key, clock } = scene(t);
+	hud.receive({ ...evolved, stage: 6, items: Array(6).fill('edge'), choice: { id: 'd', options: ['edge', 'width', 'grip'] } });
+	key('Digit2');
+	assert.deepEqual(sent.splice(0), [{ t: 'smithy', id: 'd', i: 1 }]);
+	hud.receive(evolved);
+	// The longest burst seen in live runs: 16 presses in 3.2 s, longer than any fixed lock.
+	for (let i = 0; i < 16; i++) {
+		clock.tick(200);
+		key(['Digit2', 'Digit1', 'KeyT'][i % 3]);
+	}
+	assert.deepEqual(sent, []);
+	// Holding the key neither picks nor prolongs the lock.
+	clock.tick(COVER.quiet - 10);
+	key('Digit2', { repeat: true });
+	key('Digit2');
+	assert.deepEqual(sent, []);
+	clock.tick(COVER.quiet - 10);
+	key('Digit2', { repeat: true });
+	clock.tick(10);
+	key('Digit2');
+	key('Digit2');
+	assert.deepEqual(sent, [{ t: 'smithy', id: 'e', i: 1 }]);
+});
+
+test('#692: a reconnect does not close the same evolution hand again', t => {
+	const { hud, sent, key, clock } = scene(t);
+	hud.receive(evolved);
+	clock.tick(COVER.open + 50);
+	hud.stop();
+	hud.start();
+	hud.receive(evolved);
+	key('Digit2');
+	assert.deepEqual(sent, [{ t: 'smithy', id: 'e', i: 1 }]);
+});
+
+test('#692: keys pressed while the page was frozen do not pick an evolution', t => {
+	const { hud, sent, key, clock } = scene(t);
+	hud.receive(evolved);
+	// The browser delivers input before overdue timers.
+	clock.now += 1500;
+	for (let i = 0; i < 3; i++) key('Digit2');
+	t.mock.timers.tick(50);
+	key('Digit2');
+	assert.deepEqual(sent, []);
+	clock.tick(COVER.open);
+	key('Digit2');
+	assert.deepEqual(sent, [{ t: 'smithy', id: 'e', i: 1 }]);
+});
+
+test('#692: an evolution opens after 900 ms, a pause works at once and does not lock the same hand again', t => {
+	const { hud, game, get, sent, key, clock } = scene(t);
+	hud.receive(evolved);
+	clock.tick(COVER.open - 1);
+	get('smithy-options').children[1].click();
+	assert.deepEqual(sent, []);
+	key('KeyR');
+	assert.deepEqual(sent.splice(0), [{ t: 'smithy-open', id: 'e', v: true }]);
+	clock.tick(COVER.quiet);
+	game.setPause(true, false, true);
+	hud.pause();
+	hud.receive({ ...evolved, level: 13, pending: 5 });
+	get('smithy-options').children[1].click();
+	assert.deepEqual(sent, [{ t: 'smithy', id: 'e', i: 1 }]);
+});
+
+test('#692: a hand without evolutions takes a key at once', t => {
+	const { hud, sent, key } = scene(t);
+	hud.receive({ ...evolved, choice: { id: 'p', options: ['edge', 'heart', 'width'] } });
+	key('Digit1');
+	assert.deepEqual(sent, [{ t: 'smithy', id: 'p', i: 0 }]);
+});
+
+test('#692: an evolution shows its movement and one line, after the pick the line stays for six seconds', t => {
+	const { hud, get } = scene(t);
+	hud.receive(evolved);
+	const [plain, run, stop] = get('smithy-options').children;
+	const find = (node, cls) => node.children.find(n => n.className === cls);
+	assert.equal(find(plain, 'card-move'), undefined);
+	assert.match(find(run, 'card-move').textContent, /Бег/);
+	assert.match(find(stop, 'card-move').textContent, /Стоп/);
+	assert.equal(find(run, 'card-brief').textContent, evolutionBriefs.ranks[1]);
+	// The full text is in the same card for the pause and in the tooltip.
+	const { body, note } = cardInfo('spearmaiden', {}, 'ranks');
+	assert.equal(find(run, 'smithy-effect').textContent, body);
+	assert.ok(run.title.includes(body) && run.title.includes(note));
+	assert.match(get('smithy-live').textContent, /2 Эволюция Прорыв \(бег\)/);
+	const taken = { ...evolved, tm: 20, items: [...evolved.items, 'ranks'], stage: 8, pending: 0, choice: null, reward: 'pick' };
+	hud.receive(taken);
+	assert.equal(hud.learn.hidden, false);
+	assert.ok(hud.learn.textContent.includes(evolutionBriefs.ranks[1]));
+	hud.receive({ ...taken, tm: 26, reward: null });
+	assert.equal(hud.learn.hidden, true);
 });

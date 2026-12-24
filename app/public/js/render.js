@@ -15,12 +15,17 @@ const iconAtlas = typeof Image === 'function' ? Object.assign(new Image(), { src
 // #157: the team mark in the world is its pixel icon (sprites/marks.png), not a caption; `ready` only after the load.
 const markStrip = typeof Image === 'function' ? Object.assign(new Image(), { src: MARK_STRIP_FILE }) : null;
 import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE } from './game.js';
+import { statueSheet, flask as drawFlask, puddle as drawMixture } from './evo-alchemist.js';
+import { Squad, dress, harmless, toneOf, warm } from './squad-clarity.js';
+import { collectSkins, drawWeapons } from './evo-weapons.js';
 import { signals, drawHeroSigns, drawFlagLink } from './arsenal-signs.js';
+import { Threads } from './threads.js';
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
 import { Overlay, DprController } from './display.js';
 import { drawLordCasts, drawLordGround, lordGesture, GESTURE_BLEND } from './living-lord.js';
 import { drawMotion } from './lord-motion.js';
 import { drawLordHammer } from './lord-hammer.js';
+import { turnedPointer, PointerGlide } from './edge-pointers.js';
 import { LordCamera } from './lord-camera.js';
 import { WANDERER, HUNT_BY_BODY } from '/shared/living-encounters.js';
 import { ROUTES } from '/shared/living-routes.js';
@@ -78,6 +83,10 @@ const DECOR = ['prop_gravestone', 'prop_stump', 'prop_mushrooms'];
 const PROP_ART = { tomb: 'prop_tomb', barrel: 'prop_barrel', lamp: 'prop_lamp' };
 // #125: an enemy body is the atlas sheet or, without it, the embedded pixel silhouette — never blank, never vector
 // next to sprites. The vector draw* code below is only the last resort before the silhouettes decode.
+// #701: the sheets of bodies led by a weapon move.
+const LED_SHEETS = ['evo_alchemist_mini', 'evo_knight_folk', 'evo_knight_low', 'evo_knight_air', 'evo_knight_hare', 'evo_ranger_bodies', 'evo_ranger_brute', 'evo_smith_accordion', 'evo_smith_dance', 'evo_smith_nail', 'evo_smith_top'];
+const OVERLAP = 45; // world px between two heroes whose bodies touch
+const TEAM_NUMBER = 0.85; // #701: damage numbers of a squad, the own crits excepted
 const enemyArt = (sp, id) => (sp.visual ? sp.visual(id) : sp.get(id));
 // Outpost palisade: stake angles on the 165×125 ellipse, with the entrance (0.5…2.3 rad) left open.
 const STAKES = Array.from({ length: 15 }, (_, i) => i / 15 * TAU).filter((a) => a <= .5 || a >= 2.3)
@@ -112,11 +121,17 @@ const TUG_OBSTACLES = '.hud-xp, .hud-left > *, .hud-center > *, .hud-right > *, 
 const ARROW_OBSTACLES = '#snd, .hud-left > *, #hud-support, #chat-toggle, #hud-marks, #hud-item, #hud-dash';
 // Kept clear too while there is room; given up first on a crowded screen (they pass or only hold text).
 const ARROW_SOFT = '#hud-boss, #banner, #toasts > *';
+// #695: the rest of the HUD, for the pointers that keep to the line of their target (edge-pointers.js).
+const ARROW_PANELS = '.hud-center > *, #hud-allies, #hud-pause, #hud-caravan, .hud-challenge > *, #hud-spectate, #smithy-dock, #chat-panel, #snd-panel';
+const ARROW_SIZE = 15, ARROW_SIZE_DOWN = 20; // px, half of a drawn arrow
+const FALLEN_EDGE = 16; // px: a body nearer to the window edge than this is cut off by it
 const ARROW_STEP = 2; // px between the spots tried along the edges (the gaps in a full HUD are narrow)
 const ARROW_SKEW = 1.35; // rad: a moved pointer stays within this of the target's bearing from the screen centre
 const TUG_SIZES = [44, 34, 26]; // px: the glyph shrinks only when the HUD leaves no room for a bigger one
 const MM_RANGE = 1600; // world units from the hero to the minimap rim
 const HERO_FOOT = 14 * 0.95;
+const SIGN_SCALE = 0.7; // the board over a fallen hero is bigger than life: it is read from across the fight
+const NAME_FALLEN = 68; // the name of a fallen hero stands over the board of his sign
 const REVIVE_RING = 28, RING_WIDTH = 3, PROGRESS_WIDTH = 4;
 const SIGN_DROP = 0.4, SIGN_DROP_H = 12;
 const HORDE_FX_COLORS = {
@@ -219,6 +234,10 @@ export class Renderer {
 		this.est = [];
 		this.ecount = new Int32Array(TYPE_COUNT);
 		this.elites = [];
+		this.skins = new Map(); // #687: enemy id -> look given by a weapon move
+		this.heroSkins = new Map();
+		this.squad = new Squad(); // #701: whose move it is and who is dangerous
+		this.threads = new Threads(); // #710: cords and flag strings that hang all their life
 		this.one = { x: new Float32Array(1), y: new Float32Array(1), h: new Float32Array(1), id: new Int32Array(1), dx: new Float32Array(1), st: new Int32Array(1) };
 		for (let i = 0; i < TYPE_COUNT; i++) {
 			this.ex.push(new Float32Array(CAP));
@@ -299,6 +318,11 @@ export class Renderer {
 		const now = performance.now() / 1000;
 		this.dt = dt;
 		this.trapHint = null;
+		if (this.sprites?.ready && !this.warmed) {
+			this.warmed = true;
+			warm([...ENEMY_TYPES.filter((_, i) => !BOSS_SET.has(i)), 'shield_up', 'shield_down'].map(id => enemyArt(this.sprites, id)), LED_SHEETS.map(id => this.sprites.get(id)));
+			dress(this.sprites.get('hostile'), 'danger');
+		}
 		const view = game.view;
 		const inGame = game.running && view.b;
 		if (this.guard && (!game.guard || !inGame)) this.guardButtons?.forEach(b => b.classList.remove('over-guard'));
@@ -358,6 +382,8 @@ export class Renderer {
 
 		if (inGame) {
 			const tm = view.tm;
+			this.squad?.update(game);
+			this.apart = !!this.squad && !this.lordFrame && !game.isDirector?.();
 			this.trackSlowPuddles(game);
 			this.drawProps(ctx, game, now);
 			this.drawOutposts(ctx, game, now);
@@ -367,7 +393,11 @@ export class Renderer {
 			this.drawItemZones(ctx, game, now);
 			this.drawSteams(ctx, game, now);
 			this.drawBanners(ctx, game, now);
-			if (game.forgeLevels) this.drawPlacedWeapons(ctx, game, now);
+			collectSkins(this, game);
+			if (game.forgeLevels) {
+				this.drawPlacedWeapons(ctx, game, now);
+				drawWeapons(ctx, this, game, now, 'ground');
+			}
 			this.drawEventGround(ctx, game, now);
 			if (view.b?.route) drawRoute(ctx, view.b.route, now);
 			if (!this.lordFrame) this.drawMarks(ctx, game, now);
@@ -382,13 +412,15 @@ export class Renderer {
 			this.drawEnemies(ctx, view, now);
 			if (game.ruleset === 'living') game.drawLiving?.(ctx, game.view.tm, true);
 			this.drawWires(ctx, view.b, now, game); // Растяжка (#148): threads over the crowd, so the cut is visible
+			this.threads?.draw(ctx, this, game);
 			this.drawPoles(ctx, game, now); // #231 «Громовые вешки»: rods and arcs over the crowd
+			if (game.forgeLevels) drawWeapons(ctx, this, game, now, 'front');
 			this.drawSigns(ctx, game); // #676: over the crowd, under every warning and enemy shot
 			if (this.guard) this.drawGuards(ctx, this.guard);
 			if (!this.lordFrame) this.drawWarnEdges(ctx, game, now);
 			if (game.lordCasts?.length) drawLordCasts(ctx, this.sprites, game);
 			this.drawPlayers(ctx, game, now);
-			this.drawWaltzHeroes(ctx, game, now);
+			if (!this.apart) this.drawWaltzHeroes(ctx, game, now);
 			if (game.ruleset !== 'living') this.drawOrbits(ctx, game, tm);
 			this.drawProjectiles(ctx, game, now);
 			this.drawDuoFx(ctx, game, now); // #231: hooks and chains, ice shards, fire cuts
@@ -398,11 +430,16 @@ export class Renderer {
 			this.drawColdWaves(ctx, game);
 			this.drawCrescents(ctx, game);
 			this.drawLobs(ctx, game, now);
-			this.drawHostile(ctx, game, now);
 			this.drawEventSky(ctx, game, now);
 			this.drawEffects(ctx, game);
 			this.drawHordeCombatFx(ctx, game);
 			this.drawReactions(ctx, game);
+			// The own hero, alone or in a squad: over every friendly effect, companion and number, under whatever hurts.
+			if (this.apart) {
+				this.drawPlayers(ctx, game, now, true);
+				this.drawWaltzHeroes(ctx, game, now); // the snare on his feet stays over him
+			}
+			this.drawHostile(ctx, game, now); // #701: over every friendly effect and damage number
 			this.drawFinale(ctx, game, now, vx0, vy0, vx1, vy1);
 			this.drawMidnight(ctx, game, now, vx0, vy0, vx1, vy1);
 			if (this.lordFrame) {
@@ -421,6 +458,7 @@ export class Renderer {
 			}
 			this.lordOpen = game.finale?.()?.open ?? 0;
 			this.lordOpenR = game.finale?.()?.openR ?? 0;
+			this.drawFallenSigns(ctx, game, now);
 			this.drawBossMarks(ctx, now);
 			this.drawRescue(ctx, game);
 			if (game.isDirector()) this.drawHordeOrders(ctx, game, now);
@@ -747,7 +785,10 @@ export class Renderer {
 			const k = look(i);
 			if (!k) continue;
 			const x = z[i + 1], y = z[i + 2], r = z[i + 3];
-			if (k === ZK_FIRE) {
+			ctx.globalAlpha = this.squad?.fill(this.squad.zones.get(z[i])) ?? 1;
+			if (k >= 5 && k <= 7) {
+				drawMixture(ctx, this.sprites, k, z[i], x, y, r);
+			} else if (k === ZK_FIRE) {
 				const g = ctx.createRadialGradient(x, y, r * 0.1, x, y, r);
 				g.addColorStop(0, 'rgba(255,214,0,0.45)');
 				g.addColorStop(0.6, 'rgba(255,112,67,0.32)');
@@ -797,6 +838,7 @@ export class Renderer {
 				ctx.stroke();
 			}
 		}
+		ctx.globalAlpha = 1;
 		ctx.fillStyle = 'rgba(120,220,90,0.22)';
 		ctx.beginPath();
 		let plain = false;
@@ -1102,6 +1144,7 @@ export class Renderer {
 			const r = ENEMIES[ENEMY_TYPES[ty]].r;
 			const xs = this.ex[ty], ys = this.ey[ty];
 			for (let k = 0; k < cnt[ty]; k++) {
+				if (this.skins?.get(this.eid[ty][k])?.hide) continue;
 				const y = ys[k] + r * 0.85;
 				ctx.moveTo(xs[k] + r, y);
 				ctx.ellipse(xs[k], y, r, r * 0.35, 0, 0, TAU);
@@ -1115,7 +1158,9 @@ export class Renderer {
 		ctx.fill();
 
 		this.drawWindupWarnings(ctx, cnt, now);
-		for (let ty = 0; ty < TYPE_COUNT; ty++) if (!BOSS_SET.has(ty)) this.drawType(ctx, ty, cnt[ty], now);
+		// #701: those who cannot hurt lie under those who can.
+		for (this.pass = 1; this.pass < 3; this.pass++) for (let ty = 0; ty < TYPE_COUNT; ty++) if (!BOSS_SET.has(ty)) this.drawType(ctx, ty, cnt[ty], now);
+		this.pass = 0;
 		// Bosses and elites after the horde (Issue #42), among themselves by depth (Issue #136): lower feet on top.
 		const big = this.bigBuf ??= [], pool = this.bossPool ??= [];
 		big.length = 0;
@@ -1153,7 +1198,7 @@ export class Renderer {
 		for (const ty of BAR_TYPES) {
 			const r = ENEMIES[ENEMY_TYPES[ty]].r;
 			for (let k = 0; k < cnt[ty]; k++) {
-				if (this.eh[ty][k] >= 100) continue;
+				if (this.eh[ty][k] >= 100 || this.skins?.get(this.eid[ty][k])?.calm) continue;
 				ctx.rect(this.ex[ty][k] - r, this.ey[ty][k] - r - 8, r * 2, 3);
 			}
 		}
@@ -1164,7 +1209,7 @@ export class Renderer {
 			const r = ENEMIES[ENEMY_TYPES[ty]].r;
 			for (let k = 0; k < cnt[ty]; k++) {
 				const hp = this.eh[ty][k];
-				if (hp >= 100) continue;
+				if (hp >= 100 || this.skins?.get(this.eid[ty][k])?.calm) continue;
 				ctx.rect(this.ex[ty][k] - r, this.ey[ty][k] - r - 8, r * 2 * Math.max(0, hp) / 100, 3);
 			}
 		}
@@ -1172,7 +1217,7 @@ export class Renderer {
 	}
 
 	drawType(ctx, ty, n, now) {
-		if (n && this.drawEnemySprites(ctx, ty, n, now)) return;
+		if (n && this.drawEnemySprites(ctx, ty, n, now) || this.pass === 1) return;
 		switch (ty) {
 			case 0: return this.drawBats(ctx, n, now);
 			case 1: return this.drawGhouls(ctx, n, now);
@@ -1193,6 +1238,18 @@ export class Renderer {
 		const xs = this.ex[ty], ys = this.ey[ty], ids = this.eid[ty], st = this.est[ty], dx = this.edx[ty];
 		for (let k = 0; k < n; k++) {
 			const x = xs[k], y = ys[k], f = st[k];
+			const skin = this.skins?.size ? this.skins.get(ids[k]) : null;
+			const safe = harmless(f, skin);
+			if (this.pass && safe !== (this.pass === 1)) continue;
+			const body = dress(s, toneOf(f, skin), !safe && !!this.squad?.rim(x, y));
+			if (skin) {
+				this.drawSkin(ctx, body, skin, x, y, foot, sc, f & ST.gold ? 0 : walkFrame(s, now, ids[k]), dx[k] < -.3);
+				continue;
+			}
+			if (f & ST.gold) {
+				blit(ctx, statueSheet(s), 0, x, y + foot, sc, dx[k] < -.3);
+				continue;
+			}
 			let scale = sc;
 			if (ty === SPITTER_T || ty === BLOATER_T) {
 				const wind = (f & ST.windup) !== 0;
@@ -1208,7 +1265,7 @@ export class Renderer {
 			}
 			const still = (f & (ST.frozen | ST.root)) !== 0;
 			if (ty === SHIELD_T) {
-				this.drawShieldUnit(ctx, s, x, y, foot, scale, f, still, ids[k], now);
+				this.drawShieldUnit(ctx, body, x, y, foot, scale, f, still, ids[k], now, v => dress(v, toneOf(f, skin), !safe && !!this.squad?.rim(x, y)));
 				continue;
 			}
 			if ((f & WANDERER) && drawWanderer(ctx, ENEMY_TYPES[ty], x, y, now, ids[k],
@@ -1217,7 +1274,7 @@ export class Renderer {
 			const frame = still ? 0 : ty === SNIPER_T && (f & ST.windup) ? attackFrame(s, now) : walkFrame(s, now, ids[k]);
 			// #360: in the windup the Sniper faces its volley (server bit), otherwise the side it moves to.
 			const flip = ty === SNIPER_T && (f & ST.windup) ? (f & ST.aimLeft) !== 0 : dx[k] < -0.3;
-			blit(ctx, s, frame, x, y + foot, scale, flip);
+			blit(ctx, body, frame, x, y + foot, scale, flip);
 			if (ty === BLOATER_T && (f & ST.windup) && Math.sin(now * 30) > 0) {
 				ctx.fillStyle = 'rgba(255,82,82,0.45)';
 				ctx.beginPath();
@@ -1228,14 +1285,40 @@ export class Renderer {
 		return true;
 	}
 
+	// A body led by a weapon move. The anchor stays at the feet, so a lift or a squash does not slide it.
+	drawSkin(ctx, base, skin, x, y, foot, sc, frame, flip) {
+		if (skin.at) ({ x, y } = skin.at); // a body on the hero's own spear follows the hero, not the snapshot
+		const strip = skin.sheet ? this.sprites.get(skin.sheet) : null, s = strip ? dress(strip, skin.calm && !skin.gold ? 'muted' : null) : base;
+		const scale = (s === base ? sc : ART) * (skin.scale ?? 1), side = skin.flip ?? flip;
+		const info = { w: s.cw * scale, h: s.ch * scale, foot, flip: side };
+		const top = y - (skin.lift ?? 0);
+		skin.under?.(ctx, x, top, info);
+		if (!skin.hide) {
+			const mid = info.h * .42;
+			ctx.save();
+			ctx.globalAlpha *= skin.alpha ?? 1;
+			ctx.translate(x, top + foot * (skin.scale ?? 1));
+			if (skin.rot || skin.flipY) {
+				ctx.translate(0, -mid);
+				if (skin.rot) ctx.rotate(skin.rot);
+				if (skin.flipY) ctx.scale(1, -1);
+				ctx.translate(0, mid);
+			}
+			ctx.scale(skin.sx ?? 1, skin.sy ?? 1);
+			blit(ctx, s, (skin.frame ?? frame) % s.frames, 0, 0, scale, side);
+			ctx.restore();
+		}
+		skin.over?.(ctx, x, top, info);
+	}
+
 	// Shieldbearer: the figure faces its shield; a steel arc marks the guarded front (×0,2 damage), the rest is open.
-	drawShieldUnit(ctx, side, x, y, foot, scale, st, still, id, now) {
+	drawShieldUnit(ctx, side, x, y, foot, scale, st, still, id, now, look = v => v) {
 		const a = shieldAngle(st), r = ENEMIES.shield.r;
 		const dir = (st >> SHIELD_SHIFT) & (SHIELD_DIRS - 1);
 		// Keep the side pose on exact diagonals. Pick the sheet before stepping (the fallback has two frames).
 		const vertical = dir >= 3 && dir <= 5 ? enemyArt(this.sprites, 'shield_down')
 			: dir >= 11 && dir <= 13 ? enemyArt(this.sprites, 'shield_up') : null;
-		const sheet = vertical || side;
+		const sheet = vertical ? look(vertical) : side;
 		const frame = still ? 0 : walkFrame(sheet, now, id);
 		blit(ctx, sheet, frame, x, y + foot, scale, !vertical && Math.cos(a) < 0);
 		ctx.save();
@@ -1295,11 +1378,11 @@ export class Renderer {
 		ctx.stroke();
 	}
 
-	// Sniper: teal aura, brighter while aiming.
+	// Sniper: an aura in the colour of its orb, brighter while aiming.
 	drawSpecialGlow(ctx, ty, x, y, r, st, now, id) {
 		if (ty === GOLD_T) return this.drawGoldShade(ctx, x, y, r, now, id);
 		const wind = (st & ST.windup) !== 0;
-		ctx.fillStyle = wind ? `rgba(100,255,218,${0.3 + Math.sin(now * 30) * 0.1})` : 'rgba(100,255,218,0.12)';
+		ctx.fillStyle = wind ? `rgba(255,74,61,${0.3 + Math.sin(now * 30) * 0.1})` : 'rgba(255,74,61,0.12)';
 		ctx.beginPath();
 		ctx.arc(x, y, r * (wind ? 2.2 : 1.7), 0, TAU);
 		ctx.fill();
@@ -1334,7 +1417,7 @@ export class Renderer {
 			ctx.arc(el.x, el.y, r * 1.45, .16*Math.PI, .84*Math.PI);
 		} else ctx.arc(el.x, el.y, r * 1.12, 0, TAU);
 		ctx.stroke();
-		this.drawStateOne(ctx, el.x, el.y, r, el.st, now);
+		this.drawStateOne(ctx, el.x, el.y, r, el.st, now, !BOSS_SET.has(el.type) && !(el.st & WANDERER) && !!enemyArt(this.sprites, ENEMY_TYPES[el.type]));
 		// Health bar and affix.
 		ctx.fillStyle = 'rgba(0,0,0,0.65)';
 		ctx.fillRect(el.x - r, el.y - r - 10, r * 2, 4);
@@ -1382,19 +1465,20 @@ export class Renderer {
 			const n = cnt[ty];
 			if (!n) continue;
 			const r = ENEMIES[ENEMY_TYPES[ty]].r;
-			const st = this.est[ty];
-			for (let k = 0; k < n; k++) if (st[k] & (ST.chill | ST.frozen | ST.root | ST.burn | ST.mark | ST.wet | ST.resonance | ST.stormMarked | ST.stun | ST.statue | ST.hooked)) this.drawStateOne(ctx, this.ex[ty][k], this.ey[ty][k], r, st[k], now);
+			const st = this.est[ty], painted = !BOSS_SET.has(ty) && !!enemyArt(this.sprites, ENEMY_TYPES[ty]);
+			for (let k = 0; k < n; k++) if (!(this.skins?.size && this.skins.get(this.eid[ty][k])?.calm) && st[k] & (ST.chill | ST.frozen | ST.root | ST.burn | ST.mark | ST.wet | ST.resonance | ST.stormMarked | ST.stun | ST.statue | ST.hooked)) this.drawStateOne(ctx, this.ex[ty][k], this.ey[ty][k], r, st[k], now, painted && !(st[k] & WANDERER));
 		}
 	}
 
-	drawStateOne(ctx, x, y, r, st, now) {
+	// painted: the body itself already shows the cold (#701). The circle stays for bosses and while no sheet is loaded.
+	drawStateOne(ctx, x, y, r, st, now, painted = false) {
 		// #231 «Ледяная крепость»: an ice statue is a Codex overlay on the enemy; the plain frozen ring is not drawn.
 		const statue = st & ST.statue && this.sprites.ready ? this.sprites.get(r > 18 ? 'duo_statue_big' : 'duo_statue') : null;
 		if (statue) blit(ctx, statue, 0, x, y + r * 0.95, ART * 1.4 * r / (statue.body || r), false);
 		// «Ночной ловчий»: the hook mark above the target, seen by everyone.
 		const hooked = st & ST.hooked && this.sprites.ready ? this.sprites.get('duo_hooked') : null;
 		if (hooked) blit(ctx, hooked, 0, x, y - r - 14, ART * 2, false);
-		if (st & ST.stun) { // «Громовые вешки»: a stun crackle (UI layer)
+		if (st & ST.stun && !(st & ST.gold)) { // «Громовые вешки»: a stun crackle (UI layer)
 			ctx.strokeStyle = 'rgba(179,229,252,0.9)';
 			ctx.lineWidth = 1.5;
 			ctx.beginPath();
@@ -1404,7 +1488,7 @@ export class Renderer {
 			ctx.lineTo(x - Math.cos(a) * r, y - r * 0.5);
 			ctx.stroke();
 		}
-		if (st & ST.frozen && !statue) {
+		if (st & ST.frozen && !statue && !painted) {
 			ctx.fillStyle = 'rgba(200,235,255,0.32)';
 			ctx.strokeStyle = 'rgba(255,255,255,0.95)';
 			ctx.lineWidth = 2;
@@ -1425,7 +1509,7 @@ export class Renderer {
 				ctx.closePath();
 			}
 			ctx.fill();
-		} else if (st & ST.chill && !statue) {
+		} else if (st & ST.chill && !statue && !painted) {
 			ctx.fillStyle = 'rgba(90,160,255,0.38)';
 			ctx.beginPath();
 			ctx.arc(x, y, r * 1.05, 0, TAU);
@@ -2008,6 +2092,7 @@ export class Renderer {
 					continue;
 				}
 				if (wl[0] !== 'aura' && wl[0] !== 'tocsin') continue;
+				if (row[P.arsenal] && wl[0] === 'aura') continue;
 				// v20: an overclock (wl[3]) changes the radius the server hits with.
 				const def = wl[0] === 'tocsin' ? EVOS.tocsin.levels[0] : weaponLevel('aura', Math.max(1, Math.min(5, wl[1] | 0)), wl[3] | 0);
 				const pos = game.playerPos(row[P.pid], this.tmp);
@@ -2131,7 +2216,7 @@ export class Renderer {
 				const px = pos.x, py = pos.y;
 				const r = def.radius * (wl[6] ? wl[6] / 1000 : game.areaMul(row[P.pid]));
 				def.smithyOrbit = wl[5];
-				if (row[P.arsenal] && wl[0] === 'orbit') { def.count = wl[7] || 1; def.rps = 1 / .58; }
+				if (row[P.arsenal] && wl[0] === 'orbit') continue;
 				if (this.drawMugs(ctx, game.looks?.get(row[P.pid]), px, py, def, def.count, r, tm)) continue;
 				if (HEROES[game.meta(row[P.pid]).hero]?.orbitSkin === 'hammer') {
 					this.drawHammers(ctx, px, py, r, def, tm);
@@ -2457,8 +2542,10 @@ export class Renderer {
 			if (!sh) continue;
 			const id = PROJECTILE_KINDS[s.kind];
 			const ang = s.kind === SICKLE_K ? now * 16 + s.st * 7 : s.kind === ICEDISC_K ? now * 14 + s.st * 5 : Math.atan2(s.vy, s.vx);
+			ctx.globalAlpha = this.squad?.loud(s.by) ?? 1;
 			this.rotBlit(ctx, sh, walkFrame(sh, now, (s.st * 997) | 0), s.x, s.y, ang, PROJ_ART[id] ?? 1, skin ? this.skinRow(s.look) : 0);
 		}
+		ctx.globalAlpha = 1;
 		this.endRot(ctx);
 		return true;
 	}
@@ -3215,7 +3302,7 @@ export class Renderer {
 		return out;
 	}
 
-	// A thread just strung across a pack (wide warm flash) or cutting someone (thin white flash).
+	// Short strikes along a line. A thread that hangs is drawn by threads.js or below, never by these.
 	drawWireFlashes(ctx, game) {
 		if (!game?.wireFx.length) return;
 		for (const w of game.wireFx) {
@@ -3378,6 +3465,7 @@ export class Renderer {
 			const k = (vt - l.st) / l.fuse;
 			if (k < 0 || k > 1.05) continue;
 			const kk = Math.min(1, k);
+			if (l.kind >= 4 && l.kind <= 7 && drawFlask(ctx, this.sprites, l, kk)) continue;
 			// Landing marker.
 			ctx.strokeStyle = `rgba(255,171,64,${0.3 + 0.6 * kk})`;
 			ctx.lineWidth = 2;
@@ -3409,8 +3497,8 @@ export class Renderer {
 	drawHostile(ctx, game, now) {
 		if (!game.hostile.size) return;
 		this.drawOrbShots(ctx, game, now);
-		const sh = this.sprites.ready ? this.sprites.get('hostile') : null;
-		ctx.strokeStyle='#f1f8e9';ctx.lineWidth=1;ctx.beginPath();
+		const sh = this.sprites.ready ? dress(this.sprites.get('hostile'), 'danger') : null;
+		ctx.strokeStyle='#ffe3d6';ctx.lineWidth=1;ctx.beginPath();
 		for(const s of game.hostile.values()) {
 			if(!s.show || s.r || !this.visible(s.x,s.y))continue;
 			ctx.moveTo(s.x+HOSTILE_R,s.y);ctx.arc(s.x,s.y,HOSTILE_R,0,TAU);
@@ -3427,7 +3515,7 @@ export class Renderer {
 			ctx.fill();
 			// Glow keeps enemy shots readable on the dark ground.
 			const gr = 12 + Math.sin(now * 20) * 1.5;
-			ctx.fillStyle = 'rgba(178,255,89,0.3)';
+			ctx.fillStyle = 'rgba(255,74,61,0.34)';
 			ctx.beginPath();
 			for (const s of game.hostile.values()) {
 				if (!s.show || s.r || !this.visible(s.x, s.y)) continue;
@@ -3450,7 +3538,7 @@ export class Renderer {
 			ctx.beginPath();
 			ctx.ellipse(s.x, s.y + 12, 7, 3, 0, 0, TAU);
 			ctx.fill();
-			ctx.strokeStyle = 'rgba(156,204,101,0.45)';
+			ctx.strokeStyle = 'rgba(255,74,61,0.45)';
 			ctx.lineWidth = 8;
 			ctx.lineCap = 'round';
 			ctx.beginPath();
@@ -3458,18 +3546,18 @@ export class Renderer {
 			ctx.lineTo(s.x, s.y);
 			ctx.stroke();
 			ctx.lineCap = 'butt';
-			ctx.fillStyle = 'rgba(178,255,89,0.3)';
+			ctx.fillStyle = 'rgba(255,74,61,0.3)';
 			ctx.beginPath();
 			ctx.arc(s.x, s.y, 12 + Math.sin(now * 20) * 1.5, 0, TAU);
 			ctx.fill();
-			ctx.fillStyle = '#9ccc65';
-			ctx.strokeStyle = '#33691e';
+			ctx.fillStyle = '#ff4a3d';
+			ctx.strokeStyle = '#3d0508';
 			ctx.lineWidth = 2;
 			ctx.beginPath();
 			ctx.arc(s.x, s.y, 7, 0, TAU);
 			ctx.fill();
 			ctx.stroke();
-			ctx.fillStyle = '#f1f8e9';
+			ctx.fillStyle = '#ffe3d6';
 			ctx.beginPath();
 			ctx.arc(s.x - 2, s.y - 2.5, 2, 0, TAU);
 			ctx.fill();
@@ -3485,7 +3573,7 @@ export class Renderer {
 			ctx.beginPath();
 			ctx.ellipse(s.x, s.y + r + 6, r, r * 0.35, 0, 0, TAU);
 			ctx.fill();
-			ctx.strokeStyle = 'rgba(100,255,218,0.3)';
+			ctx.strokeStyle = 'rgba(255,74,61,0.34)';
 			ctx.lineWidth = r * 1.4;
 			ctx.lineCap = 'round';
 			ctx.beginPath();
@@ -3493,18 +3581,18 @@ export class Renderer {
 			ctx.lineTo(s.x, s.y);
 			ctx.stroke();
 			ctx.lineCap = 'butt';
-			ctx.fillStyle = `rgba(100,255,218,${0.25 + Math.sin(now * 14) * 0.08})`;
+			ctx.fillStyle = `rgba(255,74,61,${0.3 + Math.sin(now * 14) * 0.08})`;
 			ctx.beginPath();
 			ctx.arc(s.x, s.y, r * 1.7, 0, TAU);
 			ctx.fill();
-			ctx.fillStyle = '#1de9b6';
-			ctx.strokeStyle = '#004d40';
+			ctx.fillStyle = '#ff4a3d';
+			ctx.strokeStyle = '#3d0508';
 			ctx.lineWidth = 2.5;
 			ctx.beginPath();
 			ctx.arc(s.x, s.y, r, 0, TAU);
 			ctx.fill();
 			ctx.stroke();
-			ctx.fillStyle = '#e0f2f1';
+			ctx.fillStyle = '#ffe3d6';
 			ctx.beginPath();
 			ctx.arc(s.x - r * 0.3, s.y - r * 0.35, r * 0.3, 0, TAU);
 			ctx.fill();
@@ -3878,6 +3966,7 @@ export class Renderer {
 			const p = game.playerPos(c.pid, this.tmp);
 			if (!p) continue;
 			const k = c.t / 0.45;
+			ctx.globalAlpha = this.squad?.loud(c.pid) ?? 1;
 			const storm = this.hasWeapon(game, c.pid, 'stormlight');
 			const fire = !storm && this.hasWeapon(game, c.pid, 'glow'); // Зарево: a red-hot cone
 			const g = ctx.createRadialGradient(p.x, p.y, 10, p.x, p.y, c.range);
@@ -3890,6 +3979,7 @@ export class Renderer {
 			ctx.closePath();
 			ctx.fill();
 		}
+		ctx.globalAlpha = 1;
 	}
 
 	// Each arc already has its own origin and direction, including the rear cut.
@@ -3898,6 +3988,7 @@ export class Renderer {
 		if (!game.arcs.length) return;
 		ctx.save();
 		for (const s of game.arcs) {
+			ctx.globalAlpha = this.squad?.loud(s.pid) ?? 1;
 			const k = s.t / s.life, fade = 1 - k * k;
 			const x = s.x, y = s.y, a0 = s.a - s.half, a1 = s.a + s.half, R = s.range;
 			const strip = this.lite ? null : this.sprites.get(BLADE_STRIPS[s.kind]);
@@ -4201,6 +4292,7 @@ export class Renderer {
 			if (!p) continue;
 			const k = c.t / 0.3;
 			const r = c.r * (0.6 + 0.4 * k);
+			ctx.globalAlpha = this.squad?.loud(c.pid) ?? 1;
 			ctx.strokeStyle = `rgba(144,202,249,${0.7 * (1 - k)})`;
 			ctx.lineWidth = 16 * (1 - k) + 2;
 			ctx.beginPath();
@@ -4212,6 +4304,7 @@ export class Renderer {
 			ctx.arc(p.x, p.y, r + 6, k * 6, k * 6 + Math.PI * 1.6);
 			ctx.stroke();
 		}
+		ctx.globalAlpha = 1;
 	}
 
 	// Ward / Bastion: a translucent hexagon with one dot per charge.
@@ -4410,6 +4503,7 @@ export class Renderer {
 	drawPlayers(ctx, game, now, ownLayer = false) {
 		const living = game.ruleset === 'living';
 		const aim = living ? game.liveAim : null;
+		const split = this.lordFrame || this.apart; // the own hero has a pass of his own
 		const b = game.view.b;
 		const a = game.view.a;
 		const t = game.view.t;
@@ -4428,18 +4522,20 @@ export class Renderer {
 			const pid = row[P.pid];
 			const me = pid === game.me;
 			const down = row[P.st] === 1;
-			if (this.lordFrame && !down && me !== ownLayer) continue;
+			if (split && !down && me !== ownLayer) continue;
 			const pos = game.playerPos(pid, this.tmp);
 			if (!pos) continue;
 			const x = pos.x, y = pos.y;
 			if (!this.visible(x, y)) continue;
 			// At the entrance the local hero has a separate, enlarged pass. A fall
 			// at their feet paints after that hero, still at the original world scale.
-			const atFeet = down && this.lordFrame && sameCenter(x, y, game.local);
+			// The same for a companion he bends over in a squad: the fallen must not vanish under his rescuer.
+			const atFeet = down && (this.lordFrame ? sameCenter(x, y, game.local)
+				: this.apart && !me && this.squad.me && Math.hypot(x - this.squad.me.x, y - this.squad.me.y) < OVERLAP);
 			if (ownLayer && down && !atFeet) continue;
 			const meta = game.meta(pid);
 			if (me) mineDrawn = true;
-			if (ownLayer && me) this.scaleAt(ctx, x, y + HERO_FOOT, 0.78);
+			if (ownLayer && me && this.lordFrame) this.scaleAt(ctx, x, y + HERO_FOOT, 0.78);
 			let fx, fy;
 			if (me) {
 				fx = game.local.fx;
@@ -4454,11 +4550,26 @@ export class Renderer {
 			if (down) {
 				if (!atFeet || ownLayer) this.drawDowned(ctx, x, y, meta, row[P.rev] || 0, now, sprite, fx, reviveHelpers(b.p, row));
 			} else {
-				if (!living && meta.hero === 'witch') this.drawWitchDouble(ctx, row[P.verb], x, y, sprite, meta, fx || 1, fy || 0, now, me);
+				if (!living && meta.hero === 'witch' && !row[P.arsenal]?.[8]) this.drawWitchDouble(ctx, row[P.verb], x, y, sprite, meta, fx || 1, fy || 0, now, me);
 				// Aim the sprite and marker without changing movement or dash direction.
 				const ux = me && aim ? aim.x : (living && fy ? fx : fx || 1);
 				const uy = me && aim ? aim.y : fy || 0;
-				if (sprite) this.drawHeroSprite(ctx, sprite, x, y, meta.color, ux, uy, now, me, moving, pid, meta, !living);
+				const look = this.heroSkins?.size ? this.heroSkins.get(pid) : null;
+				if (look && sprite) {
+					const top = y - (look.lift ?? 0), k = look.scale ?? 1;
+					look.under?.(ctx, x, top, { fx: ux, fy: uy, moving });
+					if (!look.hide) {
+						ctx.save();
+						ctx.globalAlpha *= look.alpha ?? 1;
+						ctx.translate(x, top + HERO_FOOT);
+						if (look.rot) ctx.rotate(look.rot);
+						ctx.scale(k * (look.sx ?? 1), k * (look.sy ?? 1));
+						this.drawHeroSprite(ctx, sprite, 0, -HERO_FOOT, meta.color, ux, uy, now, me, look.moving ?? moving, pid,
+							look.sign === false ? { ...meta, hat: null } : meta, !living);
+						ctx.restore();
+					}
+					look.over?.(ctx, x, top, { fx: ux, fy: uy, moving });
+				} else if (sprite) this.drawHeroSprite(ctx, sprite, x, y, meta.color, ux, uy, now, me, moving, pid, meta, !living);
 				else drawHero(ctx, x, y, meta.hero, meta.color, ux, uy, now, me);
 				const wl = visualWeapons(row[P.w]);
 				// #151 wave 2: Бастион as an item (own belt, or another hero's awakening seen as an event).
@@ -4480,12 +4591,13 @@ export class Renderer {
 			ctx.lineWidth = 3;
 			ctx.strokeStyle = 'rgba(0,0,0,0.85)';
 			// Keep the normal height. Leave the halo point clear, with the name beside it.
-			let ny = sprite && !down ? y - 40 : y - 34;
+			const look = down ? null : this.heroSkins?.get(pid); // #687 above a grown or flying hero
+			let ny = sprite && !down ? y - 40 - (look?.name ?? 53 * Math.max(0, (look?.scale ?? 1) - 1)) : y - (down && this.sprites.get('down_sign') ? NAME_FALLEN : 34);
 			if (!down && fallen.length) {
 				for (const other of fallen) {
 					const p = game.playerPos(other[P.pid], this.tmp);
 					if (p && sameCenter(x, y, p)) {
-						ny = y - 54;
+						ny = y - NAME_FALLEN - 14;
 						break;
 					}
 				}
@@ -4506,7 +4618,7 @@ export class Renderer {
 					name: textBounds(ctx, meta.name, nx, ny),
 				});
 			}
-			if (atFeet && !ownLayer) {
+			if (atFeet && !ownLayer || down && this.fallenHidden?.has(pid)) { // #695: his pointer carries the name
 				ctx.textAlign = 'center';
 				continue;
 			}
@@ -4523,17 +4635,17 @@ export class Renderer {
 				if (!living) this.drawVerbBar(ctx, pid, meta.hero, row[P.verb], x, y + 29, me, now, b.mob?.find((r) => r[0] === pid), game.view.tm, !!game.forgeLevels);
 				this.drawHordeHeroStatus(ctx, game, pid, x, y, now);
 			}
-			if (ownLayer && me) ctx.restore();
+			if (ownLayer && me && this.lordFrame) ctx.restore();
 		}
 		// The own hero is drawn even before the first snapshot that contains it.
-		if ((!this.lordFrame || ownLayer) && !mineDrawn && game.me !== null && game.running && !game.isDirector() && !b.pMap.has(game.me)) {
-			if (ownLayer) this.scaleAt(ctx, game.local.x, game.local.y + HERO_FOOT, 0.78);
+		if ((!split || ownLayer) && !mineDrawn && game.me !== null && game.running && !game.isDirector() && !b.pMap.has(game.me)) {
+			if (this.lordFrame) this.scaleAt(ctx, game.local.x, game.local.y + HERO_FOOT, 0.78);
 			const meta = game.meta(game.me);
 			const sprite = this.sprites.ready ? this.sprites.tinted(meta.hero, meta.color) : null;
 			const fx = aim?.x ?? game.local.fx, fy = aim?.y ?? game.local.fy;
 			if (sprite) this.drawHeroSprite(ctx, sprite, game.local.x, game.local.y, meta.color, fx, fy, now, true, false, game.me, meta, !living);
 			else drawHero(ctx, game.local.x, game.local.y, meta.hero, meta.color, fx, fy, now, true);
-			if (ownLayer) ctx.restore();
+			if (this.lordFrame) ctx.restore();
 		}
 	}
 
@@ -4620,29 +4732,36 @@ export class Renderer {
 		ctx.beginPath();
 		ctx.ellipse(x, y + r * 0.95, r * 1.05, r * 0.38, 0, 0, TAU);
 		ctx.fill();
+		const apart = me && this.apart;
 		if (me) {
-			ctx.strokeStyle = 'rgba(255,255,255,0.25)';
-			ctx.lineWidth = 2;
 			ctx.beginPath();
 			ctx.ellipse(x, y + r * 0.95, r * 1.5, r * 0.55, 0, 0, TAU);
+			if (apart) {
+				ctx.strokeStyle = 'rgba(24,6,10,0.5)';
+				ctx.lineWidth = 4;
+				ctx.stroke();
+			}
+			ctx.strokeStyle = apart ? 'rgba(255,244,214,0.7)' : 'rgba(255,255,255,0.25)';
+			ctx.lineWidth = 2;
 			ctx.stroke();
 		}
 		const len = Math.hypot(fx, fy) || 1;
 		const ux = fx / len, uy = fy / len;
 		if (marker) {
+			const alpha = ctx.globalAlpha;
 			ctx.fillStyle = color;
-			ctx.globalAlpha = 0.85;
+			ctx.globalAlpha = 0.85 * alpha;
 			ctx.beginPath();
 			ctx.moveTo(x + ux * (r + 10), y + uy * (r + 10));
 			ctx.lineTo(x + ux * (r + 2) - uy * 6, y + uy * (r + 2) + ux * 6);
 			ctx.lineTo(x + ux * (r + 2) + uy * 6, y + uy * (r + 2) - ux * 6);
 			ctx.closePath();
 			ctx.fill();
-			ctx.globalAlpha = 1;
+			ctx.globalAlpha = alpha;
 		}
 		const k = moving ? walkFrame(s, now, pid) : 0, scale = ART * r / (s.body || r);
 		if (meta?.hat) this.drawHat(ctx, s, k, x, y + HERO_FOOT, scale, ux < -0.2, meta, now, pid);
-		blit(ctx, s, k, x, y + HERO_FOOT, scale, ux < -0.2);
+		blit(ctx, apart ? dress(s, null, 'own') : s, k, x, y + HERO_FOOT, scale, ux < -0.2);
 	}
 
 	// #502: all signs float behind the hero. The glint lights only the strip's own pixels.
@@ -4662,6 +4781,21 @@ export class Renderer {
 			ctx.globalAlpha *= 0.35 * Math.sin(Math.PI * (SIGN_DROP - since) / 0.15);
 			blit(ctx, hs, frame, hx, hy, ART, flip);
 			ctx.restore();
+		}
+	}
+
+	// #695: a hand with a red cross board over every fallen hero. It stands above the crowd, the effects and the darkness, so
+	// a teammate is found at a glance. It rises when he falls, the name goes above it.
+	drawFallenSigns(ctx, game, now) {
+		const s = this.sprites.get('down_sign'), b = game.view.b;
+		if (!s || !b) return;
+		for (const row of b.p) {
+			if (row[P.st] !== 1) continue;
+			const pid = row[P.pid], pos = game.playerPos(pid, this.tmp);
+			if (!pos || !this.visible(pos.x, pos.y) || this.fallenHidden?.has(pid)) continue; // a pointer speaks for him
+			const up = Math.min(1, this.fallenFor(pid, now) / 0.25);
+			const k = this.calm() ? 1 : Math.floor(now * s.fps + pid * 1.7) % s.frames;
+			blit(ctx, s, k, pos.x, pos.y - 4, SIGN_SCALE * (0.4 + 0.6 * up), false);
 		}
 	}
 
@@ -4688,10 +4822,13 @@ export class Renderer {
 		}
 		// Revive ring.
 		const pulse = 0.5 + Math.sin(now * 5) * 0.2;
-		ctx.strokeStyle = `rgba(255,255,255,${pulse * 0.4})`;
-		ctx.lineWidth = RING_WIDTH;
 		ctx.beginPath();
 		ctx.arc(x, y, REVIVE_RING, 0, TAU);
+		ctx.strokeStyle = 'rgba(8,10,18,0.75)';
+		ctx.lineWidth = RING_WIDTH + 3;
+		ctx.stroke();
+		ctx.strokeStyle = `rgba(255,255,255,${0.55 + pulse * 0.6})`;
+		ctx.lineWidth = RING_WIDTH;
 		ctx.stroke();
 		if (rev > 0) {
 			ctx.strokeStyle = '#81c784';
@@ -4729,15 +4866,16 @@ export class Renderer {
 				const p = game.playerPos(r.pid, this.tmp);
 				if (p) { x = p.x; y = p.y; }
 			}
-			ctx.globalAlpha = 1 - k;
+			const loud = this.squad?.loud(r.by) ?? 1;
+			ctx.globalAlpha = (1 - k) * loud;
 			const rr = r.r0 + (r.r1 - r.r0) * (r.frost || r.fill ? 1 - (1 - k) * (1 - k) : k);
 			if (r.fill) {
 				ctx.fillStyle = r.color;
-				ctx.globalAlpha = (1 - k) * 0.35;
+				ctx.globalAlpha = (1 - k) * 0.35 * (this.squad?.fill(r.by) ?? 1);
 				ctx.beginPath();
 				ctx.arc(x, y, rr, 0, TAU);
 				ctx.fill();
-				ctx.globalAlpha = 1 - k;
+				ctx.globalAlpha = (1 - k) * loud;
 			}
 			ctx.strokeStyle = r.color;
 			ctx.lineWidth = r.frost ? 5 : 3;
@@ -4785,7 +4923,7 @@ export class Renderer {
 			for (const z of game.zaps) {
 				const k = z.t / 0.25;
 				const pts = z.pts;
-				ctx.globalAlpha = 1 - k;
+				ctx.globalAlpha = (1 - k) * (this.squad?.loud(z.by) ?? 1);
 				ctx.beginPath();
 				ctx.moveTo(pts[0], pts[1]);
 				for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
@@ -4824,19 +4962,22 @@ export class Renderer {
 			const lordAlpha = fade ? 0.04 : LORD_FX_ALPHA;
 			// The finale has a single Lord. Leave the usual 10 px gap above his silhouette.
 			const top = pose && !fade && lords ? this.ey[BOSS_T][0] - LORD_MARK_R - 10 : Infinity;
-			ctx.font = '800 14px system-ui, sans-serif';
+			// #701: only a crit names its author. In a squad the plain numbers are smaller and paler for everybody.
+			const team = !!this.squad?.on;
+			this.squad?.thin(game.numbers);
+			ctx.font = `800 ${team ? 12 : 14}px system-ui, sans-serif`;
 			ctx.textAlign = 'center';
 			ctx.textBaseline = 'middle';
-			ctx.lineWidth = 3;
+			ctx.lineWidth = team ? 2 : 3;
 			ctx.strokeStyle = 'rgba(0,0,0,0.8)';
 			for (const n of game.numbers) {
-				if (n.crit) continue;
+				if (n.crit || team && n.quiet) continue;
 				const k = n.t / 0.8;
 				const rise = k * 26;
 				const over = lords && this.overLord(n.x, n.y - rise);
 				const y = (over ? Math.min(n.y, top) : n.y) - rise;
 				if (coversFallen(ctx, this.fallenTargets, n.v, n.x, y)) continue;
-				ctx.globalAlpha = (k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4) * (over ? lordAlpha : 1);
+				ctx.globalAlpha = (k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4) * (over ? lordAlpha : 1) * (team ? TEAM_NUMBER : 1);
 				ctx.strokeText(n.v, n.x, y);
 				ctx.fillStyle = n.fire ? '#ff7a2f' : n.v >= 30 ? '#ffb74d' : '#ffffff';
 				ctx.fillText(n.v, n.x, y);
@@ -4845,18 +4986,18 @@ export class Renderer {
 			ctx.font = '900 20px system-ui, sans-serif';
 			ctx.lineWidth = 4;
 			for (const n of game.numbers) {
-				if (!n.crit) continue;
+				if (!n.crit || team && n.quiet) continue;
 				const k = n.t / 0.8;
 				const pop = k < 0.15 ? 1 + (0.15 - k) * 3 : 1;
 				const rise = k * 30;
 				const over = lords && this.overLord(n.x, n.y - rise);
 				const y = (over ? Math.min(n.y, top) : n.y) - rise;
 				if (coversFallen(ctx, this.fallenTargets, n.v + '!', n.x, y, pop)) continue;
-				ctx.globalAlpha = (k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4) * (n.mine ? 1 : 0.7)
+				ctx.globalAlpha = (k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4) * (n.mine ? 1 : team ? TEAM_NUMBER : 0.7)
 					* (over ? lordAlpha : 1);
 				ctx.save();
 				ctx.translate(n.x, y);
-				ctx.scale(pop, pop);
+				ctx.scale(pop * (team && !n.mine ? 0.75 : 1), pop * (team && !n.mine ? 0.75 : 1));
 				ctx.strokeText(n.v + '!', 0, 0);
 				ctx.fillStyle = n.mine ? '#ffeb3b' : '#fff59d';
 				ctx.fillText(n.v + '!', 0, 0);
@@ -5046,8 +5187,24 @@ export class Renderer {
 		const pulse = 1 + Math.sin(now * 6) * 0.15;
 		const allies = this.allyArrows;
 		allies.length = 0;
+		// #695: the fallen take their places first, everybody else goes round them.
 		for (const row of b.p) {
 			const pid = row[P.pid];
+			if (row[P.st] !== 1 || pid === game.me) continue;
+			const pos = game.playerPos(pid, this.tmp);
+			if (!pos) continue;
+			const far = Math.round(Math.hypot(pos.x - this.camX, pos.y - this.camY) / 10) * 10;
+			const s = this.toScreen(pos.x, pos.y, this.tmp);
+			if (this.seesFallen(s, pid)) continue;
+			const pop = 1 + 0.7 * Math.max(0, 1 - this.fallenFor(pid, now) / 1.2);
+			out.push(this.edgeArrow(s, { id: 'h' + pid, pulse: pulse * 1.35 * pop, color: '#ff5252', size: ARROW_SIZE_DOWN,
+				name: `${shortName(game.meta(pid).name)} · ${far} ед.`, icon: '✝', kind: 'down' }));
+		}
+		for (const row of b.p) {
+			const pid = row[P.pid];
+			if (row[P.st] === 1) continue;
+			this.fallenSince?.delete(pid);
+			this.fallenHidden?.delete(pid);
 			if (pid === game.me) continue;
 			const pos = game.playerPos(pid, this.tmp);
 			if (!pos) continue;
@@ -5056,19 +5213,19 @@ export class Renderer {
 			const meta = game.meta(pid);
 			const d = Math.hypot(s.x - this.w / 2, s.y - this.h / 2);
 			const say = this.bubbles?.teaser(pid, meta.name, now);
-			if (row[P.st] === 1) {
-				out.push(this.edgeArrow(s, { pulse: pulse * 1.1, color: '#ff5252', name: shortName(meta.name), icon: '✝', kind: 'down' }));
-			} else if (say) {
+			if (say) {
 				// #144: an off-screen author's phrase rides on their own arrow instead of a new one.
-				out.push(this.edgeArrow(s, { pulse: 0.9, color: meta.color, name: say, icon: '💬', kind: 'chat' }));
+				out.push(this.edgeArrow(s, { id: 'h' + pid, pulse: 0.9, color: meta.color, name: say, icon: '💬', kind: 'chat' }));
 			} else {
-				allies.push({ sx: s.x, sy: s.y, d, ang: Math.atan2(s.y - this.h / 2, s.x - this.w / 2), color: meta.color, name: meta.name, n: 1 });
+				allies.push({ pid, sx: s.x, sy: s.y, d, ang: Math.atan2(s.y - this.h / 2, s.x - this.w / 2), color: meta.color, name: meta.name, n: 1 });
 			}
 		}
-		for (const c of mergeByAngle(allies).sort((p, q) => p.d - q.d).slice(0, ALLY_ARROWS)) {
+		// Each ally has an arrow of their own while there is room for all, in the same order every frame.
+		const near = allies.length > ALLY_ARROWS ? mergeByAngle(allies).sort((p, q) => p.d - q.d).slice(0, ALLY_ARROWS) : allies;
+		for (const c of near.sort((p, q) => p.pid - q.pid)) {
 			this.tmp.x = c.sx;
 			this.tmp.y = c.sy;
-			out.push(this.edgeArrow(this.tmp, { pulse: 0.8, color: c.color, name: shortName(c.name) + (c.n > 1 ? ` +${c.n - 1}` : ''), icon: '●', kind: 'ally' }));
+			out.push(this.edgeArrow(this.tmp, { id: 'h' + c.pid, pulse: 1, color: c.color, name: shortName(c.name) + (c.n > 1 ? ` +${c.n - 1}` : ''), icon: '●', kind: 'ally' }));
 		}
 		// v21 finale: the Lord outside the view gets a red arrow (on a phone the arena is wider than the screen).
 		const fin = game.finale();
@@ -5077,7 +5234,7 @@ export class Renderer {
 			for (let i = 0; i + E_STRIDE <= e.length; i += E_STRIDE) {
 				if (e[i + 1] !== BOSS_T) continue;
 				const s = this.toScreen(+e[i + 2], +e[i + 3], this.tmp);
-				if (!this.onScreen(s)) out.push(this.edgeArrow(s, { pulse, color: '#ff5252', name: 'Владыка', icon: '☠' }));
+				if (!this.onScreen(s)) out.push(this.edgeArrow(s, { id: 'lord', pulse, color: '#ff5252', name: 'Владыка', icon: '☠' }));
 				break;
 			}
 			// #208 «Полночь»: the nearest island of light off the screen gets a gold arrow (a phone sees ~530 px of the arena).
@@ -5089,7 +5246,7 @@ export class Renderer {
 			}
 			if (best) {
 				const s = this.toScreen(best.x, best.y, this.tmp);
-				if (!this.onScreen(s)) out.push(this.edgeArrow(s, { pulse, color: '#ffd54f', name: 'Свет', icon: '☀' }));
+				if (!this.onScreen(s)) out.push(this.edgeArrow(s, { id: 'light', pulse, color: '#ffd54f', name: 'Свет', icon: '☀' }));
 			}
 		}
 		// v19: chests and star shards lying off-screen get an arrow each (the nearest ITEM_ARROWS), as long as they lie.
@@ -5105,26 +5262,26 @@ export class Renderer {
 		items.sort((p, q) => p.d - q.d);
 		for (const o of items.slice(0, ITEM_ARROWS)) {
 			const s = this.toScreen(o.x, o.y, this.tmp);
-			if (!this.onScreen(s)) out.push(this.edgeArrow(s, { pulse, color: '#ffd54f', name: o.kind === 'chest' ? 'Сундук' : 'Осколок', icon: '★' }));
+			if (!this.onScreen(s)) out.push(this.edgeArrow(s, { id: `item${o.x},${o.y}`, pulse, color: '#ffd54f', name: o.kind === 'chest' ? 'Сундук' : 'Осколок', icon: '★' }));
 		}
 		// Off-screen event spot (altar, cursed chest, golden shade) gets a gold arrow; the star shard has its item arrow.
 		const ev = game.event();
 		if (ev && !(ev.def.id === 'fog' || ev.def.id === 'streak' || (ev.def.id === 'cursed' && ev.phase === 1) || (ev.def.id === 'star' && ev.phase === 1))) {
 			const s = this.toScreen(ev.x, ev.y, this.tmp);
-			if (!this.onScreen(s)) out.push(this.edgeArrow(s, { pulse, color: '#ffd54f', name: ev.def.arrow ?? ev.def.name, icon: '★' }));
+			if (!this.onScreen(s)) out.push(this.edgeArrow(s, { id: 'event', pulse, color: '#ffd54f', name: ev.def.arrow ?? ev.def.name, icon: '★' }));
 		}
 		if (b.route) for (const p of b.route.points) {
 			const d=ROUTES[b.route.id], s=this.toScreen(p.x,p.y,this.tmp);
 			if (!this.onScreen(s)) {
 				const dist=Math.round(Math.hypot(p.x-game.local.x,p.y-game.local.y));
-				out.push(this.edgeArrow(s,{pulse,color:d.color,name:d.target+' · '+dist+' ед.',icon:'✦',kind:'route'}));
+				out.push(this.edgeArrow(s,{id:`route${p.x},${p.y}`,pulse,color:d.color,name:d.target+' · '+dist+' ед.',icon:'✦',kind:'route'}));
 			}
 		}
 		if (b.cv) {
 			const c = b.cv, s = this.toScreen(c.x, c.y, this.tmp);
 			if (!this.onScreen(s)) {
 				const dist = Math.round(Math.hypot(c.x - game.local.x, c.y - game.local.y));
-				out.push(this.edgeArrow(s, { pulse: .9, color: '#ffe082', name: `Караван · ${dist} ед.`, dist, icon: '◆', kind: 'caravan' }));
+				out.push(this.edgeArrow(s, { id: 'caravan', pulse: .9, color: '#ffe082', name: `Караван · ${dist} ед.`, dist, icon: '◆', kind: 'caravan' }));
 			}
 		}
 		// Keep the nearest three destinations readable; the radar always includes the whole network.
@@ -5133,7 +5290,7 @@ export class Renderer {
 			const posts = op.posts.filter(p => p[5] < 2).map(p => ({ p, d: Math.hypot(p[1] - game.local.x, p[2] - game.local.y) })).sort((a, b) => a.d - b.d);
 			for (const { p, d } of posts.slice(0, 3)) {
 				const s = this.toScreen(p[1], p[2], this.tmp);
-				if (!this.onScreen(s)) out.push(this.edgeArrow(s, { pulse: 0.9, color: p[5] === 1 ? '#ffe082' : '#ffab70',
+				if (!this.onScreen(s)) out.push(this.edgeArrow(s, { id: 'post' + p[0], pulse: 0.9, color: p[5] === 1 ? '#ffe082' : '#ffab70',
 					name: `${p[5] === 1 ? 'Сундук' : 'Аванпост'} ${p[0]} · ${Math.round(d)} ед.`, icon: '⚑', kind: 'outpost' }));
 			}
 		}
@@ -5145,19 +5302,39 @@ export class Renderer {
 			const s = this.toScreen(m.x, m.y, this.tmp);
 			if (this.onScreen(s)) continue;
 			const meta = game.meta(m.pid);
-			out.push(this.edgeArrow(s, { pulse, color: meta.color, name: `${m.def.short} · ${shortName(meta.name)}`, icon: m.def.icon, kind: 'mark' }));
+			out.push(this.edgeArrow(s, { id: 'mark' + m.pid, pulse, color: meta.color, name: `${m.def.short} · ${shortName(meta.name)}`, icon: m.def.icon, kind: 'mark' }));
 		}
 
 		// #676: the way back to the own flag.
 		const flag = this.signs?.flag;
 		if (flag) {
 			const s = this.toScreen(flag.x, flag.y, this.tmp);
-			if (!this.onScreen(s)) out.push(this.edgeArrow(s, { pulse: 0.8, color: '#a5f0c6', name: 'Знамя', icon: '⚑', kind: 'flag' }));
+			if (!this.onScreen(s)) out.push(this.edgeArrow(s, { id: 'flag', pulse: 0.8, color: '#a5f0c6', name: 'Знамя', icon: '⚑', kind: 'flag' }));
 		}
 
 		// Downed allies last: drawn on top of everything else.
 		out.sort((p, q) => (p.kind === 'down') - (q.kind === 'down'));
+		const glide = this.arrowGlide ??= new PointerGlide();
+		for (const a of out) Object.assign(a, glide.move(a.id, a.x, a.y, now));
+		glide.sweep(now);
 		return out;
+	}
+
+	// #695: is the body in sight? Not when the window edge cuts it off or a panel lies over it. A pointer that is already
+	// shown waits for the body to come out by some px more, so it does not blink on the border.
+	seesFallen(s, pid) {
+		const hidden = this.fallenHidden ??= new Set(), more = hidden.has(pid) ? 10 : 0, m = FALLEN_EDGE + more;
+		const out = s.x < m || s.x > this.w - m || s.y < m || s.y > this.h - m
+			|| (this.arrowBox.panels ?? []).some((o) => s.x > o.l - 6 - more && s.x < o.r + 6 + more && s.y > o.t - 6 - more && s.y < o.b + 6 + more);
+		if (out) hidden.add(pid); else hidden.delete(pid);
+		return !out;
+	}
+
+	// Seconds since this client first saw the ally down.
+	fallenFor(pid, now) {
+		const since = this.fallenSince ??= new Map();
+		if (!since.has(pid)) since.set(pid, now);
+		return now - since.get(pid);
 	}
 
 	// #144 chat bubbles in screen pixels above the author's name, under the DOM HUD and the chat panel. Each bubble is
@@ -5345,12 +5522,24 @@ export class Renderer {
 		B.mmY = r.width ? r.top - 16 : Infinity;
 		B.obs = this.hudRects(ARROW_OBSTACLES);
 		B.soft = this.hudRects(ARROW_SOFT);
+		const ltrb = (o) => ({ l: o.left, t: o.top, r: o.right, b: o.bottom });
+		B.panels = [...B.obs, ...this.hudRects(ARROW_PANELS)].map(ltrb);
+		if (r.width) B.panels.push({ l: B.mmX, t: B.mmY, r: r.right + 16, b: r.bottom + 16 });
+		B.passing = B.soft.map(ltrb);
 	}
 
+	// A place on the line to the target, clear of the panels (#695). In a window too tight for that:
 	// Projects screen point `s` from the screen centre onto the arrow box; a pointer whose icon or caption would lie on the
 	// left HUD moves to the nearest free spot (#311). `ang` stays the bearing of the target.
 	edgeArrow(s, a) {
 		const B = this.arrowBox;
+		a.size ??= ARROW_SIZE;
+		const spot = B.panels && turnedPointer({ w: this.w, h: this.h, target: s, caption: this.captionSize(a), size: a.size,
+			hard: B.panels, soft: B.passing, taken: this.edgeTaken });
+		if (spot) {
+			this.edgeTaken?.push(...spot.boxes);
+			return Object.assign(a, { x: spot.x, y: spot.y, ang: spot.ang, cap: spot.cap, placed: true });
+		}
 		const cx = this.w / 2, cy = this.h / 2;
 		const dx = s.x - cx, dy = s.y - cy;
 		const kx = dx > 0 ? (B.r - cx) / dx : dx < 0 ? (B.l - cx) / dx : Infinity;
@@ -5378,10 +5567,14 @@ export class Renderer {
 		// fixed box, so the spot does not breathe with it.
 		const c = Math.cos(a.ang), s = Math.sin(a.ang);
 		const hw = 14 * Math.abs(c) + 13 * Math.abs(s), hh = 14 * Math.abs(s) + 13 * Math.abs(c);
-		const text = (a.icon ?? '✝') + ' ' + a.name;
-		const size = this.overlay?.labelSizes?.get(text) ?? { w: Math.min(220, 14 + 8 * text.length), h: 18 };
+		const size = this.captionSize(a);
 		const left = x + (c > 0.35 ? -size.w : c < -0.35 ? 0 : -size.w / 2) - c * 20, top = y - size.h / 2 - s * 22;
 		return [{ l: x - hw, t: y - hh, r: x + hw, b: y + hh }, { l: left, t: top, r: left + size.w, b: top + size.h }];
+	}
+
+	captionSize(a) {
+		const text = (a.icon ?? '✝') + ' ' + a.name;
+		return this.overlay?.labelSizes?.get(text) ?? { w: Math.min(220, 14 + 8 * text.length), h: 18 };
 	}
 
 	// Off the left HUD; with `soft`, also off the soft boxes (the Lord's bar, the banner, toasts); with `taken`, also off
@@ -5625,14 +5818,14 @@ function mergeByAngle(list) {
 		if (last && a.ang - last.ang1 < ALLY_MERGE) {
 			last.ang1 = a.ang;
 			last.n += a.n;
-			if (a.d < last.d) Object.assign(last, { sx: a.sx, sy: a.sy, d: a.d, color: a.color, name: a.name });
+			if (a.d < last.d) Object.assign(last, { pid: a.pid, sx: a.sx, sy: a.sy, d: a.d, color: a.color, name: a.name });
 		} else out.push({ ...a, ang1: a.ang });
 	}
 	if (out.length > 1) {
 		const first = out[0], last = out[out.length - 1];
 		if (first.ang + TAU - last.ang1 < ALLY_MERGE) {
 			first.n += last.n;
-			if (last.d < first.d) Object.assign(first, { sx: last.sx, sy: last.sy, d: last.d, color: last.color, name: last.name });
+			if (last.d < first.d) Object.assign(first, { pid: last.pid, sx: last.sx, sy: last.sy, d: last.d, color: last.color, name: last.name });
 			out.pop();
 		}
 	}

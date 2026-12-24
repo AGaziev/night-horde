@@ -1,9 +1,9 @@
+import { MOVES } from '../public/shared/smithy.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { xpForNext } from '../public/shared/content.js';
 import { Room } from './game.js';
 import { RunStore, logText } from './runlog.js';
 import { smithyTick } from './smithy.js';
@@ -25,11 +25,16 @@ test('#672 personal cards and repeat ranks survive results, storage and rebuildi
 	const r = start({ smithy: true, forgeItems: true, forgeLevels: true });
 	const tokens = [];
 	for (const h of r.heroes.values()) {
-		for (let n = 0; n < 58; n++) r.addXp(h, xpForNext(h.level, 2));
+		const own = h.pid === 1 ? 'teeth' : 'special';
+		// Only the third hand taken on time promises both personal cards, whatever the seed. In a queue due evolutions
+		// take its place (#693), and a long run may never show the personal cards. The other 55 levels wait in the queue.
+		for (let n = 0; n < 3; n++) r.addXp(h, r.xpNeed(h));
 		for (let n = 0; n < 57; n++) {
-			const { id } = h.smithyChoice;
+			if (n === 3) for (let k = 0; k < 55; k++) r.addXp(h, r.xpNeed(h));
+			const { id, options } = h.smithyChoice;
+			if (n === 2) assert.ok(options.includes(own), own + ' is in the third hand');
 			tokens.push(id);
-			r.handle(h.pid, { t: 'smithy', id, i: n === 2 ? h.pid - 1 : 0 });
+			r.handle(h.pid, { t: 'smithy', id, i: Math.max(0, options.indexOf(own)) });
 		}
 		tokens.push(h.smithyChoice.id);
 	}
@@ -42,8 +47,8 @@ test('#672 personal cards and repeat ranks survive results, storage and rebuildi
 		assert.equal(p.smithyRewards.filter(([, type]) => type === 'pick').length, 57);
 		assert.equal(p.build.smithy.stage, 57);
 		assert.equal(p.build.smithy.levels, true);
-		assert.deepEqual(p.build.smithy, h.smithy);
-		assert.deepEqual(card.players[i].smithy, h.smithy);
+		assert.deepEqual(p.build.smithy, { ...h.smithy, moves: MOVES });
+		assert.deepEqual(card.players[i].smithy, p.build.smithy);
 		const line = log.summary.find(s => s.includes(p.name) && s.includes('кузня'));
 		assert.match(line, i === 0 ? /Двузубец/ : /Ножны/);
 		assert.match(line, /×[2-9]|×[1-9]\d/);

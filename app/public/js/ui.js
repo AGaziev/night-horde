@@ -1,3 +1,4 @@
+import { styles } from '/shared/arsenal.js';
 import { dailyLabel } from '/shared/daily.js';
 import { LIVING_STATS } from '/shared/living-stats.js';
 import { BannerQueue, midnightBanner } from '/shared/banner-queue.js';
@@ -8,9 +9,9 @@ import { MAPS, MAP_IDS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
 import { ICON_ATLAS_FILE, ICON_ORDER, iconCell, iconCellStyle } from '/shared/icon-atlas.js';
 import { HORDE_RULESET, HORDE_MAX_HEROES, HORDE_BOSS_AT, HORDE_BOSS_TYPE, HORDE_SECONDS } from '/shared/horde-content.js';
 
-export function heroVerbLine(id, smithy = false) {
+export function heroVerbLine(id, smithy = false, levels = false) {
 	const verb = HERO_VERBS[id];
-	const line = smithy && id === 'smith' ? 'Раскали горн — молоты ударят сильнее'
+	const line = smithy && levels && styles[id] ? styles[id].line : smithy && id === 'smith' ? 'Раскали горн — молоты ударят сильнее'
 		: smithy && id === 'ranger' ? 'На полном гоне рывок оставляет капкан' : verb.line;
 	return `★ ${verb.name}: ${line}`;
 }
@@ -281,7 +282,8 @@ export class UI {
 			return;
 		}
 		const box = $('toasts');
-		const n = el('div', 'toast' + (kind === 'info' || revival || down ? ' info' : ''), msg);
+		const n = el('div', 'toast' + (kind === 'info' || revival || down || kind?.fallen != null ? ' info' : ''), msg);
+		if (kind?.fallen != null) n.fallen = kind.fallen; // #731: who lies, for the news of the fall
 		if (revival) revival.toast = n;
 		if (down) {
 			n.setAttribute('aria-live', 'off');
@@ -492,13 +494,14 @@ export class UI {
 				card.appendChild(el('span', 'hero-sr', h.name));
 			}
 			card.appendChild(name);
-			card.appendChild(el('div', 'hero-desc', h.desc));
+			const desc = card.appendChild(el('div', 'hero-desc', h.desc));
 			const w = WEAPONS[h.weapon];
 			// #121: the weapon's atlas icon before its name.
 			const wLine = el('div', 'hero-weapon');
+			let weaponLabel;
 			if (w) {
 				wLine.appendChild(atlasIcon(el('span', 'px-inline', w.icon), 'weapon', h.weapon));
-				wLine.appendChild(el('span', '', ` ${w.name}`));
+				weaponLabel = wLine.appendChild(el('span', '', ` ${w.name}`));
 			}
 			card.appendChild(wLine);
 			const stats = card.appendChild(el('div', 'hero-stats', `❤ ${h.hp} · ➜ ${h.speed}`));
@@ -539,7 +542,7 @@ export class UI {
 			const slot = el('div', 'hero-slot');
 			slot.append(card, story);
 			grid.appendChild(slot);
-			this.heroCards.set(id, { card, cv, img, lock, cond, taken, holder, loan, stats, ability, kin });
+			this.heroCards.set(id, { card, cv, img, lock, cond, taken, holder, loan, stats, ability, kin, desc, weaponLabel });
 		}
 		this.selectHero(selected, '#90a4ae');
 	}
@@ -597,9 +600,15 @@ export class UI {
 		this.unlocked = unlocked;
 		this.achStats = stats;
 		const smithy = !!this.lastLobby?.[0].smithy;
-		for (const [id, { card, lock, cond, ability, kin }] of this.heroCards) {
+		const levels = smithy && this.lastLobby?.[0].forgeLevels;
+		for (const [id, { card, lock, cond, ability, kin, desc, weaponLabel }] of this.heroCards) {
+			const style = levels && styles[id];
+			if (styles[id]) {
+				if (desc) desc.textContent = style?.desc ?? HEROES[id].desc;
+				if (weaponLabel) weaponLabel.textContent = ' ' + (style?.name ?? WEAPONS[HEROES[id].weapon].name);
+			}
 			if (kin) kin.hidden = smithy;
-			if (ability) ability.textContent = heroVerbLine(id, smithy);
+			if (ability) ability.textContent = heroVerbLine(id, smithy, levels);
 			const open = unlocked.has(id);
 			card.classList.toggle('locked', !open);
 			card.setAttribute('aria-disabled', String(!open));
@@ -1657,6 +1666,12 @@ export class UI {
 
 	// Game over
 
+	// #691: the host changed on the open results; a redraw when the sprites arrive must know it too.
+	setOverHost(isHost) {
+		if (this.lastOver) this.lastOver[2] = isHost;
+		$('over-again').hidden = !isHost;
+	}
+
 	renderOver(msg, me, isHost) {
 		this.lastOver = [msg, me, isHost];
 		const title = $('over-title');
@@ -1859,7 +1874,7 @@ export class UI {
 			this.set('hud-caravan', 'hidden', false);
 			this.set('hud-caravan-reward', 'text', game.ruleset === 'living'
 				? 'Каждый герой получит легендарную карту из груза и 25% опыта до следующего уровня. Живые герои восстановят 20% максимального здоровья.'
-				: game.smithy ? 'Оружие всего отряда станет сильнее. Каждый получит 25% опыта до уровня, а живые герои восстановят 20% здоровья.'
+				: game.smithy ? 'Оружие всего отряда станет сильнее. Каждый получит ' + (game.forgeLevels ? '12,5' : '25') + '% опыта до уровня, а живые герои восстановят 20% здоровья.'
 				: 'Награда каждому — легендарная перековка случайного своего предмета (оружию +2 уровня и переброс, артефакту легендарная прибавка) и 25% порога следующего уровня. Если все подходящие предметы максимальны — один переброс. Живым дополнительно лечение на 20% максимального здоровья, павшие не воскреснут. Можно пройти мимо.');
 			if (!this.caravanObserver && typeof ResizeObserver === 'function') this.watchCaravan();
 		}
@@ -2472,14 +2487,16 @@ export class UI {
 		this.downed = !!down;
 		if (!this.levelup) return;
 		const levels = this.smithy?.game?.smithy;
-		const queued = levels?.levels && levels.choice;
-		const defer = this.downed && (Boolean(queued) || !this.levelup.hidden || this.forgeBusy());
-		if (queued) pending = levels.pending - 1;
+		// #692: a forge hand stays open and takes the same keys while the hero is down.
+		const open = this.downed && Boolean(levels?.levels && levels.choice);
+		const defer = this.downed && (!this.levelup.hidden || this.forgeBusy());
 		const line = $('hud-down-offer');
 		if (line) {
-			const text = pending > 0 ? `Выбор улучшения ждёт подъёма · ещё ${pending} в очереди` : 'Выбор улучшения ждёт подъёма';
-			if (line.hidden !== !defer) line.hidden = !defer;
-			if (defer && line.textContent !== text) line.textContent = text;
+			const text = open ? 'Пока лежишь, выбирай карты · 1–3'
+				: pending > 0 ? `Выбор улучшения ждёт подъёма · ещё ${pending} в очереди` : 'Выбор улучшения ждёт подъёма';
+			const show = open || defer;
+			if (line.hidden !== !show) line.hidden = !show;
+			if (show && line.textContent !== text) line.textContent = text;
 		}
 		if (defer === !!this.offerDefer) return;
 		this.offerDefer = defer;

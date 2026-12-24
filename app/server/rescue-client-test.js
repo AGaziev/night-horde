@@ -107,7 +107,7 @@ for (const missing of ['break', 'success', 'opening', 'middle']) {
 const { BannerQueue, midnightBanner } = await import('../public/shared/banner-queue.js');
 const main = fs.readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
 const cases = main.slice(main.indexOf("case 'down':"), main.indexOf("case 'relic':", main.indexOf("case 'down':")));
-const notify = new Function('kind', 'arg', 'state', 'ui', 'game', '$', main.match(/const helpSuffix = .*?;/)[0] + 'switch(kind){' + cases + '}');
+const notify = new Function('kind', 'arg', 'state', 'ui', 'game', '$', main.match(/const fallText = .*?;/)[0] + 'switch(kind){' + cases + '}');
 for (const up of [['up', 2], ['up', 2, 'rescue', 1, 54]]) {
 	for (const priority of [false, true]) {
 		let now = 0, visible = null;
@@ -129,9 +129,9 @@ for (const up of [['up', 2], ['up', 2, 'rescue', 1, 54]]) {
 	}
 }
 {
-	const pending = ['Отмашка', 'Мия пал — поднимите его!', 'Ян пал — поднимите его!'];
-	const children = pending.map(textContent => ({ textContent, remove: () => pending.splice(pending.indexOf(textContent), 1) }));
+	const pending = ['Отмашка', 'Мия на земле — помогите встать!', 'Ян на земле — помогите встать!'];
+	const children = pending.map((textContent, i) => ({ textContent, fallen: [undefined, 2, 3][i], remove: () => pending.splice(pending.indexOf(textContent), 1) }));
 	const ally = { isDirector: () => false, meta: () => ({ name: 'Мия' }) };
 	notify('up', 2, { me: 1 }, {}, ally, () => ({ children }));
-	assert.deepEqual(pending, ['Отмашка', 'Ян пал — поднимите его!']);
+	assert.deepEqual(pending, ['Отмашка', 'Ян на земле — помогите встать!']);
 }

@@ -1,9 +1,10 @@
 // #672. XP grants personal decisions. The shared clock still drives the v92/v94 fallback.
 import { randomUUID } from 'node:crypto';
 import { BASE_MAGNET, MAX_LEVEL } from '../public/shared/content.js';
-import { allowed, gearOf, options, specs } from '../public/shared/arsenal.js';
+import { allowed, dealt, gearOf, options, specs } from '../public/shared/arsenal.js';
+import { EVOLUTION_HANDS, evolutionChoices } from '../public/shared/evolutions.js';
 import { VITALS, heartHp } from '../public/shared/forge-vitals.js';
-import { drawVital, newVitals, noteVital, passVital, triggerBandage, useBandage } from './forge-vitals.js';
+import { drawBandage, drawLine, moveLine, newVitals, noteVital, passVital, triggerBandage, useBandage } from './forge-vitals.js';
 import { ITEM_STEPS, ITEM_WINDOW, itemOptions } from '../public/shared/forge-items.js';
 import {
 	SMITHY_STEPS, SMITHY_WINDOW, SMITHY_GEAR, createSmithy, smithyBuild, smithyOptions, applySmithy,
@@ -64,12 +65,30 @@ function advance(h, stage, until) {
 // always reflects the player's last pick, even after gaining many levels at once.
 const pending = h => h.level - 1 - h.smithy.stage;
 
-function offerLevel(room, h) {
+// #693. Levels count when they are earned: a due evolution jumps over the queue and waits for one open hand at most.
+// The first hand always teaches a move of the body. A turn with nothing to show yet is kept.
+function evolutionTurn(h) {
+	const { picks } = h.smithy, turn = h.evoTurns;
+	if (!picks.length || !(EVOLUTION_HANDS[turn] <= h.level - 1)) return -1;
+	return evolutionChoices(h.hero, picks, h.arsenal, h.forgeSeed, turn).length ? turn : -1;
+}
+
+function offerLevel(room, h, displayed = null) {
 	h.smithyChoice = null;
 	if (pending(h) <= 0) return;
-	const vital = drawVital(room, h);
+	const bandage = drawBandage(h);
+	if (!displayed) { // T stays inside the same hand
+		h.evoTurn = bandage ? -1 : evolutionTurn(h);
+		if (h.evoTurn >= 0) h.evoTurns++;
+	}
+	if (h.evoTurn >= 0) moveLine(h);
+	const vital = bandage ?? (h.evoTurn >= 0 ? null : drawLine(room, h));
 	if (vital) noteVital(h, vital);
-	h.smithyChoice = { id: randomUUID(), options: options(h.hero, h.smithy.items, h.forgeSeed, h.forgeRejects, vital) };
+	// Only accepted choices advance the personal draw. Keep earlier rerolls
+	// private, including a displaced bandage. Resuming resends the same hand.
+	h.forgeShown = displayed ? [...(h.forgeShown ?? []), ...displayed] : [];
+	const cards = options(h.hero, h.smithy.picks, h.forgeSeed, h.forgeRejects, vital, displayed, h.evoTurn, h.forgeShown);
+	h.smithyChoice = { id: randomUUID(), options: cards };
 }
 
 export function initSmithy(room, h) {
@@ -83,6 +102,9 @@ export function initSmithy(room, h) {
 	if (clock.forgeLevels) {
 		h.smithy.levels = true;
 		h.smithy.items = [];
+		h.smithy.picks = [];
+		h.evoTurns = 0;
+		h.evoTurn = -1;
 		h.arsenal = gearOf(h.smithy.items);
 		h.forgeSeed = Math.floor(Math.random() * 2 ** 32);
 		h.forgeRejects = 0;
@@ -136,14 +158,15 @@ export function smithyAction(room, pid, msg) {
 			h.rerolls--;
 			h.forgeRejects++;
 			h.smithyRewards.push([Math.round(room.time * 10) / 10, 'reroll']);
-			offerLevel(room, h);
+			offerLevel(room, h, choice.options);
 			return sendSmithy(room, h);
 		}
 		const id = choice.options[msg.i];
-		if (!allowed(h.arsenal, id)) return;
+		if (!allowed(h.arsenal, id, h.hero)) return;
 		passVital(h, id);
-		h.smithy.items.push(id);
-		h.smithy.stage = h.smithy.items.length;
+		h.smithy.items.push(...dealt(h.arsenal, id));
+		h.smithy.picks.push(id);
+		h.smithy.stage = h.smithy.picks.length;
 		h.arsenal = gearOf(h.smithy.items);
 		h.forgeRejects = 0;
 		updateGear(room, h); // «Крепкое сердце» fills its own increase, once

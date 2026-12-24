@@ -1,7 +1,7 @@
 // Wave 4 random events (content.js EVENTS): one at a time for the whole group, announced with a banner and a hint.
 // The room calls tick() every tick and the hooks below; the active event goes to clients as snapshot `ev`.
 import {
-	EVENTS, EVENT_RULES, EVENT_INDEX, ALTAR_DEALS, STAR_SHARD, ENEMIES, ELITE_AFFIXES, xpForNext, enemyHpScale, enemyDmgScale,
+	EVENTS, EVENT_RULES, EVENT_INDEX, ALTAR_DEALS, STAR_SHARD, ENEMIES, ELITE_AFFIXES, enemyHpScale, enemyDmgScale,
 	spawnRateScale, CHEST_FLOOR,
 } from '../public/shared/content.js';
 
@@ -306,7 +306,7 @@ export class Events {
 	starShard() {
 		const room = this.room;
 		for (const o of room.heroes.values()) {
-			room.addXp(o, xpForNext(o.level, room.heroes.size) * STAR_SHARD.lvlFrac);
+			room.addLevelShare(o, STAR_SHARD.lvlFrac);
 			if (room.isLiving) room.healLiving(o,STAR_SHARD.heal);
 			else if (o.st === 0) o.hp = Math.min(o.maxHp, o.hp + STAR_SHARD.heal);
 		}

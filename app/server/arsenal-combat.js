@@ -1,12 +1,26 @@
 // #672. A cast snapshots its gear and source. Only a native attack can leave an
 // anchor, start a return or copy itself. Secondary strikes can still light powder.
-import { BLADE_MEND, ENEMIES, HEROES, PLAYER_IFRAMES, TICK_HZ } from '../public/shared/content.js';
-import { GUARD, specs } from '../public/shared/arsenal.js';
-import { castCdMul, fullChase, stanceBack } from './hero-verbs.js';
+import { ENEMIES, HEROES, PLAYER_IFRAMES, TICK_HZ } from '../public/shared/content.js';
+import { GUARD, specs, HAMMER_REACH } from '../public/shared/arsenal.js';
+import { castCdMul, fullChase } from './hero-verbs.js';
 import { angle, position, point, round, distance, shotKind, ring, hitCircle, spearKick, zap } from './smithy-native.js';
 import { count, effectSource, later, tickBarbs, usable } from './arsenal-effects.js';
 
-const TAU = Math.PI * 2;
+import { mountRow } from './evo-puppet.js';
+import * as ranger from './evo-ranger.js';
+import * as witch from './evo-witch.js';
+import * as spearmaiden from './evo-spearmaiden.js';
+import * as stormcaller from './evo-stormcaller.js';
+import * as alchemist from './evo-alchemist.js';
+import * as knight from './evo-knight.js';
+import * as smith from './evo-smith.js';
+import * as herald from './evo-herald.js';
+
+// Each native weapon can override its aim/cast and own a short-lived state.
+// Shared strikes retain the launch-time gear, including flag and spring copies.
+const weapons = { knight, alchemist, stormcaller, spearmaiden, witch, ranger, smith, herald };
+const api = { fire, missile, sourceFor, lineStrike, fromImpact, radial, nearLine, edge, targetFor };
+
 const lane = [1, 1.14, 1.45, 1.78, 2.1, 2.36, 2.63, 2.9];
 const boss = [1, 1, 1.09, 1.2, 1.26, 1.3, 1.35, 1.4];
 const lord = [2.13, 2.05, 2.6, 3.2, 3.4, 3.45, 3.4, 3.35];
@@ -52,7 +66,6 @@ function build(room, h, source, scale = 1) {
 		still: 0,
 		lines: [],
 		needles: [],
-		hammers: [],
 		flint: 0,
 	});
 	if (s.gear !== b) {
@@ -102,6 +115,11 @@ function wire(room, p, q, cut) {
 	room.fx.push(['wire', round(p.x), round(p.y), round(q.x), round(q.y), Number(cut)]);
 }
 
+// #710. A standing thread is state, see threadRow(). Events only sound: 0, just strung, 1, it cut someone.
+function twang(room, x, y, cut) {
+	room.fx.push(['thread', round(x), round(y), cut]);
+}
+
 function sourceFor(c, first) {
 	const { b, area, base, power, src } = c;
 	return { ...src, arsenalHit: { b, area, base, power, onFirst: first } };
@@ -123,16 +141,18 @@ function lineStrike(c, from, to, r, dmg) {
 }
 
 function strand(at, h, until = Infinity) {
-	return { ...position(at), from: position(h), old: position(h), until, hit: new Set(), show: 0, armed: false };
+	return { ...position(at), from: position(h), old: position(h), until, hit: new Set(), armed: false };
 }
 
 function fromImpact(c, e) {
 	const { room, h, b, s, area, kind, p, a, power, mul } = c;
 	const at = position(e);
+	weapons[h.hero]?.impact?.(c, e, api);
 	if (kind === 'main') {
 		if (b.cord && distance(at, h) >= 10) {
 			s.lines.push(strand(at, h, room.time + c.k.coil));
 			if (s.lines.length > b.cord) s.lines.shift();
+			twang(room, at.x, at.y, 0);
 		}
 		if (b.scythe)
 			later(c, 0.31, () => {
@@ -161,13 +181,6 @@ function fromImpact(c, e) {
 		later(c, 0.115, () =>
 			lineStrike(c, point(at, cross, -95 * area), point(at, cross, 95 * area), 9 * area, power * mul * 0.67)
 		);
-	}
-	if (b.special && c.id === 'aura') {
-		later(c, 0.38, () => {
-			ring(c, at, 68 * area, 1);
-			hitCircle(c, at, 68 * area, power * mul * 0.68, sourceFor(c));
-			count(h, 'special');
-		});
 	}
 	if (c.id === 'bolt') {
 		const r = 44 * area;
@@ -220,6 +233,7 @@ function missile(c, start, dir, mul, primary) {
 		shot.onEnd = lodge;
 		shot.onHit = lodge;
 	}
+	return shot;
 }
 
 function storm(c, src) {
@@ -247,8 +261,9 @@ function flask(c, spot, small) {
 	const { room, h, b, p, area, power, mul } = c;
 	const r = (small ? 37 : 51) * area,
 		dmg = power * mul * (small ? 0.5 : 1);
-	const id = room.nextId++;
-	room.fx.push(['lob', id, round(p.x), round(p.y), round(spot.x), round(spot.y), 0.24, round(room.time * 1000) / 1000, 1]);
+	const id = room.nextId++, dose = alchemist.pour(c, small);
+	const appearance = dose?.charge ? (dose.charge.gold ? 2 : 1) : dose?.pink ? 3 : 0;
+	room.fx.push(['lob', id, round(p.x), round(p.y), round(spot.x), round(spot.y), 0.24, round(room.time * 1000) / 1000, 4 + appearance]);
 	later(c, 0.24, () => {
 		const src = sourceFor(c, small ? null : e => fromImpact(c, e));
 		hitCircle(c, spot, r, dmg, src);
@@ -258,68 +273,20 @@ function flask(c, spot, small) {
 		const z = room.addPatch(h, spot.x, spot.y, r, 1.65, dmg * 0.29, 0.43, effectSource(c.src, 'potion'), 0, 'mixture', 15, {
 			wet: true,
 			slow: 0.18,
-			zk: 3,
+			zk: 5 + appearance % 3,
 			firstTick: { src: wet, seen: new Set() },
 		});
 		z.t = z.tick;
+		alchemist.land(c, dose, z, dmg);
 		if (b.special) z.onEmpty = () => radial(c, spot, r, dmg, 'special', 3);
 	});
-}
-
-function spin(c, src) {
-	const { room, h, p, b, power, mul, range, s, a } = c;
-	const qty = b.teeth ? 2 : 1;
-	const center = c.kind === 'main' || c.kind === 'spring' ? h : p;
-	for (let j = 0; j < qty; j++) {
-		if (s.hammers.length >= 24) s.hammers.shift();
-		s.hammers.push({
-			center,
-			a: a + j * Math.PI,
-			born: room.time,
-			src: j ? sourceFor(c, e => fromImpact({ ...c, kind: 'side' }, e)) : src,
-			dmg: power * mul * (j ? 0.71 : b.teeth ? 0.71 : 1),
-			range,
-			seen: new Set(),
-			drop: !j && b.special,
-			area: c.area,
-		});
-	}
-	// Off-centre hammer strikes need a visible warning like the hero's own orbit.
-	if (center !== h) ring(c, p, range, 3);
-}
-
-function hitHammers(c) {
-	const { room, h, s } = c;
-	let n = 0;
-	for (const q of s.hammers) {
-		const progress = (room.time - q.born) / 0.58,
-			center = q.center;
-		if (progress >= 1) {
-			const target = q.drop && room.nearestFrom(center, [], q.range + 52);
-			if (target) radial(c, target, 56 * q.area, q.dmg * 0.82, 'special', 3);
-			continue;
-		}
-		s.hammers[n++] = q;
-		const dir = q.a + progress * TAU,
-			head = point(center, dir, q.range * 0.78),
-			r = 22 * q.area;
-		for (const e of room.grid.query(center.x, center.y, q.range + r + room.maxEnemyR, [])) {
-			if (e.dead || q.seen.has(e.id)) continue;
-			if (distance(head, e) > r + e.r && (Math.cos(angle(center, e) - dir) <= 0.79 || distance(center, e) > q.range + e.r))
-				continue;
-			q.seen.add(e.id);
-			room.hurtEnemy(e, q.dmg, h, q.src);
-			if (h.mods.armor > 0) h.guard = Math.min(3, h.guard + 1);
-		}
-	}
-	s.hammers.length = n;
 }
 
 // Reach of the weapons that count the body of a target. 0 for those aiming at its centre.
 function bodyReach({ id, b, area }, range) {
 	if (id === 'whip') return range + (b.special ? 155 + 17 * area : 7 * (area - 1));
-	if (id === 'aura') return range + (b.teeth ? 76 * area : 9 * (area - 1));
-	if (id === 'orbit') return Math.max(range, range * 0.78 + 22 * area);
+	if (id === 'aura') return range + 24 * (area - 1) + (b.teeth ? 76 * area : 0);
+	if (id === 'orbit') return range + HAMMER_REACH;
 	return 0;
 }
 
@@ -349,8 +316,8 @@ function targetFor(c, p, range) {
 			best = Infinity;
 		for (const e of room.grid.query(p.x, p.y, reach + room.maxEnemyR, [])) {
 			if (e.dead) continue;
-			const d = distance(p, e);
-			if (d < best && d <= reach + (id === 'aura' ? e.r * 0.5 : e.r)) {
+			const d = distance(p, e) + (e.hold?.debt ? 1000 : 0); // a body on a lace is the last target
+			if (d < best && d <= reach + (e.hold?.debt ? 1000 : 0) + (id === 'aura' ? e.r * 0.5 : e.r)) {
 				nearest = e;
 				best = d;
 			}
@@ -365,11 +332,17 @@ function targetFor(c, p, range) {
 	return c.room.nearestFrom(p, [], range);
 }
 
+function aim(c, p, kind, range) {
+	const target = weapons[c.h.hero]?.aim?.(c, p, kind, range, api);
+	return target === undefined ? targetFor(c, p, range) : target;
+}
+
 function fire(model, from, kind, mul = 1) {
-	const { room, h, id, k, b, area, power, s } = model;
+	const { room, h, id, k, b, s } = model;
 	const p = position(from),
 		range = k.range + (kind === 'flag' ? 23 * (b.silk || 0) : 0);
-	const target = targetFor(model, p, range);
+	if (s !== h.arsenalState || !usable(room, h)) return false;
+	const target = aim(model, p, kind, range);
 	if (!target) return false;
 	const a = angle(p, target);
 	const c = { ...model, p, a, kind, mul, range, target };
@@ -382,6 +355,7 @@ function fire(model, from, kind, mul = 1) {
 			later(c, 0.09, () => fire(c, at, 'flag', 0.45 + (b.flag - 1) * 0.18));
 		}
 	}
+	if (weapons[h.hero]?.fire?.(c, src, api)) return true;
 	switch (id) {
 		case 'spear':
 			if (b.teeth) {
@@ -398,33 +372,6 @@ function fire(model, from, kind, mul = 1) {
 				for (const j of [-1, 1]) missile(c, point(p, a + Math.PI / 2, j * 19), a + j * 0.25, mul * 0.67, j < 0);
 			} else missile(c, p, a, mul, true);
 			break;
-		case 'whip': {
-			const radius = range + 7 * (area - 1);
-			const dmg = mul * power * (b.teeth ? 0.88 : 1);
-			let hits = room.bladeArc(h, a, b.teeth ? 360 : 164, radius, dmg, src, 0, null, null, p);
-			if (!b.teeth) hits += room.bladeArc(h, a + Math.PI, stanceBack(h, 0), radius, dmg, src, 0, null, null, p);
-			if (kind === 'main' && hits >= BLADE_MEND.hits && room.time >= (h.mendT ?? 0)) {
-				h.mendT = room.time + BLADE_MEND.every;
-				h.hp = Math.min(h.maxHp, h.hp + BLADE_MEND.hp);
-			}
-			if (b.special) later(c, 0.16, () => lineStrike(c, p, point(p, a, range + 155), 17 * area, power * mul * 0.56));
-			break;
-		}
-		case 'orbit':
-			spin(c, src);
-			break;
-		case 'aura': {
-			const radius = range + 9 * (area - 1);
-			ring(c, p, radius, 1);
-			hitCircle(c, p, radius, power * mul, src);
-			if (b.teeth)
-				later(c, 0.23, () => {
-					const r = range + 76 * area;
-					ring(c, p, r, 1, true);
-					hitCircle(c, p, r, e => (distance(p, e) + e.r >= range + 8 ? power * mul * 0.82 : 0), sourceFor(c));
-				});
-			break;
-		}
 		case 'lightning':
 			storm(c, src);
 			break;
@@ -467,7 +414,7 @@ export function castArsenal(room, h, id, w, dt, scale, source) {
 	if (!cast && !source.echo && activeFlag(c)) cast = fire(c, c.s.flag, 'flag', 0.45 + (c.b.flag - 1) * 0.18);
 	// Preserve the fractional tick across consecutive shots. An empty field
 	// polls for targets, never banks attacks while waiting for one.
-	w.t = cast ? (h.mods.cdMul * castCdMul(room, h, id)) / c.k.rate - carry : 0.08;
+	w.t = cast ? (c.k.tempo * h.mods.cdMul * castCdMul(room, h, id)) / c.k.rate - carry : 0.08;
 	return true;
 }
 
@@ -504,16 +451,13 @@ function cut(c, line, flag) {
 			}
 		}
 	}
-	if (cut || room.time >= line.show) {
-		wire(room, line, h, cut);
-		line.show = room.time + (cut ? 0.16 : 0.26);
-	}
+	if (cut) twang(room, (line.x + h.x) / 2, (line.y + h.y) / 2, 1);
 	line.old = position(h);
 }
 
 function release(c) {
 	const { h, s, k, b } = c;
-	if (!s.stored || !targetFor(c, h, k.range)) return;
+	if (!s.stored || !aim(c, h, 'spring', k.range)) return;
 	const qty = s.stored,
 		at = position(h),
 		from = s.loadedAt;
@@ -530,6 +474,7 @@ function plant(c) {
 	c.s.flag = strand(c.h, c.h);
 	c.s.placed = true;
 	ring(c, c.h, 32, 1);
+	if (c.b.two) twang(c.room, c.h.x, c.h.y, 0);
 	count(c.h, 'plant');
 }
 
@@ -577,13 +522,15 @@ export function tickArsenal(room, dt) {
 		if (!h.arsenal) continue;
 		if (!usable(room, h)) {
 			h.arsenalState = null;
+			if (h.hero === 'knight' && h.verb) h.verb.riposte = false;
 			h.arsenalBarbs?.clear();
 			continue;
 		}
 		const c = passive(room, h),
 			{ s, b } = c;
+		const old = s.old;
 		movement(c, dt);
-		if (s.hammers.length) hitHammers(c);
+		weapons[h.hero]?.step?.(c, dt, old, api);
 		if (s.needles.length) {
 			s.needles = s.needles.filter(q => {
 				if (q.until <= room.time) return false;
@@ -607,6 +554,23 @@ export function tickArsenal(room, dt) {
 		}
 		tickBarbs(room, h);
 	}
+}
+
+// #687. A move that eats enemy shots says where and when, on the shot's own clock:
+// shot(room, h, shot, radius, start, step, ox, oy) => { at, resolve() } or null. The shot
+// flies from (ox, oy) for `step` seconds from `start`. resolve() runs only if nothing
+// stopped it earlier, returns whether it is really gone.
+export function shotImpacts(room, shot, radius, start, step, ox, oy, events) {
+	for (const h of room.heroes.values()) {
+		const cut = weapons[h.hero]?.shot;
+		if (!cut || !usable(room, h)) continue;
+		const hit = cut(room, h, shot, radius, start, step, ox, oy);
+		if (hit) events.push({ resolve: () => true, ...hit, s: shot, h, id: shot.id, kind: -2 });
+	}
+}
+
+export function afterVerbDash(room, h) {
+	weapons[h.hero]?.dash?.(room, h);
 }
 
 export function arsenalDash(room, h) {
@@ -660,6 +624,13 @@ function readyBits(room, h, s) {
 	return bits;
 }
 
+// #710. Every thread that hangs right now: [1 when a string runs to the flag, then x, y of each cord].
+// The other end is the hero, so the row changes only when a thread appears or goes.
+function threadRow(s) {
+	const string = s.gear.two && s.flag ? 1 : 0;
+	return string || s.lines.length ? [string, ...s.lines.flatMap(q => [round(q.x), round(q.y)])] : null;
+}
+
 // [stored, guard, flag state, flag x, flag y] and an optional tail: lodged knives or 0, ready bits,
 // server time of the next planting. The time stays the same for the whole stop, so the row is not resent
 // each snapshot. Gaps between two position packets are shorter than 0.1 s and must not announce a stop.
@@ -675,6 +646,19 @@ export function arsenalRow(h, room = null) {
 	else if (bits || plantAt) row.push(0);
 	if (bits || plantAt) row.push(bits);
 	if (plantAt) row.push(plantAt);
+	// Keep the original move at 8. Its HUD, the witch's double and the
+	// renderer can still read it when only a different move is active.
+	const module = live ? weapons[h.hero] : null;
+	const weapon = module?.row?.(h, room);
+	const extra = module?.extraRow?.(h, room);
+	const ride = live ? mountRow(h, room.time) : null;
+	const threads = live && s ? threadRow(s) : null;
+	const tail = [weapon, extra, ride, threads];
+	while (tail.length && !tail.at(-1)) tail.pop();
+	if (tail.length) {
+		while (row.length < 8) row.push(0);
+		row.push(...tail.map(q => q || 0));
+	}
 	return row;
 }
 

@@ -11,6 +11,7 @@ import { HORDE_RULESET, HORDE_ARENA, HORDE_COMBAT, HORDE_BOSS_AT, HORDE_BOSS_TYP
 import { MARKS } from '/shared/marks.js';
 import { createSmithy, SMITHY_GEAR } from '/shared/smithy.js';
 import { gearOf, specs } from '/shared/arsenal.js';
+import { rideHeading } from '/shared/evo-mount.js';
 
 // Cards that «Изгнать» accepts: plain weapons, artifacts and overclock variants (the server checks the same).
 export const canBan = (c) => (c?.kind === 'living' && c.ban === true) || (c?.kind === 'weapon' && !!WEAPONS[c.id]) || c?.kind === 'passive' || c?.kind === 'ovr';
@@ -57,7 +58,7 @@ const TRAP_SNAP_LIFE = 0.3;
 
 // Player row indexes in snapshot `p`.
 // verb: [a, b] (server/hero-verbs.js), arsenal: [stored, guard, flag state, flag x, flag y] and an optional tail:
-// lodged knives or 0, ready bits, server time of the next planting (server/arsenal-combat.js arsenalRow).
+// lodged knives or 0, ready bits, server time of the next planting, weapon geometry (server/arsenal-combat.js arsenalRow).
 export const P = { pid: 0, x: 1, y: 2, hp: 3, maxHp: 4, level: 5, xp: 6, xpNext: 7, st: 8, rev: 9, fx: 10, fy: 11, w: 12, ward: 13, heroShield: 14, verb: 15, arsenal: 16 };
 
 // Own charges drive weapon behavior; a temporary Bastion gift is display-only support.
@@ -119,6 +120,7 @@ export class Game {
 		this.hordeStatusAt = 0;
 		this.hordeResyncTime = -Infinity; this.hordeResyncAt = 0; this.hordeQueuedFx = null;
 		this.hordeFx = [];
+		this.forgeFx = new Map();
 		this.looks = new Map();
 		this.authors = new Map();
 		this.players = new Map(); // pid -> {pid, name, hero, color}
@@ -256,6 +258,7 @@ export class Game {
 		this.smithy = null;
 		this.forgeItems = false;
 		this.forgeLevels = false;
+		this.forgeFx.clear();
 		this.arsenal = null;
 		this.smithyOpen = false;
 		this.shots.clear();
@@ -401,6 +404,7 @@ export class Game {
 		this.smithy = null;
 		this.forgeItems = false;
 		this.forgeLevels = false;
+		this.forgeFx.clear();
 		this.arsenal = null;
 		this.smithyOpen = false;
 	}
@@ -494,7 +498,17 @@ export class Game {
 	}
 
 	// Prediction speed at a point: run modifiers times the map ground («Гиблая топь» pools), as the server simulates enemies.
-	moveMulAt(x, y) { return this.speedMul() * mapSpeedAt(this.map, x, y); }
+	moveMulAt(x, y) {
+		const ride = this.ride(); // off the ground: pools do not slow it
+		return this.speedMul() * (ride ? ride.speed : mapSpeedAt(this.map, x, y));
+	}
+
+	// #687: something carries the own hero, p[16][10] = [speed %, until in hundredths, glides, degrees a second].
+	ride() {
+		if (!this.forgeLevels) return null;
+		const q = this.myRow()?.[P.arsenal]?.[10];
+		return q && this.teleNow() * 100 < q[1] ? { speed: q[0] / 100, glide: !!q[2], turn: q[3] } : null;
+	}
 
 	clearHordeCombat() {
 		this.hordeStatuses.clear(); this.hordeFx.length = 0;
@@ -663,6 +677,7 @@ export class Game {
 			// Server time went backwards: a new run.
 			this.snaps.length = 0;
 			this.livingFx.length = 0;
+			this.forgeFx.clear();
 			this.resetClock();
 			this.shots.clear();
 			this.hostile.clear();
@@ -731,6 +746,10 @@ export class Game {
 				} else this.livingFx.push({ ev, start });
 			}
 			if (ev[0] === 'dawn') this.dawnSeen = true;
+		}
+		// Restore still active flasks without replaying impacts or sounds.
+		if (msg.zLooks) {
+			for (let i = 0; i + 1 < msg.zLooks.length; i += 2) this.zk.set(msg.zLooks[i], msg.zLooks[i + 1]);
 		}
 		// Keys replay the run-scoped fusion retirement ledger after a missed cancel delta.
 		for (const [kind, id] of msg.consumedAttacks ?? []) this.shotEvent(['cancel', kind, id]);
@@ -1001,6 +1020,11 @@ export class Game {
 		return !r || r[P.st] !== 1;
 	}
 
+	// #731: whoever lies, directs or has no hero yet cannot lift anybody.
+	canLift() {
+		return !this.isDirector() && this.myRow()?.[P.st] === 0;
+	}
+
 	// Living allies by pid; a lost target passes to the next living one, getting up returns the camera home.
 	// #182: a lift takes the camera to the body. #226: if it breaks off, the camera glides back to the ally watched
 	// before it, when that ally is still there (otherwise it stays on the body); getting up forgets that ally.
@@ -1159,7 +1183,13 @@ export class Game {
 			const caught = alive && this.myTrap();
 			const living = this.ruleset === 'living';
 			if (living && alive && !unacknowledged) this.liveAim = input.aim();
-			const v = alive && input.vector(living);
+			let v = alive && input.vector(living);
+			const ride = alive && this.ride();
+			if (ride?.glide) {
+				// Released keys end the ride after a moment. Until then it rolls on.
+				this.rideIdle = v.x || v.y ? 0 : (this.rideIdle || 0) + dt;
+				v = this.rideIdle > .25 ? v : rideHeading({ x: this.local.fx || 1, y: this.local.fy || 0 }, v, ride.turn, dt);
+			} else this.rideIdle = 0;
 			if (caught) {
 				// «Капкан»: the hero stands where the teeth shut; the left/right of the keys or the stick tugs at the chain.
 				this.local.x = caught.x;
@@ -1771,6 +1801,15 @@ export class Game {
 		this.sound?.fx(ev, this);
 		this.lordPoseEvent(ev, snap);
 		switch (ev[0]) {
+			case 'forgefx': {
+				if (!this.forgeLevels || !Number.isInteger(ev[2])) break;
+				const pid = ev[1];
+				if (!this.forgeFx.has(pid)) this.forgeFx.set(pid, []);
+				const list = this.forgeFx.get(pid);
+				if (list.length >= 48) list.shift();
+				list.push({ data: ev.slice(2), start: this.fxTm ?? snap.tm, age: 0 });
+				break;
+			}
 			case 'living':
 				if (this.ruleset === 'living' && !Number.isFinite(ev[10])) this.livingFx.push({ ev, start: this.fxTm ?? snap.tm });
 				break;
@@ -2223,6 +2262,10 @@ export class Game {
 
 	updateEffects(dt) {
 		compact(this.hordeFx, (fx) => (fx.t += dt) < fx.life);
+		for (const [pid, events] of this.forgeFx) {
+			compact(events, fx => (fx.age = Math.max(0, this.view.tm - fx.start)) < 1);
+			if (!events.length) this.forgeFx.delete(pid);
+		}
 		this.shake = Math.max(0, this.shake - dt * 40);
 		this.hurtFlash = Math.max(0, this.hurtFlash - dt * 3);
 		if (this.dawn) this.dawn.t += dt;

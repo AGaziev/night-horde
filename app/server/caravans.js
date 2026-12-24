@@ -1,4 +1,4 @@
-import { enemyHpScale, xpForNext } from '../public/shared/content.js';
+import { enemyHpScale } from '../public/shared/content.js';
 
 export const CARAVAN = Object.freeze({
 	from: .35, until: .55, speed: 45, route: 900, pursuit: 720, leash: 520, preparation: 1.2,
@@ -88,7 +88,7 @@ export function claimCaravan(room) {
 	for (const h of room.heroes.values()) {
 		if (room.isLiving) room.livingAward(h,c.cargo,'caravan');
 		else room.legendaryReforge(h, 'caravan');
-		room.addXp(h, xpForNext(h.level, room.heroes.size) * .25);
+		room.addLevelShare(h, .25);
 		if (room.isLiving) room.healLiving(h,h.maxHp * .2);
 		else if (h.st === 0) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * .2);
 	}

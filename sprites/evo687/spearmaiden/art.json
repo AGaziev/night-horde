@@ -1,0 +1,160 @@
+{
+  "evo_spearmaiden_rank": {
+    "file": "evo_spearmaiden_rank.png",
+    "cell": [
+      104,
+      64
+    ],
+    "frames": 1,
+    "fps": 0,
+    "anchor": [
+      89,
+      32
+    ],
+    "bodyRadius": 20
+  },
+  "evo_spearmaiden_wing": {
+    "file": "evo_spearmaiden_wing.png",
+    "cell": [
+      224,
+      192
+    ],
+    "frames": 1,
+    "fps": 0,
+    "anchor": [
+      112,
+      96
+    ],
+    "bodyRadius": 0
+  },
+  "evo_spearmaiden_stake": {
+    "file": "evo_spearmaiden_stake.png",
+    "cell": [
+      36,
+      64
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      18,
+      62
+    ]
+  },
+  "evo_spearmaiden_pole": {
+    "file": "evo_spearmaiden_pole.png",
+    "cell": [
+      112,
+      128
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      56,
+      126
+    ]
+  },
+  "evo_spearmaiden_sod": {
+    "file": "evo_spearmaiden_sod.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      32,
+      62
+    ]
+  },
+  "evo_spearmaiden_shade": {
+    "file": "evo_spearmaiden_shade.png",
+    "cell": [
+      40,
+      16
+    ],
+    "frames": 1,
+    "fps": 0,
+    "anchor": [
+      20,
+      8
+    ]
+  },
+  "evo_spearmaiden_splinter": {
+    "file": "evo_spearmaiden_splinter.png",
+    "cell": [
+      72,
+      72
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      36,
+      36
+    ]
+  },
+  "evo_spearmaiden_crash": {
+    "file": "evo_spearmaiden_crash.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      48,
+      48
+    ]
+  },
+  "evo_spearmaiden_puff": {
+    "file": "evo_spearmaiden_puff.png",
+    "cell": [
+      64,
+      48
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      32,
+      46
+    ]
+  },
+  "evo_spearmaiden_dizzy": {
+    "file": "evo_spearmaiden_dizzy.png",
+    "cell": [
+      40,
+      24
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      20,
+      12
+    ]
+  },
+  "evo_spearmaiden_kick": {
+    "file": "evo_spearmaiden_kick.png",
+    "cell": [
+      48,
+      48
+    ],
+    "frames": 1,
+    "fps": 0,
+    "anchor": [
+      24,
+      24
+    ]
+  },
+  "evo_spearmaiden_gust": {
+    "file": "evo_spearmaiden_gust.png",
+    "cell": [
+      96,
+      72
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      48,
+      36
+    ]
+  }
+}
