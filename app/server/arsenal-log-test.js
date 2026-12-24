@@ -26,8 +26,8 @@ test('#672 personal cards and repeat ranks survive results, storage and rebuildi
 	const tokens = [];
 	for (const h of r.heroes.values()) {
 		const own = h.pid === 1 ? 'teeth' : 'special';
-		// Only the third hand taken on time promises both personal cards, whatever the seed. In a queue
-		// due evolutions go ahead of it (#693) and a long run may never show them. The rest waits in the queue.
+		// Only the third hand taken on time promises both personal cards, whatever the seed. In a queue due evolutions
+		// take its place (#693), and a long run may never show the personal cards. The other 55 levels wait in the queue.
 		for (let n = 0; n < 3; n++) r.addXp(h, r.xpNeed(h));
 		for (let n = 0; n < 57; n++) {
 			if (n === 3) for (let k = 0; k < 55; k++) r.addXp(h, r.xpNeed(h));
