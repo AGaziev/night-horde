@@ -5,10 +5,14 @@ import { Hub } from './game.js';
 import { runStore } from './runlog.js';
 import { PROTO, clientProto } from './snapshot-codec.js';
 import { HEROES, TICK_HZ } from '../public/shared/content.js';
-import { evolutionPairs } from '../public/shared/evolutions.js';
-import { sandboxCards } from '../public/shared/sandbox.js';
+import { evolutionBriefs } from '../public/shared/card-brief.js';
+import { common } from '../public/shared/arsenal.js';
+import { evolutionCards, evolutionPairs, evolutionTraits } from '../public/shared/evolutions.js';
+import { sandboxCards, sandboxProof } from '../public/shared/sandbox.js';
 
 const dt = 1 / TICK_HZ;
+// Whatever evolutions the heroes have now.
+const [[A, A2], [B, B2]] = evolutionPairs('witch'), OTHER = evolutionPairs('knight')[0][0];
 function setup() {
 	const sent = [], hub = new Hub((pid, msg, json) => sent.push([pid, structuredClone(msg), json]), { smithy: true, forgeItems: true, forgeLevels: true });
 	const ends = [];
@@ -24,7 +28,7 @@ function setup() {
 	const run = sec => { for (let i = 0; i < sec * TICK_HZ; i++) hub.tick(dt); };
 	const got = (pid, t) => sent.filter(([p, m]) => p === pid && m.t === t).map(([, m]) => m);
 	const row = pid => got(1, 'lobby').at(-1).players.find(p => p.pid === pid);
-	const open = (evo = 'sabbath', grow = false) => { hub.handle(2, { t: 'sandbox', op: 'open', evo, grow }); return room.sandboxes.get(2); };
+	const open = (evo = A, grow = false) => { hub.handle(2, { t: 'sandbox', op: 'open', evo, grow }); return room.sandboxes.get(2); };
 	return { hub, room, sent, ends, run, got, row, open };
 }
 
@@ -32,11 +36,11 @@ test('a player goes to the sandbox and back, the room does not notice', () => {
 	const { hub, room, sent, run, got, row, open } = setup();
 	hub.handle(2, { t: 'ready', v: true });
 	const was = { ...room.members.get(2) };
-	const box = open('witchHat', true);
+	const box = open(B, true);
 	assert.equal(room.state, 'lobby');
 	assert.equal(row(2).sandbox, true, 'the squad sees where he is');
 	assert.equal(row(1).sandbox, undefined);
-	assert.deepEqual(got(2, 'start').at(-1).sandbox, { evo: 'witchHat', grow: true, done: [] });
+	assert.deepEqual(got(2, 'start').at(-1).sandbox, { evo: B, grow: true, done: [] });
 	assert.equal(got(1, 'start').length, 0);
 	run(2);
 	assert.ok(got(2, 's').length > 10 && !got(1, 's').length, 'only he gets the meadow');
@@ -68,32 +72,32 @@ test('every hero can try three evolutions and the development of each', () => {
 		assert.equal(room.sandboxes.size, 1);
 	}
 	const { room, open } = setup();
-	open('outpost');
+	open(OTHER);
 	open('nonsense');
 	assert.equal(room.sandboxes.size, 0, 'a move of another hero is refused');
 });
 
 test('a switch clears the meadow and leaves the hero where he stands', () => {
 	const { hub, run, got, open } = setup();
-	const box = open('sabbath');
+	const box = open(A);
 	run(3);
 	const h = box.heroes.get(2), epoch = h.moveEpoch;
 	hub.handle(2, { t: 'pos', epoch, seq: 1, x: h.x + 20, y: h.y, fx: 1, fy: 0 });
 	assert.ok(box.enemies.length);
 	box.changedAt = 0;
-	hub.handle(2, { t: 'sandbox', op: 'set', evo: 'witchHat', grow: true });
+	hub.handle(2, { t: 'sandbox', op: 'set', evo: B, grow: true });
 	const now = box.heroes.get(2), start = got(2, 'start').at(-1);
-	assert.equal(start.sandbox.evo, 'witchHat');
+	assert.equal(start.sandbox.evo, B);
 	assert.equal(box.enemies.length, 0);
 	assert.deepEqual([now.x, now.y], [h.x, h.y]);
 	assert.ok(now.moveEpoch > epoch);
-	assert.ok(!now.arsenal.sabbath && now.arsenal.witchToad);
+	assert.ok(!now.arsenal[A] && now.arsenal[B2]);
 });
 
 test('the start of the host takes everybody, late messages of the meadow do nothing', () => {
 	for (const scheduled of [false, true]) {
 		const { hub, room, run, got, open } = setup();
-		const box = open('sabbath', true);
+		const box = open(A, true);
 		run(2);
 		const { moveEpoch } = box.heroes.get(2), old = box.runLog.id;
 		if (scheduled) {
@@ -113,7 +117,7 @@ test('the start of the host takes everybody, late messages of the meadow do noth
 		const { x, y } = h;
 		hub.handle(2, { t: 'pos', epoch: moveEpoch, seq: 9, x: 3000, y: 3000, fx: 1, fy: 0 });
 		hub.handle(2, { t: 'dash', run: old, request: 5, expiresAt: Date.now() + 500, x: 1, y: 0 });
-		hub.handle(2, { t: 'sandbox', op: 'open', evo: 'sabbath' });
+		hub.handle(2, { t: 'sandbox', op: 'open', evo: A });
 		assert.deepEqual([h.x, h.y, !!h.dash], [x, y, false]);
 		assert.equal(room.sandboxes.size, 0);
 	}
@@ -121,7 +125,7 @@ test('the start of the host takes everybody, late messages of the meadow do noth
 
 test('a lost connection freezes the meadow, the return puts the player back on it', () => {
 	const { hub, sent, run, got, open } = setup();
-	const box = open('sabbath');
+	const box = open(A);
 	run(2);
 	hub.setOffline(2, true);
 	const { time } = box;
@@ -150,7 +154,7 @@ test('another hero, a second tab, other rules and a leave close the sandbox', ()
 	};
 	for (const [name, act] of Object.entries(cases)) {
 		const s = setup();
-		s.open('sabbath');
+		s.open(A);
 		act(s);
 		assert.equal(s.room.sandboxes.size, 0, name);
 		assert.ok(!s.got(1, 'lobby').at(-1).players.some(p => p.sandbox), name);
@@ -158,7 +162,7 @@ test('another hero, a second tab, other rules and a leave close the sandbox', ()
 	for (const name of ['daily', 'horde']) {
 		const s = setup();
 		cases[name](s);
-		s.open('sabbath');
+		s.open(A);
 		assert.equal(s.room.sandboxes.size, 0, 'nothing to try: ' + name);
 	}
 });
@@ -166,7 +170,7 @@ test('another hero, a second tab, other rules and a leave close the sandbox', ()
 test('nobody falls and nothing is won', () => {
 	const { room, ends, run, got, open } = setup();
 	const stored = runStore.runs.length;
-	const box = open('sabbath', true), h = box.heroes.get(2);
+	const box = open(A, true), h = box.heroes.get(2);
 	h.weapons.get('bolt').t = 0;
 	run(60);
 	assert.ok(box.kills > 0, 'the hero fights');
@@ -188,7 +192,7 @@ test('nobody falls and nothing is won', () => {
 
 test('guests come in small groups and wait for a player who went away', () => {
 	const { run, open } = setup();
-	const box = open('witchHat'), h = box.heroes.get(2);
+	const box = open(B), h = box.heroes.get(2);
 	h.weapons.clear();
 	let most = 0;
 	for (let i = 0; i < 40; i++) { run(1); most = Math.max(most, box.enemies.filter(e => !e.dead).length); }
@@ -204,22 +208,22 @@ test('guests come in small groups and wait for a player who went away', () => {
 
 test('a move that worked is said once at a time and remembered', () => {
 	const { hub, run, got, open } = setup();
-	const box = open('witchHat', true), h = box.heroes.get(2);
+	const box = open(B, true), h = box.heroes.get(2);
 	run(.1);
-	h.arsenalStats = { witchHat: 1 };
+	h.arsenalStats = { [sandboxProof(B)[0]]: 1 };
 	run(.1);
-	h.arsenalStats.witchHat = 2;
+	h.arsenalStats[sandboxProof(B)[0]] = 2;
 	run(.1);
-	assert.deepEqual(got(2, 'sandbox').map(m => m.done), ['witchHat']);
-	h.arsenalStats.witchToad = 1;
+	assert.deepEqual(got(2, 'sandbox').map(m => m.done), [B]);
+	h.arsenalStats[sandboxProof(B2)[0]] = 1;
 	run(.1);
-	assert.deepEqual(got(2, 'sandbox').map(m => m.done), ['witchHat', 'witchToad']);
+	assert.deepEqual(got(2, 'sandbox').map(m => m.done), [B, B2]);
 	box.changedAt = 0;
-	hub.handle(2, { t: 'sandbox', op: 'set', evo: 'sabbath', grow: false });
-	assert.deepEqual(got(2, 'start').at(-1).sandbox.done, ['witchHat', 'witchToad']);
+	hub.handle(2, { t: 'sandbox', op: 'set', evo: A, grow: false });
+	assert.deepEqual(got(2, 'start').at(-1).sandbox.done, [B, B2]);
 });
 
-test('a knight who stops gets his gate from the ordinary rules', () => {
+test('a knight who stops gets his gate from the ordinary rules', { skip: !evolutionCards.outpost }, () => {
 	const { hub, room, run, got } = setup();
 	hub.handle(1, { t: 'sandbox', op: 'open', evo: 'outpost' });
 	const h = room.sandboxes.get(1).heroes.get(1);
@@ -232,12 +236,54 @@ test('a knight who stops gets his gate from the ordinary rules', () => {
 
 test('a fault on one meadow ends only this meadow', () => {
 	const { hub, room, open } = setup();
-	const box = open('sabbath'), { error } = console;
-	hub.handle(1, { t: 'sandbox', op: 'open', evo: 'outpost' });
+	const box = open(A), { error } = console;
+	hub.handle(1, { t: 'sandbox', op: 'open', evo: OTHER });
 	console.error = () => {};
 	try {
 		box.moveEnemies = () => { throw new Error('test'); };
 		hub.tick(dt);
 	} finally { console.error = error; }
 	assert.deepEqual([...room.sandboxes.keys()], [1]);
+});
+
+test('a pair the sandbox has never heard of is played like any other, whatever its data', () => {
+	const pairs = evolutionPairs('witch'), odd = ['newMove', 'newGrowth'];
+	const card = (group, needs) => [1, group, 'Новинка', 'Сделай так. И ещё так.', '', 'special', needs, 'witch', 0];
+	const clean = () => { for (const id of odd) for (const table of [evolutionCards, common, evolutionBriefs, evolutionTraits]) delete table[id]; };
+	pairs.push(odd);
+	try {
+		for (const [name, brief, trait] of [
+			['ordinary', ['dash', 'Что-то будет']], ['no brief, no traits'], ['unknown movement', ['jump', 'Прыгни']], ['empty', [], {}],
+			['strange', {}, { needs: 'teeth', proof: 5 }], ['unknown names', ['run', ''], { needs: ['nothing'], proof: ['nobody'] }], ['no proof', ['stop', 'Стой'], { proof: [] }],
+		]) for (const grow of [false, true]) {
+			clean();
+			for (const [i, id] of odd.entries()) {
+				evolutionCards[id] = common[id] = card(6 + i, i ? [odd[0]] : null);
+				if (brief) evolutionBriefs[id] = brief;
+				if (trait) evolutionTraits[id] = trait;
+			}
+			const { room, run, got, open } = setup(), box = open(odd[0], grow);
+			run(4);
+			assert.equal(room.sandboxes.get(2), box, name);
+			assert.ok(box.enemies.length >= 7, name);
+			assert.ok(box.heroes.get(2).arsenal[odd[0]], name);
+			if (trait) continue;
+			(box.heroes.get(2).arsenalStats ??= {})[odd[+grow]] = 1;
+			run(.1);
+			assert.equal(got(2, 'sandbox').at(-1).done, odd[+grow], name + ': the counter is named by the card');
+		}
+	} finally {
+		clean();
+		pairs.pop();
+	}
+	assert.equal(evolutionPairs('witch').length, 3);
+});
+
+test('the sandbox names no evolution in its own code', async () => {
+	const { readFileSync } = await import('node:fs');
+	for (const file of ['./sandbox.js', '../public/shared/sandbox.js', '../public/js/sandbox.js']) {
+		const code = readFileSync(new URL(file, import.meta.url), 'utf8');
+		for (const id of Object.keys(evolutionCards)) assert.ok(!new RegExp(`['"]${id}['"]|[{,]\\s*${id}:`).test(code), file + ' ' + id);
+	}
+	for (const { needs = [] } of Object.values(evolutionTraits)) for (const id of needs) assert.ok(common[id], id);
 });

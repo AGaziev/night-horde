@@ -160,3 +160,17 @@ export function evolutionChoices(hero, picks, b, seed, turn, rejects = 0) {
 	// T shows the card that did not fit. Without one it must not take the best of the hand away.
 	return rejects && cards.length > 2 ? cards.slice(2, 3) : cards.slice(0, 2);
 }
+
+// #708. The sandbox reads this. Both fields are optional, an ordinary pair needs no row here:
+// `needs` are ordinary cards the move grows on, `proof` the counters that say the player did it, if not the one named by the id.
+export const evolutionTraits = {
+	focus: { needs: ['teeth'] },
+	stormcallerTroika: { needs: ['special'] },
+	rangerHeads: { proof: ['rangerBare'] },
+	rangerTow: { proof: ['rangerLash', 'rangerRam', 'rangerMow'] },
+	quicksilver: { proof: ['caught'] },
+	alchemistTiny: { proof: ['crush'] },
+	smithTurnip: { proof: ['smithPull'] },
+	heraldHat: { proof: ['heraldButt'] },
+	heraldTail: { proof: ['heraldCollapse'] },
+};

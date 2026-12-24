@@ -4,6 +4,7 @@ import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { readyCount, seatLabel, SANDBOX_LABEL } from '../public/shared/camp.js';
 import { evolutionCards, evolutionPairs } from '../public/shared/evolutions.js';
+import { common } from '../public/shared/arsenal.js';
 import { MOVES, evolutionBriefs } from '../public/shared/card-brief.js';
 
 registerHooks({ resolve: (id, context, next) => next(id.startsWith('/shared/') ? new URL('../public' + id, import.meta.url).href : id, context) });
@@ -102,6 +103,26 @@ test('news of the lobby keep the player on the meadow, a closed sandbox or a run
 	box.begin({ sandbox: { evo: first, grow: false } });
 	box.begin({});
 	assert.deepEqual([box.active, nodes.sandbox.hidden, toasts.length], [false, true, 1]);
+});
+
+test('a new pair without a brief or a picture still opens: its name and what its card says', () => {
+	const pairs = evolutionPairs('knight'), odd = ['newMove', 'newGrowth'];
+	pairs.push(odd);
+	for (const id of odd) evolutionCards[id] = common[id] = [1, 6, 'Новинка', 'Сделай так. И ещё так.', '', 'special', null, 'knight'];
+	evolutionBriefs.newGrowth = ['jump', 'Прыгни'];
+	try {
+		const { box } = setup();
+		box.begin({ sandbox: { evo: 'newMove', grow: true } });
+		const [one, two] = nodes['sandbox-moves'].children;
+		assert.ok(one.textContent.includes('Новинка') && one.textContent.includes('Сделай так.') && !one.textContent.includes('И ещё'));
+		assert.ok(two.textContent.includes('Прыгни'));
+		assert.ok(!/undefined|null/.test(nodes['sandbox-moves'].textContent + nodes['sandbox-tabs'].textContent + nodes['sandbox-grow'].textContent));
+		assert.equal(nodes['sandbox-tabs'].children.length, 4);
+	} finally {
+		for (const id of odd) { delete evolutionCards[id]; delete common[id]; }
+		delete evolutionBriefs.newGrowth;
+		pairs.pop();
+	}
 });
 
 test('the squad sees where he is and does not wait for him', () => {

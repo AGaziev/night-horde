@@ -1,7 +1,8 @@
 // #708. The sandbox of the lobby: the hero on a meadow of his own, the move to repeat and the evolutions to switch.
 // The fight itself is an ordinary run for the rest of the client. The server says what is on and what has worked.
 import { evolutionCards, evolutionPairs } from '/shared/evolutions.js';
-import { MOVES, evolutionBriefs } from '/shared/card-brief.js';
+import { MOVES } from '/shared/card-brief.js';
+import { sandboxHint } from '/shared/sandbox.js';
 import { readyCount } from '/shared/camp.js';
 import { moveIcon, weaponIcon } from './smithy.js';
 
@@ -36,8 +37,9 @@ export function setupSandbox({ net, sound, me, hud, notify, doc = document, win 
 	}
 
 	function row(id) {
-		const [move, line] = evolutionBriefs[id], n = el('li', 'sandbox-move', moveIcon(move, 32),
-			el('b', '', MOVES[move]), el('kbd', '', KEYS[move]), el('span', 'sandbox-text', el('em', '', evolutionCards[id][2]), line), el('span', 'sandbox-praise', PRAISE));
+		const { move, line } = sandboxHint(id);
+		const n = el('li', 'sandbox-move', ...(move ? [moveIcon(move, 32), el('b', '', MOVES[move]), el('kbd', '', KEYS[move])] : []),
+			el('span', 'sandbox-text', el('em', '', evolutionCards[id][2]), line), el('span', 'sandbox-praise', PRAISE));
 		n.dataset.card = id;
 		return n;
 	}

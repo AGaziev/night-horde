@@ -5,7 +5,7 @@ import { DEFAULT_MODE, HEROES, RUN_SECONDS, TICK_HZ } from '../public/shared/con
 import { DEFAULT_MAP } from '../public/shared/maps.js';
 import { evolutionPairs } from '../public/shared/evolutions.js';
 import { gearOf } from '../public/shared/arsenal.js';
-import { sandboxCards } from '../public/shared/sandbox.js';
+import { sandboxCards, sandboxHint, sandboxProof } from '../public/shared/sandbox.js';
 
 // Open grass of the default map, the same places the reels of the lobby are filmed on.
 const MEADOWS = {
@@ -13,19 +13,7 @@ const MEADOWS = {
 	knight: [-2280, -8400], smith: [8100, -2970], herald: [8910, -6660], stormcaller: [4920, -1770],
 };
 // The side a group comes from, by the movement that casts the move. Half turns from the way the hero goes.
-const BEHIND = [1], TWICE = [1, 1], AHEAD = [0, 0], AROUND = [0, 1];
-const SIDES = {
-	sabbath: BEHIND, rangerHeads: BEHIND, spearmaidenFence: BEHIND, knightSpringboard: BEHIND, smithAccordion: BEHIND,
-	fuel: BEHIND, stormcallerLeap: BEHIND, stormcallerTroika: TWICE, heraldTail: TWICE, stormcallerCloud: TWICE,
-	focus: AROUND, outpost: AROUND, smithNails: AROUND, spearmaidenMaypole: AROUND, knightOle: AROUND, whirl: AROUND,
-	witchBroom: AHEAD, witchHat: AHEAD, rangerSheaf: AHEAD, alchemistTiny: AHEAD, quicksilver: AHEAD, ranks: AHEAD,
-	heraldHat: AHEAD, heraldRide: AHEAD,
-};
-// The move worked when one of these counters of the fight grew: what the player did, not what the weapon did by itself.
-const PROOF = {
-	rangerHeads: ['rangerBare'], rangerTow: ['rangerLash', 'rangerRam', 'rangerMow'], quicksilver: ['caught'],
-	alchemistTiny: ['crush'], smithTurnip: ['smithPull'], heraldHat: ['heraldButt'], heraldTail: ['heraldCollapse'],
-};
+const SIDES = { dash: [1], run: [0, 0], turn: [0, 1], stop: [0, 1] };
 const GROUP = 7, FOE = 'ghoul', TOUGH = 14;
 const FIRST = .8, REST = 1.5, PATIENCE = 14, SECOND = 2.5;
 const AWAY = 45; // nobody at the keyboard: no new guests
@@ -103,7 +91,7 @@ export const sandboxOf = Room => class Sandbox extends Room {
 		const h = this.heroes.get(this.pid), stats = h?.arsenalStats;
 		if (!stats) return;
 		for (const id of sandboxCards(this.evo, this.grow).slice(-1 - this.grow)) {
-			const n = (PROOF[id] ?? [id]).reduce((sum, key) => sum + (stats[key] ?? 0), 0);
+			const n = sandboxProof(id).reduce((sum, key) => sum + (stats[key] ?? 0), 0);
 			if (n <= (this.seen[id] ?? 0)) continue;
 			this.seen[id] = n;
 			if (this.time < (this.praised[id] ?? 0)) continue;
@@ -127,7 +115,7 @@ export const sandboxOf = Room => class Sandbox extends Room {
 		}
 		if (near <= 1 && !this.pending.length) this.groupAt = Math.min(this.groupAt, this.time + REST);
 		const here = this.time - Math.max(0, h.movedT) < AWAY;
-		const sides = SIDES[this.evo];
+		const sides = SIDES[sandboxHint(this.evo).move] ?? SIDES.stop;
 		// Never more than two groups on the meadow.
 		if (here && !this.pending.length && this.time >= this.groupAt && near <= (2 - sides.length) * GROUP + 1) {
 			h.hp = h.maxHp;
