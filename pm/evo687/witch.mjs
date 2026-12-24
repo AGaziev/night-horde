@@ -17,7 +17,7 @@ const flier = v => {
 // Runs round the pack that follows her and goes for the lit place when the circle is nearly closed.
 const ringer = v => {
 	const g = v.extra?.[1], s = ringer;
-	if (g?.length > 1) return { ...dir(g[4] - v.me.x, g[5] - v.me.y), dash: tight(v) >= 4 };
+	if (g?.length > 1 && (g[3] > 0 || v.extra[2])) return { ...dir(g[4] - v.me.x, g[5] - v.me.y), dash: tight(v) >= 4 };
 	const h = heap(v, 420);
 	if (!h) return v.walk();
 	const d = Math.hypot(h.x, h.y) || 1, want = s.wide ?? 125, pull = Math.max(-.8, Math.min(.8, (d - want) / 60));
@@ -29,11 +29,11 @@ const wave = (cards, think, at, more = {}) => ({ cards, waves: true, hp: 600, as
 
 export const scenes = {
 	flight: wave([...plain, 'witchFlight'], flier, 200, { pre: crowd(44, 2) }),
-	virage: wave([...plain, 'witchFlight', 'witchVirage'], flier, 280, { pre: crowd(56, 2) }),
+	virage: wave([...plain, 'witchFlight', 'witchVirage'], flier, 280, { ms: 5000, pre: crowd(64, 2) }),
 	circle: wave([...plain, 'witchCircle'], ringer, 200, { pre: crowd(44, 2) }),
-	tsar: wave([...plain, 'witchCircle', 'witchTsar'], ringer, 280, { pre: crowd(56, 2) }),
+	tsar: wave([...plain, 'witchCircle', 'witchTsar'], ringer, 280, { ms: 16000, hp: 2000, pre: crowd(70, 3) }),
 	sabbathFlight: wave([...plain, 'sabbath', 'cackle', 'witchFlight'], flier, 240, { pre: crowd(50, 3) }),
-	all: wave([...plain, 'sabbath', 'witchFlight', 'witchCircle', 'witchTsar'], both, 280, { hp: 900, pre: crowd(60, 2) }),
+	all: wave([...plain, 'sabbath', 'witchFlight', 'witchCircle', 'witchTsar'], both, 280, { ms: 16000, hp: 2000, pre: crowd(70, 3) }),
 	idle: wave([...plain, 'witchFlight', 'witchCircle'], null, 200, { pre: crowd(44, 2) }),
 	early: wave(['witchCircle'], ringer, 75, { pre: crowd(16, 1) }),
 	ally: wave([...plain, 'sabbath', 'witchFlight', 'witchCircle', 'witchTsar'], both, 280, { hp: 900, ally: 'ranger', allyAt: [-120, 60], pre: crowd(50, 2) }),

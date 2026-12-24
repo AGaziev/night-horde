@@ -8,7 +8,7 @@ const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const arc = k => 4 * k * (1 - k); // 0 → 1 → 0
 const mix = (a, b, k) => a + (b - a) * k;
 const FLIGHT = 0, CIRCLE = 1, TOAD = 2;
-const SIZE = [.62, 1, 1.45, 1.75];
+const SIZE = [1, 1.35, 1.8, 2.1];
 
 function shade(ctx, x, y, r, a = .38) {
 	ctx.fillStyle = `rgba(0,0,0,${a})`;
@@ -134,7 +134,7 @@ function trail({ ctx, renderer, tm, x, y, own }, m, q) {
 	let first = -1;
 	if (near) for (let i = 0, best = 60; i < n; i++) { const d = Math.hypot(pts[i].x - near.x, pts[i].y - near.y); if (d < best) { best = d; first = i; } }
 	pts.forEach((p, i) => {
-		const lit = first >= 0 && i >= first, fade = Math.min(1, (i + 1) / 8);
+		const lit = first >= 0 && i >= first, fade = lit ? 1 : Math.min(1, (i + 1) / 8);
 		spark(ctx, p, lit, full * fade * (lit ? 1 : .55), tm);
 	});
 	if (near) {
@@ -165,17 +165,19 @@ function drawToad({ ctx, renderer, layer, tm }, q) {
 	const x = mix(fx, tx, k), y = mix(fy, ty, k), flip = tx < fx, born = fx === tx && fy === ty && since < 0;
 	if (layer === 'ground') {
 		if (since < 0) shade(ctx, tx, ty + 14, 44 * s * (.5 + .5 * k), .3 + .25 * k);
-		else shade(ctx, tx, ty + 14, 38 * s, .42);
+		else {
+			// On the ground she stays under the warnings and under whoever stands before her.
+			const flat = since < .12, sit = since > .2;
+			shade(ctx, tx, ty + 14, 38 * s, .42);
+			put(ctx, art, flat ? 11 : sit ? 0 : 8, tx, ty + 22, s, flip, 1, 0, flat ? 1.12 : 1, flat ? .85 : 1);
+		}
 		return;
 	}
 	if (since < 0) {
 		const lift = arc(k) * (born ? 90 : 74) * Math.sqrt(s);
 		if (born && k < .12) return;
-		put(ctx, art, k < .8 ? 9 : 8, x, y + 22 - lift, s, flip, 1, 0, 1, 1);
-		return;
+		put(ctx, art, k < .8 ? 9 : 8, x, y + 22 - lift, s, flip);
 	}
-	const flat = since < .12, sit = since > .2;
-	put(ctx, art, flat ? 11 : sit ? 0 : 8, tx, ty + 22, s, flip, 1, 0, flat ? 1.12 : 1, flat ? .85 : 1);
 }
 
 // The brighter, the more she has swept in this flight.

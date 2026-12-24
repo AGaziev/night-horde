@@ -7,7 +7,7 @@ import { clearOfHeroes } from './evo-puppet.js';
 
 export const CIRCLE = { grain: 18, length: 1400, age: 11, loop: 330, close: 40, near: 230, round: .45, sizes: [62, 95, 130], foe: 340 };
 export const TOAD = {
-	crush: [52, 76, 104, 128], blow: [1.3, 1.8, 2.4, 3], hops: [4, 5, 6, 7],
+	crush: [52, 76, 104, 128], blow: [1.3, 1.8, 2.4, 3], hops: [4, 5, 6, 7], stay: 3,
 	rise: .5, air: .42, rest: .34, reach: 215, leash: 470, push: 32,
 };
 const cs = t => round(100 * t);
@@ -68,10 +68,12 @@ function middle(pts, from) {
 }
 
 function close(c, ring) {
-	const { room, h, s } = c, now = room.time, old = s.witchToad;
+	const { room, h, s, b } = c, now = room.time, old = s.witchToad;
 	const size = old ? Math.min(TOAD.crush.length - 1, Math.max(old.size, ring.size) + 1) : ring.size;
 	const to = clearOfHeroes(room, ring, 50), from = old ? position(where(old, now)) : to;
-	s.witchToad = { from, to, start: now, land: now + TOAD.rise, size, left: TOAD.hops[size], down: false, next: 0 };
+	s.witchToad = { from, to, start: now, land: now + TOAD.rise, size,
+		// With the development she stays long enough for one more circle.
+		left: TOAD.hops[size] + (b.witchTsar ? TOAD.stay : 0), down: false, next: 0 };
 	room.fx.push(['forgefx', h.pid, 53, round(to.x), round(to.y), size, cs(ring.at.at)]);
 	count(h, old ? 'witchTsar' : 'witchToad');
 	count(h, 'toadSize' + size);
