@@ -10,7 +10,8 @@ export const MODE = { home: 0, hunt: 1, back: 2 };
 export const FEED = { hit: .35, tick: .05, rest: .3, arrow: 2 };
 const LEAST = 2, FAT = 8, PLUMP = 4;
 const HUNT = { speed: 430, pace: .26, reach: 125, bodies: 3, power: .85, see: 460, idle: .9, stay: 3 };
-const BACK = 520, SCREEN = { x: 560, y: 285 };
+// Home it races from afar and slows down near her, so that the empty wisp is seen coming.
+const BACK = { slow: 240, far: 1.1 }, SCREEN = { x: 560, y: 285 };
 const LAST = { base: 64, per: 6.5, power: 1.5 };
 // #699. While it is at home the main lightning comes out of it: legs by strength, three bodies a shot at most.
 const TREAD = 160, APART = 40, JUMP = 116, LIMIT = 3;
@@ -158,7 +159,7 @@ export function step(c, dt) {
 	if (k.mode === MODE.hunt) return hunt(c, k, dt);
 	const a = room.time * 1.1, to = { x: h.x + Math.cos(a) * 58, y: h.y + Math.sin(a) * 26 }, d = distance(k, to);
 	if (k.mode === MODE.back) {
-		const go = Math.min(d, BACK * dt);
+		const go = Math.min(d, (BACK.slow + BACK.far * d) * dt);
 		if (d > .5) {
 			k.x += (to.x - k.x) / d * go;
 			k.y += (to.y - k.y) / d * go;

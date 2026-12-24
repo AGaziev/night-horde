@@ -154,6 +154,25 @@ test('#751 Ручная туча: an empty one stays, without a prey it keeps it
 	assert(k.n >= 9);
 });
 
+test('#751 Ручная туча: on the way home it can be seen near her, and a running heroine does not leave it behind', () => {
+	const back = (x, way) => {
+		const a = arena(['stormcallerPet']);
+		calm(a);
+		a.go(.1);
+		const k = a.h.arsenalState.stormcallerPet;
+		Object.assign(k, { x: a.h.x + x, y: a.h.y, n: 0, mode: MODE.back });
+		let ticks = 0;
+		while (k.mode === MODE.back && ticks < 150) {
+			a.go(dt, way);
+			ticks++;
+		}
+		return ticks * dt;
+	};
+	const near = back(-220, null);
+	assert(near >= .4 && near <= .8, 'from the crowd round her: ' + near);
+	assert(back(-900, [1, 0]) < 2.5, 'from afar after a run');
+});
+
 test('#751 Гром напоследок: the fuller it has left, the wider the last thunder', () => {
 	assert(farewellRadius(FULL) > farewellRadius(4) + 40);
 	const hit = n => {

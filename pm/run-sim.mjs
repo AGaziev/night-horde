@@ -278,7 +278,7 @@ function verbDashDir(r, h, human) {
 		}
 		case 'stormcaller': {
 			const k = h.arsenalState?.stormcallerPet;
-			if (MOVES && k) return !k.mode && k.n >= 9 && crowdAt(r, h.x, h.y, 300) >= 4 || (pressed && h.hp < h.maxHp * .35) ? calmDir(r, h) : null;
+			if (MOVES.has('cloud') && k) return !k.mode && k.n >= 9 && crowdAt(r, h.x, h.y, 300) >= 4 || (pressed && h.hp < h.maxHp * .35) ? calmDir(r, h) : null;
 			let charged = 0;
 			for (const e of r.enemies) if (!e.dead && e.netUntil > r.time) charged++;
 			return charged >= (human ? 6 : 5) || (pressed && charged >= 2) ? calmDir(r, h) : null;
@@ -301,19 +301,58 @@ function guardStands(r, h, human) {
 	return crowdAt(r, h.x, h.y, human ? 110 : 90) < 3 && !r.hostile.some((s) => (s.x - h.x) ** 2 + (s.y - h.y) ** 2 < 140 * 140);
 }
 
-// #751 SIM_MOVES=1: a storm caller plays her own cards. She runs over a thunder stone she can see, stands with the burning
+// #751 SIM_MOVES=1: a storm caller plays her own cards. She runs over a thunder stone she can see unless
+// a crowd stands on the way, stands with the burning
 // lightning until somebody comes close, and lets a strong cloud go with a dash. Default 0: the usual run, nothing on purpose.
-const MOVES = process.env.SIM_MOVES === '1';
+// SIM_MOVES=stand,arrow,cloud plays only the named ones, to tell one move from another. SIM_NEAR=<px>: how close somebody
+// may come before she leaves the stance (85; 45 is a greedy player).
+const MOVES = new Set(process.env.SIM_MOVES === '1' ? ['stand', 'arrow', 'cloud'] : (process.env.SIM_MOVES ?? '').split(',').filter((m) => m && m !== '0'));
+const NEAR = +(process.env.SIM_NEAR ?? 85);
 function stormMoves(r, h, vx, vy) {
 	const s = h.arsenalState;
 	if (!s || h.hp < h.maxHp * .4) return [vx, vy];
-	const stone = s.stormcallerArrow?.list.find((g) => !g.lit && Math.hypot(g.x - h.x, g.y - h.y) < 320);
+	const stone = MOVES.has('arrow') && s.stormcallerArrow?.list.find((g) => !g.lit && Math.hypot(g.x - h.x, g.y - h.y) < 320
+		&& crowdAt(r, g.x, g.y, 90) < 3 && crowdAt(r, (g.x + h.x) / 2, (g.y + h.y) / 2, 90) < 3);
 	if (stone) {
-		const d = Math.hypot(stone.x - h.x, stone.y - h.y) || 1, x = (stone.x - h.x) / d + vx * .4, y = (stone.y - h.y) / d + vy * .4, l = Math.hypot(x, y);
+		const d = Math.hypot(stone.x - h.x, stone.y - h.y) || 1, x = (stone.x - h.x) / d + vx, y = (stone.y - h.y) / d + vy, l = Math.hypot(x, y);
 		return l > .01 ? [x / l, y / l] : [vx, vy];
 	}
-	const free = !r.hostile.some((o) => (o.x - h.x) ** 2 + (o.y - h.y) ** 2 < 110 ** 2) && !crowdAt(r, h.x, h.y, 85);
-	return h.arsenal?.stormcallerHold && free && crowdAt(r, h.x, h.y, 300) >= 3 ? [0, 0] : [vx, vy];
+	const free = !r.hostile.some((o) => (o.x - h.x) ** 2 + (o.y - h.y) ** 2 < (NEAR + 25) ** 2) && !crowdAt(r, h.x, h.y, NEAR);
+	return MOVES.has('stand') && h.arsenal?.stormcallerHold && free && crowdAt(r, h.x, h.y, 300) >= 3 ? [0, 0] : [vx, vy];
+}
+
+// #751: what a storm caller pays for standing. Seconds, hits and lost health while the long lightning burns (`hold`), in the
+// second after it (`after`) and in the rest of the run before the finale (`rest`), `fin` is the arena. It only reads the room.
+function watchStance(r) {
+	const books = new Map(), hurtPlayer = r.hurtPlayer;
+	const book = (h) => {
+		if (!books.has(h.pid)) books.set(h.pid, { pid: h.pid, phase: 'rest', till: -1, on: false, holds: 0, time: {}, hits: {}, lost: {}, from: {} });
+		return books.get(h.pid);
+	};
+	r.hurtPlayer = function (h, dmg, from, ...more) {
+		const before = h.taken, out = hurtPlayer.call(this, h, dmg, from, ...more), lost = h.taken - before;
+		if (h.hero === 'stormcaller' && lost > 0) {
+			const b = book(h), kind = b.phase + ':' + (from ?? 'other');
+			b.hits[b.phase] = (b.hits[b.phase] ?? 0) + 1;
+			b.lost[b.phase] = (b.lost[b.phase] ?? 0) + lost;
+			b.from[kind] = (b.from[kind] ?? 0) + lost;
+		}
+		return out;
+	};
+	return {
+		books,
+		look() {
+			for (const h of r.heroes.values()) {
+				if (h.hero !== 'stormcaller' || h.st !== 0) continue;
+				const b = book(h), holds = !!h.arsenalState?.stormcallerHold?.chain.length;
+				if (holds && !b.on) b.holds++;
+				b.on = holds;
+				if (holds) b.till = r.time + 1;
+				b.phase = r.fin ? 'fin' : holds ? 'hold' : r.time < b.till ? 'after' : 'rest';
+				b.time[b.phase] = (b.time[b.phase] ?? 0) + dt;
+			}
+		},
+	};
 }
 
 // TICKS=1: wall time of Room.tick over the last 40% of the run (ms), printed as {tick: {avg, p99, max}}.
@@ -347,7 +386,7 @@ function runOnce(k) {
 	if (MAP) r.setMap?.(MAP);
 	for (let pid = 1; pid <= N; pid++) r.addPlayer(pid, 'B' + pid, heroes[(k * N + pid - 1) % heroes.length], null, SIM_UID ? 'sim' + pid : null);
 	r.start();
-	const human = pick === 'human';
+	const stance = watchStance(r), human = pick === 'human';
 	// Human: reacts every REACT s to what it saw then, sees a smaller circle, half of the shots, gems pull harder.
 	const REACT = human ? Math.round(+(process.env.H_REACT ?? 0.25) * TICK_HZ) : 1;
 	const SEE = human ? +(process.env.H_SEE ?? 190) : 260, SHOT_SEE = human ? 90 : 120, GREED = human ? 1.2 : 0.6;
@@ -473,7 +512,7 @@ function runOnce(k) {
 			}
 			const l = Math.hypot(vx, vy);
 			if (l > 0.01) { vx /= l; vy /= l; }
-			if (MOVES && h.hero === 'stormcaller') [vx, vy] = stormMoves(r, h, vx, vy);
+			if (MOVES.size && h.hero === 'stormcaller') [vx, vy] = stormMoves(r, h, vx, vy);
 			plan.set(h.pid, [vx, vy]);
 			const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
 			r.handle(h.pid, { t: 'pos', ...fire, epoch: h.moveEpoch ?? 0, x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
@@ -556,6 +595,7 @@ function runOnce(k) {
 			r.tick(dt);
 			if (r.time > SECS * 0.6) TICKS.push(performance.now() - t0);
 		} else r.tick(dt);
+		stance.look();
 		drainOffers(r, pending, choose, chooseBan);
 		if (FORGE_ITEMS) for (const h of r.heroes.values()) {
 			const hand = h.smithyChoice;
@@ -570,6 +610,7 @@ function runOnce(k) {
 	if (r.isLiving) result.completion.dodges = dodges;
 	// How often every move really worked, with the cards in the order they were taken.
 	if (FORGE_LEVELS) result.completion.moves = [...r.heroes.values()].map((h) => ({ pid: h.pid, hero: h.hero, items: h.smithy?.items, stats: { ...h.arsenalStats } }));
+	result.completion.stance = [...stance.books.values()].map(({ phase, till, on, ...b }) => b);
 	return result;
 }
 

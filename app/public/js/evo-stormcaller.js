@@ -50,8 +50,8 @@ function streak(view, x1, y1, x2, y2, n, { alpha = 1, wide = 1, seed = 0 } = {})
 
 // ---- the cloud
 
-// Low at her shoulder, high over the crowd. A big one keeps clear of her head.
-const height = (view, p, n) => Math.max(60 + 3.2 * n, 104 * clamp(Math.hypot(p.x - view.x, p.y - view.y) / 190));
+// Low over her name, high over the crowd. A big one keeps clear of her head.
+const height = (view, p, n) => Math.max(76 + 2.2 * n, 104 * clamp(Math.hypot(p.x - view.x, p.y - view.y) / 190));
 
 function weather(view, q, p) {
 	const { layer, tm, x, y } = view, [, , tenths, mode] = q, n = tenths / 10;
@@ -60,11 +60,17 @@ function weather(view, q, p) {
 	const frame = n >= FAT ? 3 : n >= PLUMP ? 2 : n >= 1 ? 1 : 0, size = .5 + .052 * n;
 	// Full, it cannot sit still: that is the moment for a dash.
 	const ripe = mode === MODE.home && n >= FULL - .5, shake = ripe ? wave(tm, 9) * 1.8 : 0;
-	const cy = p.y - height(view, p, n) + wave(tm, .6) * 4 - 8 * spit, near = Math.hypot(x - p.x, y - 24 - cy) < 44;
-	art(view, spit ? 'spit' : 'cloud', frame, p.x + shake, cy, size * (ripe ? 1 + .05 * wave(tm, 1.6) : 1), { mid: true, alpha: near ? .7 : mode === MODE.back ? .75 : .95,
-		sx: mode === MODE.back ? 1.2 : 1 + .12 * spit, sy: (mode === MODE.back ? .82 : 1) - .16 * spit + .03 * wave(tm, 1.4), flip: x < p.x - 6 });
+	const back = mode === MODE.back, came = view.events.findLast(fx => fx.data[0] === 43), hop = clamp(1 - (came?.age ?? 1) / .35);
+	const cy = p.y - height(view, p, n) + wave(tm, .6) * 4 - 8 * spit - 14 * hop * (1 - hop) * 4, near = Math.hypot(x - p.x, y - 24 - cy) < 44;
+	// On the way home it leaves wisps behind, and she catches it with a hop: empty and small, it must not get lost in the crowd.
+	if (back) {
+		const dx = p.x - x, dy = p.y - y, d = Math.hypot(dx, dy) || 1;
+		for (let i = 4; i > 0; i--) art(view, 'cloud', 0, p.x + dx / d * 24 * i, cy + dy / d * 20 * i + wave(tm, 3, i * .3) * 4, .62 - .09 * i, { mid: true, alpha: .8 - .15 * i });
+	}
+	art(view, spit ? 'spit' : 'cloud', frame, p.x + shake, cy, size * (ripe ? 1 + .05 * wave(tm, 1.6) : 1) * (back ? 1.45 : 1 + .45 * hop), { mid: true,
+		alpha: back || hop ? 1 : near ? .7 : .95, sx: back ? 1.15 : 1 + .12 * spit + .25 * hop, sy: (back ? .9 : 1) - .16 * spit - .15 * hop + .03 * wave(tm, 1.4), flip: x < p.x - 6 });
 	// Little discharges run over a strong one.
-	if (n >= PLUMP && mode !== MODE.back) for (let i = 0; i < (n >= FAT ? 2 : 1); i++) {
+	if (n >= PLUMP && !back) for (let i = 0; i < (n >= FAT ? 2 : 1); i++) {
 		const beat = Math.floor(tm * 5 + i * .5), a = beat * 2.4 + i * 3;
 		if ((beat + i) % 3) art(view, 'spark', beat % 2, p.x + Math.cos(a) * 44 * size, cy + Math.sin(a) * 24 * size, .55 + .02 * n, { mid: true, rot: a });
 	}
@@ -159,7 +165,7 @@ function flash(view, d, age, layer) {
 			bolts(view, x, y - 104, 3, [x + Math.cos(w) * a * .68, y + Math.sin(w) * a * .55], age, 1 - age / .3);
 		}
 		ring(view, x, y, a, age);
-	} else if (kind === 43) star(x, y - 62, .6, .2);
+	} else if (kind === 43) for (const side of [-1, 1]) puff((view.cloud?.x ?? x) + side * (14 + age * 90), (view.cloud?.y ?? y) - 70, .5, .3);
 	else if (kind === 44) {
 		// The thread bursts from her outwards, a moment later at every next body.
 		let px = view.x, py = view.y - 46;
