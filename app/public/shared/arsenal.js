@@ -113,7 +113,7 @@ export const styles = {
 export const weaponName = hero => styles[hero]?.name ?? WEAPONS[HEROES[hero]?.weapon]?.name ?? 'Кузня';
 export const HAMMER_REACH = 105;
 // #730 «Шпора»: what the hero does after a dash. The old shorter recharge stays beside it, in the note of the card.
-export const GALLOP = { speed: 1.5, seconds: rank => (rank ? 1 + rank / 2 : 0) };
+export const GALLOP = { speed: 1.5, seconds: rank => (rank ? 1.25 + rank / 4 : 0) };
 const GUARD = 8;
 const common = {
 	// max, category, name, action for the NEXT copy, advice or cost, shape of icon
