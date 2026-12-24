@@ -14,6 +14,8 @@ const { gearOf, allowed, common } = await imp('public/shared/arsenal.js');
 const { evolutionCards } = await imp('public/shared/evolutions.js');
 const { requestDash } = await imp('server/mobility.js');
 const { arsenalRow } = await imp('server/arsenal-combat.js');
+const { mounted } = await imp('server/evo-puppet.js');
+const { rideHeading } = await imp('public/shared/evo-mount.js');
 const rng = s => () => ((s = Math.imul(s, 1664525) + 1013904223 >>> 0) / 4294967296);
 const [hero, wanted, file] = process.argv.slice(2);
 const policies = file ? (await import(pathToFileURL(path.resolve(file)).href)).policies : {};
@@ -83,7 +85,10 @@ function run(at, seed, extra, policy) {
 				if (h.dash) dashes++;
 			}
 			if (!h.dash) {
-				const l = Math.hypot(want.x, want.y), v = h.speed * h.mods.speedMul * dt;
+				// Astride she goes at the speed of the ride and turns no faster than it lets, as in the browser.
+				const ride = mounted(h, room.time);
+				if (ride?.glide) want = rideHeading({ x: h.fx || 1, y: h.fy || 0 }, want, ride.turn, dt);
+				const l = Math.hypot(want.x, want.y), v = h.speed * h.mods.speedMul * (ride?.speed ?? 1) * dt;
 				room.onPos(1, { x: h.x + (l > .01 ? want.x / l * v : 0), y: h.y + (l > .01 ? want.y / l * v : 0), fx: want.x, fy: want.y, epoch: h.moveEpoch ?? 0 });
 			}
 			room.tick(dt);

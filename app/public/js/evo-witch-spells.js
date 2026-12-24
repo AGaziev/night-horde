@@ -134,6 +134,9 @@ export function spells(v) {
 	if (layer === 'ground') {
 		if (extra?.[CIRCLE]) trail(v, m, extra[CIRCLE]);
 		closed(v, m);
+	} else if (own && extra?.[CIRCLE]?.length > 1) {
+		// The place to reach stands out over the crowd.
+		cap(ctx, v.renderer.sprites.get('evo_witch_ring'), { x: extra[CIRCLE][4], y: extra[CIRCLE][5], n: 0 }, true, 1, v.tm, 2);
 	}
 	if (extra?.[TOAD]) drawToad(v, extra[TOAD]);
 	wake(v, m);
@@ -141,8 +144,8 @@ export function spells(v) {
 }
 
 // One mushroom of the circle: pale, or lit and hopping.
-const cap = (ctx, art, p, lit, alpha, tm) => put(ctx, art, p.n % 3 + (lit ? 3 : 0), p.x,
-	p.y + FOOT + 5 - (lit ? Math.abs(Math.sin(tm * 9 + p.n)) * 4 : 0), false, alpha);
+const cap = (ctx, art, p, lit, alpha, tm, scale = 1) => put(ctx, art, p.n % 3 + (lit ? 3 : 0), p.x,
+	p.y + FOOT + 5 - (lit ? Math.abs(Math.sin(tm * 9 + p.n)) * 4 * scale : 0), false, alpha, 0, scale);
 
 // Pale while she only runs. When the circle is nearly closed, the place to reach lights up,
 // and the toad that would come out now shows through the ground in the middle.
@@ -210,7 +213,7 @@ function bursts({ ctx, renderer, events, layer }) {
 	for (const { data, age } of events) {
 		const [kind, x, y, a] = data;
 		if (layer === 'ground') {
-			const size = kind === 50 || kind === 51 ? .8 : kind === 54 ? .9 + SIZE[a] : kind === 53 || kind === 55 ? .7 + SIZE[a] * .6 : 0;
+			const size = kind === 50 || kind === 51 ? .8 : kind === 54 ? .7 + SIZE[a] * .5 : kind === 53 || kind === 55 ? .6 + SIZE[a] * .4 : 0;
 			if (size && age < .46) put(ctx, dust, Math.min(3, Math.floor(age / .11)), x, y + 30 * size, false, 1 - Math.max(0, age - .24) * 4, 0, size * (.75 + age * .9));
 		} else if (kind === 52 && age < .3) {
 			const k = age / .3;
