@@ -4,7 +4,7 @@
 import { DEFAULT_MODE, HEROES, RUN_SECONDS, TICK_HZ } from '../public/shared/content.js';
 import { DEFAULT_MAP } from '../public/shared/maps.js';
 import { evolutionPairs } from '../public/shared/evolutions.js';
-import { gearOf } from '../public/shared/arsenal.js';
+import { bagOf, gearOf } from '../public/shared/arsenal.js';
 import { sandboxCards, sandboxHint, sandboxProof } from '../public/shared/sandbox.js';
 
 // Open grass of the default map, the same places the reels of the lobby are filmed on.
@@ -72,10 +72,10 @@ export const sandboxOf = Room => class Sandbox extends Room {
 		[h.x, h.y] = this.spot;
 		h.moveEpoch = this.epoch;
 		const cards = sandboxCards(this.evo, this.grow);
-		h.smithy.items = cards;
-		h.smithy.picks = cards.slice();
+		h.smithy.items = bagOf(cards); // what the forge deals with these cards: a development brings «Заточка»
+		h.smithy.picks = cards;
 		h.smithy.stage = cards.length;
-		h.arsenal = gearOf(cards);
+		h.arsenal = gearOf(h.smithy.items);
 	}
 
 	startMsg() {

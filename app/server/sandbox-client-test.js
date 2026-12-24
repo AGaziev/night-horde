@@ -1,7 +1,12 @@
 // #708: the panel of the sandbox and the marks of the squad. node server/sandbox-client-test.js
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
+import { Hub } from './game.js';
+import { PROTO, clientProto } from './snapshot-codec.js';
+import { VoiceQueue } from './voice-queue.js';
+import { Speech } from '../public/js/speech.js';
 import { readyCount, seatLabel, SANDBOX_LABEL } from '../public/shared/camp.js';
 import { evolutionCards, evolutionPairs } from '../public/shared/evolutions.js';
 import { common } from '../public/shared/arsenal.js';
@@ -72,14 +77,27 @@ test('the panel names the movement and switches by keys and clicks', () => {
 });
 
 test('a move that worked is praised once and aloud for a screen reader', () => {
-	const { box, on, sounds, first } = setup();
+	const { box, on, sounds, first, then } = setup();
 	on.sandbox({ done: first });
 	assert.equal(sounds.length, 0, 'nothing outside the sandbox');
 	box.begin({ sandbox: { evo: first, grow: false } });
 	on.sandbox({ done: first });
 	assert.ok(nodes['sandbox-moves'].children[0].classList.contains('worked'));
-	assert.ok(nodes['sandbox-live'].textContent.includes(evolutionCards[first][2]));
+	const live = nodes['sandbox-live'], said = [];
+	assert.equal(live.textContent, evolutionCards[first][2] + '. Получилось!');
 	assert.equal(sounds.length, 1);
+
+	const text = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent');
+	Object.defineProperty(live, 'textContent', { get() { return this.text; }, set(v) { said.push(v); text.set.call(this, v); } });
+	box.begin({ sandbox: { evo: first, grow: true } });
+	for (const li of nodes['sandbox-moves'].children) {
+		const badge = li.children.find(n => n.className === 'sandbox-praise');
+		assert.equal(badge.attrs['aria-hidden'], 'true', 'the hidden badge says nothing before the move');
+	}
+	assert.deepEqual(said, ['']);
+	for (const done of [first, first, then, first, then]) on.sandbox({ done });
+	assert.deepEqual(said.slice(1), [first, then].map(id => evolutionCards[id][2] + '. Получилось!'), 'each move is said once');
+	assert.equal(sounds.length, 6, 'the flash and the sound are for every success');
 });
 
 test('news of the lobby keep the player on the meadow, a closed sandbox or a run takes him away', () => {
@@ -122,6 +140,67 @@ test('a new pair without a brief or a picture still opens: its name and what its
 		for (const id of odd) { delete evolutionCards[id]; delete common[id]; }
 		delete evolutionBriefs.newGrowth;
 		pairs.pop();
+	}
+});
+
+test('the voices of the chat stay with a player on the meadow and turn spatial in the run', async () => {
+	assert.match(readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8'), /new Speech\(sound, game, \(\) => sandbox\.speechScreen\(ui\.screen\)/);
+	for (const sse of [false, true]) {
+		const kind = sse ? 'SSE' : 'WS', { box, first } = setup();
+		let screen = 'lobby', room = null, jobs = 0;
+		const played = [], subs = [], conn = { sse, send: raw => { speech.packet(JSON.parse(raw)); } };
+		const game = { me: 2, local: { x: 0, y: 0 }, playerPos: pid => (screen === 'game' && !box.active && pid === 1 ? { x: 900, y: 0 } : null) };
+		const sound = { ready: () => true, spatial: (g, x) => ({ vol: .5, pan: Math.sign(x) }),
+			playSpeech(pcm, pos, end) { played.push(pos); queueMicrotask(end); return { stop() {}, update() {}, append() {} }; } };
+		const voices = new VoiceQueue(pid => (pid === 2 ? conn : null), () => { jobs++; });
+		const speech = new Speech(sound, game, () => box.speechScreen(screen), () => {}, msg => {
+			if (msg.done != null) return conn.voice?.pending.delete(msg.done);
+			subs.push(msg.screen);
+			voices.subscribe(conn, room, msg, 2);
+		});
+		// What main.js does with these messages, with a frame drawn after each of them.
+		const hub = new Hub((pid, msg) => {
+			if (pid !== 2) return;
+			if (msg.t === 'chat' && msg.m) speech.receive(msg.m);
+			if (msg.t === 'start') { box.begin(msg); screen = 'game'; }
+			if (msg.t === 'lobby' && !box.lobby(msg)) screen = 'lobby';
+			speech.update();
+		}, { smithy: true, forgeItems: true, forgeLevels: true });
+		hub.onChat = (r, m) => voices.accept(r, m);
+		for (const pid of [1, 2]) { hub.addPlayer(pid, 'P' + pid, null); clientProto.set(pid, PROTO); }
+		hub.handle(1, { t: 'create', mode: 'lunch', hero: 'witch' });
+		room = hub.players.get(1).room;
+		hub.handle(2, { t: 'join', code: room.code, hero: 'knight' });
+		voices.status('ready');
+		speech.connect('key', sse);
+		speech.join(room.code);
+		speech.enable(true);
+		let n = 0;
+		const say = async where => {
+			const before = played.length, asked = jobs;
+			hub.handle(1, { t: 'chat', text: 'У моста.', cid: `aaaaaaaa-${1000 + ++n}` });
+			assert.equal(jobs, asked + 1, `${kind}, ${where}: the line is voiced for him`);
+			await voices.result(Int16Array.of(1, 2));
+			await null;
+			assert.equal(played.length, before + 1, `${kind}, ${where}: he hears it`);
+			return played.at(-1);
+		};
+		const flat = { vol: 1, pan: 0 };
+		assert.deepEqual(await say('lobby'), flat);
+		const { epoch } = speech;
+		hub.handle(2, { t: 'sandbox', op: 'open', evo: first, grow: false });
+		assert.ok(box.active && screen === 'game');
+		assert.deepEqual(await say('meadow'), flat);
+		hub.handle(2, { t: 'sandbox', op: 'leave' });
+		assert.ok(!box.active && screen === 'lobby');
+		assert.deepEqual(await say('lobby again'), flat);
+		assert.equal(speech.epoch, epoch, kind + ': the subscription was never dropped');
+		hub.handle(2, { t: 'sandbox', op: 'open', evo: first, grow: true });
+		hub.handle(1, { t: 'start' });
+		assert.ok(!box.active && screen === 'game' && room.state === 'play');
+		assert.deepEqual(await say('run'), { vol: .5, pan: 1 }, 'from the side of the speaker');
+		assert.deepEqual([...new Set(subs.filter(Boolean))], ['lobby', 'game']);
+		speech.enable(false);
 	}
 });
 

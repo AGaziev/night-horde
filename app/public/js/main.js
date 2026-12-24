@@ -1436,7 +1436,7 @@ async function copyLink() {
 
 // Sound controls
 const voiceBox = $('snd-speech');
-const speech = new Speech(sound, game, () => ui.screen,
+const speech = new Speech(sound, game, () => sandbox.speechScreen(ui.screen),
 	text => { $('speech-status').textContent = text; }, msg => net.send(msg));
 net.on('voice', msg => speech.packet(msg));
 voiceBox.checked = speechEnabled(store.get('nh.speech'));

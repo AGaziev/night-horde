@@ -6,7 +6,7 @@ import { runStore } from './runlog.js';
 import { PROTO, clientProto } from './snapshot-codec.js';
 import { HEROES, TICK_HZ } from '../public/shared/content.js';
 import { evolutionBriefs } from '../public/shared/card-brief.js';
-import { common } from '../public/shared/arsenal.js';
+import { bagOf, common } from '../public/shared/arsenal.js';
 import { evolutionCards, evolutionPairs, evolutionTraits } from '../public/shared/evolutions.js';
 import { sandboxCards, sandboxProof } from '../public/shared/sandbox.js';
 
@@ -67,7 +67,9 @@ test('every hero can try three evolutions and the development of each', () => {
 			assert.equal(h.hero, hero);
 			assert.ok(h.arsenal[evo], evo);
 			assert.equal(!!h.arsenal[next], grow, next);
-			assert.deepEqual(h.smithy.items, sandboxCards(evo, grow));
+			assert.deepEqual(h.smithy.picks, sandboxCards(evo, grow));
+			assert.deepEqual(h.smithy.items, bagOf(h.smithy.picks));
+			assert.equal(h.arsenal.edge ?? 0, +grow, 'the forge gives «Заточка» with a development');
 		}
 		assert.equal(room.sandboxes.size, 1);
 	}
@@ -277,6 +279,38 @@ test('a pair the sandbox has never heard of is played like any other, whatever i
 		pairs.pop();
 	}
 	assert.equal(evolutionPairs('witch').length, 3);
+});
+
+test('a blast on the meadow hurts exactly as in a run with the same cards', { skip: !evolutionCards.cackle }, () => {
+	const blast = sandbox => {
+		const { hub, room, got, open } = setup();
+		const box = sandbox ? open('sabbath', true) : room;
+		// Alone in the run as on the meadow: a squad has bonuses of its own.
+		if (!sandbox) { hub.handle(1, { t: 'leave' }); hub.handle(2, { t: 'start' }); }
+		const h = box.heroes.get(2);
+		// The run takes the same two cards through the ordinary choice of the forge.
+		if (!sandbox) for (const card of ['sabbath', 'cackle']) {
+			h.smithyChoice = { id: 'pick', options: [card] };
+			box.handle(2, { t: 'smithy', id: 'pick', i: 0 });
+		}
+		assert.deepEqual(h.smithy.picks, ['sabbath', 'cackle']);
+		h.x = h.y = 0;
+		box.spawn = () => {};
+		const foe = box.spawnEnemy('ghoul', [h], 1, [-80, 0]), hits = [], hurt = box.hurtEnemy;
+		foe.hp = foe.maxHp = 1e5;
+		box.hurtEnemy = function (e, dmg, owner, src, ...rest) {
+			const before = e.hp, res = hurt.call(this, e, dmg, owner, src, ...rest);
+			if (e === foe && src?.arsenalEffect === 'sabbath') hits.push(before - e.hp);
+			return res;
+		};
+		hub.handle(2, { t: 'dash', run: got(2, 'start').at(-1).mobilityRun, request: 1, expiresAt: Date.now() + 1400, x: 1, y: 0 });
+		for (let i = 0; i < 100; i++) hub.tick(dt);
+		assert.ok(hits.length, 'the blast happened');
+		return { items: h.smithy.items, hit: hits[0] };
+	};
+	const meadow = blast(true), run = blast(false);
+	assert.deepEqual(meadow, run);
+	assert.ok(Math.abs(run.hit - 72.576) < 1e-6, String(run.hit));
 });
 
 test('the sandbox names no evolution in its own code', async () => {

@@ -19,6 +19,7 @@ export function setupSandbox({ net, sound, me, hud, notify, doc = document, win 
 	};
 	const root = $('sandbox'), moves = $('sandbox-moves'), live = $('sandbox-live'), squad = $('sandbox-squad');
 	const tabs = $('sandbox-tabs'), grower = $('sandbox-grow'), exit = $('sandbox-leave');
+	const told = new Set(); // moves already said aloud since the panel was drawn
 	let on = null, pairs = [], asked = false, last = null, startAt = 0, timer = 0;
 
 	const ask = (evo, grow, op = 'set') => net.send({ t: 'sandbox', op, evo, grow });
@@ -37,9 +38,11 @@ export function setupSandbox({ net, sound, me, hud, notify, doc = document, win 
 	}
 
 	function row(id) {
-		const { move, line } = sandboxHint(id);
+		const { move, line } = sandboxHint(id), badge = el('span', 'sandbox-praise', PRAISE);
+		// Always in the page, seen only after a success. A screen reader hears of it from the live status.
+		badge.setAttribute('aria-hidden', 'true');
 		const n = el('li', 'sandbox-move', ...(move ? [moveIcon(move, 32), el('b', '', MOVES[move]), el('kbd', '', KEYS[move])] : []),
-			el('span', 'sandbox-text', el('em', '', evolutionCards[id][2]), line), el('span', 'sandbox-praise', PRAISE));
+			el('span', 'sandbox-text', el('em', '', evolutionCards[id][2]), line), badge);
 		n.dataset.card = id;
 		return n;
 	}
@@ -47,6 +50,7 @@ export function setupSandbox({ net, sound, me, hud, notify, doc = document, win 
 		const [first, then] = pair();
 		moves.replaceChildren(...(on.grow ? [first, then] : [first]).map(row));
 		live.textContent = '';
+		told.clear();
 		const focused = tabs.contains(doc.activeElement) ? doc.activeElement.dataset.evo : null;
 		tabs.replaceChildren(...pairs.map(([id], i) => {
 			const tab = el('button', 'sandbox-tab', el('kbd', '', String(i + 1)), weaponIcon(id), el('b', '', evolutionCards[id][2]));
@@ -116,8 +120,8 @@ export function setupSandbox({ net, sound, me, hud, notify, doc = document, win 
 		n.classList.remove('worked');
 		void n.offsetWidth;
 		n.classList.add('worked');
-		live.textContent = '';
-		live.textContent = evolutionCards[done][2] + '. ' + PRAISE;
+		if (!told.has(done)) live.textContent = evolutionCards[done][2] + '. ' + PRAISE;
+		told.add(done);
 		sound.card('pick');
 	});
 	grower.addEventListener('click', press(grow));
@@ -125,6 +129,8 @@ export function setupSandbox({ net, sound, me, hud, notify, doc = document, win 
 
 	return {
 		get active() { return !!on; },
+		// For the voices of the chat the meadow is a part of the lobby: the squad is there.
+		speechScreen: screen => (on ? 'lobby' : screen),
 		open: evo => ask(evo, false, 'open'),
 		// 0–2 choose an evolution, 3 is the development.
 		key(i) {
