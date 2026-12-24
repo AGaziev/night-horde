@@ -277,6 +277,23 @@ test('#760 Ordinary running never swings: zigzag, circles, detours and short ste
 	}
 });
 
+test('#760 Between two diagonals one key is up for a moment: such a zigzag never swings, a real turn right after it does', () => {
+	for (const gap of [1 / 30, 2 / 30]) for (const lone of [[0, 1], [0, -1]]) {
+		const { foe, go, did } = fight([SWEEP, SECOND]);
+		go(-1, 1, 1);
+		for (let i = 0; i < 12; i++) {
+			const down = i % 2 ? 1 : -1;
+			go(...(lone[1] === down ? lone : [-1, 0]), gap);
+			go(-1, down, .33);
+			if (i % 4 === 0) for (let k = 0; k < 6; k++) foe(Math.cos(k) * 90, Math.sin(k) * 90, 1e5);
+		}
+		assert.equal(did(SWEEP) + did(SECOND), 0, `gap ${gap} ${lone}`);
+		foe(80, 0, 1e5);
+		go(1, 0, .4);
+		assert.equal(did(SWEEP), 1);
+	}
+});
+
 test('#760 A turn with nobody behind keeps the sparks, the first one who comes in reach a moment later is struck', () => {
 	const { foe, go, row, did } = fight([SWEEP]);
 	go(1, 0, 2);

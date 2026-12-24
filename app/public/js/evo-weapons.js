@@ -20,7 +20,7 @@ export function weaponStatus(hero, id, view) {
 
 // #687. A move may change how a led enemy or its own hero looks. Every module exports
 //   skins(view, enemy(id, skin), hero(pid, skin))   with the same view as draw()
-// skin: { lift, scale, sx, sy, rot, flipY, alpha, hide, calm, sheet, frame, under(ctx,x,y,info), over(ctx,x,y,info) }
+// skin: { lift, scale, sx, sy, rot, flipY, alpha, hide, calm, vivid, sheet, frame, under(ctx,x,y,info), over(ctx,x,y,info) }
 //   lift   pixels above the ground     sx, sy  squash     sheet  another strip instead of the usual one
 //   calm   no health bar, no stars     info    { w, h, foot, flip } of the drawn body
 //   at     {x,y} instead of the place in the snapshot     name    how far a hero's name goes up

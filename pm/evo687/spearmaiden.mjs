@@ -31,8 +31,8 @@ const all = () => { const a = full(), b = fence(), c = sweep(); return v => { co
 const gathered = (n = 44) => ({ spawn }) => { for (let i = 0; i < n; i++) { const a = i * 2.4, r = 210 + (i * 37) % 230; spawn(Math.cos(a) * r, Math.sin(a) * r, i % 9 === 8 ? 'bat' : i % 3 ? 'ghoul' : 'skel', 1); } };
 const live = (cards, make, more = {}, ms = 18000) => ({ waves: true, hp: 900, at: 165, setup: gathered(), cards: [...deck, ...cards], ...more, async play({ human, wait }) { await wait(300); await human(ms, make()); } });
 const crowd = (hp = 1) => ({ spawn, room }) => { room.time = 200; room.bossAt = []; for (let i = 0; i < 7; i++) for (let j = -3; j <= 3; j++) spawn(150 + i * 40, j * 44 + (i % 2) * 18, i === 3 && !j ? 'brute' : i % 3 ? 'ghoul' : 'skel', hp); };
-// A pack right behind her back, and a dash that is always ready.
-const chase = ({ spawn, room, h }) => { room.time = 200; room.bossAt = []; for (let i = 0; i < 4; i++) for (let j = -3; j <= 3; j++) spawn(60 + i * 26, j * 30 + (i % 2) * 14, i % 2 ? 'ghoul' : 'skel', 4); const tick = room.tick; room.tick = function (dt) { if (!h.dash) h.dashReadyAt = 0; return tick.call(this, dt); }; };
+// A pack right behind her back and on both sides of the way, and a dash that is always ready.
+const chase = ({ spawn, room, h }) => { room.time = 200; room.bossAt = []; for (let i = 0; i < 2; i++) for (let j = -3; j <= 3; j++) spawn(60 + i * 26, j * 30 + (i % 2) * 14, i % 2 ? 'ghoul' : 'skel', 4); for (let i = 0; i < 18; i++) spawn(20 - i * 14, (i & 1 ? 1 : -1) * (62 + i * 13 % 50), i % 3 ? 'ghoul' : 'skel', 4); const tick = room.tick; room.tick = function (dt) { if (!h.dash) h.dashReadyAt = 0; return tick.call(this, dt); }; };
 const film = (cards, play, more = {}) => ({ hp: 1500, setup: crowd(), cards: ['teeth', ...cards], play, ...more });
 const F = 'spearmaidenFence', H = 'spearmaidenHedge', S = 'spearmaidenSweep', T = 'spearmaidenSecond', L = 'spearmaidenFull';
 export const scenes = {
@@ -48,9 +48,9 @@ export const scenes = {
 	// All together: dash, wall, turn, sweep, run through the rest, stop.
 	comboFilm: film(['ranks', L, F, S], async ({ press, dash, wait }) => { await press('A', 700); await dash('A', 260); await press('A', 250); await press('D', 1500); await wait(1300); await press('A', 900); await wait(600); }, { setup: chase }),
 	// Real waves.
-	ranksPlay: live(['ranks'], ram), fullPlay: live(['ranks', L], full), fencePlay: live([F], fence), hedgePlay: live([F, H], fence), sweepPlay: live([S], sweep), secondPlay: live([S, T], sweep),
+	ranksPlay: live(['ranks'], ram), fullPlay: live(['ranks', L], full), fencePlay: live([F], fence), hedgePlay: live([F, H], fence), sweepPlay: live([S], sweep), secondPlay: live([S, T], sweep, { at: 285, hp: 2500, setup: gathered(90) }, 12000),
 	bareFlee: live([], flee),
-	allParty: live(['ranks', L, F, S], all, { at: 270, hp: 2500, ally: 'knight', setup: x => { crowd()(x); x.room.time = 270; } }, 26000),
+	allParty: live(['ranks', L, F, S], all, { at: 270, hp: 2500, ally: 'knight', setup: x => { crowd()(x); x.room.time = 270; } }, 14000),
 	boss: { hp: 4000, cards: [...deck, 'ranks', L, F, S], setup: ({ spawn, room }) => { room.time = 300; spawn(260, 0, 'boss', 3); }, async play({ human, wait }) { await wait(300);
 		await human(16000, v => { const f = v.foes[0], d = f ? D(f) : 999, k = Math.floor(v.t / 1.4) % 4; if (!f) return { x: 1, y: 0 }; return k === 0 ? { x: f.x, y: f.y } : k === 1 ? { x: 0, y: 0 } : { x: -f.x, y: -f.y, dash: d < 160 }; }); } },
 };

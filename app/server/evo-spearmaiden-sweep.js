@@ -8,6 +8,8 @@ import { loose } from './evo-puppet.js';
 const DEG = Math.PI / 180;
 export const SWEEP = {
 	back: 110 * DEG, ago: .25, // the turn that counts, against the run a quarter of a second ago
+	// Straight back counts at once. A slanting turn has to last: between two diagonals of a zigzag one key is up for a moment.
+	full: 160 * DEG, sure: .1,
 	least: 120, most: 420, // steps of the run
 	near: 130, far: 210, // reach
 	arc: 100 * DEG, time: .16, // to both sides of the middle
@@ -69,7 +71,8 @@ export function step(c, dt, old, now, busy) {
 		}
 	}
 	const turn = now && t > d.last + SWEEP.pause ? bend(c, now, SWEEP.ago) : null;
-	if (turn?.by > SWEEP.back) {
+	if (now) d.since = turn?.by > SWEEP.back ? d.since ?? t : null;
+	if (turn?.by > SWEEP.full || d.since && turn && t - d.since >= SWEEP.sure - 1e-6) {
 		// Short steps to and fro never gather a swing.
 		if (d.way < SWEEP.least) d.way = 0;
 		else d.armed ??= { a: atan2(-turn.from.y, -turn.from.x), side: Math.sign(turn.from.x * now.y - turn.from.y * now.x) || 1, end: t + SWEEP.wait };

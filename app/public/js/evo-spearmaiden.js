@@ -30,7 +30,7 @@ export function skins(v, enemy) {
 			if (!id) return;
 			const at = seat(v, i, a), e = had.includes(id) ? null : game.enemyPos(id, tmp);
 			if (e) { at.x = mix(e.x, at.x, t); at.y = mix(e.y, at.y, t); }
-			enemy(id, { at, lift: 7, rot: .2 * sign(cos(a) || 1), frame: 0, calm: true });
+			enemy(id, { at, lift: 7, rot: -.5 * sign(cos(a) || 1), frame: 0, calm: true, vivid: true });
 		});
 		const lean = -sin(state[0] / 1000);
 		for (const code of state[3]) enemy(abs(code), { rot: .4 * lean * sign(code), frame: 0, calm: true });
@@ -44,7 +44,7 @@ export function skins(v, enemy) {
 }
 
 // The end, as much of the shaft as needed, the head. The picture is never stretched.
-function spear(ctx, sheet, x, y, a, len, alpha = 1, k = .84) {
+function spear(ctx, sheet, x, y, a, len, alpha = 1, k = 1.1) {
 	if (!sheet || len <= 0 || alpha <= 0) return;
 	const { img, cw, ch } = sheet, tail = 24, head = 56, shaft = cw - tail - head, h = ch * k;
 	ctx.save();
@@ -71,11 +71,12 @@ const dragging = s => !!s && s[4] > 0 && !s[2].some(Boolean) && !s[3].length;
 const ready = (s, tm) => !!s && s[4] < 0 && -s[4] / 100 > tm && !s[2].some(Boolean);
 
 function lowered(v, alpha) {
-	const { ctx, renderer, state, prev, t, tm, layer, x, y } = v, s = state ?? prev, atlas = renderer.sprites;
-	if (dragging(s) && !s[1] || ready(s, tm)) return;
-	const [, run, riders] = s, a = axis(v), n = riders.filter(Boolean).length, was = prev && prev[1] <= run ? prev[1] : 0;
+	const { ctx, renderer, state, prev, t, tm, layer, x, y } = v, atlas = renderer.sprites;
 	// A loaded spear stays until the stop has torn it out or let the bodies slide.
-	const k = state ? (was + (run - was) * t) / 100 : run * (n ? 1 : 1 - t) / 100, reach = s[5] ? PIKE.long : PIKE.reach;
+	const held = !(state?.[1] > 0) && !!prev?.[2].some(Boolean), s = held ? prev : state ?? prev;
+	if (dragging(s) && !s[1] || ready(s, tm)) return;
+	const [, run, riders] = s, a = held ? prev[0] / 1000 : axis(v), n = riders.filter(Boolean).length, was = prev && prev[1] <= run ? prev[1] : 0;
+	const k = held ? run / 100 : state ? (was + (run - was) * t) / 100 : run * (1 - t) / 100, reach = s[5] ? PIKE.long : PIKE.reach;
 	if (k <= 0) return;
 	const ux = cos(a), uy = sin(a);
 	if (layer === 'ground' && k > .5) {
@@ -112,7 +113,7 @@ function drag(v, alpha) {
 	if (!on) return;
 	if (!ahead) {
 		const hx = x + cos(a) * 14, hy = y - 4 + sin(a) * 14;
-		spear(ctx, atlas.get('evo_spearmaiden_pike'), hx, hy, atan2(ty - hy, tx - hx), hypot(tx - hx, ty - hy), alpha, .9);
+		spear(ctx, atlas.get('evo_spearmaiden_pike'), hx, hy, atan2(ty - hy, tx - hx), hypot(tx - hx, ty - hy), alpha);
 	}
 	const size = 34 + 36 * k, stage = k < .34 ? 0 : k < .72 ? 2 : 4;
 	stamp(ctx, atlas.get('evo_spearmaiden_spark'), stage + (floor(tm * 14) & 1), tx - cos(a) * size * .4, ty - 4 - sin(a) * size * .4 - size * .12, size * 1.2, size, alpha);
@@ -154,16 +155,16 @@ function fence(v, alpha) {
 
 function swing(v, data, alpha) {
 	const { ctx, renderer, layer, tm, x, y } = v, [, start, , , code, reach, second] = data, age = tm - start / 100, side = sign(reach), r = abs(reach);
-	if (age < 0 || age > SWING + .2) return;
-	const a = code / 1000, k = min(1, age / SWING), edge = a + side * ARC * (2 * k - 1), gone = clamp((age - SWING) / .2);
+	if (age < 0 || age > SWING + .28) return;
+	const a = code / 1000, k = min(1, age / SWING), edge = a + side * ARC * (2 * k - 1), gone = clamp((age - SWING - .08) / .2);
 	if (layer === 'ground') {
 		ctx.save();
 		ctx.translate(x, y);
 		ctx.rotate(a);
 		if (side < 0) ctx.scale(1, -1);
-		stamp(ctx, renderer.sprites.get('evo_spearmaiden_sweep'), age > SWING + .05 ? 3 : min(2, floor(k * 3)), r * .53, 0, r * 1.06, r * 2.12, alpha * (1 - gone) * (second ? .8 : 1));
+		stamp(ctx, renderer.sprites.get('evo_spearmaiden_sweep'), age > SWING + .12 ? 3 : min(2, floor(k * 3)), r * .53, 0, r * 1.06, r * 2.12, alpha * (1 - gone) * (second ? .8 : 1));
 		ctx.restore();
-	} else if (!gone) spear(ctx, renderer.sprites.get('evo_spearmaiden_pike'), x - cos(edge) * 16, y - 4 - sin(edge) * 16, edge, r + 12, alpha, .85);
+	} else if (age < SWING + .04) spear(ctx, renderer.sprites.get('evo_spearmaiden_pike'), x - cos(edge) * 16, y - 4 - sin(edge) * 16, edge, r + 12, alpha, 1.2);
 }
 
 const say = (v, ev) => v.game.sound?.fx?.(ev, v.game);
