@@ -13,6 +13,7 @@
 	<link rel="stylesheet" href="/camp.css">
 	<link rel="stylesheet" href="/camp-replies.css">
 	<link rel="stylesheet" href="/living.css">
+	<link rel="stylesheet" href="/sandbox.css">
 </head>
 <body>
 	<canvas id="game" aria-label="Игровое поле"></canvas>
@@ -215,6 +216,7 @@
 						</div>
 						<div id="evolutions-list" class="reel-tabs" role="group" aria-label="Эволюция"></div>
 						<ol id="evolutions-steps" class="reel-steps" role="list" aria-label="Как повторить"></ol>
+						<button id="evolutions-try" class="btn btn-primary" type="button" hidden>Попробовать</button>
 					</div>
 				</dialog>
 				<dialog id="camp-book-dialog" class="panel game-dialog camp-page" aria-labelledby="duo-book-title">
@@ -454,6 +456,17 @@
 			</div>
 		</div>
 		<div id="banner" class="banner" hidden></div>
+		<!-- #708: the meadow of the lobby. Filled by js/sandbox.js. -->
+		<section id="sandbox" class="sandbox" aria-label="Песочница" hidden>
+			<ul id="sandbox-moves" class="sandbox-moves" role="list"></ul>
+			<p id="sandbox-live" class="hud-marks-live" role="status"></p>
+			<div class="sandbox-bar">
+				<p id="sandbox-squad" class="sandbox-squad" role="status" hidden></p>
+				<div id="sandbox-tabs" class="sandbox-tabs" role="group" aria-label="Эволюция"></div>
+				<button id="sandbox-grow" class="sandbox-grow" type="button" aria-keyshortcuts="4"></button>
+				<button id="sandbox-leave" class="btn btn-small" type="button" aria-keyshortcuts="Escape">В лобби <kbd>Esc</kbd></button>
+			</div>
+		</section>
 	</div>
 
 	<section id="horde-controls" class="horde-controls" aria-label="Управление ордой" hidden>

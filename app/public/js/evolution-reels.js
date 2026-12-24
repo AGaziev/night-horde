@@ -1,11 +1,12 @@
 // #709. The evolutions of the own hero, opened from the portrait in the lobby: pick one, see the reel and what to press.
+// #708: «Попробовать» takes the open pair to the sandbox.
 // Nothing is loaded before the window opens, only the open reel is loaded after, closing lets everything go.
 import { HEROES } from '/shared/content.js';
 import { evolutionCards, evolutionPairs } from '/shared/evolutions.js';
 import { REELS } from '/shared/reels.js';
 import { moveIcon, weaponIcon } from './smithy.js';
 
-export function setupEvolutionReels({ doc = document, win = window, ownHero }) {
+export function setupEvolutionReels({ doc = document, win = window, ownHero, canTry = () => false, onTry = () => {} }) {
 	const $ = id => doc.getElementById(id);
 	const el = (tag, cls, text) => {
 		const n = doc.createElement(tag);
@@ -14,7 +15,7 @@ export function setupEvolutionReels({ doc = document, win = window, ownHero }) {
 		return n;
 	};
 	const opener = $('evolutions-open'), dialog = $('evolutions'), title = $('evolutions-title'), tabs = $('evolutions-list');
-	const screen = $('evolutions-reel'), video = screen.querySelector('video'), steps = $('evolutions-steps'), words = $('evolutions-words');
+	const screen = $('evolutions-reel'), video = screen.querySelector('video'), steps = $('evolutions-steps'), words = $('evolutions-words'), attempt = $('evolutions-try');
 	const calm = win.matchMedia('(prefers-reduced-motion: reduce)');
 	const urls = new Map();
 	let open = null, loading = null;
@@ -92,7 +93,10 @@ export function setupEvolutionReels({ doc = document, win = window, ownHero }) {
 		}
 	}
 
+	const refresh = () => { attempt.hidden = !canTry(); };
+	attempt.addEventListener('click', () => onTry(open));
 	opener.addEventListener('click', () => {
+		refresh();
 		const pairs = evolutionPairs(ownHero());
 		title.textContent = 'Эволюции · ' + HEROES[ownHero()].name;
 		tabs.replaceChildren(...pairs.map(([first, then]) => {
@@ -119,5 +123,5 @@ export function setupEvolutionReels({ doc = document, win = window, ownHero }) {
 		urls.clear();
 		open = null;
 	});
-	return { close: () => dialog.close() };
+	return { refresh, close: () => dialog.close() };
 }

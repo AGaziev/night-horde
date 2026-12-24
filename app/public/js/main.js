@@ -31,6 +31,7 @@ import { setupCircle } from './circle.js';
 import { ChatBubbles } from './chat-bubbles.js';
 import { setupHeroStories } from './hero-stories.js';
 import { setupEvolutionReels } from './evolution-reels.js';
+import { setupSandbox } from './sandbox.js';
 import { HORDE_RULESET, HORDE_SECONDS } from '/shared/horde-content.js';
 import { HordeUI } from './horde-ui.js';
 import { SmithyUI } from './smithy.js';
@@ -262,10 +263,12 @@ const campPages = [...document.querySelectorAll('.camp-pages button')].map(butto
 	return { button, dialog, section: dialog.querySelector('section') };
 });
 
-const evolutionReels = setupEvolutionReels({ ownHero: () => state.hero });
+const sandbox = setupSandbox({ net, sound, me: () => state.me, hud: ui.hud, notify: (text) => ui.toast(text, 'info') });
+const evolutionReels = setupEvolutionReels({ ownHero: () => state.hero, canTry: () => !!state.lobby?.forgeLevels, onTry: sandbox.open });
 
 function syncCampPages(leaving = false) {
 	if (leaving) evolutionReels.close();
+	else evolutionReels.refresh();
 	for (const { button, dialog, section } of campPages) {
 		button.hidden = section.hidden;
 		if (dialog.open && (leaving || button.hidden)) {
@@ -284,6 +287,7 @@ function stopGame() {
 }
 
 function goMenu() {
+	sandbox.end();
 	resultsStay.reset();
 	live.reset();
 	syncCampPages(true);
@@ -466,6 +470,12 @@ net.on('rooms', (msg) => {
 const resultsStay = setupResultsStay({ net, me: () => state.me, enter: enterLobby, setHost: (own) => ui.setOverHost(own), notify: (text) => ui.toast(text, 'info') });
 
 function enterLobby(msg) {
+	// #708: the news of the lobby do not take a player off his meadow.
+	if (sandbox.lobby(msg)) {
+		state.lobby = msg;
+		state.host = msg.host;
+		return;
+	}
 	stopGame();
 	hordeUI.stop();
 	$('horde-exit').hidden = true;
@@ -528,6 +538,7 @@ net.on('start', (msg) => {
 	ui.clearHordeDown();
 	chatBubbles.reset();
 	hordeUI.begin();
+	sandbox.begin(msg);
 	const horde = game.ruleset === HORDE_RULESET;
 	const len = +msg.len || (horde ? HORDE_SECONDS : modeOf(msg.mode).seconds);
 	const mapName = !horde && MAPS[msg.map] && msg.map !== DEFAULT_MAP ? ` · ${mapOf(msg.map).short}` : '';
@@ -539,7 +550,7 @@ net.on('start', (msg) => {
 	goGame();
 	shop.setSmithy(!!game.smithy, game.forgeItems);
 	ui.smithy.start();
-	input.onSmithy = game.smithy ? action => !chat.isOpen() && $('snd-panel').hidden && ui.smithy.act(action) : null;
+	input.onSmithy = sandbox.active ? action => !chat.isOpen() && sandbox.key(action) : game.smithy ? action => !chat.isOpen() && $('snd-panel').hidden && ui.smithy.act(action) : null;
 	$('hud-weapons').hidden = $('hud-passives').hidden = !!game.smithy;
 	ui.hud.classList.toggle('horde', horde);
 	ui.hud.classList.toggle('director', game.isDirector());
@@ -550,7 +561,7 @@ net.on('start', (msg) => {
 	// #232: one line on the hero's verb at the start of a run (heroes only).
 	const hero = game.meta(state.me)?.hero;
 	const verb = msg.ruleset !== 'living' && !game.isDirector() ? HERO_VERBS[hero] : null;
-	if (verb) ui.toast(heroVerbLine(hero, game.smithy, game.forgeLevels), 'info');
+	if (verb && !sandbox.active) ui.toast(heroVerbLine(hero, game.smithy, game.forgeLevels), 'info');
 });
 
 net.on('smithy', msg => {
@@ -572,7 +583,7 @@ net.on('pause', (msg) => {
 });
 
 function togglePause(on = !game.menuPause) {
-	if (ui.screen !== 'game' || !game.solo()) return;
+	if (ui.screen !== 'game' || !game.solo() || sandbox.active) return;
 	const request = { t: 'pause', v: on };
 	if (on) {
 		if (game.menuPause || game.forgePause?.request) return;
@@ -630,6 +641,10 @@ addEventListener('keydown', (e) => {
 	// Esc with the chat open closes it and does not pause.
 	if (chat.isOpen()) {
 		chat.close();
+		return;
+	}
+	if (sandbox.active) {
+		sandbox.leave();
 		return;
 	}
 	if (game.smithyOpen) {

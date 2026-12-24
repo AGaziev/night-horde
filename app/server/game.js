@@ -793,8 +793,10 @@ export class Room {
 	}
 
 	sendLobby() {
-		sandboxSweep(this);
+		const back = sandboxSweep(this);
 		this.broadcast(this.lobbyMsg());
+		// The bundles at the fire come after the lobby, as on a reconnect.
+		if (this.circle?.laid.size || this.circle?.open) for (const pid of back) this.send(pid, this.circle.msg());
 	}
 
 	startMsg() {

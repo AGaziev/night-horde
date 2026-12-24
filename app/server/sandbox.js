@@ -167,7 +167,10 @@ export const sandboxOf = Room => class Sandbox extends Room {
 export function sandboxAction(room, pid, msg, Sandbox) {
 	const box = room.sandboxes.get(pid);
 	if (msg.op === 'leave') {
-		if (room.sandboxes.delete(pid)) room.sendLobby();
+		if (box) {
+			box.over = true;
+			room.sendLobby();
+		}
 		return;
 	}
 	const m = room.members.get(pid);
@@ -198,12 +201,16 @@ export function sandboxPlay(room, pid, msg) {
 	return true;
 }
 
-// The member left, took another hero, or the host chose rules without evolutions.
+// The member left, took another hero, or the host chose rules without evolutions. Returns those back in the lobby.
 export function sandboxSweep(room) {
+	const back = [];
 	for (const [pid, box] of room.sandboxes) {
 		const m = room.members.get(pid);
-		if (!sandboxAllowed(room, m) || m.hero !== box.hero) room.sandboxes.delete(pid);
+		if (!box.over && sandboxAllowed(room, m) && m.hero === box.hero) continue;
+		room.sandboxes.delete(pid);
+		if (m) back.push(pid);
 	}
+	return back;
 }
 
 // Someone else's game must not suffer from a fault on a meadow.
@@ -213,7 +220,7 @@ export function sandboxTick(room, dt = 1 / TICK_HZ) {
 			box.tick(dt);
 		} catch (e) {
 			console.error('sandbox', e);
-			room.sandboxes.delete(pid);
+			box.over = true;
 			room.sendLobby();
 		}
 	}

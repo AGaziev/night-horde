@@ -9,7 +9,7 @@ import { MAPS, DEFAULT_MAP } from '/shared/maps.js';
 import { shopItem } from '/shared/shop.js';
 import {
 	SEATS, SEAT_SPOTS, SEAT_GEOMETRY, SEAT_K, PHONE_CELLS, CAMP_FIRE, CAMP_FRAME, SHELF_NAMES, arrivals, nextSeated, plateOf,
-	readyCount, seatLabel, seatTable, shelfOf, socketRule, swipeDir,
+	SANDBOX_LABEL, readyCount, seatLabel, seatTable, shelfOf, socketRule, swipeDir,
 } from '/shared/camp.js';
 import { sanitizeHat } from '/shared/hats.js';
 import { hatPic } from './hats.js';
@@ -407,7 +407,7 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 		n.dataset.name = p.name;
 		n.style.setProperty('--seat-color', p.color);
 		n.classList.toggle('mine', mine);
-		n.classList.toggle('ready', !!p.ready);
+		n.classList.toggle('ready', !!(p.ready || p.sandbox));
 		n.classList.toggle('selected', p.pid === (selected ?? me));
 		n.classList.toggle('camp-director', p.role === 'director');
 		if (isNew && !reduced?.matches) {
@@ -433,6 +433,7 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 		const fay = fig.style?.getPropertyValue?.('--fay');
 		if (fay) n.style.setProperty('--fay', sign ? Math.max(+fay, 17 - hero.halo[1]) : fay);
 		else n.style.removeProperty?.('--fay');
+		if (p.sandbox) plateRow.append(mk(doc, 'span', 'camp-away', SANDBOX_LABEL));
 		n.append(body, mk(doc, 'span', 'camp-ring'), plateRow);
 	}
 
