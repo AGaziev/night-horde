@@ -24,10 +24,34 @@ const ringer = v => {
 	return { ...dir(h.x / d * pull - h.y / d, h.y / d * pull + h.x / d), dash: tight(v) >= 3 };
 };
 const both = v => (v.extra?.[0] && !(v.extra?.[1]?.length > 1) ? flier(v) : ringer(v));
+// Runs one circle after another, each round the place where the pack was when it began.
+const lapper = () => { let a = null, seen = 0; return v => {
+	if (v.extra?.[0]) { a = null; return flier(v); }
+	const g = v.extra?.[1], toad = v.extra?.[2]?.[5] ?? 0;
+	if (toad !== seen || a && v.t > a.till) { seen = toad; a = null; }
+	if (g?.length > 1) return { ...dir(g[4] - v.me.x, g[5] - v.me.y), dash: false };
+	if (!a) { const h = heap(v, 260); if (!h) return v.walk(); const d = dir(h.x, h.y); a = { x: v.me.x + d.x * 100, y: v.me.y + d.y * 100, till: v.t + 5.5 }; }
+	const x = a.x - v.me.x, y = a.y - v.me.y, d = Math.hypot(x, y) || 1, pull = Math.max(-.8, Math.min(.8, (d - 100) / 60));
+	return { ...dir(x / d * pull - y / d, y / d * pull + x / d), dash: tight(v) >= 3 };
+}; };
 const start = at => ({ room }) => { room.time = at; room.bossAt = []; room.events.next = room.nextEliteT = Infinity; };
 const wave = (cards, think, at, more = {}) => ({ cards, waves: true, hp: 600, async play({ human }) { await human(more.ms ?? 20000, think); }, ...more, setup(x) { start(at)(x); more.pre?.(x); } });
 
+// One and the same fight before and after #752: the place, the seed, the health, the crowd, the partner and the elite.
+// The first dash goes straight at the elite in both, then every version plays its own cards.
+const pairStart = ({ room, h, spawn }) => {
+	for (let i = 0; i < 46; i++) { const a = i * 2.4, r = 170 + (i % 8) * 34; spawn(Math.cos(a) * r, Math.sin(a) * r * .7, i % 5 ? 'ghoul' : 'skel', 2); }
+	const e = room.spawnEnemy('brute', [h], 8, [h.x + 215, h.y + 25]);
+	room.setElite(e, 'armored');
+};
+const pairPlay = think => { let t0 = null; return v => {
+	t0 ??= v.t;
+	const e = v.foes.filter(f => f.type === 4).sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))[0], age = v.t - t0;
+	return age < 1.6 && e ? { ...dir(e.x, e.y), dash: age > .5 && age < 1 } : think(v);
+}; };
+
 export const scenes = {
+	pair: wave(['blast', 'edge', 'sabbath', 'witchFlight', 'witchVirage', 'witchCircle', 'witchTsar'], pairPlay(lapper()), 280, { ms: 25000, hp: 1500, ally: 'ranger', allyAt: [-120, 60], pre: pairStart }),
 	flight: wave([...plain, 'witchFlight'], flier, 200, { pre: crowd(44, 2) }),
 	virage: wave([...plain, 'witchFlight', 'witchVirage'], flier, 280, { ms: 5000, pre: crowd(64, 2) }),
 	circle: wave([...plain, 'witchCircle'], ringer, 200, { pre: crowd(44, 2) }),
