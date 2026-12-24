@@ -3,7 +3,7 @@
 import { angle, distance, point, position, round } from './smithy-native.js';
 import { count } from './arsenal-effects.js';
 import { POSE, fling, free, heap, splash, wrap } from './evo-smith-folk.js';
-import { struck } from './evo-smith-anvil.js';
+import { GRAZED, struck } from './evo-smith-anvil.js';
 
 export const TURN = .9, GROW = 1.5, FULL = 172, RIPE = 126, SNAP = .12, BACK = .34;
 const TAU = Math.PI * 2, W = TAU / TURN, SPEED = 900, SEE = 300, SIGHT = 370, AWAY = 56;
@@ -221,7 +221,7 @@ function sweep(c, q, m = q) {
 	m.head = point(h, a, far);
 	const n = m !== q ? 1 : 1 + !!b.teeth + !!b.smithTwin, arms = Array.from({ length: n }, (_, i) => i * TAU / n);
 	const power = q.power * .8 * (b.teeth ? .71 : 1), pause = TURN * .75 / (b.smithTwin ? 1 + !!b.teeth + 1 : 1);
-	for (const x of arms) struck(c, point(h, last + x, far), point(h, a + x, far), null, q.power);
+	for (const x of arms) struck(c, point(h, last + x, far), point(h, a + x, far), null, q.power, undefined, GRAZED);
 	for (const e of room.grid.query(h.x, h.y, r + AWAY + room.maxEnemyR, [])) {
 		if (e.dead) continue;
 		const d = distance(h, e);

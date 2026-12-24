@@ -7,7 +7,11 @@ import { POSE, fling, free, splash } from './evo-smith-folk.js';
 
 // CLOSE is measured from the edge of the hammer head, PAUSE keeps one blow from ringing twice.
 const CLOSE = 40, HEAD = 24, PAUSE = .35, WAVE = .22;
-const R = 165, POWER = 2.2, BOSS = .6, STUN = .45, FLUNG = 14;
+// The share of a ring a boss takes. AIMED: a throw, a blow or a split that found the iron.
+// GRAZED: a hammer that only brushes it on its circle, lap after lap, must not melt him.
+const AIMED = .8;
+export const GRAZED = .2;
+const R = 165, POWER = 2.2, STUN = .45, FLUNG = 14;
 export const HOTTEST = 4;
 const WIDER = 16, STRONGER = .25, HOLDS = 4, COOLS = 1;
 const LOOSE = [POSE.back];
@@ -29,12 +33,12 @@ function edge(a, b, p) {
 }
 
 // The head has gone from `a` to `b`. `once` is the throw it belongs to: one throw, one ring.
-export function struck(c, a, b, once, power, pad = HEAD * c.area) {
+export function struck(c, a, b, once, power, pad = HEAD * c.area, boss = AIMED) {
 	const { room, h, s, b: gear } = c, now = room.time, q = s.smithAnvil;
 	if (!q || once?.rang || now - q.rang < PAUSE || edge(a, b, q) > pad + CLOSE) return false;
 	if (once) once.rang = true;
 	const n = gear.smithHeat ? heat(q, now) : 0;
-	q.waves.push({ at: now, r: radius(c, n), power: power * POWER * (1 + STRONGER * n), hit: new Set(), flung: 0 });
+	q.waves.push({ at: now, r: radius(c, n), power: power * POWER * (1 + STRONGER * n), boss, hit: new Set(), flung: 0 });
 	q.rang = now;
 	q.heat = gear.smithHeat ? Math.min(HOTTEST, n + 1) : 0;
 	count(h, 'smithAnvil');
@@ -55,7 +59,7 @@ export function step(c) {
 			w.hit.add(e.id);
 			// Pushed off its feet away from the anvil, the rest only reel.
 			if (w.flung < FLUNG && free(e, h, now, LOOSE) && fling(c, e, angle(q, e), 30, .2, .4)) w.flung++;
-			const dealt = room.hurtEnemy(e, w.power * (e.boss ? BOSS : 1), h, src) > 0;
+			const dealt = room.hurtEnemy(e, w.power * (e.boss ? w.boss : 1), h, src) > 0;
 			if (dealt && !e.dead && !e.boss && !e.hold && !(e.windT > 0) && !e.outpost && !e.caravan) room.stun(e, STUN);
 		}
 	}

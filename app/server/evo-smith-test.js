@@ -474,6 +474,29 @@ test('#750 «Наковальня»: one throw rings once, a stop beside it stri
 	assert.equal(k.stat('smithAnvil'), 1, 'the split has run into the anvil');
 });
 
+test('#750 «Наковальня»: a boss takes most of an aimed ring, a hammer brushing the iron on its circle gives him little', () => {
+	// The share of the ring that reaches the boss, by the way the hammer came.
+	const share = (cards, play) => {
+		const f = fight(cards), took = [];
+		f.quiet();
+		assert.ok(f.dash(-1, 0));
+		f.go(.2, -1, 0);
+		const q = f.h.arsenalState.smithAnvil, boss = f.foe(q.x - f.h.x + 70, 0, 1e7), hurt = f.room.hurtEnemy;
+		boss.boss = true;
+		boss.speed = 0;
+		f.room.hurtEnemy = function (e, power, h, src, ...rest) {
+			if (e === boss && src?.arsenalEffect === 'smithAnvil') took.push(power / q.waves[0].power);
+			return hurt.call(this, e, power, h, src, ...rest);
+		};
+		play(f);
+		assert.ok(took.length, cards.join());
+		return took[0];
+	};
+	const aimed = share(['smithBlow', 'smithAnvil'], f => { f.go(.35, 1, 0); f.go(.6); });
+	const grazed = share(['whirl', 'smithAnvil'], f => { f.go(.5, 0, -1); f.go(.8, 1, -1); });
+	assert.ok(aimed >= .7 && grazed <= aimed / 3, `${aimed} and ${grazed}`);
+});
+
 test('#750 «Пока горячо»: every blow in a row rings wider and harder, a rest cools it', () => {
 	const rings = cards => {
 		const f = fight(cards), out = [];
