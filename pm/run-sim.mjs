@@ -301,9 +301,8 @@ function guardStands(r, h, human) {
 	return crowdAt(r, h.x, h.y, human ? 110 : 90) < 3 && !r.hostile.some((s) => (s.x - h.x) ** 2 + (s.y - h.y) ** 2 < 140 * 140);
 }
 
-// #751 SIM_MOVES=1: a storm caller plays her own cards. She runs over a thunder stone she can see unless
-// a crowd stands on the way, stands with the burning
-// lightning until somebody comes close, and lets a strong cloud go with a dash. Default 0: the usual run, nothing on purpose.
+// #751 SIM_MOVES=1: a storm caller plays her own cards. She runs over a thunder stone she can see unless a crowd
+// stands on the way, stands with the burning lightning until somebody comes close, and lets a strong cloud go with a dash. Default 0: the usual run, nothing on purpose.
 // SIM_MOVES=stand,arrow,cloud plays only the named ones, to tell one move from another. SIM_NEAR=<px>: how close somebody
 // may come before she leaves the stance (85; 45 is a greedy player).
 const MOVES = new Set(process.env.SIM_MOVES === '1' ? ['stand', 'arrow', 'cloud'] : (process.env.SIM_MOVES ?? '').split(',').filter((m) => m && m !== '0'));
@@ -321,22 +320,33 @@ function stormMoves(r, h, vx, vy) {
 	return MOVES.has('stand') && h.arsenal?.stormcallerHold && free && crowdAt(r, h.x, h.y, 300) >= 3 ? [0, 0] : [vx, vy];
 }
 
-// #751: what a storm caller pays for standing. Seconds, hits and lost health while the long lightning burns (`hold`), in the
-// second after it (`after`) and in the rest of the run before the finale (`rest`), `fin` is the arena. It only reads the room.
+// #751: what a storm caller pays for standing and what she gets for it. Seconds, hits, lost health, falls, dealt damage and
+// kills while the long lightning burns (`hold`), in the second after it (`after`) and in the rest of the run before the finale
+// (`rest`), `fin` is the arena; `move` is the damage of the lightning and of its snap. It only reads the room.
 function watchStance(r) {
-	const books = new Map(), hurtPlayer = r.hurtPlayer;
+	const books = new Map(), hurtPlayer = r.hurtPlayer, hurtEnemy = r.hurtEnemy;
+	const add = (o, k, n) => { o[k] = (o[k] ?? 0) + n; };
 	const book = (h) => {
-		if (!books.has(h.pid)) books.set(h.pid, { pid: h.pid, phase: 'rest', till: -1, on: false, holds: 0, time: {}, hits: {}, lost: {}, from: {} });
+		if (!books.has(h.pid)) books.set(h.pid, { pid: h.pid, phase: 'rest', till: -1, on: false, holds: 0, time: {}, hits: {}, lost: {}, downs: {}, dealt: {}, kills: {}, move: {}, from: {} });
 		return books.get(h.pid);
 	};
 	r.hurtPlayer = function (h, dmg, from, ...more) {
-		const before = h.taken, out = hurtPlayer.call(this, h, dmg, from, ...more), lost = h.taken - before;
+		const before = h.taken, stood = h.st === 0, out = hurtPlayer.call(this, h, dmg, from, ...more), lost = h.taken - before;
 		if (h.hero === 'stormcaller' && lost > 0) {
-			const b = book(h), kind = b.phase + ':' + (from ?? 'other');
-			b.hits[b.phase] = (b.hits[b.phase] ?? 0) + 1;
-			b.lost[b.phase] = (b.lost[b.phase] ?? 0) + lost;
-			b.from[kind] = (b.from[kind] ?? 0) + lost;
+			const b = book(h);
+			add(b.hits, b.phase, 1);
+			add(b.lost, b.phase, lost);
+			add(b.from, b.phase + ':' + (from ?? 'other'), lost);
+			if (stood && h.st !== 0) add(b.downs, b.phase, 1);
 		}
+		return out;
+	};
+	r.hurtEnemy = function (e, dmg, h, src, ...more) {
+		if (h?.hero !== 'stormcaller' || e.dead) return hurtEnemy.call(this, e, dmg, h, src, ...more);
+		const hp = e.hp, out = hurtEnemy.call(this, e, dmg, h, src, ...more), b = book(h), dealt = Math.max(0, hp - Math.max(0, e.hp));
+		add(b.dealt, b.phase, dealt);
+		if (e.dead) add(b.kills, b.phase, 1);
+		if (src?.arsenalEffect === 'stormcallerHold' || src?.arsenalEffect === 'stormcallerSnap') add(b.move, b.phase, dealt);
 		return out;
 	};
 	return {
@@ -349,7 +359,7 @@ function watchStance(r) {
 				b.on = holds;
 				if (holds) b.till = r.time + 1;
 				b.phase = r.fin ? 'fin' : holds ? 'hold' : r.time < b.till ? 'after' : 'rest';
-				b.time[b.phase] = (b.time[b.phase] ?? 0) + dt;
+				add(b.time, b.phase, dt);
 			}
 		},
 	};
