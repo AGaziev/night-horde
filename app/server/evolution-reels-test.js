@@ -7,6 +7,7 @@ import { HEROES } from '../public/shared/content.js';
 import { REELS } from '../public/shared/reels.js';
 
 // #709. The reels of the lobby: written by pm/reels, shown by evolution-reels.js.
+const SAID = { run: /бег/i, turn: /сверн|сворач|вернись|кругом|петл/i, stop: /сто[йп]|встань/i, dash: /рывок/i };
 const dir = new URL('../public/reels/', import.meta.url);
 
 test('every hero offers three pairs of evolutions, the second grows from the first', () => {
@@ -44,6 +45,8 @@ test('the words follow the picture and name a movement of the player', () => {
 		steps.forEach(([at, words, move], i) => {
 			assert.ok(words && at >= 0 && (!i || at > steps[i - 1][0]), id + ' ' + words);
 			assert.ok(move === undefined || MOVES[move], id + ' ' + move);
+			// The mark of the movement is hidden from a screen reader, so the words name it themselves.
+			if (move) assert.match(words, SAID[move], id);
 		});
 	}
 });

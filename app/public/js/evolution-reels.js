@@ -22,9 +22,7 @@ export function setupEvolutionReels({ doc = document, win = window, ownHero }) {
 	function label() {
 		const text = (video.paused ? 'Показать' : 'Остановить') + ' ролик';
 		screen.classList.toggle('paused', video.paused && video.hasAttribute('src')); // no sign while it loads
-		if (screen.title === text) return;
-		screen.title = text;
-		screen.setAttribute('aria-label', text);
+		if (screen.title !== text) screen.title = text; // the name of the button as well
 	}
 	function mark() {
 		const now = (REELS[open] ?? []).findLastIndex(s => s[0] <= video.currentTime + .02);

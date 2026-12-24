@@ -6,11 +6,13 @@
 //   foes   [x, y, type, health multiplier]
 //   hand   [from, to, keys] keys held in this span; [at, 'dash'] one press of the dash
 //   lift   pixels the mark is raised by when something sits on the hero's head
-//   attack true when the everyday attack belongs to the move; otherwise it waits, one move at a time
+//   attack true when the everyday attack belongs to the move, [from, to] or a number of seconds from the start when only its first blows do; otherwise it waits, one move at a time
+//   each   runs after every tick of the server; here it only takes away the ring of the everyday blow, which hides the move
 //   hide   methods of the renderer that draw something unrelated to the move
 //   slow   [from, to, times] slow motion
 //   cut    [from, to] left out of the reel: an effect may be drawn a few frames after its hit
-//   steps  [at, words, movement?, seconds?] the caption lights up word by word; a movement also shows its mark beside the hero
+//   steps  [at, words, movement?, seconds?, sign?] the caption lights up word by word; a movement also shows its mark in the frame.
+//          The mark is hidden from a screen reader: the words themselves must name the movement
 const at = (type, hp, ...spots) => spots.map(p => [...p, type, hp]);
 
 export const scenes = {
@@ -162,13 +164,13 @@ export const scenes = {
 		steps: [[.35, 'Рывок', 'dash', 1], [.8, 'наковальня скачет'], [1.6, 'враги-гармошки'], [3.4, 'и пляшут']],
 	},
 	heraldHat: {
-		hero: 'herald', cards: ['heraldHat', 'heraldBrood'], length: 2.9, warm: .4, attack: true,
-		place: [8910, -6660], from: [190, 10],
-		camera: [[0, 70, -10, 440], [1.5, 10, -10, 420], [1.8, 20, -10, 430], [2.4, 150, -10, 480], [2.9, 190, -5, 480]],
-		foes: at('ghoul', 8, [250, 0]).concat(at('ghoul', 5, [330, -20], [346, 14], [360, -36], [374, 0], [388, 26], [396, -14])),
-		hand: [[-1, 1.6, 'A'], [1.6, 2, 'D']],
-		slow: [[1.6, 1.8, 4]],
-		steps: [[.45, 'Колокол накрыл врага'], [1.5, 'бодни колокол', 'turn', 1.1], [2, 'все катятся в толпу']],
+		hero: 'herald', cards: ['heraldHat', 'heraldBrood'], length: 2.6, warm: .2, attack: [.6, .8], each: ({ h }) => h.arsenalState?.evo?.waves.splice(0),
+		place: [8910, -6660], from: [140, -20],
+		camera: [[0, 120, 0, 480], [1.15, 120, 0, 480], [1.7, 240, 0, 560]],
+		foes: at('ghoul', 8, [210, 14]).concat(at('ghoul', 5, [370, -20], [386, 14], [400, -36], [414, 0], [428, 26], [436, -14])),
+		hand: [[-1, .95, 'A'], [.95, 1.5, 'D']],
+		slow: [[.7, .95, 2], [.95, 1.14, 5], [1.4, 1.7, 2]],
+		steps: [[.6, 'Колокол накрыл врага'], [.95, 'сверни и вбеги в колокол', 'turn', 1.2, 'Поворот к колоколу'], [1.35, 'он и выводок катятся в толпу']],
 	},
 	heraldRide: {
 		hero: 'herald', cards: ['heraldRide', 'heraldRink'], length: 4.6, warm: .3,
@@ -184,15 +186,16 @@ export const scenes = {
 		camera: [[0, -80, 0, 360], [.6, -30, 0, 380], [2, 120, 0, 430], [4.6, 140, 0, 420]],
 		foes: at('ghoul', 8, [-190, 0], [-206, 30], [-216, -24], [-230, 8], [-244, 40], [-250, -10], [-380, 0], [-396, 24], [-410, -20], [-420, 10]),
 		hand: [[-1, 2.1, 'D']],
-		steps: [[0, 'Звон усыпляет'], [.6, 'веди за собой', 'run', .9], [2.1, 'встань', 'stop', .9], [2.6, 'повалились кучей']],
+		steps: [[0, 'Звон усыпляет'], [.6, 'беги, веди за собой', 'run', .9], [2.1, 'встань', 'stop', .9], [2.6, 'повалились кучей']],
 	},
 	stormcallerLeap: {
-		hero: 'stormcaller', cards: ['teeth', 'stormcallerLeap', 'stormcallerRelay'], length: 5.8, warm: .3,
-		place: [4920, -1770], from: [0, 50],
-		camera: [[0, -20, 0, 480], [3.4, -20, 0, 480], [4.4, 90, 0, 480]],
-		foes: at('ghoul', 8, [-170, 0], [-190, 40], [-216, 10], [-230, 56], [-246, 24], [-190, -40], [-236, -30]).concat(at('ghoul', 8, [480, -20], [496, 10], [510, -40], [522, -8])),
-		hand: [[-1, .3, 'D'], [.3, .66, 'WD'], [.66, 1.02, 'W'], [1.02, 1.38, 'WA'], [1.38, 1.74, 'A'], [1.74, 2.1, 'SA'], [2.1, 2.46, 'S'], [2.46, 2.82, 'SD'], [2.82, 3.8, 'D']],
-		steps: [[.3, 'Беги кругом', 'turn', 2.3], [1.2, 'молния скачет'], [2.82, 'беги прямо', 'run', .8], [3.3, 'грохот'], [3.8, 'последний несёт её своим']],
+		hero: 'stormcaller', cards: ['stormcallerLeap', 'stormcallerRelay'], length: 4, warm: .3,
+		place: [4920, -1770], from: [10, 55],
+		camera: [[0, -30, 0, 430], [2, -30, 0, 430], [2.9, -60, -45, 510], [3.3, -60, -45, 510], [3.7, -90, -45, 510]],
+		foes: at('ghoul', 8, [-160, -70], [-180, -10], [-160, 45], [-222, -40], [-222, 20]).concat(at('ghoul', 8, [-490, -20], [-506, 10], [-520, -40], [-532, -8])),
+		hand: [[-1, .1, 'D'], [.1, .32, 'WD'], [.32, .54, 'W'], [.54, .76, 'WA'], [.76, .98, 'A'], [.98, 1.2, 'SA'], [1.2, 1.42, 'S'], [1.42, 1.64, 'SD'], [1.64, 1.86, 'D'], [1.86, 2.08, 'WD'], [2.08, 3.15, 'W']],
+		slow: [[2.85, 4, 2]],
+		steps: [[.1, 'Беги кругом', 'turn', 1.9, 'Беги кругом'], [.9, 'молния скачет по врагам'], [2.08, 'беги прямо, пока не ударит', 'run', 1.7, 'Беги прямо до удара'], [3.3, 'эстафета: последний бежит с ней к своим']],
 	},
 	stormcallerTroika: {
 		hero: 'stormcaller', cards: ['special', 'stormcallerTroika', 'stormcallerQueue'], length: 6.2, warm: 1.2, attack: 2,
@@ -200,6 +203,6 @@ export const scenes = {
 		camera: [[0, -70, 10, 440], [1.2, -60, 10, 470], [1.9, -110, 10, 520], [2.8, -10, -50, 620], [3.4, 10, -80, 660], [6.2, 40, -80, 660]],
 		foes: at('ghoul', 8, [-350, 60], [-366, 96], [-380, 74], [-396, 110], [-402, 46], [-420, 86], [-436, 64], [-450, 90]).concat(at('ghoul', 8, [0, 440], [20, 456], [40, 436], [60, 460], [24, 480], [46, 490])),
 		hand: [[-1, .15, 'WD'], [.15, 1.7, 'D'], [3.4, 4.8, 'WA']],
-		steps: [[.2, 'В ворота', 'run', .9], [1.3, 'тройка везёт врагов'], [2.4, 'очередь ждёт сани'], [3.4, 'снова в ворота', 'run', .9], [4.8, 'увезла очередь']],
+		steps: [[.2, 'Беги в ворота', 'run', .9], [1.3, 'тройка везёт врагов'], [2.4, 'очередь ждёт сани'], [3.4, 'снова беги в ворота', 'run', .9], [4.8, 'увезла очередь']],
 	},
 };
