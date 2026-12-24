@@ -197,6 +197,6 @@ export function status(id, { extra }) {
 	if (id === 'stormcallerPet' && cloud) return cloud[3] === MODE.hunt ? 'на охоте' : cloud[2] >= (FULL - .5) * 10 ? 'полна' : '';
 	if (id === 'stormcallerHold' && hold) return '×' + (hold.length - 1);
 	if (id === 'stormcallerArrow' && arrows) return arrows[4] ? 'сейчас грянет' : 'искрит';
-	if (id === 'stormcallerThird' && arrows?.at(-1) > 1) return arrows.at(-1) === 2 ? 'вторая' : 'третья';
+	if (id === 'stormcallerThird' && arrows && arrows.at(-1) > 1) return arrows.at(-1) === 2 ? 'вторая' : 'третья';
 	return '';
 }

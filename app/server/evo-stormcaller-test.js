@@ -1,6 +1,7 @@
 // #751: the hunting cloud, the lightning that burns on and the thunder stone, all through a real room.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { Room } from './game.js';
 import { arsenalRow } from './arsenal-combat.js';
 import { gearOf, generator } from '../public/shared/arsenal.js';
@@ -380,4 +381,25 @@ test('#751 The far jumps of the cloud carry her number and every shot of hers is
 		stub.playFx(['forgefx', 1, kind, 0, 0, 1, 10, 20], on('smith'));
 		assert.equal(heard.length, 1, 'of another hero: ' + kind);
 	}
+});
+
+test('#751 The page draws and names every mix of the three moves, an empty place in the row is a zero', async () => {
+	const { draw, status } = await import('../public/js/evo-stormcaller.js');
+	const ids = PAIRS.flat(), pictures = [], real = JSON.parse(fs.readFileSync(new URL('../public/sprites/manifest.json', import.meta.url), 'utf8'));
+	const sheets = real.sprites ?? real, ctx = new Proxy({}, { get: (_, k) => (k === 'globalAlpha' ? 1 : () => {}), set: () => true });
+	const sprites = { get: id => {
+		assert(sheets[id], id + ' is no sprite');
+		pictures.push(id);
+		return { img: {}, cw: sheets[id].cell[0], ch: sheets[id].cell[1], frames: sheets[id].frames };
+	} };
+	const events = Object.values(FX).map(kind => ({ data: [kind, 20, 30, kind === FX.snap ? 150 : 3, 2, 40, 50, 90, 60], age: .05 }));
+	const base = { renderer: { sprites }, ctx, own: true, x: 0, y: 0, t: .5, tm: 10, game: { enemyPos: id => (id === 9 ? null : { x: id * 30, y: 10 }) } };
+	for (const cloud of [0, [40, 10, 0, 0, 0], [40, 10, 120, 0, 0], [200, 10, 55, 1, 120], [90, 10, 0, 2, 120]])
+		for (const hold of [0, [900, 1, 9, 2, 3, 4, 5, 6]])
+			for (const arrows of [0, [10, 20, 900, 1600, 0, 1], [10, 20, 900, 1600, 1050, 2], [10, 20, 900, 1600, 1050, 2, 50, 60, 990, 1330, 0, 3]])
+				for (const extra of cloud || hold || arrows ? [[cloud, hold, arrows]] : [null, undefined]) {
+					for (const id of ids) assert.equal(typeof status(id, { extra }), 'string', id + JSON.stringify(extra));
+					for (const layer of ['ground', 'front']) for (const prevExtra of [extra, null]) for (const now of [events, []]) draw({ ...base, layer, extra, prevExtra, events: now });
+				}
+	assert.deepEqual([...new Set(pictures)].sort(), Object.keys(sheets).filter(id => id.startsWith('evo_stormcaller_')).sort(), 'and no picture is left unused');
 });
