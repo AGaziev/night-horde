@@ -5,8 +5,8 @@ import { angle, distance, point, position, round } from './smithy-native.js';
 import { count, usable } from './arsenal-effects.js';
 import { heldBy, release, releaseAll } from './evo-puppet.js';
 import { bodyRow } from './evo-knight-body.js';
-import { gateRow, gateShot, gateStep, kickAhead } from './evo-knight-gate.js';
-import { answerRow, answerStep, guard as answerGuard } from './evo-knight-answer.js';
+import { strikeWalls, wallRow, wallShot, wallStep } from './evo-knight-wall.js';
+import { answerRow, answerShot, answerStep, backRow, guard as answerGuard } from './evo-knight-answer.js';
 import { DOUBLE, ramRow, ramStart, ramStep } from './evo-knight-ram.js';
 
 const BASH = .28, TRAVEL = 188, SWING = .2;
@@ -151,6 +151,7 @@ function shieldStep(c, q, api) {
 		room.knock(e, q.origin.x, q.origin.y, 76);
 		room.stun(e, .46);
 	});
+	strikeWalls(c, c.s.evo, q.last, tip);
 	q.last = tip;
 	return age < BASH;
 }
@@ -166,11 +167,10 @@ export function step(c, dt, old, api) {
 		return;
 	}
 	v.finale = !!room.fin;
-	// The first step into the own gate is a kick, not a shield bash.
-	if (len > .01 && v.ready && !h.dash && !h.dashPath && !kickAhead(c, v, old)) bash(c, old, api);
+	if (len > .01 && v.ready && !h.dash && !h.dashPath) bash(c, old, api);
 	v.ready = !h.dash && !h.dashPath && s.still >= .5 - 1e-8;
 	if (v.shield && !shieldStep(c, v.shield, api)) v.shield = null;
-	gateStep(c, v, old, len);
+	wallStep(c, v, old, len);
 	answerStep(c, v, old, len, api);
 	ramStep(c, v, old, len, api);
 	if (v.swings.length) v.swings = v.swings.filter(q => swing(c, q, api));
@@ -186,7 +186,12 @@ export function dash(room, h) {
 
 export const guard = (room, h, e) => answerGuard(room, h, e);
 
-export const shot = (room, h, q, radius, start, step, ox, oy) => gateShot(room, h, q, radius, start, step, ox, oy);
+// The shields on the ground and the one on the arm: whichever the shot meets first.
+export function shot(room, h, q, radius, start, step, ox, oy) {
+	if (q.pct || q.outpost || q.caravan || q.from !== 'spitter:shot' && q.from !== 'sniper:shot') return null;
+	const wall = wallShot(room, h, q, radius, start, step, ox, oy), arm = answerShot(room, h, q, radius, start, step, ox, oy);
+	return wall && arm ? wall.at <= arm.at ? wall : arm : wall ?? arm;
+}
 
 // [flags, start, x, y, angle]: the native bash, stable while it flies.
 export function row(h, room) {
@@ -197,12 +202,12 @@ export function row(h, room) {
 	return [flags, round(q.at * 100), round(q.origin.x), round(q.origin.y), round(q.a * 100)];
 }
 
-// [gate, answer, ram, bodies]. Zero instead of a thing that is not on the field.
+// [walls, answer, ram, bodies, shots thrown back]. Zero instead of a thing that is not on the field.
 export function extraRow(h, room) {
 	const v = h.arsenalState?.evo;
 	if (!v || !room?.forgeLevels || !usable(room, h)) return null;
-	const gate = gateRow(v), answer = answerRow(v, h), ram = ramRow(v), bodies = bodyRow(h);
-	return gate || answer || ram || bodies.length ? [gate, answer, ram, bodies] : null;
+	const walls = wallRow(v), answer = answerRow(v, h), ram = ramRow(v), bodies = bodyRow(h), back = backRow(v);
+	return walls || answer || ram || bodies.length || back ? [walls, answer, ram, bodies, ...(back ? [back] : [])] : null;
 }
 
 function mend(h, room, hits) {

@@ -50,8 +50,8 @@ const lines = [
 		['stormcallerTroika', 'Тройка', 'Пробеги в ворота. Навстречу погоне вылетит тройка и увезёт врагов.', 'Ворота встают сбоку. Пробежишь мимо — скоро вырастут новые.'],
 		['stormcallerQueue', 'Кто последний?', 'Враги бросят погоню и встанут в очередь на сани. Беги в новые ворота.', 'Ворота вырастут рядом. Пробежишь сквозь них — тройка заберёт всю очередь.']],
 	['knight', 'teeth',
-		['outpost', 'Застава', 'Остановись на миг. Между тобой и погоней захлопнутся ворота.', 'Встань и беги дальше: ворота ещё подержат толпу.'],
-		['knightDoor', 'С ноги', 'Толкни свои ворота на бегу. Створки разбросают толпу и захлопнутся.', 'Зажали у ворот? Шагни прямо в них.']],
+		['outpost', 'Застава', 'Встань на миг, и перед погоней вырастут щиты. Пробеги сквозь них, и они полетят в толпу.', 'Меч бьёт сразу вслед за щитами.'],
+		['knightAvalanche', 'Обвал', 'Ставь до трёх стенок. Летящие щиты срывают следующую, и волна катится дальше.', 'Отбегай от погони с короткими остановками, потом развернись.']],
 	['knight', 'special',
 		['knightAnswer', 'Ответный удар', 'Щит впереди ловит удары, и меч светлеет. Резко сверни, и он вернёт всё.', 'Беги прямо на толпу. Каждый удар в щит делает ответ сильнее.'],
 		['knightRepay', 'Сполна', 'Белый меч бьёт полным кругом. Щит ловит выстрелы и возвращает их.', 'Потерпи до белого клинка и сверни в самой гуще.']],
@@ -110,9 +110,15 @@ const retired = [
 	['smith', 'tremor', 'whirl', 'Сотрясение', 'Удар молота на дуге оглушал соседей.'],
 	['stormcaller', 'stormcallerBow', 'stormcallerBow', 'Скакалка', 'За тобой тянулась верёвка из молнии. На повороте погоня прыгала через неё.'],
 	['stormcaller', 'stormcallerSparrows', 'stormcallerSparrows', 'Воробьи', 'На верёвку садились воробьи. На повороте они уносили врагов.'],
+	['knight', 'knightDoor', 'knightDoor', 'С ноги', 'Створки своих ворот распахивались на бегу и разбрасывали толпу.'],
+	['knight', 'knightOle', 'knightOle', 'Оле!', 'На крутом повороте погоня влетала в плащ и падала за спиной.'],
+	['knight', 'knightHares', 'knightHares', 'Фокус', 'Из-под плаща вместо врагов выскакивали зайцы.'],
+	['knight', 'knightSpringboard', 'knightSpringboard', 'Трамплин', 'После рывка щит на земле подбрасывал погоню.'],
+	['knight', 'knightAcrobats', 'knightAcrobats', 'Акробаты', 'Подброшенные враги вставали башней и рушились на своих.'],
 ];
-// Frames of evo_cards.png in order: every card, then the pictures of v97 and v98 that live on here.
-const oldArt = ['chime', 'ranks', 'outpost', 'fuel', 'orb', 'whirl', 'stormcallerBow', 'stormcallerSparrows'];
+// Frames of evo_cards.png in order: every card, then the pictures of v97, v98 and v100 that live on here.
+const oldArt = ['chime', 'ranks', 'outpost', 'fuel', 'orb', 'whirl', 'stormcallerBow', 'stormcallerSparrows',
+	'knightDoor', 'knightOle', 'knightHares', 'knightSpringboard', 'knightAcrobats'];
 export const retiredCards = Object.create(null);
 for (const [hero, id, art, title, action] of retired) {
 	retiredCards[id] = [1, RETIRED, title, action, 'Больше не выдаётся.', 'special', null, hero, lines.length * 2 + oldArt.indexOf(art)];

@@ -17,10 +17,8 @@ export const DOUBLE = 2;
 export function ramStart(room, h, v) {
 	if (!h.arsenal.knightRam || !h.dash) return;
 	const a = Math.atan2(h.dash.y, h.dash.x);
-	v.shield = null;
-	v.swings = v.swings.filter(q => q.push);
 	const w = h.weapons.get(h.startWeapon);
-	if (w) w.a = Math.max(w.a, .7); // the sword waits for the heap
+	if (w) w.t = Math.max(w.t, .7); // the next cut waits for the heap, the one under way goes on
 	v.ram = { at: room.time, a, last: { x: h.x, y: h.y }, push: 0, still: 0, big: new Set(), slots: new Set(), stop: false, n: 0 };
 	count(h, 'knightRam');
 }
@@ -51,7 +49,7 @@ function scoop(c, q) {
 		if (e.dead || e.outpost || e.caravan || heldBy(e, h, 'pile')) continue;
 		const s = (e.x - from.x) * nx + (e.y - from.y) * ny, u = (e.y - from.y) * nx - (e.x - from.x) * ny;
 		if (s < -6 || s > long + NOSE + e.r || Math.abs(u) > WIDE + e.r * .5) continue;
-		if (free(e, now)) {
+		if (free(e, now) || heldBy(e, h, 'fall')) {
 			const slot = q.slots.size < MANY ? slotFor(q, u * .7) : -1;
 			if (slot < 0) { room.knock(e, h.x, h.y, 60); continue; }
 			const got = take(c, e, 'pile', 4, [PILE, slot], { data: { slot }, end: () => q.slots.delete(slot), move(b, dt) {
@@ -90,7 +88,7 @@ function heave(c, v, q, api) {
 		damage: power * HARM * (1 + (b.knightOnrush ? EACH * list.length : 0)), push: 40, fell: true, hits: 0, seen: new Set(), progress: 0 });
 	v.turn = -v.turn;
 	const w = h.weapons.get(c.id);
-	if (w) w.a = Math.max(w.a, .42);
+	if (w) w.t = Math.max(w.t, .42);
 	room.fx.push(['forgefx', h.pid, 42, round(at * 100), round(a * 100), round(range), -v.turn, list.length, round(h.x), round(h.y)]);
 	if (list.length) count(h, 'knightRamHit');
 }
@@ -104,7 +102,7 @@ export function ramStep(c, v, old, len, api) {
 	if (now - q.push < CARRY && !q.stop) return;
 	if (!b.knightOnrush || q.stop) return heave(c, v, q, api);
 	q.still = len > .01 ? 0 : q.still + 1;
-	const dt = room.time - (q.tick ?? room.time);
+	const dt = now - (q.tick ?? now);
 	q.tick = now;
 	const off = len > .01 ? Math.abs(wrap(angle(old, h) - q.a)) : 0;
 	if (now - q.push > PUSH || q.still * Math.max(dt, 1 / 30) > STOP || off > STRAIGHT) return heave(c, v, q, api);

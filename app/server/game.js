@@ -4800,7 +4800,7 @@ export class Room {
 		boundGuardShot(e, s);
 		boundCaravanShot(e, s);
 		s.bornAt = this.time;
-		if (this.isLiving) s.shooter = e;
+		s.shooter = e;
 		this.hostile.push(s);
 		this.fx.push(['eshot', s.id, Math.round(s.x), Math.round(s.y), Math.round(s.vx), Math.round(s.vy), round3(s.life), round3(this.time)]);
 	}
@@ -4823,7 +4823,7 @@ export class Room {
 					};
 					boundGuardShot(e, s);
 					s.bornAt = this.time;
-					if (this.isLiving) s.shooter = e;
+					s.shooter = e;
 					this.hostile.push(s);
 					this.fx.push(['eorb', s.id, Math.round(s.x), Math.round(s.y), Math.round(s.vx), Math.round(s.vy), round3(s.life), round3(this.time), s.r]);
 				}

@@ -202,7 +202,6 @@ test('#685 knight: twelve stance contacts arm the next native swing, planted fla
 
 // ---- #687: the real room with moving enemies
 
-const cat = ['knightDoor', 'knightHares', 'knightAcrobats'], base = ['outpost', 'knightOle', 'knightSpringboard'];
 function battle(cards, { friend = null, hp = 1e6 } = {}) {
 	const r = new Room('PLAY', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
 	r.setMode('lunch');
@@ -246,330 +245,297 @@ function battle(cards, { friend = null, hp = 1e6 } = {}) {
 	return { r, h, ally, spawn, run, tick, dash, seen, events, n };
 }
 const line = (b, n, x, gap = 26, type = 'ghoul', hp) => Array.from({ length: n }, (_, i) => b.spawn(type, x, (i - (n - 1) / 2) * gap, hp));
+const walls = b => { const q = b.seen.extra?.[0] || []; return Array.from({ length: q.length / 7 }, (_, i) => q.slice(i * 7, i * 7 + 7)); };
+const freeze = list => { for (const e of list) e.spd = e.speed = 0; return list; };
 
-test('#687 Застава: a stop puts the gate up at once, the pursuit climbs it instead of the knight', () => {
-	for (const cards of [[], ['outpost'], ['outpost', 'knightDoor']]) {
-		const b = battle(cards), list = line(b, 8, 170);
+test('#761 Застава: a short stop raises the shields before the thickest side, nobody climbs them or is led', () => {
+	const b = battle(['outpost']), pack = line(b, 9, 190);
+	b.run(.15);
+	assert.equal(walls(b).length, 0);
+	b.run(.1);
+	const [q] = walls(b);
+	assert.ok(q && Math.abs(q[1] - 66) <= 1 && Math.abs(q[3]) < 40, String(q));
+	b.run(1);
+	assert.ok(pack.every(e => !e.hold), 'the shields hold bodies, no move owns them');
+	assert.ok(pack.filter(e => e.x > 66).length >= 5, 'the middle of the pack still stands behind the shields');
+	b.run(5);
+	assert.equal(walls(b).length, 0, 'five seconds and it is over');
+	assert.ok(b.events(10).length);
+});
+
+test('#761 Застава: not while running, not alone, not twice at one place; one wall without the development, three with it', () => {
+	const b = battle(['outpost']), row = freeze(line(b, 6, 240));
+	b.run(1, 0, 1);
+	assert.equal(b.n('outpost'), 0);
+	const alone = battle(['outpost']);
+	alone.run(2);
+	assert.equal(alone.n('outpost'), 0);
+	for (const [cards, most] of [[['outpost'], 1], [['outpost', 'knightAvalanche'], 3]]) {
+		const q = battle(cards);
+		freeze(line(q, 14, 240));
+		let top = 0;
+		for (let i = 0; i < 5; i++) { q.run(1); top = Math.max(top, walls(q).length); q.run(.35, 0, 1); }
+		assert.equal(top, most);
+	}
+	assert.ok(row.length);
+});
+
+test('#761 Застава: a run through the shields sends them over the crowd, one blow each, and the sword follows at once', () => {
+	const b = battle(['outpost']), pack = freeze(line(b, 7, 120, 22)), far = freeze([b.spawn('ghoul', 420, 0)])[0], brute = freeze([b.spawn('brute', 170, 10)])[0];
+	b.run(.4);
+	const w = b.h.weapons.get('whip');
+	w.t = 3;
+	b.run(.6, 1, 0);
+	assert.equal(b.n('outpostFly'), 1);
+	assert.ok(w.t < 2, 'the sword does not wait for its turn');
+	b.run(1.2, 0, 1);
+	const hit = pack.filter(e => e.hp < e.maxHp);
+	assert.ok(hit.length >= 6, String(hit.length));
+	assert.ok(pack.some(e => e.x > 170));
+	assert.ok(brute.hp < brute.maxHp && !brute.hold);
+	assert.equal(far.hp, far.maxHp, 'the flight ends');
+});
+
+test('#761 Застава: the bash after a long stance tears the shields off and is not lost', () => {
+	const b = battle(['outpost']);
+	freeze(line(b, 5, 130));
+	b.run(.8);
+	b.tick(1, 0); b.tick(1, 0);
+	assert.ok(b.h.arsenalState.evo.shield, 'the native bash flies');
+	b.run(.2, 1, 0);
+	assert.equal(b.n('outpostFly'), 1);
+	assert.equal(b.n('bash'), 1);
+});
+
+test('#761 Застава: shots stop at the shields, a big one leans and passes once, a boss breaks them', () => {
+	const b = battle(['outpost']);
+	freeze(line(b, 5, 200));
+	b.run(.4);
+	const shot = (x, y) => { const s = { id: b.r.nextId++, x, y, vx: -300, vy: 0, life: 3, dmg: 10, from: 'spitter:shot', bornAt: b.r.time }; b.r.hostile.push(s); return s; };
+	const low = shot(160, 0), past = shot(160, 200);
+	b.run(.5);
+	assert.ok(!b.r.hostile.includes(low));
+	assert.ok(b.r.hostile.includes(past));
+	const brute = b.spawn('brute', 92, 0);
+	let held = 0, gone = 0;
+	for (let i = 0; i < 90; i++) { b.tick(); if (!walls(b).length) break; if (brute.x > 66) held++; else gone++; }
+	assert.ok(held > 20 && gone > 0, held + ' ' + gone);
+	const q = battle(['outpost']), boss = q.spawn('ghoul', 180, 0);
+	boss.boss = true;
+	q.run(.4);
+	assert.equal(walls(q).length, 1);
+	q.run(2);
+	assert.ok(boss.hp < boss.maxHp);
+	assert.ok(q.events(10).some(f => f[6] === 1), 'broken');
+});
+
+test('#761 Обвал: the flying shields tear off the next wall and the next, at a run with every horseshoe too', () => {
+	for (const fast of [1, 1.5]) {
+		const b = battle(['outpost', 'knightAvalanche']);
+		const speed = b.h.mods.speedMul * fast;
+		Object.defineProperty(b.h.mods, 'speedMul', { value: speed, writable: false });
+		// The pursuit is on the right, he leaves it to the left with two short stops.
+		freeze(line(b, 6, 200)); freeze(line(b, 6, 90, 24));
 		b.run(.35);
-		assert.equal(b.n('outpost'), +!!cards.length);
-		b.run(2);
-		const near = list.filter(e => e.x < 50).length;
-		if (!cards.length) { assert.ok(near > 2 && b.seen.extra === null); continue; }
-		assert.equal(near, 0);
-		assert.ok(b.seen.bodies.has(4), 'bodies press the shields');
-		assert.equal(b.h.hp, b.h.maxHp);
-		b.run(4);
-		// The gate falls outwards, the heap goes down with it and gets the blow.
-		assert.ok(b.events(10).length >= 1 && list.filter(e => e.hp < e.maxHp).length >= 6);
-		assert.equal(b.events(10)[0][6], 1);
+		for (let i = 0; i < 2; i++) { b.run(.95, -1, 0); freeze([b.spawn('ghoul', b.h.x + 150, 0)]); b.run(.35); }
+		assert.equal(walls(b).length, 3, 'x' + fast);
+		b.run(1.2, 1, 0);
+		assert.equal(b.n('outpostFly'), 3, 'x' + fast);
+		assert.equal(b.n('knightAvalanche'), 2);
 	}
+	const plain = battle(['outpost']);
+	freeze(line(plain, 6, 120));
+	plain.run(.35); plain.run(.5, 1, 0);
+	assert.equal(plain.n('knightAvalanche'), 0);
 });
 
-test('#687 Застава: the leaves fall on the heap, a second stop at the same place gives a new gate', () => {
-	const b = battle(['outpost']), list = line(b, 8, 170);
-	b.run(.4);
-	const g = b.h.arsenalState.evo.gate;
-	while (b.h.arsenalState.evo.gate === g) b.tick();
+test('#761 Обвал: walls side by side do not pull each other', () => {
+	const b = battle(['outpost', 'knightAvalanche']), v = () => b.h.arsenalState.evo;
+	freeze(line(b, 6, 150));
 	b.run(.35);
-	for (const e of list) assert.ok(e.x > g.x + 50, `${e.x} lies outside`);
-	const [x, y] = [b.h.x, b.h.y];
-	for (const back of [0, 20]) {
-		b.run(.3, -1, 0);
-		// Walks back to the same place and stops again.
-		while (b.h.x < x - back) b.tick(1, 0);
-		const n = b.n('outpost');
-		while (b.h.arsenalState.evo.gate) b.tick(0, 0), b.h.arsenalState.evo.shut = true;
-		b.run(.1, 0, -1);
-		b.run(.5);
-		assert.ok(Math.hypot(b.h.x - x, b.h.y - y) < 40);
-		assert.ok(b.n('outpost') > n, `back to ${back}`);
-	}
+	const g = v().walls[0];
+	v().walls.push({ ...g, y: g.y + 220, big: new Map(), from: { x: 0, y: 220 } });
+	b.run(.8, 1, 0);
+	assert.equal(b.n('outpostFly'), 1);
 });
 
-test('#687 Застава: even three of the pursuit break into the gate instead of flowing round it', () => {
-	const b = battle(['outpost']), list = [b.spawn('ghoul', 200, 150), b.spawn('ghoul', 190, 0), b.spawn('ghoul', 200, -150)];
-	b.run(1.6);
-	assert.equal(list.filter(e => e.hold?.key === 'press').length, 3);
+test('#761 Ответный удар: blows on the shield weaken and heat the blade in three stages, the back stays open', () => {
+	const b = battle(['knightAnswer']), front = freeze([b.spawn('ghoul', 60, 0)])[0], back = freeze([b.spawn('ghoul', -60, 0)])[0];
+	b.run(.1, 1, 0);
+	const h = b.h, blow = e => { h.iframes = 0; const was = h.hp; b.r.contactEnemy = e; b.r.hurtPlayer(h, 100); b.r.contactEnemy = null; return was - h.hp; };
+	const open = blow(back), soft = blow(front);
+	assert.ok(soft > 0 && Math.abs(soft / open - .4) < .05, soft + ' of ' + open);
+	const stages = [];
+	for (let i = 0; i < 6; i++) { b.r.time += .3; h.arsenalState.evo.answer.seen = b.r.time; blow(front); stages.push(extraRow(h, b.r)[1][0]); }
+	assert.deepEqual(stages, [1, 2, 2, 3, 3, 3]);
+	assert.ok(extraRow(h, b.r)[1][3] > 0, 'the moment of the white blade is in the row');
 });
 
-test('#687 Застава: looks at the thickest side of a ring, does not stand up while running or alone', () => {
-	const b = battle(['outpost']);
-	for (let i = 0; i < 10; i++) b.spawn('ghoul', -170 - i * 6, (i - 5) * 14);
-	for (const [x, y] of [[200, 0], [0, 200], [0, -200]]) b.spawn('ghoul', x, y);
-	b.run(.1, 0, 1);
-	assert.equal(b.seen.extra, null);
-	b.run(.35);
-	assert.ok(Math.cos(b.seen.extra[0][3] / 100) < -.8);
-	const c = battle(['outpost']);
-	c.run(2);
-	assert.equal(c.n('outpost'), 0);
-});
-
-test('#687 Застава: with nobody ordinary around it stands up against a lone boss or an elite', () => {
-	for (const kind of ['boss', 'elite']) {
-		const b = battle(['outpost']), e = b.spawn('ghoul', -220, 0);
-		e[kind] = true;
-		b.run(.4);
-		assert.equal(b.n('outpost'), 1, kind);
-		assert.ok(Math.cos(b.seen.extra[0][3] / 100) < -.9, kind);
-		b.run(3);
-		assert.ok(e.hp < e.maxHp, kind);
-	}
-});
-
-test('#687 Застава: spit and arrows of the horde stop at the shields, a big one gets through once', () => {
-	const b = battle(['outpost']);
-	line(b, 4, 200);
-	b.run(.4);
-	const g = b.h.arsenalState.evo.gate;
-	assert.ok(shot(b.r, b.h, { from: 'spitter:shot', vx: -300, vy: 0 }, 4, 0, 1, 200, 0));
-	assert.equal(shot(b.r, b.h, { from: 'boss:shot', vx: -300, vy: 0 }, 4, 0, 1, 200, 0), null);
-	assert.equal(shot(b.r, b.h, { from: 'spitter:shot', vx: 0, vy: 300 }, 4, 0, 1, 200, 0), null);
-	const big = b.spawn('brute', g.x + 40, 0);
-	b.run(1);
-	assert.ok(big.hp < big.maxHp);
-	b.run(1.5);
-	assert.ok(big.x < g.x, 'the brute is only slowed');
-});
-
-test('#687 С ноги: a run into the own gate throws the heap away, only with the development', () => {
-	const far = cards => {
-		const b = battle(cards), list = line(b, 8, 190);
-		b.run(2);
-		b.run(.5, 1, 0);
-		b.run(.5);
-		return { b, x: list.reduce((s, e) => s + e.x, 0) / list.length, hit: list.filter(e => e.hp < e.maxHp).length };
-	};
-	const plain = far(['outpost']), kicked = far(['outpost', 'knightDoor']);
-	assert.equal(plain.b.n('knightDoor'), 0);
-	assert.ok(kicked.b.n('knightDoor') >= 1 && kicked.b.seen.bodies.has(2));
-	assert.ok(kicked.x > plain.x + 60, `${kicked.x} against ${plain.x}`);
-	assert.equal(kicked.b.n('bash'), 0, 'the kick takes the place of the bash');
-	assert.ok(plain.b.n('bash') >= 1);
-});
-
-test('#687 С ноги: the first step askew and from further off still leaves the blow to the door', () => {
-	const b = battle(['outpost', 'knightDoor']);
-	for (let i = 0; i < 8; i++) b.spawn('ghoul', 170 + i * 4, 74 + (i - 4) * 20);
-	b.run(1);
-	const g = b.h.arsenalState.evo.gate;
-	assert.ok(g.ny > .2 && g.ny < .5, `the gate stands askew: ${g.ny}`);
-	// A step back, another stop: the gate is a little further than when it went up.
-	b.run(.2, -1, 0);
-	const n = b.n('bash');
-	for (let i = 0; i < 20; i++) { b.h.arsenalState.evo.shut = true; b.tick(); }
-	b.tick(0, 1);
-	assert.equal(b.h.arsenalState.evo.gate, g);
-	b.run(.7, g.nx, g.ny);
-	assert.equal(b.n('bash'), n);
-	assert.equal(b.n('knightDoor'), 1);
-});
-
-// Straight at the pack, then a sharp turn.
-const ole = (cards, more = {}, away = false) => {
-	const b = battle(cards, more), list = [];
-	for (let i = 0; i < 12; i++) list.push(b.spawn('ghoul', (away ? -1 : 1) * (230 + i % 4 * 34), (i % 5 - 2) * 30));
-	b.run(.45, 1, 0);
-	b.run(.2, 0, -1);
-	return { ...b, list };
-};
-
-test('#687 Оле!: a turn in the face of the pack hangs the cape, the bulls run past and fall', () => {
-	assert.equal(ole([]).seen.extra, null);
-	const b = ole(['knightOle']);
-	assert.equal(b.n('knightOle'), 1);
-	assert.equal(b.seen.extra[1][0], 2);
-	assert.ok(b.seen.bodies.has(5));
-	b.run(3, 0, -1);
-	assert.ok(b.seen.bodies.has(1));
-	assert.ok(b.list.filter(e => e.hp < e.maxHp).length >= 9);
-	assert.equal(b.h.hp, b.h.maxHp);
-	b.run(4);
-	assert.equal(b.seen.extra[1][0], 1, 'the cape has grown again');
-});
-
-test('#687 Оле!: a sharp turn throws the cape wherever the pack is: in front, behind or all round', () => {
-	const sets = { behind: i => [-100 - i % 4 * 26, (i % 5 - 2) * 20], round: i => [Math.cos(i * .53) * 190, Math.sin(i * .53) * 190], mixed: i => i < 4 ? [170, i * 20 - 30] : [-150, i * 16 - 120] };
-	for (const [name, at] of Object.entries(sets)) {
-		const b = battle(['knightOle']), list = Array.from({ length: 12 }, (_, i) => b.spawn('ghoul', ...at(i)));
-		b.run(.6, 1, 0); b.run(.4, 0, -1);
-		assert.equal(b.n('knightOle'), 1, name);
-		b.run(3, 0, -1);
-		assert.ok(list.filter(e => e.hp < e.maxHp).length >= 8, name);
-	}
-});
-
-test('#687 Оле!: a turn in flight is only a flick at three bodies and never costs the real throw', () => {
-	const b = battle(['knightOle']), cape = () => b.h.arsenalState.evo.ole;
-	for (let i = 0; i < 5; i++) b.spawn('ghoul', -110, (i - 2) * 24);
-	b.run(.5, 1, 0); b.run(.2, 0, -1);
-	assert.equal(b.n('knightOle'), 1);
-	assert.equal(b.seen.extra[1][6], 0, 'a small cape');
-	assert.ok(cape().run.size <= 3);
-	// The pack comes from the front while the flick still hangs.
-	for (let i = 0; i < 10; i++) b.spawn('ghoul', b.h.x + (i % 5 - 2) * 24, b.h.y - 190 - (i >> 1) * 14);
-	b.run(.45, 0, -1); b.run(.2, 1, 0);
-	assert.equal(b.n('knightOle'), 2);
-	assert.equal(b.seen.extra[1][6], 1, 'the whole cape');
-	assert.ok(cape().run.size >= 8);
-	b.run(3, 1, 0);
-	assert.ok(b.r.enemies.every(e => e.hold?.key !== 'charge'));
-});
-
-test('#687 Оле!: alone with a boss the cape lands on his face, he takes the blow and stays himself', () => {
-	const b = battle(['knightOle']), boss = b.spawn('ghoul', 180, 0);
-	boss.boss = true; boss.spd = boss.speed = 0;
-	b.run(.5, 1, 0); b.run(.3, 0, -1);
-	assert.equal(b.seen.extra[1][7], boss.id);
-	assert.ok(boss.hp < boss.maxHp && !boss.hold);
-	b.run(1.5, 0, -1);
-	assert.notEqual(b.seen.extra[1]?.[0], 2);
-});
-
-test('#687 Оле!: small corrections and turns with nobody near leave the cape on the shoulders', () => {
-	for (const more of [0, 1]) {
-		const b = battle(['knightOle']);
-		if (more) b.spawn('ghoul', 150, 0);
-		b.run(.6, 1, 0); b.run(.4, 0, -1);
-		assert.equal(b.n('knightOle'), 0);
-	}
-	const c = battle(['knightOle']);
-	line(c, 6, 260);
-	c.run(.4, 1, 0); c.run(.3, 1, 1);
-	assert.equal(c.n('knightOle'), 0);
-});
-
-test('#687 Фокус: the cape swells over the fallen and the next turn lets harmless hares out', () => {
-	const plain = ole(['knightOle']);
-	plain.run(2, 0, -1); plain.run(1, 1, 0);
-	assert.equal(plain.n('knightHares'), 0);
-	const b = ole(['knightOle', 'knightHares']);
-	b.run(1.7, 0, -1);
-	assert.equal(b.seen.extra[1][0], 3);
-	b.run(.5, 0, -1);
+test('#761 Ответный удар: a turn gives it back over both sides, a step of 45 degrees keeps it', () => {
+	const heat = (b, n) => Object.assign(b.h.arsenalState.evo.answer, { blows: n, at: b.r.time });
+	const b = battle(['knightAnswer']);
+	b.run(.5, 1, 0);
+	const pack = freeze([b.spawn('ghoul', b.h.x + 90, 0), b.spawn('ghoul', b.h.x, 90), b.spawn('ghoul', b.h.x - 130, -90)]);
+	heat(b, 5);
+	b.run(.2, 1, 1);
+	assert.equal(b.n('knightAnswerBlow'), 0);
 	b.run(.4, 1, 0);
-	assert.equal(b.n('knightWhisk'), 1);
-	assert.ok(b.n('knightHares') >= 5);
-	const hares = b.list.filter(e => e.hold?.key === 'hare');
-	assert.ok(hares.length >= 5);
-	for (const e of b.list) if (!hares.includes(e)) e.dead = true;
-	const hp = b.h.hp, before = hares.map(e => e.hp);
-	for (const e of hares) { e.x = b.h.x + 6; e.y = b.h.y; }
-	b.run(.3);
-	assert.equal(b.h.hp, hp, 'hares do not bite');
-	b.run(3);
-	assert.ok(hares.every((e, i) => e.hp < before[i] && !e.hold));
-	// Weak ones are gone together with the hare.
-	const weak = ole(['knightOle', 'knightHares'], { hp: 60 });
-	weak.run(1.7, 0, -1); weak.run(4, 1, 0);
-	assert.ok(weak.list.filter(e => e.dead).length >= 5);
+	[[90, 0], [0, 90], [-130, -90]].forEach(([x, y], i) => Object.assign(pack[i], { x: b.h.x + x, y: b.h.y + y }));
+	heat(b, 5);
+	b.tick(0, 1); b.run(.4, 0, 1);
+	assert.equal(b.n('knightAnswerBlow'), 1);
+	assert.equal(b.events(41)[0][8], 3);
+	assert.ok(pack[0].hp < pack[0].maxHp && pack[1].hp < pack[1].maxHp);
+	assert.equal(pack[2].hp, pack[2].maxHp, 'behind both sides');
+	freeze(pack).forEach(e => { e.x = b.h.x - 900; });
+	b.h.arsenalState.evo.answer.blows = 0;
+	b.run(.4, 1, 0);
+	assert.equal(b.n('knightAnswerBlow'), 1, 'a cold blade answers nothing');
+	heat(b, 3);
+	b.run(6.2, 1, 0);
+	assert.equal(b.seen.extra[1][0], 0, 'it cools in six seconds');
 });
 
-const leave = (cards, more = {}) => {
-	const b = battle(cards, more), list = [];
-	for (let i = 0; i < 14; i++) list.push(b.spawn('ghoul', 60 + i * 14, (i % 5 - 2) * 26));
-	b.run(.2);
-	assert.equal(b.dash(-1), undefined);
-	b.run(1.6, -1, 0);
-	return { ...b, list };
-};
-
-test('#687 Трамплин: the dash leaves the board and the pursuit is thrown back over the heads', () => {
-	const none = leave([]), b = leave(['knightSpringboard']);
-	assert.equal(none.seen.extra, null);
-	assert.equal(b.n('knightSpringboard'), 1);
-	assert.ok(b.n('knightBoing') >= 6 && b.seen.bodies.has(2));
-	b.run(1.5, -1, 0); none.run(1.5, -1, 0);
-	const mean = q => q.list.reduce((s, e) => s + e.x, 0) / q.list.length;
-	assert.ok(mean(b) > mean(none) + 90);
-	assert.ok(b.list.filter(e => e.hp < e.maxHp).length >= 6);
-	b.run(3);
-	assert.equal(b.seen.extra?.[2] ?? 0, 0, 'the shield is back in the hand');
+test('#761 Сполна: a white blade goes all the way round, a caught shot returns to the one who has sent it', () => {
+	const b = battle(['knightAnswer', 'knightRepay']);
+	b.run(.5, 1, 0);
+	const spitter = freeze([b.spawn('spitter', b.h.x + 330, 0)])[0], back = freeze([b.spawn('ghoul', b.h.x - 40, -60)])[0], hp = b.h.hp;
+	spitter.shootT = 1e9;
+	const shot = (dx, dy) => { const l = Math.hypot(dx, dy), s = { id: b.r.nextId++, x: b.h.x + dx, y: b.h.y + dy, vx: -dx / l * 260, vy: -dy / l * 260, life: 3, dmg: 10, from: 'spitter:shot', bornAt: b.r.time, shooter: spitter }; b.r.hostile.push(s); return s; };
+	for (let i = 0; i < 5; i++) shot(150 + i * 14, 0);
+	b.run(.5, 1, 0);
+	assert.equal(b.n('knightRepayShot'), 5);
+	assert.equal(b.h.hp, hp, 'none of them has reached the knight');
+	assert.deepEqual([b.seen.extra[1][0], b.seen.extra[1][4]], [3, 5]);
+	const life = spitter.hp, ghoul = back.hp;
+	b.tick(0, 1);
+	assert.ok(b.seen.extra[4]?.length >= 6, 'the way back is in the row');
+	b.run(.8, 0, 1);
+	assert.ok(spitter.hp < life);
+	assert.ok(b.n('knightRepayHit') >= 1);
+	assert.ok(back.hp < ghoul || Math.hypot(back.x - b.h.x, back.y - b.h.y) > 170);
+	assert.equal(b.events(41)[0][7], 314, 'a full circle');
+	// A shot at the back and one without the card go through.
+	const from = shot(-120, 0);
+	b.run(.6, 0, 1);
+	assert.ok(!b.r.hostile.includes(from) || b.n('knightRepayShot') === 5);
+	assert.equal(b.n('knightRepayShot'), 5);
 });
 
-test('#687 Трамплин: the sixteenth jump ends it, the shield is never left idle in a crowd', () => {
-	const b = battle(['knightSpringboard']), v = () => b.h.arsenalState.evo.board;
-	for (let i = 0; i < 60; i++) b.spawn('ghoul', Math.cos(i) * (60 + i * 4), Math.sin(i) * (60 + i * 4));
-	b.run(.2); b.dash(-1); b.run(.2, -1, 0);
-	while (v() && !v().back) { b.tick(-1, 0); assert.ok(b.r.time < 16); }
-	assert.equal(b.n('knightBoing'), 16);
-	assert.ok(b.seen.bodies.has(3), 'the last one flies over the screen');
-	assert.ok(b.r.enemies.every(e => e.hold?.key !== 'run'));
-	b.run(1, -1, 0);
-	assert.equal(v(), null);
-	assert.equal(b.events(34).length, 1);
+test('#761 Сполна: real spitters are answered in an ordinary walk with turns', () => {
+	const b = battle(['knightAnswer', 'knightRepay']);
+	for (const [x, y] of [[300, 0], [300, 80], [-300, 40], [0, 300]]) b.spawn('spitter', x, y);
+	for (let i = 0; i < 5; i++) for (const [x, y] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) b.run(1.5, x, y);
+	assert.ok(b.n('knightRepayShot') >= 3, String(b.n('knightRepayShot')));
+	assert.ok(b.n('knightRepayHit') >= 1);
 });
 
-test('#687 Трамплин: up and down the first jumps stay on the screen, a lone boss gets the shield itself', () => {
-	for (const y of [-1, 1]) for (const cards of [['knightSpringboard'], ['knightSpringboard', 'knightAcrobats']]) {
-		const b = battle(cards);
-		for (let i = 0; i < 60; i++) b.spawn('ghoul', Math.cos(i) * (60 + i * 4), Math.sin(i) * (60 + i * 4));
-		b.run(.2); b.dash(0, y);
-		let seen = 0, was = 0;
-		for (let i = 0; i < 80; i++) {
-			b.tick(0, y);
-			const p = b.h.arsenalState.evo.board, n = b.n('knightBoing');
-			if (n > was && Math.abs(p.y - b.h.y) < 340) seen += n - was;
-			was = n;
-		}
-		if (cards.length === 1) assert.ok(seen >= 12, `${seen} jumps in sight`);
-		else for (const f of b.events(31)) assert.ok(Math.abs(f[4] - b.h.y) < 720 && f[6] >= 4);
-		if (cards.length > 1) assert.equal(b.events(31).length, 1);
+const crowd = (b, n, seed = 7, r0 = 50, r1 = 300) => { const rnd = generator(seed); return Array.from({ length: n }, () => { const a = rnd() * 6.283, d = r0 + (r1 - r0) * rnd(); return b.spawn(['ghoul', 'skel', 'bat', 'wisp'][Math.floor(rnd() * 4)], b.h.x + Math.cos(a) * d, b.h.y + Math.sin(a) * d); }); };
+
+test('#761 Щитом вперёд: the dash gathers a heap, it falls, the sword strikes it and strikes double after that', () => {
+	const b = battle(['knightRam']), pack = freeze(line(b, 7, 110, 20)), side = freeze([b.spawn('ghoul', 100, 190)])[0];
+	b.tick();
+	b.dash(1);
+	b.run(.2, 1, 0);
+	assert.ok(pack.filter(e => e.hold?.key === 'pile').length >= 6);
+	assert.ok(b.seen.extra[2][0] > 0 && b.seen.bodies.has(2));
+	b.run(.4, 1, 0);
+	assert.ok(b.seen.bodies.has(1), 'on the ground');
+	assert.equal(b.n('knightRamHit'), 1);
+	b.run(.4);
+	assert.ok(pack.filter(e => e.hp < e.maxHp).length >= 6);
+	assert.equal(side.hp, side.maxHp);
+	assert.ok(pack.some(e => e.ramUntil > b.r.time), 'open for the next cut');
+});
+
+test('#761 Щитом вперёд: an empty dash still ends with the blow, a brute is shoved aside, a boss stops the heap and stays', () => {
+	const b = battle(['knightRam']);
+	b.tick();
+	b.dash(1); b.run(.8, 1, 0);
+	assert.equal(b.events(42).length, 1);
+	assert.equal(b.n('knightRamHit'), 0);
+	const q = battle(['knightRam', 'knightOnrush']), brute = freeze([q.spawn('brute', 120, 6)])[0];
+	freeze(line(q, 5, 150));
+	q.tick();
+	q.dash(1); q.run(.6, 1, 0);
+	assert.ok(brute.hp < brute.maxHp && !brute.hold);
+	assert.ok(q.seen.extra[2][1] === 2, 'the push goes on past a brute');
+	const z = battle(['knightRam', 'knightOnrush']), boss = z.spawn('ghoul', 150, 0);
+	boss.boss = true; boss.spd = boss.speed = 0;
+	z.tick();
+	z.dash(1); z.run(.5, 1, 0);
+	assert.equal(z.events(42).length, 1);
+	assert.ok(boss.hp < boss.maxHp && !boss.hold && Math.hypot(boss.x - 150, boss.y) < 2);
+});
+
+test('#761 Напролом: straight on the heap grows for two seconds, a turn or a stop ends it, every body adds to the blow', () => {
+	const grow = (n, end) => {
+		const b = battle(['knightRam', 'knightOnrush']);
+		freeze(line(b, 5, 110, 20)); for (let i = 0; i < n; i++) freeze(line(b, 3, 260 + i * 40, 30));
+		b.tick();
+		b.dash(1); b.run(.3, 1, 0);
+		const first = b.r.enemies.filter(e => e.hold?.key === 'pile').length;
+		b.run(end, 1, 0);
+		return { b, first, more: b.r.enemies.filter(e => e.hold?.key === 'pile').length };
+	};
+	const { b, first, more } = grow(5, 1.2);
+	assert.ok(more > first, first + ' ' + more);
+	b.run(.2, 0, 1);
+	assert.equal(b.events(42).length, 1, 'a turn');
+	const stop = grow(2, .5).b;
+	stop.run(.3);
+	assert.equal(stop.events(42).length, 1, 'a stop');
+	assert.equal(grow(2, 2.4).b.events(42).length, 1, 'the time');
+});
+
+test('#761 a dash takes nothing back: the cut, the wave and the bash that have begun reach their end', () => {
+	const b = battle(['knightRam', 'special']), list = freeze(Array.from({ length: 9 }, (_, i) => b.spawn('ghoul', i * 26, 215)));
+	b.h.weapons.get('whip').t = 0;
+	b.tick();
+	assert.equal(b.events(1).length, 1);
+	b.dash(1);
+	b.run(.4, 1, 0);
+	assert.equal(b.events(3).length, 1, 'the wave has left the sword');
+	assert.ok(list.some(e => e.hp < e.maxHp), 'and has reached its target');
+	assert.equal(b.events(1).length, 1, 'the next cut waits for the heap');
+	const q = battle(['knightRam']), far = freeze([q.spawn('ghoul', 0, 150)])[0];
+	q.run(.6); q.tick(0, 1);
+	assert.ok(q.h.arsenalState.evo.shield);
+	q.dash(1); q.run(.4, 1, 0);
+	assert.ok(far.hp < far.maxHp, 'the bash');
+});
+
+test('#761 in a thick crowd no move takes all forty bodies from another: the ram works right after the avalanche', () => {
+	const b = battle(['outpost', 'knightAvalanche', 'knightAnswer', 'knightRam']);
+	crowd(b, 160);
+	b.run(.4);
+	b.run(.55, Math.cos(walls(b)[0][3] / 100), Math.sin(walls(b)[0][3] / 100));
+	assert.ok(b.n('outpostFly') >= 1);
+	const fallen = b.r.enemies.filter(e => e.hold?.key === 'fall').length;
+	assert.ok(fallen > 4 && fallen <= 16, String(fallen));
+	b.dash(1); b.run(.2, 1, 0);
+	assert.ok(b.r.enemies.filter(e => e.hold?.key === 'pile').length >= 12);
+	assert.ok(b.h.evoHeld.size <= 40);
+});
+
+test('#761 whoever is not thrown down is not drawn thrown down: the elite and the boss are never led', () => {
+	const b = battle(['outpost', 'knightAnswer', 'knightRam', 'knightOnrush']), big = freeze([b.spawn('ghoul', 130, 0), b.spawn('ghoul', 150, 40)]);
+	big[0].elite = true; big[1].boss = true;
+	freeze(line(b, 6, 170));
+	b.run(.4); b.run(.5, 1, 0); b.dash(1);
+	for (let i = 0; i < 60; i++) {
+		b.tick(1, 0);
+		const rows = b.seen.extra?.[3] ?? [];
+		for (let k = 0; k < rows.length; k += 5) assert.ok(!big.some(e => e.id === rows[k]));
 	}
-	const b = battle(['knightSpringboard']), boss = b.spawn('ghoul', 200, 0);
-	boss.boss = true; boss.spd = boss.speed = 0;
-	b.run(.2); b.dash(-1); b.run(1.5, -1, 0);
-	assert.ok(boss.hp < boss.maxHp && b.events(33).length === 1);
-	assert.equal(b.h.arsenalState.evo.board, null);
+	assert.ok(big.every(e => e.hp < e.maxHp && !e.hold));
 });
 
-test('#687 Акробаты: the tower topples after the knight, onto those who chase him', () => {
-	const b = leave(['knightSpringboard', 'knightAcrobats']);
-	assert.ok(b.seen.bodies.has(6));
-	const board = b.seen.extra[2], late = Array.from({ length: 5 }, (_, i) => b.spawn('ghoul', board[1] - 60 - i * 26, 6));
-	b.run(2, -1, 0);
-	const [fall] = b.events(31);
-	assert.ok(fall && fall[6] >= 2 && Math.cos(fall[5] / 100) < -.8);
-	assert.ok(b.n('knightAcrobats') >= 1 && b.n('knightTimber') >= 2);
-	b.run(1.2);
-	assert.ok(late.filter(e => e.hp < e.maxHp).length >= 2);
-});
-
-test('#687 Акробаты: running straight away from the shield still builds a proper tower', () => {
-	const b = battle(['knightSpringboard', 'knightAcrobats']);
-	b.run(.1); b.dash(-1); b.run(.3, -1, 0);
-	const p = b.h.arsenalState.evo.board;
-	assert.ok(p);
-	while (p.x - b.h.x < 380) b.tick(-1, 0);
-	for (let i = 0; i < 8; i++) b.spawn('ghoul', p.x + 40 + i * 14, p.y + (i % 3 - 1) * 14);
-	let tall = 0;
-	for (let i = 0; i < 40; i++) { b.tick(i % 2 ? -.1 : .1, 0); tall = Math.max(tall, p.tower.length); }
-	assert.ok(tall >= 4, 'tower of ' + tall);
-});
-
-test('#687 Акробаты: a shield left above the knight gets a lower tower that fits the screen', () => {
-	const b = battle(['knightSpringboard', 'knightAcrobats']);
-	b.run(.1); b.dash(0, 1); b.run(.3, 0, 1);
-	const p = b.h.arsenalState.evo.board;
-	assert.ok(p);
-	while (b.h.y - p.y < 245) b.tick(0, 1);
-	for (let i = 0; i < 8; i++) b.spawn('ghoul', p.x + (i % 3 - 1) * 14, p.y - 40 - i * 14);
-	let tall = 0;
-	for (let i = 0; i < 40; i++) { b.tick(0, i % 2 ? -.1 : .1); tall = Math.max(tall, p.tower.length); }
-	assert.ok(tall >= 2 && b.h.y - p.y + tall * 38 <= 375, 'tower of ' + tall);
-});
-
-test('#687 a boss takes the blows and stays, nobody is held by a fallen knight', () => {
-	const b = battle([...base, ...cat]), boss = b.spawn('ghoul', 150, 0);
-	boss.boss = true; boss.spd = boss.speed = 0;
-	b.run(.4); b.run(.5, 1, 0);
-	const [x, y] = [boss.x, boss.y];
-	b.run(.3, 0, 1); b.dash(-1); b.run(1, -1, 0);
-	assert.ok(boss.hp < boss.maxHp && !boss.hold);
-	assert.ok(Math.hypot(boss.x - x, boss.y - y) < 60);
+test('#761 nobody is held by a fallen knight, nothing of his stays on the field', () => {
 	for (const end of ['down', 'offline', 'finale', 'jump']) {
-		const q = ole([...base, 'knightHares'], { friend: 'witch' });
-		assert.ok(q.list.some(e => e.hold));
+		const q = battle(['outpost', 'knightRam', 'knightOnrush'], { friend: 'witch' }), pack = freeze(line(q, 7, 110, 20));
+		q.run(.4); q.dash(1); q.run(.2, 1, 0);
+		assert.ok(pack.some(e => e.hold), end);
 		if (end === 'down') q.h.st = 1;
 		if (end === 'offline') q.h.offline = true;
 		if (end === 'finale') q.r.fin = {};
@@ -577,23 +543,23 @@ test('#687 a boss takes the blows and stays, nobody is held by a fallen knight',
 		const fin = q.r.fin;
 		q.r.fin = null;
 		for (let i = 0; i < 3; i++) { if (fin) tickArsenal(Object.assign(q.r, { fin }), dt); else q.r.tick(dt); }
-		assert.ok(q.list.every(e => !e.hold), end);
-		if (end === 'down') { q.h.st = 0; q.r.tick(dt); assert.equal(extraRow(q.h, q.r)?.[1]?.[0] ?? 1, 1); }
+		assert.ok(pack.every(e => !e.hold), end);
+		if (end !== 'jump') continue;
+		assert.ok(!extraRow(q.h, q.r)?.[0]);
 	}
 });
 
-test('#687 a friend is never hit, nor is anybody thrown on him', () => {
-	const b = battle([...base, 'knightAcrobats'], { friend: 'witch' });
-	for (let i = 0; i < 14; i++) b.spawn('ghoul', 60 + i * 14, (i % 5 - 2) * 26);
-	b.ally.x = -230; b.ally.y = 12;
-	const hold = () => { b.ally.x = -230; b.ally.y = 12; };
-	b.run(.4); b.dash(-1);
-	for (let i = 0; i < 90; i++) { hold(); b.tick(-1, 0); }
-	for (const f of b.events(32)) assert.ok(Math.hypot(f[3] + 230, f[4] - 12) > 60);
-	assert.equal(b.ally.arsenalStats?.knightSpringboard, undefined);
+test('#761 a friend is never hurt, the body on his side is not thrown at him by the ram', () => {
+	const b = battle(['outpost', 'knightAnswer', 'knightRam'], { friend: 'witch' });
+	b.ally.x = 200; b.ally.y = 0;
+	const hp = b.ally.hp;
+	freeze(line(b, 7, 110, 20));
+	b.run(.4); b.run(.4, 1, 0); b.dash(1); b.run(1, 1, 0);
+	assert.equal(b.ally.hp, hp);
+	assert.equal(b.ally.arsenalStats?.knightRam, undefined);
 });
 
-test('#687 the sword of the forge is the same with the moves on', () => {
+test('#761 the sword of the forge is the same with the moves on', () => {
 	const dealt = cards => {
 		const b = battle(cards), e = b.spawn('ghoul', 80, 0);
 		e.boss = true; e.spd = e.speed = 0;
@@ -604,18 +570,17 @@ test('#687 the sword of the forge is the same with the moves on', () => {
 	};
 	const plain = dealt([]);
 	assert.ok(plain > 0);
-	for (const cards of [['knightOle'], ['knightSpringboard'], [...base]]) assert.ok(dealt(cards) >= plain);
+	for (const cards of [['outpost'], ['knightAnswer'], ['knightRam'], ['outpost', 'knightAnswer', 'knightRam']]) assert.ok(dealt(cards) >= plain);
 });
 
-test('#687 early wave of ordinary enemies: the moves happen, every set of four cards lives through 20 seconds', () => {
-	const all = [...base, ...cat], need = { knightDoor: 'outpost', knightHares: 'knightOle', knightAcrobats: 'knightSpringboard' };
-	const sets = [];
+test('#761 early wave of ordinary enemies: the moves happen, every set of four cards lives through 20 seconds', () => {
+	const all = ['outpost', 'knightAnswer', 'knightRam', 'knightAvalanche', 'knightRepay', 'knightOnrush'];
+	const need = { knightAvalanche: 'outpost', knightRepay: 'knightAnswer', knightOnrush: 'knightRam' }, sets = [], total = {};
 	for (let m = 1; m < 64; m++) {
 		const set = all.filter((_, i) => m >> i & 1);
 		if (set.length <= 4 && set.every(id => !need[id] || set.includes(need[id]))) sets.push(set);
 	}
 	assert.ok(sets.length > 15);
-	const total = {};
 	for (const [k, set] of sets.entries()) {
 		const b = battle(['teeth', ...set], { hp: 40, friend: k % 3 ? null : 'ranger' });
 		b.h.weapons.get('whip').t = 0;
@@ -626,10 +591,11 @@ test('#687 early wave of ordinary enemies: the moves happen, every set of four c
 			}
 			const phase = Math.floor(i / 25) % 6;
 			if (i % 210 === 100) b.dash(Math.cos(i), Math.sin(i));
-			b.tick(...[[1, 0], [0, 1], [0, 0], [1, 0], [0, -1], [-1, 0]][phase]);
+			b.tick(...[[1, 0], [0, 0], [-1, 0], [0, 0], [1, 0], [0, 1]][phase]);
 			for (const e of b.r.enemies) assert.ok(Number.isFinite(e.x) && Number.isFinite(e.y));
+			assert.ok((b.h.evoHeld?.size ?? 0) <= 40);
 		}
-		for (const id of set) total[id] = (total[id] ?? 0) + b.n(id);
+		for (const id of ['outpost', 'knightAnswer', 'knightRam', 'outpostFly', 'knightAvalanche']) total[id] = (total[id] ?? 0) + b.n(id);
 	}
-	for (const id of all) assert.ok(total[id] >= 5, `${id}: ${total[id]}`);
+	for (const [id, n] of Object.entries(total)) assert.ok(n >= (id === 'knightAvalanche' ? 1 : 5), `${id}: ${n}`);
 });

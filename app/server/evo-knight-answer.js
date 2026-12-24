@@ -1,7 +1,7 @@
 // #761 «Ответный удар» and «Сполна». The shield looks where the knight runs and takes the blows from
 // there. Every one of them makes the blade lighter, a sharp turn gives all of it back.
 import { angle, distance, round } from './smithy-native.js';
-import { count } from './arsenal-effects.js';
+import { count, effectSource } from './arsenal-effects.js';
 import { spark, wrap } from './evo-knight-body.js';
 
 const TURN = 70 * Math.PI / 180, RUNUP = 45;
@@ -13,6 +13,7 @@ const stage = n => STAGE.filter(k => n >= k).length;
 const KEEP = 6, LOWER = .3;
 const REACH = [1.25, 1.4, 1.55], HARM = [1.4, 2.1, 3], PUSH = [60, 85, 110];
 const HALF = 2 * Math.PI / 3;
+const CAUGHT = 8, SIGHT = 700, FLIGHT = 950, RETURN = 2;
 
 // Compares the walk with the one a third of a second ago. A half turn of 45° is an ordinary correction on keys.
 // Returns how far he has turned, with the sign, and where he was running.
@@ -30,10 +31,12 @@ export function turned(v, h, old, len, now) {
 	return { from: base.a, by: wrap(a - base.a) };
 }
 
-const state = v => v.answer ??= { blows: 0, at: -9, a: 0, seen: -9 };
+const state = v => v.answer ??= { blows: 0, at: -9, a: 0, seen: -9, fullAt: 0, shots: [] };
 
-function take(room, h, q) {
-	if (room.time - q.at < EVERY) return false;
+// `shot`: every caught shot counts, a crowd of claws gives one blow at a time.
+function take(room, h, q, shot = false) {
+	if (!shot && room.time - q.at < EVERY) return false;
+	if (q.blows === FULL - 1) q.fullAt = room.time;
 	q.blows = Math.min(FULL, q.blows + 1);
 	q.at = room.time;
 	count(h, 'knightAnswer');
@@ -73,7 +76,8 @@ export function answerStep(c, v, old, len, api) {
 	const { room, h, b } = c, now = room.time;
 	if (!b.knightAnswer) return;
 	const q = state(v), turn = turned(v, h, old, len, now);
-	if (q.blows && now - q.at > KEEP) q.blows = 0;
+	if (q.blows && now - q.at > KEEP) { q.blows = 0; q.shots = []; }
+	if (v.back?.length) backStep(c, v);
 	// The blow leaves before the shield turns with him.
 	if (turn && q.blows) strike(c, v, q, turn, api);
 	if (len > .01) { q.a = angle(old, h); q.seen = now; }
@@ -84,20 +88,75 @@ function strike(c, v, q, turn, api) {
 	const { room, h, b, area, power } = c, n = stage(q.blows), i = n - 1, full = b.knightRepay && n === STAGE.length;
 	const range = (c.k.range + 7 * (area - 1)) * REACH[i], sign = Math.sign(turn.by) || 1, half = full ? Math.PI : HALF;
 	const a = turn.from + turn.by / 2, now = room.time;
-	v.swings = v.swings.filter(o => o.push); // the cut under way gives place to this one
 	v.swings.push({ at: now, span: .26, origin: h, a, sign, half, reach: range, src: api.sourceFor(c), damage: power * HARM[i],
 		push: PUSH[i], hits: 0, seen: new Set(), progress: 0 });
 	const w = h.weapons.get(c.id);
-	if (w) w.a = Math.max(w.a, .3); // the usual cut does not blur this one
+	if (w) w.t = Math.max(w.t, .3); // the usual cut does not blur this one
 	room.fx.push(['forgefx', h.pid, 41, round(now * 100), round(a * 100), round(range), sign, round(half * 100), n]);
 	count(h, 'knightAnswerBlow');
 	count(h, 'knightAnswerHeat' + n);
+	if (q.shots.length) throwBack(c, v, q);
 	q.blows = 0;
 }
 
-// [stage, time of the last blow, where the shield looks in sixteenths of a turn]
+// «Сполна»: the raised shield catches a shot from the front and keeps it until the turn.
+export function answerShot(room, h, shot, radius, start, step, ox, oy) {
+	const v = h.arsenalState?.evo, q = v?.answer;
+	if (!h.arsenal.knightRepay || !q || room.time - q.seen > LOWER) return null;
+	const reach = PLATE + radius, dx = ox - h.x, dy = oy - h.y, vx = shot.vx, vy = shot.vy;
+	const a = vx * vx + vy * vy, b = dx * vx + dy * vy, k = dx * dx + dy * dy - reach * reach;
+	let t = 0;
+	if (k > 0) {
+		const d = b * b - a * k;
+		if (b >= 0 || d < 0 || a <= 0) return null;
+		t = (-b - Math.sqrt(d)) / a;
+		if (t > step) return null;
+	}
+	const at = { x: ox + vx * t, y: oy + vy * t };
+	if (Math.cos(angle(h, at) - q.a) < FACE) return null;
+	return { at: start + t, resolve() {
+		if (h.arsenalState?.evo !== v) return false;
+		take(room, h, q, true);
+		if (q.shots.length < CAUGHT) q.shots.push(shot.shooter ?? null);
+		count(h, 'knightRepayShot');
+		return true;
+	} };
+}
+
+// Each caught shot returns to the one who has sent it, or to the most distant enemy in sight if he is dead.
+function throwBack(c, v, q) {
+	const { room, h } = c, now = room.time;
+	const far = room.grid.query(h.x, h.y, SIGHT, []).filter(e => !e.dead && !e.outpost && !e.caravan && distance(h, e) <= SIGHT);
+	far.sort((a, b) => +(b.ai === 'ranged' || !!b.def.special) - +(a.ai === 'ranged' || !!a.def.special) || distance(h, b) - distance(h, a));
+	const src = effectSource(c.src, 'knightRepay');
+	q.shots.forEach((e, i) => {
+		const to = e && !e.dead && distance(h, e) <= SIGHT ? e : far[i % Math.max(1, far.length)];
+		if (!to) return;
+		const at = now + .08 + i * .04;
+		(v.back ??= []).push({ at, x: h.x, y: h.y, tx: to.x, ty: to.y, end: at + distance(h, to) / FLIGHT, e: to, src });
+	});
+	q.shots = [];
+}
+
+function backStep(c, v) {
+	const { room, h, power } = c, now = room.time;
+	v.back = v.back.filter(q => {
+		if (now < q.end) return true;
+		if (!q.e.dead && distance(q.e, { x: q.tx, y: q.ty }) < 90 && room.hurtEnemy(q.e, power * RETURN, h, q.src) > 0) {
+			count(h, 'knightRepayHit');
+			spark(c, 11, q.e);
+		}
+		return false;
+	});
+}
+
+// Six numbers for every shot on its way back: [start, x, y, target x, y, end].
+export const backRow = v => (v.back?.length ? v.back.flatMap(q => [round(q.at * 100), round(q.x), round(q.y), round(q.tx), round(q.ty), round(q.end * 100)]) : 0);
+
+// [stage, time of the last blow, where the shield looks in sixteenths of a turn, when the blade became white, caught shots]
 export function answerRow(v, h) {
 	const q = v.answer;
 	if (!h.arsenal.knightAnswer || !q) return 0;
-	return [stage(q.blows), q.blows ? round(q.at * 100) : 0, ((Math.round(q.a * 8 / Math.PI) % 16) + 16) % 16];
+	return [stage(q.blows), q.blows ? round(q.at * 100) : 0, ((Math.round(q.a * 8 / Math.PI) % 16) + 16) % 16,
+		q.blows === FULL ? round(q.fullAt * 100) : 0, q.shots.length];
 }
