@@ -108,8 +108,11 @@ test('#730 the crowd ahead goes to both sides once, without damage; bosses, elit
 	for (let i = 0; i < 22; i++) tick();
 	assert.equal(left.hold, null, 'and get up');
 	left.x = h.x + 40; left.y = h.y;
-	for (let i = 0; i < 4; i++) tick(1, 0);
-	assert.equal(seen.filter(q => q[2] === 61).length > 0 && pushed.filter(id => id === left.id).length, 1, 'once a gallop');
+	const before = seen.length;
+	for (let i = 0; i < 4; i++) tick(1, 0, 0);
+	assert(h.mount.gallop && Math.hypot(left.x - h.x, left.y - h.y) < 66, 'he is in the lane of the same gallop');
+	assert.equal(seen.slice(before).filter(q => q[2] === 61).length, 0, 'once a gallop');
+	assert.equal(left.hold, null);
 	assert.equal(h.arsenalStats.gallop, 1);
 });
 
@@ -148,6 +151,19 @@ test('#730 a second dash gives a whole new gallop, a fall ends it', () => {
 	assert.equal(mounted(h, room.time), null);
 	tick();
 	assert.equal(h.arsenalState, null);
+	h.st = 0; // lifted at once: the saddle is gone too
+	assert.equal(mounted(h, room.time), null);
+});
+
+test('#730 the ice of an ally does not make the gallop longer', () => {
+	const { room, h, land, tick } = fight();
+	land();
+	const from = room.time;
+	while (mounted(h, room.time)?.gallop && room.time - from < 5) {
+		if (h.mount.until - room.time <= .15) mount(room, h, .4, { speed: 1.35 }); // as evo-herald-ride does
+		tick();
+	}
+	assert(room.time - from < 1.7, 'took ' + (room.time - from));
 });
 
 test('#730 the bell master can board his ice again in the middle of a gallop', async () => {

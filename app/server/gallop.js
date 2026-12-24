@@ -23,7 +23,16 @@ export function gallop(room, h) {
 	if (!q.mount || q.mount !== h.mount) {
 		// His own ride goes first: a bell or a broom carries him, the gallop waits for the ground.
 		const other = mounted(h, now);
-		if (other && (other.glide || other.speed >= GALLOP.speed)) return;
+		if (other && (other.glide || other.speed >= GALLOP.speed)) {
+			q.at = now;
+			return;
+		}
+		// The ice of an ally takes the saddle every tick: the gallop comes back, but its time goes on.
+		if (q.told) q.left -= now - q.at;
+		if (q.left <= 0) {
+			s.gallop = null;
+			return;
+		}
 		q.mount = mount(room, h, q.left, { speed: GALLOP.speed, gallop: true });
 		if (!q.told) {
 			q.told = true;
@@ -32,6 +41,7 @@ export function gallop(room, h) {
 		}
 	}
 	q.left = q.mount.until - now;
+	q.at = now;
 	if (q.left <= 0) {
 		s.gallop = null;
 		return;

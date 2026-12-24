@@ -528,6 +528,7 @@ export function tickArsenal(room, dt) {
 		if (!h.arsenal) continue;
 		if (!usable(room, h)) {
 			h.arsenalState = null;
+			if (h.mount?.gallop) h.mount = null;
 			if (h.hero === 'knight' && h.verb) h.verb.riposte = false;
 			h.arsenalBarbs?.clear();
 			continue;
