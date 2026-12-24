@@ -526,6 +526,16 @@ test('#758 Empty pools behind boil as well, with none near the dash is only a da
 	assert.equal(g.stat('reactionDash'), 0);
 });
 
+test('#758 A flask that lands on the pool while the stream is on its way does not rob it', () => {
+	const f = fight(['alchemistReaction'], { flask: false });
+	spread(f, [[-200, 0]]);
+	f.dash(1, 0);
+	spread(f, [[-190, 12]]);
+	f.run(.7);
+	assert.equal(f.stat('alchemistReaction'), 1);
+	assert.equal(f.rows().extra[3].length, 0);
+});
+
 test('#758 With the development one touched pool sets off the whole row, a gap stops it, new flasks are not caught', () => {
 	const spots = [[90, 0], [90, 180], [90, 360], [90, 700]];
 	const one = fight(['alchemistReaction'], { flask: false }), all = fight(['alchemistReaction', 'alchemistChain'], { flask: false });

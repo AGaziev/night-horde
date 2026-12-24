@@ -7,7 +7,7 @@ import { count, effectSource } from './arsenal-effects.js';
 import { timedControl } from './support.js';
 
 const LEES = 12, MOST = 12, SAME = .7; // seconds on the ground, how many, how close a new one replaces the old one
-const FAR = Number(process.env.BREW_FAR ?? 320), STREAMS = 2, PACE = 700; // how far back it runs, to how many pools, px/s
+const FAR = 320, STREAMS = 2, PACE = 700; // how far back it runs, to how many pools, px/s
 const BESIDE = 40, WIDER = 1.2, SPLASH = .9;
 const VAPOUR = 5, SOAK = 1.5, SLOW = .35, HURT = .25, LOOK = .1;
 const DRIES = .6;
@@ -24,7 +24,10 @@ const off = (p, a, b) => {
 // Every pool of her flasks settles, the small ones too: what is seen on the ground is what boils.
 export function settle(c, m, z) {
 	const now = c.room.time, q = { ...position(z), r: z.r, end: now + LEES, z };
-	m.lees = m.lees.filter(o => distance(o, q) > SAME * Math.max(o.r, q.r) || o.r > q.r * 1.2);
+	const kept = o => distance(o, q) > SAME * Math.max(o.r, q.r) || o.r > q.r * 1.2;
+	// A stream already on its way boils the pool that has taken the place of its own.
+	for (const j of m.jobs) if (!kept(j.q)) j.q = q;
+	m.lees = m.lees.filter(kept);
 	m.lees.push(q);
 	if (m.lees.length > MOST) m.lees.shift();
 }
