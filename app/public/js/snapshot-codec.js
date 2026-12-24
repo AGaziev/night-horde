@@ -2,7 +2,7 @@
 // fx packed into a token string. Shared by the client decoder and server/snapshot-codec.js.
 // Format reference: DESIGN.md, «Снимок s».
 
-export const LIVING_PROTOCOL = '5'; // Field objectives, their markers and rewards.
+export const LIVING_PROTOCOL = '6'; // #683: moving Lord fronts and cast timestamps.
 export const PROTO = 57; // #694: the first row of the storm caller in p[16][9] is the leap, an older page would draw a rope from it.
 // 56 — #710: p[16][11] lists the threads that hang now, 'thread' only sounds. 55 was never released.
 // 54 — #693: one card per level gives two things, `picks` in the smithy message.

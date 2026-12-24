@@ -14,7 +14,7 @@ import { GUARD } from '/shared/arsenal.js';
 const iconAtlas = typeof Image === 'function' ? Object.assign(new Image(), { src: ICON_ATLAS_FILE }) : null;
 // #157: the team mark in the world is its pixel icon (sprites/marks.png), not a caption; `ready` only after the load.
 const markStrip = typeof Image === 'function' ? Object.assign(new Image(), { src: MARK_STRIP_FILE }) : null;
-import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE } from './game.js';
+import { P, displayHealth, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE } from './game.js';
 import { statueSheet, flask as drawFlask, puddle as drawMixture } from './evo-alchemist.js';
 import { Squad, dress, harmless, toneOf, warm } from './squad-clarity.js';
 import { collectSkins, drawWeapons } from './evo-weapons.js';
@@ -22,6 +22,9 @@ import { signals, drawHeroSigns, drawFlagLink } from './arsenal-signs.js';
 import { Threads } from './threads.js';
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
 import { Overlay, DprController } from './display.js';
+import { drawLordCasts, drawLordGround, lordGesture, GESTURE_BLEND } from './living-lord.js';
+import { drawMotion } from './lord-motion.js';
+import { drawLordHammer } from './lord-hammer.js';
 import { turnedPointer, PointerGlide } from './edge-pointers.js';
 import { LordCamera } from './lord-camera.js';
 import { WANDERER, HUNT_BY_BODY } from '/shared/living-encounters.js';
@@ -399,6 +402,7 @@ export class Renderer {
 			if (view.b?.route) drawRoute(ctx, view.b.route, now);
 			if (!this.lordFrame) this.drawMarks(ctx, game, now);
 			this.drawWarns(ctx, game, now);
+			if (game.lordCasts?.length) drawLordGround(ctx, this.sprites, game);
 			this.drawTraps(ctx, view.b, now, game);
 			this.drawItems(ctx, view.b, now);
 			this.drawGems(ctx, view, now);
@@ -414,6 +418,7 @@ export class Renderer {
 			this.drawSigns(ctx, game); // #676: over the crowd, under every warning and enemy shot
 			if (this.guard) this.drawGuards(ctx, this.guard);
 			if (!this.lordFrame) this.drawWarnEdges(ctx, game, now);
+			if (game.lordCasts?.length) drawLordCasts(ctx, this.sprites, game);
 			this.drawPlayers(ctx, game, now);
 			if (!this.apart) this.drawWaltzHeroes(ctx, game, now);
 			if (game.ruleset !== 'living') this.drawOrbits(ctx, game, tm);
@@ -1766,6 +1771,39 @@ export class Renderer {
 		ctx.fill();
 	}
 
+	drawLordPose(ctx, pose, x, y, r, dx) {
+		if (pose.hammer) {
+			if (drawLordHammer(ctx, pose.hammer, x, y, pose.carry)) return true;
+		} else if (pose.cast && drawMotion(ctx, pose, x, y)) return true;
+		const sheet = this.sprites.get('lord_' + pose.kind);
+		if (!sheet) return false;
+		const age = pose.t + pose.offset;
+		const frame = pose.frame ?? Math.min(sheet.frames - 1, Math.floor(age * sheet.fps));
+		blit(ctx, sheet, frame, x, y + r * .85, ART * r / sheet.body, pose.flip ?? (dx < -.3));
+		return true;
+	}
+
+	drawLordGesture(ctx, pose, x, y, r, dx) {
+		if (!pose.prev || typeof OffscreenCanvas === 'undefined') return this.drawLordPose(ctx, pose, x, y, r, dx);
+		// Blend complete silhouettes at art resolution. Applying alpha to
+		// individual joints would show the arms through the body and cloak.
+		const layer = this.lordLayer ??= new OffscreenCanvas(384, 384).getContext('2d');
+		const mix = this.lordMix ??= new OffscreenCanvas(384, 384).getContext('2d');
+		const k = pose.t / GESTURE_BLEND, weight = k * k * (3 - 2 * k);
+		mix.clearRect(0, 0, 384, 384);
+		for (const p of [pose.prev, pose]) {
+			layer.setTransform(2, 0, 0, 2, 192, 192);
+			layer.imageSmoothingEnabled = false;
+			layer.clearRect(-96, -96, 192, 192);
+			if (!this.drawLordPose(layer, p, 0, 0, r, dx)) return this.drawLordPose(ctx, pose, x, y, r, dx);
+			mix.globalCompositeOperation = 'lighter';
+			mix.globalAlpha = p === pose ? weight : 1 - weight;
+			mix.drawImage(layer.canvas, 0, 0);
+		}
+		ctx.drawImage(mix.canvas, x - 96, y - 96, 192, 192);
+		return true;
+	}
+
 	// Bosses: windup glow (an attack is coming) under a per-kind figure. Not for the Lord (#42 visual review): in the
 	// duel he winds up almost all the time, so the yellow disc read as a permanent golden aura; his windup cue is the thin
 	// telegraph-coloured ring of drawBossMarks.
@@ -1782,15 +1820,14 @@ export class Renderer {
 			ctx.lineWidth = 3;
 			ctx.stroke();
 		}
-		const signal = ty === BOSS_T && this.game?.lordPoses?.at(-1);
-		if (signal) {
-			const sheet = this.sprites.get('lord_' + signal.kind);
-			if (sheet) {
-				const age = signal.t + signal.offset;
-				const frame = Math.min(sheet.frames - 1, Math.floor(age * sheet.fps));
-				return blit(ctx, sheet, frame, x, y + r * 0.85, ART * r / sheet.body, dx < -0.3);
-			}
+		let signal = ty === BOSS_T && lordGesture(this.game);
+		if (ty === BOSS_T && this.game?.ruleset === 'living' && this.game.latest()?.fin) {
+			if (signal?.flip != null) this.lordLeft = signal.flip;
+			else if (Math.abs(dx) > .3) this.lordLeft = dx < 0;
+			signal ??= { kind: 'idle', cast: { kind: 'idle', t: this.game.teleTm ?? now, duration: Infinity } };
+			signal.flip ??= !!this.lordLeft;
 		}
+		if (signal && this.drawLordGesture(ctx, signal, x, y, r, dx)) return;
 		const night = ty === BOSS_T && this.game?.lordNight?.[0];
 		const pose = night && this.sprites.get('lord_midnight');
 		if (pose) {
@@ -2636,7 +2673,7 @@ export class Renderer {
 			ctx.fillStyle = `rgba(239,83,80,${0.12 + 0.2 * k})`;
 			ctx.fillRect(0, -l.w / 2, len, l.w);
 			ctx.fillStyle = 'rgba(255,82,82,0.35)';
-			ctx.fillRect(0, -l.w / 2, len * k, l.w);
+			if (!l.cast || l.cast === 'steps') ctx.fillRect(0, -l.w / 2, len * k, l.w);
 			ctx.strokeStyle = 'rgba(255,82,82,0.9)';
 			ctx.lineWidth = 2;
 			ctx.setLineDash([10, 6]);
@@ -2657,6 +2694,7 @@ export class Renderer {
 			ctx.lineDashOffset = -now * 40;
 			ctx.stroke();
 			ctx.setLineDash([]);
+			if (w.cast) continue;
 			ctx.beginPath();
 			ctx.arc(w.x, w.y, w.r * k, 0, TAU);
 			ctx.stroke();
@@ -2681,6 +2719,7 @@ export class Renderer {
 		ctx.setLineDash([]);
 		ctx.beginPath();
 		for (const w of game.warns) {
+			if (w.cast) continue;
 			const r = w.r * Math.min(1, w.t / w.life);
 			ctx.moveTo(w.x + r, w.y);
 			ctx.arc(w.x, w.y, r, 0, TAU);
@@ -2750,7 +2789,7 @@ export class Renderer {
 			const pool = darks.length && this.sprites?.ready ? this.sprites.get('lord_dark') : null;
 			for (const z of darks) {
 				const left = z.life - z.t;
-				if (left < 0.8 && Math.floor(left * 8) % 2) continue;
+				if (game.ruleset !== 'living' && left < 0.8 && Math.floor(left * 8) % 2) continue;
 				if (pool) {
 					blit(ctx, pool, Math.floor(now * pool.fps + z.x * 0.013) % pool.frames, z.x, z.y, z.r / (pool.body || z.r), false); // its rim (body art px) on r
 					continue;
@@ -2800,6 +2839,7 @@ export class Renderer {
 		for (const b of bands) {
 			const k = Math.min(1, b.t / b.life);
 			edge(() => { ctx.beginPath(); ctx.arc(b.x, b.y, b.r1, 0, TAU); ctx.moveTo(b.x + b.r0, b.y); ctx.arc(b.x, b.y, b.r0, 0, TAU); }, k);
+			if (b.cast) continue;
 			// The wave runs in from the outer edge to the safe middle; the safe middle's rim is bright from inside.
 			ctx.beginPath();
 			ctx.arc(b.x, b.y, b.r1 - (b.r1 - b.r0) * k, 0, TAU);
@@ -2815,6 +2855,7 @@ export class Renderer {
 		for (const c of cones) {
 			const k = Math.min(1, c.t / c.life);
 			edge(() => { ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.arc(c.x, c.y, c.r, c.a - c.half, c.a + c.half); ctx.closePath(); }, k);
+			if (c.cast) continue;
 			ctx.beginPath();
 			ctx.arc(c.x, c.y, Math.max(1, c.r * k), c.a - c.half, c.a + c.half);
 			ctx.lineWidth = 3;
@@ -3129,11 +3170,15 @@ export class Renderer {
 		for (const l of game.blines) {
 			const dx = l.x2 - l.x1, dy = l.y2 - l.y1, len = Math.hypot(dx, dy) || 1;
 			const nx = -dy / len * l.w / 2, ny = dx / len * l.w / 2;
-			ctx.moveTo(l.x1 + nx, l.y1 + ny);
+			// The full outline is on the floor. Start its foreground copy
+			// beyond the Lord's hands so it doesn't cross the hood or grip.
+			const inset = l.cast === 'hammer' ? Math.min(1, ENEMIES.boss.r / len) : 0;
+			const x = l.x1 + dx * inset, y = l.y1 + dy * inset;
+			ctx.moveTo(x + nx, y + ny);
 			ctx.lineTo(l.x2 + nx, l.y2 + ny);
 			ctx.lineTo(l.x2 - nx, l.y2 - ny);
-			ctx.lineTo(l.x1 - nx, l.y1 - ny);
-			ctx.closePath();
+			ctx.lineTo(x - nx, y - ny);
+			if (!inset) ctx.closePath();
 		}
 		for (const w of game.warns) {
 			ctx.moveTo(w.x + w.r, w.y);
@@ -4582,7 +4627,7 @@ export class Renderer {
 			ctx.fillText(meta.name, nx, ny);
 			ctx.textAlign = 'center';
 			if (!down) {
-				const hp = Math.max(0, Math.min(1, row[P.hp] / (row[P.maxHp] || 1)));
+				const hp = Math.max(0, Math.min(1, displayHealth(game, b, row) / (row[P.maxHp] || 1)));
 				ctx.fillStyle = 'rgba(0,0,0,0.65)';
 				ctx.fillRect(x - 16, y + 22, 32, 4);
 				ctx.fillStyle = hp > 0.35 ? '#66bb6a' : '#ef5350';
@@ -4911,7 +4956,7 @@ export class Renderer {
 		// Damage numbers; over the finale Lord's body they are dimmed so his figure stays readable (Issue #42).
 		if (game.numbers.length) {
 			// Keep stacked hits above the moving hands. Only the tides and stun use the stronger fade.
-			const signal = game.lordPoses?.at(-1);
+			const signal = lordGesture(game);
 			const pose = signal && this.sprites.get('lord_' + signal.kind);
 			const fade = pose && (signal.kind === 'ebb' || signal.kind === 'flood' || signal.kind === 'crash');
 			const lordAlpha = fade ? 0.04 : LORD_FX_ALPHA;
@@ -5012,6 +5057,8 @@ export class Renderer {
 			ctx.strokeStyle = 'rgba(255,224,130,0.9)';
 			ctx.stroke();
 		}
+		// Living attacks already carry their own warning and timing.
+		if (this.game?.ruleset === 'living' && (this.guard || lordGesture(this.game)?.cast)) return;
 		const p = 0.5 + 0.5 * Math.sin(now * 18);
 		const wr = R * (1.6 + 0.12 * p);
 		ctx.beginPath();
