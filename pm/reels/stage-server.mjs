@@ -28,6 +28,7 @@ WebSocket.prototype.emit = function (type, ...a) { const r = emit.call(this, typ
 const { Room } = await import(src('server/game.js'));
 const { gearOf, generator } = await import(src('public/shared/arsenal.js'));
 const { sendSmithy } = await import(src('server/smithy.js'));
+const { arsenalRow } = await import(src('server/arsenal-combat.js'));
 const { scenes } = await import(new URL('./scenes.mjs', import.meta.url).href);
 const scene = scenes[process.env.SCENE];
 const listen = http.Server.prototype.listen;
@@ -35,7 +36,7 @@ http.Server.prototype.listen = function (port, cb) {
 	return listen.call(this, 0, '127.0.0.1', () => { process.send({ ready: this.address().port }); cb?.(); });
 };
 const start = Room.prototype.start;
-let room, origin; // origin: the centre of the frame
+let room, ticks = 0, origin; // origin: the centre of the frame
 Room.prototype.start = function (...args) {
 	Math.random = generator(scene.seed ?? 709);
 	const ok = start.apply(this, args);
@@ -53,31 +54,40 @@ Room.prototype.start = function (...args) {
 
 // The meadow itself. Everything after this line is the ordinary game.
 function stage() {
-	const h = room.heroes.get(1), cards = scene.cards;
+	const h = room.heroes.get(1);
 	Math.random = generator(scene.seed ?? 709);
 	origin = { x: scene.place[0], y: scene.place[1] };
 	[h.x, h.y] = [origin.x + scene.from[0], origin.y + scene.from[1]];
-	h.smithy.items = cards.slice();
-	h.smithy.stage = cards.length;
-	h.arsenal = gearOf(cards);
-	room.recalcMods(h);
+	h.arsenalState = null;
 	h.mods.critChance = 0;
 	h.dashReadyAt = 0;
 	room.enemies.length = room.gems.length = 0;
 	for (const [x, y, type = 'ghoul', hp = 1] of scene.foes) room.spawnEnemy(type, [h], hp, [origin.x + x, origin.y + y]);
 	scene.setup?.({ room, h });
 	room.rebuildGrid();
+}
+// The cards come a few ticks later: the jump onto the meadow must not look like a run to them.
+function deal() {
+	const h = room.heroes.get(1), cards = scene.cards;
+	h.smithy.items = cards.slice();
+	h.smithy.stage = cards.length;
+	h.arsenal = gearOf(cards);
+	room.recalcMods(h);
+	h.mods.critChance = 0;
 	sendSmithy(room, h);
 }
 const state = () => {
 	const h = room?.heroes.get(1);
 	return h && { x: Math.round(h.x - origin.x), y: Math.round(h.y - origin.y), hp: Math.round(h.hp), kills: room.kills,
-		alive: room.enemies.filter(e => !e.dead).length, stats: { ...h.arsenalStats } };
+		alive: room.enemies.filter(e => !e.dead).length, stats: { ...h.arsenalStats },
+		time: Math.round(room.time * 100), row: arsenalRow(h, room)?.slice(8),
+		foes: room.enemies.filter(e => !e.dead).map(e => [Math.round(e.x - origin.x), Math.round(e.y - origin.y)]) };
 };
 process.on('message', m => {
 	if (m.freeze) { frozen = realNow(); dateBase = realDate() - frozen; stage(); }
 	if (m.tick) {
 		frozen += m.tick;
+		if (++ticks === 4) deal();
 		// One move at a time: the everyday attack waits unless the scene needs it.
 		if (!scene.attack) for (const w of room.heroes.get(1).weapons.values()) w.t = 1;
 		loop();
