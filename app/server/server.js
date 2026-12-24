@@ -319,7 +319,7 @@ function detach(s, conn) {
 	if (sessions.get(s.sid) !== s) return;
 	const inRun = hub.inRun(s.pid);
 	scheduleRemoval(s, inRun ? PLAY_GRACE_MS : DISCONNECT_GRACE_MS);
-	if (inRun) hub.setOffline(s.pid, true);
+	hub.setOffline(s.pid, true); // #708: a sandbox of the lobby waits too
 }
 
 function allowMessage(s) {
