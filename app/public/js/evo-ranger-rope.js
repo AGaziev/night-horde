@@ -93,10 +93,10 @@ export function ropeSkins(view, enemy) {
 	const { tm, game, renderer, own } = view, sheet = renderer.sprites.get('evo_ranger_rope'), bound = q.mode === BOUND;
 	for (const id of [q.id, ...q.ids]) {
 		if (!id) continue;
-		const lean = id % 2 ? 1 : -1, wide = 1.15 * (ENEMIES[ENEMY_TYPES[typeOf(game, id)]]?.r ?? 12);
-		const strap = (ctx, x, y, dy, tilt) => cord(ctx, sheet, [{ x: x - wide, y: y + dy - tilt }, { x, y: y + dy + 2.5 }, { x: x + wide, y: y + dy + tilt }], own ? 1 : .6, .34, q.jolt > .3 && q.notch);
+		const lean = id % 2 ? 1 : -1, wide = .95 * (ENEMIES[ENEMY_TYPES[typeOf(game, id)]]?.r ?? 12);
+		const strap = (ctx, x, y, dy, tilt) => cord(ctx, sheet, [{ x: x - wide, y: y + dy - tilt }, { x, y: y + dy + 2.5 }, { x: x + wide, y: y + dy + tilt }], own ? 1 : .6, .28, q.jolt > .3 && q.notch);
 		enemy(id, { calm: true, vivid: true, rot: lean * (bound ? .1 : .05) + Math.sin(tm * (bound ? 9 : 16) + id) * .05 + q.jolt * lean * .22, sx: 1 - q.jolt * .12, lift: q.jolt * 4,
-			over: (ctx, x, y) => { strap(ctx, x, y, 2, 2 * lean); if (bound) strap(ctx, x, y, -5, -2 * lean); } });
+			over: (ctx, x, y) => strap(ctx, x, y, -1, 2 * lean) });
 	}
 }
 
@@ -106,6 +106,8 @@ export function drawRope(view, hear) {
 	if (q) {
 		const a = Math.atan2(q.y - y, q.x - x), hx = x + Math.cos(a) * 10, hy = y - 8;
 		ctx.save();
+		// The rope from the hand runs past an elite to the heap, it never ends at her.
+		const free = () => { ctx.restore(); ctx.save(); };
 		if (q.mode !== FLY && front) apart(ctx, view, q);
 		if (q.mode === FLY) {
 			const k = clamp(q.age / Math.max(.05, q.span)), px = mix(hx, q.x, k), py = mix(hy, q.y - 12, k);
@@ -120,14 +122,16 @@ export function drawRope(view, hear) {
 			const from = a + Math.PI - side * 1.2 * bend, ex = q.x + Math.cos(from) * r, ey = q.y + mix(-34, 4, bend) + Math.sin(from) * r * .64;
 			if (bend >= .5) coils(ctx, rope, q, side * Math.min(2, Math.abs(q.turn) / (2 * Math.PI) + .35), from, front, alpha, wide * bend, 0, true);
 			if (front) {
+				free();
 				const shake = Math.sin(tm * 60) * 1.2;
 				cord(ctx, rope, [{ x: hx, y: hy }, { x: mix(hx, ex, .5) + shake * Math.sin(a), y: mix(hy, ey, .5) - shake * Math.cos(a) }, { x: ex, y: ey }], alpha);
 				stamp(ctx, knife, 1 + +(Math.sin(tm * 14) > .7), q.x, q.y - 26, 52, 52, alpha);
 			}
 		} else {
 			const grip = clamp(q.age / .14), slack = clamp(1 - q.left / .35), tight = 1.25 - .25 * grip - .05 * q.notch - q.jolt * .1 + slack * .3, hot = q.jolt > .3 && q.notch;
-			coils(ctx, rope, q, 2.6, a + Math.PI, front, alpha, tight, hot);
+			coils(ctx, rope, q, 1.7, a + Math.PI, front, alpha, tight, hot);
 			if (front) {
+				free();
 				if (q.noose) cord(ctx, rope, [{ x: hx, y: hy }, { x: q.x - Math.cos(a) * heap(q) * tight, y: q.y - 4 - Math.sin(a) * heap(q) * .64 }], alpha, .6, hot);
 				stamp(ctx, knife, 1, q.x, q.y - 26, 52, 52, alpha);
 			}
