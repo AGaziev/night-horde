@@ -282,7 +282,7 @@ export function skins(view, enemy, hero) {
 	}
 	if (extra[3]) for (const p of game.view.b.p) {
 		// Friends glide over the ice too.
-		const pid = p[0], pos = pid !== row[0] && !p[16]?.[9] && !p[16]?.[10]?.[2] && p[16]?.[10] && game.playerPos(pid, {});
+		const pid = p[0], pos = pid !== row[0] && !p[16]?.[9] && !p[16]?.[10]?.[2] && !p[16]?.[10]?.[4] && p[16]?.[10] && game.playerPos(pid, {});
 		if (!pos) continue;
 		const lean = (p[10] < 0 ? -1 : 1) * .2;
 		hero(pid, { moving: false, rot: lean + .06 * Math.sin(now * 9), lift: 2,

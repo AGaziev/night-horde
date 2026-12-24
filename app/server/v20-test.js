@@ -47,7 +47,7 @@ function setBuild(r, h, weapons, passives = ['crit', 'might', 'haste', 'regen', 
 const NO_PAIRS = ['orbit', 'flask', 'sickle', 'traps', 'prism', 'bomb']; // no duo pairs, no evolutions with the artifacts above
 
 assert.equal(GAME_VERSION, 'v100');
-assert.equal(PROTO, 59); // #750 the hammers and the anvil of the smith
+assert.equal(PROTO, 60); // #730 the gallop
 
 // --- table: two variants for each plain weapon, one-line descriptions, stats patched only at level 5 ---
 {

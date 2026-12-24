@@ -548,15 +548,15 @@ export class Game {
 
 	// Prediction speed at a point: run modifiers times the map ground («Гиблая топь» pools), as the server simulates enemies.
 	moveMulAt(x, y) {
-		const ride = this.ride(); // off the ground: pools do not slow it
-		return this.speedMul() * (ride ? ride.speed : mapSpeedAt(this.map, x, y));
+		const ride = this.ride(); // off the ground pools do not slow it, a horse (#730) runs on the ground
+		return this.speedMul() * (ride?.speed ?? 1) * (ride && !ride.gallop ? 1 : mapSpeedAt(this.map, x, y));
 	}
 
-	// #687: something carries the own hero, p[16][10] = [speed %, until in hundredths, glides, degrees a second].
+	// #687: something carries the own hero, p[16][10] = [speed %, until in hundredths, glides, degrees a second, gallop].
 	ride() {
 		if (!this.forgeLevels) return null;
 		const q = this.myRow()?.[P.arsenal]?.[10];
-		return q && this.teleNow() * 100 < q[1] ? { speed: q[0] / 100, glide: !!q[2], turn: q[3] } : null;
+		return q && this.teleNow() * 100 < q[1] ? { speed: q[0] / 100, glide: !!q[2], turn: q[3], gallop: !!q[4] } : null;
 	}
 
 	clearHordeCombat() {

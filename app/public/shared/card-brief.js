@@ -104,7 +104,7 @@ const lines = {
 	sink: n => 'Иней держится ' + pretty(1.8 + n * 0.45) + ' с, по нему +' + n * 9 + '%',
 	width: (n, h, hero, b, next, now) => fromTo('Ширина удара', pretty(now.area), pretty(next.area)),
 	reach: (n, h, hero, b, next, now) => fromTo('Дальность подбора', now.reach, next.reach),
-	dash: (n, h, hero, b, next, now) => fromTo('Рывок раз в', pretty(now.dash), pretty(next.dash)) + ' с',
+	dash: (n, h, hero, b, next, now) => (h ? fromTo('Верхом после рывка', pretty(now.gallop), pretty(next.gallop)) : 'После рывка верхом с мечом ' + pretty(next.gallop)) + ' с',
 	burr: (n, h) => fromTo('Репей колет раз в', 25 - 4 * h, 25 - 4 * n) + (n === 1 ? ' шаг' : ' шагов'),
 };
 
