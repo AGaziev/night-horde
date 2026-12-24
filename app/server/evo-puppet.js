@@ -14,18 +14,25 @@ const LIMIT = 40; // bodies one hero can lead at once, the client draws each of 
 //                      A function (hero, src) => bool delays only the blows it names
 //   ghost = false      neighbours walk through it (a body in the air, a passenger)
 //   any = false        true lets a spitter or a bloater in; bosses, elites and guards never are
+//   spare = false      gives its place to any other move when the hero has none left (#730, the gallop)
 //   end(e, reason)     'time', 'free' (released by the move), 'lost' (the owner is gone)
 //   data               anything the move wants to keep beside the body
 export function hold(room, h, e, key, seconds, opts = {}) {
 	const now = room.time;
 	if (e.dead || e.hold || !h?.arsenalState || h.st !== 0 || h.offline) return null;
 	if (!(opts.any ? loose(e, now) : ordinary(e, now))) return null;
-	let n = 0;
-	for (const o of h.evoHeld ??= new Set()) if (o.dead || o.hold?.h !== h) h.evoHeld.delete(o); else n++;
-	if (n >= LIMIT) return null;
+	let n = 0, spare = null; // the oldest comes first: he has been lying longest
+	for (const o of h.evoHeld ??= new Set()) if (o.dead || o.hold?.h !== h) h.evoHeld.delete(o); else {
+		n++;
+		if (o.hold.spare) spare ??= o;
+	}
+	if (n >= LIMIT) {
+		if (!spare || opts.spare) return null;
+		release(spare);
+	}
 	h.evoHeld.add(e);
 	const q = { room, h, key, state: h.arsenalState, fin: !!room.fin, from: now, until: now + seconds,
-		calm: opts.calm !== false, debt: opts.debt ?? true, ghost: !!opts.ghost, move: opts.move ?? null,
+		calm: opts.calm !== false, debt: opts.debt ?? true, ghost: !!opts.ghost, spare: !!opts.spare, move: opts.move ?? null,
 		end: opts.end ?? null, data: opts.data ?? null, owed: null };
 	e.windT = 0;
 	if (e.fuseT > 0) e.fuseT = 0;

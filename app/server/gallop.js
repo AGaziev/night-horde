@@ -61,7 +61,7 @@ function part(room, h, q, now) {
 		const side = Math.abs(across) > 4 ? Math.sign(across) : e.id % 2 ? 1 : -1, far = SIDE * (brute(e) ? .5 : 1);
 		const vx = (-uy * side * .87 + ux * .5) * far, vy = (ux * side * .87 + uy * .5) * far, x = e.x, y = e.y;
 		// The puppet rules decide who may be thrown: bosses, elites, guards and bodies led by a move stand.
-		if (!hold(room, h, e, 'gallop', DOWN, { any: true, debt: false, move(b, dt, hold) {
+		if (!hold(room, h, e, 'gallop', DOWN, { any: true, debt: false, spare: true, move(b, dt, hold) {
 			const k = Math.min(1, (room.time - hold.from) / AIR), done = k * (2 - k);
 			b.x = x + vx * done;
 			b.y = y + vy * done;

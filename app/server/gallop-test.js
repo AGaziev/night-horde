@@ -38,7 +38,7 @@ function fight(items = ['dash'], hero = 'knight', ally = false) {
 			room.handle(1, { t: 'pos', epoch: h.moveEpoch ?? 0, x: h.x + vx * step, y: h.y + vy * step, fx: vx, fy: vy });
 		}
 		room.tick(dt);
-		seen.push(...room.fx.filter(q => q[0] === 'forgefx'));
+		seen.push(...room.fx.filter(q => q[0] === 'forgefx' && !seen.includes(q))); // a list lives for two ticks
 	};
 	const foe = (x, y, type = 'ghoul') => {
 		const e = room.spawnEnemy(type, [h], 1000, [h.x + x, h.y + y]);
@@ -114,6 +114,40 @@ test('#730 the crowd ahead goes to both sides once, without damage; bosses, elit
 	assert.equal(seen.slice(before).filter(q => q[2] === 61).length, 0, 'once a gallop');
 	assert.equal(left.hold, null);
 	assert.equal(h.arsenalStats.gallop, 1);
+});
+
+test('#730 a gallop through a dense crowd leaves room for the moves of the hero', async () => {
+	const { splash } = await import('./evo-alchemist-tiny.js');
+	const scene = items => {
+		const { room, h, foe, dash, tick, seen } = fight(['alchemistTiny', ...items], 'alchemist');
+		h.hp = h.maxHp = 1e5;
+		dash();
+		for (let i = 0; i < 8; i++) tick();
+		for (let i = 0; i < 48; i++) foe(54 + (i % 6 - 3) * 3, (Math.floor(i / 6) - 3.5) * 3);
+		const apart = [[-25, -93], [-24, -98], [-31, -97], [-31, -88]].map(([x, y]) => foe(x, y)); // out of his way
+		let most = 0, thrown = 0, full = false;
+		const count = key => [...h.evoHeld ?? []].filter(e => e.hold?.h === h && (!key || e.hold.key === key)).length;
+		const go = n => {
+			for (let i = 0; i < n; i++) {
+				tick(1, 0, items.length ? 1.5 : 1);
+				most = Math.max(most, count());
+				thrown = Math.max(thrown, count('gallop'));
+				full ||= count('gallop') === 40;
+			}
+		};
+		// The flask of the hero breaks beside the lane while the crowd is lying.
+		go(4);
+		splash({ room, h, s: h.arsenalState, area: 1 }, h.arsenalState.evo.tiny, apart[0]);
+		go(10); // it lands in a quarter of a second
+		const ids = seen.filter(q => q[2] === 61).flatMap(q => q.slice(3).filter((_, i) => i % 4 === 0));
+		return { tiny: apart.filter(e => e.hold?.key === 'tiny').length, most, thrown, full, ids };
+	};
+	const plain = scene([]), spur = scene(['dash']);
+	assert.equal(plain.tiny, 4, 'the flask alone');
+	assert(spur.full, 'the crowd takes every place: ' + spur.thrown);
+	assert.equal(spur.tiny, 4, 'the flask works beside the gallop');
+	assert(spur.most <= 40, 'the common limit stays');
+	assert(spur.ids.length >= 40 && new Set(spur.ids).size === spur.ids.length, 'the crowd still parts, everyone once');
 });
 
 test('#730 nobody is pushed by a standing hero', () => {
@@ -207,6 +241,13 @@ test('#730 every hero gets the look, dust and clods; the look ends with the gall
 		collectSkins(renderer, game, 1);
 		assert(renderer.heroSkins.get(1).rot > 0, hero);
 		assert(renderer.skins.get(7).lift > 5, hero);
+		events[0].age = .5;
+		const look = at => { renderer.skins.clear(); game.enemyPos = () => at; collectSkins(renderer, game, 1); return renderer.skins.get(7); };
+		look({ x: 130, y: 110 }).over(ctx, 130, 110);
+		assert(drawn.includes('evo_spearmaiden_dizzy'), 'the lying one is marked');
+		assert.equal(look({ x: 150, y: 110 }), undefined, 'he gave his place to a move and walks');
+		events[0].age = .1;
+		game.enemyPos = () => null;
 		drawWeapons(ctx, renderer, game, 1, 'ground');
 		game.local.x += 30; game.view.tm += .05;
 		drawWeapons(ctx, renderer, game, 1, 'ground');

@@ -3,9 +3,10 @@
 import { stamp } from './evo-sprites.js';
 
 const STEP = 26, PUFF = .5, CLOD = .42, HOP = .26, LIE = .72, UP = .95; // the last three as on the server
-const clamp = v => Math.max(0, Math.min(1, v));
+const LAID = 14; // farther than this from where he fell: he is on his feet, a move of the hero took his place
+const clamp = v => Math.max(0, Math.min(1, v)), spot = {};
 
-export function gallopSkins({ game, row, events, tm }, now, skins, heroSkins) {
+export function gallopSkins({ renderer, game, row, events, tm }, now, skins, heroSkins) {
 	const pid = row[0], ride = row[16]?.[10];
 	if (ride?.[4] && tm < ride[1] / 100 && !heroSkins.has(pid)) {
 		const own = pid === game.me, side = (own ? game.local.fx : row[10]) < 0 ? -1 : 1;
@@ -13,13 +14,19 @@ export function gallopSkins({ game, row, events, tm }, now, skins, heroSkins) {
 		const beat = Math.abs(Math.sin(now * 13));
 		heroSkins.set(pid, { rot: side * (.17 + .07 * Math.sin(now * 13)), lift: 7 * beat, sy: 1 + .05 * beat, sx: 1 - .03 * beat });
 	}
+	const dizzy = renderer.sprites.get('evo_spearmaiden_dizzy');
 	for (const { data, age } of events) {
 		if (data[0] !== 61 || age >= UP) continue;
 		// Thrown over the shoulder, lies on the side, gets up.
 		const air = clamp(age / HOP), up = clamp((age - LIE) / (UP - LIE)), lift = 30 * Math.sin(Math.PI * air);
 		for (let i = 1; i < data.length; i += 4) {
 			const id = data[i], turn = data[i + 3];
-			if (!skins.has(id)) skins.set(id, { lift, calm: true, rot: turn * (air < 1 ? 1.5 * air : 1.5 * (1 - up)), sy: air < 1 ? 1.08 : 1 });
+			if (skins.has(id)) continue;
+			const at = age > HOP + .1 ? game.enemyPos(id, spot) : null;
+			if (at && Math.hypot(at.x - data[i + 1], at.y - data[i + 2]) > LAID) continue;
+			// The lying ones are dim, as everyone who does not bite. Stars tell them from the grass.
+			const over = air < 1 || up > .5 ? null : (ctx, x, y) => stamp(ctx, dizzy, Math.floor(tm * 7 + id) % 3, x, y - 13, 30, 20);
+			skins.set(id, { over, lift, calm: true, rot: turn * (air < 1 ? 1.5 * air : 1.5 * (1 - up)), sy: air < 1 ? 1.08 : 1 });
 		}
 	}
 }
