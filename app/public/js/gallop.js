@@ -1,4 +1,4 @@
-// #730. «Шпора»: the hero leans into the run, dust follows his feet and the crowd he shoves hops aside.
+// #730. «Шпора»: the hero leans into the run, dust follows his feet and the crowd he throws aside lies there for a moment.
 // p[16][10][4] marks the gallop of any hero, forgefx 60 is its start, 61 the bodies that have just been shoved.
 import { stamp } from './evo-sprites.js';
 
@@ -9,7 +9,7 @@ export function gallopSkins({ game, row, events, tm }, now, skins, heroSkins) {
 	const pid = row[0], ride = row[16]?.[10];
 	if (ride?.[4] && tm < ride[1] / 100 && !heroSkins.has(pid)) {
 		const own = pid === game.me, side = (own ? game.local.fx : row[10]) < 0 ? -1 : 1;
-		// Two beats of a canter in a second and a half of a step, always leaning where he runs.
+		// A canter: up and down with every beat, always leaning where he runs.
 		const beat = Math.abs(Math.sin(now * 13));
 		heroSkins.set(pid, { rot: side * (.17 + .07 * Math.sin(now * 13)), lift: 7 * beat, sy: 1 + .05 * beat, sx: 1 - .03 * beat });
 	}
@@ -27,7 +27,10 @@ export function gallopSkins({ game, row, events, tm }, now, skins, heroSkins) {
 export function drawGallop({ ctx, renderer, game, row, events, tm, x, y }) {
 	const pid = row[0], ride = row[16]?.[10], own = pid === game.me, trails = renderer.gallops ??= new Map();
 	let trail = trails.get(pid);
-	if (trail && !(tm >= trail.tm)) trail = null; // a new run starts its own clock
+	if (trail && !(tm >= trail.tm)) { // a new run starts its own clock
+		trails.delete(pid);
+		trail = null;
+	}
 	if (ride?.[4] && tm < ride[1] / 100) {
 		if (!trail) trails.set(pid, trail = { puffs: [], x, y, n: 0 });
 		const d = Math.hypot(x - trail.x, y - trail.y), step = game.visual?.effects === 'lite' ? STEP * 2 : STEP;
