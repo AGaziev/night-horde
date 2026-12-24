@@ -37,17 +37,23 @@ function cord(ctx, pts, alpha, wide = 1, hot = 0) {
 	ctx.globalAlpha = full;
 }
 
-const heap = q => 20 + 11.5 * Math.sqrt(q.n);
+const heap = q => 16 + 9.5 * Math.sqrt(q.n);
 
-// A coil lies around the heap: its far half behind the bodies, the near half over them.
-function coils(ctx, q, turns, from, front, alpha, tight = 1, hot = 0) {
+// A coil lies around the heap: its far half behind the bodies, the near half over them. Every turn leans its own way.
+// «inward» 0…1: an unfinished rope winds down to the knife it is tied to.
+function coilAt(q, r, a, u, inward = 0) {
+	const lean = Math.sin(u * .55 + q.id) * .2, bulge = (1 + Math.sin(u * 1.7 + q.id) * .05) * (1 - .95 * inward);
+	return { x: q.x + Math.cos(a) * r * bulge, y: q.y + 4 - 6 * u / (Math.PI * 2) - 18 * inward + (Math.sin(a) * .64 + Math.cos(a) * lean) * r * bulge };
+}
+
+function coils(ctx, q, turns, from, front, alpha, tight = 1, hot = 0, open = false) {
 	const r = heap(q) * tight, total = Math.abs(turns) * Math.PI * 2, side = Math.sign(turns) || 1, steps = Math.ceil(total / .22);
 	let run = [];
 	const flush = () => { cord(ctx, run, alpha, .8, hot); run = []; };
 	for (let i = 0; i <= steps; i++) {
-		const u = i / Math.max(1, steps) * total, a = from - side * u, y = Math.sin(a);
-		if ((y >= 0) !== front) { flush(); continue; }
-		run.push({ x: q.x + Math.cos(a) * r, y: q.y + 4 - 6 * u / (Math.PI * 2) + y * r * .64 });
+		const u = i / Math.max(1, steps) * total, a = from - side * u, inward = open ? (i / Math.max(1, steps)) ** 2 : 0;
+		if ((Math.sin(a) >= 0 || inward > .6) !== front) { flush(); continue; }
+		run.push(coilAt(q, r, a, u, inward));
 	}
 	flush();
 }
@@ -79,14 +85,14 @@ export function drawRope(view) {
 			// Straight to the knife at first: the bend grows with the heap and with the way round it.
 			const bend = Math.min(1, Math.abs(q.turn) / 2.2, q.n / 5), wide = .55 + .45 * Math.min(1, q.n / 10), r = heap(q) * wide * bend, side = Math.sign(q.turn) || 1;
 			const from = a + Math.PI - side * 1.2 * bend, ex = q.x + Math.cos(from) * r, ey = q.y + mix(-14, 4, bend) + Math.sin(from) * r * .64;
-			if (bend >= .5) coils(ctx, q, side * Math.min(2, Math.abs(q.turn) / (2 * Math.PI)), from, front, alpha, wide * bend);
+			if (bend >= .5) coils(ctx, q, side * Math.min(2, Math.abs(q.turn) / (2 * Math.PI) + .35), from, front, alpha, wide * bend, 0, true);
 			if (front) {
 				const shake = Math.sin(tm * 60) * 1.2;
 				cord(ctx, [{ x: hx, y: hy }, { x: mix(hx, ex, .5) + shake * Math.sin(a), y: mix(hy, ey, .5) - shake * Math.cos(a) }, { x: ex, y: ey }], alpha);
 				stamp(ctx, knife, 1, q.x, q.y - 30, 52, 52, alpha);
 			}
 		} else {
-			const grip = clamp(q.age / .14), tight = 1.25 - .25 * grip - .05 * q.notch - q.jolt * .1;
+			const grip = clamp(q.age / .14), slack = clamp(1 - q.left / .35), tight = 1.25 - .25 * grip - .05 * q.notch - q.jolt * .1 + slack * .3;
 			coils(ctx, q, 2.6, a + Math.PI, front, alpha, tight, q.jolt > .3 && q.notch);
 			if (front) {
 				if (q.noose) cord(ctx, [{ x: hx, y: hy }, { x: q.x - Math.cos(a) * heap(q) * tight, y: q.y - 4 - Math.sin(a) * heap(q) * .64 }], alpha, 1, q.jolt > .3 && q.notch);

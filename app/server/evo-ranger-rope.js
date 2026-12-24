@@ -10,7 +10,8 @@ export const SHEAF = 'rangerSheaf';
 const THROW = 240, SPEED = 620, REST = 6, MISS = 2, PACK = 3, PATIENCE = 2.5;
 const TAUT = 5.5, LEAVE = 70, LONG = 340, MOST = 24, PRESS = .42, STEP = 11.5;
 const TIED = 3, SHARE = .5, KNOT = .5;
-const NOTCH = 36, NOTCHES = 5, CUT = .9;
+// The noose bites harder with every notch: the last jerk is the one that ends it.
+const NOTCH = 36, CUTS = [.4, .5, .6, .8, 2.2], NOTCHES = CUTS.length;
 const FLY = 0, LINE = 1, BOUND = 2;
 const cs = t => round(100 * t);
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -165,7 +166,7 @@ function tighten(c, q) {
 	q.until = Math.max(q.until, room.time + .5);
 	count(h, 'rangerNoose');
 	room.fx.push(['forgefx', h.pid, 22, round(q.x), round(q.y), q.notch]);
-	wound(c, q, CUT, effectSource(c.src, 'rangerNoose'));
+	wound(c, q, CUTS[q.notch - 1], effectSource(c.src, 'rangerNoose'));
 	if (q.notch >= NOTCHES) q.until = room.time + .12;
 }
 
