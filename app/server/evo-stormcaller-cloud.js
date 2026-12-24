@@ -57,6 +57,8 @@ export function legs(c, src, api) {
 	const { room, h, s, power, mul } = c, k = s.stormcallerCloud;
 	const t = treads({ ...c, aim: () => api.targetFor(c, h, c.range) }, k);
 	if (!t) return;
+	// The frost that answers this shot is hers as well, wherever it breaks out.
+	if (src.arsenalHit) src.arsenalHit.own = true;
 	// A leg without a body of its own still stands on a lone boss, but only as a picture.
 	const feet = [...t.paths.map(p => p[0]), ...(t.target.boss ? Array(t.n - t.paths.length).fill(t.target) : [])];
 	tell(c, 26, k.x, k.y, look(k), ...feet.flatMap(e => [e.x, e.y]));

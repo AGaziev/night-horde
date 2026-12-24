@@ -122,7 +122,7 @@ function twang(room, x, y, cut) {
 
 function sourceFor(c, first) {
 	const { b, area, base, power, src } = c;
-	return { ...src, arsenalHit: { b, area, base, power, onFirst: first } };
+	return { ...src, arsenalHit: { b, area, base, power, onFirst: first, own: c.own } };
 }
 
 function radial(c, spot, r, power, reason, color) {

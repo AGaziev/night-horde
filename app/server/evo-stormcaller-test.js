@@ -7,6 +7,11 @@ import { gearOf, generator } from '../public/shared/arsenal.js';
 import { TICK_HZ } from '../public/shared/content.js';
 import { POSE } from './evo-stormcaller-kit.js';
 import { busy } from './evo-stormcaller-leap.js';
+import { registerHooks } from 'node:module';
+
+// The browser serves /shared from public.
+registerHooks({ resolve: (name, ctx, next) => next(name.startsWith('/shared/') ? new URL('../public' + name, import.meta.url).href : name, ctx) });
+const { Squad } = await import('../public/js/squad-clarity.js');
 
 const dt = 1 / TICK_HZ;
 const PAIRS = [['stormcallerLeap', 'stormcallerRelay'], ['stormcallerCloud', 'stormcallerRain'], ['stormcallerTroika', 'stormcallerQueue']];
@@ -751,4 +756,65 @@ test('#699 «Затвор» repeats the shot out of the cloud, and a shot held b
 	a.go(.5);
 	assert(count() > n, 'then it strikes');
 	assert.equal(k.held.length, 0);
+});
+
+// What the two players see of the same bolts: 1 is one's own, .5 an ally's, .65 nobody can tell.
+const loudness = (a, zaps) => {
+	const row = pid => Object.assign([], { 0: pid, 8: 0 }), at = { 1: a.h, 2: a.mate };
+	return [1, 2].map(me => {
+		const squad = new Squad(), game = { me, meta: () => ({}), view: { tm: 1, b: { p: [row(1), row(2)] } }, playerPos: pid => at[pid],
+			zaps: zaps.map(f => ({ pts: f.slice(1, 5), t: 0, by: f[5] })) };
+		squad.update(game);
+		return [...new Set(game.zaps.map(z => squad.loud(z.by)))];
+	});
+};
+const frost = (cards = []) => {
+	const a = arena(['ice', 'rime', ...cards], { ally: 'smith' });
+	a.mate.arsenal = gearOf(['ice', 'rime']);
+	a.mate.y = a.h.y + 900;
+	for (const [x, y] of [[230, 0], [270, 30], [300, -20], [250, 60]]) a.foe(x, y).def = { ...a.room.enemies.at(-1).def, speed: 0 };
+	// Her own current runs between the wet ones too: only the bolts of the frost are taken.
+	const hurt = a.room.hurtEnemy, bolts = [];
+	a.room.hurtEnemy = function (e, dmg, h, src) {
+		if (src?.arsenalEffect === 'rime') bolts.push(this.fx.at(-1));
+		return hurt.apply(this, arguments);
+	};
+	a.frost = () => bolts.splice(0);
+	return a;
+};
+
+test('#699 «Иней» answering a bolt from the cloud is hers for both players', () => {
+	const a = frost(['stormcallerCloud']);
+	for (let i = 0; i < 3; i++) {
+		a.cast();
+		a.go(.5);
+	}
+	assert(a.h.arsenalState.stormcallerCloud, 'the cloud is there');
+	const zaps = a.frost();
+	assert(zaps.length > 0 && zaps.length === a.stat('rime'), 'the frost did answer');
+	assert(zaps.every(f => f.length === 6 && f[5] === 1), 'every bolt names her');
+	assert.deepEqual(loudness(a, zaps), [[1], [.5]]);
+});
+
+test('#699 The usual «Иней» stays as it was: another hero next to the cloud, and she without the cloud', () => {
+	const a = frost(['stormcallerCloud']);
+	a.cast();
+	a.go(.5);
+	a.frost();
+	const far = a.room.enemies[0], src = { weapon: a.mate.startWeapon, tags: [], arsenalHit: { b: a.mate.arsenal, area: 1, base: 10, power: 10 } };
+	for (let i = 0; i < 2; i++) a.room.hurtEnemy(far, 10, a.mate, src);
+	assert(a.mate.arsenalStats.rime > 0);
+	const his = a.frost();
+	assert.equal(his.length, a.mate.arsenalStats.rime);
+	assert(his.every(f => f.length === 5), 'no name on the frost of the smith');
+	assert.deepEqual(loudness(a, his), [[.65], [.65]]);
+
+	const plain = frost();
+	for (let i = 0; i < 3; i++) {
+		plain.cast();
+		plain.go(.5);
+	}
+	const hers = plain.frost();
+	assert(hers.length > 0);
+	assert(hers.every(f => f.length === 5), 'nor on hers out of the staff');
 });
