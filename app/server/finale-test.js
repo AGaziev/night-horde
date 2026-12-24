@@ -78,7 +78,7 @@ function force(r, lord, beats) {
 	r.startCombo(lord, beats);
 }
 
-assert.equal(GAME_VERSION, 'v98');
+assert.equal(GAME_VERSION, 'v99');
 assert.equal(PROTO, 57); // #694 the leap in p[16][9]
 
 // --- 1. schedule ---
