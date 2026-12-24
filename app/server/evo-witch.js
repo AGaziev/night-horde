@@ -155,7 +155,8 @@ export function row(h, room) {
 // #752. The flight and the circle live beside the double and never wait for it.
 function play(c, old, api) {
 	const { room, h, s, b } = c, fin = !!room.fin;
-	if (distance(old, h) > 120 || (s.witchFin ?? fin) !== fin) {
+	// A leap that no legs can make. In flight a late packet alone carries her further.
+	if (distance(old, h) > (s.witchFlight ? 260 : 120) || (s.witchFin ?? fin) !== fin) {
 		releaseAll(h);
 		land(room, h, s);
 		reset(s);

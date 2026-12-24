@@ -33,7 +33,7 @@ export const scenes = {
 	circle: wave([...plain, 'witchCircle'], ringer, 200, { pre: crowd(44, 2) }),
 	tsar: wave([...plain, 'witchCircle', 'witchTsar'], ringer, 280, { ms: 16000, hp: 2000, pre: crowd(70, 3) }),
 	sabbathFlight: wave([...plain, 'sabbath', 'cackle', 'witchFlight'], flier, 240, { pre: crowd(50, 3) }),
-	all: wave([...plain, 'sabbath', 'witchFlight', 'witchCircle', 'witchTsar'], both, 280, { ms: 16000, hp: 2000, pre: crowd(70, 3) }),
+	together: wave([...plain, 'sabbath', 'witchFlight', 'witchCircle', 'witchTsar'], both, 280, { ms: 16000, hp: 2000, pre: crowd(70, 3) }),
 	idle: wave([...plain, 'witchFlight', 'witchCircle'], null, 200, { pre: crowd(44, 2) }),
 	early: wave(['witchCircle'], ringer, 75, { pre: crowd(16, 1) }),
 	ally: wave([...plain, 'sabbath', 'witchFlight', 'witchCircle', 'witchTsar'], both, 280, { hp: 900, ally: 'ranger', allyAt: [-120, 60], pre: crowd(50, 2) }),

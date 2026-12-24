@@ -156,7 +156,7 @@ function trail({ ctx, renderer, tm, x, y, own }, m, q) {
 	if (near) for (let i = 0, best = 60; i < n; i++) { const d = Math.hypot(pts[i].x - near.x, pts[i].y - near.y); if (d < best) { best = d; first = i; } }
 	pts.forEach((p, i) => {
 		const lit = first >= 0 && i >= first, fade = lit ? 1 : Math.min(1, (i + 1) / 8);
-		cap(ctx, art, p, lit, fade * (lit ? 1 : .6), tm);
+		cap(ctx, art, p, lit, fade * (lit ? 1 : .8), tm);
 	});
 	if (near) {
 		const size = q[3], d = Math.hypot(near.x - x, near.y - y);
