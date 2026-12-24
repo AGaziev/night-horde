@@ -12,7 +12,7 @@ const hooks = registerHooks({
 		return next(id.startsWith('/shared/') ? new URL('../public' + id, import.meta.url).href : id, context);
 	},
 });
-const { Game } = await import('../public/js/game.js');
+const { Game, displayHealth } = await import('../public/js/game.js');
 const { Renderer } = await import('../public/js/render.js');
 const { bladeMotion, lordGesture } = await import('../public/js/living-lord.js');
 hooks.deregister();
@@ -543,4 +543,83 @@ test('Living: simultaneous trap and fan use both hands and the later volley surv
 	frame(game, 11.84);
 	assert.equal(lordGesture(game).secondary.kind, 'fan');
 	assert(lordGesture(game).flip);
+});
+
+function contactScene({ ruleset = 'living', before = 80, after = 48, at = 10.035,
+	tm = 10.1, events = [['hurt', 1], ['lcontact', 30, 42, at]], first = false, frozen = false } = {}) {
+	const { game } = scene();
+	game.me = 1;
+	game.ruleset = ruleset;
+	const packet = (time, hp, fx) => ({ tm: time, fin: [2, 30, 0, 0, 440, 440, 2, 0, 0],
+		p: [[1, 30, 42, hp, 100, 1, 0, 100, hp <= 0 ? 1 : 0], [2, 50, 20, hp, 100, 1, 0, 100, 0]], fx });
+	if (!first) {
+		game.onSnapshot(packet(10, before, []));
+		frame(game, 10);
+	}
+	game.frozen = frozen;
+	game.onSnapshot(packet(tm, after, events));
+	const snap = game.latest();
+	return { game, snap, hp: id => displayHealth(game, snap, snap.pMap.get(id)) };
+}
+
+test('Living: HP, flash and contact meet on the same display frame without delaying server state', () => {
+	const { game, snap, hp } = contactScene();
+	assert.equal(snap.pMap.get(1)[3], 48);
+	frame(game, 10.034);
+	assert.equal(hp(1), 80);
+	assert.equal(hp(2), 48); // no Lord impact for this hero
+	assert.equal(game.hurtFlash, 0);
+	assert.equal(game.lordCasts.length, 0);
+	frame(game, 10.035);
+	assert.equal(hp(1), 48);
+	assert.equal(game.hurtFlash, 1);
+	assert.deepEqual(game.lordCasts.map(c => [c.kind, c.x, c.y, c.born]), [['contact', 30, 42, 10.035]]);
+	game.hurtFlash = 0;
+	frame(game, 10.1);
+	assert.equal(game.hurtFlash, 0);
+	assert.equal(game.lordCasts.length, 1);
+	frame(game, 10.3);
+	assert.equal(game.lordCasts.length, 0);
+});
+
+test('Living: simultaneous player rows use their own times, and other events keep their snapshot', () => {
+	const events = [['hurt', 2], ['lcontact', 50, 20, 10.01], ['hurt', 1], ['lcontact', 30, 42, 10.06], ['warn', 1, 2, 18, .8]];
+	const { game, hp } = contactScene({ events });
+	frame(game, 10.04);
+	assert.deepEqual([hp(1), hp(2), game.hurtFlash, game.warns.length], [80, 48, 0, 0]);
+	frame(game, 10.07);
+	assert.deepEqual([hp(1), hp(2), game.hurtFlash, game.warns.length], [48, 48, 1, 0]);
+	frame(game, 10.11);
+	assert.deepEqual([game.lordCasts.length, game.warns.length, events.length], [2, 1, 5]);
+});
+
+test('Living: no old HP on death, first snapshot, pause, recovery, stale or unrelated damage', () => {
+	for (const options of [{ after: 0 }, { first: true }, { frozen: true }, { ruleset: 'classic' },
+		{ tm: 10.5 }, { at: 9.2 }, { at: 10.7 }, { events: [['hurt', 1]] }, { events: [['lcontact', 30, 42, 10.035]] },
+		{ events: [['hurt', 1], ['lcontact', 30, 42, 10.035], ['hurt', 1]] }, { after: 85 }]) {
+		const { game, hp } = contactScene(options);
+		frame(game, 10.02);
+		assert.equal(hp(1), options.after ?? 48, JSON.stringify(options));
+	}
+	const { game, snap, hp } = contactScene();
+	frame(game, 10.01);
+	game.awaitingSnapshot = true;
+	assert.equal(hp(1), 48);
+	game.awaitingSnapshot = false;
+	snap.at -= .2;
+	assert.equal(hp(1), 48);
+});
+
+test('Living: a late frame consumes the hit once, including a contact rounded past the packet time', () => {
+	const { game, snap, hp } = contactScene({ at: 10.103 });
+	frame(game, 10.05);
+	assert.equal(hp(1), 80);
+	frame(game, 10.1);
+	assert.equal(hp(1), 48);
+	assert.equal(game.lordCasts.length, 1);
+	game.onSnapshot({ tm: 10.1, p: snap.p, fx: [['hurt', 1], ['lcontact', 30, 42, 10.103]] });
+	frame(game, 10.15);
+	assert.equal(game.lordCasts.length, 1);
+	frame(game, 11);
+	assert.equal(game.lordCasts.length, 0);
 });

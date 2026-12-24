@@ -14,7 +14,7 @@ import { GUARD } from '/shared/arsenal.js';
 const iconAtlas = typeof Image === 'function' ? Object.assign(new Image(), { src: ICON_ATLAS_FILE }) : null;
 // #157: the team mark in the world is its pixel icon (sprites/marks.png), not a caption; `ready` only after the load.
 const markStrip = typeof Image === 'function' ? Object.assign(new Image(), { src: MARK_STRIP_FILE }) : null;
-import { P, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE } from './game.js';
+import { P, displayHealth, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE } from './game.js';
 import { statueSheet, flask as drawFlask, puddle as drawMixture } from './evo-alchemist.js';
 import { Squad, dress, harmless, toneOf, warm } from './squad-clarity.js';
 import { collectSkins, drawWeapons } from './evo-weapons.js';
@@ -4627,7 +4627,7 @@ export class Renderer {
 			ctx.fillText(meta.name, nx, ny);
 			ctx.textAlign = 'center';
 			if (!down) {
-				const hp = Math.max(0, Math.min(1, row[P.hp] / (row[P.maxHp] || 1)));
+				const hp = Math.max(0, Math.min(1, displayHealth(game, b, row) / (row[P.maxHp] || 1)));
 				ctx.fillStyle = 'rgba(0,0,0,0.65)';
 				ctx.fillRect(x - 16, y + 22, 32, 4);
 				ctx.fillStyle = hp > 0.35 ? '#66bb6a' : '#ef5350';

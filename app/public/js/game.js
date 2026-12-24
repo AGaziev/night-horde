@@ -99,6 +99,39 @@ function rescueRow(rs, players) {
 	return null;
 }
 
+// Allow one normal packet interval and a little jitter. Never wait on a
+// lost packet, a down, or a pause to show the authoritative health.
+const MAX_LORD_HIT_DELAY = 1 / SNAPSHOT_HZ + .05;
+
+export function displayHealth(game, snap, row) {
+	const hit = snap.lordHits?.get(row[P.pid]);
+	if (!hit || hit.played || game.frozen || game.awaitingSnapshot || game.teleTm === null) return row[P.hp];
+	return game.teleTm < hit.at && performance.now() / 1000 - snap.at < MAX_LORD_HIT_DELAY ? hit.before : row[P.hp];
+}
+
+// Room.hurtPlayer sends adjacent hurt + lcontact events. Split out only a
+// single, unambiguous loss per hero. Never change a row used by game logic.
+function splitLordHits(snap, last) {
+	const rest = [];
+	for (let i = 0; i < snap.fx.length; i++) {
+		const hurt = snap.fx[i], contact = snap.fx[i + 1];
+		if (hurt?.[0] === 'hurt' && contact?.[0] === 'lcontact' && Number.isFinite(contact[3])) {
+			const pid = hurt[1], a = last.pMap.get(pid), b = snap.pMap.get(pid);
+			// Snapshot times are rounded to 10 ms, contact times to 1 ms.
+			const at = contact[3];
+			if (a && b && !a[P.st] && !b[P.st] && a[P.hp] > b[P.hp] && b[P.hp] > 0
+				&& a[P.maxHp] === b[P.maxHp] && at > last.tm && at <= snap.tm + .006
+				&& !snap.fx.some((ev, j) => j !== i && ev?.[0] === 'hurt' && ev[1] === pid)) {
+				(snap.lordHits ??= new Map()).set(pid, { hurt, contact, at: Math.min(snap.tm, at), before: a[P.hp] });
+				i++;
+				continue;
+			}
+		}
+		rest.push(hurt);
+	}
+	if (snap.lordHits) snap.fx = rest;
+}
+
 export class Game {
 	constructor(net) {
 		this.net = net;
@@ -731,6 +764,8 @@ export class Game {
 		const pe = this.snaps.length ? this.snaps[this.snaps.length - 1].ev : null;
 		if (snap.ev && pe && pe[0] === snap.ev[0] && pe[2] !== snap.ev[2]) this.onEvent('evphase', this.eventDefs[snap.ev[0]], snap.ev[2]);
 		for (const row of snap.p) if (Array.isArray(row)) snap.pMap.set(row[P.pid], row);
+		if (this.ruleset === 'living' && snap.fin && prevTm !== null && !this.frozen && !this.awaitingSnapshot
+			&& tm - prevTm <= MAX_LORD_HIT_DELAY && snap.fx.some(ev => ev?.[0] === 'lcontact')) splitLordHits(snap, last);
 		this.setGuards(msg.gd);
 		snap.rs = rescueRow(msg.rs, snap.pMap);
 		for (const ev of snap.fx) if (Array.isArray(ev)) {
@@ -1536,7 +1571,17 @@ export class Game {
 		for (let i = 0; i < n; i++) {
 			const s = this.snaps[i];
 			// Effects play when the render clock reaches their snapshot; never lag more than two snapshots.
-			if (s.applied || (s.tm > rt + 0.001 && i >= n - 2)) continue;
+			if (s.applied) continue;
+			const wait = s.tm > rt + .001 && i >= n - 2;
+			if (s.lordHits) for (const hit of s.lordHits.values()) {
+				if (hit.played || (wait && (this.teleTm === null || this.teleTm < hit.at))) continue;
+				hit.played = true;
+				this.fxTm = hit.at;
+				this.effect(hit.hurt, s);
+				this.effect(hit.contact, s);
+				this.fxTm = null;
+			}
+			if (wait) continue;
 			s.applied = true;
 			this.fxTm = s.tm;
 			for (const ev of s.fx) if (Array.isArray(ev)) {
