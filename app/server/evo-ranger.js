@@ -18,9 +18,9 @@ function preferred(room, p, range, idle = []) {
 	return room.nearestFrom(p, idle, range) ?? (idle.length ? room.nearestFrom(p, [], range) : null);
 }
 
-// Those already led by a move are the last targets. A hopping sheaf stays a target: one knife shakes everybody.
+// Those already led by a move are the last targets. A tied sheaf stays a target: one knife wounds everybody.
 function led(h) {
-	return held(h).filter(e => e.hold.key !== rope.SHEAF || h.arsenalState.rangerSheaf?.tow);
+	return held(h).filter(e => e.hold.key !== rope.SHEAF || h.arsenalState.rangerSheaf?.mode !== 2);
 }
 
 export function aim(c, p, kind, range) {
@@ -30,6 +30,7 @@ export function aim(c, p, kind, range) {
 }
 
 export function fire(c, src, api) {
+	if (c.b.rangerSheaf && c.kind === 'main') rope.launch(c);
 	if (!focused(c, c.kind)) return false;
 	const { b, h, p, area, room, target } = c;
 	const sides = b.teeth ? 2 : 1;
@@ -86,8 +87,7 @@ export function step(c, dt, old, api) {
 }
 
 export function shot(...args) {
-	const a = heads.shot(...args), b = rope.shot(...args);
-	return a && b ? (a.at <= b.at ? a : b) : a ?? b;
+	return heads.shot(...args);
 }
 
 // [id, how] pairs of the bodies on the ground: 1 if thrown there.
@@ -97,11 +97,11 @@ function fallen(h) {
 	return out.length ? out : 0;
 }
 
-// [free, knives, bodies, fallen, pile, rope, sheaf, wrapped boss]
+// [free, knives, bodies, fallen, pile, free, sheaf]
 export function extraRow(h, room) {
 	const s = h.arsenalState;
 	if (!s) return null;
-	const out = [0, heads.row(s), heads.bodies(s), fallen(h), heads.pileRow(s), rope.ropeRow(s), rope.sheafRow(s), rope.wrapRow(s)];
+	const out = [0, heads.row(s), heads.bodies(s), fallen(h), heads.pileRow(s), 0, rope.sheafRow(s)];
 	while (out.length && !out.at(-1)) out.pop();
 	return out.length ? out : null;
 }
