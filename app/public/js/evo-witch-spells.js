@@ -227,7 +227,7 @@ export function status(id, { extra }) {
 	const [flight, circle, toad] = extra;
 	if (id === 'witchFlight') return flight ? 'летит' : '';
 	if (id === 'witchVirage') return flight?.[2] ? `сбито ${flight[2]}` : '';
-	if (id === 'witchCircle') return toad ? `прыжков ${toad[7]}` : circle?.length > 1 ? 'замыкай!' : '';
+	if (id === 'witchCircle') return toad?.[7] ? `прыжков ${toad[7]}` : circle?.length > 1 ? 'замыкай!' : '';
 	if (id === 'witchTsar') return toad?.[0] === 3 ? 'Царь-жаба' : toad && circle?.length > 1 ? 'замыкай!' : '';
 	return '';
 }
