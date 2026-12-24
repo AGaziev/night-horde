@@ -67,14 +67,14 @@
 	"evo_herald_wall": {
 		"file": "evo_herald_wall.png",
 		"cell": [
-			40,
-			56
+			48,
+			64
 		],
 		"frames": 2,
 		"fps": 0,
 		"anchor": [
-			20,
-			55
+			24,
+			63
 		]
 	}
 }

@@ -93,15 +93,19 @@ function front({ extra, state, tm, x, y }) {
 	const a = back ? { x, y } : { x: big[0], y: big[1] }, b = back ? { x: big[0], y: big[1] } : { x, y };
 	const d = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)), nx = (b.x - a.x) / d, ny = (b.y - a.y) / d;
 	const from = back ? -PAST : -BEHIND, s = from + (d + PAST + BEHIND) * Math.min(1, u);
-	return { x: a.x + nx * s, y: a.y + ny * s, a: Math.atan2(ny, nx), u, half, trip: leg >> 1, back, fade: clamp((1.12 - u) / .12) };
+	return { x: a.x + nx * s, y: a.y + ny * s, a: Math.atan2(ny, nx), u, gone: s - Math.max(from, 0), half, trip: leg >> 1, back, fade: clamp((1.12 - u) / .12) };
 }
 
 function arc({ ctx, own, renderer }, f) {
-	const alpha = (own ? 1 : .55) * f.fade, h = f.half * 2 * (1 + .1 * f.trip), sheet = renderer.sprites.get('evo_herald_arc');
+	const alpha = (own ? 1 : .55) * f.fade, h = f.half * 2.2 * (1 + .1 * f.trip), sheet = renderer.sprites.get('evo_herald_arc');
 	ctx.save();
 	ctx.translate(f.x, f.y - 8);
 	ctx.rotate(f.a);
-	frame(ctx, sheet, +!!f.back, -8, 0, h * .44, h, alpha);
+	// Its echoes stretch back to the bell it has left: that is how one sees who rang.
+	for (let k = 3; k >= 0; k--) if (!k || f.gone > 40 * k) {
+		const size = h * (1 - .12 * k);
+		frame(ctx, sheet, +!!f.back, -8 - 40 * k, 0, size * .44, size, alpha * [1, .42, .24, .12][k]);
+	}
 	ctx.restore();
 }
 
@@ -112,7 +116,7 @@ function swell({ ctx, renderer, tm, own }, [x, y, start, radius, kind]) {
 	const age = tm - start / 100, long = radius / TOLL_SPEED;
 	if (age < 0 || age > long + .16) return;
 	const r = Math.min(radius, age * TOLL_SPEED), n = Math.max(10, Math.round(r * TAU / 36)), w = r * TAU / n * 1.12;
-	const alpha = (own ? 1 : .5) * clamp(1 - (age - long) / .16), sheet = renderer.sprites.get('evo_herald_swell'), thick = 24 + 5 * (kind - TOLL);
+	const alpha = (own ? 1 : .5) * clamp(1 - (age - long) / .16), sheet = renderer.sprites.get('evo_herald_swell'), thick = 30 + 5 * (kind - TOLL);
 	if (r < 14) return;
 	ctx.save();
 	ctx.translate(x, y);
@@ -146,32 +150,45 @@ function street(view, q) {
 		}
 		return;
 	}
-	const sheet = renderer.sprites.get('evo_herald_wall'), posts = [];
-	// The arches overlap like scales, a wall of sound and not a row of hoops.
-	const run = (a, b) => { const n = Math.max(1, Math.round((b - a) / 23)); return Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n); };
-	for (const side of [-1, 1]) for (const u of run(0, far)) posts.push([...at(u, side * wide), side, u]);
-	for (const w of run(-wide, wide).slice(1, -1)) posts.push([...at(-4, w), 0, 0]);
-	posts.sort((p, r) => p[1] - r[1]);
-	for (const [px, py, , u] of posts) {
-		// Every stroke runs along the walls away from the ringer.
-		const since = rung ? tm - beat / 100 - Math.hypot(px - hx, py - hy) / 900 : 9, hit = since > 0 ? clamp(1 - since / .3) : 0;
-		const born = clamp((far - u) / 60), breath = .05 * Math.sin(view.now * 5 + u * .05);
-		const h = 56 * born * (1 + .34 * hit + breath) * (.6 + .4 * clamp(left / .5));
-		frame(ctx, sheet, hit > .25 ? 1 : 0, px, py - h * .38, h * .8, h, alpha * (.8 + .2 * hit));
-	}
+	// Three curtains of trembling air, cut into narrow strips: a ripple runs along the upper edge, and whoever stands behind stays in sight.
+	const sheet = renderer.sprites.get('evo_herald_wall');
+	if (!sheet) return;
+	ctx.imageSmoothingEnabled = false;
+	ctx.globalCompositeOperation = 'lighter';
+	const curtain = (from, to, ox) => {
+		const dx = to[0] - from[0], dy = to[1] - from[1], d = Math.hypot(dx, dy), ax = dx / d, ay = dy / d, n = Math.max(1, Math.round(d / 8)), w = d / n;
+		const vx = ox * .5 * Math.abs(ay), vy = -.3 - .7 * Math.abs(ax), mid = sheet.cw / 2 - 4;
+		for (let i = 0; i < n; i++) {
+			const px = from[0] + dx * i / n, py = from[1] + dy * i / n;
+			// Every stroke runs along the walls away from the ringer.
+			const since = rung ? tm - beat / 100 - Math.hypot(px - hx, py - hy) / 900 : 9, hit = since > 0 ? clamp(1 - since / .35) : 0;
+			const h = 42 * (1 + .16 * Math.sin(w * i * .085 - view.now * 7) + .5 * hit) * (.6 + .4 * clamp(left / .5));
+			ctx.save();
+			ctx.transform(ax, ay, -vx, -vy, px, py);
+			ctx.globalAlpha = .62 * alpha;
+			ctx.drawImage(sheet.img, mid, 0, 8, sheet.ch, 0, -h, w, h);
+			if (hit > 0) {
+				ctx.globalAlpha = .7 * alpha * hit;
+				ctx.drawImage(sheet.img, sheet.cw + mid, 0, 8, sheet.ch, 0, -h, w, h);
+			}
+			ctx.restore();
+		}
+	};
+	for (const side of [-1, 1]) curtain(at(0, side * wide), at(far, side * wide), -ny * side);
+	curtain(at(-4, -wide), at(-4, wide), -nx);
 }
 
 // --- the bell in his hand ---
 
 function handBell(view, hero) {
 	const { renderer, extra, events, tm, now, own, row } = view, swing = extra?.[1] ?? 0, q = extra?.[2];
-	const stroke = events.find(e => e.data[0] === 42 && e.age < .34), answer = events.find(e => e.data[0] === 41 && e.age < .3);
+	const stroke = events.find(e => e.data[0] === 42 && e.age < .42), answer = events.find(e => e.data[0] === 41 && e.age < .3);
 	const raised = q && tm - q[3] / 100 < .45;
-	const wide = [.1, .45, .85, 1.35][swing], beat = [2, 6, 7.5, 9][swing], size = stroke ? 54 : raised ? 48 : 30 + 5 * swing;
+	const wide = [.1, .45, .85, 1.35][swing], beat = [2, 6, 7.5, 9][swing], size = stroke ? 92 : raised ? 64 : answer ? 58 : [30, 38, 48, 60][swing];
 	hero(row[0], { over(ctx, x, y, dir) {
 		const side = (dir?.fx ?? 1) < 0 ? -1 : 1, sheet = renderer.sprites.get('evo_herald_hand');
 		let rot = wide * Math.sin(now * beat), dx = 20 * side, dy = -4;
-		if (stroke) { rot = side * 1.5 * (1 - stroke.age / .34); dx = 27 * side; dy = 2; }
+		if (stroke) { rot = side * 1.5 * (1 - stroke.age / .42); dx = 27 * side; dy = 2; }
 		else if (raised) { rot = .7 * Math.sin(now * 30); dx = 9 * side; dy = -48; }
 		else if (answer) rot = 1.1 * Math.sin(answer.age * 34) * (1 - answer.age / .3);
 		ctx.save();

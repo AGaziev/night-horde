@@ -17,8 +17,8 @@ const minds = {
 		const b = v.state?.[0];
 		if (!b) return away(v);
 		const p = { x: v.me.x - b[0], y: v.me.y - b[1] }, d = len(p), out = { x: p.x / d, y: p.y / d };
-		if (d < 230) return v.foes.some(f => len(f) < 90) || d < 40 ? away(v, .3) : out;
-		const k = d > 340 ? -.55 : .1;
+		if (d < 190) return v.foes.some(f => len(f) < 90) || d < 40 ? away(v, .3) : out;
+		const k = d > 260 ? -.6 : .1;
 		return { x: -out.y + out.x * k, y: out.x + out.y * k };
 	},
 	// Runs until the bell swings its widest and the chase is close, then stands.

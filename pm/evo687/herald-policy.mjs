@@ -21,9 +21,8 @@ function toll({ room, h, extra, near, walk }) {
 function street({ room, h, extra, near, walk }) {
 	const q = extra?.[2], x = near.reduce((a, e) => a + (e.x - h.x) / len(h, e), 0), y = near.reduce((a, e) => a + (e.y - h.y) / len(h, e), 0);
 	if (q && room.time * 100 < q[4] - 20 && room.time * 100 > q[3] + 20) return { x: 0, y: 0 };
-	const w = walk();
-	if (w.dash) return { x, y, dash: true };
-	return w;
+	if (room.time >= (h.dashReadyAt ?? 0) && near.filter(e => len(h, e) < 130).length >= 4) return { x, y, dash: true };
+	return { ...walk(), dash: false };
 }
 const all = v => { const w = street(v); return w.dash || !w.x && !w.y ? w : v.near.length && swing(v.extra) >= 2 ? toll(v) : call(v) ?? w; };
 export const policies = { heraldCall: call, heraldAlarm: toll, heraldStreet: street, all };
