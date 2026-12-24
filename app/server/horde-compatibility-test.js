@@ -113,7 +113,7 @@ test('older Living tabs cannot enter a full night or replace a current tab', { t
 	const current = await connect(null, PROTO, null, LIVING_PROTOCOL);
 	const lobby = await action(current, { t:'create', ruleset:'living' });
 	assert.equal(lobby.ruleset, 'living');
-	for (const version of ['1','2','3','4']) {
+	for (const version of ['1','2','3','4','5']) {
 		const old = await connect(null, PROTO, null, version);
 		assert.equal((await action(old, { t:'create', ruleset:'living' })).t, 'err');
 		assert.equal((await action(old, { t:'join', code:lobby.code })).t, 'err');

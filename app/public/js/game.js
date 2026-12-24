@@ -1,3 +1,4 @@
+import { poseLife } from '/shared/lord-motion.js';
 import { shopItem } from '/shared/shop.js';
 import { SHEETS } from '/shared/ogranka.js';
 // Client-side game state: own hero prediction, snapshot buffer with interpolation, effect events.
@@ -98,6 +99,51 @@ function rescueRow(rs, players) {
 	return null;
 }
 
+// Allow one normal packet interval and a little jitter. Never wait on a
+// lost packet, a down, or a pause to show the authoritative health.
+const MAX_LORD_HIT_DELAY = 1 / SNAPSHOT_HZ + .05;
+
+export function displayHealth(game, snap, row) {
+	const origin = game.lordHitFrames?.get(row[P.pid]);
+	if (!origin || snap.tm < origin.tm || game.frozen || game.awaitingSnapshot || game.teleTm === null) return row[P.hp];
+	const hit = origin.lordHits.get(row[P.pid]);
+	return !hit.played && game.teleTm < hit.at && performance.now() / 1000 - origin.at < MAX_LORD_HIT_DELAY ? hit.before : row[P.hp];
+}
+
+// A second packet can arrive just before the world draws a late hit in
+// the first one. Keep only a reference to the original, never a new FX or deadline.
+function trackLordHealth(pending, snap) {
+	for (const [pid, origin] of pending) {
+		const a = origin.pMap.get(pid), b = snap.pMap.get(pid);
+		if (!snap.fin || !b || b[P.hp] !== a[P.hp] || b[P.maxHp] !== a[P.maxHp] || b[P.st] !== a[P.st]
+			|| snap.at - origin.at >= MAX_LORD_HIT_DELAY || snap.tm - origin.tm > MAX_LORD_HIT_DELAY) pending.delete(pid);
+	}
+	if (snap.lordHits) for (const pid of snap.lordHits.keys()) pending.set(pid, snap);
+}
+
+// Room.hurtPlayer sends adjacent hurt + lcontact events. Split out only a
+// single, unambiguous loss per hero. Never change a row used by game logic.
+function splitLordHits(snap, last) {
+	const rest = [];
+	for (let i = 0; i < snap.fx.length; i++) {
+		const hurt = snap.fx[i], contact = snap.fx[i + 1];
+		if (hurt?.[0] === 'hurt' && contact?.[0] === 'lcontact' && Number.isFinite(contact[3])) {
+			const pid = hurt[1], a = last.pMap.get(pid), b = snap.pMap.get(pid);
+			// Snapshot times are rounded to 10 ms, contact times to 1 ms.
+			const at = contact[3];
+			if (a && b && !a[P.st] && !b[P.st] && a[P.hp] > b[P.hp] && b[P.hp] > 0
+				&& a[P.maxHp] === b[P.maxHp] && at > last.tm && at <= snap.tm + .006
+				&& !snap.fx.some((ev, j) => j !== i && ev?.[0] === 'hurt' && ev[1] === pid)) {
+				(snap.lordHits ??= new Map()).set(pid, { hurt, contact, at: Math.min(snap.tm, at), before: a[P.hp] });
+				i++;
+				continue;
+			}
+		}
+		rest.push(hurt);
+	}
+	if (snap.lordHits) snap.fx = rest;
+}
+
 export class Game {
 	constructor(net) {
 		this.net = net;
@@ -184,6 +230,8 @@ export class Game {
 		this.lordLights = [];
 		this.lordNight = [];
 		this.lordPoses = [];
+		this.lordCasts = [];
+		this.lordRecovery = null;
 		// #208 wave 2: «Капкан» teeth {x, y, r}, «Цепь» {a, b (pids), max}, «Метка» {pid, r}, «Двойник» puffs — on the
 		// telegraph clock too; tugSide — the last side sent while caught.
 		this.lordTraps = [];
@@ -368,6 +416,7 @@ export class Game {
 	}
 
 	resetClock() {
+		this.lordHitFrames = new Map();
 		this.offs = [];
 		this.gaps = [];
 		this.clockRef = null;
@@ -384,6 +433,7 @@ export class Game {
 	}
 
 	stop() {
+		if (this.ruleset === 'living') this.clearTelegraphs();
 		this.clearLordPoses();
 		this.cancelDash();
 		this.clearHordeCombat();
@@ -421,7 +471,10 @@ export class Game {
 		this.frozen = !!on;
 		this.menuPause = !!on && !!menu;
 		this.smithyOpen = !!on && !!smithy && !!this.smithy;
-		if (on && !was) this.discardPrediction();
+		if (on && !was) {
+			this.lordHitFrames.clear();
+			this.discardPrediction();
+		}
 		if (was && !on) {
 			// Keep drawing the frozen frame until the first new snapshot re-anchors the clock.
 			this.offs = [];
@@ -727,6 +780,9 @@ export class Game {
 		const pe = this.snaps.length ? this.snaps[this.snaps.length - 1].ev : null;
 		if (snap.ev && pe && pe[0] === snap.ev[0] && pe[2] !== snap.ev[2]) this.onEvent('evphase', this.eventDefs[snap.ev[0]], snap.ev[2]);
 		for (const row of snap.p) if (Array.isArray(row)) snap.pMap.set(row[P.pid], row);
+		if (this.ruleset === 'living' && snap.fin && prevTm !== null && !this.frozen && !this.awaitingSnapshot
+			&& tm - prevTm <= MAX_LORD_HIT_DELAY && snap.fx.some(ev => ev?.[0] === 'lcontact')) splitLordHits(snap, last);
+		if (this.lordHitFrames.size || snap.lordHits) trackLordHealth(this.lordHitFrames, snap);
 		this.setGuards(msg.gd);
 		snap.rs = rescueRow(msg.rs, snap.pMap);
 		for (const ev of snap.fx) if (Array.isArray(ev)) {
@@ -1532,7 +1588,21 @@ export class Game {
 		for (let i = 0; i < n; i++) {
 			const s = this.snaps[i];
 			// Effects play when the render clock reaches their snapshot; never lag more than two snapshots.
-			if (s.applied || (s.tm > rt + 0.001 && i >= n - 2)) continue;
+			if (s.applied) continue;
+			// A contact right at the packet boundary must wait for the same
+			// clock as the crest, even within the usual 1 ms FX tolerance.
+			const wait = s.tm > rt + (s.lordHits ? 0 : .001) && i >= n - 2;
+			if (s.lordHits) for (const hit of s.lordHits.values()) {
+				if (hit.played || (wait && (this.teleTm === null || this.teleTm < hit.at))) continue;
+				hit.played = true;
+				const pid = hit.hurt[1];
+				if (this.lordHitFrames.get(pid) === s) this.lordHitFrames.delete(pid);
+				this.fxTm = hit.at;
+				this.effect(hit.hurt, s);
+				this.effect(hit.contact, s);
+				this.fxTm = null;
+			}
+			if (wait) continue;
 			s.applied = true;
 			this.fxTm = s.tm;
 			for (const ev of s.fx) if (Array.isArray(ev)) {
@@ -1606,21 +1676,40 @@ export class Game {
 	}
 
 	telegraphEvent(ev) {
-		if (ev[0] === 'bline') this.addTelegraph(this.blines, { x1: +ev[1], y1: +ev[2], x2: +ev[3], y2: +ev[4], w: +ev[5] || 60, t: 0, life: Math.max(0.1, +ev[6] || 0.8) });
-		else if (ev[0] === 'warn') this.addTelegraph(this.warns, { x: +ev[1], y: +ev[2], r: +ev[3] || 60, t: 0, life: Math.max(0.1, +ev[4] || 0.5) });
-		else if (ev[0] === 'lspk') this.fanWarning(ev);
+		const cast = this.ruleset === 'living' && ev.at(-1)?.kind ? ev.at(-1) : null;
+		if (cast) {
+			const { kind, born, duration } = cast;
+			// A rejoin may receive both tele and the first snapshot of a cast.
+			const key = JSON.stringify([cast, ev.slice(0, -2)]);
+			if (this.lordCasts.some(c => c.key === key)
+				|| this.teleWait.some(([list, c]) => list === this.lordCasts && c.key === key)) return;
+			this.addTelegraph(this.lordCasts, { ...cast, key, ev, t: 0, life: duration + .2 }, born);
+			// These own their complete warning and release. A generic progress
+			// circle or straight link would show a second, false contact.
+			if (kind === 'chain' || kind === 'ebb' || kind === 'flood') return;
+		}
+		const add = (list, item) => {
+			if (cast) {
+				item.life = cast.duration;
+				item.cast = cast.kind;
+			}
+			this.addTelegraph(list, item, cast ? cast.born : this.fxTm);
+		};
+		if (ev[0] === 'bline') add(this.blines, { x1: +ev[1], y1: +ev[2], x2: +ev[3], y2: +ev[4], w: +ev[5] || 60, t: 0, life: Math.max(0.1, +ev[6] || 0.8) });
+		else if (ev[0] === 'warn') add(this.warns, { x: +ev[1], y: +ev[2], r: +ev[3] || 60, t: 0, life: Math.max(0.1, +ev[4] || 0.5) });
+		else if (ev[0] === 'lspk') this.fanWarning(ev, cast?.duration);
 		// #208 the waltz: ['lring', x, y, r0, r1, warn], ['lcone', x, y, angle, arc°, r, warn],
 		// ['lwhirl', x, y, a0, arms, spin rad/s, dur, speed, warn], ['ldark', x, y, r, life], ['light', x, y, r, warn, cap], ['mid', warn, n].
-		else if (ev[0] === 'lring') this.addTelegraph(this.lordBands, { x: +ev[1], y: +ev[2], r0: +ev[3] || 0, r1: +ev[4] || 0, t: 0, life: Math.max(0.1, +ev[5] || 1.2) });
-		else if (ev[0] === 'lcone') this.addTelegraph(this.lordCones, { x: +ev[1], y: +ev[2], a: +ev[3] || 0, half: ((+ev[4] || 90) * Math.PI) / 360, r: +ev[5] || 300, t: 0, life: Math.max(0.1, +ev[6] || 1.2) });
-		else if (ev[0] === 'lwhirl') this.addTelegraph(this.lordWhirls, { x: +ev[1], y: +ev[2], a0: +ev[3] || 0, arms: Math.min(8, ev[4] | 0), spin: +ev[5] || 0, dur: +ev[6] || 2, speed: +ev[7] || 200, t: 0, life: Math.max(0.1, +ev[8] || 1.2) });
-		else if (ev[0] === 'ldark') this.addTelegraph(this.lordDarks, { x: +ev[1], y: +ev[2], r: +ev[3] || 90, t: 0, life: Math.max(0.1, +ev[4] || 5) });
-		else if (ev[0] === 'light') this.addTelegraph(this.lordLights, { x: +ev[1], y: +ev[2], r: +ev[3] || 75, cap: ev[5] | 0, t: 0, life: Math.max(0.1, +ev[4] || 2.4) });
-		else if (ev[0] === 'mid') this.addTelegraph(this.lordNight, { n: ev[2] | 0, t: 0, life: Math.max(0.1, +ev[1] || 2.4) });
+		else if (ev[0] === 'lring') add(this.lordBands, { x: +ev[1], y: +ev[2], r0: +ev[3] || 0, r1: +ev[4] || 0, t: 0, life: Math.max(0.1, +ev[5] || 1.2) });
+		else if (ev[0] === 'lcone') add(this.lordCones, { x: +ev[1], y: +ev[2], a: +ev[3] || 0, half: ((+ev[4] || 90) * Math.PI) / 360, r: +ev[5] || 300, t: 0, life: Math.max(0.1, +ev[6] || 1.2) });
+		else if (ev[0] === 'lwhirl') add(this.lordWhirls, { x: +ev[1], y: +ev[2], a0: +ev[3] || 0, arms: Math.min(8, ev[4] | 0), spin: +ev[5] || 0, dur: +ev[6] || 2, speed: +ev[7] || 200, t: 0, life: Math.max(0.1, +ev[8] || 1.2) });
+		else if (ev[0] === 'ldark') add(this.lordDarks, { x: +ev[1], y: +ev[2], r: +ev[3] || 90, t: 0, life: Math.max(0.1, +ev[4] || 5) });
+		else if (ev[0] === 'light') add(this.lordLights, { x: +ev[1], y: +ev[2], r: +ev[3] || 75, cap: ev[5] | 0, t: 0, life: Math.max(0.1, +ev[4] || 2.4) });
+		else if (ev[0] === 'mid') add(this.lordNight, { n: ev[2] | 0, t: 0, life: Math.max(0.1, +ev[1] || 2.4) });
 		// #208 wave 2: ['ltrap', x, y, r, warn], ['lchain', pidA, pidB, warn, max], ['lmark', pid, r, warn].
-		else if (ev[0] === 'ltrap') this.addTelegraph(this.lordTraps, { x: +ev[1], y: +ev[2], r: +ev[3] || 70, t: 0, life: Math.max(0.1, +ev[4] || 1.4) });
-		else if (ev[0] === 'lchain') this.addTelegraph(this.lordChains, { a: ev[1] | 0, b: ev[2] | 0, max: +ev[4] || 300, t: 0, life: Math.max(0.1, +ev[3] || 2.2) });
-		else if (ev[0] === 'lmark') this.addTelegraph(this.lordMarks, { pid: ev[1] | 0, r: +ev[2] || 140, t: 0, life: Math.max(0.1, +ev[3] || 3) });
+		else if (ev[0] === 'ltrap') add(this.lordTraps, { x: +ev[1], y: +ev[2], r: +ev[3] || 70, t: 0, life: Math.max(0.1, +ev[4] || 1.4) });
+		else if (ev[0] === 'lchain') add(this.lordChains, { a: ev[1] | 0, b: ev[2] | 0, max: +ev[4] || 300, t: 0, life: Math.max(0.1, +ev[3] || 2.2) });
+		else if (ev[0] === 'lmark') add(this.lordMarks, { pid: ev[1] | 0, r: +ev[2] || 140, t: 0, life: Math.max(0.1, +ev[3] || 3) });
 	}
 
 	// #208 wave 2: «Капкан» of a hero from the newest snapshot: {x, y, done, need, rust} or null.
@@ -1659,27 +1748,32 @@ export class Game {
 		this.fxTm = Number.isFinite(msg.tm) ? msg.tm : null;
 		// On reconnect tele precedes the first snapshot with the Lord's position.
 		if (!this.snaps.length) this.lordTele = msg;
+		if (this.ruleset === 'living' && msg.pose) this.lordRecovery = msg.pose;
 		// In launch order. Between volleys only the last set remains.
 		const lastFan = msg.fx.findLast(ev => ev?.[0] === 'lspk');
 		for (const ev of msg.fx) {
 			if (!Array.isArray(ev)) continue;
-			if (ev[0] === 'lspk') {
+			if (ev[0] === 'lspk' && !ev.at(-1)?.kind) {
 				const fan = FINALE.atk.fan;
 				this.fanWarning(ev, fan.warn + (ev === lastFan ? fan.again : 0));
 				continue;
 			}
 			this.telegraphEvent(ev);
 			// Rejoin sends only the remaining shapes, without lcue. Only the ebb disc has this radius.
-			if (ev[0] === 'warn' && +ev[3] === FINALE.atk.ebb.r) {
+			if (!ev.at(-1)?.kind && ev[0] === 'warn' && +ev[3] === FINALE.atk.ebb.r) {
 				this.lordPose('ebb', ev[4], FINALE.atk.ebb.warn);
 			}
-			if (ev[0] === 'lring') this.lordPose('flood', ev[5], FINALE.atk.flood.warn);
+			if (!ev.at(-1)?.kind && ev[0] === 'lring') this.lordPose('flood', ev[5], FINALE.atk.flood.warn);
 			if (ev[0] === 'mid') this.onEvent('mid', ev[2] | 0, +ev[1] || 0);
 		}
 		this.fxTm = null;
 	}
 
 	lordPose(kind, life, duration = life) {
+		// Living attacks already carry their own shape and exact start time.
+		// A legacy pose timed from the next snapshot can outlast the cast
+		// and replace its recovery with a gesture that has no geometry.
+		if (this.ruleset === 'living' && kind !== 'open2' && kind !== 'crash') return;
 		if (!(life > 0 && life <= duration)) return;
 		// A reconnect between the strike and the next snapshot can send both tele and the original fx.
 		if (this.fxTm !== null) {
@@ -1715,10 +1809,11 @@ export class Game {
 				break;
 			case 'finph':
 			case 'lorddie':
-				if (ev[0] === 'finph' && ev[6] && this.ruleset === 'living') {
-					// These four shape lists belong to the interrupted beat.
+				if ((ev[0] === 'lorddie' || ev[6]) && this.ruleset === 'living') {
+					// These shape lists belong to the interrupted beat.
 					// Ground hazards and shots from older beats remain live.
-					const shapes = [this.blines, this.warns, this.lordBands, this.lordCones];
+					const shapes = [this.blines, this.warns, this.lordBands, this.lordCones, this.lordCasts,
+						this.lordWhirls, this.lordNight, this.lordLights, this.lordTraps, this.lordMarks, this.spokes];
 					for (const list of shapes) list.length = 0;
 					compact(this.teleWait, ([list]) => !shapes.includes(list));
 				}
@@ -1754,19 +1849,22 @@ export class Game {
 	}
 
 	clearLordPoses() {
+		this.lordRecovery = null;
 		this.lordTele = null;
 		this.lordPoses.length = 0;
 		compact(this.teleWait, ([list]) => list !== this.lordPoses);
 	}
 
 	clearTelegraphs() {
+		this.lordHitFrames.clear();
+		this.lordRecovery = null;
 		this.lordTele = null;
 		this.guard = null;
 		this.itemFx.length = 0;
 		this.warns.length = 0;
 		this.blines.length = 0;
 		this.spokes.length = 0;
-		for (const l of [this.lordBands, this.lordCones, this.lordWhirls, this.lordDarks, this.lordLights, this.lordNight, this.lordPoses, this.lordTraps, this.lordChains, this.lordMarks]) l.length = 0;
+		for (const l of [this.lordCasts, this.lordBands, this.lordCones, this.lordWhirls, this.lordDarks, this.lordLights, this.lordNight, this.lordPoses, this.lordTraps, this.lordChains, this.lordMarks]) l.length = 0;
 		this.teleWait.length = 0;
 	}
 
@@ -1832,6 +1930,14 @@ export class Game {
 				break;
 			case 'arc': // [pid, angle×100, width°, range, x, y, kind]: exactly the sector the server cut, at the swing's origin
 				this.arcs.push({ pid: ev[1], a: (+ev[2] || 0) / 100, half: ((+ev[3] || 0) * Math.PI) / 360, range: +ev[4] || 110, x: +ev[5], y: +ev[6], kind: ev[7] | 0, life: ev[7] > 0 ? 0.32 : 0.22, t: 0 });
+				break;
+			case 'lchainend': {
+				const chain = this.lordCasts.find(c => c.kind === 'chain');
+				if (chain) chain.ends = [{ x: ev[1], y: ev[2] }, { x: ev[3], y: ev[4] }];
+				break;
+			}
+			case 'lcontact':
+				this.addTelegraph(this.lordCasts, { kind: 'contact', x: ev[1], y: ev[2], t: 0, life: .24 }, ev[3]);
 				break;
 			case 'hurt':
 				if (ev[1] === this.me) {
@@ -2267,6 +2373,20 @@ export class Game {
 			// Projectile time can lead the rounded snapshot clock by a few milliseconds.
 			if (s.life === FINALE.atk.fan.warn && this.view.tm >= s.firstShot) return false;
 			return age(s) && s.life - s.t > 1e-9;
+		});
+		// Retain only the actor's pose through the rest between beats. Never
+		// extend a warning, afterimage, moving hazard or contact effect.
+		if (this.lordRecovery && !age(this.lordRecovery)) this.lordRecovery = null;
+		if (this.lordCasts.length) compact(this.lordCasts, c => {
+			const keep = age(c);
+			if (c.t >= c.duration) {
+				const life = poseLife(c, c.ev);
+				const prev = this.lordRecovery;
+				if (c.t < life && (!prev || c.born + life > prev.born + prev.life)) {
+					this.lordRecovery = { ...c, life };
+				}
+			}
+			return keep;
 		});
 		for (const l of [this.lordBands, this.lordCones, this.lordWhirls, this.lordDarks, this.lordLights, this.lordNight, this.lordTraps, this.lordChains, this.lordMarks]) compact(l, age);
 		// A new gesture takes over immediately, even at a rounded snapshot boundary.

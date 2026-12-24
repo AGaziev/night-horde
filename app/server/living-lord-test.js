@@ -81,7 +81,10 @@ for (const [kind, [shapeNames, x, y]] of Object.entries(patterns)) {
 	const { room, lord, heroes } = duel(4);
 	const [still, dodge] = heroes;
 	room.startCombo(lord, [[kind]]);
-	const signals = room.finTeleNow();
+	const signals = room.finTeleNow().map(ev => {
+		assert.deepEqual(ev.at(-1), { kind, x: lord.x, y: lord.y, born: room.time, duration: ev.at(-2) });
+		return ev.slice(0, -1);
+	});
 	assert.equal(signals.map(ev => ev[0]).join(' '), shapeNames, kind);
 	assert.ok(signals.every(ev => ev.at(-1) >= 1.2 && ev.slice(1).every(Number.isFinite)));
 	assert.equal(room.hostile.length, 0);
@@ -90,7 +93,8 @@ for (const [kind, [shapeNames, x, y]] of Object.entries(patterns)) {
 	assert.ok(Math.abs(last - room.beatTime([kind])) < 1e-6);
 	const start = room.time;
 	room.time += .5;
-	assert.deepEqual(room.finTeleNow(), signals.map(ev => [...ev.slice(0,-1), +(ev.at(-1) - .5).toFixed(3)]));
+	assert.deepEqual(room.finTeleNow(), signals.map(ev => [...ev.slice(0,-1), +(ev.at(-1) - .5).toFixed(3),
+		{ kind, x: lord.x, y: lord.y, born: start, duration: ev.at(-1) }]));
 	dodge.x = x;
 	dodge.y = y;
 	room.time = start + first - .001;
@@ -171,3 +175,23 @@ for (const kind of Object.keys(patterns)) {
 		&& room.fin.hits.every(hit => !hit.test(p))), `no walking exit at wall: ${kind}`);
 }
 console.log('PASS legacy attack availability and wall exits for the slowest hero');
+
+for (const kind of ['whirl', 'steps', 'hammer']) {
+	const { room, lord } = duel();
+	room.startCombo(lord, [[kind], ['ebb']]);
+	const start = room.time;
+	assert.equal(room.resumeLordPose(), undefined);
+	room.time = start + (kind === 'hammer' ? 1.7 : 1.5);
+	assert.deepEqual(room.finTeleNow(), []);
+	const pose = room.resumeLordPose();
+	assert.equal(pose.kind, kind);
+	assert.equal(pose.born, start);
+	assert(pose.t > pose.duration && pose.t < pose.life);
+	assert.equal(pose.ev.at(-1), pose.duration);
+	room.time = start + pose.life + .01;
+	assert.equal(room.resumeLordPose(), undefined);
+	room.time = start + pose.t;
+	room.lordPhase(lord, 2);
+	assert.equal(room.resumeLordPose(), undefined);
+}
+console.log('PASS reconnect keeps only the Living stance through the dash, spiral and hammer rest');
