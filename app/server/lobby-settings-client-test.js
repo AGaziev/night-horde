@@ -142,6 +142,10 @@ try {
 	assert.ok(line.classList.contains('lobby-conditions-changed'), 'and the change flashes');
 	assert.equal(open.disabled, true, 'a guest cannot toggle it');
 	assert.equal(lobbyConditions({ ...horde, open: false }), 'Орда против героев · 15 мин · Закрытая комната');
+	const living = { ...lobby, ruleset: 'living' };
+	assert.equal(lobbyConditions(living), 'Орда 2.0 · 15 мин');
+	ui.renderRooms([living], () => {});
+	assert.match(node('menu-rooms').children[0].textContent, /Орда 2\.0 · 15 мин/);
 	const joined = [];
 	ui.renderRooms([{ code: 'OPEN', host: 'A', players: 1, mode: 'night', map: 'field' }, { code: 'SHUT', host: 'B', players: 1, mode: 'night', map: 'field', open: false }], (c) => joined.push(c));
 	const [openRow, shutRow] = node('menu-rooms').children;

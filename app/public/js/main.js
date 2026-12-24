@@ -1,17 +1,20 @@
 import { dailyLabel } from '/shared/daily.js';
 import { BANNER, peakWarnBanner } from '/shared/banner-queue.js';
 import { rememberDaily } from './daily-records.js';
-import { HEROES, HERO_VERBS, ITEMS, ELITE_AFFIXES, DUOS, EVOS, PEAK_WARN, ALTAR_DEALS, MODES, DEFAULT_MODE, modeOf, START_HEROES, mergeAchStats, unlockedHeroes, unlockProgress, OVERCLOCKS, WEAPONS, AFFINITY, RELICS, RELIC_HORN, FINALE } from '/shared/content.js';
+import { routeMessage } from '/shared/living-routes.js';
+import { setupLiving } from './living-ui.js';
+import { HEROES, HERO_VERBS, ITEMS, ELITE_AFFIXES, DUOS, EVOS, PEAK_WARN, ALTAR_DEALS, MODES, DEFAULT_MODE, modeOf, livingModeLabel, START_HEROES, mergeAchStats, unlockedHeroes, unlockProgress, OVERCLOCKS, WEAPONS, AFFINITY, RELICS, RELIC_HORN, FINALE } from '/shared/content.js';
 import { MAPS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
 import { Net } from './net.js';
 import { Input, isVisualRadio, secondFingerTaps } from './input.js';
 import { Game, P } from './game.js';
 import { Renderer } from './render.js';
-import { UI, atlasIcon, rememberDuo, rememberDuos, knownDuos, fmtTime, reforgeMessage, duoReportText } from './ui.js';
+import { UI, atlasIcon, rememberDuo, rememberDuos, knownDuos, fmtTime, reforgeMessage, duoReportText, heroVerbLine } from './ui.js';
 import { Speech, speechEnabled, speechRevision } from './speech.js';
 import { Sound } from './audio.js';
 import { cardText, cardImage } from './results.js';
 import { setupRunHistory } from './run-history.js';
+import { setupResultsStay } from './results-stay.js';
 import { setupFeedback } from './feedback.js';
 import { setupCombinations } from './combinations.js';
 import { setupLobbyInvites } from './lobby-invites.js';
@@ -27,8 +30,11 @@ import { setupShop, decorateName, renderOgBlock } from './shop.js';
 import { setupCircle } from './circle.js';
 import { ChatBubbles } from './chat-bubbles.js';
 import { setupHeroStories } from './hero-stories.js';
+import { setupEvolutionReels } from './evolution-reels.js';
 import { HORDE_RULESET, HORDE_SECONDS } from '/shared/horde-content.js';
 import { HordeUI } from './horde-ui.js';
+import { SmithyUI } from './smithy.js';
+import { SMITHY_CURSED_WIN } from '/shared/smithy.js';
 import { VISUAL_KEY, loadVisual, saveVisual, syncVisual } from './visual.js';
 import { TeamMarks } from './team-marks.js';
 import { setupDiag } from './diag.js';
@@ -53,7 +59,7 @@ const ui = new UI();
 const runHistory = setupRunHistory();
 const feedback = setupFeedback(() => net.sid);
 setupCombinations();
-const heroStories = setupHeroStories();
+const heroStories = setupHeroStories(document, () => !!state.lobby?.smithy, () => !!state.lobby?.forgeItems, () => !!state.lobby?.forgeLevels);
 const lobbyInvites = setupLobbyInvites(net, (msg) => ui.toast(msg, 'info'));
 // Room chat: keys go to its field only while it has focus (input.js isTyping), so the hero keeps its controls.
 const chat = setupChat({ net, onLive: m => speech.receive(m), onRoom: code => speech.join(code), decorate: (name, wear) => decorateName(name, wear) });
@@ -68,6 +74,7 @@ const renderer = new Renderer(canvas);
 const input = new Input(canvas, $('joystick'));
 const sound = new Sound();
 game.sound = sound;
+ui.smithy = new SmithyUI({ game, net, sound });
 const chatBubbles = new ChatBubbles({ game, onEvent: (kind, pid) => sound.chat(kind, game, pid) });
 input.onDash = () => game.requestDash(input);
 // #398: in a group the run goes on under the offer, and Space on a focused card dashes (cards: click, Enter, digits).
@@ -150,6 +157,10 @@ const state = {
 	board: false,
 	migSent: false,
 };
+
+const live = setupLiving({ net, game, ui, sound, state, unlocked, ach });
+ui.liveUI = live;
+net.on('living', live.accept);
 
 // #139 «Лавка Свечника»: the wallet (server for a portal user, this browser for a guest), the shop and the worn items.
 const shop = setupShop({ net, store, sound, toast: (text, kind) => ui.toast(text, kind), getName: () => state.name, inRun: () => ui.screen === 'game' || ui.screen === 'late', inCircle: () => circle?.inCircle() ?? false });
@@ -236,7 +247,9 @@ ui.ogBlock = (root, msg) => {
 	// The results are redrawn on resize: the block keeps its animation and sound to the first show.
 	if (root.dataset.run === key && !root.hidden) return;
 	root.dataset.run = key;
-	renderOgBlock(root, view?.og, { balance: view?.balance ?? null, bud: view?.bud ?? null, day: shop.day(), onShop: () => shop.open('counter'), sound });
+	renderOgBlock(root, view?.og, { balance: view?.balance ?? null, bud: view?.bud ?? null, day: shop.day(),
+		smithy: !!msg.card?.players?.some(p => p.smithy), forgeItems: !!msg.card?.players?.some(p => p.smithy?.items),
+		onShop: () => shop.open('counter'), sound });
 };
 
 const campStory = document.querySelector('.camp-cu-story');
@@ -249,7 +262,10 @@ const campPages = [...document.querySelectorAll('.camp-pages button')].map(butto
 	return { button, dialog, section: dialog.querySelector('section') };
 });
 
+const evolutionReels = setupEvolutionReels({ ownHero: () => state.hero });
+
 function syncCampPages(leaving = false) {
+	if (leaving) evolutionReels.close();
 	for (const { button, dialog, section } of campPages) {
 		button.hidden = section.hidden;
 		if (dialog.open && (leaving || button.hidden)) {
@@ -261,11 +277,15 @@ function syncCampPages(leaving = false) {
 }
 
 function stopGame() {
+	if (game.smithy) ui.smithy.stop();
+	input.onSmithy = null;
 	game.forgePause = null;
 	game.stop();
 }
 
 function goMenu() {
+	resultsStay.reset();
+	live.reset();
 	syncCampPages(true);
 	camp.reset();
 	lobbyInvites.update(null);
@@ -277,6 +297,7 @@ function goMenu() {
 	hordeUI.stop();
 	input.setEnabled(false);
 	state.lobby = null;
+	shop.setSmithy(net.smithy, net.forgeItems);
 	ui.show('menu');
 	$('horde-exit').hidden = true;
 	sound.setMode('menu');
@@ -299,7 +320,7 @@ function goGame() {
 			closePick(false);
 		}
 	}
-	input.setEnabled(!game.isDirector());
+	input.setEnabled(!game.isDirector() && !game.menuPause);
 	sound.setMode('game');
 }
 
@@ -338,6 +359,7 @@ function announceRescue() {
 
 net.on('status', ({ connected, transport }) => {
 	if (!connected) game.clearRescue();
+	if (!connected && game.smithy) ui.smithy.stop();
 	hordeUI.connection();
 	chat.connection(connected);
 	if (!connected) speech.connect(null);
@@ -347,6 +369,12 @@ net.on('status', ({ connected, transport }) => {
 net.on('ping', (ping) => ui.setNet(net.transport, ping, net.connected));
 
 net.on('welcome', (msg) => {
+	net.smithy = msg.smithy === true;
+	net.forgeItems = msg.forgeItems === true;
+	net.forgeLevels = msg.forgeLevels === true;
+	if (!msg.room) shop.setSmithy(net.smithy, net.forgeItems);
+	$('menu-combinations').textContent = net.smithy ? 'Связки для «Орды» и испытания дня' : 'Комбинации оружия';
+	$('combination-title').textContent = net.smithy ? 'Связки · «Орда» и испытание дня' : 'Комбинации оружия';
 	speech.connect(msg.voiceKey, net.transport === 'SSE');
 	state.me = msg.pid;
 	state.resumeRoom = msg.room;
@@ -400,7 +428,7 @@ net.on('prog', (msg) => {
 	ach.stats = mergeAchStats({}, msg.ach);
 	store.set('nh.ach', JSON.stringify(ach.stats));
 	rememberDuos(msg.duos);
-	ui.setUnlocks(unlocked(), ach.stats);
+	ui.setUnlocks(state.lobby?.ruleset === 'living' ? new Set(Object.keys(HEROES)) : unlocked(), ach.stats);
 	ui.setLords(ach.stats.lords);
 
 	// #138: the same hand-over for the hat.
@@ -435,22 +463,31 @@ net.on('rooms', (msg) => {
 	ui.renderRooms(msg.rooms, joinRoom);
 });
 
-net.on('lobby', (msg) => {
+const resultsStay = setupResultsStay({ net, me: () => state.me, enter: enterLobby, setHost: (own) => ui.setOverHost(own), notify: (text) => ui.toast(text, 'info') });
+
+function enterLobby(msg) {
 	stopGame();
 	hordeUI.stop();
 	$('horde-exit').hidden = true;
 	input.setEnabled(false);
+	if (state.lobby && (!!state.lobby.smithy !== !!msg.smithy || !!state.lobby.forgeItems !== !!msg.forgeItems
+		|| !!state.lobby.forgeLevels !== !!msg.forgeLevels)) {
+		heroStories.close();
+		$('combination-matrix').close();
+	}
 	state.lobby = msg;
+	live.lobby(msg);
+	shop.setSmithy(msg.smithy, msg.forgeItems);
 	state.host = msg.host;
 	chat.join(msg.code);
 	chatBubbles.setRoom(msg.code);
 	ui.showPause(false);
-	if (MODES[msg.mode] && msg.host === state.me) {
+	if (msg.ruleset !== 'living' && MODES[msg.mode] && msg.host === state.me) {
 		state.mode = msg.mode;
 		store.set('nh.mode', msg.mode);
 	}
 	// The Daily shows its fixed field: the host's own map choice is remembered only outside it.
-	if (MAPS[msg.map] && msg.host === state.me && !msg.dailySelected) {
+	if (msg.ruleset !== 'living' && MAPS[msg.map] && msg.host === state.me && !msg.dailySelected) {
 		state.map = msg.map;
 		store.set('nh.map', msg.map);
 	}
@@ -463,14 +500,15 @@ net.on('lobby', (msg) => {
 	circle.lobby(msg);
 	syncCampPages();
 	const mine = (msg.players || []).find((p) => p.pid === state.me);
+	ui.smithy.lobby(!!msg.smithy, mine?.hero, !!msg.forgeItems, !!msg.forgeLevels);
 	if (mine && HEROES[mine.hero]) {
 		state.hero = mine.hero;
-		if (!mine.loan) store.set('nh.hero', mine.hero); // #391: a hero for one night is not remembered as the own pick
+		if (msg.ruleset !== 'living' && !mine.loan) store.set('nh.hero', mine.hero); // #391: a hero for one night is not remembered as the own pick
 	}
 	if (mine && 'hat' in mine) setHat(sanitizeHat(mine.hat));
 	drawHats();
 	joinInvitedRoom(msg.code);
-});
+}
 
 // A win at dawn holds the field for the burn and the sunrise before the results screen.
 const DAWN_HOLD_MS = 3200;
@@ -484,6 +522,7 @@ net.on('start', (msg) => {
 	if (ui.screen !== 'game') chat.close(); // the run starts with the field free; history stays
 	game.forgePause = null;
 	game.begin(msg);
+	live.begin(msg);
 	ui.clearLordHint();
 	ui.clearMidnight();
 	ui.clearHordeDown();
@@ -493,10 +532,15 @@ net.on('start', (msg) => {
 	const len = +msg.len || (horde ? HORDE_SECONDS : modeOf(msg.mode).seconds);
 	const mapName = !horde && MAPS[msg.map] && msg.map !== DEFAULT_MAP ? ` · ${mapOf(msg.map).short}` : '';
 	ui.modeText = `${horde ? `Орда · ${game.isDirector() ? 'вы за орду' : 'вы герой'}` : modeOf(msg.mode).name}${mapName} · до ${fmtTime(len)}`;
+	if (msg.ruleset === 'living') ui.modeText = livingModeLabel(msg) + mapName;
 	$('hud-daily').hidden = !msg.daily;
 	$('hud-daily').textContent = msg.daily ? dailyLabel(msg.daily) : '';
 	$('hud-daily').title = msg.daily?.description ?? '';
 	goGame();
+	shop.setSmithy(!!game.smithy, game.forgeItems);
+	ui.smithy.start();
+	input.onSmithy = game.smithy ? action => !chat.isOpen() && $('snd-panel').hidden && ui.smithy.act(action) : null;
+	$('hud-weapons').hidden = $('hud-passives').hidden = !!game.smithy;
 	ui.hud.classList.toggle('horde', horde);
 	ui.hud.classList.toggle('director', game.isDirector());
 	$('horde-exit').hidden = !horde;
@@ -504,15 +548,21 @@ net.on('start', (msg) => {
 	ui.showPause(game.menuPause);
 	if (invitedElsewhere) ui.toast('Откройте приглашение после текущего забега.', 'info');
 	// #232: one line on the hero's verb at the start of a run (heroes only).
-	const verb = !game.isDirector() ? HERO_VERBS[game.meta(state.me)?.hero] : null;
-	if (verb) ui.toast(`★ ${verb.name}: ${verb.line}`, 'info');
+	const hero = game.meta(state.me)?.hero;
+	const verb = msg.ruleset !== 'living' && !game.isDirector() ? HERO_VERBS[hero] : null;
+	if (verb) ui.toast(heroVerbLine(hero, game.smithy, game.forgeLevels), 'info');
+});
+
+net.on('smithy', msg => {
+	if (game.running && game.smithy) ui.smithy.receive(msg);
 });
 
 net.on('pause', (msg) => {
 	if (!game.running || game.ruleset === HORDE_RULESET) return;
-	game.setPause(msg.on, msg.menu);
+	game.setPause(msg.on, msg.menu, msg.smithy);
 	ui.syncMidnight(game);
 	ui.showPause(game.menuPause);
+	if (game.smithy) ui.smithy.pause();
 	input.setEnabled(!game.menuPause);
 	ui.pauseForge(game.menuPause); // #81: the result's reading time stands still under the pause menu
 	// #112: the offer can release before or after the forge receipt. A hidden tab and a
@@ -544,6 +594,7 @@ function togglePause(on = !game.menuPause) {
 // Net.flush reports the original SSE batch. Only its own failure releases the button:
 // a late error from another run must not unlock a newer request. Never replay a failed POST.
 net.on('send-error', ({ messages }) => {
+	if (game.smithy) ui.smithy.failed(messages);
 	const request = game.forgePause?.request;
 	if (request && messages.includes(request)) {
 		// A separate hide may have waited for this POST. Honour it once, never
@@ -554,7 +605,8 @@ net.on('send-error', ({ messages }) => {
 	}
 });
 $('hud-pause').addEventListener('click', (e) => {
-	togglePause(true);
+	if (game.smithyOpen) ui.smithy.act('read');
+	else togglePause(true);
 	e.currentTarget.blur();
 });
 $('pause-resume').addEventListener('click', () => togglePause(false));
@@ -578,6 +630,10 @@ addEventListener('keydown', (e) => {
 	// Esc with the chat open closes it and does not pause.
 	if (chat.isOpen()) {
 		chat.close();
+		return;
+	}
+	if (game.smithyOpen) {
+		ui.smithy.act('read');
 		return;
 	}
 	// Esc on the pause menu resumes the run; otherwise it closes the «Кузня удачи» result.
@@ -604,6 +660,7 @@ net.on('s', (msg) => {
 	// The server resends `start` on reconnect, so stray snapshots outside a run are ignored.
 	if (game.running) {
 		game.onSnapshot(msg);
+		if (game.smithy) ui.smithy.sync();
 		// A stale solo client may have sent a pause the now cooperative room ignored.
 		if (game.forgePause && !game.solo()) game.forgePause = null;
 		if (game.ruleset === HORDE_RULESET) ui.syncHordeDown(game);
@@ -636,6 +693,12 @@ net.on('late', (msg) => {
 	state.lobby = null;
 	state.urlRoom = '';
 	game.offer = null;
+	// Catch-up choices arrive before Game.begin can clear the previous role.
+	if (msg.ruleset === 'living') {
+		game.ruleset = 'living';
+		game.directorPid = null;
+	}
+	live.begin(msg);
 	ui.show('late');
 	ui.renderLate(msg);
 	sound.setMode('lobby');
@@ -644,6 +707,12 @@ net.on('late', (msg) => {
 net.on('hero-swap', (msg) => {
 	if (!HEROES[msg.want] || !HEROES[msg.hero]) return;
 	ui.toast(`${HEROES[msg.want].name} занят — вы ${HEROES[msg.hero].name}${msg.loan ? ' · на одну ночь' : ''}`, 'info');
+});
+// #719: the same player opened this lobby in another tab, which took his place over.
+net.on('moved', (msg) => {
+	goMenu();
+	ui.focusScreen();
+	ui.toast(msg.msg, 'info');
 });
 net.on('late-joined', (msg) => {
 	if (msg.pid === state.me) return;
@@ -668,7 +737,7 @@ $('late-leave').addEventListener('click', () => {
 net.on('lvl', (msg) => {
 	// #9: a latecomer takes its catch-up cards on the draft screen, before the run starts for it.
 	const late = ui.screen === 'late';
-	if (!late && (!game.running || game.isDirector())) return;
+	if (!late && (!game.running || game.isDirector() || game.smithy)) return;
 	// A refused pick or a new offer supersedes the click, even when queued behind the result.
 	if (!ui.forge?.shown || msg.choices?.length) game.forgePause = null;
 	// #81: the «Кузня удачи» result stays on screen; the next offer waits until it closes.
@@ -722,7 +791,7 @@ net.on('over', (msg) => {
 
 // Adds this run's stats to the browser's totals and returns heroes opened by it.
 function takeAchievements(msg) {
-	if (msg.daily || msg.ruleset === HORDE_RULESET) return [];
+	if (msg.daily || msg.ruleset === HORDE_RULESET || msg.ruleset === 'living') return [];
 	const mine = (Array.isArray(msg.stats) ? msg.stats : []).find((s) => s.pid === state.me);
 	// The server resends `over` on reconnect: a run counts once.
 	if (!mine?.ach || (msg.runId && store.get('nh.achRun') === msg.runId)) return [];
@@ -774,11 +843,12 @@ function showOver(msg) {
 	$('hud-spectate').hidden = true;
 	ui.showPause(false);
 	msg.unlockedNow ??= takeAchievements(msg);
-	msg.ogView ??= shop.over(msg, state.me);
+	if (msg.ruleset !== 'living') msg.ogView ??= shop.over(msg, state.me);
 	if (msg.unlockedNow.length) sound.legendary();
 	if (msg.host !== undefined) state.host = msg.host;
 	const stats = (Array.isArray(msg.stats) ? msg.stats : []).map((s) => ({ ...s, hat: s.hat ?? game.meta(s.pid).hat, color: s.color || game.meta(s.pid).color }));
 	ui.renderOver({ ...msg, stats }, state.me, state.host === state.me);
+	live.result(msg);
 	showHats(msg);
 	feedback.forRun(net.portal ? msg.runId : null);
 	ui.show('over');
@@ -825,16 +895,16 @@ net.on('aff', (msg) => {
 	if (A && WEAPONS[msg.a] && WEAPONS[msg.b]) ui.toast(`≈ Сродство «${A.name}»: ${WEAPONS[msg.a].name} + ${WEAPONS[msg.b].name} — ${A.desc}`, 'info');
 });
 
-// A short phone may defer a toast until the current banner is gone. Check a delayed
-// call for help against the latest snapshot before the browser paints it.
-const helpSuffix = ' пал — поднимите его!';
+// No gender: the name says nothing about it. #731: only a hero on their feet is asked to help.
+const fallText = pid => game.meta(pid).name + (game.canLift() ? ' на земле — помогите встать!' : ' на земле');
+// A short phone may defer a toast until the current banner is gone. Check delayed
+// news of a fall against the latest snapshot before the browser paints it.
 new MutationObserver(records => {
 	for (const record of records) for (const node of record.addedNodes) {
-		const text = node.textContent;
-		if (!text?.endsWith(helpSuffix)) continue;
-		const name = text.slice(0, -helpSuffix.length);
+		if (node.fallen == null) continue;
 		const players = game.latest()?.p;
-		if (players && !players.some(row => row[P.st] === 1 && game.meta(row[P.pid]).name === name)) node.remove();
+		if (players && !players.some(row => row[P.st] === 1 && row[P.pid] === node.fallen)) node.remove();
+		else node.textContent = fallText(node.fallen);
 	}
 }).observe($('toasts'), { childList: true });
 
@@ -852,9 +922,11 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 		case 'outposts':
 			if (arg === 'arrive') {
 				ui.banner('⚑ Аванпосты противника');
-				ui.toast(`Аванпостов на карте: ${arg2}. Все гарнизоны повержены — команда получит Знамя победителя и по легендарной перековке`, 'info');
+				ui.toast(game.ruleset === 'living' ? 'Зачистите все аванпосты, чтобы получить выбранный трофей и знамя'
+					: game.smithy ? `Аванпостов на карте: ${arg2}. Победите все гарнизоны, чтобы получить Знамя и усилить оружие отряда`
+					: `Аванпостов на карте: ${arg2}. Все гарнизоны повержены — команда получит Знамя победителя и по легендарной перековке`, 'info');
 			} else if (arg === 'clear') ui.toast(`Аванпост ${arg2} зачищен. Сундук даст команде опыт и лечение`, 'info');
-			else if (arg === 'chest') ui.toast('Сундук аванпоста: +20% опыта до уровня и +20% здоровья живым союзникам', 'info');
+			else if (arg === 'chest') ui.toast('Сундук аванпоста: +' + (game.forgeLevels ? 10 : 20) + '% опыта до уровня и +20% здоровья живым союзникам', 'info');
 			else if (arg === 'won') {
 				ui.banner('⚑ Знамя победителя');
 				sound.legendary();
@@ -863,6 +935,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 
 		case 'down':
 			if (arg === state.me) {
+				for (const toast of $('toasts').children) if (toast.fallen != null) toast.textContent = fallText(toast.fallen);
 				const down = ui.hordeDown;
 				// Skip a duplicate or an effect still in the render buffer after recovery.
 				if (down?.banner) break;
@@ -871,18 +944,16 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 				const report = down ? down.report : game.takeDownReport();
 				ui.banner(report?.banner ?? 'Вы пали!', '', { key: 'down' });
 				if (report?.detail) ui.toast(report.detail, { down });
-			} else ui.toast(`${game.meta(arg).name} пал${game.isDirector() ? '' : ' — поднимите его!'}`, 'info');
+			} else ui.toast(fallText(arg), { fallen: arg });
 			break;
 		case 'up':
 			if (arg === state.me) {
+				for (const toast of $('toasts').children) if (toast.fallen != null) toast.textContent = fallText(toast.fallen);
 				ui.dropBanner('down');
 				ui.revival = {};
 				ui.toast('Вас подняли!', { revival: ui.revival });
 			} else if (!game.isDirector()) {
-				const call = game.meta(arg).name + helpSuffix;
-				for (const toast of Array.from($('toasts').children)) {
-					if (toast.textContent === call) { toast.remove(); break; }
-				}
+				for (const toast of Array.from($('toasts').children)) if (toast.fallen === arg) toast.remove();
 			}
 			break;
 		case 'relic': {
@@ -895,7 +966,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 		case 'rdrop': { // #151 wave 2: a swapped-out item lies for an ally
 			const R = RELICS[arg2];
 			if (!R) break;
-			if (arg === state.me) ui.toast(`«${R.name}» лежит на земле: союзник может подобрать`, 'info');
+			if (arg === state.me) ui.toast(`«${R.name}» лежит на земле${game.solo() ? '' : ': союзник может подобрать'}`, 'info');
 			else ui.toast(`${game.meta(arg).name}: «${R.name}» на земле — подберите, если есть место`, 'info');
 			break;
 		}
@@ -913,7 +984,10 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 		case 'item': {
 			const def = ITEMS[arg2];
 			if (!def) break;
-			if (arg === state.me) ui.toast(`${def.name}: ${def.desc}`, 'info');
+			if (game.smithy && arg2 === 'chest') break; // The weapon gain is already shown at the XP bar.
+			// #693: a level of the forge is worth two, the star keeps its experience.
+			const desc = game.forgeLevels && arg2 === 'star' ? 'Всем: 15% опыта до уровня и +20 здоровья' : def.desc;
+			if (arg === state.me) ui.toast(`${def.name}: ${desc}`, 'info');
 			else if (arg2 === 'rage' || arg2 === 'cracker' || arg2 === 'slowtime') ui.toast(`${game.meta(arg).name}: ${def.name}`, 'info');
 			break;
 		}
@@ -964,7 +1038,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			break;
 		case 'peakw':
 			ui.banner(...peakWarnBanner(arg.name, PEAK_WARN, performance.now())); // #263: queued, the countdown stays true
-			ui.toast(arg.hint, 'info');
+			ui.toast(game.solo() && arg.soloHint || arg.hint, 'info');
 			break;
 		case 'peak':
 			ui.banner(`${arg.name}!`, '', BANNER.peak);
@@ -974,7 +1048,10 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			const n = +(store.get('nh.coolHint') || 0);
 			if (n < 5) {
 				store.set('nh.coolHint', String(n + 1));
-				ui.toast('Оставленные кристаллы через 8 с ползут к вам. Кружите — и они догонят', 'info');
+				ui.toast(game.forgeLevels ? 'Кристаллы дают опыт всему отряду. На каждом уровне выберите улучшение клавишами 1–3. Многие карты приносят ещё одно свойство, оно написано после плюса' :
+					game.forgeItems ? 'Кристаллы приближают выбор предмета. Через 8 с они сами тянутся к вам' : game.smithy
+					? 'Кристаллы ускоряют ковку. Через 8 секунд они сами тянутся к вам'
+					: 'Оставленные кристаллы через 8 с ползут к вам. Кружите — и они догонят', 'info');
 			}
 			break;
 		}
@@ -984,7 +1061,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			break;
 		// v21 finale «Последний рубеж».
 		case 'finw':
-			ui.banner('Владыка ночи идёт — соберитесь вместе');
+			ui.banner(game.solo() ? 'Владыка ночи идёт' : 'Владыка ночи идёт — соберитесь вместе');
 			ui.toast('Тьма сомкнётся кольцом. Убьёте Владыку — рассвет наступит сразу', 'info');
 			break;
 		case 'fin':
@@ -996,14 +1073,15 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			if (arg === 2) {
 				ui.banner('Владыка звереет! Фаза 2');
 				ui.toast('Теперь он бросается рывком — уходите с линии', 'info');
-			} else if (arg === 3 && arg2) ui.toast('Тьма смыкается — арена тесная, держите строй', 'info');
+			} else if (arg === 3 && arg2) ui.toast(game.solo() ? 'Тьма смыкается — арена тесная' : 'Тьма смыкается — арена тесная, держите строй', 'info');
 			break;
 		// #208 «Полночный вальс».
 		// #208 wave 2 «Вальс на всех».
 		case 'ltrapped':
 			if (arg === state.me) {
 				ui.banner(matchMedia('(hover: none)').matches ? 'Капкан! Тапайте влево-вправо' : 'Капкан! Жмите A ⇄ D', '', { prio: 1, key: 'trap', deadline: performance.now() + FINALE.atk.trap.rust * 1000 }); // #263: over an ordinary banner, while it holds
-				ui.toast(`Вырвитесь: ${arg2} рывков в разные стороны — или союзник разобьёт цепь`, 'info');
+				// Not «рывок»: that is the dash, on its own key (#732).
+				ui.toast(`Нажмите ${arg2} раз попеременно, влево и вправо${game.solo() ? '' : ' — или союзник разобьёт цепь'}`, 'info');
 			} else ui.toast(`${game.meta(arg)?.name ?? 'Союзник'} в капкане — встаньте рядом, чтобы разбить цепь`, 'info');
 			break;
 		case 'ltrapx':
@@ -1055,12 +1133,23 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 		case 'lorddie':
 			ui.banner('Владыка повержен!', 'banner-gold');
 			break;
+		case 'routeStart':
+			ui.toast(arg.action+' за '+arg.duration+' с. Награда каждому — '+arg.reward,'info');
+			break;
+		case 'routeEnd':
+			ui.toast(routeMessage(arg,arg2),'info');
+			break;
 		case 'evt': {
 			// Wave 4 event: banner with the name, the hint as a toast (the streak goal and the altar deal filled in).
 			ui.banner(arg.banner ?? arg.name, arg.id === 'gold' ? 'banner-gold' : '');
 			let hint = arg.hint.replace('{n}', String(arg2)).replace('{t}', String(arg.dur ?? ''));
+			if (game.ruleset === 'living' && arg.id === 'streak') hint = 'Убейте '+arg2+' врагов за '+arg.dur+' с, чтобы временно усилить урон отряда';
+			if (game.smithy && arg.id === 'cursed') hint = `Сундук вызовет волну. Выдержите ${arg.hold} с без падений, чтобы усилить своё оружие.`;
 			const ev = game.event();
-			if (arg.id === 'altar' && ev && ALTAR_DEALS[ev.a]) hint += `. Сделка «${ALTAR_DEALS[ev.a].name}»: ${ALTAR_DEALS[ev.a].desc}`;
+			if (arg.id === 'altar' && ev && ALTAR_DEALS[ev.a]) {
+				hint += `. Сделка «${ALTAR_DEALS[ev.a].name}»: ${ALTAR_DEALS[ev.a].desc}`;
+				if (game.smithy) hint += '. Алтарь также усилит ваше оружие';
+			}
 			ui.toast(hint, 'info');
 			break;
 		}
@@ -1068,7 +1157,8 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			if (arg.id === 'cursed') ui.banner(`Волна! Продержитесь ${arg.hold} с`);
 			break;
 		case 'evte':
-			if (arg.done?.[arg2]) ui.toast(arg.done[arg2], 'info');
+			if (game.smithy && arg.id === 'cursed' && arg2 === 1) ui.toast(SMITHY_CURSED_WIN, 'info');
+			else if (arg.done?.[arg2]) ui.toast(arg.done[arg2], 'info');
 			break;
 		case 'altar':
 			if (arg === state.me) ui.banner(`Сделка: ${ALTAR_DEALS[arg2]?.name || 'алтарь'}`);
@@ -1143,8 +1233,8 @@ function heroRule(id, lines) {
 	ruleNote(ui.heroCards?.get(id)?.card, lines);
 }
 ui.onHero = (id) => {
-	if (!unlocked().has(id) && !ui.heroLoanable(id)) {
-		heroRule(id, [`${HEROES[id].name} пока закрыт.`, unlockProgress(id, ach.stats)]);
+	if (state.lobby?.ruleset !== 'living' && !unlocked().has(id) && !ui.heroLoanable(id)) {
+		heroRule(id, [`${HEROES[id].name} пока закрыт.`, unlockProgress(id, ach.stats, state.lobby?.smithy, state.lobby?.forgeItems)]);
 		return;
 	}
 	// #391: one hero — one player; the server refuses too (two players pressing at once).
@@ -1203,6 +1293,8 @@ $('menu-name').addEventListener('change', (e) => {
 	store.set('nh.name', name);
 	net.send({ t: 'name', name });
 });
+$('menu-living').addEventListener('click', () => net.send({ t:'create', ruleset:'living', hero:state.hero, map:state.map,
+	cos:state.cos, hat:state.hat, ach:ach.stats, wear:shop.wear() }));
 $('menu-create').addEventListener('click', () => net.send({ t: 'create', hero: state.hero, mode: state.mode, map: state.map, heroes: [...unlocked()], cos: state.cos, hat: state.hat, ach: ach.stats, wear: shop.wear() }));
 $('menu-join').addEventListener('click', () => joinRoom($('menu-code').value));
 $('menu-code').addEventListener('keydown', (e) => {
@@ -1224,7 +1316,6 @@ $('horde-leave').addEventListener('click', () => {
 });
 $('lobby-copy').addEventListener('click', () => copyLink());
 
-$('over-again').addEventListener('click', () => net.send({ t: 'again' }));
 // v23: share the results — text to the clipboard, or a PNG (the system share sheet on a phone, a download elsewhere).
 $('over-share-text').addEventListener('click', async () => {
 	if (!ui.card) return;
@@ -1474,6 +1565,7 @@ function frame(now) {
 		if (ui.screen === 'game') {
 			ui.trapHint = renderer.trapHint; // #324: the phone toasts keep below the tug hint
 			ui.updateHud(game);
+			if (game.ruleset === 'living') live.update(game.latest());
 			announceRescue();
 			teamMarks.update();
 			const left = Math.ceil(game.dashRemaining()), dash = $('hud-dash');

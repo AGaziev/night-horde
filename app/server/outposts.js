@@ -1,4 +1,4 @@
-import { enemyHpScale, enemyDmgScale, xpForNext } from '../public/shared/content.js';
+import { enemyHpScale, enemyDmgScale } from '../public/shared/content.js';
 
 export const OUTPOST = Object.freeze({
 	guards: 40, aliveCap: 288, perPostCap: 40, rangedCap: 4, hp: 1.5, damage: 1.15,
@@ -76,6 +76,7 @@ export function updateOutposts(room, alive) {
 		const target = room.heroes.size + 1;
 		room.outposts = { status: 'active', target, creationNt: room.nt, guardsPerPost: OUTPOST.guards,
 			liveLimit: Math.min(OUTPOST.perPostCap, Math.floor(OUTPOST.aliveCap / target)), posts: [], nextPlacement: 0, spawnCursor: 0 };
+		if (room.isLiving) room.livingEvent('outposts');
 		room.fx.push(['outposts', 'arrive', room.outposts.target]);
 	}
 	const net = room.outposts;
@@ -132,7 +133,8 @@ export function guardKilled(room, e) {
 	for (const h of room.heroes.values()) {
 		h.victoryBanner = true;
 		room.recalcMods(h);
-		room.legendaryReforge(h, 'outposts');
+		if (room.isLiving) room.livingAward(h,h.trophies[h.markedTrophy ?? 0],'outposts');
+		else room.legendaryReforge(h, 'outposts');
 	}
 	room.fx.push(['outposts', 'won']);
 }
@@ -141,8 +143,9 @@ export function openOutpostChest(room, p) {
 	if (!room.outposts?.posts.includes(p) || p.chest !== 1) return false;
 	p.chest = 2;
 	for (const h of room.heroes.values()) {
-		room.addXp(h, xpForNext(h.level, room.heroes.size) * 0.2);
-		if (h.st === 0) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.2);
+		room.addLevelShare(h, 0.2);
+		if (room.isLiving) room.healLiving(h,h.maxHp * .2);
+		else if (h.st === 0) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.2);
 	}
 	room.fx.push(['outposts', 'chest', p.id]);
 	return true;
@@ -153,6 +156,7 @@ export function closeOutposts(room) {
 	if (!net || net.status === 'closed') return;
 	const won = net.status === 'won';
 	if (!won) net.status = 'closed';
+	if (room.isLiving) room.livingEvent('closed');
 	for (const p of net.posts) if (p.chest !== 2) p.chest = 3;
 	for (const e of room.enemies) if (e.outpost) e.dead = true;
 	room.hostile = room.hostile.filter(s => !s.outpost);

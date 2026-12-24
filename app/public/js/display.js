@@ -1,4 +1,5 @@
 // Screen-space layers kept out of the canvas (vignette, hurt flash, off-screen arrows) and adaptive DPR.
+import { captionOffset } from './edge-pointers.js';
 
 function el(tag, cls, parent) {
 	const e = document.createElement(tag);
@@ -163,20 +164,23 @@ export class Overlay {
 				p.root.style.display = '';
 				p.shown = true;
 			}
-			const key = a.color + '|' + a.name + '|' + (a.icon ?? '') + '|' + (a.kind ?? '');
+			const key = a.color + '|' + a.name + '|' + (a.icon ?? '') + '|' + (a.kind ?? '') + (a.placed ? '|placed' : '');
 			if (p.key !== key) {
 				p.key = key;
-				if (p.kind !== a.kind) {
+				if (p.kind !== a.kind || p.placed !== !!a.placed) {
+					p.placed=!!a.placed; p.label.style.width=p.label.style.maxWidth=p.label.style.whiteSpace='';
 					p.kind=a.kind; p.caravanPlacement=null; p.caravanFailure=null; p.caravanFullMiss=null; p.labelSize=null; p.labelProfile=null; p.labelText=null;
 					p.label.classList.remove('fx-arrow-compact'); p.label.removeAttribute('role'); p.label.removeAttribute('aria-label'); p.labelAria=null;
 				}
 				p.root.className = a.kind ? `fx-arrow fx-arrow-${a.kind}` : 'fx-arrow';
 				p.poly.setAttribute('fill', a.color);
-				if (a.kind !== 'caravan') p.label.textContent = (a.icon ?? '✝') + ' ' + a.name;
+				p.label.style.color = a.kind === 'ally' ? a.color : '';
+				if (a.kind !== 'caravan' || a.placed) p.label.textContent = (a.icon ?? '✝') + ' ' + a.name;
 				p.chatSize = null;
 				p.arrowSize = null;
 			}
-			if (a.kind === 'caravan') { this.avoidCaravanDisclosure(p, a); continue; }
+			// #695: the caravan looks for a place of its own only in a window too tight for a `placed` pointer.
+			if (a.kind === 'caravan' && !a.placed) { this.avoidCaravanDisclosure(p, a); continue; }
 			if (!p.arrowSize) {
 				const w = p.label.offsetWidth, h = p.label.offsetHeight;
 				if (w && h) {
@@ -187,6 +191,11 @@ export class Overlay {
 			}
 			p.root.style.transform = `translate(${a.x.toFixed(1)}px,${a.y.toFixed(1)}px)`;
 			p.svg.style.transform = `translate(-50%,-50%) rotate(${a.ang.toFixed(3)}rad) scale(${a.pulse.toFixed(3)})`;
+			if (a.placed && p.arrowSize) {
+				const { w, h } = p.arrowSize, at = captionOffset(a.cap ?? a.ang, w, h, a.size);
+				p.label.style.transform = `translate(${(at.x - w / 2).toFixed(1)}px,${(at.y - h / 2).toFixed(1)}px)`;
+				continue;
+			}
 			// The label sits on the inner side of the arrow and grows away from the nearest side edge, so it is never cut off.
 			p.label.style.width = a.kind === 'caravan' ? '84px' : '';
 			p.label.style.maxWidth = a.kind === 'caravan' ? '84px' : '';
@@ -230,7 +239,7 @@ export class Overlay {
   }
   const key = `${innerWidth}:${innerHeight}:${card.open}:${joy?.hidden}:${panel?.hidden}`, now = performance.now();
   if (this.objectiveDirty || !this.objectiveObstacles || this.objectiveObstacles.key !== key || now-this.objectiveObstacles.at > 500) {
-   const nodes = [card,...document.querySelectorAll('.hud-hp,.hud-icon,#hud-time,#hud-mode,#hud-peak,#hud-event,#hud-evo,#hud-outposts,.hud-kills,#hud-allies,#hud-pause,#hud-boss'),document.getElementById('snd'),panel,joy,this.mm];
+   const nodes = [card,...document.querySelectorAll('.hud-hp,.hud-icon,#hud-smithy,#smithy-dock,#hud-time,#hud-mode,#hud-peak,#hud-event,#hud-evo,#hud-outposts,.hud-kills,#hud-allies,#hud-pause,#hud-boss'),document.getElementById('snd'),panel,joy,this.mm];
    const boxes = nodes.filter(e => e && !e.hidden).map(e => e.getBoundingClientRect()).filter(r => r.width && r.height);
    // The periodic fallback detects position-only shifts; unchanged boxes keep the placement generation.
    const signature = boxes.map(r => `${r.left},${r.top},${r.width},${r.height}`).join('|');

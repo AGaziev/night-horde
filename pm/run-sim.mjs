@@ -1,5 +1,6 @@
 // Bot runs that produce the same run logs players get.
-// node pm/run-sim.mjs <players> <runs> [pick=rand|smart|human] [seconds=900] [heroes csv] > out.json
+// node pm/run-sim.mjs <players> <runs> [pick=rand|smart|human|auto] [seconds=900] [heroes csv] > out.json
+// #672: auto leaves every level decision unanswered. HORDE_FORGE_LEVELS=0 restores v94 and its auto recommendation.
 // human: picks by rarity, loves artifacts, reacts 0.25 s late to a smaller circle and misses a quarter of the shots (the lower bound;
 // smart is the upper one). v18: both bots react to Wave 4 events (see the loop).
 // v20: both bots take overclocks and banish cards (chooseBan).
@@ -10,19 +11,33 @@
 // without maps ignores MAP and runs on its only (open) field.
 // Prints {N, pick, logs:[...], completion:[...]}; every log must come from an actual terminal Room.finish.
 import { queueOffer, drainOffers, runToTerminal } from './sim-runner.mjs';
+const livingDodge = process.env.RULESET === 'living' && process.env.LIVING_DASH !== '0'
+	? await import('./living-dodge.mjs') : null;
 const APP = process.env.APP ?? new URL('../app/', import.meta.url).pathname;
 const { Room } = await import(APP + '/server/game.js');
-const { TICK_HZ, MODES, EVOS, EVO_BY_WEAPON, FINALE, HERO_VERBS } = await import(APP + '/public/shared/content.js');
+const { TICK_HZ, MODES, EVOS, EVO_BY_WEAPON, FINALE, HERO_VERBS, smithyEnabled, forgeItemsEnabled, forgeLevelsEnabled } = await import(APP + '/public/shared/content.js');
 const MODE = process.env.MODE ?? 'night';
+const SMITHY = process.env.RULESET !== 'living' && (smithyEnabled?.(process.env.HORDE_SMITHY) ?? false); // #662: older APPs always use classic pickers.
+const FORGE_ITEMS = SMITHY && !!forgeItemsEnabled?.(process.env.HORDE_FORGE_ITEMS);
+const FORGE_LEVELS = FORGE_ITEMS && !!forgeLevelsEnabled?.(process.env.HORDE_FORGE_LEVELS);
+const { itemNeed } = FORGE_ITEMS && !FORGE_LEVELS ? await import(APP + '/public/shared/forge-items.js') : {};
+const { common } = FORGE_LEVELS ? await import(APP + '/public/shared/arsenal.js') : {};
 const MAP = process.env.MAP ?? null;
 const mapSpeedAt = await import(APP + '/public/shared/maps.js').then((m) => m.mapSpeedAt, () => () => 1);
 const DASH_DISTANCE = await import(APP + '/public/shared/mobility.js').then((m) => m.DASH.distance, () => 180);
 // v21 finale knobs for calibration (the shared FINALE object is patched in this process only):
 // FIN_HP="1.4,0.6,0.6,0.6" (this MODE's hpMul), FIN_DMG="1,1,1,1", FIN_RATE=0.4 (adds.rate), FIN_REVIVE=0.
+// FIN_DMG replaces the final damage in the smithy, including solo level builds. Classic rules and older APPs use dmgMul before dmgMode.
 // FLEE=1: the «беглец» manner — in the fight with the Lord the bot only runs from him and from the nearest enemy.
 if (FINALE) {
 	if (process.env.FIN_HP) FINALE.hpMul[MODE] = process.env.FIN_HP.split(',').map(Number);
-	if (process.env.FIN_DMG) FINALE.dmgMul = process.env.FIN_DMG.split(',').map(Number);
+	if (process.env.FIN_DMG) {
+		const dmg = process.env.FIN_DMG.split(',').map(Number);
+		if (SMITHY && FINALE.smithyDmg) {
+			FINALE.smithyDmg[MODE] = dmg;
+			if (FORGE_LEVELS && FINALE.arsenalSoloDmg) FINALE.arsenalSoloDmg[MODE] = dmg[0];
+		} else FINALE.dmgMul = dmg;
+	}
 	if (process.env.FIN_RATE) FINALE.adds.rate = +process.env.FIN_RATE;
 	if (process.env.FIN_REVIVE === '0') FINALE.rageRevive = false;
 }
@@ -89,6 +104,74 @@ function chooseHuman(h, choices) {
 // card with one of these ids first — an addressed measurement of one build; the other seats pick as usual.
 const WANT = new Set(process.env.SIM_WANT?.split(',').filter(Boolean) ?? []);
 const WANT_SEATS = new Set((process.env.SIM_WANT_SEATS ?? '1').split(',').map(Number));
+// A seeded item decision must not consume the next enemy, critical or drop roll.
+const forgeSeed = Number(process.execArgv.find(a => a.startsWith('--random-seed='))?.split('=')[1] ?? 0);
+
+// #677: paired trials may force or decline resilience without changing movement or the combat RNG.
+// 'random' retains the v95 seeded choice even at low HP. Default 'human' reacts to low HP.
+const resilience = process.env.SIM_RESILIENCE ?? 'normal';
+if (!['normal', 'always', 'never', 'random'].includes(resilience)) throw new Error('Invalid SIM_RESILIENCE');
+const survivalCard = id => common[id]?.[1] === 5;
+
+// Keep the same steering on both revisions. The Guard already stops for his stance,
+// other heroes kite. Prefer a working combination, then improve its weaker parts.
+function chooseLevel(h, hand) {
+	const b = h.arsenal, stands = h.hero === 'knight';
+	const dash = !stands && !NO_VERB_DASH;
+	const priority = {
+		flag: stands || b.buckle ? 9 : 2, cord: stands ? 4 : 9, spring: b.stop ? 8 : 3,
+		blast: 9, ice: b.pin ? 4 : 8, pin: b.ice ? 4 : 7,
+		spindle: 12, stop: 12, two: 12, teeth: 10, special: 10,
+		shutter: b.blast ? 10 : 8, fly: b.blast || b.shutter ? 9 : 5,
+		flint: b.spool || b.reach ? 9 : 6, reach: b.flint ? 8 : 5,
+		boots: stands ? 4 : 7, dash: dash ? 5 : 0, spur: dash ? 7 : 0, buckle: dash ? 9 : 0,
+		edge: 7, ratchet: 7, hold: 6,
+		heart: h.hp < h.maxHp * .6 ? 11 : 7, sap: h.hp < h.maxHp * .5 ? 9 : 6,
+		mail: stands ? 9 : 8, shoulder: 6, cup: h.hero === 'herald' ? 10 : 6,
+		bandage: h.hp < h.maxHp * .35 ? 16 : 9,
+	};
+	const scores = hand.options.map(id => {
+		if (resilience === 'never' && survivalCard(id)) return -Infinity;
+		// The server only offers a linked card after all its prerequisites are present.
+		const value = priority[id] ?? (common[id][6] ? 9 : 6);
+		return value / (1 + .2 * (b[id] ?? 0));
+	});
+	return scores.indexOf(Math.max(...scores));
+}
+
+function chooseItem(h, hand, k) {
+	const items = h.smithy.items;
+	const wanted = WANT_SEATS.has(h.pid) ? hand.options.findIndex(id => WANT.has(id)) : -1;
+	if (wanted >= 0) return wanted;
+	if (pick === 'auto') return hand.index;
+	const life = FORGE_LEVELS ? hand.options.findIndex(survivalCard) : -1;
+	if (life >= 0 && resilience === 'always') return life;
+	if (pick !== 'smart') {
+		let n = forgeSeed ^ Math.imul(k + 1, 0x9e3779b9) ^ Math.imul(h.pid, 0x85ebca6b) ^ Math.imul(h.smithy.stage + 1, 0xc2b2ae35);
+		n ^= n << 13; n ^= n >>> 17; n ^= n << 5;
+		const index = (n >>> 0) % hand.options.length;
+		if (life < 0) return index;
+		if (resilience === 'never') return index === life ? (index + 1 + (n >>> 31)) % hand.options.length : index;
+		if (pick === 'human' && resilience === 'normal' && h.hp < h.maxHp / 2) {
+			if ((hand.options[life] === 'bandage' && h.hp < h.maxHp * .35) || (n >>> 31)) return life;
+		}
+		return index;
+	}
+	if (FORGE_LEVELS) return chooseLevel(h, hand);
+	const scores = hand.options.map(id => {
+		if (itemNeed(id, items)) return -3;
+		const next = [...items, id];
+		const unlock = items.some(k => itemNeed(k, items) && !itemNeed(k, next));
+		const pairs = [['tar', 'back'], ['tar', 'echo'], ['spark', 'echo'], ['field', 'frost'],
+			['cord', 'venom'], ['wheel', 'spark'], ['venom', 'clock'], ['field', 'lock']];
+		const synergy = pairs.some(pair => pair.includes(id) && pair.every(k => next.includes(k)));
+		const still = h.hero === 'knight';
+		const stance = id === (still ? 'stand' : 'boots') ? 3 : id === (still ? 'boots' : 'stand') ? -2 : 0;
+		return (unlock ? 5 : 0) + (synergy ? 3 : 0) + stance + (id === hand.options[hand.index] ? 1 : 0);
+	});
+	return scores.indexOf(Math.max(...scores));
+}
+
 function choose(h, choices) {
 	if (WANT.size && WANT_SEATS.has(h.pid)) {
 		const i = choices.findIndex((c) => WANT.has(c.id) && c.kind !== 'heal');
@@ -100,6 +183,17 @@ function choose(h, choices) {
 	return chooseAny(h, choices);
 }
 function chooseAny(h, choices) {
+	if (h.build && (pick === 'human' || pick === 'smart')) {
+		const scores = choices.map(c => {
+			if (c.id === 'heal') return h.hp < h.maxHp * .32 ? 100 : 0;
+			if (c.target) return 48;
+			if (pick === 'human') return 9 * c.rar + 4 * !!h.build[c.id] + Math.random() * 32;
+			const priority = ['fork','back','echo','shards','jump','leech','rate','power','pulse','static','crit'];
+			const synergy = (c.id === 'back' && h.build.fork) || (c.id === 'fork' && h.build.back);
+			return (synergy ? 40 : priority.includes(c.id) ? 18 : 0) + 10 * c.rar + Math.random() * 8;
+		});
+		return scores.indexOf(Math.max(...scores));
+	}
 	if (pick === 'human') return chooseHuman(h, choices);
 	if (pick !== 'smart') {
 		let r = Math.random() * PICK_W.slice(0, choices.length).reduce((a, b) => a + b, 0);
@@ -134,6 +228,7 @@ const LUCK_BANS = process.env.SIM_BAN_LUCK === '0' ? [] : ['luck', 'clover'];
 const BAN_HUMAN = new Set(LUCK_BANS);
 const BAN_SMART = new Set([...LUCK_BANS, 'magnet', 'hourglass']);
 function chooseBan(h, choices) {
+	if (h.build) return -1;
 	if (!(h.bans > 0) || pick === 'rand' || process.env.NOBAN) return -1; // NOBAN=1: bots never banish (to isolate its effect)
 	const set = pick === 'human' ? BAN_HUMAN : BAN_SMART;
 	const i = choices.findIndex((c) => c.kind === 'passive' && (c.level ?? 1) === 1 && set.has(c.id) && !h.passives.has(c.id)
@@ -204,15 +299,67 @@ function guardStands(r, h, human) {
 	return crowdAt(r, h.x, h.y, human ? 110 : 90) < 3 && !r.hostile.some((s) => (s.x - h.x) ** 2 + (s.y - h.y) ** 2 < 140 * 140);
 }
 
+// #694 SIM_TURN=1: a storm caller makes a deliberate loop every SIM_TURN_EVERY seconds while at least two enemies or a boss
+// are near, by the eight directions of a keyboard: one step of 45 degrees per reaction. The rule reads only the field, never
+// the cards, so both code variants of a comparison get the same input. Default 0: nobody loops on purpose.
+const TURN = process.env.SIM_TURN === '1', TURN_EVERY = +(process.env.SIM_TURN_EVERY ?? 4), TURN_STEPS = 6, TURN_ANSWER = 2;
+const turnCard = (h) => ['stormcallerLeap', 'stormcallerBow'].find((id) => h.arsenal?.[id]);
+const turnTarget = (r, h) => crowdAt(r, h.x, h.y, 260) >= 2 || r.enemies.some((e) => e.boss && !e.dead && Math.hypot(e.x - h.x, e.y - h.y) <= 260 + e.r);
+function loop(r, h, state, vx, vy) {
+	const s = state.get(h.pid);
+	if (!s.left) {
+		if (r.time < s.next || Math.hypot(vx, vy) < .01 || h.hp < h.maxHp * .35 || !turnTarget(r, h)) return [vx, vy];
+		s.left = TURN_STEPS;
+		s.a = Math.round(Math.atan2(vy, vx) / (Math.PI / 4)) * Math.PI / 4;
+		s.side = s.loops++ % 2 ? -1 : 1;
+		const id = turnCard(h);
+		if (id) { s.withCard++; s.wait.push({ id, until: r.time + TURN_ANSWER, was: h.arsenalStats?.[id] ?? 0 }); }
+	}
+	s.a += s.side * Math.PI / 4;
+	if (!--s.left) s.next = r.time + TURN_EVERY;
+	return [Math.cos(s.a), Math.sin(s.a)];
+}
+// Did the move answer the loop within two seconds, and what was counted when the Lord came. Reads only, once per tick.
+function watchLoops(r, state) {
+	for (const [pid, s] of state) {
+		const h = r.heroes.get(pid);
+		if (!h) continue;
+		s.wait = s.wait.filter((w) => {
+			if ((h.arsenalStats?.[w.id] ?? 0) > w.was) { s.answered++; return false; }
+			return r.time < w.until;
+		});
+		if (!s.lord && r.fin?.lord) s.lord = { at: r.time, loops: s.loops, stats: { ...h.arsenalStats } };
+	}
+}
+
 // TICKS=1: wall time of Room.tick over the last 40% of the run (ms), printed as {tick: {avg, p99, max}}.
 const TICKS = process.env.TICKS ? [] : null;
+
+// Aim with the same eight arrow directions as a player. Aiming is
+// independent of the route to XP. Reuse the most recent decision until
+// the simulated player's next reaction, even when standing still.
+function arrows(room,h) {
+	let value=-Infinity, angle=0;
+	for(const e of room.enemies) {
+		const x=e.x-h.x, y=e.y-h.y, d=Math.hypot(x,y);
+		if(e.dead || d>530) continue;
+		const a=Math.round(Math.atan2(y,x)/(Math.PI/4))*Math.PI/4;
+		const misses=Math.abs(x*Math.sin(a)-y*Math.cos(a)) > e.r+19;
+		const score=(e.boss?150:0)-d-((misses && ['ranger','spearmaiden','herald'].includes(h.hero))?170:0);
+		if(score>value) { angle=a; value=score; }
+	}
+	return {ax:Math.round(Math.cos(angle)),ay:Math.round(Math.sin(angle))};
+}
 
 function runOnce(k) {
 	const pending = [];
 	const r = new Room('SIM', (pid, msg) => {
 		queueOffer(pending, pid, msg);
-	});
-	r.setMode?.(MODE);
+	}, { smithy: SMITHY, forgeItems: FORGE_ITEMS, forgeLevels: FORGE_LEVELS });
+	if (process.env.RULESET === 'living') {
+		if (r.setRuleset('living') || MODE !== r.mode) throw new Error(`Living weapons require MODE=${r.mode}`);
+	} else r.setMode?.(MODE);
+	if (N > r.maxMembers) throw new Error(`Requested ${N} players, ${r.ruleset} supports up to ${r.maxMembers}`);
 	if (MAP) r.setMap?.(MAP);
 	for (let pid = 1; pid <= N; pid++) r.addPlayer(pid, 'B' + pid, heroes[(k * N + pid - 1) % heroes.length], null, SIM_UID ? 'sim' + pid : null);
 	r.start();
@@ -220,15 +367,23 @@ function runOnce(k) {
 	// Human: reacts every REACT s to what it saw then, sees a smaller circle, half of the shots, gems pull harder.
 	const REACT = human ? Math.round(+(process.env.H_REACT ?? 0.25) * TICK_HZ) : 1;
 	const SEE = human ? +(process.env.H_SEE ?? 190) : 260, SHOT_SEE = human ? 90 : 120, GREED = human ? 1.2 : 0.6;
+	// Optional event route for Living Weapons. Only changes the bot's steering.
+	const route = r.isLiving && process.env.LIVING_ROUTE;
+	const directions=new Map();
 	const plan = new Map();
+	const loops = new Map(TURN ? [...r.heroes.values()].filter((h) => h.hero === 'stormcaller').map((h) => [h.pid, { next: 0, left: 0, a: 0, side: 1, loops: 0, withCard: 0, answered: 0, wait: [], lord: null }]) : []);
 	const danceState = new Map(); // per run: the dancer's clock is the room's
-	return runToTerminal(r, { k, seconds: SECS, tickHz: TICK_HZ }, (i) => {
+	const dodges = { crowd:0, blast:0, shot:0, lord:0 };
+	const result = runToTerminal(r, { k, seconds: SECS, tickHz: TICK_HZ }, (i) => {
 		for (const h of r.heroes.values()) {
 			if (h.st !== 0) continue;
-			if (human && i % REACT !== h.pid % REACT && plan.has(h.pid)) {
+			const reacting = !human || i % REACT === h.pid % REACT || !plan.has(h.pid);
+			if (r.isLiving && reacting) directions.set(h.pid, arrows(r,h));
+			const fire=directions.get(h.pid);
+			if (!reacting) {
 				const [vx, vy] = plan.get(h.pid);
 				const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
-				r.handle(h.pid, { t: 'pos', epoch: h.moveEpoch ?? 0, x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
+				r.handle(h.pid, { t: 'pos', ...fire, epoch: h.moveEpoch ?? 0, x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
 				continue;
 			}
 			let vx = 0, vy = 0;
@@ -236,7 +391,7 @@ function runOnce(k) {
 				const v = dancer.dance(r, h, DANCE_SKILL, danceState, FINALE, (x, y) => mapSpeedAt(r.runMap, x, y)) ?? [0, 0];
 				plan.set(h.pid, v);
 				const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
-				r.handle(h.pid, { t: 'pos', epoch: h.moveEpoch ?? 0, x: h.x + v[0] * sp, y: h.y + v[1] * sp, fx: v[0] || 1, fy: v[1] });
+				r.handle(h.pid, { t: 'pos', ...fire, epoch: h.moveEpoch ?? 0, x: h.x + v[0] * sp, y: h.y + v[1] * sp, fx: v[0] || 1, fy: v[1] });
 				continue;
 			}
 			if (FLEE && r.fin?.lord && !r.fin.lord.dead) {
@@ -258,10 +413,10 @@ function runOnce(k) {
 				vx /= l; vy /= l;
 				plan.set(h.pid, [vx, vy]);
 				const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
-				r.handle(h.pid, { t: 'pos', epoch: h.moveEpoch ?? 0, x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
+				r.handle(h.pid, { t: 'pos', ...fire, epoch: h.moveEpoch ?? 0, x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
 				continue;
 			}
-			if (!r.fin && guardStands(r, h, human)) { plan.set(h.pid, [0, 0]); continue; }
+			if (!r.isLiving && !r.fin && guardStands(r, h, human)) { plan.set(h.pid, [0, 0]); continue; }
 			for (const e of r.enemies) {
 				const dx = h.x - e.x, dy = h.y - e.y; const d2 = dx * dx + dy * dy;
 				if (d2 < SEE * SEE && d2 > 1) { const w = (e.r / 12) * 4000 / d2; vx += dx / Math.sqrt(d2) * w; vy += dy / Math.sqrt(d2) * w; }
@@ -294,6 +449,29 @@ function runOnce(k) {
 				if (o.st === 1) { vx += dx / d * 2.5; vy += dy / d * 2.5; }
 				else if (d > 250) { vx += dx / d * 0.5; vy += dy / d * 0.5; }
 			}
+			if (route && !r.fin) {
+				const c = r.caravan;
+				let objective;
+				if (route !== 'outposts' && c && c.status !== 'claimed' && c.status !== 'expired') objective = c;
+				else if (route !== 'caravan' && r.outposts?.status === 'active') {
+					const dist = p => (h.x - p.x) ** 2 + (h.y - p.y) ** 2;
+					objective = r.outposts.posts.filter(p => p.killed < p.total).sort((a,b) => dist(a) - dist(b))[0];
+				}
+				// Follow only the currently visible waypoint. On the two
+				// seals the party splits, then converges on the last one.
+				const task=r.routes?.active;
+				const travel = !objective && task && route==='both' && process.env.LIVING_TASKS!=='0';
+				if (travel) {
+					const split = task.id==='seals' && task.path.length===2;
+					objective=task.path[split ? (h.pid-1)%2 : 0];
+				}
+				if (objective) {
+					const dx = objective.x - h.x, dy = objective.y - h.y, d = Math.hypot(dx, dy) || 1;
+					const pull = travel || objective.status === 'open' || d > 240 ? 4 : d > 90 ? 1.65 : .35;
+					vx += dx / d * pull;
+					vy += dy / d * pull;
+				}
+			}
 			// v21: the arena wall. A player sees it: next to it the bot does not push outwards, and if that leaves it
 			// standing (pinned by what it runs from), it slides along the wall away from the nearest threat.
 			if (r.fin) {
@@ -312,9 +490,17 @@ function runOnce(k) {
 			}
 			const l = Math.hypot(vx, vy);
 			if (l > 0.01) { vx /= l; vy /= l; }
+			if (TURN && h.hero === 'stormcaller') [vx, vy] = loop(r, h, loops, vx, vy);
 			plan.set(h.pid, [vx, vy]);
 			const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
-			r.handle(h.pid, { t: 'pos', epoch: h.moveEpoch ?? 0, x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
+			r.handle(h.pid, { t: 'pos', ...fire, epoch: h.moveEpoch ?? 0, x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
+		}
+		// Read hazards with the same reaction delay as steering. Keep sending
+		// the independent aim and let the next tick use the server's new epoch.
+		if (livingDodge) for (const h of r.heroes.values()) {
+			if (human && i % REACT !== h.pid % REACT) continue;
+			const reason = livingDodge.tryLivingDash(r,h,plan.get(h.pid),human);
+			if (reason) dodges[reason]++;
 		}
 		// #151: the active item. Smart uses it the moment the situation calls for it; human looks every 0.5 s, wants a
 		// bigger crowd and skips every third chance. A code variant without items has no relicReady: nothing happens.
@@ -387,8 +573,25 @@ function runOnce(k) {
 			r.tick(dt);
 			if (r.time > SECS * 0.6) TICKS.push(performance.now() - t0);
 		} else r.tick(dt);
+		if (TURN) watchLoops(r, loops);
 		drainOffers(r, pending, choose, chooseBan);
+		if (FORGE_ITEMS) for (const h of r.heroes.values()) {
+			const hand = h.smithyChoice;
+			if (!hand || h.offline) continue;
+			// One explicit answer per live tick. Without input the same hand must stay open.
+			if (FORGE_LEVELS && (pick === 'auto' || h.st !== 0 || r.paused)) continue;
+			const i = chooseItem(h, hand, k);
+			r.handle(h.pid, { t: 'smithy', id: hand.id, i });
+			if (FORGE_LEVELS && h.smithyChoice?.id === hand.id) throw new Error(`SIMULATION_OFFER_REJECTED pid=${h.pid} stage=${h.smithy.stage}`);
+		}
 	});
+	if (r.isLiving) result.completion.dodges = dodges;
+	// How often every move really worked, with the cards in the order they were taken.
+	if (FORGE_LEVELS) result.completion.moves = [...r.heroes.values()].map((h) => {
+		const { loops: count = 0, withCard = 0, answered = 0, lord = null } = loops.get(h.pid) ?? {};
+		return { pid: h.pid, hero: h.hero, items: h.smithy?.items, stats: { ...h.arsenalStats }, loops: count, withCard, answered, lord };
+	});
+	return result;
 }
 
 const logs = [], completion = [];

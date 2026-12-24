@@ -1,5 +1,5 @@
 // Transport layer: WebSocket first, SSE + POST fallback, reconnect with the same sid.
-import { PROTO, SnapshotDecoder } from './snapshot-codec.js';
+import { PROTO, LIVING_PROTOCOL, SnapshotDecoder } from './snapshot-codec.js';
 
 const SID_KEY = 'nh.sid';
 const WS_OPEN_TIMEOUT = 3000;
@@ -94,7 +94,7 @@ export class Net {
 		const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
 		let ws;
 		try {
-			ws = new WebSocket(`${proto}//${location.host}/ws?sid=${encodeURIComponent(this.sid)}&v=${PROTO}`);
+			ws = new WebSocket(`${proto}//${location.host}/ws?sid=${encodeURIComponent(this.sid)}&v=${PROTO}&living=${LIVING_PROTOCOL}`);
 		} catch {
 			this.fallbackToSse(id);
 			return;
@@ -144,7 +144,7 @@ export class Net {
 	}
 
 	connectSse(id) {
-		const es = new EventSource(`/api/events?sid=${encodeURIComponent(this.sid)}&v=${PROTO}`);
+		const es = new EventSource(`/api/events?sid=${encodeURIComponent(this.sid)}&v=${PROTO}&living=${LIVING_PROTOCOL}`);
 		this.es = es;
 		let gotMessage = false;
 		es.onmessage = (ev) => {
@@ -227,6 +227,18 @@ export class Net {
 		this.connect();
 	}
 
+	// #724: the server kept this player's place in a run under the sid of a closed tab: go on with that sid.
+	resume(sid) {
+		const { ws, es } = this;
+		this.ws = this.es = null;
+		this.connected = false;
+		this.sid = sid;
+		writeSid(sid);
+		this.connect(); // a new attempt: late events of the old connection are ignored
+		try { ws?.close(); } catch { /* ignore */ }
+		es?.close();
+	}
+
 	receive(raw) {
 		this.unansweredSince = null;
 		let msg;
@@ -245,6 +257,7 @@ export class Net {
 			this.onSnapshot(msg);
 			return;
 		}
+		if (msg.t === 'resume') return this.resume(msg.sid);
 		if (msg.t === 'start') this.resetSnapshots();
 		if (msg.t === 'welcome') {
 			this.incompatible = msg.v !== PROTO;

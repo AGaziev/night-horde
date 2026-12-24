@@ -1,3 +1,9 @@
+import { CARDS, arsenal } from '../public/shared/living.js';
+import { ROUTES } from '../public/shared/living-routes.js';
+import { WANDERERS, HUNTS } from '../public/shared/living-encounters.js';
+import { smithyBuild, SMITHY_NAMES, SMITHY_GEAR, SMITHY_CURSED_WIN } from '../public/shared/smithy.js';
+import { ITEM_DEFS, ITEM_STEPS } from '../public/shared/forge-items.js';
+import { gearOf, getName } from '../public/shared/arsenal.js';
 import { supportStats } from './support.js';
 import { verbReport } from './hero-verbs.js';
 import { compareDaily, dailyKey, dailyLabel } from '../public/shared/daily.js';
@@ -54,35 +60,45 @@ const SRC_NAMES = {
 	perk_stormcaller: 'Разряд', perk_alchemist: 'Осадок', perk_spearmaiden: 'Прокол',
 	burn: 'Поджог', ember: 'Уголёк', blast: 'Взрывы', cracker: 'Хлопушки', star: 'Падающая звезда', other: 'Прочее' };
 const SPECIAL_IDS = Object.keys(SPECIALS);
+const hunts = Object.fromEntries(HUNTS.map(hunt => [hunt.id, hunt]));
+const routes = Object.fromEntries(Object.values(ROUTES).map(d=>[d.id,{name:d.name,done:['Время вышло','Каждому '+d.reward]}]));
 const PASSIVE_OR_WEAPON = (id) => weaponDef(id)?.name ?? PASSIVES[id]?.name ?? id;
 export const srcName = (id) => SRC_NAMES[id] ?? (id.startsWith('r_') && REACTIONS[id.slice(2)] ? `Реакция «${REACTIONS[id.slice(2)].name}»` : null) ?? weaponDef(id)?.name ?? id;
+const livingSources = new Map(Object.entries(arsenal).map(([hero, [name]]) => [HEROES[hero].weapon, name]));
+const sourceTitle = (id, living) => living && livingSources.has(id) ? livingSources.get(id) : srcName(id);
+const livingStrikes = {
+	crosscut:'перекрестие', comet:'комета', shears:'ножницы', undertow:'сходящиеся кольца', trident:'трезубец',
+	eclipse:'затмение', clock:'часовая стрелка', hammer:'молот', crown:'корона', guillotine:'гильотина',
+};
+const livingSourcesByHit = Object.fromEntries(Object.keys(livingStrikes).map(id => ['boss:'+id,id]));
 export const enemyName = (key) => {
 	const [type, how] = key.split(':');
 	if (type === 'horde') return hordeHitName(how); // #155: the director's weapon, not a bare «horde»
 	if (type === 'event') return EVENTS[EVENT_INDEX[how]]?.name ?? how;
-	const base = type === 'outpost' ? 'Охрана аванпоста' : type === 'caravan' ? 'Охрана каравана' : type === 'elite' ? 'Элита' : ENEMIES[type]?.name ?? type;
+	const base = type === 'outpost' ? 'Охрана аванпоста' : type === 'caravan' ? 'Охрана каравана' : type === 'elite' ? 'Элита' : ENEMIES[type]?.name ?? WANDERERS[type]?.name ?? hunts[type]?.name ?? type;
+	if (livingSourcesByHit[key]) return base+' ('+livingStrikes[how]+')';
 	return how === 'shot' ? `${base} (выстрел)` : how === 'blast' ? `${base} (взрыв)` : how === 'dash' ? `${base} (рывок)` : how === 'wave' ? `${base} (волна)` : base;
 };
 const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 export const newRunId = () => Array.from(crypto.randomBytes(6), (b) => ID_CHARS[b % ID_CHARS.length]).join('');
-export const enemyKey = (e) => ENEMY_TYPES[e.type] ?? 'enemy';
+export const enemyKey = (e) => e.champion?.id ?? e.def?.id ?? ENEMY_TYPES[e.type] ?? 'enemy';
 // Card rarity counters per player: offered on screen and taken, index = rarity.
 const newRar = () => ({ seen: [0, 0, 0, 0], took: [0, 0, 0, 0] });
 // v21 finale: what hit a player during the fight with the Lord — his wave, shots, charge, darkness (#42), touch, or anything
 // else on the field ('adds': the packs before v43, now only leftovers such as a late puddle).
 const FIN_CLOSE = 250, FIN_WALL = 40;
 // #208 «Полночный вальс»: ebb, flood, bow, shot (fan and whirl), pincer, dark (its pool), dash (three steps), slap, night.
-const FIN_SRC = { 'boss:wave': 'wave', 'boss:shot': 'shot', 'boss:dash': 'dash', 'boss:zone': 'zone', 'boss:guards': 'guards', 'boss:ebb': 'ebb', 'boss:flood': 'flood',
+const FIN_SRC = { ...livingSourcesByHit, 'boss:wave': 'wave', 'boss:shot': 'shot', 'boss:dash': 'dash', 'boss:zone': 'zone', 'boss:guards': 'guards', 'boss:ebb': 'ebb', 'boss:flood': 'flood',
 	'boss:bow': 'bow', 'boss:whirl:shot': 'shot', 'boss:pincer': 'pincer', 'boss:dark': 'dark', 'boss:slap': 'slap', 'boss:night': 'night',
 	'boss:trap': 'trap', 'boss:chain': 'chain', 'boss:mark': 'mark', boss: 'contact' };
 const finSrc = (from) => FIN_SRC[from] ?? 'adds';
 // #208: which strike of the waltz a hit came from (the needles of «Веер» and «Вихрь» apart), for `finale.hit`.
-const FIN_HIT = { 'boss:guards': 'guards', 'boss:ebb': 'ebb', 'boss:flood': 'flood', 'boss:bow': 'bow', 'boss:shot': 'fan', 'boss:whirl:shot': 'whirl', 'boss:pincer': 'pincer',
+const FIN_HIT = { ...livingSourcesByHit, 'boss:guards': 'guards', 'boss:ebb': 'ebb', 'boss:flood': 'flood', 'boss:bow': 'bow', 'boss:shot': 'fan', 'boss:whirl:shot': 'whirl', 'boss:pincer': 'pincer',
 	'boss:dark': 'dark', 'boss:dash': 'steps', 'boss:slap': 'slap', 'boss:night': 'midnight', 'boss:trap': 'trap', 'boss:chain': 'chain', 'boss:mark': 'mark' };
 const finTaken = () => ({ wave: 0, shot: 0, dash: 0, zone: 0, guards: 0, ebb: 0, flood: 0, bow: 0, pincer: 0, dark: 0, slap: 0, night: 0, trap: 0, chain: 0, mark: 0, contact: 0, adds: 0 });
-const FIN_TAKEN = { wave: 'волна', shot: 'иглы', dash: 'рывок', zone: 'тьма', guards: 'створ', ebb: 'отлив', flood: 'прилив', bow: 'поклон', pincer: 'клещи',
+const FIN_TAKEN = { ...livingStrikes, wave: 'волна', shot: 'иглы', dash: 'рывок', zone: 'тьма', guards: 'створ', ebb: 'отлив', flood: 'прилив', bow: 'поклон', pincer: 'клещи',
 	dark: 'остаток тьмы', slap: 'отмашка', night: 'полночь', trap: 'капкан', chain: 'цепь', mark: 'метка', contact: 'касание', adds: 'прочее' };
-const FIN_ATK = { wave: 'волна', ring: 'иглы', charge: 'рывок', zone: 'тьма', guards: 'створ', ebb: 'отлив', flood: 'прилив', bow: 'поклон', fan: 'веер',
+const FIN_ATK = { ...livingStrikes, wave: 'волна', ring: 'иглы', charge: 'рывок', zone: 'тьма', guards: 'створ', ebb: 'отлив', flood: 'прилив', bow: 'поклон', fan: 'веер',
 	whirl: 'вихрь', pincer: 'клещи', steps: 'три шага', slap: 'отмашка', midnight: 'полночь', trap: 'капкан', chain: 'цепь', mark: 'метка', double: 'двойник' };
 const round = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v)]));
 
@@ -247,7 +263,7 @@ export class RunLog {
 		if (act === 'pick' && card?.kind === 'ovr') p.ovr.took.push([r1(room.time), cid(card)]);
 		if (act === 'ban' && card) p.bans.push([r1(room.time), cid(card)]);
 		for (const c of offer ?? []) if (c.rar !== undefined) p.rar.seen[c.rar]++;
-		if (card?.rar !== undefined) p.rar.took[card.rar]++;
+		if (card?.rar !== undefined && (!room.isLiving || act === 'pick')) p.rar.took[card.rar]++;
 		const newW = (offer ?? []).some((c) => c.kind === 'weapon' && (c.from ?? c.level - 1) === 0);
 		if (newW && act !== 'reroll' && !(card?.kind === 'weapon' && (card.from ?? card.level - 1) === 0)) {
 			p.declinedW++;
@@ -292,7 +308,8 @@ export class RunLog {
 			p.minHpT = room.time;
 		}
 		if (this.fin?.lord) {
-			this.fin.taken[finSrc(from)] += amount;
+			const source = finSrc(from);
+			this.fin.taken[source] = (this.fin.taken[source] ?? 0) + amount;
 			// #208: a hit counts only when it took hp — after armour, shields, the totem and the cloak (hurt() is not
 			// called for a blocked one).
 			if (amount > 0 && FIN_HIT[from]) this.fin.hit[FIN_HIT[from]] = (this.fin.hit[FIN_HIT[from]] ?? 0) + 1;
@@ -462,7 +479,8 @@ export class RunLog {
 		const kind = from.split(':')[0];
 		if (this.fin?.lord) {
 			this.fin.downs[h.name] = (this.fin.downs[h.name] ?? 0) + 1;
-			this.fin.downsBy[from === 'offline' ? 'offline' : finSrc(from)]++;
+			const source = from === 'offline' ? 'offline' : finSrc(from);
+			this.fin.downsBy[source] = (this.fin.downsBy[source] ?? 0) + 1;
 			const ph = room.fin?.phase;
 			if (ph >= 1 && ph <= 3) this.fin.downsPh[ph - 1]++;
 		}
@@ -560,17 +578,20 @@ export class RunLog {
 			const lateEmb = late.filter((e) => e[4] === 'ember').length;
 			const total = Object.values(h.dmgBy).reduce((s, v) => s + v, 0) || 1;
 			const dmgBy = Object.entries(h.dmgBy).filter(([, v]) => v >= 1).sort((a, b) => b[1] - a[1])
-				.map(([id, v]) => ({ id, name: srcName(id), dmg: Math.round(v), pct: r1((v / total) * 100) }));
+				.map(([id, v]) => ({ id, name: sourceTitle(id, room.isLiving), dmg: Math.round(v), pct: r1((v / total) * 100) }));
 			const taken = Object.fromEntries(Object.entries(p.taken).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, Math.round(v)]));
 			return {
 				pid: h.pid, name: h.name, hero: h.hero, heroName: HEROES[h.hero]?.name ?? h.hero, level: h.level,
 				kills: h.kills, dmg: Math.round(h.dmg), dmgBy, ...(h.verb ? { verb: verbReport(room, h) } : {}), support: supportStats(h), supportDamage: Math.round(h.supportDamage), taken, takenTotal: Math.round(Object.values(p.taken).reduce((s, v) => s + v, 0)),
 				downs: p.downs, ups: p.ups, minHp: Math.round(Math.max(0, p.minHp)), minHpAt: r1(p.minHpT), maxHp: h.maxHp,
 				duos: p.duos, ...(p.duoGain ? { duoGain: p.duoGain } : {}), evos: p.evos, rarity: p.rar,
-				...(room.isHorde ? {} : { ach: room.runAchievements?.(h, win) }),
+				...(room.isLiving ? { living:h.build, best:h.livingBest, gold:h.gold, goldOffers:h.goldOffers } : room.isHorde ? {} : { ach: room.runAchievements?.(h, win) }),
 				hpByMin: p.hpMin, dpsByMin: p.dps, netByMin: p.netMin ?? [], net: netTotal(p.netMin ?? []), deaths: p.deaths, drops: p.drops ?? [],
 				...(Object.keys(p.dashNo ?? {}).length ? { dashRefused: { ...p.dashNo } } : {}), declinedNewWeapon: p.declinedW, declinedNewWeaponLonely: p.declinedLonely,
+				...(h.smithy ? { smithyRewards: h.smithyRewards, smithyKills: h.smithyKills } : {}),
+				...(h.vitals ? { vitals: { shown: { ...h.vitals.shown }, bandage: h.vitals.healed } } : {}), // #677 offered against taken
 				build: {
+					...(h.smithy ? { smithy: smithyBuild(h.smithy) } : {}),
 					weapons: [...h.weapons].map(([id, w]) => `${id}${w.lvl}`),
 					passives: [...h.passives].map(([id, l]) => `${id}${l}`),
 					embers: { ...h.embers },
@@ -604,7 +625,7 @@ export class RunLog {
 			v: GAME_VERSION, id: this.id, at: new Date(this.startedAt).toISOString(), players: players.length,
 			daily: room.daily ?? null,
 			ruleset: room.ruleset ?? 'pve', directorPid: room.directorPid ?? null,
-			...(room.isHorde ? { ranked: false, directorWin: !win, reason: room.resultReason,
+			...(room.isLiving ? { ranked:false } : room.isHorde ? { ranked: false, directorWin: !win, reason: room.resultReason,
 				director: {
 					name: room.members.get(room.directorPid)?.name ?? room.runDirectorName ?? '', levels: { ...room.horde.levels },
 					build: room.horde.snapshotBuild(), rank: room.horde.rank, choicesPending: room.horde.choicesPending,
@@ -680,6 +701,11 @@ function netTotal(rows) {
 	return { rttMed: med.length ? med[(med.length - 1) >> 1] : null, rttMax: max.length ? Math.max(...max) : null, late, pauses, gapMax };
 }
 
+function eventOutcome(log, event, def) {
+	if (log.team[0]?.build?.smithy && event.id === 'cursed' && event.res === 1) return SMITHY_CURSED_WIN;
+	return def?.done?.[event.res];
+}
+
 // v23 results card (`over.card`): what the results screen and the shared card show, names resolved, small.
 function resultsCard(log, heroes, telemetry) {
 	const lordBy = log.finale?.by ?? {};
@@ -699,6 +725,7 @@ function resultsCard(log, heroes, telemetry) {
 		return {
 			pid: t.pid ?? i + 1, name: t.name, hero: t.hero, heroName: t.heroName ?? HEROES[t.hero]?.name ?? t.hero,
 			level: t.level, kills: t.kills, dmg: t.dmg, maxHp: t.maxHp, verb: t.verb?.line ?? null, // #232
+			...(t.build?.smithy ? { smithy: t.build.smithy } : {}),
 			weapons: (t.dmgBy ?? []).slice(0, 8).map((d) => [d.name, d.dmg, d.pct]),
 			// #151: items carried at the end (taken ones, a spent totem too) with the active item's uses: [icon, name, uses].
 			items: (t.build?.relics ?? []).map((id) => [RELICS[id]?.icon ?? '', RELICS[id]?.name ?? id, t.uses?.[id] ?? 0]),
@@ -709,7 +736,7 @@ function resultsCard(log, heroes, telemetry) {
 			downs: downsAt.length, downsAt,
 			lifted: liftedAt.length, liftedAt, drops: t.drops?.length ?? 0,
 			state: h ? (h.offline ? 'offline' : h.st === 0 ? 'alive' : 'down') : null, minHp: t.minHp,
-			bestHit: hit[0] > 0 ? [Math.round(hit[0]), srcName(hit[1] ?? 'other'), r1(hit[2])] : null,
+			bestHit: hit[0] > 0 ? [Math.round(hit[0]), sourceTitle(hit[1] ?? 'other', log.ruleset === 'living'), r1(hit[2])] : null,
 			streak: h && h.bestStreak[0] > 0 ? [h.bestStreak[0], r1(h.bestStreak[1])] : null,
 			fused: [...(t.evos ?? []).map(([at, id]) => [at, weaponDef(id)?.name ?? id, 'evo']), ...(t.duos ?? []).map(([at, id]) => [at, weaponDef(id)?.name ?? id, 'duo'])].sort((a, b) => a[0] - b[0]),
 			ovr: (t.ovr?.took ?? []).map(([at, s]) => { const [id, v] = s.split('~'); return [at, `${WEAPONS[id]?.name ?? id} — «${OVERCLOCKS[id]?.[v - 1]?.name ?? v}»`]; }),
@@ -730,15 +757,15 @@ function resultsCard(log, heroes, telemetry) {
 		fogXp: Math.round(log.fogXp ?? 0),
 		xp: log.xp ? [log.xp.hot, log.xp.cool, log.xp.left] : null,
 		events: (log.events ?? []).map((e) => {
-			const D = EVENTS[EVENT_INDEX[e.id]];
-			return [D?.name ?? e.id, e.at, D?.done?.[e.res] ?? '', (D?.done?.length ?? 0) < 2 ? null : e.res === 1];
+			const D = EVENTS[EVENT_INDEX[e.id]] ?? hunts[e.id] ?? routes[e.id];
+			return [D?.name ?? e.id, e.at, eventOutcome(log, e, D) ?? '', (D?.done?.length ?? 0) < 2 ? null : e.res === 1];
 		}),
 	};
 }
 
 // Short human summary in Russian on top of the log.
 export function summarize(log) {
-	const out = [];
+	const out = [], living = log.ruleset === 'living';
 	const outcome = log.grade === 2 ? `победа, Владыка повержен на ${mmss(log.time)}` : log.win ? `победа на ${mmss(log.time)}` : `группа пала на ${mmss(log.time)}`;
 	const len = log.runLength ?? modeOf(log.mode).seconds;
 	if (log.ruleset === 'horde') {
@@ -752,15 +779,15 @@ export function summarize(log) {
 			}
 			out.push(`Сборка полководца: ${build.join(', ')}. Выборов сделано: ${log.director.picks?.length ?? 0}; накоплено: ${log.director.choicesPending ?? 0}.`);
 		}
-	} else out.push(`Ночная орда ${log.v} · лог #${log.id} · режим «${modeOf(log.mode).name}» (${mmss(len)}) · игроков: ${log.players} · ${outcome} · убито ${log.kills}`);
+	} else out.push(`Ночная орда ${log.v} · лог #${log.id} · режим «${living ? 'Орда 2.0' : modeOf(log.mode).name}» (${mmss(len)}) · игроков: ${log.players} · ${outcome} · убито ${log.kills}`);
 	if (log.daily) out.push(`${dailyLabel(log.daily)} · ${log.daily.description} Обычный прогресс не начисляется.`);
 	const all = {};
 	let tot = 0;
 	for (const p of log.team) for (const d of p.dmgBy) { all[d.id] = (all[d.id] ?? 0) + d.dmg; tot += d.dmg; }
-	const top = Object.entries(all).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id, v]) => `${srcName(id)} ${Math.round((v / (tot || 1)) * 100)}%`);
+	const top = Object.entries(all).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id, v]) => `${sourceTitle(id, living)} ${Math.round((v / (tot || 1)) * 100)}%`);
 	if (top.length) out.push(`Топ-3 оружия по доле урона: ${top.join(', ')}`);
-	const builds = log.team.map((p) => (p.evos?.length ?? 0) + (p.duos?.length ?? 0));
-	if (builds.length) out.push(`Эволюций и связок за забег: ${builds.join(', ')} (в среднем ${r1(builds.reduce((a, b) => a + b, 0) / builds.length)})`);
+	const builds = log.team.filter(p => !p.build?.smithy).map((p) => (p.evos?.length ?? 0) + (p.duos?.length ?? 0));
+	if (!living && builds.length) out.push(`Эволюций и связок за забег: ${builds.join(', ')} (в среднем ${r1(builds.reduce((a, b) => a + b, 0) / builds.length)})`);
 	const rx = Object.entries(log.reactions ?? {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
 	if (rx.length) out.push('Реакции: ' + rx.map(([k, n]) => `${REACTIONS[k]?.name ?? k} ×${n}`).join(', '));
 	const hard = [], easy = [];
@@ -778,9 +805,10 @@ export function summarize(log) {
 			return `${b.name} (${mmss(b.at)}) — ${res}${near}${dn ? `, падений ${dn}` : ''}`;
 		}).join('; '));
 	}
-	if (log.rarity) {
+	if (log.rarity && !log.team[0]?.build?.smithy) {
 		const line = (arr) => RARITIES.map((R, i) => `${R.name.toLowerCase()} ${arr[i]}`).join(', ');
-		out.push(`Редкость карточек: выпало ${line(log.rarity.seen)}; взято ${line(log.rarity.took)}.`);
+		if (living) out.push(`Выбор из троек · предложено ${line(log.rarity.seen)} · взято ${line(log.rarity.took)}`);
+		else out.push(`Редкость карточек: выпало ${line(log.rarity.seen)}; взято ${line(log.rarity.took)}.`);
 	}
 	if (log.peaks?.length) {
 		out.push('Пики: ' + log.peaks.map((p) => {
@@ -801,7 +829,7 @@ export function summarize(log) {
 	}
 	if (log.events?.length) {
 		out.push('События: ' + log.events.map((e) => {
-			const D = EVENTS[EVENT_INDEX[e.id]];
+			const D = EVENTS[EVENT_INDEX[e.id]] ?? hunts[e.id] ?? routes[e.id];
 			const det = [
 				e.id === 'star' && e.hit !== undefined ? `задело врагов ${e.hit}, игроков ${e.hurt}` : '',
 				e.id === 'fog' ? `убито в тумане ${e.kills}` : '',
@@ -809,7 +837,7 @@ export function summarize(log) {
 				e.id === 'cursed' && e.opened !== undefined ? `открыл ${e.by} на ${mmss(e.opened)}, волна ${e.wave}` : '',
 				e.id === 'streak' ? `${e.kills}/${e.goal}` : '',
 			].filter(Boolean);
-			return `${D?.name ?? e.id} (${mmss(e.at)}) — ${D?.done[e.res] ?? e.res}${det.length ? ' (' + det.join('; ') + ')' : ''}`;
+			return `${D?.name ?? e.id} (${mmss(e.at)}) — ${eventOutcome(log, e, D) ?? e.res}${det.length ? ' (' + det.join('; ') + ')' : ''}`;
 		}).join('; '));
 	}
 	const F = log.finale;
@@ -856,7 +884,7 @@ export function summarize(log) {
 		const fav = p.dmgBy.slice(0, 2).map((d) => `${d.name} ${Math.round(d.pct)}%`).join(', ');
 		const hit = Object.keys(p.taken)[0];
 		out.push(`${p.name} — ${p.heroName}, ур. ${p.level}, урон ${p.dmg}${fav ? ` (${fav})` : ''}, падений ${p.downs.length}, мин. здоровье ${p.minHp}/${p.maxHp}${hit ? `, больше всего бьёт: ${enemyName(hit)}` : ''}`);
-		out.push(...playerLines(p));
+		out.push(...playerLines(p, living));
 	}
 	return out;
 }
@@ -936,7 +964,7 @@ function longestRun(ms) {
 }
 
 // Why the player fell and what the build did: downs with the last 10 s, dps per weapon by minute, hp curve, declined weapons.
-function playerLines(p) {
+function playerLines(p, living) {
 	const out = [];
 	const pre = `  ${p.name}:`;
 	for (const d of p.deaths ?? []) {
@@ -950,7 +978,7 @@ function playerLines(p) {
 		const ids = [...new Set(rows.flatMap((r) => Object.keys(r)))].filter((id) => !id.startsWith('r_') && id !== 'other');
 		const total = rows.map((r) => Object.values(r).reduce((a, b) => a + b, 0));
 		out.push(`${pre} урон в секунду по минутам: всего ${total.join(' ')}`);
-		const per = ids.map((id) => `${srcName(id)} ${rows.map((r) => r[id] ?? 0).join(' ')}`);
+		const per = ids.map((id) => `${sourceTitle(id, living)} ${rows.map((r) => r[id] ?? 0).join(' ')}`);
 		if (per.length) out.push(`${pre} по оружию: ${per.join('; ')}`);
 		const dips = [];
 		for (let i = 1; i < total.length; i++) if (total[i] < total[i - 1] * 0.75) dips.push(i + 1);
@@ -958,7 +986,33 @@ function playerLines(p) {
 	}
 	if (p.hpByMin?.length) out.push(`${pre} здоровье по минутам (мин. за минуту): ${p.hpByMin.map((x) => x[1]).join(' ')} из ${p.maxHp}`);
 	const ovrName = (s) => { const [id, v] = s.split('~'); return v ? `${WEAPONS[id]?.name ?? id} — «${OVERCLOCKS[id]?.[v - 1]?.name ?? v}»` : PASSIVE_OR_WEAPON(id); };
-	if (p.ovr) {
+	const smithy = p.build?.smithy;
+	if (living) {
+		const weapon = HEROES[p.hero]?.weapon;
+		if (p.gold?.length) {
+			const source = { boss: 'босс', caravan: 'караван', outposts: 'аванпосты' };
+			const awards = p.gold.map(g => `${CARDS[g.id]?.name ?? g.id} (${source[g.source] ?? g.source}, ${mmss(g.at)})`);
+			out.push(`${pre} Легендарные находки ×${awards.length} · ${awards.join(' · ')}`);
+		}
+		const cards = Object.entries(p.living ?? {}).map(([id, n]) => `${CARDS[id]?.name ?? id} ×${n}`);
+		out.push([`${pre} ${arsenal[p.hero]?.[0] ?? weapon ?? p.heroName}`, ...cards].join(' · '));
+	} else if (smithy?.levels) {
+		const cards = Object.entries(gearOf(smithy.items)).map(([id, n]) => {
+			const name = getName(id, p.hero);
+			return n === 1 ? name : `${name} ×${n}`;
+		});
+		out.push([`${pre} кузня · взято ${smithy.stage} из ${p.level - 1}`, ...cards].join(' · '));
+	} else if (smithy?.items) {
+		const picks = smithy.items.map(id => ITEM_DEFS[id]?.name).filter(Boolean);
+		const skipped = smithy.stage - smithy.items.length;
+		if (skipped > 0) picks.push('пропусков ' + skipped);
+		out.push(`${pre} кузня ${smithy.stage}/${ITEM_STEPS.length} · ${picks.join(' · ') || 'начало'}`);
+	} else if (smithy) {
+		const pair = smithy.pair.map(id => SMITHY_NAMES[id]).join(' → ');
+		const changes = [pair, SMITHY_NAMES[smithy.technique], smithy.temper && 'закалка ' + SMITHY_NAMES[smithy.temper], SMITHY_NAMES[smithy.mastery]];
+		const gear = smithy.gear.map(id => SMITHY_GEAR[id]?.name);
+		out.push(`${pre} кузня ${smithy.stage}/5 · ${[...changes, ...gear].filter(Boolean).join(' · ') || 'начало'}`);
+	} else if (p.ovr) {
 		out.push(`${pre} разгоны: предложено ${p.ovr.seen}, взято ${p.ovr.took.length}${p.ovr.took.length ? ` (${p.ovr.took.map(([t, s]) => `${ovrName(s)} на ${mmss(t)}`).join(', ')})` : ''}; изгнано ${p.bans.length}${p.bans.length ? ` (${p.bans.map(([t, s]) => `${ovrName(s)} на ${mmss(t)}`).join(', ')})` : ''}`);
 		out.push(`${pre} слоты 6 + 4 заполнены: ${p.slotsFullAt === null ? 'нет' : mmss(p.slotsFullAt)}; угли в последней трети забега: ${p.late.emberShare === null ? 'выборов не было' : `${p.late.embers} из ${p.late.picks} выборов (${p.late.emberShare}%)`}`);
 	}
@@ -971,7 +1025,14 @@ function playerLines(p) {
 	return out;
 }
 
-export const logText = (log) => `${log.summary.join('\n')}\n\n${JSON.stringify(log)}`;
+export function logText(log) {
+	// Refresh old living summaries (including direct awards) only on the download copy.
+	if (log.ruleset === 'living') {
+		log = { ...log, minutes: (log.minutes ?? []).map(m => ({ ...m })) };
+		log.summary = summarize(log);
+	}
+	return `${log.summary.join('\n')}\n\n${JSON.stringify(log)}`;
+}
 
 // Keep only recent full logs in memory. Participant IDs are archive metadata, separate from the public log.
 export class RunStore {
@@ -992,7 +1053,7 @@ export class RunStore {
 		const row = {
 			id: log.id, at: log.at, v: log.v, mode: log.mode ?? 'night', win: log.win,
 			ruleset: log.ruleset ?? 'pve',
-			...(log.ruleset === 'horde' ? { directorWin: !!log.directorWin, reason: log.reason, ranked: false } : {}),
+			...(log.ruleset === 'living' ? { ranked:false } : log.ruleset === 'horde' ? { directorWin: !!log.directorWin, reason: log.reason, ranked: false } : {}),
 			grade: log.grade ?? (log.win ? 1 : 0), time: log.time,
 			...(log.daily ? { daily: log.daily, kills: log.kills ?? 0 } : {}),
 			players: log.team.map(({ name, hero, level }) => ({ name, hero, level })),
@@ -1044,7 +1105,7 @@ export class RunStore {
 
 	getCard(id) {
 		const record = this.getRecord(id);
-		if (!record || record.log.ruleset === 'horde') return null;
+		if (!record || record.log.ruleset === 'horde' || record.log.ruleset === 'living') return null;
 		const { card, log } = record;
 		if (!card) return resultsCard(log);
 		// Keep archived awards intact, including ties and missing awards. Only refresh the label.

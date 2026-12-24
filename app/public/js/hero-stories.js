@@ -1,23 +1,47 @@
+import { LIVING_STATS } from '/shared/living-stats.js';
+import { arsenal } from '/shared/living.js';
 import { HEROES, HERO_PERKS, HERO_VERBS, HERO_STORIES, WEAPONS } from '/shared/content.js';
+import { styles } from '/shared/arsenal.js';
+import { SMITHY_SMITH_DESC } from '/shared/smithy.js';
+
+const SMITHY_ATTACKS = {
+	knight: 'Удар по плотной группе рядом. Если клинок заденет хотя бы троих, герой восстановит 1 здоровья, но не чаще раза в 2 секунды.',
+	smith: 'Молоты кружат вокруг Кузнеца.',
+	stormcaller: 'Молния бьёт по сильному врагу и переходит на соседних.',
+	alchemist: 'Бросает зелье в гущу врагов и оставляет лужу яда.',
+};
+const SMITHY_PERKS = {
+	smith: SMITHY_SMITH_DESC,
+	ranger: 'Бег заполняет шкалу гона. На полном гоне ножи перезаряжаются на 10% быстрее, раз в секунду веер бьёт по преследователям, а рывок оставляет капкан.',
+	alchemist: 'Лужи живут на 80% дольше и замедляют врагов на 35%. Удары союзников могут поджечь лужу, усилить замедление или пустить разряд. Рывок разливает зелье вдоль пути.',
+};
 
 // Issue #43: lobby lore window opened by the «История героя» button next to each hero card.
 // The story is atmosphere only; the «В игре» block is built from the same data the game uses.
-export function heroFacts(id) {
+export function heroFacts(id, smithy = false, living = false, forgeItems = false, forgeLevels = false) {
 	const h = HEROES[id];
 	if (!h) return [];
+	if (living) {
+		const { hp, speed } = LIVING_STATS[id];
+		const [name, desc] = arsenal[id];
+		return [`❤ ${hp} · ➜ ${speed}`, `${name}. ${desc}`];
+	}
 	const facts = [`❤ ${h.hp} · ➜ ${h.speed}`];
-	const w = WEAPONS[h.weapon];
-	if (w) facts.push(`${w.icon} ${w.name}. ${w.desc}`);
+	const w = WEAPONS[h.weapon], style = smithy && forgeLevels ? styles[id] : null;
+	if (w) facts.push(`${w.icon} ${style?.name ?? w.name}. ${style?.attack || smithy && SMITHY_ATTACKS[id] || w.desc}`);
 	const perk = HERO_PERKS[id];
-	if (perk) facts.push(`★ ${perk.name}. ${perk.desc}`);
+	if (perk) facts.push(`★ ${perk.name}. ${style?.perk || smithy && SMITHY_PERKS[id] || perk.desc}`);
 	// #232: own weapons charge the verb, their cards weigh ×2.
 	const kin = (HERO_VERBS[id]?.family ?? []).map((wid) => WEAPONS[wid]?.name).filter(Boolean);
-	if (kin.length) facts.push(`Родное оружие: ${kin.join(', ')}`);
+	if (smithy && forgeLevels) facts.push('Одно оружие на весь забег. На каждом уровне выберите одно из трёх улучшений. Если заняты в бою, выбор подождёт.');
+	else if (smithy && forgeItems) facts.push('Одно оружие на весь забег. Восемь раз выберите один из трёх предметов или пропустите выбор ради прибавки к урону.');
+	else if (smithy) facts.push('Кузня сама улучшает оружие весь забег. Менять улучшения цифрами можно по желанию.');
+	else if (kin.length) facts.push(`Родное оружие: ${kin.join(', ')}`);
 	if (h.traitDesc) facts.push(`★ ${h.traitDesc}`);
 	return facts;
 }
 
-export function setupHeroStories(doc = document) {
+export function setupHeroStories(doc = document, usesSmithy = () => false, usesItems = () => false, usesLevels = () => false) {
 	const $ = (id) => doc.getElementById(id);
 	const dialog = $('hero-story');
 	const title = $('hero-story-title');
@@ -29,12 +53,14 @@ export function setupHeroStories(doc = document) {
 		const story = HERO_STORIES[id];
 		if (!h || !story) return false;
 		title.textContent = h.name;
-		text.replaceChildren(...story.map((line) => {
+		const living = doc.body?.classList?.contains?.('live-mode');
+		const ending = !living && usesSmithy() && usesLevels() && styles[id]?.story;
+		text.replaceChildren(...story.map((line, i) => {
 			const p = doc.createElement('p');
-			p.textContent = line;
+			p.textContent = ending && i === story.length - 1 ? ending : line;
 			return p;
 		}));
-		facts.replaceChildren(...heroFacts(id).map((line) => {
+		facts.replaceChildren(...heroFacts(id, usesSmithy(), living, usesItems(), usesLevels()).map((line) => {
 			const li = doc.createElement('li');
 			li.textContent = line;
 			return li;

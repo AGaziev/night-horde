@@ -3,7 +3,12 @@ export { DASH, clipDash, dashBounds } from './mobility.js';
 import { CONFLUENCES } from './confluences.js';
 
 // The one place for the game version: run logs, summaries and /api/runs read it. Bump on every release.
-export const GAME_VERSION = 'v91.1';
+export const GAME_VERSION = 'v100';
+// #662: this default ships in the versioned app archive. Switch it off for a classic-rules release.
+export const SMITHY_DEFAULT = true;
+export const smithyEnabled = setting => setting === '0' ? false : setting === '1' ? true : SMITHY_DEFAULT;
+export const forgeItemsEnabled = setting => setting !== '0';
+export const forgeLevelsEnabled = setting => setting !== '0';
 export const TICK_HZ = 30;
 export const SNAPSHOT_HZ = 10;
 export const POS_HZ = 15;
@@ -57,6 +62,8 @@ export const bossPowerHp = (slot, soloHp, defHp, prev, players = 1) => {
 };
 
 export const xpForNext = (level, players = 1) => Math.round((5 + (level - 1) * 8) * teamXpMul(players));
+// #693. The forge of levels: from level 2 on, one level costs exactly two of the levels above and its card gives two things, see dealt() in arsenal.js.
+export const forgeXpForNext = (level, players = 1) => Math.round((level < 2 ? 5 : 32 * level - 30) * teamXpMul(players));
 
 // Player colors by join order.
 export const PLAYER_COLORS = ['#4fc3f7', '#ff8a65', '#aed581', '#ba68c8', '#ffd54f', '#4db6ac', '#f06292', '#90a4ae'];
@@ -202,6 +209,10 @@ export const crowdMul = (mode, key, players = 1) => {
 };
 export const MODE_IDS = Object.keys(MODES);
 export const DEFAULT_MODE = 'night';
+export const LIVING_MODE = 'night';
+// Keep large volleys within the shared server tick budget until larger parties are ready.
+export const LIVING_SEATS = Object.freeze([0, 3, 5, 6]);
+export const LIVING_MAX_PLAYERS = LIVING_SEATS.length;
 export const modeOf = (id) => MODES[id] ?? MODES[DEFAULT_MODE];
 export const modeHpMul = (id, players = 1) => {
 	const m = modeOf(id).hpMul ?? 1;
@@ -213,6 +224,9 @@ export const modeDmgMul = (id, players = 1) => {
 	return Array.isArray(m) ? m[Math.min(Math.max(1, players), m.length) - 1] : m;
 };
 export const modeLabel = (id) => `${modeOf(id).name} · ${Math.round(modeOf(id).seconds / 60)} мин`;
+// History rows carry their original mode, including ten-minute Living runs.
+export const livingModeLabel = ({ mode = LIVING_MODE, len, runLength } = {}) =>
+	`Орда 2.0 · ${Math.round((len ?? runLength ?? modeOf(mode).seconds) / 60)} мин`;
 // Real seconds -> night seconds factor for a run length.
 export const timeScale = (runLength = RUN_SECONDS) => RUN_SECONDS / runLength;
 // Boss times for a run length: regular ones scale, the final boss keeps its distance from the end.
@@ -328,6 +342,9 @@ export const FINALE = {
 	// …× this by mode, so his wave stays ≤ 49 for every group (two waves do not down a 100-hp hero): three at lunch have the
 	// mode's ×0.8 and get part of it back, four at lunch have the mode's ×1.4 and lose a bit.
 	dmgMode: { lunch: [0.9, 1, 1.12, 0.9] }, // #151 wave 2: solo lunch 1 → 0.9
+	// #662: final values for the single-weapon builds, including the mode adjustment.
+	smithyDmg: { night: [0.51, 0.79, 0.94, 1], lunch: [0.49, 0.73, 0.90, 0.90] },
+	arsenalSoloDmg: { night: 0.45, lunch: 0.45 }, // #672: no automatic health or armour on level-up.
 	rageRevive: true,                   // groups: every downed hero who is online rises once, at the rage (third phase)
 	// v23, 3+ players (#9FKPYY): the ray comes at the rage or at this share of the fight, whichever is first — and waits
 	// until somebody is down, so a healthy group does not waste it. Pairs get it at the rage.
@@ -343,7 +360,11 @@ export const finaleFight = (runLength = RUN_SECONDS) => {
 };
 export const finaleRingR = (players) => FINALE.ring.r + FINALE.ring.perPlayer * (Math.max(1, players) - 1);
 export const finaleHpMul = (mode, players) => byPlayers(FINALE.hpMul[mode] ?? FINALE.hpMul.night, players);
-export const finaleDmgMul = (players, mode) => byPlayers(FINALE.dmgMul, players) * (FINALE.dmgMode[mode] ? byPlayers(FINALE.dmgMode[mode], players) : 1);
+export function finaleDmgMul(players, mode, smithy = false, forgeLevels = false) {
+	if (smithy && forgeLevels && players === 1) return FINALE.arsenalSoloDmg[mode] ?? FINALE.arsenalSoloDmg.night;
+	if (smithy) return byPlayers(FINALE.smithyDmg[mode] ?? FINALE.smithyDmg.night, players);
+	return byPlayers(FINALE.dmgMul, players) * (FINALE.dmgMode[mode] ? byPlayers(FINALE.dmgMode[mode], players) : 1);
+}
 // Projects a point into the ring; shared by the server (heroes, the Lord) and the client's own-hero prediction.
 export function clampToRing(x, y, cx, cy, r) {
 	const dx = x - cx, dy = y - cy;
@@ -388,12 +409,16 @@ export const heroBit = (heroId) => {
 // Hero ids open for these totals (start heroes first, in HEROES order).
 export const unlockedHeroes = (stats) => Object.keys(HEROES).filter((id) => START_HEROES.includes(id) || (UNLOCKS[id] && (+stats?.[UNLOCKS[id].stat] || 0) >= UNLOCKS[id].need));
 // «Поднимите союзников: 3/10», «Продержитесь 5:00 Стражем: 3:12/5:00».
-export function unlockProgress(id, stats) {
+export function unlockText(id, smithy = false, forgeItems = false) {
+	if (id === 'ranger' && smithy && forgeItems) return 'Убейте врагов оружием с двумя предметами';
+	return id === 'ranger' && smithy ? 'Убейте врагов оружием с двумя свойствами' : UNLOCKS[id]?.text ?? '';
+}
+export function unlockProgress(id, stats, smithy = false, forgeItems = false) {
 	const u = UNLOCKS[id];
 	if (!u) return '';
 	const fmt = (v) => (u.time ? `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, '0')}` : String(Math.floor(v)));
 	const v = Math.min(u.need, Math.max(0, +stats?.[u.stat] || 0));
-	return `${u.text}: ${fmt(v)}/${fmt(u.need)}`;
+	return `${unlockText(id, smithy, forgeItems)}: ${fmt(v)}/${fmt(u.need)}`;
 }
 
 // Hero traits (all optional, read by the server from HEROES[id].trait):
@@ -925,7 +950,7 @@ export const invasionCount = (seconds, players = 1) =>
 export const PEAK_WARN = 4;
 export const PEAK_BOSS_GAP = 8;
 export const PEAKS = [
-	{ id: 'ring', name: 'Кольцо', hint: 'Тени смыкаются вокруг вас — держитесь вместе', frac: 1 / 6, dur: 8, ring: { type: 'bat', count: 60, r: 420, cluster: 320 }, speedMul: 1.25, xpMul: 0.3 },
+	{ id: 'ring', name: 'Кольцо', hint: 'Тени смыкаются вокруг вас — держитесь вместе', soloHint: 'Тени смыкаются вокруг вас', frac: 1 / 6, dur: 8, ring: { type: 'bat', count: 60, r: 420, cluster: 320 }, speedMul: 1.25, xpMul: 0.3 },
 	{ id: 'tide', name: 'Прилив', hint: 'Орда вдвое гуще 20 секунд', frac: 1 / 2, dur: 20, spawnMul: 2, ramp: 6, capAdd: 60, xpMul: 0.2 },
 	{ id: 'eclipse', name: 'Затмение', hint: 'Тьма сужает обзор на 30 секунд, враги выходят из неё совсем близко', frac: 5 / 6, dur: 30, sight: 0.7, spawnMul: 1.3, spawnDist: 0.65, capAdd: 40, xpMul: 0.5 },
 	// v21: the last seconds of the fight with the Lord — no extra horde, everything is faster. #201: not «Светает» — next to
@@ -1635,7 +1660,7 @@ export const HEAL_OFFER_HP = 0.5; // below this hp fraction the 3rd card is alwa
 // Enemy state bits in snapshot `e` (6th field).
 // hot (Issue #150): additive bit — older clients ignore it.
 // aimLeft (Issue #360): a Sniper («Трубач») in its windup faces its volley, to the left; additive like hot.
-export const ST = { burn: 1, chill: 2, frozen: 4, wet: 8, mark: 16, root: 32, elite: 64, shield: 128, windup: 256, resonance: 8192, stormMarked: 16384, guard: 32768, hot: 65536, stun: 131072, statue: 262144, hooked: 524288, aimLeft: 1048576 };
+export const ST = { burn: 1, chill: 2, frozen: 4, wet: 8, mark: 16, root: 32, elite: 64, shield: 128, windup: 256, resonance: 8192, stormMarked: 16384, guard: 32768, hot: 65536, stun: 131072, statue: 262144, hooked: 524288, aimLeft: 1048576, gold: 1 << 22 };
 
 // Elites: from ELITE_START every ELITE_EVERY seconds one regular enemy becomes an elite.
 export const ELITE_START = 240;

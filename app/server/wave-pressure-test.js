@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
 import { Room } from './game.js';
+import { arsenalPackHp } from './arsenal-combat.js';
 import { ENEMIES, MAX_ENEMIES, enemyHpScale, spawnRateScale } from '../public/shared/content.js';
 
-function setup(n, mode) {
-	const room = new Room('WAVE', () => {});
+// Classic rules and the forge of levels, whose pack multiplier also depends on the party size.
+const RULES = { classic: {}, forge: { smithy: true, forgeItems: true, forgeLevels: true } };
+
+function setup(n, mode, rules) {
+	const room = new Room('WAVE', () => {}, RULES[rules]);
 	room.setMode(mode);
 	for (let i = 1; i <= n; i++) room.addPlayer(i, 'P' + i, 'knight');
 	room.start();
+	assert.equal(room.forgeLevels, rules === 'forge');
 	room.bossAt = [];
 	room.spawnSpecials = room.updateOutposts = () => {};
 	return room;
@@ -22,16 +27,16 @@ function pressure(r, nt) {
 	const { wave, next, share, hpNt, nextNt } = r.wavePressure();
 	const mean = (w) => Object.entries(w.types).reduce((s, [id, weight]) => s + ENEMIES[id].hp * weight, 0)
 		/ Object.values(w.types).reduce((a, b) => a + b);
-	const scale = r.modeHp * r.crowdHp;
+	const scale = r.modeHp * r.crowdHp * (r.forgeLevels ? arsenalPackHp(nt, active.length) : 1);
 	const hp = t => enemyHpScale(t, active.length) * r.entryFactor(t);
 	const old = r.currentWave();
 	const legacy = old.rate * spawnRateScale(active.length) * mean(old) * enemyHpScale(nt, active.length) * scale;
 	return { rate, legacy, load: rate * scale * (mean(wave) * hp(hpNt) * (1 - share) + (next ? mean(next) * hp(nextNt) * share : 0)) };
 }
 
-for (const mode of ['night', 'lunch']) {
+for (const rules in RULES) for (const mode of ['night', 'lunch']) {
 	for (let n = 1; n <= 8; n++) {
-		const r = setup(n, mode);
+		const r = setup(n, mode, rules);
 		let total = 0, original = 0, last;
 		for (let i = 0; i < 300; i++) {
 			const nt = 405 + (i + 0.5) / 10;
@@ -48,7 +53,7 @@ for (const mode of ['night', 'lunch']) {
 		}
 	}
 
-	const r = setup(4, mode);
+	const r = setup(4, mode, rules);
 	const loads = [];
 	for (let i = 0; i <= 45; i++) {
 		const nt = 405 + i * r.tscale;
@@ -62,8 +67,8 @@ for (const mode of ['night', 'lunch']) {
 		if (i) assert.ok(Math.abs(load / loads.at(-1) - 1) < 0.12, mode + ' at ' + nt);
 		loads.push(load);
 	}
-	console.log(mode, '4→5 peak increase per second', Math.max(...loads.slice(1).map((x, i) => x / loads[i] - 1)));
-	const capped = setup(5, mode);
+	console.log(rules, mode, '4→5 peak increase per second', Math.max(...loads.slice(1).map((x, i) => x / loads[i] - 1)));
+	const capped = setup(5, mode, rules);
 	capped.time = 420 / capped.tscale;
 	const hs = [...capped.heroes.values()];
 	for (let i = 0; i < MAX_ENEMIES; i++) capped.spawnEnemy('skel', hs, 1);
@@ -77,11 +82,12 @@ for (const mode of ['night', 'lunch']) {
 
 // Exercise real spawns on both sides of the minute, with each stream present.
 // A solo player gaining a teammate must see the same fresh HP at admission.
-for (const mode of ['night', 'lunch']) {
-	const room = setup(1, mode);
+for (const rules in RULES) for (const mode of ['night', 'lunch']) {
+	const room = setup(1, mode, rules);
 	room.time = 419.9 / room.tscale;
 	assert.equal(room.beginLateJoin(2, 'P2', 'witch'), null);
-	const solo = setup(1, mode);
+	const solo = setup(1, mode, rules);
+	const pack = rules === 'forge' ? arsenalPackHp(room.nt, 1) : 1;
 	const originalRandom = Math.random;
 	try {
 		for (const [roll, nt] of [[0.1, 420], [0.9, 419.9]]) {
@@ -89,7 +95,7 @@ for (const mode of ['night', 'lunch']) {
 			room.spawnAcc = 1;
 			room.spawn(0.001, [...room.heroes.values()]);
 			const e = room.enemies.at(-1);
-			const expected = e.def.hp * enemyHpScale(nt, 1) * solo.modeHp * solo.crowdHp;
+			const expected = e.def.hp * enemyHpScale(nt, 1) * solo.modeHp * solo.crowdHp * pack;
 			assert.ok(Math.abs(e.maxHp - expected) < 1e-6, 'each stream uses its own HP curve');
 		}
 	} finally {

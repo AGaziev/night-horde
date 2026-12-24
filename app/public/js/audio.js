@@ -25,6 +25,11 @@ const LIMITS = {
 // Sounds that must play even when the voice pool is full.
 const PRIORITY = new Set(['hurt', 'down', 'up', 'lvl', 'pick', 'boss', 'chest', 'duo', 'inv', 'item', 'open', 'elite', 'ui', 'sting', 'bigdie', 'peakw', 'peak', 'dawn', 'legend', 'evt', 'evte', 'altar', 'finw', 'absorb', 'finph', 'lorddie', 'lcue', 'lcrash', 'ltrapped']);
 
+// #715: speech steps back to HUSH_LEVEL for this many seconds under an event the player must not miss.
+// Bound to events, not to sound keys: weapons borrow the same sounds.
+const HUSH = { down: 1.1, lcue: 0.9, ltrapped: 0.5, boss: 1.4, finw: 1.4, peakw: 1.4, evt: 0.9 };
+const HUSH_LEVEL = 0.5;
+
 const PENTA = [0, 3, 5, 7, 10]; // minor pentatonic steps
 const MAX_PARTIAL = 20000; // Hz: the top of hearing, below Nyquist at 44.1 and 48 kHz
 const GOLD_EVENT = EVENT_INDEX.gold;
@@ -230,12 +235,16 @@ export class Sound {
 		const c = this.ctx;
 		const sources = new Set(), gain = c.createGain(), pan = c.createStereoPanner();
 		// Position updates and the warning envelope must never overwrite one another.
-		const duck = c.createGain();
-		gain.connect(duck).connect(pan).connect(this.master);
+		const duck = c.createGain(), hush = c.createGain();
+		gain.connect(duck).connect(hush).connect(pan).connect(this.master);
 		gain.gain.value = pos.vol * .65;
 		pan.pan.value = pos.pan;
 		const start = c.currentTime + delay;
-		const speech = this.speech = { start, until: start, level: gain.gain, duck: duck.gain };
+		const speech = this.speech = { start, until: start, level: gain.gain, duck: duck.gain, hush: hush.gain };
+		if (this.hushUntil > start) {
+			hush.gain.value = HUSH_LEVEL;
+			hush.gain.setTargetAtTime(1, this.hushUntil, .08);
+		}
 		const release = () => {
 			if (this.speech === speech) this.speech = null;
 			if (speech.cue && c.currentTime < speech.cue.until) {
@@ -281,6 +290,16 @@ export class Sound {
 				pan.disconnect();
 			},
 		};
+	}
+
+	// Apart from the warning envelope: both may run at once. Overlapping cues hold speech down until the last one ends.
+	hushSpeech(event, t) {
+		this.hushUntil = Math.max(this.hushUntil || 0, t + HUSH[event]);
+		const hush = this.speech?.hush;
+		if (!hush) return;
+		hush.cancelScheduledValues(t);
+		hush.setTargetAtTime(HUSH_LEVEL, t, .02);
+		hush.setTargetAtTime(1, this.hushUntil, .08);
 	}
 
 	// Called only after spatial attenuation, mute, SFX and voice limits accepted this warn.
@@ -355,11 +374,11 @@ export class Sound {
 		return { t, out: g };
 	}
 
-	// Volume and pan of a world position relative to the own hero.
-	spatial(game, x, y) {
+	// Volume and pan of a world position relative to the own hero. `max` — where the sound fades out.
+	spatial(game, x, y, max = HEAR_MAX) {
 		const lx = game?.local?.x ?? x, ly = game?.local?.y ?? y;
 		const dx = x - lx, d = Math.hypot(dx, y - ly);
-		const k = d <= HEAR_FULL ? 1 : d >= HEAR_MAX ? 0 : 1 - (d - HEAR_FULL) / (HEAR_MAX - HEAR_FULL);
+		const k = d <= HEAR_FULL ? 1 : d >= max ? 0 : 1 - (d - HEAR_FULL) / (max - HEAR_FULL);
 		this.sp = this.sp || { vol: 0, pan: 0 };
 		this.sp.vol = k * k;
 		this.sp.pan = clamp(dx / PAN_SPAN, -0.8, 0.8);
@@ -510,6 +529,17 @@ export class Sound {
 	playFx(ev, game) {
 		let v;
 		switch (ev[0]) {
+			case 'living': {
+				if (game.ruleset !== 'living' || ev[1] !== game.me || (ev[11] & 1)) return;
+				const kind = ev[2];
+				const start = {wave:580, storm:960, spark:830, flask:380, hammer:165, blast:110, arc:280,
+					line:690, return:425, thrust:540, knife:1100, beam:790, thunder:145, impact:260, aftershock:85}[kind];
+				if (!start) return;
+				if (!(v = this.at('living', game, ev[3], ev[4], .095, 0, .13))) return;
+				this.tone(v.out,v.t,'triangle',start,kind === 'return' ? 940 : start * .46,kind === 'beam' ? .19 : .115,.72);
+				if (['arc','blast','thunder','impact'].includes(kind)) this.hiss(v.out,v.t,'highpass',2100,1400,.65,.08,.28);
+				return;
+			}
 			case 'hit': {
 				const crit = ev[4] === 1;
 				if (crit) {
@@ -542,6 +572,9 @@ export class Sound {
 				this.hiss(v.out, v.t, 'bandpass', f * 2.5, f, 1.2, 0.1, 0.4);
 				break;
 			}
+			case 'forgefx': // #699: the storm cloud strikes instead of the staff, the sound is the same
+				if (ev[2] === 26 && game.meta(ev[1])?.hero === 'stormcaller') this.playFx(['zap', ev[3], ev[4], ev[6], ev[7]], game);
+				break;
 			case 'zap':
 				if (!(v = this.at('zap', game, +ev[3], +ev[4], 0.15, 0, 0.14))) return;
 				this.hiss(v.out, v.t, 'highpass', 2200, 3500, 0.8, 0.08, 0.8);
@@ -645,10 +678,12 @@ export class Sound {
 				this.tone(v.out, v.t, 'triangle', ev[1] <= 1 ? 1568 : 1046, 0, 0.12, 0.35);
 				this.tone(v.out, v.t + 0.05, 'sine', ev[1] <= 1 ? 2349 : 1568, 0, 0.14, 0.25);
 				break;
+			case 'thread': // #710: a cord or the string of the flag, already at one point
 			case 'wire': {
 				// Растяжка: a taut twang when a pair is strung across a pack, a thin zing when the thread cuts.
-				const x = (+ev[1] + +ev[3]) / 2, y = (+ev[2] + +ev[4]) / 2;
-				if (ev[5] === 1) {
+				const one = ev[0] === 'thread';
+				const x = one ? +ev[1] : (+ev[1] + +ev[3]) / 2, y = one ? +ev[2] : (+ev[2] + +ev[4]) / 2;
+				if (ev[one ? 3 : 5] === 1) {
 					if (!(v = this.at('wirecut', game, x, y, 0.07, 0, 0.08))) return;
 					this.tone(v.out, v.t, 'sawtooth', 3200, 2200, 0.05, 0.25);
 				} else {
@@ -681,6 +716,7 @@ export class Sound {
 				break;
 			case 'down': {
 				if (!(v = this.atPlayer('down', game, ev[1], 0.28, 1.4, 0.6))) return;
+				this.hushSpeech('down', v.t);
 				const notes = [74, 70, 67, 62];
 				notes.forEach((m, i) => this.tone(v.out, v.t + i * 0.16, 'triangle', mtof(m), mtof(m) * 0.98, 0.5, 0.35));
 				this.thump(v.out, v.t, 110, 40, 0.5, 0.5);
@@ -694,6 +730,7 @@ export class Sound {
 				break;
 			}
 			case 'lvl': {
+				if (game.smithy) return; // shared XP, one short cue from the local reward
 				if (ev[1] !== game.me) {
 					if (!(v = this.atPlayer('lvl', game, ev[1], 0.1, 0.5, 1))) return;
 					this.bell(v.out, v.t, 81, 0.5, 0.5);
@@ -706,6 +743,7 @@ export class Sound {
 			}
 			case 'boss': {
 				if (!(v = this.voice('boss', 0.4, 0, 0, 4))) return;
+				this.hushSpeech('boss', v.t);
 				const o = v.out, t = v.t;
 				this.tone(o, t, 'sawtooth', 36.7, 36.7, 3.5, 0.35, 1.2);
 				this.tone(o, t, 'sawtooth', 37.2, 36.9, 3.5, 0.3, 1.2);
@@ -766,6 +804,7 @@ export class Sound {
 			// #208 «Полночный вальс»: every strike has its own windup sound (heard before the shape is read).
 			case 'lcue': {
 				if (!(v = this.at('lcue', game, +ev[2], +ev[3], 0.26, 0, 1.6))) return;
+				this.hushSpeech('lcue', v.t);
 				const o = v.out, t = v.t, k = ev[1];
 				if (k === 'guards') {
 					this.tone(o, t, 'sawtooth', mtof(43), mtof(50), 0.32, 0.22, 0.035);
@@ -796,6 +835,7 @@ export class Sound {
 				break;
 			case 'ltrapped': // #208 wave 2: the teeth shut — a heavy clank
 				if (!(v = this.atPlayer('ltrapped', game, ev[1], 0.3, 1, 0.7))) return;
+				if (ev[2]) this.hushSpeech('ltrapped', v.t); // the spearmaiden's palisade has no chain to break
 				this.thump(v.out, v.t, 120, 50, 0.3, 0.9);
 				this.tone(v.out, v.t, 'square', 1200, 500, 0.08, 0.2);
 				break;
@@ -814,6 +854,7 @@ export class Sound {
 			case 'peakw': {
 				// Warning toll: three low bells over a rising drone, so the group has time to regroup.
 				if (!(v = this.voice(ev[0], 0.32, 0, 0, 3.6))) return;
+				this.hushSpeech(ev[0], v.t);
 				const o = v.out, t = v.t;
 				for (let i = 0; i < 3; i++) this.bell(o, t + i * 0.9, 45, 1.6, 0.5);
 				this.tone(o, t, 'sawtooth', mtof(33), mtof(40), 3.4, 0.08, 2.5);
@@ -824,6 +865,7 @@ export class Sound {
 			case 'evt': {
 				// Event call: two rising bells, lighter than a peak warning.
 				if (!(v = this.voice('evt', 0.26, 0, 0, 2))) return;
+				this.hushSpeech('evt', v.t);
 				this.bell(v.out, v.t, 69, 1.2, 0.45);
 				this.bell(v.out, v.t + 0.22, 76, 1.4, 0.45);
 				// Golden shade: a quick high sparkle run on top, so it is heard even when the banner is missed.
@@ -880,6 +922,22 @@ export class Sound {
 		}
 	}
 
+	// #662: a quick pair of bells for shared XP. Only a major change gets
+	// the strike and the open chord, so a streak cannot drown out warnings.
+	smithy(kind) {
+		if (kind === 'pick' || kind === 'auto' || kind === 'skip') return this.card(kind === 'skip' ? 'skip' : 'pick');
+		const forge = kind === 'forge', level = kind === 'level';
+		const v = this.voice(forge ? 'legend' : 'lvl', forge ? 0.21 : 0.14, 0, 0, forge ? 0.84 : 0.45);
+		if (!v) return;
+		if (forge) {
+			this.thump(v.out, v.t, 225, 85, 0.11, 0.6);
+			this.hiss(v.out, v.t, 'bandpass', 2400, 1200, 2, 0.095, 0.28);
+		}
+		const notes = forge ? [62, 69, 74, 81] : level ? [74, 81] : [69, 74, 81];
+		notes.forEach((note, i) => this.bell(v.out, v.t + i * (forge ? 0.074 : 0.048), note, forge ? 0.56 : 0.27, 0.46));
+		this.send(v, forge ? 0.45 : 0.2);
+	}
+
 	// Level-up card picked / rerolled / skipped.
 	card(kind) {
 		if (!this.ready()) return;
@@ -891,6 +949,8 @@ export class Sound {
 		} else if (kind === 'skip') {
 			this.bell(v.out, v.t, 69, 0.35, 0.4);
 			this.bell(v.out, v.t + 0.08, 62, 0.4, 0.35);
+		} else if (kind === 'open') {
+			this.bell(v.out, v.t, 88, 0.3, 0.3); // the closed hand with an evolution takes keys again
 		} else {
 			this.bell(v.out, v.t, 81, 0.4, 0.45);
 			this.bell(v.out, v.t + 0.07, 86, 0.6, 0.5);

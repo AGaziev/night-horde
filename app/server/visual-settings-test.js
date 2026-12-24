@@ -137,3 +137,16 @@ for (const g of [full, lite]) {
 }
 
 console.log(`Visual settings: storage, numbers all/crits/off, lite particles ${lite.particles.length}/${full.particles.length}, warnings kept: OK`);
+
+{
+	const g = new Game({send() {}});
+	g.me=1;
+	g.begin({ruleset:'living', players:[{pid:1,hero:'witch',name:'One',x:0,y:0}]});
+	for(let i=0;i<30;i++) g.effect(['hit',10+i%5,20,180,1,1]);
+	assert.equal(g.numbers.length,1, 'nearby living ticks should not stack labels');
+	g.effect(['hit',95,20,20]);
+	assert.equal(g.numbers.length,2);
+	for(let i=0;i<20;i++) g.effect(['hit',200+i*90,10,20,1,1]);
+	assert.ok(g.numbers.length<=12);
+	assert.ok(g.numbers.some(n=>n.v===180));
+}

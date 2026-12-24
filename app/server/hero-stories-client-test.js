@@ -4,6 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { LIVING_STATS } from '../public/shared/living-stats.js';
+import { arsenal } from '../public/shared/living.js';
 import { HEROES, HERO_PERKS, HERO_STORIES, WEAPONS } from '../public/shared/content.js';
 
 // Issue #43: production buildHeroCards + hero-stories.js on a minimal DOM.
@@ -25,6 +27,7 @@ class Node {
 	replaceChildren(...nodes) { this.textContent = ''; this.append(...nodes); }
 	setAttribute(k, v) { this.attrs[k] = String(v); }
 	getAttribute(k) { return this.attrs[k] ?? null; }
+	removeAttribute(k) { delete this.attrs[k]; }
 	addEventListener(name, fn) { this.events.set(name, fn); }
 	closest(sel) {
 		const key = sel.match(/^\[data-([a-z-]+)\]$/)[1].replace(/-([a-z])/g, (_, c) => c.toUpperCase());
@@ -40,7 +43,7 @@ function click(target) { for (let n = target; n; n = n.parent) n.events.get('cli
 
 const nodes = new Map();
 const node = (id) => { if (!nodes.has(id)) nodes.set(id, new Node()); return nodes.get(id); };
-const doc = { getElementById: node, createElement: (tag) => new Node(tag), querySelectorAll: () => [] };
+const doc = { body: new Node('body'), getElementById: node, createElement: (tag) => new Node(tag), querySelectorAll: () => [] };
 const savedDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
 Object.defineProperty(globalThis, 'document', { configurable: true, value: doc });
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hero-stories-client-'));
@@ -124,6 +127,33 @@ test('a click on the hero card picks the hero and does not open a story', () => 
 	click(card);
 	assert.deepEqual(picked, ['alchemist']);
 	assert.equal(dialog.open, false);
+});
+
+test('Living hero cards and stories show the same starting stats and restore classic facts', () => {
+	const { ui, button } = lobby();
+	const players = [{pid:1, hero:'smith'}, {pid:2, hero:'witch', name:'Guest'}];
+	for (const living of [true,false]) {
+		doc.body.classList.toggle('live-mode', living);
+		ui.lastLobby = [{ ruleset: living ? 'living' : 'pve', players }, 1];
+		ui.setTaken(players, 1);
+		for (const [id, { card }] of ui.heroCards) {
+			const {hp, speed} = living ? LIVING_STATS[id] : HEROES[id];
+			const statLine = card.descendants().find(n => n.classList.contains('hero-stats'));
+			assert.match(statLine.textContent, new RegExp(`❤ *${hp}.*➜ *${speed}`), id);
+			click(button(id));
+			const facts = node('hero-story-facts').children.map(li => li.textContent);
+			if (living) {
+				assert.ok(card.title.includes(`Здоровье ${hp}`) && card.title.includes(`Скорость ${speed}`), id);
+				assert.equal(card.getAttribute('aria-label'), card.title);
+				assert.equal(facts[0], `❤ ${hp} · ➜ ${speed}`);
+				assert.ok(facts.some(line => line.includes(arsenal[id][0])));
+				assert.ok(facts.every(line => !line.includes('★') && !line.includes('Родное оружие')));
+			} else {
+				assert.doesNotMatch(card.title, /Здоровье|Скорость/);
+				assert.deepEqual(facts, heroFacts(id));
+			}
+		}
+	}
 });
 
 test.after(() => {

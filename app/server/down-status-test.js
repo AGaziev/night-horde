@@ -44,18 +44,19 @@ function fixture() {
 	const net = { on: (type, fn) => { events[type] = fn; } };
 	new Function('net', 'ui', 'game', 'P', 'HORDE_RULESET', 'sound', 'teamMarks', handlers.join('\n'))(
 		net, ui, game, P, HORDE_RULESET, { snapshot() {} }, { announce() {} });
-	const effect = new Function('state', 'ui', 'game', 'arg', 'HORDE_RULESET', `switch ('down') { ${down} }`);
+	const effect = new Function('state', 'ui', 'game', 'arg', 'HORDE_RULESET', '$', `switch ('down') { ${down} }`);
 	let tm = 0;
 	const snap = st => events.s({ tm: ++tm, p: [Object.assign([2], { [P.st]: st })], fx: [] });
 	const frame = reviving => { game.beingRevived = reviving; ui.updateHud(game); };
 	snap(0);
 	return { game, ui, banners, toasts, additions, status, snap, frame, gap: () => events.s({ tm: ++tm, gap: true, fx: [] }),
-		send: msg => events['down-report'](msg), fall: () => effect({ me: 2 }, ui, game, 2, HORDE_RULESET) };
+		send: msg => events['down-report'](msg), fall: () => effect({ me: 2 }, ui, game, 2, HORDE_RULESET, node) };
 }
 
 function startRun(f, roundId = 'round') {
 	const start = main.match(/game\.begin\(msg\);[\s\S]*?(?=chatBubbles\.reset\(\);)/)[0];
-	new Function('game', 'ui', 'msg', start)(f.game, f.ui, { ruleset: HORDE_RULESET, players: [], roundId });
+	new Function('game', 'ui', 'msg', 'live', start)(f.game, f.ui,
+		{ ruleset: HORDE_RULESET, players: [], roundId }, { begin(m) { assert.equal(m.ruleset, HORDE_RULESET); } });
 }
 
 const restored = { pid: 2, cause, restored: true, roundId: 'round' };

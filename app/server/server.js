@@ -10,8 +10,9 @@ import { createFixedStep } from './fixed-step.js';
 import { runStore, logText } from './runlog.js';
 import { readFeedback, saveFeedback } from './feedback.js';
 import { createLobbyInvites, inviteCapacity, inviteDelivery } from './lobby-invites.js';
+import { LIVING_PROTOCOL } from '../public/js/snapshot-codec.js';
 import { PROTO, clientProto } from './snapshot-codec.js';
-import { TICK_HZ, GAME_VERSION, MAX_PLAYERS } from '../public/shared/content.js';
+import { TICK_HZ, GAME_VERSION, MAX_PLAYERS, smithyEnabled, forgeItemsEnabled, forgeLevelsEnabled } from '../public/shared/content.js';
 import { ProgressStore, vibeBackend, bitrixUid, progressMsg, unlockedOf, isoWeek, hatMsg } from './storage.js';
 import { shopError, utcDay, OG_DAY_CAP } from '../public/shared/shop.js';
 import { campFiles } from './camp-assets.js';
@@ -74,6 +75,7 @@ const MIME = {
 	'.jpeg': 'image/jpeg',
 	'.gif': 'image/gif',
 	'.webp': 'image/webp',
+	'.mp4': 'video/mp4',
 	'.ico': 'image/x-icon',
 	'.woff2': 'font/woff2',
 	'.txt': 'text/plain; charset=utf-8',
@@ -95,9 +97,15 @@ const hub = new Hub((pid, msg, json) => {
 		if (msg.t === 'welcome') msg = { ...msg, voiceKey: s.conn.voiceKey };
 		s.conn.send(json ?? JSON.stringify(msg), msg.t === 's');
 	}
-});
+}, { smithy: smithyEnabled(process.env.HORDE_SMITHY), forgeItems: forgeItemsEnabled(process.env.HORDE_FORGE_ITEMS),
+	forgeLevels: forgeLevelsEnabled(process.env.HORDE_FORGE_LEVELS) });
 const voices = startVoices(hub, byPid);
 hub.isConnected = (pid) => !!byPid.get(pid)?.conn;
+// #724: the closed tab took its sid along. The same portal user gets it back and reconnects as after a drop.
+hub.onReturn = (pid, seat) => {
+	const s = byPid.get(pid), kept = byPid.get(seat);
+	if (s?.uid && kept && s.uid === kept.uid) s.conn?.send(JSON.stringify({ t: 'resume', sid: kept.sid }), false);
+};
 
 function headerName(req) {
 	const raw = req.headers['x-vibe-user-name-encoded'];
@@ -273,9 +281,10 @@ function protoOf(url) {
 	return Number.isInteger(v) && v > 0 ? v : 10;
 }
 
-function attach(s, conn, proto) {
+function attach(s, conn, proto, living) {
 	const p = hub.players.get(s.pid);
-	if (proto !== PROTO && (p?.room?.isHorde || p?.room?.requiresGuardProtocol())) {
+	conn.living = living && proto === PROTO;
+	if ((p?.room?.isLiving && !conn.living) || (proto !== PROTO && (p?.room?.isHorde || p?.room?.smithyClock || p?.room?.requiresGuardProtocol()))) {
 		// An incompatible reconnect must not take over a compatible session or receive unsupported battle state.
 		conn.send(JSON.stringify({ t: 'welcome', v: PROTO, pid: s.pid, name: p.name, room: p.room.code }), false);
 		conn.send(JSON.stringify({ t: 'err', msg: 'Игра обновилась — обновите страницу (F5), чтобы играть дальше' }), false);
@@ -427,6 +436,10 @@ function dispatch(s, msg) {
 	try {
 		const current = hub.players.get(s.pid)?.room;
 		const joining = msg.t === 'join' && typeof msg.code === 'string' ? hub.rooms.get(msg.code.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8)) : null;
+		if ((joining?.isLiving || (msg.t === 'create' && msg.ruleset === 'living')) && !s.conn?.living) {
+			s.conn?.send(JSON.stringify({ t:'err', msg:'Обновите страницу для игры в Орду 2.0' }), false);
+			return;
+		}
 		if ((clientProto.get(s.pid) ?? 0) < PROTO && ((current?.daily && msg.t !== 'leave') || joining?.dailySelected || joining?.daily)) {
 			s.conn?.send(JSON.stringify({ t: 'err', msg: 'Обновите страницу, чтобы участвовать в испытании дня' }), false);
 			return;
@@ -560,7 +573,7 @@ function handleEvents(req, res, url) {
 		clearInterval(hb);
 		detach(s, conn);
 	});
-	attach(s, conn, protoOf(url));
+	attach(s, conn, protoOf(url), url.searchParams.get('living') === LIVING_PROTOCOL);
 }
 
 function handleSend(req, res, url) {
@@ -730,7 +743,7 @@ async function handleLobbyInvites(req, res, url) {
 			const membersNow = new Set([...room.members.values()].map((member) => member.uid));
 			const recipients = (retry ? ids : delivery.ids).filter((id) => !membersNow.has(id));
 			const result = await lobbyInvites.send(recipients, authorization, {
-				code, startsAt, batchId: delivery.id, minutes: delivery.minutes, host: session.portalName || 'Хост',
+				code, startsAt, ruleset: room.ruleset, batchId: delivery.id, minutes: delivery.minutes, host: session.portalName || 'Хост',
 			}, delivery.result?.recipients);
 			const outcomes = new Map((delivery.result?.recipients ?? []).map((r) => [r.id, r]));
 			for (const recipient of result.recipients) outcomes.set(recipient.id, recipient);
@@ -861,7 +874,7 @@ server.on('upgrade', (req, socket, head) => {
 			detach(s, conn);
 		});
 		ws.on('error', () => {});
-		attach(s, conn, protoOf(url));
+		attach(s, conn, protoOf(url), url.searchParams.get('living') === LIVING_PROTOCOL);
 	});
 });
 

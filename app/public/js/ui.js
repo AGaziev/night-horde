@@ -1,11 +1,20 @@
+import { styles } from '/shared/arsenal.js';
 import { dailyLabel } from '/shared/daily.js';
+import { LIVING_STATS } from '/shared/living-stats.js';
 import { BannerQueue, midnightBanner } from '/shared/banner-queue.js';
 import { runClock, runEarly } from '/shared/run-clock.js';
 // DOM screens, HUD, level-up panel, toasts.
-import { ENEMIES, ENEMY_TYPES, HEROES, HERO_VERBS, WEAPONS, PASSIVES, MAX_PLAYERS, MAX_WEAPONS, MAX_PASSIVES, DUOS, DUO_BY_PAIR, duoKey, weaponDef, ROMAN, EVOS, EVO_BY_WEAPON, RARITIES, MODES, MODE_IDS, modeOf, modeLabel, UNLOCKS, unlockProgress, ALTAR_DEALS, OVERCLOCKS, EMBERS, forgeRecipe, ROLES, AFFINITY, AFFINITY_IDS, affinityOf, RELICS, MAX_RELICS, partDef, FINALE } from '/shared/content.js';
+import { ENEMIES, ENEMY_TYPES, HEROES, HERO_VERBS, WEAPONS, PASSIVES, MAX_PLAYERS, LIVING_MAX_PLAYERS, MAX_WEAPONS, MAX_PASSIVES, DUOS, DUO_BY_PAIR, duoKey, weaponDef, ROMAN, EVOS, EVO_BY_WEAPON, RARITIES, MODES, MODE_IDS, modeOf, modeLabel, livingModeLabel, UNLOCKS, unlockProgress, unlockText, ALTAR_DEALS, OVERCLOCKS, EMBERS, forgeRecipe, ROLES, AFFINITY, AFFINITY_IDS, affinityOf, RELICS, MAX_RELICS, partDef, FINALE } from '/shared/content.js';
 import { MAPS, MAP_IDS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
 import { ICON_ATLAS_FILE, ICON_ORDER, iconCell, iconCellStyle } from '/shared/icon-atlas.js';
 import { HORDE_RULESET, HORDE_MAX_HEROES, HORDE_BOSS_AT, HORDE_BOSS_TYPE, HORDE_SECONDS } from '/shared/horde-content.js';
+
+export function heroVerbLine(id, smithy = false, levels = false) {
+	const verb = HERO_VERBS[id];
+	const line = smithy && levels && styles[id] ? styles[id].line : smithy && id === 'smith' ? 'Раскали горн — молоты ударят сильнее'
+		: smithy && id === 'ranger' ? 'На полном гоне рывок оставляет капкан' : verb.line;
+	return `★ ${verb.name}: ${line}`;
+}
 
 // Duos the player has ever opened (per browser): unknown ones show as «???» in card hints.
 const DUO_STORE = 'nh.duos';
@@ -52,7 +61,7 @@ const SOUND_PORTRAIT = '(max-width: 560px) and (min-height: 501px)';
 const lvlText = (id, lvl) => (EVOS[id] ? '★' : DUOS[id] ? ROMAN[lvl - 1] || String(lvl) : String(lvl));
 import { drawHeroPreview } from './render.js';
 import { sprites } from './sprites.js';
-import { P, canBan } from './game.js';
+import { P, displayHealth, canBan } from './game.js';
 import { renderResults } from './results.js';
 
 const $ = (id) => document.getElementById(id);
@@ -89,6 +98,7 @@ export const DAILY_REWARD_RULE = 'В испытании повторы без о
 // #143: one line with the room conditions, the same for the host (panel summary) and the guests.
 export const RULESET_NAMES = Object.freeze({ pve: 'Вместе против ночи', [HORDE_RULESET]: 'Орда против героев' });
 export function lobbyConditions(lobby) {
+	if (lobby.ruleset === 'living') return withAccess(livingModeLabel(lobby), lobby);
 	if (lobby.ruleset === HORDE_RULESET) return withAccess(`${RULESET_NAMES[HORDE_RULESET]} · ${Math.round(HORDE_SECONDS / 60)} мин`, lobby);
 	const daily = lobby.dailySelected === true;
 	const parts = [RULESET_NAMES.pve, modeLabel(modeOf(lobby.mode).id), mapOf(daily ? DEFAULT_MAP : lobby.map).name];
@@ -272,7 +282,8 @@ export class UI {
 			return;
 		}
 		const box = $('toasts');
-		const n = el('div', 'toast' + (kind === 'info' || revival || down ? ' info' : ''), msg);
+		const n = el('div', 'toast' + (kind === 'info' || revival || down || kind?.fallen != null ? ' info' : ''), msg);
+		if (kind?.fallen != null) n.fallen = kind.fallen; // #731: who lies, for the news of the fall
 		if (revival) revival.toast = n;
 		if (down) {
 			n.setAttribute('aria-live', 'off');
@@ -444,9 +455,9 @@ export class UI {
 				li.appendChild(el('span', 'tag', `Герои ${r.heroCount ?? 0}/${HORDE_MAX_HEROES}`));
 				li.appendChild(el('span', 'tag', r.directorPresent ? 'Орда занята' : 'Орда свободна'));
 			} else {
-				li.appendChild(el('span', 'tag tag-mode', modeOf(r.mode).short));
+				li.appendChild(el('span', 'tag tag-mode', r.ruleset === 'living' ? livingModeLabel(r) : modeOf(r.mode).short));
 				if (MAPS[r.map] && r.map !== DEFAULT_MAP) li.appendChild(el('span', 'tag tag-mode', mapOf(r.map).short));
-				li.appendChild(el('span', 'tag', `${r.players ?? '?'}/${MAX_PLAYERS}`));
+				li.appendChild(el('span', 'tag', `${r.players ?? '?'}/${r.ruleset === 'living' ? LIVING_MAX_PLAYERS : MAX_PLAYERS}`));
 			}
 			const closed = r.open === false;
 			if (closed) li.appendChild(el('span', 'tag', ROOM_CLOSED));
@@ -483,21 +494,23 @@ export class UI {
 				card.appendChild(el('span', 'hero-sr', h.name));
 			}
 			card.appendChild(name);
-			card.appendChild(el('div', 'hero-desc', h.desc));
+			const desc = card.appendChild(el('div', 'hero-desc', h.desc));
 			const w = WEAPONS[h.weapon];
 			// #121: the weapon's atlas icon before its name.
 			const wLine = el('div', 'hero-weapon');
+			let weaponLabel;
 			if (w) {
 				wLine.appendChild(atlasIcon(el('span', 'px-inline', w.icon), 'weapon', h.weapon));
-				wLine.appendChild(el('span', '', ` ${w.name}`));
+				weaponLabel = wLine.appendChild(el('span', '', ` ${w.name}`));
 			}
 			card.appendChild(wLine);
-			card.appendChild(el('div', 'hero-stats', `❤ ${h.hp} · ➜ ${h.speed}`));
+			const stats = card.appendChild(el('div', 'hero-stats', `❤ ${h.hp} · ➜ ${h.speed}`));
 			// #232: the hero's verb in one line and the three own weapons (their cards weigh ×2 and carry the hero's badge).
 			const verb = HERO_VERBS[id];
+			let ability, kin;
 			if (verb) {
-				card.appendChild(el('div', 'hero-trait', `★ ${verb.name}: ${verb.line}`));
-				const kin = el('div', 'hero-kin');
+				ability = card.appendChild(el('div', 'hero-trait', heroVerbLine(id)));
+				kin = el('div', 'hero-kin');
 				kin.title = 'Родное оружие: заряжает механику героя';
 				for (const wid of verb.family) if (WEAPONS[wid]) kin.appendChild(atlasIcon(el('span', 'px-inline', WEAPONS[wid].icon), 'weapon', wid));
 				card.appendChild(kin);
@@ -529,7 +542,7 @@ export class UI {
 			const slot = el('div', 'hero-slot');
 			slot.append(card, story);
 			grid.appendChild(slot);
-			this.heroCards.set(id, { card, cv, img, lock, cond, taken, holder, loan });
+			this.heroCards.set(id, { card, cv, img, lock, cond, taken, holder, loan, stats, ability, kin, desc, weaponLabel });
 		}
 		this.selectHero(selected, '#90a4ae');
 	}
@@ -586,7 +599,16 @@ export class UI {
 	setUnlocks(unlocked, stats) {
 		this.unlocked = unlocked;
 		this.achStats = stats;
-		for (const [id, { card, lock, cond }] of this.heroCards) {
+		const smithy = !!this.lastLobby?.[0].smithy;
+		const levels = smithy && this.lastLobby?.[0].forgeLevels;
+		for (const [id, { card, lock, cond, ability, kin, desc, weaponLabel }] of this.heroCards) {
+			const style = levels && styles[id];
+			if (styles[id]) {
+				if (desc) desc.textContent = style?.desc ?? HEROES[id].desc;
+				if (weaponLabel) weaponLabel.textContent = ' ' + (style?.name ?? WEAPONS[HEROES[id].weapon].name);
+			}
+			if (kin) kin.hidden = smithy;
+			if (ability) ability.textContent = heroVerbLine(id, smithy, levels);
 			const open = unlocked.has(id);
 			card.classList.toggle('locked', !open);
 			card.setAttribute('aria-disabled', String(!open));
@@ -594,7 +616,7 @@ export class UI {
 			cond.hidden = open;
 			if (open || !UNLOCKS[id]) continue;
 			const u = UNLOCKS[id];
-			cond.textContent = unlockProgress(id, stats);
+			cond.textContent = unlockProgress(id, stats, smithy, this.lastLobby?.[0].forgeItems);
 			const bar = el('span', 'hero-cond-bar');
 			const fill = el('i');
 			fill.style.width = `${Math.min(100, ((+stats?.[u.stat] || 0) / u.need) * 100).toFixed(0)}%`;
@@ -614,7 +636,8 @@ export class UI {
 		const ownFree = [...open].filter((id) => !this.takenBy.has(id));
 		this.loanOpen = !ownFree.length;
 		let canSwitch = false;
-		for (const [id, { card, taken, holder, loan, lock }] of this.heroCards ?? []) {
+		const living = this.lastLobby?.[0].ruleset === 'living';
+		for (const [id, { card, taken, holder, loan, lock, stats }] of this.heroCards ?? []) {
 			const p = this.takenBy.get(id);
 			const own = mine?.hero === id;
 			const loanable = !p && !open.has(id) && (this.loanOpen || (own && !!mine.loan));
@@ -633,9 +656,13 @@ export class UI {
 
 			const name = HEROES[id].name;
 			const status = p ? 'Занят: ' + p.name : own ? 'Вы' : '';
-			const rule = loanable ? 'На одну ночь' : locked && UNLOCKS[id] ? 'Закрыт: ' + UNLOCKS[id].text.toLowerCase() : '';
-			card.title = [name, status, rule].filter(Boolean).join(' · ');
-			if (p || loanable) card.setAttribute('aria-label', card.title);
+			const rule = loanable ? 'На одну ночь' : locked && UNLOCKS[id] ? 'Закрыт: ' + unlockText(id, this.lastLobby?.[0].smithy, this.lastLobby?.[0].forgeItems).toLowerCase() : '';
+			const { hp, speed } = living ? LIVING_STATS[id] : HEROES[id];
+			const statLine = living ? `❤${hp}  ➜${speed}` : `❤ ${hp} · ➜ ${speed}`;
+			if (stats.textContent !== statLine) stats.textContent = statLine;
+			const details = living ? `Здоровье ${hp} · Скорость ${speed}` : '';
+			card.title = [name, status, rule, details].filter(Boolean).join(' · ');
+			if (p || loanable || living) card.setAttribute('aria-label', card.title);
 			else card.removeAttribute('aria-label');
 		}
 		const heading = $('lobby-hero-title');
@@ -792,6 +819,8 @@ export class UI {
 	}
 
 	renderLobby(lobby, me) {
+		const changedRules = !!this.lastLobby?.[0].smithy !== !!lobby.smithy || !!this.lastLobby?.[0].forgeItems !== !!lobby.forgeItems
+			|| !!this.lastLobby?.[0].forgeLevels !== !!lobby.forgeLevels;
 		this.lastLobby = [lobby, me];
 		$('lobby-code').textContent = lobby.code || '—';
 		const players = Array.isArray(lobby.players) ? lobby.players : [];
@@ -799,7 +828,7 @@ export class UI {
 		const heroes = players.filter((p) => p.role !== 'director');
 		const director = players.find((p) => p.role === 'director');
 		const mine = players.find((p) => p.pid === me);
-		$('lobby-count').textContent = horde ? `${heroes.length}/${HORDE_MAX_HEROES} героев · ${director ? 1 : 0}/1 за орду` : `${players.length}/${MAX_PLAYERS}`;
+		$('lobby-count').textContent = horde ? `${heroes.length}/${HORDE_MAX_HEROES} героев · ${director ? 1 : 0}/1 за орду` : `${players.length}/${lobby.ruleset === 'living' ? LIVING_MAX_PLAYERS : MAX_PLAYERS}`;
 		const list = $('lobby-players');
 		list.textContent = '';
 		let myReady = false;
@@ -830,7 +859,8 @@ export class UI {
 				if (!isDirector) this.selectHero(p.hero, p.color);
 			}
 		}
-		this.setTaken(players, me);
+		if (changedRules && this.unlocked) this.setUnlocks(this.unlocked, this.achStats);
+		else this.setTaken(players, me);
 		this.syncHeroRow(lobby.code, mine);
 		const isHost = lobby.host === me;
 		this.renderConditions(lobby, isHost, horde);
@@ -1045,11 +1075,12 @@ export class UI {
 			return false;
 		}
 		const choices = offer.choices;
+		const living = choices[0]?.kind === 'living';
 		// The Altar swap list levels are part of the key: a reforge under an open swap must redraw the list.
 		const key = choices.map((c) => `${c.kind}:${c.id}:${c.level}:${c.rar ?? ''}:${c.donor ?? ''}:${c.draft ?? ''}:${c.native ?? ''}`
 			+ (Array.isArray(c.replace) ? `:${c.replace.map((r) => `${r.id}:${r.level}`).join(',')}` : '')
 			+ (Array.isArray(c.swap) ? `:swap:${c.swap.map((x) => x.id).join(',')}` : '')).join('|') // #151 wave 2: the belt changed
-			+ JSON.stringify(offer.slots) + JSON.stringify(offer.relicSlots);
+			+ JSON.stringify(offer.slots) + JSON.stringify(offer.relicSlots) + (living ? offer.offerEpoch : '');
 		const sl = Array.isArray(offer.slots) ? offer.slots : null;
 		const pending = offer.pending | 0;
 		$('levelup-pending').textContent = pending > 0 ? `(+${pending} в очереди)` : '';
@@ -1063,6 +1094,7 @@ export class UI {
 		const relicLine = rUsed > 0 || choices.some((c) => c.kind === 'relic') ? ` · Предметы ${rUsed}/${rMax}` : '';
 		$('levelup-slots').textContent = `Оружие ${wUsed}/${wMax} · Артефакты ${pUsed}/${pMax}${relicLine}`;
 		// v20 «Изгнать»: charges on every card button, also when the same cards are sent again (a feather was picked up).
+		if (living) $('levelup-slots').textContent = this.liveUI?.subtitle() ?? 'Одно оружие · выберите находку';
 		const bans = offer.bans | 0;
 		this.bans = bans;
 		for (const b of document.querySelectorAll('#levelup-cards .card-ban')) this.banLabel(b, false);
@@ -1126,7 +1158,14 @@ export class UI {
 			}
 			box.appendChild(wrap);
 		};
+		if (living) $('levelup-title-text').textContent = this.liveUI.source(offer.source);
 		choices.forEach((c, i) => {
+			if (living) {
+				const card = this.liveUI.card(c,i);
+				card.addEventListener('click', () => this.onPick?.(i));
+				add(card,c,i);
+				return;
+			}
 			if (c.kind === 'swap') {
 				const card = el('div', 'card card-evo');
 				// #247: the artifact offered at the Altar shows its pixel icon like the pick card and the HUD slot.
@@ -1627,6 +1666,12 @@ export class UI {
 
 	// Game over
 
+	// #691: the host changed on the open results; a redraw when the sprites arrive must know it too.
+	setOverHost(isHost) {
+		if (this.lastOver) this.lastOver[2] = isHost;
+		$('over-again').hidden = !isHost;
+	}
+
 	renderOver(msg, me, isHost) {
 		this.lastOver = [msg, me, isHost];
 		const title = $('over-title');
@@ -1640,9 +1685,10 @@ export class UI {
 		title.className = 'over-title ' + (grade === 2 ? 'gold' : msg.win ? 'win' : 'lose');
 		const len = msg.len || modeOf(msg.mode).seconds;
 		const left = fin && fin.hpLeft > 0 ? Math.max(1, Math.round(fin.hpLeft * 100)) : 0;
-		let sub = `${modeOf(msg.mode).name} · ${msg.win ? 'Вы продержались' : 'Продержались'} ${runClock(msg.time, len)} из ${runClock(len)}`;
-		if (grade === 2 && fin) sub = `${modeOf(msg.mode).name} · ${dawnEarly(msg.time, len)} · бой ${Math.round(fin.sec)} с${fin.lastHit ? ` · последний удар: ${fin.lastHit}` : ''}`;
-		else if (grade === 1 && fin) sub = `${modeOf(msg.mode).name} · Владыка ушёл в тень — у него оставалось ${left}% здоровья`;
+		const modeName = msg.ruleset === 'living' ? livingModeLabel(msg) : modeOf(msg.mode).name;
+		let sub = `${modeName} · ${msg.win ? 'Вы продержались' : 'Продержались'} ${runClock(msg.time, len)} из ${runClock(len)}`;
+		if (grade === 2 && fin) sub = `${modeName} · ${dawnEarly(msg.time, len)} · бой ${Math.round(fin.sec)} с${fin.lastHit ? ` · последний удар: ${fin.lastHit}` : ''}`;
+		else if (grade === 1 && fin) sub = `${modeName} · Владыка ушёл в тень — у него оставалось ${left}% здоровья`;
 		else if (fin) sub += ` · Владыке оставалось ${left}%`;
 		if (horde) {
 			title.textContent = ownWin ? (director ? 'Орда победила — вы выиграли' : 'Герои победили — вы выиграли') : (director ? 'Герои победили' : 'Орда победила');
@@ -1672,8 +1718,9 @@ export class UI {
 		const mineStat = !horde && Array.isArray(msg.stats) ? msg.stats.find((s) => s.pid === me && s.loan && HEROES[s.hero]) : null;
 		if (mineStat) {
 			const id = mineStat.hero, H = HEROES[id];
+			const forge = msg.card?.players?.find(p => p.pid === me)?.smithy;
 			const line = fresh.includes(id) ? `${H.name} теперь с вами навсегда`
-				: `${H.name} — на одну ночь. Откроется навсегда: ${unlockProgress(id, this.achStats)}`;
+				: `${H.name} — на одну ночь. Откроется навсегда: ${unlockProgress(id, this.achStats, !!forge, !!forge?.items)}`;
 			box.appendChild(el('div', 'over-loan', line));
 			box.hidden = false;
 		}
@@ -1727,6 +1774,7 @@ export class UI {
 		else if (prop === 'width') n.style.width = value;
 		else if (prop === 'hidden') n.hidden = value;
 		else if (prop === 'class') n.className = value;
+		else if (prop === 'title') n.title = value;
 	}
 
 	// #400: bind the private report to the snapshot, even if several arrive between frames.
@@ -1824,9 +1872,13 @@ export class UI {
 		if (!cv) this.resetCaravan();
 		else {
 			this.set('hud-caravan', 'hidden', false);
+			this.set('hud-caravan-reward', 'text', game.ruleset === 'living'
+				? 'Каждый герой получит легендарную карту из груза и 25% опыта до следующего уровня. Живые герои восстановят 20% максимального здоровья.'
+				: game.smithy ? 'Оружие всего отряда станет сильнее. Каждый получит ' + (game.forgeLevels ? '12,5' : '25') + '% опыта до уровня, а живые герои восстановят 20% здоровья.'
+				: 'Награда каждому — легендарная перековка случайного своего предмета (оружию +2 уровня и переброс, артефакту легендарная прибавка) и 25% порога следующего уровня. Если все подходящие предметы максимальны — один переброс. Живым дополнительно лечение на 20% максимального здоровья, павшие не воскреснут. Можно пройти мимо.');
 			if (!this.caravanObserver && typeof ResizeObserver === 'function') this.watchCaravan();
 		}
-		if (cv) this.set('hud-caravan-status', 'text', `◆ Караван · ${cv.status === 'open' ? 'заберите груз' : `охрана ${cv.killed}/${cv.total}`} · ${Math.max(0, Math.ceil(cv.expires - snap.tm))} с · перековка каждому · необязательно`);
+		if (cv) this.set('hud-caravan-status', 'text', `◆ Караван · ${cv.status === 'open' ? 'заберите груз' : `охрана ${cv.killed}/${cv.total}`} · ${Math.max(0, Math.ceil(cv.expires - snap.tm))} с · ${game.ruleset === 'living' ? 'легендарная карта' : game.smithy ? 'усиление оружия' : 'перековка каждому'} · необязательно`);
 		const result = snap.swarmResult && snap.tm >= snap.swarmResult.end && snap.tm < snap.swarmResult.end + 6 ? snap.swarmResult : null;
 		this.set('hud-swarm', 'hidden', !snap.swarm && !result);
 		if (snap.swarm) this.set('hud-swarm', 'text', `Рой: ${snap.swarm.killed}/${snap.swarm.spawned} · 70% к концу натиска`);
@@ -1834,6 +1886,10 @@ export class UI {
 		const op = snap.op;
 		this.set('hud-outposts', 'hidden', !op);
 		if (op) {
+			this.set('hud-outposts', 'title', game.ruleset === 'living'
+				? 'За зачистку всех аванпостов каждый герой получит Знамя победителя и выбранный трофей. Каждый сундук даёт команде опыт и лечение.'
+				: game.smithy ? 'Зачистите все аванпосты, чтобы усилить оружие отряда и получить Знамя победителя. В сундуках опыт и лечение.'
+				: 'Зачистите все аванпосты: Знамя победителя и легендарная перековка каждому. Каждый сундук даёт команде опыт и лечение.');
 			const killed = op.posts.reduce((sum, post) => sum + post[3], 0);
 			this.set('hud-outposts', 'text', op.status === 'closed' ? '⚑ Аванпосты закрыты · награда упущена'
 				: op.status === 'won' ? `⚑ Аванпосты: ${op.cleared}/${op.total} · победа`
@@ -1853,7 +1909,7 @@ export class UI {
 			const xpNext = row[P.xpNext] || 1;
 			this.set('hud-xp-fill', 'width', `${Math.min(100, (row[P.xp] / xpNext) * 100).toFixed(1)}%`);
 			this.set('hud-level', 'text', `Ур. ${row[P.level]}`);
-			const hp = Math.max(0, row[P.hp]);
+			const hp = Math.max(0, displayHealth(game, snap, row));
 			const maxHp = row[P.maxHp] || 1;
 			this.set('hud-hp-fill', 'width', `${Math.min(100, (hp / maxHp) * 100).toFixed(1)}%`);
 			this.set('hud-hp-text', 'text', `${Math.ceil(hp)} / ${maxHp}`);
@@ -1867,7 +1923,7 @@ export class UI {
 			if (this.freedSlot && (performance.now() > this.freedSlot.until || w.length > this.freedSlot.count)) this.freedSlot = null;
 			const freed = !!this.freedSlot && w.length < MAX_WEAPONS;
 			const wKey = weaponRowKey(w, freed);
-			if (this.cache.weapons !== wKey) {
+			if (!game.smithy && this.cache.weapons !== wKey) {
 				this.cache.weapons = wKey;
 				const box = $('hud-weapons');
 				// v20: an overclocked weapon (4th field of a plain weapon) gets a violet frame, a mark and the variant in the title.
@@ -1904,8 +1960,8 @@ export class UI {
 				}
 			}
 		}
-		const pKey = JSON.stringify(game.passives);
-		if (this.cache.passives !== pKey) {
+		const pKey = !game.smithy && JSON.stringify(game.passives);
+		if (!game.smithy && this.cache.passives !== pKey) {
 			this.cache.passives = pKey;
 			const ps = Object.entries(game.passives);
 			fillIcons($('hud-passives'), ps.map(([id, lvl]) => [PASSIVES[id]?.icon || '?', lvl, PASSIVES[id] ? `${PASSIVES[id].name} — артефакт. ${PASSIVES[id].desc}` : id, '', '', ['passive', id]]), `${ps.length}/${MAX_PASSIVES}`, 'Слоты артефактов');
@@ -1950,7 +2006,7 @@ export class UI {
 		for (const r of snap.p) {
 			if (r[P.pid] === game.me) continue;
 			const m = game.meta(r[P.pid]);
-			allies.push(`${r[P.pid]}:${m.name}:${r[P.st]}:${Math.round((r[P.hp] / (r[P.maxHp] || 1)) * 20)}`);
+			allies.push(`${r[P.pid]}:${m.name}:${r[P.st]}:${Math.round((displayHealth(game, snap, r) / (r[P.maxHp] || 1)) * 20)}`);
 		}
 		const aKey = allies.join('|');
 		if (this.cache.allies !== aKey) {
@@ -1972,7 +2028,7 @@ export class UI {
 				li.appendChild(name);
 				const bar = el('div', 'bar');
 				const fill = el('i');
-				fill.style.width = `${down ? 0 : Math.max(0, Math.min(100, (r[P.hp] / (r[P.maxHp] || 1)) * 100))}%`;
+				fill.style.width = `${down ? 0 : Math.max(0, Math.min(100, (displayHealth(game, snap, r) / (r[P.maxHp] || 1)) * 100))}%`;
 				bar.appendChild(fill);
 				li.appendChild(bar);
 				ul.appendChild(li);
@@ -2197,6 +2253,7 @@ export class UI {
 		if (!this.railObserver && typeof ResizeObserver === 'function') {
 			this.railObserver = new ResizeObserver(() => { this.railDirty = true; });
 			for (const n of document.querySelectorAll('.hud-top, #hud-boss')) this.railObserver.observe(n);
+			for (const n of document.querySelectorAll('.hud-center, .hud-right')) this.railObserver.observe(n);
 			addEventListener('resize', () => { this.railDirty = true; });
 		}
 		const now = performance.now();
@@ -2205,7 +2262,12 @@ export class UI {
 		const bottom = (n) => (n && !n.closest('[hidden]') && n.getClientRects().length ? n.getBoundingClientRect().bottom : 0);
 		// The second notice (heart after the dawn bonus) can reach the zooming banner.
 		const warning = this.hasProtectedBanner() ? bottom($('banner')) : 0;
-		const top = Math.round(Math.max(bottom(document.querySelector('.hud-top')), bottom($('hud-boss')), Math.ceil(warning)));
+		// #670. The hand occupies the left column only. Its height can push
+		// right-hand notices down onto the team commands and dash.
+		const hand = this.smithy?.game?.forgeItems && !this.smithy.game.forgeLevels && !this.smithy.panel.hidden;
+		const hud = hand ? Math.max(bottom(document.querySelector('.hud-center')), bottom(document.querySelector('.hud-right')))
+			: bottom(document.querySelector('.hud-top'));
+		const top = Math.round(Math.max(hud, bottom($('hud-boss')), Math.ceil(warning)));
 		if (top !== this.railTop) { this.railTop = top; root.style.setProperty('--hud-rail-top', `${top}px`); }
 	}
 
@@ -2424,12 +2486,17 @@ export class UI {
 	syncOfferDowned(down, pending) {
 		this.downed = !!down;
 		if (!this.levelup) return;
+		const levels = this.smithy?.game?.smithy;
+		// #692: a forge hand stays open and takes the same keys while the hero is down.
+		const open = this.downed && Boolean(levels?.levels && levels.choice);
 		const defer = this.downed && (!this.levelup.hidden || this.forgeBusy());
 		const line = $('hud-down-offer');
 		if (line) {
-			const text = pending > 0 ? `Выбор улучшения ждёт подъёма · ещё ${pending} в очереди` : 'Выбор улучшения ждёт подъёма';
-			if (line.hidden !== !defer) line.hidden = !defer;
-			if (defer && line.textContent !== text) line.textContent = text;
+			const text = open ? 'Пока лежишь, выбирай карты · 1–3'
+				: pending > 0 ? `Выбор улучшения ждёт подъёма · ещё ${pending} в очереди` : 'Выбор улучшения ждёт подъёма';
+			const show = open || defer;
+			if (line.hidden !== !show) line.hidden = !show;
+			if (show && line.textContent !== text) line.textContent = text;
 		}
 		if (defer === !!this.offerDefer) return;
 		this.offerDefer = defer;

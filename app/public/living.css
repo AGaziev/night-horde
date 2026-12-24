@@ -1,0 +1,89 @@
+.create-modes { display:grid; grid-template-columns: 1.25fr 1fr; gap:10px }
+.create-modes .btn { padding-inline:8px }
+#menu-living { color:#b6f4ff; border:1px solid #54c9e6; background:linear-gradient(180deg,#244557,#142637); box-shadow:inset 0 -3px #0e1928 }
+#menu-living:hover { background:#29506a }
+body:not(.live-mode) .live-only,
+.live-mode :is(#lobby-ruleset,#lobby-ruleset-hint,#lobby-mode,#lobby-mode-hint,.daily-pick,#hud-weapons,#hud-passives,#hud-evo,#hud-relics),
+.live-mode .lobby-settings-body > h2:first-child,
+.live-mode #lobby-pve-mode > h2:first-child,
+.live-mode #camp-sections :is([aria-controls="camp-circle-dialog"],[aria-controls="camp-book-dialog"]) { display:none !important }
+#live-training { position:absolute; top:64px; left:32%; transform:translateX(-50%); display:flex; align-items:center; gap:12px; width:536px; font-size:14px; color:#f9ecd4; pointer-events:none; text-shadow:0 2px 3px #000 }
+#live-training small { display:block; font-size:13px; color:#a0ecff; margin-top:3px }
+#live-controls { padding:5px 8px; line-height:1.45; color:#b5efff; background:#0c1724df; border-left:2px solid #6dc9e7 }
+#live-training b { display:block; font-size:17px; color:#ffe09b }
+.live-preview { display:block; flex:none; width:208px; height:54px; image-rendering:pixelated; background:linear-gradient(transparent 65%,#06090e66); border-bottom:1px solid #af946652 }
+#live-status { display:flex; flex-direction:column; align-items:flex-start; font-size:13px; margin-top:6px; max-width:284px; gap:5px }
+#live-status button, #live-rewards { font:inherit; border-radius:5px; background:#101a24e8; color:#e4e6f4; pointer-events:auto }
+#live-status button { cursor:pointer; padding:5px 9px; display:flex; align-items:center; gap:5px; border:1px solid #767a87 }
+#live-status button:hover { border-color:#a1e5f4 }
+.live-total { color:#91e4f7 }
+#live-odds { color:#ffe29e; text-shadow:1px 2px 2px #000 }
+#live-rewards:not(:empty) { display:grid; padding:8px; gap:4px; text-align:left }
+.live-route { display:grid; gap:4px; padding:2px 6px 2px 10px; border-left:3px solid var(--route); font-size:13px }
+.live-route b { display:flex; justify-content:space-between; color:var(--route); gap:18px }
+.live-route b span { font-variant-numeric:tabular-nums }
+.live-route small { color:#f3d9a1; font-size:12px }
+#live-status .live-trophy { text-align:left; font-weight:600 }
+#live-status .live-trophy[aria-pressed=true] { border-color:#f6cb73; color:#ffe4a3; background:#473218 }
+#live-status .live-trophy[aria-pressed=true]::after { content:'✓'; margin-left:auto }
+.live-mode #levelup { width:min(886px,92vw); max-height:calc(50dvh - 8px); bottom:16px }
+.live-mode #levelup .levelup-title { margin-bottom:4px; color:#ffe4ac; font-size:17px }
+.live-mode #levelup .levelup-slots { margin:0 0 6px; color:#ebebed }
+.live-tier-0 { --rim:#c4cbd0 }
+.live-tier-1 { --rim:#80cbfa }
+.live-tier-2 { --rim:#d2a4ff }
+.live-tier-3 { --rim:#ffcf61 }
+.live-card { width:100%; min-height:123px; border:2px solid var(--rim); padding:7px 10px 9px; color:#fffbef; background:linear-gradient(#372a24 0 23px,#211d20 23px,#171e29); border-radius:5px }
+.live-card.live-tier-1 { border-radius:13px 3px }
+.live-card.live-tier-2 { border-radius:4px 17px; background:linear-gradient(#473059 0 23px,#241c31 23px,#1c1929) }
+.live-card.live-tier-3 { border-style:double; border-width:4px; background:linear-gradient(#61411d 0 23px,#3c281c 23px,#251d24) }
+.live-tier-3 .live-rarity::before { content:'♛  ' }
+.live-rarity { color:var(--rim); font-size:11px; text-transform:uppercase; font-weight:700; letter-spacing:1px }
+.live-name { display:flex; gap:8px; align-items:center; justify-content:center; font-size:17px; line-height:1.1; margin:4px 0 }
+.live-desc { font-size:13px; line-height:1.28; text-wrap:pretty; font-weight:450 }
+.live-card .live-preview { height:39px; width:158px }
+.live-card:has(.live-bonus) .live-preview { height:26px; width:100px }
+.live-card:has(.live-bonus) .live-name { margin-block:2px }
+.live-card:has(.live-bonus) .live-desc { line-height:1.16 }
+.live-card .live-value { color:var(--rim); font-size:13px; font-weight:700; line-height:1.2; text-wrap:balance; margin-top:auto; padding-top:5px }
+.live-card .live-cost, .live-row .live-cost { color:#ffb194; font-size:12px; line-height:1.2; font-weight:700; margin-top:3px; opacity:1 }
+.live-bonus { display:flex; flex-direction:column; gap:1px; align-self:stretch; font-size:12px; line-height:1.16; padding:3px 4px; background:#0b111caa; border-left:2px solid var(--school); color:#ebedf5; border-radius:3px }
+.live-bonus b, .live-school b, .live-school strong { color:var(--school) }
+.live-bonus.unlocked { background:color-mix(in srgb,var(--school) 16%,#0b111c) }
+.live-bonus.unlocked b::before { content:'◆  ' }
+.live-schools { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-block:10px }
+.live-school { padding:8px; border-top:2px solid var(--school); background:#171f2d; font-size:13px }
+.live-guide .live-school b { color:var(--school); display:flex; align-items:center; gap:6px; font-size:15px }
+.live-school small { display:block; font-size:12px; color:#b9bfd2; margin:4px 0 }
+.live-school div { display:flex; gap:6px; padding:2px 3px; align-items:baseline }
+.live-school div.active { background:color-mix(in srgb,var(--school) 15%,transparent); font-weight:700 }
+.live-school strong { flex:none; width:12px; text-align:center }
+.live-row .live-value { color:#aff0dd; font-size:13px; margin-top:4px; opacity:1 }
+.live-guide { text-align:left; font-size:14px; line-height:1.4; padding:12px 14px; margin:14px 0; background:#0b111c; border-left:3px solid #70dbc5 }
+.live-guide b { color:#aff0dd }
+.live-guide p { margin:5px 0 0 }
+.live-guide p + b { display:block; margin-top:12px }
+.live-links { margin:4px 0; padding-left:19px }
+.live-links li { margin-top:5px }
+.live-links li::marker { color:#74c6bf }
+.live-icon { display:inline-block; width:16px; height:16px; image-rendering:pixelated; vertical-align:middle; flex:none }
+.live-name .live-icon { width:32px; height:32px }
+.live-mode #levelup .card-ban { min-height:22px; padding:3px }
+#live-book { width:min(890px,90vw); max-width:90vw; color:#ece8dd; max-height:82vh; overflow:auto; background:#131925; padding:0 26px 18px }
+#live-book header,.live-compare { display:flex; align-items:center; justify-content:space-between; gap:12px }
+#live-book header { position:sticky; top:0; padding:18px 0; background:#131925; z-index:1; border-bottom:1px solid #696564 }
+#live-book h2 { margin:0; color:#ffe2a4 }
+#live-book h3,#live-result h3 { margin:18px 0 6px; color:#96cfdd; font-size:16px }
+.live-row { display:grid; grid-template-columns:30% auto; gap:10px; text-align:left; padding:10px 0; border-top:1px solid #ffffff20; font-size:14px; line-height:1.4 }
+.live-row b { color:var(--rim) }
+.live-row .live-icon { margin-right:6px }
+.live-row small { display:block; font-size:12px; opacity:.8 }
+#live-result { background:#10161eba; padding:14px; border:1px solid #795d39; border-radius:7px; text-align:center; margin:10px 0 }
+.live-compare { justify-content:center; margin-bottom:4px }
+.live-cargo { color:#ffdb91; margin:4px }
+#live-result summary { cursor:pointer; color:#99e6ff }
+.live-history { display:flex; flex-wrap:wrap; gap:8px 14px; margin:8px 0 16px; text-align:left }
+.live-history > span { display:inline-flex; align-items:center; gap:5px; font-size:14px; color:var(--rim) }
+.live-mode #live-status { max-width:min(360px,35vw) }
+#live-build { white-space:nowrap; flex-wrap:wrap }
+#live-build .live-total { margin-left:auto }

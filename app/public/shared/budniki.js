@@ -27,12 +27,12 @@ export const TEMPLATES = Object.freeze([
 	T('kills', 'day', { lunch: 1500, night: 2500 }, 0.9, ['portal', 'personal'], 'kills',
 		(n) => `Набей ${n} врагов за день`, (f) => f.kills),
 	T('arsenal', 'run', { lunch: 4, night: 5 }, 0.91, ['portal', 'personal'], 'weapons',
-		(n) => `Собери ${n} оружия в одном забеге`, (f) => f.weapons),
+		(n) => `Собери ${n} оружия в одном забеге`, (f) => f.smithy ?? f.weapons),
 	T('duo', 'run', { lunch: 1, night: 1 }, 0.8, ['personal'], 'duos',
-		() => 'Собери любую связку', (f) => f.duos),
+		() => 'Собери любую связку', (f) => (f.smithy >= 2 ? 1 : f.duos)),
 	T('awards', 'day', { lunch: 3, night: 3 }, 0.88, ['portal', 'personal'], 'awards',
 		(n) => `Получи ${n} награды на итогах за день`, (f) => f.awards),
-	T('level', 'run', { lunch: 30, night: 30 }, 0.91, ['personal'], 'level',
+	T('level', 'run', { lunch: 16, night: 16 }, 0.91, ['personal'], 'level',
 		(n) => `Дорасти героем до ${n} уровня`, (f) => f.lvl),
 	T('revives', 'day', { lunch: 2, night: 3 }, 0.85, ['personal'], 'revives',
 		(n) => `Подними союзников ${n} раза за день`, (f) => f.revives),
@@ -48,7 +48,7 @@ export const TEMPLATES = Object.freeze([
 	T('h_weapon', 'run', { lunch: 4, night: 5 }, 0.9, ['mine'], 'level',
 		(n, h) => `${heroBy(h)} подними «${startWeaponName(h)}» до ${n} уровня`, (f, s) => (f.hero === s.hero ? f.startLvl : 0)),
 	T('h_knives', 'day', { lunch: 150, night: 250 }, 0.88, ['mine'], 'knives',
-		(n) => `Следопытом: ${n} убийств Ножами за день`, (f, s) => (f.hero === s.hero ? f.knifeKills : 0)),
+		(n) => `Следопытом: ${n} убийств Ножами за день`, (f, s) => (f.hero === s.hero ? f.knifeKills : f.smithy >= 2 ? f.smithyKills : 0)),
 ]);
 const BY_K = new Map(TEMPLATES.map((t) => [t.k, t]));
 export const budTemplate = (k) => BY_K.get(k) ?? null;
@@ -214,6 +214,7 @@ export function sanitizeFacts(f) {
 		present: n(f.present, 3600), mode: MODES.includes(f.mode) ? f.mode : 'night', hero: isHero(f.hero) ? f.hero : null,
 		kills: n(f.kills, 1e6), bosses: n(f.bosses, 50), weapons: n(f.weapons, 20), lvl: n(f.lvl, 200), duos: n(f.duos, 20),
 		awards: n(f.awards, 20), revives: n(f.revives, 500), knifeKills: n(f.knifeKills, 1e6), startLvl: n(f.startLvl, 20),
+		...(!f.daily && Number.isInteger(f.smithy) ? { smithy: n(f.smithy, 8), smithyKills: n(f.smithyKills, 1e6) } : {}),
 		daily: f.daily === true, squad: f.squad === true, horde: f.horde === true,
 	};
 }
@@ -266,10 +267,18 @@ function closeTasks(w, done, day) {
 }
 
 // The text of a task as the player sees it (the threshold of the player's main mode, or of a run's mode).
-export function budText(s, mode = 'lunch') {
+export function budText(s, mode = 'lunch', smithy = false, forgeItems = false) {
 	const t = budTemplate(s?.k);
 	if (!t) return '';
-	return t.text(t.kind === 'day' ? s.need ?? s.thr[mode] : s.thr[mode], s.hero);
+	const need = t.kind === 'day' ? s.need ?? s.thr[mode] : s.thr[mode];
+	// Keep the same slot ids, thresholds and completed seals when switching rule sets.
+	if (smithy && forgeItems && s.k === 'arsenal') return `Собери ${need} ${need === 4 ? 'предмета' : 'предметов'} за забег`;
+	if (smithy && forgeItems && s.k === 'duo') return 'Собери два предмета за забег';
+	if (smithy && forgeItems && s.k === 'h_knives') return `${need} убийств за день Ножами или оружием с двумя предметами`;
+	if (smithy && s.k === 'arsenal') return `Дойди до ${need === 4 ? 'IV' : 'V'} ступени ковки за забег`;
+	if (smithy && s.k === 'duo') return 'Соедини два свойства оружия';
+	if (smithy && s.k === 'h_knives') return `${need} убийств за день Ножами или оружием с двумя свойствами`;
+	return t.text(need, s.hero);
 }
 // «3:12 / 5:00», «420 / 600»: progress of a task.
 export function budProgress(s, mode = 'lunch') {

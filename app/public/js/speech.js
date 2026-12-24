@@ -4,6 +4,9 @@ import { HEROES } from '../shared/content.js';
 export const speechRevision = 'silero-cis-base-v5';
 export const speechEnabled = value => value === speechRevision || value === '3cadd1ee6394adea1bd021217a0e650ede09a323';
 
+// #715: teammates fight up to ~2000 units apart, far beyond the range of combat sounds.
+const SPEECH_MAX = 3000;
+
 export function splitSpeech(text) {
 	const parts = [];
 	let rest = Array.from(text);
@@ -82,7 +85,7 @@ export class Speech {
 		if (g.isDirector?.() || !Number.isFinite(g.local?.x) || !Number.isFinite(g.local?.y)) return null;
 		const pt = g.playerPos(pid, {});
 		if (!Number.isFinite(pt?.x) || !Number.isFinite(pt?.y)) return null;
-		const pos = this.sound.spatial(g, pt.x, pt.y);
+		const pos = this.sound.spatial(g, pt.x, pt.y, SPEECH_MAX);
 		return pos.vol > 0 ? pos : null;
 	}
 

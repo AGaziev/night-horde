@@ -88,9 +88,8 @@ export function dashShotDistance2(h, sx, sy, ex, ey, dt) {
 	);
 }
 
-// Contact time in seconds from this tick's start. The object exists only in [from,to].
-// Split at the actual dash stop. A later wall projection retains its ordinary full-tick motion.
-export function dashContactTime(h, sx, sy, ex, ey, dt, radius, from = 0, to = dt) {
+// The same piecewise path is used by projectiles and the Lord's moving wave.
+export function dashTrajectory(h, dt) {
 	const path = h.dashPath;
 	const stop = path ? Math.min(dt, path.duration) : 0;
 	const heroAt = t => {
@@ -101,6 +100,13 @@ export function dashContactTime(h, sx, sy, ex, ey, dt, radius, from = 0, to = dt
 		// Keep the actual dash ray; a later wall projection is its own ordinary movement component.
 		return [x+(h.x-x-dx)*ordinary+dx*dash,y+(h.y-y-dy)*ordinary+dy*dash];
 	};
+	return { stop, heroAt };
+}
+
+// Contact time in seconds from this tick's start. The object exists only in [from,to].
+// Split at the actual dash stop. A later wall projection retains its ordinary full-tick motion.
+export function dashContactTime(h, sx, sy, ex, ey, dt, radius, from = 0, to = dt) {
+	const { stop, heroAt } = dashTrajectory(h, dt);
 	if (to === from) {
 		const [hx, hy] = heroAt(from);
 		return (sx - hx) ** 2 + (sy - hy) ** 2 < radius ** 2 ? from : null;

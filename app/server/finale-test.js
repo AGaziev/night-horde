@@ -78,8 +78,8 @@ function force(r, lord, beats) {
 	r.startCombo(lord, beats);
 }
 
-assert.equal(GAME_VERSION, 'v91.1');
-assert.equal(PROTO, 47); // #42 guard telegraph
+assert.equal(GAME_VERSION, 'v100');
+assert.equal(PROTO, 58); // #699 the lightning out of the cloud
 
 // --- 1. schedule ---
 {

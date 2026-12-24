@@ -12,6 +12,7 @@
 	<link rel="stylesheet" href="/bundles.css">
 	<link rel="stylesheet" href="/camp.css">
 	<link rel="stylesheet" href="/camp-replies.css">
+	<link rel="stylesheet" href="/living.css">
 </head>
 <body>
 	<canvas id="game" aria-label="Игровое поле"></canvas>
@@ -20,17 +21,20 @@
 	<section id="screen-menu" class="screen" hidden>
 		<div class="panel menu-panel">
 			<h1 class="logo">Ночная <span>орда</span></h1>
-			<p class="tagline">Продержитесь до рассвета вместе: 10 минут на обеде или 15 — полную ночь. Оружие бьёт само — вы только двигаетесь.</p>
+			<p class="tagline">Орда 2.0 · 15 минут. WASD — бег, стрелки — атака.<br>Классика · 10 или 15 минут. Оружие бьёт само.</p>
 			<label class="field">
 				<span>Ваше имя</span>
 				<input id="menu-name" type="text" maxlength="20" autocomplete="off" spellcheck="false">
 			</label>
 			<p id="menu-crown" class="menu-crown" hidden></p>
 			<div class="menu-actions">
-				<button id="menu-create" class="btn btn-primary">Создать комнату</button>
+				<div class="create-modes">
+					<button id="menu-create" class="btn btn-primary">Создать комнату</button>
+					<button id="menu-living" class="btn" type="button" title="Одно оружие, 70 находок, до четырёх игроков">Орда 2.0</button>
+				</div>
 				<button class="btn btn-ghost shop-open" data-open-shop type="button"><span class="shop-open-coin" aria-hidden="true"></span><span data-shop-balance>0</span> <span class="shop-open-cases"><span class="shop-open-bundle" aria-hidden="true"></span><span data-shop-cases>0</span></span> · Лавка</button>
 				<button class="btn btn-ghost" data-open-run-history>История забегов</button>
-				<button class="btn btn-ghost" data-open-combinations>Комбинации оружия</button>
+				<button id="menu-combinations" class="btn btn-ghost" data-open-combinations>Комбинации оружия</button>
 				<div class="join-row">
 					<input id="menu-code" type="text" maxlength="8" placeholder="Код комнаты" autocomplete="off" spellcheck="false">
 					<button id="menu-join" class="btn">Войти</button>
@@ -66,6 +70,7 @@
 						</div>
 					</div>
 					<div id="camp-conds" class="camp-conds"></div>
+					<button type="button" data-living-book class="live-only">Книга находок</button>
 				</div>
 				<div class="camp-tools camp-tools-end">
 					<div class="camp-dropdown">
@@ -74,7 +79,7 @@
 							<div class="camp-pages">
 								<button type="button" aria-haspopup="dialog" aria-controls="camp-circle-dialog">Круг у костра</button>
 								<button type="button" aria-haspopup="dialog" aria-controls="camp-role-dialog">Ваша сторона</button>
-								<button type="button" aria-haspopup="dialog" aria-controls="camp-book-dialog">Книга связок</button>
+								<button id="camp-open-book" type="button" aria-haspopup="dialog" aria-controls="camp-book-dialog">Книга связок</button>
 							</div>
 							<button type="button" data-open-run-history aria-haspopup="dialog">История забегов</button>
 							<button class="shop-open camp-wallet" data-open-shop type="button" aria-haspopup="dialog" title="Лавка Свечника"><span>Лавка</span><span class="shop-open-coin" aria-hidden="true"></span><span data-shop-balance>0</span> <span class="shop-open-cases"><span class="shop-open-bundle" aria-hidden="true"></span><span data-shop-cases>0</span></span></button>
@@ -131,6 +136,7 @@
 				</div>
 				<section id="camp-closeup" class="camp-closeup" aria-live="polite" hidden></section>
 			</div>
+			<section class="live-only" id="live-training"></section>
 			<div class="camp-bottom">
 				<div id="lobby-hero-box">
 					<div id="lobby-hero-choices">
@@ -200,11 +206,23 @@
 					</section>
 				</dialog>
 				<p id="lobby-hint" class="muted small center"></p>
+				<dialog id="evolutions" class="panel game-dialog camp-page camp-evolutions" aria-labelledby="evolutions-title">
+					<header class="game-dialog-head"><h2 id="evolutions-title">Эволюции</h2><form method="dialog"><button class="btn btn-ghost btn-small" autofocus>Закрыть</button></form></header>
+					<div class="reel-body">
+						<div class="reel-stage">
+							<button id="evolutions-reel" class="reel-screen" type="button"><video muted loop playsinline tabindex="-1" aria-hidden="true"></video></button>
+							<p id="evolutions-words" class="reel-words" hidden></p>
+						</div>
+						<div id="evolutions-list" class="reel-tabs" role="group" aria-label="Эволюция"></div>
+						<ol id="evolutions-steps" class="reel-steps" role="list" aria-label="Как повторить"></ol>
+					</div>
+				</dialog>
 				<dialog id="camp-book-dialog" class="panel game-dialog camp-page" aria-labelledby="duo-book-title">
 					<form method="dialog"><button class="btn btn-ghost btn-small" autofocus>Закрыть</button></form>
 					<section id="duo-book" class="duo-book">
-						<h2 id="duo-book-title"><span>Книга связок</span> <span id="duo-book-count" class="muted"></span></h2>
-						<div class="camp-book-body">
+						<h2 id="duo-book-title"><span id="camp-book-title">Книга связок</span> <span id="duo-book-count" class="muted"></span></h2>
+						<div id="smithy-book" class="camp-book-body" hidden></div>
+						<div id="classic-book" class="camp-book-body">
 							<button class="btn btn-ghost btn-small" data-open-combinations>Открыть матрицу комбинаций</button>
 							<p class="muted small">Связка — слияние двух оружий 3-го уровня в новое. Открытые вами показаны с именем.</p>
 							<div id="duo-book-grid" class="duo-book-grid"></div>
@@ -334,11 +352,35 @@
 
 	<!-- HUD -->
 	<div id="hud" hidden>
-		<div class="hud-xp"><div id="hud-xp-fill"></div><span id="hud-level">Ур. 1</span></div>
+		<div class="hud-xp">
+			<div id="hud-xp-fill"></div>
+			<span id="smithy-gain" hidden></span>
+			<span id="smithy-burst" hidden></span>
+			<span id="hud-level">Ур. 1</span>
+		</div>
 		<div class="hud-top">
 			<div class="hud-left">
 				<div class="hud-hp"><div id="hud-hp-fill"></div><span id="hud-hp-text"></span></div>
 				<div id="hud-horde-status" class="hud-horde-status" role="status" hidden></div>
+				<div class="live-only" id="live-status">
+					<button id="live-build" data-living-book type="button"></button>
+					<div id="live-odds"></div>
+					<div id="live-controls">WASD — бег · Зажмите стрелки для атаки<br>Подбирайте кристаллы опыта на земле</div>
+					<div id="live-rewards"></div>
+				</div>
+				<section id="hud-smithy" aria-label="Кузня" hidden>
+					<div id="smithy-head"></div>
+					<div id="smithy-choices" role="group" aria-labelledby="smithy-phase" aria-describedby="smithy-hint" hidden>
+						<div class="smithy-title"><b id="smithy-phase"></b><span id="smithy-timer" role="timer"></span></div>
+						<div class="smithy-time"><div id="smithy-fill"></div></div>
+						<div id="smithy-options" role="group"></div>
+						<div class="smithy-footer">
+							<span id="smithy-hint"></span>
+							<button type="button" class="smithy-action" id="smithy-skip" aria-keyshortcuts="T" title="Пропустить предмет и получить +12% к базовому урону" hidden>T Пропустить · Базовый урон +12%</button>
+							<button type="button" class="smithy-action" id="smithy-read" aria-keyshortcuts="R" aria-controls="smithy-options" hidden>R · На паузу</button>
+						</div>
+					</div>
+				</section>
 				<div id="hud-weapons" class="hud-icons"></div>
 				<div id="hud-passives" class="hud-icons hud-icons-small"></div>
 				<div id="hud-relics" class="hud-icons hud-icons-small" hidden></div>
@@ -353,7 +395,7 @@
 				<div id="hud-horde-boss" class="hud-mode hud-horde-boss" hidden></div>
 				<div id="hud-peak" class="hud-peak" hidden></div>
 				<div id="hud-event" class="hud-peak hud-event" hidden></div>
-				<div id="hud-outposts" class="hud-outposts" hidden aria-live="polite" title="Зачистите все аванпосты: Знамя победителя и легендарная перековка каждому. Каждый сундук даёт команде опыт и лечение."></div>
+				<div id="hud-outposts" class="hud-outposts" hidden aria-live="polite"></div>
 				<div class="hud-kills">☠ <span id="hud-kills">0</span></div>
 			</div>
 			<div class="hud-right">
@@ -364,6 +406,7 @@
 				<div id="hud-rescue-live" class="hud-marks-live" aria-live="polite" aria-atomic="true"></div>
 				<div id="hud-lord-live" class="hud-marks-live" role="status" aria-atomic="true"></div>
 				<div id="hud-marks-live" class="hud-marks-live" aria-live="polite" aria-atomic="true"></div>
+				<div id="smithy-live" class="hud-marks-live" role="status" aria-atomic="true"></div>
 				<div id="horde-exit" class="horde-exit" hidden>
 					<button id="horde-leave" class="btn btn-small" type="button">Покинуть матч</button>
 					<span id="horde-exit-hint"></span>
@@ -379,7 +422,7 @@
 		<details id="hud-caravan" class="hud-caravan" hidden>
 			<summary id="hud-caravan-status"></summary>
 			<p>Необязательная цель: охрана сильнее обычных врагов. Уничтожьте всю охрану и коснитесь груза до конца отсчёта.</p>
-			<p>Награда каждому — легендарная перековка случайного своего предмета (оружию +2 уровня и переброс, артефакту легендарная прибавка) и 25% порога следующего уровня. Если все подходящие предметы максимальны — один переброс. Живым дополнительно лечение на 20% максимального здоровья, павшие не воскреснут. Можно пройти мимо.</p>
+			<p id="hud-caravan-reward"></p>
 		</details>
 		<div id="hud-boss" class="hud-boss" hidden>
 			<div class="hud-boss-name" id="hud-boss-name"><span id="hud-boss-title" class="hud-boss-title">Владыка ночи</span><span id="hud-boss-phase" class="hud-boss-phase" hidden></span></div>
@@ -397,6 +440,7 @@
 			<p><b>Слаженность</b> — бонус к урону всего отряда: +4% за каждую разную связку у героев, не больше +20%.</p>
 		</div>
 		<div id="offer-live" class="offer-live" role="status" aria-live="polite"></div>
+			<div id="smithy-dock"></div>
 		<div id="hud-down" class="hud-down" hidden>
 			<span id="hud-down-text" role="status" aria-live="polite" aria-atomic="false">Вы повержены — ждите, пока союзник поднимет вас</span>
 			<!-- #225: an open level-up waits while the hero is down; the panel and its buttons stay free. -->
@@ -483,6 +527,7 @@
 		<div class="panel pause-panel" role="dialog" aria-modal="true" aria-labelledby="pause-title">
 			<h1 id="pause-title" class="pause-title">Пауза</h1>
 			<p id="pause-sub" class="muted center small"></p>
+			<div id="pause-smithy"></div>
 			<div class="pause-actions">
 				<button id="pause-resume" class="btn btn-primary" type="button">Продолжить</button>
 				<button id="pause-quit" class="btn" type="button">Выйти в лобби</button>
@@ -496,6 +541,7 @@
 		<div class="panel over-panel">
 			<h1 id="over-title" class="over-title">Победа</h1>
 			<p id="over-sub" class="muted center"></p>
+			<div id="live-result" class="live-only"></div>
 			<div id="over-unlock" class="over-unlock" hidden></div>
 			<div id="over-hats" class="over-hats" hidden></div>
 			<section id="over-og" class="over-og" aria-label="Огарки за забег" hidden></section>
@@ -524,7 +570,9 @@
 				<button id="over-download" class="btn btn-small" type="button">Скачать .json</button>
 				<p class="muted over-log-hint">Перешлите лог с отзывом — или просто назовите номер.</p>
 			</div>
+			<p id="over-lobby-note" class="muted center" role="status" hidden></p>
 			<div class="lobby-actions">
+				<button id="over-lobby" class="btn btn-primary" hidden>В лобби</button>
 				<button id="over-again" class="btn btn-primary" hidden>Ещё раз</button>
 				<button id="over-menu" class="btn">В меню</button>
 			</div>
@@ -588,6 +636,10 @@
 	<div id="connecting" class="connecting">Подключение…</div>
 
 	<!-- camp-assets -->
+	<dialog id="live-book" class="panel game-dialog">
+		<header><h2>Книга находок</h2><button class="btn btn-small" type="button" id="live-close">Закрыть</button></header>
+		<div id="live-pages"></div>
+	</dialog>
 	<script type="module" src="/js/main.js"></script>
 </body>
 </html>

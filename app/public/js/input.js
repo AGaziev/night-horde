@@ -1,21 +1,18 @@
 // Keyboard (layout-independent via e.code) and a floating touch joystick.
 
-const KEYS = {
-	KeyW: 'up', ArrowUp: 'up',
-	KeyS: 'down', ArrowDown: 'down',
-	KeyA: 'left', ArrowLeft: 'left',
-	KeyD: 'right', ArrowRight: 'right',
-};
+const KEYS = new Set(['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 const JOY_RADIUS = 50;
 
 export class Input {
 	constructor(surface, joyEl) {
-		this.held = { up: false, down: false, left: false, right: false };
+		this.held = {};
+		this.pressOrder = 0;
 		this.joy = { active: false, id: -1, ox: 0, oy: 0, dx: 0, dy: 0 };
 		this.joyEl = joyEl;
 		this.knob = joyEl.firstElementChild;
 		this.enabled = false;
 		this.onDigit = null;
+		this.onSmithy = null; // Only while playing with one weapon. R reads the choice in solo.
 		this.onReroll = null;
 		this.onSkip = null;
 		this.onBan = null;
@@ -36,7 +33,8 @@ export class Input {
 			}
 			const onCard = e.target?.tagName === 'BUTTON' && e.target.classList.contains('card')
 				&& !!e.target.closest?.('#levelup') && !!this.spaceOnCards?.();
-			if (e.code === 'Space' && this.enabled && (e.target?.tagName !== 'BUTTON' || onCard)) {
+			const onSmithy = this.onSmithy && e.target?.classList?.contains('smithy-action');
+			if (e.code === 'Space' && this.enabled && (e.target?.tagName !== 'BUTTON' || onCard || onSmithy || e.target?.matches?.('#live-build, .live-trophy'))) {
 				e.preventDefault();
 				if (!e.repeat) this.onDash?.();
 				return;
@@ -47,9 +45,8 @@ export class Input {
 				e.preventDefault();
 				return;
 			}
-			const k = KEYS[e.code];
-			if (k) {
-				this.held[k] = true;
+			if (KEYS.has(e.code)) {
+				if (!e.repeat) this.held[e.code] = ++this.pressOrder; // don't resurrect a key cleared by blur
 				if (this.enabled) e.preventDefault();
 				return;
 			}
@@ -60,8 +57,15 @@ export class Input {
 			}
 			// #144: X answers a teammate's mark during the run; with nothing to answer it stays «skip» of an offer.
 			if (e.code === 'KeyX' && this.enabled && this.onReply && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && this.onReply()) return;
-			const m = /^(?:Digit|Numpad)([1-3])$/.exec(e.code);
-			if (m && this.onDigit) this.onDigit(Number(m[1]) - 1);
+			const m = /^(?:Digit|Numpad)([1-4])$/.exec(e.code);
+			if (this.onSmithy && (m || e.code === 'KeyR' || e.code === 'KeyT')) {
+				// Manual pause stops movement, but keeps this single choice available.
+				if (e.defaultPrevented || e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey
+					|| e.target?.tagName === 'SELECT' || e.target?.tagName === 'INPUT') return;
+				if (this.onSmithy(m ? Number(m[1]) - 1 : e.code === 'KeyT' ? -1 : 'read')) e.preventDefault();
+				return;
+			}
+			if (m && Number(m[1]) <= 3 && this.onDigit) this.onDigit(Number(m[1]) - 1);
 			else if (e.code === 'KeyR' && this.onReroll) this.onReroll();
 			else if (e.code === 'KeyX' && this.onSkip) this.onSkip();
 			else if (e.code === 'KeyB' && this.onBan) this.onBan();
@@ -71,8 +75,7 @@ export class Input {
 			}
 		});
 		addEventListener('keyup', (e) => {
-			const k = KEYS[e.code];
-			if (k) this.held[k] = false;
+			if (KEYS.has(e.code)) this.held[e.code] = 0;
 		});
 		addEventListener('blur', () => this.reset());
 		// #16: an app switch or a locked phone can drop the finger without a pointerup; never come back holding a direction.
@@ -119,16 +122,29 @@ export class Input {
 	}
 
 	reset() {
-		for (const k in this.held) this.held[k] = false;
+		for (const k in this.held) this.held[k] = 0;
+		this.pressOrder = 0;
 		this.joy.active = false;
 		this.joy.dx = this.joy.dy = 0;
 		this.joyEl.hidden = true;
 	}
 
-	// Returns a reused {x, y} with length ≤ 1.
-	vector() {
-		let x = (this.held.right ? 1 : 0) - (this.held.left ? 1 : 0);
-		let y = (this.held.down ? 1 : 0) - (this.held.up ? 1 : 0);
+	aim() {
+		if (!this.enabled) return null;
+		const k = this.held;
+		// During a reversal the new key wins, even before the old one is released.
+		const x = Math.sign((k.ArrowRight || 0) - (k.ArrowLeft || 0));
+		const y = Math.sign((k.ArrowDown || 0) - (k.ArrowUp || 0));
+		const len = Math.hypot(x, y);
+		return len ? { x: x / len, y: y / len } : null;
+	}
+
+	// Movement (also used by dash and trap escape). Only living reserves arrows for aiming.
+	vector(aimWithArrows = false) {
+		const k = this.held;
+		const arrows = aimWithArrows ? null : k;
+		let x = (k.KeyD || arrows?.ArrowRight ? 1 : 0) - (k.KeyA || arrows?.ArrowLeft ? 1 : 0);
+		let y = (k.KeyS || arrows?.ArrowDown ? 1 : 0) - (k.KeyW || arrows?.ArrowUp ? 1 : 0);
 		if (this.joy.active) {
 			x += this.joy.dx;
 			y += this.joy.dy;

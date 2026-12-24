@@ -3,7 +3,12 @@ import { runClock } from '/shared/run-clock.js';
 import { parseGameVersion } from '/shared/game-version.js';
 // v23 results screen: group numbers, awards, the finale, a tab per player with small canvas charts, events,
 // plus the shareable text and PNG card. Data: `over.card` from the server (server/runlog.js, card()).
-import { modeOf, PLAYER_COLORS, EVENTS, EVENT_INDEX, RELICS } from '/shared/content.js';
+import { modeOf, PLAYER_COLORS, EVENTS, EVENT_INDEX, RELICS, HEROES, WEAPONS } from '/shared/content.js';
+import { SMITHY_NAMES, SMITHY_GEAR } from '/shared/smithy.js';
+import { ITEM_DEFS, ITEM_STEPS, itemNeed } from '/shared/forge-items.js';
+import { smithyEffect } from '/shared/smithy-weapons.js';
+import { common, gearOf, ownedInfo, weaponName } from '/shared/arsenal.js';
+import { pastMove } from '/shared/evolutions.js';
 import { iconCell, iconCellStyle } from '/shared/icon-atlas.js';
 import { sanitizeWear, shopItem } from '/shared/shop.js';
 import { PALETTES, SHEETS } from '/shared/ogranka.js';
@@ -23,6 +28,9 @@ const plural = (n, one, few, many) => {
 	return a > 10 && a < 20 ? many : b === 1 ? one : b >= 2 && b <= 4 ? few : many;
 };
 const times = (n) => `${n} ${plural(n, 'раз', 'раза', 'раз')}`;
+// #734: `revives` credits every helper of one lift, so the squad counts the falls that ended in a lift.
+// `downs` leaves dropped connections out while `lifted` does not: the smaller of the two, hero by hero.
+const teamLifts = (c) => c.players.reduce((n, p) => n + Math.min(p.lifted ?? 0, p.downs ?? 0), 0);
 const STATE = { alive: 'на ногах', down: 'лежит', offline: 'вне сети' };
 const TITLE = (c) => (c.grade === 2 ? 'Владыка повержен' : c.win ? 'Ночь пережита' : 'Орда победила');
 const card = (c) => (c && typeof c === 'object' && Array.isArray(c.players) ? c : null);
@@ -131,11 +139,12 @@ function bigTile(box, v, label, cls = '') {
 }
 
 function groupBlock(c) {
-	const g = c.group ?? { downs: 0, lifted: 0, revives: 0 };
+	const g = c.group ?? { downs: 0 };
 	const box = el('div', 'res-group');
 	bigTile(box, fmtNum(c.kills), 'убито врагов');
 	bigTile(box, g.downs, c.players.length > 1 ? 'падений группы' : plural(g.downs, 'падение', 'падения', 'падений'), g.downs ? 'bad' : 'good');
-	if (c.players.length > 1) bigTile(box, g.revives, 'раз поднимали друг друга', g.revives ? 'good' : '');
+	const lifts = teamLifts(c);
+	if (c.players.length > 1) bigTile(box, lifts, `${plural(lifts, 'раз', 'раза', 'раз')} подняли упавших`, lifts ? 'good' : '');
 	// #229: the same clock as the results header (rounded down, capped by the run length).
 	const len = c.len || modeOf(c.mode).seconds;
 	bigTile(box, runClock(c.time || 0, len), `из ${runClock(len)}`);
@@ -256,6 +265,89 @@ function itemLine(items) {
 	return line;
 }
 
+// Read the rules from this player's archived build. The current lobby and
+// today's server switch do not describe an earlier run.
+function arsenalItems(p) {
+	const ranks = gearOf(p.smithy.items);
+	return Object.entries(ranks).map(([id, n]) => {
+		if (!HEROES[p.hero] || !Object.hasOwn(common, id)) return { name: id };
+		const { title, body, icon } = ownedInfo(p.hero, ranks, id, p.smithy.picks);
+		const past = p.smithy.moves ? null : pastMove(id);
+		return { name: n > 1 && !(id === 'bandage' && p.smithy.picks) ? title + ' ×' + n : title, desc: past?.body ?? body, icon, evo: past?.evo ?? common[id][8] };
+	});
+}
+
+function smithyLines(p) {
+	const b = p.smithy;
+	const weapon = WEAPONS[HEROES[p.hero]?.weapon]?.name ?? 'Кузня';
+	if (b.levels) {
+		const names = arsenalItems(p).map(item => item.name);
+		return [weaponName(p.hero) + ' · Выборов ' + (b.picks ?? b.items).length, names.join(' · ') || 'Без предметов'];
+	}
+	if (b.items) {
+		const names = b.items.map(id => ITEM_DEFS[id]?.name).filter(Boolean);
+		return [weapon + ' · Выборы ' + b.stage + '/' + ITEM_STEPS.length, names.join(' · ') || 'Без предметов'];
+	}
+	const pair = b.pair.map(id => SMITHY_NAMES[id]).join(' → ');
+	const features = [SMITHY_NAMES[b.technique], b.temper && 'Закалка — ' + SMITHY_NAMES[b.temper], SMITHY_NAMES[b.mastery]];
+	return [
+		[weapon, pair, 'Ковка ' + b.stage + '/5'].filter(Boolean).join(' · '),
+		features.filter(Boolean).join(' · '),
+		b.gear.map(id => SMITHY_GEAR[id]?.name).filter(Boolean).join(' · '),
+	];
+}
+
+function smithyBlock(p) {
+	const [title, features] = smithyLines(p);
+	const box = el('div', 'res-smithy');
+	box.appendChild(el('b', '', title));
+	const items = p.smithy.items;
+	if (items) {
+		const row = el('div', 'res-finds');
+		const entries = p.smithy.levels ? arsenalItems(p) : items.map(id => ITEM_DEFS[id] && { ...ITEM_DEFS[id], need: itemNeed(id, items) });
+		for (const item of entries) {
+			if (!item) continue;
+			const label = el('span', 'px-inline');
+			if (item.evo != null) {
+				const pic = el('span', 'smithy-icon arsenal-evolution-icon');
+				pic.setAttribute('aria-hidden', 'true');
+				pic.style.backgroundPositionX = -16 * item.evo + 'px';
+				label.append(pic);
+			} else if (item.icon) {
+				const pic = el('span', 'px-atlas');
+				pic.setAttribute('aria-hidden', 'true');
+				Object.assign(pic.style, iconCellStyle(iconCell(WEAPONS[item.icon] ? 'weapon' : 'passive', item.icon)));
+				label.append(pic);
+			}
+			label.title = [item.desc, item.need].filter(Boolean).join(' ');
+			label.append(item.name + (item.need ? ' · ' + item.need : ''));
+			row.appendChild(label);
+		}
+		box.appendChild(row.children.length ? row : el('span', '', features));
+		return box;
+	}
+	const { pair, temper, mastery } = p.smithy;
+	const hotPrism = temper === 'prism' || mastery === 'double';
+	const orders = mastery === 'reverse' ? [pair, [...pair].reverse()] : [pair];
+	const effect = orders.map(order => smithyEffect(p.hero, order, hotPrism)).filter(Boolean).join(' ↔ ');
+	if (effect) box.appendChild(el('span', '', effect));
+	if (features) box.appendChild(el('span', '', features));
+	const gear = el('div', 'res-finds');
+	for (const id of p.smithy.gear) {
+		const item = SMITHY_GEAR[id];
+		if (!item) continue;
+		const found = el('span', 'px-inline');
+		const pic = el('span', 'px-atlas');
+		pic.setAttribute('aria-hidden', 'true');
+		Object.assign(pic.style, iconCellStyle(iconCell('passive', item.icon)));
+		found.title = item.role + ' · ' + (p.smithy.mastery && item.masteryDesc || item.desc);
+		found.append(pic, item.name);
+		gear.appendChild(found);
+	}
+	if (gear.children.length) box.appendChild(gear);
+	return box;
+}
+
 function renderPlayer(box, p, color, opts = {}) {
 	box.replaceChildren();
 	box.style.setProperty('--c', color);
@@ -269,7 +361,7 @@ function renderPlayer(box, p, color, opts = {}) {
 	const big = el('div', 'pl-big');
 	bigTile(big, p.downs, `${plural(p.downs, 'раз падал', 'раза падал', 'раз падал')}`, p.downs ? 'bad' : 'good');
 	bigTile(big, p.lifted, `${plural(p.lifted, 'раз', 'раза', 'раз')} подняли`, p.lifted ? 'warn' : '');
-	bigTile(big, p.revives, `${plural(p.revives, 'раз', 'раза', 'раз')} поднял сам`, p.revives ? 'good' : '');
+	bigTile(big, p.revives, `${plural(p.revives, 'раз', 'раза', 'раз')} помог поднять`, p.revives ? 'good' : '');
 	box.appendChild(big);
 	const nums = el('div', 'pl-nums');
 	const num = (v, label) => {
@@ -284,10 +376,13 @@ function renderPlayer(box, p, color, opts = {}) {
 	if (p.lord) num(fmtNum(p.lord), 'по Владыке');
 	if (p.drops) num(String(p.drops), 'обрыв связи');
 	box.appendChild(nums);
-	// #234: the evolutions of this hero this run, or how one is made.
-	const evos = (p.fused ?? []).filter(([, , kind]) => kind === 'evo').map(([, name]) => `«${name}»`);
-	box.appendChild(el('p', 'res-note res-evo', evos.length ? `★ Эволюции за забег: ${evos.join(', ')}`
-		: '★ Эволюций за забег не было: оружие 5 ур. + его артефакт дают эволюцию.'));
+	if (p.smithy) box.appendChild(smithyBlock(p));
+	else {
+		// #234: the evolutions of this hero this run, or how one is made.
+		const evos = (p.fused ?? []).filter(([, , kind]) => kind === 'evo').map(([, name]) => `«${name}»`);
+		box.appendChild(el('p', 'res-note res-evo', evos.length ? `★ Эволюции за забег: ${evos.join(', ')}`
+			: '★ Эволюций за забег не было: оружие 5 ур. + его артефакт дают эволюцию.'));
+	}
 
 	// #232: the hero's verb in numbers.
 	if (p.verb) box.appendChild(el('p', 'res-note res-verb', `★ ${p.verb}`));
@@ -426,7 +521,7 @@ export function resultsText(c) {
 	if (c.daily) out.push(`${dailyLabel(c.daily)} · ${c.daily.description} Обычный прогресс не начисляется.`);
 	out.push(`🌙 Ночная орда — ${TITLE(c)} (${modeOf(c.mode).name}, ${runClock(c.time || 0, len)} из ${runClock(len)})`);
 	const g = c.group ?? {};
-	out.push(`Убито ${fmtNum(c.kills)} · падений ${g.downs ?? 0}${c.players.length > 1 ? ` · подняли друг друга ${times(g.revives ?? 0)}` : ''}`);
+	out.push(`Убито ${fmtNum(c.kills)} · падений ${g.downs ?? 0}${c.players.length > 1 ? ` · упавших подняли ${times(teamLifts(c))}` : ''}`);
 	const f = c.fin;
 	if (f) {
 		const taken = Math.round((1 - (f.hpLeft ?? 0)) * 100);
@@ -435,8 +530,9 @@ export function resultsText(c) {
 	for (const a of c.awards ?? []) out.push(`${a.icon} ${a.title}: ${a.name} — ${a.text}`);
 	out.push('');
 	for (const p of c.players) {
-		const top = p.weapons[0] ? `, лучшее — ${p.weapons[0][0]} ${Math.round(p.weapons[0][2])}%` : '';
-		out.push(`${p.name} (${p.heroName}, ур. ${p.level}): убийств ${fmtNum(p.kills)}, урон ${fmtNum(p.dmg)}${top}; падал ${p.downs}, поднимали ${p.lifted}, поднял ${p.revives}`);
+		const top = !p.smithy && p.weapons[0] ? `, лучшее — ${p.weapons[0][0]} ${Math.round(p.weapons[0][2])}%` : '';
+		out.push(`${p.name} (${p.heroName}, ур. ${p.level}): убийств ${fmtNum(p.kills)}, урон ${fmtNum(p.dmg)}${top}; падал ${p.downs}, поднимали ${p.lifted}, помог поднять ${p.revives}`);
+		if (p.smithy) out.push('  ' + smithyLines(p).filter(Boolean).join(' · '));
 		if (p.verb) out.push(`  ${p.verb}`);
 	}
 	if (c.id) out.push('', `Лог #${c.id}`);
@@ -488,19 +584,38 @@ export function resultsCanvas(c, colorOf) {
 	const W = 1080, pad = 56;
 	const awards = (c.awards ?? []).slice(0, 8);
 	const rows = pngRows.get(c);
-	const rowHeight = p => rows?.get(p.pid)?.title ? 104 : 90;
+	const cv = document.createElement('canvas');
+	const g = cv.getContext('2d');
+	const font = (px, w = 600) => `${w} ${px}px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif`;
+	// A full build can have dozens of distinct names. Wrap at item boundaries
+	// before sizing the canvas instead of squeezing them into a single line.
+	const builds = new Map(), buildWidth = W - pad * 2 - 80;
+	g.font = font(19, 500);
+	for (const p of c.players) {
+		if (!p.smithy) continue;
+		const [title, features, finds] = smithyLines(p);
+		const lines = [];
+		let line = '';
+		for (const item of [features, finds].filter(Boolean).join('  ·  ').split(' · ')) {
+			const next = line ? line + ' · ' + item : item;
+			if (p.smithy.levels && line && g.measureText(next)?.width > buildWidth) {
+				lines.push(line);
+				line = item;
+			} else line = next;
+		}
+		lines.push(line);
+		builds.set(p, { title, lines, height: 48 + (lines.length - 1) * 23 });
+	}
+	const rowHeight = p => (rows?.get(p.pid)?.title ? 104 : 90) + (builds.get(p)?.height ?? 0);
 	const playersHeight = c.players.reduce((sum, p) => sum + rowHeight(p) + 14, 0);
 	const H = 360 + (c.fin ? 90 : 0) + Math.ceil(awards.length / 2) * 92 + playersHeight + 90;
-	const cv = document.createElement('canvas');
 	cv.width = W;
 	cv.height = H;
-	const g = cv.getContext('2d');
 	const bg = g.createLinearGradient(0, 0, 0, H);
 	bg.addColorStop(0, '#151827');
 	bg.addColorStop(1, '#0b0d14');
 	g.fillStyle = bg;
 	g.fillRect(0, 0, W, H);
-	const font = (px, w = 600) => `${w} ${px}px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif`;
 	const text = (s, x, y, px, color = '#e8e9f3', w = 600, align = 'left', maxW) => {
 		g.font = font(px, w);
 		g.fillStyle = color;
@@ -519,7 +634,7 @@ export function resultsCanvas(c, colorOf) {
 	const len = c.len || modeOf(c.mode).seconds;
 	text(`${modeOf(c.mode).name} · ${runClock(c.time || 0, len)} из ${runClock(len)} · игроков: ${c.players.length}`, W / 2, 186, 26, '#8d92ad', 500, 'center');
 	const g2 = c.group ?? {};
-	const tiles = [[fmtNum(c.kills), 'убито'], [String(g2.downs ?? 0), 'падений'], [String(g2.revives ?? 0), 'подъёмов']];
+	const tiles = [[fmtNum(c.kills), 'убито'], [String(g2.downs ?? 0), 'падений'], [String(teamLifts(c)), 'подъёмов']];
 	const tw = (W - pad * 2 - 40) / 3;
 	tiles.forEach(([v, l], i) => {
 		const x = pad + i * (tw + 20);
@@ -565,7 +680,7 @@ export function resultsCanvas(c, colorOf) {
 	});
 	y += Math.ceil(awards.length / 2) * 92 + (awards.length ? 10 : 0);
 	for (const p of c.players) {
-		const row = rows?.get(p.pid), h = rowHeight(p), mid = y + h / 2;
+		const row = rows?.get(p.pid), h = rowHeight(p), build = builds.get(p), mid = y + (h - (build?.height ?? 0)) / 2;
 		g.fillStyle = 'rgba(255,255,255,0.04)';
 		roundRect(g, pad, y, W - pad * 2, h, 14);
 		g.fill();
@@ -594,12 +709,17 @@ export function resultsCanvas(c, colorOf) {
 			text(name, x + offset, y + 66, 20, row.title.legend ? '#e8dcc0' : '#c9bfa8', 600, 'left', width - offset);
 		}
 		text(`${p.heroName} · ур. ${p.level}${p.weapons[0] ? ` · ${p.weapons[0][0]} ${Math.round(p.weapons[0][2])}%` : ''}`, x, row?.title ? y + 88 : y + 70, row?.title ? 17 : 20, '#8d92ad', 500, 'left', width);
-		const cols = [[fmtNum(p.kills), 'убийств'], [fmtShort(p.dmg), 'урон'], [String(p.downs), 'падал'], [String(p.lifted), 'подняли'], [String(p.revives), 'поднял']];
+		const cols = [[fmtNum(p.kills), 'убийств'], [fmtShort(p.dmg), 'урон'], [String(p.downs), 'падал'], [String(p.lifted), 'подняли'], [String(p.revives), 'помог']];
 		cols.forEach(([v, l], i) => {
 			const cx = 560 + i * 94;
 			text(v, cx, mid - 1, 28, i === 2 && p.downs ? '#ef9a9a' : '#e8e9f3', 800, 'center', 92);
 			text(l, cx, mid + 25, 17, '#8d92ad', 500, 'center', 92);
 		});
+		if (build) {
+			const top = y + h - build.height;
+			text(build.title, pad + 66, top + 6, 21, '#ffda8b', 700, 'left', buildWidth);
+			build.lines.forEach((line, i) => text(line, pad + 66, top + 33 + i * 23, 19, '#dfd6c6', 500, 'left', buildWidth));
+		}
 		y += h + 14;
 	}
 	text(`Лог #${c.id ?? '—'} · ${c.v ?? ''}`, W / 2, H - 36, 20, '#5d6280', 500, 'center');

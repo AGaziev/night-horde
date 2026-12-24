@@ -73,10 +73,10 @@ body {
 	font: 700 11px system-ui, sans-serif; color: #fff;
 	text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 3px #000;
 }
-.fx-arrow-ally span { font-size: 10px; opacity: 0.9; }
+.fx-arrow-ally span { font-size: 12px; }
 .fx-arrow-mark span { font-size: 11px; font-weight: 700; }
 .fx-arrow-chat span { font-size: 11px; font-weight: 700; max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
-.fx-arrow-down span { font-size: 12px; color: #ff8a80; }
+.fx-arrow-down span { font-size: 15px; font-variant-numeric: tabular-nums; color: #ffa39b; }
 /* Compact caravan bearing when the full label does not fit beside open panels; fixed-width digits keep the cached size. */
 .fx-arrow span.fx-arrow-compact { font-size: 10px; font-variant-numeric: tabular-nums; }
 .fx-minimap {
@@ -530,6 +530,383 @@ input[type="text"]:focus { border-color: var(--accent); }
 .hud-icon b { position: absolute; right: 1px; bottom: -1px; font-size: 9px; color: var(--accent); text-shadow: 0 1px 2px #000; }
 .hud-icons-small .hud-icon { width: 24px; height: 24px; font-size: 12px; }
 
+/* #662. The selected hero's examples share the camp book with the older rules. */
+#smithy-book { line-height: 1.4; }
+#smithy-book h3 { margin: 18px 0 8px; color: var(--wax); font: 700 20px/1.2 var(--camp-font); }
+#smithy-book p { margin: 10px 0; }
+.smithy-book-hero {
+	display: grid;
+	align-items: center;
+	column-gap: 16px;
+	grid-template-columns: 58px 1fr;
+}
+.smithy-book-hero > .smithy-icon { grid-row: span 2; width: 58px; height: 58px; background: var(--wood); border: 1px solid var(--wood-edge); }
+.icons-ready .smithy-book-hero .px-atlas { width: 32px; height: 32px; }
+.smithy-book-hero b { font: 700 24px/1.25 var(--camp-font); color: var(--wax); }
+.smithy-book-properties { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 16px; }
+.smithy-book-property { display: grid; grid-template-columns: 22px 76px 1fr; align-items: center; font-size: 15px; }
+.smithy-book-property b { color: var(--wax); }
+.smithy-book-examples {
+	display: grid;
+	grid-template-columns: max-content 1fr;
+	gap: 5px 24px;
+	padding: 10px 14px;
+	margin-top: 12px;
+	border-left: 2px solid #d59f60;
+	background: var(--wood-dark);
+}
+.smithy-book-examples b { color: var(--wax); }
+.smithy-book-finds, .smithy-book-finds > span { display: flex; align-items: center; gap: 6px; }
+.smithy-book-finds { flex-wrap: wrap; gap: 8px 26px; font-size: 15px; color: var(--wax); }
+.smithy-book-items { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px 24px; }
+.smithy-book-item {
+	display: grid;
+	align-content: start;
+	align-items: center;
+	grid-template-columns: 16px 1fr;
+	gap: 2px 8px;
+	padding: 6px 0;
+	border-top: 1px solid var(--wood-edge);
+	font-size: 16px;
+}
+.smithy-book-item b { color: var(--wax); }
+.smithy-book-item > span:not(.smithy-icon) { grid-column: 2; }
+
+/* #662. A permanent weapon and the occasional choice share the left edge.
+   The rows keep their position while the XP bar responds to smaller gains. */
+#hud-smithy, #smithy-choices {
+	--forge-gold: #ffda8b;
+	--forge-font: 'Alegreya SC', Georgia, serif;
+	width: max-content;
+	font-size: 12px;
+	line-height: 1.25;
+	color: #f7efdf;
+	text-align: left;
+}
+#smithy-head, #smithy-choices {
+	border: 1px solid #735636;
+	border-radius: 6px;
+	background: #121311eb;
+	box-shadow: 0 0 0 2px #0e0b0ae0, inset 0 1px #ffda8b1c;
+}
+#smithy-head { width: 260px; pointer-events: auto; }
+#smithy-head:empty { display: none; }
+.hud-left:has(#hud-smithy:not([hidden])) .hud-hp { width: 260px; }
+.smithy-weapon {
+	display: grid;
+	grid-template-columns: 38px 1fr auto;
+	align-items: center;
+	column-gap: 7px;
+	row-gap: 2px;
+	padding: 5px 8px 6px 6px;
+}
+.smithy-icon { display: grid; width: 16px; height: 16px; place-content: center; }
+.smithy-weapon > .smithy-icon {
+	grid-row: span 2;
+	width: 38px;
+	height: 38px;
+	border: 1px solid #796144;
+	border-radius: 4px;
+	background: #2d241b;
+}
+.icons-ready .smithy-weapon > .smithy-icon .px-atlas { width: 32px; height: 32px; }
+.smithy-name { font: 700 18px/1 var(--forge-font); color: var(--forge-gold); }
+.smithy-gear, .smithy-pair, .smithy-seal { display: flex; align-items: center; gap: 4px; }
+.smithy-gear { gap: 6px; }
+.smithy-found, .smithy-seal { cursor: help; }
+.smithy-pair { grid-column: 2 / -1; gap: 6px; font-weight: 650; min-height: 18px; }
+.smithy-seal[data-kind="prism"] { color: #a7e7fb; }
+.smithy-seal[data-kind="sickle"] { color: #e0ceff; }
+.smithy-seal[data-kind="frost"] { color: #9dcfff; }
+.smithy-seal[data-kind="bomb"] { color: #ffb79b; }
+.smithy-star { color: var(--forge-gold); font-size: 11px; margin-left: -2px; }
+.smithy-blank {
+	width: 52px;
+	text-align: center;
+	color: #c7b598;
+	border: 1px dashed #756143;
+	font: 700 13px/16px var(--forge-font);
+}
+.smithy-arrow { color: #dfc696; font-size: 15px; line-height: 1; }
+.smithy-next { display: flex; justify-content: space-between; padding: 4px 8px; color: #e4d7bf; border-top: 1px solid #57412a; }
+.smithy-by, #smithy-timer { font-variant-numeric: tabular-nums; color: var(--forge-gold); }
+.smithy-technique { color: #d7cdf8; padding: 0 8px 5px; }
+#smithy-choices { width: 308px; margin-top: 7px; padding: 5px; background: #151413f5; border-color: #b28a51; pointer-events: auto; }
+.smithy-title, .smithy-footer { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 0 4px; }
+#smithy-phase { font: 700 17px/21px var(--forge-font); color: var(--forge-gold); }
+#smithy-timer { font-weight: 700; }
+.smithy-time { height: 2px; margin: 3px 4px 5px; background: #483420; }
+#smithy-fill { height: 100%; background: #ffbc57; transform-origin: left center; }
+#smithy-options { display: grid; gap: 2px; }
+.smithy-action {
+	font: inherit;
+	cursor: pointer;
+	color: inherit;
+	border: 1px solid transparent;
+	border-radius: 4px;
+	background: #282520;
+}
+.smithy-option {
+	display: grid;
+	grid-template-columns: 19px 16px 1fr 14px;
+	align-items: center;
+	column-gap: 6px;
+	row-gap: 1px;
+	padding: 4px 5px;
+	text-align: left;
+}
+.smithy-option kbd {
+	grid-row: span 2;
+	border-radius: 3px;
+	background: #11100f;
+	color: #f6ddaf;
+	text-align: center;
+	font: 700 12px/18px var(--mono);
+	box-shadow: 0 1px #836e54;
+}
+.smithy-option b { font-size: 13px; }
+.smithy-effect, .smithy-detail { grid-column: 2 / -1; color: #dfd6c6; }
+.smithy-detail { display: none; color: #c7b899; }
+.smithy-check { grid-row: 1; grid-column: -2; font-weight: 800; font-size: 14px; }
+.smithy-option[aria-pressed="true"] { border-color: #75b886; color: #aeefbb; background: #1c3629; }
+.smithy-option[aria-pressed="true"] .smithy-effect { color: #dbf9e1; }
+.smithy-option:hover, #smithy-read:hover { border-color: #ffd18a; background: #47351e; }
+.smithy-action:focus-visible { outline: 2px solid #fff4ca; outline-offset: -2px; }
+#smithy-choices[data-stage="1"]:not(.reading) .smithy-option { grid-template-columns: 19px 16px 64px 1fr 14px; }
+#smithy-choices[data-stage="1"]:not(.reading) .smithy-effect { grid-column: 4; }
+#smithy-choices[data-stage="1"]:not(.reading) kbd { grid-row: 1; }
+.smithy-footer { margin-top: 4px; min-height: 23px; padding-right: 0; color: #c0e8c7; }
+#smithy-read { padding: 3px 6px; color: var(--forge-gold); border-color: #695539; }
+#smithy-choices.reading { width: 360px; font-size: 14px; padding: 9px; }
+#smithy-choices.reading .smithy-detail { display: block; }
+#smithy-choices.reading .smithy-option { padding: 6px; }
+#smithy-choices.reading .smithy-option b { font-size: 15px; }
+/* #670. The item hand stays by the weapon even in a running party. The timer
+   marks an upcoming pick, never an equipped item or keyboard focus. */
+#hud-smithy.forge-items #smithy-head,
+#smithy-choices.forge-items {
+	font-size: 16px;
+	border-radius: 0;
+	border-block: 2px solid #b28a51;
+	box-shadow: 0 0 0 2px #0e0b0a, inset 0 0 0 2px #372b20;
+}
+.forge-items .smithy-weapon { padding: 6px 9px; }
+.forge-items .smithy-name { line-height: 23px; }
+.forge-items .smithy-weapon > .smithy-icon { border-radius: 0; }
+.smithy-level { color: #b6e8f8; font-variant-numeric: tabular-nums; }
+.smithy-belt { grid-column: 2 / -1; display: flex; align-items: center; gap: 7px; color: #dbcdb8; min-height: 20px; }
+.smithy-belt .waiting { position: relative; }
+.smithy-belt .waiting .smithy-icon { opacity: .58; }
+.smithy-belt .waiting b {
+	position: absolute;
+	right: -5px;
+	bottom: -3px;
+	color: var(--forge-gold);
+	text-shadow: 1px 1px #000, -1px -1px #000, -1px 1px #000, 1px -1px #000;
+}
+.smithy-stance { padding: 0 8px 5px; color: #ffda8b; }
+#smithy-choices.forge-items { width: 360px; padding: 7px 5px; line-height: 1.16; }
+.forge-items #smithy-phase { font-size: 19px; line-height: 24px; }
+.forge-items #smithy-options { gap: 0; }
+.forge-items .smithy-option {
+	grid-template-columns: 22px 16px 1fr auto;
+	padding: 6px 5px;
+	background: #211d18;
+	border-radius: 0;
+	border-top-color: #5e4930;
+}
+.forge-items .smithy-option:hover, #smithy-skip:hover { border-color: var(--forge-gold); background: #47351e; }
+.forge-items .smithy-option kbd { grid-row: 1; font-size: 16px; border-radius: 0; }
+#smithy-choices.forge-items .smithy-option b { font-size: 16px; }
+.smithy-auto { color: var(--forge-gold); font-weight: 700; }
+.smithy-need, .smithy-link { grid-column: 2 / -1; }
+.smithy-need { color: #ffd18a; }
+.smithy-link { color: #b7e5d7; }
+.forge-items .smithy-footer { padding: 0; gap: 2px; flex-wrap: wrap; }
+.forge-items #smithy-hint { width: 100%; color: #f7efdf; }
+.forge-items #smithy-hint:empty { display: none; }
+.forge-items #smithy-read, #smithy-skip { font-size: 16px; padding: 4px 3px; border-color: #796144; border-radius: 0; }
+#smithy-skip { color: #f7efdf; }
+.pause-panel:has(#smithy-choices:not([hidden])) { max-width: 432px; }
+#pause-smithy #smithy-choices { width: 100%; }
+/* #672. Keep a single bottom hand clear of chat/sound (left) and commands/dash
+   (right). Anchor the dock, so the existing arrival animation can't move it sideways. */
+#smithy-dock {
+	position: absolute;
+	bottom: 12px;
+	left: 160px;
+	right: 200px;
+	max-width: 1080px;
+	margin: auto;
+}
+#smithy-dock:empty,
+body:has(#chat-panel:not([hidden])) #smithy-dock,
+body:has(#snd-panel:not([hidden])) #smithy-dock { display: none; }
+#smithy-choices.forge-levels {
+	width: 100%;
+	display: grid;
+	grid-template-columns: 1fr auto;
+	align-items: center;
+	gap: 4px;
+	margin: 0;
+	padding: 4px;
+	background: #151413;
+}
+.forge-levels .smithy-time { grid-column: 1 / -1; margin: 0; visibility: hidden; }
+.forge-levels.covered .smithy-time { visibility: visible; }
+.forge-levels #smithy-fill { transition: none; }
+.forge-levels .smithy-footer { grid-area: 1 / 2; gap: 8px; margin: 0; flex-wrap: nowrap; }
+.forge-levels #smithy-hint { width: auto; }
+.forge-levels #smithy-skip, .forge-levels #smithy-read { padding: 2px 6px; }
+.forge-levels #smithy-skip:disabled { color: #b7ad9f; border-color: transparent; background: none; cursor: default; }
+.forge-levels #smithy-options { grid-column: 1 / -1; display: flex; }
+.forge-levels .smithy-option {
+	flex: 1 1 0;
+	/* #711. The tag stands beside the name while both fit, else it takes the next row and never covers the name. */
+	display: flex;
+	flex-wrap: wrap;
+	align-content: start;
+	gap: 3px 7px;
+	min-width: 0;
+	padding: 6px 9px;
+	line-height: 1.18;
+}
+.forge-levels .smithy-option kbd { position: relative; width: 24px; font-size: 17px; line-height: 23px; }
+#smithy-choices.forge-levels .smithy-option b { max-width: calc(100% - 54px); font-size: 17px; } /* stays beside the key and the icon */
+.forge-levels .arsenal-tag, .card-closes { margin-left: auto; }
+.card-brief, .arsenal-vital .card-closes, .forge-levels .smithy-effect, .forge-levels .smithy-need { flex: 0 0 100%; }
+.card-brief { font-size: 16px; color: #f7efdf; }
+.card-cost { color: #ffc861; }
+.card-extra { display: inline-block; color: #a5d6a7; }
+/* Beside an evolution the ordinary card is narrow: the name of the pal alone. */
+#smithy-options:has(.arsenal-evolution) .pal-hint { display: none; }
+.card-closes { color: #ffb38a; font-size: 14px; }
+.reading .card-brief, .reading .card-closes,
+.forge-levels:not(.reading) .smithy-effect, .forge-levels:not(.reading) .smithy-need { display: none; }
+.forge-levels .smithy-option + .smithy-option { border-left-color: #796144; }
+.forge-levels .smithy-effect { color: #f7efdf; }
+/* #677. A survival card shares the hand with weapons, a calm green field sets it apart. */
+.forge-levels .smithy-option:not([class*='arsenal-']) .arsenal-tag { color: #cbbd9f; }
+.forge-levels .smithy-option.arsenal-vital { background: #15241a; }
+.forge-levels .smithy-option.arsenal-vital:hover { background: #1d3325; }
+.arsenal-tag { color: #a5d6a7; font-size: 12px; line-height: 19px; white-space: nowrap; }
+.arsenal-evolution-icon {
+	background: url('/sprites/evo_cards.png') no-repeat 0 0 / 896px 16px;
+	image-rendering: pixelated;
+}
+#smithy-choices.forge-levels .arsenal-evolution { padding-left: 82px; }
+/* #692. An evolution must read apart from ordinary cards at a glance: the movement first, then the name, then one line. */
+.forge-levels .smithy-option.arsenal-evolution {
+	position: relative;
+	flex-grow: 1.12; /* on top of the room for the sign */
+	background: linear-gradient(110deg, #4a3118, #2a1d14);
+	border: 2px solid #ffc861;
+}
+.card-move {
+	position: absolute;
+	left: 9px;
+	top: 6px;
+	width: 66px;
+	display: grid;
+	justify-items: center;
+	align-content: start;
+	color: #ffe0a2;
+	font: 700 14px/16px var(--forge-font);
+	text-transform: uppercase;
+}
+.card-move-icon { width: 32px; height: 32px; background: url('/sprites/evo_moves.png') no-repeat 0 0 / 128px 32px; image-rendering: pixelated; }
+.card-move-icon.small { display: inline-block; width: 16px; height: 16px; background-size: 64px 16px; }
+#smithy-choices.forge-levels .arsenal-evolution b { font-size: 20px; line-height: 24px; }
+.arsenal-evolution .arsenal-tag { line-height: 14px; margin-block: 5px 0; }
+/* The closed hand: a small padlock over every key until the line above runs out. */
+.covered .smithy-option { cursor: default; }
+.covered .smithy-option kbd { color: transparent; }
+.covered .smithy-option kbd::before, .covered .smithy-option kbd::after { content: ''; position: absolute; left: 50%; transform: translateX(-50%); }
+.covered .smithy-option kbd::before { top: 4px; width: 8px; height: 8px; border: 2px solid #f6ddaf; border-bottom: 0; }
+.covered .smithy-option kbd::after { top: 10px; width: 14px; height: 9px; background: #f6ddaf; }
+.arsenal-learn {
+	position: absolute;
+	left: 50%;
+	bottom: calc(100% + 6px);
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 3px 12px;
+	transform: translateX(-50%);
+	border: 1px solid #dfab59;
+	background: #302214f5;
+	color: #f7efdf;
+	font-size: 16px;
+	white-space: nowrap;
+}
+.arsenal-learn[hidden] { display: none; }
+.arsenal-learn b { color: #ffe0a2; }
+.forge-levels .smithy-option.arsenal-evolution:hover { background: #4a321d; border-color: #ffe2aa; }
+.arsenal-evolution .arsenal-tag, .arsenal-evolution b { color: #ffe0a2; }
+.arsenal-evolution .smithy-need { color: #f3ca84; }
+.arsenal-vitals { grid-column: 2 / -1; color: #a5d6a7; }
+.pause-panel:has(#smithy-choices.forge-levels:not([hidden])) { max-width: 1024px; }
+.pause-panel:has(#smithy-choices.forge-levels:not([hidden])) .pause-actions { max-width: 300px; margin-inline: auto; }
+.arsenal-summary { color: #b6e8f8; cursor: pointer; }
+.arsenal-summary:focus-visible { outline: 2px solid #fff4ca; }
+#hud-smithy:has(.arsenal-list) { position: relative; }
+.arsenal-bag {
+	position: absolute;
+	left: 0;
+	top: 100%;
+	z-index: 1;
+	width: 260px;
+	margin-top: 4px;
+	max-height: 38vh;
+	overflow-y: auto;
+	background: #151413;
+	color: #f7efdf;
+	border: 1px solid #b28a51;
+	padding: 6px 10px;
+}
+.arsenal-found { display: flex; align-items: center; gap: 8px; padding-block: 3px; cursor: help; }
+.arsenal-moves { grid-column: 2 / -1; }
+.arsenal-techniques { display: flex; flex-wrap: wrap; grid-column: 1 / -1; align-items: center; justify-content: space-between; gap: 2px 6px; }
+.arsenal-move { display: inline-flex; gap: 4px; align-items: center; font-size: 14px; line-height: 20px; color: #ffe0a2; cursor: help; }
+.arsenal-action { color: #b6e8f8; }
+.arsenal-action:empty { display: none; }
+.arsenal-meters:not(:empty) { padding: 4px 8px; border-top: 1px solid #57412a; color: #ffda8b; }
+body:has(#hud:not([hidden]) #hud-smithy:not([hidden])) .snd {
+	top: auto;
+	bottom: 6px;
+	left: 56px;
+	flex-direction: row;
+	align-items: end;
+}
+body:has(#hud:not([hidden]) #hud-smithy:not([hidden])) .snd-panel {
+	left: 0;
+	top: auto;
+	bottom: 46px;
+	max-height: calc(100dvh - 60px);
+}
+#smithy-gain, #smithy-burst {
+	position: absolute;
+	top: 0;
+	background: #10232aed;
+	color: #b4efff;
+	padding: 0 12px;
+	border-radius: 0 0 4px 4px;
+	font-size: 12px;
+	font-weight: 700;
+	line-height: 17px;
+	white-space: nowrap;
+}
+#smithy-gain { left: 50%; transform: translateX(-50%); }
+#smithy-burst { right: 60px; color: #ffe2aa; background: #482619f5; font-variant-numeric: tabular-nums; }
+#smithy-gain:not([data-kind="level"]) { color: #ffdd96; background: #302214f5; }
+@media (prefers-reduced-motion: no-preference) {
+	#smithy-choices { animation: smithy-arrive .18s ease-out; }
+	#smithy-fill { transition: transform .24s linear; }
+	#smithy-gain, #smithy-burst { animation: smithy-stamp .24s ease-out; }
+	@keyframes smithy-arrive { from { opacity: 0; transform: translateY(-4px); } }
+	@keyframes smithy-stamp { from { background: #e4faff; color: #12282e; } }
+}
+
 .hud-center { text-align: center; }
 .hud-time { font-family: var(--mono); font-size: 1.6rem; font-weight: 800; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8); }
 .hud-peak {
@@ -567,7 +944,8 @@ input[type="text"]:focus { border-color: var(--accent); }
 .hud-allies .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hud-allies .bar { grid-column: 2; height: 4px; background: rgba(255, 255, 255, 0.12); border-radius: 2px; overflow: hidden; margin-top: 2px; }
 .hud-allies .bar i { display: block; height: 100%; background: var(--ok); }
-.hud-allies li.down .nm { color: var(--danger); }
+.hud-allies li.down { background: rgba(110, 18, 30, 0.72); }
+.hud-allies li.down .nm { color: #ffb3ab; }
 .hud-allies li .dot { width: 8px; height: 8px; box-shadow: none; }
 .hud-allies li .portrait-sm { width: 16px; height: 16px; margin: 0 0 0 -4px; grid-row: span 2; }
 .hud-allies li.down .portrait-sm { filter: grayscale(1) brightness(0.7); }
@@ -794,6 +1172,19 @@ input[type="text"]:focus { border-color: var(--accent); }
 .res-h { margin: 0 0 6px; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
 .res-lead { margin: 0; font-weight: 700; }
 .res-note { margin: 6px 0 0; font-size: 0.85rem; color: var(--muted); }
+.res-smithy {
+	display: grid;
+	gap: 3px;
+	margin-top: 8px;
+	padding: 6px 10px;
+	border-left: 2px solid #c9944b;
+	background: #ffbf5510;
+	font-size: .88rem;
+	color: #e0d9c9;
+}
+.res-smithy b { color: #ffda8b; font-size: 1rem; }
+.res-finds { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.res-finds .px-inline { display: inline-flex; gap: 4px; align-items: center; cursor: help; }
 .res-awards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
 .res-award {
 	display: flex; flex-direction: column; gap: 1px; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.04);

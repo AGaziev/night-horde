@@ -17,7 +17,8 @@ const uiUrl = moduleUrl(browserSource('ui.js')
 	.replace("'./game.js'", JSON.stringify(gameUrl)));
 const { UI, knownDuos, rememberDuo } = await import(uiUrl);
 const { setupLobbyInvites } = await import(moduleUrl(browserSource('lobby-invites.js').replace("'./ui.js'", JSON.stringify(uiUrl))));
-const { historyResult, renderHordeHistory } = await import(moduleUrl(browserSource('run-history.js')
+const { setupRunHistory, historyResult, renderHordeHistory, renderLivingHistory } = await import(moduleUrl(browserSource('run-history.js')
+	.replace("'./living-icons.js'", JSON.stringify(moduleUrl(browserSource('living-icons.js'))))
 	.replace("'./daily-records.js'", JSON.stringify(moduleUrl(browserSource('daily-records.js'))))
 	.replace("'./ui.js'", JSON.stringify(uiUrl)).replace("import { renderResults } from './results.js';", '')));
 
@@ -262,4 +263,94 @@ test('resync dedup uses the snapshot centisecond boundary even when room time ha
 	game.onSnapshot({ tm: 42.25, p: [], fx: [shot, ['eshot', 8, 200, 0, 20, 0, 4, 42.25]] });
 	assert.equal(game.hostile.has(7), false, 'queued old shot is skipped');
 	assert.equal(game.hostile.has(8), true, 'new same-tick shot must survive time rounding');
+});
+
+test('living history distinguishes the old lunch and the full night regardless of time survived', async t => {
+	const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
+	t.after(() => { if (previous) Object.defineProperty(globalThis, 'document', previous); else delete globalThis.document; });
+	const nodes = new Map();
+	const createElement = () => ({
+		children: [], setAttribute() {}, addEventListener(event, fn) { this[event] = fn; },
+		append(...nodes) { this.children.push(...nodes); }, replaceChildren() { this.children = []; }, showModal() {},
+	});
+	const getElementById = id => {
+		if (!nodes.has(id)) nodes.set(id, createElement());
+		return nodes.get(id);
+	};
+	const open = createElement();
+	Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement, getElementById, querySelectorAll: () => [open] } });
+	const recent = ['lunch','night'].map(mode => ({ mode, ruleset:'living', players:[], time:90, at:'2026-01-01' }));
+	t.mock.method(globalThis, 'fetch', async () => Response.json({ recent }));
+	setupRunHistory();
+	await open.click();
+	const [lunch,night] = getElementById('run-history-list').children.map(row => row.children[0].children[1].textContent);
+	assert.match(lunch,/Орда 2\.0 · 10 мин/);
+	assert.match(night,/Орда 2\.0 · 15 мин/);
+});
+
+test('living history renders each finding with its icon and keeps horde results separate', t => {
+	const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
+	t.after(() => { if (previous) Object.defineProperty(globalThis, 'document', previous); else delete globalThis.document; });
+	const createElement = () => ({
+		children: [], style: {}, setAttribute() {}, append(...nodes) { this.children.push(...nodes); },
+		get childElementCount() { return this.children.length; }, replaceChildren() { this.children = []; },
+	});
+	Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement } });
+	const card = createElement();
+	const log = { ruleset: 'living', team: [{ name: 'Ива', hero: 'ranger', level: 4, living: { fork: 2, back: 1 } }] };
+	assert(!renderHordeHistory(card,log));
+	assert(renderLivingHistory(card,log));
+	const [fork,back] = card.children[1].children;
+	assert.equal(fork.children[1].trim(), 'Развилка ×2');
+	assert.equal(back.children[1].trim(), 'Веретено');
+	assert.equal(fork.children[0].className, 'live-icon');
+	assert.notEqual(fork.children[0].style.backgroundPosition,back.children[0].style.backgroundPosition);
+});
+
+test('former director can use all four draft actions on a living late join without a page reload', () => {
+	const handlers = {}, out = [];
+	const net = { on: (key, fn) => { handlers[key] = fn; }, send: msg => out.push(msg) };
+	const game = new Game(net);
+	game.me = 2;
+	game.begin({ ruleset: 'horde', directorPid: 2, players: [] });
+	assert.ok(game.isDirector());
+	const ui = {
+		show(screen) { this.screen = screen; }, renderLate() {}, holdOffer() {}, showOffer() {},
+		hideOffer() {}, focusScreen() {}, setLatePicks(n) { this.left = n; },
+	};
+	const ctx = {
+		net, game, ui, state: {}, stopGame: () => game.stop(), hordeUI: { stop() {} },
+		lobbyInvites: { update() {} }, input: { setEnabled() {} }, live: { begin() {} }, sound: { setMode() {} },
+	};
+	const main = browserSource('main.js');
+	for (const event of ['late', 'lvl']) {
+		const handler = main.match(new RegExp("net.on\\('" + event + "', \\(msg\\) => \\{[\\s\\S]*?\\n\\}\\);"))[0];
+		new Function(...Object.keys(ctx), handler)(...Object.values(ctx));
+	}
+	const queue = [];
+	const room = new Room('LATE', (pid, msg) => { if (pid === game.me) queue.push(msg); });
+	room.setRuleset('living');
+	room.addPlayer(1, 'Hero', 'knight');
+	assert.ok(room.start());
+	room.heroes.get(1).level = 8;
+	room.lateJoin = true;
+	assert.equal(room.beginLateJoin(2, 'Guest', 'ranger'), null);
+	const deliver = () => { for (const msg of queue.splice(0)) handlers[msg.t]?.(msg); };
+	deliver();
+	assert.equal(ui.left, 5);
+	assert.equal(game.isDirector(), false);
+	assert.equal(game.ruleset, 'living');
+	assert.equal(game.directorPid, null);
+	for (const action of ['reroll', 'ban', 'skip', 'pick', 'pick', 'pick', 'pick']) {
+		const epoch = game.offer.offerEpoch;
+		const i = action === 'ban' ? game.offer.choices.findIndex(c => c.ban) : 0;
+		assert.ok(game[action](i), action);
+		const msg = out.shift();
+		assert.equal(msg.t, action);
+		assert.equal(msg.offerEpoch, epoch);
+		room.handle(game.me, msg);
+		deliver();
+	}
+	assert.equal(room.lateDrafts.size, 0);
+	assert.equal(room.heroes.get(game.me).level, 6);
 });

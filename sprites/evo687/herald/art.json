@@ -1,0 +1,189 @@
+{
+	"evo_herald_legs": {
+		"file": "evo_herald_legs.png",
+		"cell": [
+			96,
+			96
+		],
+		"frames": 11,
+		"fps": 10,
+		"anchor": [
+			48,
+			95
+		]
+	},
+	"evo_herald_chick": {
+		"file": "evo_herald_chick.png",
+		"cell": [
+			48,
+			48
+		],
+		"frames": 5,
+		"fps": 12,
+		"anchor": [
+			24,
+			47
+		]
+	},
+	"evo_herald_boom": {
+		"file": "evo_herald_boom.png",
+		"cell": [
+			96,
+			96
+		],
+		"frames": 3,
+		"fps": 12,
+		"anchor": [
+			48,
+			48
+		]
+	},
+	"evo_herald_sled": {
+		"file": "evo_herald_sled.png",
+		"cell": [
+			96,
+			78
+		],
+		"frames": 4,
+		"anchor": [
+			48,
+			39
+		]
+	},
+	"evo_herald_sparks": {
+		"file": "evo_herald_sparks.png",
+		"cell": [
+			64,
+			46
+		],
+		"frames": 4,
+		"fps": 16,
+		"anchor": [
+			32,
+			23
+		]
+	},
+	"evo_herald_ice": {
+		"file": "evo_herald_ice.png",
+		"cell": [
+			80,
+			44
+		],
+		"frames": 4,
+		"anchor": [
+			40,
+			22
+		]
+	},
+	"evo_herald_spray": {
+		"file": "evo_herald_spray.png",
+		"cell": [
+			72,
+			48
+		],
+		"frames": 2,
+		"fps": 14,
+		"anchor": [
+			36,
+			24
+		]
+	},
+	"evo_herald_cap": {
+		"file": "evo_herald_cap.png",
+		"cell": [
+			48,
+			48
+		],
+		"frames": 3,
+		"fps": 6,
+		"anchor": [
+			24,
+			47
+		]
+	},
+	"evo_herald_zzz": {
+		"file": "evo_herald_zzz.png",
+		"cell": [
+			20,
+			20
+		],
+		"frames": 1,
+		"anchor": [
+			10,
+			10
+		]
+	},
+	"evo_herald_sleeper": {
+		"file": "evo_herald_sleeper.png",
+		"cell": [
+			62,
+			40
+		],
+		"frames": 3,
+		"anchor": [
+			31,
+			39
+		]
+	},
+	"evo_herald_heap": {
+		"file": "evo_herald_heap.png",
+		"cell": [
+			96,
+			72
+		],
+		"frames": 3,
+		"anchor": [
+			48,
+			71
+		]
+	},
+	"evo_herald_jingle": {
+		"file": "evo_herald_jingle.png",
+		"cell": [
+			24,
+			24
+		],
+		"frames": 1,
+		"anchor": [
+			12,
+			12
+		]
+	},
+	"evo_herald_floe": {
+		"file": "evo_herald_floe.png",
+		"cell": [
+			80,
+			44
+		],
+		"frames": 3,
+		"anchor": [
+			40,
+			22
+		]
+	},
+	"evo_herald_yawn": {
+		"file": "evo_herald_yawn.png",
+		"cell": [
+			56,
+			56
+		],
+		"frames": 3,
+		"anchor": [
+			28,
+			55
+		]
+	},
+	"evo_herald_puff": {
+		"file": "evo_herald_puff.png",
+		"cell": [
+			40,
+			40
+		],
+		"frames": 3,
+		"fps": 12,
+		"anchor": [
+			20,
+			20
+		]
+	}
+}

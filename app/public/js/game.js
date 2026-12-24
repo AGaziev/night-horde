@@ -1,13 +1,20 @@
+import { poseLife } from '/shared/lord-motion.js';
 import { shopItem } from '/shared/shop.js';
 import { SHEETS } from '/shared/ogranka.js';
 // Client-side game state: own hero prediction, snapshot buffer with interpolation, effect events.
 import { HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, TICK_HZ, SNAPSHOT_HZ, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, RELICS, RELIC_IDS, RELIC_SMOKE, RELIC_HORN } from '/shared/content.js';
 import { mapSpeedAt } from '/shared/maps.js';
+import { ROUTES } from '/shared/living-routes.js';
+import { HUNTS } from '/shared/living-encounters.js';
+import { LIVING_STATS } from '/shared/living-stats.js';
 import { HORDE_RULESET, HORDE_ARENA, HORDE_COMBAT, HORDE_BOSS_AT, HORDE_BOSS_TYPE, hordeDownText } from '/shared/horde-content.js';
 import { MARKS } from '/shared/marks.js';
+import { createSmithy, SMITHY_GEAR } from '/shared/smithy.js';
+import { gearOf, specs } from '/shared/arsenal.js';
+import { rideHeading } from '/shared/evo-mount.js';
 
 // Cards that «Изгнать» accepts: plain weapons, artifacts and overclock variants (the server checks the same).
-export const canBan = (c) => (c?.kind === 'weapon' && !!WEAPONS[c.id]) || c?.kind === 'passive' || c?.kind === 'ovr';
+export const canBan = (c) => (c?.kind === 'living' && c.ban === true) || (c?.kind === 'weapon' && !!WEAPONS[c.id]) || c?.kind === 'passive' || c?.kind === 'ovr';
 
 // Render clock. Snapshots arrive unevenly (tunnel bursts, server tick stalls), so the delay adapts:
 // render time = now - p90(arrival - tm) over the last CLOCK_WINDOW snapshots - p90(snapshot gap) - margin.
@@ -50,12 +57,15 @@ export const TR_STRIDE = 6;
 const TRAP_SNAP_LIFE = 0.3;
 
 // Player row indexes in snapshot `p`.
-export const P = { pid: 0, x: 1, y: 2, hp: 3, maxHp: 4, level: 5, xp: 6, xpNext: 7, st: 8, rev: 9, fx: 10, fy: 11, w: 12, ward: 13, heroShield: 14, verb: 15 }; // #232 verb: [a, b], see server/hero-verbs.js verbRow
+// verb: [a, b] (server/hero-verbs.js), arsenal: [stored, guard, flag state, flag x, flag y] and an optional tail:
+// lodged knives or 0, ready bits, server time of the next planting, weapon geometry (server/arsenal-combat.js arsenalRow).
+export const P = { pid: 0, x: 1, y: 2, hp: 3, maxHp: 4, level: 5, xp: 6, xpNext: 7, st: 8, rev: 9, fx: 10, fy: 11, w: 12, ward: 13, heroShield: 14, verb: 15, arsenal: 16 };
 
 // Own charges drive weapon behavior; a temporary Bastion gift is display-only support.
 export const wardCharges = (row, snap, tm) => (row[P.ward] | 0) + (snap?.wardGift?.get(row[P.pid]) > tm ? 1 : 0);
 
 const EMPTY = [];
+const LIVING_EVENTS = [...EVENTS, ...HUNTS];
 
 function atLord(snap, x, y) {
 	if (!snap?.fin) return false;
@@ -89,6 +99,51 @@ function rescueRow(rs, players) {
 	return null;
 }
 
+// Allow one normal packet interval and a little jitter. Never wait on a
+// lost packet, a down, or a pause to show the authoritative health.
+const MAX_LORD_HIT_DELAY = 1 / SNAPSHOT_HZ + .05;
+
+export function displayHealth(game, snap, row) {
+	const origin = game.lordHitFrames?.get(row[P.pid]);
+	if (!origin || snap.tm < origin.tm || game.frozen || game.awaitingSnapshot || game.teleTm === null) return row[P.hp];
+	const hit = origin.lordHits.get(row[P.pid]);
+	return !hit.played && game.teleTm < hit.at && performance.now() / 1000 - origin.at < MAX_LORD_HIT_DELAY ? hit.before : row[P.hp];
+}
+
+// A second packet can arrive just before the world draws a late hit in
+// the first one. Keep only a reference to the original, never a new FX or deadline.
+function trackLordHealth(pending, snap) {
+	for (const [pid, origin] of pending) {
+		const a = origin.pMap.get(pid), b = snap.pMap.get(pid);
+		if (!snap.fin || !b || b[P.hp] !== a[P.hp] || b[P.maxHp] !== a[P.maxHp] || b[P.st] !== a[P.st]
+			|| snap.at - origin.at >= MAX_LORD_HIT_DELAY || snap.tm - origin.tm > MAX_LORD_HIT_DELAY) pending.delete(pid);
+	}
+	if (snap.lordHits) for (const pid of snap.lordHits.keys()) pending.set(pid, snap);
+}
+
+// Room.hurtPlayer sends adjacent hurt + lcontact events. Split out only a
+// single, unambiguous loss per hero. Never change a row used by game logic.
+function splitLordHits(snap, last) {
+	const rest = [];
+	for (let i = 0; i < snap.fx.length; i++) {
+		const hurt = snap.fx[i], contact = snap.fx[i + 1];
+		if (hurt?.[0] === 'hurt' && contact?.[0] === 'lcontact' && Number.isFinite(contact[3])) {
+			const pid = hurt[1], a = last.pMap.get(pid), b = snap.pMap.get(pid);
+			// Snapshot times are rounded to 10 ms, contact times to 1 ms.
+			const at = contact[3];
+			if (a && b && !a[P.st] && !b[P.st] && a[P.hp] > b[P.hp] && b[P.hp] > 0
+				&& a[P.maxHp] === b[P.maxHp] && at > last.tm && at <= snap.tm + .006
+				&& !snap.fx.some((ev, j) => j !== i && ev?.[0] === 'hurt' && ev[1] === pid)) {
+				(snap.lordHits ??= new Map()).set(pid, { hurt, contact, at: Math.min(snap.tm, at), before: a[P.hp] });
+				i++;
+				continue;
+			}
+		}
+		rest.push(hurt);
+	}
+	if (snap.lordHits) snap.fx = rest;
+}
+
 export class Game {
 	constructor(net) {
 		this.net = net;
@@ -96,6 +151,7 @@ export class Game {
 		this.me = null;
 		this.running = false;
 		this.ruleset = 'pve';
+		this.liveAim = null;
 		this.roundId = null;
 		this.bossSchedule = null;
 		this.directorPid = null;
@@ -109,6 +165,7 @@ export class Game {
 		this.hordeStatusAt = 0;
 		this.hordeResyncTime = -Infinity; this.hordeResyncAt = 0; this.hordeQueuedFx = null;
 		this.hordeFx = [];
+		this.forgeFx = new Map();
 		this.looks = new Map();
 		this.authors = new Map();
 		this.players = new Map(); // pid -> {pid, name, hero, color}
@@ -173,6 +230,8 @@ export class Game {
 		this.lordLights = [];
 		this.lordNight = [];
 		this.lordPoses = [];
+		this.lordCasts = [];
+		this.lordRecovery = null;
 		// #208 wave 2: «Капкан» teeth {x, y, r}, «Цепь» {a, b (pids), max}, «Метка» {pid, r}, «Двойник» puffs — on the
 		// telegraph clock too; tugSide — the last side sent while caught.
 		this.lordTraps = [];
@@ -207,6 +266,8 @@ export class Game {
 	}
 
 	reset() {
+		this.liveAim = null;
+		this.sentAim = null;
 		this.lastHold = this.lastSave = this.rescueSuccess = null;
 		this.looks.clear();
 		this.authors.clear();
@@ -239,6 +300,12 @@ export class Game {
 		this.relicReady = {}; // #151: active item id -> server time it is ready again
 		this.embers = {}; // v20: embers taken so far (message `emb`), shown in the HUD
 		this.offer = null;
+		this.smithy = null;
+		this.forgeItems = false;
+		this.forgeLevels = false;
+		this.forgeFx.clear();
+		this.arsenal = null;
+		this.smithyOpen = false;
 		this.shots.clear();
 		this.numbers.length = 0;
 		this.particles.length = 0;
@@ -304,7 +371,9 @@ export class Game {
 		this.daily = msg.ruleset === HORDE_RULESET ? null : msg.daily ?? null;
 		this.map = msg.ruleset === HORDE_RULESET ? null : msg.map ?? null; // Issue #34: ground and pools of the run
 		this.players.clear();
-		this.ruleset = msg.ruleset === HORDE_RULESET ? HORDE_RULESET : 'pve';
+		this.ruleset = msg.ruleset === 'living' ? 'living' : msg.ruleset === HORDE_RULESET ? HORDE_RULESET : 'pve';
+		this.livingFx = [];
+		this.living = null;
 		this.roundId = this.ruleset === HORDE_RULESET && typeof msg.roundId === 'string' ? msg.roundId : null;
 		this.bossSchedule = this.ruleset === HORDE_RULESET ? {
 			type: msg.bossSchedule?.type || HORDE_BOSS_TYPE,
@@ -315,6 +384,13 @@ export class Game {
 		this.running = true;
 		this.frozen = this.ruleset !== HORDE_RULESET && msg.paused === true;
 		this.menuPause = this.frozen && msg.menu === true;
+		if (msg.smithy && !this.daily && this.ruleset === 'pve') {
+			// The first private update follows start, including on reconnect.
+			this.smithy = createSmithy();
+			this.forgeItems = msg.forgeItems === true;
+			this.forgeLevels = this.forgeItems && msg.forgeLevels === true;
+			this.smithyOpen = this.frozen && msg.smithyOpen === true;
+		}
 		this.count = Array.isArray(msg.players) ? msg.players.length : 1;
 		const br = Array.isArray(msg.broken) ? msg.broken : EMPTY;
 		for (let i = 0; i + 1 < br.length; i += 2) this.broken.add((br[i] | 0) * 100003 + (br[i + 1] | 0));
@@ -340,6 +416,7 @@ export class Game {
 	}
 
 	resetClock() {
+		this.lordHitFrames = new Map();
 		this.offs = [];
 		this.gaps = [];
 		this.clockRef = null;
@@ -356,10 +433,12 @@ export class Game {
 	}
 
 	stop() {
+		if (this.ruleset === 'living') this.clearTelegraphs();
 		this.clearLordPoses();
 		this.cancelDash();
 		this.clearHordeCombat();
 		this.running = false;
+		this.liveAim = null;
 		this.spectate = null;
 		this.spectateTargets = EMPTY;
 		this.beingRevived = false;
@@ -368,6 +447,12 @@ export class Game {
 		this.offer = null;
 		this.frozen = false;
 		this.menuPause = false;
+		this.smithy = null;
+		this.forgeItems = false;
+		this.forgeLevels = false;
+		this.forgeFx.clear();
+		this.arsenal = null;
+		this.smithyOpen = false;
 	}
 
 	// One hero in the run: Esc / ⏸ pause and level-up offers stop the server.
@@ -380,12 +465,16 @@ export class Game {
 	isDirector() { return this.ruleset === HORDE_RULESET && this.directorPid === this.me; }
 
 	// Server pause state. After a pause the snapshot clock restarts, so the world does not jump.
-	setPause(on, menu) {
+	setPause(on, menu, smithy = false) {
 		if (this.ruleset === HORDE_RULESET) return;
 		const was = this.frozen;
 		this.frozen = !!on;
 		this.menuPause = !!on && !!menu;
-		if (on && !was) this.discardPrediction();
+		this.smithyOpen = !!on && !!smithy && !!this.smithy;
+		if (on && !was) {
+			this.lordHitFrames.clear();
+			this.discardPrediction();
+		}
 		if (was && !on) {
 			// Keep drawing the frozen frame until the first new snapshot re-anchors the clock.
 			this.offs = [];
@@ -432,13 +521,43 @@ export class Game {
 	passiveLevel(id) { return this.passives[id] || 0; }
 	// Accumulated artifact value: card rarity makes it differ from perLevel × level (server recalcMods does the same).
 	passiveVal(id) { return this.pvals[id] ?? PASSIVES[id].perLevel * this.passiveLevel(id); }
+	// Each private update carries a fresh item list. Movement prediction runs every frame.
+	arsenalBuild() {
+		const items = this.smithy?.items ?? EMPTY;
+		if (this.arsenal?.items !== items) {
+			const hero = this.meta(this.me).hero, ranks = gearOf(items);
+			this.arsenal = { items, ranks, stats: specs(hero, ranks) };
+		}
+		return this.arsenal;
+	}
+
+	dashCooldown() {
+		return this.forgeLevels ? this.arsenalBuild().stats.dash : DASH.cooldown;
+	}
+
 	speedMul() {
+		if (this.ruleset === 'living') return 1 + .07 * (this.living?.build?.speed ?? 0);
+		if (this.forgeLevels) return this.arsenalBuild().stats.speed / HEROES[this.meta(this.me).hero].speed;
+		if (this.smithy) {
+			const fast = this.forgeItems ? this.smithy.speedBonus : this.smithy.gear.includes('path');
+			return fast ? SMITHY_GEAR.path.speed : 1;
+		}
 		const speed = 1 + this.passiveVal('swift') + (this.inBanner() ? EVOS.banner.levels[0].speedBuff : 0);
 		return this.ruleset === HORDE_RULESET ? speed * (1 - (this.hordeStatus(this.me)?.slow || 0)) : speed * (this.daily?.mods.speed ?? 1);
 	}
 
 	// Prediction speed at a point: run modifiers times the map ground («Гиблая топь» pools), as the server simulates enemies.
-	moveMulAt(x, y) { return this.speedMul() * mapSpeedAt(this.map, x, y); }
+	moveMulAt(x, y) {
+		const ride = this.ride(); // off the ground: pools do not slow it
+		return this.speedMul() * (ride ? ride.speed : mapSpeedAt(this.map, x, y));
+	}
+
+	// #687: something carries the own hero, p[16][10] = [speed %, until in hundredths, glides, degrees a second].
+	ride() {
+		if (!this.forgeLevels) return null;
+		const q = this.myRow()?.[P.arsenal]?.[10];
+		return q && this.teleNow() * 100 < q[1] ? { speed: q[0] / 100, glide: !!q[2], turn: q[3] } : null;
+	}
 
 	clearHordeCombat() {
 		this.hordeStatuses.clear(); this.hordeFx.length = 0;
@@ -606,6 +725,8 @@ export class Game {
 		if (last && tm < last.tm - 1) {
 			// Server time went backwards: a new run.
 			this.snaps.length = 0;
+			this.livingFx.length = 0;
+			this.forgeFx.clear();
 			this.resetClock();
 			this.shots.clear();
 			this.hostile.clear();
@@ -630,6 +751,7 @@ export class Game {
 			trap: Array.isArray(msg.trap) ? msg.trap : null,
 			dawn: Array.isArray(msg.dawn) ? msg.dawn : null,
 			k: msg.k | 0,
+			route: this.ruleset==='living' && ROUTES[msg.route?.id] && Array.isArray(msg.route.points) ? msg.route : null,
 			op: msg.op && Array.isArray(msg.op.posts) ? msg.op : null,
 			cv: msg.cv && Number.isFinite(msg.cv.x) && Number.isFinite(msg.cv.y) ? msg.cv : null,
 			trophy: Array.isArray(msg.trophy) ? msg.trophy : EMPTY,
@@ -648,7 +770,7 @@ export class Game {
 			swarm: msg.swarm ?? null,
 			swarmResult: msg.swarmResult ?? null,
 			pk: Array.isArray(msg.pk) && PEAKS[msg.pk[0]] ? msg.pk : null,
-			ev: Array.isArray(msg.ev) && EVENTS[msg.ev[0]] ? msg.ev : null,
+			ev: Array.isArray(msg.ev) && this.eventDefs[msg.ev[0]] ? msg.ev : null,
 			mk: Array.isArray(msg.mk) ? msg.mk : EMPTY,
 			pol: Array.isArray(msg.pol) ? msg.pol : EMPTY, // #231 «Громовые вешки»: [id, pid, x, y, until]
 			pla: Array.isArray(msg.pla) ? msg.pla : EMPTY, // their arcs [ownerPid, a, b]: a/b > 0 a rod id, < 0 minus a hero pid
@@ -656,13 +778,30 @@ export class Game {
 		};
 		// Wave 4: a phase step of the event (the cursed chest opened) gets its own banner.
 		const pe = this.snaps.length ? this.snaps[this.snaps.length - 1].ev : null;
-		if (snap.ev && pe && pe[0] === snap.ev[0] && pe[2] !== snap.ev[2]) this.onEvent('evphase', EVENTS[snap.ev[0]], snap.ev[2]);
+		if (snap.ev && pe && pe[0] === snap.ev[0] && pe[2] !== snap.ev[2]) this.onEvent('evphase', this.eventDefs[snap.ev[0]], snap.ev[2]);
 		for (const row of snap.p) if (Array.isArray(row)) snap.pMap.set(row[P.pid], row);
+		if (this.ruleset === 'living' && snap.fin && prevTm !== null && !this.frozen && !this.awaitingSnapshot
+			&& tm - prevTm <= MAX_LORD_HIT_DELAY && snap.fx.some(ev => ev?.[0] === 'lcontact')) splitLordHits(snap, last);
+		if (this.lordHitFrames.size || snap.lordHits) trackLordHealth(this.lordHitFrames, snap);
 		this.setGuards(msg.gd);
 		snap.rs = rescueRow(msg.rs, snap.pMap);
 		for (const ev of snap.fx) if (Array.isArray(ev)) {
 			this.shotEvent(ev);
+			// The first segment can finish before the snapshot itself. Queue on
+			// receipt, then interpolate on the same display clock as the enemies.
+			if (ev[0] === 'living' && this.ruleset === 'living' && Number.isFinite(ev[10])) {
+				const start = ev[10] / 1000;
+				if (ev[2] === 'recall') {
+					for (const item of this.livingFx) {
+						if (item.ev[1] === ev[1] && item.ev[2] === 'orbit' && item.start < start) item.until = start;
+					}
+				} else this.livingFx.push({ ev, start });
+			}
 			if (ev[0] === 'dawn') this.dawnSeen = true;
+		}
+		// Restore still active flasks without replaying impacts or sounds.
+		if (msg.zLooks) {
+			for (let i = 0; i + 1 < msg.zLooks.length; i += 2) this.zk.set(msg.zLooks[i], msg.zLooks[i + 1]);
 		}
 		// Keys replay the run-scoped fusion retirement ledger after a missed cancel delta.
 		for (const [kind, id] of msg.consumedAttacks ?? []) this.shotEvent(['cancel', kind, id]);
@@ -710,7 +849,7 @@ export class Game {
 		const staleDash = mobility && mobility[1] < (this.moveEpoch ?? 0);
 		if (mobility && !staleDash) {
 			this.dashReadyAt = mobility[2];
-			const cooldown = mobility[4] ?? DASH.cooldown; // #231: «Огненный рывок» shortens the cooldown
+			const cooldown = mobility[4] ?? this.dashCooldown(); // #231: «Огненный рывок» shortens the cooldown
 			const end = mobility[2] - cooldown + DASH.duration;
 			const completed = mobility[1] > this.dashConfirmedEpoch && (mobility[3] === 0 || mobility[3] === undefined && tm >= end);
 			if (mine && (completed || mobility[1] > (this.moveEpoch ?? 0) || this.dashTravel && mobility[1] === this.moveEpoch)) {
@@ -850,11 +989,13 @@ export class Game {
 		return s && s.pk ? { def: PEAKS[s.pk[0]], left: +s.pk[1] || 0, dur: +s.pk[2] || PEAKS[s.pk[0]].dur || 1 } : null;
 	}
 
+	get eventDefs() { return this.ruleset === 'living' ? LIVING_EVENTS : EVENTS; }
+
 	// Active Wave 4 event at the render clock: {def, left, phase, x, y, r, a, b} or null (snapshot `ev`).
 	event() {
 		const s = this.view.b || this.latest();
 		const v = s && s.ev;
-		return v ? { def: EVENTS[v[0]], left: +v[1] || 0, phase: v[2] | 0, x: +v[3], y: +v[4], r: +v[5] || 0, a: +v[6] || 0, b: +v[7] || 0 } : null;
+		return v ? { def: this.eventDefs[v[0]], left: +v[1] || 0, phase: v[2] | 0, x: +v[3], y: +v[4], r: +v[5] || 0, a: +v[6] || 0, b: +v[7] || 0 } : null;
 	}
 
 	// v21 finale at this moment: {phase, left, cx, cy, r, r1} or null. The ring is run forward from the newest snapshot
@@ -929,6 +1070,11 @@ export class Game {
 		if (this.isDirector()) return false;
 		const r = this.myRow();
 		return !r || r[P.st] !== 1;
+	}
+
+	// #731: whoever lies, directs or has no hero yet cannot lift anybody.
+	canLift() {
+		return !this.isDirector() && this.myRow()?.[P.st] === 0;
 	}
 
 	// Living allies by pid; a lost target passes to the next living one, getting up returns the camera home.
@@ -1010,7 +1156,7 @@ export class Game {
 		if (this.myTrap()) return false; // #208: no dash out of «Капкан»
 		// #398: an open offer does not block the dash — in solo it pauses the run (frozen), in a group the run goes on.
 		if (!this.running || !this.mobilityRun || this.frozen || !this.isAlive() || this.dashWaiting || this.dashTravel || this.dashRemaining() > 0) return false;
-		const v = input.vector(), len = Math.hypot(v.x, v.y);
+		const v = input.vector(this.ruleset === 'living'), len = Math.hypot(v.x, v.y);
 		const x = len ? v.x / len : this.local.fx, y = len ? v.y / len : this.local.fy;
 		this.dashWaiting = performance.now() + 1500;
 		this.pendingDash = ++this.dashRequest;
@@ -1040,7 +1186,7 @@ export class Game {
 		this.local.fx = msg.dx; this.local.fy = msg.dy;
 		this.dashTravel = elapsed < DASH.duration ? { x: msg.dx, y: msg.dy, left: DASH.duration - elapsed } : null;
 		this.dashReadyAt = msg.readyAt;
-		this.dashSyncAt = msg.readyAt - (Number.isFinite(msg.cooldown) ? msg.cooldown : DASH.cooldown) + DASH.duration;
+		this.dashSyncAt = msg.readyAt - (Number.isFinite(msg.cooldown) ? msg.cooldown : this.dashCooldown()) + DASH.duration;
 		this.clampLocal();
 	}
 
@@ -1052,6 +1198,7 @@ export class Game {
 	}
 
 	update(dt, input) {
+		this.liveAim = null;
 		const now = performance.now() / 1000;
 		if (this.dashWaiting && now * 1000 >= this.dashWaiting) this.cancelDash();
 		// Freeze frame on the Lord's last hit: the field stands still, then the dawn burn starts.
@@ -1086,15 +1233,22 @@ export class Game {
 			const row = this.myRow();
 			const alive = !row || row[P.st] !== 1;
 			const caught = alive && this.myTrap();
+			const living = this.ruleset === 'living';
+			if (living && alive && !unacknowledged) this.liveAim = input.aim();
+			let v = alive && input.vector(living);
+			const ride = alive && this.ride();
+			if (ride?.glide) {
+				// Released keys end the ride after a moment. Until then it rolls on.
+				this.rideIdle = v.x || v.y ? 0 : (this.rideIdle || 0) + dt;
+				v = this.rideIdle > .25 ? v : rideHeading({ x: this.local.fx || 1, y: this.local.fy || 0 }, v, ride.turn, dt);
+			} else this.rideIdle = 0;
 			if (caught) {
 				// «Капкан»: the hero stands where the teeth shut; the left/right of the keys or the stick tugs at the chain.
 				this.local.x = caught.x;
 				this.local.y = caught.y;
 				this.dashTravel = null;
-				const v = input.vector();
 				if (Math.abs(v.x) > 0.55) this.tug(Math.sign(v.x));
 			} else if (alive) {
-				const v = input.vector();
 				if (this.dashTravel) {
 					const d = this.dashTravel, t = Math.min(dt, d.left);
 					const fin = this.finale();
@@ -1104,7 +1258,8 @@ export class Game {
 					d.left -= t;
 					if (d.left < 1e-8) this.dashTravel = null;
 				} else if (!unacknowledged && !this.dashWaiting && this.dashConfirmedEpoch === this.moveEpoch && (v.x || v.y)) {
-					const hero = HEROES[this.meta(this.me).hero] || HEROES.knight;
+					const heroes = living ? LIVING_STATS : HEROES;
+					const hero = heroes[this.meta(this.me).hero] || heroes.knight;
 					const sp = hero.speed * this.moveMulAt(this.local.x, this.local.y);
 					this.local.x += v.x * sp * dt;
 					this.local.y += v.y * sp * dt;
@@ -1118,24 +1273,44 @@ export class Game {
 				this.local.x = Math.max(-100000, Math.min(100000, this.local.x));
 				this.local.y = Math.max(-100000, Math.min(100000, this.local.y));
 				this.clampLocal();
-				this.posTimer -= dt;
-				if (this.posTimer <= 0 && this.me !== null && !this.dashWaiting && !this.dashTravel && this.dashConfirmedEpoch === this.moveEpoch) {
-					this.posTimer += 1 / POS_HZ;
-					if (this.posTimer < 0) this.posTimer = 0;
-					const seq = ++this.posSeq;
-					this.pendingPositions.set(seq, { x: this.local.x, y: this.local.y, epoch: this.moveEpoch ?? 0, at: now });
-					if (this.pendingPositions.size > MAX_PENDING_POSITIONS) this.pendingPositions.delete(this.pendingPositions.keys().next().value);
-					this.net.send({
-						t: 'pos', seq, epoch: this.moveEpoch ?? 0,
-						x: Math.round(this.local.x * 10) / 10,
-						y: Math.round(this.local.y * 10) / 10,
-						fx: Math.round(this.local.fx * 1000) / 1000,
-						fy: Math.round(this.local.fy * 1000) / 1000,
-					});
-				}
 			} else if (row) {
 				this.local.x = +row[P.x];
 				this.local.y = +row[P.y];
+			}
+			// A caught living hero can still change aim or stop firing from the locked position.
+			if (alive && (!caught || living)) {
+				this.posTimer -= dt;
+				// Send turns and releases on this frame. Restart the regular interval after an early packet.
+				if (living && (this.liveAim?.x !== this.sentAim?.x || this.liveAim?.y !== this.sentAim?.y)) {
+					this.posTimer = Math.min(0, this.posTimer);
+				}
+				const inDash = this.dashWaiting || this.dashTravel || this.dashConfirmedEpoch !== this.moveEpoch;
+				if (this.posTimer <= 0 && this.me !== null && (living || !inDash)) {
+					if (living) this.sentAim = this.liveAim;
+					this.posTimer += 1 / POS_HZ;
+					if (this.posTimer < 0) this.posTimer = 0;
+					if (inDash) {
+						// No movement prediction until the server confirms the end of the dash.
+						this.net.send({ t:'pos', epoch:this.moveEpoch ?? 0, dashRequest:this.pendingDash,
+							ax:Math.sign(this.liveAim?.x ?? 0), ay:Math.sign(this.liveAim?.y ?? 0) });
+					} else {
+						const seq = ++this.posSeq;
+						this.pendingPositions.set(seq, { x: this.local.x, y: this.local.y, epoch: this.moveEpoch ?? 0, at: now });
+						if (this.pendingPositions.size > MAX_PENDING_POSITIONS) this.pendingPositions.delete(this.pendingPositions.keys().next().value);
+						const pos = {
+							t: 'pos', seq, epoch: this.moveEpoch ?? 0,
+							x: Math.round(this.local.x * 10) / 10,
+							y: Math.round(this.local.y * 10) / 10,
+							fx: Math.round(this.local.fx * 1000) / 1000,
+							fy: Math.round(this.local.fy * 1000) / 1000,
+						};
+						if (living) {
+							pos.ax = Math.sign(this.liveAim?.x ?? 0);
+							pos.ay = Math.sign(this.liveAim?.y ?? 0);
+						}
+						this.net.send(pos);
+					}
+				}
 			}
 		}
 
@@ -1413,7 +1588,21 @@ export class Game {
 		for (let i = 0; i < n; i++) {
 			const s = this.snaps[i];
 			// Effects play when the render clock reaches their snapshot; never lag more than two snapshots.
-			if (s.applied || (s.tm > rt + 0.001 && i >= n - 2)) continue;
+			if (s.applied) continue;
+			// A contact right at the packet boundary must wait for the same
+			// clock as the crest, even within the usual 1 ms FX tolerance.
+			const wait = s.tm > rt + (s.lordHits ? 0 : .001) && i >= n - 2;
+			if (s.lordHits) for (const hit of s.lordHits.values()) {
+				if (hit.played || (wait && (this.teleTm === null || this.teleTm < hit.at))) continue;
+				hit.played = true;
+				const pid = hit.hurt[1];
+				if (this.lordHitFrames.get(pid) === s) this.lordHitFrames.delete(pid);
+				this.fxTm = hit.at;
+				this.effect(hit.hurt, s);
+				this.effect(hit.contact, s);
+				this.fxTm = null;
+			}
+			if (wait) continue;
 			s.applied = true;
 			this.fxTm = s.tm;
 			for (const ev of s.fx) if (Array.isArray(ev)) {
@@ -1487,21 +1676,40 @@ export class Game {
 	}
 
 	telegraphEvent(ev) {
-		if (ev[0] === 'bline') this.addTelegraph(this.blines, { x1: +ev[1], y1: +ev[2], x2: +ev[3], y2: +ev[4], w: +ev[5] || 60, t: 0, life: Math.max(0.1, +ev[6] || 0.8) });
-		else if (ev[0] === 'warn') this.addTelegraph(this.warns, { x: +ev[1], y: +ev[2], r: +ev[3] || 60, t: 0, life: Math.max(0.1, +ev[4] || 0.5) });
-		else if (ev[0] === 'lspk') this.fanWarning(ev);
+		const cast = this.ruleset === 'living' && ev.at(-1)?.kind ? ev.at(-1) : null;
+		if (cast) {
+			const { kind, born, duration } = cast;
+			// A rejoin may receive both tele and the first snapshot of a cast.
+			const key = JSON.stringify([cast, ev.slice(0, -2)]);
+			if (this.lordCasts.some(c => c.key === key)
+				|| this.teleWait.some(([list, c]) => list === this.lordCasts && c.key === key)) return;
+			this.addTelegraph(this.lordCasts, { ...cast, key, ev, t: 0, life: duration + .2 }, born);
+			// These own their complete warning and release. A generic progress
+			// circle or straight link would show a second, false contact.
+			if (kind === 'chain' || kind === 'ebb' || kind === 'flood') return;
+		}
+		const add = (list, item) => {
+			if (cast) {
+				item.life = cast.duration;
+				item.cast = cast.kind;
+			}
+			this.addTelegraph(list, item, cast ? cast.born : this.fxTm);
+		};
+		if (ev[0] === 'bline') add(this.blines, { x1: +ev[1], y1: +ev[2], x2: +ev[3], y2: +ev[4], w: +ev[5] || 60, t: 0, life: Math.max(0.1, +ev[6] || 0.8) });
+		else if (ev[0] === 'warn') add(this.warns, { x: +ev[1], y: +ev[2], r: +ev[3] || 60, t: 0, life: Math.max(0.1, +ev[4] || 0.5) });
+		else if (ev[0] === 'lspk') this.fanWarning(ev, cast?.duration);
 		// #208 the waltz: ['lring', x, y, r0, r1, warn], ['lcone', x, y, angle, arc°, r, warn],
 		// ['lwhirl', x, y, a0, arms, spin rad/s, dur, speed, warn], ['ldark', x, y, r, life], ['light', x, y, r, warn, cap], ['mid', warn, n].
-		else if (ev[0] === 'lring') this.addTelegraph(this.lordBands, { x: +ev[1], y: +ev[2], r0: +ev[3] || 0, r1: +ev[4] || 0, t: 0, life: Math.max(0.1, +ev[5] || 1.2) });
-		else if (ev[0] === 'lcone') this.addTelegraph(this.lordCones, { x: +ev[1], y: +ev[2], a: +ev[3] || 0, half: ((+ev[4] || 90) * Math.PI) / 360, r: +ev[5] || 300, t: 0, life: Math.max(0.1, +ev[6] || 1.2) });
-		else if (ev[0] === 'lwhirl') this.addTelegraph(this.lordWhirls, { x: +ev[1], y: +ev[2], a0: +ev[3] || 0, arms: Math.min(8, ev[4] | 0), spin: +ev[5] || 0, dur: +ev[6] || 2, speed: +ev[7] || 200, t: 0, life: Math.max(0.1, +ev[8] || 1.2) });
-		else if (ev[0] === 'ldark') this.addTelegraph(this.lordDarks, { x: +ev[1], y: +ev[2], r: +ev[3] || 90, t: 0, life: Math.max(0.1, +ev[4] || 5) });
-		else if (ev[0] === 'light') this.addTelegraph(this.lordLights, { x: +ev[1], y: +ev[2], r: +ev[3] || 75, cap: ev[5] | 0, t: 0, life: Math.max(0.1, +ev[4] || 2.4) });
-		else if (ev[0] === 'mid') this.addTelegraph(this.lordNight, { n: ev[2] | 0, t: 0, life: Math.max(0.1, +ev[1] || 2.4) });
+		else if (ev[0] === 'lring') add(this.lordBands, { x: +ev[1], y: +ev[2], r0: +ev[3] || 0, r1: +ev[4] || 0, t: 0, life: Math.max(0.1, +ev[5] || 1.2) });
+		else if (ev[0] === 'lcone') add(this.lordCones, { x: +ev[1], y: +ev[2], a: +ev[3] || 0, half: ((+ev[4] || 90) * Math.PI) / 360, r: +ev[5] || 300, t: 0, life: Math.max(0.1, +ev[6] || 1.2) });
+		else if (ev[0] === 'lwhirl') add(this.lordWhirls, { x: +ev[1], y: +ev[2], a0: +ev[3] || 0, arms: Math.min(8, ev[4] | 0), spin: +ev[5] || 0, dur: +ev[6] || 2, speed: +ev[7] || 200, t: 0, life: Math.max(0.1, +ev[8] || 1.2) });
+		else if (ev[0] === 'ldark') add(this.lordDarks, { x: +ev[1], y: +ev[2], r: +ev[3] || 90, t: 0, life: Math.max(0.1, +ev[4] || 5) });
+		else if (ev[0] === 'light') add(this.lordLights, { x: +ev[1], y: +ev[2], r: +ev[3] || 75, cap: ev[5] | 0, t: 0, life: Math.max(0.1, +ev[4] || 2.4) });
+		else if (ev[0] === 'mid') add(this.lordNight, { n: ev[2] | 0, t: 0, life: Math.max(0.1, +ev[1] || 2.4) });
 		// #208 wave 2: ['ltrap', x, y, r, warn], ['lchain', pidA, pidB, warn, max], ['lmark', pid, r, warn].
-		else if (ev[0] === 'ltrap') this.addTelegraph(this.lordTraps, { x: +ev[1], y: +ev[2], r: +ev[3] || 70, t: 0, life: Math.max(0.1, +ev[4] || 1.4) });
-		else if (ev[0] === 'lchain') this.addTelegraph(this.lordChains, { a: ev[1] | 0, b: ev[2] | 0, max: +ev[4] || 300, t: 0, life: Math.max(0.1, +ev[3] || 2.2) });
-		else if (ev[0] === 'lmark') this.addTelegraph(this.lordMarks, { pid: ev[1] | 0, r: +ev[2] || 140, t: 0, life: Math.max(0.1, +ev[3] || 3) });
+		else if (ev[0] === 'ltrap') add(this.lordTraps, { x: +ev[1], y: +ev[2], r: +ev[3] || 70, t: 0, life: Math.max(0.1, +ev[4] || 1.4) });
+		else if (ev[0] === 'lchain') add(this.lordChains, { a: ev[1] | 0, b: ev[2] | 0, max: +ev[4] || 300, t: 0, life: Math.max(0.1, +ev[3] || 2.2) });
+		else if (ev[0] === 'lmark') add(this.lordMarks, { pid: ev[1] | 0, r: +ev[2] || 140, t: 0, life: Math.max(0.1, +ev[3] || 3) });
 	}
 
 	// #208 wave 2: «Капкан» of a hero from the newest snapshot: {x, y, done, need, rust} or null.
@@ -1540,27 +1748,32 @@ export class Game {
 		this.fxTm = Number.isFinite(msg.tm) ? msg.tm : null;
 		// On reconnect tele precedes the first snapshot with the Lord's position.
 		if (!this.snaps.length) this.lordTele = msg;
+		if (this.ruleset === 'living' && msg.pose) this.lordRecovery = msg.pose;
 		// In launch order. Between volleys only the last set remains.
 		const lastFan = msg.fx.findLast(ev => ev?.[0] === 'lspk');
 		for (const ev of msg.fx) {
 			if (!Array.isArray(ev)) continue;
-			if (ev[0] === 'lspk') {
+			if (ev[0] === 'lspk' && !ev.at(-1)?.kind) {
 				const fan = FINALE.atk.fan;
 				this.fanWarning(ev, fan.warn + (ev === lastFan ? fan.again : 0));
 				continue;
 			}
 			this.telegraphEvent(ev);
 			// Rejoin sends only the remaining shapes, without lcue. Only the ebb disc has this radius.
-			if (ev[0] === 'warn' && +ev[3] === FINALE.atk.ebb.r) {
+			if (!ev.at(-1)?.kind && ev[0] === 'warn' && +ev[3] === FINALE.atk.ebb.r) {
 				this.lordPose('ebb', ev[4], FINALE.atk.ebb.warn);
 			}
-			if (ev[0] === 'lring') this.lordPose('flood', ev[5], FINALE.atk.flood.warn);
+			if (!ev.at(-1)?.kind && ev[0] === 'lring') this.lordPose('flood', ev[5], FINALE.atk.flood.warn);
 			if (ev[0] === 'mid') this.onEvent('mid', ev[2] | 0, +ev[1] || 0);
 		}
 		this.fxTm = null;
 	}
 
 	lordPose(kind, life, duration = life) {
+		// Living attacks already carry their own shape and exact start time.
+		// A legacy pose timed from the next snapshot can outlast the cast
+		// and replace its recovery with a gesture that has no geometry.
+		if (this.ruleset === 'living' && kind !== 'open2' && kind !== 'crash') return;
 		if (!(life > 0 && life <= duration)) return;
 		// A reconnect between the strike and the next snapshot can send both tele and the original fx.
 		if (this.fxTm !== null) {
@@ -1596,6 +1809,14 @@ export class Game {
 				break;
 			case 'finph':
 			case 'lorddie':
+				if ((ev[0] === 'lorddie' || ev[6]) && this.ruleset === 'living') {
+					// These shape lists belong to the interrupted beat.
+					// Ground hazards and shots from older beats remain live.
+					const shapes = [this.blines, this.warns, this.lordBands, this.lordCones, this.lordCasts,
+						this.lordWhirls, this.lordNight, this.lordLights, this.lordTraps, this.lordMarks, this.spokes];
+					for (const list of shapes) list.length = 0;
+					compact(this.teleWait, ([list]) => !shapes.includes(list));
+				}
 				this.clearLordPoses();
 				break;
 		}
@@ -1628,19 +1849,22 @@ export class Game {
 	}
 
 	clearLordPoses() {
+		this.lordRecovery = null;
 		this.lordTele = null;
 		this.lordPoses.length = 0;
 		compact(this.teleWait, ([list]) => list !== this.lordPoses);
 	}
 
 	clearTelegraphs() {
+		this.lordHitFrames.clear();
+		this.lordRecovery = null;
 		this.lordTele = null;
 		this.guard = null;
 		this.itemFx.length = 0;
 		this.warns.length = 0;
 		this.blines.length = 0;
 		this.spokes.length = 0;
-		for (const l of [this.lordBands, this.lordCones, this.lordWhirls, this.lordDarks, this.lordLights, this.lordNight, this.lordPoses, this.lordTraps, this.lordChains, this.lordMarks]) l.length = 0;
+		for (const l of [this.lordCasts, this.lordBands, this.lordCones, this.lordWhirls, this.lordDarks, this.lordLights, this.lordNight, this.lordPoses, this.lordTraps, this.lordChains, this.lordMarks]) l.length = 0;
 		this.teleWait.length = 0;
 	}
 
@@ -1648,9 +1872,31 @@ export class Game {
 		this.sound?.fx(ev, this);
 		this.lordPoseEvent(ev, snap);
 		switch (ev[0]) {
+			case 'forgefx': {
+				if (!this.forgeLevels || !Number.isInteger(ev[2])) break;
+				const pid = ev[1];
+				if (!this.forgeFx.has(pid)) this.forgeFx.set(pid, []);
+				const list = this.forgeFx.get(pid);
+				if (list.length >= 48) list.shift();
+				list.push({ data: ev.slice(2), start: this.fxTm ?? snap.tm, age: 0 });
+				break;
+			}
+			case 'living':
+				if (this.ruleset === 'living' && !Number.isFinite(ev[10])) this.livingFx.push({ ev, start: this.fxTm ?? snap.tm });
+				break;
 			case 'hit': {
 				const crit = ev[4] === 1, fire = ev[4] === 2; // 2: fire over time (burn, «Уголёк» heat), drawn orange
 				const shown = this.visual.numbers === 'all' || (this.visual.numbers === 'crits' && crit);
+				// Living damage is already totalled on the server. Keep one
+				// readable sample per patch of screen, including critical hits.
+				if (this.ruleset === 'living' && shown) {
+					const nearby = this.numbers.findIndex(n => n.t < .52 && Math.abs(n.x-ev[1]) < 58 && Math.abs(n.y+10-ev[2]) < 32);
+					if (nearby !== -1) {
+						const old = this.numbers[nearby];
+						if (old.v >= ev[3] && (old.crit || !crit)) break;
+						this.numbers.splice(nearby,1);
+					} else if (this.numbers.length >= 12) break;
+				}
 				// Fire ticks yield first when the screen is full of numbers, so weapon hits stay readable.
 				if (shown && (this.numbers.length < (fire ? MAX_NUMBERS * 0.75 : MAX_NUMBERS) || crit)) {
 					this.numbers.push({ x: +ev[1] + (Math.random() - 0.5) * 10, y: +ev[2] - 10, v: Math.round(+ev[3] || 0), t: 0, crit, fire, mine: crit && ev[5] === this.me });
@@ -1672,17 +1918,26 @@ export class Game {
 				break;
 			case 'buildring': {
 				const r = +ev[3] || 60, color = ['#d1a6ff', '#ffd47e', '#9ee8ff', '#ff9d55', '#a5f0c6'][ev[4]] || '#d1a6ff';
-				this.rings.push({ x: +ev[1], y: +ev[2], t: 0, life: 0.33, r0: r * 0.25, r1: r, color, fill: true });
+				const returning = ev[5] === 1;
+				this.rings.push({ x: +ev[1], y: +ev[2], t: 0, life: 0.33, r0: returning ? r : r * 0.25, r1: returning ? r * 0.12 : r, color, fill: true });
 				break;
 			}
 			case 'zap':
-				this.zaps.push({ pts: jagged(+ev[1], +ev[2], +ev[3], +ev[4]), t: 0 });
+				this.zaps.push({ pts: jagged(+ev[1], +ev[2], +ev[3], +ev[4]), t: 0, by: ev[5] });
 				break;
 			case 'coal':
 				if (this.coals.length < 40) this.coals.push({ x1: +ev[1], y1: +ev[2], x2: +ev[3], y2: +ev[4], t: 0 });
 				break;
 			case 'arc': // [pid, angle×100, width°, range, x, y, kind]: exactly the sector the server cut, at the swing's origin
 				this.arcs.push({ pid: ev[1], a: (+ev[2] || 0) / 100, half: ((+ev[3] || 0) * Math.PI) / 360, range: +ev[4] || 110, x: +ev[5], y: +ev[6], kind: ev[7] | 0, life: ev[7] > 0 ? 0.32 : 0.22, t: 0 });
+				break;
+			case 'lchainend': {
+				const chain = this.lordCasts.find(c => c.kind === 'chain');
+				if (chain) chain.ends = [{ x: ev[1], y: ev[2] }, { x: ev[3], y: ev[4] }];
+				break;
+			}
+			case 'lcontact':
+				this.addTelegraph(this.lordCasts, { kind: 'contact', x: ev[1], y: ev[2], t: 0, life: .24 }, ev[3]);
 				break;
 			case 'hurt':
 				if (ev[1] === this.me) {
@@ -1958,14 +2213,18 @@ export class Game {
 			case 'peakw':
 				if (PEAKS[ev[1]]) this.onEvent('peakw', PEAKS[ev[1]]);
 				break;
+			case 'routeStart':
+			case 'routeEnd':
+				if (this.ruleset==='living' && ROUTES[ev[1]]) this.onEvent(ev[0],ROUTES[ev[1]],ev[2]);
+				break;
 			case 'evt':
-				if (EVENTS[ev[1]]) {
+				if (this.eventDefs[ev[1]]) {
 					this.shake = Math.max(this.shake, 4);
-					this.onEvent('evt', EVENTS[ev[1]], ev[2] | 0);
+					this.onEvent('evt', this.eventDefs[ev[1]], ev[2] | 0);
 				}
 				break;
 			case 'evte':
-				if (EVENTS[ev[1]]) this.onEvent('evte', EVENTS[ev[1]], ev[2] | 0);
+				if (this.eventDefs[ev[1]]) this.onEvent('evte', this.eventDefs[ev[1]], ev[2] | 0);
 				break;
 			case 'altar':
 				this.onEvent('altar', ev[1], ev[2] | 0);
@@ -2074,6 +2333,10 @@ export class Game {
 
 	updateEffects(dt) {
 		compact(this.hordeFx, (fx) => (fx.t += dt) < fx.life);
+		for (const [pid, events] of this.forgeFx) {
+			compact(events, fx => (fx.age = Math.max(0, this.view.tm - fx.start)) < 1);
+			if (!events.length) this.forgeFx.delete(pid);
+		}
 		this.shake = Math.max(0, this.shake - dt * 40);
 		this.hurtFlash = Math.max(0, this.hurtFlash - dt * 3);
 		if (this.dawn) this.dawn.t += dt;
@@ -2110,6 +2373,20 @@ export class Game {
 			// Projectile time can lead the rounded snapshot clock by a few milliseconds.
 			if (s.life === FINALE.atk.fan.warn && this.view.tm >= s.firstShot) return false;
 			return age(s) && s.life - s.t > 1e-9;
+		});
+		// Retain only the actor's pose through the rest between beats. Never
+		// extend a warning, afterimage, moving hazard or contact effect.
+		if (this.lordRecovery && !age(this.lordRecovery)) this.lordRecovery = null;
+		if (this.lordCasts.length) compact(this.lordCasts, c => {
+			const keep = age(c);
+			if (c.t >= c.duration) {
+				const life = poseLife(c, c.ev);
+				const prev = this.lordRecovery;
+				if (c.t < life && (!prev || c.born + life > prev.born + prev.life)) {
+					this.lordRecovery = { ...c, life };
+				}
+			}
+			return keep;
 		});
 		for (const l of [this.lordBands, this.lordCones, this.lordWhirls, this.lordDarks, this.lordLights, this.lordNight, this.lordTraps, this.lordChains, this.lordMarks]) compact(l, age);
 		// A new gesture takes over immediately, even at a rounded snapshot boundary.

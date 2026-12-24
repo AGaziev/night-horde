@@ -1,0 +1,212 @@
+{
+ "evo_knight_gate": {
+  "file": "evo_knight_gate.png",
+  "cell": [
+   112,
+   108
+  ],
+  "frames": 5,
+  "fps": 0,
+  "anchor": [
+   56,
+   104
+  ],
+  "bodyRadius": 0
+ },
+ "evo_knight_sod": {
+  "file": "evo_knight_sod.png",
+  "cell": [
+   112,
+   84
+  ],
+  "frames": 3,
+  "fps": 0,
+  "anchor": [
+   56,
+   76
+  ],
+  "bodyRadius": 0
+ },
+ "evo_knight_bonk": {
+  "file": "evo_knight_bonk.png",
+  "cell": [
+   64,
+   64
+  ],
+  "frames": 4,
+  "fps": 0,
+  "anchor": [
+   32,
+   32
+  ],
+  "bodyRadius": 0
+ },
+ "evo_knight_board": {
+  "file": "evo_knight_board.png",
+  "cell": [
+   128,
+   108
+  ],
+  "frames": 3,
+  "fps": 0,
+  "anchor": [
+   64,
+   84
+  ],
+  "bodyRadius": 0
+ },
+ "evo_knight_fly": {
+  "file": "evo_knight_fly.png",
+  "cell": [
+   80,
+   80
+  ],
+  "frames": 1,
+  "fps": 0,
+  "anchor": [
+   40,
+   40
+  ],
+  "bodyRadius": 0
+ },
+ "evo_knight_cape": {
+  "file": "evo_knight_cape.png",
+  "cell": [
+   128,
+   116
+  ],
+  "frames": 6,
+  "fps": 0,
+  "anchor": [
+   64,
+   58
+  ],
+  "bodyRadius": 0
+ },
+ "evo_knight_tent": {
+  "file": "evo_knight_tent.png",
+  "cell": [
+   176,
+   120
+  ],
+  "frames": 3,
+  "fps": 0,
+  "anchor": [
+   88,
+   112
+  ],
+  "bodyRadius": 0
+ },
+ "evo_knight_poof": {
+  "file": "evo_knight_poof.png",
+  "cell": [
+   112,
+   112
+  ],
+  "frames": 3,
+  "fps": 0,
+  "anchor": [
+   56,
+   56
+  ],
+  "bodyRadius": 0
+ },
+ "evo_knight_back": {
+  "file": "evo_knight_back.png",
+  "cell": [
+   72,
+   64
+  ],
+  "frames": 4,
+  "fps": 0,
+  "anchor": [
+   65,
+   13
+  ],
+  "bodyRadius": 0
+ },
+ "evo_knight_folk": {
+  "file": "evo_knight_folk.png",
+  "cell": [
+   80,
+   72
+  ],
+  "frames": 8,
+  "fps": 0,
+  "anchor": [
+   40,
+   69
+  ],
+  "bodyRadius": 0
+ },
+ "evo_knight_low": {
+  "file": "evo_knight_low.png",
+  "cell": [
+   72,
+   52
+  ],
+  "frames": 3,
+  "fps": 0,
+  "anchor": [
+   36,
+   46
+  ],
+  "bodyRadius": 0
+ },
+ "evo_knight_hare": {
+  "file": "evo_knight_hare.png",
+  "cell": [
+   80,
+   76
+  ],
+  "frames": 5,
+  "fps": 0,
+  "anchor": [
+   40,
+   73
+  ],
+  "bodyRadius": 0
+ },
+ "evo_knight_air": {
+  "file": "evo_knight_air.png",
+  "cell": [
+   80,
+   60
+  ],
+  "frames": 3,
+  "fps": 0,
+  "anchor": [
+   40,
+   52
+  ],
+  "bodyRadius": 0
+ },
+ "evo_knight_dust": {
+  "file": "evo_knight_dust.png",
+  "cell": [
+   96,
+   60
+  ],
+  "frames": 3,
+  "fps": 0,
+  "anchor": [
+   48,
+   52
+  ],
+  "bodyRadius": 0
+ },
+ "evo_knight_hang": {
+  "file": "evo_knight_hang.png",
+  "cell": [
+   60,
+   56
+  ],
+  "frames": 12,
+  "fps": 0,
+  "anchor": [
+   30,
+   55
+  ],
+  "bodyRadius": 0
+ }
+}

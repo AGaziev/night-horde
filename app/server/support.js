@@ -30,7 +30,8 @@ export function healSupport(room, owner, target, amount, field = false) {
   if(target.fieldHealSecond !== second){target.fieldHealSecond=second;target.fieldHealAmount=0;}
   amount=Math.min(amount,Math.max(0,6-target.fieldHealAmount));
  }
- const healed=Math.min(amount,Math.max(0,target.maxHp-target.hp));target.hp+=healed;
+ const healed=room.isLiving ? room.healLiving(target, amount) : Math.min(amount,Math.max(0,target.maxHp-target.hp));
+ if(!room.isLiving)target.hp+=healed;
  if(field)target.fieldHealAmount+=healed;
  owner.support.healing+=healed;return healed;
 }
