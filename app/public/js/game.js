@@ -104,9 +104,21 @@ function rescueRow(rs, players) {
 const MAX_LORD_HIT_DELAY = 1 / SNAPSHOT_HZ + .05;
 
 export function displayHealth(game, snap, row) {
-	const hit = snap.lordHits?.get(row[P.pid]);
-	if (!hit || hit.played || game.frozen || game.awaitingSnapshot || game.teleTm === null) return row[P.hp];
-	return game.teleTm < hit.at && performance.now() / 1000 - snap.at < MAX_LORD_HIT_DELAY ? hit.before : row[P.hp];
+	const origin = game.lordHitFrames?.get(row[P.pid]);
+	if (!origin || snap.tm < origin.tm || game.frozen || game.awaitingSnapshot || game.teleTm === null) return row[P.hp];
+	const hit = origin.lordHits.get(row[P.pid]);
+	return !hit.played && game.teleTm < hit.at && performance.now() / 1000 - origin.at < MAX_LORD_HIT_DELAY ? hit.before : row[P.hp];
+}
+
+// A second packet can arrive just before the world draws a late hit in
+// the first one. Keep only a reference to the original, never a new FX or deadline.
+function trackLordHealth(pending, snap) {
+	for (const [pid, origin] of pending) {
+		const a = origin.pMap.get(pid), b = snap.pMap.get(pid);
+		if (!snap.fin || !b || b[P.hp] !== a[P.hp] || b[P.maxHp] !== a[P.maxHp] || b[P.st] !== a[P.st]
+			|| snap.at - origin.at >= MAX_LORD_HIT_DELAY || snap.tm - origin.tm > MAX_LORD_HIT_DELAY) pending.delete(pid);
+	}
+	if (snap.lordHits) for (const pid of snap.lordHits.keys()) pending.set(pid, snap);
 }
 
 // Room.hurtPlayer sends adjacent hurt + lcontact events. Split out only a
@@ -404,6 +416,7 @@ export class Game {
 	}
 
 	resetClock() {
+		this.lordHitFrames = new Map();
 		this.offs = [];
 		this.gaps = [];
 		this.clockRef = null;
@@ -458,7 +471,10 @@ export class Game {
 		this.frozen = !!on;
 		this.menuPause = !!on && !!menu;
 		this.smithyOpen = !!on && !!smithy && !!this.smithy;
-		if (on && !was) this.discardPrediction();
+		if (on && !was) {
+			this.lordHitFrames.clear();
+			this.discardPrediction();
+		}
 		if (was && !on) {
 			// Keep drawing the frozen frame until the first new snapshot re-anchors the clock.
 			this.offs = [];
@@ -766,6 +782,7 @@ export class Game {
 		for (const row of snap.p) if (Array.isArray(row)) snap.pMap.set(row[P.pid], row);
 		if (this.ruleset === 'living' && snap.fin && prevTm !== null && !this.frozen && !this.awaitingSnapshot
 			&& tm - prevTm <= MAX_LORD_HIT_DELAY && snap.fx.some(ev => ev?.[0] === 'lcontact')) splitLordHits(snap, last);
+		if (this.lordHitFrames.size || snap.lordHits) trackLordHealth(this.lordHitFrames, snap);
 		this.setGuards(msg.gd);
 		snap.rs = rescueRow(msg.rs, snap.pMap);
 		for (const ev of snap.fx) if (Array.isArray(ev)) {
@@ -1572,10 +1589,14 @@ export class Game {
 			const s = this.snaps[i];
 			// Effects play when the render clock reaches their snapshot; never lag more than two snapshots.
 			if (s.applied) continue;
-			const wait = s.tm > rt + .001 && i >= n - 2;
+			// A contact right at the packet boundary must wait for the same
+			// clock as the crest, even within the usual 1 ms FX tolerance.
+			const wait = s.tm > rt + (s.lordHits ? 0 : .001) && i >= n - 2;
 			if (s.lordHits) for (const hit of s.lordHits.values()) {
 				if (hit.played || (wait && (this.teleTm === null || this.teleTm < hit.at))) continue;
 				hit.played = true;
+				const pid = hit.hurt[1];
+				if (this.lordHitFrames.get(pid) === s) this.lordHitFrames.delete(pid);
 				this.fxTm = hit.at;
 				this.effect(hit.hurt, s);
 				this.effect(hit.contact, s);
@@ -1831,6 +1852,7 @@ export class Game {
 	}
 
 	clearTelegraphs() {
+		this.lordHitFrames.clear();
 		this.lordRecovery = null;
 		this.lordTele = null;
 		this.guard = null;

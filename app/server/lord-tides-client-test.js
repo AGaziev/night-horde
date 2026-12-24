@@ -623,3 +623,44 @@ test('Living: a late frame consumes the hit once, including a contact rounded pa
 	frame(game, 11);
 	assert.equal(game.lordCasts.length, 0);
 });
+
+test('Living: a following snapshot cannot move HUD health ahead of the same visible impact', () => {
+	const { game, snap } = contactScene({ at: 10.095 });
+	frame(game, 10.068);
+	game.onSnapshot({ tm: 10.2, p: snap.p, fin: snap.fin });
+	const read = s => displayHealth(game, s, s.pMap.get(1));
+	frame(game, 10.08557);
+	assert.equal(game.latest().pMap.get(1)[3], 48);
+	assert.deepEqual([read(game.latest()), read(snap), game.hurtFlash, game.lordCasts.length], [80, 80, 0, 0]);
+	frame(game, 10.10261);
+	assert.deepEqual([read(game.latest()), read(snap), game.hurtFlash, game.lordCasts.length], [48, 48, 1, 1]);
+	game.hurtFlash = 0;
+	frame(game, 10.2);
+	assert.deepEqual([game.hurtFlash, game.lordCasts.length], [0, 1]);
+});
+
+test('Living: a newer packet cannot restart the hold or mask a heal, hit, max HP change, fall or pause', () => {
+	for (const [health, max, st] of [[61, 100, 0], [20, 100, 0], [48, 110, 0], [0, 100, 1], [48, 100, 1]]) {
+		const { game, snap } = contactScene({ at: 10.095 });
+		game.onSnapshot({ tm: 10.2, fin: snap.fin, p: [[1, 30, 42, health, max, 1, 0, 100, st]] });
+		frame(game, 10.08557);
+		assert.equal(displayHealth(game, game.latest(), game.latest().pMap.get(1)), health);
+		assert.equal(displayHealth(game, snap, snap.pMap.get(1)), 48);
+	}
+	for (const pause of [false, true]) {
+		const { game, snap } = contactScene({ at: 10.095 });
+		game.onSnapshot({ tm: 10.2, p: snap.p, fin: snap.fin });
+		frame(game, 10.08557);
+		if (pause) game.setPause(true, true);
+		else snap.at -= .2;
+		assert.equal(displayHealth(game, game.latest(), game.latest().pMap.get(1)), 48);
+	}
+});
+
+test('Living: a sub-millisecond render lead does not advance the HP and flash before the crest', () => {
+	const { game, hp } = contactScene({ at: 10.1 });
+	frame(game, 10.0996);
+	assert.deepEqual([hp(1), game.hurtFlash, game.lordCasts.length], [80, 0, 0]);
+	frame(game, 10.1);
+	assert.deepEqual([hp(1), game.hurtFlash, game.lordCasts.length], [48, 1, 1]);
+});
