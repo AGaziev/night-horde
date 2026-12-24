@@ -63,7 +63,7 @@ function direct({ origin, from, hide }) {
 	const { rings } = game; // circles where an ordinary shot lands: they hide the enemies in a small frame
 	rings.push = ring => (ring.fill && ring.life === .33 ? rings.length : Array.prototype.push.call(rings, ring));
 }
-// The frame: the game canvas a little brighter than the night, and the mark of the movement above the hero.
+// The frame: the game canvas a little brighter than the night, and the mark of the movement at the bottom, where it hides nobody.
 function shoot({ sign, bright }) {
 	const { game, renderer } = __nh, f = window.__frame ??= Object.assign(document.createElement('canvas'), { width: innerWidth, height: innerHeight });
 	const c = f.getContext('2d'), at = renderer.toScreen(game.local.x, game.local.y, {});
@@ -71,10 +71,10 @@ function shoot({ sign, bright }) {
 	c.drawImage(renderer.canvas, 0, 0);
 	c.filter = 'none';
 	if (sign) {
-		const { cell, word, k, lift } = sign, icons = window.__moves, h = 60;
+		const { cell, word, k } = sign, icons = window.__moves, h = 60;
 		c.save();
 		c.font = '700 44px "Alegreya SC"';
-		const w = c.measureText(word).width + 88, x = Math.max(12, Math.min(f.width - w - 12, at.x - w / 2)), y = Math.max(12, at.y - 156 - lift - 14 * k);
+		const w = c.measureText(word).width + 88, x = (f.width - w) / 2, y = f.height - 72 - 14 * k;
 		c.globalAlpha = k;
 		c.fillStyle = '#12100e';
 		c.fillRect(x, y, w, h);
@@ -161,7 +161,7 @@ try {
 					scene.steps.forEach((s, x) => { if (t >= s[0] - 1e-6) cues[x] ??= +(n / 30).toFixed(3); });
 					const x = scene.steps.findLastIndex((s, x) => s[2] && cues[x] !== null), age = x < 0 ? 9 : n / 30 - cues[x];
 					const long = scene.steps[x]?.[3] ?? SIGN;
-					const sign = age < long ? { cell: moves.indexOf(scene.steps[x][2]), word: MOVES[scene.steps[x][2]] + (scene.steps[x][2] === 'dash' ? ' · пробел' : ''), lift: scene.lift ?? 0, k: Math.min(1, age / .1 + .3, (long - age) / .2) } : null;
+					const sign = age < long ? { cell: moves.indexOf(scene.steps[x][2]), word: MOVES[scene.steps[x][2]] + (scene.steps[x][2] === 'dash' ? ' · пробел' : ''), k: Math.min(1, age / .1 + .3, (long - age) / .2) } : null;
 					const { png, hero } = await p.evaluate(shoot, { sign, bright: BRIGHT });
 					fs.writeFileSync(path.join(dir, 'frames', String(n++).padStart(4, '0') + '.png'), Buffer.from(png.split(',')[1], 'base64'));
 					log.push({ t: +t.toFixed(3), hero, ...last.state });
@@ -171,7 +171,7 @@ try {
 			fs.writeFileSync(dir + '/reel.json', JSON.stringify({ name, ...scene, seconds: n / 30, cues, errors, log }, null, 1));
 			const end = n / 30 - .16;
 			execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', '30', '-i', dir + '/frames/%04d.png', '-vf', `scale=864:486:flags=area,fade=t=in:d=0.12,fade=t=out:st=${end.toFixed(3)}:d=0.16`,
-				'-c:v', 'libx264', '-preset', 'slow', '-tune', 'animation', '-crf', '30', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', path.join(out, name + '.mp4')]);
+				'-c:v', 'libx264', '-preset', 'veryslow', '-tune', 'animation', '-crf', '34', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', path.join(out, name + '.mp4')]);
 			console.log(errors.length ? 'ОШИБКИ' : 'ок', name, JSON.stringify(last.state), errors.slice(0, 2).join('\n'));
 			if (errors.length) process.exitCode = 1;
 		} finally {
