@@ -106,7 +106,7 @@ export function updateOutposts(room, alive) {
 		if (next < 0) { blocked.add(post); continue; }
 		const pos = safePosition(post, alive);
 		if (!pos) { blocked.add(post); continue; }
-		const e = room.spawnEnemy(post.pending[next], alive, enemyHpScale(net.creationNt, room.heroes.size) * OUTPOST.hp);
+		const e = room.spawnEnemy(post.pending[next], alive, enemyHpScale(net.creationNt, room.heroes.size) * OUTPOST.hp, null, { guard: true });
 		Object.assign(e, pos, { outpost: post, guardReadyAt: room.time + OUTPOST.preparation });
 		// Reserves belong to the original cohort, including after a late first approach or player leave.
 		const damage = OUTPOST.damage * enemyDmgScale(net.creationNt, room.heroes.size) / enemyDmgScale(room.nt, room.heroes.size);

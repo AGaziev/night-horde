@@ -114,7 +114,7 @@ async function shelf(p) {
 		await button.focus();
 		assert.ok((await button.getAttribute('aria-label')).includes(text));
 		assert.ok(await button.getAttribute('aria-description'));
-		assert.match(await p.innerText('.camp-hint'), /пусто/);
+		assert.match(await button.getAttribute('title'), /пусто/); // the words of the caption, #486
 		await p.keyboard.press('Enter');
 		const layer = ['#camp-pick', '#shop', '#shop', '#shop', '.camp-rule'][i];
 		await p.waitForSelector(layer);

@@ -1,8 +1,7 @@
 /* #453 «Ночной лагерь» (pm/design/system/components.md, owner's choice 2026-12-10): the lobby as a camp at night.
    Flat dark silhouettes, the light of the fire, almost no frames. Codex's art comes through custom properties set by
-   js/camp-art.js from /sprites/ui_key.json (plates, the closeup corners, «В ночь»); where #452 has not drawn a piece yet
-   (interface icons, the torch, the shelf sockets) a temporary fallback stands in — they are listed in the PR and must
-   be replaced by PNG before the merge (WORKFLOW «Визуальная приёмка»). Art is drawn at whole multiples, pixelated. */
+   js/camp-art.js from /sprites/ui_key.json (plates, the closeup corners, «В ночь», the icons of #486). Art is drawn at
+   whole multiples, pixelated. */
 
 @font-face {
 	font-family: 'Alegreya SC';
@@ -59,23 +58,6 @@
 	--paper: #f3ead6;
 	--ink: #1d1712;
 	--camp-font: 'Alegreya SC', Georgia, serif;
-	/* Temporary interface icons until #452 draws them (12×12 pixel grid, one colour); a key icon_<name> replaces each. */
-	--tmp-link: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges' fill='%23efe3cc'%3E%3Cpath d='M1 4h5v1H2v2h4v1H1zM6 4h5v4H6V7h4V5H6zM4 5h4v2H4z'/%3E%3C/svg%3E");
-	--tmp-invite: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges' fill='%23efe3cc'%3E%3Cpath d='M3 1h3v4H3zM1 6h7v5H1zM9 3h1v2h2v1h-2v2H9V6H7V5h2z'/%3E%3C/svg%3E");
-	--tmp-history: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges' fill='%23efe3cc'%3E%3Cpath d='M2 1h8v10H2zm1 2v1h6V3zm0 3v1h6V6zm0 3v1h4V9z' fill-rule='evenodd'/%3E%3C/svg%3E");
-	--tmp-leave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges' fill='%23efe3cc'%3E%3Cpath d='M1 1h6v3H6V2H2v8h4V8h1v3H1zM8 3h1v2h3v2H9v2H8V8H7V4h1z'/%3E%3C/svg%3E");
-	--tmp-clock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges' fill='%23efe3cc'%3E%3Cpath d='M4 1h4v1h2v2h1v4h-1v2H8v1H4v-1H2V8H1V4h1V2h2zm1 2v4h3V6H6V3z' fill-rule='evenodd'/%3E%3C/svg%3E");
-	--tmp-map: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges' fill='%23efe3cc'%3E%3Cpath d='M1 2h3v1h4V2h3v9H8v-1H4v1H1zm1 1v7h2V3zm3 0v6h2V3zm3 0v7h2V3z' fill-rule='evenodd'/%3E%3C/svg%3E");
-	--tmp-daily: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges' fill='%23ffe0a8'%3E%3Cpath d='M5 0h2v2H5zM5 10h2v2H5zM0 5h2v2H0zM10 5h2v2h-2zM3 3h6v6H3z'/%3E%3C/svg%3E");
-	--tmp-lock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges' fill='%23efe3cc'%3E%3Cpath d='M4 1h4v1h1v3h1v6H2V5h1V2h1zm1 1v3h2V2z' fill-rule='evenodd'/%3E%3C/svg%3E");
-	--tmp-horde: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges' fill='%23efe3cc'%3E%3Cpath d='M2 1h8v1h1v5h-1v1H8v3H4V8H2V7H1V2h1zm1 3v2h2V4zm4 0v2h2V4z' fill-rule='evenodd'/%3E%3C/svg%3E");
-	--tmp-close: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges' fill='%23efe3cc'%3E%3Cpath d='M1 1h2v1h1v1h1v1h2V3h1V2h1V1h2v2h-1v1H9v1H8v2h1v1h1v1h1v2H9v-1H8V9H7V8H5v1H4v1H3v1H1V9h1V8h1V7h1V5H3V4H2V3H1z'/%3E%3C/svg%3E");
-	--tmp-prev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges' fill='%23efe3cc'%3E%3Cpath d='M7 2h2v2H8v1H7v2h1v1h1v2H7V9H6V8H5V7H4V5h1V4h1V3h1z'/%3E%3C/svg%3E");
-	--tmp-next: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges' fill='%23efe3cc'%3E%3Cpath d='M3 2h2v1h1v1h1v1h1v2H7v1H6v1H5v1H3V8h1V7h1V5H4V4H3z'/%3E%3C/svg%3E");
-	--tmp-book: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges' fill='%23efe3cc'%3E%3Cpath d='M1 2h4l1 1 1-1h4v8H7l-1 1-1-1H1zm1 1v6h3V3zm5 0v6h3V3z' fill-rule='evenodd'/%3E%3C/svg%3E");
-	--tmp-hook: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges' fill='%237d7565'%3E%3Cpath d='M5 2h2v6h2V7h1v2H9v1H5z'/%3E%3C/svg%3E");
-	--tmp-torch-on: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23ffb35c' d='M2 0h2v1h1v3H1V1h1z'/%3E%3Cpath fill='%23ff9a3c' d='M2 2h2v2H2z'/%3E%3Cpath fill='%236b4e35' d='M2 5h2v10H2z'/%3E%3C/svg%3E");
-	--tmp-torch-off: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23453c33' d='M2 2h2v3H2z'/%3E%3Cpath fill='%233b2a1e' d='M2 5h2v10H2z'/%3E%3C/svg%3E");
 	inset: 0;
 	padding: 0;
 	display: block;
@@ -181,26 +163,19 @@
 	content: '';
 	display: inline-block;
 	flex: none;
-	width: 24px;
-	height: 24px;
-	background-position: center;
-	background-size: 24px 24px;
-	background-repeat: no-repeat;
+	width: 32px;
+	height: 32px;
+	background: var(--icon) center / 32px 32px no-repeat;
 	image-rendering: pixelated;
 }
-#screen-lobby.camp [data-ui-icon='link']::before { background-image: var(--ui-icon-link, var(--tmp-link)); }
-#screen-lobby.camp [data-ui-icon='invite']::before { background-image: var(--ui-icon-invite, var(--tmp-invite)); }
-#screen-lobby.camp [data-ui-icon='history']::before { background-image: var(--ui-icon-history, var(--tmp-history)); }
-#screen-lobby.camp [data-ui-icon='leave']::before { background-image: var(--ui-icon-leave, var(--tmp-leave)); }
-#screen-lobby.camp [data-ui-icon='close']::before { background-image: var(--ui-icon-close, var(--tmp-close)); }
-#screen-lobby.camp [data-ui-icon='prev']::before { background-image: var(--ui-icon-prev, var(--tmp-prev)); }
-#screen-lobby.camp [data-ui-icon='next']::before { background-image: var(--ui-icon-next, var(--tmp-next)); }
-#screen-lobby.camp [data-ui-icon='book']::before { background-image: var(--ui-icon-book, var(--tmp-book)); }
-#screen-lobby.camp .camp-ico[data-ui-icon='clock'] { background-image: var(--ui-icon-clock, var(--tmp-clock)); }
-#screen-lobby.camp .camp-ico[data-ui-icon='map'] { background-image: var(--ui-icon-map, var(--tmp-map)); }
-#screen-lobby.camp .camp-ico[data-ui-icon='daily'] { background-image: var(--ui-icon-daily, var(--tmp-daily)); }
-#screen-lobby.camp .camp-ico[data-ui-icon='lock'] { background-image: var(--ui-icon-lock, var(--tmp-lock)); }
-#screen-lobby.camp .camp-ico[data-ui-icon='horde'] { background-image: var(--ui-icon-horde, var(--tmp-horde)); }
+#screen-lobby.camp [data-ui-icon='close'] { --icon: var(--ui-icon-close, none); }
+#screen-lobby.camp [data-ui-icon='back'] { --icon: var(--ui-icon-back, none); }
+#screen-lobby.camp [data-ui-icon='time'] { --icon: var(--ui-icon-time, none); }
+#screen-lobby.camp [data-ui-icon='map'] { --icon: var(--ui-icon-map, none); }
+#screen-lobby.camp [data-ui-icon='daily'] { --icon: var(--ui-icon-daily, none); }
+#screen-lobby.camp [data-ui-icon='lock'] { --icon: var(--ui-icon-lock, none); }
+#screen-lobby.camp .camp-icon:hover::before { filter: brightness(1.35); }
+#screen-lobby.camp .camp-cu-next::before { transform: scaleX(-1); }
 #screen-lobby.camp .camp-text-icon { font-size: 0; }
 #screen-lobby.camp .camp-conds { display: flex; }
 #screen-lobby.camp .camp-wallet .shop-open-coin { width: 32px; height: 32px; }
@@ -570,17 +545,6 @@
 #screen-lobby.camp .camp-shelf .camp-socket:focus-visible { background: #231f17; box-shadow: inset 0 -2px 0 #e1bb7e; }
 #screen-lobby.camp .camp-socket .hat-pic { margin: 6px 0; }
 #screen-lobby.camp .camp-socket .hat-pic, #screen-lobby.camp .camp-socket .shop-ico { image-rendering: pixelated; }
-#screen-lobby.camp .camp-hint {
-	position: absolute;
-	top: 446px;
-	left: 2px;
-	right: 2px;
-	text-align: center;
-	padding: 8px;
-	font: 500 17px/1.15 var(--camp-font);
-	color: var(--ash);
-	background: var(--window);
-}
 #screen-lobby.camp .camp-swatch { display: block; width: 40px; height: 16px; border-width: 2px; border-style: solid; }
 #screen-lobby.camp .camp-thing { width: 24px; height: 24px; background: var(--dim); }
 /* The look socket: the look's own glyph in its colour (shared/cosmetics.js). */
@@ -729,8 +693,7 @@
 #screen-lobby.camp .hero-card.locked .hero-pic { filter: grayscale(1) brightness(.53); opacity: 1; }
 #screen-lobby.camp .hero-card.loanable .hero-pic { filter: none; }
 #screen-lobby.camp .hero-card.taken .hero-pic { opacity: 1; filter: brightness(.8); transform: translateY(13px) scale(.75); }
-#screen-lobby.camp .hero-card .hero-lock { top: 2px; right: 6px; }
-#screen-lobby.camp .hero-lock .camp-ico { width: 20px; height: 20px; background-size: contain; }
+#screen-lobby.camp .hero-card .hero-lock { top: 0; right: 0; }
 #screen-lobby.camp .hero-taken {
 	position: absolute;
 	top: 2px;

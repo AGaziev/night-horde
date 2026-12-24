@@ -97,7 +97,7 @@ test('комната показывает облик в лобби, меняет
 	room.handle(1, { t: 'cos', id: 'dawn' });
 	assert.equal(room.members.get(1).cos, 'keeper', 'no change during a run');
 	assert.equal(sent.length, 0);
-	assert.equal(PROTO, 59); // #730 the gallop
+	assert.equal(PROTO, 60); // #730 the gallop
 	assert.equal(typeof GAME_VERSION, 'string');
 });
 

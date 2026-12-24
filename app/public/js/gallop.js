@@ -77,7 +77,7 @@ function sword(ctx, sheet, x, y, a, alpha) {
 	ctx.restore();
 }
 
-function steed(ctx, renderer, q, x, y, tm) {
+function steed(ctx, renderer, q, x, y, tm, big, alpha) {
 	const come = clamp((tm - q.born) / RISE), away = q.gone ? clamp((tm - q.gone) / LEAVE) : 0;
 	const smoke = come < 1 || q.gone, sheet = renderer.sprites.get(smoke ? 'evo_common_horse_rise' : 'evo_common_horse');
 	if (!sheet || away >= 1) return;
@@ -85,8 +85,9 @@ function steed(ctx, renderer, q, x, y, tm) {
 		: frameOf(q);
 	ctx.save();
 	ctx.imageSmoothingEnabled = false;
-	ctx.globalAlpha *= 1 - away * away;
+	ctx.globalAlpha *= alpha * (1 - away * away);
 	ctx.translate(x, y);
+	ctx.scale(big, big);
 	ctx.rotate(Math.sin(q.a) * .13 * (q.flip ? -1 : 1)); // uphill and downhill
 	if (q.flip) ctx.scale(-1, 1);
 	ctx.drawImage(sheet.img, frame * sheet.cw, 0, sheet.cw, sheet.ch, -HORSE[0] / 2, -HORSE[1] + 3, ...HORSE);
@@ -95,17 +96,26 @@ function steed(ctx, renderer, q, x, y, tm) {
 
 export function gallopSkins(view, now, skins, heroSkins) {
 	const { renderer, game, row, events, tm } = view, pid = row[0], q = horse(view);
-	if (q && !heroSkins.has(pid)) {
+	if (q) {
+		// A move of the hero may already dress, tilt or grow him (a cape, a big hat, a swing, a giant).
+		// He keeps that look and sits in the saddle with it, a giant on a giant horse.
+		const look = heroSkins.get(pid) ?? {}, big = look.scale ?? 1;
 		const come = ease(clamp((tm - q.born) / MOUNT)), left = q.gone ? 1 - ease(clamp((tm - q.gone) / OFF)) : 1;
-		const beat = SADDLE[tm - q.born < RISE || q.gone ? 1 : frameOf(q)], seat = (SEAT + beat) * come * left;
+		const beat = SADDLE[tm - q.born < RISE || q.gone ? 1 : frameOf(q)], seat = (SEAT + beat) * come * left * big;
 		const blade = renderer.sprites.get('evo_common_blade'), p = pose(q, events, tm), a = q.a + p.rel, far = Math.sin(a) < -.25;
-		const arm = (ctx, x, top) => { if (left > .02) sword(ctx, blade, x + Math.cos(a) * 8, top - CHEST + 12 - p.up + Math.sin(a) * 6, a, come * left); };
+		const arm = (ctx, x, top) => { if (left > .02) sword(ctx, blade, x + Math.cos(a) * 8, top - CHEST * big + 12 - p.up + Math.sin(a) * 6, a, come * left); };
 		const stay = q.gone ? { x: q.x + Math.cos(q.a) * BOLT * (tm - q.gone), y: q.y + Math.sin(q.a) * BOLT * (tm - q.gone) } : null;
+		const still = info => q.gone ? info : { ...info, moving: false }; // his own legs rest
 		if (left > 0 || !q.gone) heroSkins.set(pid, {
-			lift: seat, name: seat, moving: q.gone ? undefined : false, rot: q.gone ? 0 : (q.flip ? -1 : 1) * (.05 + .015 * beat),
-			under(ctx, x, top) { if (far) arm(ctx, x, top); },
-			over(ctx, x, top) {
-				steed(ctx, renderer, q, stay?.x ?? x, stay ? stay.y + 19 : top + seat + 19, tm);
+			...look, lift: (look.lift ?? 0) + seat, name: seat + (look.name ?? 53 * Math.max(0, big - 1)),
+			moving: q.gone ? look.moving : false, rot: (look.rot ?? 0) + (q.gone ? 0 : (q.flip ? -1 : 1) * (.05 + .015 * beat)),
+			under(ctx, x, top, info) {
+				if (far) arm(ctx, x, top);
+				look.under?.(ctx, x, top, still(info));
+			},
+			over(ctx, x, top, info) {
+				look.over?.(ctx, x, top, still(info));
+				steed(ctx, renderer, q, stay?.x ?? x, stay ? stay.y + 19 : top + seat + (look.lift ?? 0) + 19, tm, big, look.alpha ?? 1);
 				if (!far) arm(ctx, x, top);
 			},
 		});

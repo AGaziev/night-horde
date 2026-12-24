@@ -9,6 +9,7 @@ import { harmless, mount, mounted, mountRow } from './evo-puppet.js';
 import { SnapshotDecoder } from '../public/js/snapshot-codec.js';
 import { arsenalRow } from './arsenal-combat.js';
 import { registerHooks } from 'node:module';
+import { evolutionPairs } from '../public/shared/evolutions.js';
 import { MIRE_SLOW, mapSpeedAt } from '../public/shared/maps.js';
 
 registerHooks({ resolve: (id, context, next) => next(id.startsWith('/shared/') ? new URL('../public' + id, import.meta.url).href : id, context) });
@@ -544,6 +545,54 @@ test('#730 every hero rides the horse with the sword on his side; both go when t
 		assert(drawn.includes('evo_common_horse_rise'), 'and goes back into the smoke');
 		for (let i = 0; i < 40; i++) frame(1 / 30);
 		assert(!renderer.heroSkins.has(1) && !drawn.length && !renderer.gallops.size, hero);
+	}
+});
+
+test('#730 no move of a hero hides the horse and the sword: every pair of cards, both screens', () => {
+	for (const hero of Object.keys(HEROES)) for (const pair of evolutionPairs(hero)) {
+		const sent = [], name = pair.join('+');
+		const { room, h, foe, land, tick } = fight(['dash', 'dash', 'dash', ...pair], hero, true, (pid, msg, json) => { if (pid === 2 && msg.t === 's') sent.push(json ? JSON.parse(json) : structuredClone(msg)); });
+		for (const o of room.heroes.values()) o.hp = o.maxHp = 1e5;
+		for (let i = 0; i < 14; i++) { const e = foe(90 + i * 34, (i % 5 - 2) * 34); e.hp = e.maxHp = 1e5; }
+		const decoder = new SnapshotDecoder(), both = new Map(), seen = new Set();
+		const games = new Map([1, 2].map(me => { const game = new Game({ send() {} }); game.me = me; game.begin(room.startMsg()); return [me, game]; }));
+		let rode = 0, start = -9;
+		const look = snap => {
+			const q = snap.p.find(o => o[0] === 1)[16]?.[10], riding = !!q?.[4] && snap.tm < q[1] / 100;
+			if (riding) start = q[5] / 100;
+			for (const me of [1, 2]) {
+				const drawn = [], sheet = id => ({ id, img: id, cw: 10, ch: 10 });
+				const renderer = both.get(me) ?? both.set(me, { skins: new Map(), heroSkins: new Map(), tmp: {}, drawHat() {}, drawHeroSprite: () => drawn.push('hero') }).get(me);
+				renderer.sprites = { ready: true, get: sheet, tinted: sheet };
+				renderer.drawHeroSprite = () => drawn.push('hero');
+				const ctx = new Proxy({ drawImage: id => drawn.push(id), globalAlpha: 1, createRadialGradient: () => ({ addColorStop() {} }), createLinearGradient: () => ({ addColorStop() {} }) },
+					{ get: (o, k) => o[k] ?? (() => {}), set: (o, k, v) => (o[k] = v, true) });
+				const game = games.get(me);
+				snap.fx = [];
+				game.onSnapshot(me === 1 ? structuredClone(snap) : snap);
+				Object.assign(game.local, { x: room.heroes.get(me).x, y: room.heroes.get(me).y, fx: h.fx, fy: h.fy });
+				const last = game.latest();
+				Object.assign(game.view, { a: last, b: last, t: 1, tm: last.tm });
+				collectSkins(renderer, game, snap.tm);
+				if (!riding || snap.tm - start < .25) continue;
+				rode++;
+				const skin = renderer.heroSkins.get(1), top = h.y - (skin?.lift ?? 0), info = { fx: h.fx || 1, fy: h.fy || 0, moving: true };
+				assert(skin, name);
+				skin.under?.(ctx, h.x, top, info);
+				if (!skin.hide) drawn.push('hero');
+				skin.over?.(ctx, h.x, top, info);
+				for (const id of ['evo_common_horse', 'evo_common_blade']) assert(drawn.includes(id), `${name}, screen ${me}: no ${id}, drawn ${drawn}`);
+				assert(skin.lift > 30 && skin.name > 30, name + ': he sits in the saddle, his name is above');
+				for (const id of drawn) if (/hat|back|bare/.test(id)) seen.add(id);
+			}
+		};
+		const step = (x, y) => { tick(x, y); for (const wire of sent.splice(0)) { const snap = decoder.decode(wire); if (snap) look(snap); } };
+		for (let i = 0; i < 40; i++) step(i % 20 < 10 ? 1 : -1, 0);
+		land();
+		const own = pair[0] === 'heraldRide'; // the bell carries him first, then he runs off his ice
+		for (let i = 0; i < (own ? 300 : 110) && !(own && rode > 20); i++) step(own || i % 24 < 14 ? 1 : 0, own || i % 24 < 14 ? 0 : i % 48 < 24 ? 1 : -1);
+		assert(rode > 10, name + ': he rode ' + rode);
+		if (pair[0] === 'knightOle' || pair[1] === 'knightOle') assert(seen.has('evo_knight_back'), 'the cape stays on his back');
 	}
 });
 

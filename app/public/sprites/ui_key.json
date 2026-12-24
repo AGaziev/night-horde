@@ -70,5 +70,61 @@
       8,
       8
     ]
+  },
+  "ui_note": {
+    "file": "ui_note.png",
+    "cell": [
+      16,
+      16
+    ],
+    "frames": 1,
+    "slice": [
+      5,
+      5,
+      5,
+      5
+    ]
+  },
+  "ui_icons": {
+    "file": "ui_icons.png",
+    "cell": [
+      16,
+      16
+    ],
+    "frames": 18,
+    "keys": [
+      "fight",
+      "map",
+      "link",
+      "chat",
+      "sound",
+      "settings",
+      "share",
+      "download",
+      "back",
+      "time",
+      "kills",
+      "fall",
+      "revive",
+      "lock",
+      "book",
+      "shop",
+      "crown",
+      "close"
+    ]
+  },
+  "ui_icons_lobby": {
+    "file": "ui_icons_lobby.png",
+    "cell": [
+      16,
+      16
+    ],
+    "frames": 4,
+    "keys": [
+      "daily",
+      "sound_on",
+      "sound_off",
+      "send"
+    ]
   }
 }
