@@ -25,8 +25,8 @@ const minds = {
 	toll(v, m) {
 		const swing = v.extra?.[1] ?? 0, close = v.foes.filter(f => len(f) < 110).length;
 		if (m.stop > v.t) return { x: 0, y: 0 };
-		if ((swing === 3 && close) || (swing >= 1 && close > 7)) { m.stop = v.t + (m.long ? 1.7 : .45); return { x: 0, y: 0 }; }
-		return away(v, .45);
+		if ((swing === 3 && v.foes.some(f => len(f) < 170)) || (swing >= 1 && close > 7)) { m.stop = v.t + (m.long ? 1.7 : .45); return { x: 0, y: 0 }; }
+		return away(v, .95);
 	},
 	// Surrounded: dashes through the crowd, then stands in the street and lets the bell work.
 	street(v, m) {
@@ -59,7 +59,7 @@ const thick = ({ spawn }) => {
 	for (let i = 0; i < 44; i++) { const a = i / 44 * 12.566, r = 240 + (i % 4) * 55; spawn(r * Math.cos(a), r * Math.sin(a), i % 9 ? (i % 2 ? 'ghoul' : 'skel') : 'brute', 1.6); }
 };
 // A dense chase from one side that lives long enough to be seen.
-const chase = ({ spawn }) => { for (let i = 0; i < 60; i++) spawn(-150 - 26 * (i % 10), -110 + 44 * Math.floor(i / 10), i % 11 ? (i % 2 ? 'ghoul' : 'skel') : 'brute', 4); };
+const chase = ({ spawn, room }) => { room.events.next = room.nextEliteT = room.nextInvasionT = Infinity; for (let i = 0; i < 60; i++) spawn(-150 - 26 * (i % 10), -110 + 44 * Math.floor(i / 10), i % 11 ? (i % 2 ? 'ghoul' : 'skel') : 'brute', 4); };
 const boss = ({ room, h, spawn }) => { const b = room.spawnBoss('ram', [h]); b.x = h.x + 240; b.y = h.y - 30; for (let i = 0; i < 6; i++) spawn(-300 - 25 * i, -90 + i * 36, 'ghoul', 1.5); };
 // The friend walks the same way a second later: he needs the street more than the ringer.
 const pal = ({ room, ally, spawn }) => {

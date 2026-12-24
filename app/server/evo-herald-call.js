@@ -6,8 +6,9 @@ import { count } from './arsenal-effects.js';
 
 const NEAR = 110, FAR = 600;  // closer than NEAR there is no line yet, farther than FAR the bell comes to him
 const LEFT = 140, TAKE = 46;  // he has to walk away once before he can pick the bell up again
-const HALF = 62, PAST = 70, BEHIND = 26; // the arc runs a little past the hand and starts a little behind the bell
-const LOUDER = [1, 1.15, 1.3], FASTER = [1, 1.25, 1.5];
+const HALF = 68, PAST = 70, BEHIND = 26; // the arc runs a little past the hand and starts a little behind the bell
+// Each arc is worth more than a common ring: it reaches only those between the bells.
+const LOUDER = [1.6, 2.1, 2.6], FASTER = [1, 1.4, 1.8];
 
 export const width = c => HALF * Math.sqrt(c.area) + (c.b.teeth ? 16 : 0);
 const pace = d => Math.max(520, Math.min(900, d / .42));
@@ -76,6 +77,8 @@ export function step(c, v, rang) {
 	}
 	if (q.u < 1) return;
 	if (++q.leg >= q.legs) { v.call = null; return; }
+	// Nobody is left on the line: the bells do not ring in vain and are free for the next stroke.
+	if (!(q.leg % 2) && !(distance(v.bell, h) >= NEAR && target(c, v))) { v.call = null; return; }
 	if (q.leg === 2) count(h, 'heraldPeal');
 	leg(c, v);
 	if (!(q.leg % 2)) rang();

@@ -5,8 +5,8 @@ import { count } from './arsenal-effects.js';
 import { stopped } from './evo-herald-push.js';
 
 const LEAST = 90, FULL = 420;          // steps behind him: the first stroke worth ringing and the loudest one
-const R = 140, WIDER = 140, POWER = 1, STRONGER = 1.1;
-const AGAIN = .6, NEXT = [1, 1.22, 1.45];
+const R = 130, WIDER = 110, POWER = 1.6, STRONGER = 2;
+const AGAIN = .6, NEXT = [1, 1.15, 1.3];
 const STILL = .08;
 
 const charge = v => Math.min(1, Math.max(0, (v.run - LEAST) / (FULL - LEAST)));
@@ -15,7 +15,7 @@ const radius = (c, k, n) => (R + WIDER * k) * NEXT[n] * Math.sqrt(c.area);
 const near = (room, h, r) => room.grid.query(h.x, h.y, r + room.maxEnemyR, []).some(e => !e.dead && distance(e, h) <= r + e.r);
 
 function strike(c, v, k, n, api) {
-	const { room, h } = c, r = radius(c, k, n), power = c.power * (POWER + STRONGER * k) * (n ? .8 : 1);
+	const { room, h } = c, r = radius(c, k, n), power = c.power * (POWER + STRONGER * k) * (n ? 1.15 : 1);
 	api.ring(h, 0, r, power, n);
 	// The big bell answers from where it stands.
 	if (c.b.heraldCall && v.bell && distance(v.bell, h) > 60) api.ring(v.bell, .12, r * .65, power * .5, n);

@@ -1,0 +1,295 @@
+// #759. «Перекличка», «Набат», «Улица» and their developments, one by one and together.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Room } from './game.js';
+import { gearOf } from '../public/shared/arsenal.js';
+import { TICK_HZ } from '../public/shared/content.js';
+import { extraRow, row } from './evo-herald.js';
+import { arsenalRow } from './arsenal-combat.js';
+
+const dt = 1 / TICK_HZ;
+function scene(items, { size = 1, still = true } = {}) {
+	const room = new Room('BELL', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
+	room.setMode('lunch');
+	for (let i = 1; i <= size; i++) room.addPlayer(i, 'Hero' + i, i === 1 ? 'herald' : 'knight');
+	assert.ok(room.start());
+	room.time = 100;
+	room.enemies.length = 0;
+	room.spawn = () => {};
+	room.peaks = [];
+	room.bossAt = [];
+	room.events.next = room.nextEliteT = room.nextInvasionT = Infinity;
+	const h = room.heroes.get(1), ally = room.heroes.get(2);
+	h.x = h.y = 0;
+	h.maxHp = h.hp = 1e6;
+	if (ally) { ally.x = 2000; ally.y = 0; ally.maxHp = ally.hp = 1e6; ally.weapons.clear(); }
+	h.smithy.items = [...items];
+	h.smithy.stage = items.length;
+	h.arsenal = gearOf(items);
+	room.recalcMods(h);
+	h.mods.critChance = 0;
+	const enemy = (x, y = 0, type = 'ghoul') => {
+		const e = room.spawnEnemy(type, [h], 1, [x, y]);
+		e.hp = e.maxHp = 1e5;
+		if (still) e.speed = 0;
+		room.rebuildGrid();
+		return e;
+	};
+	// Walks like a client: a packet every other tick, a last still one after a stop.
+	const go = (seconds, x = 0, y = 0, each) => {
+		for (let i = 0; i < Math.round(seconds / dt); i++) {
+			const l = Math.hypot(x, y);
+			if (l) { h.x += x / l * h.speed * dt; h.y += y / l * h.speed * dt; h.lastPosStill = false; }
+			else h.lastPosStill = true;
+			h.lastPosT = room.time + dt;
+			room.step(dt);
+			each?.();
+		}
+	};
+	const dash = (x, y = 0) => {
+		const l = Math.hypot(x, y);
+		h.dash = { x: x / l, y: y / l, left: .15 };
+		room.onDashStart(h);
+	};
+	const n = id => h.arsenalStats?.[id] ?? 0;
+	return { room, h, ally, enemy, go, dash, n, v: () => h.arsenalState?.evo };
+}
+const loss = e => e.maxHp - e.hp;
+const quiet = s => { s.h.weapons.get('aura').t = 1e9; };
+
+// The bell stands at the origin, the ringer is `far` to the right, nothing rings yet.
+function between(items, far = 300, opts) {
+	const s = scene(items, opts);
+	const first = s.enemy(40);
+	s.h.weapons.get('aura').t = 0;
+	s.go(.1);
+	first.dead = true;
+	s.room.enemies.length = 0;
+	s.go((far + 4) / s.h.speed, 1);
+	assert.ok(s.v().bell, 'the big bell stays');
+	assert.deepEqual([Math.round(s.v().bell.x), Math.round(s.v().bell.y)], [0, 0]);
+	return s;
+}
+
+test('#759 перекличка: одна дуга к герою, потом одна обратно, каждая ранит один раз', () => {
+	const s = between(['heraldCall']), e = s.enemy(150, 20), side = s.enemy(150, 160), behind = s.enemy(-140);
+	const seen = [], hits = [];
+	let old = 0;
+	s.go(1.6, 0, 0, () => {
+		const q = extraRow(s.h, s.room)?.[0];
+		if (q) seen.push(q[0]);
+		if (loss(e) !== old) { hits.push(loss(e) - old); old = loss(e); }
+	});
+	assert.deepEqual([...new Set(seen)].slice(0, 2), [0, 1]);
+	assert.ok(hits.length >= 2 && Math.abs(hits[0] - hits[1]) < 1e-6);
+	assert.equal(loss(side), 0);
+	assert.equal(loss(behind), 0);
+	assert.ok(s.n('heraldCall') > 0 && s.n('heraldPeal') === 0);
+	assert.ok(row(s.h, s.room)[1].every(w => w[4] !== 1), 'обычных колец нет');
+});
+
+test('#759 перекличка: никого на линии — колокола молчат', () => {
+	const s = between(['heraldCall']);
+	s.enemy(150, 170);
+	s.go(1.5);
+	assert.equal(s.n('heraldCall'), 0);
+});
+
+test('#759 перекличка: вблизи большой колокол бьёт обычным кольцом и не переезжает', () => {
+	const s = scene(['heraldCall']), e = s.enemy(-60);
+	s.go(3);
+	assert.ok(loss(e) > 0);
+	assert.equal(s.n('heraldCall'), 0);
+	assert.equal(Math.round(s.v().bell.x), 0);
+});
+
+test('#759 перекличка: вернулся и забрал колокол, ушёл далеко и он встал у героя', () => {
+	const s = between(['heraldCall']);
+	s.go(304 / s.h.speed + .1, -1);
+	assert.equal(s.v().bell, null);
+	const t = between(['heraldCall']);
+	t.go(320 / t.h.speed, 1);
+	assert.ok(Math.hypot(t.v().bell.x - t.h.x, t.v().bell.y - t.h.y) < 40);
+	assert.ok(t.v().bell.x > 560);
+});
+
+test('#759 трезвон: три прохода туда и обратно, каждый быстрее и сильнее', () => {
+	const s = between(['heraldCall', 'heraldPeal']), e = s.enemy(150), hits = [];
+	let old = 0;
+	const legs = new Map();
+	s.go(4, 0, 0, () => {
+		const q = extraRow(s.h, s.room)?.[0];
+		if (s.n('heraldCall') === 1) {
+			if (q) legs.set(q[0], q[2]);
+			if (loss(e) !== old) hits.push(loss(e) - old);
+		}
+		old = loss(e);
+	});
+	assert.deepEqual([...legs.keys()], [0, 1, 2, 3, 4, 5]);
+	assert.ok(legs.get(0) > legs.get(2) && legs.get(2) > legs.get(4));
+	assert.equal(hits.length, 6);
+	assert.ok(hits[2] > hits[0] && hits[4] > hits[2]);
+});
+
+test('#759 набат: замах растёт на бегу, остановка бьёт один раз и отодвигает рядовых', () => {
+	const s = scene(['heraldAlarm']);
+	quiet(s);
+	const swings = [];
+	s.go(3, 1, 0, () => { swings.push(extraRow(s.h, s.room)?.[1] ?? 0); });
+	assert.deepEqual([...new Set(swings)], [0, 1, 2, 3]);
+	const at = s.h.x, near = [s.enemy(at + 60), s.enemy(at - 80, 30), s.enemy(at, -120)], boss = s.enemy(at + 100, 60);
+	boss.boss = true;
+	const place = { x: boss.x, y: boss.y };
+	s.go(1);
+	assert.equal(s.n('heraldAlarm'), 1);
+	for (const e of near) {
+		assert.ok(loss(e) > 0);
+		assert.ok(Math.hypot(e.x - at, e.y) > 180, 'место вокруг пустое');
+		assert.ok(!(e.stunT > s.room.time), 'никого не оглушает');
+	}
+	assert.ok(loss(boss) > 0);
+	assert.deepEqual({ x: boss.x, y: boss.y }, place);
+	s.go(2);
+	assert.equal(s.n('heraldAlarm'), 1, 'без бега второго удара нет');
+});
+
+test('#759 набат: долгий бег бьёт дальше, пары шагов мало, дрожь пакетов не остановка', () => {
+	const far = run => {
+		const s = scene(['heraldAlarm']);
+		quiet(s);
+		s.go(run / s.h.speed, 1);
+		s.enemy(s.h.x + 60);
+		let r = 0;
+		s.go(.5, 0, 0, () => { for (const w of row(s.h, s.room)?.[1] ?? []) if (w[4] === 5) r = w[3]; });
+		return r;
+	};
+	assert.equal(far(60), 0);
+	assert.ok(far(430) > far(150) + 60);
+	const s = scene(['heraldAlarm']);
+	quiet(s);
+	s.go(3, 1);
+	s.enemy(s.h.x + 60);
+	for (let i = 0; i < 12; i++) s.room.step(dt); // a late packet: no still one has come
+	assert.equal(s.n('heraldAlarm'), 0);
+});
+
+test('#759 три удара: стоишь — ещё два, каждый шире; шаг обрывает звон', () => {
+	const s = scene(['heraldAlarm', 'heraldStrikes']), r = new Map();
+	quiet(s);
+	s.go(3, 1);
+	s.enemy(s.h.x + 60);
+	s.go(2, 0, 0, () => { for (const w of row(s.h, s.room)?.[1] ?? []) r.set(w[4], w[3]); });
+	assert.deepEqual([...r.keys()], [5, 6, 7]);
+	assert.ok(r.get(6) > r.get(5) && r.get(7) > r.get(6));
+	const t = scene(['heraldAlarm', 'heraldStrikes']);
+	quiet(t);
+	t.go(3, 1);
+	t.enemy(t.h.x + 60);
+	t.go(.4);
+	t.go(.2, 1);
+	t.go(2);
+	assert.equal(t.n('heraldAlarm'), 1);
+	assert.equal(t.n('heraldStrikes'), 0);
+});
+
+test('#759 улица: рывок раздвигает толпу, пять секунд никто не войдёт сбоку и сзади', () => {
+	const s = scene(['heraldStreet'], { still: false });
+	quiet(s);
+	const front = [s.enemy(120, 10), s.enemy(220, -20), s.enemy(330, 30)], chase = [];
+	for (let i = 0; i < 12; i++) chase.push(s.enemy(-90 - 12 * i, (i % 5 - 2) * 30), s.enemy(160 + 10 * i, i % 2 ? 150 : -150));
+	s.dash(1);
+	s.go(.5);
+	for (const e of front) assert.ok(loss(e) > 0 && Math.abs(e.y) > 55, 'проход пуст');
+	let inside = 0, samples = 0;
+	s.go(4.3, 0, 0, () => { samples++; for (const e of chase) if (e.x > 10 && e.x < 340 && Math.abs(e.y) < 40) inside++; });
+	assert.ok(inside / samples < .05, 'внутри в среднем ' + inside / samples);
+	assert.ok(chase.some(e => loss(e) > 0), 'сунувшихся ранит');
+	s.go(1.6);
+	assert.equal(extraRow(s.h, s.room), null);
+	assert.ok(chase.some(e => Math.abs(e.y) < 40), 'толпа смыкается');
+});
+
+test('#759 улица: босса ранит, но не держит; пустой рывок всё равно открывает проход', () => {
+	const s = scene(['heraldStreet']), boss = s.enemy(200, 10);
+	quiet(s);
+	boss.boss = true;
+	s.dash(1);
+	s.go(.5);
+	assert.ok(loss(boss) > 0);
+	assert.deepEqual([boss.x, boss.y], [200, 10]);
+	const t = scene(['heraldStreet']);
+	t.dash(0, 1);
+	t.go(.3);
+	const q = extraRow(t.h, t.room)[2];
+	assert.ok(q && Math.abs(q[2] - 1571) < 2 && q[4] - q[3] === 500);
+});
+
+test('#759 площадь: каждый удар колокола внутри раздвигает стены, трёх хватает', () => {
+	const wide = items => {
+		const s = scene(items), out = [];
+		s.dash(1);
+		s.go(.4);
+		for (let i = 0; i < 4; i++) s.enemy(s.h.x + 20 * i, 90);
+		s.go(4, 0, 0, () => { out.push(extraRow(s.h, s.room)?.[2]?.[7] ?? 0); });
+		return [...new Set(out)].filter(Boolean);
+	};
+	assert.deepEqual(wide(['heraldStreet']), [62]);
+	assert.deepEqual(wide(['heraldStreet', 'heraldSquare']), [62, 100, 138, 176]);
+});
+
+test('#759 вместе: набат отдаётся в большом колоколе и сразу раскрывает улицу на две ступени', () => {
+	const s = between(['heraldCall', 'heraldAlarm']), e = s.enemy(-60);
+	quiet(s);
+	s.enemy(s.h.x + 60);
+	s.go(.6);
+	assert.equal(s.n('heraldAlarm'), 1);
+	assert.ok(loss(e) > 0, 'у большого колокола тоже ударило');
+	const t = scene(['heraldAlarm', 'heraldStreet', 'heraldSquare']);
+	quiet(t);
+	t.go(2.5, 1);
+	t.dash(1);
+	t.go(.5);
+	t.h.x += 20;
+	t.go(.1, 1);
+	t.enemy(t.h.x + 50, 20);
+	t.go(.3);
+	assert.equal(t.n('heraldAlarm'), 1);
+	assert.equal(t.v().street.steps, 2);
+});
+
+test('#759 вместе: все шесть карт, отряд и толпа, никого не вталкивает в напарника', () => {
+	const s = scene(['heraldCall', 'heraldPeal', 'heraldAlarm', 'heraldStrikes', 'heraldStreet', 'heraldSquare'], { size: 2, still: false });
+	s.ally.x = 90;
+	s.ally.y = 85;
+	for (let i = 0; i < 60; i++) s.enemy(200 * Math.cos(i * 2.4), 200 * Math.sin(i * 2.4), i % 7 ? 'ghoul' : 'brute');
+	for (let k = 0; k < 3; k++) {
+		s.go(2.2, Math.cos(k * 2), Math.sin(k * 2));
+		s.dash(Math.cos(k), Math.sin(k));
+		s.go(.2);
+		s.ally.x = s.h.x + 90;
+		s.ally.y = s.h.y + 85;
+		for (let i = 0; i < 20; i++) s.enemy(s.h.x + 140 * Math.cos(i), s.h.y + 140 * Math.sin(i));
+		s.go(2);
+	}
+	for (const id of ['heraldAlarm', 'heraldStrikes', 'heraldStreet', 'heraldSquare']) assert.ok(s.n(id) > 0, id);
+	assert.ok(s.room.enemies.every(e => Number.isFinite(e.x) && Number.isFinite(e.y)));
+	assert.ok(JSON.stringify(arsenalRow(s.h, s.room)).length < 900);
+});
+
+test('#759 смерть, выход, телепорт и финал снимают всё', () => {
+	for (const reset of [s => { s.h.st = 1; }, s => { s.h.offline = true; }, s => { s.h.x += 900; }]) {
+		const s = scene(['heraldCall', 'heraldAlarm', 'heraldStreet']);
+		s.enemy(60);
+		s.go(2, 1);
+		s.dash(1);
+		s.go(.2);
+		assert.ok(extraRow(s.h, s.room));
+		reset(s);
+		s.go(.07);
+		s.h.st = 0;
+		s.h.offline = false;
+		s.room.enemies.length = 0;
+		s.go(.07);
+		assert.equal(extraRow(s.h, s.room), null);
+	}
+});

@@ -8,7 +8,7 @@ import { pushable, shove } from './evo-herald-push.js';
 const LONG = 420, BACK = 46, HALF = 62, WIDER = 38, MOST = 3;
 const LIFE = 5, SPEED = 1500, SPREAD = 260;
 const STEP = 36;                       // a body slides out, it never jumps
-const OPEN = 1.3, TOUCH = .35, BEAT = .6, AGAIN = .6, KICK = 20, OVER = 34;
+const OPEN = 2, TOUCH = .4, BEAT = .5, SQUARE = .8, AGAIN = .6, KICK = 20, OVER = 34;
 
 export function dash(room, h, v) {
 	if (!h.dash) return;
@@ -62,15 +62,14 @@ export function step(c, v) {
 			if (e.dead) continue;
 		}
 		if (q.guests.has(e.id)) { if (deep <= 0) q.guests.delete(e.id); else continue; }
-		if (deep <= 0) {
-			// Leaning on the wall when the bell strikes.
-			if (q.rung && now - q.beat < .12 && (q.hit.get(e.id) ?? -9) < q.beat) {
-				q.hit.set(e.id, now);
-				room.hurtEnemy(e, c.power * BEAT, h, src);
-				if (free && !e.dead) shove(room, e, e.x - ny * side * STEP, e.y + nx * side * STEP);
-			}
-			continue;
+		// The stroke is felt by everybody who leans on the wall, and by the big ones inside.
+		if (q.rung && now - q.beat < .12 && (q.hit.get(e.id) ?? -9) < q.beat) {
+			q.hit.set(e.id, now);
+			room.hurtEnemy(e, c.power * (c.b.heraldSquare ? SQUARE : BEAT), h, src);
+			if (e.dead) continue;
+			if (deep <= 0 && free) shove(room, e, e.x - ny * side * STEP, e.y + nx * side * STEP);
 		}
+		if (deep <= 0) continue;
 		if (!young && u > LONG - 30 && deep > 24) { q.guests.add(e.id); continue; }
 		if (now - (q.hit.get(e.id) ?? -9) > AGAIN) {
 			q.hit.set(e.id, now);
