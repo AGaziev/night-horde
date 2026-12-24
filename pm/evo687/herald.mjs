@@ -91,6 +91,8 @@ export const scenes = {
 	call1: scene([C[0]], 'call', 240, { setup: chase, ms: 14000 }), call: scene(C, 'call', 240, { setup: chase, ms: 14000 }), callLate: scene(C, 'call', 300, { hp: 1500 }), callRun: scene(C, 'run', 165),
 	toll1: scene([T[0]], 'toll', 165, { setup: thick }), toll: scene(T, 'toll', 240, { setup: chase, ms: 14000 }), tollLate: scene(T, 'toll', 300, { hp: 1500 }),
 	street1: scene([S[0]], 'street', 165, { setup: thick }), street: scene(S, 'street', 240, { setup: chase, hp: 1500, ms: 14000 }), streetPal: scene(S, 'street', 240, { ally: 'witch', setup: pal, hp: 1500 }),
+	// The very scene `trio` of the retired moves: the same crowd, friend, health and time.
+	trio: scene([C[0], T[0], ...S], 'all', 240, { ally: 'witch', setup: thick, hp: 1500 }),
 	all: scene([C[0], T[0], ...S], 'all', 240, { ally: 'witch', setup: pal, hp: 1500 }), boss: scene([C[0], T[0], S[0]], 'duel', 175, { setup: boss, waves: false, hp: 900 }),
 	bare: scene([], 'run', 165),
 	offer: hand(['width', 'edge', 'reach', 'grip', 'teeth', 'spring', 'width'], 'heraldCall'),

@@ -131,6 +131,25 @@ test('#759 трезвон: три прохода туда и обратно, к�
 	assert.ok(hits[2] > hits[0] && hits[4] > hits[2]);
 });
 
+test('#759 трезвон: и на быстром бегу звук не тянется дальше предела, колокол встаёт у героя', () => {
+	const s = between(['heraldCall', 'heraldPeal'], 420);
+	const crowd = Array.from({ length: 40 }, (_, i) => s.enemy(60 + i * 60));
+	s.h.weapons.get('aura').t = 0;
+	s.h.speed *= 1.8; // a fast horse and good shoes
+	let legs = 0, farthest = 0;
+	s.go(3, 1, 0, () => {
+		const { call, bell } = s.v();
+		if (!call) return;
+		legs = Math.max(legs, call.leg + 1);
+		farthest = Math.max(farthest, Math.hypot(s.h.x - bell.x, s.h.y - bell.y));
+	});
+	assert.ok(legs >= 1 && legs < 6, `the peal is cut short, legs ${legs}`);
+	// One leg may still be on its way when he crosses the line.
+	assert.ok(farthest < 600 + s.h.speed * .9, `the line is ${Math.round(farthest)} long`);
+	assert.ok(s.v().bell.x > 420, 'the bell has come to him');
+	assert.ok(crowd.length);
+});
+
 test('#759 набат: замах растёт на бегу, остановка бьёт один раз и отодвигает рядовых', () => {
 	const s = scene(['heraldAlarm']);
 	quiet(s);

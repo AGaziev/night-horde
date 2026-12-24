@@ -77,6 +77,8 @@ export function step(c, v, rang) {
 	}
 	if (q.u < 1) return;
 	if (++q.leg >= q.legs) { v.call = null; return; }
+	// He has run off beyond the reach of the bell: the sound does not stretch after him, the bell comes to him.
+	if (distance(v.bell, h) > FAR) { v.call = null; return; }
 	// Nobody is left on the line: the bells do not ring in vain and are free for the next stroke.
 	if (!(q.leg % 2) && !(distance(v.bell, h) >= NEAR && target(c, v))) { v.call = null; return; }
 	if (q.leg === 2) count(h, 'heraldPeal');

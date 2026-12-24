@@ -1,8 +1,10 @@
 import { stamp as frame } from './evo-sprites.js';
+import { ENEMIES, ENEMY_TYPES, ST } from '../shared/content.js';
 
 // #685. Artwork is sampled on the moving collision front. Stable angles
 // prevent individual scales from jumping sideways as the wave expands.
 // #759. The arc of sound between the two bells, the heavy stroke of the hand bell and the street cut by a dash.
+const BIG = new Set(ENEMY_TYPES.flatMap((type, i) => ENEMIES[type].boss ? [i] : []));
 const TAU = Math.PI * 2, RIGHT = Math.PI / 2;
 const TOLL = 5, TOLL_SPEED = 640, NEAR = 110, PAST = 70, BEHIND = 26;
 const clamp = n => Math.max(0, Math.min(1, n));
@@ -218,6 +220,8 @@ export function skins(view, enemy, hero) {
 	if (f) {
 		const nx = Math.cos(f.a), ny = Math.sin(f.a), b = game.view.b, step = b.e.length / (b.eIdx?.size || 1);
 		for (let i = 0; i < b.e.length; i += step) {
+			// Whoever is about to strike keeps his own look and his warning, and the big ones do not flinch at all.
+			if (b.e[i + 5] & (ST.elite | ST.guard | ST.windup) || BIG.has(b.e[i + 1])) continue;
 			const p = game.enemyPos(b.e[i], {});
 			if (!p) continue;
 			const dx = p.x - f.x, dy = p.y - f.y, along = dx * nx + dy * ny, side = Math.abs(dy * nx - dx * ny);
