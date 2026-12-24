@@ -47,7 +47,7 @@ function setBuild(r, h, weapons, passives = ['crit', 'might', 'haste', 'regen', 
 const NO_PAIRS = ['orbit', 'flask', 'sickle', 'traps', 'prism', 'bomb']; // no duo pairs, no evolutions with the artifacts above
 
 assert.equal(GAME_VERSION, 'v100');
-assert.equal(PROTO, 65); // #699 the lightning out of the cloud
+assert.equal(PROTO, 65); // #760 the new moves of the spearmaiden
 
 // --- table: two variants for each plain weapon, one-line descriptions, stats patched only at level 5 ---
 {

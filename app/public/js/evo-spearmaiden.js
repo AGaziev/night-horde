@@ -30,7 +30,7 @@ export function skins(v, enemy) {
 			if (!id) return;
 			const at = seat(v, i, a), e = had.includes(id) ? null : game.enemyPos(id, tmp);
 			if (e) { at.x = mix(e.x, at.x, t); at.y = mix(e.y, at.y, t); }
-			enemy(id, { at, lift: 7, rot: .2 * sign(cos(a) || 1), frame: 0, alpha: .86, calm: true });
+			enemy(id, { at, lift: 7, rot: .2 * sign(cos(a) || 1), frame: 0, calm: true });
 		});
 		const lean = -sin(state[0] / 1000);
 		for (const code of state[3]) enemy(abs(code), { rot: .4 * lean * sign(code), frame: 0, calm: true });
@@ -44,7 +44,7 @@ export function skins(v, enemy) {
 }
 
 // The end, as much of the shaft as needed, the head. The picture is never stretched.
-function spear(ctx, sheet, x, y, a, len, alpha = 1, k = .72) {
+function spear(ctx, sheet, x, y, a, len, alpha = 1, k = .84) {
 	if (!sheet || len <= 0 || alpha <= 0) return;
 	const { img, cw, ch } = sheet, tail = 24, head = 56, shaft = cw - tail - head, h = ch * k;
 	ctx.save();
@@ -65,14 +65,17 @@ function spear(ctx, sheet, x, y, a, len, alpha = 1, k = .72) {
 	ctx.restore();
 }
 
+// With both moves the point stays ahead and the other end draws the furrow.
+const butt = k => 44 + 22 * k;
 const dragging = s => !!s && s[4] > 0 && !s[2].some(Boolean) && !s[3].length;
 const ready = (s, tm) => !!s && s[4] < 0 && -s[4] / 100 > tm && !s[2].some(Boolean);
 
 function lowered(v, alpha) {
 	const { ctx, renderer, state, prev, t, tm, layer, x, y } = v, s = state ?? prev, atlas = renderer.sprites;
-	if (dragging(s) || ready(s, tm)) return;
+	if (dragging(s) && !s[1] || ready(s, tm)) return;
 	const [, run, riders] = s, a = axis(v), n = riders.filter(Boolean).length, was = prev && prev[1] <= run ? prev[1] : 0;
-	const k = state ? (was + (run - was) * t) / 100 : run * (1 - t) / 100, reach = s[5] ? PIKE.long : PIKE.reach;
+	// A loaded spear stays until the stop has torn it out or let the bodies slide.
+	const k = state ? (was + (run - was) * t) / 100 : run * (n ? 1 : 1 - t) / 100, reach = s[5] ? PIKE.long : PIKE.reach;
 	if (k <= 0) return;
 	const ux = cos(a), uy = sin(a);
 	if (layer === 'ground' && k > .5) {
@@ -81,30 +84,37 @@ function lowered(v, alpha) {
 		stamp(ctx, atlas.get('evo_spearmaiden_wing'), 0, x + ux * reach * .5, y + uy * reach * .5,
 			(reach + 5) * (.55 + .45 * wide), (2 * PIKE.half + 4) * wide, (n ? .4 : .85) * alpha, a);
 	}
-	if ((layer === 'ground') !== !!n) return;
-	const tilt = a - (1 - k) * sign(ux || 1) * 1.12, last = riders.findLastIndex(Boolean), back = 26;
+	// Over the bodies: the shaft goes through them, not under them.
+	if (layer === 'ground') return;
+	const tilt = a - (1 - k) * sign(ux || 1) * 1.12, last = riders.findLastIndex(Boolean), back = dragging(s) ? butt(s[4] / 100) - 6 : 26;
 	const len = back + max((reach + 14) * (.4 + .6 * k), SEAT + STEP * last + 30);
 	spear(ctx, atlas.get('evo_spearmaiden_pike'), x - cos(tilt) * back, y - 11 * (1 - .63 * k) - sin(tilt) * back, tilt, len, alpha);
 }
 
 // The point ploughs the ground behind her. The furrow stays where it was cut.
 function drag(v, alpha) {
-	const { ctx, renderer, state, tm, layer, x, y, game, row } = v, atlas = renderer.sprites, on = dragging(state), pid = row[0];
+	const { ctx, renderer, state, prev, tm, layer, x, y, game, row } = v, atlas = renderer.sprites, on = dragging(state), pid = row[0];
 	let f = furrows.get(pid);
 	if (!f || f.game !== game || f.tm > tm + .5) furrows.set(pid, f = { game, list: [], tm });
 	f.tm = tm;
-	const a = axis(v), k = on ? state[4] / 100 : 0, long = 62 + 46 * k, tx = x - cos(a) * long, ty = y + 12 - sin(a) * long;
+	const a = axis(v), k = on ? state[4] / 100 : 0, ahead = on && (state[1] || prev?.[1]) > 0, long = ahead ? butt(k) : 84 + 56 * k, tx = x - cos(a) * long, ty = y + 12 - sin(a) * long;
 	if (layer === 'ground') {
 		const last = f.list.at(-1);
-		if (on && (!last || hypot(tx - last.x, ty - last.y) > 14)) f.list.push({ x: tx, y: ty, a, tm, k, i: (last?.i ?? 0) + 1 });
+		// While the spear flies over to the other side after a turn, the point does not plough.
+		const mx = tx - (f.x ?? tx), my = ty - (f.y ?? ty), along = mx * cos(a) + my * sin(a) > .8 * hypot(mx, my);
+		f.x = tx;
+		f.y = ty;
+		if (on && along && (!last || hypot(tx - last.x, ty - last.y) > 14)) f.list.push({ x: tx, y: ty, a, tm, k, i: (last?.i ?? 0) + 1 });
 		while (f.list.length && (tm - f.list[0].tm > 1.1 || f.list.length > 40)) f.list.shift();
-		for (const p of f.list) stamp(ctx, atlas.get('evo_spearmaiden_furrow'), p.i % 3, p.x, p.y, 20, 9 + 5 * p.k, alpha * min(.9, (1.1 - tm + p.tm) * 1.6), p.a);
+		for (const p of f.list) stamp(ctx, atlas.get('evo_spearmaiden_furrow'), p.i % 3, p.x, p.y, 20, 12 + 6 * p.k, alpha * min(.9, (1.1 - tm + p.tm) * 1.6), p.a);
 		return;
 	}
 	if (!on) return;
-	const hx = x + cos(a) * 14, hy = y - 4 + sin(a) * 14;
-	spear(ctx, atlas.get('evo_spearmaiden_pike'), hx, hy, atan2(ty - hy, tx - hx), hypot(tx - hx, ty - hy), alpha);
-	const size = 24 + 30 * k, stage = k < .34 ? 0 : k < .72 ? 2 : 4;
+	if (!ahead) {
+		const hx = x + cos(a) * 14, hy = y - 4 + sin(a) * 14;
+		spear(ctx, atlas.get('evo_spearmaiden_pike'), hx, hy, atan2(ty - hy, tx - hx), hypot(tx - hx, ty - hy), alpha, .9);
+	}
+	const size = 34 + 36 * k, stage = k < .34 ? 0 : k < .72 ? 2 : 4;
 	stamp(ctx, atlas.get('evo_spearmaiden_spark'), stage + (floor(tm * 14) & 1), tx - cos(a) * size * .4, ty - 4 - sin(a) * size * .4 - size * .12, size * 1.2, size, alpha);
 }
 
@@ -133,7 +143,7 @@ function fence(v, alpha) {
 		const nx = cos(p.a), ny = sin(p.a);
 		// A row that looks down the screen stands behind its enemies, the others stand before them.
 		if ((layer === 'ground') !== (ny > .25) || p.up <= 0) continue;
-		const h = 60 * p.up, frame = abs(nx) > .5 ? 0 : ny > 0 ? 1 : 2;
+		const h = 60 * p.up, frame = abs(nx) > .3 ? 0 : ny > 0 ? 1 : 2;
 		ctx.save();
 		ctx.translate(p.x, p.y + 6 - h / 2);
 		if (nx < 0) ctx.scale(-1, 1);

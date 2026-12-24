@@ -41,7 +41,7 @@ export const scenes = {
 	fullFilm: film(['ranks', L], async ({ press, wait }) => { await press('D', 1500); await wait(1400); await press('A', 1300); await wait(1200); }, { setup: crowd(4) }),
 	fenceFilm: film([F], async ({ press, dash, wait }) => { await wait(500); await press('A', 300); await dash('A', 260); await press('A', 500); await wait(1500); await press('W', 900); await wait(2000); }),
 	hedgeFilm: film([F, H], async ({ press, dash, wait }) => { await wait(500); await press('A', 300); await dash('A', 260); await press('A', 300); await press('W', 900); await press('WD', 600); await press('D', 1200); await wait(2500); }),
-	sweepFilm: film([S], async ({ press, wait }) => { await press('A', 1500); await press('D', 350); await press('A', 1900); await press('D', 350); await wait(900); }, { setup: chase }),
+	sweepFilm: film([S], async ({ press, wait }) => { await press('A', 1100); await press('D', 600); await press('A', 1500); await press('D', 600); await wait(900); }, { setup: chase }),
 	secondFilm: film([S, T], async ({ press, wait }) => { await press('A', 1900); await press('D', 420); await press('W', 420); await press('S', 420); await press('A', 420); await press('D', 420); await wait(900); }, { setup: chase }),
 	// Zigzag in front of a chase: nothing may be swung.
 	zigzagFilm: film([S, T], async ({ press }) => { for (let i = 0; i < 8; i++) await press(i & 1 ? 'WA' : 'SA', 330); for (let i = 0; i < 4; i++) await press(i & 1 ? 'W' : 'A', 380); }, { setup: chase }),
