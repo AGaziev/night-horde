@@ -54,8 +54,13 @@ test('#699 The extra legs step over whoever cannot be hurt and over the catch in
 	const foes = [body(1, -100, 0), body(2, 5, 0), body(3, 40, 40, { immuneT: 99 }), body(4, -40, 40, { outpost: true }), body(5, 60, -40), body(6, -50, -50)];
 	const q = scene(0, foes, { load: [foes[1]] });
 	legs(q.c, {}, q.api);
-	assert.equal(q.fx[0][5], 3, 'a catch gives three legs');
-	assert.deepEqual(q.hits.map(x => x[0]).sort(), [1, 5, 6]);
+	assert.equal(q.fx[0][5], 3, 'as thick as those of a fat one');
+	assert.equal(q.fx[0].length, 6 + 2 * 2, 'a catch leaves two legs');
+	assert.deepEqual(q.hits.map(x => x[0]).sort(), [1, 6]);
+	const fat = scene(14, foes);
+	legs(fat.c, {}, fat.api);
+	assert.equal(fat.fx[0].length, 6 + 3 * 2, 'three without it');
+	assert.deepEqual(fat.hits.map(x => x[0]).sort(), [1, 2, 6]);
 	const own = scene(0, foes, { load: [foes[1]] });
 	own.c.target = foes[1];
 	legs(own.c, {}, own.api);

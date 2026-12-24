@@ -721,7 +721,7 @@ test('#699 With a catch on board every leg finds somebody the player can see', (
 		if (now.some(f => f[2] === 27)) a.fed = true;
 		for (const f of now) if (f[2] === 26 && k?.load) {
 			shots++;
-			assert.equal(f[5], 3);
+			assert(f.length <= 6 + 2 * 2, 'two legs at most');
 			for (let j = 6; j < f.length; j += 2) assert(Math.hypot(f[j] - f[3], f[j + 1] - f[4]) > 1, 'a bolt into the ground under the cloud');
 		}
 		keep(i);

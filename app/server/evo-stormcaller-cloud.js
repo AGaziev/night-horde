@@ -10,8 +10,8 @@ const BEHIND = 85, FULL = 14, FAST = 250, REST = 1.5;
 const XRAY = .55, STARE = 1.05, CATCH = 6, GULP = .42, KEEP = 8, PATIENCE = 4, FALL = .5, SLAM = 54;
 const LEAP = .25, FAR = 260, GROUP = 3;
 // #699. The cloud walks on lightning: legs by how fat it is, and how many bodies one shot may touch.
-// More than three thins the crowd out before the thunder gets it.
-const FAT = 8, PLUMP = 4, TREAD = 160, APART = 40, HUSH = .35, JUMP = 116, LIMIT = 3;
+// More than three thins the crowd out before the thunder gets it, and so do three with a catch on board.
+const FAT = 8, PLUMP = 4, TREAD = 160, APART = 40, HUSH = .35, JUMP = 116, LIMIT = 3, HAUL = 2;
 
 export function hang(c) {
 	const { h, s, room } = c;
@@ -23,11 +23,12 @@ export function hang(c) {
 // The thunder is the main event: a shot next to it is held back and comes out thin.
 export const waits = (k, now) => !!(k.at || k.leap || k.boom && now < k.boom + HUSH);
 
-const legsOf = k => (k.load || k.n >= FAT ? 3 : k.n >= PLUMP ? 2 : 1);
+const look = k => (k.load || k.n >= FAT ? 3 : k.n >= PLUMP ? 2 : 1);
 
 // First everybody is chosen, then struck. The first leg goes for her own target, the others tread near the shade.
 export function treads(c, k) {
-	const { room, h, area } = c, n = legsOf(k), ok = e => !e.dead && !(e.immuneT > room.time) && !e.outpost && !e.caravan;
+	const { room, h, area } = c, n = k.load ? HAUL : look(k), most = k.load ? HAUL : LIMIT;
+	const ok = e => !e.dead && !(e.immuneT > room.time) && !e.outpost && !e.caravan;
 	// Whoever is already in the belly is not to be seen: a bolt into them would strike the bare ground.
 	const food = k.load ?? [];
 	let target = c.target.dead ? c.aim() : c.target;
@@ -40,7 +41,7 @@ export function treads(c, k) {
 		paths.push([e]);
 		seen.push(e);
 	}
-	for (let i = 0, idle = 0; seen.length < LIMIT && idle < paths.length; i++) {
+	for (let i = 0, idle = 0; seen.length < most && idle < paths.length; i++) {
 		const path = paths[i % paths.length], next = room.nearestFrom(path.at(-1), [...seen, ...food], JUMP * area);
 		if (!next) idle++;
 		else {
@@ -58,7 +59,7 @@ export function legs(c, src, api) {
 	if (!t) return;
 	// A leg without a body of its own still stands on a lone boss, but only as a picture.
 	const feet = [...t.paths.map(p => p[0]), ...(t.target.boss ? Array(t.n - t.paths.length).fill(t.target) : [])];
-	tell(c, 26, k.x, k.y, t.n, ...feet.flatMap(e => [e.x, e.y]));
+	tell(c, 26, k.x, k.y, look(k), ...feet.flatMap(e => [e.x, e.y]));
 	const spots = t.paths.map(p => p.map(e => ({ x: e.x, y: e.y })));
 	const dmg = power * mul;
 	t.paths.forEach((path, i) => path.forEach((e, j) => {
