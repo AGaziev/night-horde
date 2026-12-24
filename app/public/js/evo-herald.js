@@ -55,7 +55,7 @@ function bell(ctx, sprites, data, tm, own, x, y, ground) {
 	const alpha = (own ? 1 : .47) * (beat === 3 ? clamp((.65 - since) / .18) : 1);
 	const d = Math.hypot(x - bx, y - by);
 	if (ground) {
-		frame(ctx, sprites.get('evo_herald_palm'), 0, bx, by, 40, 16, alpha);
+		if (!plain) frame(ctx, sprites.get('evo_herald_palm'), 0, bx, by, 40, 16, alpha);
 		if (age >= .13 && age < .48) {
 			const u = (age - .13) / .35;
 			frame(ctx, sprites.get('evo_herald_dust'), Math.floor(5 * u), bx, by, 68, 28, alpha * (1 - u));
@@ -64,9 +64,9 @@ function bell(ctx, sprites, data, tm, own, x, y, ground) {
 	}
 	const fall = 1 - clamp(age / .13);
 	if (plain) {
-		// The big one stands on the grass for as long as he walks around with the small one.
-		const swing = .3 * Math.sin(13 * since) * Math.exp(-3 * Math.abs(since));
-		stamp(ctx, sprites.get('evo_herald_bell'), bx, by - 34 - 60 * fall * fall, 92, 92, alpha * (d < 40 ? .5 : 1), since > 0 ? swing : 0);
+		// The big one stands on the grass for as long as he walks around with the small one. Two frames of its swing show the ring.
+		const swing = since > 0 && since < 1.1 ? Math.sin(12 * since) * Math.exp(-2.2 * since) : 0;
+		frame(ctx, sprites.get('evo_herald_tower'), swing > .12 ? 2 : swing < -.12 ? 1 : 0, bx, by - 42 - 60 * fall * fall, 104, 104, alpha * (d < 40 ? .5 : 1));
 		return;
 	}
 	const lift = 50 + 34 * clamp((90 - d) / 55) + 32 * fall * fall;
@@ -101,18 +101,7 @@ function arc({ ctx, own, renderer }, f) {
 	ctx.save();
 	ctx.translate(f.x, f.y - 8);
 	ctx.rotate(f.a);
-	if (sheet) frame(ctx, sheet, +!!f.back, -8, 0, h * .44, h, alpha);
-	else {
-		for (const [col, lw] of [['#2a1a12', 19], [f.back ? '#fff3c4' : '#f0a63a', 12]]) {
-			ctx.globalAlpha = alpha;
-			ctx.strokeStyle = col;
-			ctx.lineWidth = lw;
-			ctx.lineCap = 'round';
-			ctx.beginPath();
-			ctx.arc(-h * .375, 0, h * .625, -.93, .93);
-			ctx.stroke();
-		}
-	}
+	frame(ctx, sheet, +!!f.back, -8, 0, h * .44, h, alpha);
 	ctx.restore();
 }
 
@@ -122,25 +111,18 @@ function arc({ ctx, own, renderer }, f) {
 function swell({ ctx, renderer, tm, own }, [x, y, start, radius, kind]) {
 	const age = tm - start / 100, long = radius / TOLL_SPEED;
 	if (age < 0 || age > long + .16) return;
-	const r = Math.min(radius, age * TOLL_SPEED), n = Math.max(10, Math.round(r * TAU / 46)), w = r * TAU / n * 1.12;
+	const r = Math.min(radius, age * TOLL_SPEED), n = Math.max(10, Math.round(r * TAU / 36)), w = r * TAU / n * 1.12;
 	const alpha = (own ? 1 : .5) * clamp(1 - (age - long) / .16), sheet = renderer.sprites.get('evo_herald_swell'), thick = 24 + 5 * (kind - TOLL);
 	if (r < 14) return;
 	ctx.save();
 	ctx.translate(x, y);
-	if (sheet) for (let i = 0; i < n; i++) {
+	for (let i = 0; i < n; i++) {
 		ctx.save();
 		ctx.rotate(i * TAU / n);
 		ctx.translate(r - thick * .4, 0);
 		ctx.rotate(RIGHT);
 		frame(ctx, sheet, 0, 0, 0, w, thick, alpha);
 		ctx.restore();
-	} else for (const [col, lw] of [['#2a1a12', thick], ['#ffd873', thick * .6]]) {
-		ctx.globalAlpha = alpha;
-		ctx.strokeStyle = col;
-		ctx.lineWidth = lw;
-		ctx.beginPath();
-		ctx.arc(0, 0, Math.max(1, r - thick * .4), 0, TAU);
-		ctx.stroke();
 	}
 	ctx.restore();
 }
@@ -157,44 +139,25 @@ function street(view, q) {
 	if (layer === 'ground') {
 		// The grass between the walls is trodden down.
 		const sheet = renderer.sprites.get('evo_herald_lane');
-		if (!sheet) {
-			ctx.globalAlpha *= .22 * alpha;
-			ctx.fillStyle = '#d8c48a';
-			ctx.beginPath();
-			for (const [u, w] of [[0, -wide], [far, -wide], [far, wide], [0, wide]]) ctx.lineTo(...at(u, w));
-			ctx.fill();
-			return;
-		}
-		const rows = Math.max(1, Math.round(wide / 34));
-		for (let u = 26, i = 0; u < far; u += 46, i++) for (let j = -rows; j <= rows; j++) {
-			const [px, py] = at(u + (j & 1) * 20, j * wide / (rows + .6));
-			frame(ctx, sheet, (i * 5 + j * 3 + 30) % 3, px, py, 74, 40, .55 * alpha);
+		// Every tuft keeps its place on the grass while the walls move apart.
+		for (let i = 0; i < 48; i++) {
+			const u = 24 + (i * 157 + i * i * 31) % 380, w = ((i * 83 + i * i * 17) % 331 - 165);
+			if (u < far && Math.abs(w) < wide - 14) frame(ctx, sheet, i % 3, ...at(u, w), 66, 34, .5 * alpha);
 		}
 		return;
 	}
 	const sheet = renderer.sprites.get('evo_herald_wall'), posts = [];
-	for (let u = 0; u <= far; u += 38) for (const side of [-1, 1]) posts.push([...at(u, side * wide), side, u]);
-	for (let w = -wide + 38; w < wide - 20; w += 38) posts.push([...at(-6, w), 0, 0]);
+	// The arches overlap like scales, a wall of sound and not a row of hoops.
+	const run = (a, b) => { const n = Math.max(1, Math.round((b - a) / 23)); return Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n); };
+	for (const side of [-1, 1]) for (const u of run(0, far)) posts.push([...at(u, side * wide), side, u]);
+	for (const w of run(-wide, wide).slice(1, -1)) posts.push([...at(-4, w), 0, 0]);
 	posts.sort((p, r) => p[1] - r[1]);
-	for (const [px, py, side, u] of posts) {
+	for (const [px, py, , u] of posts) {
 		// Every stroke runs along the walls away from the ringer.
 		const since = rung ? tm - beat / 100 - Math.hypot(px - hx, py - hy) / 900 : 9, hit = since > 0 ? clamp(1 - since / .3) : 0;
 		const born = clamp((far - u) / 60), breath = .05 * Math.sin(view.now * 5 + u * .05);
-		const h = 46 * born * (1 + .34 * hit + breath) * (.6 + .4 * clamp(left / .5));
-		if (sheet) frame(ctx, sheet, hit > .25 ? 1 : 0, px, py - h * .38, h * .8, h, alpha * (.8 + .2 * hit));
-		else {
-			ctx.save();
-			ctx.translate(px, py);
-			for (const [col, lw] of [['#2a1a12', 9], [hit > .25 ? '#fff3c4' : '#e0a544', 5]]) {
-				ctx.globalAlpha = alpha;
-				ctx.strokeStyle = col;
-				ctx.lineWidth = lw;
-				ctx.beginPath();
-				ctx.ellipse(0, 0, 13, h * .8, 0, Math.PI, TAU);
-				ctx.stroke();
-			}
-			ctx.restore();
-		}
+		const h = 56 * born * (1 + .34 * hit + breath) * (.6 + .4 * clamp(left / .5));
+		frame(ctx, sheet, hit > .25 ? 1 : 0, px, py - h * .38, h * .8, h, alpha * (.8 + .2 * hit));
 	}
 }
 
@@ -206,7 +169,7 @@ function handBell(view, hero) {
 	const raised = q && tm - q[3] / 100 < .45;
 	const wide = [.1, .45, .85, 1.35][swing], beat = [2, 6, 7.5, 9][swing], size = stroke ? 54 : raised ? 48 : 30 + 5 * swing;
 	hero(row[0], { over(ctx, x, y, dir) {
-		const side = (dir?.fx ?? 1) < 0 ? -1 : 1, sheet = renderer.sprites.get('evo_herald_hand') ?? renderer.sprites.get('evo_herald_bell');
+		const side = (dir?.fx ?? 1) < 0 ? -1 : 1, sheet = renderer.sprites.get('evo_herald_hand');
 		let rot = wide * Math.sin(now * beat), dx = 20 * side, dy = -4;
 		if (stroke) { rot = side * 1.5 * (1 - stroke.age / .34); dx = 27 * side; dy = 2; }
 		else if (raised) { rot = .7 * Math.sin(now * 30); dx = 9 * side; dy = -48; }
@@ -214,7 +177,7 @@ function handBell(view, hero) {
 		ctx.save();
 		ctx.translate(x + dx, y + dy);
 		ctx.rotate(rot);
-		frame(ctx, sheet, 0, 0, size * .4, size, size, own ? 1 : .7);
+		frame(ctx, sheet, stroke || answer ? 1 : 0, 0, size * .4, size, size, own ? 1 : .7);
 		ctx.restore();
 	} });
 }
