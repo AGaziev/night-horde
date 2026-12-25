@@ -4,7 +4,6 @@
 import { distance, point, position, round } from './smithy-native.js';
 import { count, effectSource } from './arsenal-effects.js';
 import { clearOfHeroes } from './evo-puppet.js';
-import { glide, part } from './evo-witch-path.js';
 
 export const CIRCLE = { grain: 18, length: 1400, age: 11, loop: 330, close: 40, near: 230, round: .45, sizes: [62, 95, 130], foe: 340 };
 export const TOAD = {
@@ -15,12 +14,11 @@ const cs = t => round(100 * t);
 const cross = (a, b) => a.x * b.y - b.x * a.y;
 
 export function reset(s) {
-	s.witchCircle = s.witchToad = s.witchPath = null;
+	s.witchCircle = s.witchToad = null;
 }
 
 export function circle(c) {
 	const { room, h, s, b } = c, now = room.time, toad = s.witchToad;
-	glide(c);
 	if (toad) hop(c, toad);
 	// One toad at a time. Only the development calls the living one with a new circle.
 	if (s.witchToad && !b.witchTsar) { s.witchCircle = null; return; }
@@ -30,7 +28,6 @@ export function circle(c) {
 	if (d < CIRCLE.grain) return;
 	pts.push({ ...position(h), at: now, way: last.way + d, sum: last.sum + cross(last, h) });
 	const ring = q.ring = look(room, pts);
-	part(c, q, last);
 	if (ring?.gap <= CIRCLE.close) close(c, ring);
 }
 

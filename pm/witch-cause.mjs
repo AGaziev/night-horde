@@ -6,20 +6,21 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url)), [out, oldApp, newApp, jobs = '2'] = process.argv.slice(2);
+const BASE = +(process.env.SEEDS ?? 7520000); // SEEDS=7530000: seeds that no series has seen
 const fly = 'witchFlight,witchVirage', toad = 'witchCircle,witchTsar';
 export const ARMS = {
 	old: { APP: oldApp, SIM_WANT: 'witchBroom,witchThief,witchHat,witchToad' }, new: { SIM_WANT: `${fly},${toad}` },
 	none: { SIM_SKIP: `${fly},${toad}` }, fly: { SIM_WANT: fly, SIM_SKIP: toad }, toad: { SIM_WANT: toad, SIM_SKIP: fly },
 	calm: { SIM_WANT: `${fly},${toad}`, SIM_WITCH_FLY: 'calm' }, through: { SIM_WANT: `${fly},${toad}`, SIM_WITCH_FLY: 'through' },
-	fix: { SIM_WANT: `${fly},${toad}` }, // the same as `new`, on the code with the push of the mushrooms
+	fix: { SIM_WANT: `${fly},${toad}` }, // fix, fixAware: the push of the mushrooms, tried in fa1635e and taken back
 	oldAware: { APP: oldApp, SIM_WANT: 'witchBroom,witchThief,witchHat,witchToad', SIM_WITCH_AWARE: '1' },
-	newAware: { APP: process.env.PLAIN, SIM_WANT: `${fly},${toad}`, SIM_WITCH_AWARE: '1' }, fixAware: { SIM_WANT: `${fly},${toad}`, SIM_WITCH_AWARE: '1' },
+	newAware: { SIM_WANT: `${fly},${toad}`, SIM_WITCH_AWARE: '1' }, fixAware: { SIM_WANT: `${fly},${toad}`, SIM_WITCH_AWARE: '1' },
 	still: { SIM_WANT: `${fly},${toad}`, SIM_WITCH_CIRCLE: '0' },
 };
 fs.mkdirSync(out, { recursive: true });
 const file = (bot, i, arm) => path.join(out, `${bot}-${i}-${arm}.json`);
 const run = (bot, i, arm) => fs.existsSync(file(bot, i, arm)) ? null : new Promise(done => {
-	const seed = (bot === 'human' ? 7522000 : 7526000) + i;
+	const seed = (bot === 'human' ? 2000 : 6000) + BASE + i;
 	const child = spawn(process.execPath, [`--random-seed=${seed}`, path.join(root, 'pm/run-sim.mjs'), '1', '1', bot, '900', 'witch'], { cwd: root, env: { ...process.env, SIM_WANT: '', APP: newApp, SIM_WITCH: '1', MODE: 'night', K0: '0', ...ARMS[arm] } });
 	let text = '', err = '';
 	child.stdout.on('data', d => { text += d; });
@@ -39,8 +40,8 @@ async function all(from, to, arms) {
 	console.log('готово', arms.join(), from, to);
 }
 const win = (bot, i, arm) => +!!JSON.parse(fs.readFileSync(file(bot, i, arm))).result?.logs[0].win;
-// ONLY=fix,oldAware PLAIN=<new app without the push>: just these, 30 seeds per bot.
-if (process.argv[1] === fileURLToPath(import.meta.url) && process.env.ONLY) await all(0, 30, process.env.ONLY.split(','));
+// ONLY=oldAware,newAware PAIRS=60: just these.
+if (process.argv[1] === fileURLToPath(import.meta.url) && process.env.ONLY) await all(0, +(process.env.PAIRS ?? 30), process.env.ONLY.split(','));
 else if (process.argv[1] === fileURLToPath(import.meta.url)) {
 	await all(0, 30, ['old', 'new']);
 	const d = ['human', 'smart'].flatMap(bot => Array.from({ length: 30 }, (_, i) => win(bot, i, 'new') - win(bot, i, 'old')));

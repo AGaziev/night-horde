@@ -28,10 +28,10 @@ for (const arm of Object.keys(ARMS)) {
 	const l = Object.values(runs[arm] ?? {}), v = (k, bot) => mean(l.filter(r => !bot || r.bot === bot).map(r => r[k]));
 	if (l.length) console.log(`| ${arm} | ${l.length} | ${(100 * v('win', 'human')).toFixed(0)}% | ${(100 * v('win', 'smart')).toFixed(0)}% | ${v('downs').toFixed(2)} | ${v('all').toFixed(2)} | ${v('hurt').toFixed(1)} | ${v('shot').toFixed(1)} | ${v('dmg').toFixed(0)} | ${v('near').toFixed(2)} | ${(100 * v('held')).toFixed(0)}% | ${v('crush').toFixed(2)} |`);
 }
-console.log('\n| Сравнение | Пар | Победы, п. п. | обычный | умелый | Падений до Владыки | Урон по Ведьме в минуту | Её урон в секунду |\n|---|---|---|---|---|---|---|---|');
+console.log('\n| Сравнение | Пар | Победы, п. п. | обычный | умелый | Поражения до Владыки, п. п. | Падений до Владыки | Урон по Ведьме в минуту | Её урон в секунду |\n|---|---|---|---|---|---|---|---|---|');
 for (const [a, b] of [['old', 'new'], ['old', 'none'], ['none', 'new'], ['none', 'fly'], ['none', 'toad'], ['new', 'fly'], ['new', 'toad'], ['new', 'calm'], ['new', 'through'], ['new', 'still'], ['old', 'still'], ['old', 'calm'], ['old', 'fly'], ['old', 'toad'], ['old', 'fix'], ['new', 'fix'], ['oldAware', 'newAware'], ['oldAware', 'fixAware'], ['newAware', 'fixAware'], ['old', 'oldAware'], ['new', 'newAware'], ['fix', 'fixAware']]) {
 	if (!runs[a] || !runs[b]) continue;
-	console.log(`| ${a} → ${b} | ${delta(a, b, 'win')[3]} | ${show(delta(a, b, 'win'), 100, 0)} | ${show(delta(a, b, 'win', 'human'), 100, 0)} | ${show(delta(a, b, 'win', 'smart'), 100, 0)} | ${show(delta(a, b, 'downs'), 1, 2)} | ${show(delta(a, b, 'hurt'))} | ${show(delta(a, b, 'dmg'), 1, 0)} |`);
+	console.log(`| ${a} → ${b} | ${delta(a, b, 'win')[3]} | ${show(delta(a, b, 'win'), 100, 0)} | ${show(delta(a, b, 'win', 'human'), 100, 0)} | ${show(delta(a, b, 'win', 'smart'), 100, 0)} | ${show(delta(a, b, 'early'), 100, 0)} | ${show(delta(a, b, 'downs'), 1, 2)} | ${show(delta(a, b, 'hurt'))} | ${show(delta(a, b, 'dmg'), 1, 0)} |`);
 }
 console.log('\n| Вариант | Занятие | Доля времени | Доля урона | Урон в минуту: выстрелы | касания | Врагов рядом | Обезврежено | Падений |\n|---|---|---|---|---|---|---|---|---|');
 for (const arm of Object.keys(ARMS)) {

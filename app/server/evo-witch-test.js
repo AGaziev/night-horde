@@ -11,7 +11,6 @@ import { evolutionCards } from '../public/shared/evolutions.js';
 import { rideHeading } from '../public/shared/evo-mount.js';
 import { FLIGHT } from './evo-witch-flight.js';
 import { CIRCLE, TOAD } from './evo-witch-circle.js';
-import { PATH } from './evo-witch-path.js';
 
 registerHooks({ resolve: (name, context, next) => next(name.startsWith('/shared/') ? new URL('../public' + name, import.meta.url).href : name, context) });
 const { P } = await import('../public/js/game.js');
@@ -608,80 +607,4 @@ test('#752 Every set of up to four special cards survives a dense fight with das
 		for (const [k, n] of Object.entries(stats(h))) used[k] = (used[k] ?? 0) + n;
 	}
 	for (const k of ['witchFlight', 'witchSwept', 'witchCircle', 'toadCrush', 'sabbath', 'summon']) assert(used[k] > 0, k);
-});
-
-// Walks the circle and records where every body goes from tick to tick.
-function strides(cards, r, turns, place) {
-	const w = walker(cards), { h, room, go } = w, v = h.speed * h.mods.speedMul, marks = new Map(), rings = [];
-	go(.2, null);
-	const at = { x: h.x, y: h.y + r }, foes = place(w, at);
-	let a = 0;
-	for (const e of foes) marks.set(e, { x: e.x, y: e.y, from: { x: e.x, y: e.y }, hp: e.hp, most: 0, moved: 0, first: Infinity });
-	const ended = go(turns * Math.PI * 2 * r / v, () => { a += v / r / TICK_HZ; return [Math.cos(a), Math.sin(a)]; }, () => {
-		if (w.row()[1]?.length > 1) rings.push(room.time);
-		for (const [e, m] of marks) {
-			const d = Math.hypot(e.x - m.x, e.y - m.y);
-			m.most = Math.max(m.most, d);
-			m.moved += d;
-			if (d > .01) m.first = Math.min(m.first, room.time);
-			m.x = e.x; m.y = e.y;
-		}
-		return !!w.row()[2];
-	});
-	return { ...w, foes, marks, ended, ring: rings[0] ?? Infinity };
-}
-
-test('#752 The mushrooms of a circle in its second half slide the ordinary off the trail: once, smoothly, without damage', () => {
-	const r = 115, spots = [.8, 1.6, 4, 4.5, 5, 5.5]; // angles from the start, all right on the trail
-	const c = strides(['witchCircle'], r, 1.15, (w, at) => spots.map(a => w.still(at.x + r * Math.sin(a), at.y - r * Math.cos(a))));
-	assert(c.ended, 'the circle closes as before');
-	const near = c.foes.map(e => c.marks.get(e));
-	for (const m of near.slice(2)) {
-		const off = Math.hypot(m.x - m.from.x, m.y - m.from.y);
-		assert(m.first > .2 + 2.9 * r / (c.h.speed * c.h.mods.speedMul), 'not in the first half');
-		assert(off > 30 && off < 75, `aside ${off}`);
-		assert(m.moved < off * 1.15, `one way, no trembling: ${m.moved} for ${off}`);
-		assert(m.most < 9, `no jump: ${m.most} in a tick`);
-	}
-	assert(near[1].moved < .01, 'she has passed him before that');
-	c.foes.slice(2).forEach(e => assert(!e.hold && !calmOnServer(e), 'nobody is disarmed'));
-});
-
-test('#752 The mushrooms move neither elites nor bosses, and never fight the flight', () => {
-	const r = 115, spot = (at, a) => [at.x + r * Math.sin(a), at.y - r * Math.cos(a)];
-	const c = strides(['witchCircle'], r, 1.15, (w, at) => {
-		const elite = w.still(...spot(at, 4.2)), boss = w.room.spawnEnemy('ram', [w.h], 150, spot(at, 5));
-		w.room.setElite(elite, 'armored');
-		elite.speed = boss.speed = 0;
-		boss.hp = boss.maxHp = 1e6;
-		return [elite, boss];
-	});
-	assert(c.ended && c.ring < Infinity);
-	assert(c.marks.get(c.foes[0]).moved < .01);
-	const both = strides(['witchCircle', 'witchFlight'], r, .8, (w, at) => [w.still(...spot(at, 4.2))]);
-	both.h.arsenalState.witchPath?.clear();
-	both.rush(Math.cos(5), Math.sin(5));
-	both.go(.1, [1, 0]);
-	assert(both.row()[0], 'in the air');
-	assert.equal(both.h.arsenalState.witchPath?.size ?? 0, 0, 'she throws, the mushrooms wait');
-});
-
-test('#752 Running on without closing the circle is not a wall against the horde', () => {
-	const w = walker(['witchCircle']), { h, room, go } = w, v = h.speed * h.mods.speedMul;
-	go(.2, null);
-	let a = 0, cleared = 0, ran = 0, last = 0;
-	go(16, () => {
-		const r = 100 + 17 * a; // every turn passes far outside the previous one
-		a += v / r / TICK_HZ;
-		ran += v / TICK_HZ;
-		return [Math.cos(a), Math.sin(a)];
-	}, () => {
-		if (!room.enemies.some(e => !e.dead && Math.hypot(e.x - h.x, e.y - h.y) < 300)) w.still(h.x + 200, h.y);
-		const now = h.arsenalState.witchCircle?.cleared ?? 0;
-		if (now > last && now <= PATH.most) cleared += now - last;
-		last = now;
-		return false;
-	});
-	assert(!w.row()[2], 'never closed');
-	assert(cleared > 100 && cleared < ran * .45, `${cleared} of ${ran}`);
 });
