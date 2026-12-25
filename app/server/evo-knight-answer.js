@@ -13,7 +13,7 @@ const stage = n => STAGE.filter(k => n >= k).length;
 const KEEP = 6, LOWER = .3;
 const REACH = [1.25, 1.4, 1.55], HARM = [1.4, 2.1, 3], PUSH = [60, 85, 110];
 const HALF = 2 * Math.PI / 3;
-const CAUGHT = 8, SIGHT = 700, FLIGHT = 950, RETURN = 2;
+const CAUGHT = 8, SIGHT = 700, FLIGHT = 620, RETURN = 2, NEXT = 160;
 
 // Compares the walk with the one a third of a second ago. A half turn of 45° is an ordinary correction on keys.
 // Returns how far he has turned, with the sign, and where he was running.
@@ -141,16 +141,23 @@ function throwBack(c, v, q, reach) {
 	q.shots = [];
 }
 
+// The shot follows its target: the white blade throws the shooter back in the same moment. If he dies on the way,
+// it goes on to the nearest one around him.
 function backStep(c, v) {
-	const { room, h, power } = c, now = room.time;
+	const { room, h, power } = c, now = room.time, open = e => !e.dead && !e.outpost && !e.caravan;
 	v.back = v.back.filter(q => {
+		if (!open(q.e)) {
+			let near = NEXT;
+			for (const e of room.grid.query(q.tx, q.ty, NEXT + room.maxEnemyR, [])) {
+				const d = distance(e, { x: q.tx, y: q.ty });
+				if (open(e) && d < near) { near = d; q.e = e; }
+			}
+		}
+		if (open(q.e)) { q.tx = q.e.x; q.ty = q.e.y; }
 		if (now < q.end) return true;
-		// He has stepped aside or is dead already: whoever stands at the end of the way takes it.
-		const end = { x: q.tx, y: q.ty }, near = e => !e.dead && !e.outpost && !e.caravan && distance(e, end) < e.r + 34;
-		const e = near(q.e) ? q.e : room.grid.query(end.x, end.y, 34 + room.maxEnemyR, []).find(near);
-		if (e && room.hurtEnemy(e, power * RETURN, h, q.src) > 0) {
+		if (open(q.e) && room.hurtEnemy(q.e, power * RETURN, h, q.src) > 0) {
 			count(h, 'knightRepayHit');
-			spark(c, 11, end);
+			spark(c, 11, q.e);
 		}
 		return false;
 	});

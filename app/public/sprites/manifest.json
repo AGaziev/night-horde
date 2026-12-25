@@ -4291,20 +4291,6 @@
     ],
     "bodyRadius": 0
   },
-  "evo_knight_rut": {
-    "file": "evo_knight_rut.png",
-    "cell": [
-      64,
-      96
-    ],
-    "frames": 2,
-    "fps": 0,
-    "anchor": [
-      32,
-      48
-    ],
-    "bodyRadius": 0
-  },
   "evo_knight_clang": {
     "file": "evo_knight_clang.png",
     "cell": [

@@ -427,7 +427,8 @@ test('#761 Сполна: real spitters are answered in an ordinary walk with tur
 	for (const [x, y] of [[300, 0], [300, 80], [-300, 40], [0, 300]]) b.spawn('spitter', x, y);
 	for (let i = 0; i < 5; i++) for (const [x, y] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) b.run(1.5, x, y);
 	assert.ok(b.n('knightRepayShot') >= 3, String(b.n('knightRepayShot')));
-	assert.ok(b.n('knightRepayHit') >= 1);
+	// The white blade throws the shooters back in the same moment, the shots still find them.
+	assert.ok(b.n('knightRepayHit') >= b.n('knightRepayShot') * .7, `${b.n('knightRepayHit')} of ${b.n('knightRepayShot')}`);
 });
 
 const crowd = (b, n, seed = 7, r0 = 50, r1 = 300) => { const rnd = generator(seed); return Array.from({ length: n }, () => { const a = rnd() * 6.283, d = r0 + (r1 - r0) * rnd(); return b.spawn(['ghoul', 'skel', 'bat', 'wisp'][Math.floor(rnd() * 4)], b.h.x + Math.cos(a) * d, b.h.y + Math.sin(a) * d); }); };

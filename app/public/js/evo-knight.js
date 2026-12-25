@@ -139,10 +139,6 @@ function drawWall(view, [at, x, y, angle, until, flyAt, flyAngle], alpha) {
 	}
 	// Torn off the ground, flat over the heads, then down on the grass.
 	const b = flyAngle / 100, dx = Math.cos(b), dy = Math.sin(b), u = clamp(out / FLY), far = FAR * u, lift = 26 * Math.sin(Math.PI * Math.min(1, u * .9 + .1));
-	if (layer === 'ground') {
-		for (const k of [-1, 0, 1]) for (let i = 0; i * 44 < far; i++)
-			put(view, art(view, 'rut'), i & 1, x - dy * k * SPACE + dx * (22 + i * 44), y + dx * k * SPACE + dy * (22 + i * 44), .5, alpha * .4 * clamp((LANDED - out) / .3), { rot: b });
-	}
 	if ((layer === 'ground') !== (u >= 1)) return;
 	for (const k of [-1, 0, 1]) {
 		const px = x - dy * k * SPACE + dx * far, py = y + dx * k * SPACE + dy * far;
@@ -222,7 +218,7 @@ function thrown(view, alpha) {
 	const { extra, tm, ctx } = view, list = extra[4];
 	for (let i = 0; i + 6 <= list.length; i += 6) {
 		const [at, x, y, tx, ty, end] = list.slice(i, i + 6), u = (tm * 100 - at) / Math.max(1, end - at);
-		if (u >= 0 && u <= 1) paint(ctx, art(view, 'back'), x + (tx - x) * u, y + (ty - y) * u, Math.atan2(ty - y, tx - x), 1, alpha, Math.floor(tm * 20) % 3);
+		if (u >= 0 && u <= 1) paint(ctx, art(view, 'back'), x + (tx - x) * u, y + (ty - y) * u, Math.atan2(ty - y, tx - x), 1.5, alpha, Math.floor(tm * 20) % 3);
 	}
 }
 
