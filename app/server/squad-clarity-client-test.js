@@ -68,7 +68,7 @@ function renderer(more = {}) {
 		sprites: { ready: false, get: () => null }, ecount: {}, ex: {}, ey: {}, fallenTargets: [], ...more });
 }
 
-test('a big one lured by the cape bites in the room and does not look harmless on the screen', () => {
+test('#705, #761 everybody the knight leads looks exactly as dangerous as he is, a move of a companion is quieter', () => {
 	const dt = 1 / TICK_HZ, r = new Room('PLAY', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
 	r.setMode('lunch');
 	r.addPlayer(1, 'Guard', 'knight');
@@ -77,34 +77,35 @@ test('a big one lured by the cape bites in the room and does not look harmless o
 	r.spawn = () => {};
 	r.bossAt = [];
 	r.enemies.length = 0;
-	const h = r.heroes.get(1), friend = r.heroes.get(2);
+	const h = r.heroes.get(1), friend = r.heroes.get(2), seen = { pile: 0, fall: 0 };
 	h.x = h.y = 0;
 	friend.x = friend.y = 1500;
-	h.arsenal = gearOf(['knightOle']);
+	h.arsenal = gearOf(['outpost', 'knightAnswer', 'knightRam']);
 	r.recalcMods(h);
-	for (const q of [h, friend]) q.maxHp = q.hp = 1e6;
-	for (const q of [h, friend]) for (const w of q.weapons.values()) w.t = 1e9;
-	const spawn = (type, x, y) => { const e = r.spawnEnemy(type, [h], 1, [x, y]); e.hp = e.maxHp = 1e6; return e; };
-	for (let i = 0; i < 10; i++) spawn('ghoul', 230 + i % 4 * 34, (i % 5 - 2) * 30);
-	const brutes = [spawn('brute', 250, 60), spawn('brute', 250, -60)];
+	for (const q of [h, friend]) { q.maxHp = q.hp = 1e6; for (const w of q.weapons.values()) w.t = 1e9; }
+	for (let i = 0; i < 24; i++) { const e = r.spawnEnemy(i % 8 ? 'ghoul' : 'brute', [h], 1, [170 + i % 4 * 34, (i % 6 - 2.5) * 30]); e.hp = e.maxHp = 1e6; }
 	r.rebuildGrid();
-	let lured = 0, led = 0, own = 0, other = 0;
-	for (let i = 0; i < TICK_HZ * 1.6; i++) {
-		const x = i < TICK_HZ * .45 ? 1 : 0, step = h.speed * h.mods.speedMul * dt;
-		if (!h.dash && i < TICK_HZ * .65) r.onPos(1, { x: h.x + x * step, y: h.y - (1 - x) * step, fx: x, fy: x - 1, epoch: h.moveEpoch ?? 0 });
+	let own = 0, other = 0;
+	for (let i = 0; i < TICK_HZ * 4; i++) {
+		// Stands for the shields, runs through them, then the dash.
+		const x = i > TICK_HZ * .5 ? 1 : 0;
+		if (i === TICK_HZ * 1.5) requestDash(r, 1, { run: r.runLog?.id, request: 1, expiresAt: Date.now() + 1000, x: 1, y: 0 });
+		if (!h.dash) r.onPos(1, { x: h.x + x * h.speed * h.mods.speedMul * dt, y: h.y, fx: 1, fy: 0, epoch: h.moveEpoch ?? 0 });
 		r.tick(dt);
 		const extra = extraRow(h, r);
 		if (!extra) continue;
 		const row1 = row(1), tm = r.time, b = { p: [row1], e: r.enemies.flatMap(e => [e.id, ENEMY_TYPES.indexOf(e.type)]), eIdx: new Map(r.enemies.map((e, n) => [e.id, n * 2])) };
 		row1[P.arsenal] = [];
 		row1[P.arsenal][9] = extra;
-		const g = me => ({ me, view: { a: null, b, t: 1, tm }, meta: () => ({ hero: 'knight' }), playerPos: (pid, out) => Object.assign(out, { x: h.x, y: h.y }), forgeFx: new Map() });
+		const g = me => ({ me, view: { a: null, b, t: 1, tm }, meta: () => ({ hero: 'knight' }), playerPos: (pid, out) => Object.assign(out, { x: h.x, y: h.y }), enemyPos: () => null, forgeFx: new Map() });
 		const looks = new Map();
 		skins({ game: g(1), row: row1, extra, tm, events: [], own: true, x: h.x, y: h.y }, (id, skin) => looks.set(id, skin), () => {});
-		for (const e of r.enemies) if (e.hold) {
-			if (!safe(e, r.time)) assert.equal(harmless(0, looks.get(e.id)), false, `${e.type} ${e.hold.key} still bites`);
-			else led += harmless(0, looks.get(e.id));
-			if (e.hold.key === 'lure') lured++;
+		for (const e of r.enemies) {
+			// The start is rounded to a hundredth: in its first tick a pose may still be ahead of the clock.
+			if (e.hold && tm <= e.hold.from + .01) continue;
+			if (!e.hold) { assert.ok(!looks.has(e.id), 'nobody else is posed'); continue; }
+			seen[e.hold.key]++;
+			assert.equal(harmless(0, looks.get(e.id)), safe(e), e.hold.key);
 		}
 		for (const me of [1, 2]) {
 			const c = recorder(), art = strip();
@@ -112,46 +113,8 @@ test('a big one lured by the cape bites in the room and does not look harmless o
 			if (me === 1) own = Math.max(own, c.top()); else other = Math.max(other, c.top());
 		}
 	}
-	assert.ok(lured > 0 && brutes.length === 2, 'the big ones were lured');
-	assert.ok(led > 0, 'the caught ghouls do look harmless');
+	assert.ok(seen.pile > 20 && seen.fall > 20, JSON.stringify(seen));
 	assert.ok(other > 0 && other < own * .4, `the move of a companion is quieter: ${other} against ${own}`);
-});
-
-test('#705 everybody the knight leads looks exactly as dangerous as he is: running to the springboard and running to the gate', () => {
-	const dt = 1 / TICK_HZ, r = new Room('PLAY', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
-	r.setMode('lunch');
-	r.addPlayer(1, 'Guard', 'knight');
-	assert.ok(r.start());
-	r.spawn = () => {};
-	r.bossAt = [];
-	r.enemies.length = 0;
-	const h = r.heroes.get(1), seen = { run: 0, rush: 0 };
-	h.x = h.y = 0;
-	h.arsenal = gearOf(['outpost', 'knightSpringboard']);
-	r.recalcMods(h);
-	h.maxHp = h.hp = 1e6;
-	for (const w of h.weapons.values()) w.t = 1e9;
-	for (let i = 0; i < 24; i++) { const e = r.spawnEnemy('ghoul', [h], 1, [170 + i % 4 * 34, (i % 6 - 2.5) * 30]); e.hp = e.maxHp = 1e6; }
-	r.rebuildGrid();
-	for (let i = 0; i < TICK_HZ * 9; i++) {
-		// Stands for the gate, dashes for the springboard, stands again.
-		if (i === TICK_HZ * 3) requestDash(r, 1, { run: r.runLog?.id, request: 1, expiresAt: Date.now() + 1000, x: -1, y: 0 });
-		if (!h.dash) r.onPos(1, { x: h.x, y: h.y, fx: 1, fy: 0, epoch: h.moveEpoch ?? 0 });
-		r.tick(dt);
-		const extra = extraRow(h, r), looks = new Map();
-		if (!extra) continue;
-		const b = { e: r.enemies.flatMap(e => [e.id, ENEMY_TYPES.indexOf(e.type)]), eIdx: new Map(r.enemies.map((e, n) => [e.id, n * 2])) };
-		skins({ game: { view: { b }, enemyPos: () => null }, row: row(1), extra, tm: r.time, events: [], own: true, x: h.x, y: h.y }, (id, skin) => looks.set(id, skin), () => {});
-		// The start is rounded to a hundredth: in its first tick a pose may still be ahead of the clock.
-		const others = new Map();
-		skins({ game: { view: { b }, enemyPos: () => null }, row: row(1), extra, tm: r.time, events: [], own: false, x: h.x, y: h.y }, (id, skin) => others.set(id, skin), () => {});
-		for (const e of r.enemies) if (e.hold?.key in seen && r.time > e.hold.from + .01) {
-			seen[e.hold.key]++;
-			if (e.hold.key === 'rush') assert.equal(others.get(e.id).alpha, 1, 'whoever bites is not paler for a companion');
-			assert.equal(harmless(0, looks.get(e.id)), safe(e), e.hold.key);
-		}
-	}
-	assert.ok(seen.run > 20 && seen.rush > 20, JSON.stringify(seen));
 });
 
 test('#705 every sheet of a led body is painted ahead', () => {
@@ -163,7 +126,7 @@ test('#705 every sheet of a led body is painted ahead', () => {
 		for (const [, look] of read(name).matchAll(/sheet: ([^,;]*)/g)) for (const [id] of look.matchAll(/evo_\w+/g)) if (real.includes(id)) assert.ok(ahead.has(id), `${id} of ${name}`);
 	// The knight builds his names out of a table of poses.
 	const poses = [...read('evo-knight.js').match(/^const poses = {([^}]*)}/m)[1].matchAll(/\['(\w+)', \d+\]/g)].map(m => 'evo_knight_' + m[1]);
-	assert.ok(poses.length > 8);
+	assert.equal(poses.length, 4);
 	for (const id of poses) assert.ok(ahead.has(id), id);
 	assert.ok(ahead.has('evo_ranger_brute') && ahead.has('evo_ranger_bodies'));
 });
