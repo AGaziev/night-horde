@@ -277,7 +277,7 @@ export class Game {
 		this.dashConfirmedEpoch = 0;
 		this.dashReadyAt = 0;
 		this.dashSyncAt = 0;
-		this.dashTravel = null;
+		this.dashTravel = this.flight = null;
 		this.dashWaiting = 0;
 		this.daily = null;
 		this.clearHordeCombat();
@@ -555,7 +555,7 @@ export class Game {
 	// #687: something carries the own hero, p[16][10] = [speed %, until in hundredths, glides, degrees a second].
 	ride() {
 		if (!this.forgeLevels) return null;
-		const q = this.myRow()?.[P.arsenal]?.[10];
+		const q = this.myRow()?.[P.arsenal]?.[10] || (this.flight?.epoch === this.moveEpoch ? this.flight.ride : null);
 		return q && this.teleNow() * 100 < q[1] ? { speed: q[0] / 100, glide: !!q[2], turn: q[3] } : null;
 	}
 
@@ -852,7 +852,12 @@ export class Game {
 			const cooldown = mobility[4] ?? this.dashCooldown(); // #231: «Огненный рывок» shortens the cooldown
 			const end = mobility[2] - cooldown + DASH.duration;
 			const completed = mobility[1] > this.dashConfirmedEpoch && (mobility[3] === 0 || mobility[3] === undefined && tm >= end);
-			if (mine && (completed || mobility[1] > (this.moveEpoch ?? 0) || this.dashTravel && mobility[1] === this.moveEpoch)) {
+			if (mine && completed && this.flight?.epoch === mobility[1] && mobility[1] === this.moveEpoch) {
+				// She is already flying on from the same point: the confirmed end must not pull her back to it.
+				this.dashConfirmedEpoch = mobility[1];
+				this.dashSyncAt = end;
+				this.flight.ride = null; // the rows tell the rest
+			} else if (mine && (completed || mobility[1] > (this.moveEpoch ?? 0) || this.dashTravel && mobility[1] === this.moveEpoch)) {
 				this.moveEpoch = mobility[1];
 				this.cancelDash();
 				this.local.x = mine[P.x]; this.local.y = mine[P.y];
@@ -1185,6 +1190,8 @@ export class Game {
 		this.local.x = travel.x; this.local.y = travel.y;
 		this.local.fx = msg.dx; this.local.fy = msg.dy;
 		this.dashTravel = elapsed < DASH.duration ? { x: msg.dx, y: msg.dy, left: DASH.duration - elapsed } : null;
+		// #752: a flight goes straight on after the dash, without the usual wait for the server to confirm its end.
+		this.flight = Array.isArray(msg.ride) && msg.ride[2] ? { epoch: msg.epoch, ride: msg.ride } : null;
 		this.dashReadyAt = msg.readyAt;
 		this.dashSyncAt = msg.readyAt - (Number.isFinite(msg.cooldown) ? msg.cooldown : this.dashCooldown()) + DASH.duration;
 		this.clampLocal();
@@ -1257,7 +1264,7 @@ export class Game {
 					this.local.x = travel.x; this.local.y = travel.y;
 					d.left -= t;
 					if (d.left < 1e-8) this.dashTravel = null;
-				} else if (!unacknowledged && !this.dashWaiting && this.dashConfirmedEpoch === this.moveEpoch && (v.x || v.y)) {
+				} else if (!unacknowledged && !this.dashWaiting && (this.dashConfirmedEpoch === this.moveEpoch || this.flight?.epoch === this.moveEpoch) && (v.x || v.y)) {
 					const heroes = living ? LIVING_STATS : HEROES;
 					const hero = heroes[this.meta(this.me).hero] || heroes.knight;
 					const sp = hero.speed * this.moveMulAt(this.local.x, this.local.y);
@@ -1284,7 +1291,7 @@ export class Game {
 				if (living && (this.liveAim?.x !== this.sentAim?.x || this.liveAim?.y !== this.sentAim?.y)) {
 					this.posTimer = Math.min(0, this.posTimer);
 				}
-				const inDash = this.dashWaiting || this.dashTravel || this.dashConfirmedEpoch !== this.moveEpoch;
+				const inDash = this.dashWaiting || this.dashTravel || this.dashConfirmedEpoch !== this.moveEpoch && this.flight?.epoch !== this.moveEpoch;
 				if (this.posTimer <= 0 && this.me !== null && (living || !inDash)) {
 					if (living) this.sentAim = this.liveAim;
 					this.posTimer += 1 / POS_HZ;

@@ -1,13 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
 import { Room } from './game.js';
 import { HERO_VERBS, PLAYER_RADIUS, TICK_HZ } from '../public/shared/content.js';
 import { gearOf } from '../public/shared/arsenal.js';
 import { doublePos } from './hero-verbs.js';
 import { arsenalRow } from './arsenal-combat.js';
-import { held } from './evo-puppet.js';
+import { harmless as calmOnServer, held } from './evo-puppet.js';
 import { evolutionCards } from '../public/shared/evolutions.js';
-import { HAT } from './evo-witch-hat.js';
+import { rideHeading } from '../public/shared/evo-mount.js';
+import { FLIGHT } from './evo-witch-flight.js';
+import { CIRCLE, TOAD } from './evo-witch-circle.js';
+
+registerHooks({ resolve: (name, context, next) => next(name.startsWith('/shared/') ? new URL('../public' + name, import.meta.url).href : name, context) });
+const { P } = await import('../public/js/game.js');
+const { collectSkins, weaponStatus } = await import('../public/js/evo-weapons.js');
+const { harmless: calmOnClient } = await import('../public/js/squad-clarity.js');
 
 function setup(cards, ally = false) {
 	const events = [];
@@ -198,227 +206,380 @@ test('#685 A double cannot steer a pursuer into an ally’s taunt radius even wh
 	}
 });
 
-// ---------------------------------------------------------------- #687
-// The room as the browser sees it: a position packet every other tick with the allowed speed.
+// ---------------------------------------------------------------- #752
+// The room as the browser sees it: a position packet every other tick with the allowed speed and turn.
 function walker(cards, ally = false) {
 	const c = setup(cards, ally), { room, h } = c, step = 1 / TICK_HZ;
 	h.arsenalState = undefined;
 	h.hp = h.maxHp = 1e6;
 	const row = () => arsenalRow(h, room)?.[9] ?? [];
-	let wait = 0, n = 0;
+	let wait = 0, n = 0, request = 1, face = { x: 1, y: 0 };
 	function go(seconds, dir, until = () => false) {
 		for (let i = 0; i < seconds * TICK_HZ; i++) {
 			if (until()) return true;
 			const d = typeof dir === 'function' ? dir() : dir, l = d ? Math.hypot(d[0], d[1]) : 0;
 			wait += step;
-			if (n++ % 2 && h.st === 0) {
-				const v = h.speed * h.mods.speedMul * (h.mount ? h.mount.speed : 1) * wait;
-				room.onPos(1, { x: h.x + (l > .5 ? d[0] / l * v : 0), y: h.y + (l > .5 ? d[1] / l * v : 0), fx: l ? d[0] : 1, fy: l ? d[1] : 0, epoch: h.moveEpoch ?? 0 });
+			if (n++ % 2 && h.st === 0 && !h.dash) {
+				const m = h.mount?.until > room.time ? h.mount : null, v = h.speed * h.mods.speedMul * (m ? m.speed : 1) * wait;
+				if (l > .5) face = m ? rideHeading(face, { x: d[0], y: d[1] }, m.turn, wait) : { x: d[0] / l, y: d[1] / l };
+				room.onPos(1, { x: h.x + (l > .5 ? face.x * v : 0), y: h.y + (l > .5 ? face.y * v : 0), fx: face.x, fy: face.y, epoch: h.moveEpoch ?? 0 });
 				wait = 0;
 			}
 			room.tick(step);
 		}
 		return until();
 	}
-	const to = p => [p[0] - h.x, p[1] - h.y];
-	const mount = () => {
-		go(1, null, () => row()[0]?.[0] === 1);
-		return go(4, () => to(row()[0].slice(1)), () => row()[0]?.[0] === 2);
+	const rush = (x = 1, y = 0) => {
+		h.dashReadyAt = 0;
+		face = { x, y };
+		room.handle(1, { t: 'dash', x, y, run: room.runLog.id, request: request++, expiresAt: Date.now() + 1400 });
+	};
+	// Once around a circle of this radius. The middle is above the start.
+	const round = (r, turns = 1.1, until) => {
+		let a = 0;
+		return go(turns * Math.PI * 2 * r / (h.speed * h.mods.speedMul), () => { a += h.speed * h.mods.speedMul / r / TICK_HZ; return [Math.cos(a), Math.sin(a)]; }, until);
 	};
 	const weak = (x, y, type = 'ghoul') => { const e = c.mob(x, y, type); e.hp = e.maxHp = 1e4; return e; };
-	return { ...c, row, go, to, mount, weak };
+	const still = (x, y) => { const e = weak(x, y); e.speed = 0; return e; };
+	return { ...c, row, go, rush, round, weak, still };
 }
+const stats = h => h.arsenalStats ?? {};
+const DASH_TIME = .55; // the dash with the plain flight
 
-test('#687 The broom carries over the heads, tumbles them and drops off when the walk stops', () => {
-	const { h, go, mount, row, weak, events } = walker(['witchBroom']);
-	assert(mount());
-	assert.equal(h.arsenalStats.witchBroom, 1);
-	const from = { x: h.x, y: h.y }, hp = h.hp;
-	const crowd = [80, 120, 160, 200].map((d, i) => weak(h.x + d, h.y + (i % 2 ? 14 : -14)));
-	go(1.1, [1, 0]);
-	assert(h.x - from.x > 230, `flown ${h.x - from.x}`);
-	assert.equal(h.hp, hp, 'bites do not reach the rider');
-	assert(h.arsenalStats.broomComb >= 3);
-	assert(crowd.some(e => held(h).includes(e)) || crowd.some(e => e.hp < e.maxHp));
-	assert(go(.5, null, () => row()[0]?.[0] !== 2), 'letting go lands her');
-	assert.equal(h.arsenalStats.broomLand, 1);
-	assert(!h.arsenalStats.witchThief);
-	go(2, null);
-	assert(crowd.every(e => e.hp < e.maxHp), 'every straw blow is paid');
-	assert(events.some(e => e[0] === 'forgefx' && e[2] === 11));
+test('#752 The dash goes on as a flight a little longer than a dash, and the first answer already tells the client', () => {
+	const messages = [], { h, room, go, rush, row } = walker(['witchFlight']);
+	const send = room.send.bind(room);
+	room.send = (pid, msg) => { if (msg.t === 'dash') messages.push(msg); return send(pid, msg); };
+	go(.2, null);
+	const x = h.x;
+	rush();
+	assert.deepEqual(messages[0].ride.slice(2), [1, FLIGHT.turn]);
+	assert(messages[0].ride[1] / 100 > room.time + .4);
+	go(1.2, [1, 0], () => !row()[0] && h.x > x + 200);
+	const flown = h.x - x;
+	assert(flown > 255 && flown < 330, `flown ${flown}`);
+	assert.equal(stats(h).witchFlight, 1);
+	assert(!h.mount || h.mount.until <= room.time, 'the ride ends with the flight');
+	const plain = walker(['witchCircle']), sent = [];
+	plain.room.send = (pid, msg) => { if (msg.t === 'dash') sent.push(msg); };
+	plain.go(.2, null);
+	plain.rush();
+	assert(!('ride' in sent[0]), 'an ordinary dash is as before');
 });
 
-test('#687 A late packet is not a stop: the flight goes on', () => {
-	const { h, room, go, mount, row } = walker(['witchBroom']);
-	assert(mount());
-	go(.4, [1, 0]);
-	assert.equal(row()[0]?.[0], 2);
-	for (let i = 0; i < Math.round(.3 * TICK_HZ); i++) room.tick(1 / TICK_HZ);
-	assert.equal(row()[0]?.[0], 2, 'silence of the line keeps her in the air');
-	go(.3, [1, 0]);
-	assert.equal(row()[0]?.[0], 2);
-	assert(h.mount);
+test('#752 She turns back within one flight, lands when the keys are let go in a long one, but a silent line is not a stop', () => {
+	const turn = walker(['witchFlight']);
+	turn.go(.2, null);
+	turn.rush();
+	turn.go(.16, [1, 0]);
+	const from = { x: turn.h.x, y: turn.h.y };
+	turn.go(.2, [-1, .01]);
+	const last = turn.h.x;
+	turn.go(1 / TICK_HZ, [-1, .01]);
+	assert(turn.row()[0] && turn.h.x < last - 5, `already flies back: ${last} to ${turn.h.x}`);
+	assert(turn.h.y - from.y > 40, `an arc, not a spin on the spot: ${turn.h.y - from.y}`);
+	const stop = walker(['witchFlight', 'witchVirage']);
+	stop.go(.2, null);
+	for (let i = 0; i < 20; i++) stop.still(stop.h.x + 40 + i * 9, stop.h.y + (i % 2 ? 12 : -12));
+	stop.rush();
+	stop.go(.32, [1, 0]);
+	assert(stop.row()[0][1] / 100 > stop.room.time + .4, 'the crowd has prolonged it');
+	assert(stop.go(.28, null, () => !stop.row()[0]), 'let go');
+	const silent = walker(['witchFlight']);
+	silent.go(.2, null);
+	silent.rush();
+	silent.go(.2, [1, 0]);
+	for (let i = 0; i < 6; i++) silent.room.tick(1 / TICK_HZ);
+	assert(silent.row()[0], 'still in the air');
 });
 
-test('#687 A runner who goes straight never mounts by accident', () => {
-	const { h, go } = walker(['witchBroom', 'witchThief']);
-	go(12, [1, .3]);
-	assert.equal(h.arsenalStats?.witchBroom ?? 0, 0);
-});
-
-test('#687 The broom runs ahead of a runner and leaves the crowd she has escaped from', () => {
-	for (const dir of [[1, 0], [0, -1], [-.6, .8]]) {
-		const { h, go, row } = walker(['witchBroom']);
-		let ahead = 0, all = 0;
-		go(12, () => {
-			const q = row()[0];
-			if (q?.[0] === 1) { all++; ahead += (q[1] - h.x) * dir[0] + (q[2] - h.y) * dir[1] > 10; }
-			return dir;
-		});
-		assert(ahead / all > .6, `${dir}: ${ahead / all}`);
-		assert.equal(h.arsenalStats?.witchBroom ?? 0, 0);
-	}
-	const { h, room, go, row, weak, dash } = walker(['witchBroom', 'witchThief']);
-	const pack = Array.from({ length: 24 }, (_, i) => weak(-90 - i % 6 * 24, (i % 8 - 4) * 34));
-	go(.3, [1, 0]);
-	dash();
-	go(1.1, [1, 0]);
-	const [, x, y] = row()[0];
-	assert(x > h.x - 40, 'on the free side');
-	assert(pack.filter(e => Math.hypot(e.x - x, e.y - y) < 80).length < 3);
-	assert(room.enemies.length);
-});
-
-test('#687 In a ring the broom drops within a step, inside the ring', () => {
-	const { h, go, row, weak } = walker(['witchBroom']);
-	for (let i = 0; i < 14; i++) weak(Math.cos(i * .449) * 150, Math.sin(i * .449) * 150);
-	go(.1, null);
-	const [, x, y] = row()[0];
-	assert(Math.hypot(x - h.x, y - h.y) < 100);
-	assert(go(1.2, () => [x - h.x, y - h.y], () => row()[0]?.[0] === 2), 'and she is up at once');
-});
-
-test('#687 A body with legs is preferred as a thief, a lonely wisp gets its own picture, the crash stays on the screen', () => {
-	for (const legs of [true, false]) {
-		const { h, room, go, mount, weak, row } = walker(['witchBroom', 'witchThief']);
-		assert(mount());
-		go(1.4, [0, 1]);
-		assert(go(.6, null, () => row()[0]?.[0] === 3));
-		weak(h.x + 60, h.y, 'wisp').speed = 0;
-		weak(h.x - 60, h.y, 'bat').speed = 0;
-		const far = legs && weak(h.x + 290, h.y);
-		if (far) far.speed = 0;
-		assert(go(1.6, null, () => row()[0]?.[0] === 4), 'taken');
-		const q = row()[0];
-		if (legs) assert.deepEqual([q[4], q.length], [far.id, 5]);
-		else assert.equal(q[5], room.enemies.find(e => e.id === q[4]).def.name === 'Тень' ? 1 : 2);
-		let last = null;
-		go(3, [0, 1], () => { if (row()[0]?.[0] === 4) last = row()[0]; return last && !row()[0]; });
-		assert(Math.abs(last[2] - h.y) < 300, `crashed at ${last[2] - h.y}`);
-	}
-});
-
-test('#687 The thief takes the broom back along the flown road and bowls the crowd over', () => {
-	const { h, room, go, mount, weak, row } = walker(['witchBroom', 'witchThief']);
-	assert(mount());
-	const y = h.y;
-	go(1, [1, 0]);
-	go(.4, null, () => row()[0]?.[0] === 3);
-	const thief = weak(h.x + 70, h.y), pack = [120, 160, 200].map(d => weak(h.x - d, y + 10));
-	assert(go(1.5, null, () => row()[0]?.[0] === 4));
-	assert.equal(row()[0][4], thief.id);
-	const x = row()[0][1];
-	go(.45, null);
-	assert(row()[0]?.[1] < x - 60, 'he goes back');
-	go(3, null);
-	assert.equal(h.arsenalStats.witchThief, 1);
-	assert(h.arsenalStats.broomBowl >= 2);
-	assert(pack.filter(e => e.hp < e.maxHp).length >= 2);
-	assert(!thief.hold && !held(h).length && room.enemies.includes(thief));
-});
-
-test('#687 The hat: his own pack chases the victim away from the witch and piles up', () => {
-	const { h, room, go, row, weak } = walker(['witchHat']);
-	const foe = weak(70, 40), pack = Array.from({ length: 8 }, (_, i) => weak(200 + i % 3 * 22, 60 + i * 14));
-	assert(go(2, [1, .1], () => row()[1]?.[0] === 2), 'a close pass is enough');
-	assert.equal(h.arsenalStats.witchHat, 1);
-	go(.7, [-1, 0]);
-	assert(row()[1].length > 9, 'the pack follows');
-	assert(go(3, [-1, 0], () => row()[1]?.[0] === 3), 'then the brawl');
-	assert(held(h).length <= HAT.most + 1);
-	go(3, [-1, 0], () => row()[1]?.[0] === 0);
-	go(1, [-1, 0]); // blows are paid when the bodies get up
-	assert(foe.hp < foe.maxHp);
-	assert(pack.filter(e => e.hp < e.maxHp).length >= 4);
-	assert(room.enemies.every(e => !e.hold));
-	assert.equal(h.arsenalStats.witchToad, undefined);
-});
-
-test('#687 A passer-by at a distance keeps the hat on, a boss only gets bitten', () => {
-	const far = walker(['witchHat']);
-	far.weak(100, 150);
-	far.go(.5, [1, 0]);
-	assert.equal(far.row()[1][0], 0);
-	assert(Number.isInteger(far.row()[1][1]), 'the client needs the time to draw the hat on the head');
-	const { h, room, go, row } = walker(['witchHat', 'witchToad']);
-	const boss = room.spawnEnemy('ram', [h], 5, [130, 0]);
+test('#752 The flight strikes everybody once, throws the ordinary aside, leaves the big in place and is not bitten', () => {
+	const { h, room, go, rush, still, events } = walker(['witchFlight']);
+	go(.2, null);
+	const crowd = [90, 150, 220, 290].map((d, i) => still(h.x + d, h.y + (i % 2 ? 14 : -14)));
+	const boss = room.spawnEnemy('ram', [h], 5, [h.x + 200, h.y + 60]);
 	boss.hp = boss.maxHp = 1e6;
-	assert(go(1, [1, .2], () => row()[1]?.[0] === 5));
-	assert(!boss.hold);
-	go(3, [0, 1]);
-	assert(h.arsenalStats.hatBite >= 2);
-	assert(boss.hp < boss.maxHp && !boss.hold);
+	boss.speed = 0;
+	const hp = h.hp, y = crowd.map(e => e.y), hits = new Map(), hurt = room.hurtEnemy.bind(room);
+	room.hurtEnemy = (e, d, o, src, ...rest) => { if (src?.arsenalEffect === 'witchFlight') hits.set(e, (hits.get(e) ?? 0) + 1); return hurt(e, d, o, src, ...rest); };
+	rush();
+	go(.4, [1, 0]);
+	assert.equal(h.hp, hp);
+	crowd.forEach((e, i) => {
+		assert.equal(hits.get(e), 1);
+		assert(Math.sign(e.y - y[i]) === (i % 2 ? 1 : -1) && Math.abs(e.y - y[i]) > 25, `aside ${e.y - y[i]}`);
+	});
+	assert(hits.get(boss) >= 1 && !boss.hold);
+	go(1.4, [1, 0]);
+	assert.equal(held(h).length, 0, 'everybody is back on his feet');
+	assert(events.some(e => e[0] === 'forgefx' && e[2] === 50) && events.some(e => e[0] === 'forgefx' && e[2] === 51));
 });
 
-test('#687 The toad eats the pursuit and gives every crystal back at once', () => {
-	const { h, room, go, row, weak } = walker(['witchHat', 'witchToad']);
-	weak(70, 30);
-	const prey = Array.from({ length: 9 }, (_, i) => weak(120 + i % 3 * 26, 50 + i * 12));
-	assert(go(2, [1, .1], () => row()[1]?.[0] === 2));
-	assert(go(5, [-1, 0], () => row()[2]), 'the toad is out');
-	const gems = room.gems.length;
-	assert(go(6, null, () => row()[2]?.[3] >= 3));
-	assert.equal(room.gems.length, gems, 'nothing falls out before the burp');
-	go(7, null, () => !row()[2]);
-	assert(prey.filter(e => e.dead).length >= 3);
-	assert(h.kills >= 3);
-	assert.equal(h.arsenalStats.witchToad >= 1, true);
+test('#752 «Вираж»: every swept enemy prolongs the flight, never past the limit. Without it the crowd changes nothing', () => {
+	const time = (cards, n) => {
+		const { h, go, rush, row, still, room } = walker(cards);
+		go(.2, null);
+		for (let i = 0; i < n; i++) still(h.x + 40 + i * 16, h.y + (i % 2 ? 12 : -12));
+		rush();
+		const from = room.time;
+		assert(go(4, [1, 0], () => !row()[0] && room.time > from + .2));
+		return room.time - from;
+	};
+	const base = time(['witchFlight'], 0), few = time(['witchFlight', 'witchVirage'], 4), many = time(['witchFlight', 'witchVirage'], 60);
+	assert(Math.abs(time(['witchFlight'], 40) - base) < .05);
+	assert(few > base + .2, `${base} → ${few}`);
+	assert(many > few && many < FLIGHT.most + .1, `${many}`);
 });
 
-test('#687 Fall, disconnect and a jump of the hero let everybody go', () => {
+test('#752 440 is the limit of the whole way with any boots, and the plain flight does not grow with them either', () => {
+	const way = (cards, n) => {
+		const { h, go, rush, row, still, room } = walker(cards);
+		room.recalcMods(h);
+		go(.2, null);
+		for (let i = 0; i < n; i++) still(h.x + 40 + i * 14, h.y + (i % 2 ? 12 : -12));
+		rush();
+		const from = room.time;
+		let x = h.x, y = h.y, sum = 0;
+		assert(go(4, [1, 0], () => { sum += Math.hypot(h.x - x, h.y - y); x = h.x; y = h.y; return !row()[0] && room.time > from + .2; }));
+		return [sum, h.mods.speedMul];
+	};
+	for (const boots of [0, 1, 2, 5]) {
+		const own = Array(boots).fill('boots'), [plain, mul] = way(['witchFlight', ...own], 0), [long] = way(['witchFlight', 'witchVirage', ...own], 60);
+		assert(boots ? mul > 1 : mul === 1);
+		assert(plain > 255 && plain < 330, `${boots}: ${plain}`);
+		assert(long > 400 && long <= FLIGHT.range, `${boots}: ${long}`);
+	}
+	// The boots put on in the middle of the flight do not carry her further either.
+	const { h, go, rush, row, still, room } = walker(['witchFlight', 'witchVirage']);
+	go(.2, null);
+	for (let i = 0; i < 60; i++) still(h.x + 40 + i * 14, h.y + (i % 2 ? 12 : -12));
+	const x = h.x;
+	rush();
+	go(.2, [1, 0]);
+	h.mods.speedMul = 1.6;
+	assert(go(2, [1, 0], () => !row()[0]));
+	assert(h.x - x > 400 && h.x - x <= FLIGHT.range, `${h.x - x}`);
+});
+
+test('#752 «Вираж» is prolonged and counted only by the really swept: an elite and a boss are struck and give nothing', () => {
+	const fly = put => {
+		const w = walker(['witchFlight', 'witchVirage']);
+		w.go(.2, null);
+		const foes = [100, 150, 200, 250].map((d, i) => put(w, w.h.x + d, w.h.y + (i % 2 ? 14 : -14)));
+		w.rush();
+		const from = w.room.time;
+		let n = 0, said = '';
+		assert(w.go(4, [1, 0], () => {
+			const q = w.row()[0];
+			if (q) { n = q[2]; said = weaponStatus('witch', 'witchVirage', { extra: w.row() }); }
+			return !q && w.room.time > from + .2;
+		}));
+		return { n, said, time: w.room.time - from, stat: stats(w.h).witchSwept ?? 0, struck: foes.filter(e => e.hp < e.maxHp).length };
+	};
+	const elite = fly((w, x, y) => { const e = w.still(x, y); w.room.setElite(e, 'armored'); return e; });
+	const boss = fly((w, x, y) => { const e = w.room.spawnEnemy('ram', [w.h], 5, [x, y]); e.hp = e.maxHp = 1e6; e.speed = 0; return e; });
+	const dead = fly((w, x, y) => { const e = w.still(x, y); e.hp = 1; return e; });
+	const crowd = fly((w, x, y) => w.still(x, y));
+	for (const big of [elite, boss]) {
+		assert(big.struck > 0);
+		assert.deepEqual([big.n, big.stat, big.said], [0, 0, '']);
+		assert(big.time < DASH_TIME, `${big.time}`);
+	}
+	for (const light of [dead, crowd]) {
+		assert(light.n >= 3 && light.stat === light.n, JSON.stringify(light));
+		assert.equal(light.said, `сбито ${light.n}`);
+		assert(light.time > elite.time + .15);
+	}
+});
+
+test('#752 Only who is harmless on the server looks thrown and harmless, for both players and after a reconnect', () => {
+	for (const type of ['ordinary', 'elite', 'boss']) {
+		const w = walker(['witchFlight'], true), { room, h, other } = w;
+		w.go(.2, null);
+		const foe = type === 'boss' ? room.spawnEnemy('ram', [h], 150, [h.x + 110, h.y + 35]) : w.still(h.x + 110, h.y + 35);
+		foe.hp = foe.maxHp = 1e6;
+		foe.speed = 0;
+		if (type === 'elite') room.setElite(foe, 'armored');
+		other.x = h.x + 600;
+		let before = null, calm = 0, raised = 0;
+		// `history`: the previous snapshot and the flashes. A player who has just come back has neither.
+		const look = (me, history) => {
+			const gear = arsenalRow(h, room), row = [], prev = [];
+			row[P.pid] = prev[P.pid] = 1;
+			row[P.st] = prev[P.st] = 0;
+			row[P.arsenal] = gear;
+			prev[P.arsenal] = before;
+			const art = { cw: 96, ch: 80 }, renderer = { skins: new Map(), heroSkins: new Map(), sprites: { ready: true, get: () => art, tinted: () => art } };
+			const fx = w.events.filter(e => e[0] === 'forgefx' && e[2] === 52).map(e => ({ data: e.slice(2), age: .05 }));
+			collectSkins(renderer, { forgeLevels: true, me, meta: () => ({ hero: 'witch' }), playerPos: () => ({ x: h.x, y: h.y }), teleNow: () => room.time,
+				forgeFx: history ? new Map([[1, fx]]) : new Map(),
+				view: { a: history && before ? { pMap: new Map([[1, prev]]) } : null, b: { p: [row], tm: room.time }, t: 1, tm: room.time } });
+			return renderer.skins.get(foe.id);
+		};
+		w.rush();
+		w.go(1.6, [1, 0], () => {
+			const real = calmOnServer(foe);
+			for (const me of [1, 2]) for (const history of [true, false]) {
+				const skin = look(me, history);
+				assert.equal(calmOnClient(room.enemyState(foe), skin), real, `${type} ${me} ${history} ${room.time}`);
+				if (!real) assert(!skin?.lift);
+				raised = Math.max(raised, skin?.lift ?? 0);
+			}
+			calm += real;
+			before = arsenalRow(h, room);
+			return false;
+		});
+		assert(foe.hp < foe.maxHp, `${type} is struck`);
+		assert(w.events.some(e => e[0] === 'forgefx' && e[2] === 52), `${type}: the flash of the blow is for everybody`);
+		if (type === 'ordinary') assert(calm > 20 && raised > 10, `${calm} ${raised}`);
+		else assert.equal(calm + raised, 0, type);
+	}
+});
+
+test('#752 While the double stands, the swept fly to it and the sabbath gathers more guests', () => {
+	const run = cards => {
+		const { h, go, rush, still } = walker(cards);
+		go(.2, null);
+		const at = { x: h.x, y: h.y }, foe = still(h.x + 150, h.y + 20);
+		rush();
+		go(.5, [1, 0]);
+		return Math.hypot(foe.x - at.x, foe.y - at.y);
+	};
+	assert(run(['witchFlight', 'sabbath']) < 80);
+	assert(run(['witchFlight']) > 140);
+});
+
+test('#752 A wider circle makes a bigger toad, up to a limit. She lands in the middle and crushes', () => {
+	for (const [r, size] of [[78, 0], [112, 1], [150, 2], [185, 2]]) {
+		const { h, room, go, round, row, still } = walker(['witchCircle']);
+		go(.2, null);
+		const foe = still(h.x + 6, h.y + r);
+		foe.hp = foe.maxHp = 1e5;
+		let seen = null;
+		assert(round(r, 1.15, () => { if (row()[1]?.length > 1) seen = row()[1]; return !!row()[2]; }), `closed at ${r}`);
+		const toad = row()[2];
+		assert.equal(toad[0], size, `radius ${r}`);
+		assert(seen, 'the coming toad is announced');
+		assert.equal(seen[3], size);
+		assert(Math.hypot(toad[3] - seen[1], toad[4] - seen[2]) < 40, 'and announced in the same place');
+		assert(Math.hypot(toad[3] - foe.x, toad[4] - foe.y) < 45, 'in the middle');
+		go(.7, null);
+		assert.equal(stats(h).toadHop, 1);
+		assert(foe.hp < foe.maxHp);
+		assert.equal(row()[1], 0, 'no second circle while she is out');
+		assert(go(8, [1, 0], () => !row()[2]));
+		assert.equal(stats(h).toadHop, TOAD.hops[size]);
+		assert.equal(room.heroes.get(1).hp, h.maxHp);
+	}
+});
+
+test('#752 No toad for a hairpin, a tiny loop, a straight run or a circle with nobody around', () => {
+	const runs = {
+		straight: w => w.go(8, [1, .2]),
+		hairpin: w => { w.go(2.2, [1, 0]); w.go(.2, [0, 1]); w.go(2.2, [-1, 0]); },
+		tiny: w => w.round(38, 3),
+	};
+	for (const [name, run] of Object.entries(runs)) {
+		const w = walker(['witchCircle', 'witchTsar']);
+		for (let i = 0; i < 6; i++) w.weak(w.h.x + 150 + i * 20, 120);
+		run(w);
+		assert(!stats(w.h).witchCircle, name);
+	}
+	const empty = walker(['witchCircle']);
+	empty.round(110, 1.3);
+	assert(!stats(empty.h).witchCircle, 'the circle is not wasted');
+	empty.still(empty.h.x, empty.h.y + 60);
+	assert(empty.round(110, 1.1, () => !!empty.row()[2]), 'and works as soon as somebody comes');
+});
+
+test('#752 «Царь-жаба»: a new circle calls the toad to its middle and makes her grow to the last size', () => {
+	const { h, go, round, row, still } = walker(['witchCircle', 'witchTsar']);
+	go(.2, null);
+	const near = () => { for (let i = 0; i < 4; i++) still(h.x + i * 8, h.y + 80 + i * 8); };
+	let shown = null;
+	const look = () => { if (row()[1]?.length > 1) shown = row()[1].slice(1, 4); };
+	near();
+	assert(round(80, 1.2, () => { look(); return !!row()[2]; }));
+	const sizes = [row()[2][0]], promised = [shown[2]];
+	for (let k = 0; k < 4; k++) {
+		near();
+		const n = stats(h).witchTsar ?? 0;
+		shown = null;
+		assert(round(80, 1.4, () => { look(); return (stats(h).witchTsar ?? 0) > n; }), `call ${k}`);
+		sizes.push(row()[2][0]);
+		promised.push(shown[2]);
+		assert.equal(row()[2][7], TOAD.hops[sizes.at(-1)] + TOAD.stay);
+	}
+	assert.deepEqual(sizes, [0, 1, 2, 3, 3]);
+	assert.deepEqual(promised, sizes, 'the toad shown in advance is the one that comes');
+	assert.equal(stats(h).witchCircle, 1, 'it is the same toad');
+	assert(go(12, [1, 0], () => !row()[2]), 'she leaves at last');
+	near();
+	shown = null;
+	assert(round(80, 1.4, () => { look(); return !!row()[2]; }));
+	assert.deepEqual([shown[2], row()[2][0]], [0, 0], 'and the next one is small again');
+});
+
+test('#752 With a partner in the middle the toad is shown where she really comes down', () => {
+	const { h, other, go, round, row, still } = walker(['witchCircle'], true);
+	go(.2, null);
+	other.x = h.x + 5;
+	other.y = h.y + 100;
+	still(h.x + 3, h.y + 180);
+	let shown;
+	assert(round(100, 1.2, () => { if (row()[1]?.length > 1) shown = row()[1]; return !!row()[2]; }));
+	assert(Math.hypot(row()[2][3] - shown[1], row()[2][4] - shown[2]) < 25, `${shown} ${row()[2]}`);
+});
+
+test('#752 The trail in the air counts: a flight closes the circle that was begun on foot', () => {
+	const { h, go, rush, row, still } = walker(['witchFlight', 'witchCircle']);
+	go(.2, null);
+	still(h.x + 80, h.y + 80);
+	go(1.7, [1, 0]);
+	go(1, [0, 1]);
+	rush(-1, 0);
+	assert(go(.7, [0, -1], () => !!row()[2]), 'closed before she lands');
+	assert.equal(stats(h).witchFlight, 1);
+});
+
+test('#752 Fall, disconnect, a teleport and the finale clear the flight, the circle and the toad', () => {
 	for (const why of ['down', 'offline', 'jump']) {
-		const { h, room, go, row, weak } = walker(['witchBroom', 'witchThief', 'witchHat', 'witchToad'], true);
-		weak(70, 30);
-		for (let i = 0; i < 8; i++) weak(160 + i * 9, 30 + i * 11);
-		assert(go(2, [1, .1], () => row()[1]?.[0] === 2), why);
-		go(.5, [-1, 0]);
-		assert(held(h).length > 1);
+		const { h, room, go, round, rush, row, still } = walker(['witchFlight', 'witchCircle'], true);
+		go(.2, null);
+		still(h.x, h.y + 100);
+		assert(round(100, 1.2, () => !!row()[2]));
+		still(h.x + 60, h.y);
+		rush();
+		go(.2, [1, 0]);
+		assert(row()[0] && row()[2]);
 		if (why === 'down') h.st = 1;
 		if (why === 'offline') h.offline = true;
-		if (why === 'jump') { h.x += 400; }
-		room.tick(1 / TICK_HZ);
-		room.tick(1 / TICK_HZ);
-		room.tick(1 / TICK_HZ);
-		if (why !== 'jump') assert(!arsenalRow(h, room)?.[9]);
-		assert.equal(room.enemies.filter(e => e.hold?.data?.hat || e.hold?.key === 'chase').length, 0, why);
-		if (why === 'down') { h.st = 0; h.hp = h.maxHp; go(3, [1, 0]); assert(row().length); }
+		if (why === 'jump') h.x += 400;
+		for (let i = 0; i < 3; i++) room.tick(1 / TICK_HZ);
+		assert(!row()[0] && !row()[2], why);
+		assert.equal(room.enemies.filter(e => e.hold).length, 0, why);
+		if (why === 'down') { h.st = 0; h.hp = h.maxHp; go(1, [1, 0]); assert(row().length); }
 	}
 });
 
-test('#687 A partner is never led into the crowd: the victim and the broom keep clear of him', () => {
-	const { h, other, room, go, row, weak } = walker(['witchBroom', 'witchThief', 'witchHat'], true);
-	other.x = 330; other.y = 0; other.hp = other.maxHp = 1e6;
-	weak(80, 20);
-	for (let i = 0; i < 8; i++) weak(150 + i * 9, 40 + i * 12);
-	assert(go(2, [1, .1], () => row()[1]?.[0] === 2));
-	const foe = room.enemies.find(e => e.id === row()[1][1]);
-	let near = Infinity;
-	go(2.5, () => { if (foe.hold) near = Math.min(near, Math.hypot(foe.x - other.x, foe.y - other.y)); return [-1, 0]; });
-	assert(near > 90, `passed at ${near}`);
-	assert.equal(h.arsenalStats.witchHat, 1);
+test('#752 Nobody is thrown or hopped onto a partner', () => {
+	const { h, other, go, rush, still, round, row } = walker(['witchFlight', 'witchCircle'], true);
+	go(.2, null);
+	other.hp = other.maxHp = 1e6;
+	other.x = h.x + 150;
+	other.y = h.y + 70;
+	const foe = still(h.x + 150, h.y + 12);
+	rush();
+	go(.45, [1, 0]);
+	assert(Math.hypot(foe.x - other.x, foe.y - other.y) >= 55);
+	still(h.x, h.y + 100);
+	other.x = h.x;
+	other.y = h.y + 100;
+	assert(round(100, 1.2, () => !!row()[2]));
+	assert(Math.hypot(row()[2][3] - other.x, row()[2][4] - other.y) >= 45);
 });
 
-test('#687 Every set of up to four special cards survives a dense fight with dashes', () => {
+test('#752 Every set of up to four special cards survives a dense fight with dashes', () => {
 	const own = Object.keys(evolutionCards).filter(id => evolutionCards[id][7] === 'witch');
 	assert.equal(own.length, 6);
 	const sets = [];
@@ -427,20 +588,23 @@ test('#687 Every set of up to four special cards survives a dense fight with das
 		if (ids.length <= 4 && ids.every(id => { const need = evolutionCards[id][6]?.[0]; return !need || ids.includes(need); })) sets.push(ids);
 	}
 	assert(sets.length > 15);
+	const used = {};
 	for (const ids of sets) {
-		const { h, room, go, row } = walker([...ids, 'blast', 'edge'], true);
-		let request = 10;
+		const { h, room, go, rush, row } = walker([...ids, 'blast', 'edge'], true);
 		for (let s = 0; s < 20; s++) {
 			for (let i = 0; i < 9; i++) {
 				const a = i * 2.4 + s, e = room.spawnEnemy(['ghoul', 'skel', 'bat', 'brute'][i % 4], [h], 2, [h.x + Math.cos(a) * 170, h.y + Math.sin(a) * 170]);
 				if (e && i % 4 === 3) e.hp = e.maxHp = 200;
 			}
 			if (s === 8) room.spawnEnemy('ram', [h], 2, [h.x + 240, h.y]);
-			if (s % 4 === 1) room.handle(1, { t: 'dash', x: Math.cos(s), y: Math.sin(s), run: room.runLog.id, request: request++, expiresAt: Date.now() + 1400 });
-			go(1, [Math.cos(s * .8), Math.sin(s * .8)]);
+			if (s % 4 === 1) rush(Math.cos(s), Math.sin(s));
+			let a = s;
+			go(1, () => { a += 1.35 / TICK_HZ; return [Math.cos(a), Math.sin(a)]; });
 			for (const cell of row().flat()) assert(cell === undefined || Number.isInteger(cell), `${ids} ${JSON.stringify(row())}`);
 			assert(held(h).length <= 40);
 			assert(Number.isFinite(h.x + h.y) && room.enemies.every(e => Number.isFinite(e.x + e.y + e.hp)), ids.join());
 		}
+		for (const [k, n] of Object.entries(stats(h))) used[k] = (used[k] ?? 0) + n;
 	}
+	for (const k of ['witchFlight', 'witchSwept', 'witchCircle', 'toadCrush', 'sabbath', 'summon']) assert(used[k] > 0, k);
 });

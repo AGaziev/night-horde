@@ -5,16 +5,15 @@ import { segmentDistance2 } from '../public/shared/mobility.js';
 import { copyPosition } from '../public/shared/sabbath.js';
 import { distance, hitCircle, round } from './smithy-native.js';
 import { count, usable, effectSource } from './arsenal-effects.js';
-import { held, releaseAll } from './evo-puppet.js';
-import { bodies } from './evo-witch-tumble.js';
-import { broom, broomRow } from './evo-witch-broom.js';
-import { hat, hatRow } from './evo-witch-hat.js';
-import { toad, toadRow } from './evo-witch-toad.js';
+import { releaseAll } from './evo-puppet.js';
+import { flight, flightRow, land, sweptRow, takeOff } from './evo-witch-flight.js';
+import { circle, circleRow, reset, toadRow } from './evo-witch-circle.js';
 
 const EPS = 1e-8, RADIUS = 288;
 
 export function dash(room, h) {
 	const hold = h.verb?.hold;
+	if (h.arsenal?.witchFlight && h.arsenalState && usable(room, h)) takeOff(room, h);
 	if (!h.arsenal?.sabbath || !h.arsenalState || !hold || hold.until <= room.time || !usable(room, h)) return;
 	h.arsenalState.evo = {
 		...hold, blast: !!h.arsenal.cackle, finale: room.fin, born: room.time,
@@ -98,15 +97,11 @@ export function steer(room, alive, h, e, q, speed, dt) {
 
 export function aim(c, p, kind, range) {
 	if (kind === 'sabbath') return c.sabbathAim;
-	// Whoever plays along is the last target. Without a choice the usual rule decides.
-	if (!c.b.witchBroom && !c.b.witchHat) return;
-	const led = held(c.h);
-	if (led.length) return c.room.nearestFrom(p, led, range) ?? undefined;
 }
 
 export function step(c, dt, old, api) {
 	const { h, s, room } = c, q = s.evo, now = room.time;
-	if (c.b.witchBroom || c.b.witchHat) play(c, dt, old, api);
+	if (c.b.witchFlight || c.b.witchCircle) play(c, old, api);
 	if (!q) return;
 	if (q.finale !== room.fin || h.verb.hold?.until !== q.until || distance(old, h) > 120) {
 		s.evo = null;
@@ -157,26 +152,23 @@ export function row(h, room) {
 		...q.copies.map(copy => [round(copy.born * 100), round(copy.castAt * 100)])];
 }
 
-// #687. The broom and the hat live beside the double and never wait for it.
-function play(c, dt, old, api) {
-	const { room, h, s, b } = c;
-	if (distance(old, h) > 120 || s.witchFin !== !!room.fin) {
-		const fresh = s.witchFin === undefined;
-		s.witchFin = !!room.fin;
-		if (!fresh) {
-			releaseAll(h);
-			if (h.mount) h.mount.until = Math.min(h.mount.until, room.time);
-			s.witchBroom = s.witchHat = s.witchToad = null;
-			return;
-		}
+// #752. The flight and the circle live beside the double and never wait for it.
+function play(c, old, api) {
+	const { room, h, s, b } = c, fin = !!room.fin;
+	// A leap that no legs can make. In flight a late packet alone carries her further.
+	if (distance(old, h) > (s.witchFlight ? 260 : 120) || (s.witchFin ?? fin) !== fin) {
+		releaseAll(h);
+		land(room, h, s);
+		reset(s);
 	}
-	if (b.witchBroom) broom(c, dt, old, api);
-	if (b.witchHat) hat(c, dt, old, api);
-	if (s.witchToad) toad(c, dt);
+	s.witchFin = fin;
+	if (b.witchFlight) flight(c, old, api);
+	if (b.witchCircle) circle(c);
 }
 
 export function extraRow(h, room) {
 	const s = h.arsenalState, b = h.arsenal;
-	if (!s || !usable(room, h) || !(b.witchBroom || b.witchHat)) return null;
-	return [broomRow(s, room), hatRow(s, h), toadRow(s), bodies(h)];
+	if (!s || !usable(room, h) || !(b.witchFlight || b.witchCircle)) return null;
+	const row = [flightRow(s), circleRow(s, room), toadRow(s), sweptRow(h)];
+	return b.witchFlight || row.some(Boolean) ? row : null; // with the flight always: the client shows the take-off before the snapshot
 }
