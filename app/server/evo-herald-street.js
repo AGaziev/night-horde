@@ -3,7 +3,7 @@
 // With the second card every stroke of the bell moves the walls apart.
 import { point, position, round } from './smithy-native.js';
 import { count, effectSource } from './arsenal-effects.js';
-import { pushable, shove } from './evo-herald-push.js';
+import { hush, pushable, shove } from './evo-herald-push.js';
 
 const LONG = 420, BACK = 46, HALF = 62, WIDER = 38, MOST = 3;
 const LIFE = 5, SPEED = 1500, SPREAD = 260;
@@ -51,6 +51,10 @@ export function step(c, v, dt) {
 	const wide = half(q, now), far = Math.min(LONG, BACK + (now - q.start) * SPEED), young = now - q.start < .4;
 	const mid = point(q, q.a, LONG / 2), src = effectSource(c.src, 'heraldStreet');
 	const nx = Math.cos(q.a), ny = Math.sin(q.a);
+	hush(room, h, p => { // a wall stops them from both sides, the open end does not
+		const { u, w } = local(q, p);
+		return u > -14 && u < far && Math.abs(w) < wide + 14 && (u < 14 || Math.abs(w) > wide - 14);
+	});
 	for (const e of room.grid.query(mid.x, mid.y, Math.hypot(LONG / 2, wide + OVER) + room.maxEnemyR + (young ? REAR + SLAM : 24), [])) {
 		if (e.dead) continue;
 		const { u, w } = local(q, e), side = w < 0 ? -1 : 1, deep = wide + e.r - Math.abs(w), pad = e.r * .6;

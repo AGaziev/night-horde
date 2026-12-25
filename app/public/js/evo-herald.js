@@ -277,6 +277,11 @@ export function draw(view) {
 		const f = front(view);
 		if (f) part(() => arc(view, f));
 	}
+	// A shot knocked down by the sound bursts into a spark where it was.
+	if (!ground) for (const e of events ?? []) if (e.data[0] === 46 && e.age < .3) {
+		const u = e.age / .3, size = 22 + 22 * u;
+		stamp(ctx, sprites.get('evo_herald_spark'), e.data[1], e.data[2], size, size, (own ? 1 : .5) * (1 - u));
+	}
 	for (const e of events ?? []) if (!e.heard && VOICE[e.data[0]]) sound(view, e);
 }
 

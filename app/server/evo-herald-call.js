@@ -3,6 +3,7 @@
 // Everybody between the two is struck by each arc. With the second card the sound goes there and back three times.
 import { distance, position, round } from './smithy-native.js';
 import { count } from './arsenal-effects.js';
+import { hush } from './evo-herald-push.js';
 
 const NEAR = 110, FAR = 600;  // closer than NEAR there is no line yet, farther than FAR the bell comes to him
 const LEFT = 140, TAKE = 46;  // he has to walk away once before he can pick the bell up again
@@ -68,6 +69,10 @@ export function step(c, v, rang) {
 	const from = back ? -PAST : -BEHIND, long = d + PAST + BEHIND;
 	const s0 = from + long * before - 14, s1 = from + long * q.u;
 	const damage = q.damage * LOUDER[q.leg >> 1];
+	hush(room, h, p => {
+		const along = (p.x - a.x) * nx + (p.y - a.y) * ny;
+		return along <= s1 && along >= s0 && Math.abs((p.y - a.y) * nx - (p.x - a.x) * ny) <= q.half;
+	});
 	for (const e of room.grid.query((a.x + b.x) / 2, (a.y + b.y) / 2, d / 2 + PAST + q.half + room.maxEnemyR, [])) {
 		if (e.dead || q.seen.has(e.id)) continue;
 		const along = (e.x - a.x) * nx + (e.y - a.y) * ny, side = Math.abs((e.y - a.y) * nx - (e.x - a.x) * ny);

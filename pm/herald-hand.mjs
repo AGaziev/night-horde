@@ -4,7 +4,7 @@
 // attention is the same for every variant: one try, then a pause of 4 seconds. A shot nearby or low health comes first.
 //   butt   «Нахлобучка» before #759: turns to the enemy under the bell and runs into him
 //   tail   «Гуськом» before #759: leads the sleepers, then stands for a moment
-//   line   «Перекличка» since #759: goes on past the bell so that the pack stays between the two
+//   line   «Перекличка» since #759: runs from the crowd as always and leans to keep 200..400 from the big bell
 //   toll   «Набат» since #759: stands when the bell swings wide and the pack is close, with «Три удара» stays for two more
 // The dash is the same for both: into the calm, away from the pack, when six are close. Nobody dives into a crowd for a card.
 import fs from 'node:fs';
@@ -20,6 +20,7 @@ const { DASH } = await load('public/shared/mobility.js');
 const EVERY = +(process.env.SIM_HERALD_EVERY ?? 4), human = process.argv.includes('human');
 const REACT = human ? 8 : 1, dt = 1 / TICK_HZ;
 const CARDS = ['heraldHat', 'heraldBrood', 'heraldRide', 'heraldRink', 'heraldTail', 'heraldPile', 'heraldCall', 'heraldPeal', 'heraldAlarm', 'heraldStrikes', 'heraldStreet', 'heraldSquare'];
+const SKIP = (process.env.SIM_HERALD_SKIP ?? '').split(','); // a manner to leave out, `all` for every one
 const hands = new WeakMap();
 const unit = (x, y) => { const l = Math.hypot(x, y); return l > .01 ? [x / l, y / l] : [0, 0]; };
 const near = (r, p, reach) => r.enemies.filter(e => !e.dead && Math.hypot(e.x - p.x, e.y - p.y) < reach + (e.boss ? e.r : 0));
@@ -36,13 +37,14 @@ function calm(r, h) {
 const evo = h => h.arsenalState?.evo ?? null;
 
 function offer(r, h, s) {
+	if (SKIP.includes('all')) return null;
 	const b = h.arsenal ?? {}, v = evo(h), close = near(r, h, 170), can = [];
 	if (!v) return null;
 	if (b.heraldHat && v.hat?.e && Math.hypot(v.hat.x - h.x, v.hat.y - h.y) < 200) can.push('butt');
 	if (b.heraldTail && (v.tail?.filter(q => q.e).length ?? 0) >= 3) can.push('tail');
 	if (b.heraldCall && v.bell && close.length >= 2) can.push('line');
 	if (b.heraldAlarm && v.run >= 255 && (close.length >= 3 || close.some(e => e.boss))) can.push('toll');
-	return can.sort((a, c) => (s.tries[a] ?? 0) - (s.tries[c] ?? 0))[0] ?? null;
+	return can.filter(k => !SKIP.includes(k)).sort((a, c) => (s.tries[a] ?? 0) - (s.tries[c] ?? 0))[0] ?? null;
 }
 
 const lead = {
@@ -51,15 +53,16 @@ const lead = {
 		return !q?.e || r.time - a.from > 1.2 ? null : unit(q.x - h.x, q.y - h.y);
 	},
 	tail: (r, h, a) => (r.time - a.from > .5 ? null : [0, 0]),
-	line(r, h, a) {
-		const q = evo(h)?.bell, t = r.time - a.from;
-		if (!q || t > 2.5) return null;
-		const d = Math.hypot(h.x - q.x, h.y - q.y), [x, y] = unit(h.x - q.x, h.y - q.y), k = d < 220 ? 1 : d > 400 ? -.6 : .1;
-		return unit(-y * a.side + x * k, x * a.side + y * k);
+	line(r, h, a, vx, vy) {
+		// The feet still go where it is free: he only leans away from the bell while it is close and back while it is far.
+		const q = evo(h)?.bell;
+		if (!q || r.time - a.from > 2.5) return null;
+		const d = Math.hypot(h.x - q.x, h.y - q.y), [x, y] = unit(h.x - q.x, h.y - q.y), k = d < 200 ? .8 : d > 400 ? -.8 : 0;
+		return unit(vx + x * k, vy + y * k);
 	},
 	toll(r, h, a) {
 		const long = h.arsenal.heraldStrikes ? 1.45 : .3;
-		return r.time - a.from > long || near(r, h, 45).length >= 4 ? null : [0, 0];
+		return r.time - a.from > long || near(r, h, 45).length >= 2 ? null : [0, 0];
 	},
 };
 
@@ -73,14 +76,14 @@ function steer(r, h, s, vx, vy) {
 		const a = Math.round(Math.atan2(vy || h.fy, vx || h.fx) / (Math.PI / 4)) * Math.PI / 4;
 		s.act = { kind, from: r.time, a, side: s.tries[kind] % 2 ? 1 : -1 };
 	}
-	const dir = low ? null : lead[s.act.kind](r, h, s.act);
+	const dir = low ? null : lead[s.act.kind](r, h, s.act, vx, vy);
 	if (!dir) { s.act = null; s.next = r.time + EVERY; return [vx, vy]; }
 	return danger ? [vx, vy] : dir;
 }
 
 const { handle, tick, hurtEnemy, finish } = Room.prototype;
 const mine = (r, pid) => pid === 1 && r.heroes.get(1)?.hero === 'herald' && r.forgeLevels;
-const hand = r => { let s = hands.get(r); if (!s) hands.set(r, s = { next: 0, act: null, tries: {}, got: {}, lord: null, dashes: 0 }); return s; };
+const hand = r => { let s = hands.get(r); if (!s) hands.set(r, s = { next: 0, act: null, tries: {}, got: {}, cost: {}, lord: null, dashes: 0 }); return s; };
 
 Room.prototype.handle = function (pid, m) {
 	if (m.t !== 'pos' || !mine(this, pid)) return handle.call(this, pid, m);
@@ -107,7 +110,24 @@ Room.prototype.tick = function (step) {
 		for (const id of CARDS) if (h.arsenal?.[id] && s.got[id] === undefined) s.got[id] = Math.round(this.time);
 		if (!s.lord && this.fin?.lord) s.lord = { at: this.time, stats: { ...h.arsenalStats } };
 	}
-	return tick.call(this, step);
+	const was = h?.hp, out = tick.call(this, step);
+	// Reads only: how long every manner lasted and what it cost.
+	if (this.state === 'play' && mine(this, 1) && h.st === 0) {
+		const s = hand(this), u = s.cost[s.act?.kind ?? 'walk'] ??= [0, 0];
+		u[0] += step;
+		u[1] += Math.max(0, was - h.hp);
+		// How many shooters see him, how many bodies are close, how many shots are in the air, how fast he goes.
+		if (this.tickNo % 10 === 0) {
+			const m = s.field ??= { n: 0, shooters: 0, close: 0, shots: 0, way: 0 }, all = near(this, h, 520);
+			m.n++;
+			m.shooters += all.filter(e => (e.ai === 'sniper' || e.ai === 'ranged') && !e.hold).length;
+			m.close += all.filter(e => !e.hold && Math.hypot(e.x - h.x, e.y - h.y) < 130).length;
+			m.shots += this.hostile.filter(q => Math.hypot(q.x - h.x, q.y - h.y) < 400).length;
+			if (s.at) m.way += Math.hypot(h.x - s.at.x, h.y - s.at.y);
+			s.at = { x: h.x, y: h.y };
+		}
+	}
+	return out;
 };
 
 // Reads only: how many bodies the street has struck, and what the ringer has lost in the five seconds after a dash.

@@ -6,7 +6,7 @@ import { count, effectSource, usable } from './arsenal-effects.js';
 import * as call from './evo-herald-call.js';
 import * as street from './evo-herald-street.js';
 import * as toll from './evo-herald-toll.js';
-import { pushable, shove } from './evo-herald-push.js';
+import { hush, pushable, shove } from './evo-herald-push.js';
 
 const DROP = 0.13, SPEED = 465, FORK_SPEED = 370, TOLL_SPEED = 640;
 const MAIN = 1, FORK = 4, TOLL = 5;
@@ -110,7 +110,10 @@ function advance(c, v, q) {
 	if (now < q.start || q.done) return;
 	const old = q.r;
 	q.r = Math.min(q.radius, (now - q.start) * q.speed);
-	if (q.kind >= TOLL) carry(room, q);
+	if (q.kind >= TOLL) {
+		carry(room, q);
+		hush(room, h, p => { const d = distance(q, p); return d <= q.r + 12 && d >= old - 12; });
+	}
 	// Signed distances on both ticks catch a target crossing a moving front.
 	// Keep the grid query independent of reactions fired by hurtEnemy.
 	for (const e of room.grid.query(q.x, q.y, q.radius + room.maxEnemyR + 48, [])) {

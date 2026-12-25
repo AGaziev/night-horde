@@ -15,7 +15,7 @@ const CELLS = [['1-human-night', 'human', 7592000], ['1-smart-night', 'smart', 7
 if (mode === 'run') {
 	const [oldApp, newApp, jobs = '2', pairs = '60', first = '0'] = rest, plan = [];
 	const SIDES = { old: [oldApp, 'heraldHat,heraldBrood,heraldRide,heraldRink,heraldTail,heraldPile'], new: [newApp, process.env.NEW_CARDS ?? 'heraldCall,heraldPeal,heraldAlarm,heraldStrikes,heraldStreet,heraldSquare'] };
-	for (let i = +first; i < +first + +pairs; i++) for (const [name, bot, seed] of CELLS) for (const side of ['old', 'new']) plan.push({ side, bot, seed: seed + i, file: path.join(out, `${name}-${i}-${side}.json`) });
+	for (let i = +first; i < +first + +pairs; i++) for (const [name, bot, seed] of CELLS.filter(q => !process.env.BOT || q[1] === process.env.BOT)) for (const side of (process.env.SIDES ?? 'old,new').split(',')) plan.push({ side, bot, seed: seed + i, file: path.join(out, `${name}-${i}-${side}.json`) });
 	fs.mkdirSync(out, { recursive: true });
 	const attempt = async p => {
 		if (fs.existsSync(p.file)) return;

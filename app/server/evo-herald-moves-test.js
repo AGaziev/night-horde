@@ -338,3 +338,32 @@ test('#759 улица при бегстве: погоню отбрасывает
 	});
 	assert.ok(back / chase.length / 4 < .2, 'разворотов на врага в секунду ' + back / chase.length / 4);
 });
+
+test('#759 громкий звук сбивает выстрелы рядовых стрелков, а у босса нет', () => {
+	const shot = (s, x, y, from = 'sniper:shot', more) => {
+		const q = { id: s.room.nextId++, x, y, vx: 0, vy: 0, life: 9, dmg: 13, r: 13, from, ...more };
+		s.room.hostile.push(q);
+		return q;
+	};
+	const t = scene(['heraldAlarm'], { still: true });
+	t.go(1.6, 1);
+	t.enemy(t.h.x + 90, t.h.y);
+	const near = shot(t, t.h.x, t.h.y + 100), far = shot(t, t.h.x, t.h.y + 420), boss = shot(t, t.h.x, t.h.y - 100, 'boss:shot');
+	t.go(.7);
+	assert.ok(t.n('heraldAlarm') > 0);
+	assert.deepEqual([near.life > 0, far.life > 0, boss.life > 0], [false, true, true]);
+
+	const c = between(['heraldCall']);
+	c.enemy(150, 20);
+	const line = shot(c, 160, 30), aside = shot(c, 160, 170);
+	c.go(1.2);
+	assert.deepEqual([line.life > 0, aside.life > 0], [false, true]);
+
+	const s = scene(['heraldStreet'], { still: false });
+	quiet(s);
+	s.dash(1);
+	s.go(.5);
+	const wall = shot(s, 200, 150, 'spitter:shot', { vy: -170 }), open = shot(s, 420, 0, 'spitter:shot', { vx: -60 });
+	s.go(1);
+	assert.deepEqual([wall.life > 0, open.life > 0], [false, true]);
+});
