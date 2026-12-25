@@ -298,7 +298,9 @@ function body(view, id, kind, at, a, b) {
 		const air = a / 100, lie = b / 100, u = clamp(now / Math.max(air, .01));
 		if (now < air) {
 			const lift = 104 * u * (1 - u);
-			return { ...pose(who), lift, rot: odd * u * Math.PI * 1.4, calm: true, vivid: true, alpha,
+			// Goes over once, away from the knight, and only then lies flat.
+			const to = game.enemyPos(id, {}), away = !to || Math.abs(to.x - view.x) < 12 ? odd : Math.sign(to.x - view.x);
+			return { lift, rot: away * u * 1.45, calm: true, vivid: true, alpha,
 				under(ctx, x, top, i) { shade(ctx, x, top + lift + i.foot, Math.max(5, 13 - lift * .05), .32 * alpha); } };
 		}
 		const t = now - air, rise = clamp((t - lie + .2) / .2);
