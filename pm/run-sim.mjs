@@ -103,6 +103,8 @@ function chooseHuman(h, choices) {
 // SIM_WANT="sickle,traps,nighthunter" (#436): heroes in seats SIM_WANT_SEATS (csv of pids, default "1") take any offered
 // card with one of these ids first — an addressed measurement of one build; the other seats pick as usual.
 const WANT = new Set(process.env.SIM_WANT?.split(',').filter(Boolean) ?? []);
+// SIM_ONLY=1: the smart pick takes no evolution outside SIM_WANT, to see one move alone or a run without any (SIM_WANT=-).
+const ONLY = process.env.SIM_ONLY === '1';
 const WANT_SEATS = new Set((process.env.SIM_WANT_SEATS ?? '1').split(',').map(Number));
 // A seeded item decision must not consume the next enemy, critical or drop roll.
 const forgeSeed = Number(process.execArgv.find(a => a.startsWith('--random-seed='))?.split('=')[1] ?? 0);
@@ -132,6 +134,7 @@ function chooseLevel(h, hand) {
 	};
 	const scores = hand.options.map(id => {
 		if (resilience === 'never' && survivalCard(id)) return -Infinity;
+		if (ONLY && common[id]?.[1] >= 6 && !WANT.has(id)) return -Infinity;
 		// The server only offers a linked card after all its prerequisites are present.
 		const value = priority[id] ?? (common[id][6] ? 9 : 6);
 		return value / (1 + .2 * (b[id] ?? 0));
@@ -277,6 +280,8 @@ function verbDashDir(r, h, human) {
 			return pressed ? calmDir(r, h) : null;
 		}
 		case 'stormcaller': {
+			const k = h.arsenalState?.stormcallerPet;
+			if (MOVES.has('cloud') && k) return !k.mode && k.n >= 9 && crowdAt(r, h.x, h.y, 300) >= 4 || (pressed && h.hp < h.maxHp * .35) ? calmDir(r, h) : null;
 			let charged = 0;
 			for (const e of r.enemies) if (!e.dead && e.netUntil > r.time) charged++;
 			return charged >= (human ? 6 : 5) || (pressed && charged >= 2) ? calmDir(r, h) : null;
@@ -299,37 +304,72 @@ function guardStands(r, h, human) {
 	return crowdAt(r, h.x, h.y, human ? 110 : 90) < 3 && !r.hostile.some((s) => (s.x - h.x) ** 2 + (s.y - h.y) ** 2 < 140 * 140);
 }
 
-// #694 SIM_TURN=1: a storm caller makes a deliberate loop every SIM_TURN_EVERY seconds while at least two enemies or a boss
-// are near, by the eight directions of a keyboard: one step of 45 degrees per reaction. The rule reads only the field, never
-// the cards, so both code variants of a comparison get the same input. Default 0: nobody loops on purpose.
-const TURN = process.env.SIM_TURN === '1', TURN_EVERY = +(process.env.SIM_TURN_EVERY ?? 4), TURN_STEPS = 6, TURN_ANSWER = 2;
-const turnCard = (h) => ['stormcallerLeap', 'stormcallerBow'].find((id) => h.arsenal?.[id]);
-const turnTarget = (r, h) => crowdAt(r, h.x, h.y, 260) >= 2 || r.enemies.some((e) => e.boss && !e.dead && Math.hypot(e.x - h.x, e.y - h.y) <= 260 + e.r);
-function loop(r, h, state, vx, vy) {
-	const s = state.get(h.pid);
-	if (!s.left) {
-		if (r.time < s.next || Math.hypot(vx, vy) < .01 || h.hp < h.maxHp * .35 || !turnTarget(r, h)) return [vx, vy];
-		s.left = TURN_STEPS;
-		s.a = Math.round(Math.atan2(vy, vx) / (Math.PI / 4)) * Math.PI / 4;
-		s.side = s.loops++ % 2 ? -1 : 1;
-		const id = turnCard(h);
-		if (id) { s.withCard++; s.wait.push({ id, until: r.time + TURN_ANSWER, was: h.arsenalStats?.[id] ?? 0 }); }
+// #751 SIM_MOVES=1: a storm caller plays her own cards. She runs over a thunder stone she can see unless a crowd
+// stands on the way, stands with the burning lightning until somebody comes close, and lets a strong cloud go with a dash. Default 0: the usual run, nothing on purpose.
+// SIM_MOVES=stand,arrow,cloud plays only the named ones, to tell one move from another. SIM_NEAR=<px>: how close somebody
+// may come before she leaves the stance (85; 45 is a greedy player).
+const MOVES = new Set(process.env.SIM_MOVES === '1' ? ['stand', 'arrow', 'cloud'] : (process.env.SIM_MOVES ?? '').split(',').filter((m) => m && m !== '0'));
+const NEAR = +(process.env.SIM_NEAR ?? 85);
+function stormMoves(r, h, vx, vy) {
+	const s = h.arsenalState;
+	if (!s || h.hp < h.maxHp * .4) return [vx, vy];
+	const stone = MOVES.has('arrow') && s.stormcallerArrow?.list.find((g) => !g.lit && Math.hypot(g.x - h.x, g.y - h.y) < 320
+		&& crowdAt(r, g.x, g.y, 90) < 3 && crowdAt(r, (g.x + h.x) / 2, (g.y + h.y) / 2, 90) < 3);
+	if (stone) {
+		const d = Math.hypot(stone.x - h.x, stone.y - h.y) || 1, x = (stone.x - h.x) / d + vx, y = (stone.y - h.y) / d + vy, l = Math.hypot(x, y);
+		return l > .01 ? [x / l, y / l] : [vx, vy];
 	}
-	s.a += s.side * Math.PI / 4;
-	if (!--s.left) s.next = r.time + TURN_EVERY;
-	return [Math.cos(s.a), Math.sin(s.a)];
+	const free = !r.hostile.some((o) => (o.x - h.x) ** 2 + (o.y - h.y) ** 2 < (NEAR + 25) ** 2) && !crowdAt(r, h.x, h.y, NEAR);
+	return MOVES.has('stand') && h.arsenal?.stormcallerHold && free && crowdAt(r, h.x, h.y, 300) >= 3 ? [0, 0] : [vx, vy];
 }
-// Did the move answer the loop within two seconds, and what was counted when the Lord came. Reads only, once per tick.
-function watchLoops(r, state) {
-	for (const [pid, s] of state) {
-		const h = r.heroes.get(pid);
-		if (!h) continue;
-		s.wait = s.wait.filter((w) => {
-			if ((h.arsenalStats?.[w.id] ?? 0) > w.was) { s.answered++; return false; }
-			return r.time < w.until;
-		});
-		if (!s.lord && r.fin?.lord) s.lord = { at: r.time, loops: s.loops, stats: { ...h.arsenalStats } };
-	}
+
+// #751: what a storm caller pays for standing and what she gets for it. Seconds, hits, lost health, falls, dealt damage and
+// kills while she stands still for .2 s or more (`hold`), in the second after it (`after`) and in the rest of the run before the finale
+// (`rest`), `fin` is the arena; `move` is the damage of the lightning and of its snap, `chain` its seconds. It only reads the room.
+function watchStance(r) {
+	const books = new Map(), hurtPlayer = r.hurtPlayer, hurtEnemy = r.hurtEnemy;
+	const add = (o, k, n) => { o[k] = (o[k] ?? 0) + n; };
+	const book = (h) => {
+		if (!books.has(h.pid)) books.set(h.pid, { pid: h.pid, phase: 'rest', till: -1, on: false, holds: 0, chain: { stood: 0, ran: 0, starts: 0, on: false }, time: {}, hits: {}, lost: {}, downs: {}, dealt: {}, kills: {}, move: {}, from: {} });
+		return books.get(h.pid);
+	};
+	r.hurtPlayer = function (h, dmg, from, ...more) {
+		const before = h.taken, stood = h.st === 0, out = hurtPlayer.call(this, h, dmg, from, ...more), lost = h.taken - before;
+		if (h.hero === 'stormcaller' && lost > 0) {
+			const b = book(h);
+			add(b.hits, b.phase, 1);
+			add(b.lost, b.phase, lost);
+			add(b.from, b.phase + ':' + (from ?? 'other'), lost);
+			if (stood && h.st !== 0) add(b.downs, b.phase, 1);
+		}
+		return out;
+	};
+	r.hurtEnemy = function (e, dmg, h, src, ...more) {
+		if (h?.hero !== 'stormcaller' || e.dead) return hurtEnemy.call(this, e, dmg, h, src, ...more);
+		const hp = e.hp, out = hurtEnemy.call(this, e, dmg, h, src, ...more), b = book(h), dealt = Math.max(0, hp - Math.max(0, e.hp));
+		add(b.dealt, b.phase, dealt);
+		if (e.dead) add(b.kills, b.phase, 1);
+		if (src?.arsenalEffect === 'stormcallerHold' || src?.arsenalEffect === 'stormcallerSnap') add(b.move, b.phase, dealt);
+		return out;
+	};
+	return {
+		books,
+		look() {
+			for (const h of r.heroes.values()) {
+				if (h.hero !== 'stormcaller' || h.st !== 0) continue;
+				// The stance is what the player does, the chain may burn on the run as well.
+				const s = h.arsenalState, b = book(h), holds = (s?.still ?? 0) >= .2 - 1e-8 && !h.dash && !h.dashPath, linked = !!s?.stormcallerHold?.chain.length;
+				if (linked && !b.chain.on) b.chain.starts++;
+				b.chain.on = linked;
+				if (linked && !r.fin) b.chain[holds ? 'stood' : 'ran'] += dt;
+				if (holds && !b.on) b.holds++;
+				b.on = holds;
+				if (holds) b.till = r.time + 1;
+				b.phase = r.fin ? 'fin' : holds ? 'hold' : r.time < b.till ? 'after' : 'rest';
+				add(b.time, b.phase, dt);
+			}
+		},
+	};
 }
 
 // TICKS=1: wall time of Room.tick over the last 40% of the run (ms), printed as {tick: {avg, p99, max}}.
@@ -363,7 +403,7 @@ function runOnce(k) {
 	if (MAP) r.setMap?.(MAP);
 	for (let pid = 1; pid <= N; pid++) r.addPlayer(pid, 'B' + pid, heroes[(k * N + pid - 1) % heroes.length], null, SIM_UID ? 'sim' + pid : null);
 	r.start();
-	const human = pick === 'human';
+	const stance = watchStance(r), human = pick === 'human';
 	// Human: reacts every REACT s to what it saw then, sees a smaller circle, half of the shots, gems pull harder.
 	const REACT = human ? Math.round(+(process.env.H_REACT ?? 0.25) * TICK_HZ) : 1;
 	const SEE = human ? +(process.env.H_SEE ?? 190) : 260, SHOT_SEE = human ? 90 : 120, GREED = human ? 1.2 : 0.6;
@@ -371,7 +411,6 @@ function runOnce(k) {
 	const route = r.isLiving && process.env.LIVING_ROUTE;
 	const directions=new Map();
 	const plan = new Map();
-	const loops = new Map(TURN ? [...r.heroes.values()].filter((h) => h.hero === 'stormcaller').map((h) => [h.pid, { next: 0, left: 0, a: 0, side: 1, loops: 0, withCard: 0, answered: 0, wait: [], lord: null }]) : []);
 	const danceState = new Map(); // per run: the dancer's clock is the room's
 	const dodges = { crowd:0, blast:0, shot:0, lord:0 };
 	const result = runToTerminal(r, { k, seconds: SECS, tickHz: TICK_HZ }, (i) => {
@@ -490,7 +529,7 @@ function runOnce(k) {
 			}
 			const l = Math.hypot(vx, vy);
 			if (l > 0.01) { vx /= l; vy /= l; }
-			if (TURN && h.hero === 'stormcaller') [vx, vy] = loop(r, h, loops, vx, vy);
+			if (MOVES.size && h.hero === 'stormcaller') [vx, vy] = stormMoves(r, h, vx, vy);
 			plan.set(h.pid, [vx, vy]);
 			const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
 			r.handle(h.pid, { t: 'pos', ...fire, epoch: h.moveEpoch ?? 0, x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
@@ -573,7 +612,7 @@ function runOnce(k) {
 			r.tick(dt);
 			if (r.time > SECS * 0.6) TICKS.push(performance.now() - t0);
 		} else r.tick(dt);
-		if (TURN) watchLoops(r, loops);
+		stance.look();
 		drainOffers(r, pending, choose, chooseBan);
 		if (FORGE_ITEMS) for (const h of r.heroes.values()) {
 			const hand = h.smithyChoice;
@@ -587,10 +626,8 @@ function runOnce(k) {
 	});
 	if (r.isLiving) result.completion.dodges = dodges;
 	// How often every move really worked, with the cards in the order they were taken.
-	if (FORGE_LEVELS) result.completion.moves = [...r.heroes.values()].map((h) => {
-		const { loops: count = 0, withCard = 0, answered = 0, lord = null } = loops.get(h.pid) ?? {};
-		return { pid: h.pid, hero: h.hero, items: h.smithy?.items, stats: { ...h.arsenalStats }, loops: count, withCard, answered, lord };
-	});
+	if (FORGE_LEVELS) result.completion.moves = [...r.heroes.values()].map((h) => ({ pid: h.pid, hero: h.hero, items: h.smithy?.items, stats: { ...h.arsenalStats } }));
+	result.completion.stance = [...stance.books.values()].map(({ phase, till, on, ...b }) => b);
 	return result;
 }
 
