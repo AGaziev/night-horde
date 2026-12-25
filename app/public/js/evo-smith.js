@@ -1,7 +1,7 @@
 import { ENEMY_TYPES } from '/shared/content.js';
 import { stamp } from './evo-sprites.js';
 
-// #685, #687. Rows are fixed geometry with times: every picture is replayed on the
+// #685, #687, #750. Rows are fixed geometry with times: every picture is replayed on the
 // presentation clock, the grip follows the rendered player.
 const TAU = Math.PI * 2, { sin, cos, abs, min, max, hypot, atan2, floor, round, PI } = Math;
 const clamp = v => max(0, min(1, v));
@@ -77,53 +77,71 @@ function circle({ extra, prevExtra, t, tm }) {
 	const a = extra?.[0] || null, b = t < 1 ? prevExtra?.[0] || null : null;
 	return a && (!b || a[0] / 100 <= tm && !(a.length > 6 && a[6] / 1000 > tm)) ? a : b;
 }
+// Where the second hammer is on its last half of the circle: the first has already left.
+const second = q => q.length > 15 && [...q.slice(0, 6), ...q.slice(15)];
+const left = q => q?.length > 9 ? q[9] / 1000 : Infinity;
+
+function spinning(view, q, dirs, a, r, fast, size) {
+	const { ctx, renderer, layer, x, y, tm } = view, art = renderer.sprites, side = q[2], age = tm - q[0] / 100;
+	for (const arm of dirs) {
+		const dir = a + arm, hx = x + cos(dir) * r, hy = y + sin(dir) * r;
+		if (layer === 'ground') {
+			// Turf torn up along the last third of the circle.
+			for (let i = 1; i < 5; i++) {
+				const b = dir - side * i * .42;
+				if (age * W * fast < i * .42) break;
+				stamp(ctx, art.get('evo_smith_dust'), 0, x + cos(b) * r, y + sin(b) * r + 12, 46 - i * 7, 34 - i * 5, .55 - i * .1, 0);
+			}
+			continue;
+		}
+		// A burning tail, a chain of tongues laid along the arc.
+		const tail = min(5, floor(age * W / .24));
+		for (let i = tail; i > 0; i--) {
+			const b = dir - side * (.12 + i * .235 * fast), s = 1 - i * .13;
+			ctx.save();
+			ctx.translate(x + cos(b) * r, y + sin(b) * r);
+			ctx.rotate(b + side * PI / 2);
+			ctx.scale(1, side);
+			stamp(ctx, art.get('evo_smith_flame'), 0, 0, 0, 62 * fast ** .4, 36 * s, .95 - i * .15);
+			ctx.restore();
+		}
+		chain(ctx, art.get('evo_smith_link'), x, y - 6, hx - x, hy - y + 6, true, .7);
+		sprite(ctx, art.get('evo_smith_hammer'), 1, hx, hy, dir + PI / 2 + side * .5, size);
+	}
+}
+
+function flying({ ctx, renderer, layer, x, y, tm }, o, size) {
+	if (layer !== 'front') return;
+	const art = renderer.sprites, [at, x0, y0, x1, y1, ms] = o, t2 = at / 1000, k = (tm - t2) / (ms / 1000), dir = atan2(y1 - y0, x1 - x0);
+	const b = clamp((tm - t2 - ms / 1000) / BACK), u = b * (.58 + .42 * b);
+	if (b >= 1) return;
+	const hx = x0 + (x1 - x0) * min(1, k) + (x - x1) * u, hy = y0 + (y1 - y0) * min(1, k) + (y - y1) * u;
+	chain(ctx, art.get('evo_smith_link'), x, y - 6, hx - x, hy - y + 6, true, .7);
+	if (k < 1) for (let i = 3; i > 0; i--) stamp(ctx, art.get('evo_smith_flame'), 0, hx - cos(dir) * i * 26, hy - sin(dir) * i * 26, 60, 40 - i * 7, .95 - i * .2, dir);
+	sprite(ctx, art.get('evo_smith_hammer'), 1, hx, hy, k < 1 ? dir + PI / 2 + k * TAU : atan2(hy - y, hx - x) + PI / 2, size);
+}
+
 function whirl(view, q) {
-	const { ctx, renderer, layer, x, y, tm, own } = view, art = renderer.sprites;
+	const { ctx, tm, own } = view;
 	if (!q || tm < q[0] / 100) return;
-	const t2 = q.length > 9 ? q[9] / 1000 : Infinity, size = (.84 + .16 * clamp((tm - q[0] / 100) / 1.5)) * min(1.25, q[5] / 100);
+	const size = (.84 + .16 * clamp((tm - q[0] / 100) / 1.5)) * min(1.25, q[5] / 100);
 	ctx.save();
 	ctx.globalAlpha *= own ? 1 : .42;
-	if (tm < t2) {
-		const { a, r, fast } = swing(q, tm), side = q[2], age = tm - q[0] / 100;
-		for (const arm of q[4] & 2 ? [0, PI] : [0]) {
-			const dir = a + arm, hx = x + cos(dir) * r, hy = y + sin(dir) * r;
-			if (layer === 'ground') {
-				// Turf torn up along the last third of the circle.
-				for (let i = 1; i < 5; i++) {
-					const b = dir - side * i * .42;
-					if (age * W * fast < i * .42) break;
-					stamp(ctx, art.get('evo_smith_dust'), 0, x + cos(b) * r, y + sin(b) * r + 12, 46 - i * 7, 34 - i * 5, .55 - i * .1, 0);
-				}
-				continue;
-			}
-			// A burning tail, a chain of tongues laid along the arc.
-			const tail = min(5, floor(age * W / .24));
-			for (let i = tail; i > 0; i--) {
-				const b = dir - side * (.12 + i * .235 * fast), s = 1 - i * .13;
-				ctx.save();
-				ctx.translate(x + cos(b) * r, y + sin(b) * r);
-				ctx.rotate(b + side * PI / 2);
-				ctx.scale(1, side);
-				stamp(ctx, art.get('evo_smith_flame'), 0, 0, 0, 62 * fast ** .4, 36 * s, .95 - i * .15);
-				ctx.restore();
-			}
-			chain(ctx, art.get('evo_smith_link'), x, y - 6, hx - x, hy - y + 6, true, .7);
-			sprite(ctx, art.get('evo_smith_hammer'), 1, hx, hy, dir + PI / 2 + side * .5, size);
-		}
-	} else if (layer === 'front') {
-		const [x0, y0, x1, y1, ms] = q.slice(10), k = (tm - t2) / (ms / 1000), dir = atan2(y1 - y0, x1 - x0);
-		const b = clamp((tm - t2 - ms / 1000) / BACK), u = b * (.58 + .42 * b);
-		if (b < 1) {
-			const hx = x0 + (x1 - x0) * min(1, k) + (x - x1) * u, hy = y0 + (y1 - y0) * min(1, k) + (y - y1) * u;
-			chain(ctx, art.get('evo_smith_link'), x, y - 6, hx - x, hy - y + 6, true, .7);
-			if (k < 1) for (let i = 3; i > 0; i--) stamp(ctx, art.get('evo_smith_flame'), 0, hx - cos(dir) * i * 26, hy - sin(dir) * i * 26, 60, 40 - i * 7, .95 - i * .2, dir);
-			sprite(ctx, art.get('evo_smith_hammer'), 1, hx, hy, k < 1 ? dir + PI / 2 + k * TAU : atan2(hy - y, hx - x) + PI / 2, size);
-		}
+	if (tm < left(q)) {
+		const { a, r, fast } = swing(q, tm), n = 1 + !!(q[4] & 2) + !!(q[4] & 4);
+		spinning(view, q, Array.from({ length: n }, (_, i) => i * TAU / n), a, r, fast, size);
+	} else {
+		flying(view, q.slice(9, 15), size);
+		const twin = second(q);
+		if (twin && tm < left(twin)) {
+			const { a, r, fast } = swing(twin, tm);
+			spinning(view, twin, [0], a, r, fast, size);
+		} else if (twin) flying(view, twin.slice(9, 15), size);
 	}
 	ctx.restore();
 }
 
-// --- «По уши» ---
+// --- «Сплеча» ---
 function slam({ ctx, renderer, layer, x, y, tm, own }, q) {
 	if (!q || layer !== 'front') return;
 	const [t0, hit, cx, cy, fx, fy] = q, k = (tm - t0 / 100) / ((hit - t0) / 100);
@@ -136,64 +154,40 @@ function slam({ ctx, renderer, layer, x, y, tm, own }, q) {
 	ctx.restore();
 }
 
-// --- «Гармошка» ---
-// How much of a hero stands behind the anvil: 0 to 1, over a soft edge.
-function hides({ game }, x, foot, w, h) {
-	let most = 0;
-	for (const [pid] of game.view.b.p) {
-		const p = game.playerPos(pid, {});
-		if (p) most = max(most, clamp(min(w / 2 + 16 - abs(p.x - x), foot - p.y + 40, p.y + 8 - foot + h) / 18));
-	}
-	return most;
-}
+// --- «Наковальня» ---
+// The same numbers as heat() of server/evo-smith-anvil.js.
+const HOLDS = 4, FLASH = .3;
 function anvil(view, q, now) {
-	const { ctx, renderer, layer, tm, own } = view;
-	if (!q) return;
-	const [hop, land, fx, fy, tx, ty, n, flags] = q, s = tm - hop / 100;
-	if (s < 0) return;
-	const wait = flags & 2, done = flags & 1, long = (land - hop) / 100;
-	let k = clamp(s / long), lift = 0, sx = 1, sy = 1, px = fx, py = fy, alpha = 1;
-	if (!n) { px = tx; py = ty; lift = 330 * (1 - clamp((k - .42) / .58) ** 1.6); alpha = clamp((k - .4) * 8); sy = 1.18; sx = .9; }
-	else if (done) { k = clamp((k - .3) / .7); lift = k * k * 420; alpha = 1 - clamp(k * 1.6 - .5); sy = 1 + k * .3; }
-	else if (!wait) {
-		const go = clamp((s - .12) / (long - .12));
-		px = fx + (tx - fx) * go;
-		py = fy + (ty - fy) * go;
-		lift = min(150, 74 + hypot(tx - fx, ty - fy) * .28) * sin(PI * go);
-		sy = 1 + .16 * abs(cos(PI * go)) * (go > 0 ? 1 : 0);
-		sx = 2 - sy;
-	}
-	if (n && s < .14) { const p = 1 - s / .14; sy = 1 - .4 * p; sx = 1 + .28 * p; lift = 0; }
+	const { ctx, renderer, layer, tm, own } = view, sheet = renderer.sprites.get('evo_smith_anvil');
+	const born = q ? tm - q[0] / 100 : -1;
+	if (born < 0 || !sheet) return;
+	const [, x, y, rang, heat] = q, since = rang ? tm - rang / 100 : Infinity;
+	const hot = max(0, heat - max(0, Math.ceil(since - HOLDS)));
+	const drop = clamp(born / .16), jolt = since >= 0 && since < FLASH ? 1 - since / FLASH : 0;
 	ctx.save();
-	ctx.globalAlpha *= own ? 1 : .45;
+	ctx.globalAlpha *= own ? 1 : .5;
 	if (layer === 'ground') {
-		const near = !n ? k : 1 - lift / 480;
-		ctx.fillStyle = 'rgba(24,28,66,.55)';
+		ctx.fillStyle = 'rgba(16,18,40,.5)';
 		ctx.beginPath();
-		ctx.ellipse(px, py + 8, max(4, 56 * near), max(2, 24 * near), 0, 0, TAU);
+		ctx.ellipse(x, y + 13, 38, 12, 0, 0, TAU);
 		ctx.fill();
 	} else {
-		const sheet = renderer.sprites.get('evo_smith_anvil');
-		if (sheet && alpha > 0) {
-			ctx.globalAlpha *= alpha * (1 - .6 * hides(view, px, py + 14 - lift, sheet.cw * sx, sheet.ch * sy));
-			ctx.translate(px + (wait ? sin(now * 40) * 1.2 : 0), py + 14 - lift);
-			ctx.rotate(n && !done && !wait ? sin(s / long * PI) * .22 * Math.sign(tx - fx || 1) : 0);
-			ctx.scale(sx, sy);
-			ctx.imageSmoothingEnabled = false;
-			ctx.drawImage(sheet.img, (n && s < .3 ? 1 : 0) * sheet.cw, 0, sheet.cw, sheet.ch, -sheet.cw / 2, -sheet.ch, sheet.cw, sheet.ch);
-		}
+		ctx.imageSmoothingEnabled = false;
+		ctx.translate(x + sin(now * 90) * 3 * jolt, y + 18 - (1 - drop) ** 2 * 60);
+		ctx.scale(1 + .1 * jolt, 1 - .16 * jolt * cos(since * 40));
+		// A blow lights the iron for a blink even without the second card.
+		const frame = min(sheet.frames - 1, max(hot, jolt > .2 ? 1 : 0));
+		ctx.drawImage(sheet.img, frame * sheet.cw, 0, sheet.cw, sheet.ch, -sheet.ax, -sheet.ay, sheet.cw, sheet.ch);
 	}
 	ctx.restore();
 }
 
 // --- Bodies ---
-const KIND = { ghoul: 0, skel: 1, bat: 2, wisp: 3 };
-const LIES = { ghoul: 14, skel: 15 }, FACE = { ghoul: 12, skel: 13 }, SITS = { ghoul: 6, skel: 7 }, PULLS = { ghoul: 4, skel: 5 };
-const spring = u => 1 + .5 * Math.exp(-u * 9) * sin(u * 34);
+const LIES = { ghoul: 0, skel: 1 };
 
 function folk(view, visit) {
 	const { game, tm, t, extra, prevExtra } = view, seen = new Map();
-	for (const [i, list] of [prevExtra?.[4], extra?.[4]].entries()) {
+	for (const [i, list] of [prevExtra?.[3], extra?.[3]].entries()) {
 		if (!list || !i && t >= 1) continue;
 		for (let j = 0; j < list.length; j += 2) {
 			const at = list[j + 1] % 1e6 / 100;
@@ -209,104 +203,52 @@ function folk(view, visit) {
 }
 
 export function skins(view, enemy, hero) {
-	const { renderer, tm, own, extra } = view, art = renderer.sprites;
-	const base = { calm: true, alpha: own ? 1 : .8 };
+	const { tm, own, extra } = view, base = { calm: true, alpha: own ? 1 : .8 };
 	folk(view, (id, type, code, dir, u) => {
-		const kind = KIND[type] ?? 4, side = cos(dir) < 0 ? -1 : 1, tiny = kind === 2 || kind === 3;
-		const wave = sin(tm * 14 + id);
-		const sing = (k, size) => (ctx, x, y) => stamp(ctx, art.get('evo_smith_note'), id % 2, x + sin(k * 5 + id) * 9, y - 26 - k * 30, size, size, (own ? 1 : .5) * min(1, (1 - k) * 2.5));
-		let skin;
-		switch (code) {
-			case 1: { // head over heels
-				const k = min(1, u / .28);
-				skin = { lift: sin(k * PI) * 34, rot: side * k * TAU * .92, scale: 1.12 };
-				break;
-			}
-			case 2: {
-				const hop = u < .2 ? sin(u / .2 * PI) * 7 : 0;
-				skin = LIES[type] ? { sheet: 'evo_smith_top', frame: LIES[type], lift: hop, rot: wave * .09, scale: 1.12 }
-					: { flipY: true, lift: hop, sy: .8, rot: wave * .12 };
-				break;
-			}
-			case 3: {
-				const k = min(1, u / .2);
-				skin = FACE[type] ? k < .6 ? { rot: side * k * 1.6, lift: sin(k * PI) * 14 } : { sheet: 'evo_smith_top', frame: FACE[type], scale: 1.12, sy: spring(max(0, u - .12)) }
-					: { rot: side * k * 1.9, sy: .85, lift: sin(k * PI) * 10 };
-				break;
-			}
-			case 4:
-				skin = SITS[type] ? { sheet: 'evo_smith_dance', frame: SITS[type], sy: spring(u), rot: wave * .04, scale: 1.3 } : { sy: .7 * spring(u), sx: 1.15 };
-				break;
-			case 5: {
-				const row = kind < 2 ? [kind * 4, 4] : [kind === 2 ? 8 : 10, 2], n = round(dir / TAU * 16), fat = 1 + .16 * n, wide = (u < .8 ? 150 : 122) * fat;
-				const crack = n ? Math.exp(-u * 5) : 0; // the lash throws it up
-				skin = { sheet: kind < 4 ? 'evo_smith_top' : undefined, flipY: kind > 3, frame: row[0] + floor(tm * 18) % row[1], flip: false,
-					scale: 2.3 * fat, lift: 9 + 4 * sin(tm * 9) + (n && u < .36 ? sin(u / .36 * PI) * 38 : 0), rot: sin(tm * 6) * .13, sy: 1 + crack * .35 * cos(u * 30),
-					under: (ctx, x, y, { foot }) => stamp(ctx, art.get('evo_smith_wind'), floor(tm * 15) % 3, x, y + foot + 6, wide, wide * .53, own ? .95 : .5) };
-				break;
-			}
-			case 6: {
-				const blink = (tm * 1.3 + id * .37) % 1 < .16, pulled = dir > 1;
-				const drop = u < .16 ? 1.5 - u / .16 * .7 : 1 + .2 * Math.exp(-(u - .16) * 9) * cos((u - .16) * 40);
-				skin = kind < 4 ? { sheet: 'evo_smith_nail', frame: kind + (blink ? 4 : 0), scale: 1.42, flip: false,
-					sy: pulled ? 1.12 + .2 * sin(tm * 12.6) : drop, rot: pulled ? sin(tm * 25) * .05 : u < 1.2 ? sin(u * 30) * .08 * (1.2 - u) : 0 } : { sy: .5 };
-				break;
-			}
-			case 7: {
-				const heave = sin(tm * 12.6), to = cos(dir + PI) < 0;
-				skin = PULLS[type] ? { sheet: 'evo_smith_dance', frame: PULLS[type], flip: to, rot: (to ? 1 : -1) * (.05 + .13 * heave), scale: 1.35 }
-					: { flip: to, rot: (to ? 1 : -1) * .3 * heave, sx: 1.2, sy: .9 };
-				break;
-			}
-			case 8: {
-				const k = min(1, u / .5);
-				skin = { lift: sin(k * PI) * 92, rot: side * k * TAU * 1.9, scale: 1.8 };
-				break;
-			}
-			case 9: {
-				const k = u < .1 ? .35 : spring(u - .1), open = sin(tm * 11 + id) > 0;
-				skin = kind < 4 ? { sheet: 'evo_smith_accordion', frame: kind * 4 + (u > .45 && open ? 1 : 0), scale: 1.42, sy: k * (1 + .08 * sin(tm * 22 + id)), sx: u < .1 ? 1.4 : 1 } : { sy: .5 * k, sx: 1.3 };
-				break;
-			}
-			case 10: {
-				const step = tm * 7 + id * .3, note = (tm * 1.1 + id * .37) % 1;
-				skin = { sheet: kind < 4 ? 'evo_smith_accordion' : undefined, frame: kind * 4 + 2 + floor(step) % 2, scale: 1.42, lift: abs(sin(step * PI)) * 6, sy: 1 + .12 * sin(step * TAU), over: sing(note, 24) };
-				break;
-			}
-			case 11: {
-				const beat = tm * 3.6 + id * .13, hop = abs(sin(beat * PI)), a = floor(beat) % 2;
-				skin = kind < 2 ? { sheet: 'evo_smith_dance', frame: kind * 2 + a, lift: hop * 7, sy: .92 + .14 * hop, scale: 1.5, flip: false }
-					: tiny ? { lift: 8 + hop * 8, rot: sin(beat * PI) * .7, flip: !!a } : { lift: hop * 5, rot: (a ? 1 : -1) * .1 };
-				skin.over = sing((tm * .9 + id * .37) % 1, 18);
-				break;
-			}
+		const side = cos(dir) < 0 ? -1 : 1, wave = sin(tm * 14 + id);
+		if (code === 1) { // head over heels
+			const k = min(1, u / .28);
+			enemy(id, { ...base, lift: sin(k * PI) * 34, rot: side * k * TAU * .92, scale: 1.12 });
+		} else if (code === 2) {
+			const hop = u < .2 ? sin(u / .2 * PI) * 7 : 0;
+			enemy(id, LIES[type] !== undefined ? { ...base, sheet: 'evo_smith_down', frame: LIES[type], lift: hop, rot: wave * .09, scale: 1.12 }
+				: { ...base, flipY: true, lift: hop, sy: .8, rot: wave * .12 });
 		}
-		if (skin) enemy(id, { ...base, ...skin });
 	});
 	const q = extra?.[1], w = circle(view), pid = view.row[0];
 	if (q && tm > q[0] / 100 && tm < q[1] / 100 + .1) {
 		const k = (tm - q[0] / 100) / ((q[1] - q[0]) / 100);
 		hero(pid, k < 1 ? { sy: 1 + .14 * sin(min(1, k * 1.4) * PI / 2), sx: .94, lift: 5 * sin(min(1, k) * PI) } : { sy: .82, sx: 1.12 });
-	} else if (w && tm > w[0] / 100 && !(w.length > 9 && tm > w[9] / 1000)) hero(pid, { rot: -cos(swing(w, tm).a) * .14, sy: 1.02, lift: 1 });
+	} else if (w && tm > w[0] / 100 && !(tm > left(w))) hero(pid, { rot: -cos(swing(w, tm).a) * .14, sy: 1.02, lift: 1 });
 }
 
 // --- Short events ---
-const lifetimes = { 1: .19, 3: .25, 4: .25, 10: .95, 11: .2, 20: .6, 21: .4, 22: .4, 23: .3, 30: .5, 31: .4, 40: .6, 41: .45, 42: .35 };
+const lifetimes = { 1: .19, 3: .25, 4: .25, 10: .95, 20: .6, 30: .5, 31: 1.2, 32: .35 };
 const quake = (game, x, y, n) => { if (hypot(x - game.local.x, y - game.local.y) < 320) game.shake = max(game.shake, n); };
 
 // The first sight of an event also sounds it, with the voices the game already has.
 function sound({ game, row, own }, e) {
 	if (e.heard) return;
 	e.heard = true;
-	const [kind, x, y] = e.data, say = (...ev) => game.sound?.fx(ev, game), vol = own ? 0 : 1;
+	const [kind, x, y, , n] = e.data, say = (...ev) => game.sound?.fx(ev, game), vol = own ? 0 : 1;
 	if (kind === 10) say('dashcut', row[0]);
-	else if (kind === 11) say('wire', x, y, x, y, 1);
 	else if (kind === 20) { say('boom', x, y, 60, 1 - vol); if (own) quake(game, x, y, 7); }
-	else if (kind === 30) say('boom', x, y, 40, 1);
-	else if (kind === 31 || kind === 23) say('snap', x, y);
-	else if (kind === 40) { say('boom', x, y, 60, 2); say('icesh', x, y); if (own) quake(game, x, y, 6); }
-	else if (kind === 41) say('react', 3, x, y);
-	else if (kind === 42 || kind === 22) say('shard', x, y);
+	else if (kind === 30) { say('anvil', x, y, n); if (own) quake(game, x, y, 6 + n); }
+	else if (kind === 31) say('boom', x, y, 40, 2);
+	else if (kind === 32) say('snap', x, y);
+}
+
+// The split runs from the blow as fast as on the server, stands open for a moment and closes.
+const RUN = 1100, TILE = 70;
+function splitting({ ctx, layer }, art, x, y, x2, y2, age, life) {
+	const dx = x2 - x, dy = y2 - y, len = hypot(dx, dy) || 1, dir = atan2(dy, dx), n = max(2, round(len / TILE)), step = len / n;
+	for (let i = 0; i < n; i++) {
+		const d = (i + .5) * step, t = age - d / RUN;
+		if (t < 0) break;
+		const px = x + dx * d / len, py = y + dy * d / len;
+		if (layer === 'ground') stamp(ctx, art.get('evo_smith_crack'), i === 0 ? 0 : i === n - 1 ? 3 : 1 + i % 2, px, py, step + 4, 34, clamp((life - age) / .4), dir);
+		else if (t < .4) stamp(ctx, art.get('evo_smith_rocks'), min(2, floor(t / .4 * 3)), px, py - 14, 70, 50, 1);
+	}
 }
 
 function event(view, e) {
@@ -314,7 +256,7 @@ function event(view, e) {
 	const [kind, x, y, radius, y2] = data, life = lifetimes[kind];
 	if (!life || age < 0 || age >= life) return;
 	const u = age / life, front = layer === 'front';
-	const only = kind === 1 || kind === 11 || kind >= 22 && kind !== 40 ? 'front' : kind === 20 || kind === 40 || kind === 21 ? '' : 'ground';
+	const only = kind === 1 ? 'front' : kind === 20 || kind === 30 || kind === 31 ? '' : 'ground';
 	if (only && only !== layer) return;
 	sound(view, e);
 	ctx.save();
@@ -335,17 +277,6 @@ function event(view, e) {
 			}
 			break;
 		}
-		case 11: { // the chain cracks over the top like a whip
-			const k = min(1, u * 2.4), n = 16, dx = x - hx, dy = y - hy;
-			const link = art.get('evo_smith_link');
-			for (let i = 1; i <= n; i++) {
-				const f = i / n * k, bow = sin(f * PI * 2) * 34 * (1 - k * .7);
-				const l = hypot(dx, dy) || 1;
-				sprite(ctx, link, 1, hx + dx * f - dy / l * bow, hy + dy * f + dx / l * bow, atan2(dy, dx) + (i % 2 ? .3 : -.3), .8);
-			}
-			if (k >= 1) sprite(ctx, art.get('evo_smith_hit'), 0, x, y - 14, u * 2, 1.1);
-			break;
-		}
 		case 20:
 			if (!front) {
 				sprite(ctx, art.get('evo_smith_tremor'), u < .5 ? 0 : 1, x, y + 6, 0, radius / 78 * (.7 + .3 * min(1, u * 5)), .72);
@@ -359,24 +290,32 @@ function event(view, e) {
 				}
 			}
 			break;
-		case 21: burst(x, y, 70, u); break;
-		case 22: burst(x, y, 62, u); break;
-		case 23: burst(x, y + 6, 40, u); break;
-		case 30: burst(x, y, 104, u); break;
-		case 31: burst(x, y + 6, 110, u); break;
-		case 40:
-			if (!front) burst(x, y + 6, radius * 2.7 * (.7 + .3 * min(1, u * 3)), .34 + u * .66);
-			else if (age < .1) burst(x, y + 12, radius * 1.9, 0);
+		case 30: { // the ring runs out as fast as the wave of the server hurts
+			const r = radius * (.25 + .75 * min(1, age / .22)), sheet = art.get('evo_smith_ring');
+			if (!front && sheet) {
+				// One link of the drawn ring laid along the true circle, so the pixels stay small at any radius.
+				const n = round(r / 9);
+				ctx.imageSmoothingEnabled = false;
+				for (let i = 0; i < n; i++) {
+					const a = i * TAU / n;
+					ctx.save();
+					ctx.translate(x + cos(a) * r, y + sin(a) * r);
+					ctx.rotate(a + PI / 2);
+					ctx.drawImage(sheet.img, sheet.cw + 36, 7, 24, 12, -18, -9, 36, 18);
+					ctx.restore();
+				}
+			}
+			if (front && age < .2) stamp(ctx, art.get('evo_smith_sparks'), 0, x, y - 58, 76 + 14 * y2, 52 + 9 * y2);
 			break;
-		case 41: stamp(ctx, art.get('evo_smith_note'), 2, x, y - 22 - 16 * u, 66 + 18 * u, 66 + 18 * u); break;
-		case 42: stamp(ctx, art.get('evo_smith_note'), 0, x + (radius - x) * u, y - 24 + (y2 - y) * u - sin(u * PI) * 30, 34, 34); break;
+		}
+		case 31: splitting(view, art, x, y, radius, y2, age, life); break;
+		case 32: burst(x, y + 8, 70, .34 + u * .66); break;
 	}
 	ctx.restore();
 }
 
 export function draw(view) {
-	const { ctx, renderer, game, layer, state, prev, extra, prevExtra, t, tm, now, events, own } = view;
-	const art = renderer.sprites;
+	const { ctx, layer, state, prev, extra, prevExtra, t, tm, now, events } = view;
 	// The newest row may have begun after the moment on the screen.
 	const pick = i => {
 		const a = extra?.[i] || null, b = t < 1 ? prevExtra?.[i] || null : null;
@@ -392,12 +331,6 @@ export function draw(view) {
 	const idle = q => moves && q[5] & 16 && !(q[5] & 2) && q[0] < last;
 	view.hammerAt = last / 100;
 	anvil(view, pick(2), now);
-	const spark = pick(3), boss = spark && game.enemyPos(spark[0], {});
-	if (boss && layer === 'front') {
-		const a = tm * 3.1, x = boss.x + cos(a) * 58, y = boss.y + sin(a) * 34;
-		stamp(ctx, art.get('evo_smith_wind'), floor(tm * 15) % 3, x, y + 24, 84, 44, own ? .9 : .4);
-		stamp(ctx, art.get('evo_smith_spark'), 0, x, y, 72 * (sin(tm * 22) > 0 ? 1 : .84), 72, own ? 1 : .45, sin(tm * 9) * .2);
-	}
 	if (layer === 'front') {
 		if (state) for (const q of state) if (!idle(q)) hammer(view, q, state.length > 3);
 		if (prev && t < 1) for (const q of prev) {
@@ -408,14 +341,13 @@ export function draw(view) {
 }
 
 export function status(id, { extra }) {
-	const n = code => { let k = 0; const l = extra?.[4] || []; for (let i = 1; i < l.length; i += 2) k += floor(l[i] / 16e6) === code; return k; };
+	const q = extra?.[0], iron = extra?.[2];
 	switch (id) {
-		case 'whirl': return extra?.[0] ? extra[0].length > 9 ? 'в гущу' : 'крутится' : '';
-		case 'smithTop': return n(5) || extra?.[3] ? 'вертится' : '';
-		case 'smithNails': return n(6) ? 'вбиты' : '';
-		case 'smithTurnip': return n(7) ? 'тянут' : '';
-		case 'smithAccordion': return extra?.[2] ? 'скачет' : n(9) ? 'пищат' : '';
-		case 'smithDance': return n(10) ? 'играют' : '';
+		case 'whirl': return q ? q.length > 9 ? 'в гущу' : 'крутится' : '';
+		case 'smithTwin': return q ? 'оба в деле' : '';
+		case 'smithBlow': return extra?.[1] ? 'удар' : '';
+		case 'smithAnvil': return iron ? 'стоит' : '';
+		case 'smithHeat': return iron?.[4] ? 'горяча' : '';
 	}
 	return '';
 }
