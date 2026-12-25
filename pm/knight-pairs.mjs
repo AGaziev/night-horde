@@ -1,7 +1,7 @@
 // #761 Paired terminal runs of the knight, alone in the full night.
 //   node pm/knight-pairs.mjs run <out dir> <old app> <new app> [jobs=2] [pairs=60] [first seed]     an existing file is kept
 //   node pm/knight-pairs.mjs report <out dir>
-// It waits while the machine is busier than LOAD=15. One process per run, the same --random-seed, simulator and hands (knight-hand.mjs) on both sides. `plain` never plays
+// LOAD=15 waits while the machine is busier than that. One process per run, the same --random-seed, simulator and hands (knight-hand.mjs) on both sides. `plain` never plays
 // a card on purpose, it only dashes out of a ring; `skilled` does what the card says, once in four seconds at most.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -36,7 +36,7 @@ async function run() {
 		});
 	});
 	let next = 0, done = 0;
-	const worker = async () => { while (next < plan.length) { while (os.loadavg()[0] >= +(process.env.LOAD ?? 15)) await sleep(15000); await attempt(plan[next++]); if (++done % 40 === 0) console.log(`${done}/${plan.length}`); } };
+	const worker = async () => { while (next < plan.length) { while (os.loadavg()[0] >= +(process.env.LOAD ?? Infinity)) await sleep(15000); await attempt(plan[next++]); if (++done % 40 === 0) console.log(`${done}/${plan.length}`); } };
 	await Promise.all(Array.from({ length: +jobs }, worker));
 	console.log('готово', plan.length);
 }
