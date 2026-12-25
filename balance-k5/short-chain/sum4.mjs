@@ -1,0 +1,11 @@
+// Какой приём бота стоит урона: полная сборка, SIM_MOVES по одному
+import fs from 'node:fs';
+const r=f=>JSON.parse(fs.readFileSync(f)),PH=['hold','after','rest'],id=[...Array(60).keys()];
+const load=d=>id.map(i=>{const c=r(`${d}/${3001+i}.json`).completion[0],b=c.stance[0],o={win:+c.win,early:+(!c.win&&!b.time.fin),min:0,all:0,sn:0,bl:0,st:c.moves[0].stats,stand:b.time.hold??0};for(const p of PH)o.min+=(b.time[p]??0)/60;for(const[k,v]of Object.entries(b.from)){const[p,...q]=k.split(':');if(PH.includes(p)){o.all+=v;if(q.join(':')==='sniper:shot')o.sn+=v;if(q.join(':')==='bloater:blast')o.bl+=v}}return o});
+const D={main:load('mx/sn1/v100'),none:load('ct/none'),'ничего':load('runs/full0'),'стойка':load('runs/full_stand'),'стрела':load('runs/full_arrow'),'туча':load('runs/full_cloud'),'всё':load('runs/full1'),'приз.старые':load('runs/gM'),'приз.пустые':load('runs/gG')};
+let s=7;const rnd=()=>((s=Math.imul(s,1664525)+1013904223>>>0)/4294967296),S=Array.from({length:4000},()=>id.map(()=>Math.floor(rnd()*60)));
+const sum=(A,k,ix=id)=>ix.reduce((q,i)=>q+A[i][k],0),rate=(A,k,ix=id)=>sum(A,k,ix)/sum(A,'min',ix),ci=f=>{const v=S.map(f).sort((a,b)=>a-b);return`${f(id).toFixed(2)} [${v[100].toFixed(2)}; ${v[3899].toFixed(2)}]`},av=(A,f)=>(A.reduce((q,x)=>q+f(x),0)/60).toFixed(1);
+for(const[n,A]of Object.entries(D))console.log(n.padEnd(7),'урон/мин',rate(A,'all').toFixed(2),'снайпер',rate(A,'sn').toFixed(2),'раздутый',rate(A,'bl').toFixed(2),'побед',sum(A,'win'),'до Владыки',sum(A,'early'),'стоит',av(A,x=>x.stand),'с | стрел',av(A,x=>x.st.stormcallerArrow??0),'обрывов',av(A,x=>x.st.stormcallerSnap??0),'туча',av(A,x=>x.st.stormcallerPet??0),'| к main ×'+ci(ix=>rate(A,'all',ix)/rate(D.main,'all',ix)),'| к «ничего» ×'+ci(ix=>rate(A,'all',ix)/rate(D['ничего'],'all',ix)),'победы к main п.п.',ci(ix=>(sum(A,'win',ix)-sum(D.main,'win',ix))/.6));
+
+const pair=(a,b)=>console.log(`${a} к «${b}»: урон ×${ci(ix=>rate(D[a],'all',ix)/rate(D[b],'all',ix))}, снайпер ${ci(ix=>rate(D[a],'sn',ix)-rate(D[b],'sn',ix))}, раздутый ${ci(ix=>rate(D[a],'bl',ix)-rate(D[b],'bl',ix))}, победы п.п. ${ci(ix=>(sum(D[a],'win',ix)-sum(D[b],'win',ix))/.6)}`);
+pair('приз.старые','main');pair('всё','приз.старые');pair('приз.пустые','main');pair('всё','приз.пустые');pair('приз.пустые','none');

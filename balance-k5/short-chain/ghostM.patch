@@ -1,0 +1,28 @@
+--- main/app/server/evo-stormcaller.js	2026-12-25 00:07:24
++++ ghostM/app/server/evo-stormcaller.js	2026-12-25 08:07:34
+@@ -1,3 +1,4 @@
++import * as ghost from '../../../ghost.mjs';
+ // #687. The storm caller: a bolt that plays leapfrog, a cloud on a leash and a gate with three horses.
+ // Her own lightning stays as it was, it only prefers those who are still on their feet.
+ import { distance } from './smithy-native.js';
+@@ -26,6 +27,7 @@
+ export function fire(c, src, api) {
+ 	const main = c.kind === 'main';
+ 	if (!main && c.kind !== 'shutter' || !live(c.room, c.h)) return;
++	ghost.fire(c);
+ 	if (main) {
+ 		cloud.hang(c);
+ 		troika.wake(c);
+@@ -50,9 +52,12 @@
+ 	}
+ }
+ 
++export function dash(room, h) { if (live(room, h)) ghost.dash(h); }
++
+ export function step(c, dt, old, api) {
+ 	const { h, s, b, room } = c;
+ 	if (!live(room, h)) return;
++	ghost.step(c, dt, old, api);
+ 	const fin = !!room.fin;
+ 	if (distance(h, old) > 120 || (s.stormFin ?? fin) !== fin) {
+ 		if (s.stormcallerCloud) cloud.spill(c, s.stormcallerCloud);

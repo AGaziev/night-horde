@@ -1,0 +1,11 @@
+--- pilot/pm/run-sim.mjs	2026-12-25 06:30:25
++++ pilot/pm/run-sim-ghost.mjs	2026-12-25 08:07:34
+@@ -320,7 +320,7 @@
+ 		return l > .01 ? [x / l, y / l] : [vx, vy];
+ 	}
+ 	const free = !r.hostile.some((o) => (o.x - h.x) ** 2 + (o.y - h.y) ** 2 < (NEAR + 25) ** 2) && !crowdAt(r, h.x, h.y, NEAR);
+-	return MOVES.has('stand') && h.arsenal?.stormcallerHold && free && crowdAt(r, h.x, h.y, 300) >= 3 ? [0, 0] : [vx, vy];
++	return MOVES.has('stand') && (h.arsenal?.stormcallerHold || s.ghostHold) && free && crowdAt(r, h.x, h.y, 300) >= 3 ? [0, 0] : [vx, vy];
+ }
+ 
+ // #751: what a storm caller pays for standing and what she gets for it. Seconds, hits, lost health, falls, dealt damage and

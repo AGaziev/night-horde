@@ -1,0 +1,38 @@
+--- pilot/app/server/evo-stormcaller.js	2026-12-25 06:29:50
++++ ghostG/app/server/evo-stormcaller.js	2026-12-25 08:07:34
+@@ -1,3 +1,4 @@
++import * as ghost from '../../../ghost.mjs';
+ // #751. The storm obeys her: a cloud goes hunting on a dash, the lightning burns on and grows while she stands,
+ // and a thunder stone calls the sky down on the pursuit.
+ import { distance } from './smithy-native.js';
+@@ -10,6 +11,7 @@
+ 
+ export function fire(c, src, api) {
+ 	if (c.kind !== 'main' && c.kind !== 'shutter' || !live(c.room, c.h)) return;
++	return void ghost.fire(c);
+ 	if (hold.stands(c.s) && hold.pulse(c, src, api)) return true;
+ 	if (!cloud.home(c.s.stormcallerPet)) return;
+ 	cloud.legs(c, src, api);
+@@ -19,12 +21,13 @@
+ // Called with the dash accepted, she still stands at its start.
+ export function dash(room, h) {
+ 	const s = h.arsenalState;
+-	if (s && live(room, h)) s.stormDashed = true;
++	if (s && live(room, h)) ghost.dash(h);
+ }
+ 
+ export function step(c, dt, old, api) {
+ 	const { h, s, room } = c;
+ 	if (!live(room, h)) return;
++	return ghost.step(c, dt, old, api);
+ 	const fin = !!room.fin;
+ 	// A teleport or another arena: everything starts anew.
+ 	if (distance(h, old) > 120 || (s.stormFin ?? fin) !== fin) s.stormcallerPet = s.stormcallerHold = s.stormcallerArrow = null;
+@@ -42,6 +45,7 @@
+ }
+ 
+ export function extraRow(h, room) {
++	return null;
+ 	const s = h.arsenalState;
+ 	if (!s || !live(room, h)) return null;
+ 	const k = s.stormcallerPet, q = hold.held(s), v = s.stormcallerArrow;
