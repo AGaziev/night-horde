@@ -11,6 +11,9 @@ export const ARMS = {
 	old: { APP: oldApp, SIM_WANT: 'witchBroom,witchThief,witchHat,witchToad' }, new: { SIM_WANT: `${fly},${toad}` },
 	none: { SIM_SKIP: `${fly},${toad}` }, fly: { SIM_WANT: fly, SIM_SKIP: toad }, toad: { SIM_WANT: toad, SIM_SKIP: fly },
 	calm: { SIM_WANT: `${fly},${toad}`, SIM_WITCH_FLY: 'calm' }, through: { SIM_WANT: `${fly},${toad}`, SIM_WITCH_FLY: 'through' },
+	fix: { SIM_WANT: `${fly},${toad}` }, // the same as `new`, on the code with the push of the mushrooms
+	oldAware: { APP: oldApp, SIM_WANT: 'witchBroom,witchThief,witchHat,witchToad', SIM_WITCH_AWARE: '1' },
+	newAware: { APP: process.env.PLAIN, SIM_WANT: `${fly},${toad}`, SIM_WITCH_AWARE: '1' }, fixAware: { SIM_WANT: `${fly},${toad}`, SIM_WITCH_AWARE: '1' },
 	still: { SIM_WANT: `${fly},${toad}`, SIM_WITCH_CIRCLE: '0' },
 };
 fs.mkdirSync(out, { recursive: true });
@@ -36,7 +39,9 @@ async function all(from, to, arms) {
 	console.log('готово', arms.join(), from, to);
 }
 const win = (bot, i, arm) => +!!JSON.parse(fs.readFileSync(file(bot, i, arm))).result?.logs[0].win;
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// ONLY=fix,oldAware PLAIN=<new app without the push>: just these, 30 seeds per bot.
+if (process.argv[1] === fileURLToPath(import.meta.url) && process.env.ONLY) await all(0, 30, process.env.ONLY.split(','));
+else if (process.argv[1] === fileURLToPath(import.meta.url)) {
 	await all(0, 30, ['old', 'new']);
 	const d = ['human', 'smart'].flatMap(bot => Array.from({ length: 30 }, (_, i) => win(bot, i, 'new') - win(bot, i, 'old')));
 	const mean = d.reduce((a, b) => a + b) / d.length, se = Math.sqrt(d.reduce((a, b) => a + (b - mean) ** 2, 0) / (d.length - 1) / d.length);

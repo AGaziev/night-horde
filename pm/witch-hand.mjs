@@ -8,6 +8,8 @@
 // How she plays, for the search of a cause: SIM_WITCH_FLY=crowd|through|calm (into the crowd and round in it · the same dash,
 // then straight out on the far side · into the calm and away), SIM_WITCH_CIRCLE=0 never circles on purpose.
 const FLY = process.env.SIM_WITCH_FLY ?? 'crowd', CIRCLES = process.env.SIM_WITCH_CIRCLE !== '0';
+// SIM_WITCH_AWARE=1: playing a card on foot she steps round whoever stands in her way, as a player does. Default: she does not.
+const AWARE = process.env.SIM_WITCH_AWARE === '1';
 const EVERY = +(process.env.SIM_WITCH_EVERY ?? 4), LONGEST = 5.5, WIDE = 115;
 export const CARDS = ['witchBroom', 'witchThief', 'witchHat', 'witchToad', 'witchFlight', 'witchVirage', 'witchCircle', 'witchTsar'];
 const ANSWERS = { broom: ['witchBroom'], hat: ['witchHat'], circle: ['witchCircle', 'witchTsar'] };
@@ -75,7 +77,19 @@ export function steer(r, h, s, extra, vx, vy) {
 	const a = s.act, done = sum(h, ANSWERS[a.kind]) > a.was, dir = done || r.time > a.till ? null : lead[a.kind](r, h, extra, a);
 	if (done) s.answered[a.kind] = (s.answered[a.kind] ?? 0) + 1;
 	if (!dir || h.hp < h.maxHp * .35) { s.act = null; s.next = r.time + EVERY; return [vx, vy]; }
-	return danger ? [vx, vy] : dir;
+	return danger ? [vx, vy] : AWARE ? around(r, h, dir) : dir;
+}
+// The smallest turn off the wanted way that leaves the next 95 units free.
+function around(r, h, [ux, uy]) {
+	const near = r.enemies.filter(e => !e.dead && !e.hold && Math.hypot(e.x - h.x, e.y - h.y) < 95 + e.r);
+	let best = [ux, uy], low = Infinity;
+	for (const a of [0, .35, -.35, .7, -.7, 1.05, -1.05]) {
+		const x = ux * Math.cos(a) - uy * Math.sin(a), y = ux * Math.sin(a) + uy * Math.cos(a);
+		let cost = Math.abs(a) * .6;
+		for (const e of near) { const ex = e.x - h.x, ey = e.y - h.y; if (ex * x + ey * y > 0 && Math.abs(ey * x - ex * y) < e.r + 20) cost++; }
+		if (cost < low) { low = cost; best = [x, y]; }
+	}
+	return best;
 }
 
 // Reads only, once per tick.

@@ -9,7 +9,7 @@ for (const f of fs.readdirSync(dir)) {
 	const j = JSON.parse(fs.readFileSync(path.join(dir, f))), c = j.result?.completion?.[0], log = j.result?.logs?.[0];
 	if (!c?.terminal) { bad.push([f, j.exit, j.stderr.slice(-120)]); continue; }
 	const hand = c.moves[0].hand, w = log.team[0], ph = hand.phases, all = Object.values(ph), sum = k => all.reduce((a, p) => a + p[k], 0), lord = log.finale?.at ?? Infinity;
-	(runs[m[3]] ??= {})[m[1] + '-' + m[2]] = { bot: m[1], win: +c.win, early: +(!c.win && lord === Infinity), downs: w.downs.filter(d => d[0] < lord).length, all: w.downs.length, end: c.time, hurt: (sum('shot') + sum('touch')) * 60 / sum('sec'),
+	(runs[m[3]] ??= {})[m[1] + '-' + m[2]] = { bot: m[1], win: +c.win, early: +(!c.win && lord === Infinity), downs: w.downs.filter(d => d[0] < lord).length, all: w.downs.length, end: c.time, crush: (c.moves[0].stats.toadCrush ?? 0) / (c.moves[0].stats.toadHop || 1), hurt: (sum('shot') + sum('touch')) * 60 / sum('sec'),
 		shot: sum('shot') * 60 / sum('sec'), dmg: w.dmg / c.time, near: sum('near') / sum('sec'), held: sum('held') / (sum('near') || 1), ph, falls: hand.falls, tries: hand.tries, answered: hand.answered, got: hand.got };
 }
 const mean = v => v.reduce((a, b) => a + b, 0) / (v.length || 1);
@@ -23,13 +23,13 @@ function delta(a, b, key, bot) { // b minus a over the common seeds, 95%
 }
 const show = ([m, lo, hi], k = 1, n = 1) => `${(m * k).toFixed(n)} [${(lo * k).toFixed(n)}; ${(hi * k).toFixed(n)}]`;
 console.log('не завершены:', bad.length, bad.slice(0, 3));
-console.log('\n| Вариант | Забегов | Победы, обычный | умелый | Падений до Владыки | Падений всего | Урон по Ведьме в минуту | от выстрелов | Её урон в секунду | Врагов рядом | Обезврежено рядом |\n|---|---|---|---|---|---|---|---|---|---|---|');
+console.log('\n| Вариант | Забегов | Победы, обычный | умелый | Падений до Владыки | Падений всего | Урон по Ведьме в минуту | от выстрелов | Её урон в секунду | Врагов рядом | Обезврежено рядом | Раздавлено за прыжок |\n|---|---|---|---|---|---|---|---|---|---|---|---|');
 for (const arm of Object.keys(ARMS)) {
 	const l = Object.values(runs[arm] ?? {}), v = (k, bot) => mean(l.filter(r => !bot || r.bot === bot).map(r => r[k]));
-	if (l.length) console.log(`| ${arm} | ${l.length} | ${(100 * v('win', 'human')).toFixed(0)}% | ${(100 * v('win', 'smart')).toFixed(0)}% | ${v('downs').toFixed(2)} | ${v('all').toFixed(2)} | ${v('hurt').toFixed(1)} | ${v('shot').toFixed(1)} | ${v('dmg').toFixed(0)} | ${v('near').toFixed(2)} | ${(100 * v('held')).toFixed(0)}% |`);
+	if (l.length) console.log(`| ${arm} | ${l.length} | ${(100 * v('win', 'human')).toFixed(0)}% | ${(100 * v('win', 'smart')).toFixed(0)}% | ${v('downs').toFixed(2)} | ${v('all').toFixed(2)} | ${v('hurt').toFixed(1)} | ${v('shot').toFixed(1)} | ${v('dmg').toFixed(0)} | ${v('near').toFixed(2)} | ${(100 * v('held')).toFixed(0)}% | ${v('crush').toFixed(2)} |`);
 }
 console.log('\n| Сравнение | Пар | Победы, п. п. | обычный | умелый | Падений до Владыки | Урон по Ведьме в минуту | Её урон в секунду |\n|---|---|---|---|---|---|---|---|');
-for (const [a, b] of [['old', 'new'], ['old', 'none'], ['none', 'new'], ['none', 'fly'], ['none', 'toad'], ['new', 'fly'], ['new', 'toad'], ['new', 'calm'], ['new', 'through'], ['new', 'still'], ['old', 'still'], ['old', 'calm'], ['old', 'fly'], ['old', 'toad']]) {
+for (const [a, b] of [['old', 'new'], ['old', 'none'], ['none', 'new'], ['none', 'fly'], ['none', 'toad'], ['new', 'fly'], ['new', 'toad'], ['new', 'calm'], ['new', 'through'], ['new', 'still'], ['old', 'still'], ['old', 'calm'], ['old', 'fly'], ['old', 'toad'], ['old', 'fix'], ['new', 'fix'], ['oldAware', 'newAware'], ['oldAware', 'fixAware'], ['newAware', 'fixAware'], ['old', 'oldAware'], ['new', 'newAware'], ['fix', 'fixAware']]) {
 	if (!runs[a] || !runs[b]) continue;
 	console.log(`| ${a} → ${b} | ${delta(a, b, 'win')[3]} | ${show(delta(a, b, 'win'), 100, 0)} | ${show(delta(a, b, 'win', 'human'), 100, 0)} | ${show(delta(a, b, 'win', 'smart'), 100, 0)} | ${show(delta(a, b, 'downs'), 1, 2)} | ${show(delta(a, b, 'hurt'))} | ${show(delta(a, b, 'dmg'), 1, 0)} |`);
 }
