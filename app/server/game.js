@@ -46,6 +46,7 @@ import {
 } from './hero-verbs.js';
 import { RunLog, runStore, enemyKey } from './runlog.js';
 import { castSmithy } from './smithy-combat.js';
+import { blow } from './evo-alchemist-glass.js';
 import { arsenalIncoming, arsenalPackHp, arsenalRow, arsenalRadius, arsenalReady, castArsenal, tickArsenal, arsenalDash, afterVerbDash, arsenalGem, blockWithLine, sweepGems, shotImpacts } from './arsenal-combat.js';
 import { overhead } from './evo-common.js';
 import { deferred, drive, harmless, mountSpeed, owe } from './evo-puppet.js';
@@ -4948,7 +4949,7 @@ export class Room {
 		try {
 		while (events.length) {
 			const { s, h, e, at, kind, resolve, wave: crest, x, y } = events.shift();
-			if (h.st !== 0 || e?.dead || s && impacts.has(s) || e?.goldFrom <= at && e.goldUntil > at) continue;
+			if (h.st !== 0 || e?.dead || s && impacts.has(s) || e?.goldFrom <= at && e.goldUntil > at || e?.glass?.at <= at && e.glassUntil > at) continue;
 			if (e && !s && (harmless(e) || overhead(h, e, at))) continue;
 			if (kind < 0) {
 				if (resolve()) impacts.set(s, at);
@@ -5102,6 +5103,7 @@ export class Room {
 		if (e.ai === 'flee' && !h) return 0; // the golden shade is the players' catch only
 		if (e.immuneT > this.time) return 0; // the finale Lord while he comes out
 		if (e.hold && deferred(e, h, src)) return owe(e, dmg, h, src);
+		if (e.glassUntil > this.time && e.glass && blow(this, e, dmg, h, src)) return 0; // #758
 		if (src.living) {
 			// Keep crowds and early bosses manageable without speeding up the final duel.
 			const scale = e.finLord ? 1 : e.boss ? 1.65 : 1 + .014 * Math.min(h.level - 1, 40);
@@ -5905,7 +5907,7 @@ export class Room {
 				// Observe the body event that freeze suppresses only after early shots
 				// have established this hero's actual endpoint protection.
 				if (e.frozenT > now && h.iframes <= 0 && e.dmg > 0 && !(e.immuneT > now)) controlTick(e, now, dt, 'lock', this.controlCredited);
-				if (h.iframes > 0 || e.dmg <= 0 || e.frozenT > now || e.immuneT > now || e.goldUntil > now) continue;
+				if (h.iframes > 0 || e.dmg <= 0 || e.frozenT > now || e.immuneT > now || e.goldUntil > now || e.glassUntil > now) continue;
 				this.bodyContact(h, e);
 				if (h.st !== 0) break;
 			}
@@ -8661,7 +8663,8 @@ export class Room {
 			if (s.tar > t) { st |= ST.mark; break; }
 		}
 		if (en.rootT > t) st |= ST.root;
-		if (en.stunT > t) st |= ST.stun;
+		if (en.glassUntil > t) st |= ST.glass; // #758
+		else if (en.stunT > t) st |= ST.stun;
 		if (en.statueUntil > t) st |= ST.statue;
 		if (en.goldUntil > t) st |= ST.gold;
 		if (en.hookedT > t) st |= ST.hooked;

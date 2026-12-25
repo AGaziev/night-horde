@@ -12,6 +12,7 @@ import * as witch from './evo-witch.js';
 import * as spearmaiden from './evo-spearmaiden.js';
 import * as stormcaller from './evo-stormcaller.js';
 import * as alchemist from './evo-alchemist.js';
+import { loosen } from './evo-alchemist-glass.js';
 import * as knight from './evo-knight.js';
 import * as smith from './evo-smith.js';
 import * as herald from './evo-herald.js';
@@ -267,7 +268,7 @@ function flask(c, spot, small) {
 	const r = (small ? 37 : 51) * area,
 		dmg = power * mul * (small ? 0.5 : 1);
 	const id = room.nextId++, dose = alchemist.pour(c, small);
-	const appearance = dose?.charge ? (dose.charge.gold ? 2 : 1) : dose?.pink ? 3 : 0;
+	const appearance = dose?.charge ? (dose.charge.gold ? 2 : 1) : 0;
 	room.fx.push(['lob', id, round(p.x), round(p.y), round(spot.x), round(spot.y), 0.24, round(room.time * 1000) / 1000, 4 + appearance]);
 	later(c, 0.24, () => {
 		const src = sourceFor(c, small ? null : e => fromImpact(c, e));
@@ -278,7 +279,7 @@ function flask(c, spot, small) {
 		const z = room.addPatch(h, spot.x, spot.y, r, 1.65, dmg * 0.29, 0.43, effectSource(c.src, 'potion'), 0, 'mixture', 15, {
 			wet: true,
 			slow: 0.18,
-			zk: 5 + appearance % 3,
+			zk: 5 + appearance,
 			firstTick: { src: wet, seen: new Set() },
 		});
 		z.t = z.tick;
@@ -523,6 +524,7 @@ function movement(c, dt) {
 }
 
 export function tickArsenal(room, dt) {
+	if (room.glass?.size) loosen(room); // #758
 	for (const h of room.heroes.values()) {
 		if (!h.arsenal) continue;
 		if (!usable(room, h)) {

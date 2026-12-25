@@ -29,7 +29,7 @@ Room.prototype.start = function (...args) {
 	const ok = start.apply(this, args);
 	if (!ok) return ok;
 	const h = this.heroes.get(1), ally = this.heroes.get(2);
-	assert.equal(h.hero, HERO);
+	assert.equal(h.hero, scene.hero ?? HERO); // a scene of the partner's move is watched by another hero
 	active = this;
 	origin = { x: h.x, y: h.y };
 	if (ally) { ally.x = h.x + (scene.allyAt?.[0] ?? -90); ally.y = h.y + (scene.allyAt?.[1] ?? -90); }

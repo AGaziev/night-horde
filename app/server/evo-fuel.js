@@ -4,11 +4,11 @@
 import { distance, position, round } from './smithy-native.js';
 import { effectSource, count } from './arsenal-effects.js';
 import { heavy, ordinary } from './evo-common.js';
-import { hold, heldBy, pass, releaseAll } from './evo-puppet.js';
-import { regrow } from './evo-alchemist-tiny.js';
+import { hold, heldBy, releaseAll } from './evo-puppet.js';
 
 const SPACING = 28, LIFE = 6.5, LIMIT = 36, RADIUS = 20;
 const READY = 220, REACH = 24; // walked back along the trace before it lights, and how close a step must be
+const FRESH = 3; // the newest pieces of the line under the boots
 const PACE = .035, BURN = .9, FLAME = 28, LEAP = 110, OILY = 4, POOLS = 8, CATCH = .1, SHOWN = 4;
 const RUN = 1, FASTEST = 172, TORCHES = 14, PASS = 38;
 const LIZARD = 380, LIZARD_LIFE = 4.5, BODY = 86, BITE = 34, LEAP_TIME = .25, SMALLEST = 46;
@@ -36,9 +36,9 @@ function hurtNow(c, e, damage, src) {
 
 // A rank-and-file body runs away from the heroes, and falls only at the end of the run.
 function torch(c, e, damage, src, seen, spread) {
-	const { room, h, m } = c, now = room.time, tiny = heldBy(e, h, 'tiny');
+	const { room, h, m } = c, now = room.time;
 	if (heldBy(e, h, TORCH)) return false;
-	if (!(tiny || ordinary(e, now) && !e.hold) || live(m, now) >= TORCHES) {
+	if (!ordinary(e, now) || e.hold || live(m, now) >= TORCHES) {
 		if (!e.hold) hurtNow(c, e, damage, src);
 		return false;
 	}
@@ -46,7 +46,6 @@ function torch(c, e, damage, src, seen, spread) {
 	let look = now + .08;
 	const opts = {
 		any: true,
-		data: tiny?.data ?? null,
 		move(body, dt, q) {
 			let best = h, near = Infinity;
 			for (const o of room.heroes.values()) {
@@ -66,17 +65,15 @@ function torch(c, e, damage, src, seen, spread) {
 			return { x: dx / l - dy / l * w, y: dy / l + dx / l * w, speed: Math.max(FASTEST, e.speed * 1.5) };
 		},
 		end(body, why) {
-			if (tiny) regrow(c, body, tiny.data, why);
 			if (why !== 'time') return;
 			room.hurtEnemy(body, damage, h, src);
 			room.fx.push(['forgefx', h.pid, 13, round(body.x), round(body.y), body.dead ? 1 : 0]);
 		},
 	};
-	const q = tiny ? pass(e, h, TORCH, RUN, opts) : hold(room, h, e, TORCH, RUN, opts);
-	if (!q) return false;
+	if (!hold(room, h, e, TORCH, RUN, opts)) return false;
 	m.oily.delete(e.id);
 	m.hot = m.hot.filter(o => o.id !== e.id);
-	m.hot.push({ id: e.id, end: now + RUN, torch: true, tiny: !!tiny, type: e.type });
+	m.hot.push({ id: e.id, end: now + RUN, torch: true });
 	count(h, 'torch');
 	return true;
 }
@@ -98,9 +95,19 @@ function lay(c, old) {
 	if (line.length > LIMIT) line.splice(0, line.length - LIMIT);
 }
 
-// The older oil under this very step. The distance is measured along the trace, not in seconds.
+// #758. A step that really goes across the line lights it whatever the loop looks like. The last corner is too fresh to count.
+function cuts(p, q, a, b) {
+	const side = (o, s, t) => (s.x - o.x) * (t.y - o.y) - (s.y - o.y) * (t.x - o.x);
+	const across = (s, t) => s < 0 && t >= 0 || s >= 0 && t < 0;
+	return across(side(p, q, a), side(p, q, b)) && across(side(a, b, p), side(a, b, q));
+}
+
+// The older oil under this very step. The distance is measured along the trace, not in seconds:
+// treading back along the own line is not a crossing until READY.
 function crossed(m, old, h) {
-	const line = m.trace, last = line.length - 1 - Math.ceil((READY - m.progress) / SPACING);
+	const line = m.trace;
+	for (let i = line.length - 1 - FRESH; i > 0; i--) if (cuts(old, h, line[i - 1], line[i])) return i;
+	const last = line.length - 1 - Math.ceil((READY - m.progress) / SPACING);
 	let best = -1, d = REACH;
 	for (let i = 0; i <= last; i++) {
 		const l = near(line[i], old, h);
@@ -284,10 +291,10 @@ export function dropFuel(h) {
 }
 
 // Row: the trace and the fires. The extra row: the lizard, burning bodies, oily paws.
-// A burning body: 2+ a small torch of that type, 1 a torch, 0 a big one on the spot, -1 an ordinary one that cannot run.
+// A burning body: 1 a torch, 0 a big one on the spot, -1 an ordinary one that cannot run.
 export const fuelRow = m => [m.trace.flatMap(p => [round(p.x), round(p.y)]), m.burns.map(q => q.row)];
 export const fuelExtra = (m, now) => [
 	m.lizard ? m.lizard.row : 0,
-	m.hot.filter(q => q.end > now).flatMap(q => [q.id, round(q.end * 100), q.torch ? q.tiny ? 2 + q.type : 1 : q.big ? 0 : -1]),
+	m.hot.filter(q => q.end > now).flatMap(q => [q.id, round(q.end * 100), q.torch ? 1 : q.big ? 0 : -1]),
 	[...m.oily.keys()].slice(0, 24),
 ];
