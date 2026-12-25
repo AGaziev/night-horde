@@ -34,8 +34,11 @@ export function statueSheet(sheet) {
 	return goldSheets.get(sheet);
 }
 
-// #758. The same figure in cloudy bottle glass: dark, with sharp light, so it is never taken for the pale ice.
-export function glassSheet(sheet) {
+// #758. Every body that can turn to glass has a sheet of its own, step for step as the living one. The dark bottle
+// green is never taken for the pale ice. Until the sheet is here the figure itself is painted over.
+export function glassSheet(sprites, id, sheet) {
+	const own = sprites.get('evo_alchemist_glass_' + id);
+	if (own) return own;
 	if (!glassSheets.has(sheet)) glassSheets.set(sheet, { ...sheet, img: gild(sheet.img, GLASS), flip: gild(sheet.flip, GLASS) });
 	return glassSheets.get(sheet);
 }
@@ -91,6 +94,8 @@ function say(game, kind, x, y) {
 const rung = new WeakMap(); // game -> the alchemists whose last flask has already rung
 // An event is heard and laid on the ground once, whichever layer meets it first.
 function meet(game, fx, own, pid) {
+	// The crack goes on with the big one that wears it.
+	if (fx.data[0] === 42) fx.spot = game.enemyPos(fx.data[4], {}) ?? fx.spot;
 	if (fx.met) return;
 	fx.met = true;
 	const [type, x, y] = fx.data, list = decals(game), at = fx.start;
@@ -213,111 +218,32 @@ function lizard(ctx, art, [startCs, endCs, loop, jx, jy, jump, ...path], tm, alp
 // --- The flask in the hand and the glass
 const each = (list, n, visit) => { for (let i = 0; i + n <= list.length; i += n) visit(...list.slice(i, i + n)); };
 const STAGES = [.5, 1.1, 1.8]; // as in server/evo-alchemist-glass.js
-const HUE = ['#6fae8f', '#58d68d', '#3ff0c0', '#eafff2'];
-
-export function skins({ renderer, extra, tm, own }, enemy) {
-	const torch = renderer.sprites.get('evo_alchemist_torch'), alpha = own ? 1 : .7;
-	if (extra) each(extra[1], 3, (id, end, kind) => {
-		if (kind < 1) return;
-		const age = 1 - (end / 100 - tm), leap = age < .26 ? Math.sin(clamp(age / .26) * Math.PI) * 26 : Math.abs(Math.sin(tm * 15 + id)) * 8;
-		enemy(id, {
-			calm: true, lift: leap, rot: Math.sin(tm * 19 + id) * .17, sx: age < .1 ? .8 : 1, sy: age < .1 ? 1.25 : 1,
-			over: (c, x, y, { flip, foot, h }) => {
-				const f = (Math.floor(tm * 14) + id) % 4, size = Math.max(44, h * 1.25);
-				c.save();
-				c.translate(x + (flip ? 1 : -1) * size * .16, y + foot - size * .42);
-				if (flip) c.scale(-1, 1);
-				stamp(c, torch, f, 0, 0, size, size, alpha);
-				c.restore();
-			},
-		});
-	});
-}
-
-// It grows and brightens in three steps; at the last one it blinks once.
-const ripe = new WeakMap();
-function hand(ctx, art, game, [since, level, until], tm, x, y, alpha, own) {
+// The flask fills in steps, each comes with a jolt; the ripe one flashes once.
+const ripe = new WeakMap(), HAND = [36, 44, 52, 60];
+function hand(ctx, art, game, [since, level], tm, x, y, alpha, own) {
 	const age = level ? 9 : tm - since / 100, n = level || STAGES.filter(q => age >= q).length;
 	if (age < .1) return;
-	const boil = level ? 1 : clamp(age / STAGES[2]), pop = level ? 0 : Math.max(0, ...STAGES.map(q => (age >= q ? 1 - (age - q) / .22 : 0)));
-	const size = 24 + 7 * n + 8 * pop, px = x + 19 + Math.sin(tm * 31) * .8 * boil, py = y - 34 - n * 2;
-	const glow = ctx.createRadialGradient(px, py, 2, px, py, size * .95);
-	ctx.save();
-	glow.addColorStop(0, HUE[n]);
-	glow.addColorStop(1, 'rgba(60,220,160,0)');
-	ctx.globalAlpha *= alpha * (.16 + .16 * n + .3 * pop);
-	ctx.fillStyle = glow;
-	ctx.fillRect(px - size, py - size, 2 * size, 2 * size);
-	ctx.restore();
-	bottle(ctx, px, py, size, n, tm, alpha, Math.sin(tm * 9) * .1 * boil);
-	ctx.save();
-	ctx.globalAlpha *= alpha;
-	ctx.fillStyle = HUE[n];
-	for (let i = 0; i < 1 + 2 * n; i++) { const u = (tm * 1.6 + i * .37) % 1; ctx.fillRect(Math.round(px + Math.sin(i * 2.4 + tm * 5) * 6), Math.round(py - size * .4 - u * 18), 2 + (i % 2), 2 + (i % 2)); }
-	ctx.restore();
-	if (n === 3 && !level) {
-		if (own && ripe.get(game) !== since) { ripe.set(game, since); say(game, 'ripe', x, y); }
-		star(ctx, px + 5, py - 6, 26 * clamp(1 - (age - STAGES[2]) / .35), alpha);
-	}
+	const pop = level ? 0 : Math.max(0, ...STAGES.map(q => (age >= q ? 1 - (age - q) / .22 : 0))), h = HAND[n] * (1 + .22 * pop);
+	const px = x + 20 + (n > 1 ? Math.sin(tm * 31) * .4 * n : 0), py = y - 38 - n * 2;
+	stamp(ctx, art.get('evo_alchemist_flask'), n, px, py, h * 48 / 56, h, alpha, Math.sin(tm * 9) * .03 * n);
+	if (n < 3 || level) return;
+	if (own && ripe.get(game) !== since) { ripe.set(game, since); say(game, 'ripe', x, y); }
+	sparkle(ctx, art, age - STAGES[2], px + 6, py - 8, 44, alpha);
 }
 
-function bottle(ctx, x, y, size, n, tm, alpha, rot) {
-	const r = size * .34;
-	ctx.save();
-	ctx.globalAlpha *= alpha;
-	ctx.translate(x, y);
-	ctx.rotate(rot);
-	ctx.lineWidth = 2;
-	ctx.strokeStyle = '#06281f';
-	ctx.fillStyle = '#0f5a44';
-	ctx.beginPath();
-	ctx.rect(-r * .34, -r * 1.75, r * .68, r);
-	ctx.fill();
-	ctx.stroke();
-	ctx.fillStyle = '#b98a4e';
-	ctx.fillRect(-r * .42, -r * 2.05, r * .84, r * .42);
-	ctx.fillStyle = '#11644b';
-	ctx.beginPath();
-	ctx.arc(0, 0, r, 0, 7);
-	ctx.fill();
-	ctx.stroke();
-	ctx.fillStyle = HUE[n];
-	ctx.beginPath();
-	ctx.arc(0, 0, r * .82, .25 - n * .22, Math.PI - .25 + n * .22);
-	ctx.fill();
-	ctx.fillStyle = '#fff';
-	ctx.fillRect(-r * .5, -r * .55, r * .28, r * .5);
-	ctx.restore();
+// One sharp flash of light on the glass.
+function sparkle(ctx, art, age, x, y, size, alpha) {
+	if (age >= 0 && age < .3) stamp(ctx, art.get('evo_alchemist_sparkle'), Math.floor(age * 10), x, y, size, size, alpha);
 }
 
-function star(ctx, x, y, r, alpha) {
-	if (r < 1) return;
-	ctx.save();
-	ctx.globalAlpha *= alpha;
-	ctx.fillStyle = '#fff';
-	ctx.beginPath();
-	for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, d = i % 2 ? r * .14 : r; ctx.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d); }
-	ctx.fill();
-	ctx.restore();
-}
-
-const BITS = ['#f2fff8', '#a8debe', '#58b48c', '#1e7a58'];
-function shards(ctx, x, y, r, age, count, wide, alpha, seed) {
-	const u = age / .5;
+function shards(ctx, art, x, y, r, age, count, wide, alpha, seed) {
+	const u = age / .55, sheet = art.get('evo_alchemist_shard');
 	if (u >= 1) return;
-	ctx.save();
-	ctx.globalAlpha *= alpha * clamp((1 - u) * 2.2);
 	for (let i = 0; i < count; i++) {
-		const a = i * 2.4 + seed, far = r * .4 + wide * (.45 + .55 * ((i * 7 + seed) % 5) / 4) * (1 - (1 - u) ** 2), size = 4 + (i * 3 + seed) % 5;
-		const px = x + Math.cos(a) * far, py = y + Math.sin(a) * far * .7 - Math.sin(u * Math.PI) * (16 + (i % 3) * 9), t = a + u * 9 * (i % 2 ? 1 : -1);
-		ctx.fillStyle = BITS[i % 4];
-		ctx.beginPath();
-		ctx.moveTo(px + Math.cos(t) * size, py + Math.sin(t) * size);
-		ctx.lineTo(px + Math.cos(t + 2) * size * .7, py + Math.sin(t + 2) * size * .7);
-		ctx.lineTo(px + Math.cos(t + 3.7) * size * .8, py + Math.sin(t + 3.7) * size * .8);
-		ctx.fill();
+		const a = i * 2.4 + seed, far = r * .4 + wide * (.45 + .55 * ((i * 7 + seed) % 5) / 4) * (1 - (1 - u) ** 2);
+		stamp(ctx, sheet, (i + seed) % 6, x + Math.cos(a) * far, y + Math.sin(a) * far * .7 - Math.sin(u * Math.PI) * (16 + (i % 3) * 9), 20, 20,
+			alpha * clamp((1 - u) * 2.2), a + u * 7 * (i % 2 ? 1 : -1));
 	}
-	ctx.restore();
 }
 
 function ground(ctx, art, view, alpha) {
@@ -349,11 +275,8 @@ function front(ctx, art, view, alpha) {
 	if (!extra) return;
 	if (extra[3]) hand(ctx, art, game, extra[3], tm, x, y, alpha, view.own);
 	if (extra[4]) {
-		const [x0, y0, x1, y1, from, at, n] = extra[4], u = clamp((tm - from / 100) / ((at - from) / 100)), size = 26 + 8 * n;
-		if (tm * 100 < at + 3) for (let i = 3; i >= 0; i--) {
-			const v = Math.max(0, u - i * .07);
-			bottle(ctx, x0 + (x1 - x0) * v, y0 - 26 + (y1 - y0 + 26) * v - Math.sin(v * Math.PI) * 70, size, n, tm, alpha * (i ? .28 - i * .06 : 1), v * 11);
-		}
+		const [x0, y0, x1, y1, from, at, n] = extra[4], u = clamp((tm - from / 100) / ((at - from) / 100)), size = 34 + 8 * n;
+		if (tm * 100 < at + 3) stamp(ctx, art.get('evo_alchemist_throw'), Math.floor(u * 7.9) % 4, x0 + (x1 - x0) * u, y0 - 26 + (y1 - y0 + 26) * u - Math.sin(u * Math.PI) * 70, size, size, alpha);
 	}
 	if (extra[0]) lizard(ctx, art, extra[0], tm, alpha, true);
 	const flame = art.get('evo_alchemist_flame'), p = {};
@@ -395,9 +318,9 @@ export function draw(view) {
 		}
 		if (charge) stamp(ctx, bottle, charge === 2 ? 5 : 4, x + 24, y - 47, 33, 33, alpha);
 	}
-	for (const { data, age } of events) {
+	for (const { data, age, spot } of events) {
 		const [type, ex, ey, a, b] = data;
-		if (type >= 10) { flash(ctx, art, type, age, ex, ey, a, b, tm, pale); continue; }
+		if (type >= 10) { flash(ctx, art, type, age, spot?.x ?? ex, spot?.y ?? ey, a, b, tm, pale); continue; }
 		if (age >= .22) continue;
 		const u = age / .22;
 		if (type === 1) {
@@ -414,33 +337,18 @@ function flash(ctx, art, type, age, x, y, a, b, tm, alpha) {
 	} else if (type === 11 && age < .2) {
 		const u = age / .2;
 		stamp(ctx, art.get('evo_alchemist_glint'), 1, x + (a - x) * u, y + (b - y) * u - Math.sin(u * Math.PI) * 30, 30, 30, alpha, u * 6);
-	} else if (type === 40 && age < .5) {
-		const u = clamp(age / .16);
-		ctx.save();
-		ctx.globalAlpha *= alpha * clamp((.42 - age) / .3);
-		ctx.fillStyle = 'rgba(96,214,160,.16)';
-		ctx.strokeStyle = '#d9ffec';
-		ctx.lineWidth = 4;
-		ctx.beginPath();
-		ctx.ellipse(x, y, a * u, a * u * .8, 0, 0, 7);
-		ctx.fill();
-		ctx.stroke();
-		ctx.restore();
-		shards(ctx, x, y, 8, age, 14, a * .8, alpha, 3);
-	} else if (type === 41) {
-		star(ctx, x, y - a * .4, a * 2.4 * clamp(1 - age / .14), alpha);
-		shards(ctx, x, y - a * .3, a, age, 13, 58, alpha, Math.abs(x + y) % 7);
-	} else if (type === 42 && age < .7) {
-		// A crack on somebody too big for glass.
-		ctx.save();
-		ctx.globalAlpha *= alpha * clamp((.7 - age) / .3);
-		ctx.strokeStyle = '#d9ffec';
-		ctx.lineWidth = 2.5;
-		ctx.beginPath();
-		for (let i = 0; i < 5; i++) { const t = i * 1.26 + .4; ctx.moveTo(x, y - a * .3); ctx.lineTo(x + Math.cos(t) * a * .5, y - a * .3 + Math.sin(t) * a * .5); ctx.lineTo(x + Math.cos(t + .35) * a, y - a * .3 + Math.sin(t + .35) * a); }
-		ctx.stroke();
-		ctx.restore();
-		shards(ctx, x, y - a * .3, a * .5, age, 8, 40, alpha, 2);
+	} else if (type === 40 && age < .55) {
+		stamp(ctx, art.get('evo_alchemist_burst'), Math.min(3, Math.floor(age / .11)), x, y, 2.1 * a, 1.575 * a, alpha * clamp((.52 - age) / .16));
+		shards(ctx, art, x, y, 8, age, 8, a * .8, alpha, 3);
+	} else if (type === 41 && age < .55) {
+		const size = 40 + a * 2.6, seed = Math.abs(x + y) % 6;
+		if (age < .4) stamp(ctx, art.get('evo_alchemist_smash'), Math.floor(age * 10), x, y - a * .5, size, size, alpha);
+		shards(ctx, art, x, y - a * .4, a, age, 4, 62, alpha, seed);
+	} else if (type === 42 && age < .8) {
+		// Somebody too big for glass only cracks.
+		const size = a * 2.3;
+		stamp(ctx, art.get('evo_alchemist_crack'), age < .4 ? 0 : 1, x, y - a * .3, size, size, alpha * clamp((.8 - age) / .3), .4 + b % 5 * .22);
+		shards(ctx, art, x, y - a * .3, a * .5, age, 4, 44, alpha, 2);
 	}
 }
 

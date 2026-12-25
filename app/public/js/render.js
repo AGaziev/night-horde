@@ -15,6 +15,7 @@ const iconAtlas = typeof Image === 'function' ? Object.assign(new Image(), { src
 // #157: the team mark in the world is its pixel icon (sprites/marks.png), not a caption; `ready` only after the load.
 const markStrip = typeof Image === 'function' ? Object.assign(new Image(), { src: MARK_STRIP_FILE }) : null;
 import { P, displayHealth, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE } from './game.js';
+import { stamp } from './evo-sprites.js';
 import { statueSheet, glassSheet, flask as drawFlask, puddle as drawMixture } from './evo-alchemist.js';
 import { Squad, dress, harmless, toneOf, warm } from './squad-clarity.js';
 import { collectSkins, drawWeapons } from './evo-weapons.js';
@@ -84,7 +85,7 @@ const PROP_ART = { tomb: 'prop_tomb', barrel: 'prop_barrel', lamp: 'prop_lamp' }
 // #125: an enemy body is the atlas sheet or, without it, the embedded pixel silhouette — never blank, never vector
 // next to sprites. The vector draw* code below is only the last resort before the silhouettes decode.
 // #701: the sheets of bodies led by a weapon move.
-const LED_SHEETS = ['evo_knight_folk', 'evo_knight_low', 'evo_knight_air', 'evo_knight_hare', 'evo_ranger_bodies', 'evo_ranger_brute', 'evo_smith_down'];
+const LED_SHEETS = ['evo_knight_folk', 'evo_knight_low', 'evo_knight_air', 'evo_knight_hare', 'evo_ranger_bodies', 'evo_ranger_brute', 'evo_smith_down', 'evo_alchemist_glass_bat', 'evo_alchemist_glass_ghoul', 'evo_alchemist_glass_wisp', 'evo_alchemist_glass_skel', 'evo_alchemist_glass_brute', 'evo_alchemist_glass_spitter', 'evo_alchemist_glass_bloater'];
 const OVERLAP = 45; // world px between two heroes whose bodies touch
 const TEAM_NUMBER = 0.85; // #701: damage numbers of a squad, the own crits excepted
 const enemyArt = (sp, id) => (sp.visual ? sp.visual(id) : sp.get(id));
@@ -1255,10 +1256,10 @@ export class Renderer {
 				const poses = this.poses ??= new Map();
 				if (poses.size > 400) poses.clear();
 				if (!poses.has(ids[k])) poses.set(ids[k], [walkFrame(s, now, ids[k]), dx[k] < -.3]);
-				blit(ctx, glassSheet(s), poses.get(ids[k])[0], x, y + foot, sc, poses.get(ids[k])[1]);
-				// The light runs over the glass, each body in its turn.
-				const shine = (now * .9 + ids[k] * .37) % 1;
-				if (shine < .3) { ctx.fillStyle = `rgba(255,255,255,${.75 * Math.sin(shine / .3 * Math.PI)})`; ctx.fillRect(Math.round(x - r * .35), Math.round(y - r * .9), 3, 3); ctx.fillRect(Math.round(x - r * .35) + 3, Math.round(y - r * .9) + 3, 2, 6); }
+				blit(ctx, glassSheet(this.sprites, ENEMY_TYPES[ty], s), poses.get(ids[k])[0], x, y + foot, sc, poses.get(ids[k])[1]);
+				// The light runs over the crowd, each body in its turn.
+				const shine = (now * .7 + ids[k] * .37) % 1;
+				if (shine < .24) stamp(ctx, this.sprites.get('evo_alchemist_sparkle'), Math.floor(shine * 12), x - r * .35, y - r * .8, 14);
 				continue;
 			}
 			this.poses?.delete(ids[k]);

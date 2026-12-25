@@ -80,7 +80,7 @@ function smash(c, m, q) {
 		}
 		if (e.hold || e.glassUntil > now) continue;
 		// The big ones only crack: they keep walking and biting, and look so.
-		room.fx.push(['forgefx', h.pid, 42, round(e.x), round(e.y), round(e.r)]);
+		room.fx.push(['forgefx', h.pid, 42, round(e.x), round(e.y), round(e.r), e.id]);
 		room.hurtEnemy(e, c.power * TOUGH, h, src);
 	}
 }
