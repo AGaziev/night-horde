@@ -346,8 +346,8 @@ function flash(ctx, art, type, age, x, y, a, b, tm, alpha) {
 		shards(ctx, art, x, y - a * .4, a, age, 4, 62, alpha, seed);
 	} else if (type === 42 && age < .8) {
 		// Somebody too big for glass only cracks.
-		const size = a * 2.3;
-		stamp(ctx, art.get('evo_alchemist_crack'), age < .4 ? 0 : 1, x, y - a * .3, size, size, alpha * clamp((.8 - age) / .3), .4 + b % 5 * .22);
+		const size = a * 1.6;
+		stamp(ctx, art.get('evo_alchemist_crack'), age < .4 ? 0 : 1, x, y - a * .3, size, size, alpha * clamp((.8 - age) / .3), .25 + b % 4 * .1);
 		shards(ctx, art, x, y - a * .3, a * .5, age, 4, 44, alpha, 2);
 	}
 }
