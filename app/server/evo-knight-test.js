@@ -4,6 +4,7 @@ import { Room } from './game.js';
 import { tickArsenal } from './arsenal-combat.js';
 import { row, extraRow, shot, step, aim, fire } from './evo-knight.js';
 import { requestDash } from './mobility.js';
+import { heat, PAUSE, FLY } from '../public/js/evo-knight-heat.js';
 import { gearOf, generator } from '../public/shared/arsenal.js';
 import { TICK_HZ } from '../public/shared/content.js';
 
@@ -599,4 +600,36 @@ test('#761 early wave of ordinary enemies: the moves happen, every set of four c
 		for (const id of ['outpost', 'knightAnswer', 'knightRam', 'outpostFly', 'knightAvalanche']) total[id] = (total[id] ?? 0) + b.n(id);
 	}
 	for (const [id, n] of Object.entries(total)) assert.ok(n >= (id === 'knightAvalanche' ? 1 : 5), `${id}: ${n}`);
+});
+
+// Plays the picture of the shield at 60 frames a second: blows are times, stage(t) is the row of the server.
+function plateFilm(blows, stage, length) {
+	const out = [];
+	let k = null;
+	for (let t = 0; t < length; t += 1 / 60) {
+		const hit = blows.filter(b => b <= t).at(-1) ?? 0;
+		k = heat(k, { stage: stage(t), hit: hit && 100 + hit, full: 0, tm: 100 + t });
+		out.push({ t, light: k.light, sent: k.sent, shown: k.shown, rang: k.rang.splice(0) });
+	}
+	return out;
+}
+
+test('#761 Ответный удар, picture: twelve blows a second keep the plate lit, streaks and rings keep their distance', () => {
+	const blows = Array.from({ length: 36 }, (_, i) => .5 + i / 12), film = plateFilm(blows, t => (t < .5 ? 0 : t < .58 ? 1 : t < .75 ? 2 : 3), 5);
+	const lit = film.filter(f => f.t > .6 && f.t < 3.4);
+	assert.ok(lit.every(f => f.light === 1), 'lit all the time');
+	const rings = film.filter(f => f.rang.includes('plate')).map(f => f.t);
+	assert.ok(rings.length >= 7 && rings.length <= 9, String(rings.length));
+	for (let i = 1; i < rings.length; i++) assert.ok(rings[i] - rings[i - 1] >= PAUSE - 1e-6);
+	assert.ok(film.filter(f => f.rang.includes('blade')).length <= 2);
+	assert.equal(film.at(-1).light, 0);
+});
+
+test('#761 Ответный удар, picture: the blade is lighter when the streak has arrived, a turn takes it at once', () => {
+	const film = plateFilm([1], t => (t < .95 || t >= 2 ? 0 : 1), 3), at = t => film.find(f => f.t >= t);
+	assert.equal(at(1 + FLY - .04).shown, 0);
+	assert.equal(at(1 + FLY + .05).shown, 1);
+	assert.equal(at(2.02).shown, 0);
+	assert.equal(film.filter(f => f.rang.includes('plate')).length, 1);
+	assert.ok(at(1.3).light === 1 && at(1.8).light === 0);
 });

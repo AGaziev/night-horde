@@ -1,6 +1,8 @@
 // #685, #761. The native sword and bash, then the knight's things: a wall of shields, the answer of
 // the blade and the ram. Bodies thrown about by them are posed in skins().
 import { ENEMY_TYPES } from '/shared/content.js';
+import { heat, FLY as STREAK } from './evo-knight-heat.js';
+import { dress } from './squad-clarity.js';
 
 function paint(ctx, sheet, x, y, angle, scale, alpha, frame = 0) {
 	if (!sheet || alpha <= 0) return;
@@ -168,13 +170,32 @@ function clang(view, x, y, age, angle, size, alpha) {
 
 const facing = ({ row }) => Math.atan2(row[11] || 0, row[10] || 1);
 
+// The row knows the blade at once, the picture waits for the streak. Both layers of one frame share the answer.
+const heats = new Map();
+function warmed(view, q) {
+	const { tm, row, events } = view, pid = row[0];
+	if (!q) return heats.delete(pid), q;
+	let k = heats.get(pid);
+	if (k?.tm !== tm) {
+		let hit = q[1] && q[1] / 100 <= tm ? q[1] / 100 : 0;
+		for (const { data, age } of events ?? []) if (data[0] === 40 && age >= 0) hit = Math.max(hit, tm - age);
+		heats.set(pid, k = heat(k, { stage: q[0], hit, full: q[3] / 100, tm }));
+	}
+	view.heat = k;
+	return [k.shown, q[1], q[2], k.shown === 3 ? Math.floor(k.white * 100) : 0, q[4]];
+}
+
+const plate = view => { const a = facing(view); return { x: view.x + Math.cos(a) * 30, y: view.y + Math.sin(a) * 24 - 4 }; };
+
+// It stands firmly between him and them: a blow makes it white and a little bigger, never throws it about.
 function drawGuard(view, alpha) {
-	const { extra, tm, layer, x, y } = view, q = extra[1];
-	if (!q || extra[2]) return;
-	const a = facing(view), dy = Math.sin(a), dx = Math.cos(a), hit = q[1] ? tm - q[1] / 100 : 9;
+	const { extra, layer, heat: k } = view;
+	if (!extra[1] || extra[2]) return;
+	const a = facing(view), dy = Math.sin(a), dx = Math.cos(a), p = plate(view), sheet = art(view, 'guard');
 	if ((layer === 'ground') !== (dy < -.3)) return;
-	const kick = hit >= 0 && hit < .18 ? 1 - hit / .18 : 0, flat = Math.abs(dx) > .8;
-	put(view, art(view, 'guard'), kick ? 1 : flat ? 2 : 0, x + dx * (30 - 9 * kick), y + dy * 24 - 4, .62 + .12 * kick, alpha, { flip: dx < 0 });
+	const frame = Math.abs(dx) > .8 ? 2 : 0, size = .62 * (1 + .22 * k.light);
+	put(view, sheet, frame, p.x, p.y, size, alpha, { flip: dx < 0 });
+	if (k.light && sheet) put(view, dress(sheet, 'lit'), frame, p.x, p.y, size, alpha * k.light, { flip: dx < 0 });
 }
 
 // Where the raised sword begins and how far its point is.
@@ -203,14 +224,19 @@ function drawRaised(view, alpha) {
 	if (since >= 0 && since < .4) put(view, art(view, 'glint'), since / .08, s.tip.x, s.tip.y, own ? 1.15 : .8, alpha);
 }
 
-// A blow on the shield goes into the blade.
-function caught(view, [, x, y], age, alpha) {
-	const { ctx, extra } = view;
-	clang(view, x, y - 4, age, facing(view) + .6, .8, alpha);
-	const u = (age - .05) / .2;
-	if (u < 0 || u > 1 || !extra[1]) return;
-	const s = raised(view), mid = { x: (s.x + s.tip.x) / 2, y: (s.y + s.tip.y) / 2 }, k = u * u, a = Math.atan2(mid.y - y, mid.x - x);
-	for (const side of [-1, 1]) paint(ctx, art(view, 'ember'), x + (mid.x - x) * k - Math.sin(a) * side * 9 * Math.sin(Math.PI * u), y + (mid.y - y) * k + Math.cos(a) * side * 9 * Math.sin(Math.PI * u), a, .9, alpha, Math.floor(u * 2.99));
+// A blow on the shield goes into the blade: one streak, and the blade is lighter when it has arrived.
+function drawStreak(view, alpha) {
+	const { ctx, extra, heat: k } = view;
+	if (!extra[1] || extra[2]) return;
+	const from = plate(view), age = k.tm - k.sent;
+	clang(view, from.x + Math.cos(facing(view)) * 8, from.y, age, facing(view), .9, alpha);
+	if (!k.flying) return;
+	const s = raised(view), to = { x: (s.x + s.tip.x) / 2, y: (s.y + s.tip.y) / 2 };
+	const at = u => ({ x: from.x + (to.x - from.x) * u, y: from.y + (to.y - from.y) * u - 22 * Math.sin(Math.PI * u) });
+	for (const lag of [.3, .15, 0]) {
+		const u = clamp(age / STREAK - lag), p = at(u), n = at(u + .05);
+		if (u > 0 || !lag) paint(ctx, art(view, 'ember'), p.x, p.y, Math.atan2(n.y - p.y, n.x - p.x), 1.9 - lag * 2, alpha * (1 - lag * 2), 1);
+	}
 }
 
 // The shots on their way back to those who have sent them.
@@ -360,7 +386,8 @@ const noises = {
 	13: s => ['clink', .1, .1, v => s.tone(v.out, v.t, 'triangle', 1900, 1200, .07, .6)],
 	14: s => ['kick', .34, .6, v => { s.thump(v.out, v.t, 190, 60, .2, 1); s.hiss(v.out, v.t, 'bandpass', 900, 2600, 1.2, .16, .6); s.thump(v.out, v.t + .28, 230, 80, .13, .8); }],
 	15: s => ['white', .34, .6, v => { s.tone(v.out, v.t, 'triangle', 1500, 2700, .2, .6); s.tone(v.out, v.t + .07, 'triangle', 2250, 3300, .3, .5); }],
-	40: (s, data) => ['clang' + data[3], .3, .4, v => { s.tone(v.out, v.t, 'triangle', 700 + 260 * data[3], 520 + 230 * data[3], .22, .9); s.tone(v.out, v.t, 'square', 1500 + 300 * data[3], 1200, .05, .22); }],
+	16: s => ['plate', .3, .4, v => { s.thump(v.out, v.t, 210, 80, .16, .9); s.tone(v.out, v.t, 'triangle', 430, 330, .16, .6); }],
+	17: (s, stage) => ['blade' + stage, .3, .4, v => { s.tone(v.out, v.t, 'triangle', 760 + 300 * stage, 820 + 330 * stage, .2, .8); s.tone(v.out, v.t, 'square', 1500 + 300 * stage, 1300, .05, .2); }],
 	41: (s, data) => ['answer', .4, .6, v => { s.hiss(v.out, v.t, 'bandpass', 700, 3200, 1.1, .24, .9); s.thump(v.out, v.t + .08, 150 + 20 * data[6], 50, .2, 1); }],
 	42: s => ['cleave', .42, .7, v => { s.hiss(v.out, v.t + .1, 'bandpass', 500, 2200, 1.1, .2, .8); s.thump(v.out, v.t + .26, 130, 42, .26, 1.1); }],
 };
@@ -384,6 +411,7 @@ function beats(view) {
 		if (fresh('fly' + q[1] + ':', q[5])) { noise(view, 14, q[1], q[2]); shake(6); }
 	}
 	if (answer && tm >= answer[3] / 100 && fresh('white', answer[3])) noise(view, 15, view.x, view.y);
+	for (const what of view.heat?.rang.splice(0) ?? []) noise(view, what === 'plate' ? 16 : 17, view.x, view.y, view.heat.shown);
 	if (ram && fresh('ram', ram[0])) { noise(view, 14, view.x, view.y); shake(6); }
 }
 
@@ -395,7 +423,6 @@ function happening(view, data, age, alpha) {
 		case 11: clang(view, x, y - 8, age, -.6, 1.15, alpha); break;
 		case 12: puff(view, x, y, age, .8, alpha); break;
 		case 13: clang(view, x, y - 14, age, -.6, .7, alpha); break;
-		case 40: caught(view, data, age, alpha); break;
 		case 41: answerBlow(view, data, alpha); break;
 		case 42: cleave(view, data, alpha); break;
 	}
@@ -404,13 +431,15 @@ function happening(view, data, age, alpha) {
 export function draw(view) {
 	const extra = steady(view);
 	view = { ...view, extra };
+	view.extra = [extra[0], warmed(view, extra[1]), ...extra.slice(2)];
 	const { layer, events, own, state, game } = view, alpha = own ? 1 : .5;
-	for (const q of extra[0]) drawWall(view, q, alpha);
+	for (const q of view.extra[0]) drawWall(view, q, alpha);
 	drawRam(view, alpha);
 	drawGuard(view, alpha);
 	drawRaised(view, alpha);
 	if (layer !== 'front') return;
 	thrown(view, alpha);
+	drawStreak(view, alpha);
 	beats(view);
 	if (state) bash(view, own ? 1 : .43);
 	for (const fx of events ?? []) {

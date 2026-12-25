@@ -20,6 +20,8 @@ const TONES = {
 	muted: { from: [20, 22, 34], to: [104, 108, 132], keep: .3 },
 	chill: { from: [8, 36, 104], to: [150, 216, 255], keep: .12, feet: true },
 	frozen: { from: [38, 92, 140], to: [226, 250, 255], keep: 0 },
+	// The plate of the knight under a blow (#761).
+	lit: { from: [150, 160, 196], to: [255, 255, 255], keep: .1 },
 	danger: { from: [70, 8, 14], to: [255, 214, 190], keep: 0, mid: [255, 74, 61] },
 };
 
