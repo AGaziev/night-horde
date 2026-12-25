@@ -53,7 +53,7 @@ function makeStore(backend, t0 = Date.UTC(2026, 10, 10, 12)) {
 }
 
 assert.equal(GAME_VERSION, 'v100');
-assert.equal(PROTO, 63); // #758 the lees, the clouds and the poured lane
+assert.equal(PROTO, 63); // #758 the flask of the alchemist
 
 // --- ids: only plain numbers are portal users ---
 assert.equal(bitrixUid('42'), '42');
