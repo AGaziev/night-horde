@@ -103,6 +103,8 @@ function chooseHuman(h, choices) {
 // SIM_WANT="sickle,traps,nighthunter" (#436): heroes in seats SIM_WANT_SEATS (csv of pids, default "1") take any offered
 // card with one of these ids first — an addressed measurement of one build; the other seats pick as usual.
 const WANT = new Set(process.env.SIM_WANT?.split(',').filter(Boolean) ?? []);
+// SIM_ONLY=1: the smart pick takes no evolution outside SIM_WANT, to see one move alone or a run without any (SIM_WANT=-).
+const ONLY = process.env.SIM_ONLY === '1';
 const WANT_SEATS = new Set((process.env.SIM_WANT_SEATS ?? '1').split(',').map(Number));
 // A seeded item decision must not consume the next enemy, critical or drop roll.
 const forgeSeed = Number(process.execArgv.find(a => a.startsWith('--random-seed='))?.split('=')[1] ?? 0);
@@ -132,6 +134,7 @@ function chooseLevel(h, hand) {
 	};
 	const scores = hand.options.map(id => {
 		if (resilience === 'never' && survivalCard(id)) return -Infinity;
+		if (ONLY && common[id]?.[1] >= 6 && !WANT.has(id)) return -Infinity;
 		// The server only offers a linked card after all its prerequisites are present.
 		const value = priority[id] ?? (common[id][6] ? 9 : 6);
 		return value / (1 + .2 * (b[id] ?? 0));
@@ -321,13 +324,13 @@ function stormMoves(r, h, vx, vy) {
 }
 
 // #751: what a storm caller pays for standing and what she gets for it. Seconds, hits, lost health, falls, dealt damage and
-// kills while the long lightning burns (`hold`), in the second after it (`after`) and in the rest of the run before the finale
-// (`rest`), `fin` is the arena; `move` is the damage of the lightning and of its snap. It only reads the room.
+// kills while she stands still for .2 s or more (`hold`), in the second after it (`after`) and in the rest of the run before the finale
+// (`rest`), `fin` is the arena; `move` is the damage of the lightning and of its snap, `chain` its seconds. It only reads the room.
 function watchStance(r) {
 	const books = new Map(), hurtPlayer = r.hurtPlayer, hurtEnemy = r.hurtEnemy;
 	const add = (o, k, n) => { o[k] = (o[k] ?? 0) + n; };
 	const book = (h) => {
-		if (!books.has(h.pid)) books.set(h.pid, { pid: h.pid, phase: 'rest', till: -1, on: false, holds: 0, time: {}, hits: {}, lost: {}, downs: {}, dealt: {}, kills: {}, move: {}, from: {} });
+		if (!books.has(h.pid)) books.set(h.pid, { pid: h.pid, phase: 'rest', till: -1, on: false, holds: 0, chain: { stood: 0, ran: 0, starts: 0, on: false }, time: {}, hits: {}, lost: {}, downs: {}, dealt: {}, kills: {}, move: {}, from: {} });
 		return books.get(h.pid);
 	};
 	r.hurtPlayer = function (h, dmg, from, ...more) {
@@ -354,7 +357,11 @@ function watchStance(r) {
 		look() {
 			for (const h of r.heroes.values()) {
 				if (h.hero !== 'stormcaller' || h.st !== 0) continue;
-				const b = book(h), holds = !!h.arsenalState?.stormcallerHold?.chain.length;
+				// The stance is what the player does, the chain may burn on the run as well.
+				const s = h.arsenalState, b = book(h), holds = (s?.still ?? 0) >= .2 - 1e-8 && !h.dash && !h.dashPath, linked = !!s?.stormcallerHold?.chain.length;
+				if (linked && !b.chain.on) b.chain.starts++;
+				b.chain.on = linked;
+				if (linked && !r.fin) b.chain[holds ? 'stood' : 'ran'] += dt;
 				if (holds && !b.on) b.holds++;
 				b.on = holds;
 				if (holds) b.till = r.time + 1;

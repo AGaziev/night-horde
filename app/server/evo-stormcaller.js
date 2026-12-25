@@ -1,4 +1,4 @@
-// #751. The storm obeys her: a cloud goes hunting on a dash, the lightning burns on while she stands,
+// #751. The storm obeys her: a cloud goes hunting on a dash, the lightning burns on and grows while she stands,
 // and a thunder stone calls the sky down on the pursuit.
 import { distance } from './smithy-native.js';
 import { usable } from './arsenal-effects.js';
@@ -10,7 +10,7 @@ const live = (room, h) => room.smithyClock?.forgeLevels && h.hero === 'stormcall
 
 export function fire(c, src, api) {
 	if (c.kind !== 'main' && c.kind !== 'shutter' || !live(c.room, c.h)) return;
-	if (hold.held(c.s) && hold.pulse(c, src, api)) return true;
+	if (hold.stands(c.s) && hold.pulse(c, src, api)) return true;
 	if (!cloud.home(c.s.stormcallerPet)) return;
 	cloud.legs(c, src, api);
 	return true;

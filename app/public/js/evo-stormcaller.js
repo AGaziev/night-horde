@@ -93,7 +93,8 @@ function bolts(view, x, top, n, feet, age, left) {
 // ---- the lightning that burns on
 
 function burning(view, [since, ...ids]) {
-	const { game, tm } = view, age = tm - since / 100, n = ids.length > 5 ? 3 : ids.length > 2 ? 2 : 1;
+	// The short one of the run is thin and has no age, only a stance makes it grow.
+	const { game, tm } = view, age = since ? tm - since / 100 : 0, n = !since ? 1 : ids.length > 5 ? 3 : ids.length > 2 ? 2 : 1;
 	const top = { x: view.x, y: view.y - 46 };
 	let from = top;
 	ids.forEach((id, i) => {

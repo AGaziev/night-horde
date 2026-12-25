@@ -173,22 +173,61 @@ test('#751 Гром напоследок: the fuller it has left, the wider the 
 	assert.equal(hit(3), Math.round(farewellRadius(3)));
 });
 
-test('#751 Долгая молния: grows while she stands, up to eight bodies, and goes out with the first step', () => {
+test('#751 Долгая молния: clings to three on the run, grows to eight in a stance and is short again after it', () => {
 	const a = arena(['stormcallerHold']), foes = Array.from({ length: 12 }, (_, i) => a.foe(90 + i * 28, (i % 2) * 40));
 	for (const e of foes) e.speed = 0;
 	calm(a);
-	a.go(.5, [-1, 0]);
-	assert.equal(a.extra() || null, null, 'not on the run');
-	a.go(.45);
-	const few = a.extra()[1].length - 1;
-	assert(few >= 1 && few <= 2);
+	a.go(1.5, i => [i % .4 < .2 ? -1 : 1, 0]);
+	assert.equal(a.extra()[1].length - 1, HOLD.run, 'three on the run, never more');
+	assert.equal(a.extra()[1][0], 0, 'the page knows the short one');
+	assert.equal(a.stat('stormcallerHold'), 0, 'a run is no stance');
+	assert.equal(foes.filter(e => e.hp < e.maxHp).length, HOLD.run);
+	a.go(.3);
+	assert(a.extra()[1][0] > 0);
+	assert.equal(a.stat('stormcallerHold'), 1);
 	a.go(3);
 	assert.equal(a.extra()[1].length - 1, HOLD.most);
 	assert.equal(foes.filter(e => e.hp < e.maxHp).length, HOLD.most);
 	assert(foes[0].hp < foes[5].hp, 'who is on it longer has lost more');
 	a.go(.1, [-1, 0]);
-	assert.equal(a.extra() || null, null);
+	assert.equal(a.extra()[1].length - 1, HOLD.run);
 	assert.equal(a.stat('stormcallerSnap'), 0);
+});
+
+test('#751 Долгая молния: on the run the usual shot stays one shot, and the cloud keeps its legs and its pace', () => {
+	const run = (cards, n = 0) => {
+		const a = arena(cards), foes = [80, 145, 210].map(x => a.foe(x, 0));
+		for (const e of foes) e.speed = 0;
+		calm(a);
+		a.go(1.1, i => [i % .4 < .2 ? -1 : 1, 0]);
+		if (n) a.h.arsenalState.stormcallerPet.n = n;
+		const q = a.h.arsenalState.stormcallerHold;
+		if (q) q.tick = 1e9; // only the shot itself
+		for (const e of foes) e.hp = e.maxHp;
+		const from = a.kinds().length;
+		a.cast();
+		a.go(dt, [1, 0]); // the room gives its events away
+		return { hurt: loss(foes), kinds: a.kinds().slice(from), full: a.h.arsenalState.stormcallerPet?.n };
+	};
+	assert.deepEqual(run(['stormcallerHold']).hurt, run([]).hurt);
+	const both = run(['stormcallerHold', 'stormcallerPet'], 6), pet = run(['stormcallerPet'], 6);
+	assert.deepEqual(both, pet);
+	assert(both.kinds.includes(FX.legs));
+});
+
+test('#751 Обрыв: a run does not load it, one snap for one stance, then the short lightning is back', () => {
+	const a = arena(['stormcallerHold', 'stormcallerSnap']), foes = [90, 150, 210, 270, 330].map(x => a.foe(x, 0));
+	for (const e of foes) e.speed = 0;
+	calm(a);
+	const jog = i => [i % .4 < .2 ? -1 : 1, 0], snaps = () => a.seen.filter(f => f[0] === 'forgefx' && f[2] === FX.snap);
+	a.go(4, jog);
+	assert.equal(snaps().length, 0, 'nothing breaks on the run');
+	a.go(.4);
+	a.go(1.6, jog);
+	assert.equal(snaps().length, 1);
+	assert(snaps()[0][5] < 70, 'a short stance gives a weak snap after a long run: ' + snaps()[0][5]);
+	assert.equal(a.extra()[1].length - 1, HOLD.run);
+	assert.equal(a.extra()[1][0], 0);
 });
 
 test('#751 Долгая молния: a dead body lets go, the rest is held; one that walked away cuts the end off', () => {
@@ -395,7 +434,7 @@ test('#751 The page draws and names every mix of the three moves, an empty place
 	const events = Object.values(FX).map(kind => ({ data: [kind, 20, 30, kind === FX.snap ? 150 : 3, 2, 40, 50, 90, 60], age: .05 }));
 	const base = { renderer: { sprites }, ctx, own: true, x: 0, y: 0, t: .5, tm: 10, game: { enemyPos: id => (id === 9 ? null : { x: id * 30, y: 10 }) } };
 	for (const cloud of [0, [40, 10, 0, 0, 0], [40, 10, 120, 0, 0], [200, 10, 55, 1, 120], [90, 10, 0, 2, 120]])
-		for (const hold of [0, [900, 1, 9, 2, 3, 4, 5, 6]])
+		for (const hold of [0, [900, 1, 9, 2, 3, 4, 5, 6], [0, 1, 9, 2]])
 			for (const arrows of [0, [10, 20, 900, 1600, 0, 1], [10, 20, 900, 1600, 1050, 2], [10, 20, 900, 1600, 1050, 2, 50, 60, 990, 1330, 0, 3]])
 				for (const extra of cloud || hold || arrows ? [[cloud, hold, arrows]] : [null, undefined]) {
 					for (const id of ids) assert.equal(typeof status(id, { extra }), 'string', id + JSON.stringify(extra));

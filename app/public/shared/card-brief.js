@@ -33,7 +33,7 @@ export const evolutionBriefs = {
 	spearmaidenHarness: ['turn', 'Погоня с забором пронесётся мимо'],
 	spearmaidenMaypole: ['stop', 'Ближние закружатся вокруг копья'],
 	spearmaidenTransfer: ['stop', 'Карусель перелетит к тебе через погоню'],
-	stormcallerHold: ['stop', 'Пока стоишь, молния горит и растёт'],
+	stormcallerHold: ['stop', 'На бегу держит троих, стоя — восьмерых'],
 	stormcallerSnap: ['run', 'Тронешься, и разряд бьёт всю цепь'],
 	stormcallerPet: ['dash', 'Накопит силу и полетит бить врагов'],
 	stormcallerFarewell: ['dash', 'Сдуваясь, туча грохнет по толпе'],

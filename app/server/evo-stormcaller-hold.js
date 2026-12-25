@@ -1,14 +1,17 @@
-// #751 «Долгая молния» and «Обрыв». While she stands the lightning does not go out: it takes one body more
-// every moment and never gets shorter: where one falls, it grabs the next. The first step lets it go, and with the development everybody on it gets the snap.
+// #751 «Долгая молния» and «Обрыв». The lightning does not go out. On the run it clings to three bodies at most, while she
+// stands it takes one more every moment and never gets shorter: where one falls, it grabs the next. The first step after
+// a stance leaves the short one, and with the development the long one breaks and everybody on it gets the snap.
 import { distance, round } from './smithy-native.js';
 import { count } from './arsenal-effects.js';
 import { crowd, FX, hurt, open, tell } from './evo-stormcaller-kit.js';
 import { feed, FEED } from './evo-stormcaller-cloud.js';
 
-export const HOLD = { stop: .2, grow: .25, most: 8, link: 150, step: 44, wait: .6, stretch: 200, tick: .25, power: .17, slow: .35, main: 3, rest: .4 };
+export const HOLD = { stop: .2, grow: .25, most: 8, run: 3, link: 150, step: 44, wait: .6, stretch: 200, tick: .25, power: .17, slow: .35, main: 3, rest: .4 };
 export const SNAP = { base: .45, per: .4, most: 3 };
 
 export const held = s => (s.stormcallerHold?.chain.length ? s.stormcallerHold : null);
+// Only a stance leads the usual shot along the chain. On the run that shot goes its own way.
+export const stands = s => held(s)?.stood != null;
 
 const still = c => c.s.still >= HOLD.stop - 1e-8 && c.h.lastPosStill !== false && !c.h.dash && !c.h.dashPath;
 
@@ -41,6 +44,14 @@ function next(c, q) {
 	return best;
 }
 
+// The time of the snap is counted from here, the run before it gives nothing.
+function stand(c, q) {
+	q.stood = c.room.time;
+	q.next = c.room.time + HOLD.grow;
+	count(c.h, 'stormcallerHold');
+	tell(c, FX.hold, c.h.x, c.h.y);
+}
+
 // It takes bodies up to the length it has reached.
 function fill(c, q, api) {
 	const { room, h, k } = c;
@@ -54,25 +65,31 @@ function fill(c, q, api) {
 export function step(c, api) {
 	const { room, h, s, b } = c, now = room.time, q = s.stormcallerHold;
 	if (!b.stormcallerHold) return void (s.stormcallerHold = null);
-	if (!still(c)) {
-		if (q?.chain.length) snap(c, q);
-		if (q) s.stormcallerHold = null;
-		return;
-	}
+	const stance = still(c);
 	if (!q) {
 		if (now < (s.stormHoldAt ?? 0)) return;
-		const fresh = { since: now, seen: now, size: 1, chain: [], next: now + HOLD.grow, tick: now + HOLD.tick };
+		const fresh = { stood: null, seen: now, size: 1, chain: [], next: now + HOLD.grow, tick: now + HOLD.tick };
 		fill(c, fresh, api);
-		if (!fresh.chain.length) return;
+		if (!fresh.chain.length) return void (stance || (s.stormHoldAt = now + .1));
 		s.stormcallerHold = fresh;
-		count(h, 'stormcallerHold');
-		return tell(c, FX.hold, h.x, h.y);
+		if (stance) stand(c, fresh);
+		return;
+	}
+	if (stance && q.stood == null) stand(c, q);
+	if (!stance && q.stood != null) {
+		if (b.stormcallerSnap && q.chain.length) {
+			snap(c, q);
+			return void (s.stormcallerHold = null);
+		}
+		q.stood = null;
+		q.size = Math.min(q.size, HOLD.run);
+		q.chain.length = Math.min(q.chain.length, q.size);
 	}
 	mend(c, q);
 	// It learns to be longer only on the bodies it already holds.
 	if (now >= q.next && q.chain.length === q.size) {
 		q.next = now + HOLD.grow;
-		q.size = Math.min(HOLD.most, q.size + 1);
+		q.size = Math.min(stance ? HOLD.most : HOLD.run, q.size + 1);
 	}
 	fill(c, q, api);
 	if (q.chain.length) q.seen = now;
@@ -83,7 +100,7 @@ export function step(c, api) {
 		hurt(c, e, HOLD.power, 'stormcallerHold');
 		if (!e.dead) room.slowEnemy(e, HOLD.slow, .35, h);
 	}
-	feed(c, FEED.tick * q.chain.length);
+	if (stance) feed(c, FEED.tick * q.chain.length);
 }
 
 // The usual shot runs along the burning lightning: the same bodies, the same damage, the same answers of the cards.
@@ -105,13 +122,13 @@ export const snapPower = seconds => SNAP.base + SNAP.per * Math.min(SNAP.most, s
 function snap(c, q) {
 	const { room, h, s } = c;
 	s.stormHoldAt = room.time + HOLD.rest;
-	if (!c.b.stormcallerSnap) return;
 	mend(c, q);
-	const list = q.chain.filter(e => !e.dead), power = snapPower(room.time - q.since);
+	const list = q.chain.filter(e => !e.dead), power = snapPower(room.time - q.stood);
 	if (!list.length) return;
 	tell(c, FX.snap, h.x, h.y, power * 100, ...list.flatMap(e => [e.x, e.y]));
 	for (const e of list) hurt(c, e, power, 'stormcallerSnap');
 	count(h, 'stormcallerSnap');
 }
 
-export const row = q => [round(q.since * 100), ...q.chain.map(e => e.id)];
+// Zero for the time means the short one of the run.
+export const row = q => [q.stood == null ? 0 : round(q.stood * 100), ...q.chain.map(e => e.id)];

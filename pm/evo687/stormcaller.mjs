@@ -52,6 +52,19 @@ const master = (o = {}) => { const run = kite(.9, 150); let last = -99, stood = 
 	if (dash) last = v.t;
 	return { ...w, dash };
 }; };
+// #751. Long even legs away from the pursuit, then a stance until somebody is close. Leaves it by a step, next time by a dash.
+const stroll = (leg = 2.8, rest = 3) => { let a = null, till = 0, stand = false, n = 0; return v => {
+	const m = mass(v, 420), near = v.foes.filter(f => D(f) < 75).length;
+	if (stand ? near >= 5 || v.t > till : v.t > till) {
+		stand = !stand && a != null;
+		till = v.t + (stand ? rest : leg);
+		if (!stand) { const u = m ? unit({ x: -m.x, y: -m.y }) : { x: 1, y: 0 }, k = Math.round(Math.atan2(u.y, u.x) / (Math.PI / 4)) * Math.PI / 4; a = { x: Math.cos(k), y: Math.sin(k), dash: n++ % 2 === 0 && n > 1 }; }
+	}
+	if (stand) return { x: 0, y: 0 };
+	const w = { ...a };
+	a.dash = false;
+	return w;
+}; };
 const scene = (cards, setup, think, o = {}) => ({ cards: ['teeth', 'special', ...cards], waves: true, hp: 900, setup, ...o,
 	// The game loop swallows a drawing error and only writes it to the console: here it fails the scene.
 	async play({ p, human, wait }) {
@@ -96,6 +109,7 @@ export const scenes = {
 	cloud: scene([K], night(230, 34), of({ cloud: true })), cloudLast: scene([K, F], night(230, 34), of({ cloud: true })), cloudCrowd: scene([K, F], night(290, 90, 1.4), of({ cloud: true })), cloudAway: scene([K, F], night(200, 26), away),
 	cloudBoss: scene([K, F], boss, of({ cloud: true })), cloudAlone: scene([K], alone, duel, { waves: false, ms: 9000 }),
 	hold: scene([L], night(260, 46, 1.2), of({ stand: true })), snap: scene([L, S], night(260, 46, 1.2), of({ stand: true })), snapAway: scene([L, S], night(200, 26), away),
+	stroll: scene([L, S], night(230, 80, 2.5), stroll, { ally: 'witch', ms: 16500 }), strollCloud: scene([K, L, S], night(230, 80, 2.5), stroll, { ally: 'smith', ms: 16500 }),
 	arrow: scene([G], night(200, 26), of({ stone: true })), third: scene([G, T], night(230, 34), of({ stone: true })), thirdAway: scene([G, T], night(200, 26), away),
 	trio: scene([K, L, G, F], night(290, 46, 1.2), whole, { ally: 'witch', ms: 22000 }), trioSnap: scene([K, L, G, S], night(290, 46, 1.2), whole, { ally: 'stormcaller', ms: 20000 }),
 	trioThird: scene([K, L, G, T], night(290, 46, 1.2), whole, { ally: 'witch', ms: 20000 }),
