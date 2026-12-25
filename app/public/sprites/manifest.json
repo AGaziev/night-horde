@@ -2175,7 +2175,7 @@
       32,
       32
     ],
-    "frames": 61,
+    "frames": 66,
     "fps": 0,
     "anchor": [
       16,
@@ -2308,48 +2308,6 @@
       8
     ],
     "bodyRadius": 0
-  },
-  "evo_knight_sword": {
-    "file": "evo_knight_sword.png",
-    "cell": [
-      307,
-      64
-    ],
-    "frames": 1,
-    "fps": 0,
-    "anchor": [
-      28,
-      32
-    ],
-    "bodyRadius": 266
-  },
-  "evo_knight_shield": {
-    "file": "evo_knight_shield.png",
-    "cell": [
-      80,
-      96
-    ],
-    "frames": 1,
-    "fps": 0,
-    "anchor": [
-      40,
-      48
-    ],
-    "bodyRadius": 42
-  },
-  "evo_knight_spark": {
-    "file": "evo_knight_spark.png",
-    "cell": [
-      64,
-      64
-    ],
-    "frames": 1,
-    "fps": 0,
-    "anchor": [
-      32,
-      32
-    ],
-    "bodyRadius": 30
   },
   "evo_smith_hammer": {
     "file": "evo_smith_hammer.png",
@@ -3409,6 +3367,20 @@
     ],
     "bodyRadius": 0
   },
+  "evo_knight_back": {
+    "file": "evo_knight_back.png",
+    "cell": [
+      64,
+      32
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      32,
+      16
+    ],
+    "bodyRadius": 0
+  },
   "evo_knight_folk": {
     "file": "evo_knight_folk.png",
     "cell": [
@@ -3448,118 +3420,6 @@
     "anchor": [
       48,
       52
-    ],
-    "bodyRadius": 0
-  },
-  "evo_knight_wall": {
-    "file": "evo_knight_wall.png",
-    "cell": [
-      112,
-      128
-    ],
-    "frames": 4,
-    "fps": 0,
-    "anchor": [
-      56,
-      120
-    ],
-    "bodyRadius": 0
-  },
-  "evo_knight_guard": {
-    "file": "evo_knight_guard.png",
-    "cell": [
-      80,
-      96
-    ],
-    "frames": 3,
-    "fps": 0,
-    "anchor": [
-      40,
-      48
-    ],
-    "bodyRadius": 0
-  },
-  "evo_knight_blade": {
-    "file": "evo_knight_blade.png",
-    "cell": [
-      307,
-      64
-    ],
-    "frames": 3,
-    "fps": 0,
-    "anchor": [
-      28,
-      32
-    ],
-    "bodyRadius": 0
-  },
-  "evo_knight_sweep": {
-    "file": "evo_knight_sweep.png",
-    "cell": [
-      320,
-      320
-    ],
-    "frames": 5,
-    "fps": 0,
-    "anchor": [
-      160,
-      160
-    ],
-    "bodyRadius": 0
-  },
-  "evo_knight_cleave": {
-    "file": "evo_knight_cleave.png",
-    "cell": [
-      256,
-      256
-    ],
-    "frames": 4,
-    "fps": 0,
-    "anchor": [
-      128,
-      128
-    ],
-    "bodyRadius": 0
-  },
-  "evo_knight_plow": {
-    "file": "evo_knight_plow.png",
-    "cell": [
-      160,
-      96
-    ],
-    "frames": 4,
-    "fps": 0,
-    "anchor": [
-      128,
-      48
-    ],
-    "bodyRadius": 0
-  },
-  "evo_knight_rut": {
-    "file": "evo_knight_rut.png",
-    "cell": [
-      64,
-      96
-    ],
-    "frames": 2,
-    "fps": 0,
-    "anchor": [
-      32,
-      48
-    ],
-    "bodyRadius": 0
-  },
-  "evo_knight_clang": {
-    "file": "evo_knight_clang.png",
-    "cell": [
-      64,
-      64
-    ],
-    "frames": 3,
-    "fps": 0,
-    "anchor": [
-      12,
-      50
     ],
     "bodyRadius": 0
   },
@@ -3717,73 +3577,17 @@
     ],
     "bodyRadius": 0
   },
-  "evo_smith_accordion": {
-    "file": "evo_smith_accordion.png",
-    "cell": [
-      72,
-      76
-    ],
-    "frames": 16,
-    "fps": 8,
-    "anchor": [
-      36,
-      71
-    ],
-    "bodyRadius": 0
-  },
-  "evo_smith_nail": {
-    "file": "evo_smith_nail.png",
-    "cell": [
-      68,
-      54
-    ],
-    "frames": 8,
-    "fps": 8,
-    "anchor": [
-      34,
-      45
-    ],
-    "bodyRadius": 0
-  },
-  "evo_smith_dance": {
-    "file": "evo_smith_dance.png",
-    "cell": [
-      64,
-      64
-    ],
-    "frames": 8,
-    "fps": 8,
-    "anchor": [
-      32,
-      60
-    ],
-    "bodyRadius": 0
-  },
-  "evo_smith_top": {
-    "file": "evo_smith_top.png",
-    "cell": [
-      70,
-      70
-    ],
-    "frames": 16,
-    "fps": 16,
-    "anchor": [
-      35,
-      66
-    ],
-    "bodyRadius": 0
-  },
   "evo_smith_anvil": {
     "file": "evo_smith_anvil.png",
     "cell": [
-      120,
-      96
+      88,
+      64
     ],
-    "frames": 2,
+    "frames": 5,
     "fps": 0,
     "anchor": [
-      60,
-      88
+      38,
+      62
     ],
     "bodyRadius": 0
   },
@@ -3815,20 +3619,6 @@
     ],
     "bodyRadius": 0
   },
-  "evo_smith_wind": {
-    "file": "evo_smith_wind.png",
-    "cell": [
-      96,
-      60
-    ],
-    "frames": 3,
-    "fps": 15,
-    "anchor": [
-      48,
-      30
-    ],
-    "bodyRadius": 0
-  },
   "evo_smith_flame": {
     "file": "evo_smith_flame.png",
     "cell": [
@@ -3840,34 +3630,6 @@
     "anchor": [
       36,
       16
-    ],
-    "bodyRadius": 0
-  },
-  "evo_smith_note": {
-    "file": "evo_smith_note.png",
-    "cell": [
-      40,
-      40
-    ],
-    "frames": 3,
-    "fps": 0,
-    "anchor": [
-      20,
-      20
-    ],
-    "bodyRadius": 0
-  },
-  "evo_smith_spark": {
-    "file": "evo_smith_spark.png",
-    "cell": [
-      72,
-      72
-    ],
-    "frames": 1,
-    "fps": 0,
-    "anchor": [
-      36,
-      36
     ],
     "bodyRadius": 0
   },
@@ -4375,6 +4137,90 @@
     ],
     "bodyRadius": 0
   },
+  "evo_smith_down": {
+    "file": "evo_smith_down.png",
+    "cell": [
+      70,
+      70
+    ],
+    "frames": 2,
+    "fps": 0,
+    "anchor": [
+      35,
+      66
+    ],
+    "bodyRadius": 0
+  },
+  "evo_smith_ring": {
+    "file": "evo_smith_ring.png",
+    "cell": [
+      96,
+      64
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      48,
+      32
+    ],
+    "bodyRadius": 0
+  },
+  "evo_smith_rocks": {
+    "file": "evo_smith_rocks.png",
+    "cell": [
+      56,
+      40
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      28,
+      20
+    ],
+    "bodyRadius": 0
+  },
+  "evo_smith_sparks": {
+    "file": "evo_smith_sparks.png",
+    "cell": [
+      56,
+      38
+    ],
+    "frames": 1,
+    "fps": 0,
+    "anchor": [
+      28,
+      19
+    ],
+    "bodyRadius": 0
+  },
+  "evo_smith_crack": {
+    "file": "evo_smith_crack.png",
+    "cell": [
+      84,
+      34
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      42,
+      17
+    ],
+    "bodyRadius": 0
+  },
+  "evo_knight_wall": {
+    "file": "evo_knight_wall.png",
+    "cell": [
+      112,
+      128
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      56,
+      120
+    ],
+    "bodyRadius": 0
+  },
   "evo_knight_flying": {
     "file": "evo_knight_flying.png",
     "cell": [
@@ -4386,6 +4232,104 @@
     "anchor": [
       56,
       56
+    ],
+    "bodyRadius": 0
+  },
+  "evo_knight_guard": {
+    "file": "evo_knight_guard.png",
+    "cell": [
+      80,
+      96
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      40,
+      48
+    ],
+    "bodyRadius": 0
+  },
+  "evo_knight_blade": {
+    "file": "evo_knight_blade.png",
+    "cell": [
+      307,
+      64
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      28,
+      32
+    ],
+    "bodyRadius": 0
+  },
+  "evo_knight_sweep": {
+    "file": "evo_knight_sweep.png",
+    "cell": [
+      320,
+      320
+    ],
+    "frames": 5,
+    "fps": 0,
+    "anchor": [
+      160,
+      160
+    ],
+    "bodyRadius": 0
+  },
+  "evo_knight_cleave": {
+    "file": "evo_knight_cleave.png",
+    "cell": [
+      256,
+      256
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      128,
+      128
+    ],
+    "bodyRadius": 0
+  },
+  "evo_knight_rut": {
+    "file": "evo_knight_rut.png",
+    "cell": [
+      64,
+      96
+    ],
+    "frames": 2,
+    "fps": 0,
+    "anchor": [
+      32,
+      48
+    ],
+    "bodyRadius": 0
+  },
+  "evo_knight_clang": {
+    "file": "evo_knight_clang.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      12,
+      50
+    ],
+    "bodyRadius": 0
+  },
+  "evo_knight_plow": {
+    "file": "evo_knight_plow.png",
+    "cell": [
+      160,
+      96
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      128,
+      48
     ],
     "bodyRadius": 0
   },
@@ -4445,18 +4389,46 @@
     ],
     "bodyRadius": 0
   },
-  "evo_knight_back": {
-    "file": "evo_knight_back.png",
+  "evo_knight_shield": {
+    "file": "evo_knight_shield.png",
     "cell": [
-      64,
+      80,
+      96
+    ],
+    "frames": 1,
+    "fps": 0,
+    "anchor": [
+      40,
+      48
+    ],
+    "bodyRadius": 42
+  },
+  "evo_knight_sword": {
+    "file": "evo_knight_sword.png",
+    "cell": [
+      307,
+      64
+    ],
+    "frames": 1,
+    "fps": 0,
+    "anchor": [
+      28,
       32
     ],
-    "frames": 3,
+    "bodyRadius": 266
+  },
+  "evo_knight_spark": {
+    "file": "evo_knight_spark.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 1,
     "fps": 0,
     "anchor": [
       32,
-      16
+      32
     ],
-    "bodyRadius": 0
+    "bodyRadius": 30
   }
 }

@@ -47,7 +47,7 @@ function setBuild(r, h, weapons, passives = ['crit', 'might', 'haste', 'regen', 
 const NO_PAIRS = ['orbit', 'flask', 'sickle', 'traps', 'prism', 'bomb']; // no duo pairs, no evolutions with the artifacts above
 
 assert.equal(GAME_VERSION, 'v100');
-assert.equal(PROTO, 66); // #761 the wall, the hot blade and the ram of the knight
+assert.equal(PROTO, 60); // #761 the wall, the hot blade and the ram of the knight
 
 // --- table: two variants for each plain weapon, one-line descriptions, stats patched only at level 5 ---
 {

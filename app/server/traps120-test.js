@@ -77,7 +77,7 @@ const put = (r, type, x, y) => {
 };
 
 test('protocol 42: trap rows are 6 wide on both sides', () => {
-	assert.equal(PROTO, 66); // #761 the wall, the hot blade and the ram of the knight
+	assert.equal(PROTO, 60); // #761 the wall, the hot blade and the ram of the knight
 	assert.equal(TR_STRIDE, 6);
 });
 

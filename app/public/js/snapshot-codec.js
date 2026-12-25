@@ -3,7 +3,8 @@
 // Format reference: DESIGN.md, «Снимок s».
 
 export const LIVING_PROTOCOL = '6'; // #683: moving Lord fronts and cast timestamps.
-export const PROTO = 66; // #761: p[16][9] of the knight lists his walls, the heat of the blade, the ram and the shots thrown back, forgefx 40 to 42. 59 to 65 belong to the other weapons of this release.
+export const PROTO = 60; // #761: p[16][9] of the knight lists his walls, the heat of the blade, the ram and the shots thrown back, forgefx 40 to 42.
+// 59 — #750: the rows of the smith carry a second hammer and a standing anvil, an older page would misread them.
 // 58 — #699: the main lightning comes out of the cloud as forgefx 26, an older page would not draw it at all.
 // 57 — #694: the first row of the storm caller in p[16][9] is the leap, an older page would draw a rope from it.
 // 56 — #710: p[16][11] lists the threads that hang now, 'thread' only sounds. 55 was never released.

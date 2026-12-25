@@ -53,7 +53,7 @@ function makeStore(backend, t0 = Date.UTC(2026, 10, 10, 12)) {
 }
 
 assert.equal(GAME_VERSION, 'v100');
-assert.equal(PROTO, 66); // #761 the wall, the hot blade and the ram of the knight
+assert.equal(PROTO, 60); // #761 the wall, the hot blade and the ram of the knight
 
 // --- ids: only plain numbers are portal users ---
 assert.equal(bitrixUid('42'), '42');
