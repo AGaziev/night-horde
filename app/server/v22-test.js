@@ -53,7 +53,7 @@ function makeStore(backend, t0 = Date.UTC(2026, 10, 10, 12)) {
 }
 
 assert.equal(GAME_VERSION, 'v100');
-assert.equal(PROTO, 59); // #752 the flight, the circle and the toad
+assert.equal(PROTO, 60); // #752 the flight, the circle and the toad
 
 // --- ids: only plain numbers are portal users ---
 assert.equal(bitrixUid('42'), '42');
