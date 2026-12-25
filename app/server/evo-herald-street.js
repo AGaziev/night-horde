@@ -1,5 +1,5 @@
 // #759 «Улица» and «Площадь». A dash rings the bell, and the sound cuts a passage through the crowd, farther than
-// the ringer himself gets. For five seconds nobody enters it from the sides or from behind. The far end stays open.
+// the ringer himself gets. The same stroke throws back those at his heels. For five seconds nobody enters it from the sides or from behind. The far end stays open.
 // With the second card every stroke of the bell moves the walls apart.
 import { point, position, round } from './smithy-native.js';
 import { count, effectSource } from './arsenal-effects.js';
@@ -8,12 +8,14 @@ import { pushable, shove } from './evo-herald-push.js';
 const LONG = 420, BACK = 46, HALF = 62, WIDER = 38, MOST = 3;
 const LIFE = 5, SPEED = 1500, SPREAD = 260;
 const STEP = 36;                       // a body slides out, it never jumps
-const OPEN = 2, TOUCH = .4, BEAT = .5, SQUARE = .8, AGAIN = .6, KICK = 20, OVER = 34;
+const OPEN = 2, TOUCH = .4, BEAT = .5, SQUARE = .8, AGAIN = .6, OVER = 34;
+const REAR = 110, SLAM = 70;            // one dashes away from a crowd: its first rows at his heels are thrown back
+const KNOCK = 40, SWAY = .15;          // a stroke of the bell moves those at the wall that far, in that time
 
 export function dash(room, h, v) {
 	if (!h.dash) return;
 	const a = Math.atan2(h.dash.y, h.dash.x), from = point(h, a, -BACK);
-	v.street = { ...position(from), a, start: room.time, until: room.time + LIFE, steps: 0, was: HALF, beat: room.time, rung: 0, hit: new Map(), guests: new Set(), opened: new Set() };
+	v.street = { ...position(from), a, start: room.time, until: room.time + LIFE, steps: 0, was: HALF, beat: room.time, rung: 0, hit: new Map(), guests: new Set(), opened: new Set(), heels: new Map() };
 	count(h, 'heraldStreet');
 	room.fx.push(['forgefx', h.pid, 44, round(h.x), round(h.y), round(a * 100)]);
 }
@@ -42,16 +44,25 @@ export function rang({ room, h, b }, v, n = 1) {
 	room.fx.push(['forgefx', h.pid, 45, round(h.x), round(h.y), q.steps]);
 }
 
-export function step(c, v) {
+export function step(c, v, dt) {
 	const { room, h } = c, now = room.time, q = v.street;
 	if (!q) return;
 	if (now >= q.until) { v.street = null; return; }
 	const wide = half(q, now), far = Math.min(LONG, BACK + (now - q.start) * SPEED), young = now - q.start < .4;
 	const mid = point(q, q.a, LONG / 2), src = effectSource(c.src, 'heraldStreet');
 	const nx = Math.cos(q.a), ny = Math.sin(q.a);
-	for (const e of room.grid.query(mid.x, mid.y, Math.hypot(LONG / 2, wide + OVER) + room.maxEnemyR + 24, [])) {
+	for (const e of room.grid.query(mid.x, mid.y, Math.hypot(LONG / 2, wide + OVER) + room.maxEnemyR + (young ? REAR + SLAM : 24), [])) {
 		if (e.dead) continue;
 		const { u, w } = local(q, e), side = w < 0 ? -1 : 1, deep = wide + e.r - Math.abs(w), pad = e.r * .6;
+		if (young && u < -pad + 2 && u > -REAR && deep > 0) {
+			if (!q.opened.has(e.id)) {
+				q.opened.add(e.id);
+				q.heels.set(e.id, now + SWAY);
+				q.hit.set(e.id, now);
+				room.hurtEnemy(e, c.power * OPEN, h, src);
+			}
+		}
+		if (now < (q.heels.get(e.id) ?? 0) && !e.dead && pushable(e, now)) shove(room, e, e.x - nx * SLAM * dt / SWAY, e.y - ny * SLAM * dt / SWAY);
 		if (u < -pad || u > far + pad || deep < -OVER) { if (u > LONG) q.guests.delete(e.id); continue; }
 		const free = pushable(e, now);
 		// The front of the opening strikes everybody in its way once, the big ones too.
@@ -67,9 +78,12 @@ export function step(c, v) {
 			q.hit.set(e.id, now);
 			room.hurtEnemy(e, c.power * (c.b.heraldSquare ? SQUARE : BEAT), h, src);
 			if (e.dead) continue;
-			if (deep <= 0 && free) shove(room, e, e.x - ny * side * STEP, e.y + nx * side * STEP);
 		}
-		if (deep <= 0) continue;
+		const sway = q.rung && now - q.beat < SWAY && free && u > 0 ? KNOCK * dt / SWAY : 0;
+		if (deep <= 0) {
+			if (sway) shove(room, e, e.x - ny * side * sway, e.y + nx * side * sway);
+			continue;
+		}
 		if (!young && u > LONG - 30 && deep > 24) { q.guests.add(e.id); continue; }
 		if (now - (q.hit.get(e.id) ?? -9) > AGAIN) {
 			q.hit.set(e.id, now);
@@ -77,9 +91,10 @@ export function step(c, v) {
 			if (e.dead) continue;
 		}
 		if (!free) continue;
-		// Out by the shortest way: through the nearer wall or back where he came from.
-		if (u < deep && u < 40) shove(room, e, e.x - nx * Math.min(STEP, u + pad + KICK), e.y - ny * Math.min(STEP, u + pad + KICK));
-		else { const d = Math.min(STEP, deep + KICK) * side; shove(room, e, e.x - ny * d, e.y + nx * d); }
+		// Out by the shortest way: through the nearer wall or back where he came from. He stops right at the wall and
+		// leans on it: thrown any farther he would walk in and be thrown out again, and the whole crowd would tremble.
+		if (u < deep && u < 40) shove(room, e, e.x - nx * Math.min(STEP, u + pad), e.y - ny * Math.min(STEP, u + pad));
+		else { const d = Math.min(STEP, deep + sway) * side; shove(room, e, e.x - ny * d, e.y + nx * d); }
 	}
 }
 

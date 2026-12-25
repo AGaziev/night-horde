@@ -4266,18 +4266,5 @@
       48,
       95
     ]
-  },
-  "evo_herald_wall": {
-    "file": "evo_herald_wall.png",
-    "cell": [
-      48,
-      64
-    ],
-    "frames": 2,
-    "fps": 0,
-    "anchor": [
-      24,
-      63
-    ]
   }
 }

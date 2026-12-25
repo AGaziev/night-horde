@@ -145,7 +145,7 @@ export function step(c, dt, old) {
 	if (b.heraldAlarm && moved <= LEAP) toll.step(c, v, moved, {
 		rang, ring: (at, wait, r, power, n) => pulse(v, at, now + wait, r, TOLL + n, power, effectSource(c.src, 'heraldAlarm')),
 	});
-	if (v.street) street.step(c, v);
+	if (v.street) street.step(c, v, dt);
 	// A contact can enqueue a fork. Always finish the original pass first.
 	for (let i = v.waves.length - 1; i >= 0; i--) {
 		const q = v.waves[i];

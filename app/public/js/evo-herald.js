@@ -162,32 +162,37 @@ function street(view, q) {
 		frame(ctx, renderer.sprites.get('evo_herald_arc'), 1, 0, 0, size * .44, size, alpha * [1, .6, .35][k] * clamp((.5 - age) / .12));
 		ctx.restore();
 	}
-	// Three curtains of trembling air, cut into narrow strips: a ripple runs along the upper edge, and whoever stands behind stays in sight.
-	const sheet = renderer.sprites.get('evo_herald_wall');
-	if (!sheet) return;
-	ctx.imageSmoothingEnabled = false;
-	ctx.globalCompositeOperation = 'lighter';
-	const curtain = (from, to, ox) => {
-		const dx = to[0] - from[0], dy = to[1] - from[1], d = Math.hypot(dx, dy), ax = dx / d, ay = dy / d, n = Math.max(1, Math.round(d / 8)), w = d / n;
-		const vx = ox * .5 * Math.abs(ay), vy = -.3 - .7 * Math.abs(ax), mid = sheet.cw / 2 - 4;
+	// Another one slams the way behind him.
+	if (age < .3) {
+		ctx.save();
+		ctx.translate(...at(-age * 330, 0));
+		ctx.rotate(a / 1000 + Math.PI);
+		frame(ctx, renderer.sprites.get('evo_herald_arc'), 1, 0, 0, 62, 150, alpha * clamp((.3 - age) / .12));
+		ctx.restore();
+	}
+	// The walls are the same sound as the heavy stroke, only it stands: a bright rim, and quiet echoes that leave it outwards.
+	const sheet = renderer.sprites.get('evo_herald_swell');
+	const wall = (from, to, out) => {
+		const dx = to[0] - from[0], dy = to[1] - from[1], d = Math.hypot(dx, dy), n = Math.max(1, Math.round(d / 32)), w = d / n + 1;
 		for (let i = 0; i < n; i++) {
-			const px = from[0] + dx * i / n, py = from[1] + dy * i / n;
+			const px = from[0] + dx * (i + .5) / n, py = from[1] + dy * (i + .5) / n;
 			// Every stroke runs along the walls away from the ringer.
-			const since = rung ? tm - beat / 100 - Math.hypot(px - hx, py - hy) / 900 : 9, hit = since > 0 ? clamp(1 - since / .35) : 0;
-			const h = 42 * (1 + .16 * Math.sin(w * i * .085 - view.now * 7) + .5 * hit) * (.6 + .4 * clamp(left / .5));
+			const since = rung ? tm - beat / 100 - Math.hypot(px - hx, py - hy) / 900 : 9, hit = since > 0 ? clamp(1 - since / .4) : 0;
 			ctx.save();
-			ctx.transform(ax, ay, -vx, -vy, px, py);
-			ctx.globalAlpha = .62 * alpha;
-			ctx.drawImage(sheet.img, mid, 0, 8, sheet.ch, 0, -h, w, h);
-			if (hit > 0) {
-				ctx.globalAlpha = .7 * alpha * hit;
-				ctx.drawImage(sheet.img, sheet.cw + mid, 0, 8, sheet.ch, 0, -h, w, h);
+			ctx.translate(px, py);
+			ctx.rotate(out);
+			ctx.rotate(RIGHT);
+			for (let k = 0; k < 2; k++) {
+				const go = (view.now * .8 + k / 2) % 1;
+				frame(ctx, sheet, 0, 0, -4 - 30 * go, w, 12, alpha * .34 * Math.sin(Math.PI * go));
 			}
+			frame(ctx, sheet, 0, 0, 0, w, 20 + 14 * hit, alpha * (.62 + .38 * hit));
 			ctx.restore();
 		}
 	};
-	for (const side of [-1, 1]) curtain(at(0, side * wide), at(far, side * wide), -ny * side);
-	curtain(at(-4, -wide), at(-4, wide), -nx);
+	const face = a / 1000;
+	for (const side of [-1, 1]) wall(at(0, side * wide), at(far, side * wide), face + side * RIGHT);
+	wall(at(-4, -wide), at(-4, wide), face + Math.PI);
 }
 
 // --- the bell in his hand ---

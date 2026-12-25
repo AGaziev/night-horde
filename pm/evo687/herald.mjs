@@ -41,6 +41,38 @@ const minds = {
 		const swing = v.extra?.[1] ?? 0;
 		return m.stop > v.t || (swing === 3 && v.foes.some(f => len(f) < 100)) ? minds.toll(v, m) : minds.call(v, m);
 	},
+	// A living player: looks where it is free, keeps his way for a while, turns by one key at a time and dashes away from the
+	// pack. He stands only when the bell has swung wide, the pack is close and nobody bites yet.
+	live(v, m) {
+		const bites = v.foes.filter(f => len(f) < 48).length, close = v.foes.filter(f => len(f) < 150).length, swing = v.extra?.[1] ?? 0;
+		if (m.stop > v.t && bites < 5) return { x: 0, y: 0 };
+		if (m.stop > 0 && m.stop <= v.t) { m.stop = 0; m.rest = v.t + 2.2; }
+		if (v.t > (m.rest ?? 0) && (swing === 3 && close >= 4 || swing === 2 && close >= 9) && bites < 3 && (!m.solo || m.solo === 'toll')) { m.stop = v.t + (m.long ? 1.5 : .45); return { x: 0, y: 0 }; }
+		const free = a => {
+			let n = 0;
+			for (const f of v.foes) {
+				const d = len(f), along = (f.x * Math.cos(a) + f.y * Math.sin(a)), side = Math.abs(f.y * Math.cos(a) - f.x * Math.sin(a));
+				if (d < 60) n += along > 0 ? 3 : 0;
+				if (along > 0 && along < 300 && side < 60) n += 1.6 - along / 260;
+			}
+			// The run bends all the time, so that the pack stays in sight.
+			return n + (m.a === undefined ? 0 : .5 * Math.abs(Math.atan2(Math.sin(a - m.a - .5 * m.bend), Math.cos(a - m.a - .5 * m.bend))));
+		};
+		m.bend ??= 1;
+		if (m.a === undefined || v.t >= m.next) {
+			let best = Infinity, to = 0;
+			for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, n = free(a); if (n < best) { best = n; to = a; } }
+			// One key at a time: never straight back.
+			const turn = m.a === undefined ? 0 : Math.atan2(Math.sin(to - m.a), Math.cos(to - m.a));
+			m.a = m.a === undefined ? to : m.a + Math.sign(Math.round(turn / (Math.PI / 4))) * Math.PI / 4;
+			m.next = v.t + (Math.abs(turn) > 1.2 ? .16 : .42);
+			if ((!m.solo || m.solo === 'street') && v.foes.filter(f => len(f) < 140).length >= 4 && v.t - (m.dash ?? -9) > 12.2) {
+				m.dash = v.t;
+				return { x: Math.cos(to), y: Math.sin(to), dash: true, a: m.a = to };
+			}
+		}
+		return { x: Math.cos(m.a), y: Math.sin(m.a) };
+	},
 	// One big foe: keeps him on the line between the bells.
 	duel(v) {
 		const b = v.foes.reduce((a, f) => (!a || f.id < a.id ? f : a), null), q = v.state?.[0];
@@ -52,11 +84,22 @@ const minds = {
 };
 const scene = (cards, mind, at = 165, extra = {}) => ({
 	cards: [...deck, ...cards], hp: 700, at, waves: true, ...extra,
-	async play({ human }) { const m = { long: cards.includes('heraldStrikes') }; await human(extra.ms ?? 20000, v => minds[mind](v, m)); },
+	async play({ human }) { const m = { long: cards.includes('heraldStrikes'), solo: extra.solo }; await human(extra.ms ?? 20000, v => minds[mind](v, m)); },
 });
 const C = ['heraldCall', 'heraldPeal'], T = ['heraldAlarm', 'heraldStrikes'], S = ['heraldStreet', 'heraldSquare'];
 const thick = ({ spawn }) => {
 	for (let i = 0; i < 44; i++) { const a = i / 44 * 12.566, r = 240 + (i % 4) * 55; spawn(r * Math.cos(a), r * Math.sin(a), i % 9 ? (i % 2 ? 'ghoul' : 'skel') : 'brute', 1.6); }
+};
+// An endless ordinary crowd and nothing else on the field: what the bells do is all there is to see.
+const flood = ({ room, h, spawn }) => {
+	const tick = room.tick;
+	let n = 0;
+	const more = r => { const a = n * 2.4, far = r + n % 5 * 34; n++; spawn(far * Math.cos(a), far * Math.sin(a), n % 13 ? (n % 2 ? 'ghoul' : 'skel') : 'brute', 2.2); };
+	for (let i = 0; i < 60; i++) more(230);
+	room.tick = function (dt) {
+		if (this.tickNo % 3 === 0 && this.enemies.filter(e => !e.dead && Math.hypot(e.x - h.x, e.y - h.y) < 900).length < 95) more(620);
+		return tick.call(this, dt);
+	};
 };
 // A dense chase from one side that lives long enough to be seen.
 const chase = ({ spawn, room }) => { room.events.next = room.nextEliteT = room.nextInvasionT = Infinity; for (let i = 0; i < 60; i++) spawn(-150 - 26 * (i % 10), -110 + 44 * Math.floor(i / 10), i % 11 ? (i % 2 ? 'ghoul' : 'skel') : 'brute', 4); };
@@ -93,6 +136,9 @@ export const scenes = {
 	street1: scene([S[0]], 'street', 165, { setup: thick }), street: scene(S, 'street', 240, { setup: chase, hp: 1500, ms: 14000 }), streetPal: scene(S, 'street', 240, { ally: 'witch', setup: pal, hp: 1500 }),
 	// The very scene `trio` of the retired moves: the same crowd, friend, health and time.
 	trio: scene([C[0], T[0], ...S], 'all', 240, { ally: 'witch', setup: thick, hp: 1500 }),
+	live: scene([...C, ...T, ...S], 'live', 240, { hp: 900, ms: 26000, setup: thick }),
+	film: scene([...C, ...T, ...S], 'live', 240, { hp: 900, ms: 26000, setup: flood, waves: false }),
+	liveCall: scene(C, 'live', 240, { hp: 900, ms: 14000, solo: 'call', setup: thick }), liveToll: scene(T, 'live', 240, { hp: 900, ms: 14000, solo: 'toll', setup: thick }), liveStreet: scene(S, 'live', 240, { hp: 900, ms: 16000, solo: 'street', setup: thick }),
 	all: scene([C[0], T[0], ...S], 'all', 240, { ally: 'witch', setup: pal, hp: 1500 }), boss: scene([C[0], T[0], S[0]], 'duel', 175, { setup: boss, waves: false, hp: 900 }),
 	bare: scene([], 'run', 165),
 	offer: hand(['width', 'edge', 'reach', 'grip', 'teeth', 'spring', 'width'], 'heraldCall'),

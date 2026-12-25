@@ -312,3 +312,29 @@ test('#759 смерть, выход, телепорт и финал снимаю
 		assert.equal(extraRow(s.h, s.room), null);
 	}
 });
+
+test('#759 улица при бегстве: погоню отбрасывает, она стоит у стены и не дрожит', () => {
+	const s = scene(['heraldStreet'], { still: false });
+	quiet(s);
+	const chase = [];
+	for (let i = 0; i < 40; i++) {
+		const a = Math.PI / 2 + .1 + i / 40 * (Math.PI - .2), r = 70 + i % 5 * 32;
+		chase.push(s.enemy(Math.cos(a) * r, Math.sin(a) * r));
+	}
+	const heels = chase.filter(e => e.x > -130 && e.x < -60 && Math.abs(e.y) < 60), was = new Map(heels.map(e => [e, e.x]));
+	s.dash(1);
+	s.go(.4);
+	assert.ok(heels.length > 3);
+	for (const e of heels) assert.ok(loss(e) > 0 && e.x < was.get(e) - 25, 'ближних отбросило');
+	// Turned back on his own way by more than two units in one tick: this is what the eye takes for trembling.
+	let back = 0;
+	const last = new Map();
+	s.go(4, 0, 0, () => {
+		for (const e of chase) {
+			const p = last.get(e), dx = p ? e.x - p.x : 0, dy = p ? e.y - p.y : 0;
+			if (p && dx * p.dx + dy * p.dy < -2) back++;
+			last.set(e, { x: e.x, y: e.y, dx, dy });
+		}
+	});
+	assert.ok(back / chase.length / 4 < .2, 'разворотов на врага в секунду ' + back / chase.length / 4);
+});
