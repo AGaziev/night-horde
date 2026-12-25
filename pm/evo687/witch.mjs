@@ -34,6 +34,13 @@ const lapper = () => { let a = null, seen = 0; return v => {
 	const x = a.x - v.me.x, y = a.y - v.me.y, d = Math.hypot(x, y) || 1, pull = Math.max(-.8, Math.min(.8, (d - 100) / 60));
 	return { ...dir(x / d * pull - y / d, y / d * pull + x / d), dash: tight(v) >= 3 };
 }; };
+// One calm, even circle straight through a standing crowd, then a walk away to watch the toad (#752, the mushrooms part the crowd).
+const lane = () => { let c = null; return v => {
+	c ??= { x: v.me.x, y: v.me.y + 125 };
+	if (v.extra?.[2]) { const h = heap(v, 200); return h ? { ...dir(-h.x, -h.y), dash: false } : { x: 0, y: 0 }; }
+	const x = c.x - v.me.x, y = c.y - v.me.y, d = Math.hypot(x, y) || 1, pull = Math.max(-.8, Math.min(.8, (d - 125) / 50));
+	return { ...dir(x / d * pull + y / d, y / d * pull - x / d), dash: false };
+}; };
 const start = at => ({ room }) => { room.time = at; room.bossAt = []; room.events.next = room.nextEliteT = Infinity; };
 const wave = (cards, think, at, more = {}) => ({ cards, waves: true, hp: 600, async play({ human }) { await human(more.ms ?? 20000, think); }, ...more, setup(x) { start(at)(x); more.pre?.(x); } });
 
@@ -52,6 +59,10 @@ const pairPlay = think => { let t0 = null; return v => {
 
 export const scenes = {
 	pair: wave(['blast', 'edge', 'sabbath', 'witchFlight', 'witchVirage', 'witchCircle', 'witchTsar'], pairPlay(lapper()), 280, { ms: 25000, hp: 1500, ally: 'ranger', allyAt: [-120, 60], pre: pairStart }),
+	lane: { cards: ['witchCircle'], hp: 1500, setup({ room, h, spawn }) {
+		start(200)({ room });
+		for (let i = 0; i < 74; i++) { const a = i * 2.4, r = 30 + (i % 10) * 26; if (Math.hypot(Math.cos(a) * r, Math.sin(a) * r + 125) > 70) spawn(Math.cos(a) * r, 125 + Math.sin(a) * r, i % 5 ? 'ghoul' : 'skel', 6); }
+	}, async play({ human }) { await human(11000, lane()); } },
 	flight: wave([...plain, 'witchFlight'], flier, 200, { pre: crowd(44, 2) }),
 	virage: wave([...plain, 'witchFlight', 'witchVirage'], flier, 280, { ms: 5000, pre: crowd(64, 2) }),
 	circle: wave([...plain, 'witchCircle'], ringer, 200, { pre: crowd(44, 2) }),
