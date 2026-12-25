@@ -12,6 +12,7 @@ import * as witch from './evo-witch.js';
 import * as spearmaiden from './evo-spearmaiden.js';
 import * as stormcaller from './evo-stormcaller.js';
 import * as alchemist from './evo-alchemist.js';
+import { loosen } from './evo-alchemist-glass.js';
 import * as knight from './evo-knight.js';
 import * as smith from './evo-smith.js';
 import * as herald from './evo-herald.js';
@@ -523,6 +524,7 @@ function movement(c, dt) {
 }
 
 export function tickArsenal(room, dt) {
+	if (room.glass?.size) loosen(room); // #758
 	for (const h of room.heroes.values()) {
 		if (!h.arsenal) continue;
 		if (!usable(room, h)) {

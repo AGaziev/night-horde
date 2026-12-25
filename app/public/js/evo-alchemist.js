@@ -1,4 +1,5 @@
 import { stamp } from './evo-sprites.js';
+import { P } from './game.js';
 
 const clamp = v => Math.max(0, Math.min(1, v));
 const goldSheets = new WeakMap();
@@ -64,12 +65,12 @@ function decals(game) {
 }
 
 // Ready voices of the sound engine. A row of boiling pools climbs in pitch.
-function say(game, kind, x, y, n = 0) {
+function say(game, kind, x, y) {
 	const s = game.sound;
 	if (!s?.at || !s.ready?.()) return;
 	try {
 		if (kind === 'strike') return s.fx(['dashcut', game.me], game);
-		const v = s.at('snap', game, x, y, kind === 'ring' ? .2 : .24, 0, kind === 'ring' ? .05 : .3);
+		const v = s.at('snap', game, x, y, .24, 0, .3);
 		if (!v) return;
 		if (kind === 'ripe') {
 			for (const [f, at] of [[1568, 0], [2093, .07]]) s.tone(v.out, v.t + at, 'sine', f, f, .22, .4);
@@ -77,33 +78,30 @@ function say(game, kind, x, y, n = 0) {
 			s.hiss(v.out, v.t, 'highpass', 5200, 2600, .9, .14, .7);
 			s.tone(v.out, v.t, 'triangle', 2400, 900, .16, .3);
 		} else if (kind === 'ring') {
-			// The ringing climbs a scale while it runs over the crowd.
-			const f = 1318 * [1, 1.122, 1.26, 1.498, 1.682, 2, 2.245, 2.52][n % 8];
-			s.tone(v.out, v.t, 'sine', f, f * .99, .3, .34);
-			s.tone(v.out, v.t, 'sine', f * 2.76, f * 2.7, .12, .16);
-			s.hiss(v.out, v.t, 'highpass', 6500, 4200, .8, .07, .4);
+			// One long ring for the whole flask, however many bodies break: a chord that scatters downwards.
+			for (const [f, at, l] of [[2637, 0, .5], [3520, .05, .42], [2093, .12, .5], [2960, .2, .36], [1568, .3, .6], [2349, .42, .4]]) {
+				s.tone(v.out, v.t + at, 'sine', f, f * .99, l, .26);
+				s.tone(v.out, v.t + at, 'sine', f * 2.76, f * 2.7, l * .3, .09);
+			}
+			s.hiss(v.out, v.t, 'highpass', 6500, 3600, .8, .34, .5);
 		} else if (kind === 'burst') { s.thump(v.out, v.t, 95, 45, .18, .8); s.hiss(v.out, v.t, 'bandpass', 2400, 500, 1.2, .3, .8); }
 	} catch { /* A lost sound never breaks a frame. */ }
 }
 
-const rings = new WeakMap();
+const rung = new WeakMap(); // game -> the alchemists whose last flask has already rung
 // An event is heard and laid on the ground once, whichever layer meets it first.
-function meet(game, fx, own) {
+function meet(game, fx, own, pid) {
 	if (fx.met) return;
 	fx.met = true;
 	const [type, x, y] = fx.data, list = decals(game), at = fx.start;
 	if (list.length > 60) list.splice(0, 20);
 	if (type === 10) { say(game, 'strike', x, y); if (own) game.shake = Math.max(game.shake || 0, 3); }
 	if (type === 13) list.push({ x, y, at, own });
-	if (type === 40) { say(game, 'pour', x, y); if (own) game.shake = Math.max(game.shake || 0, 2.5); }
-	if (type === 41) {
-		const row = rings.get(game) || { n: 0, at: -9 };
-		row.n = at - row.at < .5 ? row.n + 1 : 0;
-		row.at = at;
-		rings.set(game, row);
-		say(game, 'ring', x, y, row.n);
-		if (own) game.shake = Math.max(game.shake || 0, 1.5);
-	}
+	if (type !== 40 && type !== 41) return;
+	if (!rung.has(game)) rung.set(game, new Set());
+	const heard = rung.get(game);
+	if (type === 40) { heard.delete(pid); say(game, 'pour', x, y); if (own) game.shake = Math.max(game.shake || 0, 2.5); }
+	else if (!heard.has(pid)) { heard.add(pid); say(game, 'ring', x, y); if (own) game.shake = Math.max(game.shake || 0, 2); }
 }
 
 // --- Oil, fire and the salamander
@@ -371,7 +369,7 @@ export function draw(view) {
 	const { ctx, renderer, game, state, prev, extra, t, tm, layer, events, own, x, y } = view;
 	const art = renderer.sprites, bottle = art.get('evo_quick'), splash = art.get('evo_tide');
 	const alpha = own ? 1 : .6, pale = own ? 1 : .5;
-	for (const fx of events) meet(game, fx, own);
+	for (const fx of events) meet(game, fx, own, view.row[P.pid]);
 	if (layer === 'ground') {
 		ground(ctx, art, view, pale);
 		if (!state) return;

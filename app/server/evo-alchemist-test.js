@@ -520,3 +520,59 @@ test('#758 With the development the shards make new glass, three steps deep and 
 	g.run(5);
 	assert.equal(g.stat('alchemistShatter'), 16);
 });
+
+test('#758 A blow taken by fresh glass is not lost, it comes back when the glass rings', () => {
+	const hurt = blow => {
+		const f = fight(['alchemistGlass'], { ally: true, flask: false }), e = f.foe(200, 0, 1e4);
+		e.speed = 0;
+		throwAfter(f, .7, .45);
+		f.room.hurtEnemy(e, blow, f.b, { weapon: 'x', tags: [], raw: true });
+		f.run(1.2);
+		assert.equal(f.stat('rung'), 1);
+		return 1e4 - e.hp;
+	};
+	assert(hurt(905) - hurt(5) > 899);
+});
+
+test('#758 A body that dies in glass still breaks and hurts the neighbour', () => {
+	const f = fight(['alchemistGlass'], { flask: false }), a = f.foe(200, 0, 1e4), b = f.foe(240, 0, 1e4);
+	a.speed = b.speed = 0;
+	throwAfter(f, .7, .45);
+	f.run(.8);
+	const hp = b.hp;
+	f.room.hurtEnemy(a, 1e6, f.h, { weapon: 'x', tags: [], raw: true });
+	assert(a.dead);
+	f.run(.3);
+	assert.equal(f.stat('rung'), 2);
+	assert(b.hp < hp);
+});
+
+test('#758 Nobody stays in glass without the one who threw it: a fall, a disconnect, the finale and a jump let go', () => {
+	for (const reason of ['down', 'offline', 'finale', 'jump']) {
+		const f = fight(['alchemistGlass', 'alchemistShatter'], { ally: true, flask: false });
+		const pack = [[200, 0], [230, 0], [215, 30]].map(q => f.foe(...q, 1e4));
+		for (const e of pack) e.speed = 0;
+		throwAfter(f, .7, .45);
+		assert.equal(glassy(f).length, 3, reason);
+		if (reason === 'down') f.h.st = 1;
+		if (reason === 'offline') f.h.offline = true;
+		if (reason === 'jump') { f.h.x += 400; f.h.y += 40; }
+		if (reason === 'finale') f.h.arsenalState.evo.finale = 'old';
+		f.run(.3);
+		assert.equal(glassy(f).length, 0, reason);
+		assert.equal(f.room.glass.size, 0, reason);
+		for (const e of pack) assert(!(e.stunT > f.room.time) && !e.glass, reason);
+	}
+});
+
+test('#758 A second flask on the same bodies glazes nobody twice', () => {
+	const f = fight(['alchemistGlass'], { flask: false });
+	const pack = Array.from({ length: 6 }, (_, i) => f.foe(200 + i * 20, 0, 1e4));
+	for (const e of pack) e.speed = 0;
+	throwAfter(f, 1.2, .45);
+	assert.equal(glassy(f).length, 6);
+	throwAfter(f, .7, .45);
+	// The second flask falls on what is glass already: nothing is glazed twice.
+	assert.equal(f.stat('glazed'), 6);
+	assert.equal(new Set(f.h.arsenalState.evo.flask.bodies).size, f.room.glass.size);
+});

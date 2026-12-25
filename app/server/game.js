@@ -5103,7 +5103,7 @@ export class Room {
 		if (e.ai === 'flee' && !h) return 0; // the golden shade is the players' catch only
 		if (e.immuneT > this.time) return 0; // the finale Lord while he comes out
 		if (e.hold && deferred(e, h, src)) return owe(e, dmg, h, src);
-		if (e.glassUntil > this.time && e.glass && blow(this, e)) return 0; // #758
+		if (e.glassUntil > this.time && e.glass && blow(this, e, dmg, h, src)) return 0; // #758
 		if (src.living) {
 			// Keep crowds and early bosses manageable without speeding up the final duel.
 			const scale = e.finLord ? 1 : e.boss ? 1.65 : 1 + .014 * Math.min(h.level - 1, 40);

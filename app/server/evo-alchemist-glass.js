@@ -18,19 +18,40 @@ const level = t => STAGES.filter(s => t >= s - 1e-6).length;
 function glaze(room, h, m, e, gen, ring = 0) {
 	const now = room.time;
 	e.glassUntil = now + STAY;
-	e.glass = { h, gen, at: now, ring };
+	e.glass = { h, own: m, gen, at: now, ring, owed: [] };
 	e.windT = 0;
 	if (e.fuseT > 0) e.fuseT = 0;
 	room.stun(e, STAY);
+	e.glass.stun = e.stunT;
 	m.bodies.add(e);
+	(room.glass ??= new Set()).add(e);
 	count(h, gen ? 'alchemistShatter' : 'glazed');
 }
 
 // Room.hurtEnemy asks first: true — the fresh glass takes the blow and will ring as soon as it is firm.
-export function blow(room, e) {
+// What it took comes back at that moment, so nobody in the squad loses a blow to it.
+const OWED = 12;
+export function blow(room, e, dmg, h, src) {
 	const q = e.glass, now = room.time;
 	q.ring ||= Math.max(now, q.at + FIRM);
-	return now < q.at + FIRM - 1e-6;
+	if (now >= q.at + FIRM - 1e-6) return false;
+	if (q.owed.length < OWED) q.owed.push([dmg, h, src]);
+	else q.owed.at(-1)[0] += dmg;
+	return true;
+}
+
+function clear(room, e) {
+	const q = e.glass, now = room.time;
+	q.own.bodies.delete(e);
+	room.glass.delete(e);
+	e.glass = null;
+	e.glassUntil = 0;
+	if (e.stunT === q.stun) e.stunT = Math.min(q.stun, now + .15); // somebody else's stun stays as it was
+}
+
+// Whose hero fell, left or began anew is flesh again at once: there would be nobody to break it.
+export function loosen(room) {
+	for (const e of room.glass ?? []) if (e.glass?.own !== e.glass?.h.arsenalState?.evo?.flask || !room.heroes.has(e.glass.h.pid)) clear(room, e);
 }
 
 function target({ room, h }, r) {
@@ -66,13 +87,12 @@ function smash(c, m, q) {
 
 function burst(c, m, e) {
 	const { room, h } = c, now = room.time, { gen } = e.glass, src = effectSource(c.src, 'alchemistGlass'), at = position(e);
-	m.bodies.delete(e);
-	e.glassUntil = 0;
-	e.glass = null;
-	e.stunT = Math.min(e.stunT, now + .15);
+	const { owed } = e.glass;
+	clear(room, e);
 	room.fx.push(['forgefx', h.pid, 41, round(at.x), round(at.y), round(e.r), gen]);
 	count(h, 'rung');
 	if (!e.dead) room.hurtEnemy(e, c.power * SELF, h, src);
+	for (const q of owed) if (!e.dead) room.hurtEnemy(e, ...q);
 	let cuts = 0;
 	const near = room.grid.query(at.x, at.y, REACH + room.maxEnemyR, []).filter(o => o !== e && !o.dead && distance(at, o) <= REACH + .5 * o.r);
 	for (const o of near.sort((a, b) => distance(at, a) - distance(at, b))) {
@@ -103,9 +123,8 @@ export function stepGlass(c, m) {
 	}
 	if (m.flight && now >= m.flight.at) { const q = m.flight; m.flight = null; smash(c, m, q); }
 	for (const e of [...m.bodies]) {
-		if (!e.glass || e.glass.h !== h) m.bodies.delete(e);
-		else if (e.dead || e.glass.ring && now >= e.glass.ring) burst(c, m, e);
-		else if (now >= e.glassUntil) { m.bodies.delete(e); e.glass = null; }
+		if (e.dead || e.glass.ring && now >= e.glass.ring) burst(c, m, e);
+		else if (now >= e.glassUntil) clear(room, e);
 	}
 }
 
