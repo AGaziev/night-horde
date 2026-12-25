@@ -1,7 +1,7 @@
 // The same scenes as run.mjs, filmed frame by frame: the server and the page share a clock that moves only between
 // two frames, so a loaded machine cannot spoil the recording.
 //   PLAYWRIGHT=/path/to/playwright/index.mjs node pm/evo687/steps.mjs <hero> <scene,scene> [out dir]
-// KEYS=1 shows the held keys. Result: play.mp4 (1280x720, 30 frames a second, normal speed), proof.json.
+// KEYS=1 shows the held keys and the title of the scene. Result: play.mp4 (1280x720, 30 frames a second, normal speed), proof.json.
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -36,7 +36,10 @@ function stopwatch(keys) {
 		box.style.cssText = 'position:fixed;left:230px;top:620px;z-index:99999;font:700 34px/48px Arial;color:#ffe14d;background:#000c;padding:0 14px;border-radius:8px;pointer-events:none';
 		film.keys = text => { box.textContent = 'клавиши: ' + (text || '—'); };
 		film.keys('');
-		document.body.append(box);
+		const title = document.createElement('div');
+		title.style.cssText = 'position:fixed;left:0;right:0;top:86px;z-index:99999;text-align:center;font:700 30px/44px Arial;color:#fff;text-shadow:0 0 6px #000,0 2px 3px #000;pointer-events:none';
+		title.textContent = keys.title ?? '';
+		document.body.append(box, title);
 	});
 }
 function look() {
@@ -70,7 +73,7 @@ try {
 			const p = await ctx.newPage();
 			p.setDefaultTimeout(90000);
 			p.on('pageerror', e => errors.push(e.stack.slice(0, 600)));
-			await p.addInitScript(stopwatch, !!process.env.KEYS);
+			await p.addInitScript(stopwatch, process.env.KEYS ? { title: scene.title } : null);
 			await p.addInitScript(id => { for (const [k, v] of Object.entries({ name: 'Проверка', mode: 'lunch', hero: id, unlockall: '1' })) localStorage.setItem('nh.' + k, v); }, hero);
 			await p.goto('http://127.0.0.1:' + ready + '/');
 			await p.waitForFunction(() => window.__nh?.net.connected && __nh.renderer.sprites.ready);

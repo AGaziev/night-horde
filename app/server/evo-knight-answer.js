@@ -7,7 +7,7 @@ import { spark, wrap } from './evo-knight-body.js';
 const TURN = 70 * Math.PI / 180, RUNUP = 45;
 const FACE = Math.cos(70 * Math.PI / 180), SOFT = .4;
 // The blade is grey, light and white after so many blows. Between two blows on the shield at least EVERY.
-const STAGE = [1, 3, 5], FULL = STAGE.at(-1), EVERY = .28;
+const STAGE = [1, 2, 4], FULL = STAGE.at(-1), EVERY = .28;
 const PLATE = 46, SHOVE = 34, CROWD = 3;
 const stage = n => STAGE.filter(k => n >= k).length;
 const KEEP = 6, LOWER = .3;

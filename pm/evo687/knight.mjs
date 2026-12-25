@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 // Fights of the knight for #687. A plausible deck, real waves, eight keys and eyes that open every 180 ms.
 const D = Math.hypot;
 const crowd = (v, r = 280) => {
@@ -73,4 +74,11 @@ export const scenes = {
 	avalancheStill: { cards: ['teeth', 'outpost', 'knightAvalanche'], hp: 900, setup: pack(60, 4), async play({ wait, press }) { await wait(500); await press('A', 950); await wait(350); await press('A', 950); await wait(350); await press('D', 1300); await wait(900); } },
 	repayStill: { cards: ['teeth', ...A, 'knightRepay'], hp: 900, setup: x => { pack(24, 4)(x); for (let i = 0; i < 5; i++) x.spawn(330, -80 + i * 40, 'spitter', 6); }, async play({ wait, press }) { await wait(300); await press('D', 2600); await press('W', 900); await wait(700); } },
 	answerStill: { cards: ['teeth', ...A], hp: 900, setup: pack(46, 4), async play({ wait, press }) { await wait(300); await press('D', 2300); await press('W', 900); await wait(700); } },
+	// For the owner: one move at a time, long smooth runs.
+	showWall: { title: 'Застава и Обвал', cards: ['teeth', 'outpost', 'knightAvalanche'], hp: 900, setup: pack(60, 2), async play({ wait, press }) { await wait(400); await press('A', 900); await wait(330); await press('A', 900); await wait(330); await press('D', 1500); await wait(500); } },
+	showAnswer: { title: 'Ответный удар и Сполна', cards: ['teeth', ...A, 'knightRepay'], hp: 900, setup: x => { pack(34, 3)(x); for (let i = 0; i < 6; i++) x.spawn(380 + i % 2 * 60, -120 + i * 48, 'spitter', 4); }, async play({ wait, press }) { await wait(200); await press('D', 2500); await press('W', 1300); await wait(300); } },
+	showRam: { title: 'Щитом вперёд и Напролом', cards: ['teeth', ...R, 'knightOnrush'], hp: 900, setup: pack(60, 2), async play({ wait, dash, press }) { await wait(500); await dash('D', 1700); await press('W', 700); await wait(700); } },
+	// The same crowd, partner and keys before #761 and after it.
+	pair: { cards: ['teeth', ...(fs.existsSync(new URL('../../app/server/evo-knight-wall.js', import.meta.url)) ? ['outpost', 'knightAvalanche', ...A, 'knightRepay', ...R, 'knightOnrush'] : ['outpost', 'knightDoor', 'knightOle', 'knightHares', 'knightSpringboard', 'knightAcrobats'])],
+		at: 300, hp: 900, ally: 'witch', setup: pack(70, 3), async play({ wait, press, dash }) { await wait(500); await press('A', 900); await wait(350); await press('D', 2300); await press('W', 900); await dash('A', 1500); await press('S', 800); await wait(400); } },
 };

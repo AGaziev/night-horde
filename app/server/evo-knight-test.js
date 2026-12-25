@@ -367,7 +367,7 @@ test('#761 Ответный удар: blows on the shield weaken and heat the bl
 	assert.ok(soft > 0 && Math.abs(soft / open - .4) < .05, soft + ' of ' + open);
 	const stages = [];
 	for (let i = 0; i < 6; i++) { b.r.time += .3; h.arsenalState.evo.answer.seen = b.r.time; blow(front); stages.push(extraRow(h, b.r)[1][0]); }
-	assert.deepEqual(stages, [1, 2, 2, 3, 3, 3]);
+	assert.deepEqual(stages, [2, 2, 3, 3, 3, 3]); // one blow has come before, a full blade takes four
 	assert.ok(extraRow(h, b.r)[1][3] > 0, 'the moment of the white blade is in the row');
 });
 

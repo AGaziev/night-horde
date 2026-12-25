@@ -49,7 +49,7 @@ function offer(r, h, s) {
 	return can.sort((a, c) => (s.tries[a] ?? 0) - (s.tries[c] ?? 0))[0] ?? null;
 }
 
-const row = h => { const n = h.arsenalState.evo.answer.blows, at = globalThis.KNIGHT_STAGE ?? [1, 3, 5]; return at.filter(k => n >= k).length; };
+const row = h => { const n = h.arsenalState.evo.answer.blows, at = globalThis.KNIGHT_STAGE ?? [1, 2, 4]; return at.filter(k => n >= k).length; };
 
 const lead = {
 	stop(r, h, a) {
