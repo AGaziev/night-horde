@@ -49,7 +49,7 @@ test('#672 personal cards and repeat ranks survive results, storage and rebuildi
 		assert.equal(p.build.smithy.levels, true);
 		assert.deepEqual(p.build.smithy, { ...h.smithy, moves: MOVES });
 		assert.deepEqual(card.players[i].smithy, p.build.smithy);
-		const line = log.summary.find(s => s.includes(p.name) && s.includes('кузня'));
+		const line = log.summary.find(s => s.trimStart().startsWith(`${p.name}: кузня · `));
 		assert.match(line, i === 0 ? /Двузубец/ : /Ножны/);
 		assert.match(line, /×[2-9]|×[1-9]\d/);
 		assert.doesNotMatch(line, /57\/8|undefined|пропуск/);
