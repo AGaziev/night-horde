@@ -248,10 +248,19 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 			onPickClose?.(false);
 			setOpen(panel.hidden);
 		});
-		// Native dialogs remember the focused element at showModal(), before the item is hidden.
+		// Диалог запомнит кнопку в шапке на случай, если пункт исчезнет при смене режима.
 		panel.addEventListener('click', e => {
 			if (e.target.closest('button')) setOpen(false, true);
 		}, true);
+		for (const item of panel.querySelectorAll('[aria-controls="camp-circle-dialog"], [aria-controls="camp-role-dialog"]')) {
+			const dialog = $(item.getAttribute('aria-controls'));
+			dialog.addEventListener('cancel', e => {
+				e.preventDefault();
+				dialog.close();
+				setOpen(true);
+				item.focus({ preventScroll: true });
+			});
+		}
 		dropdown.addEventListener('keydown', e => {
 			if (e.key === 'Escape' && !panel.hidden) {
 				e.preventDefault();
