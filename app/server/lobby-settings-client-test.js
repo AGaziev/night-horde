@@ -20,9 +20,9 @@ try {
 	}
 	class Node {
 		constructor() {
-			this.children = []; this.style = {}; this.dataset = {}; this.attributes = {}; this.listeners = {}; this.classes = new Set(); this.writes = 0;
+			this.children = []; this.style = { setProperty() {}, removeProperty() {} }; this.dataset = {}; this.attributes = {}; this.listeners = {}; this.classes = new Set(); this.writes = 0;
 			const classes = this.classes;
-			this.classList = { toggle(c, on = !classes.has(c)) { if (on) classes.add(c); else classes.delete(c); return on; }, contains: (c) => classes.has(c) };
+			this.classList = { add: c => classes.add(c), toggle(c, on = !classes.has(c)) { if (on) classes.add(c); else classes.delete(c); return on; }, contains: (c) => classes.has(c) };
 		}
 		set textContent(value) { this.text = value; this.children = []; this.writes++; }
 		get textContent() { return (this.text ?? '') + this.children.map((n) => n.textContent).join(' '); }
@@ -31,12 +31,17 @@ try {
 		append(...children) { this.children.push(...children); }
 		replaceChildren(...children) { this.text = ''; this.children = children; }
 		setAttribute(key, value) { this.attributes[key] = value; }
+		getAttribute(key) { return this.attributes[key] ?? null; }
+		removeAttribute(key) { delete this.attributes[key]; }
+		focus() { document.activeElement = this; }
+		querySelectorAll() { return []; }
+		querySelector() { return null; }
 		contains(other) { return other === this || this.children.some((c) => c.contains?.(other)); }
 		addEventListener(type, f) { this.listeners[type] = f; }
 	}
 	const nodes = new Map();
 	const node = (id) => { if (!nodes.has(id)) nodes.set(id, new Node()); return nodes.get(id); };
-	Object.defineProperty(globalThis, 'document', { configurable: true, value: { getElementById: node, createElement: () => new Node(), activeElement: null } });
+	Object.defineProperty(globalThis, 'document', { configurable: true, value: { getElementById: node, createElement: () => new Node(), addEventListener() {}, activeElement: null } });
 	Object.defineProperty(globalThis, 'ResizeObserver', { configurable: true, value: class { observe() {} disconnect() {} } });
 	const { UI, lobbyConditions } = await import(pathToFileURL(path.join(tmp, 'ui.js')));
 
@@ -167,6 +172,18 @@ try {
 	assert.equal(lateBox.hidden, false);
 	assert.match(lateHint.textContent, /до последней трети забега/);
 	assert.equal(node('lobby-settings-conditions').textContent, 'Вместе против ночи · Полная ночь · 15 мин · Гиблая топь', 'the default line is unchanged');
+	const openHint = lateHint.textContent;
+	assert.match(openHint, /^Опоздавшие входят /);
+	ui.renderLobby({ ...lobby, open: false, lateJoin: true }, 1);
+	assert.match(lateHint.textContent, /только приглашённые к этому старту/i);
+	assert.match(lateHint.textContent, /до последней трети забега/);
+	assert.equal(late.disabled, false);
+	ui.renderLobby({ ...lobby, open: true }, 1);
+	assert.equal(lateHint.textContent, openHint);
+	ui.renderLobby({ ...lobby, open: false, lateJoin: false }, 1);
+	assert.match(lateHint.textContent, /После старта новые игроки не войдут/);
+	ui.renderLobby({ ...lobby, open: false, dailySelected: true }, 1);
+	assert.match(lateHint.textContent, /В испытание дня после старта не войти/);
 	ui.renderLobby({ ...lobby, lateJoin: false }, 1);
 	assert.equal(late.checked, false);
 	assert.match(lateHint.textContent, /В лобби заходят как обычно/);
@@ -183,6 +200,54 @@ try {
 
 	// Both doors shut: the line names the closed room first, then the closed run.
 	assert.equal(lobbyConditions({ ...lobby, open: false, lateJoin: false }), 'Вместе против ночи · Полная ночь · 15 мин · Гиблая топь · Закрытая комната · Вход после старта закрыт');
+
+	// #531. Один раз открываем условия у гостя и применяем снимки лобби от хоста.
+	const { setupCamp } = await import(pathToFileURL(path.join(tmp, 'camp.js')));
+	const root = node('screen-lobby'), conds = node('camp-conds');
+	root.querySelector = s => ['.camp-cu-shop', '.camp-cu-story'].includes(s) ? node(s) : null;
+	node('camp-pick').hidden = true;
+	const camp = setupCamp({ doc: document, win: {
+		innerWidth: 1280, innerHeight: 720, performance, matchMedia: q => ({ matches: q.includes('reduced-motion') }),
+	} });
+	function render(map, mode) {
+		const snapshot = { ...lobby, map, mode };
+		ui.renderLobby(snapshot, 2);
+		camp.render(snapshot, 2);
+	}
+	const trigger = () => conds.children[0];
+	render('field', 'night');
+	trigger().listeners.click();
+	const dialog = root.children.find(n => n.attributes.role === 'dialog');
+	const [content, close] = dialog.children;
+	const night = 'Полная ночь · 15 мин', lunch = 'Обед · 10 мин';
+	function check(mode, map) {
+		assert.equal(dialog.hidden, false);
+		assert.equal(line.textContent, 'Вместе против ночи · ' + mode + ' · ' + map);
+		assert.deepEqual(trigger().title.split('\n'), ['Условия комнаты', mode, map]);
+		assert.deepEqual(content.children.map(n => n.textContent), trigger().title.split('\n'));
+	}
+	check(night, 'Ночное поле');
+	assert.equal(document.activeElement, dialog);
+	close.focus();
+	for (const [map, mode, mapName, modeName] of [
+		['mire', 'night', 'Гиблая топь', night], ['mire', 'lunch', 'Гиблая топь', lunch],
+		['field', 'lunch', 'Ночное поле', lunch], ['field', 'night', 'Ночное поле', night],
+	]) {
+		render(map, mode);
+		check(modeName, mapName);
+		assert.equal(document.activeElement, close);
+		assert.equal(trigger().attributes['aria-expanded'], 'true');
+	}
+	close.listeners.click();
+	assert.equal(dialog.hidden, true);
+	assert.equal(document.activeElement, trigger());
+	assert.equal(trigger().attributes['aria-expanded'], 'false');
+
+	trigger().listeners.click();
+	camp.render({ ...lobby, host: 2 }, 2);
+	assert.equal(dialog.hidden, true);
+	assert.equal(document.activeElement, trigger());
+	assert.equal(trigger().getAttribute('aria-controls'), 'lobby-settings');
 
 	console.log('lobby settings client: open/closed room (#133), late join toggle (#134) and both, host panel folded/kept open/folded by countdown and entry, guest line without pickers, live line only on change with a flash, Daily, Horde, host handover: OK');
 } finally {

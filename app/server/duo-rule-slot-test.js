@@ -1,8 +1,12 @@
 // #342: rule duos (#231 wave 1) have their own place beside MAX_DUOS and a late pull of their partner; trimmed run logs
 // keep duo offers. node server/duo-rule-slot-test.js
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
 import { Room } from './game.js';
-import { trimOffered } from './runlog.js';
+import { RunStore, trimOffered } from './runlog.js';
 import { DUOS, DUO_IDS, EVOS, EVO_BY_WEAPON, MAX_DUOS, MAX_RULE_DUOS, RULE_DUO_PULL_FRAC, isRuleDuo } from '../public/shared/content.js';
 
 function room() {
@@ -120,8 +124,7 @@ assert.equal(MAX_RULE_DUOS, 1);
 	assert.equal(trimOffered('area,heal'), null, 'nothing to keep');
 	assert.equal(trimOffered('nighthunter2,traps'), 'nighthunter2,traps', 'nothing removed, no mark');
 }
-// --- a 5-player-sized log: offer lists are trimmed, not dropped, where a duo or a rule-duo part was on screen ---
-{
+test('после поздней обрезки архив хранит предложения связок всем пяти игрокам', (t) => {
 	const r = new Room('RLOG', () => {});
 	for (let i = 1; i <= 5; i++) r.addPlayer(i, 'P' + i, 'knight');
 	r.start();
@@ -130,12 +133,31 @@ assert.equal(MAX_RULE_DUOS, 1);
 		p.picks.push([700, 60, 'pick', 'nighthunter', 'duo', 1, null, 'nighthunter,swift4,knives']);
 		p.picks.push([710, 61, 'skip', 'traps,heal,area']);
 	}
+	const passive = { id: 'area', kind: 'passive', level: 2, rar: 0 };
+	for (const h of r.heroes.values()) {
+		r.time = 720 + h.pid;
+		r.runLog.choice(r, h, 'pick', passive, [
+			{ id: 'nighthunter', kind: 'duo', level: 1 }, passive, { id: 'sickle', kind: 'weapon', level: 3, rar: 2 },
+		]);
+		r.runLog.choice(r, h, 'pick', passive, [passive]);
+	}
 	const log = r.runLog.build(r, false);
-	for (const p of log.team) {
+	const dir = mkdtempSync(join(tmpdir(), 'horde-duo-offers-'));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const store = new RunStore();
+	store.persist(dir);
+	store.add(log);
+	const reader = new RunStore();
+	reader.persist(dir);
+	const saved = reader.get(log.id);
+	assert.equal(saved.team.length, 5);
+	assert.ok(Buffer.byteLength(JSON.stringify(saved)) <= 28 * 1024);
+	for (const p of saved.team) {
 		assert.ok(p.picks.every((e) => e[e.length - 1] !== 'area2,knives,heal,magnet3'), 'plain lists are dropped');
 		assert.deepEqual(p.picks.find((e) => e[3] === 'nighthunter'), [700, 60, 'pick', 'nighthunter', 'duo', 1, null, 'nighthunter,…']);
 		assert.deepEqual(p.picks.find((e) => e[2] === 'skip' && e[0] === 710), [710, 61, 'skip', 'traps,…']);
+		assert.deepEqual(p.picks.filter((e) => e[4] === 'passive'), [
+			[720 + p.pid, p.level, 'pick', 'area', 'passive', 2, 0, 'nighthunter,sickle3*2,…'],
+		]);
 	}
-}
-
-console.log('duo-rule-slot-test: ok');
+});

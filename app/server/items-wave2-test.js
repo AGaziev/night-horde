@@ -178,6 +178,33 @@ test('full belt: a swap card drops the old item, an ally picks it up, the owner 
 	assert.deepEqual(r.runLog.p.get(1).relicSwaps?.map(([, d, t]) => [d, t]), [['smoke', 'salt']]);
 });
 
+for (const [dropped, held] of [['bastion', 'ward'], ['ward', 'bastion']]) {
+	test(`Подбор с земли: ${RELICS[dropped].name} при предмете «${RELICS[held].name}» в поясе`, () => {
+		const r = room(['ranger', 'knight', 'witch']);
+		const [owner, ally, other] = r.heroes.values();
+		give(r, owner, dropped, 'horn');
+		give(r, ally, held);
+		give(r, other, 'salt');
+		other.x = 300;
+
+		owner.offer = [r.relicCard(owner, 'cloak')];
+		r.handle(owner.pid, { t: 'pick', i: 0, drop: dropped });
+		assert.deepEqual([...owner.relics], ['horn', 'cloak']);
+		assert.deepEqual(r.relicDrops.map(g => g.relic), [dropped]);
+
+		r.updateRelicDrops();
+		assert.deepEqual([...ally.relics], [held]);
+		assert.deepEqual(r.relicDrops.map(g => g.relic), [dropped]);
+		assert.deepEqual(owner.relicGifts, []);
+
+		other.x = owner.x;
+		r.updateRelicDrops();
+		assert.deepEqual([...other.relics], ['salt', dropped]);
+		assert.equal(r.relicDrops.length, 0);
+		assert.deepEqual(owner.relicGifts, [[r.time, dropped, other.pid]]);
+	});
+}
+
 for (const spent of [false, true]) test(`gifted totem: recipient's final build and results after resync (spent=${spent})`, () => {
 	const r = room(['ranger', 'witch']);
 	const [a, b] = r.heroes.values();

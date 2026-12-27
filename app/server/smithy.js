@@ -18,7 +18,7 @@ const FINDS = Object.keys(SMITHY_GEAR);
 const roundTime = t => Math.round(t * 1000) / 1000;
 
 export function smithyClock(mode, forgeItems = false, forgeLevels = false) {
-	return { scale: mode === 'night' ? 1.5 : 1, stage: 0, gear: 0, level: 1, until: 0, forgeItems, forgeLevels: forgeItems && forgeLevels };
+	return { scale: mode === 'night' ? 1.5 : 1, stage: 0, gear: 0, level: 1, until: 0, eliteChests: 0, forgeItems, forgeLevels: forgeItems && forgeLevels };
 }
 
 function nextStep({ stage, scale, level, forgeItems, forgeLevels }) {
@@ -95,7 +95,10 @@ export function initSmithy(room, h) {
 	const clock = room.smithyClock;
 	h.smithy = createSmithy();
 	h.smithyRewards = [];
-	h.smithyPower = 0;
+	h.victoryBanner = room.outposts?.status === 'won';
+	h.smithyPower = (room.bossChests + clock.eliteChests) * smithyRewardDamage('chest')
+		+ (room.caravan?.status === 'claimed' ? smithyRewardDamage('caravan') : 0)
+		+ (h.victoryBanner ? smithyRewardDamage('outposts') : 0);
 	h.smithyBurst = 0;
 	h.smithyKills = 0;
 	h.smithyChoice = null;
