@@ -661,11 +661,14 @@ net.on('tele', (msg) => game.onTele(msg));
 net.on('s', (msg) => {
 	// The server resends `start` on reconnect, so stray snapshots outside a run are ignored.
 	if (game.running) {
+		// После повторного start предыдущего снимка нет: героя могли поднять за время обрыва.
+		const wasStanding = game.myRow()?.[P.st] === 0;
 		game.onSnapshot(msg);
 		if (game.smithy) ui.smithy.sync();
 		// A stale solo client may have sent a pause the now cooperative room ignored.
 		if (game.forgePause && !game.solo()) game.forgePause = null;
 		if (game.ruleset === HORDE_RULESET) ui.syncHordeDown(game);
+		else if (!wasStanding && game.myRow()?.[P.st] === 0) ui.dropBanner('down');
 		sound.snapshot(game);
 		teamMarks.announce();
 	}
@@ -941,6 +944,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 				const down = ui.hordeDown;
 				// Skip a duplicate or an effect still in the render buffer after recovery.
 				if (down?.banner) break;
+				if (game.fxTm != null && game.isAlive()) break;
 				if (game.fxTm != null && game.ruleset === HORDE_RULESET && (!down || game.fxTm < down.since)) break;
 				if (down) down.banner = true;
 				const report = down ? down.report : game.takeDownReport();
