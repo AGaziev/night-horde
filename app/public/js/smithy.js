@@ -403,8 +403,11 @@ export class SmithyUI {
 	}
 
 	lobby(smithy, hero, forgeItems = false, forgeLevels = false) {
-		const book = $('smithy-book');
-		$('classic-book').hidden = $('duo-book-count').hidden = smithy;
+		const book = $('smithy-book'), classic = $('classic-book');
+		if (smithy && classic.contains(document.activeElement)) {
+			$('camp-book-dialog').querySelector('form[method="dialog"] button').focus({ preventScroll: true });
+		}
+		classic.hidden = $('duo-book-count').hidden = smithy;
 		book.hidden = !smithy;
 		$('camp-open-book').textContent = $('camp-book-title').textContent = smithy ? 'Кузня' : 'Книга связок';
 		if (!smithy || !HEROES[hero] || (this.bookHero === hero && this.bookItems === forgeItems && this.bookLevels === forgeLevels)) return;
