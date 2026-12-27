@@ -7,7 +7,7 @@ import { arsenalRow } from './arsenal-combat.js';
 import { gearOf, generator } from '../public/shared/arsenal.js';
 import { TICK_HZ } from '../public/shared/content.js';
 import { FX } from './evo-stormcaller-kit.js';
-import { FULL, MODE, farewellRadius, look, treads } from './evo-stormcaller-cloud.js';
+import { FULL, MODE, farewellRadius, look, treads, legs } from './evo-stormcaller-cloud.js';
 import { HOLD, snapPower } from './evo-stormcaller-hold.js';
 import { ARROW, THUNDER } from './evo-stormcaller-arrow.js';
 import { registerHooks } from 'node:module';
@@ -110,6 +110,33 @@ test('#751 Вторая нога тучи обходит раздутого на
 	run.x = 1;
 	spare.dead = true;
 	assert.deepEqual(feet(), [target, mine]);
+});
+
+test('#751 Переход молнии с первой ноги тучи обходит раздутого на пути к следующей цели', () => {
+	const { room, h, foe } = arena(['stormcallerPet']);
+	const target = foe(0, 40), foot = foe(36, -20), mine = foe(80, 0, 'bloater', 1), spare = foe(-96, 50);
+	const run = { x: 1, y: 0 }, cloud = { n: 4, x: h.x + 38, y: h.y, mode: MODE.home };
+	const c = { room, h, s: { stormRun: run, stormcallerPet: cloud }, target, area: 1, power: 20, mul: 1 };
+	const shot = () => treads(c, cloud);
+	// В обратную сторону взрыв безопасен. Если в досягаемости остался только раздутый, переход всё ещё бьёт.
+	run.x = -1;
+	assert.deepEqual(shot()[0], [target, mine]);
+	run.x = 1;
+	spare.dead = true;
+	assert.deepEqual(shot()[0], [target, mine]);
+	spare.dead = false;
+
+	h.iframes = 0;
+	const before = h.taken;
+	legs(c, { weapon: 'lightning', tags: [] }, { afterStorm() {} });
+	for (let i = 0; i < 16; i++) {
+		h.x += 160 * dt;
+		room.time += dt;
+		room.updateBlasts();
+	}
+	assert.equal(h.taken - before, 0, 'путь через место возможного взрыва');
+	assert.equal(mine.dead, false);
+	assert([target, foot, spare].every(e => e.hp < e.maxHp));
 });
 
 test('#751 Ручная туча: fills in about nine seconds of a fight, sooner than the next dash', () => {

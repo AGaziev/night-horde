@@ -30,22 +30,37 @@ export function feed(c, amount) {
 	if (home(k)) k.n = Math.min(FULL, k.n + amount);
 }
 
+function blastOnRoute(c, e) {
+	const run = c.s.stormRun;
+	if (e.ai !== 'exploder' || !run || Math.hypot(run.x, run.y) < .4) return false;
+	const { h } = c, lead = h.speed * h.mods.speedMul * (e.fuseT > 0 ? 0 : e.def.fuse);
+	return Math.hypot(e.x - h.x - run.x * lead, e.y - h.y - run.y * lead) < e.def.blastR + PLAYER_RADIUS;
+}
+
+function jumpTarget(c, from, seen, reach) {
+	const nearest = c.room.nearestFrom(from, seen, reach);
+	if (!nearest || !blastOnRoute(c, nearest)) return nearest;
+
+	let target = nearest, best = reach;
+	for (const e of crowd(c.room, from, reach)) {
+		if (!open(c.room, e) || seen.includes(e) || blastOnRoute(c, e)) continue;
+		const d = distance(from, e);
+		if (d < best) {
+			target = e;
+			best = d;
+		}
+	}
+	return target;
+}
+
 // First everybody is chosen, then struck. The first leg goes for her own target, the others tread near the cloud.
 export function treads(c, k) {
-	const { room, h, area, target } = c, n = look(k);
+	const { room, area, target } = c, n = look(k);
 	const paths = [[target]], seen = [target];
 	// Если дополнительная нога может ударить другую цель, не взрываем раздутого на пути героини.
-	const run = c.s.stormRun;
-	const priority = e => {
-		const d = distance(e, k);
-		if (e.ai !== 'exploder' || !run || Math.hypot(run.x, run.y) < .4) return d;
-		const lead = h.speed * h.mods.speedMul * (e.fuseT > 0 ? 0 : e.def.fuse);
-		const gap = Math.hypot(e.x - h.x - run.x * lead, e.y - h.y - run.y * lead);
-		return gap < e.def.blastR + PLAYER_RADIUS ? d + TREAD + 1 : d;
-	};
 	if (n > 1) {
 		const candidates = crowd(room, k, TREAD).filter(e => open(room, e) && distance(e, k) <= TREAD)
-			.map(e => ({ e, order: priority(e) })).sort((a, b) => a.order - b.order);
+			.map(e => ({ e, order: distance(e, k) + (blastOnRoute(c, e) ? TREAD + 1 : 0) })).sort((a, b) => a.order - b.order);
 		for (const { e } of candidates) {
 			if (seen.includes(e) || paths.some(p => distance(p[0], e) < APART)) continue;
 			paths.push([e]);
@@ -54,7 +69,7 @@ export function treads(c, k) {
 		}
 	}
 	for (let i = 0, idle = 0; seen.length < LIMIT && idle < paths.length; i++) {
-		const path = paths[i % paths.length], next = room.nearestFrom(path.at(-1), seen, JUMP * area);
+		const path = paths[i % paths.length], next = jumpTarget(c, path.at(-1), seen, JUMP * area);
 		if (!next) idle++;
 		else {
 			idle = 0;
