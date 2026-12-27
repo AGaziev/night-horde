@@ -825,6 +825,36 @@ export class Room {
 		};
 	}
 
+	// #369: возвращаем игроку то, что ещё видно на поле.
+	resumeRelicField(events = []) {
+		const rows = [];
+		for (const [kind, zones] of [['salt', this.salts], ['camp', this.camps]]) {
+			for (const z of zones ?? []) if (z.t > this.time) {
+				const row = [kind, Math.round(z.x), Math.round(z.y), z.r, z.t];
+				if (kind === 'camp') row.push(z.born);
+				rows.push(row);
+			}
+		}
+		const itemCones = new Set();
+		for (const h of this.heroes.values()) {
+			const cone = h.itemLight?.cone;
+			if (cone) itemCones.add(cone.fx);
+			if (h.lanternT > this.time) {
+				rows.push(['ilight', h.pid, h.lanternT, RELIC_IDS.indexOf('lantern')]);
+			}
+			if (cone?.end > this.time) rows.push([...cone.fx, cone.born, cone.end]);
+			if (h.beaconT > this.time) rows.push(['ilight', h.pid, h.beaconT, RELIC_IDS.indexOf('beacon')]);
+		}
+		// Эти события уже представлены в состоянии поля на момент ключевого снимка.
+		const pending = [];
+		for (const [i, ev] of events.entries()) {
+			const itemUse = ev[0] === 'use' && ['camp', 'salt', 'lantern', 'beacon'].includes(RELIC_IDS[ev[2]]);
+			if (itemUse || ev[0] === 'salt' || ev[0] === 'camp' || ev[0] === 'ilight' || itemCones.has(ev)) pending.push(i);
+		}
+		if (pending.length) return { rows, pending };
+		if (rows.length) return { rows };
+	}
+
 	// Re-sends current state to a reconnected player.
 	resync(pid) {
 		if (this.daily && isLegacy(pid)) { this.send(pid, { t: 'err', msg: 'Обновите страницу, чтобы участвовать в испытании дня' }); return; }
@@ -842,6 +872,7 @@ export class Room {
 			const h = this.lateDrafts.get(pid);
 			this.send(pid, this.lateMsg(h));
 			this.sendPassives(h);
+			if (h.lastForge) this.send(pid, h.lastForge);
 			if (h.offer) this.sendOffer(h);
 			this.sendChat(pid);
 			return;
@@ -849,6 +880,8 @@ export class Room {
 		if (this.state === 'play') {
 			this.needKey?.add(pid);
 			const start = this.startMsg();
+			// Граница очереди отделяет применения до возврата от новых применений союзников.
+			start.relicResume = { sq: this.snapCodec.sq + 1, fxCount: this.fx.length };
 			// #634: only the reconnecting player missed earlier launches. A queued
 			// launch can already have hit, so it need not be among the live shots.
 			const live = this.hostile.filter(s => s.fanShot && s.life > 0).map(s => s.fanShot);
@@ -872,7 +905,10 @@ export class Room {
 			}
 			if (h?.offer) this.sendOffer(h);
 			// A paused solo game has no next tick to deliver the key requested above.
-			if (h?.smithy && this.frozen && this.isSolo()) this.snapshot();
+			if (this.frozen && this.isSolo()) {
+				this.snapshot();
+				if (!needsLegacyRows(pid)) this.send(pid, this.pauseMsg());
+			}
 			// #208: the finale's telegraphs under way (a Midnight with its islands too), with the time they have left.
 			const tele = this.fin?.lord && !this.fin.lord.dead ? this.finTeleNow() : [];
 			const pose = this.resumeLordPose();
@@ -1326,7 +1362,9 @@ export class Room {
 	}
 
 	pauseMsg() {
-		return { t: 'pause', on: this.frozen, menu: this.paused, ...(this.smithyClock ? { smithy: this.smithyOpen } : {}) };
+		const msg = { t: 'pause', on: this.frozen, menu: this.paused, ...(this.smithyClock ? { smithy: this.smithyOpen } : {}) };
+		if (this.frozen && this.isSolo() && !needsLegacyRows(this.heroes.keys().next().value)) msg.keySq = this.snapCodec.sq;
+		return msg;
 	}
 
 	updateFrozen() {
@@ -2351,7 +2389,10 @@ export class Room {
 	}
 
 	relicOwned(h, id) {
-		return h.relics.has(id) || (RELIC_AWAKEN[id] && h.relics.has(RELIC_AWAKEN[id][1]));
+		for (const held of h.relics) {
+			if (held === id || RELIC_AWAKEN[held]?.[1] === id || RELIC_AWAKEN[id]?.[1] === held) return true;
+		}
+		return false;
 	}
 
 	// #151 wave 2: what a boss-chest item can replace when it does not fit — an active item only the active one,
@@ -2554,7 +2595,7 @@ export class Room {
 	useCamp(h) {
 		const C = RELIC_CAMP;
 		const r = Math.round(C.radius * h.mods.areaMul), dur = C.dur * h.mods.durMul;
-		(this.camps ??= []).push({ x: h.x, y: h.y, r, t: this.time + dur, owner: h, tickT: 0 });
+		(this.camps ??= []).push({ x: h.x, y: h.y, r, t: this.time + dur, born: this.time, owner: h, tickT: 0 });
 		this.fx.push(['camp', Math.round(h.x), Math.round(h.y), r, round3(dur)]);
 		return true;
 	}
@@ -2625,7 +2666,7 @@ export class Room {
 		if (h.relics.has('lantern') && h.lanternT > this.time) {
 			const L = this.itemLanternLevel(h);
 			h.itemLight.t -= dt;
-			if (h.itemLight.t <= 0) h.itemLight.t = this.lanternTick(h, L, this.weaponSource(h, SRC.lantern)) ? L.tick : 0.2;
+			if (h.itemLight.t <= 0) h.itemLight.t = this.lanternTick(h, L, this.weaponSource(h, SRC.lantern), h.itemLight) ? L.tick : 0.2;
 		}
 		if (h.relics.has('beacon') && h.beaconT > this.time) this.beaconTick(h, h.itemLight, this.itemBeaconLevel(h), dt);
 	}
@@ -3003,7 +3044,10 @@ export class Room {
 		if (this.lateDrafts.size && !this.lateWindowOpen()) for (const h of [...this.lateDrafts.values()]) this.closeLate(h);
 		if (this.frozen) {
 			this.updateFrozen();
-			if (this.frozen) return;
+			if (this.frozen) {
+				if (this.needKey.size && this.isSolo() && this.needKey.has(this.heroes.keys().next().value)) this.snapshot();
+				return;
+			}
 		}
 		this.time += dt;
 		// At 30 Hz, 27,000 additions of dt fall just short of 900 s. Snap only the final step.
@@ -5819,6 +5863,7 @@ export class Room {
 				// Shared like a boss chest: elites do not multiply with players, so every hero (downed too) gets an offer,
 				// the one who opened it with the boost (v18.1).
 				this.fx.push(['open', h.pid, Math.round(it.x), Math.round(it.y)]);
+				if (this.smithyClock) this.smithyClock.eliteChests++;
 				for (const o of this.heroes.values()) this.grantOffer(o, o === h, CHEST_FLOOR.elite, false, o === h || !this.bigParty());
 				break;
 			case 'star':
@@ -6876,9 +6921,13 @@ export class Room {
 	}
 
 	// Lantern: a cone of light on the densest group marks enemies (+damage from everyone).
-	lanternTick(h, L, src) {
-		return this.lightCone(h, L.range * h.mods.areaMul, L.angle, L.mark, 3 * h.mods.durMul, L.dmg * h.mods.dmgMul, src,
-			this.toughest(h, L.range * h.mods.areaMul)) !== null;
+	lanternTick(h, L, src, itemLight) {
+		const cast = this.lightCone(h, L.range * h.mods.areaMul, L.angle, L.mark, 3 * h.mods.durMul, L.dmg * h.mods.dmgMul, src,
+			this.toughest(h, L.range * h.mods.areaMul));
+		if (cast && itemLight) {
+			itemLight.cone = { fx: cast.fx, born: this.time, end: this.time + RELIC_LANTERN.pulse };
+		}
+		return cast !== null;
 	}
 
 	trailTick(h, L, src, w = {}, damageScale = 1) {
@@ -7095,8 +7144,9 @@ export class Room {
 			list.push(e);
 			this.hurtEnemy(e, dmg, h, src);
 		}
-		this.fx.push(['cone', h.pid, Math.round(dir * 100), Math.round(range), Math.round(angleDeg / 2)]);
-		return { dir, list };
+		const fx = ['cone', h.pid, Math.round(dir * 100), Math.round(range), Math.round(angleDeg / 2)];
+		this.fx.push(fx);
+		return { dir, list, fx };
 	}
 
 	// Прожектор бури: the cone marks; lightning strikes a random enemy in it and chains only through marked ones.
@@ -8832,7 +8882,7 @@ export class Room {
 			let json;
 			if (needsLegacyRows(pid)) json = v ? (v.plain ??= JSON.stringify(legacySnapshot(v.msg))) : (plain ??= JSON.stringify(legacySnapshot(msg)));
 			else if (out.isKey || this.needKey.has(pid)) {
-				const make = () => ({ ...out.key(), consumedAttacks: [...(this.consumedAttacks?.values() ?? [])] });
+				const make = () => ({ ...out.key(), relicField: this.resumeRelicField(msg.fx), consumedAttacks: [...(this.consumedAttacks?.values() ?? [])] });
 				json = v ? (v.key ??= JSON.stringify(withoutMarks(make()))) : (key ??= JSON.stringify(make()));
 			} else json = v ? (v.delta ??= JSON.stringify(withoutMarks(out.delta))) : (delta ??= JSON.stringify(out.delta));
 			this.needKey.delete(pid);

@@ -25,8 +25,12 @@ const MAX_JSON = 28 * 1024;
 // it was offered is the question); the list then ends with «…».
 const RULE_DUO_PARTS = new Set(DUO_IDS.filter(isRuleDuo).flatMap((id) => DUOS[id].parts));
 const offerToken = (tok) => tok.replace(/\*\d+$/, '').replace(/\d+$/, '');
+const isDuoOffer = (tok) => {
+	const id = offerToken(tok);
+	return !tok.includes('~') && (DUOS[id] || RULE_DUO_PARTS.has(id));
+};
 export const trimOffered = (of) => {
-	const all = of.split(','), keep = all.filter((tok) => !tok.includes('~') && (DUOS[offerToken(tok)] || RULE_DUO_PARTS.has(offerToken(tok))));
+	const all = of.split(','), keep = all.filter(isDuoOffer);
 	return keep.length === all.length ? of : keep.length ? [...keep, '…'].join(',') : null;
 };
 const KEEP_RUNS = 30;
@@ -262,9 +266,7 @@ export class RunLog {
 			if (!n) continue;
 			// A pause still open at the minute's end shows in this minute's longest gap (and counts when it closes).
 			const open = n.gapFrom !== null && RunLog.expecting(room, h) ? this.clock() - n.gapFrom : 0;
-			const r = [...n.rtts].sort((a, b) => a - b);
-			p.netMin.push([r.length ? r[(r.length - 1) >> 1] : null, r.length ? r[r.length - 1] : null, n.late,
-				r1(Math.max(n.gapMax, open) / 1000), n.pauses]);
+			p.netMin.push(netRow(n, open));
 			n.rtts = [];
 			n.late = n.gapMax = n.pauses = 0;
 		}
@@ -427,9 +429,10 @@ export class RunLog {
 		if (b && b.killedAt === null) b.absorbed = true;
 	}
 
-	// #40: a relic taken from a boss chest / a lethal hit the totem turned away.
+	// В истории предметы остаются в порядке первого получения.
 	relic(room, h, id) {
-		this.p.get(h.pid)?.relics.push(id);
+		const p = this.p.get(h.pid);
+		if (p && !p.relics.includes(id)) p.relics.push(id);
 	}
 
 	// #151 wave 2: a full belt swapped an item (the old one dropped) / a dropped item picked up by an ally.
@@ -441,11 +444,7 @@ export class RunLog {
 	relicGift(room, owner, taker, id) {
 		const p = this.p.get(owner.pid);
 		if (p) (p.relicGifts ??= []).push([r1(room.time), id, taker.pid]);
-		// #40: keep the totem in the recipient's build even after a save or a handoff back.
-		if (id === 'totem') {
-			const recipient = this.p.get(taker.pid);
-			if (recipient && !recipient.relics.includes(id)) recipient.relics.push(id);
-		}
+		this.relic(room, taker, id);
 	}
 
 	save(room, h, from) {
@@ -603,7 +602,7 @@ export class RunLog {
 				downs: p.downs, ups: p.ups, minHp: Math.round(Math.max(0, p.minHp)), minHpAt: r1(p.minHpT), maxHp: h.maxHp,
 				duos: p.duos, ...(p.duoGain ? { duoGain: p.duoGain } : {}), evos: p.evos, rarity: p.rar,
 				...(room.isLiving ? { living:h.build, best:h.livingBest, gold:h.gold, goldOffers:h.goldOffers } : room.isHorde ? {} : { ach: room.runAchievements?.(h, win) }),
-				hpByMin: p.hpMin, dpsByMin: p.dps, netByMin: p.netMin ?? [], net: netTotal(p.netMin ?? []), deaths: p.deaths, drops: p.drops ?? [],
+				hpByMin: p.hpMin, dpsByMin: p.dps, netByMin: p.netMin ?? [], net: netTotal(p.netMin ?? [], p.net), deaths: p.deaths, drops: p.drops ?? [],
 				...(Object.keys(p.dashNo ?? {}).length ? { dashRefused: { ...p.dashNo } } : {}), declinedNewWeapon: p.declinedW, declinedNewWeaponLonely: p.declinedLonely,
 				...(h.smithy ? { smithyRewards: h.smithyRewards, smithyKills: h.smithyKills } : {}),
 				...(h.vitals ? { vitals: { shown: { ...h.vitals.shown }, bandage: h.vitals.healed } } : {}), // #677 offered against taken
@@ -638,6 +637,7 @@ export class RunLog {
 				load: { enemiesMax: load.enemiesMax, tickMs: Math.round(load.tickMs * 100) / 100, tickAvg: load.ticks ? Math.round((load.tickAvg / load.ticks) * 100) / 100 : 0 },
 			};
 		}
+		const activeEvent = room.events?.active;
 		const log = {
 			v: GAME_VERSION, id: this.id, at: new Date(this.startedAt).toISOString(), players: players.length,
 			daily: room.daily ?? null,
@@ -660,7 +660,8 @@ export class RunLog {
 				by: Object.fromEntries(Object.entries(b.by).map(([k, v]) => [k, Math.round(v)])),
 			})),
 			reactions: { ...(room.reactN ?? {}) },
-			events: this.events,
+			// У прерванного тумана end и res остаются null.
+			events: activeEvent?.id === 'fog' ? [...this.events, { ...activeEvent.log }] : this.events,
 			fogXp: Math.round(this.fogXp),
 			// #156 «Хвост кометы»: xp collected from hot gems, from cooled ones, and left (swallowed by the Lord or on the ground).
 			xp: { hot: Math.round(room.xpHot ?? 0), cool: Math.round(room.xpCool ?? 0),
@@ -685,7 +686,10 @@ export class RunLog {
 				else e.pop();
 			}
 		}
-		if (JSON.stringify(log).length > MAX_JSON) for (const p of log.team) p.picks = p.picks.filter((e) => e[2] !== 'pick' || e[4] !== 'passive');
+		if (JSON.stringify(log).length > MAX_JSON) {
+			for (const p of log.team) p.picks = p.picks.filter((e) =>
+				e[2] !== 'pick' || e[4] !== 'passive' || e[7]?.split(',').some(isDuoOffer));
+		}
 		if (JSON.stringify(log).length > MAX_JSON) for (const p of log.team) p.dpsByMin = p.dpsByMin.filter((_, i) => i % 3 === 2 || i === p.dpsByMin.length - 1);
 		// #328: quiet minutes go last; the totals in `net` stay.
 		if (JSON.stringify(log).length > MAX_JSON) for (const p of log.team) p.netByMin = p.netByMin.map((row) => (row[2] || row[4] ? row : null));
@@ -702,8 +706,15 @@ function netAtDown(n, now) {
 	};
 }
 
-// #328: the run's connection totals from the per-minute rows; null fields = no data.
-function netTotal(rows) {
+function netRow(n, open = 0) {
+	const rtts = [...n.rtts].sort((a, b) => a - b);
+	return [rtts[(rtts.length - 1) >> 1] ?? null, rtts.at(-1) ?? null, n.late,
+		r1(Math.max(n.gapMax, open) / 1000), n.pauses];
+}
+
+function netTotal(rows, pending) {
+	// Учтём остаток в итоге связи, даже если он слишком короток для минутного среза.
+	if (pending) rows = [...rows, netRow(pending)];
 	const med = [], max = [];
 	let late = 0, pauses = 0, gapMax = 0;
 	for (const row of rows) {
@@ -719,8 +730,23 @@ function netTotal(rows) {
 }
 
 function eventOutcome(log, event, def) {
+	if (event.id === 'fog' && event.res === null) return 'Забег закончился во время тумана';
 	if (log.team[0]?.build?.smithy && event.id === 'cursed' && event.res === 1) return SMITHY_CURSED_WIN;
 	return def?.done?.[event.res];
+}
+
+// Для итогов считаем сам переход в лежачее состояние, а не все обрывы связи.
+// Награды за боевые падения уже назначены. Тот же журнал доступен у архивных карточек.
+function withOfflineFalls(card, log) {
+	if (!card.group || !Array.isArray(card.players)) return card;
+	let added = 0;
+	const players = card.players.map(p => {
+		const downs = log.team.find((t, i) => (t.pid ?? i + 1) === p?.pid)?.downs;
+		if (!downs || downs.length <= p.downs || !downs.some(([, cause]) => cause === 'offline')) return p;
+		added += downs.length - p.downs;
+		return { ...p, downs: downs.length, downsAt: downs.map(([at]) => Math.round(at)) };
+	});
+	return added ? { ...card, players, group: { ...card.group, downs: card.group.downs + added } } : card;
 }
 
 // v23 results card (`over.card`): what the results screen and the shared card show, names resolved, small.
@@ -764,7 +790,7 @@ function resultsCard(log, heroes, telemetry) {
 	});
 	const top = players.flatMap((p) => p.weapons.slice(0, 1).map((w) => ({ name: p.name, weapon: w[0], dmg: w[1], pct: w[2] }))).sort((a, b) => b.dmg - a.dmg)[0] ?? null;
 	const F = log.finale;
-	return {
+	return withOfflineFalls({
 		id: log.id, v: log.v, daily: log.daily ?? null, mode: log.mode, len: log.runLength, time: log.time, win: log.win, grade: log.grade ?? (log.win ? 1 : 0), kills: log.kills,
 		players, top, awards: awards(players, log),
 		group: { downs: players.reduce((s, p) => s + p.downs, 0), lifted: players.reduce((s, p) => s + p.lifted, 0), revives: players.reduce((s, p) => s + p.revives, 0) },
@@ -777,7 +803,7 @@ function resultsCard(log, heroes, telemetry) {
 			const D = EVENTS[EVENT_INDEX[e.id]] ?? hunts[e.id] ?? routes[e.id];
 			return [D?.name ?? e.id, e.at, eventOutcome(log, e, D) ?? '', (D?.done?.length ?? 0) < 2 ? null : e.res === 1];
 		}),
-	};
+	}, log);
 }
 
 // Short human summary in Russian on top of the log.
@@ -916,6 +942,8 @@ function damageTitle(players, pid, teamSize = players?.length) {
 	return leader ? 'Главный калибр' : 'За урон';
 }
 
+const rescueText = (n) => `помог поднять союзника ${n} ${plural(n, 'раз', 'раза', 'раз')}`;
+
 // v23: playful titles for the results card, in priority order. Group titles go to the single best one (a tie gives
 // nobody); in a group a player holds at most two, the next title goes to the best of the rest, so the titles spread.
 // Solo gets the personal ones it earned.
@@ -941,7 +969,7 @@ export function awards(players, log) {
 	// #208 wave 2: whoever broke the most chains of «Капкан» off his allies.
 	const broke = log.finale?.trap?.freedBy ?? {};
 	if (group) add('chain', '⛓', 'Цепи разбиты', best((p) => broke[p.name] ?? 0), (p) => `союзников из капкана: ${broke[p.name]}`);
-	add('rescuer', '✚', 'Спасатель', best((p) => p.revives), (p) => `поднял союзников ${p.revives} ${plural(p.revives, 'раз', 'раза', 'раз')}`);
+	add('rescuer', '✚', 'Спасатель', best((p) => p.revives), (p) => rescueText(p.revives));
 	if (group) {
 		add('kills', '☠', 'Больше всех убийств', best((p) => p.kills), (p) => `${fmtNum(p.kills)} ${plural(p.kills, 'враг', 'врага', 'врагов')}`);
 		const damage = best((p) => p.dmg);
@@ -1123,12 +1151,19 @@ export class RunStore {
 	getCard(id) {
 		const record = this.getRecord(id);
 		if (!record || record.log.ruleset === 'horde' || record.log.ruleset === 'living') return null;
-		const { card, log } = record;
-		if (!card) return resultsCard(log);
+		const { log } = record;
+		if (!record.card) return resultsCard(log);
+		const card = withOfflineFalls(record.card, log);
 		// Keep archived awards intact, including ties and missing awards. Only refresh the label.
 		if (!Array.isArray(card.awards)) return card;
-		const awards = card.awards.map((a) => a?.id === 'dmg'
-			? { ...a, title: damageTitle(card.players, a.pid, log.team.length) } : a);
+		const awards = card.awards.map((a) => {
+			if (a?.id === 'dmg') return { ...a, title: damageTitle(card.players, a.pid, log.team.length) };
+			if (a?.id === 'rescuer') {
+				const n = card.players?.find(p => p?.pid === a.pid)?.revives;
+				if (Number.isInteger(n)) return { ...a, text: rescueText(n) };
+			}
+			return a;
+		});
 		return { ...card, awards };
 	}
 

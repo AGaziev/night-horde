@@ -1710,7 +1710,7 @@ export const RELIC_CLOAK = { cd: 20, stun: 1 }; // wave 2: an ordinary enemy tha
 // Оберег: one charge back every `cd` s, the level-ITEM_LEVEL burst; the bash clock stays (3 s while charged).
 export const RELIC_WARD = { charges: 1, cd: 16 };
 // Фонарь: the button lights a beam for `dur` s; the mark holds `hold` s after the light leaves.
-export const RELIC_LANTERN = { cd: 22, dur: 5, range: 300, angle: 60, mark: 0.3, hold: 3 };
+export const RELIC_LANTERN = { cd: 22, dur: 5, pulse: 0.45, range: 300, angle: 60, mark: 0.3, hold: 3 };
 // Соляной круг: ordinary enemies and elites keep out (pushed to the edge), bosses walk in slowed; shots fly through.
 export const RELIC_SALT = { cd: 28, radius: 130, dur: 4, bossSlow: 0.4 };
 // Костёр привала: heals heroes inside per second, revives there go `revive` times faster, enemies at the fire burn.
