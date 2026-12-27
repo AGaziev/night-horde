@@ -380,9 +380,8 @@ input[type="text"]:focus { border-color: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .hud-mark-reply { animation: mark-reply-fade 0.16s linear; } }
 @keyframes mark-reply-fade { from { opacity: 0; } to { opacity: 1; } }
 .mark-reply #levelup-skip kbd { display: none; }
-/* A downed hero must still reach «Нужна помощь»: on tall screens (portrait phones) the downed panel at 22% would
-   cover the command row, so it moves above the row while the row is shown. Short landscape screens keep 22%. */
-@media (min-height: 600px) {
+/* На ПК метки стоят справа от панели. Подъём над метками нужен только на узком экране. */
+@media (min-height: 600px) and (max-width: 1279px) {
 	#hud:has(#hud-marks:not([hidden])) .hud-down { bottom: max(22%, calc(var(--dash-bottom) + 128px)); }
 }
 /* Landscape phones (#16): the dash at 120px from the bottom sat on the 104px minimap. Move it (and the command row
