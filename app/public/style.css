@@ -1559,6 +1559,7 @@ body:has(#hud:not([hidden]) #hud-smithy:not([hidden])) .snd-panel {
 	position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
 	background: var(--accent-2); color: #fff; font: 700 11px/18px var(--font);
 }
+.chat-unread[data-failed="true"] { background: var(--danger); color: #171018; white-space: nowrap; }
 .chat-panel {
 	/* Leaves the right side (dash button, radar) free on phones. */
 	width: min(320px, calc(100vw - 172px)); max-height: min(50dvh, 340px);
