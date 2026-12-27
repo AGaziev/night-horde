@@ -64,7 +64,7 @@ test('4547137368: a part III→IV invalidates the old epoch even while the duo s
 	assert.deepEqual(resources(r, h), before);
 });
 test('4547137368: refreshing a duo preserves valid neighbor cards instead of rerolling the whole offer', () => {
-	const { r, h, last } = encounter(4, true), neighbor = structuredClone(h.offer.find(c => c.id === 'whip'));
+	const { r, h, last, old } = encounter(4, true), neighbor = structuredClone(h.offer.find(c => c.id === 'whip'));
 	assert.ok(neighbor); assert.ok(h.offer.some(c => c.kind === 'weapon' && c.id === 'bolt'));
 	const make = r.makeChoices; let rebuilds = 0;
 	r.makeChoices = function(...args) { rebuilds++; return make.apply(this, args); };
@@ -72,7 +72,9 @@ test('4547137368: refreshing a duo preserves valid neighbor cards instead of rer
 	assert.equal(rebuilds, 0, 'no random whole-offer regeneration for an affected duo');
 	assert.deepEqual(h.offer.find(c => c.id === 'whip'), neighbor, 'native fields and rarity remain unchanged');
 	assert.equal(h.offer[0].id, 'orrery'); assert.equal(h.offer[0].level, 2);
-	assert.ok(!h.offer.some(c => c.kind === 'weapon' && c.id === 'bolt'), 'only the now-impossible capped upgrade leaves');
+	assert.deepEqual(h.offer.map(c => c.id), old.choices.filter(c => c.id !== 'bolt').map(c => c.id));
+	const candidates = fixed(.25, () => r.makeChoices(h, true));
+	assert.ok(candidates.some(n => !old.choices.some(c => c.kind === n.kind && c.id === n.id)), 'есть доступная замена');
 });
 test('4547137368: a stale duo with the current epoch is refreshed before logging, fusion or queue consumption', () => {
 	const { r, h, last } = encounter(); fixed(0, () => r.killEnemy(last, h));
