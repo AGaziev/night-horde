@@ -18,7 +18,7 @@ const here = path.dirname(fileURLToPath(import.meta.url)), app = path.join(here,
 const [wanted = 'all', out = path.join(here, '../../../night-horde-media/в работе/horde-709/reels')] = process.argv.slice(2);
 const moves = Object.keys(MOVES);
 const names = wanted === 'all' ? Object.keys(scenes) : wanted.split(',');
-const size = { width: 960, height: 540 }, TICK = 1000 / 30, SIGN = 1.3, BRIGHT = 'brightness(1.45) saturate(1.1)';
+const TICK = 1000 / 30, SIGN = 1.3, BRIGHT = 'brightness(1.45) saturate(1.1)';
 
 // Where the camera stands at t: an easy glide between the keys [t, x, y, width].
 function camera(keys, t) {
@@ -98,6 +98,7 @@ try {
 	for (const name of names) {
 		const scene = scenes[name];
 		assert(scene, 'нет сцены ' + name);
+		const size = scene.hero === 'spearmaiden' ? { width: 1280, height: 720 } : { width: 960, height: 540 };
 		const dir = path.resolve(out, name);
 		fs.rmSync(dir, { recursive: true, force: true });
 		fs.mkdirSync(dir + '/frames', { recursive: true });

@@ -402,3 +402,27 @@ test('#760 Every set of up to four special cards survives a 20 second brawl', ()
 		assert(bytes < 900, String(bytes));
 	}
 });
+
+test('#760 Ограда исчезает до следующего штатного рывка даже в пустом поле', () => {
+	const { h, room, go, stop, stakes, did } = fight([FENCE, HEDGE]);
+	let request = 0;
+	const press = () => room.handle(1, { t: 'dash', x: 1, y: 0, run: room.runLog.id,
+		request: ++request, expiresAt: Date.now() + 1000 });
+	const start = room.time;
+	press();
+	assert(h.dash);
+	assert.equal(h.dashReadyAt, start + 12);
+	go(0, 1, 3.5);
+	assert(stakes().length > 10);
+	stop(4.5);
+	assert.equal(stakes().length, 0);
+	press();
+	assert(!h.dash);
+	assert.equal(did(FENCE), 1);
+	stop(4.1);
+	press();
+	assert(h.dash);
+	stop(.4);
+	assert.equal(did(FENCE), 2);
+	assert.equal(stakes().length, 10);
+});
