@@ -986,9 +986,17 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			if (arg === state.me) ui.toast('🏆 Трофей отряда — ваш: выберите предмет', 'info');
 			else ui.toast(`🏆 Трофей отряда достался: ${game.meta(arg).name}`, 'info');
 			break;
-		case 'horn': // #151: the war horn reaches allies around its owner
-			if (arg !== state.me) ui.toast(`${game.meta(arg).name}: ${RELICS.horn.icon} рог — урон +${Math.round((RELIC_HORN.mul - 1) * 100)}%`, 'info');
+		case 'horn': {
+			const source = arg === state.me ? '' : `${game.meta(arg).name}: `;
+			let text = `${source}${RELICS.horn.icon} ${RELICS.horn.name}`;
+			if (Array.isArray(arg2)) {
+				text += arg2.includes(state.me)
+					? ` — ваш урон +${Math.round((RELIC_HORN.mul - 1) * 100)}% на ${RELIC_HORN.dur} с`
+					: ' — вы не получили усиление';
+			}
+			ui.toast(text, 'info');
 			break;
+		}
 		case 'save':
 			if (arg === state.me) ui.banner(`${RELICS.totem.icon} Тотем спас от гибели`);
 			else ui.toast(`${game.meta(arg).name}: тотем спас от гибели`, 'info');
