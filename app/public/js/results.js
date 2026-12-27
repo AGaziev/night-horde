@@ -214,8 +214,8 @@ function finaleBlock(c, colorOf) {
 
 function eventsBlock(c) {
 	const ev = c.events ?? [], bosses = c.bosses ?? [];
-	// Rebuilding a pre-v50 log substitutes 0 for missing fogXp. Only a completed
-	// fog in a version that records drops can establish a real zero.
+	// Старые журналы подставляют ноль за отсутствующий счётчик. Для настоящего
+	// нуля нужны запись о тумане и версия, которая считала опыт.
 	const fog = EVENTS[EVENT_INDEX.fog];
 	const measuredZero = c.fogXp === 0 && parseGameVersion(c.v)?.major >= 50n
 		&& ev.some(([name]) => name === fog.name);
