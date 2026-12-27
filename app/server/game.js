@@ -7643,7 +7643,7 @@ export class Room {
 
 	// One blade arc: `arc` degrees wide toward `ang`. The 'arc' event draws exactly this sector at the swing's origin.
 	// kind: 0 steel, 1 thunder, 2 thunder (3rd swing). `hit` gets the enemies still alive after it; `mul(e)` scales per enemy.
-	bladeArc(h, ang, arc, range, dmg, src, kind = 0, hit = null, mul = null, origin = h, struck = null) {
+	bladeArc(h, ang, arc, range, dmg, src, kind = 0, hit = null, mul = null, origin = h, struck = null, targets = null) {
 		if (!(arc > 0)) return 0;
 		const half = (arc * Math.PI) / 360;
 		this.fx.push(['arc', h.pid, Math.round(ang * 100), Math.round(arc), Math.round(range), round3(origin.x), round3(origin.y), kind]);
@@ -7651,6 +7651,7 @@ export class Room {
 		for (const e of this.grid.query(origin.x, origin.y, range + MAX_ENEMY_R, this.q2)) {
 			if (e.dead || struck?.has(e) || !circleOverlapsArc(e.x, e.y, e.r, origin.x, origin.y, ang, half, range)) continue;
 			struck?.add(e);
+			targets?.add(e);
 			n++;
 			this.hurtEnemy(e, mul ? dmg * mul(e) : dmg, h, src);
 			if (hit && !e.dead) hit.push(e);
@@ -7956,11 +7957,13 @@ export class Room {
 		return best;
 	}
 
-	// Клинок: an arc into the densest group, from level 3 one behind too; a swing through BLADE_MEND.hits enemies heals.
+	// Лечение считает врага один раз за взмах, даже если обе дуги нанесли ему урон.
 	whipSwing(h, L, range, dmg) {
 		const ang = this.bladeAim(h, range);
-		const n = this.bladeArc(h, ang, L.arc, range, dmg, SRC.whip) + this.bladeArc(h, ang + Math.PI, L.back, range, dmg, SRC.whip);
-		if (n >= BLADE_MEND.hits && h.st === 0 && this.time >= (h.mendT ?? 0)) {
+		const targets = new Set();
+		const cut = (angle, arc) => this.bladeArc(h, angle, arc, range, dmg, SRC.whip, 0, null, null, h, null, targets);
+		const n = cut(ang, L.arc) + cut(ang + Math.PI, L.back);
+		if (targets.size >= BLADE_MEND.hits && h.st === 0 && this.time >= (h.mendT ?? 0)) {
 			h.mendT = this.time + BLADE_MEND.every;
 			h.hp = Math.min(h.maxHp, h.hp + BLADE_MEND.hp);
 		}
