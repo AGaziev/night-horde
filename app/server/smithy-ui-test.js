@@ -178,6 +178,32 @@ test('#662: solo reading pauses only on acknowledgement, the menu preserves the 
 	assert.equal(get('smithy-read').hidden, true);
 });
 
+test('#664: подсказки после восстановления первого выбора оставляют рывок видимым', t => {
+	const { game, get, start, hud, packet } = fixture(t);
+	const first = packet(1, 1);
+	game.begin({ ...start, paused: true, smithyOpen: true });
+	hud.start();
+	hud.receive({ ...first, reward: null });
+	assert.equal(hud.panel.hidden, false);
+	assert.equal(hud.panel.parentNode, get('hud-smithy'));
+
+	const media = globalThis.matchMedia;
+	globalThis.matchMedia = () => ({ matches: true });
+	t.after(() => { globalThis.matchMedia = media; });
+	document.querySelector = get;
+	document.documentElement = get('root');
+	// Геометрия раскрытого выбора при 1280×720 из #664.
+	for (const [selector, bottom] of [['.hud-top', 501.5], ['.hud-center', 129], ['.hud-right', 89], ['hud-boss', 0]]) {
+		Object.assign(get(selector), { closest: () => null, getClientRects: () => [{}], getBoundingClientRect: () => ({ bottom }) });
+	}
+	const ui = Object.assign(Object.create(UI.prototype), { smithy: hud, railObserver: {} });
+	ui.placeRail();
+	for (const height of [39, 56]) {
+		const bottom = ui.railTop + 8 + height;
+		assert.ok(bottom <= 518, `низ подсказки ${bottom} px, верх кнопки 518 px`);
+	}
+});
+
 test('#662: finds, a late damage burst and the next step are visible without a card or key', t => {
 	const { game, get, hud } = fixture(t);
 	const initial = { ...createSmithy(), tm: 0, level: 1, choice: null, next: 20 };
@@ -364,6 +390,28 @@ test('#662: the optional book shows the current hero and both orders, then gives
 	assert.equal(get('classic-book').hidden, false);
 	assert.equal(get('duo-book-count').hidden, false);
 	assert.equal(get('smithy-book').hidden, true);
+});
+
+test('#666: при смене книги Кузня сохраняет фокус гостя с кнопкой «Закрыть» без id', t => {
+	const { hud, get } = fixture(t);
+	const classic = get('classic-book'), matrixButton = new Element();
+	const close = new Element(), menu = get('camp-menu');
+	document.getElementById = id => id === 'camp-book-close' ? null : get(id);
+	get('camp-book-dialog').querySelector = selector => selector === 'form[method="dialog"] button' ? close : null;
+	classic.append(matrixButton);
+	// При скрытии предка браузер снимает фокус с его кнопки.
+	Object.defineProperty(classic, 'hidden', { set(hidden) {
+		if (hidden && classic.contains(document.activeElement)) document.activeElement = get('body');
+	} });
+
+	// После close() матрицы фокус вернулся на её кнопку внутри книги.
+	for (const [before, after] of [[matrixButton, close], [close, close], [menu, menu]]) {
+		hud.lobby(false, 'herald');
+		before.focus();
+		hud.lobby(true, 'herald', true, true);
+		assert.ok(document.activeElement === after, 'Фокус после смены правил');
+		assert.equal(get('smithy-book').hidden, false);
+	}
 });
 
 test('#662: the shop, campfire and results describe weekday tasks under the same rules as the run', t => {

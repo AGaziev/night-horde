@@ -524,6 +524,7 @@ net.on('start', (msg) => {
 	if (ui.screen !== 'game') chat.close(); // the run starts with the field free; history stays
 	game.forgePause = null;
 	const sameRun = game.running && game.mobilityRun === msg.mobilityRun;
+	if (game.mobilityRun !== msg.mobilityRun) renderer.verbBars?.clear();
 	game.begin(msg);
 	live.begin(msg);
 	ui.clearLordHint();
@@ -662,11 +663,14 @@ net.on('tele', (msg) => game.onTele(msg));
 net.on('s', (msg) => {
 	// The server resends `start` on reconnect, so stray snapshots outside a run are ignored.
 	if (game.running) {
+		// После повторного start предыдущего снимка нет: героя могли поднять за время обрыва.
+		const wasStanding = game.myRow()?.[P.st] === 0;
 		game.onSnapshot(msg);
 		if (game.smithy) ui.smithy.sync();
 		// A stale solo client may have sent a pause the now cooperative room ignored.
 		if (game.forgePause && !game.solo()) game.forgePause = null;
 		if (game.ruleset === HORDE_RULESET) ui.syncHordeDown(game);
+		else if (!wasStanding && game.myRow()?.[P.st] === 0) ui.dropBanner('down');
 		sound.snapshot(game);
 		teamMarks.announce();
 	}
@@ -917,7 +921,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 	switch (kind) {
 		case 'boss':
 			ui.setBossName(arg);
-			ui.banner(`Явился ${arg || 'босс'}!`);
+			ui.banner(arg ? `Босс: ${arg}!` : 'Босс!');
 			break;
 		case 'chest':
 			ui.banner(game.isDirector() ? 'Герои нашли сундук' : 'Сундук! Всем — улучшение');
@@ -942,6 +946,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 				const down = ui.hordeDown;
 				// Skip a duplicate or an effect still in the render buffer after recovery.
 				if (down?.banner) break;
+				if (game.fxTm != null && game.isAlive()) break;
 				if (game.fxTm != null && game.ruleset === HORDE_RULESET && (!down || game.fxTm < down.since)) break;
 				if (down) down.banner = true;
 				const report = down ? down.report : game.takeDownReport();
@@ -995,12 +1000,14 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			break;
 		}
 		case 'evo': {
-			const name = EVOS[arg2]?.name || 'эволюция';
+			const item = RELICS[arg2]?.awakened;
+			const name = item ? RELICS[arg2].name : EVOS[arg2]?.name || 'эволюция';
+			const label = item ? 'Пробуждение' : 'Эволюция';
 			if (arg === state.me) {
-				ui.banner(`Эволюция: ${name}`);
-				ui.flashWeapons();
+				ui.banner(`${label}: ${name}`);
+				ui.flashRow(item ? 'hud-relics' : 'hud-weapons');
 			} else {
-				ui.toast(`${game.meta(arg).name}: эволюция «${name}»`, 'info');
+				ui.toast(`${game.meta(arg).name}: ${label.toLowerCase()} «${name}»`, 'info');
 			}
 			break;
 		}

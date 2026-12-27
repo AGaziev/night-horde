@@ -2351,7 +2351,10 @@ export class Room {
 	}
 
 	relicOwned(h, id) {
-		return h.relics.has(id) || (RELIC_AWAKEN[id] && h.relics.has(RELIC_AWAKEN[id][1]));
+		for (const held of h.relics) {
+			if (held === id || RELIC_AWAKEN[held]?.[1] === id || RELIC_AWAKEN[id]?.[1] === held) return true;
+		}
+		return false;
 	}
 
 	// #151 wave 2: what a boss-chest item can replace when it does not fit — an active item only the active one,
@@ -5819,6 +5822,7 @@ export class Room {
 				// Shared like a boss chest: elites do not multiply with players, so every hero (downed too) gets an offer,
 				// the one who opened it with the boost (v18.1).
 				this.fx.push(['open', h.pid, Math.round(it.x), Math.round(it.y)]);
+				if (this.smithyClock) this.smithyClock.eliteChests++;
 				for (const o of this.heroes.values()) this.grantOffer(o, o === h, CHEST_FLOOR.elite, false, o === h || !this.bigParty());
 				break;
 			case 'star':

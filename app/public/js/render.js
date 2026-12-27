@@ -5843,7 +5843,11 @@ function drawPropSprite(ctx, s, b, broken, now) {
 		ctx.fill();
 	}
 	// Whole: frames 0…last-1 (a lamp flickers, neighbours out of phase); broken: the last frame.
-	const k = broken ? last : last > 1 && s.fps ? Math.floor(now * s.fps + b.tx * 0.7 + b.ty * 1.3) % last : 0;
+	let k = broken ? last : 0;
+	if (!broken && last > 1 && s.fps) {
+		const phase = Math.floor(now * s.fps + b.tx * 0.7 + b.ty * 1.3);
+		k = (phase % last + last) % last;
+	}
 	blit(ctx, s, k, b.x, b.y + 14, ART, ((b.tx ^ b.ty) & 1) === 1);
 }
 

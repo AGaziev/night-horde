@@ -976,8 +976,9 @@ test('#112: solo pause is usable again after a joining hero overtakes the reques
 	try {
 		const p = wirePause(env, env);
 		const snapshot = mainSource.match(/net\.on\('s', \(msg\) => \{[\s\S]*?\n\}\);/)[0];
-		new Function('net', 'game', 'HORDE_RULESET', 'sound', 'teamMarks', snapshot)(
-			net, game, 'horde', { snapshot() {} }, { announce() {} });
+		const { P } = await import(gameUrl);
+		new Function('net', 'game', 'P', 'ui', 'HORDE_RULESET', 'sound', 'teamMarks', snapshot)(
+			net, game, P, ui, 'horde', { snapshot() {} }, { announce() {} });
 		ui.onPick(1);
 		p.pauseButton();
 		r.handle(h.pid, outbox.at(-1));
@@ -986,12 +987,13 @@ test('#112: solo pause is usable again after a joining hero overtakes the reques
 		deliver(); // pause:false before the snapshot with the new hero
 		assert.equal(p.sentPause.length, 1);
 		assert.ok(!r.paused && !r.isSolo());
-		net.emit('s', { tm: 1, p: [[1], [2]] });
+		const standing = pid => Object.assign([pid], { [P.st]: 0 });
+		net.emit('s', { tm: 1, p: [standing(1), standing(2)] });
 		assert.ok(!game.solo());
 		p.pauseButton();
 		assert.equal(p.sentPause.length, 1);
 		r.removePlayer(2);
-		net.emit('s', { tm: 2, p: [[1]] });
+		net.emit('s', { tm: 2, p: [standing(1)] });
 		advance(FLIP_MS + READ_MS);
 		assert.ok(game.solo() && !game.menuPause);
 		p.pauseButton();

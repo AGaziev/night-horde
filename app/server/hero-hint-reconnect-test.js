@@ -30,7 +30,7 @@ function scene() {
 		hud: { classList: { toggle: noop } }, smithy: { start: noop },
 	};
 	const context = {
-		game, net, ui, state: { me: game.me }, input: {}, $: () => ({}),
+		game, net, ui, renderer: {}, state: { me: game.me }, input: {}, $: () => ({}),
 		overTimer: 0, clearTimeout, camp: { clearChat: noop }, chatBubbles: { reset: noop },
 		sound: { legendary: noop }, live: { begin: noop }, hordeUI: { begin: noop }, goGame: noop, shop: { setSmithy: noop },
 		HERO_VERBS, heroVerbLine, reforgeMessage, HORDE_RULESET, modeOf, DEFAULT_MAP, MAPS, fmtTime,
