@@ -168,7 +168,7 @@ try {
 	if (SHOTS) await page.screenshot({ path: SHOTS + '/circle.png' });
 	await page.keyboard.press('Escape');
 	await page.waitForSelector('#camp-circle-dialog', { state: 'hidden' });
-	assert.ok(await returnTarget('circle').evaluate(el => el === document.activeElement));
+	assert.ok(await trigger('circle').evaluate(el => el === document.activeElement));
 	assert.ok(await page.locator('#lobby-heroes').isVisible());
 	await showSections();
 	await trigger('book').click();

@@ -187,7 +187,9 @@ function snapTrap(room, h, e, L, src) {
 	const dmg = L.trapDmg * h.mods.dmgMul, splash = L.trapSplash * h.mods.areaMul;
 	room.hurtEnemy(e, dmg, h, src);
 	for (const o of room.grid.query(e.x, e.y, splash + room.maxEnemyR, room.q3)) {
-		if (o !== e && !o.dead && dist2(o.x, o.y, e.x, e.y) < (splash + o.r * 0.5) ** 2) room.hurtEnemy(o, dmg * TRAP_SPLASH_FRAC, h, src);
+		if (o !== e && !o.dead && dist2(o.x, o.y, e.x, e.y) < (splash + o.r * 0.5) ** 2) {
+			room.hurtEnemy(o, dmg * TRAP_SPLASH_FRAC * (o.boss ? 1.5 : 1), h, src);
+		}
 	}
 }
 const TRAP_SPLASH_FRAC = 0.5; // as an ordinary trap's splash (game.js SPLASH_FRAC)

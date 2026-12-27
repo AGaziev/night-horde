@@ -2,7 +2,7 @@
 import {
 	ENEMIES, ENEMY_TYPES, HEROES, WEAPONS, HOSTILE_R, orbitAngle, MAX_ENEMIES, ST, ELITE_R_MUL, ELITE_AFFIXES, ITEM_TYPES,
 	BREAK_TILE, breakableAt, PROJECTILE_KINDS, DUOS, EVOS, REACTIONS, beaconAngle, SHIELD_DIRS, SHIELD_SHIFT, weaponLevel, FINALE, finaleFight,
-	REVIVE_RADIUS, RELIC_IDS, RELICS,
+	REVIVE_RADIUS, RELIC_IDS, RELICS, RELIC_LANTERN,
 } from '/shared/content.js';
 import { ICON_ATLAS_FILE, iconCell } from '/shared/icon-atlas.js';
 import { MARK_INDEX, MARK_STRIP_FILE } from '/shared/marks.js';
@@ -3965,7 +3965,7 @@ export class Renderer {
 		for (const c of game.cones) {
 			const p = game.playerPos(c.pid, this.tmp);
 			if (!p) continue;
-			const k = c.t / 0.45;
+			const k = c.t / RELIC_LANTERN.pulse;
 			ctx.globalAlpha = this.squad?.loud(c.pid) ?? 1;
 			const storm = this.hasWeapon(game, c.pid, 'stormlight');
 			const fire = !storm && this.hasWeapon(game, c.pid, 'glow'); // Зарево: a red-hot cone
@@ -5360,7 +5360,7 @@ export class Renderer {
 			items.push({ pid: b.pid, x: s.x, y: s.y, w: art.w, h: art.h, born: b.born, dotW: 22, dotH: 14, b, art, far, down: row?.[P.st] === 1 });
 		}
 		if (!items.length) return;
-		const view = { w: this.w, h: this.h, top: Math.max(BUBBLE.margin, this.arrowBox.t - 20) };
+		const view = { w: this.w, h: this.h, top: Math.max(BUBBLE.margin, this.arrowBox.t - 20), panels: this.arrowBox.bubblePanels };
 		const placed = placeBubbles(items, view, this.warnRects(game), lay.visible);
 		const dpr = this.dpr, px = (v) => Math.round(v * dpr) / dpr;
 		const calm = this.reducedMotion ??= !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
@@ -5382,10 +5382,11 @@ export class Renderer {
 				const frame = p.dot ? '#8b95a5' : p.art.frame;
 				// Tail from the bubble to the author's head point.
 				const tip = Math.max(p.tailX - 3, Math.min(p.tailX + 3, p.x));
+				const tipY = p.dot ? bottom + BUBBLE.tail : p.y;
 				ctx.fillStyle = '#05060a';
-				ctx.beginPath(); ctx.moveTo(p.tailX - 5.5, bottom - 2); ctx.lineTo(p.tailX + 5.5, bottom - 2); ctx.lineTo(tip, p.y + 1); ctx.closePath(); ctx.fill();
+				ctx.beginPath(); ctx.moveTo(p.tailX - 5.5, bottom - 2); ctx.lineTo(p.tailX + 5.5, bottom - 2); ctx.lineTo(tip, tipY + 1); ctx.closePath(); ctx.fill();
 				ctx.fillStyle = frame;
-				ctx.beginPath(); ctx.moveTo(p.tailX - 3, bottom - 2); ctx.lineTo(p.tailX + 3, bottom - 2); ctx.lineTo(tip, p.y - 1); ctx.closePath(); ctx.fill();
+				ctx.beginPath(); ctx.moveTo(p.tailX - 3, bottom - 2); ctx.lineTo(p.tailX + 3, bottom - 2); ctx.lineTo(tip, tipY - 1); ctx.closePath(); ctx.fill();
 				if (p.dot) { this.drawSpeechDot(ctx, px(p.left), px(p.top), p.w, p.h, p.art.color); continue; }
 			}
 			const sc = calm ? 1 : b.scale;
@@ -5526,6 +5527,7 @@ export class Renderer {
 		B.panels = [...B.obs, ...this.hudRects(ARROW_PANELS)].map(ltrb);
 		if (r.width) B.panels.push({ l: B.mmX, t: B.mmY, r: r.right + 16, b: r.bottom + 16 });
 		B.passing = B.soft.map(ltrb);
+		B.bubblePanels = B.panels.concat(B.passing);
 	}
 
 	// A place on the line to the target, clear of the panels (#695). In a window too tight for that:
@@ -5843,7 +5845,11 @@ function drawPropSprite(ctx, s, b, broken, now) {
 		ctx.fill();
 	}
 	// Whole: frames 0…last-1 (a lamp flickers, neighbours out of phase); broken: the last frame.
-	const k = broken ? last : last > 1 && s.fps ? Math.floor(now * s.fps + b.tx * 0.7 + b.ty * 1.3) % last : 0;
+	let k = broken ? last : 0;
+	if (!broken && last > 1 && s.fps) {
+		const phase = Math.floor(now * s.fps + b.tx * 0.7 + b.ty * 1.3);
+		k = (phase % last + last) % last;
+	}
 	blit(ctx, s, k, b.x, b.y + 14, ART, ((b.tx ^ b.ty) & 1) === 1);
 }
 

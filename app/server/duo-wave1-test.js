@@ -134,6 +134,26 @@ for (const b of [ST.stun, ST.statue, ST.hooked]) assert.ok(b > 65536, 'new bits 
 	assert.ok(Math.abs(boss.x - 300) < 1, 'a boss stays where it is');
 }
 
+// #462: по обе стороны от крюка враги попадают только под всплеск капкана.
+{
+	const { r, h } = room();
+	const L = DUOS.nighthunter.levels[0];
+	give(h, 'nighthunter');
+	h.mods.critChance = 0;
+	const target = foe(r, 200, 0, 2000, 'brute');
+	const ghoul = foe(r, 200, -40, 1000);
+	const boss = foe(r, 200, 60, 3000, 'brood');
+	r.rebuildGrid();
+	r.castWeapon(h, 'nighthunter', h.weapons.get('nighthunter'), dt);
+	r.time += target.x / L.speed;
+	r.updateTimers();
+
+	assert.ok(target.rootT > r.time, 'капкан захлопнулся на громиле');
+	const dmg = L.trapDmg * h.mods.dmgMul;
+	assert.equal(ghoul.maxHp - ghoul.hp, dmg * 0.5, 'всплеск по обычному соседу');
+	assert.equal(boss.maxHp - boss.hp, dmg * 0.75, 'всплеск по соседнему боссу');
+}
+
 // --- #436: the hook never brings a melee enemy to its owner. Громила is pinned where it stands, a shooter lands no closer
 // than `stop`, the trap closes on the hooked enemy at once; an elite is pinned under its own position (#319); a Трубач whose
 // fan is shown is not dragged (#318). ---
