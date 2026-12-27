@@ -1561,6 +1561,12 @@ export class Room {
 			if (swap.length) return swap;
 			h.swapPending = false;
 		}
+		const cards = this.rollChoiceCandidates(h, reroll);
+		for (const card of cards) this.applyCardReforge(h, card);
+		return cards;
+	}
+
+	rollChoiceCandidates(h, reroll) {
 		if (!reroll) {
 			h.offerBoost = h.boostQueue > 0;
 			if (h.offerBoost) h.boostQueue--;
@@ -1722,16 +1728,21 @@ export class Room {
 		if (floor > 0 && cards.length && !cards.some((c) => c.rar >= floor)) {
 			this.setRarity(h, cards[Math.floor(Math.random() * cards.length)], rollRarity(fortune, floor));
 		}
-		// #232: own weapon cards carry the hero's badge; the first own weapon of the run comes at least «Редкая»;
-		// Кузнец's «перековка» lifts the next own weapon card one step.
+		// #232: own weapon cards carry the hero's badge; the first own weapon of the run comes at least «Редкая».
 		for (const c of cards) {
 			if (c.kind !== 'weapon' || !isNativeCard(h.hero, c.id)) continue;
 			c.native = h.hero;
-			let rar = c.rar;
-			if (!h.weapons.has(c.id) && ![...h.weapons.keys()].some((id) => id !== h.startWeapon && isNativeCard(h.hero, id))) rar = Math.max(rar, 1);
-			rar = reforgeCard(h, c, rar, RARITIES.length - 1);
-			if (rar !== c.rar) this.setRarity(h, c, rar);
+			if (c.rar < 1 && !h.weapons.has(c.id) && ![...h.weapons.keys()].some((id) => id !== h.startWeapon && isNativeCard(h.hero, id))) {
+				this.setRarity(h, c, 1);
+			}
 		}
+	}
+
+	// Заряд расходуется только на карту, которая попадёт в предложение.
+	applyCardReforge(h, card) {
+		if (!card.native) return;
+		const rar = reforgeCard(h, card, card.rar, RARITIES.length - 1);
+		if (rar !== card.rar) this.setRarity(h, card, rar);
 	}
 
 	// Final numbers of a card at rarity `rar`: weapons +levels (and rerolls), artifacts a scaled step.
@@ -1864,8 +1875,13 @@ export class Room {
 				// #464: only the card that can no longer be taken (and «Кузня удачи» with nothing left to reforge) is
 				// replaced, in its own place; the other cards and their order stay as the player saw them.
 				const gone = c => (c.kind === kind && c.id === id) || (c.kind === 'rare' && c.id === 'forge' && !this.reforgePool(h).length);
-				const fresh = this.makeChoices(h, true).filter(n => !gone(n) && !h.offer.some(c => c.kind === n.kind && c.id === n.id));
-				h.offer = h.offer.map(c => (gone(c) ? fresh.shift() : c)).filter(Boolean);
+				const fresh = this.rollChoiceCandidates(h, true).filter(n => !gone(n) && !h.offer.some(c => c.kind === n.kind && c.id === n.id));
+				h.offer = h.offer.map(c => {
+					if (!gone(c)) return c;
+					const replacement = fresh.shift();
+					if (replacement) this.applyCardReforge(h, replacement);
+					return replacement;
+				}).filter(Boolean);
 			} else for (const c of h.offer) if (c.kind === kind && c.id === id) {
 				c.level = result.to + 1;
 				if (c.rar !== undefined) this.setRarity(h, c, c.rar);
