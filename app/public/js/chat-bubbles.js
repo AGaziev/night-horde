@@ -122,22 +122,72 @@ function overlaps(box, r) {
 	return dx * dx + dy * dy < r.r * r.r;
 }
 
+// Ищем ближайший свободный промежуток на текущей высоте. Если ряд занят целиком,
+// новый промежуток может открыться только над верхней границей одного из препятствий.
+function freeSpot(left, top, w, h, view, occupied, warnings) {
+	const min = BUBBLE.margin, max = view.w - min - w;
+	const gap = BUBBLE.gap, spans = [];
+	while (top >= (view.top ?? min)) {
+		let nextTop = -Infinity;
+		spans.length = 0;
+		const block = (l, t, r, b) => {
+			const above = t - h - gap;
+			if (top < b + gap && top > above) {
+				spans.push([l - gap - w, r + gap]);
+				nextTop = Math.max(nextTop, above);
+			}
+		};
+		for (const p of occupied) block(p.left, p.top, p.left + p.w, p.top + p.h);
+		for (const p of view.panels ?? []) block(p.l, p.t, p.r, p.b);
+		for (const r of warnings) block(r.x0, r.y0, r.x1, r.y1);
+		if (spans.every(([l, r]) => left <= l || left >= r)) return { left, top };
+		spans.sort((a, b) => a[0] - b[0]);
+
+		let start = min, best = null;
+		const considerGap = (end) => {
+			if (start > end) return;
+			const x = Math.max(start, Math.min(left, end));
+			if (best === null || Math.abs(x - left) < Math.abs(best - left)) best = x;
+		};
+		for (const [l, r] of spans) {
+			considerGap(Math.min(l, max));
+			start = Math.max(start, r);
+		}
+		considerGap(max);
+		if (best !== null) return { left: best, top };
+		top = nextTop;
+	}
+	return null;
+}
+
 // Screen layout. items: {pid, x, y (head point, screen px), w, h, born, dotW, dotH}. Newest first get the spot right
 // above their head; a bubble that overlaps placed ones moves up over at most BUBBLE.lifts of them. Beyond the visible
 // limit, over the lift limit or above the top safe line a bubble becomes a speech dot. A bubble never goes below its
 // head. Returns placed items with left/top, the tail x, `dot` and `ghost` (over an attack warning).
 export function placeBubbles(items, view, warnRects = [], visible = 5) {
 	const m = BUBBLE.margin;
-	const placed = [], full = [];
+	const placed = [], occupied = [];
 	const order = items.slice().sort((a, b) => b.born - a.born || a.pid - b.pid);
 	const topLine = view.top ?? m;
-	const hits = (l, t, w, h) => full.find((p) => l < p.left + p.w && l + w > p.left && t < p.top + p.h + BUBBLE.gap && t + h + BUBBLE.gap > p.top);
+	const hits = (l, t, w, h) => occupied.find((p) => l < p.left + p.w && l + w > p.left && t < p.top + p.h + BUBBLE.gap && t + h + BUBBLE.gap > p.top);
 	for (const it of order) {
 		if (it.x < -it.w / 2 || it.x > view.w + it.w / 2 || it.y < topLine - it.h || it.y > view.h + BUBBLE.tail) continue;
-		const left = Math.max(m, Math.min(view.w - m - it.w, it.x - it.w / 2));
+		const anchorLeft = Math.max(m, Math.min(view.w - m - it.w, it.x - it.w / 2));
+		let left = anchorLeft;
 		let top = it.y - BUBBLE.tail - it.h;
-		let dot = full.length >= visible;
+		let dot = occupied.length >= visible;
 		for (let lift = 0; !dot; lift++) {
+			if (view.panels?.length) {
+				let spot = freeSpot(anchorLeft, top, it.w, it.h, view, [], []);
+				if (!spot) { dot = true; break; }
+				if (warnRects.length && (spot.left !== anchorLeft || spot.top !== top)) {
+					const box = { ...spot, w: it.w, h: it.h };
+					if (warnRects.some(r => overlaps(box, r))) {
+						spot = freeSpot(anchorLeft, top, it.w, it.h, view, [], warnRects) ?? spot;
+					}
+				}
+				({ left, top } = spot);
+			}
 			const hit = hits(left, top, it.w, it.h);
 			if (!hit) break;
 			if (lift >= BUBBLE.lifts) dot = true;
@@ -153,12 +203,23 @@ export function placeBubbles(items, view, warnRects = [], visible = 5) {
 		} else {
 			box = { left, top, w: it.w, h: it.h };
 		}
-		const ghost = warnRects.some((r) => overlaps(box, r));
-		const p = { ...it, ...box, dot, ghost, tailX: Math.max(box.left + 7, Math.min(box.left + box.w - 7, it.x)) };
+		const p = { ...it, ...box, dot };
 		placed.push(p);
-		if (!dot) full.push(p);
+		if (!dot) occupied.push(p);
 	}
-	return placed;
+	// Сначала резервируем все полные реплики, в том числе более старые, чем точка.
+	return placed.filter(p => {
+		if (p.dot) {
+			let spot = freeSpot(p.left, p.top, p.w, p.h, view, occupied, warnRects);
+			if (!spot && warnRects.length) spot = freeSpot(p.left, p.top, p.w, p.h, view, occupied, []);
+			if (!spot) return false;
+			Object.assign(p, spot);
+			occupied.push(p);
+		}
+		p.ghost = warnRects.some(r => overlaps(p, r));
+		p.tailX = Math.max(p.left + 7, Math.min(p.left + p.w - 7, p.x));
+		return true;
+	});
 }
 
 // #144 wave 2b: how far a head point (x, y) is from the screen centre, where the own hero is: 0 near, 1 at a corner.
