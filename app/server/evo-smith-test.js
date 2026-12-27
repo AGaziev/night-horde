@@ -1,5 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { pathToFileURL } from 'node:url';
+import path from 'node:path';
 import { Room } from './game.js';
 import { TICK_HZ } from '../public/shared/content.js';
 import { allowed, common, gearOf, generator, specs } from '../public/shared/arsenal.js';
@@ -7,8 +10,12 @@ import { tickArsenal } from './arsenal-combat.js';
 import { aim, fire, row, extraRow } from './evo-smith.js';
 import { requestDash } from './mobility.js';
 import { owedTo } from './evo-puppet.js';
-import { POSE } from './evo-smith-folk.js';
+import { heat } from './evo-smith-anvil.js';
 
+registerHooks({
+	resolve: (name, context, next) => next(name.startsWith('/shared/')
+		? pathToFileURL(path.join(import.meta.dirname, '../public', name)).href : name, context),
+});
 const dt = 1 / TICK_HZ;
 const loss = e => e.maxHp - e.hp + owedTo(e); // a led body remembers its blows
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < .001, actual + ' vs ' + expected);
@@ -150,8 +157,8 @@ test('#685 smith cannot sweep across a teleport, a new finale or a lost life', (
 });
 
 // --- #687: whole fights through room.tick with movement as the client sends it ---
-function fight(cards, { ally = null, at = 100, hp = 1e6 } = {}) {
-	const room = new Room('SMITH', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
+function fight(cards, { ally = null, at = 100, hp = 1e6, send = () => {} } = {}) {
+	const room = new Room('SMITH', send, { smithy: true, forgeItems: true, forgeLevels: true });
 	room.setMode('lunch');
 	room.addPlayer(1, 'A', 'smith');
 	if (ally) room.addPlayer(2, 'B', ally);
@@ -195,10 +202,9 @@ function fight(cards, { ally = null, at = 100, hp = 1e6 } = {}) {
 		requestDash(room, 1, { run: room.runLog?.id, request: ++req, expiresAt: Date.now() + 1000, x, y });
 		return !!h.dash;
 	};
-	const posed = code => room.enemies.filter(e => !e.dead && e.hold?.h === h && e.hold.data?.code === code);
 	const stat = id => h.arsenalStats?.[id] ?? 0;
 	const quiet = () => { h.weapons.get('orbit').t = 1e9; };
-	return { room, h, foe, go, dash, posed, stat, quiet };
+	return { room, h, foe, go, dash, stat, quiet };
 }
 const pack = (f, x, y, n = 9, life = 1000) => Array.from({ length: n }, (_, i) => f.foe(x + i % 3 * 24, y + Math.floor(i / 3) * 24, life));
 
@@ -268,58 +274,92 @@ test('#687 «Раскрутка»: the circle hits everything around, an empty o
 	assert.ok(far.stat('whirlOut') > 0);
 });
 
-test('#687 «Юла»: one knocked body spins among its own and every new turn whips it wider', () => {
-	const f = fight(['whirl', 'smithTop']);
-	pack(f, 140, 40, 16, 1e5);
+test('#750 «Раскрутка» without its second card keeps one hammer on the wire', () => {
+	const f = fight(['whirl']);
+	pack(f, 150, 60, 12, 1e5);
 	f.go(.4, 0, -1);
 	f.go(.2, 1, -1);
-	f.go(1.6, 1, -1, () => assert.ok(f.posed(POSE.top).length <= 1));
-	const [top] = f.posed(POSE.top);
-	assert.ok(top);
-	assert.ok(f.stat('smithTop') > 0);
-	f.go(.8, 0, 1);
-	assert.ok(f.stat('smithLash') >= 1);
-	assert.ok(top.hold.data.dir > 0, 'the client draws it wider');
-	f.go(12, 1, 0);
-	assert.notEqual(top.hold?.key, 'top', 'it stops at last');
+	f.go(1.6, 1, -1, () => {
+		const q = f.h.arsenalState.smithWhirl, line = extraRow(f.h, f.room)?.[0];
+		assert.ok(!q?.twin && (!line || line.length <= 15));
+	});
+	assert.equal(f.stat('smithTwin'), 0);
 });
 
-test('#687 «По уши»: a stop nails the nearest and the chase trips over the heads', () => {
-	const f = fight(['smithNails']);
+test('#750 «Два молота»: two heads circle opposite each other, then fly one after another into two heaps', () => {
+	const f = fight(['whirl', 'smithTwin']);
+	const one = pack(f, 170, -60, 12, 1e5), two = pack(f, -170, -140, 9, 1e5);
+	for (const e of [...one, ...two]) e.speed = 0;
+	f.go(.4, 0, -1);
+	f.go(.2, 1, -1);
+	assert.equal(extraRow(f.h, f.room)[0][4] & 4, 4);
+	let q = null, long = 0;
+	f.go(1.8, 1, -1, () => {
+		const w = f.h.arsenalState.smithWhirl;
+		if (w?.twin?.out) q ??= w;
+		long = Math.max(long, extraRow(f.h, f.room)?.[0]?.length ?? 0);
+	});
+	assert.ok(q, 'the second hammer leaves too');
+	assert.equal(long, 24);
+	const gap = q.twin.out.at - q.out.at;
+	assert.ok(gap >= .1 && gap <= .4, 'a beat between them: ' + gap);
+	assert.ok(Math.hypot(q.out.goal.x - q.twin.out.goal.x, q.out.goal.y - q.twin.out.goal.y) > 60, 'each has its own heap');
+	assert.ok(q.landed && q.twin.landed);
+	assert.ok(one.some(e => loss(e)) && two.some(e => loss(e)));
+	f.go(1.2, 1, -1);
+	assert.ok(!f.h.arsenalState.smithWhirl, 'both are back in the hand');
+	// A lone body gets both.
+	const g = fight(['whirl', 'smithTwin']), boss = g.foe(150, 0, 1e6);
+	boss.boss = true;
+	boss.speed = 0;
+	g.go(.4, 0, -1);
+	g.go(.2, 1, -1);
+	g.go(1.6, 1, -1);
+	assert.equal(g.stat('smithTwin'), 1);
+});
+
+test('#750 «Два молота»: a body inside the circle is hit about twice as often', () => {
+	const dealt = cards => {
+		const f = fight(cards), e = f.foe(110, 0, 1e7, 'brute');
+		e.speed = e.spd = 0;
+		e.elite = true;
+		for (let i = 0; i < 10; i++) f.go(.2, Math.cos(i * .8), Math.sin(i * .8), () => { e.x = f.h.x + 110; e.y = f.h.y; });
+		return loss(e);
+	};
+	const ratio = dealt(['whirl', 'smithTwin']) / dealt(['whirl']);
+	assert.ok(ratio > 1.5 && ratio < 2.5, ratio);
+});
+
+test('#750 «Сплеча»: a stop drops the hammer on the nearest heap, hurts and stuns it, nobody is buried', () => {
+	const f = fight(['smithBlow']);
 	f.quiet();
 	const crowd = pack(f, 60, -24, 9, 1e5);
 	f.go(.4, 0, -1);
-	assert.equal(f.stat('smithSlam'), 0, 'nothing happens on the run');
+	assert.equal(f.stat('smithBlow'), 0, 'nothing happens on the run');
 	f.go(.4);
-	assert.equal(f.stat('smithSlam'), 1);
-	assert.equal(f.posed(POSE.nail).length, 6);
-	const at = f.posed(POSE.nail).map(e => [e.x, e.y]);
-	f.foe(150, 0, 1e5);
-	f.go(2.5, -1, 0);
-	assert.deepEqual(f.posed(POSE.nail).slice(0, 6).map(e => [e.x, e.y]), at, 'heads stay in the ground');
-	assert.ok(f.stat('smithTrip') > 0);
-	f.go(4, -1, 0);
-	assert.equal(f.posed(POSE.nail).length, 0);
-	assert.ok(crowd.filter(e => loss(e) > 0).length >= 6);
-	const alone = fight(['smithNails']);
+	assert.equal(f.stat('smithBlow'), 1);
+	const hit = crowd.filter(e => loss(e) > 0);
+	assert.ok(hit.length >= 6);
+	assert.ok(hit.every(e => e.stunT > f.room.time && !e.hold));
+	const alone = fight(['smithBlow']);
 	alone.foe(400, 0);
 	alone.go(1);
-	assert.equal(alone.stat('smithSlam'), 0, 'standing without a chase keeps the hammer');
+	assert.equal(alone.stat('smithBlow'), 0, 'standing without a chase keeps the hammer');
 });
 
-test('#687 «По уши»: whoever made him stop from further off gets the blow, not the bare ground', () => {
+test('#750 «Сплеча»: whoever made him stop from further off gets the blow, not the bare ground', () => {
 	for (const x of [140, 175, 200]) {
-		const f = fight(['smithNails']);
+		const f = fight(['smithBlow']);
 		f.quiet();
 		const big = f.foe(x, 0, 1e5, 'brute');
 		big.speed = big.spd = 0;
 		f.go(.6);
-		assert.equal(f.stat('smithSlam'), 1, x);
+		assert.equal(f.stat('smithBlow'), 1, x);
 		assert.ok(loss(big) > 0, 'missed at ' + x);
 	}
 });
 
-test('#687 «По уши»: with grown decks a stop by a lone boss or a brute does not cost damage', () => {
+test('#750 «Сплеча»: with grown decks a stop by a lone boss or a brute does not cost damage', () => {
 	const ids = Object.keys(common).filter(id => Array.isArray(common[id]) && common[id][1] < 5), real = Math.random;
 	const deck = seed => {
 		const random = generator(seed), out = [], taken = {};
@@ -345,105 +385,207 @@ test('#687 «По уши»: with grown decks a stop by a lone boss or a brute do
 		for (let seed = 1; seed <= 12; seed++) {
 			const cards = deck(seed * 7919);
 			plain += dealt(cards, seed, boss);
-			card += dealt([...cards, 'smithNails'], seed, boss);
+			card += dealt([...cards, 'smithBlow'], seed, boss);
 		}
 		assert.ok(plain > 0 && card >= plain * .85, `${boss ? 'boss' : 'brute'}: ${(card / plain).toFixed(2)} of the plain damage`);
 	}
 });
 
-test('#687 «Репка»: a queue pulls a head, pops it by itself, and the next stop pops them all', () => {
-	const f = fight(['smithNails', 'smithTurnip']);
-	pack(f, 70, -24, 15, 1e5);
-	f.go(.2, 0, -1);
-	f.go(.4);
-	f.go(1, -1, 0);
-	assert.ok(f.posed(POSE.pull).length > 0);
-	assert.ok(f.posed(POSE.pull).length <= 12);
-	f.go(3.5, -1, 0);
-	assert.ok(f.stat('smithTurnip') > 0 && f.stat('smithPull') > 0);
-	const g = fight(['smithNails', 'smithTurnip']);
-	pack(g, 70, -24, 15, 1e5);
-	g.go(.2, 0, -1);
-	g.go(.4);
-	g.go(.9, -1, 0);
-	const rows = g.h.arsenalState.smithRows.length, before = g.stat('smithTurnip');
-	assert.ok(rows > 0);
-	g.go(.4);
-	assert.ok(g.stat('smithTurnip') >= before + rows);
-	// Heads that nobody pulls jump out as well, wherever the smith has stopped.
-	const k = fight(['smithNails', 'smithTurnip']);
-	pack(k, 70, -24, 6, 1e5);
-	k.go(.2, 0, -1);
-	k.go(.4);
-	const heads = k.posed(POSE.nail);
-	assert.equal(heads.length, 6);
-	k.go(1.6, -1, 0);
-	assert.equal(k.stat('smithTurnip'), 0, 'nobody to pull');
-	k.go(.4);
-	assert.equal(k.stat('smithTurnip'), 6);
-	assert.ok(heads.every(e => e.hold?.data.code === POSE.pop));
+test('#750 «Раскол»: the split runs from the blow through a stretched chase and stops at its end', () => {
+	const run = cards => {
+		const f = fight(cards);
+		f.quiet();
+		const line = Array.from({ length: 18 }, (_, i) => f.foe(60 + i * 34, 0, 1e5)), aside = f.foe(260, 120, 1e5);
+		for (const e of [...line, aside]) e.speed = 0;
+		f.go(.3, -1, 0);
+		f.go(.7);
+		return { f, line, aside, hit: line.filter(e => loss(e) > 0).length };
+	};
+	const plain = run(['smithBlow']), split = run(['smithBlow', 'smithCrack']);
+	assert.equal(plain.f.stat('smithCrack'), 0);
+	assert.ok(split.hit >= plain.hit + 5, `${split.hit} against ${plain.hit}`);
+	assert.equal(loss(split.aside), 0, 'only those on its way');
+	assert.equal(loss(split.line.at(-1)), 0, 'it has an end');
 });
 
-test('#687 «Гармошка»: a dash calls the anvil, it hops after the smith through those he leads', () => {
-	const f = fight(['smithAccordion']);
+test('#750 «Наковальня»: a dash leaves it behind, it stays until the next dash and only a hammer makes it ring', () => {
+	const f = fight(['smithAnvil']);
 	f.quiet();
-	pack(f, 40, -30, 16, 1e5);
-	f.go(.3, 1, 0);
+	const from = [f.h.x, f.h.y];
 	assert.equal(extraRow(f.h, f.room), null);
 	assert.ok(f.dash(-1, 0));
-	f.go(.7, -1, 0);
-	assert.equal(f.stat('smithAnvil'), 1);
-	assert.ok(f.posed(POSE.flat).length > 1);
-	// He walks a circle with the chase at his heels: every landing stays beside him and pays.
+	f.go(.3, -1, 0);
 	const q = f.h.arsenalState.smithAnvil;
-	let n = 1, lost = 0;
-	for (let i = 0; i < 24; i++) f.go(.25, Math.cos(2.6 + i * .5), Math.sin(2.6 + i * .5), () => {
-		if (q.n > n) { n = q.n; lost += Math.abs(q.from.x - f.h.x) > 600 || Math.abs(q.from.y - f.h.y) > 330; }
-	});
-	assert.ok(f.stat('smithAnvil') >= 5 && f.stat('smithAnvil') <= 8, f.stat('smithAnvil') + ' blows');
-	assert.equal(lost, 0, 'no blow is lost behind the screen');
-	f.go(6, -1, 0);
-	assert.equal(f.posed(POSE.flat).length, 0);
-	assert.equal(extraRow(f.h, f.room), null);
-	// A lone boss that has fallen behind still gets every blow.
-	const b = fight(['smithAccordion']), boss = b.foe(215, 0, 1e6);
-	boss.boss = true;
-	boss.speed = 60;
-	assert.ok(b.dash(-1, 0));
-	for (let i = 0; i < 24; i++) b.go(.25, Math.cos(2.6 + i * .5), Math.sin(2.6 + i * .5));
-	assert.equal(b.stat('smithAnvil'), 5);
-	assert.equal(boss.hold ?? null, null);
-	// With nobody around it keeps up for a while, spends nothing and leaves by itself.
-	const g = fight(['smithAccordion']);
-	assert.ok(g.dash(-1, 0));
-	g.go(1.5, -1, 0);
-	assert.ok(g.h.arsenalState.smithAnvil && !g.stat('smithAnvil'));
-	g.go(3, -1, 0);
-	assert.ok(!g.h.arsenalState.smithAnvil);
-});
-
-test('#687 «Плясовая»: the folded follow the smith, listeners dance and a boss is only hurt', () => {
-	const f = fight(['smithAccordion', 'smithDance']);
-	f.quiet();
-	pack(f, 40, -30, 16, 1e5);
+	assert.deepEqual([q.x, q.y], from);
+	const crowd = pack(f, q.x - f.h.x - 24, q.y - f.h.y - 24, 9, 1e5);
+	f.go(11, -1, 0);
+	assert.equal(f.h.arsenalState.smithAnvil, q, 'still there when the next dash is nearly ready');
+	assert.equal(f.stat('smithAnvil'), 0);
+	assert.ok(crowd.every(e => !loss(e)), 'it does nothing by itself');
+	f.go(1.5, -1, 0);
 	assert.ok(f.dash(-1, 0));
-	f.go(1.6, -1, 0);
-	assert.ok(f.posed(POSE.band).length > 0 && f.posed(POSE.band).length <= 6);
-	f.go(1.4, 0, -1);
-	for (const e of f.posed(POSE.band)) assert.ok(Math.hypot(e.x - f.h.x, e.y - f.h.y) < 260, 'the band keeps up');
-	const [m] = f.posed(POSE.band), dancers = Array.from({ length: 4 }, (_, i) => f.foe(m.x - f.h.x + 30 + i * 9, m.y - f.h.y, 1e5));
-	const boss = f.foe(m.x - f.h.x + 40, m.y - f.h.y + 40, 1e6);
-	boss.boss = true;
-	let danced = false;
-	f.go(.7, 0, -1, () => { danced ||= dancers.some(e => e.hold?.data.code === POSE.dance); });
-	assert.ok(danced);
-	assert.ok(loss(boss) > 0);
-	assert.equal(boss.hold ?? null, null);
-	f.go(12, 0, -1);
-	assert.equal(f.posed(POSE.band).length, 0);
+	assert.notEqual(f.h.arsenalState.smithAnvil, q);
 });
 
-const ALL = ['whirl', 'smithTop', 'smithNails', 'smithTurnip', 'smithAccordion', 'smithDance'];
+test('#750 «Наковальня»: a turn right after the dash reaches it, the wave hurts all around, a wall of distance does not ring', () => {
+	const f = fight(['whirl', 'smithAnvil']);
+	f.go(.3, -1, 0);
+	assert.ok(f.dash(-1, 0));
+	f.go(.17, -1, 0);
+	const q = f.h.arsenalState.smithAnvil;
+	const around = Array.from({ length: 8 }, (_, i) => f.foe(q.x - f.h.x + Math.cos(i * .785) * 120, q.y - f.h.y + Math.sin(i * .785) * 120, 1e5));
+	for (const e of around) e.speed = 0;
+	f.go(.5, 0, -1);
+	f.go(.8, 1, -1);
+	assert.ok(f.stat('smithAnvil') >= 1, 'rushed, turned, rang');
+	assert.ok(around.every(e => loss(e) > 0), 'everybody around is struck');
+	const far = fight(['whirl', 'smithAnvil']);
+	assert.ok(far.dash(-1, 0));
+	far.go(2, -1, 0);
+	pack(far, -90, 0, 9, 1e5);
+	far.go(.5, 0, -1);
+	far.go(1, 1, -1);
+	assert.ok(far.stat('whirl') > 0);
+	assert.equal(far.stat('smithAnvil'), 0);
+});
+
+test('#750 «Наковальня»: one throw rings once, a stop beside it strikes the iron, a split reaches it from afar', () => {
+	const f = fight(['smithAnvil']);
+	assert.ok(f.dash(-1, 0));
+	f.go(.2, -1, 0);
+	const q = f.h.arsenalState.smithAnvil, e = f.foe(q.x - f.h.x + 20, 0, 1e6);
+	e.speed = 0;
+	f.h.weapons.get('orbit').t = 0;
+	f.go(.1);
+	f.quiet();
+	f.go(1.2);
+	assert.equal(f.stat('smithAnvil'), 1);
+	const g = fight(['smithBlow', 'smithAnvil']);
+	g.quiet();
+	assert.ok(g.dash(-1, 0));
+	g.go(.2, -1, 0);
+	const at = g.h.arsenalState.smithAnvil;
+	g.go(.35, 1, 0);
+	g.foe(at.x - g.h.x + 90, 40, 1e5);
+	g.go(.5);
+	assert.equal(g.stat('smithBlow'), 1);
+	assert.equal(g.stat('smithAnvil'), 1);
+	const k = fight(['smithBlow', 'smithCrack', 'smithAnvil']);
+	k.quiet();
+	assert.ok(k.dash(-1, 0));
+	k.go(.5, -1, 0);
+	const heap = pack(k, 60, -24, 9, 1e5);
+	for (const o of heap) o.speed = 0;
+	k.go(.8);
+	assert.equal(k.stat('smithCrack'), 1);
+	assert.equal(k.stat('smithAnvil'), 1, 'the split has run into the anvil');
+});
+
+test('#750 «Наковальня»: a boss takes most of an aimed ring, a hammer brushing the iron on its circle gives him little', () => {
+	// The share of the ring that reaches the boss, by the way the hammer came.
+	const share = (cards, play) => {
+		const f = fight(cards), took = [];
+		f.quiet();
+		assert.ok(f.dash(-1, 0));
+		f.go(.2, -1, 0);
+		const q = f.h.arsenalState.smithAnvil, boss = f.foe(q.x - f.h.x + 70, 0, 1e7), hurt = f.room.hurtEnemy;
+		boss.boss = true;
+		boss.speed = 0;
+		f.room.hurtEnemy = function (e, power, h, src, ...rest) {
+			if (e === boss && src?.arsenalEffect === 'smithAnvil') took.push(power / f.h.arsenalState.smithWaves[0].power);
+			return hurt.call(this, e, power, h, src, ...rest);
+		};
+		play(f);
+		assert.ok(took.length, cards.join());
+		return took[0];
+	};
+	const aimed = share(['smithBlow', 'smithAnvil'], f => { f.go(.35, 1, 0); f.go(.6); });
+	const grazed = share(['whirl', 'smithAnvil'], f => { f.go(.5, 0, -1); f.go(.8, 1, -1); });
+	assert.ok(aimed >= .7 && grazed <= aimed / 3, `${aimed} and ${grazed}`);
+});
+
+test('#750 «Наковальня»: a ring on its way runs out where it began, even if the smith rushes off again', () => {
+	// The hammer rings the hot iron, `again` puts a new anvil two ticks later.
+	const run = (cards, play, again) => {
+		const seen = new Map([[1, []], [2, []]]);
+		const f = fight([...cards, 'smithHeat'], { ally: 'knight', send: (pid, m) => {
+			if (m.t === 's') for (const e of m.fx ?? []) if (e[0] === 'forgefx' && e[2] === 30) seen.get(pid)?.push(e.slice(2));
+		} });
+		f.room.heroes.get(2).x = f.h.x + 260; // sees the anvil from aside
+		f.quiet();
+		assert.ok(f.dash(-1, 0));
+		f.go(.2, -1, 0);
+		const q = f.h.arsenalState.smithAnvil, spot = [q.x, q.y], hits = [], hurt = f.room.hurtEnemy;
+		const put = (name, x, y) => Object.assign(f.foe(q.x - f.h.x + x, q.y - f.h.y + y, 1e7), { name, speed: 0 });
+		put('near', 30, 0);
+		put('far', 0, 150);
+		put('boss', 0, -150).boss = true;
+		q.heat = 2;
+		q.rang = f.room.time - 1;
+		const before = q.rang;
+		f.room.hurtEnemy = function (e, power, h, src, ...rest) {
+			if (src?.arsenalEffect === 'smithAnvil') hits.push([e.name, Math.round(power * 100) / 100]);
+			return hurt.call(this, e, power, h, src, ...rest);
+		};
+		let rang = null, fresh = null;
+		// Until the first ring is over, before the hammer can ring once more.
+		for (let i = 0; i < 90 && !(rang !== null && f.room.time - rang > .3); i++) {
+			f.go(dt, ...play(i * dt));
+			if (q.rang === before) continue;
+			rang ??= f.room.time;
+			if (again && !fresh && f.room.time - rang > .05) {
+				f.h.dashReadyAt = 0;
+				assert.ok(f.dash(-1, 0));
+				fresh = f.h.arsenalState.smithAnvil;
+				assert.notEqual(fresh, q);
+				assert.deepEqual([fresh.heat, fresh.rang < 0], [0, true], 'the new anvil is cold and silent');
+				assert.ok(hits.every(([name]) => name === 'near'), 'the ring has not reached the far ones yet');
+			}
+		}
+		assert.ok(rang !== null && (!again || fresh), cards.join());
+		return { spot, seen, first: new Map([...hits].reverse()), n: name => hits.filter(h => h[0] === name).length };
+	};
+	const blow = t => t < .35 ? [1, 0] : [0, 0], turn = t => t < .5 ? [0, -1] : [1, -1];
+	for (const [cards, play, part] of [[['smithBlow', 'smithAnvil'], blow, .8], [['whirl', 'smithAnvil'], turn, .2]]) {
+		const plain = run(cards, play, false), rushed = run(cards, play, true);
+		for (const r of [plain, rushed]) {
+			for (const name of ['near', 'far', 'boss']) assert.equal(r.n(name), 1, `${cards}: ${name} is hit once`);
+			assert.ok(Math.abs(r.first.get('boss') / r.first.get('far') - part) < .01, 'the share of the boss');
+			for (const pid of [1, 2]) {
+				assert.equal(r.seen.get(pid).length, 1, 'both see one ring');
+				const [, x, y, radius, n] = r.seen.get(pid)[0];
+				assert.deepEqual([x, y, n], [...r.spot.map(Math.round), 2]);
+				assert.ok(radius > 165);
+			}
+		}
+		assert.deepEqual([...rushed.first], [...plain.first]);
+	}
+});
+
+test('#750 «Пока горячо»: every blow in a row rings wider and harder, a rest cools it', () => {
+	const rings = cards => {
+		const f = fight(cards), out = [];
+		f.quiet();
+		assert.ok(f.dash(-1, 0));
+		f.go(.2, -1, 0);
+		f.go(.45, 1, 0);
+		const q = f.h.arsenalState.smithAnvil, e = f.foe(q.x - f.h.x + 60, 0, 1e7);
+		e.speed = 0;
+		let seen = 0;
+		f.go(8, 0, 0, () => { e.x = q.x + 60; e.y = q.y; const w = f.h.arsenalState.smithWaves?.at(-1); if (q.rang !== seen && w) { seen = q.rang; out.push([w.r, w.power, q.heat]); } });
+		return { f, q, out };
+	};
+	const plain = rings(['smithBlow', 'smithAnvil']).out;
+	assert.ok(plain.length >= 4 && plain.every(r => r[0] === plain[0][0] && r[1] === plain[0][1] && r[2] === 0));
+	const { f, q, out } = rings(['smithBlow', 'smithAnvil', 'smithHeat']);
+	for (let i = 1; i < 5; i++) assert.ok(out[i][0] > out[i - 1][0] && out[i][1] > out[i - 1][1], 'step ' + i);
+	assert.ok(out.length < 6 || out[5][0] === out[4][0], 'there is a limit');
+	assert.equal(q.heat, 4);
+	f.go(9, -1, 0);
+	assert.equal(heat(q, f.room.time), 0);
+});
+
+const ALL = ['whirl', 'smithTwin', 'smithBlow', 'smithCrack', 'smithAnvil', 'smithHeat'];
 const sets = [];
 for (let mask = 1; mask < 64; mask++) {
 	const set = ALL.filter((_, i) => mask & 1 << i);
@@ -467,15 +609,50 @@ test('#687 smith never holds bosses, elites or guards, alone or with all the mov
 	}
 });
 
+test('#750 on the screen only those fly and lose their warning whom the server has really knocked down', async () => {
+	const { skins } = await import('../public/js/evo-smith.js');
+	for (const set of [['whirl', 'smithTwin', 'smithAnvil', 'smithHeat'], ['smithBlow', 'smithCrack', 'smithAnvil', 'smithHeat']]) {
+		const f = fight(set), firm = [f.foe(120, 0, 1e7), f.foe(90, 50, 1e7), f.foe(90, -50, 1e7), f.foe(70, 70, 1e7, 'brute')];
+		firm[0].boss = true;
+		firm[1].elite = 'swift';
+		firm[2].champion = true;
+		const crowd = pack(f, 60, -20, 9, 1e6);
+		let prev = null, flown = 0;
+		const look = (extra, before, t) => {
+			const shown = new Set(), list = f.room.enemies, b = { eIdx: new Map(list.map((e, i) => [e.id, i * 2])), e: list.flatMap(() => [0, 0]) };
+			skins({ game: { view: { b } }, row: [1], own: true, x: f.h.x, y: f.h.y, tm: f.room.time, t, state: [], extra, prevExtra: before, events: [] },
+				id => shown.add(id), () => {});
+			return shown;
+		};
+		for (let i = 0; i < 40; i++) {
+			if (i === 3 || i === 9) { f.h.dashReadyAt = 0; f.dash(i === 3 ? -1 : 1, 0); }
+			f.go(.3, i % 4 ? Math.cos(i) : 0, i % 4 ? Math.sin(i) : 0, () => {
+				const extra = extraRow(f.h, f.room), held = new Set(f.room.enemies.filter(e => e.hold).map(e => e.id));
+				// In the middle of the run, and right after F5, when there is no packet before this one.
+				const running = look(extra, prev, 1), fresh = look(extra, null, 1);
+				assert.deepEqual([...fresh].sort(), [...held].sort(), 'after F5');
+				assert.deepEqual([...running].sort(), [...fresh].sort());
+				for (const e of firm) assert.ok(!look(extra, prev, .5).has(e.id) && !e.hold, set.join());
+				assert.ok(f.room.enemies.every(e => !e.hold || !(e.windT > 0)), 'a led body has no warning to lose');
+				flown += held.size;
+				prev = extra;
+			});
+		}
+		assert.ok(flown > 0 && crowd.length && firm.every(e => loss(e) > 0), set.join());
+	}
+});
+
 test('#687 a fall, a leave or a jump drops every led body, the revived smith starts clean', () => {
 	for (const change of ['down', 'offline', 'jump', 'leave']) {
-		const f = fight(['whirl', 'smithTop', 'smithNails', 'smithAccordion'], { ally: 'knight' });
+		let held = false;
+		const f = fight(['whirl', 'smithTwin', 'smithBlow', 'smithAnvil'], { ally: 'knight' });
 		const crowd = pack(f, 60, -30, 16, 1e6);
 		f.go(.4, 0, -1);
 		f.go(.45);
 		f.dash(-1, 0);
-		f.go(.8, -1, 0);
-		assert.ok(crowd.some(e => e.hold), change);
+		f.go(.3, -1, 0);
+		f.go(.6, 0, -1, () => { held ||= crowd.some(e => e.hold); });
+		assert.ok(held && f.h.arsenalState.smithAnvil, change);
 		if (change === 'down') f.h.st = 1;
 		if (change === 'offline') f.h.offline = true;
 		if (change === 'jump') { f.h.dash = f.h.dashPath = null; f.h.x += 700; }
@@ -487,12 +664,12 @@ test('#687 a fall, a leave or a jump drops every led body, the revived smith sta
 		f.h.st = 0;
 		f.h.hp = f.h.maxHp;
 		f.go(.3, 0, -1);
-		assert.ok(!f.h.arsenalState.smithAnvil && !f.h.arsenalState.smithTop);
+		assert.ok(!f.h.arsenalState.smithAnvil && !f.h.arsenalState.smithWhirl);
 	}
 });
 
 test('#687 the moves never hurt, push or credit an ally', () => {
-	const f = fight(['whirl', 'smithNails', 'smithAccordion', 'smithDance'], { ally: 'knight' });
+	const f = fight(['whirl', 'smithBlow', 'smithAnvil', 'smithHeat'], { ally: 'knight' });
 	const b = f.room.heroes.get(2);
 	b.x = f.h.x + 90;
 	b.y = f.h.y;
