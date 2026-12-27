@@ -408,9 +408,10 @@ export class RunLog {
 		if (b && b.killedAt === null) b.absorbed = true;
 	}
 
-	// #40: a relic taken from a boss chest / a lethal hit the totem turned away.
+	// В истории предметы остаются в порядке первого получения.
 	relic(room, h, id) {
-		this.p.get(h.pid)?.relics.push(id);
+		const p = this.p.get(h.pid);
+		if (p && !p.relics.includes(id)) p.relics.push(id);
 	}
 
 	// #151 wave 2: a full belt swapped an item (the old one dropped) / a dropped item picked up by an ally.
@@ -422,11 +423,7 @@ export class RunLog {
 	relicGift(room, owner, taker, id) {
 		const p = this.p.get(owner.pid);
 		if (p) (p.relicGifts ??= []).push([r1(room.time), id, taker.pid]);
-		// #40: keep the totem in the recipient's build even after a save or a handoff back.
-		if (id === 'totem') {
-			const recipient = this.p.get(taker.pid);
-			if (recipient && !recipient.relics.includes(id)) recipient.relics.push(id);
-		}
+		this.relic(room, taker, id);
 	}
 
 	save(room, h, from) {
