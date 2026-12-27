@@ -2351,7 +2351,10 @@ export class Room {
 	}
 
 	relicOwned(h, id) {
-		return h.relics.has(id) || (RELIC_AWAKEN[id] && h.relics.has(RELIC_AWAKEN[id][1]));
+		for (const held of h.relics) {
+			if (held === id || RELIC_AWAKEN[held]?.[1] === id || RELIC_AWAKEN[id]?.[1] === held) return true;
+		}
+		return false;
 	}
 
 	// #151 wave 2: what a boss-chest item can replace when it does not fit — an active item only the active one,
