@@ -24,7 +24,7 @@ function pick(r, h, card) {
 	r.handle(h.pid, { t: 'pick', i: 0, offerEpoch: h.offerEpoch });
 }
 
-for (const age of [7.99, 8]) test(`Swarm v5: native fusion grant, gift at age ${age}, wire and saved support stay together`, () => {
+for (const age of [7.99, 8]) test(`Swarm: native fusion grant, gift at age ${age}, wire and saved support stay together`, () => {
 	const { r, h, donor, frames, messages } = scene();
 	r.time = r.swarm.cohorts[0].at + 1;
 	const daily = structuredClone(r.daily), birth = r.time;
