@@ -172,6 +172,7 @@ export class Net {
 			this.dropStalled();
 			return;
 		}
+		if (this.pausedKeySq > this.snapDec.sq) this.askForKey();
 		this.unansweredSince ??= now;
 		if (this.awaitingPong) this.missedPings = Math.min(100, this.missedPings + 1);
 		this.awaitingPong = true;
@@ -259,6 +260,10 @@ export class Net {
 		}
 		if (msg.t === 'resume') return this.resume(msg.sid);
 		if (msg.t === 'start') this.resetSnapshots();
+		if (msg.t === 'pause') {
+			this.pausedKeySq = msg.on ? msg.keySq ?? -1 : -1;
+			if (this.pausedKeySq > this.snapDec.sq) this.askForKey();
+		}
 		if (msg.t === 'welcome') {
 			this.incompatible = msg.v !== PROTO;
 			if (this.incompatible && this.reloadForUpdate()) return;
@@ -277,7 +282,16 @@ export class Net {
 	resetSnapshots() {
 		this.snapDec.reset();
 		this.highSq = -1;
+		this.pausedKeySq = -1;
 		this.keyAskedAt = -Infinity;
+	}
+
+	askForKey() {
+		const now = performance.now();
+		if (now - this.keyAskedAt > KEY_REQUEST_MS) {
+			this.keyAskedAt = now;
+			this.send({ t: 'kf' });
+		}
 	}
 
 	onSnapshot(msg) {
@@ -293,11 +307,7 @@ export class Net {
 			this.emit('s', snap);
 			return;
 		}
-		const now = performance.now();
-		if (now - this.keyAskedAt > KEY_REQUEST_MS) {
-			this.keyAskedAt = now;
-			this.send({ t: 'kf' });
-		}
+		this.askForKey();
 		let fx = [];
 		try { fx = this.snapDec.events(msg); } catch { /* unreadable: skip */ }
 		this.emit('s', { t: 's', gap: true, tm: msg.tm, gd: msg.gd, fx });
