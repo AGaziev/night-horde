@@ -208,7 +208,7 @@ export function icefortressTick(room, h, w, L) {
 		&& !(e.thawT > room.time) && !(e.frozenT > room.time);
 	room.orbitHits(h, L, h.mods.dmgMul, h.mods.areaMul, h.mods.amount, src, {
 		// Own blades never hit a statue: a physical hit would shatter it at once and there would be no wall.
-		skip: e => e.statueUntil > room.time,
+		skip: e => e.statueOwner === h && e.statueUntil > room.time,
 		mul: e => canFreeze(e) ? L.freezeHit : 1,
 		onHit: e => {
 			if (e.dead || e.boss) return;
