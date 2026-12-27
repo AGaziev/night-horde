@@ -51,6 +51,7 @@ function part(c, v) {
 		if (big(e) && (e.pokeAt ?? 0) <= now) {
 			e.pokeAt = now + STAGGER;
 			strike(c, e, .45, 'ranks');
+			if (b.spearmaidenFull && !e.dead && e.ai === 'sniper' && e.windT > 0 && !e.outpost && !e.caravan) room.stun(e, STAGGER);
 			count(h, 'ranks');
 			note(c, 1, e.x - dir.x * e.r, e.y - dir.y * e.r);
 			continue;

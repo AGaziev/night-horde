@@ -101,6 +101,31 @@ test('#760 The point takes five, they ride on fixed seats and bleed, the rest ar
 	assert(room.enemies.every(e => !e.dead));
 });
 
+test('#760 Полное копьё срывает залп Трубача только при попадании остриём во время замаха', () => {
+	const volley = (cards, x, y) => {
+		const { room, h, foe, go, stop } = fight(cards);
+		const shooter = foe(x, y, 1e5, 'sniper');
+		shooter.shotT = 0;
+		stop(.1);
+		assert(shooter.windT > 0);
+		go(1, 0, .5);
+		stop(.5);
+		assert(!shooter.hold && !shooter.dead);
+		const fired = () => room.hostile.some(p => p.from === 'sniper:shot');
+		const first = fired();
+		if (!first) {
+			assert(shooter.x > h.x && shooter.hp < shooter.maxHp);
+			let next = false;
+			stop(5, () => { next ||= fired(); });
+			assert(next, 'после остановки героини Трубач снова может выстрелить');
+		}
+		return first;
+	};
+	assert.equal(volley([RANKS, FULL], 230, 0), false);
+	assert.equal(volley([RANKS], 135, 0), true, 'попадание без развития оставляет залп');
+	assert.equal(volley([RANKS, FULL], 230, 130), true, 'залп сбоку проходит');
+});
+
 test('#760 A dead rider frees its seat for the next one', () => {
 	const { h, foe, go, row } = fight([RANKS]);
 	for (let i = 0; i < 5; i++) foe(130 + i * 22, 0, 1);
