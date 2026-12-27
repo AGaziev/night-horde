@@ -15,6 +15,8 @@ import { registerHooks } from 'node:module';
 // The browser serves /shared from public.
 registerHooks({ resolve: (name, ctx, next) => next(name.startsWith('/shared/') ? new URL('../public' + name, import.meta.url).href : name, ctx) });
 const { Squad } = await import('../public/js/squad-clarity.js');
+const { Game } = await import('../public/js/game.js');
+const { SnapshotDecoder } = await import('../public/js/snapshot-codec.js');
 
 const dt = 1 / TICK_HZ;
 const PAIRS = [['stormcallerHold', 'stormcallerSnap'], ['stormcallerPet', 'stormcallerFarewell'], ['stormcallerArrow', 'stormcallerThird']];
@@ -324,6 +326,49 @@ test('#751 Долгая молния: never gets shorter while there is somebody
 	a.go(dt);
 	assert.equal(q.chain.length, 1);
 });
+
+for (const posFirst of [true, false]) {
+	test(`#751 Переподключение в стойке сохраняет молнию, пакет позиции ${posFirst ? 'до' : 'после'} ключевого снимка`, () => {
+		const a = arena(['stormcallerHold', 'stormcallerSnap']);
+		const { room, h } = a;
+		for (let i = 0; i < 8; i++) a.foe(80 + 32 * i, 0).speed = 0;
+		calm(a);
+		const pos = { t: 'pos', x: 13.4, y: -8.2 };
+		room.handle(h.pid, pos);
+		room.handle(h.pid, pos); // Второй пакет подтверждает остановку.
+		a.go(2.5);
+		const before = room.snapshot().p[0][16][9][1];
+		assert.equal(before.length, 9);
+		assert(before[0] > 0);
+
+		room.setOffline(h.pid, true);
+		room.setOffline(h.pid, false);
+		const game = new Game({ send: msg => room.handle(h.pid, msg) });
+		game.me = h.pid;
+		const decoder = new SnapshotDecoder(), packets = [];
+		room.send = (_, msg, json) => {
+			if (msg.t === 'start') game.begin(msg);
+			if (msg.t !== 's') return;
+			const packet = JSON.parse(json);
+			packets.push(packet);
+			game.onSnapshot(decoder.decode(packet));
+		};
+		room.resync(h.pid);
+		const idle = { vector: () => ({ x: 0, y: 0 }) };
+		if (!posFirst) {
+			room.snapshot();
+			assert.deepEqual(game.latest().p[0][16][9][1], before);
+		}
+		game.update(dt, idle);
+		a.go(.2);
+		assert.equal(packets[0].K, 1);
+		assert(game.snaps.length >= 2);
+		for (const [i, frame] of game.snaps.entries()) {
+			assert.deepEqual(frame.p[0][16]?.[9]?.[1], before, `Снимок ${i + 1}, срабатываний «Обрыва» ${a.stat('stormcallerSnap')}`);
+		}
+		assert.equal(a.stat('stormcallerSnap'), 0);
+	});
+}
 
 test('#751 Обрыв: the first step or a dash strikes everybody on it, the longer the harder', () => {
 	assert(snapPower(3) > snapPower(1) * 1.7);
