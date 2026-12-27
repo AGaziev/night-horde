@@ -95,3 +95,36 @@ test('without helpers the progress still decays at the old pace, whatever the gr
 	assert.ok(Math.abs(fallen.rev - (lifted - 100 / REVIVE_SECONDS / 2)) < 1e-6, String(fallen.rev));
 	assert.equal(fallen.st, 1);
 });
+
+test('#730 в дуэли всадник помогает поднять, прибавку к скорости дают пешие', () => {
+	const r = room(4);
+	const [fallen, rider, second, third] = [...r.heroes.values()];
+	down(fallen);
+	third.x = REVIVE_RADIUS + 10;
+	const saddle = { gallop: -1, until: r.time + 2 };
+	rider.mount = saddle;
+	const progress = () => {
+		fallen.rev = 0;
+		r.updateRevive(REVIVE_SECONDS / 10);
+		return fallen.rev;
+	};
+	assert.equal(progress(), 15); // До дуэли оба ускоряют подъём.
+	r.startFinale([rider, second, third]);
+	assert.equal(progress(), 15); // Предупреждение перед Владыкой.
+	r.finaleLord([rider, second, third], 4);
+	assert.equal(progress(), 10);
+	second.mount = saddle;
+	assert.equal(progress(), 10); // Два всадника всё равно поднимают.
+	second.x = REVIVE_RADIUS + 10;
+	assert.equal(progress(), 10); // Один всадник.
+	second.x = third.x = 0;
+	second.mount = { speed: 1.5, until: r.time + 2 }; // Своя езда героя.
+	assert.equal(progress(), 15);
+	r.time = saddle.until;
+	assert.equal(progress(), 20);
+	rider.mount = { ...saddle, until: r.time + 1 };
+	fallen.rev = 99;
+	r.updateRevive(.1);
+	assert.equal(fallen.st, 0);
+	assert.deepEqual([rider.revives, second.revives, third.revives], [1, 1, 1]);
+});

@@ -48,7 +48,7 @@ import { RunLog, runStore, enemyKey } from './runlog.js';
 import { castSmithy } from './smithy-combat.js';
 import { arsenalIncoming, arsenalPackHp, arsenalRow, arsenalRadius, arsenalReady, castArsenal, tickArsenal, arsenalDash, afterVerbDash, arsenalGem, blockWithLine, sweepGems, shotImpacts } from './arsenal-combat.js';
 import { overhead } from './evo-common.js';
-import { deferred, drive, harmless, mountSpeed, owe, tossed } from './evo-puppet.js';
+import { deferred, drive, harmless, mounted, mountSpeed, owe, tossed } from './evo-puppet.js';
 import { readyLures, steer as steerToDouble } from './evo-witch.js';
 import { arsenalContact, leaveEmbers, strikeDamage } from './arsenal-effects.js';
 import { castForgeWeapon, forgeHaste, forgeArea } from './forge-weapons.js';
@@ -8477,8 +8477,10 @@ export class Room {
 			for (const o of this.heroes.values()) {
 				if (o.st === 0 && dist2(o.x, o.y, h.x, h.y) < REVIVE_RADIUS * REVIVE_RADIUS) helpers.push(o);
 			}
-			const helped = helpers.length > 0;
-			h.rev = helped ? h.rev + rate * reviveSpeedMul(helpers.length) * liftSpeed(helpers) * this.campMul(h) : Math.max(0, h.rev - rate * 0.5);
+			// В дуэли всадник может поднимать, а прибавку за совместный подъём дают пешие.
+			const speedHelpers = this.fin?.lord && helpers.length > 1
+				? helpers.filter(o => !mounted(o, this.time)?.gallop).length : helpers.length;
+			h.rev = helpers.length ? h.rev + rate * reviveSpeedMul(speedHelpers) * liftSpeed(helpers) * this.campMul(h) : Math.max(0, h.rev - rate * 0.5);
 			if (h.rev >= 100) this.manualRevive(h, helpers);
 		}
 		if (!hands) return;
