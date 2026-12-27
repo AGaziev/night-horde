@@ -370,7 +370,27 @@ net.on('status', ({ connected, transport }) => {
 });
 net.on('ping', (ping) => ui.setNet(net.transport, ping, net.connected));
 
+// До первого подключения Net хранит сессию, с которой вкладка ушла на F5.
+const savedSid = net.sid;
+function finishLegacyReforgeSync(pid) {
+	game.restoreLegacyReforges = false;
+	try {
+		for (const slot of ['nh.lastForge', 'nh.lastReforgeEvent']) {
+			const key = slot + '.' + pid;
+			// Пустая строка означает: этот игрок восстановлен без такой награды.
+			// Общая отметка ещё может принадлежать другому игроку.
+			if (sessionStorage.getItem(slot) && sessionStorage.getItem(key) === null) sessionStorage.setItem(key, '');
+		}
+	} catch { /* хранилище вкладки недоступно */ }
+}
+// Room.resync присылает историю чата после личных наград. Дальше приходят уже новые результаты.
+net.on('chat', msg => { if (game.restoreLegacyReforges && Array.isArray(msg.log)) finishLegacyReforgeSync(game.me); });
 net.on('welcome', (msg) => {
+	game.restoreLegacyReforges = !!(msg.room && (game.me !== null || (savedSid && savedSid === net.sid)));
+	if (!game.restoreLegacyReforges) finishLegacyReforgeSync(msg.pid);
+	if (game.me !== msg.pid && ui.forgeBusy()) {
+		ui.hideOffer(); // сбрасывает таймер и выбор, ожидавший за чужой карточкой
+	}
 	net.smithy = msg.smithy === true;
 	net.forgeItems = msg.forgeItems === true;
 	net.forgeLevels = msg.forgeLevels === true;
@@ -865,17 +885,26 @@ net.on('reforge', (msg) => {
 	if (msg.forge) net.emit('reforge', msg.forge);
 	// F5 keeps the tab's session but loses the held card. Remember the two receipts separately:
 	// the toast for a caravan/outpost must never evict a forge result that was already shown.
-	const slot = msg.source === 'forge' ? 'lastForge' : 'lastReforgeEvent';
-	const key = 'nh.' + slot;
+	// В одном забеге у разных игроков могут совпасть eventId.
+	const slot = msg.source === 'forge' ? 'nh.lastForge' : 'nh.lastReforgeEvent';
+	const key = `${slot}.${game.me}`;
 	if (msg.eventId) {
-		if (game[slot] === msg.eventId) return;
-		try { if (sessionStorage.getItem(key) === msg.eventId) return; } catch { /* storage unavailable */ }
+		try {
+			const seen = sessionStorage.getItem(key);
+			if (seen === msg.eventId) return;
+			if (seen === null && game.restoreLegacyReforges && sessionStorage.getItem(slot) === msg.eventId) {
+				game[key] = msg.eventId;
+				sessionStorage.setItem(key, msg.eventId);
+				sessionStorage.removeItem(slot);
+			}
+		} catch { /* storage unavailable */ }
+		if (game[key] === msg.eventId) return;
 	}
 	const held = ui.showForgeResult(msg);
 	if (held === 'again') return;
 	if (!held) ui.toast(reforgeMessage(msg), 'info');
 	if (msg.eventId) {
-		game[slot] = msg.eventId;
+		game[key] = msg.eventId;
 		try { sessionStorage.setItem(key, msg.eventId); } catch { /* keep the in-page marker */ }
 	}
 	if (msg.result) sound.legendary();
