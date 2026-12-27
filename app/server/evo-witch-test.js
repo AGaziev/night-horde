@@ -10,7 +10,7 @@ import { harmless as calmOnServer, held } from './evo-puppet.js';
 import { evolutionCards } from '../public/shared/evolutions.js';
 import { rideHeading } from '../public/shared/evo-mount.js';
 import { FLIGHT } from './evo-witch-flight.js';
-import { CIRCLE, TOAD } from './evo-witch-circle.js';
+import { circle, circleRow, TOAD } from './evo-witch-circle.js';
 
 registerHooks({ resolve: (name, context, next) => next(name.startsWith('/shared/') ? new URL('../public' + name, import.meta.url).href : name, context) });
 const { P } = await import('../public/js/game.js');
@@ -470,6 +470,26 @@ test('#752 A wider circle makes a bigger toad, up to a limit. She lands in the m
 		assert(go(8, [1, 0], () => !row()[2]));
 		assert.equal(stats(h).toadHop, TOAD.hops[size]);
 		assert.equal(room.heroes.get(1).hp, h.maxHp);
+	}
+});
+
+test('#752 Ведьма может обойти врага у последнего гриба: 70 единиц замыкают петлю, 71 оставляет подсказку', () => {
+	for (const gap of [71, 70]) {
+		const { room, h, mob, tick } = setup(['witchCircle']);
+		mob(80, 80).speed = 0;
+		tick(1);
+		const s = {};
+		for (const [x, y] of [[0, 0], [160, 0], [160, 160], [0, 160], [0, gap]]) {
+			Object.assign(h, { x, y });
+			circle({ room, h, s, b: h.arsenal });
+		}
+		if (gap === 71) {
+			assert(!s.witchToad);
+			assert.deepEqual(circleRow(s, room).slice(4), [0, 0]);
+		} else {
+			assert(s.witchToad);
+			assert.equal(h.arsenalStats.witchCircle, 1);
+		}
 	}
 });
 

@@ -5,7 +5,7 @@ import { distance, point, position, round } from './smithy-native.js';
 import { count, effectSource } from './arsenal-effects.js';
 import { clearOfHeroes } from './evo-puppet.js';
 
-export const CIRCLE = { grain: 18, length: 1400, age: 11, loop: 330, close: 40, near: 230, round: .45, sizes: [62, 95, 130], foe: 340 };
+export const CIRCLE = { grain: 18, length: 1400, age: 11, loop: 330, close: 40, shownClose: 70, near: 230, round: .45, sizes: [62, 95, 130], foe: 340 };
 export const TOAD = {
 	crush: [52, 76, 104, 128], blow: [1.3, 1.8, 2.4, 3], hops: [4, 5, 6, 7], stay: 3,
 	rise: .5, air: .42, rest: .34, reach: 215, leash: 470, push: 32,
@@ -27,12 +27,12 @@ export function circle(c) {
 	while (pts.length > 1 && (now - pts[0].at > CIRCLE.age || last.way - pts[0].way > CIRCLE.length)) pts.shift();
 	if (d < CIRCLE.grain) return;
 	pts.push({ ...position(h), at: now, way: last.way + d, sum: last.sum + cross(last, h) });
-	const ring = q.ring = look(room, pts);
-	if (ring?.gap <= CIRCLE.close) close(c, ring);
+	const ring = q.ring = look(room, pts, q.ring);
+	if (ring?.closed) close(c, ring);
 }
 
 // The widest true circle that the trail makes if it is closed from here. A hairpin or a tiny loop is none.
-function look(room, pts) {
+function look(room, pts, shown) {
 	const head = pts.at(-1);
 	let best = null;
 	for (let i = 0; i < pts.length; i++) {
@@ -45,14 +45,15 @@ function look(room, pts) {
 		const r = Math.sqrt(area / Math.PI);
 		if (r < CIRCLE.sizes[0]) continue;
 		// Touching beats almost touching, then the wider one wins.
-		const closed = gap <= CIRCLE.close;
-		if (!best || closed && !best.closed || closed === best.closed && r > best.r) best = { i, r, gap, closed, at: p };
+		const size = CIRCLE.sizes.findLastIndex(min => r >= min);
+		const closed = gap <= CIRCLE.close || (gap <= CIRCLE.shownClose && shown?.at === p && shown.size === size);
+		if (!best || closed && !best.closed || closed === best.closed && r > best.r) best = { i, r, gap, closed, at: p, size };
 	}
 	if (!best) return null;
 	const { x, y } = middle(pts, best.i);
 	// Nobody to crush: the circle waits and is not wasted.
 	if (!room.grid.query(x, y, CIRCLE.foe, []).some(e => !e.dead && !e.outpost && !e.caravan)) return null;
-	return { x, y, r: best.r, gap: best.gap, at: best.at, size: CIRCLE.sizes.findLastIndex(r => best.r >= r) };
+	return { x, y, r: best.r, gap: best.gap, at: best.at, size: best.size, closed: best.closed };
 }
 
 function middle(pts, from) {

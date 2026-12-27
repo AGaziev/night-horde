@@ -56,7 +56,8 @@ const lead = {
 	},
 	circle(r, h, extra, a) {
 		const g = extra[1];
-		if (g?.length > 1) return unit(g[4] - h.x, g[5] - h.y);
+		a.ring = g?.length > 1;
+		if (a.ring) return unit(g[4] - h.x, g[5] - h.y);
 		if (!a.at) { const p = heap(r, h, 260); if (!p) return null; const [x, y] = unit(p.x, p.y); a.at = { x: h.x + x * WIDE, y: h.y + y * WIDE }; }
 		const x = a.at.x - h.x, y = a.at.y - h.y, d = Math.hypot(x, y) || 1, pull = Math.max(-.8, Math.min(.8, (d - WIDE) / 60));
 		return unit(x / d * pull - a.side * y / d, y / d * pull + a.side * x / d);
@@ -81,7 +82,7 @@ export function steer(r, h, s, extra, vx, vy) {
 }
 // The smallest turn off the wanted way that leaves the next 95 units free.
 function around(r, h, [ux, uy]) {
-	const near = r.enemies.filter(e => !e.dead && !e.hold && Math.hypot(e.x - h.x, e.y - h.y) < 95 + e.r);
+	const near = r.enemies.filter(e => !e.dead && !e.hold?.calm && Math.hypot(e.x - h.x, e.y - h.y) < 95 + e.r);
 	let best = [ux, uy], low = Infinity;
 	for (const a of [0, .35, -.35, .7, -.7, 1.05, -1.05]) {
 		const x = ux * Math.cos(a) - uy * Math.sin(a), y = ux * Math.sin(a) + uy * Math.cos(a);
@@ -103,19 +104,35 @@ export function watch(r, h, s) {
 
 // What she was doing when it hurt: in the air, two seconds after a landing, playing a card on foot, or simply walking.
 const phase = (r, h, s) => (h.mount?.until > r.time ? 'air' : r.time - s.landed < 2 ? 'land' : s.act?.kind ?? 'walk');
+// Which part of the circle it is: quarters of the turn round the middle, or the run to the shown closing point.
+const stage = a => (a?.ring ? 'closing' : 'q' + (1 + Math.min(3, Math.floor((a?.turn ?? 0) / (Math.PI / 2)))));
 const row = (s, k) => (s.phases[k] ??= { sec: 0, near: 0, held: 0, shot: 0, touch: 0 });
 export function ledger(r, h, s, dt) {
 	if (h.st !== 0) return;
 	if (h.mount?.until > r.time) s.landed = r.time;
 	const q = row(s, phase(r, h, s));
 	q.sec += dt;
-	for (const e of r.enemies) if (!e.dead && (e.x - h.x) ** 2 + (e.y - h.y) ** 2 < 130 * 130) { q.near += dt; if (e.hold) q.held += dt; }
+	const a = s.act;
+	if (a?.at) {
+		const x = h.x - a.at.x, y = h.y - a.at.y;
+		if (a.last) a.turn = (a.turn ?? 0) + Math.abs(Math.atan2(a.last.x * y - a.last.y * x, a.last.x * x + a.last.y * y));
+		a.last = { x, y };
+	}
+	if (a?.kind === 'circle') {
+		const by = q.stages ??= {}, k = stage(a);
+		by[k] = (by[k] ?? 0) + dt;
+	}
+	for (const e of r.enemies) if (!e.dead && (e.x - h.x) ** 2 + (e.y - h.y) ** 2 < 130 * 130) { q.near += dt; if (e.hold?.calm) q.held += dt; }
 }
 export function wounds(r, hands) {
 	const own = r.hurtPlayer;
 	r.hurtPlayer = function (h, dmg, from, ...rest) {
 		const s = hands.get(h.pid), was = h.taken, st = h.st, k = s && phase(r, h, s), out = own.call(this, h, dmg, from, ...rest);
-		if (s && h.taken > was) row(s, k)[/:(shot|blast|aoe)$/.test(from) ? 'shot' : 'touch'] += h.taken - was;
+		if (s && h.taken > was) {
+			const q = row(s, k), by = q.by ??= {}, name = k === 'circle' ? stage(s.act) + ' ' + from : from;
+			q[/:(shot|blast|aoe)$/.test(from) ? 'shot' : 'touch'] += h.taken - was;
+			by[name] = (by[name] ?? 0) + (h.taken - was);
+		}
 		if (s && st === 0 && h.st !== 0) s.falls.push([Math.round(r.time), k, from]);
 		return out;
 	};
