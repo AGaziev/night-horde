@@ -1,6 +1,7 @@
 // #762 «Сноп» and «Удавка». One knife of the throw carries a rope. It holds the first body, the other
 // end stays in the hand: whoever the taut rope touches is pressed to the first one. A few steps away
 // tighten the knot. The rope is a thin sector between two places of the hero, no closed loop is looked for.
+import { movingCircleImpact } from '../public/shared/combat-geometry.js';
 import { angle, distance, position, round } from './smithy-native.js';
 import { count, effectSource } from './arsenal-effects.js';
 import { brute } from './evo-common.js';
@@ -199,6 +200,24 @@ export function tick(c, dt, old) {
 	room.fx.push(['forgefx', h.pid, 23, round(q.x), round(q.y), q.bodies.length]);
 	drop(c, q, 0);
 	s.rangerRopeAt = Math.max(now, q.since + REST);
+}
+
+// За уже затянутым снопом можно укрыться от обычной стрелы или плевка.
+export function shot(room, h, projectile, radius, start, step, ox, oy) {
+	const q = h.arsenalState?.rangerSheaf;
+	if (q?.mode !== BOUND || (projectile.from !== 'sniper:shot' && projectile.from !== 'spitter:shot')) return null;
+	const x = ox + projectile.vx * step, y = oy + projectile.vy * step;
+	let first = Infinity;
+	for (const e of tied(q)) {
+		if (e.dead || !heldBy(e, h, SHEAF)) continue;
+		const hit = movingCircleImpact(ox, oy, x, y, e.x, e.y, e.x, e.y, radius + e.r);
+		if (hit !== null) first = Math.min(first, hit);
+	}
+	if (!Number.isFinite(first)) return null;
+	return { at: start + first * step, resolve() {
+		count(h, 'rangerCover');
+		return true;
+	} };
 }
 
 // mode: 0 the knife flies, 1 the rope is taut, 2 tied. Notches: -1 without «Удавка». The line itself is drawn whole by the client.

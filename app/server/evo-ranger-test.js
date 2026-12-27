@@ -345,6 +345,27 @@ test('#762 The tied stand for three seconds without a bite, half of the stronges
 	assert(f.seen(23));
 });
 
+test('#762 Связанный враг останавливает выстрел Трубача или Плевальщика только на его пути', () => {
+	const f = sheaf(['rangerNoose']);
+	f.round(1);
+	f.away(.5);
+	const q = f.h.arsenalState.rangerSheaf;
+	assert.equal(q.mode, 2);
+	const x = q.x, y = q.y;
+	function blocked(from, offset = 0) {
+		const shot = { id: f.room.nextId++, x: x - 100, y: y + offset, vx: 200 / dt, vy: 0, life: 1, dmg: 10, from };
+		f.room.hostile = [shot];
+		f.room.updateHostile(dt);
+		return !f.room.hostile.includes(shot);
+	}
+	assert(blocked('sniper:shot'));
+	assert(blocked('spitter:shot'));
+	assert.equal(blocked('sniper:shot', 100), false);
+	assert.equal(blocked('boss:shot'), false);
+	f.run(4);
+	assert.equal(blocked('sniper:shot'), false);
+});
+
 test('#762 «Удавка»: every few steps away cut all the tied at once, a dash gives the rest of the notches', () => {
 	const loss = ids => {
 		const f = sheaf(ids);

@@ -91,6 +91,7 @@ export function step(c, dt, old, api) {
 	if (b.rangerRecall) recall.tick(c, dt);
 }
 
+export const shot = rope.shot;
 export const thrown = recall.thrown;
 export const land = recall.land;
 
