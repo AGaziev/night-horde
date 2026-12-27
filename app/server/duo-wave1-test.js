@@ -134,6 +134,26 @@ for (const b of [ST.stun, ST.statue, ST.hooked]) assert.ok(b > 65536, 'new bits 
 	assert.ok(Math.abs(boss.x - 300) < 1, 'a boss stays where it is');
 }
 
+// #462: по обе стороны от крюка враги попадают только под всплеск капкана.
+{
+	const { r, h } = room();
+	const L = DUOS.nighthunter.levels[0];
+	give(h, 'nighthunter');
+	h.mods.critChance = 0;
+	const target = foe(r, 200, 0, 2000, 'brute');
+	const ghoul = foe(r, 200, -40, 1000);
+	const boss = foe(r, 200, 60, 3000, 'brood');
+	r.rebuildGrid();
+	r.castWeapon(h, 'nighthunter', h.weapons.get('nighthunter'), dt);
+	r.time += target.x / L.speed;
+	r.updateTimers();
+
+	assert.ok(target.rootT > r.time, 'капкан захлопнулся на громиле');
+	const dmg = L.trapDmg * h.mods.dmgMul;
+	assert.equal(ghoul.maxHp - ghoul.hp, dmg * 0.5, 'всплеск по обычному соседу');
+	assert.equal(boss.maxHp - boss.hp, dmg * 0.75, 'всплеск по соседнему боссу');
+}
+
 // --- #436: the hook never brings a melee enemy to its owner. Громила is pinned where it stands, a shooter lands no closer
 // than `stop`, the trap closes on the hooked enemy at once; an elite is pinned under its own position (#319); a Трубач whose
 // fan is shown is not dragged (#318). ---
@@ -368,6 +388,44 @@ for (const [lvl, partLvl] of [[1, 4], [2, 5], [3, 5]]) {
 		expected[type] = { side: [1, hp - damage], rear: [1, rear.maxHp - damage] };
 	}
 	assert.deepEqual(actual, expected, 'Один прямой удар по каждой цели за замах');
+}
+
+// #320: два владельца «Ледяной крепости» встречают сначала свою стену, затем стену союзника.
+{
+	const { r, h } = room(2);
+	const ally = r.heroes.get(2);
+	ally.x = 600;
+	const id = 'icefortress';
+	const L = DUOS[id].levels[0];
+	const owners = [h, ally];
+	const statues = owners.map(owner => {
+		give(owner, id);
+		return foe(r, owner.x + L.radius * owner.mods.areaMul, owner.y);
+	});
+	r.rebuildGrid();
+	const cast = owner => r.castWeapon(owner, id, owner.weapons.get(id), dt);
+	owners.forEach(cast);
+	statues.forEach((s, i) => assert.equal(s.statueOwner?.pid, owners[i].pid));
+	const frozenHp = statues.map(s => s.hp);
+
+	// Через оборот клинок снова в той же точке, перезарядка попадания прошла, а лёд ещё держится.
+	r.time += 1 / L.rps;
+	owners.forEach(cast);
+	statues.forEach((s, i) => {
+		assert.ok(s.statueUntil > r.time);
+		assert.equal(s.hp, frozenHp[i], 'свой клинок проходит сквозь статую');
+	});
+	assert.equal(r.reactN.shatter, 0);
+
+	[h.x, ally.x] = [ally.x, h.x];
+	for (const [i, owner] of owners.entries()) {
+		const other = 1 - i;
+		cast(owner);
+		assert.equal(r.reactN.shatter, i + 1, 'клинок союзника вызывает один Раскол');
+		assert.equal(statues[other].statueOwner, null);
+		assert.ok(!(r.enemyState(statues[other], r.time) & ST.statue));
+		assert.ok(statues[other].hp < frozenHp[other]);
+	}
 }
 
 // --- «Огненный рывок»: shorter dash cooldown, the corridor hurts and burns, a furrow stays, the landing swings ---

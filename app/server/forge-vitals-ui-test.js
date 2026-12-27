@@ -151,6 +151,17 @@ test('#677 the book opens the starting defence, sources of healing and every lin
 	assert.doesNotMatch(get('smithy-book').textContent, /Стойкост/);
 });
 
+test('#680 справка допускает Стойкость в пятой тройке и отдельно описывает Перевязку', t => {
+	const { hud, get } = scene(t);
+	hud.lobby(true, 'stormcaller', true, true);
+	const lines = get('smithy-book').children.map(node => node.textContent);
+	const rule = lines.find(text => text.startsWith('В каждой пятой тройке'));
+	assert.match(rule, /может появиться одна карта «Стойкости»/);
+	assert.doesNotMatch(rule, /место «Доработки»/);
+	assert.ok(lines.some(text => text.startsWith('«Перевязка» не занимает линию.')
+		&& text.includes('с 4-й тройки, если здоровья меньше половины')));
+});
+
 test('#677 history and sharing name the survival cards', t => {
 	scene(t);
 	const items = ['cord', 'blast', 'heart', 'heart', 'cup', 'bandage'];

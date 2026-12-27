@@ -2,7 +2,7 @@
 import {
 	ENEMIES, ENEMY_TYPES, HEROES, WEAPONS, HOSTILE_R, orbitAngle, MAX_ENEMIES, ST, ELITE_R_MUL, ELITE_AFFIXES, ITEM_TYPES,
 	BREAK_TILE, breakableAt, PROJECTILE_KINDS, DUOS, EVOS, REACTIONS, beaconAngle, SHIELD_DIRS, SHIELD_SHIFT, weaponLevel, FINALE, finaleFight,
-	REVIVE_RADIUS, RELIC_IDS, RELICS,
+	REVIVE_RADIUS, RELIC_IDS, RELICS, RELIC_LANTERN,
 } from '/shared/content.js';
 import { ICON_ATLAS_FILE, iconCell } from '/shared/icon-atlas.js';
 import { MARK_INDEX, MARK_STRIP_FILE } from '/shared/marks.js';
@@ -130,6 +130,7 @@ const ARROW_SKEW = 1.35; // rad: a moved pointer stays within this of the target
 const TUG_SIZES = [44, 34, 26]; // px: the glyph shrinks only when the HUD leaves no room for a bigger one
 const MM_RANGE = 1600; // world units from the hero to the minimap rim
 const HERO_FOOT = 14 * 0.95;
+const ENTRANCE_HERO_ZOOM = 0.78;
 const SIGN_SCALE = 0.7; // the board over a fallen hero is bigger than life: it is read from across the fight
 const NAME_FALLEN = 68; // the name of a fallen hero stands over the board of his sign
 const REVIVE_RING = 28, RING_WIDTH = 3, PROGRESS_WIDTH = 4;
@@ -190,10 +191,17 @@ function overlaps(a, b) {
 
 function coversFallen(ctx, targets, value, x, y, scale = 1) {
 	if (!targets?.length) return false;
-	let box;
+	let worldBox;
 	for (const f of targets) {
-		if (Math.abs(y - f.y) > 42 + 20 * scale) continue;
-		box ??= textBounds(ctx, value, x, y, scale);
+		let box;
+		if (f.scale > 1) {
+			// Во вступлении свой герой увеличен относительно ног. Вернём число в координаты кольца.
+			const foot = f.y + HERO_FOOT;
+			box = textBounds(ctx, value, f.x + (x - f.x) / f.scale, foot + (y - foot) / f.scale, scale / f.scale);
+		} else {
+			if (Math.abs(y - f.y) > 42 + 20 * scale) continue;
+			box = worldBox ??= textBounds(ctx, value, x, y, scale);
+		}
 		if (overlaps(box, f.body) || overlaps(box, f.name)) return true;
 		// The ring is hollow. Only its completed arc has the wider green stroke.
 		const dx = Math.max(box.left, Math.min(box.right, f.x)) - f.x;
@@ -3965,7 +3973,7 @@ export class Renderer {
 		for (const c of game.cones) {
 			const p = game.playerPos(c.pid, this.tmp);
 			if (!p) continue;
-			const k = c.t / 0.45;
+			const k = c.t / RELIC_LANTERN.pulse;
 			ctx.globalAlpha = this.squad?.loud(c.pid) ?? 1;
 			const storm = this.hasWeapon(game, c.pid, 'stormlight');
 			const fire = !storm && this.hasWeapon(game, c.pid, 'glow'); // Зарево: a red-hot cone
@@ -4114,7 +4122,7 @@ export class Renderer {
 		const pos = this.signs && game.playerPos(game.me, this.tmp);
 		if (!pos) return;
 		const { x, y } = pos;
-		if (this.lordFrame) this.scaleAt(ctx, x, y + HERO_FOOT, 0.78);
+		if (this.lordFrame) this.scaleAt(ctx, x, y + HERO_FOOT, ENTRANCE_HERO_ZOOM);
 		drawHeroSigns(ctx, this.signs, x, y, this.calm());
 		if (this.lordFrame) ctx.restore();
 	}
@@ -4535,7 +4543,7 @@ export class Renderer {
 			if (ownLayer && down && !atFeet) continue;
 			const meta = game.meta(pid);
 			if (me) mineDrawn = true;
-			if (ownLayer && me && this.lordFrame) this.scaleAt(ctx, x, y + HERO_FOOT, 0.78);
+			if (ownLayer && me && this.lordFrame) this.scaleAt(ctx, x, y + HERO_FOOT, ENTRANCE_HERO_ZOOM);
 			let fx, fy;
 			if (me) {
 				fx = game.local.fx;
@@ -4614,7 +4622,8 @@ export class Renderer {
 			}
 			if (!ownLayer && down && game.numbers.length && this.onScreen(this.toScreen(x, y, this.tmp))) {
 				targets.push({
-					x, y, rev: row[P.rev], body: fallenBody(sprite, fx < -0.2, x, y),
+					x, y, scale: me && this.lordFrame ? Math.max(1, ENTRANCE_HERO_ZOOM / this.zoom) : 1,
+					rev: row[P.rev], body: fallenBody(sprite, fx < -0.2, x, y),
 					name: textBounds(ctx, meta.name, nx, ny),
 				});
 			}
@@ -4639,7 +4648,7 @@ export class Renderer {
 		}
 		// The own hero is drawn even before the first snapshot that contains it.
 		if ((!split || ownLayer) && !mineDrawn && game.me !== null && game.running && !game.isDirector() && !b.pMap.has(game.me)) {
-			if (this.lordFrame) this.scaleAt(ctx, game.local.x, game.local.y + HERO_FOOT, 0.78);
+			if (this.lordFrame) this.scaleAt(ctx, game.local.x, game.local.y + HERO_FOOT, ENTRANCE_HERO_ZOOM);
 			const meta = game.meta(game.me);
 			const sprite = this.sprites.ready ? this.sprites.tinted(meta.hero, meta.color) : null;
 			const fx = aim?.x ?? game.local.fx, fy = aim?.y ?? game.local.fy;
@@ -4992,12 +5001,13 @@ export class Renderer {
 				const rise = k * 30;
 				const over = lords && this.overLord(n.x, n.y - rise);
 				const y = (over ? Math.min(n.y, top) : n.y) - rise;
-				if (coversFallen(ctx, this.fallenTargets, n.v + '!', n.x, y, pop)) continue;
+				const scale = pop * (team && !n.mine ? 0.75 : 1);
+				if (coversFallen(ctx, this.fallenTargets, n.v + '!', n.x, y, scale)) continue;
 				ctx.globalAlpha = (k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4) * (n.mine ? 1 : team ? TEAM_NUMBER : 0.7)
 					* (over ? lordAlpha : 1);
 				ctx.save();
 				ctx.translate(n.x, y);
-				ctx.scale(pop * (team && !n.mine ? 0.75 : 1), pop * (team && !n.mine ? 0.75 : 1));
+				ctx.scale(scale, scale);
 				ctx.strokeText(n.v + '!', 0, 0);
 				ctx.fillStyle = n.mine ? '#ffeb3b' : '#fff59d';
 				ctx.fillText(n.v + '!', 0, 0);
@@ -5315,7 +5325,11 @@ export class Renderer {
 		// Downed allies last: drawn on top of everything else.
 		out.sort((p, q) => (p.kind === 'down') - (q.kind === 'down'));
 		const glide = this.arrowGlide ??= new PointerGlide();
-		for (const a of out) Object.assign(a, glide.move(a.id, a.x, a.y, now));
+		for (const a of out) {
+			Object.assign(a, glide.move(a.id, a.x, a.y, now));
+			// Подпись лежит на прямой через текущее место стрелки, в том числе во время скольжения.
+			if (a.placed) a.cap = Math.atan2(a.y - this.h / 2, a.x - this.w / 2);
+		}
 		glide.sweep(now);
 		return out;
 	}
@@ -5360,7 +5374,7 @@ export class Renderer {
 			items.push({ pid: b.pid, x: s.x, y: s.y, w: art.w, h: art.h, born: b.born, dotW: 22, dotH: 14, b, art, far, down: row?.[P.st] === 1 });
 		}
 		if (!items.length) return;
-		const view = { w: this.w, h: this.h, top: Math.max(BUBBLE.margin, this.arrowBox.t - 20) };
+		const view = { w: this.w, h: this.h, top: Math.max(BUBBLE.margin, this.arrowBox.t - 20), panels: this.arrowBox.bubblePanels };
 		const placed = placeBubbles(items, view, this.warnRects(game), lay.visible);
 		const dpr = this.dpr, px = (v) => Math.round(v * dpr) / dpr;
 		const calm = this.reducedMotion ??= !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
@@ -5382,10 +5396,11 @@ export class Renderer {
 				const frame = p.dot ? '#8b95a5' : p.art.frame;
 				// Tail from the bubble to the author's head point.
 				const tip = Math.max(p.tailX - 3, Math.min(p.tailX + 3, p.x));
+				const tipY = p.dot ? bottom + BUBBLE.tail : p.y;
 				ctx.fillStyle = '#05060a';
-				ctx.beginPath(); ctx.moveTo(p.tailX - 5.5, bottom - 2); ctx.lineTo(p.tailX + 5.5, bottom - 2); ctx.lineTo(tip, p.y + 1); ctx.closePath(); ctx.fill();
+				ctx.beginPath(); ctx.moveTo(p.tailX - 5.5, bottom - 2); ctx.lineTo(p.tailX + 5.5, bottom - 2); ctx.lineTo(tip, tipY + 1); ctx.closePath(); ctx.fill();
 				ctx.fillStyle = frame;
-				ctx.beginPath(); ctx.moveTo(p.tailX - 3, bottom - 2); ctx.lineTo(p.tailX + 3, bottom - 2); ctx.lineTo(tip, p.y - 1); ctx.closePath(); ctx.fill();
+				ctx.beginPath(); ctx.moveTo(p.tailX - 3, bottom - 2); ctx.lineTo(p.tailX + 3, bottom - 2); ctx.lineTo(tip, tipY - 1); ctx.closePath(); ctx.fill();
 				if (p.dot) { this.drawSpeechDot(ctx, px(p.left), px(p.top), p.w, p.h, p.art.color); continue; }
 			}
 			const sc = calm ? 1 : b.scale;
@@ -5526,6 +5541,7 @@ export class Renderer {
 		B.panels = [...B.obs, ...this.hudRects(ARROW_PANELS)].map(ltrb);
 		if (r.width) B.panels.push({ l: B.mmX, t: B.mmY, r: r.right + 16, b: r.bottom + 16 });
 		B.passing = B.soft.map(ltrb);
+		B.bubblePanels = B.panels.concat(B.passing);
 	}
 
 	// A place on the line to the target, clear of the panels (#695). In a window too tight for that:
@@ -5538,7 +5554,7 @@ export class Renderer {
 			hard: B.panels, soft: B.passing, taken: this.edgeTaken });
 		if (spot) {
 			this.edgeTaken?.push(...spot.boxes);
-			return Object.assign(a, { x: spot.x, y: spot.y, ang: spot.ang, cap: spot.cap, placed: true });
+			return Object.assign(a, { x: spot.x, y: spot.y, ang: spot.ang, placed: true });
 		}
 		const cx = this.w / 2, cy = this.h / 2;
 		const dx = s.x - cx, dy = s.y - cy;
@@ -5843,7 +5859,11 @@ function drawPropSprite(ctx, s, b, broken, now) {
 		ctx.fill();
 	}
 	// Whole: frames 0…last-1 (a lamp flickers, neighbours out of phase); broken: the last frame.
-	const k = broken ? last : last > 1 && s.fps ? Math.floor(now * s.fps + b.tx * 0.7 + b.ty * 1.3) % last : 0;
+	let k = broken ? last : 0;
+	if (!broken && last > 1 && s.fps) {
+		const phase = Math.floor(now * s.fps + b.tx * 0.7 + b.ty * 1.3);
+		k = (phase % last + last) % last;
+	}
 	blit(ctx, s, k, b.x, b.y + 14, ART, ((b.tx ^ b.ty) & 1) === 1);
 }
 

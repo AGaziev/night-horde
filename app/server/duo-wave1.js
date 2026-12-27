@@ -187,7 +187,9 @@ function snapTrap(room, h, e, L, src) {
 	const dmg = L.trapDmg * h.mods.dmgMul, splash = L.trapSplash * h.mods.areaMul;
 	room.hurtEnemy(e, dmg, h, src);
 	for (const o of room.grid.query(e.x, e.y, splash + room.maxEnemyR, room.q3)) {
-		if (o !== e && !o.dead && dist2(o.x, o.y, e.x, e.y) < (splash + o.r * 0.5) ** 2) room.hurtEnemy(o, dmg * TRAP_SPLASH_FRAC, h, src);
+		if (o !== e && !o.dead && dist2(o.x, o.y, e.x, e.y) < (splash + o.r * 0.5) ** 2) {
+			room.hurtEnemy(o, dmg * TRAP_SPLASH_FRAC * (o.boss ? 1.5 : 1), h, src);
+		}
 	}
 }
 const TRAP_SPLASH_FRAC = 0.5; // as an ordinary trap's splash (game.js SPLASH_FRAC)
@@ -206,7 +208,7 @@ export function icefortressTick(room, h, w, L) {
 		&& !(e.thawT > room.time) && !(e.frozenT > room.time);
 	room.orbitHits(h, L, h.mods.dmgMul, h.mods.areaMul, h.mods.amount, src, {
 		// Own blades never hit a statue: a physical hit would shatter it at once and there would be no wall.
-		skip: e => e.statueUntil > room.time,
+		skip: e => e.statueOwner === h && e.statueUntil > room.time,
 		mul: e => canFreeze(e) ? L.freezeHit : 1,
 		onHit: e => {
 			if (e.dead || e.boss) return;
