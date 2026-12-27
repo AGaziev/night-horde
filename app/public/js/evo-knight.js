@@ -22,8 +22,8 @@ function cut(view, data, alpha) {
 	const f = (tm - start / 100) / .2;
 	if (f < 0 || f > 1.24) return;
 	const hand = bits & 2, px = hand ? x : ox, py = hand ? y : oy;
-	const glow = hand ? view.extra?.[1]?.[0] ?? 0 : 0;
-	const blade = renderer.sprites.get(glow ? 'evo_knight_blade' : 'evo_knight_sword');
+	// Обычный взмах не расходует накопленное щитом. Накал виден в стойке и на ответе.
+	const blade = renderer.sprites.get('evo_knight_sword');
 	const half = bits & 1 ? 1.04 : 1.38;
 	const dir = u => axis / 100 + sign * half * (2 * u * u * (3 - 2 * u) - 1);
 	const angle = dir(Math.min(1, f));
@@ -31,7 +31,7 @@ function cut(view, data, alpha) {
 	// The afterimages follow the path already swept, never the uncut arc.
 	for (const offset of [.16, .08, 0]) {
 		if (f < offset) continue;
-		paint(ctx, blade, px, py, dir(Math.min(1, f - offset)), reach / 266 * (1 + .09 * glow), opacity * (offset ? .2 + .12 * glow : 1), glow ? glow - 1 : 0);
+		paint(ctx, blade, px, py, dir(Math.min(1, f - offset)), reach / 266, opacity * (offset ? .2 : 1));
 	}
 	if (bits & 4) {
 		paint(ctx, renderer.sprites.get('evo_knight_spark'), px + Math.cos(angle) * reach,
@@ -168,7 +168,8 @@ function clang(view, x, y, age, angle, size, alpha) {
 
 // ---- the shield in the hand, the answer of the blade (#761)
 
-const facing = ({ row }) => Math.atan2(row[11] || 0, row[10] || 1);
+// Щит смотрит туда, откуда принимает удары. В снимке направление дано в 1/16 оборота.
+const facing = ({ extra }) => (extra[1]?.[2] ?? 0) * Math.PI / 8;
 
 // The row knows the blade at once, the picture waits for the streak. Both layers of one frame share the answer.
 const heats = new Map();
@@ -178,11 +179,16 @@ function warmed(view, q) {
 	let k = heats.get(pid);
 	if (k?.tm !== tm) {
 		let hit = q[1] && q[1] / 100 <= tm ? q[1] / 100 : 0;
-		for (const { data, age } of events ?? []) if (data[0] === 40 && age >= 0) hit = Math.max(hit, tm - age);
-		heats.set(pid, k = heat(k, { stage: q[0], hit, full: q[3] / 100, tm }));
+		for (const { data, start } of events ?? []) if (data[0] === 40 && start <= tm) hit = Math.max(hit, start);
+		// Снимок уже списал накал, но на экране Страж ещё не повернул.
+		const pending = !q[0] && events?.find(({ data }) => data[0] === 41 && data[1] / 100 > tm);
+		const stage = pending ? k?.shown ?? 0 : q[0];
+		const direction = pending ? k?.direction ?? q[2] : q[2];
+		heats.set(pid, k = heat(k, { stage, hit, full: q[3] / 100, tm }));
+		k.direction = direction;
 	}
 	view.heat = k;
-	return [k.shown, q[1], q[2], k.shown === 3 ? Math.floor(k.white * 100) : 0, q[4]];
+	return [k.shown, q[1], k.direction, k.shown === 3 ? Math.floor(k.white * 100) : 0, q[4]];
 }
 
 const plate = view => { const a = facing(view); return { x: view.x + Math.cos(a) * 30, y: view.y + Math.sin(a) * 24 - 4 }; };
@@ -193,6 +199,14 @@ function drawGuard(view, alpha) {
 	if (!extra[1] || extra[2]) return;
 	const a = facing(view), dy = Math.sin(a), dx = Math.cos(a), p = plate(view), sheet = art(view, 'guard');
 	if ((layer === 'ground') !== (dy < -.3)) return;
+	// На развороте Страж подбирает щит, открывая плечо для взмаха.
+	const swing = view.events?.findLast(({ data }) => data[0] === 41 && data[1] / 100 <= view.tm);
+	const age = swing ? view.tm - swing.data[1] / 100 : Infinity;
+	if (age < .3 && k.last <= swing.data[1] / 100) {
+		const tuck = Math.sin(Math.PI * age / .3);
+		p.x -= dx * 13 * tuck;
+		p.y += (10 - dy * 8) * tuck;
+	}
 	const frame = Math.abs(dx) > .8 ? 2 : 0, size = .62 * (1 + .22 * k.light);
 	put(view, sheet, frame, p.x, p.y, size, alpha, { flip: dx < 0 });
 	if (k.light && sheet) put(view, dress(sheet, 'lit'), frame, p.x, p.y, size, alpha * k.light, { flip: dx < 0 });
@@ -202,14 +216,14 @@ function drawGuard(view, alpha) {
 const SWORD = .94, GRIP = 12, TIP = 128;
 function raised(view) {
 	const { extra, x, y } = view, stage = extra[1]?.[0] ?? 0, side = Math.cos(facing(view)) < 0 ? 1 : -1, size = SWORD * [.8, 1, 1.18][Math.max(0, stage - 1)];
-	const a = -Math.PI / 2 + side * .85, px = x + side * 14, py = y + 2;
+	const a = -Math.PI / 2 + side * (.55 + .22 * stage), px = x + side * 14, py = y + 2;
 	return { stage, size, a, x: px, y: py, tip: { x: px + Math.cos(a) * (TIP - GRIP) * size, y: py + Math.sin(a) * (TIP - GRIP) * size } };
 }
 
 const FULL_AT = 3;
 const busy = ({ events, tm, extra }) => extra[2] || events?.some(({ data: d }) => {
 	const t = tm - d[1] / 100;
-	return d[0] === 1 && d[5] & 2 && t > 0 && t < .24 || d[0] === 41 && t > 0 && t < .34 || d[0] === 42 && t > -.18 && t < .3;
+	return d[0] === 1 && d[5] & 2 && t > 0 && t < .24 || d[0] === 41 && t >= 0 && t < .34 || d[0] === 42 && t > -.18 && t < .3;
 });
 
 // Between two cuts the hot blade stays in sight: this is what tells him when to turn.
@@ -219,7 +233,11 @@ function drawRaised(view, alpha) {
 	const s = raised(view), since = q[3] ? tm - q[3] / 100 : -1;
 	if (!busy(view)) {
 		const gleam = s.stage === FULL_AT && (since < .3 || (tm % 1.1) < .13), beat = s.stage === FULL_AT ? 1 + .05 * Math.sin(tm * 11) : 1;
-		put(view, art(view, 'held'), gleam ? 3 : s.stage - 1, s.x, s.y, s.size * beat, alpha, { rot: s.a });
+		// Ответ начинается с той рукояти и под тем углом, которые зритель только что видел.
+		const k = view.heat;
+		k.grip = { dx: s.x - view.x, dy: s.y - view.y, angle: s.a, size: s.size * beat };
+		k.raisedAt = tm;
+		put(view, art(view, 'held'), gleam ? 3 : s.stage - 1, s.x, s.y, k.grip.size, alpha, { rot: s.a });
 	}
 	if (since >= 0 && since < .4) put(view, art(view, 'glint'), since / .08, s.tip.x, s.tip.y, own ? 1.15 : .8, alpha);
 }
@@ -261,15 +279,37 @@ function arc(ctx, sheet, frame, x, y, from, sign, scale, alpha) {
 	ctx.restore();
 }
 
-function answerBlow(view, [, start, axis, reach, sign, half, stage], alpha) {
-	const { ctx, tm, x, y } = view, t = tm - start / 100, f = clamp(t / .26);
+const grips = new WeakMap(); // у каждого взмаха своя исходная поза
+function answerBlow(view, data, alpha) {
+	const [, start, axis, reach, sign, half, stage] = data, { ctx, tm, x, y, heat } = view;
+	const t = tm - start / 100;
 	if (t < 0 || t > .44) return;
-	const ease = f * f * (3 - 2 * f), h = half / 100, from = axis / 100 - sign * h;
-	const frame = t < .09 ? 0 : t < .16 ? 1 : t < .3 ? 2 : t < .37 ? 3 : 4, fade = alpha * [.6, .8, 1][stage - 1];
-	arc(ctx, art(view, 'sweep'), frame, x, y, from, sign, reach / 148, fade);
-	// A full turn closes with a second crescent.
+	const h = half / 100, from = axis / 100 - sign * h;
+	const frame = t < .09 ? 0 : t < .16 ? 1 : t < .3 ? 2 : t < .37 ? 3 : 4;
+	const fade = alpha * [.6, .8, 1][stage - 1];
+	if (t >= .065) arc(ctx, art(view, 'sweep'), frame, x, y, from, sign, reach / 148, fade);
 	if (h > 3 && t > .14) arc(ctx, art(view, 'sweep'), frame, x, y, from + sign * 2.1, sign, reach / 148, fade);
-	if (t < .3) paint(ctx, art(view, 'blade'), x, y, from + sign * 2 * h * ease, reach / 266, alpha, stage - 1);
+	if (t >= .3) return;
+	if (!grips.has(data)) {
+		const gap = start / 100 - heat?.raisedAt;
+		let grip = gap >= 0 && gap < .35 ? heat.grip : null;
+		// При быстром развороте полоса ещё в пути. Начинаем движение меча у места удара в щит.
+		if (!grip) {
+			const hit = view.events?.findLast(fx => fx.data[0] === 40 && fx.start <= start / 100 && start / 100 - fx.start <= STREAK);
+			if (hit) {
+				const a = Math.atan2(hit.data[2] - y, hit.data[1] - x);
+				grip = { dx: Math.cos(a) * 24, dy: Math.sin(a) * 20 - 4, angle: a - sign * Math.PI / 2, size: SWORD };
+			}
+		}
+		grips.set(data, grip);
+	}
+	const grip = grips.get(data), f = clamp(t / .26);
+	const swing = from + sign * 2 * h * f * f * (3 - 2 * f);
+	// Рукоять отходит от плеча, клинок входит в дугу удара.
+	const u = clamp(t / .065), align = grip ? Math.atan2(Math.sin(grip.angle - from), Math.cos(grip.angle - from)) : 0;
+	const size = reach / (TIP - GRIP);
+	put(view, art(view, 'held'), stage - 1, x + (grip?.dx ?? 0) * (1 - u), y + (grip?.dy ?? 0) * (1 - u),
+		size + ((grip?.size ?? size) - size) * (1 - u), alpha, { rot: swing + align * (1 - u) });
 }
 
 function cleave(view, [, start, axis, reach, sign], alpha) {
@@ -444,6 +484,7 @@ export function draw(view) {
 	if (state) bash(view, own ? 1 : .43);
 	for (const fx of events ?? []) {
 		const { data, age } = fx, a = own ? 1 : .43;
+		if (data[0] === 41 && view.tm < data[1] / 100) continue;
 		if (data[0] === 1) cut(view, data, a);
 		else if (data[0] === 3) wave(view, data, a);
 		else if (data[0] === 2) {

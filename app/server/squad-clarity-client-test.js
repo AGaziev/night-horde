@@ -33,7 +33,7 @@ for (const name of fs.readdirSync(dir).filter(n => n.endsWith('.js'))) {
 const { Squad, dress, harmless, toneOf, outline, recolour, ALLY, UNKNOWN, RIM_RANGE, warm } = await import(pathToFileURL(path.join(tmp, 'squad-clarity.js')));
 const { Renderer } = await import(pathToFileURL(path.join(tmp, 'render.js')));
 const { P } = await import(pathToFileURL(path.join(tmp, 'game.js')));
-const { skins } = await import(pathToFileURL(path.join(tmp, 'evo-knight.js')));
+const { skins, draw: drawKnight } = await import(pathToFileURL(path.join(tmp, 'evo-knight.js')));
 const { skins: stormSkins } = await import(pathToFileURL(path.join(tmp, 'evo-stormcaller.js')));
 const { drawWeapons } = await import(pathToFileURL(path.join(tmp, 'evo-weapons.js')));
 after(() => {
@@ -432,4 +432,40 @@ test('the rim of the own hero is light, not the red of those who bite', () => {
 	const near = look => [...dress(sheet, null, look).img.data().slice((10 * 20 + 11) * 4, (10 * 20 + 11) * 4 + 4)];
 	assert.deepEqual(near('own'), [255, 244, 214, 255]);
 	assert.deepEqual(near(true), [255, 58, 48, 255]);
+});
+
+test('#761 меч остаётся в руке до разворота и начинает ответ из последней видимой позы', () => {
+	const sprite = strip(), painted = [];
+	let pos, angle;
+	const ctx = {
+		globalAlpha: 1, save() {}, restore() {}, scale() {},
+		translate(x, y) { pos = [x, y]; angle = 0; }, rotate(a) { angle = a; },
+		drawImage(img) { painted.push({ img, pos, angle }); },
+	};
+	const sheets = new Map(['held', 'sweep', 'sword'].map(id => ['evo_knight_' + id, { ...sprite, img: id }]));
+	const view = { x: 10, y: 30, row: [761], ctx, renderer: { sprites: sheets }, own: true, layer: 'front', game: {} };
+	const turn = { data: [41, 1010, 60, 160, 1, 314, 3], age: 0 };
+	function frame(tm, stage, direction, events) {
+		painted.length = 0;
+		drawKnight({ ...view, tm, events, extra: [[], [stage, 0, direction, 0, 0], 0, [], []] });
+		return painted.slice();
+	}
+	const before = frame(10, 3, 0, []).find(p => p.img === 'held');
+	assert.ok(before);
+	assert.deepEqual(frame(10.08, 0, 8, [turn]), [before], 'снимок уже повернул щит и списал накал');
+	assert.equal(view.game.shake, undefined, 'толчок ждёт кадра взмаха');
+	assert.deepEqual(frame(10.1, 0, 8, [turn]), [before], 'в момент ответа рукоять и угол те же');
+	const sweep = frame(10.23, 0, 8, [turn]);
+	assert.ok(sweep.some(p => p.img === 'sweep'));
+	assert.notEqual(sweep.find(p => p.img === 'held').angle, before.angle);
+	assert.deepEqual(frame(10.6, 0, 8, []), []);
+	frame(14, 3, 0, []);
+	const steel = frame(14.02, 3, 0, [{ data: [1, 1400, 0, 150, 1, 2, 0, 0], age: .02 }]);
+	assert.ok(steel.some(p => p.img === 'sword') && steel.every(p => p.img !== 'sweep'));
+	// Если Страж успел свернуть до прилёта полосы, клинок начинает движение от места удара в щит.
+	frame(20, 0, 0, []);
+	const hit = { data: [40, 40, 30, 1], start: 20.05, age: .05 };
+	const quick = { data: [41, 2010, 60, 160, 1, 209, 1], age: 0 };
+	const fast = frame(20.1, 0, 4, [hit, quick]);
+	assert.deepEqual(fast.find(p => p.img === 'held').pos, [34, 26]);
 });
