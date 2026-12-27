@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
+import { Overlay } from '../public/js/display.js';
 import { ENEMY_TYPES } from '../public/shared/content.js';
 
 const hooks = registerHooks({
@@ -170,19 +171,22 @@ test('a body cut by the window edge or under a panel is out of sight; the border
 	assert.equal(sees(640, 690, 2), true);
 });
 
+function pointerScene(rows) {
+	const frame = scene(rows);
+	const { r, game } = frame;
+	game.me = 1;
+	game.view.b.it = [];
+	Object.assign(r, { allyArrows: [], arrowBuf: [], itemArrows: [],
+		arrowBox: { at: Infinity, w: r.w, h: r.h, l: 28, r: 1252, t: 100, b: 692,
+			mmX: Infinity, mmY: Infinity, panels: [], passing: [], obs: [], soft: [] } });
+	return frame;
+}
+
 test('pointers: the fallen take their places first, every ally has an own one in a steady order', () => {
 	const rows = [hero(1, 0, 0, false), hero(2, 1500, 40, false), hero(3, 1500, 0), hero(4, 1500, 90, false), hero(5, -1500, 0, false)];
-	const { r, game } = scene(rows);
-	game.me = 1;
-	Object.assign(game, { finale: () => null, event: () => null, liveMarks: () => [] });
-	game.view.b.it = [];
-	r.allyArrows = [];
-	r.arrowBuf = [];
-	r.itemArrows = [];
+	const { r, game } = pointerScene(rows);
 	const order = [];
 	const edge = r.edgeArrow;
-	r.arrowBox = { l: 28, r: 1252, t: 100, b: 692, mmX: Infinity, mmY: Infinity, panels: [], passing: [], obs: [], soft: [] };
-	r.updateArrowBox = () => {};
 	r.edgeArrow = function (s, a) { order.push(a.id); return edge.call(this, s, a); };
 	const list = r.arrowList(game, 1);
 	assert.deepEqual(order, ['h3', 'h2', 'h4', 'h5']);
@@ -193,4 +197,102 @@ test('pointers: the fallen take their places first, every ally has an own one in
 	order.length = 0;
 	r.arrowList(game, 1.02);
 	assert.deepEqual(order, ['h3', 'h2', 'h4', 'h5'], 'the order of the snapshot changes nothing');
+});
+
+test('при смене прямой стрелка скользит, а подпись остаётся рядом на каждом кадре', () => {
+	const ally = hero(2, -1042, 353);
+	const { r, game } = pointerScene([ally]);
+	r.arrowBox.panels.push({ l: 0, t: 350, r: 420, b: 720 });
+	const w = 140, h = 18;
+	const label = { style: {}, offsetWidth: w, offsetHeight: h, classList: { remove() {} }, removeAttribute() {} };
+	const root = { style: {} }, svg = { style: {} };
+	const overlay = Object.assign(Object.create(Overlay.prototype), {
+		pool: [{ root, svg, label, poly: { setAttribute() {} } }], labelSizes: new Map([['✝ P2 · 1100 ед.', { w, h }]]),
+	});
+	r.overlay = overlay;
+	const translation = style => {
+		const match = /^translate\(([-\d.]+)px,([-\d.]+)px\)$/.exec(style.transform);
+		assert.ok(match, style.transform);
+		return { x: Number(match[1]), y: Number(match[2]) };
+	};
+	function frame(i) {
+		const list = r.arrowList(game, i / 60);
+		assert.equal(list.length, 1);
+		const [a] = list;
+		assert.ok(a.placed);
+		assert.equal(a.ang, Math.atan2(ally[P.y], ally[P.x]), 'стрелка смотрит на цель');
+		overlay.arrows(list);
+		const icon = translation(root.style), offset = translation(label.style);
+		const cx = offset.x + w / 2, cy = offset.y + h / 2;
+		// По одной оси края касаются, по другой проекции пересекаются. CSS округляет до 0,1 px.
+		assert.ok(Math.abs(Math.max(Math.abs(cx) - w / 2, Math.abs(cy) - h / 2) - a.size) <= 0.1,
+			'подпись касается своей стрелки');
+		assert.ok(cx * (640 - icon.x) + cy * (360 - icon.y) > 0, 'подпись с внутренней стороны');
+		return { icon, offset, caption: { x: icon.x + offset.x, y: icon.y + offset.y } };
+	}
+	const start = frame(0);
+	ally[P.x] = -1043;
+	ally[P.y] = 351;
+	let last = start;
+	for (let i = 1; i <= 60; i++) {
+		const next = frame(i);
+		for (const key of ['icon', 'offset', 'caption']) {
+			const d = Math.hypot(next[key].x - last[key].x, next[key].y - last[key].y);
+			assert.ok(d <= 24, `${key}, кадр ${i}: скачок ${d.toFixed(1)} px`);
+		}
+		last = next;
+	}
+	assert.ok(Math.abs(last.icon.y - start.icon.y) > 100, 'стрелка перешла на соседнюю прямую');
+	assert.ok(Math.abs(last.offset.y - start.offset.y) > 24, 'подпись повернулась вместе со стрелкой');
+});
+
+test('повторное падение после подъёма заново выделяет стрелку', () => {
+	const ally = hero(2, 1300, 0);
+	const { r, game } = pointerScene([ally]);
+	const pulse = t => r.arrowList(game, t)[0].pulse;
+	const first = pulse(0);
+	const period = Math.PI / 3; // полный период обычной пульсации
+	assert.ok(pulse(2 * period) < first);
+	ally[P.st] = 0;
+	assert.equal(r.arrowList(game, 2 * period + 0.1)[0].kind, 'ally');
+	ally[P.st] = 1;
+	assert.ok(Math.abs(pulse(3 * period) - first) < 1e-9);
+});
+
+test('упавший за видимым списком союзников получает указатель', t => {
+	const { r, game } = pointerScene([hero(2, 540, -265)]);
+	r.arrowBox.at = -Infinity; // прочитать панели из DOM
+	const rect = { left: 1120, top: 22, right: 1270, bottom: 134, width: 150, height: 112 };
+	const panel = { getBoundingClientRect: () => rect };
+	const original = Object.getOwnPropertyDescriptor(globalThis, 'document');
+	t.after(() => {
+		if (original) Object.defineProperty(globalThis, 'document', original);
+		else delete globalThis.document;
+	});
+	globalThis.document = { querySelector: () => null,
+		querySelectorAll: selector => selector.split(',').some(s => s.trim() === '#hud-allies') ? [panel] : [] };
+	r.overlay = { mm: { getBoundingClientRect: () => ({ width: 0 }) } };
+	assert.equal(r.arrowList(game, 1)[0]?.kind, 'down');
+	panel.hidden = true;
+	assert.equal(r.arrowList(game, 2).length, 0);
+});
+
+test('игровой кадр рисует табличку над упавшим и убирает её после подъёма', () => {
+	const ally = hero(2, 150, 20);
+	const { r, game, ctx } = pointerScene([ally]);
+	const image = {}, drawn = [];
+	r.sprites.set('down_sign', { frames: 1, fps: 1, cw: 48, ch: 80, ax: 24, ay: 78, img: image });
+	ctx.drawImage = img => drawn.push(img);
+	ctx.setTransform = () => {};
+	for (const name of Object.getOwnPropertyNames(Renderer.prototype)) {
+		if (name.startsWith('draw') && name !== 'draw' && name !== 'drawFallenSigns') r[name] = () => {};
+	}
+	Object.assign(r, { ctx, baseZoom: 1, dpr: 1, trackSlowPuddles() {}, updateMinimap() {},
+		overlay: { hurt() {}, peak() {}, arrows() {} }, dprCtl: { frame() {} } });
+	r.draw(game, 1 / 60);
+	assert.deepEqual(drawn, [image]);
+	ally[P.st] = 0;
+	drawn.length = 0;
+	r.draw(game, 1 / 60);
+	assert.deepEqual(drawn, []);
 });
