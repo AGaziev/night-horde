@@ -493,6 +493,20 @@ test('#752 Ведьма может обойти врага у последнег
 	}
 });
 
+test('#752 Жаба выбирает между двумя стаями по угрозе рядом с Ведьмой', () => {
+	for (const [gap, hold, nearWins] of [[100, null, true], [101, null, false], [100, { calm: false }, true], [100, { calm: true }, false]]) {
+		const { room, h, mob } = setup(['witchCircle']);
+		const near = [mob(gap), mob(gap * .96, gap * .28)], far = [mob(-140), mob(-142), mob(-144)];
+		for (const e of [...near, ...far]) e.speed = 0;
+		for (const e of near) e.hold = hold;
+		room.rebuildGrid();
+		const toad = { down: true, left: 3, next: 0, land: 0, size: 0, to: { x: 0, y: 70 } };
+		circle({ room, h, s: { witchToad: toad }, b: h.arsenal });
+		const targets = nearWins ? near : far;
+		assert(targets.every(e => Math.hypot(e.x - toad.to.x, e.y - toad.to.y) < TOAD.crush[0]), `расстояние ${gap}, удержание ${JSON.stringify(hold)}`);
+	}
+});
+
 test('#752 No toad for a hairpin, a tiny loop, a straight run or a circle with nobody around', () => {
 	const runs = {
 		straight: w => w.go(8, [1, .2]),

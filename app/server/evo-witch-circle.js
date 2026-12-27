@@ -3,12 +3,12 @@
 // She hops into the thick of the crowd and crushes whoever she lands on.
 import { distance, point, position, round } from './smithy-native.js';
 import { count, effectSource } from './arsenal-effects.js';
-import { clearOfHeroes } from './evo-puppet.js';
+import { clearOfHeroes, harmless } from './evo-puppet.js';
 
 export const CIRCLE = { grain: 18, length: 1400, age: 11, loop: 330, close: 40, shownClose: 70, near: 230, round: .45, sizes: [62, 95, 130], foe: 340 };
 export const TOAD = {
 	crush: [52, 76, 104, 128], blow: [1.3, 1.8, 2.4, 3], hops: [4, 5, 6, 7], stay: 3,
-	rise: .5, air: .42, rest: .34, reach: 215, leash: 470, push: 32,
+	rise: .5, air: .42, rest: .34, reach: 215, leash: 470, guard: 100, push: 32,
 };
 const cs = t => round(100 * t);
 const cross = (a, b) => a.x * b.y - b.x * a.y;
@@ -119,7 +119,9 @@ function prey({ room, h }, q) {
 	for (const e of room.grid.query(q.to.x, q.to.y, TOAD.reach + r, [])) {
 		if (e.dead || e.outpost || e.caravan || distance(e, h) > TOAD.leash) continue;
 		const d = distance(e, h) || 1, lead = e.hold || e.boss ? 0 : Math.min(d * .5, (e.speed || 0) * TOAD.air * .8);
-		out.push({ x: e.x + (h.x - e.x) / d * lead, y: e.y + (h.y - e.y) / d * lead, w: e.boss ? 5 : e.elite || e.champion ? 3 : 1 });
+		const weight = e.boss ? 5 : e.elite || e.champion ? 3 : 1;
+		out.push({ x: e.x + (h.x - e.x) / d * lead, y: e.y + (h.y - e.y) / d * lead,
+			w: d <= TOAD.guard && !harmless(e) ? weight * 2 : weight });
 	}
 	let best = null, most = 0;
 	for (let i = 0; i < out.length; i += Math.ceil(out.length / 18)) {
