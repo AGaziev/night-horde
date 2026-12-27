@@ -7,15 +7,18 @@ import { PROTO } from '../public/js/snapshot-codec.js';
 const source = fs.readFileSync(new URL('../public/js/net.js', import.meta.url), 'utf8').replace("'./snapshot-codec.js'", JSON.stringify(new URL('../public/js/snapshot-codec.js', import.meta.url).href));
 
 function env() {
-	let clock = 0, timers = [], seq = 0;
+	let clock = 0, timers = [], seq = 0, issuedTab = 0;
 	const sockets = [], sources = [];
-	const saved = { now: performance.now, setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout, setInterval: globalThis.setInterval, WebSocket: globalThis.WebSocket, EventSource: globalThis.EventSource, location: globalThis.location, sessionStorage: globalThis.sessionStorage };
+	const saved = { fetch: globalThis.fetch, now: performance.now, setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout, setInterval: globalThis.setInterval, WebSocket: globalThis.WebSocket, EventSource: globalThis.EventSource, location: globalThis.location, sessionStorage: globalThis.sessionStorage };
 	performance.now = () => clock;
 	globalThis.setTimeout = (fn, ms = 0) => { const t = { fn, at: clock + ms, id: ++seq }; timers.push(t); return t; };
 	globalThis.clearTimeout = (t) => { timers = timers.filter((x) => x !== t); };
 	globalThis.setInterval = (fn, ms) => { const t = { fn, at: clock + ms, every: ms, id: ++seq }; timers.push(t); return t; };
 	globalThis.location = { protocol: 'http:', host: 'test', search: '' };
 	globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+	globalThis.fetch = async url => url.startsWith('/api/session')
+		? Response.json({ sid: 'sid', tab: ++issuedTab })
+		: new Response(null, { status: 204 });
 	class FakeWs {
 		constructor(url) {
 			this.url = url; this.readyState = 0; this.sent = []; this.dead = false; this.closed = false; sockets.push(this);
@@ -31,8 +34,9 @@ function env() {
 		deliver(msg) { if (!this.dead && !this.closed) this.onmessage?.({ data: JSON.stringify(msg) }); }
 		close() { this.closed = true; }
 	}
-	class FakeEs {
+	class FakeEs extends EventTarget {
 		constructor(url) {
+			super();
 			this.url = url; this.closed = false; sources.push(this);
 			globalThis.setTimeout(() => this.deliver({ t: 'welcome', v: PROTO, pid: 1 }), 10);
 		}
@@ -55,7 +59,7 @@ function env() {
 	const restore = () => {
 		performance.now = saved.now;
 		Object.assign(globalThis, {
-			setTimeout: saved.setTimeout, clearTimeout: saved.clearTimeout, setInterval: saved.setInterval,
+			fetch: saved.fetch, setTimeout: saved.setTimeout, clearTimeout: saved.clearTimeout, setInterval: saved.setInterval,
 			WebSocket: saved.WebSocket, EventSource: saved.EventSource, location: saved.location, sessionStorage: saved.sessionStorage,
 		});
 	};
@@ -69,9 +73,8 @@ async function connected(e, { sse = false } = {}) {
 	const net = new Net();
 	const status = [];
 	net.on('status', (s) => status.push(s.connected));
-	net.sid = 'sid';
 	net.forceSse = sse;
-	net.connect();
+	await net.start();
 	e.advance(20);
 	assert.equal(net.connected, true);
 	return { net, status };
@@ -156,3 +159,46 @@ test('pings report the measured RTT and the unanswered pings in a row', async ()
 		assert.ok(Number.isInteger(last.rtt) && last.rtt >= 0, `integer RTT: ${last.rtt}`);
 	} finally { e.restore(); }
 });
+
+for (const transport of ['WS', 'SSE']) {
+	test(`#729: вытесненная вкладка прекращает попытки подключения по ${transport}`, async () => {
+		const e = env();
+		try {
+			const sse = transport === 'SSE';
+			const { net } = await connected(e, { sse });
+			const statuses = [];
+			net.on('status', status => statuses.push(status));
+			const { net: next } = await connected(e, { sse });
+			const [old, active] = sse ? e.sources : e.sockets;
+			assert.equal(new URL(old.url, 'http://test').searchParams.get('tab'), '1');
+			assert.equal(new URL(active.url, 'http://test').searchParams.get('tab'), '2');
+			if (sse) {
+				old.dispatchEvent(new Event('replaced'));
+				old.onerror();
+			} else {
+				old.onclose({ code: 4000, reason: 'replaced' });
+			}
+			e.advance(1500);
+			assert.equal(e.sources.length + e.sockets.length, 2, 'старая вкладка открыла третье соединение');
+			assert.equal(net.connected, false);
+			assert.equal(next.connected, true);
+			assert.equal(statuses.at(-1)?.replaced, true);
+			if (sse) assert.equal(old.closed, true, 'остановлена встроенная попытка EventSource');
+		} finally { e.restore(); }
+	});
+
+	test(`#729: после обычного обрыва ${transport} вкладка возвращается с тем же sid`, async () => {
+		const e = env();
+		try {
+			const sse = transport === 'SSE';
+			const { net } = await connected(e, { sse });
+			const connections = sse ? e.sources : e.sockets;
+			if (sse) connections[0].onerror();
+			else connections[0].onclose({ code: 1006 });
+			e.advance(1500);
+			assert.equal(net.connected, true);
+			assert.equal(connections.length, 2);
+			assert.equal(connections[1].url, connections[0].url);
+		} finally { e.restore(); }
+	});
+}
