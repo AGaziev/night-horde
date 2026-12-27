@@ -616,6 +616,7 @@ export class RunLog {
 				load: { enemiesMax: load.enemiesMax, tickMs: Math.round(load.tickMs * 100) / 100, tickAvg: load.ticks ? Math.round((load.tickAvg / load.ticks) * 100) / 100 : 0 },
 			};
 		}
+		const activeEvent = room.events?.active;
 		const log = {
 			v: GAME_VERSION, id: this.id, at: new Date(this.startedAt).toISOString(), players: players.length,
 			daily: room.daily ?? null,
@@ -638,7 +639,8 @@ export class RunLog {
 				by: Object.fromEntries(Object.entries(b.by).map(([k, v]) => [k, Math.round(v)])),
 			})),
 			reactions: { ...(room.reactN ?? {}) },
-			events: this.events,
+			// У прерванного тумана end и res остаются null.
+			events: activeEvent?.id === 'fog' ? [...this.events, { ...activeEvent.log }] : this.events,
 			fogXp: Math.round(this.fogXp),
 			// #156 «Хвост кометы»: xp collected from hot gems, from cooled ones, and left (swallowed by the Lord or on the ground).
 			xp: { hot: Math.round(room.xpHot ?? 0), cool: Math.round(room.xpCool ?? 0),
@@ -704,6 +706,7 @@ function netTotal(rows, pending) {
 }
 
 function eventOutcome(log, event, def) {
+	if (event.id === 'fog' && event.res === null) return 'Забег закончился во время тумана';
 	if (log.team[0]?.build?.smithy && event.id === 'cursed' && event.res === 1) return SMITHY_CURSED_WIN;
 	return def?.done?.[event.res];
 }
