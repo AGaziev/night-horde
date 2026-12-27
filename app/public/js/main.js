@@ -994,12 +994,14 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			break;
 		}
 		case 'evo': {
-			const name = EVOS[arg2]?.name || 'эволюция';
+			const item = RELICS[arg2]?.awakened;
+			const name = item ? RELICS[arg2].name : EVOS[arg2]?.name || 'эволюция';
+			const label = item ? 'Пробуждение' : 'Эволюция';
 			if (arg === state.me) {
-				ui.banner(`Эволюция: ${name}`);
-				ui.flashWeapons();
+				ui.banner(`${label}: ${name}`);
+				ui.flashRow(item ? 'hud-relics' : 'hud-weapons');
 			} else {
-				ui.toast(`${game.meta(arg).name}: эволюция «${name}»`, 'info');
+				ui.toast(`${game.meta(arg).name}: ${label.toLowerCase()} «${name}»`, 'info');
 			}
 			break;
 		}
