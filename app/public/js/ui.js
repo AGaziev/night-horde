@@ -500,7 +500,7 @@ export class UI {
 			const wLine = el('div', 'hero-weapon');
 			let weaponLabel;
 			if (w) {
-				wLine.appendChild(atlasIcon(el('span', 'px-inline', w.icon), 'weapon', h.weapon));
+				wLine.appendChild(inlineIcon('weapon', h.weapon, w.icon));
 				weaponLabel = wLine.appendChild(el('span', '', ` ${w.name}`));
 			}
 			card.appendChild(wLine);
@@ -2621,7 +2621,7 @@ function spriteIcon(box, sprite) {
 	return box;
 }
 
-function inlineIcon(kind, id, symbol) {
+export function inlineIcon(kind, id, symbol) {
 	return atlasIcon(el('span', 'px-inline', symbol), kind, id);
 }
 
