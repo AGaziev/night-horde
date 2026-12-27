@@ -352,6 +352,31 @@ export class Game {
 		this.view.tm = 0;
 	}
 
+	// В обычной записи только просмотренный ID. При миграции рядом может
+	// остаться квитанция, которую герой ещё может открыть вручную.
+	reforgeReceipt(key, eventId) {
+		let value = this[key] ?? null;
+		try { value ??= sessionStorage.getItem(key); } catch { /* память страницы */ }
+		if (value?.startsWith('{')) {
+			try {
+				const receipt = JSON.parse(value);
+				// После начала следующего забега старую кнопку больше не восстанавливаем.
+				if (eventId && !receipt.manual.id.startsWith(eventId.slice(0, eventId.lastIndexOf(':') + 1))) {
+					delete receipt.manual;
+					this.saveReforgeReceipt(key, receipt);
+				}
+				return receipt;
+			} catch { /* повреждённая запись */ }
+		}
+		return { seen: value };
+	}
+
+	saveReforgeReceipt(key, receipt) {
+		const value = receipt.manual ? JSON.stringify(receipt) : receipt.seen;
+		this[key] = value;
+		try { sessionStorage.setItem(key, value); } catch { /* память страницы */ }
+	}
+
 	begin(msg) {
 		this.reset();
 		this.guard = null;

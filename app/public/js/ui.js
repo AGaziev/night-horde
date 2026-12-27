@@ -1517,6 +1517,39 @@ export class UI {
 		return true;
 	}
 
+	restoreReforgeReceipts(game, eventId) {
+		for (const [slot, id] of [['nh.lastForge', 'read-forge'], ['nh.lastReforgeEvent', 'read-reforge-event']]) {
+			const key = slot + '.' + game.me;
+			const { manual } = game.reforgeReceipt(key, eventId);
+			if (!manual) continue;
+			const button = $(id);
+			button.textContent = manual.source === 'forge' ? 'Результат Кузни'
+				: manual.source === 'caravan' ? 'Награда каравана' : 'Награда аванпоста';
+			button.hidden = false;
+			button.onclick = () => {
+				button.hidden = true;
+				button.onclick = null;
+				this.reforgeReadToast?.remove();
+				this.reforgeReadToast = this.toast(manual.text, 'info');
+				// За время ожидания могла быть показана новая награда.
+				const latest = game.reforgeReceipt(key);
+				delete latest.manual;
+				latest.seen ||= manual.id;
+				game.saveReforgeReceipt(key, latest);
+			};
+		}
+	}
+
+	clearReforgeReceipts() {
+		for (const id of ['read-forge', 'read-reforge-event']) {
+			const button = $(id);
+			button.hidden = true;
+			button.onclick = null;
+		}
+		this.reforgeReadToast?.remove();
+		this.reforgeReadToast = null;
+	}
+
 	forgeBusy() { return !!this.forge; }
 
 	// An offer that arrives while the result is on screen waits behind it; one that comes instead of the result

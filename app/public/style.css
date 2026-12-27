@@ -1275,6 +1275,11 @@ body:has(#hud:not([hidden]) #hud-smithy:not([hidden])) .snd-panel {
 }
 .netinfo.bad { color: var(--danger); }
 
+#reforge-receipts {
+	position: fixed; left: 58px; bottom: 8px; z-index: 12;
+	display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+}
+
 .toasts {
 	position: fixed; top: 56px; left: 50%; transform: translateX(-50%);
 	z-index: 30; display: flex; flex-direction: column; gap: 8px; align-items: center;
