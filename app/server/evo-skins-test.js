@@ -103,3 +103,125 @@ test('#762 Верёвка от руки проходит поверх элиты
 		assert.equal(stack.length, 0);
 	}
 });
+
+test('#762 Веер у хозяина и напарника после переподключения раскрывается за 0,1 с, до девяти ножей на Следопыта', async () => {
+	const { Room } = await import('./game.js');
+	const { tickArsenal } = await import('./arsenal-combat.js');
+	const { gearOf } = await import('../public/shared/arsenal.js');
+	const { SnapshotDecoder } = await import('../public/js/snapshot-codec.js');
+	const { Game } = await import('../public/js/game.js');
+	const { Renderer } = await import('../public/js/render.js');
+	const { drawKnives } = await import('../public/js/evo-ranger-recall.js');
+	const clients = new Map();
+	function connect(pid) {
+		const game = new Game({});
+		game.me = pid;
+		clients.set(pid, { game, decoder: new SnapshotDecoder() });
+	}
+	connect(1);
+	connect(2);
+	const room = new Room('VOLLEY', (pid, msg, wire) => {
+		const client = clients.get(pid);
+		if (!client) return;
+		if (msg.t === 'start') client.game.begin(msg);
+		if (msg.t === 's') client.game.onSnapshot(client.decoder.decode(JSON.parse(wire)));
+	}, { smithy: true, forgeItems: true, forgeLevels: true });
+	// A normal lobby has unique heroes. Force eight overlapping throws for the renderer budget.
+	for (let pid = 1; pid <= 8; pid++) {
+		assert.equal(room.addPlayer(pid, 'Игрок ' + pid, 'ranger'), null);
+		room.members.get(pid).hero = 'ranger';
+	}
+	assert(room.start());
+	for (const h of room.heroes.values()) {
+		h.x = h.pid * 32;
+		h.y = 0;
+		h.arsenal = gearOf(['rangerRecall', 'rangerVolley']);
+	}
+	room.time = 10;
+	tickArsenal(room, 1 / 30);
+	room.snapshot();
+
+	function throwAndDraw(count) {
+		room.time += 12;
+		for (const h of room.heroes.values()) {
+			const knives = Array.from({ length: count }, (_, id) => ({ id, x: h.x, y: h.y, hit: new Set() }));
+			h.arsenalState.rangerKnives = { id: count, ground: [], casts: [{ dir: { x: 1, y: 0 }, at: room.time - .2, hits: new Map(), total: count, knives }] };
+		}
+		const h = room.heroes.get(1);
+		room.addProjectile(h, 'knife', 0, 600, 1, 1, .667, null);
+		tickArsenal(room, 1 / 30);
+		room.addProjectile(h, 'bolt', 0, 600, 1, 1, .667, null);
+		room.snapshot();
+		for (const [me, { game }] of clients) {
+			game.view.tm = room.time;
+			game.advanceShots();
+			assert.equal(game.shots.size, count * 8 + 2);
+			const images = [], stack = [];
+			const ctx = {
+				globalAlpha: 1,
+				save() { stack.push(this.globalAlpha); }, restore() { this.globalAlpha = stack.pop(); },
+				translate(x, y) { this.pos = [x, y]; }, rotate() {}, setTransform() {},
+				drawImage(sheet, ...args) { images.push({ sheet, size: args.slice(-2), pos: this.pos, alpha: this.globalAlpha }); },
+			};
+			const renderer = Object.assign(Object.create(Renderer.prototype), { visible: () => true, lite: true,
+				sprites: { ready: true, get: img => ({ img, cw: 96, ch: 32, ax: 48, ay: 16 }) } });
+			const ordinary = renderer.drawRangerVolleys(ctx, game);
+			const perHero = Math.min(9, count);
+			assert.equal(images.length, 8 * perHero);
+			assert(images.every(i => i.sheet === 'evo_ranger_recall' && i.size.join(',') === '60,20'));
+			assert.equal(images.filter(i => i.alpha === 1).length, perHero);
+			assert.equal(images.filter(i => i.alpha === .7).length, 7 * perHero);
+			const fan = [...game.shots.values()].filter(s => s.volleyPid === me);
+			const selected = fan.filter(s => s.volleyLane !== null);
+			assert.equal(selected.length, perHero);
+			assert.equal(selected[0], fan[0]);
+			assert.equal(selected.at(-1), fan.at(-1));
+			for (let lane = 1; lane < perHero; lane++) {
+				const gap = fan.indexOf(selected[lane]) - fan.indexOf(selected[lane - 1]);
+				const step = (count - 1) / (perHero - 1);
+				assert(gap === Math.floor(step) || gap === Math.ceil(step), 'равномерный выбор траекторий');
+			}
+			images.length = 0;
+			assert.equal(ordinary.length, 2);
+			renderer.drawProjectiles(ctx, ordinary, room.time);
+			assert.deepEqual(images.map(i => i.sheet), ['knife', 'bolt']);
+			images.length = 0;
+			game.applyEffects();
+			game.updateEffects(0);
+			for (const [pid, events] of game.forgeFx) {
+				drawKnives({ ctx, renderer, layer: 'front', events, own: pid === me, tm: room.time, x: 0, y: 0 });
+			}
+			const swings = images.filter(i => i.sheet === 'evo_ranger_bite');
+			assert.equal(swings.length, 8);
+			assert(swings.every(i => i.size.join(',') === '64,40'));
+			function drawOwnAt(age) {
+				game.view.tm = room.time + age;
+				game.advanceShots();
+				images.length = 0;
+				renderer.drawRangerVolleys(ctx, game);
+				const own = images.filter(i => i.alpha === 1);
+				assert.equal(own.length, perHero);
+				return own;
+			}
+			const open = drawOwnAt(.1);
+			for (let i = 1; i < perHero; i++) {
+				// Project the two 60×20 sprite rectangles onto the first knife's transverse axis.
+				const a = Math.atan2(selected[i - 1].vy, selected[i - 1].vx);
+				const delta = Math.atan2(selected[i].vy, selected[i].vx) - a;
+				const [x, y] = open[i].pos, [px, py] = open[i - 1].pos;
+				const spacing = (y - py) * Math.cos(a) - (x - px) * Math.sin(a);
+				assert(spacing > 10 + 10 * Math.abs(Math.cos(delta)) + 30 * Math.abs(Math.sin(delta)), 'между силуэтами есть зазор через 0,1 с');
+			}
+			const settled = drawOwnAt(.35);
+			assert.deepEqual(settled.map(i => i.pos), selected.map(s => [s.x, s.y - 8]), 'ножи идут по настоящим траекториям');
+			renderer.sprites.get = () => null;
+			assert.equal(renderer.drawRangerVolleys(ctx, game).length, 8 * perHero + 2, 'пока грузится графика, остаются обычные силуэты');
+		}
+	}
+
+	throwAndDraw(24);
+	connect(2);
+	room.resync(2);
+	assert.equal(clients.get(2).game.shots.size, 0, 'после F5 старый веер не повторяется');
+	for (let count = 1; count <= 24; count++) throwAndDraw(count);
+});
