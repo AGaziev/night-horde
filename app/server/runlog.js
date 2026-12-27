@@ -314,7 +314,7 @@ export class RunLog {
 		if (p) (p.duoGain ??= []).push([r1(room.time), id, before, after]);
 	}
 
-	hurt(room, h, amount, from) {
+	hurt(room, h, amount, from, fanDodgers) {
 		const p = this.p.get(h.pid);
 		if (!p || amount <= 0) return;
 		this.acc.taken += amount;
@@ -331,7 +331,8 @@ export class RunLog {
 			this.fin.taken[source] = (this.fin.taken[source] ?? 0) + amount;
 			// #208: a hit counts only when it took hp — after armour, shields, the totem and the cloak (hurt() is not
 			// called for a blocked one).
-			if (amount > 0 && FIN_HIT[from]) this.fin.hit[FIN_HIT[from]] = (this.fin.hit[FIN_HIT[from]] ?? 0) + 1;
+			const kind = FIN_HIT[from];
+			if (kind && (!fanDodgers || fanDodgers.delete(h.pid))) this.fin.hit[kind] = (this.fin.hit[kind] ?? 0) + 1;
 		}
 		if (h.hp <= 0) this.down(room, h, from);
 	}

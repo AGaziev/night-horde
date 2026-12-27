@@ -396,6 +396,29 @@ assert.equal(PROTO, 59); // #750 the second hammer and the anvil
 		const needle = r.hostile.find((s) => s.from === 'boss:shot');
 		assert.ok(needle && needle.pct === A.fan.pct, 'a needle bites a share');
 	}
+	// Оба залпа одного «Веера» ранят ближнего героя. Напарник стоит в том же просвете дальше от Владыки.
+	for (const n of [1, 2]) {
+		const [r, lord] = fresh(n);
+		const hs = alive(r);
+		tough(...hs);
+		hs[0].verb.off = true; // щит рыцаря не должен поглощать иглу
+		force(r, lord, [['fan']]);
+		const angle = fxOf(r, 'lspk').at(-2)[4] + Math.PI / (2 * A.fan.shots);
+		for (const [i, h] of hs.entries()) {
+			const radius = i === 0 ? 95 : 350;
+			h.x = lord.x + radius * Math.cos(angle);
+			h.y = lord.y + radius * Math.sin(angle);
+		}
+		run(r, A.fan.warn + A.fan.again + 350 / A.fan.speed, null, true);
+		const { finale, summary } = r.runLog.build(r, false);
+		const shotDamage = pctOf(r, hs[0], A.fan.pct) * hs[0].trait.dmgTaken;
+		assert.ok(close(hs[0].maxHp - hs[0].hp, 2 * shotDamage), 'герой потерял здоровье от обоих залпов');
+		if (n === 2) assert.equal(hs[1].hp, hs[1].maxHp, 'напарник уклонился');
+		assert.equal(finale.taken.shot, Math.round(2 * shotDamage));
+		assert.equal(finale.exposed.fan, n);
+		assert.equal(finale.hit.fan, 1);
+		assert.ok(summary.some(line => line.includes(`веер ${n - 1}/${n}`)));
+	}
 	// «Вихрь»: a spiral drawn at the windup; arms × per needles over dur s, the spout turning at spin.
 	{
 		const [r, lord] = fresh(1);
