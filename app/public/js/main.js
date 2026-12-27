@@ -794,8 +794,14 @@ net.on('ps', (msg) => {
 // #40 / #151: the item slots, also after a reconnect or a spent totem; `ready` — server time the active item is ready.
 net.on('rel', (msg) => {
 	if (!game.running || !Array.isArray(msg.ids)) return;
+	const previousReady = game.relicReady;
 	game.relics = msg.ids.filter((id) => RELICS[id]);
 	game.relicReady = msg.ready && typeof msg.ready === 'object' ? { ...msg.ready } : {};
+	game.relicTime = Number.isFinite(msg.time) ? msg.time : 0;
+	const id = game.activeRelic();
+	// После потери ответа на применение новый срок может оказаться уже в прошлом.
+	if (id && (game.relicRemaining(id) > 0 || game.relicReady[id] > previousReady[id])) game.pendingReadyRelic = id;
+	else if (id !== game.pendingReadyRelic) game.pendingReadyRelic = null;
 });
 
 // #147: 20 s after the own fusion — a banner with the duo's measured dps against what its parts dealt right before it.
@@ -1582,7 +1588,6 @@ function updateItemButton() {
 		icon.textContent = R.icon;
 		btn.replaceChildren(atlasIcon(icon, 'item', id), document.createTextNode(''));
 		btn.dataset.item = id;
-		btn.dataset.peak = '0';
 	}
 	if (btn.textContent !== label) btn.lastChild.data = label.slice(R.icon.length);
 	if (btn.getAttribute('aria-label') !== accessible) btn.setAttribute('aria-label', accessible);
@@ -1591,11 +1596,10 @@ function updateItemButton() {
 	const dash = $('hud-dash').getBoundingClientRect();
 	const right = dash.width && !shortLandscape.matches ? `${Math.round(innerWidth - dash.left + 12)}px` : '';
 	if (btn.style.right !== right) btn.style.right = right;
-	// Announce the moment it is ready again after a real cooldown (the label alone changes silently).
-	// #151 wave 2: a swap or an awakening puts another item on the button — its cooldown starts a new count.
-	const peak = Math.max(+btn.dataset.peak || 0, left);
-	if (left === 0 && peak >= 3) ui.toast(`${R.icon} ${R.name}: можно применить`, 'info');
-	btn.dataset.peak = left === 0 ? '0' : String(peak);
+	if (left === 0 && game.pendingReadyRelic === id) {
+		game.pendingReadyRelic = null;
+		ui.toast(`${R.icon} ${R.name}: можно применить`, 'info');
+	}
 }
 
 let last = performance.now();

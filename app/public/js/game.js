@@ -185,6 +185,8 @@ export class Game {
 		this.pvals = {};
 		this.relics = [];
 		this.relicReady = {};
+		this.relicTime = 0;
+		this.pendingReadyRelic = null;
 		this.offer = null;
 		this.posTimer = 0;
 		this.lastSent = { x: NaN, y: NaN };
@@ -265,7 +267,7 @@ export class Game {
 		this.onEvent = () => {};
 	}
 
-	reset() {
+	reset(resumeRelics = false) {
 		this.liveAim = null;
 		this.sentAim = null;
 		this.lastHold = this.lastSave = this.rescueSuccess = null;
@@ -298,7 +300,11 @@ export class Game {
 		this.camps.length = 0;
 		this.lights.clear();
 		this.awakened.clear();
-		this.relicReady = {}; // #151: active item id -> server time it is ready again
+		if (!resumeRelics) {
+			this.relicReady = {};
+			this.pendingReadyRelic = null;
+		}
+		this.relicTime = 0;
 		this.embers = {}; // v20: embers taken so far (message `emb`), shown in the HUD
 		this.offer = null;
 		this.smithy = null;
@@ -378,7 +384,7 @@ export class Game {
 	}
 
 	begin(msg) {
-		this.reset();
+		this.reset(Boolean(this.running && msg.mobilityRun && msg.mobilityRun === this.mobilityRun));
 		this.guard = null;
 		this.resumedRelics = msg.relicResume;
 		// #634: resume silently at the original start time. Only an unsent,
@@ -1175,7 +1181,9 @@ export class Game {
 	}
 
 	relicRemaining(id) {
-		return Math.max(0, (this.relicReady?.[id] ?? 0) - (this.latest()?.tm ?? 0));
+		// При возврате пояс приходит до первого снимка. Время в rel округлено до миллисекунд.
+		const ready = Math.round((this.relicReady[id] ?? 0) * 1000) / 1000;
+		return Math.max(0, ready - Math.max(this.relicTime, this.latest()?.tm ?? 0));
 	}
 
 	useRelic() {
