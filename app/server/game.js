@@ -198,6 +198,7 @@ const SRC_CHARGED = { weapon: 'flask', tags: ['shock'], perk: true };
 const RING_FX_EVERY = 0.35; // seconds between trail rings of a sickle with the frost imprint
 // Reaction side damage: its own entry in damage stats, never chains into another reaction.
 const SRC_R = Object.fromEntries(REACTION_IDS.map((id) => [id, { weapon: 'r_' + id, tags: [], react: true }]));
+const smithyTargetMul = (e, smithy) => e.boss ? (e.finLord ? smithy.lord : smithy.boss) : (smithy.pack ?? 1);
 const REACT_INDEX = Object.fromEntries(REACTION_IDS.map((id, i) => [id, i]));
 const MAX_REACT_FX = 10;
 const MAX_STEAMS = 16;
@@ -5110,7 +5111,7 @@ export class Room {
 		src = this.weaponSource(h, src);
 		if (!src.raw && !src.react) dmg *= src.scale ?? 1;
 		if (src.arsenalHit) dmg = strikeDamage(this, h, e, dmg, src.arsenalHit);
-		if (src.smithy) dmg *= e.boss ? (e.finLord ? src.smithy.lord : src.smithy.boss) : (src.smithy.pack ?? 1);
+		if (src.smithy) dmg *= smithyTargetMul(e, src.smithy);
 		const now = this.time;
 		const weaponDamage = dmg;
 		let crit = !!src.living && !!src.crit;
@@ -5385,7 +5386,10 @@ export class Room {
 			const z = e.wetZ;
 			z.condT = now + REACT.condEvery;
 			this.reacted('cond', z.x, z.y, z.r);
-			this.splash(z.x, z.y, z.r, dmg * REACT.condFrac, h, this.reactionSource(e, SRC_R.cond, dmg, reaction.fixed), e);
+			const fixed = reaction.fixed ?? 0;
+			const cond = this.reactionSource(e, SRC_R.cond, dmg, fixed);
+			this.splash(z.x, z.y, z.r, dmg * REACT.condFrac, h, cond, e,
+				this.forgeLevels && src.smithy, fixed * REACT.condFrac);
 		}
 		if (cold && e.wetT > now && !e.boss && e.frozenT <= now && this.freeze(e, REACT.icingFreeze * (h?.mods.ctrlMul ?? 1), h)) this.reacted('icing', e.x, e.y, 0);
 		if (!(e.steamT > now) && ((cold && e.burnT > now) || (fire && e.slowT > now && e.frozenT <= now))) {
@@ -5409,10 +5413,17 @@ export class Room {
 	}
 
 	// Damage everyone in a circle (except `skip`) from a reaction or a side effect.
-	splash(x, y, r, dmg, h, src, skip) {
+	splash(x, y, r, dmg, h, src, skip, smithy = null, fixed = 0) {
+		const primaryMul = smithy && smithyTargetMul(skip, smithy);
 		for (const o of this.grid.query(x, y, r + MAX_ENEMY_R, [])) {
 			if (o === skip || o.dead || dist2(o.x, o.y, x, y) >= (r + o.r * 0.5) ** 2) continue;
-			this.hurtEnemy(o, dmg, h, src);
+			let hit = dmg, source = src;
+			if (smithy) {
+				// Только оружейная часть разряда зависит от типа цели. Жар и основа Вспышки фиксированы.
+				hit = (dmg - fixed) * (smithyTargetMul(o, smithy) / primaryMul) + fixed;
+				if (fixed && src.markSupport) source = this.reactionSource(skip, src, hit, fixed);
+			}
+			this.hurtEnemy(o, hit, h, source);
 		}
 	}
 
