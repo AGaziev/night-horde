@@ -77,7 +77,7 @@ const put = (r, type, x, y) => {
 };
 
 test('protocol 42: trap rows are 6 wide on both sides', () => {
-	assert.equal(PROTO, 63); // #758 the flask of the alchemist
+	assert.equal(PROTO, 60); // #758 the flask of the alchemist
 	assert.equal(TR_STRIDE, 6);
 });
 
