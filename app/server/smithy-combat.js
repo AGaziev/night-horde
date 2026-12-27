@@ -223,8 +223,11 @@ function chain(c, p, dir, dmg, split, next, goal) {
 function swing(c) {
 	const { room, h, L, area, dmg, a, src } = c;
 	const r = L.range * area;
-	const n = room.bladeArc(h, a, L.arc, r, dmg, src) + room.bladeArc(h, a + Math.PI, stanceBack(h, L.back), r, dmg, src);
-	if (n >= BLADE_MEND.hits && room.time >= (h.mendT ?? 0)) {
+	const targets = new Set();
+	const cut = (angle, arc) => room.bladeArc(h, angle, arc, r, dmg, src, 0, null, null, h, targets);
+	cut(a, L.arc);
+	cut(a + Math.PI, stanceBack(h, L.back));
+	if (targets.size >= BLADE_MEND.hits && room.time >= (h.mendT ?? 0)) {
 		h.mendT = room.time + BLADE_MEND.every;
 		h.hp = Math.min(h.maxHp, h.hp + BLADE_MEND.hp);
 	}

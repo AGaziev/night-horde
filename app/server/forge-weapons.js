@@ -110,9 +110,11 @@ function flask(c, a, side) {
 function blade(c, a, origin, src, returning, side) {
 	const { room, h, dmg, L, area } = c;
 	const r = L.range * area;
-	const slash = (angle, arc) => room.bladeArc(h, angle, arc, r, dmg, src, returning ? 1 : 0, null, null, origin);
-	const hits = slash(a, L.arc) + (!side ? slash(a + Math.PI, stanceBack(h, L.back)) : 0);
-	if (!returning && !side && h.st === 0 && hits >= BLADE_MEND.hits && room.time >= (h.mendT ?? 0)) {
+	const targets = returning || side ? null : new Set();
+	const slash = (angle, arc) => room.bladeArc(h, angle, arc, r, dmg, src, returning ? 1 : 0, null, null, origin, targets);
+	slash(a, L.arc);
+	if (!side) slash(a + Math.PI, stanceBack(h, L.back));
+	if (targets && targets.size >= BLADE_MEND.hits && h.st === 0 && room.time >= (h.mendT ?? 0)) {
 		h.mendT = room.time + BLADE_MEND.every;
 		h.hp = Math.min(h.maxHp, h.hp + BLADE_MEND.hp);
 	}
