@@ -78,7 +78,7 @@ function force(r, lord, beats) {
 	r.startCombo(lord, beats);
 }
 
-assert.equal(GAME_VERSION, 'v100');
+assert.equal(GAME_VERSION, 'v101');
 assert.equal(PROTO, 59); // #750 the second hammer and the anvil
 
 // --- 1. schedule ---
