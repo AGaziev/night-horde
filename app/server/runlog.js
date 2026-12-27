@@ -50,7 +50,7 @@ const closeGap = (n, now) => {
 	if (gap > n.gapMax) n.gapMax = gap;
 	if (gap > PAUSE_MS) n.pauses++;
 };
-const newNet = () => ({ lastInput: null, gapFrom: null, rtt: null, rttAt: null, rtts: [], late: 0, gapMax: 0, pauses: 0 });
+const newNet = () => ({ lastInput: null, gapFrom: null, rtt: null, rttAt: null, connectedAt: 0, datedRtt: false, rtts: [], late: 0, gapMax: 0, pauses: 0 });
 
 const r1 = (v) => Math.round(v * 10) / 10;
 const SRC_NAMES = {
@@ -137,6 +137,15 @@ export class RunLog {
 		});
 	}
 
+	// Метки отчётов округлены до целых миллисекунд на клиенте.
+	reconnect(pid, at) {
+		const n = this.p.get(pid)?.net;
+		if (!n) return;
+		n.connectedAt = Math.floor(at);
+		n.rtt = n.rttAt = null;
+		n.datedRtt = false;
+	}
+
 	// #328: the server waits for the hero's control stream (15 Hz `pos`) only in these states; mirrors onPos().
 	static expecting(room, h) {
 		return room.state === 'play' && !room.frozen && h.st === 0 && !h.offline && !h.trap && !h.dash;
@@ -154,9 +163,16 @@ export class RunLog {
 		} else if (msg.t === 'ping') {
 			const rtt = intIn(msg.rtt, 60_000), late = intIn(msg.late, 100);
 			if (rtt !== null) {
-				n.rtt = rtt;
+				const at = intIn(msg.rttAt, now);
 				const legacy = msg.rttAt === undefined && msg.rttAge === undefined;
-				n.rttAt = legacy ? now : intIn(msg.rttAt, now);
+				if (at !== null && at >= n.connectedAt && (!n.datedRtt || at >= n.rttAt)) {
+					n.rtt = rtt;
+					n.rttAt = at;
+					n.datedRtt = true;
+				} else if (legacy && !n.datedRtt) {
+					n.rtt = rtt;
+					n.rttAt = now;
+				}
 				if (n.rtts.length < RTT_KEEP) n.rtts.push(rtt);
 			}
 			if (late !== null && late > n.late) n.late = late;

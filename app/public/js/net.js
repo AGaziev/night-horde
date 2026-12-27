@@ -9,6 +9,8 @@ const RELOAD_KEY = 'nh.protoReload';
 const RELOAD_GUARD_MS = 60_000;
 // #145: a half-open connection fires no close event. With a ping unanswered this long the client reconnects itself.
 const STALL_MS = 10_000;
+// При heartbeat раз в 2 с здесь помещаются все RTT до серверного предела в 60 с.
+const MAX_PENDING_PINGS = 31;
 
 function readSid() {
 	try { return sessionStorage.getItem(SID_KEY); } catch { return null; }
@@ -30,6 +32,7 @@ export class Net {
 		this.forceSse = new URLSearchParams(location.search).get('transport') === 'sse';
 		this.connected = false;
 		this.ping = null;
+		this.sentPings = new Map();
 		this.pendingRtt = null;
 		this.serverClock = null;
 		this.handlers = new Map();
@@ -177,7 +180,10 @@ export class Net {
 		this.unansweredSince ??= now;
 		if (this.awaitingPong) this.missedPings = Math.min(100, this.missedPings + 1);
 		this.awaitingPong = true;
-		this.send({ t: 'ping', c: now, late: this.missedPings, rttAt: null, ...this.pendingRtt });
+		const c = performance.timeOrigin + now;
+		if (this.sentPings.size >= MAX_PENDING_PINGS) this.sentPings.delete(this.sentPings.keys().next().value);
+		this.sentPings.set(c, now);
+		this.send({ t: 'ping', c, late: this.missedPings, rttAt: null, ...this.pendingRtt });
 		this.pendingRtt = null;
 	}
 
@@ -192,6 +198,7 @@ export class Net {
 	}
 
 	onConnected(transport) {
+		this.sentPings.clear();
 		this.unansweredSince = null;
 		this.pendingRtt = null;
 		this.serverClock = null;
@@ -267,19 +274,19 @@ export class Net {
 			if (this.incompatible && this.reloadForUpdate()) return;
 		}
 		if (msg.t === 'pong') {
-			if (typeof msg.c === 'number') {
-				const received = performance.now();
-				this.ping = Math.round(received - msg.c);
-				// Отправка серверного сообщения предшествует его получению. Обе оценки
-				// датируют замер с запасом на доставку welcome или pong до клиента.
-				let at = Number.isFinite(msg.at) ? msg.at : null;
-				if (this.serverClock) {
-					const elapsed = received - this.serverClock.received;
-					if (elapsed <= STALL_MS) at = Math.max(at ?? 0, this.serverClock.at + elapsed);
-				}
-				this.pendingRtt = { rtt: this.ping, rttAt: at === null ? null : Math.floor(at) };
-				if (Number.isFinite(msg.at)) this.serverClock = { at: msg.at, received };
+			const sent = this.sentPings.get(msg.c);
+			if (!this.sentPings.delete(msg.c)) return;
+			const received = performance.now();
+			this.ping = Math.round(received - sent);
+			// Отправка серверного сообщения предшествует его получению. Обе оценки
+			// датируют замер с запасом на доставку welcome или pong до клиента.
+			let at = Number.isFinite(msg.at) ? msg.at : null;
+			if (this.serverClock) {
+				const elapsed = received - this.serverClock.received;
+				if (elapsed <= STALL_MS) at = Math.max(at ?? 0, this.serverClock.at + elapsed);
 			}
+			this.pendingRtt = { rtt: this.ping, rttAt: at === null ? null : Math.floor(at) };
+			if (Number.isFinite(msg.at)) this.serverClock = { at: msg.at, received };
 			this.awaitingPong = false;
 			this.missedPings = 0;
 			this.emit('ping', this.ping);

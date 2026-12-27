@@ -243,6 +243,66 @@ for (const fresh of [false, true]) {
 	});
 }
 
+test('Ответ на ping старого SSE-потока приходит после первого ping нового потока', async () => {
+	const e = env();
+	try {
+		const { net } = await connected(e, { sse: true });
+		const sent = [];
+		net.send = msg => sent.push(msg);
+		e.advance(1980);
+		const oldPing = sent.at(-1);
+		e.sources[0].onerror();
+		e.throttle(24_000);
+		e.advance(24_000);
+		assert.equal(e.sources.length, 2);
+		const stream = e.sources[1], newPing = sent.at(-1);
+		assert.notEqual(newPing.c, oldPing.c);
+		stream.deliver({ t: 'pong', c: oldPing.c, at: 75_000 });
+		e.advance(10);
+		net.heartbeat();
+		assert.equal(sent.at(-1).rtt, undefined);
+		assert.equal(sent.at(-1).late, 1);
+
+		e.advance(25);
+		stream.deliver({ t: 'pong', c: newPing.c, at: 75_035 });
+		net.heartbeat();
+		assert.equal(sent.at(-1).rtt, 35);
+		assert.equal(sent.at(-1).late, 0);
+	} finally { e.restore(); }
+});
+
+for (const [kind, fields] of [
+	['старый замер', { rttAt: 43_000 }],
+	['неизвестное время', { rttAt: null }],
+	['прежний формат', {}],
+]) {
+	test(`После замера 35 мс пришёл отчёт на 80 мс: ${kind}`, async () => {
+		const e = env();
+		try {
+			const { room, hub, downRtt } = await telemetryRun(e);
+			room.runLog.clock = () => 54_000;
+			hub.handle(1, { t: 'ping', c: 3, rtt: 35, rttAt: 53_990 });
+			hub.handle(1, { t: 'ping', c: 1, rtt: 80, late: 2, ...fields });
+			room.runLog.sample(room);
+			assert.deepEqual(room.runLog.p.get(1).netMin[0].slice(0, 3), [35, 80, 2]);
+			assert.equal(downRtt(), 35);
+		} finally { e.restore(); }
+	});
+}
+
+test('Быстрое переподключение исключает и свежий замер предыдущего потока', async () => {
+	const e = env();
+	try {
+		const { room, hub, downRtt } = await telemetryRun(e);
+		e.advance(1920); // отчёт о замере 80 мс доставлен до замены потока
+		hub.welcome(1);
+		hub.handle(1, { t: 'ping', c: 2, rtt: 40, rttAt: 53_999 });
+		room.runLog.sample(room);
+		assert.deepEqual(room.runLog.p.get(1).netMin[0].slice(0, 2), [40, 80]);
+		assert.equal(downRtt(), null);
+	} finally { e.restore(); }
+});
+
 test('Первый отчёт о замере задержался в фоновой вкладке', async () => {
 	const e = env();
 	try {
