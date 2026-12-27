@@ -130,6 +130,7 @@ const ARROW_SKEW = 1.35; // rad: a moved pointer stays within this of the target
 const TUG_SIZES = [44, 34, 26]; // px: the glyph shrinks only when the HUD leaves no room for a bigger one
 const MM_RANGE = 1600; // world units from the hero to the minimap rim
 const HERO_FOOT = 14 * 0.95;
+const ENTRANCE_HERO_ZOOM = 0.78;
 const SIGN_SCALE = 0.7; // the board over a fallen hero is bigger than life: it is read from across the fight
 const NAME_FALLEN = 68; // the name of a fallen hero stands over the board of his sign
 const REVIVE_RING = 28, RING_WIDTH = 3, PROGRESS_WIDTH = 4;
@@ -190,10 +191,17 @@ function overlaps(a, b) {
 
 function coversFallen(ctx, targets, value, x, y, scale = 1) {
 	if (!targets?.length) return false;
-	let box;
+	let worldBox;
 	for (const f of targets) {
-		if (Math.abs(y - f.y) > 42 + 20 * scale) continue;
-		box ??= textBounds(ctx, value, x, y, scale);
+		let box;
+		if (f.scale > 1) {
+			// Во вступлении свой герой увеличен относительно ног. Вернём число в координаты кольца.
+			const foot = f.y + HERO_FOOT;
+			box = textBounds(ctx, value, f.x + (x - f.x) / f.scale, foot + (y - foot) / f.scale, scale / f.scale);
+		} else {
+			if (Math.abs(y - f.y) > 42 + 20 * scale) continue;
+			box = worldBox ??= textBounds(ctx, value, x, y, scale);
+		}
 		if (overlaps(box, f.body) || overlaps(box, f.name)) return true;
 		// The ring is hollow. Only its completed arc has the wider green stroke.
 		const dx = Math.max(box.left, Math.min(box.right, f.x)) - f.x;
@@ -4114,7 +4122,7 @@ export class Renderer {
 		const pos = this.signs && game.playerPos(game.me, this.tmp);
 		if (!pos) return;
 		const { x, y } = pos;
-		if (this.lordFrame) this.scaleAt(ctx, x, y + HERO_FOOT, 0.78);
+		if (this.lordFrame) this.scaleAt(ctx, x, y + HERO_FOOT, ENTRANCE_HERO_ZOOM);
 		drawHeroSigns(ctx, this.signs, x, y, this.calm());
 		if (this.lordFrame) ctx.restore();
 	}
@@ -4535,7 +4543,7 @@ export class Renderer {
 			if (ownLayer && down && !atFeet) continue;
 			const meta = game.meta(pid);
 			if (me) mineDrawn = true;
-			if (ownLayer && me && this.lordFrame) this.scaleAt(ctx, x, y + HERO_FOOT, 0.78);
+			if (ownLayer && me && this.lordFrame) this.scaleAt(ctx, x, y + HERO_FOOT, ENTRANCE_HERO_ZOOM);
 			let fx, fy;
 			if (me) {
 				fx = game.local.fx;
@@ -4614,7 +4622,8 @@ export class Renderer {
 			}
 			if (!ownLayer && down && game.numbers.length && this.onScreen(this.toScreen(x, y, this.tmp))) {
 				targets.push({
-					x, y, rev: row[P.rev], body: fallenBody(sprite, fx < -0.2, x, y),
+					x, y, scale: me && this.lordFrame ? Math.max(1, ENTRANCE_HERO_ZOOM / this.zoom) : 1,
+					rev: row[P.rev], body: fallenBody(sprite, fx < -0.2, x, y),
 					name: textBounds(ctx, meta.name, nx, ny),
 				});
 			}
@@ -4639,7 +4648,7 @@ export class Renderer {
 		}
 		// The own hero is drawn even before the first snapshot that contains it.
 		if ((!split || ownLayer) && !mineDrawn && game.me !== null && game.running && !game.isDirector() && !b.pMap.has(game.me)) {
-			if (this.lordFrame) this.scaleAt(ctx, game.local.x, game.local.y + HERO_FOOT, 0.78);
+			if (this.lordFrame) this.scaleAt(ctx, game.local.x, game.local.y + HERO_FOOT, ENTRANCE_HERO_ZOOM);
 			const meta = game.meta(game.me);
 			const sprite = this.sprites.ready ? this.sprites.tinted(meta.hero, meta.color) : null;
 			const fx = aim?.x ?? game.local.fx, fy = aim?.y ?? game.local.fy;
@@ -4992,12 +5001,13 @@ export class Renderer {
 				const rise = k * 30;
 				const over = lords && this.overLord(n.x, n.y - rise);
 				const y = (over ? Math.min(n.y, top) : n.y) - rise;
-				if (coversFallen(ctx, this.fallenTargets, n.v + '!', n.x, y, pop)) continue;
+				const scale = pop * (team && !n.mine ? 0.75 : 1);
+				if (coversFallen(ctx, this.fallenTargets, n.v + '!', n.x, y, scale)) continue;
 				ctx.globalAlpha = (k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4) * (n.mine ? 1 : team ? TEAM_NUMBER : 0.7)
 					* (over ? lordAlpha : 1);
 				ctx.save();
 				ctx.translate(n.x, y);
-				ctx.scale(pop * (team && !n.mine ? 0.75 : 1), pop * (team && !n.mine ? 0.75 : 1));
+				ctx.scale(scale, scale);
 				ctx.strokeText(n.v + '!', 0, 0);
 				ctx.fillStyle = n.mine ? '#ffeb3b' : '#fff59d';
 				ctx.fillText(n.v + '!', 0, 0);
