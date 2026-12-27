@@ -245,9 +245,7 @@ export class RunLog {
 			if (!n) continue;
 			// A pause still open at the minute's end shows in this minute's longest gap (and counts when it closes).
 			const open = n.gapFrom !== null && RunLog.expecting(room, h) ? this.clock() - n.gapFrom : 0;
-			const r = [...n.rtts].sort((a, b) => a - b);
-			p.netMin.push([r.length ? r[(r.length - 1) >> 1] : null, r.length ? r[r.length - 1] : null, n.late,
-				r1(Math.max(n.gapMax, open) / 1000), n.pauses]);
+			p.netMin.push(netRow(n, open));
 			n.rtts = [];
 			n.late = n.gapMax = n.pauses = 0;
 		}
@@ -586,7 +584,7 @@ export class RunLog {
 				downs: p.downs, ups: p.ups, minHp: Math.round(Math.max(0, p.minHp)), minHpAt: r1(p.minHpT), maxHp: h.maxHp,
 				duos: p.duos, ...(p.duoGain ? { duoGain: p.duoGain } : {}), evos: p.evos, rarity: p.rar,
 				...(room.isLiving ? { living:h.build, best:h.livingBest, gold:h.gold, goldOffers:h.goldOffers } : room.isHorde ? {} : { ach: room.runAchievements?.(h, win) }),
-				hpByMin: p.hpMin, dpsByMin: p.dps, netByMin: p.netMin ?? [], net: netTotal(p.netMin ?? []), deaths: p.deaths, drops: p.drops ?? [],
+				hpByMin: p.hpMin, dpsByMin: p.dps, netByMin: p.netMin ?? [], net: netTotal(p.netMin ?? [], p.net), deaths: p.deaths, drops: p.drops ?? [],
 				...(Object.keys(p.dashNo ?? {}).length ? { dashRefused: { ...p.dashNo } } : {}), declinedNewWeapon: p.declinedW, declinedNewWeaponLonely: p.declinedLonely,
 				...(h.smithy ? { smithyRewards: h.smithyRewards, smithyKills: h.smithyKills } : {}),
 				...(h.vitals ? { vitals: { shown: { ...h.vitals.shown }, bandage: h.vitals.healed } } : {}), // #677 offered against taken
@@ -685,8 +683,15 @@ function netAtDown(n, now) {
 	};
 }
 
-// #328: the run's connection totals from the per-minute rows; null fields = no data.
-function netTotal(rows) {
+function netRow(n, open = 0) {
+	const rtts = [...n.rtts].sort((a, b) => a - b);
+	return [rtts[(rtts.length - 1) >> 1] ?? null, rtts.at(-1) ?? null, n.late,
+		r1(Math.max(n.gapMax, open) / 1000), n.pauses];
+}
+
+function netTotal(rows, pending) {
+	// Учтём остаток в итоге связи, даже если он слишком короток для минутного среза.
+	if (pending) rows = [...rows, netRow(pending)];
 	const med = [], max = [];
 	let late = 0, pauses = 0, gapMax = 0;
 	for (const row of rows) {
