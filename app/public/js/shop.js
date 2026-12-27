@@ -421,6 +421,8 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		return id;
 	};
 	const today = () => utcDay(now());
+	// Старая вкладка переписывает nh.og целиком. День выдачи принадлежит гостю отдельно от кошелька.
+	const dailyIssueKey = gid => 'nh.ogDailyIssued.' + gid;
 	// v75 copies receipt objects verbatim even when it strips paid and vowRev.
 	// Keep the commit witness in that part of nh.og, alongside the actual payout.
 	const pendingKey = 'nh.ogPending';
@@ -514,14 +516,14 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		try {
 			const { vow, vowRev, checkedId, paid, dailyPaid } = w;
 			const gid = guestId();
-			let wallet = w;
+			const { lastDailyIssue, ...wallet } = w;
 			if (payout?.runId) {
 				const before = Object.fromEntries(mirrors.map(key => [key, store.get(key)]));
 				mirror(pendingKey, JSON.stringify({ gid, runId: payout.runId, before }));
 				const receipts = [...w.receipts];
 				const last = Math.max(0, receipts.length - 1);
 				receipts[last] = { ...receipts[last], payment: payout.runId };
-				wallet = { ...w, receipts };
+				wallet.receipts = receipts;
 			}
 			const hits = w.jr.filter(row => row.fulfilled).map(row => row.id + ':' + row.facet);
 			mirror('nh.ogCompat', JSON.stringify({ gid, vow, vowRev, checkedId, paid, dailyPaid, hits }));
@@ -536,6 +538,12 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 			// покупки или замены не добавит в историю неподтверждённую замену.
 			mirror('nh.ogPast', JSON.stringify({ gid, past: issued }));
 			if (store.set('nh.og', JSON.stringify(mapGuestSlotKeys(wallet, storedSlotKey))) === false) throw Error('storage');
+			// Итоги показывают карточки только после зачёта забега. К этому моменту
+			// и день, и испытание уже подтверждены в истории самого кошелька.
+			if (payout?.bud && lastDailyIssue !== w.bud.day && w.bud.slots.some((s, i) =>
+				s.k === 'daily' && (!s.done || payout.bud.done.includes(i)))) {
+				try { store.set(dailyIssueKey(gid), w.bud.day); } catch { /* История уже записана в nh.og. */ }
+			}
 			// После подтверждения включаем в архив и новую замену на случай,
 			// если следующую доску первым откроет прежний клиент.
 			if (issued !== w.past) {
@@ -586,6 +594,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 			if (!repairPayment()) return failed('storage');
 			const w = readGuest();
 			if (w.unreadable) return failed('storage');
+			w.lastDailyIssue = store.get(dailyIssueKey(guestId()));
 			const recovered = recover(w);
 			if (w.bud?.day === today()) ensureBoard(w, w.bud.day, guestId());
 			const issued = w.past;
@@ -628,16 +637,24 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 	}
 	// Держим показанную доску до смены дня или кошелька. Запись под блокировкой
 	// заново читает подтверждённое состояние, включая изменения другой вкладки.
-	let shownWallet, shownDay, shownBag;
+	let shownWallet, shownDay, shownIssue, shownBag;
 	let portalDay, boardRequest;
-	function bag() {
+	function bag(showBoard = false) {
 		const day = today();
 		if (st.srv && portalDay !== day) return { ...st.w, bud: null };
 		if (!localWallet()) return st.w;
-		if (shownWallet !== st.w || shownDay !== day) {
-			shownBag = boardForDay(st.w, day, guestId());
+		const gid = guestId();
+		const key = dailyIssueKey(gid);
+		const lastDailyIssue = store.get(key);
+		if (shownWallet !== st.w || shownDay !== day || shownIssue !== lastDailyIssue) {
+			shownBag = boardForDay({ ...st.w, lastDailyIssue }, day, gid);
+			shownIssue = lastDailyIssue;
 			shownWallet = st.w;
 			shownDay = day;
+		}
+		if (showBoard && shownIssue !== day && shownBag.bud?.slots.some(s => s.k === 'daily' && !s.done)) {
+			if (store.set(key, day) === false) return { ...shownBag, bud: null };
+			shownIssue = day;
 		}
 		return shownBag;
 	}
@@ -650,7 +667,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		}
 		for (const b of doc.querySelectorAll('[data-open-shop]')) b.setAttribute('aria-label', `Лавка Свечника: ${st.w.og} ${ogWord(st.w.og)}, ${st.w.cases} ${caseWord(st.w.cases)}`);
 		if (dialog?.open) render();
-		for (const fn of listeners) fn(api.wear(), api.bag());
+		for (const fn of listeners) fn(api.wear(), bag());
 	}
 
 	function vowInfo(v = st.w.vow) {
@@ -895,7 +912,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		box.append(stack);
 		const board = mk(doc, 'div', 'shop-bud');
 		const day = today();
-		renderBoard(board, bag(), { day, onSwap: i => swap(i, day), doc, smithy: boardSmithy, forgeItems: boardItems });
+		renderBoard(board, bag(true), { day, onSwap: i => swap(i, day), doc, smithy: boardSmithy, forgeItems: boardItems });
 		box.append(board, st.pending === 'open' || st.w.reserve?.id ? mk(doc, 'p', 'muted', 'Обновляем шансы…') : odds());
 		return box;
 	}
@@ -1367,7 +1384,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		get srv() { return st.srv; },
 		vowInfo, setVow,
 		wallet: bag,
-		bag,
+		bag: () => bag(true),
 		wear: () => ({ ...st.w.wear }),
 		day: today,
 		guestId,
