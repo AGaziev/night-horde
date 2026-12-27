@@ -167,6 +167,18 @@ try {
 	assert.equal(lateBox.hidden, false);
 	assert.match(lateHint.textContent, /до последней трети забега/);
 	assert.equal(node('lobby-settings-conditions').textContent, 'Вместе против ночи · Полная ночь · 15 мин · Гиблая топь', 'the default line is unchanged');
+	const openHint = lateHint.textContent;
+	assert.match(openHint, /^Опоздавшие входят /);
+	ui.renderLobby({ ...lobby, open: false, lateJoin: true }, 1);
+	assert.match(lateHint.textContent, /только приглашённые к этому старту/i);
+	assert.match(lateHint.textContent, /до последней трети забега/);
+	assert.equal(late.disabled, false);
+	ui.renderLobby({ ...lobby, open: true }, 1);
+	assert.equal(lateHint.textContent, openHint);
+	ui.renderLobby({ ...lobby, open: false, lateJoin: false }, 1);
+	assert.match(lateHint.textContent, /После старта новые игроки не войдут/);
+	ui.renderLobby({ ...lobby, open: false, dailySelected: true }, 1);
+	assert.match(lateHint.textContent, /В испытание дня после старта не войти/);
 	ui.renderLobby({ ...lobby, lateJoin: false }, 1);
 	assert.equal(late.checked, false);
 	assert.match(lateHint.textContent, /В лобби заходят как обычно/);
