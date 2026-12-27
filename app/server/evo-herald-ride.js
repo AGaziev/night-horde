@@ -3,7 +3,7 @@
 import { distance, angle, point, position, round } from './smithy-native.js';
 import { count, effectSource } from './arsenal-effects.js';
 import { brute, ordinary } from './evo-common.js';
-import { mount, mounted, release } from './evo-puppet.js';
+import { carried, mount, mounted, release } from './evo-puppet.js';
 import { DUCK, LIE, SLIP, free, lie, near, stopped, tumble } from './evo-herald-body.js';
 import { DASH } from '../public/shared/mobility.js';
 import { wake } from './evo-herald-tail.js';
@@ -117,7 +117,7 @@ function rink(c, v, old) {
 		if (q) {
 			if (here && now < q.born + AGAIN.ride) h.mount.until = h.vaultUntil = now + ICE.grip;
 		} else if (!here) v.off = true;
-		else if (v.off && !(now - v.rode < AGAIN.pause) && now - v.moved < .1 && !mounted(h, now) && !h.dash) {
+		else if (v.off && !(now - v.rode < AGAIN.pause) && now - v.moved < .1 && !carried(h, now) && !h.dash) {
 			v.off = false;
 			board(room, h, v, ICE.grip, true);
 			count(h, 'heraldAgain');

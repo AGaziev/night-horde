@@ -63,9 +63,9 @@ test('#672 tradeoffs and closed branches are shown, individual changes have no g
 	assert.match(cardInfo('knight', { spring: 1 }, 'flag').note, /Шнур/);
 	assert.match(cardInfo('ranger', { ice: 1 }, 'blast').note, /Репей/);
 	const base = specs('spearmaiden', {});
-	for (const [id, field] of [['width','area'],['ratchet','rate'],['grip','range'],['boots','speed'],['edge','harm'],['reach','reach'],['dash','dash']]) {
+	for (const [id, field] of [['width','area'],['ratchet','rate'],['grip','range'],['boots','speed'],['edge','harm'],['reach','reach'],['dash','gallop']]) {
 		const changed = specs('spearmaiden', { [id]: 1 });
 		assert.notEqual(changed[field], base[field]);
-		assert.deepEqual({ ...changed, [field]: base[field] }, base);
+		assert.deepEqual({ ...changed, [field]: base[field], ...(id === 'dash' && { dash: base.dash }) }, base); // #730 «Шпора» also keeps its shorter recharge
 	}
 });

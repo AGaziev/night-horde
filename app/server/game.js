@@ -48,7 +48,7 @@ import { RunLog, runStore, enemyKey } from './runlog.js';
 import { castSmithy } from './smithy-combat.js';
 import { arsenalIncoming, arsenalPackHp, arsenalRow, arsenalRadius, arsenalReady, castArsenal, tickArsenal, arsenalDash, afterVerbDash, arsenalGem, blockWithLine, sweepGems, shotImpacts } from './arsenal-combat.js';
 import { overhead } from './evo-common.js';
-import { deferred, drive, harmless, mountSpeed, owe } from './evo-puppet.js';
+import { deferred, drive, harmless, mounted, mountSpeed, owe, tossed } from './evo-puppet.js';
 import { readyLures, steer as steerToDouble } from './evo-witch.js';
 import { arsenalContact, leaveEmbers, strikeDamage } from './arsenal-effects.js';
 import { castForgeWeapon, forgeHaste, forgeArea } from './forge-weapons.js';
@@ -3690,6 +3690,7 @@ export class Room {
 					led = drive(this, e, dt);
 					if (led === true) continue;
 				}
+				if (e.toss && tossed(this, e)) continue; // #730 thrown by a rider
 				if (e.chain) { // «Ночной ловчий» (#231): the hooked enemy is dragged along the chain, no AI meanwhile
 					const c = e.chain, k = Math.min(1, (now - c.t0) / Math.max(0.01, c.t1 - c.t0));
 					e.x = c.x0 + (c.x1 - c.x0) * k;
@@ -4993,7 +4994,7 @@ export class Room {
 		while (events.length) {
 			const { s, h, e, at, kind, resolve, wave: crest, x, y } = events.shift();
 			if (h.st !== 0 || e?.dead || s && impacts.has(s) || e?.goldFrom <= at && e.goldUntil > at) continue;
-			if (e && !s && (harmless(e) || overhead(h, e, at))) continue;
+			if (e && !s && (harmless(e, at) || overhead(h, e, at))) continue;
 			if (kind < 0) {
 				if (resolve()) impacts.set(s, at);
 				continue;
@@ -5939,7 +5940,7 @@ export class Room {
 				const min = e.r + PLAYER_RADIUS;
 				const distance = dist2(e.x, e.y, h.x, h.y);
 				if (distance >= min * min) continue;
-				if (harmless(e) || overhead(h, e, now)) continue;
+				if (harmless(e, now) || overhead(h, e, now)) continue;
 				if (e.ai === 'exploder') {
 					if (e.fuseT <= 0) {
 						e.fuseT = e.def.fuse;
@@ -8526,8 +8527,10 @@ export class Room {
 			for (const o of this.heroes.values()) {
 				if (o.st === 0 && dist2(o.x, o.y, h.x, h.y) < REVIVE_RADIUS * REVIVE_RADIUS) helpers.push(o);
 			}
-			const helped = helpers.length > 0;
-			h.rev = helped ? h.rev + rate * reviveSpeedMul(helpers.length) * liftSpeed(helpers) * this.campMul(h) : Math.max(0, h.rev - rate * 0.5);
+			// В дуэли всадник может поднимать, а прибавку за совместный подъём дают пешие.
+			const speedHelpers = this.fin?.lord && helpers.length > 1
+				? helpers.filter(o => !mounted(o, this.time)?.gallop).length : helpers.length;
+			h.rev = helpers.length ? h.rev + rate * reviveSpeedMul(speedHelpers) * liftSpeed(helpers) * this.campMul(h) : Math.max(0, h.rev - rate * 0.5);
 			if (h.rev >= 100) this.manualRevive(h, helpers);
 		}
 		if (!hands) return;

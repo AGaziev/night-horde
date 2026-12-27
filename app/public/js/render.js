@@ -393,7 +393,7 @@ export class Renderer {
 			this.drawItemZones(ctx, game, now);
 			this.drawSteams(ctx, game, now);
 			this.drawBanners(ctx, game, now);
-			collectSkins(this, game);
+			collectSkins(this, game, now);
 			if (game.forgeLevels) {
 				this.drawPlacedWeapons(ctx, game, now);
 				drawWeapons(ctx, this, game, now, 'ground');

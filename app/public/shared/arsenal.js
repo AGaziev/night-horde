@@ -112,6 +112,9 @@ export const styles = {
 };
 export const weaponName = hero => styles[hero]?.name ?? WEAPONS[HEROES[hero]?.weapon]?.name ?? 'Кузня';
 export const HAMMER_REACH = 105;
+// #730 «Шпора»: what the hero does after a dash. The old shorter recharge stays beside it, in the note of the card.
+// The blade reaches `reach` from the rider, one swing takes `swing` seconds and lands `wind` after its start.
+export const GALLOP = { speed: 1.5, seconds: rank => (rank ? 1.25 + rank / 4 : 0), blow: rank => 1.6 + rank * .4, reach: 112, swing: .42, wind: .1 };
 const GUARD = 8;
 const common = {
 	// max, category, name, action for the NEXT copy, advice or cost, shape of icon
@@ -374,7 +377,17 @@ const common = {
 	],
 	reach: [5, 4, 'Магнит', (n, had) => 'Дальность подбора кристаллов вырастет ещё на ' + 22 * (n - had) + '.', 'Собирай опыт за спинами врагов.', 'gem'],
 	boots: [5, 4, 'Подковы', (n, had) => 'Скорость движения +' + 8 * (n - had) + '% от исходной.', 'Влияет только на движение.', 'spur'],
-	dash: [5, 4, 'Шпора', (n, had) => 'Перезарядка рывка короче на ' + pretty(0.24 * (n - had)) + ' с.', 'Проскакивай сквозь узкие места.', 'spur'],
+	dash: [
+		5,
+		4,
+		'Шпора',
+		(n, had) =>
+			had
+				? 'После рывка скачешь верхом ' + pretty(GALLOP.seconds(n)) + ' с вместо ' + pretty(GALLOP.seconds(had)) + ' с. Меч бьёт сильнее.'
+				: 'После рывка ' + pretty(GALLOP.seconds(n)) + ' с скачешь верхом. Большой меч рубит с той стороны, где врагов больше.',
+		'Боссы и элита не отлетят.',
+		'spur',
+	],
 	hold: [
 		Infinity,
 		4,
@@ -444,6 +457,7 @@ function specs(hero, b) {
 		reach: BASE_MAGNET + (b.reach || 0) * 22,
 		speed: HEROES[hero].speed * (1 + 0.08 * (b.boots || 0)),
 		dash: DASH.cooldown - 0.24 * (b.dash || 0),
+		gallop: GALLOP.seconds(b.dash || 0),
 		cap: b.spring ? b.spring + 1 : 0,
 		wind: 64 - 8 * (b.pawl || 0),
 		link: 72 - 9 * (b.silk || 0),
@@ -545,10 +559,9 @@ function cardInfo(hero, b, id, live = null, n = (b[id] || 0) + 1) {
 		grip: delta('range', 'Дальность'),
 		reach: delta('reach', 'Подбор'),
 		boots: delta('speed', 'Скорость'),
-		dash: delta('dash', 'Рывок, с'),
 		hold: 'По той же цели +' + 19 * n + '%',
 	};
-	let note = bonus[id] || text(hint),
+	let note = bonus[id] || text(hint) + (id === 'dash' ? ' Рывок готов на ' + pretty(0.24 * (n - had)) + ' с раньше.' : ''),
 		title = name,
 		body = text(effect);
 	if (id === 'teeth' || id === 'special') [title, body, note] = signatures[hero][id === 'teeth' ? 0 : 1];
@@ -607,6 +620,7 @@ function tactical(hero, b) {
 	if (b.cord) out.push('После попадания смещайся поперёк броска. Натянутый шнур режет строй.');
 	if (b.spring) out.push('Набери заряд на бегу. Замри на 0,2 с, чтобы выпустить запас.');
 	if (b.flag) out.push('Стой 0,6 с для установки. Отойди на ' + steps(72 - 9 * (b.silk || 0)) + ', и знамя начнёт стрелять.');
+	if (b.dash) out.push('После рывка веди коня вдоль толпы: ' + pretty(GALLOP.seconds(b.dash)) + ' с большой меч рубит всех сбоку.');
 	if (b.teeth) out.push(signatures[hero][0][2]);
 	if (b.special) out.push(signatures[hero][1][2]);
 	if (b.shoulder) out.push('Встань рядом с павшим. С «Плечом» он поднимется быстрее и крепче.');
