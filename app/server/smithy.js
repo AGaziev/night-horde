@@ -7,7 +7,7 @@ import { VITALS, heartHp } from '../public/shared/forge-vitals.js';
 import { drawBandage, drawLine, moveLine, newVitals, noteVital, passVital, triggerBandage, useBandage } from './forge-vitals.js';
 import { ITEM_STEPS, ITEM_WINDOW, itemOptions } from '../public/shared/forge-items.js';
 import {
-	SMITHY_STEPS, SMITHY_WINDOW, SMITHY_GEAR, createSmithy, smithyBuild, smithyOptions, applySmithy,
+	SMITHY_STEPS, SMITHY_WINDOW, SMITHY_GEAR, createSmithy, smithyBuild, smithyOptions, applySmithy, smithyRewardDamage,
 } from '../public/shared/smithy.js';
 
 const RECOMMENDED = {
@@ -265,7 +265,7 @@ export function smithyReward(room, h, source) {
 			}
 		}
 	} else {
-		h.smithyPower += source === 'outposts' || source === 'caravan' ? 0.24 : 0.12;
+		h.smithyPower += smithyRewardDamage(source);
 	}
 	room.recalcMods(h);
 	sendSmithy(room, h, source, heal);

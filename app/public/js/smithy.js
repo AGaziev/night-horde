@@ -2,11 +2,11 @@
 // the server has already equipped the checked option and allows a replacement.
 import { HEROES, PASSIVES, WEAPONS } from '/shared/content.js';
 import { ITEM_DEFS, ITEM_IDS, ITEM_STEPS, ITEM_WINDOW, itemHint, itemNeed } from '/shared/forge-items.js';
-import { SMITHY_GEAR, SMITHY_NAMES, SMITHY_PROPERTIES, SMITHY_WINDOW } from '/shared/smithy.js';
+import { SMITHY_GEAR, SMITHY_NAMES, SMITHY_PROPERTIES, SMITHY_WINDOW, VICTORY_BANNER_DAMAGE, smithyRewardDamage } from '/shared/smithy.js';
 import { smithyEffect } from '/shared/smithy-weapons.js';
 import { common, GUARD, caption, cardInfo, getName, origins, ownedInfo, tactical, styles, weaponName } from '/shared/arsenal.js';
 import { MOVES, cardBrief, cardParent, evolutionBriefs } from '/shared/card-brief.js';
-import { LINES, PARTY_LINES, VITALS, healingLine, innateLines, vitalSummary, vitalTag } from '/shared/forge-vitals.js';
+import { LINES, PARTY_LINES, VITALS, healingLine, innateLines, pretty, vitalSummary, vitalTag } from '/shared/forge-vitals.js';
 import { P } from './game.js';
 import { canFire, dashHint } from './arsenal-signs.js';
 import { atlasIcon, fmtTime } from './ui.js';
@@ -28,6 +28,13 @@ const BONUSES = {
 	level: 'Удар стал сильнее', burst: 'Урон ×1,5', chest: 'Сундук усилил ваш удар',
 	altar: 'Алтарь усилил оружие', caravan: 'Караван усилил оружие отряда', outposts: 'Аванпосты пали · оружие стало сильнее',
 };
+const REWARD_NAMES = { chest: 'Сундук', altar: 'Алтарь', caravan: 'Караван', outposts: 'Аванпосты' };
+
+function rewardLine(kind) {
+	const percent = pretty(100 * smithyRewardDamage(kind));
+	const banner = kind === 'outposts' ? ' · Знамя ×' + pretty(VICTORY_BANNER_DAMAGE) : '';
+	return REWARD_NAMES[kind] + ' · базовый урон +' + percent + '%' + banner;
+}
 // #692. A hand with an evolution opens closed: keys meant for the previous card land on the cover. Milliseconds.
 // A live burst of picks lasts up to 3.2 s with under 0.5 s between the keys, so silence opens the hand, not a limit.
 export const COVER = { open: 900, quiet: 600, step: 50 };
@@ -501,7 +508,7 @@ export class SmithyUI {
 
 	reward(msg) {
 		const kind = msg.reward;
-		let text = BONUSES[kind];
+		let text = msg.levels && REWARD_NAMES[kind] ? rewardLine(kind) : BONUSES[kind];
 		if (kind === 'level' || kind === 'burst') text = 'Ур. ' + msg.level + ' · ' + text;
 		if (msg.heal) text += healing(msg, msg.heal);
 		if (kind === 'gear') {

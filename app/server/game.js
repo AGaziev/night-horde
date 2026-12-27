@@ -54,6 +54,7 @@ import { arsenalContact, leaveEmbers, strikeDamage } from './arsenal-effects.js'
 import { castForgeWeapon, forgeHaste, forgeArea } from './forge-weapons.js';
 import { allowFieldTick, onForgeHit, onForgeDeath, tickForgeEffects } from './forge-effects.js';
 import { smithyClock, initSmithy, sendSmithy, smithyAction, smithyTick, smithyReward, smithyMods, spendBandage } from './smithy.js';
+import { VICTORY_BANNER_DAMAGE } from '../public/shared/smithy.js';
 import { mailMul, strikeHp, liftSpeed, liftHp, shareCup } from './forge-vitals.js';
 import { projectControlPoint, projectControlSeparation, controlPointDiffers, controlScale as observedControlScale, lockDelivered } from './control-observation.js';
 import { newSupport, supportStats, activeWardGift, expireWardGift, canReceiveWardGift, deferWardGift, healSupport, controlTick, timedControl, resolveControl } from './support.js';
@@ -2977,7 +2978,7 @@ export class Room {
 		m.armor += daily?.armor ?? 0;
 		m.magnetMul *= daily?.pickup ?? 1;
 		delete m.maxHp;
-		if (h.victoryBanner) { m.dmgMul *= 1.25; m.areaMul *= 1.15; }
+		if (h.victoryBanner) { m.dmgMul *= VICTORY_BANNER_DAMAGE; m.areaMul *= 1.15; }
 		h.mods = m;
 		if (!m.brace) h.blockCharge = 0;
 	}
