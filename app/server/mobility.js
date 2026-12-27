@@ -2,6 +2,7 @@ import { DASH, clipDash, dashBounds, hasDashMovement, segmentDistance2 } from '.
 import { PLAYER_RADIUS } from '../public/shared/content.js';
 import { HORDE_ARENA } from '../public/shared/horde-content.js';
 import { contactInterval } from '../public/shared/contact-time.js';
+import { mountRow } from './evo-puppet.js';
 
 // The ring/world may reject the whole ray. Its later ordinary projection is not dash travel.
 export const hasActualDash = h => !!h.dashPath && hasDashMovement(
@@ -53,7 +54,9 @@ export function requestDash(room, pid, msg) {
 	h.fx = h.mvx = h.dash.x;
 	h.fy = h.mvy = h.dash.y;
 	h.movedT = room.time;
-	room.send(pid, { t: 'dash', ...identity, ok: true, serverNow: Date.now(), epoch: h.moveEpoch, x: h.x, y: h.y, dx: h.dash.x, dy: h.dash.y, readyAt: h.dashReadyAt, cooldown: h.dashCooldown });
+	room.send(pid, { t: 'dash', ...identity, ok: true, serverNow: Date.now(), epoch: h.moveEpoch, x: h.x, y: h.y, dx: h.dash.x, dy: h.dash.y, readyAt: h.dashReadyAt, cooldown: h.dashCooldown,
+		// #752: a dash that goes on as a flight. The client must know it before its own dash ends.
+		...(h.mount?.glide && h.mount.until > h.dashReadyAt - h.dashCooldown + DASH.duration ? { ride: mountRow(h, room.time) } : {}) });
 }
 
 export function stepMobility(room, dt) {

@@ -65,3 +65,22 @@ for(const delay of [0,100,200,220,320])for(const edge of ['ring','world'])test(`
  assert.ok(Math.abs(g.local.x-x)<1e-6&&Math.abs(g.local.y-y)<1e-6,JSON.stringify(g.local));
  const pos=sent.filter(m=>m.t==='pos');assert.ok(pos.every(m=>Math.hypot(m.x-x,m.y-y)<.1),'no stale endpoint is submitted');
 });
+for (const delay of [0, 100, 250]) test(`#752 the flight goes straight on after the dash and is never pulled back, ${delay} ms of delay`, () => {
+ const { g, sent } = setup(); g.forgeLevels = true;
+ const ride = [230, 45, 1, 520], row = (tm, x, left) => {
+  const s = snapshot(tm, x); s.p[0][16] = []; s.p[0][16][10] = tm < .45 ? ride : null;
+  s.mob = [[1, 1, 12, left]]; s.pa = []; return s;
+ };
+ let now = 0; g.teleNow = () => now;
+ g.requestDash(right); accept(g, sent, { ride, serverNow: Date.now() });
+ const xs = [g.local.x]; let confirmed = false;
+ for (let i = 1; i <= 18; i++) {
+  now = i / 30; g.update(1 / 30, right); xs.push(g.local.x);
+  // The server's word on the end of the dash comes late and names a point she has left long ago.
+  if (!confirmed && now >= .15 + delay / 1000) { g.onSnapshot(row(.15, 180, 0)); confirmed = true; xs.push(g.local.x); }
+ }
+ assert.ok(confirmed);
+ assert.ok(xs.every((x, i) => !i || x >= xs[i - 1] - 1e-6), `never back: ${xs.map(Math.round)}`);
+ assert.ok(xs.at(-1) > 180 + 75, `flew on: ${xs.at(-1)}`);
+ assert.ok(sent.some(m => m.t === 'pos' && m.x > 185), 'the server hears of the way in the air');
+});

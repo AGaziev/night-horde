@@ -2175,7 +2175,7 @@
       32,
       32
     ],
-    "frames": 61,
+    "frames": 65,
     "fps": 0,
     "anchor": [
       16,
@@ -3102,243 +3102,6 @@
       36
     ]
   },
-  "evo_witch_hat": {
-    "file": "evo_witch_hat.png",
-    "cell": [
-      96,
-      96
-    ],
-    "frames": 4,
-    "fps": 0,
-    "anchor": [
-      48,
-      95
-    ],
-    "bodyRadius": 0
-  },
-  "evo_witch_bare": {
-    "file": "evo_witch_bare.png",
-    "cell": [
-      96,
-      96
-    ],
-    "frames": 5,
-    "fps": 10,
-    "anchor": [
-      48,
-      95
-    ],
-    "bodyRadius": 14,
-    "mask": "evo_witch_bare_mask.png",
-    "hatHalo": [
-      [
-        50,
-        0
-      ],
-      [
-        50,
-        0
-      ],
-      [
-        50,
-        0
-      ],
-      [
-        50,
-        0
-      ],
-      [
-        50,
-        0
-      ]
-    ]
-  },
-  "evo_witch_brawl": {
-    "file": "evo_witch_brawl.png",
-    "cell": [
-      128,
-      128
-    ],
-    "frames": 4,
-    "fps": 0,
-    "anchor": [
-      64,
-      127
-    ],
-    "bodyRadius": 0
-  },
-  "evo_witch_stars": {
-    "file": "evo_witch_stars.png",
-    "cell": [
-      72,
-      44
-    ],
-    "frames": 3,
-    "fps": 0,
-    "anchor": [
-      36,
-      22
-    ],
-    "bodyRadius": 0
-  },
-  "evo_witch_lick": {
-    "file": "evo_witch_lick.png",
-    "cell": [
-      28,
-      28
-    ],
-    "frames": 1,
-    "fps": 0,
-    "anchor": [
-      14,
-      14
-    ],
-    "bodyRadius": 0
-  },
-  "evo_witch_toad": {
-    "file": "evo_witch_toad.png",
-    "cell": [
-      96,
-      88
-    ],
-    "frames": 15,
-    "fps": 0,
-    "anchor": [
-      48,
-      87
-    ],
-    "bodyRadius": 0
-  },
-  "evo_witch_spit": {
-    "file": "evo_witch_spit.png",
-    "cell": [
-      64,
-      48
-    ],
-    "frames": 1,
-    "fps": 0,
-    "anchor": [
-      32,
-      47
-    ],
-    "bodyRadius": 0
-  },
-  "evo_witch_broom": {
-    "file": "evo_witch_broom.png",
-    "cell": [
-      112,
-      80
-    ],
-    "frames": 4,
-    "fps": 0,
-    "anchor": [
-      56,
-      79
-    ],
-    "bodyRadius": 0
-  },
-  "evo_witch_ride": {
-    "file": "evo_witch_ride.png",
-    "cell": [
-      112,
-      96
-    ],
-    "frames": 5,
-    "fps": 10,
-    "anchor": [
-      56,
-      95
-    ],
-    "bodyRadius": 0,
-    "mask": "evo_witch_ride_mask.png",
-    "hatHalo": [
-      [
-        68,
-        6
-      ],
-      [
-        70,
-        7
-      ],
-      [
-        71,
-        7
-      ],
-      [
-        73,
-        20
-      ],
-      [
-        68,
-        6
-      ]
-    ]
-  },
-  "evo_witch_ride_bare": {
-    "file": "evo_witch_ride_bare.png",
-    "cell": [
-      112,
-      96
-    ],
-    "frames": 5,
-    "fps": 10,
-    "anchor": [
-      56,
-      95
-    ],
-    "bodyRadius": 0,
-    "mask": "evo_witch_ride_bare_mask.png",
-    "hatHalo": [
-      [
-        66,
-        5
-      ],
-      [
-        69,
-        8
-      ],
-      [
-        71,
-        10
-      ],
-      [
-        75,
-        20
-      ],
-      [
-        66,
-        5
-      ]
-    ]
-  },
-  "evo_witch_broom_fly": {
-    "file": "evo_witch_broom_fly.png",
-    "cell": [
-      112,
-      64
-    ],
-    "frames": 2,
-    "fps": 0,
-    "anchor": [
-      56,
-      32
-    ],
-    "bodyRadius": 0
-  },
-  "evo_witch_broom_stuck": {
-    "file": "evo_witch_broom_stuck.png",
-    "cell": [
-      72,
-      104
-    ],
-    "frames": 1,
-    "fps": 0,
-    "anchor": [
-      36,
-      103
-    ],
-    "bodyRadius": 0
-  },
   "evo_witch_straw": {
     "file": "evo_witch_straw.png",
     "cell": [
@@ -3364,34 +3127,6 @@
     "anchor": [
       56,
       36
-    ],
-    "bodyRadius": 0
-  },
-  "evo_witch_bat_rider": {
-    "file": "evo_witch_bat_rider.png",
-    "cell": [
-      72,
-      72
-    ],
-    "frames": 3,
-    "fps": 0,
-    "anchor": [
-      36,
-      71
-    ],
-    "bodyRadius": 0
-  },
-  "evo_witch_wisp_rider": {
-    "file": "evo_witch_wisp_rider.png",
-    "cell": [
-      72,
-      72
-    ],
-    "frames": 3,
-    "fps": 0,
-    "anchor": [
-      36,
-      71
     ],
     "bodyRadius": 0
   },
@@ -4123,20 +3858,6 @@
     ],
     "bodyRadius": 0
   },
-  "evo_witch_tongue": {
-    "file": "evo_witch_tongue.png",
-    "cell": [
-      26,
-      14
-    ],
-    "frames": 3,
-    "fps": 0,
-    "anchor": [
-      13,
-      7
-    ],
-    "bodyRadius": 0
-  },
   "evo_stormcaller_leapghoul": {
     "file": "evo_stormcaller_leapghoul.png",
     "cell": [
@@ -4386,6 +4107,127 @@
     "anchor": [
       42,
       17
+    ],
+    "bodyRadius": 0
+  },
+  "evo_witch_fly": {
+    "file": "evo_witch_fly.png",
+    "cell": [
+      96,
+      80
+    ],
+    "frames": 5,
+    "fps": 12,
+    "anchor": [
+      48,
+      79
+    ],
+    "bodyRadius": 0,
+    "mask": "evo_witch_fly_mask.png",
+    "hatHalo": [
+      [
+        56,
+        13
+      ],
+      [
+        57,
+        13
+      ],
+      [
+        58,
+        13
+      ],
+      [
+        58,
+        23
+      ],
+      [
+        56,
+        10
+      ]
+    ]
+  },
+  "evo_witch_toad_s": {
+    "file": "evo_witch_toad_s.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 6,
+    "fps": 0,
+    "anchor": [
+      48,
+      95
+    ],
+    "bodyRadius": 0
+  },
+  "evo_witch_toad_m": {
+    "file": "evo_witch_toad_m.png",
+    "cell": [
+      128,
+      128
+    ],
+    "frames": 6,
+    "fps": 0,
+    "anchor": [
+      64,
+      127
+    ],
+    "bodyRadius": 0
+  },
+  "evo_witch_toad_l": {
+    "file": "evo_witch_toad_l.png",
+    "cell": [
+      176,
+      176
+    ],
+    "frames": 6,
+    "fps": 0,
+    "anchor": [
+      88,
+      175
+    ],
+    "bodyRadius": 0
+  },
+  "evo_witch_toad_xl": {
+    "file": "evo_witch_toad_xl.png",
+    "cell": [
+      208,
+      208
+    ],
+    "frames": 6,
+    "fps": 0,
+    "anchor": [
+      104,
+      207
+    ],
+    "bodyRadius": 0
+  },
+  "evo_witch_ring": {
+    "file": "evo_witch_ring.png",
+    "cell": [
+      24,
+      24
+    ],
+    "frames": 6,
+    "fps": 0,
+    "anchor": [
+      12,
+      23
+    ],
+    "bodyRadius": 0
+  },
+  "evo_witch_wake": {
+    "file": "evo_witch_wake.png",
+    "cell": [
+      48,
+      32
+    ],
+    "frames": 6,
+    "fps": 0,
+    "anchor": [
+      24,
+      16
     ],
     "bodyRadius": 0
   }

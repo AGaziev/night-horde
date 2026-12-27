@@ -16,6 +16,8 @@
 //          a sign without a movement shows bare words.
 //          The mark is hidden from a screen reader: the words themselves must name the movement
 const at = (type, hp, ...spots) => spots.map(p => [...p, type, hp]);
+// Keys held one after another for a run round a circle of eight sides.
+const loop = (from, side, n) => Array.from({ length: n }, (_, i) => [from + i * side, from + (i + 1) * side, ['W', 'WD', 'D', 'SD', 'S', 'SA', 'A', 'WA'][i % 8]]);
 
 export const scenes = {
 	sabbath: {
@@ -27,21 +29,22 @@ export const scenes = {
 		hide: ['drawWitchDouble'], slow: [[.7, .9, 4], [3.26, 3.76, 2]], cut: [[3.15, 3.25]],
 		steps: [[.7, 'Рывок', 'dash'], [.83, 'двойник'], [3.26, 'взрыв']],
 	},
-	witchBroom: {
-		hero: 'witch', cards: ['witchBroom', 'witchThief'], length: 4.2, warm: 1.2,
-		place: [-2280, -8400], from: [-392, 90],
-		camera: [[0, -130, 10, 360], [.6, -120, 5, 360], [1.5, 60, 0, 400], [2.3, 70, 0, 390], [3.3, -170, 75, 400], [4.6, -175, 85, 380]],
-		foes: at('ghoul', 3, [80, -50], [108, -4], [125, -78], [140, -30], [160, 14], [170, -52], [60, -8]),
-		hand: [[-1.2, -.1, 'D'], [-.1, .7, 'WD'], [.7, 1.4, 'D']], hide: ['drawWitchDouble'], cut: [[3.42, 3.52]],
-		steps: [[0, 'Бег к метле', 'run', .7], [.75, 'полёт'], [1.95, 'враг угнал'], [2.6, 'сбил своих']],
+	witchFlight: {
+		hero: 'witch', cards: ['witchFlight', 'witchVirage'], length: 2.1, warm: .4,
+		place: [-2280, -8400], from: [-250, 60],
+		camera: [[0, -150, 10, 380], [.75, -50, 5, 430], [1.25, -90, -5, 430], [2.1, -160, -5, 420]],
+		foes: at('ghoul', 5, [-110, 70], [-90, 40], [-64, 80], [-44, 50], [-16, 66]).concat(at('ghoul', .6, [10, -84], [-14, -62], [-36, -92], [-60, -64], [-84, -90], [-108, -66], [-134, -88])),
+		hand: [[-1, .55, 'D'], [.4, 'dash'], [.55, .7, 'W'], [.7, 1.6, 'A'], [1.6, 1.75, 'S']],
+		hide: ['drawWitchDouble'], slow: [[.45, 1.3, 2]],
+		steps: [[.35, 'Рывок', 'dash', .7], [.5, 'летит на метле'], [.62, 'сверни', 'turn', .85], [.9, 'сметает толпу']],
 	},
-	witchHat: {
-		hero: 'witch', cards: ['witchHat', 'witchToad'], length: 5.5, warm: .5,
-		place: [-4470, -6030], from: [-190, 40],
-		camera: [[0, -40, -5, 350], [.8, 10, -26, 360], [1.8, 60, -12, 360], [2.8, 55, -5, 330], [5.5, 55, 0, 320]],
-		foes: at('ghoul', 5, [40, -8], [92, -30], [100, 22], [126, -4], [140, 44], [150, -46], [170, 10]),
-		hand: [[-1, 1.15, 'D'], [1.15, 1.4, 'SD']], hide: ['drawWitchDouble'],
-		steps: [[0, 'Бег вплотную', 'run', .8], [.5, 'шляпа на враге'], [1.8, 'свои его бьют'], [3, 'жаба ест']],
+	witchCircle: {
+		hero: 'witch', cards: ['witchCircle', 'witchTsar'], length: 6.6, warm: 1,
+		place: [-4470, -6030], from: [-74, 30],
+		camera: [[0, 0, -12, 380], [2, 0, -28, 400], [4.4, 0, -32, 420], [6.6, 0, -34, 430]],
+		foes: at('ghoul', 4.5, [-12, -10], [14, 6], [0, 22], [26, -14], [-22, 12], [6, -26], [34, 12], [-30, -16]),
+		hand: loop(-1, .35, 17), hide: ['drawWitchDouble'],
+		steps: [[0, 'Обеги врагов кругом', 'run', 1], [1.75, 'из круга жаба'], [2.7, 'ещё круг'], [4.6, 'жаба растёт']],
 	},
 	focus: {
 		hero: 'ranger', cards: ['teeth', 'focus', 'pierce'], length: 4.4, warm: .6, attack: true,
