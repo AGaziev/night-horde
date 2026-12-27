@@ -5,9 +5,9 @@ import path from 'node:path';
 import os from 'node:os';
 import { Room } from './game.js';
 import { RunStore } from './runlog.js';
-import { emptyRecord, recordJson, parseRecord, unlockedOf } from './storage.js';
+import { emptyRecord, recordJson, parseRecord, progressMsg, progressJson, unlockedOf } from './storage.js';
 import { START_HEROES, TICK_HZ, EVENT_INDEX, mergeAchStats, unlockedHeroes, unlockProgress } from '../public/shared/content.js';
-import { applyRun, budText, ensureBoard, emptyBud, sanitizeBudState } from '../public/shared/budniki.js';
+import { applyRun, budTemplate, budText, ensureBoard, emptyBud, sanitizeBudState } from '../public/shared/budniki.js';
 
 function run(hero, smithy = true, mode = 'lunch') {
 	const r = new Room('HIST', () => {}, { smithy });
@@ -139,4 +139,58 @@ test('#662 the cursed chest announces the actual reward in each saved ruleset', 
 		assert.match(log.summary.join(' '), expected);
 		assert.match(card.events[0][2], expected);
 	}
+});
+
+for (const mode of ['lunch', 'night']) test(`Кузня, ${mode}: пятая карта закрывает будник, ранг оружия остаётся первым до 31-го уровня героя`, () => {
+	const r = new Room('CARD', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
+	r.setMode(mode);
+	r.addPlayer(1, 'Игрок', 'witch');
+	assert.ok(r.start());
+	const h = r.heroes.get(1);
+	for (let i = 0; i < 5; i++) r.addXp(h, r.xpNeed(h));
+	const old = budTemplate('h_weapon'), cards = budTemplate('h_cards') ?? old, slot = { hero: 'witch' };
+	const value = () => cards.v(r.budFacts(h, null, 1), slot);
+	assert.equal(value(), 0, 'заработанные уровни без выбора карты не считаются');
+	r.handle(1, { t: 'smithy', id: h.smithyChoice.id, i: -1 });
+	assert.equal(value(), 0, 'замена тройки не даёт карту');
+	for (let i = 1; i <= 5; i++) {
+		r.handle(1, { t: 'smithy', id: h.smithyChoice.id, i: 0 });
+		assert.equal(value(), i, 'карта с довеском даёт один выбор');
+	}
+	assert.equal(value(), cards.thr[mode]);
+	for (let level = 7; level <= 31; level++) {
+		r.addXp(h, r.xpNeed(h));
+		r.handle(1, { t: 'smithy', id: h.smithyChoice.id, i: 0 });
+		assert.equal(r.budFacts(h, null, 1).startLvl, 1);
+	}
+	r.finish(false);
+	const facts = r.overMsg.stats.find(s => s.pid === 1).bf;
+	assert.equal(facts.startLvl, 1);
+	assert.ok(old.v(facts, slot) < old.thr[mode]);
+	assert.deepEqual([facts.lvl, cards.v(facts, slot)], [31, 30]);
+	assert.equal(cards.v(facts, { hero: 'knight' }), 0);
+});
+
+test('портал отдаёт исправленную утреннюю доску и сохраняет её при перезапуске', () => {
+	const day = '2026-12-14', now = Date.parse(day + 'T12:00:00Z');
+	const saved = emptyRecord('1');
+	const b = ensureBoard(saved, day, 'u:1');
+	b.slots = ['awards', 'daily', 'h_weapon'].map((k, i) => {
+		const t = budTemplate(k);
+		return { k, where: ['portal', 'personal', 'mine'][i], ...(i === 2 ? { hero: 'witch' } : {}),
+			thr: t.thr, need: t.thr.lunch, prog: i === 0 ? 2 : 0, done: false, src: null };
+	});
+	b.swap = 1;
+	saved.seals = 2;
+	saved.cases = 3;
+	const loaded = parseRecord(recordJson(saved), '1');
+	const msg = progressMsg({ enabled: true }, loaded, now);
+	assert.deepEqual(msg.bud.slots.map(s => s.k), ['awards', 'gain', 'h_cards']);
+	assert.deepEqual([msg.bud.swap, msg.bud.slots[0].prog, msg.seals, msg.cases], [1, 2, 2, 3]);
+	const stale = JSON.parse(progressJson(msg, 59));
+	assert.deepEqual(stale.ach, msg.ach);
+	assert.ok(!('og' in stale) && !('bud' in stale), 'до обновления старая вкладка сохраняет свою доску');
+	assert.deepEqual(JSON.parse(progressJson(msg, 68)).bud, msg.bud);
+	const again = parseRecord(recordJson(loaded), '1');
+	assert.deepEqual(progressMsg({ enabled: true }, again, now).bud, msg.bud);
 });

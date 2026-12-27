@@ -13,7 +13,7 @@ import { createLobbyInvites, inviteCapacity, inviteDelivery } from './lobby-invi
 import { LIVING_PROTOCOL } from '../public/js/snapshot-codec.js';
 import { PROTO, clientProto } from './snapshot-codec.js';
 import { TICK_HZ, GAME_VERSION, MAX_PLAYERS, smithyEnabled, forgeItemsEnabled, forgeLevelsEnabled } from '../public/shared/content.js';
-import { ProgressStore, vibeBackend, bitrixUid, progressMsg, unlockedOf, isoWeek, hatMsg } from './storage.js';
+import { ProgressStore, vibeBackend, bitrixUid, progressMsg, progressJson, unlockedOf, isoWeek, hatMsg } from './storage.js';
 import { shopError, utcDay, OG_DAY_CAP } from '../public/shared/shop.js';
 import { campFiles } from './camp-assets.js';
 import { runOgarki } from './wallet.js';
@@ -137,11 +137,11 @@ function createSession(req) {
 
 function sendProgress(uid, lookOnly = false) {
 	const rec = store.record(uid);
-	const json = JSON.stringify(progressMsg(store, rec));
+	const progress = progressMsg(store, rec);
 	const changed = new Set();
 	for (const s of sessions.values()) {
 		if (s.uid !== uid) continue;
-		s.conn?.send(json, false);
+		s.conn?.send(progressJson(progress, clientProto.get(s.pid)), false);
 		// Install the preference before syncUnlocked broadcasts the lobby. A running hero
 		// keeps its own copy. A look-only response must not reassign heroes or signs.
 		const room = hub.players.get(s.pid)?.room;
@@ -308,7 +308,7 @@ function attach(s, conn, proto, living) {
 	clientProto.set(s.pid, proto);
 	hub.setOffline(s.pid, false);
 	hub.welcome(s.pid);
-	conn.send(JSON.stringify(progressMsg(store, s.uid ? store.record(s.uid) : null)), false);
+	conn.send(progressJson(progressMsg(store, s.uid ? store.record(s.uid) : null), proto), false);
 	if (proto === PROTO) for (const msg of s.bundleQueue ?? []) conn.send(JSON.stringify(msg), false);
 	if (proto !== PROTO) conn.send(JSON.stringify({ t: 'err', msg: 'Игра обновилась — обновите страницу (F5), чтобы играть дальше' }), false);
 }
@@ -337,7 +337,7 @@ function handleProgress(s, msg) {
 	if (msg.t === 'shopSync') {
 		if (s.uid && Number.isSafeInteger(msg.seq)) {
 			const prog = progressMsg(store, store.record(s.uid));
-			s.conn?.send(JSON.stringify({ ...prog, shopSync: msg.seq }), false);
+			s.conn?.send(progressJson({ ...prog, shopSync: msg.seq }, clientProto.get(s.pid)), false);
 		}
 		return true;
 	}
