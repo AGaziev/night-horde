@@ -178,6 +178,32 @@ test('#662: solo reading pauses only on acknowledgement, the menu preserves the 
 	assert.equal(get('smithy-read').hidden, true);
 });
 
+test('#664: подсказки после восстановления первого выбора оставляют рывок видимым', t => {
+	const { game, get, start, hud, packet } = fixture(t);
+	const first = packet(1, 1);
+	game.begin({ ...start, paused: true, smithyOpen: true });
+	hud.start();
+	hud.receive({ ...first, reward: null });
+	assert.equal(hud.panel.hidden, false);
+	assert.equal(hud.panel.parentNode, get('hud-smithy'));
+
+	const media = globalThis.matchMedia;
+	globalThis.matchMedia = () => ({ matches: true });
+	t.after(() => { globalThis.matchMedia = media; });
+	document.querySelector = get;
+	document.documentElement = get('root');
+	// Геометрия раскрытого выбора при 1280×720 из #664.
+	for (const [selector, bottom] of [['.hud-top', 501.5], ['.hud-center', 129], ['.hud-right', 89], ['hud-boss', 0]]) {
+		Object.assign(get(selector), { closest: () => null, getClientRects: () => [{}], getBoundingClientRect: () => ({ bottom }) });
+	}
+	const ui = Object.assign(Object.create(UI.prototype), { smithy: hud, railObserver: {} });
+	ui.placeRail();
+	for (const height of [39, 56]) {
+		const bottom = ui.railTop + 8 + height;
+		assert.ok(bottom <= 518, `низ подсказки ${bottom} px, верх кнопки 518 px`);
+	}
+});
+
 test('#662: finds, a late damage burst and the next step are visible without a card or key', t => {
 	const { game, get, hud } = fixture(t);
 	const initial = { ...createSmithy(), tm: 0, level: 1, choice: null, next: 20 };
