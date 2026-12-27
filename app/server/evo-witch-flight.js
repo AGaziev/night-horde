@@ -7,7 +7,7 @@ import { brute, ordinary } from './evo-common.js';
 import { clearOfHeroes, held, hold, mount } from './evo-puppet.js';
 
 export const FLIGHT = {
-	ride: .3, speed: 2.3, turn: 520, reach: 46, blow: 1.1, again: .5,
+	ride: .3, landingGrace: .8, speed: 2.3, turn: 520, reach: 46, blow: 1.1, again: .5,
 	far: 78, air: .26, down: .6, lure: 340, more: .06, most: .78,
 	range: 440, // from the start of the dash to the landing, whatever the boots
 };
@@ -18,7 +18,7 @@ export function takeOff(room, h) {
 	const s = h.arsenalState, now = room.time, seconds = DASH.duration + FLIGHT.ride;
 	// The broom has its own speed: faster legs do not make the flight longer.
 	mount(room, h, seconds, { speed: FLIGHT.speed / (h.mods.speedMul || 1), glide: true, turn: FLIGHT.turn });
-	h.vaultUntil = now + seconds + .2;
+	h.vaultUntil = now + seconds + FLIGHT.landingGrace;
 	s.witchFlight = { from: now, until: now + seconds, mount: h.mount, hit: new Set(), n: 0, way: 0, boss: 0 };
 	room.fx.push(['forgefx', h.pid, 50, round(h.x), round(h.y)]);
 	count(h, 'witchFlight');
@@ -42,7 +42,7 @@ export function land(room, h, s) {
 	if (!q) return;
 	s.witchFlight = null;
 	if (h.mount === q.mount) h.mount.until = Math.min(h.mount.until, room.time);
-	h.vaultUntil = Math.min(h.vaultUntil, room.time + .2);
+	h.vaultUntil = Math.min(h.vaultUntil, room.time + FLIGHT.landingGrace);
 	room.fx.push(['forgefx', h.pid, 51, round(h.x), round(h.y)]);
 }
 
@@ -70,7 +70,7 @@ function sweep(c, q, old, api) {
 	if (q.n === n) count(h, 'witchVirage');
 	q.until = Math.min(q.from + FLIGHT.most, q.until + FLIGHT.more * n);
 	q.mount.until = q.until;
-	h.vaultUntil = q.until + .2;
+	h.vaultUntil = q.until + FLIGHT.landingGrace;
 }
 
 // Aside and a little forward. While the double stands, towards it: she sweeps guests to the sabbath.

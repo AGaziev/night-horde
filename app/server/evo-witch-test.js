@@ -315,6 +315,20 @@ test('#752 The flight strikes everybody once, throws the ordinary aside, leaves 
 	assert(events.some(e => e[0] === 'forgefx' && e[2] === 50) && events.some(e => e[0] === 'forgefx' && e[2] === 51));
 });
 
+test('#752 После посадки рядовой враг снова может укусить Ведьму через 0,8 секунды', () => {
+	const { h, room, go, rush, row, still } = walker(['witchFlight']);
+	go(.2, null);
+	rush();
+	assert(go(1, [1, 0], () => !row()[0]));
+	go(.4, null);
+	const foe = still(h.x, h.y);
+	const taken = h.taken;
+	go(.3, null);
+	assert.equal(h.taken, taken, 'рядовой враг у места посадки пока не кусает');
+	go(.2, null);
+	assert(!foe.dead && h.taken > taken, 'после окончания защиты касание наносит урон');
+});
+
 test('#752 «Вираж»: every swept enemy prolongs the flight, never past the limit. Without it the crowd changes nothing', () => {
 	const time = (cards, n) => {
 		const { h, go, rush, row, still, room } = walker(cards);
