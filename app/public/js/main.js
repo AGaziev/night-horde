@@ -916,7 +916,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 	switch (kind) {
 		case 'boss':
 			ui.setBossName(arg);
-			ui.banner(`Явился ${arg || 'босс'}!`);
+			ui.banner(arg ? `Босс: ${arg}!` : 'Босс!');
 			break;
 		case 'chest':
 			ui.banner(game.isDirector() ? 'Герои нашли сундук' : 'Сундук! Всем — улучшение');
