@@ -256,7 +256,7 @@ export function firestepCast(room, h, w, L, dmg, src) {
 	const ang = room.bladeAim(h, range);
 	const hit = [];
 	room.bladeArc(h, ang, L.arc, range, dmg, src, 0, hit);
-	if (w.lvl >= 4) room.bladeArc(h, ang + Math.PI, L.back, range, dmg, src, 0, hit);
+	room.bladeArc(h, ang + Math.PI, L.back, range, dmg, src, 0, hit);
 	w.t = L.cd * h.mods.cdMul;
 }
 

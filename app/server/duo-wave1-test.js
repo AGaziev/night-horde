@@ -34,7 +34,7 @@ function foe(r, x, y, hp = 1e6, type = 'ghoul') {
 	e.speed = 0; e.dmg = 0;
 	return e;
 }
-const give = (h, id, lvl = 1) => h.weapons.set(id, { lvl, t: 0, parts: DUOS[id].parts.map(p => ({ id: p, lvl: 4, t: 0 })) });
+const give = (h, id, lvl = 1, partLvl = 4) => h.weapons.set(id, { lvl, t: 0, parts: DUOS[id].parts.map(p => ({ id: p, lvl: partLvl, t: 0 })) });
 const ticks = (r, secs, each) => { for (let i = 0; i < secs * TICK_HZ; i++) { r.tick(dt); each?.(i); } };
 
 // --- content: four duos with three levels, their pairs, the state bits ---
@@ -333,6 +333,19 @@ for (const b of [ST.stun, ST.statue, ST.hooked]) assert.ok(b > 65536, 'new bits 
 	ticks(r, 3);
 	assert.ok(ring.every(e => !(e.statueUntil > 0) || e.statueUntil > r.time), 'expired statues thawed');
 	assert.ok(lasting.hp <= before - L.crumble, 'a crumbling statue takes the ice burst');
+}
+
+// #321: двое впереди задают направление замаха, одиночная цель стоит за спиной.
+for (const [lvl, partLvl] of [[1, 4], [2, 5], [3, 5]]) {
+	const { r, h } = room();
+	give(h, 'firestep', lvl, partLvl);
+	const front = foe(r, 90, 0);
+	foe(r, 115, 0);
+	const rear = foe(r, -90, 0);
+	r.rebuildGrid();
+	r.updateWeapon(h, 'firestep', h.weapons.get('firestep'), dt);
+	assert.ok(front.hp < front.maxHp, `Основная дуга на уровне ${lvl}`);
+	assert.equal(rear.hp < rear.maxHp, lvl === 3, `Обратная дуга на уровне ${lvl}`);
 }
 
 // --- «Огненный рывок»: shorter dash cooldown, the corridor hurts and burns, a furrow stays, the landing swings ---
