@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { registerHooks } from 'node:module';
 import { Room } from './game.js';
 import { ST, TICK_HZ } from '../public/shared/content.js';
-import { gearOf } from '../public/shared/arsenal.js';
+import { gearOf, generator } from '../public/shared/arsenal.js';
 import { tickArsenal, arsenalRow } from './arsenal-combat.js';
 import { land, pour } from './evo-alchemist.js';
 import { requestDash } from './mobility.js';
@@ -427,6 +427,41 @@ test('#758 Any crossing of the own trace lights it: a tiny curl, a sharp corner,
 
 const glassy = f => f.room.enemies.filter(e => !e.dead && e.glassUntil > f.room.time);
 const bitOf = (f, e) => f.room.enemyState(e) & (ST.glass | ST.stun);
+
+test('#758 В сцене лобби склянка созревает, а толпа стекленеет и разлетается на осколки', async t => {
+	const { scenes } = await import('../../pm/reels/scenes.mjs');
+	const scene = scenes.alchemistGlass;
+	t.mock.method(Math, 'random', generator(scene.seed ?? 709));
+	const f = fight(scene.cards);
+	[f.h.x, f.h.y] = scene.place.map((v, i) => v + scene.from[i]);
+	for (const [x, y, type, hp] of scene.foes) f.foe(scene.place[0] + x, scene.place[1] + y, hp, type);
+	const stages = new Set();
+	let flight = false, glass = 0;
+	for (let i = -scene.warm * TICK_HZ; i < scene.length * TICK_HZ; i++) {
+		const at = i / TICK_HZ;
+		const keys = scene.hand.find(([from, to]) => at >= from && at < to)?.[2] ?? '';
+		const dx = Number(keys.includes('D')) - Number(keys.includes('A'));
+		const dy = Number(keys.includes('S')) - Number(keys.includes('W'));
+		if (at < scene.attack[0]) f.w.t = .05;
+		if (dx || dy) f.go(Math.atan2(dy, dx) * 180 / Math.PI, dt);
+		else f.run(dt);
+		if (i < 0) continue;
+		const extra = f.rows().extra;
+		const since = extra?.[3]?.[0];
+		if (since && !flight) {
+			const age = f.room.time - since / 100;
+			stages.add([.5, 1.1, 1.8].filter(s => age >= s).length);
+		}
+		if (extra?.[4]?.[6] === 3) flight = true;
+		if (!glass && f.stat('glazed')) glass = glassy(f).length;
+	}
+	assert.deepEqual([...stages], [0, 1, 2, 3]);
+	assert(flight);
+	assert(glass >= 15);
+	assert(f.stat('rung') > 0);
+	t.diagnostic(`Заряд 1–3, застекленело при броске ${glass}, разбитий с цепочкой ${f.stat('rung')}`);
+});
+
 // Stands for so long, then makes a step: the flask flies.
 const throwAfter = (f, seconds, more = .5) => { f.run(seconds); f.go(Math.PI / 2, .1); f.run(more); };
 

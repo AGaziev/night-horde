@@ -49,10 +49,9 @@ test('the words follow the picture and name a movement of the player', () => {
 	}
 });
 
-test('#758 Ролик «Стекла» показывает заряд, шаг и раскол в записанном бою', async () => {
-	const { scenes } = await import('../../pm/reels/scenes.mjs');
-	const { recording, offset, length } = scenes.alchemistGlass;
-	const clip = JSON.parse(fs.readFileSync(new URL('../../pm/reels/' + recording, import.meta.url)));
+test('#758 Заряд, шаг и раскол в записи обычного боя', () => {
+	const clip = JSON.parse(fs.readFileSync(new URL('../../pm/reels/alchemist-glass-run.json', import.meta.url)));
+	const offset = 2, length = 5;
 	const frames = clip.rows.filter(([ms, msg]) => msg.t === 's' && ms >= offset * 1000 && ms < (offset + length) * 1000);
 	const flask = msg => msg.p[0][16]?.[9];
 	const impact = frames.findIndex(([, msg]) => msg.fx.some(f => f[0] === 'forgefx' && f[2] === 40));
