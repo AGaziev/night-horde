@@ -632,6 +632,9 @@ export const ITEM_LEVEL = 3;
 // A duo part: a weapon, or an item that works as a catalyst (#151).
 export const partDef = (id) => WEAPONS[id] ?? ITEM_ATTACKS[id];
 
+const cloverDescription = '+{v}% к редкости карточек и «Кузне удачи»; +5% урона за уровень. '
+	+ 'С 5-го уровня, если есть карточки оружия или артефактов с редкостью, хотя бы одна из них будет редкой или лучше.';
+
 // Passive multipliers are applied per level (value * level). `tpl` shows the value one card adds ({v}, see passiveDesc);
 // `noRarity` passives (integer steps) keep their level table and get no card rarity.
 // `bonus`: a fixed side effect per level, untouched by card rarity (luck artifacts get a combat use).
@@ -651,7 +654,7 @@ export const PASSIVES = {
 	ember: { name: 'Уголёк', icon: '♨', desc: 'Часть урона удара догорает за 3 с. Жар не поджигает. Огонь даёт в 1,5 раза больше жара. При гибели врага угли могут перескочить на соседа', tpl: '+{v}% урона удара догорает за 3 с. Жар не поджигает. Огонь даёт в 1,5 раза больше жара. При гибели врага угли могут перескочить на соседа', stat: 'emberHeat', perLevel: 0.06 },
 	frostcore: { name: 'Ледяное сердце', icon: '❆', desc: '+10% силы контроля; замедленные получают +6% урона за уровень', tpl: '+{v}% силы контроля; замедленные получают +6% урона за уровень', stat: 'ctrlMul', perLevel: 0.10, extra: { chillVuln: [0.06, 0.12, 0.18, 0.24, 0.30] } },
 	luck: { name: 'Подкова', icon: 'Ω', sprite: 'icon_luck.png', desc: '+15% к находкам: сундуки и предметы с элиты, золотые кристаллы; +4% крита за уровень', tpl: '+{v}% к находкам: сундуки и предметы с элиты, золотые кристаллы; +4% крита за уровень', stat: 'luck', perLevel: 0.15, bonus: { critChance: 0.04 } },
-	clover: { name: 'Клевер', icon: '🍀', sprite: 'icon_clover.png', desc: '+20% к редкости карточек и «Кузне удачи»; +5% урона за уровень; на 5 ур. — редкая карточка в каждом выборе', tpl: '+{v}% к редкости карточек и «Кузне удачи»; +5% урона за уровень; на 5 ур. — редкая карточка в каждом выборе', stat: 'fortune', perLevel: 0.20, bonus: { dmgMul: 0.05 } },
+	clover: { name: 'Клевер', icon: '🍀', sprite: 'icon_clover.png', desc: cloverDescription.replace('{v}', '20'), tpl: cloverDescription, stat: 'fortune', perLevel: 0.20, bonus: { dmgMul: 0.05 } },
 	lens: { name: 'Гранёная линза', icon: '◈', desc: 'Попадания по следующим целям одной атаки сильнее', tpl: '+{v}% урона по следующим целям одной атаки', stat: 'piercePower', perLevel: 0.12 },
 	coil: { name: 'Грозовая катушка', icon: 'ϟ', desc: 'Убийство электрическим ударом пересылает молнию ближайшему врагу. С уровнем разряд бьёт дальше, до трёх прыжков.', stat: 'coil', values: [1, 1, 2, 2, 3], noRarity: true },
 	counterweight: { name: 'Противовес', icon: '⚖', desc: 'Снижает контактный урон на месте. Блок Оберега заряжает следующий разряд', tpl: 'На месте −{v}% контактного урона. Блок Оберега заряжает следующий разряд', stat: 'brace', perLevel: 0.10 },
@@ -777,7 +780,7 @@ export const PASSIVE_BASE = 0.75;
 // Chest floors: an elite chest has at least a rare card, a boss chest at least an epic one.
 export const CHEST_FLOOR = { elite: 1, boss: 2 };
 // Fortune (Клевер, #207: Подкова no longer adds to it): weight of rarity i is w × (1 + fortune × i).
-// From level CLOVER_FLOOR_LEVEL of Клевер every level-up offer has at least one rare (or better) card.
+// Клевер V повышает редкость одной подходящей карточки, если все они обычные.
 export const CLOVER_FLOOR_LEVEL = 5;
 export const rarityWeights = (fortune = 0) => RARITIES.map((r, i) => r.w * (1 + Math.max(0, fortune) * i));
 export function rollRarity(fortune = 0, floor = 0, rnd = Math.random) {
