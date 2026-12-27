@@ -4222,7 +4222,12 @@ export class Room {
 				this.finFx(['lspk', Math.round(x), Math.round(y), a0, A.shots, len, round3(A.warn)], 'fan');
 				this.finFx(['lspk', Math.round(x), Math.round(y), a1, A.shots, len, round3(A.warn + A.again)], 'fan');
 				this.waltzStrike(kind, alive);
-				const salvo = (b) => { for (let i = 0; i < A.shots; i++) this.lordShot(e, x, y, b + (i / A.shots) * Math.PI * 2, A.speed, A.life, A.pct, 'boss:shot'); };
+				// У двух залпов общий список героев, которые ещё могут уклониться от этого «Веера».
+				const fanDodgers = new Set(alive.map(h => h.pid));
+				const salvo = (b) => {
+					for (let i = 0; i < A.shots; i++)
+						this.lordShot(e, x, y, b + (i / A.shots) * Math.PI * 2, A.speed, A.life, A.pct, 'boss:shot', fanDodgers);
+				};
 				this.after(A.warn, () => this.lordLive(e, ep) && salvo(a0));
 				this.after(A.warn + A.again, () => {
 					if (!this.lordLive(e, ep)) return;
@@ -4736,10 +4741,11 @@ export class Room {
 	}
 
 	// One needle of the Lord from a fixed point (a spiral arm); its damage is pct of the hero it hits.
-	lordShot(e, x, y, a, speed, life, pct, from) {
+	lordShot(e, x, y, a, speed, life, pct, from, fanDodgers) {
 		if (this.hostile.length >= MAX_LORD_SHOTS) return;
 		const s = { id: this.nextId++, x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life, dmg: 0, pct, from };
 		s.bornAt = this.time;
+		if (fanDodgers) s.fanDodgers = fanDodgers;
 		this.hostile.push(s);
 		const shot = ['eshot', s.id, Math.round(x), Math.round(y), Math.round(s.vx), Math.round(s.vy), round3(life), round3(this.time)];
 		this.fx.push(shot);
@@ -5032,7 +5038,8 @@ export class Room {
 					this.waltzDmg(h, FINALE.atk[crest.kind].pct), 'boss:' + crest.kind, at, { x, y }));
 			} else if (s) {
 				impacts.set(s,at); // A protected entry still consumes its projectile, exactly as on main.
-				applyContact(h,frames.get(h),at,()=>this.hurtPlayer(h,s.pct?this.waltzDmg(h,s.pct):s.dmg,s.from,at));
+				applyContact(h, frames.get(h), at, () =>
+					this.hurtPlayer(h, s.pct ? this.waltzDmg(h, s.pct) : s.dmg, s.from, at, h, s.fanDodgers));
 			} else if (e.ai === 'exploder') {
 				if (e.fuseT <= 0) {e.fuseT=e.def.fuse;e.fuseBy=null;}
 			} else if (e.dmg > 0 && !(e.immuneT > now)) {
@@ -6021,7 +6028,7 @@ export class Room {
 	healSupport(owner, target, amount, field = false) { return healSupport(this, owner, target, amount, field); }
 
 
-	hurtPlayer(h, dmg, from = 'other', contactAt = this.time, contact = h) {
+	hurtPlayer(h, dmg, from = 'other', contactAt = this.time, contact = h, fanDodgers) {
 		// Swept contacts use their entry time; ordinary/early AI hazards use this.time.
 		// Only gift eligibility uses contactAt: do not rewind the room or other perks.
 		if (h.arsenal) dmg *= arsenalIncoming(h.hero, from, this.heroes.size);
@@ -6047,7 +6054,7 @@ export class Room {
 		h.hp -= lost;
 		h.taken += lost; // #138 «Перо невредимого»
 		const saved = h.hp <= 0 && this.tryTotem(h, from);
-		this.runLog?.hurt(this, h, lost, from);
+		this.runLog?.hurt(this, h, lost, from, fanDodgers);
 		h.iframes = saved ? Math.max(PLAYER_IFRAMES, RELIC_TOTEM.iframes) : PLAYER_IFRAMES;
 		this.fx.push(['hurt', h.pid]);
 		if (this.isLiving && this.fin?.lord && from.startsWith('boss:')) {
