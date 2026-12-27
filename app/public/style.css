@@ -1116,7 +1116,7 @@ body:has(#hud:not([hidden]) #hud-smithy:not([hidden])) .snd-panel {
 /* #40: a relic from the boss chest — its own slot outside the build. */
 .card-relic { border-color: #4dd0e1; box-shadow: 0 0 18px rgba(77, 208, 225, 0.35); }
 .card-relic .card-kind, .card-relic .card-name { color: #80deea; }
-.hud-icon-relic { border-color: #4dd0e1 !important; box-shadow: 0 0 8px rgba(77, 208, 225, 0.55); }
+.hud-icon-relic { border-color: #4dd0e1 !important; box-shadow: 0 0 8px rgba(77, 208, 225, 0.55); pointer-events: auto; }
 /* Card rarity: gray / blue / purple / gold frame and label; legendary also shines. */
 .card.rar { border-color: var(--rar); }
 .card.rar:hover { border-color: var(--rar); filter: brightness(1.12); }
