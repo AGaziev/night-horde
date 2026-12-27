@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Room } from './game.js';
-import { PASSIVES, RELIC_AWAKEN, RELIC_AWAKEN_LEVEL, xpForNext } from '../public/shared/content.js';
+import { PASSIVES, RELIC_AWAKEN, RELIC_AWAKEN_LEVEL, WEAPONS, xpForNext } from '../public/shared/content.js';
 import { dailyFor } from '../public/shared/daily.js';
 import { SnapshotDecoder } from '../public/js/snapshot-codec.js';
 
@@ -24,7 +24,7 @@ function pick(r, h, card) {
 	r.handle(h.pid, { t: 'pick', i: 0, offerEpoch: h.offerEpoch });
 }
 
-for (const age of [7.99, 8]) test(`Swarm v5: native fusion grant, gift at age ${age}, wire and saved support stay together`, () => {
+for (const age of [7.99, 8]) test(`Swarm: native fusion grant, gift at age ${age}, wire and saved support stay together`, () => {
 	const { r, h, donor, frames, messages } = scene();
 	r.time = r.swarm.cohorts[0].at + 1;
 	const daily = structuredClone(r.daily), birth = r.time;
@@ -42,7 +42,7 @@ for (const age of [7.99, 8]) test(`Swarm v5: native fusion grant, gift at age ${
 	// The Противовес card on top of a ward item: the synergy hint must not read the old Ward weapon.
 	const brace = { id: 'counterweight', kind: 'passive', name: PASSIVES.counterweight.name, level: 1 };
 	r.waveHints(h, brace);
-	assert.equal(brace.synHint, undefined);
+	assert.deepEqual(brace.synHint, { withName: 'Оберег', desc: 'блок усиливает следующее попадание на 55%' });
 	r.grantOffer(h);
 	const offer = messages.findLast(m => m.t === 'lvl' && m.choices.some(c => c.id === 'dome'));
 	assert.ok(offer, 'production grant offers the ready III+III Dome');
@@ -87,4 +87,28 @@ test('Swarm resolution and the support interval both run in the native boundary 
 	const snap = r.snapshot();
 	assert.equal(snap.swarmResult.success, true);
 	assert.equal(snap.support.find(row => row[0] === donor.pid)[4], 0, 'sub-tenth credit is only rounded for display');
+});
+
+test('Оберег и Противовес показывают сочетание только владельцу и усиливают физическое попадание один раз', () => {
+	const { r, h, donor } = scene();
+	const brace = { id: 'counterweight', kind: 'passive', level: 1 };
+	assert.equal(r.rollRelics(donor, 2, true), null, 'в Испытании дня даже сундук босса не предлагает предметы');
+	assert.ok(r.takeRelic(donor, 'ward'));
+	r.waveHints(h, brace);
+	assert.equal(brace.synHint, undefined);
+	assert.equal(r.relicCard(h, 'ward').synHint, undefined);
+
+	pick(r, h, { ...brace, name: PASSIVES.counterweight.name });
+	const ward = r.relicCard(h, 'ward');
+	assert.deepEqual(ward.synHint, { withName: 'Противовес', desc: 'блок усиливает следующее попадание на 55%' });
+	pick(r, h, ward);
+	assert.ok(h.relics.has('ward') && !h.weapons.has('ward'));
+	r.updateRelics(h, dt);
+	r.hurtPlayer(h, 10);
+	assert.equal(h.blockCharge, 1);
+	const target = r.spawnEnemy('ghoul', [h], 1);
+	target.hp = target.maxHp = 100;
+	const hit = () => r.hurtEnemy(target, 20, h, { weapon: 'knives', tags: WEAPONS.knives.tags });
+	assert.equal(hit(), 31);
+	assert.equal(hit(), 20);
 });

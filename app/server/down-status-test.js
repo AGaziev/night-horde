@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { HORDE_RULESET } from '../public/shared/horde-content.js';
+import { BannerQueue } from '../public/shared/banner-queue.js';
 
 const hooks = registerHooks({
 	resolve(id, context, next) {
@@ -46,18 +47,83 @@ function fixture() {
 		net, ui, game, P, HORDE_RULESET, { snapshot() {} }, { announce() {} });
 	const effect = new Function('state', 'ui', 'game', 'arg', 'HORDE_RULESET', '$', `switch ('down') { ${down} }`);
 	let tm = 0;
-	const snap = st => events.s({ tm: ++tm, p: [Object.assign([2], { [P.st]: st })], fx: [] });
+	const snap = (st, fx = []) => events.s({ tm: ++tm, p: [
+		Object.assign([2], { [P.st]: st }), Object.assign([3], { [P.st]: 0 }),
+	], fx });
 	const frame = reviving => { game.beingRevived = reviving; ui.updateHud(game); };
 	snap(0);
 	return { game, ui, banners, toasts, additions, status, snap, frame, gap: () => events.s({ tm: ++tm, gap: true, fx: [] }),
 		send: msg => events['down-report'](msg), fall: () => effect({ me: 2 }, ui, game, 2, HORDE_RULESET, node) };
 }
 
-function startRun(f, roundId = 'round') {
+for (const queued of [false, true]) {
+	test('PvE: первый живой снимок снимает баннер ' + (queued ? 'из очереди' : 'с экрана'), () => {
+		const f = fixture();
+		f.game.ruleset = 'pve';
+		f.game.mobilityRun = 'round';
+		const input = { vector: () => ({ x: 1, y: 0 }) };
+		let visible = null;
+		const queue = new BannerQueue({ show: text => { visible = text; }, hide: () => { visible = null; },
+			now: () => 0, later: () => 1, cancel() {} });
+		f.ui.bannerQueue = queue;
+		f.ui.banner = (...args) => queue.push(...args);
+		f.game.onEvent = kind => { if (kind === 'down') f.fall(); };
+		if (queued) f.ui.banner('Полночь', '', { key: 'midnight' });
+		for (const watch of [false, true]) {
+			f.snap(1, [['down', 2]]);
+			f.game.view.tm = f.game.latest().tm;
+			f.game.applyEffects();
+			if (watch) assert.equal(f.game.spectateStep(1), true);
+			assert.equal(f.game.spectate, watch ? 3 : null);
+			assert.equal(f.game.requestDash(input), false);
+			assert.equal(visible, queued ? 'Полночь' : 'Вы пали!');
+			if (queued) assert.deepEqual(queue.queue.map(item => item.key), ['down']);
+			f.snap(0, [['up', 2]]);
+			assert.equal(f.game.isAlive(), true);
+			assert.equal(f.game.spectate, null);
+			assert.equal(visible, queued ? 'Полночь' : null);
+			assert.deepEqual(queue.queue, []);
+			assert.equal(f.game.requestDash(input), true);
+		}
+	});
+}
+
+test('PvE: запоздалый эффект падения не возвращает баннер после подъёма', () => {
+	const f = fixture();
+	f.game.ruleset = 'pve';
+	f.game.onEvent = kind => { if (kind === 'down') f.fall(); };
+	f.snap(1, [['down', 2]]);
+	f.game.view.tm = f.game.latest().tm;
+	f.snap(0, [['up', 2]]);
+	f.game.applyEffects();
+	assert.deepEqual(f.banners, []);
+});
+
+function startRun(f, roundId = 'round', ruleset = HORDE_RULESET) {
 	const start = main.match(/game\.begin\(msg\);[\s\S]*?(?=chatBubbles\.reset\(\);)/)[0];
 	new Function('game', 'ui', 'msg', 'live', start)(f.game, f.ui,
-		{ ruleset: HORDE_RULESET, players: [], roundId }, { begin(m) { assert.equal(m.ruleset, HORDE_RULESET); } });
+		{ ruleset, players: [], roundId, mobilityRun: roundId }, { begin(m) { assert.equal(m.ruleset, ruleset); } });
 }
+
+test('PvE: подъём за время обрыва связи снимает баннер на первом живом снимке', () => {
+	const f = fixture();
+	startRun(f, 'round', 'pve');
+	let visible;
+	f.ui.bannerQueue = new BannerQueue({ show: text => { visible = text; }, hide: () => { visible = null; },
+		now: () => 0, later: () => 1, cancel() {} });
+	f.ui.banner = UI.prototype.banner;
+	f.snap(1);
+	f.fall();
+	assert.equal(visible, 'Вы пали!');
+
+	startRun(f, 'round', 'pve');
+	assert.equal(f.game.myRow(), null);
+	f.gap();
+	assert.equal(visible, 'Вы пали!');
+	f.snap(0);
+	assert.equal(f.game.requestDash({ vector: () => ({ x: 1, y: 0 }) }), true);
+	assert.equal(visible, null);
+});
 
 const restored = { pid: 2, cause, restored: true, roundId: 'round' };
 

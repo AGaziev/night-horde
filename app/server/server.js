@@ -29,7 +29,7 @@ const SSE_HEARTBEAT_MS = 10_000;
 const WS_PING_MS = 20_000;
 const MAX_BUFFERED = 1 << 20;
 const MSG_RATE_PER_SEC = 120;
-const SID_RE = /^[A-Za-z0-9_-]{8,64}$/;
+const SID_RE = /^(?<sid>[A-Za-z0-9_-]{8,64})(?:\.(?<tab>[1-9]\d{0,15}))?$/;
 const TEMP_RUNS_DIR = '/tmp/horde-runs';
 const persistentRuns = process.env.NODE_ENV === 'production' && !process.env.HORDE_RUNS_DIR;
 const RUNS_DIR = process.env.HORDE_RUNS_DIR || (persistentRuns ? '/opt/data/runs' : TEMP_RUNS_DIR);
@@ -104,7 +104,11 @@ hub.isConnected = (pid) => !!byPid.get(pid)?.conn;
 // #724: the closed tab took its sid along. The same portal user gets it back and reconnects as after a drop.
 hub.onReturn = (pid, seat) => {
 	const s = byPid.get(pid), kept = byPid.get(seat);
-	if (s?.uid && kept && s.uid === kept.uid) s.conn?.send(JSON.stringify({ t: 'resume', sid: kept.sid }), false);
+	if (!s?.uid || !s.conn || s.uid !== kept?.uid) return;
+	const tab = ++kept.issuedTab;
+	// Старый клиент при возврате сохраняет только sid. Передаём в нём номер именно этой вкладки.
+	const sid = s.conn.numbered ? kept.sid : `${kept.sid}.${tab}`;
+	s.conn.send(JSON.stringify({ t: 'resume', sid, tab }), false);
 };
 
 function headerName(req) {
@@ -124,7 +128,7 @@ function createSession(req) {
 	const name = portalName || `Игрок ${++guestNo}`;
 	// Only a numeric X-Vibe-User-Id is a portal user; guests and prefixed ids keep progress in the browser.
 	const uid = bitrixUid(req.headers['x-vibe-user-id']);
-	const s = { sid, pid, uid, portalName, migSent: false, conn: null, timer: null, tokens: MSG_RATE_PER_SEC, tokensAt: Date.now() };
+	const s = { sid, pid, uid, portalName, issuedTab: 0, activeTab: 0, migSent: false, conn: null, timer: null, tokens: MSG_RATE_PER_SEC, tokensAt: Date.now() };
 	sessions.set(sid, s);
 	byPid.set(pid, s);
 	hub.addPlayer(pid, name, uid);
@@ -281,9 +285,21 @@ function protoOf(url) {
 	return Number.isInteger(v) && v > 0 ? v : 10;
 }
 
-function attach(s, conn, proto, living) {
+function tabOf(url) {
+	return Number(url.searchParams.get('tab') ?? SID_RE.exec(url.searchParams.get('sid')).groups.tab ?? 0);
+}
+
+function attach(s, conn, url) {
+	// Номер выдаётся при открытии страницы. После обрыва вкладка приходит со своим прежним номером.
+	conn.numbered = url.searchParams.has('tab');
+	const tab = tabOf(url);
+	if (!Number.isSafeInteger(tab) || tab < s.activeTab || tab > s.issuedTab) {
+		conn.close('replaced');
+		return;
+	}
+	const proto = protoOf(url);
 	const p = hub.players.get(s.pid);
-	conn.living = living && proto === PROTO;
+	conn.living = url.searchParams.get('living') === LIVING_PROTOCOL && proto === PROTO;
 	if ((p?.room?.isLiving && !conn.living) || (proto !== PROTO && (p?.room?.isHorde || p?.room?.smithyClock || p?.room?.requiresGuardProtocol()))) {
 		// An incompatible reconnect must not take over a compatible session or receive unsupported battle state.
 		conn.send(JSON.stringify({ t: 'welcome', v: PROTO, pid: s.pid, name: p.name, room: p.room.code }), false);
@@ -300,11 +316,12 @@ function attach(s, conn, proto, living) {
 		return;
 	}
 	const old = s.conn;
+	s.activeTab = tab;
 	conn.voiceKey = crypto.randomUUID();
 	s.conn = conn;
 	clearTimeout(s.timer);
 	s.timer = null;
-	if (old) old.close();
+	if (old) old.close('replaced');
 	clientProto.set(s.pid, proto);
 	hub.setOffline(s.pid, false);
 	hub.welcome(s.pid);
@@ -430,7 +447,8 @@ function syncHat(s) {
 	if (rec) hub.players.get(s.pid)?.room?.setHatBase?.(s.pid, rec.hat, rec.ach);
 }
 
-function dispatch(s, msg) {
+function dispatch(s, conn, msg) {
+	if (!conn || s.conn !== conn) return;
 	if (!msg || typeof msg !== 'object' || Array.isArray(msg)) return;
 	if (!allowMessage(s)) return;
 	try {
@@ -487,7 +505,11 @@ function parseJson(text) {
 }
 
 function getSession(sid) {
-	return typeof sid === 'string' && SID_RE.test(sid) ? sessions.get(sid) ?? null : null;
+	const key = typeof sid === 'string' && SID_RE.exec(sid);
+	if (!key) return null;
+	const session = sessions.get(key.groups.sid);
+	if (!session || (key.groups.tab && Number(key.groups.tab) > session.issuedTab)) return null;
+	return session;
 }
 
 // --- HTTP ---
@@ -537,7 +559,7 @@ function serveStatic(req, res, pathname) {
 function handleSession(req, res, url) {
 	const existing = getSession(url.searchParams.get('sid'));
 	const s = existing ?? createSession(req);
-	sendJson(res, 200, { sid: s.sid, name: hub.players.get(s.pid)?.name ?? '', invites: !!lobbyInvites, portal: !!s.uid });
+	sendJson(res, 200, { sid: s.sid, tab: ++s.issuedTab, name: hub.players.get(s.pid)?.name ?? '', invites: !!lobbyInvites, portal: !!s.uid });
 }
 
 function handleEvents(req, res, url) {
@@ -557,15 +579,16 @@ function handleEvents(req, res, url) {
 	let closed = false;
 	const conn = {
 		sse: true,
+		stream: url.searchParams.get('stream'),
 		send(json, droppable) {
 			if (closed || (droppable && res.writableLength > MAX_BUFFERED)) return false;
 			res.write(`data: ${json}\n\n`);
 		},
-		close() {
+		close(reason) {
 			if (closed) return;
 			closed = true;
 			clearInterval(hb);
-			res.end();
+			res.end(reason === 'replaced' ? 'event: replaced\ndata: {}\n\n' : undefined);
 		},
 	};
 	res.on('close', () => {
@@ -573,7 +596,7 @@ function handleEvents(req, res, url) {
 		clearInterval(hb);
 		detach(s, conn);
 	});
-	attach(s, conn, protoOf(url), url.searchParams.get('living') === LIVING_PROTOCOL);
+	attach(s, conn, url);
 }
 
 function handleSend(req, res, url) {
@@ -583,6 +606,9 @@ function handleSend(req, res, url) {
 		req.resume();
 		return sendJson(res, 404, { err: 'unknown sid' });
 	}
+	// Запоминаем получателя до чтения тела. dispatch ещё раз проверит соединение перед командой.
+	const conn = s.conn;
+	const sender = conn?.sse && tabOf(url) === s.activeTab && url.searchParams.get('stream') === conn.stream ? conn : null;
 	const chunks = [];
 	let size = 0;
 	let tooBig = false;
@@ -602,8 +628,8 @@ function handleSend(req, res, url) {
 		res.writeHead(204, { 'Cache-Control': 'no-store' });
 		res.end();
 		const data = parseJson(Buffer.concat(chunks).toString('utf8'));
-		if (Array.isArray(data)) for (const m of data.slice(0, 64)) dispatch(s, m);
-		else dispatch(s, data);
+		if (Array.isArray(data)) for (const m of data.slice(0, 64)) dispatch(s, sender, m);
+		else dispatch(s, sender, data);
 	});
 }
 
@@ -853,8 +879,9 @@ server.on('upgrade', (req, socket, head) => {
 				if (ws.readyState !== ws.OPEN || (droppable && ws.bufferedAmount > MAX_BUFFERED)) return false;
 				ws.send(json);
 			},
-			close() {
-				ws.close(4000, 'replaced');
+			close(reason) {
+				if (reason === 'replaced') ws.close(4000, reason);
+				else ws.close();
 			},
 		};
 		ws.on('pong', () => {
@@ -866,15 +893,14 @@ server.on('upgrade', (req, socket, head) => {
 			ws.ping();
 		}, WS_PING_MS);
 		ws.on('message', (data, isBinary) => {
-			if (isBinary || s.conn !== conn) return;
-			dispatch(s, parseJson(data.toString('utf8')));
+			if (!isBinary) dispatch(s, conn, parseJson(data.toString('utf8')));
 		});
 		ws.on('close', () => {
 			clearInterval(ping);
 			detach(s, conn);
 		});
 		ws.on('error', () => {});
-		attach(s, conn, protoOf(url), url.searchParams.get('living') === LIVING_PROTOCOL);
+		attach(s, conn, url);
 	});
 });
 

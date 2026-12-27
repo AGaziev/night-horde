@@ -128,7 +128,9 @@ function sourceFor(c, first) {
 
 function radial(c, spot, r, power, reason, color) {
 	ring(c, spot, r, color);
-	hitCircle(c, spot, r, power, effectSource(c.src, reason));
+	const src = effectSource(c.src, reason);
+	src.emberPower = c.power;
+	hitCircle(c, spot, r, power, src);
 	count(c.h, reason);
 }
 
