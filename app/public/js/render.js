@@ -5325,7 +5325,11 @@ export class Renderer {
 		// Downed allies last: drawn on top of everything else.
 		out.sort((p, q) => (p.kind === 'down') - (q.kind === 'down'));
 		const glide = this.arrowGlide ??= new PointerGlide();
-		for (const a of out) Object.assign(a, glide.move(a.id, a.x, a.y, now));
+		for (const a of out) {
+			Object.assign(a, glide.move(a.id, a.x, a.y, now));
+			// Подпись лежит на прямой через текущее место стрелки, в том числе во время скольжения.
+			if (a.placed) a.cap = Math.atan2(a.y - this.h / 2, a.x - this.w / 2);
+		}
 		glide.sweep(now);
 		return out;
 	}
@@ -5550,7 +5554,7 @@ export class Renderer {
 			hard: B.panels, soft: B.passing, taken: this.edgeTaken });
 		if (spot) {
 			this.edgeTaken?.push(...spot.boxes);
-			return Object.assign(a, { x: spot.x, y: spot.y, ang: spot.ang, cap: spot.cap, placed: true });
+			return Object.assign(a, { x: spot.x, y: spot.y, ang: spot.ang, placed: true });
 		}
 		const cx = this.w / 2, cy = this.h / 2;
 		const dx = s.x - cx, dy = s.y - cy;
