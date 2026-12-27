@@ -1479,14 +1479,17 @@ export class UI {
 		this.freedSlot = { count, until: performance.now() + FREED_SLOT_MS };
 	}
 
-	// The weapon row flashes when a duo forms.
 	flashWeapons() {
-		const box = $('hud-weapons');
+		this.flashRow('hud-weapons');
+	}
+
+	flashRow(id) {
+		const box = $(id);
 		box.classList.remove('duo-flash');
 		void box.offsetWidth;
 		box.classList.add('duo-flash');
-		clearTimeout(this.weaponFlashTimer);
-		this.weaponFlashTimer = setTimeout(() => box.classList.remove('duo-flash'), WEAPON_FLASH_MS);
+		clearTimeout(box.flashTimer);
+		box.flashTimer = setTimeout(() => box.classList.remove('duo-flash'), WEAPON_FLASH_MS);
 	}
 
 	// #81. After a «Кузня удачи» pick the same card stays alone in the panel until the server's `reforge` turns it over.
@@ -2527,8 +2530,10 @@ export class UI {
 		this.cache = Object.create(null);
 		$('hud-weapons').textContent = '';
 		this.weaponRow = null;
-		clearTimeout(this.weaponFlashTimer);
-		$('hud-weapons').classList.remove('duo-flash');
+		for (const box of [$('hud-weapons'), $('hud-relics')]) {
+			clearTimeout(box.flashTimer);
+			box.classList.remove('duo-flash');
+		}
 		$('hud-passives').textContent = '';
 		$('hud-relics').textContent = '';
 		$('hud-relics').hidden = true;
