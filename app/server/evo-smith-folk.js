@@ -1,21 +1,21 @@
-// #687. What the smith's moves do to a body: it flies, lies, spins, sits in the ground.
+// #687, #750. What the hammer does to a body: it flies and lies on its back.
 // Every pose is one hold of evo-puppet with { code, at, dir }, sent as two numbers.
 import { distance, round } from './smithy-native.js';
 import { brute, ordinary } from './evo-common.js';
-import { clearOfHeroes, heldBy, hold, pass } from './evo-puppet.js';
+import { clearOfHeroes, hold, pass } from './evo-puppet.js';
 import { effectSource } from './arsenal-effects.js';
 
-export const POSE = { fly: 1, back: 2, face: 3, sit: 4, top: 5, nail: 6, pull: 7, pop: 8, flat: 9, band: 10, dance: 11 };
+export const POSE = { fly: 1, back: 2 };
 const TAU = Math.PI * 2;
 export const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 // Small folk only. A brute takes the blow standing.
-export const small = (e, now) => !e.hold && ordinary(e, now) && !brute(e);
+const small = (e, now) => !e.hold && ordinary(e, now) && !brute(e);
 const mine = (e, h) => !e.dead && e.hold?.h === h && e.hold.data?.code;
 export const free = (e, h, now, codes) => !e.dead && (e.hold ? !!mine(e, h) && codes.includes(e.hold.data.code) : small(e, now));
 
 // Takes a free body or moves an own one to the next pose together with its delayed blows.
-export function pose({ room, h }, e, key, code, seconds, opts = {}) {
+function pose({ room, h }, e, key, code, seconds, opts = {}) {
 	const now = room.time;
 	const data = { code, at: now, dir: 0, ...opts.data };
 	const set = { ghost: true, ...opts, data };
@@ -24,18 +24,12 @@ export function pose({ room, h }, e, key, code, seconds, opts = {}) {
 	return q;
 }
 
-export function change(q, code, now, dir = q.data.dir) {
-	q.data.code = code;
-	q.data.at = now;
-	q.data.dir = dir;
-}
-
 // A tumble with a soft landing, then `lie` seconds on the ground. `onWay` sees every step.
-export function fling(c, e, a, len, seconds, lie, { code = POSE.fly, after = POSE.back, key = 'fly', onWay = null, onLand = null, gap = 60 } = {}) {
+export function fling(c, e, a, len, seconds, lie, onWay = null) {
 	const { room } = c, from = { x: e.x, y: e.y };
-	const to = clearOfHeroes(room, { x: e.x + Math.cos(a) * len, y: e.y + Math.sin(a) * len }, gap);
+	const to = clearOfHeroes(room, { x: e.x + Math.cos(a) * len, y: e.y + Math.sin(a) * len }, 60);
 	let t = 0;
-	return pose(c, e, key, code, seconds + lie, {
+	return pose(c, e, 'fly', POSE.fly, seconds + lie, {
 		data: { dir: a },
 		move(body, dt, q) {
 			if (t >= 1) return;
@@ -45,13 +39,11 @@ export function fling(c, e, a, len, seconds, lie, { code = POSE.fly, after = POS
 			body.y = from.y + (to.y - from.y) * k;
 			onWay?.(body, q);
 			if (t < 1 || body.dead || body.hold !== q) return;
-			change(q, after, room.time);
-			onLand?.(body, q);
+			q.data.code = POSE.back;
+			q.data.at = room.time;
 		},
 	});
 }
-
-export const lay = (c, e, code, seconds, key = 'lie', data = {}) => pose(c, e, key, code, seconds, { data });
 
 export const splash = (c, id) => effectSource(c.src, id);
 
@@ -82,9 +74,3 @@ export function folkRow(h) {
 	}
 	return out.length ? out : 0;
 }
-
-export const held = (h, key) => {
-	const out = [];
-	for (const e of h.evoHeld ?? []) if (!e.dead && heldBy(e, h, key)) out.push(e);
-	return out;
-};

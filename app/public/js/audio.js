@@ -672,6 +672,14 @@ export class Sound {
 				this.hiss(v.out, v.t, 'highpass', 2470, 3930, 0.8, 0.08, 0.8);
 				this.tone(v.out, v.t, 'sawtooth', 2130, 790, 0.04, 0.1);
 				break;
+			case 'anvil': { // #750: hammer on iron. Every hotter blow is a third higher and longer
+				const n = ev[3] | 0;
+				if (!(v = this.at('anvil', game, +ev[1], +ev[2], 0.26, 0, 0.7))) return;
+				this.hiss(v.out, v.t, 'highpass', 3600, 5200, 0.8, 0.05, 0.6);
+				this.thump(v.out, v.t, 150, 55, 0.18, 0.5);
+				for (const [m, vol] of [[74, 0.5], [81, 0.3], [86.4, 0.22]]) this.bell(v.out, v.t, m + n * 2, 0.7 + n * 0.12, vol);
+				break;
+			}
 			case 'react':
 				// Reaction: a short bright two-note chime (higher for shock reactions).
 				if (!(v = this.at('react', game, +ev[2], +ev[3], 0.1, 0, 0.18))) return;
