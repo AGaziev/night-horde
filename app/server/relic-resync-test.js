@@ -10,7 +10,7 @@ const source = fs.readFileSync(new URL('../public/js/game.js', import.meta.url),
 const { Game } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
 
 function scene(players = 3) {
-	const net = Object.assign(Object.create(Net.prototype), { handlers: new Map(), snapDec: new SnapshotDecoder(), outbox: [] });
+	const net = Object.assign(Object.create(Net.prototype), { handlers: new Map(), snapDec: new SnapshotDecoder(), outbox: [], sentPings: new Map() });
 	const game = new Game(net);
 	game.me = 1;
 	net.on('start', msg => game.begin(msg));
