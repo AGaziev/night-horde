@@ -1979,10 +1979,10 @@ export class Game {
 			case 'ilight': // #151 wave 2: Фонарь / Маяк light [pid, seconds, relic index]
 				this.lights.set(ev[1], { end: this.view.tm + (+ev[2] || 5), beacon: RELIC_IDS[ev[3] | 0] === 'beacon' });
 				break;
-			case 'horn': // [pid, x, y, radius, buff seconds] — only the initial 330 ms are visible
+			case 'horn': // [pid, x, y, radius, buff seconds, recipients] — only the initial 330 ms are visible
 				this.addTelegraph(this.itemFx, { sheet: 'item_horn', x: +ev[2], y: +ev[3], r: +ev[4] || RELIC_HORN.radius,
 					t: 0, life: 0.33 });
-				this.onEvent('horn', ev[1]);
+				this.onEvent('horn', ev[1], ev[6]);
 				break;
 			case 'up':
 				this.onEvent('up', ev[1]);

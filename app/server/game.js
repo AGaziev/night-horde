@@ -2517,12 +2517,14 @@ export class Room {
 
 	useHorn(h) {
 		const H = RELIC_HORN;
+		const recipients = [];
 		for (const o of this.heroes.values()) {
 			if (o.st !== 0 || o.offline || dist2(o.x, o.y, h.x, h.y) > H.radius ** 2) continue;
 			o.hornT = this.time + H.dur;
+			recipients.push(o.pid);
 			if (o.hp < o.maxHp) this.healSupport(h, o, H.heal);
 		}
-		this.fx.push(['horn', h.pid, Math.round(h.x), Math.round(h.y), H.radius, H.dur]);
+		this.fx.push(['horn', h.pid, Math.round(h.x), Math.round(h.y), H.radius, H.dur, recipients]);
 		return true;
 	}
 
