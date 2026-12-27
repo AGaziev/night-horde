@@ -83,8 +83,11 @@ async function harness({ reduce = false } = {}) {
 
 // The actual main.js handlers (`lvl`, `reforge`, the card's close hook) and pick/reroll/skip/ban over a real Game.
 function wire(ui, Game, r, sent, pid) {
-	const outbox = [], game = new Game({ send: (msg) => outbox.push(msg) }); game.me = pid; game.begin(r.startMsg());
-	ui.screen = 'game';
+	const outbox = [], game = new Game({ send: (msg) => outbox.push(msg) }); game.me = pid;
+	if (!r.lateDrafts.has(pid)) {
+		game.begin(r.startMsg());
+		ui.screen = 'game';
+	}
 	const handlers = new Map();
 	const net = { on: (name, fn) => handlers.set(name, fn), emit: (name, msg) => handlers.get(name)?.(msg) };
 	const lvl = mainSource.match(/net\.on\('lvl', \(msg\) => \{[\s\S]*?\n\}\);/)?.[0];
@@ -752,6 +755,89 @@ for (const scenario of ['lost pick', 'lost reply', 'lost reply + caravan', 'lost
 		}
 	});
 }
+
+test('#635: F5 до выхода на арену возвращает выбор или один результат принятой Кузни', async () => {
+	const sent = [], r = new Room('LATE', (pid, msg) => sent.push({ pid, msg: structuredClone(msg) }));
+	r.addPlayer(1, '1', 'knight');
+	r.start();
+	r.heroes.get(1).level = 6; // Три выбора до выхода на арену.
+	assert.equal(fixed(0.01, () => r.beginLateJoin(2, '2', 'witch')), null);
+	const h = r.lateDrafts.get(2);
+	const forgeIndex = h.offer.findIndex(c => c.id === 'forge');
+	assert.ok(forgeIndex >= 0);
+	const firstOffer = structuredClone(h.offer), firstEpoch = h.offerEpoch;
+	const [weapon] = h.weapons.values(), level = weapon.lvl, rerolls = h.rerolls;
+
+	const saved = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage'), tab = new Map();
+	Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: {
+		getItem: key => tab.get(key) ?? null, setItem: (key, value) => tab.set(key, String(value)),
+	} });
+	let env;
+	async function reload() {
+		env?.restore();
+		env = await harness();
+		sent.length = 0;
+		const w = wire(env.ui, env.Game, r, sent, h.pid);
+		env.ui.focusScreen = () => {};
+		const late = mainSource.match(/net\.on\('late', \(msg\) => \{[\s\S]*?\n\}\);/)[0];
+		const noop = () => {};
+		env.ui.show = screen => { env.ui.screen = screen; };
+		env.ui.renderLate = noop;
+		new Function('net', 'game', 'ui', 'state', 'stopGame', 'hordeUI', 'lobbyInvites', 'input', 'live', 'sound', late)(
+			w.net, w.game, env.ui, { resumeRoom: r.code }, noop, { stop: noop }, { update: noop },
+			{ setEnabled: noop }, { begin: noop }, { setMode: noop });
+		r.resync(h.pid);
+		w.deliver();
+		assert.equal(env.ui.screen, 'late');
+		assert.equal(w.game.running, false);
+		return w;
+	}
+	try {
+		let w = await reload();
+		env.ui.onPick(forgeIndex); // Первый запрос потерян до обработки.
+		assert.equal(w.outbox.at(-1).t, 'pick');
+		w = await reload();
+		assert.deepEqual(w.game.offer.choices, firstOffer);
+		assert.equal(w.game.offer.offerEpoch, firstEpoch);
+		assert.equal(w.game.offer.pending, 2);
+		assert.deepEqual(env.toasts, []);
+		assert.equal(weapon.lvl, level);
+		assert.equal(h.rerolls, rerolls);
+
+		env.ui.onPick(forgeIndex);
+		fixed(0.999, () => r.handle(h.pid, w.outbox.at(-1))); // Ответ потерян после обработки.
+		const next = structuredClone(h.offer), epoch = h.offerEpoch;
+		assert.notEqual(epoch, firstEpoch);
+		assert.ok(next.some(c => c.rar === 3));
+		for (let n = 0; n < 2; n++) {
+			w = await reload();
+			assert.deepEqual(env.toasts, n === 0 ? [forgeText(h.lastForge)] : []);
+			assert.deepEqual(w.sounds, n === 0 ? ['legendary'] : []);
+			assert.deepEqual(w.game.offer.choices, next);
+			assert.equal(w.game.offer.offerEpoch, epoch);
+			assert.equal(w.game.offer.pending, 1);
+			assert.equal(weapon.lvl, level + 2);
+			assert.equal(h.rerolls, rerolls + 1);
+			assert.equal(r.heroes.has(h.pid), false);
+		}
+		for (const pending of [1, 0]) {
+			assert.equal(w.game.offer.pending, pending);
+			env.ui.onSkip();
+			fixed(0.999, () => r.handle(h.pid, w.outbox.at(-1)));
+			w.deliver();
+			if (pending === 1) {
+				assert.ok(w.game.offer.choices.some(c => c.rar === 3));
+				assert.deepEqual(w.sounds, ['skip', 'legendary']);
+			}
+		}
+		assert.equal(r.heroes.get(h.pid), h);
+		assert.equal(sent.filter(x => x.pid === h.pid && x.msg.t === 'start').length, 1);
+	} finally {
+		env?.restore();
+		if (saved) Object.defineProperty(globalThis, 'sessionStorage', saved);
+		else delete globalThis.sessionStorage;
+	}
+});
 
 for (const [order, remaining] of [
 	['click result release', READ_MS - 1000],
