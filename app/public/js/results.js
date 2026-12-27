@@ -29,7 +29,7 @@ const plural = (n, one, few, many) => {
 };
 const times = (n) => `${n} ${plural(n, 'раз', 'раза', 'раз')}`;
 // #734: `revives` credits every helper of one lift, so the squad counts the falls that ended in a lift.
-// `downs` leaves dropped connections out while `lifted` does not: the smaller of the two, hero by hero.
+// Старые карточки без полного журнала могли пропустить падение при обрыве связи.
 const teamLifts = (c) => c.players.reduce((n, p) => n + Math.min(p.lifted ?? 0, p.downs ?? 0), 0);
 const STATE = { alive: 'на ногах', down: 'лежит', offline: 'вне сети' };
 const TITLE = (c) => (c.grade === 2 ? 'Владыка повержен' : c.win ? 'Ночь пережита' : 'Орда победила');

@@ -106,7 +106,7 @@ const revive = (r, helper, down) => {
 	console.log('3 lying at the end: OK');
 }
 
-// --- 4. a dropped connection is not a down by enemies; it shows as offline and a drop ---
+// --- 4. потеря связи у стоящего героя: одно падение без подъёма ---
 {
 	const r = room(['knight', 'witch']);
 	run(r, 10);
@@ -115,9 +115,10 @@ const revive = (r, helper, down) => {
 	const c = cardOf(r);
 	const p = pl(c, 2);
 	assert.equal(p.state, 'offline');
-	assert.equal(p.downs, 0, 'offline does not count as a down');
+	assert.deepEqual(p.downsAt, [10]);
+	assert.equal(p.downs, 1);
 	assert.equal(p.drops, 1);
-	assert.equal(c.group.downs, 0);
+	assert.deepEqual(c.group, { downs: 1, lifted: 0, revives: 0 });
 	console.log('4 offline: OK');
 }
 

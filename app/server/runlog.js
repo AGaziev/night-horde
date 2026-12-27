@@ -706,6 +706,20 @@ function eventOutcome(log, event, def) {
 	return def?.done?.[event.res];
 }
 
+// Для итогов считаем сам переход в лежачее состояние, а не все обрывы связи.
+// Награды за боевые падения уже назначены. Тот же журнал доступен у архивных карточек.
+function withOfflineFalls(card, log) {
+	if (!card.group || !Array.isArray(card.players)) return card;
+	let added = 0;
+	const players = card.players.map(p => {
+		const downs = log.team.find((t, i) => (t.pid ?? i + 1) === p?.pid)?.downs;
+		if (!downs || downs.length <= p.downs || !downs.some(([, cause]) => cause === 'offline')) return p;
+		added += downs.length - p.downs;
+		return { ...p, downs: downs.length, downsAt: downs.map(([at]) => Math.round(at)) };
+	});
+	return added ? { ...card, players, group: { ...card.group, downs: card.group.downs + added } } : card;
+}
+
 // v23 results card (`over.card`): what the results screen and the shared card show, names resolved, small.
 function resultsCard(log, heroes, telemetry) {
 	const lordBy = log.finale?.by ?? {};
@@ -747,7 +761,7 @@ function resultsCard(log, heroes, telemetry) {
 	});
 	const top = players.flatMap((p) => p.weapons.slice(0, 1).map((w) => ({ name: p.name, weapon: w[0], dmg: w[1], pct: w[2] }))).sort((a, b) => b.dmg - a.dmg)[0] ?? null;
 	const F = log.finale;
-	return {
+	return withOfflineFalls({
 		id: log.id, v: log.v, daily: log.daily ?? null, mode: log.mode, len: log.runLength, time: log.time, win: log.win, grade: log.grade ?? (log.win ? 1 : 0), kills: log.kills,
 		players, top, awards: awards(players, log),
 		group: { downs: players.reduce((s, p) => s + p.downs, 0), lifted: players.reduce((s, p) => s + p.lifted, 0), revives: players.reduce((s, p) => s + p.revives, 0) },
@@ -760,7 +774,7 @@ function resultsCard(log, heroes, telemetry) {
 			const D = EVENTS[EVENT_INDEX[e.id]] ?? hunts[e.id] ?? routes[e.id];
 			return [D?.name ?? e.id, e.at, eventOutcome(log, e, D) ?? '', (D?.done?.length ?? 0) < 2 ? null : e.res === 1];
 		}),
-	};
+	}, log);
 }
 
 // Short human summary in Russian on top of the log.
@@ -899,6 +913,8 @@ function damageTitle(players, pid, teamSize = players?.length) {
 	return leader ? 'Главный калибр' : 'За урон';
 }
 
+const rescueText = (n) => `помог поднять союзника ${n} ${plural(n, 'раз', 'раза', 'раз')}`;
+
 // v23: playful titles for the results card, in priority order. Group titles go to the single best one (a tie gives
 // nobody); in a group a player holds at most two, the next title goes to the best of the rest, so the titles spread.
 // Solo gets the personal ones it earned.
@@ -924,7 +940,7 @@ export function awards(players, log) {
 	// #208 wave 2: whoever broke the most chains of «Капкан» off his allies.
 	const broke = log.finale?.trap?.freedBy ?? {};
 	if (group) add('chain', '⛓', 'Цепи разбиты', best((p) => broke[p.name] ?? 0), (p) => `союзников из капкана: ${broke[p.name]}`);
-	add('rescuer', '✚', 'Спасатель', best((p) => p.revives), (p) => `поднял союзников ${p.revives} ${plural(p.revives, 'раз', 'раза', 'раз')}`);
+	add('rescuer', '✚', 'Спасатель', best((p) => p.revives), (p) => rescueText(p.revives));
 	if (group) {
 		add('kills', '☠', 'Больше всех убийств', best((p) => p.kills), (p) => `${fmtNum(p.kills)} ${plural(p.kills, 'враг', 'врага', 'врагов')}`);
 		const damage = best((p) => p.dmg);
@@ -1106,12 +1122,19 @@ export class RunStore {
 	getCard(id) {
 		const record = this.getRecord(id);
 		if (!record || record.log.ruleset === 'horde' || record.log.ruleset === 'living') return null;
-		const { card, log } = record;
-		if (!card) return resultsCard(log);
+		const { log } = record;
+		if (!record.card) return resultsCard(log);
+		const card = withOfflineFalls(record.card, log);
 		// Keep archived awards intact, including ties and missing awards. Only refresh the label.
 		if (!Array.isArray(card.awards)) return card;
-		const awards = card.awards.map((a) => a?.id === 'dmg'
-			? { ...a, title: damageTitle(card.players, a.pid, log.team.length) } : a);
+		const awards = card.awards.map((a) => {
+			if (a?.id === 'dmg') return { ...a, title: damageTitle(card.players, a.pid, log.team.length) };
+			if (a?.id === 'rescuer') {
+				const n = card.players?.find(p => p?.pid === a.pid)?.revives;
+				if (Number.isInteger(n)) return { ...a, text: rescueText(n) };
+			}
+			return a;
+		});
 		return { ...card, awards };
 	}
 
