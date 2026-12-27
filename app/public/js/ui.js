@@ -2262,10 +2262,10 @@ export class UI {
 		const bottom = (n) => (n && !n.closest('[hidden]') && n.getClientRects().length ? n.getBoundingClientRect().bottom : 0);
 		// The second notice (heart after the dawn bonus) can reach the zooming banner.
 		const warning = this.hasProtectedBanner() ? bottom($('banner')) : 0;
-		// #670. The hand occupies the left column only. Its height can push
-		// right-hand notices down onto the team commands and dash.
-		const hand = this.smithy?.game?.forgeItems && !this.smithy.game.forgeLevels && !this.smithy.panel.hidden;
-		const hud = hand ? Math.max(bottom(document.querySelector('.hud-center')), bottom(document.querySelector('.hud-right')))
+		// Раскрытый выбор в левой колонке не занимает место под уведомлениями справа.
+		const panel = this.smithy?.panel;
+		const leftHand = panel && !panel.hidden && panel.parentNode === $('hud-smithy');
+		const hud = leftHand ? Math.max(bottom(document.querySelector('.hud-center')), bottom(document.querySelector('.hud-right')))
 			: bottom(document.querySelector('.hud-top'));
 		const top = Math.round(Math.max(hud, bottom($('hud-boss')), Math.ceil(warning)));
 		if (top !== this.railTop) { this.railTop = top; root.style.setProperty('--hud-rail-top', `${top}px`); }
