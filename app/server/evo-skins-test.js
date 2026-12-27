@@ -74,3 +74,32 @@ test('#687 A new little bell is in sight as soon as it can be butted, however la
 	assert.deepEqual(drawn(next, null, 10.1, 1), [100, 300]);
 	assert.deepEqual(drawn(next, next, 10.15, .5), [100, 300], 'and the next packet does not hide it again');
 });
+
+test('#762 Верёвка от руки проходит поверх элиты, а витки снимаются с её силуэта', async () => {
+	const { drawRope } = await import('../public/js/evo-ranger-rope.js');
+	const { ENEMY_TYPES, ST } = await import('../public/shared/content.js');
+	const { E_STRIDE } = await import('../public/js/game.js');
+	const body = Array(E_STRIDE).fill(0);
+	body[0] = 9;
+	body[1] = ENEMY_TYPES.indexOf('ghoul');
+	body[5] = ST.elite;
+	const game = { view: { b: { e: body } }, enemyPos: id => id === 9 ? { x: 65, y: 0 } : { x: 100, y: 0 } };
+	const rope = { img: {}, cw: 32, ch: 8 };
+	for (const phase of [1, 2]) {
+		let state = { clip: false, x: 0 };
+		const stack = [], segments = [];
+		const ctx = {
+			globalAlpha: 1, save() { stack.push({ ...state }); }, restore() { state = stack.pop(); },
+			beginPath() {}, rect() {}, moveTo() {}, arc() {}, rotate() {},
+			clip() { state.clip = true; }, translate(x) { state.x += x; },
+			drawImage() { segments.push({ ...state }); },
+		};
+		const renderer = { sprites: { get: key => key === 'evo_ranger_rope' ? rope : null } };
+		drawRope({ game, ctx, renderer, layer: 'front', events: [], own: true, x: 0, y: 0, tm: 1, t: 1,
+			extra: [[phase, 0, 300, 1, 100, 0, 350, 1, 0, 2, 3, 4, 5, 6, 7]] });
+		assert(segments.some(s => s.clip), 'витки обходят элиту');
+		const hand = segments.filter(s => s.x === 10);
+		assert(hand.length && hand.every(s => !s.clip), 'верёвка от руки рисуется без выреза');
+		assert.equal(stack.length, 0);
+	}
+});

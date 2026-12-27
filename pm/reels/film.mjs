@@ -18,7 +18,7 @@ const here = path.dirname(fileURLToPath(import.meta.url)), app = path.join(here,
 const [wanted = 'all', out = path.join(here, '../../../night-horde-media/в работе/horde-709/reels')] = process.argv.slice(2);
 const moves = Object.keys(MOVES);
 const names = wanted === 'all' ? Object.keys(scenes) : wanted.split(',');
-const size = { width: 960, height: 540 }, TICK = 1000 / 30, SIGN = 1.3, BRIGHT = 'brightness(1.45) saturate(1.1)';
+const size = { width: 1280, height: 720 }, TICK = 1000 / 30, SIGN = 1.3, BRIGHT = 'brightness(1.45) saturate(1.1)';
 
 // Where the camera stands at t: an easy glide between the keys [t, x, y, width].
 function camera(keys, t) {
@@ -68,10 +68,10 @@ function direct({ origin, from, hide }) {
 }
 // The frame: the game canvas a little brighter than the night, and the mark of the movement at the bottom, where it hides nobody.
 function shoot({ sign, bright }) {
-	const { game, renderer } = __nh, f = window.__frame ??= Object.assign(document.createElement('canvas'), { width: innerWidth, height: innerHeight });
+	const { game, renderer } = __nh, f = window.__frame ??= Object.assign(document.createElement('canvas'), { width: 960, height: 540 });
 	const c = f.getContext('2d'), at = renderer.toScreen(game.local.x, game.local.y, {});
 	c.filter = bright;
-	c.drawImage(renderer.canvas, 0, 0);
+	c.drawImage(renderer.canvas, 0, 0, f.width, f.height);
 	c.filter = 'none';
 	if (sign) {
 		const { cell, word, k } = sign, icons = window.__moves, h = 60;

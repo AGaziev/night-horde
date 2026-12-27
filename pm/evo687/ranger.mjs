@@ -66,6 +66,16 @@ const crowd = ({ spawn }) => {
 	for (let i = 0; i < 150; i++) { const a = i * 2.4, r = 170 + 38 * Math.sqrt(i); spawn(Math.cos(a) * r, Math.sin(a) * r, kinds[i % 10], 1.3); }
 };
 export const scenes = {
+	// Один и тот же обход и отход в обеих версиях «Снопа».
+	sheafCompare: {
+		cards: ['teeth', 'rangerSheaf'], hp: 1000, setup: ring, seed: 762,
+		async play({ press }) {
+			for (let lap = 0; lap < 2; lap++) {
+				for (const key of ['W', 'WD', 'D', 'SD', 'S', 'SA', 'A', 'WA']) await press(key, 550);
+			}
+			await press('A', 3300);
+		},
+	},
 	sheafCrowd: wave(['rangerSheaf'], () => loop(), 290, 16, { setup: crowd, hp: 1500 }),
 	nooseCrowd: wave(['rangerSheaf', 'rangerNoose'], () => loop(), 290, 16, { setup: crowd, hp: 1500 }),
 	focus: {
