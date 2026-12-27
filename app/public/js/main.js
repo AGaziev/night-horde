@@ -279,6 +279,7 @@ function syncCampPages(leaving = false) {
 }
 
 function stopGame() {
+	ui.clearReforgeReceipts();
 	if (game.smithy) ui.smithy.stop();
 	input.onSmithy = null;
 	game.forgePause = null;
@@ -360,18 +361,37 @@ function announceRescue() {
 
 // Network events
 
-net.on('status', ({ connected, transport }) => {
+net.on('status', ({ connected, transport, replaced }) => {
 	if (!connected) game.clearRescue();
 	if (!connected && game.smithy) ui.smithy.stop();
 	hordeUI.connection();
 	chat.connection(connected);
 	if (!connected) speech.connect(null);
 	ui.setNet(transport, net.ping, connected);
-	ui.setConnecting(!connected);
+	ui.setConnecting(!connected && !replaced);
+	if (replaced) $('session-replaced').showModal();
 });
 net.on('ping', (ping) => ui.setNet(net.transport, ping, net.connected));
 
+function finishLegacyReforgeSync(pid) {
+	game.restoreLegacyReforges = false;
+	for (const slot of ['nh.lastForge', 'nh.lastReforgeEvent']) {
+		const key = slot + '.' + pid;
+		// После восстановления без награды следующий живой результат точно новый.
+		if (game.reforgeReceipt(slot).seen && game.reforgeReceipt(key).seen === null) {
+			game.saveReforgeReceipt(key, { seen: '' });
+		}
+	}
+}
+// Room.resync присылает историю чата после личных наград. Дальше приходят уже новые результаты.
+net.on('chat', msg => { if (game.restoreLegacyReforges && Array.isArray(msg.log)) finishLegacyReforgeSync(game.me); });
 net.on('welcome', (msg) => {
+	game.restoreLegacyReforges = !!msg.room;
+	if (!msg.room) finishLegacyReforgeSync(msg.pid);
+	ui.clearReforgeReceipts();
+	if (game.me !== msg.pid && ui.forgeBusy()) {
+		ui.hideOffer(); // сбрасывает таймер и выбор, ожидавший за чужой карточкой
+	}
 	net.smithy = msg.smithy === true;
 	net.forgeItems = msg.forgeItems === true;
 	net.forgeLevels = msg.forgeLevels === true;
@@ -774,8 +794,14 @@ net.on('ps', (msg) => {
 // #40 / #151: the item slots, also after a reconnect or a spent totem; `ready` — server time the active item is ready.
 net.on('rel', (msg) => {
 	if (!game.running || !Array.isArray(msg.ids)) return;
+	const previousReady = game.relicReady;
 	game.relics = msg.ids.filter((id) => RELICS[id]);
 	game.relicReady = msg.ready && typeof msg.ready === 'object' ? { ...msg.ready } : {};
+	game.relicTime = Number.isFinite(msg.time) ? msg.time : 0;
+	const id = game.activeRelic();
+	// После потери ответа на применение новый срок может оказаться уже в прошлом.
+	if (id && (game.relicRemaining(id) > 0 || game.relicReady[id] > previousReady[id])) game.pendingReadyRelic = id;
+	else if (id !== game.pendingReadyRelic) game.pendingReadyRelic = null;
 });
 
 // #147: 20 s after the own fusion — a banner with the duo's measured dps against what its parts dealt right before it.
@@ -874,18 +900,28 @@ net.on('reforge', (msg) => {
 	if (msg.forge) net.emit('reforge', msg.forge);
 	// F5 keeps the tab's session but loses the held card. Remember the two receipts separately:
 	// the toast for a caravan/outpost must never evict a forge result that was already shown.
-	const slot = msg.source === 'forge' ? 'lastForge' : 'lastReforgeEvent';
-	const key = 'nh.' + slot;
-	if (msg.eventId) {
-		if (game[slot] === msg.eventId) return;
-		try { if (sessionStorage.getItem(key) === msg.eventId) return; } catch { /* storage unavailable */ }
+	// В одном забеге у разных игроков могут совпасть eventId.
+	const slot = msg.source === 'forge' ? 'nh.lastForge' : 'nh.lastReforgeEvent';
+	const key = `${slot}.${game.me}`;
+	const receipt = msg.eventId && game.reforgeReceipt(key, msg.eventId);
+	if (receipt) {
+		if (game.restoreLegacyReforges) {
+			if (receipt.seen === null && game.reforgeReceipt(slot).seen === msg.eventId) {
+				// Общий ID без владельца. Личный просмотр запишем только по нажатию.
+				receipt.seen = '';
+				receipt.manual = { id: msg.eventId, source: msg.source, text: reforgeMessage(msg) };
+				game.saveReforgeReceipt(key, receipt);
+			}
+			ui.restoreReforgeReceipts(game, msg.eventId);
+		}
+		if (receipt.seen === msg.eventId || receipt.manual?.id === msg.eventId) return;
 	}
 	const held = ui.showForgeResult(msg);
 	if (held === 'again') return;
 	if (!held) ui.toast(reforgeMessage(msg), 'info');
-	if (msg.eventId) {
-		game[slot] = msg.eventId;
-		try { sessionStorage.setItem(key, msg.eventId); } catch { /* keep the in-page marker */ }
+	if (receipt) {
+		receipt.seen = msg.eventId;
+		game.saveReforgeReceipt(key, receipt);
 	}
 	if (msg.result) sound.legendary();
 });
@@ -1552,7 +1588,6 @@ function updateItemButton() {
 		icon.textContent = R.icon;
 		btn.replaceChildren(atlasIcon(icon, 'item', id), document.createTextNode(''));
 		btn.dataset.item = id;
-		btn.dataset.peak = '0';
 	}
 	if (btn.textContent !== label) btn.lastChild.data = label.slice(R.icon.length);
 	if (btn.getAttribute('aria-label') !== accessible) btn.setAttribute('aria-label', accessible);
@@ -1561,11 +1596,10 @@ function updateItemButton() {
 	const dash = $('hud-dash').getBoundingClientRect();
 	const right = dash.width && !shortLandscape.matches ? `${Math.round(innerWidth - dash.left + 12)}px` : '';
 	if (btn.style.right !== right) btn.style.right = right;
-	// Announce the moment it is ready again after a real cooldown (the label alone changes silently).
-	// #151 wave 2: a swap or an awakening puts another item on the button — its cooldown starts a new count.
-	const peak = Math.max(+btn.dataset.peak || 0, left);
-	if (left === 0 && peak >= 3) ui.toast(`${R.icon} ${R.name}: можно применить`, 'info');
-	btn.dataset.peak = left === 0 ? '0' : String(peak);
+	if (left === 0 && game.pendingReadyRelic === id) {
+		game.pendingReadyRelic = null;
+		ui.toast(`${R.icon} ${R.name}: можно применить`, 'info');
+	}
 }
 
 let last = performance.now();

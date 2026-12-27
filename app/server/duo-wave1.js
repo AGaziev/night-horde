@@ -208,7 +208,7 @@ export function icefortressTick(room, h, w, L) {
 		&& !(e.thawT > room.time) && !(e.frozenT > room.time);
 	room.orbitHits(h, L, h.mods.dmgMul, h.mods.areaMul, h.mods.amount, src, {
 		// Own blades never hit a statue: a physical hit would shatter it at once and there would be no wall.
-		skip: e => e.statueUntil > room.time,
+		skip: e => e.statueOwner === h && e.statueUntil > room.time,
 		mul: e => canFreeze(e) ? L.freezeHit : 1,
 		onHit: e => {
 			if (e.dead || e.boss) return;
@@ -256,9 +256,9 @@ export function breakStatue(room, e) {
 export function firestepCast(room, h, w, L, dmg, src) {
 	const range = L.range * h.mods.areaMul;
 	const ang = room.bladeAim(h, range);
-	const hit = [];
-	room.bladeArc(h, ang, L.arc, range, dmg, src, 0, hit);
-	if (w.lvl >= 4) room.bladeArc(h, ang + Math.PI, L.back, range, dmg, src, 0, hit);
+	const struck = L.back > 0 ? new Set() : null;
+	room.bladeArc(h, ang, L.arc, range, dmg, src, 0, null, null, h, struck);
+	room.bladeArc(h, ang + Math.PI, L.back, range, dmg, src, 0, null, null, h, struck);
 	w.t = L.cd * h.mods.cdMul;
 }
 

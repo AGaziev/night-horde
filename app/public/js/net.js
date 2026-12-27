@@ -22,9 +22,15 @@ function writeSid(sid) {
 	} catch { /* storage unavailable */ }
 }
 
+function connectionQuery({ sid, tab }, stream) {
+	const query = `sid=${encodeURIComponent(sid)}&tab=${tab}`;
+	return stream === undefined ? query : `${query}&stream=${stream}`;
+}
+
 export class Net {
 	constructor() {
 		this.sid = readSid();
+		this.tab = 0;
 		this.name = '';
 		this.invites = false;
 		this.portal = true;
@@ -75,6 +81,7 @@ export class Net {
 				if (!res.ok) throw new Error('HTTP ' + res.status);
 				const data = await res.json();
 				this.sid = data.sid;
+				this.tab = data.tab ?? 0;
 				this.name = data.name || '';
 				this.invites = data.invites === true;
 				this.portal = data.portal !== false;
@@ -95,11 +102,15 @@ export class Net {
 		else this.connectWs(id);
 	}
 
+	transportQuery(stream) {
+		return `${connectionQuery(this, stream)}&v=${PROTO}&living=${LIVING_PROTOCOL}`;
+	}
+
 	connectWs(id) {
 		const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
 		let ws;
 		try {
-			ws = new WebSocket(`${proto}//${location.host}/ws?sid=${encodeURIComponent(this.sid)}&v=${PROTO}&living=${LIVING_PROTOCOL}`);
+			ws = new WebSocket(`${proto}//${location.host}/ws?${this.transportQuery()}`);
 		} catch {
 			this.fallbackToSse(id);
 			return;
@@ -128,6 +139,7 @@ export class Net {
 			clearTimeout(timer);
 			if (id !== this.attempt) return;
 			this.ws = null;
+			if (ev.code === 4000) return this.onReplaced();
 			if (ev.code === 4001) {
 				this.resetSession();
 				return;
@@ -149,7 +161,7 @@ export class Net {
 	}
 
 	connectSse(id) {
-		const es = new EventSource(`/api/events?sid=${encodeURIComponent(this.sid)}&v=${PROTO}&living=${LIVING_PROTOCOL}`);
+		const es = new EventSource(`/api/events?${this.transportQuery(id)}`);
 		this.es = es;
 		let gotMessage = false;
 		es.onmessage = (ev) => {
@@ -160,6 +172,9 @@ export class Net {
 			}
 			this.receive(ev.data);
 		};
+		es.addEventListener('replaced', () => {
+			if (id === this.attempt) this.onReplaced();
+		});
 		es.onerror = () => {
 			if (id !== this.attempt) return;
 			es.close();
@@ -212,6 +227,16 @@ export class Net {
 		this.emit('status', { connected: true, transport });
 	}
 
+	onReplaced() {
+		clearTimeout(this.reconnectTimer);
+		this.attempt++;
+		this.es?.close();
+		this.es = null;
+		this.connected = false;
+		this.cancelPosts();
+		this.emit('status', { connected: false, transport: this.transport, replaced: true });
+	}
+
 	onDisconnected(hadMessages) {
 		this.connected = false;
 		this.cancelPosts();
@@ -238,11 +263,12 @@ export class Net {
 	}
 
 	// #724: the server kept this player's place in a run under the sid of a closed tab: go on with that sid.
-	resume(sid) {
+	resume(sid, tab) {
 		const { ws, es } = this;
 		this.ws = this.es = null;
 		this.connected = false;
 		this.sid = sid;
+		this.tab = tab ?? 0;
 		writeSid(sid);
 		this.connect(); // a new attempt: late events of the old connection are ignored
 		try { ws?.close(); } catch { /* ignore */ }
@@ -267,7 +293,7 @@ export class Net {
 			this.onSnapshot(msg);
 			return;
 		}
-		if (msg.t === 'resume') return this.resume(msg.sid);
+		if (msg.t === 'resume') return this.resume(msg.sid, msg.tab);
 		if (msg.t === 'start') this.resetSnapshots();
 		if (msg.t === 'pause') {
 			this.pausedKeySq = msg.on ? msg.keySq ?? -1 : -1;
@@ -391,7 +417,7 @@ export class Net {
 		this.posting = request;
 		const timeout = setTimeout(() => request.controller.abort(), POST_TIMEOUT);
 		try {
-			const res = await fetch(`/api/send?sid=${encodeURIComponent(this.sid)}`, {
+			const res = await fetch(`/api/send?${connectionQuery(this, request.attempt)}`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify(request.batch.length === 1 ? request.batch[0] : request.batch),

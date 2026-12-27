@@ -914,6 +914,9 @@ export class UI {
 		const text = lobbyConditions(lobby);
 		const settings = $('lobby-settings');
 		settings.hidden = !isHost;
+		if (isHost && lobby.startsAt != null && settings.open && settings.contains(document.activeElement)) {
+			$('camp-conds').querySelector('button')?.focus({ preventScroll: true });
+		}
 		if (!isHost || lobby.startsAt != null) settings.open = false;
 		$('lobby-settings-conditions').textContent = text;
 		$('lobby-conditions-box').hidden = isHost;
@@ -1517,6 +1520,39 @@ export class UI {
 		return true;
 	}
 
+	restoreReforgeReceipts(game, eventId) {
+		for (const [slot, id] of [['nh.lastForge', 'read-forge'], ['nh.lastReforgeEvent', 'read-reforge-event']]) {
+			const key = slot + '.' + game.me;
+			const { manual } = game.reforgeReceipt(key, eventId);
+			if (!manual) continue;
+			const button = $(id);
+			button.textContent = manual.source === 'forge' ? 'Результат Кузни'
+				: manual.source === 'caravan' ? 'Награда каравана' : 'Награда аванпоста';
+			button.hidden = false;
+			button.onclick = () => {
+				button.hidden = true;
+				button.onclick = null;
+				this.reforgeReadToast?.remove();
+				this.reforgeReadToast = this.toast(manual.text, 'info');
+				// За время ожидания могла быть показана новая награда.
+				const latest = game.reforgeReceipt(key);
+				delete latest.manual;
+				latest.seen ||= manual.id;
+				game.saveReforgeReceipt(key, latest);
+			};
+		}
+	}
+
+	clearReforgeReceipts() {
+		for (const id of ['read-forge', 'read-reforge-event']) {
+			const button = $(id);
+			button.hidden = true;
+			button.onclick = null;
+		}
+		this.reforgeReadToast?.remove();
+		this.reforgeReadToast = null;
+	}
+
 	forgeBusy() { return !!this.forge; }
 
 	// An offer that arrives while the result is on screen waits behind it; one that comes instead of the result
@@ -1918,11 +1954,11 @@ export class UI {
 			this.set('hud-hp-fill', 'width', `${Math.min(100, (hp / maxHp) * 100).toFixed(1)}%`);
 			this.set('hud-hp-text', 'text', `${Math.ceil(hp)} / ${maxHp}`);
 			this.set('hud-down', 'hidden', row[P.st] !== 1);
-			this.syncOfferDowned(row[P.st] === 1, game.offer?.pending | 0);
 			this.updateDownText(game.beingRevived);
 			this.set('hud-spectate', 'hidden', !watch);
 			this.set('spectate-name', 'text', !watch ? '' : game.spectate === null ? 'Смотреть за союзником' : 'Смотрим: ' + game.meta(game.spectate).name);
 			this.set('spectate-self', 'hidden', !watch || game.spectate === null);
+			this.syncOfferDowned(row[P.st] === 1, game.offer?.pending | 0);
 			const w = Array.isArray(row[P.w]) ? row[P.w] : [];
 			if (this.freedSlot && (performance.now() > this.freedSlot.until || w.length > this.freedSlot.count)) this.freedSlot = null;
 			const freed = !!this.freedSlot && w.length < MAX_WEAPONS;
@@ -2504,16 +2540,15 @@ export class UI {
 		}
 		if (defer === !!this.offerDefer) return;
 		this.offerDefer = defer;
+		if (defer && this.levelup.contains?.(document.activeElement)) {
+			const next = [$('spectate-prev'), $('hud-pause')].find((n) => n && !n.closest('[hidden]') && n.getClientRects?.().length);
+			if (next) next.focus({ preventScroll: true }); else document.activeElement?.blur?.();
+		}
 		this.levelup.classList.toggle('defer', defer);
 		if (this.forge && !this.forgeDownPause !== !defer) { this.forgeDownPause = defer; this.holdForgeClock(); }
 		const live = $('offer-live');
 		if (live) live.textContent = defer ? 'Выбор улучшения отложен до подъёма' : this.levelup.hidden ? '' : 'Выбор улучшения снова доступен';
-		if (defer) {
-			if (this.levelup.contains?.(document.activeElement)) {
-				const next = [$('spectate-prev'), $('hud-pause')].find((n) => n && !n.closest('[hidden]') && n.getClientRects?.().length);
-				if (next) next.focus({ preventScroll: true }); else document.activeElement?.blur?.();
-			}
-		} else if (!this.levelup.hidden) { this.placeOffer(true); this.levelupMore(); }
+		if (!defer && !this.levelup.hidden) { this.placeOffer(true); this.levelupMore(); }
 	}
 
 	offerDeferred() { return !!this.offerDefer; }

@@ -2150,9 +2150,17 @@ export class Room {
 			const hint = reactionHint(c.id, mine) ?? reactionHint(c.id, team);
 			if (hint) c.reactHint = { name: REACTIONS[hint.reaction].name, withName: weaponDef(hint.with).name, ally: !mine.includes(hint.with) };
 		}
-		const syn = SYNERGIES.find((x) => (c.kind === 'weapon' && x.weapon === c.id && h.passives.has(x.passive))
-			|| (c.kind === 'passive' && x.passive === c.id && h.weapons.has(x.weapon)));
-		if (syn) c.synHint = { withName: c.kind === 'weapon' ? PASSIVES[syn.passive].name : WEAPONS[syn.weapon].name, desc: syn.desc };
+		for (const { weapon, relic, passive, desc } of SYNERGIES) {
+			const partner = relic ?? weapon;
+			if (c.kind === 'passive' && c.id === passive && (relic ? h.relics : h.weapons).has(partner)) {
+				c.synHint = { withName: (relic ? RELICS : WEAPONS)[partner].name, desc };
+				break;
+			}
+			if (c.kind === (relic ? 'relic' : 'weapon') && c.id === partner && h.passives.has(passive)) {
+				c.synHint = { withName: PASSIVES[passive].name, desc };
+				break;
+			}
+		}
 	}
 
 	// --- v20: overclocks and banishing ---
@@ -2477,10 +2485,11 @@ export class Room {
 	// #151 wave 2: rebuild the item cards of an open offer after the belt changed. A card that can no longer be taken is
 	// dropped; an offer left empty becomes an ordinary one. Returns true when the offer changed.
 	refreshRelicCards(h) {
-		if (!h.offer?.some((c) => c.kind === 'relic')) return false;
+		if (!h.offer?.some((c) => c.kind === 'relic' || (c.kind === 'passive' && c.id === 'counterweight' && !c.synHint && h.relics.has('ward')))) return false;
 		const before = JSON.stringify(h.offer);
 		const next = [];
 		for (const c of h.offer) {
+			if (c.kind === 'passive') this.waveHints(h, c);
 			if (c.kind !== 'relic') next.push(c);
 			else if (this.relicOffered(h, c.id, true)) next.push({ ...this.relicCard(h, c.id), ...(c.trophy ? { trophy: 1 } : {}) });
 		}
@@ -2520,6 +2529,7 @@ export class Room {
 			list.sort((a, b) => b.lvl - a.lvl);
 			if (list.length) card.duoHints = list.slice(0, 2);
 		}
+		this.waveHints(h, card);
 		return card;
 	}
 
@@ -7633,13 +7643,14 @@ export class Room {
 
 	// One blade arc: `arc` degrees wide toward `ang`. The 'arc' event draws exactly this sector at the swing's origin.
 	// kind: 0 steel, 1 thunder, 2 thunder (3rd swing). `hit` gets the enemies still alive after it; `mul(e)` scales per enemy.
-	bladeArc(h, ang, arc, range, dmg, src, kind = 0, hit = null, mul = null, origin = h, targets = null) {
+	bladeArc(h, ang, arc, range, dmg, src, kind = 0, hit = null, mul = null, origin = h, struck = null, targets = null) {
 		if (!(arc > 0)) return 0;
 		const half = (arc * Math.PI) / 360;
 		this.fx.push(['arc', h.pid, Math.round(ang * 100), Math.round(arc), Math.round(range), round3(origin.x), round3(origin.y), kind]);
 		let n = 0;
 		for (const e of this.grid.query(origin.x, origin.y, range + MAX_ENEMY_R, this.q2)) {
-			if (e.dead || !circleOverlapsArc(e.x, e.y, e.r, origin.x, origin.y, ang, half, range)) continue;
+			if (e.dead || struck?.has(e) || !circleOverlapsArc(e.x, e.y, e.r, origin.x, origin.y, ang, half, range)) continue;
+			struck?.add(e);
 			targets?.add(e);
 			n++;
 			this.hurtEnemy(e, mul ? dmg * mul(e) : dmg, h, src);
@@ -7950,7 +7961,7 @@ export class Room {
 	whipSwing(h, L, range, dmg) {
 		const ang = this.bladeAim(h, range);
 		const targets = new Set();
-		const cut = (angle, arc) => this.bladeArc(h, angle, arc, range, dmg, SRC.whip, 0, null, null, h, targets);
+		const cut = (angle, arc) => this.bladeArc(h, angle, arc, range, dmg, SRC.whip, 0, null, null, h, null, targets);
 		const n = cut(ang, L.arc) + cut(ang + Math.PI, L.back);
 		if (targets.size >= BLADE_MEND.hits && h.st === 0 && this.time >= (h.mendT ?? 0)) {
 			h.mendT = this.time + BLADE_MEND.every;

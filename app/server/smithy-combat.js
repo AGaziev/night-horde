@@ -224,7 +224,7 @@ function swing(c) {
 	const { room, h, L, area, dmg, a, src } = c;
 	const r = L.range * area;
 	const targets = new Set();
-	const cut = (angle, arc) => room.bladeArc(h, angle, arc, r, dmg, src, 0, null, null, h, targets);
+	const cut = (angle, arc) => room.bladeArc(h, angle, arc, r, dmg, src, 0, null, null, h, null, targets);
 	cut(a, L.arc);
 	cut(a + Math.PI, stanceBack(h, L.back));
 	if (targets.size >= BLADE_MEND.hits && room.time >= (h.mendT ?? 0)) {
