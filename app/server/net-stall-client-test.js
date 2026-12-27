@@ -198,7 +198,34 @@ for (const transport of ['WS', 'SSE']) {
 			e.advance(1500);
 			assert.equal(net.connected, true);
 			assert.equal(connections.length, 2);
-			assert.equal(connections[1].url, connections[0].url);
+			const first = new URL(connections[0].url, 'http://test');
+			const next = new URL(connections[1].url, 'http://test');
+			if (sse) {
+				assert.notEqual(next.searchParams.get('stream'), first.searchParams.get('stream'));
+				next.searchParams.delete('stream');
+				first.searchParams.delete('stream');
+			}
+			assert.equal(next.href, first.href);
 		} finally { e.restore(); }
 	});
 }
+
+test('#729: команда готовности адресована потоку своей вкладки', async () => {
+	const e = env();
+	try {
+		const { net } = await connected(e, { sse: true });
+		const post = Promise.withResolvers();
+		globalThis.fetch = async (url, options) => {
+			post.resolve({ query: new URL(url, 'http://test').searchParams, body: JSON.parse(options.body) });
+			return new Response(null, { status: 204 });
+		};
+		net.send({ t: 'ready', v: true });
+		const { query, body } = await post.promise;
+		const stream = new URL(e.sources[0].url, 'http://test').searchParams;
+		assert.deepEqual(body, { t: 'ready', v: true });
+		for (const key of ['sid', 'tab', 'stream']) {
+			assert.ok(query.get(key), key);
+			assert.equal(query.get(key), stream.get(key), key);
+		}
+	} finally { e.restore(); }
+});

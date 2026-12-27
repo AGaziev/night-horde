@@ -285,10 +285,14 @@ function protoOf(url) {
 	return Number.isInteger(v) && v > 0 ? v : 10;
 }
 
+function tabOf(url) {
+	return Number(url.searchParams.get('tab') ?? SID_RE.exec(url.searchParams.get('sid')).groups.tab ?? 0);
+}
+
 function attach(s, conn, url) {
 	// Номер выдаётся при открытии страницы. После обрыва вкладка приходит со своим прежним номером.
 	conn.numbered = url.searchParams.has('tab');
-	const tab = Number(url.searchParams.get('tab') ?? SID_RE.exec(url.searchParams.get('sid')).groups.tab ?? 0);
+	const tab = tabOf(url);
 	if (!Number.isSafeInteger(tab) || tab < s.activeTab || tab > s.issuedTab) {
 		conn.close('replaced');
 		return;
@@ -443,7 +447,8 @@ function syncHat(s) {
 	if (rec) hub.players.get(s.pid)?.room?.setHatBase?.(s.pid, rec.hat, rec.ach);
 }
 
-function dispatch(s, msg) {
+function dispatch(s, conn, msg) {
+	if (!conn || s.conn !== conn) return;
 	if (!msg || typeof msg !== 'object' || Array.isArray(msg)) return;
 	if (!allowMessage(s)) return;
 	try {
@@ -574,6 +579,7 @@ function handleEvents(req, res, url) {
 	let closed = false;
 	const conn = {
 		sse: true,
+		stream: url.searchParams.get('stream'),
 		send(json, droppable) {
 			if (closed || (droppable && res.writableLength > MAX_BUFFERED)) return false;
 			res.write(`data: ${json}\n\n`);
@@ -600,6 +606,9 @@ function handleSend(req, res, url) {
 		req.resume();
 		return sendJson(res, 404, { err: 'unknown sid' });
 	}
+	// Запоминаем получателя до чтения тела. dispatch ещё раз проверит соединение перед командой.
+	const conn = s.conn;
+	const sender = conn?.sse && tabOf(url) === s.activeTab && url.searchParams.get('stream') === conn.stream ? conn : null;
 	const chunks = [];
 	let size = 0;
 	let tooBig = false;
@@ -619,8 +628,8 @@ function handleSend(req, res, url) {
 		res.writeHead(204, { 'Cache-Control': 'no-store' });
 		res.end();
 		const data = parseJson(Buffer.concat(chunks).toString('utf8'));
-		if (Array.isArray(data)) for (const m of data.slice(0, 64)) dispatch(s, m);
-		else dispatch(s, data);
+		if (Array.isArray(data)) for (const m of data.slice(0, 64)) dispatch(s, sender, m);
+		else dispatch(s, sender, data);
 	});
 }
 
@@ -884,8 +893,7 @@ server.on('upgrade', (req, socket, head) => {
 			ws.ping();
 		}, WS_PING_MS);
 		ws.on('message', (data, isBinary) => {
-			if (isBinary || s.conn !== conn) return;
-			dispatch(s, parseJson(data.toString('utf8')));
+			if (!isBinary) dispatch(s, conn, parseJson(data.toString('utf8')));
 		});
 		ws.on('close', () => {
 			clearInterval(ping);

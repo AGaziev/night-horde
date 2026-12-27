@@ -20,6 +20,11 @@ function writeSid(sid) {
 	} catch { /* storage unavailable */ }
 }
 
+function connectionQuery({ sid, tab }, stream) {
+	const query = `sid=${encodeURIComponent(sid)}&tab=${tab}`;
+	return stream === undefined ? query : `${query}&stream=${stream}`;
+}
+
 export class Net {
 	constructor() {
 		this.sid = readSid();
@@ -92,8 +97,8 @@ export class Net {
 		else this.connectWs(id);
 	}
 
-	transportQuery() {
-		return `sid=${encodeURIComponent(this.sid)}&v=${PROTO}&living=${LIVING_PROTOCOL}&tab=${this.tab}`;
+	transportQuery(stream) {
+		return `${connectionQuery(this, stream)}&v=${PROTO}&living=${LIVING_PROTOCOL}`;
 	}
 
 	connectWs(id) {
@@ -151,7 +156,7 @@ export class Net {
 	}
 
 	connectSse(id) {
-		const es = new EventSource(`/api/events?${this.transportQuery()}`);
+		const es = new EventSource(`/api/events?${this.transportQuery(id)}`);
 		this.es = es;
 		let gotMessage = false;
 		es.onmessage = (ev) => {
@@ -380,7 +385,7 @@ export class Net {
 		this.posting = request;
 		const timeout = setTimeout(() => request.controller.abort(), POST_TIMEOUT);
 		try {
-			const res = await fetch(`/api/send?sid=${encodeURIComponent(this.sid)}`, {
+			const res = await fetch(`/api/send?${connectionQuery(this, request.attempt)}`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify(request.batch.length === 1 ? request.batch[0] : request.batch),
