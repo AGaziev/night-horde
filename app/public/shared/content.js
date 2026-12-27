@@ -654,7 +654,7 @@ export const PASSIVES = {
 	clover: { name: 'Клевер', icon: '🍀', sprite: 'icon_clover.png', desc: '+20% к редкости карточек и «Кузне удачи»; +5% урона за уровень; на 5 ур. — редкая карточка в каждом выборе', tpl: '+{v}% к редкости карточек и «Кузне удачи»; +5% урона за уровень; на 5 ур. — редкая карточка в каждом выборе', stat: 'fortune', perLevel: 0.20, bonus: { dmgMul: 0.05 } },
 	lens: { name: 'Гранёная линза', icon: '◈', desc: 'Попадания по следующим целям одной атаки сильнее', tpl: '+{v}% урона по следующим целям одной атаки', stat: 'piercePower', perLevel: 0.12 },
 	coil: { name: 'Грозовая катушка', icon: 'ϟ', desc: 'Убийство электрическим ударом пересылает молнию ближайшему врагу. С уровнем разряд бьёт дальше, до трёх прыжков.', stat: 'coil', values: [1, 1, 2, 2, 3], noRarity: true },
-	counterweight: { name: 'Противовес', icon: '⚖', desc: 'Снижает контактный урон на месте. Блок Оберега заряжает следующий разряд', tpl: 'На месте −{v}% контактного урона. Блок Оберега заряжает следующий разряд', stat: 'brace', perLevel: 0.10 },
+	counterweight: { name: 'Противовес', icon: '⚖', desc: 'Снижает контактный урон на месте. Блок Оберега усиливает следующее попадание', tpl: 'На месте −{v}% контактного урона. Блок Оберега усиливает следующее попадание', stat: 'brace', perLevel: 0.10 },
 	ashseal: { name: 'Пепельная печать', icon: '☄', desc: 'Смерть горящего врага передаёт огонь соседям. С уровнем пожар расходится дальше', stat: 'ashHops', values: [1, 1, 2, 2, 3], noRarity: true },
 	// coop: offered only when the room has 2+ players.
 	bond: { name: 'Узы', icon: '∞', desc: '+5% урона за каждого союзника в 250 px (до 3); союзникам рядом +2%', tpl: '+{v}% урона за каждого союзника в 250 px (до 3); союзникам рядом +2%', stat: 'bond', perLevel: 0.05, coop: true },
@@ -672,7 +672,7 @@ export const ARTIFACT_COMBAT = {
 	mail: { bonus: { dmgMul: 0.025 }, text: '+2,5% урона оружия за уровень' },
 	frostcore: { bonus: { dmgMul: 0.02 }, text: '+2% урона оружия за уровень' },
 	lens: { bonus: { dmgMul: 0.025 }, text: '+2,5% урона первого попадания за уровень' },
-	counterweight: { bonus: { dmgMul: 0.025 }, text: '+2,5% урона оружия за уровень; заряд блока усиливает любую атаку' },
+	counterweight: { bonus: { dmgMul: 0.025 }, text: '+2,5% урона оружия за уровень' },
 };
 for (const [id, rule] of Object.entries(ARTIFACT_COMBAT)) {
 	const p = PASSIVES[id];
@@ -682,7 +682,7 @@ for (const [id, rule] of Object.entries(ARTIFACT_COMBAT)) {
 }
 PASSIVES.coil.desc = 'Убийство любым оружием выпускает разряд; электрические и резонансные атаки передают более сильную молнию. До трёх прыжков.';
 PASSIVES.ashseal.desc = 'Любая атака оставляет тлеющую печать. Смерть горящего врага передаёт огонь соседям; число поколений ограничено уровнем.';
-// Direct weapon + artifact synergies (5.3): shown as hints on cards, applied on the server.
+// Direct weapon/item + artifact synergies (5.3): shown as hints on cards, applied on the server.
 export const SYNERGIES = [
 	{ weapon: 'knives', passive: 'crit', desc: 'крит-нож пробивает ещё одного врага' },
 	{ weapon: 'orbit', passive: 'mail', desc: 'удар хоровода снимает 1 урона со следующего удара по вам (до 3)' },
@@ -695,7 +695,7 @@ export const SYNERGIES = [
 	{ weapon: 'prism', passive: 'lens', desc: 'луч получает третью ветвь' },
 	{ weapon: 'sickle', passive: 'lens', desc: 'удар на обратном пути сильнее по уже задетым целям' },
 	{ weapon: 'lightning', passive: 'coil', desc: 'убийство молнией запускает цепь разрядов' },
-	{ weapon: 'ward', passive: 'counterweight', desc: 'блок заряжает следующий электрический удар' },
+	{ relic: 'ward', passive: 'counterweight', desc: 'блок усиливает следующее попадание на 55%' },
 	{ weapon: 'bomb', passive: 'ashseal', desc: 'взрыв оставляет горящую зону' },
 ];
 // Reactions (5.3): enemy state + hit tag, from any player. Index = kind in the ['react', kind, x, y, r] event.

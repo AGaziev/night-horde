@@ -367,6 +367,27 @@ test('an item picked up under an open offer: the cards follow the belt, a stale 
 	assert.ok(a.relics.has('totem') && !a.relics.has('tuning'));
 });
 
+test('Подбор Оберега союзника обновляет открытую карточку Противовеса', () => {
+	const r = room(['ranger', 'knight']);
+	const [hero, ally] = r.heroes.values();
+	give(r, ally, 'ward');
+	hero.offer = [{ kind: 'passive', id: 'counterweight', level: 1 }];
+	r.sendOffer(hero);
+	const initialEpoch = hero.offerEpoch;
+	r.removeRelic(ally, 'ward', true);
+	sent.length = 0;
+	r.updateRelicDrops();
+	assert.ok(hero.relics.has('ward'));
+	const currentOffer = () => sent.findLast(([pid, m]) => pid === hero.pid && m.t === 'lvl')?.[1];
+	const updated = currentOffer();
+	assert.ok(updated, 'герой сразу получил обновлённую карточку');
+	assert.deepEqual(updated.choices[0].synHint, { withName: 'Оберег', desc: 'блок усиливает следующее попадание на 55%' });
+	assert.notEqual(updated.offerEpoch, initialEpoch);
+	sent.length = 0;
+	r.resync(hero.pid);
+	assert.deepEqual(currentOffer(), updated);
+});
+
 test('Оберег: two ward duos share one shield with one refill timer; «Эхо» adds no charge to the item shield', () => {
 	const r = room(['ranger']);
 	const h = r.heroes.get(1);
