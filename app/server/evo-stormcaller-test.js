@@ -255,6 +255,26 @@ test('#751 Долгая молния: on the run the usual shot stays one shot, 
 	assert(both.kinds.includes(FX.legs));
 });
 
+test('#751 Короткая молния на бегу отталкивает подошедшего громилу, пока три звена заняты', () => {
+	const a = arena(['stormcallerHold']);
+	calm(a);
+	const linked = [270, 320, 370].map(x => a.foe(x, 0));
+	for (const e of linked) e.speed = 0;
+	a.go(.9, [1, 0]);
+	const chain = a.h.arsenalState.stormcallerHold;
+	assert.equal(chain.chain.length, 3);
+	a.go(Math.max(0, chain.tick - a.room.time - dt), [1, 0]);
+	const brute = a.foe(56, 0, 'brute');
+	brute.speed = 0;
+	const start = brute.x, taken = a.h.taken, before = linked.map(e => e.hp);
+	a.go(.2, [1, 0]);
+	assert.equal(a.h.taken, taken, 'громила не успевает ударить на том же пути');
+	assert(brute.x > start);
+	assert.equal(brute.hp, brute.maxHp);
+	assert.deepEqual(chain.chain.map(e => e.id).sort(), linked.map(e => e.id).sort());
+	assert(linked.every((e, i) => e.hp < before[i]));
+});
+
 test('#751 Обрыв: a run does not load it, one snap for one stance, then the short lightning is back', () => {
 	const a = arena(['stormcallerHold', 'stormcallerSnap']), foes = [90, 150, 210, 270, 330].map(x => a.foe(x, 0));
 	for (const e of foes) e.speed = 0;

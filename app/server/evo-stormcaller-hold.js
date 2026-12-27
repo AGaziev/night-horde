@@ -2,11 +2,12 @@
 // stands it takes one more every moment and never gets shorter: where one falls, it grabs the next. The first step after
 // a stance leaves the short one, and with the development the long one breaks and everybody on it gets the snap.
 import { distance, round } from './smithy-native.js';
+import { ordinary } from './evo-common.js';
 import { count } from './arsenal-effects.js';
 import { crowd, FX, hurt, open, tell } from './evo-stormcaller-kit.js';
 import { feed, FEED } from './evo-stormcaller-cloud.js';
 
-export const HOLD = { stop: .2, grow: .25, most: 8, run: 3, link: 150, step: 44, wait: .6, stretch: 200, tick: .25, power: .17, slow: .35, main: 3, rest: .4 };
+export const HOLD = { stop: .2, grow: .25, most: 8, run: 3, link: 150, step: 44, wait: .6, stretch: 200, tick: .25, power: .17, slow: .35, pushRange: 72, push: 44, main: 3, rest: .4 };
 export const SNAP = { base: .45, per: .4, most: 3 };
 
 export const held = s => (s.stormcallerHold?.chain.length ? s.stormcallerHold : null);
@@ -62,6 +63,15 @@ function fill(c, q, api) {
 	}
 }
 
+// Все три звена заняты. От основания бегущей цепи рядового противника отбрасывает на шаг.
+function repel(room, h) {
+	const e = room.nearestFrom(h, [], HOLD.pushRange);
+	if (!e || !ordinary(e, room.time) || e.hold || e.immuneT > room.time) return;
+	const { x, y } = e;
+	room.knock(e, h.x, h.y, HOLD.push);
+	if (e.x !== x || e.y !== y) room.fx.push(['zap', round(h.x), round(h.y), round(x), round(y)]);
+}
+
 export function step(c, api) {
 	const { room, h, s, b } = c, now = room.time, q = s.stormcallerHold;
 	if (!b.stormcallerHold) return void (s.stormcallerHold = null);
@@ -101,6 +111,7 @@ export function step(c, api) {
 		if (!e.dead) room.slowEnemy(e, HOLD.slow, .35, h);
 	}
 	if (stance) feed(c, FEED.tick * q.chain.length);
+	else if (q.chain.length === HOLD.run && h.lastPosStill !== true && !h.dash && !h.dashPath && now - h.movedT < HOLD.stop) repel(room, h);
 }
 
 // The usual shot runs along the burning lightning: the same bodies, the same damage, the same answers of the cards.
