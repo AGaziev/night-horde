@@ -249,6 +249,32 @@ try {
 	assert.equal(document.activeElement, trigger());
 	assert.equal(trigger().getAttribute('aria-controls'), 'lobby-settings');
 
+	// #179. При отсчёте кнопка карты исчезает, а кнопка настроек перерисовывается.
+	settings.append(node('lobby-map'));
+	conds.querySelector = selector => selector === 'button' ? trigger() : null;
+	function renderHost(snapshot) {
+		ui.renderLobby(snapshot, 1);
+		camp.render(snapshot, 1);
+	}
+	const countdown = { ...lobby, startsAt: Date.now() + 60000 };
+	renderHost(lobby);
+	trigger().listeners.click();
+	assert.equal(settings.open, true);
+	node('lobby-map').children[0].focus();
+	renderHost(countdown);
+	assert.equal(settings.open, false);
+	assert.equal(trigger().getAttribute('aria-expanded'), 'false');
+	assert.ok(document.activeElement === trigger(), 'после отсчёта фокус переходит с карты на кнопку настроек');
+
+	renderHost(lobby);
+	trigger().listeners.click();
+	assert.equal(settings.open, true);
+	const menu = node('camp-menu');
+	menu.focus();
+	renderHost(countdown);
+	assert.equal(settings.open, false);
+	assert.ok(document.activeElement === menu, 'при сворачивании фокус вне панели остаётся на месте');
+
 	console.log('lobby settings client: open/closed room (#133), late join toggle (#134) and both, host panel folded/kept open/folded by countdown and entry, guest line without pickers, live line only on change with a flash, Daily, Horde, host handover: OK');
 } finally {
 	if (oldDocument) Object.defineProperty(globalThis, 'document', oldDocument); else delete globalThis.document;

@@ -914,6 +914,9 @@ export class UI {
 		const text = lobbyConditions(lobby);
 		const settings = $('lobby-settings');
 		settings.hidden = !isHost;
+		if (isHost && lobby.startsAt != null && settings.open && settings.contains(document.activeElement)) {
+			$('camp-conds').querySelector('button')?.focus({ preventScroll: true });
+		}
 		if (!isHost || lobby.startsAt != null) settings.open = false;
 		$('lobby-settings-conditions').textContent = text;
 		$('lobby-conditions-box').hidden = isHost;
