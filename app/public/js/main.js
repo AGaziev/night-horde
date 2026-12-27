@@ -360,14 +360,15 @@ function announceRescue() {
 
 // Network events
 
-net.on('status', ({ connected, transport }) => {
+net.on('status', ({ connected, transport, replaced }) => {
 	if (!connected) game.clearRescue();
 	if (!connected && game.smithy) ui.smithy.stop();
 	hordeUI.connection();
 	chat.connection(connected);
 	if (!connected) speech.connect(null);
 	ui.setNet(transport, net.ping, connected);
-	ui.setConnecting(!connected);
+	ui.setConnecting(!connected && !replaced);
+	if (replaced) $('session-replaced').showModal();
 });
 net.on('ping', (ping) => ui.setNet(net.transport, ping, net.connected));
 
