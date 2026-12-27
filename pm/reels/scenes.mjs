@@ -68,11 +68,8 @@ export const scenes = {
 		steps: [[0, 'Обеги кругом', 'turn'], [1.3, 'сноп на верёвке'], [2, 'сбивает погоню']],
 	},
 	alchemistGlass: {
-		hero: 'alchemist', cards: ['alchemistGlass', 'alchemistShatter'], length: 5, warm: 1, attack: [2.6, 9],
-		place: [4140, -5250], from: [-150, 10],
-		foes: Array.from({ length: 30 }, (_, i) => [-300 - (i % 8) * 26 - (i * 7) % 11, (Math.floor(i / 8) - 1.5) * 38 + (i * 13) % 17 - 4, i % 5 ? 'ghoul' : 'skel', 8]),
-		hand: [[-1, 0, 'D'], [1.95, 2.7, 'D'], [2.7, 3, 'WD'], [3, 3.2, 'W'], [3.2, 3.5, 'WA'], [3.5, 4.2, 'A']],
-		camera: [[0, -90, 0, 520], [2, -90, 0, 520], [3.6, -70, -22, 540]],
+		// 119,6–124,6 с обычного забега: стойка, шаг, три стеклянных врага.
+		hero: 'alchemist', recording: 'alchemist-glass-run.json', offset: 2, length: 5,
 		steps: [[0, 'Постой', 'stop'], [2, 'Беги', 'run'], [2.5, 'Стекло'], [3.4, 'и вдребезги']],
 	},
 	fuel: {

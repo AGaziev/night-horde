@@ -218,7 +218,7 @@ function lizard(ctx, art, [startCs, endCs, loop, jx, jy, jump, ...path], tm, alp
 // --- The flask in the hand and the glass
 const each = (list, n, visit) => { for (let i = 0; i + n <= list.length; i += n) visit(...list.slice(i, i + n)); };
 const STAGES = [.5, 1.1, 1.8]; // as in server/evo-alchemist-glass.js
-// The flask fills in steps, each comes with a jolt; the ripe one flashes once.
+// Блик на горлышке отмечает каждую ступень заряда.
 const ripe = new WeakMap(), HAND = [36, 44, 52, 60];
 function hand(ctx, art, game, [since, level], tm, x, y, alpha, own) {
 	const age = level ? 9 : tm - since / 100, n = level || STAGES.filter(q => age >= q).length;
@@ -226,9 +226,9 @@ function hand(ctx, art, game, [since, level], tm, x, y, alpha, own) {
 	const pop = level ? 0 : Math.max(0, ...STAGES.map(q => (age >= q ? 1 - (age - q) / .22 : 0))), h = HAND[n] * (1 + .22 * pop);
 	const px = x + 20 + (n > 1 ? Math.sin(tm * 31) * .4 * n : 0), py = y - 38 - n * 2;
 	stamp(ctx, art.get('evo_alchemist_flask'), n, px, py, h * 48 / 56, h, alpha, Math.sin(tm * 9) * .03 * n);
-	if (n < 3 || level) return;
-	if (own && ripe.get(game) !== since) { ripe.set(game, since); say(game, 'ripe', x, y); }
-	sparkle(ctx, art, age - STAGES[2], px + 6, py - 8, 44, alpha);
+	if (!n || level) return;
+	if (n === STAGES.length && own && ripe.get(game) !== since) { ripe.set(game, since); say(game, 'ripe', x, y); }
+	sparkle(ctx, art, age - STAGES[n - 1], px + 6, py - 8, HAND[n] - 16, alpha);
 }
 
 // One sharp flash of light on the glass.

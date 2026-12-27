@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { registerHooks } from 'node:module';
 import { Room } from './game.js';
 import { ST, TICK_HZ } from '../public/shared/content.js';
 import { gearOf } from '../public/shared/arsenal.js';
@@ -575,4 +576,33 @@ test('#758 A second flask on the same bodies glazes nobody twice', () => {
 	// The second flask falls on what is glass already: nothing is glazed twice.
 	assert.equal(f.stat('glazed'), 6);
 	assert.equal(new Set(f.h.arsenalState.evo.flask.bodies).size, f.room.glass.size);
+});
+
+test('#758 Блик на склянке отмечает каждую ступень и гаснет при выходе из стойки', async () => {
+	const hooks = registerHooks({
+		resolve(name, context, next) {
+			return next(name.startsWith('/shared/') ? new URL('../public' + name, import.meta.url).href : name, context);
+		},
+	});
+	const { draw } = await import('../public/js/evo-alchemist.js').finally(() => hooks.deregister());
+	const flashes = [];
+	const ctx = {
+		save() {}, restore() {}, translate() {}, rotate() {},
+		drawImage(img, sx, sy, sw, sh, dx, dy, width) { flashes.push(width); },
+	};
+	const renderer = { sprites: { get: id => id === 'evo_alchemist_sparkle' ? { img: {}, cw: 32, ch: 32 } : null } };
+	const game = {};
+	function widthAt(age, charge = [100, 0, 0]) {
+		flashes.length = 0;
+		draw({ ctx, renderer, game, extra: [0, [], [], charge, 0], layer: 'front', tm: 1 + age,
+			x: 0, y: 0, events: [], own: true, row: [] });
+		return flashes.slice();
+	}
+	for (const [at, width] of [[.5, 28], [1.1, 36], [1.8, 44]]) {
+		assert.deepEqual(widthAt(at - .01), []);
+		assert.deepEqual(widthAt(at + .01), [width]);
+		assert.deepEqual(widthAt(at + .31), []);
+	}
+	assert.deepEqual(widthAt(1.81, [0, 3, 500]), []);
+	assert.deepEqual(widthAt(1.81, 0), []);
 });

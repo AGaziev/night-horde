@@ -13,6 +13,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { MOVES } from '../../app/public/shared/card-brief.js';
 import { scenes } from './scenes.mjs';
+import { filmRecording } from './recording.mjs';
 const { chromium } = await import(process.env.PLAYWRIGHT ?? 'playwright');
 const here = path.dirname(fileURLToPath(import.meta.url)), app = path.join(here, '../../app');
 const [wanted = 'all', out = path.join(here, '../../../night-horde-media/в работе/horde-709/reels')] = process.argv.slice(2);
@@ -101,6 +102,10 @@ try {
 		const dir = path.resolve(out, name);
 		fs.rmSync(dir, { recursive: true, force: true });
 		fs.mkdirSync(dir + '/frames', { recursive: true });
+		if (scene.recording) {
+			await filmRecording(browser, scene, dir, path.join(app, 'public'));
+			continue;
+		}
 		const child = spawn(process.execPath, ['--import', pathToFileURL(path.join(here, 'stage-server.mjs')).href, 'server/server.js'], {
 			cwd: app, stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
 			env: { PATH: process.env.PATH, HOME: dir, TMPDIR: dir, NODE_ENV: 'test', VIBE_APP_KEY: '', PORT: '19709', HORDE_RUNS_DIR: dir + '/runs', SCENE: name },
