@@ -366,6 +366,28 @@ test('#662: the optional book shows the current hero and both orders, then gives
 	assert.equal(get('smithy-book').hidden, true);
 });
 
+test('#666: при смене книги Кузня сохраняет фокус гостя с кнопкой «Закрыть» без id', t => {
+	const { hud, get } = fixture(t);
+	const classic = get('classic-book'), matrixButton = new Element();
+	const close = new Element(), menu = get('camp-menu');
+	document.getElementById = id => id === 'camp-book-close' ? null : get(id);
+	get('camp-book-dialog').querySelector = selector => selector === 'form[method="dialog"] button' ? close : null;
+	classic.append(matrixButton);
+	// При скрытии предка браузер снимает фокус с его кнопки.
+	Object.defineProperty(classic, 'hidden', { set(hidden) {
+		if (hidden && classic.contains(document.activeElement)) document.activeElement = get('body');
+	} });
+
+	// После close() матрицы фокус вернулся на её кнопку внутри книги.
+	for (const [before, after] of [[matrixButton, close], [close, close], [menu, menu]]) {
+		hud.lobby(false, 'herald');
+		before.focus();
+		hud.lobby(true, 'herald', true, true);
+		assert.ok(document.activeElement === after, 'Фокус после смены правил');
+		assert.equal(get('smithy-book').hidden, false);
+	}
+});
+
 test('#662: the shop, campfire and results describe weekday tasks under the same rules as the run', t => {
 	fixture(t);
 	const root = new Element();
