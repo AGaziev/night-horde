@@ -332,6 +332,7 @@ function joinRoom(code) {
 		ui.toast('Введите код комнаты');
 		return;
 	}
+	state.resumeRoom = null;
 	net.send({ t: 'join', code, hero: state.hero, heroes: [...unlocked()], cos: state.cos, hat: state.hat, ach: ach.stats, wear: shop.wear() });
 }
 
@@ -699,6 +700,7 @@ net.on('late', (msg) => {
 	state.lobby = null;
 	state.urlRoom = '';
 	game.offer = null;
+	ui.restoringLateOffer = msg.code === state.resumeRoom;
 	// Catch-up choices arrive before Game.begin can clear the previous role.
 	if (msg.ruleset === 'living') {
 		game.ruleset = 'living';
@@ -748,6 +750,8 @@ net.on('lvl', (msg) => {
 	if (!ui.forge?.shown || msg.choices?.length) game.forgePause = null;
 	// #81: the «Кузня удачи» result stays on screen; the next offer waits until it closes.
 	if (ui.holdOffer(msg)) return;
+	const restored = late && ui.restoringLateOffer;
+	ui.restoringLateOffer = false;
 	if (msg.closed || !Array.isArray(msg.choices) || !msg.choices.length) {
 		game.offer = null;
 		ui.hideOffer();
@@ -755,7 +759,7 @@ net.on('lvl', (msg) => {
 	}
 	game.offer = msg;
 	if (late) ui.setLatePicks((msg.pending | 0) + 1);
-	if (ui.showOffer(msg) && msg.choices?.some((c) => c.rar === 3)) sound.legendary();
+	if (ui.showOffer(msg) && !restored && msg.choices?.some((c) => c.rar === 3)) sound.legendary();
 	if (late) ui.focusScreen();
 });
 

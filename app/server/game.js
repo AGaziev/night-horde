@@ -842,6 +842,7 @@ export class Room {
 			const h = this.lateDrafts.get(pid);
 			this.send(pid, this.lateMsg(h));
 			this.sendPassives(h);
+			if (h.lastForge) this.send(pid, h.lastForge);
 			if (h.offer) this.sendOffer(h);
 			this.sendChat(pid);
 			return;
