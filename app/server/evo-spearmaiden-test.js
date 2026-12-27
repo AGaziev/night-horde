@@ -319,22 +319,55 @@ test('#760 Between two diagonals one key is up for a moment: such a zigzag never
 	}
 });
 
-test('#760 A turn with nobody behind keeps the sparks, the first one who comes in reach a moment later is struck', () => {
-	const { foe, go, row, did } = fight([SWEEP]);
+test('#760 После пустого разворота погоня догоняет стоящую Копейщицу, заряд ждёт нового движения', () => {
+	const { h, foe, go, stop, row, did } = fight([SWEEP, SECOND]);
+	go(1, 0, 3);
+	const spark = row()[8][4];
+	assert.equal(spark, 100);
+	const runner = foe(-245, 0);
+	go(-1, 0, dt);
+	assert.equal(did(SWEEP), 0);
+	const x = h.x, y = h.y;
+	assert(dist(h, runner) > 210 + runner.r);
+	stop(.55, () => {
+		assert.deepEqual([h.x, h.y], [x, y]);
+		assert.equal(did(SWEEP), 0);
+	});
+	assert(runner.x < x && dist(h, runner) < 210, 'преследователь сам вошёл в сектор');
+	stop(.4);
+	assert(!runner.hold && runner.hp === runner.maxHp);
+	assert.equal(row()[8][4], spark);
+	go(1, 0, .34);
+	go(-1, 0, dt);
+	assert.equal(did(SWEEP), 1);
+	assert(row()[8][4] < 0);
+});
+
+test('#760 Бег в том же направлении после пустого разворота тоже не запускает взмах', () => {
+	const { foe, go, did, row } = fight([SWEEP]);
 	go(1, 0, 2);
 	const spark = row()[8][4];
-	go(-1, 0, .3);
+	const runner = foe(-260, 0);
+	go(-1, 0, .45);
 	assert.equal(did(SWEEP), 0);
 	assert(row()[8][4] >= spark);
-	const next = fight([SWEEP]);
-	next.go(1, 0, 2);
-	const e = next.foe(-260, 0);
-	next.go(-1, 0, .1);
-	assert.equal(next.did(SWEEP), 0);
-	next.go(-1, 0, .35);
-	assert.equal(next.did(SWEEP), 1);
-	assert(e.hold || e.hp < e.maxHp);
-	assert(foe);
+	assert(!runner.hold && runner.hp === runner.maxHp);
+});
+
+test('#760 Разворот с целью на краю сектора начинает взмах в том же такте', () => {
+	const { h, foe, go, stop, did } = fight([SWEEP]);
+	go(1, 0, 3);
+	const target = foe(25, 0);
+	const reach = 210 + target.r - 6;
+	target.y += Math.sqrt(reach ** 2 - 25 ** 2) + .1;
+	assert(dist(h, target) > reach);
+	go(-1, 0, dt);
+	const angle = Math.atan2(Math.abs(target.y - h.y), h.x - target.x) * 180 / Math.PI;
+	assert(dist(h, target) < reach, 'цель вошла в досягаемость на такте поворота');
+	assert(angle > 98 && angle < 100, String(angle));
+	assert.equal(did(SWEEP), 1);
+	stop(.25);
+	assert(heldBy(target, h, 'spearDown'));
 });
 
 test('#760 With the second swing every sharp turn of two seconds strikes, later ones do not', () => {
@@ -358,11 +391,12 @@ test('#760 With the second swing every sharp turn of two seconds strikes, later 
 
 test('#760 The moves meet: the sweep reaches over the fence, the point runs through the rest', () => {
 	const { h, foe, go, dash, did, held, row } = fight([RANKS, FENCE, SWEEP]);
-	const pack = Array.from({ length: 10 }, (_, i) => foe(-80 - (i % 2) * 24, (Math.floor(i / 2) - 2) * 30));
+	const pack = Array.from({ length: 10 }, (_, i) => foe(60 - (i % 2) * 24, (Math.floor(i / 2) - 2) * 30));
 	dash(1, 0);
 	go(1, 0, .15);
-	go(-1, 0, .8);
+	go(-1, 0, dt);
 	assert.equal(did(SWEEP), 1);
+	go(-1, 0, .8 - dt);
 	assert(pack.filter(e => heldBy(e, h, 'spearDown') || e.hp < e.maxHp).length >= 6);
 	for (let i = 0; i < 6; i++) foe(-150 - i * 20, 0);
 	go(-1, 0, .9);

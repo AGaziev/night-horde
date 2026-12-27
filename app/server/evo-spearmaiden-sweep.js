@@ -13,7 +13,6 @@ export const SWEEP = {
 	least: 120, most: 420, // steps of the run
 	near: 130, far: 210, // reach
 	arc: 100 * DEG, time: .16, // to both sides of the middle
-	wait: .7, // a turn a bit too early still strikes the first one who comes in reach
 	again: 2, side: 80 * DEG, pause: .35,
 };
 const { sin, cos, atan2, hypot, min, max, abs } = Math;
@@ -53,16 +52,19 @@ function mow(c, q) {
 
 export function step(c, dt, old, now, busy) {
 	const { room, h, s, b } = c, t = room.time, len = distance(old, h);
-	const d = s.spearDrag ??= { way: 0, a: 0, armed: null, until: 0, last: -9, r: 0, fin: !!room.fin };
+	const d = s.spearDrag ??= { way: 0, a: 0, turned: false, until: 0, last: -9, r: 0, fin: !!room.fin };
 	if (len > 120 || d.fin !== !!room.fin) { s.spearDrag = s.spearSweep = null; return; }
 	if (s.spearSweep) mow(c, s.spearSweep);
-	if (s.still > .6) { d.way = 0; d.armed = null; }
+	if (s.still > .6 && !d.keepCharge) d.way = 0;
 	if (now) d.a = d.way ? wrap(spin(d.a, atan2(now.y, now.x), 420 * DEG * max(dt, 1 / 15))) : atan2(now.y, now.x);
 	// Bodies on the shaft: the point is not on the ground.
 	if (!busy) d.way = min(SWEEP.most, d.way + len);
-	if (now && b.spearmaidenSecond && t < d.until && t > d.last + SWEEP.pause) {
+	if (now && b.spearmaidenSecond && t < d.until) {
 		const side = bend(c, now, .13);
-		if (side?.by > SWEEP.side) {
+		const turning = side?.by > SWEEP.side;
+		const fresh = turning && !d.secondTurn;
+		d.secondTurn = turning;
+		if (fresh && t > d.last + SWEEP.pause) {
 			const a = atan2(now.y, now.x);
 			if (anyone(c, a, d.r)) {
 				d.last = t;
@@ -70,19 +72,23 @@ export function step(c, dt, old, now, busy) {
 			}
 		}
 	}
-	const turn = now && t > d.last + SWEEP.pause ? bend(c, now, SWEEP.ago) : null;
-	if (now) d.since = turn?.by > SWEEP.back ? d.since ?? t : null;
-	if (turn?.by > SWEEP.full || d.since && turn && t - d.since >= SWEEP.sure - 1e-6) {
-		// Short steps to and fro never gather a swing.
-		if (d.way < SWEEP.least) d.way = 0;
-		else d.armed ??= { a: atan2(-turn.from.y, -turn.from.x), side: Math.sign(turn.from.x * now.y - turn.from.y * now.x) || 1, end: t + SWEEP.wait };
+	if (!now) return;
+	const turn = t > d.last + SWEEP.pause ? bend(c, now, SWEEP.ago) : null;
+	if (!turn || turn.by <= SWEEP.back) {
+		d.since = null;
+		d.turned = false;
+		return;
 	}
-	if (!d.armed) return;
-	if (t > d.armed.end) { d.armed = null; return; }
-	const k = power(d), r = SWEEP.near + (SWEEP.far - SWEEP.near) * k, { a, side } = d.armed;
-	if (!anyone(c, a, r)) return;
+	d.since ??= t;
+	if (d.turned || (turn.by <= SWEEP.full && t - d.since < SWEEP.sure - 1e-6)) return;
+	d.turned = true;
+	if (d.way < SWEEP.least) { d.way = 0; return; }
+	const k = power(d), r = SWEEP.near + (SWEEP.far - SWEEP.near) * k;
+	const a = atan2(-turn.from.y, -turn.from.x);
+	if (!anyone(c, a, r)) { d.keepCharge = true; return; }
+	const side = Math.sign(turn.from.x * now.y - turn.from.y * now.x) || 1;
 	swing(c, a, side, r, 1.1 + 1.1 * k, 'spearmaidenSweep');
-	Object.assign(d, { way: 0, armed: null, last: t, r: r * .9, until: b.spearmaidenSecond ? t + SWEEP.again : 0 });
+	Object.assign(d, { way: 0, keepCharge: false, secondTurn: false, last: t, r: r * .9, until: b.spearmaidenSecond ? t + SWEEP.again : 0 });
 }
 
 // Sparks from 1 to 100, or minus the end of the seconds when every turn strikes.
