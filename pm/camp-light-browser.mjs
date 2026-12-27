@@ -70,6 +70,10 @@ async function keyboard(p) {
 		await p.waitForSelector('#' + id + '[open]');
 		await p.keyboard.press('Escape');
 		await p.waitForSelector('#' + id, { state: 'hidden' });
+		if (id === 'camp-circle-dialog') {
+			await focused(p, '[aria-controls="camp-circle-dialog"]');
+			await p.keyboard.press('Escape');
+		}
 		await focused(p, menu);
 	}
 	await p.click('.camp-conds-row');
@@ -188,6 +192,8 @@ async function invitesAndRoles(p) {
 	assert.ok(await p.isHidden('.camp-cu-story'));
 	await p.click('[aria-controls="camp-role-dialog"]');
 	await p.waitForSelector('#camp-role-dialog[open]');
+	await p.keyboard.press('Escape');
+	await focused(p, '[aria-controls="camp-role-dialog"]');
 	await p.keyboard.press('Escape');
 	await focused(p, menu);
 	console.log('PASS local invitation failure, director and role dialog');

@@ -380,9 +380,8 @@ input[type="text"]:focus { border-color: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .hud-mark-reply { animation: mark-reply-fade 0.16s linear; } }
 @keyframes mark-reply-fade { from { opacity: 0; } to { opacity: 1; } }
 .mark-reply #levelup-skip kbd { display: none; }
-/* A downed hero must still reach «Нужна помощь»: on tall screens (portrait phones) the downed panel at 22% would
-   cover the command row, so it moves above the row while the row is shown. Short landscape screens keep 22%. */
-@media (min-height: 600px) {
+/* На ПК метки стоят справа от панели. Подъём над метками нужен только на узком экране. */
+@media (min-height: 600px) and (max-width: 1279px) {
 	#hud:has(#hud-marks:not([hidden])) .hud-down { bottom: max(22%, calc(var(--dash-bottom) + 128px)); }
 }
 /* Landscape phones (#16): the dash at 120px from the bottom sat on the 104px minimap. Move it (and the command row
@@ -1116,7 +1115,7 @@ body:has(#hud:not([hidden]) #hud-smithy:not([hidden])) .snd-panel {
 /* #40: a relic from the boss chest — its own slot outside the build. */
 .card-relic { border-color: #4dd0e1; box-shadow: 0 0 18px rgba(77, 208, 225, 0.35); }
 .card-relic .card-kind, .card-relic .card-name { color: #80deea; }
-.hud-icon-relic { border-color: #4dd0e1 !important; box-shadow: 0 0 8px rgba(77, 208, 225, 0.55); }
+.hud-icon-relic { border-color: #4dd0e1 !important; box-shadow: 0 0 8px rgba(77, 208, 225, 0.55); pointer-events: auto; }
 /* Card rarity: gray / blue / purple / gold frame and label; legendary also shines. */
 .card.rar { border-color: var(--rar); }
 .card.rar:hover { border-color: var(--rar); filter: brightness(1.12); }
@@ -1560,6 +1559,7 @@ body:has(#hud:not([hidden]) #hud-smithy:not([hidden])) .snd-panel {
 	position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
 	background: var(--accent-2); color: #fff; font: 700 11px/18px var(--font);
 }
+.chat-unread[data-failed="true"] { background: var(--danger); color: #171018; white-space: nowrap; }
 .chat-panel {
 	/* Leaves the right side (dash button, radar) free on phones. */
 	width: min(320px, calc(100vw - 172px)); max-height: min(50dvh, 340px);
