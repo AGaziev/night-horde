@@ -10,6 +10,7 @@
 // MAP=field|mire selects the run map (Issue #34); bots move at the map speed exactly as the browser predicts. A code variant
 // without maps ignores MAP and runs on its only (open) field.
 // Prints {N, pick, logs:[...], completion:[...]}; every log must come from an actual terminal Room.finish.
+import { steerStorm, stormHand, stormDash } from './storm-hand.mjs';
 import { queueOffer, drainOffers, runToTerminal } from './sim-runner.mjs';
 const livingDodge = process.env.RULESET === 'living' && process.env.LIVING_DASH !== '0'
 	? await import('./living-dodge.mjs') : null;
@@ -308,6 +309,7 @@ function guardStands(r, h, human) {
 // stands on the way, stands with the burning lightning until somebody comes close, and lets a strong cloud go with a dash. Default 0: the usual run, nothing on purpose.
 // SIM_MOVES=stand,arrow,cloud plays only the named ones, to tell one move from another. SIM_NEAR=<px>: how close somebody
 // may come before she leaves the stance (85; 45 is a greedy player).
+const ATTENTIVE = process.env.SIM_MOVES === 'aware';
 const MOVES = new Set(process.env.SIM_MOVES === '1' ? ['stand', 'arrow', 'cloud'] : (process.env.SIM_MOVES ?? '').split(',').filter((m) => m && m !== '0'));
 const NEAR = +(process.env.SIM_NEAR ?? 85);
 function stormMoves(r, h, vx, vy) {
@@ -403,6 +405,7 @@ function runOnce(k) {
 	if (MAP) r.setMap?.(MAP);
 	for (let pid = 1; pid <= N; pid++) r.addPlayer(pid, 'B' + pid, heroes[(k * N + pid - 1) % heroes.length], null, SIM_UID ? 'sim' + pid : null);
 	r.start();
+	const hand = stormHand();
 	const stance = watchStance(r), human = pick === 'human';
 	// Human: reacts every REACT s to what it saw then, sees a smaller circle, half of the shots, gems pull harder.
 	const REACT = human ? Math.round(+(process.env.H_REACT ?? 0.25) * TICK_HZ) : 1;
@@ -529,7 +532,8 @@ function runOnce(k) {
 			}
 			const l = Math.hypot(vx, vy);
 			if (l > 0.01) { vx /= l; vy /= l; }
-			if (MOVES.size && h.hero === 'stormcaller') [vx, vy] = stormMoves(r, h, vx, vy);
+			if (ATTENTIVE && h.pid === 1 && h.hero === 'stormcaller') [vx, vy] = steerStorm(r, h, [vx, vy], hand, DASH_DISTANCE);
+			else if (MOVES.size && h.hero === 'stormcaller') [vx, vy] = stormMoves(r, h, vx, vy);
 			plan.set(h.pid, [vx, vy]);
 			const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
 			r.handle(h.pid, { t: 'pos', ...fire, epoch: h.moveEpoch ?? 0, x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
@@ -571,8 +575,10 @@ function runOnce(k) {
 		// it, so a baseline without verbs plays exactly as before. Human looks every 0.5 s and wants a bigger reason.
 		for (const h of r.heroes.values()) {
 			if (h.st !== 0 || !h.verb || NO_VERB_DASH || h.weapons.has('firestep') || h.dash || r.time < (h.dashReadyAt ?? 0)) continue;
-			if (human && i % 15 !== h.pid % 15) continue;
-			const dir = verbDashDir(r, h, human);
+			const aware = ATTENTIVE && h.hero === 'stormcaller' && h.pid === 1;
+			const ordinary = !human || i % 15 === h.pid % 15 ? verbDashDir(r, h, human) : null;
+			const dir = aware ? stormDash(r, h, hand, ordinary, DASH_DISTANCE) : ordinary;
+			if (aware) hand.dash = null;
 			if (!dir) continue;
 			h.simDash = (h.simDash ?? 0) + 1;
 			r.handle(h.pid, { t: 'dash', run: r.runLog?.id, request: h.simDash, expiresAt: Date.now() + 1000, x: dir[0], y: dir[1] });
@@ -624,6 +630,7 @@ function runOnce(k) {
 			if (FORGE_LEVELS && h.smithyChoice?.id === hand.id) throw new Error(`SIMULATION_OFFER_REJECTED pid=${h.pid} stage=${h.smithy.stage}`);
 		}
 	});
+	if (ATTENTIVE) result.completion.attention = { tries: hand.tries, refused: hand.refused, dash: hand.usedDash };
 	if (r.isLiving) result.completion.dodges = dodges;
 	// How often every move really worked, with the cards in the order they were taken.
 	if (FORGE_LEVELS) result.completion.moves = [...r.heroes.values()].map((h) => ({ pid: h.pid, hero: h.hero, items: h.smithy?.items, stats: { ...h.arsenalStats } }));

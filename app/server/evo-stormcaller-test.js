@@ -7,7 +7,7 @@ import { arsenalRow } from './arsenal-combat.js';
 import { gearOf, generator } from '../public/shared/arsenal.js';
 import { TICK_HZ } from '../public/shared/content.js';
 import { FX } from './evo-stormcaller-kit.js';
-import { FULL, MODE, farewellRadius, look } from './evo-stormcaller-cloud.js';
+import { FULL, MODE, farewellRadius, look, treads } from './evo-stormcaller-cloud.js';
 import { HOLD, snapPower } from './evo-stormcaller-hold.js';
 import { ARROW, THUNDER } from './evo-stormcaller-arrow.js';
 import { registerHooks } from 'node:module';
@@ -97,6 +97,19 @@ test('#751 Every card leaves the main lightning as strong as it was, on a crowd 
 	};
 	for (const spots of [[80, 145, 210], [80]]) for (const [first] of PAIRS) assert.deepEqual(hurt([first], spots), hurt([], spots), first);
 	assert.deepEqual(hurt(['stormcallerPet'], [80, 145, 210], FULL), hurt([], [80, 145, 210]), 'a full cloud has more legs, not more damage');
+});
+
+test('#751 Вторая нога тучи обходит раздутого на пути героини, если есть другая цель', () => {
+	const { room, h, foe } = arena(['stormcallerPet']);
+	const target = foe(-45, 0), spare = foe(-60, 60), mine = foe(100, 0, 'bloater');
+	const run = { x: 1, y: 0 }, cloud = { n: 4, x: h.x + 38, y: h.y };
+	const feet = () => treads({ room, h, target, area: 1, s: { stormRun: run } }, cloud).map(path => path[0]);
+	assert.deepEqual(feet(), [target, spare]);
+	run.x = -1;
+	assert.deepEqual(feet(), [target, mine]);
+	run.x = 1;
+	spare.dead = true;
+	assert.deepEqual(feet(), [target, mine]);
 });
 
 test('#751 Ручная туча: fills in about nine seconds of a fight, sooner than the next dash', () => {

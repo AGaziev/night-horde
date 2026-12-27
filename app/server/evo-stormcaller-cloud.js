@@ -1,5 +1,6 @@
 // #751 «Ручная туча» and «Гром напоследок». A pet of the storm: it floats at her shoulder and gathers strength,
 // a dash sends it hunting, every strike lets some air out, and the empty wisp hurries back to her.
+import { PLAYER_RADIUS } from '../public/shared/content.js';
 import { distance, round, zap } from './smithy-native.js';
 import { count } from './arsenal-effects.js';
 import { crowd, FX, hurt, noise, open, tell } from './evo-stormcaller-kit.js';
@@ -31,13 +32,26 @@ export function feed(c, amount) {
 
 // First everybody is chosen, then struck. The first leg goes for her own target, the others tread near the cloud.
 export function treads(c, k) {
-	const { room, area, target } = c, n = look(k);
+	const { room, h, area, target } = c, n = look(k);
 	const paths = [[target]], seen = [target];
-	for (const e of crowd(room, k, TREAD).filter(e => open(room, e) && distance(e, k) <= TREAD).sort((a, b) => distance(a, k) - distance(b, k))) {
-		if (paths.length >= n) break;
-		if (seen.includes(e) || paths.some(p => distance(p[0], e) < APART)) continue;
-		paths.push([e]);
-		seen.push(e);
+	// Если дополнительная нога может ударить другую цель, не взрываем раздутого на пути героини.
+	const run = c.s.stormRun;
+	const priority = e => {
+		const d = distance(e, k);
+		if (e.ai !== 'exploder' || !run || Math.hypot(run.x, run.y) < .4) return d;
+		const lead = h.speed * h.mods.speedMul * (e.fuseT > 0 ? 0 : e.def.fuse);
+		const gap = Math.hypot(e.x - h.x - run.x * lead, e.y - h.y - run.y * lead);
+		return gap < e.def.blastR + PLAYER_RADIUS ? d + TREAD + 1 : d;
+	};
+	if (n > 1) {
+		const candidates = crowd(room, k, TREAD).filter(e => open(room, e) && distance(e, k) <= TREAD)
+			.map(e => ({ e, order: priority(e) })).sort((a, b) => a.order - b.order);
+		for (const { e } of candidates) {
+			if (seen.includes(e) || paths.some(p => distance(p[0], e) < APART)) continue;
+			paths.push([e]);
+			seen.push(e);
+			if (paths.length === n) break;
+		}
 	}
 	for (let i = 0, idle = 0; seen.length < LIMIT && idle < paths.length; i++) {
 		const path = paths[i % paths.length], next = room.nearestFrom(path.at(-1), seen, JUMP * area);
