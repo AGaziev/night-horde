@@ -27,7 +27,7 @@ export function shove(room, e, x, y) {
 // Loud sound knocks down the shots of common shooters. Those of the bosses fly on, so do guards of a camp or a caravan.
 export function hush(room, h, caught) {
 	for (const q of room.hostile) {
-		if (q.life <= 0 || q.pct || q.outpost || q.caravan || !q.from?.endsWith(':shot') || q.from.startsWith('boss') || !caught(q)) continue;
+		if (q.life <= 0 || !q.commonShot || !caught(q)) continue;
 		q.life = 0;
 		count(h, 'heraldHush');
 		room.fx.push(['forgefx', h.pid, 46, round(q.x), round(q.y)]);

@@ -5,12 +5,13 @@ import { Room } from './game.js';
 import { gearOf } from '../public/shared/arsenal.js';
 import { TICK_HZ } from '../public/shared/content.js';
 import { extraRow, row } from './evo-herald.js';
+import { hush } from './evo-herald-push.js';
 import { arsenalRow } from './arsenal-combat.js';
 
 const dt = 1 / TICK_HZ;
-function scene(items, { size = 1, still = true } = {}) {
+function scene(items, { size = 1, still = true, mode = 'lunch' } = {}) {
 	const room = new Room('BELL', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
-	room.setMode('lunch');
+	room.setMode(mode);
 	for (let i = 1; i <= size; i++) room.addPlayer(i, 'Hero' + i, i === 1 ? 'herald' : 'knight');
 	assert.ok(room.start());
 	room.time = 100;
@@ -340,15 +341,19 @@ test('#759 улица при бегстве: погоню отбрасывает
 });
 
 test('#759 громкий звук сбивает выстрелы рядовых стрелков, а у босса нет', () => {
-	const shot = (s, x, y, from = 'sniper:shot', more) => {
-		const q = { id: s.room.nextId++, x, y, vx: 0, vy: 0, life: 9, dmg: 13, r: 13, from, ...more };
-		s.room.hostile.push(q);
+	const shot = (s, x, y, type = 'spitter', velocity = {}) => {
+		const e = s.enemy(x, y, type);
+		if (e.boss) s.room.shotRing(e, 1, 0, 13, 9, 0);
+		else s.room.fireHostile(e, s.h);
+		e.dead = true;
+		const q = s.room.hostile.at(-1);
+		Object.assign(q, { vx: 0, vy: 0, ...velocity });
 		return q;
 	};
 	const t = scene(['heraldAlarm'], { still: true });
 	t.go(1.6, 1);
 	t.enemy(t.h.x + 90, t.h.y);
-	const near = shot(t, t.h.x, t.h.y + 100), far = shot(t, t.h.x, t.h.y + 420), boss = shot(t, t.h.x, t.h.y - 100, 'boss:shot');
+	const near = shot(t, t.h.x, t.h.y + 100), far = shot(t, t.h.x, t.h.y + 420), boss = shot(t, t.h.x, t.h.y - 100, 'boss');
 	t.go(.7);
 	assert.ok(t.n('heraldAlarm') > 0);
 	assert.deepEqual([near.life > 0, far.life > 0, boss.life > 0], [false, true, true]);
@@ -363,7 +368,57 @@ test('#759 громкий звук сбивает выстрелы рядовы�
 	quiet(s);
 	s.dash(1);
 	s.go(.5);
-	const wall = shot(s, 200, 150, 'spitter:shot', { vy: -170 }), open = shot(s, 420, 0, 'spitter:shot', { vx: -60 });
+	const wall = shot(s, 200, 150, 'spitter', { vy: -170 }), open = shot(s, 420, 0, 'spitter', { vx: -60 });
 	s.go(1);
 	assert.deepEqual([wall.life > 0, open.life > 0], [false, true]);
+});
+
+for (const mode of ['night', 'lunch']) test(`#759 Набат и штатный залп Органиста в одной волне (${mode})`, () => {
+	for (const alarm of [false, true]) {
+		const s = scene(alarm ? ['heraldAlarm'] : [], { mode });
+		quiet(s);
+		s.go(2.6, 1);
+		const x = s.h.x + 95, y = s.h.y;
+		s.enemy(s.h.x - 80, y);
+		s.go(.15);
+		const gunner = s.enemy(x, y, 'gunner'), spitter = s.enemy(x, y, 'spitter');
+		gunner.bs = 'wind';
+		gunner.bt = dt;
+		s.room.bossTick(gunner, s.h, 95, -1, 0, 0, dt);
+		const volley = s.room.hostile.slice();
+		assert.equal(volley.length, 16);
+		s.room.fireHostile(spitter, { x: x + 100, y });
+		const regular = s.room.hostile.at(-1);
+		s.go(.25);
+		assert.equal(s.n('heraldAlarm'), Number(alarm));
+		assert.equal(s.room.hostile.includes(regular), !alarm, 'выстрел рядового в той же волне');
+		assert.equal(volley.filter(q => s.room.hostile.includes(q)).length, 16, 'целые снаряды Органиста');
+	}
+});
+
+test('#759 звук различает источники выстрела при одинаковой метке урона', () => {
+	const { room, h, enemy } = scene(['heraldAlarm']);
+	const spitter = enemy(90, 0, 'spitter');
+	const spit = () => room.fireHostile(spitter, h);
+	spit();
+	const regular = room.hostile.at(-1);
+	room.setElite(spitter, 'fast');
+	spit();
+	const cart = enemy(90, 0, 'spitter');
+	cart.caravan = { x: 90, y: 0 };
+	room.fireHostile(cart, h);
+	const sniper = enemy(90, 0, 'sniper');
+	for (const post of [null, { x: 90, y: 0 }]) {
+		sniper.outpost = post;
+		sniper.windT = dt;
+		sniper.bvx = 1;
+		room.sniperTick(sniper, h, 90, dt);
+	}
+	const lord = enemy(90, 0, 'boss');
+	room.shotRing(lord, 1, 100, 10, 2, 0);
+	room.lordShot(lord, 90, 0, 0, 100, 2, .1, 'boss:shot');
+	assert.equal(room.hostile.length, 15);
+	for (const q of room.hostile) q.from = 'одна метка';
+	hush(room, h, () => true);
+	assert.deepEqual(room.hostile.filter(q => q.life <= 0), [regular]);
 });

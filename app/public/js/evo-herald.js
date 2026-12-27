@@ -86,6 +86,26 @@ function bell(ctx, sprites, data, tm, own, x, y, ground) {
 
 // --- between the two bells ---
 
+// Верёвка провисает у ног и выпрямляется, когда герой отходит на дальность первого звона.
+function bellRope({ ctx, renderer, x, y, row, tm, own, extra }, bell) {
+	const [bx, by, born] = bell, d = Math.hypot(x - bx, y - by), call = extra?.[0];
+	const release = call ? (call[0] === 0 ? clamp(1 - (tm - call[1] / 100) / .18) : 0) : 1;
+	const alpha = release * clamp((tm - born / 100 - .13) / .2) * clamp((d - 24) / 25)
+		* clamp((180 - d) / 35) * (own ? .85 : .4);
+	if (!alpha) return;
+	const sheet = renderer.sprites.get('thread');
+	const dx = x + (row[10] < 0 ? -20 : 20) - bx, dy = y - 4 - (by - 27);
+	const slack = 20 * clamp((NEAR - d) / (NEAR - 40));
+	let px = bx, py = by - 27;
+	for (let i = 1; i <= 4; i++) {
+		const u = i / 4, tx = bx + dx * u, ty = by - 27 + dy * u + 4 * slack * u * (1 - u);
+		frame(ctx, sheet, 0, (tx + px) / 2, (ty + py) / 2, Math.hypot(tx - px, ty - py) + .5, 8,
+			alpha, Math.atan2(ty - py, tx - px));
+		px = tx;
+		py = ty;
+	}
+}
+
 // The front of the present arc, the same way the server counts it.
 function front({ extra, state, tm, x, y }) {
 	const q = extra?.[0], big = state?.[0];
@@ -259,6 +279,7 @@ export function draw(view) {
 	if (state) {
 		const current = state[0];
 		const held = current && prev?.[0] && current[2] === prev[0][2] && tm < current[4] / 100 ? prev[0] : current;
+		if (ground && held?.[6]) bellRope(view, held);
 		if (held) bell(ctx, sprites, held, tm, own, x, y, ground);
 		for (const q of state[1]) {
 			if (q[4] >= TOLL) { if (!ground) part(() => swell(view, q)); }

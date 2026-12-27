@@ -131,6 +131,45 @@ const hand = (cards, wanted) => ({ cards, hp: 500, setup({ room, h, spawn, smith
 	throw Error('no hand with ' + wanted);
 }, async play({ p, wait, shot }) { await wait(900); await p.keyboard.press('KeyR'); await wait(1200); await shot('hand'); } });
 export const scenes = {
+	callDeparture: {
+		cards: ['heraldCall'], setup({ spawn }) {
+			for (const [x, y] of [[65, 8], [96, -16], [130, 20]]) {
+				const e = spawn(x, y, 'skel', 8);
+				e.speed = 0;
+			}
+		},
+		async play({ p, down, up, shot, wait }) {
+			// Пороги в координатах игры: все три кадра относятся к одному оставленному колоколу.
+			const ready = (phase, born) => p.waitForFunction(([phase, born]) => {
+				const g = __nh.game, gear = g.myRow()?.[16], b = gear?.[8]?.[0];
+				if (!b?.[6] || (born != null && b[2] !== born)) return false;
+				const h = g.playerPos(g.me, {}), d = Math.hypot(h.x - b[0], h.y - b[1]);
+				const call = gear[9]?.[0], u = call && (g.view.tm * 100 - call[1]) / call[2];
+				if (phase === 'bell') return b[2];
+				if (phase === 'ring') return call && call[0] === 0 && u > .22 && u < .72;
+				if (call) return false;
+				if (phase === 'approach') return d < 76;
+				if (phase === 'turn') return d < 50;
+				return d >= (phase === 'start' ? 96 : 87);
+			}, [phase, born]);
+			const born = await (await ready('bell')).jsonValue();
+			await down('D');
+			await ready('start', born);
+			await up('D');
+			await down('A');
+			await ready('approach', born);
+			await shot('01-approach');
+			await ready('turn', born);
+			await up('A');
+			await down('D');
+			await ready('departure', born);
+			await shot('02-departure');
+			await ready('ring', born);
+			await shot('03-ring');
+			await up('D');
+			await wait(600);
+		},
+	},
 	call1: scene([C[0]], 'call', 240, { setup: chase, ms: 14000 }), call: scene(C, 'call', 240, { setup: chase, ms: 14000 }), callLate: scene(C, 'call', 300, { hp: 1500 }), callRun: scene(C, 'run', 165),
 	toll1: scene([T[0]], 'toll', 165, { setup: thick }), toll: scene(T, 'toll', 240, { setup: chase, ms: 14000 }), tollLate: scene(T, 'toll', 300, { hp: 1500 }),
 	street1: scene([S[0]], 'street', 165, { setup: thick }), street: scene(S, 'street', 240, { setup: chase, hp: 1500, ms: 14000 }), streetPal: scene(S, 'street', 240, { ally: 'witch', setup: pal, hp: 1500 }),
