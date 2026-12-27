@@ -1512,8 +1512,8 @@ export const EVOS = {
 		desc: 'Постоянная метель вокруг: холод, урон, заморозка', levels: [{ dmg: 10, tick: 0.5, radius: 200, slow: 0.5, pulse: 3, freeze: 0.8 }],
 	},
 	pitfall: {
-		name: 'Волчья яма', hud: 'капкан держит всех', icon: '⊕', from: 'traps', requires: 'area', tags: ['phys', 'trap'], color: '#a1887f',
-		desc: 'Капкан взрывается и держит всех вокруг', levels: [{ dmg: 80, cd: 1.0, max: 10, radius: 30, blastR: 80, root: 2.5 }],
+		name: 'Волчья яма', hud: 'капкан держит толпу', icon: '⊕', from: 'traps', requires: 'area', tags: ['phys', 'trap'], color: '#a1887f',
+		desc: 'Капкан взрывается и держит толпу на месте. Боссы получают только урон.', levels: [{ dmg: 80, cd: 1.0, max: 10, radius: 30, blastR: 80, root: 2.5 }],
 	},
 	bastion: {
 		name: 'Бастион', hud: '4 заряда щита', icon: '🛡', from: 'ward', requires: 'vigor', tags: ['aoe'], color: '#ffd54f',
