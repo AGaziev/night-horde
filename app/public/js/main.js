@@ -279,6 +279,7 @@ function syncCampPages(leaving = false) {
 }
 
 function stopGame() {
+	ui.clearReforgeReceipts();
 	if (game.smithy) ui.smithy.stop();
 	input.onSmithy = null;
 	game.forgePause = null;
@@ -371,24 +372,22 @@ net.on('status', ({ connected, transport }) => {
 });
 net.on('ping', (ping) => ui.setNet(net.transport, ping, net.connected));
 
-// До первого подключения Net хранит сессию, с которой вкладка ушла на F5.
-const savedSid = net.sid;
 function finishLegacyReforgeSync(pid) {
 	game.restoreLegacyReforges = false;
-	try {
-		for (const slot of ['nh.lastForge', 'nh.lastReforgeEvent']) {
-			const key = slot + '.' + pid;
-			// Пустая строка означает: этот игрок восстановлен без такой награды.
-			// Общая отметка ещё может принадлежать другому игроку.
-			if (sessionStorage.getItem(slot) && sessionStorage.getItem(key) === null) sessionStorage.setItem(key, '');
+	for (const slot of ['nh.lastForge', 'nh.lastReforgeEvent']) {
+		const key = slot + '.' + pid;
+		// После восстановления без награды следующий живой результат точно новый.
+		if (game.reforgeReceipt(slot).seen && game.reforgeReceipt(key).seen === null) {
+			game.saveReforgeReceipt(key, { seen: '' });
 		}
-	} catch { /* хранилище вкладки недоступно */ }
+	}
 }
 // Room.resync присылает историю чата после личных наград. Дальше приходят уже новые результаты.
 net.on('chat', msg => { if (game.restoreLegacyReforges && Array.isArray(msg.log)) finishLegacyReforgeSync(game.me); });
 net.on('welcome', (msg) => {
-	game.restoreLegacyReforges = !!(msg.room && (game.me !== null || (savedSid && savedSid === net.sid)));
-	if (!game.restoreLegacyReforges) finishLegacyReforgeSync(msg.pid);
+	game.restoreLegacyReforges = !!msg.room;
+	if (!msg.room) finishLegacyReforgeSync(msg.pid);
+	ui.clearReforgeReceipts();
 	if (game.me !== msg.pid && ui.forgeBusy()) {
 		ui.hideOffer(); // сбрасывает таймер и выбор, ожидавший за чужой карточкой
 	}
@@ -897,24 +896,25 @@ net.on('reforge', (msg) => {
 	// В одном забеге у разных игроков могут совпасть eventId.
 	const slot = msg.source === 'forge' ? 'nh.lastForge' : 'nh.lastReforgeEvent';
 	const key = `${slot}.${game.me}`;
-	if (msg.eventId) {
-		try {
-			const seen = sessionStorage.getItem(key);
-			if (seen === msg.eventId) return;
-			if (seen === null && game.restoreLegacyReforges && sessionStorage.getItem(slot) === msg.eventId) {
-				game[key] = msg.eventId;
-				sessionStorage.setItem(key, msg.eventId);
-				sessionStorage.removeItem(slot);
+	const receipt = msg.eventId && game.reforgeReceipt(key, msg.eventId);
+	if (receipt) {
+		if (game.restoreLegacyReforges) {
+			if (receipt.seen === null && game.reforgeReceipt(slot).seen === msg.eventId) {
+				// Общий ID без владельца. Личный просмотр запишем только по нажатию.
+				receipt.seen = '';
+				receipt.manual = { id: msg.eventId, source: msg.source, text: reforgeMessage(msg) };
+				game.saveReforgeReceipt(key, receipt);
 			}
-		} catch { /* storage unavailable */ }
-		if (game[key] === msg.eventId) return;
+			ui.restoreReforgeReceipts(game, msg.eventId);
+		}
+		if (receipt.seen === msg.eventId || receipt.manual?.id === msg.eventId) return;
 	}
 	const held = ui.showForgeResult(msg);
 	if (held === 'again') return;
 	if (!held) ui.toast(reforgeMessage(msg), 'info');
-	if (msg.eventId) {
-		game[key] = msg.eventId;
-		try { sessionStorage.setItem(key, msg.eventId); } catch { /* keep the in-page marker */ }
+	if (receipt) {
+		receipt.seen = msg.eventId;
+		game.saveReforgeReceipt(key, receipt);
 	}
 	if (msg.result) sound.legendary();
 });

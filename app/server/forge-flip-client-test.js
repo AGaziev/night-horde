@@ -64,7 +64,7 @@ async function harness({ reduce = false } = {}) {
 	const { Game } = await import(gameUrl);
 	const ui = Object.create(UI.prototype); ui.levelup = node('levelup'); ui.offerKey = ''; ui.revealTimers = [];
 	node('levelup-continue').hidden = true;
-	const toasts = []; ui.toast = (text) => toasts.push(text);
+	const toasts = []; ui.toast = (text) => { toasts.push(text); };
 	const advance = (ms) => {
 		const end = clock + ms;
 		for (;;) {
@@ -875,10 +875,101 @@ for (const same of [true, false]) {
 				assert.deepEqual(c.sounds.splice(0), expected.map(() => 'legendary'));
 			}
 			if (same) resume(h, 'first', []);
-			resume(other, 'second', [forgeText(other.lastForge), forgeText(other.lastReforge)]);
+			// Сессия подключения не доказывает, чей результат открыла старая вкладка.
+			resume(other, 'second', []);
+			for (const [id, receipt] of [['read-forge', other.lastForge], ['read-reforge-event', other.lastReforge]]) {
+				assert.equal(env.node(id).hidden, false);
+				env.node(id).onclick();
+				assert.deepEqual(env.toasts.splice(0), [forgeText(receipt)]);
+			}
+			assert.deepEqual(c.sounds, []);
 			resume(other, 'second', []);
 			if (same) resume(h, 'first', []);
 		} finally { env.restore(); }
+	});
+}
+
+for (const source of ['caravan', 'outposts']) {
+	test(`#636: неоднозначные отметки Кузни и ${source} открывает только сам герой`, async t => {
+		useTabStorage(t);
+		const { r, h, sent } = scene({ weapons: [['frost', 1]], queue: 0 });
+		const other = r.heroes.get(2);
+		other.weapons = new Map([['whip', { lvl: 1, t: 0 }]]);
+		for (const hero of [h, other]) {
+			hero.offer = null;
+			r.legendaryReforge(hero, 'forge');
+			r.legendaryReforge(hero, source);
+		}
+		for (const receipt of ['lastForge', 'lastReforge']) {
+			assert.equal(h[receipt].eventId, other[receipt].eventId);
+			assert.notEqual(forgeText(h[receipt]), forgeText(other[receipt]));
+		}
+		// Обе старые истории дают эти же ID и завершаются в сессии второго.
+		sessionStorage.setItem('nh.lastForge', h.lastForge.eventId);
+		sessionStorage.setItem('nh.lastReforgeEvent', h.lastReforge.eventId);
+		const inventory = () => structuredClone([h, other].map(hero => [
+			hero.weapons, hero.rerolls, r.runLog.p.get(hero.pid).reforges,
+		]));
+		const paid = inventory();
+		let env, client;
+		function reconnect(hero) {
+			client.net.sid = String(hero.pid);
+			client.net.emit('welcome', { pid: hero.pid, room: r.code });
+			sent.length = 0;
+			r.resync(hero.pid);
+			for (const entry of sent) if (entry.pid === hero.pid) client.net.emit(entry.msg.t, entry.msg);
+			assert.deepEqual(env.toasts, []);
+			assert.deepEqual(client.sounds, []);
+		}
+		async function reload(hero) {
+			env?.restore();
+			env = await harness();
+			client = wire(env.ui, env.Game, r, sent, hero.pid);
+			client.game.me = null;
+			client.net.sid = String(hero.pid);
+			wireWelcome({ ...env, ...client });
+			reconnect(hero);
+		}
+		function read(button, receipt) {
+			const control = env.node(button);
+			assert.equal(control.hidden, false, 'можно открыть свою квитанцию');
+			control.onclick();
+			assert.deepEqual(env.toasts.splice(0), [forgeText(receipt)]);
+			assert.deepEqual(client.sounds, []);
+			assert.equal(control.hidden, true);
+		}
+		try {
+			await reload(other);
+			const forge = 'read-forge', event = 'read-reforge-event';
+			const firstRead = source === 'caravan' ? forge : event;
+			const lastRead = firstRead === forge ? event : forge;
+			read(event, other.lastReforge);
+			reconnect(h);
+			read(firstRead, firstRead === forge ? h.lastForge : h.lastReforge);
+			await reload(other);
+			assert.equal(env.node(event).hidden, true);
+			read(forge, other.lastForge);
+			reconnect(h);
+			assert.equal(env.node(firstRead).hidden, true);
+			const unread = lastRead === forge ? h.lastForge : h.lastReforge;
+			assert.deepEqual(inventory(), paid);
+
+			// У Кузни есть доступное оружие и для следующей перековки.
+			h.weapons.set('lightning', { lvl: 1, t: 0 });
+			r.legendaryReforge(h, 'forge');
+			const fresh = h.lastForge;
+			assert.ok(fresh.result);
+			client.net.emit('reforge', fresh);
+			assert.deepEqual(env.toasts.splice(0), [forgeText(fresh)]);
+			assert.deepEqual(client.sounds.splice(0), ['legendary']);
+			const after = inventory();
+			assert.deepEqual([h, other].map(hero => r.runLog.p.get(hero.pid).reforges.length), [3, 2]);
+			await reload(h);
+			read(lastRead, unread);
+			await reload(h);
+			assert.equal(env.node(lastRead).hidden, true);
+			assert.deepEqual(inventory(), after);
+		} finally { env?.restore(); }
 	});
 }
 
