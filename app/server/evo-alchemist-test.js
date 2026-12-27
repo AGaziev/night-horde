@@ -570,6 +570,90 @@ test('#758 A blow taken by fresh glass is not lost, it comes back when the glass
 	assert(hurt(905) - hurt(5) > 899);
 });
 
+for (const reason of ['падение', 'обрыв связи', 'выход']) {
+	test(`#758 Досрочное освобождение возвращает удар союзнику один раз: ${reason}`, () => {
+		const f = fight(['alchemistGlass', 'alchemistShatter'], { ally: true, flask: false });
+		const e = f.foe(200, 0, 1e4);
+		e.speed = 0;
+		throwAfter(f, .7, .45);
+		const near = f.foe(225, 0, 1e4);
+		near.speed = 0;
+		const src = { weapon: 'bolt', raw: true, tags: [] };
+		const hp = e.hp;
+		f.room.hurtEnemy(e, 905, f.b, src);
+		assert.equal(e.hp, hp);
+		if (reason === 'падение') f.room.downHero(f.h, 'ghoul');
+		if (reason === 'обрыв связи') f.room.setOffline(f.h.pid, true);
+		if (reason === 'выход') f.room.removePlayer(f.h.pid);
+		// При выходе участника комната пересчитывает здоровье врагов под новый состав.
+		const remaining = e.hp, beside = near.hp;
+		f.run(.15);
+		assert.equal(f.room.state, 'play');
+		assert.equal(e.glass, null);
+		assert.equal(f.b.dmgBy.bolt, 905);
+		f.run(1.2);
+		assert.equal(f.b.dmgBy.bolt, 905);
+		assert.equal(e.hp, remaining - 905);
+		assert.equal(near.hp, beside);
+		assert.equal(f.stat('rung'), 0);
+		assert.equal(f.stat('alchemistShatter'), 0);
+	});
+}
+
+test('#758 После двенадцатого удара раскол сохраняет героя и оружие каждого вклада', () => {
+	const f = fight(['alchemistGlass'], { ally: true, flask: false });
+	const e = f.foe(200, 0, 1e4);
+	e.speed = 0;
+	throwAfter(f, .7, .45);
+	const hp = e.hp;
+	const bolt = { weapon: 'bolt', raw: true, tags: [] };
+	const whip = { weapon: 'whip', raw: true, tags: [] };
+	for (let i = 0; i < 12; i++) f.room.hurtEnemy(e, 1, f.h, bolt);
+	f.room.hurtEnemy(e, 905, f.b, bolt);
+	f.room.hurtEnemy(e, 17, f.b, whip);
+	f.room.hurtEnemy(e, 33, f.h, whip);
+	assert.equal(e.hp, hp);
+	f.run(1.2);
+	assert.equal(f.stat('rung'), 1);
+	assert.deepEqual([f.h.dmgBy.bolt, f.b.dmgBy.bolt, f.b.dmgBy.whip, f.h.dmgBy.whip], [12, 905, 17, 33]);
+});
+
+test('#758 У двух перекрывающихся бросков свой предел целей и глубины', () => {
+	const { room, h, mob, tick } = arena(['alchemistGlass', 'alchemistShatter']);
+	const toss = () => { tick(22); h.x++; tick(14); };
+	const hit = e => room.hurtEnemy(e, 1, h, { weapon: 'bolt', raw: true, tags: [] });
+	const roots = Array.from({ length: 5 }, () => mob(200));
+	toss();
+	assert(roots.every(e => e.glass));
+	// Разводим пять исходных целей: четыре раскола наберут 16, пятый ждёт второго броска.
+	for (const [i, e] of roots.entries()) e.x = 800 + i * 200;
+	const groups = roots.map(e => Array.from({ length: 4 }, (_, i) => mob(e.x + 10 + i)));
+	for (const e of roots.slice(0, 4)) hit(e);
+	tick(26);
+	assert(groups.slice(0, 4).flat().every(e => e.glass));
+	assert.equal(h.arsenalStats.alchemistShatter, 16);
+	tick(20);
+	const second = mob(200);
+	toss();
+	assert.equal(h.arsenalStats.alchemistGlass, 2);
+	assert(second.glass && roots[4].glass);
+	hit(roots[4]);
+	tick();
+	assert(groups[4].every(e => !e.glass), 'второй бросок не пополнил первый');
+	assert.equal(h.arsenalStats.alchemistShatter, 16);
+	// По одной свежей цели впереди каждого звена. Позади осколки тоже могут попасть в соседей.
+	const line = [1, 2, 3, 4].map(i => mob(second.x + i * 70));
+	hit(second);
+	tick(25);
+	assert.equal(line[0].glass?.gen, 1);
+	tick(17);
+	assert.equal(line[1].glass?.gen, 2);
+	tick(17);
+	assert.equal(line[2].glass?.gen, 3);
+	tick(17);
+	assert(!line[3].glass && line[3].hp < line[3].maxHp, 'четвёртая цель получила только урон');
+});
+
 test('#758 A body that dies in glass still breaks and hurts the neighbour', () => {
 	const f = fight(['alchemistGlass'], { flask: false }), a = f.foe(200, 0, 1e4), b = f.foe(240, 0, 1e4);
 	a.speed = b.speed = 0;
