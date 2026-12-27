@@ -348,6 +348,28 @@ for (const [lvl, partLvl] of [[1, 4], [2, 5], [3, 5]]) {
 	assert.equal(rear.hp < rear.maxHp, lvl === 3, `Обратная дуга на уровне ${lvl}`);
 }
 
+// #321: передняя группа задаёт направление. Боковая цель касается обеих дуг, задняя — только обратной.
+{
+	const actual = {};
+	const expected = {};
+	for (const [type, x, y, hp] of [['ram', -10, 60, 2600], ['brute', -7, 40, 120], ['ghoul', -6, 30, 200]]) {
+		const { r, h } = room();
+		give(h, 'firestep', 3, 5);
+		foe(r, 100, 0);
+		foe(r, 130, 0);
+		const side = foe(r, x, y, hp, type);
+		const rear = foe(r, -110, 0, 200);
+		r.rebuildGrid();
+		r.updateWeapon(h, 'firestep', h.weapons.get('firestep'), dt);
+		assert.deepEqual(r.fx.filter(ev => ev[0] === 'arc').map(ev => ev[2]), [0, Math.round(Math.PI * 100)]);
+		const damage = DUOS.firestep.levels[2].dmg * DUOS.firestep.signaturePower;
+		const hits = e => r.fx.filter(ev => ev[0] === 'hit' && ev[1] === e.x && ev[2] === e.y).length;
+		actual[type] = { side: [hits(side), side.hp], rear: [hits(rear), rear.hp] };
+		expected[type] = { side: [1, hp - damage], rear: [1, rear.maxHp - damage] };
+	}
+	assert.deepEqual(actual, expected, 'Один прямой удар по каждой цели за замах');
+}
+
 // --- «Огненный рывок»: shorter dash cooldown, the corridor hurts and burns, a furrow stays, the landing swings ---
 {
 	const { r, h } = room();
