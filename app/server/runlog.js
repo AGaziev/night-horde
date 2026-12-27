@@ -155,7 +155,8 @@ export class RunLog {
 			const rtt = intIn(msg.rtt, 60_000), late = intIn(msg.late, 100);
 			if (rtt !== null) {
 				n.rtt = rtt;
-				n.rttAt = now;
+				const legacy = msg.rttAt === undefined && msg.rttAge === undefined;
+				n.rttAt = legacy ? now : intIn(msg.rttAt, now);
 				if (n.rtts.length < RTT_KEEP) n.rtts.push(rtt);
 			}
 			if (late !== null && late > n.late) n.late = late;
@@ -680,7 +681,7 @@ export class RunLog {
 function netAtDown(n, now) {
 	if (!n) return {};
 	return {
-		rtt: n.rtt !== null && now - n.rttAt <= RTT_FRESH_MS ? n.rtt : null,
+		rtt: n.rttAt !== null && now - n.rttAt <= RTT_FRESH_MS ? n.rtt : null,
 		sinceIn: n.lastInput !== null ? Math.round((now - n.lastInput) / 10) / 100 : null,
 	};
 }

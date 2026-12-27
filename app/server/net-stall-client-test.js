@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
+import { Hub } from './game.js';
 import { PROTO } from '../public/js/snapshot-codec.js';
 const source = fs.readFileSync(new URL('../public/js/net.js', import.meta.url), 'utf8').replace("'./snapshot-codec.js'", JSON.stringify(new URL('../public/js/snapshot-codec.js', import.meta.url).href));
 
@@ -60,7 +61,7 @@ function env() {
 		});
 	};
 	// A background tab: the browser runs intervals once a minute.
-	const throttle = () => { for (const t of timers) if (t.every) { t.every = 60_000; t.at = clock + 60_000; } };
+	const throttle = (interval = 60_000) => { for (const t of timers) if (t.every) { t.every = interval; t.at = clock + interval; } };
 	return { sockets, sources, advance, restore, throttle };
 }
 
@@ -136,7 +137,7 @@ test('a slow but live connection and a throttled background tab keep their socke
 	} finally { e.restore(); }
 });
 
-// #328: each ping carries the last measured RTT and how many pings in a row went without a pong (for the run log).
+// #328: pings report new RTT samples and how many pings in a row went without a pong (for the run log).
 test('pings report the measured RTT and the unanswered pings in a row', async () => {
 	const e = env();
 	try {
@@ -154,5 +155,113 @@ test('pings report the measured RTT and the unanswered pings in a row', async ()
 		const last = ws.sent.filter((m) => m.t === 'ping').at(-1);
 		assert.equal(last.late, 0, 'a pong resets the count');
 		assert.ok(Number.isInteger(last.rtt) && last.rtt >= 0, `integer RTT: ${last.rtt}`);
+	} finally { e.restore(); }
+});
+
+// #330: часы клиента и журнала идут с одинаковой скоростью, но с разными началами отсчёта.
+async function telemetryRun(e, reportDelay = 0) {
+	const { net } = await connected(e);
+	let pong;
+	const hub = new Hub((_pid, msg) => {
+		if (msg.t === 'pong') pong = msg;
+		if (msg.t === 'welcome') e.sockets.at(-1).deliver(msg);
+	});
+	hub.addPlayer(1, '');
+	hub.handle(1, { t: 'create', hero: 'witch' });
+	hub.handle(1, { t: 'start' });
+	const room = hub.players.get(1).room;
+	room.runLog.clock = () => performance.now() + 50_000;
+	hub.welcome(1);
+	net.send = (msg) => {
+		if (msg.rtt !== undefined && reportDelay) setTimeout(() => hub.handle(1, msg), reportDelay);
+		else hub.handle(1, msg);
+	};
+	const reply = () => e.sockets.at(-1).deliver(pong);
+	// Сервер продолжает слать данные игры, даже когда ответы на ping задержаны.
+	setInterval(() => e.sockets.at(-1).deliver({ t: 'rooms', rooms: [] }), 1000);
+	e.advance(1980); // первый heartbeat в 2000 мс
+	e.advance(80);
+	reply();
+	assert.equal(net.ping, 80);
+	const downRtt = () => {
+		room.downHero(room.heroes.get(1), 'elite');
+		return room.runLog.p.get(1).deaths.at(-1).rtt;
+	};
+	return { hub, room, reply, downRtt };
+}
+
+for (const [age, expected] of [[10_000, 80], [10_001, null]]) {
+	test(`Падение через ${age} мс после pong при продолжающихся heartbeat`, async () => {
+		const e = env();
+		try {
+			const run = await telemetryRun(e);
+			e.advance(age);
+			assert.equal(run.downRtt(), expected);
+		} finally { e.restore(); }
+	});
+}
+
+for (const [age, expected] of [[4000, 80], [10_000, 80], [10_001, null]]) {
+	test(`Доставка отчёта заняла 2 с, падение через ${age} мс после pong`, async () => {
+		const e = env();
+		try {
+			const run = await telemetryRun(e, 2000);
+			e.advance(age);
+			assert.equal(run.downRtt(), expected);
+		} finally { e.restore(); }
+	});
+}
+
+test('Отчёт через 12 с учитывается в минутной статистике', async () => {
+	const e = env();
+	try {
+		const { room, downRtt } = await telemetryRun(e);
+		e.throttle(12_000);
+		e.advance(12_000);
+		room.runLog.sample(room);
+		assert.deepEqual(room.runLog.p.get(1).netMin[0].slice(0, 2), [80, 80]);
+		assert.equal(downRtt(), null);
+	} finally { e.restore(); }
+});
+
+for (const fresh of [false, true]) {
+	test(`Падение после переподключения ${fresh ? 'после нового pong' : 'до нового pong'}`, async () => {
+		const e = env();
+		try {
+			const run = await telemetryRun(e);
+			e.advance(21_000);
+			e.sockets[0].onclose({ code: 1006 });
+			e.advance(920); // переподключение и первый heartbeat в 24 000 мс, замеру 21,92 с
+			assert.equal(e.sockets.length, 2);
+			if (fresh) {
+				e.advance(35);
+				run.reply();
+				e.advance(1965); // следующий heartbeat передаёт новый замер
+			}
+			assert.equal(run.downRtt(), fresh ? 35 : null);
+		} finally { e.restore(); }
+	});
+}
+
+test('Первый отчёт о замере задержался в фоновой вкладке', async () => {
+	const e = env();
+	try {
+		const run = await telemetryRun(e);
+		e.throttle();
+		e.advance(60_000);
+		assert.equal(run.downRtt(), null);
+	} finally { e.restore(); }
+});
+
+test('Старый ping получает pong и сохраняет RTT без поля возраста', async () => {
+	const e = env();
+	try {
+		const run = await telemetryRun(e);
+		const replies = [];
+		run.hub.send = (_pid, msg) => replies.push(msg);
+		run.hub.handle(1, { t: 'ping', c: 1, rtt: 55 });
+		run.hub.handle(1, { t: 'ping', c: 2 });
+		assert.deepEqual(replies, [{ t: 'pong', c: 1 }, { t: 'pong', c: 2 }]);
+		assert.equal(run.downRtt(), 55);
 	} finally { e.restore(); }
 });

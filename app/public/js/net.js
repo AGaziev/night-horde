@@ -30,6 +30,8 @@ export class Net {
 		this.forceSse = new URLSearchParams(location.search).get('transport') === 'sse';
 		this.connected = false;
 		this.ping = null;
+		this.pendingRtt = null;
+		this.serverClock = null;
 		this.handlers = new Map();
 		this.ws = null;
 		this.es = null;
@@ -175,10 +177,8 @@ export class Net {
 		this.unansweredSince ??= now;
 		if (this.awaitingPong) this.missedPings = Math.min(100, this.missedPings + 1);
 		this.awaitingPong = true;
-		// #328: the last measured RTT and the late pings go to the run log; old servers ignore the extra fields.
-		const msg = { t: 'ping', c: now, late: this.missedPings };
-		if (this.ping !== null) msg.rtt = this.ping;
-		this.send(msg);
+		this.send({ t: 'ping', c: now, late: this.missedPings, rttAt: null, ...this.pendingRtt });
+		this.pendingRtt = null;
 	}
 
 	dropStalled() {
@@ -193,6 +193,8 @@ export class Net {
 
 	onConnected(transport) {
 		this.unansweredSince = null;
+		this.pendingRtt = null;
+		this.serverClock = null;
 		this.awaitingPong = false;
 		this.missedPings = 0;
 		this.resetSnapshots();
@@ -260,11 +262,24 @@ export class Net {
 		if (msg.t === 'resume') return this.resume(msg.sid);
 		if (msg.t === 'start') this.resetSnapshots();
 		if (msg.t === 'welcome') {
+			if (Number.isFinite(msg.at)) this.serverClock = { at: msg.at, received: performance.now() };
 			this.incompatible = msg.v !== PROTO;
 			if (this.incompatible && this.reloadForUpdate()) return;
 		}
 		if (msg.t === 'pong') {
-			if (typeof msg.c === 'number') this.ping = Math.round(performance.now() - msg.c);
+			if (typeof msg.c === 'number') {
+				const received = performance.now();
+				this.ping = Math.round(received - msg.c);
+				// Отправка серверного сообщения предшествует его получению. Обе оценки
+				// датируют замер с запасом на доставку welcome или pong до клиента.
+				let at = Number.isFinite(msg.at) ? msg.at : null;
+				if (this.serverClock) {
+					const elapsed = received - this.serverClock.received;
+					if (elapsed <= STALL_MS) at = Math.max(at ?? 0, this.serverClock.at + elapsed);
+				}
+				this.pendingRtt = { rtt: this.ping, rttAt: at === null ? null : Math.floor(at) };
+				if (Number.isFinite(msg.at)) this.serverClock = { at: msg.at, received };
+			}
 			this.awaitingPong = false;
 			this.missedPings = 0;
 			this.emit('ping', this.ping);

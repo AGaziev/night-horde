@@ -8899,7 +8899,7 @@ export class Hub {
 	welcome(pid) {
 		const p = this.players.get(pid);
 		if (!p) return;
-		this.send(pid, { t: 'welcome', v: PROTO, pid, name: p.name, room: p.room?.code ?? null, ...(this.smithy ? { smithy: true } : {}), ...(this.forgeItems ? { forgeItems: true } : {}), ...(this.forgeLevels ? { forgeLevels: true } : {}) });
+		this.send(pid, { t: 'welcome', at: p.room?.runLog?.clock() ?? performance.now(), v: PROTO, pid, name: p.name, room: p.room?.code ?? null, ...(this.smithy ? { smithy: true } : {}), ...(this.forgeItems ? { forgeItems: true } : {}), ...(this.forgeLevels ? { forgeLevels: true } : {}) });
 		if (p.room) p.room.resync(pid);
 	}
 
@@ -8960,7 +8960,11 @@ export class Hub {
 		switch (msg.t) {
 			case 'ping': {
 				const c = msg.c;
-				if (num(c) !== null || (typeof c === 'string' && c.length <= 32)) this.send(pid, { t: 'pong', c });
+				if (num(c) !== null || (typeof c === 'string' && c.length <= 32)) {
+					const pong = { t: 'pong', c };
+					if (msg.rttAt !== undefined) pong.at = p.room?.runLog?.clock() ?? performance.now();
+					this.send(pid, pong);
+				}
 				return;
 			}
 			case 'name': {
