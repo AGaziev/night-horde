@@ -25,8 +25,12 @@ const MAX_JSON = 28 * 1024;
 // it was offered is the question); the list then ends with «…».
 const RULE_DUO_PARTS = new Set(DUO_IDS.filter(isRuleDuo).flatMap((id) => DUOS[id].parts));
 const offerToken = (tok) => tok.replace(/\*\d+$/, '').replace(/\d+$/, '');
+const isDuoOffer = (tok) => {
+	const id = offerToken(tok);
+	return !tok.includes('~') && (DUOS[id] || RULE_DUO_PARTS.has(id));
+};
 export const trimOffered = (of) => {
-	const all = of.split(','), keep = all.filter((tok) => !tok.includes('~') && (DUOS[offerToken(tok)] || RULE_DUO_PARTS.has(offerToken(tok))));
+	const all = of.split(','), keep = all.filter(isDuoOffer);
 	return keep.length === all.length ? of : keep.length ? [...keep, '…'].join(',') : null;
 };
 const KEEP_RUNS = 30;
@@ -665,7 +669,10 @@ export class RunLog {
 				else e.pop();
 			}
 		}
-		if (JSON.stringify(log).length > MAX_JSON) for (const p of log.team) p.picks = p.picks.filter((e) => e[2] !== 'pick' || e[4] !== 'passive');
+		if (JSON.stringify(log).length > MAX_JSON) {
+			for (const p of log.team) p.picks = p.picks.filter((e) =>
+				e[2] !== 'pick' || e[4] !== 'passive' || e[7]?.split(',').some(isDuoOffer));
+		}
 		if (JSON.stringify(log).length > MAX_JSON) for (const p of log.team) p.dpsByMin = p.dpsByMin.filter((_, i) => i % 3 === 2 || i === p.dpsByMin.length - 1);
 		// #328: quiet minutes go last; the totals in `net` stay.
 		if (JSON.stringify(log).length > MAX_JSON) for (const p of log.team) p.netByMin = p.netByMin.map((row) => (row[2] || row[4] ? row : null));
