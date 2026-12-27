@@ -10,6 +10,8 @@ export function castConfluence(room, h, L, src, effect) {
   if (!center) return false;
   if (effect.endsWith('Beam')) {
     const angle = Math.atan2(center.y-h.y,center.x-h.x), seen = new Set(), hits = [];
+    const arcLaser = effect === 'shockBeam';
+    const arcFocus = arcLaser ? room.nearestEnemies(center.x,center.y,1,range)[0] : null;
     const nearby = room.grid.query(h.x,h.y,range+80,[]);
     const spread = [-0.34,0,0.34];
     for (let i=0;i<Math.min(2,h.mods.amount);i++) spread.push(i ? 0.6 : -0.6);
@@ -20,12 +22,19 @@ export function castConfluence(room, h, L, src, effect) {
         if(e.dead||seen.has(e))continue;
         const x=e.x-h.x,y=e.y-h.y,along=x*dx+y*dy;
         if(along<0||along>range||Math.abs(x*dy-y*dx)>L.width*h.mods.areaMul+e.r)continue;
-        seen.add(e);hits.push(e);
+        seen.add(e);
+        if (arcLaser) {
+          // Взрыв и отбрасывание от этого удара меняют положение следующих целей.
+          room.hurtEnemy(e, damage * (e === arcFocus ? L.focusMul : 1), h, src);
+          if (!e.dead) room.strikeAt(h, e, damage * 0.35, L.chain, src);
+        } else {
+          hits.push(e);
+        }
       }
     }
-    // Spend the focused damage once, leaving side beams and every chain at their own budget. Дуговой лазер keeps its
-    // nearest target; #168 control beams pick the focus among the enemies the beams actually reach.
-    const focus=!L.focusMul ? null : effect==='shockBeam' ? room.nearestEnemies(center.x,center.y,1,range)[0] : pickFocus(hits,center);
+    if (arcLaser) return true;
+    // #168: лучи контроля выбирают главную цель среди достижимых врагов.
+    const focus = L.focusMul ? pickFocus(hits,center) : null;
     for(const e of hits) {
       if(e.dead)continue;
       room.hurtEnemy(e,damage*(e===focus ? L.focusMul : 1),h,src);
@@ -34,7 +43,6 @@ export function castConfluence(room, h, L, src, effect) {
       if(effect==='markBeam' && (!(e.markT>room.time)||e.markMul<=L.mark)){
         e.markMul=L.mark;e.markT=room.time+L.dur*h.mods.durMul;e.markOwner=h;
       }
-      if(effect==='shockBeam')room.strikeAt(h,e,damage*0.35,L.chain,src);
     }
     return true;
   }
