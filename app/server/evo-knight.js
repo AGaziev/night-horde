@@ -3,11 +3,11 @@
 import { BLADE_MEND } from '../public/shared/content.js';
 import { angle, distance, point, position, round } from './smithy-native.js';
 import { count, usable } from './arsenal-effects.js';
-import { releaseAll } from './evo-puppet.js';
+import { heldBy, release, releaseAll } from './evo-puppet.js';
 import { bodyRow } from './evo-knight-body.js';
-import { gateRow, gateShot, gateStep, kickAhead } from './evo-knight-gate.js';
-import { capeRow, capeStep } from './evo-knight-cape.js';
-import { boardRow, boardStep, layAt } from './evo-knight-board.js';
+import { strikeWalls, wallRow, wallShot, wallStep } from './evo-knight-wall.js';
+import { answerRow, answerShot, answerStep, backRow, guard as answerGuard } from './evo-knight-answer.js';
+import { DOUBLE, ramRow, ramStart, ramStep } from './evo-knight-ram.js';
 
 const BASH = .28, TRAVEL = 188, SWING = .2;
 function state({ s, h }) {
@@ -75,7 +75,15 @@ export function fire(c, src, api) {
 function contact(c, q, e) {
 	q.seen.add(e.id);
 	const { room, h } = c;
-	if (!(room.hurtEnemy(e, q.damage, h, q.src) > 0)) return false;
+	// A body lying under the heavy blow gets it now, not when it rises.
+	if ((q.fell || q.push) && heldBy(e, h, 'fall')) release(e);
+	const twice = e.ramUntil > room.time ? DOUBLE : 1;
+	if (e.dead || !(room.hurtEnemy(e, q.damage * twice, h, q.src) > 0)) return false;
+	if (q.push && !e.dead && !e.boss) {
+		e.knockT = 0;
+		room.knock(e, h.x, h.y, q.push);
+		room.stun(e, q.fell ? .9 : .35);
+	}
 	// One visible spark per short beat even if the wave contains hundreds of bats.
 	const v = c.s.evo;
 	if (!(room.time < v.sparkAt)) {
@@ -95,7 +103,7 @@ function segment(c, q, from, to, width, api, onHit) {
 function swing(c, q, api) {
 	const { h, room } = c, t = room.time - q.at;
 	if (t < 0) return true;
-	const p = q.origin, f = Math.min(1, t / SWING);
+	const p = q.origin, f = Math.min(1, t / (q.span ?? SWING));
 	if (q.progress < 1) {
 		const edge = u => q.half * (2 * u * u * (3 - 2 * u) - 1);
 		const from = edge(q.progress), to = edge(f);
@@ -143,6 +151,7 @@ function shieldStep(c, q, api) {
 		room.knock(e, q.origin.x, q.origin.y, 76);
 		room.stun(e, .46);
 	});
+	strikeWalls(c, c.s.evo, q.last, tip);
 	q.last = tip;
 	return age < BASH;
 }
@@ -158,13 +167,12 @@ export function step(c, dt, old, api) {
 		return;
 	}
 	v.finale = !!room.fin;
-	// The first step into the own gate is a kick, not a shield bash.
-	if (len > .01 && v.ready && !h.dash && !h.dashPath && !kickAhead(c, v, old)) bash(c, old, api);
+	if (len > .01 && v.ready && !h.dash && !h.dashPath) bash(c, old, api);
 	v.ready = !h.dash && !h.dashPath && s.still >= .5 - 1e-8;
 	if (v.shield && !shieldStep(c, v.shield, api)) v.shield = null;
-	gateStep(c, v, old, len);
-	capeStep(c, v, old, len);
-	boardStep(c, v, dt);
+	wallStep(c, v, old, len);
+	answerStep(c, v, old, len, api);
+	ramStep(c, v, old, len, api);
 	if (v.swings.length) v.swings = v.swings.filter(q => swing(c, q, api));
 }
 
@@ -173,10 +181,17 @@ export function dash(room, h) {
 	if (!v) return;
 	v.ready = false;
 	v.dashAt = room.time;
-	if (h.arsenal.knightSpringboard) v.lay = layAt(h);
+	ramStart(room, h, v);
 }
 
-export const shot = (room, h, q, radius, start, step, ox, oy) => gateShot(room, h, q, radius, start, step, ox, oy);
+export const guard = (room, h, e) => answerGuard(room, h, e);
+
+// The shields on the ground and the one on the arm: whichever the shot meets first.
+export function shot(room, h, q, radius, start, step, ox, oy) {
+	if (q.pct || q.outpost || q.caravan || q.from !== 'spitter:shot' && q.from !== 'sniper:shot') return null;
+	const wall = wallShot(room, h, q, radius, start, step, ox, oy), arm = answerShot(room, h, q, radius, start, step, ox, oy);
+	return wall && arm ? wall.at <= arm.at ? wall : arm : wall ?? arm;
+}
 
 // [flags, start, x, y, angle]: the native bash, stable while it flies.
 export function row(h, room) {
@@ -187,12 +202,12 @@ export function row(h, room) {
 	return [flags, round(q.at * 100), round(q.origin.x), round(q.origin.y), round(q.a * 100)];
 }
 
-// [gate, cape, board, bodies]. Zero instead of a thing that is not on the field.
+// [walls, answer, ram, bodies, shots thrown back]. Zero instead of a thing that is not on the field.
 export function extraRow(h, room) {
 	const v = h.arsenalState?.evo;
 	if (!v || !room?.forgeLevels || !usable(room, h)) return null;
-	const gate = gateRow(v), cape = capeRow(v, h), board = boardRow(v), bodies = bodyRow(h);
-	return gate || cape || board || bodies.length ? [gate, cape, board, bodies] : null;
+	const walls = wallRow(v), answer = answerRow(v, h), ram = ramRow(v), bodies = bodyRow(h), back = backRow(v);
+	return walls || answer || ram || bodies.length || back ? [walls, answer, ram, bodies, ...(back ? [back] : [])] : null;
 }
 
 function mend(h, room, hits) {

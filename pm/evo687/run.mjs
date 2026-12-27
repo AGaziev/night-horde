@@ -41,7 +41,7 @@ try {
 			assert(ready, 'сервер не поднялся: ' + errors.join('\n'));
 			const base = 'http://127.0.0.1:' + ready;
 			ctx = await browser.newContext({ viewport, screen: viewport, deviceScaleFactor: 1, locale: 'ru-RU', serviceWorkers: 'block', recordVideo: { dir, size: viewport } });
-			const p = await ctx.newPage(), video = p.video();
+			const p = await ctx.newPage(), video = p.video(), opened = Date.now();
 			// Headless Chrome keeps room for its own toolbar, which would cut the bottom of the recording.
 			const cdp = await ctx.newCDPSession(p), { windowId } = await cdp.send('Browser.getWindowForTarget');
 			await cdp.send('Browser.setWindowBounds', { windowId, bounds: { width: viewport.width, height: viewport.height + 87 } });
@@ -72,6 +72,7 @@ try {
 			await p.waitForFunction(() => __nh.state.lobby?.code);
 			await p.locator('#lobby-start').click();
 			await p.waitForFunction(() => __nh.game.running && __nh.game.latest()?.p.length && __nh.game.smithy?.levels);
+			const from = (Date.now() - opened) / 1000 / slow, tick = frames.at(-1)?.t ?? 0; // the fight in the recording: second `from` is the game clock `tick`
 			await p.mouse.move(8, 295);
 			const wait = ms => sleep(ms * slow);
 			// keys: 'W', 'A', 'S', 'D' or a pair such as 'WD'
@@ -122,7 +123,7 @@ try {
 				execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', dir + '/slow.webm', '-vf', `setpts=PTS/${slow},fps=30`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22', '-pix_fmt', 'yuv420p', dir + '/play.mp4']);
 				fs.rmSync(dir + '/slow.webm');
 			}
-			fs.writeFileSync(dir + '/proof.json', JSON.stringify({ hero, name, items, errors, frames }, null, 1));
+			fs.writeFileSync(dir + '/proof.json', JSON.stringify({ hero, name, from, tick, items, errors, frames }, null, 1));
 			console.log(errors.length ? 'ОШИБКИ' : 'ок', hero, name, JSON.stringify(frames.at(-1)));
 			for (const e of errors.slice(0, 3)) console.log(e);
 			failed += !!errors.length;

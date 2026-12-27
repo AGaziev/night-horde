@@ -84,7 +84,7 @@ const PROP_ART = { tomb: 'prop_tomb', barrel: 'prop_barrel', lamp: 'prop_lamp' }
 // #125: an enemy body is the atlas sheet or, without it, the embedded pixel silhouette — never blank, never vector
 // next to sprites. The vector draw* code below is only the last resort before the silhouettes decode.
 // #701: the sheets of bodies led by a weapon move.
-const LED_SHEETS = ['evo_alchemist_mini', 'evo_knight_folk', 'evo_knight_low', 'evo_knight_air', 'evo_knight_hare', 'evo_ranger_bodies', 'evo_ranger_brute', 'evo_smith_down'];
+const LED_SHEETS = ['evo_alchemist_mini', 'evo_knight_folk', 'evo_knight_low', 'evo_ranger_bodies', 'evo_ranger_brute', 'evo_smith_down'];
 const OVERLAP = 45; // world px between two heroes whose bodies touch
 const TEAM_NUMBER = 0.85; // #701: damage numbers of a squad, the own crits excepted
 const enemyArt = (sp, id) => (sp.visual ? sp.visual(id) : sp.get(id));
@@ -1288,7 +1288,7 @@ export class Renderer {
 	// A body led by a weapon move. The anchor stays at the feet, so a lift or a squash does not slide it.
 	drawSkin(ctx, base, skin, x, y, foot, sc, frame, flip) {
 		if (skin.at) ({ x, y } = skin.at); // a body on the hero's own spear follows the hero, not the snapshot
-		const strip = skin.sheet ? this.sprites.get(skin.sheet) : null, s = strip ? dress(strip, skin.calm && !skin.gold ? 'muted' : null) : base;
+		const strip = skin.sheet ? this.sprites.get(skin.sheet) : null, s = strip ? dress(strip, skin.calm && !skin.gold && !skin.vivid ? 'muted' : null) : base;
 		const scale = (s === base ? sc : ART) * (skin.scale ?? 1), side = skin.flip ?? flip;
 		const info = { w: s.cw * scale, h: s.ch * scale, foot, flip: side };
 		const top = y - (skin.lift ?? 0);

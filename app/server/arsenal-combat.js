@@ -574,6 +574,11 @@ export function shotImpacts(room, shot, radius, start, step, ox, oy, events) {
 	}
 }
 
+// #761. A blow of an enemy body: which share of it comes through the weapon move.
+export function arsenalGuard(room, h, e) {
+	return usable(room, h) ? weapons[h.hero]?.guard?.(room, h, e) ?? 1 : 1;
+}
+
 export function afterVerbDash(room, h) {
 	weapons[h.hero]?.dash?.(room, h);
 }
