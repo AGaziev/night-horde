@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { Overlay } from '../public/js/display.js';
-import { ENEMY_TYPES } from '../public/shared/content.js';
+import { Room } from './game.js';
+import { LordCamera } from '../public/js/lord-camera.js';
+import { ENEMIES, ENEMY_TYPES, FINALE } from '../public/shared/content.js';
 
 const hooks = registerHooks({
 	resolve(id, context, next) {
@@ -12,6 +14,7 @@ const hooks = registerHooks({
 });
 const { Game, P } = await import('../public/js/game.js');
 const { Renderer } = await import('../public/js/render.js');
+const { Squad } = await import('../public/js/squad-clarity.js');
 hooks.deregister();
 
 const boss = ENEMY_TYPES.indexOf('boss');
@@ -122,6 +125,59 @@ test('Lord entrance retains every ally through the scaled local layer, then clea
 	late.length = 0;
 	draw(hits);
 	assert.deepEqual(late.slice(-3), ['21', '22', '23']);
+});
+
+test('#643: числа у кольца своего героя между снимками падения и подъёма', () => {
+	const room = new Room('RING', () => {});
+	for (const pid of [1, 2]) room.addPlayer(pid, 'P' + pid, 'ranger');
+	room.start();
+	const [me, helper] = room.heroes.values();
+	me.x = me.y = helper.y = 0;
+	helper.x = 40;
+	room.time = room.finPlan.lord;
+	room.finaleLord([me, helper], 0);
+	room.fin.r = room.fin.r1;
+	room.downHero(me, 'contact');
+	me.rev = 95;
+	const previous = room.snapshot();
+	room.time += 0.1;
+	room.updateRevive(0.1);
+	const down = room.snapshot();
+	room.time += 0.1;
+	room.updateRevive(0.1);
+	const up = room.snapshot();
+
+	const { draw, game, r } = scene(down.p);
+	game.me = me.pid;
+	game.onSnapshot(previous);
+	game.onSnapshot(down);
+	game.onSnapshot(up);
+	// Каждый кадр выбирается по времени отрисовки независимо от предыдущего.
+	function displayAt(tm) {
+		game.renderTm = null;
+		game.updateView(game.clockRef + tm);
+	}
+	displayAt(previous.tm + 0.001);
+	assert.ok(game.isAlive());
+	assert.equal(game.view.b.pMap.get(me.pid)[P.st], 1);
+	const camera = new LordCamera(FINALE, ENEMIES.boss.r);
+	r.lordFrame = camera.frame(game.finale(), 0, [], game.local, r.w, r.h, 1, () => 210);
+	r.zoom = r.lordFrame.zoom;
+	r.squad = new Squad();
+	r.squad.update(game);
+
+	// Кольцо увеличено относительно ног. Числа внутри и снаружи обода должны остаться.
+	const scale = 0.78 / r.zoom, radius = 28 * scale, cy = 14 * 0.95 * (1 - scale);
+	const hits = [hit(radius, cy, 24), hit(0, cy - radius, 25, true), hit(radius + 20, cy, 26), hit(0, -34, 7)];
+	assert.deepEqual(draw(hits), ['26', '7']);
+	const allyCrit = { ...hit(radius + 20, cy, 27, true), mine: false };
+	assert.deepEqual(draw([allyCrit]), ['27!']);
+	displayAt(down.tm - 0.001);
+	assert.equal(game.view.b.pMap.get(me.pid)[P.st], 1);
+	assert.deepEqual(draw(hits), ['26', '7']);
+	displayAt(down.tm + 0.001);
+	assert.equal(game.view.b.pMap.get(me.pid)[P.st], 0);
+	assert.deepEqual(draw(hits), ['24', '26', '7', '25!']);
 });
 
 test('entrance restores the canvas even before the local row arrives', () => {
