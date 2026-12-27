@@ -523,6 +523,7 @@ net.on('start', (msg) => {
 	camp.clearChat();
 	if (ui.screen !== 'game') chat.close(); // the run starts with the field free; history stays
 	game.forgePause = null;
+	if (game.mobilityRun !== msg.mobilityRun) renderer.verbBars?.clear();
 	game.begin(msg);
 	live.begin(msg);
 	ui.clearLordHint();
