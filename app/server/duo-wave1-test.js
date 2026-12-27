@@ -335,6 +335,44 @@ for (const b of [ST.stun, ST.statue, ST.hooked]) assert.ok(b > 65536, 'new bits 
 	assert.ok(lasting.hp <= before - L.crumble, 'a crumbling statue takes the ice burst');
 }
 
+// #320: два владельца «Ледяной крепости» встречают сначала свою стену, затем стену союзника.
+{
+	const { r, h } = room(2);
+	const ally = r.heroes.get(2);
+	ally.x = 600;
+	const id = 'icefortress';
+	const L = DUOS[id].levels[0];
+	const owners = [h, ally];
+	const statues = owners.map(owner => {
+		give(owner, id);
+		return foe(r, owner.x + L.radius * owner.mods.areaMul, owner.y);
+	});
+	r.rebuildGrid();
+	const cast = owner => r.castWeapon(owner, id, owner.weapons.get(id), dt);
+	owners.forEach(cast);
+	statues.forEach((s, i) => assert.equal(s.statueOwner?.pid, owners[i].pid));
+	const frozenHp = statues.map(s => s.hp);
+
+	// Через оборот клинок снова в той же точке, перезарядка попадания прошла, а лёд ещё держится.
+	r.time += 1 / L.rps;
+	owners.forEach(cast);
+	statues.forEach((s, i) => {
+		assert.ok(s.statueUntil > r.time);
+		assert.equal(s.hp, frozenHp[i], 'свой клинок проходит сквозь статую');
+	});
+	assert.equal(r.reactN.shatter, 0);
+
+	[h.x, ally.x] = [ally.x, h.x];
+	for (const [i, owner] of owners.entries()) {
+		const other = 1 - i;
+		cast(owner);
+		assert.equal(r.reactN.shatter, i + 1, 'клинок союзника вызывает один Раскол');
+		assert.equal(statues[other].statueOwner, null);
+		assert.ok(!(r.enemyState(statues[other], r.time) & ST.statue));
+		assert.ok(statues[other].hp < frozenHp[other]);
+	}
+}
+
 // --- «Огненный рывок»: shorter dash cooldown, the corridor hurts and burns, a furrow stays, the landing swings ---
 {
 	const { r, h } = room();
