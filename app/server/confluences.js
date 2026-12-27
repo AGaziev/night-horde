@@ -11,21 +11,29 @@ export function castConfluence(room, h, L, src, effect) {
   if (effect.endsWith('Beam')) {
     const angle = Math.atan2(center.y-h.y,center.x-h.x), seen = new Set(), hits = [];
     const arcLaser = effect === 'shockBeam';
-    const arcFocus = arcLaser ? room.nearestEnemies(center.x,center.y,1,range)[0] : null;
+    let arcFocus = arcLaser ? room.nearestEnemies(center.x,center.y,1,range)[0] : null;
     const nearby = room.grid.query(h.x,h.y,range+80,[]);
+    const focusIndex = arcFocus ? nearby.indexOf(arcFocus) : -1;
     const spread = [-0.34,0,0.34];
     for (let i=0;i<Math.min(2,h.mods.amount);i++) spread.push(i ? 0.6 : -0.6);
-    for (const turn of spread) {
-      const dx=Math.cos(angle+turn),dy=Math.sin(angle+turn);
+    const beams = spread.map(turn => ({ dx: Math.cos(angle+turn), dy: Math.sin(angle+turn) }));
+    const inBeam = (e, {dx, dy}) => {
+      const x=e.x-h.x,y=e.y-h.y,along=x*dx+y*dy;
+      return along>=0 && along<=range && Math.abs(x*dy-y*dx)<=L.width*h.mods.areaMul+e.r;
+    };
+    for (const [beamIndex, beam] of beams.entries()) {
+      const {dx, dy} = beam;
       room.fx.push(['buildbeam',Math.round(h.x),Math.round(h.y),Math.round(h.x+dx*range),Math.round(h.y+dy*range)]);
-      for(const e of nearby) {
-        if(e.dead||seen.has(e))continue;
-        const x=e.x-h.x,y=e.y-h.y,along=x*dx+y*dy;
-        if(along<0||along>range||Math.abs(x*dy-y*dx)>L.width*h.mods.areaMul+e.r)continue;
+      for (let i=0; i<nearby.length; i++) {
+        const e = nearby[i];
+        if(e.dead||seen.has(e)||!inBeam(e, beam))continue;
         seen.add(e);
         if (arcLaser) {
-          // Взрыв и отбрасывание от этого удара меняют положение следующих целей.
-          room.hurtEnemy(e, damage * (e === arcFocus ? L.focusMul : 1), h, src);
+          // После отбрасывания учитываем только оставшуюся часть прохода по лучам.
+          const focused = arcFocus && (e === arcFocus || arcFocus.dead || !beams.some((b, j) =>
+            (j > beamIndex || (j === beamIndex && focusIndex > i)) && inBeam(arcFocus, b)));
+          if (focused) arcFocus = null;
+          room.hurtEnemy(e, damage * (focused ? L.focusMul : 1), h, src);
           if (!e.dead) room.strikeAt(h, e, damage * 0.35, L.chain, src);
         } else {
           hits.push(e);
