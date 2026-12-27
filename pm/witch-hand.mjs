@@ -3,7 +3,7 @@
 // variant: one try, then a pause of SIM_WITCH_EVERY seconds. A shot nearby or low health always comes first.
 //   before #752  runs onto the lying broom, passes a step beside the first pursuer while the hat waits
 //   since #752   runs one circle round the place where the pack is now
-// In the air both turn towards the thickest side. The dash is pressed when six or more are close, by both:
+// In the air both turn towards the thickest side while they have health to spare. The dash is pressed when six or more are close, by both:
 // into the calm as every bot does, and with «Полёт» through the crowd, as its card asks.
 // How she plays, for the search of a cause: SIM_WITCH_FLY=crowd|through|calm (into the crowd and round in it · the same dash,
 // then straight out on the far side · into the calm and away), SIM_WITCH_CIRCLE=0 never circles on purpose.
@@ -65,9 +65,14 @@ const lead = {
 };
 
 export function steer(r, h, s, extra, vx, vy) {
-	if (flying(r, h) && h.arsenal?.witchFlight && FLY !== 'crowd') return FLY === 'calm' ? [vx, vy] : unit(h.fx || 1, h.fy || 0);
-	if (flying(r, h)) { const g = heap(r, h, 280); return g && Math.hypot(g.x, g.y) > 24 ? unit(g.x, g.y) : [vx, vy]; }
-	const danger = h.hp < h.maxHp * .35 || r.hostile.some(q => (q.x - h.x) ** 2 + (q.y - h.y) ** 2 < 90 * 90);
+	const lowHealth = h.hp < h.maxHp * .35;
+	if (flying(r, h)) {
+		if (h.arsenal?.witchFlight && FLY !== 'crowd') return FLY === 'calm' ? [vx, vy] : unit(h.fx || 1, h.fy || 0);
+		if (lowHealth) return [vx, vy];
+		const g = heap(r, h, 280);
+		return g && Math.hypot(g.x, g.y) > 24 ? unit(g.x, g.y) : [vx, vy];
+	}
+	const danger = lowHealth || r.hostile.some(q => (q.x - h.x) ** 2 + (q.y - h.y) ** 2 < 90 * 90);
 	if (!s.act) {
 		if (danger || r.time < s.next) return [vx, vy];
 		const kind = offer(r, h, extra);
@@ -77,7 +82,7 @@ export function steer(r, h, s, extra, vx, vy) {
 	}
 	const a = s.act, done = sum(h, ANSWERS[a.kind]) > a.was, dir = done || r.time > a.till ? null : lead[a.kind](r, h, extra, a);
 	if (done) s.answered[a.kind] = (s.answered[a.kind] ?? 0) + 1;
-	if (!dir || h.hp < h.maxHp * .35) { s.act = null; s.next = r.time + EVERY; return [vx, vy]; }
+	if (!dir || lowHealth) { s.act = null; s.next = r.time + EVERY; return [vx, vy]; }
 	return danger ? [vx, vy] : AWARE ? around(r, h, dir) : dir;
 }
 // The smallest turn off the wanted way that leaves the next 95 units free.
