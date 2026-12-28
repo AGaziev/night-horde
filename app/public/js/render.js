@@ -2,7 +2,7 @@
 import {
 	ENEMIES, ENEMY_TYPES, HEROES, WEAPONS, HOSTILE_R, orbitAngle, MAX_ENEMIES, ST, ELITE_R_MUL, ELITE_AFFIXES, ITEM_TYPES,
 	BREAK_TILE, breakableAt, PROJECTILE_KINDS, DUOS, EVOS, REACTIONS, beaconAngle, SHIELD_DIRS, SHIELD_SHIFT, weaponLevel, FINALE, finaleFight,
-	REVIVE_RADIUS, RELIC_IDS, RELICS,
+	REVIVE_RADIUS, RELIC_IDS, RELICS, RELIC_LANTERN,
 } from '/shared/content.js';
 import { ICON_ATLAS_FILE, iconCell } from '/shared/icon-atlas.js';
 import { MARK_INDEX, MARK_STRIP_FILE } from '/shared/marks.js';
@@ -15,7 +15,8 @@ const iconAtlas = typeof Image === 'function' ? Object.assign(new Image(), { src
 // #157: the team mark in the world is its pixel icon (sprites/marks.png), not a caption; `ready` only after the load.
 const markStrip = typeof Image === 'function' ? Object.assign(new Image(), { src: MARK_STRIP_FILE }) : null;
 import { P, displayHealth, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE } from './game.js';
-import { statueSheet, flask as drawFlask, puddle as drawMixture } from './evo-alchemist.js';
+import { stamp } from './evo-sprites.js';
+import { statueSheet, glassSheet, flask as drawFlask, puddle as drawMixture } from './evo-alchemist.js';
 import { Squad, dress, harmless, toneOf, warm } from './squad-clarity.js';
 import { collectSkins, drawWeapons } from './evo-weapons.js';
 import { signals, drawHeroSigns, drawFlagLink } from './arsenal-signs.js';
@@ -25,7 +26,7 @@ import { Overlay, DprController } from './display.js';
 import { drawLordCasts, drawLordGround, lordGesture, GESTURE_BLEND } from './living-lord.js';
 import { drawMotion } from './lord-motion.js';
 import { drawLordHammer } from './lord-hammer.js';
-import { turnedPointer, pointerBoxes, PointerGlide } from './edge-pointers.js';
+import { turnedPointer, PointerGlide } from './edge-pointers.js';
 import { LordCamera } from './lord-camera.js';
 import { WANDERER, HUNT_BY_BODY } from '/shared/living-encounters.js';
 import { ROUTES } from '/shared/living-routes.js';
@@ -84,7 +85,7 @@ const PROP_ART = { tomb: 'prop_tomb', barrel: 'prop_barrel', lamp: 'prop_lamp' }
 // #125: an enemy body is the atlas sheet or, without it, the embedded pixel silhouette — never blank, never vector
 // next to sprites. The vector draw* code below is only the last resort before the silhouettes decode.
 // #701: the sheets of bodies led by a weapon move.
-const LED_SHEETS = ['evo_alchemist_mini', 'evo_knight_folk', 'evo_knight_low', 'evo_knight_air', 'evo_knight_hare', 'evo_ranger_bodies', 'evo_ranger_brute', 'evo_smith_down'];
+const LED_SHEETS = ['evo_knight_folk', 'evo_knight_low', 'evo_knight_air', 'evo_knight_hare', 'evo_ranger_bodies', 'evo_ranger_brute', 'evo_smith_down', 'evo_alchemist_glass_bat', 'evo_alchemist_glass_ghoul', 'evo_alchemist_glass_wisp', 'evo_alchemist_glass_skel', 'evo_alchemist_glass_brute', 'evo_alchemist_glass_spitter', 'evo_alchemist_glass_bloater'];
 const OVERLAP = 45; // world px between two heroes whose bodies touch
 const TEAM_NUMBER = 0.85; // #701: damage numbers of a squad, the own crits excepted
 const enemyArt = (sp, id) => (sp.visual ? sp.visual(id) : sp.get(id));
@@ -123,16 +124,17 @@ const ARROW_OBSTACLES = '#snd, .hud-left > *, #hud-support, #chat-toggle, #hud-m
 const ARROW_SOFT = '#toasts > *';
 // #695: the rest of the HUD, for the pointers that keep to the line of their target (edge-pointers.js).
 const ARROW_PANELS = '.hud-center > *, #hud-allies, #hud-pause, #hud-caravan, .hud-challenge > *, #hud-spectate, #smithy-dock, #chat-panel, #snd-panel';
+const ARROW_SIZE = 15, ARROW_SIZE_DOWN = 20; // обычные указатели у края экрана
 const ARROW_PULSE = 0.15;
 // От центра SVG до дальнего угла стрелки, включая круглую обводку толщиной 2 px.
 const ARROW_RADIUS = Math.hypot(11, 10) + 1;
-const ARROW_SIZE = Math.ceil(ARROW_RADIUS * (1 + ARROW_PULSE));
 const FALLEN_EDGE = 16; // px: a body nearer to the window edge than this is cut off by it
 const ARROW_STEP = 2; // px between the spots tried along the edges (the gaps in a full HUD are narrow)
 const ARROW_SKEW = 1.35; // rad: a moved pointer stays within this of the target's bearing from the screen centre
 const TUG_SIZES = [44, 34, 26]; // px: the glyph shrinks only when the HUD leaves no room for a bigger one
 const MM_RANGE = 1600; // world units from the hero to the minimap rim
 const HERO_FOOT = 14 * 0.95;
+const ENTRANCE_HERO_ZOOM = 0.78;
 const SIGN_SCALE = 0.7; // the board over a fallen hero is bigger than life: it is read from across the fight
 const NAME_FALLEN = 68; // the name of a fallen hero stands over the board of his sign
 const REVIVE_RING = 28, RING_WIDTH = 3, PROGRESS_WIDTH = 4;
@@ -193,10 +195,17 @@ function overlaps(a, b) {
 
 function coversFallen(ctx, targets, value, x, y, scale = 1) {
 	if (!targets?.length) return false;
-	let box;
+	let worldBox;
 	for (const f of targets) {
-		if (Math.abs(y - f.y) > 42 + 20 * scale) continue;
-		box ??= textBounds(ctx, value, x, y, scale);
+		let box;
+		if (f.scale > 1) {
+			// Во вступлении свой герой увеличен относительно ног. Вернём число в координаты кольца.
+			const foot = f.y + HERO_FOOT;
+			box = textBounds(ctx, value, f.x + (x - f.x) / f.scale, foot + (y - foot) / f.scale, scale / f.scale);
+		} else {
+			if (Math.abs(y - f.y) > 42 + 20 * scale) continue;
+			box = worldBox ??= textBounds(ctx, value, x, y, scale);
+		}
 		if (overlaps(box, f.body) || overlaps(box, f.name)) return true;
 		// The ring is hollow. Only its completed arc has the wider green stroke.
 		const dx = Math.max(box.left, Math.min(box.right, f.x)) - f.x;
@@ -1122,7 +1131,7 @@ export class Renderer {
 			if (!this.visible(p.x, p.y) && !BOSS_SET.has(type)) continue;
 			const st = e[i + 5] | 0;
 			if (st & ST.elite) {
-				elites.push({ type, x: p.x, y: p.y, h: e[i + 4], id: e[i], dx: p.dx, st });
+				elites.push({ type, x: p.x, y: p.y, h: e[i + 4], id: e[i], dx: this.facing(e[i], p.dx, view.b.tm), st });
 				continue;
 			}
 			const n = cnt[type];
@@ -1137,7 +1146,7 @@ export class Renderer {
 			this.ey[type][n] = p.y;
 			this.eh[type][n] = e[i + 4];
 			this.eid[type][n] = e[i];
-			this.edx[type][n] = p.dx;
+			this.edx[type][n] = this.facing(e[i], p.dx, view.b.tm);
 			this.est[type][n] = st;
 			cnt[type] = n + 1;
 		}
@@ -1255,6 +1264,18 @@ export class Renderer {
 				blit(ctx, statueSheet(s), 0, x, y + foot, sc, dx[k] < -.3);
 				continue;
 			}
+			if (f & ST.glass) {
+				// Caught in the very step it was making.
+				const poses = this.poses ??= new Map();
+				if (poses.size > 400) poses.clear();
+				if (!poses.has(ids[k])) poses.set(ids[k], [walkFrame(s, now, ids[k]), dx[k] < -.3]);
+				blit(ctx, glassSheet(this.sprites, ENEMY_TYPES[ty], s), poses.get(ids[k])[0], x, y + foot, sc, poses.get(ids[k])[1]);
+				// The light runs over the crowd, each body in its turn.
+				const shine = (now * .7 + ids[k] * .37) % 1;
+				if (shine < .24) stamp(ctx, this.sprites.get('evo_alchemist_sparkle'), Math.floor(shine * 12), x - r * .35, y - r * .8, 14);
+				continue;
+			}
+			this.poses?.delete(ids[k]);
 			let scale = sc;
 			if (ty === SPITTER_T || ty === BLOATER_T) {
 				const wind = (f & ST.windup) !== 0;
@@ -1471,7 +1492,7 @@ export class Renderer {
 			if (!n) continue;
 			const r = ENEMIES[ENEMY_TYPES[ty]].r;
 			const st = this.est[ty], painted = !BOSS_SET.has(ty) && !!enemyArt(this.sprites, ENEMY_TYPES[ty]);
-			for (let k = 0; k < n; k++) if (!(this.skins?.size && this.skins.get(this.eid[ty][k])?.calm) && st[k] & (ST.chill | ST.frozen | ST.root | ST.burn | ST.mark | ST.wet | ST.resonance | ST.stormMarked | ST.stun | ST.statue | ST.hooked)) this.drawStateOne(ctx, this.ex[ty][k], this.ey[ty][k], r, st[k], now, painted && !(st[k] & WANDERER));
+			for (let k = 0; k < n; k++) if (!(this.skins?.size && this.skins.get(this.eid[ty][k])?.calm) && !(st[k] & ST.glass) && st[k] & (ST.chill | ST.frozen | ST.root | ST.burn | ST.mark | ST.wet | ST.resonance | ST.stormMarked | ST.stun | ST.statue | ST.hooked)) this.drawStateOne(ctx, this.ex[ty][k], this.ey[ty][k], r, st[k], now, painted && !(st[k] & WANDERER));
 		}
 	}
 
@@ -1587,6 +1608,19 @@ export class Renderer {
 			}
 			ctx.fill();
 		}
+	}
+
+	// #758. In a crowd bodies push each other a pixel to and fro. The side a body looks to follows its way, not a push.
+	facing(id, dx, tm) {
+		const sides = this.sides ??= new Map(), q = sides.get(id);
+		if (!q || Math.abs(tm - q.tm) > 2) { sides.set(id, { tm, way: dx * 3, left: dx < -.3 }); return dx; }
+		if (q.tm !== tm) {
+			q.tm = tm;
+			q.way = q.way * .7 + dx;
+			if (q.left ? q.way > 2 : q.way < -2) q.left = !q.left;
+			if (sides.size > 2000) for (const [k, s] of sides) if (Math.abs(tm - s.tm) > 2) sides.delete(k);
+		}
+		return q.left ? Math.min(dx, -.31) : Math.max(dx, 0);
 	}
 
 	eyes(ctx, ty, n, r, dy, spread, size) {
@@ -3470,7 +3504,7 @@ export class Renderer {
 			const k = (vt - l.st) / l.fuse;
 			if (k < 0 || k > 1.05) continue;
 			const kk = Math.min(1, k);
-			if (l.kind >= 4 && l.kind <= 7 && drawFlask(ctx, this.sprites, l, kk)) continue;
+			if (l.kind >= 4 && l.kind <= 6 && drawFlask(ctx, this.sprites, l, kk)) continue;
 			// Landing marker.
 			ctx.strokeStyle = `rgba(255,171,64,${0.3 + 0.6 * kk})`;
 			ctx.lineWidth = 2;
@@ -3970,7 +4004,7 @@ export class Renderer {
 		for (const c of game.cones) {
 			const p = game.playerPos(c.pid, this.tmp);
 			if (!p) continue;
-			const k = c.t / 0.45;
+			const k = c.t / RELIC_LANTERN.pulse;
 			ctx.globalAlpha = this.squad?.loud(c.pid) ?? 1;
 			const storm = this.hasWeapon(game, c.pid, 'stormlight');
 			const fire = !storm && this.hasWeapon(game, c.pid, 'glow'); // Зарево: a red-hot cone
@@ -4119,7 +4153,7 @@ export class Renderer {
 		const pos = this.signs && game.playerPos(game.me, this.tmp);
 		if (!pos) return;
 		const { x, y } = pos;
-		if (this.lordFrame) this.scaleAt(ctx, x, y + HERO_FOOT, 0.78);
+		if (this.lordFrame) this.scaleAt(ctx, x, y + HERO_FOOT, ENTRANCE_HERO_ZOOM);
 		drawHeroSigns(ctx, this.signs, x, y, this.calm());
 		if (this.lordFrame) ctx.restore();
 	}
@@ -4540,7 +4574,7 @@ export class Renderer {
 			if (ownLayer && down && !atFeet) continue;
 			const meta = game.meta(pid);
 			if (me) mineDrawn = true;
-			if (ownLayer && me && this.lordFrame) this.scaleAt(ctx, x, y + HERO_FOOT, 0.78);
+			if (ownLayer && me && this.lordFrame) this.scaleAt(ctx, x, y + HERO_FOOT, ENTRANCE_HERO_ZOOM);
 			let fx, fy;
 			if (me) {
 				fx = game.local.fx;
@@ -4619,7 +4653,8 @@ export class Renderer {
 			}
 			if (!ownLayer && down && game.numbers.length && this.onScreen(this.toScreen(x, y, this.tmp))) {
 				targets.push({
-					x, y, rev: row[P.rev], body: fallenBody(sprite, fx < -0.2, x, y),
+					x, y, scale: me && this.lordFrame ? Math.max(1, ENTRANCE_HERO_ZOOM / this.zoom) : 1,
+					rev: row[P.rev], body: fallenBody(sprite, fx < -0.2, x, y),
 					name: textBounds(ctx, meta.name, nx, ny),
 				});
 			}
@@ -4644,7 +4679,7 @@ export class Renderer {
 		}
 		// The own hero is drawn even before the first snapshot that contains it.
 		if ((!split || ownLayer) && !mineDrawn && game.me !== null && game.running && !game.isDirector() && !b.pMap.has(game.me)) {
-			if (this.lordFrame) this.scaleAt(ctx, game.local.x, game.local.y + HERO_FOOT, 0.78);
+			if (this.lordFrame) this.scaleAt(ctx, game.local.x, game.local.y + HERO_FOOT, ENTRANCE_HERO_ZOOM);
 			const meta = game.meta(game.me);
 			const sprite = this.sprites.ready ? this.sprites.tinted(meta.hero, meta.color) : null;
 			const fx = aim?.x ?? game.local.fx, fy = aim?.y ?? game.local.fy;
@@ -4997,12 +5032,13 @@ export class Renderer {
 				const rise = k * 30;
 				const over = lords && this.overLord(n.x, n.y - rise);
 				const y = (over ? Math.min(n.y, top) : n.y) - rise;
-				if (coversFallen(ctx, this.fallenTargets, n.v + '!', n.x, y, pop)) continue;
+				const scale = pop * (team && !n.mine ? 0.75 : 1);
+				if (coversFallen(ctx, this.fallenTargets, n.v + '!', n.x, y, scale)) continue;
 				ctx.globalAlpha = (k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4) * (n.mine ? 1 : team ? TEAM_NUMBER : 0.7)
 					* (over ? lordAlpha : 1);
 				ctx.save();
 				ctx.translate(n.x, y);
-				ctx.scale(pop * (team && !n.mine ? 0.75 : 1), pop * (team && !n.mine ? 0.75 : 1));
+				ctx.scale(scale, scale);
 				ctx.strokeText(n.v + '!', 0, 0);
 				ctx.fillStyle = n.mine ? '#ffeb3b' : '#fff59d';
 				ctx.fillText(n.v + '!', 0, 0);
@@ -5192,7 +5228,7 @@ export class Renderer {
 		const player = game.spectate == null && !game.isDirector?.() && game.local;
 		this.arrowOrigin = player ? this.toScreen(player.x, player.y, this.arrowOrigin ?? {}) : null;
 		const add = (target, arrow) => {
-			const placed = this.edgeArrow(target, arrow, now);
+			const placed = this.edgeArrow(target, arrow);
 			if (placed) out.push(placed);
 		};
 		const pulse = 1 + Math.sin(now * 6) * ARROW_PULSE;
@@ -5328,8 +5364,21 @@ export class Renderer {
 
 		// Downed allies last: drawn on top of everything else.
 		out.sort((p, q) => (p.kind === 'down') - (q.kind === 'down'));
-		this.arrowGlide?.sweep(now);
+		this.glideArrows(out, now);
 		return out;
+	}
+
+	glideArrows(out, now) {
+		const glide = this.arrowGlide ??= new PointerGlide();
+		for (const a of out) {
+			Object.assign(a, glide.move(a.id, a.x, a.y, now, a.canSlide));
+			// Подпись лежит на прямой через текущее место стрелки, в том числе во время скольжения.
+			if (a.placed) {
+				const cap = Math.atan2(a.y - this.h / 2, a.x - this.w / 2);
+				a.cap = !a.captionFits || a.captionFits(a.x, a.y, cap) ? cap : a.ang;
+			}
+		}
+		glide.sweep(now);
 	}
 
 	// #695: is the body in sight? Not when the window edge cuts it off or a panel lies over it. A pointer that is already
@@ -5372,7 +5421,7 @@ export class Renderer {
 			items.push({ pid: b.pid, x: s.x, y: s.y, w: art.w, h: art.h, born: b.born, dotW: 22, dotH: 14, b, art, far, down: row?.[P.st] === 1 });
 		}
 		if (!items.length) return;
-		const view = { w: this.w, h: this.h, top: Math.max(BUBBLE.margin, this.arrowBox.t - 20) };
+		const view = { w: this.w, h: this.h, top: Math.max(BUBBLE.margin, this.arrowBox.t - 20), panels: this.arrowBox.bubblePanels };
 		const placed = placeBubbles(items, view, this.warnRects(game), lay.visible);
 		const dpr = this.dpr, px = (v) => Math.round(v * dpr) / dpr;
 		const calm = this.reducedMotion ??= !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
@@ -5394,10 +5443,11 @@ export class Renderer {
 				const frame = p.dot ? '#8b95a5' : p.art.frame;
 				// Tail from the bubble to the author's head point.
 				const tip = Math.max(p.tailX - 3, Math.min(p.tailX + 3, p.x));
+				const tipY = p.dot ? bottom + BUBBLE.tail : p.y;
 				ctx.fillStyle = '#05060a';
-				ctx.beginPath(); ctx.moveTo(p.tailX - 5.5, bottom - 2); ctx.lineTo(p.tailX + 5.5, bottom - 2); ctx.lineTo(tip, p.y + 1); ctx.closePath(); ctx.fill();
+				ctx.beginPath(); ctx.moveTo(p.tailX - 5.5, bottom - 2); ctx.lineTo(p.tailX + 5.5, bottom - 2); ctx.lineTo(tip, tipY + 1); ctx.closePath(); ctx.fill();
 				ctx.fillStyle = frame;
-				ctx.beginPath(); ctx.moveTo(p.tailX - 3, bottom - 2); ctx.lineTo(p.tailX + 3, bottom - 2); ctx.lineTo(tip, p.y - 1); ctx.closePath(); ctx.fill();
+				ctx.beginPath(); ctx.moveTo(p.tailX - 3, bottom - 2); ctx.lineTo(p.tailX + 3, bottom - 2); ctx.lineTo(tip, tipY - 1); ctx.closePath(); ctx.fill();
 				if (p.dot) { this.drawSpeechDot(ctx, px(p.left), px(p.top), p.w, p.h, p.art.color); continue; }
 			}
 			const sc = calm ? 1 : b.scale;
@@ -5523,8 +5573,12 @@ export class Renderer {
 		B.banner = banner;
 		B.protected = [boss, banner].filter(Boolean);
 		const ltrb = o => ({ l: o.left, t: o.top, r: o.right, b: o.bottom });
-		if (!refresh) {
+		function updatePanels() {
 			B.panels = [...B.fixed, ...B.protected.map(ltrb)];
+			B.bubblePanels = B.panels.concat(B.passing);
+		}
+		if (!refresh) {
+			updatePanels();
 			return;
 		}
 		B.at = now;
@@ -5547,25 +5601,23 @@ export class Renderer {
 		B.soft = this.hudRects(ARROW_SOFT);
 		B.fixed = [...B.obs, ...this.hudRects(ARROW_PANELS)].map(ltrb);
 		if (r.width) B.fixed.push({ l: B.mmX, t: B.mmY, r: r.right + 16, b: r.bottom + 16 });
-		B.panels = [...B.fixed, ...B.protected.map(ltrb)];
 		B.passing = B.soft.map(ltrb);
+		updatePanels();
 	}
 
 	// A place on the line to the target, clear of the panels (#695). In a window too tight for that:
 	// Projects screen point `s` from the screen centre onto the arrow box; a pointer whose icon or caption would lie on the
 	// left HUD moves to the nearest free spot (#311). `ang` stays the bearing of the target.
-	edgeArrow(s, a, now) {
+	edgeArrow(s, a) {
 		const B = this.arrowBox;
-		a.size ??= ARROW_SIZE;
-		const caption = this.captionSize(a);
-		const glide = now == null ? null : (this.arrowGlide ??= new PointerGlide());
-		const spot = B.panels && turnedPointer({ w: this.w, h: this.h, origin: this.arrowOrigin, target: s, caption, size: a.size,
-			hard: B.panels, soft: B.passing, taken: this.edgeTaken });
+		const outerSize = B.protected?.length ? null : a.kind === 'down' ? ARROW_SIZE_DOWN : a.size ?? ARROW_SIZE;
+		a.size ??= Math.ceil(ARROW_RADIUS * (1 + ARROW_PULSE));
+		const spot = B.panels && turnedPointer({ w: this.w, h: this.h, origin: this.arrowOrigin, target: s,
+			caption: this.captionSize(a), size: a.size, hard: B.panels, soft: B.passing, taken: this.edgeTaken }, outerSize);
 		if (spot) {
-			const { x, y } = glide?.move(a.id, spot.x, spot.y, now, spot.canSlide) ?? spot;
-			const boxes = x === spot.x && y === spot.y ? spot.boxes : pointerBoxes(x, y, spot.cap, caption, a.size);
-			this.edgeTaken?.push(...boxes);
-			return Object.assign(a, { x, y, ang: spot.ang, cap: spot.cap, placed: true });
+			this.edgeTaken?.push(...spot.boxes);
+			return Object.assign(a, { x: spot.x, y: spot.y, ang: spot.ang, cap: spot.cap, size: spot.size ?? a.size,
+				canSlide: spot.canSlide, captionFits: spot.captionFits, placed: true });
 		}
 		if (B.panels && this.w >= 1280 && this.h >= 720) return null;
 		const cx = this.w / 2, cy = this.h / 2;
@@ -5583,7 +5635,6 @@ export class Renderer {
 			const fit = this.edgeFit(x, y, a);
 			if (fit) [x, y] = fit;
 		}
-		if (glide) ({ x, y } = glide.move(a.id, x, y, now));
 		a.x = x;
 		a.y = y;
 		if (a.kind !== 'caravan') this.edgeTaken?.push(...this.edgeBoxes(x, y, a));
@@ -5874,7 +5925,11 @@ function drawPropSprite(ctx, s, b, broken, now) {
 		ctx.fill();
 	}
 	// Whole: frames 0…last-1 (a lamp flickers, neighbours out of phase); broken: the last frame.
-	const k = broken ? last : last > 1 && s.fps ? Math.floor(now * s.fps + b.tx * 0.7 + b.ty * 1.3) % last : 0;
+	let k = broken ? last : 0;
+	if (!broken && last > 1 && s.fps) {
+		const phase = Math.floor(now * s.fps + b.tx * 0.7 + b.ty * 1.3);
+		k = (phase % last + last) % last;
+	}
 	blit(ctx, s, k, b.x, b.y + 14, ART, ((b.tx ^ b.ty) & 1) === 1);
 }
 

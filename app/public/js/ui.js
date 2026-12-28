@@ -500,7 +500,7 @@ export class UI {
 			const wLine = el('div', 'hero-weapon');
 			let weaponLabel;
 			if (w) {
-				wLine.appendChild(atlasIcon(el('span', 'px-inline', w.icon), 'weapon', h.weapon));
+				wLine.appendChild(inlineIcon('weapon', h.weapon, w.icon));
 				weaponLabel = wLine.appendChild(el('span', '', ` ${w.name}`));
 			}
 			card.appendChild(wLine);
@@ -887,10 +887,11 @@ export class UI {
 		$('lobby-late-box').hidden = horde;
 		late.checked = lobby.lateJoin !== false;
 		late.disabled = !isHost;
+		const lateEntry = lobby.open === false ? 'Только приглашённые к этому старту могут войти' : 'Опоздавшие входят';
 		$('lobby-late-hint').textContent = lobby.lateJoin === false
 			? 'После старта новые игроки не войдут. В лобби заходят как обычно.'
 			: lobby.dailySelected === true ? 'В испытание дня после старта не войти — настройка вступит в силу в обычном забеге.'
-				: 'Опоздавшие входят до последней трети забега и до финала с уровнем чуть ниже среднего. Огарки считаются с выхода на поле, если провести на нём хотя бы минуту. Достижения и рекорды недели не засчитываются.';
+				: `${lateEntry} до последней трети забега и до финала с уровнем чуть ниже среднего. Огарки считаются с выхода на поле, если провести на нём хотя бы минуту. Достижения и рекорды недели не засчитываются.`;
 		$('lobby-daily-hint').textContent = (lobby.startsAt != null ? 'Условия зафиксированы до старта. ' : isHost ? 'Выбирает хост. ' : 'Условия выбирает хост. ')
 			+ DAILY_REWARD_RULE;
 		this.renderDuoBook();
@@ -913,6 +914,9 @@ export class UI {
 		const text = lobbyConditions(lobby);
 		const settings = $('lobby-settings');
 		settings.hidden = !isHost;
+		if (isHost && lobby.startsAt != null && settings.open && settings.contains(document.activeElement)) {
+			$('camp-conds').querySelector('button')?.focus({ preventScroll: true });
+		}
 		if (!isHost || lobby.startsAt != null) settings.open = false;
 		$('lobby-settings-conditions').textContent = text;
 		$('lobby-conditions-box').hidden = isHost;
@@ -1478,14 +1482,17 @@ export class UI {
 		this.freedSlot = { count, until: performance.now() + FREED_SLOT_MS };
 	}
 
-	// The weapon row flashes when a duo forms.
 	flashWeapons() {
-		const box = $('hud-weapons');
+		this.flashRow('hud-weapons');
+	}
+
+	flashRow(id) {
+		const box = $(id);
 		box.classList.remove('duo-flash');
 		void box.offsetWidth;
 		box.classList.add('duo-flash');
-		clearTimeout(this.weaponFlashTimer);
-		this.weaponFlashTimer = setTimeout(() => box.classList.remove('duo-flash'), WEAPON_FLASH_MS);
+		clearTimeout(box.flashTimer);
+		box.flashTimer = setTimeout(() => box.classList.remove('duo-flash'), WEAPON_FLASH_MS);
 	}
 
 	// #81. After a «Кузня удачи» pick the same card stays alone in the panel until the server's `reforge` turns it over.
@@ -1511,6 +1518,39 @@ export class UI {
 		cont.disabled = true;
 		this.forge = { wrap, card, offerEpoch, shown: false, queued: null, timers: [], closeAt: 0, readableAt: 0 };
 		return true;
+	}
+
+	restoreReforgeReceipts(game, eventId) {
+		for (const [slot, id] of [['nh.lastForge', 'read-forge'], ['nh.lastReforgeEvent', 'read-reforge-event']]) {
+			const key = slot + '.' + game.me;
+			const { manual } = game.reforgeReceipt(key, eventId);
+			if (!manual) continue;
+			const button = $(id);
+			button.textContent = manual.source === 'forge' ? 'Результат Кузни'
+				: manual.source === 'caravan' ? 'Награда каравана' : 'Награда аванпоста';
+			button.hidden = false;
+			button.onclick = () => {
+				button.hidden = true;
+				button.onclick = null;
+				this.reforgeReadToast?.remove();
+				this.reforgeReadToast = this.toast(manual.text, 'info');
+				// За время ожидания могла быть показана новая награда.
+				const latest = game.reforgeReceipt(key);
+				delete latest.manual;
+				latest.seen ||= manual.id;
+				game.saveReforgeReceipt(key, latest);
+			};
+		}
+	}
+
+	clearReforgeReceipts() {
+		for (const id of ['read-forge', 'read-reforge-event']) {
+			const button = $(id);
+			button.hidden = true;
+			button.onclick = null;
+		}
+		this.reforgeReadToast?.remove();
+		this.reforgeReadToast = null;
 	}
 
 	forgeBusy() { return !!this.forge; }
@@ -1914,11 +1954,11 @@ export class UI {
 			this.set('hud-hp-fill', 'width', `${Math.min(100, (hp / maxHp) * 100).toFixed(1)}%`);
 			this.set('hud-hp-text', 'text', `${Math.ceil(hp)} / ${maxHp}`);
 			this.set('hud-down', 'hidden', row[P.st] !== 1);
-			this.syncOfferDowned(row[P.st] === 1, game.offer?.pending | 0);
 			this.updateDownText(game.beingRevived);
 			this.set('hud-spectate', 'hidden', !watch);
 			this.set('spectate-name', 'text', !watch ? '' : game.spectate === null ? 'Смотреть за союзником' : 'Смотрим: ' + game.meta(game.spectate).name);
 			this.set('spectate-self', 'hidden', !watch || game.spectate === null);
+			this.syncOfferDowned(row[P.st] === 1, game.offer?.pending | 0);
 			const w = Array.isArray(row[P.w]) ? row[P.w] : [];
 			if (this.freedSlot && (performance.now() > this.freedSlot.until || w.length > this.freedSlot.count)) this.freedSlot = null;
 			const freed = !!this.freedSlot && w.length < MAX_WEAPONS;
@@ -2262,10 +2302,10 @@ export class UI {
 		const bottom = (n) => (n && !n.closest('[hidden]') && n.getClientRects().length ? n.getBoundingClientRect().bottom : 0);
 		// The second notice (heart after the dawn bonus) can reach the zooming banner.
 		const warning = this.hasProtectedBanner() ? bottom($('banner')) : 0;
-		// #670. The hand occupies the left column only. Its height can push
-		// right-hand notices down onto the team commands and dash.
-		const hand = this.smithy?.game?.forgeItems && !this.smithy.game.forgeLevels && !this.smithy.panel.hidden;
-		const hud = hand ? Math.max(bottom(document.querySelector('.hud-center')), bottom(document.querySelector('.hud-right')))
+		// Раскрытый выбор в левой колонке не занимает место под уведомлениями справа.
+		const panel = this.smithy?.panel;
+		const leftHand = panel && !panel.hidden && panel.parentNode === $('hud-smithy');
+		const hud = leftHand ? Math.max(bottom(document.querySelector('.hud-center')), bottom(document.querySelector('.hud-right')))
 			: bottom(document.querySelector('.hud-top'));
 		const top = Math.round(Math.max(hud, bottom($('hud-boss')), Math.ceil(warning)));
 		if (top !== this.railTop) { this.railTop = top; root.style.setProperty('--hud-rail-top', `${top}px`); }
@@ -2500,16 +2540,15 @@ export class UI {
 		}
 		if (defer === !!this.offerDefer) return;
 		this.offerDefer = defer;
+		if (defer && this.levelup.contains?.(document.activeElement)) {
+			const next = [$('spectate-prev'), $('hud-pause')].find((n) => n && !n.closest('[hidden]') && n.getClientRects?.().length);
+			if (next) next.focus({ preventScroll: true }); else document.activeElement?.blur?.();
+		}
 		this.levelup.classList.toggle('defer', defer);
 		if (this.forge && !this.forgeDownPause !== !defer) { this.forgeDownPause = defer; this.holdForgeClock(); }
 		const live = $('offer-live');
 		if (live) live.textContent = defer ? 'Выбор улучшения отложен до подъёма' : this.levelup.hidden ? '' : 'Выбор улучшения снова доступен';
-		if (defer) {
-			if (this.levelup.contains?.(document.activeElement)) {
-				const next = [$('spectate-prev'), $('hud-pause')].find((n) => n && !n.closest('[hidden]') && n.getClientRects?.().length);
-				if (next) next.focus({ preventScroll: true }); else document.activeElement?.blur?.();
-			}
-		} else if (!this.levelup.hidden) { this.placeOffer(true); this.levelupMore(); }
+		if (!defer && !this.levelup.hidden) { this.placeOffer(true); this.levelupMore(); }
 	}
 
 	offerDeferred() { return !!this.offerDefer; }
@@ -2526,8 +2565,10 @@ export class UI {
 		this.cache = Object.create(null);
 		$('hud-weapons').textContent = '';
 		this.weaponRow = null;
-		clearTimeout(this.weaponFlashTimer);
-		$('hud-weapons').classList.remove('duo-flash');
+		for (const box of [$('hud-weapons'), $('hud-relics')]) {
+			clearTimeout(box.flashTimer);
+			box.classList.remove('duo-flash');
+		}
 		$('hud-passives').textContent = '';
 		$('hud-relics').textContent = '';
 		$('hud-relics').hidden = true;
@@ -2620,7 +2661,7 @@ function spriteIcon(box, sprite) {
 	return box;
 }
 
-function inlineIcon(kind, id, symbol) {
+export function inlineIcon(kind, id, symbol) {
 	return atlasIcon(el('span', 'px-inline', symbol), kind, id);
 }
 

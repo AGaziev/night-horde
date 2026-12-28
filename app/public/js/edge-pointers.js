@@ -69,10 +69,11 @@ function nearestBeside(bounds, occupied, target) {
 	return best;
 }
 
-function layout({ w, h, origin, target, caption, size, hard, soft = [], taken = [] }, beside) {
+function layout({ w, h, origin, target, caption, size, hard, soft = [], taken = [] }, beside, outer = false) {
 	const cx = origin?.x ?? w / 2, cy = origin?.y ?? h / 2, dist = Math.hypot(target.x - cx, target.y - cy);
 	const dx = dist ? (target.x - cx) / dist : 0, dy = dist ? (target.y - cy) / dist : -1;
-	const ang = Math.atan2(dy, dx), shape = pointerBoxes(0, 0, ang, caption, size);
+	const ang = dist ? Math.atan2(target.y - cy, target.x - cx) : -Math.PI / 2;
+	const shape = pointerBoxes(0, 0, ang, caption, size);
 	const bounds = { l: EDGE, r: w - EDGE, t: EDGE, b: h - EDGE };
 	for (const ink of shape) {
 		bounds.l = Math.max(bounds.l, PAD - ink.l);
@@ -103,6 +104,7 @@ function layout({ w, h, origin, target, caption, size, hard, soft = [], taken = 
 	for (const search of searches) for (const obstacles of passes) {
 		const spot = search(obstacles);
 		if (!spot) continue;
+		if (outer && Math.hypot(spot.x - cx, spot.y - cy) < edge * (obstacles === occupied ? 0.45 : 0.62)) continue;
 		// Проверяем прямой путь от прошлого положения с размерами стрелки этого кадра.
 		function canSlide(x, y) {
 			if (x < bounds.l - EPS || x > bounds.r + EPS || y < bounds.t - EPS || y > bounds.b + EPS) return false;
@@ -114,13 +116,43 @@ function layout({ w, h, origin, target, caption, size, hard, soft = [], taken = 
 				return contains(box, x + f * vx, y + f * vy);
 			});
 		}
-		return { ...spot, ang, cap: ang, boxes: pointerBoxes(spot.x, spot.y, ang, caption, size), canSlide };
+		// При скольжении подпись меняет угол вместе с положением стрелки.
+		function captionFits(x, y, cap) {
+			const [, box] = pointerBoxes(x, y, cap, caption, size);
+			const clear = o => box.r <= o.l - GAP + EPS || box.l >= o.r + GAP - EPS
+				|| box.b <= o.t - GAP + EPS || box.t >= o.b + GAP - EPS;
+			return box.l >= PAD - EPS && box.r <= w - PAD + EPS && box.t >= PAD - EPS && box.b <= h - PAD + EPS
+				&& panels.every(clear) && (obstacles === occupied || soft.every(clear));
+		}
+		return { ...spot, ang, cap: ang, captionFits, boxes: pointerBoxes(spot.x, spot.y, ang, caption, size), canSlide };
 	}
 	return null;
 }
 
 export function placePointer(opts) { return layout(opts, false); }
-export function turnedPointer(opts) { return layout(opts, true); }
+
+// Для обычной заэкранной цели сохраняем выбор соседней прямой у края (#695).
+const TURNS = [0, .12, -.12, .24, -.24, .36, -.36, .5, -.5, .65, -.65, .8, -.8];
+function outerPointer(opts) {
+	const cx = opts.origin?.x ?? opts.w / 2, cy = opts.origin?.y ?? opts.h / 2;
+	const dx = opts.target.x - cx, dy = opts.target.y - cy;
+	for (const turn of TURNS) {
+		const c = Math.cos(turn), s = Math.sin(turn);
+		const target = turn ? { x: cx + dx * c - dy * s, y: cy + dx * s + dy * c } : opts.target;
+		const spot = layout({ ...opts, target }, false, true);
+		if (spot) return { x: spot.x, y: spot.y, cap: spot.cap, ang: Math.atan2(dy, dx), boxes: spot.boxes, size: opts.size };
+	}
+	return null;
+}
+
+export function turnedPointer(opts, outerSize) {
+	const { target, w, h } = opts;
+	if (outerSize != null && (target.x < 0 || target.x > w || target.y < 0 || target.y > h)) {
+		const spot = outerPointer({ ...opts, size: outerSize });
+		if (spot) return spot;
+	}
+	return layout(opts, true);
+}
 
 const RATE = 14; // 1/s: how fast a pointer closes the way to its new place
 const FASTEST = 1300; // px/s

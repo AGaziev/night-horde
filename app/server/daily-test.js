@@ -106,23 +106,32 @@ test('run result and reconnect retain contract; daily runs never grant ordinary 
 	assert.ok(compareDaily({ grade: 0, time: 90, kills: 1 }, { grade: 0, time: 50, kills: 900 }) > 0);
 });
 
-test('v5 leaves locked v2 armor and all older personal bests intact', t => {
-	assert.equal(DAILY_VERSION, 5);
+test('зафиксированный доспех v2 сохраняет броню при переподключении', () => {
 	const { r } = make('armor');
 	r.daily = { ...r.daily, version: 2, mods: { armor: 2, speed: .9 } };
 	r.start(); const h = r.heroes.get(1), locked = structuredClone(r.daily);
 	r.hurtPlayer(h, 10); assert.equal(h.hp, h.maxHp - 8);
 	r.resync(1); assert.deepEqual(r.daily, locked);
+});
+
+test('новый пул и прежние версии сохраняют отдельные рекорды за один день после перезапуска', t => {
+	const { r } = make('gather');
+	r.start();
+	r.finish(false);
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'horde-daily-versions-'));
 	t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 	const store = new RunStore(); store.persist(dir);
 	for (const version of [1, 2, 3, 4, 5]) store.add({ id: `VER00${version}`, at: new Date().toISOString(),
-		mode: 'lunch', team: [{ name: 'Player', hero: 'witch', level: 1 }], summary: [], win: true,
-		grade: version, time: 600, kills: 3, daily: { ...locked, version } }, ['111']);
+		mode: 'lunch', team: [{ hero: 'witch', level: 1, build: { weapons: ['ward1', 'lantern1'] } }], summary: [], win: true,
+		grade: 1, time: 600, kills: 3, daily: { ...r.daily, version } }, ['111']);
+	store.add(r.lastLog, ['111']);
 	const restored = new RunStore(); restored.persist(dir);
+	assert.deepEqual(restored.get('VER005').team[0].build.weapons, ['ward1', 'lantern1']);
 	const best = restored.history('111').daily.best;
-	assert.equal(best.length, 5);
-	assert.deepEqual(best.map(record => record.daily.version).sort(), [1, 2, 3, 4, 5]);
+	assert.deepEqual(best.map(record => record.daily.version).sort(), [1, 2, 3, 4, 5, 6]);
+	const current = best.find(record => record.id === r.lastLog.id);
+	assert.equal(current.daily.version, 6);
+	assert.equal(current.completed, false);
 	for (const version of [1, 2, 3, 4, 5]) assert.equal(best.find(record => record.daily.version === version).id, `VER00${version}`);
 });
 
@@ -170,5 +179,8 @@ test('browser daily records are idempotent, separate from ordinary progress, and
 	assert.equal(localDailyRecords(storage).length, 1);
 	assert.equal(localDailyRecords(storage)[0].id, 'ABC123');
 	assert.equal(localDailyRecords(storage)[0].completed, true);
+	rememberDaily(storage, { ...msg, daily: { ...daily, version: 5 }, runId: 'OLD005', win: false, grade: 0 });
+	assert.deepEqual(localDailyRecords(storage).map(r => [r.id, r.daily.version, r.completed]).sort(),
+		[['ABC123', 6, true], ['OLD005', 5, false]]);
 	assert.doesNotThrow(() => rememberDaily({ getItem() { throw Error(); }, setItem() { throw Error(); } }, msg));
 });

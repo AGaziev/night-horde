@@ -65,6 +65,9 @@ async function pair(start) {
 	await b.waitForSelector('#camp-circle-dialog[open]');
 	assert.equal(await b.locator('.circle-bundle').count(), 1);
 	await b.keyboard.press('Escape');
+	await b.waitForSelector('#camp-circle-dialog', { state: 'hidden' });
+	assert.ok(await b.locator('[aria-controls="camp-circle-dialog"]').evaluate(n => n === document.activeElement));
+	await b.keyboard.press('Escape');
 	assert.ok(await b.locator(header).evaluate(n => n === document.activeElement));
 	for (let i = 0; i < 32 && !await add.evaluate(n => n === document.activeElement); i++) await b.keyboard.press('Tab');
 	assert.ok(await add.evaluate(n => n.matches(':focus-visible')));

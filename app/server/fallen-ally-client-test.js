@@ -1,9 +1,12 @@
 // #440: protect the fallen hero and keep neighbouring damage visible.
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
-import { test } from 'node:test';
-import { ENEMY_TYPES } from '../public/shared/content.js';
-import { pointerBoxes } from '../public/js/edge-pointers.js';
+import { afterEach, beforeEach, test } from 'node:test';
+import { PointerGlide, pointerBoxes } from '../public/js/edge-pointers.js';
+import { Overlay } from '../public/js/display.js';
+import { Room } from './game.js';
+import { LordCamera } from '../public/js/lord-camera.js';
+import { ENEMIES, ENEMY_TYPES, FINALE } from '../public/shared/content.js';
 
 const hooks = registerHooks({
 	resolve(id, context, next) {
@@ -12,7 +15,15 @@ const hooks = registerHooks({
 });
 const { Game, P } = await import('../public/js/game.js');
 const { Renderer } = await import('../public/js/render.js');
+const { Squad } = await import('../public/js/squad-clarity.js');
 hooks.deregister();
+
+const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+beforeEach(() => { globalThis.document = { querySelectorAll: () => [] }; });
+afterEach(() => {
+	if (originalDocument) Object.defineProperty(globalThis, 'document', originalDocument);
+	else delete globalThis.document;
+});
 
 const boss = ENEMY_TYPES.indexOf('boss');
 function hero(pid, x, y, down = true) {
@@ -124,6 +135,59 @@ test('Lord entrance retains every ally through the scaled local layer, then clea
 	assert.deepEqual(late.slice(-3), ['21', '22', '23']);
 });
 
+test('#643: числа у кольца своего героя между снимками падения и подъёма', () => {
+	const room = new Room('RING', () => {});
+	for (const pid of [1, 2]) room.addPlayer(pid, 'P' + pid, 'ranger');
+	room.start();
+	const [me, helper] = room.heroes.values();
+	me.x = me.y = helper.y = 0;
+	helper.x = 40;
+	room.time = room.finPlan.lord;
+	room.finaleLord([me, helper], 0);
+	room.fin.r = room.fin.r1;
+	room.downHero(me, 'contact');
+	me.rev = 95;
+	const previous = room.snapshot();
+	room.time += 0.1;
+	room.updateRevive(0.1);
+	const down = room.snapshot();
+	room.time += 0.1;
+	room.updateRevive(0.1);
+	const up = room.snapshot();
+
+	const { draw, game, r } = scene(down.p);
+	game.me = me.pid;
+	game.onSnapshot(previous);
+	game.onSnapshot(down);
+	game.onSnapshot(up);
+	// Каждый кадр выбирается по времени отрисовки независимо от предыдущего.
+	function displayAt(tm) {
+		game.renderTm = null;
+		game.updateView(game.clockRef + tm);
+	}
+	displayAt(previous.tm + 0.001);
+	assert.ok(game.isAlive());
+	assert.equal(game.view.b.pMap.get(me.pid)[P.st], 1);
+	const camera = new LordCamera(FINALE, ENEMIES.boss.r);
+	r.lordFrame = camera.frame(game.finale(), 0, [], game.local, r.w, r.h, 1, () => 210);
+	r.zoom = r.lordFrame.zoom;
+	r.squad = new Squad();
+	r.squad.update(game);
+
+	// Кольцо увеличено относительно ног. Числа внутри и снаружи обода должны остаться.
+	const scale = 0.78 / r.zoom, radius = 28 * scale, cy = 14 * 0.95 * (1 - scale);
+	const hits = [hit(radius, cy, 24), hit(0, cy - radius, 25, true), hit(radius + 20, cy, 26), hit(0, -34, 7)];
+	assert.deepEqual(draw(hits), ['26', '7']);
+	const allyCrit = { ...hit(radius + 20, cy, 27, true), mine: false };
+	assert.deepEqual(draw([allyCrit]), ['27!']);
+	displayAt(down.tm - 0.001);
+	assert.equal(game.view.b.pMap.get(me.pid)[P.st], 1);
+	assert.deepEqual(draw(hits), ['26', '7']);
+	displayAt(down.tm + 0.001);
+	assert.equal(game.view.b.pMap.get(me.pid)[P.st], 0);
+	assert.deepEqual(draw(hits), ['24', '26', '7', '25!']);
+});
+
 test('entrance restores the canvas even before the local row arrives', () => {
 	const { draw, r, game, ctx } = scene([hero(2, 80, 0)]);
 	game.me = 1;
@@ -171,14 +235,12 @@ test('a body cut by the window edge or under a panel is out of sight; the border
 	assert.equal(sees(640, 690, 2), true);
 });
 
-function pointerHud(t, r) {
+function pointerHud(r) {
 	Object.assign(r, { allyArrows: [], arrowBuf: [], itemArrows: [] });
 	const rect = (left, top, right, bottom) => ({
 		left, top, right, bottom, width: right - left, height: bottom - top,
 	});
 	const hud = new Map([['.hud-center > *', rect(540, 22, 740, 100)]]);
-	const previous = globalThis.document;
-	t.after(() => { globalThis.document = previous; });
 	globalThis.document = {
 		querySelector: () => null,
 		querySelectorAll: selectors => selectors.split(', ').filter(s => hud.has(s))
@@ -189,12 +251,28 @@ function pointerHud(t, r) {
 	return { hud, rect };
 }
 
+test('#733: пузыри учитывают появление и исчезновение баннера между замерами HUD', () => {
+	const { r } = scene([]);
+	const { hud, rect } = pointerHud(r);
+	hud.set('#toasts > *', rect(900, 170, 1260, 206));
+	r.updateArrowBox(1);
+	const initial = r.arrowBox.bubblePanels;
+	const banner = { l: 196, t: 207, r: 1084, b: 282 };
+	hud.set('#banner', rect(banner.l, banner.t, banner.r, banner.b));
+	r.updateArrowBox(1 + 1 / 60);
+	assert.deepEqual(r.arrowBox.bubblePanels, [...r.arrowBox.panels, ...r.arrowBox.passing]);
+	assert.ok(r.arrowBox.bubblePanels.some(p => p.t === banner.t && p.b === banner.b));
+	hud.delete('#banner');
+	r.updateArrowBox(1 + 2 / 60);
+	assert.deepEqual(r.arrowBox.bubblePanels, initial);
+});
+
 test('#733: указатель аванпоста проходит под полосой босса на прямой к цели', t => {
 	const { r, game } = scene([hero(1, 0, 0, false)]);
 	game.me = 1;
 	game.view.b.it = [];
 	game.view.b.op = { status: 'active', posts: [[2, 0, -2582, 3, 6, 0, 6]] };
-	const { hud, rect } = pointerHud(t, r);
+	const { hud, rect } = pointerHud(r);
 	const boss = rect(400, 112, 880, 150);
 	function frame(index) {
 		const a = r.arrowList(game, 1 + index / 60).find(a => a.kind === 'outpost');
@@ -221,7 +299,7 @@ test('#733: увеличенная стрелка упавшего сверху 
 	const { r, game } = scene([hero(1, 0, 0, false), hero(2, 0, -2582)]);
 	game.me = 1;
 	game.view.b.it = [];
-	const { hud, rect } = pointerHud(t, r);
+	const { hud, rect } = pointerHud(r);
 	const bar = rect(400, 122, 880, 153);
 	const peak = Math.PI / 12;
 	const arrowAt = now => r.arrowList(game, now).find(a => a.kind === 'down');
@@ -241,7 +319,7 @@ test('#733: союзник в (640, 148) получает стрелку сра�
 		const { r, game } = scene([hero(1, 0, 0, false), hero(2, 0, -212), hero(3, 130, 40, false), hero(4, -110, 30, false)]);
 		game.me = 1;
 		game.view.b.it = [];
-		const { hud, rect } = pointerHud(t, r);
+		const { hud, rect } = pointerHud(r);
 		hud.set('#hud-boss', rect(400, 122, 880, 153));
 		r.camX = camX;
 		const a = r.arrowList(game, Math.PI / 12).find(a => a.kind === 'down');
@@ -257,14 +335,16 @@ test('#733: союзник в (640, 128) при открытом баннере 
 	r.camY = -60;
 	game.me = 1;
 	game.view.b.it = [];
-	const { hud, rect } = pointerHud(t, r);
+	const { hud, rect } = pointerHud(r);
 	hud.set('#hud-boss', rect(400, 122, 880, 153));
 	hud.set('#banner', rect(196, 207, 1084, 282));
+	const moves = t.mock.method(PointerGlide.prototype, 'move');
 	let expectedY = 327;
 	const positions = [];
 	for (let i = 0; i < 10; i++) {
 		const a = r.arrowList(game, Math.PI / 12 + i / 60).find(a => a.kind === 'down');
 		assert.ok(a, `стрелка видна в кадре ${i + 1}`);
+		assert.equal(moves.mock.callCount(), i + 1, 'одно скольжение за кадр');
 		const flash = 1 + 0.7 * (1 - i / 60 / 1.2);
 		const radius = Math.ceil((Math.hypot(11, 10) + 1) * 1.35 * flash * 1.15);
 		const nearestY = hud.get('#banner').bottom + 3 + radius;
@@ -277,19 +357,22 @@ test('#733: союзник в (640, 128) при открытом баннере 
 	t.diagnostic(`Кадры 1–10, x = 640, y = ${positions.join(', ')}`);
 });
 
+function pointerScene(rows) {
+	const frame = scene(rows);
+	const { r, game } = frame;
+	game.me = 1;
+	game.view.b.it = [];
+	Object.assign(r, { allyArrows: [], arrowBuf: [], itemArrows: [],
+		arrowBox: { at: Infinity, w: r.w, h: r.h, l: 28, r: 1252, t: 100, b: 692,
+			mmX: Infinity, mmY: Infinity, panels: [], passing: [], obs: [], soft: [] } });
+	return frame;
+}
+
 test('pointers: the fallen take their places first, every ally has an own one in a steady order', () => {
 	const rows = [hero(1, 0, 0, false), hero(2, 1500, 40, false), hero(3, 1500, 0), hero(4, 1500, 90, false), hero(5, -1500, 0, false)];
-	const { r, game } = scene(rows);
-	game.me = 1;
-	Object.assign(game, { finale: () => null, event: () => null, liveMarks: () => [] });
-	game.view.b.it = [];
-	r.allyArrows = [];
-	r.arrowBuf = [];
-	r.itemArrows = [];
+	const { r, game } = pointerScene(rows);
 	const order = [];
 	const edge = r.edgeArrow;
-	r.arrowBox = { l: 28, r: 1252, t: 100, b: 692, mmX: Infinity, mmY: Infinity, panels: [], passing: [], obs: [], soft: [] };
-	r.updateArrowBox = () => {};
 	r.edgeArrow = function (s, a) { order.push(a.id); return edge.call(this, s, a); };
 	const list = r.arrowList(game, 1);
 	assert.deepEqual(order, ['h3', 'h2', 'h4', 'h5']);
@@ -363,9 +446,9 @@ function nearestInField(target, size, caption, panels) {
 	return { ray, spots, clearPath };
 }
 
-function pointerGrid(t) {
+function pointerGrid() {
 	const { r } = scene([hero(1, 0, 0, false)]);
-	const { hud, rect } = pointerHud(t, r);
+	const { hud, rect } = pointerHud(r);
 	const bar = rect(400, 122, 880, 153), banner = rect(196, 207, 1084, 282);
 	const name = 'Аванпост 2 · 2582 ед.', caption = { w: 144, h: 18 };
 	r.overlay.labelSizes = new Map([['✦ ' + name, caption]]);
@@ -375,7 +458,8 @@ function pointerGrid(t) {
 		r.updateArrowBox(now);
 	}
 	function frame(target, size, now) {
-		const a = r.edgeArrow(target, { id: 'post', size, name, icon: '✦' }, now);
+		const a = r.edgeArrow(target, { id: 'post', size, name, icon: '✦' });
+		if (a && now != null) r.glideArrows([a], now);
 		if (a) for (const b of pointerBoxes(a.x, a.y, a.cap, caption, size)) {
 			assert.ok(b.l >= 3.999 && b.t >= 3.999 && b.r <= 1276.001 && b.b <= 716.001);
 			for (const p of hud.values()) {
@@ -388,7 +472,7 @@ function pointerGrid(t) {
 }
 
 test('#733: сетка 1280×720, ближайшая стрелка с подписью при смене полосы и баннера', t => {
-	const grid = pointerGrid(t);
+	const grid = pointerGrid();
 	const counts = { ray: 0, beside: 0, impossible: 0 };
 	let cases = 0;
 	// Числовая погрешность 0,001 пикселя. Случайных данных нет.
@@ -420,7 +504,7 @@ test('#733: сетка 1280×720, ближайшая стрелка с подп�
 });
 
 test('#733: при смене панелей стрелка скользит по свободному пути или сразу перескакивает через препятствие', t => {
-	const grid = pointerGrid(t);
+	const grid = pointerGrid();
 	let cases = 0, jumps = 0;
 	for (let x = 0; x <= 1280; x += 20) for (let y = 0; y <= 720; y += 20) {
 		const target = { x, y };
@@ -447,12 +531,14 @@ test('#733: при смене панелей стрелка скользит п�
 
 test('#733: если баннер закрыл путь, указатель переходит на луч в том же кадре', t => {
 	const { r } = scene([hero(1, 0, 0, false)]);
-	const { hud, rect } = pointerHud(t, r);
+	const { hud, rect } = pointerHud(r);
 	const target = { x: 340, y: 80 }, name = 'Аванпост 2 · 2582 ед.';
 	r.overlay.labelSizes = new Map([['✦ ' + name, { w: 144, h: 18 }]]);
 	const frame = now => {
 		r.updateArrowBox(now);
-		return r.edgeArrow(target, { id: 'post', size: 42, name, icon: '✦' }, now);
+		const a = r.edgeArrow(target, { id: 'post', size: 42, name, icon: '✦' });
+		r.glideArrows(a ? [a] : [], now);
+		return a;
 	};
 	hud.set('#hud-boss', rect(400, 122, 880, 153));
 	assert.ok(frame(1)?.placed);
@@ -466,4 +552,102 @@ test('#733: если баннер закрыл путь, указатель пе
 	assert.equal(frame(2), null);
 	hud.delete('#banner');
 	assert.ok(frame(2 + 1 / 60)?.placed);
+});
+
+test('при смене прямой стрелка скользит, а подпись остаётся рядом на каждом кадре', () => {
+	const ally = hero(2, -1042, 353);
+	const { r, game } = pointerScene([ally]);
+	r.arrowBox.panels.push({ l: 0, t: 350, r: 420, b: 720 });
+	const w = 140, h = 18;
+	const label = { style: {}, offsetWidth: w, offsetHeight: h, classList: { remove() {} }, removeAttribute() {} };
+	const root = { style: {} }, svg = { style: {} };
+	const overlay = Object.assign(Object.create(Overlay.prototype), {
+		pool: [{ root, svg, label, poly: { setAttribute() {} } }], labelSizes: new Map([['✝ P2 · 1100 ед.', { w, h, kind: 'down' }]]),
+	});
+	r.overlay = overlay;
+	const translation = style => {
+		const match = /^translate\(([-\d.]+)px,([-\d.]+)px\)$/.exec(style.transform);
+		assert.ok(match, style.transform);
+		return { x: Number(match[1]), y: Number(match[2]) };
+	};
+	function frame(i) {
+		const list = r.arrowList(game, i / 60);
+		assert.equal(list.length, 1);
+		const [a] = list;
+		assert.ok(a.placed);
+		assert.equal(a.ang, Math.atan2(ally[P.y], ally[P.x]), 'стрелка смотрит на цель');
+		overlay.arrows(list);
+		const icon = translation(root.style), offset = translation(label.style);
+		const cx = offset.x + w / 2, cy = offset.y + h / 2;
+		// По одной оси края касаются, по другой проекции пересекаются. CSS округляет до 0,1 px.
+		assert.ok(Math.abs(Math.max(Math.abs(cx) - w / 2, Math.abs(cy) - h / 2) - a.size) <= 0.1,
+			'подпись касается своей стрелки');
+		assert.ok(cx * (640 - icon.x) + cy * (360 - icon.y) > 0, 'подпись с внутренней стороны');
+		return { icon, offset, caption: { x: icon.x + offset.x, y: icon.y + offset.y } };
+	}
+	const start = frame(0);
+	ally[P.x] = -1043;
+	ally[P.y] = 351;
+	let last = start;
+	for (let i = 1; i <= 60; i++) {
+		const next = frame(i);
+		for (const key of ['icon', 'offset', 'caption']) {
+			const d = Math.hypot(next[key].x - last[key].x, next[key].y - last[key].y);
+			assert.ok(d <= 24, `${key}, кадр ${i}: скачок ${d.toFixed(1)} px`);
+		}
+		last = next;
+	}
+	assert.ok(Math.abs(last.icon.y - start.icon.y) > 100, 'стрелка перешла на соседнюю прямую');
+	assert.ok(Math.abs(last.offset.y - start.offset.y) > 24, 'подпись повернулась вместе со стрелкой');
+});
+
+test('повторное падение после подъёма заново выделяет стрелку', () => {
+	const ally = hero(2, 1300, 0);
+	const { r, game } = pointerScene([ally]);
+	const pulse = t => r.arrowList(game, t)[0].pulse;
+	const first = pulse(0);
+	const period = Math.PI / 3; // полный период обычной пульсации
+	assert.ok(pulse(2 * period) < first);
+	ally[P.st] = 0;
+	assert.equal(r.arrowList(game, 2 * period + 0.1)[0].kind, 'ally');
+	ally[P.st] = 1;
+	assert.ok(Math.abs(pulse(3 * period) - first) < 1e-9);
+});
+
+test('упавший за видимым списком союзников получает указатель', t => {
+	const { r, game } = pointerScene([hero(2, 540, -265)]);
+	r.arrowBox.at = -Infinity; // прочитать панели из DOM
+	const rect = { left: 1120, top: 22, right: 1270, bottom: 134, width: 150, height: 112 };
+	const panel = { getBoundingClientRect: () => rect };
+	const original = Object.getOwnPropertyDescriptor(globalThis, 'document');
+	t.after(() => {
+		if (original) Object.defineProperty(globalThis, 'document', original);
+		else delete globalThis.document;
+	});
+	globalThis.document = { querySelector: () => null,
+		querySelectorAll: selector => selector.split(',').some(s => s.trim() === '#hud-allies') ? [panel] : [] };
+	r.overlay = { mm: { getBoundingClientRect: () => ({ width: 0 }) } };
+	assert.equal(r.arrowList(game, 1)[0]?.kind, 'down');
+	panel.hidden = true;
+	assert.equal(r.arrowList(game, 2).length, 0);
+});
+
+test('игровой кадр рисует табличку над упавшим и убирает её после подъёма', () => {
+	const ally = hero(2, 150, 20);
+	const { r, game, ctx } = pointerScene([ally]);
+	const image = {}, drawn = [];
+	r.sprites.set('down_sign', { frames: 1, fps: 1, cw: 48, ch: 80, ax: 24, ay: 78, img: image });
+	ctx.drawImage = img => drawn.push(img);
+	ctx.setTransform = () => {};
+	for (const name of Object.getOwnPropertyNames(Renderer.prototype)) {
+		if (name.startsWith('draw') && name !== 'draw' && name !== 'drawFallenSigns') r[name] = () => {};
+	}
+	Object.assign(r, { ctx, baseZoom: 1, dpr: 1, trackSlowPuddles() {}, updateMinimap() {},
+		overlay: { hurt() {}, peak() {}, arrows() {} }, dprCtl: { frame() {} } });
+	r.draw(game, 1 / 60);
+	assert.deepEqual(drawn, [image]);
+	ally[P.st] = 0;
+	drawn.length = 0;
+	r.draw(game, 1 / 60);
+	assert.deepEqual(drawn, []);
 });
