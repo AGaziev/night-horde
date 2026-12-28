@@ -142,6 +142,9 @@ const BUILD_FAMILIES = [
 	new Set(['prism', 'sickle', 'knives', 'spear', 'lens', 'crit']),
 	new Set(['tuning', 'whip', 'orbit', 'frost', 'frostcore', 'hourglass']),
 ];
+function baseWeaponPull(h, id) {
+	return (duoPulls(id, h.startWeapon) && !h.fused.has(h.startWeapon)) || isNativeCard(h.hero, id);
+}
 // #18 soft novelty: a new-weapon card that repeats the player's last `runs` ordinary runs gives way to an unseen new
 // weapon with `swap` probability. The favourite is never removed from the pool, it only shows up as a new pick less often.
 export const NOVELTY = Object.freeze({ runs: 2, swap: 0.5 });
@@ -1641,7 +1644,7 @@ export class Room {
 				// The hero's starting weapon pulls its duo partners: weight ×2. #342: an owned rule-duo part late in the run
 				// pulls its partner with weight ×RULE_DUO_PULL_WEIGHT.
 				if (this.ruleDuoPull(h, id)) for (let k = 1; k < RULE_DUO_PULL_WEIGHT; k++) newW.push(card);
-				else if ((duoPulls(id, h.startWeapon) && !h.fused.has(h.startWeapon)) || isNativeCard(h.hero, id)) newW.push(card);
+				else if (baseWeaponPull(h, id)) newW.push(card);
 			}
 		}
 		for (const id of PASSIVE_IDS) {
@@ -1719,7 +1722,7 @@ export class Room {
 		const alternate = !short && h.offerFloor > 0 && !h.buildChestDone && compatible.length
 			? shuffle(available.filter((c) => !this.fitsBuild(h, c) && c.kind === 'passive')) : [];
 		if (!forge.length && !evo && !ready && alternate.length && compatible.some((c) => c.kind === 'passive' || allowNewW)) {
-			take(compatible);
+			take(this.buildChestPool(h, compatible));
 			take(alternate);
 			out[0].draft = 'fit';
 			out[1].draft = 'pivot';
@@ -1986,10 +1989,10 @@ export class Room {
 		for (let i = 0; i < out.length; i++) {
 			const c = out[i];
 			if (c.kind !== 'weapon' || c.level !== 1 || !WEAPONS[c.id] || !h.recent.has(c.id)) continue;
-			if ((duoPulls(c.id, h.startWeapon) && !h.fused.has(h.startWeapon)) || this.ruleDuoPull(h, c.id) || isNativeCard(h.hero, c.id)) continue;
+			if (baseWeaponPull(h, c.id) || (c.draft !== 'fit' && this.ruleDuoPull(h, c.id))) continue;
 			const pool = newW.filter((x) => !h.recent.has(x.id) && !used.has('weapon' + x.id) && (c.draft !== 'fit' || this.fitsBuild(h, x)));
 			if (!pool.length || roll() >= NOVELTY.swap) continue;
-			const alt = pool.find((x) => this.fitsBuild(h, x)) ?? pool[0];
+			const alt = c.draft === 'fit' ? this.buildChestPool(h, pool)[0] : pool.find((x) => this.fitsBuild(h, x)) ?? pool[0];
 			used.delete('weapon' + c.id);
 			used.add('weapon' + alt.id);
 			out[i] = { ...alt, ...(c.draft ? { draft: c.draft } : {}) };
@@ -2006,6 +2009,17 @@ export class Room {
 			if (duo && isRuleDuo(duo)) return true;
 		}
 		return false;
+	}
+
+	// У карты «по сборке» и у её замены остаются базовые веса, даже если партнёр подходит под поздний зов.
+	buildChestPool(h, cards) {
+		if (!cards.some(c => c.kind === 'weapon' && this.ruleDuoPull(h, c.id))) return cards;
+		const pool = [];
+		for (const c of new Set(cards)) {
+			pool.push(c);
+			if (c.kind === 'weapon' && baseWeaponPull(h, c.id)) pool.push(c);
+		}
+		return shuffle(pool);
 	}
 
 	fitsBuild(h, card) {
