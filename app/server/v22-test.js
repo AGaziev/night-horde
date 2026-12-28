@@ -52,7 +52,7 @@ function makeStore(backend, t0 = Date.UTC(2026, 10, 10, 12)) {
 	return { st, clock };
 }
 
-assert.equal(GAME_VERSION, 'v103');
+assert.equal(GAME_VERSION, 'v103.1');
 assert.equal(PROTO, 65); // Совместимость сохранённой доски будников.
 
 // --- ids: only plain numbers are portal users ---
