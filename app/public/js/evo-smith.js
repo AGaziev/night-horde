@@ -81,7 +81,85 @@ function circle({ extra, prevExtra, t, tm }) {
 const second = q => q.length > 15 && [...q.slice(0, 6), ...q.slice(15)];
 const left = q => q?.length > 9 ? q[9] / 1000 : Infinity;
 
-function spinning(view, q, dirs, a, r, fast, size) {
+// Положение руки по ближайшим снимкам. Смещение относительно текущей руки
+// сохраняет предсказание своего героя и интерполяцию напарника.
+function gripAt(view, time) {
+	const snaps = view.game?.snaps;
+	if (!snaps?.length) return view;
+	const pid = view.row[0];
+	let i = snaps.length - 1;
+	while (i > 0 && snaps[i - 1].tm >= time) i--;
+	const b = snaps[i], a = snaps[max(0, i - 1)];
+	const to = b.pMap.get(pid), from = a.pMap.get(pid) ?? to;
+	if (!to) return view;
+	const k = b.tm > a.tm ? clamp((time - a.tm) / (b.tm - a.tm)) : 1;
+	return { x: from[1] + (to[1] - from[1]) * k, y: from[2] + (to[2] - from[2]) * k };
+}
+
+// Один рисунок от кончика до железа. Каждая полоска берёт следующую
+// часть рисунка. Общий поперечник стыкует соседние срезы на повороте.
+function tail(view, q, arm, parent, hx, hy, size) {
+	const { ctx, renderer, tm } = view;
+	const sheet = renderer.sprites.get('evo_smith_ribbon') ?? renderer.sprites.get('evo_smith_flame');
+	if (!sheet) return;
+	const released = left(q), at = min(tm, released);
+	const flight = tm >= released;
+	const duration = min(.22, at - q[0] / 100);
+	if (duration <= 0) return;
+	const previous = view.prevExtra?.[0];
+	function orbit(time) {
+		let row = q, offset = arm;
+		if (parent && time <= q[6] / 1000) { row = parent; offset = PI; }
+		if (previous?.[0] === row[0] && row.length > 6 && time < row[6] / 1000 && previous[6] < row[6]) row = previous;
+		const { a, r } = swing(row, time), grip = gripAt(view, time);
+		return { x: grip.x + cos(a + offset) * r, y: grip.y + sin(a + offset) * r };
+	}
+	const ox = flight ? q[10] : hx, oy = flight ? q[11] : hy;
+	const points = [{ x: hx, y: hy, d: 0 }];
+	const flown = hypot(hx - ox, hy - oy);
+	// Четверть окружности на полном ходу. После схода дуга постепенно
+	// уступает место прямому следу длиной в полторы головки плюс стык под металлом.
+	const orbitCap = swing(q, at).r * PI / 2;
+	const cap = flight ? max(134 * size, orbitCap - 2.4 * flown) : orbitCap;
+	function extend(x, y) {
+		const last = points.at(-1), dx = x - last.x, dy = y - last.y;
+		const len = hypot(dx, dy);
+		if (len < .01) return true;
+		const remaining = cap - last.d, used = min(remaining, len);
+		points.push({ x: last.x + dx * used / len, y: last.y + dy * used / len, d: last.d + used });
+		return len < remaining;
+	}
+	if (!flight || extend(ox, oy)) {
+		const start = orbit(at), steps = renderer.lite ? 6 : 10;
+		for (let i = 1; i <= steps; i++) {
+			const pt = orbit(at - duration * i / steps);
+			if (!extend(ox + pt.x - start.x, oy + pt.y - start.y)) break;
+		}
+	}
+	drawRibbon(ctx, sheet, points, size, q[2]);
+}
+
+function drawRibbon(ctx, sheet, points, size, side) {
+	const head = points[0];
+	const end = points.at(-1);
+	if (end.d < 1) return;
+	const width = min(44 * size, end.d * .55);
+	const axis = atan2(head.y - end.y, head.x - end.x);
+	const nx = -sin(axis) * width * side, ny = cos(axis) * width * side;
+	for (let i = points.length - 1; i > 0; i--) {
+		const p = points[i], next = points[i-1];
+		const sx = sheet.cw * (1 - p.d / end.d), sw = sheet.cw * (p.d - next.d) / end.d;
+		ctx.save();
+		ctx.imageSmoothingEnabled = false;
+		ctx.transform(next.x - p.x, next.y - p.y, nx, ny, p.x, p.y);
+		// Полпикселя внутри следующего среза закрывают щель растеризации.
+		const length = i === 1 ? 1 : 1 + .45 / (p.d - next.d);
+		ctx.drawImage(sheet.img, sx, 0, sw, sheet.ch, 0, -.5, length, 1);
+		ctx.restore();
+	}
+}
+
+function spinning(view, q, dirs, a, r, fast, size, parent = null) {
 	const { ctx, renderer, layer, x, y, tm } = view, art = renderer.sprites, side = q[2], age = tm - q[0] / 100;
 	for (const arm of dirs) {
 		const dir = a + arm, hx = x + cos(dir) * r, hy = y + sin(dir) * r;
@@ -94,30 +172,21 @@ function spinning(view, q, dirs, a, r, fast, size) {
 			}
 			continue;
 		}
-		// A burning tail, a chain of tongues laid along the arc.
-		const tail = min(5, floor(age * W / .24));
-		for (let i = tail; i > 0; i--) {
-			const b = dir - side * (.12 + i * .235 * fast), s = 1 - i * .13;
-			ctx.save();
-			ctx.translate(x + cos(b) * r, y + sin(b) * r);
-			ctx.rotate(b + side * PI / 2);
-			ctx.scale(1, side);
-			stamp(ctx, art.get('evo_smith_flame'), 0, 0, 0, 62 * fast ** .4, 36 * s, .95 - i * .15);
-			ctx.restore();
-		}
+		tail(view, q, arm, parent, hx, hy, size);
 		chain(ctx, art.get('evo_smith_link'), x, y - 6, hx - x, hy - y + 6, true, .7);
 		sprite(ctx, art.get('evo_smith_hammer'), 1, hx, hy, dir + PI / 2 + side * .5, size);
 	}
 }
 
-function flying({ ctx, renderer, layer, x, y, tm }, o, size) {
+function flying(view, q, size, parent = null) {
+	const { ctx, renderer, layer, x, y, tm } = view;
 	if (layer !== 'front') return;
-	const art = renderer.sprites, [at, x0, y0, x1, y1, ms] = o, t2 = at / 1000, k = (tm - t2) / (ms / 1000), dir = atan2(y1 - y0, x1 - x0);
+	const art = renderer.sprites, [at, x0, y0, x1, y1, ms] = q.slice(9, 15), t2 = at / 1000, k = (tm - t2) / (ms / 1000), dir = atan2(y1 - y0, x1 - x0);
 	const b = clamp((tm - t2 - ms / 1000) / BACK), u = b * (.58 + .42 * b);
 	if (b >= 1) return;
 	const hx = x0 + (x1 - x0) * min(1, k) + (x - x1) * u, hy = y0 + (y1 - y0) * min(1, k) + (y - y1) * u;
 	chain(ctx, art.get('evo_smith_link'), x, y - 6, hx - x, hy - y + 6, true, .7);
-	if (k < 1) for (let i = 3; i > 0; i--) stamp(ctx, art.get('evo_smith_flame'), 0, hx - cos(dir) * i * 26, hy - sin(dir) * i * 26, 60, 40 - i * 7, .95 - i * .2, dir);
+	if (k < 1) tail(view, q, 0, parent, hx, hy, size);
 	sprite(ctx, art.get('evo_smith_hammer'), 1, hx, hy, k < 1 ? dir + PI / 2 + k * TAU : atan2(hy - y, hx - x) + PI / 2, size);
 }
 
@@ -131,12 +200,12 @@ function whirl(view, q) {
 		const { a, r, fast } = swing(q, tm), n = 1 + !!(q[4] & 2) + !!(q[4] & 4);
 		spinning(view, q, Array.from({ length: n }, (_, i) => i * TAU / n), a, r, fast, size);
 	} else {
-		flying(view, q.slice(9, 15), size);
+		flying(view, q, size);
 		const twin = second(q);
 		if (twin && tm < left(twin)) {
 			const { a, r, fast } = swing(twin, tm);
-			spinning(view, twin, [0], a, r, fast, size);
-		} else if (twin) flying(view, twin.slice(9, 15), size);
+			spinning(view, twin, [0], a, r, fast, size, q);
+		} else if (twin) flying(view, twin, size, q);
 	}
 	ctx.restore();
 }
