@@ -3491,7 +3491,7 @@ export class Room {
 			const growth = prev?.gearPower ? this.forgeWeaponPower() / prev.gearPower : 1;
 			const soloHp = E.hp * bossHpScale(this.nt, 1, slot) * modeHpMul(this.mode, 1);
 			const groupHp = E.hp * hpMul * this.modeHp;
-			hpMul = bossPowerHp(slot, soloHp, E, prev, n, this.forgeLevels, growth, groupHp, this.mode) / (E.hp * this.modeHp);
+			hpMul = bossPowerHp(slot, soloHp, E, prev, n, this.forgeLevels, growth, groupHp) / (E.hp * this.modeHp);
 		}
 		const focus = sized && slot > 0 && this.forgeLevels;
 		const b = this.spawnEnemy(type, alive, hpMul, focus ? this.randomRingPos(alive, 0.55) : null);
