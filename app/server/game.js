@@ -48,7 +48,7 @@ import {
 import { RunLog, runStore, enemyKey } from './runlog.js';
 import { castSmithy } from './smithy-combat.js';
 import { blow } from './evo-alchemist-glass.js';
-import { arsenalIncoming, arsenalPackHp, arsenalRow, arsenalRadius, arsenalReady, castArsenal, tickArsenal, arsenalDash, afterVerbDash, arsenalGem, blockWithLine, sweepGems, shotImpacts } from './arsenal-combat.js';
+import { bossGuardMultiplier, recordBossWound, arsenalIncoming, arsenalPackHp, arsenalRow, arsenalRadius, arsenalReady, castArsenal, tickArsenal, arsenalDash, afterVerbDash, arsenalGem, blockWithLine, sweepGems, shotImpacts } from './arsenal-combat.js';
 import { overhead } from './evo-common.js';
 import { deferred, drive, harmless, mountSpeed, owe } from './evo-puppet.js';
 import { readyLures, steer as steerToDouble } from './evo-witch.js';
@@ -1207,6 +1207,8 @@ export class Room {
 		this.tscale = this.isHorde ? 1 : timeScale(this.runLength);
 		this.xpMul = this.isHorde ? 1 : MODES[this.mode].seconds === this.runLength ? MODES[this.mode].xpMul : this.tscale;
 		this.bossAt = this.isHorde ? [] : bossTimes(this.runLength);
+		// До выхода Владыки остаётся 70 секунд на бой и пять на сундук.
+		if (this.forgeLevels && this.mode === 'lunch' && this.runLength === MODES.lunch.seconds) this.bossAt[3] -= 15;
 		this.modeHp = !this.isHorde && MODES[this.mode].seconds === this.runLength ? modeHpMul(this.mode, this.heroCount) : 1;
 		this.modeDmg = !this.isHorde && MODES[this.mode].seconds === this.runLength ? modeDmgMul(this.mode, this.heroCount) : 1;
 		this.crowdHp = !this.isHorde && MODES[this.mode].seconds === this.runLength ? crowdMul(this.mode, 'hp', this.heroCount) : 1;
@@ -3255,7 +3257,7 @@ export class Room {
 		this.updateFrozen();
 	}
 
-	randomRingPos(alive) {
+	randomRingPos(alive, distanceScale = 1) {
 		if (this.isHorde) {
 			let best = null, farthest = -1;
 			for (let i = 0; i < 48; i++) {
@@ -3271,7 +3273,7 @@ export class Room {
 		}
 		const p = alive[Math.floor(Math.random() * alive.length)];
 		const a = Math.random() * Math.PI * 2;
-		const d = (SPAWN_DISTANCE.min + Math.random() * (SPAWN_DISTANCE.max - SPAWN_DISTANCE.min)) * (this.peak?.spawnDist ?? 1);
+		const d = (SPAWN_DISTANCE.min + Math.random() * (SPAWN_DISTANCE.max - SPAWN_DISTANCE.min)) * (this.peak?.spawnDist ?? 1) * distanceScale;
 		return [p.x + Math.cos(a) * d, p.y + Math.sin(a) * d];
 	}
 
@@ -3453,9 +3455,14 @@ export class Room {
 		const own = !this.isHorde && MODES[this.mode].seconds === this.runLength;
 		const t = this.bossTrack;
 		const prev = t ? { dealt: t.dealt, near: t.near } : null;
-		const want = own && !this.isLiving ? bossPowerHp(slot, E.hp * bossHpScale(this.nt, 1, slot) * modeHpMul(this.mode, 1), E.hp, prev, n) : null;
+		const want = own && !this.isLiving ? bossPowerHp(slot, E.hp * bossHpScale(this.nt, 1, slot) * modeHpMul(this.mode, 1), E.hp, prev, n, this.forgeLevels) : null;
 		if (want != null) hpMul = want / (E.hp * this.modeHp);
-		const b = this.spawnEnemy(type, alive, hpMul);
+		const focus = want != null && slot > 0 && this.forgeLevels;
+		const b = this.spawnEnemy(type, alive, hpMul, focus ? this.randomRingPos(alive, 0.55) : null);
+		if (focus) {
+			const healthScale = E.splitAt ? 1 - E.splitAt + 2 * E.halfHp : 1;
+			b.bossGuard = { reserve: 0, lastHit: null, healthScale };
+		}
 		b.group = b.id;
 		if (want != null) {
 			b.powerSized = true;
@@ -4926,6 +4933,7 @@ export class Room {
 			h.dmgMul = e.dmgMul;
 			h.dmg = h.def.dmg * e.dmgMul;
 			h.group = e.group;
+			h.bossGuard = e.bossGuard;
 			h.powerSized = e.powerSized; // #199: halves rescale like the whole twin
 			h.barMax = e.maxHp / 2; // the bar continues from the whole twin's hp
 			h.bcd = 1.5 + (side > 0 ? 1.2 : 0);
@@ -5345,6 +5353,13 @@ export class Room {
 				reaction.flash *= m;
 			}
 		}
+		let guardMul = 1;
+		if (e.bossGuard && h && dmg > 0) {
+			guardMul = bossGuardMultiplier(e.bossGuard, now);
+			dmg *= guardMul;
+			reaction.fixed *= guardMul;
+			reaction.flash *= guardMul;
+		}
 		const beforeBarrier = dmg;
 		const fixedBeforeBarrier = reaction.fixed;
 		this.lastCrit = crit;
@@ -5401,7 +5416,8 @@ export class Room {
 			if (dmg > h.bestHit[0]) h.bestHit = [dmg, src.weapon, this.time];
 		}
 		e.hp -= dmg;
-		if (e.boss && this.bossTrack?.group === e.group) this.bossTrack.dealt += dealt;
+		if (e.bossGuard && h) recordBossWound(e, dealt);
+		if (e.boss && this.bossTrack?.group === e.group) this.bossTrack.dealt += dealt / guardMul;
 		if (e.boss) this.runLog?.bossHit(this, e, dealt, h);
 		if (e.finLord && h) e.by.set(h.pid, (e.by.get(h.pid) ?? 0) + dealt);
 		this.lastCrit = crit;

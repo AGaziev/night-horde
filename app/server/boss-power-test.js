@@ -108,3 +108,45 @@ console.log('run: OK');
 	}
 	console.log('crowd: OK');
 }
+
+// #866. Урон отряда уже учитывает всех, кто попал. У первого босса и Владыки свои кривые.
+{
+	const measure = { dealt: 5400, near: 30 };
+	const forge = n => bossPowerHp(1, 2000, BOSS_POWER.ref, measure, n, true);
+	assert.equal(forge(2), forge(8));
+	assert.equal(bossPowerHp(1, 2000, BOSS_POWER.ref, { dealt: 1, near: 60 }, 4, true), 9600);
+	assert.ok(bossPowerHp(2, 2000, BOSS_POWER.ref, { dealt: 1, near: 60 }, 4, true) < 8000);
+	assert.equal(bossPowerHp(0, 1000, 2475, measure, 8, true), bossPowerHp(0, 1000, 2475, measure, 8));
+	assert.equal(bossPowerHp(4, 1000, 2475, measure, 8, true), null);
+
+	const r = new Room('LIFE', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
+	r.setMode('lunch');
+	r.addPlayer(1, 'P1', 'smith');
+	r.start();
+	const h = alive(r)[0];
+	assert.deepEqual(r.bossAt, [120, 240, 360, 465, 540]);
+	r.time = 120;
+	const first = r.spawnBoss('twin', [h], 0);
+	r.time += 60;
+	assert.equal(first.bossGuard, undefined);
+	assert.equal(r.hurtEnemy(first, 10, h), 10);
+
+	const twin = r.spawnBoss('twin', [h], 1);
+	twin.immuneT = r.time + 1;
+	assert.equal(r.hurtEnemy(twin, 100, h), 0);
+	assert.equal(twin.bossGuard.lastHit, null);
+	r.time += 60;
+	assert.equal(r.hurtEnemy(twin, 10, h), 10, 'ожидание перед первым ударом не даёт бонуса');
+	const second = r.hurtEnemy(twin, 10, h);
+	assert.ok(second > 0 && second < 10, 'соседние попадания усиливают защиту');
+	r.time += 35;
+	r.splitTwin(twin);
+	const halves = r.bosses.filter(e => e.group === twin.id);
+	assert.equal(halves.length, 2);
+	assert.equal(halves[0].bossGuard, halves[1].bossGuard);
+	const opening = r.hurtEnemy(halves[0], 10, h);
+	assert.ok(opening > 10 && opening <= 20, 'долгий перерыв открывает максимум одну ступень');
+	assert.ok(r.hurtEnemy(halves[1], 10, h) < opening, 'обе половины расходуют одно открытие');
+	assert.ok(near(r.bossTrack.dealt, 40), 'оценка следующего босса исключает поправку текущего боя');
+	console.log('forge: OK');
+}

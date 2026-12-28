@@ -52,12 +52,23 @@ export const bossHpScale = (seconds, players, slot = -1) => BOSS_HP.k * enemyHpS
 // (sec and the powers are fit on the human bot, pm/balance-199.md).
 // A fast kill makes the next boss tougher, a slow one softer; the result stays within [floor, cap] × base.
 export const BOSS_POWER = { firstPow: 0.9, sec: [0, 86, 68, 68], groupPow: 0.4, ref: 2475, near: 400, minNear: 10, floor: 0.6, cap: 4 };
-export const bossPowerHp = (slot, soloHp, defHp, prev, players = 1) => {
+// В Кузне первый бой измеряет урон всего отряда. Начиная со второй встречи, родное оружие целится в босса.
+const FORGE_BOSS_SECONDS = [0, 165, 145, 100];
+export const FORGE_BOSS_DAMAGE = [1, 1, 1.09, 1.2, 1.26, 1.3, 1.35, 1.4];
+export const bossPowerHp = (slot, soloHp, defHp, prev, players = 1, forgeLevels = false) => {
 	const P = BOSS_POWER, n = Math.max(1, players);
 	if (slot < 0 || slot >= P.sec.length) return null;
 	if (slot === 0 || !prev) return soloHp * n ** P.firstPow;
 	const base = soloHp * (n + 1) / 2;
-	const want = prev.dealt / Math.max(P.minNear, prev.near) * P.sec[slot] * n ** P.groupPow * defHp / P.ref;
+	const rate = prev.dealt / Math.max(P.minNear, prev.near);
+	if (forgeLevels) {
+		const weight = Math.sqrt(defHp / P.ref);
+		const referenceHp = base / weight; // одинаковая поправка на тип у оценки и обеих границ
+		// Первый замер сделан без приоритета по боссу. С переходом на фокус каждый герой даёт хотя бы соло-долю.
+		const floorHp = slot === 1 ? soloHp * n * FORGE_BOSS_DAMAGE[n - 1] / weight : P.floor * referenceHp;
+		return Math.min(12 * referenceHp, Math.max(floorHp, rate * FORGE_BOSS_SECONDS[slot] * weight));
+	}
+	const want = rate * P.sec[slot] * n ** P.groupPow * defHp / P.ref;
 	return Math.min(P.cap * base, Math.max(P.floor * base, want));
 };
 

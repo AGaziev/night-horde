@@ -117,6 +117,33 @@ test('#672 close-range weapons aim at the part of a large target inside their re
 	assert.ok(target.hp < target.maxHp);
 });
 
+test('#866 родное оружие достаёт второго босса, когда толпа стоит с другой стороны', () => {
+	for (const hero of Object.keys(HEROES)) {
+		const { room, h, foe, cast, advance } = arena(hero);
+		const boss = room.spawnBoss('brood', [h], 1);
+		boss.x = 135;
+		boss.y = 0;
+		for (let i = 0; i < 8; i++) foe(-25 - 4 * i, 5 * i);
+		cast();
+		advance(60);
+		assert.ok(boss.hp < boss.maxHp, hero);
+	}
+});
+
+test('#866 болт попадает в заслон, а далёкий босс не отвлекает от ближней цели', () => {
+	for (const x of [300, 900]) {
+		const { room, h, foe, cast, advance } = arena('witch');
+		const boss = room.spawnBoss('ram', [h], 2);
+		boss.x = x;
+		boss.y = 0;
+		const blocker = foe(x === 300 ? 80 : -80);
+		cast();
+		advance(60);
+		assert.ok(blocker.hp < blocker.maxHp);
+		assert.equal(boss.hp, boss.maxHp);
+	}
+});
+
 test('#672 fractional cooldowns survive 30 Hz ticks and the double casts on the same tick', () => {
 	for (const hero of ['witch', 'ranger']) {
 		const counts = [];
