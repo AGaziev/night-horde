@@ -7,8 +7,7 @@
 //   hand   [from, to, keys] keys held in this span; [at, 'dash'] one press of the dash
 //   lift   pixels the mark is raised by when something sits on the hero's head
 //   attack true when the everyday attack belongs to the move, [from, to] or a number of seconds from the start when only its first blows do; otherwise it waits, one move at a time
-//   each   runs after every tick of the server and only takes away what hides the move: in heraldHat the wave of the everyday blow, its ring and
-//          its damage, in stormcallerCloud the inborn net of the hero with its damage: it draws lightning between everybody she has hit
+//   each   runs after every tick of the server and only takes away what hides the move: in stormcallerCloud the inborn net of the hero with its damage: it draws lightning between everybody she has hit
 //   hide   methods of the renderer that draw something unrelated to the move
 //   slow   [from, to, times] slow motion
 //   cut    [from, to] left out of the reel: an effect may be drawn a few frames after its hit
@@ -166,30 +165,30 @@ export const scenes = {
 		hand: [[-1, .7, 'D'], [.35, 'dash'], [.7, 1.2, 'W'], [1.6, 2.2, 'S'], [2.8, 3.4, 'W']],
 		steps: [[.35, 'Рывок', 'dash', 1], [.6, 'наковальня на месте'], [.85, 'молот бьёт: звон'], [2.3, 'ещё удар: звон сильнее']],
 	},
-	heraldHat: {
-		hero: 'herald', cards: ['heraldHat', 'heraldBrood'], length: 2.6, warm: .2, attack: [.6, .8], each: ({ h }) => h.arsenalState?.evo?.waves.splice(0),
-		place: [8910, -6660], from: [140, -20],
-		camera: [[0, 120, 0, 480], [1.15, 120, 0, 480], [1.7, 240, 0, 560]],
-		foes: at('ghoul', 8, [210, 14]).concat(at('ghoul', 5, [370, -20], [386, 14], [400, -36], [414, 0], [428, 26], [436, -14])),
-		hand: [[-1, .95, 'A'], [.95, 1.5, 'D']],
-		slow: [[.7, .95, 2], [.95, 1.14, 5], [1.4, 1.7, 2]],
-		steps: [[.6, 'Колокол накрыл врага'], [.95, 'сверни и вбеги в колокол', 'turn', 1.2, 'Поворот к колоколу'], [1.35, 'он катится в толпу'], [1.7, 'с «Выводком» катятся и малые']],
+	heraldCall: {
+		hero: 'herald', cards: ['heraldCall', 'heraldPeal'], length: 5, warm: .3, attack: true,
+		place: [8910, -6660], from: [-170, 20],
+		camera: [[0, -120, 0, 420], [.6, -90, 0, 440], [1.6, 0, 0, 560], [5, 10, 0, 560]],
+		foes: at('ghoul', 14, [-60, -34], [-48, 24], [-30, -8], [-12, 36], [4, -28], [22, 8], [38, -40], [52, 30], [66, -6], [84, 22], [96, -30], [-20, 74], [40, -84]),
+		hand: [[.3, .7, 'W'], [.7, 1.7, 'D'], [1.7, 2, 'SD']],
+		steps: [[0, 'Большой колокол стоит'], [.7, 'пробеги мимо врагов', 'run', 1], [2, 'звон бежит между колоколами'], [3.2, 'с «Трезвоном» ходит, пока есть враги']],
 	},
-	heraldRide: {
-		hero: 'herald', cards: ['heraldRide', 'heraldRink'], length: 4.6, warm: .3,
-		place: [8910, -6660], from: [-260, 10],
-		camera: [[0, -140, 0, 400], [.4, -120, 0, 420], [.7, 0, -20, 480], [1.8, -40, -30, 500], [4.6, -50, -30, 480]],
-		foes: at('ghoul', 5, [20, 0], [40, 26], [52, -20], [70, 8], [84, 34], [96, -10], [120, 14], [140, -24]),
-		hand: [[-1, .9, 'D'], [.4, 'dash'], [.9, 1.1, 'W'], [1.1, 1.8, 'A']],
-		steps: [[.4, 'Рывок', 'dash', .8], [.6, 'едет в колоколе'], [1, 'сбивает всех'], [2.4, 'погоня падает на льду']],
+	heraldAlarm: {
+		hero: 'herald', cards: ['heraldAlarm', 'heraldStrikes'], length: 4, warm: .3,
+		place: [8910, -6660], from: [-330, 10],
+		camera: [[0, -240, 0, 420], [1.4, -20, 0, 460], [2, 0, 0, 600], [4, 0, 0, 660]],
+		foes: at('ghoul', 7, [70, -20], [84, 18], [96, -50], [104, 2], [118, 40], [126, -24], [-60, -96], [-20, -104], [30, -96], [-70, 96], [-10, 106], [44, 98], [140, 14], [150, -40]),
+		hand: [[-1.6, 1.4, 'D']],
+		steps: [[0, 'Беги: колокол качается', 'run', 1.3], [1.4, 'встань', 'stop', .8], [1.7, 'удар по всем вокруг'], [2.4, 'с «Тремя ударами» ещё два']],
 	},
-	heraldTail: {
-		hero: 'herald', cards: ['heraldTail', 'heraldPile'], length: 4.6, warm: .4, attack: true,
-		place: [8910, -6660], from: [-120, 10],
-		camera: [[0, -80, 0, 360], [.6, -30, 0, 380], [2, 120, 0, 430], [4.6, 140, 0, 420]],
-		foes: at('ghoul', 8, [-190, 0], [-206, 30], [-216, -24], [-230, 8], [-244, 40], [-250, -10], [-380, 0], [-396, 24], [-410, -20], [-420, 10]),
-		hand: [[-1, 2.1, 'D']],
-		steps: [[0, 'Звон усыпляет'], [.6, 'беги, веди за собой', 'run', .9], [2.1, 'встань', 'stop', .9], [2.6, 'повалились кучей']],
+	heraldStreet: {
+		hero: 'herald', cards: ['heraldStreet', 'heraldSquare'], length: 4.8, warm: .3, attack: [1.3, 9],
+		place: [8910, -6660], from: [-230, 0],
+		camera: [[0, -190, 0, 440], [.5, -160, 0, 480], [1.1, 0, -10, 640], [1.8, 0, -10, 660], [2.8, 0, -10, 860], [4.8, 0, -10, 860]],
+		// He runs away: the pack is at his heels and at both sides, a few stand in the way.
+		foes: at('ghoul', 14, [-300, -10], [-312, 24], [-322, -34], [-338, 8], [-350, 36], [-356, -20], [-372, 14], [-386, -38], [-220, -84], [-176, -98], [-130, -88], [-84, -102], [-40, -92], [-206, 88], [-160, 100], [-112, 90], [-66, 104], [-20, 94], [30, -96], [40, 100], [70, -16], [104, 20]),
+		hand: [[-1, .8, 'D'], [.45, 'dash'], [1.7, 2, 'A'], [2.9, 3.2, 'D']],
+		steps: [[0, 'Беги от толпы', 'run', .45], [.45, 'Рывок', 'dash', .8], [.7, 'погоню отбросило'], [1.4, 'снаружи не войти'], [2.4, 'с «Площадью» удары раздвигают стены']],
 	},
 	stormcallerLeap: {
 		hero: 'stormcaller', cards: ['stormcallerLeap', 'stormcallerRelay'], length: 4, warm: .3,

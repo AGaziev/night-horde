@@ -3,7 +3,8 @@
 // Format reference: DESIGN.md, «Снимок s».
 
 export const LIVING_PROTOCOL = '6'; // #683: moving Lord fronts and cast timestamps.
-export const PROTO = 60; // #758: p[16][9] of the alchemist lists the flask in the hand and its flight, forgefx 40 to 42.
+export const PROTO = 61; // #759: the arc, the heavy stroke and the street of the ringer stand where his hat, sled and train were, an older page would read them as those.
+// 60 — #758: p[16][9] of the alchemist lists the flask in the hand and its flight, forgefx 40 to 42.
 // 59 — #750: the rows of the smith carry a second hammer and a standing anvil, an older page would misread them.
 // 58 — #699: the main lightning comes out of the cloud as forgefx 26, an older page would not draw it at all.
 // 57 — #694: the first row of the storm caller in p[16][9] is the leap, an older page would draw a rope from it.
