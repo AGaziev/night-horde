@@ -249,7 +249,7 @@ export class RunLog {
 	sample(room) {
 		const heroes = [...room.heroes.values()];
 		const dealt = heroes.reduce((s, h) => s + h.dmg, 0);
-		const alive = heroes.filter((h) => h.st === 0).length;
+		const alive = heroes.filter((h) => h.st !== 1).length;
 		this.minutes.push({
 			m: this.minutes.length + 1, enemies: room.enemies.length, hpMul: r1(enemyHpScale(room.nt ?? room.time, room.heroes.size)),
 			dmgMul: Math.round(enemyDmgScale(room.nt ?? room.time, room.heroes.size) * 100) / 100, alive, lvl: heroes.map((h) => h.level),
@@ -786,7 +786,7 @@ function resultsCard(log, heroes, telemetry) {
 			// Downs by enemies (a dropped connection is counted apart), when they fell and when allies lifted them.
 			downs: downsAt.length, downsAt,
 			lifted: liftedAt.length, liftedAt, drops: t.drops?.length ?? 0,
-			state: h ? (h.offline ? 'offline' : h.st === 0 ? 'alive' : 'down') : null, minHp: t.minHp,
+			state: h ? (h.offline ? 'offline' : h.st === 1 ? 'down' : 'alive') : null, minHp: t.minHp,
 			bestHit: hit[0] > 0 ? [Math.round(hit[0]), sourceTitle(hit[1] ?? 'other', log.ruleset === 'living'), r1(hit[2])] : null,
 			streak: h && h.bestStreak[0] > 0 ? [h.bestStreak[0], r1(h.bestStreak[1])] : null,
 			fused: [...(t.evos ?? []).map(([at, id]) => [at, weaponDef(id)?.name ?? id, 'evo']), ...(t.duos ?? []).map(([at, id]) => [at, weaponDef(id)?.name ?? id, 'duo'])].sort((a, b) => a[0] - b[0]),

@@ -78,7 +78,7 @@ function force(r, lord, beats) {
 	r.startCombo(lord, beats);
 }
 
-assert.equal(GAME_VERSION, 'v105');
+assert.equal(GAME_VERSION, 'v106');
 assert.equal(PROTO, 73); // Слоты событий.
 
 // --- 1. schedule ---

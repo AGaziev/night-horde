@@ -4,7 +4,7 @@
 // need no network, and a sheet that failed to load is requested again a few times.
 import { FALLBACK_SPRITES } from './fallback-sprites.js';
 
-const optional = id => id.startsWith('blade_') || id.startsWith('hat_');
+const optional = id => id.startsWith('blade_') || id.startsWith('hat_') || id.startsWith('evolution_');
 const BASE = '/sprites/';
 // #125: pauses before the repeated requests of a missing manifest or sheet; after the last one the silhouette stays.
 export const RETRY_MS = [1500, 4000, 9000];
@@ -222,7 +222,7 @@ export class Sprites {
 		const frames = Math.max(1, m.frames | 0);
 		// Silhouettes are drawn with clean cell edges; only atlas sheets carry slicing slivers.
 		// #181: pre-checked clear margins, radial strips never face left. Avoid a 26 MiB mirror pair.
-		const radial = id.startsWith('blade_') || id.startsWith('evo_smith_ring') || id === 'item_smoke' || id === 'item_horn' || id === 'salt_ring' || id === 'ember_ground';
+		const radial = id.startsWith('evolution_') || id.startsWith('blade_') || id.startsWith('evo_smith_ring') || id === 'item_smoke' || id === 'item_horn' || id === 'salt_ring' || id === 'ember_ground';
 		const clean = !radial && frames > 1 && cw >= 64 && src.startsWith(BASE) ? cleanEdges(raw, cw, ch, frames) : raw;
 		// У одиночной позы с маской весь рисунок помещается в единственном кадре.
 		const poses = mask ? Math.max(1, frames - 1) : frames;
@@ -275,10 +275,12 @@ export class Sprites {
 		const ox = ctx2d(out);
 		ox.drawImage(s.img, 0, 0);
 		ox.drawImage(layer, 0, 0);
-		t = { ...s, img: out, flip: mirror(out, s.cw, s.ch, s.frames) };
+		// Анфас один для обоих направлений. Восемь цветов не требуют восьми зеркальных копий.
+		const front = id === 'evolution_heroes';
+		t = { ...s, img: out, flip: front ? out : mirror(out, s.cw, s.ch, s.frames) };
 		this.tints.set(key, t);
-		bitmap(t.img).then((b) => { t.img = b; });
-		bitmap(t.flip).then((b) => { t.flip = b; });
+		bitmap(out).then((b) => { t.img = b; if (front) t.flip = b; });
+		if (!front) bitmap(t.flip).then((b) => { t.flip = b; });
 		return t;
 	}
 

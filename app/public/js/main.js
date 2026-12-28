@@ -35,6 +35,7 @@ import { setupEvolutionReels } from './evolution-reels.js';
 import { setupSandbox } from './sandbox.js';
 import { HORDE_RULESET, HORDE_SECONDS } from '/shared/horde-content.js';
 import { HordeUI } from './horde-ui.js';
+import { EvolutionPanel } from './evolution-moment.js';
 import { SmithyUI } from './smithy.js';
 import { SMITHY_CURSED_WIN } from '/shared/smithy.js';
 import { VISUAL_KEY, loadVisual, saveVisual, syncVisual } from './visual.js';
@@ -77,6 +78,8 @@ const input = new Input(canvas, $('joystick'));
 const sound = new Sound();
 game.sound = sound;
 ui.smithy = new SmithyUI({ game, net, sound });
+ui.smithy.evolution = new EvolutionPanel(document, msg => net.send(msg));
+input.onEvolution = event => !chat.isOpen() && !game.menuPause && ui.smithy.evolution.key(event);
 const chatBubbles = new ChatBubbles({ game, onEvent: (kind, pid) => sound.chat(kind, game, pid) });
 input.onDash = () => game.requestDash(input);
 // #398: in a group the run goes on under the offer, and Space on a focused card dashes (cards: click, Enter, digits).
@@ -579,6 +582,10 @@ net.on('start', (msg) => {
 	goGame();
 	shop.setSmithy(!!game.smithy, game.forgeItems);
 	ui.smithy.start();
+	if (game.forgeLevels && !sandbox.active) {
+		ui.smithy.evolution.prepare(game.meta(game.me).hero);
+		net.send({ t: 'evolution-ready' });
+	}
 	input.onSmithy = sandbox.active ? action => !chat.isOpen() && sandbox.key(action) : game.smithy ? action => !chat.isOpen() && $('snd-panel').hidden && ui.smithy.act(action) : null;
 	$('hud-weapons').hidden = $('hud-passives').hidden = !!game.smithy;
 	ui.hud.classList.toggle('horde', horde);
@@ -590,7 +597,7 @@ net.on('start', (msg) => {
 	// #232: one line on the hero's verb at the start of a run (heroes only).
 	const hero = game.meta(state.me)?.hero;
 	const verb = msg.ruleset !== 'living' && !game.isDirector() ? HERO_VERBS[hero] : null;
-	if (verb && !sandbox.active && !sameRun) ui.toast(heroVerbLine(hero, game.smithy, game.forgeLevels), 'info');
+	if (verb && !sandbox.active && !sameRun) ui.toast(heroVerbLine(hero, game.smithy, game.forgeLevels), 'hint');
 });
 
 net.on('smithy', msg => {
@@ -1128,7 +1135,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 				ui.toast(game.forgeLevels ? 'Кристаллы дают опыт всему отряду. На каждом уровне выберите улучшение клавишами 1–3. Многие карты приносят ещё одно свойство, оно написано после плюса' :
 					game.forgeItems ? 'Кристаллы приближают выбор предмета. Через 8 с они сами тянутся к вам' : game.smithy
 					? 'Кристаллы ускоряют ковку. Через 8 секунд они сами тянутся к вам'
-					: 'Оставленные кристаллы через 8 с ползут к вам. Кружите — и они догонят', 'info');
+					: 'Оставленные кристаллы через 8 с ползут к вам. Кружите — и они догонят', 'hint');
 			}
 			break;
 		}
@@ -1656,9 +1663,10 @@ function frame(now) {
 			teamMarks.update();
 			const left = Math.ceil(game.dashRemaining()), dash = $('hud-dash');
 			dash.hidden = game.isDirector();
-			const disabled = !game.isAlive() || game.frozen || !!game.dashWaiting || !!game.dashTravel || left > 0;
+			const airborne = !!game.smithy?.flight;
+			const disabled = airborne || !game.isAlive() || game.frozen || !!game.dashWaiting || !!game.dashTravel || left > 0;
 			const label = left ? `Рывок · ${left}` : touchOnly.matches ? 'Рывок' : 'Рывок · пробел';
-			const accessible = left ? `Рывок, перезарядка ${left} с` : 'Рывок готов';
+			const accessible = airborne ? 'Рывок доступен после приземления' : left ? `Рывок, перезарядка ${left} с` : 'Рывок готов';
 			if (dash.disabled !== disabled) dash.disabled = disabled;
 			if (dash.textContent !== label) dash.textContent = label;
 			if (dash.getAttribute('aria-label') !== accessible) dash.setAttribute('aria-label', accessible);

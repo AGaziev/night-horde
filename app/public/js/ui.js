@@ -295,7 +295,9 @@ export class UI {
 			return;
 		}
 		const box = $('toasts');
-		const n = el('div', 'toast' + (kind === 'info' || revival || down || kind?.fallen != null ? ' info' : ''), msg);
+		const info = kind === 'info' || kind === 'hint' || revival || down || kind?.fallen != null;
+		const n = el('div', 'toast' + (info ? ' info' : ''), msg);
+		if (kind === 'hint') n.classList.add('tutorial');
 		if (kind?.fallen != null) n.fallen = kind.fallen; // #731: who lies, for the news of the fall
 		if (revival) revival.toast = n;
 		if (down) {
@@ -303,8 +305,14 @@ export class UI {
 			down.toast = n;
 		}
 		box.appendChild(n);
-		while (box.children.length > 4) box.firstChild.remove();
-		setTimeout(() => n.remove(), 3300);
+		if (this.smithy?.evolution?.flight) {
+			const visible = Array.from(box.children).filter(node => !node.classList.contains('tutorial'));
+			for (const old of visible.slice(0, -4)) old.remove();
+		} else {
+			while (box.children.length > 4) box.firstChild.remove();
+		}
+		if (kind === 'hint') n.addEventListener('animationend', () => n.remove(), { once: true });
+		else setTimeout(() => n.remove(), 3300);
 		// #287: a long toast may need another band on a portrait phone.
 		this.toastsDirty = true; this.placeToasts();
 		return n;
