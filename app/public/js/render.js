@@ -12,6 +12,10 @@ import { GUARD } from '/shared/arsenal.js';
 
 // #151 wave 2: a dropped item is drawn with its atlas icon (the same picture as in the HUD).
 const iconAtlas = typeof Image === 'function' ? Object.assign(new Image(), { src: ICON_ATLAS_FILE }) : null;
+// Уменьшенный первый кадр насыпи виден и при недоступном сетевом атласе.
+const saltPreview = typeof Image === 'function' ? Object.assign(new Image(), {
+	src: 'data:image/webp;base64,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',
+}) : null;
 // #157: the team mark in the world is its pixel icon (sprites/marks.png), not a caption; `ready` only after the load.
 const markStrip = typeof Image === 'function' ? Object.assign(new Image(), { src: MARK_STRIP_FILE }) : null;
 import { P, displayHealth, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE, GEM_EMERGE_TIME } from './game.js';
@@ -19,6 +23,7 @@ import { drawRamSpear, drawRamTurf, ramPose } from './evo-spearmaiden.js';
 import { drawEvolutionLanding, stamp } from './evo-sprites.js';
 import { statueSheet, glassSheet, flask as drawFlask, puddle as drawMixture } from './evo-alchemist.js';
 import { Squad, dress, harmless, toneOf, warm } from './squad-clarity.js';
+import { bendBellGrass } from './evo-herald.js';
 import { collectSkins, drawWeapons } from './evo-weapons.js';
 import { signals, drawHeroSigns, drawFlagLink } from './arsenal-signs.js';
 import { Threads } from './threads.js';
@@ -80,7 +85,12 @@ const BAR_TYPES = new Set(['ghoul', 'wisp', 'skel', 'brute', 'spitter', 'sniper'
 const GROUND = ['#13171b', '#141a1d', '#12161a', '#151a1b'];
 const TYPE_COUNT = ENEMY_TYPES.length;
 const CAP = MAX_ENEMIES + 64;
+const MAX_FIRECRACKER_CORES = 10;
+const MAX_FIRECRACKER_TAILS = 38;
+const FIRECRACKER_CORE_TIME = .09;
 const TAU = Math.PI * 2;
+// Две отдельные крупинки с прозрачными полями в первом кадре насыпи (7×7).
+const SALT_GRAINS = [[166, 20], [25, 205]];
 // Sheets are drawn at 2x game units: 0.5 gives one art pixel per device pixel at DPR 2.
 const ART = 0.5;
 // Центр застёжки в клетке позы и номер кадра камня. В конце Отмашки цепь закрыта рукавом.
@@ -426,6 +436,7 @@ export class Renderer {
 			if (game.forgeLevels) {
 				this.drawPlacedWeapons(ctx, game, now);
 				drawWeapons(ctx, this, game, now, 'ground');
+				this.drawFirecrackers(ctx, game.rings, tm, false);
 			}
 			drawEvolutionLanding(ctx, this.sprites, view.b.flights, tm);
 			this.drawEventGround(ctx, game, now);
@@ -440,6 +451,8 @@ export class Renderer {
 			else this.drawAuras(ctx, game, now);
 			this.entranceBoss = null;
 			this.drawEnemies(ctx, view, now);
+			if (game.forgeLevels) this.drawFirecrackers(ctx, game.rings, tm, true);
+			if (game.saltSparks?.length) this.drawSaltSparks(ctx, game);
 			if (game.ruleset === 'living') game.drawLiving?.(ctx, game.view.tm, true);
 			this.drawWires(ctx, view.b, now, game); // Растяжка (#148): threads over the crowd, so the cut is visible
 			this.threads?.draw(ctx, this, game);
@@ -684,6 +697,7 @@ export class Renderer {
 			for (let tx = tx0; tx <= tx1; tx++) ctx.drawImage(g.img, Math.round(this.ox + tx * step * k), dy, size, size);
 		}
 		ctx.setTransform(k, 0, 0, k, this.ox, this.oy);
+		if (this.game?.running && this.game.forgeLevels && this.game.view.b?.p) bendBellGrass(ctx, this.game, g.img, ART);
 		this.drawMapGround(ctx, x0, y0, x1, y1);
 		if (!this.game?.running || this.game.ruleset !== 'living') this.drawDecor(ctx, x0, y0, x1, y1);
 	}
@@ -808,14 +822,40 @@ export class Renderer {
 		return !!this.slowZ && this.slowZ.has(id);
 	}
 
+	drawFireGround(ctx, snap, tm, sheet, prior) {
+		if (!snap?.fireGround) return;
+		const z = snap.z;
+		for (let i = 0; i + 4 <= z.length; i += 4) {
+			const id = z[i], heat = snap.fireGround.get(id);
+			if (!heat || tm < heat.born || (prior && (prior.fireGround?.has(id) || heat.born <= prior.tm))) continue;
+			const x = z[i + 1], y = z[i + 2], r = z[i + 3];
+			if (x + r < this.vx0 || x - r > this.vx1 || y + r < this.vy0 || y - r > this.vy1) continue;
+			const age = tm - heat.born, left = heat.end - tm;
+			if (left <= 0) continue;
+			// Кадры 0–2 дают вспышку и устойчивый жар, 3–6 остужают уголь перед исчезновением.
+			const frame = left < 0.2 ? 6 - Math.floor(left / 0.05) : Math.min(2, Math.floor(age / 0.1));
+			const size = r * sheet.cw / sheet.body;
+			const opacity = this.squad?.fill(this.squad.zones.get(id)) ?? 1;
+			stamp(ctx, sheet, frame, x, y, size, size, opacity, (id % 4) * Math.PI / 2);
+		}
+	}
+
 	drawPuddles(ctx, snap, now, game) {
 		const z = snap.z;
+		if (!z.length && !game.view.a?.fireGround) return;
+		const embers = this.sprites.get('ember_ground');
+		if (embers) {
+			const view = game.view;
+			const prior = view.t < 1 ? view.a : null;
+			if (prior) this.drawFireGround(ctx, prior, view.tm, embers);
+			if (!prior || snap.earlyFire) this.drawFireGround(ctx, snap, view.tm, embers, prior);
+		}
 		if (!z.length) return;
-		const look = (i) => game.zk.get(z[i]) | 0;
+		const look = (i) => snap.fireGround?.has(z[i]) ? ZK_FIRE : game.zk.get(z[i]) | 0;
 		// Burning pools (Коктейль) and censer clouds (Кадило) have their own look.
 		for (let i = 0; i + 4 <= z.length; i += 4) {
 			const k = look(i);
-			if (!k) continue;
+			if (!k || (k === ZK_FIRE && embers)) continue;
 			const x = z[i + 1], y = z[i + 2], r = z[i + 3];
 			ctx.globalAlpha = this.squad?.fill(this.squad.zones.get(z[i])) ?? 1;
 			if (k >= 5 && k <= 7) {
@@ -904,6 +944,7 @@ export class Renderer {
 		ctx.fillStyle = 'rgba(190,255,150,0.55)';
 		ctx.beginPath();
 		for (let i = 0; i + 4 <= z.length; i += 4) {
+			if (look(i) === ZK_FIRE) continue;
 			const x = z[i + 1], y = z[i + 2], r = z[i + 3];
 			for (let k = 0; k < 4; k++) {
 				const a = k * 1.7 + z[i] * 0.37;
@@ -3555,7 +3596,7 @@ export class Renderer {
 		ctx.drawImage(iconAtlas, cell * 32, 0, 32, 32, Math.round(x) - 12, Math.round(y) - 12, 24, 24);
 	}
 
-	// #151 wave 2: Соляной круг — salt piles from the atlas along the ring; Костёр привала — the campfire strip.
+	// Рисуем зоны пояса на земле, до тел и пролетающих снарядов.
 	drawItemZones(ctx, game, now) {
 		for (const { sheet, x, y, r, t, life } of game.itemFx) {
 			// A strip can reach the screen well beyond visible()'s 60-unit centre margin.
@@ -3579,23 +3620,77 @@ export class Renderer {
 		const tm = game.view.tm;
 		if (game.salts.length) game.salts = game.salts.filter((z) => z.end > tm);
 		if (game.camps.length) game.camps = game.camps.filter((z) => z.end > tm);
-		const salt = this.sprites.ready ? this.sprites.get('salt_pile') : null;
-		for (const z of game.salts) {
-			if (!this.visible(z.x, z.y)) continue;
-			const n = Math.max(12, Math.round((TAU * z.r) / 12));
-			for (let k = 0; k < n; k++) {
-				const a = (k / n) * TAU, px = z.x + Math.cos(a) * z.r, py = z.y + Math.sin(a) * z.r;
-				if (salt) blit(ctx, salt, (k * 7 + (z.x | 0)) % salt.frames, Math.round(px), Math.round(py), 0.5, false);
-				else {
-					ctx.fillStyle = '#eceff1';
-					ctx.fillRect(Math.round(px) - 2, Math.round(py) - 2, 4, 4);
-				}
-			}
+		for (const zone of game.salts) {
+			const reach = zone.r * 1.24; // Включая просыпь и последние унесённые зёрна.
+			if (zone.x + reach < this.vx0 || zone.x - reach > this.vx1 || zone.y + reach < this.vy0 || zone.y - reach > this.vy1) continue;
+			this.drawSalt(ctx, game.view, zone);
 		}
 		const fire = this.sprites.ready ? this.sprites.get('campfire') : null;
 		for (const z of game.camps) {
 			if (!this.visible(z.x, z.y)) continue;
 			if (fire) blit(ctx, fire, walkFrame(fire, now, z.x), Math.round(z.x), Math.round(z.y), 0.5, false);
+		}
+	}
+
+	drawSalt(ctx, view, zone) {
+		const { x, y, r, born, end } = zone;
+		// При переподключении приходит уже действующая насыпь, без момента броска.
+		if (born != null && view.tm < born) return;
+		const poured = born == null ? 1 : Math.min(1, 0.025 + (view.tm - born) / 0.32);
+		const art = this.sprites.get('salt_ring');
+		// Конец и центр совпадают в событии и в ключе после переподключения.
+		const seed = Math.round(end * 1000) + x * 17 + y * 31;
+		const rotation = (seed * 2.3999632297) % TAU;
+		const start = -Math.PI / 2, tip = start + poured * TAU;
+		ctx.save();
+		ctx.translate(x, y);
+		ctx.rotate(rotation);
+		if (poured < 1) {
+			ctx.save();
+			ctx.beginPath();
+			ctx.moveTo(0, 0);
+			ctx.arc(0, 0, 2 * r, start, tip);
+			ctx.closePath();
+			// Весь ободок уже держит врагов. Открываем сердцевину рисунка
+			// по кругу, а его края и крупные кристаллы — только за рукой.
+			const halfWidth = r * 2 / 130;
+			ctx.moveTo(r + halfWidth, 0);
+			ctx.arc(0, 0, r + halfWidth, 0, TAU);
+			ctx.moveTo(r - halfWidth, 0);
+			ctx.arc(0, 0, r - halfWidth, 0, -TAU, true);
+			ctx.clip();
+		}
+		if (art) {
+			const frame = Math.max(0, art.frames - Math.ceil((end - view.tm) * art.fps));
+			blit(ctx, art, frame, 0, 0, r / art.body, false);
+		} else if (saltPreview?.naturalWidth) {
+			const half = r * 160 / 130;
+			ctx.drawImage(saltPreview, -half, -half, 2 * half, 2 * half);
+		}
+		if (poured < 1) {
+			ctx.restore();
+			for (let i = 0; art && i < (this.lite ? 1 : 2); i++) {
+				const flight = (poured * 3 + i * 0.5) % 1;
+				const a = tip + (1 - flight) * 0.48;
+				const dx = Math.cos(a) * r * flight, dy = Math.sin(a) * r * flight;
+				const [sx, sy] = SALT_GRAINS[i];
+				ctx.drawImage(art.img, sx, sy, 7, 7, dx, dy - (1 - flight) * 9 - 12 * Math.sin(flight * Math.PI), 7, 7);
+			}
+		}
+		ctx.restore();
+	}
+
+	drawSaltSparks(ctx, game) {
+		const art = this.sprites.get('salt_spark');
+		if (!art) return;
+		const tm = game.view.tm;
+		let count = 0;
+		for (const spark of game.saltSparks) {
+			if (tm < spark.born || tm >= spark.end || !this.visible(spark.x, spark.y)) continue;
+			const age = (tm - spark.born) / 0.24;
+			const size = 1.2 - age * age;
+			blit(ctx, art, 0, spark.x, spark.y - 5 * age, size, false);
+			if (++count >= (this.lite ? 1 : 3)) break;
 		}
 	}
 
@@ -5042,8 +5137,54 @@ export class Renderer {
 		}
 	}
 
-	drawRings(ctx, game, rings) {
+	// До 90 мс «Корона» бьёт поверх тел. Обрывки рисуются в проходе земли.
+	drawFirecrackers(ctx, rings, tm, front) {
+		if (!rings.length) return;
+		const art = this.sprites.get('forge_firecracker');
+		if (!art) {
+			// Кольцо группы рисуется над толпой, до красной кромки предупреждения.
+			if (front) this.drawRings(ctx, this.game, rings, true);
+			return;
+		}
+		const cores = this.firecrackerCores ??= [];
+		if (front) cores.length = 0;
+		const limit = front ? MAX_FIRECRACKER_CORES : MAX_FIRECRACKER_TAILS;
+		let draws = 0;
+		for (let i = rings.length - 1; i >= 0 && draws < limit; i--) {
+			const r = rings[i];
+			if (!r.blastCount || r.born > tm || r.t >= .26 || (r.t + 1e-9 < FIRECRACKER_CORE_TIME) !== front) continue;
+			const reach = r.r1;
+			if (r.x + reach < this.vx0 || r.x - reach > this.vx1 || r.y + reach < this.vy0 || r.y - reach > this.vy1) continue;
+			const seed = hash2(Math.round(r.x) + Math.round((r.born ?? 0) * 1000), Math.round(r.y));
+			const phase = (seed & 255) / 255;
+			let frame, size;
+			if (front) {
+				// Сначала разнести яркие центры. Кончики пламени могут пересекаться.
+				if (cores.some(q => (q.x - r.x) ** 2 + (q.y - r.y) ** 2 < (.70 * (q.r1 + r.r1)) ** 2)) continue;
+				cores.push(r);
+				const peak = .022 + .05 * phase;
+				const growth = r.t < peak ? .64 + .36 * r.t / peak : 1 - .26 * (r.t - peak) / (FIRECRACKER_CORE_TIME - peak);
+				frame = 0;
+				// Пламя занимает около 4/5 ширины ячейки; на пике его радиус близок к серверному.
+				size = reach * (2.32 + .06 * (r.blastCount - 1)) * growth;
+				ctx.globalAlpha = 1;
+			} else {
+				frame = r.t < .126 + .035 * phase ? 1 : 2;
+				size = reach * (1.90 + 1.5 * (r.t - FIRECRACKER_CORE_TIME));
+				ctx.globalAlpha = Math.min(1, (.26 - r.t) / .060);
+			}
+			this.rotBlit(ctx, art, frame, r.x, r.y, (seed >>> 8) / 0x1000000 * TAU, size / art.cw);
+			draws++;
+		}
+		if (draws) {
+			this.endRot(ctx);
+			ctx.globalAlpha = 1;
+		}
+	}
+
+	drawRings(ctx, game, rings, blastGroups = false) {
 		for (const r of rings) {
+			if (!!r.blastCount !== blastGroups || (blastGroups && r.born > game.view.tm)) continue;
 			const k = r.t / r.life;
 			let x = r.x, y = r.y;
 			if (r.pid !== undefined) {

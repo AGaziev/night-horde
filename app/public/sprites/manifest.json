@@ -1,4 +1,12 @@
 {
+  "forge_firecracker": {
+    "file": "forge_firecracker.png",
+    "cell": [96, 96],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [48, 48],
+    "bodyRadius": 0
+  },
   "knight": {
     "file": "knight.png",
     "cell": [
@@ -1758,6 +1766,22 @@
       40
     ],
     "bodyRadius": 14
+  },
+  "salt_ring": {
+    "file": "salt_ring.png",
+    "cell": [320, 320],
+    "frames": 12,
+    "fps": 22,
+    "anchor": [160, 160],
+    "bodyRadius": 130
+  },
+  "salt_spark": {
+    "file": "salt_spark.png",
+    "cell": [28, 28],
+    "frames": 1,
+    "fps": 0,
+    "anchor": [14, 14],
+    "bodyRadius": 0
   },
   "salt_pile": {
     "file": "salt_pile.png",
@@ -3991,14 +4015,27 @@
   "evo_herald_swell": {
     "file": "evo_herald_swell.png",
     "cell": [
-      48,
-      28
+      512,
+      512
     ],
-    "frames": 1,
+    "frames": 4,
     "fps": 0,
     "anchor": [
-      24,
-      14
+      256,
+      256
+    ]
+  },
+  "evo_herald_walls": {
+    "file": "evo_herald_walls.png",
+    "cell": [
+      420,
+      124
+    ],
+    "frames": 2,
+    "fps": 0,
+    "anchor": [
+      210,
+      62
     ]
   },
   "evo_herald_tower": {
@@ -4120,6 +4157,20 @@
       64
     ],
     "bodyRadius": 0
+  },
+  "ember_ground": {
+    "file": "ember_ground.png",
+    "cell": [
+      112,
+      112
+    ],
+    "frames": 7,
+    "fps": 0,
+    "anchor": [
+      56,
+      56
+    ],
+    "bodyRadius": 54
   },
   "fall_ghoul": {
     "file": "fall_ghoul.png",
