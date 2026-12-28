@@ -1,6 +1,6 @@
 import { ENEMIES } from './content.js';
 
-// A familiar body supplies the sprite, fallback and hit radius. One living-only
+// A familiar body supplies the sprite, fallback and hit radius. One shared
 // state bit distinguishes its new occupant, including on a reconnect keyframe.
 export const WANDERER = 1 << 21;
 export const WANDERERS = {

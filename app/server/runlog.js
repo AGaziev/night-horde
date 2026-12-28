@@ -1,3 +1,4 @@
+import { SHORT_ROUTES, SLOT_HUNTS } from '../public/shared/event-slots.js';
 import { CARDS, arsenal } from '../public/shared/living.js';
 import { ROUTES } from '../public/shared/living-routes.js';
 import { WANDERERS, HUNTS } from '../public/shared/living-encounters.js';
@@ -66,6 +67,12 @@ const SRC_NAMES = {
 const SPECIAL_IDS = Object.keys(SPECIALS);
 const hunts = Object.fromEntries(HUNTS.map(hunt => [hunt.id, hunt]));
 const routes = Object.fromEntries(Object.values(ROUTES).map(d=>[d.id,{name:d.name,done:['Время вышло','Каждому '+d.reward]}]));
+const slotEvents = {
+	...Object.fromEntries(SLOT_HUNTS.map(h => [h.id, h])),
+	...Object.fromEntries(Object.values(SHORT_ROUTES).map(r => [r.id, {name: r.name, done: ['Время вышло', 'Каждому ' + r.reward]}])),
+	star: {name: 'Звездопад', done: ['Осколки остались на земле', 'Отряд собрал осколки']},
+};
+const eventDefinition = e => (e.scheduled ? slotEvents[e.id] : null) ?? EVENTS[EVENT_INDEX[e.id]] ?? hunts[e.id] ?? routes[e.id];
 const PASSIVE_OR_WEAPON = (id) => weaponDef(id)?.name ?? PASSIVES[id]?.name ?? id;
 export const srcName = (id) => SRC_NAMES[id] ?? (id.startsWith('r_') && REACTIONS[id.slice(2)] ? `Реакция «${REACTIONS[id.slice(2)].name}»` : null) ?? weaponDef(id)?.name ?? id;
 const livingSources = new Map(Object.entries(arsenal).map(([hero, [name]]) => [HEROES[hero].weapon, name]));
@@ -801,7 +808,7 @@ function resultsCard(log, heroes, telemetry) {
 		fogXp: Math.round(log.fogXp ?? 0),
 		xp: log.xp ? [log.xp.hot, log.xp.cool, log.xp.left] : null,
 		events: (log.events ?? []).map((e) => {
-			const D = EVENTS[EVENT_INDEX[e.id]] ?? hunts[e.id] ?? routes[e.id];
+			const D = eventDefinition(e);
 			return [D?.name ?? e.id, e.at, eventOutcome(log, e, D) ?? '', (D?.done?.length ?? 0) < 2 ? null : e.res === 1];
 		}),
 	}, log);
@@ -873,7 +880,7 @@ export function summarize(log) {
 	}
 	if (log.events?.length) {
 		out.push('События: ' + log.events.map((e) => {
-			const D = EVENTS[EVENT_INDEX[e.id]] ?? hunts[e.id] ?? routes[e.id];
+			const D = eventDefinition(e);
 			const det = [
 				e.id === 'star' && e.hit !== undefined ? `задело врагов ${e.hit}, игроков ${e.hurt}` : '',
 				e.id === 'fog' ? `убито в тумане ${e.kills}` : '',

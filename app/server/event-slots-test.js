@@ -1,0 +1,309 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { registerHooks } from 'node:module';
+import { wandererCast } from './living-encounters.js';
+import { Room, Hub } from './game.js';
+import { generator } from '../public/shared/arsenal.js';
+import { ST, ITEM_TYPES } from '../public/shared/content.js';
+import { WANDERER } from '../public/shared/living-encounters.js';
+import { SHORT_ROUTES, SLOT_HUNTS } from '../public/shared/event-slots.js';
+import { SnapshotEncoder, clientProto } from './snapshot-codec.js';
+import { SnapshotDecoder } from '../public/js/snapshot-codec.js';
+
+const hooks = registerHooks({ resolve(id, c, next) {
+	return next(id.startsWith('/shared/') ? new URL('../public'+id, import.meta.url).href : id,c);
+} });
+const { Game } = await import('../public/js/game.js');
+const { drawShortRoute } = await import('../public/js/event-route-art.js');
+hooks.deregister();
+const dt = 1/30;
+const delta = (p,q) => Math.hypot(p.x-q.x,p.y-q.y);
+const random = Math.random;
+test.afterEach(() => { Math.random = random; });
+
+function room(mode = 'lunch', n = 1) {
+	Math.random = generator(868);
+	const r = new Room('SLOTS',()=>{});
+	r.setMode(mode);
+	for (let i=1;i<=n;i++) r.addPlayer(i,'','knight');
+	assert(r.start());
+	return r;
+}
+function advance(r,t) {
+	r.time=t;
+	r.eventSlots.tick([...r.heroes.values()].filter(h=>h.st===0),dt);
+}
+function client(r) {
+	const g=new Game({send(){}});
+	g.begin(r.startMsg());
+	return g;
+}
+
+for (const [mode,expected] of [['lunch',[65,325,400]],['night',[80,120,230,410,480,785]]]) {
+	test('Заполненные слоты и кольцо · '+mode,()=>{
+		const r=room(mode), starts=[];
+		for(let t=0;t<=r.finPlan.pre;t++) {
+			advance(r,t);
+			if(r.fx.some(f=>f[0]==='slotStart')) starts.push(t);
+			r.fx=[];
+		}
+		assert.deepEqual(starts,expected);
+		assert(!r.eventSlots.route && !r.eventSlots.hunt && !r.events.active);
+		assert(!r.enemies.some(e=>!e.dead) && !r.items.length);
+	});
+}
+for(const [id,def] of Object.entries(SHORT_ROUTES)) {
+	test(id+' · край карты, 135 ед/с, повтор награды',()=>{
+		const r=room(), [h]=r.heroes.values();
+		h.x=100000;h.y=-100000;
+		r.eventSlots.start(id,[h]);
+		let previousDone=-1;
+		const xp0=h.xp, rerolls=h.rerolls;
+		while(r.eventSlots.route && r.time<def.duration) {
+			const route=r.eventSlots.route, p=route.points[0];
+			assert(Math.abs(p.x)<=100000 && Math.abs(p.y)<=100000);
+			const d=delta(p,h);
+			if(route.done!==previousDone) assert(d>=250 && d<=1100);
+			previousDone=route.done;
+			const k=Math.min(1,135*dt/(d||1));
+			r.onPos(1,{x:h.x+(p.x-h.x)*k,y:h.y+(p.y-h.y)*k});
+			advance(r,r.time+dt);
+		}
+		assert(r.time<=def.duration-5, String(r.time));
+		assert.deepEqual(r.runLog.events.map(e=>[e.res,e.done]),[[1,def.count]]);
+		advance(r,r.time+dt);
+		assert.equal(h.xp-xp0,.4*r.xpNeed(h));
+		assert.equal(h.rerolls-rerolls,+(id==='seals'));
+		console.log(id, 'запас', (def.duration-r.time).toFixed(2), 'с');
+	});
+}
+
+test('Две печати · разные герои, рывок и переподключение в середине',()=>{
+	const r=room('night',3),[a,b,c]=r.heroes.values();
+	Object.assign(c,{x:30000,y:40000});
+	r.eventSlots.start('seals',[c,b,a]);
+	const route=r.eventSlots.route;
+	for(const p of route.points) assert(Math.min(delta(a,p),delta(b,p))>=250 && Math.min(delta(a,p),delta(b,p))<=651 && delta(c,p)>20000);
+	const enc=new SnapshotEncoder({e:6,g:4,it:4}), dec=new SnapshotDecoder(), g=client(r);
+	const send=(g,msg)=>{g.onSnapshot(msg);g.view.tm=msg.tm;g.applyEffects();};
+	const notices=[];g.onEvent=kind=>notices.push(kind);
+	send(g,dec.decode(enc.encode(r.snapshot()).key()));
+	const [first,last]=route.points;
+	Object.assign(a,{x:first.x+70,y:first.y,dashPath:{x:first.x-70,y:first.y}});
+	advance(r,dt);
+	const wire=enc.encode(r.snapshot()), packet=dec.decode(wire.delta);
+	send(g,packet);send(g,packet);
+	assert.equal(g.latest().route.done,1);
+	assert.equal(g.latest().slotFlashes.length,1);
+	const late=client(r);
+	send(late,new SnapshotDecoder().decode(wire.key()));
+	assert.deepEqual(late.latest().route,g.latest().route);
+	Object.assign(b,last);
+	advance(r,2*dt);
+	const end=dec.decode(enc.encode(r.snapshot()).delta);
+	send(g,end);send(g,end);
+	assert(!g.latest().route && g.latest().sealLink);
+	assert.deepEqual(g.latest().sealLink.points,[first,last]);
+	assert.equal(notices.filter(k=>k==='routeEnd').length,1);
+	assert.equal(a.rerolls,b.rerolls);
+	advance(r,6+2*dt);
+	assert(!r.snapshot().sealLink);
+});
+
+test('Одно место каждого размера, два босса и тайм-аут',()=>{
+	for(const delay of [5,20,21]) {
+		const r=room();
+		r.bosses=[{id:1},{id:2}];
+		advance(r,400);
+		assert(!r.eventSlots.hunt);
+		if(delay<=20) r.bosses.pop();
+		advance(r,400+delay);
+		assert.equal(!!r.eventSlots.hunt,delay<=20);
+	}
+	const r=room(), a=[...r.heroes.values()];
+	advance(r,399);
+	r.eventSlots.start('wisp',a);
+	advance(r,400);
+	assert(r.eventSlots.route && r.eventSlots.hunt);
+	const xp=a[0].xp, hp=a[0].hp;
+	advance(r,426);
+	assert(!r.eventSlots.route && !r.eventSlots.hunt);
+	assert.equal(a[0].xp,xp);assert.equal(a[0].hp,hp);
+});
+
+test('Три охоты, ключ и дельта, сундук и принадлежность атак',()=>{
+	const seen=new Set();
+	for(const seed of [1,2,4,8,868]) for (const def of SLOT_HUNTS) {
+		const r=room('lunch',2), alive=[...r.heroes.values()], [a,b]=alive;
+		Object.assign(a,{x:-99999,y:99999});
+		Object.assign(b,{x:a.x-1,y:a.y+1});
+		Math.random=generator(seed);
+		r.eventSlots.start(def.id,alive);
+		const hunt=r.eventSlots.hunt, e=hunt.enemy;
+		seen.add(hunt.def.id);
+		const d=Math.min(...alive.map(h=>delta(e,h)));
+		assert(d>=180 && d<=280.000001 && Math.max(Math.abs(e.x),Math.abs(e.y))<=100000);
+		const enc=new SnapshotEncoder({e:6}), dec=new SnapshotDecoder(),g=client(r);
+		const key=dec.decode(enc.encode(r.snapshot()).key());
+		g.onSnapshot(key);
+		assert.equal(g.latest().slotHunt.id,hunt.def.id);
+		assert.equal(key.e[5] & (WANDERER|ST.elite),WANDERER|ST.elite);
+		e.windT=.001;
+		r.moveEnemies(dt,alive);
+		assert(r.blasts.length || r.hostile.length || r.enemies.some(bat=>bat.huntOwner===e));
+		r.time=1;
+		const mid=dec.decode(enc.encode(r.snapshot()).delta);
+		g.onSnapshot(mid);
+		assert.equal(mid.e[5]&WANDERER,WANDERER);
+		r.killEnemy(e,a);r.killEnemy(e,a);
+		assert.equal(r.items.filter(it=>ITEM_TYPES[it.type]==='chest').length,1);
+		assert(!r.eventSlots.hunt && !r.hostile.length && !r.blasts.length);
+		assert(r.enemies.every(v=>v.dead));
+		assert.equal(r.runLog.events.length,1);
+		advance(r,r.finPlan.pre);
+		assert(!r.items.some(it=>it.slotReward));
+	}
+	assert.equal(seen.size,3);
+});
+
+test('Звездопад · три предупреждения, непересечение, осколок на рывке',()=>{
+	const r=room(), [h]=r.heroes.values();
+	r.eventSlots.start('star',[h]);
+	const positions=[];
+	for(const t of [3,6,9]) {
+		const e=r.events.active;
+		positions.push({x:e.x,y:e.y});
+		advance(r,t);
+	}
+	assert.equal(r.fx.filter(f=>f[0]==='warn' && f[4]===3).length,3);
+	assert.equal(r.items.length,3);
+	for(const [i,p] of positions.entries()) for(const q of positions.slice(i+1)) assert(delta(p,q)>300);
+	const item=r.items[0];
+	Object.assign(h,{x:item.x+90,y:item.y,hp:1,dashPath:{x:item.x-90,y:item.y}});
+	r.updateItems(dt,[h]);
+	assert.equal(h.xp,.12*r.xpNeed(h)); assert.equal(h.hp,11);
+	advance(r,r.finPlan.pre);
+	assert(!r.items.length);
+});
+
+test('Эволюция и пауза, отсечение до финала',()=>{
+	const r=room(), [h]=r.heroes.values();
+	r.eventSlots.start('wisp',[h]);
+	const route=r.eventSlots.route;
+	r.setPaused(true);
+	const end=route.end;r.tick(dt);
+	assert.equal(r.time,0); assert.equal(route.end,end);
+	r.setPaused(false);
+	h.flight={};h.st=2;
+	for(let i=1;i<=12*30;i++) advance(r,i*dt);
+	assert(Math.abs(route.end-end-10)<1e-8);
+	const other=room(), [solo]=other.heroes.values();
+	other.eventSlots.start('gold',[solo]);
+	solo.st=2;solo.flight={};
+	for(let i=1;i<=12*30;i++) advance(other,i*dt);
+	assert(other.events.cur?.shade && Math.abs(other.events.cur.end-30)<1e-8);
+	h.flight=null;h.st=0;
+	advance(r,r.finPlan.pre);
+	assert(!r.eventSlots.route);
+});
+
+test('Версия 65 продолжает обычный забег, день и Орда 2.0 остаются отдельными',()=>{
+	const r=room(),hub=new Hub(()=>{}),sent=[];
+	hub.players.set(1,{pid:1,name:'',room:r});
+	hub.send=(pid,m)=>sent.push(m);
+	clientProto.set(1,65);
+	try {
+		r.send=(pid,m)=>sent.push(m);
+		hub.welcome(1);
+		assert(sent.some(m=>m.t==='welcome' && m.v===65));
+		assert(sent.some(m=>m.t==='start'));
+		assert(!r.canResumeEvents(2,65) && !r.canResumeEvents(1,64) && !r.canResumeEvents(1,72));
+		r.time=r.runLength-dt;
+		r.tick(dt);
+		assert(sent.some(m=>m.t==='over' && m.win));
+	} finally {clientProto.delete(1);}
+	for(const mode of ['daily','living']) {
+		const other=new Room('OTHER',()=>{});
+		if(mode==='living') other.setRuleset('living'); else other.dailySelected=true;
+		other.addPlayer(1,'','knight');assert(other.start());
+		assert(!other.eventSlots);
+	}
+});
+
+test('Запасные кадры при недоступном PNG маршрутов',()=>{
+	const calls=[],ctx={save(){},restore(){},translate(){},drawImage(img){calls.push(img);}};
+	for(const id of Object.keys(SHORT_ROUTES)) {
+		const sprites={get(name){return name==='prop_lamp'?null:{img:name,frames:4,cw:64,ch:64};}};
+		drawShortRoute(ctx,{id,points:[{x:0,y:0}]},1,sprites);
+	}
+	assert.deepEqual(calls,['ember_flame','item_star','ember_flame']);
+});
+
+test('Старт из Room.tick, тихая разминка у босса, рывок у границы',()=>{
+	const r=room('night',2), [h,partner]=r.heroes.values();
+	const boss=r.spawnEnemy('ram',[h,partner],1,[h.x+1000,h.y]);
+	r.bosses.push(boss);boss.group=boss.id;
+	r.time=80-dt;
+	r.tick(dt);
+	assert(r.events.active.shade);
+	assert(r.fx.some(f=>f[0]==='slotStart' && f[1]==='gold' && f[2]===1));
+	const encoder=new SnapshotEncoder({e:6,g:4,it:4}), decoder=new SnapshotDecoder();
+	const g=client(r);g.me=partner.pid;
+	const deliver=(wire,tm)=>{
+		const s=decoder.decode(wire);
+		g.onSnapshot(s);g.view.tm=tm;g.applyEffects();return s;
+	};
+	const announcements=[];
+	g.onEvent=(...args)=>announcements.push(args);
+	deliver(encoder.encode(r.snapshot()).key(),80);
+	assert(announcements.some(([kind,, ,quiet])=>kind==='slotStart' && quiet));
+	r.events.finish(0);
+	h.x=99999;h.y=99999;partner.x=h.x-25;partner.y=h.y-20;
+	r.eventSlots.start('seals',[h,partner]);
+	const [target,second]=r.eventSlots.route.points;
+	const mob=r.spawnEnemy('skel',[h,partner],1,[target.x+2,target.y]);
+	const other=r.spawnEnemy('brute',[h,partner],1,[target.x+15,target.y]);
+	boss.x=target.x;boss.y=target.y;boss.immuneT=r.time+5;
+	const before=[boss.x,boss.y,boss.hp];
+	r.time+=dt;
+	deliver(encoder.encode(r.snapshot()).delta,r.time);
+	r.killEnemy(mob,partner);other.glassUntil=r.time+4;
+	h.dashPath={x:target.x-55,y:target.y};h.x=target.x+55;h.y=target.y;
+	advance(r,r.time+dt);
+	const end=encoder.encode(r.snapshot());
+	const packet=deliver(end.delta,r.time);
+	assert.deepEqual(packet.slotRoute.points,[second]);
+	assert.deepEqual(packet.slotFlashes.map(f=>[f.x,f.y]),[[Math.round(target.x),Math.round(target.y)]]);
+	assert(!packet.e.some((id,i)=>i%6===0 && id===mob.id));
+	assert.deepEqual([boss.x,boss.y,boss.hp],before);
+	const again=client(r);again.onSnapshot(new SnapshotDecoder().decode(end.key()));
+	assert.deepEqual(again.latest().slotFlashes,g.latest().slotFlashes);
+	g.onSnapshot(packet);g.applyEffects();
+	assert.equal(g.latest().slotFlashes.length,1);
+});
+
+test('Охота в той же комнате проходит все три варианта без повтора на стыке',()=>{
+	const r=room(),ids=[];
+	for(let i=0;i<6;i++) {
+		advance(r,400);
+		ids.push(r.eventSlots.hunt.def.id);
+		advance(r,426);
+		r.toLobby();
+		assert(r.start());
+	}
+	assert.equal(new Set(ids.slice(0,3)).size,3);
+	assert.equal(new Set(ids.slice(3)).size,3);
+	assert.notEqual(ids[2],ids[3]);
+});
+
+test('Вожак считает только стоящих рядом героев для призыва',()=>{
+	for(const [away,count] of [[false,7],[true,4]]) {
+		const r=room('night',2), [h,g]=r.heroes.values();
+		h.x=h.y=g.x=0;g.y=away?2000:0;
+		r.eventSlots.start('swarmkeeper',[h,g]);
+		const e=r.eventSlots.hunt.enemy;
+		e.x=280;e.y=0;e.windT=dt/2;
+		wandererCast(r,e,h,280,dt,[h,g]);
+		assert.equal(r.enemies.filter(bat=>bat.huntOwner===e).length,count);
+	}
+});

@@ -1210,6 +1210,12 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 		case 'lorddie':
 			ui.banner('Владыка повержен!', 'banner-gold');
 			break;
+		case 'slotStart':
+			if (!arg3) {
+				ui.banner(arg, 'banner-gold');
+				if (arg2) ui.toast(arg2, 'info');
+			}
+			break;
 		case 'routeStart':
 			ui.toast(arg.action+' за '+arg.duration+' с. Награда каждому — '+arg.reward,'info');
 			break;
