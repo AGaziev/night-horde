@@ -4,6 +4,7 @@ import { parseGameVersion } from '/shared/game-version.js';
 // v23 results screen: group numbers, awards, the finale, a tab per player with small canvas charts, events,
 // plus the shareable text and PNG card. Data: `over.card` from the server (server/runlog.js, card()).
 import { modeOf, PLAYER_COLORS, EVENTS, EVENT_INDEX, RELICS, HEROES, WEAPONS } from '/shared/content.js';
+import { pathCard } from '/shared/weapon-paths.js';
 import { SMITHY_NAMES, SMITHY_GEAR } from '/shared/smithy.js';
 import { ITEM_DEFS, ITEM_STEPS, itemNeed } from '/shared/forge-items.js';
 import { smithyEffect } from '/shared/smithy-weapons.js';
@@ -269,12 +270,16 @@ function itemLine(items) {
 // today's server switch do not describe an earlier run.
 function arsenalItems(p) {
 	const ranks = gearOf(p.smithy.items);
-	return Object.entries(ranks).map(([id, n]) => {
+	const steps = Object.entries(p.smithy.paths ?? {}).map(([id, n]) => {
+		const card = pathCard(id + ':' + n);
+		return { name: card?.title ?? id, desc: card?.line, icon: HEROES[p.hero]?.weapon };
+	});
+	return steps.concat(Object.entries(ranks).map(([id, n]) => {
 		if (!HEROES[p.hero] || !Object.hasOwn(common, id)) return { name: id };
 		const { title, body, icon } = ownedInfo(p.hero, ranks, id, p.smithy.picks);
 		const past = p.smithy.moves ? null : pastMove(id);
 		return { name: n > 1 && !(id === 'bandage' && p.smithy.picks) ? title + ' ×' + n : title, desc: past?.body ?? body, icon, evo: past?.evo ?? common[id][8] };
-	});
+	}));
 }
 
 function smithyLines(p) {

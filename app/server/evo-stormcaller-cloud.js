@@ -1,5 +1,6 @@
 // #751 «Ручная туча» and «Гром напоследок». A pet of the storm: it floats at her shoulder and gathers strength,
 // a dash sends it hunting, every strike lets some air out, and the empty wisp hurries back to her.
+import { chainStrike, chainTargets } from './chain-storm.js';
 import { PLAYER_RADIUS } from '../public/shared/content.js';
 import { distance, round, zap } from './smithy-native.js';
 import { count } from './arsenal-effects.js';
@@ -68,7 +69,9 @@ export function treads(c, k) {
 			if (paths.length === n) break;
 		}
 	}
-	for (let i = 0, idle = 0; seen.length < LIMIT && idle < paths.length; i++) {
+	const rank = c.h.smithy?.paths?.chainStorm;
+	const limit = rank ? chainTargets(rank) : LIMIT;
+	for (let i = 0, idle = 0; seen.length < limit && idle < paths.length; i++) {
 		const path = paths[i % paths.length], next = jumpTarget(c, path.at(-1), seen, JUMP * area);
 		if (!next) idle++;
 		else {
@@ -84,6 +87,14 @@ export function legs(c, src, api) {
 	const { room, h, s, power, mul, target } = c, k = s.stormcallerPet, n = look(k), paths = treads(c, k);
 	// The frost that answers this shot is hers as well, wherever it breaks out.
 	if (src.arsenalHit) src.arsenalHit.own = true;
+	if (h.smithy?.paths?.chainStorm) {
+		const end = chainStrike(c, src, paths.map(targets => ({ from: k, targets })));
+		if (end) {
+			feed(c, FEED.hit * paths.flat().length);
+			api.afterStorm({ ...c, own: true }, end);
+		}
+		return;
+	}
 	// A leg without a body of its own still stands on a lone boss, but only as a picture.
 	const feet = [...paths.map(p => p[0]), ...(target.boss ? Array(n - paths.length).fill(target) : [])];
 	tell(c, FX.legs, k.x, k.y, n, ...feet.flatMap(e => [e.x, e.y]));

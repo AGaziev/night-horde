@@ -79,7 +79,7 @@ function force(r, lord, beats) {
 }
 
 assert.equal(GAME_VERSION, 'v104');
-assert.equal(PROTO, 65); // Совместимость сохранённой доски будников.
+assert.equal(PROTO, 72); // Личная тройка путей оружия.
 
 // --- 1. schedule ---
 {

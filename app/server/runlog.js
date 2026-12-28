@@ -1,3 +1,4 @@
+import { pathCard } from '../public/shared/weapon-paths.js';
 import { CARDS, arsenal } from '../public/shared/living.js';
 import { ROUTES } from '../public/shared/living-routes.js';
 import { WANDERERS, HUNTS } from '../public/shared/living-encounters.js';
@@ -732,7 +733,7 @@ function netTotal(rows, pending) {
 
 function eventOutcome(log, event, def) {
 	if (event.id === 'fog' && event.res === null) return 'Забег закончился во время тумана';
-	if (log.team[0]?.build?.smithy && event.id === 'cursed' && event.res === 1) return SMITHY_CURSED_WIN;
+	if (log.team[0]?.build?.smithy && event.id === 'cursed' && event.res === 1) return log.team[0].build.smithy.paths ? 'Испытание сундука пройдено' : SMITHY_CURSED_WIN;
 	return def?.done?.[event.res];
 }
 
@@ -1042,6 +1043,9 @@ function playerLines(p, living) {
 		}
 		const cards = Object.entries(p.living ?? {}).map(([id, n]) => `${CARDS[id]?.name ?? id} ×${n}`);
 		out.push([`${pre} ${arsenal[p.hero]?.[0] ?? weapon ?? p.heroName}`, ...cards].join(' · '));
+	} else if (smithy?.paths) {
+		const cards = smithy.picks.map(key => pathCard(key)?.title ?? getName(key, p.hero));
+		out.push([`${pre} пути оружия · ступеней ${smithy.stage}`, ...cards].join(' · '));
 	} else if (smithy?.levels) {
 		const cards = Object.entries(gearOf(smithy.items)).map(([id, n]) => {
 			const name = getName(id, p.hero);

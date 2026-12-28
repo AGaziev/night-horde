@@ -186,7 +186,7 @@ export class Events {
 					else if (t >= ev.end) this.finish(0);
 				} else if (t >= ev.end) {
 					const ok = alive.filter((h) => !ev.downed.has(h.pid) && (!ev.contenders || ev.contenders.has(h)));
-					for (const h of ok) room.grantOffer(h, true, EPIC);
+					for (const h of ok) room.grantOwnCard(h, true, EPIC);
 					if (ok.length) room.fx.push(['open', -1, Math.round(ev.x), Math.round(ev.y)]);
 					ev.log.rewarded = ok.length;
 					this.finish(ok.length ? 1 : 2);

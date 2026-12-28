@@ -447,6 +447,7 @@ export class Renderer {
 			this.threads?.draw(ctx, this, game);
 			this.drawPoles(ctx, game, now); // #231 «Громовые вешки»: rods and arcs over the crowd
 			if (game.forgeLevels) drawWeapons(ctx, this, game, now, 'front');
+			if (game.smithy?.paths) this.drawChainStorm(ctx, game);
 			this.drawSigns(ctx, game); // #676: over the crowd, under every warning and enemy shot
 			if (this.guard) this.drawGuards(ctx, this.guard);
 			if (!this.lordFrame) this.drawWarnEdges(ctx, game, now);
@@ -5144,6 +5145,31 @@ export class Renderer {
 		ctx.globalAlpha = 1;
 	}
 
+	drawChainStorm(ctx, game) {
+		const sheet = this.sprites.get('chain_storm');
+		for (const z of game.zaps) {
+			if (z.born === undefined) continue;
+			const [x, y, tx, ty] = z.pts, length = Math.hypot(tx - x, ty - y);
+			const phase = Math.min(2, Math.floor(z.t * 12));
+			ctx.save();
+			ctx.globalAlpha = (z.by === game.me ? 1 : .5) * (z.repeat ? .7 : 1);
+			ctx.translate(x, y);
+			ctx.rotate(Math.atan2(ty - y, tx - x));
+			const height = Math.min(22, Math.max(6, length * .18));
+			if (sheet) {
+				ctx.imageSmoothingEnabled = false;
+				ctx.drawImage(sheet.img, (phase + (z.gold ? 3 : 0)) * sheet.cw, 0, sheet.cw, sheet.ch,
+					0, -height / 2, Math.max(3, length), height);
+			} else {
+				ctx.strokeStyle = ['#b2edff', '#58a7df', '#425998'][phase];
+				ctx.lineWidth = 3 - phase * .7;
+				ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(length * .45, -height * .2);
+				ctx.lineTo(length * .55, height * .2); ctx.lineTo(Math.max(3, length), 0); ctx.stroke();
+			}
+			ctx.restore();
+		}
+	}
+
 	drawEffects(ctx, game) {
 		this.drawRings(ctx, game, game.rings);
 		this.drawArcs(ctx, game);
@@ -5165,6 +5191,7 @@ export class Renderer {
 		if (game.zaps.length) {
 			ctx.lineJoin = 'round';
 			for (const z of game.zaps) {
+				if (z.born !== undefined) continue;
 				const k = z.t / 0.25;
 				const pts = z.pts;
 				ctx.globalAlpha = (1 - k) * (this.squad?.loud(z.by) ?? 1);

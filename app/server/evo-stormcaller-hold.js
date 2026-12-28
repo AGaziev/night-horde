@@ -1,6 +1,7 @@
 // #751 «Долгая молния» and «Обрыв». The lightning does not go out. On the run it clings to three bodies at most, while she
 // stands it takes one more every moment and never gets shorter: where one falls, it grabs the next. The first step after
 // a stance leaves the short one, and with the development the long one breaks and everybody on it gets the snap.
+import { chainStrike, chainTargets } from './chain-storm.js';
 import { distance, round } from './smithy-native.js';
 import { ordinary } from './evo-common.js';
 import { count } from './arsenal-effects.js';
@@ -75,7 +76,7 @@ function repel(room, h) {
 export function step(c, api) {
 	const { room, h, s, b } = c, now = room.time, q = s.stormcallerHold;
 	if (!b.stormcallerHold) return void (s.stormcallerHold = null);
-	const stance = still(c);
+	const stance = still(c), extra = h.smithy?.paths?.chainStorm ?? 0;
 	if (!q) {
 		if (now < (s.stormHoldAt ?? 0)) return;
 		const fresh = { stood: null, seen: now, size: 1, chain: [], next: now + HOLD.grow, tick: now + HOLD.tick };
@@ -92,14 +93,14 @@ export function step(c, api) {
 			return void (s.stormcallerHold = null);
 		}
 		q.stood = null;
-		q.size = Math.min(q.size, HOLD.run);
+		q.size = Math.min(q.size, HOLD.run + extra);
 		q.chain.length = Math.min(q.chain.length, q.size);
 	}
 	mend(c, q);
 	// It learns to be longer only on the bodies it already holds.
 	if (now >= q.next && q.chain.length === q.size) {
 		q.next = now + HOLD.grow;
-		q.size = Math.min(stance ? HOLD.most : HOLD.run, q.size + 1);
+		q.size = Math.min((stance ? HOLD.most : HOLD.run) + extra, q.size + 1);
 	}
 	fill(c, q, api);
 	if (q.chain.length) q.seen = now;
@@ -118,7 +119,16 @@ export function step(c, api) {
 export function pulse(c, src, api) {
 	const { room, h, s, power, mul } = c, q = s.stormcallerHold;
 	mend(c, q);
-	const list = q.chain.slice(0, HOLD.main);
+	const rank = h.smithy?.paths?.chainStorm;
+	const list = q.chain.slice(0, rank ? chainTargets(rank) : HOLD.main);
+	if (rank && list.length) {
+		const end = chainStrike(c, src, [{ from: h, targets: list }]);
+		if (end) {
+			feed(c, FEED.hit * list.length);
+			api.afterStorm({ ...c, target: list[0] }, end);
+		}
+		return true;
+	}
 	if (!list.length) return false;
 	const spots = list.map(e => ({ x: e.x, y: e.y }));
 	tell(c, FX.hold, h.x, h.y);

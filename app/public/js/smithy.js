@@ -1,5 +1,6 @@
 // #670. A pending item is only a recommendation. Under the older #662 rules
 // the server has already equipped the checked option and allows a replacement.
+import { PATH_LEVELS, pathCard } from '/shared/weapon-paths.js';
 import { HEROES, PASSIVES, WEAPONS } from '/shared/content.js';
 import { ITEM_DEFS, ITEM_IDS, ITEM_STEPS, ITEM_WINDOW, itemHint, itemNeed } from '/shared/forge-items.js';
 import { SMITHY_GEAR, SMITHY_NAMES, SMITHY_PROPERTIES, SMITHY_WINDOW } from '/shared/smithy.js';
@@ -286,7 +287,7 @@ function moveBadges(hero, ranks, badges) {
 	return line;
 }
 
-function levelHead(hero, { ranks }, picked, aid, badges, picks) {
+function levelHead(hero, { ranks }, picked, aid, badges, picks, paths) {
 	const weapon = HEROES[hero].weapon;
 	const row = el('div', 'smithy-weapon');
 	row.append(icon(weapon), el('strong', 'smithy-name', weaponName(hero)));
@@ -295,6 +296,13 @@ function levelHead(hero, { ranks }, picked, aid, badges, picks) {
 	const summary = el('summary', 'arsenal-summary', 'Сборка · ' + picked);
 	summary.title = 'Взятые улучшения';
 	const itemsBox = el('div', 'arsenal-bag');
+	for (const [id, n] of Object.entries(paths ?? {})) {
+		const step = pathCard(id + ':' + n);
+		const found = el('span', 'arsenal-found');
+		found.title = step.line;
+		found.append(weaponIcon(step.path, weapon), step.title);
+		itemsBox.append(found);
+	}
 	for (const [id, n] of Object.entries(ranks)) {
 		const found = el('span', 'arsenal-found');
 		const card = ownedInfo(hero, ranks, id, picks);
@@ -402,7 +410,7 @@ export class SmithyUI {
 		});
 	}
 
-	lobby(smithy, hero, forgeItems = false, forgeLevels = false) {
+	lobby(smithy, hero, forgeItems = false, forgeLevels = false, paths = false) {
 		const book = $('smithy-book'), classic = $('classic-book');
 		if (smithy && classic.contains(document.activeElement)) {
 			$('camp-book-dialog').querySelector('form[method="dialog"] button').focus({ preventScroll: true });
@@ -410,10 +418,17 @@ export class SmithyUI {
 		classic.hidden = $('duo-book-count').hidden = smithy;
 		book.hidden = !smithy;
 		$('camp-open-book').textContent = $('camp-book-title').textContent = smithy ? 'Кузня' : 'Книга связок';
-		if (!smithy || !HEROES[hero] || (this.bookHero === hero && this.bookItems === forgeItems && this.bookLevels === forgeLevels)) return;
+		if (!smithy || !HEROES[hero] || (this.bookHero === hero && this.bookItems === forgeItems && this.bookLevels === forgeLevels && this.bookPaths === paths)) return;
 		this.bookHero = hero;
 		this.bookItems = forgeItems;
 		this.bookLevels = forgeLevels;
+		this.bookPaths = paths;
+		if (paths) {
+			book.replaceChildren(el('h3', '', 'Пути оружия'),
+				el('p', '', 'На уровнях ' + PATH_LEVELS.join(', ') + ' выберите ступень клавишами 1–3. Каждая ступень лечит.'),
+				el('p', '', 'Три пути меняют удар вашего оружия. До третьей ступени доходит один путь. Эволюция открывает карты своего приёма.'));
+			return;
+		}
 		book.replaceChildren(...(forgeLevels ? levelBook(hero) : forgeItems ? itemBook(hero) : smithyBook(hero)));
 	}
 
@@ -473,10 +488,11 @@ export class SmithyUI {
 		// Item stages advance on settlement, legacy stages advance on offer.
 		// The initial item hand and the previous idle status both have stage zero.
 		if (!msg.items && msg.stage === prev.stage && !prev.choice && msg.choice) return;
-		if (msg.items && msg.stage === prev.stage && prev.choice && !msg.choice) return;
+		if (msg.paths && msg.pathRevision < prev.pathRevision) return;
+		if (!msg.paths && msg.items && msg.stage === prev.stage && prev.choice && !msg.choice) return;
 		this.game.smithy = msg;
 		if (this.pending?.id !== msg.choice?.id) this.pending = null;
-		const headKey = msg.levels ? msg.stage + '/' + (msg.aid ?? 0) : msg.items
+		const headKey = msg.paths ? 'paths/' + msg.picks.join('/') : msg.levels ? msg.stage + '/' + (msg.aid ?? 0) : msg.items
 			? [msg.stage, ...msg.items, msg.level, msg.next, msg.nextLevel, !!msg.choice].join('/')
 			: [msg.stage, ...msg.pair, msg.technique, msg.temper, msg.mastery, ...msg.gear, Math.ceil(msg.next)].join('/');
 		if (headKey !== this.headKey) {
@@ -485,7 +501,8 @@ export class SmithyUI {
 			if (msg.levels) {
 				this.meters = el('div', 'arsenal-meters');
 				this.badges = [];
-				head.replaceChildren(levelHead(this.hero, this.game.arsenalBuild(), msg.stage, msg.aid, this.badges, msg.picks), this.meters);
+				const row = levelHead(this.hero, this.game.arsenalBuild(), msg.paths ? msg.picks.length : msg.stage, msg.aid, this.badges, msg.picks, msg.paths);
+				head.replaceChildren(row, this.meters);
 				const seconds = String(+this.game.dashCooldown().toFixed(2)).replace('.', ',');
 				$('hud-dash').title = '180 ед. за 0,15 с. Перезарядка ' + seconds + ' с. Во время рывка можно получить урон.' + dashHint(this.hero);
 			} else if (msg.items) head.replaceChildren(...itemHead(this.hero, msg));
@@ -495,9 +512,15 @@ export class SmithyUI {
 				head.append(nextStep(msg));
 			}
 		}
+		if (msg.paths && msg.heal) {
+			$('hud-hp-fill').animate?.([{ boxShadow: 'inset 0 0 0 16px #68e994' }, { boxShadow: 'inset 0 0 0 0 transparent' }], 450);
+		}
+		if (msg.paths && ((msg.reward === 'level' && msg.level !== prev.level) || (prev.paths && msg.bonusGrowth > (prev.bonusGrowth ?? 0)))) {
+			$('smithy-head').querySelector?.('.smithy-icon')?.animate?.([{ filter: 'brightness(2)' }, { filter: 'brightness(1)' }], 200);
+		}
 		if (msg.levels && msg.reward === 'level') {
-			if (msg.level !== prev.level) this.sound.smithy('level');
-		} else if (msg.reward && !(msg.levels && msg.reward === 'pick' && msg.stage === prev.stage)) this.reward(msg);
+			if (!msg.paths && msg.level !== prev.level) this.sound.smithy('level');
+		} else if (msg.reward && !(msg.levels && msg.reward === 'pick' && (msg.paths ? msg.picks.length === prev.picks?.length : msg.stage === prev.stage))) this.reward(msg);
 		else if (msg.levels && msg.rerolls < prev.rerolls) this.sound.card?.('reroll');
 		this.sync();
 	}
@@ -516,7 +539,12 @@ export class SmithyUI {
 			return;
 		}
 		if (msg.items && kind === 'skip') text = 'Пропуск · Базовый урон +12%';
-		if (msg.levels && kind === 'pick') {
+		if (msg.paths && (kind === 'pick' || kind === 'event')) {
+			const key = msg.picked ?? msg.picks.at(-1), step = pathCard(key);
+			text = kind === 'event' ? '' : step?.title ?? getName(key, this.hero);
+			if (msg.heal) text += ' +' + msg.heal + ' ОЗ';
+			if (kind === 'pick' && !step) this.teach(key, msg.tm);
+		} else if (msg.levels && kind === 'pick') {
 			const id = (msg.picks ?? msg.items).at(-1);
 			const group = common[id][1];
 			text = (group >= 6 ? caption[group] : 'Взято') + ' · '
@@ -676,7 +704,8 @@ export class SmithyUI {
 		const state = [c.id, !!open, !!menu, solo, left, build.pending, build.rerolls, !!this.pending, this.net.connected].join('/');
 		if (this.shown === state) return;
 		this.shown = state;
-		this.read.hidden = menu || !solo;
+		this.read.hidden = !!build.paths || menu || !solo;
+		this.skip.hidden = !!build.paths || !this.game.forgeItems;
 		this.read.textContent = build.items ? (open ? 'R В бой' : 'R Пауза') : (open ? 'R · Продолжить' : 'R · Пауза');
 		this.read.title = open ? 'Продолжить бой (R)' : 'Поставить бой на паузу (R)';
 		this.read.setAttribute('aria-expanded', String(open));
@@ -686,12 +715,15 @@ export class SmithyUI {
 		if (build.levels) {
 			// pending includes the visible hand. A new level updates only this line,
 			// without replacing the button under the pointer or keyboard focus.
-			const waiting = build.pending - 1;
-			const phase = 'Уровень ' + (build.level - waiting) + (waiting ? ' · Ещё ' + waiting + ' в очереди' : '');
+			const waiting = Math.max(0, build.pending - 1);
+			const label = c.kind === 'evolution' ? 'Эволюция' : c.level === 0 ? 'Награда события' : 'Уровень ' + (c.level ?? build.level - waiting);
+			const phase = label + (waiting ? ' · Ещё ' + waiting + ' в очереди' : '');
 			$('smithy-phase').textContent = phase;
 			this.skip.disabled = build.rerolls <= 0;
 			this.skip.textContent = 'T Сменить тройку · ' + build.rerolls;
 			const labels = c.options.map((id, i) => {
+				const step = pathCard(id);
+				if (step) return (i + 1) + ' ' + step.title;
 				const group = common[id][1];
 				const move = MOVES[evolutionBriefs[id]?.[0]];
 				return (i + 1) + ' ' + (group >= 6 ? caption[group] + ' ' : '') + getName(id, this.hero) + (move ? ' (' + move.toLowerCase() + ')' : '');
@@ -706,6 +738,17 @@ export class SmithyUI {
 
 	option(build, id, i) {
 		const c = build.choice, active = i === c.index;
+		const step = pathCard(id);
+		if (step) {
+			const button = el('button', 'smithy-action smithy-option');
+			button.type = 'button';
+			button.setAttribute('aria-keyshortcuts', String(i + 1));
+			button.append(el('kbd', '', i + 1), weaponIcon(step.path, HEROES[this.hero].weapon), el('b', '', step.title),
+				el('span', 'arsenal-tag', step.move ? 'Приём' : 'Оружие'), el('span', 'card-brief', step.line));
+			button.title = step.line;
+			button.addEventListener('click', () => this.act(i, c.id));
+			return button;
+		}
 		if (build.levels) {
 			const view = levelOption(this.hero, this.game.arsenalBuild().ranks, id, i, () => this.act(i, c.id), this.vitalState());
 			if (common[id]?.[1] === 5) this.vital = { choice: c.id, id, ...view };
@@ -734,7 +777,7 @@ export class SmithyUI {
 		if (!this.net.connected || !c || id !== c.id || this.pending || this.panel.hidden) return false;
 		if (build.levels ? action === -1 && build.rerolls <= 0 : this.now() >= c.until) return false;
 		if (action === 'read') {
-			if (!this.game.solo() || this.game.menuPause) return false;
+			if (build.paths || !this.game.solo() || this.game.menuPause) return false;
 			this.pending = { t: 'smithy-open', id, v: !this.game.smithyOpen };
 		} else {
 			if (!Number.isInteger(action) || action < (this.game.forgeItems ? -1 : 0) || action >= c.options.length) return false;

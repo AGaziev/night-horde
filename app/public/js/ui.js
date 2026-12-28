@@ -105,6 +105,7 @@ export function lobbyConditions(lobby) {
 	const daily = lobby.dailySelected === true;
 	const parts = [RULESET_NAMES.pve, modeLabel(modeOf(lobby.mode).id), mapOf(daily ? DEFAULT_MAP : lobby.map).name];
 	if (daily) parts.push(`Испытание дня${lobby.daily?.name ? `: ${lobby.daily.name}` : ''}`);
+	if (lobby.weaponPaths) parts.push('Пути оружия');
 	const line = withAccess(parts.join(' · '), lobby);
 	// #134: only a forbidden late entry is named; the Horde never takes latecomers, so its line stays as it is.
 	return lobby.lateJoin === false ? `${line} · ${LATE_JOIN_OFF}` : line;
@@ -895,6 +896,9 @@ export class UI {
 		$('lobby-open-hint').textContent = lobby.open !== false
 			? 'Войти может любой: по коду, из списка комнат и по ссылке.'
 			: 'Новые игроки не войдут ни в лобби, ни в забег. Пройдут только сотрудники, которых вы пригласили к этому старту.';
+		$('lobby-paths-box').hidden = !lobby.forgeLevels;
+		$('lobby-paths').checked = !!lobby.weaponPaths;
+		$('lobby-paths').disabled = !isHost || lobby.startsAt != null;
 		const late = $('lobby-late');
 		$('lobby-late-box').hidden = horde;
 		late.checked = lobby.lateJoin !== false;

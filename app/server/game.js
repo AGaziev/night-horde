@@ -55,7 +55,7 @@ import { readyLures, steer as steerToDouble } from './evo-witch.js';
 import { arsenalContact, leaveEmbers, strikeDamage } from './arsenal-effects.js';
 import { castForgeWeapon, forgeHaste, forgeArea } from './forge-weapons.js';
 import { allowFieldTick, onForgeHit, onForgeDeath, tickForgeEffects } from './forge-effects.js';
-import { smithyClock, initSmithy, sendSmithy, smithyAction, smithyTick, smithyReward, smithyMods, spendBandage } from './smithy.js';
+import { smithyClock, initSmithy, sendSmithy, grantOwnCard, smithyAction, smithyTick, smithyReward, smithyMods, spendBandage } from './smithy.js';
 import { mailMul, strikeHp, liftSpeed, liftHp, shareCup } from './forge-vitals.js';
 import { projectControlPoint, projectControlSeparation, controlPointDiffers, controlScale as observedControlScale, lockDelivered } from './control-observation.js';
 import { newSupport, supportStats, activeWardGift, expireWardGift, canReceiveWardGift, deferWardGift, healSupport, controlTick, timedControl, resolveControl } from './support.js';
@@ -442,6 +442,7 @@ export class Room {
 		this.startsAt = null;
 		this.inviteRevision = 0;
 		this.open = true; // #133: a closed room takes no new players, neither in the lobby nor in the run
+		this.weaponPaths = false;
 		this.lateJoin = true; // #134: the host may forbid joining the running game (#9); the lobby stays as it is
 		this.members = new Map(); // pid -> {pid, name, hero, ready, color}
 		this.host = null;
@@ -778,6 +779,7 @@ export class Room {
 		const h = this.heroes.get(pid);
 		if (!h || this.state !== 'play' || h.offline === off) return;
 		h.offline = off;
+		if (off && h.pathDraft) h.pathDraft.resume = h.smithyChoice;
 		if (this.isLiving) h.liveAim = null;
 		if (off && this.fin?.hold?.pid === pid) this.fin.hold = null;
 		this.runLog?.offline(this, h, off);
@@ -817,6 +819,7 @@ export class Room {
 			...(this.smithy ? { smithy: true } : {}),
 			...(this.forgeItems ? { forgeItems: true } : {}),
 			...(this.forgeLevels ? { forgeLevels: true } : {}),
+			...(this.forgeLevels && this.weaponPaths ? { weaponPaths: true } : {}),
 			dailySelected: this.dailySelected, daily: this.isHorde || this.isLiving ? null : this.daily ?? dailyInMode(this.dailyPreview, this.mode),
 			ruleset: this.ruleset, directorPid: this.directorPid, open: this.open, lateJoin: this.lateJoin,
 			bossSchedule: this.isHorde ? { type: HORDE_BOSS_TYPE, at: HORDE_BOSS_AT } : null,
@@ -840,6 +843,7 @@ export class Room {
 			...(this.smithy ? { smithy: true, smithyOpen: this.smithyOpen } : {}),
 			...(this.forgeItems ? { forgeItems: true } : {}),
 			...(this.forgeLevels ? { forgeLevels: true } : {}),
+			...(this.forgeLevels && this.weaponPaths ? { weaponPaths: true } : {}),
 			ruleset: this.ruleset, directorPid: this.directorPid, arena: this.isHorde ? HORDE_ARENA : null,
 			roundId: this.horde?.roundId ?? null,
 			bossSchedule: this.isHorde ? { type: HORDE_BOSS_TYPE, at: HORDE_BOSS_AT } : null,
@@ -1079,6 +1083,13 @@ export class Room {
 				if (this.state !== 'lobby' || typeof msg.open !== 'boolean') break;
 				if (pid !== this.host) this.send(pid, { t: 'err', msg: 'Доступ в комнату выбирает хост' });
 				else { this.open = msg.open; this.sendLobby(); }
+				break;
+			case 'weapon-paths':
+				if (this.state === 'lobby' && this.startsAt == null && pid === this.host && this.forgeLevels && typeof msg.enabled === 'boolean') {
+					this.weaponPaths = msg.enabled;
+					for (const member of this.members.values()) member.ready = false;
+					this.sendLobby();
+				}
 				break;
 			case 'late-join':
 				// Not a condition of the run: the host may still change it during the countdown, never inside the run.
@@ -1346,7 +1357,10 @@ export class Room {
 		}
 		this.runMap = this.lobbyMap();
 		this.resetSim();
-		if (this.smithy) this.smithyClock = smithyClock(this.mode, this.forgeItems, this.forgeLevels);
+		if (this.smithy) {
+			this.smithyClock = smithyClock(this.mode, this.forgeItems, this.forgeLevels);
+			if (this.forgeLevels && this.weaponPaths) this.smithyClock.weaponPaths = true;
+		}
 		this.forgeQueue = null;
 		this.circle?.reset(); // #432: unopened bundles go back to their owners
 		this.sandboxes.clear(); // #708: everyone plays from here on
@@ -1410,7 +1424,7 @@ export class Room {
 		}
 		const solo = this.isSolo();
 		if (!solo) this.paused = this.smithyOpen = false;
-		const offer = solo && [...this.heroes.values()].some((h) => h.offer);
+		const offer = solo && [...this.heroes.values()].some((h) => h.offer || (h.pathDraft && h.smithyChoice));
 		const away = this.heroes.size > 0 && [...this.heroes.values()].every((h) => h.offline);
 		const frozen = this.state === 'play' && (this.paused || this.smithyOpen || offer || away);
 		if (frozen === this.frozen) return;
@@ -1542,6 +1556,11 @@ export class Room {
 		if (h.offer) h.queue++;
 		else h.offer = this.makeChoices(h);
 		this.sendOffer(h);
+	}
+
+	grantOwnCard(h, boost, floor) {
+		if (h.pathDraft) return grantOwnCard(this, h);
+		return this.grantOffer(h, boost, floor);
 	}
 
 	grantOffer(h, boost = false, floor = 0, spin = false, elite = false) {
@@ -1887,6 +1906,7 @@ export class Room {
 	}
 
 	legendaryReforge(h, source = 'forge') {
+		if (h.pathDraft) return grantOwnCard(this, h);
 		if (h.smithy) return smithyReward(this, h, source === 'outposts' ? source : 'caravan');
 		const pool = this.reforgePool(h);
 		const item = pool[Math.floor(Math.random() * pool.length)];
@@ -2049,6 +2069,7 @@ export class Room {
 			h.swapUsed = true;
 			return this.queueLiving(h,'altar');
 		}
+		if (h.pathDraft) return grantOwnCard(this, h);
 		if (h.smithy) return smithyReward(this, h, 'altar');
 		if (h.swapUsed || h.swapPending || !this.swapCards(h).length) return;
 		h.swapPending = true;
@@ -3158,6 +3179,7 @@ export class Room {
 		if (this.state !== 'play') return;
 		if (this.lateDrafts.size && !this.lateWindowOpen()) for (const h of [...this.lateDrafts.values()]) this.closeLate(h);
 		if (this.frozen) {
+			if (this.smithyClock?.weaponPaths) smithyTick(this);
 			this.updateFrozen();
 			if (this.frozen) {
 				if (this.needKey.size && this.isSolo() && this.needKey.has(this.heroes.keys().next().value)) this.snapshot();
@@ -8994,7 +9016,7 @@ export class Room {
 		};
 		if (this.enemyDrops) {
 			// Удержанную цель мог добить напарник в том же пакете. Клиент выберет ID своей видимой цепи.
-			if (this.fx.some(ev => ev[0] === 'forgefx' && ev[2] === 74)) msg.stormDrops = this.enemyDrops;
+			if (this.fx.some(ev => (ev[0] === 'forgefx' && ev[2] === 74) || (ev[0] === 'zap' && ev.length >= 9))) msg.stormDrops = this.enemyDrops;
 			this.enemyDrops = null;
 		}
 		if (zLooks) msg.zLooks = zLooks;

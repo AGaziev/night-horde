@@ -514,6 +514,7 @@ export class Game {
 		if (msg.smithy && !this.daily && this.ruleset === 'pve') {
 			// The first private update follows start, including on reconnect.
 			this.smithy = createSmithy();
+			if (msg.weaponPaths) this.smithy.paths = {};
 			this.forgeItems = msg.forgeItems === true;
 			this.forgeLevels = this.forgeItems && msg.forgeLevels === true;
 			this.smithyOpen = this.frozen && msg.smithyOpen === true;
@@ -2232,6 +2233,15 @@ export class Game {
 				break;
 			}
 			case 'zap':
+				if (ev.length >= 9) {
+					const born = ev[6] / 1000, t = Math.max(0, this.view.tm - born);
+					if (t >= .25 || (ev[8] & 4)) break;
+					// Несколько атак могут попасть в одно окно интерполяции.
+					const live = this.zaps.filter(z => z.born !== undefined && z.by === ev[5]);
+					if (live.length >= 12) this.zaps.splice(this.zaps.indexOf(live[0]), 1);
+					this.zaps.push({ pts: ev.slice(1, 5), born, t, by: ev[5], gold: !!(ev[8] & 1), repeat: !!(ev[8] & 2) });
+					break;
+				}
 				this.zaps.push({ pts: jagged(+ev[1], +ev[2], +ev[3], +ev[4]), t: 0, by: ev[5] });
 				break;
 			case 'coal':
@@ -2297,6 +2307,7 @@ export class Game {
 				this.onEvent('up', ev[1]);
 				break;
 			case 'lvl': {
+				if (this.smithy?.paths) break;
 				const pt = this.playerPos(ev[1], { x: 0, y: 0 });
 				if (pt) this.rings.push({ x: pt.x, y: pt.y, t: 0, life: 0.7, r0: 10, r1: 90, color: '#80deea', pid: ev[1] });
 				break;
@@ -2664,7 +2675,7 @@ export class Game {
 			return p.t < p.life;
 		});
 		for (const [pid, ram] of this.spearRams) if (this.view.tm - ram.start >= RAM_TURF_LIFE) this.spearRams.delete(pid);
-		compact(this.zaps, (z) => (z.t += dt) < 0.25);
+		compact(this.zaps, z => (z.t = z.born === undefined ? z.t + dt : Math.max(0, this.view.tm - z.born)) < .25);
 		compact(this.coals, (c) => (c.t += dt) < COAL_LIFE);
 		compact(this.arcs, (s) => (s.t += dt) < s.life);
 		compact(this.rings, (r) => {
@@ -2758,6 +2769,16 @@ export function lerpEnemy(view, i, out, rows = view.b.e) {
 function prepareStormBreak(previous, snap, drops) {
 	let missing;
 	for (const ev of snap.fx) {
+		if (ev?.[0] === 'zap' && ev.length >= 9) {
+			const id = ev[7], before = previous.eIdx.get(id), after = snap.eIdx.get(id);
+			if (after === undefined) (missing ??= new Set()).add(id);
+			else if (before !== undefined) {
+				const rows = snap.beforeBreakEnemies ??= snap.e.slice();
+				rows[after + 4] = previous.e[before + 4];
+				rows[after + 5] = previous.e[before + 5];
+			}
+			continue;
+		}
 		if (ev?.[0] !== 'forgefx' || ev[2] !== 74) continue;
 		const hold = previous.pMap.get(ev[1])?.[P.arsenal]?.[9]?.[1];
 		if (!hold) continue;

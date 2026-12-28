@@ -10,6 +10,7 @@ import { mountRow } from './evo-puppet.js';
 import * as ranger from './evo-ranger.js';
 import * as witch from './evo-witch.js';
 import * as spearmaiden from './evo-spearmaiden.js';
+import { chainStrike, stormRoute } from './chain-storm.js';
 import * as stormcaller from './evo-stormcaller.js';
 import * as alchemist from './evo-alchemist.js';
 import { loosen } from './evo-alchemist-glass.js';
@@ -241,6 +242,12 @@ function missile(c, start, dir, mul, primary) {
 
 function storm(c, src) {
 	const { room, target, p, power, mul, area } = c;
+	const rank = c.h.smithy?.paths?.chainStorm;
+	if (rank) {
+		const end = chainStrike(c, src, [stormRoute(c, rank)]);
+		if (end) afterStorm(c, end);
+		return;
+	}
 	const visited = [];
 	let next = target,
 		prev = p;

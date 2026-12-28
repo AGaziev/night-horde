@@ -516,3 +516,29 @@ test('#692: an evolution shows its movement and one line, after the pick the lin
 	hud.receive({ ...taken, tm: 26, reward: null });
 	assert.equal(hud.learn.hidden, true);
 });
+
+test('Пути оружия: настоящая тройка комнаты, повтор клавиши, старый ответ и история', t => {
+	const { hud, game, get, sent, key } = scene(t, { ...start, weaponPaths: true, players:[{pid:1,hero:'stormcaller'}] });
+	const room = new Room('GRZA', (pid,m) => {
+		if (pid === 1 && m.t === 'smithy') hud.receive(structuredClone(m));
+	}, {smithy:true,forgeItems:true,forgeLevels:true});
+	room.addPlayer(1, 'Гроза', 'stormcaller');
+	room.handle(1,{t:'weapon-paths',enabled:true});
+	assert(room.start());
+	const h = room.heroes.get(1);
+	room.addXp(h,room.xpNeed(h));
+	const old = structuredClone(game.smithy), options = get('smithy-options');
+	assert.equal(options.children.length, 3);
+	assert.match(options.children[0].textContent,/Цепная гроза I/);
+	assert.match(options.children[1].textContent,/Раскат I/);
+	assert(get('smithy-skip').hidden);
+	key('Digit1',{repeat:true}); key('KeyT'); assert.equal(sent.length,0);
+	key('Numpad1'); assert.equal(sent.length,1);
+	h.hp = 5;
+	room.handle(1,sent[0]);
+	assert(hud.panel.hidden);
+	assert.match(get('smithy-gain').textContent,/Цепная гроза I.*ОЗ/);
+	hud.receive(old); assert(hud.panel.hidden);
+	room.finish(false);
+	assert.match(resultsText(room.overMsg.card),/Цепная гроза I/);
+});
