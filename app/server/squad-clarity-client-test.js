@@ -17,7 +17,16 @@ const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document')
 function canvas() {
 	let data = null;
 	return { width: 0, height: 0, data: () => data, getContext() {
-		return { drawImage: img => { data = new Uint8ClampedArray(img.pixels ?? img.data()); },
+		const width = this.width;
+		data = new Uint8ClampedArray(width * this.height * 4);
+		return { drawImage(img, sx, sy, sw, sh, dx, dy) {
+			const src = img.pixels ?? img.data();
+			if (sw === undefined) return data.set(src);
+			for (let y = 0; y < sh; y++) {
+				const start = ((sy + y) * img.width + sx) * 4;
+				data.set(src.subarray(start, start + sw * 4), ((dy + y) * width + dx) * 4);
+			}
+		},
 			getImageData: () => ({ data }), putImageData: d => { data = d.data; } };
 	} };
 }
@@ -341,6 +350,23 @@ test('frost climbs from the feet of a slowed enemy, a frozen one is ice from top
 	assert.ok(blue(cold, 4) > 60 && blue(cold, 2) < 20);
 	const sheet = strip(), knees = rim => dress(sheet, 'chill', rim).img.data(), at = 5 * 32;
 	assert.ok(knees(false)[at + 2] - knees(false)[at] > 60 && knees(true)[at + 2] - knees(true)[at] < 20, 'the copy with a rim is the one with blue feet');
+});
+
+test('#714: иней на нижней части летающего врага, полная кромка у края кадра', () => {
+	for (const id of ['bat', 'wisp']) {
+		const img = { width: 8, height: 13, pixels: new Uint8ClampedArray(8 * 13 * 4).fill(200) };
+		const sheet = { ...strip(), id, ch: img.height, img, flip: img };
+		const near = dress(sheet, 'chill', true), pad = near.ax - sheet.ax;
+		const pixel = (x, y) => {
+			const i = ((y + pad) * near.img.width + x + pad) * 4;
+			return [...near.img.data().slice(i, i + 4)];
+		};
+		assert.equal(near.ay - sheet.ay, pad);
+		assert.deepEqual(pixel(-5, 4), [24, 6, 10, 255]);
+		assert.deepEqual(pixel(4, 17), [24, 6, 10, 255]);
+		assert.ok(pixel(3, 2)[2] - pixel(3, 2)[0] < 20);
+		assert.ok(pixel(3, 9)[2] - pixel(3, 9)[0] > 60);
+	}
 });
 
 test('the harmless are painted before the living, each body once, the near living one with a rim', () => {
