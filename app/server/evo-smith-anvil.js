@@ -44,7 +44,8 @@ export function struck(c, a, b, once, power, pad = HEAD * c.area, boss = AIMED) 
 	q.heat = gear.smithHeat ? Math.min(HOTTEST, n + 1) : 0;
 	count(h, 'smithAnvil');
 	if (n) count(h, 'smithHeat');
-	room.fx.push(['forgefx', h.pid, 30, round(q.x), round(q.y), round(radius(c, n)), n]);
+	// Время контакта в мс остаётся у волны, даже если до снимка произойдёт новый рывок.
+	room.fx.push(['forgefx', h.pid, 30, round(q.x), round(q.y), round(radius(c, n)), n, round(now * 1000)]);
 	room.breakAround(q.x, q.y, radius(c, n), h);
 	return true;
 }

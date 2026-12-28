@@ -543,7 +543,7 @@ test('#750 «Наковальня»: a ring on its way runs out where it began, 
 			}
 		}
 		assert.ok(rang !== null && (!again || fresh), cards.join());
-		return { spot, seen, first: new Map([...hits].reverse()), n: name => hits.filter(h => h[0] === name).length };
+		return { spot, seen, rang, first: new Map([...hits].reverse()), n: name => hits.filter(h => h[0] === name).length };
 	};
 	const blow = t => t < .35 ? [1, 0] : [0, 0], turn = t => t < .5 ? [0, -1] : [1, -1];
 	for (const [cards, play, part] of [[['smithBlow', 'smithAnvil'], blow, .8], [['whirl', 'smithAnvil'], turn, .2]]) {
@@ -553,8 +553,8 @@ test('#750 «Наковальня»: a ring on its way runs out where it began, 
 			assert.ok(Math.abs(r.first.get('boss') / r.first.get('far') - part) < .01, 'the share of the boss');
 			for (const pid of [1, 2]) {
 				assert.equal(r.seen.get(pid).length, 1, 'both see one ring');
-				const [, x, y, radius, n] = r.seen.get(pid)[0];
-				assert.deepEqual([x, y, n], [...r.spot.map(Math.round), 2]);
+				const [, x, y, radius, n, contactMs] = r.seen.get(pid)[0];
+				assert.deepEqual([x, y, n, contactMs], [...r.spot.map(Math.round), 2, Math.round(r.rang * 1000)]);
 				assert.ok(radius > 165);
 			}
 		}
