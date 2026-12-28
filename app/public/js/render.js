@@ -15,6 +15,7 @@ const iconAtlas = typeof Image === 'function' ? Object.assign(new Image(), { src
 // #157: the team mark in the world is its pixel icon (sprites/marks.png), not a caption; `ready` only after the load.
 const markStrip = typeof Image === 'function' ? Object.assign(new Image(), { src: MARK_STRIP_FILE }) : null;
 import { P, displayHealth, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE, GEM_EMERGE_TIME } from './game.js';
+import { drawRamSpear, drawRamTurf, ramPose } from './evo-spearmaiden.js';
 import { stamp } from './evo-sprites.js';
 import { statueSheet, glassSheet, flask as drawFlask, puddle as drawMixture } from './evo-alchemist.js';
 import { Squad, dress, harmless, toneOf, warm } from './squad-clarity.js';
@@ -412,6 +413,7 @@ export class Renderer {
 			this.drawOutposts(ctx, game, now);
 			this.drawCaravan(ctx, game);
 			this.drawIceTrail(ctx, game);
+			drawRamTurf(ctx, this, game);
 			this.drawPuddles(ctx, view.b, now, game);
 			if (game.enemyFalls?.length || (!view.b.applied && view.b.fallBodies?.size)) this.drawEnemyFalls(ctx, game, now);
 			this.drawItemZones(ctx, game, now);
@@ -4683,16 +4685,22 @@ export class Renderer {
 				fy = ra[P.fy] + (row[P.fy] - ra[P.fy]) * t;
 			}
 			const moving = (!ownLayer || me) && this.heroMoving(pid, x, y);
-			const sprite = this.sprites.ready ? this.sprites.tinted(meta.hero, meta.color) : null;
+			const ram = !down && ramPose(game, pid);
+			const pose = ram && this.sprites.ready && this.sprites.tinted('ram_thrust', meta.color);
+			const sprite = pose || (this.sprites.ready ? this.sprites.tinted(meta.hero, meta.color) : null);
 			if (down) {
 				if (!atFeet || ownLayer) this.drawDowned(ctx, x, y, meta, row[P.rev] || 0, now, sprite, fx, reviveHelpers(b.p, row));
 			} else {
 				if (!living && meta.hero === 'witch' && !row[P.arsenal]?.[8]) this.drawWitchDouble(ctx, row[P.verb], x, y, sprite, meta, fx || 1, fy || 0, now, me);
 				// Aim the sprite and marker without changing movement or dash direction.
-				const ux = me && aim ? aim.x : (living && fy ? fx : fx || 1);
-				const uy = me && aim ? aim.y : fy || 0;
+				const ux = ram ? ram.ux : me && aim ? aim.x : (living && fy ? fx : fx || 1);
+				const uy = ram ? ram.uy : me && aim ? aim.y : fy || 0;
 				const look = this.heroSkins?.size ? this.heroSkins.get(pid) : null;
-				if (look && sprite) {
+				if (ram) drawRamSpear(ctx, this, game, ram, x, y, me);
+				if (pose) {
+					const frame = game.view.tm - ram.start > .18 ? 1 : 0;
+					this.drawHeroSprite(ctx, pose, x, y, meta.color, ux, uy, now, me, moving, pid, meta, false, frame);
+				} else if (look && sprite) {
 					const top = y - (look.lift ?? 0), k = look.scale ?? 1;
 					look.under?.(ctx, x, top, { fx: ux, fy: uy, moving });
 					if (!look.hide) {
@@ -4880,7 +4888,7 @@ export class Renderer {
 		}
 	}
 
-	drawHeroSprite(ctx, s, x, y, color, fx, fy, now, me, moving, pid, meta = null, marker = true) {
+	drawHeroSprite(ctx, s, x, y, color, fx, fy, now, me, moving, pid, meta = null, marker = true, frame = null) {
 		const r = 14;
 		ctx.fillStyle = 'rgba(0,0,0,0.38)';
 		ctx.beginPath();
@@ -4913,7 +4921,7 @@ export class Renderer {
 			ctx.fill();
 			ctx.globalAlpha = alpha;
 		}
-		const k = moving ? walkFrame(s, now, pid) : 0, scale = ART * r / (s.body || r);
+		const k = frame ?? (moving ? walkFrame(s, now, pid) : 0), scale = ART * r / (s.body || r);
 		if (me && this.arrowBox) {
 			const left = x - (ux < -0.2 ? s.cw - s.ax : s.ax) * scale, top = y + HERO_FOOT - s.ay * scale;
 			this.protectHero(ctx, left, top, left + s.cw * scale, top + s.ch * scale);
