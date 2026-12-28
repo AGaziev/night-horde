@@ -1,6 +1,7 @@
 // #759 «Улица» and «Площадь». A dash rings the bell, and the sound cuts a passage through the crowd, farther than
 // the ringer himself gets. The same stroke throws back those at his heels. For five seconds nobody enters it from the sides or from behind. The far end stays open.
 // With the second card every stroke of the bell moves the walls apart.
+import { takeDashMove } from './mobility.js';
 import { point, position, round } from './smithy-native.js';
 import { count, effectSource } from './arsenal-effects.js';
 import { hush, pushable, shove } from './evo-herald-push.js';
@@ -13,7 +14,7 @@ const REAR = 110, SLAM = 70;            // one dashes away from a crowd: its fir
 const KNOCK = 40, SWAY = .15;          // a stroke of the bell moves those at the wall that far, in that time
 
 export function dash(room, h, v) {
-	if (!h.dash) return;
+	if (!h.dash || !takeDashMove(room, h)) return;
 	const a = Math.atan2(h.dash.y, h.dash.x), from = point(h, a, -BACK);
 	v.street = { ...position(from), a, start: room.time, until: room.time + LIFE, steps: 0, was: HALF, beat: room.time, rung: 0, hit: new Map(), guests: new Set(), opened: new Set(), heels: new Map() };
 	count(h, 'heraldStreet');

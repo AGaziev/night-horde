@@ -9,9 +9,9 @@ const source = fs.readFileSync(new URL('../public/js/game.js', import.meta.url),
  .replaceAll("'/shared/", "'" + new URL('../public/shared/', import.meta.url).href);
 const {Game} = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
 const dt = 1 / 30, still = {vector: () => ({x: 0, y: 0})};
-function scene() {
+function scene(hero = 'witch') {
  const messages = [], r = new Room('HORDE-DASH', (pid, msg) => messages.push({pid, msg}));
- r.addPlayer(1, 'Director', 'witch'); r.setRuleset('horde'); r.addPlayer(2, 'Hero', 'witch');
+ r.addPlayer(1, 'Director', 'witch'); r.setRuleset('horde'); r.addPlayer(2, 'Hero', hero);
  assert.equal(r.start(), true);
  const h = r.heroes.get(2); h.weapons.clear(); h.verb.off = true;
  Object.assign(h, {x: 0, y: 0, hp: 100, maxHp: 100, ward: 0, iframes: 0});
@@ -21,6 +21,35 @@ function dash(r, h, x = 1, y = 0) {
  r.handle(h.pid, {t: 'dash', run: r.runLog.id, request: 1, expiresAt: Date.now() + 1500, x, y});
  assert.ok(h.dash);
 }
+test('Кукловод: обычный рывок готов через 12 с, приёмы героев сохраняют прежнюю силу', () => {
+ for (const hero of ['witch', 'ranger', 'alchemist', 'spearmaiden']) {
+  const {r, h, messages} = scene(hero);
+  h.verb.off = false;
+  if (hero === 'ranger') h.verb.gauge = 100;
+  const foe = r.spawnEnemy('ghoul', [h], 1, [70, 0]);
+  foe.hp = 1000;
+  r.rebuildGrid();
+  assert.equal(r.snapshot().mob[0][4], 12);
+  dash(r, h);
+  if (hero === 'witch') assert.equal(h.verb.hold.until, r.time + 2.5);
+  if (hero === 'ranger') assert.equal(r.traps.at(-1).uses, 2);
+  if (hero === 'alchemist') assert.deepEqual(r.puddles.map(p => p.life), [1.8, 1.8, 1.8]);
+  if (hero === 'spearmaiden') assert.equal(1000 - foe.hp, 44 * h.mods.dmgMul);
+  const cooldown = hero === 'spearmaiden' ? 11.3 : 12;
+  assert.equal(h.dashCooldown, cooldown);
+  assert.equal(messages.findLast(v => v.msg.t === 'dash').msg.readyAt, r.time + cooldown);
+ }
+});
+
+test('Кукловод: три уровня Огненного рывка сохраняют откат и урон пути, огня и приземления', () => {
+ for (const [i, values] of [[6, 60, 8, 10, 40], [5, 80, 10, 14, 55], [4, 105, 12, 18, 70]].entries()) {
+  const {r, h} = scene();
+  h.weapons.set('firestep', {lvl: i + 1, t: 0});
+  dash(r, h);
+  const {pathDmg, trailDmg, burn, landDmg} = h.fireDash.L;
+  assert.deepEqual([h.dashCooldown, pathDmg, trailDmg, burn, landDmg], values);
+ }
+});
 test('Horde dash stops at the inset arena edge identically on server and client', () => {
  const {r, h, messages} = scene(); h.x = HORDE_ARENA.maxX - PLAYER_RADIUS - 10;
  const g = new Game({send: msg => r.handle(h.pid, msg)}); g.me = h.pid; g.begin(r.startMsg());

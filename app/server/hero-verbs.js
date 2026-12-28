@@ -4,6 +4,8 @@ import { HERO_VERBS, WEAPONS, DUOS, EVOS, PLAYER_IFRAMES } from '../public/share
 import { bellBonus } from './forge-vitals.js';
 
 const V = HERO_VERBS;
+const hordeSpear = { ...V.spearmaiden, dmg: 44, perLevel: 1.5, refund: .7, floor: 4, pierceRefund: 1.5 };
+const spearRules = room => room.isHorde ? hordeSpear : V.spearmaiden;
 const TAU = Math.PI * 2;
 const dist2 = (ax, ay, bx, by) => (ax - bx) ** 2 + (ay - by) ** 2;
 const verbSource = (hero, tags) => ({ weapon: 'verb_' + hero, tags, perk: true });
@@ -203,14 +205,14 @@ function rangerDash(room, h) {
 	const w = h.weapons.get('traps');
 	const L = w ? room.levelOf(h, 'traps', w) : WEAPONS.traps.levels[0];
 	room.layTrap(h, { x: h.x, y: h.y, r: L.radius * h.mods.areaMul, dmg: L.dmg * h.mods.dmgMul, root: L.root * h.mods.ctrlMul,
-		splash: L.splash * h.mods.areaMul, uses: 2, rearm: 1.8, rootTargets: 2, src: VERB_SRC.ranger, life: 8 });
+		splash: L.splash * h.mods.areaMul, uses: room.isHorde ? 2 : 1, rearm: 1.8, rootTargets: 2, src: VERB_SRC.ranger, life: 8 });
 	stat(h, 'dashTraps');
 }
 
 // ---- Копейщица «Таранный рывок» ----
 
 function spearDash(room, h) {
-	const S = V.spearmaiden, v = h.verb, ux = h.dash.x, uy = h.dash.y;
+	const S = spearRules(room), v = h.verb, ux = h.dash.x, uy = h.dash.y;
 	v.dashAt = room.time;
 	const x1 = h.x, y1 = h.y, x2 = h.x + ux * S.reach, y2 = h.y + uy * S.reach;
 	// В PROTO 65 старая вкладка читает четыре координаты, новая узнаёт таран по владельцу.
@@ -239,7 +241,7 @@ function spearDash(room, h) {
 // client keeps the same dash end (it derives the end as readyAt − cooldown + duration).
 function refundDash(room, h, s) {
 	if (s <= 0 || !(h.dashReadyAt > room.time)) return;
-	const cut = Math.min(s, h.dashReadyAt - Math.max(room.time, h.verb.dashAt + V.spearmaiden.floor));
+	const cut = Math.min(s, h.dashReadyAt - Math.max(room.time, h.verb.dashAt + spearRules(room).floor));
 	if (cut <= 0) return;
 	h.dashReadyAt -= cut;
 	h.dashCooldown = (h.dashCooldown ?? 0) - cut;
@@ -247,7 +249,7 @@ function refundDash(room, h, s) {
 }
 
 function spearHit(room, h, src) {
-	const S = V.spearmaiden, key = src.component ?? src.weapon;
+	const S = spearRules(room), key = src.component ?? src.weapon;
 	let c = h.verb.clusters.get(key);
 	if (!c || room.time - c.t > 0.4) h.verb.clusters.set(key, c = { t: room.time, n: 0, done: false });
 	if (++c.n >= S.pierceHits && !c.done) {
@@ -450,7 +452,7 @@ function alchemistDash(room, h) {
 	const steps = Math.max(1, Math.round(180 / A.dashStep));
 	for (let i = 0; i < steps; i++) {
 		const z = { id: room.nextId++, owner: h, x: h.x + h.dash.x * A.dashStep * i, y: h.y + h.dash.y * A.dashStep * i, r: A.dashR * h.mods.areaMul,
-			life: A.dashLife * h.mods.durMul, dmg: L.dmg * h.mods.dmgMul, tick: L.tick, t: 0, slow: 0, wet: true, src: VERB_SRC.alchemist };
+			life: (room.isHorde ? 1.8 : A.dashLife) * h.mods.durMul, dmg: L.dmg * h.mods.dmgMul, tick: L.tick, t: 0, slow: 0, wet: true, src: VERB_SRC.alchemist };
 		room.puddles.push(z);
 	}
 	stat(h, 'spills');
@@ -487,7 +489,13 @@ export function heroVerbTick(room, h, dt) {
 export function verbDash(room, h) {
 	if (!h.dash) return;
 	switch (h.hero) {
-		case 'witch': h.verb.hold = { x: h.x, y: h.y, until: room.time + V.witch.dashHold }; stat(h, 'holds'); break;
+		case 'witch': {
+			if (h.arsenal?.sabbath && room.time < (h.dashMoveReadyAt ?? 0)) break;
+			const hold = room.isHorde || h.arsenal?.sabbath ? V.witch.sabbathHold : V.witch.dashHold;
+			h.verb.hold = { x: h.x, y: h.y, until: room.time + hold };
+			stat(h, 'holds');
+			break;
+		}
 		case 'ranger': rangerDash(room, h); break;
 		case 'spearmaiden': spearDash(room, h); break;
 		case 'stormcaller': stormDash(room, h); break;

@@ -5,7 +5,7 @@ import { tickArsenal } from './arsenal-combat.js';
 import { row, extraRow, shot, step, aim, fire } from './evo-knight.js';
 import { requestDash } from './mobility.js';
 import { gearOf, generator } from '../public/shared/arsenal.js';
-import { TICK_HZ } from '../public/shared/content.js';
+import { TICK_HZ, PLAYER_RADIUS } from '../public/shared/content.js';
 
 const dt = 1 / TICK_HZ, chance = Math.random;
 beforeEach(() => { Math.random = generator(687); });
@@ -521,6 +521,40 @@ test('#687 Трамплин: up and down the first jumps stay on the screen, a l
 	b.run(.2); b.dash(-1); b.run(1.5, -1, 0);
 	assert.ok(boss.hp < boss.maxHp && b.events(33).length === 1);
 	assert.equal(b.h.arsenalState.evo.board, null);
+});
+
+test('#499 У кольца пустая попытка разворачивает Стража, а рывок внутрь опрокидывает Акробатов', () => {
+	const b = battle(['knightSpringboard', 'knightAcrobats', ...Array(5).fill('dash')], { friend: 'witch' });
+	const { r, h } = b;
+	r.fin = { cx: 0, cy: 0, r: 440, r1: 440, lord: null };
+	r.finPlan = { warn: 999, pre: 999, lord: 999 };
+	const wall = r.fin.r - PLAYER_RADIUS;
+	h.x = wall - 180;
+	b.run(.2);
+	b.dash(1);
+	b.run(1.11);
+	const board = h.arsenalState.evo.board;
+	for (const y of [-8, 8]) b.spawn('ghoul', board.x - 20, y);
+	while (r.time < h.dashReadyAt || board.tower.length < 2) {
+		assert.ok(r.time < 3);
+		b.tick();
+	}
+	assert.equal(h.x, wall);
+	h.fx = h.mvx = -1;
+	b.dash(1);
+	assert.equal(h.fx, 1);
+	assert.equal(h.mvx, 1);
+	assert.equal(h.dashCooldown, 0);
+	b.run(.3);
+	assert.equal(h.x, wall);
+	assert.equal(board.tower.length, 2);
+	assert.equal(board.fall, null);
+	assert.equal(b.n('knightAcrobats'), 0);
+	b.dash(-1);
+	b.tick();
+	assert.ok(h.x < wall);
+	assert.ok(board.fall && r.time < board.idle);
+	assert.equal(b.n('knightAcrobats'), 1);
 });
 
 test('#687 Акробаты: the tower topples after the knight, onto those who chase him', () => {

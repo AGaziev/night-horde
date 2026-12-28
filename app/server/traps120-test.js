@@ -43,7 +43,7 @@ const put = (r, type, x, y) => {
 };
 
 test('protocol 42: trap rows are 6 wide on both sides', () => {
-	assert.equal(PROTO, 65); // Совместимость сохранённой доски будников.
+	assert.equal(PROTO, 66); // Срок готовности приёма на рывок.
 	assert.equal(TR_STRIDE, 6);
 });
 
