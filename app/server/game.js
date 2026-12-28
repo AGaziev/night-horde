@@ -4874,6 +4874,7 @@ export class Room {
 		const d = Math.hypot(dx, dy) || 1;
 		const s = {
 			id: this.nextId++, x: e.x, y: e.y, vx: (dx / d) * E.shotSpeed, vy: (dy / d) * E.shotSpeed,
+			commonShot: !e.boss && !e.elite && !e.champion && !e.def.special && !e.def.body && !e.outpost && !e.caravan,
 			life: E.shotLife, dmg: E.shotDmg * e.dmgMul * (this.events.inFog(e) ? FOG_DEF.dmgMul : 1), from: (e.elite ? 'elite' : enemyKey(e)) + ':shot',
 		};
 		boundGuardShot(e, s);
