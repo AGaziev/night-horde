@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { decodePng } from './test-support/decode-png.js';
+import { decodePng } from './test-png.js';
 import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import { ITEM_TYPES } from '../public/shared/content.js';
