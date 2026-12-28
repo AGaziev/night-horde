@@ -3,7 +3,7 @@ import { round } from './smithy-native.js';
 import { effectSource } from './arsenal-effects.js';
 
 // Kinds of `forgefx`, public/js/evo-stormcaller.js draws them.
-export const FX = { legs: 26, launch: 40, strike: 41, farewell: 42, home: 43, snap: 44, stuck: 45, touch: 46, thunder: 47, hold: 48 };
+export const FX = { legs: 26, launch: 70, strike: 71, farewell: 72, home: 73, snap: 74, stuck: 75, touch: 76, thunder: 77, hold: 78 };
 
 export const crowd = (room, p, r) => room.grid.query(p.x, p.y, r + room.maxEnemyR, []);
 export const open = (room, e) => !e.dead && !(e.immuneT > room.time) && !e.outpost && !e.caravan;

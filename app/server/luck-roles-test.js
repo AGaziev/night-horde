@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Room } from './game.js';
-import { PASSIVES, EVOS, CHEST_FLOOR, CLOVER_FLOOR_LEVEL, RARE_CHANCE } from '../public/shared/content.js';
+import { PASSIVES, EVOS, CHEST_FLOOR, CLOVER_FLOOR_LEVEL, RARE_CHANCE, passiveDesc } from '../public/shared/content.js';
 
 const rnd = (value, f) => { const old = Math.random; Math.random = () => value; try { return f(); } finally { Math.random = old; } };
 function setup(passives = []) {
@@ -51,7 +51,7 @@ assert.doesNotMatch(PASSIVES.luck.desc, /карточ/, 'Подкова no longe
 	c.h.hp = c.h.maxHp;
 	assert.ok(rnd(roll, () => forge(c.r.makeChoices(c.h))), 'Клевер raises the forge chance');
 }
-// Клевер V: every offer has a rare card even on the worst draw; Клевер IV does not.
+// Клевер V даёт минимум одну редкую среди карточек с редкостью даже при худшем броске.
 {
 	const below = setup([['clover', CLOVER_FLOOR_LEVEL - 1]]);
 	const low = rnd(0, () => below.r.makeChoices(below.h)).filter(plain);
@@ -59,6 +59,23 @@ assert.doesNotMatch(PASSIVES.luck.desc, /карточ/, 'Подкова no longe
 	const { r, h } = setup([['clover', CLOVER_FLOOR_LEVEL]]);
 	const cards = rnd(0, () => r.makeChoices(h)).filter(plain);
 	assert.ok(cards.some((c) => c.rar >= 1), 'Клевер V: at least one rare card');
+}
+// #236: при 40% здоровья все три места могут занять карточки без редкости.
+for (const chest of [false, true]) {
+	const { r, h } = setup([['clover', CLOVER_FLOOR_LEVEL]]);
+	h.weapons = new Map([['sickle', { lvl: 3, t: 0 }], ['frost', { lvl: 3, t: 0 }]]);
+	h.hp = h.maxHp * 0.4;
+	h.offer = null;
+	rnd(0.5, () => r.grantOffer(h, false, chest ? CHEST_FLOOR.boss : 0, chest));
+	assert.deepEqual(h.offer.map(c => c.kind), chest ? ['imprint', 'relic', 'relic'] : ['imprint', 'imprint', 'heal']);
+	assert.ok(h.offer.every(c => c.rar === undefined));
+}
+
+// И общее описание, и карточка с рассчитанной прибавкой должны называть условие гарантии.
+for (const desc of [PASSIVES.clover.desc, passiveDesc('clover', 0.15)]) {
+	assert.match(desc, /если .*карточки оружия или артефактов с редкостью/i);
+	assert.match(desc, /с 5-го уровня/i);
+	assert.match(desc, /хотя бы одна из них .*редкой или лучше/i);
 }
 // Клевер V keeps the stronger chest floors (boss chest: epic or better) and Маяк still evolves with Подкова.
 {

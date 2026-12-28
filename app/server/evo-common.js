@@ -15,7 +15,7 @@ export const tough = (e, power) => !e.dead && (heavy(e) || e.hp > HITS * power);
 export function ordinary(e, now) {
 	return !e.dead && !e.boss && !e.bk && !e.elite && !e.champion && !e.ai && !e.chain && !e.def.body && !e.def.special &&
 		!e.outpost && !e.caravan && !e.bs && !(e.windT > 0) &&
-		!(e.statueUntil > now || e.goldUntil > now || e.frozenT > now || e.rootT > now);
+		!(e.statueUntil > now || e.goldUntil > now || e.glassUntil > now || e.frozenT > now || e.rootT > now);
 }
 
 // The sturdiest body around `at`, the nearest of equals. `fits` narrows the choice.

@@ -56,7 +56,7 @@ const height = (view, p, n) => Math.max(60 + 3.2 * n, 104 * clamp(Math.hypot(p.x
 function weather(view, q, p) {
 	const { layer, tm, x, y } = view, [, , tenths, mode] = q, n = tenths / 10;
 	if (layer === 'ground') return art(view, 'shade', 1, p.x, p.y + 8, .16 + .014 * n, { mid: true, sy: .45, alpha: .6 });
-	const shot = view.events.findLast(fx => fx.data[0] === 26 || fx.data[0] === 41), spit = clamp(1 - (shot?.age ?? 1) / .2);
+	const shot = view.events.findLast(fx => fx.data[0] === 26 || fx.data[0] === 71), spit = clamp(1 - (shot?.age ?? 1) / .2);
 	const frame = n >= FAT ? 3 : n >= PLUMP ? 2 : n >= 1 ? 1 : 0, size = .5 + .052 * n;
 	// Full, it cannot sit still: that is the moment for a dash.
 	const ripe = mode === MODE.home && n >= FULL - .5, shake = ripe ? wave(tm, 9) * 1.8 : 0;
@@ -145,23 +145,23 @@ function flash(view, d, age, layer) {
 	const star = (px, py, k, life) => age < life && art(view, 'star', 0, px, py, k * (.7 + age / life * .6), { mid: true, alpha: clamp((life - age) * 7), rot: px + age * 3 });
 	const puff = (px, py, k, life) => age < life && art(view, 'dust', 0, px, py, k * (.6 + age / life * .7), { mid: true, alpha: clamp((life - age) * 5), rot: px });
 	if (layer !== 'front') {
-		if (kind === 45) puff(x, y + 8, .9, .4);
-		if ((kind === 42 || kind === 47) && age < 1.2) art(view, 'scorch', 0, x, y + 6, a / 64, { mid: true, sy: .8, alpha: clamp((1.2 - age) * 1.6) });
+		if (kind === 75) puff(x, y + 8, .9, .4);
+		if ((kind === 72 || kind === 77) && age < 1.2) art(view, 'scorch', 0, x, y + 6, a / 64, { mid: true, sy: .8, alpha: clamp((1.2 - age) * 1.6) });
 		return;
 	}
 	if (kind === 26) return legs(view, d, age);
 	// It flies on while it strikes, the bolts stay with it.
-	if (kind === 41) return age < .3 && bolts(view, view.cloud?.x ?? x, (view.cloud?.y ?? y) - 100, a >= FAT ? 3 : a >= PLUMP ? 2 : 1, d.slice(4), age, 1 - age / .3);
-	if (kind === 40) star(x, y - 62, 1.5, .28);
-	else if (kind === 42) {
+	if (kind === 71) return age < .3 && bolts(view, view.cloud?.x ?? x, (view.cloud?.y ?? y) - 100, a >= FAT ? 3 : a >= PLUMP ? 2 : 1, d.slice(4), age, 1 - age / .3);
+	if (kind === 70) star(x, y - 62, 1.5, .28);
+	else if (kind === 72) {
 		star(x, y - 96, 1.9, .26);
 		if (age < .3) for (let i = 0; i < 6; i++) {
 			const w = i / 6 * Math.PI * 2 + .3;
 			bolts(view, x, y - 104, 3, [x + Math.cos(w) * a * .68, y + Math.sin(w) * a * .55], age, 1 - age / .3);
 		}
 		ring(view, x, y, a, age);
-	} else if (kind === 43) star(x, y - 62, .6, .2);
-	else if (kind === 44) {
+	} else if (kind === 73) star(x, y - 62, .6, .2);
+	else if (kind === 74) {
 		// The thread bursts from her outwards, a moment later at every next body.
 		let px = view.x, py = view.y - 46;
 		for (let i = 4, j = 0; i < d.length; i += 2, j++) {
@@ -174,11 +174,11 @@ function flash(view, d, age, layer) {
 			px = ex;
 			py = ey;
 		}
-	} else if (kind === 45) {
+	} else if (kind === 75) {
 		if (age < .22) streak(view, x + 24, y - 330, x, y, 1 + (a > 1), { alpha: clamp((.22 - age) * 9) });
 		star(x, y - 6, .9, .2);
-	} else if (kind === 46) star(x, y - 22, 1.4, .24);
-	else if (kind === 47) {
+	} else if (kind === 76) star(x, y - 22, 1.4, .24);
+	else if (kind === 77) {
 		if (age < .34) {
 			const wide = (1.6 + .7 * b) * (1 - age * 1.9);
 			streak(view, x + 30, y - 470, x - 14, y - 220, 3, { alpha: clamp((.34 - age) * 7), wide, seed: 1 });

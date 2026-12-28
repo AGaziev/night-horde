@@ -52,8 +52,8 @@ function makeStore(backend, t0 = Date.UTC(2026, 10, 10, 12)) {
 	return { st, clock };
 }
 
-assert.equal(GAME_VERSION, 'v100');
-assert.equal(PROTO, 60); // #751 the moves of the storm caller
+assert.equal(GAME_VERSION, 'v101');
+assert.equal(PROTO, 63);
 
 // --- ids: only plain numbers are portal users ---
 assert.equal(bitrixUid('42'), '42');

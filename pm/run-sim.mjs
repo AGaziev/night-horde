@@ -10,6 +10,7 @@
 // MAP=field|mire selects the run map (Issue #34); bots move at the map speed exactly as the browser predicts. A code variant
 // without maps ignores MAP and runs on its only (open) field.
 // Prints {N, pick, logs:[...], completion:[...]}; every log must come from an actual terminal Room.finish.
+import * as spearHand from './spear-hand.mjs';
 import { steerStorm, stormHand, stormDash } from './storm-hand.mjs';
 import { queueOffer, drainOffers, runToTerminal } from './sim-runner.mjs';
 const livingDodge = process.env.RULESET === 'living' && process.env.LIVING_DASH !== '0'
@@ -69,9 +70,12 @@ if (process.env.SIM_RECENT) {
 	if (process.env.LATE_HP) C.GROUP_LATE.hpPerMin = arr(process.env.LATE_HP);
 }
 
-const [nS = '2', runsS = '4', pick = 'smart', secS = String(MODES?.[MODE]?.seconds ?? 900), heroesCsv = 'knight,witch,ranger,herald,smith,stormcaller,alchemist,spearmaiden'] = process.argv.slice(2);
+const [nS = '2', runsS = '4', profile = 'smart', secS = String(MODES?.[MODE]?.seconds ?? 900), heroesCsv = 'knight,witch,ranger,herald,smith,stormcaller,alchemist,spearmaiden'] = process.argv.slice(2);
 const N = +nS, RUNS = +runsS, SECS = +secS;
+// Профили spear-human и spear-smart используют общие правила безопасного движения для #760.
 const heroes = heroesCsv.split(',');
+const spearAware = ['spear-human', 'spear-smart'].includes(profile);
+const pick = spearAware ? profile.slice(6) : profile;
 const dt = 1 / TICK_HZ;
 const PICK_W = [0.5, 0.3, 0.2];
 
@@ -275,6 +279,7 @@ function verbDashDir(r, h, human) {
 	const pressed = crowdAt(r, h.x, h.y, 200) >= (human ? 12 : 9) || h.hp < h.maxHp * 0.35;
 	switch (h.hero) {
 		case 'spearmaiden': {
+			if (spearAware) return spearHand.dash(r, h, human, DASH_DISTANCE);
 			// Into the line where enemies stand in single file; out to the calmest spot when pressed and no line.
 			const [n, dir] = lineDir(r, h, 260, 26);
 			if (n >= (human ? 5 : 4)) return dir;
@@ -532,6 +537,7 @@ function runOnce(k) {
 			}
 			const l = Math.hypot(vx, vy);
 			if (l > 0.01) { vx /= l; vy /= l; }
+			if (spearAware && h.hero === 'spearmaiden') [vx, vy] = spearHand.steer(r, h, vx, vy);
 			if (ATTENTIVE && h.pid === 1 && h.hero === 'stormcaller') [vx, vy] = steerStorm(r, h, [vx, vy], hand, DASH_DISTANCE);
 			else if (MOVES.size && h.hero === 'stormcaller') [vx, vy] = stormMoves(r, h, vx, vy);
 			plan.set(h.pid, [vx, vy]);

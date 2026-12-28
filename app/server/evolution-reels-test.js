@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { test } from 'node:test';
 import { evolutionCards, evolutionPairs } from '../public/shared/evolutions.js';
 import { MOVES } from '../public/shared/card-brief.js';
-import { HEROES } from '../public/shared/content.js';
+import { HEROES, ST } from '../public/shared/content.js';
 import { REELS } from '../public/shared/reels.js';
 
 // #709. The reels of the lobby: written by pm/reels, shown by evolution-reels.js.
@@ -47,4 +47,20 @@ test('the words follow the picture and name a movement of the player', () => {
 			if (move) assert.match(words, SAID[move], id);
 		});
 	}
+});
+
+test('#758 Заряд, шаг и раскол в записи обычного боя', () => {
+	const clip = JSON.parse(fs.readFileSync(new URL('../../pm/reels/alchemist-glass-run.json', import.meta.url)));
+	const offset = 2, length = 5;
+	const frames = clip.rows.filter(([ms, msg]) => msg.t === 's' && ms >= offset * 1000 && ms < (offset + length) * 1000);
+	const flask = msg => msg.p[0][16]?.[9];
+	const impact = frames.findIndex(([, msg]) => msg.fx.some(f => f[0] === 'forgefx' && f[2] === 40));
+	assert(impact > 0);
+	assert(frames.slice(0, impact).some(([, msg]) => flask(msg)?.[3]?.[0] > 0));
+	assert(frames.slice(0, impact).some(([, msg]) => flask(msg)?.[4]?.[6] === 3));
+	const enemies = frames[impact][1].e;
+	const glass = enemies.filter((v, i) => i % 6 === 5 && (v & ST.glass)).length;
+	assert.equal(glass, 3);
+	assert.equal(clip.glazed, glass);
+	assert(frames.slice(impact + 1).some(([, msg]) => msg.fx.some(f => f[0] === 'forgefx' && f[2] === 41)));
 });
