@@ -4022,5 +4022,103 @@
       64
     ],
     "bodyRadius": 0
+  },
+  "fall_ghoul": {
+    "file": "fall_ghoul.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 5,
+    "fps": 12,
+    "anchor": [
+      32,
+      60
+    ],
+    "bodyRadius": 14
+  },
+  "fall_skel": {
+    "file": "fall_skel.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 5,
+    "fps": 12,
+    "anchor": [
+      32,
+      60
+    ],
+    "bodyRadius": 13
+  },
+  "fall_bat": {
+    "file": "fall_bat.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 5,
+    "fps": 12,
+    "anchor": [
+      32,
+      60
+    ],
+    "bodyRadius": 10
+  },
+  "fall_wisp": {
+    "file": "fall_wisp.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 5,
+    "fps": 12,
+    "anchor": [
+      32,
+      60
+    ],
+    "bodyRadius": 8
+  },
+  "fall_brute": {
+    "file": "fall_brute.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 6,
+    "fps": 12,
+    "anchor": [
+      48,
+      92
+    ],
+    "bodyRadius": 22
+  },
+  "fall_spitter": {
+    "file": "fall_spitter.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 5,
+    "fps": 12,
+    "anchor": [
+      32,
+      60
+    ],
+    "bodyRadius": 12
+  },
+  "fall_bloater": {
+    "file": "fall_bloater.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 5,
+    "fps": 12,
+    "anchor": [
+      32,
+      60
+    ],
+    "bodyRadius": 13
   }
 }
