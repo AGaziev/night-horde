@@ -829,6 +829,7 @@ export class Game {
 		this.setGuards(msg.gd);
 		snap.rs = rescueRow(msg.rs, snap.pMap);
 		for (const ev of snap.fx) if (Array.isArray(ev)) {
+			if (ev[0] === 'buildring' && ev[5] === BLAST_RING && this.forgeLevels && snap.p.length > 4) snap.firecrackerVolley = true;
 			this.shotEvent(ev);
 			// The first segment can finish before the snapshot itself. Queue on
 			// receipt, then interpolate on the same display clock as the enemies.
@@ -1659,6 +1660,8 @@ export class Game {
 			const s = this.snaps[i];
 			// Effects play when the render clock reaches their snapshot; never lag more than two snapshots.
 			if (s.applied) continue;
+			// Числа урона и сердцевины одного залпа появляются на одном кадре.
+			if (s.firecrackerVolley && s.tm > rt) break;
 			// A contact right at the packet boundary must wait for the same
 			// clock as the crest, even within the usual 1 ms FX tolerance.
 			const wait = s.tm > rt + (s.lordHits ? 0 : .001) && i >= n - 2;
@@ -2007,12 +2010,22 @@ export class Game {
 				const returning = ev[5] === 1;
 				const x = +ev[1], y = +ev[2];
 				const blast = this.forgeLevels && ev[5] === BLAST_RING;
-				// В большом отряде одна свежая вспышка показывает соседние подрывы меток.
-				// Угасающая вспышка пропускает следующий удар. Заметно больший круг виден сразу.
-				if (blast && (snap?.p ?? this.view.b?.p)?.length > 4 && this.rings.some(q =>
-					q.blast && q.t < q.life * 2 / 3 && q.r1 >= r * .8 &&
-					(q.x - x) ** 2 + (q.y - y) ** 2 < (.75 * Math.min(q.r1, r)) ** 2)) break;
-				this.rings.push({ x, y, t: 0, life: 0.33, r0: returning ? r : r * 0.25, r1: returning ? r * 0.12 : r, color, fill: true, blast });
+				let born, blastCount, age = 0;
+				if (blast && (snap?.p ?? this.view.b?.p)?.length > 4) {
+					born = this.fxTm ?? snap?.tm;
+					age = born === undefined ? 0 : Math.max(0, this.view.tm - born);
+					if (age >= .33) break;
+					const near = this.rings.find(q => q.blastCount && q.r1 >= r * .8 &&
+						(born !== undefined && q.born !== undefined ? born - q.born : q.t) < .22 &&
+						(q.x - x) ** 2 + (q.y - y) ** 2 < (.75 * Math.min(q.r1, r)) ** 2);
+					if (near) {
+						near.blastCount = Math.min(4, near.blastCount + 1);
+						break;
+					}
+					blastCount = 1;
+				}
+				this.rings.push({ x, y, t: age, life: .33, r0: returning ? r : r * .25, r1: returning ? r * .12 : r,
+					color, fill: true, blast, born, blastCount });
 				break;
 			}
 			case 'zap':
