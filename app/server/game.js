@@ -2101,6 +2101,8 @@ export class Room {
 		if (win.length && this.time - win[win.length - 1].t < DMG_SAMPLE_S) return;
 		win.push({ t: this.time, phase: this.damagePhase(), by: { ...h.dmgBy } });
 		if (win.length > 1 + DMG_WINDOW_S / DMG_SAMPLE_S) win.shift();
+		// Когда снова набралось шесть секунд, возвращаем сравнение в открытый выбор.
+		if (h.offer) this.refreshDuoDps(h, true);
 	}
 
 	// Пока герой лежит, образцы не записываются, но время забега идёт.
@@ -2116,6 +2118,16 @@ export class Room {
 		let dealt = 0;
 		for (const id of ids) dealt += (h.dmgBy[id] ?? 0) - (old.by[id] ?? 0);
 		return Math.max(0, Math.round(dealt / span));
+	}
+
+	refreshDuoDps(h, missingOnly = false) {
+		const card = h.offer?.find(c => c.kind === 'duo');
+		if (!card || (missingOnly && card.now != null)) return;
+		const now = this.weaponDps(h, card.parts) ?? undefined;
+		if (card.now === now) return;
+		card.now = now;
+		h.offerEpochRequired = true;
+		this.sendOffer(h);
 	}
 
 	currentDuoCard(h, card) {
@@ -3671,6 +3683,7 @@ export class Room {
 			if (h.st !== 1 || h.offline) continue;
 			h.st = 0;
 			if (this.isLiving && h.offer) this.sendOffer(h);
+			else this.refreshDuoDps(h);
 			h.downCause = null;
 			h.rev = 0;
 			h.hp = h.maxHp * REVIVE_HP_FRACTION;
@@ -8590,6 +8603,7 @@ export class Room {
 	manualRevive(h, helpers, hold = null) {
 		h.st = 0;
 		if (this.isLiving && h.offer) this.sendOffer(h);
+		else this.refreshDuoDps(h);
 		h.downCause = null;
 		h.rev = 0;
 		h.hp = h.maxHp * liftHp(helpers);

@@ -296,3 +296,54 @@ test('при пересчёте открытой карточки после п�
 	assert.equal(h.offer[0].level, 2);
 	assert.equal(h.offer[0].now, undefined);
 });
+
+for (const lift of ['вручную', 'рассветом']) test(`открытая тройка при подъёме ${lift} получает свежий DPS без смены уровня`, () => {
+	const { r, heroes: [h, ally] } = scene('night', 2);
+	const offers = [];
+	r.send = (pid, msg) => { if (pid === h.pid && msg.t === 'lvl') offers.push(structuredClone(msg)); };
+	h.weapons = new Map(['whip', 'lightning'].map(id => [id, { lvl: 3, t: 0 }]));
+	r.updateCombos(h);
+	r.sampleDamage(h);
+	r.time = 6; h.dmgBy.whip = 600;
+	h.offer = r.makeChoices(h);
+	assert.equal(h.offer.length, 3);
+	assert.equal(h.offer[0].kind, 'duo');
+	h.queue = 2; r.sendOffer(h);
+	const [first] = offers;
+	assert.equal(first.choices[0].now, 100);
+
+	r.downHero(h, 'brute');
+	r.time += 120;
+	if (lift === 'вручную') r.manualRevive(h, [ally]);
+	else r.dawnRevive();
+	assert.equal(offers.length, 2, 'обновление до первого кадра поднятого героя');
+	const fresh = offers[1];
+	const expected = structuredClone(first.choices);
+	expected[0].now = undefined;
+	assert.deepEqual(fresh.choices, expected);
+	assert.equal(fresh.pending, first.pending);
+	assert.notEqual(fresh.offerEpoch, first.offerEpoch);
+	r.handle(h.pid, { t: 'pick', i: 0, offerEpoch: first.offerEpoch });
+	assert.deepEqual(h.offer, expected);
+	assert.equal(h.queue, 2);
+
+	if (lift === 'рассветом') {
+		r.handle(h.pid, { t: 'pick', i: 0, offerEpoch: fresh.offerEpoch });
+		assert.equal(h.duoRep.before, null);
+		return;
+	}
+	r.sampleDamage(h);
+	const count = offers.length;
+	for (let t = 1; t <= 6; t++) {
+		r.time++;
+		h.dmgBy.whip += 150;
+		r.sampleDamage(h);
+		if (t < 6) assert.equal(offers.length, count);
+	}
+	expected[0].now = 150;
+	assert.equal(offers.length, count + 1);
+	assert.deepEqual(offers.at(-1).choices, expected);
+	assert.equal(offers.at(-1).pending, 2);
+	r.handle(h.pid, { t: 'pick', i: 0, offerEpoch: offers.at(-1).offerEpoch });
+	assert.equal(h.duoRep.before, 150);
+});
