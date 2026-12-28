@@ -4,6 +4,7 @@ import { Room } from './game.js';
 import { HEROES, TICK_HZ } from '../public/shared/content.js';
 import { GUARD, gearOf, specs, options } from '../public/shared/arsenal.js';
 import { arsenalIncoming, arsenalRow, tickArsenal } from './arsenal-combat.js';
+import { smithyAction } from './smithy.js';
 import { colourLabs, heroVerbTick } from './hero-verbs.js';
 
 const dt = 1 / TICK_HZ;
@@ -128,6 +129,29 @@ test('#866 родное оружие достаёт второго босса, �
 		advance(60);
 		assert.ok(boss.hp < boss.maxHp, hero);
 	}
+});
+
+test('#866 заточка сразу усиливает удар клинка по живому боссу', () => {
+	const { room, h, cast, advance } = arena('knight');
+	const boss = room.spawnBoss('ram', [h], 1);
+	boss.x = 90;
+	boss.y = 0;
+	const maxHp = boss.maxHp;
+	room.rebuildGrid();
+	function strike() {
+		const hp = boss.hp;
+		cast();
+		advance(9);
+		return hp - boss.hp;
+	}
+	const blade = specs(h.hero, h.arsenal).harm * 1.07;
+	for (let i = 0; i < 3; i++) assert.ok(Math.abs(strike() - blade) < 1e-8);
+	h.level++;
+	h.smithyChoice = { id: 'card', options: ['edge'] };
+	smithyAction(room, h.pid, { t: 'smithy', id: 'card', i: 0 });
+	assert.equal(h.arsenal.edge, 1);
+	for (let i = 0; i < 3; i++) assert.ok(Math.abs(strike() - blade * 1.12) < 1e-8);
+	assert.equal(boss.maxHp, maxHp);
 });
 
 test('#866 болт попадает в заслон, а далёкий босс не отвлекает от ближней цели', () => {

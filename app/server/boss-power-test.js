@@ -119,6 +119,14 @@ console.log('run: OK');
 	assert.equal(bossPowerHp(0, 1000, 2475, measure, 8, true), bossPowerHp(0, 1000, 2475, measure, 8));
 	assert.equal(bossPowerHp(4, 1000, 2475, measure, 8, true), null);
 
+	const hpFor = boss => bossPowerHp(2, 4000, boss, measure, 1, true);
+	for (const type of ['ram', 'twin']) {
+		const boss = ENEMIES[type];
+		const single = hpFor(boss.hp);
+		const part = type === 'ram' ? boss.rest / (boss.rest + boss.dashTime) : 1 / (1 - boss.splitAt + boss.halfHp);
+		assert.ok(near(hpFor(boss), single * part), type);
+	}
+
 	const r = new Room('LIFE', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
 	r.setMode('lunch');
 	r.addPlayer(1, 'P1', 'smith');
@@ -128,25 +136,51 @@ console.log('run: OK');
 	r.time = 120;
 	const first = r.spawnBoss('twin', [h], 0);
 	r.time += 60;
-	assert.equal(first.bossGuard, undefined);
+	assert.equal(first.focusTarget, false);
 	assert.equal(r.hurtEnemy(first, 10, h), 10);
 
 	const twin = r.spawnBoss('twin', [h], 1);
 	twin.immuneT = r.time + 1;
 	assert.equal(r.hurtEnemy(twin, 100, h), 0);
-	assert.equal(twin.bossGuard.lastHit, null);
+	assert.equal(twin.focusTarget, true);
+	assert.equal(r.bossTrack.dealt, 0);
 	r.time += 60;
 	assert.equal(r.hurtEnemy(twin, 10, h), 10, 'ожидание перед первым ударом не даёт бонуса');
-	const second = r.hurtEnemy(twin, 10, h);
-	assert.ok(second > 0 && second < 10, 'соседние попадания усиливают защиту');
+	assert.equal(r.hurtEnemy(twin, 10, h), 10);
+	assert.equal(r.hurtEnemy(twin, 10, h), 10);
+	assert.equal(r.hurtEnemy(twin, 20, null), 20);
+	assert.equal(r.bossTrack.dealt, 30, 'урон окружения не измеряет силу оружия');
 	r.time += 35;
 	r.splitTwin(twin);
 	const halves = r.bosses.filter(e => e.group === twin.id);
 	assert.equal(halves.length, 2);
-	assert.equal(halves[0].bossGuard, halves[1].bossGuard);
-	const opening = r.hurtEnemy(halves[0], 10, h);
-	assert.ok(opening > 10 && opening <= 20, 'долгий перерыв открывает максимум одну ступень');
-	assert.ok(r.hurtEnemy(halves[1], 10, h) < opening, 'обе половины расходуют одно открытие');
-	assert.ok(near(r.bossTrack.dealt, 40), 'оценка следующего босса исключает поправку текущего боя');
+	for (const half of halves) {
+		assert.equal(half.focusTarget, true);
+		assert.equal(r.hurtEnemy(half, 10, h), 10);
+	}
+	assert.equal(r.bossTrack.dealt, 50);
+	for (const half of halves) { half.x = h.x; half.y = h.y; }
+	r.trackBossNear(1, [h]);
+	r.trackBossNear(1, [h]);
+	assert.equal(r.bossTrack.near, 2, 'две цели доступны в одну секунду');
+	r.hurtEnemy(halves[0], halves[0].hp + 1, h);
+	assert.equal(r.bossTrack.gearPower, undefined);
+	r.time++;
+	r.trackBossNear(1, [h]);
+	assert.equal(r.bossTrack.near, 3);
+	r.hurtEnemy(halves[1], halves[1].hp + 1, h);
+	const tracked = r.bossTrack;
+	assert.ok(tracked.gearPower > 0, 'сборка запомнена до награды за последнюю половину');
+	h.level++;
+	h.smithyChoice = { id: 'edge', options: ['edge'] };
+	r.handle(h.pid, { t: 'smithy', id: 'edge', i: 0 });
+	assert.ok(h.arsenal.edge);
+	const growth = r.forgeWeaponPower() / tracked.gearPower;
+	assert.ok(growth > 1);
+	// Замер внутри коридора, чтобы границы здоровья не скрыли поправку от карты.
+	tracked.near = tracked.dealt / 150;
+	const expected = g => bossPowerHp(2, soloHp(r, 'ram', 2), ENEMIES.ram, tracked, 1, true, g);
+	const ram = r.spawnBoss('ram', [h], 2);
+	assert.ok(near(ram.maxHp, expected(growth)) && ram.maxHp > expected(1));
 	console.log('forge: OK');
 }

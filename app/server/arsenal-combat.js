@@ -52,23 +52,6 @@ export function arsenalPackHp(nt, players) {
 	const late = Math.min(1, Math.max(0, (nt - 140) / 540));
 	return 1 - late * [0.46, 0.48, 0.48, 0.4, 0.31, 0.24, 0.19, 0.14][players - 1];
 }
-// Раны укрепляют защиту, а под непрерывным огнём босс устаёт. Восьмая часть полосы
-// даёт шесть секунд защиты. Долгий перерыв открывает только одну такую ступень.
-const GUARD_SECONDS = 6;
-const GUARD_LIMIT = 3 * GUARD_SECONDS;
-export function bossGuardMultiplier(guard, now) {
-	if (guard.lastHit !== null) guard.reserve = Math.max(-GUARD_LIMIT, guard.reserve - Math.min(GUARD_SECONDS, now - guard.lastHit));
-	guard.lastHit = now;
-	return 2 ** (-guard.reserve / GUARD_SECONDS);
-}
-
-export function recordBossWound(e, dealt) {
-	const guard = e.bossGuard;
-	// Половины делят запас защиты. Два barMax дают полное здоровье Двуликого до разделения.
-	const encounterHp = (e.barMax ? 2 * e.barMax : e.maxHp) * guard.healthScale;
-	guard.reserve = Math.min(GUARD_LIMIT, guard.reserve + 8 * GUARD_SECONDS * dealt / encounterHp);
-}
-
 // Each group gets a fixed coefficient, with separate budgets for packs and bosses.
 // No multiplier depends on time, earned levels or the number of items.
 function build(room, h, source, scale = 1) {
@@ -363,7 +346,7 @@ function aim(c, p, kind, range) {
 		const reach = bodyReach(c, range);
 		let nearest = null, best = Infinity;
 		for (const boss of c.room.bosses) {
-			if (boss.dead || !boss.bossGuard) continue;
+			if (boss.dead || !boss.focusTarget) continue;
 			const d = distance(p, boss);
 			if (d < best && (reach ? d <= reach + boss.r : d < range)) {
 				nearest = boss;

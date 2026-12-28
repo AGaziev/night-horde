@@ -53,12 +53,14 @@ export const bossHpScale = (seconds, players, slot = -1) => BOSS_HP.k * enemyHpS
 // A fast kill makes the next boss tougher, a slow one softer; the result stays within [floor, cap] × base.
 export const BOSS_POWER = { firstPow: 0.9, sec: [0, 86, 68, 68], groupPow: 0.4, ref: 2475, near: 400, minNear: 10, floor: 0.6, cap: 4 };
 // В Кузне первый бой измеряет урон всего отряда. Начиная со второй встречи, родное оружие целится в босса.
-const FORGE_BOSS_SECONDS = [0, 165, 145, 100];
+const FORGE_BOSS_SECONDS = [0, 145, 72, 46];
 export const FORGE_BOSS_DAMAGE = [1, 1, 1.09, 1.2, 1.26, 1.3, 1.35, 1.4];
-export const bossPowerHp = (slot, soloHp, defHp, prev, players = 1, forgeLevels = false) => {
+// Числовая база здоровья также поддерживается для расчёта без особенностей цели.
+export const bossPowerHp = (slot, soloHp, boss, prev, players = 1, forgeLevels = false, gearGrowth = 1) => {
 	const P = BOSS_POWER, n = Math.max(1, players);
 	if (slot < 0 || slot >= P.sec.length) return null;
 	if (slot === 0 || !prev) return soloHp * n ** P.firstPow;
+	const defHp = boss.hp ?? boss;
 	const base = soloHp * (n + 1) / 2;
 	const rate = prev.dealt / Math.max(P.minNear, prev.near);
 	if (forgeLevels) {
@@ -66,7 +68,11 @@ export const bossPowerHp = (slot, soloHp, defHp, prev, players = 1, forgeLevels 
 		const referenceHp = base / weight; // одинаковая поправка на тип у оценки и обеих границ
 		// Первый замер сделан без приоритета по боссу. С переходом на фокус каждый герой даёт хотя бы соло-долю.
 		const floorHp = slot === 1 ? soloHp * n * FORGE_BOSS_DAMAGE[n - 1] / weight : P.floor * referenceHp;
-		return Math.min(12 * referenceHp, Math.max(floorHp, rate * FORGE_BOSS_SECONDS[slot] * weight));
+		// Рогач уходит из прицела при рывке. У Двуликого один взмах может снять здоровье с обеих половин.
+		let seconds = FORGE_BOSS_SECONDS[slot];
+		if (boss.bk === 'ram') seconds *= boss.rest / (boss.rest + boss.dashTime);
+		if (boss.splitAt) seconds /= 1 - boss.splitAt + boss.halfHp;
+		return Math.min(12 * referenceHp, Math.max(floorHp, rate * gearGrowth * seconds * weight));
 	}
 	const want = rate * P.sec[slot] * n ** P.groupPow * defHp / P.ref;
 	return Math.min(P.cap * base, Math.max(P.floor * base, want));
