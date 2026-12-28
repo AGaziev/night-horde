@@ -1,4 +1,4 @@
-export { DASH, clipDash, dashBounds } from './mobility.js';
+export { DASH, clipDash, dashBounds, freeRingDashTime } from './mobility.js';
 // Shared game content and tuning. Imported by the server (Node ESM) and the browser.
 import { CONFLUENCES } from './confluences.js';
 
@@ -1421,7 +1421,7 @@ export const DUOS = {
 	firestep: {
 		name: 'Огненный рывок', icon: '⇢', parts: ['whip', 'trail'], tags: ['phys', 'fire'], sprite: 'icon_duo_firedash.png', offerPull: false, ruleSlot: true,
 		signaturePower: 2.6, // no walking trail: the fire comes from the dash; the blade alone still beats the parts (pm/duo-bench.mjs with and without DASH=1)
-		desc: 'Дуга клинка; рывок прорубает горящий коридор, оставляет огненную борозду и бьёт кольцом на приземлении. Рывок готов через 2,4/2,1/1,8 с',
+		desc: 'Дуга клинка; рывок прорубает горящий коридор, оставляет огненную борозду и бьёт кольцом на приземлении. Рывок готов через 2,4/2,1/1,8 с, с Кукловодом — через 6/5/4 с',
 		// dashCd replaces DASH.cooldown for the owner; pathW: corridor width; trailEvery: px between fire patches.
 		levels: [
 			{ dmg: 24, cd: 1.0, range: 145, arc: 150, back: 0, dashCd: 2.4, pathDmg: 30, pathW: 44, trailEvery: 30, trailR: 22, trailLife: 3, trailDmg: 4, trailTick: 0.3, burn: 5, landR: 120, landDmg: 20 },

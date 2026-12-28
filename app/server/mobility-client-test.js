@@ -23,6 +23,19 @@ test('action has bounded run/request identity and reconnect direction; cooldown 
  g.acceptDash({ run: 'run-a', request: g.pendingDash, ok: false, epoch: 1 }); assert.equal(g.dashWaiting, 0);
  g.frozen = true; assert.equal(g.requestDash(right), false); g.reset(); assert.equal(g.moveEpoch, 0); assert.equal(g.dashTravel, null);
 });
+for (const known of [true, false]) test(`#499 Бесплатный разворот сразу разрешает рывок внутрь, кольцо в снимке: ${known}`, () => {
+ const { g, sent } = setup();
+ const wall = snapshot(10, 426, 0);
+ if (known) wall.fin = [2, 75, 0, 0, 440, 440];
+ g.onSnapshot(wall);
+ assert.ok(g.requestDash(right));
+ accept(g, sent, { x: 426, cooldown: 0, readyAt: 10, serverNow: Date.now() - 100 });
+ assert.equal(g.local.x, 426);
+ assert.equal(g.local.fx, 1);
+ assert.equal(g.dashTravel, null);
+ assert.ok(g.requestDash({ vector: () => ({ x: -1, y: 0 }) }));
+ assert.equal(sent.at(-1).x, -1);
+});
 test('CEO55-1 delayed authoritative endpoint cancels travel instead of replaying 180px', () => {
  const { g, sent } = setup(); g.requestDash(right); accept(g, sent);
  g.onSnapshot(snapshot(.32, 180));

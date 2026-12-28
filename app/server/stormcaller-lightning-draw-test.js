@@ -117,7 +117,9 @@ test('Круг взрыва остаётся на земле во время п�
 });
 
 // Проверяем тот пакет, в котором сервер уже удалил цели, а экран ещё показывает удержание.
-function checkHeldPositions({ a, b }, targets, deaths, edge, renderer, contacts, beams) {
+function checkHeldPositions(game, targets, deaths, edge, renderer, contacts, beams) {
+	const { a, b } = game.view;
+	const handX = game.playerPos(1, {}).x + 16;
 	assert.equal(targets.filter(e => e.dead).length, deaths);
 	for (const [i, foe] of targets.entries()) {
 		const offset = a.eIdx.get(foe.id);
@@ -127,7 +129,7 @@ function checkHeldPositions({ a, b }, targets, deaths, edge, renderer, contacts,
 		} else if (foe.dead) {
 			assert(!b.eIdx.has(foe.id));
 			const centerX = a.e[offset + 2];
-			const fromX = i ? contacts[i - 1].x : a.pMap.get(1)[1] + 16;
+			const fromX = i ? contacts[i - 1].x : handX;
 			const x = centerX + (fromX > centerX ? 4 : -4);
 			const y = a.e[offset + 3] - 8 - (renderer.lightningLift?.get(foe.id) ?? 0);
 			assert.deepEqual([contacts[i].x, contacts[i].y], [x, y]);
@@ -213,7 +215,7 @@ function firstStep(t, me, { deaths = 0, key = false, edge = false } = {}) {
 			if (age < 0) {
 				heldFrames++;
 				if (game.view.b.tm === eventTime) {
-					checkHeldPositions(game.view, targets, deaths, edge, renderer, contacts, beams);
+					checkHeldPositions(game, targets, deaths, edge, renderer, contacts, beams);
 				}
 				assert(beams.every(b => b.frame === (me === 1 ? 2 : 4)));
 			} else {

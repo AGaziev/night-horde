@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-	TICK_HZ, MAX_ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, WEAPON_IDS, ENEMIES, REVIVE_SECONDS, HEROES, NO_TRAIT, heroTrait,
+	TICK_HZ, MAX_ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, WEAPON_IDS, ENEMIES, PURSUIT_SPEED, REVIVE_SECONDS, HEROES, NO_TRAIT, heroTrait,
 	ITEM_TYPES, ST, ELITE_AFFIXES, ELITE_HP_MUL, MAX_GEMS, SKIP_XP, REROLLS_START, PASSIVES, WEAPONS, RELICS, BREAK_TILE,
 	breakableAt, xpForNext, PLAYER_RADIUS, ITEMS, MAX_LEVEL, MAX_WEAPONS, MAX_PASSIVES, SHIELD_DIRS, SHIELD_SHIFT,
 	DUOS, DUO_IDS, DUO_BY_PAIR, duoKey, MAX_DUOS, SYNERGY_PER, EVOS, EVO_IDS, EVO_BY_WEAPON, EMBERS, teamXpMul,
@@ -379,7 +379,7 @@ console.log('over/again/leave: ok');
 		const e = r.spawnEnemy(type, [...r.heroes.values()], 1000);
 		e.x = x;
 		e.y = y;
-		e.speed = ENEMIES[type].speed;
+		e.speed = PURSUIT_SPEED[type] ?? ENEMIES[type].speed;
 		return e;
 	};
 	for (const id of ['knight', 'witch', 'ranger']) assert.deepEqual(heroTrait(id), { ...NO_TRAIT }, `${id} has no trait`);

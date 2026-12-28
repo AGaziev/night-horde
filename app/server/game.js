@@ -5614,7 +5614,7 @@ export class Room {
 	dashCooldown(h) {
 		if (this.isLiving) return livingDashCooldown(h.build.recovery);
 		if (h.arsenal) return spurCooldown(h.arsenal.dash || 0);
-		return firestepCooldown(this,h) ?? DASH.cooldown;
+		return firestepCooldown(this, h) ?? (this.isHorde ? DASH.hordeCooldown : DASH.cooldown);
 	}
 	// Damage a duo deals outside castWeapon (arcs, the dash corridor) carries the duo's power like its casts do.
 	withDuo(h, id, fn) {

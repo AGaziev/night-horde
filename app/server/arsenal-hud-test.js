@@ -247,6 +247,11 @@ test('#499 Все герои видят готовность рывка, зол�
 	}
 });
 
+test('Светлые стрелки Копейщицы обещают таран, золотые добавляют Частокол', () => {
+	assert.match(dashHint('spearmaiden', { spearmaidenFence: 1 }), /Светлые.*Таранный рывок.*Золотые.*Частокол/);
+	assert.doesNotMatch(dashHint('spearmaiden', {}), /Частокол/);
+});
+
 test('#676: planting arcs follow the server time, freeze with it and never outlive the news', () => {
 	const { game, show } = client('spearmaiden', ['flag', 'silk', 'silk']);
 	assert.equal(show([0, 0, 1, 50, 60]).plant, null);

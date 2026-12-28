@@ -177,6 +177,14 @@ test('#672: a co-op reconnect restores the queue silently, a fallen hero keeps t
 	assert.equal(game.smithy, hand);
 });
 
+test('#499 подсказка рывка обновляется при получении Частокола', t => {
+	const { hud, get } = scene(t);
+	hud.receive({ ...idle, items: ['dash'], stage: 1, level: 2 });
+	assert.doesNotMatch(get('hud-dash').title, /Частокол/);
+	hud.receive({ ...idle, items: ['dash', 'spearmaidenFence'], stage: 2, level: 3 });
+	assert.match(get('hud-dash').title, /Таранный рывок готов, Частокол заряжается/);
+});
+
 test('#672: per-rank movement, cooldown, spring, shield and banner follow the local build and snapshot', t => {
 	const { hud, get, game } = scene(t);
 	const items = ['boots', 'dash', 'boots', 'dash', 'flag', 'two', 'spring', 'spring'];

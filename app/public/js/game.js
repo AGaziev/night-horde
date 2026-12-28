@@ -2,7 +2,7 @@ import { poseLife } from '/shared/lord-motion.js';
 import { shopItem } from '/shared/shop.js';
 import { SHEETS } from '/shared/ogranka.js';
 // Client-side game state: own hero prediction, snapshot buffer with interpolation, effect events.
-import { HERO_VERBS, HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, TICK_HZ, SNAPSHOT_HZ, GEM_PULL_SPEED, ST, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, RELICS, RELIC_IDS, RELIC_SMOKE, RELIC_HORN, RELIC_LANTERN } from '/shared/content.js';
+import { HERO_VERBS, HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, TICK_HZ, SNAPSHOT_HZ, GEM_PULL_SPEED, ST, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, freeRingDashTime, RELICS, RELIC_IDS, RELIC_SMOKE, RELIC_HORN, RELIC_LANTERN } from '/shared/content.js';
 import { mapSpeedAt } from '/shared/maps.js';
 import { ROUTES } from '/shared/living-routes.js';
 import { HUNTS, WANDERER } from '/shared/living-encounters.js';
@@ -659,6 +659,7 @@ export class Game {
 	}
 
 	dashCooldown() {
+		if (this.ruleset === HORDE_RULESET) return DASH.hordeCooldown;
 		return this.forgeLevels ? this.arsenalBuild().stats.dash : DASH.cooldown;
 	}
 
@@ -1368,7 +1369,9 @@ export class Game {
 		const elapsed = Number.isFinite(msg.serverNow) ? Math.max(0, Math.min(DASH.duration, (Date.now() + this.serverOffset - msg.serverNow) / 1000)) : 0;
 		const fin = this.finale();
 		const ring = fin ? { cx: fin.cx, cy: fin.cy, r: Math.max(0, fin.r - PLAYER_RADIUS) } : null;
-		const travel = clipDash(msg.x, msg.y, msg.dx, msg.dy, elapsed, ring, dashBounds(this.arena, PLAYER_RADIUS));
+		// Ответ о бесплатном развороте может опередить снимок с кольцом.
+		const duration = msg.cooldown === 0 ? freeRingDashTime(msg.x, msg.y, msg.dx, msg.dy, ring, PLAYER_RADIUS) ?? 0 : DASH.duration;
+		const travel = clipDash(msg.x, msg.y, msg.dx, msg.dy, Math.min(elapsed, duration), ring, dashBounds(this.arena, PLAYER_RADIUS));
 		const start = msg.readyAt - (Number.isFinite(msg.cooldown) ? msg.cooldown : this.dashCooldown());
 		if (msg.cooldown !== 0 && this.ruleset !== 'living' && this.players.get(this.me)?.hero === 'spearmaiden') {
 			this.spearRamEpochs.set(this.me, msg.epoch);
@@ -1377,9 +1380,9 @@ export class Game {
 		}
 		this.local.x = travel.x; this.local.y = travel.y;
 		this.local.fx = msg.dx; this.local.fy = msg.dy;
-		this.dashTravel = elapsed < DASH.duration ? { x: msg.dx, y: msg.dy, left: DASH.duration - elapsed } : null;
+		this.dashTravel = elapsed < duration ? { x: msg.dx, y: msg.dy, left: duration - elapsed } : null;
 		this.dashReadyAt = msg.readyAt;
-		this.dashSyncAt = start + DASH.duration;
+		this.dashSyncAt = start + duration;
 		this.clampLocal();
 	}
 

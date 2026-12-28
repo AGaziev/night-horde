@@ -18,7 +18,9 @@ const DASHES = {
 	alchemist: () => true,
 };
 
-export const dashHint = () => ' Стрелки под героем означают, что рывок готов. Золотые — готов и приём.';
+export const dashHint = (hero, ranks) => hero === 'spearmaiden' && ranks?.spearmaidenFence
+	? ' Светлые стрелки — Таранный рывок готов, Частокол заряжается. Золотые — готов и запас Частокола.'
+	: ' Стрелки под героем означают, что рывок готов. Золотые — готов и приём.';
 
 export const canFire = state => state[0] > 0 && !!(state[6] & CAN_FIRE);
 
