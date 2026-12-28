@@ -15,7 +15,7 @@ import {
 	TICK_HZ, SNAPSHOT_HZ, MAX_PLAYERS, BLADE_MEND, RUN_SECONDS, MAX_ENEMIES, MAX_GEMS, PLAYER_RADIUS,
 	REVIVE_RADIUS, REVIVE_SECONDS, REVIVE_HP_FRACTION, reviveSpeedMul, PLAYER_IFRAMES, MAX_LEVEL,
 	MAX_WEAPONS, MAX_PASSIVES, BOSS_TIMES, xpForNext, forgeXpForNext, PLAYER_COLORS, HEROES, START_HEROES, HERO_VERBS, WEAPONS, PASSIVES,
-	BASE_MAGNET, GEM_PULL_SPEED, GEM_COOL, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, WEAPON_IDS, PASSIVE_IDS,
+	BASE_MAGNET, GEM_PULL_SPEED, GEM_COOL, ENEMIES, PURSUIT_SPEED, PVE_SHIELD_CHARGE, ENEMY_TYPES, PROJECTILE_KINDS, WEAPON_IDS, PASSIVE_IDS,
 	WAVES, enemyHpScale, spawnRateScale, SPAWN_DISTANCE, orbitAngle, NO_TRAIT, heroTrait, enemyDmgScale, INVASION, invasionCount, ELITE_EVERY_LATE,
 	passiveValue, baseMods, REROLLS_START, SKIP_XP, RARE_CHANCE, CHEST_RARE_CHANCE, CLOVER_FLOOR_LEVEL, HEAL_OFFER_HP, ST,
 	ELITE_START, ELITE_EVERY, ELITE_HP_MUL, ELITE_R_MUL, ELITE_CHEST_CHANCE, ELITE_AFFIXES,
@@ -70,7 +70,7 @@ import { runOgarki, hordeOgarki } from './wallet.js';
 import { sanitizeHat, hatOwned } from '../public/shared/hats.js';
 import { lordSoloHp, hatRunStats, hatTick, hatsOfRun, hatChatLine } from './hats-run.js';
 import { movingCircleImpact, circleOverlapsArc } from '../public/shared/combat-geometry.js';
-import { DASH } from '../public/shared/mobility.js';
+import { DASH, spurCooldown } from '../public/shared/mobility.js';
 import { sandboxOf, sandboxAction, sandboxPlay, sandboxSweep, sandboxTick } from './sandbox.js';
 import { requestDash, stepMobility, mobilitySnapshot, dashContactTime, hasActualDash } from './mobility.js';
 import { thundermarksCast, updatePoles, polesSnapshot, nighthunterCast, icefortressTick, breakStatue, firestepCast, firestepCooldown, startFireDash, updateFireDashes } from './duo-wave1.js';
@@ -3296,6 +3296,7 @@ export class Room {
 
 	spawnEnemy(type, alive, hpMul, position = null, { guard = false, hpNt = this.nt } = {}) {
 		const E = WANDERERS[type] ?? ENEMIES[type];
+		const speed = this.isLiving || this.isHorde ? E.speed : PURSUIT_SPEED[type] ?? E.speed;
 		const [x, y] = position ?? this.randomRingPos(alive);
 		// #206: CROWD multipliers press the ordinary horde only, never a boss (regular ones or the Lord).
 		const crowdHp = E.boss ? 1 : this.crowdHp * (guard ? 1 : this.entryFactor(hpNt)), dmgMul = enemyDmgScale(this.nt, this.heroes.size) * this.modeDmg * this.finDmg * (E.boss ? 1 : this.crowdDmg);
@@ -3304,7 +3305,7 @@ export class Room {
 			* (this.forgeLevels && !E.boss ? arsenalPackHp(this.nt, this.heroes.size) : 1);
 		const e = {
 			id: this.nextId++, type: TYPE_INDEX[E.body ?? type], def: E, x, y, hp, maxHp: hp,
-			speed: E.speed * (0.9 + Math.random() * 0.2), dmg: E.dmg * dmgMul, dmgMul, r: E.r, xp: E.xp * (this.peak?.xpMul ?? 1),
+			speed: speed * (0.9 + Math.random() * 0.2), dmg: E.dmg * dmgMul, dmgMul, r: E.r, xp: E.xp * (this.peak?.xpMul ?? 1),
 			dead: false, zig: type === 'wisp', phase: Math.random() * Math.PI * 2, oh: null,
 			boss: E.boss === true, ai: E.ai ?? null, bk: E.bk ?? null, bs: 0, bt: 0, bcd: 2, dcd: 1, vulnT: 0, group: 0, tx: 0, ty: 0, bvx: 0, bvy: 0, split: false,
 			slow: 0, slowT: 0, frozenT: 0, thawT: 0, knockT: 0, rootT: 0, wetT: 0, markT: 0, markMul: 0,
@@ -3314,6 +3315,7 @@ export class Room {
 			fuseBy: null, exploded: false, auxT: 0, fa: 0, born: this.time, hpMinute: Math.floor(hpNt / 60),
 			stunT: 0, statueUntil: 0, statueOwner: null, chain: null, netAt: null, netStunT: 0, // #231 wave 1
 		};
+		if (speed !== E.speed && type !== 'bat' && type !== 'wisp') e.closePace = E.speed / speed;
 		if (this.isLiving && !e.boss) e.speed *= 1.07;
 		if (E.ai === 'shield' && alive.length) e.fa = Math.atan2(alive[0].y - y, alive[0].x - x);
 		if (this.isHorde) { e.hordeNt = this.nt; e.hordeSource = 'ambient'; this.horde.confine(e); }
@@ -3870,8 +3872,12 @@ export class Room {
 				}
 				if (taunters.length) [best, bd] = this.tauntTarget(e, taunters, best, bd);
 				if (e.elite) this.eliteTick(e, best, dt);
+				const d = Math.sqrt(bd) || 1;
+				// В последней длине рывка передний ряд идёт обычным шагом. На двух длинах погоня достигает полной скорости.
+				const pace = e.closePace && d < 2 * DASH.distance
+					? e.closePace + (1 - e.closePace) * Math.max(0, d / DASH.distance - 1) : 1;
 				if (e.frozenT > now || e.rootT > now || e.stunT > now) {
-					if (lockDelivered(e, best, alive, now, dt, speedMul * (this.horde?.combat.unitSpeedMul(e) ?? 1) * (fog && this.events.inFog(e) ? FOG_DEF.speedMul : 1), this.grid, e.r + MAX_ENEMY_R, SEPARATION_NEIGHBORS, this.isHorde)) controlTick(e, now, dt, 'lock', this.controlCredited);
+					if (lockDelivered(e, best, alive, now, dt, pace * speedMul * (this.horde?.combat.unitSpeedMul(e) ?? 1) * (fog && this.events.inFog(e) ? FOG_DEF.speedMul : 1), this.grid, e.r + MAX_ENEMY_R, SEPARATION_NEIGHBORS, this.isHorde)) controlTick(e, now, dt, 'lock', this.controlCredited);
 					// A locked sniper's windup runs on with its fading lanes: once they are gone, it aims anew after the lock,
 					// but not within a snapshot of their end, so the old lanes are off every screen before the new ones.
 					if (e.ai === 'sniper' && e.windT > 0 && (e.windT -= dt) <= 0) {
@@ -3881,12 +3887,11 @@ export class Room {
 					continue;
 				}
 				let dx = best.x - e.x, dy = best.y - e.y;
-				const d = Math.sqrt(bd) || 1;
 				dx /= d;
 				dy /= d;
 				// Stop at contact distance so enemies don't stack on the player.
 				const controlScale = (e.slowT > now ? 1 - e.slow : 1) * (e.dragT > now ? 1 - e.drag : 1);
-				let speed = (e.slowT > now ? e.speed * (1 - e.slow) : e.speed) * speedMul;
+				let speed = (e.slowT > now ? e.speed * (1 - e.slow) : e.speed) * speedMul * pace;
 				speed *= this.horde?.combat.unitSpeedMul(e) ?? 1;
 				if (e.dragT > now) speed *= 1 - e.drag; // affinity «Вязкость»: a slow that is not cold
 				if (fog && this.events.inFog(e)) speed *= FOG_DEF.speedMul;
@@ -4113,7 +4118,7 @@ export class Room {
 
 	// Charge: a red lane for dashWarn seconds, a straight dash, then a rest. `allowed` — may start a new charge.
 	dashTick(e, t, d, dt, allowed) {
-		const E = e.def;
+		const E = e.ai === 'shield' && !this.isLiving && !this.isHorde ? PVE_SHIELD_CHARGE : e.def;
 		if (e.bs === 'aim') {
 			e.bt -= dt;
 			if (e.bt <= 0) {
@@ -4123,8 +4128,9 @@ export class Room {
 			return true;
 		}
 		if (e.bs === 'dash') {
+			const travel = E === PVE_SHIELD_CHARGE ? Math.min(dt, e.bt) : dt;
 			e.bt -= dt;
-			this.bossStep(e, e.bvx, e.bvy, E.dashSpeed, dt);
+			this.bossStep(e, e.bvx, e.bvy, E.dashSpeed, travel);
 			if (e.bt <= 0) {
 				e.bs = 'rest';
 				e.bt = E.rest;
@@ -5626,8 +5632,8 @@ export class Room {
 	get maxEnemyR() { return MAX_ENEMY_R; }
 	dashCooldown(h) {
 		if (this.isLiving) return livingDashCooldown(h.build.recovery);
-		if (h.arsenal) return DASH.cooldown - .24 * (h.arsenal.dash || 0);
-		return firestepCooldown(this,h) ?? DASH.cooldown;
+		if (h.arsenal) return spurCooldown(h.arsenal.dash || 0);
+		return firestepCooldown(this, h) ?? (this.isHorde ? DASH.hordeCooldown : DASH.cooldown);
 	}
 	// Damage a duo deals outside castWeapon (arcs, the dash corridor) carries the duo's power like its casts do.
 	withDuo(h, id, fn) {

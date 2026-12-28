@@ -419,6 +419,9 @@ export class SmithyUI {
 
 	start() {
 		this.stop();
+		if (this.game.ruleset === 'horde') {
+			$('hud-dash').title = '180 ед. за 0,15 с. Базовая перезарядка ' + this.game.dashCooldown() + ' с. Во время рывка можно получить урон.';
+		}
 		if (this.game.smithy) {
 			const levels = this.game.forgeLevels;
 			$('hud-smithy').hidden = false;
@@ -485,9 +488,10 @@ export class SmithyUI {
 			if (msg.levels) {
 				this.meters = el('div', 'arsenal-meters');
 				this.badges = [];
-				head.replaceChildren(levelHead(this.hero, this.game.arsenalBuild(), msg.stage, msg.aid, this.badges, msg.picks), this.meters);
+				const build = this.game.arsenalBuild();
+				head.replaceChildren(levelHead(this.hero, build, msg.stage, msg.aid, this.badges, msg.picks), this.meters);
 				const seconds = String(+this.game.dashCooldown().toFixed(2)).replace('.', ',');
-				$('hud-dash').title = '180 ед. за 0,15 с. Перезарядка ' + seconds + ' с. Во время рывка можно получить урон.' + dashHint(this.hero);
+				$('hud-dash').title = '180 ед. за 0,15 с. Перезарядка ' + seconds + ' с. Во время рывка можно получить урон.' + dashHint(this.hero, build.ranks);
 			} else if (msg.items) head.replaceChildren(...itemHead(this.hero, msg));
 			else {
 				head.replaceChildren(weaponHead(this.hero, msg));

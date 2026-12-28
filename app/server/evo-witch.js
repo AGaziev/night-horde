@@ -1,5 +1,6 @@
 // #685. A dash anchors the native double. The lure can divert an ordinary
 // pursuer of its own witch only while the whole approach is clear of players.
+import { takeDashMove } from './mobility.js';
 import { PLAYER_RADIUS } from '../public/shared/content.js';
 import { segmentDistance2 } from '../public/shared/mobility.js';
 import { copyPosition } from '../public/shared/sabbath.js';
@@ -16,6 +17,7 @@ const EPS = 1e-8, RADIUS = 288;
 export function dash(room, h) {
 	const hold = h.verb?.hold;
 	if (!h.arsenal?.sabbath || !h.arsenalState || !hold || hold.until <= room.time || !usable(room, h)) return;
+	if (!takeDashMove(room, h)) return;
 	h.arsenalState.evo = {
 		...hold, blast: !!h.arsenal.cackle, finale: room.fin, born: room.time,
 		pulling: new Set(), joined: new Set(), copies: [],

@@ -302,7 +302,7 @@ for (const wall of [false, true]) {
 		const impact = room.snapshot();
 		assert.deepEqual([...keys.values()], [false, true]);
 		const contact = impact.fx.find(ev => ev[0] === 'hit' && ev[1] === origin + 259);
-		assert.equal(contact[3], 44);
+		assert.equal(contact[3], HERO_VERBS.spearmaiden.dmg);
 		for (const { game } of tabs.values()) {
 			const frame = tm => {
 				game.clockRef = 0;
@@ -341,3 +341,15 @@ for (const wall of [false, true]) {
 		}
 	});
 }
+
+test('Рывок в упор в кольцо не рисует таран ни по ответу, ни по чужому лучу в снимке', () => {
+	const g = new Game({ send() {} });
+	g.me = 1;
+	g.begin({ mobilityRun: 'wall', players: [{ pid: 1, hero: 'spearmaiden' }] });
+	const p = [1, 426, 0, 100, 100, 1, 0, 10, 0, 0, 1, 0];
+	g.onSnapshot({ tm: 10, p: [p] });
+	assert(g.requestDash({ vector: () => ({ x: 1, y: 0 }) }));
+	g.acceptDash({ run: 'wall', request: g.pendingDash, ok: true, epoch: 1, x: 426, y: 0, dx: 1, dy: 0, readyAt: 10, cooldown: 0 });
+	g.onSnapshot({ tm: 10.05, p: [p], mob: [[1, 1, 10, .1, 0]], fx: [['buildbeam', 426, 0, 686, 0]] });
+	assert.equal(g.spearRams.size, 0);
+});

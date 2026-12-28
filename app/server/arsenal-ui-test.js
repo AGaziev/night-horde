@@ -177,6 +177,14 @@ test('#672: a co-op reconnect restores the queue silently, a fallen hero keeps t
 	assert.equal(game.smithy, hand);
 });
 
+test('#499 подсказка рывка обновляется при получении Частокола', t => {
+	const { hud, get } = scene(t);
+	hud.receive({ ...idle, items: ['dash'], stage: 1, level: 2 });
+	assert.doesNotMatch(get('hud-dash').title, /Частокол/);
+	hud.receive({ ...idle, items: ['dash', 'spearmaidenFence'], stage: 2, level: 3 });
+	assert.match(get('hud-dash').title, /Таранный рывок готов, Частокол заряжается/);
+});
+
 test('#672: per-rank movement, cooldown, spring, shield and banner follow the local build and snapshot', t => {
 	const { hud, get, game } = scene(t);
 	const items = ['boots', 'dash', 'boots', 'dash', 'flag', 'two', 'spring', 'spring'];
@@ -187,7 +195,7 @@ test('#672: per-rank movement, cooldown, spring, shield and banner follow the lo
 	hud.receive({ ...idle, items, stage: items.length, level: items.length + 1 });
 	assert.equal(game.speedMul(), 1.16);
 	assert.equal(game.dashCooldown(), specs('spearmaiden', gearOf(items)).dash);
-	assert.match(get('hud-dash').title, /11,52/);
+	assert.match(get('hud-dash').title, /2,32/);
 	const head = get('smithy-head');
 	assert.match(head.textContent, /Пружина ×2/);
 	assert.match(head.textContent, /2\/3/);
@@ -201,7 +209,7 @@ test('#672: per-rank movement, cooldown, spring, shield and banner follow the lo
 	hud.start();
 	hud.receive(first);
 	assert.equal(game.speedMul(), 1);
-	assert.equal(game.dashCooldown(), 12);
+	assert.equal(game.dashCooldown(), 2.8);
 	assert.equal(hud.panel.hidden, true);
 	game.begin({ ...start, ruleset: 'living' });
 	assert.equal(game.forgeLevels, false);

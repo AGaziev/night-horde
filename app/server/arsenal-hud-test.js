@@ -200,7 +200,7 @@ test('#676: two clients of one room, only the living owner has signs, a revive s
 	foe(200);
 	let [mine, other] = send();
 	assert.deepEqual([mine.cap, mine.stored, mine.fire], [3, 1, true]);
-	assert.deepEqual([other.cap, other.fire, other.dash, other.plant, other.flag], [0, false, false, null, null]);
+	assert.deepEqual([other.cap, other.fire, other.dash, other.plant, other.flag], [0, false, true, null, null]);
 	h.st = 1;
 	advance(1);
 	[mine, other] = send();
@@ -227,7 +227,7 @@ test('#676: two to five cells, brackets need a charge and a target', () => {
 	assert.equal(client('spearmaiden', [], 1, {}).show([1, 0, 0, 0, 0, 0, 1]), null);
 });
 
-test('#676: arrows mean a ready dash together with the hero’s own rule', () => {
+test('#499 Все герои видят готовность рывка, золото означает и готовый приём', () => {
 	const bell = HERO_VERBS.herald.max, full = HERO_VERBS.ranger.full, none = [0, 0, 0, 0, 0];
 	for (const [hero, verb, state, wanted] of [
 		['stormcaller', [1, 0], none, false], ['stormcaller', [2, 0], none, true],
@@ -237,13 +237,19 @@ test('#676: arrows mean a ready dash together with the hero’s own rule', () =>
 		['knight', [1, 11, 1], none, false], ['smith', [99, 1], none, false],
 	]) {
 		const { game, show } = client(hero, []);
-		assert.equal(show(state, { verb }).dash, wanted, hero + ' ' + verb);
+		assert.equal(show(state, { verb }).dash, true, hero);
+		assert.equal(show(state, { verb }).charged, wanted, hero + ' ' + verb);
 		assert.equal(show(state, { verb, wait: 3 }).dash, false, hero + ' waits for the dash');
 		show(state, { verb });
 		game.dashWaiting = performance.now() + 1000;
 		assert.equal(signals(game, game.latest().at).dash, false, hero + ' already dashing');
-		assert.equal(!dashHint(hero), ['knight', 'smith'].includes(hero));
+		assert.match(dashHint(), /рывок готов/);
 	}
+});
+
+test('Светлые стрелки Копейщицы обещают таран, золотые добавляют Частокол', () => {
+	assert.match(dashHint('spearmaiden', { spearmaidenFence: 1 }), /Светлые.*Таранный рывок.*Золотые.*Частокол.*4,5 с/);
+	assert.doesNotMatch(dashHint('spearmaiden', {}), /Частокол/);
 });
 
 test('#676: planting arcs follow the server time, freeze with it and never outlive the news', () => {
@@ -320,4 +326,61 @@ test('#676: the way to the own flag appears off the screen only, signs stay unde
 	const at = call => src.indexOf(call);
 	assert.ok(at('this.drawEnemies(ctx, view, now)') < at('this.drawSigns(ctx, game)'));
 	for (const threat of ['this.drawGuards(', 'this.drawWarnEdges(', 'this.drawHostile(']) assert.ok(at('this.drawSigns(ctx, game)') < at(threat), threat);
+});
+
+test('#499 Шабаш доживает при втором рывке. Свой запас виден после ключа и дельты', () => {
+	const { room, h } = arena('witch', ['sabbath', 'cackle', 'dash', 'dash', 'dash', 'dash', 'dash']);
+	const own = client('witch', []).game, ally = client('knight', [], 2).game;
+	const encoder = new SnapshotEncoder({ e: 6, g: 4, z: 4, tr: 6, it: 4 }), decoder = new SnapshotDecoder();
+	const snap = () => {
+		const packet = encoder.encode(room.snapshot());
+		const wire = decoder.decode(structuredClone(packet.isKey ? packet.key() : packet.delta));
+		for (const game of [own, ally]) game.onSnapshot(wire);
+		return signals(own, own.latest().at);
+	};
+	const press = request => room.handle(1, { t: 'dash', x: 1, y: 0, run: room.runLog.id, expiresAt: Date.now() + 1000, request });
+	const first = snap();
+	assert.equal(first.charged, true);
+	const at = room.time;
+	press(1);
+	const held = h.verb.hold;
+	assert.equal(held.until, at + 2.5);
+	const travel = n => { for (let i = 0; i < n; i++) room.tick(dt); };
+	travel(52);
+	const ready = snap();
+	assert.equal(ready.dash, true);
+	assert.equal(ready.charged, false);
+	assert.equal(signals(ally, ally.latest().at).dash, true);
+	press(2);
+	assert.equal(h.verb.hold, held);
+	assert.equal(h.arsenalStats.sabbath, 1);
+	travel(319);
+	assert.equal(snap().charged, true);
+	press(3);
+	assert.equal(h.arsenalStats.sabbath, 2);
+});
+
+for (const [hero, card, period] of [
+	['knight', 'knightSpringboard', 9], ['ranger', 'rangerHeads', 8], ['herald', 'heraldStreet', 10],
+]) test('#499 Повторный рывок расходует только готовый запас: ' + card, () => {
+	const { room, h } = arena(hero, [card]);
+	const advance = ticks => { for (let i = 0; i < ticks; i++) room.tick(dt); };
+	const press = request => room.handle(h.pid, { t: 'dash', request, run: room.runLog.id,
+		expiresAt: Date.now() + 1000, x: 1, y: 0 });
+	advance(2);
+	const start = room.time;
+	press(1);
+	advance(5);
+	assert.equal(h.dashMoveReadyAt, start + period);
+	assert.equal(h.arsenalStats[card], 1);
+	advance(85);
+	press(2);
+	assert.equal(h.moveEpoch, 2);
+	advance(5);
+	assert.equal(h.arsenalStats[card], 1);
+	assert.equal(h.dashMoveReadyAt, start + period);
+	advance(period * TICK_HZ - 94);
+	press(3);
+	advance(5);
+	assert.equal(h.arsenalStats[card], 2);
 });
