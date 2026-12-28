@@ -330,31 +330,51 @@ test('#733: союзник в (640, 148) получает стрелку сра�
 	}
 });
 
-test('#733: союзник в (640, 128) при открытом баннере видит стрелку на луче все десять кадров', t => {
-	const { r, game } = scene([hero(1, 0, 0, false), hero(2, 0, -292), hero(3, 130, 40, false), hero(4, -110, 30, false)]);
-	r.camY = -60;
+// Девять букв по обе стороны центра (72 px), обводка 1,5 px; здоровье на y + 22.
+function drawNamedPlayer(r, game, ctx, playerY) {
+	r.dpr = 1;
 	game.me = 1;
-	game.view.b.it = [];
-	const { hud, rect } = pointerHud(r);
-	hud.set('#hud-boss', rect(400, 122, 880, 153));
-	hud.set('#banner', rect(196, 207, 1084, 282));
-	const moves = t.mock.method(PointerGlide.prototype, 'move');
-	let expectedY = 327;
-	const positions = [];
-	for (let i = 0; i < 10; i++) {
-		const a = r.arrowList(game, Math.PI / 12 + i / 60).find(a => a.kind === 'down');
-		assert.ok(a, `стрелка видна в кадре ${i + 1}`);
-		assert.equal(moves.mock.callCount(), i + 1, 'одно скольжение за кадр');
-		const flash = 1 + 0.7 * (1 - i / 60 / 1.2);
-		const radius = Math.ceil((Math.hypot(11, 10) + 1) * 1.35 * flash * 1.15);
-		const nearestY = hud.get('#banner').bottom + 3 + radius;
-		assert.equal(a.size, radius);
-		expectedY += (nearestY - expectedY) * (1 - Math.exp(-14 / 60));
-		positions.push(a.y.toFixed(3));
-		assert.deepEqual([a.x, a.ang], [640, -Math.PI / 2]);
-		assert.ok(Math.abs(a.y - expectedY) < 0.001 && a.y >= nearestY - 0.001);
+	ctx.getTransform = () => ({ a: 1, b: 0, c: 0, d: 1, e: 640, f: playerY });
+	game.players.get(1).name = 'Щ'.repeat(18);
+	r.drawPlayers(ctx, game, 0);
+	return { left: 566.5, right: 713.5, top: playerY - 40.5, bottom: playerY + 32 };
+}
+
+test('#733: при падении в (640, 128) стрелка десять кадров указывает на союзника сбоку от своего героя', t => {
+	for (const playerY of [360, 420]) {
+		const { r, game, ctx } = scene([hero(1, 0, 0, false), hero(2, 0, 128 - playerY),
+			hero(3, 130, 40, false), hero(4, -110, 30, false)]);
+		r.camY = 360 - playerY;
+		game.me = 1;
+		game.view.b.it = [];
+		const { hud, rect } = pointerHud(r);
+		const own = drawNamedPlayer(r, game, ctx, playerY);
+		hud.set('#hud-boss', rect(400, 122, 880, 153));
+		hud.set('#banner', rect(196, 207, 1084, 282));
+		const moves = t.mock.method(PointerGlide.prototype, 'move');
+		const positions = [];
+		let expectedX = 0;
+		for (let i = 0; i < 10; i++) {
+			const a = r.arrowList(game, Math.PI / 12 + i / 60).find(a => a.kind === 'down');
+			assert.ok(a, `стрелка видна в кадре ${i + 1}`);
+			assert.equal(moves.mock.callCount(), i + 1);
+			const radius = Math.ceil((Math.hypot(11, 10) + 1) * 1.35 * (1.7 - 0.7 * i / 60 / 1.2) * 1.15);
+			assert.equal(a.size, radius);
+			const side = Math.sign(a.x - 640);
+			const edge = 640 + side * (72 + 1.5 + 3 + radius);
+			expectedX = i ? expectedX + (edge - expectedX) * (1 - Math.exp(-14 / 60)) : edge;
+			assert.ok(Math.abs(a.x - expectedX) < 0.001);
+			assert.equal(a.y, playerY);
+			assert.equal(a.ang, Math.atan2(128 - a.y, 640 - a.x));
+			for (const b of pointerBoxes(a.x, a.y, a.cap, r.captionSize(a), a.size)) {
+				assert.ok(b.r <= own.left - 2.999 || b.l >= own.right + 2.999 || b.t >= own.bottom + 2.999 || b.b <= own.top - 2.999);
+				assert.ok(b.t >= 282 + 2.999);
+			}
+			positions.push(a.x.toFixed(3));
+		}
+		moves.mock.restore();
+		t.diagnostic(`y = ${playerY}, x по кадрам: ${positions.join(', ')}`);
 	}
-	t.diagnostic(`Кадры 1–10, x = 640, y = ${positions.join(', ')}`);
 });
 
 function pointerScene(rows) {
@@ -389,13 +409,13 @@ test('pointers: the fallen take their places first, every ally has an own one in
 
 // Независимый эталон вырезает из поля занятые прямоугольники. В каждом оставшемся
 // прямоугольнике ближайшую точку даёт проекция цели, а на луче — конец отрезка.
-function nearestInField(target, size, caption, panels) {
+function nearestInField(target, size, caption, panels, hero = { left: 608, right: 672, top: 312, bottom: 392 }) {
 	const dx = target.x - 640, dy = target.y - 360, distance = Math.hypot(dx, dy);
 	const c = distance ? dx / distance : 0, s = distance ? dy / distance : -1;
 	const outside = target.x < 0 || target.x > 1280 || target.y < 0 || target.y > 720;
 	const edge = outside ? Math.min(612 / Math.abs(c), 332 / Math.abs(s)) : distance;
 	const anchor = outside ? { x: 640 + edge * c, y: 360 + edge * s } : target;
-	if (outside) panels = [...panels, { left: 608, right: 672, top: 328, bottom: 392 }];
+	panels = [...panels, hero];
 	const offset = Math.min((caption.w / 2 + size) / Math.abs(c), (caption.h / 2 + size) / Math.abs(s));
 	const icon = [-size, -size, size, size];
 	const label = [-c * offset - caption.w / 2, -s * offset - caption.h / 2,
@@ -414,7 +434,7 @@ function nearestInField(target, size, caption, panels) {
 	}
 	const body = size + 32;
 	cut(target.x - body, target.y - body, target.x + body, target.y + body);
-	let ray = Infinity, beside = Infinity, spots = [];
+	let ray = Infinity, beside = Infinity, spots = [], hasSide = false;
 	const span = (lo, hi, origin, step) => step ? [(lo - origin) / step, (hi - origin) / step].sort((a, b) => a - b)
 		: lo <= origin && origin <= hi ? [-Infinity, Infinity] : [Infinity, -Infinity];
 	for (const [l, t, r, b] of cells) {
@@ -422,11 +442,16 @@ function nearestInField(target, size, caption, panels) {
 		const first = Math.max(0, x[0], y[0]), last = Math.min(edge, x[1], y[1]);
 		if (last >= first) ray = Math.min(ray, edge - last);
 		const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
-		const nearest = { x: clamp(anchor.x, l, r), y: clamp(anchor.y, t, b) };
-		const d = Math.hypot(nearest.x - anchor.x, nearest.y - anchor.y);
-		if (d < beside - 1e-9) spots = [];
-		beside = Math.min(beside, d);
-		if (d <= beside + 1e-9) spots.push(nearest);
+		for (const [minX, maxX, side] of [[l, Math.min(r, hero.left - 3 - size), true],
+			[Math.max(l, hero.right + 3 + size), r, true], [l, r, false]]) {
+			if (minX > maxX || (hasSide && !side)) continue;
+			if (side && !hasSide) { beside = Infinity; hasSide = true; }
+			const nearest = { x: clamp(640, minX, maxX), y: clamp(360, t, b) };
+			const d = Math.hypot(nearest.x - 640, nearest.y - 360);
+			if (d < beside - 1e-9) spots = [];
+			beside = Math.min(beside, d);
+			if (d <= beside + 1e-9) spots.push(nearest);
+		}
 	}
 	// Доли прямого пути, покрытые свободными ячейками, должны сомкнуться от 0 до 1.
 	function clearPath(from, to) {
@@ -447,8 +472,9 @@ function nearestInField(target, size, caption, panels) {
 }
 
 function pointerGrid() {
-	const { r } = scene([hero(1, 0, 0, false)]);
+	const { r, game, ctx } = scene([hero(1, 0, 0, false)]);
 	const { hud, rect } = pointerHud(r);
+	const own = drawNamedPlayer(r, game, ctx, 360);
 	const bar = rect(400, 122, 880, 153), banner = rect(196, 207, 1084, 282);
 	const name = 'Аванпост 2 · 2582 ед.', caption = { w: 144, h: 18 };
 	r.overlay.labelSizes = new Map([['✦ ' + name, caption]]);
@@ -462,13 +488,13 @@ function pointerGrid() {
 		if (a && now != null) r.glideArrows([a], now);
 		if (a) for (const b of pointerBoxes(a.x, a.y, a.cap, caption, size)) {
 			assert.ok(b.l >= 3.999 && b.t >= 3.999 && b.r <= 1276.001 && b.b <= 716.001);
-			for (const p of hud.values()) {
+			for (const p of [...hud.values(), own]) {
 				assert.ok(b.r <= p.left - 2.999 || b.l >= p.right + 2.999 || b.b <= p.top - 2.999 || b.t >= p.bottom + 2.999);
 			}
 		}
 		return a;
 	}
-	return { r, rect, hud, panels, frame, field: (target, size) => nearestInField(target, size, caption, [...hud.values()]) };
+	return { r, rect, hud, panels, frame, field: (target, size) => nearestInField(target, size, caption, [...hud.values()], own) };
 }
 
 test('#733: сетка 1280×720, ближайшая стрелка с подписью при смене полосы и баннера', t => {
@@ -482,7 +508,7 @@ test('#733: сетка 1280×720, ближайшая стрелка с подп�
 		counts[!spots.length ? 'impossible' : Number.isFinite(ray) ? 'ray' : 'beside']++;
 		cases++;
 		if (!spots.length) return assert.equal(a, null);
-		const ang = x === 640 && y === 360 ? -Math.PI / 2 : Math.atan2(y - 360, x - 640);
+		const ang = Number.isFinite(ray) ? Math.atan2(y - 360, x - 640) : Math.atan2(y - a.y, x - a.x);
 		assert.ok(a?.placed && Math.abs(a.ang - ang) < 1e-9 && clearPath(a, a));
 		assert.ok(spots.some(p => Math.hypot(a.x - p.x, a.y - p.y) < 0.001), JSON.stringify({ x, y, size }));
 	}
@@ -541,13 +567,23 @@ test('#733: если баннер закрыл путь, указатель пе
 		return a;
 	};
 	hud.set('#hud-boss', rect(400, 122, 880, 153));
-	assert.ok(frame(1)?.placed);
-	hud.set('#banner', rect(196, 207, 1084, 282));
+	const first = frame(1);
+	assert.ok(first?.placed);
+	// Справа от баннера остаётся свободный отрезок луча перед героем.
+	hud.set('#banner', rect(196, 207, 455, 282));
+	assert.ok(pointerBoxes(first.x, first.y, first.cap, { w: 144, h: 18 }, 42)
+		.some(b => b.l < 455 && b.r > 196 && b.b > 207 && b.t < 282));
 	const next = frame(1 + 1 / 60);
 	const field = nearestInField(target, 42, { w: 144, h: 18 }, [...hud.values()]);
 	assert.ok(next?.placed && Number.isFinite(field.ray));
 	assert.ok(Math.abs(Math.hypot(next.x - target.x, next.y - target.y) - field.ray) < 0.001);
 	assert.ok(frame(1 + 19 / 60)?.placed);
+	hud.set('#banner', rect(196, 207, 1084, 282));
+	const blocked = nearestInField(target, 42, { w: 144, h: 18 }, [...hud.values()]);
+	assert.equal(blocked.ray, Infinity);
+	const side = frame(1.8);
+	assert.ok(blocked.spots.some(p => Math.hypot(p.x - side.x, p.y - side.y) < 0.001));
+	assert.equal(side.ang, Math.atan2(target.y - side.y, target.x - side.x));
 	hud.set('#banner', rect(0, 0, 1280, 720));
 	assert.equal(frame(2), null);
 	hud.delete('#banner');

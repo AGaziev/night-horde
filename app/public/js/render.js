@@ -4551,6 +4551,7 @@ export class Renderer {
 		// Draw lifters before the fallen without reordering the snapshot.
 		const fallen = this.fallenRows ??= [];
 		if (!ownLayer) {
+			this.heroPanel = null;
 			targets.length = fallen.length = 0;
 			for (const row of b.p) if (row[P.st] === 1) fallen.push(row);
 		}
@@ -4662,6 +4663,11 @@ export class Renderer {
 				ctx.textAlign = 'center';
 				continue;
 			}
+			if (me && this.arrowBox) {
+				const name = textBounds(ctx, meta.name, nx, ny);
+				this.protectHero(ctx, Math.min(x - 32, name.left), Math.min(y - 32, name.top),
+					Math.max(x + 32, name.right), Math.max(y + 32, name.bottom));
+			}
 			ctx.strokeText(meta.name, nx, ny);
 			ctx.fillStyle = me ? '#ffffff' : meta.color;
 			ctx.fillText(meta.name, nx, ny);
@@ -4766,6 +4772,17 @@ export class Renderer {
 		return m.v > 25;
 	}
 
+	// Объединяем нарисованные части героя в CSS-пикселях с учётом камеры, тряски и позы.
+	protectHero(ctx, left, top, right, bottom) {
+		const m = ctx.getTransform();
+		const b = this.heroPanel ??= { l: Infinity, t: Infinity, r: -Infinity, b: -Infinity };
+		for (const x of [left, right]) for (const y of [top, bottom]) {
+			const px = (m.a * x + m.c * y + m.e) / this.dpr, py = (m.b * x + m.d * y + m.f) / this.dpr;
+			b.l = Math.min(b.l, px); b.r = Math.max(b.r, px);
+			b.t = Math.min(b.t, py); b.b = Math.max(b.b, py);
+		}
+	}
+
 	drawHeroSprite(ctx, s, x, y, color, fx, fy, now, me, moving, pid, meta = null, marker = true) {
 		const r = 14;
 		ctx.fillStyle = 'rgba(0,0,0,0.38)';
@@ -4800,6 +4817,10 @@ export class Renderer {
 			ctx.globalAlpha = alpha;
 		}
 		const k = moving ? walkFrame(s, now, pid) : 0, scale = ART * r / (s.body || r);
+		if (me && this.arrowBox) {
+			const left = x - (ux < -0.2 ? s.cw - s.ax : s.ax) * scale, top = y + HERO_FOOT - s.ay * scale;
+			this.protectHero(ctx, left, top, left + s.cw * scale, top + s.ch * scale);
+		}
 		if (meta?.hat) this.drawHat(ctx, s, k, x, y + HERO_FOOT, scale, ux < -0.2, meta, now, pid);
 		blit(ctx, apart ? dress(s, null, 'own') : s, k, x, y + HERO_FOOT, scale, ux < -0.2);
 	}
@@ -5374,8 +5395,9 @@ export class Renderer {
 			Object.assign(a, glide.move(a.id, a.x, a.y, now, a.canSlide));
 			// Подпись лежит на прямой через текущее место стрелки, в том числе во время скольжения.
 			if (a.placed) {
-				const cap = Math.atan2(a.y - this.h / 2, a.x - this.w / 2);
-				a.cap = !a.captionFits || a.captionFits(a.x, a.y, cap) ? cap : a.ang;
+				const cap = Math.atan2(a.y - (this.arrowOrigin?.y ?? this.h / 2), a.x - (this.arrowOrigin?.x ?? this.w / 2));
+				if (a.captionFits?.(a.x, a.y, cap)) a.cap = cap;
+				if (a.aim) a.ang = Math.atan2(a.aim.y - a.y, a.aim.x - a.x);
 			}
 		}
 		glide.sweep(now);
@@ -5573,14 +5595,12 @@ export class Renderer {
 		B.banner = banner;
 		B.protected = [boss, banner].filter(Boolean);
 		const ltrb = o => ({ l: o.left, t: o.top, r: o.right, b: o.bottom });
-		function updatePanels() {
-			B.panels = [...B.fixed, ...B.protected.map(ltrb)];
-			B.bubblePanels = B.panels.concat(B.passing);
-		}
-		if (!refresh) {
-			updatePanels();
-			return;
-		}
+		if (refresh) this.measureFixedArrowBox(B, now, ltrb);
+		B.panels = [...B.fixed, ...B.protected.map(ltrb)];
+		B.bubblePanels = B.panels.concat(B.passing);
+	}
+
+	measureFixedArrowBox(B, now, ltrb) {
 		B.at = now;
 		B.w = this.w;
 		B.h = this.h;
@@ -5602,7 +5622,6 @@ export class Renderer {
 		B.fixed = [...B.obs, ...this.hudRects(ARROW_PANELS)].map(ltrb);
 		if (r.width) B.fixed.push({ l: B.mmX, t: B.mmY, r: r.right + 16, b: r.bottom + 16 });
 		B.passing = B.soft.map(ltrb);
-		updatePanels();
 	}
 
 	// A place on the line to the target, clear of the panels (#695). In a window too tight for that:
@@ -5612,14 +5631,14 @@ export class Renderer {
 		const B = this.arrowBox;
 		const outerSize = B.protected?.length ? null : a.kind === 'down' ? ARROW_SIZE_DOWN : a.size ?? ARROW_SIZE;
 		a.size ??= Math.ceil(ARROW_RADIUS * (1 + ARROW_PULSE));
-		const spot = B.panels && turnedPointer({ w: this.w, h: this.h, origin: this.arrowOrigin, target: s,
-			caption: this.captionSize(a), size: a.size, hard: B.panels, soft: B.passing, taken: this.edgeTaken }, outerSize);
+		const desktop = this.w >= 1280 && this.h >= 720;
+		const spot = B.panels && turnedPointer({ w: this.w, h: this.h, origin: this.arrowOrigin, hero: this.heroPanel, target: s,
+			caption: this.captionSize(a), size: a.size, hard: B.panels, soft: B.passing, taken: this.edgeTaken }, outerSize, desktop);
 		if (spot) {
 			this.edgeTaken?.push(...spot.boxes);
-			return Object.assign(a, { x: spot.x, y: spot.y, ang: spot.ang, cap: spot.cap, size: spot.size ?? a.size,
-				canSlide: spot.canSlide, captionFits: spot.captionFits, placed: true });
+			return Object.assign(a, spot, { placed: true });
 		}
-		if (B.panels && this.w >= 1280 && this.h >= 720) return null;
+		if (desktop && B.panels) return null;
 		const cx = this.w / 2, cy = this.h / 2;
 		const dx = s.x - cx, dy = s.y - cy;
 		const kx = dx > 0 ? (B.r - cx) / dx : dx < 0 ? (B.l - cx) / dx : Infinity;
@@ -5658,7 +5677,7 @@ export class Renderer {
 		return this.overlay?.measureArrowCaption?.(a.kind, text) ?? this.overlay?.labelSizes?.get(text) ?? { w: Math.min(220, 14 + 8 * text.length), h: 18 };
 	}
 
-	// Off the left HUD and boss bar; with `soft`, also off the banner and toasts; with `taken`, also off
+	// Off the left HUD, boss bar and banner; with `soft`, also off toasts; with `taken`, also off
 	// this frame's pointers placed before.
 	edgeClear(x, y, a, soft = true, taken = true) {
 		const B = this.arrowBox, hitRect = (b, o) => b.r > o.left && b.l < o.right && b.b > o.top && b.t < o.bottom;

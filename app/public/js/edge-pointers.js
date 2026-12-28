@@ -49,30 +49,32 @@ function nearestOnRay(bounds, occupied, cx, cy, dx, dy, max) {
 	return null;
 }
 
-// Вне луча ближайший центр лежит напротив цели или на границах препятствий.
-function nearestBeside(bounds, occupied, target) {
+// Ближайший центр сбоку от героя лежит на границе одного из препятствий.
+function nearestBeside(bounds, occupied, cx, cy, hero, size) {
 	const { l, r, t, b } = bounds;
-	const xs = new Set([Math.max(l, Math.min(r, target.x)), l, r]);
-	const ys = new Set([Math.max(t, Math.min(b, target.y)), t, b]);
+	const xs = new Set([Math.max(l, Math.min(r, cx)), l, r]);
+	const ys = new Set([Math.max(t, Math.min(b, cy)), t, b]);
 	for (const o of occupied) {
 		for (const x of [o.l, o.r]) if (x >= l && x <= r) xs.add(x);
 		for (const y of [o.t, o.b]) if (y >= t && y <= b) ys.add(y);
 	}
-	let best = null, distance = Infinity;
+	let best = null, distance = Infinity, lateral = false;
 	for (const x of xs) for (const y of ys) {
-		const d = (x - target.x) ** 2 + (y - target.y) ** 2;
-		if (d < distance && !occupied.some(box => contains(box, x, y))) {
-			best = { x, y };
-			distance = d;
-		}
+		const d = (x - cx) ** 2 + (y - cy) ** 2;
+		const side = x + size <= hero.l - GAP + EPS || x - size >= hero.r + GAP - EPS;
+		if ((lateral && !side) || (side === lateral && d >= distance)) continue;
+		if (occupied.some(box => contains(box, x, y))) continue;
+		lateral = side;
+		best = { x, y };
+		distance = d;
 	}
 	return best;
 }
 
-function layout({ w, h, origin, target, caption, size, hard, soft = [], taken = [] }, beside, outer = false) {
+export function placePointer({ w, h, origin, hero, target, caption, size, hard, soft = [], taken = [], iconSize = size }, beside = false, outer = false) {
 	const cx = origin?.x ?? w / 2, cy = origin?.y ?? h / 2, dist = Math.hypot(target.x - cx, target.y - cy);
 	const dx = dist ? (target.x - cx) / dist : 0, dy = dist ? (target.y - cy) / dist : -1;
-	const ang = dist ? Math.atan2(target.y - cy, target.x - cx) : -Math.PI / 2;
+	const ang = Math.atan2(dy, dx);
 	const shape = pointerBoxes(0, 0, ang, caption, size);
 	const bounds = { l: EDGE, r: w - EDGE, t: EDGE, b: h - EDGE };
 	for (const ink of shape) {
@@ -86,30 +88,30 @@ function layout({ w, h, origin, target, caption, size, hard, soft = [], taken = 
 	const edgeX = dx > 0 ? w - EDGE - cx : cx - EDGE, edgeY = dy > 0 ? h - EDGE - cy : cy - EDGE;
 	const edge = Math.max(0, Math.min(dx ? edgeX / Math.abs(dx) : Infinity, dy ? edgeY / Math.abs(dy) : Infinity));
 	const max = outside ? edge : dist;
-	const anchor = outside ? { x: cx + dx * edge, y: cy + dy * edge } : target;
+	hero ??= { l: cx - BODY, r: cx + BODY, t: cy - 48, b: cy + BODY };
 
 	// Размеры значка и подписи превращают панели в запрещённые области для одной точки.
-	const expand = boxes => boxes.flatMap(o => shape.map(ink => ({
+	const expand = (boxes, inks = shape) => boxes.flatMap(o => inks.map(ink => ({
 		l: o.l - GAP - ink.r, r: o.r + GAP - ink.l, t: o.t - GAP - ink.b, b: o.b + GAP - ink.t,
 	})));
 	const panels = [...hard, ...taken];
-	// При отходе от края заэкранная подсказка должна оставить видимым самого игрока.
-	if (outside) panels.push({ l: cx - BODY, r: cx + BODY, t: cy - BODY, b: cy + BODY });
-	const occupied = expand(panels);
+	// У краевого указателя подпись может стоять ближе, чем кончик пульсирующей стрелки.
+	const icon = { l: -iconSize, r: iconSize, t: -iconSize, b: iconSize };
+	const heroBlocks = expand([hero], [icon, shape[1]]);
+	const occupied = [...expand(panels), ...heroBlocks];
 	const body = BODY + size;
 	occupied.push({ l: target.x - body, r: target.x + body, t: target.y - body, b: target.y + body });
 	const passes = soft.length ? [[...occupied, ...expand(soft)], occupied] : [occupied];
-	const searches = [obstacles => nearestOnRay(bounds, obstacles, cx, cy, dx, dy, max)];
-	if (beside) searches.push(obstacles => nearestBeside(bounds, obstacles, anchor));
-	for (const search of searches) for (const obstacles of passes) {
-		const spot = search(obstacles);
+	for (const side of beside ? [false, true] : [false]) for (const obstacles of passes) {
+		const spot = side ? nearestBeside(bounds, obstacles, cx, cy, hero, size)
+			: nearestOnRay(bounds, obstacles, cx, cy, dx, dy, max);
 		if (!spot) continue;
 		if (outer && Math.hypot(spot.x - cx, spot.y - cy) < edge * (obstacles === occupied ? 0.45 : 0.62)) continue;
 		// Проверяем прямой путь от прошлого положения с размерами стрелки этого кадра.
 		function canSlide(x, y) {
-			if (x < bounds.l - EPS || x > bounds.r + EPS || y < bounds.t - EPS || y > bounds.b + EPS) return false;
+			if (!outer && (x < bounds.l - EPS || x > bounds.r + EPS || y < bounds.t - EPS || y > bounds.b + EPS)) return false;
 			const vx = spot.x - x, vy = spot.y - y;
-			return !obstacles.some(box => {
+			return !(outer ? heroBlocks : obstacles).some(box => {
 				const cut = rayInterval(box, x, y, vx, vy);
 				if (!cut || cut.hi <= 0 || cut.lo >= 1) return false;
 				const f = (Math.max(0, cut.lo) + Math.min(1, cut.hi)) / 2;
@@ -121,37 +123,34 @@ function layout({ w, h, origin, target, caption, size, hard, soft = [], taken = 
 			const [, box] = pointerBoxes(x, y, cap, caption, size);
 			const clear = o => box.r <= o.l - GAP + EPS || box.l >= o.r + GAP - EPS
 				|| box.b <= o.t - GAP + EPS || box.t >= o.b + GAP - EPS;
-			return box.l >= PAD - EPS && box.r <= w - PAD + EPS && box.t >= PAD - EPS && box.b <= h - PAD + EPS
+			if (outer) return clear(hero);
+			return clear(hero) && box.l >= PAD - EPS && box.r <= w - PAD + EPS && box.t >= PAD - EPS && box.b <= h - PAD + EPS
 				&& panels.every(clear) && (obstacles === occupied || soft.every(clear));
 		}
-		return { ...spot, ang, cap: ang, captionFits, boxes: pointerBoxes(spot.x, spot.y, ang, caption, size), canSlide };
+		const aim = side ? { ...target } : null;
+		return { ...spot, ang: side ? Math.atan2(target.y - spot.y, target.x - spot.x) : ang, cap: ang, aim,
+			boxes: pointerBoxes(spot.x, spot.y, ang, caption, size), canSlide, captionFits };
 	}
 	return null;
 }
-
-export function placePointer(opts) { return layout(opts, false); }
 
 // Для обычной заэкранной цели сохраняем выбор соседней прямой у края (#695).
 const TURNS = [0, .12, -.12, .24, -.24, .36, -.36, .5, -.5, .65, -.65, .8, -.8];
-function outerPointer(opts) {
-	const cx = opts.origin?.x ?? opts.w / 2, cy = opts.origin?.y ?? opts.h / 2;
-	const dx = opts.target.x - cx, dy = opts.target.y - cy;
-	for (const turn of TURNS) {
-		const c = Math.cos(turn), s = Math.sin(turn);
-		const target = turn ? { x: cx + dx * c - dy * s, y: cy + dx * s + dy * c } : opts.target;
-		const spot = layout({ ...opts, target }, false, true);
-		if (spot) return { x: spot.x, y: spot.y, cap: spot.cap, ang: Math.atan2(dy, dx), boxes: spot.boxes, size: opts.size };
-	}
-	return null;
-}
-
-export function turnedPointer(opts, outerSize) {
-	const { target, w, h } = opts;
+export function turnedPointer(opts, outerSize, field = true) {
+	const { w, h, target, origin } = opts;
 	if (outerSize != null && (target.x < 0 || target.x > w || target.y < 0 || target.y > h)) {
-		const spot = outerPointer({ ...opts, size: outerSize });
-		if (spot) return spot;
+		const cx = origin?.x ?? w / 2, cy = origin?.y ?? h / 2;
+		const dx = target.x - cx, dy = target.y - cy;
+		const compact = { ...opts, iconSize: opts.size, size: outerSize };
+		for (const turn of TURNS) {
+			const c = Math.cos(turn), s = Math.sin(turn);
+			const ray = turn ? { x: cx + dx * c - dy * s, y: cy + dx * s + dy * c } : target;
+			const spot = placePointer({ ...compact, target: ray }, false, true);
+			if (spot) return { ...spot, ang: Math.atan2(dy, dx), size: outerSize };
+			if (!turn && field && !placePointer(compact)) return placePointer(opts, true);
+		}
 	}
-	return layout(opts, true);
+	return field ? placePointer(opts, true) : null;
 }
 
 const RATE = 14; // 1/s: how fast a pointer closes the way to its new place
