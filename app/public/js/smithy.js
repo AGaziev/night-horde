@@ -31,6 +31,7 @@ const BONUSES = {
 // #692. A hand with an evolution opens closed: keys meant for the previous card land on the cover. Milliseconds.
 // A live burst of picks lasts up to 3.2 s with under 0.5 s between the keys, so silence opens the hand, not a limit.
 export const COVER = { open: 900, quiet: 600, step: 50 };
+const PATIENCE = 3000; // ms without an answer before the hand opens again
 const LEARN = 6; // seconds the line about a new evolution stays above the hand
 const evolves = choice => choice.options.some(id => common[id]?.[1] >= 6);
 const healing = (build, hp) => (build.items ? ' · +' : ' · Кольчуга +') + hp + ' ОЗ';
@@ -473,8 +474,10 @@ export class SmithyUI {
 		if (!!msg.levels !== !!this.game.forgeLevels) return;
 		if ((msg.flightRevision ?? 0) < (prev.flightRevision ?? 0)) return;
 		if (!Number.isFinite(msg.tm) || msg.tm < prev.tm || msg.stage < prev.stage) return;
-		// During a reading pause several hands can have identical timestamps.
-		if (msg.levels && (msg.level < prev.level || msg.rerolls > prev.rerolls || (msg.aidSpent ?? 0) < (prev.aidSpent ?? 0))) return;
+		// During a reading pause several hands can have identical timestamps. Rerolls say nothing about the order:
+		// a reward may add one.
+		if (msg.rev <= prev.rev) return;
+		if (msg.levels && (msg.level < prev.level || (msg.aidSpent ?? 0) < (prev.aidSpent ?? 0))) return;
 		// Item stages advance on settlement, legacy stages advance on offer.
 		// The initial item hand and the previous idle status both have stage zero.
 		if (!msg.items && msg.stage === prev.stage && !prev.choice && msg.choice) return;
@@ -753,7 +756,16 @@ export class SmithyUI {
 			if (this.covered()) return true;
 			this.pending = { t: 'smithy', id, i: action };
 		}
-		this.net.send(this.pending);
+		// A frozen solo run sends no snapshots, so the wait has its own timer. Asking again is safe:
+		// to a hand it has already changed the server only answers with the current state.
+		const asked = this.pending;
+		clearTimeout(this.patience);
+		this.patience = setTimeout(() => {
+			if (this.pending !== asked) return;
+			this.pending = null;
+			this.sync();
+		}, PATIENCE);
+		this.net.send(asked);
 		this.sync();
 		return true;
 	}

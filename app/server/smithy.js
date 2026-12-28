@@ -134,7 +134,7 @@ export function sendSmithy(room, h, reward = null, heal = 0) {
 	if (reward && (h.smithy.items || reward !== 'pick')) h.smithyRewards.push([Math.round(room.time * 10) / 10, reward]);
 	const next = nextStep(room.smithyClock);
 	room.send(h.pid, {
-		t: 'smithy', ...smithyBuild(h.smithy), tm: roundTime(room.time), choice: h.smithyChoice,
+		t: 'smithy', rev: room.smithyRev = (room.smithyRev ?? 0) + 1, ...smithyBuild(h.smithy), tm: roundTime(room.time), choice: h.smithyChoice,
 		// `aidSpent` only grows, so a late packet can't put a used bandage back into the HUD.
 		...(h.momentIndex !== undefined ? { flight: h.flight ? { ...h.flight } : null, flightRevision: h.flightRevision ?? 0, nextFlight: nextMoment(room, h) } : {}),
 		...(h.smithy.levels ? { pending: pending(h), rerolls: h.rerolls, aid: h.vitals.aid, aidSpent: h.vitals.spent }
@@ -152,6 +152,9 @@ export function smithyAction(room, pid, msg) {
 			if (h.evoTurn >= 0 && choice) offerLevel(room, h);
 			return sendSmithy(room, h);
 		}
+		// The answer to an accepted choice may be lost. A repeat with its old number takes nothing and brings the state.
+		const current = msg.t === 'evolution-pick' ? h.flight?.id : h.flight ? null : choice?.id;
+		if (msg.t !== 'evolution-focus' && msg.id !== current) return sendSmithy(room, h);
 		if (h.flight) {
 			const f = h.flight;
 			if (msg.id !== f.id || room.time >= f.until || !Number.isInteger(msg.i) || !f.options[msg.i]) return;
