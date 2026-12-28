@@ -417,6 +417,7 @@ export class Renderer {
 			this.drawItemZones(ctx, game, now);
 			this.drawSteams(ctx, game, now);
 			this.drawBanners(ctx, game, now);
+			this.lightningLift?.clear();
 			collectSkins(this, game);
 			if (game.forgeLevels) {
 				this.drawPlacedWeapons(ctx, game, now);
@@ -940,7 +941,7 @@ export class Renderer {
 
 	drawGems(ctx, view, now) {
 		const { a, b, t } = view;
-		const g = b.g;
+		const g = t < 1 && b.beforeBreakGems || b.g;
 		if (!g.length) return;
 		// #123: pixel gems from the Codex sheet; the soft tier glow under them stays an effect layer.
 		// #156: tier + 4 is a cooled gem («Хвост кометы»): its own sheet, an ember glow and, while it crawls, a spark tail.
@@ -1220,7 +1221,7 @@ export class Renderer {
 
 	drawEnemies(ctx, view, now) {
 		const b = view.b;
-		const e = b.e;
+		const e = view.t < 1 && b.beforeBreakEnemies || b.e;
 		const cnt = this.ecount;
 		cnt.fill(0);
 		const p = this.tmp;
@@ -1229,7 +1230,7 @@ export class Renderer {
 		for (let i = 0; i + E_STRIDE <= e.length; i += E_STRIDE) {
 			const type = e[i + 1] | 0;
 			if (type < 0 || type >= TYPE_COUNT) continue;
-			lerpEnemy(view, i, p);
+			lerpEnemy(view, i, p, e);
 			if (!this.visible(p.x, p.y) && !BOSS_SET.has(type)) continue;
 			const st = e[i + 5] | 0;
 			if (st & ST.elite) {
@@ -1274,6 +1275,13 @@ export class Renderer {
 		ctx.fill();
 
 		this.drawWindupWarnings(ctx, cnt, now);
+		// Тени и круги атаки используют координаты земли. Поднимаем только тела.
+		if (this.lightningLift?.size) {
+			for (let ty = 0; ty < TYPE_COUNT; ty++) {
+				for (let k = 0; k < cnt[ty]; k++) this.ey[ty][k] -= this.lightningLift.get(this.eid[ty][k]) ?? 0;
+			}
+			for (const el of elites) el.y -= this.lightningLift.get(el.id) ?? 0;
+		}
 		// #701: those who cannot hurt lie under those who can.
 		for (this.pass = 1; this.pass < 3; this.pass++) for (let ty = 0; ty < TYPE_COUNT; ty++) if (!BOSS_SET.has(ty)) this.drawType(ctx, ty, cnt[ty], now);
 		this.pass = 0;

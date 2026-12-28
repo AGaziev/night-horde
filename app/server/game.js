@@ -1273,6 +1273,7 @@ export class Room {
 		this.arrivals = [];
 		this.entrySize = null;
 		this.fx = [];
+		this.enemyDrops = null;
 		this.pendingFan = null;
 		this.hitFx = 0;
 		this.heatJumps = 0;
@@ -5726,7 +5727,7 @@ export class Room {
 		let xp = e.beaconT > this.time ? e.xp * EVOS.beacon.levels[0].xpMul : e.xp;
 		const inFog = this.events.inFog(e);
 		if (inFog) xp *= FOG_DEF.xpMul;
-		this.dropGem(e.x, e.y, gold ? xp * GOLD_GEM_MUL : xp, gold);
+		this.dropGem(e.x, e.y, gold ? xp * GOLD_GEM_MUL : xp, gold, e.id);
 		if (inFog) this.runLog?.fog(this, gold ? xp * GOLD_GEM_MUL : xp);
 		this.events.onKill(e, h);
 		if (e.def.special && e.ai !== 'flee') this.runLog?.special(this, e, 'killed');
@@ -5744,7 +5745,7 @@ export class Room {
 		if (e.elite && !e.outpost) {
 			if (e.elite === 'volatile') this.addBlast(e.x, e.y, VOLATILE_R, ENEMIES.bloater.blastDmg, ENEMIES.bloater.blastEnemyDmg, h, 2, ENEMIES.bloater.fuse);
 			if (Math.random() < ELITE_CHEST_CHANCE * (1 + luck)) this.dropItem('chest', e.x, e.y);
-			else this.dropGem(e.x + 12, e.y, e.xp * GOLD_GEM_MUL, true);
+			else this.dropGem(e.x + 12, e.y, e.xp * GOLD_GEM_MUL, true, e.id);
 		}
 		if (h && h.st === 0 && !e.boss && Math.random() < DEW_DROP.chance * (h.hp < h.maxHp * DEW_DROP.lowHp ? DEW_DROP.lowMul : 1)) this.dropItem('dew', e.x, e.y);
 		if (e.def === ENEMIES.brute && this.time >= this.nextMagnetT) {
@@ -5851,7 +5852,7 @@ export class Room {
 		if (b.owner) this.breakAround(b.x, b.y, b.r, b.owner);
 	}
 
-	dropGem(x, y, xp, gold = false) {
+	dropGem(x, y, xp, gold = false, enemyId) {
 		let cool = false;
 		if (this.gems.length >= MAX_GEMS) {
 			// G1: fold the gem farthest from every player into the new one, so XP never drifts out of reach.
@@ -5886,7 +5887,9 @@ export class Room {
 			this.gems[wi] = this.gems[this.gems.length - 1];
 			this.gems.pop();
 		}
-		this.gems.push({ id: this.nextId++, x, y, xp, gold, pull: null, born: this.time, cool, base: xp,
+		const id = this.nextId++;
+		if (enemyId !== undefined && this.smithyClock?.forgeLevels) (this.enemyDrops ??= []).push(enemyId, id);
+		this.gems.push({ id, x, y, xp, gold, pull: null, born: this.time, cool, base: xp,
 			...(this.smithyClock?.forgeLevels ? { from: { x, y } } : {}) });
 	}
 
@@ -8989,6 +8992,11 @@ export class Room {
 			fx: this.fx, boss: bossBar, op: outpostSnapshot(this), trophy: ps.filter(h => h.victoryBanner).map(h => h.pid),
 			wardGift: ps.flatMap(h => { const gift=activeWardGift(h,this.time);return gift?[[h.pid,gift.until]]:[]; }),
 		};
+		if (this.enemyDrops) {
+			// Удержанную цель мог добить напарник в том же пакете. Клиент выберет ID своей видимой цепи.
+			if (this.fx.some(ev => ev[0] === 'forgefx' && ev[2] === 74)) msg.stormDrops = this.enemyDrops;
+			this.enemyDrops = null;
+		}
 		if (zLooks) msg.zLooks = zLooks;
 		if (this.emberTimes) {
 			msg.emberTimes = this.emberTimes;

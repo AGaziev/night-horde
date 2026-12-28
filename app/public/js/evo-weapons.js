@@ -45,11 +45,11 @@ function each(renderer, game, visit) {
 		if (!module) continue;
 		const state = gear[8] || null, extra = gear[9] || null;
 		const events = game.forgeFx?.get(pid) || [];
-		if (!(state || extra || events.length)) continue;
-		const pos = game.playerPos(pid, renderer.tmp);
-		if (!pos) continue;
 		const before = a?.pMap?.get(pid)?.[P.arsenal];
 		const prev = before?.[8] || null, prevExtra = before?.[9] || null;
+		if (!(state || extra || events.length || (module === stormcaller && t < 1 && prevExtra?.[1]))) continue;
+		const pos = game.playerPos(pid, renderer.tmp);
+		if (!pos) continue;
 		visit(module, { renderer, game, row, state, prev, extra, prevExtra, t, tm, events, own: pid === game.me, x: pos.x, y: pos.y });
 	}
 }

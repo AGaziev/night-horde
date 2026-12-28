@@ -146,6 +146,7 @@ function indexFlat(arr, stride) {
 const SHOT_STEP = 1 / 60;
 const MIN_SHOT_VISIBLE = 0.08;
 
+const datedAnvilHit = ev => ev?.[0] === 'forgefx' && ev[2] === 30 && Number.isFinite(ev[7]);
 const rescueEvent = ev => ev?.[0] === 'rhold' || (ev?.[0] === 'up' && ev[2] === 'rescue');
 function rescueRow(rs, players) {
 	if (!Array.isArray(rs) || !rs.every(n => Number.isSafeInteger(n) && n >= 0)) return null;
@@ -889,6 +890,11 @@ export class Game {
 		for (const row of snap.p) if (Array.isArray(row)) snap.pMap.set(row[P.pid], row);
 		if (this.ruleset === 'living' && snap.fin && prevTm !== null && !this.frozen && !this.awaitingSnapshot
 			&& tm - prevTm <= MAX_LORD_HIT_DELAY && snap.fx.some(ev => ev?.[0] === 'lcontact')) splitLordHits(snap, last);
+		// Молот может попасть между снимками, а к концу снимка железо уже стоит в другом месте.
+		if (this.forgeLevels && snap.fx.some(datedAnvilHit)) {
+			snap.anvilHits = snap.fx.filter(datedAnvilHit);
+			snap.fx = snap.fx.filter(ev => !datedAnvilHit(ev));
+		}
 		if (this.lordHitFrames.size || snap.lordHits) trackLordHealth(this.lordHitFrames, snap);
 		this.setGuards(msg.gd);
 		snap.rs = rescueRow(msg.rs, snap.pMap);
@@ -961,6 +967,7 @@ export class Game {
 				break;
 			}
 		}
+		if (this.forgeLevels && prevTm !== null) prepareStormBreak(last, snap, msg.stormDrops);
 		if (prevTm === null && snap.fin) this.resumeLordPose(snap);
 		this.snaps.push(snap);
 		this.trackMarks(snap);
@@ -1759,10 +1766,16 @@ export class Game {
 		const n = this.snaps.length;
 		for (let i = 0; i < n; i++) {
 			const s = this.snaps[i];
+			if (s.anvilHits?.length) compact(s.anvilHits, ev => {
+				if (rt < ev[7] / 1000) return true;
+				this.effect(ev, s);
+				return false;
+			});
 			// Effects play when the render clock reaches their snapshot; never lag more than two snapshots.
 			if (s.applied) continue;
 			// A contact right at the packet boundary must wait for the same
 			// clock as the crest, even within the usual 1 ms FX tolerance.
+			if ((s.beforeBreakEnemies || s.beforeBreakGems) && rt < s.tm) continue;
 			const wait = s.tm > rt + (s.lordHits ? 0 : .001) && i >= n - 2;
 			if (s.lordHits) for (const hit of s.lordHits.values()) {
 				if (hit.played || (wait && (this.teleTm === null || this.teleTm < hit.at))) continue;
@@ -2066,7 +2079,18 @@ export class Game {
 				if (!this.forgeFx.has(pid)) this.forgeFx.set(pid, []);
 				const list = this.forgeFx.get(pid);
 				if (list.length >= 48) list.shift();
-				list.push({ data: ev.slice(2), start: this.fxTm ?? snap.tm, age: 0 });
+				let start = this.fxTm ?? snap.tm;
+				if (datedAnvilHit(ev)) start = ev[7] / 1000;
+				else if ((ev[2] === 30 || ev[2] === 32) && this.players.get(pid)?.hero === 'smith') {
+					const iron = snap.pMap?.get(pid)?.[P.arsenal]?.[9]?.[2];
+					// Снимок может прийти через несколько тактов после удара или рывка.
+					// При повторном рывке волна остаётся на месте прежней наковальни.
+					if (iron && iron[1] === ev[3] && iron[2] === ev[4]) {
+						const at = iron[ev[2] === 30 ? 3 : 0] / 100;
+						if (at > 0 && Math.abs(start - at) <= 1 / SNAPSHOT_HZ + .005) start = at;
+					}
+				}
+				list.push({ data: ev.slice(2), start, age: 0 });
 				break;
 			}
 			case 'living':
@@ -2622,12 +2646,12 @@ export class Game {
 	}
 }
 
-// Enemy at flat index i of view.b, interpolated (or briefly extrapolated) from view.a.
+// Enemy at flat index i of the displayed rows, interpolated (or briefly extrapolated) from view.a.
 // out.dx is the movement between the two snapshots (for facing).
-export function lerpEnemy(view, i, out) {
+export function lerpEnemy(view, i, out, rows = view.b.e) {
 	const { a, b, et } = view;
-	const bx = b.e[i + 2], by = b.e[i + 3];
-	const j = a.eIdx.get(b.e[i]);
+	const bx = rows[i + 2], by = rows[i + 3];
+	const j = a.eIdx.get(rows[i]);
 	const ax = j === undefined ? bx : a.e[j + 2];
 	const ay = j === undefined ? by : a.e[j + 3];
 	if (Math.abs(bx - ax) + Math.abs(by - ay) > Math.max(TELEPORT_DIST, TELEPORT_SPEED * (b.tm - a.tm))) {
@@ -2641,6 +2665,35 @@ export function lerpEnemy(view, i, out) {
 	out.y = ay + (by - ay) * et;
 	out.dx = bx - ax;
 	return out;
+}
+
+// До кадра «Обрыва» на месте исчезнувших целей ещё видны тела предыдущего снимка.
+// Исходные строки и индексы остаются у обработчиков die и следующей дельты.
+function prepareStormBreak(previous, snap, drops) {
+	let missing;
+	for (const ev of snap.fx) {
+		if (ev?.[0] !== 'forgefx' || ev[2] !== 74) continue;
+		const hold = previous.pMap.get(ev[1])?.[P.arsenal]?.[9]?.[1];
+		if (!hold) continue;
+		for (let i = 1; i < hold.length; i++) {
+			if (!snap.eIdx.has(hold[i])) (missing ??= new Set()).add(hold[i]);
+		}
+	}
+	if (!missing) return;
+	for (const id of missing) {
+		const i = previous.eIdx.get(id);
+		if (i !== undefined) (snap.beforeBreakEnemies ??= snap.e.slice()).push(...previous.e.slice(i, i + E_STRIDE));
+	}
+	if (!Array.isArray(drops)) return;
+	const hidden = new Set();
+	for (let i = 0; i + 1 < drops.length; i += 2) {
+		if (missing.has(drops[i])) hidden.add(drops[i + 1]);
+	}
+	if (!hidden.size) return;
+	snap.beforeBreakGems = [];
+	for (let i = 0; i < snap.g.length; i += 4) {
+		if (!hidden.has(snap.g[i])) snap.beforeBreakGems.push(...snap.g.slice(i, i + 4));
+	}
 }
 
 function pushWindow(arr, v) {
