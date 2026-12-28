@@ -1132,7 +1132,6 @@ export class Renderer {
 			const type = e[i + 1] | 0;
 			if (type < 0 || type >= TYPE_COUNT) continue;
 			lerpEnemy(view, i, p);
-			if (this.lightningLift?.size) p.y -= this.lightningLift.get(e[i]) ?? 0;
 			if (!this.visible(p.x, p.y) && !BOSS_SET.has(type)) continue;
 			const st = e[i + 5] | 0;
 			if (st & ST.elite) {
@@ -1177,6 +1176,13 @@ export class Renderer {
 		ctx.fill();
 
 		this.drawWindupWarnings(ctx, cnt, now);
+		// Тени и круги атаки используют координаты земли. Поднимаем только тела.
+		if (this.lightningLift?.size) {
+			for (let ty = 0; ty < TYPE_COUNT; ty++) {
+				for (let k = 0; k < cnt[ty]; k++) this.ey[ty][k] -= this.lightningLift.get(this.eid[ty][k]) ?? 0;
+			}
+			for (const el of elites) el.y -= this.lightningLift.get(el.id) ?? 0;
+		}
 		// #701: those who cannot hurt lie under those who can.
 		for (this.pass = 1; this.pass < 3; this.pass++) for (let ty = 0; ty < TYPE_COUNT; ty++) if (!BOSS_SET.has(ty)) this.drawType(ctx, ty, cnt[ty], now);
 		this.pass = 0;

@@ -4,16 +4,25 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import zlib from 'node:zlib';
 import { registerHooks } from 'node:module';
+import { Room } from './game.js';
+import { gearOf, generator } from '../public/shared/arsenal.js';
+import { ENEMY_TYPES, ST } from '../public/shared/content.js';
 
 registerHooks({ resolve: (name, ctx, next) => next(name.startsWith('/shared/') ? new URL('../public' + name, import.meta.url).href : name, ctx) });
 const { draw } = await import('../public/js/evo-stormcaller.js');
+
+const { Game } = await import('../public/js/game.js');
+const { Net } = await import('../public/js/net.js');
+const { SnapshotDecoder } = await import('../public/js/snapshot-codec.js');
+const { drawWeapons } = await import('../public/js/evo-weapons.js');
+const { Renderer } = await import('../public/js/render.js');
 
 const sheets = JSON.parse(readFileSync(new URL('../public/sprites/manifest.json', import.meta.url)));
 const enemies = [[120, 66], [338, 72], [361, 90], [401, 97], [455, 53], [477, 71], [552, 80], [609, 84]];
 const all = enemies.map((_, i) => i + 1);
 const sprite = name => 'evo_stormcaller_' + name;
 
-function paint({ hold, events = [], own = true, lite = false, tm = 10, face = 1 } = {}) {
+function canvas() {
 	const images = [], stack = [];
 	let layer;
 	let x = 0, y = 0, angle = 0, mirror = 1;
@@ -29,23 +38,29 @@ function paint({ hold, events = [], own = true, lite = false, tm = 10, face = 1 
 			images.push({ layer, img, frame: u / cw, a: point(left), b: point(left + width), x, y, height, alpha: this.globalAlpha, blend: this.globalCompositeOperation });
 		},
 	};
-	const sprites = { get(id) {
+	const sprites = { ready: true, get(id) {
 		const { cell: [cw, ch], frames } = sheets[id];
 		return { img: id, cw, ch, frames };
 	} };
+	return { images, ctx, sprites, setLayer(value) { layer = value; } };
+}
+
+function paint({ hold, events = [], own = true, lite = false, tm = 10, face = 1, missing, renderer = {} } = {}) {
+	const { ctx, sprites, images, setLayer } = canvas();
+	Object.assign(renderer, { sprites, lite });
 	const row = []; row[10] = face;
-	const view = { ctx, renderer: { sprites, lite }, game: {
-		local: { fx: face }, enemyPos(id) { const pos = enemies[id - 1]; return pos && { x: pos[0], y: pos[1] }; },
+	const view = { ctx, renderer, game: {
+		local: { fx: face }, enemyPos(id) { const pos = id !== missing && enemies[id - 1]; return pos && { x: pos[0], y: pos[1] }; },
 	}, own, row, tm, t: 1, x: 10, y: 70, extra: [0, hold], events };
-	for (layer of ['ground', 'front']) draw({ ...view, layer });
+	for (const layer of ['ground', 'front']) { setLayer(layer); draw({ ...view, layer }); }
 	return images;
 }
 
 const of = (images, key) => images.filter(pic => pic.img === sprite(key));
 const endsAt = (p, xy) => [p.a, p.b].some(end => String(end) === String(xy));
 
-test('Одна непрерывная жила от руки к плечу и дальше между плечами, включая дальнюю цель и выпавший ID', () => {
-	const images = paint({ hold: [0, 1, 99, 2, 3] });
+test('Одна непрерывная жила от руки к плечу и дальше между плечами, включая дальнюю цель', () => {
+	const images = paint({ hold: [0, 1, 2, 3] });
 	const veins = of(images, 'vein'), contacts = of(images, 'contact');
 	assert.equal(veins.length, 3);
 	assert.equal(contacts.length, 3);
@@ -61,6 +76,113 @@ test('Одна непрерывная жила от руки к плечу и д
 		const left = of(paint({ hold: [0, 1], own, face: -1 }), 'vein')[0];
 		assert(endsAt(left, [-6, 62]));
 	}
+});
+
+test('Без координат седьмой цели остаются шесть связей и семь известных контактов', () => {
+	for (const since of [0, 700]) {
+		const images = paint({ hold: [since, ...all], missing: 7, lite: true });
+		const beams = of(images, since ? 'charge' : 'vein'), contacts = of(images, 'contact');
+		assert.equal(beams.length, 6);
+		assert.equal(contacts.length, 7);
+		for (let i = 0; i < 6; i++) {
+			const shoulder = [enemies[i][0] - 4, enemies[i][1] - 8];
+			assert(endsAt(beams[i], i ? [contacts[i-1].x, contacts[i-1].y] : [26, 62]));
+			assert(endsAt(beams[i], shoulder));
+			assert.deepEqual([contacts[i].x, contacts[i].y], shoulder);
+		}
+		assert.equal(contacts.at(-1).y, enemies[7][1] - 8);
+		assert(Math.abs(contacts.at(-1).x - enemies[7][0]) <= 4);
+		// Если пропала первая цель, связь между второй и третьей всё ещё существует.
+		const rest = of(paint({ hold: [since, 1, 2, 3], missing: 1 }), since ? 'charge' : 'vein');
+		assert.equal(rest.length, 1);
+		assert(endsAt(rest[0], [enemies[2][0] - 4, enemies[2][1] - 8]));
+	}
+});
+
+test('Круг взрыва остаётся на земле во время подскока тела', () => {
+	const ty = ENEMY_TYPES.indexOf('bloater'), [x, y] = enemies[0];
+	for (const lite of [false, true]) {
+		const renderer = Object.create(Renderer.prototype);
+		paint({ hold: [700, ...all], lite, renderer });
+		for (const key of ['ex', 'ey', 'eh', 'eid', 'edx', 'est']) renderer[key] = ENEMY_TYPES.map(() => new Float64Array(1));
+		const circles = [], bodies = [];
+		Object.assign(renderer, { tmp: {}, elites: [], ecount: new Int32Array(ENEMY_TYPES.length),
+			visible: () => true, drawStates() {}, drawType(ctx, type, n) { if (n) bodies.push(this.ey[type][0]); } });
+		const ctx = new Proxy({ arc(cx, cy, r) { circles.push([cx, cy, r]); } }, { get: (obj, k) => obj[k] ?? (() => {}) });
+		const snap = { tm: 10, e: [1, ty, x, y, 100, ST.windup], eIdx: new Map([[1, 0]]) };
+		renderer.drawEnemies(ctx, { a: snap, b: snap, et: 1 }, 10);
+		assert.deepEqual(circles, [[x, y, 60]]);
+		assert(bodies.length && bodies.every(top => top === (lite ? y : y - 3)));
+	}
+});
+
+for (const me of [1, 2]) test('Первый шаг через очередь снимков, камера ' + (me === 1 ? 'соло' : 'напарника'), t => {
+	let ms = 0, packet, eventTime;
+	t.mock.method(performance, 'now', () => ms);
+	t.mock.method(Math, 'random', generator(845));
+	const net = Object.assign(Object.create(Net.prototype), { outbox: [], handlers: new Map(), snapDec: new SnapshotDecoder() });
+	net.resetSnapshots();
+	const game = new Game(net);
+	game.me = me;
+	net.on('s', msg => game.onSnapshot(msg));
+	const room = new Room('TEST', (pid, msg, wire) => {
+		if (pid !== me || msg.t !== 's') return;
+		if (msg.fx.some(ev => ev[0] === 'forgefx' && ev[2] === 74)) {
+			eventTime = msg.tm;
+			packet = wire;
+		}
+		net.receive(wire);
+	}, { smithy: true, forgeItems: true, forgeLevels: true });
+	room.addPlayer(1, '1', 'stormcaller');
+	if (me === 2) room.addPlayer(2, '2', 'stormcaller');
+	assert(room.start());
+	game.begin(room.startMsg());
+	room.time = 45;
+	room.spawn = room.addXp = () => {};
+	const hero = room.heroes.get(1);
+	hero.arsenal = gearOf(['teeth', 'special', 'stormcallerHold', 'stormcallerSnap']);
+	for (const [i, [, y]] of enemies.entries()) {
+		const x = 80 + i * 46;
+		const foe = room.spawnEnemy('ghoul', [hero], 1, [hero.x + x, hero.y + y]);
+		foe.hp = foe.maxHp = 10000;
+		foe.speed = 0;
+	}
+	room.rebuildGrid();
+	const { ctx, sprites, images } = canvas(), renderer = { tmp: {}, sprites };
+	const input = { vector: () => ({ x: 0, y: 0 }) };
+	let heldFrames = 0, flashFrames = 0, deliveredAgain = false;
+	for (let frame = 0; frame < 660; frame++) {
+		ms = frame * 10;
+		// Обычные 30 тактов и 10 снимков в секунду, экран читает очередь между ними.
+		if (Math.floor(ms * .03) !== Math.floor((ms - 10) * .03)) {
+			hero.weapons.get('lightning').t = 100;
+			room.onPos(1, { x: hero.x + (ms >= 4800 ? 2 : 0), y: hero.y, fx: 1, fy: 0, epoch: hero.moveEpoch ?? 0 });
+			room.tick(1 / 30);
+		}
+		game.update(.01, input);
+		if (!packet) continue;
+		const age = game.view.tm - eventTime;
+		if (age >= .32 && !deliveredAgain) { net.receive(packet); deliveredAgain = true; }
+		images.length = 0;
+		for (const layer of ['ground', 'front']) drawWeapons(ctx, renderer, game, ms / 1000, layer);
+		const beams = of(images, 'charge');
+		if (age < .06 && age >= -.1) {
+			assert.equal(beams.length, 8, 'восемь связей, время относительно обрыва ' + age);
+			assert.equal(of(images, 'contact').length, 8);
+			if (age < 0) {
+				heldFrames++;
+				assert(beams.every(b => b.frame === (me === 1 ? 2 : 4)));
+			} else {
+				flashFrames++;
+				assert(beams.every(b => b.frame === (me === 1 ? 3 : 7)));
+			}
+		}
+		if (deliveredAgain) {
+			assert(!beams.some(b => b.frame === 3 || b.frame === 7));
+			assert((game.forgeFx.get(1) ?? []).filter(f => f.data[0] === 74).length <= 1);
+		}
+	}
+	assert(heldFrames >= 8 && flashFrames >= 5 && deliveredAgain, 'проверены стойка, вспышка и старый пакет');
 });
 
 test('Заряд от одной до трёх секунд меняет рисунок, жар и толщину независимо от числа целей', () => {

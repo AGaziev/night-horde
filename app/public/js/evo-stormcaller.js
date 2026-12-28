@@ -25,14 +25,16 @@ function art(view, name, frame, x, y, k = 1, o = {}) {
 }
 
 export function draw(view) {
-	const { extra, prevExtra, t, layer } = view, [cloud, hold, arrows] = extra || [];
+	const { extra, prevExtra, t, layer } = view, [cloud, , arrows] = extra || [];
+	// До границы снимка на экране ещё действует прежняя цепь.
+	const hold = (t < 1 ? prevExtra : extra)?.[1];
 	if (arrows) stones(view, arrows);
 	view.cloud = cloud && moving(cloud, prevExtra?.[0], t);
 	if (cloud) weather(view, cloud, view.cloud);
 	if (hold && layer === 'ground') recoil(view, hold);
 	if (hold) burning(view, hold);
 	// В кадре остаётся только последний обрыв этой героини.
-	const snap = view.events.findLast(fx => fx.data[0] === 74);
+	const snap = view.events.findLast(fx => fx.data[0] === 74 && (fx.start ?? view.tm) <= view.tm);
 	for (const fx of view.events) {
 		if (fx.data[0] !== 74 || fx === snap) flash(view, fx.data, fx.age, layer);
 	}
@@ -156,25 +158,28 @@ function burning(view, hold) {
 	if (!front && !stage) return;
 	const pulse = Math.floor(tm * 7) % (count + 2);
 	const hand = view.x + handX(view), top = view.y - 8;
-	let x = hand, y = top, linked = false;
+	let x = hand, y = top, visible = false;
 	const pos = {};
 	for (let i = 0; i < count; i++) {
 		const id = hold[i + 1], e = game.enemyPos(id, pos);
-		if (!e) continue;
-		const ex = shoulderX(x, e.x), ey = e.y - 8 - (renderer.lightningLift?.get(id) ?? 0);
+		if (!e) {
+			x = null;
+			continue;
+		}
+		const ex = x === null ? e.x : shoulderX(x, e.x), ey = e.y - 8 - (renderer.lightningLift?.get(id) ?? 0);
 		const lit = i === pulse;
 		// Толстый ствол лежит за телами и предупреждениями. На плече виден только контакт.
-		if (!front || stage === 0) {
+		if (x !== null && (!front || stage === 0)) {
 			const live = renderer.lite ? 1 : 1 + .065 * wave(tm, 3, i * .37) + (lit ? .035 : 0);
-			const wide = linked ? live * (stage ? .50 : .72) : live;
-			streak(view, x, y, ex, ey, 1, { wide, seed: i, stage, first: !linked });
+			const wide = i > 0 ? live * (stage ? .50 : .72) : live;
+			streak(view, x, y, ex, ey, 1, { wide, seed: i, stage, first: i === 0 });
 		}
-		if (front) contact(view, ex, ey, (lit ? .62 : .44) + .025 * seconds, lit ? 1 : .76, x > ex);
+		if (front) contact(view, ex, ey, (lit ? .62 : .44) + .025 * seconds, lit ? 1 : .76, x !== null && x > ex);
 		x = ex;
 		y = ey;
-		linked = true;
+		visible = true;
 	}
-	if (front && linked && seconds > 0) {
+	if (front && visible && seconds > 0) {
 		art(view, 'star', 0, hand, top, .14 + .20 * seconds, { mid: true, rot: renderer.lite ? 0 : tm * 3, alpha: clamp(seconds * 2) });
 	}
 }
