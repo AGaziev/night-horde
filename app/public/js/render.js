@@ -25,7 +25,7 @@ import { Overlay, DprController } from './display.js';
 import { drawLordCasts, drawLordGround, lordGesture, GESTURE_BLEND } from './living-lord.js';
 import { drawMotion } from './lord-motion.js';
 import { drawLordHammer } from './lord-hammer.js';
-import { turnedPointer, PointerGlide } from './edge-pointers.js';
+import { turnedPointer, pointerBoxes, PointerGlide } from './edge-pointers.js';
 import { LordCamera } from './lord-camera.js';
 import { WANDERER, HUNT_BY_BODY } from '/shared/living-encounters.js';
 import { ROUTES } from '/shared/living-routes.js';
@@ -120,10 +120,13 @@ const TUG_OBSTACLES = '.hud-xp, .hud-left > *, .hud-center > *, .hud-right > *, 
 // one) to a free spot, its icon still turned to the target.
 const ARROW_OBSTACLES = '#snd, .hud-left > *, #hud-support, #chat-toggle, #hud-marks, #hud-item, #hud-dash';
 // Kept clear too while there is room; given up first on a crowded screen (they pass or only hold text).
-const ARROW_SOFT = '#hud-boss, #banner, #toasts > *';
+const ARROW_SOFT = '#toasts > *';
 // #695: the rest of the HUD, for the pointers that keep to the line of their target (edge-pointers.js).
 const ARROW_PANELS = '.hud-center > *, #hud-allies, #hud-pause, #hud-caravan, .hud-challenge > *, #hud-spectate, #smithy-dock, #chat-panel, #snd-panel';
-const ARROW_SIZE = 15, ARROW_SIZE_DOWN = 20; // px, half of a drawn arrow
+const ARROW_PULSE = 0.15;
+// От центра SVG до дальнего угла стрелки, включая круглую обводку толщиной 2 px.
+const ARROW_RADIUS = Math.hypot(11, 10) + 1;
+const ARROW_SIZE = Math.ceil(ARROW_RADIUS * (1 + ARROW_PULSE));
 const FALLEN_EDGE = 16; // px: a body nearer to the window edge than this is cut off by it
 const ARROW_STEP = 2; // px between the spots tried along the edges (the gaps in a full HUD are narrow)
 const ARROW_SKEW = 1.35; // rad: a moved pointer stays within this of the target's bearing from the screen centre
@@ -311,7 +314,7 @@ export class Renderer {
 	}
 
 	// bubbles: ChatBubbles (#144) or null; tests and old callers pass nothing.
-	draw(game, dt, bubbles = null) {
+	draw(game, dt, bubbles = null, updateHud) {
 		const ctx = this.ctx;
 		const { w, h, dpr } = this;
 		let z = this.zoom = this.baseZoom * (game.isDirector() ? game.directorCamera.zoom : 1);
@@ -474,6 +477,8 @@ export class Renderer {
 			ctx.fillRect(0, 0, w, h);
 			ctx.globalAlpha = 1;
 		}
+		// Панели этого кадра уже должны занимать свои места при расчёте указателей.
+		updateHud?.();
 		this.bubbles = bubbles;
 		if (inGame && bubbles) this.drawChatBubbles(ctx, game, bubbles, now);
 		this.overlay.hurt(inGame ? game.hurtFlash : 0);
@@ -5184,7 +5189,13 @@ export class Renderer {
 		const b = game.view.b;
 		this.updateArrowBox(now);
 		this.edgeTaken = []; // #311: boxes of this frame's pointers, kept clear by a pointer that has to move
-		const pulse = 1 + Math.sin(now * 6) * 0.15;
+		const player = game.spectate == null && !game.isDirector?.() && game.local;
+		this.arrowOrigin = player ? this.toScreen(player.x, player.y, this.arrowOrigin ?? {}) : null;
+		const add = (target, arrow) => {
+			const placed = this.edgeArrow(target, arrow, now);
+			if (placed) out.push(placed);
+		};
+		const pulse = 1 + Math.sin(now * 6) * ARROW_PULSE;
 		const allies = this.allyArrows;
 		allies.length = 0;
 		// #695: the fallen take their places first, everybody else goes round them.
@@ -5197,8 +5208,11 @@ export class Renderer {
 			const s = this.toScreen(pos.x, pos.y, this.tmp);
 			if (this.seesFallen(s, pid)) continue;
 			const pop = 1 + 0.7 * Math.max(0, 1 - this.fallenFor(pid, now) / 1.2);
-			out.push(this.edgeArrow(s, { id: 'h' + pid, pulse: pulse * 1.35 * pop, color: '#ff5252', size: ARROW_SIZE_DOWN,
-				name: `${shortName(game.meta(pid).name)} · ${far} ед.`, icon: '✝', kind: 'down' }));
+			const scale = 1.35 * pop;
+			// Запас на пик пульсации удерживает подпись на месте между ударами.
+			const size = Math.ceil(ARROW_RADIUS * scale * (1 + ARROW_PULSE));
+			add(s, { id: 'h' + pid, pulse: pulse * scale, color: '#ff5252', size,
+				name: `${shortName(game.meta(pid).name)} · ${far} ед.`, icon: '✝', kind: 'down' });
 		}
 		for (const row of b.p) {
 			const pid = row[P.pid];
@@ -5215,7 +5229,7 @@ export class Renderer {
 			const say = this.bubbles?.teaser(pid, meta.name, now);
 			if (say) {
 				// #144: an off-screen author's phrase rides on their own arrow instead of a new one.
-				out.push(this.edgeArrow(s, { id: 'h' + pid, pulse: 0.9, color: meta.color, name: say, icon: '💬', kind: 'chat' }));
+				add(s, { id: 'h' + pid, pulse: 0.9, color: meta.color, name: say, icon: '💬', kind: 'chat' });
 			} else {
 				allies.push({ pid, sx: s.x, sy: s.y, d, ang: Math.atan2(s.y - this.h / 2, s.x - this.w / 2), color: meta.color, name: meta.name, n: 1 });
 			}
@@ -5225,7 +5239,7 @@ export class Renderer {
 		for (const c of near.sort((p, q) => p.pid - q.pid)) {
 			this.tmp.x = c.sx;
 			this.tmp.y = c.sy;
-			out.push(this.edgeArrow(this.tmp, { id: 'h' + c.pid, pulse: 1, color: c.color, name: shortName(c.name) + (c.n > 1 ? ` +${c.n - 1}` : ''), icon: '●', kind: 'ally' }));
+			add(this.tmp, { id: 'h' + c.pid, pulse: 1, color: c.color, name: shortName(c.name) + (c.n > 1 ? ` +${c.n - 1}` : ''), icon: '●', kind: 'ally' });
 		}
 		// v21 finale: the Lord outside the view gets a red arrow (on a phone the arena is wider than the screen).
 		const fin = game.finale();
@@ -5234,7 +5248,7 @@ export class Renderer {
 			for (let i = 0; i + E_STRIDE <= e.length; i += E_STRIDE) {
 				if (e[i + 1] !== BOSS_T) continue;
 				const s = this.toScreen(+e[i + 2], +e[i + 3], this.tmp);
-				if (!this.onScreen(s)) out.push(this.edgeArrow(s, { id: 'lord', pulse, color: '#ff5252', name: 'Владыка', icon: '☠' }));
+				if (!this.onScreen(s)) add(s, { id: 'lord', pulse, color: '#ff5252', name: 'Владыка', icon: '☠' });
 				break;
 			}
 			// #208 «Полночь»: the nearest island of light off the screen gets a gold arrow (a phone sees ~530 px of the arena).
@@ -5246,7 +5260,7 @@ export class Renderer {
 			}
 			if (best) {
 				const s = this.toScreen(best.x, best.y, this.tmp);
-				if (!this.onScreen(s)) out.push(this.edgeArrow(s, { id: 'light', pulse, color: '#ffd54f', name: 'Свет', icon: '☀' }));
+				if (!this.onScreen(s)) add(s, { id: 'light', pulse, color: '#ffd54f', name: 'Свет', icon: '☀' });
 			}
 		}
 		// v19: chests and star shards lying off-screen get an arrow each (the nearest ITEM_ARROWS), as long as they lie.
@@ -5262,26 +5276,26 @@ export class Renderer {
 		items.sort((p, q) => p.d - q.d);
 		for (const o of items.slice(0, ITEM_ARROWS)) {
 			const s = this.toScreen(o.x, o.y, this.tmp);
-			if (!this.onScreen(s)) out.push(this.edgeArrow(s, { id: `item${o.x},${o.y}`, pulse, color: '#ffd54f', name: o.kind === 'chest' ? 'Сундук' : 'Осколок', icon: '★' }));
+			if (!this.onScreen(s)) add(s, { id: `item${o.x},${o.y}`, pulse, color: '#ffd54f', name: o.kind === 'chest' ? 'Сундук' : 'Осколок', icon: '★' });
 		}
 		// Off-screen event spot (altar, cursed chest, golden shade) gets a gold arrow; the star shard has its item arrow.
 		const ev = game.event();
 		if (ev && !(ev.def.id === 'fog' || ev.def.id === 'streak' || (ev.def.id === 'cursed' && ev.phase === 1) || (ev.def.id === 'star' && ev.phase === 1))) {
 			const s = this.toScreen(ev.x, ev.y, this.tmp);
-			if (!this.onScreen(s)) out.push(this.edgeArrow(s, { id: 'event', pulse, color: '#ffd54f', name: ev.def.arrow ?? ev.def.name, icon: '★' }));
+			if (!this.onScreen(s)) add(s, { id: 'event', pulse, color: '#ffd54f', name: ev.def.arrow ?? ev.def.name, icon: '★' });
 		}
 		if (b.route) for (const p of b.route.points) {
 			const d=ROUTES[b.route.id], s=this.toScreen(p.x,p.y,this.tmp);
 			if (!this.onScreen(s)) {
 				const dist=Math.round(Math.hypot(p.x-game.local.x,p.y-game.local.y));
-				out.push(this.edgeArrow(s,{id:`route${p.x},${p.y}`,pulse,color:d.color,name:d.target+' · '+dist+' ед.',icon:'✦',kind:'route'}));
+				add(s,{id:`route${p.x},${p.y}`,pulse,color:d.color,name:d.target+' · '+dist+' ед.',icon:'✦',kind:'route'});
 			}
 		}
 		if (b.cv) {
 			const c = b.cv, s = this.toScreen(c.x, c.y, this.tmp);
 			if (!this.onScreen(s)) {
 				const dist = Math.round(Math.hypot(c.x - game.local.x, c.y - game.local.y));
-				out.push(this.edgeArrow(s, { id: 'caravan', pulse: .9, color: '#ffe082', name: `Караван · ${dist} ед.`, dist, icon: '◆', kind: 'caravan' }));
+				add(s, { id: 'caravan', pulse: .9, color: '#ffe082', name: `Караван · ${dist} ед.`, dist, icon: '◆', kind: 'caravan' });
 			}
 		}
 		// Keep the nearest three destinations readable; the radar always includes the whole network.
@@ -5290,8 +5304,8 @@ export class Renderer {
 			const posts = op.posts.filter(p => p[5] < 2).map(p => ({ p, d: Math.hypot(p[1] - game.local.x, p[2] - game.local.y) })).sort((a, b) => a.d - b.d);
 			for (const { p, d } of posts.slice(0, 3)) {
 				const s = this.toScreen(p[1], p[2], this.tmp);
-				if (!this.onScreen(s)) out.push(this.edgeArrow(s, { id: 'post' + p[0], pulse: 0.9, color: p[5] === 1 ? '#ffe082' : '#ffab70',
-					name: `${p[5] === 1 ? 'Сундук' : 'Аванпост'} ${p[0]} · ${Math.round(d)} ед.`, icon: '⚑', kind: 'outpost' }));
+				if (!this.onScreen(s)) add(s, { id: 'post' + p[0], pulse: 0.9, color: p[5] === 1 ? '#ffe082' : '#ffab70',
+					name: `${p[5] === 1 ? 'Сундук' : 'Аванпост'} ${p[0]} · ${Math.round(d)} ед.`, icon: '⚑', kind: 'outpost' });
 			}
 		}
 
@@ -5302,21 +5316,19 @@ export class Renderer {
 			const s = this.toScreen(m.x, m.y, this.tmp);
 			if (this.onScreen(s)) continue;
 			const meta = game.meta(m.pid);
-			out.push(this.edgeArrow(s, { id: 'mark' + m.pid, pulse, color: meta.color, name: `${m.def.short} · ${shortName(meta.name)}`, icon: m.def.icon, kind: 'mark' }));
+			add(s, { id: 'mark' + m.pid, pulse, color: meta.color, name: `${m.def.short} · ${shortName(meta.name)}`, icon: m.def.icon, kind: 'mark' });
 		}
 
 		// #676: the way back to the own flag.
 		const flag = this.signs?.flag;
 		if (flag) {
 			const s = this.toScreen(flag.x, flag.y, this.tmp);
-			if (!this.onScreen(s)) out.push(this.edgeArrow(s, { id: 'flag', pulse: 0.8, color: '#a5f0c6', name: 'Знамя', icon: '⚑', kind: 'flag' }));
+			if (!this.onScreen(s)) add(s, { id: 'flag', pulse: 0.8, color: '#a5f0c6', name: 'Знамя', icon: '⚑', kind: 'flag' });
 		}
 
 		// Downed allies last: drawn on top of everything else.
 		out.sort((p, q) => (p.kind === 'down') - (q.kind === 'down'));
-		const glide = this.arrowGlide ??= new PointerGlide();
-		for (const a of out) Object.assign(a, glide.move(a.id, a.x, a.y, now));
-		glide.sweep(now);
+		this.arrowGlide?.sweep(now);
 		return out;
 	}
 
@@ -5503,7 +5515,18 @@ export class Renderer {
 	// Arrows stay below the top HUD block and out of the minimap corner; both are measured twice a second.
 	updateArrowBox(now) {
 		const B = this.arrowBox;
-		if (now - B.at < 0.5 && B.w === this.w && B.h === this.h) return;
+		const boss = this.hudRects('#hud-boss')[0], banner = this.hudRects('#banner')[0];
+		const same = (p, q) => p?.top === q?.top && p?.bottom === q?.bottom && p?.left === q?.left && p?.right === q?.right;
+		const refresh = now - B.at >= 0.5 || B.w !== this.w || B.h !== this.h || !same(boss, B.boss);
+		if (!refresh && same(banner, B.banner)) return;
+		B.boss = boss;
+		B.banner = banner;
+		B.protected = [boss, banner].filter(Boolean);
+		const ltrb = o => ({ l: o.left, t: o.top, r: o.right, b: o.bottom });
+		if (!refresh) {
+			B.panels = [...B.fixed, ...B.protected.map(ltrb)];
+			return;
+		}
 		B.at = now;
 		B.w = this.w;
 		B.h = this.h;
@@ -5522,24 +5545,29 @@ export class Renderer {
 		B.mmY = r.width ? r.top - 16 : Infinity;
 		B.obs = this.hudRects(ARROW_OBSTACLES);
 		B.soft = this.hudRects(ARROW_SOFT);
-		const ltrb = (o) => ({ l: o.left, t: o.top, r: o.right, b: o.bottom });
-		B.panels = [...B.obs, ...this.hudRects(ARROW_PANELS)].map(ltrb);
-		if (r.width) B.panels.push({ l: B.mmX, t: B.mmY, r: r.right + 16, b: r.bottom + 16 });
+		B.fixed = [...B.obs, ...this.hudRects(ARROW_PANELS)].map(ltrb);
+		if (r.width) B.fixed.push({ l: B.mmX, t: B.mmY, r: r.right + 16, b: r.bottom + 16 });
+		B.panels = [...B.fixed, ...B.protected.map(ltrb)];
 		B.passing = B.soft.map(ltrb);
 	}
 
 	// A place on the line to the target, clear of the panels (#695). In a window too tight for that:
 	// Projects screen point `s` from the screen centre onto the arrow box; a pointer whose icon or caption would lie on the
 	// left HUD moves to the nearest free spot (#311). `ang` stays the bearing of the target.
-	edgeArrow(s, a) {
+	edgeArrow(s, a, now) {
 		const B = this.arrowBox;
 		a.size ??= ARROW_SIZE;
-		const spot = B.panels && turnedPointer({ w: this.w, h: this.h, target: s, caption: this.captionSize(a), size: a.size,
+		const caption = this.captionSize(a);
+		const glide = now == null ? null : (this.arrowGlide ??= new PointerGlide());
+		const spot = B.panels && turnedPointer({ w: this.w, h: this.h, origin: this.arrowOrigin, target: s, caption, size: a.size,
 			hard: B.panels, soft: B.passing, taken: this.edgeTaken });
 		if (spot) {
-			this.edgeTaken?.push(...spot.boxes);
-			return Object.assign(a, { x: spot.x, y: spot.y, ang: spot.ang, cap: spot.cap, placed: true });
+			const { x, y } = glide?.move(a.id, spot.x, spot.y, now, spot.canSlide) ?? spot;
+			const boxes = x === spot.x && y === spot.y ? spot.boxes : pointerBoxes(x, y, spot.cap, caption, a.size);
+			this.edgeTaken?.push(...boxes);
+			return Object.assign(a, { x, y, ang: spot.ang, cap: spot.cap, placed: true });
 		}
+		if (B.panels && this.w >= 1280 && this.h >= 720) return null;
 		const cx = this.w / 2, cy = this.h / 2;
 		const dx = s.x - cx, dy = s.y - cy;
 		const kx = dx > 0 ? (B.r - cx) / dx : dx < 0 ? (B.l - cx) / dx : Infinity;
@@ -5551,10 +5579,11 @@ export class Renderer {
 			else x = B.mmX;
 		}
 		a.ang = Math.atan2(dy, dx);
-		if ((B.obs?.length || B.soft?.length) && a.kind !== 'caravan' && !this.edgeClear(x, y, a, true, false)) {
+		if ((B.obs?.length || B.soft?.length || B.protected?.length) && a.kind !== 'caravan' && !this.edgeClear(x, y, a, true, false)) {
 			const fit = this.edgeFit(x, y, a);
 			if (fit) [x, y] = fit;
 		}
+		if (glide) ({ x, y } = glide.move(a.id, x, y, now));
 		a.x = x;
 		a.y = y;
 		if (a.kind !== 'caravan') this.edgeTaken?.push(...this.edgeBoxes(x, y, a));
@@ -5566,7 +5595,8 @@ export class Renderer {
 		// The drawn triangle (with its stroke: 24×22 around the svg centre) turned to the target, with 2 px for its pulse; a
 		// fixed box, so the spot does not breathe with it.
 		const c = Math.cos(a.ang), s = Math.sin(a.ang);
-		const hw = 14 * Math.abs(c) + 13 * Math.abs(s), hh = 14 * Math.abs(s) + 13 * Math.abs(c);
+		const hw = a.kind === 'down' ? a.size : 14 * Math.abs(c) + 13 * Math.abs(s);
+		const hh = a.kind === 'down' ? a.size : 14 * Math.abs(s) + 13 * Math.abs(c);
 		const size = this.captionSize(a);
 		const left = x + (c > 0.35 ? -size.w : c < -0.35 ? 0 : -size.w / 2) - c * 20, top = y - size.h / 2 - s * 22;
 		return [{ l: x - hw, t: y - hh, r: x + hw, b: y + hh }, { l: left, t: top, r: left + size.w, b: top + size.h }];
@@ -5574,15 +5604,16 @@ export class Renderer {
 
 	captionSize(a) {
 		const text = (a.icon ?? '✝') + ' ' + a.name;
-		return this.overlay?.labelSizes?.get(text) ?? { w: Math.min(220, 14 + 8 * text.length), h: 18 };
+		return this.overlay?.measureArrowCaption?.(a.kind, text) ?? this.overlay?.labelSizes?.get(text) ?? { w: Math.min(220, 14 + 8 * text.length), h: 18 };
 	}
 
-	// Off the left HUD; with `soft`, also off the soft boxes (the Lord's bar, the banner, toasts); with `taken`, also off
+	// Off the left HUD and boss bar; with `soft`, also off the banner and toasts; with `taken`, also off
 	// this frame's pointers placed before.
 	edgeClear(x, y, a, soft = true, taken = true) {
 		const B = this.arrowBox, hitRect = (b, o) => b.r > o.left && b.l < o.right && b.b > o.top && b.t < o.bottom;
 		for (const b of this.edgeBoxes(x, y, a)) {
 			for (const o of B.obs ?? []) if (hitRect(b, o)) return false;
+			for (const o of B.protected ?? []) if (hitRect(b, o)) return false;
 			if (soft) for (const o of B.soft ?? []) if (hitRect(b, o)) return false;
 			if (taken) for (const o of this.edgeTaken ?? []) if (b.r > o.l && b.l < o.r && b.b > o.t && b.t < o.b) return false;
 		}
