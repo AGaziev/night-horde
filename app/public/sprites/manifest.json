@@ -4001,5 +4001,19 @@
       64
     ],
     "bodyRadius": 0
+  },
+  "ember_ground": {
+    "file": "ember_ground.png",
+    "cell": [
+      112,
+      112
+    ],
+    "frames": 7,
+    "fps": 0,
+    "anchor": [
+      56,
+      56
+    ],
+    "bodyRadius": 54
   }
 }
