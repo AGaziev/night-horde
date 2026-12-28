@@ -282,7 +282,7 @@ export const sanitizeUnlocked = (v) => {
 };
 // Kills by knives or anything grown out of them count for the «Следопыт» unlock.
 // #147: per-weapon damage window for the duo card and the fusion report.
-const DMG_SAMPLE_S = 2, DMG_SAMPLES = 11, DMG_MIN_SPAN_S = 6, DUO_REPORT_S = 20;
+const DMG_SAMPLE_S = 2, DMG_WINDOW_S = 20, DMG_MIN_SPAN_S = 6, DUO_REPORT_S = 20;
 const KNIFE_SRC = new Set(['knives', EVO_BY_WEAPON.knives, ...DUO_IDS.filter((id) => DUOS[id].parts.includes('knives'))]);
 
 class Grid {
@@ -2045,7 +2045,7 @@ export class Room {
 			partNames: [partDef(c.a).name, partDef(c.b).name], partIcons: [partDef(c.a).icon, partDef(c.b).icon],
 			loseOvr: this.ovrNames(h, [c.a, c.b]), ...(items.length ? { items } : {}),
 			// #147: what the two parts deal right now, so the card shows the real price of the fusion.
-			...(now !== null ? { now } : {}),
+			now: now ?? undefined,
 		};
 	}
 
@@ -2076,12 +2076,17 @@ export class Room {
 		}
 		if (win.length && this.time - win[win.length - 1].t < DMG_SAMPLE_S) return;
 		win.push({ t: this.time, phase: this.damagePhase(), by: { ...h.dmgBy } });
-		if (win.length > DMG_SAMPLES) win.shift();
+		if (win.length > 1 + DMG_WINDOW_S / DMG_SAMPLE_S) win.shift();
+	}
+
+	// Пока герой лежит, образцы не записываются, но время забега идёт.
+	damageBaseline(h) {
+		return h.dmgWin?.find(s => this.time - s.t <= DMG_WINDOW_S);
 	}
 
 	// Damage per second of these weapons over the window; null until there are at least DMG_MIN_SPAN_S of samples.
 	weaponDps(h, ids) {
-		const old = h.dmgWin?.[0];
+		const old = this.damageBaseline(h);
 		const span = old ? this.time - old.t : 0;
 		if (span < DMG_MIN_SPAN_S) return null;
 		let dealt = 0;
@@ -2278,11 +2283,11 @@ export class Room {
 			else if (!weaponParts.includes(id)) next.set(id, w);
 		}
 		if (!weaponParts.length) next.set(card.id, duo);
-		const before = this.weaponDps(h, [a, b]);
+		const before = current.now ?? null;
 		h.weapons = next;
 		for (const part of weaponParts) h.fused.add(part);
 		// #147: the parts' dps now vs the duo's over the next DUO_REPORT_S; a new window starts with the duo.
-		const startPhase = h.dmgWin?.[0]?.phase; // Same oldest sample as weaponDps, even if the fight changed before fusion.
+		const startPhase = this.damageBaseline(h)?.phase;
 		h.duoRep = { id: card.id, before, startPhase, at: this.time, seen: this.time, base: h.dmgBy[card.id] ?? 0 };
 		h.dmgWin = [];
 		// Consumed attacks end at fusion; unrelated weapons keep their own fields and missiles.

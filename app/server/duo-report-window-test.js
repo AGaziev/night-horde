@@ -202,3 +202,97 @@ test('only a successful subsequent fusion replaces the pending report and its ba
 	until(34);
 	check(s, 100, 80, h, 'orrery');
 });
+
+function afterRevive(fight, down) {
+	const s = scene('night', 2), { r, heroes: [h, ally] } = s;
+	for (let t = 0; t <= fight; t += 2) {
+		r.time = t;
+		h.dmgBy.whip = 100 * t;
+		r.sampleDamage(h);
+	}
+	r.downHero(h, 'brute');
+	r.time += down;
+	r.manualRevive(h, [ally]);
+	return s;
+}
+
+test('после 120 с падения слияние даёт только новый DPS', () => {
+	const { r, heroes: [h], until, sent } = afterRevive(24, 120);
+	const parts = { id, a: 'whip', b: 'lightning' };
+	const atRevive = r.duoCard(h, parts);
+	until(144.5);
+	const card = r.currentDuoCard(h, atRevive);
+	assert.ok(r.fuseDuo(h, card));
+	h.dmgBy[id] = 4000;
+	until(164.5);
+	assert.deepEqual({
+		atRevive: atRevive.now, now: card.now, sent, log: r.runLog.p.get(h.pid).duoGain,
+	}, {
+		atRevive: undefined, now: undefined,
+		sent: [[h.pid, { t: 'duorep', id, after: 200 }]], log: [[164.5, id, null, 200]],
+	});
+});
+
+test('после долгого падения для сравнения нужны шесть свежих секунд', () => {
+	const s = afterRevive(24, 120), { r, heroes: [h], until } = s;
+	s.lord(); // Старая фаза боя тоже должна выйти из окна.
+	r.sampleDamage(h);
+	const parts = { id, a: 'whip', b: 'lightning' };
+	until(149.5);
+	h.dmgBy.whip += 825;
+	assert.equal(r.duoCard(h, parts).now, undefined);
+	until(150);
+	h.dmgBy.whip += 75;
+	fuse(r, h, id, 150);
+	h.dmgBy[id] = 4000;
+	until(170);
+	check(s, 150, 200);
+});
+
+test('после обычного подъёма недавний бой остаётся в сравнении', () => {
+	const s = afterRevive(10, 3), { r, heroes: [h], until } = s;
+	fuse(r, h, id, 77); // 1000 урона за 13 с игрового времени.
+	h.dmgBy[id] = 4000;
+	until(33);
+	check(s, 77, 200);
+});
+
+test('соло-пауза сохраняет базу и оставшееся время отчёта', () => {
+	const s = scene(), { r, heroes: [h], until } = s;
+	r.sampleDamage(h);
+	until(6);
+	h.dmgBy.whip = 600;
+	function pause() {
+		r.setPaused(true);
+		for (let i = 0; i < 120 * 30; i++) r.tick(1 / 30);
+		r.setPaused(false);
+	}
+	pause();
+	assert.equal(r.time, 6);
+	fuse(r, h);
+	until(16);
+	pause();
+	assert.equal(r.time, 16);
+	h.dmgBy[id] = 4000;
+	until(25.5);
+	assert.deepEqual(s.sent, []);
+	until(26);
+	check(s, 100, 200);
+});
+
+test('при пересчёте открытой карточки после подъёма старое поле «Сейчас» исчезает', () => {
+	const { r, heroes: [h, ally], until } = scene('night', 2);
+	r.sampleDamage(h);
+	until(6);
+	h.dmgBy.whip = 600;
+	h.offer = [r.duoCard(h, { id, a: 'whip', b: 'lightning' })];
+	r.sendOffer(h);
+	assert.equal(h.offer[0].now, 100);
+	r.downHero(h, 'brute');
+	r.time += 120;
+	r.manualRevive(h, [ally]);
+	h.weapons.get('whip').lvl = 5;
+	r.handle(h.pid, { t: 'pick', i: 0, offerEpoch: h.offerEpoch });
+	assert.equal(h.offer[0].level, 2);
+	assert.equal(h.offer[0].now, undefined);
+});
