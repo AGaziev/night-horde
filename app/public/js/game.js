@@ -946,6 +946,13 @@ export class Game {
 			snap.bossHits = snap.fx.filter(ev => ev[0] === 'hit' && Number.isFinite(ev[6]));
 			snap.fx = snap.fx.filter(ev => !(ev[0] === 'hit' && Number.isFinite(ev[6])));
 		}
+		// Привязываем подтверждённые удары к самому взрыву до того, как очередь чисел их погасит.
+		if (snap.bossFields?.some(f => f.id === 'ward')) snap.bossFields = snap.bossFields.map(field => {
+			if (field.id !== 'ward') return field;
+			const contacts = last?.bossFields?.find(f => f.key === field.key && f.start === field.start)?.contacts
+				?? snap.bossHits?.filter(hit => hit[5] === field.pid && hit[6] === field.start);
+			return contacts?.length ? { ...field, contacts } : field;
+		});
 		for (const [id,x,y,vx,vy,r,until,life] of msg.sandShots ?? []) {
 			if (this.hostile.has(id)) continue;
 			this.hostile.set(id, { x0:x, y0:y, vx, vy, r, x, y, show:true, st:tm,

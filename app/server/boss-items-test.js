@@ -141,7 +141,9 @@ test('Соль, костёр и помощь напарнику соблюдаю
 	const hp = h.hp;
 	r.updateCamps(.2);
 	assert.equal(h.hp, hp+1); assert.ok(regular.x-h.x >= 150); assert.equal(elite.x,h.x);
+	elite.x += 1;
 	r.updateSalts(); assert.ok(elite.x-h.x >= 130);
+	assert.ok(r.fx.some(e => e[0] === 'saltTouch' && e[1] === Math.round(h.x + 130)));
 	assert.equal(r.campMul(ally), 2);
 });
 

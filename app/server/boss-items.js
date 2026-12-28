@@ -281,7 +281,7 @@ export function tickBossFields(room, dt) {
 		if (!b?.ids.length || h.offline || h.st) continue;
 		if (ready(room, h, 'salt') && room.time - Math.max(h.movedT || 0, b.saltFrom || 0) >= .8) {
 			used(room, h, 'salt', 16);
-			room.salts.push({ owner: h, x: h.x, y: h.y, r: 130, t: room.time + 4, bossItem: true });
+			room.salts.push({ owner: h, x: h.x, y: h.y, r: 130, t: room.time + 4, touches: new Map(), bossItem: true });
 		}
 		if (!ready(room, h, 'camp')) continue;
 		const close = [...room.heroes.values()].filter(o => o !== h && !o.offline && near(h, o, 60));

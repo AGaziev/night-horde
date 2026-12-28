@@ -9,7 +9,7 @@ const hooks = registerHooks({ resolve(id, context, next) {
 	return next(id.startsWith('/shared/') ? new URL('../public' + id, import.meta.url).href : id, context);
 } });
 const { Game } = await import('../public/js/game.js');
-const { drawBossFields } = await import('../public/js/boss-items.js');
+const { drawBossFields, bossSheets } = await import('../public/js/boss-items.js');
 hooks.deregister();
 
 for (const key of [false, true]) test('Оберег между снимками: смерть, живой край, чужой удар и повтор, ключ ' + key, () => {
@@ -37,19 +37,26 @@ for (const key of [false, true]) test('Оберег между снимками:
 	g.onSnapshot(msg);
 	const [a,b]=g.snaps;
 	const sprites={get(name) {return {img:name,cw:96,ch:96,frames:4,body:96};}};
+	const touches = [];
 	const paint=(tm,blocked=false) => {
+		touches.length = 0;
 		Object.assign(g.view,{tm,a,b,t:(tm-a.tm)/(b.tm-a.tm)});
 		g.applyEffects();
 		const names=[];
-		drawBossFields({save(){},restore(){},globalAlpha:1,drawImage(img){names.push(img);}},
-			{sprites:blocked?{get:id=>id==='bi_wave'?null:sprites.get(id)}:sprites, vx0:99300,vx1:100600,vy0:-350,vy1:350},g);
+		drawBossFields({save(){},restore(){},globalAlpha:1,drawImage(img, sx, sy, sw, sh, x, y, w, h) {
+			names.push(img);
+			if (img === 'bi_fx_rune' && y + h/2 === 0) touches.push([x+w/2,y+h/2]);
+		}},
+			{sprites:blocked?{get:id=>id.startsWith('bi_fx_')?null:sprites.get(id)}:sprites, vx0:99300,vx1:100600,vy0:-350,vy1:350},g);
 		return names;
 	};
 	assert.deepEqual(paint(10.049),[]); assert.equal(g.numbers.length,0);
-	assert.ok(paint(10.05).includes('bi_wave'));
+	assert.ok(paint(10.05).includes('bi_fx_ward'));
+	assert.deepEqual(touches, [[99980,0],[99760,0]]);
 	assert.equal(g.numbers.length,2);
 	assert.ok(paint(10.05,true).includes('item_horn'));
 	g.onSnapshot(msg); paint(10.05);
+	assert.deepEqual(touches, [[99980,0],[99760,0]]);
 	assert.equal(g.numbers.length,2);
 	paint(10.1);
 	assert.ok(g.numbers.length>2);
@@ -84,6 +91,7 @@ test('Превращение Двуликого и уход цели из сни
 	assert.ok(room.bosses.every(half => b.eIdx.has(half.id)));
 	Object.assign(g.view, { a, b, tm:10.04, t:.4 }); g.applyEffects();
 	assert.equal(g.numbers.length, 2);
+	assert.deepEqual(b.bossFields[0].contacts.map(hit => hit.slice(1,3)), [[120,0],[190,0]]);
 	for (const x of [120,190]) assert.ok(g.numbers.some(n => Math.abs(n.x-x) <= 5 && n.y === -10));
 });
 
@@ -102,4 +110,23 @@ test('Долг разрешает повтор с достаточным здо�
 	const arrival=packet(10.2,44); arrival.mob=[[1,2,15,.05,7,10.1]];
 	g.onSnapshot(arrival); assert.ok(Math.abs(g.dashSyncAt-10.25)<1e-8);
 	assert.equal(g.dashReadyAt,15);
+});
+
+test('Восемь действий имеют собственные листы и видимый резерв при отказе PNG', () => {
+	const fallbacks = { ward:'bi_ward', aegis:'bi_aegis', sand:'bi_sand', salt:'salt_ring',
+		anchor:'bi_anchor', smoke:'item_smoke', debt:'bi_blood_step', camp:'campfire' };
+	for (const [id, fallback] of Object.entries(fallbacks)) for (const blocked of [false, true]) {
+		const calls = [];
+		const sprites = { get(key) {
+			if (blocked && key.startsWith('bi_fx_')) return null;
+			const { cell:[cw,ch], frames } = bossSheets[key] ?? {cell:[64,64],frames:6};
+			return {img:key,cw,ch,frames,body:32};
+		} };
+		const field = {id,key:1,pid:1,x:20,y:30,start:2,end:3};
+		drawBossFields({save(){},restore(){},globalAlpha:1,drawImage(...args){calls.push(args);}},
+			{sprites}, {me:1, view:{tm:2,b:{bossFields:[field]}},hostile:new Map()});
+		const call = calls.find(([img]) => img === (blocked ? fallback : 'bi_fx_'+id));
+		assert.ok(call, id);
+		if (!blocked) assert.deepEqual(call.slice(7),call.slice(3,5),id+' с первого кадра в родном размере');
+	}
 });

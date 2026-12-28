@@ -2241,8 +2241,15 @@ body:has(#levelup:not([hidden]):not(.defer)) .snd { z-index: 7; }
 .lord-entrance .toast:nth-child(even) { grid-row: 2; }
 
 #boss-picker {
-	position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
-	width: min(1008px, 80vw); pointer-events: auto; z-index: 20;
+	position: absolute; bottom: 16px; left: 144px; right: 300px;
+	max-width: 1008px; margin-inline: auto; pointer-events: auto; z-index: 20;
+}
+body:has(#chat-panel:not([hidden])) #boss-picker { left: 342px; }
+@media (max-width: 1440px) {
+	body:has(#chat-panel:not([hidden])) #boss-picker .boss-card {
+		grid-template-columns: 1fr; grid-template-rows: 128px auto 1fr; align-content: start; padding: 6px 10px;
+	}
+	body:has(#chat-panel:not([hidden])) #boss-picker .boss-item-icon { grid-row: 1; justify-self: center; }
 }
 #boss-picker header {
 	display: flex; justify-content: space-between; align-items: baseline;

@@ -53,14 +53,20 @@ export function bossPicker(net, game) {
 }
 
 export const bossSheets = Object.fromEntries(Object.entries({
-	bi_icons: [32, 32, 22], bi_wave: [96, 96, 8], bi_aegis_pillar: [64, 160, 4], bi_actions: [64, 64, 4],
+	bi_icons: [32, 32, 22], bi_wave: [96, 96, 8],
 	bi_sand: [48, 48, 6], bi_anchor: [64, 64, 4], bi_blood_step: [48, 24, 4],
-	bi_aegis: [48, 48, 4], bi_sand_grain: [8, 8, 1], bi_ward: [48, 48, 6], bi_ward_shard: [16, 16, 4],
+	bi_aegis: [48, 48, 4], bi_sand_grain: [8, 8, 1], bi_ward: [48, 48, 6],
+	bi_fx_ward: [70, 70, 4], bi_fx_aegis: [84, 84, 4], bi_fx_sand: [48, 48, 4],
+	bi_fx_salt: [260, 260, 3], bi_fx_anchor: [78, 78, 4], bi_fx_smoke: [220, 220, 4],
+	bi_fx_debt: [60, 60, 4], bi_fx_camp: [66, 66, 4], bi_fx_light: [300, 300, 3],
+	bi_fx_rune: [28, 28, 8], bi_fx_brass: [28, 28, 8],
 }).map(([id, [w, h, frames]]) => [id, { file: id + '.png', cell: [w, h], frames, anchor: [w/2, h/2] }]));
 
-function stamp(ctx, sprites, key, frame, x, y, w, h = w) {
+function stamp(ctx, sprites, key, frame, x, y, w, h) {
 	const s = sprites.get(key);
 	if (!s) return false;
+	h ??= w ?? s.ch;
+	w ??= s.cw;
 	ctx.drawImage(s.img, frame * s.cw, 0, s.cw, s.ch, Math.round(x - w/2), Math.round(y - h/2), w, h);
 	return true;
 }
@@ -93,6 +99,97 @@ export function drawBossGear(ctx, sprites, kit, x, y, nameRight, nameY, own, tm)
 	ctx.restore();
 }
 
+// У общих запасных лент радиус тела указан в пикселях исходного рисунка.
+function fieldFallback(ctx, sprites, key, frame, x, y, radius) {
+	const s = sprites.get(key);
+	if (s) stamp(ctx, sprites, key, Math.min(frame, s.frames - 1), x, y, radius * s.cw / s.body);
+}
+
+function shatter(ctx, sprites, field, age) {
+	const { id, x, y } = field, ward = id === 'ward';
+	const key = ward ? 'bi_fx_rune' : 'bi_fx_brass';
+	const radius = ward ? 220 : 320;
+	// Руны разлетаются от пятого удара. У щита сначала раскрываются створки,
+	// затем с них дугами осыпаются пластины. Край начального толчка виден сразу.
+	const flight = ward ? age / .5 : (age - .25) / 1.05;
+	if (flight < 1 && sprites.get(key)) {
+		for (let i = 0; i < 8; i++) {
+			const outer = i % 2 === 0;
+			if ((!outer && flight < 0) || flight > .7 + .04 * (i % 7)) continue;
+			const t = Math.max(0, flight);
+			const angle = i * Math.PI / 4 + (ward ? .19 : -.31);
+			const reach = outer ? .96 - t * .06 : .15 + .72 * t;
+			const height = ward ? 0 : 55 * Math.sin(Math.PI * t);
+			stamp(ctx, sprites, key, i, x + Math.cos(angle) * radius * reach,
+				y + Math.sin(angle) * radius * reach - height);
+		}
+	} else if (age < .5 && !sprites.get(key)) {
+		fieldFallback(ctx, sprites, 'item_horn', Math.floor(age * 8), x, y, radius);
+	}
+	if (ward && age < .2) {
+		// Осколок касается тела в точке серверного попадания, даже если цель уже исчезла.
+		for (const hit of field.contacts ?? []) stamp(ctx, sprites, key, 3, hit[1], hit[2]);
+	}
+	const frame = ward ? Math.min(3, Math.floor(age * 9)) : age < .16 ? 0 : age < .34 ? 1 : age < .95 ? 2 : 3;
+	if (!stamp(ctx, sprites, 'bi_fx_' + id, frame, x, y - (ward ? 18 : 28))) {
+		stamp(ctx, sprites, ward ? 'bi_ward' : 'bi_aegis', frame, x, y - 18, 40);
+	}
+}
+
+function drawAction(ctx, sprites, game, field, tm) {
+	const { id, x, y, start, end } = field, age = tm - start, left = end - tm;
+	switch (id) {
+		case 'fall': {
+			const frame = Math.min(3, Math.floor(age * 8));
+			if (!stamp(ctx, sprites, 'bi_wave', 4 + frame, x, y, 800)) fieldFallback(ctx, sprites, 'item_horn', frame, x, y, 400);
+			break;
+		}
+		case 'ward':
+		case 'aegis':
+			shatter(ctx, sprites, field, age);
+			break;
+		case 'salt': {
+			const frame = left < .24 ? 2 : left < .6 ? 1 : 0;
+			if (!stamp(ctx, sprites, 'bi_fx_salt', frame, x, y)) fieldFallback(ctx, sprites, 'salt_ring', 5, x, y, 130);
+			break;
+		}
+		case 'camp': {
+			const flicker = Math.floor(age * 7);
+			if (!stamp(ctx, sprites, 'bi_fx_light', left < .45 ? 2 : flicker % 2, x, y)) {
+				fieldFallback(ctx, sprites, 'item_horn', 1, x, y, 150);
+			}
+			if (!stamp(ctx, sprites, 'bi_fx_camp', left < .4 ? 3 : flicker % 3, x, y - 13)) {
+				stamp(ctx, sprites, 'campfire', flicker % 4, x, y - 12, 44);
+			}
+			break;
+		}
+		case 'smoke': {
+			const frame = left < .35 ? 3 : [0, 1, 2, 1][Math.floor(age * 5) % 4];
+			if (!stamp(ctx, sprites, 'bi_fx_smoke', frame, x, y)) fieldFallback(ctx, sprites, 'item_smoke', frame, x, y, 110);
+			break;
+		}
+		case 'anchor': {
+			const frame = age < .14 ? 0 : age < .25 ? 1 : left < .25 ? 3 : 2;
+			const lift = Math.max(0, 1 - age / .14) * 25;
+			if (!stamp(ctx, sprites, 'bi_fx_anchor', frame, x, y - 9 - lift)) stamp(ctx, sprites, 'bi_anchor', frame, x, y, 48);
+			break;
+		}
+		case 'sand': {
+			const frame = age < .18 ? 0 : left < .36 ? 3 : 1 + Math.floor(age * 6) % 2;
+			if (!stamp(ctx, sprites, 'bi_fx_sand', frame, x, y - 36)) stamp(ctx, sprites, 'bi_sand', frame, x, y - 36);
+			for (const shot of game.hostile.values()) {
+				if (shot.show && shot.sand?.at === start && shot.sand.until > tm) stamp(ctx, sprites, 'bi_sand_grain', 0, shot.x + 6, shot.y - 5, 6);
+			}
+			break;
+		}
+		case 'debt': {
+			const frame = Math.min(3, Math.floor(age * 12));
+			if (!stamp(ctx, sprites, 'bi_fx_debt', frame, x, y)) stamp(ctx, sprites, 'bi_blood_step', frame, x, y);
+			break;
+		}
+	}
+}
+
 export function drawBossFields(ctx, renderer, game) {
 	const { a, b, tm } = game.view;
 	// Снимок справа уже знает о начале внутри интервала, левый помнит конец.
@@ -103,46 +200,13 @@ export function drawBossFields(ctx, renderer, game) {
 	const count = {};
 	const ordered = [...fields.values()].sort((x,y) => Number(y.pid === game.me) - Number(x.pid === game.me));
 	for (const v of ordered) {
-		const { id, x, y, start, end } = v, age = tm - start, sprites = renderer.sprites;
+		const { id, x, y } = v;
 		if (x + 400 < renderer.vx0 || x - 400 > renderer.vx1 || y + 400 < renderer.vy0 || y - 400 > renderer.vy1) continue;
 		ctx.save();
-		ctx.globalAlpha *= !v.pid || v.pid === game.me ? 1 : .5;
+		ctx.globalAlpha *= !v.pid || v.pid === game.me ? 1 : .72;
 		count[id] = (count[id] ?? 0) + 1;
-		const wave = (base, diameter, frame) => {
-			if (stamp(ctx, sprites, 'bi_wave', base + frame, x, y, diameter)) return;
-			// Если новый лист недоступен, границу обозначает готовая лента Рога.
-			const horn = sprites.get('item_horn');
-			if (horn) stamp(ctx, sprites, 'item_horn', Math.min(frame, horn.frames-1), x, y, diameter * horn.cw / (2 * horn.body));
-		};
-		if (count[id] > 3 && BOSS_ITEMS[id]) stamp(ctx, sprites, 'bi_icons', BOSS_ITEMS[id].cell, x, y, 18);
-		else if (id === 'ward' || id === 'fall' || id === 'aegis') {
-			if (age < .5) {
-				wave(id === 'ward' ? 0 : 4, id === 'fall' ? 800 : id === 'aegis' ? 640 : 440, Math.min(3, Math.floor(age * 8)));
-				if (id === 'ward') for (let i=0; i<4; i++) {
-					const angle = i * Math.PI / 2 + .3;
-					stamp(ctx, sprites, 'bi_ward_shard', i, x + Math.cos(angle)*age*200, y + Math.sin(angle)*age*200, 12);
-				}
-			}
-			if (id === 'aegis') stamp(ctx, sprites, 'bi_aegis_pillar', Math.min(3, Math.floor(age*2)), x, y-35, 44, 90);
-		} else if (id === 'smoke') {
-			const s = sprites.get('item_smoke');
-			if (s) stamp(ctx, sprites, 'item_smoke', Math.floor(age*s.fps)%s.frames, x, y, 220*s.cw/(2*s.body));
-		} else if (id === 'salt' || id === 'camp') {
-			wave(id === 'salt' ? 4 : 0, id === 'salt' ? 260 : 300, end - tm < .4 ? 3 : 1);
-			if (id === 'camp') {
-				const s = sprites.get('campfire');
-				if (s) stamp(ctx, sprites, 'campfire', Math.floor(age*s.fps)%s.frames, x, y, 34);
-			} else stamp(ctx, sprites, 'salt_pile', 0, x, y, 16);
-		} else {
-			const frame = { anchor: 0, sand: 1, debt: 2 }[id];
-			const drawn = id === 'anchor' ? stamp(ctx, sprites, 'bi_anchor', age < .3 ? Math.floor(age*10) : end-tm < .24 ? 3 : 2, x, y, 44)
-				: id === 'debt' ? stamp(ctx, sprites, 'bi_blood_step', Math.min(3, Math.floor(age*12)), x, y, 40, 20)
-				: id === 'sand' && stamp(ctx, sprites, 'bi_sand', Math.min(5, Math.floor(age*12)), x, y-32, 30);
-			if (frame !== undefined && !drawn) stamp(ctx, sprites, 'bi_actions', frame, x, y, 32);
-			if (id === 'sand') for (const shot of game.hostile.values()) {
-				if (shot.show && shot.sand?.at === start && shot.sand.until > tm) stamp(ctx, sprites, 'bi_sand_grain', 0, shot.x+6, shot.y-5, 6);
-			}
-		}
+		if (count[id] > 3 && BOSS_ITEMS[id]) stamp(ctx, renderer.sprites, 'bi_icons', BOSS_ITEMS[id].cell, x, y, 18);
+		else drawAction(ctx, renderer.sprites, game, v, tm);
 		ctx.restore();
 	}
 }
