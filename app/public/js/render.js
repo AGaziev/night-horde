@@ -408,6 +408,7 @@ export class Renderer {
 			this.drawItemZones(ctx, game, now);
 			this.drawSteams(ctx, game, now);
 			this.drawBanners(ctx, game, now);
+			this.lightningLift?.clear();
 			collectSkins(this, game);
 			if (game.forgeLevels) {
 				this.drawPlacedWeapons(ctx, game, now);
@@ -1131,6 +1132,7 @@ export class Renderer {
 			const type = e[i + 1] | 0;
 			if (type < 0 || type >= TYPE_COUNT) continue;
 			lerpEnemy(view, i, p);
+			if (this.lightningLift?.size) p.y -= this.lightningLift.get(e[i]) ?? 0;
 			if (!this.visible(p.x, p.y) && !BOSS_SET.has(type)) continue;
 			const st = e[i + 5] | 0;
 			if (st & ST.elite) {

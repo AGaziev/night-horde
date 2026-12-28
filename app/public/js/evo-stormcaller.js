@@ -1,3 +1,5 @@
+import { P } from './game.js';
+
 // #751. The cloud that hunts, the lightning that does not go out and the thunder stone of the storm caller.
 // Everything lasting is read from the row, events only add flashes.
 const FULL = 12, FAT = 8, PLUMP = 4, MODE = { home: 0, hunt: 1, back: 2 };
@@ -27,8 +29,13 @@ export function draw(view) {
 	if (arrows) stones(view, arrows);
 	view.cloud = cloud && moving(cloud, prevExtra?.[0], t);
 	if (cloud) weather(view, cloud, view.cloud);
-	if (hold && layer === 'front') burning(view, hold);
-	for (const fx of view.events) flash(view, fx.data, fx.age, layer);
+	if (hold && layer === 'ground') recoil(view, hold);
+	if (hold) burning(view, hold);
+	// В кадре остаётся только последний обрыв этой героини.
+	const snap = view.events.findLast(fx => fx.data[0] === 74);
+	for (const fx of view.events) {
+		if (fx.data[0] !== 74 || fx === snap) flash(view, fx.data, fx.age, layer);
+	}
 }
 
 // A thing that moves on the server is drawn between two snapshots, like the enemies.
@@ -37,15 +44,35 @@ function moving(now, before, t, far = 160) {
 	return { x: mix(before[0], now[0], t), y: mix(before[1], now[1], t) };
 }
 
-// Lightning from one point to another: short pieces end to end, a single one stretched over the way would turn to mush.
-// n is the thickness, 1..3.
-function streak(view, x1, y1, x2, y2, n, { alpha = 1, wide = 1, seed = 0 } = {}) {
-	const { tm } = view, len = Math.hypot(x2 - x1, y2 - y1) || 1, parts = Math.max(1, Math.round(len / 80)), k = len / parts / 96;
-	const rot = Math.atan2(y2 - y1, x2 - x1) - Math.PI / 2;
-	for (let j = 0; j < parts; j++) {
-		const u = (j + .5) / parts;
-		art(view, 'leg', n * 2 - 2 + (seed + j + Math.floor(tm * 14)) % 2, mix(x1, x2, u), mix(y1, y2, u), k, { mid: true, rot, sx: .9 * wide / k, alpha });
+// Первые 60 мс держим жар. Затем выбираем экспозицию того же рисунка
+// и сужаем его. В толпе пересечения рисуются обычным наложением спрайтов.
+const cooling = (age, life) => clamp((age - .06) / (life - .06));
+const filament = cool => .06 + .94 * (1 - cool) ** 2;
+function exposure(view, cool) {
+	if (cool >= .70) return 3; // тёмно-синее послесвечение
+	if (cool >= .38) return 2; // синий
+	if (cool > 0 || !view.own) return 1; // голубой
+	return 0; // раскалённый белый
+}
+
+// Одна нарисованная жила на всю связь. Оба конца спрайта лежат на средней строке.
+function streak(view, x1, y1, x2, y2, n, { wide = 1, seed = 0, stage = 0, first = false, cool = 0 } = {}) {
+	const dx = x2 - x1, dy = y2 - y1, length = Math.hypot(dx, dy);
+	if (!length) return;
+	const height = stage
+		? CHARGE_HEIGHT[stage] * wide * Math.min(1, Math.max(first ? .76 : 0, length / 96))
+		: Math.min(6 + length * .8, (32 + n * 9) * wide);
+	const rot = Math.atan2(dy, dx) + (seed & 2 ? Math.PI : 0);
+	const shade = exposure(view, cool);
+	let frame = shade;
+	if (stage) {
+		// В атласе сначала три ступени и белая вспышка, затем три холодных кадра и пик союзника.
+		frame = shade ? 3 + shade : stage - 1;
+		if (stage === 4 && !view.own && cool === 0) frame = 7;
 	}
+	art(view, stage ? 'charge' : 'vein', frame, (x1 + x2) / 2, (y1 + y2) / 2, 1, {
+		mid: true, rot, flip: !!(seed & 1), sx: length / 384, sy: height * filament(cool) / (stage ? 128 : 64),
+	});
 }
 
 // ---- the cloud
@@ -76,40 +103,105 @@ function legs(view, [, x, y, n, ...feet], age) {
 	if (left <= 0) return;
 	// Her staff gives the order: a flash there and a comet up into the cloud, never a line of its own.
 	const sx = view.x, sy = view.y - 46, top = y - height(view, { x, y }, n === 3 ? 10 : n * 3), up = clamp(age / .16);
-	art(view, 'star', 0, sx, sy, .34 * left + .16, { mid: true, alpha: Math.min(1, left * 1.3), rot: tm * 3 });
+	art(view, 'star', exposure(view, cooling(age, .3)), sx, sy, .34 * left + .16, { mid: true, rot: tm * 3 });
 	if (up < 1) art(view, 'spark', Math.floor(tm * 16) % 2, mix(sx, x, up), mix(sy, top, up), .6, { mid: true, rot: Math.atan2(top - sy, x - sx) });
-	bolts(view, x, top, n, feet, age, left);
+	bolts(view, x, top, n, feet, age);
 }
 
-function bolts(view, x, top, n, feet, age, left) {
+function bolts(view, x, top, n, feet, age) {
+	const cool = cooling(age, .3), shade = exposure(view, cool);
 	const same = feet[0] === feet[2] && feet[1] === feet[3];
 	for (let i = 0; i * 2 < feet.length; i++) {
 		const hip = (i - (feet.length / 2 - 1) / 2) * 22, x2 = feet[i * 2] + (same ? hip * .7 : 0), y2 = feet[i * 2 + 1];
-		streak(view, x + hip, top + 4 + 4 * n, x2, y2, n, { alpha: Math.min(1, left * 2.2), wide: .6 + .4 * left, seed: i });
-		art(view, 'foot', age < .12 ? 0 : 1, x2, y2 + 14, .5 + .16 * n, { alpha: Math.min(1, left * 1.8) });
+		streak(view, x + hip, top + 4 + 4 * n, x2, y2, n, { cool, seed: i });
+		art(view, 'foot', shade, x2, y2 + 14, (.5 + .16 * n) * (1 - .65 * cool));
 	}
 }
 
 // ---- the lightning that burns on
 
-function burning(view, [since, ...ids]) {
-	// The short one of the run is thin and has no age, only a stance makes it grow.
-	const { game, tm } = view, age = since ? tm - since / 100 : 0, n = !since ? 1 : ids.length > 5 ? 3 : ids.length > 2 ? 2 : 1;
-	const top = { x: view.x, y: view.y - 46 };
-	let from = top;
-	ids.forEach((id, i) => {
-		const e = game.enemyPos(id, {});
-		if (!e) return;
-		const to = { x: e.x, y: e.y - 12 };
-		streak(view, from.x, from.y, to.x, to.y, n, { wide: .85 + .25 * wave(tm, 7, i * .3), seed: i });
-		from = to;
-	});
-	// Knots go over the lines, so every body on it is marked.
-	ids.forEach((id, i) => {
-		const e = game.enemyPos(id, {});
-		if (e) art(view, 'star', 0, e.x, e.y - 12, .3 + .07 * wave(tm, 6, i * .37), { mid: true, rot: tm * 4 + i });
-	});
-	art(view, 'star', 0, top.x, top.y, .5 + .16 * Math.min(3, age) + .08 * wave(tm, 8), { mid: true, rot: tm * 5 });
+const MAX_HELD = 8, CHARGE_HEIGHT = [0, 54, 92, 138, 138];
+const secondsHeld = (tm, since) => since ? Math.max(0, Math.min(3, tm - since / 100)) : 0;
+
+// Короткий толчок на том же плече, через которое сейчас проходит свет.
+function recoil({ renderer, tm, own }, hold) {
+	if (renderer.lite || !hold[0]) return;
+	const seconds = secondsHeld(tm, hold[0]), count = Math.min(MAX_HELD, hold.length - 1);
+	const beat = tm * 7, index = Math.floor(beat) % (count + 2);
+	if (seconds < 1 || index >= count) return;
+	const lift = (own ? 1 : .5) * seconds * (1 - (beat % 1));
+	const lifts = renderer.lightningLift ??= new Map();
+	const id = hold[index + 1];
+	lifts.set(id, Math.max(lifts.get(id) ?? 0, lift));
+}
+
+// Рука с искрой в клетке героини. При развороте она зеркалится вместе с телом.
+function handX({ own, game, row, t }) {
+	const current = row?.[P.fx] ?? 1;
+	const before = game.view?.a?.pMap.get(row[P.pid]);
+	const fx = own ? game.local?.fx ?? current : mix(before?.[P.fx] ?? current, current, t);
+	return fx < -.2 ? -16 : 16;
+}
+const shoulderX = (from, x) => x + (from > x ? 4 : -4);
+
+function contact(view, x, y, size, alpha, reverse, frame = 0) {
+	art(view, 'contact', frame, x, y, size, { mid: true, alpha, flip: reverse });
+}
+
+function burning(view, hold) {
+	const { game, tm, renderer } = view, since = hold[0];
+	const count = Math.min(hold.length - 1, MAX_HELD);
+	const seconds = secondsHeld(tm, since), stage = Math.floor(seconds);
+	const front = view.layer === 'front';
+	if (!front && !stage) return;
+	const pulse = Math.floor(tm * 7) % (count + 2);
+	const hand = view.x + handX(view), top = view.y - 8;
+	let x = hand, y = top, linked = false;
+	const pos = {};
+	for (let i = 0; i < count; i++) {
+		const id = hold[i + 1], e = game.enemyPos(id, pos);
+		if (!e) continue;
+		const ex = shoulderX(x, e.x), ey = e.y - 8 - (renderer.lightningLift?.get(id) ?? 0);
+		const lit = i === pulse;
+		// Толстый ствол лежит за телами и предупреждениями. На плече виден только контакт.
+		if (!front || stage === 0) {
+			const live = renderer.lite ? 1 : 1 + .065 * wave(tm, 3, i * .37) + (lit ? .035 : 0);
+			const wide = linked ? live * (stage ? .50 : .72) : live;
+			streak(view, x, y, ex, ey, 1, { wide, seed: i, stage, first: !linked });
+		}
+		if (front) contact(view, ex, ey, (lit ? .62 : .44) + .025 * seconds, lit ? 1 : .76, x > ex);
+		x = ex;
+		y = ey;
+		linked = true;
+	}
+	if (front && linked && seconds > 0) {
+		art(view, 'star', 0, hand, top, .14 + .20 * seconds, { mid: true, rot: renderer.lite ? 0 : tm * 3, alpha: clamp(seconds * 2) });
+	}
+}
+
+// Первый отблеск проходит по всей цепи сразу. Искры на дальних плечах остывают последними.
+function breaking(view, data, age) {
+	if (age < 0 || age >= .29) return;
+	let x = data[1] + handX(view), y = data[2] - 8;
+	const strength = clamp(data[3] / 165), cool = cooling(age, .18);
+	for (let i = 4; i + 1 < data.length && i < 4 + 2 * MAX_HELD; i += 2) {
+		const j = (i - 4) / 2;
+		const ex = shoulderX(x, data[i]), ey = data[i + 1] - 8;
+		if (view.layer === 'ground') {
+			if (age < .18) {
+				const wide = (j ? .50 : 1) * (1.24 + .08 * strength);
+				streak(view, x, y, ex, ey, 2, { seed: j, stage: 4, first: j === 0, wide, cool });
+			}
+		} else {
+			const life = .20 + j * .012;
+			if (age < life) {
+				const tail = cooling(Math.max(0, age - j * .012), .20);
+				contact(view, ex, ey, (.87 + .18 * strength) * (1 - .78 * tail), 1, x > ex, exposure(view, tail));
+			}
+		}
+		x = ex;
+		y = ey;
+	}
 }
 
 // ---- the thunder stone
@@ -143,7 +235,13 @@ function stones(view, q) {
 function flash(view, d, age, layer) {
 	const [kind, x, y, a, b] = d;
 	const star = (px, py, k, life) => age < life && art(view, 'star', 0, px, py, k * (.7 + age / life * .6), { mid: true, alpha: clamp((life - age) * 7), rot: px + age * 3 });
+	const strikeStar = (px, py, k, life) => {
+		if (age >= life) return;
+		const cool = cooling(age, life);
+		art(view, 'star', exposure(view, cool), px, py, k * (.92 - .76 * cool), { mid: true, rot: px + age * 3 });
+	};
 	const puff = (px, py, k, life) => age < life && art(view, 'dust', 0, px, py, k * (.6 + age / life * .7), { mid: true, alpha: clamp((life - age) * 5), rot: px });
+	if (kind === 74) return breaking(view, d, age);
 	if (layer !== 'front') {
 		if (kind === 75) puff(x, y + 8, .9, .4);
 		if ((kind === 72 || kind === 77) && age < 1.2) art(view, 'scorch', 0, x, y + 6, a / 64, { mid: true, sy: .8, alpha: clamp((1.2 - age) * 1.6) });
@@ -151,46 +249,33 @@ function flash(view, d, age, layer) {
 	}
 	if (kind === 26) return legs(view, d, age);
 	// It flies on while it strikes, the bolts stay with it.
-	if (kind === 71) return age < .3 && bolts(view, view.cloud?.x ?? x, (view.cloud?.y ?? y) - 100, a >= FAT ? 3 : a >= PLUMP ? 2 : 1, d.slice(4), age, 1 - age / .3);
+	if (kind === 71) return age < .3 && bolts(view, view.cloud?.x ?? x, (view.cloud?.y ?? y) - 100, a >= FAT ? 3 : a >= PLUMP ? 2 : 1, d.slice(4), age);
 	if (kind === 70) star(x, y - 62, 1.5, .28);
 	else if (kind === 72) {
-		star(x, y - 96, 1.9, .26);
+		strikeStar(x, y - 96, 1.9, .26);
 		if (age < .3) for (let i = 0; i < 6; i++) {
 			const w = i / 6 * Math.PI * 2 + .3;
-			bolts(view, x, y - 104, 3, [x + Math.cos(w) * a * .68, y + Math.sin(w) * a * .55], age, 1 - age / .3);
+			bolts(view, x, y - 104, 3, [x + Math.cos(w) * a * .68, y + Math.sin(w) * a * .55], age);
 		}
 		ring(view, x, y, a, age);
 	} else if (kind === 73) star(x, y - 62, .6, .2);
-	else if (kind === 74) {
-		// The thread bursts from her outwards, a moment later at every next body.
-		let px = view.x, py = view.y - 46;
-		for (let i = 4, j = 0; i < d.length; i += 2, j++) {
-			const t = age - j * .03, ex = d[i], ey = d[i + 1] - 12;
-			if (t >= 0 && t < .3) {
-				streak(view, px, py, ex, ey, 3, { alpha: clamp((.3 - t) * 6), wide: 1.5 - 3 * t, seed: j });
-				art(view, 'foot', t < .1 ? 0 : 1, ex, ey + 26, .5 + a / 420, { alpha: clamp((.3 - t) * 6) });
-				art(view, 'star', 0, ex, ey, (.42 + a / 420) * (.8 + t * 2), { mid: true, alpha: clamp((.3 - t) * 6), rot: ex });
-			}
-			px = ex;
-			py = ey;
-		}
-	} else if (kind === 75) {
-		if (age < .22) streak(view, x + 24, y - 330, x, y, 1 + (a > 1), { alpha: clamp((.22 - age) * 9) });
-		star(x, y - 6, .9, .2);
+	else if (kind === 75) {
+		if (age < .22) streak(view, x + 24, y - 330, x, y, 1 + (a > 1), { cool: cooling(age, .22) });
+		strikeStar(x, y - 6, .9, .2);
 	} else if (kind === 76) star(x, y - 22, 1.4, .24);
 	else if (kind === 77) {
 		if (age < .34) {
-			const wide = (1.6 + .7 * b) * (1 - age * 1.9);
-			streak(view, x + 30, y - 470, x - 14, y - 220, 3, { alpha: clamp((.34 - age) * 7), wide, seed: 1 });
-			streak(view, x - 14, y - 220, x, y + 4, 3, { alpha: clamp((.34 - age) * 7), wide });
-			star(x, y - 8, 1.6 + .4 * b, .3);
+			const wide = 1.6 + .7 * b, cool = cooling(age, .34);
+			streak(view, x + 30, y - 470, x - 14, y - 220, 3, { cool, wide, seed: 1 });
+			streak(view, x - 14, y - 220, x, y + 4, 3, { cool, wide });
+			strikeStar(x, y - 8, 1.6 + .4 * b, .3);
 		}
 		ring(view, x, y, a, age);
 	}
 }
 
 function ring(view, x, y, r, age) {
-	if (age < .42) art(view, 'burst', age < .12 ? 0 : age < .26 ? 1 : 2, x, y, r / 60 * (.8 + age * .5), { mid: true, sy: .8, alpha: clamp((.42 - age) * 6) });
+	if (age < .42) art(view, 'burst', age < .12 ? 0 : age < .26 ? 1 : 2, x, y, r / 60 * (.8 + age * .5), { mid: true, sy: .8 });
 }
 
 export function status(id, { extra }) {
