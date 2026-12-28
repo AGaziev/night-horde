@@ -14,6 +14,7 @@ const hooks = registerHooks({
 		return next(name.startsWith('/shared/') ? new URL('../public' + name, import.meta.url).href : name, context);
 	},
 });
+const { Renderer } = await import('../public/js/render.js');
 const { Game, P } = await import('../public/js/game.js');
 const { collectSkins, drawWeapons } = await import('../public/js/evo-weapons.js');
 hooks.deregister();
@@ -25,7 +26,10 @@ function fight(side, lite, own = side === 1) {
 	game.me = own ? 1 : 2;
 	game.begin({
 		smithy: true, forgeItems: true, forgeLevels: true,
-		players: [{ pid: 1, hero: 'witch', x: 100, y: 100, fx: side, fy: 0 }],
+		players: [
+			{ pid: 1, hero: 'witch', x: 100, y: 100, fx: side, fy: 0 },
+			{ pid: 2, hero: 'ranger', x: 160, y: 100, fx: 1, fy: 0 },
+		],
 	});
 	const sheets = new Map(Object.entries(manifest).map(([id, m]) => [id, {
 		id, img: id, flip: id, cw: m.cell[0], ch: m.cell[1], ax: m.anchor[0], ay: m.anchor[1], frames: m.frames,
@@ -68,7 +72,7 @@ function fight(side, lite, own = side === 1) {
 	const snap = (tm, broom, fx = [], hat = 0) => {
 		const row = [1, 100, 100, 10, 10, 1, 0, 10, 0, 0, side, 0, []];
 		row[P.arsenal] = Array(9).fill(0).concat([[broom, hat, 0, []]]);
-		game.onSnapshot({ tm, p: [row], e: [7, ENEMY_TYPES.indexOf('ghoul'), 100, 100, 100, 0], fx });
+		game.onSnapshot({ tm, p: [row, [2, 160, 100, 10, 10, 1, 0, 10, 0, 0, 1, 0, []]], e: [7, ENEMY_TYPES.indexOf('ghoul'), 100, 100, 100, 0], fx });
 	};
 	function frame(tm) {
 		game.renderTm = null;
@@ -256,3 +260,62 @@ test('Посадка у границы карты в очереди напарн
 	assert.ok(b.eIdx.has(foes[3].id));
 	assert.deepEqual(f.game.forgeFx.get(1).filter(e => e.data[0] === 11).map(e => e.start), [landing.tm]);
 });
+
+for (const own of [true, false]) for (const lite of [false, true]) {
+	test(`Порядок всадницы в кадре боя, своя=${own}, lite=${lite}`, () => {
+		const { game, renderer: { sprites }, snap } = fight(1, lite, own);
+		const calls = [], noop = () => {};
+		const ctx = new Proxy({
+			drawImage(id) { calls.push(id); },
+			fillText(value) { if (value === 437) calls.push('урон'); },
+			fillRect(x, y, w, h) { if (w === 19 && h === 19) calls.push('частица'); },
+			globalAlpha: 1,
+		}, { get: (obj, key) => obj[key] ?? noop });
+		const r = Object.create(Renderer.prototype);
+		for (const method of Object.getOwnPropertyNames(Renderer.prototype)) {
+			if (method.startsWith('draw') && !['draw', 'drawPlayers', 'drawEffects'].includes(method)) r[method] = noop;
+		}
+		Object.assign(r, {
+			ctx, sprites, tmp: {}, skins: new Map(), heroSkins: new Map(), heroMotion: new Map(), warmed: true,
+			w: 1280, h: 720, dpr: 1, baseZoom: 1, squad: { update: noop, thin: noop }, ecount: [],
+			overlay: { hurt: noop, peak: noop, arrows: noop }, dprCtl: { frame: noop },
+			trackSlowPuddles: noop, arrowList: noop, updateMinimap: noop,
+			drawPlayers(ctx, game, now, ownLayer) {
+				if (ownLayer) calls.push('свой герой');
+				Renderer.prototype.drawPlayers.call(this, ctx, game, now, ownLayer);
+			},
+			drawHeroSprite(ctx, art) { calls.push(art.id); },
+			drawWarnEdges() { calls.push('кромка'); },
+			drawHostile() { calls.push('снаряды'); },
+			drawVerbBar(ctx, pid) { if (pid === 1) calls.push('полоса'); },
+		});
+		game.visual.effects = lite ? 'lite' : 'full';
+		game.running = true;
+		snap(1, [1, 100, 100, 90]);
+		snap(1.1, [2, 130, 110]);
+		snap(1.4, [3, 100, 100, 164, 0], [['forgefx', 1, 11, 100, 100, 1]]);
+		game.numbers.push({ x: 100, y: 58, v: 437, t: 0 });
+		game.particles.push({ x: 100, y: 58, size: 19, color: '#ffc82e', t: 0, life: .4 });
+		for (const tm of [1.099, 1.1, 1.25, 1.399, 1.4]) {
+			game.renderTm = null;
+			game.updateView(game.clockRef + tm);
+			game.applyEffects();
+			calls.length = 0;
+			r.draw(game, 1/60);
+			const mounted = tm >= 1.1 && tm < 1.4;
+			const pose = mounted ? 'evo_witch_ride' : 'witch';
+			const rim = 'evo_witch_ride_rim';
+			const count = id => calls.filter(c => c === id).length;
+			assert.equal(count('witch') + count('evo_witch_ride'), 1, `одна фигура в ${tm}`);
+			assert.equal(count(pose), 1);
+			assert.equal(count(BROOM), 1);
+			assert.equal(count(rim), Number(mounted && own));
+			if (!mounted) continue;
+			const mount = own ? [rim, BROOM, pose] : [BROOM, pose];
+			const order = own
+				? ['кромка', 'частица', 'урон', 'свой герой', ...mount, 'полоса', 'снаряды']
+				: [...mount, 'кромка', 'полоса', 'частица', 'урон', 'свой герой', 'снаряды'];
+			assert.deepEqual(calls.filter(c => order.includes(c)), order);
+		}
+	});
+}

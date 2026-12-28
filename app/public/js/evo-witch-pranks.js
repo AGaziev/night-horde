@@ -118,14 +118,15 @@ function wear(v, broom, hat, hero) {
 		const fx = own ? game.local.fx : mix(prevRow[P.fx], row[P.fx], v.t);
 		const fy = own ? game.local.fy : mix(prevRow[P.fy], row[P.fy], v.t);
 		const tilt = mix(-.1, fy * .24, up);
+		const drawRider = (ctx, x, y) => paintMount(ctx, x, y, fx < -.05, tilt, broomArt, art,
+			meta.hat && (() => renderer.drawHat(ctx, art, 0, 0, 0, .5, false, meta, tm, pid)),
+			sprites.get('evo_witch_leaves'), rim);
 		hero(pid, {
 			hide: true, lift, nameBelow: true,
-			// Всадница с метлой проходит над толпой, перед красной кромкой атаки.
+			under: own ? drawRider : null,
 			broom(ctx, x, y, layer) {
 				if (layer === 'ground') broomShade(ctx, x + dx, y + dy, shadowLift);
-				else paintMount(ctx, x, y - lift, fx < -.05, tilt, broomArt, art,
-					meta.hat && (() => renderer.drawHat(ctx, art, 0, 0, 0, .5, false, meta, tm, pid)),
-					sprites.get('evo_witch_leaves'), rim);
+				else if (!own) drawRider(ctx, x, y - lift);
 			},
 			over: own ? (ctx, x, y) => {
 				// Стрелка рядом с полосой жизни; вверх и вниз она тоже указывает по движению.
