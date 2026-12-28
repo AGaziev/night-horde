@@ -1607,26 +1607,7 @@ export class Room {
 		return cards;
 	}
 
-	rollChoiceCandidates(h, reroll) {
-		if (!reroll) {
-			h.offerBoost = h.boostQueue > 0;
-			if (h.offerBoost) h.boostQueue--;
-			h.offerFloor = h.floors.shift() ?? 0;
-			h.offerSpin = h.spinQueue > 0;
-			if (h.offerSpin) h.spinQueue--;
-			h.offerElite = h.eliteQueue > 0;
-			if (h.offerElite) h.eliteQueue--;
-			// #40 / #151: a boss chest brings two items to choose from, an elite chest sometimes one; a reroll or a banish of
-			// this offer keeps them (no new draw).
-			// «Трофей отряда»: in a big party this boss chest's items went to another hero.
-			const skip = h.offerSpin && h.trophyQueue.shift() === false;
-			h.offerTrophy = h.offerSpin && !skip && this.bigParty();
-			h.offerRelics = h.offerSpin ? (skip ? null : this.rollRelics(h, RELIC_BOSS_CARDS, true))
-				: h.offerElite && this.canRollRelic(h) && Math.random() < RELIC_ELITE_CHANCE * (1 + h.mods.luck) ? this.rollRelics(h, 1) : null;
-		} else h.offerSpin = false;
-		const boost = h.offerBoost;
-		h.offerNo++;
-		this.updateCombos(h);
+	regularChoicePool(h) {
 		const ups = [], newW = [], newP = [];
 		for (const id of [...WEAPON_IDS, ...DUO_IDS, ...EVO_IDS]) {
 			const w = h.weapons.get(id);
@@ -1655,6 +1636,30 @@ export class Room {
 				(lvl ? ups : newP).push({ id, kind: 'passive', name: P.name, icon: P.icon, desc: P.desc, level: lvl + 1 });
 			}
 		}
+		return { ups, newW, newP };
+	}
+
+	rollChoiceCandidates(h, reroll) {
+		if (!reroll) {
+			h.offerBoost = h.boostQueue > 0;
+			if (h.offerBoost) h.boostQueue--;
+			h.offerFloor = h.floors.shift() ?? 0;
+			h.offerSpin = h.spinQueue > 0;
+			if (h.offerSpin) h.spinQueue--;
+			h.offerElite = h.eliteQueue > 0;
+			if (h.offerElite) h.eliteQueue--;
+			// #40 / #151: a boss chest brings two items to choose from, an elite chest sometimes one; a reroll or a banish of
+			// this offer keeps them (no new draw).
+			// «Трофей отряда»: in a big party this boss chest's items went to another hero.
+			const skip = h.offerSpin && h.trophyQueue.shift() === false;
+			h.offerTrophy = h.offerSpin && !skip && this.bigParty();
+			h.offerRelics = h.offerSpin ? (skip ? null : this.rollRelics(h, RELIC_BOSS_CARDS, true))
+				: h.offerElite && this.canRollRelic(h) && Math.random() < RELIC_ELITE_CHANCE * (1 + h.mods.luck) ? this.rollRelics(h, 1) : null;
+		} else h.offerSpin = false;
+		const boost = h.offerBoost;
+		h.offerNo++;
+		this.updateCombos(h);
+		const { ups, newW, newP } = this.regularChoicePool(h);
 		shuffle(ups);
 		shuffle(newW);
 		shuffle(newP);
@@ -1820,6 +1825,21 @@ export class Room {
 			...[...h.passives].filter(([id, lvl]) => lvl < MAX_LEVEL && !PASSIVES[id].noRarity).map(([id]) => ({ id, kind: 'passive' }))];
 	}
 
+	caravanOnlyEmbers(h) {
+		if (h.swapPending) return false;
+		if (h.offer) {
+			if (h.offer.some(c => !['ember', 'relic', 'heal'].includes(c.kind))) return false;
+			const wouldOfferHeal = !h.offerRelics?.length && h.st === 0 && h.hp < h.maxHp * HEAL_OFFER_HP;
+			if (h.offer.some(c => c.kind === 'heal') !== wouldOfferHeal) return false;
+		}
+		// Отложенные связки, эволюции и перековки ещё могут вернуться в выбор.
+		const next = { ...h, offerNo: Infinity };
+		const { ups, newW, newP } = this.regularChoicePool(next);
+		if (ups.length || newW.length || newP.length) return false;
+		return !this.updateCombos(next).some(c => c.ready) && !this.forgeCards(next).length
+			&& !this.readyEvo(next) && !this.ovrList(next, true).length;
+	}
+
 	sendReforge(h, receipt) {
 		if (receipt.source === 'forge') {
 			receipt.offerEpoch = h.offerEpoch;
@@ -1841,10 +1861,14 @@ export class Room {
 		if (!item) {
 			const receipt = { t: 'reforge', source, result: null };
 			if (source === 'caravan') {
-				h.rerolls++;
-				receipt.fallback = { kind: 'reroll', amount: 1 };
-				this.runLog?.reforged(this, h, source, { fallback: 'reroll', amount: 1 });
-				if (h.offer) this.sendOffer(h);
+				const kind = this.caravanOnlyEmbers(h) ? 'ember_dmg' : 'reroll';
+				if (kind === 'ember_dmg') this.grantEmber(h, kind);
+				else {
+					h.rerolls++;
+					if (h.offer) this.sendOffer(h);
+				}
+				receipt.fallback = { kind, amount: 1 };
+				this.runLog?.reforged(this, h, source, { fallback: kind, amount: 1 });
 			}
 			this.sendReforge(h, receipt);
 			return null;
@@ -2377,11 +2401,7 @@ export class Room {
 		} else if (c.kind === 'ovr') {
 			this.overclock(h, c);
 		} else if (c.kind === 'ember') {
-			h.embers[c.id] = (h.embers[c.id] ?? 0) + 1;
-			this.sendEmbers(h);
-			const before = h.maxHp;
-			this.recalcMods(h);
-			if (h.st === 0) h.hp = Math.min(h.maxHp, h.hp + (h.maxHp - before) + (EMBERS[c.id].heal ?? 0));
+			this.grantEmber(h, c.id);
 		} else if (c.kind === 'weapon') {
 			const w = h.weapons.get(c.id);
 			if (w?.lvl >= weaponMaxLevel(c.id)) { this.nextOffer(h); return; }
@@ -2990,6 +3010,7 @@ export class Room {
 		const had = this.heroes.size;
 		h.author = this.nextAuthor++;
 		this.heroes.set(h.pid, h);
+		this.updateSynergy();
 		if (this.isLiving && this.outposts?.status === 'active') h.trophies = draft.trophies(h);
 		const uid = this.members.get(h.pid)?.uid;
 		if (uid) this.runUids?.push(uid);
@@ -6950,6 +6971,14 @@ export class Room {
 		this.fx.push(['evo', h.pid, card.id]);
 		this.runLog?.fused(this, h, 'evo', card.id);
 		return true;
+	}
+
+	grantEmber(h, id) {
+		h.embers[id] = (h.embers[id] ?? 0) + 1;
+		this.sendEmbers(h);
+		const before = h.maxHp;
+		this.recalcMods(h);
+		if (h.st === 0) h.hp = Math.min(h.maxHp, h.hp + (h.maxHp - before) + (EMBERS[id].heal ?? 0));
 	}
 
 	emberCards(h, n) {
