@@ -1,3 +1,4 @@
+import { bossItemFrame } from '/shared/boss-items.js';
 import { dailyLabel } from '/shared/daily.js';
 import { runClock } from '/shared/run-clock.js';
 import { parseGameVersion } from '/shared/game-version.js';
@@ -380,7 +381,7 @@ function renderPlayer(box, p, color, opts = {}) {
 		const belt = el('div', 'res-finds');
 		for (const [cell, name] of p.bossItems) {
 			const badge = el('span', 'boss-item-icon');
-			badge.style.setProperty('--cell', cell);
+			badge.style.setProperty('--cell', bossItemFrame[cell]);
 			const item = el('span', 'px-inline');
 			item.append(badge, name);
 			belt.append(item);

@@ -1,5 +1,5 @@
 import { canBorrow, payDash } from './boss-items.js';
-import { DASH, clipDash, dashBounds, hasDashMovement, segmentDistance2 } from '../public/shared/mobility.js';
+import { DASH, DASH_MOVES, clipDash, dashBounds, freeRingDashTime, hasDashMovement, segmentDistance2 } from '../public/shared/mobility.js';
 import { PLAYER_RADIUS } from '../public/shared/content.js';
 import { HORDE_ARENA } from '../public/shared/horde-content.js';
 import { contactInterval } from '../public/shared/contact-time.js';
@@ -11,14 +11,14 @@ export const hasActualDash = h => !!h.dashPath && hasDashMovement(
 );
 
 // #398: why the server turns a fresh dash request down, or null when it may go.
-export function dashRefusal(room, h) {
+export function dashRefusal(room, h, freeTime = null) {
 	if (room.state !== 'play') return 'state';
 	if (room.frozen || room.paused) return h.offer ? 'offer' : 'pause';
 	if (h.offline) return 'offline';
 	if (h.st !== 0) return 'down';
 	if (h.trap) return 'trap'; // #208: no dash out of «Капкан»
 	if (h.dash) return 'dashing';
-	if (room.time < (h.dashReadyAt ?? 0) && !canBorrow(room, h)) return 'cooldown';
+	if (room.time < (h.dashReadyAt ?? 0) && (freeTime !== null || !canBorrow(room, h))) return 'cooldown';
 	return null;
 }
 
@@ -34,7 +34,12 @@ export function requestDash(room, pid, msg) {
 	const fresh = newId && Number.isFinite(msg.expiresAt) && msg.expiresAt >= Date.now() && msg.expiresAt <= Date.now() + 2000;
 	// #398: an open offer no longer blocks the dash. In solo it pauses the run (room.frozen); in a group the run goes
 	// on and the dash is the hero's way out while choosing.
-	const reason = !newId ? null : !fresh ? 'late' : dashRefusal(room, h);
+	const valid = Number.isFinite(msg.x) && Number.isFinite(msg.y) && Math.hypot(msg.x, msg.y) > 0.01;
+	const x = valid ? msg.x : h.mvx ?? h.fx, y = valid ? msg.y : h.mvy ?? h.fy;
+	const len = Math.hypot(x, y) || 1;
+	const dx = x / len, dy = y / len;
+	const freeTime = freeRingDashTime(h.x, h.y, dx, dy, finaleRing(room), PLAYER_RADIUS);
+	const reason = !newId ? null : !fresh ? 'late' : dashRefusal(room, h, freeTime);
 	if (!fresh || reason) {
 		// #398: every refused new request is logged once, with its reason; a replay of the same request is not.
 		if (reason && unseen) room.runLog?.dashRefused?.(h, reason);
@@ -42,23 +47,29 @@ export function requestDash(room, pid, msg) {
 		return;
 	}
 	h.dashAcceptedRequest = msg.request;
-	const valid = Number.isFinite(msg.x) && Number.isFinite(msg.y) && Math.hypot(msg.x, msg.y) > 0.01;
-	const x = valid ? msg.x : h.mvx ?? h.fx, y = valid ? msg.y : h.mvy ?? h.fy;
-	const len = Math.hypot(x, y) || 1;
 	h.moveEpoch = (h.moveEpoch ?? 0) + 1;
-	h.dash = { x: x / len, y: y / len, left: DASH.duration };
-	// «Огненный рывок» (#231) shortens the owner's cooldown; the client needs it to time the dash end.
-	h.dashCooldown = room.dashCooldown?.(h) ?? DASH.cooldown;
+	const left = freeTime ?? DASH.duration;
+	h.dash = left > 0 ? { x: dx, y: dy, left } : null;
+	h.dashCooldown = freeTime !== null ? 0 : room.dashCooldown?.(h) ?? DASH.cooldown;
 	const borrowed = room.time < (h.dashReadyAt ?? 0);
 	h.borrowedDashAt = borrowed ? room.time : null;
 	if (borrowed) payDash(room, h);
 	else h.dashReadyAt = room.time + h.dashCooldown;
-	if (h.bossItems) h.bossItems.nextDash = room.time + .35;
-	room.onDashStart?.(h, borrowed);
-	h.fx = h.mvx = h.dash.x;
-	h.fy = h.mvy = h.dash.y;
-	h.movedT = room.time;
-	room.send(pid, { t: 'dash', ...identity, ok: true, serverNow: Date.now(), epoch: h.moveEpoch, x: h.x, y: h.y, dx: h.dash.x, dy: h.dash.y, readyAt: h.dashReadyAt, cooldown: h.dashCooldown, ...(borrowed ? { borrowedAt: room.time } : {}) });
+	if (freeTime === null) room.onDashStart?.(h, borrowed);
+	h.fx = h.mvx = dx;
+	h.fy = h.mvy = dy;
+	if (h.dash) h.movedT = room.time;
+	room.send(pid, { t: 'dash', ...identity, ok: true, serverNow: Date.now(), epoch: h.moveEpoch, x: h.x, y: h.y, dx, dy, readyAt: h.dashReadyAt, cooldown: h.dashCooldown, ...(borrowed ? { borrowedAt: room.time } : {}) });
+}
+
+export function takeDashMove(room, h) {
+	if (room.time < (h.dashMoveReadyAt ?? 0)) return false;
+	h.dashMoveReadyAt = room.time + DASH_MOVES[h.hero].cooldown;
+	return true;
+}
+
+function finaleRing(room) {
+	return room.fin ? { cx: room.fin.cx, cy: room.fin.cy, r: Math.max(0, room.fin.r - PLAYER_RADIUS) } : null;
 }
 
 export function stepMobility(room, dt) {
@@ -67,7 +78,7 @@ export function stepMobility(room, dt) {
 		if (!h.dash) continue;
 		if (h.st !== 0 || h.offline) { h.dash = null; continue; }
 		const d = h.dash, time = Math.min(dt, d.left);
-		const ring = room.fin ? { cx: room.fin.cx, cy: room.fin.cy, r: Math.max(0, room.fin.r - PLAYER_RADIUS) } : null;
+		const ring = finaleRing(room);
 		const travel = clipDash(h.x, h.y, d.x, d.y, time, ring, dashBounds(room.isHorde ? HORDE_ARENA : null, PLAYER_RADIUS));
 		const moveX = travel.x-travel.startX, moveY = travel.y-travel.startY, stationary = moveX===0 && moveY===0;
 		h.dashPath = { x: travel.startX, y: travel.startY, duration: travel.duration, moveX, moveY,
@@ -127,4 +138,13 @@ export function dashContactTime(h, sx, sy, ex, ey, dt, radius, from = 0, to = dt
 	return null;
 }
 
-export const mobilitySnapshot = room => [...room.heroes.values()].map(h => [h.pid, h.moveEpoch ?? 0, h.dashReadyAt ?? 0, h.dash?.left ?? 0, h.dashCooldown ?? DASH.cooldown, ...(h.borrowedDashAt != null ? [h.borrowedDashAt] : [])]);
+export const mobilitySnapshot = room => [...room.heroes.values()].map(h => {
+	const row = [h.pid, h.moveEpoch ?? 0, h.dashReadyAt ?? 0, h.dash?.left ?? 0, h.dashCooldown ?? room.dashCooldown?.(h) ?? DASH.cooldown];
+	const move = DASH_MOVES[h.hero];
+	if (move && h.arsenal?.[move.card]) row.push(h.dashMoveReadyAt ?? 0);
+	if (h.borrowedDashAt != null) {
+		if (row.length === 5) row.push(null);
+		row.push(h.borrowedDashAt);
+	}
+	return row;
+});

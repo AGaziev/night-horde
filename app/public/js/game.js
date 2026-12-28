@@ -2,7 +2,7 @@ import { poseLife } from '/shared/lord-motion.js';
 import { shopItem } from '/shared/shop.js';
 import { SHEETS } from '/shared/ogranka.js';
 // Client-side game state: own hero prediction, snapshot buffer with interpolation, effect events.
-import { HERO_VERBS, HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, TICK_HZ, SNAPSHOT_HZ, GEM_PULL_SPEED, ST, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, RELICS, RELIC_IDS, RELIC_SMOKE, RELIC_HORN, RELIC_LANTERN } from '/shared/content.js';
+import { HERO_VERBS, HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, TICK_HZ, SNAPSHOT_HZ, GEM_PULL_SPEED, ST, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, freeRingDashTime, RELICS, RELIC_IDS, RELIC_SMOKE, RELIC_HORN, RELIC_LANTERN } from '/shared/content.js';
 import { mapSpeedAt } from '/shared/maps.js';
 import { ROUTES } from '/shared/living-routes.js';
 import { HUNTS, WANDERER } from '/shared/living-encounters.js';
@@ -661,6 +661,7 @@ export class Game {
 	}
 
 	dashCooldown() {
+		if (this.ruleset === HORDE_RULESET) return DASH.hordeCooldown;
 		return this.forgeLevels ? this.arsenalBuild().stats.dash : DASH.cooldown;
 	}
 
@@ -1061,7 +1062,7 @@ export class Game {
 		if (mobility && !staleDash) {
 			this.dashReadyAt = mobility[2];
 			const cooldown = mobility[4] ?? this.dashCooldown(); // #231: «Огненный рывок» shortens the cooldown
-			const end = (mobility[5] ?? (mobility[2] - cooldown)) + DASH.duration;
+			const end = cooldown === 0 ? tm + (mobility[3] ?? 0) : (mobility[6] ?? (mobility[2] - cooldown)) + DASH.duration;
 			const completed = mobility[1] > this.dashConfirmedEpoch && (mobility[3] === 0 || mobility[3] === undefined && tm >= end);
 			if (mine && (completed || mobility[1] > (this.moveEpoch ?? 0) || this.dashTravel && mobility[1] === this.moveEpoch)) {
 				this.moveEpoch = mobility[1];
@@ -1401,18 +1402,20 @@ export class Game {
 		const elapsed = Number.isFinite(msg.serverNow) ? Math.max(0, Math.min(DASH.duration, (Date.now() + this.serverOffset - msg.serverNow) / 1000)) : 0;
 		const fin = this.finale();
 		const ring = fin ? { cx: fin.cx, cy: fin.cy, r: Math.max(0, fin.r - PLAYER_RADIUS) } : null;
-		const travel = clipDash(msg.x, msg.y, msg.dx, msg.dy, elapsed, ring, dashBounds(this.arena, PLAYER_RADIUS));
+		// Ответ о бесплатном развороте может опередить снимок с кольцом.
+		const duration = msg.cooldown === 0 ? freeRingDashTime(msg.x, msg.y, msg.dx, msg.dy, ring, PLAYER_RADIUS) ?? 0 : DASH.duration;
+		const travel = clipDash(msg.x, msg.y, msg.dx, msg.dy, Math.min(elapsed, duration), ring, dashBounds(this.arena, PLAYER_RADIUS));
 		const start = msg.borrowedAt ?? (msg.readyAt - (Number.isFinite(msg.cooldown) ? msg.cooldown : this.dashCooldown()));
-		if (msg.borrowedAt == null && this.ruleset !== 'living' && this.players.get(this.me)?.hero === 'spearmaiden') {
+		if (msg.borrowedAt == null && msg.cooldown !== 0 && this.ruleset !== 'living' && this.players.get(this.me)?.hero === 'spearmaiden') {
 			this.spearRamEpochs.set(this.me, msg.epoch);
 			this.spearRams.set(this.me, { epoch: msg.epoch, start,
 				x: msg.x, y: msg.y, ux: msg.dx, uy: msg.dy });
 		}
 		this.local.x = travel.x; this.local.y = travel.y;
 		this.local.fx = msg.dx; this.local.fy = msg.dy;
-		this.dashTravel = elapsed < DASH.duration ? { x: msg.dx, y: msg.dy, left: DASH.duration - elapsed } : null;
+		this.dashTravel = elapsed < duration ? { x: msg.dx, y: msg.dy, left: duration - elapsed } : null;
 		this.dashReadyAt = msg.readyAt;
-		this.dashSyncAt = start + DASH.duration;
+		this.dashSyncAt = start + duration;
 		this.clampLocal();
 	}
 
@@ -1420,8 +1423,8 @@ export class Game {
 	// и cooldown. Координаты берём из удара, даже если герой уже у стены.
 	trackSpearRams(snap, previous) {
 		if (this.ruleset === 'living' || !snap.fx.length) return;
-		for (const [pid, epoch, readyAt, left, cooldown, borrowedAt] of snap.mob) {
-			if (borrowedAt != null || !epoch || this.players.get(pid)?.hero !== 'spearmaiden') continue;
+		for (const [pid, epoch, readyAt, left, cooldown, , borrowedAt] of snap.mob) {
+			if (borrowedAt != null || !epoch || cooldown === 0 || this.players.get(pid)?.hero !== 'spearmaiden') continue;
 			if (previous?.mob.some(m => m[0] === pid && m[1] === epoch)) continue;
 			const start = readyAt - cooldown;
 			if (!Number.isFinite(start)) continue;

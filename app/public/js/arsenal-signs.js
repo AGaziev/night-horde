@@ -1,5 +1,4 @@
-// #676. Readiness signs of the own hero in level-choice games. Everything is read from the latest
-// server state: a sign tells what the next change of movement can do, never that it is safe.
+// Знаки у своего героя. Готовность движения и приёма берём из последнего состояния сервера.
 import { HERO_VERBS } from '/shared/content.js';
 import { P } from './game.js';
 
@@ -11,36 +10,49 @@ const INK = '#0b0d0c';
 
 // What a ready dash adds, and when. The gauge sent for the ranger is rounded, so its exact limit is a server bit.
 const DASHES = {
-	stormcaller: [verb => verb[0] >= 2, 'рывок разрядит Сеть. Нужны хотя бы два заряженных врага'],
-	herald: [verb => verb[0] >= HERO_VERBS.herald.max, 'Колокол полон, рывок ударит в него'],
-	ranger: [(verb, bits) => !!(bits & FULL_CHASE), 'Гон полон, рывок оставит капкан'],
-	spearmaiden: [() => true, 'рывок пробьёт строй копьём'],
-	witch: [() => true, 'рывок оставит двойника на месте старта'],
-	alchemist: [() => true, 'рывок разольёт зелье вдоль пути'],
+	stormcaller: verb => verb[0] >= 2,
+	herald: verb => verb[0] >= HERO_VERBS.herald.max,
+	ranger: (verb, bits) => !!(bits & FULL_CHASE),
+	spearmaiden: () => true,
+	witch: () => true,
+	alchemist: () => true,
 };
 
-export const dashHint = hero => (DASHES[hero] ? ' Стрелки у шкалы под героем: ' + DASHES[hero][1] + '.' : '');
+export const dashHint = (hero, ranks) => hero === 'spearmaiden' && ranks?.spearmaidenFence
+	? ' Светлые стрелки — Таранный рывок готов, Частокол заряжается. Золотые — готов Частокол или предмет рывка. Новый ряд можно поставить через 4,5 с.'
+	: ' Стрелки под героем означают, что рывок готов. Золотые — готов приём или предмет рывка.';
 
 export const canFire = state => state[0] > 0 && !!(state[6] & CAN_FIRE);
 
 // Same conditions as Game.requestDash, except a pause: signs stay in place while the fight stands still.
 const dashReady = game => game.dashRemaining() <= 0 && !game.dashWaiting && !game.dashTravel && !game.myTrap();
 
-// `now` is performance.now() in seconds. Null: no signs (other rules, a fallen hero, no snapshot yet).
+// now — время performance.now() в секундах. Для павшего героя и до первого снимка знаки скрыты.
 export function signals(game, now) {
-	if (!game.forgeLevels || !game.running) return null;
+	if (!game.running || (!game.forgeLevels && !game.mobilityRun)) return null;
 	const snap = game.latest(), row = game.myRow(), state = row?.[P.arsenal];
-	if (!state || row[P.st]) return null;
+	if (!row || row[P.st]) return null;
+	if (!game.forgeLevels) {
+		return { dash: dashReady(game), plant: null };
+	}
+	if (!state) return null;
 	const [stored, , active, x, y, , bits = 0, plantAt = 0] = state;
 	const { ranks, stats } = game.arsenalBuild();
-	const verb = row[P.verb], rule = DASHES[game.meta(game.me).hero]?.[0];
+	const verb = row[P.verb], rule = DASHES[game.meta(game.me).hero];
+	const reserve = snap.mob?.find(m => m[0] === game.me)?.[5];
+	const dash = dashReady(game);
+	const nativeReady = rule && Array.isArray(verb) && rule(verb, bits);
+	const charged = reserve != null ? snap.tm >= reserve : !!(ranks.smithAnvil || ranks.spur || ranks.buckle || nativeReady);
+	const kit = snap.bossItems?.[game.me];
+	const itemReady = kit?.ids.some(id => (id === 'anchor' || id === 'smoke') && !(kit.ready[id] > snap.tm));
 	const age = game.frozen || game.hold > 0 || game.awaitingSnapshot ? 0 : Math.max(0, now - snap.at);
 	const left = plantAt ? plantAt - snap.tm - age : Infinity;
 	return {
 		cap: ranks.spring ? stats.cap : 0,
 		stored: Math.min(stored, stats.cap),
 		fire: canFire(state),
-		dash: !!rule && Array.isArray(verb) && rule(verb, bits) && dashReady(game),
+		dash,
+		charged: dash && (charged || !!itemReady),
 		plant: left <= PLANT_WARN + 1e-6 && age <= STALE ? Math.min(1, Math.max(0, 1 - left / PLANT_WARN)) : null,
 		flag: active ? { active, x, y, link: stats.link } : null,
 	};
@@ -77,7 +89,7 @@ export function drawHeroSigns(ctx, s, x, y, calm = false) {
 		// ‹ › beside the 32×3 verb gauge at y + 29.
 		const left = Math.round(x - 16), middle = Math.round(y + 29) + 1, tips = [];
 		for (let i = 0; i < 5; i++) for (const px of [left - 4 - i, left + 35 + i]) tips.push([px, middle - 4 + i, 1, 9 - 2 * i]);
-		outlined(ctx, '#d6ffff', tips);
+		outlined(ctx, s.charged ? '#ffda8b' : '#d6ffff', tips);
 	}
 	if (!s.cap) return;
 	const w = Math.floor((34 - 2 * (s.cap - 1)) / s.cap), total = s.cap * (w + 2) - 2;

@@ -1,9 +1,9 @@
-import { BOSS_ITEMS } from '/shared/boss-items.js';
+import { BOSS_ITEMS, bossItemFrame } from '/shared/boss-items.js';
 
 export function bossIcon(id) {
 	const pic = document.createElement('span');
 	pic.className = 'boss-item-icon';
-	pic.style.setProperty('--cell', BOSS_ITEMS[id].cell);
+	pic.style.setProperty('--cell', bossItemFrame[BOSS_ITEMS[id].cell]);
 	pic.title = BOSS_ITEMS[id].name;
 	return pic;
 }
@@ -53,13 +53,13 @@ export function bossPicker(net, game) {
 }
 
 export const bossSheets = Object.fromEntries(Object.entries({
-	bi_icons: [32, 32, 22], bi_wave: [96, 96, 8],
-	bi_sand: [48, 48, 6], bi_anchor: [64, 64, 4], bi_blood_step: [48, 24, 4],
-	bi_aegis: [48, 48, 4], bi_sand_grain: [8, 8, 1], bi_ward: [48, 48, 6],
-	bi_fx_ward: [70, 70, 4], bi_fx_aegis: [84, 84, 4], bi_fx_sand: [48, 48, 4],
-	bi_fx_salt: [260, 260, 3], bi_fx_anchor: [78, 78, 4], bi_fx_smoke: [220, 220, 4],
-	bi_fx_debt: [60, 60, 4], bi_fx_camp: [66, 66, 4], bi_fx_light: [300, 300, 3],
-	bi_fx_rune: [28, 28, 8], bi_fx_brass: [28, 28, 8],
+	bi_icons: [32, 32, 8], bi_wave: [96, 96, 4],
+	bi_sand: [48, 48, 4], bi_anchor: [64, 64, 4], bi_blood_step: [48, 24, 4],
+	bi_aegis: [48, 48, 4], bi_sand_grain: [8, 8, 1], bi_ward: [48, 48, 5],
+	bi_fx_ward: [60, 60, 4], bi_fx_aegis: [72, 76, 4], bi_fx_sand: [40, 42, 4],
+	bi_fx_salt: [260, 260, 3], bi_fx_anchor: [70, 66, 4], bi_fx_smoke: [218, 218, 4],
+	bi_fx_debt: [50, 46, 4], bi_fx_camp: [60, 58, 4], bi_fx_light: [300, 300, 3],
+	bi_fx_rune: [24, 26, 8], bi_fx_brass: [24, 26, 8],
 }).map(([id, [w, h, frames]]) => [id, { file: id + '.png', cell: [w, h], frames, anchor: [w/2, h/2] }]));
 
 function stamp(ctx, sprites, key, frame, x, y, w, h) {
@@ -85,7 +85,7 @@ export function drawBossGear(ctx, sprites, kit, x, y, nameRight, nameY, own, tm)
 		if (id === 'ward' && own && !picked) stamp(ctx, sprites, 'bi_ward', kit.runes, x - 16, y - 9, 22);
 		else if (id === 'aegis' && own && !picked) stamp(ctx, sprites, 'bi_aegis', kit.spent ? 3 : Math.floor(tm*6)%3, x + 16, y - 10, 23);
 		else if (id === 'aegis' && kit.spent) stamp(ctx, sprites, 'bi_aegis', 3, px, py, size);
-		else stamp(ctx, sprites, 'bi_icons', cell, px, py, size);
+		else stamp(ctx, sprites, 'bi_icons', bossItemFrame[cell], px, py, size);
 		if (own && kit.ready[id] > tm) {
 			ctx.globalAlpha = 1;
 			ctx.font = 'bold 9px system-ui';
@@ -141,7 +141,7 @@ function drawAction(ctx, sprites, game, field, tm) {
 	switch (id) {
 		case 'fall': {
 			const frame = Math.min(3, Math.floor(age * 8));
-			if (!stamp(ctx, sprites, 'bi_wave', 4 + frame, x, y, 800)) fieldFallback(ctx, sprites, 'item_horn', frame, x, y, 400);
+			if (!stamp(ctx, sprites, 'bi_wave', frame, x, y, 800)) fieldFallback(ctx, sprites, 'item_horn', frame, x, y, 400);
 			break;
 		}
 		case 'ward':
@@ -205,7 +205,7 @@ export function drawBossFields(ctx, renderer, game) {
 		ctx.save();
 		ctx.globalAlpha *= !v.pid || v.pid === game.me ? 1 : .72;
 		count[id] = (count[id] ?? 0) + 1;
-		if (count[id] > 3 && BOSS_ITEMS[id]) stamp(ctx, renderer.sprites, 'bi_icons', BOSS_ITEMS[id].cell, x, y, 18);
+		if (count[id] > 3 && BOSS_ITEMS[id]) stamp(ctx, renderer.sprites, 'bi_icons', bossItemFrame[BOSS_ITEMS[id].cell], x, y, 18);
 		else drawAction(ctx, renderer.sprites, game, v, tm);
 		ctx.restore();
 	}

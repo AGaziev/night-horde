@@ -245,3 +245,43 @@ test('После приземления и секунды ожидания во�
 	tickBossHands(r,12);
 	assert.deepEqual(h.bossItems.ids,[hand.options[2]]);
 });
+
+test('Частый рывок сохраняет прежние пять срабатываний дыма за минуту и отдельный заряд якоря', () => {
+	const r = party(1), h = r.heroes.get(1);
+	h.bossItems.ids.push('anchor', 'smoke');
+	let request = 0;
+	const dash = at => {
+		r.time = at;
+		r.handle(h.pid, { t: 'dash', run: r.runLog.id, request: ++request, expiresAt: Date.now() + 1000, x: 1, y: 0 });
+		assert.equal(h.dashAcceptedRequest, request);
+		h.dash = null;
+	};
+	for (let at = 0; at < 60; at += 3) {
+		dash(at);
+		assert.equal(h.bossItems.ready.anchor, undefined);
+		assert.equal(r.smokes.length, Math.floor(at / 12) + 1);
+	}
+	assert.equal(r.smokes.length, 5);
+	assert.equal(h.bossItems.ready.smoke, 60);
+	h.arsenal.dash = 2;
+	for (let i = 0; i < 5; i++) r.spawnEnemy('ghoul', [h], 1, [h.x + 20 + i, h.y]);
+	dash(63);
+	assert.equal(h.bossItems.ready.anchor, 63 + 11.52);
+	assert.equal(h.bossItems.ready.smoke, h.bossItems.ready.anchor);
+});
+
+test('Бесплатный ход к кольцу сохраняет здоровье, приём и предметы рывка', () => {
+	const r = party(1), h = r.heroes.get(1);
+	h.bossItems.ids.push('anchor', 'smoke', 'debt');
+	r.fin = { cx: 0, cy: 0, r: 440 };
+	h.x = 424; h.y = 0;
+	const hp = h.hp;
+	r.handle(h.pid, { t: 'dash', run: r.runLog.id, request: 1, expiresAt: Date.now()+1000, x: 1, y: 0 });
+	assert.equal(h.dashAcceptedRequest, 1);
+	assert.equal(h.dashCooldown, 0);
+	assert.equal(h.dashReadyAt, r.time);
+	assert.deepEqual(h.bossItems.ready, {});
+	assert.equal(h.hp, hp);
+	assert.equal(h.dashMoveReadyAt, undefined);
+	assert.equal(r.smokes.length, 0);
+});

@@ -236,10 +236,13 @@ export function stopTime(room, h, before) {
 }
 
 export function bossDash(room, h) {
+	// До ускорения рывка Шпора снимала 0,24 с за ранг с базовых 12 с.
+	const period = 12 - .24 * (h.arsenal?.dash || 0);
+	if (hasItem(h, 'debt')) h.bossItems.ready.debt = room.time + .35;
 	if (ready(room, h, 'anchor')) {
 		const targets = room.enemies.filter(e => !e.dead && !e.boss && !e.chain && !(e.anchorUntil > room.time) && near(h, e, 210));
 		if (targets.length >= 5) {
-			used(room, h, 'anchor', 8);
+			used(room, h, 'anchor', period);
 			for (const e of targets.slice(0, 40)) {
 				e.chain = { t0: room.time, t1: room.time + .3, x0: e.x, y0: e.y,
 					x1: e.elite ? (e.x + h.x) / 2 : h.x, y1: e.elite ? (e.y + h.y) / 2 : h.y };
@@ -249,20 +252,20 @@ export function bossDash(room, h) {
 		}
 	}
 	if (ready(room, h, 'smoke')) {
-		used(room, h, 'smoke', 6);
+		used(room, h, 'smoke', period);
 		room.smokes.push({ owner: h, x: h.x, y: h.y, r: 110, t: room.time + 2, bossItem: true });
 	}
 }
 
 export function canBorrow(room, h) {
-	return hasItem(h, 'debt') && h.hp >= 10 && h.hp > h.maxHp * .06 && !(h.bossItems.nextDash > room.time);
+	return ready(room, h, 'debt') && h.hp >= 10 && h.hp > h.maxHp * .06;
 }
 export function payDash(room, h) {
 	const paid = h.maxHp * .06;
 	h.hp -= paid;
 	const debts = h.bossItems.debts ??= [];
 	debts.push({ paid, kills: 0, end: room.time + 3 });
-	used(room, h, 'debt', .35);
+	field(room, h, 'debt');
 }
 export function repayKill(room, h) {
 	const debts = h.bossItems?.debts;

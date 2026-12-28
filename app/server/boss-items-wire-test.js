@@ -107,7 +107,7 @@ test('Долг разрешает повтор с достаточным здо�
 	g.acceptDash({...sent.at(-1), ok:true, epoch:2, x:0,y:0,dx:1,dy:0,readyAt:15,cooldown:7,borrowedAt:10.1});
 	assert.equal(g.spearRams.size,0);
 	assert.ok(Math.abs(g.dashSyncAt-10.25)<1e-8);
-	const arrival=packet(10.2,44); arrival.mob=[[1,2,15,.05,7,10.1]];
+	const arrival=packet(10.2,44); arrival.mob=[[1,2,15,.05,7,22,10.1]];
 	g.onSnapshot(arrival); assert.ok(Math.abs(g.dashSyncAt-10.25)<1e-8);
 	assert.equal(g.dashReadyAt,15);
 });
@@ -128,5 +128,25 @@ test('Восемь действий имеют собственные листы
 		const call = calls.find(([img]) => img === (blocked ? fallback : 'bi_fx_'+id));
 		assert.ok(call, id);
 		if (!blocked) assert.deepEqual(call.slice(7),call.slice(3,5),id+' с первого кадра в родном размере');
+	}
+});
+
+test('Карточки, пояс и итоги обращаются к восьми занятым клеткам. Размеры лент совпадают с PNG', async () => {
+	const { readFileSync } = await import('node:fs');
+	const { BOSS_ITEMS, bossItemFrame } = await import('../public/shared/boss-items.js');
+	const { decodePng } = await import('./test-png.js');
+	assert.deepEqual([0, 1, 2, 5, 8, 9, 12, 16].map(cell => bossItemFrame[cell]), [0, 1, 2, 3, 4, 5, 6, 7]);
+	const frames = Object.keys(BOSS_ITEMS).length;
+	for (const sheet of [{ file:'bi_cards.png', cell:[64,64], frames }, ...Object.values(bossSheets)]) {
+		const png = readFileSync(new URL('../public/sprites/' + sheet.file, import.meta.url));
+		assert.equal(png[25], 3, sheet.file);
+		const image = decodePng(png), [w,h] = sheet.cell;
+		assert.deepEqual([image.width, image.height], [w * sheet.frames, h], sheet.file);
+		if (sheet.file !== 'bi_cards.png' && sheet.file !== 'bi_icons.png') continue;
+		assert.equal(sheet.frames, frames);
+		for (let frame = 0; frame < frames; frame++) {
+			const drawn = image.px.some((alpha, i) => i % 4 === 3 && alpha > 0 && Math.floor((Math.floor(i / 4) % image.width) / w) === frame);
+			assert.ok(drawn, sheet.file + ' ' + frame);
+		}
 	}
 });
