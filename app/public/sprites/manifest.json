@@ -4273,28 +4273,28 @@
   "evolution_eyes": {
     "file": "evolution_eyes.png",
     "cell": [
-      96,
-      24
+      160,
+      30
     ],
     "frames": 1,
     "fps": 0,
     "anchor": [
-      48,
-      12
+      80,
+      15
     ],
     "bodyRadius": 0
   },
   "evolution_lift": {
     "file": "evolution_lift.png",
     "cell": [
-      64,
-      80
+      80,
+      148
     ],
     "frames": 1,
     "fps": 0,
     "anchor": [
-      32,
-      40
+      40,
+      74
     ],
     "bodyRadius": 0
   },

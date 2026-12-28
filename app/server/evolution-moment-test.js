@@ -5,7 +5,7 @@ import { Room } from './game.js';
 import { AIRBORNE, LANDING_RADIUS } from './evolution-moment.js';
 import { evolutionCards, evolutionPairs } from '../public/shared/evolutions.js';
 import { HEROES } from '../public/shared/content.js';
-import { drawEvolutionLanding } from '../public/js/evo-sprites.js';
+import { drawEvolutionLanding, drawFlightLight, flightHeight } from '../public/js/evo-sprites.js';
 import { tickArsenal } from './arsenal-combat.js';
 import { hold } from './evo-puppet.js';
 import { dashRefusal } from './mobility.js';
@@ -14,6 +14,7 @@ import { SnapshotDecoder } from '../public/js/snapshot-codec.js';
 const hooks = registerHooks({ resolve(id, context, next) {
 	return next(id.startsWith('/shared/') ? new URL('../public' + id, import.meta.url).href : id, context);
 } });
+const { Renderer } = await import('../public/js/render.js');
 const { Game, lerpEnemy } = await import('../public/js/game.js');
 const { EvolutionPanel } = await import('../public/js/evolution-moment.js');
 hooks.deregister();
@@ -199,9 +200,18 @@ test('ключ, дельта, край цели, превращение и ги�
 	const delta = feed();
 	assert(!delta.K);
 	const after = game.latest(), i = after.eIdx.get(edge.id);
+	const translations = [];
+	const canvas = { globalAlpha: 1, save() {}, restore() {}, rotate() {}, drawImage() {},
+		translate(x, y) { translations.push([x, y]); } };
+	const renderer = Object.assign(Object.create(Renderer.prototype), { tmp: {}, visible: x => x > 99980,
+		sprites: { get: id => ({ img: id, cw: 64, ch: 64 }) } });
 	for (const tm of [60.04, 60.05, 60.1]) {
 		game.view = { a: before, b: after, tm, t: (tm - 60) * 10, et: (tm - 60) * 10 };
 		game.applyEffects();
+		translations.length = 0;
+		renderer.drawEvolutionLights(canvas, game);
+		assert.equal(translations.length, tm < 60.05 ? 3 : 0);
+		if (translations.length) assert.equal(translations[0][0], 100000);
 		const p = lerpEnemy(game.view, i, {});
 		assert.equal(p.x, tm < 60.05 ? before.e[before.eIdx.get(edge.id) + 2] : Math.round(edge.x));
 	}
@@ -250,8 +260,26 @@ test('без PNG земли запасной рисунок совпадает �
 	assert.equal(drawn[0][7], LANDING_RADIUS * 2);
 });
 
+test('взлёт сохраняет столб и два луча при недоступных листах', () => {
+	const drawn = [];
+	const ctx = { save() {}, restore() {}, rotate() {}, translate() {}, globalAlpha: 1,
+		drawImage(img, sx, sy, sw, sh, x, y, width, height) { drawn.push({ img, width, height }); } };
+	const available = new Set(['evo_smith_flame', 'evo_stormcaller_spark']);
+	const sprites = { get(id) { return available.has(id) ? { img: id, cw: 64, ch: 64 } : null; } };
+	assert.equal(flightHeight(0), 0);
+	const lift = flightHeight(.4);
+	for (const side of [-1, 1]) {
+		drawn.length = 0;
+		drawFlightLight(ctx, sprites, 30, 40, lift, .4, 36, 40 - lift, side);
+		assert.deepEqual(drawn.map(d => d.img), ['evo_smith_flame', 'evo_stormcaller_spark', 'evo_stormcaller_spark']);
+		assert(drawn[0].height >= lift && lift >= 130);
+		assert(drawn.slice(1).every(d => d.width > 100));
+	}
+});
+
 test('три заранее загруженных фильма, таймер, мышь, стрелки, цифры и пробел', () => {
 	class Element {
+		style = {};
 		children = [];
 		attrs = {};
 		hidden = true;

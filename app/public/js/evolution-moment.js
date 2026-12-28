@@ -1,5 +1,6 @@
 import { evolutionPairs, evolutionCards } from '/shared/evolutions.js';
 import { REELS } from '/shared/reels.js';
+import { REEL_FRAMES } from '/shared/reel-framing.js';
 
 export class EvolutionPanel {
 	constructor(doc, send) {
@@ -74,6 +75,9 @@ export class EvolutionPanel {
 				video.currentTime = 0;
 				const crop = this.doc.createElement('span');
 				crop.className = 'evolution-film';
+				const [left, top, width] = REEL_FRAMES[root];
+				video.style.width = (10000 / width) + '%';
+				video.style.transform = `translate(-${left}%, -${top}%)`;
 				crop.append(video);
 				button.append(crop);
 				video.play().catch(() => {});

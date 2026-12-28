@@ -20,7 +20,7 @@ const saltPreview = typeof Image === 'function' ? Object.assign(new Image(), {
 const markStrip = typeof Image === 'function' ? Object.assign(new Image(), { src: MARK_STRIP_FILE }) : null;
 import { P, displayHealth, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE, GEM_EMERGE_TIME } from './game.js';
 import { drawRamSpear, drawRamTurf, ramPose } from './evo-spearmaiden.js';
-import { drawEvolutionLanding, stamp } from './evo-sprites.js';
+import { drawEvolutionLanding, drawFlightLight, flightAt, flightHeight, stamp } from './evo-sprites.js';
 import { statueSheet, glassSheet, flask as drawFlask, puddle as drawMixture } from './evo-alchemist.js';
 import { Squad, dress, harmless, toneOf, warm } from './squad-clarity.js';
 import { bendBellGrass } from './evo-herald.js';
@@ -458,6 +458,7 @@ export class Renderer {
 			this.threads?.draw(ctx, this, game);
 			this.drawPoles(ctx, game, now); // #231 «Громовые вешки»: rods and arcs over the crowd
 			if (game.forgeLevels) drawWeapons(ctx, this, game, now, 'front');
+			if (view.b.flights?.length) this.drawEvolutionLights(ctx, game);
 			this.drawSigns(ctx, game); // #676: over the crowd, under every warning and enemy shot
 			if (this.guard) this.drawGuards(ctx, this.guard);
 			if (!this.lordFrame) this.drawWarnEdges(ctx, game, now);
@@ -4736,6 +4737,27 @@ export class Renderer {
 		this.rescueSlots = slots;
 	}
 
+	drawEvolutionLights(ctx, game) {
+		const { view } = game;
+		for (const [pid, start, end] of view.b.flights) {
+			if (view.tm < start || (end !== null && view.tm >= end)) continue;
+			const row = view.b.pMap.get(pid);
+			const pos = row && game.playerPos(pid, this.tmp);
+			if (!pos) continue;
+			const { x, y } = pos, age = view.tm - start, lift = flightHeight(age);
+			if (!this.visible(x, y) && !this.visible(x, y - lift)) continue;
+			const prev = view.a.pMap.get(pid) ?? row;
+			const fx = pid === game.me ? game.local.fx : prev[P.fx] + (row[P.fx] - prev[P.fx]) * view.t;
+			const side = fx < -.2 ? -1 : 1;
+			const [, eyeX, eyeY] = AIR_POSE[game.meta(pid).hero];
+			const enlarged = this.lordFrame && pid === game.me;
+			if (enlarged) this.scaleAt(ctx, x, y + HERO_FOOT, ENTRANCE_HERO_ZOOM);
+			drawFlightLight(ctx, this.sprites, x, y, lift, age, x + side * (eyeX - 48) * ART,
+				y - lift + HERO_FOOT + (eyeY - 90) * ART, side);
+			if (enlarged) ctx.restore();
+		}
+	}
+
 	drawPlayers(ctx, game, now, ownLayer = false) {
 		const living = game.ruleset === 'living';
 		const aim = living ? game.liveAim : null;
@@ -4763,7 +4785,9 @@ export class Renderer {
 			const pos = game.playerPos(pid, this.tmp);
 			if (!pos) continue;
 			const x = pos.x, y = pos.y;
-			if (!this.visible(x, y)) continue;
+			const flight = flightAt(game.view, pid);
+			const lift = flight ? flightHeight(game.view.tm - flight[1]) : 0;
+			if (!this.visible(x, y) && !(flight && this.visible(x, y - lift))) continue;
 			// At the entrance the local hero has a separate, enlarged pass. A fall
 			// at their feet paints after that hero, still at the original world scale.
 			// The same for a companion he bends over in a squad: the fallen must not vanish under his rescuer.
@@ -4783,9 +4807,6 @@ export class Renderer {
 				fy = ra[P.fy] + (row[P.fy] - ra[P.fy]) * t;
 			}
 			const moving = (!ownLayer || me) && this.heroMoving(pid, x, y);
-			const flight = b.flights?.find(f => f[0] === pid && game.view.tm >= f[1] && (f[2] === null || game.view.tm < f[2]));
-			const age = flight ? game.view.tm - flight[1] : 0;
-			const lift = flight ? Math.min(1, age / .24) * (43 + 2 * Math.sin(age * 3)) : 0;
 			const ram = !down && !flight && ramPose(game, pid);
 			const pose = ram && this.sprites.ready && this.sprites.tinted('ram_thrust', meta.color);
 			const sprite = pose || (this.sprites.ready ? this.sprites.tinted(meta.hero, meta.color) : null);
@@ -4799,15 +4820,10 @@ export class Renderer {
 				const look = this.heroSkins?.size ? this.heroSkins.get(pid) : null;
 				if (ram) drawRamSpear(ctx, this, game, ram, x, y, me);
 				if (flight) {
-					const plume = this.sprites.get('evolution_lift') ?? this.sprites.get('evo_smith_flame');
-					stamp(ctx, plume, 0, x, y + 10 - lift / 2, 34, 20 + lift);
 					const airborne = this.sprites.tinted?.('evolution_heroes', meta.color);
-					const [frame, eyeX, eyeY] = AIR_POSE[meta.hero];
+					const [frame] = AIR_POSE[meta.hero];
 					if (airborne || sprite) this.drawHeroSprite(ctx, airborne || sprite, x, y, meta.color, ux, uy, now, me, false, pid, meta, false, airborne ? frame : 1, lift);
 					else drawHero(ctx, x, y - lift, meta.hero, meta.color, ux, uy, now, me);
-					const side = ux < -.2 ? -1 : 1;
-					const beams = this.sprites.get('evolution_eyes') ?? this.sprites.get('evo_stormcaller_spark');
-					stamp(ctx, beams, 0, x + side * (19 + (eyeX - 48) * ART), y - lift + HERO_FOOT + (eyeY - 90) * ART, 40, 9, 1, side < 0 ? Math.PI : 0);
 				} else if (pose) {
 					const frame = game.view.tm - ram.start > .18 ? 1 : 0;
 					this.drawHeroSprite(ctx, pose, x, y, meta.color, ux, uy, now, me, moving, pid, meta, false, frame);

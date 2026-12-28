@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { evolutionCards, evolutionPairs } from '../public/shared/evolutions.js';
 import { MOVES } from '../public/shared/card-brief.js';
 import { HEROES, ST } from '../public/shared/content.js';
+import { REEL_FRAMES } from '../public/shared/reel-framing.js';
 import { REELS } from '../public/shared/reels.js';
 
 // #709. The reels of the lobby: written by pm/reels, shown by evolution-reels.js.
@@ -22,6 +23,14 @@ test('every pair has its reel and its file, no file is left over', () => {
 	const firsts = Object.keys(HEROES).flatMap(hero => evolutionPairs(hero).map(([id]) => id));
 	assert.deepEqual(Object.keys(REELS).sort(), firsts.sort());
 	assert.deepEqual(fs.readdirSync(dir).sort(), Object.keys(REELS).map(id => id + '.mp4').sort());
+});
+
+test('у всех 24 боевых превью собственный кадр внутри фильма', () => {
+	assert.deepEqual(Object.keys(REEL_FRAMES).sort(), Object.keys(REELS).sort());
+	for (const [id, [left, top, width]] of Object.entries(REEL_FRAMES)) {
+		assert(left >= 0 && top >= 0 && width > 0 && width < 100, id);
+		assert(left + width <= 100 && top + width <= 100, id);
+	}
 });
 
 test('the reels stay light: one is loaded at a time, all of them go out with a release', () => {

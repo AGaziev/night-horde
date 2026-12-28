@@ -5,6 +5,7 @@
 //   effects  in a squad the moves of the others are quieter than the own ones
 // Nothing is hidden. A solo run has the look of the bodies and of enemy shots and the layer of the own hero, not the rest.
 import { ST } from '/shared/content.js';
+import { flightAt } from './evo-sprites.js';
 import { P } from './game.js';
 
 export const RIM_RANGE = 150; // world px around the own hero: those about to bite, not everybody on the way (#705)
@@ -149,6 +150,7 @@ export class Squad {
 		const own = this.on && rows.find(r => r[P.pid] === game.me);
 		const pos = own && !own[P.st] && game.playerPos(game.me, { x: 0, y: 0 });
 		this.me = pos || null;
+		this.airborne = !!(pos && flightAt(game.view, game.me));
 		if (!this.on) {
 			this.landed.length = 0;
 			this.zones.clear();
@@ -219,6 +221,6 @@ export class Squad {
 	}
 
 	rim(x, y) {
-		return !!this.me && (this.me.x - x) ** 2 + (this.me.y - y) ** 2 < RIM_RANGE * RIM_RANGE;
+		return !!this.me && !this.airborne && (this.me.x - x) ** 2 + (this.me.y - y) ** 2 < RIM_RANGE * RIM_RANGE;
 	}
 }
