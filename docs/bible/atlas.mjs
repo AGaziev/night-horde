@@ -122,7 +122,10 @@ for(const pair of Object.values(C.FORGE_RECIPES)) for(const [id,r] of entries(pa
 for(const [id,v] of entries(C.REACTIONS)) add('effects','reaction',id,'Реакции',v.name,v.desc,[],['recipes']);
 for(const [id,v] of entries(C.AFFINITY)) add('effects','affinity',id,'Роли',v.name,v.desc,[],['recipes',...C.WEAPON_IDS.filter(k=>v.roles.includes(C.WEAPONS[k].role)).map(part)],
   [content,game],{meta:v.roles.map(k=>C.ROLES[k].name).join(' + ')});
-for (const s of C.SYNERGIES) add('effects','combo',s.weapon+'-'+s.passive,'Сочетания',named(s.weapon)+' + '+C.PASSIVES[s.passive].name,s.desc,[],[part(s.weapon),'passive-'+s.passive,'recipes']);
+for (const s of C.SYNERGIES) {
+  const id = s.relic ?? s.weapon;
+  add('effects','combo',id+'-'+s.passive,'Сочетания',named(id)+' + '+C.PASSIVES[s.passive].name,s.desc,[],[part(id),'passive-'+s.passive,'recipes']);
+}
 for (const [id,v] of entries(C.EMBERS)) add('effects','ember',id,'Угли',v.name,v.desc,[],['build']);
 for (const [id,e] of entries(C.ENEMIES)){
   const boss=e.boss, tag=boss?'Боссы':C.SPECIALS[id]||id==='goldshade'?'Особые':'Орда';

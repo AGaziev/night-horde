@@ -6,7 +6,7 @@ import { Room } from './game.js';
 import {
 	TICK_HZ, CHEST_FLOOR, RELICS, RELIC_IDS, MAX_RELICS, MAX_ACTIVE_RELICS, WEAPONS, WEAPON_IDS, ITEM_ATTACKS, ITEM_LEVEL,
 	RELIC_ANCHOR, RELIC_SMOKE, RELIC_HORN, RELIC_CLOAK, DUO_BY_PAIR, duoKey, MAX_WEAPONS, partDef, PLAYER_IFRAMES,
-	RELIC_PARTY,
+	RELIC_PARTY, PASSIVES,
 } from '../public/shared/content.js';
 
 const dt = 1 / TICK_HZ;
@@ -165,6 +165,34 @@ test('anchor: the solo pause blocks the use', () => {
 	assert.equal(h.relicUses.anchor, 1);
 });
 
+for (const [levels, seconds] of [[0, 3], [1, 3.27], [5, 4.35]]) {
+	test(`Дымовая шашка в «Обеде»: обычных Песочных часов — ${levels}, дым действует ${seconds} с`, () => {
+		const r = room(['ranger'], 558, 'lunch');
+		const h = r.heroes.get(1);
+		for (let level = 1; level <= levels; level++) {
+			const card = { kind: 'passive', id: 'hourglass', level };
+			r.setRarity(h, card, 0);
+			h.offer = [card];
+			r.handle(1, { t: 'pick', i: 0 });
+		}
+		const smoke = r.relicCard(h, 'smoke');
+		h.offer = [smoke];
+		r.handle(1, { t: 'pick', i: 0 });
+		r.handle(1, { t: 'use' });
+		assert.equal(r.smokes[0].t, r.time + seconds);
+		assert.equal(r.fx.find(([kind]) => kind === 'smoke')[4], seconds);
+		assert.match(smoke.desc, /без Песочных часов.*3 с.*дольше/i);
+	});
+}
+
+test('Песочные часы упоминают дым в описании и на обычной карте', () => {
+	const r = room();
+	const card = { kind: 'passive', id: 'hourglass', level: 1 };
+	r.setRarity(r.heroes.get(1), card, 0);
+	assert.match(card.desc, /\+9%.*дым/);
+	assert.match(PASSIVES.hourglass.desc, /дым/);
+});
+
 test('smoke: hostile shots die inside the cloud, enemies there are slowed, the hero takes no shot damage', () => {
 	const r = room();
 	const h = r.heroes.get(1);
@@ -191,6 +219,78 @@ test('smoke: hostile shots die inside the cloud, enemies there are slowed, the h
 	r.time += RELIC_SMOKE.dur + 1;
 	r.updateSmokes();
 	assert.equal(r.smokes.length, 0);
+});
+
+test('дым гасит выстрел Плевуна на входе в облако до попадания в героя', () => {
+	for (const smoke of [false, true]) {
+		const r = room();
+		const h = r.heroes.get(1);
+		if (smoke) r.useSmoke(h);
+		h.x = 116;
+		const e = foe(r, 143, 0, 'spitter');
+		r.fireHostile(e, h);
+		const shot = r.hostile[0];
+		const hp = h.hp;
+		r.tick(dt);
+		assert.equal(r.hostile.length, 0);
+		const end = r.fx.find(f => f[0] === 'epend' && f[1] === shot.id);
+		if (smoke) {
+			assert.equal(h.hp, hp);
+			assert.deepEqual(end.slice(3), [140, 0, 0]);
+		} else {
+			assert.ok(h.hp < hp);
+			assert.deepEqual(end.slice(3), [137, 0, 1]);
+		}
+	}
+});
+
+for (const [name, heroX, endX, hit] of [
+	['герой снаружи', 170, 191, true],
+	['центр героя на границе', 140, 161, true],
+	['край попадания на границе', 119, 140, true],
+	['герой за облаком', -190, 140, false],
+]) {
+	test('быстрый выстрел за один такт — ' + name, () => {
+		const r = room();
+		const h = r.heroes.get(1);
+		r.useSmoke(h);
+		h.x = heroX;
+		const hp = h.hp;
+		r.hostile.push({ id: 901, x: 200, y: 0, vx: -12000, vy: 0, life: 1, dmg: 10, from: 'spitter:shot' });
+		r.tick(dt);
+		assert.equal(h.hp < hp, hit);
+		assert.equal(r.hostile.length, 0);
+		const end = r.fx.find(f => f[0] === 'epend' && f[1] === 901);
+		assert.deepEqual(end.slice(3), [endX, 0, Number(hit)]);
+	});
+}
+
+test('из двух облаков отряда выстрел гасит первое по ходу движения', () => {
+	const r = room(['ranger', 'witch']);
+	const [a, b] = r.heroes.values();
+	r.useSmoke(a);
+	b.x = 100;
+	r.useSmoke(b);
+	const hp = [a.hp, b.hp];
+	r.hostile.push({ id: 901, x: 260, y: 0, vx: -12000, vy: 0, life: 1, dmg: 10, from: 'spitter:shot' });
+	r.tick(dt);
+	assert.deepEqual([a.hp, b.hp], hp);
+	assert.equal(r.hostile.length, 0);
+	const end = r.fx.find(f => f[0] === 'epend' && f[1] === 901);
+	assert.deepEqual(end.slice(3), [240, 0, 0]);
+});
+
+test('касание границы не гасит вражеский выстрел, нож героя проходит через облако', () => {
+	const r = room();
+	r.time = 0;
+	const h = r.heroes.get(1);
+	r.useSmoke(h);
+	r.hostile.push({ id: 901, x: -200, y: 140, vx: 12000, vy: 0, life: 1, dmg: 10, from: 'spitter:shot' });
+	const knife = r.addProjectile(h, 'knife', 0, 12000, 10, 1, 1, null, 0, { x: -200, y: 0 });
+	r.tick(dt);
+	assert.equal(r.hostile[0]?.x, 200);
+	assert.ok(r.projectiles.includes(knife));
+	assert.equal(knife.x, 200);
 });
 
 test('horn: allies in range deal more damage for a while and get healed; far allies do not', () => {

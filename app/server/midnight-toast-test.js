@@ -138,17 +138,18 @@ test('320×568: the queued Mark moves an existing toast off the text as soon as 
 	assert.ok(top() >= 162.4 + 8, 'even the entering toast is below the Mark');
 });
 
-function desktopShelf(ui, banner) {
+function desktopShelf(ui, banner, hudBottom = 0, bannerBottom = 312) {
 	let top;
 	document.documentElement = { style: { setProperty: (_, value) => { top = parseFloat(value); } } };
-	document.querySelector = () => null;
+	const hud = { closest: () => null, getClientRects: () => [1], getBoundingClientRect: () => ({ bottom: hudBottom }) };
+	document.querySelector = selector => selector === '.hud-top' ? hud : null;
 	globalThis.matchMedia = query => ({ matches: query.includes('min-width: 1000px') });
 	ui.railObserver = {};
 	Object.assign(banner, {
-		closest: () => banner.hidden, getClientRects: () => [1], getBoundingClientRect: () => ({ bottom: 312 }),
+		closest: () => banner.hidden, getClientRects: () => [1], getBoundingClientRect: () => ({ bottom: bannerBottom }),
 	});
 	ui.placeRail();
-	assert.equal(top, 0);
+	assert.equal(top, hudBottom);
 	return () => top;
 }
 
@@ -181,6 +182,22 @@ test('desktop #585: the dawn notice clears the countdown even after the horn exp
 	assert.deepEqual(children.map(n => n.textContent), ['До рассвета']);
 	assert.ok(top() >= 312, 'keep the remaining notice below the countdown');
 });
+
+for (const [event, title] of [['inv', 'Орда смыкается кольцом!'], ['finph', 'Владыка звереет! Фаза 2']]) {
+	test('#733: подсказки под надписью «' + title + '» с первого кадра', t => {
+		const { game, ui, banner, children, tick } = scene(t, false);
+		const top = desktopShelf(ui, banner, 222, 283);
+		ui.toast('Кристаллы ускоряют ковку', 'info');
+		game.onEvent(event, 2);
+		assert.equal(banner.textContent, title);
+		assert.equal(children.length, event === 'finph' ? 2 : 1);
+		assert.ok(!document.getElementById('toasts').hidden);
+		assert.ok(top() >= banner.getBoundingClientRect().bottom, `низ надписи 283, верх полки ${top()}`);
+		tick(2700);
+		ui.placeRail();
+		assert.equal(top(), 222, 'после надписи полка возвращается под HUD');
+	});
+}
 
 test('solo: resuming after a long pause restores only the remaining windup', t => {
 	const { game, ui, banner, children, tick } = scene(t, false);

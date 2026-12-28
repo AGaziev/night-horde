@@ -6,6 +6,7 @@ import { runClock, runEarly } from '/shared/run-clock.js';
 // DOM screens, HUD, level-up panel, toasts.
 import { ENEMIES, ENEMY_TYPES, HEROES, HERO_VERBS, WEAPONS, PASSIVES, MAX_PLAYERS, LIVING_MAX_PLAYERS, MAX_WEAPONS, MAX_PASSIVES, DUOS, DUO_BY_PAIR, duoKey, weaponDef, ROMAN, EVOS, EVO_BY_WEAPON, RARITIES, MODES, MODE_IDS, modeOf, modeLabel, livingModeLabel, UNLOCKS, unlockProgress, unlockText, ALTAR_DEALS, OVERCLOCKS, EMBERS, forgeRecipe, ROLES, AFFINITY, AFFINITY_IDS, affinityOf, RELICS, MAX_RELICS, partDef, FINALE } from '/shared/content.js';
 import { MAPS, MAP_IDS, DEFAULT_MAP, mapOf } from '/shared/maps.js';
+import { SANDBOX_LABEL } from '/shared/camp.js';
 import { ICON_ATLAS_FILE, ICON_ORDER, iconCell, iconCellStyle } from '/shared/icon-atlas.js';
 import { HORDE_RULESET, HORDE_MAX_HEROES, HORDE_BOSS_AT, HORDE_BOSS_TYPE, HORDE_SECONDS } from '/shared/horde-content.js';
 
@@ -22,6 +23,7 @@ export function reforgeMessage(msg) {
 	const r = msg.result, caravan = msg.source === 'caravan';
 	const prefix = caravan ? '◆ Караван · ' : '⚒ ';
 	const text = r ? `Легендарная перековка: ${r.name} ${r.from} → ${r.to} ур. · ${r.bonus}`
+		: msg.fallback?.kind === 'ember_dmg' ? `${EMBERS.ember_dmg.name} · ${EMBERS.ember_dmg.desc}`
 		: msg.fallback?.kind === 'reroll' ? 'Все подходящие предметы максимальны · +1 переброс'
 			: 'Перековка: все подходящие предметы уже максимального уровня';
 	return prefix + text + (caravan ? ' · опыт +25% уровня · лечение живым 20% HP' : '');
@@ -177,6 +179,15 @@ function cardSummary(card, c, pair, slots) {
 	if (pair) card.appendChild(el('div', 'card-summary card-pair', pair));
 	if (slots) card.appendChild(el('div', 'card-summary card-forecast', `Оружие ${slots.used}→${slots.after}`));
 	if (effect) card.appendChild(el('div', 'card-summary', effect));
+}
+
+// #147: имена частей остаются отдельным элементом для компактной строки.
+function duoNow(c) {
+	const [a, b] = c.partNames ?? ['?', '?'];
+	const row = el('div', 'card-now', 'Сейчас');
+	row.appendChild(el('span', 'card-now-parts', ` ${a} + ${b}`));
+	row.appendChild(document.createTextNode(`: ${fmtDps(c.now)} урона/с`));
+	return row;
 }
 
 export class UI {
@@ -412,7 +423,7 @@ export class UI {
 	}
 
 	hasProtectedBanner() {
-		if (this.isPeakCountdown() && globalThis.matchMedia?.(DESKTOP_RAIL).matches) return true;
+		if (this.bannerQueue?.current && globalThis.matchMedia?.(DESKTOP_RAIL).matches) return true;
 		const key = this.bannerQueue?.current?.key;
 		return key === 'lord-mark' || key === 'midnight' || (key === 'down' && !!this.hordeDown);
 	}
@@ -501,7 +512,7 @@ export class UI {
 			const wLine = el('div', 'hero-weapon');
 			let weaponLabel;
 			if (w) {
-				wLine.appendChild(atlasIcon(el('span', 'px-inline', w.icon), 'weapon', h.weapon));
+				wLine.appendChild(inlineIcon('weapon', h.weapon, w.icon));
 				weaponLabel = wLine.appendChild(el('span', '', ` ${w.name}`));
 			}
 			card.appendChild(wLine);
@@ -853,7 +864,7 @@ export class UI {
 				crown.title = 'Владыка ночи повержен, раз: ' + this.lords;
 				li.appendChild(crown);
 			}
-			li.appendChild(el('span', p.ready ? 'tag tag-ready' : 'tag', p.ready ? '✓ готов' : 'не готов'));
+			li.appendChild(el('span', p.ready || p.sandbox ? 'tag tag-ready' : 'tag', p.sandbox ? SANDBOX_LABEL : p.ready ? '✓ готов' : 'не готов'));
 			list.appendChild(li);
 			if (p.pid === me) {
 				myReady = !!p.ready;
@@ -888,10 +899,11 @@ export class UI {
 		$('lobby-late-box').hidden = horde;
 		late.checked = lobby.lateJoin !== false;
 		late.disabled = !isHost;
+		const lateEntry = lobby.open === false ? 'Только приглашённые к этому старту могут войти' : 'Опоздавшие входят';
 		$('lobby-late-hint').textContent = lobby.lateJoin === false
 			? 'После старта новые игроки не войдут. В лобби заходят как обычно.'
 			: lobby.dailySelected === true ? 'В испытание дня после старта не войти — настройка вступит в силу в обычном забеге.'
-				: 'Опоздавшие входят до последней трети забега и до финала с уровнем чуть ниже среднего. Огарки считаются с выхода на поле, если провести на нём хотя бы минуту. Достижения и рекорды недели не засчитываются.';
+				: `${lateEntry} до последней трети забега и до финала с уровнем чуть ниже среднего. Огарки считаются с выхода на поле, если провести на нём хотя бы минуту. Достижения и рекорды недели не засчитываются.`;
 		$('lobby-daily-hint').textContent = (lobby.startsAt != null ? 'Условия зафиксированы до старта. ' : isHost ? 'Выбирает хост. ' : 'Условия выбирает хост. ')
 			+ DAILY_REWARD_RULE;
 		this.renderDuoBook();
@@ -901,7 +913,7 @@ export class UI {
 		$('lobby-start').hidden = !isHost;
 		const rolesReady = !horde || (!!director && heroes.length >= 1 && heroes.length <= HORDE_MAX_HEROES);
 		$('lobby-start').disabled = !rolesReady || lobby.startsAt != null;
-		const notReady = players.filter((p) => !p.ready).length;
+		const notReady = players.filter((p) => !p.ready && !p.sandbox).length;
 		$('lobby-hint').textContent = !rolesReady ? 'Для начала нужен один игрок за орду и от 1 до 4 героев.' : isHost
 			? (notReady ? `Не готовы: ${notReady}. Можно начать и так.` : 'Все готовы — начинайте!')
 			: 'Игру запускает хост.';
@@ -914,6 +926,9 @@ export class UI {
 		const text = lobbyConditions(lobby);
 		const settings = $('lobby-settings');
 		settings.hidden = !isHost;
+		if (isHost && lobby.startsAt != null && settings.open && settings.contains(document.activeElement)) {
+			$('camp-conds').querySelector('button')?.focus({ preventScroll: true });
+		}
 		if (!isHost || lobby.startsAt != null) settings.open = false;
 		$('lobby-settings-conditions').textContent = text;
 		$('lobby-conditions-box').hidden = isHost;
@@ -1097,13 +1112,23 @@ export class UI {
 		// v20 «Изгнать»: charges on every card button, also when the same cards are sent again (a feather was picked up).
 		if (living) $('levelup-slots').textContent = this.liveUI?.subtitle() ?? 'Одно оружие · выберите находку';
 		const bans = offer.bans | 0;
-		this.bans = bans;
-		for (const b of document.querySelectorAll('#levelup-cards .card-ban')) this.banLabel(b, false);
+		if (this.bans !== bans) {
+			this.bans = bans;
+			for (const b of document.querySelectorAll('#levelup-cards .card-ban')) this.banLabel(b, false);
+		}
 		// A reroll the server accepted is a new draw even if the same cards came back; a rejected one changes nothing.
 		const drawn = !!offer.rerolled;
-		if (key === this.offerKey && !this.levelup.hidden && !drawn) return false;
-		this.offerKey = key;
 		const box = $('levelup-cards');
+		if (key === this.offerKey && !this.levelup.hidden && !drawn) {
+			choices.forEach((c, i) => {
+				if (c.kind !== 'duo') return;
+				const card = box.children[i].firstElementChild;
+				card.querySelector('.card-now')?.remove();
+				if (Number.isFinite(c.now)) card.querySelector('.card-hint').before(duoNow(c));
+			});
+			return false;
+		}
+		this.offerKey = key;
 		// The same cards sent again without the player's action (a reward changed a level or the epoch) are a refresh:
 		// revealed chest cards stay open, hidden ones keep their reveal time, focus stays on the same control.
 		const ids = choices.map((c) => `${c.kind}:${c.id}:${c.donor ?? ''}:${c.v ?? ''}:${c.rar ?? ''}`);
@@ -1413,13 +1438,7 @@ export class UI {
 		// Issue #14: the duo takes the first part's slot (server fuseDuo), the second part's slot is freed.
 		const [carrier, freed] = c.partNames || ['?', '?'];
 		// #147: the real damage of the two parts right now (server window), the price of the fusion in numbers.
-		// On a narrow phone the part names (already on the «Связка: A + B» line) are hidden by CSS: the card must fit.
-		if (Number.isFinite(c.now)) {
-			const now = el('div', 'card-now', 'Сейчас');
-			now.appendChild(el('span', 'card-now-parts', ` ${carrier} + ${freed}`));
-			now.appendChild(document.createTextNode(`: ${fmtDps(c.now)} урона/с`));
-			card.appendChild(now);
-		}
+		if (Number.isFinite(c.now)) card.appendChild(duoNow(c));
 		// #151: a catalyst item stays in its item slot; the duo takes the weapon's slot (two items take a free one).
 		if (itemNames.length) {
 			card.appendChild(el('div', 'card-hint', `Предмет «${itemNames.join('», «')}» — катализатор, остаётся в поясе`));
@@ -1479,14 +1498,17 @@ export class UI {
 		this.freedSlot = { count, until: performance.now() + FREED_SLOT_MS };
 	}
 
-	// The weapon row flashes when a duo forms.
 	flashWeapons() {
-		const box = $('hud-weapons');
+		this.flashRow('hud-weapons');
+	}
+
+	flashRow(id) {
+		const box = $(id);
 		box.classList.remove('duo-flash');
 		void box.offsetWidth;
 		box.classList.add('duo-flash');
-		clearTimeout(this.weaponFlashTimer);
-		this.weaponFlashTimer = setTimeout(() => box.classList.remove('duo-flash'), WEAPON_FLASH_MS);
+		clearTimeout(box.flashTimer);
+		box.flashTimer = setTimeout(() => box.classList.remove('duo-flash'), WEAPON_FLASH_MS);
 	}
 
 	// #81. After a «Кузня удачи» pick the same card stays alone in the panel until the server's `reforge` turns it over.
@@ -1512,6 +1534,39 @@ export class UI {
 		cont.disabled = true;
 		this.forge = { wrap, card, offerEpoch, shown: false, queued: null, timers: [], closeAt: 0, readableAt: 0 };
 		return true;
+	}
+
+	restoreReforgeReceipts(game, eventId) {
+		for (const [slot, id] of [['nh.lastForge', 'read-forge'], ['nh.lastReforgeEvent', 'read-reforge-event']]) {
+			const key = slot + '.' + game.me;
+			const { manual } = game.reforgeReceipt(key, eventId);
+			if (!manual) continue;
+			const button = $(id);
+			button.textContent = manual.source === 'forge' ? 'Результат Кузни'
+				: manual.source === 'caravan' ? 'Награда каравана' : 'Награда аванпоста';
+			button.hidden = false;
+			button.onclick = () => {
+				button.hidden = true;
+				button.onclick = null;
+				this.reforgeReadToast?.remove();
+				this.reforgeReadToast = this.toast(manual.text, 'info');
+				// За время ожидания могла быть показана новая награда.
+				const latest = game.reforgeReceipt(key);
+				delete latest.manual;
+				latest.seen ||= manual.id;
+				game.saveReforgeReceipt(key, latest);
+			};
+		}
+	}
+
+	clearReforgeReceipts() {
+		for (const id of ['read-forge', 'read-reforge-event']) {
+			const button = $(id);
+			button.hidden = true;
+			button.onclick = null;
+		}
+		this.reforgeReadToast?.remove();
+		this.reforgeReadToast = null;
 	}
 
 	forgeBusy() { return !!this.forge; }
@@ -1876,7 +1931,7 @@ export class UI {
 			this.set('hud-caravan-reward', 'text', game.ruleset === 'living'
 				? 'Каждый герой получит легендарную карту из груза и 25% опыта до следующего уровня. Живые герои восстановят 20% максимального здоровья.'
 				: game.smithy ? 'Оружие всего отряда станет сильнее. Каждый получит ' + (game.forgeLevels ? '12,5' : '25') + '% опыта до уровня, а живые герои восстановят 20% здоровья.'
-				: 'Награда каждому — легендарная перековка случайного своего предмета (оружию +2 уровня и переброс, артефакту легендарная прибавка) и 25% порога следующего уровня. Если все подходящие предметы максимальны — один переброс. Живым дополнительно лечение на 20% максимального здоровья, павшие не воскреснут. Можно пройти мимо.');
+				: `Награда каждому — легендарная перековка случайного своего предмета (оружию +2 уровня и переброс, артефакту легендарная прибавка) и 25% порога следующего уровня. Если перековывать нечего, караван даст переброс. Если остались только угли — ${EMBERS.ember_dmg.name} (${EMBERS.ember_dmg.desc}). Живым дополнительно лечение на 20% максимального здоровья, павшие не воскреснут. Можно пройти мимо.`);
 			if (!this.caravanObserver && typeof ResizeObserver === 'function') this.watchCaravan();
 		}
 		if (cv) this.set('hud-caravan-status', 'text', `◆ Караван · ${cv.status === 'open' ? 'заберите груз' : `охрана ${cv.killed}/${cv.total}`} · ${Math.max(0, Math.ceil(cv.expires - snap.tm))} с · ${game.ruleset === 'living' ? 'легендарная карта' : game.smithy ? 'усиление оружия' : 'перековка каждому'} · необязательно`);
@@ -1915,11 +1970,11 @@ export class UI {
 			this.set('hud-hp-fill', 'width', `${Math.min(100, (hp / maxHp) * 100).toFixed(1)}%`);
 			this.set('hud-hp-text', 'text', `${Math.ceil(hp)} / ${maxHp}`);
 			this.set('hud-down', 'hidden', row[P.st] !== 1);
-			this.syncOfferDowned(row[P.st] === 1, game.offer?.pending | 0);
 			this.updateDownText(game.beingRevived);
 			this.set('hud-spectate', 'hidden', !watch);
 			this.set('spectate-name', 'text', !watch ? '' : game.spectate === null ? 'Смотреть за союзником' : 'Смотрим: ' + game.meta(game.spectate).name);
 			this.set('spectate-self', 'hidden', !watch || game.spectate === null);
+			this.syncOfferDowned(row[P.st] === 1, game.offer?.pending | 0);
 			const w = Array.isArray(row[P.w]) ? row[P.w] : [];
 			if (this.freedSlot && (performance.now() > this.freedSlot.until || w.length > this.freedSlot.count)) this.freedSlot = null;
 			const freed = !!this.freedSlot && w.length < MAX_WEAPONS;
@@ -2263,10 +2318,10 @@ export class UI {
 		const bottom = (n) => (n && !n.closest('[hidden]') && n.getClientRects().length ? n.getBoundingClientRect().bottom : 0);
 		// The second notice (heart after the dawn bonus) can reach the zooming banner.
 		const warning = this.hasProtectedBanner() ? bottom($('banner')) : 0;
-		// #670. The hand occupies the left column only. Its height can push
-		// right-hand notices down onto the team commands and dash.
-		const hand = this.smithy?.game?.forgeItems && !this.smithy.game.forgeLevels && !this.smithy.panel.hidden;
-		const hud = hand ? Math.max(bottom(document.querySelector('.hud-center')), bottom(document.querySelector('.hud-right')))
+		// Раскрытый выбор в левой колонке не занимает место под уведомлениями справа.
+		const panel = this.smithy?.panel;
+		const leftHand = panel && !panel.hidden && panel.parentNode === $('hud-smithy');
+		const hud = leftHand ? Math.max(bottom(document.querySelector('.hud-center')), bottom(document.querySelector('.hud-right')))
 			: bottom(document.querySelector('.hud-top'));
 		const top = Math.round(Math.max(hud, bottom($('hud-boss')), Math.ceil(warning)));
 		if (top !== this.railTop) { this.railTop = top; root.style.setProperty('--hud-rail-top', `${top}px`); }
@@ -2501,16 +2556,15 @@ export class UI {
 		}
 		if (defer === !!this.offerDefer) return;
 		this.offerDefer = defer;
+		if (defer && this.levelup.contains?.(document.activeElement)) {
+			const next = [$('spectate-prev'), $('hud-pause')].find((n) => n && !n.closest('[hidden]') && n.getClientRects?.().length);
+			if (next) next.focus({ preventScroll: true }); else document.activeElement?.blur?.();
+		}
 		this.levelup.classList.toggle('defer', defer);
 		if (this.forge && !this.forgeDownPause !== !defer) { this.forgeDownPause = defer; this.holdForgeClock(); }
 		const live = $('offer-live');
 		if (live) live.textContent = defer ? 'Выбор улучшения отложен до подъёма' : this.levelup.hidden ? '' : 'Выбор улучшения снова доступен';
-		if (defer) {
-			if (this.levelup.contains?.(document.activeElement)) {
-				const next = [$('spectate-prev'), $('hud-pause')].find((n) => n && !n.closest('[hidden]') && n.getClientRects?.().length);
-				if (next) next.focus({ preventScroll: true }); else document.activeElement?.blur?.();
-			}
-		} else if (!this.levelup.hidden) { this.placeOffer(true); this.levelupMore(); }
+		if (!defer && !this.levelup.hidden) { this.placeOffer(true); this.levelupMore(); }
 	}
 
 	offerDeferred() { return !!this.offerDefer; }
@@ -2527,8 +2581,10 @@ export class UI {
 		this.cache = Object.create(null);
 		$('hud-weapons').textContent = '';
 		this.weaponRow = null;
-		clearTimeout(this.weaponFlashTimer);
-		$('hud-weapons').classList.remove('duo-flash');
+		for (const box of [$('hud-weapons'), $('hud-relics')]) {
+			clearTimeout(box.flashTimer);
+			box.classList.remove('duo-flash');
+		}
 		$('hud-passives').textContent = '';
 		$('hud-relics').textContent = '';
 		$('hud-relics').hidden = true;
@@ -2621,7 +2677,7 @@ function spriteIcon(box, sprite) {
 	return box;
 }
 
-function inlineIcon(kind, id, symbol) {
+export function inlineIcon(kind, id, symbol) {
 	return atlasIcon(el('span', 'px-inline', symbol), kind, id);
 }
 

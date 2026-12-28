@@ -71,8 +71,9 @@ function cut(img, cw, ch, frame, row, scale, w = cw, h = ch) {
 // A cell that plays its frames, and for Рассветная also flips between its two shimmer rows.
 function live(img, it, rowIds, scale) {
 	const [cw, ch] = it.cell;
-	const c = cut(img, cw, ch, 0, it.rows.indexOf(rowIds[0]), scale);
-	animated.push({ c, img, it, rows: rowIds.map((r) => it.rows.indexOf(r)), scale });
+	const rows = rowIds.map((r) => it.rows.indexOf(r));
+	const c = cut(img, cw, ch, 0, rows[0], scale);
+	if (it.frames > 1 || rows.length > 1) animated.push({ c, img, it, rows, scale, frame: 0, row: rows[0] });
 	return c;
 }
 function maskView(img, mask, it, scale) {
@@ -156,19 +157,23 @@ async function main() {
 		}
 		list.append(box);
 	}
-	let t = 0;
-	setInterval(() => {
-		t++;
+	const started = performance.now();
+	function animate(now) {
+		const seconds = Math.max(0, now - started) / 1000;
 		for (const a of animated) {
 			const [cw, ch] = a.it.cell;
-			const fps = a.it.frames > 1 ? (a.it.fps || 4) : 0;
-			const frame = fps ? Math.floor(t * fps / 8) % a.it.frames : 0;
-			const row = a.rows[Math.floor(t / 4) % a.rows.length];
+			const frame = Math.floor(seconds * a.it.fps) % a.it.frames;
+			const row = a.rows[Math.floor(seconds * 2) % a.rows.length];
+			if (frame === a.frame && row === a.row) continue;
+			a.frame = frame;
+			a.row = row;
 			const g = a.c.getContext('2d'); g.imageSmoothingEnabled = false;
 			g.clearRect(0, 0, a.c.width, a.c.height);
 			g.drawImage(a.img, frame * cw, row * ch, cw, ch, 0, 0, cw * a.scale, ch * a.scale);
 		}
-	}, 125);
+		requestAnimationFrame(animate);
+	}
+	requestAnimationFrame(animate);
 	document.body.dataset.ready = '1';
 }
 main();

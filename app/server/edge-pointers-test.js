@@ -77,6 +77,15 @@ test('two fallen friends behind an open hand of cards do not cover each other', 
 		taken.push(...p.boxes);
 	}
 });
+test('заэкранная цель за закрытым лучом получает стрелку рядом с героем', () => {
+	const target = { x: 640, y: -900 }, hero = { l: 572, r: 708, t: 306, b: 392 };
+	const wall = { l: 600, r: 680, t: 0, b: hero.t };
+	const p = turnedPointer({ w: W, h: H, target, hero, hard: [wall], caption, size: 42 }, 20);
+	assert.equal(p.y, 360);
+	assert.equal(Math.abs(p.x - 640), 68 + 3 + 42);
+	assert.equal(p.ang, Math.atan2(target.y - p.y, target.x - p.x));
+	for (const box of p.boxes) assert.ok(!cross(box, hero) && !cross(box, wall));
+});
 test('a pointer slides to a new place and appears at once after a break', () => {
 	const g = new PointerGlide(), dt = 1 / 60;
 	let now = 10, p = g.move('a', 100, 100, now);
