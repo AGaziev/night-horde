@@ -1,11 +1,11 @@
 import { WEAPONS, ITEM_ATTACKS, partDef, DUOS, DUO_BY_PAIR, duoKey, forgeRecipe, AFFINITY, affinityOf, DUO_MIN_LEVEL, FORGE_MIN_LEVEL } from '/shared/content.js';
 import { CONFLUENCES } from '/shared/confluences.js';
 
-import { atlasIcon } from './ui.js';
+import { inlineIcon } from './ui.js';
 
 function resultLine(kind, id, def, suffix = '') {
   const line=node('p');
-  line.append(atlasIcon(node('span',def.icon,'px-inline'),kind,id),' '+def.name+suffix);
+  line.append(inlineIcon(kind,id,def.icon),' '+def.name+suffix);
   return line;
 }
 

@@ -64,8 +64,8 @@ export function setupHeroStories(doc = document, usesSmithy = () => false, usesI
 			return p;
 		}));
 		const weaponLine = (symbol, description) => {
-			const line = inlineIcon('weapon', h.weapon, symbol);
-			line.append(' ' + description);
+			const line = doc.createElement('span');
+			line.append(inlineIcon('weapon', h.weapon, symbol), ' ' + description);
 			return line;
 		};
 		facts.replaceChildren(...heroFacts(id, usesSmithy(), living, usesItems(), usesLevels(), weaponLine).map((line) => {
