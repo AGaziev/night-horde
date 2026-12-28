@@ -116,8 +116,28 @@ test('Круг взрыва остаётся на земле во время п�
 	}
 });
 
-for (const me of [1, 2]) test('Первый шаг через очередь снимков, камера ' + (me === 1 ? 'соло' : 'напарника'), t => {
-	let ms = 0, packet, eventTime;
+// Проверяем тот пакет, в котором сервер уже удалил цели, а экран ещё показывает удержание.
+function checkHeldPositions({ a, b }, targets, deaths, edge, renderer, contacts, beams) {
+	assert.equal(targets.filter(e => e.dead).length, deaths);
+	for (const [i, foe] of targets.entries()) {
+		const offset = a.eIdx.get(foe.id);
+		if (edge && i === 6) {
+			assert.equal(offset, undefined);
+			assert(!b.eIdx.has(foe.id));
+		} else if (foe.dead) {
+			assert(!b.eIdx.has(foe.id));
+			const centerX = a.e[offset + 2];
+			const fromX = i ? contacts[i - 1].x : a.pMap.get(1)[1] + 16;
+			const x = centerX + (fromX > centerX ? 4 : -4);
+			const y = a.e[offset + 3] - 8 - (renderer.lightningLift?.get(foe.id) ?? 0);
+			assert.deepEqual([contacts[i].x, contacts[i].y], [x, y]);
+			assert(endsAt(beams[i], [x, Math.round(y)]));
+		}
+	}
+}
+
+function firstStep(t, me, { deaths = 0, key = false, edge = false } = {}) {
+	let ms = 0, packet, eventTime, snap;
 	t.mock.method(performance, 'now', () => ms);
 	t.mock.method(Math, 'random', generator(845));
 	const net = Object.assign(Object.create(Net.prototype), { outbox: [], handlers: new Map(), snapDec: new SnapshotDecoder() });
@@ -127,22 +147,30 @@ for (const me of [1, 2]) test('Первый шаг через очередь с�
 	net.on('s', msg => game.onSnapshot(msg));
 	const room = new Room('TEST', (pid, msg, wire) => {
 		if (pid !== me || msg.t !== 's') return;
-		if (msg.fx.some(ev => ev[0] === 'forgefx' && ev[2] === 74)) {
+		const event = msg.fx.find(ev => ev[0] === 'forgefx' && ev[2] === 74);
+		if (event) {
+			snap = event;
 			eventTime = msg.tm;
 			packet = wire;
+			assert.equal(JSON.parse(wire).K === 1, key);
+			assert.equal(snap.length, 22);
 		}
 		net.receive(wire);
 	}, { smithy: true, forgeItems: true, forgeLevels: true });
-	room.addPlayer(1, '1', 'stormcaller');
-	if (me === 2) room.addPlayer(2, '2', 'stormcaller');
+	for (let pid = 1; pid <= me; pid++) room.addPlayer(pid, String(pid), 'stormcaller');
 	assert(room.start());
 	game.begin(room.startMsg());
-	room.time = 45;
+	room.time = me === 8 ? 600 : 45;
+	if (me === 8) {
+		for (const h of room.heroes.values()) if (h.pid !== 1) h.weapons.clear();
+	}
 	room.spawn = room.addXp = () => {};
 	const hero = room.heroes.get(1);
 	hero.arsenal = gearOf(['teeth', 'special', 'stormcallerHold', 'stormcallerSnap']);
-	for (const [i, [, y]] of enemies.entries()) {
-		const x = 80 + i * 46;
+	// Седьмой упырь чуть за радиусом снимка, восьмой снова внутри.
+	const positions = edge ? [[220, 0], [366, 0], [511, 0], [656, 0], [801, 0], [946, 0], [1030, 0], [976, 130]]
+		: enemies.map(([, y], i) => [80 + i * 46, y]);
+	for (const [x, y] of positions) {
 		const foe = room.spawnEnemy('ghoul', [hero], 1, [hero.x + x, hero.y + y]);
 		foe.hp = foe.maxHp = 10000;
 		foe.speed = 0;
@@ -151,10 +179,21 @@ for (const me of [1, 2]) test('Первый шаг через очередь с�
 	const { ctx, sprites, images } = canvas(), renderer = { tmp: {}, sprites };
 	const input = { vector: () => ({ x: 0, y: 0 }) };
 	let heldFrames = 0, flashFrames = 0, deliveredAgain = false;
+	let targets;
 	for (let frame = 0; frame < 660; frame++) {
 		ms = frame * 10;
 		// Обычные 30 тактов и 10 снимков в секунду, экран читает очередь между ними.
 		if (Math.floor(ms * .03) !== Math.floor((ms - 10) * .03)) {
+			if (ms >= 4800 && !targets) {
+				targets = hero.arsenalState.stormcallerHold.chain;
+				assert.equal(targets.length, 8);
+				for (const foe of deaths === 1 ? [targets[3]] : targets.slice(0, deaths)) {
+					foe.hp = 1;
+					// Удар придётся чуть дальше последней видимой позиции.
+					foe.y += 12;
+				}
+				if (key) room.needKey.add(me);
+			}
 			hero.weapons.get('lightning').t = 100;
 			room.onPos(1, { x: hero.x + (ms >= 4800 ? 2 : 0), y: hero.y, fx: 1, fy: 0, epoch: hero.moveEpoch ?? 0 });
 			room.tick(1 / 30);
@@ -167,13 +206,26 @@ for (const me of [1, 2]) test('Первый шаг через очередь с�
 		for (const layer of ['ground', 'front']) drawWeapons(ctx, renderer, game, ms / 1000, layer);
 		const beams = of(images, 'charge');
 		if (age < .06 && age >= -.1) {
-			assert.equal(beams.length, 8, 'восемь связей, время относительно обрыва ' + age);
-			assert.equal(of(images, 'contact').length, 8);
+			const gap = edge && age < 0;
+			assert.equal(beams.length, gap ? 6 : 8, 'связи, время относительно обрыва ' + age);
+			const contacts = of(images, 'contact');
+			assert.equal(contacts.length, gap ? 7 : 8);
 			if (age < 0) {
 				heldFrames++;
+				if (game.view.b.tm === eventTime) {
+					checkHeldPositions(game.view, targets, deaths, edge, renderer, contacts, beams);
+				}
 				assert(beams.every(b => b.frame === (me === 1 ? 2 : 4)));
 			} else {
-				flashFrames++;
+				if (flashFrames++ === 0) {
+					let fromX = snap[3] + 16;
+					for (const [i, contact] of contacts.entries()) {
+						const x = snap[6 + 2 * i], y = snap[7 + 2 * i] - 8;
+						fromX = x + (fromX > x ? 4 : -4);
+						assert.deepEqual([contact.x, contact.y], [fromX, y]);
+						assert(endsAt(beams[i], [fromX, y]));
+					}
+				}
 				assert(beams.every(b => b.frame === (me === 1 ? 3 : 7)));
 			}
 		}
@@ -183,7 +235,21 @@ for (const me of [1, 2]) test('Первый шаг через очередь с�
 		}
 	}
 	assert(heldFrames >= 8 && flashFrames >= 5 && deliveredAgain, 'проверены стойка, вспышка и старый пакет');
-});
+}
+
+for (const me of [1, 2]) {
+	test('Первый шаг через очередь снимков, камера ' + (me === 1 ? 'соло' : 'напарника'), t => firstStep(t, me));
+}
+
+for (const me of [1, 8]) {
+	const camera = me === 1 ? 'соло' : 'напарника';
+	for (const deaths of [1, 8]) for (const key of [false, true]) {
+		test(`Обрыв, погибло ${deaths} из 8, камера ${camera}, ${key ? 'ключ' : 'дельта'}`,
+			t => firstStep(t, me, { deaths, key }));
+	}
+}
+
+test('Удержание у края снимков оставляет разрыв на месте седьмой цели', t => firstStep(t, 1, { edge: true }));
 
 test('Заряд от одной до трёх секунд меняет рисунок, жар и толщину независимо от числа целей', () => {
 	for (const lite of [false, true]) {

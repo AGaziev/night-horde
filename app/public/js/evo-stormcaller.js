@@ -161,7 +161,17 @@ function burning(view, hold) {
 	let x = hand, y = top, visible = false;
 	const pos = {};
 	for (let i = 0; i < count; i++) {
-		const id = hold[i + 1], e = game.enemyPos(id, pos);
+		const id = hold[i + 1];
+		let e = game.enemyPos(id, pos);
+		// Следующий снимок уже без цели, но до его показа действует прежнее удержание.
+		if (!e && view.t < 1) {
+			const before = game.view?.a, offset = before?.eIdx.get(id);
+			if (offset !== undefined) {
+				pos.x = before.e[offset + 2];
+				pos.y = before.e[offset + 3];
+				e = pos;
+			}
+		}
 		if (!e) {
 			x = null;
 			continue;
