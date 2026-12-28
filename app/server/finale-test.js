@@ -79,7 +79,7 @@ function force(r, lord, beats) {
 }
 
 assert.equal(GAME_VERSION, 'v101');
-assert.equal(PROTO, 62);
+assert.equal(PROTO, 63);
 
 // --- 1. schedule ---
 {

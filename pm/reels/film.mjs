@@ -127,7 +127,7 @@ try {
 		try {
 			const [{ ready }] = await Promise.race([once(child, 'message'), once(child, 'exit').then(() => [{}])]);
 			assert(ready, 'сервер не поднялся: ' + errors.join(''));
-			ctx = await browser.newContext({ viewport: size, deviceScaleFactor: 1, locale: 'ru-RU', serviceWorkers: 'block' });
+			ctx = await browser.newContext({ viewport: scene.viewport ?? size, deviceScaleFactor: 1, locale: 'ru-RU', serviceWorkers: 'block' });
 			const p = await ctx.newPage();
 			p.on('pageerror', e => errors.push(e.stack));
 			p.on('console', m => { if (m.type() === 'error' && !/404/.test(m.text())) errors.push(m.text()); });
