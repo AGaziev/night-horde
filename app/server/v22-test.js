@@ -52,7 +52,7 @@ function makeStore(backend, t0 = Date.UTC(2026, 10, 10, 12)) {
 	return { st, clock };
 }
 
-assert.equal(GAME_VERSION, 'v106');
+assert.equal(GAME_VERSION, 'v106.1');
 assert.equal(PROTO, 67); // Полёт героя на время эволюции.
 
 // --- ids: only plain numbers are portal users ---

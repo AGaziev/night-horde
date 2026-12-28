@@ -78,7 +78,7 @@ function force(r, lord, beats) {
 	r.startCombo(lord, beats);
 }
 
-assert.equal(GAME_VERSION, 'v106');
+assert.equal(GAME_VERSION, 'v106.1');
 assert.equal(PROTO, 67); // Полёт героя на время эволюции.
 
 // --- 1. schedule ---
