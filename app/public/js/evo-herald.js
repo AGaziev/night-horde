@@ -44,6 +44,12 @@ function wave(ctx, sprites, data, tm, own, quiet) {
 	const elapsed = tm - start / 100, speed = kind === 4 ? 370 : 465, travel = radius / speed;
 	if (elapsed < 0 || elapsed > travel + 0.07) return;
 	const r = Math.min(radius, elapsed * speed);
+	const sheet = data[6] && sprites.get('path_peal');
+	if (sheet) {
+		const cool = clamp((elapsed - travel + .035) / .105);
+		frame(ctx, sheet, Math.min(2, (data[6] === 2 ? 0 : 1) + Math.floor(cool * 3)), x, y, 2 * r, 2 * r, own ? .85 : .4);
+		return;
+	}
 	ctx.save();
 	ctx.translate(x, y);
 	rim(ctx, sprites.get(kind === 4 ? 'evo_herald_back' : 'evo_herald_crest'), r, radius,
@@ -113,7 +119,9 @@ function front({ extra, state, tm, x, y }) {
 	if (!q || !big) return null;
 	const [leg, start, time, half] = q, u = (tm - start / 100) / (time / 100), back = leg % 2;
 	if (u < 0 || u > 1.12) return null;
-	const a = back ? { x, y } : { x: big[0], y: big[1] }, b = back ? { x: big[0], y: big[1] } : { x, y };
+	const startAt = back ? { x, y } : { x: big[0], y: big[1] }, endAt = back ? { x: big[0], y: big[1] } : { x, y };
+	const bend = q.length > 4 ? { x: q[4], y: q[5] } : null;
+	const a = bend && q[6] ? bend : startAt, b = bend && !q[6] ? bend : endAt;
 	const d = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)), nx = (b.x - a.x) / d, ny = (b.y - a.y) / d;
 	const from = back ? -PAST : -BEHIND, s = from + (d + PAST + BEHIND) * Math.min(1, u);
 	return { x: a.x + nx * s, y: a.y + ny * s, a: Math.atan2(ny, nx), u, gone: s - Math.max(from, 0), half, trip: leg >> 1, back, fade: clamp((1.12 - u) / .12) };
@@ -353,13 +361,15 @@ export function draw(view) {
 	if (state) {
 		const current = state[0];
 		const held = current && prev?.[0] && current[2] === prev[0][2] && tm < current[4] / 100 ? prev[0] : current;
+		for (const other of (view.t < 1 ? prev : state)?.[2] ?? []) bell(ctx, sprites, other, tm, own, x, y, ground);
 		if (ground && held?.[6]) bellRope(view, held);
 		if (held) bell(ctx, sprites, held, tm, own, x, y, ground);
 		for (const q of state[1]) {
 			if (q[4] >= TOLL) { if (ground) swell(view, q); }
 			else if (ground) wave(ctx, sprites, q, tm, own, !!extra);
 			else if (q[5]) {
-				for (const [hx, hy, hit] of q[5]) {
+				for (const [hx, hy, hit, id] of q[5]) {
+					if (id !== undefined && view.t < 1 && hit / 100 > (view.game.view.a?.tm ?? -Infinity)) continue;
 					const u = (tm - hit / 100) / .18;
 					if (u >= 0 && u < 1) stamp(ctx, sprites.get('evo_herald_spark'), hx, hy - 10 - 8 * u,
 						20, 20, (own ? 1 : .36) * (1 - u));

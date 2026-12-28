@@ -31,7 +31,7 @@ function pick(h, key) {
 	if (!takeStep(h.hero, h.smithy.paths, h.arsenal, key)) return false;
 	h.smithy.picks.push(key);
 	h.smithy.stage++;
-	if (key.startsWith('chainStorm:')) h.pathFlash = true;
+	if (['stormcaller', 'smith', 'herald'].includes(h.hero)) h.pathFlash = true;
 	return true;
 }
 

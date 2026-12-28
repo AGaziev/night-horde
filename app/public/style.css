@@ -2239,3 +2239,19 @@ body:has(#levelup:not([hidden]):not(.defer)) .snd { z-index: 7; }
 .lord-entrance .toast:nth-child(n+3) { grid-column: 1; justify-self: start; }
 .lord-entrance .toast:nth-child(odd) { grid-row: 1; }
 .lord-entrance .toast:nth-child(even) { grid-row: 2; }
+
+.forge-levels .path-card-art {
+	order: 1;
+	flex: 0 0 192px;
+	height: 76px;
+	margin: 0 calc((100% - 192px) / 2);
+	background-size: 300% 600%;
+	image-rendering: pixelated;
+}
+.forge-levels .path-card-art ~ .card-brief {
+	order: 2;
+	display: block;
+	text-align: center;
+	white-space: nowrap;
+	font-size: 14px;
+}

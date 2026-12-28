@@ -9025,7 +9025,7 @@ export class Room {
 		};
 		if (this.enemyDrops) {
 			// Удержанную цель мог добить напарник в том же пакете. Клиент выберет ID своей видимой цепи.
-			if (this.fx.some(ev => (ev[0] === 'forgefx' && ev[2] === 74) || (ev[0] === 'zap' && ev.length >= 9))) msg.stormDrops = this.enemyDrops;
+			if (this.smithyClock?.weaponPaths || this.fx.some(ev => ev[0] === 'forgefx' && ev[2] === 74 || ev[0] === 'zap' && ev.length >= 9)) msg.stormDrops = this.enemyDrops;
 			this.enemyDrops = null;
 		}
 		if (zLooks) msg.zLooks = zLooks;

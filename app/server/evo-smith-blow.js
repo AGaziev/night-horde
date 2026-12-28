@@ -1,7 +1,7 @@
 // #750 «Сплеча» and «Раскол». The smith stops, the hammer goes up and falls on the nearest heap: everybody
 // under it is hurt and stunned. With the second card the ground splits from there, straight through the chase.
 import { angle, distance, point, position, round } from './smithy-native.js';
-import { count } from './arsenal-effects.js';
+import { count, later } from './arsenal-effects.js';
 import { heavy } from './evo-common.js';
 import { heap, splash } from './evo-smith-folk.js';
 import { radius, struck } from './evo-smith-anvil.js';
@@ -45,16 +45,26 @@ function hurt(c, e, power, src, dx, dy) {
 function blow(c, api) {
 	const { room, h, s, b } = c, now = room.time, q = s.smithSlam;
 	const hot = h.weapons.get('orbit')?.anvilT > now, power = c.power * (hot ? 1.6 : 1);
-	const r = R * Math.sqrt(c.area), src = api.sourceFor(c), under = new Set();
+	const rank = h.smithy?.paths?.smithBlow ?? 0;
+	const r = (rank ? 135 : R) * Math.sqrt(c.area), src = api.sourceFor(c), under = new Set();
 	s.smithSlam = null;
 	s.smithNext = now + Math.max(.6, c.k.tempo * h.mods.cdMul / c.k.rate - LIFT);
 	const w = h.weapons.get('orbit');
 	if (w) w.t = Math.max(w.t, .3);
-	for (const e of room.grid.query(q.x, q.y, r + room.maxEnemyR, [])) {
-		if (e.dead || distance(e, q) > r + e.r * .5) continue;
-		under.add(e.id);
-		hurt(c, e, power * (e.boss || heavy(e) ? WHOLE : SMALL), src, e.x - q.x, e.y - q.y);
-	}
+	const impact = scale => {
+		for (const e of room.grid.query(q.x, q.y, r + room.maxEnemyR, [])) {
+			if (e.dead || distance(e, q) > r + e.r * .5) continue;
+			under.add(e.id);
+			hurt(c, e, power * scale * (e.boss || heavy(e) ? WHOLE : SMALL), src, e.x - q.x, e.y - q.y);
+		}
+	};
+	impact(1);
+	if (rank >= 2) later(c, .35, () => {
+		if (h.arsenalState !== s) return;
+		impact(.6);
+		room.fx.push(['forgefx', h.pid, 20, round(q.x), round(q.y), round(r)]);
+	});
+	if (rank === 3) api.fire(c, h, 'path');
 	struck(c, q, q, null, power);
 	room.breakAround(q.x, q.y, r, h);
 	count(h, 'smithBlow');

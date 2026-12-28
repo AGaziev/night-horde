@@ -922,6 +922,13 @@ export class Game {
 		const pe = this.snaps.length ? this.snaps[this.snaps.length - 1].ev : null;
 		if (snap.ev && pe && pe[0] === snap.ev[0] && pe[2] !== snap.ev[2]) this.onEvent('evphase', this.eventDefs[snap.ev[0]], snap.ev[2]);
 		for (const row of snap.p) if (Array.isArray(row)) snap.pMap.set(row[P.pid], row);
+		for (const [i, ev] of snap.fx.entries()) {
+			if (ev?.[0] !== 'pathContact') continue;
+			const source = snap.fx[i - 1];
+			if (source?.[0] === 'forgefx' && source[1] === ev[1] && source[2] === ev[2]) {
+				(snap.pathTimes ??= new Map()).set(source, ev[3] / 1000);
+			}
+		}
 		this.trackSpearRams(snap, prevTm === null ? null : last);
 		if (this.ruleset === 'living' && snap.fin && prevTm !== null && !this.frozen && !this.awaitingSnapshot
 			&& tm - prevTm <= MAX_LORD_HIT_DELAY && snap.fx.some(ev => ev?.[0] === 'lcontact')) splitLordHits(snap, last);
@@ -1010,7 +1017,7 @@ export class Game {
 				break;
 			}
 		}
-		if (this.forgeLevels && prevTm !== null) prepareStormBreak(last, snap, msg.stormDrops);
+		if (this.forgeLevels && prevTm !== null) prepareStormBreak(last, snap, msg.stormDrops, this.players);
 		if (prevTm === null && snap.fin) this.resumeLordPose(snap);
 		this.snaps.push(snap);
 		this.trackMarks(snap);
@@ -2158,7 +2165,10 @@ export class Game {
 				const list = this.forgeFx.get(pid);
 				if (list.length >= 48) list.shift();
 				let start = this.fxTm ?? snap.tm;
-				if (datedAnvilHit(ev)) start = ev[7] / 1000;
+				if (snap?.pathTimes?.has(ev)) start = snap.pathTimes.get(ev);
+				else if (ev[2] === 1 && Number.isFinite(ev[6])) start = ev[6] / 1000;
+				else if (ev[2] === 4 && ev[6] === 1 && Number.isFinite(ev[7])) start = ev[7] / 1000;
+				else if (datedAnvilHit(ev)) start = ev[7] / 1000;
 				else if ((ev[2] === 30 || ev[2] === 32) && this.players.get(pid)?.hero === 'smith') {
 					const iron = snap.pMap?.get(pid)?.[P.arsenal]?.[9]?.[2];
 					// Снимок может прийти через несколько тактов после удара или рывка.
@@ -2168,7 +2178,7 @@ export class Game {
 						if (at > 0 && Math.abs(start - at) <= 1 / SNAPSHOT_HZ + .005) start = at;
 					}
 				}
-				list.push({ data: ev.slice(2), start, age: 0 });
+				list.push({ data: ev.slice(2), start, age: snap?.pathTimes?.has(ev) ? Math.max(0, this.view.tm - start) : 0, fixed: snap?.pathTimes?.has(ev) });
 				break;
 			}
 			case 'living':
@@ -2248,7 +2258,7 @@ export class Game {
 					// Несколько атак могут попасть в одно окно интерполяции.
 					const live = this.zaps.filter(z => z.born !== undefined && z.by === ev[5]);
 					if (live.length >= 12) this.zaps.splice(this.zaps.indexOf(live[0]), 1);
-					this.zaps.push({ pts: ev.slice(1, 5), born, t, by: ev[5], gold: !!(ev[8] & 1), repeat: !!(ev[8] & 2) });
+					this.zaps.push({ pts: ev.slice(1, 5), born, t, by: ev[5], gold: !!(ev[8] & 1), repeat: !!(ev[8] & 2), thunder: ev[9] });
 					break;
 				}
 				this.zaps.push({ pts: jagged(+ev[1], +ev[2], +ev[3], +ev[4]), t: 0, by: ev[5] });
@@ -2775,19 +2785,38 @@ export function lerpEnemy(view, i, out, rows = view.b.e) {
 
 // До кадра «Обрыва» на месте исчезнувших целей ещё видны тела предыдущего снимка.
 // Исходные строки и индексы остаются у обработчиков die и следующей дельты.
-function prepareStormBreak(previous, snap, drops) {
+function prepareStormBreak(previous, snap, drops, players) {
 	let missing;
+	const keep = id => {
+		const before = previous.eIdx.get(id), after = snap.eIdx.get(id);
+		if (before === undefined) return;
+		if (after === undefined) (missing ??= new Set()).add(id);
+		else {
+			const rows = snap.beforeBreakEnemies ??= snap.e.slice();
+			rows[after + 4] = previous.e[before + 4];
+			rows[after + 5] = previous.e[before + 5];
+		}
+	};
+	for (const row of snap.p) {
+		if (players.get(row[P.pid])?.hero !== 'herald') continue;
+		const waves = row[P.arsenal]?.[8]?.[1];
+		if (!Array.isArray(waves)) continue;
+		for (const wave of waves) {
+			if (!Array.isArray(wave) || !wave[6] || !Array.isArray(wave[5])) continue;
+			for (const [, , at, id] of wave[5]) if (id !== undefined && at >= previous.tm * 100) keep(id);
+		}
+	}
 	for (const ev of snap.fx) {
 		if (ev?.[0] === 'zap' && ev.length >= 9) {
-			const id = ev[7], before = previous.eIdx.get(id), after = snap.eIdx.get(id);
-			if (after === undefined) (missing ??= new Set()).add(id);
-			else if (before !== undefined) {
-				const rows = snap.beforeBreakEnemies ??= snap.e.slice();
-				rows[after + 4] = previous.e[before + 4];
-				rows[after + 5] = previous.e[before + 5];
-			}
+			keep(ev[7]);
+			for (const id of ev[10] ?? []) keep(id);
 			continue;
 		}
+		if (ev?.[0] === 'pathContact') {
+			for (const id of ev[4]) keep(id);
+			continue;
+		}
+		if (ev?.[0] === 'forgefx' && ev[2] === 1 && Number.isFinite(ev[6])) keep(ev[5]);
 		if (ev?.[0] !== 'forgefx' || ev[2] !== 74) continue;
 		const hold = previous.pMap.get(ev[1])?.[P.arsenal]?.[9]?.[1];
 		if (!hold) continue;

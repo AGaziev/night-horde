@@ -1,6 +1,6 @@
 // #670. A pending item is only a recommendation. Under the older #662 rules
 // the server has already equipped the checked option and allows a replacement.
-import { PATH_LEVELS, pathCard } from '/shared/weapon-paths.js';
+import { PATH_LEVELS, pathCard, weaponPaths } from '/shared/weapon-paths.js';
 import { HEROES, PASSIVES, WEAPONS } from '/shared/content.js';
 import { ITEM_DEFS, ITEM_IDS, ITEM_STEPS, ITEM_WINDOW, itemHint, itemNeed } from '/shared/forge-items.js';
 import { SMITHY_GEAR, SMITHY_NAMES, SMITHY_PROPERTIES, SMITHY_WINDOW } from '/shared/smithy.js';
@@ -743,7 +743,15 @@ export class SmithyUI {
 			const button = el('button', 'smithy-action smithy-option');
 			button.type = 'button';
 			button.setAttribute('aria-keyshortcuts', String(i + 1));
-			button.append(el('kbd', '', i + 1), weaponIcon(step.path, HEROES[this.hero].weapon), el('b', '', step.title),
+			const illustrated = ['stormcaller', 'smith', 'herald'].includes(this.hero);
+			const art = illustrated ? el('span', 'path-card-art') : weaponIcon(step.path, HEROES[this.hero].weapon);
+			if (illustrated) {
+				const row = weaponPaths[this.hero].findIndex(p => p.id === step.path);
+				art.style.backgroundImage = 'url(/sprites/path_cards_' + this.hero + '.png)';
+				art.style.backgroundPosition = (step.rank - 1) * 50 + '% ' + row * 20 + '%';
+				art.setAttribute('aria-hidden', 'true');
+			}
+			button.append(el('kbd', '', i + 1), art, el('b', '', step.title),
 				el('span', 'arsenal-tag', step.move ? 'Приём' : 'Оружие'), el('span', 'card-brief', step.line));
 			button.title = step.line;
 			button.addEventListener('click', () => this.act(i, c.id));

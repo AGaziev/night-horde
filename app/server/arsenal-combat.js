@@ -10,7 +10,7 @@ import { mountRow } from './evo-puppet.js';
 import * as ranger from './evo-ranger.js';
 import * as witch from './evo-witch.js';
 import * as spearmaiden from './evo-spearmaiden.js';
-import { chainStrike, stormRoute } from './chain-storm.js';
+import { chainStrike, shapedStorm, stormRoutes } from './chain-storm.js';
 import * as stormcaller from './evo-stormcaller.js';
 import * as alchemist from './evo-alchemist.js';
 import { loosen } from './evo-alchemist-glass.js';
@@ -21,7 +21,7 @@ import * as herald from './evo-herald.js';
 // Each native weapon can override its aim/cast and own a short-lived state.
 // Shared strikes retain the launch-time gear, including flag and spring copies.
 const weapons = { knight, alchemist, stormcaller, spearmaiden, witch, ranger, smith, herald };
-const api = { fire, missile, sourceFor, lineStrike, fromImpact, radial, nearLine, edge, targetFor, afterStorm };
+const api = { fire, whirlSides, missile, sourceFor, lineStrike, fromImpact, radial, nearLine, edge, targetFor, afterStorm };
 
 const lane = [1, 1.14, 1.45, 1.78, 2.1, 2.36, 2.63, 2.9];
 const boss = [1, 1, 1.09, 1.2, 1.26, 1.3, 1.35, 1.4];
@@ -242,9 +242,8 @@ function missile(c, start, dir, mul, primary) {
 
 function storm(c, src) {
 	const { room, target, p, power, mul, area } = c;
-	const rank = c.h.smithy?.paths?.chainStorm;
-	if (rank) {
-		const end = chainStrike(c, src, [stormRoute(c, rank)]);
+	if (shapedStorm(c.h.smithy?.paths) || c.kind === 'path') {
+		const end = chainStrike(c, src, stormRoutes(c));
 		if (end) afterStorm(c, end);
 		return;
 	}
@@ -298,10 +297,10 @@ function flask(c, spot, small) {
 }
 
 // Reach of the weapons that count the body of a target. 0 for those aiming at its centre.
-function bodyReach({ id, b, area }, range) {
+function bodyReach({ id, b, area, h }, range) {
 	if (id === 'whip') return range + (b.special ? 155 + 17 * area : 7 * (area - 1));
-	if (id === 'aura') return range + 24 * (area - 1) + (b.teeth ? 76 * area : 0);
-	if (id === 'orbit') return range + HAMMER_REACH;
+	if (id === 'aura') return range + [0, 78, 158, 158][h?.smithy?.paths?.greatBell ?? 0] + 24 * (area - 1) + (b.teeth ? 76 * area : 0);
+	if (id === 'orbit') return range + HAMMER_REACH + (h?.smithy?.paths?.longChain ? 119 : 0);
 	return 0;
 }
 
@@ -398,6 +397,12 @@ function fire(model, from, kind, mul = 1) {
 		}
 	}
 	return true;
+}
+
+// Отделившиеся плечи коромысла идут по направлению уже начатого броска.
+function whirlSides(c, target) {
+	const cast = { ...c, p: position(c.h), target, a: angle(c.h, target), kind: 'whirlSides', range: c.k.range, mul: 1 };
+	smith.fire(cast, sourceFor(cast), api);
 }
 
 function activeFlag(c) {
@@ -634,7 +639,7 @@ export function blockWithLine(room, h) {
 function readyBits(room, h, s) {
 	let bits = h.verb && fullChase(h) ? 2 : 0;
 	if (s?.gear.spring && s.stored) {
-		const c = { room, id: h.startWeapon, b: s.gear, area: s.k.area * h.mods.areaMul };
+		const c = { room, h, id: h.startWeapon, b: s.gear, area: s.k.area * h.mods.areaMul };
 		if (hasTarget(c, h, s.k.range)) bits |= 1;
 	}
 	return bits;

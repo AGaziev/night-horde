@@ -5215,6 +5215,17 @@ export class Renderer {
 			if (z.born === undefined) continue;
 			const [x, y, tx, ty] = z.pts, length = Math.hypot(tx - x, ty - y);
 			const phase = Math.min(2, Math.floor(z.t * 12));
+			if (z.thunder) {
+				const burst = this.sprites.get('path_thunder') || this.sprites.get('evo_stormcaller_foot');
+				if (burst) {
+					const r = z.thunder;
+					ctx.save();
+					ctx.globalAlpha *= z.by === game.me ? 1 : .5;
+					ctx.drawImage(burst.img, Math.min(phase, burst.frames - 1) * burst.cw, 0, burst.cw, burst.ch,
+						tx - r, ty - r, 2 * r, 2 * r);
+					ctx.restore();
+				}
+			}
 			ctx.save();
 			ctx.globalAlpha = (z.by === game.me ? 1 : .5) * (z.repeat ? .7 : 1);
 			ctx.translate(x, y);

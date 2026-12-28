@@ -1,3 +1,4 @@
+import { hammerTip } from '/shared/hammer-path.js';
 import { ENEMY_TYPES } from '/shared/content.js';
 import { stamp } from './evo-sprites.js';
 
@@ -44,20 +45,19 @@ function hammer({ ctx, renderer, x, y, own, tm }, q, dense) {
 	if (turn > .34) return;
 	const dir = atan2(dy, dx);
 	const u = min(1, age / out);
-	const back = max(0, turn / .34);
-	const k = back * (.58 + .42 * back);
-	const hx = ox + dx * u + (sx - ex) * k;
-	const hy = oy + dy * u + (sy - ey) * k;
+	const { x: hx, y: hy } = hammerTip(ox, oy, ex, ey, sx, sy, age, out, flags & 32);
 	const lean = atan2(hy - sy, hx - sx);
 	const art = renderer.sprites;
 	const strong = main && !side;
 	ctx.save();
 	ctx.globalAlpha *= (main ? side ? .72 : 1 : dense ? .36 : .6) * (own ? 1 : .42);
-	chain(ctx, art.get('evo_smith_link'), sx, sy, hx - sx, hy - sy, turn >= 0, strong ? .68 : .5);
+	const strand = (flags & 256) && art.get('path_chain');
+	if (strand) stamp(ctx, strand, 0, (sx + hx) / 2, (sy + hy) / 2, hypot(hx - sx, hy - sy), flags & 128 ? 19 : 10, 1, lean);
+	else chain(ctx, art.get('evo_smith_link'), sx, sy, hx - sx, hy - sy, turn >= 0, strong ? .68 : .5);
 	// The anchor is the striking face, not the midpoint of the handle.
 	const a = (turn >= 0 ? lean : dir) + PI / 2 + (u - 1) * TAU;
 	const hot = turn >= 0 || (flags & 8);
-	sprite(ctx, art.get('evo_smith_hammer'), hot ? 1 : 0, hx, hy, a, (strong ? .72 : .5) * size / 100);
+	sprite(ctx, art.get('evo_smith_hammer'), hot ? 1 : 0, hx, hy, a, (strong ? .72 : .5) * size / 100 * (flags & 64 ? 38 / 24 : 1));
 	ctx.restore();
 }
 
@@ -67,7 +67,7 @@ const TURN = .9, GROW = 1.5, FULL = 172, RIPE = 126, SNAP = .12, BACK = .34, W =
 function swing(q, tm) {
 	const t0 = q[0] / 100, r0 = q[3], side = q[2];
 	const t = max(0, tm - t0), grown = RIPE + (FULL - RIPE) * clamp((t - SNAP) / GROW);
-	const r = r0 + (grown - r0) * min(1, t / SNAP);
+	const r = r0 + (grown * (q[4] & 8 ? 1.4 : 1) - r0) * min(1, t / SNAP);
 	const t1 = q.length > 6 ? q[6] / 1000 : Infinity;
 	const a = tm > t1 ? q[7] / 1000 + q[8] / 1000 * (tm - t1) : q[1] / 1000 + side * W * t;
 	return { a, r, fast: tm > t1 ? abs(q[8] / 1000) / W : 1 };
@@ -379,6 +379,10 @@ function event(view, e) {
 	switch (kind) {
 		case 1: sprite(ctx, art.get('evo_smith_hit'), 0, x, y, .5 * u, .57); break;
 		case 4:
+			if (y2 && art.get('path_fracture')) {
+				stamp(ctx, art.get('path_fracture'), min(2, floor(u * 3)), x, y, radius * 2, radius * 2);
+				break;
+			}
 			ctx.globalAlpha *= .7;
 			sprite(ctx, art.get('evo_smith_tremor'), 1, x, y, 0, radius / 92);
 			break;
@@ -452,6 +456,7 @@ export function draw(view) {
 	view.hammerAt = last / 100;
 	const iron = pick(2), before = prevExtra?.[2];
 	// Следующий снимок может показать жар от удара, до которого ещё не дошли часы отрисовки.
+	for (const old of (t < 1 ? prevExtra : extra)?.[4] ?? []) anvil(view, old);
 	anvil(view, t < 1 && before && before[0] === iron?.[0] && iron[3] / 100 > tm ? before : iron);
 	if (layer === 'front') {
 		if (state) for (const q of state) if (!idle(q)) hammer(view, q, state.length > 3);

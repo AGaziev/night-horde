@@ -547,3 +547,57 @@ test('#751 The page draws and names every mix of the three moves, an empty place
 				}
 	assert.deepEqual([...new Set(pictures)].sort(), Object.keys(sheets).filter(id => id.startsWith('evo_stormcaller_')).sort(), 'and no picture is left unused');
 });
+
+test('#867 Долгая молния держит 5/10 и 7/12, переходит через просвет и выпускает родную грозу', () => {
+	for (const rank of [1, 2, 3]) {
+		const a = arena(['stormcallerHold']);
+		a.h.smithy.paths = { stormcallerHold: rank };
+		calm(a);
+		for (let i = 0; i < 12; i++) a.foe(90 + i * 47 + (rank >= 2 && i === 11 ? 145 : 0), 0).speed = 0;
+		a.go(2, t => [t % .4 < .2 ? -1 : 1, 0]);
+		assert.equal(a.extra()[1].length - 1, rank === 1 ? 5 : 7);
+		a.go(3.6);
+		assert.equal(a.extra()[1].length - 1, rank === 1 ? 10 : 12);
+		assert.equal(!!a.stat('path'), rank === 3);
+	}
+});
+
+test('#867 Туча раздаёт пять подтверждённых ног, летит во вторую толпу и выпускает не больше трёх гроз', () => {
+	for (const rank of [1, 2, 3]) {
+		const a = arena(['stormcallerPet']);
+		a.h.smithy.paths = { stormcallerPet: rank };
+		calm(a);
+		const pack = x => Array.from({length:5}, (_, i) => a.foe(x, (i-2)*38));
+		const first = pack(95), second = pack(335);
+		for (const e of [...first,...second]) e.speed = 0;
+		a.go(dt);
+		const k = a.h.arsenalState.stormcallerPet;
+		k.n = FULL; a.dash();
+		a.go(2.7);
+		const feet = a.seen.filter(ev => ev[0] === 'pathContact');
+		assert(feet.some(ev => ev[4].length === 5));
+		if (rank >= 2) assert(second.some(e => feet.some(ev => ev[4].includes(e.id))));
+		assert.equal(a.stat('path'), rank === 3 ? 3 : 0);
+	}
+});
+
+test('#867 Два камня дают один гром, его радиус растёт, на вершине из камня выходит родная гроза', () => {
+	for (const rank of [1,2,3]) {
+		const a = arena(['stormcallerArrow']);
+		a.h.smithy.paths = { stormcallerArrow: rank };
+		calm(a);
+		a.foe(-240, 200).speed = 0;
+		a.go(1.1,[1,0]);
+		const list = a.h.arsenalState.stormcallerArrow.list;
+		assert.equal(list.length,2);
+		const g = list[1];
+		a.foe(g.x-a.h.x+118, g.y-a.h.y).speed = 0;
+		for (let i=0; i<90 && !g.lit; i++) a.go(dt,[g.x-a.h.x,g.y-a.h.y]);
+		assert(g.lit); assert.equal(a.extra()[2].length,6);
+		a.go(1);
+		const hits = a.seen.filter(f=>f[0] === 'forgefx' && f[2] === FX.thunder);
+		assert.equal(hits.length,1);
+		assert.equal(hits[0][5],rank >= 2 ? 147 : 105);
+		assert.equal(a.stat('path'),rank === 3 ? 1 : 0);
+	}
+});

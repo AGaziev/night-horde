@@ -1,6 +1,6 @@
 // #751 «Ручная туча» and «Гром напоследок». A pet of the storm: it floats at her shoulder and gathers strength,
 // a dash sends it hunting, every strike lets some air out, and the empty wisp hurries back to her.
-import { chainStrike, chainTargets } from './chain-storm.js';
+import { chainStrike, chainTargets, shapedStorm, stormRoutes } from './chain-storm.js';
 import { PLAYER_RADIUS } from '../public/shared/content.js';
 import { distance, round, zap } from './smithy-native.js';
 import { count } from './arsenal-effects.js';
@@ -87,10 +87,11 @@ export function legs(c, src, api) {
 	const { room, h, s, power, mul, target } = c, k = s.stormcallerPet, n = look(k), paths = treads(c, k);
 	// The frost that answers this shot is hers as well, wherever it breaks out.
 	if (src.arsenalHit) src.arsenalHit.own = true;
-	if (h.smithy?.paths?.chainStorm) {
-		const end = chainStrike(c, src, paths.map(targets => ({ from: k, targets })));
+	if (shapedStorm(h.smithy?.paths)) {
+		const routes = h.smithy.paths.forkedStorm ? stormRoutes({ ...c, p: k }) : paths.map(targets => ({ from: k, targets }));
+		const end = chainStrike(c, src, routes);
 		if (end) {
-			feed(c, FEED.hit * paths.flat().length);
+			feed(c, FEED.hit * routes.reduce((n, r) => n + r.targets.length, 0));
 			api.afterStorm({ ...c, own: true }, end);
 		}
 		return;
@@ -110,7 +111,7 @@ export function legs(c, src, api) {
 export function launch(c) {
 	const k = c.s.stormcallerPet, now = c.room.time;
 	if (!home(k) || k.n < LEAST) return;
-	Object.assign(k, { mode: MODE.hunt, from: k.n, next: now + .12, idle: now + HUNT.idle, left: HUNT.stay, goal: null });
+	Object.assign(k, { mode: MODE.hunt, from: k.n, second: false, travel: false, casts: 0, next: now + .12, idle: now + HUNT.idle, left: HUNT.stay, goal: null });
 	tell(c, FX.launch, k.x, k.y, k.n);
 	count(c.h, 'stormcallerPet');
 }
@@ -135,7 +136,7 @@ function group(c, k, not = null) {
 	return best;
 }
 
-function hunt(c, k, dt) {
+function hunt(c, k, dt, api) {
 	const { room, h } = c, now = room.time;
 	if (!k.goal || k.goal.dead || k.left <= 0) {
 		k.goal = k.left <= 0 && group(c, k, k) || group(c, k);
@@ -148,6 +149,8 @@ function hunt(c, k, dt) {
 			k.y += (k.goal.y - k.y) / d * go;
 		}
 	}
+	if (k.travel && k.goal && distance(k, k.goal) > HUNT.reach * .5) return;
+	k.travel = false;
 	if (now < k.next) return;
 	const list = crowd(room, k, HUNT.reach).filter(e => open(room, e) && distance(e, k) <= HUNT.reach + e.r * .5)
 		.sort((a, b) => distance(a, k) - distance(b, k));
@@ -157,11 +160,31 @@ function hunt(c, k, dt) {
 		return;
 	}
 	const feet = [];
-	for (const e of list) if (feet.length < HUNT.bodies && feet.every(o => distance(o, e) > 26)) feet.push(e);
-	tell(c, FX.strike, k.x, k.y, k.n, ...feet.flatMap(e => [e.x, e.y]));
+	const rank = h.smithy?.paths?.stormcallerPet ?? 0;
+	const cap = rank ? 5 : HUNT.bodies;
+	for (const e of list) {
+		if (feet.every(o => distance(o, e) > 26)) feet.push(e);
+		if (feet.length === cap) break;
+	}
+	const power = HUNT.power * Math.min(1, HUNT.bodies / feet.length) * (k.second ? .6 : 1);
+	const contacts = [], ids = [];
 	for (const e of feet) {
-		hurt(c, e, HUNT.power, 'stormcallerPet');
+		const { x, y } = e;
+		if (hurt(c, e, power, 'stormcallerPet') > 0) {
+			contacts.push(x, y);
+			ids.push(e.id);
+		}
 		if (!e.dead) room.slowEnemy(e, .3, .4, h);
+	}
+	if (contacts.length) {
+		tell(c, FX.strike, k.x, k.y, k.n, ...contacts);
+		// У старой вкладки все числа после силы — координаты ног. Метаданные идут отдельно.
+		if (rank) room.fx.push(['pathContact', h.pid, FX.strike, round(now * 1000), ids]);
+	}
+	if (contacts.length && rank === 3 && k.casts < 3 && api.fire(c, k, 'path')) k.casts++;
+	if (contacts.length && rank >= 2 && !k.second) {
+		const next = group(c, k, k);
+		if (next) { k.goal = next; k.second = true; k.travel = true; k.left = HUNT.stay; k.n = Math.max(2, k.n); }
 	}
 	k.next = now + HUNT.pace;
 	k.idle = now + HUNT.idle;
@@ -192,10 +215,10 @@ function turn(c, k) {
 	k.goal = null;
 }
 
-export function step(c, dt) {
+export function step(c, dt, api) {
 	const { h, s, room } = c, k = s.stormcallerPet;
 	if (!k) return;
-	if (k.mode === MODE.hunt) return hunt(c, k, dt);
+	if (k.mode === MODE.hunt) return hunt(c, k, dt, api);
 	const a = room.time * 1.1, to = { x: h.x + Math.cos(a) * 58, y: h.y + Math.sin(a) * 26 }, d = distance(k, to);
 	if (k.mode === MODE.back) {
 		const go = Math.min(d, BACK * dt);

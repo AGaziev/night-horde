@@ -1,7 +1,10 @@
+import { hammerTip } from '../public/shared/hammer-path.js';
+import { segmentDistance2 } from '../public/shared/mobility.js';
+import { ordinary } from './evo-common.js';
 // #685, #687, #750. The native hammer: one chain per throw, a hit on the outgoing leg and a hit on the
 // return are separate contacts. The moves live beside it: evo-smith-whirl, -blow and -anvil.
 import { distance, hitCircle, point, position, round } from './smithy-native.js';
-import { count, effectSource, usable } from './arsenal-effects.js';
+import { count, effectSource, later, usable } from './arsenal-effects.js';
 import { releaseAll } from './evo-puppet.js';
 import { HAMMER_REACH as reachBonus } from '../public/shared/arsenal.js';
 import { folkRow } from './evo-smith-folk.js';
@@ -17,7 +20,7 @@ export function aim(c, p, kind, range) {
 	if (id !== 'orbit' || !active(room, h)) return undefined;
 	// The one hammer is busy: it circles, flies into the heap or hangs over the heads.
 	if (kind === 'main' && (s.smithWhirl || blow.busy(c))) return null;
-	const reach = range + reachBonus;
+	const reach = range + reachBonus + (h.smithy?.paths?.longChain ? 119 : 0);
 	let target = null, best = Infinity;
 	for (const e of room.grid.query(p.x, p.y, reach + room.maxEnemyR, [])) {
 		if (e.dead) continue;
@@ -38,10 +41,17 @@ export function fire(c, src, api) {
 	// An old spring/flag callback can outlive a downed hero's state.
 	if (s !== h.arsenalState || !usable(room, h)) return true;
 	const throws = s.evo ??= [];
-	const len = Math.max(138, Math.min(c.range + reachBonus + 19, distance(p, c.target) + 42));
+	const { heavyHammer = 0, hammerYoke = 0, longChain = 0 } = h.smithy?.paths ?? {};
+	const len = Math.min(c.range + reachBonus + (longChain ? 119 : 19), Math.max(138, distance(p, c.target) + 42) * (longChain ? 370 / 251 : 1));
+	const count = hammerYoke >= 2 ? 4 : hammerYoke || b.teeth ? 2 : 1;
+	const pull = longChain === 3 ? new Set() : null;
 	const main = kind === 'main';
-	const hand = main || kind === 'spring';
-	const hot = h.weapons.get('orbit')?.anvilT > room.time;
+	const hand = main || kind === 'spring' || kind === 'whirlSides';
+	const hot = kind === 'anvil' || h.weapons.get('orbit')?.anvilT > room.time;
+	const flash = !!h.pathFlash;
+	if (flash) h.pathFlash = false;
+	const thin = hammerYoke && room.heroes.size >= 8 && s.thinHammers;
+	if (hammerYoke) s.thinHammers = !s.thinHammers;
 	const send = (dir, length, side) => {
 		const end = point(p, dir, length);
 		// Cap only pathological overlapping bursts. Prefer keeping the main hammer.
@@ -52,14 +62,16 @@ export function fire(c, src, api) {
 		}
 		throws.push({
 			at: room.time, finale: room.fin, start: position(p), end, head: position(p), hand, main, area,
-			out: Math.max(.22, length / 811), damage: power * mul * (b.teeth ? .71 : 1),
+			out: Math.max(.22, length / 811), damage: power * mul * (count === 4 ? .5 : count === 2 ? .71 : 1),
+			heavyHammer, longChain, pull, hidden: side && thin, anvilCast: kind === 'anvil',
 			src: side ? api.sourceFor(c) : src, special: !side && !!b.special,
 			passed: new Map(), caught: new Set(),
-			flags: Number(hand) | (side ? 2 : 0) | (hot ? 8 : 0) | (main ? 16 : 0),
+			flags: Number(hand) | (side ? 2 : 0) | (hot || flash ? 8 : 0) | (main ? 16 : 0) |
+				(hammerYoke === 3 ? 32 : 0) | (heavyHammer ? 64 : 0) | (longChain >= 2 ? 128 : 0) | (hammerYoke || longChain || heavyHammer ? 256 : 0),
 		});
 	};
-	send(a, len, false);
-	if (b.teeth) send(a + Math.PI, len * .89, true);
+	if (kind !== 'whirlSides') send(a, len, false);
+	for (let i = 1; i < count; i++) send(a + i * 2 * Math.PI / count, hammerYoke ? len : len * .89, true);
 	return true;
 }
 
@@ -79,6 +91,28 @@ function crosses(q, hand, before, head, e, limit = e.r + 6) {
 	return false;
 }
 
+// Цепь стягивает рядового вместе с возвращающейся головой, до безопасного расстояния от героя.
+function haul(c, q, back) {
+	const { h, room } = c;
+	for (const [e, start] of q.dragged) {
+		if (e.dead || e.immuneT > room.time || e.hold) continue;
+		const d = distance(e, h);
+		if (d <= 80) continue;
+		const reach = Math.min(d, 80 + (start.distance - 80) * (1 - back) / Math.max(.001, 1 - start.back));
+		const x = h.x + (e.x - h.x) * reach / d, y = h.y + (e.y - h.y) * reach / d;
+		let clear = true;
+		for (const ally of room.heroes.values()) {
+			if (ally === h || ally.st || ally.offline) continue;
+			if (segmentDistance2(ally.x, ally.y, e.x, e.y, x, y) < (e.r + 20) ** 2) { clear = false; break; }
+		}
+		if (!clear) continue;
+		e.x = x; e.y = y;
+		room.confineGuard(e);
+		room.horde?.confine(e);
+		room.dashContactChanged?.add(e);
+	}
+}
+
 function advance(c, q, api) {
 	const { room, h } = c;
 	const age = room.time - q.at;
@@ -87,34 +121,54 @@ function advance(c, q, api) {
 	const past = age - q.out - rest;
 	const pulling = past >= 0;
 	const land = age >= q.out && !q.landed;
+	const slamRadius = [57, 80, 110, 110][q.heavyHammer] * q.area;
 	if (land) {
 		q.landed = true;
-		if (q.main && !q.special) room.fx.push(['forgefx', h.pid, 4, round(q.end.x), round(q.end.y), round(57 * q.area)]);
+		if (q.heavyHammer === 3) later(c, .25, () => {
+			if (room.fin !== q.finale || h.arsenalState !== c.s) return;
+			const r = 160 * q.area;
+			hitCircle(c, q.end, r, q.damage * .6, effectSource(q.src, 'heavyHammer'));
+			room.fx.push(['forgefx', h.pid, 4, round(q.end.x), round(q.end.y), round(r), 1, round(room.time * 1000)]);
+		});
+		if (q.heavyHammer) room.fx.push(['forgefx', h.pid, 4, round(q.end.x), round(q.end.y), round(slamRadius), 1, round(room.time * 1000)]);
+		else if (q.main && !q.special) room.fx.push(['forgefx', h.pid, 4, round(q.end.x), round(q.end.y), round(57 * q.area)]);
 	}
 	if (pulling && !q.lastHand) q.lastHand = position(hand);
 	const back = Math.min(1, Math.max(0, past / .34));
-	const u = Math.min(1, age / q.out), t = back * (.58 + .42 * back);
-	const head = q.head = {
-		x: q.start.x + (q.end.x - q.start.x) * u + (hand.x - q.end.x) * t,
-		y: q.start.y + (q.end.y - q.start.y) * u + (hand.y - q.end.y) * t,
-	};
+	const head = q.head = hammerTip(q.start.x, q.start.y, q.end.x, q.end.y, hand.x, hand.y, age, q.out, q.flags & 32);
+	const turning = !!(q.flags & 32) && age >= q.out && !pulling;
+	if (turning) q.lastHand ??= position(hand);
 	const seen = pulling ? q.caught : q.passed;
-	const pad = (land ? 57 : 24) * q.area;
+	const face = (q.heavyHammer ? 38 : 24) * q.area, width = q.longChain >= 2 ? 12 : 6;
+	const pad = land ? slamRadius : face;
 	const travel = Math.max(distance(before, head), q.lastHand ? distance(q.lastHand, hand) : 0);
-	for (const e of api.nearLine(room, pulling ? hand : before, head, pad + travel)) {
-		if (e.dead || seen.has(e.id)) continue;
-		const direct = api.edge(before, head, e) <= e.r + 24 * q.area;
-		const slam = land && distance(head, e) <= e.r + pad;
-		if (!direct && !slam && !(pulling && (api.edge(hand, head, e) <= e.r + 6 || crosses(q, hand, before, head, e)))) continue;
+	for (const e of api.nearLine(room, pulling || turning ? hand : before, head, pad + travel)) {
+		if (e.dead) continue;
+		const slam = land && distance(q.end, e) <= e.r + pad;
+		if (seen.has(e.id)) {
+			if (slam && q.heavyHammer >= 2 && !(e.immuneT > room.time) && !e.boss && !e.caravan && !e.outpost) room.stun(e, .6);
+			continue;
+		}
+		const direct = api.edge(before, head, e) <= e.r + face;
+		if (!direct && !slam && !((pulling || turning) && (api.edge(hand, head, e) <= e.r + width || crosses(q, hand, before, head, e, e.r + width)))) continue;
 		// For close targets the outgoing 79% leaves only 21% on the return.
 		const repeat = q.passed.get(e.id);
-		const force = pulling ? (repeat ?? .76) : .79;
+		const force = pulling ? (q.longChain >= 2 ? 1 : repeat ?? .76) : .79;
 		if (!(room.hurtEnemy(e, q.damage * force, h, q.src) > 0)) continue;
+		if (pulling && q.longChain === 3 && q.pull.size < 12 && !q.pull.has(e.id) && ordinary(e, room.time)) {
+			q.pull.add(e.id);
+			(q.dragged ??= new Map()).set(e, { distance: distance(h, e), back });
+			room.stun(e, .3);
+		}
 		if (pulling) q.caught.add(e.id);
 		else q.passed.set(e.id, distance(q.start, e) <= e.r + 90 ? .21 : .38);
 		if (h.mods.armor > 0 && !repeat) h.guard = Math.min(3, h.guard + 1);
-		if (slam && !e.dead && !e.boss && !e.caravan && !e.outpost) room.stun(e, .3);
-		if (q.main && seen.size <= 2) room.fx.push(['forgefx', h.pid, 1, round(e.x), round(e.y)]);
+		if (slam && !e.dead && !e.boss && !e.caravan && !e.outpost) room.stun(e, q.heavyHammer >= 2 ? .6 : .3);
+		if (q.main && !q.hidden && seen.size <= 2) {
+			const fx = ['forgefx', h.pid, 1, round(e.x), round(e.y)];
+			if (q.flags & 256) fx.push(e.id, round(room.time * 1000));
+			room.fx.push(fx);
+		}
 	}
 	anvil.struck(c, before, head, q, q.damage, (land ? 40 : 24) * q.area);
 	if (land && q.special) {
@@ -123,7 +177,8 @@ function advance(c, q, api) {
 		hitCircle(c, head, r, q.damage * .65, effectSource(q.src, 'special'));
 		count(h, 'special');
 	}
-	if (pulling) q.lastHand = position(hand);
+	if (q.dragged) haul(c, q, back);
+	if (pulling || turning) q.lastHand = position(hand);
 	return back < 1;
 }
 
@@ -140,11 +195,11 @@ export function step(c, dt, old, api) {
 	for (let i = throws.length - 1; i >= 0; i--) {
 		if (throws[i].finale !== room.fin || !advance(c, throws[i], api)) throws.splice(i, 1);
 	}
-	anvil.step(c);
+	anvil.step(c, api);
 }
 
 function clear(h, s) {
-	s.evo = s.smithRun = s.smithWhirl = s.smithSlam = s.smithCrack = s.smithAnvil = s.smithWaves = null;
+	s.evo = s.smithRun = s.smithWhirl = s.smithSlam = s.smithCrack = s.smithAnvil = s.smithWaves = s.oldAnvils = null;
 	releaseAll(h);
 }
 
@@ -156,7 +211,8 @@ export function dash(room, h) {
 export function row(h, room) {
 	const throws = h.arsenalState?.evo;
 	if (!throws?.length || !room || !active(room, h)) return null;
-	return throws.map(q => [round(q.at * 100), round(q.start.x), round(q.start.y), round(q.end.x), round(q.end.y), q.flags, round(q.area * 100)]);
+	const visible = h.smithy?.paths ? throws.filter(q => !q.hidden).slice(-4) : throws;
+	return visible.map(q => [round(q.at * 100), round(q.start.x), round(q.start.y), round(q.end.x), round(q.end.y), q.flags, round(q.area * 100)]);
 }
 
 // [whirl, blow, anvil, bodies in the air]
@@ -165,5 +221,6 @@ export function extraRow(h, room) {
 	const s = h.arsenalState;
 	if (!s?.gear || !(s.gear.whirl || s.gear.smithBlow || s.gear.smithAnvil)) return null;
 	const out = [whirl.row(s, s.k.area * h.mods.areaMul), blow.row(s), anvil.row(s), folkRow(h)];
+	if (s.oldAnvils?.length) out.push(s.oldAnvils.map(anvil.ironRow));
 	return out.some(Boolean) ? out : null;
 }

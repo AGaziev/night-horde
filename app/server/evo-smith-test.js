@@ -703,3 +703,99 @@ test('#687 every build lives through a 20 second early and late crowd and its ro
 		for (const id of set) assert.ok(f.stat(id) > 0, id + ' in ' + set);
 	}
 });
+
+test('#867 Коромысло даёт два или четыре пути. На вершине концы проходят четверть оборота', () => {
+	for (const rank of [1,2,3]) {
+		const f = arena(); f.h.smithy.paths = { hammerYoke:rank };
+		f.foe(190); f.cast();
+		const arms = f.h.arsenalState.evo;
+		assert.equal(arms.length,rank === 1 ? 2 : 4);
+		assert.equal(new Set(arms.map(q=>Math.round(Math.atan2(q.end.y,q.end.x)*100))).size,arms.length);
+		f.advance(Math.ceil((arms[0].out + .19) / dt));
+		assert.equal(arms[0].head.y > 150,rank === 3);
+	}
+});
+
+test('#867 Тяжёлый молот расширяет удар до 80/110 и раскалывает дальнюю землю через четверть секунды', () => {
+	for (const rank of [1,2,3]) {
+		const f = arena(); f.h.smithy.paths = { heavyHammer:rank };
+		f.foe(140); f.cast();
+		const q = f.h.arsenalState.evo[0], far = f.foe(q.end.x,135);
+		f.advance(Math.ceil(q.out/dt));
+		assert.equal(f.r.fx.find(ev=>ev[0]==='forgefx' && ev[2]===4)[5],rank === 1 ? 80 : 110);
+		assert.equal(loss(far),0);
+		f.advance(Math.ceil(.26/dt));
+		assert.equal(loss(far)>0,rank === 3);
+	}
+});
+
+test('#867 Длинная цепь достаёт дальнего, возвращается в полную силу и притягивает только рядовых', () => {
+	for (const rank of [0,1,2,3]) {
+		const f = arena(); f.h.smithy.paths = { longChain:rank };
+		f.h.mods.critChance = 0;
+		const e = f.foe(340), elite = f.foe(310); elite.elite = true;
+		f.cast();
+		if (!rank) { assert(!row(f.h,f.r)); continue; }
+		const q = f.h.arsenalState.evo[0];
+		assert(q.end.x >= 340 && q.end.x <= 370);
+		f.advance(Math.ceil((q.out+.20)/dt)); const outgoing = loss(e);
+		f.advance(Math.ceil(.42/dt));
+		assert(outgoing>0 && loss(e)>outgoing);
+		assert.equal(e.x <= 81,rank===3);
+		assert(elite.x>280);
+		if (rank>=2) assert(loss(e)-outgoing > outgoing);
+	}
+});
+
+test('#867 Наковальни хранят свой жар, вытесняется старейшая, вершина выбивает раскалённый молот', () => {
+	for (const rank of [1,2,3]) {
+		const f=fight(['smithAnvil']); f.h.smithy.paths={smithAnvil:rank};
+		f.foe(35,0,1e6); f.go(.1);
+		for(let i=0;i<4;i++) {
+			f.h.dashReadyAt=0; assert(f.dash(1,0)); f.go(.32,1,0);
+		}
+		const s=f.h.arsenalState;
+		assert.equal(s.oldAnvils.length,Math.min(2,rank));
+		assert(s.oldAnvils.every(q=>q.born<s.smithAnvil.born));
+		f.foe(50,0,1e6); f.go(2);
+		assert.equal(f.stat('anvil')>0,rank===3);
+	}
+});
+
+test('#867 Раскрутка расширяет орбиту, удваивает бросок и выпускает родной молот из точки падения', () => {
+	const lengths = [];
+	for (const rank of [0,1,2,3]) {
+		const f = fight(['whirl']); f.h.smithy.paths = { whirl:rank };
+		for (const e of pack(f,150,60,12,1e5)) e.speed = 0;
+		const far = f.foe(380,150,1e6); far.speed = 0;
+		f.go(.4,0,-1);
+		let q, launch, released;
+		f.go(2.5,1,-1,() => {
+			const w=f.h.arsenalState.smithWhirl;
+			if (w && !q) q=w;
+			if (w?.out && !launch) launch={x:f.h.x,y:f.h.y};
+			released ||= f.h.arsenalState.evo?.find(arm => !arm.main && !arm.hand);
+		});
+		assert(q?.landed && launch);
+		assert.equal(q.wider,rank>0);
+		lengths.push(Math.hypot(q.out.to.x-launch.x,q.out.to.y-launch.y));
+		assert.equal(!!released,rank===3);
+		if (released) assert.deepEqual(released.start,q.out.to);
+	}
+	assert(Math.abs(lengths[2]-Math.min(600,2*lengths[1]))<1);
+});
+
+test('#867 Сплеча расширяет удар и повторяет его через 0,35 с. Вершина сразу бросает родной молот', () => {
+	for (const rank of [1,2,3]) {
+		const f=fight(['smithBlow']); f.h.smithy.paths={smithBlow:rank}; f.quiet();
+		const e=f.foe(60,0,1e6); e.speed=0;
+		const hits=[];
+		// Снимки опустошают очередь. Читаем события через тот же выход, что и клиент.
+		const original=f.room.snapshot.bind(f.room);
+		f.room.snapshot=()=>{const snap=original();hits.push(...snap.fx.filter(fx=>fx[0]==='forgefx' && fx[2]===20));return snap;};
+		f.go(.93);
+		assert.equal(hits.length,rank>=2 ? 2 : 1);
+		assert(hits.every(fx=>fx[5]===135));
+		assert.equal(f.stat('path'),rank===3 ? 1 : 0);
+	}
+});

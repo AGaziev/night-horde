@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { registerHooks } from 'node:module';
 import { specs } from '../public/shared/arsenal.js';
+import { tickArsenal } from './arsenal-combat.js';
 import { Room } from './game.js';
 import { smithyTick } from './smithy.js';
 
@@ -14,12 +15,12 @@ const { SnapshotDecoder } = await import('../public/js/snapshot-codec.js');
 const { Renderer } = await import('../public/js/render.js');
 hooks.deregister();
 
-function field(rank, me = 1) {
+function field(rank, me = 1, hero = 'stormcaller') {
 	const wire = [];
 	const r = new Room('GRZA', (pid, m, json) => {
 		if (pid === me && m.t === 's') wire.push(json);
 	}, { smithy: true, forgeItems: true, forgeLevels: true });
-	r.addPlayer(1, 'Гроза', 'stormcaller');
+	r.addPlayer(1, 'Герой', hero);
 	r.addPlayer(2, 'Страж', 'knight');
 	r.handle(1, {t: 'weapon-paths', enabled: true});
 	assert(r.start());
@@ -38,9 +39,9 @@ function field(rank, me = 1) {
 	});
 	r.rebuildGrid();
 	const fire = () => {
-		const w = h.weapons.get('lightning');
+		const w = h.weapons.get(h.startWeapon);
 		w.t = 0;
-		r.updateWeapon(h, 'lightning', w, 1 / 30);
+		r.updateWeapon(h, h.startWeapon, w, 1 / 30);
 	};
 	r.fx.length = 0;
 	return { r, h, foes, wire, fire };
@@ -189,3 +190,126 @@ test('Край крупной цели за пределом захвата не
 	game.view.tm = 10.1; game.applyEffects();
 	assert.deepEqual(game.zaps.map(z => z.pts), hits.map(f => f.slice(1,5)));
 });
+
+test('Стволы делят до двенадцати разных тел, гром гремит до шести раз и дважды задевает одно тело', () => {
+	for (const [forkedStorm, trunks] of [[1, 2], [2, 3], [3, 5]]) {
+		const { r, h, foes, fire } = field(2);
+		Object.assign(h.smithy.paths, { forkedStorm, thunderclap: 2 });
+		for (let i = 0; i < 21; i++) {
+			const a = i * 2 * Math.PI / 21;
+			r.spawnEnemy('brute', [h], 5, [h.x + 95 * Math.cos(a), h.y + 95 * Math.sin(a)]);
+		}
+		r.rebuildGrid();
+		foes[0].immuneT = r.time + 30;
+		fire();
+		const links = r.fx.filter(ev => ev[0] === 'zap' && ev[5] === h.pid);
+		assert.equal(links.length, 12);
+		assert.equal(new Set(links.map(ev => ev[7])).size, 12);
+		assert.equal(links.filter(ev => ev[1] === Math.round(h.x) && ev[2] === Math.round(h.y)).length, trunks);
+		const claps = links.filter(ev => ev[9]);
+		assert.equal(claps.length, Math.min(6, trunks * 2));
+		const victims = claps.flatMap(ev => ev[10]);
+		assert(!victims.includes(foes[0].id));
+		for (const id of new Set(victims)) assert(victims.filter(other => other === id).length <= 2);
+	}
+});
+
+for (const camera of [1, 2]) for (const key of [false, true]) {
+	test('Раскат через снимки, камера ' + camera + ', ' + (key ? 'ключ' : 'дельта'), () => {
+		const { r, h, foes, fire, wire } = field(0, camera), { game, net } = connect(r, camera);
+		h.smithy.paths.thunderclap = 3;
+		foes[3].x = foes[1].x; foes[3].y = foes[1].y + 51;
+		foes[3].hp = 1;
+		r.rebuildGrid();
+		r.time = 10; r.snapshot(); net.receive(wire.at(-1));
+		r.time = 10.035; fire();
+		const claps = r.fx.filter(ev => ev[0] === 'zap' && ev[9]);
+		assert.equal(claps.length, 3);
+		assert(foes[3].dead);
+		if (key) r.needKey.add(camera);
+		r.time = 10.1; r.snapshot(); net.receive(wire.at(-1));
+		game.view.tm = 10.0999; game.applyEffects();
+		assert.equal(game.zaps.length, 0);
+		game.view.tm = 10.1; game.applyEffects();
+		assert.deepEqual(game.zaps.map(z => z.thunder), claps.map(f => f[9]));
+		assert(game.zaps.every(z => Math.abs(z.t - .065) < 1e-8));
+		const calls = [], ctx = { save(){}, restore(){}, translate(){}, rotate(){}, drawImage(img){calls.push(img);} };
+		const fallback = { img: 'стопа', cw: 64, ch: 64, frames: 4 };
+		const sprites = { get: id => id === 'path_thunder' ? null : id === 'evo_stormcaller_foot' ? fallback : { ...fallback, img: 'жила' } };
+		Renderer.prototype.drawChainStorm.call({ sprites }, ctx, game);
+		assert.equal(calls.filter(img => img === 'стопа').length, 3);
+		net.receive(wire.at(-1)); game.applyEffects(); assert.equal(game.zaps.length, 3);
+	});
+}
+
+for (const hero of ['stormcaller', 'smith', 'herald']) for (const me of [1, 2]) for (const key of [false, true]) {
+	test('Подтверждённые контакты ' + hero + ', камера ' + me + ', ' + (key ? 'ключ' : 'дельта'), () => {
+		const { r, h, foes, fire, wire } = field(0, me, hero), { game, net } = connect(r, me);
+		h.x = 99998; h.y = 0;
+		r.heroes.get(2).x = 99960;
+		for (const [i, e] of foes.entries()) {
+			e.x = h.x - [24, 57, 90, 130, 180, 230, 280, 340, 680][i];
+			e.y = 0;
+			e.speed = 0;
+		}
+		const [dying, changed, immune] = foes;
+		immune.boss = true; immune.immuneT = 30; immune.r = 50;
+		dying.hp = 1;
+		r.rebuildGrid();
+		r.time = 9.90;
+		if (hero === 'stormcaller') {
+			h.arsenal = { stormcallerPet: 1 };
+			h.smithy.paths.stormcallerPet = 1;
+			tickArsenal(r, 1 / 30);
+			Object.assign(h.arsenalState.stormcallerPet, { mode: 1, x: dying.x, y: dying.y, goal: dying, left: 3, n: 6, next: 10.02 });
+		} else if (hero === 'herald') {
+			// До 10.0 колокол успевает опуститься, фронт ещё не дошёл до первого тела.
+			r.time = 10 - .13 - (24 - dying.r - 1) / 465;
+			h.smithy.paths.greatBell = 1;
+			fire();
+		} else h.smithy.paths.heavyHammer = 1;
+		r.time = 10;
+		r.snapshot(); net.receive(wire.at(-1));
+		const previous = game.latest(), oldHealth = previous.e[previous.eIdx.get(changed.id) + 4];
+		if (hero === 'smith') fire();
+		for (let i = 1; i <= 3; i++) {
+			r.time = 10 + i / 30;
+			tickArsenal(r, 1 / 30);
+		}
+		assert(dying.dead && changed.hp < changed.maxHp, 'одна цель погибла, вторая получила урон');
+		assert.equal(immune.hp, immune.maxHp);
+		const ids = hero === 'herald' ? h.arsenalState.evo.waves.flatMap(q => (q.hits ?? []).map(hit => hit[3])) :
+			hero === 'smith' ? r.fx.filter(f => f[0] === 'forgefx' && f[2] === 1).map(f => f[5]) :
+			r.fx.filter(f => f[0] === 'pathContact').flatMap(f => f[4]);
+		assert(ids.includes(changed.id) && ids.includes(dying.id));
+		assert(!ids.includes(immune.id));
+		const outside = foes.at(-1);
+		r.hurtEnemy(outside, 2, r.heroes.get(2), r.srcOf('whip'));
+		assert(!ids.includes(outside.id));
+		changed.goldUntil = 30;
+		r.onPos(1,{x:100012,y:0,fx:1,fy:0});
+		assert.equal(h.x,100000);
+		if (me === 2) changed.x -= 2200;
+		if (key) r.needKey.add(me);
+		r.snapshot();
+		const packet = wire.at(-1);
+		assert.equal(JSON.parse(packet).K === 1,key);
+		net.receive(packet);
+		const current = game.latest(), rows = current.beforeBreakEnemies;
+		const stale = rows.findIndex((x,i) => i % E_STRIDE === 0 && x === changed.id);
+		assert(stale >= 0);
+		assert.equal(rows[stale+4],oldHealth);
+		assert(rows.some((x,i) => i % E_STRIDE === 0 && x === dying.id));
+		game.view.tm = 10.0999; game.applyEffects();
+		assert(!current.applied);
+		game.view.tm = 10.1; game.applyEffects();
+		assert(current.applied);
+		if (hero !== 'herald') {
+			const flash = game.forgeFx.get(1).find(f => f.data[0] === (hero === 'smith' ? 1 : 71));
+			assert(flash.start < current.tm && flash.start > previous.tm);
+		}
+		const count = game.forgeFx.get(1)?.length ?? 0;
+		net.receive(packet); game.applyEffects();
+		assert.equal(game.forgeFx.get(1)?.length ?? 0,count);
+	});
+}
