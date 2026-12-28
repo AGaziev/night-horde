@@ -19,6 +19,7 @@ import { drawRamSpear, drawRamTurf, ramPose } from './evo-spearmaiden.js';
 import { stamp } from './evo-sprites.js';
 import { statueSheet, glassSheet, flask as drawFlask, puddle as drawMixture } from './evo-alchemist.js';
 import { Squad, dress, harmless, toneOf, warm } from './squad-clarity.js';
+import { bendBellGrass } from './evo-herald.js';
 import { collectSkins, drawWeapons } from './evo-weapons.js';
 import { signals, drawHeroSigns, drawFlagLink } from './arsenal-signs.js';
 import { Threads } from './threads.js';
@@ -686,6 +687,7 @@ export class Renderer {
 			for (let tx = tx0; tx <= tx1; tx++) ctx.drawImage(g.img, Math.round(this.ox + tx * step * k), dy, size, size);
 		}
 		ctx.setTransform(k, 0, 0, k, this.ox, this.oy);
+		if (this.game?.running && this.game.forgeLevels && this.game.view.b?.p) bendBellGrass(ctx, this.game, g.img, ART);
 		this.drawMapGround(ctx, x0, y0, x1, y1);
 		if (!this.game?.running || this.game.ruleset !== 'living') this.drawDecor(ctx, x0, y0, x1, y1);
 	}
