@@ -332,3 +332,57 @@ test('real WS and SSE never send a forge run to a page of another version', { ti
 	assert.equal(old.frames.some((m) => m.t === 'smithy'), false);
 	assert.doesNotMatch(output(), /handle error|TypeError|ReferenceError/);
 });
+
+test('#762 Напарник видит ножи Следопыта до и после переподключения, старая вкладка не получает бой', async t => {
+	const fixture = `
+import { Room } from '${new URL('./game.js', import.meta.url)}';
+import { gearOf } from '${new URL('../public/shared/arsenal.js', import.meta.url)}';
+const start = Room.prototype.start;
+Room.prototype.start = function (...args) {
+	if (!start.apply(this, args)) return false;
+	const h = this.heroes.get(this.host);
+	h.smithy.items = ['teeth', 'rangerRecall', 'rangerSheaf'];
+	h.arsenal = gearOf(h.smithy.items);
+	for (let i = 0; i < 6; i++) this.spawnEnemy('ghoul', [h], 20, [h.x + 95, h.y + i * 6]);
+	this.rebuildGrid();
+	return true;
+};`;
+	const { connect, action, origin } = await transportServer(t, fixture);
+	const host = await connect(), ally = await connect();
+	const lobby = await action(host, { t: 'create', hero: 'ranger', heroes: ['ranger'] });
+	await action(ally, { t: 'join', code: lobby.code, hero: 'knight' });
+	await action(ally, { t: 'ready', v: true });
+	const start = await action(host, { t: 'start' });
+	assert.equal(start.t, 'start');
+	const row = frame => new SnapshotDecoder().decode(frame).p.find(p => p[0] === host.pid)?.[16]?.[9];
+	const key = frame => frame.t === 's' && frame.K === 1 && row(frame)?.[1]?.length > 0;
+	async function compare(client) {
+		const frame = await client.wait(key);
+		const same = await host.wait(m => m.t === 's' && m.K === 1 && m.sq === frame.sq);
+		assert.deepEqual(row(frame), row(same));
+	}
+	await compare(ally);
+	const from = host.frames.length;
+	for (const version of [59, PROTO - 1, 66]) {
+		const old = await connect(ally.sid, version);
+		await old.wait(m => m.t === 'err' && /F5/.test(m.msg));
+		assert(!old.frames.some(m => ['s', 'start', 'smithy'].includes(m.t)));
+		const sse = await fetch(origin + '/api/events?sid=' + ally.sid + '&v=' + version, { signal: AbortSignal.timeout(3000) });
+		const text = await sse.text();
+		assert.match(text, /F5/);
+		assert.doesNotMatch(text, /"t":"(?:s|start|smithy)"/);
+		assert.equal(ally.socket.readyState, WebSocket.OPEN);
+	}
+	await host.wait(key, from);
+	const closed = once(ally.socket, 'close');
+	ally.socket.close();
+	await closed;
+	const back = await connect(ally.sid);
+	assert.equal(back.pid, ally.pid);
+	assert.equal((await back.wait(m => m.t === 'start')).mobilityRun, start.mobilityRun);
+	// После подключения личный полный снимок может прийти между общими. Сверяем ближайший общий снимок.
+	const at = back.frames.length;
+	const common = await host.wait(key, host.frames.length);
+	const other = await back.wait(m => key(m) && m.sq === common.sq, at);
+	assert.deepEqual(row(other), row(common));
+});

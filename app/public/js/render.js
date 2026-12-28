@@ -19,6 +19,7 @@ import { stamp } from './evo-sprites.js';
 import { statueSheet, glassSheet, flask as drawFlask, puddle as drawMixture } from './evo-alchemist.js';
 import { Squad, dress, harmless, toneOf, warm } from './squad-clarity.js';
 import { collectSkins, drawWeapons } from './evo-weapons.js';
+import { drawVolleyKnife } from './evo-ranger-recall.js';
 import { signals, drawHeroSigns, drawFlagLink } from './arsenal-signs.js';
 import { Threads } from './threads.js';
 import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
@@ -85,7 +86,7 @@ const PROP_ART = { tomb: 'prop_tomb', barrel: 'prop_barrel', lamp: 'prop_lamp' }
 // #125: an enemy body is the atlas sheet or, without it, the embedded pixel silhouette — never blank, never vector
 // next to sprites. The vector draw* code below is only the last resort before the silhouettes decode.
 // #701: the sheets of bodies led by a weapon move.
-const LED_SHEETS = ['evo_knight_folk', 'evo_knight_low', 'evo_knight_air', 'evo_knight_hare', 'evo_ranger_bodies', 'evo_ranger_brute', 'evo_smith_down', 'evo_alchemist_glass_bat', 'evo_alchemist_glass_ghoul', 'evo_alchemist_glass_wisp', 'evo_alchemist_glass_skel', 'evo_alchemist_glass_brute', 'evo_alchemist_glass_spitter', 'evo_alchemist_glass_bloater'];
+const LED_SHEETS = ['evo_knight_folk', 'evo_knight_low', 'evo_knight_air', 'evo_knight_hare', 'evo_smith_down', 'evo_alchemist_glass_bat', 'evo_alchemist_glass_ghoul', 'evo_alchemist_glass_wisp', 'evo_alchemist_glass_skel', 'evo_alchemist_glass_brute', 'evo_alchemist_glass_spitter', 'evo_alchemist_glass_bloater'];
 const OVERLAP = 45; // world px between two heroes whose bodies touch
 const TEAM_NUMBER = 0.85; // #701: damage numbers of a squad, the own crits excepted
 const enemyArt = (sp, id) => (sp.visual ? sp.visual(id) : sp.get(id));
@@ -424,6 +425,7 @@ export class Renderer {
 			this.threads?.draw(ctx, this, game);
 			this.drawPoles(ctx, game, now); // #231 «Громовые вешки»: rods and arcs over the crowd
 			if (game.forgeLevels) drawWeapons(ctx, this, game, now, 'front');
+			const shots = this.drawRangerVolleys(ctx, game);
 			this.drawSigns(ctx, game); // #676: over the crowd, under every warning and enemy shot
 			if (this.guard) this.drawGuards(ctx, this.guard);
 			if (!this.lordFrame) this.drawWarnEdges(ctx, game, now);
@@ -431,7 +433,7 @@ export class Renderer {
 			this.drawPlayers(ctx, game, now);
 			if (!this.apart) this.drawWaltzHeroes(ctx, game, now);
 			if (game.ruleset !== 'living') this.drawOrbits(ctx, game, tm);
-			this.drawProjectiles(ctx, game, now);
+			this.drawProjectiles(ctx, shots, now);
 			this.drawDuoFx(ctx, game, now); // #231: hooks and chains, ice shards, fire cuts
 			this.drawOrbs(ctx, game, now);
 			this.drawThunder(ctx, game, now);
@@ -2430,11 +2432,27 @@ export class Renderer {
 		ctx.lineWidth = 2;
 	}
 
-	drawProjectiles(ctx, game, now) {
+	// Draw the white fan below warning outlines; keep all other shots on their usual layer.
+	drawRangerVolleys(ctx, game) {
 		if (!game.shots.size) return;
 		const shots = [];
-		for (const s of game.shots.values()) if (s.show && this.visible(s.x, s.y)) shots.push(s);
-		if (!shots.length) return;
+		for (const s of game.shots.values()) {
+			if (!s.show) continue;
+			if (s.volleyPid !== undefined) {
+				if (s.volleyLane === null) continue;
+				const sheet = this.sprites.get('evo_ranger_recall');
+				if (sheet) {
+					drawVolleyKnife(ctx, this, sheet, s, game.view.tm, s.volleyPid === game.me);
+					continue;
+				}
+			}
+			if (this.visible(s.x, s.y)) shots.push(s);
+		}
+		return shots;
+	}
+
+	drawProjectiles(ctx, shots, now) {
+		if (!shots?.length) return;
 		// v20 «Шаровая молния»: a big crackling ball under the usual spark.
 		for (const s of shots) {
 			if (!s.big) continue;

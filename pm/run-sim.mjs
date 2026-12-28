@@ -247,6 +247,7 @@ function chooseBan(h, choices) {
 }
 
 // #232 manners: when and where a hero with a verb dashes ([dx, dy] or null). SIM_VERB_DASH=0: bots never press it.
+const rangerHand = process.env.SIM_RANGER_HAND === '1' ? await import('./evo687/ranger-aware.mjs') : null;
 const NO_VERB_DASH = process.env.SIM_VERB_DASH === '0';
 const crowdAt = (r, x, y, rad) => {
 	let n = 0;
@@ -421,6 +422,7 @@ function runOnce(k) {
 	const plan = new Map();
 	const danceState = new Map(); // per run: the dancer's clock is the room's
 	const dodges = { crowd:0, blast:0, shot:0, lord:0 };
+	let lordAt = null;
 	const result = runToTerminal(r, { k, seconds: SECS, tickHz: TICK_HZ }, (i) => {
 		for (const h of r.heroes.values()) {
 			if (h.st !== 0) continue;
@@ -537,6 +539,7 @@ function runOnce(k) {
 			}
 			const l = Math.hypot(vx, vy);
 			if (l > 0.01) { vx /= l; vy /= l; }
+			if (rangerHand && h.hero === 'ranger' && pick === 'smart') [vx, vy] = rangerHand.steer(r, h, vx, vy);
 			if (spearAware && h.hero === 'spearmaiden') [vx, vy] = spearHand.steer(r, h, vx, vy);
 			if (ATTENTIVE && h.pid === 1 && h.hero === 'stormcaller') [vx, vy] = steerStorm(r, h, [vx, vy], hand, DASH_DISTANCE);
 			else if (MOVES.size && h.hero === 'stormcaller') [vx, vy] = stormMoves(r, h, vx, vy);
@@ -583,8 +586,9 @@ function runOnce(k) {
 			if (h.st !== 0 || !h.verb || NO_VERB_DASH || h.weapons.has('firestep') || h.dash || r.time < (h.dashReadyAt ?? 0)) continue;
 			const aware = ATTENTIVE && h.hero === 'stormcaller' && h.pid === 1;
 			const ordinary = !human || i % 15 === h.pid % 15 ? verbDashDir(r, h, human) : null;
-			const dir = aware ? stormDash(r, h, hand, ordinary, DASH_DISTANCE) : ordinary;
+			let dir = aware ? stormDash(r, h, hand, ordinary, DASH_DISTANCE) : ordinary;
 			if (aware) hand.dash = null;
+			if (rangerHand && h.hero === 'ranger') dir = rangerHand.safeDash(r, h, dir, DASH_DISTANCE);
 			if (!dir) continue;
 			h.simDash = (h.simDash ?? 0) + 1;
 			r.handle(h.pid, { t: 'dash', run: r.runLog?.id, request: h.simDash, expiresAt: Date.now() + 1000, x: dir[0], y: dir[1] });
@@ -624,6 +628,7 @@ function runOnce(k) {
 			r.tick(dt);
 			if (r.time > SECS * 0.6) TICKS.push(performance.now() - t0);
 		} else r.tick(dt);
+		if (rangerHand && lordAt === null && r.fin?.lord) lordAt = r.time;
 		stance.look();
 		drainOffers(r, pending, choose, chooseBan);
 		if (FORGE_ITEMS) for (const h of r.heroes.values()) {
@@ -637,6 +642,7 @@ function runOnce(k) {
 		}
 	});
 	if (ATTENTIVE) result.completion.attention = { tries: hand.tries, refused: hand.refused, dash: hand.usedDash };
+	if (rangerHand) result.completion.lordAt = lordAt;
 	if (r.isLiving) result.completion.dodges = dodges;
 	// How often every move really worked, with the cards in the order they were taken.
 	if (FORGE_LEVELS) result.completion.moves = [...r.heroes.values()].map((h) => ({ pid: h.pid, hero: h.hero, items: h.smithy?.items, stats: { ...h.arsenalStats } }));

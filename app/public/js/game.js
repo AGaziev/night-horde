@@ -45,6 +45,7 @@ export const E_STRIDE = 6;
 const LORD_TYPE = ENEMY_TYPES.indexOf('boss');
 const SICKLE_CATCH = 24;
 const ICEDISC = PROJECTILE_KINDS.indexOf('icedisc');
+const KNIFE = PROJECTILE_KINDS.indexOf('knife');
 const ICE_TRAIL_LIFE = 2.5;
 const REACT_LIFE = 0.5;
 const REACT_LABEL_LIFE = 0.9;
@@ -759,7 +760,7 @@ export class Game {
 			this.setGuards(msg.gd);
 			this.clearRescue();
 			// Delta without its base (net.js asked for a key): only projectile events are usable.
-			for (const ev of msg.fx) if (Array.isArray(ev)) this.shotEvent(ev);
+			for (const ev of msg.fx) if (Array.isArray(ev)) this.shotEvent(ev, msg.fx);
 			return;
 		}
 		const now = performance.now() / 1000;
@@ -781,7 +782,7 @@ export class Game {
 		const prevTm = this.snaps.length ? this.snaps[this.snaps.length - 1].tm : null;
 		if (prevTm !== null && tm <= prevTm) {
 			// Duplicate or stale snapshot: keep projectile events and retirement recovery.
-			if (Array.isArray(msg.fx)) for (const ev of msg.fx) if (Array.isArray(ev)) this.shotEvent(ev);
+			if (Array.isArray(msg.fx)) for (const ev of msg.fx) if (Array.isArray(ev)) this.shotEvent(ev, msg.fx);
 			for (const [kind, id] of msg.consumedAttacks ?? []) this.shotEvent(['cancel', kind, id]);
 			return;
 		}
@@ -829,7 +830,7 @@ export class Game {
 		this.setGuards(msg.gd);
 		snap.rs = rescueRow(msg.rs, snap.pMap);
 		for (const ev of snap.fx) if (Array.isArray(ev)) {
-			this.shotEvent(ev);
+			this.shotEvent(ev, snap.fx);
 			// The first segment can finish before the snapshot itself. Queue on
 			// receipt, then interpolate on the same display clock as the enemies.
 			if (ev[0] === 'living' && this.ruleset === 'living' && Number.isFinite(ev[10])) {
@@ -1441,7 +1442,7 @@ export class Game {
 	}
 
 	// Shot events are taken in as soon as a snapshot arrives: a projectile may start and end between two snapshots.
-	shotEvent(ev) {
+	shotEvent(ev, batch) {
 		if (ev[0] === 'eshot' && this.resumedFan?.has(ev[1])) {
 			if (this.resumedFan.get(ev[1]) && this.hostile.has(ev[1])) this.sound?.shot(ev, this);
 			this.resumedFan.set(ev[1], false);
@@ -1449,6 +1450,9 @@ export class Game {
 		}
 		this.sound?.shot(ev, this);
 		switch (ev[0]) {
+			case 'forgefx':
+				if (ev[2] === 89 && batch && this.players.get(ev[1])?.hero === 'ranger') this.markRangerVolley(ev, batch);
+				break;
 			case 'cancel': {
 				const id = ev[2];
 				this.consumedAttacks.add(`${ev[1]}:${id}`);
@@ -1531,6 +1535,33 @@ export class Game {
 				s.endY = +ev[3];
 				break;
 			}
+		}
+	}
+
+	// The server emits the final catch, its entire ordered fan, then the release in one tick.
+	// Using both bookends keeps even an ordinary knife from the same hand and tick out of the fan.
+	markRangerVolley(release, batch) {
+		const [, pid, , x, y] = release, end = batch.indexOf(release);
+		let first = end;
+		while (first > 0) {
+			const e = batch[first - 1];
+			if (e?.[0] !== 'shot' || e[2] !== KNIFE || e[3] !== x || e[4] !== y) break;
+			first--;
+		}
+		const caught = batch[first - 1];
+		if (caught?.[0] !== 'forgefx' || caught[1] !== pid || caught[2] !== 88 || caught[3] !== x || caught[4] !== y) return;
+		const count = end - first, visible = Math.min(9, count);
+		for (let i = first; i < end; i++) {
+			const shot = this.shots.get(batch[i][1]);
+			if (!shot) continue;
+			shot.volleyPid = pid;
+			shot.volleyLane = null;
+		}
+		// Sample the ordered server paths edge to edge, including every knife in a small bunch.
+		for (let lane = 0; lane < visible; lane++) {
+			const index = Math.round(lane * (count - 1) / Math.max(1, visible - 1));
+			const shot = this.shots.get(batch[first + index][1]);
+			if (shot) shot.volleyLane = lane - (visible - 1) / 2;
 		}
 	}
 

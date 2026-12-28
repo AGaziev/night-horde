@@ -68,11 +68,11 @@ function direct({ origin, from, hide }) {
 	rings.push = ring => (ring.fill && ring.life === .33 ? rings.length : Array.prototype.push.call(rings, ring));
 }
 // The frame: the game canvas a little brighter than the night, and the mark of the movement at the bottom, where it hides nobody.
-function shoot({ sign, bright }) {
-	const { game, renderer } = __nh, f = window.__frame ??= Object.assign(document.createElement('canvas'), { width: innerWidth, height: innerHeight });
+function shoot({ sign, bright, compact }) {
+	const { game, renderer } = __nh, f = window.__frame ??= Object.assign(document.createElement('canvas'), compact ? { width: 960, height: 540 } : { width: innerWidth, height: innerHeight });
 	const c = f.getContext('2d'), at = renderer.toScreen(game.local.x, game.local.y, {});
 	c.filter = bright;
-	c.drawImage(renderer.canvas, 0, 0);
+	c.drawImage(renderer.canvas, 0, 0, f.width, f.height);
 	c.filter = 'none';
 	if (sign) {
 		const { cell, word, k } = sign, icons = window.__moves, h = 60;
@@ -101,7 +101,9 @@ try {
 	for (const name of names) {
 		const scene = scenes[name];
 		assert(scene, 'нет сцены ' + name);
-		const size = process.argv.includes('--hd') || scene.hero === 'spearmaiden' ? { width: 1280, height: 720 } : { width: 960, height: 540 };
+		const hd = process.argv.includes('--hd');
+		const size = hd || scene.hero === 'ranger' || scene.hero === 'spearmaiden'
+			? { width: 1280, height: 720 } : { width: 960, height: 540 };
 		const dir = path.resolve(out, name);
 		fs.rmSync(dir, { recursive: true, force: true });
 		fs.mkdirSync(dir + '/frames', { recursive: true });
@@ -179,7 +181,7 @@ try {
 					const x = scene.steps.findLastIndex((s, x) => (s[2] || s[4]) && cues[x] !== null), age = x < 0 ? 9 : n / 30 - cues[x];
 					const long = scene.steps[x]?.[3] ?? SIGN;
 					const sign = age < long ? { cell: moves.indexOf(scene.steps[x][2]), word: scene.steps[x][4] ?? MOVES[scene.steps[x][2]] + (scene.steps[x][2] === 'dash' ? ' · пробел' : ''), k: Math.min(1, age / .1 + .3, (long - age) / .2) } : null;
-					const { png, hero } = await p.evaluate(shoot, { sign, bright: BRIGHT });
+					const { png, hero } = await p.evaluate(shoot, { sign, bright: BRIGHT, compact: scene.hero === 'ranger' && !hd });
 					fs.writeFileSync(path.join(dir, 'frames', String(n++).padStart(4, '0') + '.png'), Buffer.from(png.split(',')[1], 'base64'));
 					log.push({ t: +t.toFixed(3), hero, ...last.state });
 				}
