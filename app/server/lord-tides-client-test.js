@@ -694,3 +694,81 @@ test('Living: a sub-millisecond render lead does not advance the HP and flash be
 	frame(game, 10.1);
 	assert.deepEqual([hp(1), game.hurtFlash, game.lordCasts.length], [48, 1, 1]);
 });
+
+for (const ruleset of ['pve', 'living']) {
+	test(ruleset + ': ядро на застёжке следует снимку при входе, паузе и смене окна', () => {
+		const { game, draw, renderer } = scene();
+		game.ruleset = ruleset;
+		const push = (tm, left, radius, heart, fx = []) => game.onSnapshot({
+			tm, e: [21, boss, 10, 20, 90, 0], fin: [2, 30, 0, 0, 440, 440, 3, left, radius, heart], fx,
+		});
+		for (const lite of [false, true]) {
+			renderer.lite = lite;
+			game.begin({ ruleset, players: [] });
+			// Первый ключ в середине последнего окна приходит без события открытия.
+			push(10, 1, 0, 1);
+			frame(game, 10);
+			assert.equal(lordGesture(game).t, 1.5);
+			assert.deepEqual(draw(1).slice(0, 2), ['lord_heart', 40]);
+			assert.equal(draw(-1)[0], 'lord_heart-left');
+			game.setPause(true, true);
+			game.updateEffects(4);
+			assert.equal(lordGesture(game).t, 1.5);
+			assert.deepEqual(draw(1).slice(0, 2), ['lord_heart', 40]);
+			game.setPause(false);
+
+			push(11, 0, 0, 0);
+			frame(game, 11);
+			assert.equal(draw(1)[0], 'boss');
+			push(12, 1.2, 260, 1);
+			frame(game, 12);
+			const disc = ruleset === 'living' ? [...slap, { kind: 'slap', x: 10, y: 20, born: 13.2, duration: 1.2 }] : slap;
+			push(13.2, 0, 0, 0, [disc, ['lcue', 'slap', 10, 20]]);
+			frame(game, 13.19);
+			assert.equal(draw(1)[0], 'lord_heart');
+			frame(game, 13.2);
+			assert.deepEqual(draw(1).slice(0, 2), ['lord_heart', 20]);
+			assert.equal(game.warns.length, 1);
+
+			push(15, .6, 260, 1);
+			frame(game, 15);
+			assert.equal(draw(1)[0], 'lord_heart');
+			push(15.1, 0, 0, 0, [['finph', 3, 1.4, 10, 20]]);
+			frame(game, 15.1);
+			assert.equal(draw(1)[0], 'boss');
+			game.begin({ ruleset, players: [] });
+			push(20, 1, 0, 0); // F5 за секунду до конца оглушения.
+			frame(game, 20);
+			assert.equal(draw(1)[0], 'boss');
+			push(21, .5, 260, 1); // Вход посреди обычного окна, без lopen.
+			frame(game, 21);
+			assert.deepEqual(draw(1).slice(0, 2), ['lord_heart', 40]);
+			game.stop();
+			assert.equal(draw(1)[0], 'boss');
+		}
+	});
+}
+
+test('Камень C следует кадру, опоре и отражению позы, включая остаток замаха после входа', () => {
+	const { game, renderer } = scene();
+	game.onSnapshot({ tm: 12, fin: [2, 30, 0, 0, 440, 440, 1, 0, 0, 0] });
+	const poses = {
+		open2: [[123, 96, 0], [121, 96, 1], [120, 96, 2], [121, 96, 2]],
+		slap: [[121, 94, 1], [119, 94, 0], null, null],
+	};
+	for (const [kind, frames] of Object.entries(poses)) {
+		for (const [frame, clasp] of frames.entries()) for (const flip of [false, true]) {
+			const calls = [];
+			const ctx = { drawImage(...args) { calls.push(args); } };
+			renderer.drawLordPose(ctx, { kind, t: 0, offset: frame / 6, heart: kind === 'open2', flip }, 0, 0, 40, 0);
+			const side = flip ? '-left' : '';
+			const expected = [['lord_' + kind + side, 192 * frame, 0, 192, 192, -48, -58, 96, 96]];
+			if (clasp) {
+				const [x, y, cell] = clasp;
+				expected.push(['lord_heart' + side, cell * 20, 0, 20, 20,
+					((flip ? 192 - x : x) - 96) / 2 - 5, (y - 116) / 2 - 5, 10, 10]);
+			}
+			assert.deepEqual(calls, expected);
+		}
+	}
+});

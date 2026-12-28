@@ -76,6 +76,11 @@ export function lordGesture(game) {
 		const cast = { kind: 'guards', t: tick / TICK_HZ, duration: FINALE.atk.guards.warn };
 		next = { kind: 'court2', t: cast.t, offset: 0, flip: bx < ax, cast };
 	}
+	const heart = game?.lordHeart;
+	if (heart) {
+		const t = Math.max(0, Math.min(heart.life, (game.teleTm ?? heart.born) - heart.born));
+		next = { kind: 'open2', t, offset: 0, life: heart.life, heart: true };
+	}
 	next ??= game?.lordPoses?.at(-1);
 	if (game?.ruleset === 'living' && next && !next.cast) {
 		const cast = { kind: next.kind, t: next.t + next.offset, duration: next.life + next.offset };

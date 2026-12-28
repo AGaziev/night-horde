@@ -3,7 +3,8 @@
 import { FINALE } from '/shared/content.js';
 import { motionEnd } from '/shared/lord-motion.js';
 import { shift, drawFigure } from './lord-hammer.js';
-import { sword, cel } from './living-weapon-art.js';
+import { blit } from './sprites.js';
+import { sword } from './living-weapon-art.js';
 
 const unit = n => Math.min(1, Math.max(0, n));
 const mix = (a, b, t) => a + (b - a) * t;
@@ -223,7 +224,7 @@ export function figurePose(c, flip = false, secondary) {
 		cape: .02 + cloth * (1 - rest) + .09 * breath, hem: .16 * lean + .08 * Math.sin(t * 4 - .7) };
 }
 
-export function drawMotion(ctx, pose, x, y) {
+export function drawMotion(ctx, pose, x, y, heart, heartFrame) {
 	const p = figurePose(pose.cast, pose.flip, pose.secondary);
 	return drawFigure(ctx, p, x, y, () => {
 		if (p.steel) {
@@ -233,9 +234,9 @@ export function drawMotion(ctx, pose, x, y) {
 			if (p.twin) sword(ctx, p.fore.x, p.fore.y, p.offAngle, 76, .3);
 			ctx.restore();
 		}
-		if (pose.cast.kind === 'open2') {
+		if (heart) {
 			const center = shift(p.hip, p.lean, 3, -9);
-			cel(ctx, 15, center.x, center.y, 22, 0, .84);
+			blit(ctx, heart, heartFrame, center.x, center.y, .5, false);
 		}
 	});
 }

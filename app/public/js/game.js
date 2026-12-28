@@ -1679,6 +1679,7 @@ export class Game {
 				if (rescueEvent(ev)) this.rescueEffect(ev, s);
 				else this.effect(ev, s);
 			}
+			this.syncLordHeart(s);
 			this.fxTm = null;
 		}
 	}
@@ -1870,6 +1871,7 @@ export class Game {
 				}
 				break;
 			case 'lopen':
+				if (snap?.fin?.[9] !== undefined) break;
 				if (ev[4] === open.r) this.lordPose('open2', ev[5]);
 				// The simultaneous stun window also has radius zero, but never lasts open.last.
 				else if (ev[4] === 0 && ev[3] === open.last && ev[5] === open.last) this.lordPose('open2', ev[5]);
@@ -1892,11 +1894,23 @@ export class Game {
 		}
 	}
 
+	// Камень и предупреждения переключаются на одном кадре снимка. Остаток бонуса
+	// задаёт возраст жеста при входе, даже если событие открытия уже прошло.
+	syncLordHeart(snap) {
+		if (snap.fin?.[9] !== 1) {
+			this.lordHeart = null;
+			return;
+		}
+		const life = snap.fin[8] === FINALE.open.r ? FINALE.open.bonus : FINALE.open.last;
+		if (this.lordHeart?.life !== life) this.lordHeart = { life, born: snap.tm + snap.fin[7] - life };
+	}
+
 	resumeLordPose(snap) {
 		const tele = this.lordTele;
 		this.lordTele = null;
 		const { atk, open } = FINALE;
-		if (snap.fin[8] === open.r && !snap.fx.some(ev => ev?.[0] === 'lopen')) {
+		this.syncLordHeart(snap);
+		if (snap.fin[9] === undefined && snap.fin[8] === open.r && !snap.fx.some(ev => ev?.[0] === 'lopen')) {
 			// fin[7] counts the bonus alone. A zero radius cannot distinguish stun from last waltz.
 			this.fxTm = snap.tm;
 			this.lordPose('open2', snap.fin[7], open.bonus);
@@ -1919,6 +1933,7 @@ export class Game {
 	}
 
 	clearLordPoses() {
+		this.lordHeart = null;
 		this.lordRecovery = null;
 		this.lordTele = null;
 		this.lordPoses.length = 0;
@@ -1926,6 +1941,7 @@ export class Game {
 	}
 
 	clearTelegraphs() {
+		this.lordHeart = null;
 		this.lordHitFrames.clear();
 		this.lordRecovery = null;
 		this.lordTele = null;
