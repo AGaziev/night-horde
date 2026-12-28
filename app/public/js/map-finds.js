@@ -1,17 +1,22 @@
 import { MAP_FINDS, FIND_RANGE } from '/shared/map-finds.js';
 
 const smallSheet = 'data:image/png;base64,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';
-const tiles = { chalk: 0, wheel: 1, boots: 2, pot: 3, stake: 4, stump: 5, chalkLine: 6, rut: 7,
-	spoke: 8, wake: 9, steam: 10, splash: 11, halo: 13 };
-let sheet;
-function art() {
-	if (!sheet && typeof Image === 'function') {
-		sheet = new Image();
-		sheet.onerror = () => { sheet.onerror = null; sheet.src = smallSheet; };
-		sheet.src = '/sprites/map_finds_v2.png';
-	}
-	return sheet?.complete && sheet.naturalWidth ? sheet : null;
+const smallTracks = 'data:image/png;base64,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';
+const tiles = { chalk: 0, wheel: 1, boots: 2, pot: 3, stake: 4, stump: 5, rut: 7,
+	spoke: 8, steam: 10, splash: 11, halo: 13 };
+function artSheet(url, fallback) {
+	let sheet;
+	return () => {
+		if (!sheet && typeof Image === 'function') {
+			sheet = new Image();
+			sheet.onerror = () => { sheet.onerror = null; sheet.src = fallback; };
+			sheet.src = url;
+		}
+		return sheet?.complete && sheet.naturalWidth ? sheet : null;
+	};
 }
+const art = artSheet('/sprites/map_finds_v2.png', smallSheet);
+const trackArt = artSheet('/sprites/map_find_tracks.png', smallTracks);
 
 // Центрированная клетка. У запасного листа та же раскладка, размер берём из файла.
 function stamp(ctx, key, x, y, w, h = w) {
@@ -65,12 +70,45 @@ function liveAt(game) {
 	return a && tm >= a.tm ? a.findLive : game.findStartLive;
 }
 
+// Развёртка замкнутой черты. Участки удерживают свою часть рисунка, даже когда
+// первый штрих исчез или герой продолжил путь после замыкания.
+const chalkLoops = new WeakMap();
+function loopEdges(event, strokes) {
+	let edges = chalkLoops.get(event);
+	if (edges) return edges;
+	const [,at,pid,take] = event;
+	edges = new Map();
+	let total = 0, area = 0, origin;
+	for (const [line] of strokes) {
+		const [ax,ay,x,y,born,,owner] = line;
+		if (owner !== pid || born < take || born > at) continue;
+		origin ??= [ax,ay];
+		const length = Math.hypot(x-ax,y-ay);
+		if (!length) continue;
+		area += (ax-origin[0])*(y-origin[1]) - (ay-origin[1])*(x-origin[0]);
+		edges.set(born, { offset: total, length });
+		total += length;
+	}
+	for (const edge of edges.values()) {
+		edge.scale = 512/total;
+		edge.side = Math.sign(area);
+	}
+	if (area) chalkLoops.set(event,edges);
+	return edges;
+}
+
+// Размеры оригинала 512×112, у встроенной копии те же доли листа.
+function trackCrop(ctx, img, sx, sy, sw, sh, x, y, w, h) {
+	const scale = img.naturalWidth/512;
+	ctx.drawImage(img,sx*scale,sy*scale,sw*scale,sh*scale,x,y,w,h);
+}
+
 // Соседние снимки используются несколькими кадрами. Сводим штрихи один раз на пару.
 const chalkPairs = new WeakMap();
-function chalk(ctx, renderer, game) {
+function chalk(ctx, renderer, game, img) {
 	const { a,b,tm } = game.view;
 	const lines = b.findLive?.lines, previous = a?.findLive?.lines;
-	if (!lines?.length && !previous?.length) return;
+	if (!img || (!lines?.length && !previous?.length)) return;
 	let pair = chalkPairs.get(b);
 	if (!pair || pair.a !== a) {
 		const key = l => l[6]+'/'+l[4];
@@ -92,11 +130,22 @@ function chalk(ctx, renderer, game) {
 		const start = from && a.tm < last ? a.tm : born;
 		const u = last <= start ? 1 : Math.max(0, Math.min(1,(tm-start)/(last-start)));
 		const ex = (from?.[2] ?? ax)*(1-u)+x*u, ey = (from?.[3] ?? ay)*(1-u)+y*u;
-		const flash = game.findEffects?.find(e => e[0]==='findLoop' && e[2]===pid && born>=e[3]);
-		const light = flash ? Math.max(0,1-(tm-flash[1])/.38) : 0;
+		const length = Math.hypot(ex-ax,ey-ay);
+		if (!length) continue;
 		ctx.save();
-		if (light) ctx.filter = 'brightness('+(1+light)+')';
-		strip(ctx,'chalkLine',ax,ay,ex,ey,12+light*6);
+		ctx.translate(ax,ay);
+		ctx.rotate(Math.atan2(ey-ay,ex-ax));
+		const loop = game.findEffects?.find(e => e[0]==='findLoop' && e[2]===pid && born>=e[3] && born<=e[1] && tm>=e[1]);
+		const edge = loop && loopEdges(loop,pair.strokes).get(born);
+		if (edge?.side) {
+			const width = Math.min(length,edge.length);
+			ctx.scale(1,edge.side);
+			trackCrop(ctx,img,edge.offset*edge.scale,20,width*edge.scale,36,0,-4,width,22);
+			ctx.scale(1,edge.side);
+		}
+		// Берём соседние фрагменты длинного рисунка по времени рождения штриха.
+		const offset = (born*64)%384;
+		trackCrop(ctx,img,offset,0,Math.min(length,128),20,0,-7.5,length,15);
 		ctx.restore();
 	}
 }
@@ -162,7 +211,8 @@ function wheelBody(ctx, {x,y,age,angle}) {
 
 export function findGround(ctx, renderer, game) {
 	const { a,b,tm } = game.view;
-	chalk(ctx,renderer,game);
+	const img = trackArt();
+	chalk(ctx,renderer,game,img);
 	const wakes = new Map();
 	for (const e of game.findEffects ?? []) {
 		if (e[0]==='findLift') {
@@ -180,7 +230,14 @@ export function findGround(ctx, renderer, game) {
 	}
 	for (const [ax,ay,x,y,age] of wakes.values()) if (renderer.visible(x,y,240)) {
 		const u = Math.min(1,age/.55);
-		strip(ctx,'wake',ax+(x-ax)*u*u,ay+(y-ay)*u*u,x,y,22*(1-u));
+		const length = Math.hypot(x-ax,y-ay)*(1-u*u);
+		if (!img || length <= 0) continue;
+		ctx.save();
+		ctx.translate(x,y);
+		ctx.rotate(Math.atan2(y-ay,x-ax));
+		const height = Math.min(34,length*.65)*(1-u*u);
+		trackCrop(ctx,img,0,56,240,56,-length,-height/2,length,height);
+		ctx.restore();
 	}
 	for (const [,x,y,,spent] of game.findField.values()) if (spent && renderer.visible(x,y)) stamp(ctx,'stump',x,y-8,34);
 	if (renderer.findWheelBodies) renderer.findWheelBodies.length = 0;

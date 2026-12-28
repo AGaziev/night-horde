@@ -13,12 +13,17 @@ import { createSmithy, SMITHY_GEAR } from '/shared/smithy.js';
 import { BLAST_RING, gearOf, specs } from '/shared/arsenal.js';
 import { rideHeading } from '/shared/evo-mount.js';
 
+// Внутренний край замкнутого пути нужен, пока живы его десятисекундные штрихи.
+function findEffectLive(ev, tm) {
+	return tm-ev[1] < (ev[0] === 'findLoop' ? 10 : .55);
+}
+
 function fieldEvents(game, events, rt) {
 	for (const ev of events) {
 		const end = ev[0] === 'findDash' ? ev[1]+ev[8] : ev[1];
 		if (ev[1] > rt || end <= game.findResumeAt) continue;
 		if (['findLoop','findLift','findDash'].includes(ev[0])) {
-			if (rt-ev[1] < .55) game.findEffects.push(ev);
+			if (findEffectLive(ev,rt)) game.findEffects.push(ev);
 		} else if (ev[0] === 'findBusy') {
 			if (rt-ev[1] < 1.5) game.findNotices.push({ kind: ev[3], pid: ev[2], at: ev[1], busy: true });
 		} else if (ev[0] === 'findClose') {
@@ -1891,7 +1896,7 @@ export class Game {
 		const rt = this.view.tm;
 		const n = this.snaps.length;
 		if (this.findField) {
-			this.findEffects = this.findEffects.filter(ev => rt-ev[1] < .55);
+			this.findEffects = this.findEffects.filter(ev => findEffectLive(ev,rt));
 			this.findNotices = this.findNotices.filter(note => note.at+1.5 > rt);
 			for (const snap of this.snaps) {
 				if (snap.findEvents?.length) snap.findEvents = fieldEvents(this, snap.findEvents, rt);

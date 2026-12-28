@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { decodePng } from './test-png.js';
+import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { Room, Hub } from './game.js';
 import { MapFinds } from './map-finds.js';
@@ -13,7 +15,7 @@ const hook = registerHooks({ resolve(id, ctx, next) {
 } });
 const { Game } = await import('../public/js/game.js');
 const { Renderer } = await import('../public/js/render.js');
-const { mapRadar, findGround, findFlags, findContactPose } = await import('../public/js/map-finds.js');
+const { mapRadar, findGround, findContactPose } = await import('../public/js/map-finds.js');
 hook.deregister();
 
 function encounter(n = 1, hero = 'knight') {
@@ -149,25 +151,82 @@ test('только обычная Кузня; действующая вклад�
 	const plain=new Room('PLAIN',()=>{});plain.addPlayer(1,'Герой','knight');plain.start();assert.equal(plain.mapFinds,null);
 });
 
-test('заблокированный лист загружает уменьшенную копию рисунков, видны вещь, ткань и след', async t => {
-	const prior = globalThis.Image;
-	const urls=[], draws=[];
+async function trackRenderer(t, blocked) {
+	const urls=[],draws=[];
+	const original=Object.getOwnPropertyDescriptor(globalThis,'Image');
 	globalThis.Image=class {
-		set src(v) {
-			urls.push(v);
-			if (v.startsWith('/')) this.onerror();
-			else { this.complete=true; this.naturalWidth=80; }
+		set src(url) {
+			urls.push(url);
+			if (blocked && url.startsWith('/')) { this.onerror(); return; }
+			const bytes=url.startsWith('/') ? readFileSync(new URL('../public'+url,import.meta.url)) : Buffer.from(url.split(',')[1],'base64');
+			this.naturalWidth=decodePng(bytes).width;
+			this.complete=true;
 		}
 	};
-	t.after(()=>{globalThis.Image=prior;});
+	t.after(()=>{if (original) Object.defineProperty(globalThis,'Image',original); else delete globalThis.Image;});
+	const hook=registerHooks({resolve(id,ctx,next){
+		return next(id.startsWith('/shared/') ? new URL('../public'+id,import.meta.url).href : id,ctx);
+	}});
+	let client;
+	try { client=await import('../public/js/map-finds.js?blocked='+blocked); }
+	finally { hook.deregister(); }
 	const ctx=new Proxy({}, {get:(_,id)=>id==='drawImage' ? (...a)=>draws.push(a) : ()=>{}});
+	return {...client,ctx,urls,draws,renderer:{visible:()=>true,camX:0,camY:0}};
+}
+
+test('заблокированные листы загружают уменьшенные рисунки вещи, ткани, мела и следа сапог', async t => {
+	const {ctx,urls,draws,renderer,findGround,findFlags}=await trackRenderer(t,true);
 	const snap={tm:.5,findLive:{lines:[[0,0,20,0,.2,10.4,1]],wheels:[],hands:[]}};
 	const g={me:1,view:{a:snap,b:snap,t:1,tm:.5},findField:new Map([[1,[1,5,8,'pot',0]]])};
-	const renderer={visible:()=>true,camX:0,camY:0};
 	findGround(ctx,renderer,g);findFlags(ctx,renderer,g);
-	assert.equal(urls[0],'/sprites/map_finds_v2.png');
-	assert.match(urls[1],/^data:image\/png;base64,/);
-	assert.deepEqual(draws.map(a=>a.slice(1,3)),[[40,20],[20,60],[0,20],[60,0],[40,40]]);
+	assert.deepEqual(urls.filter(u=>u.startsWith('/')),['/sprites/map_find_tracks.png','/sprites/map_finds_v2.png']);
+	assert.equal(urls.filter(u=>u.startsWith('data:image/png;base64,')).length,2);
+	assert.deepEqual(draws[0].slice(1),[.2*64/4,0,5,5,0,-7.5,20,15]);
+	assert.deepEqual(draws.slice(1).map(a=>a.slice(1,3)),[[20,60],[0,20],[60,0],[40,40]]);
+
+	g.findEffects = [['findDash',.48,1,1,0,0,30,0,.04]];
+	draws.length=0;
+	findGround(ctx,renderer,g);
+	const wake=draws.at(-1);
+	assert.deepEqual(wake.slice(1,5),[0,14,60,14]);
+	assert(wake[7]>14 && wake[7]<=15,'шлейф занимает только пройденную половину рывка');
+});
+
+test('камера напарника видит внутренний край по времени замыкания и до истечения штрихов', async t => {
+	const {ctx,draws,renderer,findGround}=await trackRenderer(t,false);
+	const {r,f,h,wire}=encounter(2),stake=f.first;
+	stake.kind='chalk';arrive(h,stake);
+	const client=new Game({send(){}}),dec=new SnapshotDecoder();
+	client.me=2;client.begin(r.startMsg());client.spectate=1;
+	let snap;
+	const send=()=>{
+		r.snapshot();
+		const packet=wire.at(-1);
+		snap=dec.decode(packet);
+		client.onSnapshot(snap);
+		return packet;
+	};
+	r.time=1;assert(send().K);f.tick(r,.01);
+	for (const [dx,dy] of [[64,0],[64,64],[0,64],[0,0]]) {
+		r.time+=.25;h.x=stake.x+dx;h.y=stake.y+dy;f.tick(r,.25);
+		const packet=send();assert(!packet.K);
+	}
+	const render=tm=>{
+		[client.view.a,client.view.b]=client.snaps.slice(-2);
+		client.view.tm=tm;client.applyEffects();draws.length=0;
+		findGround(ctx,renderer,client);
+		return draws.filter(a=>a[0].naturalWidth===512 && a[2]===20);
+	};
+	assert.equal(render(1.999).length,0);
+	const signed=render(2);
+	assert.equal(signed.length,4);
+	assert.deepEqual(signed.map(a=>a[1]),[0,128,256,384]);
+	client.onSnapshot(snap);assert.equal(render(2).length,4);
+	assert.equal(client.findEffects.filter(e=>e[0]==='findLoop').length,1);
+	r.time=3;h.x+=20;f.tick(r,.1);send();assert.equal(render(3).length,4);
+	r.time=11.3;f.tick(r,.1);send();
+	assert.deepEqual(render(11.3).map(a=>a[1]),[128,256,384]);
+	r.time=12.1;f.tick(r,.1);send();assert.equal(render(12.1).length,0);
 });
 
 test('край мира: путь рывка ограничен сервером; в одном пакете остаются только реальные участники подбора', () => {
