@@ -2630,6 +2630,8 @@ function counterName(id) {
 	return COUNTER_NAMES[id] ?? ENEMIES[id]?.name ?? id;
 }
 
+const iconDefinitions = { weapon: WEAPONS, passive: PASSIVES, item: RELICS, duo: DUOS, evo: EVOS, role: ROLES, affinity: AFFINITY, ember: EMBERS };
+
 export function atlasIcon(box, kind, id, sprite = null) {
 	// Upgrades, reforges and slots use the weapon family even for a finished recipe.
 	if (kind === 'weapon') kind = DUOS[id] ? 'duo' : EVOS[id] ? 'evo' : kind;
@@ -2640,7 +2642,7 @@ export function atlasIcon(box, kind, id, sprite = null) {
 	const pic = document.createElement('span');
 	pic.className = 'px-atlas';
 	pic.role = 'img';
-	pic.ariaLabel = symbol;
+	pic.ariaLabel = iconDefinitions[kind]?.[id]?.name ?? symbol;
 	if (pic.style) Object.assign(pic.style, iconCellStyle(cell)); // minimal DOM stubs have no style
 	pic.textContent = symbol;
 	box.textContent = '';
