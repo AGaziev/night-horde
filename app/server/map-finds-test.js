@@ -142,14 +142,14 @@ test('ключ, дельта, повтор, возврат, смыкание; п
 	assert.equal(g.findField.size,1);assert.equal(g.findField.get(s.id)[4],1);assert(h.findHand);
 });
 
-test('только обычная Кузня; действующая вкладка версии 65 возвращается в бой', () => {
-	assert.equal(PROTO,74);
+test('только обычная Кузня; действующая вкладка версии 67 возвращается в бой', () => {
+	assert.equal(PROTO,69);
 	const msgs=[];const hub=new Hub((id,m)=>msgs.push(m),{smithy:true});
 	hub.addPlayer(1,'Герой');hub.handle(1,{t:'create',hero:'ranger'});const r=hub.players.get(1).room;
-	r.start();clientProto.set(1,65);
+	r.start();clientProto.set(1,67);
 	try{
-		hub.welcome(1);assert.equal(msgs.findLast(m=>m.t==='welcome').v,65);assert(msgs.some(m=>m.t==='start'));
-		r.toLobby();hub.welcome(1);assert.equal(msgs.findLast(m=>m.t==='welcome').v,74);
+		hub.welcome(1);assert.equal(msgs.findLast(m=>m.t==='welcome').v,67);assert(msgs.some(m=>m.t==='start'));
+		r.toLobby();hub.welcome(1);assert.equal(msgs.findLast(m=>m.t==='welcome').v,69);
 	}finally{clientProto.delete(1);}
 	const plain=new Room('PLAIN',()=>{});plain.addPlayer(1,'Герой','knight');plain.start();assert.equal(plain.mapFinds,null);
 });
