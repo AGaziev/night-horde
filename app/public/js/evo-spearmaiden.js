@@ -123,7 +123,7 @@ function drag(v, alpha) {
 function poised(v, alpha) {
 	const { ctx, renderer, state, tm, layer, events, x, y } = v;
 	if (layer !== 'front' || !ready(state, tm)) return;
-	const last = events.findLast(e => e.data[0] === 40);
+	const last = events.findLast(e => e.data[0] === 68);
 	if (last && tm - last.data[1] / 100 < SWING + .06) return;
 	const side = sign(last?.data[5] || 1), a = last ? last.data[4] / 1000 + side * ARC : state[0] / 1000;
 	spear(ctx, renderer.sprites.get('evo_spearmaiden_pike'), x - cos(a) * 18, y - 6 - sin(a) * 18, a, 118, alpha);
@@ -170,11 +170,11 @@ function swing(v, data, alpha) {
 const say = (v, ev) => v.game.sound?.fx?.(ev, v.game);
 // [picture, frames, seconds, size, rise] of a burst that needs nothing else
 const BURST = {
-	1: ['hit', 3, .16, 34, 0], 10: ['hit', 3, .16, 30, 0], 20: ['sod', 3, .3, 60, 10], 21: ['hit', 3, .16, 30, 4], 22: ['splinter', 4, .34, 84, 6],
-	24: ['sod', 3, .28, 44, 6], 41: ['hit', 3, .18, 46, 4],
+	60: ['hit', 3, .16, 34, 0], 62: ['hit', 3, .16, 30, 0], 64: ['sod', 3, .3, 60, 10], 65: ['hit', 3, .16, 30, 4], 66: ['splinter', 4, .34, 84, 6],
+	67: ['sod', 3, .28, 44, 6], 69: ['hit', 3, .18, 46, 4],
 };
 const SOUND = {
-	11: (v, x, y) => say(v, ['boom', x, y, 0, 0]), 20: v => say(v, ['ltrapped', v.game.me]), 22: (v, x, y) => say(v, ['boom', x, y, 1, 0]), 40: v => say(v, ['dashcut', v.game.me]),
+	63: (v, x, y) => say(v, ['boom', x, y, 0, 0]), 64: v => say(v, ['ltrapped', v.game.me]), 66: (v, x, y) => say(v, ['boom', x, y, 1, 0]), 68: v => say(v, ['dashcut', v.game.me]),
 };
 
 export function draw(v) {
@@ -189,23 +189,23 @@ export function draw(v) {
 	for (const event of events) {
 		const [kind, start, px, py, code, more] = event.data, age = tm - start / 100;
 		if (age < 0) continue;
-		if (kind === 40) swing(v, event.data, alpha);
+		if (kind === 68) swing(v, event.data, alpha);
 		if (layer !== 'front') continue;
 		if (own && !heard.has(event)) {
 			heard.add(event);
 			if (age < .4) {
 				SOUND[kind]?.(v, px, py);
-				if (kind === 11 || kind === 40) game.shake = max(game.shake ?? 0, kind === 11 ? 2 + more * .4 : 3);
+				if (kind === 63 || kind === 68) game.shake = max(game.shake ?? 0, kind === 63 ? 2 + more * .4 : 3);
 			}
 		}
 		const burst = BURST[kind];
 		if (burst) {
 			const [name, n, life, size, rise] = burst, k = age / life;
 			if (k < 1) stamp(ctx, art(name), min(n - 1, floor(k * n)), px, py - 8 - rise * k, size, size, alpha * min(1, (1 - k) * 3), name === 'hit' ? atan2(py - y, px - x) : 0);
-		} else if (kind === 2 && age < .3) {
+		} else if (kind === 61 && age < .3) {
 			const k = age / .3, a = more / 1000;
 			stamp(ctx, art('puff'), floor(k * 4), px - code * sin(a) * k * 34, py + 6 + code * cos(a) * k * 34, 40, 40, alpha * (1 - k * .6));
-		} else if (kind === 11 && age < .3) {
+		} else if (kind === 63 && age < .3) {
 			// Torn out of the whole row: the spear flies back past her, blood and dust stay where the bodies were.
 			const k = age / .3, a = code / 1000, pull = 70 * (1 - (1 - min(1, k * 2)) ** 2), n = more;
 			if (k < .7) spear(ctx, art('pike'), x - cos(a) * (26 + pull), y - 4 - sin(a) * (26 + pull), a, SEAT + STEP * n + 50, alpha * min(1, (.7 - k) * 5));

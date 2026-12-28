@@ -27,7 +27,7 @@ function swing(c, a, side, r, mul, id) {
 	const { room, h, s } = c;
 	s.spearSweep = { a, side, r, mul, id, at: room.time, hit: new Set() };
 	count(h, id);
-	note(c, 40, h.x, h.y, round(a * 1000), side * round(r), id === 'spearmaidenSecond' ? 1 : 0);
+	note(c, 68, h.x, h.y, round(a * 1000), side * round(r), id === 'spearmaidenSecond' ? 1 : 0);
 }
 
 // The edge runs along the arc, so the near side falls first.
@@ -37,7 +37,7 @@ function mow(c, q) {
 		const x = e.x - h.x, y = e.y - h.y, d = hypot(x, y) || 1;
 		if (e.dead || q.hit.has(e) || e.outpost || e.caravan || d > q.r + e.r || wrap(atan2(y, x) - q.a) * q.side > edge || abs(wrap(atan2(y, x) - q.a)) > SWEEP.arc) continue;
 		q.hit.add(e);
-		if (q.hit.size <= 6) note(c, 41, e.x, e.y);
+		if (q.hit.size <= 6) note(c, 69, e.x, e.y);
 		if (big(e) || !walker(e, room.time) && !e.hold) {
 			strike(c, e, q.mul, q.id);
 			if (!e.dead && !big(e) && loose(e, room.time)) room.knock(e, h.x, h.y, 40);

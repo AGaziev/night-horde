@@ -53,7 +53,7 @@ function part(c, v) {
 			strike(c, e, .45, 'ranks');
 			if (b.spearmaidenFull && !e.dead && e.ai === 'sniper' && e.windT > 0 && !e.outpost && !e.caravan) room.stun(e, STAGGER);
 			count(h, 'ranks');
-			note(c, 1, e.x - dir.x * e.r, e.y - dir.y * e.r);
+			note(c, 60, e.x - dir.x * e.r, e.y - dir.y * e.r);
 			continue;
 		}
 		if (!walker(e, now) || e.pikeUntil > now) continue;
@@ -69,7 +69,7 @@ function part(c, v) {
 		if (aside < 14 && hold(room, h, e, ASIDE, STAGGER, { move: o => pin(room, o), data: { side } })) aside++;
 		strike(c, e, .45, 'ranks');
 		count(h, 'ranks');
-		if (sparks++ < 2) note(c, 2, px, py, side, round(v.a * 1000));
+		if (sparks++ < 2) note(c, 61, px, py, side, round(v.a * 1000));
 	}
 }
 
@@ -80,7 +80,7 @@ function mount(c, v, e) {
 	if (i >= seats || !take(c, e, RIDE, 1, { ghost: true, debt: false, data: { at: room.time, x: e.x, y: e.y, beat: room.time + .12 } })) return false;
 	riders[i] = e;
 	count(h, 'ranks');
-	note(c, 10, e.x, e.y);
+	note(c, 62, e.x, e.y);
 	return true;
 }
 
@@ -123,7 +123,7 @@ function tear(c, v) {
 		return big(e) && !e.dead && along > 0 && along < PIKE.long + e.r && Math.abs(y * dir.x - x * dir.y) < e.r + 16;
 	});
 	if (!n && !line.length) return;
-	note(c, 11, h.x, h.y, round(v.a * 1000), n);
+	note(c, 63, h.x, h.y, round(v.a * 1000), n);
 	count(h, 'spearmaidenFull');
 	riders.forEach((e, i) => {
 		const side = i & 1 ? 1 : -1;

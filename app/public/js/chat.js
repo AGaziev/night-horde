@@ -52,9 +52,12 @@ export function setupChat({ net, onLive = () => {}, onRoom = () => {}, decorate 
 		const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 24;
 		list.replaceChildren(...messages.map(row));
 		if (atBottom) list.scrollTop = list.scrollHeight;
-		badge.textContent = unread > 9 ? '9+' : String(unread);
-		badge.hidden = unread === 0;
-		toggle.title = `Чат команды${unread ? `, новых сообщений: ${unread}` : ''} (Enter)`;
+		const failed = messages.some((m) => m.state === 'failed');
+		const count = unread > 9 ? '9+' : String(unread);
+		badge.textContent = [failed && '!', unread && count].filter(Boolean).join(' ');
+		badge.hidden = !unread && !failed;
+		badge.setAttribute('data-failed', String(failed));
+		toggle.title = `Чат команды${failed ? ', есть неотправленные сообщения' : ''}${unread ? `, новых сообщений: ${unread}` : ''} (Enter)`;
 		toggle.setAttribute('aria-label', toggle.title);
 	}
 

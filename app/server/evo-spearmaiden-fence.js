@@ -41,7 +41,7 @@ function build(c, from) {
 		f.list.push({ x: h.x + n.x * out - n.y * v, y: h.y + n.y * out + n.x * v, a, end: room.time + LIFE });
 	}
 	count(h, 'spearmaidenFence');
-	note(c, 20, h.x + n.x * gap, h.y + n.y * gap, round(a * 1000));
+	note(c, 64, h.x + n.x * gap, h.y + n.y * gap, round(a * 1000));
 }
 
 // The row goes on from the end nearer to her new way, so one line stands between her and the chase.
@@ -72,7 +72,7 @@ function grow(c, f, old) {
 		sum ||= Math.sign(Math.sin(last.a) * u.x - Math.cos(last.a) * u.y) || 1;
 		const side = Math.sign(sum);
 		f.list.push({ ...at, a: Math.atan2(u.x * side, -u.y * side), end: now + LIFE });
-		if (f.list.length % 3 === 0) note(c, 24, at.x, at.y);
+		if (f.list.length % 3 === 0) note(c, 67, at.x, at.y);
 	}
 }
 
@@ -109,7 +109,7 @@ function hold(c, f) {
 				f.hits.set(e, now + 1.2);
 				strike(c, e, e.boss ? 1.4 : .9, 'spearmaidenFence');
 			}
-			note(c, 22, p.x, p.y);
+			note(c, 66, p.x, p.y);
 			continue;
 		}
 		if (!loose(e, now)) continue;
@@ -124,7 +124,7 @@ function hold(c, f) {
 		room.stun(e, .3);
 		strike(c, e, .4, 'spearmaidenFence');
 		count(h, 'spearmaidenFence');
-		if (said++ < 3) note(c, 21, p.x, p.y);
+		if (said++ < 3) note(c, 65, p.x, p.y);
 	}
 }
 

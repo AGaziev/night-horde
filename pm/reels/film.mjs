@@ -1,5 +1,5 @@
 // #709. Films the staged scenes in the real client, frame by frame.
-//   PLAYWRIGHT=/path/to/playwright/index.mjs node pm/reels/film.mjs [scene,scene|all] [out dir]
+//   PLAYWRIGHT=/path/to/playwright/index.mjs node pm/reels/film.mjs [scene,scene|all] [out dir] [--hd]
 // The server and the page share a clock that moves only between two frames, so a loaded machine changes nothing
 // and a scene plays the same way in every take. Only the phase of an animation may differ. Names, bars and the HUD stay out of the frame.
 // Result: <scene>.mp4 (needs ffmpeg) and per scene frames/*.png, reel.json with what the server counted.
@@ -13,6 +13,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { MOVES } from '../../app/public/shared/card-brief.js';
 import { scenes } from './scenes.mjs';
+import { filmRecording } from './recording.mjs';
 const { chromium } = await import(process.env.PLAYWRIGHT ?? 'playwright');
 const here = path.dirname(fileURLToPath(import.meta.url)), app = path.join(here, '../../app');
 const [wanted = 'all', out = path.join(here, '../../../night-horde-media/в работе/horde-709/reels')] = process.argv.slice(2);
@@ -76,8 +77,10 @@ function shoot({ sign, bright }) {
 	if (sign) {
 		const { cell, word, k } = sign, icons = window.__moves, h = 60;
 		c.save();
+		const scale = f.width / 960;
+		c.scale(scale, scale);
 		c.font = '700 44px "Alegreya SC"';
-		const text = cell < 0 ? 18 : 72, w = c.measureText(word).width + text + 16, x = (f.width - w) / 2, y = f.height - 72 - 14 * k;
+		const text = cell < 0 ? 18 : 72, w = c.measureText(word).width + text + 16, x = (960 - w) / 2, y = f.height / scale - 72 - 14 * k;
 		c.globalAlpha = k;
 		c.fillStyle = '#12100e';
 		c.fillRect(x, y, w, h);
@@ -98,10 +101,14 @@ try {
 	for (const name of names) {
 		const scene = scenes[name];
 		assert(scene, 'нет сцены ' + name);
-		const size = scene.hero === 'spearmaiden' ? { width: 1280, height: 720 } : { width: 960, height: 540 };
+		const size = process.argv.includes('--hd') || scene.hero === 'spearmaiden' ? { width: 1280, height: 720 } : { width: 960, height: 540 };
 		const dir = path.resolve(out, name);
 		fs.rmSync(dir, { recursive: true, force: true });
 		fs.mkdirSync(dir + '/frames', { recursive: true });
+		if (scene.recording) {
+			await filmRecording(browser, scene, dir, path.join(app, 'public'));
+			continue;
+		}
 		const child = spawn(process.execPath, ['--import', pathToFileURL(path.join(here, 'stage-server.mjs')).href, 'server/server.js'], {
 			cwd: app, stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
 			env: { PATH: process.env.PATH, HOME: dir, TMPDIR: dir, NODE_ENV: 'test', VIBE_APP_KEY: '', PORT: '19709', HORDE_RUNS_DIR: dir + '/runs', SCENE: name },

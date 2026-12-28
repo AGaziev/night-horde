@@ -130,7 +130,12 @@ for(const [x,y] of [[99990,99990],[-99990,99990],[99990,-99990],[-99990,-99990]]
 {
  const {r,hs,sent}=setup();const decoder=new SnapshotDecoder();
  const decode=()=>{const snap=r.snapshot();const packet=JSON.parse(sent.findLast(x=>x.m===snap).json);const got=decoder.decode(packet);assert.deepEqual(got.op,snap.op);assert.deepEqual(got.trophy,snap.trophy);return packet;};
- decode();spawnNetwork(r,hs);decode();r.closeOutposts();decode();
+ decode();
+ const {posts}=spawnNetwork(r,hs);
+ // Координаты разных постов после округления значений между −0,5 и 0.
+ posts[0].x = -0;
+ posts[1].y = -0;
+ decode();r.closeOutposts();decode();
  r.resync(1);const packet=decode();assert.equal(packet.K,1,'reconnect forces key with closed objective');
  const fresh=new SnapshotDecoder();assert.equal(fresh.decode(packet).op.status,'closed');
 }

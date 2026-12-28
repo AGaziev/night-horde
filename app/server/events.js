@@ -258,6 +258,7 @@ export class Events {
 		ev.end = room.time + CURSED.hold;
 		ev.downed = new Set();
 		if (room.isLiving) ev.contenders = new Set(alive);
+		else if (room.smithyClock) ev.contenders = new Set(room.heroes.values());
 		[ev.x, ev.y] = [h.x, h.y];
 		ev.r = CURSED.ring;
 		const wave = room.currentWave();

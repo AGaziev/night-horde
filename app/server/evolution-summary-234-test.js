@@ -77,6 +77,12 @@ for (const [id, e] of Object.entries(EVOS)) test('evolution offer: ' + id, t => 
 			assert.deepEqual(lines.slice(3, 5), ['вместо Инея', 'Метель морозит врагов рядом']);
 			assert.match(lines[7], /периодически замораживает/);
 		}
+		if (id === 'pitfall') {
+			assert.deepEqual([e.hud, lines[7]], [
+				'капкан держит толпу',
+				'Капкан взрывается и держит толпу на месте. Боссы получают только урон.',
+			]);
+		}
 	}
 	assert.ok(r.evolve(h, choice));
 	assert.equal(h.passives.get(e.requires), level);
