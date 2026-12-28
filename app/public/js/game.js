@@ -2,7 +2,7 @@ import { poseLife } from '/shared/lord-motion.js';
 import { shopItem } from '/shared/shop.js';
 import { SHEETS } from '/shared/ogranka.js';
 // Client-side game state: own hero prediction, snapshot buffer with interpolation, effect events.
-import { HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, TICK_HZ, SNAPSHOT_HZ, GEM_PULL_SPEED, ST, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, RELICS, RELIC_IDS, RELIC_SMOKE, RELIC_HORN, RELIC_LANTERN } from '/shared/content.js';
+import { HERO_VERBS, HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, TICK_HZ, SNAPSHOT_HZ, GEM_PULL_SPEED, ST, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, RELICS, RELIC_IDS, RELIC_SMOKE, RELIC_HORN, RELIC_LANTERN } from '/shared/content.js';
 import { mapSpeedAt } from '/shared/maps.js';
 import { ROUTES } from '/shared/living-routes.js';
 import { HUNTS, WANDERER } from '/shared/living-encounters.js';
@@ -15,6 +15,31 @@ import { rideHeading } from '/shared/evo-mount.js';
 
 // Cards that «Изгнать» accepts: plain weapons, artifacts and overclock variants (the server checks the same).
 export const canBan = (c) => (c?.kind === 'living' && c.ban === true) || (c?.kind === 'weapon' && !!WEAPONS[c.id]) || c?.kind === 'passive' || c?.kind === 'ovr';
+
+// Старый сервер округлял оба конца тарана до пикселя и не указывал владельца.
+// Проверяем длину, направление и путь героя, включая остановку у границы.
+function legacyRamBeam(fx, row, left) {
+	const reach = HERO_VERBS.spearmaiden.reach, distance = DASH.distance * (1 - left / DASH.duration);
+	let best = -1, bestError = Infinity;
+	for (let i = 0; i < fx.length; i++) {
+		const ev = fx[i];
+		if (ev?.[0] !== 'buildbeam' || ev.length !== 5) continue;
+		const [, x, y, endX, endY] = ev, dx = endX - x, dy = endY - y;
+		const length = Math.hypot(dx, dy);
+		// Разность двух округлённых координат даёт до 1 px ошибки по каждой оси.
+		if (Math.abs(length - reach) > Math.SQRT2) continue;
+		const ex = dx - reach * row[P.fx], ey = dy - reach * row[P.fy];
+		// Направление в снимке округлено до сотых, а у стены путь может стать короче.
+		if (Math.max(Math.abs(ex), Math.abs(ey)) > 1 + reach * .005) continue;
+		const rx = row[P.x] - x, ry = row[P.y] - y;
+		const along = (rx * dx + ry * dy) / length, side = (rx * dy - ry * dx) / length;
+		if (Math.abs(side) > 3 || along < -2 || along > distance + 2) continue;
+		// Если Призма одновременно ударила рядом, выбираем ближайшую к оси тарана линию.
+		const error = ex * ex + ey * ey + side * side;
+		if (error < bestError) { best = i; bestError = error; }
+	}
+	return best;
+}
 
 // Render clock. Snapshots arrive unevenly (tunnel bursts, server tick stalls), so the delay adapts:
 // render time = now - p90(arrival - tm) over the last CLOCK_WINDOW snapshots - p90(snapshot gap) - margin.
@@ -37,6 +62,7 @@ const MAX_PENDING_POSITIONS = 256;
 const MAX_SNAPS = 8;
 const MAX_PARTICLES = 700;
 const MAX_NUMBERS = 90;
+export const RAM_TURF_LIFE = .38;
 export const COAL_LIFE = 0.25; // flight of a «Уголёк» coal, s
 const HORDE_FX_KINDS = new Set(['venom', 'frost', 'storm', 'ember', 'reaper', 'arbalest', 'barrier', 'conductor', 'heal']);
 const MAX_HORDE_FX = 80;
@@ -262,6 +288,8 @@ export class Game {
 		// Damage numbers 'all' | 'crits' | 'off' and effects 'full' | 'lite' (Issue #11); main.js loads them from visual.js.
 		this.visual = { numbers: 'all', effects: 'full', bubbles: 'all' };
 		this.zaps = [];
+		this.spearRams = new Map(); // один подтверждённый таран на игрока
+		this.spearRamEpochs = new Map(); // дубликат может прийти и после конца позы
 		this.coals = []; // «Уголёк» heat jumping to a neighbour (Issue #150)
 		this.arcs = []; // blade arcs (#149) {pid, a, half, range, x, y, kind, t}
 		this.rings = [];
@@ -330,7 +358,7 @@ export class Game {
 		this.onEvent = () => {};
 	}
 
-	reset(resumeRelics = false) {
+	reset(sameRun = false) {
 		this.liveAim = null;
 		this.sentAim = null;
 		this.lastHold = this.lastSave = this.rescueSuccess = null;
@@ -363,7 +391,8 @@ export class Game {
 		this.camps.length = 0;
 		this.lights.clear();
 		this.awakened.clear();
-		if (!resumeRelics) {
+		if (!sameRun) {
+			this.spearRamEpochs.clear();
 			this.relicReady = {};
 			this.pendingReadyRelic = null;
 		}
@@ -381,6 +410,7 @@ export class Game {
 		this.particles.length = 0;
 		this.enemyFalls.length = 0;
 		this.zaps.length = 0;
+		this.spearRams.clear();
 		this.coals.length = 0;
 		this.arcs.length = 0;
 		this.rings.length = 0;
@@ -832,6 +862,7 @@ export class Game {
 		if (last && tm < last.tm - 1) {
 			// Server time went backwards: a new run.
 			this.snaps.length = 0;
+			this.spearRams.clear();
 			this.enemyFalls.length = 0;
 			this.livingFx.length = 0;
 			this.forgeFx.clear();
@@ -888,6 +919,7 @@ export class Game {
 		const pe = this.snaps.length ? this.snaps[this.snaps.length - 1].ev : null;
 		if (snap.ev && pe && pe[0] === snap.ev[0] && pe[2] !== snap.ev[2]) this.onEvent('evphase', this.eventDefs[snap.ev[0]], snap.ev[2]);
 		for (const row of snap.p) if (Array.isArray(row)) snap.pMap.set(row[P.pid], row);
+		this.trackSpearRams(snap, prevTm === null ? null : last);
 		if (this.ruleset === 'living' && snap.fin && prevTm !== null && !this.frozen && !this.awaitingSnapshot
 			&& tm - prevTm <= MAX_LORD_HIT_DELAY && snap.fx.some(ev => ev?.[0] === 'lcontact')) splitLordHits(snap, last);
 		// Молот может попасть между снимками, а к концу снимка железо уже стоит в другом месте.
@@ -1336,12 +1368,45 @@ export class Game {
 		const fin = this.finale();
 		const ring = fin ? { cx: fin.cx, cy: fin.cy, r: Math.max(0, fin.r - PLAYER_RADIUS) } : null;
 		const travel = clipDash(msg.x, msg.y, msg.dx, msg.dy, elapsed, ring, dashBounds(this.arena, PLAYER_RADIUS));
+		const start = msg.readyAt - (Number.isFinite(msg.cooldown) ? msg.cooldown : this.dashCooldown());
+		if (this.ruleset !== 'living' && this.players.get(this.me)?.hero === 'spearmaiden') {
+			this.spearRamEpochs.set(this.me, msg.epoch);
+			this.spearRams.set(this.me, { epoch: msg.epoch, start,
+				x: msg.x, y: msg.y, ux: msg.dx, uy: msg.dy });
+		}
 		this.local.x = travel.x; this.local.y = travel.y;
 		this.local.fx = msg.dx; this.local.fy = msg.dy;
 		this.dashTravel = elapsed < DASH.duration ? { x: msg.dx, y: msg.dy, left: DASH.duration - elapsed } : null;
 		this.dashReadyAt = msg.readyAt;
-		this.dashSyncAt = msg.readyAt - (Number.isFinite(msg.cooldown) ? msg.cooldown : this.dashCooldown()) + DASH.duration;
+		this.dashSyncAt = start + DASH.duration;
 		this.clampLocal();
+	}
+
+	// Время удара хранится в mob: возврат за попадание одинаково меняет readyAt
+	// и cooldown. Координаты берём из удара, даже если герой уже у стены.
+	trackSpearRams(snap, previous) {
+		if (this.ruleset === 'living' || !snap.fx.length) return;
+		for (const [pid, epoch, readyAt, left, cooldown] of snap.mob) {
+			if (!epoch || this.players.get(pid)?.hero !== 'spearmaiden') continue;
+			if (previous?.mob.some(m => m[0] === pid && m[1] === epoch)) continue;
+			const start = readyAt - cooldown;
+			if (!Number.isFinite(start)) continue;
+			const row = snap.pMap.get(pid);
+			let index = snap.fx.findIndex(ev => ev?.[0] === 'buildbeam' && ev[5] === pid);
+			if (index < 0 && row && left > 0 && left <= DASH.duration) {
+				index = legacyRamBeam(snap.fx, row, left);
+			}
+			if (index < 0) continue;
+			// Снимаем ровно один луч. В том же снимке может быть и луч Призмы.
+			const beam = snap.fx[index];
+			snap.fx = snap.fx.slice(0, index).concat(snap.fx.slice(index + 1));
+			snap.ramStart = Math.max(snap.ramStart ?? -Infinity, start);
+			if (epoch <= (this.spearRamEpochs.get(pid) ?? 0)) continue;
+			const [, x, y, endX, endY] = beam, dx = endX - x, dy = endY - y;
+			const length = Math.hypot(dx, dy);
+			this.spearRamEpochs.set(pid, epoch);
+			this.spearRams.set(pid, { epoch, start, x, y, ux: dx / length, uy: dy / length });
+		}
 	}
 
 	clampLocal() {
@@ -1772,7 +1837,7 @@ export class Game {
 				return false;
 			});
 			// Effects play when the render clock reaches their snapshot; never lag more than two snapshots.
-			if (s.applied) continue;
+			if (s.applied || rt < s.ramStart) continue;
 			// A contact right at the packet boundary must wait for the same
 			// clock as the crest, even within the usual 1 ms FX tolerance.
 			if ((s.beforeBreakEnemies || s.beforeBreakGems) && rt < s.tm) continue;
@@ -2578,6 +2643,7 @@ export class Game {
 			p.vy *= 0.9;
 			return p.t < p.life;
 		});
+		for (const [pid, ram] of this.spearRams) if (this.view.tm - ram.start >= RAM_TURF_LIFE) this.spearRams.delete(pid);
 		compact(this.zaps, (z) => (z.t += dt) < 0.25);
 		compact(this.coals, (c) => (c.t += dt) < COAL_LIFE);
 		compact(this.arcs, (s) => (s.t += dt) < s.life);
