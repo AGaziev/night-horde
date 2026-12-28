@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { Room } from './game.js';
+import { sendSmithy } from './smithy.js';
+import { EventSlots } from './event-slots.js';
+import { nextMoment, stepMoment } from './evolution-moment.js';
 import { Input } from '../public/js/input.js';
 import { HEROES } from '../public/shared/content.js';
 import { EVOLUTION, evolutionCards } from '../public/shared/evolutions.js';
@@ -128,13 +131,13 @@ test('#672: T changes the current offer, R reads it only in solo, the previous I
 	assert.match(get('smithy-read').textContent, /бой/);
 	key('KeyT');
 	assert.deepEqual(sent.pop(), { t: 'smithy', id: 'a', i: -1 });
-	const alt = { ...first, choice: { id: 'b', options: ['fly', 'edge', 'width'] }, reward: null, rerolls: 2 };
+	const alt = { ...first, choice: { id: 'b', options: ['fly', 'edge', 'width'] }, reward: null, rerolls: 2, rev: 3 };
 	hud.receive(alt);
-	hud.receive(first);
+	hud.receive({ ...first, rev: 2 });
 	assert.match(get('smithy-skip').textContent, /2/);
 	assert.match(get('smithy-options').children[0].textContent, /Закроет.*Литая рукоять/);
 	assert.equal(game.smithy.pending, 1);
-	hud.receive({ ...alt, rerolls: 0, choice: { ...alt.choice, id: 'd' } });
+	hud.receive({ ...alt, rev: 4, rerolls: 0, choice: { ...alt.choice, id: 'd' } });
 	key('KeyT');
 	assert.equal(sent.length, 0);
 	assert.ok(get('smithy-skip').disabled || get('smithy-skip').hidden);
@@ -523,4 +526,63 @@ test('#692: an evolution shows its movement and one line, after the pick the lin
 	assert.ok(hud.learn.textContent.includes(evolutionBriefs.ranks[1]));
 	hud.receive({ ...taken, tm: 26, reward: null });
 	assert.equal(hud.learn.hidden, true);
+});
+
+// Сообщения идут от настоящей комнаты к настоящей панели и обратно.
+function duel(t) {
+	const box = [], room = new Room('GIFT', (pid, msg) => { if (pid === 1) box.push(structuredClone(msg)); },
+		{ smithy: true, forgeItems: true, forgeLevels: true });
+	room.addPlayer(1, 'Герой', 'spearmaiden');
+	assert.ok(room.start());
+	const view = scene(t), h = room.heroes.get(1);
+	const deliver = () => { for (const msg of box.splice(0)) if (msg.t === 'smithy') view.hud.receive(msg); };
+	const answer = () => { for (const msg of view.sent.splice(0)) room.handle(1, msg); deliver(); };
+	room.addXp(h, 400);
+	sendSmithy(room, h);
+	deliver();
+	return { ...view, room, h, deliver, answer };
+}
+
+test('Подаренный переброс доходит до панели, выбор и эволюция идут дальше', t => {
+	const { room, h, hud, game, key, deliver, answer } = duel(t);
+	room.handle(1, { t: 'evolution-ready' });
+	deliver();
+	room.eventSlots = new EventSlots(room);
+	room.eventSlots.route = { id: 'seals', at: 0, done: 2, points: [] };
+	room.eventSlots.finishRoute(true);
+	assert.equal(h.rerolls, 4);
+	deliver();
+	assert.equal(game.smithy.rerolls, 4);
+	const taken = h.smithy.picks.length;
+	key('Digit2');
+	answer();
+	assert.equal(h.smithy.picks.length, taken + 1);
+	assert.equal(hud.pending, null);
+	assert.deepEqual(game.smithy.picks, h.smithy.picks);
+	room.time = nextMoment(room, h);
+	assert.equal(stepMoment(room, h), true);
+	sendSmithy(room, h);
+	deliver();
+	assert.equal(game.smithy.flight.id, h.flight.id);
+});
+
+test('Пропавший ответ не запирает руку, повтор не берёт карту дважды', t => {
+	const { room, h, hud, key, sent, clock, deliver } = duel(t);
+	const taken = h.smithy.picks.length;
+	key('Digit1');
+	const [lost] = sent.splice(0);
+	clock.tick(2900);
+	hud.sync();
+	key('Digit1');
+	assert.deepEqual(sent, []);
+	clock.tick(200);
+	hud.sync();
+	key('Digit1');
+	const [again] = sent.splice(0);
+	assert.deepEqual(again, lost);
+	room.handle(1, lost);
+	room.handle(1, again);
+	deliver();
+	assert.equal(h.smithy.picks.length, taken + 1);
+	assert.equal(hud.pending, null);
 });

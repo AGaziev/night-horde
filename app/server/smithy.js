@@ -134,7 +134,7 @@ export function sendSmithy(room, h, reward = null, heal = 0) {
 	if (reward && (h.smithy.items || reward !== 'pick')) h.smithyRewards.push([Math.round(room.time * 10) / 10, reward]);
 	const next = nextStep(room.smithyClock);
 	room.send(h.pid, {
-		t: 'smithy', ...smithyBuild(h.smithy), tm: roundTime(room.time), choice: h.smithyChoice,
+		t: 'smithy', rev: room.smithyRev = (room.smithyRev ?? 0) + 1, ...smithyBuild(h.smithy), tm: roundTime(room.time), choice: h.smithyChoice,
 		// `aidSpent` only grows, so a late packet can't put a used bandage back into the HUD.
 		...(h.momentIndex !== undefined ? { flight: h.flight ? { ...h.flight } : null, flightRevision: h.flightRevision ?? 0, nextFlight: nextMoment(room, h) } : {}),
 		...(h.smithy.levels ? { pending: pending(h), rerolls: h.rerolls, aid: h.vitals.aid, aidSpent: h.vitals.spent }
