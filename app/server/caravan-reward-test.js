@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Room } from './game.js';
 import { CARAVAN, updateCaravan, claimCaravan, caravanGuardKilled, closeCaravan } from './caravans.js';
-import { passiveStep, passiveValue, RARITIES, xpForNext } from '../public/shared/content.js';
+import { EMBERS, EVOS, MAX_LEVEL, passiveStep, passiveValue, RARITIES, xpForNext } from '../public/shared/content.js';
 
 function fixed(value, action) { const old = Math.random; Math.random = () => value; try { return action(); } finally { Math.random = old; } }
 function encounter(n = 2, mode = 'night') {
@@ -62,7 +62,7 @@ test('caravan: max/noRarity pool grants one visible logged reroll, refreshes ope
 	const { r, hs, sent } = encounter(), [h] = hs; clear(r, h);
 	h.weapons = new Map([['whip', { lvl: 5, t: 0 }]]); h.passives = new Map([['might', 5], ['echo', 1], ['coil', 1], ['ashseal', 1]]);
 	h.pval = { might: passiveValue('might', 5) }; h.rerolls = 3; r.recalcMods(h); assert.equal(r.reforgePool(h).length, 0);
-	r.grantOffer(h); h.queue = 2; const offer = structuredClone(h.offer), epoch = h.offerEpoch;
+	fixed(0, () => r.grantOffer(h)); h.queue = 2; const offer = structuredClone(h.offer), epoch = h.offerEpoch;
 	touch(r, h); assert.equal(h.rerolls, 4); assert.deepEqual(h.offer, offer); assert.equal(h.offerEpoch, epoch); assert.equal(h.queue, 2);
 	assert.deepEqual(h.lastReforge, { t: 'reforge', source: 'caravan', result: null, fallback: { kind: 'reroll', amount: 1 } });
 	assert.equal(sent.findLast(x => x.pid === h.pid && x.msg.t === 'lvl').msg.rerolls, 4);
@@ -71,6 +71,9 @@ test('caravan: max/noRarity pool grants one visible logged reroll, refreshes ope
 	assert.ok(!log.summary.join('\n').includes('undefined'));
 	const before = resources(r, h); r.resync(h.pid); touch(r, h); assert.deepEqual(resources(r, h), before);
 	assert.deepEqual(sent.findLast(x => x.pid === h.pid && x.msg.t === 'reforge').msg, h.lastReforge);
+	fixed(.99, () => r.handle(h.pid, { t: 'reroll', offerEpoch: epoch }));
+	assert.equal(h.rerolls, 3);
+	assert.notDeepEqual(h.offer.map(c => c.id), offer.map(c => c.id));
 });
 
 test('caravan: open duo rebases before XP queues a new offer, old epoch is rejected, fresh fusion uses rewarded levels', () => {
@@ -106,4 +109,89 @@ test('caravan: reaching an expired or finale event cannot grant any partial team
 		touch(r, hs[0]); assert.equal(c.status, 'expired'); assert.equal(claimCaravan(r), false);
 		assert.deepEqual(hs.map(h => resources(r, h)), before);
 	}
+});
+
+function exhaustedBuild(r, h, lastEvolution) {
+	const evolutions = ['crescent', 'swarm', 'bladestorm', 'millstones', 'tempest', lastEvolution];
+	h.weapons = new Map(evolutions.map(id => [id, { lvl: 1, t: 0 }]));
+	h.evolved = new Set(evolutions.map(id => EVOS[id].from));
+	h.passives = new Map(evolutions.map(id => [EVOS[id].requires, MAX_LEVEL]));
+	r.recalcMods(h);
+	h.hp = h.maxHp * .75;
+	h.level = 30;
+	h.xp = 0;
+	h.rerolls = 0;
+	assert.equal(r.reforgePool(h).length, 0);
+}
+
+for (const alreadyOpen of [true, false]) {
+	test(`#78: исчерпанные улучшения, ${alreadyOpen ? 'открытый выбор' : 'первый следующий уровень'}`, () => {
+		const { r, hs, sent } = encounter(), [h] = hs;
+		clear(r, h);
+		exhaustedBuild(r, h, alreadyOpen ? 'tocsin' : 'fireworks');
+		if (alreadyOpen) {
+			r.grantOffer(h);
+			r.grantOffer(h);
+			assert.deepEqual(h.offer, r.emberCards(h, 3));
+		}
+		const offer = structuredClone(h.offer), epoch = h.offerEpoch, queue = h.queue;
+		const damage = h.mods.dmgMul, hp = h.hp, need = r.xpNeed(h);
+		touch(r, h);
+		assert.deepEqual(h.offer, offer);
+		assert.equal(h.offerEpoch, epoch);
+		assert.equal(h.queue, queue);
+		assert.equal(h.rerolls, 0);
+		assert.equal(h.xp, need * .25);
+		assert.equal(h.hp, hp + h.maxHp * .2);
+		assert.deepEqual(h.embers, { ember_dmg: 1 });
+		assert.equal(h.mods.dmgMul, damage + EMBERS.ember_dmg.value);
+		assert.deepEqual(h.lastReforge.fallback, { kind: 'ember_dmg', amount: 1 });
+		assert.deepEqual(sent.findLast(x => x.pid === h.pid && x.msg.t === 'emb').msg.e, h.embers);
+		assert.match(r.runLog.build(r, false).summary.join('\n'), /награды каравана: Угли ярости/);
+
+		const before = resources(r, h);
+		assert.equal(claimCaravan(r), false);
+		r.resync(h.pid);
+		assert.deepEqual(resources(r, h), before);
+		assert.deepEqual(h.embers, { ember_dmg: 1 });
+		assert.equal(h.mods.dmgMul, damage + EMBERS.ember_dmg.value);
+		assert.deepEqual(sent.findLast(x => x.pid === h.pid && x.msg.t === 'reforge').msg, h.lastReforge);
+
+		if (alreadyOpen) r.handle(h.pid, { t: 'pick', i: 1, offerEpoch: epoch });
+		else r.addXp(h, need - h.xp);
+		assert.deepEqual(h.offer, r.emberCards(h, 3));
+		assert.equal(h.offer[0].level, 2);
+		assert.equal(h.queue, 0);
+	});
+}
+
+test('#78: лечение от груза делает переброс карты лечения полезным', () => {
+	const { r, hs } = encounter(), [h] = hs;
+	clear(r, h);
+	exhaustedBuild(r, h, 'tocsin');
+	h.hp = h.maxHp * .4;
+	h.xp = r.xpNeed(h) * .8;
+	touch(r, h);
+	assert.equal(h.offer[2].kind, 'heal');
+	assert.equal(h.rerolls, 1);
+	r.handle(h.pid, { t: 'reroll', offerEpoch: h.offerEpoch });
+	assert.equal(h.rerolls, 0);
+	assert.deepEqual(h.offer, r.emberCards(h, 3));
+});
+
+test('#78: из трёх углей переброс возвращает отложенную эволюцию', () => {
+	const { r, hs } = encounter(), [h] = hs;
+	clear(r, h);
+	exhaustedBuild(r, h, 'tocsin');
+	h.weapons.delete('tocsin');
+	h.evolved.delete('aura');
+	h.weapons.set('aura', { lvl: MAX_LEVEL, oc: 1, t: 0 });
+	h.duoDefer.tocsin = h.offerNo + 2;
+	r.grantOffer(h);
+	assert.deepEqual(h.offer, r.emberCards(h, 3));
+	touch(r, h);
+	assert.equal(h.rerolls, 1);
+	r.handle(h.pid, { t: 'reroll', offerEpoch: h.offerEpoch });
+	assert.equal(h.rerolls, 0);
+	assert.equal(h.offer[0].id, 'tocsin');
 });
