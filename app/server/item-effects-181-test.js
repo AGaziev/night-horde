@@ -24,7 +24,7 @@ test('smoke excludes its edge, horn includes it and lasts five seconds', () => {
 	b.x = 340;
 	c.x = 341;
 	r.useHorn(h);
-	assert.deepEqual(r.fx.at(-1), ['horn', 1, 0, 0, 340, 5]);
+	assert.deepEqual(r.fx.at(-1), ['horn', 1, 0, 0, 340, 5, [1, 2]]);
 	assert.equal(b.hornT, r.time + 5);
 	assert.ok(!(c.hornT > r.time));
 	r.time++;
@@ -75,8 +75,8 @@ for (const lite of [false, true]) {
 		const events = [];
 		g.onEvent = (...a) => events.push(a);
 		g.effect(['smoke', 10, 20, 140, 3]);
-		g.effect(['horn', 2, 300, 10, 340, 5]);
-		assert.deepEqual(events, [['horn', 2]]);
+		g.effect(['horn', 2, 300, 10, 340, 5, [2]]);
+		assert.deepEqual(events, [['horn', 2, [2]]]);
 		assert.equal(g.rings.length, 0);
 		for (const [t, smoke, horn] of [[0.055, 0, 0], [0.165, 1, 1], [0.205, 2, 1], [0.275, 3, 2]]) {
 			assert.deepEqual(draw(t), [['item_smoke', smoke, 10, 20, 282, 1], ['item_horn', horn, 300, 10, 682, 1]]);

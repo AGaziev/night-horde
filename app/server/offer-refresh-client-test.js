@@ -29,6 +29,10 @@ class Node {
 	get className() { return [...this.classes].join(' '); }
 	set textContent(v) { for (const c of this.children) c.parent = null; this.text = v; this.children = []; }
 	get textContent() { return this.text ?? ''; }
+	get firstElementChild() { return this.children[0]; }
+	querySelector(sel) { return this.querySelectorAll(sel)[0] ?? null; }
+	remove() { this.parent.children.splice(this.parent.children.indexOf(this), 1); this.parent = null; }
+	before(node) { node.parent = this.parent; this.parent.children.splice(this.parent.children.indexOf(this), 0, node); }
 	appendChild(child) { child.parent = this; this.children.push(child); return child; }
 	append(...nodes) { for (const n of nodes) this.appendChild(n); }
 	addEventListener() {}
@@ -49,7 +53,11 @@ async function harness() {
 	const nodes = new Map(), node = (id) => { if (!nodes.has(id)) nodes.set(id, new Node()); return nodes.get(id); };
 	const saved = { document: globalThis.document, now: performance.now, setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout, Option: globalThis.Option };
 	let clock = 0, timers = [];
-	globalThis.document = { getElementById: node, createElement: (tag) => new Node(tag), querySelectorAll: () => [], activeElement: null };
+	globalThis.document = {
+		getElementById: node, createElement: (tag) => new Node(tag),
+		createTextNode: text => Object.assign(new Node('#text'), { textContent: text }),
+		querySelectorAll: () => [], activeElement: null,
+	};
 	performance.now = () => clock;
 	// The Altar swap list uses `new Option(text, value)`, which Node lacks.
 	globalThis.Option = class extends Node { constructor(text = '', value = '') { super('option'); this.text = text; this.value = value; } };
@@ -349,5 +357,50 @@ test('#83: a swap refresh moves focus from the disabled «Заменить» to 
 		assert.equal(ui.showOffer(again), false);
 		assert.notEqual(controls(1).select, after.select, 'the card was redrawn');
 		assert.equal(document.activeElement, controls(1).select);
+	} finally { restore(); }
+});
+
+test('свежий lvl меняет только «Сейчас» при прежней тройке и уровнях', async () => {
+	const { ui, Game, box, advance, reveals, restore } = await harness();
+	try {
+		const sent = [], r = new Room('DUO', (pid, msg) => sent.push({ pid, msg: JSON.parse(JSON.stringify(msg)) }));
+		r.addPlayer(1, '1', 'knight'); r.start();
+		const h = r.heroes.get(1);
+		h.weapons = new Map(['whip', 'lightning'].map(id => [id, { lvl: 3, t: 0 }]));
+		r.updateCombos(h);
+		r.sampleDamage(h);
+		r.time = 6; h.dmgBy.whip = 600;
+		h.offer = fixed(0.5, () => r.makeChoices(h));
+		assert.equal(h.offer.length, 3);
+		assert.equal(h.offer[0].kind, 'duo');
+		h.offerSpin = true; h.queue = 2; r.sendOffer(h);
+		const { deliver, game } = wire(ui, Game, r, sent, h.pid);
+		deliver();
+		const line = () => box.children[0].querySelectorAll('.card-now')[0];
+		assert.match(line().children.at(-1).textContent, /100 урона\/с/);
+		advance(700);
+		const deadlines = [...ui.readyAt];
+		ui.syncOfferDowned(true, game.offer.pending);
+		assert.ok(ui.offerDeferred());
+		const card = box.children[0].querySelector('button');
+		ui.setBanMode(true);
+		for (const now of [undefined, 150, 0]) {
+			h.offer[0].now = now;
+			r.sendOffer(h);
+			deliver();
+			assert.equal(game.offer.choices[0].now, now);
+			if (now === undefined) {
+				ui.syncOfferDowned(false, game.offer.pending);
+				assert.ok(ui.offerOpen());
+				card.focus();
+				assert.equal(line(), undefined, 'устаревшая строка исчезла до первого кадра');
+			} else assert.equal(line().children.at(-1).textContent, `: ${now} урона/с`);
+			assert.equal(box.children[0].querySelector('button'), card);
+			assert.equal(document.activeElement, card);
+			assert.equal(ui.banMode, true);
+			assert.deepEqual(ui.readyAt, deadlines);
+		}
+		advance(500);
+		assert.deepEqual(reveals, [0, 1]);
 	} finally { restore(); }
 });

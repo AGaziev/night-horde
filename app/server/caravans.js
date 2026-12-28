@@ -1,7 +1,7 @@
-import { enemyHpScale } from '../public/shared/content.js';
+import { enemyHpScale, HEAL_OFFER_HP } from '../public/shared/content.js';
 
 export const CARAVAN = Object.freeze({
-	from: .35, until: .55, speed: 45, route: 900, pursuit: 720, leash: 520, preparation: 1.2,
+	from: .35, until: .55, speed: 45, route: 900, pursuit: 720, leash: 520, preparation: 1.2, healShare: .2,
 	spawnMin: 2600, spawnMax: 3200, minDistance: 2200, routeDistance: 1800, world: 99000,
 	hp: 1.6, damage: 1.25, shotLife: 2.4, shotRange: 720,
 });
@@ -86,11 +86,16 @@ export function claimCaravan(room) {
 	c.status = 'claimed';
 	clearShots(room, c);
 	for (const h of room.heroes.values()) {
+		// Опыт может открыть выбор с лечением, а груз — восстановить здоровье до переброса.
+		const healThreshold = h.maxHp * HEAL_OFFER_HP;
+		const crossesHealThreshold = h.st === 0 && h.hp < healThreshold && h.hp + h.maxHp * CARAVAN.healShare >= healThreshold;
+		const deferFallback = crossesHealThreshold && !room.isLiving && !h.smithy && !room.reforgePool(h).length;
 		if (room.isLiving) room.livingAward(h,c.cargo,'caravan');
-		else room.legendaryReforge(h, 'caravan');
+		else if (!deferFallback) room.legendaryReforge(h, 'caravan');
 		room.addLevelShare(h, .25);
-		if (room.isLiving) room.healLiving(h,h.maxHp * .2);
-		else if (h.st === 0) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * .2);
+		if (room.isLiving) room.healLiving(h,h.maxHp * CARAVAN.healShare);
+		else if (h.st === 0) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * CARAVAN.healShare);
+		if (deferFallback) room.legendaryReforge(h, 'caravan');
 	}
 	return true;
 }
