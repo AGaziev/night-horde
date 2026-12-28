@@ -248,10 +248,19 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 			onPickClose?.(false);
 			setOpen(panel.hidden);
 		});
-		// Native dialogs remember the focused element at showModal(), before the item is hidden.
+		// Диалог запомнит кнопку в шапке на случай, если пункт исчезнет при смене режима.
 		panel.addEventListener('click', e => {
 			if (e.target.closest('button')) setOpen(false, true);
 		}, true);
+		for (const item of panel.querySelectorAll('[aria-controls="camp-circle-dialog"], [aria-controls="camp-role-dialog"]')) {
+			const dialog = $(item.getAttribute('aria-controls'));
+			dialog.addEventListener('cancel', e => {
+				e.preventDefault();
+				dialog.close();
+				setOpen(true);
+				item.focus({ preventScroll: true });
+			});
+		}
 		dropdown.addEventListener('keydown', e => {
 			if (e.key === 'Escape' && !panel.hidden) {
 				e.preventDefault();
@@ -307,11 +316,14 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 			if (!rule.hidden && !rule.contains(e.target) && e.target !== ruleFrom && !ruleFrom?.contains?.(e.target)) hideRule(false);
 		});
 	}
-	function showRule(anchor, lines) {
-		if (!rule) return;
+	function setRuleText(lines) {
 		const text = lines.filter(Boolean);
 		ruleText.replaceChildren(...text.map((t) => mk(doc, 'span', 'camp-rule-line', t)));
 		rule.setAttribute('aria-label', text[0] ?? '');
+	}
+	function showRule(anchor, lines) {
+		if (!rule) return;
+		setRuleText(lines);
 		ruleFrom = anchor;
 		anchor?.setAttribute?.('aria-expanded', 'true');
 		rule.hidden = false;
@@ -534,16 +546,20 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 	function drawConds() {
 		if (!conds || !last) return;
 		const isHost = last.host === me;
-		const hadFocus = conds.contains(doc.activeElement);
+		const readingConditions = ruleFrom?.dataset.ruleKey === 'conds';
+		const hadFocus = conds.contains(doc.activeElement) || (isHost && readingConditions && rule.contains(doc.activeElement));
 		conds.replaceChildren();
 		const box = mk(doc, 'button', 'camp-conds-row');
 		box.type = 'button';
 		box.dataset.ruleKey = 'conds';
+		const chips = conditionChips(last);
+		const words = chips.map(c => c.title);
 		if (!isHost) {
 			box.setAttribute('aria-haspopup', 'dialog');
-			box.addEventListener('click', () => showRule(box, ['Условия комнаты', ...conditionChips(last).map((c) => c.title)]));
+			box.setAttribute('aria-expanded', String(readingConditions));
+			box.addEventListener('click', () => showRule(box, ['Условия комнаты', ...words]));
 		} else {
-			box.type = 'button';
+			if (readingConditions) hideRule(false);
 			box.setAttribute('aria-expanded', String(!!settings?.open));
 			box.setAttribute('aria-controls', 'lobby-settings');
 			box.addEventListener('click', () => {
@@ -553,8 +569,6 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 				if (settings.open) settings.querySelector('button:enabled, input:enabled')?.focus();
 			});
 		}
-		const chips = conditionChips(last);
-		const words = chips.map(c => c.title);
 		box.textContent = last.ruleset === HORDE ? 'Орда против героев · 15 мин' : words[0];
 		for (const chip of chips) {
 			if (chip.icon === 'time' || chip.icon === 'horde' || (chip.icon === 'map' && (last.map ?? DEFAULT_MAP) === DEFAULT_MAP)) continue;
@@ -566,6 +580,10 @@ export function setupCamp({ doc = document, win = window, onShop = () => {}, onP
 		const title = isHost ? 'Настройки комнаты' : 'Условия комнаты';
 		box.title = [title, ...words].join('\n');
 		box.setAttribute('aria-label', title + ': ' + words.join(' · '));
+		if (readingConditions && !isHost) {
+			if (ruleFrom.getAttribute('aria-label') !== box.getAttribute('aria-label')) setRuleText([title, ...words]);
+			ruleFrom = box;
+		}
 		conds.append(box);
 		if (hadFocus) box.focus({ preventScroll: true });
 	}

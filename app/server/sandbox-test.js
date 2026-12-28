@@ -8,7 +8,7 @@ import { HEROES, TICK_HZ } from '../public/shared/content.js';
 import { evolutionBriefs } from '../public/shared/card-brief.js';
 import { bagOf, common } from '../public/shared/arsenal.js';
 import { evolutionCards, evolutionPairs, evolutionTraits } from '../public/shared/evolutions.js';
-import { sandboxCards, sandboxProof } from '../public/shared/sandbox.js';
+import { sandboxCards, sandboxHint, sandboxProof } from '../public/shared/sandbox.js';
 
 const dt = 1 / TICK_HZ;
 // Whatever evolutions the heroes have now.
@@ -79,6 +79,15 @@ test('every hero can try three evolutions and the development of each', () => {
 	assert.equal(room.sandboxes.size, 0, 'a move of another hero is refused');
 });
 
+test('каждому действующему приёму соответствует подсказка, у снятых нет настроек поляны', () => {
+	const active = Object.keys(evolutionCards);
+	for (const id of Object.keys(evolutionTraits)) assert.ok(active.includes(id), id);
+	for (const id of active) {
+		const { move, line } = sandboxHint(id);
+		assert.ok(move && line, id);
+	}
+});
+
 test('a switch clears the meadow and leaves the hero where he stands', () => {
 	const { hub, run, got, open } = setup();
 	const box = open(A);
@@ -138,8 +147,11 @@ test('a lost connection freezes the meadow, the return puts the player back on i
 	hub.setOffline(2, false);
 	hub.welcome(2);
 	const kinds = sent.filter(([p]) => p === 2).map(([, m]) => m.t);
-	assert.ok(kinds.indexOf('lobby') >= 0 && kinds.indexOf('lobby') < kinds.indexOf('start'));
-	assert.equal(got(2, 'lobby')[0].players.find(p => p.pid === 2).sandbox, true);
+	assert.deepEqual(kinds.filter(k => ['lobby', 'circle', 'start'].includes(k)), ['lobby', 'circle', 'start']);
+	const mine = got(2, 'lobby')[0].players.find(p => p.pid === 2);
+	assert.ok(mine.putKey);
+	assert.equal(mine.putKey, hub.players.get(2).room.members.get(2).putKey);
+	assert.equal(mine.sandbox, true);
 	run(1);
 	assert.ok(box.time > time);
 	const first = JSON.parse(sent.find(([p, m]) => p === 2 && m.t === 's')[2]);
@@ -198,7 +210,7 @@ test('guests come in small groups and wait for a player who went away', () => {
 	h.weapons.clear();
 	let most = 0;
 	for (let i = 0; i < 40; i++) { run(1); most = Math.max(most, box.enemies.filter(e => !e.dead).length); }
-	assert.ok(most >= 7 && most <= 16, String(most));
+	assert.equal(most, 14, 'two groups of seven');
 	run(10);
 	box.enemies.length = 0;
 	run(20);

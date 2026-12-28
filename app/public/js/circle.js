@@ -55,6 +55,23 @@ export function setupCircle({ net, shop, sound = null, me = () => null, getName 
 	const open = $('circle-open');
 	let pending = null;
 
+	function cancelPending() {
+		if (pending) net.cancelQueued?.(pending.message);
+		pending = null;
+	}
+
+	// После F5 у новой страницы нет ожидающих команд. Общий кошелёк нужен также
+	// другим вкладкам: сверяем только запись этого игрока и сохраняем квитанции.
+	function reconcile(forget = false) {
+		const pid = me();
+		if (pending || pid == null) return;
+		if (laidMine()) {
+			shop.confirmReserve(pid, st.lobby?.code, () => me() === pid && laidMine());
+		} else {
+			shop.release(pid, forget, st.putKey);
+		}
+	}
+
 	function renderFire(mine, count, canPut) {
 		if (!widget) return;
 		const { box, label, put, reveal } = widget;
@@ -139,7 +156,7 @@ export function setupCircle({ net, shop, sound = null, me = () => null, getName 
 			net.send({ t: 'circle', op: 'take' });
 			return;
 		}
-		if (!shop.canReserve()) return;
+		if (net.connected === false || !shop.canReserve()) return;
 		// The guest wallet lock can outlive this room. Keep both controls inert until
 		// the server confirms the put, without inventing a local contribution.
 		const request = {};
@@ -147,7 +164,12 @@ export function setupCircle({ net, shop, sound = null, me = () => null, getName 
 		render();
 		sound?.bundlePut?.();
 		shop.reserve(me(), {
-			current: () => pending === request,
+			room: st.lobby?.code, putKey: st.putKey,
+			current: () => pending === request && net.connected !== false,
+			send(message) {
+				request.message = message;
+				net.send(message);
+			},
 			failed() {
 				if (pending !== request) return;
 				pending = null;
@@ -165,27 +187,30 @@ export function setupCircle({ net, shop, sound = null, me = () => null, getName 
 	scene?.addEventListener('close', render);
 
 	function leave() {
-		pending = null;
-		shop.release(me());
+		cancelPending();
 		st.lobby = null;
 		st.c = { laid: [], phase: 'idle' };
 		closeScene(scene);
+		reconcile(true);
 		render();
 	}
 
 	net.on('start', () => { if (st.lobby) leave(); });
-	// A reconnect only replays a nonempty circle, after the lobby packet.
+	// При возврате ждём снимок Круга, в том числе пустого.
 	net.on('welcome', () => {
-		pending = null;
+		cancelPending();
 		st.c = { laid: [], phase: 'idle' };
 		render();
 	});
-	function refused() {
+	function refused(forget = true) {
 		if (!pending) return;
-		pending = null;
-		shop.release(me());
+		cancelPending();
+		reconcile(forget);
 		render();
 	}
+	net.on('status', ({ connected }) => { if (!connected) refused(false); });
+	// К концу восстановления известны и состояние комнаты, и тип кошелька.
+	net.on('prog', () => queueMicrotask(() => reconcile()));
 	// Circle.put refusals have no op or code. Other room errors must never
 	// cancel the guest's reservation while its acknowledgement is in flight.
 	net.on('err', ({ msg, shop }) => {
@@ -193,14 +218,20 @@ export function setupCircle({ net, shop, sound = null, me = () => null, getName 
 			'Круг уже вскрыт', 'У костра нет места', 'Свёрток уже у костра', 'Свёртков нет — их дают будники',
 		].includes(msg)) refused();
 	});
-	net.on('send-error', ({ messages }) => {
-		if (messages.some(m => m.t === 'circle' && m.op === 'put')) refused();
+	net.on('send-error', ({ messages, unsent }) => {
+		if (pending && messages.includes(pending.message)) refused(!!unsent);
 	});
+	net.on('lobby', msg => { st.putKey = msg.players?.find(p => p.pid === me())?.putKey; });
 	net.on('circleVow', msg => { st.fulfilled = msg.id; });
 	net.on('circle', (msg) => {
-		if (msg.phase === 'open' || msg.laid?.some(l => l.pid === me())) pending = null;
-		else if (!pending) shop.release(me());
+		const wasMine = laidMine();
 		st.c = { laid: Array.isArray(msg.laid) ? msg.laid : [], phase: msg.phase, id: msg.id, left: msg.left, bundles: msg.bundles ?? [] };
+		const mine = st.c.laid.find(l => l.pid === me());
+		if (mine) {
+			if (mine.putKey) st.putKey = mine.putKey;
+			cancelPending();
+		}
+		reconcile(wasMine && !mine);
 		render();
 		showOpen();
 	});

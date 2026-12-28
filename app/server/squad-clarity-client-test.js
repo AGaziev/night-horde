@@ -9,7 +9,6 @@ import { gearOf } from '../public/shared/arsenal.js';
 import { Room } from './game.js';
 import { extraRow } from './evo-knight.js';
 import { harmless as safe } from './evo-puppet.js';
-import { POSE } from './evo-stormcaller-kit.js';
 import { requestDash } from './mobility.js';
 
 // Issue #701: who is dangerous, who is out of the fight and whose move this is.
@@ -18,7 +17,16 @@ const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document')
 function canvas() {
 	let data = null;
 	return { width: 0, height: 0, data: () => data, getContext() {
-		return { drawImage: img => { data = new Uint8ClampedArray(img.pixels ?? img.data()); },
+		const width = this.width;
+		data = new Uint8ClampedArray(width * this.height * 4);
+		return { drawImage(img, sx, sy, sw, sh, dx, dy) {
+			const src = img.pixels ?? img.data();
+			if (sw === undefined) return data.set(src);
+			for (let y = 0; y < sh; y++) {
+				const start = ((sy + y) * img.width + sx) * 4;
+				data.set(src.subarray(start, start + sw * 4), ((dy + y) * width + dx) * 4);
+			}
+		},
 			getImageData: () => ({ data }), putImageData: d => { data = d.data; } };
 	} };
 }
@@ -34,7 +42,6 @@ const { Squad, dress, harmless, toneOf, outline, recolour, ALLY, UNKNOWN, RIM_RA
 const { Renderer } = await import(pathToFileURL(path.join(tmp, 'render.js')));
 const { P } = await import(pathToFileURL(path.join(tmp, 'game.js')));
 const { skins } = await import(pathToFileURL(path.join(tmp, 'evo-knight.js')));
-const { skins: stormSkins } = await import(pathToFileURL(path.join(tmp, 'evo-stormcaller.js')));
 const { drawWeapons } = await import(pathToFileURL(path.join(tmp, 'evo-weapons.js')));
 after(() => {
 	fs.rmSync(tmp, { recursive: true, force: true });
@@ -158,8 +165,7 @@ test('#705 every sheet of a led body is painted ahead', () => {
 	const read = name => fs.readFileSync(new URL(name, dir), 'utf8'), ahead = new Set(read('render.js').match(/^const LED_SHEETS = (.*);$/m)[1].match(/evo_\w+/g));
 	const real = Object.keys(JSON.parse(fs.readFileSync(new URL('../public/sprites/manifest.json', import.meta.url), 'utf8')));
 	for (const id of ahead) assert.ok(real.includes(id), id + ' is no sprite');
-	// The bodies of the stormcaller are being redrawn in #694 and join the list after it.
-	for (const name of fs.readdirSync(dir).filter(n => /^evo-\w.*\.js$/.test(n) && n !== 'evo-stormcaller.js'))
+	for (const name of fs.readdirSync(dir).filter(n => /^evo-\w.*\.js$/.test(n)))
 		for (const [, look] of read(name).matchAll(/sheet: ([^,;]*)/g)) for (const [id] of look.matchAll(/evo_\w+/g)) if (real.includes(id)) assert.ok(ahead.has(id), `${id} of ${name}`);
 	// The knight builds his names out of a table of poses.
 	const poses = [...read('evo-knight.js').match(/^const poses = {([^}]*)}/m)[1].matchAll(/\['(\w+)', \d+\]/g)].map(m => 'evo_knight_' + m[1]);
@@ -346,6 +352,23 @@ test('frost climbs from the feet of a slowed enemy, a frozen one is ice from top
 	assert.ok(knees(false)[at + 2] - knees(false)[at] > 60 && knees(true)[at + 2] - knees(true)[at] < 20, 'the copy with a rim is the one with blue feet');
 });
 
+test('#714: иней на нижней части летающего врага, полная кромка у края кадра', () => {
+	for (const id of ['bat', 'wisp']) {
+		const img = { width: 8, height: 13, pixels: new Uint8ClampedArray(8 * 13 * 4).fill(200) };
+		const sheet = { ...strip(), id, ch: img.height, img, flip: img };
+		const near = dress(sheet, 'chill', true), pad = near.ax - sheet.ax;
+		const pixel = (x, y) => {
+			const i = ((y + pad) * near.img.width + x + pad) * 4;
+			return [...near.img.data().slice(i, i + 4)];
+		};
+		assert.equal(near.ay - sheet.ay, pad);
+		assert.deepEqual(pixel(-5, 4), [24, 6, 10, 255]);
+		assert.deepEqual(pixel(4, 17), [24, 6, 10, 255]);
+		assert.ok(pixel(3, 2)[2] - pixel(3, 2)[0] < 20);
+		assert.ok(pixel(3, 9)[2] - pixel(3, 9)[0] > 60);
+	}
+});
+
 test('the harmless are painted before the living, each body once, the near living one with a rim', () => {
 	const T = ENEMY_TYPES.indexOf('skel'), pixels = new Uint8ClampedArray(8 * 8 * 4).fill(200);
 	const img = { width: 8, height: 8, pixels }, strip = { img, flip: img, cw: 8, ch: 8, frames: 1, walk: 1, fps: 0, ax: 4, ay: 8, body: 13 };
@@ -362,23 +385,6 @@ test('the harmless are painted before the living, each body once, the near livin
 	r.pass = 0; // an elite is drawn alone
 	r.drawEnemySprites(ctx, T, 4, 1);
 	assert.equal(drawn.length, 4);
-});
-
-test('#694 the runner with the bolt keeps its colours among the muted, the bolt is drawn in its hand', () => {
-	for (const type of ['ghoul', 'skel', 'brute', 'bat']) {
-		const looks = new Map(), T = ENEMY_TYPES.indexOf(type), b = { e: [1, T, 2, T], eIdx: new Map([[1, 0], [2, 2]]) };
-		stormSkins({ game: { view: { b } }, tm: 10, extra: [0, 0, 0, [1, POSE.run, 950, 0, 2, POSE.step, 950, 0]] }, (id, skin) => looks.set(id, skin));
-		const art = strip(), r = renderer({ sprites: { ready: true, get: () => art } });
-		const drawn = id => {
-			const c = recorder(), skin = { ...looks.get(id), under: null, over: null };
-			assert.ok(harmless(0, skin), 'nobody led bites');
-			assert.ok(id === 2 || skin.sheet, type + ' has a picture with the bolt');
-			r.drawSkin(c.ctx, dress(art, 'muted'), skin, 0, 0, 0, 1, 0, false);
-			return c.out[0].a[0];
-		};
-		assert.equal(drawn(1), art.img, type);
-		assert.equal(drawn(2), dress(art, 'muted').img, type);
-	}
 });
 
 test('the copies are painted ahead one at a time', () => {

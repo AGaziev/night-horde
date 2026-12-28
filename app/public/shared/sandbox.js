@@ -16,5 +16,5 @@ export const sandboxProof = id => list(evolutionTraits[id]?.proof) ?? [id];
 // The movement to repeat and what it does. Without a brief: no movement and the first sentence of the card.
 export function sandboxHint(id) {
 	const [move, line] = list(evolutionBriefs[id]) ?? [];
-	return { move: Object.hasOwn(MOVES, move ?? '') ? move : null, line: line || String(evolutionCards[id][3] ?? '').split(/(?<=[.!?])\s/)[0] };
+	return { move: Object.hasOwn(MOVES, move ?? '') ? move : null, line: evolutionTraits[id]?.hint || line || String(evolutionCards[id][3] ?? '').split(/(?<=[.!?])\s/)[0] };
 }

@@ -3,7 +3,7 @@ export { DASH, clipDash, dashBounds } from './mobility.js';
 import { CONFLUENCES } from './confluences.js';
 
 // The one place for the game version: run logs, summaries and /api/runs read it. Bump on every release.
-export const GAME_VERSION = 'v100';
+export const GAME_VERSION = 'v102.1';
 // #662: this default ships in the versioned app archive. Switch it off for a classic-rules release.
 export const SMITHY_DEFAULT = true;
 export const smithyEnabled = setting => setting === '0' ? false : setting === '1' ? true : SMITHY_DEFAULT;
@@ -632,6 +632,9 @@ export const ITEM_LEVEL = 3;
 // A duo part: a weapon, or an item that works as a catalyst (#151).
 export const partDef = (id) => WEAPONS[id] ?? ITEM_ATTACKS[id];
 
+const cloverDescription = '+{v}% к редкости карточек и «Кузне удачи»; +5% урона за уровень. '
+	+ 'С 5-го уровня, если есть карточки оружия или артефактов с редкостью, хотя бы одна из них будет редкой или лучше.';
+
 // Passive multipliers are applied per level (value * level). `tpl` shows the value one card adds ({v}, see passiveDesc);
 // `noRarity` passives (integer steps) keep their level table and get no card rarity.
 // `bonus`: a fixed side effect per level, untouched by card rarity (luck artifacts get a combat use).
@@ -646,15 +649,15 @@ export const PASSIVES = {
 	regen: { name: 'Восстановление', icon: '✚', desc: '+0.5 здоровья в секунду', tpl: '+{v} здоровья в секунду', stat: 'regen', perLevel: 0.5 },
 	crit: { name: 'Острота', icon: '✧', desc: '+6% шанс крита (×2 урона)', tpl: '+{v}% шанс крита (×2 урона)', stat: 'critChance', perLevel: 0.06 },
 	echo: { name: 'Эхо', icon: '≋', desc: '+1 снаряд, лужа, удар или клинок (+2 с 4 ур.)', stat: 'amount', values: [1, 1, 1, 2, 2], noRarity: true },
-	hourglass: { name: 'Песочные часы', icon: '⧗', desc: '+12% длительности луж, холода и заморозки', tpl: '+{v}% длительности луж, холода и заморозки', stat: 'durMul', perLevel: 0.12 },
+	hourglass: { name: 'Песочные часы', icon: '⧗', desc: '+12% длительности луж, холода, заморозки и дыма', tpl: '+{v}% длительности луж, холода, заморозки и дыма', stat: 'durMul', perLevel: 0.12 },
 	mail: { name: 'Кольчуга', icon: '⛨', desc: 'Броня: −1 к каждому полученному удару', tpl: 'Броня: −{v} к каждому полученному удару', stat: 'armor', perLevel: 1 },
 	ember: { name: 'Уголёк', icon: '♨', desc: 'Часть урона удара догорает за 3 с. Жар не поджигает. Огонь даёт в 1,5 раза больше жара. При гибели врага угли могут перескочить на соседа', tpl: '+{v}% урона удара догорает за 3 с. Жар не поджигает. Огонь даёт в 1,5 раза больше жара. При гибели врага угли могут перескочить на соседа', stat: 'emberHeat', perLevel: 0.06 },
 	frostcore: { name: 'Ледяное сердце', icon: '❆', desc: '+10% силы контроля; замедленные получают +6% урона за уровень', tpl: '+{v}% силы контроля; замедленные получают +6% урона за уровень', stat: 'ctrlMul', perLevel: 0.10, extra: { chillVuln: [0.06, 0.12, 0.18, 0.24, 0.30] } },
 	luck: { name: 'Подкова', icon: 'Ω', sprite: 'icon_luck.png', desc: '+15% к находкам: сундуки и предметы с элиты, золотые кристаллы; +4% крита за уровень', tpl: '+{v}% к находкам: сундуки и предметы с элиты, золотые кристаллы; +4% крита за уровень', stat: 'luck', perLevel: 0.15, bonus: { critChance: 0.04 } },
-	clover: { name: 'Клевер', icon: '🍀', sprite: 'icon_clover.png', desc: '+20% к редкости карточек и «Кузне удачи»; +5% урона за уровень; на 5 ур. — редкая карточка в каждом выборе', tpl: '+{v}% к редкости карточек и «Кузне удачи»; +5% урона за уровень; на 5 ур. — редкая карточка в каждом выборе', stat: 'fortune', perLevel: 0.20, bonus: { dmgMul: 0.05 } },
+	clover: { name: 'Клевер', icon: '🍀', sprite: 'icon_clover.png', desc: cloverDescription.replace('{v}', '20'), tpl: cloverDescription, stat: 'fortune', perLevel: 0.20, bonus: { dmgMul: 0.05 } },
 	lens: { name: 'Гранёная линза', icon: '◈', desc: 'Попадания по следующим целям одной атаки сильнее', tpl: '+{v}% урона по следующим целям одной атаки', stat: 'piercePower', perLevel: 0.12 },
 	coil: { name: 'Грозовая катушка', icon: 'ϟ', desc: 'Убийство электрическим ударом пересылает молнию ближайшему врагу. С уровнем разряд бьёт дальше, до трёх прыжков.', stat: 'coil', values: [1, 1, 2, 2, 3], noRarity: true },
-	counterweight: { name: 'Противовес', icon: '⚖', desc: 'Снижает контактный урон на месте. Блок Оберега заряжает следующий разряд', tpl: 'На месте −{v}% контактного урона. Блок Оберега заряжает следующий разряд', stat: 'brace', perLevel: 0.10 },
+	counterweight: { name: 'Противовес', icon: '⚖', desc: 'Снижает контактный урон на месте. Блок Оберега усиливает следующее попадание', tpl: 'На месте −{v}% контактного урона. Блок Оберега усиливает следующее попадание', stat: 'brace', perLevel: 0.10 },
 	ashseal: { name: 'Пепельная печать', icon: '☄', desc: 'Смерть горящего врага передаёт огонь соседям. С уровнем пожар расходится дальше', stat: 'ashHops', values: [1, 1, 2, 2, 3], noRarity: true },
 	// coop: offered only when the room has 2+ players.
 	bond: { name: 'Узы', icon: '∞', desc: '+5% урона за каждого союзника в 250 px (до 3); союзникам рядом +2%', tpl: '+{v}% урона за каждого союзника в 250 px (до 3); союзникам рядом +2%', stat: 'bond', perLevel: 0.05, coop: true },
@@ -672,7 +675,7 @@ export const ARTIFACT_COMBAT = {
 	mail: { bonus: { dmgMul: 0.025 }, text: '+2,5% урона оружия за уровень' },
 	frostcore: { bonus: { dmgMul: 0.02 }, text: '+2% урона оружия за уровень' },
 	lens: { bonus: { dmgMul: 0.025 }, text: '+2,5% урона первого попадания за уровень' },
-	counterweight: { bonus: { dmgMul: 0.025 }, text: '+2,5% урона оружия за уровень; заряд блока усиливает любую атаку' },
+	counterweight: { bonus: { dmgMul: 0.025 }, text: '+2,5% урона оружия за уровень' },
 };
 for (const [id, rule] of Object.entries(ARTIFACT_COMBAT)) {
 	const p = PASSIVES[id];
@@ -682,7 +685,7 @@ for (const [id, rule] of Object.entries(ARTIFACT_COMBAT)) {
 }
 PASSIVES.coil.desc = 'Убийство любым оружием выпускает разряд; электрические и резонансные атаки передают более сильную молнию. До трёх прыжков.';
 PASSIVES.ashseal.desc = 'Любая атака оставляет тлеющую печать. Смерть горящего врага передаёт огонь соседям; число поколений ограничено уровнем.';
-// Direct weapon + artifact synergies (5.3): shown as hints on cards, applied on the server.
+// Direct weapon/item + artifact synergies (5.3): shown as hints on cards, applied on the server.
 export const SYNERGIES = [
 	{ weapon: 'knives', passive: 'crit', desc: 'крит-нож пробивает ещё одного врага' },
 	{ weapon: 'orbit', passive: 'mail', desc: 'удар хоровода снимает 1 урона со следующего удара по вам (до 3)' },
@@ -695,7 +698,7 @@ export const SYNERGIES = [
 	{ weapon: 'prism', passive: 'lens', desc: 'луч получает третью ветвь' },
 	{ weapon: 'sickle', passive: 'lens', desc: 'удар на обратном пути сильнее по уже задетым целям' },
 	{ weapon: 'lightning', passive: 'coil', desc: 'убийство молнией запускает цепь разрядов' },
-	{ weapon: 'ward', passive: 'counterweight', desc: 'блок заряжает следующий электрический удар' },
+	{ relic: 'ward', passive: 'counterweight', desc: 'блок усиливает следующее попадание на 55%' },
 	{ weapon: 'bomb', passive: 'ashseal', desc: 'взрыв оставляет горящую зону' },
 ];
 // Reactions (5.3): enemy state + hit tag, from any player. Index = kind in the ['react', kind, x, y, r] event.
@@ -777,7 +780,7 @@ export const PASSIVE_BASE = 0.75;
 // Chest floors: an elite chest has at least a rare card, a boss chest at least an epic one.
 export const CHEST_FLOOR = { elite: 1, boss: 2 };
 // Fortune (Клевер, #207: Подкова no longer adds to it): weight of rarity i is w × (1 + fortune × i).
-// From level CLOVER_FLOOR_LEVEL of Клевер every level-up offer has at least one rare (or better) card.
+// Клевер V повышает редкость одной подходящей карточки, если все они обычные.
 export const CLOVER_FLOOR_LEVEL = 5;
 export const rarityWeights = (fortune = 0) => RARITIES.map((r, i) => r.w * (1 + Math.max(0, fortune) * i));
 export function rollRarity(fortune = 0, floor = 0, rnd = Math.random) {
@@ -1417,8 +1420,8 @@ export const DUOS = {
 		desc: 'Дуга клинка; рывок прорубает горящий коридор, оставляет огненную борозду и бьёт кольцом на приземлении. Рывок готов через 6/5/4 с',
 		// dashCd replaces DASH.cooldown for the owner; pathW: corridor width; trailEvery: px between fire patches.
 		levels: [
-			{ dmg: 24, cd: 1.0, range: 145, arc: 150, back: 105, dashCd: 6, pathDmg: 60, pathW: 44, trailEvery: 30, trailR: 22, trailLife: 3, trailDmg: 8, trailTick: 0.3, burn: 10, landR: 120, landDmg: 40 },
-			{ dmg: 30, cd: 0.95, range: 155, arc: 160, back: 120, dashCd: 5, pathDmg: 80, pathW: 44, trailEvery: 30, trailR: 22, trailLife: 3.5, trailDmg: 10, trailTick: 0.3, burn: 14, landR: 120, landDmg: 55 },
+			{ dmg: 24, cd: 1.0, range: 145, arc: 150, back: 0, dashCd: 6, pathDmg: 60, pathW: 44, trailEvery: 30, trailR: 22, trailLife: 3, trailDmg: 8, trailTick: 0.3, burn: 10, landR: 120, landDmg: 40 },
+			{ dmg: 30, cd: 0.95, range: 155, arc: 160, back: 0, dashCd: 5, pathDmg: 80, pathW: 44, trailEvery: 30, trailR: 22, trailLife: 3.5, trailDmg: 10, trailTick: 0.3, burn: 14, landR: 120, landDmg: 55 },
 			{ dmg: 37, cd: 0.9, range: 165, arc: 170, back: 130, dashCd: 4, pathDmg: 105, pathW: 44, trailEvery: 30, trailR: 22, trailLife: 4, trailDmg: 12, trailTick: 0.3, burn: 18, landR: 130, landDmg: 70 },
 		],
 	},
@@ -1512,8 +1515,8 @@ export const EVOS = {
 		desc: 'Постоянная метель вокруг: холод, урон, заморозка', levels: [{ dmg: 10, tick: 0.5, radius: 200, slow: 0.5, pulse: 3, freeze: 0.8 }],
 	},
 	pitfall: {
-		name: 'Волчья яма', hud: 'капкан держит всех', icon: '⊕', from: 'traps', requires: 'area', tags: ['phys', 'trap'], color: '#a1887f',
-		desc: 'Капкан взрывается и держит всех вокруг', levels: [{ dmg: 80, cd: 1.0, max: 10, radius: 30, blastR: 80, root: 2.5 }],
+		name: 'Волчья яма', hud: 'капкан держит толпу', icon: '⊕', from: 'traps', requires: 'area', tags: ['phys', 'trap'], color: '#a1887f',
+		desc: 'Капкан взрывается и держит толпу на месте. Боссы получают только урон.', levels: [{ dmg: 80, cd: 1.0, max: 10, radius: 30, blastR: 80, root: 2.5 }],
 	},
 	bastion: {
 		name: 'Бастион', hud: '4 заряда щита', icon: '🛡', from: 'ward', requires: 'vigor', tags: ['aoe'], color: '#ffd54f',
@@ -1660,7 +1663,7 @@ export const HEAL_OFFER_HP = 0.5; // below this hp fraction the 3rd card is alwa
 // Enemy state bits in snapshot `e` (6th field).
 // hot (Issue #150): additive bit — older clients ignore it.
 // aimLeft (Issue #360): a Sniper («Трубач») in its windup faces its volley, to the left; additive like hot.
-export const ST = { burn: 1, chill: 2, frozen: 4, wet: 8, mark: 16, root: 32, elite: 64, shield: 128, windup: 256, resonance: 8192, stormMarked: 16384, guard: 32768, hot: 65536, stun: 131072, statue: 262144, hooked: 524288, aimLeft: 1048576, gold: 1 << 22 };
+export const ST = { burn: 1, chill: 2, frozen: 4, wet: 8, mark: 16, root: 32, elite: 64, shield: 128, windup: 256, resonance: 8192, stormMarked: 16384, guard: 32768, hot: 65536, stun: 131072, statue: 262144, hooked: 524288, aimLeft: 1048576, gold: 1 << 22, glass: 1 << 23 };
 
 // Elites: from ELITE_START every ELITE_EVERY seconds one regular enemy becomes an elite.
 export const ELITE_START = 240;
@@ -1710,7 +1713,7 @@ export const RELIC_CLOAK = { cd: 20, stun: 1 }; // wave 2: an ordinary enemy tha
 // Оберег: one charge back every `cd` s, the level-ITEM_LEVEL burst; the bash clock stays (3 s while charged).
 export const RELIC_WARD = { charges: 1, cd: 16 };
 // Фонарь: the button lights a beam for `dur` s; the mark holds `hold` s after the light leaves.
-export const RELIC_LANTERN = { cd: 22, dur: 5, range: 300, angle: 60, mark: 0.3, hold: 3 };
+export const RELIC_LANTERN = { cd: 22, dur: 5, pulse: 0.45, range: 300, angle: 60, mark: 0.3, hold: 3 };
 // Соляной круг: ordinary enemies and elites keep out (pushed to the edge), bosses walk in slowed; shots fly through.
 export const RELIC_SALT = { cd: 28, radius: 130, dur: 4, bossSlow: 0.4 };
 // Костёр привала: heals heroes inside per second, revives there go `revive` times faster, enemies at the fire burn.
@@ -1735,7 +1738,7 @@ export const RELICS = {
 	},
 	smoke: {
 		name: 'Дымовая шашка', icon: '💨', type: 'active', cd: RELIC_SMOKE.cd,
-		desc: `Облако вокруг героя на ${RELIC_SMOKE.dur} с: вражеские выстрелы в нём гаснут, враги внутри замедлены на ${Math.round(RELIC_SMOKE.slow * 100)}%`,
+		desc: `Без Песочных часов дым держится ${RELIC_SMOKE.dur} с, с ними — дольше. Дым вокруг героя гасит вражеские выстрелы и замедляет врагов на ${Math.round(RELIC_SMOKE.slow * 100)}%`,
 		counter: ['spitter', 'gunner', 'sniper', 'boss'],
 	},
 	horn: {

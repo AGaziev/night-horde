@@ -13,7 +13,7 @@ const MEADOWS = {
 	knight: [-2280, -8400], smith: [8100, -2970], herald: [8910, -6660], stormcaller: [4920, -1770],
 };
 // The side a group comes from, by the movement that casts the move. Half turns from the way the hero goes.
-const SIDES = { dash: [1], run: [0, 0], turn: [0, 1], stop: [0, 1] };
+const SIDES = { dash: [1, 1], run: [0, 0], turn: [0, 1], stop: [0, 1] };
 const GROUP = 7, FOE = 'ghoul', TOUGH = 14;
 const FIRST = .8, REST = 1.5, PATIENCE = 14, SECOND = 2.5;
 const AWAY = 45; // nobody at the keyboard: no new guests
@@ -117,9 +117,10 @@ export const sandboxOf = Room => class Sandbox extends Room {
 		const here = this.time - Math.max(0, h.movedT) < AWAY;
 		const sides = SIDES[sandboxHint(this.evo).move] ?? SIDES.stop;
 		// Never more than two groups on the meadow.
-		if (here && !this.pending.length && this.time >= this.groupAt && near <= (2 - sides.length) * GROUP + 1) {
+		if (here && !this.pending.length && this.time >= this.groupAt && near <= GROUP) {
 			h.hp = h.maxHp;
-			this.pending = sides.map((side, i) => ({ side, at: this.time + i * SECOND }));
+			const incoming = near === 0 ? sides : sides.slice(0, 1);
+			this.pending = incoming.map((side, i) => ({ side, at: this.time + i * SECOND }));
 			this.groupAt = this.time + SECOND + PATIENCE;
 		}
 		while (this.pending[0]?.at <= this.time) this.group(h, this.pending.shift().side);
