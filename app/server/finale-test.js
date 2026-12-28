@@ -314,7 +314,7 @@ assert.equal(PROTO, 65); // Совместимость сохранённой д
 		// The heart: ×mul for a hero within O.r, plain from farther; sent with its radius.
 		assert.ok(lord.bs === 'open' && lord.bonusT > r.time, 'the heart is open');
 		const snap = r.snapshot().fin;
-		assert.ok(snap[7] > 0 && snap[8] === O.r && snap.length === 9, `sent: ${snap}`);
+		assert.ok(snap[7] > 0 && snap[8] === O.r && snap.length === 10 && snap[9] === 1, `sent: ${snap}`);
 		a.x = lord.x + O.r - 30; a.y = lord.y;
 		b.x = lord.x - O.r - 80; b.y = lord.y;
 		a.dawnT = b.dawnT = 0; // the window alone (b stepped out of the disc: a «Рассветная метка» of his own)
@@ -333,6 +333,7 @@ assert.equal(PROTO, 65); // Совместимость сохранённой д
 		// #262: «Отмашка» has its own windup sound, sent with its telegraph, where he stands.
 		assert.deepEqual(fxOf(r, 'lcue').slice(c0).map((f) => f.slice(1)), [['lcue', 'slap', Math.round(lord.x), Math.round(lord.y)]], 'the slap\'s own sound');
 		assert.ok(close(r.hurtEnemy(lord, 100, a), 100, 0.01), 'the bonus is over when the slap winds up');
+		assert.equal(r.snapshot().fin[9], 0, 'при замахе Отмашки ядро погасло');
 		a.x = lord.x + 60; a.y = lord.y; // greedy: stays at him
 		got.length = 0;
 		run(r, A.slap.warn + 0.1, null, true);
@@ -1088,7 +1089,7 @@ assert.equal(PROTO, 65); // Совместимость сохранённой д
 	run(r, 0.5);
 	const fresh = r.msgs.slice(n0);
 	assert.equal(fresh[0].t, 'start');
-	assert.ok(fresh.some((m) => m.t === 's' && Array.isArray(m.fin) && m.fin[0] === 2 && m.fin[5] === finaleRingR(1) && m.fin[6] === 1 && m.fin.length === 9));
+	assert.ok(fresh.some((m) => m.t === 's' && Array.isArray(m.fin) && m.fin[0] === 2 && m.fin[5] === finaleRingR(1) && m.fin[6] === 1 && m.fin.length === 10 && m.fin[9] === after[9]));
 	// #208: a reconnect in the middle of «Полночь» gets its islands and the time left (CEO on PR #217: the islands were
 	// lost and a hero outside the light took the hit). A pause keeps the time left; the strike lands once; a finished
 	// warning does not come back.

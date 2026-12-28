@@ -74,6 +74,9 @@ const CAP = MAX_ENEMIES + 64;
 const TAU = Math.PI * 2;
 // Sheets are drawn at 2x game units: 0.5 gives one art pixel per device pixel at DPR 2.
 const ART = 0.5;
+// Центр застёжки в клетке позы и номер кадра камня. В конце Отмашки цепь закрыта рукавом.
+const OPEN_CLASP = [[123, 96, 0], [121, 96, 1], [120, 96, 2], [121, 96, 2]];
+const SLAP_CLASP = [[121, 94, 1], [119, 94, 0]];
 const BLADE_STRIPS = ['blade_steel', 'blade_thunder', 'blade_thunder_third'];
 // #295: the caught hero's «A ⇄ D» line and chain icon stand under him (world px from his centre): the hp bar ends at
 // +26 and the trap ring at +32.5, the line takes 54…70, the icon 76.8…99.2. Over him is only his name.
@@ -1811,14 +1814,28 @@ export class Renderer {
 	}
 
 	drawLordPose(ctx, pose, x, y, r, dx) {
+		const sheet = this.sprites.get('lord_' + pose.kind);
+		const age = pose.t + pose.offset;
+		const timedFrame = sheet && Math.min(sheet.frames - 1, Math.floor(age * sheet.fps));
+		const slap = pose.kind === 'slap' && (!pose.cast || pose.cast.kind === 'slap') && this.game?.latest()?.fin?.[9] === 0;
+		const clasp = pose.heart ? OPEN_CLASP : slap ? SLAP_CLASP : null;
+		const heart = sheet && clasp && this.sprites.get('lord_heart');
 		if (pose.hammer) {
 			if (drawLordHammer(ctx, pose.hammer, x, y, pose.carry)) return true;
-		} else if (pose.cast && drawMotion(ctx, pose, x, y)) return true;
-		const sheet = this.sprites.get('lord_' + pose.kind);
+		} else if (pose.cast) {
+			const socket = clasp?.[timedFrame];
+			if (drawMotion(ctx, pose, x, y, socket && heart, socket?.[2])) return true;
+		}
 		if (!sheet) return false;
-		const age = pose.t + pose.offset;
-		const frame = pose.frame ?? Math.min(sheet.frames - 1, Math.floor(age * sheet.fps));
-		blit(ctx, sheet, frame, x, y + r * .85, ART * r / sheet.body, pose.flip ?? (dx < -.3));
+		const frame = pose.frame ?? timedFrame;
+		const flip = pose.flip ?? (dx < -.3), scale = ART * r / sheet.body;
+		blit(ctx, sheet, frame, x, y + r * .85, scale, flip);
+		const socket = clasp?.[frame];
+		if (heart && socket) {
+			const [cx, cy, cell] = socket;
+			const offsetX = (cx - sheet.ax) * scale;
+			blit(ctx, heart, cell, x + (flip ? -offsetX : offsetX), y + r * .85 + (cy - sheet.ay) * scale, scale, flip);
+		}
 		return true;
 	}
 
