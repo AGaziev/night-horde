@@ -9,6 +9,9 @@ export const hasActualDash = h => !!h.dashPath && hasDashMovement(
  Math.max(Math.abs(h.dashPath.x ?? 0), Math.abs(h.dashPath.y ?? 0)),
 );
 
+// An extra dash of the Boots only moves the hero. A technique that is stronger in a dash asks here.
+export const inTechniqueDash = h => !!(h.dash && !h.dash.plain || h.dashPath && !h.dashPath.plain);
+
 // #398: why the server turns a fresh dash request down, or null when it may go.
 export function dashRefusal(room, h) {
 	if (room.state !== 'play') return 'state';
@@ -49,14 +52,22 @@ export function requestDash(room, pid, msg) {
 	// «Огненный рывок» (#231) shortens the owner's cooldown; the client needs it to time the dash end.
 	const freeTime = freeRingDashTime(h.x, h.y, dx, dy, finaleRing(room), PLAYER_RADIUS);
 	const left = freeTime ?? DASH.duration;
+	// Boots repeat the movement only: the dash technique keeps its ordinary pace.
+	const technique = freeTime === null && (!h.findProcAt || room.time + 1e-8 >= h.findProcAt);
 	h.dash = left > 0 ? { x: dx, y: dy, left } : null;
-	h.dashCooldown = freeTime !== null ? 0 : room.dashCooldown?.(h) ?? DASH.cooldown;
+	if (h.dash && freeTime === null && !technique) h.dash.plain = true;
+	const ordinary = room.dashCooldown?.(h) ?? DASH.cooldown;
+	const boots = h.findHand?.kind === 'boots' && h.findHand.until > room.time;
+	h.dashCooldown = freeTime !== null ? 0 : boots ? .35 : ordinary;
 	h.dashReadyAt = room.time + h.dashCooldown;
-	if (freeTime === null) room.onDashStart?.(h);
+	if (technique) {
+		room.onDashStart?.(h);
+		h.findProcAt = boots ? room.time + ordinary : 0;
+	}
 	h.fx = h.mvx = dx;
 	h.fy = h.mvy = dy;
 	if (h.dash) h.movedT = room.time;
-	room.send(pid, { t: 'dash', ...identity, ok: true, serverNow: Date.now(), epoch: h.moveEpoch, x: h.x, y: h.y, dx, dy, readyAt: h.dashReadyAt, cooldown: h.dashCooldown });
+	room.send(pid, { t: 'dash', ...identity, ok: true, ...(freeTime === null && !technique ? { technique: false } : {}), serverNow: Date.now(), epoch: h.moveEpoch, x: h.x, y: h.y, dx, dy, readyAt: h.dashReadyAt, cooldown: h.dashCooldown });
 }
 
 export function takeDashMove(room, h) {
@@ -81,6 +92,7 @@ export function stepMobility(room, dt) {
 		h.dashPath = { x: travel.startX, y: travel.startY, duration: travel.duration, moveX, moveY,
 			fromX: stationary ? h.hostilePos?.x ?? travel.startX : travel.startX,
 			fromY: stationary ? h.hostilePos?.y ?? travel.startY : travel.startY };
+		if (d.plain) h.dashPath.plain = true;
 		h.x = travel.x; h.y = travel.y;
 		h.movedT = h.lastPosT = room.time;
 		if (room.isHorde) { h.hordeMoveAt = room.time; h.hordeMoveCredit = 0; }

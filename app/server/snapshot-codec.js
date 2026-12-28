@@ -5,7 +5,7 @@ import {
 } from '../public/js/snapshot-codec.js';
 
 export { PROTO };
-export const EVENT_RESUME_PROTO = 67; // Предыдущий выпуск читает снимки со слотами и полётом.
+export const EVENT_RESUME_PROTO = 67; // Самая старая вкладка, которая читает снимки идущего забега.
 export const KEY_EVERY = 10;
 
 // pid -> protocol the client announced on connect; absent means the current one (tests, bots).

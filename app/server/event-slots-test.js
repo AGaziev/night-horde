@@ -9,7 +9,7 @@ import { generator } from '../public/shared/arsenal.js';
 import { ST, ITEM_TYPES } from '../public/shared/content.js';
 import { WANDERER } from '../public/shared/living-encounters.js';
 import { SHORT_ROUTES, SLOT_HUNTS } from '../public/shared/event-slots.js';
-import { SnapshotEncoder, clientProto } from './snapshot-codec.js';
+import { SnapshotEncoder, clientProto, PROTO } from './snapshot-codec.js';
 import { SnapshotDecoder } from '../public/js/snapshot-codec.js';
 
 const hooks = registerHooks({ resolve(id, c, next) {
@@ -228,7 +228,7 @@ test('Эволюция и пауза, отсечение до финала',()=>
 	assert(!r.eventSlots.route);
 });
 
-test('Версия 67 продолжает обычный забег, день и Орда 2.0 остаются отдельными',()=>{
+test('Версии 67 и 68 продолжают обычный забег, день и Орда 2.0 остаются отдельными',()=>{
 	const r=room(),hub=new Hub(()=>{}),sent=[];
 	hub.players.set(1,{pid:1,name:'',room:r});
 	hub.send=(pid,m)=>sent.push(m);
@@ -239,10 +239,12 @@ test('Версия 67 продолжает обычный забег, день �
 		assert(sent.some(m=>m.t==='welcome' && m.v===67));
 		assert(sent.some(m=>m.t==='start'));
 		assert(!r.canResumeEvents(2,67));
-		for (const v of [65, 66, 68, 69]) {
+		for (const v of [65, 66, PROTO, PROTO + 1]) {
 			clientProto.set(1, v);
 			assert(!r.canResumeEvents(1, v));
 		}
+		clientProto.set(1, 68);
+		assert(r.canResumeEvents(1, 68));
 		clientProto.set(1, 67);
 		r.time=r.runLength-dt;
 		r.tick(dt);

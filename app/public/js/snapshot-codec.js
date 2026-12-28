@@ -3,7 +3,8 @@
 // Format reference: DESIGN.md, «Снимок s».
 
 export const LIVING_PROTOCOL = '6'; // #683: moving Lord fronts and cast timestamps.
-export const PROTO = 68; // Слоты событий, короткие маршруты и охота в обычном забеге.
+export const PROTO = 69; // Находки поля: вешки в старте и ключе, движения и подборы в бою.
+// 68 — Слоты событий, короткие маршруты и охота в обычном забеге.
 // 67 — flights: полёт героя на время выбора эволюции и приземление.
 // 66 — #499: mob[5] carries the ready time of a separate dash verb.
 // 63 — #751: p[16][9] of the storm caller is her cloud, chain and arrows, her events are forgefx 26 and 70-78.

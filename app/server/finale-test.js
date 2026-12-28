@@ -80,7 +80,7 @@ function force(r, lord, beats) {
 }
 
 assert.equal(GAME_VERSION, 'v107');
-assert.equal(PROTO, 68); // Слоты событий.
+assert.equal(PROTO, 69); // Находки поля.
 
 // --- 1. schedule ---
 {

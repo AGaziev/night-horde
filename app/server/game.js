@@ -1,3 +1,5 @@
+import { MapFinds } from './map-finds.js';
+import { fieldBarrier } from './field-barrier.js';
 import { randomUUID } from 'node:crypto';
 import { LIVING, CARDS } from '../public/shared/living.js';
 import { LIVING_STATS, livingDashCooldown } from '../public/shared/living-stats.js';
@@ -854,6 +856,7 @@ export class Room {
 			// Клиент возобновляет отправку pos с этой точки. Округление имитирует шаг и прерывает стойку.
 			players: [...this.heroes.values()].map((h) => ({ pid: h.pid, name: h.name, hero: h.hero, color: h.color, cos: h.cos, hat: h.hat ?? null, ...combatLook(h), x: h.x, y: h.y, fx: h.fx, fy: h.fy, dashRequest: h.dashRequest ?? 0 })),
 			broken: this.brokenList ?? [],
+			...(this.mapFinds ? { findField: this.mapFinds.field(), findLive: this.mapFinds.live(this), findTime: this.time } : {}),
 		};
 	}
 
@@ -1198,6 +1201,7 @@ export class Room {
 	}
 
 	resetSim() {
+		this.mapFinds = null;
 		if (this.isLiving) {
 			this.livingMisses = 0;
 			this.affinityOff = true;
@@ -1387,6 +1391,8 @@ export class Room {
 		});
 		if (this.isHorde) this.runHeroes = new Map(this.heroes);
 		this.runLog = new RunLog(this);
+		if (this.smithy && !this.daily && !this.isHorde && !this.isLiving && Number.isFinite(this.runLength)
+			&& list.every(m => isCompatible(m.pid))) this.mapFinds = new MapFinds(this, this.runLog.id);
 		this.snapCodec = new SnapshotEncoder(SNAP_STRIDE);
 		this.needKey = new Set();
 		this.consumedAttacks = new Map();
@@ -2739,14 +2745,9 @@ export class Room {
 				if (e.dead) continue;
 				const dx = e.x - c.x, dy = e.y - c.y, edge = c.r + (e.r ?? 0);
 				if (dx * dx + dy * dy >= edge * edge) continue;
-				if (e.boss) {
-					this.slowEnemy(e, RELIC_SALT.bossSlow, 0.3, c.owner);
-					continue;
-				}
-				const d = Math.hypot(dx, dy) || 1;
-				e.x = c.x + (dx / d) * edge;
-				e.y = c.y + (dy / d) * edge;
-				if (!dx && !dy) continue;
+				const d = Math.hypot(dx, dy);
+				fieldBarrier(this, e, c.owner, c.x + (d ? dx/d : 1)*edge, c.y + (d ? dy/d : 0)*edge, RELIC_SALT.bossSlow, .3);
+				if (e.boss || !d) continue;
 				const last = c.touches.get(e.id) ?? -Infinity;
 				c.touches.set(e.id, this.time);
 				// Одно касание при непрерывном напоре. Точка лежит на соли, у края тела.
@@ -2967,7 +2968,7 @@ export class Room {
 
 	// Вкладка предыдущего выпуска уже умеет читать все боевые строки этой комнаты.
 	canResumeEvents(pid, version) {
-		return version === EVENT_RESUME_PROTO && clientProto.get(pid) === version
+		return version >= EVENT_RESUME_PROTO && version < PROTO && clientProto.get(pid) === version
 			&& this.ruleset === 'pve' && !this.daily && this.state === 'play' && this.heroes.has(pid);
 	}
 
@@ -3220,13 +3221,13 @@ export class Room {
 			if (this.routes) tickRoute(this,alive);
 			if (anchors.length) this.spawn(dt, anchors, alive);
 		}
-		if (anchors.length) {
-			this.moveEnemies(dt, alive);
-		}
+		this.mapFinds?.tick(this, dt);
+		const chalkPaths = anchors.length ? this.moveEnemies(dt, alive) : null;
 		this.updateSalts(); // #151 wave 2: after the enemies moved, before the grid sees them
 		if (this.fin) this.finaleWall();
 		this.rebuildGrid();
 		updateFireDashes(this); // #231 «Огненный рывок»: after the grid sees this tick's enemies
+		if (this.mapFinds?.wheels.length) this.mapFinds.roll(this, dt);
 		this.updateSmokes();
 		this.updateCamps(dt);
 		this.updateRelicDrops();
@@ -3248,6 +3249,8 @@ export class Room {
 			if (e.outpost || e.caravan) this.confineGuard(e);
 			this.horde?.confine(e);
 		}
+		// Удар оружия или толчок колеса тоже не переносит тело сквозь мел.
+		if (chalkPaths) this.mapFinds.barriers(this, chalkPaths);
 		this.horde?.retireFar(alive);
 		this.compactEnemies();
 		this.updateGems(dt, alive);
@@ -3838,6 +3841,7 @@ export class Room {
 		// A direct AI step also starts a new contribution interval for native callers.
 		this.controlCredited.clear();
 		this.rebuildGrid();
+		const barriers = this.mapFinds?.lines.length ? this.mapFinds.barrierCandidates(this) : null;
 		const near = this.q1;
 		const taunters = alive.filter((p) => p.trait.taunt > 0);
 		const now = this.time;
@@ -4047,6 +4051,8 @@ export class Room {
 				if (controlPlainEnd && !controlRandomOverlap && controlPointDiffers(e.x, e.y, controlPlainEnd)) controlTick(e, now, dt, 'movement', this.controlCredited);
 			}
 		}
+		if (barriers) this.mapFinds.barriers(this, barriers);
+		return barriers;
 	}
 
 	// --- bosses: every attack is telegraphed (warn circle, lane or windup glow) for ≥ 0.6 s. Returns true when it moved itself.
@@ -6263,6 +6269,8 @@ export class Room {
 
 	// #151 wave 2: what downed this hero this run (enemy kind, «boss:dash» → «boss»), for «Вас валил …» on item cards.
 	countDown(h, from) {
+		h.findHand = null;
+		h.findReviveFloor = 0;
 		if (this.fin?.hold?.pid === h.pid) this.fin.hold = null;
 		const key = String(from ?? 'other').split(':')[0];
 		(h.downsBy ??= {})[key] = (h.downsBy[key] ?? 0) + 1;
@@ -8768,7 +8776,7 @@ export class Room {
 				if (o.st === 0 && dist2(o.x, o.y, h.x, h.y) < REVIVE_RADIUS * REVIVE_RADIUS) helpers.push(o);
 			}
 			const helped = helpers.length > 0;
-			h.rev = helped ? h.rev + rate * reviveSpeedMul(helpers.length) * liftSpeed(helpers) * this.campMul(h) : Math.max(0, h.rev - rate * 0.5);
+			h.rev = helped ? h.rev + rate * reviveSpeedMul(helpers.length) * liftSpeed(helpers) * this.campMul(h) : Math.max(h.findReviveFloor ?? 0, h.rev - rate * 0.5);
 			if (h.rev >= 100) this.manualRevive(h, helpers);
 		}
 		if (!hands) return;
@@ -9064,6 +9072,7 @@ export class Room {
 			fx: this.fx, boss: bossBar, op: outpostSnapshot(this), trophy: ps.filter(h => h.victoryBanner).map(h => h.pid),
 			wardGift: ps.flatMap(h => { const gift=activeWardGift(h,this.time);return gift?[[h.pid,gift.until]]:[]; }),
 		};
+		if (this.mapFinds) msg.findLive = this.mapFinds.live(this, visible);
 		const flights = ps.filter(h => h.flightPose && (h.flight || this.time - h.flightPose[2] <= .8));
 		if (this.landingPushes?.length) {
 			msg.landingPushes = this.landingPushes;
@@ -9155,6 +9164,7 @@ export class Room {
 			else if (out.isKey || this.needKey.has(pid)) {
 				const make = () => {
 					const full = { ...out.key(), relicField: this.resumeRelicField(msg.fx), consumedAttacks: [...(this.consumedAttacks?.values() ?? [])] };
+					if (this.mapFinds) full.findField = this.mapFinds.field();
 					// Возврат в бой восстанавливает и возраст уже горящих углей.
 					const active = this.puddles.filter(z => z.tag === 'embers' && !z.outOfView);
 					if (active.length) full.emberTimes = [...(msg.emberTimes ?? []), ...active.flatMap(z => [z.id, z.emberBorn, z.emberUntil])];
