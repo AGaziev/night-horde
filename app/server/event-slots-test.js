@@ -134,6 +134,24 @@ test('Одно место каждого размера, два босса и т
 	assert.equal(a[0].xp,xp);assert.equal(a[0].hp,hp);
 });
 
+test('Охота выходит в 250–1100 от ближайшего героя при любом строе',()=>{
+	const ring=(n,d)=>Array.from({length:n},(_,i)=>[Math.cos(i*2*Math.PI/n)*d,Math.sin(i*2*Math.PI/n)*d]);
+	const squads=[
+		[[0,0],[210,0]], [[0,0],[900,0]], [[0,0],[5000,0]],
+		[[0,0],...ring(7,280)], [[0,0],...ring(7,500)],
+	];
+	for (const [cx,cy] of [[0,0],[-99999,99999],[99999,0]]) for (const squad of squads) for (let seed=1;seed<=60;seed++) {
+		const r=room('lunch',squad.length), alive=[...r.heroes.values()], def=SLOT_HUNTS[seed%SLOT_HUNTS.length];
+		const put=v=>Math.max(-99999,Math.min(99999,v));
+		alive.forEach((h,i)=>Object.assign(h,{x:put(cx+squad[i][0]),y:put(cy+squad[i][1])}));
+		Math.random=generator(seed);
+		r.eventSlots.start(def.id,alive);
+		assert(r.eventSlots.hunt,`${def.id}, зерно ${seed}: охота вышла`);
+		const e=r.eventSlots.hunt.enemy, d=Math.min(...alive.map(h=>delta(e,h)));
+		assert(d>=250 && d<=1100 && Math.max(Math.abs(e.x),Math.abs(e.y))<=100000,`${def.id}, зерно ${seed}: ${d}`);
+	}
+});
+
 test('Три охоты, ключ и дельта, сундук и принадлежность атак',()=>{
 	const seen=new Set();
 	for(const seed of [1,2,4,8,868]) for (const def of SLOT_HUNTS) {
@@ -145,7 +163,7 @@ test('Три охоты, ключ и дельта, сундук и принад�
 		const hunt=r.eventSlots.hunt, e=hunt.enemy;
 		seen.add(hunt.def.id);
 		const d=Math.min(...alive.map(h=>delta(e,h)));
-		assert(d>=180 && d<=280.000001 && Math.max(Math.abs(e.x),Math.abs(e.y))<=100000);
+		assert(d>=250 && d<=280.000001 && Math.max(Math.abs(e.x),Math.abs(e.y))<=100000);
 		const enc=new SnapshotEncoder({e:6}), dec=new SnapshotDecoder(),g=client(r);
 		const key=dec.decode(enc.encode(r.snapshot()).key());
 		g.onSnapshot(key);

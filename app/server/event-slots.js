@@ -104,7 +104,9 @@ export class EventSlots {
 		const room = this.room, now = room.time;
 		const hunt = SLOT_HUNTS.find(h => h.id === id);
 		if (hunt) {
-			const placed = place(alive, (h, a) => [offset(h, a, 280)], 180);
+			// Обычно охота выходит рядом. Если там стоят напарники, отступаем дальше, но не за 1100 от ближайшего.
+			let placed;
+			for (const d of [280, 500, 800, 1050]) if ((placed = place(alive, (h, a) => [offset(h, a, d)], 250))) break;
 			if (!placed) return;
 			const [p] = placed.points;
 			const enemy = spawnChampion(room, hunt, alive, [p.x, p.y]);
