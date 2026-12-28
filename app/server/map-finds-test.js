@@ -1,0 +1,222 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { registerHooks } from 'node:module';
+import { Room, Hub } from './game.js';
+import { MapFinds } from './map-finds.js';
+import { clientProto } from './snapshot-codec.js';
+import { SnapshotDecoder, PROTO } from '../public/js/snapshot-codec.js';
+import { HEROES } from '../public/shared/content.js';
+import { requestDash, stepMobility } from './mobility.js';
+
+const hook = registerHooks({ resolve(id, ctx, next) {
+	return next(id.startsWith('/shared/') ? new URL('../public'+id,import.meta.url).href : id,ctx);
+} });
+const { Game } = await import('../public/js/game.js');
+const { mapRadar, findGround, findFlags } = await import('../public/js/map-finds.js');
+hook.deregister();
+
+function encounter(n = 1, hero = 'knight') {
+	const wire = [];
+	const r = new Room('FINDS',(pid,msg,json) => { if (pid === 1) wire.push(json ? JSON.parse(json) : structuredClone(msg)); },
+		{ smithy: true, forgeItems: true, forgeLevels: true });
+	for (let i=1;i<=n;i++) r.addPlayer(i,'Герой',i===1 ? hero : Object.keys(HEROES)[i-1]);
+	r.start();
+	r.mapFinds = new MapFinds(r,'поле-869');
+	return { r,f:r.mapFinds, h:r.heroes.get(1),wire };
+}
+
+function arrive(h,s) { h.x = s.x; h.y = s.y; }
+
+test('первая вешка за экраном; те же клетки и мешки для соло, четырёх и восьми', () => {
+	for (const n of [1,4,8]) {
+		const {r,f,h} = encounter(n);
+		const copy = new MapFinds(r,'поле-869');
+		assert.deepEqual(copy.field(),f.field());
+		for (const hero of r.heroes.values()) {
+			const dx = f.first.x-hero.x, dy = f.first.y-hero.y;
+			assert(Math.hypot(dx,dy)>=700 && Math.hypot(dx,dy)<=900);
+			assert(Math.abs(dx)>640 || Math.abs(dy)>360);
+		}
+		for (const list of f.cells.values()) assert.equal(list.length,n===8 ? 2 : 1);
+		for (let i=0;i+4<=f.stakes.length;i+=4) assert.equal(new Set(f.stakes.slice(i,i+4).map(s=>s.kind)).size,4);
+		const first = f.field(); h.x=3600; f.explore(r); h.x=0; r.time=180; f.tick(r,1/30);
+		assert.deepEqual(f.field().slice(0,first.length), first);
+	}
+});
+
+test('радар 1600 включительно, за ободом и на голом колышке меток нет', () => {
+	const dots = [];
+	const ctx = new Proxy({}, {get:(_,id)=>id==='arc' ? (...a)=>dots.push(a) : ()=>{}});
+	const rows = [[1,1600,0,'chalk',0],[2,1601,0,'boots',0],[3,80,40,'pot',1],[4,0,320,'wheel',0]];
+	mapRadar(ctx,new Map(rows.map(s=>[s[0],s])),0,0,52,47/1600);
+	assert.deepEqual(dots.map(a=>a.slice(0,3)),[[99,52,2],[52,61.4,2]]);
+});
+
+test('подбор на пути рывка однократен; занятые руки, пауза в воздухе и голый колышек', () => {
+	const {r,f,h} = encounter(2), other = r.heroes.get(2), s = f.first;
+	s.kind='chalk'; arrive(other,s);
+	h.x=s.x+45; h.y=s.y; h.dashPath={x:s.x-45,y:s.y,moveX:90,moveY:0};
+	f.tick(r,1/30);
+	assert.equal(h.findHand.kind,'chalk'); assert.equal(other.findHand,undefined);
+	assert.equal(f.journal().taken.length,1);
+	h.dashPath=null;
+	const next=f.stakes.find(o=>!o.taken);next.kind='boots';arrive(h,next);f.tick(r,.1);
+	assert(!next.taken); assert(f.journal().visits.some(v=>v[3]==='busy'));
+	const before=h.findHand.until;h.st=2;r.time+=1;f.tick(r,1);
+	assert.equal(h.findHand.until,before+1);
+	h.st=1;f.tick(r,.1);assert.equal(h.findHand,null);assert(!next.taken);
+	h.st=0;h.offline=true;f.tick(r,.1);assert(!next.taken);
+	h.offline=false;f.tick(r,.1);assert(next.taken);
+});
+
+test('котелок остаётся при 95%, лечит весь отряд и сохраняет больший прогресс подъёма', () => {
+	const {r,f,h}=encounter(4),s=f.first;s.kind='pot';arrive(h,s);
+	h.hp=h.maxHp*.95; f.tick(r,.1);assert(!s.taken);
+	const ally=r.heroes.get(2),down=r.heroes.get(3),other=r.heroes.get(4);
+	ally.hp=ally.maxHp*.4;ally.x=9000; down.st=1;down.rev=0; other.st=1;other.rev=75;
+	f.tick(r,.1); assert(s.taken);assert.equal(h.hp,h.maxHp);assert(Math.abs(ally.hp-ally.maxHp*.7)<1e-8);
+	assert.equal(down.rev,50);assert.equal(other.rev,75);
+});
+
+test('черта держит прежнюю сторону рядового и элиты, замедляет босса, снаряд проходит', () => {
+	const {r,f,h}=encounter();const s=f.first;s.kind='chalk';arrive(h,s);f.tick(r,.01);
+	h.y+=100;r.time=.1;f.tick(r,.1);const l=f.lines[0];
+	const spawn=(x,elite,boss)=>Object.assign(r.spawnEnemy('skel',[h],1,[x,l.ay+50]),{elite,boss});
+	const foes=[spawn(l.x-15,false,false),spawn(l.x-18,true,false),spawn(l.x-16,false,true)];
+	r.rebuildGrid();const paths=f.barrierCandidates(r);for(const e of foes)e.x=l.x+12;
+	f.barriers(r,paths);assert(foes[0].x<l.x&&foes[1].x<l.x);assert.equal(foes[2].x,l.x+12);
+	assert.equal(foes[2].slow,.4);assert.equal(foes[2].slowT,r.time+1);assert.equal(l.log.hits,3);
+	r.hostile.push({x:l.x-16,y:l.ay+35,vx:300,vy:0,life:2,dmg:1,r:2});
+	r.updateHostile(.2);assert(r.hostile[0].x>l.x);
+	r.time=l.end;f.tick(r,.1);assert.equal(f.lines.length,0);
+});
+
+test('колесо подхватывает напарник, после трёх толчков и о босса ломается', () => {
+	const {r,f,h}=encounter(2), s=f.first, ally=r.heroes.get(2);s.kind='wheel';arrive(h,s);h.mvx=1;h.mvy=0;
+	f.tick(r,.1);const w=f.wheels[0];assert.equal(w.remaining,700);
+	for(let i=0;i<36;i++){r.time+=1/30;f.roll(r,1/30);}
+	assert.equal(w.x,s.x+700);assert.equal(w.remaining,0);
+	arrive(ally,w);ally.dashPath={x:w.x-20,y:w.y,moveX:20,moveY:0};
+	f.roll(r,1/30);assert.equal(w.pushes,2);assert.equal(w.remaining,1080);
+	ally.dashPath=null;for(let i=0;i<54;i++)f.roll(r,1/30);
+	arrive(h,w); f.roll(r,1/30);assert.equal(w.pushes,3);
+	for(let i=0;i<35;i++)f.roll(r,1/30);assert(w.broken);
+	const second=f.stakes.find(o=>!o.taken);second.kind='wheel';arrive(h,second);f.tick(r,.1);
+	const fresh=f.wheels.at(-1);
+	const boss=r.spawnEnemy('brute',[h],1,[fresh.x+32,fresh.y]);boss.boss=true;
+	r.rebuildGrid();f.roll(r,.04);assert(fresh.broken);
+});
+
+for (const hero of Object.keys(HEROES)) test('скороходы и обычная частота приёма — '+hero, () => {
+	const {r,f,h}=encounter(1,hero); const s=f.first;s.kind='boots';arrive(h,s);f.tick(r,.01);
+	let casts=0;const actual=r.onDashStart.bind(r);r.onDashStart=hero=>{casts++;actual(hero);};
+	for(let i=1;i<=19;i++){
+		r.time=.36*i; requestDash(r,1,{run:r.runLog.id,request:i,expiresAt:Date.now()+1000,x:1,y:0});
+		assert.equal(h.moveEpoch,i);assert.equal(h.dashCooldown,.35);
+		stepMobility(r,.15);
+	}
+	assert.equal(casts,1);
+	r.time=7.1;f.tick(r,.1);assert.equal(h.findHand,null);
+});
+
+test('ключ, дельта, повтор, возврат, смыкание; показ по времени действия с камеры напарника', () => {
+	const {r,f,h,wire}=encounter(2),s=f.first;s.kind='chalk';
+	const g=new Game({send(){}});g.me=2;g.begin(r.startMsg());g.spectate=1;
+	const dec=new SnapshotDecoder();
+	const read=()=>{r.snapshot();const packet=wire.at(-1);const snap=dec.decode(packet);g.onSnapshot(snap);return {snap,packet};};
+	r.time=.1;assert(read().packet.K);
+	r.time=.13;arrive(h,s);f.tick(r,.03);
+	r.time=.2;const {snap,packet}=read();assert(!packet.K);
+	g.view.tm=.12;g.applyEffects();assert.equal(g.findField.get(s.id)[4],0);
+	g.view.tm=.13;g.applyEffects();assert.equal(g.findField.get(s.id)[4],1);assert.equal(g.findNotices.length,1);
+	g.onSnapshot(snap);g.applyEffects();assert.equal(g.findNotices.length,1);
+	r.resync(1);const start=wire.findLast(m=>m.t==='start');assert.deepEqual(start.findField,f.field());assert.equal(start.findLive.hands[0][0],1);
+	g.begin(start);r.time=.3;assert(read().packet.K);g.view.tm=.3;g.applyEffects();assert.equal(g.findNotices.length,0);
+	r.fin={};r.time=.35;f.tick(r,.05);r.fin=null;r.time=.4;read();g.view.tm=.4;g.applyEffects();
+	assert.equal(g.findField.size,1);assert.equal(g.findField.get(s.id)[4],1);assert(h.findHand);
+});
+
+test('только обычная Кузня; действующая вкладка версии 65 возвращается в бой', () => {
+	assert.equal(PROTO,74);
+	const msgs=[];const hub=new Hub((id,m)=>msgs.push(m),{smithy:true});
+	hub.addPlayer(1,'Герой');hub.handle(1,{t:'create',hero:'ranger'});const r=hub.players.get(1).room;
+	r.start();clientProto.set(1,65);
+	try{
+		hub.welcome(1);assert.equal(msgs.findLast(m=>m.t==='welcome').v,65);assert(msgs.some(m=>m.t==='start'));
+		r.toLobby();hub.welcome(1);assert.equal(msgs.findLast(m=>m.t==='welcome').v,74);
+	}finally{clientProto.delete(1);}
+	const plain=new Room('PLAIN',()=>{});plain.addPlayer(1,'Герой','knight');plain.start();assert.equal(plain.mapFinds,null);
+});
+
+test('заблокированный лист загружает уменьшенную копию рисунков, видны вещь, ткань и след', async t => {
+	const prior = globalThis.Image;
+	const urls=[], draws=[];
+	globalThis.Image=class {
+		set src(v) {
+			urls.push(v);
+			if (v.startsWith('/')) this.onerror();
+			else { this.complete=true; this.naturalWidth=80; }
+		}
+	};
+	t.after(()=>{globalThis.Image=prior;});
+	const ctx=new Proxy({}, {get:(_,id)=>id==='drawImage' ? (...a)=>draws.push(a) : ()=>{}});
+	const snap={tm:.5,findLive:{lines:[[0,0,20,0,.2,10.4,1]],wheels:[],hands:[]}};
+	const g={me:1,view:{a:snap,b:snap,t:1,tm:.5},findField:new Map([[1,[1,5,8,'pot',0]]])};
+	const renderer={visible:()=>true,camX:0,camY:0};
+	findGround(ctx,renderer,g);findFlags(ctx,renderer,g);
+	assert.equal(urls[0],'/sprites/map_finds.png');
+	assert.match(urls[1],/^data:image\/png;base64,/);
+	assert.deepEqual(draws.map(a=>a[2]),[144,120,0]);
+});
+
+test('край мира: путь рывка ограничен сервером; в одном пакете остаются только реальные участники подбора', () => {
+	const {r,f,h,wire}=encounter(2);
+	h.x=99975;h.y=0;f.explore(r);
+	const list=f.cells.get('62,0'),s=list[0]??f.add(99992,0);
+	Object.assign(s,{x:99992,y:0,kind:'wheel'});if(!list.includes(s))list.push(s);
+	const g=new Game({send(){}});g.me=2;g.begin(r.startMsg());g.spectate=1;
+	const dec=new SnapshotDecoder();
+	r.time=1;r.snapshot();g.onSnapshot(dec.decode(wire.at(-1)));
+	requestDash(r,1,{run:r.runLog.id,request:1,expiresAt:Date.now()+1000,x:1,y:0});
+	stepMobility(r,.15);assert.equal(h.x,100000);
+	r.time=1.05;f.tick(r,.05);assert.equal(f.wheels[0].remaining,1100);
+	const kill=r.spawnEnemy('skel',[h],1,[99992,0]);
+	const off=r.spawnEnemy('skel',[h],1,[99992,25]);
+	const live=r.spawnEnemy('skel',[h],1,[99992,-8]);
+	kill.dead=true;off.x=90000;
+	r.rebuildGrid();f.roll(r,.1);
+	assert.equal(f.wheels[0].log.hits,1);assert(f.wheels[0].hits.has(live.id));
+	r.time=1.1;r.snapshot();const packet=wire.at(-1);assert(!packet.K);
+	g.onSnapshot(dec.decode(packet));g.view.tm=1.05;g.applyEffects();assert.equal(g.findNotices[0].pid,1);
+	assert.equal(f.wheels[0].x,100000);assert.equal(f.wheels[0].remaining,0);
+});
+
+test('память о прохождении есть в итоговом журнале, вешек нет в дельте без событий', () => {
+	const {r,h,f,wire}=encounter();
+	f.first.kind='boots';arrive(h,f.first);r.time=.1;f.tick(r,.1);r.snapshot();
+	r.time=5.1;f.tick(r,.1);r.snapshot();const delta=wire.at(-1);
+	assert(!delta.K && !delta.findField && delta.findLive.hands.length===1);
+	const log=r.runLog.build(r,false).finds;
+	assert.deepEqual(log.path.map(p=>p[0]),[.1,5.1]);
+	assert.equal(log.taken[0].kind,'boots');assert.equal(log.taken[0].pid,1);
+	assert(log.visits.some(v=>v[3]==='taken'));
+});
+
+test('разошедшиеся герои открывают одинаковые места и виды при обратном порядке обхода', () => {
+	const {r,f,h}=encounter(),other=new MapFinds(r,f.seed);
+	for (const x of [8000,-8000]) { h.x=x;f.explore(r); }
+	for (const x of [-8000,8000]) { h.x=x;other.explore(r); }
+	assert.deepEqual(f.field().sort((a,b)=>a[0]-b[0]),other.field().sort((a,b)=>a[0]-b[0]));
+	assert.equal(new Set(f.field().map(s=>s[0])).size,f.stakes.length);
+});
+
+test('подобранные посреди рывка скороходы сохраняют время его начала и обычный срок приёма', () => {
+	const {r,f,h}=encounter();const s=f.first;s.kind='boots';
+	h.x=s.x-40;h.y=s.y;r.time=2;
+	requestDash(r,1,{run:r.runLog.id,request:1,expiresAt:Date.now()+1000,x:1,y:0});
+	const ordinary=h.dashCooldown;
+	stepMobility(r,.033);r.time+=.033;f.tick(r,.033);
+	assert.equal(h.findHand.kind,'boots');
+	assert.equal(h.findProcAt,2+ordinary);
+	assert(Math.abs(h.dashReadyAt-h.dashCooldown-2)<1e-8);
+});

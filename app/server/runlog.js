@@ -663,6 +663,7 @@ export class RunLog {
 			reactions: { ...(room.reactN ?? {}) },
 			// У прерванного тумана end и res остаются null.
 			events: activeEvent?.id === 'fog' ? [...this.events, { ...activeEvent.log }] : this.events,
+			...(room.mapFinds ? { finds: room.mapFinds.journal() } : {}),
 			fogXp: Math.round(this.fogXp),
 			// #156 «Хвост кометы»: xp collected from hot gems, from cooled ones, and left (swallowed by the Lord or on the ground).
 			xp: { hot: Math.round(room.xpHot ?? 0), cool: Math.round(room.xpCool ?? 0),

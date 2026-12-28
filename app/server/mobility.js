@@ -47,13 +47,19 @@ export function requestDash(room, pid, msg) {
 	h.moveEpoch = (h.moveEpoch ?? 0) + 1;
 	h.dash = { x: x / len, y: y / len, left: DASH.duration };
 	// «Огненный рывок» (#231) shortens the owner's cooldown; the client needs it to time the dash end.
-	h.dashCooldown = room.dashCooldown?.(h) ?? DASH.cooldown;
+	const ordinary = room.dashCooldown?.(h) ?? DASH.cooldown;
+	const boots = h.findHand?.kind === 'boots' && h.findHand.until > room.time;
+	h.dashCooldown = boots ? .35 : ordinary;
 	h.dashReadyAt = room.time + h.dashCooldown;
-	room.onDashStart?.(h);
+	const technique = !h.findProcAt || room.time + 1e-8 >= h.findProcAt;
+	if (technique) {
+		room.onDashStart?.(h);
+		h.findProcAt = boots ? room.time + ordinary : 0;
+	}
 	h.fx = h.mvx = h.dash.x;
 	h.fy = h.mvy = h.dash.y;
 	h.movedT = room.time;
-	room.send(pid, { t: 'dash', ...identity, ok: true, serverNow: Date.now(), epoch: h.moveEpoch, x: h.x, y: h.y, dx: h.dash.x, dy: h.dash.y, readyAt: h.dashReadyAt, cooldown: h.dashCooldown });
+	room.send(pid, { t: 'dash', ...identity, ok: true, ...(!technique ? { technique: false } : {}), serverNow: Date.now(), epoch: h.moveEpoch, x: h.x, y: h.y, dx: h.dash.x, dy: h.dash.y, readyAt: h.dashReadyAt, cooldown: h.dashCooldown });
 }
 
 export function stepMobility(room, dt) {

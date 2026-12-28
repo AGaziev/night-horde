@@ -13,6 +13,22 @@ import { createSmithy, SMITHY_GEAR } from '/shared/smithy.js';
 import { BLAST_RING, gearOf, specs } from '/shared/arsenal.js';
 import { rideHeading } from '/shared/evo-mount.js';
 
+function fieldEvents(game, events, rt) {
+	for (const ev of events) {
+		if (ev[1] > rt || ev[1] <= game.findResumeAt) continue;
+		if (ev[0] === 'findClose') {
+			for (const [id,s] of game.findField) if (!s[4]) game.findField.delete(id);
+		} else {
+			const [,at,s,pid,aid] = ev;
+			game.findField.set(s[0], s);
+			if (ev[0] === 'findTake' && at+2 > rt) {
+				game.findNotices.push({ kind: s[3], at, pid, aid });
+			}
+		}
+	}
+	return events.filter(ev => ev[1] > rt);
+}
+
 // Cards that «Изгнать» accepts: plain weapons, artifacts and overclock variants (the server checks the same).
 export const canBan = (c) => (c?.kind === 'living' && c.ban === true) || (c?.kind === 'weapon' && !!WEAPONS[c.id]) || c?.kind === 'passive' || c?.kind === 'ovr';
 
@@ -434,6 +450,11 @@ export class Game {
 		this.lobs.clear();
 		this.clearTelegraphs();
 		this.broken.clear();
+		this.findField = null;
+		this.findNotices = [];
+		this.findStartLive = null;
+		this.findSeq = -1;
+		this.findResumeAt = -Infinity;
 		this.eliteAffix.clear();
 		this.orbs.clear();
 		this.zk.clear();
@@ -519,6 +540,11 @@ export class Game {
 			this.smithyOpen = this.frozen && msg.smithyOpen === true;
 		}
 		this.count = Array.isArray(msg.players) ? msg.players.length : 1;
+		if (Array.isArray(msg.findField)) {
+			this.findField = new Map(msg.findField.map(s => [s[0],s]));
+			this.findStartLive = msg.findLive ?? null;
+			this.findResumeAt = msg.findTime ?? -Infinity;
+		}
 		const br = Array.isArray(msg.broken) ? msg.broken : EMPTY;
 		for (let i = 0; i + 1 < br.length; i += 2) this.broken.add((br[i] | 0) * 100003 + (br[i + 1] | 0));
 		const list = Array.isArray(msg.players) ? msg.players : EMPTY;
@@ -859,6 +885,10 @@ export class Game {
 		const now = performance.now() / 1000;
 		const tm = +msg.tm || 0;
 		const last = this.snaps[this.snaps.length - 1];
+		if (this.findField && Number.isInteger(msg.sq)) {
+			if (msg.sq < this.findSeq && last && tm < last.tm) return;
+			this.findSeq = Math.max(this.findSeq, msg.sq);
+		}
 		if (last && tm < last.tm - 1) {
 			// Server time went backwards: a new run.
 			this.snaps.length = 0;
@@ -919,6 +949,13 @@ export class Game {
 		const pe = this.snaps.length ? this.snaps[this.snaps.length - 1].ev : null;
 		if (snap.ev && pe && pe[0] === snap.ev[0] && pe[2] !== snap.ev[2]) this.onEvent('evphase', this.eventDefs[snap.ev[0]], snap.ev[2]);
 		for (const row of snap.p) if (Array.isArray(row)) snap.pMap.set(row[P.pid], row);
+		if (this.findField) {
+			snap.findLive = msg.findLive ?? null;
+			snap.findField = msg.findField;
+			snap.findEvents = snap.fx.filter(ev => ['findStake','findTake','findClose'].includes(ev?.[0]));
+			snap.findWheelBirth = new Map(snap.findEvents.filter(ev => ev[0] === 'findTake' && ev[2][3] === 'wheel').map(ev => [ev[2][0], ev[1]]));
+			snap.fx = snap.fx.filter(ev => !snap.findEvents.includes(ev));
+		}
 		this.trackSpearRams(snap, prevTm === null ? null : last);
 		if (this.ruleset === 'living' && snap.fin && prevTm !== null && !this.frozen && !this.awaitingSnapshot
 			&& tm - prevTm <= MAX_LORD_HIT_DELAY && snap.fx.some(ev => ev?.[0] === 'lcontact')) splitLordHits(snap, last);
@@ -1370,7 +1407,7 @@ export class Game {
 		const ring = fin ? { cx: fin.cx, cy: fin.cy, r: Math.max(0, fin.r - PLAYER_RADIUS) } : null;
 		const travel = clipDash(msg.x, msg.y, msg.dx, msg.dy, elapsed, ring, dashBounds(this.arena, PLAYER_RADIUS));
 		const start = msg.readyAt - (Number.isFinite(msg.cooldown) ? msg.cooldown : this.dashCooldown());
-		if (this.ruleset !== 'living' && this.players.get(this.me)?.hero === 'spearmaiden') {
+		if (msg.technique !== false && this.ruleset !== 'living' && this.players.get(this.me)?.hero === 'spearmaiden') {
 			this.spearRamEpochs.set(this.me, msg.epoch);
 			this.spearRams.set(this.me, { epoch: msg.epoch, start,
 				x: msg.x, y: msg.y, ux: msg.dx, uy: msg.dy });
@@ -1830,6 +1867,16 @@ export class Game {
 	applyEffects() {
 		const rt = this.view.tm;
 		const n = this.snaps.length;
+		if (this.findField) {
+			this.findNotices = this.findNotices.filter(note => note.at+2 > rt);
+			for (const snap of this.snaps) {
+				if (snap.findEvents?.length) snap.findEvents = fieldEvents(this, snap.findEvents, rt);
+				if (snap.findField && rt >= snap.tm) {
+					this.findField = new Map(snap.findField.map(s => [s[0],s]));
+					snap.findField = null;
+				}
+			}
+		}
 		for (let i = 0; i < n; i++) {
 			const s = this.snaps[i];
 			if (s.anvilHits?.length) compact(s.anvilHits, ev => {

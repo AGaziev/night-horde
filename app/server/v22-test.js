@@ -53,7 +53,7 @@ function makeStore(backend, t0 = Date.UTC(2026, 10, 10, 12)) {
 }
 
 assert.equal(GAME_VERSION, 'v104');
-assert.equal(PROTO, 65); // Совместимость сохранённой доски будников.
+assert.equal(PROTO, 74); // Текущая версия формата снимков.
 
 // --- ids: only plain numbers are portal users ---
 assert.equal(bitrixUid('42'), '42');

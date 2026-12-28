@@ -1,3 +1,4 @@
+import { findFlags, findGround, findHeroes, mapRadar } from './map-finds.js';
 // Canvas 2D renderer: everything is procedural.
 import {
 	ENEMIES, ENEMY_TYPES, HEROES, WEAPONS, HOSTILE_R, orbitAngle, MAX_ENEMIES, ST, ELITE_R_MUL, ELITE_AFFIXES, ITEM_TYPES,
@@ -432,15 +433,20 @@ export class Renderer {
 			this.drawEventGround(ctx, game, now);
 			if (view.b?.route) drawRoute(ctx, view.b.route, now);
 			if (!this.lordFrame) this.drawMarks(ctx, game, now);
+			if (game.findField) {
+				this.drawGems(ctx, view, now);
+				findGround(ctx, this, game);
+			}
 			this.drawWarns(ctx, game, now);
 			if (game.lordCasts?.length) drawLordGround(ctx, this.sprites, game);
 			this.drawTraps(ctx, view.b, now, game);
 			this.drawItems(ctx, view.b, now);
-			this.drawGems(ctx, view, now);
+			if (!game.findField) this.drawGems(ctx, view, now);
 			if (game.ruleset === 'living') game.drawLiving?.(ctx, game.view.tm);
 			else this.drawAuras(ctx, game, now);
 			this.entranceBoss = null;
 			this.drawEnemies(ctx, view, now);
+			if (game.findField) findFlags(ctx, this, game);
 			if (game.forgeLevels) this.drawFirecrackers(ctx, game.rings, tm, true);
 			if (game.ruleset === 'living') game.drawLiving?.(ctx, game.view.tm, true);
 			this.drawWires(ctx, view.b, now, game); // Растяжка (#148): threads over the crowd, so the cut is visible
@@ -471,6 +477,7 @@ export class Renderer {
 				this.drawPlayers(ctx, game, now, true);
 				this.drawWaltzHeroes(ctx, game, now); // the snare on his feet stays over him
 			}
+			if (game.findField) findHeroes(ctx, this, game);
 			this.drawHostile(ctx, game, now); // #701: over every friendly effect and damage number
 			this.drawFinale(ctx, game, now, vx0, vy0, vx1, vy1);
 			this.drawMidnight(ctx, game, now, vx0, vy0, vx1, vy1);
@@ -5960,6 +5967,7 @@ export class Renderer {
 		const p = this.tmp;
 		const b = game.view.b;
 		const it = b.it;
+		mapRadar(ctx,game.findField,mx,my,c,sc);
 		ctx.fillStyle = '#ffd54f';
 		for (let i = 0; i + 4 <= it.length; i += 4) {
 			const kind = ITEM_TYPES[it[i + 1] | 0];
@@ -6034,7 +6042,7 @@ export class Renderer {
 			ctx.fillStyle = game.meta(pid).color;
 			ctx.fill();
 			ctx.lineWidth = row[P.st] === 1 ? 2 : 1;
-			ctx.strokeStyle = row[P.st] === 1 ? (blink ? '#ff5252' : '#fff') : '#000';
+			ctx.strokeStyle = row[P.st] === 1 ? (blink ? '#ff5252' : '#fff') : game.findField ? '#fff' : '#000';
 			ctx.stroke();
 		}
 		ctx.beginPath();
