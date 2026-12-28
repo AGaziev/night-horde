@@ -14,6 +14,7 @@ const hooks = registerHooks({ resolve(id, c, next) {
 	return next(id.startsWith('/shared/') ? new URL('../public'+id, import.meta.url).href : id,c);
 } });
 const { Game } = await import('../public/js/game.js');
+const { Renderer } = await import('../public/js/render.js');
 const { drawShortRoute } = await import('../public/js/event-route-art.js');
 hooks.deregister();
 const dt = 1/30;
@@ -233,7 +234,7 @@ test('Версия 65 продолжает обычный забег, день �
 test('Запасные кадры при недоступном PNG маршрутов',()=>{
 	const calls=[],ctx={save(){},restore(){},translate(){},drawImage(img){calls.push(img);}};
 	for(const id of Object.keys(SHORT_ROUTES)) {
-		const sprites={get(name){return name==='prop_lamp'?null:{img:name,frames:4,cw:64,ch:64};}};
+		const sprites={get(name){return ['event_journey','prop_lamp'].includes(name)?null:{img:name,frames:4,cw:64,ch:64};}};
 		drawShortRoute(ctx,{id,points:[{x:0,y:0}]},1,sprites);
 	}
 	assert.deepEqual(calls,['ember_flame','item_star','ember_flame']);
@@ -306,4 +307,111 @@ test('Вожак считает только стоящих рядом геро�
 		wandererCast(r,e,h,280,dt,[h,g]);
 		assert.equal(r.enemies.filter(bat=>bat.huntOwner===e).length,count);
 	}
+});
+
+test('Кадр касания, три горящие чаши и полёт к обоим героям', async () => {
+	const { drawRouteScene } = await import('../public/js/event-route-art.js');
+	const r=room('lunch',2), heroes=[...r.heroes.values()], [h,peer]=heroes;
+	const encoder=new SnapshotEncoder({e:6,g:4,it:4}), decoder=new SnapshotDecoder(), game=client(r);
+	game.me=peer.pid;
+	const calls=[], ctx={
+		save(){},restore(){},rotate(){},translate(){},
+		drawImage(sheet,frame){calls.push([sheet,frame]);},
+	};
+	const paint=(tm,blocked=false)=>{
+		calls.length=0;
+		game.view.tm=tm;
+		game.applyEffects();
+		drawRouteScene(ctx,game,{get:id=>blocked && id==='event_journey'?null:{img:id,cw:128,ch:128,frames:4}});
+	};
+	const send=(key=false)=>{
+		const wire=encoder.encode(r.snapshot()), msg=decoder.decode(key?wire.key():wire.delta);
+		const prev=game.latest();game.onSnapshot(msg);game.onSnapshot(msg);
+		game.view.a=prev??game.latest();game.view.b=game.latest();game.view.t=1;
+	};
+	r.eventSlots.start('beacons',heroes);
+	send(true);
+	for(let step=0;step<3;step++){
+		const target=r.eventSlots.route.points[0];
+		Object.assign(h,target);
+		advance(r,r.time+1);
+		const at=r.time;
+		r.time+=.04;
+		send(step===1);
+		paint(at-.01);
+		assert.equal(calls.filter(([s,f])=>s==='event_journey' && f===128).length,2*step);
+		paint(at);
+		assert.equal(calls.filter(([s,f])=>s==='event_journey' && f===128).length,2*(step+1));
+		if(step<2){
+			assert(calls.filter(([s,f])=>s==='event_journey' && f===9*128).length===2,'искра показывает следующую точку');
+			advance(r,at+.75);send();paint(r.time);
+			assert.equal(game.latest().slotFlashes.length,0);
+			assert.equal(game.latest().routeArt.lit.length,step+1);
+		} else {
+			assert.equal(calls.filter(([s,f])=>s==='event_journey' && f===9*128).length,3);
+			assert.equal(calls.filter(([s,f])=>s==='event_journey' && f===8*128).length,2);
+			paint(at+.2,true);
+			assert.equal(calls.filter(([s])=>s==='item_star').length,2);
+		}
+	}
+});
+
+test('Обе печати и связь совпадают с серверными концами, в том числе без нового листа',async()=>{
+	const {drawRouteScene}=await import('../public/js/event-route-art.js');
+	const r=room('night',2), heroes=[...r.heroes.values()];
+	r.eventSlots.start('seals',heroes);
+	const [a,b]=r.eventSlots.route.points;
+	const enc=new SnapshotEncoder({e:6,g:4,it:4}), dec=new SnapshotDecoder(), g=client(r);
+	g.onSnapshot(dec.decode(enc.encode(r.snapshot()).key()));
+	const before=g.latest();
+	Object.assign(heroes[0],a);Object.assign(heroes[1],b);
+	advance(r,dt);
+	r.time=.1;
+	const wire=enc.encode(r.snapshot());
+	g.onSnapshot(dec.decode(wire.delta));
+	const after=g.latest();
+	Object.assign(g.view,{a:before,b:after,t:1,tm:dt});g.applyEffects();
+	for(const blocked of [false,true]){
+		const calls=[],ctx={save(){},restore(){},translate(){},rotate(){},drawImage(...args){calls.push(args);}};
+		drawRouteScene(ctx,g,{get:id=>blocked && id==='event_journey'?null:{img:id,cw:128,ch:128,frames:4}});
+		const line=calls.find(([s,f])=>blocked?s==='evo_stormcaller_vein':s==='event_journey' && f===4*128);
+		assert.equal(line[7],Math.hypot(b.x-a.x,b.y-a.y));
+		assert.equal(calls.filter(([s,f])=>blocked?s==='item_star' && f===0:s==='event_journey' && f===3*128).length,blocked?4:2);
+	}
+});
+
+test('Охота на экране напарника · выход, превращение и исчезновение из снимка',()=>{
+	const r=room('lunch',2), heroes=[...r.heroes.values()], g=client(r);
+	g.me=heroes[1].pid;
+	r.time=5;r.eventSlots.start('loom',heroes);
+	const e=r.eventSlots.hunt.enemy;
+	const enc=new SnapshotEncoder({e:6}), dec=new SnapshotDecoder();
+	const renderer=Object.create(Renderer.prototype), calls=[];
+	const ctx=new Proxy({}, {get:(_,method)=>(...args)=>calls.push([method,...args])});
+	Object.assign(renderer,{game:g, sprites:{get:()=>({img:'охота',cw:128,ch:128})},
+		one:{x:[],y:[],id:[],dx:[],st:[],h:[]},ex:[],ey:[],eh:[],eid:[],edx:[],est:[],
+		drawStateOne(){},drawType(){calls.push(['прежний рисунок']);}});
+	function deliver(key){
+		const wire=enc.encode(r.snapshot());
+		const a=g.latest();g.onSnapshot(dec.decode(key?wire.key():wire.delta));
+		Object.assign(g.view,{b:g.latest(),a:a??g.latest(),t:1,tm:r.time});
+		g.applyEffects();
+	}
+	function paint(tm){
+		calls.length=0;g.view.tm=tm;
+		const s=g.latest(),i=s.eIdx.get(e.id);
+		if(i!==undefined) renderer.drawElite(ctx,{id:e.id,type:s.e[i+1],x:s.e[i+2],y:s.e[i+3],h:s.e[i+4],st:s.e[i+5],dx:0},tm);
+	}
+	deliver(true);paint(4.99);assert.equal(calls.length,0);
+	paint(5.1);assert(calls.some(([k,img])=>k==='drawImage' && img==='охота'));
+	const art=renderer.sprites;renderer.sprites={get:()=>null};
+	paint(5.1);assert(calls.some(([k])=>k==='прежний рисунок'));
+	renderer.sprites=art;
+	r.time=5.2;e.glassUntil=6;deliver(false);paint(r.time);
+	assert(calls.some(([k])=>k==='прежний рисунок'));
+	assert(!calls.some(([k])=>k==='drawImage'));
+	r.time=5.3;e.x+=10000;deliver(false);paint(r.time);
+	assert(g.latest().slotHunt && !g.latest().eIdx.has(e.id) && !calls.length);
+	r.killEnemy(e,heroes[1]);r.time=5.4;deliver(false);
+	assert(!g.latest().slotHunt && !g.latest().huntGift);
 });

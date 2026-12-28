@@ -4299,5 +4299,6 @@
       60
     ],
     "bodyRadius": 13
-  }
+  },
+  "event_journey": {"file": "event_journey.png", "cell": [128, 128], "frames": 10, "anchor": [64, 64], "fps": 0}
 }

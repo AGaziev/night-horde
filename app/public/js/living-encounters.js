@@ -26,19 +26,23 @@ export function drawWanderer(ctx, body, x, y, now, id, flip, still, wind, hunt) 
 	ctx.save();
 	ctx.translate(x,y);
 	if (flip) ctx.scale(-1,1);
-	if (wind) {
-		ctx.beginPath();
-		ctx.arc(0,0,def.r+10+(still ? 0 : 2*Math.sin(now*18)),0,Math.PI*2);
-		ctx.strokeStyle='#21142d';
-		ctx.lineWidth=3;
-		ctx.stroke();
-		ctx.strokeStyle='#fff6cc';
-		ctx.lineWidth=1.5;
-		ctx.stroke();
-	}
+	if (wind) drawHuntWarning(ctx, 0, 0, def.r+10+(still ? 0 : 2*Math.sin(now*18)));
 	ctx.drawImage(sheet,index*96,0,96,96,-size/2,def.r*.85-feet*size/96,size,size);
 	ctx.restore();
 	return true;
+}
+
+export function drawHuntWarning(ctx, x, y, r) {
+	ctx.save();
+	ctx.beginPath();
+	ctx.arc(x, y, r, 0, Math.PI*2);
+	ctx.strokeStyle = '#21142d';
+	ctx.lineWidth = 3;
+	ctx.stroke();
+	ctx.strokeStyle = '#fff6cc';
+	ctx.lineWidth = 1.5;
+	ctx.stroke();
+	ctx.restore();
 }
 
 // Keep the centre clear for the atlas body. Ground warnings are drawn over

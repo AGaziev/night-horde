@@ -36,9 +36,9 @@ import { turnedPointer, PointerGlide } from './edge-pointers.js';
 import { LordCamera } from './lord-camera.js';
 import { WANDERER, HUNT_BY_BODY } from '/shared/living-encounters.js';
 import { ROUTES } from '/shared/living-routes.js';
-import { drawShortRoute, drawSealLink, drawStepFlashes } from './event-route-art.js';
+import { drawRouteScene, drawHuntBody } from './event-route-art.js';
 import { drawRoute } from './living-routes.js';
-import { drawWanderer } from './living-encounters.js';
+import { drawWanderer, drawHuntWarning } from './living-encounters.js';
 import { MapArt } from './map-art.js';
 import { mapSpeedAt } from '/shared/maps.js';
 import { HORDE_LIMITS, HORDE_PACKS } from '/shared/horde-content.js';
@@ -440,13 +440,6 @@ export class Renderer {
 			this.drawEventGround(ctx, game, now);
 			if (game.ruleset === 'living') {
 				if (view.b.route) drawRoute(ctx, view.b.route, now);
-			} else {
-				const next = view.b.route;
-				const changed = next?.changed ?? view.b.slotFlashes?.at(-1)?.at ?? view.b.tm;
-				const route = tm < changed ? view.a?.route : next;
-				if (route && tm >= route.changed && tm < route.end) drawShortRoute(ctx, route, tm, this.sprites);
-				if (view.b.sealLink) drawSealLink(ctx, view.b.sealLink, tm, this.sprites);
-				if (view.b.slotFlashes?.length) drawStepFlashes(ctx, view.b.slotFlashes, tm, this.sprites);
 			}
 			if (!this.lordFrame) this.drawMarks(ctx, game, now);
 			this.drawWarns(ctx, game, now);
@@ -466,6 +459,9 @@ export class Renderer {
 			this.drawPoles(ctx, game, now); // #231 «Громовые вешки»: rods and arcs over the crowd
 			if (game.forgeLevels) drawWeapons(ctx, this, game, now, 'front');
 			this.drawSigns(ctx, game); // #676: over the crowd, under every warning and enemy shot
+			if (game.ruleset === 'pve' && (view.b.route || view.a?.route || view.b.routeArt || view.b.sealLink || view.a?.sealLink || view.a?.routeArt?.won || view.b.huntGift || view.a?.huntGift)) {
+				drawRouteScene(ctx, game, this.sprites);
+			}
 			if (this.guard) this.drawGuards(ctx, this.guard);
 			if (!this.lordFrame) this.drawWarnEdges(ctx, game, now);
 			if (game.lordCasts?.length) drawLordCasts(ctx, this.sprites, game);
@@ -1174,7 +1170,7 @@ export class Renderer {
 		ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.strokeStyle = '#15191f';
 		if (b.route) {
 			const d=ROUTES[b.route.id];
-			for (const {x,y} of b.route.points) label(d.target,x,y-86,'bold 14px system-ui',d.color,y);
+			for (const {x,y} of b.route.points) label(d.target,x,y-(game.ruleset === 'pve' && d.id === 'beacons' ? 120 : 86),'bold 14px system-ui',d.color,y);
 		}
 		const op = b.op;
 		for (const [id, x, y, killed, , chest, total] of op?.posts ?? []) {
@@ -1554,6 +1550,17 @@ export class Renderer {
 	drawElite(ctx, el, now) {
 		const r = ENEMIES[ENEMY_TYPES[el.type]].r * ELITE_R_MUL;
 		const hunt = (el.st & WANDERER) && HUNT_BY_BODY[ENEMY_TYPES[el.type]];
+		const target = this.game?.view?.b?.slotHunt;
+		if (hunt && target?.id === hunt.id) {
+			const tm = this.game.view.tm;
+			if (tm < target.at) return;
+			const transformed = el.st & (ST.glass | ST.gold | ST.statue) || this.skins?.has(el.id);
+			if (!transformed && drawHuntBody(ctx, el, target, tm, this.sprites)) {
+				if (el.st & ST.windup) drawHuntWarning(ctx, el.x, el.y, r+3*ELITE_R_MUL);
+				this.drawStateOne(ctx, el.x, el.y, r, el.st, now, false);
+				return;
+			}
+		}
 		const pulse = 1 + Math.sin(now * 4 + el.id) * 0.08;
 		ctx.fillStyle = 'rgba(255,213,79,0.16)';
 		ctx.beginPath();

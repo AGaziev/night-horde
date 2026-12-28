@@ -1920,6 +1920,11 @@ export class UI {
 		}
 		if (hunt) labels.push(`${SLOT_HUNTS.find(h => h.id === hunt.id).name} · сундук · ${Math.max(0,Math.ceil(hunt.end-snap.tm))} с`);
 		this.set('hud-event', 'hidden', !labels.length);
+		const emblem = route?.id || hunt?.id;
+		const journey = emblem ? ' hud-journey journey-' + emblem : '';
+		const backup = emblem && !sprites.get('event_journey') ? ' journey-backup' : '';
+		this.set('hud-event', 'class', 'hud-peak hud-event' + journey + backup);
+		this.set('hud-event', 'title', route ? SHORT_ROUTES[route.id].action : hunt ? 'Победите и заберите сундук' : '');
 		const evText = labels.join('  /  '), evWhy = ev ? eventWhy(ev) : '';
 		// Refit an open offer on the first frame after the fog changes the height of the HUD.
 		if (this.fogVisible !== !!evWhy) {

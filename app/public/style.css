@@ -913,6 +913,22 @@ body:has(#hud:not([hidden]) #hud-smithy:not([hidden])) .snd-panel {
 	background: rgba(120, 60, 200, 0.55); border: 1px solid rgba(179, 136, 255, 0.7); text-shadow: 0 1px 3px #000;
 }
 .hud-event { background: rgba(150, 100, 0, 0.6); border-color: rgba(255, 213, 79, 0.8); }
+.hud-journey .hud-event-name::before {
+	content: ""; display: inline-block; vertical-align: middle; margin: -4px 4px -3px 0;
+	width: 24px; height: 24px; background: url("/sprites/event_journey.png") var(--journey-x) center / 240px 24px no-repeat;
+}
+.journey-backup .hud-event-name::before {
+	background: url("/sprites/item_star.png") left center / auto 24px no-repeat;
+}
+.journey-beacons { --journey-x: -24px; }
+.journey-wisp { --journey-x: -48px; }
+.journey-seals { --journey-x: -72px; }
+.journey-furnace { --journey-x: -120px; }
+.journey-loom { --journey-x: -144px; }
+.journey-swarmkeeper { --journey-x: -168px; }
+@media (prefers-reduced-motion: no-preference) {
+	.hud-journey { animation: smithy-arrive .18s ease-out; }
+}
 /* #234: the pill names the event and, on a second smaller line, what it gives. */
 .hud-event-name, .hud-event-why { display: block; }
 .hud-event-why { font-size: 11px; text-wrap: balance; font-weight: 600; line-height: 1.15; color: #ffe082; }

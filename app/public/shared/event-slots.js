@@ -3,7 +3,7 @@ import { HUNTS } from './living-encounters.js';
 
 export const SHORT_ROUTES = Object.fromEntries(Object.entries(ROUTES).map(([id, route]) => [id, {
 	...route, duration: id === 'wisp' ? 25 : 30,
-	reward: id === 'seals' ? '40% уровня и переброс' : '40% уровня',
+	reward: id === 'seals' ? '+40% полосы опыта и переброс' : '+40% полосы опыта',
 }]));
 export const SLOT_HUNTS = HUNTS.map(hunt => ({
 	...hunt, dur: 25, banner: hunt.name + ' · сундук за победу',
