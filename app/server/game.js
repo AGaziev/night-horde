@@ -4835,10 +4835,8 @@ export class Room {
 		if (bi >= 0) this.bosses.splice(bi, 1);
 		this.fx.push(['blink', Math.round(e.x), Math.round(e.y)]);
 		for (const side of [-1, 1]) {
-			const h = this.spawnEnemy('twinhalf', [...this.heroes.values()].filter((p) => p.st === 0), 1);
+			const h = this.spawnEnemy('twinhalf', [], 1, [e.x + side * 50, e.y]);
 			h.hp = h.maxHp = e.maxHp * E.halfHp;
-			h.x = e.x + side * 50;
-			h.y = e.y;
 			h.dmgMul = e.dmgMul;
 			h.dmg = h.def.dmg * e.dmgMul;
 			h.group = e.group;
