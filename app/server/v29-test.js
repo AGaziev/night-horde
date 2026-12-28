@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { Room } from './game.js';
 import { GAME_VERSION } from '../public/shared/content.js';
 
-assert.equal(GAME_VERSION, 'v108');
+assert.equal(GAME_VERSION, 'v108.1');
 
 function room(mode = 'night') {
 	const r = new Room('V29', () => {});
