@@ -78,7 +78,7 @@ function force(r, lord, beats) {
 	r.startCombo(lord, beats);
 }
 
-assert.equal(GAME_VERSION, 'v101');
+assert.equal(GAME_VERSION, 'v102');
 assert.equal(PROTO, 65); // Совместимость сохранённой доски будников.
 
 // --- 1. schedule ---

@@ -40,6 +40,7 @@ try {
 	const reforge = { name: 'Клинок', from: 3, to: 5, add: 2, rerolls: 1, bonus: '+2 уровня · +1 переброс' }; // #142
 	assert.match(reforgeMessage({ source: 'caravan', result: reforge }), /Караван.*Легендарная перековка.*Клинок 3 → 5.*\+2 уровня.*\+1 переброс.*25%.*20%/);
 	assert.match(reforgeMessage({ source: 'caravan', result: null, fallback: { kind: 'reroll', amount: 1 } }), /Караван.*максимальны.*\+1 переброс/);
+	assert.match(reforgeMessage({ source: 'caravan', result: null, fallback: { kind: 'ember_dmg', amount: 1 } }), /Караван.*Угли ярости.*\+5% урона до конца забега.*25%.*20%/);
 	assert.equal(reforgeMessage({ source: 'forge', result: reforge }), '⚒ Легендарная перековка: Клинок 3 → 5 ур. · +2 уровня · +1 переброс');
 	const renderer = Object.create(Renderer.prototype);
 	Object.assign(renderer, { vx0: -1e6, vx1: 1e6, vy0: -1e6, vy1: 1e6, arrowBuf: [], allyArrows: [], itemArrows: [], tmp: {} });
