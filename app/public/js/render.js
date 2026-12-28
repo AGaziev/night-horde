@@ -810,14 +810,40 @@ export class Renderer {
 		return !!this.slowZ && this.slowZ.has(id);
 	}
 
+	drawFireGround(ctx, snap, tm, sheet, prior) {
+		if (!snap?.fireGround) return;
+		const z = snap.z;
+		for (let i = 0; i + 4 <= z.length; i += 4) {
+			const id = z[i], heat = snap.fireGround.get(id);
+			if (!heat || tm < heat.born || (prior && (prior.fireGround?.has(id) || heat.born <= prior.tm))) continue;
+			const x = z[i + 1], y = z[i + 2], r = z[i + 3];
+			if (x + r < this.vx0 || x - r > this.vx1 || y + r < this.vy0 || y - r > this.vy1) continue;
+			const age = tm - heat.born, left = heat.end - tm;
+			if (left <= 0) continue;
+			// Кадры 0–2 дают вспышку и устойчивый жар, 3–6 остужают уголь перед исчезновением.
+			const frame = left < 0.2 ? 6 - Math.floor(left / 0.05) : Math.min(2, Math.floor(age / 0.1));
+			const size = r * sheet.cw / sheet.body;
+			const opacity = this.squad?.fill(this.squad.zones.get(id)) ?? 1;
+			stamp(ctx, sheet, frame, x, y, size, size, opacity, (id % 4) * Math.PI / 2);
+		}
+	}
+
 	drawPuddles(ctx, snap, now, game) {
 		const z = snap.z;
+		if (!z.length && !game.view.a?.fireGround) return;
+		const embers = this.sprites.get('ember_ground');
+		if (embers) {
+			const view = game.view;
+			const prior = view.t < 1 ? view.a : null;
+			if (prior) this.drawFireGround(ctx, prior, view.tm, embers);
+			if (!prior || snap.earlyFire) this.drawFireGround(ctx, snap, view.tm, embers, prior);
+		}
 		if (!z.length) return;
-		const look = (i) => game.zk.get(z[i]) | 0;
+		const look = (i) => snap.fireGround?.has(z[i]) ? ZK_FIRE : game.zk.get(z[i]) | 0;
 		// Burning pools (Коктейль) and censer clouds (Кадило) have their own look.
 		for (let i = 0; i + 4 <= z.length; i += 4) {
 			const k = look(i);
-			if (!k) continue;
+			if (!k || (k === ZK_FIRE && embers)) continue;
 			const x = z[i + 1], y = z[i + 2], r = z[i + 3];
 			ctx.globalAlpha = this.squad?.fill(this.squad.zones.get(z[i])) ?? 1;
 			if (k >= 5 && k <= 7) {
@@ -906,6 +932,7 @@ export class Renderer {
 		ctx.fillStyle = 'rgba(190,255,150,0.55)';
 		ctx.beginPath();
 		for (let i = 0; i + 4 <= z.length; i += 4) {
+			if (look(i) === ZK_FIRE) continue;
 			const x = z[i + 1], y = z[i + 2], r = z[i + 3];
 			for (let k = 0; k < 4; k++) {
 				const a = k * 1.7 + z[i] * 0.37;

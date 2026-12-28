@@ -930,6 +930,15 @@ export class Game {
 		if (this.lordHitFrames.size || snap.lordHits) trackLordHealth(this.lordHitFrames, snap);
 		this.setGuards(msg.gd);
 		snap.rs = rescueRow(msg.rs, snap.pMap);
+		const priorFire = prevTm !== null ? last.fireGround : null;
+		let emberTimes;
+		if (msg.emberTimes) for (let i = 0; i + 2 < msg.emberTimes.length; i += 3) {
+			const id = msg.emberTimes[i], born = msg.emberTimes[i + 1], end = msg.emberTimes[i + 2];
+			const heat = priorFire?.get(id) ?? { born, end };
+			heat.end = end;
+			this.zk.set(id, ZK_FIRE);
+			(emberTimes ??= new Map()).set(id, heat);
+		}
 		snap.eIdx = indexFlat(snap.e, E_STRIDE);
 		snap.fallBodies = matchEnemyFalls(last, snap);
 		let statues;
@@ -966,6 +975,17 @@ export class Game {
 		// Restore still active flasks without replaying impacts or sounds.
 		if (msg.zLooks) {
 			for (let i = 0; i + 1 < msg.zLooks.length; i += 2) this.zk.set(msg.zLooks[i], msg.zLooks[i + 1]);
+		}
+		// Старые записи и другие огненные зоны используют границы снимков.
+		for (let i = 0; i + 4 <= snap.z.length; i += 4) {
+			const id = snap.z[i];
+			const heat = emberTimes?.get(id) ?? priorFire?.get(id);
+			if (!heat && this.zk.get(id) !== ZK_FIRE) continue;
+			if (heat && prevTm !== null && heat.born > prevTm && heat.born < tm) snap.earlyFire = true;
+			(snap.fireGround ??= new Map()).set(id, heat ?? { born: tm, end: Infinity });
+		}
+		if (priorFire) for (const [id, heat] of priorFire) {
+			if (!snap.fireGround?.has(id)) heat.end = Math.min(heat.end, tm);
 		}
 		// Keys replay the run-scoped fusion retirement ledger after a missed cancel delta.
 		for (const [kind, id] of msg.consumedAttacks ?? []) this.shotEvent(['cancel', kind, id]);
