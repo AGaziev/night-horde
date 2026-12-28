@@ -59,7 +59,7 @@ import { smithyClock, initSmithy, sendSmithy, smithyAction, smithyTick, smithyRe
 import { mailMul, strikeHp, liftSpeed, liftHp, shareCup } from './forge-vitals.js';
 import { projectControlPoint, projectControlSeparation, controlPointDiffers, controlScale as observedControlScale, lockDelivered } from './control-observation.js';
 import { newSupport, supportStats, activeWardGift, expireWardGift, canReceiveWardGift, deferWardGift, healSupport, controlTick, timedControl, resolveControl } from './support.js';
-import { SnapshotEncoder, PROTO, isLegacy, needsLegacyRows, isCompatible } from './snapshot-codec.js';
+import { SnapshotEncoder, PROTO, clientProto, isLegacy, needsLegacyRows, isCompatible } from './snapshot-codec.js';
 import { HordeMode } from './horde-mode.js';
 import { HORDE_ARENA, HORDE_LIMITS, HORDE_MAX_HEROES, HORDE_RULESET, HORDE_SECONDS, HORDE_BOSS_AT, HORDE_BOSS_TYPE, HORDE_COMBAT, clampHordePosition } from '../public/shared/horde-content.js';
 import { sanitizeCosmetic } from '../public/shared/cosmetics.js';
@@ -142,6 +142,9 @@ const BUILD_FAMILIES = [
 	new Set(['prism', 'sickle', 'knives', 'spear', 'lens', 'crit']),
 	new Set(['tuning', 'whip', 'orbit', 'frost', 'frostcore', 'hourglass']),
 ];
+function baseWeaponPull(h, id) {
+	return (duoPulls(id, h.startWeapon) && !h.fused.has(h.startWeapon)) || isNativeCard(h.hero, id);
+}
 // #18 soft novelty: a new-weapon card that repeats the player's last `runs` ordinary runs gives way to an unseen new
 // weapon with `swap` probability. The favourite is never removed from the pool, it only shows up as a new pick less often.
 export const NOVELTY = Object.freeze({ runs: 2, swap: 0.5 });
@@ -234,10 +237,9 @@ function trimOwned(list, owner, max, match) {
 	}
 	list.length = kept;
 }
-// #120: pages of an older protocol read trap rows 5 wide and know no sprung snare; their plain snapshot keeps that shape.
-// #156: they know gem tiers 0–3 only — a cooled gem (tier + 4) goes as its plain tier.
-export function legacySnapshot(msg) {
-	const tr = msg.tr, w = SNAP_STRIDE.tr, g = msg.g;
+// До PROTO42 у ловушки пять полей. До PROTO44 у самоцвета только базовый ранг.
+export function legacySnapshot(msg, shortTraps = true) {
+	const tr = shortTraps ? msg.tr : null, w = SNAP_STRIDE.tr, g = msg.g;
 	const cooled = g?.some((v, i) => i % 4 === 3 && v >= 4);
 	if (!tr?.length && !cooled) return msg;
 	const out = { ...msg };
@@ -1641,7 +1643,7 @@ export class Room {
 				// The hero's starting weapon pulls its duo partners: weight ×2. #342: an owned rule-duo part late in the run
 				// pulls its partner with weight ×RULE_DUO_PULL_WEIGHT.
 				if (this.ruleDuoPull(h, id)) for (let k = 1; k < RULE_DUO_PULL_WEIGHT; k++) newW.push(card);
-				else if ((duoPulls(id, h.startWeapon) && !h.fused.has(h.startWeapon)) || isNativeCard(h.hero, id)) newW.push(card);
+				else if (baseWeaponPull(h, id)) newW.push(card);
 			}
 		}
 		for (const id of PASSIVE_IDS) {
@@ -1719,7 +1721,7 @@ export class Room {
 		const alternate = !short && h.offerFloor > 0 && !h.buildChestDone && compatible.length
 			? shuffle(available.filter((c) => !this.fitsBuild(h, c) && c.kind === 'passive')) : [];
 		if (!forge.length && !evo && !ready && alternate.length && compatible.some((c) => c.kind === 'passive' || allowNewW)) {
-			take(compatible);
+			take(this.buildChestPool(h, compatible));
 			take(alternate);
 			out[0].draft = 'fit';
 			out[1].draft = 'pivot';
@@ -1986,10 +1988,10 @@ export class Room {
 		for (let i = 0; i < out.length; i++) {
 			const c = out[i];
 			if (c.kind !== 'weapon' || c.level !== 1 || !WEAPONS[c.id] || !h.recent.has(c.id)) continue;
-			if ((duoPulls(c.id, h.startWeapon) && !h.fused.has(h.startWeapon)) || this.ruleDuoPull(h, c.id) || isNativeCard(h.hero, c.id)) continue;
+			if (baseWeaponPull(h, c.id) || (c.draft !== 'fit' && this.ruleDuoPull(h, c.id))) continue;
 			const pool = newW.filter((x) => !h.recent.has(x.id) && !used.has('weapon' + x.id) && (c.draft !== 'fit' || this.fitsBuild(h, x)));
 			if (!pool.length || roll() >= NOVELTY.swap) continue;
-			const alt = pool.find((x) => this.fitsBuild(h, x)) ?? pool[0];
+			const alt = c.draft === 'fit' ? this.buildChestPool(h, pool)[0] : pool.find((x) => this.fitsBuild(h, x)) ?? pool[0];
 			used.delete('weapon' + c.id);
 			used.add('weapon' + alt.id);
 			out[i] = { ...alt, ...(c.draft ? { draft: c.draft } : {}) };
@@ -2006,6 +2008,17 @@ export class Room {
 			if (duo && isRuleDuo(duo)) return true;
 		}
 		return false;
+	}
+
+	// У карты «по сборке» и у её замены остаются базовые веса, даже если партнёр подходит под поздний зов.
+	buildChestPool(h, cards) {
+		if (!cards.some(c => c.kind === 'weapon' && this.ruleDuoPull(h, c.id))) return cards;
+		const pool = [];
+		for (const c of new Set(cards)) {
+			pool.push(c);
+			if (c.kind === 'weapon' && baseWeaponPull(h, c.id)) pool.push(c);
+		}
+		return shuffle(pool);
 	}
 
 	fitsBuild(h, card) {
@@ -8993,13 +9006,18 @@ export class Room {
 		// #135: the Horde director never receives the heroes' team marks. `mk` is a raw field, not a codec
 		// channel, so dropping it for one recipient leaves the shared delta state intact.
 		const hideFrom = this.isHorde && msg.mk ? this.directorPid : null;
-		const blind = hideFrom === null ? null : { msg: withoutMarks(msg), delta: null, key: null, plain: null };
+		const blind = hideFrom === null ? null : { msg: withoutMarks(msg), delta: null, key: null };
 		for (const pid of this.members.keys()) {
 			if (this.daily && isLegacy(pid)) continue;
 			if (this.lateDrafts.has(pid)) continue;
 			const v = pid === hideFrom ? blind : null;
 			let json;
-			if (needsLegacyRows(pid)) json = v ? (v.plain ??= JSON.stringify(legacySnapshot(v.msg))) : (plain ??= JSON.stringify(legacySnapshot(msg)));
+			if (needsLegacyRows(pid)) {
+				const shortTraps = clientProto.get(pid) < 42;
+				const format = shortTraps ? 'plain5' : 'plain6';
+				const cache = v ?? (plain ??= {});
+				json = cache[format] ??= JSON.stringify(legacySnapshot(v?.msg ?? msg, shortTraps));
+			}
 			else if (out.isKey || this.needKey.has(pid)) {
 				const make = () => ({ ...out.key(), relicField: this.resumeRelicField(msg.fx), consumedAttacks: [...(this.consumedAttacks?.values() ?? [])] });
 				json = v ? (v.key ??= JSON.stringify(withoutMarks(make()))) : (key ??= JSON.stringify(make()));

@@ -555,7 +555,11 @@ net.on('start', (msg) => {
 	if (ui.screen !== 'game') chat.close(); // the run starts with the field free; history stays
 	game.forgePause = null;
 	const sameRun = game.running && game.mobilityRun === msg.mobilityRun;
-	if (game.mobilityRun !== msg.mobilityRun) renderer.verbBars?.clear();
+	if (game.mobilityRun !== msg.mobilityRun) {
+		renderer.verbBars?.clear();
+		// Гость может перейти с рассвета прямо в следующий бой. При переподключении id забега сохраняется.
+		ui.bannerQueue?.reset();
+	}
 	game.begin(msg);
 	live.begin(msg);
 	ui.clearLordHint();
